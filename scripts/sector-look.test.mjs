@@ -21,7 +21,8 @@ test("every planet has its own sector look, and no two looks are the same", () =
   assert.equal(new Set(sig).size, ids.length, "two planet sectors look the same");
   assert.equal(new Set(looks.map((l) => l.surface.kind)).size, ids.length, "two planets share one kind of surface");
   assert.equal(S.lookFor("fable").surface.base.toLowerCase(), "#3a1f6e", "Fable is not the purple world");
-  assert.equal(S.lookFor("first").suns, 2, "Twinsun has no second sun");
+  // 29.11.2026: Twinsun's two suns stand over its poles ("poles": one warm north, one cool south).
+  assert.equal(S.lookFor("first").suns, "poles", "Twinsun has no second sun");
   assert.equal(S.lookFor("first").keepStation, false, "Twinsun keeps the ONI station in its sky");
   assert.equal(S.lookFor("opus").keepStation, false, "Opus keeps the ONI station in its sky");
 });

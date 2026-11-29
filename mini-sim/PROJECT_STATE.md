@@ -1,3 +1,15 @@
+## Patch — Mini-Sim 0.16.58: Twinsun is no longer taken for ONI CSS; planet sectors differ; the stripes go (29 November 2026)
+
+- **Decision:** D-135.
+- **The Warp's home check:** ONI CSS is known by its coordinates, so Twinsun [-40, 31] gets its own look (two polar suns, a cloud belt).
+- **Pearce and Ioki:** they show MUD and Ustur bases instead of the ONI sphere.
+- **Planets:** they differ in size and place.
+- **The owner's upload `8b0e932`:** the bridge stripes are removed, the spiral is kept; the ship stays on the tube rim.
+- **Tests:** `planet-sectors-differ.test.mjs`, regression 425/425.
+- **Probe:** `planet-sectors-probe.mjs` PASS.
+
+---
+
 ## Patch — Mini-Sim 0.16.57: the Warp ship rides the rim where hits are counted (29 November 2026)
 
 - **Bug:** BUG-040.

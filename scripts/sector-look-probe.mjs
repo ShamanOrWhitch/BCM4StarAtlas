@@ -18,6 +18,9 @@ const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHAN
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], sectors: [], status: "FAIL" };
 page.on("pageerror", (e) => report.errors.push(e.message));
+// Dr Arena rev. 33-35 catch arrival errors and only log them: record console errors too.
+report.console = [];
+page.on("console", (m) => { if (m.type() === "error" || /прилёт|arrival/i.test(m.text())) report.console.push(m.text().slice(0, 300)); });
 
 const look = () => page.evaluate(() => {
   const runtime = window.BCMiniSimAPI.getRuntime();

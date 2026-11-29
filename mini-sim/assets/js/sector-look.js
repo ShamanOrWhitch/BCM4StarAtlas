@@ -35,13 +35,16 @@
       light: "#a9b8c8", nebula: "#3a4656", stars: "#d6e2ee", keepStation: false, suns: 0
     },
     // Twinsun: an orange dune world under two suns, a dusty haze, no station nearby.
+    // Owner 29.11.2026: "Twinsun почему также выглядит как ONI CSS". A big world between two suns, one over
+    // each pole; an equatorial belt of cloud and mountains parts a dune north from a sea south. Genre nod to
+    // LBA's Twinsun only: our own painting, no art taken.
     first: {
       id: "first", title: "Twinsun",
-      planet: { radius: 52, at: [60, -10, -360], tilt: 0.12, spin: 0.008 },
-      surface: { kind: "dunes", base: "#b8551e", band: "#ffb35a", accent: "#7a2e14", bands: 14 },
+      planet: { radius: 66, at: [30, 20, -400], tilt: 0.4, spin: 0.006 },
+      surface: { kind: "twinsun", base: "#c9772e", band: "#2f7aa6", accent: "#f4f1e6", bands: 9 },
       ring: null,
       moons: [],
-      light: "#ffb15a", nebula: "#9a3a1a", stars: "#ffd9a8", keepStation: false, suns: 2, landing: true
+      light: "#ffd27a", nebula: "#7a3a1a", stars: "#ffe6c0", keepStation: false, suns: "poles", landing: true
     },
     // Opus: a pale amber limestone world with a thin white ring and one grey moon. Calm.
     opus: {
@@ -56,7 +59,7 @@
     // right round it. The landing beacon leads down to the sphere level.
     orbis: {
       id: "orbis", title: "Орбис",
-      planet: { radius: 44, at: [30, 20, -310], tilt: 0.3, spin: 0.01 },
+      planet: { radius: 84, at: [-150, -90, -300], tilt: 0.3, spin: 0.01 },
       surface: { kind: "jungle", base: "#3f7a4a", band: "#6d8c45", accent: "#ff4a3a", bands: 8 },
       ring: null,
       moons: [{ radius: 3.5, orbit: 76, speed: 0.04, color: "#cfd8e6" }],
@@ -65,20 +68,24 @@
     // Pearce (MUD CSS): a blue-green ocean world with white cloud swirls.
     pearce: {
       id: "pearce", title: "Pearce",
-      planet: { radius: 50, at: [80, 30, -340], tilt: 0.25, spin: 0.01 },
+      planet: { radius: 58, at: [110, 46, -360], tilt: 0.25, spin: 0.01 },
       surface: { kind: "ocean", base: "#1d4f7a", band: "#3f8f6a", accent: "#eef6ff", bands: 10 },
       ring: null,
-      moons: [{ radius: 6, orbit: 92, speed: 0.04, color: "#bfbfbf" }],
-      light: "#cfe8ff", nebula: "#163a5a", stars: "#dfefff", keepStation: true, suns: 1
+      moons: [{ radius: 6, orbit: 100, speed: 0.04, color: "#bfbfbf" }, { radius: 3.5, orbit: 128, speed: -0.025, color: "#d8cbb0" }],
+      // Owner 29.11.2026: planets alike. MUD's own blocky base (star-base.js), not the ONI CSS sphere.
+      light: "#cfe8ff", nebula: "#163a5a", stars: "#dfefff", keepStation: false, suns: 1,
+      base: { faction: "MUD", x: 0, y: -39 }
     },
     // Ioki (Ustur CSS): a rust-red cratered world with two small moons.
     ioki: {
       id: "ioki", title: "Ioki",
-      planet: { radius: 42, at: [-80, -14, -320], tilt: 0.18, spin: 0.009 },
+      planet: { radius: 34, at: [-110, -30, -290], tilt: 0.18, spin: 0.009 },
       surface: { kind: "craters", base: "#8a3420", band: "#c25a32", accent: "#4a1a10", bands: 4 },
-      ring: { inner: 1.3, outer: 1.5, color: "#c9a08a", opacity: 0.35 },
-      moons: [{ radius: 3, orbit: 60, speed: 0.08, color: "#9a8070" }, { radius: 2.2, orbit: 76, speed: -0.06, color: "#7a6a60" }],
-      light: "#ffcab0", nebula: "#4a1a14", stars: "#ffe0d0", keepStation: true, suns: 1
+      ring: { inner: 1.3, outer: 1.8, color: "#c9a08a", opacity: 0.4 },
+      moons: [{ radius: 3, orbit: 56, speed: 0.08, color: "#9a8070" }, { radius: 2.2, orbit: 72, speed: -0.06, color: "#7a6a60" }],
+      // Owner 29.11.2026: planets alike. Ustur's own gold base (star-base.js), not the ONI CSS sphere.
+      light: "#ffcab0", nebula: "#4a1a14", stars: "#ffe0d0", keepStation: false, suns: 1,
+      base: { faction: "Ustur", x: 40, y: 30 }
     }
   };
 
@@ -193,6 +200,47 @@
       g.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, 512, 60);
+    }
+    if (s.kind === "twinsun") {
+      // North: dunes in the warm sun. South: sea and islands in the cool one. Between: a white belt of cloud
+      // over a dark mountain chain (the canvas top is the north pole).
+      var north = ctx.createLinearGradient(0, 0, 0, 118);
+      north.addColorStop(0, "#f0b45a");
+      north.addColorStop(1, s.base);
+      ctx.fillStyle = north;
+      ctx.fillRect(0, 0, 512, 118);
+      for (i = 0; i < 7; i += 1) {
+        ctx.globalAlpha = 0.28;
+        ctx.strokeStyle = "#8a4a1c";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (var dx2 = 0; dx2 <= 512; dx2 += 16) ctx.lineTo(dx2, 14 + i * 14 + Math.sin(dx2 * 0.05 + i) * 4);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      var south = ctx.createLinearGradient(0, 138, 0, 256);
+      south.addColorStop(0, s.band);
+      south.addColorStop(1, "#123a5a");
+      ctx.fillStyle = south;
+      ctx.fillRect(0, 138, 512, 118);
+      for (i = 0; i < 16; i += 1) {
+        ctx.globalAlpha = 0.85;
+        ctx.fillStyle = i % 3 ? "#3f8f5a" : "#d8c48a";
+        ctx.beginPath();
+        ctx.ellipse(rand() * 512, 160 + rand() * 80, 4 + rand() * 18, 3 + rand() * 8, rand() * 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#3a2a24";
+      ctx.fillRect(0, 118, 512, 20);
+      for (i = 0; i < 40; i += 1) {
+        ctx.globalAlpha = 0.55 + rand() * 0.4;
+        ctx.fillStyle = s.accent;
+        ctx.beginPath();
+        ctx.ellipse(rand() * 512, 122 + rand() * 12, 10 + rand() * 30, 3 + rand() * 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
     }
     if (s.kind === "ocean") {
       // Continents and cloud swirls.
@@ -356,7 +404,28 @@
     light.target = planet;
     group.add(light);
     if (look.lightIntensity !== undefined) light.intensity = look.lightIntensity;
-    for (var k = 0; k < look.suns; k += 1) {
+    if (look.suns === "poles") {
+      // Twinsun: a warm sun over the north pole and a cool one under the south pole, along the planet's tilted
+      // axis, each with a glow and its own light.
+      var axis = new THREE.Vector3(-Math.sin(p.tilt), Math.cos(p.tilt), 0);
+      [["#ffe08a", 1, 0.95], ["#cfe6ff", -1, 0.6]].forEach(function (sd, si) {
+        var at = new THREE.Vector3(p.at[0], p.at[1], p.at[2]).addScaledVector(axis, sd[1] * p.radius * 3.1);
+        var sunMesh = new THREE.Mesh(new THREE.SphereGeometry(p.radius * (si ? 0.24 : 0.32), 24, 16),
+          new THREE.MeshBasicMaterial({ color: sd[0], fog: false }));
+        sunMesh.name = "sector-sun-" + id + "-" + si;
+        sunMesh.position.copy(at);
+        group.add(sunMesh);
+        var glow = new THREE.Mesh(new THREE.SphereGeometry(p.radius * (si ? 0.55 : 0.75), 24, 16),
+          new THREE.MeshBasicMaterial({ color: sd[0], transparent: true, opacity: 0.18, depthWrite: false, fog: false }));
+        glow.position.copy(at);
+        group.add(glow);
+        var sunLight = new THREE.DirectionalLight(sd[0], sd[2]);
+        sunLight.position.copy(at);
+        sunLight.target = planet;
+        group.add(sunLight);
+      });
+    }
+    for (var k = 0; k < (typeof look.suns === "number" ? look.suns : 0); k += 1) {
       var sun = new THREE.Mesh(
         new THREE.SphereGeometry(k ? 6 : (look.sunSize || 10), 16, 12),
         new THREE.MeshBasicMaterial({ color: k ? "#fff6e0" : look.light, fog: false })
