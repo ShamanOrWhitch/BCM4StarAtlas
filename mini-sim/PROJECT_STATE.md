@@ -1,3 +1,16 @@
+## Patch — Mini-Sim 0.16.54: salvage, far-sector rule, true ship class sizes, a Titan over the battle (29 November 2026)
+
+- **Decision:** D-132, lock #188.
+- **Salvage:** G by a wreck takes it apart for metal and parts.
+- **Far sectors:** `BCMMemoryGuard.sectorsToDrop` lets go cached sectors more than 3 away; the Warp will call it after the owner's upload.
+- **True class sizes in open space:** Large is 150 m, Titan 1.5 km.
+- **The faction battle:** carriers at their class size, and Titan Rainbow Phi drifts about 3 km out.
+- **Journals:** IDEA-042 (megalophobia and thalassophobia).
+- **Tests:** `scripts/salvage-scale.test.mjs`.
+- **Planet Lab:** salvage and Titan shots.
+
+---
+
 ## Patch — Mini-Sim 0.16.53: the game watches memory (29 November 2026)
 
 - **Decision:** D-131.

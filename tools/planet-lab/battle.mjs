@@ -135,6 +135,37 @@ try {
   await shot(page, "07-memory-fade");
   await page.waitForTimeout(9000);
   report.memory.after = await page.evaluate(() => { const s = window.__BCM_BATTLE_QA__.game.state; return { wrecks: s.wrecks.length, staying: s.wrecks.filter((w) => w.fade == null).length, budget: s.wreckBudget }; });
+  // Salvage (owner 29.11.2026: "ещё вариант разбирать их"): keep pace with the newest wreck, hold G.
+  await page.evaluate(() => { window.BCMMemoryGuard.keep = (n) => n; window.BCMMemoryGuard.pressure = () => 0; });
+  report.salvageBefore = await page.evaluate(() => ({ ...window.__BCM_BATTLE_QA__.game.state.salvage, wrecks: window.__BCM_BATTLE_QA__.game.state.wrecks.length }));
+  const keepBy = () => page.evaluate(() => {
+    const s = window.__BCM_BATTLE_QA__.game.state;
+    const w = s.wrecks.filter((x) => x.fade == null).slice(-1)[0];
+    if (!w) return false;
+    s.player.position = { x: w.at.x + 12, y: w.at.y + 4, z: w.at.z + 12 };
+    const to = { x: -12, y: -4, z: -12 }, l = Math.hypot(to.x, to.y, to.z);
+    s.player.forward = { x: to.x / l, y: to.y / l, z: to.z / l };
+    s.player.up = { x: 0, y: 1, z: 0 };
+    s.player.velocity = { ...w.vel };
+    return true;
+  });
+  await page.keyboard.down("KeyG");
+  for (let i = 0; i < 14; i++) { await keepBy(); await page.waitForTimeout(120); if (i === 8) await shot(page, "08-salvage"); }
+  for (let i = 0; i < 20; i++) { await keepBy(); await page.waitForTimeout(150); }
+  await page.keyboard.up("KeyG");
+  report.salvageAfter = await page.evaluate(() => ({ ...window.__BCM_BATTLE_QA__.game.state.salvage, wrecks: window.__BCM_BATTLE_QA__.game.state.wrecks.length }));
+  // The Titan (megalophobia): look at it from the edge of the battle.
+  await page.evaluate(() => {
+    const s = window.__BCM_BATTLE_QA__.game.state;
+    s.player.position = { x: 0, y: 120, z: 380 };
+    const t = { x: 900, y: 650, z: -2700 };
+    const to = { x: t.x - 0, y: t.y - 120, z: t.z - 380 }, l = Math.hypot(to.x, to.y, to.z);
+    s.player.forward = { x: to.x / l, y: to.y / l, z: to.z / l };
+    s.player.up = { x: 0, y: 1, z: 0 };
+    s.player.velocity = { x: 0, y: 0, z: 0 };
+  });
+  await page.waitForTimeout(2500);
+  await shot(page, "09-titan");
   report.wrecks = await page.evaluate(() => window.__BCM_BATTLE_QA__.game.state.wrecks.map((w) => ({ model: w.model, age: +w.age.toFixed(1) })));
   report.killed = killId;
   report.after = await page.evaluate(() => { const s = window.__BCM_BATTLE_QA__.game.state; return { hp: s.hp, hpMax: s.hpMax, kills: s.kills, standing: s.standing, debt: s.debt }; });

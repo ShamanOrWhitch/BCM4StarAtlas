@@ -13,6 +13,7 @@ type CatalogShip = {
   name: string;
   category: string;
   crew: string;
+  /** Size class of the catalogue: xxsmall … medium, Large, Capital, Commander, Titan. */
   size: string;
   /** Where the model's nose points: "+x" | "-x" | "+z" | "-z". Absent: read from part names. */
   nose?: string;
@@ -132,4 +133,25 @@ export function characterPath(species: string) {
   if (key.includes("high")) return "characters 3d/high/high_prototype.glb";
   if (key.includes("victorn") || key.includes("dread")) return "characters 3d/human/ja_victorn_prototype.glb";
   return "characters 3d/human/hahnemann_prototype.glb";
+}
+
+/**
+ * Real length of a ship class in open space, metres (owner 29.11.2026: "класс кораблей Titan … Large — они правда
+ * большие"; megalophobia). The island and the races keep their compressed lengths (islandLength, raceLength,
+ * yardLength); open space shows the class as it is.
+ */
+export const CLASS_LENGTH: Record<string, number> = {
+  xxsmall: 8,
+  xsmall: 12,
+  small: 18,
+  medium: 45,
+  large: 150,
+  capital: 350,
+  commander: 700,
+  titan: 1500,
+};
+export function classLength(id: string) {
+  const normalized = SHIP_ID_ALIASES[id] ?? id;
+  const ship = CATALOG.find((s) => s.id === normalized);
+  return CLASS_LENGTH[String(ship?.size || "small").toLowerCase()] ?? 18;
 }

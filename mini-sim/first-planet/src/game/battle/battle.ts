@@ -18,6 +18,8 @@
  * Pure: no THREE, no DOM; battle-scene.ts draws it. Flies on the one ship core (ship-core.js, read from
  * the page as globalThis.BCMShipCore, like Orbis). Tested in node (scripts/faction-battle.test.mjs).
  */
+import { classLength } from "@/game/ships";
+
 type Vec = { x: number; y: number; z: number };
 export type Body = { position: Vec; velocity: Vec; forward: Vec; up: Vec; bank: number; speed: number };
 type ShipCore = {
@@ -25,7 +27,7 @@ type ShipCore = {
   step: (ship: Body, intent: Intent, dt: number, world: unknown) => Body;
   openWorld: () => unknown;
 };
-export type Intent = { thrust?: number; strafe?: number; lift?: number; yaw?: number; pitch?: number; boost?: number; fire?: boolean };
+export type Intent = { thrust?: number; strafe?: number; lift?: number; yaw?: number; pitch?: number; boost?: number; fire?: boolean; salvage?: boolean };
 
 function shipCore(): ShipCore {
   const found = (globalThis as unknown as { BCMShipCore?: ShipCore }).BCMShipCore;
@@ -41,7 +43,7 @@ export type Standing = "neutral" | "angry" | "forgiven" | "war";
 /** Fighters and the carrier of each faction: families of the ship catalogue (GLB). */
 export const FACTIONS: Record<FactionId, { name: string; color: number; fighters: string[]; carrier: string; home: Vec }> = {
   mud: { name: "MUD", color: 0xe0553a, fighters: ["pearce-x6", "earp", "pearce-x5"], carrier: "pearce-f4", home: { x: 0, y: 30, z: -230 } },
-  oni: { name: "ONI", color: 0x5b8cff, fighters: ["rainbow-chi", "rayfam", "feist"], carrier: "rainbow-phi", home: { x: 199, y: -20, z: 115 } },
+  oni: { name: "ONI", color: 0x5b8cff, fighters: ["rainbow-chi", "rayfam", "feist"], carrier: "rainbow-arc", home: { x: 199, y: -20, z: 115 } },
   ustur: { name: "Ustur", color: 0xe8b84a, fighters: ["mik", "ambwe", "arma"], carrier: "armstrong", home: { x: -199, y: 10, z: 115 } },
 };
 const FACTION_IDS = Object.keys(FACTIONS) as FactionId[];
@@ -64,13 +66,21 @@ export const BATTLE = {
   burst: 2.5,
   /** Wrecks stay where ships died, drifting on; the oldest goes when there are more. */
   maxWrecks: 30,
+  /** Salvage: within this many metres of a wreck, slower than salvageSpeed relative to it, for salvageTime s. */
+  salvageRange: 22,
+  salvageSpeed: 10,
+  salvageTime: 3,
 };
 
-/** Solid spheres: the rock in the middle and the three carriers. */
+/** Solid spheres: the rock in the middle and the three carriers (each as big as its class). */
 function obstacles(): Array<{ at: Vec; r: number }> {
   return [{ at: { x: 0, y: 0, z: 0 }, r: BATTLE.coreRadius }].concat(
-    (Object.keys(FACTIONS) as FactionId[]).map((id) => ({ at: FACTIONS[id].home, r: BATTLE.carrierRadius })),
+    (Object.keys(FACTIONS) as FactionId[]).map((id) => ({ at: FACTIONS[id].home, r: carrierRadius(id) })),
   );
+}
+/** A carrier's solid radius: a third of its class length, never less than the old 30 m. */
+export function carrierRadius(id: FactionId) {
+  return Math.max(BATTLE.carrierRadius, classLength(FACTIONS[id].carrier) * 0.34);
 }
 const SOLIDS = obstacles();
 /** Push a point out of every solid sphere (plus a margin). */
@@ -93,6 +103,12 @@ export const CORE_ROCKS: Array<{ model: string; at: Vec; size: number }> = [
   { model: "asteroid_clusters_v2/cluster_05.glb", at: { x: -14, y: -30, z: -20 }, size: 24 },
 ];
 
+/**
+ * A Titan over the battle (owner 29.11.2026, megalophobia): Rainbow Phi at its real class length (1.5 km),
+ * almost three kilometres out, drifting slowly. It does not fight; it is there to be looked at.
+ */
+export const TITAN = { model: "rainbow-phi", at: { x: 900, y: 650, z: -2700 } as Vec, drift: 3 };
+
 /** Where the player's ship comes in, outside the battle. */
 export const LAUNCH: Vec = { x: 0, y: 70, z: 250 };
 
@@ -112,6 +128,8 @@ export type Wreck = {
   id: number; model: string; faction: FactionId; at: Vec; vel: Vec; forward: Vec; up: Vec; spin: Vec; age: number;
   /** Seconds left of fading out (memory guard: over the budget the oldest go one by one); null while it stays. */
   fade: number | null;
+  /** Seconds of salvage done on it by the player (owner 29.11.2026: "ещё вариант разбирать их"). */
+  taken: number;
 };
 export type Bolt = { at: Vec; vel: Vec; life: number; from: FactionId | "player" };
 
@@ -133,7 +151,7 @@ export function createBattle(seed = 1) {
   const spawnAt = (faction: FactionId) => {
     const home = FACTIONS[faction].home;
     // In front of the carrier, towards the middle, clear of its hull.
-    const out = mul(norm(mul(home, -1)), BATTLE.carrierRadius + 18);
+    const out = mul(norm(mul(home, -1)), carrierRadius(faction) + 18);
     const jitter = { x: (rand() - 0.5) * 30, y: (rand() - 0.5) * 24, z: (rand() - 0.5) * 30 };
     return add(add(home, out), jitter);
   };
@@ -181,6 +199,10 @@ export function createBattle(seed = 1) {
     hp: 0,
     hpMax: BATTLE.playerHp,
     playerCool: 0,
+    /** What the player has taken apart from wrecks. */
+    salvage: { metal: 0, parts: 0 },
+    /** The wreck being taken apart now (for the HUD), and how far along (0..1). */
+    salvaging: null as null | { id: number; done: number },
     downs: 0,
     note: "",
     noteFor: 0,
@@ -287,6 +309,7 @@ export function createBattle(seed = 1) {
       spin: { x: (rand() - 0.5) * 1.2, y: (rand() - 0.5) * 1.2, z: (rand() - 0.5) * 1.2 },
       age: 0,
       fade: null,
+      taken: 0,
     });
   }
 
@@ -400,6 +423,30 @@ export function createBattle(seed = 1) {
       }
     }
     state.bolts = state.bolts.filter((b) => b.life > 0);
+
+    // Salvage: hold the key by a wreck, keeping pace with it; after a few seconds it is taken apart.
+    state.salvaging = null;
+    if (state.player && intent.salvage) {
+      const me = state.player;
+      let near: Wreck | null = null;
+      let best = BATTLE.salvageRange;
+      for (const w of state.wrecks) {
+        if (w.fade != null) continue;
+        const dist = len(sub(w.at, me.position));
+        if (dist < best && len(sub(w.vel, me.velocity)) < BATTLE.salvageSpeed) { best = dist; near = w; }
+      }
+      if (near) {
+        near.taken += d;
+        state.salvaging = { id: near.id, done: Math.min(1, near.taken / BATTLE.salvageTime) };
+        if (near.taken >= BATTLE.salvageTime) {
+          const big = FACTIONS[near.faction].fighters.indexOf(near.model);
+          state.salvage.metal += 3 + (big < 0 ? 0 : big);
+          state.salvage.parts += 1;
+          state.wrecks = state.wrecks.filter((w) => w !== near);
+          say(`Обломок разобран: +${3 + Math.max(0, big)} металла, +1 деталь.`, 3);
+        }
+      }
+    }
     state.wrecks = state.wrecks.filter((w) => w.fade == null || w.fade > 0);
   }
 

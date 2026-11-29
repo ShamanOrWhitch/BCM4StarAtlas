@@ -10,9 +10,9 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { propUrl } from "@/game/mesh-url";
-import { pilotShip, shipUrl } from "@/game/ships";
+import { classLength, pilotShip, shipUrl } from "@/game/ships";
 import { aimNose } from "@/game/island/bake";
-import { BATTLE, CORE_ROCKS, FACTIONS, WRECK_FADE, type Battle, type Body, type FactionId } from "./battle";
+import { BATTLE, CORE_ROCKS, FACTIONS, TITAN, WRECK_FADE, type Battle, type Body, type FactionId } from "./battle";
 
 /** The page's memory guard (mini-sim/assets/js/memory-guard.js); absent, the game keeps its full budget. */
 type Lru<T> = { has: (k: string) => boolean; get: (k: string) => T | undefined; set: (k: string, v: T) => T; evict: (n: number, inUse?: (k: string) => boolean) => string[] };
@@ -45,7 +45,8 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
   renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x05060c);
-  const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 3000);
+  // Far enough for the Titan three kilometres out (megalophobia, owner 29.11.2026).
+  const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 14000);
   scene.add(new THREE.HemisphereLight(0xbfd2ff, 0x221a14, 0.75));
   const sun = new THREE.DirectionalLight(0xfff0d8, 1.5);
   sun.position.set(400, 300, 200);
@@ -61,7 +62,7 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
   let seed = 7;
   const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   for (let i = 0; i < 1400; i++) {
-    const u = rand() * 2 - 1, a = rand() * Math.PI * 2, r = 1600 + rand() * 600;
+    const u = rand() * 2 - 1, a = rand() * Math.PI * 2, r = 9000 + rand() * 2000;
     const s = Math.sqrt(1 - u * u);
     starPos.push(Math.cos(a) * s * r, u * r, Math.sin(a) * s * r);
   }
@@ -125,15 +126,25 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
   // Each faction: a carrier at its corner, a ring of its colour round it.
   (Object.keys(FACTIONS) as FactionId[]).forEach((id) => {
     const f = FACTIONS[id];
-    const carrier = shipModel(f.carrier, 70, f.color);
+    // Each carrier at the real length of its class: a Large one dwarfs the fighters.
+    const carrier = shipModel(f.carrier, classLength(f.carrier), f.color);
     carrier.position.set(f.home.x, f.home.y, f.home.z);
     carrier.lookAt(0, 0, 0);
     scene.add(carrier);
-    const ring = new THREE.Mesh(keepG(new THREE.TorusGeometry(48, 0.6, 6, 48)), keepM(new THREE.MeshBasicMaterial({ color: f.color, transparent: true, opacity: 0.55 })));
+    const ring = new THREE.Mesh(keepG(new THREE.TorusGeometry(classLength(f.carrier) * 0.7, 0.8, 6, 64)), keepM(new THREE.MeshBasicMaterial({ color: f.color, transparent: true, opacity: 0.55 })));
     ring.position.copy(carrier.position);
     ring.lookAt(0, 0, 0);
     scene.add(ring);
   });
+
+  // The Titan: Rainbow Phi at 1.5 km, far out over the battle, drifting along its nose.
+  const titan = shipModel(TITAN.model, classLength(TITAN.model), 0x3a4252);
+  titan.position.set(TITAN.at.x, TITAN.at.y, TITAN.at.z);
+  titan.lookAt(0, TITAN.at.y * 0.6, 0);
+  titan.rotateY(Math.PI / 2.6);
+  scene.add(titan);
+  const titanHome = titan.position.clone();
+  const titanAhead = new THREE.Vector3(0, 0, 1).applyQuaternion(titan.quaternion);
 
   // The fighters: a GLB each, and a small marker of its faction colour seen from afar.
   const markerGeo = keepG(new THREE.SphereGeometry(0.9, 8, 6));
@@ -260,6 +271,8 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
   function frame(time: number) {
     resize();
     const s = game.state;
+    // The Titan creeps along its nose: a few metres a second, a slow giant.
+    titan.position.copy(titanHome).addScaledVector(titanAhead, ((time / 1000) * TITAN.drift) % 2000);
     s.ships.forEach((ship, i) => {
       const g = fighterMeshes[i];
       g.visible = ship.hp > 0;

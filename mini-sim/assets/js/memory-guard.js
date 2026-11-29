@@ -12,6 +12,7 @@
  *   BCMMemoryGuard.pressure()            the page's own reading
  *   BCMMemoryGuard.keep(30, 4)           how many of 30 to keep, at least 4
  *   BCMMemoryGuard.lru({ dispose })      a cache whose oldest unused entries can be let go: evict(n, inUse)
+ *   BCMMemoryGuard.sectorsToDrop(here, keys)   cached sectors more than 3 away: let them go
  *   BCMMemoryGuard.create({ performance, navigator })   the same over given readings (tests)
  */
 (function (root) {
@@ -77,11 +78,26 @@
     };
   }
 
+  /**
+   * Sectors to let go (owner 29.11.2026: "отлёт далее чем на 3 сектора пусть тоже чистит кеш"): every cached
+   * sector key "x,y" more than `radius` (3) sectors away from the ship's sector on either axis.
+   */
+  function sectorsToDrop(current, cachedKeys, radius) {
+    var r = typeof radius === "number" ? radius : 3;
+    var cx = Number(current && current.x), cy = Number(current && current.y);
+    return (cachedKeys || []).filter(function (key) {
+      var parts = String(key).split(",");
+      var x = Number(parts[0]), y = Number(parts[1]);
+      if (!isFinite(x) || !isFinite(y)) return false;
+      return Math.max(Math.abs(x - cx), Math.abs(y - cy)) > r;
+    });
+  }
+
   var page = create({
     performance: typeof performance !== "undefined" ? performance : null,
     navigator: typeof navigator !== "undefined" ? navigator : null
   });
-  var api = { create: create, lru: lru, pressure: page.pressure, keep: page.keep, reading: page.reading };
+  var api = { create: create, lru: lru, sectorsToDrop: sectorsToDrop, pressure: page.pressure, keep: page.keep, reading: page.reading };
   root.BCMMemoryGuard = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

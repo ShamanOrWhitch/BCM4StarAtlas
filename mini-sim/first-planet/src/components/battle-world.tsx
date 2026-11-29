@@ -7,7 +7,7 @@ import { createBattleScene } from "@/game/battle/battle-scene";
 /**
  * The faction battle at the centre of the map (IDEA-035/036). First the fight is watched from outside;
  * "Влететь" puts the player in it on the one ship core: W/S thrust, A/D turn, R/F nose up/down,
- * Q/E strafe, Space fire, Shift boost.
+ * Q/E strafe, Space fire, Shift boost, G by a wreck to take it apart.
  */
 type Hud = {
   phase: "watch" | "fly";
@@ -19,6 +19,8 @@ type Hud = {
   alive: Record<FactionId, number>;
   downs: number;
   note: string;
+  salvage: { metal: number; parts: number };
+  salvaging: number | null;
 };
 
 const STANDING_TEXT: Record<Standing, string> = {
@@ -84,6 +86,7 @@ export function BattleWorld({
           strafe: (has("KeyE") ? 1 : 0) - (has("KeyQ") ? 1 : 0),
           boost: has("ShiftLeft", "ShiftRight") ? 1 : 0,
           fire: has("Space"),
+          salvage: has("KeyG"),
         });
       }
       view.frame(now);
@@ -103,6 +106,8 @@ export function BattleWorld({
           alive,
           downs: s.downs,
           note: s.noteFor > 0 ? s.note : "",
+          salvage: { ...s.salvage },
+          salvaging: s.salvaging ? s.salvaging.done : null,
         });
       }
     };
@@ -149,7 +154,7 @@ export function BattleWorld({
             onClick={() => gameRef.current?.launch()}>
             Влететь
           </button>
-          <div className="mt-2 text-xs text-slate-400">W/S — тяга · A/D — поворот · R/F — нос вверх/вниз · Q/E — вбок · Пробел — огонь · Shift — форсаж</div>
+          <div className="mt-2 text-xs text-slate-400">W/S — тяга · A/D — поворот · R/F — нос вверх/вниз · Q/E — вбок · Пробел — огонь · Shift — форсаж · G у обломка — разобрать</div>
         </div>
       ) : null}
       {hud && hud.phase === "fly" ? (
@@ -159,6 +164,12 @@ export function BattleWorld({
             <div className="h-full bg-emerald-400" style={{ width: `${(100 * hud.hp) / Math.max(1, hud.hpMax)}%` }} />
           </div>
           {hud.downs ? <div className="mt-1 text-xs text-slate-400">Сбит раз: {hud.downs}</div> : null}
+          <div className="mt-1 text-xs text-slate-300" data-battle-salvage>Металл {hud.salvage.metal} · детали {hud.salvage.parts}</div>
+          {hud.salvaging != null ? (
+            <div className="mt-1 h-1.5 w-40 overflow-hidden rounded bg-slate-700" data-battle-salvaging>
+              <div className="h-full bg-amber-300" style={{ width: `${Math.round(hud.salvaging * 100)}%` }} />
+            </div>
+          ) : null}
         </div>
       ) : null}
       {hud && hud.note ? <div className={`${panel} absolute bottom-24 left-1/2 max-w-xl -translate-x-1/2 text-sm`}>{hud.note}</div> : null}
