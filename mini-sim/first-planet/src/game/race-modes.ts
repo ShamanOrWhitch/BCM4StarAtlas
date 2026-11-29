@@ -3,9 +3,45 @@
 //   laps         — Twinsun: three laps, item boxes and drift (the race as it was);
 //   slalom       — Fable: gates of light down the road, a missed gate costs seconds;
 //   elimination  — Opus: a narrow mountain road, the last car is out after each lap.
+//   derby        — Fable (owner 29.11.2026, IDEA-044; Carmageddon 2 genre only): cars ram each other, a wreck
+//                  stays on the road, a clock that hits extend; win by the laps, by wrecking everyone.
 // Levels 1..3 per planet: a win opens the next level (faster rivals, tighter gates).
+// Owner 20.11.2026 (WORK LOCK #143): one choice of mode on every planet. Each planet has its default; any mode can
+// be picked before the start, and the pick is remembered per planet.
 
-export type RaceKind = "laps" | "slalom" | "elimination";
+export type RaceKind = "laps" | "slalom" | "elimination" | "derby";
+export const RACE_KINDS: readonly RaceKind[] = ["laps", "slalom", "elimination", "derby"];
+
+/** The mode a planet races when nothing was picked. */
+export function defaultKindFor(planet?: string): RaceKind {
+  if (planet === "fable") return "derby";
+  if (planet === "opus") return "elimination";
+  return "laps";
+}
+
+const KIND_KEY = "galia-shoal-kind-v1";
+/** The mode picked on this planet before (or its default). */
+export function loadRaceKind(planet?: string): RaceKind {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KIND_KEY) || "{}");
+    const k = raw && raw[planet || "first"];
+    if (RACE_KINDS.includes(k)) return k;
+  } catch {
+    /* no storage: the default */
+  }
+  return defaultKindFor(planet);
+}
+export function saveRaceKind(planet: string | undefined, kind: RaceKind) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KIND_KEY) || "{}") || {};
+    raw[planet || "first"] = kind;
+    localStorage.setItem(KIND_KEY, JSON.stringify(raw));
+  } catch {
+    /* private window: not remembered */
+  }
+}
+/** The short name of a mode for the choice buttons. */
+export const KIND_NAMES: Record<RaceKind, string> = { laps: "Круги", slalom: "Слалом", elimination: "Выбывание", derby: "Таран" };
 
 export type RaceMode = {
   kind: RaceKind;
@@ -25,6 +61,9 @@ export type RaceMode = {
   gatesPerLap: number;
   gateHalf: number;
   penalty: number;
+  /** Derby: seconds on the clock at the start (0 = no clock), and how hard ramming hurts. */
+  timeLimit?: number;
+  ramDamage?: number;
 };
 
 export const MAX_RACE_LEVEL = 3;
@@ -64,17 +103,43 @@ export function recordRaceWin(planet?: string) {
   return next;
 }
 
-export function raceModeFor(planet?: string, level?: number): RaceMode {
+const PLANET_NAMES: Record<string, string> = { first: "Twinsun", fable: "Fable", opus: "Opus", pearce: "Pearce", ioki: "Ioki" };
+
+export function raceModeFor(planet?: string, level?: number, kind?: RaceKind): RaceMode {
   const lv = clampLevel(level ?? 1);
   const up = lv - 1;
-  if (planet === "fable") {
+  const want: RaceKind = kind && RACE_KINDS.includes(kind) ? kind : defaultKindFor(planet);
+  const where = PLANET_NAMES[planet || "first"] || "Galia";
+  if (want === "derby") {
+    return {
+      kind: "derby",
+      planet: planet || "first",
+      level: lv,
+      title: "Таран под ураганами",
+      map: planet === "fable" ? "Штормовое кольцо Fable" : "Арена " + where,
+      kicker: where + " · таран",
+      blurb:
+        "Гонка, где машины бьют друг друга. Таран носом бьёт сильнее, чем достаётся тебе. Разбитая машина остаётся на дороге обломком. Удары прибавляют секунды на часах.",
+      rules: "пройди круги, разбей всех или держись до конца отсчёта",
+      laps: 3,
+      items: true,
+      halfWidth: 9,
+      rivalPace: up * 1.8,
+      gatesPerLap: 0,
+      gateHalf: 0,
+      penalty: 0,
+      timeLimit: 75 - up * 10,
+      ramDamage: 1 + up * 0.15,
+    };
+  }
+  if (want === "slalom") {
     return {
       kind: "slalom",
-      planet,
+      planet: planet || "first",
       level: lv,
       title: "Слалом сияния",
       map: "Тёмная гора ONI",
-      kicker: "Fable · ONI CSS",
+      kicker: planet === "fable" ? "Fable · ONI CSS" : where + " · слалом",
       blurb:
         "Ночью над ураганами Fable дорогу отмечают ворота сияния. Пройти надо каждые: промах — штраф ко времени. Предметов нет, только линия и дрифт.",
       rules: "ворота сияния, промах +" + (3 + up) + " с",
@@ -87,14 +152,14 @@ export function raceModeFor(planet?: string, level?: number): RaceMode {
       penalty: 3 + up,
     };
   }
-  if (planet === "opus") {
+  if (want === "elimination") {
     return {
       kind: "elimination",
-      planet,
+      planet: planet || "first",
       level: lv,
       title: "Серпантин на выбывание",
       map: "Снежный серпантин Opus",
-      kicker: "Opus · планета фокуса",
+      kicker: planet === "opus" ? "Opus · планета фокуса" : where + " · выбывание",
       blurb:
         "Узкая горная дорога под снежной вершиной. После каждого круга последний сходит с трассы — до финиша доезжают двое. Импульс и масло помогают удержаться.",
       rules: "после круга последний выбывает",

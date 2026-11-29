@@ -33,7 +33,8 @@ test("the race camera keeps its own look vector (no hazard tint named look)", ()
 
 test("rivals steer round traps and mobs on their way, and patch up on the move", () => {
   globalThis.localStorage.clear();
-  const race = sim.createRace(7, "fable", 3);
+  // The slalom on Fable (the derby rivals do not patch up: that is the point of a derby).
+  const race = sim.createRace(7, "fable", 3, "slalom");
   const idle = { throttle: 0, brake: 0, steer: 0, drift: false, use: false };
   let hits = 0;
   for (let i = 0; i < 20 * 60; i += 1) {

@@ -100,6 +100,8 @@ export const RACE_SHIP_FORMS = PILOT_SHIPS.filter((ship) => ship.planetRace).map
   id: ship.id,
   running: ship.flightFile,
   rest: ship.file,
+  /** The dead form (D-130): shown where a derby car is wrecked. */
+  wreckFile: ship.wreckFile,
   nose: ship.nose,
   length: ship.race,
 }));

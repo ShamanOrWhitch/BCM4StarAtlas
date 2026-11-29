@@ -1,3 +1,13 @@
+## Patch — Mini-Sim 0.16.61: the derby on Fable; a race mode can be chosen on every planet (29 November 2026)
+
+- **Decision:** D-137, IDEA-044, WORK LOCK #143.
+- **Mode choice:** laps, slalom, elimination or derby before the start, on any planet. Fable's default is the derby.
+- **The derby:** cars ram each other (the rammer takes a third); a wrecked car stays on the road as its ship's wreck; a clock that hits extend; win by wrecking all rivals or by the laps.
+- **Tests:** `race-derby.test.mjs`.
+- **Planet Lab:** `derby.mjs`.
+
+---
+
 ## Patch — Mini-Sim 0.16.60: Twinsun turns between its two suns (29 November 2026)
 
 - **Decision:** D-136.

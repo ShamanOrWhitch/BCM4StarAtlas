@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+// Planet Lab, the derby on Fable (IDEA-044): the mode choice, the start, a ram, a wreck on the road
+// and the derby clock. Output: .qa-artifacts/planet-lab/derby/
+//   BCM_QA_BROWSER_CHANNEL=msedge node tools/planet-lab/derby.mjs
+import { createServer } from "node:http";
+import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { resolve, extname, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
+const out = resolve(root, ".qa-artifacts/planet-lab/derby");
+const types = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css",
+  ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".glb": "model/gltf-binary",
+  ".mp4": "video/mp4", ".webp": "image/webp",
+};
+
+const server = createServer(async (req, res) => {
+  const path = resolve(root, "." + decodeURIComponent(new URL(req.url, "http://x").pathname));
+  if (!path.startsWith(root + sep)) { res.writeHead(403); return res.end(); }
+  try {
+    const body = await readFile(path);
+    res.writeHead(200, { "content-type": types[extname(path).toLowerCase()] || "application/octet-stream", "cache-control": "no-store" });
+    res.end(body);
+  } catch { res.writeHead(404); res.end(); }
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${server.address().port}/tools/planet-lab/index.html`;
+await mkdir(out, { recursive: true });
+
+const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const report = { pageErrors: [], consoleErrors: [], shots: [] };
+const shot = async (page, name) => { await page.screenshot({ path: resolve(out, name + ".png") }); report.shots.push(name); };
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page.on("pageerror", (e) => report.pageErrors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") report.consoleErrors.push(m.text()); });
+  await page.goto(`${base}?planet=fable&mode=race&species=Human`);
+  await page.waitForFunction(() => window.__planetLab.ready || window.__planetLab.error, null, { timeout: 60000 }).catch(() => {});
+  const start = page.getByRole("button", { name: "Start" });
+  await start.first().waitFor({ timeout: 30000 });
+  await page.waitForTimeout(4000); // ship models and their wrecks load
+  await shot(page, "01-gate-modes");
+  report.kinds = await page.locator("[data-race-kind]").evaluateAll((l) => l.map((b) => [b.dataset.raceKind, b.getAttribute("aria-checked")]));
+  report.title = await page.locator("[data-race-mode]").getAttribute("data-race-mode");
+  await start.first().click();
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.__controlsTest.setKeys(["KeyW"]));
+  await page.waitForTimeout(3000);
+  // Stage a ram: rival 1 just ahead of the player, the player fast; rival 1 nearly out of hull.
+  report.ram = await page.evaluate(() => {
+    const race = window.__controlsTest.race;
+    const A = race.cars[0], B = race.cars[1];
+    B.hull = 6;
+    B.x = A.x - Math.sin(A.yaw) * 2.4; B.z = A.z - Math.cos(A.yaw) * 2.4; B.yaw = A.yaw;
+    A.speed = 30; B.speed = 3; A.ramCd = B.ramCd = 0;
+    return { clock: race.timeLeft };
+  });
+  await page.waitForTimeout(600);
+  report.after = await page.evaluate(() => {
+    const race = window.__controlsTest.race;
+    return { wrecked: race.cars[1].wrecked, wrecks: race.wrecks.length, clock: race.timeLeft, hull: race.cars[0].hull };
+  });
+  await page.evaluate(() => window.__controlsTest.setKeys([]));
+  await page.waitForTimeout(400);
+  await shot(page, "02-ram-wreck");
+  report.clockText = await page.locator("[data-race-clock]").textContent().catch(() => null);
+} finally {
+  await browser.close();
+  server.close();
+  await writeFile(resolve(out, "report.json"), JSON.stringify(report, null, 2));
+  console.log(JSON.stringify(report));
+}

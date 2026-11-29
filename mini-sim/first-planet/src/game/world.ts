@@ -57,6 +57,8 @@ type Kart = {
   rest?: THREE.Object3D;
   /** Seconds the running form stays after the engine stops, so it does not flicker. */
   engineHold?: number;
+  /** Derby: the ship's wreck (wreckFile), shown when the car is wrecked. */
+  wreck?: THREE.Object3D;
 };
 
 export type World = {
@@ -488,7 +490,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   }
 
   const karts: Kart[] = [];
-  const vehicleTemplates: Array<{ running: THREE.Object3D; rest: THREE.Object3D | null }> = [];
+  const vehicleTemplates: Array<{ running: THREE.Object3D; rest: THREE.Object3D | null; wreck: THREE.Object3D | null }> = [];
   let fleetReady = false;
   const vehicleLoader = new GLTFLoader();
   void (async () => {
@@ -507,7 +509,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         const rest = form.rest !== form.running
           ? await shape(form.rest, form.nose, form.length).catch(() => null)
           : null;
-        vehicleTemplates.push({ running, rest });
+        // The derby leaves the ship's own wreck on the road (owner 29.11.2026); a missing one is no reason to lose it.
+        const wreck = form.wreckFile ? await shape(form.wreckFile, form.nose, form.length).catch(() => null) : null;
+        vehicleTemplates.push({ running, rest, wreck });
       } catch (err) {
         console.warn("BCM race ship skipped", form.running, err);
       }
@@ -548,7 +552,14 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     glowDisc.position.y = 0.04;
     group.add(running, glowDisc);
     if (rest) group.add(rest);
-    return { group, wheels: [], shell, running, rest, engineHold: 0 };
+    let wreck: THREE.Object3D | undefined;
+    if (template.wreck) {
+      wreck = template.wreck.clone();
+      wreck.position.y = 0.08;
+      wreck.visible = false;
+      group.add(wreck);
+    }
+    return { group, wheels: [], shell, running, rest, engineHold: 0, wreck };
   }
   const boxMesh = new THREE.Mesh(
     new THREE.BoxGeometry(1.15, 1.15, 1.15),
@@ -842,6 +853,12 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           kart.running.visible = showRunning;
           kart.rest.visible = !showRunning;
         }
+        // Derby: a wrecked car is its wreck, still where it died.
+        if (car.wrecked && kart.wreck) {
+          if (kart.running) kart.running.visible = false;
+          if (kart.rest) kart.rest.visible = false;
+          kart.wreck.visible = true;
+        } else if (kart.wreck) kart.wreck.visible = false;
         const hot = car.boost > 0 ? 0.55 : car.drifting ? 0.2 : 0;
         const cough = car.engine < 45 && Math.sin(elapsed * 28) > 0.15;
         kart.shell.emissive.setHex(cough ? 0xff6a2a : car.color);

@@ -55,7 +55,9 @@ test("every planet has its own form of the race", () => {
   const fable = modes.raceModeFor("fable");
   const opus = modes.raceModeFor("opus");
   assert.equal(first.kind, "laps");
-  assert.equal(fable.kind, "slalom");
+  // 29.11.2026: Fable races the ramming derby by default (IDEA-044); its slalom stays one pick away (#143).
+  assert.equal(fable.kind, "derby");
+  assert.equal(modes.raceModeFor("fable", 1, "slalom").kind, "slalom");
   assert.equal(opus.kind, "elimination");
   assert.equal(modes.raceModeFor(undefined).kind, "laps", "Galia without a planet keeps the old race");
   assert.equal(new Set([first.title, fable.title, opus.title]).size, 3);
@@ -68,7 +70,7 @@ test("every planet has its own form of the race", () => {
 
 test("Fable: a slalom through gates, a missed gate costs seconds", () => {
   globalThis.localStorage.clear();
-  const straight = sim.createRace(7, "fable");
+  const straight = sim.createRace(7, "fable", undefined, "slalom");
   assert.ok(straight.gates && straight.gates.length >= 8, `Fable has ${(straight.gates || []).length} slalom gates`);
   assert.equal(straight.boxes.length, 0, "the slalom is clean driving, no item boxes");
   assert.ok(straight.gates.some((g) => Math.abs(g.lat) > g.half), "every gate sits on the centre line: nothing to steer for");
@@ -80,7 +82,7 @@ test("Fable: a slalom through gates, a missed gate costs seconds", () => {
   assert.equal(straight.hud().mode, "slalom");
 
   globalThis.localStorage.clear();
-  const neat = sim.createRace(7, "fable");
+  const neat = sim.createRace(7, "fable", undefined, "slalom");
   run(neat, 200, (race) => pilot(race, nextGateLat));
   assert.ok(neat.cars[0].missed < you.missed, `steering for the gates missed ${neat.cars[0].missed}, the centre line ${you.missed}`);
 });
@@ -109,8 +111,8 @@ test("levels: a win opens the next level, rivals get faster and gates tighter", 
   modes.recordRaceWin("fable");
   assert.equal(modes.loadRaceLevel("fable"), 3, "three levels");
 
-  const one = sim.createRace(7, "fable", 1);
-  const three = sim.createRace(7, "fable", 3);
+  const one = sim.createRace(7, "fable", 1, "slalom");
+  const three = sim.createRace(7, "fable", 3, "slalom");
   assert.equal(one.level, 1);
   assert.equal(three.level, 3);
   assert.ok(three.gates[0].half < one.gates[0].half, "gates are as wide on level 3");

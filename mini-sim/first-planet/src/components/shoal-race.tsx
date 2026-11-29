@@ -3,7 +3,7 @@ import { Flag, Gauge, Pause, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { activeKeys, bindKeyboard, readDrive, setForced, tiltEnabled, toggleTilt } from "@/game/input";
 import { bindGamepad } from "@/game/gamepad";
 import { createRace, type Hud, type ItemKind, type Race } from "@/game/sim";
-import { MAX_RACE_LEVEL, loadRaceLevel, raceModeFor, recordRaceWin } from "@/game/race-modes";
+import { KIND_NAMES, MAX_RACE_LEVEL, RACE_KINDS, loadRaceKind, loadRaceLevel, raceModeFor, recordRaceWin, saveRaceKind, type RaceKind } from "@/game/race-modes";
 import { createWorld, paintMap, type Phase } from "@/game/world";
 import { TouchPad, useTouchDevice } from "./touch-pad";
 
@@ -37,6 +37,9 @@ const EMPTY: Hud = {
   rows: [],
   go: 0,
   mode: "laps",
+  timeLeft: 0,
+  wrecked: 0,
+  result: null,
   title: "",
   map: "",
   rules: "",
@@ -64,7 +67,9 @@ export function ShoalRace({
   // Each planet has its own form of the race and its own level (race-modes.ts).
   const [level, setLevel] = useState(() => loadRaceLevel(planet));
   const [unlocked, setUnlocked] = useState(0);
-  const look = raceModeFor(planet, level);
+  // Owner 20.11.2026 (#143): any mode on any planet, picked before the start; 29.11.2026: Fable's default is the derby.
+  const [kind, setKind] = useState<RaceKind>(() => loadRaceKind(planet));
+  const look = raceModeFor(planet, level, kind);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mapRef = useRef<HTMLCanvasElement>(null);
   const phaseRef = useRef<Phase>("gate");
@@ -86,7 +91,7 @@ export function ShoalRace({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const race = createRace(raceSeed, planet);
+    const race = createRace(raceSeed, planet, undefined, kind);
     raceRef.current = race;
     const world = createWorld(canvas);
     const unbindKeys = bindKeyboard(window);
@@ -98,6 +103,8 @@ export function ShoalRace({
       getYaw: () => race.cars[0].yaw,
       getSpeed: () => race.cars[0].speed,
       setKeys: (codes: string[]) => setForced(codes),
+      // QA (derby, 29.11.2026): the race itself, to stage a ram in Planet Lab.
+      race,
       setSteer: (v: number) => {
         setForced(v > 0 ? ["KeyW", "KeyA"] : v < 0 ? ["KeyW", "KeyD"] : ["KeyW"]);
       },
@@ -214,7 +221,7 @@ export function ShoalRace({
     onStartAudio?.();
     const race = raceRef.current;
     if (!race) return;
-    race.reset();
+    race.reset(kind);
     viewRef.current = 0;
     setHud(race.hud());
     setPhaseBoth("race");
@@ -242,6 +249,22 @@ export function ShoalRace({
             {look.title}
           </h1>
           <p className="mt-3 text-sm text-muted">{look.blurb}</p>
+          <div className="mt-3 grid grid-cols-4 gap-1" role="radiogroup" aria-label="Режим гонки">
+            {RACE_KINDS.map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={k === kind}
+                data-race-kind={k}
+                onClick={() => { setKind(k); saveRaceKind(planet, k); }}
+                className={`h-9 rounded-lg border text-xs ${k === kind ? "border-primary bg-primary/20 text-fg" : "border-line text-muted"}`}
+              >
+                {KIND_NAMES[k]}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-muted">{look.rules}</p>
           <button
             type="button"
             onClick={start}
@@ -303,6 +326,11 @@ export function ShoalRace({
                   Штраф +{hud.penalty} с · мимо ворот {hud.missed}
                 </p>
               ) : null}
+              {hud.mode === "derby" ? (
+                <p className="mt-1 text-sm text-fg" data-race-clock>
+                  Часы {Math.ceil(hud.timeLeft)} с · разбито {hud.wrecked}/{hud.total - 1}
+                </p>
+              ) : null}
               {hud.mode === "elimination" ? (
                 <p className="mt-1 text-sm text-fg">
                   Выбыли {hud.rows.filter((row) => row.out).length} · последний сходит
@@ -354,6 +382,9 @@ export function ShoalRace({
             ) : null}
             {hud.hazard === "mob" ? (
               <p className="rounded-full bg-accent px-4 py-1 text-sm font-medium text-fg">Моб</p>
+            ) : null}
+            {hud.hazard === "ram" ? (
+              <p className="rounded-full bg-accent px-4 py-1 text-sm font-medium text-fg">Удар</p>
             ) : null}
             {hud.pitNear ? (
               <p className="rounded-full bg-primary px-4 py-1 text-sm font-medium text-bg">Пит справа · сбрось скорость</p>
@@ -480,7 +511,7 @@ export function ShoalRace({
           <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-5 text-fg">
             <p className="text-xs tracking-widest text-primary uppercase">Финиш</p>
             <h2 className="font-display mt-1 text-4xl leading-none">
-              {hud.out ? "Выбыл" : `${hud.place} место`}
+              {hud.result === "wrecked" ? "Разгром!" : hud.result === "timeout" ? "Время вышло" : hud.result === "lost" ? "Разбит" : hud.out ? "Выбыл" : `${hud.place} место`}
             </h2>
             <p className="mt-2 text-sm text-muted">
               Время {formatTime(hud.time)} · лучший круг{" "}

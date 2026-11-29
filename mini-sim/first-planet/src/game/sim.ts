@@ -1,5 +1,5 @@
 import { createSeededRandom } from "./seed";
-import { loadRaceLevel, raceModeFor, type RaceKind, type RaceMode } from "./race-modes";
+import { loadRaceKind, loadRaceLevel, raceModeFor, type RaceKind, type RaceMode } from "./race-modes";
 import {
   buildTrack,
   crossedForward,
@@ -53,14 +53,23 @@ export type Car = {
   gateNext: number;
   /** Seconds until the next trap or mob can hit this car again. */
   hazardCd: number;
-  hit: "trap" | "mob" | null;
+  hit: "trap" | "mob" | "ram" | null;
   /** 100 is whole. Traps and mobs chip it. The pit is how it comes back. */
   hull: number;
   /** 100 pulls cleanly. Low engine weakens throttle and coughs. */
   engine: number;
   engineTick: number;
   misfire: number;
+  /** Derby: smashed to its wreck (stays on the road); seconds before it can ram or be rammed again. */
+  wrecked: boolean;
+  ramCd: number;
+  wreckCd: number;
 };
+
+/** Derby: a wrecked car left where it died (its ship's wreck GLB is drawn there). */
+export type Wreck = { x: number; z: number; yaw: number; car: number };
+/** Derby: how the race ended for the player. */
+export type DerbyResult = "laps" | "wrecked" | "timeout" | "lost" | null;
 
 /** A slalom gate: where along the lap, its centre across the road and its half-width. */
 export type Gate = { s: number; lat: number; half: number };
@@ -110,6 +119,10 @@ export type StandingsRow = {
 };
 
 export type Hud = {
+  /** Derby: seconds left, rivals wrecked, the outcome. */
+  timeLeft: number;
+  wrecked: number;
+  result: DerbyResult;
   lap: number;
   time: number;
   lapTime: number;
@@ -119,7 +132,7 @@ export type Hud = {
   place: number;
   total: number;
   item: ItemKind | null;
-  hazard: "trap" | "mob" | null;
+  hazard: "trap" | "mob" | "ram" | null;
   hull: number;
   engine: number;
   misfire: boolean;
@@ -207,6 +220,9 @@ function makeCar(
     hazardCd: 0,
     hit: null,
     hull: 100,
+    wrecked: false,
+    ramCd: 0,
+    wreckCd: 0,
     engine: 100,
     engineTick: 0,
     misfire: 0,
@@ -236,12 +252,16 @@ export type Race = {
   pit: Pit;
   pitting: boolean;
   slicks: Slick[];
+  /** Derby: wrecks on the road, seconds left on the clock, the outcome. */
+  wrecks: Wreck[];
+  timeLeft: number;
+  result: DerbyResult;
   time: number;
   go: number;
   storedBest: number;
   step: (dt: number, input: DriveInput, live: boolean) => void;
   hud: () => Hud;
-  reset: () => void;
+  reset: (kind?: RaceKind) => void;
   respawnYou: () => void;
   patch: () => number;
   leavePit: () => void;
@@ -467,6 +487,20 @@ function aiDrive(car: Car, race: Race): DriveInput {
     line = passBeside(lat, roadLat, track.halfWidth, gap + 0.4);
     ahead = sampleAt(track, car.s + d + 3);
   }
+  // Derby: go for the nearest car a little ahead and put the nose into it.
+  if (race.mode.kind === "derby") {
+    let prey: Car | null = null;
+    let preyD = 32;
+    for (const other of race.cars) {
+      if (other === car || other.wrecked || other.finished) continue;
+      const d = forwardDelta(car.s, other.s, track.length);
+      if (d > 1 && d < preyD) { preyD = d; prey = other; }
+    }
+    if (prey) {
+      line = project(track, prey.x, prey.z, prey.hint).lat;
+      ahead = sampleAt(track, car.s + Math.max(4, preyD));
+    }
+  }
   const desired = Math.atan2(
     -(ahead.x + ahead.nx * line - car.x),
     -(ahead.z + ahead.nz * line - car.z),
@@ -534,7 +568,7 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
   if (car.misfire > 0) car.misfire = Math.max(0, car.misfire - dt);
   // Rivals have no pit (only the player stops to weld): their mechanics patch hull and engine on the move,
   // otherwise the traps of a higher level would leave them slower than on level 1.
-  if (!car.you) {
+  if (!car.you && race.mode.kind !== "derby") {
     car.engine = Math.min(100, car.engine + 6 * dt);
     car.hull = Math.min(100, car.hull + 6 * dt);
   }
@@ -669,10 +703,100 @@ function eliminate(race: Race) {
   rank(race.cars, race.track.length);
 }
 
+/**
+ * Derby (owner 29.11.2026, IDEA-044; Carmageddon 2 genre only). Cars ram each other: the closing speed makes the
+ * damage, the one whose nose went in takes a third of it. A car out of hull is wrecked and stays on the road as
+ * its wreck, which hurts whoever runs into it. The player's clock runs down; a solid hit gives 4 s, a wreck 15 s.
+ * Outcomes: every rival wrecked (win), the laps done (finish order), the player wrecked or out of time (lose).
+ */
+function derbyStep(race: Race, dt: number) {
+  const cars = race.cars;
+  const you = cars[0];
+  const k = race.mode.ramDamage || 1;
+  const wreck = (car: Car, by: Car | null) => {
+    if (car.wrecked) return;
+    car.wrecked = true;
+    car.finished = true;
+    car.out = true;
+    car.finishTime = race.time;
+    car.speed = 0;
+    race.wrecks.push({ x: car.x, z: car.z, yaw: car.yaw, car: cars.indexOf(car) });
+    if (by && by.you && !car.you) race.timeLeft += 15;
+  };
+  for (const car of cars) {
+    car.ramCd = Math.max(0, car.ramCd - dt);
+    car.wreckCd = Math.max(0, car.wreckCd - dt);
+  }
+  for (let i = 0; i < cars.length; i += 1) {
+    for (let j = i + 1; j < cars.length; j += 1) {
+      const a = cars[i], b = cars[j];
+      if (a.wrecked || b.wrecked || (a.finished && !a.you) || (b.finished && !b.you)) continue;
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= 3 || d < 1e-6) continue;
+      const nx = dx / d, nz = dz / d;
+      const avx = -Math.sin(a.yaw) * a.speed, avz = -Math.cos(a.yaw) * a.speed;
+      const bvx = -Math.sin(b.yaw) * b.speed, bvz = -Math.cos(b.yaw) * b.speed;
+      const closing = (avx - bvx) * nx + (avz - bvz) * nz;
+      // Pushed apart either way, so cars never sit inside each other.
+      const push = (3 - d) / 2;
+      a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
+      if (closing < 2.5 || a.ramCd > 0 || b.ramCd > 0) continue;
+      // Whose nose went in: the one moving harder toward the other.
+      const aIn = avx * nx + avz * nz, bIn = -(bvx * nx + bvz * nz);
+      const hitter = aIn >= bIn ? a : b, hit = hitter === a ? b : a;
+      const dmg = closing * 1.7 * k;
+      hit.hull = Math.max(0, hit.hull - dmg);
+      hitter.hull = Math.max(0, hitter.hull - dmg * 0.3);
+      hit.speed *= 0.55;
+      hitter.speed *= 0.85;
+      hit.hit = "ram"; hit.hazardCd = Math.max(hit.hazardCd, 0.6);
+      a.ramCd = b.ramCd = 0.5;
+      if (hitter.you && dmg >= 8) race.timeLeft += 4;
+      if (hit.hull <= 0) wreck(hit, hitter);
+      if (hitter.hull <= 0) wreck(hitter, hit);
+    }
+  }
+  // Wrecks are in the way: a bump, a little damage, pushed out.
+  for (const w of race.wrecks) {
+    for (const car of cars) {
+      if (car.wrecked || cars.indexOf(car) === w.car) continue;
+      const dx = car.x - w.x, dz = car.z - w.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= 3.2 || d < 1e-6) continue;
+      car.x = w.x + (dx / d) * 3.2;
+      car.z = w.z + (dz / d) * 3.2;
+      if (car.wreckCd === 0) {
+        car.speed *= 0.55;
+        car.hull = Math.max(0, car.hull - 3);
+        car.wreckCd = 0.8;
+        if (car.hull <= 0) wreck(car, null);
+      }
+    }
+  }
+  if (race.result) return;
+  if (you.wrecked) { race.result = "lost"; return; }
+  if (cars.every((c) => c.you || c.wrecked)) {
+    race.result = "wrecked";
+    you.finished = true;
+    you.finishTime = race.time;
+    return;
+  }
+  if (you.finished) return;
+  if (race.go <= 0) race.timeLeft = Math.max(0, race.timeLeft - dt);
+  if (race.timeLeft <= 0) {
+    race.result = "timeout";
+    you.finished = true;
+    you.out = true;
+    you.finishTime = race.time;
+  }
+}
+
 /** planet: the First Planet the race is on (its form of the race); level: 1..3. */
-export function createRace(seed = 0, planet?: string, level?: number): Race {
+export function createRace(seed = 0, planet?: string, level?: number, kind?: RaceKind): Race {
   const locationSeed = Number(seed) >>> 0;
-  const mode = raceModeFor(planet, level ?? loadRaceLevel(planet));
+  // Owner 20.11.2026 (#143): the mode picked for this planet (or its default); 29.11.2026: Fable races the derby.
+  const mode = raceModeFor(planet, level ?? loadRaceLevel(planet), kind ?? loadRaceKind(planet));
   const track = buildTrack(locationSeed, planet, mode.level);
   track.halfWidth = mode.halfWidth;
   const hazards = layoutHazards(track, locationSeed, planet, mode.level);
@@ -692,6 +816,9 @@ export function createRace(seed = 0, planet?: string, level?: number): Race {
     pit: layoutPit(track),
     pitting: false,
     slicks: [],
+    wrecks: [],
+    timeLeft: mode.timeLimit || 0,
+    result: null,
     time: 0,
     go: 0,
     storedBest: 0,
@@ -756,6 +883,7 @@ export function createRace(seed = 0, planet?: string, level?: number): Race {
         });
         return true;
       });
+      if (this.mode.kind === "derby") derbyStep(this, dt);
       rank(this.cars, this.track.length);
       eliminate(this);
     },
@@ -764,6 +892,9 @@ export function createRace(seed = 0, planet?: string, level?: number): Race {
       const gate = this.gates.length ? nextGate(this, you) : null;
       return {
         mode: this.mode.kind,
+        timeLeft: this.timeLeft,
+        wrecked: this.cars.filter((c) => !c.you && c.wrecked).length,
+        result: this.result ?? (this.mode.kind === "derby" && you.finished && !you.out ? "laps" : null),
         title: this.mode.title,
         map: this.mode.map,
         rules: this.mode.rules,
@@ -805,9 +936,9 @@ export function createRace(seed = 0, planet?: string, level?: number): Race {
         go: this.go,
       };
     },
-    reset() {
+    reset(kind?: RaceKind) {
       // Same seed and planet; the level may have opened up after a win.
-      const next = createRace(this.seed, this.planet);
+      const next = createRace(this.seed, this.planet, undefined, kind ?? this.mode.kind);
       this.track = next.track;
       this.mode = next.mode;
       this.level = next.level;
@@ -821,6 +952,9 @@ export function createRace(seed = 0, planet?: string, level?: number): Race {
       this.pit = next.pit;
       this.pitting = false;
       this.slicks = [];
+      this.wrecks = [];
+      this.timeLeft = next.timeLeft;
+      this.result = null;
       this.time = 0;
       this.go = 0.85;
       this.storedBest = next.storedBest;
