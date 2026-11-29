@@ -43,7 +43,9 @@
     // LBA's Twinsun only: our own painting, no art taken.
     first: {
       id: "first", title: "Twinsun",
-      planet: { radius: 66, at: [30, 20, -400], tilt: 0.4, spin: 0.006 },
+      // Owner 29.11.2026: "выстроить 2 солнца рядом, чтобы он крутился между ними ледником". The axis leans across
+      // the view (north to the upper right), the suns stand close on it, the glacier ring turns between them.
+      planet: { radius: 66, at: [30, 10, -400], tilt: -0.75, spin: 0.006 },
       // Owner 29.11.2026 (his screenshot): a deep blue ocean with green and ochre islands and swirling cloud, a
       // snowy mountain belt round the middle, and on the far side open sea with one temple in the middle.
       surface: { kind: "twinsun", base: "#1c3f8a", band: "#2f6fc0", accent: "#f2f6ff", bands: 0, sea: 0.2, size: [640, 320] },
@@ -229,10 +231,16 @@
         if (s.kind === "twinsun") {
           // Owner 29.11.2026: "на ледник по экватору попасть только по воде можно"; the far side (his picture):
           // open deep sea with a ring-shaped island, a thin causeway from it to a small island. Our own painting.
-          var beltEdge = 0.085 + wet(px * 4, py * 4, pz * 4, 2) * 0.045;
+          // Owner's third picture ("Twinsun с другой стороны"): a wide glacier, a dark rock cliff under its southern
+          // edge, rugged ochre islands, a long sandy spit.
+          var beltEdge = 0.12 + wet(px * 4, py * 4, pz * 4, 2) * 0.06;
           belt = Math.abs(lat) < beltEdge;
+          var cliff = !belt && lat < 0 && lat > -beltEdge - 0.035;
           // Water all round the glacier: no land within a band of sea on both sides of it.
-          if (Math.abs(lat) < beltEdge + 0.12) h = Math.min(h, -0.08);
+          if (Math.abs(lat) < beltEdge + 0.13) h = Math.min(h, -0.08);
+          // The long sandy spit on the near side.
+          var sx = (lon - Math.PI * 0.35) * cl, sy = lat + 0.62 + (lon - Math.PI * 0.35) * 0.18;
+          if (lon < Math.PI && Math.abs(sy) < 0.022 && Math.abs(sx) < 0.32) h = 0.04;
           if (lon > Math.PI) {
             // Angular offsets on the far side, from the ring island's centre.
             var dl = (lon - Math.PI * 1.42) * cl, dp = lat + 0.42;
@@ -262,6 +270,17 @@
           }
         }
         if (polar) { var pc = Math.min(1, (Math.abs(lat) - 1.22) * 6); R0 = mix(R0, 238, pc); G0 = mix(G0, 244, pc); B0 = mix(B0, 250, pc); }
+        if (s.kind === "twinsun" && cliff) {
+          // The ice cliff's dark rock underside.
+          var cr = 0.5 + 0.5 * land(px * 8, py * 8, pz * 8, 2);
+          R0 = mix(40, 92, cr); G0 = mix(42, 80, cr); B0 = mix(52, 74, cr);
+        }
+        if (s.kind === "twinsun" && !belt && !cliff && h >= 0.03) {
+          // Rugged ochre and grey-brown islands, a little green only in their hollows.
+          var rg = Math.min(1, (h - 0.03) * 4);
+          R0 = mix(206, 128, rg); G0 = mix(178, 104, rg); B0 = mix(122, 80, rg);
+          if (m > 0.18 && h < 0.12) { R0 = 82; G0 = 128; B0 = 70; }
+        }
         if (belt) {
           // Glacier: white ice with blue-grey cracks and shade, not rock.
           var ice = 0.5 + 0.5 * land(px * 7, py * 7, pz * 7, 3);
@@ -540,8 +559,8 @@
       // axis, each with a glow and its own light.
       var axis = new THREE.Vector3(-Math.sin(p.tilt), Math.cos(p.tilt), 0);
       [["#ffe08a", 1, 0.95], ["#cfe6ff", -1, 0.6]].forEach(function (sd, si) {
-        var at = new THREE.Vector3(p.at[0], p.at[1], p.at[2]).addScaledVector(axis, sd[1] * p.radius * 3.1);
-        var sunMesh = new THREE.Mesh(new THREE.SphereGeometry(p.radius * (si ? 0.3 : 0.42), 24, 16),
+        var at = new THREE.Vector3(p.at[0], p.at[1], p.at[2]).addScaledVector(axis, sd[1] * p.radius * 2.05);
+        var sunMesh = new THREE.Mesh(new THREE.SphereGeometry(p.radius * (si ? 0.24 : 0.32), 24, 16),
           new THREE.MeshBasicMaterial({ color: sd[0], fog: false }));
         sunMesh.name = "sector-sun-" + id + "-" + si;
         sunMesh.position.copy(at);

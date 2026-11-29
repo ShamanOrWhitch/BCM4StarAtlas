@@ -88,6 +88,19 @@ try {
       });
       await page.waitForTimeout(1200);
       await page.screenshot({ path: resolve(out, "twinsun-wide.png") });
+      // Both suns and the planet between them, from the arrival point (0, 0, -140).
+      await page.evaluate(() => {
+        const runtime = window.BCMiniSimAPI.getRuntime();
+        let planet = null;
+        runtime.scene.traverse((n) => { if (n.name === "sector-planet-first") planet = n; });
+        const T = runtime.THREE;
+        const target = planet.getWorldPosition(new T.Vector3());
+        const eye = new T.Vector3(0, 0, -140);
+        const m = new T.Matrix4().lookAt(eye, target, new T.Vector3(0, 1, 0));
+        window.BCMiniSimAPI.teleport({ x: eye.x, y: eye.y, z: eye.z }, new T.Quaternion().setFromRotationMatrix(m));
+      });
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: resolve(out, "twinsun-both.png") });
       // The far side: turn the planet half a turn and look at it again.
       await page.evaluate(() => {
         const runtime = window.BCMiniSimAPI.getRuntime();

@@ -1,3 +1,13 @@
+## Patch — Mini-Sim 0.16.60: Twinsun turns between its two suns (29 November 2026)
+
+- **Decision:** D-136.
+- **The suns:** close on an axis across the view, warm upper right and cool lower left.
+- **The glacier:** a wide ice belt with a dark rock cliff turns between the suns.
+- **Islands:** rugged ochre, with a sandy spit.
+- **Probe:** `planet-sectors-probe.mjs` PASS.
+
+---
+
 ## Patch — Mini-Sim 0.16.59: a planet is entered by flying into it; Twinsun, Opus and Fable are living worlds (29 November 2026)
 
 - **Decision:** D-136.
