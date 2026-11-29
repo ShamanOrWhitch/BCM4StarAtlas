@@ -54,7 +54,8 @@ test("the three planets really look different", () => {
   const { PLANETS } = planetModule;
   const ids = Object.keys(PLANETS);
   // 26.11.2026: Orbis (the sphere level, IDEA-033) joins the planets.
-  assert.deepEqual(ids.sort(), ["fable", "first", "ioki", "opus", "orbis", "pearce"]);
+  // 29.11.2026: the faction battle at the centre of the map (IDEA-035) is named here too.
+  assert.deepEqual(ids.sort(), ["battle", "fable", "first", "ioki", "opus", "orbis", "pearce"]);
   for (const key of ["background", "fog", "sky", "ground", "sea"]) {
     const values = new Set(ids.map((id) => JSON.stringify(PLANETS[id][key])));
     assert.equal(values.size, ids.length, `${key} is the same on two planets`);

@@ -9,7 +9,7 @@
  * step for every sector. Tower passes the result to First Planet, so the clip
  * and the island always show the same planet.
  *
- *   planetId(inputs?)          → "first" | "pearce" | "ioki" | "fable" | "opus" | "orbis"
+ *   planetId(inputs?)          → "first" | "pearce" | "ioki" | "fable" | "opus" | "orbis" | "battle"
  *   clipFor(towerConfig, id)   → planetTransitions[id] || planetTransition
  */
 (function (root) {
@@ -23,7 +23,9 @@
     fable: "fable",
     opus: "opus", focus: "opus",
     // 26.11.2026 (IDEA-033): Orbis, the sphere planet; First Planet shows the sphere level for it.
-    orbis: "orbis", sphere: "orbis"
+    orbis: "orbis", sphere: "orbis",
+    // 29.11.2026 (IDEA-035): the faction battle at the centre of the map [0, 0].
+    battle: "battle", centre: "battle", center: "battle"
   };
 
   function idFrom(value) {

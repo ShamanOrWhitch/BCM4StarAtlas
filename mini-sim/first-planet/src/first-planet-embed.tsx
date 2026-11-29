@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { DesertIsland } from "@/components/desert-island";
 import { ShoalRace } from "@/components/shoal-race";
 import { SphereWorld } from "@/components/sphere-world";
+import { BattleWorld } from "@/components/battle-world";
 import { resolvePlanetId } from "@/game/island/planet";
 import "./styles.css";
 
@@ -157,6 +158,10 @@ function FirstPlanetApp({
   if (window.BCMMiniSimSession) window.BCMMiniSimSession.currentLocation = "first-planet";
 
   // Owner 26.11.2026 (IDEA-033): Orbis is a whole sphere planet to fly over, not an island.
+  // Owner 29.11.2026 (IDEA-035/036): the centre of the map is a faction battle in open space.
+  if (context.planet === "battle") {
+    return <BattleWorld live={live} onReady={onReady} onLoadError={onLoadError} />;
+  }
   if (context.planet === "orbis") {
     return <SphereWorld live={live} onReady={onReady} onLoadError={onLoadError} onStartAudio={startPlanetMusic} />;
   }

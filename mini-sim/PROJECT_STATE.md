@@ -1,3 +1,22 @@
+## Patch — Mini-Sim 0.16.51: faction battle at the centre of the map [0, 0] (29 November 2026)
+
+- **Decision:** D-128, IDEA-035 step 1 and IDEA-036, lock #185.
+- **Where it opens:** sector [0, 0] (`sage-map-core.js` landmark, `planet-landing.js` alias) → First Planet `BattleWorld`.
+- **The battle:**
+  - three factions fight round an asteroid assembly;
+  - the player watches, then launches in a Mamba;
+  - a faction shot once takes a quarter of the hull and steps back; shot again, it fights to the end.
+- **Models:** catalogue GLBs for fighters and carriers, repository asteroid GLBs in the middle.
+- **Tests:** `scripts/faction-battle.test.mjs` 6/6.
+- **Planet Lab:** `tools/planet-lab/battle.mjs`.
+- **Also in this push:** IDEA-039 (what to take from the owner's Star Atlas videos).
+- **Not checked:**
+  - entry through the Warp in a browser;
+  - gamepad;
+  - the assembly's inside (next step).
+
+---
+
 ## Patch — Mini-Sim 0.16.50: Punaab stand at a human's waist on the planets (29 November 2026)
 
 - **What changed:** `characterHeight` gives every Punaab (High, Profound, plain) 0.95 m instead of 1.55–1.8 m (D-127, owner's words).

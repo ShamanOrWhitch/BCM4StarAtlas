@@ -15,7 +15,7 @@
  *
  * Pure data and logic: no DOM, no THREE, so node --test can run it.
  */
-export type PlanetId = "first" | "pearce" | "ioki" | "fable" | "opus" | "orbis";
+export type PlanetId = "first" | "pearce" | "ioki" | "fable" | "opus" | "orbis" | "battle";
 
 /**
  * Things only a planet with its own design draws (planet Fable). The three
@@ -147,6 +147,26 @@ export const PLANETS: Record<PlanetId, PlanetLook> = {
     sea: { color: 0x2a4a66, opacity: 0.9, roughness: 0.3 },
     exposure: 1,
   },
+  // Owner 29.11.2026 (IDEA-035/036): the centre of the map is a faction battle in open space round an
+  // asteroid assembly. First Planet shows the battle (components/battle-world.tsx); this look names it.
+  battle: {
+    id: "battle",
+    system: null,
+    kicker: "Центр карты · сектор [0, 0] · бой фракций",
+    title: "Бой фракций",
+    blurb: "MUD, ONI и Ustur дерутся у астероидной сборки. Выстрел в фракцию — вызов: возьмут четверть корпуса. Второй — война до конца.",
+    sky: { top: 0x05060c, mid: 0x0b1020, low: 0x1a2238 },
+    background: 0x05060c,
+    fog: { color: 0x05060c, near: 400, far: 1400 },
+    hemi: { sky: 0xbfd2ff, ground: 0x221a14, intensity: 0.7 },
+    sunSprite: { color: "#fff3d6", size: 24 },
+    moonSprite: { color: "#c9d6e3", size: 10 },
+    sun: { color: 0xfff0d8, intensity: 1.4 },
+    fill: 0x9fb4d8,
+    ground: { sand: 0x6a6258, wet: 0x4a4640, rock: 0x5a544c, grass: 0x3a3a36, greenery: 0 },
+    sea: { color: 0x0b1020, opacity: 0.9, roughness: 0.3 },
+    exposure: 1,
+  },
   first: {
     id: "first",
     system: null,
@@ -234,6 +254,9 @@ const ALIASES: Record<string, PlanetId> = {
   focus: "opus",
   orbis: "orbis",
   sphere: "orbis",
+  battle: "battle",
+  centre: "battle",
+  center: "battle",
 };
 
 export function planetIdFrom(value: unknown): PlanetId | null {
