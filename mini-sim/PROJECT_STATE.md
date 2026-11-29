@@ -1,3 +1,15 @@
+## Patch — Mini-Sim 0.16.55: kinds of open space sectors by seed (29 November 2026)
+
+- **Decision:** D-133, lock #189.
+- **The module:** `sector-kinds.js` gives every open sector a kind with its own sky, rocks, layout and features.
+- **Where the test asteroid stays:** only within 3 sectors of the start.
+- **Neighbours:** they glow in their direction.
+- **The scene:** First Planet `SectorWorld` flies any sector; Planet Lab `sectors.mjs` shoots one per kind.
+- **The Warp:** to be wired after the owner's upload.
+- **Bug journal:** BUG-039 (Warp menu with a gamepad shows no selection).
+
+---
+
 ## Patch — Mini-Sim 0.16.54: salvage, far-sector rule, true ship class sizes, a Titan over the battle (29 November 2026)
 
 - **Decision:** D-132, lock #188.

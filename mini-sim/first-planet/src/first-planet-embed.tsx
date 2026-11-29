@@ -4,6 +4,7 @@ import { DesertIsland } from "@/components/desert-island";
 import { ShoalRace } from "@/components/shoal-race";
 import { SphereWorld } from "@/components/sphere-world";
 import { BattleWorld } from "@/components/battle-world";
+import { SectorWorld } from "@/components/sector-world";
 import { resolvePlanetId } from "@/game/island/planet";
 import "./styles.css";
 
@@ -14,6 +15,8 @@ type PlanetContext = {
   planetSeed?: number;
   /** Optional: first | pearce (MUD) | ioki (Ustur). Otherwise from the Warp sector. */
   planet?: string;
+  /** For planet "sector": which open space sector to show (sector-kinds.js); else the Warp's current one. */
+  sector?: { x: number; y: number };
   raceSeed?: number;
   /** Open straight into the Shoal Race (Planet Lab, a future direct entry). Default: the island. */
   startMode?: "island" | "race";
@@ -158,6 +161,13 @@ function FirstPlanetApp({
   if (window.BCMMiniSimSession) window.BCMMiniSimSession.currentLocation = "first-planet";
 
   // Owner 26.11.2026 (IDEA-033): Orbis is a whole sphere planet to fly over, not an island.
+  // Owner 29.11.2026: an open space sector of its own kind (sector-kinds.js) instead of the test asteroid.
+  if (context.planet === "sector") {
+    const snap = window.BCMDeepSpaceWarpGetReturnSnapshot?.()?.current;
+    const at = context.sector ?? { x: Number(snap?.x ?? 0), y: Number(snap?.y ?? 0) };
+    return <SectorWorld sector={at} onReady={onReady} onLoadError={onLoadError} />;
+  }
+
   // Owner 29.11.2026 (IDEA-035/036): the centre of the map is a faction battle in open space.
   if (context.planet === "battle") {
     return <BattleWorld live={live} onReady={onReady} onLoadError={onLoadError} />;
@@ -201,7 +211,8 @@ const api = {
       sector = null;
     }
     const sage = window.BCMSageMapCore;
-    const planet = resolvePlanetId({
+    // An open space sector (sector-kinds.js) is not a planet: it keeps its own name past the planet list.
+    const planet = context.planet === "sector" ? "sector" : resolvePlanetId({
       contextPlanet: context.planet,
       search: window.location.search,
       sessionPlanet: window.BCMMiniSimSession?.planetId,

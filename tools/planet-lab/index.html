@@ -17,6 +17,7 @@
 <script src="../../mini-sim/assets/js/crew-rig.js"></script>
 <script src="../../mini-sim/assets/js/ship-core.js"></script>
 <script src="../../mini-sim/assets/js/memory-guard.js"></script>
+<script src="../../mini-sim/assets/js/sector-kinds.js"></script>
 <script>
   window.process = { env: { NODE_ENV: "production" } };
   window.BCMFirstPlanetConfig = {
@@ -41,6 +42,7 @@
     try {
       await api.mount(document.getElementById("planet"), {
         planet: q.get("planet") || undefined,
+        sector: q.get("sx") != null ? { x: Number(q.get("sx")), y: Number(q.get("sy")) } : undefined,
         startMode: q.get("mode") === "race" ? "race" : undefined,
         planetSeed: 7,
         raceSeed: 7,
