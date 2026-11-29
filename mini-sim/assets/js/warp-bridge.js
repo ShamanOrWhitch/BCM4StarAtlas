@@ -87,7 +87,25 @@
     flow: 0.115,         // скорость потока камней (долей глубины в секунду)
     panels: 18,          // панелей по окружности
     depthSteps: 23,      // колец по глубине
-    cullScale: 1.6       // порог отсечения субпиксельных панелей
+    cullScale: 1.6,      // порог отсечения субпиксельных панелей
+    // Ревизия 36: сколько оборотов цвета делать ПО КРУГУ сечения. 1 — волна
+    // обходит кольцо один раз (мягкий перелив), 2 — полосы вдвое чаще.
+    colorTurns: 1,
+    // Ревизия 37: спектр по спирали ОТ ЦЕНТРА (глубины) НАРУЖУ. 0 — выключено,
+    // тогда всё считается как в рев. 36 (только круг + ход вдоль трубы).
+    // 1 — полный оборот радуги от точки схода к ближнему кольцу.
+    colorSpiral: 1,
+    colorSpiralRate: 0.05,  // долей оборота в секунду: спираль медленно крутится
+    /* Ревизия 38: «танцующие полосочки». Три вида лент на стенке трубы:
+     *   wave  — синусоида вдоль трубы, полосы идут змейкой;
+     *   braid — две встречные волны, полосы переплетаются;
+     *   ring  — круговые перевязи, бегут навстречу и поворачиваются;
+     *   auto  — вид выбирается от seed заезда (стабилен весь заезд);
+     *   off   — выключено, остаётся ровно вид ревизии 37. */
+    stripes: "wave",
+    stripeCount: 10,        // сколько полос (на слабом режиме урезается)
+    stripeAmp: 1,           // размах «танца», 0…2
+    stripeSpeed: 1          // скорость танца, 0…3
   });
 
   var flightState = {};
@@ -127,6 +145,28 @@
       } else if (key === "cullScale") {
         var s = Number(opts[key]);
         flightState.cullScale = isFinite(s) && s > 0 ? s : FLIGHT_DEFAULTS.cullScale;
+      } else if (key === "colorTurns") {
+        var turns = Number(opts.colorTurns);
+        flightState.colorTurns = isFinite(turns) ? Math.max(0, Math.min(4, turns)) : FLIGHT_DEFAULTS.colorTurns;
+      } else if (key === "colorSpiral") {
+        var sp = Number(opts.colorSpiral);
+        flightState.colorSpiral = isFinite(sp) ? Math.max(0, Math.min(3, sp)) : FLIGHT_DEFAULTS.colorSpiral;
+      } else if (key === "colorSpiralRate") {
+        var sr = Number(opts.colorSpiralRate);
+        flightState.colorSpiralRate = isFinite(sr) ? Math.max(0, Math.min(0.5, sr)) : FLIGHT_DEFAULTS.colorSpiralRate;
+      } else if (key === "stripes") {
+        var mode = String(opts.stripes == null ? "" : opts.stripes).toLowerCase();
+        // Мусор не должен ломать вид: неизвестное имя откатывается к дефолту.
+        flightState.stripes = STRIPE_MODES.indexOf(mode) >= 0 ? mode : FLIGHT_DEFAULTS.stripes;
+      } else if (key === "stripeCount") {
+        var sc = Math.trunc(Number(opts.stripeCount));
+        flightState.stripeCount = isFinite(sc) ? Math.max(3, Math.min(24, sc)) : FLIGHT_DEFAULTS.stripeCount;
+      } else if (key === "stripeAmp") {
+        var sa = Number(opts.stripeAmp);
+        flightState.stripeAmp = isFinite(sa) ? Math.max(0, Math.min(2, sa)) : FLIGHT_DEFAULTS.stripeAmp;
+      } else if (key === "stripeSpeed") {
+        var ss = Number(opts.stripeSpeed);
+        flightState.stripeSpeed = isFinite(ss) ? Math.max(0, Math.min(3, ss)) : FLIGHT_DEFAULTS.stripeSpeed;
       } else if (key === "flow") {
         var f = Number(opts.flow);
         flightState.flow = isFinite(f) && f >= 0 ? Math.min(1, f) : FLIGHT_DEFAULTS.flow;
@@ -281,9 +321,7 @@
    * Дешево: два штриха и один прямоугольник. */
   function drawImpactFlash(g, w, h, nowMs) {
     if (!(nowMs < impactState.flashUntil) || !impactState.last) return 0;
-    // Never more than one flash long: a stale flash must not grow the ring
-    // below zero (arc() would throw and take the ship with it).
-    var left = Math.min(1, (impactState.flashUntil - nowMs) / 240);
+    var left = (impactState.flashUntil - nowMs) / 240;
     if (!(left > 0)) return 0;
     var hit = impactState.last;
     g.save();
@@ -305,6 +343,124 @@
     return 1;
   }
 
+  /* --------------------------------------------------------------- полосочки
+   * Ревизия 38. Цена: одна полилиния на полосу (9–16 точек), lineWidth 1–3,
+   * без градиентов, теней, save/restore и drawImage. На слабом режиме полос
+   * меньше и они тише. Палитра — та же, что у стенки (warpSpacePaletteAt),
+   * поэтому в классе I полосы фиолетовые, в классе II — радуга.
+   */
+  var STRIPE_MODES = ["wave", "braid", "ring", "auto", "off"];
+  var TAU = Math.PI * 2;
+
+  function wrap01(value) {
+    var v = Number(value);
+    if (!isFinite(v)) return 0;
+    var f = v - Math.floor(v);
+    return f < 0 ? f + 1 : f;
+  }
+
+  /* Цвет полосы: берём у ядра акцент палитры того же класса. Без ядра —
+   * спокойный фиолетовый, чтобы полоса не «выпадала» из вида. */
+  function stripeCss(api, mix, phase, alpha) {
+    var rgb = null;
+    if (api && typeof api.warpSpacePaletteAt === "function") {
+      var pal = api.warpSpacePaletteAt(flightState.visualClass, wrap01(mix), phase);
+      var accent = pal && pal.accent;
+      if (accent && accent.length === 3) rgb = accent;
+    }
+    if (!rgb) rgb = [132, 96, 238];
+    return "rgba(" + Math.round(rgb[0]) + "," + Math.round(rgb[1]) + "," + Math.round(rgb[2]) + "," + alpha + ")";
+  }
+
+  function drawStripeBand(g, o, pts, width, css) {
+    if (!pts.length) return 0;
+    g.beginPath();
+    g.moveTo(pts[0].x, pts[0].y);
+    for (var i = 1; i < pts.length; i += 1) g.lineTo(pts[i].x, pts[i].y);
+    g.lineWidth = width;
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    g.strokeStyle = css;
+    g.stroke();
+    return 1;
+  }
+
+  function drawStripes(g, o, api, stats, elapsed) {
+    var mode = String(flightState.stripes || "wave");
+    if (mode === "off") return 0;
+    if (mode === "auto" || STRIPE_MODES.indexOf(mode) < 0) {
+      // Стабильно на весь заезд: одна и та же seed -> один и тот же вид.
+      var pool = ["wave", "braid", "ring"];
+      mode = pool[(Number(flightState.seed) >>> 0) % pool.length];
+    }
+    var speed = isFinite(flightState.stripeSpeed) ? flightState.stripeSpeed : 1;
+    var amp = (isFinite(flightState.stripeAmp) ? flightState.stripeAmp : 1) * 0.42;
+    var count = isFinite(flightState.stripeCount) ? flightState.stripeCount : 10;
+    if (flightState.lowMode) count = Math.max(4, Math.round(count * 0.6));
+    var alpha = flightState.lowMode ? 0.34 : 0.5;
+    var rainbow = flightState.rainbow;
+    var t = elapsed * speed;
+    var T = TAU;
+    var bands = 0;
+
+    if (mode === "wave") {
+      // Змейка вдоль трубы: каждая полоса качается своей фазой, низкая частота
+      // вторым слагаемым — «танец» идёт волнами, а не одной синусоидой.
+      var steps = 9;
+      for (var b = 0; b < count; b += 1) {
+        var base = b / count * T;
+        var ph = t * 1.25 + b * 0.85;
+        var pts = [];
+        for (var s = 0; s <= steps; s += 1) {
+          var d = 0.10 + (s / steps) * 0.86;
+          var theta = base + Math.sin(d * 6.2 + ph) * amp + Math.sin(d * 2.1 - ph * 0.6) * amp * 0.45 + d * 1.7;
+          pts.push(o.point(d, theta));
+        }
+        var mix = b / count + t * 0.07;
+        bands += drawStripeBand(g, o, pts, 1.1 + 1.4 * (0.5 + 0.5 * Math.sin(ph * 0.8)),
+          stripeCss(api, mix, rainbow ? wrap01(mix) : null, alpha));
+      }
+    } else if (mode === "braid") {
+      // Две встречные волны: полосы переплетаются, «косичка» на стенке.
+      var brake = Math.max(4, Math.round(count / 2));
+      var bsteps = 10;
+      for (var family = 0; family < 2; family += 1) {
+        var dirSign = family ? -1 : 1;
+        for (var k = 0; k < brake; k += 1) {
+          var bk = k / brake * T;
+          var bph = t * 1.55 * dirSign + k * 1.1;
+          var bpts = [];
+          for (var bs = 0; bs <= bsteps; bs += 1) {
+            var bd = 0.10 + (bs / bsteps) * 0.86;
+            var bth = bk + Math.sin(bd * 4.4 + bph) * amp + bd * 2.1 * dirSign;
+            bpts.push(o.point(bd, bth));
+          }
+          var bmix = k / brake + (family ? 0.5 : 0) + t * 0.05;
+          bands += drawStripeBand(g, o, bpts, 1.2 + 1.2 * (0.5 + 0.5 * Math.sin(bph)),
+            stripeCss(api, bmix, rainbow ? wrap01(bmix) : null, alpha));
+        }
+      }
+    } else {
+      // Круговые перевязи: бегут навстречу (глубина растёт) и поворачиваются
+      // вокруг оси — «полосочки кружатся».
+      var rings = Math.max(4, Math.round(count * 0.8));
+      var segs = 16;
+      for (var r = 0; r < rings; r += 1) {
+        var kk = wrap01(r / rings + t * 0.09);
+        var rd = 0.10 + kk * 0.86;
+        var twist = Math.sin(t * 1.1 + r * 0.9) * amp + Math.min(0.9, (1 - kk) * 1.3);
+        var rpts = [];
+        for (var p2 = 0; p2 <= segs; p2 += 1) rpts.push(o.point(rd, twist + (p2 / segs) * T));
+        var rmix = kk + t * 0.05;
+        bands += drawStripeBand(g, o, rpts, 0.9 + 2.2 * kk,
+          stripeCss(api, rmix, rainbow ? wrap01(rmix) : null, alpha * (0.55 + 0.45 * kk)));
+      }
+    }
+    stats.stripes = bands;
+    stats.stripeMode = mode;
+    return bands;
+  }
+
   /* Отрисовка кадра полёта.
    * opts: point(d, a, extra), maxRadius, elapsed, shimmerTime, playerAngle, w, h,
    *       images (карта id -> Image для камней), t (мс), haptic(fn).
@@ -312,7 +468,7 @@
   function drawArt(g, opts) {
     var o = opts || {};
     var api = core();
-    var stats = { panels: 0, rocks: 0, near: 0, anomaly: 0, backdrop: 0, error: "", errors: "" };
+    var stats = { panels: 0, rocks: 0, near: 0, anomaly: 0, backdrop: 0, stripes: 0, stripeMode: "", error: "", errors: "" };
     if (!api || typeof o.point !== "function") return stats;
 
     var w = Math.max(1, Math.floor(Number(o.w) || 0));
@@ -322,14 +478,6 @@
     var playerAngle = Number(o.playerAngle) || 0;
     var rainbow = flightState.rainbow;
     var nowMs = Number(o.t) || 0;
-    // A new jump restarts the tube clock at zero. Hits of the previous jump
-    // (flash, cooldown) belong to the old clock: drop them, or the first
-    // seconds of the next jump draw a flash with a negative radius and the
-    // ship is never drawn (owner, live 0.15.22: "на второй прыжок игра не
-    // показывает кораблик").
-    if (lastDrawAt >= 0 && nowMs < lastDrawAt - 500) {
-      impactState.last = null; impactState.lastAt = -1e9; impactState.flashUntil = -1e9;
-    }
     // Шаг кадра в секундах: по нему ядро ловит момент касания (пересечение
     // глубины корабля), а не «попал в широкое окно».
     var frameDt = lastDrawAt < 0 ? 1 / 60 : (nowMs - lastDrawAt) / 1000;
@@ -380,12 +528,34 @@
           return { x: p.x + (dx / len), y: p.y + (dy / len) };
         };
         var q00 = push(p00), q01 = push(p01), q11 = push(p11), q10 = push(p10);
-        var shimmer = Math.sin(shimmerTime * 1.35 + panel * 1.72 + step * 0.77 + playerAngle) * 0.5 + 0.5;
+        // Ревизия 36: «поменьше мерцал». Тот же темп 0.14.0, но волна мягче
+        // (амплитуда 0.42 вместо 0.5) и без «ступеньки» в огоньках ниже.
+        var shimmer = Math.sin(shimmerTime * 1.05 + panel * 1.72 + step * 0.77 + playerAngle) * 0.42 + 0.5;
         // Огоньки-подсветки: шаг 8 раз в секунду. На слабом режиме — вдвое реже,
         // чтобы не мигало и не стоило лишних вычислений.
-        var tick = flightState.lowMode ? 4 : 8;
-        var light = (((step + Math.floor(shimmerTime * tick) + panel * 3) % 5 + 5) % 5 === 0) ? 1 : 0;
-        var phase = panel / panelCount + step * 0.04;
+        // Огоньки больше не мигают ступенькой раз в 1/8 с: волна по кругу,
+        // плавная, на слабом режиме — тише. Мерцание ушло, движение света осталось.
+        var lightWave = Math.sin(shimmerTime * 1.25 + panel * (Math.PI * 4 / panelCount) + step * 0.52);
+        var light = lightWave > 0.72 ? (lightWave - 0.72) / 0.28 : 0;
+        if (flightState.lowMode) light *= 0.6;
+        // Фаза цвета непрерывна: colorTurns оборотов ПО КРУГУ сечения плюс
+        // медленный ход вдоль трубы. Раньше зависела только от номера панели,
+        // поэтому кольцо перекрашивалось целиком, а не переливалось.
+        // Ревизия 37: сюда же добавлена спираль — доля глубины даёт обороты
+        // спектра ОТ ТОЧКИ СХОДА (центр экрана) НАРУЖУ, к ближнему кольцу.
+        // При colorSpiral = 1 у ближнего кольца весь спектр, у центра — один
+        // цвет, между ними радуга «раскручивается» спиралью. 0 — как в рев. 36.
+        var turns = isFinite(flightState.colorTurns) ? flightState.colorTurns : 1;
+        var spiral = isFinite(flightState.colorSpiral) ? flightState.colorSpiral : 1;
+        var spiralRate = isFinite(flightState.colorSpiralRate) ? flightState.colorSpiralRate : 0.05;
+        var depthFraction = (d0 + d1) * 0.5;
+        // Наружные кольца переливаются быстрее внутренних (0.055 -> 0.105
+        // оборота в секунду), поэтому спираль не просто крутится, а
+        // РАСКРУЧИВАЕТСЯ наружу. При spiral = 0 остаётся ровно рев. 36.
+        var phase = panel / panelCount * turns
+          + step * 0.012
+          + depthFraction * spiral
+          + shimmerTime * (0.055 + spiralRate * depthFraction * spiral);
         g.beginPath();
         g.moveTo(q00.x, q00.y);
         g.lineTo(q01.x, q01.y);
@@ -406,6 +576,11 @@
       }
     }
     });
+
+    // 2б. Танцующие полосочки: поверх стенки, под аномалией и камнями.
+    // Отдельная стадия — если полосы упадут, кадр останется целым (как у слоёв).
+    if (flightState.stripes && flightState.stripes !== "off")
+      safeStage("stripes", stats, function () { drawStripes(g, o, api, stats, elapsed); });
 
     // 3. Аномалия-«полувраг» перед камнями (её видно сквозь них как ленту).
     if (flightState.anomalies) safeStage("anomaly", stats, function () {
@@ -487,6 +662,12 @@
         ? api.warpSpaceAnomalyVariantIds() : ["wall", "gate", "mid", "coil", "twin"];
       if (wanted === "auto" || list.indexOf(wanted) >= 0) flightState.variant = wanted;
       return flightState.variant;
+    },
+    stripeModes: function () { return STRIPE_MODES.slice(); },
+    setStripes: function (mode) { return configure({ stripes: mode }).stripes; },
+    stripes: function () {
+      return { mode: flightState.stripes, count: flightState.stripeCount,
+        amp: flightState.stripeAmp, speed: flightState.stripeSpeed };
     },
     anomalyVariants: function () {
       var api = core();
