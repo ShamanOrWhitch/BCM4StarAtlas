@@ -119,6 +119,22 @@ try {
   });
   await page.waitForTimeout(300);
   await shot(page, "06-wreck");
+  // Memory guard (owner 29.11.2026): pretend memory is short and watch the oldest wrecks fade one by one.
+  report.guardOnPage = await page.evaluate(() => Boolean(window.BCMMemoryGuard));
+  report.memory = await page.evaluate(() => {
+    const g = window.BCMMemoryGuard, s = window.__BCM_BATTLE_QA__.game.state;
+    // Five more wrecks to have something over budget.
+    for (const v of s.ships.filter((x) => x.hp > 0).slice(0, 5)) { v.hp = 1; window.__BCM_BATTLE_QA__.game.state.bolts.push({ at: { ...v.body.position }, vel: { x: 0, y: 0, z: 0 }, life: 0.2, from: v.faction === "mud" ? "oni" : "mud" }); }
+    return { reading: g.reading(), pressure: g.pressure(), budgetBefore: s.wreckBudget };
+  });
+  await page.waitForTimeout(1500);
+  report.memory.wrecksBefore = await page.evaluate(() => window.__BCM_BATTLE_QA__.game.state.wrecks.length);
+  await page.evaluate(() => { window.BCMMemoryGuard.keep = () => 2; window.BCMMemoryGuard.pressure = () => 0.9; });
+  await page.waitForTimeout(1800);
+  report.memory.fadingSoon = await page.evaluate(() => window.__BCM_BATTLE_QA__.game.state.wrecks.filter((w) => w.fade != null).length);
+  await shot(page, "07-memory-fade");
+  await page.waitForTimeout(9000);
+  report.memory.after = await page.evaluate(() => { const s = window.__BCM_BATTLE_QA__.game.state; return { wrecks: s.wrecks.length, staying: s.wrecks.filter((w) => w.fade == null).length, budget: s.wreckBudget }; });
   report.wrecks = await page.evaluate(() => window.__BCM_BATTLE_QA__.game.state.wrecks.map((w) => ({ model: w.model, age: +w.age.toFixed(1) })));
   report.killed = killId;
   report.after = await page.evaluate(() => { const s = window.__BCM_BATTLE_QA__.game.state; return { hp: s.hp, hpMax: s.hpMax, kills: s.kills, standing: s.standing, debt: s.debt }; });

@@ -12,7 +12,30 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { propUrl } from "@/game/mesh-url";
 import { pilotShip, shipUrl } from "@/game/ships";
 import { aimNose } from "@/game/island/bake";
-import { BATTLE, CORE_ROCKS, FACTIONS, type Battle, type Body, type FactionId } from "./battle";
+import { BATTLE, CORE_ROCKS, FACTIONS, WRECK_FADE, type Battle, type Body, type FactionId } from "./battle";
+
+/** The page's memory guard (mini-sim/assets/js/memory-guard.js); absent, the game keeps its full budget. */
+type Lru<T> = { has: (k: string) => boolean; get: (k: string) => T | undefined; set: (k: string, v: T) => T; evict: (n: number, inUse?: (k: string) => boolean) => string[] };
+type MemoryGuard = { pressure: () => number; keep: (n: number, min?: number) => number; lru: <T>(o: { dispose?: (k: string, v: T) => void }) => Lru<T> };
+const memoryGuard = () => (globalThis as unknown as { BCMMemoryGuard?: MemoryGuard }).BCMMemoryGuard ?? null;
+/** The same cache without the guard: never lets anything go by itself. */
+function plainCache<T>(dispose: (k: string, v: T) => void): Lru<T> {
+  const map = new Map<string, { v: T; used: number }>();
+  let clock = 0;
+  return {
+    has: (k) => map.has(k),
+    get: (k) => { const e = map.get(k); if (!e) return undefined; e.used = ++clock; return e.v; },
+    set: (k, v) => { map.set(k, { v, used: ++clock }); return v; },
+    evict: (n, inUse) => {
+      const gone: string[] = [];
+      [...map.entries()].sort((a, b) => a[1].used - b[1].used).forEach(([k, e]) => {
+        if (gone.length >= n || (inUse && inUse(k))) return;
+        map.delete(k); dispose(k, e.v); gone.push(k);
+      });
+      return gone;
+    },
+  };
+}
 
 /** The player's ship: a combat hull of the catalogue. */
 export const PLAYER_MODEL = "mamba";
@@ -126,7 +149,17 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
 
   // Wrecks (owner 29.11.2026): a downed ship leaves its torn hull, the catalogue's wreck GLB in the frame of
   // its flight form. The pieces drift apart and tumble; a short white flash and sparks, no burning (D-129).
-  const wreckTemplates = new Map<string, Promise<THREE.Group | null>>();
+  // Wreck models are cached by ship; under memory pressure the oldest one nobody shows is let go.
+  const freeModel = (_id: string, p: Promise<THREE.Group | null>) => {
+    p.then((tpl) => tpl?.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.geometry.dispose();
+      (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m) => m.dispose());
+    }));
+  };
+  const guard = memoryGuard();
+  const wreckTemplates: Lru<Promise<THREE.Group | null>> = guard ? guard.lru({ dispose: freeModel }) : plainCache(freeModel);
   function wreckTemplate(id: string) {
     let found = wreckTemplates.get(id);
     if (found) return found;
@@ -145,10 +178,7 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
       const pivot = new THREE.Group();
       pivot.add(model);
       pivot.scale.setScalar(k);
-      model.traverse((node) => {
-        const mesh = node as THREE.Mesh;
-        if (mesh.isMesh) { geos.push(mesh.geometry); (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m) => mats.push(m)); }
-      });
+      // Not added to the scene-wide dispose lists: the cache owns these and frees them itself.
       ok(pivot);
     }, undefined, () => ok(null)));
     wreckTemplates.set(id, found);
@@ -163,7 +193,7 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
     sparkDirs.push(Math.cos(a) * s2 * sp, u * sp, Math.sin(a) * s2 * sp);
   }
   sparkGeo.setAttribute("position", new THREE.Float32BufferAttribute(new Array(SPARKS * 3).fill(0), 3));
-  type WreckView = { root: THREE.Group; chunks: Array<{ obj: THREE.Object3D; dir: THREE.Vector3; base: THREE.Vector3 }>; flash: THREE.Mesh; sparks: THREE.Points };
+  type WreckView = { model: string; faded: boolean; root: THREE.Group; chunks: Array<{ obj: THREE.Object3D; dir: THREE.Vector3; base: THREE.Vector3 }>; flash: THREE.Mesh; sparks: THREE.Points };
   const wreckViews = new Map<number, WreckView>();
   function wreckView(id: number, model: string): WreckView {
     let view = wreckViews.get(id);
@@ -172,7 +202,7 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
     const flash = new THREE.Mesh(flashGeo, keepM(new THREE.MeshBasicMaterial({ color: 0xd8ecff, transparent: true, opacity: 0.9, depthWrite: false })));
     const sparks = new THREE.Points(sparkGeo.clone(), keepM(new THREE.PointsMaterial({ color: 0xbfe0ff, size: 0.5, transparent: true })));
     scene.add(root, flash, sparks);
-    const made: WreckView = { root, chunks: [], flash, sparks };
+    const made: WreckView = { model, faded: false, root, chunks: [], flash, sparks };
     wreckTemplate(model).then((tpl) => {
       if (!tpl || !alive || !wreckViews.has(id)) return;
       const copy = tpl.clone(true);
@@ -215,6 +245,7 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
   }
 
   const basis = new THREE.Matrix4();
+  let lastMemoryCheck = 0;
   const place = (obj: THREE.Object3D, body: Body) => {
     const f = new THREE.Vector3(body.forward.x, body.forward.y, body.forward.z);
     const u = new THREE.Vector3(body.up.x, body.up.y, body.up.z);
@@ -247,6 +278,21 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
         spinQ.setFromAxisAngle(spinAxis, turn * w.age);
         view.root.quaternion.premultiply(spinQ);
       }
+      // Fading out (memory asked for room): its own see-through materials, thinner each frame.
+      if (w.fade != null && view.chunks.length) {
+        if (!view.faded) {
+          view.faded = true;
+          view.root.traverse((node) => {
+            const mesh = node as THREE.Mesh;
+            if (!mesh.isMesh) return;
+            const m = (mesh.material as THREE.Material).clone();
+            m.transparent = true;
+            mesh.material = m;
+          });
+        }
+        const k = Math.max(0, w.fade / WRECK_FADE);
+        view.root.traverse((node) => { const mesh = node as THREE.Mesh; if (mesh.isMesh) (mesh.material as THREE.Material).opacity = k; });
+      }
       // Pieces drift apart at about a quarter of a metre a second (in model units: divided by the fit scale).
       const unit = view.root.children[0] ? view.root.children[0].scale.x || 1 : 1;
       for (const c of view.chunks) c.obj.position.copy(c.base).addScaledVector(c.dir, (Math.min(40, w.age) * 0.25) / unit);
@@ -271,7 +317,20 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
       if (live.has(id)) continue;
       scene.remove(view.root, view.flash, view.sparks);
       view.sparks.geometry.dispose();
+      // A faded wreck had its own see-through copies of the materials.
+      if (view.faded) view.root.traverse((node) => { const m = (node as THREE.Mesh).material as THREE.Material | undefined; if (m && (node as THREE.Mesh).isMesh) m.dispose(); });
       wreckViews.delete(id);
+    }
+
+    // Once a second: ask the memory guard how many wrecks to keep; under pressure let one unused model go.
+    if (time - lastMemoryCheck > 1000) {
+      lastMemoryCheck = time;
+      const g = memoryGuard();
+      game.setWreckBudget(g ? g.keep(BATTLE.maxWrecks, 4) : BATTLE.maxWrecks);
+      if (g && g.pressure() >= 0.5) {
+        const shown = new Set([...wreckViews.values()].map((v) => v.model));
+        wreckTemplates.evict(1, (model) => shown.has(model));
+      }
     }
 
     while (boltMeshes.length < s.bolts.length) { const m = new THREE.Mesh(boltGeo, boltMat.player); scene.add(m); boltMeshes.push(m); }
@@ -307,6 +366,7 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
 
   function dispose() {
     alive = false;
+    wreckTemplates.evict(Number.MAX_SAFE_INTEGER);
     geos.forEach((g) => g.dispose());
     mats.forEach((m) => m.dispose());
     renderer.dispose();

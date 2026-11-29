@@ -34,6 +34,8 @@ function shipCore(): ShipCore {
 }
 
 export type FactionId = "mud" | "oni" | "ustur";
+/** Seconds a wreck takes to fade out when memory asks for room. */
+export const WRECK_FADE = 2;
 export type Standing = "neutral" | "angry" | "forgiven" | "war";
 
 /** Fighters and the carrier of each faction: families of the ship catalogue (GLB). */
@@ -106,7 +108,11 @@ export type Fighter = {
   respawn: number;
 };
 /** What is left of a downed ship: its own torn hull (wreck GLB), drifting and tumbling on. */
-export type Wreck = { id: number; model: string; faction: FactionId; at: Vec; vel: Vec; forward: Vec; up: Vec; spin: Vec; age: number };
+export type Wreck = {
+  id: number; model: string; faction: FactionId; at: Vec; vel: Vec; forward: Vec; up: Vec; spin: Vec; age: number;
+  /** Seconds left of fading out (memory guard: over the budget the oldest go one by one); null while it stays. */
+  fade: number | null;
+};
 export type Bolt = { at: Vec; vel: Vec; life: number; from: FactionId | "player" };
 
 const add = (a: Vec, b: Vec): Vec => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
@@ -160,6 +166,10 @@ export function createBattle(seed = 1) {
     bolts: [] as Bolt[],
     wrecks: [] as Wreck[],
     wreckCount: 0,
+    /** How many wrecks the memory guard lets the scene keep (battle-scene.ts sets it from BCMMemoryGuard). */
+    wreckBudget: BATTLE.maxWrecks as number,
+    /** Time to the next wreck that may start to fade: one by one, not all at once. */
+    fadeGap: 0,
     kills: { mud: 0, oni: 0, ustur: 0 } as Record<FactionId, number>,
     standing: { mud: "neutral", oni: "neutral", ustur: "neutral" } as Record<FactionId, Standing>,
     /** When each faction turned on the player (battle clock, s): one burst is one shot. */
@@ -276,8 +286,8 @@ export function createBattle(seed = 1) {
       up: { ...t.body.up },
       spin: { x: (rand() - 0.5) * 1.2, y: (rand() - 0.5) * 1.2, z: (rand() - 0.5) * 1.2 },
       age: 0,
+      fade: null,
     });
-    if (state.wrecks.length > BATTLE.maxWrecks) state.wrecks.shift();
   }
 
   function hitPlayer(from: FactionId) {
@@ -353,8 +363,17 @@ export function createBattle(seed = 1) {
       }
     }
 
-    // Wrecks drift on, slowing a little; none flies into the rock or a carrier.
+    // Wrecks drift on, slowing a little; none flies into the rock or a carrier. Over the budget the oldest
+    // starts to fade, one every half second; a faded wreck is gone.
+    const budget = Math.max(0, Math.min(BATTLE.maxWrecks, state.wreckBudget));
+    state.fadeGap = Math.max(0, state.fadeGap - d);
+    const staying = state.wrecks.filter((w) => w.fade == null);
+    if (staying.length > budget && state.fadeGap === 0) {
+      staying[0].fade = WRECK_FADE;
+      state.fadeGap = 0.5;
+    }
     for (const w of state.wrecks) {
+      if (w.fade != null) w.fade = Math.max(0, w.fade - d);
       w.age += d;
       w.vel = mul(w.vel, Math.exp(-0.04 * d));
       w.at = pushOut(add(w.at, mul(w.vel, d)), 3);
@@ -381,9 +400,15 @@ export function createBattle(seed = 1) {
       }
     }
     state.bolts = state.bolts.filter((b) => b.life > 0);
+    state.wrecks = state.wrecks.filter((w) => w.fade == null || w.fade > 0);
   }
 
-  return { state, step, launch, hostile };
+  /** The scene tells how many wrecks memory allows now. */
+  function setWreckBudget(n: number) {
+    state.wreckBudget = Math.max(0, Math.floor(Number(n) || 0));
+  }
+
+  return { state, step, launch, hostile, setWreckBudget };
 }
 
 export type Battle = ReturnType<typeof createBattle>;

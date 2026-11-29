@@ -1,3 +1,14 @@
+## Patch — Mini-Sim 0.16.53: the game watches memory (29 November 2026)
+
+- **Decision:** D-131.
+- **The guard:** `memory-guard.js` reads the JS heap (Chrome/Edge) and the device RAM class, and says how much to keep; loaded by the plugin, the standalone shell and Planet Lab.
+- **The faction battle:** over that budget the oldest wrecks fade out one by one; under pressure, wreck models nobody shows leave the cache.
+- **Tests:** `scripts/memory-guard.test.mjs`.
+- **Planet Lab:** a real reading (pressure 0) and a forced shortage (10 wrecks down to 2).
+- **Not done:** the Warp and the island do not use the guard yet.
+
+---
+
 ## Patch — Mini-Sim 0.16.52: every ship has its wreck; the battle leaves wrecks (29 November 2026)
 
 - **Decisions:** D-130 (wrecks) and D-129 (no fire in open space).
