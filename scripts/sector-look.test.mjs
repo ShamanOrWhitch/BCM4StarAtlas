@@ -20,7 +20,8 @@ test("every planet has its own sector look, and no two looks are the same", () =
   const sig = looks.map((l) => [l.surface.kind, l.surface.base, l.nebula, !!l.ring, l.moons.length, l.suns].join("|"));
   assert.equal(new Set(sig).size, ids.length, "two planet sectors look the same");
   assert.equal(new Set(looks.map((l) => l.surface.kind)).size, ids.length, "two planets share one kind of surface");
-  assert.equal(S.lookFor("fable").surface.base.toLowerCase(), "#3a1f6e", "Fable is not the purple world");
+  // 29.11.2026 the owner's picture replaced the purple Fable of 18.11: a living world under cyclones.
+  assert.equal(S.lookFor("fable").surface.kind, "cyclones", "Fable is not the cyclone world");
   // 29.11.2026: Twinsun's two suns stand over its poles ("poles": one warm north, one cool south).
   assert.equal(S.lookFor("first").suns, "poles", "Twinsun has no second sun");
   assert.equal(S.lookFor("first").keepStation, false, "Twinsun keeps the ONI station in its sky");
@@ -61,7 +62,10 @@ test("outside ONI CSS the ONI landing screen is gone: own beacon on planet secto
   assert.equal(S.lookFor("segal").landing, false, "a lore sector without a planet lands on Fable");
   const src = read("mini-sim/assets/js/sector-look.js");
   assert.match(src, /userData\.facePlayer/, "the ONI landing screen is not found");
-  assert.match(src, /sector-landing-beacon/, "no own landing beacon");
+  // 29.11.2026 (owner: "вместо кольца для планеты сделать нормальный вход"): no beacon ring; the landing gate
+  // follows the planet's own surface facing the ship (entryPoint).
+  assert.match(src, /state\.entry = true/, "a planet sector has no way in of its own");
+  assert.match(src, /entryPoint\(c, state\.look\.planet\.radius, sp\)/);
   assert.equal(typeof S.landingLabel, "function");
   const sim = read("mini-sim/assets/js/mini-sim.js");
   assert.match(sim, /BCMSectorLook\.landingLabel\(\)/, "the approach still says ONICSS in every sector");

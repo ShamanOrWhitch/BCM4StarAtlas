@@ -1,3 +1,16 @@
+## Patch — Mini-Sim 0.16.59: a planet is entered by flying into it; Twinsun, Opus and Fable are living worlds (29 November 2026)
+
+- **Decision:** D-136.
+- **The way in:** no landing ring; the landing gate stands on the planet's surface facing the ship.
+- **Twinsun:** islands, a snowy mountain belt, a temple on the far sea, two soft-glowing polar suns.
+- **Opus:** continents, town lights, a ringed companion.
+- **Fable:** cyclones.
+- **Journals:** IDEA-044 (combat race in the Carmageddon genre).
+- **Tests:** `planet-entry`, `planet-earthlike`.
+- **Probe:** `planet-sectors-probe.mjs` PASS.
+
+---
+
 ## Patch — Mini-Sim 0.16.58: Twinsun is no longer taken for ONI CSS; planet sectors differ; the stripes go (29 November 2026)
 
 - **Decision:** D-135.

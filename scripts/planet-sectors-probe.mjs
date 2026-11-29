@@ -61,26 +61,49 @@ try {
     await facePlanet();
     await page.waitForTimeout(1200);
     await page.screenshot({ path: resolve(out, name + ".png") });
-    report.sectors.push({ name, want, arrived, ...(await look()) });
+    // The way in (owner 29.11.2026, no ring): the hidden landing gate stands on the planet's surface facing the ship.
+    const entry = await page.evaluate(() => {
+      const runtime = window.BCMiniSimAPI.getRuntime();
+      const T = runtime.THREE;
+      let gate = null, planet = null;
+      runtime.scene.traverse((n) => { if (n.userData && n.userData.facePlayer) gate = n; if (/^sector-planet-/.test(n.name)) planet = n; });
+      if (!gate || !planet) return null;
+      const g = gate.getWorldPosition(new T.Vector3()), c = planet.getWorldPosition(new T.Vector3());
+      const r = planet.geometry.parameters.radius;
+      const toShip = runtime.ship.position.clone().sub(c).normalize();
+      return { aboveSurface: +(g.distanceTo(c) - r).toFixed(2), facing: +g.clone().sub(c).normalize().dot(toShip).toFixed(3) };
+    });
+    report.sectors.push({ name, want, arrived, entry, ...(await look()) });
     if (name === "twinsun") {
-      // From the side, far enough for both suns over the poles to be in the frame.
+      // Turn to the north sun: the sun above, the planet's rim below it.
       await page.evaluate(() => {
         const runtime = window.BCMiniSimAPI.getRuntime();
-        let planet = null;
-        runtime.scene.traverse((n) => { if (/^sector-planet-/.test(n.name)) planet = n; });
+        let sun = null;
+        runtime.scene.traverse((n) => { if (n.name === "sector-sun-first-0") sun = n; });
         const T = runtime.THREE;
-        const target = planet.getWorldPosition(new T.Vector3());
-        const eye = new T.Vector3(target.x + 520, target.y + 20, target.z + 260);
+        const target = sun.getWorldPosition(new T.Vector3());
+        const eye = new T.Vector3(0, 0, -200);
         const m = new T.Matrix4().lookAt(eye, target, new T.Vector3(0, 1, 0));
         window.BCMiniSimAPI.teleport({ x: eye.x, y: eye.y, z: eye.z }, new T.Quaternion().setFromRotationMatrix(m));
       });
       await page.waitForTimeout(1200);
       await page.screenshot({ path: resolve(out, "twinsun-wide.png") });
+      // The far side: turn the planet half a turn and look at it again.
+      await page.evaluate(() => {
+        const runtime = window.BCMiniSimAPI.getRuntime();
+        let planet = null;
+        runtime.scene.traverse((n) => { if (n.name === "sector-planet-first") planet = n; });
+        planet.rotation.y += Math.PI;
+      });
+      await facePlanet();
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: resolve(out, "twinsun-far.png") });
     }
   }
   const by = Object.fromEntries(report.sectors.map((s) => [s.name, s]));
   report.status = by.twinsun.current === "first" && by.twinsun.suns === 2 && by.twinsun.station === false &&
     by.opus.current === "opus" && by.opus.station === false && by.orbis.current === "orbis" &&
+    [by.twinsun, by.opus, by.orbis].every((x) => x.entry && Math.abs(x.entry.aboveSurface - 4) < 0.5 && x.entry.facing > 0.99) &&
     report.errors.length === 0 ? "PASS" : "FAIL";
 } catch (error) {
   report.failure = String(error && error.message || error).split("\n")[0];

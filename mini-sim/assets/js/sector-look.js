@@ -19,14 +19,17 @@
 
   var LOOKS = {
     // Fable stands at ONI CSS: the purple world the owner asked for, with a green-violet aurora.
+    // Owner 29.11.2026 (his picture): Fable is a living world under thick weather — cyclone spirals, green and brown
+    // land, turquoise shallows, a blue rim of air.
     fable: {
       id: "fable", title: "Fable",
       planet: { radius: 46, at: [-70, 26, -330], tilt: 0.35, spin: 0.012 },
-      surface: { kind: "aurora", base: "#3a1f6e", band: "#7a4fd0", accent: "#58ffd0", bands: 9 },
+      surface: { kind: "cyclones", base: "#163e7a", band: "#3fb8c0", accent: "#ffffff", bands: 0, sea: 0.16, cyclones: 3, size: [640, 320] },
       ring: null,
-      moons: [{ radius: 4, orbit: 70, speed: 0.05, color: "#d9ccff" }],
-      light: "#b48cff", nebula: "#5a2d9c", stars: "#e2d6ff", keepStation: true, suns: 1
+      moons: [{ radius: 4, orbit: 70, speed: 0.05, color: "#d9d4cc" }],
+      light: "#cfe6ff", nebula: "#1a2a4a", stars: "#e8f0ff", keepStation: true, suns: 1
     },
+
     // Owner 26.11.2026: "из asteroid секторов видно как будто мы рядом с oni css". An asteroid sector
     // has no planet and no station of its own: the ONI CSS landing screen and the station are hidden,
     // and no landing is offered. What stands around it are its neighbours (showNeighbors).
@@ -41,20 +44,26 @@
     first: {
       id: "first", title: "Twinsun",
       planet: { radius: 66, at: [30, 20, -400], tilt: 0.4, spin: 0.006 },
-      surface: { kind: "twinsun", base: "#c9772e", band: "#2f7aa6", accent: "#f4f1e6", bands: 9 },
+      // Owner 29.11.2026 (his screenshot): a deep blue ocean with green and ochre islands and swirling cloud, a
+      // snowy mountain belt round the middle, and on the far side open sea with one temple in the middle.
+      surface: { kind: "twinsun", base: "#1c3f8a", band: "#2f6fc0", accent: "#f2f6ff", bands: 0, sea: 0.2, size: [640, 320] },
       ring: null,
       moons: [],
-      light: "#ffd27a", nebula: "#7a3a1a", stars: "#ffe6c0", keepStation: false, suns: "poles", landing: true
+      light: "#ffe0a0", nebula: "#1a2a4a", stars: "#ffeedd", keepStation: false, suns: "poles", landing: true
     },
     // Opus: a pale amber limestone world with a thin white ring and one grey moon. Calm.
+    // Owner 29.11.2026 (his picture): Opus is a continent world — green and ochre land, snowy ranges, blue seas,
+    // the lights of its towns on the night side, and a ringed planet beside it.
     opus: {
       id: "opus", title: "Opus",
       planet: { radius: 40, at: [-20, 40, -300], tilt: 0.42, spin: 0.006 },
-      surface: { kind: "terraces", base: "#d9c09a", band: "#f4e3bd", accent: "#4a6a52", bands: 6 },
-      ring: { inner: 1.35, outer: 1.95, color: "#fff4e0", opacity: 0.55 },
-      moons: [{ radius: 5, orbit: 88, speed: 0.03, color: "#c9d6e3" }],
+      surface: { kind: "continents", base: "#12336e", band: "#3aa8b8", accent: "#f2f4ff", bands: 0, sea: 0.04, cityLights: true, size: [640, 320] },
+      ring: null,
+      moons: [],
+      companion: { radius: 9, offset: [150, 64, -110], color: "#d8c49a", ring: { inner: 1.4, outer: 2.3, color: "#e8dcc0", opacity: 0.7 } },
       light: "#fff1d6", nebula: "#2b3f63", stars: "#fff4e0", keepStation: false, suns: 1, landing: true
     },
+
     // Orbis (IDEA-033): a green hilled sphere with a pirate-red crown on its south pole; you fly
     // right round it. The landing beacon leads down to the sphere level.
     orbis: {
@@ -164,13 +173,153 @@
     };
   }
 
+  // Smooth 3D value noise (-1..1) for the living worlds: sampled on the sphere, so no seam and no pinch at the poles.
+  function noise3(seed) {
+    var perm = [];
+    var r = rng(seed);
+    for (var q = 0; q < 512; q += 1) perm.push(r() * 2 - 1);
+    function h(x, y, z) {
+      var n = (Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1274126177)) >>> 0;
+      n = Math.imul(n ^ (n >>> 13), 1274126177) >>> 0;
+      return perm[(n ^ (n >>> 16)) & 511];
+    }
+    function fade(t) { return t * t * (3 - 2 * t); }
+    function lerp(a, b, t) { return a + (b - a) * t; }
+    function one(x, y, z) {
+      var xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+      var xf = fade(x - xi), yf = fade(y - yi), zf = fade(z - zi);
+      return lerp(
+        lerp(lerp(h(xi, yi, zi), h(xi + 1, yi, zi), xf), lerp(h(xi, yi + 1, zi), h(xi + 1, yi + 1, zi), xf), yf),
+        lerp(lerp(h(xi, yi, zi + 1), h(xi + 1, yi, zi + 1), xf), lerp(h(xi, yi + 1, zi + 1), h(xi + 1, yi + 1, zi + 1), xf), yf),
+        zf);
+    }
+    return function (x, y, z, octaves) {
+      var sum = 0, amp = 0.5, f = 1, norm = 0;
+      for (var o = 0; o < (octaves || 4); o += 1) { sum += one(x * f, y * f, z * f) * amp; norm += amp; amp *= 0.5; f *= 2.03; }
+      return sum / norm;
+    };
+  }
+
+  var surfaceCache = {};
+  var lightsCache = {};
+
+  /**
+   * A living world (owner 29.11.2026): land and sea from noise on the sphere, shallows, deserts and green, snowy
+   * ranges and polar caps, clouds; cyclone spirals for Fable; the town lights go to a second canvas (lights).
+   */
+  function paintLiving(doc, look, canvas, ctx) {
+    var s = look.surface;
+    var W = canvas.width, H = canvas.height;
+    var seed = look.id.length * 7919 + 17;
+    var land = noise3(seed), wet = noise3(seed + 101), cloud = noise3(seed + 202);
+    var img = ctx.createImageData(W, H);
+    var lights = s.cityLights ? doc.createElement("canvas") : null;
+    var lctx = null, ldata = null;
+    if (lights) { lights.width = W; lights.height = H; lctx = lights.getContext("2d"); ldata = lctx.createImageData(W, H); }
+    var r = rng(seed + 5);
+    var mix = function (a, b, t) { return a + (b - a) * t; };
+    for (var y = 0; y < H; y += 1) {
+      var lat = (0.5 - (y + 0.5) / H) * Math.PI;
+      var cl = Math.cos(lat), sl = Math.sin(lat);
+      for (var x = 0; x < W; x += 1) {
+        var lon = (x + 0.5) / W * Math.PI * 2;
+        var px = cl * Math.cos(lon) * 1.7, py = sl * 1.7, pz = cl * Math.sin(lon) * 1.7;
+        var h = land(px, py, pz, 5) - (s.sea || 0);
+        var belt = false;
+        if (s.kind === "twinsun") {
+          // Owner 29.11.2026: "на ледник по экватору попасть только по воде можно"; the far side (his picture):
+          // open deep sea with a ring-shaped island, a thin causeway from it to a small island. Our own painting.
+          var beltEdge = 0.085 + wet(px * 4, py * 4, pz * 4, 2) * 0.045;
+          belt = Math.abs(lat) < beltEdge;
+          // Water all round the glacier: no land within a band of sea on both sides of it.
+          if (Math.abs(lat) < beltEdge + 0.12) h = Math.min(h, -0.08);
+          if (lon > Math.PI) {
+            // Angular offsets on the far side, from the ring island's centre.
+            var dl = (lon - Math.PI * 1.42) * cl, dp = lat + 0.42;
+            var rad = Math.sqrt(dl * dl + dp * dp);
+            var ringLand = Math.abs(rad - 0.11) < 0.035 + land(px * 5, py * 5, pz * 5, 2) * 0.012;
+            // The causeway east to a small rough island.
+            var ex = (lon - Math.PI * 1.62) * cl, ey = lat + 0.36;
+            var small = Math.sqrt(ex * ex + ey * ey) < 0.05 + land(px * 6 + 3, py * 6, pz * 6, 2) * 0.03;
+            var t = (lon - Math.PI * 1.42) / (Math.PI * 0.2);
+            var causeway = t > 0.25 && t < 0.85 && Math.abs(lat - (-0.42 + t * 0.06)) < 0.008;
+            h = ringLand || small ? 0.06 + Math.max(0, land(px * 3, py * 3, pz * 3, 2)) * 0.2 : causeway ? 0.05 : -0.3;
+          }
+        }
+        var m = wet(px * 1.6 + 3, py * 1.6, pz * 1.6, 3);
+        var polar = Math.abs(lat) > 1.22;
+        var R0, G0, B0;
+        if (h < -0.05) { var dd = Math.min(1, (-h - 0.05) * 5); R0 = mix(30, 14, dd); G0 = mix(86, 44, dd); B0 = mix(150, 104, dd); }
+        else if (h < 0.03) { R0 = 58; G0 = 168; B0 = 178; }
+        else {
+          var hh = Math.min(1, (h - 0.03) * 3.2);
+          if (m < -0.08) { R0 = mix(196, 150, hh); G0 = mix(160, 118, hh); B0 = mix(96, 80, hh); }
+          else { R0 = mix(48, 104, hh); G0 = mix(122, 110, hh); B0 = mix(52, 70, hh); }
+          if (h > 0.32) { var sn = Math.min(1, (h - 0.32) * 6); R0 = mix(R0, 236, sn); G0 = mix(G0, 240, sn); B0 = mix(B0, 246, sn); }
+          if (ldata && m > -0.04 && h < 0.24 && r() < 0.012 + Math.max(0, m) * 0.05) {
+            var li = (y * W + x) * 4;
+            ldata.data[li] = 255; ldata.data[li + 1] = 210; ldata.data[li + 2] = 130; ldata.data[li + 3] = 255;
+          }
+        }
+        if (polar) { var pc = Math.min(1, (Math.abs(lat) - 1.22) * 6); R0 = mix(R0, 238, pc); G0 = mix(G0, 244, pc); B0 = mix(B0, 250, pc); }
+        if (belt) {
+          // Glacier: white ice with blue-grey cracks and shade, not rock.
+          var ice = 0.5 + 0.5 * land(px * 7, py * 7, pz * 7, 3);
+          R0 = mix(168, 246, ice); G0 = mix(196, 250, ice); B0 = mix(222, 255, ice);
+        }
+        var c = cloud(px * 2.2 + 9, py * 3.2, pz * 2.2, 4);
+        var cover = s.kind === "cyclones" ? 0.02 : 0.14;
+        if (c > cover) { var ca = Math.min(0.85, (c - cover) * 3.2); R0 = mix(R0, 248, ca); G0 = mix(G0, 250, ca); B0 = mix(B0, 255, ca); }
+        var k = (y * W + x) * 4;
+        img.data[k] = R0; img.data[k + 1] = G0; img.data[k + 2] = B0; img.data[k + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    if (s.kind === "twinsun") {
+      // The temple in the middle of the far-side sea: a pale block and a gold roof.
+      var tx = W * 0.71, ty = (0.5 + 0.42 / Math.PI) * H;
+      ctx.fillStyle = "#f2e6c0";
+      ctx.fillRect(tx - 5, ty - 6, 10, 7);
+      ctx.fillStyle = "#e0b850";
+      ctx.beginPath();
+      ctx.moveTo(tx - 7, ty - 6); ctx.lineTo(tx, ty - 13); ctx.lineTo(tx + 7, ty - 6); ctx.closePath();
+      ctx.fill();
+    }
+    if (s.kind === "cyclones") {
+      // Cyclone spirals: white arms winding into an eye.
+      for (var cyc = 0; cyc < (s.cyclones || 2); cyc += 1) {
+        var cx = (0.15 + cyc * 0.31 + r() * 0.08) * W, cy = (cyc % 2 ? 0.66 : 0.32) * H + (r() - 0.5) * 30;
+        var dir = cyc % 2 ? -1 : 1;
+        for (var arm = 0; arm < 3; arm += 1) {
+          ctx.beginPath();
+          for (var t = 0; t < 1; t += 0.02) {
+            var a = dir * (t * 9 + arm * 2.1);
+            var rr = 3 + t * 46;
+            var xx = cx + Math.cos(a) * rr * 1.3, yy = cy + Math.sin(a) * rr;
+            if (t) ctx.lineTo(xx, yy); else ctx.moveTo(xx, yy);
+          }
+          ctx.globalAlpha = 0.75;
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 5;
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+    if (lctx) { lctx.putImageData(ldata, 0, 0); lightsCache[look.id] = lights; }
+    return canvas;
+  }
+
   function paintSurface(doc, look) {
+    if (surfaceCache[look.id]) return surfaceCache[look.id];
     var canvas = doc.createElement("canvas");
-    canvas.width = 512;
-    canvas.height = 256;
+    var size = (look.surface && look.surface.size) || [512, 256];
+    canvas.width = size[0];
+    canvas.height = size[1];
     var ctx = canvas.getContext("2d");
     if (!ctx) return canvas;
     var s = look.surface;
+    if (s.kind === "continents" || s.kind === "cyclones" || s.kind === "twinsun") return (surfaceCache[look.id] = paintLiving(doc, look, canvas, ctx));
     var rand = rng(look.id.length * 7919 + s.bands * 31);
     ctx.fillStyle = s.base;
     ctx.fillRect(0, 0, 512, 256);
@@ -200,47 +349,6 @@
       g.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, 512, 60);
-    }
-    if (s.kind === "twinsun") {
-      // North: dunes in the warm sun. South: sea and islands in the cool one. Between: a white belt of cloud
-      // over a dark mountain chain (the canvas top is the north pole).
-      var north = ctx.createLinearGradient(0, 0, 0, 118);
-      north.addColorStop(0, "#f0b45a");
-      north.addColorStop(1, s.base);
-      ctx.fillStyle = north;
-      ctx.fillRect(0, 0, 512, 118);
-      for (i = 0; i < 7; i += 1) {
-        ctx.globalAlpha = 0.28;
-        ctx.strokeStyle = "#8a4a1c";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        for (var dx2 = 0; dx2 <= 512; dx2 += 16) ctx.lineTo(dx2, 14 + i * 14 + Math.sin(dx2 * 0.05 + i) * 4);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-      var south = ctx.createLinearGradient(0, 138, 0, 256);
-      south.addColorStop(0, s.band);
-      south.addColorStop(1, "#123a5a");
-      ctx.fillStyle = south;
-      ctx.fillRect(0, 138, 512, 118);
-      for (i = 0; i < 16; i += 1) {
-        ctx.globalAlpha = 0.85;
-        ctx.fillStyle = i % 3 ? "#3f8f5a" : "#d8c48a";
-        ctx.beginPath();
-        ctx.ellipse(rand() * 512, 160 + rand() * 80, 4 + rand() * 18, 3 + rand() * 8, rand() * 3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = "#3a2a24";
-      ctx.fillRect(0, 118, 512, 20);
-      for (i = 0; i < 40; i += 1) {
-        ctx.globalAlpha = 0.55 + rand() * 0.4;
-        ctx.fillStyle = s.accent;
-        ctx.beginPath();
-        ctx.ellipse(rand() * 512, 122 + rand() * 12, 10 + rand() * 30, 3 + rand() * 5, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
     }
     if (s.kind === "ocean") {
       // Continents and cloud swirls.
@@ -361,6 +469,12 @@
       new THREE.MeshStandardMaterial({ map: map, color: map ? 0xffffff : look.surface.base, roughness: 0.9, metalness: 0,
         emissive: new THREE.Color(look.surface.base), emissiveIntensity: 0.18, fog: false })
     );
+    // Town lights (Opus): a second picture that glows, so the lights read on the dark side.
+    if (look.surface.cityLights && map && lightsCache[look.id]) {
+      planet.material.emissiveMap = new THREE.CanvasTexture(lightsCache[look.id]);
+      planet.material.emissive = new THREE.Color("#ffd690");
+      planet.material.emissiveIntensity = 0.9;
+    }
     planet.name = "sector-planet-" + id;
     planet.position.set(p.at[0], p.at[1], p.at[2]);
     planet.rotation.z = p.tilt;
@@ -368,9 +482,10 @@
     state.planet = planet;
 
     // A soft rim of the planet's own light (an atmosphere you can tell from far away).
+    // Owner's pictures 29.11.2026: a thin blue rim of air. Additive, so it glows instead of darkening the edge.
     var halo = new THREE.Mesh(
-      new THREE.SphereGeometry(p.radius * 1.06, 32, 24),
-      new THREE.MeshBasicMaterial({ color: look.light, transparent: true, opacity: 0.16, side: THREE.BackSide, depthWrite: false, fog: false })
+      new THREE.SphereGeometry(p.radius * 1.035, 32, 24),
+      new THREE.MeshBasicMaterial({ color: look.atmosphere || "#5aa8ff", transparent: true, opacity: 0.35, side: THREE.BackSide, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })
     );
     halo.position.copy(planet.position);
     group.add(halo);
@@ -386,6 +501,22 @@
       group.add(ring);
     }
 
+    // A ringed planet beside it (Opus).
+    if (look.companion) {
+      var cp = look.companion;
+      var comp = new THREE.Mesh(new THREE.SphereGeometry(cp.radius, 24, 16),
+        new THREE.MeshStandardMaterial({ color: cp.color, roughness: 1, fog: false }));
+      comp.name = "sector-companion-" + id;
+      comp.position.set(p.at[0] + cp.offset[0], p.at[1] + cp.offset[1], p.at[2] + cp.offset[2]);
+      group.add(comp);
+      if (cp.ring) {
+        var cring = new THREE.Mesh(new THREE.RingGeometry(cp.radius * cp.ring.inner, cp.radius * cp.ring.outer, 64),
+          new THREE.MeshBasicMaterial({ color: cp.ring.color, transparent: true, opacity: cp.ring.opacity, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+        cring.position.copy(comp.position);
+        cring.rotation.set(Math.PI / 2 - 0.35, 0, 0.3);
+        group.add(cring);
+      }
+    }
     state.moons = look.moons.map(function (m, index) {
       var moon = new THREE.Mesh(
         new THREE.SphereGeometry(m.radius, 20, 14),
@@ -410,15 +541,29 @@
       var axis = new THREE.Vector3(-Math.sin(p.tilt), Math.cos(p.tilt), 0);
       [["#ffe08a", 1, 0.95], ["#cfe6ff", -1, 0.6]].forEach(function (sd, si) {
         var at = new THREE.Vector3(p.at[0], p.at[1], p.at[2]).addScaledVector(axis, sd[1] * p.radius * 3.1);
-        var sunMesh = new THREE.Mesh(new THREE.SphereGeometry(p.radius * (si ? 0.24 : 0.32), 24, 16),
+        var sunMesh = new THREE.Mesh(new THREE.SphereGeometry(p.radius * (si ? 0.3 : 0.42), 24, 16),
           new THREE.MeshBasicMaterial({ color: sd[0], fog: false }));
         sunMesh.name = "sector-sun-" + id + "-" + si;
         sunMesh.position.copy(at);
         group.add(sunMesh);
-        var glow = new THREE.Mesh(new THREE.SphereGeometry(p.radius * (si ? 0.55 : 0.75), 24, 16),
-          new THREE.MeshBasicMaterial({ color: sd[0], transparent: true, opacity: 0.18, depthWrite: false, fog: false }));
-        glow.position.copy(at);
-        group.add(glow);
+        // A soft glow: bright at the sun, fading out (a flat sphere read as a brown disc on black).
+        var gc = root.document ? root.document.createElement("canvas") : null;
+        if (gc) {
+          gc.width = gc.height = 128;
+          var gctx = gc.getContext("2d");
+          var gr = gctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+          gr.addColorStop(0, "rgba(255,255,255,1)");
+          gr.addColorStop(0.18, "rgba(255,255,255,0.75)");
+          gr.addColorStop(0.45, "rgba(255,255,255,0.22)");
+          gr.addColorStop(1, "rgba(255,255,255,0)");
+          gctx.fillStyle = gr;
+          gctx.fillRect(0, 0, 128, 128);
+          var glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(gc), color: si ? "#cfe6ff" : "#ffcf70",
+            transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+          glow.scale.set(p.radius * (si ? 2.4 : 3.2), p.radius * (si ? 2.4 : 3.2), 1);
+          glow.position.copy(at);
+          group.add(glow);
+        }
         var sunLight = new THREE.DirectionalLight(sd[0], sd[2]);
         sunLight.position.copy(at);
         sunLight.target = planet;
@@ -481,21 +626,11 @@
         state.gate = { mesh: gateMesh, home: gateMesh.position.clone() };
         gateMesh.visible = false;
         state.hidden.push(gateMesh);
-        if (look.landing) {
-          var beacon = new THREE.Group();
-          beacon.name = "sector-landing-beacon";
-          var ringMesh = new THREE.Mesh(
-            new THREE.TorusGeometry(6, 0.35, 8, 40),
-            new THREE.MeshBasicMaterial({ color: look.light, fog: false })
-          );
-          var core = new THREE.Mesh(
-            new THREE.SphereGeometry(1.4, 16, 12),
-            new THREE.MeshBasicMaterial({ color: look.light, fog: false })
-          );
-          beacon.add(ringMesh, core);
-          beacon.position.copy(state.gate.home);
-          group.add(beacon);
-          state.beacon = beacon;
+        if (look.landing && state.planet) {
+          // Owner 29.11.2026: "вместо кольца для планеты сделать нормальный вход". No ring: the landing trigger
+          // (the hidden gate) follows the planet's surface facing the ship (update), so flying into the
+          // planet's air is the way down.
+          state.entry = true;
         } else {
           gateMesh.position.set(state.gate.home.x, state.gate.home.y + 20000, state.gate.home.z);
         }
@@ -643,6 +778,14 @@
     }
   }
 
+  /** The point just above a planet's surface (4 m) on the line from its centre to the ship. Pure. */
+  function entryPoint(centre, radius, ship) {
+    var dx = ship.x - centre.x, dy = ship.y - centre.y, dz = ship.z - centre.z;
+    var l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+    var r = radius + 4;
+    return { x: centre.x + dx / l * r, y: centre.y + dy / l * r, z: centre.z + dz / l * r };
+  }
+
   function update(dt) {
     followCamera();
     if (!state.group || !state.look) return;
@@ -654,9 +797,16 @@
       moon.position.set(c.x + Math.cos(moon.userData.phase) * o.orbit, c.y + Math.sin(moon.userData.phase) * o.orbit * 0.25, c.z + Math.sin(moon.userData.phase) * o.orbit);
     });
     state.hidden.forEach(function (obj) { if (obj.visible) obj.visible = false; });
-    if (state.beacon) {
-      state.beacon.rotation.y += dt * 0.8;
-      state.beacon.children[0].rotation.x = Math.PI / 2 + Math.sin(state.beacon.rotation.y) * 0.3;
+    // The way in: the hidden landing gate stands just above the planet, on the line to the ship.
+    if (state.entry && state.gate && state.planet && state.runtime && state.runtime.ship && state.runtime.ship.position) {
+      var THREEu = state.runtime.THREE;
+      var c = state.planet.getWorldPosition(new THREEu.Vector3());
+      var sp = state.runtime.ship.position;
+      var e = entryPoint(c, state.look.planet.radius, sp);
+      var world = new THREEu.Vector3(e.x, e.y, e.z);
+      var mesh = state.gate.mesh;
+      if (mesh.parent) mesh.parent.updateMatrixWorld(true);
+      mesh.position.copy(mesh.parent ? mesh.parent.worldToLocal(world) : world);
     }
     if (state.lightning && state.look.lightning) {
       var L = state.lightning;
@@ -668,6 +818,7 @@
 
   root.BCMSectorLook = {
     LOOKS: LOOKS,
+    entryPoint: entryPoint,
     lookFor: lookFor,
     apply: apply,
     clear: clear,
