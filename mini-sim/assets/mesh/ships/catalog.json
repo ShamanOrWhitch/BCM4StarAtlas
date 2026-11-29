@@ -46,7 +46,8 @@
       },
       "islandLength": 3.6,
       "raceLength": 6.5,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/busan-pulse.glb"
     },
     {
       "id": "airbike",
@@ -116,7 +117,8 @@
       },
       "islandLength": 3.6,
       "raceLength": 6.5,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/airbike.glb"
     },
     {
       "id": "unibomba",
@@ -158,7 +160,8 @@
       },
       "islandLength": 3.6,
       "raceLength": 6.5,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/unibomba.glb"
     },
     {
       "id": "ruch",
@@ -192,7 +195,8 @@
       },
       "islandLength": 3.6,
       "raceLength": 6.5,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/ruch.glb"
     },
     {
       "id": "opal",
@@ -230,7 +234,8 @@
       },
       "islandLength": 3.6,
       "raceLength": 6.5,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/opal.glb"
     },
     {
       "id": "pearce-x4",
@@ -276,7 +281,8 @@
       },
       "islandLength": 3.6,
       "raceLength": 6.5,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/pearce-x4.glb"
     },
     {
       "id": "ruch-prototype",
@@ -310,7 +316,8 @@
       },
       "islandLength": 3.6,
       "raceLength": 6.5,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/ruch-prototype.glb"
     },
     {
       "id": "solos",
@@ -348,7 +355,8 @@
       },
       "islandLength": 3.6,
       "raceLength": 6.5,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/solos.glb"
     },
     {
       "id": "lowbie",
@@ -382,7 +390,8 @@
       },
       "islandLength": 5.4,
       "raceLength": 8.7,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/lowbie.glb"
     },
     {
       "id": "maxhog",
@@ -414,7 +423,8 @@
       },
       "islandLength": 5.4,
       "raceLength": 8.7,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/maxhog.glb"
     },
     {
       "id": "niruch",
@@ -452,7 +462,8 @@
       },
       "islandLength": 5.4,
       "raceLength": 8.7,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/niruch.glb"
     },
     {
       "id": "jetjet",
@@ -506,7 +517,8 @@
       },
       "islandLength": 5.4,
       "raceLength": 8.7,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/jetjet.glb"
     },
     {
       "id": "pearce-x5",
@@ -590,7 +602,8 @@
       },
       "islandLength": 5.4,
       "raceLength": 8.7,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/pearce-x5.glb"
     },
     {
       "id": "scud",
@@ -632,7 +645,8 @@
       },
       "islandLength": 5.4,
       "raceLength": 8.7,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/scud.glb"
     },
     {
       "id": "busan-thrill",
@@ -675,7 +689,8 @@
       },
       "islandLength": 6.5,
       "raceLength": 9.2,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/busan-thrill.glb"
     },
     {
       "id": "shipit",
@@ -728,7 +743,8 @@
       },
       "islandLength": 6.5,
       "raceLength": 9.2,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/shipit.glb"
     },
     {
       "id": "earp",
@@ -771,7 +787,8 @@
       },
       "islandLength": 6.5,
       "raceLength": 9.2,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/earp.glb"
     },
     {
       "id": "feist",
@@ -810,7 +827,8 @@
       },
       "islandLength": 6.5,
       "raceLength": 9.2,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/feist.glb"
     },
     {
       "id": "imp-tip",
@@ -857,7 +875,8 @@
       },
       "islandLength": 6.5,
       "raceLength": 9.2,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/imp-tip.glb"
     },
     {
       "id": "meditech",
@@ -900,7 +919,8 @@
       },
       "islandLength": 6.5,
       "raceLength": 9.2,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/meditech.glb"
     },
     {
       "id": "mik",
@@ -943,7 +963,8 @@
       },
       "islandLength": 6.5,
       "raceLength": 9.2,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/mik.glb"
     },
     {
       "id": "pearce-x6",
@@ -986,7 +1007,8 @@
       },
       "islandLength": 6.5,
       "raceLength": 9.2,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/pearce-x6.glb"
     },
     {
       "id": "rainbow-chi",
@@ -1013,7 +1035,8 @@
       },
       "islandLength": 6.5,
       "raceLength": 9.2,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/rainbow-chi.glb"
     },
     {
       "id": "rayfam",
@@ -1056,7 +1079,8 @@
       },
       "islandLength": 6.5,
       "raceLength": 9.2,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/rayfam.glb"
     },
     {
       "id": "ambwe",
@@ -1099,7 +1123,8 @@
       },
       "islandLength": 6.5,
       "raceLength": 9.2,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/ambwe.glb"
     },
     {
       "id": "arma",
@@ -1158,7 +1183,8 @@
       },
       "islandLength": 6.5,
       "raceLength": 9.2,
-      "showLength": 12
+      "showLength": 12,
+      "wreck": "wrecks/arma.glb"
     },
     {
       "id": "calico-evac",
@@ -1184,7 +1210,8 @@
       },
       "islandLength": 8,
       "raceLength": 10,
-      "showLength": 18
+      "showLength": 18,
+      "wreck": "wrecks/calico-evac.glb"
     },
     {
       "id": "calico-hero",
@@ -1210,7 +1237,8 @@
       },
       "islandLength": 8,
       "raceLength": 10,
-      "showLength": 18
+      "showLength": 18,
+      "wreck": "wrecks/calico-hero.glb"
     },
     {
       "id": "mamba",
@@ -1236,7 +1264,8 @@
       },
       "islandLength": 8,
       "raceLength": 10,
-      "showLength": 18
+      "showLength": 18,
+      "wreck": "wrecks/mamba.glb"
     },
     {
       "id": "mamba-ex",
@@ -1262,7 +1291,8 @@
       },
       "islandLength": 8,
       "raceLength": 10,
-      "showLength": 18
+      "showLength": 18,
+      "wreck": "wrecks/mamba-ex.glb"
     },
     {
       "id": "packlite",
@@ -1288,7 +1318,8 @@
       },
       "islandLength": 8,
       "raceLength": 10,
-      "showLength": 18
+      "showLength": 18,
+      "wreck": "wrecks/packlite.glb"
     },
     {
       "id": "imp-tap",
@@ -1314,7 +1345,8 @@
       },
       "islandLength": 8,
       "raceLength": 10,
-      "showLength": 18
+      "showLength": 18,
+      "wreck": "wrecks/imp-tap.glb"
     },
     {
       "id": "pearce-f4",
@@ -1340,7 +1372,8 @@
       },
       "islandLength": 8,
       "raceLength": 10,
-      "showLength": 18
+      "showLength": 18,
+      "wreck": "wrecks/pearce-f4.glb"
     },
     {
       "id": "rainbow-om",
@@ -1366,7 +1399,8 @@
       },
       "islandLength": 8,
       "raceLength": 10,
-      "showLength": 18
+      "showLength": 18,
+      "wreck": "wrecks/rainbow-om.glb"
     },
     {
       "id": "armstrong",
@@ -1392,7 +1426,8 @@
       },
       "islandLength": 9,
       "raceLength": 12,
-      "showLength": 23
+      "showLength": 23,
+      "wreck": "wrecks/armstrong.glb"
     },
     {
       "id": "rainbow-arc",
@@ -1418,7 +1453,8 @@
       },
       "islandLength": 9,
       "raceLength": 12,
-      "showLength": 23
+      "showLength": 23,
+      "wreck": "wrecks/rainbow-arc.glb"
     },
     {
       "id": "rainbow-phi",
@@ -1444,7 +1480,8 @@
       },
       "islandLength": 10,
       "raceLength": 14,
-      "showLength": 26
+      "showLength": 26,
+      "wreck": "wrecks/rainbow-phi.glb"
     }
   ]
 }

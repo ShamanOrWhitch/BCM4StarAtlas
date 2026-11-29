@@ -48,6 +48,8 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
 
   const loader = new GLTFLoader();
   let alive = true;
+  /** How each ship GLB was fitted (scale, centre in the turned model), so its wreck lands on the same frame. */
+  const fits = new Map<string, { k: number; centre: THREE.Vector3 }>();
   /** Fit a repository GLB into a holder: ships to a length with the nose to +Z, rocks to a size. */
   function dressWith(holder: THREE.Group, url: string, fit: { length?: number; size?: number }, nose = "") {
     if (!url) return;
@@ -60,6 +62,7 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
       const size = box.getSize(new THREE.Vector3());
       const k = fit.size ? fit.size / Math.max(0.01, Math.max(size.x, size.y, size.z)) : (fit.length ?? 10) / Math.max(0.01, Math.max(size.x, size.z));
       const centre = box.getCenter(new THREE.Vector3());
+      if (fit.length) fits.set(url, { k, centre: centre.clone() });
       model.position.sub(centre);
       const pivot = new THREE.Group();
       pivot.add(model);
@@ -121,6 +124,74 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
     return g;
   });
 
+  // Wrecks (owner 29.11.2026): a downed ship leaves its torn hull, the catalogue's wreck GLB in the frame of
+  // its flight form. The pieces drift apart and tumble; a short white flash and sparks, no burning (D-129).
+  const wreckTemplates = new Map<string, Promise<THREE.Group | null>>();
+  function wreckTemplate(id: string) {
+    let found = wreckTemplates.get(id);
+    if (found) return found;
+    const ship = pilotShip(id);
+    const flightUrl = shipUrl(ship.flightFile);
+    found = !ship.wreckFile ? Promise.resolve(null) : new Promise((ok) => loader.load(shipUrl(ship.wreckFile), (gltf) => {
+      const model = gltf.scene;
+      aimNose(model, ship.nose);
+      model.rotation.y += Math.PI;
+      model.updateMatrixWorld(true);
+      const fit = fits.get(flightUrl);
+      let k = fit ? fit.k : 0;
+      const centre = fit ? fit.centre : new THREE.Box3().setFromObject(model).getCenter(new THREE.Vector3());
+      if (!k) { const sz = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()); k = 11 / Math.max(0.01, Math.max(sz.x, sz.z)); }
+      model.position.sub(centre);
+      const pivot = new THREE.Group();
+      pivot.add(model);
+      pivot.scale.setScalar(k);
+      model.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (mesh.isMesh) { geos.push(mesh.geometry); (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m) => mats.push(m)); }
+      });
+      ok(pivot);
+    }, undefined, () => ok(null)));
+    wreckTemplates.set(id, found);
+    return found;
+  }
+  const flashGeo = keepG(new THREE.SphereGeometry(1, 12, 8));
+  const sparkGeo = keepG(new THREE.BufferGeometry());
+  const SPARKS = 16;
+  const sparkDirs: number[] = [];
+  for (let i = 0; i < SPARKS; i++) {
+    const u = rand() * 2 - 1, a = rand() * Math.PI * 2, s2 = Math.sqrt(1 - u * u), sp = 6 + rand() * 10;
+    sparkDirs.push(Math.cos(a) * s2 * sp, u * sp, Math.sin(a) * s2 * sp);
+  }
+  sparkGeo.setAttribute("position", new THREE.Float32BufferAttribute(new Array(SPARKS * 3).fill(0), 3));
+  type WreckView = { root: THREE.Group; chunks: Array<{ obj: THREE.Object3D; dir: THREE.Vector3; base: THREE.Vector3 }>; flash: THREE.Mesh; sparks: THREE.Points };
+  const wreckViews = new Map<number, WreckView>();
+  function wreckView(id: number, model: string): WreckView {
+    let view = wreckViews.get(id);
+    if (view) return view;
+    const root = new THREE.Group();
+    const flash = new THREE.Mesh(flashGeo, keepM(new THREE.MeshBasicMaterial({ color: 0xd8ecff, transparent: true, opacity: 0.9, depthWrite: false })));
+    const sparks = new THREE.Points(sparkGeo.clone(), keepM(new THREE.PointsMaterial({ color: 0xbfe0ff, size: 0.5, transparent: true })));
+    scene.add(root, flash, sparks);
+    const made: WreckView = { root, chunks: [], flash, sparks };
+    wreckTemplate(model).then((tpl) => {
+      if (!tpl || !alive || !wreckViews.has(id)) return;
+      const copy = tpl.clone(true);
+      root.add(copy);
+      copy.updateMatrixWorld(true);
+      const all = new THREE.Box3().setFromObject(copy).getCenter(new THREE.Vector3());
+      copy.traverse((node) => {
+        if (!/^wreck_chunk_/.test(node.name)) return;
+        const c = new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());
+        const dir = c.sub(all);
+        made.chunks.push({ obj: node, dir: dir.lengthSq() > 1e-6 ? dir.normalize() : new THREE.Vector3(0, 1, 0), base: node.position.clone() });
+      });
+    });
+    wreckViews.set(id, made);
+    return made;
+  }
+  const spinQ = new THREE.Quaternion();
+  const spinAxis = new THREE.Vector3();
+
   const playerMesh = shipModel(PLAYER_MODEL, 10, 0xffffff);
   scene.add(playerMesh);
 
@@ -163,6 +234,45 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
       g.visible = ship.hp > 0;
       if (g.visible) place(g, ship.body);
     });
+
+    // Wrecks: placed on the frame the ship died in, tumbling by their spin, the pieces opening apart.
+    const live = new Set<number>();
+    for (const w of s.wrecks) {
+      live.add(w.id);
+      const view = wreckView(w.id, w.model);
+      place(view.root, { position: w.at, velocity: w.vel, forward: w.forward, up: w.up, bank: 0, speed: 0 });
+      const turn = Math.hypot(w.spin.x, w.spin.y, w.spin.z);
+      if (turn > 0) {
+        spinAxis.set(w.spin.x / turn, w.spin.y / turn, w.spin.z / turn);
+        spinQ.setFromAxisAngle(spinAxis, turn * w.age);
+        view.root.quaternion.premultiply(spinQ);
+      }
+      // Pieces drift apart at about a quarter of a metre a second (in model units: divided by the fit scale).
+      const unit = view.root.children[0] ? view.root.children[0].scale.x || 1 : 1;
+      for (const c of view.chunks) c.obj.position.copy(c.base).addScaledVector(c.dir, (Math.min(40, w.age) * 0.25) / unit);
+      const flashT = w.age / 0.35;
+      view.flash.visible = flashT < 1;
+      if (view.flash.visible) {
+        view.flash.position.set(w.at.x, w.at.y, w.at.z);
+        view.flash.scale.setScalar(2 + flashT * 7);
+        (view.flash.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - flashT);
+      }
+      const sparkT = w.age / 1.2;
+      view.sparks.visible = sparkT < 1;
+      if (view.sparks.visible) {
+        const attr = view.sparks.geometry.getAttribute("position") as THREE.BufferAttribute;
+        for (let i = 0; i < SPARKS; i++) attr.setXYZ(i, sparkDirs[i * 3] * w.age, sparkDirs[i * 3 + 1] * w.age, sparkDirs[i * 3 + 2] * w.age);
+        attr.needsUpdate = true;
+        view.sparks.position.set(w.at.x, w.at.y, w.at.z);
+        (view.sparks.material as THREE.PointsMaterial).opacity = 1 - sparkT;
+      }
+    }
+    for (const [id, view] of wreckViews) {
+      if (live.has(id)) continue;
+      scene.remove(view.root, view.flash, view.sparks);
+      view.sparks.geometry.dispose();
+      wreckViews.delete(id);
+    }
 
     while (boltMeshes.length < s.bolts.length) { const m = new THREE.Mesh(boltGeo, boltMat.player); scene.add(m); boltMeshes.push(m); }
     boltMeshes.forEach((m, i) => {

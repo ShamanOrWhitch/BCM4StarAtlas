@@ -18,6 +18,8 @@ type CatalogShip = {
   nose?: string;
   flight: string;
   parked: string;
+  /** The dead form: torn, crumpled pieces of this hull (tools/ship-wrecks, owner 29.11.2026). */
+  wreck?: string;
   planetDrive: boolean;
   planetRace: boolean;
   islandLength: number;
@@ -36,6 +38,8 @@ export type PilotShip = {
   crew: string;
   /** Catalogue nose axis, or "" when the hull names its nose and tail parts. */
   nose: string;
+  /** The wreck GLB in the same frame as the flight form ("" when none is baked). */
+  wreckFile: string;
   island: number;
   race: number;
   show: number;
@@ -51,6 +55,7 @@ function toPilotShip(ship: CatalogShip): PilotShip {
     flightFile: "ships/" + ship.flight,
     crew: ship.crew || "human",
     nose: String(ship.nose || ""),
+    wreckFile: ship.wreck ? "ships/" + ship.wreck : "",
     island: Number(ship.islandLength) || 6,
     race: Number(ship.raceLength) || 9,
     show: Number(ship.showLength) || 12,

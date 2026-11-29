@@ -60,6 +60,8 @@ export const BATTLE = {
   carrierRadius: 30,
   /** One burst is one shot: hits within this many seconds of the first do not count as a second shot. */
   burst: 2.5,
+  /** Wrecks stay where ships died, drifting on; the oldest goes when there are more. */
+  maxWrecks: 30,
 };
 
 /** Solid spheres: the rock in the middle and the three carriers. */
@@ -103,6 +105,8 @@ export type Fighter = {
   rethink: number;
   respawn: number;
 };
+/** What is left of a downed ship: its own torn hull (wreck GLB), drifting and tumbling on. */
+export type Wreck = { id: number; model: string; faction: FactionId; at: Vec; vel: Vec; forward: Vec; up: Vec; spin: Vec; age: number };
 export type Bolt = { at: Vec; vel: Vec; life: number; from: FactionId | "player" };
 
 const add = (a: Vec, b: Vec): Vec => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
@@ -154,6 +158,8 @@ export function createBattle(seed = 1) {
     phase: "watch" as "watch" | "fly",
     ships,
     bolts: [] as Bolt[],
+    wrecks: [] as Wreck[],
+    wreckCount: 0,
     kills: { mud: 0, oni: 0, ustur: 0 } as Record<FactionId, number>,
     standing: { mud: "neutral", oni: "neutral", ustur: "neutral" } as Record<FactionId, Standing>,
     /** When each faction turned on the player (battle clock, s): one burst is one shot. */
@@ -252,8 +258,26 @@ export function createBattle(seed = 1) {
     }
     if (t.hp <= 0) {
       t.respawn = BATTLE.respawn;
+      leaveWreck(t);
       if (from !== "player") state.kills[from] += 1;
     }
+  }
+
+  /** A downed ship does not vanish: its wreck keeps most of its speed and starts to tumble. */
+  function leaveWreck(t: Fighter) {
+    const v = t.body.velocity;
+    state.wrecks.push({
+      id: state.wreckCount++,
+      model: t.model,
+      faction: t.faction,
+      at: { ...t.body.position },
+      vel: add(mul(v, 0.55), { x: (rand() - 0.5) * 4, y: (rand() - 0.5) * 4, z: (rand() - 0.5) * 4 }),
+      forward: { ...t.body.forward },
+      up: { ...t.body.up },
+      spin: { x: (rand() - 0.5) * 1.2, y: (rand() - 0.5) * 1.2, z: (rand() - 0.5) * 1.2 },
+      age: 0,
+    });
+    if (state.wrecks.length > BATTLE.maxWrecks) state.wrecks.shift();
   }
 
   function hitPlayer(from: FactionId) {
@@ -327,6 +351,13 @@ export function createBattle(seed = 1) {
         me.cool = BATTLE.aiFireEvery;
         fire(me.body, me.faction);
       }
+    }
+
+    // Wrecks drift on, slowing a little; none flies into the rock or a carrier.
+    for (const w of state.wrecks) {
+      w.age += d;
+      w.vel = mul(w.vel, Math.exp(-0.04 * d));
+      w.at = pushOut(add(w.at, mul(w.vel, d)), 3);
     }
 
     // Bolts: fly, stop on the rock, hit a ship of another side.

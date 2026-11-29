@@ -1,0 +1,60 @@
+// Owner 29.11.2026: "исчезает — это плохо, пусть будет разбитый кусок металла, раскурёженный; надо
+// спроектировать для каждого корабля его дохлый вариант GLB". And D-129: no fire in open space.
+// Every family of the ship catalogue has a baked wreck GLB (mini-sim/assets/js/ship-wreck.js via
+// tools/ship-wrecks), and a fighter downed in the faction battle leaves its wreck instead of vanishing.
+import "./lib/first-planet-sim.mjs";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync, statSync } from "node:fs";
+
+const ROOT = new URL("../", import.meta.url);
+const read = (p) => readFileSync(new URL(p, ROOT), "utf8");
+const catalog = JSON.parse(read("mini-sim/assets/mesh/ships/catalog.json"));
+
+/** The JSON chunk of a GLB. */
+function glbJson(file) {
+  const buf = readFileSync(file);
+  assert.equal(buf.readUInt32LE(0), 0x46546c67, "not a GLB");
+  const len = buf.readUInt32LE(12);
+  return JSON.parse(buf.slice(20, 20 + len).toString("utf8"));
+}
+
+test("every ship of the catalogue has its own wreck: torn pieces of its hull, light, no textures", () => {
+  let total = 0;
+  for (const fam of catalog.families) {
+    assert.ok(fam.wreck, `${fam.id} has no wreck in the catalogue`);
+    const file = new URL("mini-sim/assets/mesh/ships/" + fam.wreck, ROOT);
+    assert.ok(existsSync(file), `${fam.id}: ${fam.wreck} is missing`);
+    const size = statSync(file).size;
+    total += size;
+    assert.ok(size < 1_300_000, `${fam.id} wreck is ${(size / 1e6).toFixed(2)} MB`);
+    const json = glbJson(file);
+    const chunks = (json.nodes || []).filter((n) => /^wreck_chunk_/.test(n.name || ""));
+    assert.ok(chunks.length >= 2, `${fam.id} wreck is in ${chunks.length} piece(s), not torn`);
+    assert.equal((json.images || []).length, 0, `${fam.id} wreck carries textures`);
+    const pos = (json.meshes || []).flatMap((m) => m.primitives.map((p) => json.accessors[p.attributes.POSITION]));
+    const span = Math.max(...pos.map((a) => Math.max(...a.max.map((v, i) => v - a.min[i]))));
+    assert.ok(span > 0.01, `${fam.id} wreck has no size`);
+  }
+  assert.ok(total < 14_000_000, `all wrecks weigh ${(total / 1e6).toFixed(1)} MB`);
+});
+
+await import("../mini-sim/assets/js/ship-core.js");
+const battle = await import("../mini-sim/first-planet/src/game/battle/battle.ts");
+
+test("a fighter downed in the battle leaves its wreck drifting, it does not vanish", () => {
+  const b = battle.createBattle(7);
+  const s = b.state;
+  for (let i = 0; i < 60 * 30 && !(s.wrecks || []).length; i += 1) b.step(1 / 30, {});
+  assert.ok((s.wrecks || []).length > 0, "a minute of battle left no wreck");
+  const w = s.wrecks[0];
+  assert.ok(battle.FACTIONS[w.faction].fighters.includes(w.model), "the wreck is not the model of the downed ship");
+  const at0 = { ...w.at };
+  for (let i = 0; i < 30 * 30; i += 1) b.step(1 / 30, {});
+  assert.ok(s.wrecks.includes(w), "the wreck was gone within 30 s");
+  assert.ok(Math.hypot(w.at.x - at0.x, w.at.y - at0.y, w.at.z - at0.z) > 1, "the wreck hangs still instead of drifting on");
+  assert.ok(s.wrecks.length <= battle.BATTLE.maxWrecks, "wrecks pile up without a limit");
+  const scene = read("mini-sim/first-planet/src/game/battle/battle-scene.ts");
+  assert.match(scene, /wreckFile|\.wreck\b/, "the battle scene does not draw the catalogue's wreck GLB");
+  assert.doesNotMatch(scene, /fire|flame|smoke/i, "fire or smoke in open space (D-129)");
+});

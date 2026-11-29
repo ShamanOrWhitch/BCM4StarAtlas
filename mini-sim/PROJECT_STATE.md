@@ -1,3 +1,15 @@
+## Patch — Mini-Sim 0.16.52: every ship has its wreck; the battle leaves wrecks (29 November 2026)
+
+- **Decisions:** D-130 (wrecks) and D-129 (no fire in open space).
+- **Wreck GLBs:** `ship-wreck.js` tears and crumples a ship's own hull; `tools/ship-wrecks/bake.mjs` baked all 37 families into `mesh/ships/wrecks/` (about 11 MB) and wrote `wreck` into the catalogue.
+- **The faction battle:** a downed fighter leaves its torn hull drifting and tumbling, with a white flash and sparks.
+- **Journals:** IDEA-040 (pirates «Жанжак») and IDEA-041 (scientists, traders and mechanics at the centre) recorded.
+- **Tests:** `scripts/ship-wrecks.test.mjs`.
+- **Planet Lab:** `battle.mjs` shots 05 and 06.
+- **Not done:** wrecks in the Warp and in asteroid sectors.
+
+---
+
 ## Patch — Mini-Sim 0.16.51: faction battle at the centre of the map [0, 0] (29 November 2026)
 
 - **Decision:** D-128, IDEA-035 step 1 and IDEA-036, lock #185.

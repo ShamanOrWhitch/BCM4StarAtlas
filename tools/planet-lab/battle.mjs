@@ -79,6 +79,48 @@ try {
   await shot(page, "03-shot-oni");
   await page.waitForTimeout(6000);
   await shot(page, "04-oni-answers");
+  // A kill up close: the flash and the sparks, then the torn hull drifting (owner 29.11.2026, D-129: no burning).
+  const killId = await page.evaluate(() => {
+    const s = window.__BCM_BATTLE_QA__.game.state;
+    const v = s.ships.find((x) => x.faction === "mud" && x.hp > 0);
+    v.hp = 1;
+    window.__kill = v.id;
+    return v.id;
+  });
+  for (let i = 0; i < 30; i++) {
+    const dead = await page.evaluate(() => {
+      const s = window.__BCM_BATTLE_QA__.game.state, v = s.ships[window.__kill];
+      if (v.hp <= 0) return true;
+      const p = v.body.position, f = v.body.forward;
+      s.player.position = { x: p.x - f.x * 24, y: p.y - f.y * 24 + 4, z: p.z - f.z * 24 };
+      s.player.forward = { ...f };
+      s.player.velocity = { ...v.body.velocity };
+      return false;
+    });
+    if (dead) break;
+    await page.keyboard.down("Space");
+    await page.waitForTimeout(80);
+    await page.keyboard.up("Space");
+  }
+  await page.waitForTimeout(120);
+  await shot(page, "05-kill-flash");
+  await page.waitForTimeout(4000);
+  await page.evaluate(() => {
+    const s = window.__BCM_BATTLE_QA__.game.state;
+    const w = s.wrecks[s.wrecks.length - 1];
+    if (!w) return;
+    const side = { x: 1, y: 0.35, z: 0.6 }, l = Math.hypot(side.x, side.y, side.z);
+    s.player.position = { x: w.at.x + side.x / l * 26, y: w.at.y + side.y / l * 26, z: w.at.z + side.z / l * 26 };
+    const to = { x: w.at.x - s.player.position.x, y: w.at.y - s.player.position.y, z: w.at.z - s.player.position.z };
+    const tl = Math.hypot(to.x, to.y, to.z);
+    s.player.forward = { x: to.x / tl, y: to.y / tl, z: to.z / tl };
+    s.player.up = { x: 0, y: 1, z: 0 };
+    s.player.velocity = { ...w.vel };
+  });
+  await page.waitForTimeout(300);
+  await shot(page, "06-wreck");
+  report.wrecks = await page.evaluate(() => window.__BCM_BATTLE_QA__.game.state.wrecks.map((w) => ({ model: w.model, age: +w.age.toFixed(1) })));
+  report.killed = killId;
   report.after = await page.evaluate(() => { const s = window.__BCM_BATTLE_QA__.game.state; return { hp: s.hp, hpMax: s.hpMax, kills: s.kills, standing: s.standing, debt: s.debt }; });
 } finally {
   await browser.close();

@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Ship wrecks</title>
+<body style="margin:0;background:#0b121b">
+<canvas id="c" width="480" height="270"></canvas>
+<script type="importmap">
+{ "imports": {
+  "three": "/mini-sim/first-planet/node_modules/three/build/three.module.js",
+  "three/addons/": "/mini-sim/first-planet/node_modules/three/examples/jsm/"
+} }
+</script>
+<script src="/mini-sim/assets/js/ship-wreck.js"></script>
+<script type="module">
+// Bakes the wreck of one ship family (tools/ship-wrecks/bake.mjs drives it): the flight GLB, torn and
+// crumpled by BCMShipWreck, exported as a GLB; a small picture of it for the check by eye.
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+
+const canvas = document.getElementById("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+
+window.bakeWreck = async (url, id, nose) => {
+  const gltf = await new Promise((ok, fail) => new GLTFLoader().load(url, ok, undefined, fail));
+  const wreck = window.BCMShipWreck.make(THREE, gltf.scene, { seed: window.BCMShipWreck.hashSeed(id), axis: nose });
+  const glb = await new GLTFExporter().parseAsync(wreck, { binary: true });
+  const bytes = new Uint8Array(glb);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+
+  // A picture: the whole ship faint behind, the wreck in front.
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x16202c);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(4, 6, 5); scene.add(sun);
+  scene.add(wreck);
+  const box = new THREE.Box3().setFromObject(wreck);
+  const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+  const span = Math.max(size.x, size.y, size.z);
+  const camera = new THREE.PerspectiveCamera(35, 480 / 270, span * 0.01, span * 20);
+  camera.position.set(c.x + span * 0.8, c.y + span * 0.55, c.z + span * 0.95);
+  camera.lookAt(c);
+  renderer.render(scene, camera);
+  const picture = canvas.toDataURL("image/webp", 0.8);
+  const chunks = wreck.children.length;
+  wreck.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+  return { glb: btoa(bin), picture, chunks };
+};
+window.wreckReady = true;
+</script>
