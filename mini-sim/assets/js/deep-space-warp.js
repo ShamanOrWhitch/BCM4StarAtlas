@@ -6221,8 +6221,11 @@ return axialRoll + swayRoll + ahead * 0.12 +
       // Корабль: вид СЗАДИ, маленький, внутри кольца. Раньше здесь был
       // плоский глиф сверху и он был крупным; теперь силуэт сзади (двигатели
       // к камере), размер ограничен, управление то же — он едет по стенке.
-      const nearDepth = 0.92;
-      let craftPoint = point(nearDepth, playerAngle, -radiusX(nearDepth) * 0.20);
+      // Owner 29.11.2026: "самолётик надо сместить к краю цветного варпа, потому что по факту там
+      // фиксируется урон". A layer is hit or passed when it reaches the rim (obstacleDepth = 1), so the
+      // ship sits on the rim too, just inside the coloured wall.
+      const nearDepth = 1;
+      let craftPoint = point(nearDepth, playerAngle, -radiusX(nearDepth) * 0.05);
       // Ревизия 34: если геометрия кадра дала NaN, корабль уезжал в никуда.
       // Тогда он честно возвращается в нижний центр экрана, а не исчезает.
       if (!isFinite(craftPoint.x) || !isFinite(craftPoint.y)) {

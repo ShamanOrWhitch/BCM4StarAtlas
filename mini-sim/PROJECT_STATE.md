@@ -1,3 +1,12 @@
+## Patch — Mini-Sim 0.16.57: the Warp ship rides the rim where hits are counted (29 November 2026)
+
+- **Bug:** BUG-040.
+- **The ship's place in the tube:** drawn at depth 1 on the coloured tube's rim, where obstacle layers resolve, instead of depth 0.92 and 20% of the radius inward.
+- **Tests:** `scripts/warp-ship-at-rim.test.mjs`.
+- **Browser:** standalone QA in Edge 33/33.
+
+---
+
 ## Patch — Mini-Sim 0.16.56: Dr Arena's Warp revisions 33–38 merged onto main (29 November 2026)
 
 - **Decision:** D-134.
