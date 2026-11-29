@@ -1,3 +1,18 @@
+## Patch — Mini-Sim 0.16.49: main restored after the 0.15.25 upload; Grok's race repaired; one branch only (29 November 2026)
+
+- **Main:** this commit on top of `8ff1680`. WORK LOCK #183. D-126, BUG-036, BUG-037.
+- `abd560b` (upload «arena warp patch») had put whole 0.15.25 files over `mini-sim.js`, `bcm-mini-sim.php`, `warp-bridge.js` and `deep-space-warp.js`. Those four are back at `4b16695`. The wallet paging of D-125 is kept in PHP.
+- Race (D-120…D-124) kept and repaired:
+  - laps bend no tighter than 15 m;
+  - the race camera no longer has its look vector hidden by the hazard tint;
+  - rivals dodge hazards on their path and patch up on the move.
+- Rules: `WORK_COORDINATION.md` and `HANDOFF.md` no longer tell anyone to work in a branch. Only `main`; never push whole files from an old copy.
+- **Tests:** local regression 398/398 (`node .claude/tools/regression.mjs`); First Planet bundle rebuilt.
+- **Not checked:** live site (the owner rolled it back to 0.16.41), a hand-driven race in the browser.
+- **Open:** BUG-038 (gamepad A starts a second First Planet soundtrack) waits for the owner's permission under AUDIO FREEZE.
+
+---
+
 ## Patch — Galia 0.8.25 / Mini-Sim 0.16.48: the key count no longer stops at 96 (27 November 2026)
 
 - **Main:** `2753287`. Portraits and planet textures restored in `e358a1f` after the bundle rebuild. The live counter was not rechecked after upload.

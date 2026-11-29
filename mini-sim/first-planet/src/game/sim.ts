@@ -421,6 +421,14 @@ function applyItem(race: Race, index: number) {
   });
 }
 
+/** A line that clears an obstacle at `lat` by `gap`, on the side the car is already on if the road allows. */
+function passBeside(lat: number, line: number, half: number, gap: number) {
+  const edge = half - 1;
+  const near = lat + (line >= lat ? gap : -gap);
+  if (Math.abs(near) <= edge) return near;
+  return Math.max(-edge, Math.min(edge, lat + (line >= lat ? -gap : gap)));
+}
+
 function aiDrive(car: Car, race: Race): DriveInput {
   const track = race.track;
   const look = 12 + Math.min(14, Math.max(0, car.speed) * 0.32);
@@ -438,11 +446,26 @@ function aiDrive(car: Car, race: Race): DriveInput {
     }
     gateClose = Boolean(next && next.d < 34);
   }
-  for (const mob of race.mobs) {
-    const aheadOf = forwardDelta(car.s, mob.s, track.length);
-    if (aheadOf > 0 && aheadOf < 28 && Math.abs(mob.lat - line) < 2.4) {
-      line += mob.lat > line ? -2.6 : 2.6;
-    }
+  // Traps lie still, mobs walk across: a rival takes the nearest one ahead by its side and aims
+  // past it, so the gate line does not drag it through. Its path to the aim is a straight line
+  // across the road, checked where the hazard is, not only at the aim.
+  const roadLat = project(track, car.x, car.z, car.hint).lat;
+  const aimD = forwardDelta(car.s, ahead.s, track.length) || look;
+  let dodge: { d: number; lat: number; gap: number } | null = null;
+  const consider = (d: number, lat: number, gap: number) => {
+    if (d <= 0 || d >= 32 || (dodge && dodge.d < d)) return;
+    const onPath = roadLat + (line - roadLat) * Math.min(1, d / aimD);
+    if (Math.abs(lat - onPath) < gap) dodge = { d, lat, gap };
+  };
+  for (const trap of race.traps) {
+    const p = sampleAt(track, trap.s);
+    consider(forwardDelta(car.s, trap.s, track.length), (trap.x - p.x) * p.nx + (trap.z - p.z) * p.nz, 3.9);
+  }
+  for (const mob of race.mobs) consider(forwardDelta(car.s, mob.s, track.length), mob.lat, 3.6);
+  if (dodge) {
+    const { d, lat, gap } = dodge as { d: number; lat: number; gap: number };
+    line = passBeside(lat, roadLat, track.halfWidth, gap + 0.4);
+    ahead = sampleAt(track, car.s + d + 3);
   }
   const desired = Math.atan2(
     -(ahead.x + ahead.nx * line - car.x),
@@ -509,6 +532,12 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
     } else car.engineTick = 0;
   }
   if (car.misfire > 0) car.misfire = Math.max(0, car.misfire - dt);
+  // Rivals have no pit (only the player stops to weld): their mechanics patch hull and engine on the move,
+  // otherwise the traps of a higher level would leave them slower than on level 1.
+  if (!car.you) {
+    car.engine = Math.min(100, car.engine + 6 * dt);
+    car.hull = Math.min(100, car.hull + 6 * dt);
+  }
   if (race.pitting && car.you) car.speed *= Math.exp(-3.4 * dt);
 
   const sp = Math.abs(car.speed);

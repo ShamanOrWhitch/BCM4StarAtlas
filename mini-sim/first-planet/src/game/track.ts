@@ -115,8 +115,8 @@ type Family = {
 // The numbers are the character of the place, not a copied circuit.
 const FAMILIES: Record<string, Family> = {
   first: { lobes: 3, lobeSpan: 2, base: 102, baseSpan: 16, amp: 18, ampSpan: 12, squash: 0.7, squashSpan: 0.12, harmonic: 0.28 },
-  fable: { lobes: 7, lobeSpan: 2, base: 68, baseSpan: 10, amp: 16, ampSpan: 10, squash: 0.92, squashSpan: 0.06, harmonic: 0.72 },
-  opus: { lobes: 8, lobeSpan: 2, base: 64, baseSpan: 8, amp: 12, ampSpan: 8, squash: 0.5, squashSpan: 0.08, harmonic: 0.9 },
+  fable: { lobes: 4, lobeSpan: 1, base: 68, baseSpan: 10, amp: 16, ampSpan: 10, squash: 0.92, squashSpan: 0.06, harmonic: 0.72 },
+  opus: { lobes: 3, lobeSpan: 1, base: 64, baseSpan: 8, amp: 12, ampSpan: 8, squash: 0.5, squashSpan: 0.08, harmonic: 0.9 },
   coast: { lobes: 5, lobeSpan: 2, base: 84, baseSpan: 12, amp: 8, ampSpan: 8, squash: 0.86, squashSpan: 0.08, harmonic: 0.22 },
 };
 
@@ -125,7 +125,7 @@ function familyFor(planet?: string): Family {
   return FAMILIES.coast;
 }
 
-function controlPoints(seed: number, planet?: string, level = 1): [number, number][] {
+function controlPoints(seed: number, planet?: string, level = 1, soften = 1): [number, number][] {
   const nSeed = Number(seed) >>> 0;
   if (!nSeed && !planet) return RAW;
   const lv = Math.min(3, Math.max(1, Math.floor(Number(level)) || 1));
@@ -137,14 +137,15 @@ function controlPoints(seed: number, planet?: string, level = 1): [number, numbe
   };
   const lobes = family.lobes + Math.floor(rand() * (family.lobeSpan + 1)) + (lv - 1);
   const base = family.base + rand() * family.baseSpan + (lv - 1) * 4;
-  const amp = (family.amp + rand() * family.ampSpan) * (1 + (lv - 1) * 0.18);
+  const amp = (family.amp + rand() * family.ampSpan) * (1 + (lv - 1) * 0.18) * soften;
   const phase = rand() * Math.PI * 2;
   const phase2 = rand() * Math.PI * 2;
   const squash = family.squash + rand() * family.squashSpan;
   const harmonic = family.harmonic * (1 + (lv - 1) * 0.35);
-  const pinch = (lv - 1) * (0.1 + rand() * 0.08);
+  const pinch = (lv - 1) * (0.1 + rand() * 0.08) * soften;
   const pinchAt = rand() * Math.PI * 2;
-  const count = 18;
+  // Enough points for the second harmonic (up to lobes + 5 waves): 18 points aliased it into hairpins.
+  const count = 40;
   const pts: [number, number][] = [];
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2;
@@ -161,11 +162,29 @@ function controlPoints(seed: number, planet?: string, level = 1): [number, numbe
   return pts;
 }
 
+/** Curvature (1/m) of the sharpest bend over a 2.4 m resampled lap. */
+const MAX_BEND = 1 / 15;
+function sharpest(pts: { x: number; z: number }[]) {
+  const n = pts.length;
+  let worst = 0;
+  for (let i = 0; i < n; i++) {
+    const a = pts[(i - 1 + n) % n], b = pts[i], c = pts[(i + 1) % n];
+    const h1 = Math.atan2(b.z - a.z, b.x - a.x), h2 = Math.atan2(c.z - b.z, c.x - b.x);
+    const turn = Math.abs(Math.atan2(Math.sin(h2 - h1), Math.cos(h2 - h1)));
+    const span = (Math.hypot(b.x - a.x, b.z - a.z) + Math.hypot(c.x - b.x, c.z - b.z)) / 2 || 1;
+    worst = Math.max(worst, turn / span);
+  }
+  return worst;
+}
+
 export function buildTrack(seed = 0, planet?: string, level = 1): Track {
   const nSeed = Number(seed) >>> 0;
   const lv = Math.min(3, Math.max(1, Math.floor(Number(level)) || 1));
-  const dense = densify(controlPoints(nSeed, planet, lv));
-  const { pts, length } = resample(dense, 2.4);
+  // A kart cannot take a bend tighter than about 15 m: soften the waves until the lap allows it.
+  let { pts, length } = resample(densify(controlPoints(nSeed, planet, lv)), 2.4);
+  for (let soften = 0.8; soften > 0.01 && sharpest(pts) > MAX_BEND; soften *= 0.8) {
+    ({ pts, length } = resample(densify(controlPoints(nSeed, planet, lv, soften)), 2.4));
+  }
   const n = pts.length;
   const samples: Sample[] = [];
   for (let i = 0; i < n; i++) {

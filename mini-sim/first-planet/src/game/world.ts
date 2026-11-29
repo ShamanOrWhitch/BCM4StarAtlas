@@ -872,9 +872,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         mesh.position.set(slick.x, ROAD_Y + 0.08, slick.z);
       });
 
-      const look = hazardColor(race.planet);
-      trapMat.color.setHex(look.trap);
-      mobMat.color.setHex(look.mob);
+      const tint = hazardColor(race.planet);
+      trapMat.color.setHex(tint.trap);
+      mobMat.color.setHex(tint.mob);
       while (trapMeshes.length < race.traps.length) {
         const mesh = new THREE.Mesh(trapGeo, trapMat);
         scene.add(mesh);
