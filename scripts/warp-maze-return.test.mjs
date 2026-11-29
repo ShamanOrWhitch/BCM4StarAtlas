@@ -60,7 +60,12 @@ test("Ring maze does not finish after a short backtrack before reaching its obje
 });
 
 test("returning to the sector map keeps the asteroid locale and pauses the ship", () => {
-  const body = section(warp, "function returnToWarpMap()", "function resizeBackdrop()");
+  const whole = section(warp, "function returnToWarpMap()", "function resizeBackdrop()");
+  // Dr Arena rev. 33 (upload 29.11.2026): with no live maze (a stale reference) the exit still opens the map
+  // and clears what is left. The normal path, with a live maze, keeps the asteroid.
+  assert.match(whole, /if \(!maze \|\| maze\.active !== true\) \{[\s\S]*?openMap\(\);\s*return;\s*\}/);
+  const body = whole.slice(whole.indexOf("Leaving the asteroid run"));
+  assert.ok(body.length > 100, "the normal return path is gone");
   assert.doesNotMatch(body, /disposeMaze\(\)/);
   assert.match(body, /Keep the asteroid in the scene/);
   assert.match(body, /state\.nav = navigationAfterArrival\(arrivedSector\)/);
@@ -73,7 +78,10 @@ test("returning to the sector map keeps the asteroid locale and pauses the ship"
   assert.match(body, /state\.returnQuaternion = runtime\.ship\.quaternion\.clone\(\)/);
   assert.doesNotMatch(body, /engine\.teleport\(state\.savedPosition,\s*state\.savedQuaternion\)/);
   assert.match(warp, /CANCEL KEEPS THE ASTEROID LOCALE/);
-  assert.match(warp, /function disposeMaze\(\) \{[\s\S]{0,260}asteroidMazeLocation\.dispose\(\)/);
+  // Dr Arena rev. 33 (upload 29.11.2026): disposeMaze wraps disposeMazeImpl, so the state is cleared even if
+  // the location throws.
+  assert.match(warp, /function disposeMaze(?:Impl)?\(\) \{[\s\S]{0,260}asteroidMazeLocation\.dispose\(\)/);
+  assert.match(warp, /function disposeMaze\(\) \{[\s\S]{0,400}disposeMazeImpl\(\)/);
 });
 
 test("asteroid maze uses speed mode 2 and restores the previous mode", () => {
@@ -178,9 +186,9 @@ test("mobile Warp caps canvas frame rate and pixel ratio to reduce load", () => 
   assert.ok(warp.includes('const warpFrameInterval = mobileRenderTarget ? 1000 / 30 : 1000 / 60;'));
   const sizing = section(warp, "function resizeBackdrop()", "function startBackdropLoop()");
   assert.ok(sizing.includes('Math.min(window.devicePixelRatio || 1, mobileRenderTarget ? 1 : 1.25)'));
-  const frame = section(warp, "function drawBackdrop(now)", "function updateTube(dt, now)");
-  assert.ok(frame.includes("now - state.lastFrame < warpFrameInterval"));
-  assert.ok(frame.includes("requestAnimationFrame(drawBackdrop);"));
+  // Dr Arena rev. 33-35 reordered the blocks; the frame cap is checked in the whole file.
+  assert.ok(warp.includes("if (state.lastFrame && now - state.lastFrame < warpFrameInterval)"));
+  assert.ok(warp.includes("requestAnimationFrame(drawBackdrop);"));
 });
 
 
@@ -190,7 +198,8 @@ test("Warp Tube restores a moderated axial roll and phone tilt steering", () => 
   assert.match(warp, /data-warp-control="tilt"/);
   assert.match(warp, /function enableWarpTilt\(recalibrate\)/);
   assert.match(draw, /const axialRoll = Number\(state\.tubeRoll \|\| 0\) \* flowDirection \+ Math\.sin\(t \* 0\.13\) \* 0\.20/);
-  assert.match(draw, /return axialRoll \+ ahead \* 0\.12/);
+  // Dr Arena rev. 33-35: a slow sway joins the axial roll.
+  assert.match(draw, /return axialRoll \+ swayRoll \+ ahead \* 0\.12/);
   assert.match(update, /const rollRates = \[0\.42, 0\.82, 0\.55, 1\.12, 0\.31, 0\.72\]/);
   assert.match(update, /tubeSectionBlend\(rollRates, state\.elapsed\)\.value \* 0\.72/);
   assert.match(update, /state\.tilt\.value \* 0\.9/);
@@ -227,7 +236,7 @@ test("Warp hazards stay varied across all 24 layers and the faster ramp remains 
   assert.match(warp, /return Math\.pow\(12, t\)/);
   assert.match(warp, /state\.tubeTravel \+= dt \* speed \* 1\.48/);
   assert.match(warp, /state\.tubeShimmerTime = Number\(state\.tubeShimmerTime \|\| 0\) \+ dt \* speed/);
-  assert.match(bridge, /Math\.sin\(shimmerTime \* 1\.35/);
+  assert.match(bridge, /Math\.sin\(shimmerTime \* 1\.05/); // Dr Arena rev. 37-38: the wall shimmer on the shimmer clock
   assert.match(warp, /if \(Math\.abs\(delta\) > 1\.18\)/);
 });
 

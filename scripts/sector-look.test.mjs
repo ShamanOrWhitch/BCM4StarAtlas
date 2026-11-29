@@ -36,7 +36,7 @@ test("the Warp dresses the sector on arrival, ONI CSS dresses Fable, the maze cl
   // 24.11.2026 (owner): ONI CSS keeps its own station and planet — the return clears the sector dress.
   assert.match(home, /dressSector\(null, \{ x: -40, y: 30 \}\)/);
   // 26.11.2026: an asteroid sector has its own look (warp-neighbours.test.mjs), not the ONI CSS sky.
-  assert.match(warp, /function enterAsteroidMaze\(\) \{[\s\S]{0,200}dressSector\("asteroid", state\.target\)/);
+  assert.match(warp, /function enterAsteroidMaze(?:Impl)?\(\) \{[\s\S]{0,200}dressSector\("asteroid", state\.target\)/);
   const sim = read("mini-sim/assets/js/mini-sim.js");
   assert.match(sim, /BCMSectorLook\.update\(dt\)/);
   assert.doesNotMatch(sim, /BCMSectorLook\.apply\(\{ scene, THREE: window\.THREE \}, "fable"\)/, "ONI CSS is dressed as Fable again");

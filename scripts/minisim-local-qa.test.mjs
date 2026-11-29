@@ -12,7 +12,9 @@ test("Warp OST belongs to the whole Warp stage and loops",async()=>{
   const tube=s.slice(s.indexOf("function showTube()"),s.indexOf("function finishTube"));
   assert.doesNotMatch(tube,/startWarpAudio/);
   const location = await read("mini-sim/assets/js/asteroid-maze-location.js");
-  assert.match(s,/function enterAsteroidMaze\(\) \{[\s\S]{0,200}location\.enter\(\)/);
+  // Dr Arena rev. 33-35 (upload 29.11.2026): the entry body is enterAsteroidMazeImpl, wrapped by enterAsteroidMaze.
+  assert.match(s,/function enterAsteroidMaze(?:Impl)?\(\) \{[\s\S]{0,200}location\.enter\(\)/);
+  assert.match(s,/function enterAsteroidMaze\(\) \{[\s\S]{0,1200}enterAsteroidMazeImpl\(\)/);
   assert.match(location,/function enterAsteroidMaze\(\) \{\s*\/\/ Warp OST owns the whole Warp stage/);
 });
 test("Warp uses a rolling circular wall and angular obstacle course",async()=>{
@@ -268,8 +270,10 @@ test("Warp travel motion increases while shimmer rate stays on its own previous 
   assert.match(warp, /state\.tubeShimmerTime = Number\(state\.tubeShimmerTime \|\| 0\) \+ dt \* speed/);
   // 17.11.2026: the wall shimmer is drawn by warp-bridge.js (owner upload c757459).
   const bridgeSource = await read("mini-sim/assets/js/warp-bridge.js");
-  assert.match(bridgeSource, /Math\.sin\(shimmerTime \* 1\.35/);
-  assert.match(bridgeSource, /Math\.floor\(shimmerTime \* tick\)/);
+  assert.match(bridgeSource, /Math\.sin\(shimmerTime \* 1\.05/); // Dr Arena rev. 37-38: the wall shimmer on the shimmer clock
+  // Dr Arena rev. 37-38: the stepped tick gave way to a light wave and a turning colour spiral, same clock.
+  assert.match(bridgeSource, /Math\.sin\(shimmerTime \* 1\.25/);
+  assert.match(bridgeSource, /shimmerTime \* \(0\.055 \+ spiralRate/);
   assert.match(warp, /Math\.pow\(warpCourseProgress\(elapsed\), 0\.86\)/);
   assert.match(warp, /const courseLayerCount = 24/);
 });

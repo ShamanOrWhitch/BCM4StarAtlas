@@ -57,197 +57,26 @@
       } catch (e) {}
     }
 
-    let ringAudio = null;
-    let ringAudioSource = "";
-    function findRingAudioSource() {
-      if (String(config.ringMusicUrl || "").trim()) return String(config.ringMusicUrl).trim();
-      const assets = Array.isArray(config.assets) ? config.assets : [];
-      const item = assets.find((asset) => {
-        const candidate = String(asset && (asset.name || asset.filename || asset.path || asset.url) || "")
-          .split(/[?#]/)[0].split("/").pop().toLowerCase();
-        return candidate === "ring.mp3";
+    let ringPlatformerInstance = null;
+    function getRingPlatformer() {
+      if (ringPlatformerInstance) return ringPlatformerInstance;
+      const module = window.BCMRingPlatformer;
+      if (!module || typeof module.create !== "function") {
+        console.error("Mini-Sim Ring platformer module is unavailable.");
+        return null;
+      }
+      ringPlatformerInstance = module.create({
+        state, api, config, root, hullEnterButton, ringEnterButton,
+        startWarpAudio, warpAudio, setMazeStatus, syncHullButtonVisibility,
+        syncRingButtonVisibility, attemptOpenRingPlatformer, hashSeed,
+        publishAsteroidChart
       });
-      return String(item && (item.url || item.src || item.path) || "");
+      return ringPlatformerInstance;
     }
-
-    // Warm the soundtrack while the transition clip is loading, but do not play
-    // it until the clip's first frame is actually presented.
-    function prepareRingAudio() {
-      const source = findRingAudioSource();
-      if (!source) return false;
-      if (!ringAudio) {
-        ringAudio = document.createElement("audio");
-        ringAudio.preload = "auto";
-        ringAudio.loop = true;
-        ringAudio.volume = 0.68;
-        ringAudio.setAttribute("playsinline", "");
-        ringAudioSource = source;
-        ringAudio.src = source;
-        ringAudio.load();
-        if (window.BCMGameAudio?.register) window.BCMGameAudio.register(ringAudio, "ring");
-      } else if (ringAudioSource !== source) {
-        try { ringAudio.pause(); } catch (e) {}
-        ringAudioSource = source;
-        ringAudio.preload = "auto";
-        ringAudio.src = source;
-        ringAudio.load();
-      }
-      ringAudio.muted = !!window.BCMGameAudio?.isMuted?.();
-      return true;
+    function stopRingAudio(resumeWarp) { return getRingPlatformer()?.stopAudio(resumeWarp) || false; }
+    function setRingAudioMuted(muted) {
+      if (ringPlatformerInstance) ringPlatformerInstance.setMuted(muted);
     }
-
-    function startRingAudio() {
-      if (!prepareRingAudio()) return false;
-      ringAudio.muted = !!window.BCMGameAudio?.isMuted?.();
-      if (!ringAudio.paused && !ringAudio.ended) return true;
-      const playing = window.BCMGameAudio?.playExclusive
-        ? window.BCMGameAudio.playExclusive(ringAudio, "ring")
-        : ringAudio.play();
-      if (playing && typeof playing.catch === "function") playing.catch(() => {});
-      return true;
-    }
-
-    function stopRingAudio(resumeWarp) {
-      if (ringAudio) {
-        try { ringAudio.pause(); ringAudio.currentTime = 0; } catch (e) {}
-      }
-      if (resumeWarp && state.mode === "maze" && !state.ringPlatformer && !state.ringTransitionActive) {
-        warpAudio.muted = !!window.BCMGameAudio?.isMuted?.();
-        startWarpAudio(false);
-      }
-    }
-
-    function findRingTransitionVideoSource() {
-      if (String(config.ringTransitionVideoUrl || "").trim()) return String(config.ringTransitionVideoUrl).trim();
-      const assets = Array.isArray(config.assets) ? config.assets : [];
-      const fileName = (asset) => String(asset && (asset.name || asset.filename || asset.path || asset.url) || "")
-        .split(/[?#]/)[0].split("/").pop().toLowerCase();
-      const preferred = assets.find((asset) => fileName(asset) === "ringgummy.mp4");
-      const item = preferred || assets.find((asset) => /^ring[^/]*\.mp4$/i.test(fileName(asset)));
-      return String(item && (item.url || item.src || item.path) || "");
-    }
-
-    function playRingTransition(maze, source, engine) {
-      if (state.ringTransitionActive || state.ringPlatformer) return false;
-      state.ringTransitionActive = true;
-      state.ringPlatformer = true;
-      hullEnterButton.hidden = true;
-      ringEnterButton.hidden = true;
-      if (engine && engine.pauseForWarp) engine.pauseForWarp(true);
-
-      const audioPrepared = prepareRingAudio();
-      let audioReady = !audioPrepared || !ringAudio || ringAudio.readyState >= 3;
-      let videoReady = false;
-      let playbackRequested = false;
-      let finished = false;
-      let firstFrameCallback = 0;
-
-      const overlay = document.createElement("div");
-      overlay.id = "bcm-ring-transition";
-      overlay.setAttribute("aria-label", "Ring transition");
-      overlay.style.cssText = "position:fixed;inset:0;z-index:1001400;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#000;touch-action:manipulation;pointer-events:auto";
-      const video = document.createElement("video");
-      video.preload = "auto";
-      video.autoplay = true;
-      video.loop = false;
-      video.muted = true;
-      video.controls = false;
-      video.playsInline = true;
-      video.setAttribute("playsinline", "");
-      video.setAttribute("webkit-playsinline", "");
-      video.disablePictureInPicture = true;
-      video.style.cssText = "display:block;width:100%;height:100%;object-fit:contain;background:#000";
-      overlay.appendChild(video);
-      const skip = document.createElement("button");
-      skip.type = "button";
-      const english = window.BCMDialogue?.language === "en";
-      skip.textContent = english ? "ENTER THE RING" : "ВОЙТИ В RING";
-      skip.setAttribute("aria-label", "Start the Ring level");
-      skip.style.cssText = "position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;min-height:48px;min-width:180px;padding:10px 18px;border:1px solid #69d7ea;border-radius:12px;background:#123c48;color:#e8fbff;font:800 14px system-ui;letter-spacing:.06em;cursor:pointer;pointer-events:auto";
-      skip.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        enterLevel();
-      });
-      overlay.appendChild(skip);
-      // Do not skip the landing clip on any tap of the picture. It plays through,
-      // then the Ring menu opens. The button is the only early entrance.
-      try { window.BCMDialogue?.hideOperator?.(); } catch (e) {}
-      document.body.appendChild(overlay);
-
-      function enterLevel() {
-        if (finished) return;
-        finished = true;
-        try {
-          if (firstFrameCallback && typeof video.cancelVideoFrameCallback === "function") {
-            video.cancelVideoFrameCallback(firstFrameCallback);
-          }
-        } catch (e) {}
-        try { video.pause(); video.removeAttribute("src"); video.load(); } catch (e) {}
-        overlay.remove();
-        state.ringTransitionActive = false;
-        state.ringPlatformer = false;
-        if (!attemptOpenRingPlatformer(maze, true)) {
-          state.ringPlatformer = false;
-          // Keep a manual retry available, but don't retrigger the same failing
-          // transition every frame. Clear this latch once the ship leaves the beacon.
-          state.ringApproachArmed = true;
-          state.ringEntryFailed = true;
-          if (engine && engine.pauseForWarp) engine.pauseForWarp(false);
-          stopRingAudio(true);
-          setMazeStatus("RING ENTRY FAILED · ASTEROID RESTORED · PRESS RING BUTTON TO RETRY");
-          try { console.error("Mini-Sim Ring transition ended, but the level did not initialize."); } catch (e) {}
-          syncHullButtonVisibility();
-          syncRingButtonVisibility();
-        }
-      }
-
-      function maybeStartVideo() {
-        if (finished || playbackRequested || !videoReady || !audioReady) return;
-        playbackRequested = true;
-        const playing = video.play();
-        if (playing && typeof playing.catch === "function") playing.catch(() => enterLevel());
-      }
-
-      video.addEventListener("loadeddata", () => {
-        videoReady = true;
-        maybeStartVideo();
-      }, { once: true });
-      video.addEventListener("ended", enterLevel, { once: true });
-      video.addEventListener("error", enterLevel, { once: true });
-
-      if (audioPrepared && ringAudio && !audioReady) {
-        ringAudio.addEventListener("canplay", () => {
-          audioReady = true;
-          maybeStartVideo();
-        }, { once: true });
-        ringAudio.addEventListener("error", () => {
-          audioReady = true;
-          maybeStartVideo();
-        }, { once: true });
-      }
-
-      const startSoundOnFirstFrame = () => {
-        if (!finished) startRingAudio();
-      };
-      if (typeof video.requestVideoFrameCallback === "function") {
-        try { firstFrameCallback = video.requestVideoFrameCallback(startSoundOnFirstFrame); }
-        catch (e) { video.addEventListener("loadeddata", startSoundOnFirstFrame, { once: true }); }
-      } else {
-        // Older Safari/WebViews expose the decoded first frame via loadeddata.
-        video.addEventListener("loadeddata", startSoundOnFirstFrame, { once: true });
-      }
-
-      video.src = source;
-      video.load();
-      maybeStartVideo();
-      // The clip plays out or the pilot taps ENTER THE RING. Do not abort it
-      // on a short timer: that dumped the ship back to the asteroid with no level.
-      return true;
-    }
-
-    // Mutually exclusive soundtrack rule: one OST at a time.
-    // Preserve the regular level OST's playback position while the map/Tube is active.
     function pauseLevelOst() {
       levelAudioWasPlaying = !!(levelAudio && !levelAudio.paused && !levelAudio.ended);
       if (levelAudioWasPlaying) {
@@ -286,7 +115,7 @@
 
     window.addEventListener("bcm:game-music-mute", (event) => {
       warpAudio.muted = !!event.detail?.muted;
-      if (ringAudio) ringAudio.muted = !!event.detail?.muted;
+      setRingAudioMuted(!!event.detail?.muted);
     });
     window.addEventListener("keydown", (event) => {
       if (event.code !== "KeyU" || event.repeat ||
@@ -608,6 +437,9 @@
       if (typeof updateWarpTierPreviewButtons === "function") updateWarpTierPreviewButtons();
       return state.warpVisualClass;
     };
+    function qaNoDamage() {
+      try { return new URLSearchParams(window.location.search).get("bcm_qa_warp_nodamage") === "1"; } catch (e) { return false; }
+    }
     window.BCMDeepSpaceWarpGetVisualClass = () => state.warpVisualClass;
     window.BCMDeepSpaceWarpGetSpeedMode = () => api()?.getSpeedMode?.() ?? null;
     window.BCMDeepSpaceWarpGetPreviewClass = () => Number(state.warpPreviewClass) || null;
@@ -925,7 +757,7 @@
       }
 
       try {
-        const opened = openRingPlatformer(maze, afterTransition);
+        const opened = getRingPlatformer()?.open(maze, afterTransition) || false;
         if (!opened && !state.ringPlatformer && !state.ringTransitionActive) {
           restoreEntrySnapshot();
         }
@@ -1057,6 +889,7 @@
     let galaxyMapZoom = 1;
     let galaxyMapPoints = [];
     let galaxyCurrentPoint = null;
+    let mapBrowse = false;
     const selectedElement = overlay.querySelector("[data-warp-selected]");
     // Existing SAGE snapshot points reused from src/data/sage-plane.ts.
     // These are reference stars, not fabricated sector coordinates.
@@ -1294,15 +1127,21 @@
       // A generated preview can continue for interaction testing, but it remains
       // explicitly test-only and never becomes live SAGE navigation.
       if (previous.localPreview || isLocalTest) {
+        const sage = typeof window !== "undefined" ? window.BCMSageMapCore : null;
+        const titled = sage && current && current.x != null && current.y != null
+          ? sage.sectorTitle(Number(current.x), Number(current.y))
+          : "";
         return {
-          current,
+          current: titled ? Object.assign({}, current, { name: titled }) : current,
           targets: makeLocalTargets(current),
           live: false,
           localPreview: true,
           adapter: null,
-          label: isManualTest
-            ? "LOCAL TEST COORDINATE · NOT A LIVE SAGE SECTOR"
-            : (previous.label || "LOCAL TEST · SAGE DATA UNAVAILABLE"),
+          label: sage
+            ? "SAGE · КАРТА GALIA · локальная симуляция"
+            : (isManualTest
+              ? "LOCAL TEST COORDINATE · NOT A LIVE SAGE SECTOR"
+              : (previous.label || "LOCAL TEST · SAGE DATA UNAVAILABLE")),
           coordsKnown: current.x != null && current.y != null
         };
       }
@@ -1595,10 +1434,12 @@
  * Совпадение с настоящим модулем проверяется тестом, чтобы списки не
  * разъехались: для каждого псевдонима сверяется `BCMPlanetLanding.idFrom`. */
 var WARP_NEARBY_LANDING_ALIASES = {
-  first: "first", desert: "first", akenat: "first", oni: "first",
+  first: "first", desert: "first", twinsun: "first", akenat: "fable", oni: "fable",
   pearce: "pearce", mud: "pearce", earth: "pearce",
   ioki: "ioki", ustur: "ioki", mars: "ioki",
-  fable: "fable"
+  fable: "fable",
+  opus: "opus",
+  focus: "opus"
 };
 
 function warpNearbyLandingIds() {
@@ -1971,7 +1812,17 @@ function warpSectorPlanetCard(core, x, y, jumps) {
           g.globalAlpha = 0.9;
           g.beginPath(); g.arc(p.x, p.y, sageCore.starRadius(star, zoom), 0, Math.PI * 2); g.fill();
           g.globalAlpha = 1;
-          if (zoom >= 4) {
+          // Owner 24.11.2026: the Star Atlas lore sectors are named on the map at every zoom
+          // (galia-lore.js); a station keeps its own label below.
+          const lore = typeof sageCore.loreAt === "function" && !sageCore.cssAt(star.x, star.y)
+            ? sageCore.loreAt(star.x, star.y) : null;
+          if (lore) {
+            g.fillStyle = lore.faction ? sageCore.factionTone(lore.faction) : "rgba(210,232,240,0.9)";
+            g.font = (zoom >= 4 ? "600 9px" : "600 8px") + " system-ui,sans-serif";
+            g.textAlign = star.x > 25 ? "right" : "left"; g.textBaseline = "middle";
+            g.fillText(zoom >= 4 ? lore.name + " · " + (lore.place || lore.code) : lore.name,
+              p.x + (star.x > 25 ? -5 : 5), p.y);
+          } else if (zoom >= 4) {
             g.fillStyle = "rgba(230,226,214,0.78)"; g.font = "8px system-ui,sans-serif";
             g.textAlign = "left"; g.textBaseline = "middle";
             g.fillText(star.name, p.x + 5, p.y);
@@ -2016,6 +1867,28 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       }
 
       galaxyMapPoints = [];
+      if (mapBrowse) {
+        const visit = (sector, x, y) => {
+          const p = toPoint(x, y);
+          galaxyMapPoints.push({ sector, x: p.x, y: p.y });
+        };
+        if (sageCore && sageCore.stars.length) {
+          sageCore.stars.forEach((star) => visit({
+            id: "star-" + star.x + "-" + star.y, name: star.name, x: star.x, y: star.y, raw: null
+          }, star.x, star.y));
+          sageCore.css.forEach((css) => visit({
+            id: css.id + "-css", name: css.faction, x: css.x, y: css.y, raw: null
+          }, css.x, css.y));
+          (sageCore.landmarks || []).forEach((mark) => visit({
+            id: mark.id, name: mark.name, x: mark.x, y: mark.y, raw: null
+          }, mark.x, mark.y));
+        } else {
+          SAGE_STAR_REFERENCE_POINTS.forEach(([x, y]) => visit({
+            id: "star-" + x + "-" + y, name: x + "," + y, x, y, raw: null
+          }, x, y));
+          SAGE_CSS_REFERENCE_POINTS.forEach((css) => visit(css, css.x, css.y));
+        }
+      }
       galaxyCurrentPoint = null;
       const hasPoint = (node) => node && node.x != null && node.y != null &&
         Number.isFinite(Number(node.x)) && Number.isFinite(Number(node.y)) &&
@@ -2109,9 +1982,12 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         : Infinity;
       // Adjacent dots overlap at overview scale. Zoom in or use the sector list
       // rather than accidentally selecting a hidden neighbor under CURRENT.
-      const targetCanBePicked = galaxyMapZoom >= 4 || currentDistance > 9;
-      if (nearest && best <= 15 && targetCanBePicked) selectTarget(nearest.sector);
-      else galaxyMap.focus({ preventScroll: true });
+      const targetCanBePicked = mapBrowse || galaxyMapZoom >= 4 || currentDistance > 9;
+      const reach = mapBrowse ? 22 : 15;
+      if (nearest && best <= reach && targetCanBePicked) {
+        if (mapBrowse) enterSectorFromMap(nearest.sector);
+        else selectTarget(nearest.sector);
+      } else galaxyMap.focus({ preventScroll: true });
     });
     let previewedSectorId = "";
     function previewMenuDestination(sector) {
@@ -2318,7 +2194,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       sourceElement.classList.toggle("is-preview", !state.nav.live);
       footnoteElement.textContent = state.nav.live
         ? "Имена известных секторов берёт SAGE-адаптер. Сетка не режется до 4 сторон: открыты 8 соседей и следующее кольцо. Сам Warp локальный и не двигает корабль в SAGE."
-        : "ONI · NEUNO, X -40, Y 30. На карте 8 соседних клеток и следующее кольцо. Это локальный Warp, не Star Atlas.";
+        : "ONI CSS, X -40, Y 30. Fable теперь здесь, на ONI CSS (раз в сто лет планеты меняются местами). Пустыня Twinsun — сосед на севере, X -40, Y 31. На карте 8 соседей и следующее кольцо. Warp локальный и не двигает флот в блокчейне.";
       listSectorTargets();
       renderSectorGrid();
       renderGalaxyMap();
@@ -2579,6 +2455,22 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       return /(^|[^a-z])oni([^a-z]|$)/i.test(key) && Number(sector.x) === -40;
     }
 
+    // A Mini-Sim planet (Fable, Opus …) in the target sector, or null.
+    function planetLandmarkFor(sector) {
+      const core = window.BCMSageMapCore;
+      if (!sector || !core || typeof core.landmarkAt !== "function") return null;
+      const mark = core.landmarkAt(Number(sector.x), Number(sector.y));
+      return mark && mark.planet ? mark : null;
+    }
+
+    // A named sector of the Star Atlas lore (galia-lore.js) that is not a station sector, or null.
+    function loreSectorFor(sector) {
+      const lore = window.BCMGaliaLore;
+      if (!sector || !lore || typeof lore.at !== "function") return null;
+      const hit = lore.at(Number(sector.x), Number(sector.y));
+      return hit && !/CSS/.test(hit.code) ? hit : null;
+    }
+
     function confirmTubeArrival() {
       if (state.mode !== "result") return;
       // Фиксируем выбранную цель в мосте прямо перед прилётом: мост должен
@@ -2587,8 +2479,14 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         try { warpBridge.selectDestination(state.target); } catch (e) {}
       }
       try { console.info("deep-space-warp: прилёт → " + (warpRouteLabel() || "без цели")); } catch (e) {}
+      // Station contracts (galia-quests.js): a Warp arrival at a CSS hands in or takes a contract.
+      const contractCss = window.BCMSageMapCore && state.target
+        ? window.BCMSageMapCore.cssAt(Number(state.target.x), Number(state.target.y)) : null;
+      if (contractCss && window.BCMGaliaQuests) window.BCMGaliaQuests.arriveStation(contractCss.system);
       try {
         if (isOniCssDestination(state.target)) returnToOniCss();
+        else if (loreSectorFor(state.target)) arriveAtLoreSector(state.target);
+        else if (planetLandmarkFor(state.target)) arriveAtPlanetSector(state.target);
         else enterAsteroidMaze();
       } catch (error) {
         // Возврат или вход упал: игрок не остаётся на экране результата.
@@ -2601,10 +2499,66 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       }
     }
 
+    /* Owner 18.11.2026: "у позиции Fable тот же астероид со случайным
+     * лабиринтом внутри". A planet sector is not an asteroid: the ship arrives
+     * in open space at the station gate, and the sector becomes the current
+     * one, so the Tower descent lands on that planet (planet-landing.js reads
+     * this sector). */
+    function arriveAtPlanetSector(sector) {
+      const engine = api();
+      const mark = planetLandmarkFor(sector);
+      disposeMaze();
+      rememberPlace(null);
+      state.nav = navigationAfterArrival(sector);
+      if (state.nav && state.nav.current) {
+        state.nav.current.x = Number(sector.x);
+        state.nav.current.y = Number(sector.y);
+        state.nav.current.name = mark ? mark.name : state.nav.current.name;
+      }
+      state.sectorProgressed = true;
+      closeOverlay(false);
+      if (engine && typeof engine.teleport === "function") {
+        // Owner 24.11.2026: arriving at (0, 0, 2) put the ship back in the start hangar, so every
+        // planet sector looked like the same room. It arrives in open space before the landing gate
+        // (z = -260), with the sector's planet ahead.
+        engine.teleport({ x: 0, y: 0, z: -140, yaw: 0 }, null);
+      }
+      dressSector(mark && mark.planet, sector);
+      const status = root.querySelector(".bcm-mini-sim-status");
+      if (status) status.textContent = "ARRIVED · " + String(mark ? mark.name : "PLANET").toUpperCase() + " · ВХОД В TOWER — ПОСАДКА НА ПЛАНЕТУ";
+    }
+
+    /* Owner 24.11.2026: "сектора со звёздными базами… прорабатывай сектора" (lore). A named lore
+     * sector is open space with its own sky and its own star base (sector-look.js + star-base.js),
+     * not the asteroid maze. Unnamed stars keep the maze. */
+    function arriveAtLoreSector(sector) {
+      const engine = api();
+      const lore = loreSectorFor(sector);
+      disposeMaze();
+      rememberPlace(null);
+      state.nav = navigationAfterArrival(sector);
+      if (state.nav && state.nav.current) {
+        state.nav.current.x = Number(sector.x);
+        state.nav.current.y = Number(sector.y);
+        state.nav.current.name = lore ? lore.name : state.nav.current.name;
+      }
+      state.sectorProgressed = true;
+      closeOverlay(false);
+      if (engine && typeof engine.teleport === "function") {
+        engine.teleport({ x: 0, y: 0, z: -140, yaw: 0 }, null);
+      }
+      dressSector(lore.id, sector);
+      const status = root.querySelector(".bcm-mini-sim-status");
+      if (status) status.textContent = "ARRIVED · " + String(lore.name).toUpperCase() + " · " + lore.code + " · " + (lore.faction || "MRZ");
+    }
+
     function returnToOniCss() {
       const engine = api();
       disposeMaze();
       rememberPlace(null);
+      // Owner 24.11.2026: ONI CSS stays as it was — its own station and planet, no sector dress;
+      // its neighbours (Twinsun north, Opus west …) stand in its sky.
+      dressSector(null, { x: -40, y: 30 });
       const previous = state.nav || readNavigation();
       const adapter = previous && previous.adapter;
       let homeRecord = null;
@@ -2679,9 +2633,27 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     // БЛОК 05 · ВХОД В ЛАБИРИНТ: передача управления asteroid-maze-location.js
     // метка [block:maze] — по ней ищут grep и BCMDeepSpaceWarpBlocks()
     // ==========================================================================
+    // Owner 24.11.2026: each planet sector has its own space (sector-look.js).
+    // Owner 26.11.2026: "перемещение в warp между секторами должно реально отображаться соседние
+    // локации, как сейчас из asteroid секторов видно как будто мы рядом с oni css". Every arrival
+    // dresses its own sector and puts the neighbouring sectors of the Warp map in its sky.
+    function dressSector(planetId, sector) {
+      const look = window.BCMSectorLook;
+      const engine = api();
+      if (!look || !engine || typeof engine.getRuntime !== "function") return;
+      const runtime = engine.getRuntime();
+      if (planetId) look.apply(runtime, planetId);
+      else look.clear();
+      if (typeof look.showNeighbours === "function" && sector && Number.isFinite(Number(sector.x)) && Number.isFinite(Number(sector.y))) {
+        look.showNeighbours(runtime, Number(sector.x), Number(sector.y));
+      } else if (typeof look.clearNeighbours === "function") look.clearNeighbours();
+    }
+
+    // An asteroid sector is not ONI CSS: no landing screen, no station; its neighbours around it.
     function enterAsteroidMazeImpl() {
       const location = getAsteroidMazeLocation();
       if (!location) return false;
+      dressSector("asteroid", state.target);
       return location.enter();
     }
     function updateMazeFrame(frame) {
@@ -2761,2486 +2733,6 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       if (towerRoot && !towerRoot.hidden) return;
       openHullInterior();
     };
-
-    function openRingPlatformer(maze, afterTransition = false) {
-      if (!maze || !maze.active || state.ringPlatformer || state.hullOpen || state.mode !== "maze") return false;
-      const engine = api();
-      const runtime = engine && engine.getRuntime ? engine.getRuntime() : null;
-      if (!runtime?.ship || !runtime.THREE || !runtime.scene) return false;
-      // Disarm only after the engine is valid; a failed attempt must not lock out
-      // the Ring button until the pilot leaves the beacon's capture radius.
-      state.ringApproachArmed = false;
-      if (!afterTransition) {
-        const transitionSource = findRingTransitionVideoSource();
-        if (transitionSource) return playRingTransition(maze, transitionSource, engine);
-      }
-
-      startRingAudio();
-      state.ringPlatformer = true;
-      hullEnterButton.hidden = true;
-      ringEnterButton.hidden = true;
-      if (engine.pauseForWarp) engine.pauseForWarp(true);
-
-      const THREE = runtime.THREE;
-      const scene = runtime.scene;
-      const seed = Number(maze.seed) || 0;
-
-      const root2d = document.createElement("div");
-      root2d.id = "bcm-ring-platformer";
-      root2d.tabIndex = 0;
-      root2d.style.cssText = "position:fixed;inset:0;z-index:1001200;background:transparent;color:#e8f4f8;font:14px system-ui,sans-serif;overflow:hidden;touch-action:none;pointer-events:auto";
-      const en = window.BCMDialogue?.language === "en";
-      const copy = en ? {
-        landing: "LANDING", bosses: "BOSSES", back: "Return to ship", canvas: "Large arena progress",
-        jump: "JUMP", action: "E · DOOR", floor: "R · FLOOR", laser: "LASER", dash: "DASH",
-        title: "Seeded asteroid cells",
-        description: "This is the same asteroid you just landed on. E follows the marked open door; R / LB changes floor at a glowing hatch. Space / W only jumps. A boss may guard a passage; the pig arena is optional.",
-        controls: "P1: A/D or ←/→ move · Space/W jump · E door · R floor · Q fire · Shift/C dash\nP2: J/L move · P jump · O door · I floor · K fire · U dash\nGamepad: stick move · A jump · X door · LB floor · Y fire · B dash"
-      } : {
-        landing: "ВЫСАДКА", bosses: "БОССЫ", back: "В корабль", canvas: "Прогресс по аренам",
-        jump: "ПРЫЖОК", action: "E · ДВЕРЬ", floor: "R · ЭТАЖ", laser: "ЛАЗЕР", dash: "РЫВОК",
-        title: "Высадка на этот астероид",
-        description: "Это тот же астероид и те же текстуры клеток. E — пройти через отмеченную открытую дверь; R / LB — перейти на другой этаж у светящегося люка. Space / W — только прыжок. Иногда проход охраняет противник; арена со свиньями необязательна.",
-        controls: "P1: A/D или ←/→ — бег · Space/W — прыжок · E — дверь · R — этаж · Q — лазер · Shift/C — рывок\nP2: J/L — бег · P — прыжок · O — дверь · I — этаж · K — лазер · U — рывок\nГеймпад: стик — бег · A — прыжок · X — дверь · LB — этаж · Y — лазер · B — рывок"
-      };
-      root2d.innerHTML =
-        '<div style="position:absolute;top:10px;left:12px;right:12px;display:flex;justify-content:space-between;gap:10px;align-items:flex-start;pointer-events:none;z-index:3">' +
-          '<div style="max-width:62%;text-shadow:0 2px 8px #000"><div style="font-size:11px;letter-spacing:.16em;color:#60ddec">RING // FRONTIER</div>' +
-          '<div data-ring-status style="font-weight:900;margin-top:5px;line-height:1.3">' + copy.landing + '</div>' +
-          '<div data-ring-floor style="margin-top:5px;color:#b8cbd6;font-size:12px"></div>' +
-          '<div data-ring-boss-meter style="display:none;width:min(48vw,300px);height:7px;margin-top:8px;border:1px solid rgba(211,235,248,.6);border-radius:9px;background:rgba(4,10,18,.8);overflow:hidden"><div data-ring-boss-fill style="width:100%;height:100%;background:linear-gradient(90deg,#55e6ef,#f6b55e);transition:width .12s linear"></div></div></div>' +
-          '<div style="display:flex;flex-direction:column;gap:7px;align-items:flex-end;pointer-events:auto">' +
-            '<div data-ring-count style="padding:6px 9px;background:rgba(7,22,34,.94);border:1px solid #25485b;border-radius:8px;color:#d9f8ff;white-space:nowrap">' + copy.bosses + ' 0/3</div>' +
-            '<button type="button" data-ring-exit title="' + copy.back + '" aria-label="' + copy.back + '" style="min-width:42px;min-height:42px;padding:7px 11px;border:1px solid #547083;border-radius:9px;background:rgba(16,35,45,.96);color:#e8fbff;font-size:20px;font-weight:800">↩</button>' +
-          '</div>' +
-        '</div>' +
-        '<canvas data-ring-canvas aria-label="' + copy.canvas + '" style="position:absolute;right:12px;top:78px;width:min(34vw,220px);height:168px;min-width:120px;min-height:120px;border:1px solid rgba(88,173,198,.55);border-radius:9px;background:rgba(3,10,18,.83);z-index:2;pointer-events:none"></canvas>' +
-        '<div data-ring-split-divider hidden style="position:absolute;inset:0;z-index:1;pointer-events:none;border:0"></div>' +
-        '<div style="position:absolute;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:flex-end;gap:12px;z-index:4;pointer-events:none">' +
-          '<div style="display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,42px);gap:4px;pointer-events:auto">' +
-             '<span></span><button type="button" data-ring-action="jump" aria-label="' + copy.jump + '" style="grid-column:2;grid-row:1;min-height:42px">' + copy.jump + '</button><span></span>' +
-             '<button type="button" data-ring-action="left" aria-label="' + (en ? "Left" : "Влево") + '" style="min-height:42px">◀</button><span style="display:block"></span><button type="button" data-ring-action="right" aria-label="' + (en ? "Right" : "Вправо") + '" style="min-height:42px">▶</button>' +
-             '<button type="button" data-ring-action="floor" aria-label="' + copy.floor + '" title="' + (en ? "R / LB: change floor at a glowing hatch" : "R / LB: сменить этаж у светящегося люка") + '" style="grid-column:1 / span 3;grid-row:3;min-height:38px">' + copy.floor + '</button>' +
-           '</div>' +
-           '<div style="display:flex;gap:6px;align-items:flex-end;pointer-events:auto">' +
-            '<button type="button" data-ring-action="activate" style="min-height:42px;padding:6px 10px;font-size:12px">' + copy.action + '</button>' +
-            '<button type="button" data-ring-action="fire" aria-label="' + copy.laser + '" style="min-height:42px;padding:6px 10px;font-size:12px">' + copy.laser + '</button>' +
-            '<button type="button" data-ring-action="dash" style="min-height:42px;padding:6px 10px;font-size:12px">' + copy.dash + '</button>' +
-          '</div>' +
-        '</div>' +
-        '<div data-ring-mode-menu style="position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(1,5,12,.74);pointer-events:auto">' +
-          '<div style="width:min(480px,100%);padding:22px;border:1px solid #37677c;border-radius:16px;background:rgba(6,20,32,.97);box-shadow:0 12px 60px #0009;text-align:center">' +
-            '<div style="font-size:12px;letter-spacing:.18em;color:#60ddec">RING FRONTIER · SEED ' + seed + '</div>' +
-            '<div style="font-size:24px;font-weight:900;margin:12px 0 7px">' + copy.title + '</div>' +
-            '<div style="color:#b7cbd6;line-height:1.5;margin-bottom:17px">' + copy.description + '</div>' +
-            '<div style="color:#91b8c7;font-size:12px;line-height:1.5;margin-bottom:17px;white-space:pre-line">' + copy.controls + '</div>' +
-            '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">' +
-              '<button type="button" data-ring-single style="min-height:48px;min-width:126px;padding:9px 16px;border:1px solid #69d7ea;border-radius:10px;background:#123c48;color:#e8fbff;font-weight:900">SINGLE</button>' +
-              '<button type="button" data-ring-multi style="min-height:48px;min-width:126px;padding:9px 16px;border:1px solid #bb9a57;border-radius:10px;background:#3b301b;color:#fff0c7;font-weight:900">MULTI · 2 CREW</button>' +
-            '</div>' +
-          '</div>' +
-        '</div>';
-      document.body.appendChild(root2d);
-      const canvas = root2d.querySelector("[data-ring-canvas]");
-      const g = canvas.getContext("2d");
-      const statusEl = root2d.querySelector("[data-ring-status]");
-      const countEl = root2d.querySelector("[data-ring-count]");
-      const floorEl = root2d.querySelector("[data-ring-floor]");
-      const menu = root2d.querySelector("[data-ring-mode-menu]");
-      const splitDivider = root2d.querySelector("[data-ring-split-divider]");
-      const modeButtons = [
-        root2d.querySelector("[data-ring-single]"),
-        root2d.querySelector("[data-ring-multi]")
-      ];
-      const playerColors = ["#65dcf0", "#f3c46c"];
-      const crewSelection = Array.isArray(window.BCMMiniCrewSelection?.players)
-        ? window.BCMMiniCrewSelection.players : [];
-      const crewImages = [];
-      crewSelection.slice(0, 2).forEach((crew, index) => {
-        const imageUrl = String(crew?.image || "");
-        if (!imageUrl) { crewImages[index] = null; return; }
-        const img = new Image();
-        img.onload = () => {};
-        img.onerror = () => {};
-        img.src = imageUrl;
-        crewImages[index] = img;
-      });
-
-      let mapWidth = 1, mapHeight = 1, pixelRatio = 1, raf = 0, done = false, gameStarted = false;
-      let mode = "single";
-      let players = [];
-      let splitActive = false;
-      let frameStamp = 0;
-      let lastHudCount = -1;
-      const keyboardInputs = [{}, {}];
-      const touchInputs = [{}, {}];
-      const padInputs = [{}, {}];
-      const previousPad = [{}, {}];
-      let menuFocusIndex = 0;
-      let menuPadPrevious = { left: false, right: false, confirm: false };
-      const weaponProgress = window.BCMRingWeaponProgress || (window.BCMRingWeaponProgress = {
-        type: "pointer", tier: 1, completedRuns: 0, pendingUpgrade: false, lastUpgradePromptRun: -1, nextUpgradeAt: 2
-      });
-      weaponProgress.nextUpgradeAt = Math.max(2, Math.floor(Number(weaponProgress.nextUpgradeAt) || 2));
-      const weaponPalette = [0xff426f, 0xffab48, 0xffed57, 0x56f0a0, 0x58c9ff, 0xc884ff];
-      const weaponShots = [];
-      let weaponShotIndex = 0;
-      let masterOfferedThisRun = false;
-      const oneShotActions = new Set(["activate", "dash", "floor"]);
-      const worldSaved = {
-        oldMazeVisible: maze.group ? maze.group.visible : true,
-        oldShipVisible: runtime.ship.visual ? runtime.ship.visual.visible : true,
-        oldBackground: scene.background
-      };
-
-      function focusModeMenu(index) {
-        if (gameStarted || done || !modeButtons.length) return;
-        menuFocusIndex = ((Number(index) || 0) % modeButtons.length + modeButtons.length) % modeButtons.length;
-        modeButtons.forEach((button, buttonIndex) => {
-          if (!button) return;
-          const focused = buttonIndex === menuFocusIndex;
-          button.style.outline = focused ? "3px solid #f4fbff" : "none";
-          button.style.outlineOffset = "3px";
-          button.style.boxShadow = focused
-            ? "0 0 0 5px rgba(83,213,235,.25), 0 8px 24px #0008"
-            : "none";
-          button.setAttribute("aria-pressed", focused ? "true" : "false");
-        });
-      }
-
-      function confirmModeMenu() {
-        if (gameStarted || done) return false;
-        startMode(menuFocusIndex === 1 ? "multi" : "single");
-        return true;
-      }
-
-      function pollModeMenuGamepad() {
-        const connected = [...navigator.getGamepads()].filter((pad) => pad && pad.connected);
-        const pad = connected[0];
-        if (!pad) {
-          menuPadPrevious = { left: false, right: false, confirm: false };
-          return;
-        }
-        const axisX = Number(pad.axes?.[0] || 0);
-        const button = (number) => !!(pad.buttons && pad.buttons[number] && pad.buttons[number].pressed);
-        const left = button(14) || axisX < -0.55;
-        const right = button(15) || axisX > 0.55;
-        // Standard gamepad A confirms a menu choice; Start is a convenient fallback.
-        const confirm = button(0) || button(9);
-        if (left && !menuPadPrevious.left) focusModeMenu(menuFocusIndex - 1);
-        if (right && !menuPadPrevious.right) focusModeMenu(menuFocusIndex + 1);
-        if (confirm && !menuPadPrevious.confirm) confirmModeMenu();
-        menuPadPrevious = { left, right, confirm };
-      }
-
-      function resize2d() {
-        const rect = canvas.getBoundingClientRect();
-        pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
-        mapWidth = Math.max(1, rect.width);
-        mapHeight = Math.max(1, rect.height);
-        canvas.width = Math.round(mapWidth * pixelRatio);
-        canvas.height = Math.round(mapHeight * pixelRatio);
-      }
-
-      function buildRingWorld() {
-        const world = new THREE.Group();
-        world.name = "bcm-ring-frontier-side-scroll";
-        const buckets = { floor: [], platforms: [], backdrop: [], trim: [] };
-        const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
-        const materials = [
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0.22 }),
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.35, emissive: 0x06121b }),
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0.04, emissive: 0x030a13 }),
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45, metalness: 0.45, emissive: 0x0b2630 })
-        ];
-        const worldTextures = [];
-        const extraGeometries = [];
-        function addBox(bucket, x, y, z, sx, sy, sz, color) {
-          buckets[bucket].push({ x, y, z, sx, sy, sz, color: color || 0x28414d });
-        }
-        const platforms = [];
-        function addPlatform(x1, x2, topY, color) {
-          const width = x2 - x1;
-          const center = (x1 + x2) / 2;
-          const floor = topY === 0;
-          addBox(floor ? "floor" : "platforms", center, topY - 0.18, 0,
-            width, 0.36, 3.8, color || (floor ? 0x182b38 : 0x486b7d));
-          if (floor) {
-            // Broken-up floor markings read as a traversable stage, not a flat map tile.
-            for (let mark = x1 + 2.5; mark < x2 - 1; mark += 7.5) {
-              addBox("trim", mark, 0.045, 0.08, 1.25, 0.055, 0.08,
-                ((Math.floor(mark) % 2) === 0) ? 0x61deef : 0x405e70);
-            }
-          } else {
-            // A bright lip and dark support braces give the ledges a comic-panel silhouette.
-            addBox("trim", center, topY + 0.055, 0.12, width + 0.12, 0.075, 3.92,
-              color || 0x64d9e8);
-            const braceY = topY * 0.48;
-            const braceHeight = Math.max(0.45, topY * 0.88);
-            [x1 + 0.35, x2 - 0.35].forEach((braceX) => {
-              addBox("backdrop", braceX, braceY, -0.34, 0.20, braceHeight, 0.20, 0x07121b);
-              addBox("trim", braceX, braceY, -0.20, 0.055, braceHeight * 0.94, 0.08,
-                color || 0x64d9e8);
-            });
-          }
-          platforms.push({ minX: x1, maxX: x2, y: topY });
-        }
-        addPlatform(-51, 84, 0, 0x142936);
-        [
-          [-39, -33, 2.2], [-31, -26, 4.25], [-24, -19, 2.3], [-16, -9, 3.75],
-          [1, 6, 2.1], [8, 13, 4.1], [15, 21, 2.35], [24, 31, 4.0],
-          [39, 45, 2.15], [47, 52, 4.35], [55, 61, 2.5], [64, 71, 4.0]
-        ].forEach((ledge, i) => addPlatform(ledge[0], ledge[1], ledge[2],
-          [0x456b7b, 0x607786, 0x485f7c][i % 3]));
-
-        const zones = [
-          { x1: -50, x2: -2, center: -26, arenaX: -16, color: 0x0a2639, trim: 0x37c5e7, art: 0 },
-          { x1: -2, x2: 36, center: 17, arenaX: 18, color: 0x14263a, trim: 0x5fe0c4, art: 1 },
-          { x1: 36, x2: 84, center: 60, arenaX: 58, color: 0x271a39, trim: 0xc08bff, art: 2 }
-        ];
-
-        function makeComicBackdrop(zone) {
-          const canvas = document.createElement("canvas");
-          canvas.width = 1024;
-          canvas.height = 512;
-          const ctx = canvas.getContext("2d");
-          const palettes = [
-            { top: "#06111d", bottom: "#173b4d", glow: "#1bbbdc", mid: "#122c3d", deep: "#07131f", metal: "#2d4b5a", accent: "#75edff" },
-            { top: "#061918", bottom: "#25494a", glow: "#31c9a4", mid: "#173834", deep: "#071b20", metal: "#355756", accent: "#7af8d8" },
-            { top: "#100d20", bottom: "#3b2450", glow: "#a45ce8", mid: "#291b3d", deep: "#100e20", metal: "#4b355c", accent: "#e2a7ff" }
-          ];
-          const p = palettes[zone.art];
-          const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
-          bg.addColorStop(0, p.top);
-          bg.addColorStop(0.52, p.bottom);
-          bg.addColorStop(1, "#050910");
-          ctx.fillStyle = bg;
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-          const glow = ctx.createRadialGradient(
-            canvas.width * (0.28 + zone.art * 0.20), canvas.height * 0.40, 4,
-            canvas.width * (0.28 + zone.art * 0.20), canvas.height * 0.40, 360
-          );
-          glow.addColorStop(0, p.glow + "88");
-          glow.addColorStop(1, p.glow + "00");
-          ctx.fillStyle = glow;
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-          // Distant silhouette: irregular machinery, towers and broken skyline, inked like a comic panel.
-          const randomAt = (n) => {
-            const raw = Math.sin((zone.art + 3) * 71.31 + n * 19.17) * 43758.5453;
-            return raw - Math.floor(raw);
-          };
-          for (let i = 0; i < 14; i += 1) {
-            const x = i * 78 - 18;
-            const bw = 38 + randomAt(i + 2) * 52;
-            const bh = 100 + randomAt(i + 23) * 245;
-            const top = 390 - bh;
-            ctx.beginPath();
-            ctx.moveTo(x, 432);
-            ctx.lineTo(x, top + 28);
-            ctx.lineTo(x + bw * 0.16, top + 8);
-            ctx.lineTo(x + bw * 0.30, top + 23);
-            ctx.lineTo(x + bw * 0.52, top);
-            ctx.lineTo(x + bw * 0.70, top + 18);
-            ctx.lineTo(x + bw, top + 34);
-            ctx.lineTo(x + bw, 432);
-            ctx.closePath();
-            ctx.fillStyle = i % 2 ? p.mid : p.deep;
-            ctx.strokeStyle = "#02060b";
-            ctx.lineWidth = 12;
-            ctx.lineJoin = "miter";
-            ctx.fill();
-            ctx.stroke();
-
-            ctx.globalAlpha = 0.68;
-            ctx.fillStyle = p.accent;
-            for (let windowY = top + 47; windowY < 385; windowY += 34) {
-              if (randomAt(i * 13 + windowY) > 0.62) continue;
-              ctx.fillRect(x + 8, windowY, Math.max(4, bw * 0.14), 9);
-              ctx.fillRect(x + bw * 0.53, windowY + 8, Math.max(4, bw * 0.18), 5);
-            }
-            ctx.globalAlpha = 1;
-          }
-
-          // Monumental reactor rings and thick conduit lines create depth behind the arena.
-          const reactorX = canvas.width * (0.70 - zone.art * 0.06);
-          const reactorY = 220;
-          [150, 116, 83].forEach((radius, i) => {
-            ctx.beginPath();
-            ctx.arc(reactorX, reactorY, radius, 0, Math.PI * 2);
-            ctx.strokeStyle = i === 0 ? "#02060b" : p.accent;
-            ctx.lineWidth = i === 0 ? 18 : (i === 1 ? 7 : 3);
-            ctx.globalAlpha = i === 0 ? 0.95 : (0.30 + i * 0.18);
-            ctx.stroke();
-          });
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = p.deep;
-          ctx.strokeStyle = "#02060b";
-          ctx.lineWidth = 14;
-          ctx.beginPath();
-          ctx.moveTo(reactorX - 34, reactorY - 70);
-          ctx.lineTo(reactorX + 58, reactorY - 24);
-          ctx.lineTo(reactorX + 40, reactorY + 76);
-          ctx.lineTo(reactorX - 62, reactorY + 40);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-
-          for (let pipe = 0; pipe < 5; pipe += 1) {
-            const y = 65 + pipe * 68;
-            ctx.beginPath();
-            ctx.moveTo(0, y);
-            ctx.lineTo(128 + pipe * 23, y);
-            ctx.lineTo(155 + pipe * 23, y + 24);
-            ctx.lineTo(canvas.width, y + 24);
-            ctx.strokeStyle = "#02060b";
-            ctx.lineWidth = 17;
-            ctx.stroke();
-            ctx.strokeStyle = pipe % 2 ? p.metal : p.accent;
-            ctx.lineWidth = pipe % 2 ? 5 : 2;
-            ctx.globalAlpha = pipe % 2 ? 0.7 : 0.45;
-            ctx.stroke();
-            ctx.globalAlpha = 1;
-          }
-
-          // Halftone dots and panel hatching provide a hand-inked, comic-book finish.
-          ctx.globalAlpha = 0.17;
-          ctx.fillStyle = p.accent;
-          for (let y = 18; y < 496; y += 15) {
-            for (let x = 18 + ((Math.floor(y / 15) % 2) * 7); x < 1008; x += 15) {
-              const dx = (x - 512) / 512;
-              const dy = (y - 256) / 256;
-              if (dx * dx + dy * dy > 0.84 && randomAt(x + y) < 0.72) continue;
-              ctx.beginPath();
-              ctx.arc(x, y, 1.4 + randomAt(x * 2 + y) * 0.8, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          }
-          ctx.globalAlpha = 1;
-          for (let i = 0; i < 10; i += 1) {
-            const x = i * 116 - 30;
-            ctx.beginPath();
-            ctx.moveTo(x, 512);
-            ctx.lineTo(x + 110, 390);
-            ctx.strokeStyle = "#02060b";
-            ctx.lineWidth = 9;
-            ctx.globalAlpha = 0.35;
-            ctx.stroke();
-          }
-          ctx.globalAlpha = 1;
-
-          // Heavy black frame and bright inset line make each zone read as a distinct large location.
-          ctx.strokeStyle = "#02060b";
-          ctx.lineWidth = 26;
-          ctx.strokeRect(9, 9, canvas.width - 18, canvas.height - 18);
-          ctx.strokeStyle = p.accent;
-          ctx.globalAlpha = 0.88;
-          ctx.lineWidth = 3;
-          ctx.strokeRect(25, 25, canvas.width - 50, canvas.height - 50);
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = p.accent;
-          for (let bolt = 0; bolt < 14; bolt += 1) {
-            const x = 43 + bolt * 71;
-            ctx.beginPath();
-            ctx.arc(x, 39, 3.4, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.beginPath();
-            ctx.arc(x, 472, 3.4, 0, Math.PI * 2);
-            ctx.fill();
-          }
-
-          const texture = new THREE.CanvasTexture(canvas);
-          if (THREE.sRGBEncoding !== undefined) texture.encoding = THREE.sRGBEncoding;
-          return texture;
-        }
-
-        const parallaxPanels = [];
-        zones.forEach((zone, index) => {
-          const texture = makeComicBackdrop(zone);
-          const panelGeometry = new THREE.PlaneGeometry(zone.x2 - zone.x1, 11.2);
-          const panelMaterial = new THREE.MeshBasicMaterial({
-            map: texture, side: THREE.DoubleSide, depthWrite: false
-          });
-          const panel = new THREE.Mesh(panelGeometry, panelMaterial);
-          panel.name = "ring-comic-zone-backdrop-" + (index + 1);
-          panel.position.set(zone.center, 4.9, -5.15);
-          world.add(panel);
-          worldTextures.push(texture);
-          extraGeometries.push(panelGeometry);
-          materials.push(panelMaterial);
-          parallaxPanels.push({ mesh: panel, baseX: zone.center, factor: 0.48 });
-
-          // Layered silhouettes sit between the painted backdrop and the play plane.
-          for (let x = zone.x1 + 3.2; x < zone.x2; x += 6.4) {
-            addBox("trim", x, 4.0, -2.8, 0.24, 8.1, 0.24, zone.trim);
-            addBox("trim", x + 1.25, 7.6, -2.7, 2.4, 0.14, 0.18, zone.trim);
-            addBox("backdrop", x + 2.8, 2.8, -3.5, 3.0, 3.1, 0.24, index === 1 ? 0x183d46 : 0x172838);
-          }
-          addBox("trim", zone.center, 9.0, -2.5, zone.x2 - zone.x1 - 3.0, 0.12, 0.18, zone.trim);
-
-          // Each boss gets a framed arena with a heavy lintel, pylons and glowing edge strips.
-          const arenaX = zone.arenaX;
-          const arenaHalf = 8.6;
-          [-1, 1].forEach((side) => {
-            const pillarX = arenaX + side * arenaHalf;
-            addBox("backdrop", pillarX, 3.65, -2.95, 0.72, 7.25, 0.48, 0x050a12);
-            addBox("trim", pillarX, 3.65, -2.70, 0.13, 6.95, 0.17, zone.trim);
-            addBox("backdrop", pillarX, 0.34, -2.55, 1.45, 0.65, 0.52, 0x03070d);
-            addBox("trim", pillarX, 0.69, -2.45, 1.2, 0.11, 0.22, zone.trim);
-          });
-          addBox("backdrop", arenaX, 7.25, -3.0, arenaHalf * 2 + 1.1, 0.56, 0.46, 0x050a12);
-          addBox("trim", arenaX, 6.93, -2.71, arenaHalf * 2 - 0.6, 0.095, 0.16, zone.trim);
-          addBox("backdrop", arenaX, 0.18, -2.55, arenaHalf * 2 + 1.1, 0.35, 0.46, 0x03070d);
-        });
-
-        const barriers = [];
-        [
-          { x: -2, unlockAfter: 1, color: 0xffbd63 },
-          { x: 36, unlockAfter: 2, color: 0xa97cff }
-        ].forEach((item) => {
-          const barrierGroup = new THREE.Group();
-          barrierGroup.position.set(item.x, 3.3, 0.15);
-          const material = new THREE.MeshStandardMaterial({
-            color: item.color, emissive: item.color, emissiveIntensity: 1.1,
-            transparent: true, opacity: 0.72, roughness: 0.24, metalness: 0.28
-          });
-          barrierGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.32, 6.6, 0.45), material));
-          world.add(barrierGroup);
-          materials.push(material);
-          barriers.push({ x: item.x, unlockAfter: item.unlockAfter, group: barrierGroup });
-        });
-
-        const bossBodyGeometry = new THREE.DodecahedronGeometry(1, 1);
-        const bossOutlineGeometry = new THREE.DodecahedronGeometry(1, 1);
-        const bossArmorGeometry = new THREE.BoxGeometry(1, 1, 1);
-        const bossHornGeometry = new THREE.ConeGeometry(0.42, 1.35, 5);
-        const bossCoreGeometry = new THREE.SphereGeometry(0.40, 12, 10);
-        const bossEyeGeometry = new THREE.SphereGeometry(0.18, 10, 8);
-        // Reuse a small set of Three.js primitives to restore the three pig bosses;
-        // no external textures or newly generated image assets are needed.
-        const pigSphereGeometry = new THREE.SphereGeometry(1, 16, 12);
-        const pigEarGeometry = new THREE.ConeGeometry(0.24, 0.58, 5);
-        const pigTuskGeometry = new THREE.ConeGeometry(0.13, 0.34, 5);
-        const pigTailGeometry = new THREE.TorusGeometry(0.20, 0.065, 6, 16);
-        const bossRingGeometry = new THREE.TorusGeometry(1.9, 0.10, 8, 28);
-        const exitGeometry = new THREE.TorusGeometry(1.15, 0.13, 8, 32);
-        const shockwaveGeometry = new THREE.TorusGeometry(0.82, 0.12, 8, 20);
-        const pickupGeometry = new THREE.OctahedronGeometry(0.38, 0);
-        const eyeMaterial = new THREE.MeshBasicMaterial({ color: 0xc9fbff });
-        const bossCoreMaterial = new THREE.MeshBasicMaterial({ color: 0xfff0b5 });
-        const pigSnoutMaterial = new THREE.MeshStandardMaterial({
-          color: 0xf0b0ae, roughness: 0.72, metalness: 0.02
-        });
-        const pigInnerEarMaterial = new THREE.MeshStandardMaterial({
-          color: 0x813747, roughness: 0.78, metalness: 0.01
-        });
-        const pigNostrilMaterial = new THREE.MeshBasicMaterial({ color: 0x341821 });
-        const pigEyeWhiteMaterial = new THREE.MeshBasicMaterial({ color: 0xfff2df });
-        const pigPupilMaterial = new THREE.MeshBasicMaterial({ color: 0x11131b });
-        const pigTuskMaterial = new THREE.MeshStandardMaterial({
-          color: 0xf4d59b, roughness: 0.4, metalness: 0.04
-        });
-        const pigHoofMaterial = new THREE.MeshStandardMaterial({
-          color: 0x382633, roughness: 0.62, metalness: 0.12
-        });
-        const bossOutlineMaterial = new THREE.MeshBasicMaterial({ color: 0x02060b });
-        const bossArmorMaterial = new THREE.MeshStandardMaterial({
-          color: 0x1b2935, roughness: 0.48, metalness: 0.62, emissive: 0x09121a, emissiveIntensity: 0.45
-        });
-        const bossRingMaterial = new THREE.MeshBasicMaterial({ color: 0x9cf5ff, transparent: true, opacity: 0.9 });
-        const exitMaterial = new THREE.MeshBasicMaterial({ color: 0x72f0e2, transparent: true, opacity: 0.8 });
-        const pickupMaterial = new THREE.MeshStandardMaterial({ color: 0x75f2e1, emissive: 0x117f79, emissiveIntensity: 1.25, roughness: 0.22, metalness: 0.2 });
-        const shockwaveMaterial = new THREE.MeshBasicMaterial({ color: 0xff9e5e, transparent: true, opacity: 0.94 });
-        materials.push(eyeMaterial, bossCoreMaterial, pigSnoutMaterial, pigInnerEarMaterial,
-          pigNostrilMaterial, pigEyeWhiteMaterial, pigPupilMaterial, pigTuskMaterial,
-          pigHoofMaterial, bossOutlineMaterial, bossArmorMaterial,
-          bossRingMaterial, exitMaterial, pickupMaterial, shockwaveMaterial);
-
-        const bosses = [
-          { name: "СБОЙНЫЙ СТРАЖ", x: -16, y: 0, maxHp: 5, color: 0xffa45f, zone: 0 },
-          { name: "ПЛАЗМЕННЫЙ СЕРДЕЧНИК", x: 18, y: 0, maxHp: 7, color: 0x5fe6cf, zone: 1 },
-          { name: "СТАРШИЙ СИНГУЛЯРНОСТИ", x: 58, y: 0, maxHp: 9, color: 0xc28aff, zone: 2 }
-        ];
-        bosses.forEach((boss, index) => {
-          const bossMaterial = new THREE.MeshStandardMaterial({
-            color: boss.color, emissive: boss.color, emissiveIntensity: 0.48,
-            roughness: 0.34, metalness: 0.52
-          });
-          const armorAccent = new THREE.MeshStandardMaterial({
-            color: boss.color, emissive: boss.color, emissiveIntensity: 0.20,
-            roughness: 0.42, metalness: 0.60
-          });
-          materials.push(bossMaterial, armorAccent);
-          const group = new THREE.Group();
-          group.name = "ring-boss-" + (index + 1);
-          group.position.set(boss.x, boss.y, 0.1);
-          const pigSkinMaterial = new THREE.MeshStandardMaterial({
-            color: [0xd9878e, 0xc97c89, 0xa98ac8][index],
-            roughness: 0.72, metalness: 0.03, emissive: 0x16090d, emissiveIntensity: 0.12
-          });
-          materials.push(pigSkinMaterial);
-
-          // Dark offset meshes create the thick inked silhouette of a comic-book boss.
-          const outline = new THREE.Mesh(bossOutlineGeometry, bossOutlineMaterial);
-          outline.position.set(0, 2.30, -0.20);
-          outline.scale.set(2.45 + index * 0.24, 2.20 + index * 0.23, 0.94);
-          group.add(outline);
-
-          [-1, 1].forEach((side) => {
-            const armOutline = new THREE.Mesh(bossArmorGeometry, bossOutlineMaterial);
-            armOutline.position.set(side * (1.63 + index * 0.12), 1.72, -0.16);
-            armOutline.rotation.z = side * -0.15;
-            armOutline.scale.set(1.82 + index * 0.12, 0.94 + index * 0.10, 0.92);
-            group.add(armOutline);
-
-            const arm = new THREE.Mesh(bossArmorGeometry, bossArmorMaterial);
-            arm.position.set(side * (1.63 + index * 0.12), 1.77, 0.02);
-            arm.rotation.z = side * -0.15;
-            arm.scale.set(1.62 + index * 0.12, 0.70 + index * 0.10, 0.72);
-            group.add(arm);
-
-            const hornOutline = new THREE.Mesh(bossHornGeometry, bossOutlineMaterial);
-            hornOutline.position.set(side * (0.94 + index * 0.08), 3.92 + index * 0.20, -0.15);
-            hornOutline.rotation.z = side * -0.37;
-            hornOutline.scale.set(1.14, 1.12, 0.86);
-            group.add(hornOutline);
-
-            const horn = new THREE.Mesh(bossHornGeometry, armorAccent);
-            horn.position.set(side * (0.94 + index * 0.08), 3.95 + index * 0.20, 0.02);
-            horn.rotation.z = side * -0.37;
-            horn.scale.set(0.96, 0.96, 0.76);
-            group.add(horn);
-          });
-
-          const body = new THREE.Mesh(bossBodyGeometry, bossMaterial);
-          body.position.set(0, 2.25, 0.02);
-          body.scale.set(2.08 + index * 0.24, 1.94 + index * 0.22, 0.78);
-          group.add(body);
-
-          const core = new THREE.Mesh(bossCoreGeometry, bossCoreMaterial);
-          core.position.set(0, 2.20, 0.86);
-          core.scale.set(1.0 + index * 0.08, 1.10 + index * 0.10, 0.48);
-          group.add(core);
-
-          const eyeLeft = new THREE.Mesh(bossEyeGeometry, eyeMaterial);
-          eyeLeft.position.set(-0.74, 2.54, 0.82);
-          eyeLeft.scale.setScalar(1.12 + index * 0.08);
-          const eyeRight = new THREE.Mesh(bossEyeGeometry, eyeMaterial);
-          eyeRight.position.set(0.74, 2.54, 0.82);
-          eyeRight.scale.setScalar(1.12 + index * 0.08);
-          group.add(eyeLeft, eyeRight);
-
-          const ring = new THREE.Mesh(bossRingGeometry, bossRingMaterial);
-          ring.position.set(0, 2.20, -0.05);
-          ring.scale.set(1.18 + index * 0.15, 1.18 + index * 0.15, 1);
-          group.add(ring);
-
-          // Pig body, face, ears, nostrils and tusks sit in front of the arena armor.
-          const pig = new THREE.Group();
-          pig.name = "ring-pig-boss-" + (index + 1);
-          pig.position.z = 0.72;
-          group.add(pig);
-          const pigBody = new THREE.Mesh(pigSphereGeometry, pigSkinMaterial);
-          pigBody.name = "ring-pig-boss-body-" + (index + 1);
-          pigBody.position.set(0, 1.48, 0.08);
-          pigBody.scale.set(1.46 + index * 0.10, 0.98 + index * 0.08, 0.68);
-          pig.add(pigBody);
-
-          const pigHead = new THREE.Mesh(pigSphereGeometry, pigSkinMaterial);
-          pigHead.name = "ring-pig-boss-head-" + (index + 1);
-          pigHead.position.set(0, 2.38, 0.42);
-          pigHead.scale.set(0.82 + index * 0.04, 0.78 + index * 0.04, 0.59);
-          pig.add(pigHead);
-
-          const pigSnout = new THREE.Mesh(pigSphereGeometry, pigSnoutMaterial);
-          pigSnout.name = "ring-pig-boss-snout-" + (index + 1);
-          pigSnout.position.set(0, 2.10, 0.94);
-          pigSnout.scale.set(0.48, 0.34, 0.25);
-          pig.add(pigSnout);
-          [-1, 1].forEach((side) => {
-            const nostril = new THREE.Mesh(pigSphereGeometry, pigNostrilMaterial);
-            nostril.name = "ring-pig-boss-nostril";
-            nostril.position.set(side * 0.15, 2.12, 1.16);
-            nostril.scale.set(0.07, 0.095, 0.045);
-            pig.add(nostril);
-
-            const eye = new THREE.Mesh(bossEyeGeometry, pigEyeWhiteMaterial);
-            eye.name = "ring-pig-boss-eye";
-            eye.position.set(side * 0.34, 2.62, 0.91);
-            eye.scale.set(1.0, 1.08, 0.72);
-            pig.add(eye);
-            const pupil = new THREE.Mesh(pigSphereGeometry, pigPupilMaterial);
-            pupil.name = "ring-pig-boss-pupil";
-            pupil.position.set(side * 0.36, 2.62, 0.985);
-            pupil.scale.set(0.065, 0.085, 0.045);
-            pig.add(pupil);
-
-            const ear = new THREE.Mesh(pigEarGeometry, pigSkinMaterial);
-            ear.name = "ring-pig-boss-ear";
-            ear.position.set(side * 0.56, 3.02, 0.27);
-            ear.rotation.z = side * 0.24;
-            ear.scale.set(1.0, 1.0, 0.82);
-            pig.add(ear);
-            const innerEar = new THREE.Mesh(pigEarGeometry, pigInnerEarMaterial);
-            innerEar.name = "ring-pig-boss-inner-ear";
-            innerEar.position.set(side * 0.56, 3.04, 0.40);
-            innerEar.rotation.z = side * 0.24;
-            innerEar.scale.set(0.52, 0.58, 0.35);
-            pig.add(innerEar);
-
-            const tusk = new THREE.Mesh(pigTuskGeometry, pigTuskMaterial);
-            tusk.name = "ring-pig-boss-tusk";
-            tusk.position.set(side * 0.43, 1.95, 0.91);
-            tusk.rotation.z = side * -0.52;
-            pig.add(tusk);
-
-            const leg = new THREE.Mesh(bossArmorGeometry, pigSkinMaterial);
-            leg.name = "ring-pig-boss-leg";
-            leg.position.set(side * 0.86, 0.51, 0.17);
-            leg.scale.set(0.32, 0.66, 0.42);
-            pig.add(leg);
-            const hoof = new THREE.Mesh(bossArmorGeometry, pigHoofMaterial);
-            hoof.name = "ring-pig-boss-hoof";
-            hoof.position.set(side * 0.86, 0.18, 0.22);
-            hoof.scale.set(0.35, 0.20, 0.44);
-            pig.add(hoof);
-          });
-          const pigTail = new THREE.Mesh(pigTailGeometry, pigSkinMaterial);
-          pigTail.name = "ring-pig-boss-tail";
-          pigTail.position.set(-1.47, 1.88, -0.03);
-          pigTail.rotation.y = Math.PI / 2;
-          pig.add(pigTail);
-
-          // Keep the weakpoint visible above the snout for the existing activation mechanic.
-          core.position.set(0, 2.78, 1.85);
-          world.add(group);
-          Object.assign(boss, { group, hp: boss.maxHp, alive: true, activated: false, nextAttackAt: 0, lastDamageAt: 0 });
-        });
-
-        const exitMarker = new THREE.Mesh(exitGeometry, exitMaterial);
-        exitMarker.name = "ring-frontier-exit";
-        exitMarker.position.set(81, 2.0, 0.45);
-        world.add(exitMarker);
-
-        const coreMeshes = [];
-        [-30, 8, 49].forEach((x, index) => {
-          const mesh = new THREE.Mesh(pickupGeometry, pickupMaterial);
-          mesh.name = "ring-frontier-repair-core-" + index;
-          mesh.position.set(x, index === 1 ? 2.9 : 1.3, 0.25);
-          world.add(mesh);
-          coreMeshes.push({ mesh, x, y: mesh.position.y, taken: false });
-        });
-
-        const meshBatch = (name, items, material) => {
-          if (!items.length) return null;
-          const mesh = new THREE.InstancedMesh(boxGeometry, material, items.length);
-          mesh.name = name;
-          mesh.frustumCulled = false;
-          const box = new THREE.Object3D();
-          for (let i = 0; i < items.length; i += 1) {
-            const item = items[i];
-            box.position.set(item.x, item.y, item.z);
-            box.rotation.set(0, 0, 0);
-            box.scale.set(item.sx, item.sy, item.sz);
-            box.updateMatrix();
-            mesh.setMatrixAt(i, box.matrix);
-            const tint = new THREE.Color(0xffffff);
-            if (mesh.setColorAt) mesh.setColorAt(i, tint);
-          }
-          mesh.instanceMatrix.needsUpdate = true;
-          world.add(mesh);
-        };
-        meshBatch("ring-frontier-floor", buckets.floor, materials[0]);
-        meshBatch("ring-frontier-platforms", buckets.platforms, materials[1]);
-        meshBatch("ring-frontier-backdrop", buckets.backdrop, materials[2]);
-        meshBatch("ring-frontier-ribs", buckets.trim, materials[3]);
-        scene.add(world);
-
-        return {
-          group: world, boxGeometry, materials, textures: worldTextures, parallaxPanels,
-          specialGeometry: [...extraGeometries, bossBodyGeometry, bossOutlineGeometry, bossArmorGeometry,
-            bossHornGeometry, bossCoreGeometry, bossEyeGeometry, pigSphereGeometry, pigEarGeometry,
-            pigTuskGeometry, pigTailGeometry, bossRingGeometry, exitGeometry, shockwaveGeometry, pickupGeometry],
-          platforms, bosses, barriers, coreMeshes, exitMarker, exitX: 81, spawnX: -45,
-          shockwaves: [], shockwaveGeometry, shockwaveMaterial,
-          defeatedBosses: 0, pickupGeometry
-        };
-      }
-
-      function updateRoomSlice() {
-        // The pigs-and-ring side-scroller stays one large cell. Neighbors use the asteroid chart.
-      }
-
-      function attachAsteroidCellPath(world) {
-        const RING_CELL_HOME = 420;
-        const ROOM_HALF = 6;
-        const keyOf = (x, y, z) => x + "," + y + "," + z;
-        const step = { xp: [1, 0, 0], xn: [-1, 0, 0], zp: [0, 0, 1], zn: [0, 0, -1], yp: [0, 1, 0], yn: [0, -1, 0] };
-        const opposite = { xp: "xn", xn: "xp", zp: "zn", zn: "zp", yp: "yn", yn: "yp" };
-        const nodes = new Map();
-        (maze.cells || []).forEach((cell) => {
-          const large = !!(maze.exitCell && cell.x === maze.exitCell.x && cell.y === maze.exitCell.y && cell.z === maze.exitCell.z);
-          const astral = cell.y !== 1;
-          const astralHash = hashSeed(String(maze.seed) + "|astral|" + cell.x + "|" + cell.y + "|" + cell.z);
-          nodes.set(keyOf(cell.x, cell.y, cell.z), {
-            x: cell.x, y: cell.y, z: cell.z,
-            open: cell.open || {},
-            wallTurn: cell.wallTurn || 0,
-            wallAsset: cell.wallAsset || 0,
-            astral,
-            astralMode: astral ? ["drift", "flux", "dense"][astralHash % 3] : "normal",
-            astralPhase: ((hashSeed(String(maze.seed) + "|phase|" + cell.x + "|" + cell.y + "|" + cell.z) / 0xffffffff) * Math.PI * 2),
-            large,
-            mobs: []
-          });
-        });
-        function neighbor(node, dir) {
-          if (!node || !node.open || !node.open[dir] || !step[dir]) return null;
-          const delta = step[dir];
-          return nodes.get(keyOf(node.x + delta[0], node.y + delta[1], node.z + delta[2])) || null;
-        }
-        // The carved map is connected. BFS gives every room a known route to the
-        // large pig arena, so a player can escape dead ends without a random guess.
-        function nextDirectionTowardLarge(startNode) {
-          if (!startNode || startNode.large) return null;
-          const dirs = ["xp", "xn", "zp", "zn", "yp", "yn"];
-          const firstStep = new Map([[startNode, null]]);
-          const queue = [startNode];
-          for (let cursor = 0; cursor < queue.length; cursor += 1) {
-            const here = queue[cursor];
-            for (const dir of dirs) {
-              const next = neighbor(here, dir);
-              if (!next || firstStep.has(next)) continue;
-              firstStep.set(next, here === startNode ? dir : firstStep.get(here));
-              if (next.large) return firstStep.get(next);
-              queue.push(next);
-            }
-          }
-          return null;
-        }
-        function nextDirectionToward(startNode, goalNode) {
-          if (!startNode || !goalNode || startNode === goalNode) return null;
-          const dirs = ["xp", "xn", "zp", "zn", "yp", "yn"];
-          function search(allowLarge) {
-            const firstStep = new Map([[startNode, null]]);
-            const queue = [startNode];
-            for (let cursor = 0; cursor < queue.length; cursor += 1) {
-              const here = queue[cursor];
-              for (const dir of dirs) {
-                const next = neighbor(here, dir);
-                if (!next || firstStep.has(next)) continue;
-                if (!allowLarge && next.large && next !== goalNode) continue;
-                const step = here === startNode ? dir : firstStep.get(here);
-                firstStep.set(next, step);
-                if (next === goalNode) return step;
-                queue.push(next);
-              }
-            }
-            return null;
-          }
-          return search(false) || search(true);
-        }
-        function distanceToNode(fromNode, goalNode) {
-          if (!fromNode || !goalNode) return Infinity;
-          if (fromNode === goalNode) return 0;
-          const dirs = ["xp", "xn", "zp", "zn", "yp", "yn"];
-          function measure(allowLarge) {
-            const dist = new Map([[fromNode, 0]]);
-            const queue = [fromNode];
-            for (let cursor = 0; cursor < queue.length; cursor += 1) {
-              const here = queue[cursor];
-              const steps = dist.get(here);
-              for (const dir of dirs) {
-                const next = neighbor(here, dir);
-                if (!next || dist.has(next)) continue;
-                if (!allowLarge && next.large && next !== goalNode) continue;
-                dist.set(next, steps + 1);
-                if (next === goalNode) return steps + 1;
-                queue.push(next);
-              }
-            }
-            return Infinity;
-          }
-          const around = measure(false);
-          return Number.isFinite(around) ? around : measure(true);
-        }
-        const routeMission = window.BCMWorldMission || {};
-        const routeCrystals = (maze.crystals || []).filter((crystal) => crystal && crystal.cell).map((crystal) => {
-          const cell = { x: crystal.cell.x, y: crystal.cell.y, z: crystal.cell.z };
-          const id = String(maze.seed) + ":" + cell.x + "," + cell.y + "," + cell.z;
-          // Don't inherit a 3D pickup made before the Hydrogen mission unlocked.
-          return { id, cell, taken: !!routeMission.hydrogenCollectedIds?.[id], scouted: false };
-        });
-        function objectiveNode(fromNode) {
-          const mission = window.BCMWorldMission || {};
-          const hydrogenRouteActive = !!mission.hydrogenUnlocked &&
-            Number(mission.hydrogenCount || 0) < 3 && routeCrystals.length > 0;
-          const pending = hydrogenRouteActive
-            ? routeCrystals.filter((crystal) => !crystal.taken).map((crystal) =>
-              nodes.get(keyOf(crystal.cell.x, crystal.cell.y, crystal.cell.z)) || null).filter(Boolean)
-            : [];
-          let best = null;
-          let bestDist = Infinity;
-          pending.forEach((goal) => {
-            const dist = distanceToNode(fromNode, goal);
-            if (dist < bestDist) { best = goal; bestDist = dist; }
-          });
-          if (best) return best;
-
-          // With no active Hydrogen-shard route, guide the pilot through the large
-          // connected area before returning home. Otherwise a two-cell backtrack
-          // incorrectly looked like a completed Ring run and closed the level.
-          const visitedLarge = !!world.cellPath?.visitedLarge;
-          const large = [...nodes.values()].find((candidate) => candidate.large);
-          if (!hydrogenRouteActive && !visitedLarge && large && large !== fromNode) return large;
-
-          const home = maze.startCell
-            ? nodes.get(keyOf(maze.startCell.x, maze.startCell.y, maze.startCell.z))
-            : null;
-          return home && home !== fromNode ? home : null;
-        }
-        const textures = (maze.textures || []).map((tex, index) => {
-          const copy = tex.clone();
-          copy.image = tex.image;
-          copy.needsUpdate = true;
-          copy.wrapS = THREE.RepeatWrapping;
-          copy.wrapT = THREE.RepeatWrapping;
-          copy.center.set(0.5, 0.5);
-          if (maze.wallTextureCopiesByAsset && maze.wallTextureCopiesByAsset[index]) {
-            maze.wallTextureCopiesByAsset[index].push(copy);
-          }
-          return copy;
-        });
-        if (!textures.length) {
-          const canvas = document.createElement("canvas");
-          canvas.width = 64;
-          canvas.height = 64;
-          const ctx = canvas.getContext("2d");
-          ctx.fillStyle = "#3d5562";
-          ctx.fillRect(0, 0, 64, 64);
-          ctx.strokeStyle = "#8fd0e2";
-          ctx.strokeRect(4, 4, 56, 56);
-          textures.push(new THREE.CanvasTexture(canvas));
-        }
-        const floorMaterial = new THREE.MeshStandardMaterial({
-          map: textures[0], color: 0xffffff, roughness: 0.82, metalness: 0.24
-        });
-        const wallMaterial = new THREE.MeshStandardMaterial({
-          map: textures[0], color: 0xffffff, roughness: 0.9, metalness: 0.18,
-          emissive: 0x000000, emissiveIntensity: 0
-        });
-        const room = new THREE.Group();
-        room.name = "bcm-asteroid-cell-room";
-        const floor = new THREE.Mesh(new THREE.BoxGeometry(ROOM_HALF * 2, 0.36, 3.8), floorMaterial);
-        floor.position.set(RING_CELL_HOME, -0.18, 0);
-        room.add(floor);
-        const doorGeo = new THREE.BoxGeometry(0.28, 2.4, 0.4);
-        const doorLeft = new THREE.Mesh(doorGeo, wallMaterial);
-        const doorRight = new THREE.Mesh(doorGeo, wallMaterial);
-        doorLeft.position.set(RING_CELL_HOME - ROOM_HALF + 0.2, 1.15, 0);
-        doorRight.position.set(RING_CELL_HOME + ROOM_HALF - 0.2, 1.15, 0);
-        const sealedWallGeo = new THREE.BoxGeometry(0.24, 2.55, 3.8);
-        const sealedWallLeft = new THREE.Mesh(sealedWallGeo, wallMaterial);
-        const sealedWallRight = new THREE.Mesh(sealedWallGeo, wallMaterial);
-        sealedWallLeft.name = "ring-cell-sealed-wall-left";
-        sealedWallRight.name = "ring-cell-sealed-wall-right";
-        sealedWallLeft.position.set(RING_CELL_HOME - ROOM_HALF + 0.12, 1.15, 0);
-        sealedWallRight.position.set(RING_CELL_HOME + ROOM_HALF - 0.12, 1.15, 0);
-        room.add(sealedWallLeft, sealedWallRight, doorLeft, doorRight);
-        const backGeo = new THREE.PlaneGeometry(ROOM_HALF * 2.4, 5.4);
-        const backWall = new THREE.Mesh(backGeo, wallMaterial);
-        backWall.name = "ring-cell-asteroid-face";
-        backWall.position.set(RING_CELL_HOME, 2.2, -1.5);
-        const ceilingGeo = new THREE.BoxGeometry(ROOM_HALF * 2, 0.28, 3.6);
-        const ceiling = new THREE.Mesh(ceilingGeo, floorMaterial);
-        ceiling.name = "ring-cell-asteroid-ceiling";
-        ceiling.position.set(RING_CELL_HOME, 3.65, 0);
-        room.add(backWall, ceiling);
-        const hatch = new THREE.Mesh(
-          new THREE.BoxGeometry(1.1, 0.08, 1.1),
-          new THREE.MeshBasicMaterial({ color: 0x5fdbc8, emissive: 0x124b55, emissiveIntensity: 0.9 })
-        );
-        hatch.position.set(RING_CELL_HOME, 0.08, 0.2);
-        room.add(hatch);
-        const portalMaterial = new THREE.MeshBasicMaterial({
-          color: 0x7ef4e6, emissive: 0x1a8eab, transparent: true, opacity: 0.92,
-          blending: THREE.AdditiveBlending, depthWrite: false
-        });
-        const portalRing = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.085, 8, 24), portalMaterial);
-        portalRing.name = "ring-cell-vertical-portal";
-        portalRing.position.set(RING_CELL_HOME, 1.42, 0.62);
-        room.add(portalRing);
-        const mobMat = new THREE.MeshStandardMaterial({ color: 0xd27a4a, emissive: 0x3a1408, roughness: 0.45, metalness: 0.2 });
-        const mobGeo = new THREE.BoxGeometry(0.7, 0.9, 0.5);
-        nodes.forEach((node) => {
-          if (node.large) return;
-          const sides = ["xn", "xp", "zn", "zp", "yn", "yp"].filter((dir) => node.open && node.open[dir]);
-          const count = Math.min(2, sides.length);
-          for (let i = 0; i < count; i += 1) {
-            const side = sides[i];
-            const mesh = new THREE.Mesh(mobGeo, mobMat);
-            mesh.visible = false;
-            mesh.name = "ring-cell-mob";
-            room.add(mesh);
-            const fromLeft = side === "xn" || side === "zn" || side === "yn";
-            node.mobs.push({
-              side,
-              offset: fromLeft ? -4.2 : 4.2,
-              dir: fromLeft ? 1 : -1,
-              alive: true,
-              respawnAt: 0,
-              mesh
-            });
-          }
-        });
-        scene.add(room);
-        world.platforms.push({ minX: RING_CELL_HOME - ROOM_HALF, maxX: RING_CELL_HOME + ROOM_HALF, y: 0, cellRoom: true });
-        world.materials.push(floorMaterial, wallMaterial, hatch.material, portalMaterial, mobMat);
-        textures.forEach((texture) => world.textures.push(texture));
-        world.specialGeometry.push(floor.geometry, doorGeo, sealedWallGeo, hatch.geometry, portalRing.geometry, mobGeo, backGeo, ceilingGeo);
-        const start = (maze.startCell && nodes.get(keyOf(maze.startCell.x, maze.startCell.y, maze.startCell.z)))
-          || nodes.values().next().value;
-        const horizontalOpen = ["xp", "xn", "zp", "zn"];
-        const towardLarge = start ? nextDirectionTowardLarge(start) : null;
-        const firstOpen = (towardLarge && horizontalOpen.includes(towardLarge) && start.open && start.open[towardLarge])
-          ? towardLarge
-          : (horizontalOpen.find((dir) => start && start.open && start.open[dir]) || "xp");
-        const hydrogenGeometry = new THREE.OctahedronGeometry(0.46, 0);
-        const hydrogenMaterial = new THREE.MeshStandardMaterial({
-          color: 0x9cffe9, emissive: 0x198b78, emissiveIntensity: 1.15,
-          metalness: 0.18, roughness: 0.28
-        });
-        const hydrogenMesh = new THREE.Mesh(hydrogenGeometry, hydrogenMaterial);
-        hydrogenMesh.name = "ring-hydrogen-pickup";
-        hydrogenMesh.position.set(RING_CELL_HOME + 2.6, 0.82, 0.58);
-        hydrogenMesh.visible = !!window.BCMWorldMission?.hydrogenUnlocked &&
-          !window.BCMWorldMission?.hydrogenCollected && !start?.large;
-        room.add(hydrogenMesh);
-        world.materials.push(hydrogenMaterial);
-        world.specialGeometry.push(hydrogenGeometry);
-        const hydrogenState = maze.hydrogen || {
-          cell: { x: start?.x || 0, y: start?.y || 1, z: start?.z || 0 },
-          unlocked: !!window.BCMWorldMission?.hydrogenUnlocked,
-          taken: !!window.BCMWorldMission?.hydrogenCollected,
-          scouted: false
-        };
-        world.cellPath = {
-          nodes, neighbor, opposite, keyOf, nextDirectionTowardLarge, nextDirectionToward, objectiveNode, routeCrystals,
-          nx: maze.dimensions?.nx || 7,
-          ny: maze.dimensions?.ny || 3,
-          nz: maze.dimensions?.nz || 7,
-          room, floorMaterial, wallMaterial, doorLeft, doorRight, sealedWallLeft, sealedWallRight,
-          hatch, portalRing, portalMaterial, textures,
-          hydrogenNode: start,
-          hydrogen: hydrogenState,
-          hydrogenMesh,
-          hydrogenPickupX: RING_CELL_HOME + 2.6,
-          homeX: RING_CELL_HOME, half: ROOM_HALF,
-          current: start, heading: firstOpen, previous: null, returnNode: null,
-          visitedLarge: !!start?.large, departed: false, pendingReturn: false,
-          respawnMs: 240000, turnQueued: false
-        };
-        world.inLargeCell = false;
-        world.group.visible = false;
-        room.visible = true;
-        const skinList = textures.filter(Boolean);
-        (world.parallaxPanels || []).forEach((panel, index) => {
-          const material = panel.mesh && panel.mesh.material;
-          if (!material || !skinList.length) return;
-          material.map = skinList[index % skinList.length];
-          if (material.color) material.color.setHex(0xffffff);
-          material.needsUpdate = true;
-        });
-        (world.materials || []).slice(0, 4).forEach((material, index) => {
-          if (!material || !skinList.length) return;
-          material.map = skinList[index % skinList.length];
-          if (material.color) material.color.setHex(0xffffff);
-          material.needsUpdate = true;
-        });
-        applyRingCellLook(world);
-        const gateRoll = hashSeed(String(maze.seed) + "|boss-gate") % 3;
-        if (gateRoll === 1 && start) {
-          const firstCrystal = (maze.crystals || []).map((crystal) => {
-            if (!crystal || !crystal.cell) return null;
-            return nodes.get(keyOf(crystal.cell.x, crystal.cell.y, crystal.cell.z)) || null;
-          }).filter(Boolean).sort((a, b) => distanceToNode(start, a) - distanceToNode(start, b))[0];
-          const trail = [];
-          let walk = start;
-          const seen = new Set();
-          while (walk && firstCrystal && walk !== firstCrystal && trail.length < 48 && !seen.has(walk)) {
-            seen.add(walk);
-            const dir = nextDirectionToward(walk, firstCrystal);
-            walk = dir ? neighbor(walk, dir) : null;
-            if (walk && walk !== firstCrystal && !walk.large) trail.push(walk);
-          }
-          const gateCell = trail.length ? trail[Math.floor(trail.length / 2)] : null;
-          if (gateCell) gateCell.gate = true;
-        }
-        publishAsteroidChart(maze);
-      }
-
-      function applyRingCellLook(world, nodeOverride, headingOverride) {
-        const path = world.cellPath;
-        if (!path || !(nodeOverride || path.current)) return;
-        const node = nodeOverride || path.current;
-        const heading = headingOverride || path.heading;
-        const tex = path.textures[Math.abs(node.wallAsset || 0) % path.textures.length];
-        if (tex) {
-          tex.rotation = (node.wallTurn || 0) * (Math.PI / 2);
-          tex.center.set(0.5, 0.5);
-          path.floorMaterial.map = tex;
-          path.wallMaterial.map = tex;
-          path.floorMaterial.needsUpdate = true;
-          path.wallMaterial.needsUpdate = true;
-        }
-        const astralPalette = {
-          drift: { floor: 0xc9b6ff, wall: 0x8d78c9 },
-          flux: { floor: 0x9ce9ff, wall: 0x438fa9 },
-          dense: { floor: 0xf0c8ff, wall: 0x9666ac }
-        };
-        const tint = astralPalette[node.astralMode] || { floor: 0x9ce9ff, wall: 0x438fa9 };
-        path.floorMaterial.color.setHex(0xffffff);
-        path.wallMaterial.color.setHex(0xffffff);
-        if (path.floorMaterial.emissive && path.wallMaterial.emissive) {
-          path.floorMaterial.emissive.setHex(node.astral ? tint.floor : 0x000000);
-          path.wallMaterial.emissive.setHex(node.astral ? tint.wall : 0x000000);
-          path.floorMaterial.emissiveIntensity = node.astral ? 0.16 : 0;
-          path.wallMaterial.emissiveIntensity = node.astral ? 0.16 : 0;
-        }
-        const rightDoor = !node.large && !!path.neighbor(node, heading);
-        const leftDoor = !node.large && !!path.neighbor(node, path.opposite[heading]);
-        path.doorRight.visible = rightDoor;
-        path.doorLeft.visible = leftDoor;
-        path.sealedWallRight.visible = !node.large && !rightDoor;
-        path.sealedWallLeft.visible = !node.large && !leftDoor;
-        const verticalExit = !node.large && !!(path.neighbor(node, "yp") || path.neighbor(node, "yn"));
-        path.hatch.visible = verticalExit;
-        path.portalRing.visible = verticalExit;
-        path.portalMaterial.color.setHex(path.neighbor(node, "yp") ? 0x7ef4e6 : 0xb99aff);
-        // MeshBasicMaterial has no emissive. Calling setHex there aborted the level
-        // and restored the asteroid, so the Ring maze never stayed open.
-        if (path.portalMaterial.emissive && path.portalMaterial.emissive.setHex) {
-          path.portalMaterial.emissive.setHex(path.neighbor(node, "yp") ? 0x1a8eab : 0x5d2d91);
-        }
-        if (path.hydrogenMesh) {
-          const mission = window.BCMWorldMission || {};
-          const hydrogenActive = !!mission.hydrogenUnlocked && Number(mission.hydrogenCount || 0) < 3;
-          const crystalHere = (path.routeCrystals || []).some((crystal) =>
-            crystal && !crystal.taken && crystal.cell &&
-            crystal.cell.x === node.x && crystal.cell.y === node.y && crystal.cell.z === node.z);
-          path.hydrogenMesh.visible = hydrogenActive && !node.large && (crystalHere ||
-            (!(path.routeCrystals || []).length && node === path.hydrogenNode));
-        }
-        path.nodes.forEach((other) => {
-          (other.mobs || []).forEach((mob) => {
-            if (!mob.mesh) return;
-            mob.mesh.visible = other === node && mob.alive && !node.large;
-          });
-        });
-        if (!nodeOverride) world.inLargeCell = !!node.large;
-        world.group.visible = !!node.large;
-        path.room.visible = !node.large;
-      }
-
-      function placeParty(x, player) {
-        const targets = player ? [player] : players;
-        targets.forEach((mate, index) => {
-          mate.worldX = x + (!player && index ? -0.9 : 0);
-          mate.worldY = 0;
-          mate.vy = 0;
-          mate.grounded = true;
-          mate.supportPlatform = null;
-          const node = mate.ringCurrent || worldState.cellPath?.current;
-          mate.checkpointX = node?.large ? worldState.spawnX : worldState.cellPath.homeX;
-          // Teleport, not a step: pose without advancing the walk.
-          updatePlayerSprite(mate, 0);
-        });
-      }
-
-      function faceAsteroidRoute(world, node, player) {
-        const path = world.cellPath;
-        if (!path || !node || typeof path.objectiveNode !== "function" || typeof path.nextDirectionToward !== "function") return;
-        const goal = path.objectiveNode(node);
-        const step = goal ? path.nextDirectionToward(node, goal) : null;
-        path.routeStep = step;
-        if (node.large) return;
-        const horizontal = ["xp", "xn", "zp", "zn"];
-        let heading = player ? (player.ringHeading || path.heading) : path.heading;
-        if (step && horizontal.includes(step) && path.neighbor(node, step)) heading = step;
-        else if (step === "yp" || step === "yn") {
-          const closed = horizontal.find((dir) => !path.neighbor(node, dir));
-          if (closed) heading = closed;
-        }
-        if (player) {
-          player.ringHeading = heading;
-          if (player.index === 0) path.heading = heading;
-        } else {
-          path.heading = heading;
-        }
-        const home = maze.startCell
-          ? path.nodes.get(path.keyOf(maze.startCell.x, maze.startCell.y, maze.startCell.z))
-          : null;
-        if (home && node !== home) path.departed = true;
-        const mission = window.BCMWorldMission || {};
-        const routeCrystals = path.routeCrystals || [];
-        const hydrogenRouteActive = !!mission.hydrogenUnlocked &&
-          Number(mission.hydrogenCount || 0) < 3 && routeCrystals.length > 0;
-        const pending = hydrogenRouteActive && routeCrystals.some((crystal) => crystal && !crystal.taken);
-        const objectiveReached = hydrogenRouteActive
-          ? routeCrystals.every((crystal) => crystal && crystal.taken)
-          : !!path.visitedLarge;
-        // A home revisit is not a win by itself: only finish after collecting the
-        // active route's crystals, or after the no-Hydrogen route visited the large area.
-        if (path.departed && home && node === home && objectiveReached && !pending) path.pendingReturn = true;
-      }
-
-      function enterRingCell(world, node, fromSide, player) {
-        const path = world.cellPath;
-        if (!path || !node) return world.spawnX;
-        const previous = player ? (player.ringCurrent || path.current) : path.current;
-        path.previous = previous;
-        path.current = node;
-        if (node.large) path.visitedLarge = true;
-        if (player) {
-          player.ringPrevious = previous;
-          player.ringCurrent = node;
-          if (node.large && previous && !previous.large) player.ringReturnNode = previous;
-          else if (!node.large) player.ringReturnNode = null;
-          player.ringHeading = player.ringHeading || path.heading;
-          if (player.index === 0) {
-            path.heading = player.ringHeading;
-            path.returnNode = player.ringReturnNode || null;
-          }
-        } else if (node.large && previous && !previous.large) {
-          path.returnNode = previous;
-        }
-        faceAsteroidRoute(world, node, player);
-        applyRingCellLook(world, player ? node : null, player ? (player.ringHeading || path.heading) : path.heading);
-        if (node.large) return world.spawnX;
-        if (fromSide === "right") return path.homeX + path.half - 1.6;
-        if (fromSide === "left") return path.homeX - path.half + 1.6;
-        return path.homeX;
-      }
-
-      const oldBackground = scene.background;
-
-      const old = document.getElementById("bcm-ring-platformer-old");
-      if (old) old.remove();
-
-      // The side-scroll world has to exist before the mode buttons are wired.
-      // Without this call the menu is already on screen when spawn setup throws,
-      // so SINGLE/MULTI look clickable and the level never starts.
-      const worldState = buildRingWorld();
-      attachAsteroidCellPath(worldState);
-      const mission = window.BCMWorldMission;
-      if (mission?.hydrogenUnlocked && !mission.hydrogenCollected && !mission.ringHydrogenPromptShown) {
-        mission.ringHydrogenPromptShown = true;
-        window.BCMDialogue?.showOperator?.("", window.BCMDialogue?.language === "en"
-          ? "Hydrogen is marked on your chart. It is in the first small cell, not at the pig arena. Take the side door and search the floor."
-          : "Hydrogen отмечен на карте. Он в первой малой ячейке, а не на арене со свиньями. Иди через боковую дверь и осмотри пол.");
-      }
-      const cameraOne = new THREE.OrthographicCamera(-5, 5, 4.6, -4.6, 0.1, 500);
-      const cameraTwo = new THREE.OrthographicCamera(-5, 5, 4.6, -4.6, 0.1, 500);
-      const cameraFocus = { x: worldState.cellPath ? worldState.cellPath.homeX : worldState.spawnX, y: 1.6, z: 0 };
-
-      const savedPlayerVisualState = [];
-      let width = 1, height = 1;
-
-      const textureLoader = new THREE.TextureLoader();
-      function fallbackCrewTexture(index) {
-        const portrait = document.createElement("canvas");
-        portrait.width = 64; portrait.height = 96;
-        const ctx = portrait.getContext("2d");
-        ctx.fillStyle = playerColors[index]; ctx.beginPath(); ctx.arc(32, 18, 11, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#e8d9bb"; ctx.fillRect(22, 30, 20, 12);
-        ctx.fillStyle = playerColors[index]; ctx.fillRect(16, 39, 32, 32);
-        ctx.fillStyle = "#1a2730"; ctx.fillRect(18, 71, 11, 22); ctx.fillRect(35, 71, 11, 22);
-        return new THREE.CanvasTexture(portrait);
-      }
-
-      function makePlayerSprite(player) {
-        let texture = null;
-        const imageUrl = String(crewSelection[player.index]?.image || "");
-        if (window.BCMCrewCutout?.placeholder) {
-          try { texture = window.BCMCrewCutout.placeholder(THREE, player.index); } catch (e) {}
-        }
-        if (!texture) texture = fallbackCrewTexture(player.index);
-        if (texture.colorSpace !== undefined && THREE.SRGBColorSpace !== undefined) texture.colorSpace = THREE.SRGBColorSpace;
-        const material = new THREE.SpriteMaterial({
-          map: texture, transparent: true, alphaTest: 0.035, depthWrite: false
-        });
-        const sprite = new THREE.Sprite(material);
-        sprite.name = "ring-crew-sprite-" + (player.index + 1);
-        sprite.scale.set(1.18, 1.78, 1);
-        sprite.renderOrder = 8;
-        scene.add(sprite);
-        player.sprite = sprite;
-        player.spriteMaterial = material;
-        // crew-core.js cuts and assembles the Crew; Ring shows the placeholder
-        // until it is ready. Tower does not have to be loaded (BUG-002).
-        if (imageUrl && window.BCMCrewCore?.requestCrewTexture) {
-          const pending = window.BCMCrewCore.requestCrewTexture(THREE, imageUrl);
-          if (pending) pending.bcmCrewReady.then((cut) => {
-            if (!cut || !player.spriteMaterial || player.spriteMaterial.map === cut) return;
-            player.spriteMaterial.map = cut;
-            player.spriteMaterial.needsUpdate = true;
-          }).catch(() => {});
-        }
-      }
-
-      function playerWorldPosition(player) {
-        return { x: player.worldX, y: player.worldY + 0.98, z: 0.45 };
-      }
-      function updatePlayerSprite(player, dt) {
-        if (!player.sprite) return;
-        const moved = Math.abs((player._prevX ?? player.worldX) - player.worldX) > 0.01;
-        player._prevX = player.worldX;
-        if (window.BCMCrewCore) {
-          window.BCMCrewCore.applyPlatformSprite(player.sprite, {
-            facing: player.facing,
-            moving: moved || !player.grounded,
-            grounded: player.grounded,
-            vy: player.vy,
-            crew: crewSelection[player.index],
-            index: player.index,
-            y: player.worldY + 0.98
-          }, dt);
-          player.sprite.position.x = player.worldX;
-          player.sprite.position.z = 0.45;
-        } else {
-          const p = playerWorldPosition(player);
-          player.sprite.position.set(p.x, p.y, p.z);
-          player.sprite.scale.x = player.facing < 0 ? -1.45 : 1.45;
-        }
-        player.sprite.visible = true;
-      }
-
-      function createPlayer(index, spawn) {
-        const crew = crewSelection[index] || {};
-        const player = {
-          index,
-          name: String(crew.name || crew.displayName || ("Crew " + (index + 1))),
-          worldX: Number(spawn.x) || 0, worldY: Number(spawn.y) || 0,
-          x: Number(spawn.x) || 0, y: Number(spawn.y) || 0, z: 0,
-          localX: 0, jumpHeight: 0, vy: 0, grounded: true, supportPlatform: null,
-          facing: 1, lastActionAt: 0, wasJumpDown: false,
-          actionReadyAt: 0, dashReadyAt: 0, dashUntil: 0,
-          weaponType: weaponProgress.type || "pointer",
-          weaponTier: Math.max(1, Number(weaponProgress.tier) || 1),
-          weaponReadyAt: 0,
-          hp: 5, maxHp: 5, invulnerableUntil: 0,
-          checkpointX: Number(spawn.x) || -45,
-          image: crewImages[index] || null, tint: playerColors[index], moves: 0,
-          sprite: null, spriteMaterial: null,
-          ringCurrent: worldState.cellPath ? worldState.cellPath.current : null,
-          ringPrevious: null,
-          ringHeading: worldState.cellPath ? worldState.cellPath.heading : "xp",
-          ringReturnNode: worldState.cellPath ? worldState.cellPath.returnNode : null,
-          ringTurnQueued: false
-        };
-        makePlayerSprite(player);
-        return player;
-      }
-
-      function getInput(player) {
-        const index = player.index;
-        const keys = keyboardInputs[index] || {};
-        const touch = touchInputs[index] || {};
-        const pad = padInputs[index] || {};
-        return {
-          left: !!(keys.left || touch.left || pad.left),
-          right: !!(keys.right || touch.right || pad.right),
-          jump: !!(keys.jump || touch.jump || pad.jump),
-          fire: !!(keys.fire || touch.fire || pad.fire)
-        };
-      }
-
-      const bossMeter = root2d.querySelector("[data-ring-boss-meter]");
-      const bossFill = root2d.querySelector("[data-ring-boss-fill]");
-
-      function updateHud(message) {
-        countEl.textContent = "БОССЫ " + worldState.defeatedBosses + "/3";
-        const p1 = players[0];
-        const p2 = players[1];
-        if (p1) {
-          const zone = p1.worldX < -2 ? 1 : p1.worldX < 36 ? 2 : 3;
-          const astralNode = worldState.cellPath && worldState.cellPath.current;
-          const anomalyLabel = astralNode?.astral
-            ? ({ drift: "ASTRAL · DRIFT", flux: "ASTRAL · GRAVITY FLUX", dense: "ASTRAL · DENSE GRAVITY" }[astralNode.astralMode] || "ASTRAL")
-            : "";
-          floorEl.textContent = "ЗОНА " + zone + "/3 · P1 HP " + p1.hp +
-            (p2 ? " · P2 HP " + p2.hp : "") + (splitActive ? " · SPLIT" : " · SHARED") +
-            (anomalyLabel ? " · " + anomalyLabel : "");
-        } else {
-          floorEl.textContent = "RING FRONTIER · 3 ЗОНЫ";
-        }
-        const focusPlayer = p1 || p2;
-        const activeBoss = worldState.bosses.find((boss) =>
-          boss.alive && focusPlayer && Math.abs(focusPlayer.worldX - boss.x) < 15
-        );
-        if (bossMeter) bossMeter.style.display = activeBoss ? "block" : "none";
-        if (bossFill) bossFill.style.width = activeBoss ? Math.max(0, activeBoss.hp / activeBoss.maxHp * 100) + "%" : "100%";
-        if (message) {
-          statusEl.textContent = message;
-          return;
-        }
-        if (worldState.defeatedBosses >= 3) {
-          statusEl.textContent = (p1 && p1.worldX >= worldState.exitX - 2)
-            ? "ВЫХОД ОТКРЫТ · ВОЗВРАЩАЙСЯ К КОЛЬЦУ"
-            : "АРЕНЫ ОЧИЩЕНЫ · ИДИ К ВЫХОДУ";
-        } else if (activeBoss) {
-          statusEl.textContent = activeBoss.name + " · " + activeBoss.hp + "/" + activeBoss.maxHp;
-        } else if (worldState.cellPath && worldState.cellPath.current && !worldState.cellPath.current.large) {
-          const en = window.BCMDialogue?.language === "en";
-          const step = worldState.cellPath.routeStep;
-          const here = worldState.cellPath.current;
-          const gateLocked = !!(here.gate && !here.gateCleared && (here.mobs || []).some((mob) => mob.alive));
-          if (gateLocked) {
-            statusEl.textContent = en
-              ? "THIS CELL'S PASSAGE IS GUARDED · FIRE THE LASER · THEN THE OPEN DOOR"
-              : "ПРОХОД ЭТОЙ КЛЕТКИ СТЕРЕЖЁТ БОСС · ЛАЗЕР · ПОТОМ ОТКРЫТАЯ ДВЕРЬ";
-          } else if (step === "yp" || step === "yn") {
-            statusEl.textContent = en
-              ? "ASTEROID CELL · JUMP OR E AT THE GLOW · OTHER FLOOR"
-              : "ЯЧЕЙКА АСТЕРОИДА · ПРЫЖОК ИЛИ E У СВЕЧЕНИЯ · ДРУГОЙ ЭТАЖ";
-          } else if (worldState.cellPath.departed &&
-              (!window.BCMWorldMission?.hydrogenUnlocked ||
-               Number(window.BCMWorldMission?.hydrogenCount || 0) >= 3 ||
-               !(worldState.cellPath.routeCrystals || []).some((crystal) => crystal && !crystal.taken))) {
-            statusEl.textContent = en
-              ? "CELL · OPEN DOOR LEADS BACK TO THE LANDING"
-              : "ЯЧЕЙКА · ОТКРЫТАЯ ДВЕРЬ ВЕДЁТ К МЕСТУ ВЫСАДКИ";
-          } else {
-            statusEl.textContent = worldState.cellPath.current.astral
-              ? (en ? "ASTRAL LAYER · JUMP AT THE GLOW" : "АСТРАЛЬНЫЙ СЛОЙ · ПРЫЖОК У СВЕЧЕНИЯ")
-              : (en ? "CELL · WALK THROUGH THE OPEN DOOR · E TURNS" : "ЯЧЕЙКА · ИДИ В ОТКРЫТУЮ ДВЕРЬ · E ПОВОРОТ");
-          }
-        } else {
-          statusEl.textContent = "ЗОНА " + (p1 ? (p1.worldX < -2 ? 1 : p1.worldX < 36 ? 2 : 3) : 1) +
-            " · НАЙДИ АРЕНУ БОССА";
-        }
-      }
-
-      function collectHydrogenAt(player) {
-        const path = worldState.cellPath;
-        const mission = window.BCMWorldMission || {};
-        const playerNode = player.ringCurrent || path?.current;
-        if (!path || (path.routeCrystals || []).length || !path.hydrogenMesh ||
-            !mission.hydrogenUnlocked || Number(mission.hydrogenCount || 0) >= 3 ||
-            path.hydrogen.taken || playerNode !== path.hydrogenNode || playerNode?.large) return false;
-        if (Math.abs(player.worldX - path.hydrogenPickupX) > 1.05 ||
-            Math.abs(player.worldY - 0.82) > 1.25) return false;
-
-        path.hydrogenMesh.visible = false;
-        path.hydrogen.taken = true;
-        path.hydrogen.unlocked = true;
-        maze.hydrogen = path.hydrogen;
-        publishAsteroidChart(maze);
-        window.dispatchEvent(new CustomEvent("bcm:mission:hydrogen-shard-collected", {
-          detail: {
-            crystalId: "ring:" + String(maze.seed),
-            asteroidSeed: maze.seed,
-            cell: { ...path.hydrogen.cell },
-            type: "ring"
-          }
-        }));
-        updateHud(window.BCMDialogue?.language === "en"
-          ? "HYDROGEN RECOVERED · MISSION UPDATED"
-          : "HYDROGEN ПОЛУЧЕН · ЗАДАНИЕ ОБНОВЛЕНО");
-        drawMiniMap();
-        return true;
-      }
-
-      function collectRouteCrystal(player) {
-        const path = worldState.cellPath;
-        const node = player.ringCurrent || path?.current;
-        if (!path || !node || node.large) return false;
-        const mission = window.BCMWorldMission || {};
-        if (!mission.hydrogenUnlocked || Number(mission.hydrogenCount || 0) >= 3) return false;
-        const crystal = (path.routeCrystals || []).find((item) =>
-          item && !item.taken && item.cell &&
-          item.cell.x === node.x && item.cell.y === node.y && item.cell.z === node.z);
-        if (!crystal) return false;
-        if (Math.abs(player.worldX - path.hydrogenPickupX) > 1.15) return false;
-        crystal.taken = true;
-        crystal.scouted = true;
-        if (path.hydrogenMesh) path.hydrogenMesh.visible = false;
-        publishAsteroidChart(maze);
-        window.dispatchEvent(new CustomEvent("bcm:mission:hydrogen-shard-collected", {
-          detail: {
-            crystalId: crystal.id,
-            asteroidSeed: maze.seed,
-            cell: { x: crystal.cell.x, y: crystal.cell.y, z: crystal.cell.z },
-            type: "asteroid-crystal"
-          }
-        }));
-        const count = Number(window.BCMWorldMission?.hydrogenCount || 0);
-        const left = (path.routeCrystals || []).filter((item) => item && !item.taken).length;
-        const en = window.BCMDialogue?.language === "en";
-        updateHud(count >= 3
-          ? (en ? "HYDROGEN 3/3 · RETURN TO THE LANDING CELL" : "HYDROGEN 3/3 · ВЕРНИСЬ К МЕСТУ ВЫСАДКИ")
-          : (en
-            ? "HYDROGEN " + count + "/3 · " + Math.max(0, 3 - count) + " LEFT · FOLLOW THE OPEN DOOR"
-            : "HYDROGEN " + count + "/3 · ОСТАЛОСЬ " + Math.max(0, 3 - count) + " · ИДИ В ОТКРЫТУЮ ДВЕРЬ"));
-        faceAsteroidRoute(worldState, node, player);
-        return true;
-      }
-
-      function collectAt(player) {
-        let collected = false;
-        worldState.coreMeshes.forEach((core) => {
-          if (core.taken || Math.abs(player.worldX - core.x) > 1.0 ||
-              Math.abs((player.worldY + 0.8) - core.y) > 1.5) return;
-          core.taken = true;
-          core.mesh.visible = false;
-          player.hp = Math.min(player.maxHp, player.hp + 1);
-          collected = true;
-        });
-        if (collected) updateHud("ЭНЕРГОЯДРО · СИСТЕМЫ ВОССТАНОВЛЕНЫ");
-        return collected;
-      }
-
-      function currentWeaponProfile(player) {
-        const type = String(player?.weaponType || weaponProgress.type || "pointer");
-        const tier = Math.max(1, Number(player?.weaponTier || weaponProgress.tier) || 1);
-        if (type === "pulse") return { cooldown: Math.max(360, 720 - tier * 45), damage: 2 + Math.floor((tier - 1) / 2), color: 0xffb960, range: 16, width: 0.07 };
-        if (type === "spectrum") return { cooldown: Math.max(190, 390 - tier * 30), damage: 1 + Math.floor(tier / 3), color: weaponPalette[weaponShotIndex % weaponPalette.length], range: 17, width: 0.055 };
-        return { cooldown: Math.max(75, 150 - tier * 14), damage: 1, color: 0x75eaff, range: 15, width: 0.045 };
-      }
-
-      function firePlayerWeapon(player, now) {
-        if (!player || !gameStarted || done || now < player.weaponReadyAt) return false;
-        const profile = currentWeaponProfile(player);
-        player.weaponReadyAt = now + profile.cooldown;
-        const start = new THREE.Vector3(player.worldX, player.worldY + 0.9, 0.92);
-        const end = start.clone().add(new THREE.Vector3(player.facing * profile.range, 0, 0));
-        let target = null;
-        let nearest = Infinity;
-        const playerNode = player.ringCurrent || worldState.cellPath?.current;
-        if (playerNode && !playerNode.large) {
-          (playerNode.mobs || []).forEach((mob) => {
-            if (!mob.alive || !mob.mesh) return;
-            const forwardDistance = (mob.mesh.position.x - player.worldX) * player.facing;
-            if (forwardDistance <= 0.2 || forwardDistance > profile.range) return;
-            mob.alive = false;
-            mob.mesh.visible = false;
-            mob.respawnAt = now + worldState.cellPath.respawnMs;
-          });
-        }
-        for (const boss of worldState.bosses) {
-          if (!boss.alive) continue;
-          const forwardDistance = (boss.x - player.worldX) * player.facing;
-          if (forwardDistance <= 0 || forwardDistance > profile.range) continue;
-          if (Math.abs(player.worldY - boss.y) > 4.4) continue;
-          if (forwardDistance < nearest) { target = boss; nearest = forwardDistance; }
-        }
-        if (target) end.set(target.x, target.y + 0.2, 0.94);
-        const beamDirection = end.clone().sub(start);
-        const beamLength = Math.max(0.01, beamDirection.length());
-        const beamRotation = new THREE.Quaternion().setFromUnitVectors(
-          new THREE.Vector3(0, 1, 0), beamDirection.clone().normalize()
-        );
-        const geometry = new THREE.CylinderGeometry(profile.width, profile.width, beamLength, 6, 1, true);
-        const material = new THREE.MeshBasicMaterial({
-          color: profile.color, transparent: true, opacity: 0.94, depthTest: false, depthWrite: false
-        });
-        const beam = new THREE.Mesh(geometry, material);
-        beam.position.copy(start).add(end).multiplyScalar(0.5);
-        beam.quaternion.copy(beamRotation);
-        beam.renderOrder = 999;
-        scene.add(beam);
-        const glowWidth = profile.width * (player.weaponType === "pointer" ? 2.2 : 3.2);
-        const glowGeometry = new THREE.CylinderGeometry(glowWidth, glowWidth, beamLength, 6, 1, true);
-        const glowMaterial = new THREE.MeshBasicMaterial({
-          color: profile.color, transparent: true, opacity: 0.23, depthTest: false, depthWrite: false
-        });
-        const glow = new THREE.Mesh(glowGeometry, glowMaterial);
-        glow.position.copy(beam.position);
-        glow.quaternion.copy(beamRotation);
-        glow.renderOrder = 998;
-        scene.add(glow);
-        weaponShots.push({ mesh: beam, life: 0.105, geometry, material, glow, glowGeometry, glowMaterial });
-
-        if (player.weaponType === "spectrum") weaponShotIndex += 1;
-        if (target && target.activated && now >= (Number(target.nextDamageAt) || 0)) {
-          target.nextDamageAt = now + Math.max(110, profile.cooldown * 0.7);
-          target.hp = Math.max(0, target.hp - profile.damage);
-          target.lastDamageAt = now;
-          if (target.hp <= 0) {
-            target.alive = false;
-            target.group.visible = false;
-            worldState.defeatedBosses = Math.min(3, worldState.defeatedBosses + 1);
-            worldState.barriers.forEach((barrier) => {
-              barrier.group.visible = worldState.defeatedBosses < barrier.unlockAfter;
-            });
-            updateHud(target.name + " · ОРУЖИЕ " + String(player.weaponType).toUpperCase());
-            if (worldState.defeatedBosses === 1 && !masterOfferedThisRun) {
-              masterOfferedThisRun = true;
-              window.setTimeout(() => offerWeaponChoice(false), 120);
-            }
-          } else {
-            updateHud("ПОПАДАНИЕ · " + target.name + " · " + target.hp + "/" + target.maxHp);
-          }
-        } else if (target && !target.activated) {
-          updateHud("АРЕНА ЕЩЁ НЕ ОТКРЫТА");
-        }
-        return true;
-      }
-
-      function updateWeaponShots(dt) {
-        for (let i = weaponShots.length - 1; i >= 0; i -= 1) {
-          const shot = weaponShots[i];
-          shot.life -= dt;
-          const opacity = Math.max(0, shot.life / 0.105);
-          shot.mesh.material.opacity = opacity;
-          shot.glow.material.opacity = opacity * 0.3;
-          if (shot.life > 0) continue;
-          scene.remove(shot.mesh);
-          scene.remove(shot.glow);
-          try { shot.geometry.dispose(); } catch (e) {}
-          try { shot.material.dispose(); } catch (e) {}
-          try { shot.glowGeometry.dispose(); } catch (e) {}
-          try { shot.glowMaterial.dispose(); } catch (e) {}
-          weaponShots.splice(i, 1);
-        }
-      }
-
-      function applyTeamWeapon(type, tier) {
-        const validType = ["pointer", "pulse", "spectrum"].includes(type) ? type : "pointer";
-        weaponProgress.type = validType;
-        weaponProgress.tier = Math.max(1, Math.min(5, Math.floor(Number(tier) || 1)));
-        players.forEach((player) => {
-          player.weaponType = weaponProgress.type;
-          player.weaponTier = weaponProgress.tier;
-          player.weaponReadyAt = 0;
-        });
-        const fireButton = root2d.querySelector('[data-ring-action="fire"]');
-        if (fireButton) {
-          const labels = window.BCMDialogue?.language === "en"
-            ? { pointer: "LASER", pulse: "PULSE", spectrum: "SPECTRUM" }
-            : { pointer: "ЛАЗЕР", pulse: "ИМПУЛЬС", spectrum: "СПЕКТР" };
-          fireButton.textContent = labels[validType];
-        }
-        const names = window.BCMDialogue?.language === "en"
-          ? { pointer: "Laser pointer", pulse: "Pulse beam", spectrum: "Spectrum beam" }
-          : { pointer: "Лазер-указка", pulse: "Импульсный луч", spectrum: "Спектральный луч" };
-        updateHud("ОРУЖИЕ · " + names[validType] + " · T" + weaponProgress.tier);
-      }
-
-      function offerWeaponChoice(upgradeTest) {
-        const lang = window.BCMDialogue?.language || "ru";
-        const message = upgradeTest
-          ? (lang === "en" ? "A stronger weapon test is ready. Upgrade your current weapon or keep the proven setting." : "Мастер подготовил усиленный тест. Улучшить оружие или оставить проверенный вариант?")
-          : (lang === "en" ? "Choose a main weapon. Each option has its own firing rhythm and beam colour." : "Выбери основное оружие. У каждого свой ритм выстрела и цвет луча.");
-        const choices = upgradeTest
-          ? [
-              { label: lang === "en" ? "TEST UPGRADE" : "ПРОБНЫЙ АПГРЕЙД", onSelect: () => {
-                applyTeamWeapon(weaponProgress.type || "pointer", (weaponProgress.tier || 1) + 1);
-                weaponProgress.pendingUpgrade = false;
-                weaponProgress.lastUpgradePromptRun = weaponProgress.completedRuns;
-                weaponProgress.nextUpgradeAt = weaponProgress.completedRuns + 2;
-              } },
-              { label: lang === "en" ? "KEEP CURRENT" : "ОСТАВИТЬ", onSelect: () => {
-                weaponProgress.pendingUpgrade = false;
-                weaponProgress.lastUpgradePromptRun = weaponProgress.completedRuns;
-                weaponProgress.nextUpgradeAt = weaponProgress.completedRuns + 2;
-              } }
-            ]
-          : [
-              { label: lang === "en" ? "Laser pointer · fast" : "Лазер-указка · быстро", onSelect: () => applyTeamWeapon("pointer", 1) },
-              { label: lang === "en" ? "Pulse · heavy" : "Импульс · мощно", onSelect: () => applyTeamWeapon("pulse", 1) },
-              { label: lang === "en" ? "Spectrum · rainbow" : "Спектр · радуга", onSelect: () => applyTeamWeapon("spectrum", 1) }
-            ];
-        window.BCMDialogue?.showOperator(lang === "en" ? "WEAPON MASTER" : "МАСТЕР ОРУЖИЯ", message, choices);
-      }
-
-      function activateBossWeakpoint(player) {
-        const now = performance.now();
-        const boss = worldState.bosses.find((item) =>
-          item.alive && item.activated && Math.abs(player.worldX - item.x) < 5.8 &&
-          Math.abs(player.worldY - item.y) < 4.5
-        );
-        if (!boss) {
-          updateHud("ПОДОЙДИ К АРЕНЕ И НАЖМИ АКТИВАЦИЮ");
-          return false;
-        }
-        if (now < boss.nextDamageAt) return false;
-        boss.nextDamageAt = now + 620;
-        boss.hp = Math.max(0, boss.hp - 1);
-        boss.lastDamageAt = now;
-        if (boss.hp <= 0) {
-          boss.alive = false;
-          boss.group.visible = false;
-          worldState.defeatedBosses = Math.min(3, worldState.defeatedBosses + 1);
-          worldState.barriers.forEach((barrier) => {
-            barrier.group.visible = worldState.defeatedBosses < barrier.unlockAfter;
-          });
-          updateHud(boss.name + " · АРЕНА ОЧИЩЕНА");
-          if (worldState.defeatedBosses === 1 && !masterOfferedThisRun) {
-            masterOfferedThisRun = true;
-            window.setTimeout(() => offerWeaponChoice(false), 120);
-          }
-        } else {
-          updateHud("ТОЧКА БОССА ОТКЛИКНУЛАСЬ · " + boss.hp + " / " + boss.maxHp);
-        }
-        return true;
-      }
-
-      function triggerAction(index, action) {
-        const player = players[index];
-        if (!player || !gameStarted || done) return false;
-        const now = performance.now();
-        if (action === "floor") {
-          const path = worldState.cellPath;
-          const node = player.ringCurrent || path?.current;
-          if (!path || !node || node.large) return false;
-          const routeStep = path.routeStep;
-          const preferred = player.ringFloorDirection ||
-            ((routeStep === "yp" || routeStep === "yn") ? routeStep : "yp");
-          const nextDir = [preferred, path.opposite[preferred]].find((dir) => path.neighbor(node, dir));
-          if (!nextDir) {
-            updateHud(window.BCMDialogue?.language === "en"
-              ? "NO FLOOR CONNECTION HERE · FIND A GLOWING HATCH"
-              : "ЗДЕСЬ НЕТ ПЕРЕХОДА МЕЖДУ ЭТАЖАМИ · ИЩИ СВЕТЯЩИЙСЯ ЛЮК");
-            return true;
-          }
-          const nextNode = path.neighbor(node, nextDir);
-          player.ringFloorDirection = path.opposite[nextDir] || "yp";
-          placeParty(enterRingCell(worldState, nextNode, null, player), player);
-          return true;
-        }
-        if (action === "activate") {
-          const path = worldState.cellPath;
-          const node = player.ringCurrent || path?.current;
-          if (node && node.large && path) {
-            const dirs = ["xp", "xn", "zp", "zn", "yp", "yn"].filter((dir) => path.neighbor(node, dir));
-            const other = dirs.map((dir) => path.neighbor(node, dir)).find((next) => next && next !== player.ringReturnNode);
-            const leave = other || (dirs[0] ? path.neighbor(node, dirs[0]) : null);
-            if (leave) {
-              placeParty(enterRingCell(worldState, leave, "right", player), player);
-              return true;
-            }
-          }
-          if (node && !node.large) {
-            const step = path && path.routeStep;
-            const gateLocked = !!(node.gate && !node.gateCleared && (node.mobs || []).some((mob) => mob.alive));
-            if (path && step && path.neighbor(node, step) && !gateLocked) {
-              const fromRight = step === "xn" || step === "zn";
-              placeParty(enterRingCell(worldState, path.neighbor(node, step), fromRight ? "right" : "left", player), player);
-              return true;
-            }
-            if (gateLocked) {
-              updateHud(window.BCMDialogue?.language === "en"
-                ? "A BOSS GUARDS THIS PASSAGE · FIRE THE LASER"
-                : "БОСС СТЕРЕЖЁТ ПРОХОД · СТРЕЛЯЙ ЛАЗЕРОМ");
-              return true;
-            }
-            player.ringTurnQueued = true;
-            return true;
-          }
-          return activateBossWeakpoint(player);
-        }
-        if (action === "dash" && now >= player.dashReadyAt) {
-          player.dashUntil = now + 210;
-          player.dashReadyAt = now + 850;
-          player.invulnerableUntil = Math.max(player.invulnerableUntil, now + 210);
-          return true;
-        }
-        return false;
-      }
-
-      function keyboardMove(event) {
-        if (done) return;
-        const down = event.type === "keydown";
-        if (down && event.code === "Escape") {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          finishRingPlatformer(maze, false);
-          return;
-        }
-        if (!gameStarted) {
-          const previousFocus = event.code === "ArrowLeft" || event.code === "KeyA" || event.code === "Tab" && event.shiftKey;
-          const nextFocus = event.code === "ArrowRight" || event.code === "KeyD" || event.code === "Tab" && !event.shiftKey;
-          const confirm = event.code === "KeyE" || event.code === "Enter" || event.code === "NumpadEnter" || event.code === "Space";
-          if (previousFocus || nextFocus || confirm) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            if (!down || event.repeat) return;
-            if (previousFocus) focusModeMenu(menuFocusIndex - 1);
-            else if (nextFocus) focusModeMenu(menuFocusIndex + 1);
-            else confirmModeMenu();
-          }
-          return;
-        }
-        const p1 = {
-          ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
-          Space: "jump", ArrowUp: "jump", KeyW: "jump"
-        };
-        const p2 = { KeyJ: "left", KeyL: "right", KeyP: "jump" };
-        let index = 0;
-        if (event.code === "KeyQ" || (mode === "multi" && event.code === "KeyK")) {
-          index = event.code === "KeyK" ? 1 : 0;
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          keyboardInputs[index].fire = down;
-          return;
-        }
-        let action = p1[event.code] || null;
-        if (!action && mode === "multi") {
-          action = p2[event.code] || null;
-          if (action) index = 1;
-        }
-        const p1Activate = event.code === "KeyE";
-        const p1Floor = event.code === "KeyR";
-        const p1Dash = event.code === "ShiftLeft" || event.code === "ShiftRight" || event.code === "KeyC";
-        const p2Activate = event.code === "KeyO";
-        const p2Floor = event.code === "KeyI";
-        const p2Dash = event.code === "KeyU";
-        if (mode === "multi" && (p2Activate || p2Floor || p2Dash)) index = 1;
-        if (p1Floor || p2Floor) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          if (down && !event.repeat) triggerAction(index, "floor");
-          return;
-        }
-        if (p1Activate || p2Activate) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          if (down && !event.repeat) triggerAction(index, "activate");
-          return;
-        }
-        if (p1Dash || p2Dash) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          if (down && !event.repeat) triggerAction(index, "dash");
-          return;
-        }
-        if (!action || index >= (mode === "multi" ? 2 : 1)) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        keyboardInputs[index][action] = down;
-      }
-
-      function pollGamepads() {
-        if (done || !navigator.getGamepads) return;
-        if (!gameStarted) {
-          pollModeMenuGamepad();
-          return;
-        }
-        const connected = [...navigator.getGamepads()].filter((pad) => pad && pad.connected);
-        const assignment = mode === "multi"
-          ? (connected.length > 1 ? [connected[0], connected[1]] : [null, connected[0] || null])
-          : [connected[0] || null];
-        for (let i = 0; i < 2; i += 1) {
-          const pad = assignment[i];
-          const statePad = padInputs[i] = {};
-          if (!pad || !players[i]) continue;
-          const axisX = Number(pad.axes?.[0] || 0);
-          const axisY = Number(pad.axes?.[1] || 0);
-          const button = (n) => !!(pad.buttons && pad.buttons[n] && pad.buttons[n].pressed);
-          statePad.left = !!(button(14) || axisX < -0.42);
-          statePad.right = !!(button(15) || axisX > 0.42);
-          statePad.jump = !!(button(0) || button(12) || axisY < -0.68);
-          statePad.dash = !!button(1);
-          statePad.activate = !!button(2);
-          statePad.fire = !!button(3);
-          statePad.floor = !!button(4);
-          if (statePad.activate && !previousPad[i].activate) triggerAction(i, "activate");
-          if (statePad.dash && !previousPad[i].dash) triggerAction(i, "dash");
-          if (statePad.floor && !previousPad[i].floor) triggerAction(i, "floor");
-          previousPad[i] = { activate: statePad.activate, dash: statePad.dash, floor: statePad.floor };
-        }
-      }
-
-      function damagePlayer(player, now) {
-        if (now < player.invulnerableUntil) return;
-        player.hp -= 1;
-        player.invulnerableUntil = now + 1000;
-        if (player.hp <= 0) {
-          player.hp = player.maxHp;
-          player.worldX = player.checkpointX;
-          player.worldY = 0;
-          player.vy = 0;
-          player.grounded = true;
-          player.supportPlatform = null;
-          player.invulnerableUntil = now + 1500;
-          updateHud(player.name + " · ВОЗВРАТ НА КОНТРОЛЬНУЮ ТОЧКУ");
-        } else {
-          updateHud(player.name + " · ПОВРЕЖДЕНИЕ " + player.hp + " HP");
-        }
-      }
-
-      function updateCellMobs(dt, now) {
-        const path = worldState.cellPath;
-        if (!path) return;
-        const activeNodes = new Set(players.map((player) => player.ringCurrent || path.current).filter((node) => node && !node.large));
-        if (!activeNodes.size && path.current && !path.current.large) activeNodes.add(path.current);
-        activeNodes.forEach((node) => {
-          if (node.astral) {
-            const tex = path.textures[Math.abs(node.wallAsset || 0) % path.textures.length];
-            if (tex) tex.rotation = (node.wallTurn || 0) * (Math.PI / 2) + now * 0.0004;
-          }
-          (node.mobs || []).forEach((mob) => {
-            if (!mob.mesh) return;
-            if (!mob.alive) {
-              mob.mesh.visible = false;
-              if (node.gate) return;
-              if (now >= mob.respawnAt) mob.alive = true;
-              else return;
-            }
-            const limit = node.gate ? 3.05 : 2.15;
-            mob.offset += mob.dir * (node.astral ? 2.4 : 1.7) * dt;
-            if (mob.offset > limit || mob.offset < -limit) mob.dir *= -1;
-            mob.offset = Math.max(-limit, Math.min(limit, mob.offset));
-            mob.mesh.position.set(path.homeX + mob.offset, node.astral ? 1.2 : 0.55, 0.45);
-            mob.mesh.visible = true;
-            const hit = players.find((player) => (player.ringCurrent || path.current) === node &&
-              Math.abs(player.worldX - mob.mesh.position.x) < 0.62 && player.worldY < 1.35);
-            if (hit) damagePlayer(hit, now);
-          });
-          if (node.gate && !(node.mobs || []).some((mob) => mob.alive)) node.gateCleared = true;
-        });
-      }
-
-      function updateBosses(dt, now) {
-        const living = players.filter(Boolean);
-        worldState.bosses.forEach((boss) => {
-          if (!boss.alive) return;
-          const ring = boss.group.children[3];
-          if (ring) ring.rotation.z += dt * 0.8;
-          const target = living.reduce((best, player) =>
-            !best || Math.abs(player.worldX - boss.x) < Math.abs(best.worldX - boss.x) ? player : best, null);
-          if (!target || Math.abs(target.worldX - boss.x) > 14) return;
-          if (!boss.activated) {
-            boss.activated = true;
-            boss.nextAttackAt = now + 900;
-            boss.nextDamageAt = 0;
-            updateHud("АРЕНА ОТКРЫТА · " + boss.name);
-          }
-          if (now < boss.nextAttackAt) return;
-          boss.nextAttackAt = now + Math.max(1350, 2350 - boss.zone * 220);
-          const direction = target.worldX < boss.x ? -1 : 1;
-          const startX = boss.x + direction * 2.2;
-          const mesh = new THREE.Mesh(worldState.shockwaveGeometry, worldState.shockwaveMaterial);
-          mesh.position.set(startX, 0.95, 0.78);
-          mesh.scale.setScalar(0.78);
-          worldState.group.add(mesh);
-          worldState.shockwaves.push({ mesh, x: startX, direction, age: 0 });
-        });
-      }
-
-      function updatePlayers(dt) {
-        if (worldState.cellPath && worldState.cellPath.pendingReturn) {
-          worldState.cellPath.pendingReturn = false;
-          finishRingPlatformer(maze, true);
-          return;
-        }
-        pollGamepads();
-        const now = performance.now();
-        for (const player of players) {
-          const input = getInput(player);
-          const direction = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-          if (direction) { player.facing = direction; player.moves += dt; }
-          if (input.fire) firePlayerWeapon(player, now);
-          const dashing = now < player.dashUntil, previousX = player.worldX;
-          if (dashing) player.worldX += player.facing * 12.5 * dt;
-          else player.worldX += direction * 7.2 * dt;
-          const path = worldState.cellPath;
-          const playerNode = player.ringCurrent || path?.current;
-          const playerInLarge = playerNode ? !!playerNode.large : worldState.inLargeCell;
-          if (playerInLarge) {
-            if (direction < 0 && previousX <= -48.15 && path && player.ringReturnNode) {
-              placeParty(enterRingCell(worldState, player.ringReturnNode, "right", player), player);
-              continue;
-            }
-            player.worldX = Math.max(-49, Math.min(worldState.exitX + 1.5, player.worldX));
-          } else if (path && playerNode) {
-            const node = playerNode;
-            const horizontalDirs = ["xp", "xn", "zp", "zn"];
-            const step = path.routeStep;
-            const progressDir = (step && horizontalDirs.includes(step) && path.neighbor(node, step))
-              ? step
-              : (player.ringHeading || path.heading);
-            if (progressDir !== (player.ringHeading || path.heading) && step && horizontalDirs.includes(step)) {
-              player.ringHeading = progressDir;
-              if (player.index === 0) path.heading = progressDir;
-            }
-            const heading = player.ringHeading || path.heading;
-            const gateLocked = !!(node.gate && !node.gateCleared && (node.mobs || []).some((mob) => mob.alive));
-            if (player.worldX > path.homeX + path.half - 0.4) {
-              const forward = (step && horizontalDirs.includes(step)) ? step : heading;
-              const nextNode = !gateLocked || forward !== step ? path.neighbor(node, forward) : null;
-              if (gateLocked && forward === step) {
-                player.worldX = path.homeX + path.half - 0.55;
-                updateHud(window.BCMDialogue?.language === "en"
-                  ? "A BOSS GUARDS THIS PASSAGE · FIRE THE LASER"
-                  : "БОСС СТЕРЕЖЁТ ПРОХОД · СТРЕЛЯЙ ЛАЗЕРОМ");
-              } else if (nextNode) {
-                placeParty(enterRingCell(worldState, nextNode, "left", player), player);
-                continue;
-              }
-            }
-            if (player.worldX < path.homeX - path.half + 0.4) {
-              const nextNode = path.neighbor(node, path.opposite[heading]);
-              if (nextNode) {
-                placeParty(enterRingCell(worldState, nextNode, "right", player), player);
-                continue;
-              }
-            }
-            player.worldX = Math.max(path.homeX - path.half + 0.35, Math.min(path.homeX + path.half - 0.35, player.worldX));
-            if (player.ringTurnQueued) {
-              player.ringTurnQueued = false;
-              const activeHeading = player.ringHeading || path.heading;
-              if ((step === "yp" || step === "yn") && path.neighbor(node, step) && !gateLocked) {
-                placeParty(enterRingCell(worldState, path.neighbor(node, step), null, player), player);
-                continue;
-              }
-              if (step && horizontalDirs.includes(step) && path.neighbor(node, step) && !gateLocked) {
-                const fromRight = step === "xn" || step === "zn";
-                placeParty(enterRingCell(worldState, path.neighbor(node, step), fromRight ? "right" : "left", player), player);
-                continue;
-              }
-              const routeDirection = path.nextDirectionTowardLarge(node);
-              const pendingCrystals = (maze.crystals || []).some((crystal) => crystal && !crystal.taken);
-              if (!pendingCrystals && routeDirection && horizontalDirs.includes(routeDirection) && path.neighbor(node, routeDirection)) {
-                const fromRight = routeDirection === "xn" || routeDirection === "zn";
-                placeParty(enterRingCell(worldState, path.neighbor(node, routeDirection), fromRight ? "right" : "left", player), player);
-                continue;
-              }
-              const openH = horizontalDirs.filter((dir) => path.neighbor(node, dir));
-              const idx = Math.max(0, openH.indexOf(activeHeading));
-              const turn = openH.length > 1 ? openH[(idx + 1) % openH.length] : null;
-              if (turn && turn !== activeHeading) {
-                player.ringHeading = turn;
-                if (player.index === 0) path.heading = turn;
-                const goal = typeof path.objectiveNode === "function" ? path.objectiveNode(node) : null;
-                path.routeStep = goal && typeof path.nextDirectionToward === "function"
-                  ? path.nextDirectionToward(node, goal) : path.routeStep;
-                applyRingCellLook(worldState, node, player.ringHeading || path.heading);
-              } else {
-                updateHud("ТУТ НЕТ БОКОВОГО ПРОХОДА · ИЩИ СВЕЧЕНИЕ ПОРТАЛА");
-              }
-            }
-          } else player.worldX = Math.max(-49, Math.min(worldState.exitX + 1.5, player.worldX));
-          worldState.barriers.forEach((barrier) => {
-            if (worldState.defeatedBosses < barrier.unlockAfter && previousX <= barrier.x + 0.12 && player.worldX > barrier.x - 0.72) player.worldX = barrier.x - 0.72;
-          });
-          const previousY = player.worldY;
-          const astralNode = player.ringCurrent || worldState.cellPath?.current;
-          const astral = !!(astralNode && astralNode.astral && !playerInLarge);
-          const astralMode = astral ? astralNode.astralMode : "normal";
-          let gravity = 21, jumpVelocity = 8.8;
-          if (astralMode === "drift") { gravity = 6.0; jumpVelocity = 7.8; }
-          else if (astralMode === "flux") { gravity = 8.0 + Math.sin(now * 0.0018 + (astralNode.astralPhase || 0)) * 1.8; jumpVelocity = 8.8; }
-          else if (astralMode === "dense") { gravity = 14.5; jumpVelocity = 10.2; }
-          const jumpPressed = input.jump && !player.wasJumpDown && player.grounded;
-          if (jumpPressed) { player.vy = jumpVelocity; player.grounded = false; player.supportPlatform = null; }
-          player.wasJumpDown = input.jump;
-          player.vy -= gravity * dt;
-          player.worldY += player.vy * dt;
-          if (player.vy <= 0) {
-            const landing = worldState.platforms.filter((platform) =>
-              player.worldX >= platform.minX && player.worldX <= platform.maxX &&
-              previousY >= platform.y && player.worldY <= platform.y
-            ).sort((a,b)=>b.y-a.y)[0];
-            if (landing) {
-              player.worldY = landing.y; player.vy = 0; player.grounded = true; player.supportPlatform = landing;
-              if (landing.y === 0) player.checkpointX = playerInLarge ? worldState.spawnX : (path ? path.homeX : (player.worldX < -2 ? -43 : (player.worldX < 36 ? 3 : 40)));
-            } else player.grounded = false;
-          }
-          if (player.worldY < -7) {
-            player.worldY = 0; player.vy = 0; player.grounded = true; player.supportPlatform = null;
-            player.worldX = player.checkpointX; damagePlayer(player, now);
-          }
-          if (player.grounded && player.supportPlatform && player.supportPlatform.y > 0 &&
-              (player.worldX < player.supportPlatform.minX || player.worldX > player.supportPlatform.maxX)) {
-            player.grounded = false; player.vy = -0.2; player.supportPlatform = null;
-          }
-          collectAt(player); collectHydrogenAt(player); collectRouteCrystal(player);
-          const blinking = now < player.invulnerableUntil && Math.floor(now / 90) % 2 === 0;
-          if (player.sprite) player.sprite.visible = !blinking;
-          updatePlayerSprite(player, dt);
-        }
-        worldState.shockwaves = worldState.shockwaves.filter((wave) => {
-          wave.age += dt; wave.x += wave.direction * 8.5 * dt; wave.mesh.position.x = wave.x;
-          wave.mesh.scale.setScalar(0.72 + Math.min(0.45, wave.age * 0.22));
-          const hitPlayer = players.find((player) => Math.abs(player.worldX - wave.x) < 1.0 && player.worldY < 1.15);
-          if (hitPlayer) { damagePlayer(hitPlayer, now); wave.mesh.parent?.remove(wave.mesh); return false; }
-          if (wave.x < -53 || wave.x > worldState.exitX + 4) { wave.mesh.parent?.remove(wave.mesh); return false; }
-          return true;
-        });
-        updateCellMobs(dt, now); updateBosses(dt, now);
-        worldState.coreMeshes.forEach((core, index) => { if (!core.taken) core.mesh.rotation.y += dt * (1 + index * 0.2); });
-        worldState.exitMarker.rotation.z += dt * 0.42;
-        if (worldState.defeatedBosses >= 3 && players.some((player) =>
-          (player.ringCurrent ? player.ringCurrent.large : worldState.inLargeCell) && player.worldX >= worldState.exitX - 1.3
-        )) { finishRingPlatformer(maze, true); return; }
-        updateSplitState(); updateHud();
-      }
-
-      function updateSplitState() {
-        const path = worldState.cellPath;
-        if (players[0] && players[0].ringCurrent && path) {
-          path.current = players[0].ringCurrent;
-          path.heading = players[0].ringHeading || path.heading;
-          path.returnNode = players[0].ringReturnNode || null;
-          worldState.inLargeCell = !!players[0].ringCurrent.large;
-        }
-        if (mode !== "multi" || players.length < 2) {
-          splitActive = false;
-          splitDivider.hidden = true;
-          return;
-        }
-        const p1 = players[0], p2 = players[1];
-        const dx = Math.abs(p1.worldX - p2.worldX), dy = Math.abs(p1.worldY - p2.worldY);
-        const haveSeparateCells = !!(p1.ringCurrent && p2.ringCurrent && p1.ringCurrent !== p2.ringCurrent);
-        if (haveSeparateCells) splitActive = true;
-        else if (p1.ringCurrent && p2.ringCurrent && !p1.ringCurrent.large && !p2.ringCurrent.large) {
-          if (!splitActive && (dx > 4 || dy > 3)) splitActive = true;
-          else if (splitActive && dx < 2.5 && dy < 1.5) splitActive = false;
-        } else {
-          if (!splitActive && (dx > 20 || dy > 7)) splitActive = true;
-          else if (splitActive && dx < 14 && dy < 4.5) splitActive = false;
-        }
-        splitDivider.hidden = !splitActive;
-        splitDivider.style.border = "0";
-        splitDivider.style.borderLeft = "0";
-        splitDivider.style.background = splitActive
-          ? "linear-gradient(to bottom, transparent calc(50% - 1px), rgba(115,203,225,.82) calc(50% - 1px), rgba(115,203,225,.82) calc(50% + 1px), transparent calc(50% + 1px))"
-          : "transparent";
-      }
-
-      function configureCamera(camera, viewport, center) {
-        const aspect = Math.max(0.3, viewport.w / Math.max(1, viewport.h));
-        const halfHeight = viewport.h > viewport.w ? 7.1 : 5.4;
-        // The painted zone backgrounds drift more slowly than the action plane.
-        // Apply per view so local split-screen cameras each get the same parallax illusion.
-        const worldState = state.ringRenderState && state.ringRenderState.worldState;
-        if (worldState && Array.isArray(worldState.parallaxPanels)) {
-          worldState.parallaxPanels.forEach((layer) => {
-            layer.mesh.position.x = layer.baseX + center.x * (1 - layer.factor);
-          });
-        }
-        camera.left = -halfHeight * aspect;
-        camera.right = halfHeight * aspect;
-        camera.top = halfHeight;
-        camera.bottom = -halfHeight;
-        camera.near = 0.1;
-        camera.far = 500;
-        camera.updateProjectionMatrix();
-        camera.up.set(0, 1, 0);
-        camera.position.set(center.x, center.y + 0.65, 42);
-        camera.lookAt(center.x, center.y + 0.65, 0);
-      }
-
-      function cameraTargetFor(player) {
-        return { x: player.worldX, y: player.worldY + 2.2, z: 0 };
-      }
-
-      function renderRingViews(frameContext) {
-        if (!state.ringPlatformer || !state.ringRenderState || done) return false;
-        const renderer = frameContext && frameContext.renderer;
-        const activeScene = frameContext && frameContext.scene;
-        if (!renderer || !activeScene) return false;
-        const canvasEl = renderer.domElement;
-        const viewW = Math.max(1, (canvasEl && canvasEl.clientWidth) || root.clientWidth || 1);
-        const viewH = Math.max(1, (canvasEl && canvasEl.clientHeight) || root.clientHeight || 1);
-        renderer.setScissorTest(false);
-        renderer.setViewport(0, 0, viewW, viewH);
-        if (!players.length) {
-          configureCamera(cameraOne, { w: viewW, h: viewH }, cameraFocus);
-          renderer.render(activeScene, cameraOne);
-          return true;
-        }
-        const oldAutoClear = renderer.autoClear;
-        renderer.autoClear = false;
-        renderer.setScissorTest(true);
-        const landscape = viewW >= viewH;
-        let views;
-        if (splitActive && mode === "multi" && players.length > 1) {
-          // P1/pilot always owns the upper horizontal half; P2's lower view is
-          // independent so players can explore different zones comfortably.
-          const half = Math.floor(viewH / 2);
-          views = [
-            { x: 0, y: half, w: viewW, h: viewH - half, player: players[0], camera: cameraOne },
-            { x: 0, y: 0, w: viewW, h: half, player: players[1], camera: cameraTwo }
-          ];
-        } else {
-          let target = cameraTargetFor(players[0]);
-          if (mode === "multi" && players[1]) {
-            const other = cameraTargetFor(players[1]);
-            target = {
-              x: (target.x + other.x) * 0.5,
-              y: (target.y + other.y) * 0.5,
-              z: 0
-            };
-          }
-          views = [{ x: 0, y: 0, w: viewW, h: viewH, player: players[0], camera: cameraOne, target }];
-        }
-
-        for (const view of views) {
-          const target = view.target || cameraTargetFor(view.player);
-          const previousSpriteVisibility = players.map((player) => player.sprite ? player.sprite.visible : null);
-          if (worldState.cellPath && view.player?.ringCurrent) {
-            applyRingCellLook(worldState, view.player.ringCurrent, view.player.ringHeading);
-            players.forEach((player) => {
-              if (player.sprite && player.ringCurrent !== view.player.ringCurrent) player.sprite.visible = false;
-            });
-          }
-          configureCamera(view.camera, view, target);
-          renderer.setViewport(view.x, view.y, view.w, view.h);
-          renderer.setScissor(view.x, view.y, view.w, view.h);
-          renderer.clear(true, true, true);
-          renderer.render(activeScene, view.camera);
-          players.forEach((player, index) => {
-            if (player.sprite && previousSpriteVisibility[index] !== null) player.sprite.visible = previousSpriteVisibility[index];
-          });
-        }
-        renderer.setScissorTest(false);
-        renderer.setViewport(0, 0, viewW, viewH);
-        renderer.autoClear = oldAutoClear;
-        return true;
-      }
-
-      function drawMiniMap() {
-        if (done || !g) return;
-        g.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-        g.clearRect(0, 0, mapWidth, mapHeight);
-        const bg = g.createLinearGradient(0, 0, mapWidth, mapHeight);
-        bg.addColorStop(0, "#081826");
-        bg.addColorStop(1, "#02070d");
-        g.fillStyle = bg;
-        g.fillRect(0, 0, mapWidth, mapHeight);
-        const path = worldState.cellPath;
-        if (path && path.current) {
-          const pad = 8;
-          const cellW = (mapWidth - pad * 2) / Math.max(1, path.nx);
-          const cellH = (mapHeight - 16) / Math.max(1, path.nz);
-          const layer = path.current.y;
-          for (let z = 0; z < path.nz; z += 1) {
-            for (let x = 0; x < path.nx; x += 1) {
-              const node = path.nodes.get(path.keyOf(x, layer, z));
-              if (!node) continue;
-              const px = pad + x * cellW;
-              const py = 8 + z * cellH;
-              const linked = node.open.xp || node.open.xn || node.open.zp || node.open.zn || node.open.yp || node.open.yn;
-              const anomalyFill = {
-                drift: "#2a2047",
-                flux: "#123d4a",
-                dense: "#362247"
-              }[node.astralMode] || "#2a1844";
-              g.fillStyle = node.large ? "#4a3b14" : node.astral ? anomalyFill : (linked ? "#143246" : "#0c1a24");
-              g.fillRect(px + 1, py + 1, Math.max(1, cellW - 2), Math.max(1, cellH - 2));
-              if (node.astral) {
-                const glyph = ({ drift: "≈", flux: "↕", dense: "◆" }[node.astralMode]) || "·";
-                g.fillStyle = "#dfe5ff";
-                g.font = "bold 9px system-ui";
-                g.textAlign = "center";
-                g.textBaseline = "middle";
-                g.fillText(glyph, px + cellW * 0.5, py + cellH * 0.5);
-              }
-              if (node === path.current) {
-                g.strokeStyle = "#f4fbff";
-                g.strokeRect(px + 0.5, py + 0.5, Math.max(1, cellW - 1), Math.max(1, cellH - 1));
-              }
-              const mark = (maze.crystals || []).find((crystal) =>
-                crystal.cell && crystal.cell.x === x && crystal.cell.y === layer && crystal.cell.z === z &&
-                (crystal.scouted || crystal.taken));
-              if (mark) {
-                g.fillStyle = mark.taken ? "#8ef6d8" : "#5ce1ff";
-                g.fillRect(px + cellW * 0.32, py + cellH * 0.32, Math.max(2, cellW * 0.34), Math.max(2, cellH * 0.34));
-              }
-              const mission = window.BCMWorldMission || {};
-              const hydrogen = maze.hydrogen;
-              if (hydrogen && hydrogen.unlocked && !mission.hydrogenCollected &&
-                  hydrogen.cell.x === x && hydrogen.cell.y === layer && hydrogen.cell.z === z) {
-                g.fillStyle = "#9cffe9";
-                g.font = "bold 10px system-ui";
-                g.textAlign = "center";
-                g.textBaseline = "middle";
-                g.fillText("H", px + cellW * 0.5, py + cellH * 0.5);
-              }
-            }
-          }
-          return;
-        }
-        const x1 = 9, x2 = mapWidth - 9, y = Math.max(20, mapHeight * 0.52);
-        const trackW = Math.max(1, x2 - x1);
-        const zones = [
-          { a: -50, b: -2, c: "#194359" },
-          { a: -2, b: 36, c: "#1f4c4a" },
-          { a: 36, b: 84, c: "#3c2852" }
-        ];
-        zones.forEach((zone) => {
-          const left = x1 + (zone.a + 50) / 134 * trackW;
-          const right = x1 + (zone.b + 50) / 134 * trackW;
-          g.fillStyle = zone.c;
-          g.fillRect(left, y - 5, right - left, 10);
-          g.strokeStyle = "rgba(191,226,239,.26)";
-          g.strokeRect(left, y - 5, right - left, 10);
-        });
-        worldState.bosses.forEach((boss, index) => {
-          const x = x1 + (boss.x + 50) / 134 * trackW;
-          g.fillStyle = boss.alive ? "#ffba75" : "#67e6cf";
-          g.beginPath();
-          g.arc(x, y, boss.alive ? 4.3 : 3.2, 0, Math.PI * 2);
-          g.fill();
-          g.fillStyle = "#d1e7ef";
-          g.font = "9px system-ui";
-          g.textAlign = "center";
-          g.fillText(String(index + 1), x, y - 10);
-        });
-        players.forEach((player) => {
-          const x = x1 + (player.worldX + 50) / 134 * trackW;
-          g.fillStyle = playerColors[player.index];
-          g.shadowColor = playerColors[player.index];
-          g.shadowBlur = 6;
-          g.beginPath();
-          g.arc(x, y + (player.index ? 4 : -4), 3, 0, Math.PI * 2);
-          g.fill();
-          g.shadowBlur = 0;
-        });
-        g.fillStyle = "#b8d2de";
-        g.font = "9px system-ui";
-        g.textAlign = "left";
-        g.textBaseline = "top";
-        // Progress is shown by the strip and markers; avoid tiny permanent caption text.
-      }
-
-      function startMode(nextMode) {
-        if (done || gameStarted) return;
-        mode = nextMode === "multi" ? "multi" : "single";
-        gameStarted = true;
-        menu.hidden = true;
-        menu.style.display = "none";
-        const home = worldState.cellPath
-          ? enterRingCell(worldState, worldState.cellPath.current, null)
-          : worldState.spawnX;
-        const spawn1 = { x: home, y: 0 };
-        const spawn2 = mode === "multi" ? { x: home - 1.4, y: 0 } : null;
-        players = [createPlayer(0, spawn1)];
-        if (spawn2) players.push(createPlayer(1, spawn2));
-        updateSplitState();
-        updateHud(mode === "multi" ? "MULTI" : "SINGLE");
-        statusEl.style.display = "";
-        floorEl.style.display = "";
-        countEl.style.display = "none";
-        window.BCMDialogue?.showControls("ring");
-        if (Number(weaponProgress.completedRuns) >= Number(weaponProgress.nextUpgradeAt || 2) &&
-            weaponProgress.pendingUpgrade &&
-            Number(weaponProgress.lastUpgradePromptRun) !== Number(weaponProgress.completedRuns)) {
-          window.setTimeout(() => offerWeaponChoice(true), 250);
-        }
-        resize2d();
-        root2d.focus({ preventScroll: true });
-      }
-
-      function updateViewportSize() {
-        width = Math.max(1, root.clientWidth);
-        height = Math.max(1, root.clientHeight);
-        cameraOne.aspect = width / height;
-        cameraTwo.aspect = width / height;
-        updateSplitState();
-      }
-
-      function frame(now) {
-        if (done) return;
-        try {
-          const dt = frameStamp ? Math.min(0.05, Math.max(0.001, (now - frameStamp) / 1000)) : 1 / 60;
-          frameStamp = now;
-          updatePlayers(dt);
-          updateWeaponShots(dt);
-          if (!done) {
-            updateSplitState();
-            drawMiniMap();
-          }
-        } catch (error) {
-          try { console.error("Mini-Sim Ring maze frame failed:", error); } catch (e) {}
-        }
-        if (!done) raf = requestAnimationFrame(frame);
-      }
-
-      function setActionFromPointer(button, action, down, event) {
-        const index = Number(button.getAttribute("data-ring-player") || 0);
-        if (!players[index]) return;
-        if (oneShotActions.has(action)) {
-          if (down) triggerAction(index, action);
-          return;
-        }
-        touchInputs[index][action] = down;
-        if (down && event && button.setPointerCapture) {
-          try { button.setPointerCapture(event.pointerId); } catch (e) {}
-        }
-      }
-
-      root2d.querySelectorAll("[data-ring-action]").forEach((button) => {
-        const action = button.getAttribute("data-ring-action");
-        button.style.cssText += ";pointer-events:auto;border:1px solid #426779;border-radius:10px;background:rgba(16,35,45,.96);color:#e8fbff;font-weight:900;touch-action:none";
-        button.addEventListener("pointerdown", (event) => {
-          event.preventDefault();
-          setActionFromPointer(button, action, true, event);
-        });
-        const stop = (event) => {
-          if (!oneShotActions.has(action)) setActionFromPointer(button, action, false, event);
-        };
-        ["pointerup", "pointercancel", "lostpointercapture"].forEach((name) => button.addEventListener(name, stop));
-      });
-      const closeButton = root2d.querySelector("[data-ring-exit]");
-      closeButton.style.cssText += ";pointer-events:auto";
-      closeButton.addEventListener("click", () => finishRingPlatformer(maze, false));
-      focusModeMenu(0);
-      modeButtons.forEach((button, index) => {
-        if (!button) return;
-        button.style.pointerEvents = "auto";
-        button.style.position = "relative";
-        button.style.zIndex = "50";
-        button.style.cursor = "pointer";
-        const activate = () => {
-          focusModeMenu(index);
-          startMode(index === 1 ? "multi" : "single");
-        };
-        // pointerdown gives mobile taps an immediate activation path; the click
-        // handler remains for keyboard and assistive-technology activation.
-        button.addEventListener("pointerdown", (event) => {
-          if (event.button !== 0 || gameStarted || done) return;
-          event.preventDefault();
-          event.stopPropagation();
-          activate();
-        });
-        button.addEventListener("focus", () => focusModeMenu(index));
-        button.addEventListener("click", activate);
-      });
-      root2d.addEventListener("keydown", (event) => {
-        if (gameStarted || done) return;
-        if (event.code === "ArrowLeft" || event.code === "ArrowUp") {
-          event.preventDefault();
-          event.stopPropagation();
-          focusModeMenu(menuFocusIndex - 1);
-        } else if (event.code === "ArrowRight" || event.code === "ArrowDown") {
-          event.preventDefault();
-          event.stopPropagation();
-          focusModeMenu(menuFocusIndex + 1);
-        } else if (event.code === "Enter" || event.code === "Space") {
-          event.preventDefault();
-          event.stopPropagation();
-          confirmModeMenu();
-        }
-      });
-      menu.addEventListener("pointerdown", (event) => {
-        if (gameStarted || done || event.target.closest("button")) return;
-        if (event.target === menu || event.target.closest("[data-ring-mode-menu]")) {
-          event.preventDefault();
-          confirmModeMenu();
-        }
-      });
-      window.addEventListener("keydown", keyboardMove, true);
-      window.addEventListener("keyup", keyboardMove, true);
-      window.addEventListener("blur", () => {
-        keyboardInputs.forEach((entry) => Object.keys(entry).forEach((key) => { entry[key] = false; }));
-        touchInputs.forEach((entry) => Object.keys(entry).forEach((key) => { entry[key] = false; }));
-      });
-      window.addEventListener("resize", resize2d);
-      resize2d();
-
-      state.ringRenderState = {
-        worldState,
-        scene,
-        maze,
-        oldMazeVisible: worldSaved.oldMazeVisible,
-        oldShipVisible: worldSaved.oldShipVisible,
-        oldBackground,
-        runtime
-      };
-      window.BCMDeepSpaceWarpRender = renderRingViews;
-
-      state.ringPlatformerCleanup = () => {
-        done = true;
-        if (raf) cancelAnimationFrame(raf);
-        try {
-          const gl = runtime.renderer;
-          const canvasEl = gl && gl.domElement;
-          if (gl && canvasEl) {
-            gl.setScissorTest(false);
-            gl.setViewport(0, 0, Math.max(1, canvasEl.clientWidth), Math.max(1, canvasEl.clientHeight));
-            gl.autoClear = true;
-          }
-        } catch (e) {}
-        window.removeEventListener("keydown", keyboardMove, true);
-        window.removeEventListener("keyup", keyboardMove, true);
-        window.removeEventListener("resize", resize2d);
-        if (worldState.cellPath && worldState.cellPath.room) worldState.cellPath.room.parent?.remove(worldState.cellPath.room);
-        worldState.group.parent?.remove(worldState.group);
-        worldState.group.traverse((object) => {
-          if (object.geometry && object.geometry !== worldState.boxGeometry) {
-            // Meshes share a small set of geometries; special crystal geometries are disposed below.
-          }
-        });
-        try { worldState.boxGeometry.dispose(); } catch (e) {}
-        worldState.specialGeometry.forEach((geometry) => { try { geometry.dispose(); } catch (e) {} });
-        worldState.textures.forEach((texture) => { try { texture.dispose(); } catch (e) {} });
-        worldState.materials.forEach((material) => { try { material.dispose(); } catch (e) {} });
-        players.forEach((player) => {
-          if (player.sprite) scene.remove(player.sprite);
-          if (player.spriteMaterial) player.spriteMaterial.dispose();
-        });
-        weaponShots.forEach((shot) => {
-          scene.remove(shot.mesh);
-          scene.remove(shot.glow);
-          try { shot.geometry.dispose(); } catch (e) {}
-          try { shot.material.dispose(); } catch (e) {}
-          try { shot.glowGeometry.dispose(); } catch (e) {}
-          try { shot.glowMaterial.dispose(); } catch (e) {}
-        });
-        weaponShots.length = 0;
-        maze.group.visible = worldSaved.oldMazeVisible;
-        if (runtime.ship.visual) runtime.ship.visual.visible = worldSaved.oldShipVisible;
-        scene.background = oldBackground;
-        state.ringRenderState = null;
-        window.BCMDeepSpaceWarpRender = null;
-        splitDivider.remove();
-        root2d.remove();
-        syncHullButtonVisibility();
-      };
-      // Commit the scene switch only after the Ring world, input bindings,
-      // renderer, and cleanup routine are ready. Failures before this point
-      // leave the asteroid visible; later failures are safely rolled back above.
-      maze.group.visible = false;
-      if (runtime.ship.visual) runtime.ship.visual.visible = false;
-      scene.background = new THREE.Color(0x030812);
-      state.ringLastUpdate = 0;
-      syncHullButtonVisibility();
-      raf = requestAnimationFrame(frame);
-      return true;
-    }
-
-    function finishRingPlatformer(maze, completed) {
-      if (!state.ringPlatformer || !maze) return false;
-      const success = completed === true;
-      maze.ringCompleted = success;
-      if (success) {
-        const progress = window.BCMRingWeaponProgress || (window.BCMRingWeaponProgress = {
-          type: "pointer", tier: 1, completedRuns: 0, pendingUpgrade: false, lastUpgradePromptRun: -1
-        });
-        progress.completedRuns = (Number(progress.completedRuns) || 0) + 1;
-        progress.nextUpgradeAt = Math.max(2, Number(progress.nextUpgradeAt) || 2);
-        if (progress.completedRuns >= progress.nextUpgradeAt && Number(progress.tier) < 5) progress.pendingUpgrade = true;
-      }
-      const cleanup = state.ringPlatformerCleanup;
-      state.ringPlatformerCleanup = null;
-      state.ringPlatformer = false;
-      state.ringTransitionActive = false;
-      if (typeof cleanup === "function") cleanup();
-      stopRingAudio(true);
-      const engine = api();
-      if (engine && engine.pauseForWarp) engine.pauseForWarp(false);
-      syncHullButtonVisibility();
-      setMazeStatus(success
-        ? "2D IN 3D · ROUTE COMPLETE · BACK IN THE ASTEROID MAZE"
-        : "BACK IN THE ASTEROID MAZE · RING RUN PAUSED");
-      return true;
-    }
-
 
     function setMazeStatus(message) {
       const engine = api();
@@ -5402,7 +2894,9 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       sourceElement.classList.toggle("is-preview", !state.nav || !state.nav.live);
       footnoteElement.textContent = state.nav && state.nav.live
         ? "Соседние сектора показаны только если их передал SAGE-адаптер. Warp остаётся локальной симуляцией и не перемещает флот в блокчейне."
-        : "LOCAL TEST GRID · координаты и соседние клетки тестовые, не данные SAGE. Полная карта и реальные связи секторов ещё не подключены.";
+        : (window.BCMSageMapCore
+          ? "Карта Galia подключена. ONI CSS — X -40, Y 30. Fable — на ONI CSS. Пустыня Twinsun — один шаг на север: X -40, Y 31. Warp локальный и не двигает флот в блокчейне."
+          : "LOCAL TEST GRID · координаты и соседние клетки тестовые, не данные SAGE. Полная карта и реальные связи секторов ещё не подключены.");
       listSectorTargets();
       renderSectorGrid();
       selectedElement.textContent = "CURRENT SECTOR · " + sectorText(state.nav && state.nav.current) + " · SELECT NEXT DESTINATION";
@@ -9021,6 +6515,8 @@ return axialRoll + swayRoll + ahead * 0.12 +
           }
         }
 
+        // QA only (browser probes cannot steer): ?bcm_qa_warp_nodamage=1 lets a jump finish.
+        if (hit && qaNoDamage()) hit = false;
         if (hit) {
           state.shields = Math.max(0, state.shields - 25);
           // Each obstacle is resolved exactly once; repeated hits progressively
@@ -9049,6 +6545,45 @@ return axialRoll + swayRoll + ahead * 0.12 +
         (state.warpDrawError ? " · ⚠ " + String(state.warpDrawError).slice(0, 48) : "");
       tubeShield.style.width = state.shields + "%";
     }
+
+    function hideMapBrowse() {
+      mapBrowse = false;
+      overlay.classList.remove("is-map-only");
+      overlay.hidden = true;
+      root.classList.remove("bcm-warp-open");
+      launchButton.classList.remove("is-active");
+      const heading = overlay.querySelector(".bcm-warp-heading");
+      if (heading) heading.textContent = "WARP NAVIGATION";
+    }
+
+    function enterSectorFromMap(sector) {
+      hideMapBrowse();
+      state.target = sector;
+      if (isOniCssDestination(sector)) returnToOniCss();
+      else if (loreSectorFor(sector)) arriveAtLoreSector(sector);
+      else if (planetLandmarkFor(sector)) arriveAtPlanetSector(sector);
+      else enterAsteroidMaze();
+    }
+
+    window.BCMDeepSpaceWarpShowMap = function () {
+      if (root.classList.contains("bcm-warp-maze-active")) return false;
+      if (state.mode === "tube" || state.mode === "maze") return false;
+      mapBrowse = true;
+      state.nav = readNavigation();
+      state.target = null;
+      overlay.classList.add("is-map-only");
+      const heading = overlay.querySelector(".bcm-warp-heading");
+      if (heading) heading.textContent = "КАРТА СЕКТОРОВ";
+      mapView.hidden = false;
+      tubeView.hidden = true;
+      tubeResult.hidden = true;
+      touchControls.hidden = true;
+      overlay.hidden = false;
+      overlay.style.pointerEvents = "auto";
+      root.classList.add("bcm-warp-open");
+      renderGalaxyMap();
+      return true;
+    };
 
     window.BCMDeepSpaceWarpToggle = function () {
       if (state.mode === "closed") {
@@ -9306,7 +6841,10 @@ return axialRoll + swayRoll + ahead * 0.12 +
     }
 
     launchButton.addEventListener("click", openMap);
-    closeButton.addEventListener("click", () => closeOverlay(true));
+    closeButton.addEventListener("click", () => {
+      if (mapBrowse) hideMapBrowse();
+      else closeOverlay(true);
+    });
     cancelButton.addEventListener("click", () => closeOverlay(true));
     function startTubeSafely() {
       try {

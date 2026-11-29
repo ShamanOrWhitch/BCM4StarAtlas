@@ -1,3 +1,15 @@
+## Patch — Mini-Sim 0.16.56: Dr Arena's Warp revisions 33–38 merged onto main (29 November 2026)
+
+- **Decision:** D-134.
+- **Merged** by a three-way merge, Dr Arena's warp:
+  - **`deep-space-warp.js`, rev. 33–35:** fuel, safe arrival, next-location loading, map origin, a safe exit from the asteroid, tube sway;
+  - **`warp-bridge.js`, rev. 37–38:** colour spiral and dancing stripes.
+- **Not taken:** the old 0.15.27 copies of `mini-sim.js` and the plugin PHP in the upload.
+- **Tests:** eight source-shape tests follow the new names and formulas. Regression 420/420.
+- **Browser:** standalone QA in Edge 33/33.
+
+---
+
 ## Patch — Mini-Sim 0.16.55: kinds of open space sectors by seed (29 November 2026)
 
 - **Decision:** D-133, lock #189.
