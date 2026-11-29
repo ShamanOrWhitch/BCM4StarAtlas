@@ -106,14 +106,15 @@ export function raceLength(file: string) {
   return [...PILOT_SHIPS, ...ASTEROID_SHOW].find((ship) => ship.flightFile === file || ship.file === file)?.race ?? 9;
 }
 
-/** Stand-in height for the species. High stays short, Sogmian stays tall. */
+/** Height of the species in metres. Sogmian stays tall. Every Punaab (High, Profound, plain)
+ *  stands about at a human's waist (owner 29.11.2026). */
+export const PUNAAB_HEIGHT = 0.95;
 export function characterHeight(species: string) {
   const key = species.toLowerCase();
   if (key.includes("sogmian")) return 2.05;
-  if (key.includes("high")) return 1.55;
+  if (key.includes("high") || key.includes("profound") || key.includes("punaab")) return PUNAAB_HEIGHT;
   if (key.includes("ustur")) return 1.7;
   if (key.includes("mierese")) return 1.66;
-  if (key.includes("profound") || key.includes("punaab")) return 1.8;
   if (key.includes("victorn") || key.includes("dread")) return 1.84;
   return 1.78;
 }

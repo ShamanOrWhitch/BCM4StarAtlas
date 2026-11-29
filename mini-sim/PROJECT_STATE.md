@@ -1,3 +1,13 @@
+## Patch — Mini-Sim 0.16.50: Punaab stand at a human's waist on the planets (29 November 2026)
+
+- **What changed:** `characterHeight` gives every Punaab (High, Profound, plain) 0.95 m instead of 1.55–1.8 m (D-127, owner's words).
+- **Ideas:** IDEA-038 recorded (our game on the Packlite Medium arcade machine via an HTML build).
+- **Tests:** `scripts/punaab-height.test.mjs` — red before: `High Punaab is 1.55 m next to a 1.78 m human`; green after.
+- **Planet Lab:** Fable / Profound shot taken.
+- **Not done:** the 2D Crew figure (Ring, Tower, hold) waits for lock #140.
+
+---
+
 ## Patch — Mini-Sim 0.16.49: main restored after the 0.15.25 upload; Grok's race repaired; one branch only (29 November 2026)
 
 - **Main:** this commit on top of `8ff1680`. WORK LOCK #183. D-126, BUG-036, BUG-037.

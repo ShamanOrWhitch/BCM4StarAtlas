@@ -1,3 +1,15 @@
+## D-127 — Punaab на планетах ростом по пояс человеку (29 ноября 2026)
+
+**Status:** Mini-Sim `0.16.50`, WORK LOCK [#184](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/184).
+
+- **Слова владельца 29.11.2026:** «Раса Phunaab — все ростом примерно по пояс или по колено человеку».
+- **Было:** `characterHeight` в First Planet давал High Punaab 1.55 м, Profound и Punaab 1.8 м — как человек.
+- **Стало:** `PUNAAB_HEIGHT = 0.95` для High, Profound и просто Punaab. Человек 1.78 м, Sogmian 2.05 м.
+- **Проверка:** Planet Lab (Fable, Profound). Кадр `fable-profound-stand.png`: фигура ниже байка у маяка.
+- **Не сделано:** 2D-фигура Crew в Ring, Tower и трюме берёт рост от вызывающего кода через `crew-core.js`. Этот файл под WORK LOCK #140 — туда оставлен комментарий.
+
+---
+
 ## D-126 — main восстановлен после загрузки 0.15.25; рабочие ветки убраны из правил; гонка Грока починена (29 ноября 2026)
 
 **Status:** Код в этом коммите поверх `8ff1680`, Mini-Sim `0.16.49`. WORK LOCK [#183](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/183). Регрессия локально 398/398 (395 + 3 новых). Живой сайт не смотрел: там владелец откатил на 0.16.41.
