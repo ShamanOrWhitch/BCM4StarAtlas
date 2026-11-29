@@ -66,6 +66,28 @@ try {
   await page.waitForTimeout(400);
   await shot(page, "02-ram-wreck");
   report.clockText = await page.locator("[data-race-clock]").textContent().catch(() => null);
+  // Damage you can see (owner 29.11.2026): rival 2 rams the player from behind four times.
+  await page.evaluate(() => { window.__controlsTest.setKeys([]); window.__controlsTest.race.cars[0].hull = 100; });
+  for (let k = 0; k < 4; k++) {
+    await page.evaluate(() => {
+      const race = window.__controlsTest.race;
+      const A = race.cars[0], B = race.cars[2];
+      B.x = A.x + Math.sin(A.yaw) * 2.3; B.z = A.z + Math.cos(A.yaw) * 2.3; B.yaw = A.yaw;
+      B.speed = 15; A.speed = 2; A.ramCd = B.ramCd = 0;
+      // Only rival 2 hits in these pictures: the others are held back on the road behind.
+      for (const o of [race.cars[1], race.cars[3]]) { if (!o.wrecked) { o.speed = 0; o.x = A.x + Math.sin(A.yaw) * 60; o.z = A.z + Math.cos(A.yaw) * 60; } }
+    });
+    await page.waitForTimeout(450);
+    if (k >= 1) {
+      // Clear the view: the rammer drives off before the picture.
+      await page.evaluate(() => { const r = window.__controlsTest.race, A = r.cars[0], B = r.cars[2]; B.speed = 0; B.x = A.x - Math.sin(A.yaw) * 40; B.z = A.z - Math.cos(A.yaw) * 40; });
+      await page.waitForTimeout(250);
+      await shot(page, "03-dented-" + k);
+    }
+  }
+  await page.waitForTimeout(1200);
+  report.damage = await page.evaluate(() => { const A = window.__controlsTest.race.cars[0]; return { hull: Math.round(A.hull), impacts: A.impacts.length }; });
+  await shot(page, "03-dented");
 } finally {
   await browser.close();
   server.close();

@@ -1,0 +1,62 @@
+// Owner 29.11.2026: "я к тому, что корабли-то должны ломаться так-то" (after Carmageddon's add-on tools). A ship
+// does not jump from whole to wreck: each hit dents its hull where it landed, and as the hull runs low pieces tear
+// off and stay on the road. The sim records where a hit landed in the car's own frame; the race world dents its own
+// copy of the model there and tears pieces off.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import "./lib/first-planet-sim.mjs";
+
+const ROOT = new URL("../", import.meta.url);
+const SRC = new URL("mini-sim/first-planet/src/", ROOT).href;
+const sim = await import(SRC + "game/sim.ts");
+const damage = await import(SRC + "game/damage.ts").catch(() => null);
+const IDLE = { throttle: 0, brake: 0, steer: 0, drift: false, use: false };
+
+test("a ram leaves an impact on each car, on the side it came from", () => {
+  globalThis.localStorage.clear();
+  const race = sim.createRace(7, "fable", 1, "derby");
+  race.go = 0;
+  const A = race.cars[0], B = race.cars[1];
+  B.x = A.x - Math.sin(A.yaw) * 2.2; B.z = A.z - Math.cos(A.yaw) * 2.2; B.yaw = A.yaw;
+  A.speed = 30; B.speed = 4; A.ramCd = B.ramCd = 0;
+  race.step(1 / 60, IDLE, true);
+  assert.ok(B.impacts && B.impacts.length === 1, "the rammed car keeps no impact");
+  assert.ok(A.impacts && A.impacts.length === 1, "the rammer keeps no impact");
+  // B was hit from behind: its impact is at its tail (+z in the car's frame, the nose is -z). A hit with its nose.
+  assert.ok(B.impacts[0].z > 0.7, `the rammed car's impact is at z ${B.impacts[0].z.toFixed(2)}, not its tail`);
+  assert.ok(A.impacts[0].z < -0.7, `the rammer's impact is at z ${A.impacts[0].z.toFixed(2)}, not its nose`);
+  assert.ok(B.impacts[0].power > A.impacts[0].power);
+});
+
+test("a dent pushes the hull in around the hit and leaves the far side alone", () => {
+  assert.ok(damage, "no ship damage module");
+  // Two vertices: one at the tail, one at the nose of a 4 m hull centred on the origin.
+  const pos = new Float32Array([0, 0.5, 2, 0, 0.5, -2]);
+  const moved = damage.dent(pos, { x: 0, y: 0.5, z: 2 }, 1.2, 0.4, { x: 0, y: 0.5, z: 0 }, 1);
+  assert.ok(moved >= 1);
+  assert.ok(pos[2] < 2 - 0.2, `the tail vertex moved to z ${pos[2]}`);
+  assert.equal(pos[5], -2, "the nose moved under a tail hit");
+});
+
+test("a piece tears off: the triangles near the hit leave the hull and become the piece", () => {
+  assert.ok(damage, "no ship damage module");
+  // Two triangles: one at the tail (z ~ 2), one at the nose (z ~ -2).
+  const pos = new Float32Array([
+    -0.3, 0, 2, 0.3, 0, 2, 0, 0.4, 2.2,
+    -0.3, 0, -2, 0.3, 0, -2, 0, 0.4, -2.2,
+  ]);
+  const col = new Float32Array(18).fill(0.5);
+  const piece = damage.tearOff(pos, col, { x: 0, y: 0, z: 2 }, 0.8);
+  assert.equal(piece.positions.length, 9, "the piece is not the one tail triangle");
+  // The torn triangle is collapsed in the hull (zero area), the nose triangle untouched.
+  assert.ok(pos[0] === pos[3] && pos[3] === pos[6], "the torn triangle still has area in the hull");
+  assert.equal(pos[9], Math.fround(-0.3));
+});
+
+test("the race world dents its own copy of each ship and drops the torn pieces on the road", () => {
+  const world = readFileSync(new URL("mini-sim/first-planet/src/game/world.ts", ROOT), "utf8");
+  assert.match(world, /dent\(/, "the race world never dents a ship");
+  assert.match(world, /tearOff\(/, "no piece ever tears off");
+  assert.match(world, /geometry\.clone\(\)/, "the karts share one geometry: a dent would show on every ship");
+});

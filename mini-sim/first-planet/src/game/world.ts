@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Race } from "./sim";
 import { RACE_SHIP_FORMS, shipUrl } from "./ships";
+import { dent, tearOff } from "./damage";
 import { faceUp, readTrackSkin, skinnedRoad, type Rgb, type TrackSkin } from "./track-skin";
 import { createSeededRandom, seededShuffle } from "./seed";
 import { ROAD_Y, sampleAt, type Track } from "./track";
@@ -59,7 +60,13 @@ type Kart = {
   engineHold?: number;
   /** Derby: the ship's wreck (wreckFile), shown when the car is wrecked. */
   wreck?: THREE.Object3D;
+  /** Damage you can see (damage.ts): this kart's own meshes, impacts already shown, pieces already torn off. */
+  meshes?: THREE.Mesh[];
+  seen?: number;
+  torn?: number;
 };
+/** A piece torn off a ship: it flies, tumbles, falls and stays on the road. */
+type Piece = { mesh: THREE.Mesh; vel: THREE.Vector3; spin: THREE.Vector3; resting: boolean };
 
 export type World = {
   update: (race: Race, phase: Phase, view: number, dt: number, elapsed: number) => void;
@@ -519,6 +526,65 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     fleetReady = vehicleTemplates.length > 0;
   })();
   let fleetAssigned = false;
+  // Owner 29.11.2026: "корабли-то должны ломаться". Each hit dents the ship where it landed; as the hull runs low
+  // (below 70, 45, 20) a piece tears off there and stays on the road.
+  const pieces: Piece[] = [];
+  const pieceMats: THREE.Material[] = [];
+  const TEAR_AT = [70, 45, 20];
+  const hitPoint = (mesh: THREE.Mesh, dir: { x: number; z: number }) => {
+    const box = mesh.geometry.boundingBox!;
+    const c = box.getCenter(new THREE.Vector3());
+    const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+    return { at: { x: c.x + dir.x * half.x, y: box.min.y + half.y * 1.1, z: c.z + dir.z * half.z }, centre: { x: c.x, y: c.y, z: c.z }, size: Math.max(half.x, half.z) * 2 };
+  };
+  function showImpact(kart: Kart, hit: { x: number; z: number; power: number }, n: number) {
+    for (const mesh of kart.meshes || []) {
+      const p = hitPoint(mesh, hit);
+      const pos = mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+      dent(pos.array as Float32Array, p.at, p.size * (0.22 + Math.min(0.25, hit.power / 150)), Math.min(p.size * 0.12, hit.power * 0.004 * p.size), p.centre, n + 1);
+      pos.needsUpdate = true;
+      mesh.geometry.computeVertexNormals();
+    }
+  }
+  function tearPiece(kart: Kart, hit: { x: number; z: number; power: number }) {
+    for (const mesh of kart.meshes || []) {
+      const p = hitPoint(mesh, hit);
+      const pos = mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+      const col = mesh.geometry.getAttribute("color") as THREE.BufferAttribute | undefined;
+      const piece = tearOff(pos.array as Float32Array, col ? (col.array as Float32Array) : null, p.at, p.size * 0.2);
+      pos.needsUpdate = true;
+      mesh.geometry.computeVertexNormals();
+      // Only the form on screen throws its piece into the world.
+      if (!mesh.parent || !mesh.parent.visible || piece.positions.length < 9) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(piece.positions, 3));
+      if (piece.colors) geo.setAttribute("color", new THREE.BufferAttribute(piece.colors, 3));
+      geo.computeVertexNormals();
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: Boolean(piece.colors), color: 0x8a8a8a, roughness: 0.8, flatShading: true, side: THREE.DoubleSide });
+      pieceMats.push(mat);
+      const m = new THREE.Mesh(geo, mat);
+      mesh.updateMatrixWorld(true);
+      m.applyMatrix4(mesh.matrixWorld);
+      scene.add(m);
+      const out = new THREE.Vector3(hit.x, 0, hit.z).applyQuaternion(kart.group.quaternion).multiplyScalar(4 + Math.random() * 3);
+      pieces.push({ mesh: m, vel: out.add(new THREE.Vector3(0, 4 + Math.random() * 3, 0)), spin: new THREE.Vector3(Math.random() * 6 - 3, Math.random() * 6 - 3, Math.random() * 6 - 3), resting: false });
+      while (pieces.length > 40) {
+        const old = pieces.shift()!;
+        scene.remove(old.mesh);
+        old.mesh.geometry.dispose();
+      }
+    }
+  }
+  function mend(kart: Kart) {
+    for (const mesh of kart.meshes || []) {
+      const pos = mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+      (pos.array as Float32Array).set(mesh.userData.whole as Float32Array);
+      pos.needsUpdate = true;
+      mesh.geometry.computeVertexNormals();
+    }
+    kart.seen = 0;
+    kart.torn = 0;
+  }
   function makeModelKart(index: number, color: number): Kart | null {
     const template = vehicleTemplates[index % vehicleTemplates.length];
     if (!template) return null;
@@ -529,11 +595,18 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       roughness: 0.45,
     });
     const group = new THREE.Group();
+    const meshes: THREE.Mesh[] = [];
     const dress = (source: THREE.Object3D) => {
       const model = source.clone();
       model.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
         if (!mesh.isMesh) return;
+        // Its own geometry (a dent must not show on every ship of the same make), and the whole shape kept
+        // to mend it when the race starts again.
+        mesh.geometry = mesh.geometry.clone();
+        mesh.geometry.computeBoundingBox();
+        mesh.userData.whole = (mesh.geometry.getAttribute("position").array as Float32Array).slice();
+        meshes.push(mesh);
         const src = mesh.material as THREE.MeshStandardMaterial;
         const tint = src.clone();
         tint.color = new THREE.Color(0xffffff).lerp(new THREE.Color(color), 0.62);
@@ -559,7 +632,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       wreck.visible = false;
       group.add(wreck);
     }
-    return { group, wheels: [], shell, running, rest, engineHold: 0, wreck };
+    return { group, wheels: [], shell, running, rest, engineHold: 0, wreck, meshes, seen: 0, torn: 0 };
   }
   const boxMesh = new THREE.Mesh(
     new THREE.BoxGeometry(1.15, 1.15, 1.15),
@@ -853,6 +926,20 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           kart.running.visible = showRunning;
           kart.rest.visible = !showRunning;
         }
+        // Damage you can see: new impacts dent the ship; below 70, 45 and 20 hull a piece tears off.
+        if (kart.meshes && kart.meshes.length) {
+          if (car.impacts.length < (kart.seen || 0)) {
+            mend(kart);
+            for (const p of pieces.splice(0)) { scene.remove(p.mesh); p.mesh.geometry.dispose(); }
+          }
+          for (let n = kart.seen || 0; n < car.impacts.length; n += 1) showImpact(kart, car.impacts[n], n);
+          kart.seen = car.impacts.length;
+          while ((kart.torn || 0) < TEAR_AT.length && car.hull < TEAR_AT[kart.torn || 0]) {
+            const last = car.impacts[car.impacts.length - 1] || { x: 0, z: -1, power: 20 };
+            tearPiece(kart, last);
+            kart.torn = (kart.torn || 0) + 1;
+          }
+        }
         // Derby: a wrecked car is its wreck, still where it died.
         if (car.wrecked && kart.wreck) {
           if (kart.running) kart.running.visible = false;
@@ -865,6 +952,19 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         kart.shell.emissiveIntensity = cough ? 0.9 : hot;
       });
 
+      // Torn pieces fly, tumble, fall to the road and lie there.
+      for (const p of pieces) {
+        if (p.resting) continue;
+        p.vel.y -= 14 * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.rotation.x += p.spin.x * dt;
+        p.mesh.rotation.y += p.spin.y * dt;
+        p.mesh.rotation.z += p.spin.z * dt;
+        if (p.mesh.position.y <= ROAD_Y + 0.1) {
+          p.mesh.position.y = ROAD_Y + 0.1;
+          p.resting = true;
+        }
+      }
       while (boxes.length < race.boxes.length) {
         const mesh = boxMesh.clone();
         scene.add(mesh);

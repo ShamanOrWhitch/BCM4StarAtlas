@@ -64,7 +64,19 @@ export type Car = {
   wrecked: boolean;
   ramCd: number;
   wreckCd: number;
+  /** Where hits landed, in the car's own frame (x right, z back; the nose is -z), unit direction and power:
+   *  the race world dents the ship there and tears pieces off (owner 29.11.2026, damage.ts). */
+  impacts: Array<{ x: number; z: number; power: number }>;
 };
+
+/** A world direction (dx, dz) from a car's centre, as a unit direction in the car's own frame. */
+function localDir(car: Car, dx: number, dz: number) {
+  const c = Math.cos(car.yaw), s = Math.sin(car.yaw);
+  const x = dx * c - dz * s;
+  const z = dx * s + dz * c;
+  const l = Math.hypot(x, z) || 1;
+  return { x: x / l, z: z / l };
+}
 
 /** Derby: a wrecked car left where it died (its ship's wreck GLB is drawn there). */
 export type Wreck = { x: number; z: number; yaw: number; car: number };
@@ -223,6 +235,7 @@ function makeCar(
     wrecked: false,
     ramCd: 0,
     wreckCd: 0,
+    impacts: [],
     engine: 100,
     engineTick: 0,
     misfire: 0,
@@ -328,6 +341,8 @@ function layoutHazards(track: Track, seed: number, planet: string | undefined, l
 
 function strike(car: Car, kind: "trap" | "mob") {
   if (car.finished || car.hazardCd > 0) return;
+  // A trap or a mob is met nose first.
+  car.impacts.push({ x: (Math.random() - 0.5) * 0.6, z: -1, power: kind === "trap" ? 14 : 22 });
   car.hazardCd = 1.15;
   car.hit = kind;
   if (kind === "trap") {
@@ -746,6 +761,11 @@ function derbyStep(race: Race, dt: number) {
       const aIn = avx * nx + avz * nz, bIn = -(bvx * nx + bvz * nz);
       const hitter = aIn >= bIn ? a : b, hit = hitter === a ? b : a;
       const dmg = closing * 1.7 * k;
+      // Where it landed: on the rammed car, the side the other came from; on the rammer, its nose.
+      const towardHitter = hit === b ? { x: -nx, z: -nz } : { x: nx, z: nz };
+      const onHit = localDir(hit, towardHitter.x, towardHitter.z);
+      hit.impacts.push({ x: onHit.x, z: onHit.z, power: dmg });
+      hitter.impacts.push({ x: 0, z: -1, power: dmg * 0.3 });
       hit.hull = Math.max(0, hit.hull - dmg);
       hitter.hull = Math.max(0, hitter.hull - dmg * 0.3);
       hit.speed *= 0.55;

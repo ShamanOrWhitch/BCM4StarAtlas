@@ -1,3 +1,14 @@
+## Patch — Mini-Sim 0.16.62: ships break as they are hit (29 November 2026)
+
+- **Decision:** D-138.
+- **Dents:** every hit dents the race ship where it landed.
+- **Pieces:** below 70, 45 and 20 hull a piece tears off and stays on the road.
+- **Module:** `game/damage.ts`.
+- **Tests:** `ship-damage.test.mjs`.
+- **Planet Lab:** `derby.mjs` dented shots.
+
+---
+
 ## Patch — Mini-Sim 0.16.61: the derby on Fable; a race mode can be chosen on every planet (29 November 2026)
 
 - **Decision:** D-137, IDEA-044, WORK LOCK #143.
