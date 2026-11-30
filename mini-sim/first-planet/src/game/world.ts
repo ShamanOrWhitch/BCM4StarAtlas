@@ -979,6 +979,21 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           stand.scale.set(b.r * 2, b.r * 0.9, b.r * 1.4);
           stand.position.y = b.r * 0.45;
           holder.add(stand);
+          if (b.kind === "house" || b.kind === "column") {
+            // The city (owner 30.11.2026): buildings and arch columns from the repository's mesh library.
+            const tall = b.kind === "column";
+            stand.scale.set(b.r * 2, tall ? 7 : b.r * 1.4, b.r * 2);
+            stand.position.y = tall ? 3.5 : b.r * 0.7;
+            vehicleLoader.loadAsync(libraryUrl(b.model)).then((gltf) => {
+              if (arenaFor !== race.blocks) return;
+              const mesh = tall ? bake(gltf.scene, 7, "y") : bake(gltf.scene, b.r * 2.1, "xz");
+              holder.remove(stand);
+              holder.add(mesh);
+            }).catch(() => { /* keep the stand-in block */ });
+            scene.add(holder);
+            arenaObjects.push(holder);
+            continue;
+          }
           const ship = pilotShip(b.model);
           if (ship.wreckFile) {
             vehicleLoader.loadAsync(shipUrl(ship.wreckFile)).then((gltf) => {
@@ -989,6 +1004,22 @@ export function createWorld(canvas: HTMLCanvasElement): World {
               holder.add(mesh);
             }).catch(() => { /* keep the stand-in block */ });
           }
+          scene.add(holder);
+          arenaObjects.push(holder);
+        }
+        // Arches across the road: the long side spans it, the columns (blocks) stand at its feet.
+        for (const a of race.arches || []) {
+          const holder = new THREE.Group();
+          holder.position.set(a.x, ROAD_Y, a.z);
+          holder.rotation.y = a.yaw;
+          vehicleLoader.loadAsync(libraryUrl("desert_pack01/sandstone_arch.glb")).then((gltf) => {
+            if (arenaFor !== race.blocks) return;
+            const mesh = bake(gltf.scene, a.span + 2, "xz");
+            mesh.geometry.computeBoundingBox();
+            const size = mesh.geometry.boundingBox!.getSize(new THREE.Vector3());
+            if (size.z > size.x) mesh.rotation.y = Math.PI / 2;
+            holder.add(mesh);
+          }).catch(() => { /* no arch picture, the columns still stand */ });
           scene.add(holder);
           arenaObjects.push(holder);
         }

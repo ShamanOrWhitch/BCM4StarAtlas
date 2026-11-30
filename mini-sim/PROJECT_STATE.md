@@ -1,3 +1,14 @@
+## Patch — Mini-Sim 0.16.64: a city on the Fable derby arena (30 November 2026)
+
+- **Decision:** D-140, lock #196.
+- **The city:** houses and ruins from the mesh library wall both edges with alleys; city blocks split the road; arches span it.
+- **Solidity:** all of it stands solid; only a head-on hit hurts.
+- **Rivals:** they dodge before they hunt.
+- **Tests:** `race-city.test.mjs`.
+- **Planet Lab:** `derby.mjs`.
+
+---
+
 ## Patch — Mini-Sim 0.16.63: the derby arena on Fable; ships break in the faction battle (30 November 2026)
 
 - **Decision:** D-139, lock #195.

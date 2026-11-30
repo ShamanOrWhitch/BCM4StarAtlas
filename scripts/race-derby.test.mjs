@@ -65,7 +65,9 @@ test("a wrecked car stays on the road as its wreck; wrecking all rivals wins; th
   globalThis.localStorage.clear();
   const slow = sim.createRace(7, "fable", 1);
   slow.go = 0;
-  slow.cars[0].hull = 1e6; // the rivals ram a car standing still; this check is about the clock alone
+  // This check is about the clock alone: nobody can be wrecked (30.11.2026: in the city the rivals smash themselves
+  // on the walls and on a player standing still long before the clock runs out).
+  for (const c of slow.cars) c.hull = 1e6;
   for (let i = 0; i < 60 * (t0 + 5); i += 1) slow.step(1 / 60, IDLE, true);
   assert.equal(slow.hud().result, "timeout", "standing still never runs out of time");
 });

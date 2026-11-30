@@ -16,7 +16,13 @@ export type ItemKind = "solar" | "slick" | "pulse" | "repair" | "armour" | "ram"
 /** Derby pickups (owner 29.11.2026): repair mends, armour halves the damage taken, the ram nose hits harder. */
 export const DERBY_ITEMS: ItemKind[] = ["repair", "armour", "ram"];
 /** A hulk of the junkyard: a big ship's wreck lying in the arena, solid. */
-export type Block = { s: number; lat: number; x: number; z: number; r: number; yaw: number; model: string };
+export type Block = {
+  s: number; lat: number; x: number; z: number; r: number; yaw: number; model: string;
+  /** hulk: a ship wreck (model = ship id); house: a city building, column: an arch's foot (model = library path). */
+  kind: "hulk" | "house" | "column";
+};
+/** An arch over the derby road (owner 30.11.2026, the city): drawn across the road, its columns are blocks. */
+export type Arch = { s: number; x: number; z: number; yaw: number; span: number };
 /** A ramp across part of the arena: a fast car leaves the ground. */
 export type Ramp = { s: number; lat: number; half: number; len: number; x: number; z: number; yaw: number };
 
@@ -296,6 +302,7 @@ export type Race = {
   /** Derby arena: the junkyard's hulks and the ramps. */
   blocks: Block[];
   ramps: Ramp[];
+  arches: Arch[];
   /** Derby: wrecks on the road, seconds left on the clock, the outcome. */
   wrecks: Wreck[];
   timeLeft: number;
@@ -373,11 +380,30 @@ function layoutHazards(track: Track, seed: number, planet: string | undefined, l
 /** Big hulls that lie in the derby junkyard (their baked wrecks, D-130). */
 const HULKS = ["packlite", "rainbow-om", "imp-tap", "calico-evac", "mamba", "pearce-f4", "armstrong", "rainbow-arc", "shipit", "meditech"];
 
-/** The derby arena: a junkyard of hulks along the band and a few ramps; none near the start or the pit. */
+/**
+ * The city of the derby arena (owner 30.11.2026: "Да, город"; Carmageddon genre only), from the repository's mesh
+ * library: buildings and ruins wall both edges with alleys between them; city blocks in the middle split the road;
+ * arches span it. Footprint radius r is what stands solid.
+ */
+const CITY_EDGE = [
+  { model: "desert_next_stage/models/desert_dome_house.glb", r: 4.2 },
+  { model: "desert_next_stage/models/ruined_wall.glb", r: 3.4 },
+  { model: "desert_next_stage/models/ruined_watchtower.glb", r: 2.8 },
+  { model: "desert_pack01/desert_market_awning.glb", r: 3.2 },
+  { model: "desert_pack01/desert_pyramid.glb", r: 4.8 },
+];
+const CITY_BLOCK = [
+  { model: "desert_pack01/stepped_desert_temple.glb", r: 5.2 },
+  { model: "desert_next_stage/models/desert_dome_house.glb", r: 4.6 },
+];
+const ARCH_COLUMN = "desert_pack01/sandstone_column.glb";
+
+/** The derby arena: a city, a junkyard of hulks and a few ramps; none near the start or the pit. */
 function layoutArena(track: Track, seed: number, mode: RaceMode, pit: Pit) {
   const blocks: Block[] = [];
   const ramps: Ramp[] = [];
-  if (mode.kind !== "derby") return { blocks, ramps };
+  const arches: Arch[] = [];
+  if (mode.kind !== "derby") return { blocks, ramps, arches };
   const random = createSeededRandom(seed, "derby-arena");
   const L = track.length;
   const half = track.halfWidth;
@@ -387,17 +413,52 @@ function layoutArena(track: Track, seed: number, mode: RaceMode, pit: Pit) {
     const lat = (random() - 0.5) * (half - 7) * 2;
     ramps.push({ s, lat, half: 3.6, len: 4.5, x: p.x + p.nx * lat, z: p.z + p.nz * lat, yaw: Math.atan2(-p.tx, -p.tz) });
   }
+  const near = (s: number, list: { s: number }[], gap: number) =>
+    list.some((o) => Math.abs(forwardDelta(o.s, s, L)) < gap || Math.abs(forwardDelta(s, o.s, L)) < gap);
+  const place = (s: number, lat: number, r: number, kind: Block["kind"], model: string) => {
+    const p = sampleAt(track, s);
+    blocks.push({ s, lat, x: p.x + p.nx * lat, z: p.z + p.nz * lat, r, yaw: Math.atan2(-p.tx, -p.tz), model, kind });
+  };
+  // City blocks in the middle of the road: the road splits round them.
+  const isles: { s: number }[] = [];
+  for (const f of [0.32, 0.57, 0.78]) {
+    const s = f * L;
+    if (s > pit.s0 - 20 && s < pit.s1 + 10) continue;
+    if (near(s, ramps, 24)) continue;
+    const pick = CITY_BLOCK[Math.floor(random() * CITY_BLOCK.length)];
+    place(s, 0, pick.r, "house", pick.model);
+    isles.push({ s });
+  }
+  // Arches over the road, a column at each foot.
+  for (const f of [0.1, 0.52]) {
+    const s = f * L;
+    if (near(s, ramps, 14) || near(s, isles, 18)) continue;
+    const p = sampleAt(track, s);
+    arches.push({ s, x: p.x, z: p.z, yaw: Math.atan2(-p.tx, -p.tz), span: half * 2 });
+    place(s, half - 1.2, 0.9, "column", ARCH_COLUMN);
+    place(s, -(half - 1.2), 0.9, "column", ARCH_COLUMN);
+  }
+  // The street walls: buildings and ruins along both edges, an alley now and then.
+  for (const side of [1, -1]) {
+    for (let s = 6; s < L - 4; s += 11 + random() * 5) {
+      if (random() < 0.18) continue; // an alley
+      if (near(s, arches, 5)) continue;
+      const pick = CITY_EDGE[Math.floor(random() * CITY_EDGE.length)];
+      place(s, side * (half + pick.r - 0.4), pick.r, "house", pick.model);
+    }
+  }
   const count = 13 + mode.level * 2;
   for (let i = 0; i < count; i += 1) {
     const s = 32 + ((i + random() * 0.6) / count) * (L - 60);
     if (s > pit.s0 - 14 && s < pit.s1 + 6) continue;
     if (ramps.some((r) => Math.abs(forwardDelta(r.s, s, L)) < 16 || Math.abs(forwardDelta(s, r.s, L)) < 16)) continue;
+    if (near(s, isles, 16) || near(s, arches, 8)) continue;
     const r = 2.4 + random() * 1.8;
     const lat = (random() - 0.5) * (half - r - 2) * 2;
     const p = sampleAt(track, s);
-    blocks.push({ s, lat, x: p.x + p.nx * lat, z: p.z + p.nz * lat, r, yaw: random() * Math.PI * 2, model: HULKS[Math.floor(random() * HULKS.length)] });
+    blocks.push({ s, lat, x: p.x + p.nx * lat, z: p.z + p.nz * lat, r, yaw: random() * Math.PI * 2, model: HULKS[Math.floor(random() * HULKS.length)], kind: "hulk" });
   }
-  return { blocks, ramps };
+  return { blocks, ramps, arches };
 }
 
 function strike(car: Car, kind: "trap" | "mob") {
@@ -572,7 +633,8 @@ function aiDrive(car: Car, race: Race): DriveInput {
     ahead = sampleAt(track, car.s + d + 3);
   }
   // Derby: go for the nearest car a little ahead and put the nose into it.
-  if (race.mode.kind === "derby") {
+  // An obstacle ahead comes first: the hunt never drives a rival into a wall.
+  if (race.mode.kind === "derby" && !dodge) {
     let prey: Car | null = null;
     let preyD = 32;
     for (const other of race.cars) {
@@ -843,7 +905,10 @@ function derbyStep(race: Race, dt: number) {
       car.x = b.x + (dx / d) * reach;
       car.z = b.z + (dz / d) * reach;
       if (car.wreckCd > 0) continue;
-      const dmg = Math.max(0, Math.abs(car.speed) - 5) * 1.0 * (car.armour > 0 ? 0.5 : 1);
+      // Only the part of the speed into the obstacle hurts: a glancing touch scrapes, a head-on hit smashes.
+      const fx = -Math.sin(car.yaw) * car.speed, fz = -Math.cos(car.yaw) * car.speed;
+      const into = -(fx * dx + fz * dz) / d;
+      const dmg = Math.max(0, into - 6) * 1.0 * (car.armour > 0 ? 0.5 : 1);
       car.speed *= -0.25;
       car.wreckCd = 0.6;
       if (dmg <= 0) continue;
@@ -953,6 +1018,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
     slicks: [],
     blocks: arena.blocks,
     ramps: arena.ramps,
+    arches: arena.arches,
     wrecks: [],
     timeLeft: mode.timeLimit || 0,
     result: null,
@@ -1091,6 +1157,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
       this.slicks = [];
       this.blocks = next.blocks;
       this.ramps = next.ramps;
+      this.arches = next.arches;
       this.wrecks = [];
       this.timeLeft = next.timeLeft;
       this.result = null;

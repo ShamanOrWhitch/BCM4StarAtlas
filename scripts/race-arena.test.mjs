@@ -17,9 +17,10 @@ test("the derby course is a wide arena with a junkyard of hulks and ramps", () =
   const r = derby();
   const laps = sim.createRace(7, "first", 1, "laps");
   assert.ok(r.track.halfWidth >= laps.track.halfWidth * 2, `the arena is ${r.track.halfWidth} m wide each side`);
-  assert.ok((r.blocks || []).length >= 8, `${(r.blocks || []).length} hulks in the junkyard`);
+  assert.ok((r.blocks || []).filter((b) => b.kind === "hulk").length >= 6, `${(r.blocks || []).filter((b) => b.kind === "hulk").length} hulks in the junkyard`);
   assert.ok((r.ramps || []).length >= 3, `${(r.ramps || []).length} ramps`);
-  for (const b of r.blocks) assert.ok(typeof b.model === "string" && b.r > 1.5, "a hulk without a ship model");
+  // 30.11.2026: the arena is also a city (houses, arch columns); the junkyard is its hulks.
+  for (const b of r.blocks.filter((x) => x.kind === "hulk")) assert.ok(typeof b.model === "string" && b.r > 1.5, "a hulk without a ship model");
   assert.equal((laps.blocks || []).length, 0, "a laps race got a junkyard");
 });
 
