@@ -45,3 +45,18 @@ test("rivals steer round traps and mobs on their way, and patch up on the move",
   assert.ok(hits <= 6, `three rivals took ${hits} hits in 20 s on level 3`);
   for (const car of race.cars.slice(1)) assert.ok(car.hull > 80, `a rival is left at hull ${car.hull.toFixed(0)}`);
 });
+
+// Owner 30.11.2026 (live 0.16.65): "Пит справа всю трассу висит, как будто пит-стоп вообще со мной ездит". The hint
+// compared the signed distance to the pit with 90 m, so a pit behind the car (negative distance) also lit it.
+test("the pit hint shows only when the pit is ahead, not for the half lap after it", async () => {
+  const sim = await import(new URL("../mini-sim/first-planet/src/game/sim.ts", import.meta.url).href);
+  globalThis.localStorage.clear();
+  const race = sim.createRace(3, "fable", 1, "laps");
+  const you = race.cars[0];
+  you.hull = 40;
+  const L = race.track.length;
+  const at = (s) => { const p = race.track.samples[Math.floor((((s % L) + L) % L) / L * race.track.samples.length)]; you.s = p.s; you.x = p.x; you.z = p.z; return race.hud().pitNear; };
+  assert.equal(at(race.pit.s0 - 60), true, "no hint 60 m before the pit");
+  assert.equal(at(race.pit.s1 + 200), false, "the hint still shows 200 m past the pit");
+  assert.equal(at(race.pit.s0 - L / 3), false, "the hint shows a third of a lap away");
+});

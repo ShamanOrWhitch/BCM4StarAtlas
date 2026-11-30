@@ -57,6 +57,9 @@ export type Car = {
   stuck: number;
   aiOffset: number;
   aiClock: number;
+  /** Derby hunt: seconds left backing off after a hit, and how many of its own impacts it has answered. */
+  aiBack: number;
+  aiSeen: number;
   /** Elimination: off the course; outOrder 1 = the first one out. */
   out: boolean;
   outOrder: number;
@@ -246,6 +249,8 @@ function makeCar(
     stuck: 0,
     aiOffset: spec.offset,
     aiClock: index * 1.7,
+    aiBack: 0,
+    aiSeen: 0,
     out: false,
     outOrder: 0,
     penalty: 0,
@@ -486,6 +491,11 @@ function strike(car: Car, kind: "trap" | "mob") {
   car.lat += (car.lat >= 0 ? 1 : -1) * 3;
 }
 
+/** The pit is ahead, close enough to call out (not behind). */
+export function pitAhead(d: number) {
+  return d > 0 && d < 140;
+}
+
 function layoutPit(track: Track): Pit {
   const span = Math.min(42, track.length * 0.07);
   const s1 = Math.max(span + 8, track.length - 22);
@@ -599,6 +609,66 @@ function passBeside(lat: number, line: number, half: number, gap: number) {
   return Math.max(-edge, Math.min(edge, lat + (line >= lat ? -gap : gap)));
 }
 
+/**
+ * Derby rivals hunt (owner 30.11.2026: "поведение ИИ слабо, совсем не похоже, что было в Кармагеддоне, другие запросто
+ * поломали мне двигатель и просто улетели по кругу"; Carmageddon as a genre only). The prey is the player first,
+ * wherever the player is, behind too, or else the nearest car. A rival aims where the prey will be, turns round on
+ * the road for it with the handbrake, rams at full throttle, backs off after a hit and comes again. Null: nobody
+ * within reach, race on.
+ */
+function derbyHunt(car: Car, race: Race, dodging: boolean): DriveInput | null {
+  const track = race.track;
+  const you = race.cars[0];
+  let prey: Car | null = null;
+  let best = Infinity;
+  for (const other of race.cars) {
+    if (other === car || other.wrecked || other.finished) continue;
+    // The player counts as nearer than it is: every rival wants the player.
+    const d = Math.hypot(other.x - car.x, other.z - car.z) * (other === you ? 0.4 : 1);
+    if (d < best) { best = d; prey = other; }
+  }
+  if (!prey || best > 110) return null;
+  const dt = 1 / 60;
+  // Just hit something (its own impacts grew): back off, then come again.
+  const seen = car.impacts.length;
+  if (seen > car.aiSeen) { car.aiSeen = seen; car.aiBack = 1.6 + ((car.aiClock * 7.3) % 1) * 0.6; }
+  if (seen < car.aiSeen) car.aiSeen = seen;
+  const dx = prey.x - car.x, dz = prey.z - car.z;
+  const dist = Math.hypot(dx, dz);
+  car.aiClock += dt;
+  if (car.aiBack > 0) {
+    car.aiBack -= dt;
+    // Stop and back away until there is room for a run-up (reversing, the nose swings toward the prey).
+    if (car.speed < -7 && dist > 16) car.aiBack = 0;
+    const away = Math.atan2(-dx, -dz) - car.yaw;
+    return { throttle: 0, brake: 1, steer: car.speed < 0 ? -Math.sign(Math.sin(away)) : 0, drift: false, handbrake: false, use: false };
+  }
+  // An obstacle on the road ahead and the prey ahead along the road: the dodge goes first.
+  if (dodging && forwardDelta(car.s, prey.s, track.length) > 0) return null;
+  // Where the prey will be when the rival gets there.
+  const t = Math.min(0.9, dist / Math.max(10, Math.abs(car.speed) + 8));
+  const tx = prey.x - Math.sin(prey.yaw) * prey.speed * t;
+  const tz = prey.z - Math.cos(prey.yaw) * prey.speed * t;
+  const desired = Math.atan2(-(tx - car.x), -(tz - car.z));
+  let err = desired - car.yaw;
+  while (err > Math.PI) err -= Math.PI * 2;
+  while (err < -Math.PI) err += Math.PI * 2;
+  const steer = Math.min(1, Math.max(-1, err / 0.45));
+  const sp = Math.abs(car.speed);
+  // Too close to turn onto it: stop, back off and line up again (circling it at speed never lands a hit).
+  if (dist < 14 && Math.abs(err) > 0.7) {
+    if (car.speed > 3) return { throttle: 0, brake: 1, steer, drift: false, handbrake: false, use: false };
+    return { throttle: 0, brake: 1, steer: -(Math.sign(err) || 1), drift: false, handbrake: false, use: false };
+  }
+  // The prey is behind or well to the side: swing round, handbrake when there is speed to throw the tail.
+  if (Math.abs(err) > 1.3) {
+    return { throttle: sp < 9 ? 1 : 0.5, brake: sp > 22 ? 0.6 : 0, steer: Math.sign(err) || 1, drift: false, handbrake: sp > 8, use: false };
+  }
+  const use = Boolean(car.item) && car.aiClock > 3.5 && Math.abs(err) < 0.3 && dist < 40;
+  if (use) car.aiClock = 0;
+  return { throttle: 1, brake: 0, steer, drift: false, handbrake: false, use };
+}
+
 function aiDrive(car: Car, race: Race): DriveInput {
   const track = race.track;
   const look = 12 + Math.min(14, Math.max(0, car.speed) * 0.32);
@@ -638,20 +708,10 @@ function aiDrive(car: Car, race: Race): DriveInput {
     line = passBeside(lat, roadLat, track.halfWidth, gap + 0.4);
     ahead = sampleAt(track, car.s + d + 3);
   }
-  // Derby: go for the nearest car a little ahead and put the nose into it.
-  // An obstacle ahead comes first: the hunt never drives a rival into a wall.
-  if (race.mode.kind === "derby" && !dodge) {
-    let prey: Car | null = null;
-    let preyD = 32;
-    for (const other of race.cars) {
-      if (other === car || other.wrecked || other.finished) continue;
-      const d = forwardDelta(car.s, other.s, track.length);
-      if (d > 1 && d < preyD) { preyD = d; prey = other; }
-    }
-    if (prey) {
-      line = project(track, prey.x, prey.z, prey.hint).lat;
-      ahead = sampleAt(track, car.s + Math.max(4, preyD));
-    }
+  // Derby: hunt (derbyHunt). An obstacle ahead with the prey ahead comes first: the dodge above.
+  if (race.mode.kind === "derby") {
+    const hunt = derbyHunt(car, race, Boolean(dodge));
+    if (hunt) return hunt;
   }
   const desired = Math.atan2(
     -(ahead.x + ahead.nx * line - car.x),
@@ -825,7 +885,7 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
   else car.stuck = 0;
   if (car.ai && car.stuck > 3.2) respawnCar(car, track);
   if (car.you && car.stuck > 2.4) respawnCar(car, track);
-  if (car.you && car.wrongT > 1.7) respawnCar(car, track);
+  if (car.you && car.wrongT > 1.7 && race.mode.kind !== "derby") respawnCar(car, track);
 
   const pressed = input.use && !car.useHeld;
   car.useHeld = input.use;
@@ -1141,7 +1201,9 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
         engine: you.engine,
         misfire: you.misfire > 0,
         pitting: this.pitting,
-        pitNear: !this.pitting && (you.hull < 98 || you.engine < 98) && forwardDelta(you.s, this.pit.s0, this.track.length) < 90,
+        // Only when the pit is ahead and close: forwardDelta goes negative once it is behind (owner 30.11.2026: the hint
+        // hung over the whole lap, "как будто пит-стоп со мной ездит").
+        pitNear: !this.pitting && (you.hull < 98 || you.engine < 98) && pitAhead(forwardDelta(you.s, this.pit.s0, this.track.length)),
         drift: Math.min(1, you.drift / 1.05),
         boosting: you.boost > 0,
         wrong: you.wrongT > 0.35,

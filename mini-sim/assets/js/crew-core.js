@@ -19,6 +19,16 @@
     return { bob: 0.036, speed: 0.018, sway: 0.018, squash: 0.04 };
   }
 
+  /* How tall a race is drawn next to a human (owner 29.11 and 30.11.2026: "Phunaab — все ростом примерно по пояс
+     или по колено человеку … и в Tower, и в других играх"). The same proportion as the 3D Crew on the planets
+     (first-planet ships.ts characterHeight: Punaab 0.95 m, human 1.78 m). */
+  function crewSize(species) {
+    const key = String(species || "").toLowerCase();
+    if (key.includes("profound") || key.includes("high punaab") || key.includes("punaab")) return 0.48;
+    if (key.includes("sogmian")) return 1.12;
+    return 1;
+  }
+
   // Historical race split (Mierese +1, others -1). Kept as public API, but since
   // 0.15.1 it does not decide mirroring: crewFace treats every race the same.
   function facingFactor(species) {
@@ -412,9 +422,10 @@
       map.offset.x = pose.face < 0 ? 1 : 0;
     }
     if (!data.bcmBaseScale) {
+      const size = crewSize(readCrewProfile(actor.crew || actor).species);
       data.bcmBaseScale = {
-        x: Math.abs(sprite.scale.x) || 1,
-        y: Math.abs(sprite.scale.y) || 1
+        x: (Math.abs(sprite.scale.x) || 1) * size,
+        y: (Math.abs(sprite.scale.y) || 1) * size
       };
     }
     sprite.scale.x = data.bcmBaseScale.x * pose.scaleX;
@@ -468,10 +479,11 @@
       sprite.material.needsUpdate = true;
     }
     mirrorMap(sprite.material && sprite.material.map, pose.face);
-    const height = Number(o.height) || 1.8;
+    const size = crewSize(profile.species);
+    const height = (Number(o.height) || 1.8) * size;
     const image = texture && texture.image;
     const aspect = image ? Number(image.width || 1) / Math.max(1, Number(image.height || 1)) : 0.6;
-    const width = Math.max(o.minWidth || 0.55, Math.min(o.maxWidth || 1.75, height * aspect));
+    const width = Math.max((o.minWidth || 0.55) * size, Math.min((o.maxWidth || 1.75) * size, height * aspect));
     const pad = Number(texture && texture.userData && texture.userData.bcmCutoutFeetPadRatio || 0);
     const feetY = (Number(o.feetY) || 0) - pad * height + pose.bob;
     const place = typeof o.place === "function" ? o.place : function (along, y) { return { x: along, y: y, z: 0 }; };
@@ -1115,6 +1127,7 @@
     createCrewControls: createCrewControls,
     crewLedgeStep: crewLedgeStep,
     speciesMotion: speciesMotion,
+    crewSize: crewSize,
     facingFactor: facingFactor,
     readCrewProfile: readCrewProfile,
     applyPlatformSprite: applyPlatformSprite,

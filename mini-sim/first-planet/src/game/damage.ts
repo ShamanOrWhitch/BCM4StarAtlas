@@ -42,6 +42,32 @@ export function dent(positions: Float32Array, at: V3, radius: number, depth: num
   return moved;
 }
 
+/**
+ * Marks the paint around a hit (owner 30.11.2026: "поломки постепенной корабля визуально не вижу"): blackened toward
+ * the middle of the hit, here and there scraped to bare grey metal. Returns how many vertices changed.
+ */
+export function scorch(colors: Float32Array, positions: Float32Array, at: V3, radius: number, seed = 1) {
+  let marked = 0;
+  const r2 = radius * radius;
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i], y = positions[i + 1], z = positions[i + 2];
+    const dx = x - at.x, dy = y - at.y, dz = z - at.z;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 >= r2) continue;
+    const f = 1 - Math.sqrt(d2) / radius;
+    const h = hash(Math.round(x * 53) * 73856093 ^ Math.round(z * 53) * 19349663 ^ seed * 83492791);
+    if (h < 0.22 * f) {
+      // A scrape: the paint gone, bare metal.
+      colors[i] = colors[i + 1] = colors[i + 2] = 0.55 + h * 0.3;
+    } else {
+      const k = 1 - Math.min(0.85, f * 1.1) * (0.7 + h * 0.3);
+      colors[i] *= k; colors[i + 1] *= k; colors[i + 2] *= k;
+    }
+    marked += 1;
+  }
+  return marked;
+}
+
 export function tearOff(positions: Float32Array, colors: Float32Array | null, at: V3, radius: number) {
   const r2 = radius * radius;
   const out: number[] = [];

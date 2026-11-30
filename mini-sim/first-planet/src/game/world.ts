@@ -3,7 +3,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Race } from "./sim";
 import { RACE_SHIP_FORMS, pilotShip, shipUrl } from "./ships";
 import type { PlanetMap } from "./world-map";
-import { dent, tearOff } from "./damage";
+import { dent, scorch, tearOff } from "./damage";
 import { faceUp, readTrackSkin, skinnedRoad, type Rgb, type TrackSkin } from "./track-skin";
 import { createSeededRandom, seededShuffle } from "./seed";
 import { ROAD_Y, sampleAt, type Track } from "./track";
@@ -549,7 +549,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   })();
   const rampMat = new THREE.MeshStandardMaterial({ color: 0xc8a050, roughness: 0.7, side: THREE.DoubleSide });
   const pieceMats: THREE.Material[] = [];
-  const TEAR_AT = [70, 45, 20];
+  // Six steps (owner 30.11.2026: the three of 0.16.62 were too few to see the ship go to pieces).
+  const TEAR_AT = [85, 70, 55, 40, 25, 10];
   const hitPoint = (mesh: THREE.Mesh, dir: { x: number; z: number }) => {
     const box = mesh.geometry.boundingBox!;
     const c = box.getCenter(new THREE.Vector3());
@@ -560,8 +561,12 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     for (const mesh of kart.meshes || []) {
       const p = hitPoint(mesh, hit);
       const pos = mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
-      dent(pos.array as Float32Array, p.at, p.size * (0.22 + Math.min(0.25, hit.power / 150)), Math.min(p.size * 0.12, hit.power * 0.004 * p.size), p.centre, n + 1);
+      const radius = p.size * (0.3 + Math.min(0.3, hit.power / 120));
+      dent(pos.array as Float32Array, p.at, radius, Math.min(p.size * 0.22, hit.power * 0.008 * p.size), p.centre, n + 1);
       pos.needsUpdate = true;
+      // The paint around it blackened and scraped: a mark you can see from the chase camera.
+      const col = mesh.geometry.getAttribute("color") as THREE.BufferAttribute | undefined;
+      if (col) { scorch(col.array as Float32Array, pos.array as Float32Array, p.at, radius * 1.15, n + 1); col.needsUpdate = true; }
       mesh.geometry.computeVertexNormals();
     }
   }
@@ -599,6 +604,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       const pos = mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
       (pos.array as Float32Array).set(mesh.userData.whole as Float32Array);
       pos.needsUpdate = true;
+      const col = mesh.geometry.getAttribute("color") as THREE.BufferAttribute | undefined;
+      if (col && mesh.userData.paint) { (col.array as Float32Array).set(mesh.userData.paint as Float32Array); col.needsUpdate = true; }
       mesh.geometry.computeVertexNormals();
     }
     kart.seen = 0;
@@ -625,6 +632,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         mesh.geometry = mesh.geometry.clone();
         mesh.geometry.computeBoundingBox();
         mesh.userData.whole = (mesh.geometry.getAttribute("position").array as Float32Array).slice();
+        const paint = mesh.geometry.getAttribute("color");
+        if (paint) mesh.userData.paint = (paint.array as Float32Array).slice();
         meshes.push(mesh);
         const src = mesh.material as THREE.MeshStandardMaterial;
         const tint = src.clone();
@@ -860,9 +869,11 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     }
     rails[0].count = whiteIndex;
     rails[1].count = redIndex;
-    here.add(rails[0], rails[1]);
+    // Not on a planet map: the lap's rail blocks stood on the land beside the road, so on a slope or over the sea
+    // they hung in the air (owner 30.11.2026: "текстуры в воздухе"). A map road has its kerbs and the towns' houses.
+    if (!track.heightAt) here.add(rails[0], rails[1]);
 
-    const barrierUrl = scenery.barriers ? libraryUrl("coastal_pack02/coastal_pack02/barrier_redwhite.glb") : "";
+    const barrierUrl = scenery.barriers && !track.heightAt ? libraryUrl("coastal_pack02/coastal_pack02/barrier_redwhite.glb") : "";
     if (barrierUrl) {
       const barrierLoader = new GLTFLoader();
       void barrierLoader.loadAsync(barrierUrl).then((gltf) => {

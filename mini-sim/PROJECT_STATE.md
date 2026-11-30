@@ -1,3 +1,14 @@
+## Patch — Mini-Sim 0.16.66: derby rivals hunt; damage you can see; pit hint; no hanging rail blocks; Punaab size in 2D (30 November 2026)
+
+- **Decision:** D-142, lock #198, BUG-041…BUG-044.
+- **Derby rivals:** they hunt the player wherever the player is — turning round, ramming, backing off and coming again.
+- **Damage:** hits blacken and scrape the paint and dent deeper; pieces tear off at six steps.
+- **Pit hint:** it shows only when the pit is ahead.
+- **The map road:** no rail blocks beside it.
+- **Punaab:** at a human's waist in Tower, the Ring and the hold.
+
+---
+
 ## Patch — Mini-Sim 0.16.65: the Fable race runs on a map of the planet (30 November 2026)
 
 - **Decision:** D-141, lock #197.

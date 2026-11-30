@@ -84,3 +84,24 @@ test("in the faction battle a hit leaves an impact on the side the bolt came fro
   assert.match(scene, /dent\(/, "the battle never dents a ship");
   assert.match(scene, /tearOff\(/, "no piece ever tears off in the battle");
 });
+
+// Owner 30.11.2026 (on the live 0.16.65): "поломки постепенной корабля визуально тоже не вижу". A dent alone moved the
+// low-poly hull too little to see from the chase camera. Now each hit also blackens and scrapes the paint around it,
+// the dents go deeper, and pieces tear off at six steps of the hull, not three.
+test("a hit marks the paint you can see: blackened around the hit, bare metal scraped through", () => {
+  assert.ok(typeof damage.scorch === "function", "no paint marks: a hit leaves the colours as they were");
+  const pos = new Float32Array([0, 0.5, 2, 0.1, 0.5, 1.9, 0, 0.5, -2]);
+  const col = new Float32Array([0.8, 0.2, 0.2, 0.8, 0.2, 0.2, 0.8, 0.2, 0.2]);
+  const marked = damage.scorch(col, pos, { x: 0, y: 0.5, z: 2 }, 1.2, 1);
+  assert.ok(marked >= 2, "the paint near the hit is untouched");
+  const lum = (i) => col[i * 3] + col[i * 3 + 1] + col[i * 3 + 2];
+  assert.ok(Math.abs(lum(0) - 1.2) > 0.25, "the paint at the hit barely changed");
+  assert.equal(lum(2).toFixed(3), (1.2).toFixed(3), "the far side changed too");
+});
+
+test("the race world shows damage in steps: deep dents, marks, six pieces", () => {
+  const world = readFileSync(new URL("mini-sim/first-planet/src/game/world.ts", ROOT), "utf8");
+  const tear = world.match(/const TEAR_AT = \[([^\]]+)\]/);
+  assert.ok(tear && tear[1].split(",").length >= 6, "pieces tear off at fewer than six steps of the hull");
+  assert.match(world, /scorch\(/, "the race world never marks the paint");
+});

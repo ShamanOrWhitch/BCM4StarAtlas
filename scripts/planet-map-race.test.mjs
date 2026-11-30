@@ -112,3 +112,10 @@ test("the Fable race world shows the planet's own land and sky, not the lava sce
   assert.match(world, /race\.map/, "the race world never draws the planet map");
   assert.match(world, /heightAt/, "the road and the cars ignore the land's height");
 });
+
+// Owner 30.11.2026 (live 0.16.65, screenshot): "текстуры в воздухе" — the lap's orange and black rail blocks, set on
+// the land beside the map road, hung over slopes and the sea. On a planet map they are not placed.
+test("on the planet map no rail blocks stand beside the road", () => {
+  const world = readFileSync(new URL("mini-sim/first-planet/src/game/world.ts", ROOT), "utf8");
+  assert.match(world, /if \(!track\.heightAt\) here\.add\(rails\[0\], rails\[1\]\)/, "the rail blocks are added on the map road too");
+});
