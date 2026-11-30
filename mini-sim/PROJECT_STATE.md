@@ -1,3 +1,16 @@
+## Patch — Mini-Sim 0.16.65: the Fable race runs on a map of the planet (30 November 2026)
+
+- **Decision:** D-141, lock #197.
+- **The map:** 3.2 km of Fable's land and sea, up to 11 towns.
+- **Towns:** each has its own street grid and four gates.
+- **Roads:** a network with loops between the towns, one road per gate; houses line the streets.
+- **The route:** every race is a random circuit over the roads through 3–6 towns, crossing each town by its streets with turns at the corners.
+- **The look:** Fable's sky and haze, a matte sea, a minimap of the land and roads.
+- **Tests:** `planet-map-race.test.mjs`.
+- **Planet Lab:** `derby.mjs`.
+
+---
+
 ## Patch — Mini-Sim 0.16.64: a city on the Fable derby arena (30 November 2026)
 
 - **Decision:** D-140, lock #196.

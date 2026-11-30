@@ -15,6 +15,8 @@ export type Track = {
   length: number;
   halfWidth: number;
   checkpoints: number[];
+  /** On a planet map (world-map.ts): the road's height above the sea at a point; absent on the old flat course. */
+  heightAt?: (x: number, z: number) => number;
 };
 
 export const ROAD_Y = 1.52;
@@ -185,6 +187,20 @@ export function buildTrack(seed = 0, planet?: string, level = 1): Track {
   for (let soften = 0.8; soften > 0.01 && sharpest(pts) > MAX_BEND; soften *= 0.8) {
     ({ pts, length } = resample(densify(controlPoints(nSeed, planet, lv, soften)), 2.4));
   }
+  return fromLine(nSeed, pts, length);
+}
+
+/**
+ * A course from a closed line on a planet map (owner 30.11.2026: roads of the real planet, a random route). The line
+ * is dense and rounded already (world-map.ts); it is resampled every 2.4 m like the generated laps.
+ */
+export function buildTrackFromPoints(points: Array<{ x: number; z: number }>, seed = 0): Track {
+  // The route is already dense (a point every few metres): resample it straight.
+  const { pts, length } = resample(points.map((p) => ({ x: p.x, z: p.z })), 2.4);
+  return fromLine(Number(seed) >>> 0, pts, length);
+}
+
+function fromLine(nSeed: number, pts: { x: number; z: number }[], length: number): Track {
   const n = pts.length;
   const samples: Sample[] = [];
   for (let i = 0; i < n; i++) {

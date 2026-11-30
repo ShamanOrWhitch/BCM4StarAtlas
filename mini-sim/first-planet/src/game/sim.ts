@@ -1,7 +1,9 @@
 import { createSeededRandom } from "./seed";
 import { loadRaceKind, loadRaceLevel, raceModeFor, type RaceKind, type RaceMode } from "./race-modes";
+import { createPlanetMap, pickRoute, type PlanetMap, type Route } from "./world-map";
 import {
   buildTrack,
+  buildTrackFromPoints,
   crossedForward,
   forwardDelta,
   project,
@@ -303,6 +305,9 @@ export type Race = {
   blocks: Block[];
   ramps: Ramp[];
   arches: Arch[];
+  /** On a planet map (owner 30.11.2026): the planet's land, towns and roads, and this race's route over them. */
+  map: PlanetMap | null;
+  route: Route | null;
   /** Derby: wrecks on the road, seconds left on the clock, the outcome. */
   wrecks: Wreck[];
   timeLeft: number;
@@ -399,7 +404,7 @@ const CITY_BLOCK = [
 const ARCH_COLUMN = "desert_pack01/sandstone_column.glb";
 
 /** The derby arena: a city, a junkyard of hulks and a few ramps; none near the start or the pit. */
-function layoutArena(track: Track, seed: number, mode: RaceMode, pit: Pit) {
+function layoutArena(track: Track, seed: number, mode: RaceMode, pit: Pit, onMap = false) {
   const blocks: Block[] = [];
   const ramps: Ramp[] = [];
   const arches: Arch[] = [];
@@ -419,9 +424,10 @@ function layoutArena(track: Track, seed: number, mode: RaceMode, pit: Pit) {
     const p = sampleAt(track, s);
     blocks.push({ s, lat, x: p.x + p.nx * lat, z: p.z + p.nz * lat, r, yaw: Math.atan2(-p.tx, -p.tz), model, kind });
   };
-  // City blocks in the middle of the road: the road splits round them.
+  // City blocks in the middle of the road: the road splits round them. Not on a planet map: there the towns stand
+  // beside the roads (owner 30.11.2026: "не понравилось, что дома прям в дороге").
   const isles: { s: number }[] = [];
-  for (const f of [0.32, 0.57, 0.78]) {
+  for (const f of onMap ? [] : [0.32, 0.57, 0.78]) {
     const s = f * L;
     if (s > pit.s0 - 20 && s < pit.s1 + 10) continue;
     if (near(s, ramps, 24)) continue;
@@ -439,7 +445,7 @@ function layoutArena(track: Track, seed: number, mode: RaceMode, pit: Pit) {
     place(s, -(half - 1.2), 0.9, "column", ARCH_COLUMN);
   }
   // The street walls: buildings and ruins along both edges, an alley now and then.
-  for (const side of [1, -1]) {
+  for (const side of onMap ? [] : [1, -1]) {
     for (let s = 6; s < L - 4; s += 11 + random() * 5) {
       if (random() < 0.18) continue; // an alley
       if (near(s, arches, 5)) continue;
@@ -991,21 +997,33 @@ function derbyStep(race: Race, dt: number) {
   }
 }
 
+/** Planets whose races run on a map of the planet (world-map.ts). */
+const MAP_PLANETS = ["fable"];
+
 /** planet: the First Planet the race is on (its form of the race); level: 1..3. */
 export function createRace(seed = 0, planet?: string, level?: number, kind?: RaceKind): Race {
   const locationSeed = Number(seed) >>> 0;
   // Owner 20.11.2026 (#143): the mode picked for this planet (or its default); 29.11.2026: Fable races the derby.
   const mode = raceModeFor(planet, level ?? loadRaceLevel(planet), kind ?? loadRaceKind(planet));
-  const track = buildTrack(locationSeed, planet, mode.level);
-  track.halfWidth = mode.halfWidth;
+  // Owner 30.11.2026: the race runs on the planet itself — a map of kilometres with towns and roads — and each race is
+  // a random circuit over those roads (Need for Speed as a genre only). Fable first; the other planets keep the lap.
+  const map = planet && MAP_PLANETS.includes(planet) ? createPlanetMap(planet, 1) : null;
+  const route = map ? pickRoute(map, locationSeed, mode.level) : null;
+  const track = route ? buildTrackFromPoints(route.points, locationSeed) : buildTrack(locationSeed, planet, mode.level);
+  if (map) track.heightAt = (x: number, z: number) => map.roadHeight(x, z);
+  // On the map the race keeps to the town's street (houses stand beside it), so the wide derby band narrows to it.
+  track.halfWidth = map ? Math.min(mode.halfWidth, 10.5) : mode.halfWidth;
+  // A long route is run twice, not three times; the derby clock grows with it.
+  const laps = map ? Math.min(mode.laps, 2) : mode.laps;
+  const timeLimit = (mode.timeLimit || 0) + (map ? Math.round(track.length / 25) : 0);
   const hazards = layoutHazards(track, locationSeed, planet, mode.level);
-  const arena = layoutArena(track, locationSeed, mode, layoutPit(track));
+  const arena = layoutArena(track, locationSeed, mode, layoutPit(track), Boolean(map));
   const race: Race = {
     seed: locationSeed,
     planet,
     mode,
     level: mode.level,
-    laps: mode.laps,
+    laps,
     gates: layoutGates(track, locationSeed, mode),
     eliminated: 0,
     track,
@@ -1019,8 +1037,10 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
     blocks: arena.blocks,
     ramps: arena.ramps,
     arches: arena.arches,
+    map,
+    route,
     wrecks: [],
-    timeLeft: mode.timeLimit || 0,
+    timeLeft: mode.kind === "derby" ? timeLimit : 0,
     result: null,
     time: 0,
     go: 0,
@@ -1158,6 +1178,8 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
       this.blocks = next.blocks;
       this.ramps = next.ramps;
       this.arches = next.arches;
+      this.map = next.map;
+      this.route = next.route;
       this.wrecks = [];
       this.timeLeft = next.timeLeft;
       this.result = null;

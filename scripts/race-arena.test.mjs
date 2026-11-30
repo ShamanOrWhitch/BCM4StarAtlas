@@ -11,7 +11,8 @@ const SRC = new URL("mini-sim/first-planet/src/", ROOT).href;
 const sim = await import(SRC + "game/sim.ts");
 const track = await import(SRC + "game/track.ts");
 const IDLE = { throttle: 0, brake: 0, steer: 0, drift: false, use: false };
-const derby = () => { globalThis.localStorage.clear(); const r = sim.createRace(7, "fable", 1, "derby"); r.go = 0; return r; };
+// The wide arena band is the lap course (on the Fable planet map the derby keeps to the town street, planet-map-race).
+const derby = () => { globalThis.localStorage.clear(); const r = sim.createRace(7, "first", 1, "derby"); r.go = 0; return r; };
 
 test("the derby course is a wide arena with a junkyard of hulks and ramps", () => {
   const r = derby();

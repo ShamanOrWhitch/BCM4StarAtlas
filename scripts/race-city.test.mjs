@@ -10,7 +10,9 @@ const ROOT = new URL("../", import.meta.url);
 const SRC = new URL("mini-sim/first-planet/src/", ROOT).href;
 const sim = await import(SRC + "game/sim.ts");
 const IDLE = { throttle: 0, brake: 0, steer: 0, drift: false, use: false };
-const derby = () => { globalThis.localStorage.clear(); const r = sim.createRace(7, "fable", 1, "derby"); r.go = 0; return r; };
+// 30.11.2026: Fable races on its planet map, its towns beside the roads; the city lining the lap is the derby arena of
+// the planets that keep the lap (Twinsun here).
+const derby = () => { globalThis.localStorage.clear(); const r = sim.createRace(7, "first", 1, "derby"); r.go = 0; return r; };
 
 test("the derby arena is a city: houses along both edges, blocks in the middle, arches over the road", () => {
   const r = derby();

@@ -92,7 +92,7 @@ export function readTrackSkin(position: ArrayLike<number>, color: ArrayLike<numb
 }
 
 export type RoadSample = { x: number; z: number; nx: number; nz: number; s: number };
-export type RoadTrack = { samples: RoadSample[]; length: number; halfWidth: number };
+export type RoadTrack = { samples: RoadSample[]; length: number; halfWidth: number; heightAt?: (x: number, z: number) => number };
 export type RoadMesh = { position: Float32Array; color: Float32Array; index: number[] };
 
 /**
@@ -135,8 +135,10 @@ export function skinnedRoad(
   const index: number[] = [];
   const n = track.samples.length;
   const roadWidth = track.halfWidth * 2;
+  // On a planet map the road lies on the land (owner 30.11.2026): each vertex at the land's height there.
+  const land = track.heightAt;
   const push = (x: number, py: number, z: number, c: Rgb) => {
-    pos.push(x, py, z);
+    pos.push(x, py + (land ? land(x, z) : 0), z);
     col.push(c[0], c[1], c[2]);
     return pos.length / 3 - 1;
   };

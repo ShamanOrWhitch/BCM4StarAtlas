@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Race } from "./sim";
 import { RACE_SHIP_FORMS, pilotShip, shipUrl } from "./ships";
+import type { PlanetMap } from "./world-map";
 import { dent, tearOff } from "./damage";
 import { faceUp, readTrackSkin, skinnedRoad, type Rgb, type TrackSkin } from "./track-skin";
 import { createSeededRandom, seededShuffle } from "./seed";
@@ -93,8 +94,8 @@ function ribbon(
     for (let side = 0; side < 2; side++) {
       const o = (i * 2 + side) * 3;
       pos[o] = sample.x + sample.nx * offsets[side];
-      pos[o + 1] = y;
       pos[o + 2] = sample.z + sample.nz * offsets[side];
+      pos[o + 1] = y + (track.heightAt ? track.heightAt(pos[o], pos[o + 2]) : 0);
       col[o] = color.r;
       col[o + 1] = color.g;
       col[o + 2] = color.b;
@@ -180,6 +181,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   scene.fog = new THREE.Fog(0xe56a3a, 70, 280);
 
   const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 700);
+  // The land's height under a point of the race (0 on the old flat course): everything on the road stands on it.
+  let landAt = (_x: number, _z: number) => 0;
+  const gy = (x: number, z: number) => ROAD_Y + landAt(x, z);
   camera.position.set(0, 48, 120);
 
   const hemi = new THREE.HemisphereLight(0xffc4a0, 0x7a3a32, 1.15);
@@ -703,11 +707,11 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       const cz = p.z + p.nz * gate.lat;
       for (const side of [-1, 1]) {
         const post = new THREE.Mesh(gatePostGeo, gateMat);
-        post.position.set(cx + p.nx * gate.half * side, ROAD_Y + 2.1, cz + p.nz * gate.half * side);
+        post.position.set(cx + p.nx * gate.half * side, gy(cx, cz) + 2.1, cz + p.nz * gate.half * side);
         gateGroup.add(post);
       }
       const beam = new THREE.Mesh(new THREE.BoxGeometry(gate.half * 2 + 0.5, 0.18, 0.18), gateBeamMat);
-      beam.position.set(cx, ROAD_Y + 4.2, cz);
+      beam.position.set(cx, gy(cx, cz) + 4.2, cz);
       beam.rotation.y = Math.atan2(p.tx, p.tz) + Math.PI / 2;
       gateGroup.add(beam);
     }
@@ -717,6 +721,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   function ensureTrack(track: Track) {
     if (trackRef.current === track && road) return;
     trackRef.current = track;
+    landAt = track.heightAt || ((_x: number, _z: number) => 0);
     if (road) scene.remove(road);
     if (curb) scene.remove(curb);
     curb = null;
@@ -732,8 +737,12 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       return [out.r, out.g, out.b];
     };
     // The coast keeps the track piece's own colours; other planets repaint it.
-    const skin = trackSkin && scenery.id !== "coast"
-      ? { ...trackSkin, surface: lin(scenery.road.surface), kerb: lin(scenery.road.kerb), line: lin(scenery.road.line) }
+    // On a planet map: a plain grey road with white kerbs and lines (the lap scenery's colours belong to the lap).
+    const roadLook = track.heightAt
+      ? { surface: [0.2, 0.21, 0.23] as [number, number, number], kerb: [0.5, 0.49, 0.46] as [number, number, number], line: [0.95, 0.94, 0.88] as [number, number, number] }
+      : scenery.road;
+    const skin = trackSkin && (scenery.id !== "coast" || track.heightAt)
+      ? { ...trackSkin, surface: lin(roadLook.surface), kerb: lin(roadLook.kerb), line: lin(roadLook.line) }
       : trackSkin;
     asphalt.setRGB(...scenery.road.surface, THREE.SRGBColorSpace);
     curbCoral.setRGB(...scenery.road.kerb, THREE.SRGBColorSpace);
@@ -780,14 +789,14 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       const post = new THREE.Mesh(postGeo, postMat);
       post.position.set(
         start.x + start.nx * (track.halfWidth + 0.4) * sign,
-        ROAD_Y + 2.3,
+        gy(start.x, start.z) + 2.3,
         start.z + start.nz * (track.halfWidth + 0.4) * sign,
       );
       post.castShadow = true;
       gantry.add(post);
       if (scenery.arch.flame) {
         const fire = new THREE.Mesh(propGeo.flame, propMat(0xff8a2a, 0, true));
-        fire.position.set(post.position.x, ROAD_Y + 5.6, post.position.z);
+        fire.position.set(post.position.x, gy(start.x, start.z) + 5.6, post.position.z);
         gantry.add(fire);
       }
     }
@@ -795,7 +804,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       new THREE.BoxGeometry(track.halfWidth * 2 + 1.6, 0.38, 0.45),
       new THREE.MeshStandardMaterial({ color: scenery.arch.beam, roughness: 0.45 }),
     );
-    beam.position.set(start.x, ROAD_Y + 4.6, start.z);
+    beam.position.set(start.x, gy(start.x, start.z) + 4.6, start.z);
     beam.rotation.y = Math.atan2(start.tx, start.tz);
     gantry.add(beam);
     if (scenery.id !== "coast") {
@@ -803,7 +812,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         new THREE.PlaneGeometry(track.halfWidth * 2, 0.7),
         new THREE.MeshBasicMaterial({ map: checker, side: THREE.DoubleSide }),
       );
-      banner.position.set(start.x, ROAD_Y + 4.05, start.z);
+      banner.position.set(start.x, gy(start.x, start.z) + 4.05, start.z);
       banner.rotation.y = archBannerYaw(start);
       gantry.add(banner);
     }
@@ -818,7 +827,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     const dummy = new THREE.Object3D();
     for (let i = 0; i < dashCount; i++) {
       const s = track.samples[Math.floor((i / dashCount) * track.samples.length)];
-      dummy.position.set(s.x, ROAD_Y + 0.08, s.z);
+      dummy.position.set(s.x, gy(s.x, s.z) + 0.08, s.z);
       dummy.rotation.y = Math.atan2(s.tx, s.tz);
       dummy.updateMatrix();
       dashes.setMatrixAt(i, dummy.matrix);
@@ -841,7 +850,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       const side = i % 2 === 0 ? 1 : -1;
       railDummy.position.set(
         sample.x + sample.nx * side * (track.halfWidth + 1.35),
-        ROAD_Y + 0.36,
+        gy(sample.x, sample.z) + 0.36,
         sample.z + sample.nz * side * (track.halfWidth + 1.35),
       );
       railDummy.rotation.set(0, Math.atan2(sample.tx, sample.tz), 0);
@@ -866,7 +875,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           const side = i % 2 === 0 ? 1 : -1;
           dummy.position.set(
             sample.x + sample.nx * side * (track.halfWidth + 3.4),
-            ROAD_Y,
+            gy(sample.x, sample.z),
             sample.z + sample.nz * side * (track.halfWidth + 3.4),
           );
           dummy.rotation.y = Math.atan2(sample.tx, sample.tz);
@@ -877,7 +886,136 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       }).catch(() => {});
     }
 
-    for (const prop of sceneryProps(track, scenery, sceneSeed)) here.add(buildProp(prop));
+    // On a planet map the land, its towns and roads are the scenery (drawn by showMap); no lap props.
+    if (!track.heightAt) for (const prop of sceneryProps(track, scenery, sceneSeed)) here.add(buildProp(prop));
+  }
+
+  // Owner 30.11.2026: "я не чувствую себя маленьким в большом мире". On a planet map the race runs through kilometres
+  // of the planet's own land: its relief and colours, the sea, every road of its network, its towns' houses (the mesh
+  // library, instanced), under the planet's own sky. The old lap's island, tower and props are hidden.
+  let mapShown: PlanetMap | null = null;
+  const mapGroup = new THREE.Group();
+  mapGroup.name = "planet-map";
+  scene.add(mapGroup);
+  const oldLap = [water, shoal, island, grass, tower, goldSun, roseSun];
+  function showMap(map: PlanetMap | null) {
+    if (map === mapShown) return;
+    mapShown = map;
+    mapGroup.clear();
+    for (const o of oldLap) o.visible = !map;
+    camera.far = map ? 4200 : 700;
+    camera.updateProjectionMatrix();
+    if (!map) {
+      const fog0 = scene.fog as THREE.Fog;
+      fog0.near = 70;
+      fog0.far = 280;
+      return;
+    }
+    // The sky and the light of the planet (Fable: a blue sky under weather, not the lava scenery).
+    paintSky(0x5b8fd6, 0x9cc4ee, 0xdbe9f4);
+    (scene.background as THREE.Color).set(0x9cc4ee);
+    const fog = scene.fog as THREE.Fog;
+    fog.color.set(0xb2c6d6);
+    fog.near = 320;
+    fog.far = 3400;
+    hemi.color.set(0xd8e8ff);
+    hemi.groundColor.set(0x4a6a3a);
+    sun.color.set(0xfff2dc);
+    // The land: one height field over the whole map, lowered under every road so the road lies on it.
+    const N = 240;
+    const half = map.size / 2;
+    const step = map.size / N;
+    const roadPts = [...map.roads, ...map.streets].flatMap((r) => r.points);
+    const cell = 40;
+    const grid = new Map<string, Array<{ x: number; z: number }>>();
+    for (const p of roadPts) {
+      const k = Math.floor(p.x / cell) + "," + Math.floor(p.z / cell);
+      (grid.get(k) || grid.set(k, []).get(k)!).push(p);
+    }
+    const nearRoad = (x: number, z: number) => {
+      const cx = Math.floor(x / cell), cz = Math.floor(z / cell);
+      let best = Infinity;
+      for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) {
+        for (const p of grid.get(cx + i + "," + (cz + j)) || []) best = Math.min(best, Math.hypot(p.x - x, p.z - z));
+      }
+      return best;
+    };
+    const pos: number[] = [];
+    const col: number[] = [];
+    for (let j = 0; j <= N; j += 1) {
+      for (let i = 0; i <= N; i += 1) {
+        const x = -half + i * step, z = -half + j * step;
+        let h = map.height(x, z);
+        if (nearRoad(x, z) < map.roadHalf + step) h = Math.min(h, map.roadHeight(x, z) - 0.9);
+        pos.push(x, ROAD_Y + h, z);
+        const c = map.color(x, z);
+        col.push(c[0], c[1], c[2]);
+      }
+    }
+    const idx: number[] = [];
+    for (let j = 0; j < N; j += 1) for (let i = 0; i < N; i += 1) {
+      const a = j * (N + 1) + i, b = a + 1, c = a + (N + 1), d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    mapGroup.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: false })));
+    // The sea.
+    const seaMesh = new THREE.Mesh(new THREE.PlaneGeometry(map.size * 1.6, map.size * 1.6),
+      new THREE.MeshStandardMaterial({ color: 0x2a64a0, emissive: 0x0c2a48, emissiveIntensity: 0.6, roughness: 0.85, metalness: 0 }));
+    seaMesh.rotation.x = -Math.PI / 2;
+    seaMesh.position.y = ROAD_Y + map.sea - 0.2;
+    mapGroup.add(seaMesh);
+    // Every road of the network and every town street (the race's own is drawn by ensureTrack): grey ribbons on the land.
+    const roadMat2 = new THREE.MeshStandardMaterial({ color: 0x5a5c60, roughness: 0.9 });
+    for (const road of [...map.roads, ...map.streets]) {
+      const p = road.points;
+      const rp: number[] = [];
+      const ri: number[] = [];
+      for (let k = 0; k < p.length; k += 1) {
+        const a = p[Math.max(0, k - 1)], b = p[Math.min(p.length - 1, k + 1)];
+        const tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz) || 1;
+        const nx = -tz / l, nz = tx / l;
+        for (const side of [-1, 1]) {
+          const x = p[k].x + nx * map.roadHalf * 0.8 * side, z = p[k].z + nz * map.roadHalf * 0.8 * side;
+          rp.push(x, ROAD_Y + map.roadHeight(x, z) - 0.08, z);
+        }
+        if (k) { const o = (k - 1) * 2; ri.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(rp, 3));
+      g.setIndex(ri);
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, roadMat2);
+      mapGroup.add(m);
+    }
+    // The towns' houses: one instanced mesh per model of the library, each house at its footprint and on the land.
+    const byModel = new Map<string, typeof map.towns[number]["houses"]>();
+    for (const t of map.towns) for (const h of t.houses) (byModel.get(h.model) || byModel.set(h.model, []).get(h.model)!).push(h);
+    const loader = new GLTFLoader();
+    for (const [model, list] of byModel) {
+      void loader.loadAsync(libraryUrl(model)).then((gltf) => {
+        if (mapShown !== map) return;
+        const unit = bake(gltf.scene, 2.1, "xz");
+        const inst = new THREE.InstancedMesh(unit.geometry, unit.material, list.length);
+        const dummy = new THREE.Object3D();
+        list.forEach((h, k) => {
+          dummy.position.set(h.x, ROAD_Y + map.height(h.x, h.z) - 0.2, h.z);
+          dummy.rotation.set(0, h.yaw, 0);
+          dummy.scale.setScalar(h.r);
+          dummy.updateMatrix();
+          inst.setMatrixAt(k, dummy.matrix);
+          // Weathered walls, each house its own shade: light sand domes read as white squares in the far haze
+          // ("текстуры в небе", owner 30.11.2026).
+          const g = 0.44 + ((k * 0.618) % 1) * 0.16;
+          inst.setColorAt(k, new THREE.Color(g, g * 0.97, g * 0.92));
+        });
+        mapGroup.add(inst);
+      }).catch(() => { /* a missing model leaves its plots empty */ });
+    }
   }
 
   function resize() {
@@ -903,6 +1041,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       if (!sized) resize();
       ensureScenery(race);
       ensureTrack(race.track);
+      showMap(race.map);
       ensureGates(race);
       while (karts.length < race.cars.length) {
         const kart = makeKart(race.cars[karts.length].color);
@@ -928,7 +1067,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       }
       race.cars.forEach((car, i) => {
         const kart = karts[i];
-        kart.group.position.set(car.x, ROAD_Y + (car.y || 0), car.z);
+        kart.group.position.set(car.x, gy(car.x, car.z) + (car.y || 0), car.z);
         kart.group.rotation.y = car.yaw;
         const spin = car.speed * dt * 3.2;
         for (const wheel of kart.wheels) wheel.rotation.x += spin;
@@ -973,7 +1112,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         for (const o of arenaObjects.splice(0)) scene.remove(o);
         for (const b of race.blocks || []) {
           const holder = new THREE.Group();
-          holder.position.set(b.x, ROAD_Y, b.z);
+          holder.position.set(b.x, gy(b.x, b.z), b.z);
           holder.rotation.y = b.yaw;
           const stand = new THREE.Mesh(hulkStandIn, hulkMat);
           stand.scale.set(b.r * 2, b.r * 0.9, b.r * 1.4);
@@ -1010,7 +1149,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         // Arches across the road: the long side spans it, the columns (blocks) stand at its feet.
         for (const a of race.arches || []) {
           const holder = new THREE.Group();
-          holder.position.set(a.x, ROAD_Y, a.z);
+          holder.position.set(a.x, gy(a.x, a.z), a.z);
           holder.rotation.y = a.yaw;
           vehicleLoader.loadAsync(libraryUrl("desert_pack01/sandstone_arch.glb")).then((gltf) => {
             if (arenaFor !== race.blocks) return;
@@ -1025,7 +1164,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         }
         for (const r of race.ramps || []) {
           const ramp = new THREE.Mesh(rampGeo, rampMat);
-          ramp.position.set(r.x, ROAD_Y, r.z);
+          ramp.position.set(r.x, gy(r.x, r.z), r.z);
           ramp.rotation.y = r.yaw;
           ramp.scale.set(r.half * 2, 1, r.len);
           scene.add(ramp);
@@ -1040,8 +1179,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         p.mesh.rotation.x += p.spin.x * dt;
         p.mesh.rotation.y += p.spin.y * dt;
         p.mesh.rotation.z += p.spin.z * dt;
-        if (p.mesh.position.y <= ROAD_Y + 0.1) {
-          p.mesh.position.y = ROAD_Y + 0.1;
+        const floor = gy(p.mesh.position.x, p.mesh.position.z) + 0.1;
+        if (p.mesh.position.y <= floor) {
+          p.mesh.position.y = floor;
           p.resting = true;
         }
       }
@@ -1052,7 +1192,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       }
       race.boxes.forEach((box, i) => {
         boxes[i].visible = box.alive;
-        boxes[i].position.set(box.x, ROAD_Y + 0.85 + Math.sin(elapsed * 2.4 + i) * 0.12, box.z);
+        boxes[i].position.set(box.x, gy(box.x, box.z) + 0.85 + Math.sin(elapsed * 2.4 + i) * 0.12, box.z);
         boxes[i].rotation.y = elapsed * 0.8 + i;
       });
 
@@ -1066,7 +1206,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         const slick = race.slicks[i];
         mesh.visible = Boolean(slick);
         if (!slick) return;
-        mesh.position.set(slick.x, ROAD_Y + 0.08, slick.z);
+        mesh.position.set(slick.x, gy(slick.x, slick.z) + 0.08, slick.z);
       });
 
       const tint = hazardColor(race.planet);
@@ -1081,7 +1221,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         const trap = race.traps[i];
         mesh.visible = Boolean(trap);
         if (!trap) return;
-        mesh.position.set(trap.x, ROAD_Y + 0.42, trap.z);
+        mesh.position.set(trap.x, gy(trap.x, trap.z) + 0.42, trap.z);
       });
       while (mobMeshes.length < race.mobs.length) {
         const mesh = new THREE.Mesh(mobGeo, mobMat);
@@ -1092,13 +1232,13 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         const mob = race.mobs[i];
         mesh.visible = Boolean(mob);
         if (!mob) return;
-        mesh.position.set(mob.x, ROAD_Y + 0.9, mob.z);
+        mesh.position.set(mob.x, gy(mob.x, mob.z) + 0.9, mob.z);
       });
       if (race.pit) {
         const mid = sampleAt(race.track, (race.pit.s0 + race.pit.s1) / 2);
         const lat = race.track.halfWidth * 0.42 * race.pit.side;
         pitMesh.visible = true;
-        pitMesh.position.set(mid.x + mid.nx * lat, ROAD_Y + 0.16, mid.z + mid.nz * lat);
+        pitMesh.position.set(mid.x + mid.nx * lat, gy(mid.x, mid.z) + 0.16, mid.z + mid.nz * lat);
         pitMesh.rotation.y = Math.atan2(mid.tx, mid.tz);
         pitMesh.scale.set(race.track.halfWidth * 0.5, 1, Math.max(8, race.pit.s1 - race.pit.s0));
       }
@@ -1111,8 +1251,15 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       const fz = -Math.cos(you.yaw);
       if (phase === "gate") {
         const orbit = elapsed * 0.18;
-        camera.position.set(Math.sin(orbit) * 108, 42, Math.cos(orbit) * 108);
-        camera.lookAt(0, 10, 0);
+        if (race.map) {
+          // On a planet map: circle the start, high enough to see the towns and the roads around it.
+          const st = race.track.samples[0];
+          camera.position.set(st.x + Math.sin(orbit) * 160, gy(st.x, st.z) + 70, st.z + Math.cos(orbit) * 160);
+          camera.lookAt(st.x, gy(st.x, st.z), st.z);
+        } else {
+          camera.position.set(Math.sin(orbit) * 108, 42, Math.cos(orbit) * 108);
+          camera.lookAt(0, 10, 0);
+        }
         lookS.copy(camera.position);
       } else if (phase === "finish") {
         desired.set(you.x - fx * 16 + 8, 18, you.z - fz * 16);
@@ -1121,9 +1268,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       } else {
         const dist = view === 1 ? 8.2 : view === 2 ? 18 : 11.5;
         const height = view === 1 ? 2.4 : 5.6;
-        desired.set(you.x - fx * dist, ROAD_Y + height, you.z - fz * dist);
+        desired.set(you.x - fx * dist, gy(you.x - fx * dist, you.z - fz * dist) + height, you.z - fz * dist);
         camera.position.lerp(desired, 1 - Math.exp(-4.2 * dt));
-        look.set(you.x + fx * 7, ROAD_Y + 1.4, you.z + fz * 7);
+        look.set(you.x + fx * 7, gy(you.x + fx * 7, you.z + fz * 7) + 1.4, you.z + fz * 7);
         lookS.lerp(look, 1 - Math.exp(-6 * dt));
         camera.lookAt(lookS);
         const kick = you.boost > 0 ? 8 : 0;
@@ -1145,6 +1292,48 @@ export function paintMap(board: HTMLCanvasElement, race: Race) {
   const w = board.width;
   const h = board.height;
   ctx.clearRect(0, 0, w, h);
+  if (race.map) {
+    // The route's own box with a margin; the roads of the network in grey, the route on top, the towns as dots.
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const p of race.track.samples) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+    const span = Math.max(x1 - x0, z1 - z0) * 1.15 || 1;
+    const k = Math.min(w, h) / span;
+    const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+    const PX = (x: number) => w / 2 + (x - mx) * k;
+    const PY = (z: number) => h / 2 + (z - mz) * k;
+    ctx.fillStyle = "rgba(40,90,140,0.85)";
+    ctx.fillRect(0, 0, w, h);
+    const cells = 28;
+    for (let i = 0; i < cells; i += 1) for (let j = 0; j < cells; j += 1) {
+      const x = mx - span / 2 + ((i + 0.5) / cells) * span, z = mz - span / 2 + ((j + 0.5) / cells) * span;
+      if (race.map.height(x, z) < race.map.sea) continue;
+      const c = race.map.color(x, z);
+      ctx.fillStyle = `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
+      ctx.fillRect(Math.floor((i / cells) * w), Math.floor((j / cells) * h), Math.ceil(w / cells) + 1, Math.ceil(h / cells) + 1);
+    }
+    ctx.strokeStyle = "rgba(90,92,96,0.9)";
+    ctx.lineWidth = 2;
+    for (const road of [...race.map.roads, ...race.map.streets]) {
+      ctx.beginPath();
+      road.points.forEach((p, i) => (i ? ctx.lineTo(PX(p.x), PY(p.z)) : ctx.moveTo(PX(p.x), PY(p.z))));
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "#f4efe4";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    race.track.samples.forEach((p, i) => (i ? ctx.lineTo(PX(p.x), PY(p.z)) : ctx.moveTo(PX(p.x), PY(p.z))));
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillStyle = "#e4a322";
+    for (const t of race.map.towns) { ctx.beginPath(); ctx.arc(PX(t.x), PY(t.z), 2.5, 0, Math.PI * 2); ctx.fill(); }
+    for (const car of race.cars) {
+      ctx.fillStyle = `#${car.color.toString(16).padStart(6, "0")}`;
+      ctx.beginPath();
+      ctx.arc(PX(car.x), PY(car.z), car.you ? 4.5 : 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return;
+  }
   const scale = (Math.min(w, h) * 0.46) / 136;
   const cx = w / 2;
   const cy = h / 2;
