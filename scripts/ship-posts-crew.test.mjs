@@ -102,7 +102,8 @@ test("one X for every station, zones that do not overlap, each labelled with who
   for (const z of zones) assert.ok(z.at > z.x0 && z.at < z.x1, z.id + " stands outside its own zone");
   assert.match(hold, /if \(helmOwner === index\) \{\s*helmOwner = -1;/, "X does not release the helm through the one station path");
   assert.doesNotMatch(hold, /leavingPilot\.x = Math\.min\(6, leavingPilot\.x \+ 1\.15\)/, "leaving the helm still pushes the pilot out of its zone");
-  assert.match(hold, /stationMarks\[st\.id\] = \{ zone, label/, "the stations have no zone or label to see");
+  // 30.11.2026: no lit zones or captions; each post is its hold kit's picture (scripts/hold-kits.test.mjs).
+  assert.match(hold, /window\.BCMHoldKits/, "the stations have no picture to see");
 });
 
 // Found by the hold probe (0.16.72): stepping off the helm keeps the pilot by the helm; F there kept mending the (now

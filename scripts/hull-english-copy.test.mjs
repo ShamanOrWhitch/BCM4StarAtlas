@@ -27,12 +27,11 @@ test("Rendered cabin station labels and controls have English and Russian copy",
     ['say("Боезапас", "Ammo")', "ammo"],
     ['say("Ремонт", "Repair")', "repair"],
     ['say("Насос", "Pump")', "pump"],
-    ['"PILOT / NAVIGATION"', "pilot panel"],
-    ['"GUN / AMMO"', "gun panel"],
-    ['"ENGINEERING / REPAIR"', "engineering panel"]
   ]) {
     assert.ok(hull.includes(pair[0]), "missing bilingual " + pair[1] + " copy");
   }
+  // 30.11.2026: no captions painted on the hold's walls (owner: "какие ещё надписи"); the posts are pictures.
+  assert.doesNotMatch(hull, /PILOT \/ NAVIGATION|ПИЛОТ \/ НАВИГАЦИЯ|BCM ASTEROID RUNNER/, "captions are still painted on the hold walls");
 });
 
 test("Cabin runtime feedback also follows the selected language", () => {
@@ -58,8 +57,9 @@ test("Cabin runtime feedback also follows the selected language", () => {
 });
 
 test("The cabin remains compact and sci-fi visuals use cool energy colors", () => {
-  assert.match(hull, /width:min\(450px,44vw\)/);
-  assert.match(hull, /height:min\(345px,40vh\)/);
+  // 30.11.2026: the hold kits' pictures need room (owner: "ставь нормальные текстуры, а не подсветки").
+  assert.match(hull, /width:min\(720px,58vw\)/);
+  assert.match(hull, /height:min\(500px,62vh\)/);
   assert.match(hull, /const puffCount = 54/);
   assert.match(hull, /const bubbleCount = 96/);
   assert.match(hull, /new THREE\.MeshBasicMaterial\(\{ color: 0x72dcf7 \}\)/);

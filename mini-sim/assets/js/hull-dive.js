@@ -126,7 +126,7 @@
     const say = (ru, english) => en ? english : ru;
     const root = document.createElement("div");
     root.id = "bcm-hull-dive";
-    root.style.cssText = "position:fixed;left:auto;top:auto;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:min(450px,44vw);height:min(345px,40vh);min-width:min(280px,calc(100vw - 20px));min-height:min(230px,calc(100vh - 20px));z-index:1000850;background:#07131c;border:1px solid rgba(103,201,225,.62);border-radius:15px;box-shadow:0 10px 36px rgba(0,0,0,.5);color:#e7eef2;font-family:Rajdhani,sans-serif;overflow:hidden;";
+    root.style.cssText = "position:fixed;left:auto;top:auto;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:min(720px,58vw);height:min(500px,62vh);min-width:min(280px,calc(100vw - 20px));min-height:min(230px,calc(100vh - 20px));z-index:1000850;background:#07131c;border:1px solid rgba(103,201,225,.62);border-radius:15px;box-shadow:0 10px 36px rgba(0,0,0,.5);color:#e7eef2;font-family:Rajdhani,sans-serif;overflow:hidden;";
     root.innerHTML =
       '<div style="position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:12px;pointer-events:none;z-index:10">' +
       '<div><div style="letter-spacing:.14em;font-size:10px;color:#c4a35a">' + say("ОТСЕК · РЕМОНТ", "COMPARTMENT · REPAIR") + '</div>' +
@@ -365,6 +365,8 @@
     function postOf(index) {
       return Object.keys(postOwner).find((id) => postOwner[id] === index) || null;
     }
+    // Read only, for QA: the hold kit dressing the hold and the pictures it put in.
+    window.BCMHullDive.kit = () => ({ name: kitName, sprites: Object.keys(kitSprites), hiddenBoxes: stationProps.filter((m) => !m.visible).length });
     // Read only, for QA and the HUD: where each crew member stands and what they hold.
     window.BCMHullDive.crew = () => players.map((player, index) => ({
       x: +player.x.toFixed(2), station: stationAt(player),
@@ -509,15 +511,10 @@
         }
         ctx.fillStyle = i === 0 ? "#7ae4ff" : i === 1 ? "#ffbe65" : "#83e3b0";
         ctx.fillRect(x + 34, 65, 12, 234);
+        // No captions on the walls (owner 30.11.2026: "какие ещё надписи"): the posts are the hold kit's pictures.
         ctx.fillStyle = "#081722"; ctx.fillRect(x + 65, 73, 360, 58);
         ctx.strokeStyle = i === 0 ? "#4bb3d0" : i === 1 ? "#b47a37" : "#3e9a70";
         ctx.lineWidth = 3; ctx.strokeRect(x + 65, 73, 360, 58);
-        ctx.fillStyle = "#e5f2f7";
-        ctx.font = "bold 28px Arial, sans-serif";
-        const stationLabel = english
-          ? (i === 0 ? "PILOT / NAVIGATION" : i === 1 ? "GUN / AMMO" : "ENGINEERING / REPAIR")
-          : (i === 0 ? "ПИЛОТ / НАВИГАЦИЯ" : i === 1 ? "ОРУДИЕ / БОЕЗАПАС" : "ИНЖЕНЕР / РЕМОНТ");
-        ctx.fillText(stationLabel, x + 82, 109);
         ctx.fillStyle = "#507181";
         for (let j = 0; j < 7; j += 1) {
           ctx.beginPath(); ctx.arc(x + 88 + j * 48, 161, 5, 0, Math.PI * 2); ctx.fill();
@@ -538,8 +535,6 @@
         ctx.fillRect(i * 18, 0, 9, 14);
         ctx.fillRect(canvas.width - 216 + i * 18, 370, 9, 14);
       }
-      ctx.fillStyle = "#b8ccd5"; ctx.font = "bold 16px Arial, sans-serif";
-      ctx.fillText("BCM ASTEROID RUNNER · PRESSURIZED HULL", 555, 31);
       const texture = new THREE.CanvasTexture(canvas);
       return setCrewTextureColorSpace(THREE, texture);
     }
@@ -551,29 +546,68 @@
     let breach = null;
     let externalHoleMeshes = [];
     const partMeshes = {};
-    // Each station's zone on the floor and its label above it (free: "X · NAME"; taken: "P1 · NAME" in the
-    // crew member's colour; someone standing in a free zone lights it up).
-    const stationMarks = {};
-    const CREW_COLOURS = [0x74d7ff, 0xffbf6d];
-    function labelTexture(THREE, text, colour) {
-      const c = document.createElement("canvas");
-      c.width = 256; c.height = 64;
-      const g = c.getContext("2d");
-      if (g) {
-        g.fillStyle = "rgba(4,14,22,0.78)";
-        g.fillRect(0, 8, 256, 48);
-        g.strokeStyle = colour;
-        g.lineWidth = 3;
-        g.strokeRect(2, 10, 252, 44);
-        g.fillStyle = colour;
-        g.font = "bold 26px Rajdhani, sans-serif";
-        g.textAlign = "center";
-        g.textBaseline = "middle";
-        g.fillText(text, 128, 33);
-      }
-      const t = new THREE.CanvasTexture(c);
-      t.needsUpdate = true;
-      return t;
+    // The owner's hold kits (hold-kits.js, 30.11.2026: "ставь нормальные текстуры, а не подсветки"): each post and
+    // system drawn from its ship's kit. The old box placeholders go when the kit is in.
+    const stationProps = [];
+    const kitSprites = {};
+    let kitName = "";
+    function kitSprite(THREE, tex, atlas, item, width, maxH) {
+      const r = atlas.items[item];
+      if (!r) return null;
+      let w = width, h = width * r[5] / Math.max(1, r[4]);
+      if (h > maxH) { w *= maxH / h; h = maxH; }
+      const map = tex.clone();
+      map.needsUpdate = true;
+      map.offset.set(r[0], 1 - r[3]);
+      map.repeat.set(r[2] - r[0], r[3] - r[1]);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.04, depthWrite: false }));
+      mesh.userData.size = [w, h];
+      return mesh;
+    }
+    /** Dresses the hold in the kit of the ship flown (its category), replacing the box placeholders. */
+    function dressHold(THREE) {
+      const K = window.BCMHoldKits;
+      const D = core();
+      if (!K || !scene) return;
+      const ship = D && D.shipInfo ? D.shipInfo() : {};
+      const name = K.kitFor(ship);
+      if (name === kitName) return;
+      kitName = name;
+      Object.keys(kitSprites).forEach((k) => { scene.remove(kitSprites[k]); delete kitSprites[k]; });
+      const loader = new THREE.TextureLoader();
+      const textures = {};
+      // A copy of a texture made before its image loaded stays empty: the pictures are cut once the atlas is in.
+      const texFor = (kit) => textures[kit] || (textures[kit] = new Promise((done) => loader.load(K.url(kit), done, undefined, () => done(null))));
+      // Where each post and system stands (on the floor at its place), and the dressing.
+      const PLACE = [
+        { role: "helm", x: -4.75, w: 1.75 }, { role: "radar", x: -2.9, w: 0.95 }, { role: "pump", x: -1.3, w: 0.6 },
+        { role: "gun", x: 0.15, w: 1.05 }, { role: "shields", x: 1.35, w: 0.85 }, { role: "life", x: 2.9, w: 0.8 },
+        { role: "engine", x: 4.45, w: 1.2 },
+      ];
+      const put = (key, kit, item, x, y, w, maxH, z, hang) => texFor(kit).then((tex) => {
+        const atlas = K.atlas[kit];
+        if (!atlas || !tex || kitName !== name || !scene) return;
+        const mesh = kitSprite(THREE, tex, atlas, item, w, maxH);
+        if (!mesh) return;
+        const h = mesh.userData.size[1];
+        mesh.position.set(x, hang ? y - h / 2 : y + h / 2, z);
+        mesh.name = "hold-kit-" + key;
+        mesh.renderOrder = 2;
+        scene.add(mesh);
+        kitSprites[key] = mesh;
+        stationProps.forEach((m) => { m.visible = false; });
+      });
+      PLACE.forEach((p) => {
+        const pick = K.pick(name, p.role);
+        if (pick) put(p.role, pick.kit, pick.i, p.x, floor - 0.02, p.w, 1.9, 0.55);
+      });
+      const crates = K.list(name, "crates");
+      if (crates[0] !== undefined) put("crate-0", name, crates[0], 5.7, floor - 0.02, 0.7, 0.9, 0.5);
+      if (crates[1] !== undefined) put("crate-1", name, crates[1], -5.88, floor - 0.02, 0.46, 0.6, 0.5);
+      K.list(name, "lamps").slice(0, 3).forEach((i, n) => put("lamp-" + n, name, i, [-4.1, 0, 4.1][n], ceil - 0.02, 0.32, 0.5, 0.45, true));
+      K.list(name, "pipes").slice(0, 2).forEach((i, n) => put("pipe-" + n, name, i, [-0.35, 4.1][n], ceil - 0.25, 2.2, 0.45, 0.35, true));
+      stationProps.forEach((m) => { m.visible = false; });
     }
     let airShades = [];
     if (THREE && view) {
@@ -589,12 +623,15 @@
       const resizeCabinView = () => {
         const width = Math.max(1, view.clientWidth || 430);
         const height = Math.max(1, view.clientHeight || 330);
-        const halfHeight = 4.5;
-        const halfWidth = halfHeight * width / height;
-        camera.left = -halfWidth;
-        camera.right = halfWidth;
-        camera.top = halfHeight;
-        camera.bottom = -halfHeight;
+        const TOP_PX = 62, BOTTOM_PX = 150;          // the title above; the controls and status rows below
+        const Y0 = floor - 0.2, Y1 = 3.0, X = 6.45;    // the hold from its floor to the gun lane, wall to wall
+        const band = Math.max(60, height - TOP_PX - BOTTOM_PX);
+        const upp = Math.max((Y1 - Y0) / band, (2 * X) / width);
+        const mid = (Y0 + Y1) / 2;
+        camera.top = mid + band * upp / 2 + TOP_PX * upp;
+        camera.bottom = camera.top - height * upp;
+        camera.left = -width * upp / 2;
+        camera.right = width * upp / 2;
         camera.updateProjectionMatrix();
         renderer.setSize(width, height, false);
       };
@@ -639,6 +676,7 @@
       addHullPart(new THREE.BoxGeometry(0.09, 1.2, 0.1), windowFrame, -1.15, 0, 0.34);
       addHullPart(new THREE.BoxGeometry(0.09, 1.2, 0.1), windowFrame, 1.15, 0, 0.34);
 
+      const propsFrom = scene.children.length;
       // Pilot console and wheel.
       addHullPart(new THREE.BoxGeometry(1.1, 0.52, 0.2), hullMetal, -4.5, -0.85, 0.48);
       addHullPart(new THREE.BoxGeometry(0.76, 0.28, 0.12), hullDark, -4.5, -0.49, 0.61);
@@ -661,6 +699,7 @@
       addHullPart(new THREE.BoxGeometry(0.55, 0.07, 0.08), hullAmber, 4.45, -0.15, 0.64, 0.62);
       addHullPart(new THREE.BoxGeometry(0.55, 0.07, 0.08), hullMetal, 4.45, -0.15, 0.65, -0.62);
 
+      stationProps.push(...scene.children.slice(propsFrom));
       // A visible asteroid marks the forward gun lane. No ring is drawn in the hold.
       gunTarget = addHullPart(new THREE.DodecahedronGeometry(0.28, 0), hullMetal, 0.7, 2.62, 0.78);
       rooms.forEach((room, index) => {
@@ -696,18 +735,7 @@
         scene.add(mesh);
         partMeshes[p.id] = mesh;
       });
-      STATIONS.forEach((st) => {
-        const zone = new THREE.Mesh(new THREE.BoxGeometry(st.x1 - st.x0, 0.06, 0.34),
-          new THREE.MeshBasicMaterial({ color: 0x2a6f86, transparent: true, opacity: 0.55, depthWrite: false }));
-        zone.position.set((st.x0 + st.x1) / 2, floor + 0.04, 0.6);
-        scene.add(zone);
-        const label = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false }));
-        label.scale.set(1.2, 0.3, 1);
-        label.position.set(st.at, ceil - 0.42, 0.95);
-        label.renderOrder = 6;
-        scene.add(label);
-        stationMarks[st.id] = { zone, label, text: "" };
-      });
+      dressHold(THREE);
       airShades = rooms.map((room) => {
         const shade = new THREE.Mesh(new THREE.PlaneGeometry(room.x1 - room.x0, ceil - floor), new THREE.MeshBasicMaterial({ color: 0x8a1020, transparent: true, opacity: 0, depthWrite: false }));
         shade.position.set((room.x0 + room.x1) / 2, (ceil + floor) / 2, 0.9);
@@ -1173,23 +1201,13 @@
           }
         });
         airShades.forEach((shade, i) => { shade.material.opacity = Math.max(0, 0.55 - air[i] * 0.55); });
-        STATIONS.forEach((st) => {
-          const mark = stationMarks[st.id];
-          if (!mark) return;
-          const owner = st.id === "helm" ? helmOwner : postOwner[st.id];
-          const standing = players.some((player) => stationAt(player) === st.id);
-          const colour = owner >= 0 ? CREW_COLOURS[owner % 2] : standing ? 0xe8fbff : 0x2a6f86;
-          mark.zone.material.color.setHex(colour);
-          mark.zone.material.opacity = owner >= 0 ? 0.9 : standing ? 0.85 : 0.45;
-          const text = (owner >= 0 ? "P" + (owner + 1) : "X") + " · " + st.name;
-          const key = text + "|" + colour;
-          if (mark.text !== key) {
-            if (mark.label.material.map) mark.label.material.map.dispose();
-            mark.label.material.map = labelTexture(THREE, text, "#" + colour.toString(16).padStart(6, "0"));
-            mark.label.material.needsUpdate = true;
-            mark.text = key;
-          }
-          mark.label.material.opacity = owner >= 0 || standing ? 1 : 0.6;
+        dressHold(THREE);
+        D.ship().parts.forEach((p) => {
+          const sprite = kitSprites[p.id];
+          if (!sprite || p.kind !== "system") return;
+          const k = Math.max(0, Math.min(1, p.condition / 100));
+          sprite.material.color.setRGB(0.45 + k * 0.55, 0.3 + k * 0.7, 0.3 + k * 0.7);
+          if (partMeshes[p.id]) partMeshes[p.id].visible = false;
         });
       }
       smokeParticles.forEach((puff) => {

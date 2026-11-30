@@ -70,7 +70,7 @@
   const uiText = {
     ru: {
       play: "ИГРАТЬ",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.73",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.74",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Без кошелька можно начать на двухместном корабле. Выбери Crew по изображению; скан адреса не обязателен.",
@@ -91,7 +91,7 @@
     },
     en: {
       play: "PLAY",
-      title: "SPACE LABYRINTH — 0.16.73",
+      title: "SPACE LABYRINTH — 0.16.74",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "You can launch with the two-seat starter ship without a wallet. Choose Crew by their portraits; wallet scan is optional.",
@@ -5139,7 +5139,8 @@
     // The ship's own hit points follow the ship flown (its class in the catalogue).
     if (D && typeof D.setShip === "function" && chosenFlight && shipClassShared !== chosenFlight.id) {
       shipClassShared = chosenFlight.id;
-      D.setShip({ id: chosenFlight.id, name: chosenFlight.name, size: chosenFlight.size || "" });
+      D.setShip({ id: chosenFlight.id, name: chosenFlight.name, size: chosenFlight.size || "", category: chosenFlight.category || "",
+        holdKit: (new URLSearchParams(location.search).get("bcm_hold_kit") || "") });
     }
     const p = D && typeof D.postPower === "function" ? D.postPower("shields") : 0;
     if (!shieldBubble && p > 0 && ship && ship.position) {
@@ -7119,7 +7120,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.73") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.74") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

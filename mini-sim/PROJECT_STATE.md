@@ -1,3 +1,13 @@
+## Patch — Mini-Sim 0.16.74: the hold dressed from the owner's sheets, six styles by ship (30 November 2026)
+
+- **Decision:** D-150, lock #203.
+- **Six kits:** cut into light atlases — general, Fighter, Cargo, Science, Alien, Stealth.
+- **The hold:** every post and system is a picture of its ship's kit, chosen by the ship's category. No lit zones or captions; a broken system shows darker on its picture.
+- **The window:** bigger, and framed on the hold.
+- **Tests:** `hold-kits.test.mjs`; probe `hold-kits-probe.mjs` (a CI step).
+
+---
+
 ## Patch — Mini-Sim 0.16.73: no square over the flight with the hold open; repair takes the broken part (30 November 2026)
 
 - **Decision:** D-149, BUG-046, BUG-047.

@@ -304,7 +304,8 @@
   function setGunAim(yaw, pitch) { gunAim.yaw = clamp(num(yaw, 0), -1, 1); gunAim.pitch = clamp(num(pitch, 0), -1, 1); return gunAim; }
   function setShip(info) {
     var size = String(info && info.size || "").toLowerCase().replace(/\s+/g, "-").replace(/^xxsmall$/, "xx-small").replace(/^xsmall$/, "x-small");
-    shipInfo = { id: String(info && info.id || ""), name: String(info && info.name || ""), size: CLASS_HP[size] ? size : "small", hp: Math.max(0, num(info && info.hp, 0)) };
+    shipInfo = { id: String(info && info.id || ""), name: String(info && info.name || ""), size: CLASS_HP[size] ? size : "small", hp: Math.max(0, num(info && info.hp, 0)),
+      category: String(info && info.category || ""), holdKit: String(info && info.holdKit || "") };
     return shipInfo;
   }
   function maxHp() { return shipInfo.hp > 0 ? shipInfo.hp : CLASS_HP[shipInfo.size] || CLASS_HP.small; }

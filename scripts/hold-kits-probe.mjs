@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+// Probe (owner 30.11.2026: "ставь нормальные текстуры, а не подсветки … листы для оформления трюмов разных
+// кораблей"): the hold opened in each of the six kits (?bcm_hold_kit=), its window shot up close; every post and
+// system must stand as a picture of the kit and the old box placeholders must be gone.
+//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/hold-kits-probe.mjs node scripts/minisim-standalone-qa.mjs
+import { createRequire } from "node:module";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"))("playwright");
+const url = process.argv[process.argv.indexOf("--url") + 1];
+const out = resolve(root, ".qa-artifacts/hold-kits");
+await mkdir(out, { recursive: true });
+const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const report = { errors: [], kits: {}, status: "FAIL" };
+const ROLES = ["helm", "radar", "gun", "shields", "pump", "life", "engine"];
+try {
+  for (const kit of ["general", "fighter", "cargo", "science", "alien", "stealth"]) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    page.on("pageerror", (e) => report.errors.push(kit + ": " + e.message));
+    await page.goto(url + (url.includes("?") ? "&" : "?") + "bcm_qa_warp_nodamage=1&bcm_hold_kit=" + kit, { waitUntil: "domcontentloaded", timeout: 60000 });
+    await page.locator(".bcm-mini-sim-start").first().click({ timeout: 20000 });
+    await page.locator("[data-crew-start]").first().click({ timeout: 20000 });
+    await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && !!window.BCMHullDive && !!window.BCMHoldKits, null, { timeout: 40000 });
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => {
+      const D = window.BCMShipDamage; D.reset();
+      D.part("engine").condition = 25; // a broken engine shows on its picture
+      window.BCMHullDive.open(() => {});
+      if (window.BCMDialogue) { window.BCMDialogue.hideOperator && window.BCMDialogue.hideOperator(); window.BCMDialogue.hideControls && window.BCMDialogue.hideControls(); }
+    });
+    await page.waitForTimeout(2500);
+    await page.evaluate(() => { if (window.BCMDialogue) { window.BCMDialogue.hideOperator && window.BCMDialogue.hideOperator(); window.BCMDialogue.hideControls && window.BCMDialogue.hideControls(); } });
+    await page.waitForTimeout(400);
+    const k = await page.evaluate(() => window.BCMHullDive.kit());
+    const box = await page.locator("#bcm-hull-dive canvas").first().boundingBox();
+    if (box) await page.screenshot({ path: resolve(out, "hold-" + kit + ".png"), clip: box });
+    report.kits[kit] = { ...k, allPosts: ROLES.every((r) => k.sprites.includes(r)), boxesGone: k.hiddenBoxes > 5 };
+    await page.close();
+  }
+  report.status = Object.values(report.kits).every((k) => k.allPosts && k.boxesGone) && !report.errors.length ? "PASS" : "FAIL";
+} catch (e) {
+  report.error = String(e && e.stack || e);
+} finally {
+  await browser.close();
+  await writeFile(resolve(out, "report.json"), JSON.stringify(report, null, 2));
+  console.log(JSON.stringify(report, null, 2));
+  if (report.status !== "PASS") process.exitCode = 1;
+}

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BCM Mini Space Simulation
  * Description: Self-contained 6DOF space-labyrinth test for WordPress.
- * Version: 0.16.73
+ * Version: 0.16.74
  * Author: ShamanOrWitch
  * License: GPL-2.0-or-later
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_MINI_SIM_VERSION', '0.16.73');
+define('BCM_MINI_SIM_VERSION', '0.16.74');
 define('BCM_MINI_SIM_URL', plugin_dir_url(__FILE__));
 define('BCM_MINI_SIM_PATH', plugin_dir_path(__FILE__));
 define('BCM_MINI_SIM_BACKEND', 'https://bcm4staratlas.onrender.com/api/wallet-scan');
@@ -842,7 +842,10 @@ function bcm_mini_sim_enqueue_assets()
     wp_enqueue_script('bcm-crew-core', BCM_MINI_SIM_URL . 'assets/js/crew-core.js', array('bcm-crew-rig'), BCM_MINI_SIM_VERSION, true);
     // IDEA-045: the ship's own damage and repair, one state for every game (the hold, the race, the Warp).
     wp_enqueue_script('bcm-ship-damage-core', BCM_MINI_SIM_URL . 'assets/js/ship-damage-core.js', array(), BCM_MINI_SIM_VERSION, true);
-    wp_enqueue_script('bcm-hull-dive', BCM_MINI_SIM_URL . 'assets/js/hull-dive.js', array('bcm-mini-sim', 'bcm-crew-core', 'bcm-ship-damage-core'), BCM_MINI_SIM_VERSION, true);
+    // The owner's hold kits (30.11.2026): the cut atlases and which picture is which post.
+    wp_enqueue_script('bcm-hold-kits-atlas', BCM_MINI_SIM_URL . 'assets/js/hold-kits-atlas.js', array(), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-hold-kits', BCM_MINI_SIM_URL . 'assets/js/hold-kits.js', array('bcm-hold-kits-atlas'), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-hull-dive', BCM_MINI_SIM_URL . 'assets/js/hull-dive.js', array('bcm-mini-sim', 'bcm-crew-core', 'bcm-ship-damage-core', 'bcm-hold-kits'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-warp-sector-core', BCM_MINI_SIM_URL . 'assets/js/warp-sector-core.js', array('bcm-mini-sim'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-warp-sector-scene', BCM_MINI_SIM_URL . 'assets/js/warp-sector-scene.js', array('bcm-mini-sim', 'bcm-warp-sector-core'), BCM_MINI_SIM_VERSION, true);
     // One SAGE map with Galia (generated from Galia src/data, IDEA-014).
@@ -958,7 +961,7 @@ function bcm_mini_sim_shortcode($atts = array())
         <div class="bcm-mini-sim-landscape-warning">ПОВЕРНИТЕ УСТРОЙСТВО ГОРИЗОНТАЛЬНО</div>
         <div class="bcm-mini-sim-hud">
             <div class="bcm-mini-sim-brand">BCM 4 STAR ATLAS</div>
-            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.16.73</div>
+            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.16.74</div>
             <div class="bcm-mini-sim-mission">МИССИЯ: ПРОВЕРИТЬ ЭКРАНЫ И ПРИЗЕМЛИТЬСЯ НА ONICSS</div>
             <div class="bcm-mini-sim-attract-marquee" role="img" aria-label="Inspired by Star Atlas. Powered for all creatures. BCM4SA. Read-only Crew and ship console.">
                 <span class="bcm-mini-sim-attract-prefix" aria-hidden="true">BCM4SA //</span>

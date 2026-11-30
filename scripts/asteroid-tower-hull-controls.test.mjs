@@ -165,10 +165,8 @@ test("Hull Dive uses crew-core Crew cut-outs and supplies working pilot, weapon,
   assert.match(mini, /document\.getElementById\(\"bcm-hull-dive\"\)/);
   assert.match(hull, /enginePower = Math\.max\(0, Math\.min\(1, enginePower \+ input\.dy \* dt \* 0\.7\)\)/);
   assert.match(hull, /function makeHullSideTexture\(THREE, english = false\)/);
-  assert.match(hull, /"PILOT \/ NAVIGATION"/);
-  assert.match(hull, /"ПИЛОТ \/ НАВИГАЦИЯ"/);
-  assert.match(hull, /"GUN \/ AMMO"/);
-  assert.match(hull, /"ОРУДИЕ \/ БОЕЗАПАС"/);
+  // 30.11.2026: the wall captions are gone; the posts are the hold kit's pictures (hold-kits.js).
+  assert.match(hull, /window\.BCMHoldKits/);
   assert.match(hull, /function fireWeapon\(player\)/);
   assert.match(hull, /const maxAmmo = 6/);
   assert.match(hull, /reloadProgress\[index\] >= 1\.05/);
