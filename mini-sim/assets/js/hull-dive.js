@@ -40,6 +40,39 @@
     if (component.integrity <= 0) component.externalHole = true;
     return { ...component };
   };
+  // Owner 30.11.2026: "раз у нас появляется урон, следовало бы проработать игру в трюме, чтобы его вычинивать".
+  // A hit outside (the race, a ram) lands in the compartment under it: the ship's frame has its nose at -z.
+  // Three compartments carry the hull between them, so a hit costs its compartment three times its power
+  // and the ship's hull (the average) drops by about the hit's power.
+  repairState.takeHit = (hit) => {
+    const z = Number(hit && hit.z) || 0;
+    const id = z < -0.35 ? 1 : z > 0.35 ? 3 : 2;
+    repairState.triggerExternalImpact(id, Math.max(0, Number(hit && hit.power) || 0) * 3);
+    return id;
+  };
+  repairState.hullPercent = () => {
+    const list = repairState.compartments.slice(0, 3);
+    if (!list.length) return 100;
+    return list.reduce((sum, c) => sum + (c.externalHole ? 0 : Math.max(0, Math.min(100, Number(c.integrity ?? 100)))), 0) / list.length;
+  };
+  // Mending from inside, while a crew member holds repair in the compartment: an open hole is patched first
+  // (about five seconds at the hole), then the compartment is welded back up to 100%.
+  repairState.mend = (compartmentId, dt) => {
+    const component = repairState.compartments[Math.floor(Number(compartmentId)) - 1];
+    const step = Math.max(0, Number(dt) || 0);
+    if (!component || !step) return null;
+    if (component.externalHole) {
+      component.patch = Math.min(1, (Number(component.patch) || 0) + step / 5);
+      if (component.patch >= 1) {
+        component.patch = 0;
+        component.externalHole = false;
+        component.integrity = 10;
+      }
+    } else {
+      component.integrity = Math.min(100, Number(component.integrity ?? 100) + step * 12);
+    }
+    return { hole: !!component.externalHole, integrity: Number(component.integrity), patch: Number(component.patch) || 0 };
+  };
   repairState.patchExternalHole = (compartmentId) => {
     const index = Math.floor(Number(compartmentId)) - 1;
     const component = repairState.compartments[index];
@@ -934,13 +967,27 @@
         yaw: activeHelmInput ? Number(activeHelmInput.dx) || 0 : 0
       };
 
+      // A broken compartment (a hole, or integrity under 100 from a hit outside) is mended where the crew stands:
+      // a hole is patched at the hole itself (the middle of the compartment, low), then the compartment is welded.
+      const mending = [];
+      players.forEach((player, index) => {
+        if (!inputs[index].repair || index === helmOwner) return;
+        const room = roomAt(player.x);
+        if (room < 0 || (!externalHole[room] && integrity[room] >= 100)) return;
+        const centre = (rooms[room].x0 + rooms[room].x1) / 2;
+        if (externalHole[room] && !(Math.abs(player.x - centre) < 1.1 && player.y < floor + 1.1)) {
+          notifyStatus(say("Подойди к пробоине: она внизу посередине отсека «", "Go to the hole: low in the middle of the ") + rooms[room].name + say("»", " compartment"), 1600);
+          return;
+        }
+        const r = repairState.mend(room + 1, dt);
+        integrity[room] = Number(repairState.compartments[room].integrity);
+        externalHole[room] = !!repairState.compartments[room].externalHole;
+        if (r) mending.push({ room, r });
+      });
       const nearBreach = players.map((player) => Math.abs(player.x) < 0.7 && player.y < floor + 0.9);
       const repairers = nearBreach.reduce((count, near, index) =>
-        count + (near && inputs[index].repair && !externalHole[1] ? 1 : 0), 0);
+        count + (near && inputs[index].repair && !externalHole[1] && integrity[1] >= 100 ? 1 : 0), 0);
       if (repairers && weld < 1) weld = Math.min(1, weld + dt * 0.42 * Math.min(2, repairers));
-      if (nearBreach.some((near, index) => near && inputs[index].repair) && externalHole[1]) {
-        notifyStatus(say("Снаружи пробоина ещё открыта: сначала требуется наружная заплата", "The exterior breach is still open; patch it from outside first"), 2500);
-      }
       if (submergedCount) oxygen = Math.max(0, oxygen - 9 * dt);
       else oxygen = Math.min(100, oxygen + 7 * dt);
       if (oxygen <= 0 && !won) {
@@ -967,17 +1014,32 @@
         }
       }
       if (pointerInteraction && pointerInteraction.action === "repair") {
-        if (externalHole[1]) {
-          if (!pointerInteraction.blockedNotice) {
-            pointerInteraction.blockedNotice = true;
-            notifyStatus(say("Снаружи сначала установи заплату: внутренний шов пока заблокирован", "Patch the exterior breach first; the inner seam is still locked"), 2600);
-          }
+        // Touch: repair mends the compartment under the finger if it is broken, else the centre seam.
+        const room = Number.isInteger(pointerInteraction.roomIndex) ? pointerInteraction.roomIndex : 1;
+        if (externalHole[room] || integrity[room] < 100) {
+          const r = repairState.mend(room + 1, dt);
+          integrity[room] = Number(repairState.compartments[room].integrity);
+          externalHole[room] = !!repairState.compartments[room].externalHole;
+          if (r) mending.push({ room, r });
         } else {
           weld = Math.min(1, weld + dt * 0.42);
         }
       }
       const anyNearBreach = nearBreach.some(Boolean);
-      if (weld >= 1 && water.every((level) => level < 0.12)) {
+      const shipHull = Math.round(repairState.hullPercent());
+      if (mending.length) {
+        const m = mending[0];
+        status.textContent = m.r.hole
+          ? say("Заплата на пробоине «", "Patching the hole in the ") + rooms[m.room].name + say("» ", " ") + Math.round(m.r.patch * 100) + "%"
+          : say("Сварка отсека «", "Welding the ") + rooms[m.room].name + say("» ", " compartment ") + Math.round(m.r.integrity) + "% · " + say("корпус ", "hull ") + shipHull + "%";
+      } else if (!won && shipHull < 100) {
+        const worst = integrity.reduce((w, v, i) => (externalHole[i] ? i : (externalHole[w] ? w : (v < integrity[w] ? i : w))), 0);
+        status.textContent = say("Корпус ", "Hull ") + shipHull + "%. " + (externalHole[worst]
+          ? say("Пробоина в отсеке «", "A hole in the ") + rooms[worst].name + say("»: подойди к ней и держи ремонт.", " compartment: go to it and hold repair.")
+          : say("Отсек «", "The ") + rooms[worst].name + say("» помят: держи ремонт в нём.", " compartment is dented: hold repair in it."))
+          + (helmOwner >= 0 && players.length < 2 ? say(" Сначала отпусти штурвал (X).", " Release the helm first (X).") : "");
+      }
+      if (weld >= 1 && shipHull >= 100 && water.every((level) => level < 0.12)) {
         won = true;
         status.textContent = say("Отсек сухой. Можно обратно к кольцу.", "Compartment dry. You can return to the Ring.");
       } else if (!won && anyNearBreach && weld < 1) {

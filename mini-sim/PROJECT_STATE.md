@@ -1,3 +1,13 @@
+## Patch — Mini-Sim 0.16.68: hold repair (30 November 2026)
+
+- **Decision:** D-144, lock #199, IDEA-032 step 1.
+- **Race damage:** the player's hits in a race break the hold compartment under them (nose, middle, stern).
+- **The next race:** it starts with the hold's hull, the dents already showing.
+- **In the hold:** the crew patches a hole from inside at the hole, then welds the compartment back to 100%.
+- **Tests:** `hold-repair.test.mjs`; browser probe `hold-repair-probe.mjs`.
+
+---
+
 ## Patch — Mini-Sim 0.16.67: ONI CSS lands on Akenat; Fable back at [-39, 31] (30 November 2026)
 
 - **Decision:** D-143, lock #198, BUG-045.

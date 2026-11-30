@@ -57,6 +57,8 @@ export type Car = {
   stuck: number;
   aiOffset: number;
   aiClock: number;
+  /** The hull this car started the race with (the player's comes from the ship's hold). */
+  startHull: number;
   /** Derby hunt: seconds left backing off after a hit, and how many of its own impacts it has answered. */
   aiBack: number;
   aiSeen: number;
@@ -251,6 +253,7 @@ function makeCar(
     aiClock: index * 1.7,
     aiBack: 0,
     aiSeen: 0,
+    startHull: 100,
     out: false,
     outOrder: 0,
     penalty: 0,
@@ -475,7 +478,7 @@ function layoutArena(track: Track, seed: number, mode: RaceMode, pit: Pit, onMap
 function strike(car: Car, kind: "trap" | "mob") {
   if (car.finished || car.hazardCd > 0) return;
   // A trap or a mob is met nose first.
-  car.impacts.push({ x: (Math.random() - 0.5) * 0.6, z: -1, power: kind === "trap" ? 14 : 22 });
+  hurt(car, { x: (Math.random() - 0.5) * 0.6, z: -1, power: kind === "trap" ? 14 : 22 });
   car.hazardCd = 1.15;
   car.hit = kind;
   if (kind === "trap") {
@@ -667,6 +670,37 @@ function derbyHunt(car: Car, race: Race, dodging: boolean): DriveInput | null {
   const use = Boolean(car.item) && car.aiClock > 3.5 && Math.abs(err) < 0.3 && dist < 40;
   if (use) car.aiClock = 0;
   return { throttle: 1, brake: 0, steer, drift: false, handbrake: false, use };
+}
+
+/**
+ * The ship's hold on the page (hull-dive.js, owner 30.11.2026: "игра в трюме, чтобы его вычинивать"): the player's
+ * hits go into its compartments, and a race starts with the hull the hold has. Absent (node, Planet Lab): no-op.
+ */
+type Hold = { takeHit?: (hit: { x: number; z: number; power: number }) => number; hullPercent?: () => number; compartments?: Array<{ integrity?: number; externalHole?: boolean }> };
+function pageHold(): Hold | null {
+  const h = (globalThis as unknown as { BCMHullRepairState?: Hold }).BCMHullRepairState;
+  return h && typeof h.hullPercent === "function" ? h : null;
+}
+/**
+ * The player's ship starts as the hold left it: its hull, and a dent for each broken compartment (nose, middle,
+ * stern), so the damage shows before the first hit.
+ */
+function fromHold(cars: Car[]) {
+  const hold = pageHold();
+  const you = cars[0];
+  if (!hold || !you) return cars;
+  you.hull = you.startHull = Math.max(1, Math.min(100, hold.hullPercent!()));
+  (hold.compartments || []).slice(0, 3).forEach((c, i) => {
+    const lost = c.externalHole ? 100 : 100 - Math.max(0, Math.min(100, Number(c.integrity ?? 100)));
+    if (lost > 0.5) you.impacts.push({ x: i === 1 ? 1 : 0, z: i === 0 ? -1 : i === 2 ? 1 : 0, power: lost / 3 });
+  });
+  return cars;
+}
+
+/** Records a hit on a car; the player's goes into the hold too. */
+function hurt(car: Car, hit: { x: number; z: number; power: number }) {
+  car.impacts.push(hit);
+  if (car.you) pageHold()?.takeHit?.(hit);
 }
 
 function aiDrive(car: Car, race: Race): DriveInput {
@@ -980,7 +1014,7 @@ function derbyStep(race: Race, dt: number) {
       if (dmg <= 0) continue;
       car.hull = Math.max(0, car.hull - dmg);
       const toward = localDir(car, -dx, -dz);
-      car.impacts.push({ x: toward.x, z: toward.z, power: dmg });
+      hurt(car, { x: toward.x, z: toward.z, power: dmg });
       car.hit = "ram";
       car.hazardCd = Math.max(car.hazardCd, 0.6);
       if (car.hull <= 0) wreck(car, null);
@@ -1009,8 +1043,8 @@ function derbyStep(race: Race, dt: number) {
       // Where it landed: on the rammed car, the side the other came from; on the rammer, its nose.
       const towardHitter = hit === b ? { x: -nx, z: -nz } : { x: nx, z: nz };
       const onHit = localDir(hit, towardHitter.x, towardHitter.z);
-      hit.impacts.push({ x: onHit.x, z: onHit.z, power: dmg });
-      hitter.impacts.push({ x: 0, z: -1, power: dmg * 0.3 });
+      hurt(hit, { x: onHit.x, z: onHit.z, power: dmg });
+      hurt(hitter, { x: 0, z: -1, power: dmg * 0.3 });
       hit.hull = Math.max(0, hit.hull - dmg);
       hitter.hull = Math.max(0, hitter.hull - dmg * 0.3);
       hit.speed *= 0.55;
@@ -1087,7 +1121,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
     gates: layoutGates(track, locationSeed, mode),
     eliminated: 0,
     track,
-    cars: ROSTER.map((spec, i) => makeCar(track, i, spec)),
+    cars: fromHold(ROSTER.map((spec, i) => makeCar(track, i, spec))),
     boxes: mode.items ? layoutBoxes(track, locationSeed) : [],
     traps: hazards.traps,
     mobs: hazards.mobs,

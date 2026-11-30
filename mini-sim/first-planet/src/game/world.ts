@@ -1100,6 +1100,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           }
           for (let n = kart.seen || 0; n < car.impacts.length; n += 1) showImpact(kart, car.impacts[n], n);
           kart.seen = car.impacts.length;
+          // A ship that came broken from the hold (sim fromHold) has lost those pieces already: none fall at the start.
+          const before = TEAR_AT.filter((t) => car.startHull < t).length;
+          if ((kart.torn || 0) < before) kart.torn = before;
           while ((kart.torn || 0) < TEAR_AT.length && car.hull < TEAR_AT[kart.torn || 0]) {
             const last = car.impacts[car.impacts.length - 1] || { x: 0, z: -1, power: 20 };
             tearPiece(kart, last);

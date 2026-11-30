@@ -41,8 +41,10 @@ test("Cabin runtime feedback also follows the selected language", () => {
     "Out of ammo. Hold the ammo control at the rack to reload",
     "Target destroyed. Reload to engage the next asteroid",
     "Helm released. Crew can pump water and repair the hull.",
-    "The exterior breach is still open; patch it from outside first",
-    "Patch the exterior breach first; the inner seam is still locked",
+    // 30.11.2026 (hold repair): a hole is patched from inside now, not from outside.
+    "Go to the hole: low in the middle of the ",
+    "Patching the hole in the ",
+    "Welding the ",
     "Oxygen depleted. Press the pump control while keeping your head above water.",
     "Compartment dry. You can return to the Ring.",
     "Hold the repair control beside the breach. Pressure "
