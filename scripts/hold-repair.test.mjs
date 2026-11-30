@@ -1,8 +1,8 @@
-// Owner 30.11.2026: "раз у нас появляется урон, следовало бы проработать игру в трюме, чтобы его вычинивать" (and
-// "Ремонт в трюме" as the next step). The race damages the ship; the damage stays in the ship's hold as broken
-// compartments (nose, middle, stern — where the hit landed); the next race starts with that hull, dents showing;
-// in the hold the crew mends it from inside: hold repair at the hole until it is patched, then weld the compartment
-// back to 100%.
+// Owner 30.11.2026: "раз у нас появляется урон, следовало бы проработать игру в трюме, чтобы его вычинивать" (D-144),
+// then the same day: the hold game is weak, make a proper damage and repair mechanic (IDEA-045, ship-damage-core.js).
+// The hold's compartment contract (BCMHullRepairState) is now a view of the ship core: the Warp and the asteroid
+// that still hit compartments land on the ship's plates, the race's hits go into the ship, and a race starts with
+// the ship's hull, dents showing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,68 +14,52 @@ const read = (p) => readFileSync(new URL(p, ROOT), "utf8");
 const sim = await import(new URL("mini-sim/first-planet/src/game/sim.ts", ROOT).href);
 const IDLE = { throttle: 0, brake: 0, steer: 0, drift: false, use: false };
 
-/** The page's hold contract, as hull-dive.js sets it up (no DOM needed until the hold opens). */
-function hold() {
-  const ctx = vm.createContext({ console, Math, Number, String, Array, Object, JSON, Map, Set, Promise });
+/** The page: the ship core, then the hold's contract on top of it (no DOM needed until the hold opens). */
+function page() {
+  const store = new Map();
+  const ctx = vm.createContext({ console, Math, Number, String, Array, Object, JSON, Map, Set, Promise,
+    localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) } });
   ctx.window = ctx;
+  vm.runInContext(read("mini-sim/assets/js/ship-damage-core.js"), ctx);
   vm.runInContext(read("mini-sim/assets/js/hull-dive.js"), ctx);
-  const state = ctx.BCMHullRepairState;
-  for (const c of state.compartments) { c.integrity = 100; c.externalHole = false; }
-  globalThis.BCMHullRepairState = state;
-  return state;
+  globalThis.BCMShipDamage = ctx.BCMShipDamage;
+  return { D: ctx.BCMShipDamage, hold: ctx.BCMHullRepairState };
 }
+const plate = (D, id) => D.ship().parts.find((p) => p.id === id);
 
-function ramFromFront(race) {
-  const you = race.cars[0], B = race.cars[1];
-  B.x = you.x - Math.sin(you.yaw) * 2.4; B.z = you.z - Math.cos(you.yaw) * 2.4; B.yaw = you.yaw + Math.PI;
-  you.speed = 4; B.speed = 30; you.ramCd = B.ramCd = 0;
-  for (let i = 0; i < 30 && !you.impacts.length; i += 1) race.step(1 / 60, IDLE, true);
-}
+test("a Warp or asteroid hit on a compartment lands on that compartment's plates", () => {
+  const { D, hold } = page();
+  hold.triggerExternalImpact(1, 60);
+  assert.ok(plate(D, "nose-low").condition < 100 || plate(D, "nose-high").condition < 100, "a compartment hit missed the ship");
+  assert.ok(hold.compartments[0].integrity < 100, "the compartment view does not follow the ship");
+  assert.equal(hold.compartments[2].integrity, 100);
+  delete globalThis.BCMShipDamage;
+});
 
-test("a hit in the race breaks the hold compartment where it landed", () => {
-  const state = hold();
+test("a ram on the nose in the race damages the ship's nose, not its stern", () => {
+  const { D } = page();
   globalThis.localStorage.clear();
   const race = sim.createRace(7, "first", 1, "derby");
   race.go = 0;
   for (const k of ["boxes", "traps", "mobs", "slicks", "blocks", "ramps"]) race[k] = [];
-  ramFromFront(race);
-  assert.ok(race.cars[0].impacts.length >= 1, "the ram did not land");
-  const [nose, middle, stern] = state.compartments.map((c) => c.integrity);
-  assert.ok(nose < 100, `a hit on the nose left the nose compartment at ${nose}`);
-  assert.equal(stern, 100, "a hit on the nose broke the stern");
-  void middle;
-  delete globalThis.BCMHullRepairState;
+  const you = race.cars[0], B = race.cars[1];
+  B.x = you.x - Math.sin(you.yaw) * 2.4; B.z = you.z - Math.cos(you.yaw) * 2.4; B.yaw = you.yaw + Math.PI;
+  you.speed = 4; B.speed = 30; you.ramCd = B.ramCd = 0;
+  for (let i = 0; i < 30 && !you.impacts.length; i += 1) race.step(1 / 60, IDLE, true);
+  assert.ok(you.impacts.length >= 1, "the ram did not land");
+  const nose = Math.min(plate(D, "nose-low").condition, plate(D, "nose-high").condition);
+  assert.ok(nose < 100, "a hit on the nose left the ship's nose whole");
+  assert.equal(plate(D, "stern-low").condition, 100);
+  assert.equal(plate(D, "stern-high").condition, 100);
+  delete globalThis.BCMShipDamage;
 });
 
-test("the next race starts with the hold's hull, the dents already there", () => {
-  const state = hold();
-  state.compartments[0].integrity = 40;
+test("the next race starts with the ship's hull, the dents already there", () => {
+  const { D } = page();
+  plate(D, "nose-low").condition = 40;
   globalThis.localStorage.clear();
-  const race = sim.createRace(7, "first", 1, "laps");
-  const you = race.cars[0];
-  assert.ok(Math.abs(you.hull - 80) < 1, `the race starts with hull ${you.hull}, the hold says 80`);
-  assert.ok(you.impacts.length >= 1 && you.impacts[0].z < 0, "the nose damage from the hold shows no dent");
-  assert.equal(race.cars[1].hull, 100, "a rival took the player's damage");
-  delete globalThis.BCMHullRepairState;
-});
-
-test("in the hold the crew patches a hole from inside and welds the compartment back", () => {
-  const state = hold();
-  state.compartments[2].integrity = 0;
-  state.compartments[2].externalHole = true;
-  assert.equal(typeof state.mend, "function", "the hold has no way to mend a compartment from inside");
-  for (let t = 0; t < 12; t += 0.1) state.mend(3, 0.1);
-  assert.equal(state.compartments[2].externalHole, false, "12 s of repair at the hole did not patch it");
-  for (let t = 0; t < 12; t += 0.1) state.mend(3, 0.1);
-  assert.equal(state.compartments[2].integrity, 100, "welding does not bring the compartment back to 100%");
-  globalThis.localStorage.clear();
-  assert.equal(sim.createRace(7, "first", 1, "laps").cars[0].hull, 100, "the mended ship still races broken");
-  delete globalThis.BCMHullRepairState;
-});
-
-test("the hold's own loop mends where the crew stands, not only the old centre seam", () => {
-  const src = read("mini-sim/assets/js/hull-dive.js");
-  const tick = src.slice(src.indexOf("function tick("), src.indexOf("window.BCMHullDive"));
-  assert.match(tick, /repairState\.mend\(/, "holding repair in a broken compartment does nothing");
-  assert.doesNotMatch(src, /patch it from outside first|сначала требуется наружная заплата/, "the hold still sends the crew outside for a hole");
+  const you = sim.createRace(7, "first", 1, "laps").cars[0];
+  assert.ok(Math.abs(you.hull - 90) < 1, `the race starts with hull ${you.hull}, the ship says 90`);
+  assert.ok(you.impacts.length >= 1 && you.impacts[0].z < 0, "the nose damage shows no dent");
+  delete globalThis.BCMShipDamage;
 });

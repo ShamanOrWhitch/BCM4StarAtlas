@@ -1,0 +1,281 @@
+/* Ship damage core: the ship's own damage and repair, one state for every game (IDEA-045, mini-sim/SHIP_REPAIR.md).
+   Owner 30.11.2026: "работаем над нормальной механикой урона и починки внутри корабля … разработка общей механики
+   ремонта и фиксирования урона, включая ремонтные материалы toolkits, которые можно раздобыть на некоторых рынках в
+   планетах, за квесты или собрать с разбитых кораблей". Barotrauma as a genre only: no code, art or text from it.
+
+   Pure logic: no DOM, no THREE (node tests run it in a vm). Saved in localStorage so the damage outlives a jump,
+   a landing and a reload.
+
+     BCMShipDamage.ship()                    the live state: rooms (air, water, fire) and parts (plates, systems)
+     BCMShipDamage.hit({ z, x, power, side }) a hit outside lands on the compartment under it (nose -z, stern +z)
+     BCMShipDamage.step(dt, medium)          air vents through breaches in "space", water floods in "water";
+                                             air and water flow through the open bulkheads; life support refills
+                                             air, the pump drains water; fire needs air
+     BCMShipDamage.repair(partId, dt)        a crew member at the part holding repair; spends toolkits
+     BCMShipDamage.partAt(x, y)              the part a crew member at (x, y) in the hold can reach
+     BCMShipDamage.effects()                 what the damage does outside: thrust, shields, guns, radar, hull
+     BCMShipDamage.cargo() / addToolkits(n, source)
+     BCMShipDamage.save() / reset()
+*/
+(function (root) {
+  "use strict";
+
+  var KEY = "bcm-ship-damage-v1";
+  // The hold's layout (hull-dive.js draws it): three compartments side by side, x from the nose (-) to the stern (+).
+  var ROOMS = [
+    { id: "nose", name: "нос", x0: -6.2, x1: -2.05 },
+    { id: "hold", name: "трюм", x0: -1.95, x1: 1.95 },
+    { id: "stern", name: "корма", x0: 2.05, x1: 6.2 }
+  ];
+  var LOW = -1.7, HIGH = 1.35;
+  var PARTS = [
+    { id: "nose-low", kind: "plate", room: 0, x: -4.1, y: LOW, name: "обшивка носа, низ" },
+    { id: "nose-high", kind: "plate", room: 0, x: -4.1, y: HIGH, name: "обшивка носа, верх" },
+    { id: "hold-low", kind: "plate", room: 1, x: 0, y: LOW, name: "обшивка трюма, низ" },
+    { id: "hold-high", kind: "plate", room: 1, x: 0, y: HIGH, name: "обшивка трюма, верх" },
+    { id: "stern-low", kind: "plate", room: 2, x: 4.1, y: LOW, name: "обшивка кормы, низ" },
+    { id: "stern-high", kind: "plate", room: 2, x: 4.1, y: HIGH, name: "обшивка кормы, верх" },
+    { id: "helm", kind: "system", room: 0, x: -4.5, y: -0.85, name: "штурвал" },
+    { id: "radar", kind: "system", room: 0, x: -2.9, y: 0.35, name: "радар" },
+    { id: "pump", kind: "system", room: 1, x: -1.3, y: -0.9, name: "насос" },
+    { id: "gun", kind: "system", room: 1, x: 0.15, y: -0.9, name: "орудие" },
+    { id: "shields", kind: "system", room: 1, x: 1.35, y: -0.9, name: "щиты" },
+    { id: "life", kind: "system", room: 2, x: 2.9, y: -0.9, name: "жизнеобеспечение" },
+    { id: "engine", kind: "system", room: 2, x: 4.45, y: -0.85, name: "двигатель" }
+  ];
+  var START_TOOLKITS = 3;
+  var BREACH_AT = 35;          // a plate under this condition is breached
+  var PATCH_TO = 30;           // a patch without toolkits brings a plate back to this
+  var SYSTEM_BARE = 40;        // a system mended without toolkits reaches this at most
+  var CLOSE_TIME = 4;          // seconds at a breach to close it
+  var WELD_RATE = 12;          // plate condition per second of welding
+  var FIX_RATE = 15;           // system condition per second of repair
+  var PER_TOOLKIT = 50;        // system condition one toolkit pays for
+
+  function fresh() {
+    return {
+      version: 1,
+      rooms: ROOMS.map(function (r) { return { id: r.id, name: r.name, x0: r.x0, x1: r.x1, air: 1, water: 0, fire: 0 }; }),
+      parts: PARTS.map(function (p) {
+        return { id: p.id, kind: p.kind, room: p.room, x: p.x, y: p.y, name: p.name, condition: 100, breach: 0, patched: false, work: 0, owed: 0 };
+      }),
+      cargo: { toolkits: START_TOOLKITS, log: [] },
+      hits: 0
+    };
+  }
+
+  function load() {
+    try {
+      var raw = root.localStorage && root.localStorage.getItem(KEY);
+      if (!raw) return fresh();
+      var saved = JSON.parse(raw);
+      var s = fresh();
+      if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].air = num(r.air, 1); s.rooms[i].water = num(r.water, 0); s.rooms[i].fire = num(r.fire, 0); } });
+      if (saved && Array.isArray(saved.parts)) saved.parts.forEach(function (p) {
+        var own = s.parts.find(function (q) { return q.id === p.id; });
+        if (!own) return;
+        own.condition = num(p.condition, 100); own.patched = !!p.patched; own.work = num(p.work, 0); own.owed = num(p.owed, 0);
+      });
+      if (saved && saved.cargo) s.cargo.toolkits = Math.max(0, Math.floor(num(saved.cargo.toolkits, START_TOOLKITS)));
+      s.hits = num(saved && saved.hits, 0);
+      s.parts.forEach(settle);
+      return s;
+    } catch (e) {
+      return fresh();
+    }
+  }
+  function num(v, d) { var n = Number(v); return isFinite(n) ? n : d; }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function hash(n) {
+    var h = (n | 0) ^ 0x9e3779b9;
+    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+
+  var state = load();
+  var dirty = false;
+  var saveClock = 0;
+
+  /** A plate's breach follows its condition; a patch shrinks it to a quarter. */
+  function settle(p) {
+    if (p.kind !== "plate") return;
+    var b = p.condition < BREACH_AT ? (BREACH_AT - p.condition) / BREACH_AT : 0;
+    p.breach = p.patched ? b * 0.25 : b;
+  }
+  function part(id) { return state.parts.find(function (p) { return p.id === id; }) || null; }
+  function partsIn(room) { return state.parts.filter(function (p) { return p.room === room; }); }
+
+  function hit(h) {
+    var z = num(h && h.z, 0);
+    var power = Math.max(0, num(h && h.power, 0));
+    if (!power) return null;
+    state.hits += 1;
+    var room = z < -0.35 ? 0 : z > 0.35 ? 2 : 1;
+    var side = h && (h.side === "high" || h.side === "low") ? h.side : (hash(state.hits * 31) < 0.5 ? "low" : "high");
+    var plate = part(ROOMS[room].id + "-" + side);
+    plate.condition = clamp(plate.condition - power * 2, 0, 100);
+    plate.patched = false;
+    settle(plate);
+    partsIn(room).forEach(function (p, i) {
+      if (p.kind !== "system") return;
+      p.condition = clamp(p.condition - power * 0.6 * (0.5 + 0.5 * hash(state.hits * 97 + i)), 0, 100);
+    });
+    var r = state.rooms[room];
+    if (power > 35 && r.air > 0.5 && hash(state.hits * 13) < power / 100) r.fire = Math.min(1, r.fire + 0.3);
+    dirty = true;
+    return { room: room, plate: plate.id };
+  }
+
+  function step(dt, medium) {
+    dt = Math.max(0, num(dt, 0));
+    if (!dt) return;
+    var water = medium === "water";
+    var rooms = state.rooms;
+    var life = part("life"), pump = part("pump");
+    rooms.forEach(function (r, i) {
+      var leak = partsIn(i).reduce(function (sum, p) { return sum + (p.kind === "plate" ? p.breach : 0); }, 0);
+      if (leak > 0) {
+        if (water) r.water = clamp(r.water + leak * 0.5 * dt, 0, 1);
+        else r.air = clamp(r.air - leak * 0.6 * dt, 0, 1);
+      }
+    });
+    // Open bulkheads: air and water level out between neighbours.
+    for (var i = 0; i + 1 < rooms.length; i += 1) {
+      var a = rooms[i], b = rooms[i + 1];
+      var fa = (a.air - b.air) * 0.4 * dt; a.air -= fa; b.air += fa;
+      var fw = (a.water - b.water) * 0.35 * dt; a.water -= fw; b.water += fw;
+    }
+    // Life support refills the air, the pump drains the water of its compartment; both work as well as they are.
+    if (life.condition > 25) rooms.forEach(function (r) { r.air = clamp(r.air + 0.04 * dt * life.condition / 100, 0, 1); });
+    if (pump.condition > 25) rooms[pump.room].water = clamp(rooms[pump.room].water - 0.12 * dt * pump.condition / 100, 0, 1);
+    // Fire: only inside and only where there is air (owner 28.11.2026: no fire in open space). It eats the air and
+    // burns the systems of its compartment.
+    rooms.forEach(function (r, i) {
+      if (r.air < 0.15 || r.water > 0.6) { r.fire = 0; return; }
+      if (r.fire <= 0) return;
+      r.fire = clamp(r.fire + 0.04 * dt * r.air, 0, 1);
+      r.air = clamp(r.air - 0.05 * r.fire * dt, 0, 1);
+      partsIn(i).forEach(function (p) { if (p.kind === "system") p.condition = clamp(p.condition - 6 * r.fire * dt, 0, 100); });
+    });
+    saveClock += dt;
+    if (dirty && saveClock > 2) save();
+  }
+
+  /** Puts out fire in a compartment (a crew member with the extinguisher / pump control there). */
+  function douse(room, dt) {
+    var r = state.rooms[room];
+    if (!r) return 0;
+    r.fire = clamp(r.fire - 0.3 * num(dt, 0), 0, 1);
+    return r.fire;
+  }
+
+  function spend() {
+    if (state.cargo.toolkits < 1) return false;
+    state.cargo.toolkits -= 1;
+    state.cargo.log.push({ at: Date.now(), n: -1, source: "repair" });
+    return true;
+  }
+
+  /**
+   * A crew member holds repair at a part. Returns what happened, for the hold's status line:
+   *   { part, stage: "closing" | "patching" | "welding" | "fixing" | "done" | "needs-toolkit", progress, condition }
+   */
+  function repair(id, dt) {
+    var p = part(id);
+    dt = Math.max(0, num(dt, 0));
+    if (!p || !dt) return null;
+    dirty = true;
+    if (p.kind === "plate") {
+      if (p.breach > 0 && (!p.patched || state.cargo.toolkits > 0)) {
+        p.work = Math.min(1, p.work + dt / CLOSE_TIME);
+        if (p.work >= 1) {
+          p.work = 0;
+          if (spend()) { p.patched = false; p.condition = Math.max(p.condition, BREACH_AT + 1); }
+          else { p.patched = true; p.condition = Math.max(p.condition, PATCH_TO); }
+          settle(p);
+        }
+        return { part: p.id, stage: state.cargo.toolkits > 0 || !p.patched ? "closing" : "patching", progress: p.work, condition: p.condition };
+      }
+      if (p.patched) return { part: p.id, stage: "needs-toolkit", progress: 0, condition: p.condition };
+      if (p.condition < 100) {
+        p.condition = Math.min(100, p.condition + WELD_RATE * dt);
+        settle(p);
+        return { part: p.id, stage: "welding", progress: p.condition / 100, condition: p.condition };
+      }
+      return { part: p.id, stage: "done", progress: 1, condition: 100 };
+    }
+    if (p.condition >= 100) return { part: p.id, stage: "done", progress: 1, condition: 100 };
+    if (state.cargo.toolkits < 1 && p.owed >= 0 && p.condition >= SYSTEM_BARE) {
+      return { part: p.id, stage: "needs-toolkit", progress: p.condition / 100, condition: p.condition };
+    }
+    var gain = Math.min(100 - p.condition, FIX_RATE * dt);
+    p.condition += gain;
+    p.owed += gain;
+    if (p.owed >= PER_TOOLKIT && spend()) p.owed -= PER_TOOLKIT;
+    return { part: p.id, stage: "fixing", progress: p.condition / 100, condition: p.condition };
+  }
+
+  /** The part a crew member standing at (x, y) in the hold can work on: the nearest within reach. */
+  function partAt(x, y) {
+    var best = null, bestD = 1.1;
+    state.parts.forEach(function (p) {
+      var reachY = p.kind === "plate" ? 1.3 : 1.6;
+      if (Math.abs(y - p.y) > reachY) return;
+      var d = Math.abs(x - p.x);
+      if (d < bestD) { bestD = d; best = p; }
+    });
+    return best;
+  }
+
+  function factor(id) { var p = part(id); return 0.35 + 0.65 * (p ? p.condition : 100) / 100; }
+  function effects() {
+    var plates = state.parts.filter(function (p) { return p.kind === "plate"; });
+    return {
+      thrust: factor("engine"),
+      shields: factor("shields"),
+      guns: factor("gun"),
+      radar: factor("radar"),
+      steering: factor("helm"),
+      hull: plates.reduce(function (s, p) { return s + p.condition; }, 0) / plates.length,
+      engine: part("engine").condition
+    };
+  }
+
+  function addToolkits(n, source) {
+    var k = Math.max(0, Math.floor(num(n, 0)));
+    if (!k) return state.cargo.toolkits;
+    state.cargo.toolkits += k;
+    state.cargo.log.push({ at: Date.now(), n: k, source: String(source || "") });
+    if (state.cargo.log.length > 40) state.cargo.log.splice(0, state.cargo.log.length - 40);
+    save();
+    return state.cargo.toolkits;
+  }
+
+  function save() {
+    saveClock = 0;
+    dirty = false;
+    try {
+      if (root.localStorage) root.localStorage.setItem(KEY, JSON.stringify({ version: 1, rooms: state.rooms, parts: state.parts, cargo: { toolkits: state.cargo.toolkits }, hits: state.hits }));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function reset() { state = fresh(); save(); return state; }
+
+  root.BCMShipDamage = {
+    ship: function () { return state; },
+    hit: hit,
+    step: step,
+    douse: douse,
+    repair: repair,
+    partAt: partAt,
+    part: part,
+    effects: effects,
+    cargo: function () { return state.cargo; },
+    addToolkits: addToolkits,
+    save: save,
+    reset: reset,
+    ROOMS: ROOMS
+  };
+})(typeof window !== "undefined" ? window : globalThis);

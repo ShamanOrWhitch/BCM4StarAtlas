@@ -1,3 +1,15 @@
+## Patch — Mini-Sim 0.16.69: the ship's own damage and repair, with toolkits (30 November 2026)
+
+- **Decision:** D-145, lock #200, IDEA-045 step 1, design `mini-sim/SHIP_REPAIR.md`.
+- **The core:** `ship-damage-core.js` — one damage state for every game: compartments with air, water and fire; hull plates that breach; seven systems that weaken the ship outside.
+- **Repair:** done at the part; it spends toolkits, and without them there is only a temporary patch.
+- **The hold:** runs on the core; the old training seam is gone.
+- **Toolkits:** one from every wreck taken apart, two from every contract.
+- **The race:** it starts with the ship's hull and engine.
+- **Tests:** `ship-damage-core.test.mjs`, `hold-repair.test.mjs`; browser probe `hold-repair-probe.mjs` (now a CI step).
+
+---
+
 ## Patch — Mini-Sim 0.16.68: hold repair (30 November 2026)
 
 - **Decision:** D-144, lock #199, IDEA-032 step 1.

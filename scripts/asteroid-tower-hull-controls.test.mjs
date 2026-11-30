@@ -180,7 +180,8 @@ test("Hull Dive uses crew-core Crew cut-outs and supplies working pilot, weapon,
   assert.match(hull, /repair: !!\(keys\.period \|\| pad\.repair\)/);
   assert.match(hull, /pump: !!\(keys\.shift \|\| pad\.pump\)/);
   assert.match(hull, /submergedRooms/);
-  assert.match(hull, /const repairers = nearBreach\.reduce/);
+  // 30.11.2026 (IDEA-045): the old centre-seam drill is gone; repair works at the part the crew stands at.
+  assert.match(hull, /const target = D\.partAt\(player\.x, player\.y\)/);
   assert.match(hull, /let pilotMode = true/);
   assert.match(hull, /texture\.flipY = true/);
   assert.doesNotMatch(hull, /createImageBitmap\(cached\)/);
@@ -189,7 +190,8 @@ test("Hull Dive uses crew-core Crew cut-outs and supplies working pilot, weapon,
   assert.match(hull, /window\.BCMHullRepairState/);
   assert.match(hull, /repairState\.triggerExternalImpact =/);
   assert.match(hull, /repairState\.patchExternalHole =/);
-  assert.match(hull, /fire\[room\] = Math\.max\(0, fire\[room\] - 0\.30 \* dt\)/);
+  // 30.11.2026 (IDEA-045): E puts the fire out through the ship core (fire is the ship's own state now).
+  assert.match(hull, /D\.douse\(room, dt\)/);
   assert.match(hull, /smokeParticles\.forEach/);
   assert.match(hull, /BCMHullDive = \{ open: open \}/);
 });

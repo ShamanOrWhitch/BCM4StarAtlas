@@ -460,7 +460,11 @@ export function createBattle(seed = 1) {
           state.salvage.metal += 3 + (big < 0 ? 0 : big);
           state.salvage.parts += 1;
           state.wrecks = state.wrecks.filter((w) => w !== near);
-          say(`Обломок разобран: +${3 + Math.max(0, big)} металла, +1 деталь.`, 3);
+          // Owner 30.11.2026: toolkits can be "собрать с разбитых кораблей" — one from every wreck taken apart, into the
+          // ship's cargo (ship-damage-core.js on the page).
+          const ship = (globalThis as unknown as { BCMShipDamage?: { addToolkits: (n: number, source: string) => number } }).BCMShipDamage;
+          const kits = ship ? ship.addToolkits(1, "wreck") : 0;
+          say(`Обломок разобран: +${3 + Math.max(0, big)} металла, +1 деталь${ship ? `, +1 toolkit (в грузе ${kits})` : ""}.`, 3);
         }
       }
     }

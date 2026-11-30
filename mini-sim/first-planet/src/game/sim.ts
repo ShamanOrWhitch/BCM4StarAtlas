@@ -676,31 +676,39 @@ function derbyHunt(car: Car, race: Race, dodging: boolean): DriveInput | null {
  * The ship's hold on the page (hull-dive.js, owner 30.11.2026: "игра в трюме, чтобы его вычинивать"): the player's
  * hits go into its compartments, and a race starts with the hull the hold has. Absent (node, Planet Lab): no-op.
  */
-type Hold = { takeHit?: (hit: { x: number; z: number; power: number }) => number; hullPercent?: () => number; compartments?: Array<{ integrity?: number; externalHole?: boolean }> };
-function pageHold(): Hold | null {
-  const h = (globalThis as unknown as { BCMHullRepairState?: Hold }).BCMHullRepairState;
-  return h && typeof h.hullPercent === "function" ? h : null;
+type ShipCore = {
+  hit: (hit: { x: number; z: number; power: number }) => unknown;
+  effects: () => { hull: number; engine: number };
+  ship: () => { parts: Array<{ kind: string; room: number; y: number; condition: number }> };
+};
+/** The ship's own damage state on the page (ship-damage-core.js, IDEA-045). Absent (node, Planet Lab): no-op. */
+function pageShip(): ShipCore | null {
+  const d = (globalThis as unknown as { BCMShipDamage?: ShipCore }).BCMShipDamage;
+  return d && typeof d.effects === "function" ? d : null;
 }
 /**
  * The player's ship starts as the hold left it: its hull, and a dent for each broken compartment (nose, middle,
  * stern), so the damage shows before the first hit.
  */
 function fromHold(cars: Car[]) {
-  const hold = pageHold();
+  const ship = pageShip();
   const you = cars[0];
-  if (!hold || !you) return cars;
-  you.hull = you.startHull = Math.max(1, Math.min(100, hold.hullPercent!()));
-  (hold.compartments || []).slice(0, 3).forEach((c, i) => {
-    const lost = c.externalHole ? 100 : 100 - Math.max(0, Math.min(100, Number(c.integrity ?? 100)));
-    if (lost > 0.5) you.impacts.push({ x: i === 1 ? 1 : 0, z: i === 0 ? -1 : i === 2 ? 1 : 0, power: lost / 3 });
-  });
+  if (!ship || !you) return cars;
+  const fx = ship.effects();
+  you.hull = you.startHull = Math.max(1, Math.min(100, fx.hull));
+  // A broken engine in the ship is a broken engine in the race (the race's own engine meter, 0..100).
+  you.engine = Math.max(5, Math.min(100, fx.engine));
+  for (const p of ship.ship().parts) {
+    if (p.kind !== "plate" || p.condition >= 99.5) continue;
+    you.impacts.push({ x: p.y > 0 ? 1 : -1, z: p.room === 0 ? -1 : p.room === 2 ? 1 : 0, power: (100 - p.condition) / 2 });
+  }
   return cars;
 }
 
 /** Records a hit on a car; the player's goes into the hold too. */
 function hurt(car: Car, hit: { x: number; z: number; power: number }) {
   car.impacts.push(hit);
-  if (car.you) pageHold()?.takeHit?.(hit);
+  if (car.you) pageShip()?.hit(hit);
 }
 
 function aiDrive(car: Car, race: Race): DriveInput {

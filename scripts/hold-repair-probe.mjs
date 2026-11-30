@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// Probe (owner 30.11.2026, "Ремонт в трюме"): a hole in the nose and a dented stern, the hold opened, the first crew
-// member (who starts in the nose) holds repair (F). The hole must be patched from inside, then the nose welded up.
+// Probe (IDEA-045, owner 30.11.2026: a proper damage and repair mechanic inside the ship, with toolkits): the ship
+// takes two hits on the nose (a breach in the low plate) and one in the middle; the hold opens; the first crew member
+// leaves the helm (X) and holds repair (F) at the breach. The breach must close for one toolkit and the plate be
+// welded up; the nose must lose air while the breach is open; the page must load the ship core.
 //   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/hold-repair-probe.mjs node scripts/minisim-standalone-qa.mjs
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -17,54 +19,66 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], console: [], steps: [], status: "FAIL" };
 page.on("pageerror", (e) => report.errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error") report.console.push(m.text().slice(0, 200)); });
-const state = () => page.evaluate(() => ({
-  hull: Math.round(window.BCMHullRepairState.hullPercent()),
-  rooms: window.BCMHullRepairState.compartments.map((c) => ({ integrity: Math.round(c.integrity), hole: !!c.externalHole })),
-  status: document.querySelector("#bcm-hull-dive [data-hull-status]")?.textContent || document.querySelector("#bcm-hull-dive")?.innerText.slice(0, 200) || "",
-}));
+const state = () => page.evaluate(() => {
+  const D = window.BCMShipDamage;
+  const p = (id) => D.part(id);
+  return {
+    hull: Math.round(D.effects().hull),
+    toolkits: D.cargo().toolkits,
+    noseLow: { condition: Math.round(p("nose-low").condition), breach: +p("nose-low").breach.toFixed(2) },
+    gun: Math.round(p("gun").condition),
+    air: D.ship().rooms.map((r) => +r.air.toFixed(2)),
+    status: document.querySelector("#bcm-hull-dive [data-hull-status]")?.textContent || "",
+  };
+});
 
 try {
   await page.goto(url + (url.includes("?") ? "&" : "?") + "bcm_qa_warp_nodamage=1", { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.locator(".bcm-mini-sim-start").first().click({ timeout: 20000 });
   await page.locator("[data-crew-start]").first().click({ timeout: 20000 });
-  await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && !!window.BCMHullRepairState && !!window.BCMHullDive, null, { timeout: 40000 });
-  await page.waitForTimeout(1500);
+  await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && !!window.BCMHullDive, null, { timeout: 40000 });
+  report.coreLoaded = await page.evaluate(() => !!window.BCMShipDamage);
+  if (!report.coreLoaded) throw new Error("the page does not load ship-damage-core.js");
   await page.evaluate(() => {
-    const s = window.BCMHullRepairState;
-    s.compartments.forEach((c) => { c.integrity = 100; c.externalHole = false; c.waterLevel = 0; });
-    s.compartments[0].integrity = 0; s.compartments[0].externalHole = true;
-    s.compartments[2].integrity = 50;
+    const D = window.BCMShipDamage;
+    D.reset();
+    D.hit({ z: -1, power: 50, side: "low" });
+    D.hit({ z: -1, power: 50, side: "low" });
+    D.hit({ z: 0, power: 30, side: "high" });
     window.BCMHullDive.open(() => {});
   });
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(1200);
   report.steps.push({ at: "open", ...(await state()) });
-  await page.screenshot({ path: resolve(out, "01-hole.png") });
-  // The first crew member starts at the helm: release it (X), then repair.
+  await page.screenshot({ path: resolve(out, "01-breach.png") });
+  await page.waitForTimeout(3000);
+  report.steps.push({ at: "3 s, breach open", ...(await state()) });
   await page.keyboard.press("x");
   await page.waitForTimeout(400);
   await page.keyboard.down("f");
-  // Headless frames are few and the hold caps a frame's step, so wait on the state, not on a fixed time.
-  report.trace = [];
-  let patchedAt = 0, weldedAt = 0;
-  for (let i = 1; i <= 90 && !weldedAt; i += 1) {
+  let closedAt = 0, weldedAt = 0;
+  for (let i = 1; i <= 120 && !weldedAt; i += 1) {
     await page.waitForTimeout(1000);
-    const c = await page.evaluate(() => { const c = window.BCMHullRepairState.compartments[0]; return { patch: Math.round((c.patch || 0) * 100), integrity: Math.round(c.integrity), hole: !!c.externalHole }; });
-    report.trace.push(c);
-    if (!c.hole && !patchedAt) {
-      patchedAt = i;
-      report.steps.push({ at: "patched after " + i + " s", ...(await state()) });
-      await page.screenshot({ path: resolve(out, "02-patched.png") });
+    const s = await state();
+    if (!closedAt && s.noseLow.breach === 0) {
+      closedAt = i;
+      report.steps.push({ at: "breach closed after " + i + " s", ...s });
+      await page.screenshot({ path: resolve(out, "02-closing.png") });
     }
-    if (!c.hole && c.integrity >= 90) weldedAt = i;
+    if (s.noseLow.condition >= 99) weldedAt = i;
   }
   await page.keyboard.up("f");
-  report.steps.push({ at: "welded after " + weldedAt + " s", ...(await state()) });
+  report.steps.push({ at: "plate welded after " + weldedAt + " s", ...(await state()) });
   await page.screenshot({ path: resolve(out, "03-welded.png") });
-  const a = report.steps[0], c = report.steps[report.steps.length - 1];
-  const patched = a.rooms[0].hole && patchedAt > 0;
-  const welded = weldedAt > 0;
-  report.checks = { patched, welded, sternUntouched: c.rooms[2].integrity === 50 };
-  report.status = patched && welded && !report.errors.length ? "PASS" : "FAIL";
+  const [a, b] = report.steps;
+  const z = report.steps[report.steps.length - 1];
+  report.checks = {
+    breachAtStart: a.noseLow.breach > 0,
+    noseLosesAir: b.air[0] < a.air[0],
+    closed: closedAt > 0,
+    welded: weldedAt > 0,
+    spentOneToolkit: z.toolkits === a.toolkits - 1,
+  };
+  report.status = Object.values(report.checks).every(Boolean) && !report.errors.length ? "PASS" : "FAIL";
 } catch (e) {
   report.error = String(e && e.stack || e);
 } finally {

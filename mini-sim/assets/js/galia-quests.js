@@ -115,7 +115,9 @@
     state.active = null;
     state.seen = [];
     save();
-    say("КОНТРАКТ ВЫПОЛНЕН · " + c.reward);
+    // Owner 30.11.2026: toolkits "за квесты" — two for every contract, into the ship's cargo (ship-damage-core.js).
+    var kits = root.BCMShipDamage && typeof root.BCMShipDamage.addToolkits === "function" ? root.BCMShipDamage.addToolkits(2, "contract") : null;
+    say("КОНТРАКТ ВЫПОЛНЕН · " + c.reward + (kits != null ? " +2 toolkits (в грузе " + kits + ")." : ""));
     return true;
   }
 

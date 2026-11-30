@@ -1,4 +1,4 @@
-/* Hull dive. A short flood-and-weld drill opened from the asteroid ring.
+/* Hull dive: inside the ship, where the crew repairs the ship's own damage (IDEA-045, ship-damage-core.js).
    Original compartment, not a copy of any submarine game. */
 (function () {
   const rooms = [
@@ -9,78 +9,47 @@
   const floor = -1.85;
   const ceil = 1.55;
 
-  // Shared repair state is the contract between interior compartments and the
-  // future exterior EVA loop. IDs are 1-based to match the design document.
-  const repairState = window.BCMHullRepairState || (window.BCMHullRepairState = {
-    compartments: rooms.map((room, index) => ({
-      id: index + 1,
-      name: room.name,
-      integrity: 100,
-      externalHole: false,
-      waterLevel: [0.05, 0.12, 0.05][index],
-      smokeLevel: [0.025, 0.09, 0.02][index],
-      fireLevel: [0.01, 0.06, 0.01][index]
-    }))
-  });
-  repairState.compartments = Array.isArray(repairState.compartments) ? repairState.compartments : [];
-  rooms.forEach((room, index) => {
-    if (!repairState.compartments[index]) {
-      repairState.compartments[index] = {
-        id: index + 1, name: room.name, integrity: 100, externalHole: false,
-        waterLevel: 0.05, smokeLevel: 0.02, fireLevel: 0.01
-      };
-    }
-  });
+  // Owner 30.11.2026 (IDEA-045, mini-sim/SHIP_REPAIR.md): the hold works on the ship's own damage, one state for
+  // every game (window.BCMShipDamage, ship-damage-core.js). BCMHullRepairState stays as a view of it by compartment,
+  // so the Warp, the asteroid and the return snapshot that speak compartments keep working.
+  const core = () => window.BCMShipDamage || null;
+  const roomPlates = (index) => (core() ? core().ship().parts.filter((p) => p.kind === "plate" && p.room === index) : []);
+  const repairState = window.BCMHullRepairState || (window.BCMHullRepairState = {});
+  repairState.compartments = rooms.map((room, index) => ({ id: index + 1, name: room.name, integrity: 100, externalHole: false, waterLevel: 0, smokeLevel: 0, fireLevel: 0 }));
+  repairState.sync = () => {
+    const D = core();
+    if (!D) return repairState.compartments;
+    const ship = D.ship();
+    repairState.compartments.forEach((c, index) => {
+      const plates = roomPlates(index);
+      c.integrity = plates.length ? plates.reduce((sum, p) => sum + p.condition, 0) / plates.length : 100;
+      c.externalHole = plates.some((p) => p.breach > 0 && !p.patched);
+      c.waterLevel = ship.rooms[index].water;
+      c.fireLevel = ship.rooms[index].fire;
+      c.airLevel = ship.rooms[index].air;
+    });
+    return repairState.compartments;
+  };
   repairState.triggerExternalImpact = (compartmentId, damage) => {
+    const D = core();
     const index = Math.floor(Number(compartmentId)) - 1;
-    const component = repairState.compartments[index];
     const amount = Math.max(0, Number(damage) || 0);
-    if (!component || amount <= 0) return false;
-    component.integrity = Math.max(0, Number(component.integrity ?? 100) - amount);
-    if (component.integrity <= 0) component.externalHole = true;
-    return { ...component };
+    if (!D || index < 0 || index > 2 || amount <= 0) return false;
+    D.hit({ z: index === 0 ? -1 : index === 2 ? 1 : 0, x: 0, power: amount / 2 });
+    return { ...repairState.sync()[index] };
   };
-  // Owner 30.11.2026: "раз у нас появляется урон, следовало бы проработать игру в трюме, чтобы его вычинивать".
-  // A hit outside (the race, a ram) lands in the compartment under it: the ship's frame has its nose at -z.
-  // Three compartments carry the hull between them, so a hit costs its compartment three times its power
-  // and the ship's hull (the average) drops by about the hit's power.
-  repairState.takeHit = (hit) => {
-    const z = Number(hit && hit.z) || 0;
-    const id = z < -0.35 ? 1 : z > 0.35 ? 3 : 2;
-    repairState.triggerExternalImpact(id, Math.max(0, Number(hit && hit.power) || 0) * 3);
-    return id;
-  };
-  repairState.hullPercent = () => {
-    const list = repairState.compartments.slice(0, 3);
-    if (!list.length) return 100;
-    return list.reduce((sum, c) => sum + (c.externalHole ? 0 : Math.max(0, Math.min(100, Number(c.integrity ?? 100)))), 0) / list.length;
-  };
-  // Mending from inside, while a crew member holds repair in the compartment: an open hole is patched first
-  // (about five seconds at the hole), then the compartment is welded back up to 100%.
-  repairState.mend = (compartmentId, dt) => {
-    const component = repairState.compartments[Math.floor(Number(compartmentId)) - 1];
-    const step = Math.max(0, Number(dt) || 0);
-    if (!component || !step) return null;
-    if (component.externalHole) {
-      component.patch = Math.min(1, (Number(component.patch) || 0) + step / 5);
-      if (component.patch >= 1) {
-        component.patch = 0;
-        component.externalHole = false;
-        component.integrity = 10;
-      }
-    } else {
-      component.integrity = Math.min(100, Number(component.integrity ?? 100) + step * 12);
-    }
-    return { hole: !!component.externalHole, integrity: Number(component.integrity), patch: Number(component.patch) || 0 };
-  };
+  // A patch from outside (the future spacewalk): closes the worst breach of the compartment as a repair would.
   repairState.patchExternalHole = (compartmentId) => {
+    const D = core();
     const index = Math.floor(Number(compartmentId)) - 1;
-    const component = repairState.compartments[index];
-    if (!component || !component.externalHole) return false;
-    component.externalHole = false;
-    component.integrity = 10;
-    return { ...component };
+    const plate = roomPlates(index).filter((p) => p.breach > 0).sort((a, b) => b.breach - a.breach)[0];
+    if (!D || !plate) return false;
+    D.repair(plate.id, 4);
+    return { ...repairState.sync()[index] };
   };
+  repairState.takeHit = (hit) => (core() ? core().hit(hit) : null);
+  repairState.hullPercent = () => (core() ? core().effects().hull : 100);
+  repairState.sync();
 
   function makeFallbackChibiTexture(THREE, suitColor, accentColor) {
     const canvas = document.createElement("canvas");
@@ -178,7 +147,7 @@
       '<button type="button" data-hull-control="pump" aria-label="' + say("Насос", "Pump") + '">◐</button></div></div>' +
       '<div style="position:absolute;left:12px;right:12px;bottom:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px">' +
       '<span data-hull-ox style="font-variant-numeric:tabular-nums">O2 100</span>' +
-      '<span data-hull-weld>' + say("шов 0%", "SEAM 0%") + '</span>' +
+      '<span data-hull-weld>TOOLKITS</span>' +
       '<span data-hull-hazards style="font-variant-numeric:tabular-nums"></span>' +
       '<span data-hull-ammo>6/6</span>' +
       '<span data-hull-flight>' + say("ТЯГА ", "THRUST ") + '0% · ' + say("КУРС ", "HEADING ") + '0°</span>' +
@@ -339,12 +308,13 @@
       }
     });
 
+    repairState.sync();
     const water = repairState.compartments.map((item) => Math.max(0, Math.min(1, Number(item.waterLevel) || 0)));
-    const smoke = repairState.compartments.map((item) => Math.max(0, Math.min(1, Number(item.smokeLevel) || 0)));
+    const smoke = repairState.compartments.map((item) => Math.max(0, Math.min(1, Number(item.fireLevel) || 0)));
     const fire = repairState.compartments.map((item) => Math.max(0, Math.min(0.95, Number(item.fireLevel) || 0)));
-    const integrity = repairState.compartments.map((item) => Math.max(0, Math.min(100, Number(item.integrity ?? 100))));
-    const externalHole = repairState.compartments.map((item) => !!item.externalHole);
-    let weld = 0;
+    const air = repairState.compartments.map((item) => Math.max(0, Math.min(1, Number(item.airLevel ?? 1))));
+    // Where the ship is: a breach vents air in space and floods on water (a landing on the sea, later).
+    const medium = "space";
     let oxygen = 100;
     let pressure = 1;
     let won = false;
@@ -502,6 +472,8 @@
     let fireRing = null;
     let breach = null;
     let externalHoleMeshes = [];
+    const partMeshes = {};
+    let airShades = [];
     if (THREE && view) {
       scene = new THREE.Scene();
       scene.background = new THREE.Color(0x07131c);
@@ -611,6 +583,21 @@
       );
       breach.position.set(0, floor + 0.15, 0.45);
       scene.add(breach);
+      if (core()) core().ship().parts.forEach((p) => {
+        const mesh = p.kind === "plate"
+          ? new THREE.Mesh(new THREE.CircleGeometry(0.23, 14), new THREE.MeshBasicMaterial({ color: 0x68bfff, transparent: true, opacity: 0.9, depthWrite: false }))
+          : new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshStandardMaterial({ color: 0x55dd66, emissive: 0x113311 }));
+        mesh.position.set(p.x, p.kind === "plate" ? (p.y < 0 ? floor + 0.15 : ceil - 0.15) : p.y + 0.42, p.kind === "plate" ? 0.47 : 0.75);
+        mesh.visible = p.kind !== "plate";
+        scene.add(mesh);
+        partMeshes[p.id] = mesh;
+      });
+      airShades = rooms.map((room) => {
+        const shade = new THREE.Mesh(new THREE.PlaneGeometry(room.x1 - room.x0, ceil - floor), new THREE.MeshBasicMaterial({ color: 0x8a1020, transparent: true, opacity: 0, depthWrite: false }));
+        shade.position.set((room.x0 + room.x1) / 2, (ceil + floor) / 2, 0.9);
+        scene.add(shade);
+        return shade;
+      });
       externalHoleMeshes = rooms.map((room) => {
         const mesh = new THREE.Mesh(
           new THREE.CircleGeometry(0.23, 14),
@@ -733,8 +720,7 @@
           if (water[roomIndex] > 0.015 &&
               point.y >= floor - 0.08 && point.y <= surface + 0.24) {
             action = "pump";
-          } else if (Math.abs(point.x) < 0.8 &&
-                     point.y >= floor - 0.2 && point.y <= floor + 0.95) {
+          } else if (core() && core().partAt(point.x, point.y)) {
             action = "repair";
           }
         }
@@ -745,6 +731,7 @@
           action,
           playerIndex: crewIndex,
           roomIndex,
+          partId: core() && core().partAt(point.x, point.y) ? core().partAt(point.x, point.y).id : "",
           blockedNotice: false
         };
         try { canvas.setPointerCapture(event.pointerId); } catch (e) {}
@@ -818,12 +805,7 @@
       if (closed) return;
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      // Exterior events can arrive from a separate spacewalk/impact system.
-      // Read integrity/hole flags each tick without resetting live water levels.
-      repairState.compartments.forEach((component, index) => {
-        integrity[index] = Math.max(0, Math.min(100, Number(component.integrity ?? integrity[index])));
-        externalHole[index] = !!component.externalHole;
-      });
+      const D = core();
       shotCooldown = Math.max(0, shotCooldown - dt);
       if (keys.q) pressure = Math.max(0.45, pressure - dt * 0.35);
       if (keys.c) pressure = Math.min(1.7, pressure + dt * 0.35);
@@ -835,32 +817,16 @@
         laserShots[i].mesh.material.dispose();
         laserShots.splice(i, 1);
       }
-      const leak = (1 - weld) * 0.11 * pressure;
-      water[1] = Math.min(1, water[1] + leak * dt);
-      externalHole.forEach((isOpen, index) => {
-        if (!isOpen) return;
-        water[index] = Math.min(1, water[index] + 0.5 * dt);
-        smoke[index] = Math.min(1, smoke[index] + 0.2 * dt);
-        fire[index] = Math.min(0.95, fire[index] + 0.08 * dt);
-      });
-      for (let i = 0; i < 2; i += 1) {
-        const flow = (water[i] - water[i + 1]) * 0.35 * dt;
-        water[i] -= flow;
-        water[i + 1] += flow;
-      }
-
-      // Fire and smoke are compartment state, not just decoration. The central
-      // leak feeds the fire until the seam is sealed; E pumps and extinguishes.
-      fire[1] = Math.max(0, Math.min(0.95,
-        fire[1] + dt * ((weld < 0.99 ? 0.035 * pressure : -0.015))
-      ));
-      smoke[1] = Math.max(0, Math.min(1, smoke[1] + dt * (fire[1] * 0.24 - 0.012)));
-      for (const side of [0, 2]) {
-        const spread = (smoke[1] - smoke[side]) * 0.055 * dt;
-        smoke[side] = Math.max(0, Math.min(1, smoke[side] + spread));
-        fire[side] = Math.max(0, Math.min(0.6,
-          fire[side] + dt * (smoke[side] > 0.72 ? 0.008 : -0.012)
-        ));
+      // The ship core runs the damage: air out of the breaches (space) or water in (sea), the open bulkheads,
+      // life support, the pump, fire that needs air. The hold draws it and lets the crew work on it.
+      if (D) {
+        D.step(dt * pressure, medium);
+        D.ship().rooms.forEach((r, i) => {
+          water[i] = r.water;
+          fire[i] = Math.min(0.95, r.fire);
+          air[i] = r.air;
+          smoke[i] = Math.max(0, Math.min(1, smoke[i] + dt * (r.fire * 0.5 - 0.06)));
+        });
       }
       const assignedPads = readAssignedGamepads();
       const inputs = players.map((player, index) => playerInput(index, assignedPads[index]));
@@ -912,10 +878,12 @@
         }
         player.x = Math.max(-6, Math.min(6, player.x));
         player.y = Math.max(floor + 0.3, Math.min(ceil - 0.2, player.y));
-        if (input.pump) {
+        if (input.pump && D) {
+          // E: the hand pump and the extinguisher of the compartment the crew member is in.
           const room = roomAt(player.x);
-          water[room] = Math.max(0, water[room] - 0.16 * dt);
-          fire[room] = Math.max(0, fire[room] - 0.30 * dt);
+          const r = D.ship().rooms[room];
+          r.water = Math.max(0, r.water - 0.16 * dt);
+          D.douse(room, dt);
           smoke[room] = Math.max(0, smoke[room] - 0.34 * dt);
         }
         if (input.shoot && shotCooldown <= 0) fireWeapon(player);
@@ -967,34 +935,26 @@
         yaw: activeHelmInput ? Number(activeHelmInput.dx) || 0 : 0
       };
 
-      // A broken compartment (a hole, or integrity under 100 from a hit outside) is mended where the crew stands:
-      // a hole is patched at the hole itself (the middle of the compartment, low), then the compartment is welded.
+      // F: repair the part the crew member stands at (ship core: a breach costs a toolkit to close, a system one
+      // toolkit per 50; without toolkits only a temporary patch). The pilot at the helm cannot.
       const mending = [];
       players.forEach((player, index) => {
-        if (!inputs[index].repair || index === helmOwner) return;
-        const room = roomAt(player.x);
-        if (room < 0 || (!externalHole[room] && integrity[room] >= 100)) return;
-        const centre = (rooms[room].x0 + rooms[room].x1) / 2;
-        if (externalHole[room] && !(Math.abs(player.x - centre) < 1.1 && player.y < floor + 1.1)) {
-          notifyStatus(say("Подойди к пробоине: она внизу посередине отсека «", "Go to the hole: low in the middle of the ") + rooms[room].name + say("»", " compartment"), 1600);
+        if (!inputs[index].repair || index === helmOwner || !D) return;
+        const target = D.partAt(player.x, player.y);
+        if (!target) {
+          notifyStatus(say("Здесь нечего чинить: подойди к обшивке или к системе", "Nothing to repair here: go to a hull plate or a system"), 1400);
           return;
         }
-        const r = repairState.mend(room + 1, dt);
-        integrity[room] = Number(repairState.compartments[room].integrity);
-        externalHole[room] = !!repairState.compartments[room].externalHole;
-        if (r) mending.push({ room, r });
+        const r = D.repair(target.id, dt);
+        if (r) mending.push({ part: target, r });
       });
-      const nearBreach = players.map((player) => Math.abs(player.x) < 0.7 && player.y < floor + 0.9);
-      const repairers = nearBreach.reduce((count, near, index) =>
-        count + (near && inputs[index].repair && !externalHole[1] && integrity[1] >= 100 ? 1 : 0), 0);
-      if (repairers && weld < 1) weld = Math.min(1, weld + dt * 0.42 * Math.min(2, repairers));
-      if (submergedCount) oxygen = Math.max(0, oxygen - 9 * dt);
+      // Breathing: under water, or in a compartment whose air is going.
+      const choking = players.some((player) => air[roomAt(player.x)] < 0.3);
+      if (submergedCount || choking) oxygen = Math.max(0, oxygen - 9 * dt);
       else oxygen = Math.min(100, oxygen + 7 * dt);
-      if (oxygen <= 0 && !won) {
+      if (oxygen <= 0) {
         oxygen = 100;
-        water[0] *= 0.5;
-        water[1] = Math.min(1, water[1] + 0.2);
-        status.textContent = say("Воздух кончился. Нажми кнопку насоса, оставаясь над водой.", "Oxygen depleted. Press the pump control while keeping your head above water.");
+        status.textContent = say("Воздух кончился. Уйди в отсек с воздухом и заделай пробоину.", "Oxygen depleted. Get to a compartment with air and close the breach.");
       }
       if (gunTarget && gunTarget.visible) {
         const lateral = Math.sin(flightTime * 0.62 + flightHeading * 2.1) * (0.34 + enginePower * 1.25);
@@ -1007,46 +967,43 @@
       }
       if (pointerInteraction && pointerInteraction.action === "pump") {
         const roomIndex = pointerInteraction.roomIndex;
-        if (Number.isInteger(roomIndex) && roomIndex >= 0 && roomIndex < water.length) {
-          water[roomIndex] = Math.max(0, water[roomIndex] - 0.42 * dt);
-          fire[roomIndex] = Math.max(0, fire[roomIndex] - 0.18 * dt);
+        if (D && Number.isInteger(roomIndex) && roomIndex >= 0 && roomIndex < water.length) {
+          const r = D.ship().rooms[roomIndex];
+          r.water = Math.max(0, r.water - 0.42 * dt);
+          D.douse(roomIndex, dt);
           smoke[roomIndex] = Math.max(0, smoke[roomIndex] - 0.12 * dt);
         }
       }
-      if (pointerInteraction && pointerInteraction.action === "repair") {
-        // Touch: repair mends the compartment under the finger if it is broken, else the centre seam.
-        const room = Number.isInteger(pointerInteraction.roomIndex) ? pointerInteraction.roomIndex : 1;
-        if (externalHole[room] || integrity[room] < 100) {
-          const r = repairState.mend(room + 1, dt);
-          integrity[room] = Number(repairState.compartments[room].integrity);
-          externalHole[room] = !!repairState.compartments[room].externalHole;
-          if (r) mending.push({ room, r });
-        } else {
-          weld = Math.min(1, weld + dt * 0.42);
-        }
+      if (pointerInteraction && pointerInteraction.action === "repair" && D && pointerInteraction.partId) {
+        const target = D.part(pointerInteraction.partId);
+        const r = target ? D.repair(target.id, dt) : null;
+        if (r) mending.push({ part: target, r });
       }
-      const anyNearBreach = nearBreach.some(Boolean);
-      const shipHull = Math.round(repairState.hullPercent());
+      // The status line: what is being worked on, else what is broken worst, else the ship is whole.
+      const fx = D ? D.effects() : null;
+      const kits = D ? D.cargo().toolkits : 0;
+      const broken = D ? D.ship().parts.filter((p) => p.condition < 100 || p.breach > 0).sort((a, b) => (b.breach - a.breach) || (a.condition - b.condition)) : [];
       if (mending.length) {
         const m = mending[0];
-        status.textContent = m.r.hole
-          ? say("Заплата на пробоине «", "Patching the hole in the ") + rooms[m.room].name + say("» ", " ") + Math.round(m.r.patch * 100) + "%"
-          : say("Сварка отсека «", "Welding the ") + rooms[m.room].name + say("» ", " compartment ") + Math.round(m.r.integrity) + "% · " + say("корпус ", "hull ") + shipHull + "%";
-      } else if (!won && shipHull < 100) {
-        const worst = integrity.reduce((w, v, i) => (externalHole[i] ? i : (externalHole[w] ? w : (v < integrity[w] ? i : w))), 0);
-        status.textContent = say("Корпус ", "Hull ") + shipHull + "%. " + (externalHole[worst]
-          ? say("Пробоина в отсеке «", "A hole in the ") + rooms[worst].name + say("»: подойди к ней и держи ремонт.", " compartment: go to it and hold repair.")
-          : say("Отсек «", "The ") + rooms[worst].name + say("» помят: держи ремонт в нём.", " compartment is dented: hold repair in it."))
+        const pct = Math.round(m.r.progress * 100);
+        status.textContent = m.r.stage === "closing" ? say("Завариваю пробоину: ", "Closing the breach: ") + m.part.name + " " + pct + "%"
+          : m.r.stage === "patching" ? say("Нет toolkits: временная заплата на ", "No toolkits: a temporary patch on ") + m.part.name + " " + pct + "%"
+          : m.r.stage === "welding" ? say("Сварка: ", "Welding: ") + m.part.name + " " + Math.round(m.r.condition) + "%"
+          : m.r.stage === "fixing" ? say("Ремонт: ", "Repairing: ") + m.part.name + " " + Math.round(m.r.condition) + "%"
+          : m.r.stage === "needs-toolkit" ? say("Нужен toolkit: ", "A toolkit is needed: ") + m.part.name + " " + Math.round(m.r.condition) + "%"
+          : say("Готово: ", "Done: ") + m.part.name;
+      } else if (broken.length) {
+        const w = broken[0];
+        status.textContent = say("Корпус ", "Hull ") + Math.round(fx.hull) + "%. " + (w.breach > 0
+          ? say("Пробоина: ", "Breach: ") + w.name + say(" — подойди и держи ремонт.", " — go to it and hold repair.")
+          : say("Повреждено: ", "Damaged: ") + w.name + " " + Math.round(w.condition) + "%.")
           + (helmOwner >= 0 && players.length < 2 ? say(" Сначала отпусти штурвал (X).", " Release the helm first (X).") : "");
+      } else {
+        status.textContent = say("Корабль цел. Toolkits: ", "The ship is whole. Toolkits: ") + kits;
       }
-      if (weld >= 1 && shipHull >= 100 && water.every((level) => level < 0.12)) {
-        won = true;
-        status.textContent = say("Отсек сухой. Можно обратно к кольцу.", "Compartment dry. You can return to the Ring.");
-      } else if (!won && anyNearBreach && weld < 1) {
-        status.textContent = say("Удерживай ремонт рядом с пробоиной. Давление ", "Hold the repair control beside the breach. Pressure ") + pressure.toFixed(1);
-      }
+      won = !broken.length;
       oxEl.textContent = "O2 " + Math.round(oxygen);
-      weldEl.textContent = say("шов ", "SEAM ") + Math.round(weld * 100) + "%";
+      weldEl.textContent = "TOOLKITS " + kits + (fx ? " · " + say("КОРПУС ", "HULL ") + Math.round(fx.hull) + "%" : "");
       const activeReload = Math.max(reloadProgress[0], reloadProgress[1]);
       if (ammoEl) ammoEl.textContent = say("БОЕЗАПАС ", "AMMO ") + ammo + "/" + maxAmmo + (activeReload > 0 ? " · " + say("ЗАРЯДКА ", "RELOADING ") + Math.round(activeReload / 1.05 * 100) + "%" : "");
       const flightEl = root.querySelector("[data-hull-flight]");
@@ -1056,18 +1013,24 @@
         mesh.scale.y = depth;
         mesh.position.y = floor + depth / 2;
       });
-      repairState.compartments.forEach((component, index) => {
-        component.integrity = integrity[index];
-        component.externalHole = externalHole[index];
-        component.waterLevel = water[index];
-        component.smokeLevel = smoke[index];
-        component.fireLevel = fire[index];
-      });
-      externalHoleMeshes.forEach((mesh, index) => {
-        mesh.visible = externalHole[index];
-        const pulse = 0.86 + Math.sin(now * 0.008 + index) * 0.1;
-        mesh.scale.setScalar(pulse);
-      });
+      repairState.sync();
+      // Breaches where they are (low and high plates); a patched one in amber. Systems: a lamp green to red.
+      if (D) {
+        D.ship().parts.forEach((p) => {
+          const mesh = partMeshes[p.id];
+          if (!mesh) return;
+          if (p.kind === "plate") {
+            mesh.visible = p.breach > 0 || p.patched;
+            mesh.material.color.setHex(p.patched ? 0xffb347 : 0x68bfff);
+            mesh.scale.setScalar((0.5 + p.breach * 1.4) * (0.9 + Math.sin(now * 0.008 + p.x) * 0.08));
+          } else {
+            const k = p.condition / 100;
+            mesh.material.color.setRGB(1 - k * 0.6, 0.25 + k * 0.6, 0.25);
+            mesh.material.emissive.setRGB((1 - k) * 0.6, k * 0.35, 0.05);
+          }
+        });
+        airShades.forEach((shade, i) => { shade.material.opacity = Math.max(0, 0.55 - air[i] * 0.55); });
+      }
       smokeParticles.forEach((puff) => {
         const level = smoke[puff.roomIndex];
         const cycle = ((now * 0.00012 + puff.phase) % 1 + 1) % 1;
@@ -1102,11 +1065,8 @@
           (window.BCMDialogue?.language === "en" ? "OVERHEAT " : "ПЕРЕГРЕВ ") + Math.round(fire[1] * 100) + "%";
         hazardsEl.style.color = fire[1] > 0.45 || smoke[1] > 0.65 ? "#ffad83" : "#c4d2d9";
       }
-      if (breach) {
-        const left = Math.max(0.08, 1 - weld);
-        breach.scale.set(left, left, 1);
-        breach.material.color.set(weld >= 1 ? 0x7dcea0 : 0x72dcf7);
-      }
+      // The old training seam in the middle is gone (IDEA-045): breaches are on the plates now.
+      if (breach) breach.visible = false;
       if (now < actionStatusUntil && actionStatus) status.textContent = actionStatus;
       if (root._paint) root._paint();
       frame = requestAnimationFrame(tick);

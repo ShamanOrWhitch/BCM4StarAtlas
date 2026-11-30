@@ -41,15 +41,17 @@ test("Cabin runtime feedback also follows the selected language", () => {
     "Out of ammo. Hold the ammo control at the rack to reload",
     "Target destroyed. Reload to engage the next asteroid",
     "Helm released. Crew can pump water and repair the hull.",
-    // 30.11.2026 (hold repair): a hole is patched from inside now, not from outside.
-    "Go to the hole: low in the middle of the ",
-    "Patching the hole in the ",
-    "Welding the ",
-    "Oxygen depleted. Press the pump control while keeping your head above water.",
-    "Compartment dry. You can return to the Ring.",
-    "Hold the repair control beside the breach. Pressure "
+    // 30.11.2026 (IDEA-045): the ship's own damage is repaired at the part, with toolkits.
+    "Nothing to repair here: go to a hull plate or a system",
+    "Closing the breach: ",
+    "No toolkits: a temporary patch on ",
+    "Welding: ",
+    "Repairing: ",
+    "A toolkit is needed: ",
+    "The ship is whole. Toolkits: ",
+    "Oxygen depleted. Get to a compartment with air and close the breach."
   ]) assert.ok(hull.includes(phrase), "missing English runtime feedback: " + phrase);
-  assert.match(hull, /say\("шов ", "SEAM "\)/);
+  assert.match(hull, /say\("КОРПУС ", "HULL "\)/);
   assert.match(hull, /say\("ТЯГА ", "THRUST "\)/);
   assert.match(hull, /say\("КУРС ", "HEADING "\)/);
   assert.doesNotMatch(hull, /Out of ammo\. Hold R at the rack to reload|Helm: W\/S controls thrust, A\/D heading|Oxygen depleted\. Use E \(or gamepad B\)|Repair: F \/ Enter or gamepad A/);

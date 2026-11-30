@@ -1,0 +1,120 @@
+// Owner 30.11.2026: "ремонт в трюме — это старая наша недоработанная механика … совсем слабая, похожая механика в
+// Barotrauma … работаем над нормальной механикой урона и починки внутри корабля … включая ремонтные материалы
+// toolkits, которые можно раздобыть на некоторых рынках в планетах, за квесты или собрать с разбитых кораблей".
+// Barotrauma as a genre only. Design: mini-sim/SHIP_REPAIR.md (IDEA-045). The ship's own damage state, shared by
+// every game: compartments, hull plates that breach, systems that fail and weaken the ship outside, air that vents
+// through a breach in space, fire only where there is air, repair at the part that spends toolkits.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import "./lib/first-planet-sim.mjs";
+
+const ROOT = new URL("../", import.meta.url);
+const read = (p) => readFileSync(new URL(p, ROOT), "utf8");
+
+function page() {
+  const store = new Map();
+  const ctx = vm.createContext({ console, Math, Number, String, Array, Object, JSON, Map, Set, Promise,
+    localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) } });
+  ctx.window = ctx;
+  let src = null;
+  try { src = read("mini-sim/assets/js/ship-damage-core.js"); } catch { return { ctx, D: null, store }; }
+  vm.runInContext(src, ctx);
+  return { ctx, D: ctx.BCMShipDamage, store };
+}
+const part = (ship, id) => ship.parts.find((p) => p.id === id);
+
+test("a hit lands where it struck: the nose plate and the nose systems, nothing in the stern", () => {
+  const { D } = page();
+  assert.ok(D, "no shared ship damage core");
+  const ship = D.ship();
+  D.hit({ z: -1, x: 0, power: 40, side: "low" });
+  assert.ok(part(ship, "nose-low").condition < 100, "the nose plate took nothing");
+  assert.ok(part(ship, "helm").condition < 100 || part(ship, "radar").condition < 100, "the nose systems took nothing");
+  for (const id of ["stern-low", "stern-high", "engine", "life"]) assert.equal(part(ship, id).condition, 100, id + " took a nose hit");
+});
+
+test("a breach vents the air of its compartment in space, the next one follows, life support cannot keep up", () => {
+  const { D } = page();
+  const ship = D.ship();
+  D.hit({ z: -1, power: 50, side: "low" });
+  D.hit({ z: -1, power: 50, side: "low" });
+  assert.ok(part(ship, "nose-low").breach > 0, "a plate at " + part(ship, "nose-low").condition + " has no breach");
+  for (let t = 0; t < 20; t += 0.1) D.step(0.1, "space");
+  const air = ship.rooms.map((r) => r.air);
+  assert.ok(air[0] < 0.4, `the breached nose still has ${air[0].toFixed(2)} air`);
+  assert.ok(air[1] < 0.95, "the air of the next compartment did not follow through the open bulkhead");
+  assert.equal(ship.rooms[0].water, 0, "water came in through a breach in open space");
+});
+
+test("in water a breach floods instead; fire burns only where there is air", () => {
+  const { D } = page();
+  const ship = D.ship();
+  D.hit({ z: 1, power: 50, side: "low" });
+  D.hit({ z: 1, power: 50, side: "low" });
+  for (let t = 0; t < 5; t += 0.1) D.step(0.1, "water");
+  assert.ok(ship.rooms[2].water > 0.2, "a breach under water does not flood");
+  const { D: D2 } = page();
+  const s2 = D2.ship();
+  s2.rooms[1].fire = 0.6;
+  for (const r of s2.rooms) r.air = 0; // the neighbours' air would flow in through the open bulkheads
+  D2.step(0.5, "space");
+  assert.equal(s2.rooms[1].fire, 0, "fire burns without air");
+});
+
+test("repair spends toolkits; without them only a temporary patch", () => {
+  const { D } = page();
+  const ship = D.ship();
+  assert.equal(D.cargo().toolkits, 3, "the ship does not start with three toolkits");
+  D.hit({ z: 0, power: 60, side: "low" });
+  D.hit({ z: 0, power: 60, side: "low" });
+  const plate = part(ship, "hold-low");
+  assert.ok(plate.breach > 0);
+  for (let t = 0; t < 20; t += 0.1) D.repair("hold-low", 0.1);
+  assert.equal(plate.breach, 0, "20 s at the breach did not close it");
+  assert.equal(plate.condition, 100, "the plate was not welded back to 100");
+  assert.ok(D.cargo().toolkits < 3, "closing a breach cost no toolkit");
+  // No toolkits left: a breach can only be patched over, the plate stays weak and still leaks a little.
+  D.cargo().toolkits = 0;
+  D.hit({ z: 0, power: 60, side: "low" });
+  D.hit({ z: 0, power: 60, side: "low" });
+  for (let t = 0; t < 30; t += 0.1) D.repair("hold-low", 0.1);
+  assert.ok(plate.condition <= 30, `without toolkits the plate came back to ${plate.condition}`);
+  assert.ok(plate.patched, "without toolkits there is not even a temporary patch");
+});
+
+test("a broken engine weakens the ship outside; wrecks and contracts bring toolkits; the state survives a reload", () => {
+  const { D, ctx, store } = page();
+  const ship = D.ship();
+  part(ship, "engine").condition = 20;
+  assert.ok(D.effects().thrust < 0.7, "a broken engine still gives full thrust");
+  const before = D.cargo().toolkits;
+  D.addToolkits(1, "wreck");
+  D.addToolkits(2, "contract");
+  assert.equal(D.cargo().toolkits, before + 3);
+  D.save();
+  assert.ok(store.size > 0, "nothing was saved");
+  vm.runInContext(read("mini-sim/assets/js/ship-damage-core.js"), ctx);
+  assert.equal(part(ctx.BCMShipDamage.ship(), "engine").condition, 20, "a reload forgot the broken engine");
+  assert.equal(ctx.BCMShipDamage.cargo().toolkits, before + 3, "a reload forgot the toolkits");
+});
+
+test("the race takes its engine and hull from the ship; the hold, the salvage and the contracts are wired to it", async () => {
+  const { D } = page();
+  globalThis.BCMShipDamage = D;
+  const ship = D.ship();
+  part(ship, "engine").condition = 10;
+  const sim = await import(new URL("mini-sim/first-planet/src/game/sim.ts", ROOT).href);
+  globalThis.localStorage.clear();
+  const race = sim.createRace(7, "first", 1, "laps");
+  assert.ok(race.cars[0].engine <= 20, `a race with a broken engine starts with engine ${race.cars[0].engine}`);
+  delete globalThis.BCMShipDamage;
+  const holdSrc = read("mini-sim/assets/js/hull-dive.js");
+  assert.match(holdSrc, /window\.BCMShipDamage/, "the hold does not use the ship core");
+  assert.match(holdSrc, /D\.repair\(target\.id, dt\)/, "the hold does not repair through the ship core");
+  assert.match(holdSrc, /D\.step\(dt \* pressure, medium\)/, "the hold does not run the ship's leaks and fire");
+  assert.match(read("mini-sim/assets/js/galia-quests.js"), /addToolkits\(/, "contracts give no toolkits");
+  assert.match(read("mini-sim/first-planet/src/game/battle/battle.ts"), /addToolkits/, "salvaged wrecks give no toolkits");
+  assert.match(read("mini-sim/bcm-mini-sim.php"), /ship-damage-core\.js/, "the page does not load the ship core");
+});
