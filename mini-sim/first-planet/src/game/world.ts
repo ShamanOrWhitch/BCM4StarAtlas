@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Race } from "./sim";
-import { RACE_SHIP_FORMS, shipUrl } from "./ships";
+import { RACE_SHIP_FORMS, pilotShip, shipUrl } from "./ships";
 import { dent, tearOff } from "./damage";
 import { faceUp, readTrackSkin, skinnedRoad, type Rgb, type TrackSkin } from "./track-skin";
 import { createSeededRandom, seededShuffle } from "./seed";
@@ -529,6 +529,21 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   // Owner 29.11.2026: "корабли-то должны ломаться". Each hit dents the ship where it landed; as the hull runs low
   // (below 70, 45, 20) a piece tears off there and stays on the road.
   const pieces: Piece[] = [];
+  // Derby arena objects (rebuilt when the race lays out a new arena).
+  let arenaFor: unknown = null;
+  const arenaObjects: THREE.Object3D[] = [];
+  const hulkStandIn = new THREE.BoxGeometry(1, 1, 1);
+  const hulkMat = new THREE.MeshStandardMaterial({ color: 0x4a4440, roughness: 0.9 });
+  // A ramp: a wedge rising toward the far end (1 x 1 x 1, scaled per ramp; the high end at -z, the way cars go).
+  const rampGeo = (() => {
+    const g = new THREE.BufferGeometry();
+    const v = [-0.5, 0, 0.5, 0.5, 0, 0.5, 0.5, 1.1, -0.5, -0.5, 0, 0.5, 0.5, 1.1, -0.5, -0.5, 1.1, -0.5,
+      -0.5, 0, -0.5, 0.5, 1.1, -0.5, 0.5, 0, -0.5, -0.5, 0, -0.5, -0.5, 1.1, -0.5, 0.5, 1.1, -0.5];
+    g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+    g.computeVertexNormals();
+    return g;
+  })();
+  const rampMat = new THREE.MeshStandardMaterial({ color: 0xc8a050, roughness: 0.7, side: THREE.DoubleSide });
   const pieceMats: THREE.Material[] = [];
   const TEAR_AT = [70, 45, 20];
   const hitPoint = (mesh: THREE.Mesh, dir: { x: number; z: number }) => {
@@ -913,7 +928,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       }
       race.cars.forEach((car, i) => {
         const kart = karts[i];
-        kart.group.position.set(car.x, ROAD_Y, car.z);
+        kart.group.position.set(car.x, ROAD_Y + (car.y || 0), car.z);
         kart.group.rotation.y = car.yaw;
         const spin = car.speed * dt * 3.2;
         for (const wheel of kart.wheels) wheel.rotation.x += spin;
@@ -952,6 +967,40 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         kart.shell.emissiveIntensity = cough ? 0.9 : hot;
       });
 
+      // Derby arena (owner 29.11.2026): the junkyard's hulks — big ships' baked wrecks at their size — and the ramps.
+      if (race.blocks !== arenaFor) {
+        arenaFor = race.blocks;
+        for (const o of arenaObjects.splice(0)) scene.remove(o);
+        for (const b of race.blocks || []) {
+          const holder = new THREE.Group();
+          holder.position.set(b.x, ROAD_Y, b.z);
+          holder.rotation.y = b.yaw;
+          const stand = new THREE.Mesh(hulkStandIn, hulkMat);
+          stand.scale.set(b.r * 2, b.r * 0.9, b.r * 1.4);
+          stand.position.y = b.r * 0.45;
+          holder.add(stand);
+          const ship = pilotShip(b.model);
+          if (ship.wreckFile) {
+            vehicleLoader.loadAsync(shipUrl(ship.wreckFile)).then((gltf) => {
+              if (arenaFor !== race.blocks) return;
+              aimNose(gltf.scene, ship.nose);
+              const mesh = bake(gltf.scene, b.r * 2.4, "xz");
+              holder.remove(stand);
+              holder.add(mesh);
+            }).catch(() => { /* keep the stand-in block */ });
+          }
+          scene.add(holder);
+          arenaObjects.push(holder);
+        }
+        for (const r of race.ramps || []) {
+          const ramp = new THREE.Mesh(rampGeo, rampMat);
+          ramp.position.set(r.x, ROAD_Y, r.z);
+          ramp.rotation.y = r.yaw;
+          ramp.scale.set(r.half * 2, 1, r.len);
+          scene.add(ramp);
+          arenaObjects.push(ramp);
+        }
+      }
       // Torn pieces fly, tumble, fall to the road and lie there.
       for (const p of pieces) {
         if (p.resting) continue;

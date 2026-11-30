@@ -123,7 +123,8 @@ export function raceModeFor(planet?: string, level?: number, kind?: RaceKind): R
       rules: "пройди круги, разбей всех или держись до конца отсчёта",
       laps: 3,
       items: true,
-      halfWidth: 9,
+      // Owner 29.11.2026 "ближе к Кармагеддону": an arena band, not a road.
+      halfWidth: 16,
       rivalPace: up * 1.8,
       gatesPerLap: 0,
       gateHalf: 0,

@@ -122,7 +122,10 @@ export type Fighter = {
   aimAt: number | "player" | null;
   rethink: number;
   respawn: number;
+  /** Where bolts hit, in the ship's own frame (x right, y up, z forward), unit direction and power (damage.ts). */
+  impacts: Impact[];
 };
+export type Impact = { x: number; y: number; z: number; power: number };
 /** What is left of a downed ship: its own torn hull (wreck GLB), drifting and tumbling on. */
 export type Wreck = {
   id: number; model: string; faction: FactionId; at: Vec; vel: Vec; forward: Vec; up: Vec; spin: Vec; age: number;
@@ -174,6 +177,7 @@ export function createBattle(seed = 1) {
         aimAt: null,
         rethink: rand(),
         respawn: 0,
+        impacts: [],
       });
     }
   }
@@ -204,6 +208,8 @@ export function createBattle(seed = 1) {
     /** The wreck being taken apart now (for the HUD), and how far along (0..1). */
     salvaging: null as null | { id: number; done: number },
     downs: 0,
+    /** Where bolts hit the player's ship (its own frame), for its dents. */
+    playerImpacts: [] as Impact[],
     note: "",
     noteFor: 0,
   };
@@ -214,6 +220,7 @@ export function createBattle(seed = 1) {
   function launch() {
     state.player = core.create("space", { position: { ...LAUNCH }, forward: norm(mul(LAUNCH, -1)), up: { x: 0, y: 1, z: 0 } });
     state.hp = state.hpMax;
+    state.playerImpacts = [];
     state.phase = "fly";
     say("Ты в секторе [0, 0]. MUD, ONI и Ustur дерутся у астероидов. Не стреляй в них — если не хочешь их внимания.", 6);
   }
@@ -273,7 +280,15 @@ export function createBattle(seed = 1) {
     });
   }
 
-  function hitFighter(t: Fighter, from: FactionId | "player") {
+  /** The side a bolt came from, in a ship's own frame. */
+  function impactOn(body: Body, vel: Vec, power: number): Impact {
+    const d = norm(mul(vel, -1));
+    const right = norm(cross(body.forward, body.up));
+    return { x: dot(d, right), y: dot(d, body.up), z: dot(d, body.forward), power };
+  }
+
+  function hitFighter(t: Fighter, from: FactionId | "player", vel?: Vec) {
+    if (vel) t.impacts.push(impactOn(t.body, vel, 1));
     t.hp -= 1;
     if (from === "player") {
       const f = t.faction;
@@ -313,7 +328,8 @@ export function createBattle(seed = 1) {
     });
   }
 
-  function hitPlayer(from: FactionId) {
+  function hitPlayer(from: FactionId, vel?: Vec) {
+    if (vel && state.player) state.playerImpacts.push(impactOn(state.player, vel, 1));
     state.hp -= 1;
     if (state.standing[from] === "angry") {
       state.debt[from] -= 1;
@@ -353,6 +369,7 @@ export function createBattle(seed = 1) {
         if (me.respawn <= 0) {
           me.body = newBody(me.faction);
           me.hp = BATTLE.fighterHp;
+          me.impacts = [];
           me.aimAt = null;
         }
         continue;
@@ -412,14 +429,14 @@ export function createBattle(seed = 1) {
         if (t.hp <= 0 || t.faction === b.from) continue;
         if (len(sub(b.at, t.body.position)) < BATTLE.hitRadius) {
           b.life = 0;
-          hitFighter(t, b.from);
+          hitFighter(t, b.from, b.vel);
           break;
         }
       }
       if (b.life > 0 && b.from !== "player" && state.player && hostile(b.from) &&
           len(sub(b.at, state.player.position)) < BATTLE.hitRadius) {
         b.life = 0;
-        hitPlayer(b.from);
+        hitPlayer(b.from, b.vel);
       }
     }
     state.bolts = state.bolts.filter((b) => b.life > 0);

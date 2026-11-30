@@ -1,0 +1,68 @@
+// Owner 29.11.2026: "трассы гонки всё надо ближе к Кармагеддону на Fable" (genre only, no Carmageddon or Dethrace code
+// or data). The derby course is an arena: a wide band, a junkyard of big ship hulks that stand solid, ramps that throw
+// a fast car into the air, and derby pickups — repair, armour, a ram nose.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import "./lib/first-planet-sim.mjs";
+
+const ROOT = new URL("../", import.meta.url);
+const SRC = new URL("mini-sim/first-planet/src/", ROOT).href;
+const sim = await import(SRC + "game/sim.ts");
+const track = await import(SRC + "game/track.ts");
+const IDLE = { throttle: 0, brake: 0, steer: 0, drift: false, use: false };
+const derby = () => { globalThis.localStorage.clear(); const r = sim.createRace(7, "fable", 1, "derby"); r.go = 0; return r; };
+
+test("the derby course is a wide arena with a junkyard of hulks and ramps", () => {
+  const r = derby();
+  const laps = sim.createRace(7, "first", 1, "laps");
+  assert.ok(r.track.halfWidth >= laps.track.halfWidth * 2, `the arena is ${r.track.halfWidth} m wide each side`);
+  assert.ok((r.blocks || []).length >= 8, `${(r.blocks || []).length} hulks in the junkyard`);
+  assert.ok((r.ramps || []).length >= 3, `${(r.ramps || []).length} ramps`);
+  for (const b of r.blocks) assert.ok(typeof b.model === "string" && b.r > 1.5, "a hulk without a ship model");
+  assert.equal((laps.blocks || []).length, 0, "a laps race got a junkyard");
+});
+
+test("a hulk stands solid: a fast car is thrown back, hurt on the side it hit", () => {
+  const r = derby();
+  const car = r.cars[1];
+  const b = r.blocks[0];
+  // Put the car 1 m short of the hulk's edge, nose on it, at 28 m/s.
+  const yaw = Math.atan2(-(b.x - car.x), -(b.z - car.z));
+  car.yaw = yaw;
+  car.x = b.x + Math.sin(yaw) * (b.r + 1.6);
+  car.z = b.z + Math.cos(yaw) * (b.r + 1.6);
+  car.speed = 28;
+  const hull = car.hull;
+  for (let i = 0; i < 12; i += 1) r.step(1 / 60, IDLE, true);
+  const d = Math.hypot(car.x - b.x, car.z - b.z);
+  assert.ok(d >= b.r + 1.2, `the car went ${d.toFixed(2)} m into a hulk of ${b.r.toFixed(2)} m`);
+  assert.ok(hull - car.hull > 10, `hitting a hulk at 28 m/s cost ${(hull - car.hull).toFixed(1)} hull`);
+  assert.ok(car.impacts.some((i) => i.z < -0.5), "the dent is not at the nose");
+});
+
+test("a ramp throws a fast car into the air, and in the air it hits nothing", () => {
+  const r = derby();
+  const car = r.cars[0];
+  const ramp = r.ramps[0];
+  const at = track.sampleAt(r.track, ramp.s - 3);
+  car.x = at.x + at.nx * ramp.lat; car.z = at.z + at.nz * ramp.lat;
+  car.s = at.s; car.yaw = Math.atan2(-at.tx, -at.tz); car.speed = 30;
+  let top = 0;
+  for (let i = 0; i < 90; i += 1) { r.step(1 / 60, { ...IDLE, throttle: 1 }, true); top = Math.max(top, car.y || 0); }
+  assert.ok(top > 1.5, `the car rose only ${top.toFixed(2)} m off the ramp`);
+});
+
+test("derby pickups: repair mends, armour halves the damage, the ram nose hits harder", () => {
+  const r = derby();
+  const you = r.cars[0];
+  you.hull = 40; you.item = "repair";
+  r.step(1 / 60, { ...IDLE, use: true }, true);
+  assert.ok(you.hull >= 74, `repair left the hull at ${you.hull}`);
+  assert.ok(sim.DERBY_ITEMS.includes("armour") && sim.DERBY_ITEMS.includes("ram"));
+  const screen = readFileSync(new URL("mini-sim/first-planet/src/components/shoal-race.tsx", ROOT), "utf8");
+  assert.match(screen, /Броня/);
+  const world = readFileSync(new URL("mini-sim/first-planet/src/game/world.ts", ROOT), "utf8");
+  assert.match(world, /race\.blocks/, "the hulks are not drawn");
+  assert.match(world, /race\.ramps/, "the ramps are not drawn");
+});

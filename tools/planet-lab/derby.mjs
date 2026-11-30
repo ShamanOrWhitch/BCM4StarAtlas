@@ -88,6 +88,37 @@ try {
   await page.waitForTimeout(1200);
   report.damage = await page.evaluate(() => { const A = window.__controlsTest.race.cars[0]; return { hull: Math.round(A.hull), impacts: A.impacts.length }; });
   await shot(page, "03-dented");
+  // The arena (owner 29.11.2026): a fresh start, then over the first ramp at speed.
+  await page.evaluate(() => {
+    const race = window.__controlsTest.race;
+    race.reset("derby");
+  });
+  await page.waitForTimeout(2000); // past the start countdown
+  report.arena = await page.evaluate(() => { const r = window.__controlsTest.race; return { half: r.track.halfWidth, hulks: r.blocks.length, ramps: r.ramps.length }; });
+  await page.evaluate(() => window.__controlsTest.setKeys(["KeyW"]));
+  await page.evaluate(() => {
+    const r = window.__controlsTest.race, A = r.cars[0], ramp = r.ramps[0];
+    const L = r.track.length, s0 = (ramp.s - 12 + L) % L;
+    // the road sample 26 m before the ramp, on its line
+    let best = r.track.samples[0], bestI = 0;
+    r.track.samples.forEach((p, i) => { if (Math.abs(p.s - s0) < Math.abs(best.s - s0)) { best = p; bestI = i; } });
+    A.hint = bestI;
+    A.x = best.x + best.nx * ramp.lat; A.z = best.z + best.nz * ramp.lat; A.s = best.s;
+    A.yaw = Math.atan2(-best.tx, -best.tz); A.speed = 34; A.hull = 100;
+  });
+  let top = 0;
+  report.jumpTrace = [];
+  for (let i = 0; i < 16; i++) {
+    await page.waitForTimeout(100);
+    const st = await page.evaluate(() => { const r = window.__controlsTest.race, A = r.cars[0], ramp = r.ramps[0]; return { y: A.y || 0, v: +A.speed.toFixed(1), toRamp: +(((ramp.s - A.s) % r.track.length + r.track.length) % r.track.length).toFixed(1), go: +r.go.toFixed(2), res: r.result, fin: A.finished }; });
+    report.jumpTrace.push(st);
+    top = Math.max(top, st.y);
+    if (top > 1.5 && i > 8) break;
+  }
+  report.jumpTop = +top.toFixed(2);
+  await shot(page, "04-arena-jump");
+  await page.waitForTimeout(2500);
+  await shot(page, "05-arena");
 } finally {
   await browser.close();
   server.close();

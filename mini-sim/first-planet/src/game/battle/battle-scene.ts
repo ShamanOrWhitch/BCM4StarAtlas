@@ -12,7 +12,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { propUrl } from "@/game/mesh-url";
 import { classLength, pilotShip, shipUrl } from "@/game/ships";
 import { aimNose } from "@/game/island/bake";
-import { BATTLE, CORE_ROCKS, FACTIONS, TITAN, WRECK_FADE, type Battle, type Body, type FactionId } from "./battle";
+import { dent, tearOff } from "@/game/damage";
+import { BATTLE, CORE_ROCKS, FACTIONS, TITAN, WRECK_FADE, type Battle, type Body, type FactionId, type Impact } from "./battle";
 
 /** The page's memory guard (mini-sim/assets/js/memory-guard.js); absent, the game keeps its full budget. */
 type Lru<T> = { has: (k: string) => boolean; get: (k: string) => T | undefined; set: (k: string, v: T) => T; evict: (n: number, inUse?: (k: string) => boolean) => string[] };
@@ -233,6 +234,68 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
   const spinQ = new THREE.Quaternion();
   const spinAxis = new THREE.Vector3();
 
+  // Damage you can see (owner 29.11.2026: "научить наши корабли деформации и поломкам"). Each fighter loaded its
+  // own GLB, so its meshes are its own: a bolt dents the side it came in from; at set hits a piece tears off and
+  // drifts in space, tumbling (nothing burns in vacuum, D-129), fading after a while. A respawned fighter comes back whole.
+  type Hurt = { seen: number; torn: number; whole: Map<THREE.Mesh, THREE.BufferGeometry> };
+  const hurts = new Map<THREE.Object3D, Hurt>();
+  type Drift = { mesh: THREE.Mesh; vel: THREE.Vector3; spin: THREE.Vector3; life: number };
+  const drifts: Drift[] = [];
+  const shipMeshes = (holder: THREE.Object3D) => {
+    const out: THREE.Mesh[] = [];
+    holder.traverse((n) => { const m = n as THREE.Mesh; if (m.isMesh && m.geometry && m.geometry.getAttribute("position")) out.push(m); });
+    return out;
+  };
+  function showDamage(holder: THREE.Object3D, impacts: Impact[], tearAt: number[], hitsTaken: number, size: number) {
+    let hurt = hurts.get(holder);
+    if (!hurt) { hurt = { seen: 0, torn: 0, whole: new Map() }; hurts.set(holder, hurt); }
+    if (impacts.length < hurt.seen) {
+      // Back whole (a respawn or a fresh ship).
+      for (const [mesh, geo] of hurt.whole) mesh.geometry = geo.clone();
+      hurt.seen = 0;
+      hurt.torn = 0;
+    }
+    if (impacts.length === hurt.seen) return;
+    holder.updateMatrixWorld(true);
+    const centreW = holder.getWorldPosition(new THREE.Vector3());
+    for (let n = hurt.seen; n < impacts.length; n += 1) {
+      const hit = impacts[n];
+      const local = new THREE.Vector3(hit.x, hit.y * 0.4, hit.z).normalize().multiplyScalar(size * 0.45);
+      const atW = holder.localToWorld(local.clone());
+      const tear = hurt.torn < tearAt.length && hitsTaken >= tearAt[hurt.torn] && n === impacts.length - 1;
+      for (const mesh of shipMeshes(holder)) {
+        if (!hurt.whole.has(mesh)) {
+          hurt.whole.set(mesh, mesh.geometry.clone());
+          // Dents and tears work on loose triangles.
+          if (mesh.geometry.index) mesh.geometry = mesh.geometry.toNonIndexed();
+        }
+        const k = mesh.getWorldScale(new THREE.Vector3()).x || 1;
+        const at = mesh.worldToLocal(atW.clone());
+        const centre = mesh.worldToLocal(centreW.clone());
+        const pos = mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+        dent(pos.array as Float32Array, at, (size * 0.3) / k, (size * 0.08) / k, centre, n + 1);
+        if (tear) {
+          const col = mesh.geometry.getAttribute("color") as THREE.BufferAttribute | undefined;
+          const piece = tearOff(pos.array as Float32Array, col && col.itemSize === 3 ? (col.array as Float32Array) : null, at, (size * 0.18) / k);
+          if (piece.positions.length >= 9) {
+            const g = keepG(new THREE.BufferGeometry());
+            g.setAttribute("position", new THREE.BufferAttribute(piece.positions, 3));
+            g.computeVertexNormals();
+            const m = new THREE.Mesh(g, Array.isArray(mesh.material) ? mesh.material[0] : mesh.material);
+            m.applyMatrix4(mesh.matrixWorld);
+            scene.add(m);
+            const out = atW.clone().sub(centreW).normalize().multiplyScalar(6 + Math.random() * 6);
+            drifts.push({ mesh: m, vel: out, spin: new THREE.Vector3(Math.random() * 4 - 2, Math.random() * 4 - 2, Math.random() * 4 - 2), life: 12 });
+          }
+        }
+        pos.needsUpdate = true;
+        mesh.geometry.computeVertexNormals();
+      }
+      if (tear) hurt.torn += 1;
+    }
+    hurt.seen = impacts.length;
+  }
+
   const playerMesh = shipModel(PLAYER_MODEL, 10, 0xffffff);
   scene.add(playerMesh);
 
@@ -276,8 +339,22 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
     s.ships.forEach((ship, i) => {
       const g = fighterMeshes[i];
       g.visible = ship.hp > 0;
-      if (g.visible) place(g, ship.body);
+      if (g.visible) {
+        place(g, ship.body);
+        // A fighter has 4 hull: pieces tear off at its 2nd and 3rd hit.
+        showDamage(g, ship.impacts, [2, 3], BATTLE.fighterHp - ship.hp, 11);
+      }
     });
+    // Torn pieces drift on in space, tumbling, and fade.
+    for (let i = drifts.length - 1; i >= 0; i -= 1) {
+      const p = drifts[i];
+      p.life -= 1 / 60;
+      p.mesh.position.addScaledVector(p.vel, 1 / 60);
+      p.mesh.rotation.x += p.spin.x / 60;
+      p.mesh.rotation.y += p.spin.y / 60;
+      p.mesh.rotation.z += p.spin.z / 60;
+      if (p.life <= 0) { scene.remove(p.mesh); drifts.splice(i, 1); }
+    }
 
     // Wrecks: placed on the frame the ship died in, tumbling by their spin, the pieces opening apart.
     const live = new Set<number>();
@@ -360,6 +437,8 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
     playerMesh.visible = !!me;
     if (me) {
       place(playerMesh, me);
+      // The player's ship: 20 hull; pieces tear off at its 6th, 12th and 17th hit.
+      showDamage(playerMesh, s.playerImpacts, [6, 12, 17], s.hpMax - s.hp, 10);
       const p = new THREE.Vector3(me.position.x, me.position.y, me.position.z);
       const f = new THREE.Vector3(me.forward.x, me.forward.y, me.forward.z);
       const u = new THREE.Vector3(me.up.x, me.up.y, me.up.z);

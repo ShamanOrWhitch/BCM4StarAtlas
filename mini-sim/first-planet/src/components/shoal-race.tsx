@@ -12,6 +12,12 @@ const ITEM_CARD: { id: ItemKind; name: string; use: string; mark: string }[] = [
   { id: "slick", name: "Плёнка", use: "масло назад", mark: "▬" },
   { id: "pulse", name: "Импульс", use: "тормоз впереди", mark: "✦" },
 ];
+/** Derby pickups (owner 29.11.2026): shown on the panel in the derby. */
+const DERBY_CARD: { id: ItemKind; name: string; use: string; mark: string }[] = [
+  { id: "repair", name: "Починка", use: "+35 корпуса", mark: "✚" },
+  { id: "armour", name: "Броня", use: "10 с урон вдвое меньше", mark: "◆" },
+  { id: "ram", name: "Таранный нос", use: "10 с удар сильнее", mark: "▲" },
+];
 
 function formatTime(t: number) {
   if (!(t > 0)) return "0:00.0";
@@ -433,7 +439,7 @@ export function ShoalRace({
                 Лучший {best > 0 ? formatTime(best) : "—"}
               </p>
               <div className="mt-2 grid gap-1 text-left">
-                {ITEM_CARD.map((card) => {
+                {(look.kind === "derby" ? [...DERBY_CARD, ...ITEM_CARD] : ITEM_CARD).map((card) => {
                   const held = look.items && hud.item === card.id;
                   return (
                     <p

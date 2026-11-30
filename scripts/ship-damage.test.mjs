@@ -60,3 +60,27 @@ test("the race world dents its own copy of each ship and drops the torn pieces o
   assert.match(world, /tearOff\(/, "no piece ever tears off");
   assert.match(world, /geometry\.clone\(\)/, "the karts share one geometry: a dent would show on every ship");
 });
+
+await import("../mini-sim/assets/js/ship-core.js");
+const battle = await import(SRC + "game/battle/battle.ts");
+
+test("in the faction battle a hit leaves an impact on the side the bolt came from; the scene dents and tears", () => {
+  const b = battle.createBattle(7);
+  const s = b.state;
+  b.launch();
+  const victim = s.ships.find((x) => x.faction === "mud");
+  victim.hp = 99;
+  // The player right behind the victim, nose on it: the bolt comes in at its tail (-forward in its own frame).
+  for (let i = 0; i < 30 && !(victim.impacts || []).length; i += 1) {
+    const p = victim.body.position, f = victim.body.forward;
+    s.player.position = { x: p.x - f.x * 12, y: p.y - f.y * 12, z: p.z - f.z * 12 };
+    s.player.forward = { ...f };
+    s.player.velocity = { ...victim.body.velocity };
+    b.step(1 / 30, { fire: true });
+  }
+  assert.ok(victim.impacts && victim.impacts.length > 0, "a fighter hit by a bolt keeps no impact");
+  assert.ok(victim.impacts[0].z < -0.7, `the impact is at z ${victim.impacts[0].z.toFixed(2)}, not the tail the bolt hit`);
+  const scene = readFileSync(new URL("mini-sim/first-planet/src/game/battle/battle-scene.ts", ROOT), "utf8");
+  assert.match(scene, /dent\(/, "the battle never dents a ship");
+  assert.match(scene, /tearOff\(/, "no piece ever tears off in the battle");
+});

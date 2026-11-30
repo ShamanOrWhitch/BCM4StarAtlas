@@ -12,7 +12,13 @@ import {
 
 export const LAPS = 3;
 
-export type ItemKind = "solar" | "slick" | "pulse";
+export type ItemKind = "solar" | "slick" | "pulse" | "repair" | "armour" | "ram";
+/** Derby pickups (owner 29.11.2026): repair mends, armour halves the damage taken, the ram nose hits harder. */
+export const DERBY_ITEMS: ItemKind[] = ["repair", "armour", "ram"];
+/** A hulk of the junkyard: a big ship's wreck lying in the arena, solid. */
+export type Block = { s: number; lat: number; x: number; z: number; r: number; yaw: number; model: string };
+/** A ramp across part of the arena: a fast car leaves the ground. */
+export type Ramp = { s: number; lat: number; half: number; len: number; x: number; z: number; yaw: number };
 
 export type Car = {
   name: string;
@@ -67,6 +73,14 @@ export type Car = {
   /** Where hits landed, in the car's own frame (x right, z back; the nose is -z), unit direction and power:
    *  the race world dents the ship there and tears pieces off (owner 29.11.2026, damage.ts). */
   impacts: Array<{ x: number; z: number; power: number }>;
+  /** Derby pickups at work (seconds left): half damage taken, harder rams. */
+  armour: number;
+  ramBoost: number;
+  /** Off a ramp: height over the road, seconds in the air and for how long; a pause before the next ramp. */
+  y: number;
+  airT: number;
+  airDur: number;
+  rampCd: number;
 };
 
 /** A world direction (dx, dz) from a car's centre, as a unit direction in the car's own frame. */
@@ -236,14 +250,28 @@ function makeCar(
     ramCd: 0,
     wreckCd: 0,
     impacts: [],
+    armour: 0,
+    ramBoost: 0,
+    y: 0,
+    airT: 0,
+    airDur: 0,
+    rampCd: 0,
     engine: 100,
     engineTick: 0,
     misfire: 0,
   };
 }
 
-function rollItem(nudge: number): ItemKind {
+function rollItem(nudge: number, derby = false): ItemKind {
   const r = Math.abs(Math.sin(nudge * 12.9898) * 43758.5453) % 1;
+  if (derby) {
+    if (r < 0.24) return "repair";
+    if (r < 0.42) return "armour";
+    if (r < 0.62) return "ram";
+    if (r < 0.8) return "solar";
+    if (r < 0.9) return "slick";
+    return "pulse";
+  }
   if (r < 0.42) return "solar";
   if (r < 0.74) return "slick";
   return "pulse";
@@ -265,6 +293,9 @@ export type Race = {
   pit: Pit;
   pitting: boolean;
   slicks: Slick[];
+  /** Derby arena: the junkyard's hulks and the ramps. */
+  blocks: Block[];
+  ramps: Ramp[];
   /** Derby: wrecks on the road, seconds left on the clock, the outcome. */
   wrecks: Wreck[];
   timeLeft: number;
@@ -337,6 +368,36 @@ function layoutHazards(track: Track, seed: number, planet: string | undefined, l
     });
   }
   return { traps, mobs };
+}
+
+/** Big hulls that lie in the derby junkyard (their baked wrecks, D-130). */
+const HULKS = ["packlite", "rainbow-om", "imp-tap", "calico-evac", "mamba", "pearce-f4", "armstrong", "rainbow-arc", "shipit", "meditech"];
+
+/** The derby arena: a junkyard of hulks along the band and a few ramps; none near the start or the pit. */
+function layoutArena(track: Track, seed: number, mode: RaceMode, pit: Pit) {
+  const blocks: Block[] = [];
+  const ramps: Ramp[] = [];
+  if (mode.kind !== "derby") return { blocks, ramps };
+  const random = createSeededRandom(seed, "derby-arena");
+  const L = track.length;
+  const half = track.halfWidth;
+  for (const f of [0.2, 0.45, 0.68, 0.86]) {
+    const s = f * L;
+    const p = sampleAt(track, s);
+    const lat = (random() - 0.5) * (half - 7) * 2;
+    ramps.push({ s, lat, half: 3.6, len: 4.5, x: p.x + p.nx * lat, z: p.z + p.nz * lat, yaw: Math.atan2(-p.tx, -p.tz) });
+  }
+  const count = 13 + mode.level * 2;
+  for (let i = 0; i < count; i += 1) {
+    const s = 32 + ((i + random() * 0.6) / count) * (L - 60);
+    if (s > pit.s0 - 14 && s < pit.s1 + 6) continue;
+    if (ramps.some((r) => Math.abs(forwardDelta(r.s, s, L)) < 16 || Math.abs(forwardDelta(s, r.s, L)) < 16)) continue;
+    const r = 2.4 + random() * 1.8;
+    const lat = (random() - 0.5) * (half - r - 2) * 2;
+    const p = sampleAt(track, s);
+    blocks.push({ s, lat, x: p.x + p.nx * lat, z: p.z + p.nz * lat, r, yaw: random() * Math.PI * 2, model: HULKS[Math.floor(random() * HULKS.length)] });
+  }
+  return { blocks, ramps };
 }
 
 function strike(car: Car, kind: "trap" | "mob") {
@@ -436,6 +497,13 @@ function applyItem(race: Race, index: number) {
   const kind = car.item;
   if (!kind) return;
   car.item = null;
+  if (kind === "repair") {
+    car.hull = Math.min(100, car.hull + 35);
+    car.engine = Math.min(100, car.engine + 35);
+    return;
+  }
+  if (kind === "armour") { car.armour = 10; return; }
+  if (kind === "ram") { car.ramBoost = 10; return; }
   if (kind === "solar") {
     car.boost = Math.max(car.boost, 1.15);
     return;
@@ -497,6 +565,7 @@ function aiDrive(car: Car, race: Race): DriveInput {
     consider(forwardDelta(car.s, trap.s, track.length), (trap.x - p.x) * p.nx + (trap.z - p.z) * p.nz, 3.9);
   }
   for (const mob of race.mobs) consider(forwardDelta(car.s, mob.s, track.length), mob.lat, 3.6);
+  for (const b of race.blocks) consider(forwardDelta(car.s, b.s, track.length), b.lat, b.r + 2.4);
   if (dodge) {
     const { d, lat, gap } = dodge as { d: number; lat: number; gap: number };
     line = passBeside(lat, roadLat, track.halfWidth, gap + 0.4);
@@ -741,11 +810,56 @@ function derbyStep(race: Race, dt: number) {
   for (const car of cars) {
     car.ramCd = Math.max(0, car.ramCd - dt);
     car.wreckCd = Math.max(0, car.wreckCd - dt);
+    car.armour = Math.max(0, car.armour - dt);
+    car.ramBoost = Math.max(0, car.ramBoost - dt);
+    car.rampCd = Math.max(0, car.rampCd - dt);
+    // Ramps: a fast car crossing one leaves the ground on an arc as high as its speed allows.
+    if (car.airT > 0) {
+      car.airT += dt;
+      const t = car.airT / car.airDur;
+      if (t >= 1) { car.airT = 0; car.y = 0; }
+      else car.y = 4 * Math.min(4, Math.abs(car.speed) * 0.11) * t * (1 - t);
+    } else if (!car.wrecked && car.rampCd === 0 && Math.abs(car.speed) > 15) {
+      for (const ramp of race.ramps) {
+        const ahead = forwardDelta(ramp.s, car.s, race.track.length);
+        if (ahead < 0 || ahead > ramp.len) continue;
+        const lat = project(race.track, car.x, car.z, car.hint).lat;
+        if (Math.abs(lat - ramp.lat) > ramp.half) continue;
+        car.airDur = Math.min(1.6, Math.abs(car.speed) / 20);
+        car.airT = 1e-3;
+        car.rampCd = car.airDur + 0.6;
+        break;
+      }
+    }
+  }
+  // The junkyard: a hulk stands solid; running into it costs hull by speed and dents the side that hit.
+  for (const b of race.blocks) {
+    for (const car of cars) {
+      if (car.wrecked || car.airT > 0) continue;
+      const dx = car.x - b.x, dz = car.z - b.z;
+      const d = Math.hypot(dx, dz);
+      const reach = b.r + 1.3;
+      if (d >= reach || d < 1e-6) continue;
+      car.x = b.x + (dx / d) * reach;
+      car.z = b.z + (dz / d) * reach;
+      if (car.wreckCd > 0) continue;
+      const dmg = Math.max(0, Math.abs(car.speed) - 5) * 1.0 * (car.armour > 0 ? 0.5 : 1);
+      car.speed *= -0.25;
+      car.wreckCd = 0.6;
+      if (dmg <= 0) continue;
+      car.hull = Math.max(0, car.hull - dmg);
+      const toward = localDir(car, -dx, -dz);
+      car.impacts.push({ x: toward.x, z: toward.z, power: dmg });
+      car.hit = "ram";
+      car.hazardCd = Math.max(car.hazardCd, 0.6);
+      if (car.hull <= 0) wreck(car, null);
+    }
   }
   for (let i = 0; i < cars.length; i += 1) {
     for (let j = i + 1; j < cars.length; j += 1) {
       const a = cars[i], b = cars[j];
       if (a.wrecked || b.wrecked || (a.finished && !a.you) || (b.finished && !b.you)) continue;
+      if (a.airT > 0 || b.airT > 0) continue; // one of them is over the other, in the air
       const dx = b.x - a.x, dz = b.z - a.z;
       const d = Math.hypot(dx, dz);
       if (d >= 3 || d < 1e-6) continue;
@@ -760,7 +874,7 @@ function derbyStep(race: Race, dt: number) {
       // Whose nose went in: the one moving harder toward the other.
       const aIn = avx * nx + avz * nz, bIn = -(bvx * nx + bvz * nz);
       const hitter = aIn >= bIn ? a : b, hit = hitter === a ? b : a;
-      const dmg = closing * 1.7 * k;
+      const dmg = closing * 1.7 * k * (hitter.ramBoost > 0 ? 1.8 : 1) * (hit.armour > 0 ? 0.5 : 1);
       // Where it landed: on the rammed car, the side the other came from; on the rammer, its nose.
       const towardHitter = hit === b ? { x: -nx, z: -nz } : { x: nx, z: nz };
       const onHit = localDir(hit, towardHitter.x, towardHitter.z);
@@ -820,6 +934,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
   const track = buildTrack(locationSeed, planet, mode.level);
   track.halfWidth = mode.halfWidth;
   const hazards = layoutHazards(track, locationSeed, planet, mode.level);
+  const arena = layoutArena(track, locationSeed, mode, layoutPit(track));
   const race: Race = {
     seed: locationSeed,
     planet,
@@ -836,6 +951,8 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
     pit: layoutPit(track),
     pitting: false,
     slicks: [],
+    blocks: arena.blocks,
+    ramps: arena.ramps,
     wrecks: [],
     timeLeft: mode.timeLimit || 0,
     result: null,
@@ -858,7 +975,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
           const dx = car.x - box.x;
           const dz = car.z - box.z;
           if (dx * dx + dz * dz < 9.6) {
-            car.item = rollItem(box.s + this.time);
+            car.item = rollItem(box.s + this.time, this.mode.kind === "derby");
             box.alive = false;
             box.cooldown = 11;
             break;
@@ -972,6 +1089,8 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
       this.pit = next.pit;
       this.pitting = false;
       this.slicks = [];
+      this.blocks = next.blocks;
+      this.ramps = next.ramps;
       this.wrecks = [];
       this.timeLeft = next.timeLeft;
       this.result = null;

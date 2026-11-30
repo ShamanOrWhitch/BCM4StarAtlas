@@ -166,6 +166,36 @@ try {
   });
   await page.waitForTimeout(2500);
   await shot(page, "09-titan");
+  // Damage you can see (owner 29.11.2026): three hits in the tail of an Ustur fighter, then a look at it from the side.
+  await page.evaluate(() => { const s = window.__BCM_BATTLE_QA__.game.state; const v = s.ships.find((x) => x.faction === "ustur" && x.hp > 0); v.hp = 4; window.__dentId = v.id; });
+  for (let i = 0; i < 40; i++) {
+    const n = await page.evaluate(() => {
+      const s = window.__BCM_BATTLE_QA__.game.state, v = s.ships[window.__dentId];
+      if (v.hp <= 1) return 99;
+      const p = v.body.position, f = v.body.forward;
+      s.player.position = { x: p.x - f.x * 14, y: p.y - f.y * 14, z: p.z - f.z * 14 };
+      s.player.forward = { ...f }; s.player.up = { ...v.body.up };
+      s.player.velocity = { ...v.body.velocity };
+      return v.impacts.length;
+    });
+    if (n >= 3) break;
+    await page.keyboard.down("Space"); await page.waitForTimeout(90); await page.keyboard.up("Space");
+  }
+  await page.evaluate(() => {
+    const s = window.__BCM_BATTLE_QA__.game.state, v = s.ships[window.__dentId];
+    const p = v.body.position, f = v.body.forward, u = v.body.up;
+    const r = { x: f.y * u.z - f.z * u.y, y: f.z * u.x - f.x * u.z, z: f.x * u.y - f.y * u.x };
+    // Beside and a little behind it, looking at it.
+    const eye = { x: p.x + r.x * 16 - f.x * 10 + u.x * 4, y: p.y + r.y * 16 - f.y * 10 + u.y * 4, z: p.z + r.z * 16 - f.z * 10 + u.z * 4 };
+    s.player.position = eye;
+    const to = { x: p.x - eye.x, y: p.y - eye.y, z: p.z - eye.z }, l = Math.hypot(to.x, to.y, to.z);
+    s.player.forward = { x: to.x / l, y: to.y / l, z: to.z / l };
+    s.player.velocity = { ...v.body.velocity };
+    window.__dentHits = v.impacts.length;
+  });
+  await page.waitForTimeout(400);
+  await shot(page, "10-dented-fighter");
+  report.dentHits = await page.evaluate(() => window.__dentHits);
   report.wrecks = await page.evaluate(() => window.__BCM_BATTLE_QA__.game.state.wrecks.map((w) => ({ model: w.model, age: +w.age.toFixed(1) })));
   report.killed = killId;
   report.after = await page.evaluate(() => { const s = window.__BCM_BATTLE_QA__.game.state; return { hp: s.hp, hpMax: s.hpMax, kills: s.kills, standing: s.standing, debt: s.debt }; });

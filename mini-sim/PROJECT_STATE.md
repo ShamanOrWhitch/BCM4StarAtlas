@@ -1,3 +1,15 @@
+## Patch — Mini-Sim 0.16.63: the derby arena on Fable; ships break in the faction battle (30 November 2026)
+
+- **Decision:** D-139, lock #195.
+- **The derby arena:** a wide band with a junkyard of solid ship hulks and four ramps.
+- **Derby pickups:** repair, armour, ram nose.
+- **Faction battle:** hits dent the side they come from; pieces tear off and drift in space.
+- **Tests:** `race-arena`, `ship-damage`.
+- **Planet Lab:** `derby.mjs`, `battle.mjs`.
+- **Power cut:** it zeroed both journals mid-write; they were restored from `d0f0c4a` and this patch added again.
+
+---
+
 ## Patch — Mini-Sim 0.16.62: ships break as they are hit (29 November 2026)
 
 - **Decision:** D-138.
