@@ -48,17 +48,20 @@ const look = () => page.evaluate(() => {
     line: document.querySelector("#bcm-hull-dive [data-hull-posts]")?.textContent || "",
   };
 });
-/** Walks a step at a time and presses X until the core says this post is taken. */
+/** Walks the first crew member step by step into the post's floor zone, then presses X once. */
 async function takePost(key, post) {
-  for (let i = 0; i < 80; i += 1) {
+  for (let i = 0; i < 120; i += 1) {
+    const me = (await page.evaluate(() => window.BCMHullDive.crew()))[0];
+    if (me.station === post) break;
     await page.keyboard.down(key);
-    await page.waitForTimeout(140);
+    await page.waitForTimeout(90);
     await page.keyboard.up(key);
-    await page.keyboard.press("x");
-    await page.waitForTimeout(120);
-    if ((await look()).posts[post] >= 0) return true;
   }
-  return false;
+  report.zones = report.zones || [];
+  report.zones.push((await page.evaluate(() => window.BCMHullDive.crew()))[0]);
+  await page.keyboard.press("x");
+  await page.waitForTimeout(200);
+  return (await look()).posts[post] >= 0;
 }
 
 try {
@@ -69,7 +72,24 @@ try {
   await page.evaluate(() => { window.BCMShipDamage.reset(); window.BCMHullDive.open(() => {}); });
   await page.waitForTimeout(1200);
   report.start = await look();
+  const speed = () => page.evaluate(() => { const r = window.BCMiniSimAPI.getRuntime(); return +(r.ship.velocity ? r.ship.velocity.length() : 0).toFixed(2); });
+  const helmThrust = () => page.evaluate(() => (window.BCMHullHelmState ? +Number(window.BCMHullHelmState.thrust || 0).toFixed(2) : null));
+  // At the helm, W in the hold is the ship's thrust.
+  await page.keyboard.down("w");
+  await page.waitForTimeout(900);
+  report.helmFlies = { thrust: await helmThrust(), speed: await speed() };
+  await page.keyboard.up("w");
   await page.keyboard.press("x"); // leave the helm
+  await page.waitForTimeout(300);
+  await page.keyboard.down("w");
+  await page.waitForTimeout(500);
+  report.offHelm = { thrust: await helmThrust(), engaged: await page.evaluate(() => !!(window.BCMHullHelmState && window.BCMHullHelmState.engaged)) };
+  await page.keyboard.up("w");
+  // X again right where the pilot stepped off: the helm comes back, not the radar.
+  await page.keyboard.press("x");
+  await page.waitForTimeout(300);
+  report.retake = await look();
+  await page.keyboard.press("x"); // and off again for the walk to the posts
   await page.waitForTimeout(400);
   report.walkedPastTheGun = (await look()).posts.gun < 0;
   report.tookShields = await takePost("d", "shields");
@@ -80,7 +100,7 @@ try {
   await page.keyboard.press("x"); // leave the shields
   await page.waitForTimeout(300);
   report.tookGun = await takePost("a", "gun");
-  await page.keyboard.down("d"); await page.waitForTimeout(700); await page.keyboard.up("d"); // aim right
+  await page.keyboard.down("d"); await page.waitForTimeout(2200); await page.keyboard.up("d"); // aim right (few frames headless)
   await page.keyboard.press("Space");
   await page.waitForTimeout(60);
   report.atGun = await look();
@@ -95,6 +115,9 @@ try {
   report.pilot = await look();
   report.checks = {
     helmAtStart: report.start.posts.helm === 0,
+    helmFliesTheShip: report.helmFlies.thrust > 0.5 && report.helmFlies.speed > 0,
+    offHelmNoThrust: report.offHelm.thrust === 0 && !report.offHelm.engaged,
+    xTakesTheHelmBack: report.retake.posts.helm === 0 && report.retake.posts.radar < 0,
     notTakenByWalking: report.walkedPastTheGun,
     shieldsTaken: report.tookShields && report.atShields.shields > 0.9,
     bubbleOutside: report.atShields.bubble,

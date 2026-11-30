@@ -1,3 +1,14 @@
+## Patch — Mini-Sim 0.16.72: one X for every post, zones on the floor, labels (30 November 2026)
+
+- **Decision:** D-148, lock #202.
+- **One X:** it takes the free post whose floor zone the crew member stands in, or leaves the one held — the helm too.
+- **Zones:** they do not touch, and stepping off the helm keeps the pilot in its zone.
+- **Labels:** each post shows who holds it.
+- **The helm:** whoever holds it flies the ship while the hold is open.
+- **Tests:** `ship-posts-crew.test.mjs`; probe `hold-posts-probe.mjs`.
+
+---
+
 ## Patch — Mini-Sim 0.16.71: posts by the crew's choice, gun aim, shield focus, the pilot's shot, ship HP, wallet toolkits (30 November 2026)
 
 - **Decision:** D-147, lock #202.

@@ -345,27 +345,62 @@
     const shieldEdge = [false, false];
     const POST_NAMES = { radar: say("радар", "radar"), gun: say("орудие", "gun"), shields: say("щиты", "shields") };
     const ROOM_NAMES = [say("нос", "nose"), say("середина", "middle"), say("корма", "stern")];
+    const STATIONS = [
+      { id: "helm", x0: -6.1, x1: -3.95, at: -4.75, name: say("ШТУРВАЛ", "HELM") },
+      { id: "radar", x0: -3.55, x1: -2.25, at: -2.9, name: say("РАДАР", "RADAR") },
+      { id: "gun", x0: -0.55, x1: 0.65, at: 0.15, name: say("ОРУДИЕ", "GUN") },
+      { id: "shields", x0: 1.0, x1: 1.9, at: 1.35, name: say("ЩИТЫ", "SHIELDS") },
+    ];
+    POST_NAMES.helm = say("штурвал", "helm");
+    /** The station whose floor zone the crew member stands in (on the floor, not swimming), or null. */
+    function stationAt(player) {
+      if (!player || player.y > floor + 0.9) return null;
+      const z = STATIONS.find((st) => player.x >= st.x0 && player.x <= st.x1);
+      return z ? z.id : null;
+    }
     function postNear(player) {
-      const D = core();
-      if (!D || !player) return null;
-      return ["radar", "gun", "shields"].find((id) => Math.abs(player.x - D.part(id).x) < 0.8) || null;
+      const id = stationAt(player);
+      return id && id !== "helm" ? id : null;
     }
     function postOf(index) {
       return Object.keys(postOwner).find((id) => postOwner[id] === index) || null;
     }
-    /** X by a crew member: leave the post they hold, or take the free post they stand at. True when handled. */
+    // Read only, for QA and the HUD: where each crew member stands and what they hold.
+    window.BCMHullDive.crew = () => players.map((player, index) => ({
+      x: +player.x.toFixed(2), station: stationAt(player),
+      holds: helmOwner === index ? "helm" : postOf(index),
+    }));
+    /** X: leave the station held, or take the free station of the zone stood in. True when something happened. */
     function takePost(index) {
+      const player = players[index];
+      if (!player) return false;
+      if (helmOwner === index) {
+        helmOwner = -1;
+        pilotMode = false;
+        notifyStatus(say("Штурвал свободен. Можно откачивать воду и ремонтировать корпус.", "Helm released. Crew can pump water and repair the hull."), 2800);
+        return true;
+      }
       const held = postOf(index);
       if (held) {
         postOwner[held] = -1;
         notifyStatus(say("Пост «", "Post ") + POST_NAMES[held] + say("» свободен.", " is free."), 1800);
         return true;
       }
-      if (index === helmOwner) return false;
-      const id = postNear(players[index]);
-      if (!id) return false;
-      if (postOwner[id] >= 0) {
+      const id = stationAt(player);
+      if (!id) {
+        notifyStatus(say("Встань в зону поста (подсвечена на полу): штурвал, радар, орудие или щиты — и нажми X.", "Stand in a post's zone (lit on the floor): helm, radar, gun or shields — and press X."), 2400);
+        return false;
+      }
+      const station = STATIONS.find((st) => st.id === id);
+      if ((id === "helm" ? helmOwner : postOwner[id]) >= 0) {
         notifyStatus(say("Этот пост уже занят.", "That post is taken."), 1600);
+        return true;
+      }
+      player.x = station.at;
+      if (id === "helm") {
+        helmOwner = index;
+        pilotMode = true;
+        notifyStatus(say("Штурвал занят. Второй член экипажа может продолжать ремонт.", "Helm engaged. The other crew member can keep repairing."), 2800);
         return true;
       }
       postOwner[id] = index;
@@ -516,6 +551,30 @@
     let breach = null;
     let externalHoleMeshes = [];
     const partMeshes = {};
+    // Each station's zone on the floor and its label above it (free: "X · NAME"; taken: "P1 · NAME" in the
+    // crew member's colour; someone standing in a free zone lights it up).
+    const stationMarks = {};
+    const CREW_COLOURS = [0x74d7ff, 0xffbf6d];
+    function labelTexture(THREE, text, colour) {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 64;
+      const g = c.getContext("2d");
+      if (g) {
+        g.fillStyle = "rgba(4,14,22,0.78)";
+        g.fillRect(0, 8, 256, 48);
+        g.strokeStyle = colour;
+        g.lineWidth = 3;
+        g.strokeRect(2, 10, 252, 44);
+        g.fillStyle = colour;
+        g.font = "bold 26px Rajdhani, sans-serif";
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillText(text, 128, 33);
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.needsUpdate = true;
+      return t;
+    }
     let airShades = [];
     if (THREE && view) {
       scene = new THREE.Scene();
@@ -634,6 +693,18 @@
         mesh.visible = p.kind !== "plate";
         scene.add(mesh);
         partMeshes[p.id] = mesh;
+      });
+      STATIONS.forEach((st) => {
+        const zone = new THREE.Mesh(new THREE.BoxGeometry(st.x1 - st.x0, 0.06, 0.34),
+          new THREE.MeshBasicMaterial({ color: 0x2a6f86, transparent: true, opacity: 0.55, depthWrite: false }));
+        zone.position.set((st.x0 + st.x1) / 2, floor + 0.04, 0.6);
+        scene.add(zone);
+        const label = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false }));
+        label.scale.set(1.2, 0.3, 1);
+        label.position.set(st.at, ceil - 0.42, 0.95);
+        label.renderOrder = 6;
+        scene.add(label);
+        stationMarks[st.id] = { zone, label, text: "" };
       });
       airShades = rooms.map((room) => {
         const shade = new THREE.Mesh(new THREE.PlaneGeometry(room.x1 - room.x0, ceil - floor), new THREE.MeshBasicMaterial({ color: 0x8a1020, transparent: true, opacity: 0, depthWrite: false }));
@@ -893,31 +964,9 @@
       const submergedCount = submergedRooms.filter(Boolean).length;
       const toggleRequester = inputs.findIndex((input, index) => input.helm && !helmToggleWasDown[index]);
       if (toggleRequester >= 0) helmTogglePending = true;
-      if (helmTogglePending && toggleRequester >= 0 && takePost(toggleRequester)) {
-        helmTogglePending = false;
-        helmToggleRequestedBy = -1;
-      }
       if (helmTogglePending) {
-        let requestIndex = helmToggleRequestedBy >= 0 ? helmToggleRequestedBy : toggleRequester;
-        const atHelm = (player) => !!player && Math.abs(player.x + 4.75) < 0.8;
-        if (helmOwner < 0 && (!players[requestIndex] || !atHelm(players[requestIndex]))) {
-          const availableCrew = players.findIndex((player) => atHelm(player));
-          if (availableCrew >= 0) requestIndex = availableCrew;
-        }
-        if (requestIndex < 0 && helmOwner >= 0) requestIndex = helmOwner;
-        if (helmOwner === requestIndex && helmOwner >= 0) {
-          const leavingPilot = players[helmOwner];
-          helmOwner = -1;
-          pilotMode = false;
-          if (leavingPilot) leavingPilot.x = Math.min(6, leavingPilot.x + 1.15);
-          notifyStatus(say("Штурвал свободен. Можно откачивать воду и ремонтировать корпус.", "Helm released. Crew can pump water and repair the hull."), 2800);
-        } else if (atHelm(players[requestIndex])) {
-          helmOwner = requestIndex;
-          pilotMode = true;
-          notifyStatus(say("Штурвал занят. Второй член экипажа может продолжать ремонт.", "Helm engaged. The other crew member can keep repairing."), 2800);
-        } else {
-          notifyStatus(say("Подойди к штурвалу, чтобы взять управление кораблём.", "Move to the helm station to take ship control."), 2200);
-        }
+        const requestIndex = toggleRequester >= 0 ? toggleRequester : (helmToggleRequestedBy >= 0 ? helmToggleRequestedBy : 0);
+        takePost(requestIndex);
         helmTogglePending = false;
         helmToggleRequestedBy = -1;
       }
@@ -1122,6 +1171,24 @@
           }
         });
         airShades.forEach((shade, i) => { shade.material.opacity = Math.max(0, 0.55 - air[i] * 0.55); });
+        STATIONS.forEach((st) => {
+          const mark = stationMarks[st.id];
+          if (!mark) return;
+          const owner = st.id === "helm" ? helmOwner : postOwner[st.id];
+          const standing = players.some((player) => stationAt(player) === st.id);
+          const colour = owner >= 0 ? CREW_COLOURS[owner % 2] : standing ? 0xe8fbff : 0x2a6f86;
+          mark.zone.material.color.setHex(colour);
+          mark.zone.material.opacity = owner >= 0 ? 0.9 : standing ? 0.85 : 0.45;
+          const text = (owner >= 0 ? "P" + (owner + 1) : "X") + " · " + st.name;
+          const key = text + "|" + colour;
+          if (mark.text !== key) {
+            if (mark.label.material.map) mark.label.material.map.dispose();
+            mark.label.material.map = labelTexture(THREE, text, "#" + colour.toString(16).padStart(6, "0"));
+            mark.label.material.needsUpdate = true;
+            mark.text = key;
+          }
+          mark.label.material.opacity = owner >= 0 || standing ? 1 : 0.6;
+        });
       }
       smokeParticles.forEach((puff) => {
         const level = smoke[puff.roomIndex];

@@ -88,3 +88,19 @@ test("posts are taken with X, not stood near; the gunner aims, the pilot fires s
   assert.match(sim, /function pilotShot\(/, "the pilot has no shot of his own");
   assert.match(sim, /detail\.aim/, "the gunner's shot ignores the aim");
 });
+
+// Owner 30.11.2026: "в трюме кораблём управляет тот, кто за штурвалом … отключается управление, если он отходит от
+// штурвала, вроде x" and "просто нужна кнопка активации того, кто за чем стоит и чем управляет, на расстоянии
+// бесконфликтном и визуально понятном". One X for every station (the helm too), zones on the floor that do not
+// overlap, a label over each station saying who holds it.
+test("one X for every station, zones that do not overlap, each labelled with who holds it", () => {
+  const hold = read("mini-sim/assets/js/hull-dive.js");
+  const block = hold.slice(hold.indexOf("const STATIONS = ["), hold.indexOf("];", hold.indexOf("const STATIONS = [")));
+  const zones = [...block.matchAll(/id: "(\w+)", x0: (-?[\d.]+), x1: (-?[\d.]+), at: (-?[\d.]+)/g)].map((m) => ({ id: m[1], x0: +m[2], x1: +m[3], at: +m[4] }));
+  assert.deepEqual(zones.map((z) => z.id), ["helm", "radar", "gun", "shields"], "the stations are not helm, radar, gun, shields");
+  for (let i = 1; i < zones.length; i += 1) assert.ok(zones[i].x0 - zones[i - 1].x1 >= 0.3, `the ${zones[i - 1].id} and ${zones[i].id} zones touch`);
+  for (const z of zones) assert.ok(z.at > z.x0 && z.at < z.x1, z.id + " stands outside its own zone");
+  assert.match(hold, /if \(helmOwner === index\) \{\s*helmOwner = -1;/, "X does not release the helm through the one station path");
+  assert.doesNotMatch(hold, /leavingPilot\.x = Math\.min\(6, leavingPilot\.x \+ 1\.15\)/, "leaving the helm still pushes the pilot out of its zone");
+  assert.match(hold, /stationMarks\[st\.id\] = \{ zone, label/, "the stations have no zone or label to see");
+});
