@@ -624,17 +624,24 @@ function derbyHunt(car: Car, race: Race, dodging: boolean): DriveInput | null {
   const you = race.cars[0];
   let prey: Car | null = null;
   let best = Infinity;
+  // One rival at a time hunts the player (the nearest); the others race or go for each other.
+  let hunter: Car | null = null, hunterD = Infinity;
+  for (const c of race.cars) {
+    if (c.you || c.wrecked || c.finished) continue;
+    const d = Math.hypot(c.x - you.x, c.z - you.z);
+    if (d < hunterD) { hunterD = d; hunter = c; }
+  }
   for (const other of race.cars) {
     if (other === car || other.wrecked || other.finished) continue;
-    // The player counts as nearer than it is: every rival wants the player.
-    const d = Math.hypot(other.x - car.x, other.z - car.z) * (other === you ? 0.4 : 1);
+    if (other === you && car !== hunter) continue;
+    const d = Math.hypot(other.x - car.x, other.z - car.z) * (other === you ? 0.6 : 1);
     if (d < best) { best = d; prey = other; }
   }
   if (!prey || best > 110) return null;
   const dt = 1 / 60;
   // Just hit something (its own impacts grew): back off, then come again.
   const seen = car.impacts.length;
-  if (seen > car.aiSeen) { car.aiSeen = seen; car.aiBack = 1.6 + ((car.aiClock * 7.3) % 1) * 0.6; }
+  if (seen > car.aiSeen) { car.aiSeen = seen; car.aiBack = (prey === you ? 3 : 1.6) + ((car.aiClock * 7.3) % 1) * 0.8; }
   if (seen < car.aiSeen) car.aiSeen = seen;
   const dx = prey.x - car.x, dz = prey.z - car.z;
   const dist = Math.hypot(dx, dz);
@@ -695,9 +702,10 @@ function fromHold(cars: Car[]) {
   const you = cars[0];
   if (!ship || !you) return cars;
   const fx = ship.effects();
-  you.hull = you.startHull = Math.max(1, Math.min(100, fx.hull));
-  // A broken engine in the ship is a broken engine in the race (the race's own engine meter, 0..100).
-  you.engine = Math.max(5, Math.min(100, fx.engine));
+  // Owner 30.11.2026 (live, a race at "Корпус 0 · Двигатель 5"): the ship's damage carries into the race, but a race
+  // never starts with a dead ship — hull and engine at least half.
+  you.hull = you.startHull = Math.max(50, Math.min(100, fx.hull));
+  you.engine = Math.max(50, Math.min(100, fx.engine));
   for (const p of ship.ship().parts) {
     if (p.kind !== "plate" || p.condition >= 99.5) continue;
     you.impacts.push({ x: p.y > 0 ? 1 : -1, z: p.room === 0 ? -1 : p.room === 2 ? 1 : 0, power: (100 - p.condition) / 2 });
@@ -708,7 +716,7 @@ function fromHold(cars: Car[]) {
 /** Records a hit on a car; the player's goes into the hold too. */
 function hurt(car: Car, hit: { x: number; z: number; power: number }) {
   car.impacts.push(hit);
-  if (car.you) pageShip()?.hit(hit);
+  if (car.you) pageShip()?.hit({ x: hit.x, z: hit.z, power: hit.power * 0.5 });
 }
 
 function aiDrive(car: Car, race: Race): DriveInput {
@@ -1047,7 +1055,10 @@ function derbyStep(race: Race, dt: number) {
       // Whose nose went in: the one moving harder toward the other.
       const aIn = avx * nx + avz * nz, bIn = -(bvx * nx + bvz * nz);
       const hitter = aIn >= bIn ? a : b, hit = hitter === a ? b : a;
-      const dmg = closing * 1.7 * k * (hitter.ramBoost > 0 ? 1.8 : 1) * (hit.armour > 0 ? 0.5 : 1);
+      // Owner 30.11.2026: "кораблик в гонках слишком слабый, а у ПК-персонажей слишком силён": the player's rams count
+      // half again, a rival's on the player 60%.
+      const dmg = closing * 1.7 * k * (hitter.ramBoost > 0 ? 1.8 : 1) * (hit.armour > 0 ? 0.5 : 1)
+        * (hitter.you ? 1.5 : 1) * (hit.you ? 0.6 : 1);
       // Where it landed: on the rammed car, the side the other came from; on the rammer, its nose.
       const towardHitter = hit === b ? { x: -nx, z: -nz } : { x: nx, z: nz };
       const onHit = localDir(hit, towardHitter.x, towardHitter.z);

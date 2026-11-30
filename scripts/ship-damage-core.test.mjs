@@ -111,7 +111,8 @@ test("the race takes its engine and hull from the ship; the hold, the salvage an
   const sim = await import(new URL("mini-sim/first-planet/src/game/sim.ts", ROOT).href);
   globalThis.localStorage.clear();
   const race = sim.createRace(7, "first", 1, "laps");
-  assert.ok(race.cars[0].engine <= 20, `a race with a broken engine starts with engine ${race.cars[0].engine}`);
+  // 30.11.2026 (owner, a race at "Двигатель 5"): a broken engine carries into the race, but never below half.
+  assert.equal(race.cars[0].engine, 50, `a race with a broken engine starts with engine ${race.cars[0].engine}`);
   delete globalThis.BCMShipDamage;
   const holdSrc = read("mini-sim/assets/js/hull-dive.js");
   assert.match(holdSrc, /window\.BCMShipDamage/, "the hold does not use the ship core");

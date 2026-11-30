@@ -70,7 +70,7 @@
   const uiText = {
     ru: {
       play: "ИГРАТЬ",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.74",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.75",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Без кошелька можно начать на двухместном корабле. Выбери Crew по изображению; скан адреса не обязателен.",
@@ -91,7 +91,7 @@
     },
     en: {
       play: "PLAY",
-      title: "SPACE LABYRINTH — 0.16.74",
+      title: "SPACE LABYRINTH — 0.16.75",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "You can launch with the two-seat starter ship without a wallet. Choose Crew by their portraits; wallet scan is optional.",
@@ -336,8 +336,8 @@
         en: {controlsKeyboard:"Ring: A/D move; Up/Down steer in astral fields; Space/W jumps and pulses the jetpack in purple fields; E uses the door; R changes floor; Q fires; Shift/C dashes.",controlsTouch:"Ring: ◀ ▶ move, ↑ ↓ steer; JUMP jumps/pulses; FLOOR changes levels; DOOR enters; LASER fires; DASH dodges.",controlsGamepad:"Ring: stick moves/steers; A jumps/pulses; X door; LB floor; Y fire; B dash."}
       },
       hull: {
-        ru: {controlsKeyboard:"Кабина: мышь/палец — тащи Crew; удерживай воду для насоса, пробоину — для ремонта.",controlsTouch:"Кабина: тащи Crew; держи палец на воде для насоса и на шве для ремонта.",controlsGamepad:"Кабина: стик двигает Crew; A ремонт, B насос, LB/X — штурвал. V — Warp, не трюм."},
-        en: {controlsKeyboard:"Cabin: drag Crew; hold on water to pump or on a seam to repair.",controlsTouch:"Cabin: drag Crew; hold on water to pump and on the seam to repair.",controlsGamepad:"Cabin: stick moves Crew; A repairs, B pumps, LB/X toggles helm. V is Warp, not the hold."}
+        ru: {controlsKeyboard:"Трюм: A/D — идти, X — занять или отпустить пост (штурвал, радар, орудие, щиты), F у детали — чинить (тратит toolkits), E — насос и огнетушитель, Space у орудия — огонь, R у стойки — боезапас.",controlsTouch:"Трюм: ◀ ▶ — идти, ⌖ — занять пост, ✚ у детали — чинить, ◐ — насос, ● — огонь. Тащи Crew пальцем.",controlsGamepad:"Трюм: стик — идти; LB/X — занять пост; A у детали — чинить; B — насос; X у орудия — огонь. V — Warp."},
+        en: {controlsKeyboard:"Hold: A/D walk, X takes or leaves a post (helm, radar, gun, shields), F at a part repairs (spends toolkits), E pumps and puts out fire, Space at the gun fires, R at the rack reloads.",controlsTouch:"Hold: ◀ ▶ walk, ⌖ takes a post, ✚ at a part repairs, ◐ pumps, ● fires. Drag Crew with a finger.",controlsGamepad:"Hold: stick walks; LB/X takes a post; A at a part repairs; B pumps; X at the gun fires. V is Warp."}
       },
       tower: {
         ru: {
@@ -7120,7 +7120,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.74") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.75") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

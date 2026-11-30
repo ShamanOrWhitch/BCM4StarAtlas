@@ -191,7 +191,8 @@ test("Hull Dive uses crew-core Crew cut-outs and supplies working pilot, weapon,
   // 30.11.2026 (IDEA-045): E puts the fire out through the ship core (fire is the ship's own state now).
   assert.match(hull, /D\.douse\(room, dt\)/);
   assert.match(hull, /smokeParticles\.forEach/);
-  assert.match(hull, /BCMHullDive = \{ open: open \}/);
+  // 30.11.2026: the hold can be closed from outside too (scripts/hold-closes.test.mjs).
+  assert.match(hull, /BCMHullDive = \{ open: open, close: close \}/);
 });
 
 

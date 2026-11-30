@@ -77,6 +77,10 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/hold-kits-probe.mjs
+      - name: Run the hold closing before a map or a landing (Tower controls)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/hold-close-probe.mjs
       - name: Run strict Warp → Opus → Fable/ONI → Twinsun → Fable arrival test (audio disabled)
         run: node scripts/minisim-standalone-qa.mjs --warp-round-trip
       - name: Upload browser screenshots and report

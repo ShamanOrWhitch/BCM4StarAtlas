@@ -60,3 +60,23 @@ test("the hold draws its posts and systems from the kit, with no glowing zones o
   assert.match(read("mini-sim/bcm-mini-sim.php"), /hold-kits\.js/, "the page does not load the kits");
   assert.match(read("tools/minisim-qa/standalone-shell.html"), /hold-kits\.js/, "the QA page does not load the kits");
 });
+
+// Owner 30.11.2026 on the live Galia page (/bcm4sa/#/market): "не вижу текстур в корабле" — the systems still stood as
+// lamps, so the atlas never loaded. The atlas address comes from the plugin's own asset list first (the list the game
+// finds every picture by), not from guessing the folder of the script.
+test("the atlas address comes from the plugin's asset list, whatever the page does with its scripts", () => {
+  const ctx = vm.createContext({ console, Math, Number, String, Array, Object, JSON });
+  ctx.window = ctx;
+  ctx.document = { currentScript: { src: "https://cdn.example/min/bundle-1234.js" }, querySelectorAll: () => [] };
+  ctx.BCMMiniSimConfig = { assets: [{ name: "hold-kits/science.webp", url: "https://walkingyog.com/wp-content/plugins/mini-sim/assets/hold-kits/science.webp" }] };
+  vm.runInContext(read("mini-sim/assets/js/hold-kits-atlas.js"), ctx);
+  vm.runInContext(read("mini-sim/assets/js/hold-kits.js"), ctx);
+  assert.equal(ctx.BCMHoldKits.url("science"), "https://walkingyog.com/wp-content/plugins/mini-sim/assets/hold-kits/science.webp");
+  // Without a list, a Mini-Sim script on the page tells the folder.
+  const ctx2 = vm.createContext({ console, Math, Number, String, Array, Object, JSON });
+  ctx2.window = ctx2;
+  ctx2.document = { currentScript: null, querySelectorAll: () => [{ src: "https://site/wp-content/plugins/mini-sim/assets/js/hull-dive.js?ver=1" }] };
+  vm.runInContext(read("mini-sim/assets/js/hold-kits-atlas.js"), ctx2);
+  vm.runInContext(read("mini-sim/assets/js/hold-kits.js"), ctx2);
+  assert.equal(ctx2.BCMHoldKits.url("cargo"), "https://site/wp-content/plugins/mini-sim/assets/hold-kits/cargo.webp");
+});

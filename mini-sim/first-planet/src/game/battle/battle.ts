@@ -331,6 +331,10 @@ export function createBattle(seed = 1) {
   function hitPlayer(from: FactionId, vel?: Vec) {
     if (vel && state.player) state.playerImpacts.push(impactOn(state.player, vel, 1));
     state.hp -= 1;
+    // Owner 30.11.2026: "урон ни разу не был зафиксирован … фиксируется удар только об астероиды": a bolt into the
+    // player is the ship's own damage too (ship-damage-core.js on the page), on the side it came from.
+    const ship = (globalThis as unknown as { BCMShipDamage?: { hit: (h: { x: number; z: number; power: number }) => unknown } }).BCMShipDamage;
+    if (ship) ship.hit({ x: 0, z: vel ? (Math.random() < 0.5 ? -1 : 1) : 0, power: 12 });
     if (state.standing[from] === "angry") {
       state.debt[from] -= 1;
       if (state.debt[from] <= 0) {

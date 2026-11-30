@@ -3506,6 +3506,8 @@
     // tower.mp4 during the initial Starbase load.
     window.BCMTowerAPI.preloadLanding = () => primeTransitionVideo();
     window.BCMTowerAPI.enter = (options) => {
+      // A hold left open on the flight would keep Tower's controls dead (towerInputSuppressed): close it first.
+      try { if (window.BCMHullDive && typeof window.BCMHullDive.close === "function") window.BCMHullDive.close(); } catch (e) {}
       const deferHandoff = !!(options && options.deferHandoff);
       applyPlanetBackground();
       root.hidden = false;

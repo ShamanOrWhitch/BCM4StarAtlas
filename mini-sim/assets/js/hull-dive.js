@@ -119,6 +119,16 @@
     }
   };
 
+  // The open hold's own finish, so the Warp (a map, a landing) and Tower can close it (owner 30.11.2026: Tower's
+  // controls died under a hold left open after a landing).
+  let activeFinish = null;
+  function close() {
+    if (activeFinish) { activeFinish(); return true; }
+    const stale = document.getElementById("bcm-hull-dive");
+    if (stale) { stale.remove(); return true; }
+    return false;
+  }
+
   function open(onClose) {
     if (document.getElementById("bcm-hull-dive")) return;
     const THREE = window.THREE;
@@ -183,7 +193,9 @@
     let pointerInteraction = null;
     let viewResizeObserver = null;
 
+    activeFinish = () => finish();
     function finish() {
+      activeFinish = null;
       // Nobody stands at the posts once the crew leaves the hold.
       if (window.BCMShipDamage && window.BCMShipDamage.setPosts) window.BCMShipDamage.setPosts({});
       if (closed) return;
@@ -578,7 +590,11 @@
       const loader = new THREE.TextureLoader();
       const textures = {};
       // A copy of a texture made before its image loaded stays empty: the pictures are cut once the atlas is in.
-      const texFor = (kit) => textures[kit] || (textures[kit] = new Promise((done) => loader.load(K.url(kit), done, undefined, () => done(null))));
+      const texFor = (kit) => textures[kit] || (textures[kit] = new Promise((done) => loader.load(K.url(kit), done, undefined, () => {
+        // Say so: without the atlas the hold keeps its box placeholders.
+        try { console.warn("BCM hold kit atlas did not load:", kit, K.url(kit)); } catch (e) {}
+        done(null);
+      })));
       // Where each post and system stands (on the floor at its place), and the dressing.
       const PLACE = [
         { role: "helm", x: -4.75, w: 1.75 }, { role: "radar", x: -2.9, w: 0.95 }, { role: "pump", x: -1.3, w: 0.6 },
@@ -1253,5 +1269,5 @@
     frame = requestAnimationFrame(tick);
   }
 
-  window.BCMHullDive = { open: open };
+  window.BCMHullDive = { open: open, close: close };
 })();

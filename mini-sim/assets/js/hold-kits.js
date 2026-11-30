@@ -10,7 +10,31 @@
 (function (root) {
   "use strict";
   var script = root.document && root.document.currentScript && root.document.currentScript.src;
-  var BASE = script ? String(script).replace(/js\/hold-kits\.js.*$/, "hold-kits/") : "assets/hold-kits/";
+  var BASE = script && /js\/hold-kits\.js/.test(String(script)) ? String(script).replace(/js\/hold-kits\.js.*$/, "hold-kits/") : "";
+
+  /**
+   * Where a kit's atlas is (owner 30.11.2026 on the live page: "не вижу текстур в корабле"). First the plugin's own
+   * list of its assets (BCMMiniSimConfig.assets, the same list the game finds every picture by), then the folder
+   * of this script, then any Mini-Sim script on the page (a page that bundles or moves scripts).
+   */
+  function atlasUrl(file) {
+    var cfg = root.BCMMiniSimConfig || {};
+    var list = Array.isArray(cfg.assets) ? cfg.assets : [];
+    for (var i = 0; i < list.length; i += 1) {
+      var a = list[i] || {};
+      var key = String(a.relative || a.name || a.url || "").replace(/\\/g, "/");
+      if (/hold-kits\//.test(key) && key.split("/").pop().split("?")[0] === file && a.url) return String(a.url);
+    }
+    if (BASE) return BASE + file;
+    var doc = root.document;
+    var scripts = doc && doc.querySelectorAll ? doc.querySelectorAll("script[src*='mini-sim/assets/js/']") : [];
+    for (var k = 0; k < scripts.length; k += 1) {
+      var src = String(scripts[k].src || "");
+      var at = src.indexOf("mini-sim/assets/js/");
+      if (at >= 0) return src.slice(0, at) + "mini-sim/assets/hold-kits/" + file;
+    }
+    return "assets/hold-kits/" + file;
+  }
 
   // Roles: the posts (helm, radar, gun, shields), the systems (engine, life support, pump), and dressing.
   // A number is an item of the same kit; { kit, i } borrows one from another kit.
@@ -66,7 +90,7 @@
     kitFor: kitFor,
     pick: pick,
     list: function (kit, role) { var r = (ROLES[kit] || ROLES.general)[role]; return Array.isArray(r) ? r.slice() : []; },
-    url: function (kit) { var a = (root.BCMHoldKitAtlas || {})[kit]; return a ? BASE + a.file : ""; },
+    url: function (kit) { var a = (root.BCMHoldKitAtlas || {})[kit]; return a ? atlasUrl(a.file) : ""; },
     get atlas() { return root.BCMHoldKitAtlas || {}; }
   };
 })(typeof window !== "undefined" ? window : globalThis);

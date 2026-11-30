@@ -1,3 +1,13 @@
+## Patch — Mini-Sim 0.16.75: the owner's live notes, the first fixes (30 November 2026)
+
+- **Decision:** D-151, lock #204, BUG-048…BUG-051 fixed; BUG-052…BUG-056 and IDEA-046…048 recorded.
+- **The hold kits:** the atlas is found through the plugin's asset list.
+- **Tower:** no longer dead after landing with the hold open.
+- **The derby:** fairer to the player.
+- **Ship damage:** battle hits reach it; the hold's help says how to repair.
+
+---
+
 ## Patch — Mini-Sim 0.16.74: the hold dressed from the owner's sheets, six styles by ship (30 November 2026)
 
 - **Decision:** D-150, lock #203.
