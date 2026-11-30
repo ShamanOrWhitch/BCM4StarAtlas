@@ -686,7 +686,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const pitMesh = new THREE.Mesh(pitGeo, pitMat);
   scene.add(pitMesh);
   const hazardColor = (planet?: string) => {
-    if (planet === "fable") return { trap: 0xff5a2a, mob: 0xffd27a };
+    if (planet === "fable" || planet === "akenat") return { trap: 0xff5a2a, mob: 0xffd27a };
     if (planet === "opus") return { trap: 0x9fd7ff, mob: 0xe7f6ff };
     if (planet === "first") return { trap: 0xc47a32, mob: 0xe6c15a };
     return { trap: 0x3d7a88, mob: 0xd4573a };
@@ -923,15 +923,16 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       return;
     }
     // The sky and the light of the planet (Fable: a blue sky under weather, not the lava scenery).
-    paintSky(0x5b8fd6, 0x9cc4ee, 0xdbe9f4);
-    (scene.background as THREE.Color).set(0x9cc4ee);
+    // Each planet's own sky (owner 30.11.2026: "трасса не имеет тех же атмосфер"): Fable a blue day, Akenat violet.
+    paintSky(map.sky.top, map.sky.mid, map.sky.low);
+    (scene.background as THREE.Color).set(map.sky.mid);
     const fog = scene.fog as THREE.Fog;
-    fog.color.set(0xb2c6d6);
+    fog.color.set(map.sky.fog);
     fog.near = 320;
     fog.far = 3400;
-    hemi.color.set(0xd8e8ff);
-    hemi.groundColor.set(0x4a6a3a);
-    sun.color.set(0xfff2dc);
+    hemi.color.set(map.sky.hemi);
+    hemi.groundColor.set(map.sky.ground);
+    sun.color.set(map.sky.sun);
     // The land: one height field over the whole map, lowered under every road so the road lies on it.
     const N = 240;
     const half = map.size / 2;
@@ -976,7 +977,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     mapGroup.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: false })));
     // The sea.
     const seaMesh = new THREE.Mesh(new THREE.PlaneGeometry(map.size * 1.6, map.size * 1.6),
-      new THREE.MeshStandardMaterial({ color: 0x2a64a0, emissive: 0x0c2a48, emissiveIntensity: 0.6, roughness: 0.85, metalness: 0 }));
+      new THREE.MeshStandardMaterial({ color: map.sky.sea, emissive: map.sky.seaGlow, emissiveIntensity: 0.6, roughness: 0.85, metalness: 0 }));
     seaMesh.rotation.x = -Math.PI / 2;
     seaMesh.position.y = ROAD_Y + map.sea - 0.2;
     mapGroup.add(seaMesh);

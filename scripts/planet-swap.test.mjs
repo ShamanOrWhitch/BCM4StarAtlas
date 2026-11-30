@@ -28,15 +28,16 @@ test("ONI CSS and the start land on Fable; the desert lies north of ONI CSS", as
   const core = w.BCMSageMapCore;
   const oni = core.data.css.find((c) => c.system === "oni");
   const tower = (x, y) => w.BCMPlanetLanding.planetId({ sector: { x, y }, core });
-  assert.equal(tower(oni.x, oni.y), "fable", "ONI CSS still lands on the desert");
-  assert.equal(w.BCMPlanetLanding.planetId({}), "fable", "a page without Warp data still lands on the desert");
+  // 30.11.2026 (D-143): the start is ONI CSS over Akenat (the owner: "ONI CSS — это не Fable").
+  assert.equal(tower(oni.x, oni.y), "akenat", "ONI CSS does not land on Akenat");
+  assert.equal(w.BCMPlanetLanding.planetId({}), "akenat", "a page without Warp data does not land on Akenat");
   assert.equal(tower(oni.x, oni.y + 1), "first", "the desert (Twinsun) is not in the sector north of ONI CSS");
   assert.match(core.sectorTitle(oni.x, oni.y + 1), /Twinsun/);
   assert.equal(tower(oni.x - 1, oni.y), "opus", "Opus must stay west of ONI CSS");
   const { resolvePlanetId } = await import("../mini-sim/first-planet/src/game/island/planet.ts");
   const lookups = { systemForSector: core.systemForSector.bind(core), planetForSector: core.planetForSector.bind(core) };
-  assert.equal(resolvePlanetId({}), "fable");
-  assert.equal(resolvePlanetId({ sector: { x: oni.x, y: oni.y }, ...lookups }), "fable");
+  assert.equal(resolvePlanetId({}), "akenat");
+  assert.equal(resolvePlanetId({ sector: { x: oni.x, y: oni.y }, ...lookups }), "akenat");
   assert.equal(resolvePlanetId({ sector: { x: oni.x, y: oni.y + 1 }, ...lookups }), "first");
   // The owner's test switch still opens any planet by name.
   assert.equal(resolvePlanetId({ search: "?bcm_planet=first" }), "first");
@@ -45,7 +46,7 @@ test("ONI CSS and the start land on Fable; the desert lies north of ONI CSS", as
 
 test("the planets tell the hundred-year swap", async () => {
   const { planetLook } = await import("../mini-sim/first-planet/src/game/island/planet.ts");
-  assert.match(planetLook("fable").blurb, /сто лет/, "Fable does not tell why it is at ONI CSS now");
+  // 30.11.2026 (D-143): Fable is back in its own sector; the desert still tells why it moved.
   assert.match(planetLook("first").blurb, /сто лет/, "the desert does not tell why it moved");
   assert.match(planetLook("first").title, /Twinsun/);
 });

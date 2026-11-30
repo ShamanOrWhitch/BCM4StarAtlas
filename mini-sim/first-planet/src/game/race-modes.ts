@@ -14,7 +14,7 @@ export const RACE_KINDS: readonly RaceKind[] = ["laps", "slalom", "elimination",
 
 /** The mode a planet races when nothing was picked. */
 export function defaultKindFor(planet?: string): RaceKind {
-  if (planet === "fable") return "derby";
+  if (planet === "fable" || planet === "akenat") return "derby";
   if (planet === "opus") return "elimination";
   return "laps";
 }
@@ -116,7 +116,7 @@ export function raceModeFor(planet?: string, level?: number, kind?: RaceKind): R
       planet: planet || "first",
       level: lv,
       title: "Таран под ураганами",
-      map: planet === "fable" ? "Штормовое кольцо Fable" : "Арена " + where,
+      map: planet === "fable" ? "Штормовое кольцо Fable" : planet === "akenat" ? "Вечерние плато Akenat" : "Арена " + where,
       kicker: where + " · таран",
       blurb:
         "Гонка, где машины бьют друг друга. Таран носом бьёт сильнее, чем достаётся тебе. Разбитая машина остаётся на дороге обломком. Удары прибавляют секунды на часах.",
@@ -140,7 +140,7 @@ export function raceModeFor(planet?: string, level?: number, kind?: RaceKind): R
       level: lv,
       title: "Слалом сияния",
       map: "Тёмная гора ONI",
-      kicker: planet === "fable" ? "Fable · ONI CSS" : where + " · слалом",
+      kicker: planet === "fable" ? "Fable · планета Dr Fable" : planet === "akenat" ? "Akenat · ONI CSS" : where + " · слалом",
       blurb:
         "Ночью над ураганами Fable дорогу отмечают ворота сияния. Пройти надо каждые: промах — штраф ко времени. Предметов нет, только линия и дрифт.",
       rules: "ворота сияния, промах +" + (3 + up) + " с",

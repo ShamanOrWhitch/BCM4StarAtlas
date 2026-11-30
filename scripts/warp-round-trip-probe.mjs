@@ -17,10 +17,11 @@ await mkdir(out, { recursive: true });
 
 const report = {
   status: "RUNNING",
-  scenario: "ONI/Fable -> Opus -> ONI/Fable -> Twinsun -> ONI/Fable",
+  scenario: "ONI/Akenat -> Opus -> ONI/Akenat -> Twinsun -> ONI/Akenat",
   expectedSectors: {
     opus: { x: -41, y: 30, planet: "opus", id: "coord--41-30" },
-    fable: { x: -40, y: 30, planet: "fable" },
+    // 30.11.2026 (D-143): ONI CSS lands on Akenat; Fable has its own sector [-39, 31].
+    fable: { x: -40, y: 30, planet: "akenat" },
     twinsun: { x: -40, y: 31, planet: "first", id: "coord--40-31" }
   },
   jumps: [],

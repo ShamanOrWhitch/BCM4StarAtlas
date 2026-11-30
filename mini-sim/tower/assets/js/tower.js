@@ -2811,11 +2811,11 @@
     }
 
     function transitionUrl() {
-      // Owner 24.11.2026: the landing plays at the Tower entry, before the menu. ONI CSS (Fable,
+      // Owner 24.11.2026: the landing plays at the Tower entry, before the menu. ONI CSS (Akenat since 30.11.2026,
       // the start) lands with tower.mp4 as before; a planet with its own landing film (Opus) plays
       // it here instead of a copy of the ONI CSS landing. Never a Mini-Sim portal clip.
       const id = landingPlanet();
-      const own = id !== "fable" && CONFIG.planetTransitions ? CONFIG.planetTransitions[id] : "";
+      const own = id !== "akenat" && CONFIG.planetTransitions ? CONFIG.planetTransitions[id] : "";
       return String(own || CONFIG.transition || "");
     }
 

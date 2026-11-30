@@ -18,16 +18,25 @@
   "use strict";
 
   var LOOKS = {
-    // Fable stands at ONI CSS: the purple world the owner asked for, with a green-violet aurora.
+    // Owner 30.11.2026: ONI CSS is the station; under it Akenat, the Punaab homeworld, the violet world the owner
+    // chose for the start ("у планеты фиолетовая атмосфера подходила"): violet air, green-violet aurora bands.
+    akenat: {
+      id: "akenat", title: "Akenat",
+      planet: { radius: 50, at: [-70, 26, -330], tilt: 0.3, spin: 0.01 },
+      surface: { kind: "aurora", base: "#2a1458", band: "#7a4ad8", accent: "#5affc8", bands: 9 },
+      ring: null,
+      moons: [{ radius: 4, orbit: 72, speed: 0.05, color: "#d9ccff" }],
+      light: "#d8c8ff", nebula: "#2a1a4a", stars: "#efe6ff", keepStation: true, suns: 1
+    },
     // Owner 29.11.2026 (his picture): Fable is a living world under thick weather — cyclone spirals, green and brown
-    // land, turquoise shallows, a blue rim of air.
+    // land, turquoise shallows, a blue rim of air. 30.11.2026: its own sector [-39, 31], no station.
     fable: {
       id: "fable", title: "Fable",
       planet: { radius: 46, at: [-70, 26, -330], tilt: 0.35, spin: 0.012 },
       surface: { kind: "cyclones", base: "#163e7a", band: "#3fb8c0", accent: "#ffffff", bands: 0, sea: 0.16, cyclones: 3, size: [640, 320] },
       ring: null,
       moons: [{ radius: 4, orbit: 70, speed: 0.05, color: "#d9d4cc" }],
-      light: "#cfe6ff", nebula: "#1a2a4a", stars: "#e8f0ff", keepStation: true, suns: 1
+      light: "#cfe6ff", nebula: "#1a2a4a", stars: "#e8f0ff", keepStation: false, suns: 1, landing: true
     },
 
     // Owner 26.11.2026: "из asteroid секторов видно как будто мы рядом с oni css". An asteroid sector
@@ -680,7 +689,7 @@
   // the markers ride a sphere of NEIGHBOUR_DISTANCE around the camera, like a sky.
   var NEIGHBOUR_DISTANCE = 330;
   var NEIGHBOUR_SPAN = 2;
-  var CSS_PLANET_LOOK = { oni: "fable", mud: "pearce", ustur: "ioki" };
+  var CSS_PLANET_LOOK = { oni: "akenat", mud: "pearce", ustur: "ioki" };
 
   /** What stands in the sectors around (x, y), from the Galia map (pure; tested in node). */
   function neighboursOf(x, y) {

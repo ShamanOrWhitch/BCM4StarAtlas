@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Planet Lab, the route on the Fable planet map (D-141): the player car set down at 12 points along the route, a
 // shot at each, looking ahead (owner 30.11.2026: "текстуры в воздухе"). Output: .qa-artifacts/planet-lab/route/
-//   BCM_QA_BROWSER_CHANNEL=msedge node tools/planet-lab/route.mjs [seed]
+//   BCM_QA_BROWSER_CHANNEL=msedge [BCM_PLANET=akenat] node tools/planet-lab/route.mjs
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
@@ -36,7 +36,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on("pageerror", (e) => report.pageErrors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") report.consoleErrors.push(m.text()); });
-  await page.goto(`${base}?planet=fable&mode=race&species=Human`);
+  await page.goto(`${base}?planet=${process.env.BCM_PLANET || "fable"}&mode=race&species=Human`);
   await page.waitForFunction(() => window.__planetLab.ready || window.__planetLab.error, null, { timeout: 60000 }).catch(() => {});
   const start = page.getByRole("button", { name: "Start" });
   await start.first().waitFor({ timeout: 30000 });

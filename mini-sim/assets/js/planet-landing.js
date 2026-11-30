@@ -9,15 +9,15 @@
  * step for every sector. Tower passes the result to First Planet, so the clip
  * and the island always show the same planet.
  *
- *   planetId(inputs?)          → "first" | "pearce" | "ioki" | "fable" | "opus" | "orbis" | "battle"
+ *   planetId(inputs?)          → "first" | "pearce" | "ioki" | "fable" | "akenat" | "opus" | "orbis" | "battle"
  *   clipFor(towerConfig, id)   → planetTransitions[id] || planetTransition
  */
 (function (root) {
   "use strict";
 
   var ALIASES = {
-    // 18.11.2026: ONI CSS / Akenat is Fable's place now; the desert is Twinsun.
-    first: "first", desert: "first", twinsun: "first", akenat: "fable", oni: "fable",
+    // Owner 30.11.2026: ONI CSS is ONI CSS (the station), its planet is Akenat; Fable is its own planet at [-39, 31].
+    first: "first", desert: "first", twinsun: "first", akenat: "akenat", oni: "akenat",
     pearce: "pearce", mud: "pearce", earth: "pearce",
     ioki: "ioki", ustur: "ioki", mars: "ioki",
     fable: "fable",
@@ -68,7 +68,7 @@
       var fromSector = idFrom(hit && hit.id);
       if (fromSector) return fromSector;
     }
-    return "fable"; // the start lands on Fable (owner 18.11.2026)
+    return "akenat"; // the start: ONI CSS, landing on Akenat (owner 30.11.2026)
   }
 
   function clipFor(config, id) {

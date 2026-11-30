@@ -1,7 +1,7 @@
 // Owner 16.11.2026: "2 videos landing on 2 planets — connect them as the
 // bridge to the planet, like the ONI CSS landing". The Tower → planet bridge
 // plays the clip of the planet the ship lands on. Owner 19.11.2026: the
-// hurricane Earth clip is Fable's (landing-fable.mp4, the start at ONI CSS),
+// hurricane Earth clip is Fable's (landing-fable.mp4; since 30.11.2026 Fable's own sector [-39, 31]),
 // the snowy-mountain clip is Opus's (landing-opus.mp4); every other planet,
 // Pearce included, keeps onicss.mp4.
 // The ascent back to space plays the same clip reversed, and First Planet
@@ -63,8 +63,11 @@ test("the bridge clip follows the planet the Warp sector picks", () => {
   assert.equal(at(mud.x, mud.y), CONFIG.planetTransitions.pearce, "Pearce (MUD CSS) does not land with its own MUD clip");
   assert.equal(at(-41, 30), CONFIG.planetTransitions.opus, "Opus does not land with its snowy-mountain clip");
   assert.equal(at(ustur.x, ustur.y), CONFIG.planetTransition, "Ioki has no own clip yet and keeps the ONI CSS one");
-  assert.equal(at(oni.x, oni.y), CONFIG.planetTransitions.fable, "ONI CSS lands on Fable with Fable's clip");
-  assert.equal(landing.clipFor(CONFIG, landing.planetId({})), CONFIG.planetTransitions.fable, "the start lands on Fable with Fable's clip");
+  // 30.11.2026 (D-143): ONI CSS lands on Akenat with the ONI CSS clip; the hurricane clip is Fable's own sector's
+  // (the owner: "ролик показывает, что мы садимся на шар рядом с текстурой планеты, какая-то путаница").
+  assert.equal(at(oni.x, oni.y), CONFIG.planetTransition, "ONI CSS lands with Fable's hurricane clip");
+  assert.equal(landing.clipFor(CONFIG, landing.planetId({})), CONFIG.planetTransition, "the start lands with Fable's hurricane clip");
+  assert.equal(at(-39, 31), CONFIG.planetTransitions.fable, "Fable's sector does not land with Fable's clip");
   assert.equal(landing.clipFor({ planetTransition: "x.mp4" }, "fable"), "x.mp4", "an old Tower config without planetTransitions keeps working");
   // Owner test switch, as on First Planet.
   assert.equal(landing.planetId({ search: "?bcm_planet=fable", sector: { x: oni.x, y: oni.y }, core: w.BCMSageMapCore }), "fable");
@@ -157,7 +160,8 @@ test("Tower takes the backdrop of the planet it leads to", () => {
   const php = read("mini-sim/tower/bcm-tower.php");
   const block = php.match(/'towerBackgrounds'\s*=>\s*array_filter\(array\(([\s\S]*?)\)\)/);
   assert.ok(block, "every Tower has the same backdrop: there is no per-planet Tower background");
-  for (const id of ["fable", "opus", "first"]) assert.match(block[1], new RegExp(`'${id}'\\s*=>`), `no backdrop slot for ${id}`);
+  // 30.11.2026 (D-143): the green-aurora backdrop of the start is Akenat's (ONI CSS); Fable has none of its own yet.
+  for (const id of ["akenat", "opus", "first"]) assert.match(block[1], new RegExp(`'${id}'\\s*=>`), `no backdrop slot for ${id}`);
   const tower = read("mini-sim/tower/assets/js/tower.js");
   assert.match(tower, /function applyPlanetBackground\(\)[\s\S]{0,500}towerBackgrounds[\s\S]{0,300}backgroundMenu/,
     "Tower does not choose its backdrop by planet with the old one as fallback");

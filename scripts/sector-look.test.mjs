@@ -58,7 +58,9 @@ test("outside ONI CSS the ONI landing screen is gone: own beacon on planet secto
   const S = ctx.BCMSectorLook;
   assert.equal(S.lookFor("opus").landing, true, "Opus has no landing of its own");
   assert.equal(S.lookFor("first").landing, true, "Twinsun has no landing of its own");
-  assert.equal(S.lookFor("fable").landing, undefined, "ONI CSS keeps its own screen");
+  // 30.11.2026 (D-143): ONI CSS is Akenat under the station; Fable has its own sector and landing.
+  assert.equal(S.lookFor("akenat").landing, undefined, "ONI CSS keeps its own screen");
+  assert.equal(S.lookFor("fable").landing, true, "Fable has no landing of its own");
   assert.equal(S.lookFor("segal").landing, false, "a lore sector without a planet lands on Fable");
   const src = read("mini-sim/assets/js/sector-look.js");
   assert.match(src, /userData\.facePlayer/, "the ONI landing screen is not found");

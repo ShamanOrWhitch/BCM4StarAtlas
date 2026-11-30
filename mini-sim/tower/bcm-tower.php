@@ -188,7 +188,8 @@ function bcm_tower_get_client_config($assets = null) {
         // Owner 19.11.2026: "background в Tower — основа ощущения планеты".
         // Each planet's Tower has its own backdrop; a missing one keeps backgroundMenu.
         'towerBackgrounds' => array_filter(array(
-            'fable' => bcm_tower_pick_asset($assets, array('tower-bg-fable.webp', 'tower-bg-fable.jpg', 'tower-bg-fable.png'), 'image'),
+            // 30.11.2026: the green-aurora backdrop belongs to the ONI CSS start, which lands on Akenat now.
+            'akenat' => bcm_tower_pick_asset($assets, array('tower-bg-fable.webp', 'tower-bg-fable.jpg', 'tower-bg-fable.png'), 'image'),
             'opus' => bcm_tower_pick_asset($assets, array('tower-bg-opus.webp', 'tower-bg-opus.jpg', 'tower-bg-opus.png'), 'image'),
             'first' => bcm_tower_pick_asset($assets, array('tower-bg-twinsun.webp', 'tower-bg-twinsun.jpg', 'tower-bg-twinsun.png'), 'image'),
         )),

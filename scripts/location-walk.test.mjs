@@ -20,12 +20,13 @@ function sageCore() {
 const planetModule = await import("../mini-sim/first-planet/src/game/island/planet.ts").catch(() => null);
 
 const ROUTE = [
-  // Owner 18.11.2026 (D-069): Fable took the start at ONI CSS; the desert (Twinsun) lies north.
-  { name: "ONI CSS", x: -40, y: 30, planet: "fable" },
+  // Owner 30.11.2026 (D-143): ONI CSS lands on Akenat; Fable is north-east [-39, 31]; the desert (Twinsun) north.
+  { name: "ONI CSS", x: -40, y: 30, planet: "akenat" },
   { name: "Twinsun", x: -40, y: 31, planet: "first" },
   { name: "Opus", x: -41, y: 30, planet: "opus" },
   { name: "MUD CSS", x: 0, y: -39, planet: "pearce" },
   { name: "Ustur CSS", x: 40, y: 30, planet: "ioki" },
+  { name: "Fable", x: -39, y: 31, planet: "fable" },
 ];
 
 test("the location walk uses one SAGE grid and lands on the named planet", () => {
@@ -51,9 +52,9 @@ test("the location walk uses one SAGE grid and lands on the named planet", () =>
 
 test("the warp menu tells the owner where Fable is when the Galia map is loaded", () => {
   const warp = read("mini-sim/assets/js/deep-space-warp.js");
-  // Owner 18.11.2026 (D-069): Fable at ONI CSS, Twinsun north.
-  assert.match(warp, /Fable теперь здесь, на ONI CSS \(раз в сто лет планеты меняются местами\)\. Пустыня Twinsun — сосед на севере, X -40, Y 31/);
-  assert.match(warp, /Fable — на ONI CSS. Пустыня Twinsun — один шаг на север: X -40, Y 31/);
+  // Owner 30.11.2026 (D-143): ONI CSS over Akenat, Fable north-east, Twinsun north.
+  assert.match(warp, /ONI CSS, X -40, Y 30: станция над Akenat, родиной Punaab\. Fable — к северо-востоку, X -39, Y 31\. Пустыня Twinsun — сосед на севере, X -40, Y 31/);
+  assert.match(warp, /ONI CSS — X -40, Y 30, посадка на Akenat\. Fable — X -39, Y 31\. Пустыня Twinsun — один шаг на север: X -40, Y 31/);
   assert.match(warp, /SAGE · КАРТА GALIA · локальная симуляция/);
   assert.doesNotMatch(
     warp,

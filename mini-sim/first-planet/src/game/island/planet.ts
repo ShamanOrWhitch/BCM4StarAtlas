@@ -15,7 +15,7 @@
  *
  * Pure data and logic: no DOM, no THREE, so node --test can run it.
  */
-export type PlanetId = "first" | "pearce" | "ioki" | "fable" | "opus" | "orbis" | "battle";
+export type PlanetId = "first" | "pearce" | "ioki" | "fable" | "akenat" | "opus" | "orbis" | "battle";
 
 /**
  * Things only a planet with its own design draws (planet Fable). The three
@@ -70,12 +70,17 @@ export const PLANETS: Record<PlanetId, PlanetLook> = {
    * aurora curtains, a sea that glows from below, moss with luminous veins
    * and slow light motes. Lit brightly enough to read the crew and the houses.
    */
-  fable: {
-    id: "fable",
+  /*
+   * Owner 30.11.2026: "ONI CSS — это не Fable … я их поменял местами, потому что у планеты фиолетовая атмосфера
+   * подходила". The violet world of the start is Akenat, the Punaab homeworld under the ONI CSS station (the look
+   * Claude Fable drew in 16.11.2026 stays: the owner chose it for this place). Fable is its own planet below.
+   */
+  akenat: {
+    id: "akenat",
     system: null,
-    kicker: "Fable · ONI CSS [-40, 30] · стартовая посадочная",
-    title: "Fable",
-    blurb: "Стартовая планета у ONI CSS. Раз в сто лет приходит послание: планеты меняются местами в секторах. Fable пришла в эпицентр: здесь всегда поздний вечер — луна с кольцом, сияние над островом, светящееся море и огоньки над мхом.",
+    kicker: "Akenat · под станцией ONI CSS [-40, 30] · стартовая посадочная",
+    title: "Akenat",
+    blurb: "Родина Punaab под станцией ONI CSS, самой большой в Галактике. Здесь всегда поздний вечер: фиолетовое небо, луна с кольцом, сияние над островом, светящееся море и огоньки над мхом.",
     sky: { top: 0x140a33, mid: 0x3a2a7a, low: 0x2fb7a6 },
     background: 0x1b1446,
     fog: { color: 0x2a2f6e, near: 42, far: 210 },
@@ -87,6 +92,7 @@ export const PLANETS: Record<PlanetId, PlanetLook> = {
     ground: { sand: 0x4a5f7a, wet: 0x2c8f8a, rock: 0x3a2f63, grass: 0x2f9c7c, greenery: 0.62 },
     sea: { color: 0x123a66, opacity: 0.92, roughness: 0.22 },
     exposure: 1.18,
+    // The island Claude Fable shaped; Fable itself borrows it until it has its own.
     relief: "fable",
     extras: {
       stars: 520,
@@ -96,6 +102,30 @@ export const PLANETS: Record<PlanetId, PlanetLook> = {
       veins: 0x58ffd0,
       seaGlow: 0x0f6f8f,
     },
+  },
+  /*
+   * Fable — Dr Fable's planet (owner 29.11.2026, his picture: a living world under thick weather, cyclones, green
+   * and brown land, turquoise shallows). Its own sector [-39, 31] again (30.11.2026). A blue stormy day.
+   */
+  fable: {
+    id: "fable",
+    system: null,
+    kicker: "Fable · сектор [-39, 31] · планета Dr Fable",
+    title: "Fable",
+    blurb: "Планета Dr Fable к северо-востоку от ONI CSS. Живой мир под тяжёлой погодой: голубое небо, ураганы над морем, зелёные холмы и бирюзовые отмели.",
+    sky: { top: 0x2f6fc0, mid: 0x6fa8e0, low: 0xcfe2f0 },
+    background: 0x8fbce6,
+    fog: { color: 0xb8d0e6, near: 70, far: 260 },
+    hemi: { sky: 0xdcecff, ground: 0x3e5a36, intensity: 1.0 },
+    sunSprite: { color: "#fff6e0", size: 30 },
+    moonSprite: { color: "#dfe6ee", size: 9 },
+    sun: { color: 0xfff2dc, intensity: 1.3 },
+    fill: 0xbcd8f0,
+    ground: { sand: 0xcbbf8a, wet: 0x3f8f86, rock: 0x6b6458, grass: 0x4f8f45, greenery: 0.6 },
+    sea: { color: 0x2a6aa6, opacity: 0.92, roughness: 0.3 },
+    exposure: 1.05,
+    relief: "fable",
+    extras: { stars: 0, aurora: null, motes: null, ring: null, veins: null, seaGlow: null },
   },
   /*
    * Planet Opus — designed by Claude Opus 5.5 at the owner's invitation
@@ -240,9 +270,9 @@ const ALIASES: Record<string, PlanetId> = {
   first: "first",
   desert: "first",
   twinsun: "first",
-  // 18.11.2026: ONI CSS / Akenat is Fable's place now.
-  akenat: "fable",
-  oni: "fable",
+  // Owner 30.11.2026: ONI CSS is ONI CSS (the station), its planet is Akenat; Fable is its own planet at [-39, 31].
+  akenat: "akenat",
+  oni: "akenat",
   pearce: "pearce",
   mud: "pearce",
   earth: "pearce",
@@ -300,7 +330,7 @@ export function resolvePlanetId(inputs: PlanetInputs): PlanetId {
     const fromSector = planetIdFrom(system?.id);
     if (fromSector) return fromSector;
   }
-  return "fable"; // the start lands on Fable (owner 18.11.2026)
+  return "akenat"; // the start: ONI CSS, landing on Akenat (owner 30.11.2026)
 }
 
 export function planetLook(id: unknown): PlanetLook {

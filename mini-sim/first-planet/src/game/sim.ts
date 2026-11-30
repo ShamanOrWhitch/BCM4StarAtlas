@@ -1058,7 +1058,7 @@ function derbyStep(race: Race, dt: number) {
 }
 
 /** Planets whose races run on a map of the planet (world-map.ts). */
-const MAP_PLANETS = ["fable"];
+const MAP_PLANETS = ["fable", "akenat"];
 
 /** planet: the First Planet the race is on (its form of the race); level: 1..3. */
 export function createRace(seed = 0, planet?: string, level?: number, kind?: RaceKind): Race {

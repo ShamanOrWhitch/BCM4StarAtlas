@@ -18,6 +18,9 @@
     // epicentre); the old desert island, Twinsun, lies straight north. Every
     // hundred years a message comes: the planets change sectors.
     { id: "twinsun", x: -40, y: 31, name: "Twinsun · пустыня, ушедшая с ONI", planet: "first", color: "#ff9a4a" },
+    // Owner 30.11.2026: Fable, Dr Fable's own planet (the blue storm world), back in its first sector north-east of
+    // ONI CSS; ONI CSS itself lands on Akenat.
+    { id: "fable", x: -39, y: 31, name: "Fable · планета Dr Fable", planet: "fable", color: "#4aa8ff" },
     // Planet Opus (Claude Opus 5.5 at the owner's invitation): straight west of ONI CSS.
     { id: "opus", x: -41, y: 30, name: "Opus · планета фокуса", planet: "opus", color: "#ffb347" },
     // Owner 26.11.2026 (IDEA-033): Orbis, a whole sphere planet to fly over, one jump south-east of ONI CSS.

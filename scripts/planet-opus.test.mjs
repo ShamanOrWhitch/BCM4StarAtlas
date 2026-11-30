@@ -28,9 +28,10 @@ test("Fable and Opus sit in the sectors straight next to ONI CSS", () => {
   const at = (x, y) => w.BCMPlanetLanding.planetId({ sector: { x, y }, core });
   // Owner 18.11.2026 (D-069): Fable took the start at ONI CSS; the desert (Twinsun) lies north.
   assert.equal(at(oni.x, oni.y + 1), "first", "Twinsun is not straight north of ONI CSS");
-  assert.equal(at(oni.x, oni.y), "fable", "ONI CSS does not land on Fable");
+  // 30.11.2026 (D-143): ONI CSS lands on Akenat; Fable is back on the diagonal [-39, 31].
+  assert.equal(at(oni.x, oni.y), "akenat", "ONI CSS does not land on Akenat");
   assert.equal(at(oni.x - 1, oni.y), "opus", "there is no planet Opus straight west of ONI CSS");
-  assert.equal(at(-39, 31), "fable", "the old diagonal sector is an empty sector (start planet)");
+  assert.equal(at(-39, 31), "fable", "Fable is not on the diagonal north-east of ONI CSS");
   assert.equal(core.systemForSector(oni.x - 1, oni.y), null, "Opus must not pretend to be a SAGE system");
   assert.match(core.sectorTitle(oni.x - 1, oni.y), /Opus/);
 });
@@ -72,7 +73,7 @@ test("standalone Warp browser QA gates current planet-sector arrivals", () => {
   assert.match(probe, /coord--41-30/, "the browser probe must target Opus at [-41, 30]");
   assert.match(probe, /coord--40-31/, "the browser probe must target Twinsun at [-40, 31]");
   assert.match(probe, /planet: "opus"/);
-  assert.match(probe, /planet: "fable"/);
+  assert.match(probe, /planet: "akenat"/);
   assert.match(probe, /planet: "first"/);
   assert.match(probe, /if \(report\.status !== "PASS"\) process\.exitCode = 1/,
     "a failed browser assertion must fail the process");

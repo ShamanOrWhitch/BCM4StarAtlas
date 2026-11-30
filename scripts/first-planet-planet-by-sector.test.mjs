@@ -32,9 +32,10 @@ test("the Warp sector chooses the planet through the Galia map", () => {
   assert.equal(at(mud.x, mud.y), "pearce", "MUD CSS sector does not land on Pearce");
   assert.equal(at(ustur.x, ustur.y), "ioki", "Ustur CSS sector does not land on Ioki");
   // Owner 18.11.2026 (D-069): Fable took the start at ONI CSS; the desert (Twinsun) lies north.
-  assert.equal(at(oni.x, oni.y), "fable", "ONI CSS is Fable's place now");
-  assert.equal(at(-39, 29), "fable", "an empty sector keeps the start planet");
-  assert.equal(resolvePlanetId({}), "fable", "no Warp data lands on the start planet, Fable");
+  // Owner 30.11.2026 (D-143): ONI CSS lands on Akenat; Fable has its own sector again.
+  assert.equal(at(oni.x, oni.y), "akenat", "ONI CSS lands on Akenat");
+  assert.equal(at(-39, 29), "akenat", "an empty sector keeps the start planet");
+  assert.equal(resolvePlanetId({}), "akenat", "no Warp data lands on the start planet, Akenat");
 });
 
 test("owner test switch and explicit context win over the sector", () => {
@@ -46,7 +47,7 @@ test("owner test switch and explicit context win over the sector", () => {
   assert.equal(resolvePlanetId({ search: "?bcm_planet=mud", sector: ustur, systemForSector: sys }), "pearce");
   assert.equal(resolvePlanetId({ contextPlanet: "ioki", search: "?bcm_planet=mud" }), "ioki");
   assert.equal(resolvePlanetId({ sessionPlanet: "ustur" }), "ioki");
-  assert.equal(resolvePlanetId({ search: "?bcm_planet=nonsense" }), "fable");
+  assert.equal(resolvePlanetId({ search: "?bcm_planet=nonsense" }), "akenat");
 });
 
 test("the three planets really look different", () => {
@@ -55,7 +56,7 @@ test("the three planets really look different", () => {
   const ids = Object.keys(PLANETS);
   // 26.11.2026: Orbis (the sphere level, IDEA-033) joins the planets.
   // 29.11.2026: the faction battle at the centre of the map (IDEA-035) is named here too.
-  assert.deepEqual(ids.sort(), ["battle", "fable", "first", "ioki", "opus", "orbis", "pearce"]);
+  assert.deepEqual(ids.sort(), ["akenat", "battle", "fable", "first", "ioki", "opus", "orbis", "pearce"]);
   for (const key of ["background", "fog", "sky", "ground", "sea"]) {
     const values = new Set(ids.map((id) => JSON.stringify(PLANETS[id][key])));
     assert.equal(values.size, ids.length, `${key} is the same on two planets`);
@@ -108,15 +109,17 @@ test("planet Fable sits one jump from ONI CSS and the Warp map names it", () => 
     planetForSector: core.planetForSector.bind(core),
   });
   assert.equal(at(fable.x, fable.y), "first", "the Twinsun sector does not land on the desert");
-  assert.equal(at(oni.x, oni.y), "fable");
+  assert.equal(at(oni.x, oni.y), "akenat");
   assert.equal(at(0, -39), "pearce", "MUD still lands on Pearce through planetForSector");
   assert.equal(resolvePlanetId({ search: "?bcm_planet=fable" }), "fable", "owner test switch does not know Fable");
 });
 
-test("planet Fable has a design of its own, not a recolour", () => {
+// 30.11.2026 (D-143): the storybook night Claude Fable designed is the look of Akenat under ONI CSS now (the
+// owner chose its violet air for the start); Fable itself is a blue stormy day.
+test("the violet night of the start (Akenat) has a design of its own, not a recolour", () => {
   assert.ok(planetModule);
   const { PLANETS } = planetModule;
-  const fable = PLANETS.fable;
+  const fable = PLANETS.akenat;
   assert.ok(fable, "no Fable profile");
   assert.ok(fable.extras && fable.extras.stars > 0, "Fable has no night sky");
   assert.ok(fable.extras.aurora && fable.extras.motes && fable.extras.ring, "Fable has no aurora, light motes or ringed moon");

@@ -30,7 +30,10 @@ export type PlanetMap = {
   roads: Road[];
   /** Every town's own streets. */
   streets: Road[];
+  /** The planet's sky over the race: gradient, haze, light, sea. */
+  sky: MapSky;
 };
+export type MapSky = { top: number; mid: number; low: number; fog: number; hemi: number; ground: number; sun: number; sea: number; seaGlow: number };
 export type Route = { towns: number[]; points: MapPoint[]; length: number };
 
 function seeded(seed: number) {
@@ -69,7 +72,7 @@ function noise2(seed: number) {
 }
 
 /** Town names and house models per planet (models: the repository's mesh library). */
-const LOOKS: Record<string, { names: string[]; houses: Array<{ model: string; r: number }>; palette: Record<string, [number, number, number]> }> = {
+const LOOKS: Record<string, { names: string[]; houses: Array<{ model: string; r: number }>; palette: Record<string, [number, number, number]>; sky: MapSky }> = {
   fable: {
     names: ["Буревая Гавань", "Синие Отмели", "Око Циклона", "Перевал Ветров", "Лагуна Мира", "Тёплый Мыс", "Зелёный Склон", "Каменный Брод", "Дождевой Порт", "Башни Штиля", "Полынья", "Старый Маяк"],
     houses: [
@@ -82,6 +85,23 @@ const LOOKS: Record<string, { names: string[]; houses: Array<{ model: string; r:
       deep: [0.07, 0.2, 0.42], shallow: [0.22, 0.66, 0.7], sand: [0.82, 0.76, 0.56], grass: [0.27, 0.55, 0.28],
       forest: [0.16, 0.38, 0.2], rock: [0.45, 0.4, 0.34], snow: [0.93, 0.95, 0.98],
     },
+    sky: { top: 0x5b8fd6, mid: 0x9cc4ee, low: 0xdbe9f4, fog: 0xb2c6d6, hemi: 0xd8e8ff, ground: 0x4a6a3a, sun: 0xfff2dc, sea: 0x2a64a0, seaGlow: 0x0c2a48 },
+  },
+  // Akenat, under ONI CSS (owner 30.11.2026): the Punaab homeworld, the violet evening the owner chose for the
+  // start. Teal moss and violet rock, a glowing sea; Punaab towns on the plateaus.
+  akenat: {
+    names: ["Раковинный Порт", "Плато Эвер", "Нижний Акенат", "Лунная Чаша", "Перламутровый Брод", "Сад Сияния", "Мшистый Посад", "Тихая Отмель", "Верхние Раковины", "Причал ONI", "Огни Над Мхом", "Кольцевой Холм"],
+    houses: [
+      { model: "desert_next_stage/models/desert_dome_house.glb", r: 3.4 },
+      { model: "desert_pack01/desert_market_awning.glb", r: 3.0 },
+      { model: "desert_next_stage/models/ruined_watchtower.glb", r: 2.8 },
+      { model: "desert_next_stage/models/desert_dome_house.glb", r: 2.6 },
+    ],
+    palette: {
+      deep: [0.05, 0.1, 0.3], shallow: [0.15, 0.5, 0.55], sand: [0.42, 0.45, 0.55], grass: [0.2, 0.55, 0.47],
+      forest: [0.12, 0.36, 0.34], rock: [0.3, 0.24, 0.46], snow: [0.85, 0.82, 0.98],
+    },
+    sky: { top: 0x140a33, mid: 0x5a3a9a, low: 0x2fb7a6, fog: 0x4a3f8e, hemi: 0x9fb4ff, ground: 0x1f4a48, sun: 0xcfd6ff, sea: 0x123a66, seaGlow: 0x0f6f8f },
   },
 };
 
@@ -92,13 +112,15 @@ export function createPlanetMap(planet: string, seed = 1): PlanetMap {
   const cached = MAPS.get(key);
   if (cached) return cached;
   const look = LOOKS[planet] || LOOKS.fable;
+  // Each planet its own land (Fable keeps the map the owner has seen; Akenat gets its own country).
+  const land = planet === "fable" ? seed : seed + 7919;
   const size = 3200;
   const half = size / 2;
   const roadHalf = 9;
-  const cont = noise2(seed * 31 + 1);
-  const hills = noise2(seed * 31 + 2);
-  const ridge = noise2(seed * 31 + 3);
-  const wet = noise2(seed * 31 + 4);
+  const cont = noise2(land * 31 + 1);
+  const hills = noise2(land * 31 + 2);
+  const ridge = noise2(land * 31 + 3);
+  const wet = noise2(land * 31 + 4);
 
   // The land: a broad continent in the middle broken by bays, hills on it, mountain ridges here and there.
   const height = (x: number, z: number) => {
@@ -127,7 +149,7 @@ export function createPlanetMap(planet: string, seed = 1): PlanetMap {
   };
 
   // Towns on dry land, well apart.
-  const rand = seeded(seed * 977 + 13);
+  const rand = seeded(land * 977 + 13);
   const towns: Town[] = [];
   for (let tries = 0; tries < 4000 && towns.length < 11; tries += 1) {
     const x = (rand() * 2 - 1) * (half - 450);
@@ -179,7 +201,7 @@ export function createPlanetMap(planet: string, seed = 1): PlanetMap {
     const steps = Math.max(16, Math.round((len * 1.3) / 6));
     const nx = -(GB.z - GA.z) / len, nz = (GB.x - GA.x) / len;
     const bend = (rand() - 0.5) * len * 0.25;
-    const wiggle = noise2(seed * 131 + k);
+    const wiggle = noise2(land * 131 + k);
     const mid: MapPoint[] = [];
     for (let i = 0; i <= steps; i += 1) {
       const t = i / steps, q = 1 - t;
@@ -246,7 +268,7 @@ export function createPlanetMap(planet: string, seed = 1): PlanetMap {
     }
   }
 
-  const map: PlanetMap = { planet, seed, size, sea: 0, roadHalf, height, roadHeight, color, towns, roads, streets };
+  const map: PlanetMap = { planet, seed, size, sea: 0, roadHalf, height, roadHeight, color, towns, roads, streets, sky: look.sky };
   MAPS.set(key, map);
   return map;
 }

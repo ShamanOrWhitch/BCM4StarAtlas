@@ -123,6 +123,7 @@ const FAMILIES: Record<string, Family> = {
 };
 
 function familyFor(planet?: string): Family {
+  if (planet === "akenat") return FAMILIES.fable;
   if (planet === "fable" || planet === "opus" || planet === "first") return FAMILIES[planet];
   return FAMILIES.coast;
 }

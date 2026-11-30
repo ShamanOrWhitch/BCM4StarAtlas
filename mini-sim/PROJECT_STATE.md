@@ -1,3 +1,13 @@
+## Patch — Mini-Sim 0.16.67: ONI CSS lands on Akenat; Fable back at [-39, 31] (30 November 2026)
+
+- **Decision:** D-143, lock #198, BUG-045.
+- **ONI CSS:** the station's planet is Akenat — the violet evening of the start, with the ONI CSS landing clip and the Tower backdrop it always had.
+- **Fable:** Dr Fable's blue storm world is back in its own sector north-east of ONI CSS, with its hurricane landing clip.
+- **Races:** each planet's race has its own map and sky — Fable a blue day, Akenat violet.
+- **Tests:** `planet-akenat.test.mjs`; the D-069 tests rewritten.
+
+---
+
 ## Patch — Mini-Sim 0.16.66: derby rivals hunt; damage you can see; pit hint; no hanging rail blocks; Punaab size in 2D (30 November 2026)
 
 - **Decision:** D-142, lock #198, BUG-041…BUG-044.
