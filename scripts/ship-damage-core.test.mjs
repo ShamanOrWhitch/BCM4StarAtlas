@@ -67,6 +67,9 @@ test("repair spends toolkits; without them only a temporary patch", () => {
   const { D } = page();
   const ship = D.ship();
   assert.equal(D.cargo().toolkits, 3, "the ship does not start with three toolkits");
+  // 30.11.2026 (owner: "1 toolkit = 1 hp корабля"): a whole plate of a small ship (180 HP over six plates) is 30 HP.
+  D.setShip({ id: "s", size: "small" });
+  D.cargo().toolkits = 100;
   D.hit({ z: 0, power: 60, side: "low" });
   D.hit({ z: 0, power: 60, side: "low" });
   const plate = part(ship, "hold-low");
@@ -74,7 +77,7 @@ test("repair spends toolkits; without them only a temporary patch", () => {
   for (let t = 0; t < 20; t += 0.1) D.repair("hold-low", 0.1);
   assert.equal(plate.breach, 0, "20 s at the breach did not close it");
   assert.equal(plate.condition, 100, "the plate was not welded back to 100");
-  assert.ok(D.cargo().toolkits < 3, "closing a breach cost no toolkit");
+  assert.equal(D.cargo().toolkits, 70, `a whole plate (30 HP) cost ${100 - D.cargo().toolkits} toolkits`);
   // No toolkits left: a breach can only be patched over, the plate stays weak and still leaks a little.
   D.cargo().toolkits = 0;
   D.hit({ z: 0, power: 60, side: "low" });

@@ -70,7 +70,7 @@
   const uiText = {
     ru: {
       play: "ИГРАТЬ",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.70",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.71",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Без кошелька можно начать на двухместном корабле. Выбери Crew по изображению; скан адреса не обязателен.",
@@ -91,7 +91,7 @@
     },
     en: {
       play: "PLAY",
-      title: "SPACE LABYRINTH — 0.16.70",
+      title: "SPACE LABYRINTH — 0.16.71",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "You can launch with the two-seat starter ship without a wallet. Choose Crew by their portraits; wallet scan is optional.",
@@ -943,6 +943,12 @@
     return picked;
   }
 
+  // Left button with the cursor captured: the pilot's shot (not over the hold's window).
+  document.addEventListener("mousedown", (event) => {
+    if (event.button !== 0 || !document.pointerLockElement || !root.contains(document.pointerLockElement)) return;
+    if (event.target && event.target.closest && event.target.closest("#bcm-hull-dive")) return;
+    if (typeof window.BCMiniSimPilotShot === "function") window.BCMiniSimPilotShot();
+  });
   document.addEventListener("mousedown", (event) => {
     if (event.button !== 1 || !root.contains(event.target)) return;
     event.preventDefault();
@@ -4485,6 +4491,7 @@
     edge(2, toggleCinemaFocus);
     edge(3, () => { if (typeof window.BCMDeepSpaceWarpToggle === "function") window.BCMDeepSpaceWarpToggle(); else tryPortal(); });
     edge(10, tryPortal);
+    edge(12, pilotShot);
     edge(9, toggleSettings);
     edge(8, resetCurrentRoom);
   }
@@ -5082,20 +5089,48 @@
   // Posts in the hold (IDEA-032): manned shields show as a bubble round the ship; the hold's gun fires out of its nose.
   let shieldBubble = null;
   const gunBolts = [];
-  window.addEventListener("bcm:ship-gun", (event) => {
-    if (!ship || !ship.position || !scene) return;
-    const power = Math.max(0.2, Math.min(1, Number(event.detail && event.detail.power) || 1));
-    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion);
-    const from = ship.position.clone().addScaledVector(forward, 3);
-    const to = from.clone().addScaledVector(forward, 220);
+  /** A bolt out of the ship: straight ahead, or turned by an aim of -1..1 (±60° across and up). */
+  function shipBolt(aim, power, color, name) {
+    if (!ship || !ship.position || !scene) return null;
+    const dir = new THREE.Vector3(0, 0, -1);
+    const yaw = Math.max(-1, Math.min(1, Number(aim && aim.yaw) || 0)) * (Math.PI / 3);
+    const pitch = Math.max(-1, Math.min(1, Number(aim && aim.pitch) || 0)) * (Math.PI / 3);
+    dir.applyEuler(new THREE.Euler(pitch, -yaw, 0, "YXZ")).applyQuaternion(ship.quaternion);
+    const from = ship.position.clone().addScaledVector(dir, 3);
+    const to = from.clone().addScaledVector(dir, 220);
     const bolt = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]),
-      new THREE.LineBasicMaterial({ color: 0x74efff, transparent: true, opacity: 0.4 + power * 0.6 }));
-    bolt.name = "ship-gun-bolt";
+      new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.4 + Math.max(0.2, Math.min(1, power)) * 0.6 }));
+    bolt.name = name;
     scene.add(bolt);
     gunBolts.push({ mesh: bolt, life: 0.22 });
+    return bolt;
+  }
+  // The gunner in the hold (IDEA-032): the shot goes where the gunner aims (owner 30.11.2026: "второй пилот, вставший
+  // за пушки, чтобы имел возможность управлять прицельно, куда стрелять").
+  window.addEventListener("bcm:ship-gun", (event) => {
+    const power = Math.max(0.2, Math.min(1, Number(event.detail && event.detail.power) || 1));
+    shipBolt(event.detail && event.detail.aim, power, 0x74efff, "ship-gun-bolt");
   });
+  // The pilot's own gun (owner 30.11.2026: "пилот корабля имеет простой выстрел перед собой по прямой"):
+  // T, the left mouse button with the cursor captured, or the gamepad's D-pad up. As strong as the ship's gun system.
+  let pilotShotCd = 0;
+  function pilotShot() {
+    if (pilotShotCd > 0 || !running) return false;
+    const D = window.BCMShipDamage;
+    const guns = D && typeof D.effects === "function" ? D.effects().guns : 1;
+    pilotShotCd = 0.35;
+    return !!shipBolt({ yaw: 0, pitch: 0 }, guns, 0xffd27a, "ship-pilot-bolt");
+  }
+  window.BCMiniSimPilotShot = pilotShot;
+  let shipClassShared = "";
   function updateShipPosts(dt) {
     const D = window.BCMShipDamage;
+    pilotShotCd = Math.max(0, pilotShotCd - dt);
+    // The ship's own hit points follow the ship flown (its class in the catalogue).
+    if (D && typeof D.setShip === "function" && chosenFlight && shipClassShared !== chosenFlight.id) {
+      shipClassShared = chosenFlight.id;
+      D.setShip({ id: chosenFlight.id, name: chosenFlight.name, size: chosenFlight.size || "" });
+    }
     const p = D && typeof D.postPower === "function" ? D.postPower("shields") : 0;
     if (!shieldBubble && p > 0 && ship && ship.position) {
       shieldBubble = new THREE.Mesh(new THREE.SphereGeometry(4.2, 24, 16),
@@ -6017,6 +6052,7 @@
         return;
       }
       if (e.code === "KeyG") { e.preventDefault(); tryPortal(); }
+      if (e.code === "KeyT" && !inTower && !e.repeat) { e.preventDefault(); pilotShot(); }
       if (e.code === "KeyF" && !inTower) { e.preventDefault(); toggleCinemaFocus(); }
       if (e.code === "KeyX" && cinema.focus && !document.getElementById("bcm-hull-dive") &&
           !document.getElementById("bcm-ring-platformer") && !document.getElementById("bcm-ring-transition")) {
@@ -7073,7 +7109,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.70") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.71") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

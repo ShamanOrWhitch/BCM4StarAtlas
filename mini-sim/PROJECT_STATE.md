@@ -1,3 +1,16 @@
+## Patch — Mini-Sim 0.16.71: posts by the crew's choice, gun aim, shield focus, the pilot's shot, ship HP, wallet toolkits (30 November 2026)
+
+- **Decision:** D-147, lock #202.
+- **Posts:** the crew takes a post with X at it.
+  - The gunner aims (±60°).
+  - The shields crew covers a compartment: 80% off there, 30% elsewhere.
+- **The pilot:** fires straight ahead — T / left mouse / D-pad up in flight, or fire at the helm in the hold.
+- **Ship HP:** by the ship's class; 1 toolkit = 1 HP of hull repair.
+- **Toolkits:** the ones in the wallet count, read only.
+- **Tests:** `ship-posts-crew.test.mjs`; probes `hold-posts-probe.mjs`, `hold-repair-probe.mjs`.
+
+---
+
 ## Patch — Mini-Sim 0.16.70: posts in the hold (30 November 2026)
 
 - **Decision:** D-146, lock #201, IDEA-032 step 2.

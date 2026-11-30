@@ -1,7 +1,10 @@
 #!/usr/bin/env node
-// Probe (IDEA-032, owner 30.11.2026: "Сначала посты в трюме"): in the hold the first crew member leaves the helm,
-// walks to the shields post (the bubble must show round the ship outside), then to the gun and fires (the shot must
-// leave the ship outside). The ship core must report who stands where.
+// Probe (IDEA-032; owner 30.11.2026: "отдельный пост … чтобы персонажи внутри трюма сами выбирали, кто будет
+// управлять кораблём, а кто щиты или стрелять … пилот корабля имеет простой выстрел перед собой по прямой, а второй
+// пилот, вставший за пушки, … управлять прицельно"). In the hold the first crew member leaves the helm, walks to the
+// shields and takes the post with X (the bubble shows round the ship), covers the stern, leaves, walks to the gun,
+// takes it, aims right and fires (the bolt leaves the ship turned from its nose); the pilot's own shot (T) goes
+// straight ahead.
 //   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/hold-posts-probe.mjs node scripts/minisim-standalone-qa.mjs
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -20,29 +23,42 @@ page.on("pageerror", (e) => report.errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error") report.console.push(m.text().slice(0, 200)); });
 const look = () => page.evaluate(() => {
   const D = window.BCMShipDamage;
-  const scene = window.BCMiniSimAPI && window.BCMiniSimAPI.getRuntime ? window.BCMiniSimAPI.getRuntime().scene : null;
+  const runtime = window.BCMiniSimAPI && window.BCMiniSimAPI.getRuntime ? window.BCMiniSimAPI.getRuntime() : null;
+  const scene = runtime ? runtime.scene : null;
   const bubble = scene ? scene.getObjectByName("ship-shields") : null;
-  let bolts = 0;
-  if (scene) scene.traverse((n) => { if (n.name === "ship-gun-bolt") bolts += 1; });
+  // The angle between a bolt and the ship's nose, in degrees.
+  const angle = (name) => {
+    if (!scene || !runtime.ship) return null;
+    let found = null;
+    scene.traverse((n) => { if (n.name === name) found = n; });
+    if (!found) return null;
+    const p = found.geometry.attributes.position.array;
+    const d = new window.THREE.Vector3(p[3] - p[0], p[4] - p[1], p[5] - p[2]).normalize();
+    const nose = new window.THREE.Vector3(0, 0, -1).applyQuaternion(runtime.ship.quaternion);
+    return Math.round(d.angleTo(nose) * 180 / Math.PI);
+  };
   return {
     posts: { ...D.posts() },
+    focus: D.shieldFocus(),
+    aim: D.gunAim(),
     shields: +D.postPower("shields").toFixed(2),
-    gun: +D.postPower("gun").toFixed(2),
     bubble: !!(bubble && bubble.visible),
-    bolts,
+    gunBolt: angle("ship-gun-bolt"),
+    pilotBolt: angle("ship-pilot-bolt"),
     line: document.querySelector("#bcm-hull-dive [data-hull-posts]")?.textContent || "",
   };
 });
-/** Holds a key until the core says the post is manned (or gives up). */
-async function walkTo(key, post) {
-  await page.keyboard.down(key);
-  let ok = false;
-  for (let i = 0; i < 120 && !ok; i += 1) {
-    await page.waitForTimeout(100);
-    ok = (await look()).posts[post] >= 0;
+/** Walks a step at a time and presses X until the core says this post is taken. */
+async function takePost(key, post) {
+  for (let i = 0; i < 80; i += 1) {
+    await page.keyboard.down(key);
+    await page.waitForTimeout(140);
+    await page.keyboard.up(key);
+    await page.keyboard.press("x");
+    await page.waitForTimeout(120);
+    if ((await look()).posts[post] >= 0) return true;
   }
-  await page.keyboard.up(key);
-  return ok;
+  return false;
 }
 
 try {
@@ -53,26 +69,41 @@ try {
   await page.evaluate(() => { window.BCMShipDamage.reset(); window.BCMHullDive.open(() => {}); });
   await page.waitForTimeout(1200);
   report.start = await look();
-  await page.keyboard.press("x");
+  await page.keyboard.press("x"); // leave the helm
   await page.waitForTimeout(400);
-  report.reachedShields = await walkTo("d", "shields");
-  await page.waitForTimeout(800);
+  report.walkedPastTheGun = (await look()).posts.gun < 0;
+  report.tookShields = await takePost("d", "shields");
+  await page.keyboard.down("d"); await page.waitForTimeout(300); await page.keyboard.up("d"); // cover the stern
+  await page.waitForTimeout(600);
   report.atShields = await look();
   await page.screenshot({ path: resolve(out, "01-shields.png") });
-  report.reachedGun = await walkTo("a", "gun");
+  await page.keyboard.press("x"); // leave the shields
+  await page.waitForTimeout(300);
+  report.tookGun = await takePost("a", "gun");
+  await page.keyboard.down("d"); await page.waitForTimeout(700); await page.keyboard.up("d"); // aim right
   await page.keyboard.press("Space");
-  await page.waitForTimeout(80);
+  await page.waitForTimeout(60);
   report.atGun = await look();
   await page.screenshot({ path: resolve(out, "02-gun.png") });
-  await page.evaluate(() => window.BCMHullDive.close && window.BCMHullDive.close());
+  // Back to the helm: the pilot's own shot (fire at the helm) goes straight ahead.
+  await page.keyboard.press("x"); // leave the gun
+  await page.waitForTimeout(300);
+  report.tookHelm = await takePost("a", "helm");
   await page.waitForTimeout(500);
-  report.after = await look();
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(60);
+  report.pilot = await look();
   report.checks = {
     helmAtStart: report.start.posts.helm === 0,
-    shieldsManned: report.reachedShields && report.atShields.shields > 0.9,
+    notTakenByWalking: report.walkedPastTheGun,
+    shieldsTaken: report.tookShields && report.atShields.shields > 0.9,
     bubbleOutside: report.atShields.bubble,
-    gunManned: report.reachedGun && report.atGun.gun > 0.9,
-    shotLeftTheShip: report.atGun.bolts > 0,
+    sternCovered: report.atShields.focus === 2,
+    gunTaken: report.tookGun,
+    aimedRight: report.atGun.aim.yaw > 0.3,
+    gunBoltTurned: report.atGun.gunBolt != null && report.atGun.gunBolt >= 15,
+    helmTaken: report.tookHelm,
+    pilotStraight: report.pilot.pilotBolt != null && report.pilot.pilotBolt <= 2,
   };
   report.status = Object.values(report.checks).every(Boolean) && !report.errors.length ? "PASS" : "FAIL";
 } catch (e) {

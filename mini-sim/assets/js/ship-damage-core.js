@@ -16,6 +16,9 @@
      BCMShipDamage.effects()                 what the damage does outside: thrust, shields, guns, radar, hull
      BCMShipDamage.setPosts({ helm, radar, gun, shields })  who stands at which post in the hold (crew index)
      BCMShipDamage.postPower(id)             how well a post works: manned, its system, its compartment (air, water)
+     BCMShipDamage.setShieldFocus(room) / setGunAim(yaw, pitch)  the shields crew's compartment, the gunner's aim
+     BCMShipDamage.setShip({ id, size, hp }) / maxHp() / hp()  the ship's own hit points (by its class, or given)
+     BCMShipDamage.setWalletToolkits(n) / toolkitsFromInventory(list) / available()  toolkits in the wallet, read only
      BCMShipDamage.cargo() / addToolkits(n, source)
      BCMShipDamage.save() / reset()
 */
@@ -52,7 +55,11 @@
   var CLOSE_TIME = 4;          // seconds at a breach to close it
   var WELD_RATE = 12;          // plate condition per second of welding
   var FIX_RATE = 15;           // system condition per second of repair
-  var PER_TOOLKIT = 50;        // system condition one toolkit pays for
+  var PER_TOOLKIT = 25;        // system condition one toolkit pays for (owner 30.11.2026: hull is 1 toolkit = 1 HP)
+  // The ship's hit points by its class (the published Star Atlas data gives classes and sizes, no hull numbers;
+  // mini-sim/SHIP_REPAIR.md). HP = these × the hull's condition. A ship with its own number (later: Galia) gives hp.
+  var CLASS_HP = { "xx-small": 60, "x-small": 100, small: 180, medium: 320, large: 560, capital: 1000, commander: 1800, titan: 3000 };
+  var TOOLKIT_MINT = "tooLsNYLiVqzg8o4m3L2Uetbn62mvMWRqkog6PQeYKL";
 
   function fresh() {
     return {
@@ -61,7 +68,7 @@
       parts: PARTS.map(function (p) {
         return { id: p.id, kind: p.kind, room: p.room, x: p.x, y: p.y, name: p.name, condition: 100, breach: 0, patched: false, work: 0, owed: 0 };
       }),
-      cargo: { toolkits: START_TOOLKITS, log: [] },
+      cargo: { toolkits: START_TOOLKITS, wallet: 0, walletSpent: 0, log: [] },
       hits: 0
     };
   }
@@ -78,7 +85,11 @@
         if (!own) return;
         own.condition = num(p.condition, 100); own.patched = !!p.patched; own.work = num(p.work, 0); own.owed = num(p.owed, 0);
       });
-      if (saved && saved.cargo) s.cargo.toolkits = Math.max(0, Math.floor(num(saved.cargo.toolkits, START_TOOLKITS)));
+      if (saved && saved.cargo) {
+        s.cargo.toolkits = Math.max(0, Math.floor(num(saved.cargo.toolkits, START_TOOLKITS)));
+        s.cargo.wallet = Math.max(0, Math.floor(num(saved.cargo.wallet, 0)));
+        s.cargo.walletSpent = Math.max(0, Math.floor(num(saved.cargo.walletSpent, 0)));
+      }
       s.hits = num(saved && saved.hits, 0);
       s.parts.forEach(settle);
       return s;
@@ -99,6 +110,9 @@
   // где щиты, они не работают"). A post is the place of its system in the hold.
   var POSTS = ["helm", "radar", "gun", "shields"];
   var posts = { helm: -1, radar: -1, gun: -1, shields: -1 };
+  var shieldFocus = 1;              // the compartment the shields crew covers most: 0 nose, 1 middle, 2 stern
+  var gunAim = { yaw: 0, pitch: 0 }; // the gunner's aim, -1..1 each (±60°)
+  var shipInfo = { id: "", name: "", size: "small", hp: 0 };
 
   var state = load();
   var dirty = false;
@@ -118,9 +132,10 @@
     var power = Math.max(0, num(h && h.power, 0));
     if (!power) return null;
     state.hits += 1;
-    // Manned shields take up to 60% of a hit (as well as the post works).
-    power *= 1 - 0.6 * postPower("shields");
     var room = z < -0.35 ? 0 : z > 0.35 ? 2 : 1;
+    // Manned shields (owner 30.11.2026: "в какую часть судна больше нужны щиты"): the compartment the shields crew
+    // covers loses 80% less, the others 30% less, as well as the post works.
+    power *= 1 - (room === shieldFocus ? 0.8 : 0.3) * postPower("shields");
     var side = h && (h.side === "high" || h.side === "low") ? h.side : (hash(state.hits * 31) < 0.5 ? "low" : "high");
     var plate = part(ROOMS[room].id + "-" + side);
     plate.condition = clamp(plate.condition - power * 2, 0, 100);
@@ -179,10 +194,31 @@
     return r.fire;
   }
 
+  /** Toolkits the crew can use: the game's own, plus the wallet's not yet used up in this game. */
+  function available() {
+    return state.cargo.toolkits + Math.max(0, state.cargo.wallet - state.cargo.walletSpent);
+  }
   function spend() {
-    if (state.cargo.toolkits < 1) return false;
-    state.cargo.toolkits -= 1;
+    if (state.cargo.toolkits >= 1) {
+      state.cargo.toolkits -= 1;
+    } else if (state.cargo.wallet - state.cargo.walletSpent >= 1) {
+      // Read only: the wallet is never touched; the game keeps its own tally of the wallet's toolkits it has used.
+      state.cargo.walletSpent += 1;
+    } else {
+      return false;
+    }
     state.cargo.log.push({ at: Date.now(), n: -1, source: "repair" });
+    return true;
+  }
+  /** HP of one plate's condition point: the ship's HP spread over six plates. */
+  function hpPerPoint() { return maxHp() / 100 / 6; }
+  /** Pays for hp of hull repair: one toolkit per whole HP, the fraction carried on the plate. */
+  function payHull(p, hp) {
+    p.owed += hp;
+    while (p.owed >= 0.999) {
+      if (!spend()) return false;
+      p.owed -= 1;
+    }
     return true;
   }
 
@@ -196,26 +232,31 @@
     if (!p || !dt) return null;
     dirty = true;
     if (p.kind === "plate") {
-      if (p.breach > 0 && (!p.patched || state.cargo.toolkits > 0)) {
+      var closeCost = Math.max(0, BREACH_AT + 1 - p.condition) * hpPerPoint();
+      var canClose = available() + 1e-9 >= closeCost - p.owed;
+      if (p.breach > 0 && (!p.patched || canClose)) {
         p.work = Math.min(1, p.work + dt / CLOSE_TIME);
         if (p.work >= 1) {
           p.work = 0;
-          if (spend()) { p.patched = false; p.condition = Math.max(p.condition, BREACH_AT + 1); }
+          if (canClose && payHull(p, closeCost)) { p.patched = false; p.condition = Math.max(p.condition, BREACH_AT + 1); }
           else { p.patched = true; p.condition = Math.max(p.condition, PATCH_TO); }
           settle(p);
         }
-        return { part: p.id, stage: state.cargo.toolkits > 0 || !p.patched ? "closing" : "patching", progress: p.work, condition: p.condition };
+        return { part: p.id, stage: canClose ? "closing" : "patching", progress: p.work, condition: p.condition };
       }
       if (p.patched) return { part: p.id, stage: "needs-toolkit", progress: 0, condition: p.condition };
       if (p.condition < 100) {
-        p.condition = Math.min(100, p.condition + WELD_RATE * dt);
+        if (available() < 1 && p.owed < 0.999) return { part: p.id, stage: "needs-toolkit", progress: p.condition / 100, condition: p.condition };
+        var step = Math.min(100 - p.condition, WELD_RATE * dt);
+        p.condition = Math.min(100, p.condition + step);
+        payHull(p, step * hpPerPoint());
         settle(p);
         return { part: p.id, stage: "welding", progress: p.condition / 100, condition: p.condition };
       }
       return { part: p.id, stage: "done", progress: 1, condition: 100 };
     }
     if (p.condition >= 100) return { part: p.id, stage: "done", progress: 1, condition: 100 };
-    if (state.cargo.toolkits < 1 && p.owed >= 0 && p.condition >= SYSTEM_BARE) {
+    if (available() < 1 && p.condition >= SYSTEM_BARE) {
       return { part: p.id, stage: "needs-toolkit", progress: p.condition / 100, condition: p.condition };
     }
     var gain = Math.min(100 - p.condition, FIX_RATE * dt);
@@ -254,6 +295,26 @@
     return clamp(p.condition / 100, 0, 1);
   }
 
+  function setShieldFocus(room) { shieldFocus = clamp(Math.round(num(room, 1)), 0, 2); return shieldFocus; }
+  function setGunAim(yaw, pitch) { gunAim.yaw = clamp(num(yaw, 0), -1, 1); gunAim.pitch = clamp(num(pitch, 0), -1, 1); return gunAim; }
+  function setShip(info) {
+    var size = String(info && info.size || "").toLowerCase().replace(/\s+/g, "-").replace(/^xxsmall$/, "xx-small").replace(/^xsmall$/, "x-small");
+    shipInfo = { id: String(info && info.id || ""), name: String(info && info.name || ""), size: CLASS_HP[size] ? size : "small", hp: Math.max(0, num(info && info.hp, 0)) };
+    return shipInfo;
+  }
+  function maxHp() { return shipInfo.hp > 0 ? shipInfo.hp : CLASS_HP[shipInfo.size] || CLASS_HP.small; }
+  function hp() { return maxHp() * effects().hull / 100; }
+  function toolkitsFromInventory(list) {
+    return (Array.isArray(list) ? list : []).reduce(function (n, item) {
+      return n + (item && String(item.mint) === TOOLKIT_MINT ? Math.max(0, Math.floor(num(item.amount, 0))) : 0);
+    }, 0);
+  }
+  function setWalletToolkits(n) {
+    state.cargo.wallet = Math.max(0, Math.floor(num(n, 0)));
+    save();
+    return available();
+  }
+
   function factor(id) { var p = part(id); return 0.35 + 0.65 * (p ? p.condition : 100) / 100; }
   function effects() {
     var plates = state.parts.filter(function (p) { return p.kind === "plate"; });
@@ -282,7 +343,7 @@
     saveClock = 0;
     dirty = false;
     try {
-      if (root.localStorage) root.localStorage.setItem(KEY, JSON.stringify({ version: 1, rooms: state.rooms, parts: state.parts, cargo: { toolkits: state.cargo.toolkits }, hits: state.hits }));
+      if (root.localStorage) root.localStorage.setItem(KEY, JSON.stringify({ version: 1, rooms: state.rooms, parts: state.parts, cargo: { toolkits: state.cargo.toolkits, wallet: state.cargo.wallet, walletSpent: state.cargo.walletSpent }, hits: state.hits }));
       return true;
     } catch (e) { return false; }
   }
@@ -301,6 +362,18 @@
     cargo: function () { return state.cargo; },
     addToolkits: addToolkits,
     setPosts: setPosts,
+    setShieldFocus: setShieldFocus,
+    shieldFocus: function () { return shieldFocus; },
+    setGunAim: setGunAim,
+    gunAim: function () { return { yaw: gunAim.yaw, pitch: gunAim.pitch }; },
+    setShip: setShip,
+    shipInfo: function () { return shipInfo; },
+    maxHp: maxHp,
+    hp: hp,
+    available: available,
+    toolkitsFromInventory: toolkitsFromInventory,
+    setWalletToolkits: setWalletToolkits,
+    TOOLKIT_MINT: TOOLKIT_MINT,
     postPower: postPower,
     posts: function () { return posts; },
     POSTS: POSTS,

@@ -1,0 +1,90 @@
+// Owner 30.11.2026: "отдельный пост на корабле для оружия, для управления и для щитов, чтобы персонажи внутри трюма
+// сами выбирали, кто будет управлять кораблём, а кто щиты или стрелять бегать; при том пилот корабля имеет простой
+// выстрел перед собой по прямой, а второй пилот, вставший за пушки, чтобы имел возможность управлять прицельно, куда
+// стрелять, или в какую часть судна больше нужны щиты; ещё toolkits считываются тоже с кошелька, и от количества
+// toolkits зависит хп: 1 toolkit = 1 hp корабля; запасы прочности кораблей … по разным кораблям свои".
+// Design: mini-sim/SHIP_REPAIR.md, "Посты, прицел, HP и toolkits из кошелька".
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const ROOT = new URL("../", import.meta.url);
+const read = (p) => readFileSync(new URL(p, ROOT), "utf8");
+const TOOLKIT = "tooLsNYLiVqzg8o4m3L2Uetbn62mvMWRqkog6PQeYKL";
+
+function core() {
+  const store = new Map();
+  const ctx = vm.createContext({ console, Math, Number, String, Array, Object, JSON, Map, Set, Promise,
+    localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) } });
+  ctx.window = ctx;
+  vm.runInContext(read("mini-sim/assets/js/ship-damage-core.js"), ctx);
+  const D = ctx.BCMShipDamage;
+  D.reset();
+  return D;
+}
+const lostIn = (D, room) => {
+  const id = ["nose", "hold", "stern"][room] + "-low";
+  const before = D.part(id).condition;
+  D.hit({ z: [-1, 0, 1][room], power: 30, side: "low" });
+  return before - D.part(id).condition;
+};
+
+test("the shields post covers the compartment its crew chose more than the rest", () => {
+  const D = core();
+  assert.equal(typeof D.setShieldFocus, "function", "the shields post cannot choose a compartment");
+  const bare = lostIn(D, 0);
+  D.reset();
+  D.setPosts({ shields: 1 });
+  D.setShieldFocus(0);
+  const nose = lostIn(D, 0);
+  const stern = lostIn(D, 2);
+  assert.ok(nose <= bare * 0.25, `the covered nose lost ${nose} of ${bare}`);
+  assert.ok(stern < bare && stern > nose * 2, `the uncovered stern lost ${stern}, the covered nose ${nose}`);
+});
+
+test("each ship has its own hit points by its class; repairing the hull costs one toolkit per hit point", () => {
+  const D = core();
+  assert.equal(typeof D.setShip, "function", "the ship has no hit points of its own");
+  D.setShip({ id: "x", size: "xx-small" });
+  assert.equal(D.maxHp(), 60);
+  D.setShip({ id: "t", size: "titan" });
+  assert.equal(D.maxHp(), 3000);
+  D.setShip({ id: "s", size: "small" });
+  assert.equal(D.maxHp(), 180);
+  D.part("hold-low").condition = 70; // 30% of one of six plates: 180 × 0.3 / 6 = 9 HP lost
+  assert.equal(Math.round(D.hp()), 171);
+  D.cargo().toolkits = 20;
+  for (let t = 0; t < 10; t += 0.1) D.repair("hold-low", 0.1);
+  assert.equal(D.part("hold-low").condition, 100);
+  assert.equal(D.cargo().toolkits, 11, `9 HP of welding cost ${20 - D.cargo().toolkits} toolkits`);
+});
+
+test("toolkits in the wallet count (read only): spent ones are kept in the game's own tally, never below zero", () => {
+  const D = core();
+  assert.equal(D.toolkitsFromInventory([{ mint: TOOLKIT, amount: 120 }, { mint: "other", amount: 5 }]), 120);
+  D.cargo().toolkits = 0;
+  D.setWalletToolkits(120);
+  assert.equal(D.available(), 120, "the wallet's toolkits are not available for repair");
+  D.setShip({ id: "s", size: "small" });
+  D.part("hold-low").condition = 40;
+  for (let t = 0; t < 10; t += 0.1) D.repair("hold-low", 0.1);
+  assert.equal(D.part("hold-low").condition, 100);
+  assert.equal(D.available(), 102, "welding 18 HP did not draw 18 of the wallet's toolkits");
+  assert.equal(D.cargo().walletSpent, 18);
+  D.setWalletToolkits(10); // the wallet holds fewer now than the game has used
+  assert.equal(D.available(), 0);
+  assert.match(read("mini-sim/assets/js/crew-wallet.js"), /setWalletToolkits\(/, "the wallet scan never reads the toolkits");
+  assert.doesNotMatch(read("mini-sim/assets/js/ship-damage-core.js"), /signTransaction|sendTransaction|signAndSend/, "the ship core touches the wallet");
+});
+
+test("posts are taken with X, not stood near; the gunner aims, the pilot fires straight ahead", () => {
+  const hold = read("mini-sim/assets/js/hull-dive.js");
+  assert.match(hold, /function takePost\(/, "the crew cannot take a post");
+  assert.doesNotMatch(hold, /Math\.abs\(player\.x - at\.x\) < 0\.6\)/, "a post is still manned by whoever walks past it");
+  assert.match(hold, /gunAim\.(yaw|pitch)/, "the gunner cannot aim");
+  assert.match(hold, /D\.setShieldFocus\(/, "the shields crew cannot choose a compartment");
+  const sim = read("mini-sim/assets/js/mini-sim.js");
+  assert.match(sim, /function pilotShot\(/, "the pilot has no shot of his own");
+  assert.match(sim, /detail\.aim/, "the gunner's shot ignores the aim");
+});

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Probe (IDEA-045, owner 30.11.2026: a proper damage and repair mechanic inside the ship, with toolkits): the ship
 // takes two hits on the nose (a breach in the low plate) and one in the middle; the hold opens; the first crew member
-// leaves the helm (X) and holds repair (F) at the breach. The breach must close for one toolkit and the plate be
+// leaves the helm (X) and holds repair (F) at the breach. The breach must close and the plate be welded, one toolkit
+// per HP (a whole plate of a small ship is 30 HP); the plate be
 // welded up; the nose must lose air while the breach is open; the page must load the ship core.
 //   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/hold-repair-probe.mjs node scripts/minisim-standalone-qa.mjs
 import { createRequire } from "node:module";
@@ -24,6 +25,7 @@ const state = () => page.evaluate(() => {
   const p = (id) => D.part(id);
   return {
     hull: Math.round(D.effects().hull),
+    maxHp: D.maxHp(),
     toolkits: D.cargo().toolkits,
     noseLow: { condition: Math.round(p("nose-low").condition), breach: +p("nose-low").breach.toFixed(2) },
     gun: Math.round(p("gun").condition),
@@ -42,6 +44,9 @@ try {
   await page.evaluate(() => {
     const D = window.BCMShipDamage;
     D.reset();
+    // 1 toolkit = 1 HP (owner 30.11.2026). The ship flown sets its class (Calico Evac by default); a whole plate is
+    // a sixth of its HP. 100 toolkits are enough for one plate of any ship up to medium.
+    D.cargo().toolkits = 100;
     D.hit({ z: -1, power: 50, side: "low" });
     D.hit({ z: -1, power: 50, side: "low" });
     D.hit({ z: 0, power: 30, side: "high" });
@@ -76,7 +81,7 @@ try {
     noseLosesAir: b.air[0] < a.air[0],
     closed: closedAt > 0,
     welded: weldedAt > 0,
-    spentOneToolkit: z.toolkits === a.toolkits - 1,
+    spentHpInToolkits: Math.abs((100 - z.toolkits) - z.maxHp / 6) <= 1.01, // a whole plate: a sixth of the ship's HP
   };
   report.status = Object.values(report.checks).every(Boolean) && !report.errors.length ? "PASS" : "FAIL";
 } catch (e) {

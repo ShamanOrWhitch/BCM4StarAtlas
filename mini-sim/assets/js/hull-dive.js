@@ -336,6 +336,46 @@
     // Crew 1 starts at the helm. Ownership can move to any Crew at the helm station.
     // X releases/reclaims it; the helm icon and gamepad LB use the same handoff.
     let helmOwner = 0;
+    // Owner 30.11.2026: "отдельный пост на корабле для оружия, для управления и для щитов, чтобы персонажи внутри
+    // трюма сами выбирали". A crew member takes a post with X at it and leaves it with X; while at a post the
+    // movement controls work the post: the gunner aims, the shields crew chooses the compartment to cover.
+    const postOwner = { radar: -1, gun: -1, shields: -1 };
+    const gunAim = { yaw: 0, pitch: 0 };
+    let shieldFocusLocal = 1;
+    const shieldEdge = [false, false];
+    const POST_NAMES = { radar: say("радар", "radar"), gun: say("орудие", "gun"), shields: say("щиты", "shields") };
+    const ROOM_NAMES = [say("нос", "nose"), say("середина", "middle"), say("корма", "stern")];
+    function postNear(player) {
+      const D = core();
+      if (!D || !player) return null;
+      return ["radar", "gun", "shields"].find((id) => Math.abs(player.x - D.part(id).x) < 0.8) || null;
+    }
+    function postOf(index) {
+      return Object.keys(postOwner).find((id) => postOwner[id] === index) || null;
+    }
+    /** X by a crew member: leave the post they hold, or take the free post they stand at. True when handled. */
+    function takePost(index) {
+      const held = postOf(index);
+      if (held) {
+        postOwner[held] = -1;
+        notifyStatus(say("Пост «", "Post ") + POST_NAMES[held] + say("» свободен.", " is free."), 1800);
+        return true;
+      }
+      if (index === helmOwner) return false;
+      const id = postNear(players[index]);
+      if (!id) return false;
+      if (postOwner[id] >= 0) {
+        notifyStatus(say("Этот пост уже занят.", "That post is taken."), 1600);
+        return true;
+      }
+      postOwner[id] = index;
+      notifyStatus(id === "gun"
+        ? say("Ты за орудием: стрелки или стик — прицел, выстрел — огонь. X — отойти.", "At the gun: arrows or stick aim, fire shoots. X leaves.")
+        : id === "shields"
+          ? say("Ты у щитов: влево и вправо — какой отсек прикрыть. X — отойти.", "At the shields: left and right choose the compartment to cover. X leaves.")
+          : say("Ты у радара: корабль видит на прыжок дальше. X — отойти.", "At the radar: the ship sees a jump further. X leaves."), 2600);
+      return true;
+    }
     let pilotMode = true;
     let helmToggleWasDown = [false, false];
     let enginePower = 0;
@@ -764,6 +804,11 @@
     }
 
     function fireWeapon(player) {
+      // The pilot at the helm fires straight ahead (owner 30.11.2026: "пилот корабля имеет простой выстрел перед собой по прямой").
+      if (players.indexOf(player) === helmOwner && typeof window.BCMiniSimPilotShot === "function") {
+        window.BCMiniSimPilotShot();
+        return;
+      }
       if (Math.abs(player.x) > 1.35) {
         notifyStatus(say("Орудие и боезапас — в центральном отсеке", "The gun and ammo rack are in the central compartment"), 1800);
         return;
@@ -778,12 +823,16 @@
         return;
       }
       // The gun post: the shot leaves the ship outside too, as strong as the gun system is (IDEA-032).
+      if (window.BCMShipDamage && postOf(players.indexOf(player)) !== "gun") {
+        notifyStatus(say("Займи орудие: подойди и нажми X", "Take the gun: go to it and press X"), 1800);
+        return;
+      }
       const gunPower = window.BCMShipDamage && window.BCMShipDamage.postPower ? window.BCMShipDamage.postPower("gun") : 1;
       if (gunPower <= 0.15) {
         notifyStatus(say("Орудие не стреляет: почини его (F у орудия) или дай воздух отсеку", "The gun is out: repair it (F at the gun) or get air into the compartment"), 2200);
         return;
       }
-      window.dispatchEvent(new CustomEvent("bcm:ship-gun", { detail: { power: gunPower } }));
+      window.dispatchEvent(new CustomEvent("bcm:ship-gun", { detail: { power: gunPower, aim: { yaw: gunAim.yaw, pitch: gunAim.pitch } } }));
       ammo -= 1;
       shotCooldown = 0.42;
       const geometry = new THREE.BufferGeometry().setFromPoints([
@@ -844,6 +893,10 @@
       const submergedCount = submergedRooms.filter(Boolean).length;
       const toggleRequester = inputs.findIndex((input, index) => input.helm && !helmToggleWasDown[index]);
       if (toggleRequester >= 0) helmTogglePending = true;
+      if (helmTogglePending && toggleRequester >= 0 && takePost(toggleRequester)) {
+        helmTogglePending = false;
+        helmToggleRequestedBy = -1;
+      }
       if (helmTogglePending) {
         let requestIndex = helmToggleRequestedBy >= 0 ? helmToggleRequestedBy : toggleRequester;
         const atHelm = (player) => !!player && Math.abs(player.x + 4.75) < 0.8;
@@ -873,7 +926,17 @@
         const input = inputs[index];
         const atHelm = Math.abs(player.x + 4.75) < 0.8;
         const usingHelm = index === helmOwner && atHelm;
-        if (usingHelm) {
+        const atPost = postOf(index);
+        if (atPost) {
+          if (atPost === "gun") {
+            gunAim.yaw = Math.max(-1, Math.min(1, gunAim.yaw + input.dx * dt * 1.2));
+            gunAim.pitch = Math.max(-1, Math.min(1, gunAim.pitch + input.dy * dt * 1.2));
+          } else if (atPost === "shields") {
+            const push = Math.abs(input.dx) > 0.5;
+            if (push && !shieldEdge[index]) shieldFocusLocal = Math.max(0, Math.min(2, shieldFocusLocal + (input.dx > 0 ? 1 : -1)));
+            shieldEdge[index] = push;
+          }
+        } else if (usingHelm) {
           enginePower = Math.max(0, Math.min(1, enginePower + input.dy * dt * 0.7));
           flightHeading = Math.max(-1, Math.min(1, flightHeading + input.dx * dt * 0.75));
           flightTime += dt * (0.25 + enginePower * 1.8);
@@ -940,20 +1003,19 @@
       });
       // Posts (IDEA-032): a crew member on the floor within reach of a post's place works it; the helm is the helm owner.
       if (D) {
-        const manned = { helm: helmOwner >= 0 ? helmOwner : -1 };
-        ["radar", "gun", "shields"].forEach((id) => {
-          const at = D.part(id);
-          const who = players.findIndex((player, index) => index !== helmOwner && !submergedRooms[index] && Math.abs(player.x - at.x) < 0.6);
-          manned[id] = who;
-        });
+        const manned = { helm: helmOwner >= 0 ? helmOwner : -1, radar: postOwner.radar, gun: postOwner.gun, shields: postOwner.shields };
         D.setPosts(manned);
+        D.setShieldFocus(shieldFocusLocal);
+        D.setGunAim(gunAim.yaw, gunAim.pitch);
         const postsEl = root.querySelector("[data-hull-posts]");
         if (postsEl) {
           const names = { helm: say("штурвал", "helm"), radar: say("радар", "radar"), gun: say("орудие", "gun"), shields: say("щиты", "shields") };
           postsEl.textContent = say("ПОСТЫ ", "POSTS ") + ["helm", "radar", "gun", "shields"].map((id) => {
             const p = D.postPower(id);
             return names[id] + " " + (manned[id] < 0 ? "—" : p <= 0 ? "✕" : Math.round(p * 100) + "%");
-          }).join(" · ");
+          }).join(" · ")
+            + (manned.shields >= 0 ? " · " + say("прикрыт ", "covered ") + ROOM_NAMES[shieldFocusLocal] : "")
+            + (manned.gun >= 0 ? " · " + say("прицел ", "aim ") + Math.round(gunAim.yaw * 60) + "° / " + Math.round(gunAim.pitch * 60) + "°" : "");
         }
       }
       const activeHelmInput = helmOwner >= 0 && Math.abs(players[helmOwner].x + 4.75) < 0.8 ? inputs[helmOwner] : null;
@@ -1031,7 +1093,9 @@
       }
       won = !broken.length;
       oxEl.textContent = "O2 " + Math.round(oxygen);
-      weldEl.textContent = "TOOLKITS " + kits + (fx ? " · " + say("КОРПУС ", "HULL ") + Math.round(fx.hull) + "%" : "");
+      const walletLeft = D ? Math.max(0, D.cargo().wallet - D.cargo().walletSpent) : 0;
+      weldEl.textContent = "TOOLKITS " + kits + (walletLeft ? " +" + walletLeft + say(" кошелёк", " wallet") : "")
+        + (fx ? " · HP " + Math.round(D.hp()) + "/" + Math.round(D.maxHp()) + " · " + say("КОРПУС ", "HULL ") + Math.round(fx.hull) + "%" : "");
       const activeReload = Math.max(reloadProgress[0], reloadProgress[1]);
       if (ammoEl) ammoEl.textContent = say("БОЕЗАПАС ", "AMMO ") + ammo + "/" + maxAmmo + (activeReload > 0 ? " · " + say("ЗАРЯДКА ", "RELOADING ") + Math.round(activeReload / 1.05 * 100) + "%" : "");
       const flightEl = root.querySelector("[data-hull-flight]");

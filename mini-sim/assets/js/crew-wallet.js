@@ -469,7 +469,27 @@
       server: true
     };
   }
+  /**
+   * Owner 30.11.2026: "toolkits считываются тоже с кошелька … 1 toolkit = 1 hp корабля". The scan already lists every
+   * token the wallet holds (read only, no signature); the Toolkit count goes to the ship's repair stock
+   * (ship-damage-core.js setWalletToolkits). Nothing is ever sent or signed.
+   */
+  function shareToolkits(scan) {
+    try {
+      const ship = window.BCMShipDamage;
+      if (scan && ship && typeof ship.setWalletToolkits === "function") {
+        scan.toolkits = ship.toolkitsFromInventory(scan.inventory);
+        ship.setWalletToolkits(scan.toolkits);
+      }
+    } catch (_) {}
+    return scan;
+  }
+
   async function scanWallet(owner) {
+    return shareToolkits(await scanWalletRaw(owner));
+  }
+
+  async function scanWalletRaw(owner) {
     const address = String(owner || "").trim();
     if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
       throw new Error("Нужен публичный ключ Solana. Подпись не требуется.");
