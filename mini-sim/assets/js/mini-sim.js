@@ -70,7 +70,7 @@
   const uiText = {
     ru: {
       play: "ИГРАТЬ",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.72",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.73",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Без кошелька можно начать на двухместном корабле. Выбери Crew по изображению; скан адреса не обязателен.",
@@ -91,7 +91,7 @@
     },
     en: {
       play: "PLAY",
-      title: "SPACE LABYRINTH — 0.16.72",
+      title: "SPACE LABYRINTH — 0.16.73",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "You can launch with the two-seat starter ship without a wallet. Choose Crew by their portraits; wallet scan is optional.",
@@ -3439,6 +3439,10 @@
       radius: Number(options.radius) || 20,
       preloadRadius: Number(options.preloadRadius) || 99,
       preloadWhenStarted: !!options.preloadWhenStarted,
+      // The panel's own picture (wall1.png etc.), put back when the video is unloaded (owner 30.11.2026: a black
+      // square on the screen after flying away).
+      fallbackMap: material.map,
+      fallbackColor: material.color.getHex(),
       loaded: false,
       ready: false,
       active: false,
@@ -3449,6 +3453,8 @@
     const reveal = () => {
       if (item.ready || item.error) return;
       item.ready = true;
+      // The picture may have loaded after the panel was made: remember the one shown now.
+      if (material.map !== texture) { item.fallbackMap = material.map; item.fallbackColor = material.color.getHex(); }
       material.map = texture;
       material.color.set(0xffffff);
       material.needsUpdate = true;
@@ -3501,6 +3507,10 @@
           item.el.load();
           item.loaded = false;
           item.ready = false;
+          // Without its video the panel shows its own picture again, not an empty (black) video.
+          item.material.map = item.fallbackMap || null;
+          item.material.color.setHex(item.fallbackColor != null ? item.fallbackColor : 0x46505b);
+          item.material.needsUpdate = true;
         }
       }
     });
@@ -7109,7 +7119,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.72") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.73") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

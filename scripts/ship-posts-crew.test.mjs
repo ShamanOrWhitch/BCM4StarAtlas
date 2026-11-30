@@ -104,3 +104,14 @@ test("one X for every station, zones that do not overlap, each labelled with who
   assert.doesNotMatch(hold, /leavingPilot\.x = Math\.min\(6, leavingPilot\.x \+ 1\.15\)/, "leaving the helm still pushes the pilot out of its zone");
   assert.match(hold, /stationMarks\[st\.id\] = \{ zone, label/, "the stations have no zone or label to see");
 });
+
+// Found by the hold probe (0.16.72): stepping off the helm keeps the pilot by the helm; F there kept mending the (now
+// whole) helm and never reached the breached nose plate next to it.
+test("repair at a spot takes the broken part within reach before a whole one, a breach first", () => {
+  const D = core();
+  D.part("nose-low").condition = 0;
+  D.ship().parts.forEach((p) => { if (p.kind === "plate") p.breach = p.condition < 35 ? (35 - p.condition) / 35 : 0; });
+  assert.equal(D.partAt(-4.75, -1.43).id, "nose-low", "by the whole helm, repair does not reach the breach");
+  D.part("nose-low").condition = 100; D.part("nose-low").breach = 0;
+  assert.equal(D.partAt(-4.75, -1.43).id, "helm", "with nothing broken, the nearest part is not taken");
+});

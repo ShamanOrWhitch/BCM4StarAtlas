@@ -581,7 +581,9 @@
       scene.background = new THREE.Color(0x07131c);
       const camera = new THREE.OrthographicCamera(-8, 8, 4.5, -4.5, 0.1, 20);
       camera.position.set(0, 0, 8);
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+      // Alpha: an opaque second WebGL canvas was drawn again, flipped, at the top right of the flight (owner
+      // 30.11.2026: "чёрный квадрат, закрывающий экран … при перелёте с открытым трюмом").
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setClearColor(0x07131c, 1);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       const resizeCabinView = () => {

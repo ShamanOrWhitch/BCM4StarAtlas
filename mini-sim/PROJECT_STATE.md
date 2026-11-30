@@ -1,3 +1,12 @@
+## Patch — Mini-Sim 0.16.73: no square over the flight with the hold open; repair takes the broken part (30 November 2026)
+
+- **Decision:** D-149, BUG-046, BUG-047.
+- **The hold's canvas:** composed with alpha, so the browser no longer draws it a second time, flipped, at the top right.
+- **Video panels:** an unloaded panel shows its own picture.
+- **Repair:** within reach it takes a broken part (a breach first) before a whole one.
+
+---
+
 ## Patch — Mini-Sim 0.16.72: one X for every post, zones on the floor, labels (30 November 2026)
 
 - **Decision:** D-148, lock #202.

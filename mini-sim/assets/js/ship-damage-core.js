@@ -268,12 +268,17 @@
 
   /** The part a crew member standing at (x, y) in the hold can work on: the nearest within reach. */
   function partAt(x, y) {
-    var best = null, bestD = 1.1;
+    // Within reach, a broken part comes before a whole one (a breach first), then the nearest: a crew member standing
+    // between the helm and a breached plate mends the breach, not the whole helm.
+    var best = null, bestScore = Infinity;
     state.parts.forEach(function (p) {
       var reachY = p.kind === "plate" ? 1.3 : 1.6;
       if (Math.abs(y - p.y) > reachY) return;
       var d = Math.abs(x - p.x);
-      if (d < bestD) { bestD = d; best = p; }
+      if (d >= 1.1) return;
+      var broken = p.breach > 0 || p.patched ? 0 : p.condition < 100 ? 1 : 2;
+      var score = broken * 10 + d;
+      if (score < bestScore) { bestScore = score; best = p; }
     });
     return best;
   }
