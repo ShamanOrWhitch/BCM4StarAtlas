@@ -14,6 +14,8 @@
      BCMShipDamage.repair(partId, dt)        a crew member at the part holding repair; spends toolkits
      BCMShipDamage.partAt(x, y)              the part a crew member at (x, y) in the hold can reach
      BCMShipDamage.effects()                 what the damage does outside: thrust, shields, guns, radar, hull
+     BCMShipDamage.setPosts({ helm, radar, gun, shields })  who stands at which post in the hold (crew index)
+     BCMShipDamage.postPower(id)             how well a post works: manned, its system, its compartment (air, water)
      BCMShipDamage.cargo() / addToolkits(n, source)
      BCMShipDamage.save() / reset()
 */
@@ -93,6 +95,11 @@
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   }
 
+  // Posts (IDEA-032, owner 26.11.2026: "вставать за радар … кто-то за пушками … за щитами, а если затопило тот сектор,
+  // где щиты, они не работают"). A post is the place of its system in the hold.
+  var POSTS = ["helm", "radar", "gun", "shields"];
+  var posts = { helm: -1, radar: -1, gun: -1, shields: -1 };
+
   var state = load();
   var dirty = false;
   var saveClock = 0;
@@ -111,6 +118,8 @@
     var power = Math.max(0, num(h && h.power, 0));
     if (!power) return null;
     state.hits += 1;
+    // Manned shields take up to 60% of a hit (as well as the post works).
+    power *= 1 - 0.6 * postPower("shields");
     var room = z < -0.35 ? 0 : z > 0.35 ? 2 : 1;
     var side = h && (h.side === "high" || h.side === "low") ? h.side : (hash(state.hits * 31) < 0.5 ? "low" : "high");
     var plate = part(ROOMS[room].id + "-" + side);
@@ -228,6 +237,23 @@
     return best;
   }
 
+  function setPosts(map) {
+    POSTS.forEach(function (id) {
+      var v = map && map[id];
+      posts[id] = v === undefined || v === null || v === false || Number(v) < 0 ? -1 : Math.floor(Number(v) || 0);
+    });
+    return posts;
+  }
+  /** 0..1: nobody at the post, a dead system, or its compartment without air or under water is 0. */
+  function postPower(id) {
+    if (!(id in posts) || posts[id] < 0) return 0;
+    var p = part(id);
+    if (!p) return 0;
+    var r = state.rooms[p.room];
+    if (r.air < 0.3 || r.water >= 0.5) return 0;
+    return clamp(p.condition / 100, 0, 1);
+  }
+
   function factor(id) { var p = part(id); return 0.35 + 0.65 * (p ? p.condition : 100) / 100; }
   function effects() {
     var plates = state.parts.filter(function (p) { return p.kind === "plate"; });
@@ -274,6 +300,10 @@
     effects: effects,
     cargo: function () { return state.cargo; },
     addToolkits: addToolkits,
+    setPosts: setPosts,
+    postPower: postPower,
+    posts: function () { return posts; },
+    POSTS: POSTS,
     save: save,
     reset: reset,
     ROOMS: ROOMS

@@ -1,3 +1,15 @@
+## Patch — Mini-Sim 0.16.70: posts in the hold (30 November 2026)
+
+- **Decision:** D-146, lock #201, IDEA-032 step 2.
+- **Posts:** a crew member at a post works that part of the ship outside, as well as its system and compartment allow.
+  - **Shields:** soften every hit from outside; a bubble shows round the ship.
+  - **Radar:** the sky shows neighbours three jumps out.
+  - **Gun:** the hold's shot leaves the ship's nose.
+- **A post is out:** when its system is broken, or its compartment has no air or is flooded.
+- **Tests:** `ship-posts.test.mjs`; browser probe `hold-posts-probe.mjs` (a CI step).
+
+---
+
 ## Patch — Mini-Sim 0.16.69: the ship's own damage and repair, with toolkits (30 November 2026)
 
 - **Decision:** D-145, lock #200, IDEA-045 step 1, design `mini-sim/SHIP_REPAIR.md`.

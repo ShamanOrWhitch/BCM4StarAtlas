@@ -1,0 +1,74 @@
+// Owner 26.11.2026 (IDEA-032): "вставать за радар — это вставать за сонар, а кто-то за пушками, и тогда управляет
+// вторым оружием, а может быть и за щитами, а если затопило тот сектор, где щиты, они не работают". 30.11.2026, after
+// the ship's damage core (IDEA-045): "Сначала посты в трюме". A crew member standing at a post in the hold works that
+// part of the ship outside, as well as its system and its compartment allow: shields soften hits from outside, the
+// radar sees a jump further, the gun fires out of the ship. A broken system, or a compartment without air or under
+// water, puts its post out.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const ROOT = new URL("../", import.meta.url);
+const read = (p) => readFileSync(new URL(p, ROOT), "utf8");
+
+function page(extra = []) {
+  const store = new Map();
+  const ctx = vm.createContext({ console, Math, Number, String, Array, Object, JSON, Map, Set, Promise, URLSearchParams,
+    localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) } });
+  ctx.window = ctx;
+  for (const f of ["mini-sim/assets/js/ship-damage-core.js", ...extra]) vm.runInContext(read(f), ctx);
+  return ctx;
+}
+const lost = (D, run) => {
+  D.reset();
+  run();
+  D.hit({ z: 0, power: 30, side: "low" });
+  return 100 - D.part("hold-low").condition;
+};
+
+test("a crew member at the shields softens hits from outside; nobody there, no shields", () => {
+  const D = page().BCMShipDamage;
+  assert.equal(typeof D.setPosts, "function", "the ship has no posts");
+  const bare = lost(D, () => D.setPosts({}));
+  const shielded = lost(D, () => D.setPosts({ shields: 0 }));
+  assert.ok(D.postPower("shields") > 0.9 || shielded < bare, "the shields post does nothing");
+  assert.ok(shielded <= bare * 0.6, `a hit took ${shielded} with the shields manned, ${bare} without`);
+});
+
+test("a broken shields system, or its compartment without air or under water, puts the post out", () => {
+  const D = page().BCMShipDamage;
+  D.reset();
+  D.setPosts({ shields: 0 });
+  const full = D.postPower("shields");
+  D.part("shields").condition = 20;
+  assert.ok(D.postPower("shields") < full * 0.6, "broken shields work as well as whole ones");
+  D.part("shields").condition = 100;
+  D.ship().rooms[1].water = 0.7;
+  assert.equal(D.postPower("shields"), 0, "the shields work in a flooded compartment");
+  D.ship().rooms[1].water = 0;
+  D.ship().rooms[1].air = 0.1;
+  assert.equal(D.postPower("shields"), 0, "the shields work in a compartment without air");
+});
+
+test("a crew member at the radar sees a jump further around the ship", () => {
+  const ctx = page(["mini-sim/assets/js/sage-map.js", "mini-sim/assets/js/sage-map-core.js", "mini-sim/assets/js/sector-look.js"]);
+  const D = ctx.BCMShipDamage, L = ctx.BCMSectorLook;
+  D.reset();
+  D.setPosts({});
+  const plain = L.neighboursOf(-42, 31); // Fable and Orbis stand three jumps east of here
+  D.setPosts({ radar: 0 });
+  const radar = L.neighboursOf(-42, 31);
+  assert.ok(Math.max(...radar.map((n) => n.ring)) === 3, "the radar post does not see three jumps out");
+  assert.ok(Math.max(...plain.map((n) => n.ring)) === 2, "without the radar the ship sees more than two jumps");
+  assert.ok(radar.length > plain.length);
+});
+
+test("the hold mans the posts from where the crew stands; the flight shows the shields and the gun's shots", () => {
+  const hold = read("mini-sim/assets/js/hull-dive.js");
+  assert.match(hold, /D\.setPosts\(/, "the hold never tells the ship who stands at which post");
+  assert.match(hold, /bcm:ship-gun/, "a shot from the hold's gun never leaves the ship");
+  const sim = read("mini-sim/assets/js/mini-sim.js");
+  assert.match(sim, /postPower\("shields"\)/, "the ship outside shows no shields");
+  assert.match(sim, /bcm:ship-gun/, "the ship outside never fires the hold's gun");
+});

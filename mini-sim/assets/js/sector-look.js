@@ -689,6 +689,11 @@
   // the markers ride a sphere of NEIGHBOUR_DISTANCE around the camera, like a sky.
   var NEIGHBOUR_DISTANCE = 330;
   var NEIGHBOUR_SPAN = 2;
+  /** Owner 26.11.2026 (IDEA-032): a crew member at the radar post sees a jump further (ship-damage-core postPower). */
+  function radarSpan() {
+    var D = root.BCMShipDamage;
+    return D && typeof D.postPower === "function" && D.postPower("radar") >= 0.5 ? NEIGHBOUR_SPAN + 1 : NEIGHBOUR_SPAN;
+  }
   var CSS_PLANET_LOOK = { oni: "akenat", mud: "pearce", ustur: "ioki" };
 
   /** What stands in the sectors around (x, y), from the Galia map (pure; tested in node). */
@@ -697,8 +702,9 @@
     var out = [];
     if (!core || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return out;
     x = Number(x); y = Number(y);
-    for (var dy = NEIGHBOUR_SPAN; dy >= -NEIGHBOUR_SPAN; dy -= 1) {
-      for (var dx = -NEIGHBOUR_SPAN; dx <= NEIGHBOUR_SPAN; dx += 1) {
+    var span = radarSpan();
+    for (var dy = span; dy >= -span; dy -= 1) {
+      for (var dx = -span; dx <= span; dx += 1) {
         if (!dx && !dy) continue;
         var cx = x + dx, cy = y + dy;
         var ring = Math.max(Math.abs(dx), Math.abs(dy));
@@ -792,6 +798,7 @@
     neighbours.group = group;
     neighbours.runtime = runtime;
     neighbours.at = [Number(x), Number(y)];
+    neighbours.span = radarSpan();
     followCamera();
     return group;
   }
@@ -815,6 +822,8 @@
   }
 
   function update(dt) {
+    // The radar post was manned or left: the sky shows the new reach.
+    if (neighbours.group && neighbours.at && neighbours.runtime && neighbours.span !== radarSpan()) showNeighbours(neighbours.runtime, neighbours.at[0], neighbours.at[1]);
     followCamera();
     if (!state.group || !state.look) return;
     if (state.planet) state.planet.rotation.y += state.look.planet.spin * dt;

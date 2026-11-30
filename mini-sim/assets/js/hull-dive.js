@@ -149,6 +149,7 @@
       '<span data-hull-ox style="font-variant-numeric:tabular-nums">O2 100</span>' +
       '<span data-hull-weld>TOOLKITS</span>' +
       '<span data-hull-hazards style="font-variant-numeric:tabular-nums"></span>' +
+      '<span data-hull-posts style="font-variant-numeric:tabular-nums"></span>' +
       '<span data-hull-ammo>6/6</span>' +
       '<span data-hull-flight>' + say("ТЯГА ", "THRUST ") + '0% · ' + say("КУРС ", "HEADING ") + '0°</span>' +
       '<span data-hull-crew></span>' +
@@ -183,6 +184,8 @@
     let viewResizeObserver = null;
 
     function finish() {
+      // Nobody stands at the posts once the crew leaves the hold.
+      if (window.BCMShipDamage && window.BCMShipDamage.setPosts) window.BCMShipDamage.setPosts({});
       if (closed) return;
       closed = true;
       // The caller decides whether the ship resumes mouse lock when the hold closes.
@@ -774,6 +777,13 @@
         notifyStatus(say("Цель уже уничтожена. Пополни боезапас для следующего астероида", "Target destroyed. Reload to engage the next asteroid"), 2200);
         return;
       }
+      // The gun post: the shot leaves the ship outside too, as strong as the gun system is (IDEA-032).
+      const gunPower = window.BCMShipDamage && window.BCMShipDamage.postPower ? window.BCMShipDamage.postPower("gun") : 1;
+      if (gunPower <= 0.15) {
+        notifyStatus(say("Орудие не стреляет: почини его (F у орудия) или дай воздух отсеку", "The gun is out: repair it (F at the gun) or get air into the compartment"), 2200);
+        return;
+      }
+      window.dispatchEvent(new CustomEvent("bcm:ship-gun", { detail: { power: gunPower } }));
       ammo -= 1;
       shotCooldown = 0.42;
       const geometry = new THREE.BufferGeometry().setFromPoints([
@@ -928,6 +938,24 @@
           player.sprite.position.set(player.x, player.y + 0.16, 0.82 + index * 0.015);
         }
       });
+      // Posts (IDEA-032): a crew member on the floor within reach of a post's place works it; the helm is the helm owner.
+      if (D) {
+        const manned = { helm: helmOwner >= 0 ? helmOwner : -1 };
+        ["radar", "gun", "shields"].forEach((id) => {
+          const at = D.part(id);
+          const who = players.findIndex((player, index) => index !== helmOwner && !submergedRooms[index] && Math.abs(player.x - at.x) < 0.6);
+          manned[id] = who;
+        });
+        D.setPosts(manned);
+        const postsEl = root.querySelector("[data-hull-posts]");
+        if (postsEl) {
+          const names = { helm: say("штурвал", "helm"), radar: say("радар", "radar"), gun: say("орудие", "gun"), shields: say("щиты", "shields") };
+          postsEl.textContent = say("ПОСТЫ ", "POSTS ") + ["helm", "radar", "gun", "shields"].map((id) => {
+            const p = D.postPower(id);
+            return names[id] + " " + (manned[id] < 0 ? "—" : p <= 0 ? "✕" : Math.round(p * 100) + "%");
+          }).join(" · ");
+        }
+      }
       const activeHelmInput = helmOwner >= 0 && Math.abs(players[helmOwner].x + 4.75) < 0.8 ? inputs[helmOwner] : null;
       window.BCMHullHelmState = {
         engaged: !!activeHelmInput,

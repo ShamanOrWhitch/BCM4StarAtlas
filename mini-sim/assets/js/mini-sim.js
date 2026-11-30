@@ -70,7 +70,7 @@
   const uiText = {
     ru: {
       play: "ИГРАТЬ",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.69",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.70",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Без кошелька можно начать на двухместном корабле. Выбери Crew по изображению; скан адреса не обязателен.",
@@ -91,7 +91,7 @@
     },
     en: {
       play: "PLAY",
-      title: "SPACE LABYRINTH — 0.16.69",
+      title: "SPACE LABYRINTH — 0.16.70",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "You can launch with the two-seat starter ship without a wallet. Choose Crew by their portraits; wallet scan is optional.",
@@ -5079,6 +5079,47 @@
     impact.strength = Math.max(impact.strength, Math.max(0.24, Math.min(0.62, force)));
   }
 
+  // Posts in the hold (IDEA-032): manned shields show as a bubble round the ship; the hold's gun fires out of its nose.
+  let shieldBubble = null;
+  const gunBolts = [];
+  window.addEventListener("bcm:ship-gun", (event) => {
+    if (!ship || !ship.position || !scene) return;
+    const power = Math.max(0.2, Math.min(1, Number(event.detail && event.detail.power) || 1));
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion);
+    const from = ship.position.clone().addScaledVector(forward, 3);
+    const to = from.clone().addScaledVector(forward, 220);
+    const bolt = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]),
+      new THREE.LineBasicMaterial({ color: 0x74efff, transparent: true, opacity: 0.4 + power * 0.6 }));
+    bolt.name = "ship-gun-bolt";
+    scene.add(bolt);
+    gunBolts.push({ mesh: bolt, life: 0.22 });
+  });
+  function updateShipPosts(dt) {
+    const D = window.BCMShipDamage;
+    const p = D && typeof D.postPower === "function" ? D.postPower("shields") : 0;
+    if (!shieldBubble && p > 0 && ship && ship.position) {
+      shieldBubble = new THREE.Mesh(new THREE.SphereGeometry(4.2, 24, 16),
+        new THREE.MeshBasicMaterial({ color: 0x66ccff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+      shieldBubble.name = "ship-shields";
+      scene.add(shieldBubble);
+    }
+    if (shieldBubble) {
+      shieldBubble.visible = p > 0;
+      shieldBubble.position.copy(ship.position);
+      shieldBubble.material.opacity = 0.05 + p * 0.13;
+    }
+    for (let i = gunBolts.length - 1; i >= 0; i -= 1) {
+      const b = gunBolts[i];
+      b.life -= dt;
+      b.mesh.material.opacity *= 0.82;
+      if (b.life > 0) continue;
+      scene.remove(b.mesh);
+      b.mesh.geometry.dispose();
+      b.mesh.material.dispose();
+      gunBolts.splice(i, 1);
+    }
+  }
+
   function updateCollisionImpact(dt) {
     if (impact.strength <= 0) return;
     impact.strength = Math.max(0, impact.strength - dt / 1.5);
@@ -5513,6 +5554,7 @@
     updateSpaceSatelliteVisibility();
     updateSpaceTraffic(dt);
     if (window.BCMSectorLook) window.BCMSectorLook.update(dt);
+    updateShipPosts(dt);
     updateGaliaContracts();
     updateCollisionImpact(dt);
 
@@ -7031,7 +7073,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.69") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.70") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
