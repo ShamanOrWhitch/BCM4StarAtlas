@@ -21,7 +21,8 @@ assert.match(php, /bcm-ui-layer-audit/);
 assert.match(flight, /showUnderlyingScene = !externalPause[\s\S]{0,180}bcm-hull-interior-active/);
 assert.match(hull, /let pilotMode = true/);
 assert.match(hull, /\.sort\(\(a, b\) => a\.index - b\.index\)/);
-assert.match(hull, /width:min\(450px,44vw\);height:min\(345px,40vh\)/);
+// 30.11.2026 (D-150): bigger, for the hold kits' pictures; still a corner inset.
+assert.match(hull, /width:min\(720px,58vw\);height:min\(500px,62vh\)/);
 assert.match(warp, /document\.body\.appendChild\(hullEnterButton\)/);
 assert.match(warp, /document\.body\.appendChild\(ringEnterButton\)/);
 assert.doesNotMatch(warp, /root\.appendChild\(hullEnterButton\)/);
