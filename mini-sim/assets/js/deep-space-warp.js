@@ -2552,8 +2552,8 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       state.sectorProgressed = true;
       closeOverlay(false);
       if (engine && typeof engine.teleport === "function") engine.teleport({ x: 0, y: 0, z: -140, yaw: 0 }, null);
-      // "asteroid": no planet, and the ONI CSS station hidden (owner: "меня преследует деталь из старой локации").
-      dressSector("asteroid", sector);
+      // The kind's own sky (sector-look.js "open-<kind>"): no planet, the ONI CSS home and station hidden (BUG-054/055).
+      dressSector("open-" + info.kind, sector);
       const runtime = engine && typeof engine.getRuntime === "function" ? engine.getRuntime() : null;
       const built = runtime ? space.build(runtime, info) : null;
       const status = root.querySelector(".bcm-mini-sim-status");

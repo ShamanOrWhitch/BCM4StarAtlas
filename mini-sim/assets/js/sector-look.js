@@ -170,7 +170,24 @@
 
   function lookFor(id) {
     if (Object.prototype.hasOwnProperty.call(LOOKS, id)) return LOOKS[id];
+    if (/^open-/.test(String(id))) return openLook(String(id).slice(5));
     return loreLook(id);
+  }
+
+  // An open sector (sector-space.js) wears its kind's own sky: the kind's nebula, light and stars from its palette
+  // (sector-kinds.js), no planet, no station, no landing. The "asteroid" look's grey nebula used to cover every kind.
+  var openLooks = {};
+  function openLook(kind) {
+    if (openLooks[kind]) return openLooks[kind];
+    var kinds = root.BCMSectorKinds && root.BCMSectorKinds.KINDS;
+    var k = kinds && Object.prototype.hasOwnProperty.call(kinds, kind) ? kinds[kind] : null;
+    if (!k || k.maze || !k.palette) return null;
+    var P = k.palette;
+    openLooks[kind] = {
+      id: "open-" + kind, title: k.title, planet: null, surface: null, ring: null, moons: [],
+      light: P.light, nebula: P.nebula, stars: P.stars, keepStation: false, suns: 0
+    };
+    return openLooks[kind];
   }
 
   // Small seeded random so a planet's surface is the same on every visit.

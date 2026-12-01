@@ -1,3 +1,23 @@
+## D-156 — Небо открытого сектора по его виду, не общий «астероид» (1 декабря 2026)
+
+**Status:** Mini-Sim `0.16.81`. WORK LOCK [#209](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/209). Продолжение D-152 и D-155.
+
+- **Слова владельца 01.12.2026:** «нет никакого замка другого агента, делай» — разрешение писать `deep-space-warp.js`.
+- **Проблема:**
+  - Warp одевал каждый открытый сектор видом `asteroid`;
+  - его серо-синяя туманность-сфера (900 м) лежала поверх неба вида сектора (`sector-space.js`), поэтому лёд, пыль, туманность и пустота выглядели одинаково.
+- **Решение:**
+  - `sector-look.js`: `lookFor("open-<kind>")` строит вид из палитры вида (`sector-kinds.js`) — его туманность, свет и звёзды; без планеты, станции и посадки. Неизвестный вид даёт `null`;
+  - `deep-space-warp.js` (`enterOpenSector`): `dressSector("open-" + info.kind, sector)` вместо `"asteroid"`;
+  - домашняя локация ONI CSS и станция прячутся, как в D-155 (`keepStation: false`).
+- **Проверки:**
+  - `scripts/open-sector-sky.test.mjs` 2/2, добавлен в CI. Красный до правки: «there is no sky look for the open kind "ice": it wears the asteroid's grey nebula» и «an open sector is still dressed as the asteroid»;
+  - регрессия 505/505;
+  - Edge: в секторах видов void, nebula, ice и dust домашней локации ONI нет, небо у каждого своё (nebula — фиолетовое, dust — бурое);
+  - проба `sector-space` PASS.
+
+---
+
 ## D-155 — Домашняя локация ONI CSS не видна в чужих секторах (1 декабря 2026)
 
 **Status:** Mini-Sim `0.16.79`. WORK LOCK [#208](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/208). BUG-055, продолжение D-152.

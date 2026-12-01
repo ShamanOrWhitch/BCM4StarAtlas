@@ -1,3 +1,11 @@
+## Patch — Mini-Sim 0.16.81: an open sector's sky is its own kind's (1 December 2026)
+
+- **Decision:** D-156, lock #209.
+- **Sky:** an open sector now wears a sector look made from its kind's palette — nebula, light and stars. The asteroid's grey nebula no longer covers ice, dust, nebula and void alike.
+- **Test:** `open-sector-sky.test.mjs`.
+
+---
+
 ## Patch — Mini-Sim 0.16.80: parked ships of ONI CSS hide the moment they load away from home (1 December 2026)
 
 - **Decision:** D-155, lock #208, BUG-055.
