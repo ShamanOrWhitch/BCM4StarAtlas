@@ -1,3 +1,12 @@
+## Patch — Mini-Sim 0.16.77: Orbis towers take hits; the captain's ships carry catalogue names (1 December 2026)
+
+- **Decision:** D-153, lock #206, BUG-056, IDEA-048.
+- **Hits:** a tower takes hits along its whole height, including the pirate gunship over it. A shot within 9° of the nose is laid on the target, and each hit shows the tower's strength.
+- **Ships:** the captain's ships are Opal Jetjet, Fimbul Packlite and Fimbul Mamba EX.
+- **Tests:** `orbis-combat.test.mjs` (in CI); Planet Lab Orbis.
+
+---
+
 ## Patch — Mini-Sim 0.16.76: open space sectors of their kind, pirates, no ONI station far away (1 December 2026)
 
 - **Decision:** D-152, lock #205, BUG-054.

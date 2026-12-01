@@ -49,14 +49,20 @@ function shipCore(): ShipCore {
 export type LootKind = "board" | "crate" | "barrel" | "backpack";
 export const LOOT_NAMES: Record<LootKind, string> = { board: "доски", crate: "ящик", barrel: "бочка", backpack: "рюкзак" };
 
-export const ORBIS = { radius: 140, homeRange: 14, pickRange: 4, pickClear: 5.5, towerRange: 48, boltSpeed: 46, boltLife: 1.3 };
+export const ORBIS = {
+  radius: 140, homeRange: 14, pickRange: 4, pickClear: 5.5, towerRange: 48, boltSpeed: 46, boltLife: 1.3,
+  // BUG-056: a tower is hit along its whole height — shaft, red crown and the pirate gunship over it (0…14 m),
+  // and the shot is laid on a target that stands within a narrow cone ahead of the nose, whatever the height.
+  towerTop: 14, towerRadius: 3.2, fortressTop: 14, fortressRadius: 7, aimCone: 9,
+};
 
 /** The ships the captain keeps by the home base. */
 /** The ships the captain keeps by the home base; model = a family of the ship catalogue (GLB). */
 export const FLEET = [
-  { id: "skiff", name: "Скиф", note: "быстрый, трюм на 4", speed: 1.3, hp: 4, cap: 4, fireEvery: 0.32, model: "jetjet", length: 6 },
-  { id: "barge", name: "Баржа", note: "медленная, крепкая, трюм на 8", speed: 0.85, hp: 8, cap: 8, fireEvery: 0.4, model: "packlite", length: 11 },
-  { id: "lancer", name: "Копьё", note: "боевой, частый огонь, трюм на 5", speed: 1.05, hp: 5, cap: 5, fireEvery: 0.16, model: "mamba", length: 9 },
+  // Owner 30.11.2026 (BUG-056): "не Копьё, а Mamba Ex, и все остальные … ближе к лору": catalogue names.
+  { id: "skiff", name: "Opal Jetjet", note: "быстрый, трюм на 4", speed: 1.3, hp: 4, cap: 4, fireEvery: 0.32, model: "jetjet", length: 6 },
+  { id: "barge", name: "Fimbul Packlite", note: "медленная, крепкая, трюм на 8", speed: 0.85, hp: 8, cap: 8, fireEvery: 0.4, model: "packlite", length: 11 },
+  { id: "lancer", name: "Fimbul Mamba EX", note: "боевой, частый огонь, трюм на 5", speed: 1.05, hp: 5, cap: 5, fireEvery: 0.16, model: "mamba-ex", length: 9 },
 ] as const;
 /** The pirates' gunship over each tower, from the ship catalogue. */
 export const PIRATE_MODEL = "maxhog";
@@ -108,6 +114,9 @@ export const VILLAGES = [
   { name: "Хутор Ржавый Ключ", n: sph(-0.05, 4.7), ask: "Пираты сидят в двух башнях на запад отсюда. Без них к нам не долетает ни один караван." },
 ];
 
+export const TOWER_HP = 4;
+export const FORTRESS_HP = 12;
+
 export type Drop = { kind: LootKind; at: Vec; taken: boolean };
 export type Tower = { n: Vec; at: Vec; hp: number; cool: number };
 export type Bolt = { at: Vec; vel: Vec; life: number; enemy: boolean };
@@ -132,8 +141,8 @@ export function createOrbis(seed = 1) {
     hold: [] as LootKind[],
     materials: { board: 0, crate: 0, barrel: 0, backpack: 0 } as Record<LootKind, number>,
     castle: 0,
-    towers: TOWERS.map((n) => ({ n, at: ground(n, 4), hp: 4, cool: 1 + rand() * 2 })) as Tower[],
-    fortress: { at: ground(FORTRESS, 6), hp: 12, open: false },
+    towers: TOWERS.map((n) => ({ n, at: ground(n, 4), hp: TOWER_HP, cool: 1 + rand() * 2 })) as Tower[],
+    fortress: { at: ground(FORTRESS, 6), hp: FORTRESS_HP, open: false },
     drops: [] as Drop[],
     bolts: [] as Bolt[],
     fireCool: 0,
@@ -162,6 +171,50 @@ export function createOrbis(seed = 1) {
 
   const shieldUp = () => state.towers.some((t) => t.hp > 0);
 
+  /** A column standing on the ground at n: how far p is from it, and how high over its foot. */
+  function column(p: Vec, n: Vec) {
+    const u = norm(n);
+    const along = p.x * u.x + p.y * u.y + p.z * u.z;
+    const foot = ORBIS.radius + orbisHeight(u);
+    const side = Math.hypot(p.x - u.x * along, p.y - u.y * along, p.z - u.z * along);
+    return { side, over: along - foot };
+  }
+  const towerHit = (p: Vec, t: Tower) => {
+    const c = column(p, t.n);
+    return c.side < ORBIS.towerRadius && c.over > -1 && c.over < ORBIS.towerTop;
+  };
+  const fortressHit = (p: Vec) => {
+    const c = column(p, FORTRESS);
+    return c.side < ORBIS.fortressRadius && c.over > -1 && c.over < ORBIS.fortressTop;
+  };
+
+  /**
+   * The shot's line: straight from the nose, unless a standing tower (or the open fortress) is within the
+   * bolt's reach and within a narrow cone of the nose over the ground — then laid on its middle. A hover ship
+   * cannot pitch, and the hills put the towers above or below its line (BUG-056: "башня не пробиваемая").
+   */
+  function aimFrom(ship: Ship): Vec {
+    const f = ship.forward;
+    const reach = ORBIS.boltSpeed * ORBIS.boltLife;
+    const cone = Math.cos((ORBIS.aimCone * Math.PI) / 180);
+    const up = ship.up;
+    let best: { d: number; at: Vec } | null = null;
+    const consider = (at: Vec) => {
+      const to = { x: at.x - ship.position.x, y: at.y - ship.position.y, z: at.z - ship.position.z };
+      const d = Math.hypot(to.x, to.y, to.z);
+      if (d > reach || d < 1) return;
+      const h = to.x * up.x + to.y * up.y + to.z * up.z;
+      const flat = norm({ x: to.x - up.x * h, y: to.y - up.y * h, z: to.z - up.z * h });
+      if (flat.x * f.x + flat.y * f.y + flat.z * f.z < cone) return;
+      if (!best || d < best.d) best = { d, at };
+    };
+    for (const t of state.towers) if (t.hp > 0) consider(ground(t.n, 7));
+    if (!state.fortress.open) consider(ground(FORTRESS, 7));
+    const target = best as { d: number; at: Vec } | null;
+    if (!target) return f;
+    return norm({ x: target.at.x - ship.position.x, y: target.at.y - ship.position.y, z: target.at.z - ship.position.z });
+  }
+
   function spill(at: Vec, count: number) {
     const kinds: LootKind[] = ["board", "crate", "barrel", "backpack"];
     const n0 = norm(at);
@@ -189,7 +242,7 @@ export function createOrbis(seed = 1) {
     state.fireCool = Math.max(0, state.fireCool - d);
     if (intent.fire && state.fireCool === 0) {
       state.fireCool = make.fireEvery;
-      const f = ship.forward;
+      const f = aimFrom(ship);
       state.bolts.push({
         at: { x: ship.position.x + f.x * 2, y: ship.position.y + f.y * 2, z: ship.position.z + f.z * 2 },
         vel: { x: f.x * ORBIS.boltSpeed, y: f.y * ORBIS.boltSpeed, z: f.z * ORBIS.boltSpeed },
@@ -209,40 +262,44 @@ export function createOrbis(seed = 1) {
       }
     }
 
-    // Bolts fly and hit.
+    // Bolts fly and hit. A bolt flies up to 4.6 m a frame: its path is tested in short steps, so it
+    // cannot pass through a tower between two frames.
     for (const b of state.bolts) {
-      b.at = { x: b.at.x + b.vel.x * d, y: b.at.y + b.vel.y * d, z: b.at.z + b.vel.z * d };
-      b.life -= d;
-      if (b.life <= 0) continue;
-      if (b.enemy) {
-        if (dist(b.at, ship.position) < 2.2) {
-          b.life = 0;
-          state.hp -= 1;
-          if (state.hp <= 0) return shotDown();
-          say("Попадание! Корпус " + state.hp + "/" + make.hp, 2);
+      const parts = Math.max(1, Math.ceil((Math.hypot(b.vel.x, b.vel.y, b.vel.z) * d) / 1.2));
+      for (let k = 0; k < parts && b.life > 0; k += 1) {
+        const dd = d / parts;
+        b.at = { x: b.at.x + b.vel.x * dd, y: b.at.y + b.vel.y * dd, z: b.at.z + b.vel.z * dd };
+        b.life -= dd;
+        if (b.life <= 0) break;
+        if (b.enemy) {
+          if (dist(b.at, ship.position) < 2.2) {
+            b.life = 0;
+            state.hp -= 1;
+            if (state.hp <= 0) return shotDown();
+            say("Попадание! Корпус " + state.hp + "/" + make.hp, 2);
+          }
+          continue;
         }
-        continue;
-      }
-      for (const t of state.towers) {
-        if (t.hp > 0 && dist(b.at, t.at) < 4) {
+        for (const t of state.towers) {
+          if (b.life <= 0 || t.hp <= 0 || !towerHit(b.at, t)) continue;
           b.life = 0;
           t.hp -= 1;
           if (t.hp <= 0) {
             spill(t.at, 4);
             const left = state.towers.filter((x) => x.hp > 0).length;
             say(left ? `Башня пала! Добыча на земле. Башен осталось: ${left}.` : "Последняя башня пала — щит крепости погас!", 4);
-          }
+          } else say(`Попадание по башне! Прочность башни ${t.hp}/${TOWER_HP}.`, 2);
         }
-      }
-      if (b.life > 0 && !state.fortress.open && dist(b.at, state.fortress.at) < 7) {
-        b.life = 0;
-        if (shieldUp()) say("Щит крепости держит, пока стоит хоть одна башня.", 2);
-        else {
-          state.fortress.hp -= 1;
-          if (state.fortress.hp <= 0) {
-            state.fortress.open = true;
-            spill(state.fortress.at, 8);
-            say("Крепость пала! Много добычи. Вход в недра открыт — это следующий рейс.", 5);
+        if (b.life > 0 && !state.fortress.open && fortressHit(b.at)) {
+          b.life = 0;
+          if (shieldUp()) say("Щит крепости держит, пока стоит хоть одна башня.", 2);
+          else {
+            state.fortress.hp -= 1;
+            if (state.fortress.hp <= 0) {
+              state.fortress.open = true;
+              spill(state.fortress.at, 8);
+              say("Крепость пала! Много добычи. Вход в недра открыт — это следующий рейс.", 5);
+            } else say(`Попадание по крепости! Прочность ${state.fortress.hp}/${FORTRESS_HP}.`, 2);
           }
         }
       }
