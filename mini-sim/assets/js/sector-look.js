@@ -480,6 +480,7 @@
     }
     state.hidden.forEach(function (obj) { obj.visible = true; obj.userData.bcmSectorHidden = false; });
     state.hidden = [];
+    state.shell = null;
     // The ONI landing screen goes back where it stood.
     if (state.gate) {
       state.gate.mesh.position.copy(state.gate.home);
@@ -635,6 +636,9 @@
     shell.name = "sector-nebula-" + id;
     shell.renderOrder = -10;
     group.add(shell);
+    // A sky, not a place: it rides with the camera (update), so the camera's far plane never cuts its edge. It shows
+    // where the camera sees past 900 m (open sectors, sector-space.js); elsewhere it stays beyond the 400 m view.
+    state.shell = shell;
 
     // The sector's own star base, planned from its seed in its faction's style (star-base.js).
     if (look.base && root.BCMStarBase) {
@@ -863,6 +867,9 @@
     if (neighbours.group && neighbours.at && neighbours.runtime && neighbours.span !== radarSpan()) showNeighbours(neighbours.runtime, neighbours.at[0], neighbours.at[1]);
     followCamera();
     if (!state.group || !state.look) return;
+    if (state.shell && state.runtime && state.runtime.camera && state.runtime.THREE) {
+      state.shell.position.copy(state.runtime.camera.getWorldPosition(state.shellAt || (state.shellAt = new state.runtime.THREE.Vector3())));
+    }
     if (state.planet) state.planet.rotation.y += state.look.planet.spin * dt;
     state.moons.forEach(function (moon) {
       var o = moon.userData.orbit;

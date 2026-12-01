@@ -118,15 +118,44 @@
     obj.scale.multiplyScalar(size / max);
   }
   function tinted(THREE, obj, hex) {
-    if (!hex) return;
-    var c = new THREE.Color(hex);
+    var c = hex ? new THREE.Color(hex) : null;
     obj.traverse(function (m) {
       if (!m.isMesh || !m.material) return;
+      // Its own copy: a rock fades on its own (owner 01.12.2026: "астероиды при смещении обзора исчезают и появляются").
       m.material = m.material.clone();
+      m.userData.own = true;
+      if (!c) return;
       // The kind's own colour (ice is pale, dust brown): mostly the tint, a little of the model's own shading.
       if (m.material.color) m.material.color.lerp(c, 0.75);
       if (m.material.emissive) { m.material.emissive.copy(c).multiplyScalar(0.12); }
     });
+  }
+
+  // Owner 01.12.2026 (live): "Астероиды при смещении обзора исчезают и появляются … некоторые астероиды появляются прям
+  // перед носом". The flight camera sees 400 m and the field is ~1.5 km: a rock was cut by the flat far plane (the corners
+  // of the view reach farther, so turning made it blink) and a big one jumped out whole; a loaded GLB appeared at once.
+  // In an open sector the camera sees VIEW_FAR; a rock fades in between FADE_FROM and FADE_TO by the distance of its far
+  // side, and over BIRTH seconds once loaded, so nothing ever meets the far plane or pops.
+  var VIEW_FAR = 1100, FADE_FROM = 760, FADE_TO = 1040, BIRTH = 0.8;
+  function smooth(a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+  function setFade(f, value) {
+    if (Math.abs(value - f.shown) < 0.01 && !(value === 0 && f.shown !== 0) && !(value === 1 && f.shown !== 1)) return;
+    f.shown = value;
+    f.obj.visible = value > 0.01;
+    var solid = value >= 0.995;
+    f.obj.traverse(function (m) {
+      if (!m.isMesh || !m.material) return;
+      m.material.transparent = !solid;
+      m.material.opacity = solid ? 1 : value;
+      m.material.depthWrite = solid;
+    });
+  }
+  function addFade(THREE, obj) {
+    if (!live) return;
+    var box = new THREE.Box3().setFromObject(obj);
+    var f = { obj: obj, r: box.isEmpty() ? 0 : box.getSize(new THREE.Vector3()).length() / 2, age: 0, shown: -1, at: null };
+    live.fades.push(f);
+    setFade(f, 0);
   }
   function skyTexture(THREE, top, bottom) {
     var cv = root.document.createElement("canvas");
@@ -145,6 +174,8 @@
       scene.remove(live.group);
       if (live.prev) { scene.background = live.prev.background; scene.fog = live.prev.fog; }
     }
+    var cam = live.runtime && live.runtime.camera;
+    if (cam && live.prev && live.prev.far) { cam.far = live.prev.far; cam.updateProjectionMatrix(); }
     live.group.traverse(function (o) {
       if (o.geometry && o.userData.own) o.geometry.dispose();
       if (o.material && o.userData.own) o.material.dispose();
@@ -162,7 +193,10 @@
     group.name = "sector-space";
     group.userData.kind = info.kind;
     scene.add(group);
-    live = { group: group, info: info, plan: plan, rocks: [], pirates: [], bolts: [], runtime: runtime, prev: { background: scene.background, fog: scene.fog }, hitCd: 0 };
+    var cam = runtime.camera;
+    live = { group: group, info: info, plan: plan, rocks: [], pirates: [], bolts: [], fades: [], runtime: runtime,
+      prev: { background: scene.background, fog: scene.fog, far: cam ? cam.far : 0 }, hitCd: 0 };
+    if (cam && cam.far < VIEW_FAR) { cam.far = VIEW_FAR; cam.updateProjectionMatrix(); }
     var P = info.palette || {};
     if (P.sky) scene.background = skyTexture(THREE, P.sky[0], P.sky[1]);
     scene.fog = P.fog && P.fog[1] > 0 ? new THREE.Fog(P.nebula || "#000000", P.fog[0], P.fog[1]) : null;
@@ -185,6 +219,7 @@
         o.name = "sector-rock";
         group.add(o);
         slot.obj = o;
+        addFade(THREE, o);
       });
     });
     plan.features.forEach(function (f) {
@@ -202,6 +237,7 @@
           fit(THREE, o, f.size);
           tinted(THREE, o, "#3a3634");
           holder.add(o);
+          addFade(THREE, holder);
         });
         mine.rocks.push({ x: f.x, y: f.y, z: f.z, r: f.size * 0.35, obj: holder, spin: 0 });
         return;
@@ -210,9 +246,11 @@
         if (!src || live !== mine) return;
         var o = src.clone(true);
         fit(THREE, o, f.size);
+        tinted(THREE, o, null);
         o.position.set(f.x, f.y, f.z);
         o.name = "sector-" + f.kind;
         group.add(o);
+        addFade(THREE, o);
       });
       if (f.kind === "giant") mine.rocks.push({ x: f.x, y: f.y, z: f.z, r: f.size * 0.45, obj: null, spin: 0 });
     });
@@ -260,6 +298,14 @@
     if (!ship || !ship.position) return;
     var D = root.BCMShipDamage;
     live.hitCd = Math.max(0, live.hitCd - dt);
+    // Distance and age fade (VIEW_FAR): measured from the camera, by the far side of each thing.
+    var eye = rt.camera ? rt.camera.getWorldPosition(new THREE.Vector3()) : ship.position;
+    live.fades.forEach(function (f) {
+      f.age += dt;
+      var p = f.obj.getWorldPosition(f.at || (f.at = new THREE.Vector3()));
+      var far = p.distanceTo(eye) + f.r;
+      setFade(f, (1 - smooth(FADE_FROM, FADE_TO, far)) * smooth(0, BIRTH, f.age));
+    });
     // Rocks turn slowly; the ship bumps off them and the hit costs the ship (by speed).
     live.rocks.forEach(function (r) {
       if (r.obj && r.spin) r.obj.rotation.y += r.spin * dt;

@@ -26,6 +26,7 @@ async function gate() {
     "getSpaceZone",
     "spaceSatellite",
     "simPlace",
+    "openSector",
     `return (${m[1]});`
   );
 }
@@ -109,4 +110,15 @@ test("scene: in first space the field stays exactly where the owner confirmed it
   tick();
   const o = manager.snapshot().odometer.origin;
   assert.deepEqual([o.x, o.y, o.z], [onicss.x, onicss.y, onicss.z]);
+});
+
+// Owner 01.12.2026: "при движении камеры вниз вверх некоторые (маленькие камни кучей) астероиды неестественно идут
+// вместе с камерой". An open sector (sector-space.js) has its own rocks: the tube, which rebuilds itself around the
+// ship, is off there in exterior flight and at the asteroid place alike. Browser proof: scripts/space-rocks-shots-probe.mjs.
+test("gate: the rock tube is off in an open sector of its own kind", async () => {
+  const active = await gate();
+  const ship = { position: { z: -140 } };
+  assert.equal(!!active(true, true, ship, getSpaceZone, station, null, false), true, "first space lost its field");
+  assert.equal(!!active(true, true, ship, getSpaceZone, station, null, true), false, "the tube runs in an open sector in exterior flight");
+  assert.equal(!!active(true, false, ship, getSpaceZone, station, { id: "asteroid" }, true), false, "the tube runs in an open sector at the asteroid place");
 });

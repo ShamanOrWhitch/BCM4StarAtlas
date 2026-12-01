@@ -1,3 +1,12 @@
+## Patch — Mini-Sim 0.16.82: open space rocks fade in, no Warp tube there, the shot leaves the nose (1 December 2026)
+
+- **Decision:** D-157, lock #210, BUG-057.
+- **Rocks:** the open sector sees 1100 m; rocks fade in at the far edge and after loading, so they no longer blink or pop.
+- **Warp tube:** the old tube, which dragged clusters along with the camera, is off in open sectors.
+- **Shot:** the pilot's shot is a tracer from the hull's nose to the crosshair.
+
+---
+
 ## Patch — Mini-Sim 0.16.81: an open sector's sky is its own kind's (1 December 2026)
 
 - **Decision:** D-156, lock #209.

@@ -70,7 +70,7 @@
   const uiText = {
     ru: {
       play: "ИГРАТЬ",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.81",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.82",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Без кошелька можно начать на двухместном корабле. Выбери Crew по изображению; скан адреса не обязателен.",
@@ -91,7 +91,7 @@
     },
     en: {
       play: "PLAY",
-      title: "SPACE LABYRINTH — 0.16.81",
+      title: "SPACE LABYRINTH — 0.16.82",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "You can launch with the two-seat starter ship without a wallet. Choose Crew by their portraits; wallet scan is optional.",
@@ -5118,19 +5118,56 @@
   let shieldBubble = null;
   const gunBolts = [];
   /** A bolt out of the ship: straight ahead, or turned by an aim of -1..1 (±60° across and up). */
+  // The hull's nose in the world: the front of the flown hull (ship.visual), at its middle height. Measured once per hull,
+  // in its own frame, so a turned ship keeps its muzzle.
+  function shipMuzzle() {
+    const rig = ship && ship.visual;
+    if (!rig || !rig.children || !rig.children.length) return null;
+    if (!rig.userData.bcmMuzzle) {
+      rig.updateMatrixWorld(true);
+      const inv = new THREE.Matrix4().copy(rig.matrixWorld).invert();
+      const box = new THREE.Box3();
+      rig.traverse((m) => {
+        if (!m.isMesh || !m.geometry) return;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        box.union(m.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)));
+      });
+      if (box.isEmpty()) return null;
+      rig.userData.bcmMuzzle = new THREE.Vector3((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, box.min.z);
+    }
+    return rig.localToWorld(rig.userData.bcmMuzzle.clone());
+  }
+
   function shipBolt(aim, power, color, name) {
     if (!ship || !ship.position || !scene) return null;
     const dir = new THREE.Vector3(0, 0, -1);
     const yaw = Math.max(-1, Math.min(1, Number(aim && aim.yaw) || 0)) * (Math.PI / 3);
     const pitch = Math.max(-1, Math.min(1, Number(aim && aim.pitch) || 0)) * (Math.PI / 3);
     dir.applyEuler(new THREE.Euler(pitch, -yaw, 0, "YXZ")).applyQuaternion(ship.quaternion);
+    // The aim line runs from the eye (the camera sits in the cockpit); the hit is counted along it (sector-space.js).
     const from = ship.position.clone().addScaledVector(dir, 3);
-    const to = from.clone().addScaledVector(dir, 220);
-    const bolt = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]),
-      new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.4 + Math.max(0.2, Math.min(1, power)) * 0.6 }));
-    bolt.name = name;
-    scene.add(bolt);
-    gunBolts.push({ mesh: bolt, life: 0.22 });
+    // Owner 01.12.2026 (live): "выстрелы отдельно от корабля происходят где-то вдалеке". A line from the eye straight
+    // ahead is a dot at the crosshair. The shot now leaves the hull's nose, below the eye, and flies as a tracer to the
+    // point the crosshair shows 180 m out.
+    const muzzle = shipMuzzle() || from.clone();
+    const aimAt = ship.position.clone().addScaledVector(dir, 180);
+    const way = aimAt.clone().sub(muzzle).normalize();
+    const tracer = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 14, 6, 1, true),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55 + Math.max(0.2, Math.min(1, power)) * 0.45,
+        blending: THREE.AdditiveBlending, depthWrite: false }));
+    tracer.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way);
+    tracer.position.copy(muzzle).addScaledVector(way, 7);
+    tracer.name = name;
+    scene.add(tracer);
+    gunBolts.push({ mesh: tracer, life: 1.2, vel: way.clone().multiplyScalar(170) });
+    // A flash at the nose: the player sees which ship fired.
+    const flash = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    flash.position.copy(muzzle);
+    flash.name = name + "-flash";
+    scene.add(flash);
+    gunBolts.push({ mesh: flash, life: 0.1 });
+    const bolt = tracer;
     // Whoever is out there (sector-space.js pirates) learns of the shot.
     window.dispatchEvent(new CustomEvent("bcm:ship-shot", { detail: { from: { x: from.x, y: from.y, z: from.z }, dir: { x: dir.x, y: dir.y, z: dir.z }, power } }));
     return bolt;
@@ -5177,7 +5214,8 @@
     for (let i = gunBolts.length - 1; i >= 0; i -= 1) {
       const b = gunBolts[i];
       b.life -= dt;
-      b.mesh.material.opacity *= 0.82;
+      if (b.vel) b.mesh.position.addScaledVector(b.vel, dt);
+      else b.mesh.material.opacity *= 0.82;
       if (b.life > 0) continue;
       scene.remove(b.mesh);
       b.mesh.geometry.dispose();
@@ -5779,12 +5817,15 @@
     if (typeof window.BCMWarpSectorSceneFrame === "function") {
       try {
         const positionBeforeSectorCollision = ship.position.clone();
+        // Owner 01.12.2026: "маленькие камни кучей … неестественно идут вместе с камерой". The tube rebuilds itself
+        // around the ship once it leaves its 48 m radius; an open sector (sector-space.js) has its own rocks.
+        const openSector = !!(window.BCMSectorSpace && window.BCMSectorSpace.current());
         const sectorFrameResult = window.BCMWarpSectorSceneFrame({
           dt,
           running,
           // BUG-004: rocks in open space. Arrival at the asteroid does not set
           // exteriorFlight (the maze is not a room exit), so the place owns it too.
-          active: !!(running && ship.position && (exteriorFlight || (simPlace && simPlace.id === "asteroid"))),
+          active: !!(running && ship.position && (exteriorFlight || (simPlace && simPlace.id === "asteroid")) && !openSector),
           paused: externalPause || settings.open,
           scene, camera, ship, THREE: window.THREE, root, renderer,
           originMesh: spaceSatellite.stationMesh,
@@ -7143,7 +7184,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.81") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.82") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
