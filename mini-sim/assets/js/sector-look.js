@@ -675,8 +675,28 @@
           state.hidden.push(obj);
         }
       });
+      hideOniHome(runtime.scene);
     }
     return group;
+  }
+
+  // BUG-055 (owner 30.11.2026: "есть визуальные баги в соседних системах"): ONI CSS's own place — the start rooms and
+  // their doors, the station shell, the video panels, the parked yard (mini-sim.js marks them bcmOniHome) — stands
+  // around the origin, where every Warp arrival puts the ship. Outside ONI CSS it is not in this sky. The parked yard
+  // keeps loading after the arrival, so update() looks again now and then. The scene's roots and the children of an
+  // unmarked root are enough: that is where the marks are.
+  function hideOniHome(scene) {
+    if (!scene) return;
+    var hide = function (obj) {
+      if (!obj.userData || !obj.userData.bcmOniHome || obj.userData.bcmSectorHidden) return;
+      obj.visible = false;
+      obj.userData.bcmSectorHidden = true;
+      state.hidden.push(obj);
+    };
+    scene.children.forEach(function (root) {
+      if (root.userData && root.userData.bcmOniHome) hide(root);
+      else root.children.forEach(hide);
+    });
   }
 
   /** Per frame: the planet turns, the moons orbit, hidden station parts stay hidden. */
@@ -833,6 +853,10 @@
       var c = state.planet.position;
       moon.position.set(c.x + Math.cos(moon.userData.phase) * o.orbit, c.y + Math.sin(moon.userData.phase) * o.orbit * 0.25, c.z + Math.sin(moon.userData.phase) * o.orbit);
     });
+    if (!state.look.keepStation && state.runtime) {
+      state.homeScan = (state.homeScan || 0) - dt;
+      if (state.homeScan <= 0) { state.homeScan = 0.5; hideOniHome(state.runtime.scene); }
+    }
     state.hidden.forEach(function (obj) { if (obj.visible) obj.visible = false; });
     // The way in: the hidden landing gate stands just above the planet, on the line to the ship.
     if (state.entry && state.gate && state.planet && state.runtime && state.runtime.ship && state.runtime.ship.position) {

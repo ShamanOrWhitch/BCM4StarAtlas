@@ -70,7 +70,7 @@
   const uiText = {
     ru: {
       play: "ИГРАТЬ",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.78",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.79",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Без кошелька можно начать на двухместном корабле. Выбери Crew по изображению; скан адреса не обязателен.",
@@ -91,7 +91,7 @@
     },
     en: {
       play: "PLAY",
-      title: "SPACE LABYRINTH — 0.16.78",
+      title: "SPACE LABYRINTH — 0.16.79",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "You can launch with the two-seat starter ship without a wallet. Choose Crew by their portraits; wallet scan is optional.",
@@ -3378,10 +3378,28 @@
     });
 
     scene.add(world);
+    markOniHome(world);
     updateRoom0Labyrinth();
     if (status) {
       status.textContent = "LABYRINTH · SCREENS → LAND ON ONICSS · " + labyrinthSeed;
     }
+  }
+
+  // BUG-055 (owner 30.11.2026: "есть визуальные баги в соседних системах"): the start rooms, their doors and portal,
+  // the station shell, the video panels and the parked yard are ONI CSS's own place. They stand around the origin,
+  // where every Warp arrival puts the ship, so the sector look of any other sector hides what carries this mark
+  // (sector-look.js). The stars and the ONI station (hidden on its own) are not marked.
+  function markOniHome(world) {
+    const mark = (obj) => { if (obj) obj.userData.bcmOniHome = true; };
+    world.children.forEach((child) => {
+      if (child.name !== "deep-space-starfield" && child.name !== "space-satellite") mark(child);
+    });
+    mark(door.mesh);
+    mark(returnDoor.mesh);
+    mark(portal.mesh && portal.mesh.parent);
+    scene.children.forEach((child) => {
+      if (/^(space-video-zone-|room\d|live-wall-video|interior-video-panel)/.test(child.name || "")) mark(child);
+    });
   }
 
   function createInteriorVideoPanel(options) {
@@ -7047,6 +7065,7 @@
             fit(hull, spec.displayLength, spec.parkedFile);
             const pivot = new THREE.Group();
             pivot.name = "docked-" + spec.id;
+            pivot.userData.bcmOniHome = true; // BUG-055: the parked yard is ONI CSS's own place
             pivot.add(hull);
             const columns = 6;
             const col = place % columns;
@@ -7123,7 +7142,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.78") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.79") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

@@ -1,3 +1,11 @@
+## Patch — Mini-Sim 0.16.79: ONI CSS's home is not drawn in other sectors (1 December 2026)
+
+- **Decision:** D-155, lock #208, BUG-055.
+- **What is hidden:** outside ONI CSS the start rooms with their doors and portal, the station shell, the video panels and the parked yard are no longer drawn. Every Warp arrival put the ship next to them.
+- **Test:** `neighbour-sky-probe.mjs` (a CI step).
+
+---
+
 ## Patch — Mini-Sim 0.16.78: Ring boss forms change straight into the owner's clip (1 December 2026)
 
 - **Decision:** D-154, lock #207, BUG-053.
