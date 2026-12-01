@@ -70,7 +70,7 @@
   const uiText = {
     ru: {
       play: "ИГРАТЬ",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.75",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.76",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Без кошелька можно начать на двухместном корабле. Выбери Crew по изображению; скан адреса не обязателен.",
@@ -91,7 +91,7 @@
     },
     en: {
       play: "PLAY",
-      title: "SPACE LABYRINTH — 0.16.75",
+      title: "SPACE LABYRINTH — 0.16.76",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "You can launch with the two-seat starter ship without a wallet. Choose Crew by their portraits; wallet scan is optional.",
@@ -5113,6 +5113,8 @@
     bolt.name = name;
     scene.add(bolt);
     gunBolts.push({ mesh: bolt, life: 0.22 });
+    // Whoever is out there (sector-space.js pirates) learns of the shot.
+    window.dispatchEvent(new CustomEvent("bcm:ship-shot", { detail: { from: { x: from.x, y: from.y, z: from.z }, dir: { x: dir.x, y: dir.y, z: dir.z }, power } }));
     return bolt;
   }
   // The gunner in the hold (IDEA-032): the shot goes where the gunner aims (owner 30.11.2026: "второй пилот, вставший
@@ -5600,6 +5602,7 @@
     updateSpaceSatelliteVisibility();
     updateSpaceTraffic(dt);
     if (window.BCMSectorLook) window.BCMSectorLook.update(dt);
+    if (window.BCMSectorSpace) window.BCMSectorSpace.update(dt);
     updateShipPosts(dt);
     updateGaliaContracts();
     updateCollisionImpact(dt);
@@ -7120,7 +7123,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.75") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.76") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

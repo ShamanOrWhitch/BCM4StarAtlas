@@ -61,7 +61,8 @@ test("a Warp arrival in a planet sector does not build the asteroid maze", () =>
   // Browser proof: scripts/warp-round-trip-probe.mjs checks Opus, Fable/ONI and Twinsun arrivals.
   const warp = read("mini-sim/assets/js/deep-space-warp.js");
   const confirm = warp.slice(warp.indexOf("function confirmTubeArrival()"), warp.indexOf("function arriveAtPlanetSector("));
-  assert.match(confirm, /else if \(planetLandmarkFor\(state\.target\)\) arriveAtPlanetSector\(state\.target\);\s*else enterAsteroidMaze\(\);/,
+  // 30.11.2026 (BUG-054): an empty sector opens by its kind — the maze near ONI CSS, open space farther out.
+  assert.match(confirm, /else if \(planetLandmarkFor\(state\.target\)\) arriveAtPlanetSector\(state\.target\);\s*else enterOpenSector\(state\.target\);/,
     "every non-ONI sector still opens the asteroid maze, planets included");
 });
 

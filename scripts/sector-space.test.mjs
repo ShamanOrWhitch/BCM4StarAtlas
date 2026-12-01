@@ -1,0 +1,66 @@
+// Owner 30.11.2026 (live): "сколько бы я ни отлетал в сторону, мне всегда даются одни и те же gummy asteroid
+// seed-локации … они только вблизи ONI CSS должны встречаться … пиратских секторов я не обнаружил" (BUG-054).
+// The sector kinds (sector-kinds.js, IDEA-043) were never wired into the Warp. A far empty sector now opens as open
+// space of its kind (sector-space.js): its sky and light, rocks from the repository's GLBs laid out by its layout, its
+// features, and pirates «Жанжак» (IDEA-040: Feist Tufa; they attack only armed ships weaker than them) that shoot and
+// can be shot down. The test asteroid (maze) stays near ONI CSS only.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const ROOT = new URL("../", import.meta.url);
+const read = (p) => readFileSync(new URL(p, ROOT), "utf8");
+
+function page() {
+  const ctx = vm.createContext({ console, Math, Number, String, Array, Object, JSON, Map, Set, Promise });
+  ctx.window = ctx;
+  vm.runInContext(read("mini-sim/assets/js/sector-kinds.js"), ctx);
+  try { vm.runInContext(read("mini-sim/assets/js/sector-space.js"), ctx); } catch (e) { if (!/ENOENT/.test(String(e))) throw e; }
+  return ctx;
+}
+
+test("the Warp opens a far empty sector as open space of its kind; the test asteroid only near ONI CSS", () => {
+  const warp = read("mini-sim/assets/js/deep-space-warp.js");
+  assert.match(warp, /function enterOpenSector\(/, "the Warp has no open sectors: every empty sector is the gummy asteroid");
+  const arrival = warp.slice(warp.indexOf("if (isOniCssDestination(state.target)) returnToOniCss();"), warp.indexOf("if (isOniCssDestination(state.target)) returnToOniCss();") + 400);
+  assert.match(arrival, /else enterOpenSector\(state\.target\)/, "a Warp arrival still opens the asteroid in every empty sector");
+  const fromMap = warp.slice(warp.indexOf("function enterSectorFromMap("), warp.indexOf("function enterSectorFromMap(") + 400);
+  assert.match(fromMap, /else enterOpenSector\(sector\)/, "entering a sector from the map still opens the asteroid");
+  const K = page().BCMSectorKinds;
+  assert.equal(K.at(-41, 31).maze, true, "near ONI CSS is not the test asteroid");
+  assert.equal(K.at(-10, 12).maze, false, "far away is still the test asteroid");
+});
+
+test("open space lays out its rocks the same each visit, clear of the arrival point", () => {
+  const S = page().BCMSectorSpace;
+  assert.ok(S, "no open-space builder");
+  const K = page().BCMSectorKinds;
+  const info = K.at(-10, 12);
+  const a = S.layout(info), b = S.layout(info);
+  assert.ok(a.rocks.length >= 3, `${info.kind}: ${a.rocks.length} rocks`);
+  assert.deepEqual(a.rocks.slice(0, 5), b.rocks.slice(0, 5), "the same sector lays out differently");
+  for (const r of a.rocks) assert.ok(Math.hypot(r.x - S.ARRIVAL.x, r.y - S.ARRIVAL.y, r.z - S.ARRIVAL.z) > r.size / 2 + 50, "a rock sits on the arrival point");
+  // Every kind lays out.
+  for (const kind of ["ice", "dust", "nebula", "crystal", "graveyard", "tufa", "void", "derelict"]) {
+    let found = null;
+    for (let x = -50; x <= 50 && !found; x += 1) for (let y = -50; y <= 50 && !found; y += 3) { const s = K.at(x, y); if (s.kind === kind) found = s; }
+    assert.ok(found, "no sector of kind " + kind);
+    assert.ok(S.layout(found).rocks.length > 0 || found.features.giant, kind + " lays out nothing");
+  }
+});
+
+test("pirates (IDEA-040) attack only an armed ship weaker than them; a rescue ship they leave alone", () => {
+  const S = page().BCMSectorSpace;
+  assert.equal(S.piratesAttack({ category: "Transport / rescue", size: "medium" }, 3), false, "pirates attack an unarmed rescue ship");
+  assert.equal(S.piratesAttack({ category: "Fighter", size: "small" }, 3), true, "pirates leave a weak fighter alone");
+  assert.equal(S.piratesAttack({ category: "Combat / bounty hunter", size: "medium" }, 1), false, "one pirate attacks a stronger hunter");
+});
+
+test("the page loads the builder, runs it every frame, and the ship's shots reach it", () => {
+  assert.match(read("mini-sim/bcm-mini-sim.php"), /sector-space\.js/);
+  assert.match(read("tools/minisim-qa/standalone-shell.html"), /sector-space\.js/);
+  const sim = read("mini-sim/assets/js/mini-sim.js");
+  assert.match(sim, /BCMSectorSpace\.update\(dt\)/, "open space never moves (pirates, collisions)");
+  assert.match(sim, /bcm:ship-shot/, "the ship's shots never reach the pirates");
+});

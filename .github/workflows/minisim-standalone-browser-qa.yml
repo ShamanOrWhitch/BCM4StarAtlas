@@ -11,6 +11,7 @@ on:
       - "scripts/hold-repair-probe.mjs"
       - "scripts/hold-posts-probe.mjs"
       - "scripts/hold-kits-probe.mjs"
+      - "scripts/sector-space-probe.mjs"
       - "scripts/minisim-transition-cycle.test.mjs"
       - "scripts/minisim-standalone-qa.mjs"
       - "scripts/minisim-local-qa.mjs"
@@ -81,6 +82,10 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/hold-close-probe.mjs
+      - name: Run open space sectors and pirates (BUG-054)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/sector-space-probe.mjs
       - name: Run strict Warp → Opus → Fable/ONI → Twinsun → Fable arrival test (audio disabled)
         run: node scripts/minisim-standalone-qa.mjs --warp-round-trip
       - name: Upload browser screenshots and report

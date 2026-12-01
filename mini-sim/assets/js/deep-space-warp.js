@@ -2491,7 +2491,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         if (isOniCssDestination(state.target)) returnToOniCss();
         else if (loreSectorFor(state.target)) arriveAtLoreSector(state.target);
         else if (planetLandmarkFor(state.target)) arriveAtPlanetSector(state.target);
-        else enterAsteroidMaze();
+        else enterOpenSector(state.target);
       } catch (error) {
         // Возврат или вход упал: игрок не остаётся на экране результата.
         try { console.error("deep-space-warp: прилёт не обработан —", String((error && error.message) || error)); } catch (e) {}
@@ -2530,6 +2530,34 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       dressSector(mark && mark.planet, sector);
       const status = root.querySelector(".bcm-mini-sim-status");
       if (status) status.textContent = "ARRIVED · " + String(mark ? mark.name : "PLANET").toUpperCase() + " · ВХОД В TOWER — ПОСАДКА НА ПЛАНЕТУ";
+    }
+
+    /* BUG-054 (owner 30.11.2026: "сколько бы я ни отлетал в сторону, мне всегда даются одни и те же gummy asteroid
+     * seed-локации … они только вблизи ONI CSS должны встречаться"). An empty sector is what sector-kinds.js says it
+     * is: the test asteroid (maze) near ONI CSS only; farther out open space of its kind (sector-space.js). */
+    function enterOpenSector(sector) {
+      const kinds = window.BCMSectorKinds;
+      const space = window.BCMSectorSpace;
+      const info = kinds && sector && Number.isFinite(Number(sector.x)) ? kinds.at(Number(sector.x), Number(sector.y)) : null;
+      if (!info || info.maze || !space) { enterAsteroidMaze(); return; }
+      const engine = api();
+      disposeMaze();
+      rememberPlace(null);
+      state.nav = navigationAfterArrival(sector);
+      if (state.nav && state.nav.current) {
+        state.nav.current.x = Number(sector.x);
+        state.nav.current.y = Number(sector.y);
+        state.nav.current.name = info.title;
+      }
+      state.sectorProgressed = true;
+      closeOverlay(false);
+      if (engine && typeof engine.teleport === "function") engine.teleport({ x: 0, y: 0, z: -140, yaw: 0 }, null);
+      // "asteroid": no planet, and the ONI CSS station hidden (owner: "меня преследует деталь из старой локации").
+      dressSector("asteroid", sector);
+      const runtime = engine && typeof engine.getRuntime === "function" ? engine.getRuntime() : null;
+      const built = runtime ? space.build(runtime, info) : null;
+      const status = root.querySelector(".bcm-mini-sim-status");
+      if (status) status.textContent = "ARRIVED · " + String(info.title).toUpperCase() + (built && built.pirates ? " · ЖАНЖАК РЯДОМ" : "");
     }
 
     /* Owner 24.11.2026: "сектора со звёздными базами… прорабатывай сектора" (lore). A named lore
@@ -2642,6 +2670,10 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     // локации, как сейчас из asteroid секторов видно как будто мы рядом с oni css". Every arrival
     // dresses its own sector and puts the neighbouring sectors of the Warp map in its sky.
     function dressSector(planetId, sector) {
+      // Every arrival takes the last open sector away first (sector-space.js); enterOpenSector builds a new one.
+      if (window.BCMSectorSpace) { try { window.BCMSectorSpace.clear(); } catch (e) {} }
+      // Arriving anywhere ends the asteroid's screen mode; entering the maze sets it again (asteroid-maze-location.js).
+      root.classList.remove("bcm-warp-maze-active");
       const look = window.BCMSectorLook;
       const engine = api();
       if (!look || !engine || typeof engine.getRuntime !== "function") return;
@@ -6569,7 +6601,7 @@ return axialRoll + swayRoll + ahead * 0.12 +
       if (isOniCssDestination(sector)) returnToOniCss();
       else if (loreSectorFor(sector)) arriveAtLoreSector(sector);
       else if (planetLandmarkFor(sector)) arriveAtPlanetSector(sector);
-      else enterAsteroidMaze();
+      else enterOpenSector(sector);
     }
 
     window.BCMDeepSpaceWarpShowMap = function () {

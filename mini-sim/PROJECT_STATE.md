@@ -1,3 +1,13 @@
+## Patch — Mini-Sim 0.16.76: open space sectors of their kind, pirates, no ONI station far away (1 December 2026)
+
+- **Decision:** D-152, lock #205, BUG-054.
+- **Empty sectors:** the test asteroid only near ONI CSS; farther out, open space of the sector's kind — its sky, repository rocks laid out by kind, its features.
+- **Pirates «Жанжак»:** they attack armed ships weaker than them; they shoot and can be shot down (+1 toolkit).
+- **The ONI station:** no longer follows the ship into other sectors.
+- **Tests:** `sector-space.test.mjs`; probe `sector-space-probe.mjs` (a CI step).
+
+---
+
 ## Patch — Mini-Sim 0.16.75: the owner's live notes, the first fixes (30 November 2026)
 
 - **Decision:** D-151, lock #204, BUG-048…BUG-051 fixed; BUG-052…BUG-056 and IDEA-046…048 recorded.

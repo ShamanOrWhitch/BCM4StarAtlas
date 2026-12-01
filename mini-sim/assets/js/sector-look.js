@@ -667,12 +667,12 @@
     // Outside ONI CSS the ONI station (satellite, its traffic, the station sphere) is not in this sky.
     if (!look.keepStation) {
       runtime.scene.traverse(function (obj) {
-        if (obj.name === "onicss-companion-sphere" || obj.name === "space-satellite") {
-          if (obj.visible) {
-            obj.visible = false;
-            obj.userData.bcmSectorHidden = true;
-            state.hidden.push(obj);
-          }
+        // Hidden whatever it shows right now: just after a teleport the flight has not yet turned it on, and the
+        // next frame would (owner 30.11.2026: "меня преследует деталь из старой локации").
+        if ((obj.name === "onicss-companion-sphere" || obj.name === "space-satellite") && !obj.userData.bcmSectorHidden) {
+          obj.visible = false;
+          obj.userData.bcmSectorHidden = true;
+          state.hidden.push(obj);
         }
       });
     }
