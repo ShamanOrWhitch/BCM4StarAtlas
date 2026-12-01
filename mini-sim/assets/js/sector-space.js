@@ -16,6 +16,31 @@
   var ARRIVAL = { x: 0, y: 0, z: -140 };   // where the Warp puts the ship (deep-space-warp.js teleport)
   var CLEAR = 60;                           // nothing within this of the arrival point
   var PIRATE_MODEL = "ships/small/feist_darker_gray/feist_gray_flight.glb";
+
+  // IDEA-049 (owner 01.12.2026): "tufa корабли в спрятанной форме выглядят как астероиды, нужно научить их
+  // разворачиваться … некоторые астероиды должны быть скрытой угрозой". The rock form (feist_gray_asteroid.glb) and the
+  // rock core of the flight form (rock_main) are one mesh — the same vertices and triangles, the core flattened — so the
+  // rock flows into the core vertex by vertex; the rock wings and shields slide out of it, then the rest, the jets last.
+  var LURKER_ROCK = "ships/small/feist_darker_gray/feist_gray_asteroid.glb";
+  var LURKER = { wake: 150, unfold: 2.4, hp: 4, orbit: 95, fire: 1.8 };
+  var UNFOLD = [
+    ["rock_main", 0.0, 0.9], ["wing_root", 0.35, 1.3], ["upper_shield", 0.45, 1.4], ["hull", 0.7, 1.6], ["cockpit", 0.9, 1.7],
+    ["hinge", 1.1, 1.8], ["claw", 1.2, 1.95], ["gun", 1.5, 2.1], ["engine", 1.6, 2.2], ["nozzle", 1.7, 2.25], ["jet", 2.0, 2.4]
+  ];
+  /** How far a part of the Feist is out (0 hidden in the rock … 1 in place) at t seconds of the unfolding. Pure. */
+  function unfoldAt(name, t) {
+    var n = String(name || "");
+    for (var i = 0; i < UNFOLD.length; i += 1) {
+      if (n.indexOf(UNFOLD[i][0]) !== 0) continue;
+      var a = UNFOLD[i][1], b = UNFOLD[i][2];
+      return Math.max(0, Math.min(1, (t - a) / (b - a)));
+    }
+    // A part the plan does not name comes out whole halfway through.
+    return t >= LURKER.unfold / 2 ? 1 : 0;
+  }
+  /** A hidden Tufa wakes when the ship comes close, or when it is shot. Pure. */
+  function lurkerWakes(distance, shot) { return !!shot || distance < LURKER.wake; }
+  function ease(k) { return k * k * (3 - 2 * k); }
   var CLASS_HP = { "xx-small": 60, "x-small": 100, small: 180, medium: 320, large: 560, capital: 1000, commander: 1800, titan: 3000 };
 
   function seeded(seed) {
@@ -67,10 +92,17 @@
     if (f.giant) features.push({ kind: "giant", model: f.giant.model, size: f.giant.size, x: -420, y: 60, z: ARRIVAL.z - 900 });
     if (f.crystals) for (var c2 = 0; c2 < f.crystals.count; c2 += 1) { var pc = spot(500); features.push({ kind: "crystal", model: f.crystals.models[c2 % f.crystals.models.length], size: 6 + rand() * 14, x: pc.x, y: pc.y, z: pc.z }); }
     if (f.wrecks) for (var w = 0; w < f.wrecks; w += 1) { var pw = spot(600); features.push({ kind: "wreck", size: 20 + rand() * 40, x: pw.x, y: pw.y, z: pw.z, rx: rand() * 6.28, ry: rand() * 6.28 }); }
-    if (f.guardians) for (var g = 0; g < f.guardians.count; g += 1) { var pg = spot(500); features.push({ kind: "guardian", model: PIRATE_MODEL, size: 14, x: pg.x, y: pg.y, z: pg.z }); }
     if (f.hulk) features.push({ kind: "hulk", size: f.hulk.length, x: 600, y: -80, z: ARRIVAL.z - 1400 });
     var pirates = rand() < (info.pirates || 0) ? 2 + Math.floor(rand() * 3) : 0;
-    return { rocks: rocks, features: features, pirates: pirates };
+    // Hidden Tufa (IDEA-049): a Tufa sector's guardians lie as rocks; any other field hides one now and then.
+    var lurkers = [];
+    var nL = f.guardians ? f.guardians.count : (rand() < 0.3 ? 1 + (rand() < 0.25 ? 1 : 0) : 0);
+    var tintL = (info.rocks && info.rocks[0] && info.rocks[0].tint) || null;
+    for (var li = 0; li < nL; li += 1) {
+      var pl = spot(600);
+      lurkers.push({ x: pl.x, y: pl.y, z: pl.z, size: 26 + rand() * 14, tint: tintL, rx: rand() * 6.28, ry: rand() * 6.28, rz: rand() * 6.28 });
+    }
+    return { rocks: rocks, features: features, pirates: pirates, lurkers: lurkers };
   }
 
   /** IDEA-040: pirates attack only an armed ship weaker than them (unarmed haulers and rescuers they leave). */
@@ -194,7 +226,7 @@
     group.userData.kind = info.kind;
     scene.add(group);
     var cam = runtime.camera;
-    live = { group: group, info: info, plan: plan, rocks: [], pirates: [], bolts: [], fades: [], runtime: runtime,
+    live = { group: group, info: info, plan: plan, rocks: [], pirates: [], bolts: [], fades: [], lurkers: [], runtime: runtime,
       prev: { background: scene.background, fog: scene.fog, far: cam ? cam.far : 0 }, hitCd: 0 };
     if (cam && cam.far < VIEW_FAR) { cam.far = VIEW_FAR; cam.updateProjectionMatrix(); }
     var P = info.palette || {};
@@ -254,6 +286,7 @@
       });
       if (f.kind === "giant") mine.rocks.push({ x: f.x, y: f.y, z: f.z, r: f.size * 0.45, obj: null, spin: 0 });
     });
+    buildLurkers(THREE, mine, group);
     // Pirates «Жанжак».
     for (var i = 0; i < plan.pirates; i += 1) {
       var a = i * 2.1;
@@ -272,6 +305,129 @@
       })(pir);
     }
     return { kind: info.kind, rocks: plan.rocks.length, features: plan.features.length, pirates: plan.pirates };
+  }
+
+  // ---- Hidden Tufa (IDEA-049) ----------------------------------------------------------------------------------
+  function buildLurkers(THREE, mine, group) {
+    (mine.plan.lurkers || []).forEach(function (L) {
+      var holder = new THREE.Group();
+      holder.position.set(L.x, L.y, L.z);
+      holder.rotation.set(L.rx, L.ry, L.rz);
+      holder.name = "sector-lurker";
+      group.add(holder);
+      var lk = { x: L.x, y: L.y, z: L.z, size: L.size, state: "hidden", t: 0, hp: LURKER.hp, cd: 1.5, obj: holder, parts: [], morph: null,
+        phase: Math.atan2(L.z - ARRIVAL.z, L.x - ARRIVAL.x), tmp: new THREE.Object3D(), ready: false };
+      // While hidden it is a rock: the ship bumps off it.
+      lk.slot = { x: L.x, y: L.y, z: L.z, r: L.size * 0.45, obj: null, spin: 0, lurker: true };
+      mine.rocks.push(lk.slot);
+      mine.lurkers.push(lk);
+      Promise.all([loadGlb(THREE, LURKER_ROCK), loadGlb(THREE, PIRATE_MODEL)]).then(function (res) {
+        if (!res[0] || !res[1] || live !== mine) return;
+        dressLurker(THREE, lk, res[0], res[1], L);
+      });
+    });
+  }
+
+  function dressLurker(THREE, lk, rockSrc, shipSrc, L) {
+    var rockMesh = null;
+    rockSrc.traverse(function (m) { if (m.isMesh && !rockMesh) rockMesh = m; });
+    var dims = new THREE.Box3().setFromObject(rockSrc).getSize(new THREE.Vector3());
+    var ship = shipSrc.clone(true);
+    ship.scale.setScalar(L.size / (Math.max(dims.x, dims.y, dims.z) || 1));
+    tinted(THREE, ship, null);
+    ship.traverse(function (m) {
+      if (!m.isMesh || !m.geometry) return;
+      var name = m.name || "";
+      if (/^rock_main/.test(name) && rockMesh) {
+        var g = m.geometry.clone();
+        var A = rockMesh.geometry.attributes.position.array, B = g.attributes.position.array;
+        if (A.length === B.length) {
+          // Hidden: the core wears the rock form's shape and the field's rock colour.
+          lk.morph = { mesh: m, A: Float32Array.from(A), B: Float32Array.from(B), k: -1 };
+          g.attributes.position.array.set(A);
+          g.attributes.position.needsUpdate = true;
+          g.computeVertexNormals();
+          g.computeBoundingSphere();
+        }
+        m.geometry = g;
+        m.material = rockMesh.material.clone();
+        if (L.tint && m.material.color) m.material.color.lerp(new THREE.Color(L.tint), 0.75);
+        m.userData.own = true;
+        return;
+      }
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      lk.parts.push({ mesh: m, name: name, c: m.geometry.boundingBox.getCenter(new THREE.Vector3()) });
+      m.visible = false;
+    });
+    lk.obj.add(ship);
+    lk.ready = true;
+    addFade(THREE, lk.obj);
+    poseLurker(lk, lk.state === "hidden" ? 0 : lk.t);
+  }
+
+  /** The Feist at t seconds of its unfolding: the rock flows into the core, the parts slide out of the rock. */
+  function poseLurker(lk, t) {
+    if (!lk.ready) return;
+    var mk = ease(unfoldAt("rock_main", t));
+    if (lk.morph && mk !== lk.morph.k) {
+      var A = lk.morph.A, B = lk.morph.B, P = lk.morph.mesh.geometry.attributes.position;
+      for (var i = 0; i < A.length; i += 1) P.array[i] = A[i] + (B[i] - A[i]) * mk;
+      P.needsUpdate = true;
+      lk.morph.mesh.geometry.computeVertexNormals();
+      lk.morph.k = mk;
+    }
+    lk.parts.forEach(function (p) {
+      var e = ease(unfoldAt(p.name, t));
+      p.mesh.visible = e > 0.001;
+      // From the rock's middle to its own place, growing as it goes (it scales about the model's origin).
+      var sc = 0.25 + 0.75 * e;
+      p.mesh.scale.setScalar(sc);
+      p.mesh.position.set(p.c.x * (e - sc), p.c.y * (e - sc), p.c.z * (e - sc));
+    });
+  }
+
+  function wakeLurker(lk) {
+    if (lk.state !== "hidden") return;
+    lk.state = "unfolding";
+    lk.t = 0;
+    say("КАМЕНЬ ОЖИЛ · ЗАСАДА TUFA");
+  }
+
+  function updateLurkers(dt, THREE, ship, D) {
+    live.lurkers.forEach(function (lk) {
+      if (lk.hp <= 0) return;
+      var d = Math.hypot(ship.position.x - lk.x, ship.position.y - lk.y, ship.position.z - lk.z);
+      if (lk.state === "hidden") {
+        if (lurkerWakes(d, false)) wakeLurker(lk);
+        return;
+      }
+      // Turn its nose (+z) to the ship.
+      lk.tmp.position.copy(lk.obj.position);
+      lk.tmp.lookAt(ship.position);
+      lk.obj.quaternion.slerp(lk.tmp.quaternion, Math.min(1, dt * (lk.state === "unfolding" ? 0.9 : 3)));
+      if (lk.state === "unfolding") {
+        lk.t += dt;
+        poseLurker(lk, Math.min(lk.t, LURKER.unfold));
+        if (lk.t >= LURKER.unfold) lk.state = "awake";
+        return;
+      }
+      // Awake: it circles close to the ship and shoots.
+      lk.phase += dt * 0.4;
+      var tx = ship.position.x + Math.cos(lk.phase) * LURKER.orbit, ty = ship.position.y + 15, tz = ship.position.z + Math.sin(lk.phase) * LURKER.orbit;
+      var k = Math.min(1, dt * 0.5);
+      lk.x += (tx - lk.x) * k; lk.y += (ty - lk.y) * k; lk.z += (tz - lk.z) * k;
+      lk.obj.position.set(lk.x, lk.y, lk.z);
+      lk.slot.x = lk.x; lk.slot.y = lk.y; lk.slot.z = lk.z;
+      lk.cd -= dt;
+      if (lk.cd <= 0 && d < 260) {
+        lk.cd = LURKER.fire + Math.random() * 0.6;
+        bolt(THREE, lk.obj.position.clone(), ship.position.clone(), 0xb6ff5a);
+        if (D && Math.random() < 0.5) {
+          D.hit({ z: Math.random() < 0.5 ? -1 : 1, x: 0, power: 8 });
+          say("TUFA СТРЕЛЯЕТ · корпус " + Math.round(D.effects().hull) + "%");
+        }
+      }
+    });
   }
 
   function shipInfo() {
@@ -348,6 +504,7 @@
         }
       }
     });
+    updateLurkers(dt, THREE, ship, D);
     for (var i = live.bolts.length - 1; i >= 0; i -= 1) {
       var b = live.bolts[i];
       b.life -= dt;
@@ -378,12 +535,36 @@
       say("ПИРАТ СБИТ" + (kits != null ? " · +1 toolkit (в грузе " + kits + ")" : ""));
     });
   }
+  function onShotLurkers(event) {
+    if (!live) return;
+    var d = event && event.detail;
+    if (!d || !d.from || !d.dir) return;
+    live.lurkers.forEach(function (lk) {
+      if (lk.hp <= 0) return;
+      var vx = lk.x - d.from.x, vy = lk.y - d.from.y, vz = lk.z - d.from.z;
+      var t = vx * d.dir.x + vy * d.dir.y + vz * d.dir.z;
+      if (t < 0 || t > 400) return;
+      if (Math.hypot(vx - d.dir.x * t, vy - d.dir.y * t, vz - d.dir.z * t) > lk.size * 0.5) return;
+      if (lurkerWakes(Infinity, true)) wakeLurker(lk);
+      lk.hp -= 1;
+      if (lk.hp > 0) { say("ПОПАДАНИЕ ПО TUFA · " + lk.hp + "/" + LURKER.hp); return; }
+      if (lk.obj.parent) lk.obj.parent.remove(lk.obj);
+      lk.slot.r = 0;
+      var D = root.BCMShipDamage;
+      var kits = D && D.addToolkits ? D.addToolkits(1, "tufa") : null;
+      say("TUFA СБИТ" + (kits != null ? " · +1 toolkit (в грузе " + kits + ")" : ""));
+    });
+  }
   if (root.addEventListener) root.addEventListener("bcm:ship-shot", onShot);
+  if (root.addEventListener) root.addEventListener("bcm:ship-shot", onShotLurkers);
 
   root.BCMSectorSpace = {
     ARRIVAL: ARRIVAL,
     layout: layout,
     piratesAttack: piratesAttack,
+    LURKER: LURKER,
+    unfoldAt: unfoldAt,
+    lurkerWakes: lurkerWakes,
     build: build,
     clear: clear,
     update: update,
@@ -393,7 +574,8 @@
       var ship = live.runtime && live.runtime.ship;
       var near = ship && ship.position ? alive.reduce(function (m, p) { return Math.min(m, Math.hypot(ship.position.x - p.x, ship.position.y - p.y, ship.position.z - p.z)); }, Infinity) : null;
       return { kind: live.info.kind, rocks: live.rocks.length, placed: live.rocks.filter(function (r) { return r.obj; }).length, pirates: alive.length,
-        frames: live.frames || 0, attack: piratesAttack(shipInfo(), alive.length), nearest: near === Infinity ? null : Math.round(near) };
+        frames: live.frames || 0, attack: piratesAttack(shipInfo(), alive.length), nearest: near === Infinity ? null : Math.round(near),
+        lurkers: live.lurkers.map(function (lk) { return { state: lk.state, hp: lk.hp, t: +lk.t.toFixed(2), ready: lk.ready, x: Math.round(lk.x), y: Math.round(lk.y), z: Math.round(lk.z), size: Math.round(lk.size) }; }) };
     }
   };
 })(typeof window !== "undefined" ? window : globalThis);

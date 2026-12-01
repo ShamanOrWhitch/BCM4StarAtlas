@@ -15,6 +15,7 @@ on:
       - "scripts/ring-boss-transition-order-probe.mjs"
       - "scripts/neighbour-sky-probe.mjs"
       - "scripts/space-rocks-shots-probe.mjs"
+      - "scripts/tufa-unfold-probe.mjs"
       - "scripts/minisim-transition-cycle.test.mjs"
       - "scripts/minisim-standalone-qa.mjs"
       - "scripts/minisim-local-qa.mjs"
@@ -101,6 +102,10 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/space-rocks-shots-probe.mjs
+      - name: Run hidden Tufa unfolding from a rock (IDEA-049)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/tufa-unfold-probe.mjs
       - name: Run strict Warp → Opus → Fable/ONI → Twinsun → Fable arrival test (audio disabled)
         run: node scripts/minisim-standalone-qa.mjs --warp-round-trip
       - name: Upload browser screenshots and report

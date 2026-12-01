@@ -1,3 +1,12 @@
+## Patch — Mini-Sim 0.16.83: hidden Tufa — a rock that unfolds into a ship (1 December 2026)
+
+- **Decision:** D-158, lock #210, IDEA-049.
+- **The hidden Tufa:** some big rocks are Feist Tufa in their rock form. Within 150 m, or when shot, the rock flows into the ship's core and its parts slide out over 2.4 s. Then it circles and shoots, and is downed in 4 hits for +1 toolkit.
+- **Tufa sectors:** their guardians are now hidden this way.
+- **Tests:** `tufa-lurkers.test.mjs`, `tufa-unfold-probe.mjs` (a CI step). The hold posts probe now reads the tracer's axis.
+
+---
+
 ## Patch — Mini-Sim 0.16.82: open space rocks fade in, no Warp tube there, the shot leaves the nose (1 December 2026)
 
 - **Decision:** D-157, lock #210, BUG-057.

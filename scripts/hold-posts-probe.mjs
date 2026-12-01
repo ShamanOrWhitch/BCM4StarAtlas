@@ -32,8 +32,12 @@ const look = () => page.evaluate(() => {
     let found = null;
     scene.traverse((n) => { if (n.name === name) found = n; });
     if (!found) return null;
+    // A line bolt runs from its first point to its second; the tracer (D-157, from the hull's nose) flies along its own
+    // up axis.
     const p = found.geometry.attributes.position.array;
-    const d = new window.THREE.Vector3(p[3] - p[0], p[4] - p[1], p[5] - p[2]).normalize();
+    const d = found.isLine
+      ? new window.THREE.Vector3(p[3] - p[0], p[4] - p[1], p[5] - p[2]).normalize()
+      : new window.THREE.Vector3(0, 1, 0).applyQuaternion(found.quaternion).normalize();
     const nose = new window.THREE.Vector3(0, 0, -1).applyQuaternion(runtime.ship.quaternion);
     return Math.round(d.angleTo(nose) * 180 / Math.PI);
   };
