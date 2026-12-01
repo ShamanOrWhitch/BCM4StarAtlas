@@ -49,6 +49,8 @@ try {
   });
   report.picks = picks;
   await arrive(picks.calm.x, picks.calm.y);
+  // The rocks are GLBs: on a slow runner they are still loading after five seconds (CI 8e136246: placed 0).
+  await page.waitForFunction(() => (window.BCMSectorSpace.current()?.placed || 0) > 0, null, { timeout: 90000 }).catch(() => {});
   report.far = await state();
   await page.screenshot({ path: resolve(out, "01-far-" + picks.calm.kind + ".png") });
   await arrive(-38, 28);
