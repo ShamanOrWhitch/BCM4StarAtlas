@@ -16,6 +16,7 @@ on:
       - "scripts/neighbour-sky-probe.mjs"
       - "scripts/space-rocks-shots-probe.mjs"
       - "scripts/tufa-unfold-probe.mjs"
+      - "scripts/oni-zones-probe.mjs"
       - "scripts/minisim-transition-cycle.test.mjs"
       - "scripts/minisim-standalone-qa.mjs"
       - "scripts/minisim-local-qa.mjs"
@@ -42,7 +43,7 @@ permissions:
 jobs:
   standalone-browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Check out tested commit
         uses: actions/checkout@v4
@@ -106,6 +107,10 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/tufa-unfold-probe.mjs
+      - name: Run ONI zones (stencils by distance, growths, nebula clouds)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/oni-zones-probe.mjs
       - name: Run strict Warp → Opus → Fable/ONI → Twinsun → Fable arrival test (audio disabled)
         run: node scripts/minisim-standalone-qa.mjs --warp-round-trip
       - name: Upload browser screenshots and report

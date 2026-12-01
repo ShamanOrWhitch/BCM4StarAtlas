@@ -1,3 +1,12 @@
+## Patch — Mini-Sim 0.16.84: ONI zones — stencils by distance, growths by kind, a nebula of clouds (1 December 2026)
+
+- **Decision:** D-159, lock #211, IDEA-050.
+- **Stencils:** the owner's ONI stencils (bears, stars, stripes) paint the big rocks of open sectors — often next to ONI CSS, fewer farther out, none 40 sectors away.
+- **Growths and nebula:** crystals, glowing mushrooms and moss grow by the field's kind. The nebula is 3–7 clouds of five shapes, so each sector has its own sky.
+- **Assets and tests:** the atlas is cut by `tools/oni-asteroids/cut.mjs`. Tests are `oni-zones.test.mjs` and `oni-zones-probe.mjs`.
+
+---
+
 ## Patch — Mini-Sim 0.16.83: hidden Tufa — a rock that unfolds into a ship (1 December 2026)
 
 - **Decision:** D-158, lock #210, IDEA-049.

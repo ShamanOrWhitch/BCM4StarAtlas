@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BCM Mini Space Simulation
  * Description: Self-contained 6DOF space-labyrinth test for WordPress.
- * Version: 0.16.83
+ * Version: 0.16.84
  * Author: ShamanOrWitch
  * License: GPL-2.0-or-later
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_MINI_SIM_VERSION', '0.16.83');
+define('BCM_MINI_SIM_VERSION', '0.16.84');
 define('BCM_MINI_SIM_URL', plugin_dir_url(__FILE__));
 define('BCM_MINI_SIM_PATH', plugin_dir_path(__FILE__));
 define('BCM_MINI_SIM_BACKEND', 'https://bcm4staratlas.onrender.com/api/wallet-scan');
@@ -870,7 +870,8 @@ function bcm_mini_sim_enqueue_assets()
     // Kinds of open space sectors by their seed (owner 29.11.2026); read by First Planet now, by the Warp next.
     wp_enqueue_script('bcm-sector-kinds', BCM_MINI_SIM_URL . 'assets/js/sector-kinds.js', array(), BCM_MINI_SIM_VERSION, true);
     // BUG-054: open space sectors of their kind (sky, rocks, features, pirates).
-    wp_enqueue_script('bcm-sector-space', BCM_MINI_SIM_URL . 'assets/js/sector-space.js', array('bcm-sector-kinds'), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-oni-zone-atlas', BCM_MINI_SIM_URL . 'assets/js/oni-zone-atlas.js', array(), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-sector-space', BCM_MINI_SIM_URL . 'assets/js/sector-space.js', array('bcm-sector-kinds', 'bcm-oni-zone-atlas'), BCM_MINI_SIM_VERSION, true);
     // Ring cell mobs: the owner's pig mobs, a gait per kind (owner 24.11.2026, BUG-028); read by ring-platformer.js.
     wp_enqueue_script('bcm-ring-mobs', BCM_MINI_SIM_URL . 'assets/js/ring-mobs.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-ring-platformer', BCM_MINI_SIM_URL . 'assets/js/ring-platformer.js', array('bcm-mini-sim', 'bcm-crew-core', 'bcm-ring-boss-moves', 'bcm-ring-runner-chase', 'bcm-ring-mobs'), BCM_MINI_SIM_VERSION, true);
@@ -963,7 +964,7 @@ function bcm_mini_sim_shortcode($atts = array())
         <div class="bcm-mini-sim-landscape-warning">ПОВЕРНИТЕ УСТРОЙСТВО ГОРИЗОНТАЛЬНО</div>
         <div class="bcm-mini-sim-hud">
             <div class="bcm-mini-sim-brand">BCM 4 STAR ATLAS</div>
-            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.16.83</div>
+            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.16.84</div>
             <div class="bcm-mini-sim-mission">МИССИЯ: ПРОВЕРИТЬ ЭКРАНЫ И ПРИЗЕМЛИТЬСЯ НА ONICSS</div>
             <div class="bcm-mini-sim-attract-marquee" role="img" aria-label="Inspired by Star Atlas. Powered for all creatures. BCM4SA. Read-only Crew and ship console.">
                 <span class="bcm-mini-sim-attract-prefix" aria-hidden="true">BCM4SA //</span>

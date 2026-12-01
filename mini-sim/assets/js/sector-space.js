@@ -38,6 +38,74 @@
     // A part the plan does not name comes out whole halfway through.
     return t >= LURKER.unfold / 2 ? 1 : 0;
   }
+  // Owner 01.12.2026: "туманность сама по себе интересная идея, что-то не хватает … нужно больше разновидностей …
+  // art/oni-asteroids — чем дальше от onicss, тем меньше медведей и звёзд должно быть, но в целом тут много деталей
+  // именно для построения тех зон". The owner's sheets, cut into oni-zone-atlas.js: ONI stencils on the big rocks (often
+  // next to ONI CSS, fewer farther out, none far away), growths by the field's kind, and a nebula of clouds.
+  /** How likely a big rock of the sector at [x, y] carries an ONI stencil (bear, star, stripes). Pure. */
+  function stencilChance(x, y) {
+    var K = root.BCMSectorKinds;
+    var start = (K && K.START) || { x: -40, y: 30 };
+    var d = Math.hypot(Number(x) - start.x, Number(y) - start.y);
+    if (!(d < 40)) return 0;
+    return Math.min(0.9, 0.95 * Math.exp(-d / 10));
+  }
+  var GROWTH_BY_KIND = {
+    crystal: [["crystal", 0.55], ["moss", 0.1]], nebula: [["mushroom", 0.4], ["moss", 0.1]],
+    tufa: [["mushroom", 0.3], ["moss", 0.25]], graveyard: [["moss", 0.2], ["mushroom", 0.05]],
+    dust: [["moss", 0.12]], ice: [["crystal", 0.15]], void: [["crystal", 0.04]], derelict: [["moss", 0.15]]
+  };
+  var CLOUD_SHAPES = ["puff", "veil", "filament", "knot", "wisp"];
+  var ONI_COLOURS = ["#d8342a", "#e8c22c", "#3c9a3a"];
+  function hueShift(hex, deg) {
+    var n = parseInt(String(hex || "#406080").slice(1), 16);
+    var r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, h = 0, sat = 0;
+    if (mx !== mn) {
+      var dd = mx - mn;
+      sat = l > 0.5 ? dd / (2 - mx - mn) : dd / (mx + mn);
+      h = mx === r ? (g - b) / dd + (g < b ? 6 : 0) : mx === g ? (b - r) / dd + 2 : (r - g) / dd + 4;
+      h /= 6;
+    }
+    h = ((h + deg / 360) % 1 + 1) % 1;
+    var q = l < 0.5 ? l * (1 + sat) : l + sat - l * sat, p = 2 * l - q;
+    var f = function (t) { t = (t % 1 + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+    var out = sat ? [f(h + 1 / 3), f(h), f(h - 1 / 3)] : [l, l, l];
+    return "#" + out.map(function (v) { var x = Math.round(v * 255).toString(16); return x.length < 2 ? "0" + x : x; }).join("");
+  }
+  /** The zone dressing of a planned sector: stencils and growths on its rocks, and its nebula clouds. Pure. */
+  function dressPlan(info, rocks) {
+    var r2 = seeded((((info && info.seed) || 1) ^ 0x5bd1e995) >>> 0);
+    var chance = stencilChance(info.x, info.y);
+    var atlas = root.BCMOniZoneAtlas;
+    var nDec = atlas && atlas.decals ? atlas.decals.length : 0;
+    var list = GROWTH_BY_KIND[info.kind] || [];
+    rocks.forEach(function (r) {
+      var paint = r2(), pick = r2();
+      if (r.size >= 12 && paint < chance && nDec) r.paint = Math.floor(pick * nDec);
+      var roll = r2(), extra = r2(), which = r2(), many = r2(), seed = r2();
+      var g = null, acc = 0;
+      for (var i = 0; i < list.length; i += 1) { acc += list[i][1]; if (roll < acc) { g = list[i][0]; break; } }
+      // Next to ONI CSS the rocks grow a little more (the sheets' ONI rocks carry crystals and mushrooms).
+      if (!g && extra < chance * 0.25) g = which < 0.5 ? "crystal" : "mushroom";
+      if (g && r.size >= 5) r.growth = { kind: g, n: 1 + Math.floor(many * 3), seed: Math.floor(seed * 1e9) };
+    });
+    var r3 = seeded((((info && info.seed) || 1) ^ 0x2c1b3c6d) >>> 0);
+    var P = info.palette || {};
+    var hue = (info.twist && info.twist.hue) || 0;
+    var clouds = [];
+    var nC = 3 + Math.floor(r3() * 5);
+    for (var c = 0; c < nC; c += 1) {
+      var a = r3() * Math.PI * 2, el = -0.35 + r3() * 0.95;
+      var shape = CLOUD_SHAPES[Math.floor(r3() * CLOUD_SHAPES.length)];
+      var color = hueShift(P.nebula || "#3a4656", hue + (r3() - 0.5) * 60);
+      var accent = r3() < chance ? ONI_COLOURS[Math.floor(r3() * 3)] : hueShift(P.light || "#a9b8c8", (r3() - 0.5) * 80);
+      clouds.push({ shape: shape, color: color, accent: accent, size: 520 + r3() * 640, opacity: 0.4 + r3() * 0.35,
+        dir: [Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)], spin: r3() * 6.28, seed: Math.floor(r3() * 1e9) });
+    }
+    return clouds;
+  }
+
   /** A hidden Tufa wakes when the ship comes close, or when it is shot. Pure. */
   function lurkerWakes(distance, shot) { return !!shot || distance < LURKER.wake; }
   function ease(k) { return k * k * (3 - 2 * k); }
@@ -102,7 +170,8 @@
       var pl = spot(600);
       lurkers.push({ x: pl.x, y: pl.y, z: pl.z, size: 26 + rand() * 14, tint: tintL, rx: rand() * 6.28, ry: rand() * 6.28, rz: rand() * 6.28 });
     }
-    return { rocks: rocks, features: features, pirates: pirates, lurkers: lurkers };
+    var clouds = dressPlan(info, rocks);
+    return { rocks: rocks, features: features, pirates: pirates, lurkers: lurkers, clouds: clouds };
   }
 
   /** IDEA-040: pirates attack only an armed ship weaker than them (unarmed haulers and rescuers they leave). */
@@ -133,6 +202,154 @@
     var at = src.indexOf("mini-sim/assets/js/");
     return at >= 0 ? src.slice(0, at) + "mini-sim/assets/" + want : "assets/" + want;
   }
+  function fileUrl(rel) {
+    var cfg = root.BCMMiniSimConfig || {};
+    var list = Array.isArray(cfg.assets) ? cfg.assets : [];
+    for (var i = 0; i < list.length; i += 1) {
+      var a = list[i] || {};
+      var name = String(a.relative || a.name || "").replace(/\\/g, "/");
+      if (name === rel && a.url) return String(a.url);
+    }
+    var sc = root.document && root.document.querySelector ? root.document.querySelector("script[src*='mini-sim/assets/js/']") : null;
+    var src = sc ? String(sc.src) : "";
+    var at = src.indexOf("mini-sim/assets/js/");
+    return at >= 0 ? src.slice(0, at) + "mini-sim/assets/" + rel : "assets/" + rel;
+  }
+  var zoneAtlas = null;
+  function loadZoneAtlas(THREE) {
+    if (zoneAtlas) return zoneAtlas;
+    var A = root.BCMOniZoneAtlas;
+    zoneAtlas = new Promise(function (done) {
+      if (!A || !THREE.TextureLoader) return done(null);
+      new THREE.TextureLoader().load(fileUrl("oni-asteroids/" + A.file), function (tex) {
+        if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
+        done(tex);
+      }, undefined, function () { done(null); });
+    });
+    return zoneAtlas;
+  }
+  /** Stencils and growths on a loaded rock: a ray from outside finds its surface. */
+  function dressRock(THREE, o, r) {
+    if (r.paint == null && !r.growth) return;
+    var A = root.BCMOniZoneAtlas;
+    loadZoneAtlas(THREE).then(function (tex) {
+      if (!tex || !A || !o.parent) return;
+      o.updateMatrixWorld(true);
+      var meshes = [];
+      o.traverse(function (m) { if (m.isMesh) meshes.push(m); });
+      var box = new THREE.Box3().setFromObject(o);
+      var centre = box.getCenter(new THREE.Vector3());
+      var dims = box.getSize(new THREE.Vector3());
+      var R = r.size;
+      // A stencil fits the rock: no wider than its thinnest side (a long thin rock gets a small one).
+      var fitH = Math.min(R * 0.42, Math.min(dims.x, dims.y, dims.z) * 0.6);
+      var rand = seeded(((r.growth && r.growth.seed) || Math.floor(r.x * 13 + r.z * 7)) >>> 0 || 1);
+      var surface = function (dir) {
+        dir.normalize();
+        var ray = new THREE.Raycaster(centre.clone().addScaledVector(dir, R * 1.6), dir.clone().negate());
+        var hit = ray.intersectObjects(meshes, false)[0];
+        if (!hit) return null;
+        var n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : dir.clone();
+        if (n.dot(dir) < 0) n.negate();
+        return { p: hit.point, n: n };
+      };
+      // The stencil faces the way the ship comes from (the arrival), a little off.
+      if (r.paint != null && A.decals[r.paint]) {
+        var it = A.decals[r.paint];
+        var toward = new THREE.Vector3(ARRIVAL.x, ARRIVAL.y, ARRIVAL.z).sub(centre);
+        toward.add(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(toward.length() * 0.7));
+        var hs = surface(toward);
+        if (hs) {
+          var h = fitH, w = h * (it[4] / it[5]);
+          if (w > fitH * 1.3) { w = fitH * 1.3; h = w * (it[5] / it[4]); }
+          var g = new THREE.PlaneGeometry(w, h);
+          var uv = g.attributes.uv;
+          for (var i = 0; i < uv.count; i += 1) uv.setXY(i, it[0] + uv.getX(i) * (it[2] - it[0]), (1 - it[3]) + uv.getY(i) * (it[3] - it[1]));
+          var mat = new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.15, depthWrite: false, side: THREE.DoubleSide,
+            polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, color: 0xe6e0d8 });
+          var decal = new THREE.Mesh(g, mat);
+          decal.name = "sector-stencil";
+          decal.userData.own = true;
+          decal.position.copy(hs.p).addScaledVector(hs.n, R * 0.012);
+          decal.lookAt(hs.p.clone().add(hs.n));
+          decal.rotateZ((rand() - 0.5) * 0.9);
+          o.attach(decal);
+        }
+      }
+      // Growths: crystal druses, glowing mushrooms or moss of the field, on the upper side mostly.
+      if (r.growth) {
+        var pool = A.growths.map(function (gIt, k) { return { it: gIt, k: k }; }).filter(function (e) { return e.it[6] === r.growth.kind; });
+        for (var n2 = 0; n2 < r.growth.n && pool.length; n2 += 1) {
+          var pickG = pool[Math.floor(rand() * pool.length)].it;
+          var hg = surface(new THREE.Vector3(rand() - 0.5, 0.3 + rand(), rand() - 0.5));
+          if (!hg) continue;
+          var t2 = tex.clone();
+          t2.needsUpdate = true;
+          t2.repeat.set(pickG[2] - pickG[0], pickG[3] - pickG[1]);
+          t2.offset.set(pickG[0], 1 - pickG[3]);
+          var sm = new THREE.SpriteMaterial({ map: t2, transparent: true, depthWrite: false, alphaTest: 0.1 });
+          var sp = new THREE.Sprite(sm);
+          var sh = R * (0.16 + rand() * 0.18);
+          sp.scale.set(sh * (pickG[4] / pickG[5]), sh, 1);
+          sp.position.copy(hg.p).addScaledVector(hg.n, sh * 0.4);
+          sp.name = "sector-growth-" + r.growth.kind;
+          sp.userData.own = true;
+          o.attach(sp);
+        }
+      }
+    });
+  }
+  /** One nebula cloud painted on a small canvas: soft blobs laid out by its shape. */
+  function cloudTexture(THREE, c) {
+    var cv = root.document.createElement("canvas");
+    cv.width = 256; cv.height = 256;
+    var g = cv.getContext("2d");
+    var rand = seeded(c.seed || 1);
+    // Additive clouds over a dark sky: a dark nebula colour adds nothing, so each is lifted towards white a little.
+    var lift = function (hex, k) {
+      var n = parseInt(String(hex).slice(1), 16);
+      var ch = [n >> 16 & 255, n >> 8 & 255, n & 255].map(function (v) { return Math.round(v + (255 - v) * k); });
+      return "rgb(" + ch.join(",") + ")";
+    };
+    var base = lift(c.color, 0.28), hot = lift(c.accent, 0.12);
+    var blob = function (x, y, rad, col, alpha) {
+      var gr = g.createRadialGradient(x, y, 0, x, y, rad);
+      gr.addColorStop(0, col); gr.addColorStop(1, "rgba(0,0,0,0)");
+      g.globalAlpha = alpha; g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+    };
+    var n = { puff: 26, veil: 34, filament: 46, knot: 30, wisp: 14 }[c.shape] || 24;
+    for (var i = 0; i < n; i += 1) {
+      var t = i / n, x, y, rad;
+      if (c.shape === "veil") { x = 20 + rand() * 216; y = 128 + Math.sin(x / 40 + c.seed) * 26 + (rand() - 0.5) * 40; rad = 26 + rand() * 40; }
+      else if (c.shape === "filament") { x = 20 + t * 216; y = 128 + Math.sin(t * 7 + c.seed) * 60 + (rand() - 0.5) * 12; rad = 8 + rand() * 18; }
+      else if (c.shape === "knot") { var a = rand() * 6.28, d = i < 8 ? rand() * 20 : 50 + rand() * 30; x = 128 + Math.cos(a) * d; y = 128 + Math.sin(a) * d; rad = i < 8 ? 40 + rand() * 20 : 14 + rand() * 18; }
+      else if (c.shape === "wisp") { x = 30 + rand() * 196; y = 60 + rand() * 136; rad = 30 + rand() * 50; }
+      else { var a2 = rand() * 6.28, d2 = Math.pow(rand(), 0.7) * 80; x = 128 + Math.cos(a2) * d2; y = 128 + Math.sin(a2) * d2 * 0.8; rad = 24 + rand() * 44; }
+      blob(x, y, rad, rand() < 0.25 ? hot : base, c.shape === "wisp" ? 0.5 : 0.75);
+    }
+    var tex = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+  function buildClouds(THREE, mine) {
+    var sky = new THREE.Group();
+    sky.name = "sector-clouds";
+    (mine.plan.clouds || []).forEach(function (c) {
+      var m = new THREE.SpriteMaterial({ map: cloudTexture(THREE, c), transparent: true, depthWrite: false, fog: false,
+        opacity: c.opacity, blending: THREE.AdditiveBlending, rotation: c.spin });
+      var sp = new THREE.Sprite(m);
+      var wide = c.shape === "veil" ? 2.2 : c.shape === "filament" ? 1.8 : 1;
+      sp.scale.set(c.size * wide, c.size, 1);
+      sp.position.set(c.dir[0] * 950, c.dir[1] * 950, c.dir[2] * 950);
+      sp.renderOrder = -9;
+      sp.name = "sector-cloud-" + c.shape;
+      sp.userData.own = true;
+      sky.add(sp);
+    });
+    mine.group.add(sky);
+    mine.sky = sky;
+  }
+
   function loadGlb(THREE, rel) {
     var url = assetUrl(rel);
     if (cache[url]) return cache[url];
@@ -176,7 +393,9 @@
     f.obj.visible = value > 0.01;
     var solid = value >= 0.995;
     f.obj.traverse(function (m) {
-      if (!m.isMesh || !m.material) return;
+      if (!m.material) return;
+      if (m.isSprite) { m.material.opacity = value; return; }
+      if (!m.isMesh || m.name === "sector-stencil") return;
       m.material.transparent = !solid;
       m.material.opacity = solid ? 1 : value;
       m.material.depthWrite = solid;
@@ -210,7 +429,7 @@
     if (cam && live.prev && live.prev.far) { cam.far = live.prev.far; cam.updateProjectionMatrix(); }
     live.group.traverse(function (o) {
       if (o.geometry && o.userData.own) o.geometry.dispose();
-      if (o.material && o.userData.own) o.material.dispose();
+      if (o.material && o.userData.own) { if (o.isSprite && o.material.map) o.material.map.dispose(); o.material.dispose(); }
     });
     live = null;
   }
@@ -252,6 +471,7 @@
         group.add(o);
         slot.obj = o;
         addFade(THREE, o);
+        dressRock(THREE, o, r);
       });
     });
     plan.features.forEach(function (f) {
@@ -286,6 +506,7 @@
       });
       if (f.kind === "giant") mine.rocks.push({ x: f.x, y: f.y, z: f.z, r: f.size * 0.45, obj: null, spin: 0 });
     });
+    buildClouds(THREE, mine);
     buildLurkers(THREE, mine, group);
     // Pirates «Жанжак».
     for (var i = 0; i < plan.pirates; i += 1) {
@@ -456,6 +677,7 @@
     live.hitCd = Math.max(0, live.hitCd - dt);
     // Distance and age fade (VIEW_FAR): measured from the camera, by the far side of each thing.
     var eye = rt.camera ? rt.camera.getWorldPosition(new THREE.Vector3()) : ship.position;
+    if (live.sky) live.sky.position.copy(eye);
     live.fades.forEach(function (f) {
       f.age += dt;
       var p = f.obj.getWorldPosition(f.at || (f.at = new THREE.Vector3()));
@@ -563,6 +785,7 @@
     layout: layout,
     piratesAttack: piratesAttack,
     LURKER: LURKER,
+    stencilChance: stencilChance,
     unfoldAt: unfoldAt,
     lurkerWakes: lurkerWakes,
     build: build,

@@ -1,0 +1,18 @@
+{
+  "decals": {
+    "tiles-stamps": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    "a-stamps": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    "tiles-items": [8, 19, 9, 12]
+  },
+  "growths": {
+    "tiles-items": [20, 21, 22, 23, 24, 6, 39, 18, 26, 29, 30, 31, 42, 43, 45, 40, 44],
+    "a-items": [7, 8, 9, 10, 11, 12, 13, 14, 15, 26, 27, 28, 29, 30]
+  },
+  "kinds": {
+    "tiles-items#20": "crystal", "tiles-items#21": "crystal", "tiles-items#22": "crystal", "tiles-items#23": "crystal", "tiles-items#24": "crystal", "tiles-items#6": "crystal", "tiles-items#39": "crystal",
+    "tiles-items#18": "mushroom", "tiles-items#26": "mushroom", "tiles-items#29": "mushroom", "tiles-items#30": "mushroom", "tiles-items#31": "mushroom", "tiles-items#42": "mushroom", "tiles-items#43": "mushroom", "tiles-items#45": "mushroom", "tiles-items#40": "mushroom", "tiles-items#44": "mushroom",
+    "a-items#7": "crystal", "a-items#8": "crystal", "a-items#9": "crystal",
+    "a-items#10": "mushroom", "a-items#11": "mushroom", "a-items#12": "mushroom", "a-items#13": "mushroom",
+    "a-items#14": "moss", "a-items#15": "moss", "a-items#26": "moss", "a-items#27": "moss", "a-items#28": "moss", "a-items#29": "moss", "a-items#30": "moss"
+  }
+}
