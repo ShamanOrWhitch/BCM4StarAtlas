@@ -305,11 +305,10 @@
       film.mesh.position.set(mix(a.x, b.x), mix(a.y, b.y), 1.35);
     }
 
-    function beginRingBossTransformVideo(boss, phaseIndex) {
-      clearRingBossTransformVideo(boss);
-      const THREE = window.THREE;
-      const url = ringBossAssetUrl(ringBossTransformVideos[phaseIndex] || "");
-      if (!url || !THREE || !THREE.VideoTexture || !boss || !boss.group) return false;
+    // BUG-053 (owner 30.11.2026: "не надо простейшие анимации перед тем проигрывать"): the next form's clip is
+    // fetched while the form before it fights, so on the hit the clip starts at once.
+    const ringBossFilmCache = new Map();
+    function ringBossFilmElement(url) {
       const video = document.createElement("video");
       video.muted = true;
       video.defaultMuted = true;
@@ -320,6 +319,24 @@
       video.loop = false;
       video.crossOrigin = "anonymous";
       video.src = url;
+      return video;
+    }
+    function preloadRingBossTransformVideo(phaseIndex) {
+      const url = ringBossAssetUrl(ringBossTransformVideos[phaseIndex] || "");
+      if (!url || ringBossFilmCache.has(url)) return false;
+      const video = ringBossFilmElement(url);
+      try { video.load(); } catch (e) {}
+      ringBossFilmCache.set(url, video);
+      return true;
+    }
+
+    function beginRingBossTransformVideo(boss, phaseIndex) {
+      clearRingBossTransformVideo(boss);
+      const THREE = window.THREE;
+      const url = ringBossAssetUrl(ringBossTransformVideos[phaseIndex] || "");
+      if (!url || !THREE || !THREE.VideoTexture || !boss || !boss.group) return false;
+      const video = ringBossFilmCache.get(url) || ringBossFilmElement(url);
+      ringBossFilmCache.delete(url);
       const texture = new THREE.VideoTexture(video);
       texture.minFilter = THREE.LinearFilter;
       texture.magFilter = THREE.LinearFilter;
@@ -344,6 +361,14 @@
       if (played && typeof played.catch === "function") played.catch(() => { record.failed = true; });
       boss.transformVideo = record;
       return true;
+    }
+
+    // The simple transition: particles, rings and the forms' own transform clips. Pig → Roller has no clip, and
+    // a clip that does not come in 3 s gives way to it; it never plays before the owner's clip (BUG-053).
+    function beginRingBossSimpleTransition(boss) {
+      if (boss.transitionFromIndex > 0) playRingBossAnimation(boss, boss.transitionFromIndex - 1, "transform_out", true);
+      if (boss.phaseIndex > 0) playRingBossAnimation(boss, boss.phaseIndex - 1, "transform_in", true);
+      beginRingBossTransitionVfx(boss);
     }
 
     function clearRingBossTransformVideo(boss) {
@@ -455,7 +480,7 @@
             phaseGroup.userData.bcmRingBossAsset = path;
             phaseGroup.userData.bcmRingBossClips = clips.map((clip) => clip.name);
             boss.phaseModels[phaseOffset] = { mixer, clips, model, activeClip: "" };
-            if (boss.phaseState === "transition") {
+            if (boss.phaseState === "transition" && !boss.transformVideo) {
               if (boss.transitionFromIndex === phaseOffset + 1) playRingBossAnimation(boss, phaseOffset, "transform_out", true);
               if (boss.phaseIndex === phaseOffset + 1) playRingBossAnimation(boss, phaseOffset, "transform_in", true);
             } else if (boss.phaseIndex === phaseOffset + 1) {
@@ -1337,6 +1362,8 @@
             phaseIndex: 0, phaseState: "pig", vulnerable: true,
             hp: boss.maxHp, alive: true, activated: false, nextAttackAt: 0, lastDamageAt: 0
           });
+          // BUG-053: the first clip (Roller → Walker) is fetched while the Pigs are fought.
+          if (boss.hasPhases) preloadRingBossTransformVideo(2);
         });
 
         if (new URLSearchParams(window.location.search).has("bcm_qa_ring_boss")) {
@@ -2937,8 +2964,6 @@
             if (group.visible) setRingBossGroupOpacity(group, index === boss.phaseIndex - 1 ? 0 : 1);
           });
           if (boss.ring) boss.ring.visible = false;
-          if (previousPhaseIndex > 0) playRingBossAnimation(boss, previousPhaseIndex - 1, "transform_out", true);
-          playRingBossAnimation(boss, boss.phaseIndex - 1, "transform_in", true);
           boss.moves = null;
           drawBossZones(boss, null);
           if (boss.shieldMesh) boss.shieldMesh.visible = false;
@@ -2949,8 +2974,11 @@
           boss.phaseState = "transition";
           boss.phaseStartedAt = now;
           boss.phaseUntil = now + 2400;
-          beginRingBossTransitionVfx(boss);
+          boss.filmStartedAt = 0;
+          // BUG-053: the owner's clip is the transition. Until its first frame the old form stands as it is;
+          // the particles and the transform clips play only when there is no clip (Pig → Roller) or it fails.
           if (beginRingBossTransformVideo(boss, boss.phaseIndex)) boss.phaseUntil = now + RING_BOSS_VIDEO_MS;
+          else beginRingBossSimpleTransition(boss);
           // BUG-028: the clip starts on the old form and ends where the new form begins its move.
           if (boss.homeX === undefined) boss.homeX = boss.x;
           const oldForm = previousPhaseIndex > 0 ? boss.phaseGroups[previousPhaseIndex - 1] : null;
@@ -4065,12 +4093,32 @@
             const elapsed = Math.max(0, (now - (boss.phaseStartedAt || now)) / 1000);
             const film = boss.transformVideo;
             // A video that fails, or has not started after 3 s, gives way to the old transition.
-            if (film && (film.failed || (!film.started && elapsed > 3) || elapsed > 12)) {
-              boss.transformVideoDropped = film.failed ? "failed" : (film.started ? "stalled" : "slow");
+            if (film && (film.failed || (!boss.filmStartedAt && elapsed > 3) || elapsed > 12)) {
+              boss.transformVideoDropped = film.failed ? "failed" : (boss.filmStartedAt ? "stalled" : "slow");
               clearRingBossTransformVideo(boss);
-              boss.phaseUntil = Math.min(boss.phaseUntil, now + 900);
+              if (boss.filmStartedAt) boss.phaseUntil = Math.min(boss.phaseUntil, now + 900);
+              else {
+                // The clip never came: the simple transition plays now, in full, from the old form.
+                boss.phaseStartedAt = now;
+                boss.phaseUntil = now + 2400;
+                beginRingBossSimpleTransition(boss);
+              }
             }
             const filmOn = !!boss.transformVideo;
+            // BUG-053: until the clip shows its first frame nothing changes on screen — the old form stands, the
+            // new one and the clip plane are hidden. Every fade below counts from that first frame.
+            if (filmOn && !boss.filmStartedAt) {
+              const clip = boss.transformVideo.video;
+              if (boss.transformVideo.started && clip.currentTime > 0) boss.filmStartedAt = now;
+              else {
+                boss.transformVideo.material.opacity = 0;
+                if (boss.transitionFromIndex > 0) setRingBossGroupOpacity(boss.phaseGroups[boss.transitionFromIndex - 1], 1);
+                if (phaseGroup) setRingBossGroupOpacity(phaseGroup, 0);
+                boss.phaseUntil = Math.max(boss.phaseUntil, now + RING_BOSS_VIDEO_MS);
+                return;
+              }
+            }
+            const since = filmOn ? Math.max(0, (now - boss.filmStartedAt) / 1000) : elapsed;
             // BUG-028: the clip starts about a second late, and a fixed 5 s cut it at 3.3-3.7 s of
             // 5.04: the player never saw its last frame. The transition now lasts until the clip ends.
             let progress = Math.min(1, elapsed / Math.max(0.5, (boss.phaseUntil - (boss.phaseStartedAt || now)) / 1000));
@@ -4096,13 +4144,13 @@
               phaseGroup.position.x = 0;
               phaseGroup.position.y = (phaseGroup.userData.bcmGroundY || 2.1) + (boss.revealY || 0);
             }
-            const total = Math.max(0.5, (boss.phaseUntil - (boss.phaseStartedAt || now)) / 1000);
-            const oldOpacity = filmOn ? Math.max(0, 1 - elapsed / 0.35) : Math.max(0, 1 - elapsed / 0.92);
+            const total = Math.max(0.5, (boss.phaseUntil - (filmOn ? boss.filmStartedAt : (boss.phaseStartedAt || now))) / 1000);
+            const oldOpacity = filmOn ? Math.max(0, 1 - since / 0.35) : Math.max(0, 1 - elapsed / 0.92);
             const newOpacity = filmOn
-              ? Math.max(0, Math.min(1, (elapsed - (total - 0.6)) / 0.5))
+              ? Math.max(0, Math.min(1, (since - (total - 0.6)) / 0.5))
               : Math.max(0, Math.min(1, (elapsed - 0.72) / 1.08));
             if (filmOn) {
-              boss.transformVideo.material.opacity = Math.max(0, Math.min(1, elapsed / 0.3, (total - elapsed) / 0.45));
+              boss.transformVideo.material.opacity = Math.max(0, Math.min(1, since / 0.3, (total - since) / 0.45));
             }
             if (boss.transitionFromIndex > 0) {
               const oldGroup = boss.phaseGroups[boss.transitionFromIndex - 1];
@@ -4129,6 +4177,8 @@
               if (Number.isFinite(boss.revealX)) { boss.x = boss.revealX; boss.group.position.x = boss.x; }
               boss.transitionFromIndex = 0;
               playRingBossAnimation(boss, phaseIndex - 1, "idle", false);
+              // BUG-053: the next clip is fetched while this form fights.
+              preloadRingBossTransformVideo(phaseIndex + 1);
               // Owner 22.11.2026 "Бои с боссами Ring": each form plays its own move
               // (ring-boss-moves.js) instead of the shared shockwave loop below.
               if (boss.homeX === undefined) boss.homeX = boss.x;

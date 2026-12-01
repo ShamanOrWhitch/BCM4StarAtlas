@@ -1,3 +1,12 @@
+## Patch — Mini-Sim 0.16.78: Ring boss forms change straight into the owner's clip (1 December 2026)
+
+- **Decision:** D-154, lock #207, BUG-053.
+- **No simple animation first:** until the clip's first frame the old form stands still — no particles, no fading, no transform clips. The particle transition stays only for Pig → Roller and for a clip that fails to come in 3 s.
+- **Preloading:** the next clip is fetched while the current form fights.
+- **Test:** `ring-boss-transition-order-probe.mjs` (a CI step).
+
+---
+
 ## Patch — Mini-Sim 0.16.77: Orbis towers take hits; the captain's ships carry catalogue names (1 December 2026)
 
 - **Decision:** D-153, lock #206, BUG-056, IDEA-048.
