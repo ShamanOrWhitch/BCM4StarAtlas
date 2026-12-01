@@ -77,24 +77,26 @@ try {
   await page.locator(".bcm-mini-sim-start").first().click({ timeout: 20000 });
   await page.locator("[data-crew-start]").first().click({ timeout: 20000 });
   await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && !!window.BCMDeepSpaceWarpForceArrival, null, { timeout: 40000 });
-  // The parked yard loads one ship after another: wait until it stops growing.
-  let yard = -1;
-  for (let i = 0; i < 60; i += 1) {
-    await page.waitForTimeout(1500);
-    const n = await page.evaluate(() => window.BCMiniSimAPI.getRuntime().scene.children.filter((c) => /^docked-/.test(c.name)).length);
-    if (n === yard && n > 0) break;
-    yard = n;
-  }
-  report.yard = yard;
+  // Leave at once, as a player may: the parked yard is still loading one ship after another (CI 6d4a69ab caught
+  // two ships that loaded after the arrival). Each sector is watched for a while, not looked at once.
+  await page.waitForTimeout(2000);
+  const yardCount = () => page.evaluate(() => window.BCMiniSimAPI.getRuntime().scene.children.filter((c) => /^docked-/.test(c.name)).length);
+  report.yardAtStart = await yardCount();
   report.homeNoted = await page.evaluate(() => window.__homeProbe.note());
   const sectors = (process.env.BCM_SECTORS || "-39,30;-41,31;-38,29;-30,-28").split(";").map((p) => p.split(",").map(Number));
   for (const [x, y] of sectors) {
     await arrive(x, y);
     const row = { x, y, status: await page.evaluate(() => document.querySelector(".bcm-mini-sim-status")?.textContent || ""),
-      homeShown: await page.evaluate(() => window.__homeProbe.shown()) };
+      homeShown: [] };
+    for (let k = 0; k < 6; k += 1) {
+      for (const name of await page.evaluate(() => window.__homeProbe.shown())) if (!row.homeShown.includes(name)) row.homeShown.push(name);
+      await page.waitForTimeout(1000);
+    }
     await shoot(`s${x}_${y}`);
     report.sectors.push(row);
   }
+  const yard = await yardCount();
+  report.yard = yard;
   // Back home: the place is there again.
   await arrive(-40, 30);
   report.backHome = await page.evaluate(() => window.__homeProbe.shown().length);

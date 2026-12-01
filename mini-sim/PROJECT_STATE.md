@@ -1,3 +1,11 @@
+## Patch — Mini-Sim 0.16.80: parked ships of ONI CSS hide the moment they load away from home (1 December 2026)
+
+- **Decision:** D-155, lock #208, BUG-055.
+- **The case CI caught:** the parked yard keeps loading after a Warp arrival, and late ships flashed in other sectors. Each now hides as it appears.
+- **Probe:** it now leaves before the yard has loaded. The browser QA job has 20 minutes.
+
+---
+
 ## Patch — Mini-Sim 0.16.79: ONI CSS's home is not drawn in other sectors (1 December 2026)
 
 - **Decision:** D-155, lock #208, BUG-055.

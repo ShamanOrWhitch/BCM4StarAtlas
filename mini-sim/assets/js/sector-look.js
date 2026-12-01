@@ -853,10 +853,8 @@
       var c = state.planet.position;
       moon.position.set(c.x + Math.cos(moon.userData.phase) * o.orbit, c.y + Math.sin(moon.userData.phase) * o.orbit * 0.25, c.z + Math.sin(moon.userData.phase) * o.orbit);
     });
-    if (!state.look.keepStation && state.runtime) {
-      state.homeScan = (state.homeScan || 0) - dt;
-      if (state.homeScan <= 0) { state.homeScan = 0.5; hideOniHome(state.runtime.scene); }
-    }
+    // A safety net for anything marked after the arrival; the parked yard hides itself as it loads (adoptHome).
+    if (!state.look.keepStation && state.runtime) hideOniHome(state.runtime.scene);
     state.hidden.forEach(function (obj) { if (obj.visible) obj.visible = false; });
     // The way in: the hidden landing gate stands just above the planet, on the line to the ship.
     if (state.entry && state.gate && state.planet && state.runtime && state.runtime.ship && state.runtime.ship.position) {
@@ -885,6 +883,17 @@
     clear: clear,
     update: update,
     current: function () { return state.id; },
+    /**
+     * BUG-055: a piece of ONI CSS's home made after the arrival (a parked ship loads late) is hidden the moment it
+     * appears when this sky is not ONI CSS's, and comes back with everything else at home.
+     */
+    adoptHome: function (obj) {
+      if (!obj || !state.look || state.look.keepStation || obj.userData.bcmSectorHidden) return false;
+      obj.visible = false;
+      obj.userData.bcmSectorHidden = true;
+      state.hidden.push(obj);
+      return true;
+    },
     neighboursOf: neighboursOf,
     neighbourDirection: neighbourDirection,
     showNeighbours: showNeighbours,
