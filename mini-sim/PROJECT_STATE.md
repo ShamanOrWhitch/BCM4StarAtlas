@@ -1,3 +1,12 @@
+## Patch — Mini-Sim 0.16.85: the owner's painted ONI boulders as 3D rocks (2 December 2026)
+
+- **Decision:** D-160, lock #212, IDEA-050.
+- **Boulders:** 41 boulders from the owner's sheets are cut with their outlines. In the game each is raised as a 3D rock whose face is the picture.
+- **Where:** graffiti boulders thin out with the distance from ONI CSS. Growth boulders follow the field's kind, and bare ones turn up anywhere.
+- **Tests:** `oni-boulders.test.mjs`; `oni-zones-probe.mjs` now counts boulders.
+
+---
+
 ## Patch — Mini-Sim 0.16.84: ONI zones — stencils by distance, growths by kind, a nebula of clouds (1 December 2026)
 
 - **Decision:** D-159, lock #211, IDEA-050.

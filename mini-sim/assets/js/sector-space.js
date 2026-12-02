@@ -73,6 +73,23 @@
     var out = sat ? [f(h + 1 / 3), f(h), f(h - 1 / 3)] : [l, l, l];
     return "#" + out.map(function (v) { var x = Math.round(v * 255).toString(16); return x.length < 2 ? "0" + x : x; }).join("");
   }
+  // Owner 02.12.2026: "Да, глыбы". The owner's painted boulders (oni-boulders-atlas.js: each cut with its outline, 64
+  // radii in box half-sizes from the box centre, angle from +x counter-clockwise, y up) rise as 3D rocks: a sphere drawn
+  // out to the outline, flattened in depth, the picture on its face (and, seen through, on its back).
+  function outlineAt(outline, t) {
+    var a = ((t / (Math.PI * 2)) % 1 + 1) % 1 * 64, i = Math.floor(a), f = a - i;
+    return outline[i % 64] * (1 - f) + outline[(i + 1) % 64] * f;
+  }
+  /** A point of a boulder from a unit-sphere direction: image coords ix, iy (box half-sizes), depth z, and u, v. Pure. */
+  function boulderPoint(item, px, py, pz) {
+    var t = Math.atan2(py, px);
+    var r = outlineAt(item.outline, t);
+    var ix = px * r, iy = py * r;
+    // The rim's pixels are the last of the picture: keep the colours a hair inside it.
+    return { ix: ix, iy: iy, z: pz, u: 0.5 + ix * 0.48, v: 0.5 + iy * 0.48 };
+  }
+  var BOULDER_GROWTH_KINDS = { crystal: 0.16, nebula: 0.12, tufa: 0.1 };
+
   /** The zone dressing of a planned sector: stencils and growths on its rocks, and its nebula clouds. Pure. */
   function dressPlan(info, rocks) {
     var r2 = seeded((((info && info.seed) || 1) ^ 0x5bd1e995) >>> 0);
@@ -89,6 +106,18 @@
       // Next to ONI CSS the rocks grow a little more (the sheets' ONI rocks carry crystals and mushrooms).
       if (!g && extra < chance * 0.25) g = which < 0.5 ? "crystal" : "mushroom";
       if (g && r.size >= 5) r.growth = { kind: g, n: 1 + Math.floor(many * 3), seed: Math.floor(seed * 1e9) };
+      // Boulders (02.12.2026) instead of a model: graffiti ones as the stencils thin out, growth ones by kind, bare anywhere.
+      var b1 = r2(), b2 = r2(), b3 = r2(), bi = r2(), bs = r2();
+      var BA = root.BCMOniBoulderAtlas;
+      if (!BA || r.size < 14) return;
+      var set = null;
+      if (b1 < chance * 0.45) set = "graffiti";
+      else if (b2 < (BOULDER_GROWTH_KINDS[info.kind] || 0) + chance * 0.12) set = "growth";
+      else if (b3 < 0.06) set = "bare";
+      if (!set || !BA[set] || !BA[set].items.length) return;
+      r.boulder = { set: set, i: Math.floor(bi * BA[set].items.length), seed: Math.floor(bs * 1e9) };
+      delete r.paint;
+      delete r.growth;
     });
     var r3 = seeded((((info && info.seed) || 1) ^ 0x2c1b3c6d) >>> 0);
     var P = info.palette || {};
@@ -214,6 +243,75 @@
     var src = sc ? String(sc.src) : "";
     var at = src.indexOf("mini-sim/assets/js/");
     return at >= 0 ? src.slice(0, at) + "mini-sim/assets/" + rel : "assets/" + rel;
+  }
+  var boulderTex = {};
+  function loadBoulderTex(THREE, set) {
+    if (boulderTex[set]) return boulderTex[set];
+    var A = root.BCMOniBoulderAtlas && root.BCMOniBoulderAtlas[set];
+    boulderTex[set] = new Promise(function (done) {
+      if (!A || !THREE.TextureLoader) return done(null);
+      new THREE.TextureLoader().load(fileUrl("oni-asteroids/" + A.file), function (tex) {
+        if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
+        tex.anisotropy = 4;
+        done(tex);
+      }, undefined, function () { done(null); });
+    });
+    return boulderTex[set];
+  }
+  /** A boulder mesh: an icosphere drawn to the picture's outline, flattened, roughened, smooth-shaded, the picture on it. */
+  function boulderMesh(THREE, tex, atlasSet, item, r) {
+    var g = new THREE.IcosahedronGeometry(1, 4);
+    var pos = g.attributes.position, uv = g.attributes.uv;
+    var aspect = item.w / item.h;
+    var hw = aspect >= 1 ? 0.5 : 0.5 * aspect, hh = aspect >= 1 ? 0.5 / aspect : 0.5;
+    var rand = seeded((r.boulder.seed >>> 0) || 1);
+    var depth = 0.32 + rand() * 0.12;
+    var k1 = rand() * 9, k2 = rand() * 9, k3 = rand() * 9;
+    var rect = item.rect;
+    var v = new THREE.Vector3();
+    for (var i = 0; i < pos.count; i += 1) {
+      v.fromBufferAttribute(pos, i).normalize();
+      var p = boulderPoint(item, v.x, v.y, v.z);
+      // Roughness from the direction (the same for the same point of every face: no cracks).
+      var n = 1 + 0.07 * Math.sin(v.x * 7 + k1) * Math.sin(v.y * 6 + k2) * Math.sin(v.z * 8 + k3) + 0.04 * Math.sin((v.x + v.y + v.z) * 13 + k1);
+      pos.setXYZ(i, p.ix * hw * 2 * n, p.iy * hh * 2 * n, p.z * depth * n);
+      uv.setXY(i, rect[0] + p.u * (rect[2] - rect[0]), (1 - rect[3]) + p.v * (rect[3] - rect[1]));
+    }
+    // Smooth shading over the unindexed sphere: average the face normals of every corner at one point.
+    g.computeVertexNormals();
+    var nor = g.attributes.normal, acc = {};
+    var key = function (j) { return Math.round(pos.getX(j) * 2000) + "," + Math.round(pos.getY(j) * 2000) + "," + Math.round(pos.getZ(j) * 2000); };
+    for (var a = 0; a < pos.count; a += 1) { var kk = key(a); var s = acc[kk] || (acc[kk] = [0, 0, 0]); s[0] += nor.getX(a); s[1] += nor.getY(a); s[2] += nor.getZ(a); }
+    for (var b = 0; b < pos.count; b += 1) { var q = acc[key(b)]; var l = Math.hypot(q[0], q[1], q[2]) || 1; nor.setXYZ(b, q[0] / l, q[1] / l, q[2] / l); }
+    g.computeBoundingSphere();
+    // The picture is already shaded by its painter: it glows a little on its own, so its face reads in a dark field.
+    var mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.45 }));
+    mesh.userData.own = true;
+    mesh.geometry.userData = { own: true };
+    return mesh;
+  }
+  function buildBoulder(THREE, r, slot, group, mine) {
+    var A = root.BCMOniBoulderAtlas && root.BCMOniBoulderAtlas[r.boulder.set];
+    var item = A && A.items[r.boulder.i];
+    if (!item) return;
+    loadBoulderTex(THREE, r.boulder.set).then(function (tex) {
+      if (!tex || live !== mine) return;
+      var o = new THREE.Group();
+      var mesh = boulderMesh(THREE, tex, A, item, r);
+      mesh.userData.own = true;
+      o.add(mesh);
+      o.scale.setScalar(r.size);
+      o.position.set(r.x, r.y, r.z);
+      // Its face to the way the ship comes from, a little turned.
+      o.lookAt(ARRIVAL.x, ARRIVAL.y, ARRIVAL.z);
+      o.rotateZ((r.rz - 3.14) * 0.15);
+      o.name = "sector-rock";
+      o.userData.boulder = r.boulder.set;
+      group.add(o);
+      slot.obj = o;
+      slot.spin = r.spin * 0.3;
+      addFade(THREE, o);
+    });
   }
   var zoneAtlas = null;
   function loadZoneAtlas(THREE) {
@@ -460,6 +558,7 @@
     plan.rocks.forEach(function (r) {
       var slot = { x: r.x, y: r.y, z: r.z, r: r.size * 0.45, obj: null, spin: r.spin };
       mine.rocks.push(slot);
+      if (r.boulder) { buildBoulder(THREE, r, slot, group, mine); return; }
       loadGlb(THREE, r.model).then(function (src) {
         if (!src || live !== mine) return;
         var o = src.clone(true);
@@ -786,6 +885,7 @@
     piratesAttack: piratesAttack,
     LURKER: LURKER,
     stencilChance: stencilChance,
+    boulderPoint: boulderPoint,
     unfoldAt: unfoldAt,
     lurkerWakes: lurkerWakes,
     build: build,
