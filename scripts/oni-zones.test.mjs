@@ -24,27 +24,23 @@ function page() {
 }
 const painted = (plan) => plan.rocks.filter((r) => r.paint != null).length;
 
-test("ONI stencils on the rocks: many next to ONI CSS, fewer farther out, none far away", () => {
+// Owner 02.12.2026: "астероиды с медведями … подходят к ближайшим локациям … а вот в дальние локации это не к месту,
+// скажем от 3 секций в любую сторону уже нет таких астероидов". Bears and stars only within 3 sectors of ONI CSS (the
+// test asteroids there); every open sector (4 and more) has none.
+test("ONI stencils only within 3 sectors of ONI CSS: no bear or star on any open sector's rock", () => {
   const w = page();
   const K = w.BCMSectorKinds, S = w.BCMSectorSpace;
-  assert.equal(typeof S.stencilChance, "function", "the rocks carry no ONI stencils anywhere");
-  const at = (d) => S.stencilChance(K.START.x + d, K.START.y);
-  assert.ok(at(4) >= 0.5, `next to ONI CSS only ${at(4)} of the big rocks are painted`);
-  assert.ok(at(12) < at(4) && at(25) < at(12), "the stencils do not thin out with the distance from ONI CSS");
-  assert.equal(at(45), 0, "rocks far from ONI CSS still carry ONI stencils");
-  // In real sectors: near ONI CSS more painted rocks than far out; far out none.
-  let near = 0, far = 0, nearRocks = 0, farRocks = 0;
-  for (let x = -40; x <= 40; x += 2) for (let y = -40; y <= 40; y += 2) {
+  assert.equal(typeof S.stencilChance, "function");
+  for (let d = 0; d <= 3; d += 1) assert.ok(S.stencilChance(K.START.x + d, K.START.y - d) >= 0.5, `${d} sectors from ONI CSS the rocks are not painted`);
+  for (const [dx, dy] of [[4, 0], [0, -4], [4, 4], [-6, 2], [12, 0]]) assert.equal(S.stencilChance(K.START.x + dx, K.START.y + dy), 0, `[${dx}, ${dy}] from ONI CSS still carries bears and stars`);
+  let painted = 0, rocks = 0;
+  for (let x = -50; x <= 50; x += 2) for (let y = -50; y <= 50; y += 2) {
     const info = K.at(x, y);
     if (info.maze) continue;
-    const plan = S.layout(info);
-    const d = Math.hypot(x - K.START.x, y - K.START.y);
-    if (d <= 9) { near += painted(plan); nearRocks += plan.rocks.length; }
-    if (d >= 45) { far += painted(plan); farRocks += plan.rocks.length; }
+    for (const r of S.layout(info).rocks) { rocks += 1; if (r.paint != null) painted += 1; }
   }
-  assert.ok(nearRocks > 0 && farRocks > 0);
-  assert.ok(near / nearRocks > 0.15, `near ONI CSS ${near} of ${nearRocks} rocks painted`);
-  assert.equal(far, 0, `far from ONI CSS ${far} of ${farRocks} rocks painted`);
+  assert.ok(rocks > 1000);
+  assert.equal(painted, 0, `${painted} rocks of open sectors carry ONI stencils`);
   const atlas = w.BCMOniZoneAtlas;
   assert.ok(atlas && atlas.decals.length >= 12, "the stencils were not cut from the owner's sheets");
 });

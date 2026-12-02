@@ -89,7 +89,8 @@ try {
   report.checks = {
     farIsOpenSpace: !!report.far.space && !report.far.maze && report.far.space.placed > 0,
     noOniStationFarAway: !report.far.station,
-    nearIsTheTestAsteroid: report.near.maze && !report.near.space,
+    // Since 0.16.86 the test asteroid has its near zone (graffiti boulders, owner 02.12.2026), not an open sector.
+    nearIsTheTestAsteroid: report.near.maze && (!report.near.space || report.near.space.near === true),
     piratesCame: !!report.pirates.space && report.pirates.space.pirates > 0,
     piratesHurt: report.hullLost > 0,
   };

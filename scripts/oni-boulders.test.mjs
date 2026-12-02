@@ -23,34 +23,51 @@ function page() {
   return ctx;
 }
 
-test("graffiti boulders next to ONI CSS, none far away; growth boulders by kind; bare ones anywhere", () => {
+// Owner 02.12.2026: "ты навырезал астероидов с медведями, они подходят к ближайшим локациям, можешь их туда добавить, а вот
+// в дальние локации это не к месту … от 3 секций в любую сторону уже нет таких астероидов … простая текстура камня
+// серого, к примеру, посмотри на тех листах — полно вариантов". The near locations are the test asteroids within 3
+// sectors of ONI CSS: their graffiti boulders stand around the maze (nearLayout). Open sectors: no graffiti boulder;
+// grey stone boulders (stone tiles of the sheets) and bare ones far out; growth boulders by kind.
+test("graffiti boulders around the near asteroids, none in open sectors; grey stone far out", () => {
   const w = page();
   const K = w.BCMSectorKinds, S = w.BCMSectorSpace;
-  const n = { near: { graffiti: 0, rocks: 0 }, far: { graffiti: 0, bare: 0, rocks: 0 }, growthKinds: {} };
+  assert.equal(typeof S.nearLayout, "function", "the near asteroids have no graffiti boulders around them");
+  let mazes = 0;
+  for (let dx = -3; dx <= 3; dx += 1) for (let dy = -3; dy <= 3; dy += 1) {
+    if (!dx && !dy) continue;
+    const info = K.at(K.START.x + dx, K.START.y + dy);
+    if (!info.maze) continue;
+    mazes += 1;
+    const near = S.nearLayout(info);
+    const graffiti = near.filter((b) => b.boulder.set === "graffiti").length;
+    assert.ok(graffiti >= 5, `[${dx}, ${dy}] from ONI CSS: ${graffiti} graffiti boulders around the asteroid`);
+    for (const b of near) assert.ok(b.r >= 1.15 && b.r <= 2.2, "a boulder stands inside the maze or too far from it");
+  }
+  assert.ok(mazes >= 40, "the near ring has no test asteroids");
+  const n = { graffiti: 0, stone: 0, bare: 0, far: 0, growthKinds: {} };
   for (let x = -50; x <= 50; x += 2) for (let y = -50; y <= 50; y += 2) {
     const info = K.at(x, y);
     if (info.maze) continue;
-    const d = Math.hypot(x - K.START.x, y - K.START.y);
+    const d = Math.max(Math.abs(x - K.START.x), Math.abs(y - K.START.y));
     for (const r of S.layout(info).rocks) {
       const set = r.boulder && r.boulder.set;
-      if (d <= 9) { n.near.rocks += 1; if (set === "graffiti") n.near.graffiti += 1; }
-      if (d >= 45) { n.far.rocks += 1; if (set === "graffiti") n.far.graffiti += 1; if (set === "bare") n.far.bare += 1; }
+      if (set === "graffiti") n.graffiti += 1;
+      if (d >= 10 && r.size >= 10) { n.far += 1; if (set === "stone") n.stone += 1; if (set === "bare") n.bare += 1; }
       if (set === "growth") n.growthKinds[info.kind] = (n.growthKinds[info.kind] || 0) + 1;
-      if (r.boulder) assert.equal(r.paint, undefined, "a painted boulder also carries a stencil");
+      if (r.boulder) assert.equal(r.paint, undefined, "a boulder also carries a stencil");
     }
   }
-  assert.ok(n.near.graffiti > 0, "no graffiti boulder next to ONI CSS: the owner's painted boulders are not in the game");
-  assert.ok(n.near.graffiti / n.near.rocks > 0.08, `next to ONI CSS ${n.near.graffiti} of ${n.near.rocks} rocks are graffiti boulders`);
-  assert.equal(n.far.graffiti, 0, "graffiti boulders far from ONI CSS");
-  assert.ok(n.far.bare > 0, "no bare boulders far out");
+  assert.equal(n.graffiti, 0, `${n.graffiti} graffiti boulders in open sectors (4 and more sectors from ONI CSS)`);
+  assert.ok(n.stone / n.far > 0.18, `far out only ${n.stone} of ${n.far} big rocks are grey stone boulders`);
+  assert.ok(n.bare > 0, "no bare boulders far out");
   assert.ok((n.growthKinds.crystal || 0) > 0 && (n.growthKinds.nebula || 0) > 0, "no growth boulders in crystal fields or nebulae");
-  assert.ok(!n.growthKinds.ice || n.growthKinds.ice < (n.growthKinds.crystal || 0), "growth boulders as common on ice as in a crystal field");
 });
 
 test("a boulder's rim lies on its picture's outline; its face's middle is the picture's middle", () => {
   const w = page();
   const S = w.BCMSectorSpace, A = w.BCMOniBoulderAtlas;
   assert.ok(A && A.graffiti && A.graffiti.items.length >= 12 && A.growth.items.length >= 8 && A.bare.items.length >= 6, "the boulders were not cut");
+  assert.ok(A.stone && A.stone.items.length >= 6, "no grey stone tiles cut from the sheets");
   const item = A.graffiti.items[0];
   assert.equal(item.outline.length, 64);
   const mid = S.boulderPoint(item, 0, 0, 1);

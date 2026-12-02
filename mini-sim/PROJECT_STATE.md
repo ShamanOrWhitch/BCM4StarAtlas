@@ -1,3 +1,12 @@
+## Patch — Mini-Sim 0.16.86: ONI bears and stars only near ONI CSS, grey stone far out (2 December 2026)
+
+- **Decision:** D-161, lock #213.
+- **Near:** the graffiti boulders and stencils stand only within 3 sectors of ONI CSS, as a ring of boulders around the test asteroid there.
+- **Open sectors:** they have none. Grey stone boulders, made from the sheets' stone tiles, make up a quarter of their big rocks.
+- **Tests:** `oni-zones` and `oni-boulders` were rewritten to this rule.
+
+---
+
 ## Patch — Mini-Sim 0.16.85: the owner's painted ONI boulders as 3D rocks (2 December 2026)
 
 - **Decision:** D-160, lock #212, IDEA-050.

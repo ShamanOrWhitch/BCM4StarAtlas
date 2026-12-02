@@ -31,6 +31,10 @@ const REGIONS = [
   { sheet: "oni-asteroids-d.webp", id: "d1", rect: [0, 0, 1, 0.385] },
   { sheet: "oni-asteroids-d.webp", id: "d2", rect: [0, 0.375, 1, 0.545] },
   { sheet: "oni-asteroids-d.webp", id: "d3", rect: [0, 0.535, 0.6, 0.705] },
+  // Stone surface tiles (02.12.2026: "простая текстура камня серого … на тех листах полно вариантов"): far fields.
+  { sheet: "oni-asteroids-a.webp", id: "ta", rect: [0, 0.665, 1, 0.77] },
+  { sheet: "oni-asteroids-c.webp", id: "tc", rect: [0.635, 0.79, 0.87, 0.997] },
+  { sheet: "oni-asteroids-d.webp", id: "td", rect: [0, 0.795, 0.675, 0.997] },
 ];
 const PICK = JSON.parse(await readFile(resolve(root, "tools/oni-asteroids/boulders-pick.json"), "utf8").catch(() => "{}"));
 const indexOnly = process.argv.includes("--index") || !Object.keys(PICK).length;
@@ -100,7 +104,8 @@ try {
         boxes.push(b);
       }
       let list = boxes.filter((b) => b[4] > 5000 && (b[2] - b[0]) > 70 && (b[3] - b[1]) > 70);
-      list.sort((a, b) => a[0] - b[0]);
+      // Tiles stand in a grid: reading order (rows, then left to right).
+      list.sort((p, q) => (Math.abs((p[1] + p[3]) - (q[1] + q[3])) > (p[3] - p[1]) ? (p[1] + p[3]) - (q[1] + q[3]) : p[0] - q[0]));
       const items = list.map((b) => {
         const bw = b[2] - b[0] + 1, bh = b[3] - b[1] + 1;
         const k = document.createElement("canvas");

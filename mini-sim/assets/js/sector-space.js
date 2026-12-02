@@ -42,13 +42,16 @@
   // art/oni-asteroids — чем дальше от onicss, тем меньше медведей и звёзд должно быть, но в целом тут много деталей
   // именно для построения тех зон". The owner's sheets, cut into oni-zone-atlas.js: ONI stencils on the big rocks (often
   // next to ONI CSS, fewer farther out, none far away), growths by the field's kind, and a nebula of clouds.
-  /** How likely a big rock of the sector at [x, y] carries an ONI stencil (bear, star, stripes). Pure. */
+  /**
+   * How likely a big rock of the sector at [x, y] carries the ONI bears and stars. Pure. Owner 02.12.2026: "астероиды с
+   * медведями … подходят к ближайшим локациям … а вот в дальние локации это не к месту, скажем от 3 секций в любую
+   * сторону уже нет таких астероидов": only within 3 sectors of ONI CSS (the test asteroids there), none beyond.
+   */
   function stencilChance(x, y) {
     var K = root.BCMSectorKinds;
     var start = (K && K.START) || { x: -40, y: 30 };
-    var d = Math.hypot(Number(x) - start.x, Number(y) - start.y);
-    if (!(d < 40)) return 0;
-    return Math.min(0.9, 0.95 * Math.exp(-d / 10));
+    var d = Math.max(Math.abs(Number(x) - start.x), Math.abs(Number(y) - start.y));
+    return d <= 3 ? 0.9 : 0;
   }
   var GROWTH_BY_KIND = {
     crystal: [["crystal", 0.55], ["moss", 0.1]], nebula: [["mushroom", 0.4], ["moss", 0.1]],
@@ -89,6 +92,25 @@
     return { ix: ix, iy: iy, z: pz, u: 0.5 + ix * 0.48, v: 0.5 + iy * 0.48 };
   }
   var BOULDER_GROWTH_KINDS = { crystal: 0.16, nebula: 0.12, tufa: 0.1 };
+  /**
+   * The near locations (the test asteroids within 3 sectors of ONI CSS): graffiti boulders, and a few growth ones, around
+   * the maze. Each: a direction from the maze's centre and how far, in the maze's half-diagonals (r). Pure.
+   */
+  function nearLayout(info) {
+    var BA = root.BCMOniBoulderAtlas;
+    if (!info || !BA || !BA.graffiti) return [];
+    var rand = seeded((((info.seed || 1) ^ 0x7f4a7c15) >>> 0) || 1);
+    var out = [], n = 10 + Math.floor(rand() * 5);
+    for (var i = 0; i < n; i += 1) {
+      var a = rand() * Math.PI * 2, el = (rand() - 0.5) * 1.2;
+      var set = i < Math.ceil(n * 0.75) ? "graffiti" : "growth";
+      var items = BA[set] ? BA[set].items.length : 0;
+      if (!items) continue;
+      out.push({ dir: [Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)], r: 1.2 + rand() * 0.9, size: 14 + rand() * 18,
+        boulder: { set: set, i: Math.floor(rand() * items), seed: Math.floor(rand() * 1e9) }, rz: rand() * 6.28, spin: (rand() - 0.5) * 0.04 });
+    }
+    return out;
+  }
 
   /** The zone dressing of a planned sector: stencils and growths on its rocks, and its nebula clouds. Pure. */
   function dressPlan(info, rocks) {
@@ -109,11 +131,12 @@
       // Boulders (02.12.2026) instead of a model: graffiti ones as the stencils thin out, growth ones by kind, bare anywhere.
       var b1 = r2(), b2 = r2(), b3 = r2(), bi = r2(), bs = r2();
       var BA = root.BCMOniBoulderAtlas;
-      if (!BA || r.size < 14) return;
+      if (!BA || r.size < 10) return;
       var set = null;
-      if (b1 < chance * 0.45) set = "graffiti";
-      else if (b2 < (BOULDER_GROWTH_KINDS[info.kind] || 0) + chance * 0.12) set = "growth";
-      else if (b3 < 0.06) set = "bare";
+      if (r.size >= 14 && b1 < chance * 0.45) set = "graffiti";
+      else if (r.size >= 14 && b2 < (BOULDER_GROWTH_KINDS[info.kind] || 0) + chance * 0.12) set = "growth";
+      // Far out the plain grey stone of the sheets (02.12.2026: "простая текстура камня серого … полно вариантов").
+      else if (b3 < 0.31) set = b3 < 0.25 ? "stone" : "bare";
       if (!set || !BA[set] || !BA[set].items.length) return;
       r.boulder = { set: set, i: Math.floor(bi * BA[set].items.length), seed: Math.floor(bs * 1e9) };
       delete r.paint;
@@ -260,6 +283,14 @@
   }
   /** A boulder mesh: an icosphere drawn to the picture's outline, flattened, roughened, smooth-shaded, the picture on it. */
   function boulderMesh(THREE, tex, atlasSet, item, r) {
+    // A stone tile is a square: its boulder takes the shape of a bare one, the tile for its face.
+    if (r.boulder.set === "stone") {
+      var BA = root.BCMOniBoulderAtlas, bare = BA && BA.bare && BA.bare.items;
+      if (bare && bare.length) {
+        var shape = bare[(r.boulder.seed >>> 0) % bare.length];
+        item = { rect: item.rect, w: shape.w, h: shape.h, outline: shape.outline };
+      }
+    }
     var g = new THREE.IcosahedronGeometry(1, 4);
     var pos = g.attributes.position, uv = g.attributes.uv;
     var aspect = item.w / item.h;
@@ -311,6 +342,35 @@
       slot.obj = o;
       slot.spin = r.spin * 0.3;
       addFade(THREE, o);
+    });
+  }
+  /** The near locations: a ring of graffiti boulders around the test asteroid's maze, once the maze stands. */
+  function buildNear(runtime, info) {
+    clear();
+    var THREE = runtime && runtime.THREE;
+    var scene = runtime && runtime.scene;
+    if (!THREE || !scene || !info) return null;
+    var group = new THREE.Group();
+    group.name = "sector-near-zone";
+    scene.add(group);
+    live = { group: group, info: info, plan: { rocks: [], features: [], pirates: 0, lurkers: [], clouds: [] }, rocks: [], pirates: [], bolts: [],
+      fades: [], lurkers: [], runtime: runtime, prev: null, hitCd: 0, near: nearLayout(info), nearPlaced: false, fadeFrom: 290, fadeTo: 385 };
+    return live;
+  }
+  function placeNear(THREE) {
+    var maze = null;
+    live.runtime.scene.traverse(function (o) { if (o.name === "bcm-procedural-asteroid-maze") maze = o; });
+    if (!maze) return;
+    var box = new THREE.Box3().setFromObject(maze);
+    if (box.isEmpty()) return;
+    var c = box.getCenter(new THREE.Vector3()), h = box.getSize(new THREE.Vector3()).length() / 2;
+    var mine = live;
+    mine.nearPlaced = true;
+    mine.near.forEach(function (b) {
+      var r = { x: c.x + b.dir[0] * b.r * h, y: c.y + b.dir[1] * b.r * h, z: c.z + b.dir[2] * b.r * h, size: b.size, boulder: b.boulder, rz: b.rz, spin: b.spin };
+      var slot = { x: r.x, y: r.y, z: r.z, r: r.size * 0.45, obj: null, spin: r.spin };
+      mine.rocks.push(slot);
+      buildBoulder(THREE, r, slot, mine.group, mine);
     });
   }
   var zoneAtlas = null;
@@ -524,7 +584,7 @@
       if (live.prev) { scene.background = live.prev.background; scene.fog = live.prev.fog; }
     }
     var cam = live.runtime && live.runtime.camera;
-    if (cam && live.prev && live.prev.far) { cam.far = live.prev.far; cam.updateProjectionMatrix(); }
+    if (cam && live.prev && live.prev.far && cam.far !== live.prev.far) { cam.far = live.prev.far; cam.updateProjectionMatrix(); }
     live.group.traverse(function (o) {
       if (o.geometry && o.userData.own) o.geometry.dispose();
       if (o.material && o.userData.own) { if (o.isSprite && o.material.map) o.material.map.dispose(); o.material.dispose(); }
@@ -774,6 +834,7 @@
     if (!ship || !ship.position) return;
     var D = root.BCMShipDamage;
     live.hitCd = Math.max(0, live.hitCd - dt);
+    if (live.near && !live.nearPlaced) placeNear(THREE);
     // Distance and age fade (VIEW_FAR): measured from the camera, by the far side of each thing.
     var eye = rt.camera ? rt.camera.getWorldPosition(new THREE.Vector3()) : ship.position;
     if (live.sky) live.sky.position.copy(eye);
@@ -781,7 +842,7 @@
       f.age += dt;
       var p = f.obj.getWorldPosition(f.at || (f.at = new THREE.Vector3()));
       var far = p.distanceTo(eye) + f.r;
-      setFade(f, (1 - smooth(FADE_FROM, FADE_TO, far)) * smooth(0, BIRTH, f.age));
+      setFade(f, (1 - smooth(live.fadeFrom || FADE_FROM, live.fadeTo || FADE_TO, far)) * smooth(0, BIRTH, f.age));
     });
     // Rocks turn slowly; the ship bumps off them and the hit costs the ship (by speed).
     live.rocks.forEach(function (r) {
@@ -886,6 +947,8 @@
     LURKER: LURKER,
     stencilChance: stencilChance,
     boulderPoint: boulderPoint,
+    nearLayout: nearLayout,
+    buildNear: buildNear,
     unfoldAt: unfoldAt,
     lurkerWakes: lurkerWakes,
     build: build,
@@ -898,6 +961,7 @@
       var near = ship && ship.position ? alive.reduce(function (m, p) { return Math.min(m, Math.hypot(ship.position.x - p.x, ship.position.y - p.y, ship.position.z - p.z)); }, Infinity) : null;
       return { kind: live.info.kind, rocks: live.rocks.length, placed: live.rocks.filter(function (r) { return r.obj; }).length, pirates: alive.length,
         frames: live.frames || 0, attack: piratesAttack(shipInfo(), alive.length), nearest: near === Infinity ? null : Math.round(near),
+        near: !!live.near, nearPlaced: !!live.nearPlaced,
         lurkers: live.lurkers.map(function (lk) { return { state: lk.state, hp: lk.hp, t: +lk.t.toFixed(2), ready: lk.ready, x: Math.round(lk.x), y: Math.round(lk.y), z: Math.round(lk.z), size: Math.round(lk.size) }; }) };
     }
   };

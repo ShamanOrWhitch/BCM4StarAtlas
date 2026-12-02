@@ -2690,7 +2690,17 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const location = getAsteroidMazeLocation();
       if (!location) return false;
       dressSector("asteroid", state.target);
-      return location.enter();
+      const entered = location.enter();
+      // Owner 02.12.2026: the ONI bears and stars belong to the near locations (within 3 sectors of ONI CSS): a ring of
+      // graffiti boulders around this test asteroid (sector-space.js, nearLayout).
+      const kinds = window.BCMSectorKinds;
+      const engine = api();
+      const target = state.target;
+      if (kinds && window.BCMSectorSpace && window.BCMSectorSpace.buildNear && engine && typeof engine.getRuntime === "function" &&
+          target && Number.isFinite(Number(target.x)) && Number.isFinite(Number(target.y))) {
+        window.BCMSectorSpace.buildNear(engine.getRuntime(), kinds.at(Number(target.x), Number(target.y)));
+      }
+      return entered;
     }
     function updateMazeFrame(frame) {
       const location = getAsteroidMazeLocation();

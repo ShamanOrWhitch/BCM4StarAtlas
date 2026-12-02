@@ -70,7 +70,7 @@
   const uiText = {
     ru: {
       play: "ИГРАТЬ",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.85",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.86",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Без кошелька можно начать на двухместном корабле. Выбери Crew по изображению; скан адреса не обязателен.",
@@ -91,7 +91,7 @@
     },
     en: {
       play: "PLAY",
-      title: "SPACE LABYRINTH — 0.16.85",
+      title: "SPACE LABYRINTH — 0.16.86",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "You can launch with the two-seat starter ship without a wallet. Choose Crew by their portraits; wallet scan is optional.",
@@ -5819,7 +5819,8 @@
         const positionBeforeSectorCollision = ship.position.clone();
         // Owner 01.12.2026: "маленькие камни кучей … неестественно идут вместе с камерой". The tube rebuilds itself
         // around the ship once it leaves its 48 m radius; an open sector (sector-space.js) has its own rocks.
-        const openSector = !!(window.BCMSectorSpace && window.BCMSectorSpace.current());
+        const spaceNow = window.BCMSectorSpace && window.BCMSectorSpace.current();
+        const openSector = !!(spaceNow && !spaceNow.near);
         const sectorFrameResult = window.BCMWarpSectorSceneFrame({
           dt,
           running,
@@ -7184,7 +7185,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.85") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.86") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
