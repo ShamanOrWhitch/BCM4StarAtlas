@@ -11,7 +11,7 @@ import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
-const { levelFor } = await import("../../mini-sim/first-planet/src/game/supaflex/levels.ts");
+const { levelFor, TOWER_LEVELS } = await import("../../mini-sim/first-planet/src/game/supaflex/levels.ts");
 const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const out = resolve(root, ".qa-artifacts/planet-lab/supaflex");
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".glb": "model/gltf-binary", ".webp": "image/webp" };
@@ -49,7 +49,8 @@ try {
   await page.waitForTimeout(800);
   report.checks.prompt = await page.locator("[data-supaflex-prompt]").count() > 0;
   await page.screenshot({ path: resolve(out, "01-by-tower.png") });
-  await page.keyboard.press("KeyH");
+  // KeyX: what the pad's B gives in the island scheme (crew-core).
+  await page.keyboard.press("KeyX");
   await page.waitForTimeout(600);
   report.checks.hackStarted = await page.evaluate(() => !!window.__BCM_ORBIS_QA__.game.state.hack);
   // Board 1: a few real key presses.
@@ -63,7 +64,7 @@ try {
   await page.screenshot({ path: resolve(out, "02-board-1.png") });
   report.hud1 = await page.locator("[data-supaflex-hud]").innerText().catch(() => "");
   // The rest by the solutions, each board shot as it opens.
-  for (let stage = 0; stage < 3; stage += 1) {
+  for (let stage = 0; stage < TOWER_LEVELS; stage += 1) {
     const st = await page.evaluate(() => { const h = window.__BCM_ORBIS_QA__.game.state.hack; return h ? { stage: h.stage, id: h.id } : null; });
     if (!st) break;
     if (st.stage !== stage) continue;

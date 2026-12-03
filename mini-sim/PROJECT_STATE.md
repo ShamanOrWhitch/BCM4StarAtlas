@@ -1,3 +1,13 @@
+## Patch — Mini-Sim 0.16.90: SupaFlex — gamepad hack, one board captures the tower, no Maxhog on roofs, artists' look (3 December 2026)
+
+- **Decision:** D-167, lock #219.
+- **Gamepad:** B starts the hack; inside it, Y restarts the room, Back resets the level, Start leaves.
+- **Capture:** one board of 25 rooms captures the tower.
+- **Look:** steel balls with a glowing band, hazard-striped hardware, glowing board.
+- **Music:** `supaflex.mp3` waits for the AUDIO FREEZE go.
+
+---
+
 ## Patch — Mini-Sim 0.16.89: SupaFlex — boards 25 times larger (25 rooms with gates), room restart, follow camera (3 December 2026)
 
 - **Decision:** D-166, lock #218.

@@ -71,9 +71,20 @@ test("a rock pushed onto every red plate of a side opens its doors", () => {
   assert.equal(core.doorsOpen(b, 0), true, "a pressed plate does not open the door");
 });
 
-test("three levels per tower, several variations each, every variation can be solved", () => {
+// Owner 03.12.2026 (after 0.16.89): "уровней слишком много, я прошёл даже, но не вышел, за это башня прям наша
+// становиться должна". One big board (25 rooms) per tower; it teaches all three mechanics in turn.
+test("one big board per tower teaches all three mechanics: board and rocks, holes, plates and doors", () => {
   assert.ok(levels, "there are no SupaFlex levels");
-  assert.equal(levels.TOWER_LEVELS, 3);
+  assert.equal(levels.TOWER_LEVELS, 1, "a tower asks for " + levels.TOWER_LEVELS + " boards of 25 rooms");
+  for (const seed of [1, 5, 99]) {
+    const b = core.createBoard(levels.levelFor(seed, 0));
+    const cells = b.sides.flatMap((s) => s.cells.flat());
+    assert.ok(cells.includes("O"), "seed " + seed + ": the tower's board has no hole to the other side");
+    assert.ok(cells.includes("_") && cells.includes("D"), "seed " + seed + ": the tower's board has no plates and doors");
+  }
+});
+
+test("several variations per stage, every variation can be solved", () => {
   const seen = new Set();
   for (let stage = 0; stage < 3; stage += 1) {
     const variants = new Set();

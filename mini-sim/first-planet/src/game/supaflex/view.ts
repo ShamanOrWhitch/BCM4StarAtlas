@@ -44,6 +44,69 @@ function circuit(trace: string, base: string, kind = 0) {
   return tex;
 }
 
+/** Canvas texture helper. */
+function canvasTex(size: number, draw: (g: CanvasRenderingContext2D) => void) {
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  draw(c.getContext("2d")!);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** The artists' sheets (art/Supaflex, 03.12.2026): a steel ball with a glowing orange band round its middle. */
+function rockBand() {
+  return canvasTex(64, (g) => {
+    const grad = g.createLinearGradient(0, 0, 0, 64);
+    grad.addColorStop(0, "#d8dde4");
+    grad.addColorStop(0.42, "#8a9099");
+    grad.addColorStop(0.44, "#ff7a18");
+    grad.addColorStop(0.5, "#ffd23a");
+    grad.addColorStop(0.56, "#ff3a10");
+    grad.addColorStop(0.58, "#7a8088");
+    grad.addColorStop(1, "#3a3e46");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+  });
+}
+function rockGlow() {
+  return canvasTex(64, (g) => {
+    g.fillStyle = "#000";
+    g.fillRect(0, 0, 64, 64);
+    const grad = g.createLinearGradient(0, 24, 0, 40);
+    grad.addColorStop(0, "#000");
+    grad.addColorStop(0.5, "#ff8a20");
+    grad.addColorStop(1, "#000");
+    g.fillStyle = grad;
+    g.fillRect(0, 24, 64, 16);
+  });
+}
+/** Hardware: a steel module with hazard stripes at its rim and two amber lights (the artists' walls). */
+function hardware() {
+  return canvasTex(128, (g) => {
+    g.fillStyle = "#4a4f58";
+    g.fillRect(0, 0, 128, 128);
+    g.save();
+    g.beginPath();
+    g.rect(0, 0, 128, 128);
+    g.rect(14, 14, 100, 100);
+    g.clip("evenodd");
+    g.fillStyle = "#f0b020";
+    g.fillRect(0, 0, 128, 128);
+    g.fillStyle = "#15171b";
+    for (let k = -128; k < 256; k += 18) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 9, 0); g.lineTo(k + 9 - 128, 128); g.lineTo(k - 128, 128); g.fill(); }
+    g.restore();
+    g.fillStyle = "#5a606a";
+    g.fillRect(20, 20, 88, 88);
+    g.strokeStyle = "#2a2e34";
+    g.lineWidth = 3;
+    g.strokeRect(30, 44, 68, 40);
+    g.fillStyle = "#ffb040";
+    for (const x of [46, 82]) { g.beginPath(); g.arc(x, 64, 5, 0, Math.PI * 2); g.fill(); }
+  });
+}
+
 export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x070a10);
@@ -60,7 +123,7 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   const GEO = {
     board: g(new THREE.BoxGeometry(0.96, 0.96, 0.14)),
     wall: g(new THREE.BoxGeometry(1, 1, 0.8)),
-    rock: g(new THREE.DodecahedronGeometry(0.43, 0)),
+    rock: g(new THREE.SphereGeometry(0.43, 24, 16)),
     chip: g(new THREE.BoxGeometry(0.52, 0.52, 0.16)),
     exit: g(new THREE.TorusGeometry(0.34, 0.08, 8, 24)),
     hole: g(new THREE.CylinderGeometry(0.38, 0.38, 0.04, 24)),
@@ -72,9 +135,11 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   const MAT = {
     board: SIDE_TONE.map((t) => m(new THREE.MeshStandardMaterial({ map: circuit(t.trace, "#" + t.board.toString(16).padStart(6, "0")), roughness: 0.7 }))),
     /** Board tile kinds per side (index by a cell hash). */
-    kinds: SIDE_TONE.map((t) => TRACES.map((_, k) => m(new THREE.MeshStandardMaterial({ map: circuit(t.trace, "#" + t.board.toString(16).padStart(6, "0"), k), roughness: 0.7 })))),
-    wall: m(new THREE.MeshStandardMaterial({ color: 0x4a4f58, metalness: 0.6, roughness: 0.45 })),
-    rock: m(new THREE.MeshStandardMaterial({ color: 0x8a8f98, roughness: 0.9, flatShading: true })),
+    // The board glows from within (the artists' green and blue glass tiles); the traces light brightest.
+    kinds: SIDE_TONE.map((t) => TRACES.map((_, k) => { const tex = circuit(t.trace, "#" + t.board.toString(16).padStart(6, "0"), k); return m(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.35, metalness: 0.1 })); })),
+    wall: (() => { const tex = hardware(); return m(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0x2a1a00, emissiveIntensity: 0.6, metalness: 0.55, roughness: 0.45 })); })(),
+    frame: m(new THREE.MeshStandardMaterial({ color: 0x23262c, metalness: 0.7, roughness: 0.5 })),
+    rock: m(new THREE.MeshStandardMaterial({ map: rockBand(), emissiveMap: rockGlow(), emissive: 0xffffff, emissiveIntensity: 1, metalness: 0.75, roughness: 0.28 })),
     chip: m(new THREE.MeshStandardMaterial({ color: 0x1fb8d8, emissive: 0x1fb8d8, emissiveIntensity: 0.8 })),
     exitShut: m(new THREE.MeshStandardMaterial({ color: 0x6a4a20, emissive: 0x3a2008, emissiveIntensity: 0.4 })),
     exitOpen: m(new THREE.MeshStandardMaterial({ color: 0xffb040, emissive: 0xffa020, emissiveIntensity: 1.1 })),
@@ -164,7 +229,13 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     mesh.position.z = 0;
     switch (c) {
       case ".": mesh.geometry = GEO.board; mesh.material = MAT.kinds[s][((mesh.userData.x * 7 + mesh.userData.y * 13) ^ (mesh.userData.x >> 2)) % TRACES.length]; break;
-      case "#": mesh.geometry = GEO.wall; mesh.material = MAT.wall; mesh.position.z = 0.33; break;
+      case "#": {
+        // A room's frame is plain dark steel, set lower; the hardware modules with hazard stripes stand inside.
+        const r = b.rooms, x = mesh.userData.x, y = mesh.userData.y;
+        const rim = r ? x % r.rw === 0 || x % r.rw === r.rw - 1 || y % r.rh === 0 || y % r.rh === r.rh - 1 : x === 0 || y === 0 || x === b.w - 1 || y === b.h - 1;
+        mesh.geometry = GEO.wall; mesh.material = rim ? MAT.frame : MAT.wall; mesh.position.z = rim ? 0.12 : 0.33;
+        break;
+      }
       case "o": mesh.geometry = GEO.rock; mesh.material = MAT.rock; mesh.position.z = 0.43; if (pressed) mesh.position.z += 0.06; break;
       case "*": mesh.geometry = GEO.chip; mesh.material = MAT.chip; mesh.position.z = 0.3; mesh.rotation.z = now * 0.002; break;
       case "E": mesh.geometry = GEO.exit; mesh.material = b.cores >= b.need ? MAT.exitOpen : MAT.exitShut; mesh.position.z = 0.35; break;

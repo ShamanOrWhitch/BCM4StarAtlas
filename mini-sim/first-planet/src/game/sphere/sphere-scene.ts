@@ -16,7 +16,6 @@ import { pilotShip, shipUrl } from "@/game/ships";
 import { aimNose } from "@/game/island/bake";
 import {
   CAPTAIN_MODEL,
-  PIRATE_MODEL,
   CASTLE_TIERS,
   FLEET,
   FORTRESS,
@@ -188,7 +187,8 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   // Pirate towers: a dark shaft with a red crown; rubble when down.
   const towerMat = mat(0x3a3740);
   const crownMat = mat(0xff4a3a, { emissive: 0x661010 });
-  // A tower hacked with SupaFlex is ours: a blue crown, no pirate gunship, a light per level over the crown.
+  // A tower hacked with SupaFlex is ours: a blue crown and a light per level over the crown. No ship on the roof (owner
+  // 03.12.2026: "убери Maxhog с крыши башни — это грузовой транспорт, по планете грузы возить").
   const ownMat = mat(0x3aa0ff, { emissive: 0x103a66 });
   const lampMat = mat(0x9fe8ff, { emissive: 0x6fd8ff });
   const towers = game.state.towers.map((t) => {
@@ -197,16 +197,13 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
     const crown = part(cone, crownMat, 0, 9, 0, 3, 2.4, 3);
     up.add(part(cyl, towerMat, 0, 4, 0, 2.2, 8, 2.2), crown);
     const lamps = [0, 1, 2].map((k) => { const l = part(box, lampMat, (k - 1) * 1.1, 11, 0, 0.6, 0.6, 0.6); l.visible = false; up.add(l); return l; });
-    const gunship = shipModel(PIRATE_MODEL, 6);
-    gunship.position.y = 12.5;
-    up.add(gunship);
     const rubble = new THREE.Group();
     for (let k = 0; k < 6; k += 1) rubble.add(part(box, towerMat, (k % 3) - 1, 0.4, Math.floor(k / 3) - 0.5, 1.2, 0.8, 1.1));
     rubble.visible = false;
     g.add(up, rubble);
     stand(g, t.n, -0.2);
     scene.add(g);
-    return { up, rubble, crown, gunship, lamps };
+    return { up, rubble, crown, lamps };
   });
 
   // The fortress on the south pole and its shield.
@@ -261,7 +258,6 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       tw.up.visible = t.hp > 0;
       tw.rubble.visible = t.hp <= 0;
       tw.crown.material = t.captured ? ownMat : crownMat;
-      tw.gunship.visible = !t.captured;
       tw.lamps.forEach((l, k) => { l.visible = !!t.captured && k < (t.level ?? 1); });
     });
     shield.visible = game.shieldUp();

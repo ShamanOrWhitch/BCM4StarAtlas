@@ -207,7 +207,7 @@ export function createOrbis(seed = 1) {
     const b = boardFor({ tower: i, stage: 0, seed });
     state.hack = { tower: i, stage: 0, seed, ...b };
     if (state.ship) state.ship.velocity = { x: 0, y: 0, z: 0 };
-    say(`Терминал башни: взлом, плата 1/${TOWER_LEVELS}.`, 3);
+    say(TOWER_LEVELS > 1 ? `Терминал башни: взлом, плата 1/${TOWER_LEVELS}.` : "Терминал башни: взлом. 25 комнат — и башня наша.", 3);
     return true;
   }
   function hackRestart() {
@@ -222,7 +222,7 @@ export function createOrbis(seed = 1) {
     const h = state.hack;
     if (!h) return;
     Object.assign(h, boardFor(h));
-    say(`Плата ${h.stage + 1}/${TOWER_LEVELS} — с начала.`, 2);
+    say(TOWER_LEVELS > 1 ? `Плата ${h.stage + 1}/${TOWER_LEVELS} — с начала.` : "Взлом с первой комнаты.", 2);
   }
   function leaveHack() {
     state.hack = null;

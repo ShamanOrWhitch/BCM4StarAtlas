@@ -11,7 +11,9 @@
 import type { Cell, Dir, LevelSpec, RoomsSpec } from "./core";
 import { GENERATED } from "./levels-generated";
 
-export const TOWER_LEVELS = 3;
+/** Boards a tower asks for (owner 03.12.2026 after 0.16.89: "уровней слишком много … за это башня прям наша
+ *  становиться должна"): one board of 25 rooms, teaching the three mechanics in turn. */
+export const TOWER_LEVELS = 1;
 
 export type Template = { id: string; stage: number; title: string; sides: [string[], string[] | null]; need?: number; solution: string };
 
@@ -129,9 +131,10 @@ export type Level = LevelSpec & { id: string; title: string; solution: Dir[]; ro
 
 /** A big board: GRID × GRID rooms (owner 03.12.2026: "уровни надо расширить в 25 раз каждый"). */
 export const GRID = 5;
-const STAGE_TITLE = ["Плата", "Изнанка", "Дверцы"];
+const STAGE_TITLE = ["Плата башни", "Изнанка", "Дверцы"];
 /** Which stage's rooms fill room k of a stage's board: the first rooms recall the earlier stages, the rest teach this one. */
-const roomStage = (stage: number, k: number) => (stage === 0 ? 0 : stage === 1 ? (k < 6 ? 0 : 1) : k < 4 ? 0 : k < 10 ? 1 : 2);
+const roomStage = (stage: number, k: number) =>
+  stage === 0 ? (TOWER_LEVELS === 1 ? (k < 8 ? 0 : k < 16 ? 1 : 2) : 0) : stage === 1 ? (k < 6 ? 0 : 1) : k < 4 ? 0 : k < 10 ? 1 : 2;
 
 /** The board of stage `stage` for a tower's seed: 25 proven rooms (templates, mirrored and/or sides swapped) in a 5×5
  *  grid, played in a snake from the top left; each room's exit becomes its gate to the next room, the last keeps the exit.

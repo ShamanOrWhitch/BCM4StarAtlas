@@ -9,7 +9,8 @@ import assert from "node:assert/strict";
 
 await import("../mini-sim/assets/js/ship-core.js");
 const { createOrbis } = await import("../mini-sim/first-planet/src/game/sphere/orbis.ts");
-const { levelFor } = await import("../mini-sim/first-planet/src/game/supaflex/levels.ts");
+const { levelFor, TOWER_LEVELS } = await import("../mini-sim/first-planet/src/game/supaflex/levels.ts");
+const { readFileSync } = await import("node:fs");
 
 const norm = (a) => { const l = Math.hypot(a.x, a.y, a.z) || 1; return { x: a.x / l, y: a.y / l, z: a.z / l }; };
 /** Put the ship low by tower i (a few metres off it, over the ground). */
@@ -48,7 +49,7 @@ test("three boards won capture the tower: it stops firing, drops the shield, spi
   byTower(game, 2);
   game.startHack();
   const seed = game.state.hack.seed;
-  for (let stage = 0; stage < 3; stage += 1) {
+  for (let stage = 0; stage < TOWER_LEVELS; stage += 1) {
     assert.equal(game.state.hack.stage, stage, `the hack is not at board ${stage + 1}`);
     for (const d of levelFor(seed, stage).solution) game.hackMove(d);
   }
@@ -85,7 +86,7 @@ test("loot brought to an own tower raises its level; a raised tower yields loot 
   byTower(game, 3);
   game.startHack();
   const seed = game.state.hack.seed;
-  for (let stage = 0; stage < 3; stage += 1) for (const d of levelFor(seed, stage).solution) game.hackMove(d);
+  for (let stage = 0; stage < TOWER_LEVELS; stage += 1) for (const d of levelFor(seed, stage).solution) game.hackMove(d);
   const t = game.state.towers[3];
   assert.equal(t.level, 1);
   game.state.drops = [];
@@ -105,7 +106,8 @@ test("the hack starts on H only (E slides the ship); the aim does not pick an ow
   const { readFileSync } = await import("node:fs");
   const ui = readFileSync(new URL("../mini-sim/first-planet/src/components/sphere-world.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(ui, /pressed\("KeyH", "KeyE"\)/, "E (sideways) still starts the hack");
-  assert.match(ui, /pressed\("KeyH"\)/);
+  assert.match(ui, /pressed\("KeyH"(, "KeyX")?\) && game\.hackable/, "H does not start the hack");
+  assert.doesNotMatch(ui, /pressed\([^)]*"KeyE"[^)]*\) && game\.hackable/, "E (sideways) still starts the hack");
   const game = createOrbis(13);
   game.takeShip("lancer");
   byTower(game, 4, 30);
@@ -140,4 +142,42 @@ test("the board can be reset to its very start; R restarts only the room", () =>
   assert.equal(b.rooms.at, 0, "the reset does not go back to the first room");
   assert.equal(b.cores, 0, "the reset keeps the chips taken");
   assert.equal(game.state.hack.stage, 0);
+});
+
+// Owner 03.12.2026: "уровней слишком много, я прошёл даже, но не вышел, за это башня прям наша становиться должна".
+test("the one board won captures the tower and ends the hack", () => {
+  const game = createOrbis(21);
+  game.takeShip("lancer");
+  byTower(game, 1);
+  game.startHack();
+  for (const d of levelFor(game.state.hack.seed, 0).solution) game.hackMove(d);
+  assert.equal(game.state.hack, null, "the hack goes on after the tower's board is won");
+  assert.equal(game.state.towers[1].captured, true, "the won board does not make the tower ours");
+});
+
+// Owner 03.12.2026: "с джойстика в башню получается не зайти, чтобы взламывать". The island pad scheme (crew-core)
+// gives B as KeyX, which Orbis flight does not use: B starts the hack; Y restarts the room, Back resets the level.
+// LB (KeyQ) strafes in flight and must not throw the pilot out of the hack.
+test("a gamepad can start the hack and work it: B starts, Y room again, Back the level again, LB does not leave", async () => {
+  globalThis.window ??= globalThis;
+  await import("../mini-sim/assets/js/crew-core.js");
+  const cc = globalThis.BCMCrewCore;
+  const pad = (i) => ({ axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, k) => ({ pressed: k === i, value: k === i ? 1 : 0 })) });
+  const keyOf = (i) => [...cc.padKeysFor("island", pad(i))];
+  const src = readFileSync(new URL("../mini-sim/first-planet/src/components/sphere-world.tsx", import.meta.url), "utf8");
+  const start = src.match(/if \(pressed\(([^)]*)\) && game\.hackable\(\) != null\) game\.startHack\(\)/);
+  assert.ok(start, "no key starts the hack");
+  for (const k of keyOf(1)) assert.ok(start[1].includes('"' + k + '"'), "the pad's B (" + k + ") does not start the hack: " + start[1]);
+  const restart = src.match(/else if \(pressed\(([^)]*)\)\) game\.hackRestart\(\)/);
+  assert.ok(restart && keyOf(3).every((k) => restart[1].includes('"' + k + '"')), "the pad's Y does not restart the room");
+  const reset = src.match(/else if \(pressed\(([^)]*)\)\) game\.hackResetBoard\(\)/);
+  assert.ok(reset && keyOf(8).every((k) => reset[1].includes('"' + k + '"')), "the pad's Back does not reset the level");
+  const leave = src.match(/if \(pressed\(([^)]*)\)\) game\.leaveHack\(\)/);
+  assert.ok(leave && keyOf(4).every((k) => !leave[1].includes('"' + k + '"')), "the pad's LB throws the pilot out of the hack");
+});
+
+// Owner 03.12.2026: "убери Maxhog с крыши башни — это грузовой транспорт, по планете грузы возить".
+test("no Maxhog on the towers' roofs", () => {
+  const scene = readFileSync(new URL("../mini-sim/first-planet/src/game/sphere/sphere-scene.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(scene, /shipModel\(PIRATE_MODEL/, "the tower still carries the Maxhog on its roof");
 });

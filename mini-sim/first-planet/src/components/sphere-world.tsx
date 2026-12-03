@@ -87,9 +87,11 @@ export function SphereWorld({
       const hack = game.state.hack;
       if (hack) {
         // The hack: one move per step while a direction is held (at once when it changes); gravity goes on meanwhile.
-        if (pressed("Escape", "KeyQ")) game.leaveHack();
-        else if (pressed("Backspace")) game.hackResetBoard();
-        else if (pressed("KeyR")) game.hackRestart();
+        // Pad (crew-core island scheme): Start = Escape leaves, Back = KeyC the level again, Y = KeyF the room again.
+        // LB (KeyQ) strafes in flight and no longer throws the pilot out of the hack.
+        if (pressed("Escape")) game.leaveHack();
+        else if (pressed("Backspace", "KeyC")) game.hackResetBoard();
+        else if (pressed("KeyR", "KeyF")) game.hackRestart();
         else if (hack.board.state === "play") {
           const dir: Dir = has("ArrowUp", "KeyW") ? "U" : has("ArrowDown", "KeyS") ? "D" : has("ArrowLeft", "KeyA") ? "L" : has("ArrowRight", "KeyD") ? "R" : "W";
           if ((dir !== "W" && dir !== lastDir) || now - lastStep >= STEP_MS) {
@@ -103,7 +105,8 @@ export function SphereWorld({
         else view.frame(now);
       } else {
       // H only: E slides the ship sideways (DR GPT's review of 0.16.87).
-      if (pressed("KeyH") && game.hackable() != null) game.startHack();
+      // H, or B on the pad (KeyX in crew-core's island scheme; Orbis flight does not use it).
+      if (pressed("KeyH", "KeyX") && game.hackable() != null) game.startHack();
       wasDown = new Set(k);
       game.step(dt, {
         thrust: has("KeyW", "ArrowUp") ? 1 : has("KeyS", "ArrowDown") ? -0.6 : 0,
@@ -179,19 +182,19 @@ export function SphereWorld({
       {hud && hud.hack ? (
         <div className={`${panel} absolute left-4 top-4 text-sm`} data-supaflex-hud>
           <div className="text-xs uppercase tracking-widest text-sky-300">SupaFlex · взлом терминала башни</div>
-          <div className="mt-1 font-semibold">Плата {hud.hack.stage + 1}/{TOWER_LEVELS} · {hud.hack.title} · сторона {hud.hack.side ? "синяя" : "зелёная"}</div>
+          <div className="mt-1 font-semibold">{TOWER_LEVELS > 1 ? `Плата ${hud.hack.stage + 1}/${TOWER_LEVELS} · ` : ""}{hud.hack.title} · сторона {hud.hack.side ? "синяя" : "зелёная"}</div>
           {hud.hack.rooms > 1 ? (
             <div data-supaflex-room>Комната {hud.hack.room}/{hud.hack.rooms} · чипы {hud.hack.got}/{hud.hack.roomNeed}{hud.hack.got >= hud.hack.roomNeed ? (hud.hack.room < hud.hack.rooms ? " — шлюз открыт" : " — выход открыт") : ""}</div>
           ) : null}
           <div>Чипы {hud.hack.cores}/{hud.hack.need}{hud.hack.cores >= hud.hack.need ? " — выход открыт" : ""}</div>
           {hud.hack.state === "crushed" ? <div className="mt-1 text-amber-300">Колобка придавило камнем — R, комната заново.</div> : null}
           <div className="mt-2 flex flex-wrap gap-2">
-            <button type="button" data-supaflex-restart-room className="rounded-lg bg-sky-700/80 px-3 py-2 text-xs font-semibold hover:bg-sky-600" onClick={() => gameRef.current?.hackRestart()}>Комната заново (R)</button>
-            <button type="button" data-supaflex-reset-board className="rounded-lg bg-amber-700/80 px-3 py-2 text-xs font-semibold hover:bg-amber-600" onClick={() => gameRef.current?.hackResetBoard()}>Уровень с начала (Backspace)</button>
+            <button type="button" data-supaflex-restart-room className="rounded-lg bg-sky-700/80 px-3 py-2 text-xs font-semibold hover:bg-sky-600" onClick={() => gameRef.current?.hackRestart()}>Комната заново (R · Y)</button>
+            <button type="button" data-supaflex-reset-board className="rounded-lg bg-amber-700/80 px-3 py-2 text-xs font-semibold hover:bg-amber-600" onClick={() => gameRef.current?.hackResetBoard()}>Уровень с начала (Backspace · Back)</button>
           </div>
           <div className="mt-2 text-xs text-slate-300">
             Стрелки / WASD — ход: колобок ест плату и толкает камни вбок. Падающий камень давит. Дырка — на другую сторону.
-            Камни на все красные платформы — дверцы открыты. Чипы комнаты собраны — шлюз в следующую. Плата держит камни: съешь её — камень упадёт. R — комната заново · Backspace — уровень с начала · Esc — выйти.
+            Камни на все красные платформы — дверцы открыты. Чипы комнаты собраны — шлюз в следующую. Плата держит камни: съешь её — камень упадёт. R / Y — комната заново · Backspace / Back — уровень с начала · Esc / Start — выйти.
           </div>
         </div>
       ) : null}
@@ -216,7 +219,7 @@ export function SphereWorld({
           {hud.note ? <div className={`${panel} absolute bottom-20 left-1/2 -translate-x-1/2 text-sm`}>{hud.note}</div> : null}
           {hud.hackable ? (
             <div className={`${panel} absolute bottom-36 left-1/2 -translate-x-1/2 text-sm`} data-supaflex-prompt>
-              H — взломать терминал башни (SupaFlex, {TOWER_LEVELS} платы)
+              H или B на геймпаде — взломать терминал башни (SupaFlex, 25 комнат)
             </div>
           ) : null}
           {hud.village ? (
