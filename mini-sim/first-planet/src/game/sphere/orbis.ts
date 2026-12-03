@@ -21,6 +21,9 @@
 // a script before First Planet (bcm-mini-sim.php, the standalone shell, Planet Lab); the bundle does
 // not copy it (the repository package marks modules side-effect free, so a bare import is dropped).
 
+import { createBoard, move as boardMove, type Board, type Dir } from "../supaflex/core";
+import { levelFor, TOWER_LEVELS } from "../supaflex/levels";
+
 type Vec = { x: number; y: number; z: number };
 type ShipCore = {
   create: (profile: string, opts: object) => Ship;
@@ -118,7 +121,11 @@ export const TOWER_HP = 4;
 export const FORTRESS_HP = 12;
 
 export type Drop = { kind: LootKind; at: Vec; taken: boolean };
-export type Tower = { n: Vec; at: Vec; hp: number; cool: number };
+/** captured: hacked with SupaFlex (owner 03.12.2026), ours now; level 1–3 raised with loot, yields loot from level 2. */
+export type Tower = { n: Vec; at: Vec; hp: number; cool: number; captured?: boolean; level?: number; yieldCool?: number };
+export type Hack = { tower: number; stage: number; seed: number; board: Board; id: string; title: string };
+/** The hack (SupaFlex): how near a tower it starts, what raising an own tower costs, how often a raised one yields. */
+export const HACK = { reach: 18, clear: 8, raiseCost: 3, maxLevel: 3, yieldEvery: 60 };
 export type Bolt = { at: Vec; vel: Vec; life: number; enemy: boolean };
 
 export function createOrbis(seed = 1) {
@@ -149,8 +156,11 @@ export function createOrbis(seed = 1) {
     note: "",
     noteFor: 0,
     downs: 0,
+    /** The terminal hack in progress (SupaFlex), or null. */
+    hack: null as Hack | null,
     ground,
   };
+  const worldSeed = (seed >>> 0) || 1;
 
   const say = (text: string, seconds = 4) => {
     state.note = text;
@@ -169,7 +179,70 @@ export function createOrbis(seed = 1) {
     say(`${make.name}: ${make.note}. Капитан машет с причала.`, 4);
   }
 
-  const shieldUp = () => state.towers.some((t) => t.hp > 0);
+  const shieldUp = () => state.towers.some((t) => t.hp > 0 && !t.captured);
+
+  // ---- SupaFlex: the terminal hack of a pirate tower (owner 03.12.2026: "3 уровня, пройдя которые происходит захват
+  // вышки, и вылетают из неё ресурсы, которые надо собирать, с них улучшение башни").
+  /** The pirate tower low by the ship that can be hacked, or null. */
+  function hackable(): number | null {
+    const ship = state.ship;
+    if (!ship || state.phase !== "fly" || state.hack) return null;
+    if (core.clearance(ship, world) > HACK.clear) return null;
+    let best: number | null = null, bd = Infinity;
+    state.towers.forEach((t, i) => {
+      if (t.hp <= 0 || t.captured) return;
+      const d = dist(ground(t.n, 0), ship.position);
+      if (d < HACK.reach && d < bd) { bd = d; best = i; }
+    });
+    return best;
+  }
+  function boardFor(h: { tower: number; stage: number; seed: number }) {
+    const lv = levelFor(h.seed, h.stage);
+    return { board: createBoard(lv), id: lv.id, title: lv.title };
+  }
+  function startHack(): boolean {
+    const i = hackable();
+    if (i == null) return false;
+    const seed = ((worldSeed * 2654435761) ^ ((i + 1) * 40503)) >>> 0;
+    const b = boardFor({ tower: i, stage: 0, seed });
+    state.hack = { tower: i, stage: 0, seed, ...b };
+    if (state.ship) state.ship.velocity = { x: 0, y: 0, z: 0 };
+    say(`Терминал башни: взлом, плата 1/${TOWER_LEVELS}.`, 3);
+    return true;
+  }
+  function hackRestart() {
+    const h = state.hack;
+    if (!h) return;
+    Object.assign(h, boardFor(h));
+  }
+  function leaveHack() {
+    state.hack = null;
+    say("Взлом прерван. Башня по-прежнему пиратская.", 3);
+  }
+  function capture(i: number) {
+    const t = state.towers[i];
+    t.captured = true;
+    t.level = 1;
+    t.yieldCool = HACK.yieldEvery;
+    spill(t.at, 6);
+    const left = state.towers.filter((x) => x.hp > 0 && !x.captured).length;
+    say(left ? `Башня захвачена! Ресурсы на земле — соберите, ими башня улучшается. Пиратских башен: ${left}.` : "Последняя пиратская башня захвачена — щит крепости погас!", 5);
+  }
+  /** One move on the hack's board; a won board leads to the next, the last captures the tower. */
+  function hackMove(dir: Dir) {
+    const h = state.hack;
+    if (!h) return;
+    boardMove(h.board, dir);
+    if (h.board.state !== "won") return;
+    if (h.stage + 1 >= TOWER_LEVELS) {
+      state.hack = null;
+      capture(h.tower);
+      return;
+    }
+    h.stage += 1;
+    Object.assign(h, boardFor(h));
+    say(`Плата ${h.stage}/${TOWER_LEVELS} взломана. Следующая.`, 2);
+  }
 
   /** A column standing on the ground at n: how far p is from it, and how high over its foot. */
   function column(p: Vec, n: Vec) {
@@ -234,6 +307,8 @@ export function createOrbis(seed = 1) {
     const d = Math.max(0, Math.min(0.1, dt));
     state.noteFor = Math.max(0, state.noteFor - d);
     if (state.phase !== "fly" || !state.ship) return;
+    // The pilot hacks a terminal: the ship hangs where it is, the towers hold their fire.
+    if (state.hack) return;
     const ship = state.ship;
     const make = FLEET.find((f) => f.id === state.fleetId) ?? FLEET[0];
     core.step(ship, intent, d, world);
@@ -253,7 +328,7 @@ export function createOrbis(seed = 1) {
 
     // Towers fire at a ship close by.
     for (const t of state.towers) {
-      if (t.hp <= 0) continue;
+      if (t.hp <= 0 || t.captured) continue;
       t.cool -= d;
       if (dist(t.at, ship.position) < ORBIS.towerRange && t.cool <= 0) {
         t.cool = 2.2;
@@ -281,7 +356,7 @@ export function createOrbis(seed = 1) {
           continue;
         }
         for (const t of state.towers) {
-          if (b.life <= 0 || t.hp <= 0 || !towerHit(b.at, t)) continue;
+          if (b.life <= 0 || t.hp <= 0 || t.captured || !towerHit(b.at, t)) continue;
           b.life = 0;
           t.hp -= 1;
           if (t.hp <= 0) {
@@ -305,6 +380,26 @@ export function createOrbis(seed = 1) {
       }
     }
     state.bolts = state.bolts.filter((b) => b.life > 0);
+
+    // Own towers: loot brought to one raises it; a raised one yields loot by itself.
+    state.towers.forEach((t) => {
+      if (!t.captured) return;
+      const lvl = t.level ?? 1;
+      if (lvl < HACK.maxLevel && state.hold.length >= HACK.raiseCost && dist(ground(t.n, 0), ship.position) < HACK.reach &&
+          core.clearance(ship, world) < HACK.clear) {
+        state.hold.splice(0, HACK.raiseCost);
+        t.level = lvl + 1;
+        t.yieldCool = HACK.yieldEvery / (t.level - 1);
+        say(`Башня улучшена до уровня ${t.level}: сама даёт ресурсы.`, 4);
+      }
+      if ((t.level ?? 1) >= 2) {
+        t.yieldCool = (t.yieldCool ?? HACK.yieldEvery) - d;
+        if (t.yieldCool <= 0) {
+          t.yieldCool = HACK.yieldEvery / ((t.level ?? 2) - 1);
+          spill(t.at, 1);
+        }
+      }
+    });
 
     // Take loot low over the ground.
     const clear = core.clearance(ship, world);
@@ -347,7 +442,7 @@ export function createOrbis(seed = 1) {
     return null;
   }
 
-  return { state, step, takeShip, canBuild, villageNear, shieldUp };
+  return { state, step, takeShip, canBuild, villageNear, shieldUp, hackable, startHack, hackMove, hackRestart, leaveHack };
 }
 
 export type Orbis = ReturnType<typeof createOrbis>;

@@ -188,10 +188,15 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   // Pirate towers: a dark shaft with a red crown; rubble when down.
   const towerMat = mat(0x3a3740);
   const crownMat = mat(0xff4a3a, { emissive: 0x661010 });
+  // A tower hacked with SupaFlex is ours: a blue crown, no pirate gunship, a light per level over the crown.
+  const ownMat = mat(0x3aa0ff, { emissive: 0x103a66 });
+  const lampMat = mat(0x9fe8ff, { emissive: 0x6fd8ff });
   const towers = game.state.towers.map((t) => {
     const g = new THREE.Group();
     const up = new THREE.Group();
-    up.add(part(cyl, towerMat, 0, 4, 0, 2.2, 8, 2.2), part(cone, crownMat, 0, 9, 0, 3, 2.4, 3));
+    const crown = part(cone, crownMat, 0, 9, 0, 3, 2.4, 3);
+    up.add(part(cyl, towerMat, 0, 4, 0, 2.2, 8, 2.2), crown);
+    const lamps = [0, 1, 2].map((k) => { const l = part(box, lampMat, (k - 1) * 1.1, 11, 0, 0.6, 0.6, 0.6); l.visible = false; up.add(l); return l; });
     const gunship = shipModel(PIRATE_MODEL, 6);
     gunship.position.y = 12.5;
     up.add(gunship);
@@ -201,7 +206,7 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
     g.add(up, rubble);
     stand(g, t.n, -0.2);
     scene.add(g);
-    return { up, rubble };
+    return { up, rubble, crown, gunship, lamps };
   });
 
   // The fortress on the south pole and its shield.
@@ -251,7 +256,14 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
     const s = game.state;
     tiers.forEach((tier, i) => { tier.visible = i <= s.castle; });
     flag.rotation.y = Math.sin(time * 0.0013) * 0.25;
-    s.towers.forEach((t, i) => { towers[i].up.visible = t.hp > 0; towers[i].rubble.visible = t.hp <= 0; });
+    s.towers.forEach((t, i) => {
+      const tw = towers[i];
+      tw.up.visible = t.hp > 0;
+      tw.rubble.visible = t.hp <= 0;
+      tw.crown.material = t.captured ? ownMat : crownMat;
+      tw.gunship.visible = !t.captured;
+      tw.lamps.forEach((l, k) => { l.visible = !!t.captured && k < (t.level ?? 1); });
+    });
     shield.visible = game.shieldUp();
     hatch.visible = s.fortress.open;
 
@@ -320,5 +332,6 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
     return t ? t : null;
   }
 
-  return { frame, dispose, nextTier };
+  /** The renderer, for the SupaFlex board to draw with while a tower is hacked (one WebGL context). */
+  return { frame, dispose, nextTier, renderer };
 }

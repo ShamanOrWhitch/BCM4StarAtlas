@@ -1,3 +1,13 @@
+## Patch — Mini-Sim 0.16.87: SupaFlex — hack Orbis towers on a circuit board (3 December 2026)
+
+- **Decision:** D-164, lock #216, IDEA-051.
+- **The puzzle:** our own puzzle in the Supaplex genre. A ball eats the board, pushes rocks sideways and takes the chips. Falling rocks crush it. Holes lead to the board's other side (green or blue), and rocks on red plates open the doors.
+- **Levels:** three boards per tower, chosen by seed from six templates, each proven solvable.
+- **Capture:** a captured tower turns blue and spills loot. Loot brought back raises it up to level 3, and a raised tower yields loot by itself.
+- **Tests:** `supaflex.test.mjs` and `supaflex-orbis.test.mjs` (in CI); Planet Lab `supaflex.mjs`.
+
+---
+
 ## Patch — Mini-Sim 0.16.86: ONI bears and stars only near ONI CSS, grey stone far out (2 December 2026)
 
 - **Decision:** D-161, lock #213.

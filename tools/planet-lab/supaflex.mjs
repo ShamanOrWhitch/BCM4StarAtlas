@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+// Planet Lab, SupaFlex (owner 03.12.2026): the terminal hack of an Orbis tower. Stand by a pirate tower, the prompt shows,
+// H starts the hack; the ball moves by the real keys on board 1; each board is shot; the rest are played by their
+// solutions (supaflex/levels.ts) through the game; the tower is captured (blue crown) and spills loot.
+// Output: .qa-artifacts/planet-lab/supaflex/   (needs a fresh `npm run build:wordpress` in mini-sim/first-planet)
+//   BCM_QA_BROWSER_CHANNEL=msedge node tools/planet-lab/supaflex.mjs
+import "../../scripts/lib/first-planet-sim.mjs";
+import { createServer } from "node:http";
+import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { resolve, extname, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const { levelFor } = await import("../../mini-sim/first-planet/src/game/supaflex/levels.ts");
+const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
+const out = resolve(root, ".qa-artifacts/planet-lab/supaflex");
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".glb": "model/gltf-binary", ".webp": "image/webp" };
+const server = createServer(async (req, res) => {
+  const path = resolve(root, "." + decodeURIComponent(new URL(req.url, "http://x").pathname));
+  if (!path.startsWith(root + sep)) { res.writeHead(403); return res.end(); }
+  try { const body = await readFile(path); res.writeHead(200, { "content-type": types[extname(path).toLowerCase()] || "application/octet-stream", "cache-control": "no-store" }); res.end(body); }
+  catch { res.writeHead(404); res.end(); }
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${server.address().port}/tools/planet-lab/index.html`;
+await mkdir(out, { recursive: true });
+const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const report = { pageErrors: [], consoleErrors: [], checks: {} };
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page.on("pageerror", (e) => report.pageErrors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") report.consoleErrors.push(m.text()); });
+  await page.goto(`${base}?planet=orbis&species=Human`);
+  await page.waitForFunction(() => window.__planetLab.ready || window.__planetLab.error, null, { timeout: 60000 });
+  const start = page.getByRole("button", { name: "Start" });
+  if (await start.count()) await start.click().catch(() => {});
+  await page.locator("[data-orbis-briefing]").waitFor({ timeout: 30000 });
+  await page.locator('[data-orbis-ship="lancer"]').click();
+  await page.waitForTimeout(800);
+  // Low by tower 0.
+  await page.evaluate(() => {
+    const g = window.__BCM_ORBIS_QA__.game, s = g.state, t = s.towers[0];
+    const l = Math.hypot(t.at.x, t.at.y, t.at.z), n = { x: t.at.x / l, y: t.at.y / l, z: t.at.z / l };
+    const d = { x: n.x + 0.06, y: n.y, z: n.z }, dl = Math.hypot(d.x, d.y, d.z);
+    s.ship.hold = 3;
+    s.ship.position = s.ground({ x: d.x / dl, y: d.y / dl, z: d.z / dl }, 3);
+    s.ship.velocity = { x: 0, y: 0, z: 0 };
+  });
+  await page.waitForTimeout(800);
+  report.checks.prompt = await page.locator("[data-supaflex-prompt]").count() > 0;
+  await page.screenshot({ path: resolve(out, "01-by-tower.png") });
+  await page.keyboard.press("KeyH");
+  await page.waitForTimeout(600);
+  report.checks.hackStarted = await page.evaluate(() => !!window.__BCM_ORBIS_QA__.game.state.hack);
+  // Board 1: a few real key presses.
+  const seed = await page.evaluate(() => window.__BCM_ORBIS_QA__.game.state.hack.seed);
+  const sol0 = levelFor(seed, 0).solution;
+  const keyOf = { U: "ArrowUp", D: "ArrowDown", L: "ArrowLeft", R: "ArrowRight" };
+  const p0 = await page.evaluate(() => ({ ...window.__BCM_ORBIS_QA__.game.state.hack.board.player }));
+  for (const d of sol0.slice(0, 3)) { if (d === "W") { await page.waitForTimeout(200); continue; } await page.keyboard.down(keyOf[d]); await page.waitForTimeout(90); await page.keyboard.up(keyOf[d]); await page.waitForTimeout(220); }
+  const p1 = await page.evaluate(() => ({ ...window.__BCM_ORBIS_QA__.game.state.hack.board.player }));
+  report.checks.keysMoveTheBall = p0.x !== p1.x || p0.y !== p1.y;
+  await page.screenshot({ path: resolve(out, "02-board-1.png") });
+  report.hud1 = await page.locator("[data-supaflex-hud]").innerText().catch(() => "");
+  // The rest by the solutions, each board shot as it opens.
+  for (let stage = 0; stage < 3; stage += 1) {
+    const st = await page.evaluate(() => { const h = window.__BCM_ORBIS_QA__.game.state.hack; return h ? { stage: h.stage, id: h.id } : null; });
+    if (!st) break;
+    if (st.stage !== stage) continue;
+    if (stage > 0) { await page.waitForTimeout(500); await page.screenshot({ path: resolve(out, `0${stage + 2}-board-${stage + 1}.png`) }); }
+    // Restart the board, then play its whole solution (the keys above already moved board 1).
+    await page.evaluate(({ seed, stage }) => {
+      const g = window.__BCM_ORBIS_QA__.game;
+      g.hackRestart();
+      return seed + stage;
+    }, { seed, stage });
+    const sol = levelFor(seed, stage).solution;
+    await page.evaluate((moves) => { const g = window.__BCM_ORBIS_QA__.game; for (const d of moves) g.hackMove(d); }, sol);
+    await page.waitForTimeout(300);
+  }
+  await page.waitForTimeout(1200);
+  const after = await page.evaluate(() => { const s = window.__BCM_ORBIS_QA__.game.state; return { hack: !!s.hack, captured: !!s.towers[0].captured, drops: s.drops.length, note: s.note }; });
+  report.after = after;
+  report.checks.captured = !after.hack && after.captured && after.drops >= 6;
+  // Look at the captured tower.
+  await page.screenshot({ path: resolve(out, "05-captured.png") });
+  report.status = Object.values(report.checks).every(Boolean) && !report.pageErrors.length ? "PASS" : "FAIL";
+} finally {
+  await browser.close();
+  server.close();
+  await writeFile(resolve(out, "report.json"), JSON.stringify(report, null, 2));
+}
+console.log(JSON.stringify(report, null, 1));
+if (report.status !== "PASS") process.exitCode = 1;

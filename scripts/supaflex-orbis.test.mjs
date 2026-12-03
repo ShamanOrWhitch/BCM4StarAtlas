@@ -1,0 +1,100 @@
+// SupaFlex on Orbis (owner 03.12.2026): "мини-игра для взломов терминалов для захвата вышек в magic carpet … надо построить
+// 3 уровня, пройдя которые происходит захват вышки, и вылетают из неё ресурсы, которые надо собирать, с них улучшение
+// башни". Flown through orbis.ts: low by a pirate tower the hack starts; the flight waits while it lasts; three boards
+// won capture the tower (it stops firing, it no longer holds the fortress shield, it spills loot); loot brought to an
+// own tower raises its level, and a raised tower yields loot by itself.
+import "./lib/first-planet-sim.mjs";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+await import("../mini-sim/assets/js/ship-core.js");
+const { createOrbis } = await import("../mini-sim/first-planet/src/game/sphere/orbis.ts");
+const { levelFor } = await import("../mini-sim/first-planet/src/game/supaflex/levels.ts");
+
+const norm = (a) => { const l = Math.hypot(a.x, a.y, a.z) || 1; return { x: a.x / l, y: a.y / l, z: a.z / l }; };
+/** Put the ship low by tower i (a few metres off it, over the ground). */
+function byTower(game, i, off = 9) {
+  const t = game.state.towers[i];
+  const n = norm(t.at);
+  const side = norm({ x: n.y, y: -n.x + 0.3, z: n.z * 0.2 + 0.5 });
+  const dir = norm({ x: n.x + side.x * (off / 140), y: n.y + side.y * (off / 140), z: n.z + side.z * (off / 140) });
+  game.state.ship.hold = 3;
+  game.state.ship.position = game.state.ground(dir, 3);
+  game.state.ship.velocity = { x: 0, y: 0, z: 0 };
+}
+
+test("low by a pirate tower the terminal hack starts; the flight waits while it lasts", () => {
+  const game = createOrbis(7);
+  game.takeShip("lancer");
+  assert.equal(typeof game.startHack, "function", "a tower cannot be hacked: it can only be shot");
+  byTower(game, 0, 60);
+  assert.equal(game.hackable(), null, "a tower far away can be hacked");
+  byTower(game, 0);
+  const i = game.hackable();
+  assert.equal(i, 0, "the tower next to the ship cannot be hacked");
+  assert.ok(game.startHack(), "the hack does not start");
+  assert.ok(game.state.hack && game.state.hack.board, "no board to hack");
+  assert.equal(game.state.hack.stage, 0);
+  const pos = { ...game.state.ship.position };
+  const hp = game.state.hp;
+  for (let k = 0; k < 600; k += 1) game.step(1 / 60, { thrust: 1, yaw: 1 });
+  assert.deepEqual(game.state.ship.position, pos, "the ship flies off while its pilot hacks");
+  assert.equal(game.state.hp, hp, "the towers shoot the ship while it hacks");
+});
+
+test("three boards won capture the tower: it stops firing, drops the shield, spills loot", () => {
+  const game = createOrbis(7);
+  game.takeShip("lancer");
+  byTower(game, 2);
+  game.startHack();
+  const seed = game.state.hack.seed;
+  for (let stage = 0; stage < 3; stage += 1) {
+    assert.equal(game.state.hack.stage, stage, `the hack is not at board ${stage + 1}`);
+    for (const d of levelFor(seed, stage).solution) game.hackMove(d);
+  }
+  assert.equal(game.state.hack, null, "the hack does not end after three boards");
+  const t = game.state.towers[2];
+  assert.equal(t.captured, true, "the tower is not captured");
+  assert.ok(game.state.drops.length >= 6, "the captured tower spills no loot");
+  // It no longer fires at the ship.
+  const before = game.state.bolts.filter((b) => b.enemy).length;
+  for (let k = 0; k < 300; k += 1) game.step(1 / 60, {});
+  const fired = game.state.bolts.filter((b) => b.enemy).length;
+  assert.ok(fired <= before, "the captured tower still fires at the ship");
+  // Captured towers do not hold the fortress shield.
+  for (const other of game.state.towers) if (other !== t) other.hp = 0;
+  assert.equal(game.shieldUp(), false, "a captured tower still holds the fortress shield");
+});
+
+test("a crushed ball restarts the board; leaving the hack keeps the tower as it was", () => {
+  const game = createOrbis(9);
+  game.takeShip("barge");
+  byTower(game, 1);
+  game.startHack();
+  game.state.hack.board.state = "crushed";
+  game.hackRestart();
+  assert.equal(game.state.hack.board.state, "play", "a crushed board does not restart");
+  game.leaveHack();
+  assert.equal(game.state.hack, null);
+  assert.ok(!game.state.towers[1].captured && game.state.towers[1].hp > 0);
+});
+
+test("loot brought to an own tower raises its level; a raised tower yields loot by itself", () => {
+  const game = createOrbis(11);
+  game.takeShip("barge");
+  byTower(game, 3);
+  game.startHack();
+  const seed = game.state.hack.seed;
+  for (let stage = 0; stage < 3; stage += 1) for (const d of levelFor(seed, stage).solution) game.hackMove(d);
+  const t = game.state.towers[3];
+  assert.equal(t.level, 1);
+  game.state.drops = [];
+  game.state.hold = ["board", "crate", "barrel"];
+  byTower(game, 3, 4);
+  game.step(1 / 60, {});
+  assert.equal(t.level, 2, "loot brought to the own tower does not raise it");
+  assert.equal(game.state.hold.length, 0, "the loot is not spent on the tower");
+  const drops = game.state.drops.length;
+  for (let k = 0; k < 60 * 70; k += 1) game.step(1 / 60, {});
+  assert.ok(game.state.drops.length > drops, "a raised tower yields nothing by itself");
+});

@@ -3,6 +3,9 @@ import { activeKeys, bindKeyboard } from "@/game/input";
 import { bindGamepad } from "@/game/gamepad";
 import { CAPTAIN, CASTLE_TIERS, FLEET, LOOT_NAMES, createOrbis, type FleetId, type LootKind } from "@/game/sphere/orbis";
 import { createOrbisScene } from "@/game/sphere/sphere-scene";
+import { createSupaflexView } from "@/game/supaflex/view";
+import { TOWER_LEVELS } from "@/game/supaflex/levels";
+import type { Dir } from "@/game/supaflex/core";
 
 /**
  * Orbis — the sphere planet (IDEA-033). The captain's briefing, then the flight over the whole
@@ -17,11 +20,15 @@ type Hud = {
   materials: Record<LootKind, number>;
   castle: number;
   towers: number;
+  own: number;
   shield: boolean;
   fortressOpen: boolean;
   note: string;
   village: { name: string; ask: string } | null;
   ship: string;
+  /** SupaFlex: the hack in progress, or whether a tower is near enough to hack. */
+  hack: { stage: number; title: string; cores: number; need: number; state: string; side: number } | null;
+  hackable: boolean;
 };
 
 export function SphereWorld({
@@ -60,6 +67,12 @@ export function SphereWorld({
     (window as unknown as { __BCM_ORBIS_QA__?: unknown }).__BCM_ORBIS_QA__ = { game };
     const unbindKeys = bindKeyboard(window);
     const unbindPad = bindGamepad(window, "island");
+    // SupaFlex draws with Orbis's own renderer (one WebGL context).
+    const board = createSupaflexView(view.renderer);
+    const STEP_MS = 150;
+    let lastStep = 0;
+    let lastDir: Dir = "W";
+    let wasDown = new Set<string>();
     let frame = 0;
     let last = performance.now();
     let lastHud = 0;
@@ -70,6 +83,26 @@ export function SphereWorld({
       last = now;
       const k = activeKeys();
       const has = (...codes: string[]) => codes.some((c) => k.has(c));
+      const pressed = (...codes: string[]) => codes.some((c) => k.has(c) && !wasDown.has(c));
+      const hack = game.state.hack;
+      if (hack) {
+        // The hack: one move per step while a direction is held (at once when it changes); gravity goes on meanwhile.
+        if (pressed("Escape", "KeyQ")) game.leaveHack();
+        else if (pressed("KeyR")) game.hackRestart();
+        else if (hack.board.state === "play") {
+          const dir: Dir = has("ArrowUp", "KeyW") ? "U" : has("ArrowDown", "KeyS") ? "D" : has("ArrowLeft", "KeyA") ? "L" : has("ArrowRight", "KeyD") ? "R" : "W";
+          if ((dir !== "W" && dir !== lastDir) || now - lastStep >= STEP_MS) {
+            game.hackMove(dir);
+            lastStep = now;
+          }
+          lastDir = dir;
+        }
+        wasDown = new Set(k);
+        if (game.state.hack) board.render(game.state.hack.board, now);
+        else view.frame(now);
+      } else {
+      if (pressed("KeyH", "KeyE") && game.hackable() != null) game.startHack();
+      wasDown = new Set(k);
       game.step(dt, {
         thrust: has("KeyW", "ArrowUp") ? 1 : has("KeyS", "ArrowDown") ? -0.6 : 0,
         yaw: (has("KeyD", "ArrowRight") ? 1 : 0) - (has("KeyA", "ArrowLeft") ? 1 : 0),
@@ -79,6 +112,7 @@ export function SphereWorld({
         fire: has("Space"),
       });
       view.frame(now);
+      }
       if (!readySent) { readySent = true; onReady?.(); }
       if (now - lastHud > 100) {
         lastHud = now;
@@ -92,12 +126,15 @@ export function SphereWorld({
           cap: make ? make.cap : 0,
           materials: { ...s.materials },
           castle: s.castle,
-          towers: s.towers.filter((t) => t.hp > 0).length,
+          towers: s.towers.filter((t) => t.hp > 0 && !t.captured).length,
+          own: s.towers.filter((t) => t.captured).length,
           shield: game.shieldUp(),
           fortressOpen: s.fortress.open,
           note: s.noteFor > 0 ? s.note : "",
           village: game.villageNear(),
           ship: make ? make.name : "",
+          hack: s.hack ? { stage: s.hack.stage, title: s.hack.title, cores: s.hack.board.cores, need: s.hack.board.need, state: s.hack.board.state, side: s.hack.board.player.side } : null,
+          hackable: !s.hack && game.hackable() != null,
         });
       }
     };
@@ -106,6 +143,7 @@ export function SphereWorld({
       cancelAnimationFrame(frame);
       unbindKeys();
       unbindPad();
+      board.dispose();
       view.dispose();
     };
   }, []);
@@ -136,12 +174,24 @@ export function SphereWorld({
           <div className="mt-3 text-xs text-slate-400">W/S — тяга · A/D — поворот · R/F — высота · Пробел — огонь · Shift — форсаж</div>
         </div>
       ) : null}
-      {hud && hud.phase === "fly" ? (
+      {hud && hud.hack ? (
+        <div className={`${panel} absolute left-4 top-4 text-sm`} data-supaflex-hud>
+          <div className="text-xs uppercase tracking-widest text-sky-300">SupaFlex · взлом терминала башни</div>
+          <div className="mt-1 font-semibold">Плата {hud.hack.stage + 1}/{TOWER_LEVELS} · {hud.hack.title} · сторона {hud.hack.side ? "синяя" : "зелёная"}</div>
+          <div>Чипы {hud.hack.cores}/{hud.hack.need}{hud.hack.cores >= hud.hack.need ? " — выход открыт" : ""}</div>
+          {hud.hack.state === "crushed" ? <div className="mt-1 text-amber-300">Колобка придавило камнем — R, заново.</div> : null}
+          <div className="mt-2 text-xs text-slate-300">
+            Стрелки / WASD — ход: колобок ест плату и толкает камни вбок. Падающий камень давит. Дырка — на другую сторону.
+            Камни на все красные платформы — дверцы открыты. R — заново · Esc — выйти.
+          </div>
+        </div>
+      ) : null}
+      {hud && hud.phase === "fly" && !hud.hack ? (
         <>
           <div className={`${panel} absolute left-4 top-4 text-sm`} data-orbis-hud>
             <div className="font-semibold">{hud.ship} · корпус {hud.hp}/{hud.hpMax}</div>
             <div>Трюм {hud.hold.length}/{hud.cap}{hud.hold.length ? ": " + hud.hold.map((k) => LOOT_NAMES[k]).join(", ") : ""}</div>
-            <div>Башен: {hud.towers} · крепость {hud.fortressOpen ? "пала" : hud.shield ? "под щитом" : "без щита"}</div>
+            <div>Пиратских башен: {hud.towers}{hud.own ? ` · наших ${hud.own}` : ""} · крепость {hud.fortressOpen ? "пала" : hud.shield ? "под щитом" : "без щита"}</div>
           </div>
           <div className={`${panel} absolute right-4 top-4 text-sm`}>
             <div className="font-semibold">Замок: {hud.castle}/{CASTLE_TIERS.length}</div>
@@ -155,6 +205,11 @@ export function SphereWorld({
             ) : <div className="text-xs text-amber-200">Замок достроен</div>}
           </div>
           {hud.note ? <div className={`${panel} absolute bottom-20 left-1/2 -translate-x-1/2 text-sm`}>{hud.note}</div> : null}
+          {hud.hackable ? (
+            <div className={`${panel} absolute bottom-36 left-1/2 -translate-x-1/2 text-sm`} data-supaflex-prompt>
+              H — взломать терминал башни (SupaFlex, {TOWER_LEVELS} платы)
+            </div>
+          ) : null}
           {hud.village ? (
             <div className={`${panel} absolute bottom-4 left-4 max-w-md text-sm`}>
               <div className="font-semibold">{hud.village.name}</div>
