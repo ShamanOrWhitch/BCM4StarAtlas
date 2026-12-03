@@ -1,3 +1,15 @@
+## D-162 — Galia Desk: цена ресурса из стакана ATLAS, когда в USDC продавцов нет (3 декабря 2026)
+
+**Status:** Galia (`src`), без версии Mini-Sim. WORK LOCK [#214](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/214). BUG-058.
+
+- **Слова владельца 03.12.2026:** «ресурсы, цены которых берутся с USDC стакана, а его просто нету, есть стакан в Atlas … цены интереснее в стаканах USDC, если он есть … по galia desk постоянное разрешение выдано».
+- **Цена:** `priceLabel` — продавец USDC → его цена в USDC; только ATLAS → лучшая цена в ATLAS, подпись «ATLAS», ссылка `?symbol=ATLAS`. Перевод в доллары по курсу ATLAS (~$0,00009) давал $0.00.
+- **Стаканы:** браузер не может читать их сам (403 от публичного RPC). `loadMarket` теперь просит прокси сайта (`galia_desk_market`, PHP читает на сервере), если ни браузер, ни Render стаканов не дали.
+- **Проверки:** `market-price.test.ts` 10/10; `scripts/galia-market-books.qa.mjs` PASS (не в CI: нужны сеть, браузер и сборка).
+- **Сайт:** бандл `wordpress/galia-desk/app` собирает владелец (запись туда запрещена настройками проекта): `node node_modules/vite/bin/vite.js build --config wordpress/galia-desk/vite.wp.config.ts`.
+
+---
+
 ## D-161 — Медведи и звёзды только у ONI (до 3 секторов), дальше серый камень (2 декабря 2026)
 
 **Status:** Mini-Sim `0.16.86`. WORK LOCK [#213](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/213). IDEA-050, уточнение D-159 и D-160.

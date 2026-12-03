@@ -129,3 +129,30 @@ test("a month folds daily candles and a ratio stays on that bucket", () => {
   assert.equal(ratio.length, 1);
   assert.equal(ratio[0]?.c, 5.5);
 });
+
+// BUG-058 (owner 03.12.2026): "ресурсы, цены которых берутся с USDC стакана, а его просто нету, есть стакан в Atlas …
+// цены интереснее в стаканах USDC, если он есть". Copper: sellers only in ATLAS (0,0016), ATLAS at $0.000087.
+test("a resource with sellers only in ATLAS shows its ATLAS price and opens the ATLAS book", async () => {
+  const mod = await import("./market-price.ts");
+  assert.equal(typeof mod.priceLabel, "function", "the price is only ever shown in USD: an ATLAS-only resource reads $0.00 or —");
+  const copper = row({ name: "Copper", className: "compound material", atlasAsk: 0.0016, atlasAsks: [{ price: 0.0016, qty: 99350600 }] });
+  const label = mod.priceLabel(copper, 0.000087);
+  assert.equal(label.book, "ATLAS");
+  assert.match(label.text, /0,0016\s*ATLAS/);
+  assert.match(marketHref(copper.mint, label.book), /symbol=ATLAS/);
+});
+
+test("a USDC seller still wins: its USDC price is shown", async () => {
+  const mod = await import("./market-price.ts");
+  const ship = row({ usdcAsk: 1799, usdcAsks: [{ price: 1799, qty: 1 }], atlasAsk: 2e7 });
+  const label = mod.priceLabel(ship, 0.000087);
+  assert.equal(label.book, "USDC");
+  assert.equal(label.text, "$1,799.00");
+});
+
+test("no seller anywhere: no price, no book", async () => {
+  const mod = await import("./market-price.ts");
+  const label = mod.priceLabel(row({}), 0.000087);
+  assert.equal(label.book, null);
+  assert.equal(label.text, "—");
+});

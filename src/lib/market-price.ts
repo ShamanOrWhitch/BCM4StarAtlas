@@ -71,6 +71,30 @@ export function usdFromBooks(
   return { usd: null, book: null };
 }
 
+/** An ATLAS price as the marketplace writes it: 0,0016 · 150 · 17,39. */
+export function fmtAtlasPrice(n: number | null): string {
+  if (n == null || !(n > 0)) return "—";
+  return n.toLocaleString("ru-RU", { maximumFractionDigits: n >= 1 ? 4 : 6 });
+}
+
+export type PriceLabel = { text: string; book: "USDC" | "ATLAS" | null; usd: number | null };
+
+/**
+ * BUG-058 (owner 03.12.2026): "ресурсы, цены которых берутся с USDC стакана, а его просто нету, есть стакан в Atlas …
+ * цены интереснее в стаканах USDC, если он есть". A USDC seller: its USDC price. Sellers only in ATLAS: the best ATLAS
+ * price, in ATLAS (at today's rate a resource is a fraction of a cent and read as $0.00). No seller: nothing.
+ */
+export function priceLabel(
+  row: { usdcAsk?: number | null; usdcAsks?: { price: number }[]; atlasAsk?: number | null; atlasAsks?: { price: number }[]; usdcDerived?: boolean },
+  atlasUsd: number | null,
+): PriceLabel {
+  const seg = usdFromBooks(row, atlasUsd);
+  if (seg.book === "USDC") return { text: fmtUsd(seg.usd), book: "USDC", usd: seg.usd };
+  const atlas = positive(row.atlasAsks?.[0]?.price) ?? positive(row.atlasAsk);
+  if (atlas != null) return { text: `${fmtAtlasPrice(atlas)} ATLAS`, book: "ATLAS", usd: seg.usd };
+  return { text: "—", book: null, usd: null };
+}
+
 export function fmtUsd(n: number | null): string {
   if (n == null || !(n > 0)) return "—";
   return `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

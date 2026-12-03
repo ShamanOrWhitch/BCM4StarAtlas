@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AppChrome } from "@/components/app-chrome";
 import { loadMarket, watchLiveBooks, type Candle, type MarketSnap, type ResourceRow, type TapePoint } from "@/lib/desk";
 import { fetchKrakenCandles } from "@/lib/desk-direct";
-import { bidPrice, bucketByMonth, CHART_PERIODS, fmtUsd, marketHref, ratioCandles, usdcSegment, type ChartPeriodId, type QuoteId } from "@/lib/market-price";
+import { bidPrice, bucketByMonth, CHART_PERIODS, fmtUsd, marketHref, priceLabel, ratioCandles, usdcSegment, type ChartPeriodId, type QuoteId } from "@/lib/market-price";
 import { deltaPct, recordTape, rememberFloors } from "@/lib/price-tape";
 
 export const Route = createFileRoute("/market")({ component: MarketPage });
@@ -239,13 +239,14 @@ export function MarketPage() {
     });
   }, [snap, filter, query]);
   const rate = atlasRate(snap);
+  // BUG-058: the book the price comes from is the book the link opens; an ATLAS-only price is written in ATLAS.
   const viewRows = useMemo(() => rows.map((row) => {
-    const segment = usdcSegment(row, rate);
-    return { ...row, ask: segment.usd, book: segment.book };
+    const label = priceLabel(row, rate);
+    return { ...row, ask: label.usd, book: label.book, priceText: label.text };
   }), [rows, rate]);
   const viewShips = useMemo(() => (snap?.ships ?? []).map((row) => {
-    const segment = usdcSegment(row, rate);
-    return { ...row, ask: segment.usd, book: segment.book };
+    const label = priceLabel(row, rate);
+    return { ...row, ask: label.usd, book: label.book, priceText: label.text };
   }), [snap, rate]);
   const anchor = useMemo(() => anchorAsks(tape, floors, period), [tape, floors, period]);
 
@@ -274,7 +275,7 @@ export function MarketPage() {
             </a>
           </div>
           <p className="text-sm text-muted">
-            Кнопки срока меняют все свечи ниже. Цена везде в USDC: если в стакане USDC есть продавец — это его лимитка. Если продавцов в USDC нет — лучшая продажа в ATLAS умножается на курс ATLAS/USDC. Ставка покупателя ценой не является. Пузырь открывает тот стакан, откуда взята цена.
+            Кнопки срока меняют все свечи ниже. Если в стакане USDC есть продавец — цена его лимитки в USDC. Если продавцы есть только в ATLAS (так у большинства ресурсов) — цена лучшей продажи в ATLAS. Ставка покупателя ценой не является. Пузырь открывает тот стакан, откуда взята цена.
           </p>
           {chartNote ? <p className="text-sm text-danger">{chartNote}</p> : null}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -348,7 +349,7 @@ export function MarketPage() {
                 <tr>
                   <th className="px-3 py-2 font-medium">Ресурс</th>
                   <th className="px-3 py-2 font-medium">Класс</th>
-                  <th className="px-3 py-2 font-medium">Продажа, USDC</th>
+                  <th className="px-3 py-2 font-medium">Продажа</th>
                   <th className="px-3 py-2 font-medium">Откуда</th>
                   <th className="px-3 py-2 font-medium">Ставка, USDC</th>
                   <th className="px-3 py-2 font-medium">Δ</th>
@@ -371,8 +372,8 @@ export function MarketPage() {
                         {open ? <BookPeek row={row} quote={row.book ?? quote} /> : null}
                       </td>
                       <td className="px-3 py-2 text-muted">{CLASS_LABEL[row.className] ?? row.className}</td>
-                      <td className="px-3 py-2 font-mono text-fg">{fmtUsd(row.ask)}</td>
-                      <td className="px-3 py-2 text-muted">{row.book === "ATLAS" ? "стакан ATLAS × курс" : row.book === "USDC" ? "стакан USDC" : "нет продажи"}</td>
+                      <td className="px-3 py-2 font-mono text-fg">{row.priceText}</td>
+                      <td className="px-3 py-2 text-muted">{row.book === "ATLAS" ? "стакан ATLAS" : row.book === "USDC" ? "стакан USDC" : "нет продажи"}</td>
                       <td className="px-3 py-2 font-mono text-muted">{fmtUsd(segmentBid(row, rate))}</td>
                       <td className={`px-3 py-2 font-mono ${d == null ? "text-faint" : d > 0 ? "text-danger" : "text-ok"}`}>
                         {fmtPct(d)}
@@ -488,7 +489,7 @@ function BubbleField({
   versus = "tape",
 }: {
   title: string;
-  rows: Array<ResourceRow & { book?: "USDC" | "ATLAS" | null }>;
+  rows: Array<ResourceRow & { book?: "USDC" | "ATLAS" | null; priceText?: string }>;
   anchor: Record<string, number>;
   floors?: Record<string, number>;
   versus?: "tape" | "floor";
@@ -520,17 +521,17 @@ function BubbleField({
               rel="noreferrer"
               className="relative shrink-0 overflow-hidden rounded-full border-[3px] bg-[#121820]"
               style={{ width: size, height: size, borderColor: ring }}
-              title={`${row.name} · ${row.book === "ATLAS" ? "стакан ATLAS, цена в USDC" : "стакан USDC"}`}
+              title={`${row.name} · ${row.book === "ATLAS" ? "стакан ATLAS" : row.book === "USDC" ? "стакан USDC" : "продавцов нет"}`}
             >
               {row.image ? <img src={row.image} alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/10" />
               <div className="absolute inset-x-1 bottom-2 z-10 text-center text-white">
                 <p className="font-mono text-sm font-semibold leading-none" style={{ color: ring }}>
-                  {row.ask == null ? "—" : fmtUsd(row.ask)}
+                  {row.priceText ?? (row.ask == null ? "—" : fmtUsd(row.ask))}
                 </p>
                 <p className="mt-1 line-clamp-2 font-display text-[11px] leading-tight">{row.name}</p>
                 <p className="font-mono text-[10px] leading-none text-white/70">
-                  {row.book === "ATLAS" ? "из ATLAS" : row.book === "USDC" ? "USDC" : ""}
+                  {row.book === "ATLAS" ? "стакан ATLAS" : row.book === "USDC" ? "USDC" : ""}
                   {change == null ? "" : ` ${fmtPct(change)}`}
                 </p>
               </div>

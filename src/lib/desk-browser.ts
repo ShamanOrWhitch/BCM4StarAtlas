@@ -113,8 +113,17 @@ function withBooks(local: MarketSnap, remote: MarketSnap): MarketSnap {
   };
 }
 
+/** The WordPress site's own market (galia_desk_market): read on the server, where Solana answers. */
+async function siteMarket(): Promise<MarketSnap | null> {
+  const data = await withTimeout(post("galia_desk_market"), 12000).catch(() => null);
+  return data && Array.isArray(data.resources) && data.resources.length ? snapFromPhp(data) : null;
+}
+
 export async function loadMarket(): Promise<MarketSnap> {
   const remote = renderMarket();
+  // BUG-058 (03.12.2026): the public Solana RPC answers 403 to getProgramAccounts from a page, so the browser's own
+  // read finds no book at all; every resource then read "—" and opened the USDC book. The site reads them on the server.
+  const site = siteMarket();
   const local = await directMarket().catch(() => null);
   const quick = await Promise.race([
     remote,
@@ -122,12 +131,13 @@ export async function loadMarket(): Promise<MarketSnap> {
   ]);
   if (local && quick && hasBook(quick)) return withBooks(local, quick);
   if (local && hasBook(local)) return local;
+  const viaSite = await site;
+  if (viaSite && hasBook(viaSite)) return local ? withBooks(local, viaSite) : viaSite;
   const late = await remote;
   if (late && local) return withBooks(local, late);
   if (late) return late;
   if (local) return local;
-  const viaSite = await withTimeout(post("galia_desk_market"), 8000);
-  if (viaSite && Array.isArray(viaSite.resources) && viaSite.resources.length) return snapFromPhp(viaSite);
+  if (viaSite) return viaSite;
   throw new Error("Рынок не открылся");
 }
 
