@@ -36,14 +36,19 @@ export function SphereWorld({
   onReady,
   onLoadError,
   onStartAudio,
+  onHackAudio,
 }: {
   live?: boolean;
   onReady?: () => void;
   onLoadError?: (error: unknown) => void;
   onStartAudio?: () => void;
+  /** The SupaFlex hack began (true) or ended (false): the planet switches its music. */
+  onHackAudio?: (on: boolean) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<ReturnType<typeof createOrbis> | null>(null);
+  const hackAudioRef = useRef(onHackAudio);
+  hackAudioRef.current = onHackAudio;
   const [hud, setHud] = useState<Hud | null>(null);
   const [error, setError] = useState("");
 
@@ -77,6 +82,7 @@ export function SphereWorld({
     let last = performance.now();
     let lastHud = 0;
     let readySent = false;
+    let hacking = false;
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
       const dt = Math.min(0.05, (now - last) / 1000);
@@ -85,6 +91,8 @@ export function SphereWorld({
       const has = (...codes: string[]) => codes.some((c) => k.has(c));
       const pressed = (...codes: string[]) => codes.some((c) => k.has(c) && !wasDown.has(c));
       const hack = game.state.hack;
+      // The hack's own music while it lasts.
+      if (!!hack !== hacking) { hacking = !!hack; hackAudioRef.current?.(hacking); }
       if (hack) {
         // The hack: one move per step while a direction is held (at once when it changes); gravity goes on meanwhile.
         // Pad (crew-core island scheme): Start = Escape leaves, Back = KeyC the level again, Y = KeyF the room again.

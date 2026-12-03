@@ -24,6 +24,8 @@ type PlanetContext = {
   players?: Array<{ id?: string; name?: string; image?: string; species?: string }>;
   audioUrl?: string;
   raceAudioUrl?: string;
+  /** SupaFlex, the tower hack on Orbis: plays while the hack lasts. */
+  supaflexAudioUrl?: string;
   live?: boolean;
 };
 
@@ -67,6 +69,7 @@ function FirstPlanetApp({
   const [live, setLive] = useState(context.live !== false);
   const planetMusicRef = useRef<HTMLAudioElement | null>(null);
   const raceMusicRef = useRef<HTMLAudioElement | null>(null);
+  const hackMusicRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     registerLive(setLive);
@@ -83,8 +86,10 @@ function FirstPlanetApp({
     };
     const planetAudio = makeAudio(context.audioUrl);
     const raceAudio = makeAudio(context.raceAudioUrl);
+    const hackAudio = makeAudio(context.supaflexAudioUrl);
     planetMusicRef.current = planetAudio;
     raceMusicRef.current = raceAudio;
+    hackMusicRef.current = hackAudio;
     let tapeNear = 0;
     let tapeFocused = false;
     const syncAmbience = () => {
@@ -93,6 +98,7 @@ function FirstPlanetApp({
       const level = tapeFocused ? 0 : 0.42 * (1 - 0.985 * tapeNear);
       if (planetAudio) planetAudio.volume = level;
       if (raceAudio) raceAudio.volume = level;
+      if (hackAudio) hackAudio.volume = level;
     };
     const duck = (event: Event) => {
       tapeNear = Math.max(0, Math.min(1, Number((event as CustomEvent<number>).detail) || 0));
@@ -108,7 +114,7 @@ function FirstPlanetApp({
     return () => {
       window.removeEventListener("bcm:tape-near", duck);
       window.removeEventListener("bcm:tape-focus", focus);
-      [planetAudio, raceAudio].forEach((audio) => {
+      [planetAudio, raceAudio, hackAudio].forEach((audio) => {
         if (!audio) return;
         audio.pause();
         audio.removeAttribute("src");
@@ -116,11 +122,14 @@ function FirstPlanetApp({
       });
       planetMusicRef.current = null;
       raceMusicRef.current = null;
+      hackMusicRef.current = null;
     };
-  }, [context.audioUrl, context.raceAudioUrl]);
+  }, [context.audioUrl, context.raceAudioUrl, context.supaflexAudioUrl]);
 
   const playTrack = (audio: HTMLAudioElement | null) => {
     if (!audio || (!audio.paused && !audio.ended)) return;
+    // The site's music switch (Mini-Sim's mixer) is respected when there is one.
+    audio.muted = !!(window as unknown as { BCMGameAudio?: { isMuted?: () => boolean } }).BCMGameAudio?.isMuted?.();
     if (audio.ended) {
       try { audio.currentTime = 0; } catch { /* metadata may not be ready */ }
     }
@@ -133,6 +142,21 @@ function FirstPlanetApp({
   const startPlanetMusic = () => {
     raceMusicRef.current?.pause();
     playTrack(planetMusicRef.current);
+  };
+
+  /** The tower hack began (true) or ended (false): its own track, then the planet's again. */
+  const hackMusic = (on: boolean) => {
+    const hack = hackMusicRef.current;
+    if (on) {
+      planetMusicRef.current?.pause();
+      raceMusicRef.current?.pause();
+      if (hack) { try { hack.currentTime = 0; } catch { /* not loaded yet */ } }
+      playTrack(hack);
+    } else {
+      hack?.pause();
+      playTrack(planetMusicRef.current);
+    }
+    window.dispatchEvent(new CustomEvent("bcm:supaflex-music", { detail: { playing: on && !!hack, url: context.supaflexAudioUrl || "" } }));
   };
 
   const startRaceMusic = () => {
@@ -173,7 +197,7 @@ function FirstPlanetApp({
     return <BattleWorld live={live} onReady={onReady} onLoadError={onLoadError} />;
   }
   if (context.planet === "orbis") {
-    return <SphereWorld live={live} onReady={onReady} onLoadError={onLoadError} onStartAudio={startPlanetMusic} />;
+    return <SphereWorld live={live} onReady={onReady} onLoadError={onLoadError} onStartAudio={startPlanetMusic} onHackAudio={hackMusic} />;
   }
 
   return mode === "race"

@@ -264,6 +264,8 @@ function bcm_tower_enqueue_assets() {
         'propBase' => BCM_MINI_SIM_URL . 'assets/mesh/',
         'audioUrl' => bcm_tower_pick_asset($assets, array('FP.mp3'), 'audio') ?: BCM_MINI_SIM_URL . 'first-planet/audio/FP.mp3',
         'raceAudioUrl' => bcm_tower_pick_asset($assets, array('desertrace.mp3'), 'audio') ?: BCM_MINI_SIM_URL . 'first-planet/audio/desertrace.mp3',
+        // SupaFlex, the tower hack on Orbis (owner 03.12.2026: "я добавил музыку для SupaFlex" — "Yes, connect it").
+        'supaflexAudioUrl' => bcm_tower_pick_asset($assets, array('supaflex.mp3'), 'audio') ?: BCM_MINI_SIM_URL . 'assets/supaflex.mp3',
     ));
 }
 

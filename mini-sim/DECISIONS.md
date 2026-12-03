@@ -1,3 +1,25 @@
+## D-168 — SupaFlex: своя музыка взлома (3 декабря 2026)
+
+**Status:** Mini-Sim `0.16.91` (First Planet). WORK LOCK [#220](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/220).
+
+- **Слова владельца 03.12.2026:** «я добавил музыку для SupaFlex»; на вопрос «снять AUDIO FREEZE для SupaFlex и включить supaflex.mp3 на время взлома?» ответ «Yes, connect it».
+- **Исключение из AUDIO FREEZE** только для этого трека. Остальной звук по-прежнему закрыт. Сам файл `mini-sim/assets/supaflex.mp3` загрузил владелец, его никто не перекодировал.
+- **Путь трека — тот же, что у FP.mp3:**
+  - конфиг Tower: `supaflexAudioUrl` — файл `supaflex.mp3` из медиатеки, иначе `assets/supaflex.mp3` плагина;
+  - оба загрузчика First Planet передают его в планету.
+- **Поведение:**
+  - пока идёт взлом, играет трек SupaFlex с начала, музыка планеты и гонки на паузе;
+  - после взлома (захват или выход) снова играет музыка планеты;
+  - громкость и приглушение у телевизора — как у FP.mp3; учтена кнопка «Музыка выкл.» Mini-Sim (`BCMGameAudio.isMuted`);
+  - событие `bcm:supaflex-music` сообщает, играет ли трек.
+- **Проверки:**
+  - красный до правки: «the Tower config has no SupaFlex music»;
+  - SupaFlex-тесты 20 + 1, регрессия 537/537;
+  - Planet Lab `supaflex.mjs` PASS: во взломе играет только `supaflex.mp3`, после захвата башни — `FP.mp3`.
+- **Не проверено:** живой сайт, телефон (политика автозапуска звука), громкость на слух.
+
+---
+
 ## D-167 — SupaFlex: геймпад, одна плата — башня наша, без Maxhog на крыше, вид по эскизам художников (3 декабря 2026)
 
 **Status:** Mini-Sim `0.16.90` (First Planet). WORK LOCK [#219](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/219). IDEA-055.

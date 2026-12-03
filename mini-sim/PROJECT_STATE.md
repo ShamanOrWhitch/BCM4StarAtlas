@@ -1,3 +1,11 @@
+## Patch — Mini-Sim 0.16.91: SupaFlex music (3 December 2026)
+
+- **Decision:** D-168, lock #220.
+- **What:** `supaflex.mp3` plays while the tower hack lasts; the planet's music comes back after it.
+- **AUDIO FREEZE:** lifted by the owner for this track only.
+
+---
+
 ## Patch — Mini-Sim 0.16.90: SupaFlex — gamepad hack, one board captures the tower, no Maxhog on roofs, artists' look (3 December 2026)
 
 - **Decision:** D-167, lock #219.

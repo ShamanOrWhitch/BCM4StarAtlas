@@ -14,7 +14,7 @@ import { chromium } from "playwright";
 const { levelFor, TOWER_LEVELS } = await import("../../mini-sim/first-planet/src/game/supaflex/levels.ts");
 const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const out = resolve(root, ".qa-artifacts/planet-lab/supaflex");
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".glb": "model/gltf-binary", ".webp": "image/webp" };
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".glb": "model/gltf-binary", ".webp": "image/webp", ".mp3": "audio/mpeg" };
 const server = createServer(async (req, res) => {
   const path = resolve(root, "." + decodeURIComponent(new URL(req.url, "http://x").pathname));
   if (!path.startsWith(root + sep)) { res.writeHead(403); return res.end(); }
@@ -24,13 +24,22 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}/tools/planet-lab/index.html`;
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined, args: ["--autoplay-policy=no-user-gesture-required"] });
 const report = { pageErrors: [], consoleErrors: [], checks: {} };
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on("pageerror", (e) => report.pageErrors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") report.consoleErrors.push(m.text()); });
-  await page.goto(`${base}?planet=orbis&species=Human`);
+  // The music: which tracks play (the SupaFlex track while the hack lasts, the planet's before and after).
+  await page.addInitScript(() => {
+    window.__music = [];
+    const tracks = new Set();
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () { tracks.add(this); return play.call(this); };
+    window.__playing = () => [...tracks].filter((a) => !a.paused).map((a) => decodeURIComponent(a.src.split("/").pop()));
+    window.addEventListener("bcm:supaflex-music", (e) => window.__music.push(e.detail));
+  });
+  await page.goto(`${base}?planet=orbis&species=Human&planetAudio=/mini-sim/first-planet/audio/FP.mp3&supaflexAudio=/mini-sim/assets/supaflex.mp3`);
   await page.waitForFunction(() => window.__planetLab.ready || window.__planetLab.error, null, { timeout: 60000 });
   const start = page.getByRole("button", { name: "Start" });
   if (await start.count()) await start.click().catch(() => {});
@@ -53,6 +62,9 @@ try {
   await page.keyboard.press("KeyX");
   await page.waitForTimeout(600);
   report.checks.hackStarted = await page.evaluate(() => !!window.__BCM_ORBIS_QA__.game.state.hack);
+  await page.waitForTimeout(1500);
+  report.musicInHack = await page.evaluate(() => window.__playing());
+  report.checks.hackMusic = report.musicInHack.includes("supaflex.mp3") && !report.musicInHack.includes("FP.mp3");
   // Board 1: a few real key presses.
   const seed = await page.evaluate(() => window.__BCM_ORBIS_QA__.game.state.hack.seed);
   const sol0 = levelFor(seed, 0).solution;
@@ -101,6 +113,8 @@ try {
   const after = await page.evaluate(() => { const s = window.__BCM_ORBIS_QA__.game.state; return { hack: !!s.hack, captured: !!s.towers[0].captured, drops: s.drops.length, note: s.note }; });
   report.after = after;
   report.checks.captured = !after.hack && after.captured && after.drops >= 6;
+  report.musicAfter = await page.evaluate(() => window.__playing());
+  report.checks.planetMusicBack = !report.musicAfter.includes("supaflex.mp3") && report.musicAfter.includes("FP.mp3");
   // Look at the captured tower.
   await page.screenshot({ path: resolve(out, "05-captured.png") });
   report.status = Object.values(report.checks).every(Boolean) && !report.pageErrors.length ? "PASS" : "FAIL";

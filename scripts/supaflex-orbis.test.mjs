@@ -181,3 +181,17 @@ test("no Maxhog on the towers' roofs", () => {
   const scene = readFileSync(new URL("../mini-sim/first-planet/src/game/sphere/sphere-scene.ts", import.meta.url), "utf8");
   assert.doesNotMatch(scene, /shipModel\(PIRATE_MODEL/, "the tower still carries the Maxhog on its roof");
 });
+
+// Owner 03.12.2026: "я добавил музыку для SupaFlex" → "Yes, connect it" (AUDIO FREEZE lifted for this track).
+// The track (mini-sim/assets/supaflex.mp3) goes the way FP.mp3 goes: Tower config → loader → embed; it plays while the
+// hack lasts, the planet's music before and after.
+test("SupaFlex music: configured, handed to the planet, played while the hack lasts", () => {
+  const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
+  assert.match(read("mini-sim/tower/bcm-tower.php"), /'supaflexAudioUrl' =>[^\n]*supaflex\.mp3/, "the Tower config has no SupaFlex music");
+  for (const l of ["mini-sim/first-planet/loader.js", "mini-sim/assets/loader.js"]) assert.match(read(l), /supaflexAudioUrl: config\.supaflexAudioUrl/, l + " does not hand the SupaFlex music to the planet");
+  const embed = read("mini-sim/first-planet/src/first-planet-embed.tsx");
+  assert.match(embed, /makeAudio\(context\.supaflexAudioUrl\)/, "the planet makes no SupaFlex track");
+  assert.match(embed, /onHackAudio=\{/, "the planet does not hear when the hack starts and ends");
+  const world = read("mini-sim/first-planet/src/components/sphere-world.tsx");
+  assert.match(world, /(onHackAudio|hackAudioRef\.current)\?\.\(hacking\)/,"the sphere world does not say when the hack starts and ends");
+});
