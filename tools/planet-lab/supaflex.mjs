@@ -74,8 +74,26 @@ try {
       g.hackRestart();
       return seed + stage;
     }, { seed, stage });
-    const sol = levelFor(seed, stage).solution;
-    await page.evaluate((moves) => { const g = window.__BCM_ORBIS_QA__.game; for (const d of moves) g.hackMove(d); }, sol);
+    // A big board (25 rooms): room by room; on board 1 a look in room 7, the camera on the ball, won rooms dimmed.
+    const lv = levelFor(seed, stage);
+    const rooms = lv.rooms ? lv.rooms.solutions : [lv.solution];
+    for (let k = 0; k < rooms.length; k += 1) {
+      // Back to the room as it was entered (the page ticks gravity in real time between our calls), then its solution.
+      await page.evaluate((moves) => { const g = window.__BCM_ORBIS_QA__.game; g.hackRestart(); for (const d of moves) g.hackMove(d); }, rooms[k]);
+      if (stage === 0 && k === 5) {
+        await page.waitForTimeout(900);
+        report.room7 = await page.evaluate(() => { const b = window.__BCM_ORBIS_QA__.game.state.hack.board; return { at: b.rooms && b.rooms.at, w: b.w, h: b.h }; });
+        report.checks.bigBoard = report.room7.at === 6 && report.room7.w * report.room7.h >= 25 * 91;
+        report.hudRoom = await page.locator("[data-supaflex-room]").innerText().catch(() => "");
+        await page.screenshot({ path: resolve(out, "02b-room-7.png") });
+        // The reset button: the level from its very start, then the first six rooms again.
+        await page.locator("[data-supaflex-reset-board]").click();
+        await page.waitForTimeout(300);
+        report.checks.resetButton = await page.evaluate(() => { const b = window.__BCM_ORBIS_QA__.game.state.hack.board; return b.rooms.at === 0 && b.cores === 0; });
+        await page.screenshot({ path: resolve(out, "02c-reset.png") });
+        for (let j = 0; j <= 5; j += 1) await page.evaluate((moves) => { const g = window.__BCM_ORBIS_QA__.game; g.hackRestart(); for (const d of moves) g.hackMove(d); }, rooms[j]);
+      }
+    }
     await page.waitForTimeout(300);
   }
   await page.waitForTimeout(1200);

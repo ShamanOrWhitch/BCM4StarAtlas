@@ -10,6 +10,11 @@ const lv = await import("../../mini-sim/first-planet/src/game/supaflex/levels.ts
 const out = fileURLToPath(new URL("../../.qa-artifacts/supaflex/", import.meta.url));
 mkdirSync(out, { recursive: true });
 const boards = lv.TEMPLATES.map((t) => ({ id: t.id, stage: t.stage, title: t.title, moves: t.solution.length, sides: t.sides.filter(Boolean), hand: !/^g/.test(t.id) }));
+// The boards a tower gives (0.16.89): 25 rooms of the templates above, one per stage for a few seeds.
+for (const seed of [7, 2026]) for (let st = 0; st < 3; st += 1) {
+  const b = lv.levelFor(seed, st);
+  boards.push({ id: b.id, stage: 3, title: "Плата " + (st + 1) + " · " + b.title + " · зерно " + seed, moves: b.solution.length, sides: b.sides.filter(Boolean), hand: false, big: true });
+}
 
 const html = `<title>SupaFlex boards</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -31,6 +36,7 @@ h1{font:700 clamp(32px,5vw,48px)/1.05 "Chakra Petch",sans-serif;letter-spacing:-
 .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
 .tabs button{font:500 15px "Chakra Petch",sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer}
 .tabs button[aria-pressed=true]{border-color:var(--chip);color:var(--chip)}
+.grid.big{grid-template-columns:1fr}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
 .card h2{font:700 17px "Chakra Petch",sans-serif;margin:0}
@@ -46,14 +52,14 @@ h1{font:700 clamp(32px,5vw,48px)/1.05 "Chakra Petch",sans-serif;letter-spacing:-
 <h1>SupaFlex: платы для взлома</h1>
 <p class="lead">Все платы, из которых башня Орбиса выбирает три по своему зерну: ручные и сгенерированные. Каждую решатель прошёл; число ходов — длина кратчайшего решения. В игре плата ещё бывает отражена зеркально и со сторонами наоборот.</p>
 <div class="key">
-<span><i style="background:var(--green)"></i>плата (ест колобок)</span><span><i style="background:var(--wall)"></i>стенка</span><span><i style="background:var(--rock);border-radius:50%"></i>камень</span><span><i style="background:var(--chip)"></i>чип</span><span><i style="border:3px solid var(--exit);border-radius:50%"></i>выход</span><span><i style="background:#000;border:2px solid var(--chip);border-radius:50%"></i>дырка</span><span><i style="background:var(--plate)"></i>платформа</span><span><i style="background:var(--door)"></i>дверца</span><span><i style="background:#ffd84a;border-radius:50%"></i>колобок</span>
+<span><i style="background:var(--green)"></i>плата (ест колобок)</span><span><i style="background:var(--wall)"></i>стенка</span><span><i style="background:var(--rock);border-radius:50%"></i>камень</span><span><i style="background:var(--chip)"></i>чип</span><span><i style="border:3px solid var(--exit);border-radius:50%"></i>выход</span><span><i style="background:#000;border:2px solid var(--chip);border-radius:50%"></i>дырка</span><span><i style="background:var(--plate)"></i>платформа</span><span><i style="background:var(--door)"></i>дверца</span><span><i style="border:3px solid #40e0ff;border-radius:50%"></i>шлюз комнаты</span><span><i style="background:#ffd84a;border-radius:50%"></i>колобок</span>
 </div>
 <div class="tabs" id="tabs"></div>
 <div class="grid" id="grid"></div>
 </div>
 <script>{
 const BOARDS=${JSON.stringify(boards)};
-const STAGES=["Ступень 1 · плата и камнепад","Ступень 2 · две стороны","Ступень 3 · платформы и дверцы"];
+const STAGES=["Ступень 1 · плата и камнепад","Ступень 2 · две стороны","Ступень 3 · платформы и дверцы","Большие платы башни · 25 комнат"];
 const esc=(s)=>String(s).replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function draw(rows,side){
   const h=rows.length,w=rows[0].length,c=20,base=side?"#0d1a33":"#0d2a18",board=side?"#1f4f9a":"#1f7a3a";
@@ -64,6 +70,7 @@ function draw(rows,side){
     else if(ch===".")s+='<rect x="'+(X+1)+'" y="'+(Y+1)+'" width="'+(c-2)+'" height="'+(c-2)+'" fill="'+board+'"/><path d="M'+(X+4)+' '+(Y+5)+'h6v8" stroke="#8fe8b0" stroke-opacity=".5" fill="none"/>';
     else if(ch==="o")s+='<circle cx="'+m+'" cy="'+n+'" r="8" fill="#8a8f98" stroke="#5c6068"/>';
     else if(ch==="*")s+='<rect x="'+(m-5)+'" y="'+(n-5)+'" width="10" height="10" fill="#2fd0ee" transform="rotate(45 '+m+' '+n+')"/>';
+    else if(ch==="G")s+='<circle cx="'+m+'" cy="'+n+'" r="6.5" fill="none" stroke="#40e0ff" stroke-width="3"/>';
     else if(ch==="E")s+='<circle cx="'+m+'" cy="'+n+'" r="6.5" fill="none" stroke="#ffb040" stroke-width="3"/>';
     else if(ch==="O")s+='<circle cx="'+m+'" cy="'+n+'" r="7" fill="#020305" stroke="#2fd0ee" stroke-width="1.5"/>';
     else if(ch==="_")s+='<rect x="'+(X+3)+'" y="'+(Y+12)+'" width="'+(c-6)+'" height="5" fill="#d03030"/>';
@@ -75,7 +82,7 @@ function draw(rows,side){
 let stage=0;
 function render(){
   document.getElementById("tabs").innerHTML=STAGES.map((t,i)=>'<button type="button" data-s="'+i+'" aria-pressed="'+(i===stage)+'">'+esc(t)+' · '+BOARDS.filter(b=>b.stage===i).length+'</button>').join("");
-  document.getElementById("grid").innerHTML=BOARDS.filter(b=>b.stage===stage).map(b=>'<article class="card"><h2>'+esc(b.title)+'</h2><p class="meta">'+esc(b.id)+' · решение '+b.moves+' ходов · '+(b.hand?"ручная":"сгенерирована")+'</p><div class="sides">'+b.sides.map((rows,i)=>'<div class="side">'+draw(rows,i)+'<p>'+(i?"синяя сторона":"зелёная сторона")+'</p></div>').join("")+'</div></article>').join("");
+  document.getElementById("grid").className="grid"+(stage===3?" big":"");document.getElementById("grid").innerHTML=BOARDS.filter(b=>b.stage===stage).map(b=>'<article class="card"><h2>'+esc(b.title)+'</h2><p class="meta">'+esc(b.id)+' · решение '+b.moves+' ходов · '+(b.big?"25 комнат, шлюзы между ними":b.hand?"ручная":"сгенерирована")+'</p><div class="sides">'+b.sides.map((rows,i)=>'<div class="side">'+draw(rows,i)+'<p>'+(i?"синяя сторона":"зелёная сторона")+'</p></div>').join("")+'</div></article>').join("");
 }
 document.getElementById("tabs").addEventListener("click",(e)=>{const b=e.target.closest("button");if(!b)return;stage=Number(b.dataset.s);render();});
 render();

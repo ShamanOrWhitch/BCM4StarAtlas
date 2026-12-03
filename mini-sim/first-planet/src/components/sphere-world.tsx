@@ -27,7 +27,7 @@ type Hud = {
   village: { name: string; ask: string } | null;
   ship: string;
   /** SupaFlex: the hack in progress, or whether a tower is near enough to hack. */
-  hack: { stage: number; title: string; cores: number; need: number; state: string; side: number } | null;
+  hack: { stage: number; title: string; cores: number; need: number; state: string; side: number; room: number; rooms: number; got: number; roomNeed: number } | null;
   hackable: boolean;
 };
 
@@ -88,6 +88,7 @@ export function SphereWorld({
       if (hack) {
         // The hack: one move per step while a direction is held (at once when it changes); gravity goes on meanwhile.
         if (pressed("Escape", "KeyQ")) game.leaveHack();
+        else if (pressed("Backspace")) game.hackResetBoard();
         else if (pressed("KeyR")) game.hackRestart();
         else if (hack.board.state === "play") {
           const dir: Dir = has("ArrowUp", "KeyW") ? "U" : has("ArrowDown", "KeyS") ? "D" : has("ArrowLeft", "KeyA") ? "L" : has("ArrowRight", "KeyD") ? "R" : "W";
@@ -134,7 +135,7 @@ export function SphereWorld({
           note: s.noteFor > 0 ? s.note : "",
           village: game.villageNear(),
           ship: make ? make.name : "",
-          hack: s.hack ? { stage: s.hack.stage, title: s.hack.title, cores: s.hack.board.cores, need: s.hack.board.need, state: s.hack.board.state, side: s.hack.board.player.side } : null,
+          hack: s.hack ? { stage: s.hack.stage, title: s.hack.title, cores: s.hack.board.cores, need: s.hack.board.need, state: s.hack.board.state, side: s.hack.board.player.side, room: (s.hack.board.rooms?.at ?? 0) + 1, rooms: s.hack.board.rooms?.count ?? 1, got: s.hack.board.rooms ? s.hack.board.rooms.got[s.hack.board.rooms.at] : s.hack.board.cores, roomNeed: s.hack.board.rooms ? s.hack.board.rooms.need[s.hack.board.rooms.at] : s.hack.board.need } : null,
           hackable: !s.hack && game.hackable() != null,
         });
       }
@@ -179,11 +180,18 @@ export function SphereWorld({
         <div className={`${panel} absolute left-4 top-4 text-sm`} data-supaflex-hud>
           <div className="text-xs uppercase tracking-widest text-sky-300">SupaFlex · взлом терминала башни</div>
           <div className="mt-1 font-semibold">Плата {hud.hack.stage + 1}/{TOWER_LEVELS} · {hud.hack.title} · сторона {hud.hack.side ? "синяя" : "зелёная"}</div>
+          {hud.hack.rooms > 1 ? (
+            <div data-supaflex-room>Комната {hud.hack.room}/{hud.hack.rooms} · чипы {hud.hack.got}/{hud.hack.roomNeed}{hud.hack.got >= hud.hack.roomNeed ? (hud.hack.room < hud.hack.rooms ? " — шлюз открыт" : " — выход открыт") : ""}</div>
+          ) : null}
           <div>Чипы {hud.hack.cores}/{hud.hack.need}{hud.hack.cores >= hud.hack.need ? " — выход открыт" : ""}</div>
-          {hud.hack.state === "crushed" ? <div className="mt-1 text-amber-300">Колобка придавило камнем — R, заново.</div> : null}
+          {hud.hack.state === "crushed" ? <div className="mt-1 text-amber-300">Колобка придавило камнем — R, комната заново.</div> : null}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" data-supaflex-restart-room className="rounded-lg bg-sky-700/80 px-3 py-2 text-xs font-semibold hover:bg-sky-600" onClick={() => gameRef.current?.hackRestart()}>Комната заново (R)</button>
+            <button type="button" data-supaflex-reset-board className="rounded-lg bg-amber-700/80 px-3 py-2 text-xs font-semibold hover:bg-amber-600" onClick={() => gameRef.current?.hackResetBoard()}>Уровень с начала (Backspace)</button>
+          </div>
           <div className="mt-2 text-xs text-slate-300">
             Стрелки / WASD — ход: колобок ест плату и толкает камни вбок. Падающий камень давит. Дырка — на другую сторону.
-            Камни на все красные платформы — дверцы открыты. R — заново · Esc — выйти.
+            Камни на все красные платформы — дверцы открыты. Чипы комнаты собраны — шлюз в следующую. Плата держит камни: съешь её — камень упадёт. R — комната заново · Backspace — уровень с начала · Esc — выйти.
           </div>
         </div>
       ) : null}

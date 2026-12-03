@@ -3,16 +3,27 @@
  * three.js"). The board of core.ts drawn with Orbis's own renderer (one WebGL context): its own scene and camera, the
  * side the ball is on — green (0) or blue (1) — flipped over when the ball goes through a hole. Rocks and the ball glide
  * to their cells between ticks. Simple shapes are the look of the board itself, not stand-ins for models.
+ * A big board (25 rooms, owner 03.12.2026: "уровни надо расширить в 25 раз"; "вот такие платки мне понравились, просто
+ * улучшаем"): the same look, a camera that follows the ball, only the cells near it drawn; won rooms dim, gates glow.
  */
 import * as THREE from "three";
-import { doorsOpen, type Board } from "./core";
+import { doorsOpen, roomRect, type Board } from "./core";
 
 const SIDE_TONE = [
   { plate: 0x0d2a18, board: 0x1f7a3a, trace: "#7cf0a0" },
   { plate: 0x0d1a33, board: 0x1f4f9a, trace: "#8cc8ff" },
 ];
 
-function circuit(trace: string, base: string) {
+/** Trace layouts of the board tiles: different tiles, one mechanic (every board tile holds a rock until it is eaten). */
+const TRACES = [
+  [[8, 0, 8, 22, 30, 22], [40, 64, 40, 44, 58, 44], [0, 34, 20, 34, 20, 52], [64, 12, 50, 12, 50, 30]],
+  [[0, 16, 26, 16, 26, 40, 64, 40], [44, 0, 44, 24], [12, 64, 12, 46, 34, 46]],
+  [[32, 0, 32, 64], [0, 32, 20, 32], [44, 32, 64, 32], [10, 10, 22, 22], [54, 54, 42, 42]],
+  [[0, 50, 50, 50, 50, 0], [14, 0, 14, 36, 36, 36]],
+];
+const PADS = [[[30, 22], [58, 44], [20, 52], [50, 30]], [[26, 40], [44, 24], [34, 46]], [[32, 32], [22, 22], [42, 42]], [[50, 50], [36, 36]]];
+
+function circuit(trace: string, base: string, kind = 0) {
   const c = document.createElement("canvas");
   c.width = 64;
   c.height = 64;
@@ -22,11 +33,12 @@ function circuit(trace: string, base: string) {
   g.strokeStyle = trace;
   g.globalAlpha = 0.55;
   g.lineWidth = 2;
-  const lines = [[8, 0, 8, 22, 30, 22], [40, 64, 40, 44, 58, 44], [0, 34, 20, 34, 20, 52], [64, 12, 50, 12, 50, 30]];
+  const lines = TRACES[kind];
   for (const l of lines) { g.beginPath(); g.moveTo(l[0], l[1]); for (let i = 2; i < l.length; i += 2) g.lineTo(l[i], l[i + 1]); g.stroke(); }
   g.globalAlpha = 0.9;
   g.fillStyle = trace;
-  for (const [x, y] of [[30, 22], [58, 44], [20, 52], [50, 30]]) { g.beginPath(); g.arc(x, y, 3, 0, Math.PI * 2); g.fill(); }
+  if (kind === 2) { g.globalAlpha = 0.5; g.fillStyle = "#0a0f0a"; g.fillRect(22, 22, 20, 20); g.fillStyle = trace; }
+  for (const [x, y] of PADS[kind]) { g.beginPath(); g.arc(x, y, 3, 0, Math.PI * 2); g.fill(); }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -59,6 +71,8 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   };
   const MAT = {
     board: SIDE_TONE.map((t) => m(new THREE.MeshStandardMaterial({ map: circuit(t.trace, "#" + t.board.toString(16).padStart(6, "0")), roughness: 0.7 }))),
+    /** Board tile kinds per side (index by a cell hash). */
+    kinds: SIDE_TONE.map((t) => TRACES.map((_, k) => m(new THREE.MeshStandardMaterial({ map: circuit(t.trace, "#" + t.board.toString(16).padStart(6, "0"), k), roughness: 0.7 })))),
     wall: m(new THREE.MeshStandardMaterial({ color: 0x4a4f58, metalness: 0.6, roughness: 0.45 })),
     rock: m(new THREE.MeshStandardMaterial({ color: 0x8a8f98, roughness: 0.9, flatShading: true })),
     chip: m(new THREE.MeshStandardMaterial({ color: 0x1fb8d8, emissive: 0x1fb8d8, emissiveIntensity: 0.8 })),
@@ -70,6 +84,9 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     door: m(new THREE.MeshStandardMaterial({ color: 0xc08a30, metalness: 0.7, roughness: 0.35 })),
     ball: m(new THREE.MeshStandardMaterial({ color: 0xffd84a, roughness: 0.4, emissive: 0x402a00, emissiveIntensity: 0.4 })),
     eye: m(new THREE.MeshBasicMaterial({ color: 0x101010 })),
+    gateShut: m(new THREE.MeshStandardMaterial({ color: 0x1a3a48, emissive: 0x081820, emissiveIntensity: 0.4 })),
+    gateOpen: m(new THREE.MeshStandardMaterial({ color: 0x40e0ff, emissive: 0x20c8ff, emissiveIntensity: 1.2 })),
+    done: SIDE_TONE.map(() => m(new THREE.MeshStandardMaterial({ color: 0x23302a, roughness: 0.9 }))),
     base: SIDE_TONE.map((t) => m(new THREE.MeshStandardMaterial({ color: t.plate, roughness: 0.9 }))),
   };
 
@@ -107,6 +124,7 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       const row: THREE.Mesh[] = [];
       for (let x = 0; x < b.w; x += 1) {
         const mesh = new THREE.Mesh(GEO.board, MAT.board[0]);
+        mesh.userData = { x, y };
         mesh.position.set(toX(b, x), toY(b, y), 0);
         root.add(mesh);
         row.push(mesh);
@@ -118,25 +136,48 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     lastPlayer = { x: b.player.x, y: b.player.y, side: b.player.side };
     ballFrom = { x: b.player.x, y: b.player.y, t0: 0 };
     lastTicks = b.ticks;
-    // Frame the board.
-    const span = Math.max(b.w * 0.62, b.h);
-    camera.position.set(0, -span * 0.55, span * 1.55);
-    camera.lookAt(0, -0.3, 0);
+    // Frame the board; a big board is framed a room at a time around the ball.
+    look = { x: toX(b, b.player.x), y: toY(b, b.player.y) };
+    frame(b);
   }
+
+  /** Where the camera looks (board units); it eases after the ball on a big board. */
+  let look = { x: 0, y: 0 };
+  let lastNow = 0;
+  function frame(b: Board) {
+    if (!b.rooms) {
+      const span = Math.max(b.w * 0.62, b.h);
+      camera.position.set(0, -span * 0.55, span * 1.55);
+      camera.lookAt(0, -0.3, 0);
+      return;
+    }
+    const span = Math.max((b.rooms.rw + 5) * 0.62, b.rooms.rh + 5);
+    camera.position.set(look.x, look.y - span * 0.55, span * 1.55);
+    camera.lookAt(look.x, look.y - 0.3, 0);
+  }
+  /** The cells drawn: all on a one-room board, the window round the camera on a big one. */
+  const VIEW = { x: 16, y: 11 };
 
   function dress(mesh: THREE.Mesh, c: string, b: Board, s: number, pressed: boolean, now: number) {
     mesh.visible = c !== " ";
     mesh.rotation.set(0, 0, 0);
     mesh.position.z = 0;
     switch (c) {
-      case ".": mesh.geometry = GEO.board; mesh.material = MAT.board[s]; break;
+      case ".": mesh.geometry = GEO.board; mesh.material = MAT.kinds[s][((mesh.userData.x * 7 + mesh.userData.y * 13) ^ (mesh.userData.x >> 2)) % TRACES.length]; break;
       case "#": mesh.geometry = GEO.wall; mesh.material = MAT.wall; mesh.position.z = 0.33; break;
       case "o": mesh.geometry = GEO.rock; mesh.material = MAT.rock; mesh.position.z = 0.43; if (pressed) mesh.position.z += 0.06; break;
       case "*": mesh.geometry = GEO.chip; mesh.material = MAT.chip; mesh.position.z = 0.3; mesh.rotation.z = now * 0.002; break;
       case "E": mesh.geometry = GEO.exit; mesh.material = b.cores >= b.need ? MAT.exitOpen : MAT.exitShut; mesh.position.z = 0.35; break;
+      case "G": {
+        // A room's gate: lit once its room's chips are in; it spins while it waits for the ball.
+        const r = b.rooms, open = !!r && r.got[r.at] >= r.need[r.at] && roomRect(b)[0] <= mesh.userData.x && mesh.userData.x <= roomRect(b)[2] && roomRect(b)[1] <= mesh.userData.y && mesh.userData.y <= roomRect(b)[3];
+        mesh.geometry = GEO.exit; mesh.material = open ? MAT.gateOpen : MAT.gateShut; mesh.position.z = 0.35;
+        if (open) mesh.rotation.y = now * 0.004;
+        break;
+      }
       case "O": mesh.geometry = GEO.hole; mesh.material = MAT.hole; mesh.rotation.x = Math.PI / 2; mesh.position.z = 0.02; break;
       case "_": mesh.geometry = GEO.plate; mesh.material = MAT.plate; mesh.position.z = 0.03; break;
-      case "D": mesh.geometry = GEO.door; mesh.material = MAT.door; mesh.position.z = 0.35; mesh.visible = !doorsOpen(b, s); break;
+      case "D": mesh.geometry = GEO.door; mesh.material = MAT.door; mesh.position.z = 0.35; mesh.visible = !doorsOpen(b, s, mesh.userData.x, mesh.userData.y); break;
       default: mesh.visible = false;
     }
   }
@@ -161,6 +202,7 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       for (const [ms, fx, fy, tx, ty] of b.moved) if (ms === s) glide.set(tx + ":" + ty, { dx: fx - tx, dy: fy - ty, t0: now });
       if (b.player.x !== lastPlayer.x || b.player.y !== lastPlayer.y || b.player.side !== lastPlayer.side) {
         if (b.player.side !== lastPlayer.side) { flipAt = now; ballFrom = { x: b.player.x, y: b.player.y, t0: 0 }; }
+        else if (Math.abs(b.player.x - lastPlayer.x) + Math.abs(b.player.y - lastPlayer.y) > 1) ballFrom = { x: b.player.x, y: b.player.y, t0: 0 };
         else ballFrom = { x: lastPlayer.x, y: lastPlayer.y, t0: now };
         const dx = b.player.x - lastPlayer.x;
         if (dx) ball.rotation.y = dx > 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -170,10 +212,29 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     }
     if (base) base.material = MAT.base[s];
     const cellsOf = b.sides[s];
+    // The camera eases after the ball (a big board).
+    const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 1;
+    lastNow = now;
+    if (b.rooms) {
+      const e = 1 - Math.exp(-dt * 5);
+      // The whole room in view, leaning toward the ball.
+      const q = roomRect(b);
+      const tx = toX(b, (q[0] + q[2]) / 2) * 0.6 + toX(b, b.player.x) * 0.4, ty = toY(b, (q[1] + q[3]) / 2) * 0.6 + toY(b, b.player.y) * 0.4;
+      look.x += (tx - look.x) * e;
+      look.y += (ty - look.y) * e;
+      frame(b);
+    }
+    const cx = look.x + (b.w - 1) / 2, cy = (b.h - 1) / 2 - look.y;
+    const r = b.rooms;
+    const doneUpTo = r ? r.at : 0;
+    const roomOf = (x: number, y: number) => (r ? r.order.indexOf(Math.floor(y / r.rh) * r.cols + Math.floor(x / r.rw)) : 0);
     for (let y = 0; y < b.h; y += 1) for (let x = 0; x < b.w; x += 1) {
       const mesh = cells[y][x];
+      if (r && (Math.abs(x - cx) > VIEW.x || Math.abs(y - cy) > VIEW.y)) { mesh.visible = false; continue; }
       const c = cellsOf.cells[y][x];
       dress(mesh, c, b, s, cellsOf.plates[y][x], now);
+      // A won room dims: its board is spent.
+      if (r && c === "." && roomOf(x, y) < doneUpTo) mesh.material = MAT.done[s];
       // A rock on a plate shows the plate lit under it.
       if (c === "o" && cellsOf.plates[y][x]) mesh.material = MAT.rock;
       mesh.position.x = toX(b, x);
@@ -196,6 +257,8 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     // Through a hole: the board flips over to its other side.
     const f = flipAt >= 0 ? Math.min(1, (now - flipAt) / 320) : 1;
     root.scale.x = f < 1 ? Math.abs(Math.cos(f * Math.PI)) * 0.98 + 0.02 : 1;
+    // Flip round the ball, not round the middle of a big board.
+    root.position.x = ball.position.x * (1 - root.scale.x);
     renderer.render(scene, camera);
   }
 

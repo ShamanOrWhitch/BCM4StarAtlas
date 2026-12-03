@@ -21,7 +21,7 @@
 // a script before First Planet (bcm-mini-sim.php, the standalone shell, Planet Lab); the bundle does
 // not copy it (the repository package marks modules side-effect free, so a bare import is dropped).
 
-import { createBoard, move as boardMove, type Board, type Dir } from "../supaflex/core";
+import { createBoard, move as boardMove, restartRoom, type Board, type Dir } from "../supaflex/core";
 import { levelFor, TOWER_LEVELS } from "../supaflex/levels";
 
 type Vec = { x: number; y: number; z: number };
@@ -213,7 +213,16 @@ export function createOrbis(seed = 1) {
   function hackRestart() {
     const h = state.hack;
     if (!h) return;
+    // A big board restarts the room the ball is in (its save on entry); a one-room board starts over.
+    if (restartRoom(h.board)) return;
     Object.assign(h, boardFor(h));
+  }
+  /** The current board from its very start (owner 03.12.2026: "кнопка сброса уровня текущего к началу важно"). */
+  function hackResetBoard() {
+    const h = state.hack;
+    if (!h) return;
+    Object.assign(h, boardFor(h));
+    say(`Плата ${h.stage + 1}/${TOWER_LEVELS} — с начала.`, 2);
   }
   function leaveHack() {
     state.hack = null;
@@ -443,7 +452,7 @@ export function createOrbis(seed = 1) {
     return null;
   }
 
-  return { state, step, takeShip, canBuild, villageNear, shieldUp, hackable, startHack, hackMove, hackRestart, leaveHack };
+  return { state, step, takeShip, canBuild, villageNear, shieldUp, hackable, startHack, hackMove, hackRestart, hackResetBoard, leaveHack };
 }
 
 export type Orbis = ReturnType<typeof createOrbis>;

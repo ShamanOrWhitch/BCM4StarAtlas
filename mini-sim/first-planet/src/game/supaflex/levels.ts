@@ -8,7 +8,7 @@
  * Each stage has a few templates; a seed picks one and its variation (mirrored, sides swapped). Every template keeps
  * the shortest solution found by tools/supaflex/solve.mjs; the test replays it on every variation.
  */
-import type { Dir, LevelSpec } from "./core";
+import type { Cell, Dir, LevelSpec, RoomsSpec } from "./core";
 import { GENERATED } from "./levels-generated";
 
 export const TOWER_LEVELS = 3;
@@ -125,10 +125,71 @@ export const TEMPLATES: Template[] = [...HAND, ...GENERATED];
 
 const MIRROR: Record<string, Dir> = { L: "R", R: "L", U: "U", D: "D", W: "W" };
 
-export type Level = LevelSpec & { id: string; title: string; solution: Dir[] };
+export type Level = LevelSpec & { id: string; title: string; solution: Dir[]; rooms?: RoomsSpec & { solutions: Dir[][] } };
 
-/** The level of stage `stage` for a tower's seed: one of its templates, mirrored and/or with its sides swapped. */
+/** A big board: GRID × GRID rooms (owner 03.12.2026: "уровни надо расширить в 25 раз каждый"). */
+export const GRID = 5;
+const STAGE_TITLE = ["Плата", "Изнанка", "Дверцы"];
+/** Which stage's rooms fill room k of a stage's board: the first rooms recall the earlier stages, the rest teach this one. */
+const roomStage = (stage: number, k: number) => (stage === 0 ? 0 : stage === 1 ? (k < 6 ? 0 : 1) : k < 4 ? 0 : k < 10 ? 1 : 2);
+
+/** The board of stage `stage` for a tower's seed: 25 proven rooms (templates, mirrored and/or sides swapped) in a 5×5
+ *  grid, played in a snake from the top left; each room's exit becomes its gate to the next room, the last keeps the exit.
+ *  The solution is the rooms' own solutions in turn, so the board is solvable by construction. */
 export function levelFor(seed: number, stage: number): Level {
+  let s = ((seed >>> 0) * 2654435761 + stage * 40503 + 1) >>> 0;
+  const rand = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const bags: Template[][] = [[], [], []];
+  const pick = (st: number) => {
+    if (!bags[st].length) { bags[st] = TEMPLATES.filter((t) => t.stage === st); for (let i = bags[st].length - 1; i > 0; i -= 1) { const j = Math.floor(rand() * (i + 1)); [bags[st][i], bags[st][j]] = [bags[st][j], bags[st][i]]; } }
+    return bags[st].pop()!;
+  };
+  const rooms: Level[] = [];
+  for (let k = 0; k < GRID * GRID; k += 1) { const t = pick(roomStage(stage, k)); rooms.push(variant(t, rand() < 0.5, t.sides[1] != null && rand() < 0.5)); }
+  return compose(rooms, `b${stage + 1}-${(seed >>> 0) % 100000}`, STAGE_TITLE[stage] ?? "Плата", Math.floor(rand() * 4));
+}
+
+/** Rooms laid in a GRID×GRID snake; each room's '@' is its start, its 'E' its gate (the last room keeps 'E'). */
+export function compose(rooms: Level[], id: string, title: string, theme = 0): Level {
+  const rh = (rooms[0].sides[0] as string[]).length, rw = (rooms[0].sides[0] as string[])[0].length;
+  const W = rw * GRID, H = rh * GRID;
+  const out = [0, 1].map(() => Array.from({ length: H }, () => Array.from({ length: W }, () => "#")));
+  const order: number[] = [], gates: Cell[] = [], starts: Cell[] = [], need: number[] = [], roll: boolean[] = [], solutions: Dir[][] = [];
+  rooms.forEach((lv, k) => {
+    const gy = Math.floor(k / GRID), gx = gy % 2 ? GRID - 1 - (k % GRID) : k % GRID;
+    order.push(gy * GRID + gx);
+    const x0 = gx * rw, y0 = gy * rh;
+    let chips = 0;
+    [0, 1].forEach((side) => {
+      const rows = (lv.sides[side] as string[] | null) ?? null;
+      if (!rows) return;
+      if (rows.length !== rh || rows.some((r) => r.length !== rw)) throw new Error(`room ${lv.id} is not ${rw}×${rh}`);
+      rows.forEach((row, y) => row.split("").forEach((c, x) => {
+        if (c === "@") { starts.push([x0 + x, y0 + y, side]); c = " "; }
+        else if (c === "E" && k < rooms.length - 1) { gates.push([x0 + x, y0 + y, side]); c = "G"; }
+        else if (c === "*") chips += 1;
+        out[side][y0 + y][x0 + x] = c;
+      }));
+    });
+    need.push(lv.need && lv.need > 0 ? lv.need : chips);
+    roll.push(!!lv.rollRight);
+    solutions.push(lv.solution);
+  });
+  // The ball starts in the first room.
+  const st = starts[0];
+  out[st[2]][st[1]][st[0]] = "@";
+  const total = need.reduce((a, b) => a + b, 0);
+  return {
+    id, title, theme,
+    sides: [out[0].map((r) => r.join("")), out[1].map((r) => r.join(""))],
+    need: total,
+    solution: solutions.flat(),
+    rooms: { rw, rh, cols: GRID, order, gates, starts, need, roll, solutions },
+  };
+}
+
+/** One template as a one-room board (the gallery and the template tests). */
+export function roomFor(seed: number, stage: number): Level {
   const pool = TEMPLATES.filter((t) => t.stage === stage);
   let s = ((seed >>> 0) * 2654435761 + stage * 40503) >>> 0;
   const t = pool[s % pool.length];

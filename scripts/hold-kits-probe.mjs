@@ -36,7 +36,7 @@ try {
     await page.waitForTimeout(400);
     const k = await page.evaluate(() => window.BCMHullDive.kit());
     const box = await page.locator("#bcm-hull-dive canvas").first().boundingBox();
-    if (box) await page.screenshot({ path: resolve(out, "hold-" + kit + ".png"), clip: box });
+    if (box) await page.screenshot({ path: resolve(out, "hold-" + kit + ".png"), clip: box, timeout: 90000 });
     report.kits[kit] = { ...k, allPosts: ROLES.every((r) => k.sprites.includes(r)), boxesGone: k.hiddenBoxes > 5 };
     await page.close();
   }

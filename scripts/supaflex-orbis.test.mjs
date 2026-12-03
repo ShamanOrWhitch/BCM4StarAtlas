@@ -122,3 +122,22 @@ test("the hack starts on H only (E slides the ship); the aim does not pick an ow
   const v = norm(bolt.vel), f = ship.forward;
   assert.ok(v.x * f.x + v.y * f.y + v.z * f.z > 0.9999, "the aim lays the shot on an own tower");
 });
+
+// Owner 03.12.2026: "кнопка сброса уровня текущего к началу важно".
+test("the board can be reset to its very start; R restarts only the room", () => {
+  const game = createOrbis(13);
+  game.takeShip("lancer");
+  byTower(game, 0);
+  game.startHack();
+  const lv = levelFor(game.state.hack.seed, 0);
+  for (const d of lv.rooms.solutions[0]) game.hackMove(d);
+  assert.equal(game.state.hack.board.rooms.at, 1, "the first room's gate does not lead on");
+  game.hackRestart();
+  assert.equal(game.state.hack.board.rooms.at, 1, "R throws away the won room");
+  assert.equal(typeof game.hackResetBoard, "function", "there is no reset of the board to its start");
+  game.hackResetBoard();
+  const b = game.state.hack.board;
+  assert.equal(b.rooms.at, 0, "the reset does not go back to the first room");
+  assert.equal(b.cores, 0, "the reset keeps the chips taken");
+  assert.equal(game.state.hack.stage, 0);
+});

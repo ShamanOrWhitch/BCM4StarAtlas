@@ -1,3 +1,13 @@
+## Patch — Mini-Sim 0.16.89: SupaFlex — boards 25 times larger (25 rooms with gates), room restart, follow camera (3 December 2026)
+
+- **Decision:** D-166, lock #218.
+- **Board:** a tower board is 5×5 proven rooms, 65×35 cells. A room's gate opens when its chips are in.
+- **Solvable by construction:** only the ball's room lives, so each room's own solution still wins it.
+- **Restart:** R restarts the room, not the board.
+- **Look:** the same, as the owner asked; the camera follows the ball and won rooms dim.
+
+---
+
 ## Patch — Mini-Sim 0.16.88: SupaFlex — 36 proven boards, a gallery, mirrored physics (3 December 2026)
 
 - **Decision:** D-165, lock #217.

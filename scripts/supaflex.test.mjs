@@ -110,3 +110,58 @@ test("many proven boards per stage: every template's solution wins, mirrored and
     }
   }
 });
+
+// Owner 03.12.2026: "выглядит пока слишком просто, уровни надо расширить в 25 раз каждый и ещё нам надо переплюнуть
+// Supaplex". A board is now 5×5 rooms, each a proven board, joined by gates: a room's gate lets the ball on into the next
+// room once that room's chips are in. Rooms wait as they were drawn until the ball comes in, so each room's own solution
+// still wins it: the board is solvable by construction. A crush restarts the room, not the whole board.
+test("every board is 25 times a board of 0.16.88: 25 rooms joined by gates, and its solution wins it", () => {
+  for (let stage = 0; stage < 3; stage += 1) for (const seed of [1, 7, 2026]) {
+    const lv = levels.levelFor(seed, stage);
+    const b = core.createBoard(lv);
+    assert.ok(b.w * b.h >= 25 * 13 * 7, `stage ${stage + 1}, seed ${seed}: the board is ${b.w}×${b.h}, not 25 times 13×7`);
+    assert.equal(b.rooms?.count, 25, `stage ${stage + 1}: the board has ${b.rooms?.count ?? 1} rooms`);
+    play(b, lv.solution);
+    assert.equal(b.state, "won", `stage ${stage + 1}, seed ${seed} (${lv.id}): the solution does not win (${b.state}, room ${b.rooms?.at})`);
+    assert.equal(b.cores, b.need);
+  }
+});
+
+test("a gate stays shut until its room's chips are in; rooms wait until the ball comes in; a crush restarts the room", () => {
+  const lv = levels.levelFor(3, 0);
+  const b = core.createBoard(lv);
+  // Room 2's rocks have not moved while the ball works room 1.
+  const before = JSON.stringify(b.sides[0].cells.map((r) => r.slice(13, 26)));
+  const firstRoom = lv.rooms.solutions[0];
+  play(b, firstRoom.slice(0, -1));
+  assert.equal(JSON.stringify(b.sides[0].cells.map((r) => r.slice(13, 26))), before, "the next room's rocks moved before the ball came in");
+  core.move(b, firstRoom[firstRoom.length - 1]);
+  assert.equal(b.rooms.at, 1, "the gate does not lead into the next room");
+  // A gate with a chip left in its room does not open.
+  const c = core.createBoard(lv);
+  const gate = lv.rooms.gates[0];
+  c.player = { x: gate[0] - 1, y: gate[1], side: gate[2] };
+  c.sides[gate[2]].cells[gate[1]][gate[0] - 1] = " ";
+  core.move(c, "R");
+  assert.equal(c.rooms.at, 0, "the gate lets the ball out with the room's chips left");
+  // Crushed in room 2: restart puts the ball back at room 2's start, room 1 stays won.
+  b.state = "crushed";
+  const cores = b.cores;
+  core.restartRoom(b);
+  assert.equal(b.state, "play");
+  assert.equal(b.rooms.at, 1, "a crush restarts the whole board, not the room");
+  assert.equal(b.cores, cores);
+  play(b, lv.rooms.solutions[1]);
+  assert.equal(b.rooms.at, 2, "room 2 cannot be won after its restart");
+});
+
+// Owner 03.12.2026: "разные типы плиток и важно они же держат камушки — это основа механики".
+test("the board holds a rock until the ball eats it; then the rock falls", () => {
+  const b = board(["#####", "#.o.#", "#...#", "#.@.#", "#####"]);
+  core.tick(b); core.tick(b);
+  assert.equal(b.sides[0].cells[1][2], "o", "a rock on the board falls through it");
+  core.move(b, "U");
+  assert.equal(b.sides[0].cells[2][2], " ", "the ball does not eat the board under the rock");
+  core.move(b, "L");
+  assert.notEqual(b.sides[0].cells[1][2], "o", "the rock stays up with the board under it eaten");
+});
