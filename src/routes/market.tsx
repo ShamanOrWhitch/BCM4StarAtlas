@@ -298,6 +298,7 @@ export function MarketPage() {
           />
           <BubbleField
             title="Корабли"
+            limit={0}
             rows={viewShips}
             anchor={anchor}
             floors={floors}
@@ -487,8 +488,11 @@ function BubbleField({
   anchor,
   floors = {},
   versus = "tape",
+  limit = 42,
 }: {
   title: string;
+  /** How many bubbles at most; 0 shows them all (every ship, owner 03.12.2026: "хотелось бы видеть все корабли"). */
+  limit?: number;
   rows: Array<ResourceRow & { book?: "USDC" | "ATLAS" | null; priceText?: string }>;
   anchor: Record<string, number>;
   floors?: Record<string, number>;
@@ -498,7 +502,7 @@ function BubbleField({
     .filter((row) => (row.ask ?? 0) > 0 || Boolean(row.image))
     .slice()
     .sort((a, b) => (b.ask ?? 0) - (a.ask ?? 0))
-    .slice(0, 42);
+    .slice(0, limit > 0 ? limit : undefined);
   if (!shown.length) return null;
   const max = Math.max(...shown.map((row) => row.ask ?? 0), 1);
   return (

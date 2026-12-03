@@ -3,6 +3,16 @@ import { Compass, LineChart, Ship, Users, Wallet } from "lucide-react";
 
 export type DeskTab = "map" | "crew" | "ships" | "market" | "wallet";
 
+/**
+ * In the WordPress desk the map lives on #/sectors: the site's own script turns any #/map into the Mini-Sim Warp map
+ * and hides Galia (BUG-052, owner 03.12.2026: "карта должна быть самостоятельной").
+ */
+function deskHref(to: string): string {
+  if (to === "/") return "#/";
+  if (to === "/map") return "#/sectors";
+  return `#${to}`;
+}
+
 const ITEMS = [
   { to: "/" as const, id: "crew" as const, Icon: Users, label: "Экипаж" },
   { to: "/map" as const, id: "map" as const, Icon: Compass, label: "Карта" },
@@ -33,7 +43,7 @@ export function AppNav({
           );
           if (typeof window !== "undefined" && window.GALIA_WP) {
             return (
-              <a key={id} href={to === "/" ? "#/" : `#${to}`} className={className}>
+              <a key={id} href={deskHref(to)} className={className}>
                 {inner}
               </a>
             );
@@ -62,7 +72,7 @@ export function AppNav({
         );
         if (typeof window !== "undefined" && window.GALIA_WP) {
           return (
-            <a key={id} href={to === "/" ? "#/" : `#${to}`} className={className}>
+            <a key={id} href={deskHref(to)} className={className}>
               {inner}
             </a>
           );

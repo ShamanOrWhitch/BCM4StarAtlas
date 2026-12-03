@@ -24,10 +24,13 @@ export function SagePlane({
   focus,
   onAim,
   onOpen,
+  onSector,
 }: {
   focus: "ONI" | "MUD" | "Ustur" | null;
   onAim: (id: string) => void;
   onOpen: (id: string) => void;
+  /** Look into a sector in 3D (a SAGE star, or a Mini-Sim planet). */
+  onSector?: (target: { x: number; y: number; name: string; kind: number; size: number }) => void;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -282,12 +285,14 @@ export function SagePlane({
           const rect = event.currentTarget.getBoundingClientRect();
           const hit = pickAt(event.clientX - rect.left, event.clientY - rect.top);
           if (hit?.kind === "css") onOpen(hit.css.id);
+          if (hit?.kind === "star" && onSector) onSector(hit.star);
+          if (hit?.kind === "mark" && onSector) onSector({ x: hit.mark.x, y: hit.mark.y, name: hit.mark.name, kind: 2, size: 9000 });
         }}
       />
       <div className="pointer-events-none absolute bottom-24 left-3 z-20 max-w-[18rem] md:bottom-4">
         <p className="font-display text-[10px] tracking-[0.18em] text-brass uppercase">SAGE · плоскость</p>
         <p className="text-sm text-muted">
-          {SAGE_STARS.length} звезды, {SAGE_LANDMARKS.length} планета Mini-Sim, {SAGE_SECTOR_COUNT} секторов в цепи. Сетка −50…50.
+          {SAGE_STARS.length} звезды, планеты Mini-Sim: {SAGE_LANDMARKS.map((m) => m.name).join(", ")}. {SAGE_SECTOR_COUNT} секторов в цепи. Сетка −50…50. Звезда или планета → «3D · сектор».
         </p>
         {card ? (
           <div className="pointer-events-auto mt-2 rounded-lg border border-line bg-surface/95 p-2">
@@ -313,6 +318,15 @@ export function SagePlane({
                 <p className="font-mono text-xs text-muted">
                   {card.mark.x}, {card.mark.y} · карта Mini-Sim
                 </p>
+                {onSector ? (
+                  <button
+                    type="button"
+                    onClick={() => onSector({ x: card.mark.x, y: card.mark.y, name: card.mark.name, kind: 2, size: 9000 })}
+                    className="mt-2 h-11 w-full rounded-lg border border-line font-display text-sm"
+                  >
+                    3D · сектор
+                  </button>
+                ) : null}
               </>
             ) : (
               <>
@@ -320,6 +334,16 @@ export function SagePlane({
                 <p className="font-mono text-xs text-muted">
                   {card.star.x}, {card.star.y}
                 </p>
+                {onSector ? (
+                  <button
+                    type="button"
+                    data-sector-open
+                    onClick={() => onSector(card.star)}
+                    className="mt-2 h-11 w-full rounded-lg border border-line font-display text-sm"
+                  >
+                    3D · сектор
+                  </button>
+                ) : null}
               </>
             )}
           </div>

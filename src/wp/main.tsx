@@ -9,9 +9,15 @@ import "../styles.css";
 
 type Tab = "crew" | "map" | "ships" | "market" | "wallet";
 
+// BUG-052: the map's own address. An old #/map link is turned into #/sectors at once, before the site's script (which
+// waits for the Mini-Sim to load) would hide Galia and open the Warp map instead.
+if (typeof window !== "undefined" && /^#\/map/.test(window.location.hash)) {
+  window.history.replaceState(null, "", window.location.pathname + window.location.search + "#/sectors");
+}
+
 function tabFromHash(): Tab {
   const hash = window.location.hash.replace(/^#/, "") || "/";
-  if (hash.startsWith("/map")) return "map";
+  if (hash.startsWith("/sectors") || hash.startsWith("/map")) return "map";
   if (hash.startsWith("/ships")) return "ships";
   if (hash.startsWith("/market")) return "market";
   if (hash.startsWith("/wallet")) return "wallet";
@@ -52,7 +58,15 @@ function MapTab() {
 function Shell() {
   const [tab, setTab] = useState<Tab>(tabFromHash);
   useEffect(() => {
-    const onHash = () => setTab(tabFromHash());
+    const onHash = () => {
+      // A #/map typed by hand: the site's script has hidden Galia; take the map back to its own address and show Galia.
+      if (/^#\/map/.test(window.location.hash)) {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search + "#/sectors");
+        const app = document.getElementById("galia-app");
+        if (app) app.style.display = "";
+      }
+      setTab(tabFromHash());
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);

@@ -86,8 +86,11 @@ export type SageCss = (typeof SAGE_CSS)[number];
 
 export type SageLandmark = { id: string; name: string; x: number; y: number; color: string };
 
+/** The Mini-Sim planets next to ONI CSS (D-069, D-143): Twinsun north, Opus west, Fable on the diagonal. */
 export const SAGE_LANDMARKS: SageLandmark[] = [
-  { id: "fable", name: "Fable", x: -36, y: 26, color: "#ff5a2a" },
+  { id: "twinsun", name: "Twinsun", x: -40, y: 31, color: "#ffb04a" },
+  { id: "opus", name: "Opus", x: -41, y: 30, color: "#7ad0ff" },
+  { id: "fable", name: "Fable", x: -39, y: 31, color: "#ff5a2a" },
 ];
 
 /** Nearest real stars on the square grid. A one-cell ring around a CSS is empty; the next stars sit a few cells out. */

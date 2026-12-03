@@ -4,6 +4,7 @@ import { Overlay } from "@/components/cartograph/overlay";
 import { SagePlane } from "@/components/cartograph/sage-plane";
 import { useCartograph } from "@/components/cartograph/store";
 import { SYSTEMS, cssMarker } from "@/data/systems";
+import { sectorPlan, type SectorPlan } from "@/data/sector-plan";
 import type { WalletItem } from "@/lib/desk-types";
 import { rememberedWalletScan } from "@/lib/wallet-cache";
 
@@ -57,7 +58,10 @@ function aimHome() {
 }
 
 export function MapPage() {
-  const [view, setView] = useState<"sectors" | "globe">("sectors");
+  const [view, setView] = useState<"sectors" | "globe" | "sector">("sectors");
+  // BUG-052 (owner 03.12.2026): "заглянуть в разные сектора … сферами и летающими корабликами".
+  const [sector, setSector] = useState<{ plan: SectorPlan; title: string } | null>(null);
+  const [SectorView, setSectorView] = useState<ComponentType<{ plan: SectorPlan; title: string }> | null>(null);
   const [focus, setFocus] = useState<"ONI" | "MUD" | "Ustur" | null>(null);
   const [CanvasView, setCanvasView] = useState<ComponentType | null>(null);
   const [webglError, setWebglError] = useState("");
@@ -96,6 +100,16 @@ export function MapPage() {
     };
   }, [view]);
 
+  function openSector(target: { x: number; y: number; name: string; kind: number; size: number }) {
+    setSector({ plan: sectorPlan({ ...target, kind: target.kind as 0 | 1 | 2 | 3 | 4 }), title: `${target.name} · [${target.x}, ${target.y}]` });
+    setView("sector");
+    if (!SectorView) {
+      void import("@/components/cartograph/sector-view")
+        .then((mod) => { if (alive.current) setSectorView(() => mod.SectorCanvas); })
+        .catch((err: unknown) => setWebglError(err instanceof Error ? err.message : "Сектор не открылся"));
+    }
+  }
+
   function openCss(id: string) {
     const system = SYSTEMS.find((row) => row.id === id) ?? SYSTEMS[0];
     const station = cssMarker(system);
@@ -113,8 +127,18 @@ export function MapPage() {
             if (system) useCartograph.setState({ systemId: system.id });
           }}
           onOpen={openCss}
+          onSector={openSector}
         />
-      ) : CanvasView && !webglError ? (
+      ) : view === "sector" && sector && SectorView && !webglError ? (
+        <CanvasBoundary onError={(message) => setWebglError(message)}>
+          <div className="absolute inset-0" data-galia-sector={sector.title}>
+            <SectorView plan={sector.plan} title={sector.title} />
+            <p className="pointer-events-none absolute top-16 right-3 z-20 rounded-lg border border-line bg-bg/80 px-3 py-2 font-display text-sm">
+              {sector.title} · планет {sector.plan.planets.length} · кораблей {sector.plan.ships.length}
+            </p>
+          </div>
+        </CanvasBoundary>
+      ) : CanvasView && !webglError && view === "globe" ? (
         <CanvasBoundary onError={(message) => setWebglError(message)}>
           <CanvasView />
         </CanvasBoundary>
@@ -131,7 +155,7 @@ export function MapPage() {
           </div>
         </div>
       )}
-      {view === "globe" ? (
+      {view !== "sectors" ? (
         <button
           type="button"
           onClick={() => setView("sectors")}
@@ -140,7 +164,7 @@ export function MapPage() {
           Секторы SAGE
         </button>
       ) : null}
-      <Overlay expanse={view === "sectors"} />
+      {view !== "sector" ? <Overlay expanse={view === "sectors"} /> : null}
     </main>
   );
 }

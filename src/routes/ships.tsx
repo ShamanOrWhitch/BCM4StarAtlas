@@ -12,9 +12,12 @@ import { rememberWalletScan } from "@/lib/wallet-cache";
 
 export const Route = createFileRoute("/ships")({ component: ShipsPage });
 
-const CLASSES = ["xx-small", "x-small", "small", "medium", "large", "capital", "commander", "titan"] as const;
+// Owner 03.12.2026: "хотелось бы видеть все корабли" — "all" lists every ship of the catalogue, by class.
+const CLASSES = ["all", "xx-small", "x-small", "small", "medium", "large", "capital", "commander", "titan"] as const;
+const CLASS_ORDER: string[] = CLASSES.slice(1);
 
 const CLASS_LABEL: Record<string, string> = {
+  all: "Все",
   "xx-small": "XX-Small",
   "x-small": "X-Small",
   small: "Small",
@@ -43,7 +46,7 @@ export function ShipsPage() {
   const [ships, setShips] = useState<MarketShip[]>([]);
   const [held, setHeld] = useState<Record<string, number>>({});
   const [crew, setCrew] = useState<Crew[]>([]);
-  const [klass, setKlass] = useState<string>("x-small");
+  const [klass, setKlass] = useState<string>("all");
   const [open, setOpen] = useState<string | null>(null);
   const [fleets, setFleets] = useState<SavedFleet[]>([]);
   const [tab, setTab] = useState("market");
@@ -108,7 +111,9 @@ export function ShipsPage() {
       .catch(() => undefined);
   }, []);
 
-  const visible = useMemo(() => ships.filter((ship) => ship.className === klass), [ships, klass]);
+  const visible = useMemo(() => (klass === "all"
+    ? ships.slice().sort((a, b) => CLASS_ORDER.indexOf(a.className) - CLASS_ORDER.indexOf(b.className) || a.name.localeCompare(b.name))
+    : ships.filter((ship) => ship.className === klass)), [ships, klass]);
   const picked = ships.find((ship) => ship.mint === open) ?? null;
   const fleet = fleets.find((row) => row.id === tab) ?? null;
 
