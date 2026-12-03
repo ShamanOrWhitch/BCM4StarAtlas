@@ -9,12 +9,14 @@
  * the shortest solution found by tools/supaflex/solve.mjs; the test replays it on every variation.
  */
 import type { Dir, LevelSpec } from "./core";
+import { GENERATED } from "./levels-generated";
 
 export const TOWER_LEVELS = 3;
 
 export type Template = { id: string; stage: number; title: string; sides: [string[], string[] | null]; need?: number; solution: string };
 
-export const TEMPLATES: Template[] = [
+/** The hand-made boards; the generated ones (tools/supaflex/generate.mjs, levels-generated.ts) join them below. */
+const HAND: Template[] = [
   {
     id: "s1a", stage: 0, title: "Плата",
     sides: [[
@@ -119,19 +121,27 @@ export const TEMPLATES: Template[] = [
   },
 ];
 
+export const TEMPLATES: Template[] = [...HAND, ...GENERATED];
+
 const MIRROR: Record<string, Dir> = { L: "R", R: "L", U: "U", D: "D", W: "W" };
 
+export type Level = LevelSpec & { id: string; title: string; solution: Dir[] };
+
 /** The level of stage `stage` for a tower's seed: one of its templates, mirrored and/or with its sides swapped. */
-export function levelFor(seed: number, stage: number): LevelSpec & { id: string; title: string; solution: Dir[] } {
+export function levelFor(seed: number, stage: number): Level {
   const pool = TEMPLATES.filter((t) => t.stage === stage);
   let s = ((seed >>> 0) * 2654435761 + stage * 40503) >>> 0;
   const t = pool[s % pool.length];
   s = (s >>> 8) ^ (s * 31);
-  const mirror = (s & 1) === 1;
-  const swap = t.sides[1] != null && (s & 2) === 2;
+  return variant(t, (s & 1) === 1, t.sides[1] != null && (s & 2) === 2);
+}
+
+/** A template mirrored left to right and/or with its two sides swapped; its solution follows. */
+export function variant(t: Template, mirror: boolean, swap: boolean): Level {
+  swap = swap && t.sides[1] != null;
   const flip = (rows: string[] | null) => (rows && mirror ? rows.map((r) => r.split("").reverse().join("")) : rows);
   let sides: [string[], string[] | null] = [flip(t.sides[0])!, flip(t.sides[1])];
   if (swap) sides = [sides[1]!, sides[0]];
   const solution = t.solution.split("").map((d) => (mirror ? MIRROR[d] : (d as Dir)));
-  return { id: t.id + (mirror ? "m" : "") + (swap ? "s" : ""), title: t.title, sides, need: t.need, solution };
+  return { id: t.id + (mirror ? "m" : "") + (swap ? "s" : ""), title: t.title, sides, need: t.need, solution, rollRight: mirror };
 }

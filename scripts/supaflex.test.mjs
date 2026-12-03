@@ -93,3 +93,20 @@ test("three levels per tower, several variations each, every variation can be so
   const three = core.createBoard(levels.levelFor(1, 2));
   assert.ok(three.sides.some((s) => s.cells.flat().includes("_")) && three.sides.some((s) => s.cells.flat().includes("D")), "stage 3 has no plates and doors");
 });
+
+// Owner 03.12.2026: "нужно больше уровней … для проектирования случайного seed, по возможности прохождения".
+// Generated boards (tools/supaflex/generate.mjs) join the hand-made ones; each keeps its solver's solution.
+test("many proven boards per stage: every template's solution wins, mirrored and with its sides swapped", () => {
+  for (let stage = 0; stage < 3; stage += 1) {
+    const pool = levels.TEMPLATES.filter((t) => t.stage === stage);
+    assert.ok(pool.length >= 10, `stage ${stage + 1} has only ${pool.length} boards`);
+  }
+  for (const t of levels.TEMPLATES) {
+    for (const mirror of [false, true]) for (const swap of t.sides[1] ? [false, true] : [false]) {
+      const lv = levels.variant(t, mirror, swap);
+      const b = core.createBoard(lv);
+      play(b, lv.solution);
+      assert.equal(b.state, "won", `${lv.id}: its solution does not win (${b.state})`);
+    }
+  }
+});

@@ -101,7 +101,8 @@ export function SphereWorld({
         if (game.state.hack) board.render(game.state.hack.board, now);
         else view.frame(now);
       } else {
-      if (pressed("KeyH", "KeyE") && game.hackable() != null) game.startHack();
+      // H only: E slides the ship sideways (DR GPT's review of 0.16.87).
+      if (pressed("KeyH") && game.hackable() != null) game.startHack();
       wasDown = new Set(k);
       game.step(dt, {
         thrust: has("KeyW", "ArrowUp") ? 1 : has("KeyS", "ArrowDown") ? -0.6 : 0,

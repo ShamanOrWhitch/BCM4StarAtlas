@@ -98,3 +98,27 @@ test("loot brought to an own tower raises its level; a raised tower yields loot 
   for (let k = 0; k < 60 * 70; k += 1) game.step(1 / 60, {});
   assert.ok(game.state.drops.length > drops, "a raised tower yields nothing by itself");
 });
+
+// DR GPT's review of 0.16.87 (passed on by the owner 03.12.2026): E already slides the ship sideways, so the hack starts
+// on H only; the shot's aim no longer lays itself on a tower that is ours.
+test("the hack starts on H only (E slides the ship); the aim does not pick an own tower", async () => {
+  const { readFileSync } = await import("node:fs");
+  const ui = readFileSync(new URL("../mini-sim/first-planet/src/components/sphere-world.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(ui, /pressed\("KeyH", "KeyE"\)/, "E (sideways) still starts the hack");
+  assert.match(ui, /pressed\("KeyH"\)/);
+  const game = createOrbis(13);
+  game.takeShip("lancer");
+  byTower(game, 4, 30);
+  const t = game.state.towers[4];
+  t.captured = true;
+  // Nose straight at the own tower: the bolt must fly along the nose, not be laid on the tower.
+  const ship = game.state.ship;
+  const to = { x: t.at.x - ship.position.x, y: t.at.y - ship.position.y, z: t.at.z - ship.position.z };
+  const up = ship.up, h = to.x * up.x + to.y * up.y + to.z * up.z;
+  ship.forward = norm({ x: to.x - up.x * h, y: to.y - up.y * h, z: to.z - up.z * h });
+  game.step(1 / 60, { fire: true });
+  const bolt = game.state.bolts.find((b) => !b.enemy);
+  assert.ok(bolt, "no shot");
+  const v = norm(bolt.vel), f = ship.forward;
+  assert.ok(v.x * f.x + v.y * f.y + v.z * f.z > 0.9999, "the aim lays the shot on an own tower");
+});

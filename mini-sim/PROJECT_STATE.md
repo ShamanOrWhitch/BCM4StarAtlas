@@ -1,3 +1,13 @@
+## Patch — Mini-Sim 0.16.88: SupaFlex — 36 proven boards, a gallery, mirrored physics (3 December 2026)
+
+- **Decision:** D-165, lock #217.
+- **Boards:** a generator draws boards by stage rules and keeps those the solver wins. Each tower now picks from 12 boards per stage, mirrored or with sides swapped.
+- **Mirrored physics:** in a mirrored board, rocks roll right first, so it plays as the true mirror image.
+- **Controls:** the hack starts on H only, and the shot's aim skips own towers.
+- **Gallery:** `tools/supaflex/gallery.mjs`.
+
+---
+
 ## Patch — Mini-Sim 0.16.87: SupaFlex — hack Orbis towers on a circuit board (3 December 2026)
 
 - **Decision:** D-164, lock #216, IDEA-051.

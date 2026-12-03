@@ -22,10 +22,12 @@ export type Board = {
   state: "play" | "won" | "crushed";
   falling: Set<string>;
   ticks: number;
+  /** A rock on a rock rolls to this side first (a mirrored board rolls right, so it plays as the mirror image). */
+  rollRight: boolean;
   /** Rocks that moved in the last tick, for the view's animation: [side, fromX, fromY, toX, toY]. */
   moved: Array<[number, number, number, number, number]>;
 };
-export type LevelSpec = { sides: [string[], string[] | null] | string[][]; need?: number };
+export type LevelSpec = { sides: [string[], string[] | null] | string[][]; need?: number; rollRight?: boolean };
 
 const STEP: Record<Dir, [number, number]> = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0], W: [0, 0] };
 const key = (s: number, x: number, y: number) => s + ":" + x + ":" + y;
@@ -54,7 +56,7 @@ export function createBoard(level: LevelSpec): Board {
   };
   const sides: [Side, Side] = [side(rows0, 0), side(rows1, 1)];
   const need = level.need && level.need > 0 ? level.need : chips;
-  return { w, h, sides, player, cores: 0, need, state: "play", falling: new Set(), ticks: 0, moved: [] };
+  return { w, h, sides, player, cores: 0, need, state: "play", falling: new Set(), ticks: 0, rollRight: !!level.rollRight, moved: [] };
 }
 
 const at = (b: Board, s: number, x: number, y: number) =>
@@ -141,8 +143,9 @@ export function tick(b: Board): Board {
         }
         if (freeForRock(b, s, x, y + 1)) { shift(x, y + 1); continue; }
         if (cells[y + 1][x] === "o") {
-          if (freeForRock(b, s, x - 1, y) && freeForRock(b, s, x - 1, y + 1)) shift(x - 1, y);
-          else if (freeForRock(b, s, x + 1, y) && freeForRock(b, s, x + 1, y + 1)) shift(x + 1, y);
+          const first = b.rollRight ? 1 : -1;
+          if (freeForRock(b, s, x + first, y) && freeForRock(b, s, x + first, y + 1)) shift(x + first, y);
+          else if (freeForRock(b, s, x - first, y) && freeForRock(b, s, x - first, y + 1)) shift(x - first, y);
         }
       }
     }

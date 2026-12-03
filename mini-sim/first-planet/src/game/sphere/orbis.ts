@@ -281,7 +281,8 @@ export function createOrbis(seed = 1) {
       if (flat.x * f.x + flat.y * f.y + flat.z * f.z < cone) return;
       if (!best || d < best.d) best = { d, at };
     };
-    for (const t of state.towers) if (t.hp > 0) consider(ground(t.n, 7));
+    // An own tower (hacked with SupaFlex) is not a target.
+    for (const t of state.towers) if (t.hp > 0 && !t.captured) consider(ground(t.n, 7));
     if (!state.fortress.open) consider(ground(FORTRESS, 7));
     const target = best as { d: number; at: Vec } | null;
     if (!target) return f;
