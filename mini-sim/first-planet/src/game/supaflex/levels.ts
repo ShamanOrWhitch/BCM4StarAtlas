@@ -10,6 +10,7 @@
  */
 import type { Cell, Dir, LevelSpec, RoomsSpec } from "./core";
 import { GENERATED } from "./levels-generated";
+import { MOB_ROOMS } from "./levels-mobs";
 
 /** Boards a tower asks for (owner 03.12.2026 after 0.16.89: "уровней слишком много … за это башня прям наша
  *  становиться должна"): one board of 25 rooms, teaching the three mechanics in turn. */
@@ -123,7 +124,10 @@ const HAND: Template[] = [
   },
 ];
 
-export const TEMPLATES: Template[] = [...HAND, ...GENERATED];
+/** Rooms without mobs (tools/supaflex/mobs.mjs adds mobs to these). */
+export const HAND_AND_GENERATED: Template[] = [...HAND, ...GENERATED];
+/** Every proven room: hand-made, generated, and the same with a mob (owner 04.12.2026: "мобов с разными повадками"). */
+export const TEMPLATES: Template[] = [...HAND, ...GENERATED, ...MOB_ROOMS];
 
 const MIRROR: Record<string, Dir> = { L: "R", R: "L", U: "U", D: "D", W: "W" };
 

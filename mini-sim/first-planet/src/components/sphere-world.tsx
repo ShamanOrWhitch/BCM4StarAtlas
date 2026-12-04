@@ -6,6 +6,7 @@ import { createOrbisScene } from "@/game/sphere/sphere-scene";
 import { createSupaflexView } from "@/game/supaflex/view";
 import { TOWER_LEVELS } from "@/game/supaflex/levels";
 import type { Dir } from "@/game/supaflex/core";
+import { createStepper, padDir, step as stepHack } from "@/game/supaflex/input";
 
 /**
  * Orbis — the sphere planet (IDEA-033). The captain's briefing, then the flight over the whole
@@ -27,7 +28,7 @@ type Hud = {
   village: { name: string; ask: string } | null;
   ship: string;
   /** SupaFlex: the hack in progress, or whether a tower is near enough to hack. */
-  hack: { stage: number; title: string; cores: number; need: number; state: string; side: number; room: number; rooms: number; got: number; roomNeed: number } | null;
+  hack: { stage: number; title: string; cores: number; need: number; state: string; side: number; room: number; rooms: number; got: number; roomNeed: number; cause: string | null } | null;
   hackable: boolean;
 };
 
@@ -74,9 +75,9 @@ export function SphereWorld({
     const unbindPad = bindGamepad(window, "island");
     // SupaFlex draws with Orbis's own renderer (one WebGL context).
     const board = createSupaflexView(view.renderer);
-    const STEP_MS = 150;
-    let lastStep = 0;
-    let lastDir: Dir = "W";
+    // The hack's stepper (owner 04.12.2026: "управление на джойстике какое-то тугое"): a new direction at once, a held one
+    // repeats after a short delay; the pad's stick by its dominant axis.
+    const stepper = createStepper();
     let wasDown = new Set<string>();
     let frame = 0;
     let last = performance.now();
@@ -101,12 +102,9 @@ export function SphereWorld({
         else if (pressed("Backspace", "KeyC")) game.hackResetBoard();
         else if (pressed("KeyR", "KeyF")) game.hackRestart();
         else if (hack.board.state === "play") {
-          const dir: Dir = has("ArrowUp", "KeyW") ? "U" : has("ArrowDown", "KeyS") ? "D" : has("ArrowLeft", "KeyA") ? "L" : has("ArrowRight", "KeyD") ? "R" : "W";
-          if ((dir !== "W" && dir !== lastDir) || now - lastStep >= STEP_MS) {
-            game.hackMove(dir);
-            lastStep = now;
-          }
-          lastDir = dir;
+          const pad = typeof navigator !== "undefined" && navigator.getGamepads ? Array.from(navigator.getGamepads()).find(Boolean) : null;
+          const dir: Dir = padDir(pad) ?? (has("ArrowUp", "KeyW") ? "U" : has("ArrowDown", "KeyS") ? "D" : has("ArrowLeft", "KeyA") ? "L" : has("ArrowRight", "KeyD") ? "R" : "W");
+          if (stepHack(stepper, dir, now)) game.hackMove(dir);
         }
         wasDown = new Set(k);
         if (game.state.hack) board.render(game.state.hack.board, now);
@@ -146,7 +144,7 @@ export function SphereWorld({
           note: s.noteFor > 0 ? s.note : "",
           village: game.villageNear(),
           ship: make ? make.name : "",
-          hack: s.hack ? { stage: s.hack.stage, title: s.hack.title, cores: s.hack.board.cores, need: s.hack.board.need, state: s.hack.board.state, side: s.hack.board.player.side, room: (s.hack.board.rooms?.at ?? 0) + 1, rooms: s.hack.board.rooms?.count ?? 1, got: s.hack.board.rooms ? s.hack.board.rooms.got[s.hack.board.rooms.at] : s.hack.board.cores, roomNeed: s.hack.board.rooms ? s.hack.board.rooms.need[s.hack.board.rooms.at] : s.hack.board.need } : null,
+          hack: s.hack ? { stage: s.hack.stage, title: s.hack.title, cores: s.hack.board.cores, need: s.hack.board.need, state: s.hack.board.state, side: s.hack.board.player.side, room: (s.hack.board.rooms?.at ?? 0) + 1, rooms: s.hack.board.rooms?.count ?? 1, got: s.hack.board.rooms ? s.hack.board.rooms.got[s.hack.board.rooms.at] : s.hack.board.cores, roomNeed: s.hack.board.rooms ? s.hack.board.rooms.need[s.hack.board.rooms.at] : s.hack.board.need, cause: s.hack.board.cause } : null,
           hackable: !s.hack && game.hackable() != null,
         });
       }
@@ -195,14 +193,14 @@ export function SphereWorld({
             <div data-supaflex-room>Комната {hud.hack.room}/{hud.hack.rooms} · чипы {hud.hack.got}/{hud.hack.roomNeed}{hud.hack.got >= hud.hack.roomNeed ? (hud.hack.room < hud.hack.rooms ? " — шлюз открыт" : " — выход открыт") : ""}</div>
           ) : null}
           <div>Чипы {hud.hack.cores}/{hud.hack.need}{hud.hack.cores >= hud.hack.need ? " — выход открыт" : ""}</div>
-          {hud.hack.state === "crushed" ? <div className="mt-1 text-amber-300">Колобка придавило камнем — R, комната заново.</div> : null}
+          {hud.hack.state === "crushed" ? <div className="mt-1 text-amber-300">{hud.hack.cause === "mob" ? "Колобка поймал моб" : "Колобка придавило камнем"} — R / Y, комната заново.</div> : null}
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" data-supaflex-restart-room className="rounded-lg bg-sky-700/80 px-3 py-2 text-xs font-semibold hover:bg-sky-600" onClick={() => gameRef.current?.hackRestart()}>Комната заново (R · Y)</button>
             <button type="button" data-supaflex-reset-board className="rounded-lg bg-amber-700/80 px-3 py-2 text-xs font-semibold hover:bg-amber-600" onClick={() => gameRef.current?.hackResetBoard()}>Уровень с начала (Backspace · Back)</button>
           </div>
           <div className="mt-2 text-xs text-slate-300">
             Стрелки / WASD — ход: колобок ест плату и толкает камни вбок. Падающий камень давит. Дырка — на другую сторону.
-            Камни на все красные платформы — дверцы открыты. Чипы комнаты собраны — шлюз в следующую. Плата держит камни: съешь её — камень упадёт. R / Y — комната заново · Backspace / Back — уровень с начала · Esc / Start — выйти.
+            Камни на все красные платформы — дверцы открыты. Чипы комнаты собраны — шлюз в следующую. Плата держит камни: съешь её — камень упадёт. Мобы: жук идёт вдоль стены, дрон ходит по ряду, слизень ползёт к колобку; касание ловит, камень давит моба. R / Y — комната заново · Backspace / Back — уровень с начала · Esc / Start — выйти.
           </div>
         </div>
       ) : null}

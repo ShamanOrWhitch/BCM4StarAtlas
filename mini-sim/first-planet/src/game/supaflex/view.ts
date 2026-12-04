@@ -131,6 +131,12 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     door: g(new THREE.BoxGeometry(0.92, 0.92, 0.7)),
     ball: g(new THREE.SphereGeometry(0.4, 24, 16)),
     eye: g(new THREE.SphereGeometry(0.07, 10, 8)),
+    // Mobs after the artists' sheets (art/Supaflex): a red bug, a blue drone with two rotors, a green slime.
+    shell: g(new THREE.SphereGeometry(0.36, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2)),
+    head: g(new THREE.SphereGeometry(0.16, 12, 8)),
+    drone: g(new THREE.SphereGeometry(0.26, 18, 12)),
+    rotor: g(new THREE.CylinderGeometry(0.16, 0.16, 0.05, 16)),
+    slime: g(new THREE.SphereGeometry(0.36, 18, 12)),
   };
   const MAT = {
     board: SIDE_TONE.map((t) => m(new THREE.MeshStandardMaterial({ map: circuit(t.trace, "#" + t.board.toString(16).padStart(6, "0")), roughness: 0.7 }))),
@@ -167,6 +173,33 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   eyes[1].position.set(0.13, 0.12, 0.34);
   eyes.forEach((e) => ball.add(e));
   root.add(ball);
+  const MOB_MAT = {
+    shell: m(new THREE.MeshStandardMaterial({ color: 0xc8261e, roughness: 0.4, metalness: 0.2 })),
+    dark: m(new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.6 })),
+    drone: m(new THREE.MeshStandardMaterial({ color: 0x2a6adf, emissive: 0x0a2a70, emissiveIntensity: 0.6, metalness: 0.5, roughness: 0.3 })),
+    rotor: m(new THREE.MeshStandardMaterial({ color: 0x8a96a8, metalness: 0.7, roughness: 0.35 })),
+    slime: m(new THREE.MeshStandardMaterial({ color: 0x3ad04a, emissive: 0x0e5a14, emissiveIntensity: 0.7, roughness: 0.25, transparent: true, opacity: 0.9 })),
+    glow: m(new THREE.MeshBasicMaterial({ color: 0xffe08a })),
+  };
+  function mobMesh(kind: string) {
+    const grp = new THREE.Group();
+    if (kind === "b") {
+      const sh = new THREE.Mesh(GEO.shell, MOB_MAT.shell); sh.rotation.x = Math.PI / 2; grp.add(sh);
+      const hd = new THREE.Mesh(GEO.head, MOB_MAT.dark); hd.position.set(0, 0.3, 0.1); grp.add(hd);
+      for (const x of [-0.07, 0.07]) { const e = new THREE.Mesh(GEO.eye, MOB_MAT.glow); e.scale.setScalar(0.5); e.position.set(x, 0.42, 0.18); grp.add(e); }
+    } else if (kind === "d") {
+      grp.add(new THREE.Mesh(GEO.drone, MOB_MAT.drone));
+      for (const x of [-0.36, 0.36]) { const r = new THREE.Mesh(GEO.rotor, MOB_MAT.rotor); r.rotation.x = Math.PI / 2; r.position.set(x, 0, 0.12); grp.add(r); }
+      for (const x of [-0.08, 0.08]) { const e = new THREE.Mesh(GEO.eye, MOB_MAT.glow); e.scale.setScalar(0.6); e.position.set(x, -0.12, 0.2); grp.add(e); }
+    } else {
+      const bl = new THREE.Mesh(GEO.slime, MOB_MAT.slime); bl.scale.set(1, 1, 0.6); grp.add(bl);
+      for (const x of [-0.1, 0.1]) { const e = new THREE.Mesh(GEO.eye, MOB_MAT.dark); e.position.set(x, -0.08, 0.2); grp.add(e); }
+    }
+    return grp;
+  }
+  /** One mesh per mob of the board, gliding from its last cell. */
+  let mobMeshes: THREE.Group[] = [];
+  let mobFrom: Array<{ x: number; y: number; t0: number }> = [];
 
   /** Glides: a cell's mesh starts offset from where it came from and settles into its cell. */
   const glide = new Map<string, { dx: number; dy: number; t0: number }>();
@@ -196,6 +229,8 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       }
       cells.push(row);
     }
+    mobMeshes = b.mobs.map((mb) => { const grp = mobMesh(mb.kind); root.add(grp); return grp; });
+    mobFrom = b.mobs.map((mb) => ({ x: mb.x, y: mb.y, t0: 0 }));
     builtFor = b;
     glide.clear();
     lastPlayer = { x: b.player.x, y: b.player.y, side: b.player.side };
@@ -325,6 +360,26 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     ball.position.set(toX(b, bx), toY(b, by), 0.42);
     ball.scale.setScalar(b.state === "crushed" ? 0.6 : 1);
     ball.scale.z = b.state === "crushed" ? 0.2 : 1;
+    // Mobs: on the side shown, alive, gliding to their new cell.
+    b.mobs.forEach((mb, i) => {
+      const grp = mobMeshes[i];
+      if (!grp) return;
+      const fr = mobFrom[i];
+      const last = grp.userData.at as { x: number; y: number } | undefined;
+      if (!last || last.x !== mb.x || last.y !== mb.y) {
+        const jump = !last || Math.abs(last.x - mb.x) + Math.abs(last.y - mb.y) > 1;
+        mobFrom[i] = { x: jump ? mb.x : last!.x, y: jump ? mb.y : last!.y, t0: jump ? 0 : now };
+        grp.userData.at = { x: mb.x, y: mb.y };
+      }
+      const k = fr && fr.t0 ? Math.min(1, (now - fr.t0) / GLIDE_MS) : 1;
+      const f2 = mobFrom[i];
+      const mx = f2.x + (mb.x - f2.x) * k, my = f2.y + (mb.y - f2.y) * k;
+      grp.visible = mb.alive && mb.side === s;
+      grp.position.set(toX(b, mx), toY(b, my), mb.kind === "d" ? 0.5 + Math.sin(now * 0.006 + i) * 0.05 : 0.3);
+      grp.rotation.z = [0, -Math.PI / 2, Math.PI, Math.PI / 2][mb.dir] ?? 0;
+      if (mb.kind === "s") { const w = 1 + Math.sin(now * 0.008 + i) * 0.08; grp.scale.set(w, 2 - w, 1); }
+      if (mb.kind === "d") grp.children.forEach((c, ci) => { if (ci === 1 || ci === 2) c.rotation.y = now * 0.03; });
+    });
     // Through a hole: the board flips over to its other side.
     const f = flipAt >= 0 ? Math.min(1, (now - flipAt) / 320) : 1;
     root.scale.x = f < 1 ? Math.abs(Math.cos(f * Math.PI)) * 0.98 + 0.02 : 1;

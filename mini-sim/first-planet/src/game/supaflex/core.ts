@@ -15,8 +15,17 @@
  * on to the next room's start once that room's chips are in. Only the ball's room lives (gravity, doors and plates):
  * a room waits as it was drawn until the ball comes in, so its own solution still wins it. Entering a room saves it, so a
  * crush restarts the room, not the whole board (restartRoom).
+ *
+ * Mobs (owner 04.12.2026: "надо добавлять мобов в уровни с разными повадками"), each with its own habit, one step per
+ * tick after the rocks: 'b' bug — follows the wall with its left side (turns left whenever it can); 'd' drone — patrols
+ * its row back and forth; 's' slime — slow, every second tick creeps one cell toward the ball. Mobs walk empty cells and
+ * plates only; touching one catches the ball; a rock falling into a mob's cell crushes the mob. A mirrored room mirrors
+ * the habits (the bug keeps the wall on its right, drones start the other way), so it plays as the mirror image.
  */
 export type Dir = "U" | "D" | "L" | "R" | "W";
+export type MobKind = "b" | "d" | "s";
+/** dir: 0 up, 1 right, 2 down, 3 left. */
+export type Mob = { kind: MobKind; x: number; y: number; side: 0 | 1; dir: number; alive: boolean; mirror: boolean };
 export type Side = { cells: string[][]; plates: boolean[][] };
 export type Board = {
   w: number;
@@ -35,6 +44,11 @@ export type Board = {
   /** A big board's rooms (null on a one-room board). */
   rooms: Rooms | null;
   theme: number;
+  mobs: Mob[];
+  /** The tick the ball came into its room: slow mobs keep their beat from it, so a room plays alike wherever it stands. */
+  phase: number;
+  /** What caught the ball: a falling rock or a mob. */
+  cause: "rock" | "mob" | null;
 };
 export type Cell = [number, number, number];
 /** The rooms of a big board: room size, grid width, play order (grid indices), each room's gate and start, chips needed. */
@@ -51,6 +65,7 @@ export function createBoard(level: LevelSpec): Board {
   const h = rows0.length, w = rows0[0].length;
   let player = { x: 1, y: 1, side: 0 as 0 | 1 };
   let chips = 0;
+  const mobs: Mob[] = [];
   const side = (rows: string[], s: 0 | 1): Side => {
     const cells: string[][] = [], plates: boolean[][] = [];
     for (let y = 0; y < h; y += 1) {
@@ -59,6 +74,7 @@ export function createBoard(level: LevelSpec): Board {
         let c = (rows[y] ?? "")[x] ?? "#";
         if (c === "@") { player = { x, y, side: s }; c = " "; }
         if (c === "*") chips += 1;
+        if (c === "b" || c === "d" || c === "s") { mobs.push({ kind: c, x, y, side: s, dir: 3, alive: true, mirror: false }); c = " "; }
         prow.push(c === "_");
         row.push(c);
       }
@@ -71,7 +87,12 @@ export function createBoard(level: LevelSpec): Board {
   const need = level.need && level.need > 0 ? level.need : chips;
   const r = level.rooms;
   const rooms: Rooms | null = r ? { ...r, count: r.order.length, at: 0, got: r.order.map(() => 0), save: null } : null;
-  const b: Board = { w, h, sides, player, cores: 0, need, state: "play", falling: new Set(), ticks: 0, rollRight: !!level.rollRight, moved: [], rooms, theme: level.theme ?? 0 };
+  const b: Board = { w, h, sides, player, cores: 0, need, state: "play", falling: new Set(), ticks: 0, rollRight: !!level.rollRight, moved: [], rooms, theme: level.theme ?? 0, mobs, cause: null, phase: 0 };
+  // Each mob takes its room's mirroring: drones and bugs start to the right, the bug keeps the wall on its right.
+  for (const mob of mobs) {
+    mob.mirror = rooms ? rooms.roll[rooms.order.indexOf(Math.floor(mob.y / rooms.rh) * rooms.cols + Math.floor(mob.x / rooms.rw))] : !!level.rollRight;
+    mob.dir = mob.mirror ? 1 : 3;
+  }
   if (rooms) { b.player = { x: r!.starts[0][0], y: r!.starts[0][1], side: r!.starts[0][2] as 0 | 1 }; rooms.save = snapshot(b); }
   return b;
 }
@@ -87,7 +108,7 @@ export function roomRect(b: Board, at = b.rooms?.at ?? 0): [number, number, numb
 const inRect = (q: [number, number, number, number], x: number, y: number) => x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3];
 
 function snapshot(b: Board) {
-  return JSON.stringify({ c: b.sides.map((s) => s.cells.map((r) => r.join(""))), p: b.player, k: b.cores, g: b.rooms?.got, f: [...b.falling] });
+  return JSON.stringify({ c: b.sides.map((s) => s.cells.map((r) => r.join(""))), p: b.player, k: b.cores, g: b.rooms?.got, f: [...b.falling], m: b.mobs });
 }
 /** Back to the moment the ball came into its room (a crushed ball tries the room again). */
 export function restartRoom(b: Board): boolean {
@@ -99,9 +120,12 @@ export function restartRoom(b: Board): boolean {
   b.cores = v.k;
   r.got = [...v.g];
   b.falling = new Set(v.f);
+  b.mobs = v.m.map((x: Mob) => ({ ...x }));
+  b.cause = null;
   b.state = "play";
   b.moved = [];
   b.ticks += 1;
+  b.phase = b.ticks;
   return true;
 }
 
@@ -130,6 +154,10 @@ export function doorsOpen(b: Board, s: number, x?: number, y?: number): boolean 
   return plates > 0;
 }
 
+const DIRS: Array<[number, number]> = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+/** The live mob in a cell, or undefined. */
+export const mobAt = (b: Board, s: number, x: number, y: number) => b.mobs.find((m) => m.alive && m.side === s && m.x === x && m.y === y);
+
 /** Where a rock may go: empty, an empty plate, an open door; never where the ball is. */
 function freeForRock(b: Board, s: number, x: number, y: number): boolean {
   const c = at(b, s, x, y);
@@ -146,6 +174,12 @@ export function move(b: Board, dir: Dir): Board {
     const x = b.player.x + dx, y = b.player.y + dy;
     const c = at(b, s, x, y);
     const go = () => { b.player.x = x; b.player.y = y; };
+    if (mobAt(b, s, x, y)) {
+      go();
+      b.state = "crushed";
+      b.cause = "mob";
+      return b;
+    }
     if (c === " " || c === "_" || c === ".") {
       if (c === ".") b.sides[s].cells[y][x] = " ";
       go();
@@ -169,6 +203,7 @@ export function move(b: Board, dir: Dir): Board {
         b.player = { x: st[0], y: st[1], side: st[2] as 0 | 1 };
         b.falling = new Set();
         b.ticks += 1;
+        b.phase = b.ticks;
         r.save = snapshot(b);
         return b;
       }
@@ -177,7 +212,7 @@ export function move(b: Board, dir: Dir): Board {
     } else if (c === "o" && dy === 0 && !b.falling.has(key(s, x, y))) {
       const bx = x + dx;
       const beyond = at(b, s, bx, y);
-      if (beyond === " " || beyond === "_" || (beyond === "D" && doorsOpen(b, s, bx, y))) {
+      if ((beyond === " " || beyond === "_" || (beyond === "D" && doorsOpen(b, s, bx, y))) && !mobAt(b, s, bx, y)) {
         b.sides[s].cells[y][bx] = "o";
         b.sides[s].cells[y][x] = emptyOf(b, s, x, y);
         b.moved.push([s, x, y, bx, y]);
@@ -208,10 +243,12 @@ export function tick(b: Board): Board {
           cells[y][x] = emptyOf(b, s, x, y);
           done.add(key(s, nx, ny));
           falling.add(key(s, nx, ny));
+          const under = mobAt(b, s, nx, ny);
+          if (under) under.alive = false;
           moved.push([s, x, y, nx, ny]);
         };
         if (b.player.side === s && b.player.x === x && b.player.y === y + 1) {
-          if (b.falling.has(key(s, x, y))) b.state = "crushed";
+          if (b.falling.has(key(s, x, y))) { b.state = "crushed"; b.cause = "rock"; }
           continue;
         }
         if (freeForRock(b, s, x, y + 1)) { shift(x, y + 1); continue; }
@@ -224,5 +261,40 @@ export function tick(b: Board): Board {
     }
   }
   b.falling = falling;
+  if (b.state === "play") moveMobs(b, q);
   return b;
+}
+
+/** A mob may step into an empty cell or plate (the ball's cell too: it catches it), never into another mob. */
+function mobFree(b: Board, s: number, x: number, y: number) {
+  const c = at(b, s, x, y);
+  return (c === " " || c === "_") && !mobAt(b, s, x, y);
+}
+
+/** One step of every live mob in the ball's room, each by its habit. */
+function moveMobs(b: Board, q: [number, number, number, number]) {
+  for (const m of b.mobs) {
+    if (!m.alive || m.x < q[0] || m.x > q[2] || m.y < q[1] || m.y > q[3]) continue;
+    const tryDir = (d: number) => {
+      const [dx, dy] = DIRS[d];
+      if (!mobFree(b, m.side, m.x + dx, m.y + dy)) return false;
+      m.dir = d;
+      m.x += dx;
+      m.y += dy;
+      return true;
+    };
+    if (m.kind === "d") {
+      if (!tryDir(m.dir)) tryDir((m.dir + 2) % 4);
+    } else if (m.kind === "b") {
+      const turn = m.mirror ? 1 : 3;
+      for (const d of [(m.dir + turn) % 4, m.dir, (m.dir + 4 - turn) % 4, (m.dir + 2) % 4]) if (tryDir(d)) break;
+    } else if (m.kind === "s") {
+      if ((b.ticks - b.phase) % 2 !== 0 || m.side !== b.player.side) continue;
+      const dx = b.player.x - m.x, dy = b.player.y - m.y;
+      const h = dx > 0 ? 1 : dx < 0 ? 3 : -1, v = dy > 0 ? 2 : dy < 0 ? 0 : -1;
+      const order = Math.abs(dx) >= Math.abs(dy) ? [h, v] : [v, h];
+      for (const d of order) if (d >= 0 && tryDir(d)) break;
+    }
+    if (m.side === b.player.side && m.x === b.player.x && m.y === b.player.y) { b.state = "crushed"; b.cause = "mob"; return; }
+  }
 }

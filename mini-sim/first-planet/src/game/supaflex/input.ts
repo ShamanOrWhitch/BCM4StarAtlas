@@ -1,0 +1,44 @@
+/**
+ * SupaFlex input (owner 04.12.2026: "управление на джойстике какое-то тугое"). One stepper for pad and keyboard:
+ * a new direction moves the ball at once; a held one repeats after a short delay, then quickly. The stick gives the
+ * direction of its dominant axis (the key order up-before-left turned a mostly-right stick upward).
+ */
+import type { Dir } from "./core";
+
+export const REPEAT = { delay: 170, every: 110, wait: 150 };
+const DEAD = 0.35; // as crew-core's PAD_DEAD, so the pad's WASD and its direction agree
+
+type PadLike = { axes: readonly number[]; buttons: readonly { pressed: boolean; value: number }[] };
+
+/** The direction a pad points: the d-pad first, else the left stick's dominant axis past its dead zone. */
+export function padDir(pad: PadLike | null | undefined): Dir | null {
+  if (!pad) return null;
+  const btn = (i: number) => !!pad.buttons[i] && (pad.buttons[i].pressed || pad.buttons[i].value > 0.5);
+  if (btn(12)) return "U";
+  if (btn(13)) return "D";
+  if (btn(14)) return "L";
+  if (btn(15)) return "R";
+  const x = pad.axes[0] || 0, y = pad.axes[1] || 0;
+  if (Math.hypot(x, y) < DEAD) return null;
+  return Math.abs(x) >= Math.abs(y) ? (x > 0 ? "R" : "L") : y > 0 ? "D" : "U";
+}
+
+export type Stepper = { dir: Dir; since: number; last: number; repeats: number };
+export const createStepper = (): Stepper => ({ dir: "W", since: 0, last: -Infinity, repeats: 0 });
+
+/** Whether the ball moves now for direction `dir` ("W" = nothing held: gravity still ticks every REPEAT.wait). */
+export function step(st: Stepper, dir: Dir, now: number): boolean {
+  if (dir !== st.dir) {
+    st.dir = dir;
+    st.since = now;
+    st.repeats = 0;
+    if (dir !== "W") { st.last = now; return true; }
+  }
+  if (dir === "W") {
+    if (now - st.last >= REPEAT.wait) { st.last = now; return true; }
+    return false;
+  }
+  const gap = st.repeats === 0 ? REPEAT.delay : REPEAT.every;
+  if (now - st.last >= gap) { st.last = now; st.repeats += 1; return true; }
+  return false;
+}

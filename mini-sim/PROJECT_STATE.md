@@ -1,3 +1,12 @@
+## Patch — Mini-Sim 0.16.92: SupaFlex — smoother pad, mobs with habits (4 December 2026)
+
+- **Decision:** D-169, lock #221.
+- **Pad:** the stick goes by its dominant axis; a new direction moves at once; a held one repeats after 170 ms, then every 110 ms.
+- **Mobs:** a bug follows the wall, a drone patrols its row, a slime creeps toward the ball. Touch catches the ball; a falling rock crushes a mob.
+- **Rooms:** 24 proven rooms with mobs join the boards.
+
+---
+
 ## Patch — Mini-Sim 0.16.91: SupaFlex music (3 December 2026)
 
 - **Decision:** D-168, lock #220.

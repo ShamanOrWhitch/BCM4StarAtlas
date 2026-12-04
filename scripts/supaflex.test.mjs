@@ -176,3 +176,67 @@ test("the board holds a rock until the ball eats it; then the rock falls", () =>
   core.move(b, "L");
   assert.notEqual(b.sides[0].cells[1][2], "o", "the rock stays up with the board under it eaten");
 });
+
+// Owner 04.12.2026: "управление на джойстике какое-то тугое". The hack's stepper: the stick's dominant axis gives the
+// direction; a new direction moves at once; a held one repeats after a short delay, quicker than before.
+test("hack input: dominant stick axis, an instant first step, a quick repeat while held", async () => {
+  const input = await import("../mini-sim/first-planet/src/game/supaflex/input.ts").catch(() => null);
+  assert.ok(input, "there is no hack stepper: the pad goes through the up-before-left key order");
+  const pad = (x, y, b = []) => ({ axes: [x, y, 0, 0], buttons: Array.from({ length: 17 }, (_, k) => ({ pressed: b.includes(k), value: b.includes(k) ? 1 : 0 })) });
+  assert.equal(input.padDir(pad(0.8, -0.45)), "R", "a stick mostly to the right goes up");
+  assert.equal(input.padDir(pad(-0.3, 0.9)), "D");
+  assert.equal(input.padDir(pad(0.2, 0.25)), null, "a stick in its dead zone moves the ball");
+  assert.equal(input.padDir(pad(0, 0, [14])), "L", "the d-pad does not move the ball");
+  const st = input.createStepper();
+  let moves = 0;
+  for (let t = 0; t <= 1000; t += 16) if (input.step(st, "R", t)) moves += 1;
+  assert.ok(moves >= 7, `holding a direction for a second gives only ${moves} steps`);
+  const s2 = input.createStepper();
+  assert.ok(input.step(s2, "R", 0));
+  assert.ok(input.step(s2, "U", 40), "a new direction does not move at once");
+});
+
+// Owner 04.12.2026: "надо добавлять мобов в уровни с разными повадками". Each mob has its own habit; touching one
+// catches the ball; a falling rock crushes a mob.
+test("mobs: a bug follows the wall, a drone patrols its row, a slime creeps toward the ball; touch catches, a rock crushes", () => {
+  // Drone: back and forth along its row.
+  const d = board(["#########", "#d     .#", "#.......#", "#@......#", "#########"]);
+  assert.equal(d.mobs?.length, 1, "the board has no mobs");
+  const xs = [];
+  for (let i = 0; i < 12; i += 1) { core.move(d, "W"); xs.push(d.mobs[0].x); }
+  assert.ok(Math.max(...xs) === 6 && xs.slice(xs.indexOf(6)).some((x) => x < 6), "the drone does not patrol its row: " + xs.join(","));
+  // Bug: round a block, keeping it on its left.
+  const g = board(["#######", "#     #", "# ### #", "# ### #", "#b    #", "#######", "#@....#", "#######"]);
+  const seen = new Set();
+  for (let i = 0; i < 16; i += 1) { core.move(g, "W"); seen.add(g.mobs[0].x + ":" + g.mobs[0].y); }
+  assert.ok(seen.has("5:1") && seen.has("1:1"), "the bug does not go round the block along the wall");
+  // Slime: slow, toward the ball.
+  const s = board(["#########", "#s      #", "#       #", "#      @#", "#########"]);
+  for (let i = 0; i < 4; i += 1) core.move(s, "W");
+  const m = s.mobs[0];
+  assert.ok(m.x + m.y > 2 && m.x + m.y <= 4, `the slime is at ${m.x},${m.y} after 4 ticks (it should creep 2 steps toward the ball)`);
+  // Touch catches.
+  const t = board(["######", "#@ d #", "######"]);
+  core.move(t, "R");
+  assert.equal(t.state, "crushed", "a drone running into the ball does not catch it");
+  // A falling rock crushes a mob.
+  const r = board(["#######", "#@.#o.#", "#..# .#", "#..#d##", "#######"]);
+  for (let i = 0; i < 4; i += 1) core.move(r, "W");
+  assert.ok(r.mobs.some((x) => !x.alive), "a falling rock does not crush a mob under it");
+});
+
+test("mob rooms: proven rooms with mobs join the boards, and their solutions still win, mirrored too", () => {
+  const withMobs = levels.TEMPLATES.filter((t) => t.sides.some((rows) => rows && rows.some((r) => /[bds]/.test(r))));
+  assert.ok(withMobs.length >= 12, `only ${withMobs.length} rooms have mobs`);
+  const kinds = new Set(withMobs.flatMap((t) => t.sides.flatMap((rows) => (rows || []).join("").match(/[bds]/g) || [])));
+  assert.deepEqual([...kinds].sort(), ["b", "d", "s"], "not every kind of mob is in the rooms");
+  let boardsWithMobs = 0;
+  for (const seed of [1, 7, 2026, 33]) {
+    const lv = levels.levelFor(seed, 0);
+    const b = core.createBoard(lv);
+    if (b.mobs.length) boardsWithMobs += 1;
+    for (const d of lv.solution) core.move(b, d);
+    assert.equal(b.state, "won", `seed ${seed}: the board with mobs is not won by its solution (${b.state})`);
+  }
+  assert.equal(boardsWithMobs, 4, "the towers' boards have no mobs");
+});
