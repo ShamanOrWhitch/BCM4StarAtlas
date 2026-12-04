@@ -1,3 +1,13 @@
+## Completed WORK LOCK #227 — Ring HARD-004 phase catalog (4 December 2026)
+
+- Scope was limited to `ring-boss-moves.js`, its focused test and the Ring boss script cache marker. No edits to `ring-platformer.js`, `crew-core.js`, `deep-space-warp.js`, Hull Dive, Tower or Orbis.
+- Runtime commit [`c33043c`](https://github.com/ShamanOrWhitch/BCM4StarAtlas/commit/c33043c7a007e595dbf182bc86b6a699d8aa80ae); cache commit [`7a82bd5`](https://github.com/ShamanOrWhitch/BCM4StarAtlas/commit/7a82bd58e94c0a9b209f13f07173e2fba4600e3b); final test commit [`00792fe`](https://github.com/ShamanOrWhitch/BCM4StarAtlas/commit/00792fe0eb4cc06500c7562df66b74e01424efb4).
+- **TESTED-CODE:** Mini-Sim regression 561/561 PASS [run #47344178370](https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/47344178370); Tower source-contract PASS [run #47344178169](https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/47344178169); package/First Planet bundle/single-level artifact PASS [run #47343623792](https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/47343623792).
+- Standalone Chromium run [#47343623645](https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/47343623645) passed its initial smoke and Tower → First Planet → same-seed return cycle; other long scenarios were still running at time of this note. It is not a Ring device-playtest.
+- #140 (Crew Core), #43 (Hull Dive/Ring), #226 (Orbis) were not modified. HARD-004 remains DESIGN; phase-transition graph and combat design are not complete.
+
+---
+
 ## Дополнение — 24 ноября 2026: Tower gamepad dead-zone hotfix
 
 - WORK LOCK [#170](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/170), Decision D-105.
