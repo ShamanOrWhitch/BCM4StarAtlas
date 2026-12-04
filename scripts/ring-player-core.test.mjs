@@ -407,3 +407,25 @@ test("Crew Core produces distinct shared poses for melee, dodge, hit and weapon 
     assert.equal(pose.state, combatState, "missing Core pose for " + combatState);
   });
 });
+
+
+test("Crew Core owns health, damage, invulnerability, healing and full checkpoint restore", () => {
+  const C = loadCore();
+  const p = C.createCrewPlayer();
+  assert.equal(p.hp, 5);
+  assert.equal(p.maxHp, 5);
+  assert.equal(C.crewTakeDamage(p, 1, -3.5, 2.1, 1.0), true);
+  assert.equal(p.hp, 4);
+  assert.equal(p.vx, -3.5);
+  assert.ok(p.hitstunRemaining > 0);
+  assert.equal(C.crewTakeDamage(p, 1, -3.5, 2.1, 1.0), false, "invulnerability prevents duplicate damage");
+  assert.equal(p.hp, 4);
+  assert.equal(C.crewRestoreHealth(p, 1), 5);
+  assert.equal(C.crewRestoreHealth(p, 1), 5, "health is capped by the Core's max HP");
+  assert.equal(C.crewTakeDamage(p, 5, 0, 1, 0.2), false, "the first hit's invulnerability is still active");
+  p.invulnerableRemaining = 0;
+  assert.equal(C.crewTakeDamage(p, 5, 0, 1, 0.2), true);
+  assert.equal(p.hp, 0);
+  assert.equal(C.crewRespawnPlayer(p, 4, 0, 1.5), true);
+  assert.equal(p.hp, 5, "checkpoint restore resets health in Crew Core");
+});
