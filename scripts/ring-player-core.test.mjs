@@ -354,3 +354,52 @@ test("Crew Core owns beam magazine exhaustion, timed reload and manual reload ed
   C.crewStepCombat(p, { reloadEdge: true }, DT);
   assert.ok(state.reloadUntil > p.time, "the level reload action is routed through the Core");
 });
+
+
+test("Crew Core owns dodge timing, invulnerability, hitstun and respawn reset", () => {
+  const C = loadCore();
+  const p = C.createCrewPlayer();
+  C.crewStepCombat(p, { moveX: 1, dodgeEdge: true }, DT);
+  assert.equal(p.state, "dodge");
+  assert.ok(p.dodgeRemaining > 0);
+  assert.ok(p.dodgeCooldown > 0);
+  assert.ok(p.invulnerableRemaining > 0);
+  const blocked = C.crewReceiveHit(p, -3, 2);
+  assert.equal(blocked, false, "the player cannot be hit during the shared evade window");
+
+  p.invulnerableRemaining = 0;
+  assert.equal(C.crewReceiveHit(p, -3.5, 2.2), true);
+  assert.equal(p.state, "dodge", "state updates on the next Core tick");
+  assert.equal(p.vx, -3.5);
+  assert.equal(p.vy, 2.2);
+  assert.ok(p.hitstunRemaining > 0);
+  assert.ok(p.invulnerableRemaining > 0);
+  assert.equal(p.attack, null);
+
+  assert.equal(C.crewRespawnPlayer(p, 12, 0, 1.5), true);
+  assert.equal(p.x, 12);
+  assert.equal(p.y, 0);
+  assert.equal(p.vx, 0);
+  assert.equal(p.vy, 0);
+  assert.equal(p.grounded, true);
+  assert.equal(p.hitstunRemaining, 0);
+  assert.equal(p.dodgeRemaining, 0);
+  assert.ok(p.invulnerableRemaining >= 1.5);
+});
+
+test("Crew Core produces distinct shared poses for melee, dodge, hit and weapon states", () => {
+  const C = loadCore();
+  const expected = [
+    "melee-startup", "melee-active", "melee-recovery",
+    "dodge", "hitstun", "weapon-fire", "weapon-reload"
+  ];
+  expected.forEach((combatState) => {
+    const pose = C.crewSpritePose({
+      moving: false,
+      grounded: true,
+      facing: 1,
+      combatState
+    }, DT, {});
+    assert.equal(pose.state, combatState, "missing Core pose for " + combatState);
+  });
+});
