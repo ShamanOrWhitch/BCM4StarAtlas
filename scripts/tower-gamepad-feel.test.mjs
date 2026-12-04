@@ -38,8 +38,8 @@ test("Tower keeps its level geometry and powered jump impulse, with a current ca
   assert.match(tower, /function findLanding\(player\)/);
   assert.match(tower, /function triggerDoubleJump\(player\)/);
   assert.match(tower, /springCharges/);
-  assert.match(towerPhp, /define\('BCM_TOWER_VERSION', '0\.2\.93'\)/);
-  assert.match(towerPhp, /BCM_TOWER_VERSION \. '-crew-core-player-2'/);
+  assert.match(towerPhp, /define\('BCM_TOWER_VERSION', '0\.2\.94'\)/);
+  assert.match(towerPhp, /BCM_TOWER_VERSION \. '-crew-core-player-3'/);
 });
 
 test("the control line shows for a few seconds and fades", () => {
