@@ -1011,6 +1011,9 @@
           KeyJ: "left", KeyL: "right", KeyT: "up", KeyG: "down", KeyP: "jump",
           KeyK: "fire", KeyO: "activate", KeyI: "floor", KeyU: "dash"
         };
+    if (opts.replaceBindings) {
+      Object.keys(bindings).forEach((code) => { delete bindings[code]; });
+    }
     const customKeys = opts.keyBindings && typeof opts.keyBindings === "object" ? opts.keyBindings : {};
     Object.keys(customKeys).forEach((code) => { bindings[String(code)] = String(customKeys[code]); });
     const validActions = new Set(["left", "right", "up", "down", "jump", "fire", "dash", "activate", "floor"]);
