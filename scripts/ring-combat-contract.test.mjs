@@ -58,6 +58,6 @@ test("Ring downward strike starts only while airborne and descending, then resol
 
 test("Ring uses Crew Core's existing input contract and leaves shared movement files out of the combat module", () => {
   assert.match(source, /createCrewControls\(\{ playerIndex \}\)/);
-  assert.match(source, /ArrowDown/);
+  assert.match(source, /data-ring-action="down"/);
   assert.match(source, /KeyH/);
 });
