@@ -166,3 +166,18 @@ test("HARD-004: all six boss patterns expose the state timing and intent consume
     }
   }
 });
+
+
+test("HARD-004: replaying a boss with the same seed reproduces its phase timings and hazards", () => {
+  const moves = api();
+  for (let phase = 1; phase <= 6; phase += 1) {
+    const a = play(moves, phase, 30, 19).frames;
+    const b = play(moves, phase, 30, 19).frames;
+    assert.deepEqual(b, a, `${FORMS[phase - 1]} changes its attack rhythm or hazards with the same seed`);
+  }
+});
+
+test("HARD-004: the data-led boss script has its own WordPress cache marker", () => {
+  const php = read("mini-sim/bcm-mini-sim.php");
+  assert.match(php, /wp_enqueue_script\('bcm-ring-boss-moves'[^;]*BCM_MINI_SIM_VERSION \. '-ring-patterns-1'/);
+});
