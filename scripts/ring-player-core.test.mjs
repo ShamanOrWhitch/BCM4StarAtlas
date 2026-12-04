@@ -53,7 +53,7 @@ test("melee combo has three separate stages and a real input window", () => {
   assert.equal(p.attack.stage, 2, "stage two should begin after stage one's recovery");
   frames(C, p, 7, {});
   assert.equal(p.hitbox.stage, 2, "stage two must expose its own active hitbox");
-  frames(C, p, 3, {});
+  frames(C, p, 4, {});
   C.stepCrewPlayer(p, { meleeEdge: true }, DT, floor);
   assert.equal(p.attack.queued, true);
   frames(C, p, 27, {});
@@ -100,19 +100,19 @@ test("weapon profiles have different cadence, magazine, pellet count and recoil"
   const C = loadCore();
   const p = C.createCrewPlayer();
   C.stepCrewPlayer(p, { fire: true }, DT, floor);
-  assert.equal(C.weaponState(p).ammo, 11);
+  assert.equal(C.crewWeaponState(p).ammo, 11);
   assert.equal(p.projectiles.length, 1);
   frames(C, p, 15, { fire: true });
-  assert.ok(C.weaponState(p).shots >= 2, "held pulse fire should respect cadence and repeat");
-  assert.equal(C.weaponState(p).ammo, 10);
+  assert.ok(C.crewWeaponState(p).shots >= 2, "held pulse fire should respect cadence and repeat");
+  assert.equal(C.crewWeaponState(p).ammo, 10);
 
   C.stepCrewPlayer(p, { switchWeaponEdge: true, fire: true }, DT, floor);
-  assert.equal(C.weaponProfile(p).id, "scatter");
-  assert.equal(C.weaponState(p).ammo, 5);
+  assert.equal(C.crewWeaponProfile(p).id, "scatter");
+  assert.equal(C.crewWeaponState(p).ammo, 5);
   assert.equal(p.projectiles.filter((shot) => shot.weapon === "scatter").length, 3);
 
   C.stepCrewPlayer(p, { switchWeaponEdge: true, fire: true }, DT, floor);
-  assert.equal(C.weaponProfile(p).id, "rail");
+  assert.equal(C.crewWeaponProfile(p).id, "rail");
   const rail = p.projectiles.find((shot) => shot.weapon === "rail");
   assert.ok(rail);
   assert.equal(rail.damage, 3);
@@ -122,7 +122,7 @@ test("weapon profiles have different cadence, magazine, pellet count and recoil"
 test("empty magazine starts timed reload and transfers only available reserve", () => {
   const C = loadCore();
   const p = C.createCrewPlayer();
-  const state = C.weaponState(p);
+  const state = C.crewWeaponState(p);
   state.ammo = 0;
   state.reserve = 6;
   C.stepCrewPlayer(p, { fire: true }, DT, floor);
@@ -140,7 +140,7 @@ test("dodge has a bounded evade window and player hits create hitstun/knockback"
   assert.equal(p.state, "dodge");
   assert.ok(p.invulnerableRemaining > 0);
   assert.ok(p.dodgeCooldown > 0);
-  C.receiveHit(p, -4.5, 2.2);
+  C.crewReceiveHit(p, -4.5, 2.2);
   assert.ok(p.hitstunRemaining > 0);
   assert.equal(p.vx, -4.5);
   assert.equal(p.grounded, false);
