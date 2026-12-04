@@ -225,3 +225,37 @@ test("Crew Core combat tick selects running and aerial strike states from the su
   C.crewStepCombat(falling, { moveY: 1, meleeEdge: true }, DT);
   assert.equal(falling.attack.kind, "downward");
 });
+
+
+test("Crew Core downward strike trigger is edge-safe and has a shared cooldown", () => {
+  const C = loadCore();
+  const p = C.createCrewPlayer();
+  p.grounded = false;
+  p.vy = -2;
+  C.crewStepCombat(p, { moveY: 1 }, DT);
+  assert.equal(p.downwardActive, true);
+  assert.equal(p.events.filter((event) => event.type === "downward-start").length, 1);
+  p.vy = -4;
+  C.crewStepCombat(p, { moveY: 1 }, DT);
+  assert.equal(p.events.filter((event) => event.type === "downward-start").length, 0);
+  assert.equal(C.crewFinishDownward(p), true);
+  assert.equal(p.downwardActive, false);
+  p.time = p.downwardReadyAt - 0.01;
+  C.crewStepCombat(p, { moveY: 1 }, DT);
+  assert.equal(p.downwardActive, false, "cooldown must block repeated downward activation");
+  p.time = p.downwardReadyAt + 0.01;
+  C.crewStepCombat(p, { moveY: 1 }, DT);
+  assert.equal(p.downwardActive, true, "the attack becomes available again after the Core cooldown");
+});
+
+test("Crew Core hitbox reports whether a target has already been struck in the current attack", () => {
+  const C = loadCore();
+  const p = C.createCrewPlayer();
+  C.crewStepCombat(p, { meleeEdge: true }, DT);
+  assert.equal(C.crewCanHitTarget(p, "target-1"), true);
+  for (let i = 0; i < 6; i += 1) C.crewStepCombat(p, {}, DT);
+  assert.ok(p.hitbox);
+  assert.equal(C.crewReportMeleeHit(p, "target-1"), true);
+  assert.equal(C.crewCanHitTarget(p, "target-1"), false);
+  assert.equal(C.crewCanHitTarget(p, "target-2"), true);
+});
