@@ -1312,7 +1312,7 @@
       stateTime: 0,
       time: 0,
       frame: 0,
-      feel: window.BCMCrewCore.motion.state() : { sinceGround: 0, buffered: 0, rising: false, cut: false },
+      feel: window.BCMCrewCore.motion.state(),
       attack: null,
       hitbox: null,
       dodgeRemaining: 0,
