@@ -777,7 +777,7 @@
       {
         y: 0, vy: 0, angle: 0, radial: 0, grounded: false,
         parkour: window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : null,
-        turnVelocity: 0, lastInput: null,
+        lastInput: null,
         currentCell: null, liftRide: null, hazard: 0, slide: 0, finished: false,
         doorCooldown: 0, collected: 0, fallStartY: null,
         maxFallSpeed: 0, birdHitCooldown: 0, visualFacing: 1, visualAngle: 0,
@@ -787,7 +787,7 @@
       {
         y: 0, vy: 0, angle: 0, radial: 0, grounded: false,
         parkour: window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : null,
-        turnVelocity: 0, lastInput: null,
+        lastInput: null,
         currentCell: null, liftRide: null, hazard: 0, slide: 0, finished: false,
         doorCooldown: 0, collected: 0, fallStartY: null,
         maxFallSpeed: 0, birdHitCooldown: 0, visualFacing: 1, visualAngle: 0,
@@ -1688,7 +1688,7 @@
       p.y = startY;
       p.vy = 0;
       p.parkour = window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : null;
-      p.turnVelocity = 0;
+      if (p.parkour) p.parkour.horizontalVelocity = 0;
       p.lastInput = null;
       p.angle = topSector * sectorWidth() + angleOffset;
       p.radial = playerWallRadius;
@@ -2018,7 +2018,7 @@
         p.vy = 0;
         p.grounded = true;
         p.parkour = window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : p.parkour;
-        p.turnVelocity = 0;
+        if (p.parkour) p.parkour.horizontalVelocity = 0;
 
         p.fallStartY = null;
         p.currentCell = destination;
@@ -2084,7 +2084,7 @@
       }
 
       if (motion && p.parkour) {
-        p.turnVelocity = motion.horizontal(p.turnVelocity || 0, turn, dt, p.grounded, {
+        p.parkour.horizontalVelocity = motion.horizontal(p.parkour.horizontalVelocity || 0, turn, dt, p.grounded, {
           run: turnSpeed,
           accelGround: 60,
           decelGround: 75,
@@ -2094,11 +2094,11 @@
         if (p.grounded) p.vy = 0;
         else p.vy = motion.fall(p.parkour, p.vy, !!c.jump, gravity, dt, { fallMax: 23 });
       } else {
-        p.turnVelocity = turn * turnSpeed;
+        p.parkour.horizontalVelocity = turn * turnSpeed;
         p.vy -= gravity * dt;
       }
 
-      p.angle += p.turnVelocity * dt;
+      p.angle += (p.parkour?.horizontalVelocity || 0) * dt;
       p.vy += verticalInput * trimPower * dt;
       if (!p.grounded && p.vy < 0) {
         p.maxFallSpeed = Math.max(p.maxFallSpeed, -p.vy);
