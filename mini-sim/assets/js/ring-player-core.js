@@ -66,6 +66,8 @@
     return {
       x: Number(opts.x) || 2,
       y: Number(opts.y) || 0,
+      groundY: Number(opts.y) || 0,
+      supportSurface: { x0: -Infinity, x1: Infinity, y: Number(opts.y) || 0 },
       vx: 0,
       vy: 0,
       grounded: true,
@@ -245,8 +247,10 @@
     });
   }
 
-  function landPlayer(player, y) {
-    player.y = y;
+  function landPlayer(player, surface) {
+    player.groundY = Number(surface.y) || 0;
+    player.supportSurface = surface;
+    player.y = player.groundY;
     player.vy = 0;
     player.grounded = true;
     player.landingRemaining = MOVE.landingRecovery;
@@ -269,7 +273,7 @@
       if (previousY >= y && nextY <= y && (!landing || y > landing.y)) landing = surface;
     });
     if (!landing) return false;
-    landPlayer(player, Number(landing.y));
+    landPlayer(player, landing);
     return true;
   }
 
@@ -348,9 +352,6 @@
     }
 
     const feel = root.BCMRingFeel;
-    if (intent.jumpEdge && !intent.jump && !intent.jumpHeld) {
-      intent.jumpHeld = false;
-    }
     const jumpHeld = !!intent.jump;
     const jumpEdge = !!intent.jumpEdge;
     const movementScale = player.attack ? player.attack.spec.moveScale : 1;
@@ -369,6 +370,13 @@
     const previousX = player.x;
     const previousY = player.y;
     player.x += player.vx * delta;
+    if (player.grounded && player.supportSurface) {
+      const support = player.supportSurface;
+      if (player.x < Number(support.x0) || player.x > Number(support.x1)) {
+        player.grounded = false;
+        player.events.push({ type: "ledge" });
+      }
+    }
 
     let jumped = false;
     if (feel && feel.jumpNow) {
@@ -407,7 +415,7 @@
       const nextY = player.y + player.vy * delta;
       if (!resolveLanding(player, previousY, nextY, env)) player.y = nextY;
     } else {
-      player.y = Number(env.floorY) || 0;
+      player.y = player.groundY;
       player.vy = 0;
     }
 
