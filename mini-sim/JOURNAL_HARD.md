@@ -76,7 +76,11 @@
 - **Что нужно:** формат рисунка, проигрыватель, проба-«решатель» (как решатель SupaFlex доказывает комнаты).
 - **Риски:** боссы станут предсказуемыми — нужен случайный выбор из 2–3 рисунков фазы.
 - **Первый шаг:** записать нынешние 6 форм данными без смены поведения; тест сверяет тайминги.
-- **Статус:** `HARD`.
+- **Результат 4 декабря 2026:** первый этап выполнен на `main`. Шесть форм и 32 состояния описаны в неизменяемой таблице `PATTERNS`; длительности, политика seeded jitter, роль фазы, вид телеграфа/опасности и реплика теперь читаются runtime из данных. Начальный вход отдельно помечен `entryJitter: false`, повторные циклы сохраняют прежний jitter. Все 40 прежних переходов были перенесены на lookup данных без изменения правил атак.
+- **Проверка:** pre-fix regression поймал отсутствие таблицы: `boss patterns are still scattered through six branches; no declarative PATTERNS table` (run [47342865324](https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/47342865324)); после правки Mini-Sim regression 561/561 PASS на `00792fe` (run [47344178370](https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/47344178370)); Tower source-contract PASS (run [47344178169](https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/47344178169)); package build + single-level artifact PASS (run [47343623792](https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/47343623792)).
+- **Коммиты:** runtime `c33043c`; cache key `7a82bd5`; focused tests `00792fe`. Общая версия Mini-Sim осталась `0.16.96`; у `bcm-ring-boss-moves` отдельный cache suffix `-ring-patterns-1`.
+- **Остаток:** сами переходы между фазами пока остаются процедурными; следующий этап — формализовать переходный граф и окна действий без изменения боевого баланса. Нет USER-CONFIRMED или отдельной ручной приёмки Ring на устройстве.
+- **Статус:** `DESIGN` — первый технический этап завершён; полный HARD-004 не закрыт.
 
 ---
 
