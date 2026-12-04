@@ -3,40 +3,37 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
-const feelPath = new URL("../mini-sim/assets/js/ring-feel.js", import.meta.url);
-const corePath = new URL("../mini-sim/assets/js/ring-player-core.js", import.meta.url);
+const corePath = new URL("../mini-sim/assets/js/crew-core.js", import.meta.url);
 const labHtmlPath = new URL("../mini-sim/ring-player-lab.html", import.meta.url);
 
 function loadCore() {
-  const box = { window: {}, module: { exports: {} } };
+  const box = { window: {}, console, Promise, Map, Set, Math, Number, String, Array, Object };
   vm.createContext(box);
-  vm.runInContext(readFileSync(feelPath, "utf8"), box, { filename: "ring-feel.js" });
-  box.module = { exports: {} };
-  vm.runInContext(readFileSync(corePath, "utf8"), box, { filename: "ring-player-core.js" });
-  return box.module.exports;
+  vm.runInContext(readFileSync(corePath, "utf8"), box, { filename: "crew-core.js" });
+  return box.window.BCMCrewCore;
 }
 
 const DT = 1 / 60;
 const floor = { floorY: 0 };
 const frames = (core, player, count, input) => {
-  for (let i = 0; i < count; i += 1) core.stepPlayer(player, typeof input === "function" ? input(i) : (input || {}), DT, floor);
+  for (let i = 0; i < count; i += 1) core.stepCrewPlayer(player, typeof input === "function" ? input(i) : (input || {}), DT, floor);
 };
 
 test("player acceleration and braking are measured and not instantaneous", () => {
   const C = loadCore();
-  const p = C.createPlayer();
-  C.stepPlayer(p, { moveX: 1 }, DT, floor);
+  const p = C.createCrewPlayer();
+  C.stepCrewPlayer(p, { moveX: 1 }, DT, floor);
   assert.ok(p.vx > 0 && p.vx < 3.6, "the first movement frame should be a short acceleration, not full speed");
   frames(C, p, 30, { moveX: 1 });
   assert.ok(p.vx > 7.0, "the pilot should reach running speed within half a second");
-  C.stepPlayer(p, {}, DT, floor);
+  C.stepCrewPlayer(p, {}, DT, floor);
   assert.ok(p.vx > 0 && p.vx < 7.2, "letting go should brake over time rather than stop dead");
 });
 
 test("jump starts with rise state and uses the shared Ring feel contract", () => {
   const C = loadCore();
-  const p = C.createPlayer();
-  C.stepPlayer(p, { jumpEdge: true, jump: true }, DT, floor);
+  const p = C.createCrewPlayer();
+  C.stepCrewPlayer(p, { jumpEdge: true, jump: true }, DT, floor);
   assert.equal(p.grounded, false);
   assert.ok(p.y > 0);
   assert.ok(p.vy > 0);
@@ -45,19 +42,19 @@ test("jump starts with rise state and uses the shared Ring feel contract", () =>
 
 test("melee combo has three separate stages and a real input window", () => {
   const C = loadCore();
-  const p = C.createPlayer();
-  C.stepPlayer(p, { meleeEdge: true }, DT, floor);
+  const p = C.createCrewPlayer();
+  C.stepCrewPlayer(p, { meleeEdge: true }, DT, floor);
   assert.equal(p.attack.kind, "combo");
   assert.equal(p.attack.stage, 1);
   frames(C, p, 10, {});
-  C.stepPlayer(p, { meleeEdge: true }, DT, floor);
+  C.stepCrewPlayer(p, { meleeEdge: true }, DT, floor);
   assert.equal(p.attack.queued, true, "the second press inside the window should queue the next strike");
   frames(C, p, 13, {});
   assert.equal(p.attack.stage, 2, "stage two should begin after stage one's recovery");
   frames(C, p, 7, {});
   assert.equal(p.hitbox.stage, 2, "stage two must expose its own active hitbox");
   frames(C, p, 3, {});
-  C.stepPlayer(p, { meleeEdge: true }, DT, floor);
+  C.stepCrewPlayer(p, { meleeEdge: true }, DT, floor);
   assert.equal(p.attack.queued, true);
   frames(C, p, 27, {});
   assert.equal(p.attack.stage, 3, "stage three should finish the combo");
@@ -66,55 +63,55 @@ test("melee combo has three separate stages and a real input window", () => {
 
 test("a single swing can hit a training target only once and applies hitstop", () => {
   const C = loadCore();
-  const p = C.createPlayer();
-  C.stepPlayer(p, { meleeEdge: true }, DT, floor);
+  const p = C.createCrewPlayer();
+  C.stepCrewPlayer(p, { meleeEdge: true }, DT, floor);
   frames(C, p, 5, {});
   assert.ok(p.hitbox, "the first strike should enter its active frames");
-  assert.equal(C.reportMeleeHit(p, "dummy-a"), true);
-  assert.equal(C.reportMeleeHit(p, "dummy-a"), false);
+  assert.equal(C.crewReportMeleeHit(p, "dummy-a"), true);
+  assert.equal(C.crewReportMeleeHit(p, "dummy-a"), false);
   assert.ok(p.hitstopRemaining > 0);
   const before = p.x;
-  C.stepPlayer(p, { moveX: 1 }, DT, floor);
+  C.stepCrewPlayer(p, { moveX: 1 }, DT, floor);
   assert.equal(p.x, before, "hitstop freezes the next simulation step");
 });
 
 test("running, aerial and descending attacks select different moves", () => {
   const C = loadCore();
-  const runner = C.createPlayer();
+  const runner = C.createCrewPlayer();
   frames(C, runner, 34, { moveX: 1 });
   assert.ok(Math.abs(runner.vx) > 4.35);
-  C.stepPlayer(runner, { moveX: 1, meleeEdge: true }, DT, floor);
+  C.stepCrewPlayer(runner, { moveX: 1, meleeEdge: true }, DT, floor);
   assert.equal(runner.attack.kind, "runup");
 
-  const jumper = C.createPlayer({ y: 1.2 });
+  const jumper = C.createCrewPlayer({ y: 1.2 });
   jumper.grounded = false;
   jumper.vy = 2.4;
-  C.stepPlayer(jumper, { meleeEdge: true }, DT, floor);
+  C.stepCrewPlayer(jumper, { meleeEdge: true }, DT, floor);
   assert.equal(jumper.attack.kind, "air");
 
-  const falling = C.createPlayer({ y: 1.2 });
+  const falling = C.createCrewPlayer({ y: 1.2 });
   falling.grounded = false;
   falling.vy = -2.4;
-  C.stepPlayer(falling, { moveY: 1, meleeEdge: true }, DT, floor);
+  C.stepCrewPlayer(falling, { moveY: 1, meleeEdge: true }, DT, floor);
   assert.equal(falling.attack.kind, "downward");
 });
 
 test("weapon profiles have different cadence, magazine, pellet count and recoil", () => {
   const C = loadCore();
-  const p = C.createPlayer();
-  C.stepPlayer(p, { fire: true }, DT, floor);
+  const p = C.createCrewPlayer();
+  C.stepCrewPlayer(p, { fire: true }, DT, floor);
   assert.equal(C.weaponState(p).ammo, 11);
   assert.equal(p.projectiles.length, 1);
   frames(C, p, 15, { fire: true });
   assert.ok(C.weaponState(p).shots >= 2, "held pulse fire should respect cadence and repeat");
   assert.equal(C.weaponState(p).ammo, 10);
 
-  C.stepPlayer(p, { switchWeaponEdge: true, fire: true }, DT, floor);
+  C.stepCrewPlayer(p, { switchWeaponEdge: true, fire: true }, DT, floor);
   assert.equal(C.weaponProfile(p).id, "scatter");
   assert.equal(C.weaponState(p).ammo, 5);
   assert.equal(p.projectiles.filter((shot) => shot.weapon === "scatter").length, 3);
 
-  C.stepPlayer(p, { switchWeaponEdge: true, fire: true }, DT, floor);
+  C.stepCrewPlayer(p, { switchWeaponEdge: true, fire: true }, DT, floor);
   assert.equal(C.weaponProfile(p).id, "rail");
   const rail = p.projectiles.find((shot) => shot.weapon === "rail");
   assert.ok(rail);
@@ -124,11 +121,11 @@ test("weapon profiles have different cadence, magazine, pellet count and recoil"
 
 test("empty magazine starts timed reload and transfers only available reserve", () => {
   const C = loadCore();
-  const p = C.createPlayer();
+  const p = C.createCrewPlayer();
   const state = C.weaponState(p);
   state.ammo = 0;
   state.reserve = 6;
-  C.stepPlayer(p, { fire: true }, DT, floor);
+  C.stepCrewPlayer(p, { fire: true }, DT, floor);
   assert.ok(state.reloadUntil > p.time);
   frames(C, p, 70, {});
   assert.equal(state.reloadUntil, 0);
@@ -138,8 +135,8 @@ test("empty magazine starts timed reload and transfers only available reserve", 
 
 test("dodge has a bounded evade window and player hits create hitstun/knockback", () => {
   const C = loadCore();
-  const p = C.createPlayer();
-  C.stepPlayer(p, { moveX: 1, dodgeEdge: true }, DT, floor);
+  const p = C.createCrewPlayer();
+  C.stepCrewPlayer(p, { moveX: 1, dodgeEdge: true }, DT, floor);
   assert.equal(p.state, "dodge");
   assert.ok(p.invulnerableRemaining > 0);
   assert.ok(p.dodgeCooldown > 0);
@@ -153,14 +150,14 @@ test("dodge has a bounded evade window and player hits create hitstun/knockback"
 test("the isolated lab exposes keyboard, gamepad, touch, target and numeric probes", () => {
   const html = readFileSync(labHtmlPath, "utf8");
   const lab = readFileSync(new URL("../mini-sim/assets/js/ring-player-lab.js", import.meta.url), "utf8");
-  assert.match(html, /ring-feel\.js/);
-  assert.match(html, /ring-player-core\.js/);
+  assert.match(html, /assets\/js\/crew-core\.js/);
+  assert.doesNotMatch(html, /ring-player-core\.js/);
   assert.match(html, /ring-player-lab\.js/);
   assert.match(html, /data-action="melee"/);
   assert.match(html, /data-action="fire"/);
-  assert.match(lab, /getGamepads/);
-  assert.match(lab, /reportMeleeHit/);
-  assert.match(lab, /reportProjectileHit/);
+  assert.match(lab, /playerControls\.gamepad/);
+  assert.match(lab, /crewReportMeleeHit/);
+  assert.match(lab, /crewReportProjectileHit/);
   assert.match(lab, /data-player-state/);
   assert.match(lab, /data-combat-probe/);
 });
@@ -169,16 +166,16 @@ test("the isolated lab exposes keyboard, gamepad, touch, target and numeric prob
 test("the training platform is solid, and leaving its edge preserves a short coyote window", () => {
   const C = loadCore();
   const platform = { x0: 10, x1: 12, y: 1.25 };
-  const p = C.createPlayer({ x: 11, y: 1.25 });
+  const p = C.createCrewPlayer({ x: 11, y: 1.25 });
   p.grounded = true;
   p.groundY = 1.25;
   p.supportSurface = platform;
-  C.stepPlayer(p, { moveX: 1 }, DT, { floorY: 0, platforms: [platform] });
+  C.stepCrewPlayer(p, { moveX: 1 }, DT, { floorY: 0, platforms: [platform] });
   assert.equal(p.grounded, true);
   frames(C, p, 13, { moveX: 1 });
   assert.equal(p.grounded, false, "the player should fall after leaving the platform edge");
   const edgeX = p.x;
-  C.stepPlayer(p, { jumpEdge: true, jump: true, moveX: 1 }, DT, { floorY: 0, platforms: [platform] });
+  C.stepCrewPlayer(p, { jumpEdge: true, jump: true, moveX: 1 }, DT, { floorY: 0, platforms: [platform] });
   assert.ok(p.vy > 0, "a jump pressed just after the edge should use coyote time");
   assert.ok(p.x > edgeX);
 });
@@ -186,11 +183,11 @@ test("the training platform is solid, and leaving its edge preserves a short coy
 test("a falling player lands on the platform top instead of passing through it", () => {
   const C = loadCore();
   const platform = { x0: 10, x1: 12, y: 1.25 };
-  const p = C.createPlayer({ x: 11, y: 2.1 });
+  const p = C.createCrewPlayer({ x: 11, y: 2.1 });
   p.grounded = false;
   p.vy = -2;
   for (let i = 0; i < 50 && !p.grounded; i += 1) {
-    C.stepPlayer(p, {}, DT, { floorY: 0, platforms: [platform] });
+    C.stepCrewPlayer(p, {}, DT, { floorY: 0, platforms: [platform] });
   }
   assert.equal(p.grounded, true);
   assert.equal(p.y, 1.25);
