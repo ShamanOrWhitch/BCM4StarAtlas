@@ -130,3 +130,35 @@ test("the Ring plays the forms through the moves module and draws their tells an
   assert.match(read("mini-sim/bcm-mini-sim.php"), /'bcm-ring-boss-moves'[\s\S]{0,120}ring-boss-moves\.js/);
   assert.match(read("tools/minisim-qa/standalone-shell.html"), /ring-boss-moves\.js/);
 });
+
+
+// HARD-004 contract: the six boss state machines must take phase timing and player-facing intent from data.
+// The runtime metadata is deliberately sampled on the real state transitions, not tested as a disconnected table.
+test("HARD-004: all six boss patterns expose the state timing and intent consumed by runtime", () => {
+  const moves = api();
+  assert.ok(moves.PATTERNS, "boss patterns are still scattered through six branches; no declarative PATTERNS table");
+  for (let phase = 1; phase <= 6; phase += 1) {
+    const form = FORMS[phase - 1];
+    const pattern = moves.PATTERNS[form];
+    assert.ok(pattern, `${form} has no declarative pattern`);
+    assert.ok(pattern.states && typeof pattern.states === "object", `${form} has no state definitions`);
+    assert.ok(pattern.entry && pattern.states[pattern.entry], `${form} has no declared entry state`);
+    for (const [name, spec] of Object.entries(pattern.states)) {
+      assert.ok(Number.isFinite(spec.duration) && spec.duration > 0, `${form}.${name} has no positive duration`);
+      assert.ok(["move", "telegraph", "attack", "recovery", "vulnerable", "guarded", "idle"].includes(spec.role), `${form}.${name} has no valid role`);
+      assert.equal(typeof spec.cue, "string", `${form}.${name} has no cue string`);
+      if (spec.role === "telegraph") assert.ok(typeof spec.tell === "string" && spec.tell, `${form}.${name} has no tell metadata`);
+      if (spec.role === "attack") assert.ok(typeof spec.hazard === "string" && spec.hazard, `${form}.${name} has no hazard metadata`);
+    }
+    const { frames } = play(moves, phase, 30);
+    for (const frame of frames) {
+      const spec = pattern.states[frame.state];
+      assert.ok(spec, `${form} entered undeclared state ${frame.state}`);
+      assert.equal(frame.stateRole, spec.role, `${form}.${frame.state} role is not read from data`);
+      assert.equal(frame.cue, spec.cue || "", `${form}.${frame.state} cue is not read from data`);
+      const ratio = frame.stateDuration / spec.duration;
+      if (spec.jitter) assert.ok(ratio >= 0.92 && ratio <= 1.08, `${form}.${frame.state} duration left its seeded jitter range: ${ratio}`);
+      else assert.ok(Math.abs(ratio - 1) < 1e-9, `${form}.${frame.state} duration is not sourced from data: ${ratio}`);
+    }
+  }
+});
