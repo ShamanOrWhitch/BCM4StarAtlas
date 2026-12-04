@@ -2715,6 +2715,9 @@
             speed,
             grounded: player.grounded,
             vy: player.vy,
+            combatState: player.combat ? player.combat.state : "idle",
+            combatKind: player.combat && player.combat.attack ? player.combat.attack.kind : null,
+            combatStage: player.combat && player.combat.attack ? player.combat.attack.stage : 0,
             crew: crewSelection[player.index],
             index: player.index
           }, dt, {
@@ -2751,7 +2754,6 @@
           x: Number(spawn.x) || 0, y: Number(spawn.y) || 0, z: 0,
           localX: 0, jumpHeight: 0, vy: 0, grounded: true, supportPlatform: null,
           facing: 1, lastActionAt: 0,
-          feel: window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : null,
           combat: window.BCMCrewCore?.createCrewPlayer ? window.BCMCrewCore.createCrewPlayer({ x: spawn.x, y: spawn.y }) : null,
 
           hp: 5, maxHp: 5,
@@ -4638,7 +4640,7 @@
           }
           // Coyote time and a buffered press (ring-feel.js): a jump a moment after the floor ends, or pressed just
           // before landing, still jumps. Not in a flight panel (its own Balloon physics) and not from a hang (crew-core).
-          const feel = Feel ? (player.feel || (player.feel = Feel.state())) : null;
+          const feel = Feel && player.combat ? player.combat.feel : null;
           const jumpPressed = feel && !flightPanel && !player.hang
             ? Feel.jumpNow(feel, playerInput.jumpEdge, player.grounded, motionDt)
             : playerInput.jumpEdge && player.grounded;
