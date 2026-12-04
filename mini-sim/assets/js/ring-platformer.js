@@ -4459,27 +4459,32 @@
         if (worldState.chase) { updateRunnerChase(dt, now); return; }
         for (const player of players) {
           const input = getInput(player);
-          const moveX = input.moveX;
+          const combatFrozen = Number(player.combatHitstop) > 0;
+          const motionDt = combatFrozen ? 0 : dt;
+          const playerInput = combatFrozen
+            ? { ...input, moveX: 0, moveY: 0, jump: false, jumpEdge: false, fire: false, activate: false, floor: false, dash: false, meleeEdge: false }
+            : input;
+          const moveX = playerInput.moveX;
           const direction = Math.sign(moveX);
-          if (direction) { player.facing = direction; player.moves += dt; }
-          if (input.fire) firePlayerWeapon(player, now);
-          if (input.activate) triggerAction(player.index, "activate");
-          if (input.floor) triggerAction(player.index, "floor");
-          if (input.dash) triggerAction(player.index, "dash");
-          const dashing = now < player.dashUntil, previousX = player.worldX;
+          if (direction) { player.facing = direction; player.moves += motionDt; }
+          if (playerInput.fire) firePlayerWeapon(player, now);
+          if (playerInput.activate) triggerAction(player.index, "activate");
+          if (playerInput.floor) triggerAction(player.index, "floor");
+          if (playerInput.dash) triggerAction(player.index, "dash");
+          const dashing = !combatFrozen && now < player.dashUntil, previousX = player.worldX;
           // Run-up and stop (ring-feel.js, owner 04.12.2026 "что по движениям … PoP classic намного лучше"): the pilot
           // speeds up and slows down over a few frames and keeps its run in the air, so a running jump goes further.
           const Feel = window.BCMCrewCore && window.BCMCrewCore.motion;
-          if (dashing) { player.worldX += player.facing * 12.5 * dt; player.vx = player.facing * 7.2; }
-          else if (Feel) { player.vx = Feel.horizontal(player.vx, moveX, dt, player.grounded || !!player.hang); player.worldX += player.vx * dt; }
-          else player.worldX += moveX * 7.2 * dt;
+          if (dashing) { player.worldX += player.facing * 12.5 * motionDt; player.vx = player.facing * 7.2; }
+          else if (Feel) { player.vx = Feel.horizontal(player.vx, moveX, motionDt, player.grounded || !!player.hang); player.worldX += player.vx * motionDt; }
+          else player.worldX += moveX * 7.2 * motionDt;
           const path = worldState.cellPath;
           const playerNode = player.ringCurrent || path?.current;
           const playerInLarge = playerNode ? !!playerNode.large : worldState.inLargeCell;
           const flightPanel = !!(path && path.flight && !playerInLarge && playerNode === path.panelNode);
           // In a flight panel the air speed is the panel's (Balloon pace): 0..airSpeed.
           if (flightPanel && !dashing && !player.grounded) {
-            const reach = path.flight.F.airSpeed * dt;
+            const reach = path.flight.F.airSpeed * motionDt;
             player.worldX = previousX + Math.max(-reach, Math.min(reach, player.worldX - previousX));
           }
           player.flightPanel = flightPanel;
@@ -4598,7 +4603,7 @@
           // still clears a one-tile (1 m) barrel — 8.2 m/s rises 1.25 m (normal 1.84 m; 5.7 rose 0.60 m).
           else if (highGravity) { gravity = 27.0; jumpVelocity = 8.2; }
           if (flightPanel) gravity = path.flight.F.gravity;
-          const hangJump = input.jumpEdge;
+          const hangJump = playerInput.jumpEdge;
           if (flightPanel && player.index === 0) updateFlightPanel(path, now);
           // Traps of the panel: plates crumble after a touch, timed spikes rise and sink.
           if (path && !playerInLarge) {
@@ -4635,16 +4640,16 @@
               if (t.group) t.group.position.y = t.active ? 0 : -0.5;
             });
           }
-          if (lowGravity && input.moveY && !flightPanel) {
+          if (lowGravity && playerInput.moveY && !flightPanel) {
             // Positive moveY is down in the shared control convention; Ring world Y is up.
-            player.vy = Math.max(-4.8, Math.min(4.8, player.vy - input.moveY * 10.5 * dt));
+            player.vy = Math.max(-4.8, Math.min(4.8, player.vy - playerInput.moveY * 10.5 * motionDt));
           }
           // Coyote time and a buffered press (ring-feel.js): a jump a moment after the floor ends, or pressed just
           // before landing, still jumps. Not in a flight panel (its own Balloon physics) and not from a hang (crew-core).
           const feel = Feel ? (player.feel || (player.feel = Feel.state())) : null;
           const jumpPressed = feel && !flightPanel && !player.hang
-            ? Feel.jumpNow(feel, input.jumpEdge, player.grounded, dt)
-            : input.jumpEdge && player.grounded;
+            ? Feel.jumpNow(feel, playerInput.jumpEdge, player.grounded, dt)
+            : playerInput.jumpEdge && player.grounded;
           // Owner 24.11.2026: the jet is held — it thrusts while the jump is down and burns fuel
           // (and breath) per second; no fixed number of hops. A grounded tap still jumps.
           if (jumpPressed && !flightPanel) {
@@ -4652,14 +4657,14 @@
             player.grounded = false;
             player.supportPlatform = null;
             player.slamActive = false;
-          } else if (input.jump && lowGravity && player.jetFuel > 0 && player.breathReserve > 0) {
+          } else if (playerInput.jump && lowGravity && player.jetFuel > 0 && player.breathReserve > 0) {
             const F = flightPanel ? path.flight.F : null;
             const thrust = F ? F.thrust : 13.0;
             const burn = F ? F.burn : 22;
             const maxRise = F ? F.maxRise : 6.2;
-            player.vy = Math.min(maxRise, player.vy + thrust * dt);
-            player.jetFuel = Math.max(0, player.jetFuel - burn * dt);
-            player.breathReserve = Math.max(0, player.breathReserve - burn * 0.5 * dt);
+            player.vy = Math.min(maxRise, player.vy + thrust * motionDt);
+            player.jetFuel = Math.max(0, player.jetFuel - burn * motionDt);
+            player.breathReserve = Math.max(0, player.breathReserve - burn * 0.5 * motionDt);
             player.grounded = false;
             player.supportPlatform = null;
             player.jetFlameRemaining = 0.08;
@@ -4669,7 +4674,7 @@
             player.supportPlatform = null;
           }
           // Down while falling arms one downward strike; it resolves at the next landing.
-          if (!flightPanel && !player.grounded && player.vy < -0.35 && input.moveY > 0.55 &&
+          if (!flightPanel && !player.grounded && player.vy < -0.35 && playerInput.moveY > 0.55 &&
               !player.slamActive && now >= player.slamReadyAt) {
             player.slamActive = true;
             player.slamReadyAt = now + 900;
@@ -4677,12 +4682,12 @@
           }
           // Crew Core owns the variable-height jump, apex pause and fall cap;
           // Ring only supplies this cell's gravity and launch velocity.
-          if (feel && !lowGravity) player.vy = Feel.fall(feel, player.vy, !!input.jump, gravity, dt);
-          else player.vy -= gravity * dt;
+          if (feel && !lowGravity) player.vy = Feel.fall(feel, player.vy, !!playerInput.jump, gravity, dt);
+          else player.vy -= gravity * motionDt;
           // Below the floor line of a flight panel the abyss pulls harder: the fall reads at once.
-          if (flightPanel && player.worldY < 0) player.vy -= gravity * 2 * dt;
-          player.worldY += player.vy * dt;
-          if (player.qaTrack) { player.qaTrack.peak = Math.max(player.qaTrack.peak, player.worldY); player.qaTrack.frames += 1; if (player.vx > 0 && player.qaTrack.vx.length < 40) player.qaTrack.vx.push(+player.vx.toFixed(2)); if (player.qaTrack.ys.length < 40) player.qaTrack.ys.push([+player.worldY.toFixed(2), +player.vy.toFixed(2), +dt.toFixed(3), input.jump ? 1 : 0]); }
+          if (flightPanel && player.worldY < 0) player.vy -= gravity * 2 * motionDt;
+          player.worldY += player.vy * motionDt;
+          if (player.qaTrack) { player.qaTrack.peak = Math.max(player.qaTrack.peak, player.worldY); player.qaTrack.frames += 1; if (player.vx > 0 && player.qaTrack.vx.length < 40) player.qaTrack.vx.push(+player.vx.toFixed(2)); if (player.qaTrack.ys.length < 40) player.qaTrack.ys.push([+player.worldY.toFixed(2), +player.vy.toFixed(2), +dt.toFixed(3), playerInput.jump ? 1 : 0]); }
           if (bossFlight && player.worldY > flightBoss.moves.ceiling) {
             player.worldY = flightBoss.moves.ceiling; player.vy = Math.min(0, player.vy);
           }
@@ -4815,17 +4820,17 @@
             combat.grounded = player.grounded;
             combat.facing = player.facing;
             window.BCMCrewCore.crewStepCombat(combat, {
-              moveX: input.moveX,
-              moveY: input.moveY,
-              meleeEdge: input.meleeEdge
-            }, dt, {
+              moveX: playerInput.moveX,
+              moveY: playerInput.moveY,
+              meleeEdge: playerInput.meleeEdge
+            }, motionDt, {
               bodyScale: Math.max(0.5, Math.min(1.5,
                 Number(window.BCMCrewCore.crewSize?.(window.BCMCrewCore.readCrewProfile?.(crewSelection[player.index] || {})?.species || "")) || 1))
             });
             resolveCrewMeleeHitbox(player, now);
             player.combatHitstop = combat.hitstopRemaining;
           }
-          updatePlayerSprite(player, dt);
+          updatePlayerSprite(player, motionDt);
         }
         updateComicPops(dt);
         const bubblePath = worldState.cellPath;
@@ -4836,7 +4841,7 @@
           });
         });
         worldState.shockwaves = worldState.shockwaves.filter((wave) => {
-          wave.age += dt; wave.x += wave.direction * (Number(wave.speed) || 8.5) * dt; wave.mesh.position.x = wave.x;
+          wave.age += dt; wave.x += wave.direction * (Number(wave.speed) || 8.5) * motionDt; wave.mesh.position.x = wave.x;
           wave.mesh.scale.setScalar(0.72 + Math.min(0.45, wave.age * 0.22));
           const hitPlayer = players.find((player) => Math.abs(player.worldX - wave.x) < 1.0 && player.worldY < 1.15);
           if (hitPlayer) { damagePlayer(hitPlayer, now); wave.mesh.parent?.remove(wave.mesh); return false; }
