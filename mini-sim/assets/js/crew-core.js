@@ -1348,6 +1348,122 @@
     return player.weapons[profile.id];
   }
 
+
+  const CREW_BEAM_WEAPONS = Object.freeze({
+    pointer: Object.freeze({ label: "LASER", cooldown: (tier) => Math.max(115, 215 - tier * 18), damage: (tier) => 2 + Math.floor((tier - 1) / 3), color: 0x75eaff, range: 17, width: 0.065, reload: 1.4, magazine: 10, reserve: 999, recoil: 0.22, glowScale: 2.2 }),
+    pulse: Object.freeze({ label: "PULSE", cooldown: (tier) => Math.max(330, 630 - tier * 42), damage: (tier) => 4 + Math.floor((tier - 1) / 2), color: 0xffb960, range: 18, width: 0.095, reload: 1.4, magazine: 10, reserve: 999, recoil: 0.55, glowScale: 3.2 }),
+    spectrum: Object.freeze({ label: "SPECTRUM", cooldown: (tier) => Math.max(220, 420 - tier * 32), damage: (tier) => 3 + Math.floor(tier / 2), color: 0x75eaff, colorMode: "spectrum", range: 19, width: 0.08, reload: 1.4, magazine: 10, reserve: 999, recoil: 0.38, glowScale: 3.2 })
+  });
+
+  function crewBeamWeaponType(player) {
+    return Object.prototype.hasOwnProperty.call(CREW_BEAM_WEAPONS, player && player.beamWeaponType)
+      ? player.beamWeaponType : "pointer";
+  }
+
+  function crewBeamWeaponProfile(player) {
+    const type = crewBeamWeaponType(player);
+    const spec = CREW_BEAM_WEAPONS[type];
+    const tier = crewCombatClamp(Math.floor(Number(player && player.beamWeaponTier) || 1), 1, 5);
+    return {
+      id: type,
+      label: spec.label,
+      tier,
+      cooldown: spec.cooldown(tier),
+      damage: spec.damage(tier),
+      color: spec.color,
+      colorMode: spec.colorMode || "fixed",
+      range: spec.range,
+      width: spec.width,
+      reload: spec.reload,
+      magazine: spec.magazine,
+      reserve: spec.reserve,
+      recoil: spec.recoil,
+      glowScale: spec.glowScale
+    };
+  }
+
+  function crewBeamWeaponState(player) {
+    if (!player.beamWeaponState) {
+      const profile = crewBeamWeaponProfile(player);
+      player.beamWeaponState = {
+        ammo: profile.magazine,
+        reserve: profile.reserve,
+        reloadUntil: 0,
+        nextShotAt: 0,
+        shots: 0,
+        shotIndex: 0
+      };
+    }
+    return player.beamWeaponState;
+  }
+
+  function crewSetBeamWeapon(player, type, tier, refill) {
+    if (!player) return null;
+    player.beamWeaponType = Object.prototype.hasOwnProperty.call(CREW_BEAM_WEAPONS, type) ? type : "pointer";
+    player.beamWeaponTier = crewCombatClamp(Math.floor(Number(tier) || 1), 1, 5);
+    const profile = crewBeamWeaponProfile(player);
+    const state = crewBeamWeaponState(player);
+    if (refill !== false) {
+      state.ammo = profile.magazine;
+      state.reserve = profile.reserve;
+      state.reloadUntil = 0;
+    }
+    state.nextShotAt = 0;
+    return profile;
+  }
+
+  function crewStartBeamReload(player, manual) {
+    const profile = crewBeamWeaponProfile(player);
+    const state = crewBeamWeaponState(player);
+    if (state.reloadUntil > player.time || state.ammo >= profile.magazine || state.reserve <= 0) return false;
+    state.reloadUntil = player.time + profile.reload;
+    player.events.push({ type: "beam-reload-start", weapon: profile.id, manual: !!manual, duration: profile.reload });
+    return true;
+  }
+
+  function crewFinishBeamReload(player) {
+    const profile = crewBeamWeaponProfile(player);
+    const state = crewBeamWeaponState(player);
+    if (!state.reloadUntil || player.time < state.reloadUntil) return false;
+    const amount = Math.min(profile.magazine - state.ammo, state.reserve);
+    state.ammo += amount;
+    state.reserve -= amount;
+    state.reloadUntil = 0;
+    player.events.push({ type: "beam-reload-end", weapon: profile.id, loaded: amount });
+    return true;
+  }
+
+  function crewFireBeamWeapon(player, input) {
+    const profile = crewBeamWeaponProfile(player);
+    const state = crewBeamWeaponState(player);
+    if (!input.fire || state.reloadUntil > player.time || player.time < state.nextShotAt) return false;
+    if (state.ammo <= 0) {
+      crewStartBeamReload(player, false);
+      return false;
+    }
+    const shotIndex = state.shotIndex++;
+    state.ammo = Math.max(0, state.ammo - 1);
+    state.shots += 1;
+    state.nextShotAt = player.time + profile.cooldown / 1000;
+    player.recoil = Math.min(2.2, player.recoil + profile.recoil);
+    player.vx = crewCombatClamp(player.vx - player.facing * profile.recoil * 0.055, -12, 12);
+    player.events.push({
+      type: "beam-fired",
+      weapon: profile.id,
+      tier: profile.tier,
+      shotIndex,
+      damage: profile.damage,
+      color: profile.color,
+      colorMode: profile.colorMode,
+      range: profile.range,
+      width: profile.width,
+      glowScale: profile.glowScale,
+      recoil: profile.recoil
+    });
+    if (state.ammo === 0) crewStartBeamReload(player, false);
+    return true;
+  }
+
   function createCrewPlayer(options) {
     const opts = options || {};
     const weapons = {};
@@ -1391,7 +1507,10 @@
       projectiles: [],
       nextProjectileId: 1,
       events: [],
-      aimY: 0
+      aimY: 0,
+      beamWeaponType: "pointer",
+      beamWeaponTier: 1,
+      beamWeaponState: null
     };
   }
 
@@ -1526,6 +1645,9 @@
     player.landingRemaining = Math.max(0, player.landingRemaining - delta);
     player.recoil = Math.max(0, player.recoil - delta * 5.5);
     finishReload(player, player.time);
+    crewFinishBeamReload(player);
+    if (intent.reloadEdge) crewStartBeamReload(player, true);
+    if (intent.fire) crewFireBeamWeapon(player, intent);
 
     if (intent.moveX) player.facing = Math.sign(intent.moveX);
     player.aimY = crewCombatClamp(intent.moveY, -1, 1);
@@ -1539,6 +1661,10 @@
     advanceAttack(player, delta);
     updateCrewMeleeHitbox(player, opts);
     updateState(player, delta);
+    if (crewBeamWeaponState(player).reloadUntil > player.time) {
+      player.previousState = player.state;
+      player.state = "weapon-reload";
+    }
     return player;
   }
 
@@ -1860,7 +1986,11 @@
       weapon: profile.id,
       reloading: state.reloadUntil > player.time,
       projectiles: player.projectiles.length,
-      invulnerable: player.invulnerableRemaining > 0
+      invulnerable: player.invulnerableRemaining > 0,
+      beamWeapon: crewBeamWeaponProfile(player).id,
+      beamAmmo: crewBeamWeaponState(player).ammo,
+      beamReserve: crewBeamWeaponState(player).reserve,
+      beamReloading: crewBeamWeaponState(player).reloadUntil > player.time
     };
   }
 
@@ -1879,6 +2009,10 @@
     crewPlayerSnapshot: crewPlayerSnapshot,
     crewWeaponProfile: crewWeaponProfile,
     crewWeaponState: crewWeaponState,
+    crewBeamWeaponProfile: crewBeamWeaponProfile,
+    crewBeamWeaponState: crewBeamWeaponState,
+    crewSetBeamWeapon: crewSetBeamWeapon,
+    CREW_BEAM_WEAPONS: CREW_BEAM_WEAPONS,
     CREW_COMBAT_MOVE: MOVE,
     CREW_COMBAT_COMBO: COMBO,
     CREW_COMBAT_ATTACKS: ATTACKS,
