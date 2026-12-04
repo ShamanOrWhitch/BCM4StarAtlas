@@ -1436,7 +1436,7 @@
               path.panelNode = null;
               placeParty(enterRingCell(worldState, node, "left", qaPlayer), qaPlayer);
               qaPlayer.worldY = 0; qaPlayer.vy = 0; qaPlayer.grounded = true; qaPlayer.hp = qaPlayer.maxHp;
-              qaPlayer.invulnerableUntil = performance.now() + 60000;
+              if (qaPlayer.combat) qaPlayer.combat.invulnerableRemaining = 60;
               return { cells: nodes.length, astral: !!node.astral, mobs: node.mobs.length };
             },
             enterFlightCell() {
@@ -2753,9 +2753,8 @@
           facing: 1, lastActionAt: 0,
           feel: window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : null,
           combat: window.BCMCrewCore?.createCrewPlayer ? window.BCMCrewCore.createCrewPlayer({ x: spawn.x, y: spawn.y }) : null,
-          actionReadyAt: 0, dashReadyAt: 0, dashUntil: 0,
 
-          hp: 5, maxHp: 5, invulnerableUntil: 0,
+          hp: 5, maxHp: 5,
           jetFuel: 100, breathReserve: 100, jetFlameRemaining: 0, jetFlamePhase: 0,
           checkpointX: Number(spawn.x) || -45,
           image: crewImages[index] || null, tint: playerColors[index], moves: 0,
@@ -3369,12 +3368,6 @@
           }
           return activateBossWeakpoint(player);
         }
-        if (action === "dash" && now >= player.dashReadyAt) {
-          player.dashUntil = now + 210;
-          player.dashReadyAt = now + 850;
-          player.invulnerableUntil = Math.max(player.invulnerableUntil, now + 210);
-          return true;
-        }
         return false;
       }
 
@@ -3433,9 +3426,16 @@
       }
 
       function damagePlayer(player, now) {
-        if (now < player.invulnerableUntil) return;
+        const combat = player && player.combat;
+        if (combat && combat.invulnerableRemaining > 0) return false;
+        const knockback = player.facing * -3.6;
+        if (combat && window.BCMCrewCore?.crewReceiveHit) {
+          if (!window.BCMCrewCore.crewReceiveHit(combat, knockback, 2.2, 1.0)) return false;
+          player.vx = combat.vx;
+          player.vy = combat.vy;
+          player.grounded = false;
+        }
         player.hp -= 1;
-        player.invulnerableUntil = now + 1000;
         if (player.hp <= 0) {
           player.hp = player.maxHp;
           player.worldX = player.checkpointX;
@@ -3450,12 +3450,14 @@
           player.vy = 0;
           player.grounded = true;
           player.supportPlatform = null;
-
-          player.invulnerableUntil = now + 1500;
+          if (combat && window.BCMCrewCore?.crewRespawnPlayer) {
+            window.BCMCrewCore.crewRespawnPlayer(combat, player.worldX, 0, 1.5);
+          }
           updateHud(player.name + " · ВОЗВРАТ НА КОНТРОЛЬНУЮ ТОЧКУ");
         } else {
           updateHud(player.name + " · ПОВРЕЖДЕНИЕ " + player.hp + " HP");
         }
+        return true;
       }
 
       // Puddles are low green ovals that fade as they dry; a shell is a hot orange ball.
@@ -4444,8 +4446,10 @@
         for (const player of players) {
           const input = getInput(player);
           const combatFrozen = Number(player.combatHitstop) > 0;
+          const combatStunned = !!(player.combat && player.combat.hitstunRemaining > 0);
+          const combatDodge = !!(player.combat && player.combat.dodgeRemaining > 0);
           const motionDt = combatFrozen ? 0 : dt;
-          const playerInput = combatFrozen
+          const playerInput = combatFrozen || combatStunned || combatDodge
             ? { ...input, moveX: 0, moveY: 0, jump: false, jumpEdge: false, fire: false, reloadEdge: false, activate: false, floor: false, dash: false, meleeEdge: false }
             : input;
           const moveX = playerInput.moveX;
@@ -4455,12 +4459,15 @@
           if (direction) { player.facing = direction; player.moves += motionDt; }
           if (playerInput.activate) triggerAction(player.index, "activate");
           if (playerInput.floor) triggerAction(player.index, "floor");
-          if (playerInput.dash) triggerAction(player.index, "dash");
-          const dashing = !combatFrozen && now < player.dashUntil, previousX = player.worldX;
+          const dashing = !combatFrozen && !!(player.combat && player.combat.dodgeRemaining > 0), previousX = player.worldX;
           // Run-up and stop (ring-feel.js, owner 04.12.2026 "что по движениям … PoP classic намного лучше"): the pilot
           // speeds up and slows down over a few frames and keeps its run in the air, so a running jump goes further.
           const Feel = window.BCMCrewCore && window.BCMCrewCore.motion;
-          if (dashing) { player.worldX += player.facing * 12.5 * motionDt; player.vx = player.facing * 7.2; }
+          if (dashing) {
+            const dashSpeed = Number(window.BCMCrewCore?.CREW_COMBAT_MOVE?.dodgeSpeed) || 11.5;
+            player.vx = player.facing * dashSpeed;
+            player.worldX += player.vx * motionDt;
+          }
           else if (Feel) { player.vx = Feel.horizontal(player.vx, locomotionInputX, motionDt, player.grounded || !!player.hang); player.worldX += player.vx * motionDt; }
           else player.worldX += locomotionInputX * 7.2 * motionDt;
           const path = worldState.cellPath;
@@ -4758,7 +4765,7 @@
               if (Math.abs(player.worldX - gx) > (gate.width + 0.7) / 2) return;
               const gp = window.BCMRingPanels.flightGapAt(gate, t);
               if (player.worldY < gp.y0 || player.worldY + 1.7 > gp.y1) {
-                if (now >= player.invulnerableUntil) comicPop(window.BCMDialogue?.language === "en" ? "ZZAP!" : "ВЖЖ!", gx, player.worldY + 1.4);
+                if (!player.combat || player.combat.invulnerableRemaining <= 0) comicPop(window.BCMDialogue?.language === "en" ? "ZZAP!" : "ВЖЖ!", gx, player.worldY + 1.4);
                 damagePlayer(player, now);
                 player.worldX = gx - Math.sign(player.worldX - previousX || player.facing || 1) * ((gate.width + 0.7) / 2 + 0.15);
               }
@@ -4789,7 +4796,7 @@
             });
           }
           collectAt(player); collectHydrogenAt(player); collectRouteCrystal(player);
-          const blinking = now < player.invulnerableUntil && Math.floor(now / 90) % 2 === 0;
+          const blinking = !!(player.combat && player.combat.invulnerableRemaining > 0) && Math.floor(now / 90) % 2 === 0;
           if (player.sprite) player.sprite.visible = !blinking;
           if (player.combat && window.BCMCrewCore?.crewStepCombat) {
             const combat = player.combat;
@@ -4803,6 +4810,7 @@
               moveX: playerInput.moveX,
               moveY: flightPanel ? 0 : playerInput.moveY,
               meleeEdge: playerInput.meleeEdge,
+              dodgeEdge: playerInput.dash,
               fire: playerInput.fire,
               reloadEdge: playerInput.reloadEdge
             }, dt, {
@@ -4811,6 +4819,10 @@
             });
             if (combat.events.some((event) => event.type === "downward-start")) {
               player.vy = Math.min(player.vy, -13.0);
+            }
+            if (playerInput.dash && !combatFrozen) {
+              // Dash is an action edge for Crew Core, not a Ring-local timer.
+              combat.dodgeCooldown = Math.max(0, combat.dodgeCooldown);
             }
             // Crew Core owns weapon recoil; feed the resulting velocity back
             // into this level's world-space locomotion on the next frame.
