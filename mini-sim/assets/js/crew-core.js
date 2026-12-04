@@ -1471,6 +1471,69 @@
     }
   }
 
+
+  function updateCrewMeleeHitbox(player, options) {
+    player.hitbox = null;
+    player.attackMoveScale = player.attack ? player.attack.spec.moveScale : 1;
+    if (!player.attack) return null;
+    const attack = player.attack;
+    const activeStart = attack.spec.startup;
+    const activeEnd = activeStart + attack.spec.active;
+    if (attack.elapsed < activeStart || attack.elapsed >= activeEnd) return null;
+    const opts = options || {};
+    const scale = crewCombatClamp(opts.bodyScale === undefined ? 1 : opts.bodyScale, 0.5, 1.5);
+    const reach = attack.spec.reach * scale;
+    const height = attack.spec.height * scale;
+    const face = attack.facing;
+    const boxX = face > 0 ? player.x + 0.22 * scale : player.x - reach - 0.22 * scale;
+    player.hitbox = {
+      kind: attack.kind,
+      stage: attack.stage,
+      x: boxX,
+      y: player.y + attack.spec.y * scale,
+      w: reach + 0.22 * scale,
+      h: height,
+      damage: attack.spec.damage,
+      knockback: attack.spec.knockback
+    };
+    return player.hitbox;
+  }
+
+  // Combat-only tick for levels whose collision/locomotion is supplied by their
+  // own geometry. Crew Core still owns attack states, combo windows, hitboxes,
+  // recovery, hitstop and player combat state.
+  function crewStepCombat(player, input, dt, options) {
+    const intent = input || {};
+    const opts = options || {};
+    const delta = crewCombatClamp(dt, 0, 1 / 20);
+    player.events = [];
+    player.hitbox = null;
+    player.frame += 1;
+
+    if (player.hitstopRemaining > 0) {
+      player.hitstopRemaining = Math.max(0, player.hitstopRemaining - delta);
+      updateState(player, 0);
+      return player;
+    }
+
+    player.time += delta;
+    player.dodgeCooldown = Math.max(0, player.dodgeCooldown - delta);
+    player.dodgeRemaining = Math.max(0, player.dodgeRemaining - delta);
+    player.invulnerableRemaining = Math.max(0, player.invulnerableRemaining - delta);
+    player.hitstunRemaining = Math.max(0, player.hitstunRemaining - delta);
+    player.landingRemaining = Math.max(0, player.landingRemaining - delta);
+    player.recoil = Math.max(0, player.recoil - delta * 5.5);
+    finishReload(player, player.time);
+
+    if (intent.moveX) player.facing = Math.sign(intent.moveX);
+    player.aimY = crewCombatClamp(intent.moveY, -1, 1);
+    handleMeleeInput(player, intent);
+    advanceAttack(player, delta);
+    updateCrewMeleeHitbox(player, opts);
+    updateState(player, delta);
+    return player;
+  }
+
   function startReload(player, now, manual) {
     const profile = crewWeaponProfile(player);
     const state = crewWeaponState(player);
@@ -1718,26 +1781,7 @@
 
     handleMeleeInput(player, intent);
     advanceAttack(player, delta);
-
-    if (player.attack) {
-      const attack = player.attack;
-      const activeStart = attack.spec.startup;
-      const activeEnd = activeStart + attack.spec.active;
-      if (attack.elapsed >= activeStart && attack.elapsed < activeEnd) {
-        const face = attack.facing;
-        const boxX = face > 0 ? player.x + 0.22 : player.x - attack.spec.reach - 0.22;
-        player.hitbox = {
-          kind: attack.kind,
-          stage: attack.stage,
-          x: boxX,
-          y: player.y + attack.spec.y,
-          w: attack.spec.reach + 0.22,
-          h: attack.spec.height,
-          damage: attack.spec.damage,
-          knockback: attack.spec.knockback
-        };
-      }
-    }
+    updateCrewMeleeHitbox(player);
 
     fireWeapon(player, intent, player.time);
     updateProjectiles(player, delta);
@@ -1806,6 +1850,7 @@
     motion: CREW_MOTION_API,
     createCrewPlayer: createCrewPlayer,
     stepCrewPlayer: stepCrewPlayer,
+    crewStepCombat: crewStepCombat,
     crewReportMeleeHit: crewReportMeleeHit,
     crewReportProjectileHit: crewReportProjectileHit,
     crewReceiveHit: crewReceiveHit,
