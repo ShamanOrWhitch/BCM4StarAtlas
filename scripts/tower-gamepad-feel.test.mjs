@@ -26,7 +26,8 @@ test("Tower jump, fall and turning call the shared Crew Core parkour model", () 
   assert.match(tower, /if \(p\.grounded\) p\.vy = 0;\s*else p\.vy = motion\.fall/);
   assert.match(tower, /motion\.horizontal\(p\.turnVelocity/);
   assert.match(tower, /motion\.jumpNow\(p\.parkour, false, true, 0/, "buffered jumps must fire on landing");
-  assert.match(tower, /motion\.airJump\(motionState, p\.jumps, 2\)/, "the shared air-jump gate owns the extra jump");
+  assert.match(tower, /motion\.airJump\(motionState, 2\)/, "the shared air-jump gate owns the extra jump");
+  assert.doesNotMatch(tower, /p\.jumps|jumpStarted/, "Tower must not store a second air-jump counter");
   assert.match(tower, /motion\.land\(p\.parkour\)/, "landing resets shared parkour state");
   assert.doesNotMatch(tower, /function towerStickCurve/);
 });
