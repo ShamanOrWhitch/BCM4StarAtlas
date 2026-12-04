@@ -36,6 +36,9 @@ test("Ring beam rendering consumes Crew Core shot events and does not own cadenc
   assert.match(source, /crewStepCombat\(combat/);
   assert.match(source, /crewBeamWeaponState\(player\.combat\)/);
   assert.match(source, /crewSetBeamWeapon\(player\.combat/);
+  assert.match(source, /fire: playerInput\.fire/);
+  assert.match(source, /reloadEdge: playerInput\.reloadEdge/);
+  assert.match(source, /crewControls\[index\]\.touch\(action, down\)/);
   assert.doesNotMatch(source, /WEAPON_MAGAZINE|WEAPON_RELOAD_MS|weaponAmmo|weaponReloadUntil|weaponReadyAt/);
   assert.doesNotMatch(source, /function firePlayerWeapon|function currentWeaponProfile/);
   assert.match(core, /const CREW_BEAM_WEAPONS =/);
@@ -55,13 +58,17 @@ test("Ring keeps the Crew arm and race-scaled sprite as its beam visual socket",
   assert.match(functionSource("renderCrewBeamShot"), /shot\.width/);
 });
 
-test("Ring shots originate from the Crew hand or the displayed race-scaled body height", () => {
+test("Ring beam rendering keeps the shared Crew hand and race-scaled visual socket", () => {
   const muzzle = functionSource("playerWeaponMuzzle");
   assert.match(muzzle, /player\.legs/);
   assert.match(muzzle, /arm\.position/);
   assert.match(muzzle, /player\.sprite\.scale\.y/);
-  assert.match(functionSource("firePlayerWeapon"), /playerWeaponMuzzle\(player\)/);
-  assert.doesNotMatch(functionSource("firePlayerWeapon"), /player\.worldY \+ 0\.9/);
+  const beam = functionSource("renderCrewBeamShot");
+  assert.match(beam, /playerWeaponMuzzle\(player\)/);
+  assert.match(beam, /shot\.range/);
+  assert.match(beam, /shot\.damage/);
+  assert.match(beam, /shot\.width/);
+  assert.match(beam, /shot\.colorMode === "spectrum"/);
 });
 
 test("Ring downward strike starts only while airborne and descending, then resolves on landing", () => {
