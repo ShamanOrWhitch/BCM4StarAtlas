@@ -1251,6 +1251,28 @@
     return false;
   }
 
+  function crewMotionLand(state) {
+    if (!state) return;
+    state.sinceGround = 0;
+    state.rising = false;
+    state.cut = false;
+  }
+
+  // One air-jump gate shared by all character modes. A level may supply the
+  // launch velocity/effect, but it cannot invent its own second-jump rules.
+  function crewMotionAirJump(state, jumpsUsed, maxJumps) {
+    const used = Math.max(0, Math.floor(Number(jumpsUsed) || 0));
+    const limit = Math.max(1, Math.floor(Number(maxJumps) || 1));
+    if (used >= limit) return 0;
+    if (state) {
+      state.sinceGround = CREW_MOTION.coyote + 1;
+      state.buffered = 0;
+      state.rising = true;
+      state.cut = false;
+    }
+    return used + 1;
+  }
+
   function crewMotionFall(state, vy, jumpHeld, gravity, dt, options) {
     const feel = state || createCrewMotionState();
     const cfg = options || {};
@@ -1275,6 +1297,8 @@
     state: createCrewMotionState,
     horizontal: crewMotionHorizontal,
     jumpNow: crewMotionJumpNow,
+    land: crewMotionLand,
+    airJump: crewMotionAirJump,
     fall: crewMotionFall
   });
 
