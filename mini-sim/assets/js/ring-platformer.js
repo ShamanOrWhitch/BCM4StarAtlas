@@ -2703,14 +2703,13 @@
         const moved = Math.abs(deltaX) > 0.01;
         const speed = dt > 0 ? Math.abs(deltaX) / dt : 0;
         player._prevX = player.worldX;
-        player.climbRemaining = Math.max(0, (Number(player.climbRemaining) || 0) - dt);
         if (window.BCMCrewCore && window.BCMCrewCore.applyCrewFigure) {
           // Owner 24.11.2026: the Ring draws the Crew as Tower does — body and stepping shins,
           // assembled by crew-core (one place for rig and animation).
           window.BCMCrewCore.applyCrewFigure(THREE, player.sprite, player.legs, {
             facing: player.facing,
             hanging: !!player.hang,
-            climbing: player.climbRemaining > 0,
+            climbing: !!(player.combat && player.combat.feel && player.combat.feel.climbingRemaining > 0),
             moving: moved && player.grounded && !player.hang,
             speed,
             grounded: player.grounded,
@@ -4711,7 +4710,7 @@
               player.worldX = step.x; player.worldY = step.y; player.vy = step.vy; player.grounded = step.grounded;
               if (step.climbed) {
                 if (Feel && feel) Feel.land(feel);
-                player.climbRemaining = 0.24;
+                if (Feel && feel) Feel.climb(feel, 0.24);
                 player.supportPlatform = worldState.platforms.find((p) => p.y === step.y && player.worldX >= p.minX && player.worldX <= p.maxX) || null;
               }
             }
