@@ -394,7 +394,7 @@ test("Crew Core owns dodge timing, invulnerability, hitstun and respawn reset", 
 test("Crew Core produces distinct shared poses for melee, dodge, hit and weapon states", () => {
   const C = loadCore();
   const expected = [
-    "melee-startup", "melee-active", "melee-recovery",
+    "melee-startup", "melee-active", "downward-active", "melee-recovery",
     "dodge", "hitstun", "weapon-fire", "weapon-reload"
   ];
   expected.forEach((combatState) => {
