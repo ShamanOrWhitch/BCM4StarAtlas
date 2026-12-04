@@ -25,7 +25,7 @@ test("Ring weapon has a finite magazine and timed automatic reload per pilot", (
   assert.match(source, /const WEAPON_RELOAD_MS = 1400/);
   assert.match(source, /weaponAmmo: WEAPON_MAGAZINE/);
   assert.match(source, /weaponReloadUntil/);
-  assert.match(functionSource("firePlayerWeapon"), /player\.weaponAmmo -= 1/);
+  assert.match(functionSource("firePlayerWeapon"), /player\.weaponAmmo = Math\.max\(0, player\.weaponAmmo - 1\)/);
   assert.match(functionSource("updateWeaponAmmoHud"), /weaponReloadUntil/);
   assert.match(source, /data-ring-ammo/);
 });
