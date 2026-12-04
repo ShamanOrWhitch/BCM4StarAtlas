@@ -144,7 +144,7 @@ test("HARD-004: all six boss patterns expose the state timing and intent consume
     assert.ok(pattern.states && typeof pattern.states === "object", `${form} has no state definitions`);
     assert.ok(pattern.entry && pattern.states[pattern.entry], `${form} has no declared entry state`);
     assert.equal(typeof pattern.entryJitter, "boolean", `${form} has no explicit entry jitter policy`);
-    const first = moves.create(phase, { homeX: 18, seed: 7 }).step(0, { targetX: 18 });
+    const first = moves.create(phase, { homeX: 18, seed: 7 }).step(0, { targetX: 24 });
     assert.equal(first.state, pattern.entry, `${form} does not enter its declared state`);
     if (!pattern.entryJitter) assert.equal(first.stateDuration, pattern.states[pattern.entry].duration, `${form} initial phase was jittered`);
     for (const [name, spec] of Object.entries(pattern.states)) {
