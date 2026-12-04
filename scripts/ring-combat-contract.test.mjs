@@ -29,23 +29,30 @@ test("Ring exposes a separate melee button without repurposing the door action",
   assert.match(source, /if \(action === "activate"\)/);
 });
 
-test("Ring weapon has a finite magazine and timed automatic reload per pilot", () => {
-  assert.match(source, /const WEAPON_MAGAZINE = 10/);
-  assert.match(source, /const WEAPON_RELOAD_MS = 1400/);
-  assert.match(source, /weaponAmmo: WEAPON_MAGAZINE/);
-  assert.match(source, /weaponReloadUntil/);
-  assert.match(functionSource("firePlayerWeapon"), /player\.weaponAmmo = Math\.max\(0, player\.weaponAmmo - 1\)/);
-  assert.match(functionSource("updateWeaponAmmoHud"), /weaponReloadUntil/);
+test("Ring beam rendering consumes Crew Core shot events and does not own cadence or ammo", () => {
+  const core = readFileSync(new URL("../mini-sim/assets/js/crew-core.js", import.meta.url), "utf8");
+  assert.match(source, /function renderCrewBeamShot\(player, shot, now\)/);
+  assert.match(source, /event\.type === "beam-fired"/);
+  assert.match(source, /crewStepCombat\(combat/);
+  assert.match(source, /crewBeamWeaponState\(player\.combat\)/);
+  assert.match(source, /crewSetBeamWeapon\(player\.combat/);
+  assert.doesNotMatch(source, /WEAPON_MAGAZINE|WEAPON_RELOAD_MS|weaponAmmo|weaponReloadUntil|weaponReadyAt/);
+  assert.doesNotMatch(source, /function firePlayerWeapon|function currentWeaponProfile/);
+  assert.match(core, /const CREW_BEAM_WEAPONS =/);
+  assert.match(core, /function crewFireBeamWeapon\(/);
+  assert.match(core, /function crewStartBeamReload\(/);
   assert.match(source, /data-ring-ammo/);
 });
 
-test("Ring weapon profiles deliver stronger damage while preserving weapon tiers", () => {
-  const profile = functionSource("currentWeaponProfile");
-  assert.match(profile, /damage: 2 \+ Math\.floor/);
-  assert.match(profile, /damage: 4 \+ Math\.floor/);
-  assert.match(profile, /damage: 3 \+ Math\.floor/);
-  assert.match(functionSource("firePlayerWeapon"), /profile\.damage/);
-  assert.match(functionSource("damageCellMob"), /damage/);
+test("Ring keeps the Crew arm and race-scaled sprite as its beam visual socket", () => {
+  const muzzle = functionSource("playerWeaponMuzzle");
+  assert.match(muzzle, /player\.legs/);
+  assert.match(muzzle, /arm\.position/);
+  assert.match(muzzle, /player\.sprite\.scale\.y/);
+  assert.match(functionSource("renderCrewBeamShot"), /playerWeaponMuzzle\(player\)/);
+  assert.match(functionSource("renderCrewBeamShot"), /shot\.range/);
+  assert.match(functionSource("renderCrewBeamShot"), /shot\.damage/);
+  assert.match(functionSource("renderCrewBeamShot"), /shot\.width/);
 });
 
 test("Ring shots originate from the Crew hand or the displayed race-scaled body height", () => {
