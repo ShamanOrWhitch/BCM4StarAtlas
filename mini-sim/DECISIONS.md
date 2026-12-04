@@ -1,3 +1,16 @@
+## Implementation note — Ring: declarative boss phase catalog (4 December 2026)
+
+**Status:** TESTED-CODE. WORK LOCK [#227](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/227). This is a behavior-preserving implementation note, not a new boss-design decision.
+
+- `mini-sim/assets/js/ring-boss-moves.js` now exports immutable `PATTERNS` for Roller, Walker, Orbiter, Brawler, Runner and Stalker (32 phase states).
+- Each state owns its base duration, seeded-jitter policy, role, tell/hazard descriptor and player-facing cue. The runtime's `go(state)` reads the definition; every frame exposes `stateRole` and `stateDuration` for focused QA.
+- `entryJitter: false` preserves the exact unjittered first state; repeating states retain their former seeded ±8% jitter. Attack code, branch order, hazard geometry, velocities, vulnerability and phase durations were not redesigned.
+- Only the Ring boss script cache key changed: `BCM_MINI_SIM_VERSION . '-ring-patterns-1'`. Mini-Sim remains `0.16.96`; no global release/cache version was changed.
+- **TESTED-CODE:** regression 561/561 PASS on `00792fe0eb4cc06500c7562df66b74e01424efb4`; Tower source-contract PASS; package build and single-level artifact PASS. See WORK LOCK #227 for commit chain and run links.
+- **Not claimed:** no manual gamepad/device acceptance; the full procedural transition graph and combat redesign remain future work.
+
+---
+
 ## D-173 — Орбис: пометить добычу выстрелом; грузовики Maxhog везут её на базу, пиратский уносит непомеченное (4 декабря 2026)
 
 **Status:** Mini-Sim `0.16.96` (First Planet, Орбис). WORK LOCK [#225](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/225). IDEA-057.
