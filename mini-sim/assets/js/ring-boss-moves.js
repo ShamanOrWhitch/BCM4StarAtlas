@@ -31,26 +31,26 @@
   // Durations are seconds. jitter:true preserves the original seeded ±8% variation at the same transition.
   // role/tell/hazard/cue are consumable phase metadata for QA, HUD and future tuning.
   var PATTERNS = {
-    roller: { entry: "idle", states: {
-      idle: { duration: 0.6, role: "idle", cue: "КАТОК КРУТИТСЯ" },
+    roller: { entry: "idle", entryJitter: false, states: {
+      idle: { duration: 0.6, jitter: true, role: "idle", cue: "КАТОК КРУТИТСЯ" },
       windup: { duration: 0.8, jitter: true, role: "telegraph", tell: "lane", cue: "КАТОК РАЗГОНЯЕТСЯ · ПРЫГАЙ ЧЕРЕЗ НЕГО" },
       roll: { duration: 9, role: "attack", hazard: "roll", cue: "КАТОК КАТИТСЯ" },
       stunned: { duration: 1.5, jitter: true, role: "vulnerable", cue: "КАТОК В СТЕНЕ · ЯДРО ОТКРЫТО" }
     } },
-    walker: { entry: "walk", states: {
-      walk: { duration: 1.4, role: "move", cue: "ШАГОХОД ИДЁТ" },
+    walker: { entry: "walk", entryJitter: false, states: {
+      walk: { duration: 1.4, jitter: true, role: "move", cue: "ШАГОХОД ИДЁТ" },
       lift: { duration: 0.7, jitter: true, role: "telegraph", tell: "stomp", cue: "ШАГОХОД ПОДНЯЛ НОГУ · ГОТОВЬСЯ ПРЫГАТЬ" },
       stomp: { duration: 0.15, role: "attack", hazard: "wave", cue: "ТОПОТ · ПРЫГАЙ ЧЕРЕЗ ВОЛНУ" },
       planted: { duration: 1.1, jitter: true, role: "vulnerable", cue: "НОГА УВЯЗЛА · ЯДРО ОТКРЫТО" }
     } },
-    orbiter: { entry: "orbit", states: {
-      orbit: { duration: 1.6, role: "move", hazard: "shard", cue: "ОРБИТА · ЛЕТИ: ПРЫЖОК = ИМПУЛЬС · ПОЛ УХОДИТ — ДЕРЖИСЬ В ВОЗДУХЕ ИЛИ НА УСТУПАХ" },
+    orbiter: { entry: "orbit", entryJitter: false, states: {
+      orbit: { duration: 1.6, jitter: true, role: "move", hazard: "shard", cue: "ОРБИТА · ЛЕТИ: ПРЫЖОК = ИМПУЛЬС · ПОЛ УХОДИТ — ДЕРЖИСЬ В ВОЗДУХЕ ИЛИ НА УСТУПАХ" },
       mark: { duration: 0.8, jitter: true, role: "telegraph", tell: "drop", cue: "МЕТКА НА ПОЛУ · УЙДИ" },
       drop: { duration: 0.6, role: "attack", hazard: "orb", cue: "СГУСТОК ПАДАЕТ" },
       open: { duration: 1.4, jitter: true, role: "vulnerable", cue: "ОБЛОМКИ РАЗЛЕТЕЛИСЬ · ЯДРО ОТКРЫТО" }
     } },
-    brawler: { entry: "advance", states: {
-      advance: { duration: 1.8, role: "move", cue: "БОЕЦ ИДЁТ · ЗАЙДИ СО СПИНЫ" },
+    brawler: { entry: "advance", entryJitter: false, states: {
+      advance: { duration: 1.8, jitter: true, role: "move", cue: "БОЕЦ ИДЁТ · ЗАЙДИ СО СПИНЫ" },
       back: { duration: 3, role: "move", cue: "БОЕЦ ОТХОДИТ К СТЕНЕ" },
       charge: { duration: 1.6, role: "telegraph", tell: "aim", cue: "ПУШКА ЗАРЯЖАЕТСЯ · ЛИНИЯ НА ТВОЁМ ЯРУСЕ — ПРЫГАЙ НА ДРУГОЙ" },
       aim: { duration: 0.7, role: "telegraph", tell: "aim", cue: "ЦЕЛИТСЯ · СМЕНИ ЯРУС" },
@@ -62,14 +62,14 @@
       punch: { duration: 0.25, role: "attack", hazard: "fist", cue: "УДАР" },
       stuck: { duration: 1.2, jitter: true, role: "vulnerable", cue: "КУЛАК ЗАСТРЯЛ · ЯДРО ОТКРЫТО" }
     } },
-    runner: { entry: "rev", states: {
-      rev: { duration: 0.7, role: "telegraph", tell: "lane", cue: "ГОНЩИК РЕВЁТ · ПРЫГАЙ ЧЕРЕЗ НЕГО" },
+    runner: { entry: "rev", entryJitter: false, states: {
+      rev: { duration: 0.7, jitter: true, role: "telegraph", tell: "lane", cue: "ГОНЩИК РЕВЁТ · ПРЫГАЙ ЧЕРЕЗ НЕГО" },
       dash: { duration: 9, role: "attack", hazard: "chassis", cue: "ГОНЩИК ЛЕТИТ" },
       turn: { duration: 0.5, role: "move", cue: "РАЗВОРОТ" },
       overheat: { duration: 1.8, jitter: true, role: "vulnerable", cue: "ПЕРЕГРЕВ · ЯДРО ОТКРЫТО" }
     } },
-    stalker: { entry: "stalk", states: {
-      stalk: { duration: 1.2, role: "move", cue: "ТЕНЬ КРАДЁТСЯ" },
+    stalker: { entry: "stalk", entryJitter: false, states: {
+      stalk: { duration: 1.2, jitter: true, role: "move", cue: "ТЕНЬ КРАДЁТСЯ" },
       mark: { duration: 0.9, jitter: true, role: "telegraph", tell: "landing", cue: "ТЕНЬ МЕТИТ МЕСТО · УЙДИ ИЗ МЕТКИ" },
       leap: { duration: 0.5, role: "attack", hazard: "leap", cue: "ТЕНЬ ПРЫГАЕТ" },
       land: { duration: 0.2, role: "attack", hazard: "landing", cue: "ПРИЗЕМЛЕНИЕ" },
@@ -143,21 +143,19 @@
         { id: 3, x: homeX + 6.5, y: 2.4 }
       ].map(function (b) { b.wait = 0; return b; });
     }
-    function go(state) {
+    function go(state, jitterOverride) {
       var spec = pattern.states[state];
       if (!spec) throw new Error("Undeclared Ring boss state: " + form + "." + state);
       s.state = state;
       s.t = 0;
-      s.dur = spec.jitter ? jitter(spec.duration) : spec.duration;
+      var useJitter = typeof jitterOverride === "boolean" ? jitterOverride : !!spec.jitter;
+      s.dur = useJitter ? jitter(spec.duration) : spec.duration;
     }
 
-    // Opening state per form.
-    if (form === "roller") go("idle");
-    else if (form === "walker") go("walk");
-    else if (form === "orbiter") { s.y = 3.4; go("orbit"); }
-    else if (form === "brawler") go("advance");
-    else if (form === "runner") { s.x = maxX; s.dir = -1; go("rev"); }
-    else go("stalk");
+    // Entry state is data-driven. A form starts at its exact base duration; only later loops apply jitter.
+    if (form === "orbiter") s.y = 3.4;
+    else if (form === "runner") { s.x = maxX; s.dir = -1; }
+    go(pattern.entry, pattern.entryJitter);
 
     function towardTarget(targetX, speed, dt) {
       var dx = targetX - s.x;
