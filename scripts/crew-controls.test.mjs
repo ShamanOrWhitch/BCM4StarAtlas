@@ -116,6 +116,8 @@ test("Crew Core owns replaceable Tower control schemes and optional actions", ()
   assert.equal(keys.moveY, -1);
   assert.equal(keys.restartEdge, true);
   assert.equal(towerControls.intent().restartEdge, false);
+  towerControls.key("KeyW", false, false);
+  towerControls.key("KeyR", false, false);
 
   const pad = { connected: true, axes: [0.4, -0.4], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
   pad.buttons[3].pressed = true;
