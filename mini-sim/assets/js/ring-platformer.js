@@ -4648,7 +4648,7 @@
           // before landing, still jumps. Not in a flight panel (its own Balloon physics) and not from a hang (crew-core).
           const feel = Feel ? (player.feel || (player.feel = Feel.state())) : null;
           const jumpPressed = feel && !flightPanel && !player.hang
-            ? Feel.jumpNow(feel, playerInput.jumpEdge, player.grounded, dt)
+            ? Feel.jumpNow(feel, playerInput.jumpEdge, player.grounded, motionDt)
             : playerInput.jumpEdge && player.grounded;
           // Owner 24.11.2026: the jet is held — it thrusts while the jump is down and burns fuel
           // (and breath) per second; no fixed number of hops. A grounded tap still jumps.
@@ -4682,7 +4682,7 @@
           }
           // Crew Core owns the variable-height jump, apex pause and fall cap;
           // Ring only supplies this cell's gravity and launch velocity.
-          if (feel && !lowGravity) player.vy = Feel.fall(feel, player.vy, !!playerInput.jump, gravity, dt);
+          if (feel && !lowGravity) player.vy = Feel.fall(feel, player.vy, !!playerInput.jump, gravity, motionDt);
           else player.vy -= gravity * motionDt;
           // Below the floor line of a flight panel the abyss pulls harder: the fall reads at once.
           if (flightPanel && player.worldY < 0) player.vy -= gravity * 2 * motionDt;
@@ -4823,7 +4823,7 @@
               moveX: playerInput.moveX,
               moveY: playerInput.moveY,
               meleeEdge: playerInput.meleeEdge
-            }, motionDt, {
+            }, dt, {
               bodyScale: Math.max(0.5, Math.min(1.5,
                 Number(window.BCMCrewCore.crewSize?.(window.BCMCrewCore.readCrewProfile?.(crewSelection[player.index] || {})?.species || "")) || 1))
             });
@@ -5165,10 +5165,6 @@
       function setActionFromPointer(button, action, down, event) {
         const index = Number(button.getAttribute("data-ring-player") || 0);
         if (!players[index]) return;
-        if (action === "melee") {
-          if (down) triggerAction(index, "melee");
-          return;
-        }
         if (!crewControls[index]) return;
         crewControls[index].touch(action, down);
         if (down && event && button.setPointerCapture) {
