@@ -734,6 +734,12 @@
                 buttons: [7],
                 touch: ["melee"],
                 output: "meleeEdge"
+              },
+              reload: {
+                keys: [playerIndex === 0 ? "KeyT" : "KeyY"],
+                buttons: [4],
+                touch: ["reload"],
+                output: "reloadEdge"
               }
             }
           })
@@ -746,10 +752,7 @@
       weaponProgress.nextUpgradeAt = Math.max(2, Math.floor(Number(weaponProgress.nextUpgradeAt) || 2));
       const weaponPalette = [0xff426f, 0xffab48, 0xffed57, 0x56f0a0, 0x58c9ff, 0xc884ff];
       const weaponShots = [];
-      const WEAPON_MAGAZINE = 10;
-      const WEAPON_RELOAD_MS = 1400;
-      let weaponShotIndex = 0;
-      let masterOfferedThisRun = false;
+            let masterOfferedThisRun = false;
       const worldSaved = {
         oldMazeVisible: maze.group ? maze.group.visible : true,
         oldShipVisible: runtime.ship.visual ? runtime.ship.visual.visible : true,
@@ -2750,9 +2753,6 @@
           feel: window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : null,
           combat: window.BCMCrewCore?.createCrewPlayer ? window.BCMCrewCore.createCrewPlayer({ x: spawn.x, y: spawn.y }) : null,
           actionReadyAt: 0, dashReadyAt: 0, dashUntil: 0,
-          weaponType: weaponProgress.type || "pointer",
-          weaponTier: Math.max(1, Number(weaponProgress.tier) || 1),
-          weaponReadyAt: 0, weaponAmmo: WEAPON_MAGAZINE, weaponReloadUntil: 0,
 
           hp: 5, maxHp: 5, invulnerableUntil: 0,
           jetFuel: 100, breathReserve: 100, jetFlameRemaining: 0, jetFlamePhase: 0,
@@ -2765,6 +2765,9 @@
           ringReturnNode: worldState.cellPath ? worldState.cellPath.returnNode : null,
           ringTurnQueued: false
         };
+        if (player.combat && window.BCMCrewCore?.crewSetBeamWeapon) {
+          window.BCMCrewCore.crewSetBeamWeapon(player.combat, weaponProgress.type || "pointer", weaponProgress.tier || 1);
+        }
         makePlayerSprite(player);
         return player;
       }
@@ -2781,23 +2784,20 @@
       const bossFill = root2d.querySelector("[data-ring-boss-fill]");
       const ammoEl = root2d.querySelector("[data-ring-ammo]");
 
-      function updateWeaponAmmoHud(now) {
-        const time = Number.isFinite(now) ? now : performance.now();
+      function updateWeaponAmmoHud() {
         const en = window.BCMDialogue?.language === "en";
         const labels = players.map((player) => {
-          if (!player) return "";
-          if (player.weaponReloadUntil && time >= player.weaponReloadUntil) {
-            player.weaponAmmo = WEAPON_MAGAZINE;
-            player.weaponReloadUntil = 0;
-          }
+          if (!player || !player.combat || !window.BCMCrewCore?.crewBeamWeaponState) return "";
+          const profile = window.BCMCrewCore.crewBeamWeaponProfile(player.combat);
+          const state = window.BCMCrewCore.crewBeamWeaponState(player.combat);
           const prefix = "P" + (player.index + 1);
-          if (player.weaponReloadUntil > time) {
-            const seconds = Math.max(1, Math.ceil((player.weaponReloadUntil - time) / 1000));
+          if (state.reloadUntil > player.combat.time) {
+            const seconds = Math.max(1, Math.ceil(state.reloadUntil - player.combat.time));
             return prefix + (en ? " RELOAD " : " ПЕРЕЗАРЯДКА ") + seconds + "s";
           }
-          return prefix + " " + (en ? "AMMO " : "") + player.weaponAmmo + "/" + WEAPON_MAGAZINE;
+          return prefix + " " + (en ? "AMMO " : "") + state.ammo + "/" + profile.magazine;
         }).filter(Boolean);
-        if (ammoEl) ammoEl.textContent = labels.length ? labels.join(" · ") : (en ? "AMMO " : "БОЕЗАПАС ") + WEAPON_MAGAZINE + "/" + WEAPON_MAGAZINE;
+        if (ammoEl) ammoEl.textContent = labels.length ? labels.join(" · ") : "";
       }
 
       function updateHud(message) {
@@ -2946,13 +2946,6 @@
         return collected;
       }
 
-      function currentWeaponProfile(player) {
-        const type = String(player?.weaponType || weaponProgress.type || "pointer");
-        const tier = Math.max(1, Number(player?.weaponTier || weaponProgress.tier) || 1);
-        if (type === "pulse") return { cooldown: Math.max(330, 630 - tier * 42), damage: 4 + Math.floor((tier - 1) / 2), color: 0xffb960, range: 18, width: 0.095 };
-        if (type === "spectrum") return { cooldown: Math.max(220, 420 - tier * 32), damage: 3 + Math.floor(tier / 2), color: weaponPalette[weaponShotIndex % weaponPalette.length], range: 19, width: 0.08 };
-        return { cooldown: Math.max(115, 215 - tier * 18), damage: 2 + Math.floor((tier - 1) / 3), color: 0x75eaff, range: 17, width: 0.065 };
-      }
 
       function playerWeaponMuzzle(player) {
         const facing = Number(player && player.facing) < 0 ? -1 : 1;
@@ -3179,20 +3172,10 @@
         return true;
       }
 
-      function firePlayerWeapon(player, now) {
-        if (!player || !gameStarted || done || now < player.weaponReadyAt) return false;
-        if (player.weaponReloadUntil > now) return false;
-        if (player.weaponAmmo <= 0) {
-          player.weaponReloadUntil = now + WEAPON_RELOAD_MS;
-          updateWeaponAmmoHud(now);
-          return false;
-        }
-        const profile = currentWeaponProfile(player);
-        player.weaponReadyAt = now + profile.cooldown;
-        player.weaponAmmo = Math.max(0, player.weaponAmmo - 1);
-        if (!player.weaponAmmo) player.weaponReloadUntil = now + WEAPON_RELOAD_MS;
+      function renderCrewBeamShot(player, shot, now) {
+        if (!player || !shot || !gameStarted || done) return false;
         const start = playerWeaponMuzzle(player);
-        const end = start.clone().add(new THREE.Vector3(player.facing * profile.range, 0, 0));
+        const end = start.clone().add(new THREE.Vector3(player.facing * shot.range, 0, 0));
         let target = null;
         let nearest = Infinity;
         const playerNode = player.ringCurrent || worldState.cellPath?.current;
@@ -3200,18 +3183,16 @@
           (playerNode.mobs || []).forEach((mob) => {
             if (!mob.alive || !mob.mesh) return;
             const forwardDistance = (mob.mesh.position.x - player.worldX) * player.facing;
-            if (forwardDistance <= 0.2 || forwardDistance > profile.range) return;
-            // The beam runs at chest height: a flying angel or a hanging spider is out of line.
+            if (forwardDistance <= 0.2 || forwardDistance > shot.range) return;
             const box = mob.out && mob.out.box;
             if (box && (start.y < box.y0 - 0.45 || start.y > box.y1 + 0.45)) return;
-            // Weapon damage scales with the equipped profile; each mob keeps its hit rules.
-            damageCellMob(mob, player.worldX, profile.damage, now);
+            damageCellMob(mob, player.worldX, shot.damage, now);
           });
         }
         for (const boss of worldState.bosses) {
           if (!boss.alive) continue;
           const forwardDistance = (boss.x - player.worldX) * player.facing;
-          if (forwardDistance <= 0 || forwardDistance > profile.range) continue;
+          if (forwardDistance <= 0 || forwardDistance > shot.range) continue;
           if (Math.abs(player.worldY - boss.y) > 4.4) continue;
           if (forwardDistance < nearest) { target = boss; nearest = forwardDistance; }
         }
@@ -3221,19 +3202,21 @@
         const beamRotation = new THREE.Quaternion().setFromUnitVectors(
           new THREE.Vector3(0, 1, 0), beamDirection.clone().normalize()
         );
-        const geometry = new THREE.CylinderGeometry(profile.width, profile.width, beamLength, 6, 1, true);
+        const color = shot.colorMode === "spectrum"
+          ? weaponPalette[shot.shotIndex % weaponPalette.length] : shot.color;
+        const geometry = new THREE.CylinderGeometry(shot.width, shot.width, beamLength, 6, 1, true);
         const material = new THREE.MeshBasicMaterial({
-          color: profile.color, transparent: true, opacity: 0.94, depthTest: false, depthWrite: false
+          color, transparent: true, opacity: 0.94, depthTest: false, depthWrite: false
         });
         const beam = new THREE.Mesh(geometry, material);
         beam.position.copy(start).add(end).multiplyScalar(0.5);
         beam.quaternion.copy(beamRotation);
         beam.renderOrder = 999;
         scene.add(beam);
-        const glowWidth = profile.width * (player.weaponType === "pointer" ? 2.2 : 3.2);
+        const glowWidth = shot.width * shot.glowScale;
         const glowGeometry = new THREE.CylinderGeometry(glowWidth, glowWidth, beamLength, 6, 1, true);
         const glowMaterial = new THREE.MeshBasicMaterial({
-          color: profile.color, transparent: true, opacity: 0.23, depthTest: false, depthWrite: false
+          color, transparent: true, opacity: 0.23, depthTest: false, depthWrite: false
         });
         const glow = new THREE.Mesh(glowGeometry, glowMaterial);
         glow.position.copy(beam.position);
@@ -3242,9 +3225,9 @@
         scene.add(glow);
         weaponShots.push({ mesh: beam, life: 0.105, geometry, material, glow, glowGeometry, glowMaterial });
 
-        if (player.weaponType === "spectrum") weaponShotIndex += 1;
+        if (shot.colorMode === "spectrum") weaponShotIndex += 1;
         if (target && target.activated) {
-          damageBoss(target, profile.damage, now, Math.max(110, profile.cooldown * 0.7), player.worldX);
+          damageBoss(target, shot.damage, now, Math.max(110, shot.cooldown * 0.7), player.worldX);
         } else if (target && !target.activated) {
           updateHud("АРЕНА ЕЩЁ НЕ ОТКРЫТА");
         }
@@ -3274,11 +3257,9 @@
         weaponProgress.type = validType;
         weaponProgress.tier = Math.max(1, Math.min(5, Math.floor(Number(tier) || 1)));
         players.forEach((player) => {
-          player.weaponType = weaponProgress.type;
-          player.weaponTier = weaponProgress.tier;
-          player.weaponReadyAt = 0;
-          player.weaponAmmo = WEAPON_MAGAZINE;
-          player.weaponReloadUntil = 0;
+          if (player.combat && window.BCMCrewCore?.crewSetBeamWeapon) {
+            window.BCMCrewCore.crewSetBeamWeapon(player.combat, weaponProgress.type, weaponProgress.tier);
+          }
         });
         const fireButton = root2d.querySelector('[data-ring-action="fire"]');
         if (fireButton) {
@@ -4472,7 +4453,6 @@
           const locomotionInputX = moveX * attackMoveScale;
           const direction = Math.sign(moveX);
           if (direction) { player.facing = direction; player.moves += motionDt; }
-          if (playerInput.fire) firePlayerWeapon(player, now);
           if (playerInput.activate) triggerAction(player.index, "activate");
           if (playerInput.floor) triggerAction(player.index, "floor");
           if (playerInput.dash) triggerAction(player.index, "dash");
@@ -4822,7 +4802,9 @@
             window.BCMCrewCore.crewStepCombat(combat, {
               moveX: playerInput.moveX,
               moveY: flightPanel ? 0 : playerInput.moveY,
-              meleeEdge: playerInput.meleeEdge
+              meleeEdge: playerInput.meleeEdge,
+              fire: playerInput.fire,
+              reloadEdge: playerInput.reloadEdge
             }, dt, {
               bodyScale: Math.max(0.5, Math.min(1.5,
                 Number(window.BCMCrewCore.crewSize?.(window.BCMCrewCore.readCrewProfile?.(crewSelection[player.index] || {})?.species || "")) || 1))
@@ -4831,6 +4813,8 @@
               player.vy = Math.min(player.vy, -13.0);
             }
             resolveCrewMeleeHitbox(player, now);
+            combat.events.filter((event) => event.type === "beam-fired")
+              .forEach((event) => renderCrewBeamShot(player, event, now));
             player.combatHitstop = combat.hitstopRemaining;
           }
           updatePlayerSprite(player, motionDt);
