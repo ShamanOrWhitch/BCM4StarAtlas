@@ -27,16 +27,64 @@
   var FORMS = ["roller", "walker", "orbiter", "brawler", "runner", "stalker"];
   var HALF_ARENA = 9;
 
-  var CUES = {
-    roller: { idle: "КАТОК КРУТИТСЯ", windup: "КАТОК РАЗГОНЯЕТСЯ · ПРЫГАЙ ЧЕРЕЗ НЕГО", roll: "КАТОК КАТИТСЯ", stunned: "КАТОК В СТЕНЕ · ЯДРО ОТКРЫТО" },
-    walker: { walk: "ШАГОХОД ИДЁТ", lift: "ШАГОХОД ПОДНЯЛ НОГУ · ГОТОВЬСЯ ПРЫГАТЬ", stomp: "ТОПОТ · ПРЫГАЙ ЧЕРЕЗ ВОЛНУ", planted: "НОГА УВЯЗЛА · ЯДРО ОТКРЫТО" },
-    orbiter: { orbit: "ОРБИТА · ЛЕТИ: ПРЫЖОК = ИМПУЛЬС · ПОЛ УХОДИТ — ДЕРЖИСЬ В ВОЗДУХЕ ИЛИ НА УСТУПАХ", mark: "МЕТКА НА ПОЛУ · УЙДИ", drop: "СГУСТОК ПАДАЕТ", open: "ОБЛОМКИ РАЗЛЕТЕЛИСЬ · ЯДРО ОТКРЫТО" },
-    brawler: { advance: "БОЕЦ ИДЁТ · ЗАЙДИ СО СПИНЫ", windup: "ЗАМАХ · УЙДИ ИЗ ЗОНЫ УДАРА", punch: "УДАР", stuck: "КУЛАК ЗАСТРЯЛ · ЯДРО ОТКРЫТО",
-      back: "БОЕЦ ОТХОДИТ К СТЕНЕ", charge: "ПУШКА ЗАРЯЖАЕТСЯ · ЛИНИЯ НА ТВОЁМ ЯРУСЕ — ПРЫГАЙ НА ДРУГОЙ",
-      aim: "ЦЕЛИТСЯ · СМЕНИ ЯРУС", fire: "ЗАЛП!", recover: "ОТДАЧА", drink: "ПЬЁТ ПОД ЩИТОМ · ЧИНИТСЯ — ЖДИ", taunt: "ХОХОЧЕТ · ЯДРО ОТКРЫТО — БЕЙ!" },
-    runner: { rev: "ГОНЩИК РЕВЁТ · ПРЫГАЙ ЧЕРЕЗ НЕГО", dash: "ГОНЩИК ЛЕТИТ", turn: "РАЗВОРОТ", overheat: "ПЕРЕГРЕВ · ЯДРО ОТКРЫТО" },
-    stalker: { stalk: "ТЕНЬ КРАДЁТСЯ", mark: "ТЕНЬ МЕТИТ МЕСТО · УЙДИ ИЗ МЕТКИ", leap: "ТЕНЬ ПРЫГАЕТ", land: "ПРИЗЕМЛЕНИЕ", recover: "ТЕНЬ ОШЕЛОМЛЕНА · ЯДРО ОТКРЫТО" }
+  // One source of truth for the six boss forms. This describes the current fight; it does not tune it.
+  // Durations are seconds. jitter:true preserves the original seeded ±8% variation at the same transition.
+  // role/tell/hazard/cue are consumable phase metadata for QA, HUD and future tuning.
+  var PATTERNS = {
+    roller: { entry: "idle", states: {
+      idle: { duration: 0.6, role: "idle", cue: "КАТОК КРУТИТСЯ" },
+      windup: { duration: 0.8, jitter: true, role: "telegraph", tell: "lane", cue: "КАТОК РАЗГОНЯЕТСЯ · ПРЫГАЙ ЧЕРЕЗ НЕГО" },
+      roll: { duration: 9, role: "attack", hazard: "roll", cue: "КАТОК КАТИТСЯ" },
+      stunned: { duration: 1.5, jitter: true, role: "vulnerable", cue: "КАТОК В СТЕНЕ · ЯДРО ОТКРЫТО" }
+    } },
+    walker: { entry: "walk", states: {
+      walk: { duration: 1.4, role: "move", cue: "ШАГОХОД ИДЁТ" },
+      lift: { duration: 0.7, jitter: true, role: "telegraph", tell: "stomp", cue: "ШАГОХОД ПОДНЯЛ НОГУ · ГОТОВЬСЯ ПРЫГАТЬ" },
+      stomp: { duration: 0.15, role: "attack", hazard: "wave", cue: "ТОПОТ · ПРЫГАЙ ЧЕРЕЗ ВОЛНУ" },
+      planted: { duration: 1.1, jitter: true, role: "vulnerable", cue: "НОГА УВЯЗЛА · ЯДРО ОТКРЫТО" }
+    } },
+    orbiter: { entry: "orbit", states: {
+      orbit: { duration: 1.6, role: "move", hazard: "shard", cue: "ОРБИТА · ЛЕТИ: ПРЫЖОК = ИМПУЛЬС · ПОЛ УХОДИТ — ДЕРЖИСЬ В ВОЗДУХЕ ИЛИ НА УСТУПАХ" },
+      mark: { duration: 0.8, jitter: true, role: "telegraph", tell: "drop", cue: "МЕТКА НА ПОЛУ · УЙДИ" },
+      drop: { duration: 0.6, role: "attack", hazard: "orb", cue: "СГУСТОК ПАДАЕТ" },
+      open: { duration: 1.4, jitter: true, role: "vulnerable", cue: "ОБЛОМКИ РАЗЛЕТЕЛИСЬ · ЯДРО ОТКРЫТО" }
+    } },
+    brawler: { entry: "advance", states: {
+      advance: { duration: 1.8, role: "move", cue: "БОЕЦ ИДЁТ · ЗАЙДИ СО СПИНЫ" },
+      back: { duration: 3, role: "move", cue: "БОЕЦ ОТХОДИТ К СТЕНЕ" },
+      charge: { duration: 1.6, role: "telegraph", tell: "aim", cue: "ПУШКА ЗАРЯЖАЕТСЯ · ЛИНИЯ НА ТВОЁМ ЯРУСЕ — ПРЫГАЙ НА ДРУГОЙ" },
+      aim: { duration: 0.7, role: "telegraph", tell: "aim", cue: "ЦЕЛИТСЯ · СМЕНИ ЯРУС" },
+      fire: { duration: 0.25, role: "attack", hazard: "plasma", cue: "ЗАЛП!" },
+      recover: { duration: 0.6, role: "recovery", cue: "ОТДАЧА" },
+      drink: { duration: 2.7, role: "guarded", shielded: true, cue: "ПЬЁТ ПОД ЩИТОМ · ЧИНИТСЯ — ЖДИ" },
+      taunt: { duration: 2.1, role: "vulnerable", cue: "ХОХОЧЕТ · ЯДРО ОТКРЫТО — БЕЙ!" },
+      windup: { duration: 0.9, jitter: true, role: "telegraph", tell: "fist", cue: "ЗАМАХ · УЙДИ ИЗ ЗОНЫ УДАРА" },
+      punch: { duration: 0.25, role: "attack", hazard: "fist", cue: "УДАР" },
+      stuck: { duration: 1.2, jitter: true, role: "vulnerable", cue: "КУЛАК ЗАСТРЯЛ · ЯДРО ОТКРЫТО" }
+    } },
+    runner: { entry: "rev", states: {
+      rev: { duration: 0.7, role: "telegraph", tell: "lane", cue: "ГОНЩИК РЕВЁТ · ПРЫГАЙ ЧЕРЕЗ НЕГО" },
+      dash: { duration: 9, role: "attack", hazard: "chassis", cue: "ГОНЩИК ЛЕТИТ" },
+      turn: { duration: 0.5, role: "move", cue: "РАЗВОРОТ" },
+      overheat: { duration: 1.8, jitter: true, role: "vulnerable", cue: "ПЕРЕГРЕВ · ЯДРО ОТКРЫТО" }
+    } },
+    stalker: { entry: "stalk", states: {
+      stalk: { duration: 1.2, role: "move", cue: "ТЕНЬ КРАДЁТСЯ" },
+      mark: { duration: 0.9, jitter: true, role: "telegraph", tell: "landing", cue: "ТЕНЬ МЕТИТ МЕСТО · УЙДИ ИЗ МЕТКИ" },
+      leap: { duration: 0.5, role: "attack", hazard: "leap", cue: "ТЕНЬ ПРЫГАЕТ" },
+      land: { duration: 0.2, role: "attack", hazard: "landing", cue: "ПРИЗЕМЛЕНИЕ" },
+      recover: { duration: 1.3, jitter: true, role: "vulnerable", cue: "ТЕНЬ ОШЕЛОМЛЕНА · ЯДРО ОТКРЫТО" }
+    } }
   };
+
+  // Keep configuration immutable: an accidental HUD mutation must not alter the fight.
+  Object.keys(PATTERNS).forEach(function (form) {
+    var states = PATTERNS[form].states;
+    Object.keys(states).forEach(function (state) { Object.freeze(states[state]); });
+    Object.freeze(states);
+    Object.freeze(PATTERNS[form]);
+  });
+  Object.freeze(PATTERNS);
 
   function seeded(seed) {
     var s = (Number(seed) >>> 0) || 1;
@@ -56,6 +104,7 @@
   function create(phase, opts) {
     var o = opts || {};
     var form = FORMS[(Math.max(1, Number(phase) || 1) - 1) % FORMS.length];
+    var pattern = PATTERNS[form];
     var homeX = Number(o.homeX) || 0;
     var minX = homeX - HALF_ARENA + 0.8;
     var maxX = homeX + HALF_ARENA - 0.8;
@@ -94,15 +143,21 @@
         { id: 3, x: homeX + 6.5, y: 2.4 }
       ].map(function (b) { b.wait = 0; return b; });
     }
-    function go(state, dur) { s.state = state; s.t = 0; s.dur = dur; }
+    function go(state) {
+      var spec = pattern.states[state];
+      if (!spec) throw new Error("Undeclared Ring boss state: " + form + "." + state);
+      s.state = state;
+      s.t = 0;
+      s.dur = spec.jitter ? jitter(spec.duration) : spec.duration;
+    }
 
     // Opening state per form.
-    if (form === "roller") go("idle", 0.6);
-    else if (form === "walker") go("walk", 1.4);
-    else if (form === "orbiter") { s.y = 3.4; go("orbit", 1.6); }
-    else if (form === "brawler") go("advance", 1.8);
-    else if (form === "runner") { s.x = maxX; s.dir = -1; go("rev", 0.7); }
-    else go("stalk", 1.2);
+    if (form === "roller") go("idle");
+    else if (form === "walker") go("walk");
+    else if (form === "orbiter") { s.y = 3.4; go("orbit"); }
+    else if (form === "brawler") go("advance");
+    else if (form === "runner") { s.x = maxX; s.dir = -1; go("rev"); }
+    else go("stalk");
 
     function towardTarget(targetX, speed, dt) {
       var dx = targetX - s.x;
@@ -131,37 +186,37 @@
             s.dir = targetX < s.x ? -1 : 1;
             // Roll toward the player, but never into a wall it already touches.
             if ((s.dir < 0 && s.x - minX < 2) || (s.dir > 0 && maxX - s.x < 2)) s.dir = -s.dir;
-            go("windup", jitter(0.8));
+            go("windup");
           }
         } else if (s.state === "windup") {
           s.facing = s.dir;
           s.tell = box("lane", s.x, s.dir < 0 ? minX - 0.8 : maxX + 0.8, 0, 1.3);
-          if (done) go("roll", 9);
+          if (done) go("roll");
         } else if (s.state === "roll") {
           s.attacking = true;
           s.x = clampX(s.x + s.dir * 13 * d);
           hazards.push(box("roll", s.x - 0.8, s.x + 0.8, 0, 1.3));
-          if (s.x <= minX + 1e-6 || s.x >= maxX - 1e-6) go("stunned", jitter(1.5));
+          if (s.x <= minX + 1e-6 || s.x >= maxX - 1e-6) go("stunned");
         } else if (s.state === "stunned") {
           s.vulnerable = true;
-          if (done) go("idle", jitter(0.6));
+          if (done) go("idle");
         }
       } else if (form === "walker") {
         if (s.state === "walk") {
           towardTarget(targetX, 2.2, d);
-          if (done) go("lift", jitter(0.7));
+          if (done) go("lift");
         } else if (s.state === "lift") {
           s.tell = box("stomp", s.x - 6, s.x + 6, 0, 0.7);
           if (done) {
-            go("stomp", 0.15);
+            go("stomp");
             s.waves.push({ x: s.x - 0.6, dir: -1 }, { x: s.x + 0.6, dir: 1 });
           }
         } else if (s.state === "stomp") {
           s.attacking = true;
-          if (done) go("planted", jitter(1.1));
+          if (done) go("planted");
         } else if (s.state === "planted") {
           s.vulnerable = true;
-          if (done) go("walk", jitter(1.4));
+          if (done) go("walk");
         }
       } else if (form === "orbiter") {
         s.x = clampX(homeX + Math.sin(s.clock * 0.6) * 3);
@@ -178,20 +233,20 @@
           if (done) {
             var mx = clampX(targetX);
             s.mark = { x0: mx - 0.8, x1: mx + 0.8 };
-            go("mark", jitter(0.8));
+            go("mark");
           }
         } else if (s.state === "mark") {
           s.tell = box("drop", s.mark.x0, s.mark.x1, 0, 0.2);
-          if (done) { s.orbY = s.y; go("drop", 0.6); }
+          if (done) { s.orbY = s.y; go("drop"); }
         } else if (s.state === "drop") {
           s.attacking = true;
           s.orbY = Math.max(0.45, s.y - (s.t / 0.6) * s.y);
           var cx = (s.mark.x0 + s.mark.x1) / 2;
           hazards.push(box("orb", cx - 0.45, cx + 0.45, s.orbY - 0.45, s.orbY + 0.45));
-          if (done) go("open", jitter(1.4));
+          if (done) go("open");
         } else if (s.state === "open") {
           s.vulnerable = true;
-          if (done) go("orbit", jitter(1.6));
+          if (done) go("orbit");
         }
       } else if (form === "brawler") {
         // The Brawler is 2.2 times bigger (owner 23.11.2026): its fist reaches 1.6–5 m ahead and
@@ -222,8 +277,8 @@
             if (targetY > 1 || s.cycle % 2 === 0) {
               // Step back to the wall away from the pilot: the balls get the whole arena.
               s.backTo = targetX < homeX ? maxX : minX;
-              go("back", 3);
-            } else go("windup", jitter(0.9));
+              go("back");
+            } else go("windup");
           }
         } else if (s.state === "back") {
           s.facing = s.backTo > s.x ? 1 : -1;
@@ -232,7 +287,7 @@
             s.facing = targetX < s.x ? -1 : 1;
             s.band = tierBand(targetY);
             s.shotsLeft = 3;
-            go("charge", 1.6);
+            go("charge");
           }
         } else if (s.state === "charge" || s.state === "aim") {
           s.tell = aimLine();
@@ -241,7 +296,7 @@
             s.shotsLeft -= 1;
             hazards.push(box("plasma", muzzleX() - 0.5, muzzleX() + 0.5, s.band.y0, s.band.y1));
             s.launched = true;
-            go("fire", 0.25);
+            go("fire");
             s.attacking = true;
           }
         } else if (s.state === "fire") {
@@ -250,36 +305,36 @@
             if (s.shotsLeft > 0) {
               s.facing = targetX < s.x ? -1 : 1;
               s.band = tierBand(targetY);
-              go("aim", 0.7);
-            } else go("recover", 0.6);
+              go("aim");
+            } else go("recover");
           }
         } else if (s.state === "recover") {
           // Owner 23.11.2026: after the shot it sits down and drinks to recover; its shields
           // hold, shots are useless (even in the back) and it mends. Then it laughs, mouth
           // open — that is the window. Clip lengths: drink 2.7 s, laugh 2.1 s.
-          if (done) { go("drink", 2.7); s.shielded = true; }
+          if (done) { go("drink"); s.shielded = true; }
         } else if (s.state === "drink") {
           s.shielded = true;
-          if (done) { go("taunt", 2.1); s.shielded = false; s.vulnerable = true; }
+          if (done) { go("taunt"); s.shielded = false; s.vulnerable = true; }
         } else if (s.state === "taunt") {
           s.vulnerable = true;
-          if (done) { go("advance", jitter(1.8)); s.vulnerable = false; }
+          if (done) { go("advance"); s.vulnerable = false; }
         } else if (s.state === "windup") {
           s.tell = reach();
-          if (done) go("punch", 0.25);
+          if (done) go("punch");
         } else if (s.state === "punch") {
           s.attacking = true;
           hazards.push(reach());
-          if (done) go("stuck", jitter(1.2));
+          if (done) go("stuck");
         } else if (s.state === "stuck") {
           s.vulnerable = true;
-          if (done) go("advance", jitter(1.8));
+          if (done) go("advance");
         }
       } else if (form === "runner") {
         if (s.state === "rev") {
           s.facing = s.dir;
           s.tell = box("lane", minX - 0.8, maxX + 0.8, 0, 1.2);
-          if (done) { s.lastPatchX = s.x; go("dash", 9); }
+          if (done) { s.lastPatchX = s.x; go("dash"); }
         } else if (s.state === "dash") {
           s.attacking = true;
           s.x = clampX(s.x + s.dir * 16 * d);
@@ -291,15 +346,15 @@
           if (s.x <= minX + 1e-6 || s.x >= maxX - 1e-6) {
             s.passes += 1;
             s.dir = -s.dir;
-            if (s.passes >= 2) { s.passes = 0; go("overheat", jitter(1.8)); }
-            else go("turn", 0.5);
+            if (s.passes >= 2) { s.passes = 0; go("overheat"); }
+            else go("turn");
           }
         } else if (s.state === "turn") {
           s.facing = s.dir;
-          if (done) go("rev", jitter(0.7));
+          if (done) go("rev");
         } else if (s.state === "overheat") {
           s.vulnerable = true;
-          if (done) go("rev", jitter(0.7));
+          if (done) go("rev");
         }
       } else {
         // stalker
@@ -309,11 +364,11 @@
           if (done) {
             var lx = clampX(targetX);
             s.mark = { x0: lx - 1.2, x1: lx + 1.2 };
-            go("mark", jitter(0.9));
+            go("mark");
           }
         } else if (s.state === "mark") {
           s.tell = box("landing", s.mark.x0, s.mark.x1, 0, 0.2);
-          if (done) { s.fromX = s.x; go("leap", 0.5); }
+          if (done) { s.fromX = s.x; go("leap"); }
         } else if (s.state === "leap") {
           s.attacking = true;
           var k2 = Math.min(1, s.t / 0.5);
@@ -323,14 +378,14 @@
           // Owner 24.11.2026 (BUG-028): it crept 2.6 m up in the air. It stalks on the floor
           // and leaves it only for the leap.
           s.y = Math.sin(k2 * Math.PI) * 2.4;
-          if (done) { s.x = to; s.y = 0; go("land", 0.2); }
+          if (done) { s.x = to; s.y = 0; go("land"); }
         } else if (s.state === "land") {
           s.attacking = true;
           hazards.push(box("landing", s.mark.x0, s.mark.x1, 0, 1.6));
-          if (done) go("recover", jitter(1.3));
+          if (done) go("recover");
         } else if (s.state === "recover") {
           s.vulnerable = true;
-          if (done) go("stalk", jitter(1.2));
+          if (done) go("stalk");
         }
       }
 
@@ -371,7 +426,7 @@
       return {
         form: form, state: s.state, x: s.x, y: s.y, facing: s.facing,
         vulnerable: s.vulnerable, attacking: s.attacking, tell: s.tell,
-        hazards: hazards, cue: (CUES[form] && CUES[form][s.state]) || "",
+        hazards: hazards, stateRole: pattern.states[s.state].role, stateDuration: s.dur, cue: pattern.states[s.state].cue || "",
         shielded: !!s.shielded, healing: !!s.shielded,
         charge: s.state === "charge" ? Math.min(1, s.t / s.dur) : s.state === "aim" ? 0.5 + 0.5 * Math.min(1, s.t / s.dur) : 0,
         muzzle: form === "brawler" ? { x: s.x + s.facing * 2.4, y: s.band ? (s.band.y0 + s.band.y1) / 2 : 1.2 } : null,
@@ -420,5 +475,5 @@
     return { form: form, step: step, canBeHit: canBeHit, collect: collect, pitAt: pitAt, nearestLedge: nearestLedge, homeX: homeX, flight: flight, ceiling: flight ? CEILING : 0 };
   }
 
-  root.BCMRingBossMoves = { create: create, FORMS: FORMS };
+  root.BCMRingBossMoves = { create: create, FORMS: FORMS, PATTERNS: PATTERNS };
 })(typeof window !== "undefined" ? window : globalThis);
