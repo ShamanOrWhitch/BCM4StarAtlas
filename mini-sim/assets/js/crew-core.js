@@ -1000,8 +1000,6 @@
     const playerIndex = Math.max(0, Math.floor(Number(opts.playerIndex) || 0));
     const states = { keyboard: {}, touch: {}, gamepad: {} };
     const edges = { jump: false, dash: false, activate: false, floor: false };
-    let previousJump = false;
-    const clamp = (value) => Math.max(-1, Math.min(1, Number(value) || 0));
     const bindings = playerIndex === 0
       ? {
           ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
@@ -1014,6 +1012,28 @@
           KeyK: "fire", KeyO: "activate", KeyI: "floor", KeyU: "dash"
         };
     const validActions = new Set(["left", "right", "up", "down", "jump", "fire", "dash", "activate", "floor"]);
+    const extraActions = opts.extraActions && typeof opts.extraActions === "object" ? opts.extraActions : {};
+    const touchBindings = { up: "up", down: "down", moveUp: "up", moveDown: "down" };
+    const padBindings = new Map([[0, "jump"], [1, "dash"], [2, "activate"], [3, "fire"], [4, "floor"]]);
+    const extraNames = Object.keys(extraActions);
+
+    extraNames.forEach((name) => {
+      const config = extraActions[name] || {};
+      validActions.add(name);
+      if (config.edge !== false) edges[name] = false;
+      (Array.isArray(config.keys) ? config.keys : []).forEach((code) => {
+        bindings[String(code)] = name;
+      });
+      (Array.isArray(config.touch) ? config.touch : config.touch ? [config.touch] : []).forEach((alias) => {
+        touchBindings[String(alias)] = name;
+      });
+      (Array.isArray(config.buttons) ? config.buttons : config.buttons === undefined ? [] : [config.buttons]).forEach((index) => {
+        const buttonIndex = Math.floor(Number(index));
+        if (Number.isFinite(buttonIndex) && buttonIndex >= 0) padBindings.set(buttonIndex, name);
+      });
+    });
+
+    const clamp = (value) => Math.max(-1, Math.min(1, Number(value) || 0));
 
     function set(source, action, down) {
       if (!validActions.has(action)) return false;
@@ -1029,13 +1049,13 @@
     function key(code, down, repeat) {
       const action = bindings[String(code || "")];
       if (!action) return null;
-      if (repeat && (action === "activate" || action === "dash" || action === "floor" || action === "jump")) return action;
+      if (repeat && Object.prototype.hasOwnProperty.call(edges, action)) return action;
       set("keyboard", action, down);
       return action;
     }
 
     function touch(action, down) {
-      const normalized = ({ up: "up", down: "down", moveUp: "up", moveDown: "down" })[action] || action;
+      const normalized = touchBindings[String(action)] || String(action);
       return set("touch", normalized, down);
     }
 
@@ -1045,7 +1065,10 @@
       states.gamepad.axisY = 0;
       if (pad && pad.connected !== false) {
         const axis = (index) => Number(pad.axes && pad.axes[index]) || 0;
-        const button = (index) => !!(pad.buttons && pad.buttons[index] && pad.buttons[index].pressed);
+        const button = (index) => {
+          const item = pad.buttons && pad.buttons[index];
+          return !!item && (item.pressed || Number(item.value) > PAD_TRIGGER);
+        };
         const ax = Math.abs(axis(0)) < 0.22 ? 0 : clamp(axis(0));
         const ay = Math.abs(axis(1)) < 0.22 ? 0 : clamp(axis(1));
         if (button(14)) state.left = true;
@@ -1054,9 +1077,9 @@
         if (button(13)) state.down = true;
         states.gamepad.axisX = ax;
         states.gamepad.axisY = ay;
-        for (const [index, action] of [[0, "jump"], [1, "dash"], [2, "activate"], [3, "fire"], [4, "floor"]]) {
+        padBindings.forEach((action, index) => {
           if (button(index)) state[action] = true;
-        }
+        });
       }
       Object.keys(states.gamepad).forEach((action) => set("gamepad", action, false));
       Object.keys(state).forEach((action) => set("gamepad", action, true));
@@ -1065,20 +1088,22 @@
     function intent() {
       const all = [states.keyboard, states.touch, states.gamepad];
       const held = (action) => all.some((source) => !!source[action]);
-      const moveX = clamp((held("right") ? 1 : 0) - (held("left") ? 1 : 0) + (Number(states.gamepad.axisX) || 0));
-      const moveY = clamp((held("down") ? 1 : 0) - (held("up") ? 1 : 0) + (Number(states.gamepad.axisY) || 0));
       const jump = held("jump");
       const result = {
-        moveX,
-        moveY,
+        moveX: clamp((held("right") ? 1 : 0) - (held("left") ? 1 : 0) + (Number(states.gamepad.axisX) || 0)),
+        moveY: clamp((held("down") ? 1 : 0) - (held("up") ? 1 : 0) + (Number(states.gamepad.axisY) || 0)),
         jump,
-        jumpEdge: !!edges.jump || (jump && !previousJump),
+        jumpEdge: !!edges.jump,
         fire: held("fire"),
         dash: !!edges.dash,
         activate: !!edges.activate,
         floor: !!edges.floor
       };
-      previousJump = jump;
+      extraNames.forEach((name) => {
+        const config = extraActions[name] || {};
+        const output = String(config.output || (config.edge === false ? name : name + "Edge"));
+        result[output] = config.edge === false ? held(name) : !!edges[name];
+      });
       Object.keys(edges).forEach((action) => { edges[action] = false; });
       return result;
     }
@@ -1088,12 +1113,10 @@
         Object.keys(states[source]).forEach((action) => { states[source][action] = false; });
       });
       Object.keys(edges).forEach((action) => { edges[action] = false; });
-      previousJump = false;
     }
 
     return { key, touch, gamepad, intent, clear };
   }
-
   /* Ledge grab (owner 20.11.2026: movement and animation live in crew core).
      One step of the grab for a Crew in a side view. Pure: the level passes its
      geometry as ledgeAt(x, footY, dir) -> { top, edgeX } | null (a block top the
