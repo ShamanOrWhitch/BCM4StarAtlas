@@ -310,3 +310,47 @@ test("Crew Core starts automatic beam reload on an empty magazine and completes 
   assert.equal(state.ammo, 10);
   assert.equal(state.reserve, 10);
 });
+
+
+test("Crew Core beam profiles own tier damage, cadence and spectrum cycling", () => {
+  const C = loadCore();
+  const p = C.createCrewPlayer();
+  C.crewSetBeamWeapon(p, "pointer", 1);
+  assert.equal(C.crewBeamWeaponProfile(p).cooldown, 197);
+  assert.equal(C.crewBeamWeaponProfile(p).damage, 2);
+  C.crewStepCombat(p, { fire: true }, DT);
+  const shot = p.events.find((event) => event.type === "beam-fired");
+  assert.ok(shot);
+  assert.equal(shot.weapon, "pointer");
+  assert.equal(shot.damage, 2);
+  assert.equal(C.crewBeamWeaponState(p).ammo, 9);
+  frames(C, p, 20, { fire: true });
+  assert.equal(C.crewBeamWeaponState(p).ammo, 8, "the beam cooldown belongs to the shared player clock");
+
+  C.crewSetBeamWeapon(p, "pulse", 3);
+  assert.equal(C.crewBeamWeaponProfile(p).damage, 5);
+  assert.equal(C.crewBeamWeaponProfile(p).range, 18);
+  C.crewSetBeamWeapon(p, "spectrum", 5);
+  assert.equal(C.crewBeamWeaponProfile(p).damage, 5);
+  assert.equal(C.crewBeamWeaponProfile(p).colorMode, "spectrum");
+  assert.equal(C.crewBeamWeaponState(p).ammo, 10);
+});
+
+test("Crew Core owns beam magazine exhaustion, timed reload and manual reload edge", () => {
+  const C = loadCore();
+  const p = C.createCrewPlayer();
+  C.crewSetBeamWeapon(p, "pulse", 1);
+  const state = C.crewBeamWeaponState(p);
+  state.ammo = 0;
+  state.reserve = 20;
+  C.crewStepCombat(p, { fire: true }, DT);
+  assert.ok(state.reloadUntil > p.time);
+  assert.ok(p.events.some((event) => event.type === "beam-reload-start"));
+  frames(C, p, 90, {});
+  assert.equal(state.reloadUntil, 0);
+  assert.equal(state.ammo, 10);
+  assert.equal(state.reserve, 10);
+  state.ammo = 4;
+  C.crewStepCombat(p, { reloadEdge: true }, DT);
+  assert.ok(state.reloadUntil > p.time, "the level reload action is routed through the Core");
+});
