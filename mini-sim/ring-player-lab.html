@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10151d">
+  <title>BCM4SA — Ring Player Lab</title>
+  <style>
+    :root { color-scheme: dark; font-family: ui-monospace, Consolas, "Courier New", monospace; background: #10151d; color: #e8eef7; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; padding: 16px; background: radial-gradient(ellipse at 50% 0, #233247 0, #10151d 68%); }
+    main { width: min(1120px, 100%); margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; margin: 0 0 12px; }
+    h1 { margin: 0; font-size: clamp(19px, 3vw, 28px); letter-spacing: .08em; }
+    .sub { color: #9fb1c7; font-size: 12px; margin-top: 6px; }
+    .scope { color: #f2c879; border: 1px solid #85683a; border-radius: 6px; padding: 7px 10px; font-size: 11px; }
+    .screen { border: 1px solid #3c4d63; border-radius: 10px; overflow: hidden; background: #0a1018; box-shadow: 0 16px 48px #0008; }
+    canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 8.4; background: #0a1018; touch-action: none; }
+    .probes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+    .probe { min-width: 0; border: 1px solid #344457; border-radius: 7px; background: #17212d; padding: 8px 10px; }
+    .probe label { display: block; color: #8fa3ba; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
+    .probe strong { display: block; font-size: 15px; margin-top: 4px; overflow-wrap: anywhere; }
+    .controls { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; border: 1px solid #344457; border-radius: 8px; padding: 10px; background: #151e29; }
+    .legend { font-size: 11px; line-height: 1.8; color: #aebdd0; }
+    .legend b { color: #f2f6fc; }
+    .buttons { display: grid; grid-template-columns: repeat(5, minmax(48px, 1fr)); gap: 6px; }
+    button { appearance: none; border: 1px solid #536981; border-radius: 7px; color: #edf4ff; background: #28384b; padding: 10px 8px; font: 600 11px ui-monospace, Consolas, monospace; min-height: 42px; touch-action: none; user-select: none; }
+    button:active, button.active { background: #435d7a; border-color: #91b5da; transform: translateY(1px); }
+    .log { min-height: 28px; margin-top: 10px; color: #98adc5; font-size: 11px; }
+    .footer { margin-top: 10px; color: #74879e; font-size: 10px; line-height: 1.5; }
+    @media (max-width: 700px) {
+      body { padding: 8px; }
+      .probes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .controls { grid-template-columns: 1fr; }
+      .legend { order: 2; }
+      .buttons { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+      button { padding: 9px 4px; font-size: 10px; }
+      canvas { aspect-ratio: 4 / 3; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>RING // PLAYER LAB</h1>
+        <div class="sub">MOVEMENT · MELEE TIMING · WEAPON HANDLING · HIT FEEDBACK</div>
+      </div>
+      <div class="scope">ISOLATED PROTOTYPE · NO MOBS · NO BOSSES</div>
+    </header>
+
+    <div class="screen">
+      <canvas id="ring-lab-canvas" width="1120" height="588" aria-label="Ring player mechanics training arena"></canvas>
+    </div>
+
+    <section class="probes" aria-label="Player measurements">
+      <div class="probe"><label>Player state</label><strong data-player-state>LOADING</strong></div>
+      <div class="probe"><label>Speed / height</label><strong data-movement-probe>0.00 / 0.00</strong></div>
+      <div class="probe"><label>Combo / hitbox</label><strong data-combat-probe>—</strong></div>
+      <div class="probe"><label>Weapon / ammo</label><strong data-weapon-probe>—</strong></div>
+    </section>
+
+    <section class="controls">
+      <div class="legend">
+        <b>KEYBOARD</b> A/D or ←/→ move · Space/W jump · J/F melee · K/Q fire · Shift/C dodge · E switch weapon · R reload · S/↓ aim down
+        <br><b>GAMEPAD</b> Left stick move · A jump · X melee · RT fire · B dodge · RB switch · LB reload
+        <br><b>TOUCH</b> Hold the buttons. Targets are inert probes; the moving target only changes position.
+      </div>
+      <div class="buttons" aria-label="Touch controls">
+        <button data-action="left" type="button">◀ LEFT</button>
+        <button data-action="right" type="button">RIGHT ▶</button>
+        <button data-action="jump" type="button">JUMP</button>
+        <button data-action="melee" type="button">MELEE</button>
+        <button data-action="fire" type="button">FIRE</button>
+        <button data-action="down" type="button">DOWN</button>
+        <button data-action="dodge" type="button">DODGE</button>
+        <button data-action="switch" type="button">SWITCH</button>
+        <button data-action="reload" type="button">RELOAD</button>
+        <button data-action="reset" type="button">RESET</button>
+      </div>
+    </section>
+
+    <div class="log" data-lab-log aria-live="polite">Waiting for input…</div>
+    <div class="footer">
+      This page is a standalone acceptance bench. It does not change Ring rooms, enemy AI, boss patterns, level flow or the shared Crew Core.
+      The player silhouette is a temporary readable pose probe; final Crew race-scaled strike poses still require the Crew Core animation handoff.
+    </div>
+  </main>
+
+  <script src="assets/js/ring-feel.js"></script>
+  <script src="assets/js/ring-player-core.js"></script>
+  <script src="assets/js/ring-player-lab.js"></script>
+</body>
+</html>
