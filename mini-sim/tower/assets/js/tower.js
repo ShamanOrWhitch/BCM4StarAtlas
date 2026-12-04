@@ -2093,7 +2093,8 @@
           accelAir: 22,
           decelAir: 10
         });
-        p.vy = motion.fall(p.parkour, p.vy, !!c.jump, gravity, dt, { fallMax: 23 });
+        if (p.grounded) p.vy = 0;
+        else p.vy = motion.fall(p.parkour, p.vy, !!c.jump, gravity, dt, { fallMax: 23 });
       } else {
         p.turnVelocity = turn * turnSpeed;
         p.vy -= gravity * dt;
@@ -3199,7 +3200,8 @@
       dragPointer.x = event.clientX;
       dragPointer.y = event.clientY;
       if (!dx && !dy) return;
-      controls[mousePlayer]?.analog(dx * 0.0065, -dy * 0.015);
+      // Crew Core uses positive moveY for down; dragging up has a negative dy.
+      controls[mousePlayer]?.analog(dx * 0.0065, dy * 0.015);
     });
 
     const pointerEventsAvailable = typeof window.PointerEvent === "function";
