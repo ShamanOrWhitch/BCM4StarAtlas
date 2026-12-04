@@ -2747,6 +2747,7 @@
           x: Number(spawn.x) || 0, y: Number(spawn.y) || 0, z: 0,
           localX: 0, jumpHeight: 0, vy: 0, grounded: true, supportPlatform: null,
           facing: 1, lastActionAt: 0,
+          feel: window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : null,
           actionReadyAt: 0, dashReadyAt: 0, dashUntil: 0,
           weaponType: weaponProgress.type || "pointer",
           weaponTier: Math.max(1, Number(weaponProgress.tier) || 1),
@@ -4665,8 +4666,8 @@
             player.slamReadyAt = now + 900;
             player.vy = Math.min(player.vy, -13.0);
           }
-          // The jump is as high as the press is long, hangs a moment at the top, falls no faster than 15 m/s
-          // (ring-feel.js); low gravity and the jet keep their own physics.
+          // Crew Core owns the variable-height jump, apex pause and fall cap;
+          // Ring only supplies this cell's gravity and launch velocity.
           if (feel && !lowGravity) player.vy = Feel.fall(feel, player.vy, !!input.jump, gravity, dt);
           else player.vy -= gravity * dt;
           // Below the floor line of a flight panel the abyss pulls harder: the fall reads at once.
@@ -4692,6 +4693,7 @@
                 player.worldY = landing.y + 0.08; player.vy = 5.6; player.grounded = false; player.supportPlatform = null;
               } else {
                 player.worldY = landing.y; player.vy = 0; player.grounded = true; player.supportPlatform = landing;
+                if (Feel && feel) Feel.land(feel);
               }
               if (landing.crumble && !landing.crumbleAt) landing.crumbleAt = now;
               if (landing.y === 0) player.checkpointX = playerInLarge ? worldState.spawnX : (path ? path.homeX : (player.worldX < -2 ? -43 : (player.worldX < 36 ? 3 : 40)));
@@ -4709,6 +4711,7 @@
               player.hang = step.hang;
               player.worldX = step.x; player.worldY = step.y; player.vy = step.vy; player.grounded = step.grounded;
               if (step.climbed) {
+                if (Feel && feel) Feel.land(feel);
                 player.climbRemaining = 0.24;
                 player.supportPlatform = worldState.platforms.find((p) => p.y === step.y && player.worldX >= p.minX && player.worldX <= p.maxX) || null;
               }
@@ -4726,6 +4729,7 @@
           if (flightPanel && player.grounded && player.worldY < 0.01) player.flightPadX = player.worldX;
           if (flightPanel && player.worldY < -1.5) {
             player.worldY = 0; player.vy = 0; player.grounded = true; player.supportPlatform = null;
+            if (Feel && feel) Feel.land(feel);
             const fl = path.flight;
             const pad = Number.isFinite(player.flightPadX) ? player.flightPadX
               : (Math.abs(player.worldX - fl.padLeft) < Math.abs(player.worldX - fl.padRight) ? fl.padLeft : fl.padRight);
@@ -4738,6 +4742,7 @@
           }
           if (player.worldY < (bossFlight ? -2.5 : -7)) {
             player.worldY = 0; player.vy = 0; player.grounded = true; player.supportPlatform = null; player.slamActive = false;
+            if (Feel && feel) Feel.land(feel);
             // In the Orbiter pit the pilot comes back on the nearest ledge with some jet and air.
             const nearestLedge = bossFlight ? flightBoss.moves.nearestLedge(player.worldX) : null;
             player.worldX = nearestLedge !== null ? nearestLedge : player.checkpointX; damagePlayer(player, now);
