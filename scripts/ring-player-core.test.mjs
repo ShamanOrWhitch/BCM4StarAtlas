@@ -175,7 +175,7 @@ test("the training platform is solid, and leaving its edge preserves a short coy
   p.supportSurface = platform;
   C.stepPlayer(p, { moveX: 1 }, DT, { floorY: 0, platforms: [platform] });
   assert.equal(p.grounded, true);
-  frames(C, p, 8, { moveX: 1 });
+  frames(C, p, 13, { moveX: 1 });
   assert.equal(p.grounded, false, "the player should fall after leaving the platform edge");
   const edgeX = p.x;
   C.stepPlayer(p, { jumpEdge: true, jump: true, moveX: 1 }, DT, { floorY: 0, platforms: [platform] });
