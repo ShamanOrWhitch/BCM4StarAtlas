@@ -208,9 +208,13 @@ test("Crew Core exposes the combat-only tick for a level-owned collision system"
   assert.equal(C.crewReportMeleeHit(p, "ring-dummy"), true);
   assert.equal(C.crewReportMeleeHit(p, "ring-dummy"), false);
   assert.ok(p.hitstopRemaining > 0);
+  const stopBefore = p.hitstopRemaining;
   C.crewStepCombat(p, { moveX: 1 }, DT);
-  assert.equal(p.attack.elapsed, elapsed + DT, "hitstop begins on the following tick");
-  assert.ok(p.hitstopRemaining > 0);
+  assert.equal(p.attack.elapsed, elapsed, "hitstop freezes the attack clock");
+  assert.ok(p.hitstopRemaining < stopBefore);
+  while (p.hitstopRemaining > 0) C.crewStepCombat(p, {}, DT);
+  C.crewStepCombat(p, { moveX: 1 }, DT);
+  assert.equal(p.attack.elapsed, elapsed + DT, "the attack clock resumes after hitstop expires");
 });
 
 test("Crew Core combat tick selects running and aerial strike states from the supplied actor state", () => {
