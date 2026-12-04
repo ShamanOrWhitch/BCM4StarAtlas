@@ -2753,7 +2753,7 @@
           weaponType: weaponProgress.type || "pointer",
           weaponTier: Math.max(1, Number(weaponProgress.tier) || 1),
           weaponReadyAt: 0, weaponAmmo: WEAPON_MAGAZINE, weaponReloadUntil: 0,
-          slamReadyAt: 0, slamActive: false,
+
           hp: 5, maxHp: 5, invulnerableUntil: 0,
           jetFuel: 100, breathReserve: 100, jetFlameRemaining: 0, jetFlamePhase: 0,
           checkpointX: Number(spawn.x) || -45,
@@ -3466,7 +3466,7 @@
           player.vy = 0;
           player.grounded = true;
           player.supportPlatform = null;
-          player.slamActive = false;
+
           player.invulnerableUntil = now + 1500;
           updateHud(player.name + " · ВОЗВРАТ НА КОНТРОЛЬНУЮ ТОЧКУ");
         } else {
@@ -4658,7 +4658,7 @@
             player.vy = jumpVelocity;
             player.grounded = false;
             player.supportPlatform = null;
-            player.slamActive = false;
+
           } else if (playerInput.jump && lowGravity && player.jetFuel > 0 && player.breathReserve > 0) {
             const F = flightPanel ? path.flight.F : null;
             const thrust = F ? F.thrust : 13.0;
@@ -4674,13 +4674,6 @@
             player.vy = jumpVelocity;
             player.grounded = false;
             player.supportPlatform = null;
-          }
-          // Down while falling arms one downward strike; it resolves at the next landing.
-          if (!flightPanel && !player.grounded && player.vy < -0.35 && playerInput.moveY > 0.55 &&
-              !player.slamActive && now >= player.slamReadyAt) {
-            player.slamActive = true;
-            player.slamReadyAt = now + 900;
-            player.vy = Math.min(player.vy, -13.0);
           }
           // Crew Core owns the variable-height jump, apex pause and fall cap;
           // Ring only supplies this cell's gravity and launch velocity.
@@ -4703,8 +4696,10 @@
               !(overPit && platform.y <= 0.01)
             ).sort((a,b)=>b.y-a.y)[0];
             if (landing) {
-              const slamHit = player.slamActive ? performDownwardSlam(player, landing, now) : false;
-              player.slamActive = false;
+              const downwardImpact = player.combat && window.BCMCrewCore?.crewFinishDownward
+                ? window.BCMCrewCore.crewFinishDownward(player.combat) : false;
+              const slamHit = downwardImpact ? performDownwardSlam(player, landing, now) : false;
+
               if (slamHit) {
                 player.worldY = landing.y + 0.08; player.vy = 5.6; player.grounded = false; player.supportPlatform = null;
               } else {
@@ -4757,7 +4752,7 @@
             comicPop(window.BCMDialogue?.language === "en" ? "WHOOSH!" : "ФЬЮУ!", player.worldX, 2.2);
           }
           if (player.worldY < (bossFlight ? -2.5 : -7)) {
-            player.worldY = 0; player.vy = 0; player.grounded = true; player.supportPlatform = null; player.slamActive = false;
+            player.worldY = 0; player.vy = 0; player.grounded = true; player.supportPlatform = null;
             if (Feel && feel) Feel.land(feel);
             // In the Orbiter pit the pilot comes back on the nearest ledge with some jet and air.
             const nearestLedge = bossFlight ? flightBoss.moves.nearestLedge(player.worldX) : null;
@@ -4823,12 +4818,15 @@
             combat.facing = player.facing;
             window.BCMCrewCore.crewStepCombat(combat, {
               moveX: playerInput.moveX,
-              moveY: playerInput.moveY,
+              moveY: flightPanel ? 0 : playerInput.moveY,
               meleeEdge: playerInput.meleeEdge
             }, dt, {
               bodyScale: Math.max(0.5, Math.min(1.5,
                 Number(window.BCMCrewCore.crewSize?.(window.BCMCrewCore.readCrewProfile?.(crewSelection[player.index] || {})?.species || "")) || 1))
             });
+            if (combat.events.some((event) => event.type === "downward-start")) {
+              player.vy = Math.min(player.vy, -13.0);
+            }
             resolveCrewMeleeHitbox(player, now);
             player.combatHitstop = combat.hitstopRemaining;
           }
