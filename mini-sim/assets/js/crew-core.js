@@ -1451,6 +1451,7 @@
       type: "beam-fired",
       weapon: profile.id,
       tier: profile.tier,
+      cooldown: profile.cooldown,
       shotIndex,
       damage: profile.damage,
       color: profile.color,
