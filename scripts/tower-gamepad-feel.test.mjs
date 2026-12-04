@@ -14,7 +14,7 @@ test("Tower takes keyboard, gamepad, touch, and analog input from Crew Core", ()
   assert.match(tower, /axisDeadZone: 0\.22/);
   assert.match(tower, /axisExponent: 2/);
   assert.match(tower, /controls\[i\]\.gamepad\(assignedPads\[i\] \|\| null\)/);
-  assert.match(tower, /controls\[mousePlayer\]\?\.analog/);
+  assert.match(tower, /controls\[mousePlayer\]\?\.analog\(dx \* 0\.0065, dy \* 0\.015\)/);
   assert.match(tower, /adapter\.intent\(\)/);
   assert.doesNotMatch(tower, /const keyMap\s*=/, "Tower must not own a duplicate keyboard map");
   assert.doesNotMatch(tower, /controls\[i\]\.left\s*=/, "Tower must not remap gamepad directions");
@@ -23,6 +23,7 @@ test("Tower takes keyboard, gamepad, touch, and analog input from Crew Core", ()
 test("Tower jump, fall and turning call the shared Crew Core parkour model", () => {
   assert.match(tower, /motion\.jumpNow\(p\.parkour/);
   assert.match(tower, /motion\.fall\(p\.parkour/);
+  assert.match(tower, /if \(p\.grounded\) p\.vy = 0;\s*else p\.vy = motion\.fall/);
   assert.match(tower, /motion\.horizontal\(p\.turnVelocity/);
   assert.match(tower, /motion\.jumpNow\(p\.parkour, false, true, 0/, "buffered jumps must fire on landing");
   assert.match(tower, /motion\.airJump\(motionState, p\.jumps, 2\)/, "the shared air-jump gate owns the extra jump");
