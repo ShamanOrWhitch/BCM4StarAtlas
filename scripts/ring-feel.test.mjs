@@ -104,8 +104,10 @@ test("Crew Core owns landing reset and the bounded air-jump transition", () => {
   assert.equal(state.rising, false);
   assert.equal(state.cut, false);
   assert.equal(state.buffered, 0.12, "landing must preserve a buffered input");
-  assert.equal(C.motion.airJump(state, 1, 2), 2);
+  state.airJumpsUsed = 1;
+  assert.equal(C.motion.airJump(state, 2), 2);
   assert.equal(state.rising, true);
   assert.equal(state.buffered, 0);
-  assert.equal(C.motion.airJump(state, 2, 2), 0, "the shared gate must reject a third jump");
+  assert.equal(state.airJumpsUsed, 2);
+  assert.equal(C.motion.airJump(state, 2), 0, "the shared gate must reject a third jump");
 });
