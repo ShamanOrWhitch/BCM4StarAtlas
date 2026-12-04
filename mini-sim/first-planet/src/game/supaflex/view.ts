@@ -7,7 +7,7 @@
  * улучшаем"): the same look, a camera that follows the ball, only the cells near it drawn; won rooms dim, gates glow.
  */
 import * as THREE from "three";
-import { doorsOpen, roomRect, type Board } from "./core";
+import { doorsOpen, roomRect, FUSE, type Board } from "./core";
 
 const SIDE_TONE = [
   { plate: 0x0d2a18, board: 0x1f7a3a, trace: "#7cf0a0" },
@@ -82,28 +82,62 @@ function rockGlow() {
     g.fillRect(0, 24, 64, 16);
   });
 }
-/** Hardware: a steel module with hazard stripes at its rim and two amber lights (the artists' walls). */
-function hardware() {
+/** Hardware is a chip (owner 04.12.2026: "стены сейчас на кассеты похожи, хочется их видеть больше похожими на чипы"):
+ *  a black package with silver pins on all four sides, a pin-1 dot and a printed die mark. A fragile chip ('%') is the
+ *  same package, cracked and lighter: a diskette's blast breaks it. */
+const CHIP = { pins: 6, pin: 7, edge: 12 };
+function chipPackage(cracked = false) {
   return canvasTex(128, (g) => {
-    g.fillStyle = "#4a4f58";
+    g.fillStyle = "#1a1d22";
     g.fillRect(0, 0, 128, 128);
-    g.save();
-    g.beginPath();
-    g.rect(0, 0, 128, 128);
-    g.rect(14, 14, 100, 100);
-    g.clip("evenodd");
-    g.fillStyle = "#f0b020";
-    g.fillRect(0, 0, 128, 128);
-    g.fillStyle = "#15171b";
-    for (let k = -128; k < 256; k += 18) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 9, 0); g.lineTo(k + 9 - 128, 128); g.lineTo(k - 128, 128); g.fill(); }
-    g.restore();
+    // Pins: silver legs out of every side of the package.
+    g.fillStyle = cracked ? "#9aa2ac" : "#c9cfd8";
+    const step = (128 - CHIP.edge * 2) / CHIP.pins;
+    for (let i = 0; i < CHIP.pins; i += 1) {
+      const p = CHIP.edge + step * i + (step - CHIP.pin) / 2;
+      g.fillRect(p, 0, CHIP.pin, CHIP.edge - 2);
+      g.fillRect(p, 128 - CHIP.edge + 2, CHIP.pin, CHIP.edge - 2);
+      g.fillRect(0, p, CHIP.edge - 2, CHIP.pin);
+      g.fillRect(128 - CHIP.edge + 2, p, CHIP.edge - 2, CHIP.pin);
+    }
+    // The package body.
+    const grad = g.createLinearGradient(0, CHIP.edge, 0, 128 - CHIP.edge);
+    grad.addColorStop(0, cracked ? "#4a4038" : "#2c3038");
+    grad.addColorStop(1, cracked ? "#2e2620" : "#14161a");
+    g.fillStyle = grad;
+    g.fillRect(CHIP.edge, CHIP.edge, 128 - CHIP.edge * 2, 128 - CHIP.edge * 2);
+    g.strokeStyle = "#3c424c";
+    g.lineWidth = 2;
+    g.strokeRect(CHIP.edge + 4, CHIP.edge + 4, 128 - CHIP.edge * 2 - 8, 128 - CHIP.edge * 2 - 8);
+    // Pin-1 dot and the printed die mark.
     g.fillStyle = "#5a606a";
-    g.fillRect(20, 20, 88, 88);
-    g.strokeStyle = "#2a2e34";
-    g.lineWidth = 3;
-    g.strokeRect(30, 44, 68, 40);
-    g.fillStyle = "#ffb040";
-    for (const x of [46, 82]) { g.beginPath(); g.arc(x, 64, 5, 0, Math.PI * 2); g.fill(); }
+    g.beginPath(); g.arc(CHIP.edge + 14, CHIP.edge + 14, 5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = cracked ? "#c08a50" : "#7cf0c8";
+    g.globalAlpha = 0.75;
+    g.fillRect(44, 56, 40, 4);
+    g.fillRect(44, 66, 26, 4);
+    g.globalAlpha = 1;
+    if (cracked) {
+      g.strokeStyle = "#ff9a40";
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(20, 30); g.lineTo(52, 60); g.lineTo(46, 84); g.lineTo(80, 108); g.moveTo(52, 60); g.lineTo(96, 40); g.stroke();
+    }
+  });
+}
+/** The diskette: a red 3.5" floppy with its steel shutter and label. */
+function diskette() {
+  return canvasTex(64, (g) => {
+    g.fillStyle = "#c8262a";
+    g.fillRect(0, 0, 64, 64);
+    g.fillStyle = "#b8c0cc";
+    g.fillRect(18, 0, 28, 22);
+    g.fillStyle = "#3a3e46";
+    g.fillRect(34, 4, 7, 14);
+    g.fillStyle = "#f2efe6";
+    g.fillRect(10, 30, 44, 30);
+    g.fillStyle = "#c8262a";
+    g.fillRect(14, 36, 36, 3);
+    g.fillRect(14, 44, 24, 3);
   });
 }
 
@@ -143,13 +177,28 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     band: g(new THREE.TorusGeometry(0.34, 0.045, 8, 28)),
     mound: g(new THREE.SphereGeometry(0.3, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2)),
     segment: g(new THREE.SphereGeometry(0.2, 14, 10)),
+    // The ball: a head (eyes) and a lower jaw that chews as it moves.
+    skull: g(new THREE.SphereGeometry(0.4, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.62)),
+    jaw: g(new THREE.SphereGeometry(0.4, 24, 10, 0, Math.PI * 2, Math.PI * 0.62, Math.PI * 0.38)),
+    mouth: g(new THREE.CircleGeometry(0.35, 20)),
+    fragile: g(new THREE.BoxGeometry(0.94, 0.94, 0.6)),
+    pill: g(new THREE.CapsuleGeometry(0.13, 0.3, 6, 14)),
+    disk: g(new THREE.BoxGeometry(0.62, 0.62, 0.08)),
+    blast: g(new THREE.SphereGeometry(0.55, 16, 10)),
   };
   const MAT = {
     board: SIDE_TONE.map((t) => m(new THREE.MeshStandardMaterial({ map: circuit(t.trace, "#" + t.board.toString(16).padStart(6, "0")), roughness: 0.7 }))),
     /** Board tile kinds per side (index by a cell hash). */
     // The board glows from within (the artists' green and blue glass tiles); the traces light brightest.
     kinds: SIDE_TONE.map((t) => TRACES.map((_, k) => { const tex = circuit(t.trace, "#" + t.board.toString(16).padStart(6, "0"), k); return m(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.35, metalness: 0.1 })); })),
-    wall: (() => { const tex = hardware(); return m(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0x2a1a00, emissiveIntensity: 0.6, metalness: 0.55, roughness: 0.45 })); })(),
+    wall: (() => { const tex = chipPackage(); return m(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0x2a3a34, emissiveIntensity: 0.5, metalness: 0.5, roughness: 0.38 })); })(),
+    fragile: (() => { const tex = chipPackage(true); return m(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0x3a2410, emissiveIntensity: 0.6, metalness: 0.35, roughness: 0.5 })); })(),
+    pill: m(new THREE.MeshStandardMaterial({ color: 0xff5ad8, emissive: 0xff40c0, emissiveIntensity: 1.1, roughness: 0.25 })),
+    disk: m(new THREE.MeshStandardMaterial({ map: diskette(), roughness: 0.5, metalness: 0.2 })),
+    armed: m(new THREE.MeshStandardMaterial({ map: diskette(), emissive: 0xff2010, emissiveIntensity: 0.9, roughness: 0.5 })),
+    blast: m(new THREE.MeshBasicMaterial({ color: 0xffa030, transparent: true, opacity: 0.8, depthWrite: false })),
+    mouth: m(new THREE.MeshBasicMaterial({ color: 0x3a0a0a, side: THREE.DoubleSide })),
+    powered: m(new THREE.MeshStandardMaterial({ color: 0xff8af0, roughness: 0.35, emissive: 0xff40c0, emissiveIntensity: 0.8 })),
     frame: m(new THREE.MeshStandardMaterial({ color: 0x23262c, metalness: 0.7, roughness: 0.5 })),
     rock: m(new THREE.MeshStandardMaterial({ map: rockBand(), emissiveMap: rockGlow(), emissive: 0xffffff, emissiveIntensity: 1, metalness: 0.75, roughness: 0.28 })),
     chip: m(new THREE.MeshStandardMaterial({ color: 0x1fb8d8, emissive: 0x1fb8d8, emissiveIntensity: 0.8 })),
@@ -172,13 +221,27 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   let builtFor: Board | null = null;
   let base: THREE.Mesh | null = null;
   let cells: THREE.Mesh[][] = [];
+  // The ball (owner 04.12.2026: "колобку анимацию при движении — движение нижней челюсти, типа жуёт"): a head with its
+  // eyes on the face toward the camera and a lower jaw hinged under them; the mouth shows dark when the jaw drops.
+  // The sphere is cut across its front (toward the camera, -y): the chin cap is the jaw. It swings down round the
+  // ball's middle, opening a dark mouth along the cut while the ball rolls.
   const ball = new THREE.Group();
-  ball.add(new THREE.Mesh(GEO.ball, MAT.ball));
+  const skull = new THREE.Mesh(GEO.skull, MAT.ball);
+  ball.add(skull);
+  const jaw = new THREE.Mesh(GEO.jaw, MAT.ball);
+  ball.add(jaw);
+  const mouth = new THREE.Mesh(GEO.mouth, MAT.mouth);
+  mouth.rotation.x = Math.PI / 2;
+  mouth.position.y = -0.4 * Math.cos(Math.PI * 0.38) + 0.005;
+  ball.add(mouth);
   const eyes = [new THREE.Mesh(GEO.eye, MAT.eye), new THREE.Mesh(GEO.eye, MAT.eye)];
   eyes[0].position.set(-0.13, 0.12, 0.34);
   eyes[1].position.set(0.13, 0.12, 0.34);
   eyes.forEach((e) => ball.add(e));
   root.add(ball);
+  /** Diskettes left on the board and the flashes of their blasts. */
+  const bombMeshes: THREE.Mesh[] = [];
+  const blastFx: Array<{ mesh: THREE.Mesh; t0: number }> = [];
   const MOB_MAT = {
     shell: m(new THREE.MeshStandardMaterial({ color: 0xc8261e, roughness: 0.4, metalness: 0.2 })),
     dark: m(new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.6 })),
@@ -258,6 +321,8 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       }
       cells.push(row);
     }
+    bombMeshes.length = 0;
+    blastFx.length = 0;
     mobMeshes = b.mobs.map((mb) => { const grp = mobMesh(mb.kind); root.add(grp); return grp; });
     mobFrom = b.mobs.map((mb) => ({ x: mb.x, y: mb.y, t0: 0 }));
     builtFor = b;
@@ -312,6 +377,9 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       }
       case "O": mesh.geometry = GEO.hole; mesh.material = MAT.hole; mesh.rotation.x = Math.PI / 2; mesh.position.z = 0.02; break;
       case "_": mesh.geometry = GEO.plate; mesh.material = MAT.plate; mesh.position.z = 0.03; break;
+      case "%": mesh.geometry = GEO.fragile; mesh.material = MAT.fragile; mesh.position.z = 0.24; break;
+      case "p": mesh.geometry = GEO.pill; mesh.material = MAT.pill; mesh.position.z = 0.32; mesh.rotation.set(0, 0, now * 0.003); mesh.rotation.x = Math.PI / 2 - 0.5; break;
+      case "f": mesh.geometry = GEO.disk; mesh.material = MAT.disk; mesh.position.z = 0.12 + Math.sin(now * 0.004 + mesh.userData.x) * 0.04; break;
       case "D": mesh.geometry = GEO.door; mesh.material = MAT.door; mesh.position.z = 0.35; mesh.visible = !doorsOpen(b, s, mesh.userData.x, mesh.userData.y); break;
       default: mesh.visible = false;
     }
@@ -335,6 +403,13 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     if (b.ticks !== lastTicks) {
       lastTicks = b.ticks;
       for (const [ms, fx, fy, tx, ty] of b.moved) if (ms === s) glide.set(tx + ":" + ty, { dx: fx - tx, dy: fy - ty, t0: now });
+      for (const [bs, bx2, by2] of b.blasts) {
+        if (bs !== s) continue;
+        const fx = new THREE.Mesh(GEO.blast, MAT.blast);
+        fx.position.set(toX(b, bx2), toY(b, by2), 0.4);
+        root.add(fx);
+        blastFx.push({ mesh: fx, t0: now });
+      }
       if (b.player.x !== lastPlayer.x || b.player.y !== lastPlayer.y || b.player.side !== lastPlayer.side) {
         if (b.player.side !== lastPlayer.side) { flipAt = now; ballFrom = { x: b.player.x, y: b.player.y, t0: 0 }; }
         else if (Math.abs(b.player.x - lastPlayer.x) + Math.abs(b.player.y - lastPlayer.y) > 1) ballFrom = { x: b.player.x, y: b.player.y, t0: 0 };
@@ -389,6 +464,31 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     ball.position.set(toX(b, bx), toY(b, by), 0.42);
     ball.scale.setScalar(b.state === "crushed" ? 0.6 : 1);
     ball.scale.z = b.state === "crushed" ? 0.2 : 1;
+    // Chewing: the lower jaw drops and closes while the ball rolls on (and a beat after each step).
+    const since = ballFrom.t0 ? now - ballFrom.t0 : 1e9;
+    const chew = since < GLIDE_MS + 140 ? Math.abs(Math.sin(since * 0.022)) : 0;
+    jaw.rotation.x = chew * 0.6;
+    mouth.visible = chew > 0.08;
+    // A pill's power: the ball glows pink and blinks as it wears off.
+    const lit = b.power > 0 && (b.power > 3 || Math.floor(now / 120) % 2 === 0);
+    skull.material = lit ? MAT.powered : MAT.ball;
+    jaw.material = skull.material;
+    // Diskettes left on the board: red, blinking faster as the fuse burns.
+    while (bombMeshes.length < b.bombs.length) { const bm = new THREE.Mesh(GEO.disk, MAT.armed); root.add(bm); bombMeshes.push(bm); }
+    bombMeshes.forEach((bm, i) => {
+      const k2 = b.bombs[i];
+      bm.visible = !!k2 && k2.s === s;
+      if (!k2) return;
+      bm.position.set(toX(b, k2.x), toY(b, k2.y), 0.12);
+      const beat = 260 / (FUSE - k2.t + 1);
+      bm.scale.setScalar(Math.floor(now / beat) % 2 ? 1.12 : 0.95);
+    });
+    for (let i = blastFx.length - 1; i >= 0; i -= 1) {
+      const fx = blastFx[i], k3 = (now - fx.t0) / 380;
+      if (k3 >= 1) { root.remove(fx.mesh); blastFx.splice(i, 1); continue; }
+      fx.mesh.scale.setScalar(0.4 + k3 * 1.1);
+      (fx.mesh.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - k3);
+    }
     // Mobs: on the side shown, alive, gliding to their new cell.
     b.mobs.forEach((mb, i) => {
       const grp = mobMeshes[i];

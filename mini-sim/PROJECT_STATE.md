@@ -1,3 +1,13 @@
+## Patch — Mini-Sim 0.16.94: SupaFlex buffs — pill, diskette, chip walls, chewing ball (4 December 2026)
+
+- **Decision:** D-171, lock #223.
+- **Pill:** for 12 ticks the ball eats the mobs.
+- **Diskette:** left with Space / A, it blows a 3×3 three ticks later and breaks fragile chips `%`.
+- **Rooms:** 20 proven buff rooms (stage "Бафы", rooms 19–25 of the tower board).
+- **Look:** walls are chips with pins; the ball's lower jaw chews as it rolls.
+
+---
+
 ## Patch — Mini-Sim 0.16.93: SupaFlex — кусач, шар-бот, червь (4 December 2026)
 
 - **Decision:** D-170, lock #222.

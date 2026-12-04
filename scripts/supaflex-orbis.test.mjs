@@ -195,3 +195,21 @@ test("SupaFlex music: configured, handed to the planet, played while the hack la
   const world = read("mini-sim/first-planet/src/components/sphere-world.tsx");
   assert.match(world, /(onHackAudio|hackAudioRef\.current)\?\.\(hacking\)/,"the sphere world does not say when the hack starts and ends");
 });
+
+// Owner 04.12.2026: "стены сейчас на кассеты похожи (хочется их видеть больше похожими на чипы), и надо колобку анимацию
+// при движении — движение нижней челюсти, типа жуёт".
+test("SupaFlex look: walls are chips with pins, the ball chews as it moves; a diskette is left with Space or A", async () => {
+  const { readFileSync } = await import("node:fs");
+  const view = readFileSync(new URL("../mini-sim/first-planet/src/game/supaflex/view.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(view, /hazard stripes at its rim/, "the walls still wear the cassette's hazard stripes");
+  assert.match(view, /function chipPackage\(/, "the walls are not drawn as chips");
+  assert.match(view, /pins:/, "the chip walls have no pins");
+  assert.match(view, /const jaw = /, "the ball has no lower jaw");
+  assert.match(view, /jaw\.rotation\.x = .*chew/, "the jaw does not move as the ball moves");
+  assert.match(view, /case "p":/, "the pill is not drawn");
+  assert.match(view, /case "f":/, "the diskette is not drawn");
+  assert.match(view, /case "%":/, "the fragile chip wall is not drawn");
+  const world = readFileSync(new URL("../mini-sim/first-planet/src/components/sphere-world.tsx", import.meta.url), "utf8");
+  assert.match(world, /pressed\("Space"[^)]*\)\) game\.hackMove\("B"\)/, "Space (A on the pad) does not leave a diskette");
+  assert.match(world, /data-supaflex-buffs/, "the HUD does not show the diskettes and the pill");
+});

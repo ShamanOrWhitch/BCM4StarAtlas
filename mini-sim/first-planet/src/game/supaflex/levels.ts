@@ -4,13 +4,15 @@
  *   2. the two sides: holes lead from the green side to the blue one and back (owner: "дырки на обратную сторону,
  *      одну сторону сделаем зелёной, другую синей");
  *   3. plates and doors: push rocks onto the red plates to open the doors (owner: "некоторые камни надо скинуть на
- *      красные платформочки, чтобы открывать мини-дверцы").
+ *      красные платформочки, чтобы открывать мини-дверцы");
+ *   4. buffs (owner 04.12.2026): a pill to eat the mobs, a diskette to blow fragile chips (levels-buffs.ts).
  * Each stage has a few templates; a seed picks one and its variation (mirrored, sides swapped). Every template keeps
  * the shortest solution found by tools/supaflex/solve.mjs; the test replays it on every variation.
  */
 import type { Cell, Dir, LevelSpec, RoomsSpec } from "./core";
 import { GENERATED } from "./levels-generated";
 import { MOB_ROOMS } from "./levels-mobs";
+import { BUFF_ROOMS } from "./levels-buffs";
 
 /** Boards a tower asks for (owner 03.12.2026 after 0.16.89: "уровней слишком много … за это башня прям наша
  *  становиться должна"): one board of 25 rooms, teaching the three mechanics in turn. */
@@ -127,18 +129,18 @@ const HAND: Template[] = [
 /** Rooms without mobs (tools/supaflex/mobs.mjs adds mobs to these). */
 export const HAND_AND_GENERATED: Template[] = [...HAND, ...GENERATED];
 /** Every proven room: hand-made, generated, and the same with a mob (owner 04.12.2026: "мобов с разными повадками"). */
-export const TEMPLATES: Template[] = [...HAND, ...GENERATED, ...MOB_ROOMS];
+export const TEMPLATES: Template[] = [...HAND, ...GENERATED, ...MOB_ROOMS, ...BUFF_ROOMS];
 
-const MIRROR: Record<string, Dir> = { L: "R", R: "L", U: "U", D: "D", W: "W" };
+const MIRROR: Record<string, Dir> = { L: "R", R: "L", U: "U", D: "D", W: "W", B: "B" };
 
 export type Level = LevelSpec & { id: string; title: string; solution: Dir[]; rooms?: RoomsSpec & { solutions: Dir[][] } };
 
 /** A big board: GRID × GRID rooms (owner 03.12.2026: "уровни надо расширить в 25 раз каждый"). */
 export const GRID = 5;
-const STAGE_TITLE = ["Плата башни", "Изнанка", "Дверцы"];
+const STAGE_TITLE = ["Плата башни", "Изнанка", "Дверцы", "Бафы"];
 /** Which stage's rooms fill room k of a stage's board: the first rooms recall the earlier stages, the rest teach this one. */
 const roomStage = (stage: number, k: number) =>
-  stage === 0 ? (TOWER_LEVELS === 1 ? (k < 8 ? 0 : k < 16 ? 1 : 2) : 0) : stage === 1 ? (k < 6 ? 0 : 1) : k < 4 ? 0 : k < 10 ? 1 : 2;
+  stage === 0 ? (TOWER_LEVELS === 1 ? (k < 6 ? 0 : k < 12 ? 1 : k < 18 ? 2 : 3) : 0) : stage === 1 ? (k < 6 ? 0 : 1) : k < 4 ? 0 : k < 10 ? 1 : 2;
 
 /** The board of stage `stage` for a tower's seed: 25 proven rooms (templates, mirrored and/or sides swapped) in a 5×5
  *  grid, played in a snake from the top left; each room's exit becomes its gate to the next room, the last keeps the exit.
@@ -146,7 +148,7 @@ const roomStage = (stage: number, k: number) =>
 export function levelFor(seed: number, stage: number): Level {
   let s = ((seed >>> 0) * 2654435761 + stage * 40503 + 1) >>> 0;
   const rand = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const bags: Template[][] = [[], [], []];
+  const bags: Template[][] = [[], [], [], []];
   const pick = (st: number) => {
     if (!bags[st].length) { bags[st] = TEMPLATES.filter((t) => t.stage === st); for (let i = bags[st].length - 1; i > 0; i -= 1) { const j = Math.floor(rand() * (i + 1)); [bags[st][i], bags[st][j]] = [bags[st][j], bags[st][i]]; } }
     return bags[st].pop()!;

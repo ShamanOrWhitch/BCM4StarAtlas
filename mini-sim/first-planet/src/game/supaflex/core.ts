@@ -29,8 +29,20 @@
  *   'w' червь — under the board; a mound warns two ticks where it will surface (a random free cell of its room, never
  *       next to the ball); up for four ticks, then it dives. Only a worm that is up catches the ball or gets crushed.
  * Their chance is a seed in each mob's state, so the solver can still prove a room; mirrored rooms mirror it too.
+ *
+ * Buffs (owner 04.12.2026: "бафы, например пилюлю чтобы их можно было съесть, дискетки которые можно оставить чтобы
+ * они взрывались"):
+ *   'p' пилюля — eaten, it powers the ball for PILL ticks: a mob it touches (or that touches it) is eaten, not a catch;
+ *   'f' дискета — picked up; 'B' leaves one where the ball stands. It goes off FUSE ticks later and blows its 3×3:
+ *       board, rocks, fragile chips '%', pills and diskettes are gone, mobs die, the ball in it is caught ("blast");
+ *       hardware, chips, plates, holes, doors and gates stand. Another diskette in the blast goes off with it;
+ *   '%' fragile chip — a wall that only a blast breaks.
  */
-export type Dir = "U" | "D" | "L" | "R" | "W";
+export type Dir = "U" | "D" | "L" | "R" | "W" | "B";
+/** Ticks a pill powers the ball; ticks from leaving a diskette to its blast. */
+export const PILL = 12;
+export const FUSE = 3;
+export type Bomb = { s: number; x: number; y: number; t: number };
 export type MobKind = "b" | "d" | "s" | "k" | "r" | "w";
 /** dir: 0 up, 1 right, 2 down, 3 left. */
 export type Mob = {
@@ -61,8 +73,16 @@ export type Board = {
   phase: number;
   /** The ball moved this turn (the кусач notices only a moving ball). */
   ballMoved: boolean;
-  /** What caught the ball: a falling rock or a mob. */
-  cause: "rock" | "mob" | null;
+  /** Ticks of pill power left (0: none). */
+  power: number;
+  /** Diskettes the ball carries. */
+  disks: number;
+  /** Diskettes left on the board, counting down. */
+  bombs: Bomb[];
+  /** Cells blown in the last tick, for the view: [side, x, y]. */
+  blasts: Array<[number, number, number]>;
+  /** What caught the ball: a falling rock, a mob or a diskette's blast. */
+  cause: "rock" | "mob" | "blast" | null;
 };
 export type Cell = [number, number, number];
 /** The rooms of a big board: room size, grid width, play order (grid indices), each room's gate and start, chips needed. */
@@ -70,7 +90,7 @@ export type RoomsSpec = { rw: number; rh: number; cols: number; order: number[];
 export type Rooms = RoomsSpec & { count: number; at: number; got: number[]; save: string | null };
 export type LevelSpec = { sides: [string[], string[] | null] | string[][]; need?: number; rollRight?: boolean; rooms?: RoomsSpec; theme?: number };
 
-const STEP: Record<Dir, [number, number]> = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0], W: [0, 0] };
+const STEP: Record<Dir, [number, number]> = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0], W: [0, 0], B: [0, 0] };
 const key = (s: number, x: number, y: number) => s + ":" + x + ":" + y;
 
 export function createBoard(level: LevelSpec): Board {
@@ -101,7 +121,7 @@ export function createBoard(level: LevelSpec): Board {
   const need = level.need && level.need > 0 ? level.need : chips;
   const r = level.rooms;
   const rooms: Rooms | null = r ? { ...r, count: r.order.length, at: 0, got: r.order.map(() => 0), save: null } : null;
-  const b: Board = { w, h, sides, player, cores: 0, need, state: "play", falling: new Set(), ticks: 0, rollRight: !!level.rollRight, moved: [], rooms, theme: level.theme ?? 0, mobs, cause: null, phase: 0, ballMoved: false };
+  const b: Board = { w, h, sides, player, cores: 0, need, state: "play", falling: new Set(), ticks: 0, rollRight: !!level.rollRight, moved: [], rooms, theme: level.theme ?? 0, mobs, cause: null, phase: 0, ballMoved: false, power: 0, disks: 0, bombs: [], blasts: [] };
   // Each mob takes its room's mirroring: drones and bugs start to the right, the bug keeps the wall on its right.
   for (const mob of mobs) {
     mob.mirror = rooms ? rooms.roll[rooms.order.indexOf(Math.floor(mob.y / rooms.rh) * rooms.cols + Math.floor(mob.x / rooms.rw))] : !!level.rollRight;
@@ -131,7 +151,7 @@ export function roomRect(b: Board, at = b.rooms?.at ?? 0): [number, number, numb
 const inRect = (q: [number, number, number, number], x: number, y: number) => x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3];
 
 function snapshot(b: Board) {
-  return JSON.stringify({ c: b.sides.map((s) => s.cells.map((r) => r.join(""))), p: b.player, k: b.cores, g: b.rooms?.got, f: [...b.falling], m: b.mobs });
+  return JSON.stringify({ c: b.sides.map((s) => s.cells.map((r) => r.join(""))), p: b.player, k: b.cores, g: b.rooms?.got, f: [...b.falling], m: b.mobs, pw: b.power, dk: b.disks, bm: b.bombs });
 }
 /** Back to the moment the ball came into its room (a crushed ball tries the room again). */
 export function restartRoom(b: Board): boolean {
@@ -144,6 +164,10 @@ export function restartRoom(b: Board): boolean {
   r.got = [...v.g];
   b.falling = new Set(v.f);
   b.mobs = v.m.map((x: Mob) => ({ ...x }));
+  b.power = v.pw ?? 0;
+  b.disks = v.dk ?? 0;
+  b.bombs = (v.bm ?? []).map((x: Bomb) => ({ ...x }));
+  b.blasts = [];
   b.cause = null;
   b.state = "play";
   b.moved = [];
@@ -192,30 +216,53 @@ function rand(m: Mob) {
 /** Left and right swap in a mirrored room. */
 const md = (m: Mob, d: number) => (m.mirror && (d === 1 || d === 3) ? 4 - d : d);
 
-/** Where a rock may go: empty, an empty plate, an open door; never where the ball is. */
+/** A diskette left in a cell, or undefined. */
+export const bombAt = (b: Board, s: number, x: number, y: number) => b.bombs.find((k) => k.s === s && k.x === x && k.y === y);
+
+/** Where a rock may go: empty, an empty plate, an open door; never where the ball or a diskette is. */
 function freeForRock(b: Board, s: number, x: number, y: number): boolean {
   const c = at(b, s, x, y);
   if (b.player.side === s && b.player.x === x && b.player.y === y) return false;
+  if (bombAt(b, s, x, y)) return false;
   return c === " " || c === "_" || (c === "D" && doorsOpen(b, s, x, y));
 }
 
 export function move(b: Board, dir: Dir): Board {
   if (b.state !== "play") return b;
   b.moved = [];
+  b.blasts = [];
   const before = b.player.x + ":" + b.player.y + ":" + b.player.side;
   const [dx, dy] = STEP[dir] ?? [0, 0];
-  if (dx || dy) {
+  if (dir === "B") {
+    // Leave a diskette where the ball stands.
+    const p = b.player;
+    if (b.disks > 0 && !bombAt(b, p.side, p.x, p.y)) { b.disks -= 1; b.bombs.push({ s: p.side, x: p.x, y: p.y, t: FUSE }); }
+  } else if (dx || dy) {
     const s = b.player.side;
     const x = b.player.x + dx, y = b.player.y + dy;
     const c = at(b, s, x, y);
     const go = () => { b.player.x = x; b.player.y = y; };
-    if (mobAt(b, s, x, y)) {
+    const mob = mobAt(b, s, x, y);
+    if (mob && b.power > 0) {
+      // A powered ball eats the mob.
+      mob.alive = false;
+    } else if (mob) {
       go();
       b.state = "crushed";
       b.cause = "mob";
       return b;
     }
-    if (c === " " || c === "_" || c === ".") {
+    if (bombAt(b, s, x, y)) {
+      // A diskette left on the board is in the way.
+    } else if (c === "p") {
+      b.power = PILL;
+      b.sides[s].cells[y][x] = " ";
+      go();
+    } else if (c === "f") {
+      b.disks += 1;
+      b.sides[s].cells[y][x] = " ";
+      go();
+    } else if (c === " " || c === "_" || c === ".") {
       if (c === ".") b.sides[s].cells[y][x] = " ";
       go();
     } else if (c === "*") {
@@ -237,6 +284,8 @@ export function move(b: Board, dir: Dir): Board {
         const st = r.starts[r.at];
         b.player = { x: st[0], y: st[1], side: st[2] as 0 | 1 };
         b.falling = new Set();
+        b.bombs = [];
+        b.power = 0;
         b.ticks += 1;
         b.phase = b.ticks;
         r.save = snapshot(b);
@@ -247,7 +296,7 @@ export function move(b: Board, dir: Dir): Board {
     } else if (c === "o" && dy === 0 && !b.falling.has(key(s, x, y))) {
       const bx = x + dx;
       const beyond = at(b, s, bx, y);
-      if ((beyond === " " || beyond === "_" || (beyond === "D" && doorsOpen(b, s, bx, y))) && !mobAt(b, s, bx, y)) {
+      if ((beyond === " " || beyond === "_" || (beyond === "D" && doorsOpen(b, s, bx, y))) && !mobAt(b, s, bx, y) && !bombAt(b, s, bx, y)) {
         b.sides[s].cells[y][bx] = "o";
         b.sides[s].cells[y][x] = emptyOf(b, s, x, y);
         b.moved.push([s, x, y, bx, y]);
@@ -297,8 +346,31 @@ export function tick(b: Board): Board {
     }
   }
   b.falling = falling;
+  if (b.state === "play") fuse(b);
   if (b.state === "play") moveMobs(b, q);
+  if (b.power > 0) b.power -= 1;
   return b;
+}
+
+/** Diskettes count down; one at zero blows its 3×3 (and sets off any diskette in it). */
+function fuse(b: Board) {
+  for (const k of b.bombs) k.t -= 1;
+  const queue = b.bombs.filter((k) => k.t <= 0);
+  b.bombs = b.bombs.filter((k) => k.t > 0);
+  while (queue.length) {
+    const k = queue.shift()!;
+    for (let y = k.y - 1; y <= k.y + 1; y += 1) for (let x = k.x - 1; x <= k.x + 1; x += 1) {
+      if (x < 0 || y < 0 || x >= b.w || y >= b.h) continue;
+      const c = b.sides[k.s].cells[y][x];
+      if (c === "#" || c === "*" || c === "E" || c === "O" || c === "G" || c === "D") continue;
+      if (c === "." || c === "o" || c === "%" || c === "p" || c === "f") b.sides[k.s].cells[y][x] = emptyOf(b, k.s, x, y);
+      b.blasts.push([k.s, x, y]);
+      for (const m of b.mobs) if (m.alive && m.side === k.s && m.x === x && m.y === y) m.alive = false;
+      const chain = bombAt(b, k.s, x, y);
+      if (chain) { b.bombs = b.bombs.filter((o) => o !== chain); queue.push(chain); }
+      if (b.player.side === k.s && b.player.x === x && b.player.y === y) { b.state = "crushed"; b.cause = "blast"; }
+    }
+  }
 }
 
 /** Toward the ball: the axis with the larger gap first (horizontal on a tie), then the other. */
@@ -384,7 +456,7 @@ function worm(b: Board, m: Mob, q: [number, number, number, number]) {
 /** A mob may step into an empty cell or plate (the ball's cell too: it catches it), never into another mob. */
 function mobFree(b: Board, s: number, x: number, y: number) {
   const c = at(b, s, x, y);
-  return (c === " " || c === "_") && !mobAt(b, s, x, y);
+  return (c === " " || c === "_") && !mobAt(b, s, x, y) && !bombAt(b, s, x, y);
 }
 
 /** One step of every live mob in the ball's room, each by its habit. */
@@ -417,6 +489,10 @@ function moveMobs(b: Board, q: [number, number, number, number]) {
       const order = Math.abs(dx) >= Math.abs(dy) ? [h, v] : [v, h];
       for (const d of order) if (d >= 0 && tryDir(d)) break;
     }
-    if ((m.kind !== "w" || m.mode === "up") && m.side === b.player.side && m.x === b.player.x && m.y === b.player.y) { b.state = "crushed"; b.cause = "mob"; return; }
+    if ((m.kind !== "w" || m.mode === "up") && m.side === b.player.side && m.x === b.player.x && m.y === b.player.y) {
+      // A powered ball eats a mob that runs into it.
+      if (b.power > 0) { m.alive = false; continue; }
+      b.state = "crushed"; b.cause = "mob"; return;
+    }
   }
 }

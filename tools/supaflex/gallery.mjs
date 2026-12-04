@@ -9,11 +9,11 @@ import { fileURLToPath } from "node:url";
 const lv = await import("../../mini-sim/first-planet/src/game/supaflex/levels.ts");
 const out = fileURLToPath(new URL("../../.qa-artifacts/supaflex/", import.meta.url));
 mkdirSync(out, { recursive: true });
-const boards = lv.TEMPLATES.map((t) => ({ id: t.id, stage: t.stage, title: t.title, moves: t.solution.length, sides: t.sides.filter(Boolean), hand: !/^g/.test(t.id) && !/-[bdskrw]$/.test(t.id) }));
+const boards = lv.TEMPLATES.map((t) => ({ id: t.id, stage: t.stage, title: t.title, moves: t.solution.length, sides: t.sides.filter(Boolean), hand: !/^g/.test(t.id) && !/-[bdskrwpf]$/.test(t.id) }));
 // The boards a tower gives (0.16.89): 25 rooms of the templates above, one per stage for a few seeds.
 for (const seed of [7, 2026]) for (let st = 0; st < 3; st += 1) {
   const b = lv.levelFor(seed, st);
-  boards.push({ id: b.id, stage: 3, title: "Плата " + (st + 1) + " · " + b.title + " · зерно " + seed, moves: b.solution.length, sides: b.sides.filter(Boolean), hand: false, big: true });
+  boards.push({ id: b.id, stage: 4, title: "Плата " + (st + 1) + " · " + b.title + " · зерно " + seed, moves: b.solution.length, sides: b.sides.filter(Boolean), hand: false, big: true });
 }
 
 const html = `<title>SupaFlex boards</title>
@@ -52,21 +52,24 @@ h1{font:700 clamp(32px,5vw,48px)/1.05 "Chakra Petch",sans-serif;letter-spacing:-
 <h1>SupaFlex: платы для взлома</h1>
 <p class="lead">Все платы, из которых башня Орбиса выбирает три по своему зерну: ручные и сгенерированные. Каждую решатель прошёл; число ходов — длина кратчайшего решения. В игре плата ещё бывает отражена зеркально и со сторонами наоборот.</p>
 <div class="key">
-<span><i style="background:var(--green)"></i>плата (ест колобок)</span><span><i style="background:var(--wall)"></i>стенка</span><span><i style="background:var(--rock);border-radius:50%"></i>камень</span><span><i style="background:var(--chip)"></i>чип</span><span><i style="border:3px solid var(--exit);border-radius:50%"></i>выход</span><span><i style="background:#000;border:2px solid var(--chip);border-radius:50%"></i>дырка</span><span><i style="background:var(--plate)"></i>платформа</span><span><i style="background:var(--door)"></i>дверца</span><span><i style="border:3px solid #40e0ff;border-radius:50%"></i>шлюз комнаты</span><span><i style="background:#c8261e;border-radius:50%"></i>жук (вдоль стены)</span><span><i style="background:#2a6adf;border-radius:50%"></i>дрон (по ряду)</span><span><i style="background:#3ad04a;border-radius:50%"></i>слизень (к колобку)</span><span><i style="background:#c8d0dc"></i>кусач (видит впереди)</span><span><i style="background:#4a525e;border:2px solid #40e0ff;border-radius:50%"></i>шар-бот (до стены)</span><span><i style="background:#d8a070;border-radius:50%"></i>червь (выныривает)</span><span><i style="background:#ffd84a;border-radius:50%"></i>колобок</span>
+<span><i style="background:var(--green)"></i>плата (ест колобок)</span><span><i style="background:var(--wall)"></i>стенка</span><span><i style="background:var(--rock);border-radius:50%"></i>камень</span><span><i style="background:var(--chip)"></i>чип</span><span><i style="border:3px solid var(--exit);border-radius:50%"></i>выход</span><span><i style="background:#000;border:2px solid var(--chip);border-radius:50%"></i>дырка</span><span><i style="background:var(--plate)"></i>платформа</span><span><i style="background:var(--door)"></i>дверца</span><span><i style="border:3px solid #40e0ff;border-radius:50%"></i>шлюз комнаты</span><span><i style="background:#c8261e;border-radius:50%"></i>жук (вдоль стены)</span><span><i style="background:#2a6adf;border-radius:50%"></i>дрон (по ряду)</span><span><i style="background:#3ad04a;border-radius:50%"></i>слизень (к колобку)</span><span><i style="background:#c8d0dc"></i>кусач (видит впереди)</span><span><i style="background:#4a525e;border:2px solid #40e0ff;border-radius:50%"></i>шар-бот (до стены)</span><span><i style="background:#d8a070;border-radius:50%"></i>червь (выныривает)</span><span><i style="background:#ff5ad8;border-radius:4px"></i>пилюля (ешь мобов)</span><span><i style="background:#c8262a"></i>дискета (взрыв 3×3)</span><span><i style="background:#4a4038;border:2px dashed #ff9a40"></i>треснувший чип (ломает взрыв)</span><span><i style="background:#ffd84a;border-radius:50%"></i>колобок</span>
 </div>
 <div class="tabs" id="tabs"></div>
 <div class="grid" id="grid"></div>
 </div>
 <script>{
 const BOARDS=${JSON.stringify(boards)};
-const STAGES=["Ступень 1 · плата и камнепад","Ступень 2 · две стороны","Ступень 3 · платформы и дверцы","Большие платы башни · 25 комнат"];
+const STAGES=["Ступень 1 · плата и камнепад","Ступень 2 · две стороны","Ступень 3 · платформы и дверцы","Ступень 4 · бафы: пилюля и дискета","Большие платы башни · 25 комнат"];
 const esc=(s)=>String(s).replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function draw(rows,side){
   const h=rows.length,w=rows[0].length,c=20,base=side?"#0d1a33":"#0d2a18",board=side?"#1f4f9a":"#1f7a3a";
   let s='<svg viewBox="0 0 '+w*c+' '+h*c+'" role="img" aria-label="board side"><rect width="'+w*c+'" height="'+h*c+'" fill="'+base+'"/>';
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
     const ch=rows[y][x],X=x*c,Y=y*c,m=X+c/2,n=Y+c/2;
-    if(ch==="#")s+='<rect x="'+X+'" y="'+Y+'" width="'+c+'" height="'+c+'" fill="#4a4f58" stroke="#33373e"/>';
+    if(ch==="#")s+='<rect x="'+X+'" y="'+Y+'" width="'+c+'" height="'+c+'" fill="#1a1d22" stroke="#c9cfd8" stroke-dasharray="2 3"/>';
+    else if(ch==="%")s+='<rect x="'+(X+1)+'" y="'+(Y+1)+'" width="'+(c-2)+'" height="'+(c-2)+'" fill="#4a4038" stroke="#9aa2ac" stroke-dasharray="2 3"/><path d="M'+(X+4)+' '+(Y+5)+'L'+m+' '+n+'L'+(X+c-5)+' '+(Y+c-4)+'" stroke="#ff9a40" fill="none"/>';
+    else if(ch==="p")s+='<rect x="'+(m-7)+'" y="'+(n-3.5)+'" width="14" height="7" rx="3.5" fill="#ff5ad8" transform="rotate(-30 '+m+' '+n+')"/>';
+    else if(ch==="f")s+='<rect x="'+(m-7)+'" y="'+(n-7)+'" width="14" height="14" fill="#c8262a"/><rect x="'+(m-3)+'" y="'+(n-7)+'" width="7" height="5" fill="#b8c0cc"/><rect x="'+(m-5)+'" y="'+(n)+'" width="10" height="6" fill="#f2efe6"/>';
     else if(ch===".")s+='<rect x="'+(X+1)+'" y="'+(Y+1)+'" width="'+(c-2)+'" height="'+(c-2)+'" fill="'+board+'"/><path d="M'+(X+4)+' '+(Y+5)+'h6v8" stroke="#8fe8b0" stroke-opacity=".5" fill="none"/>';
     else if(ch==="o")s+='<circle cx="'+m+'" cy="'+n+'" r="8" fill="#8a8f98" stroke="#5c6068"/>';
     else if(ch==="*")s+='<rect x="'+(m-5)+'" y="'+(n-5)+'" width="10" height="10" fill="#2fd0ee" transform="rotate(45 '+m+' '+n+')"/>';
@@ -88,7 +91,7 @@ function draw(rows,side){
 let stage=0;
 function render(){
   document.getElementById("tabs").innerHTML=STAGES.map((t,i)=>'<button type="button" data-s="'+i+'" aria-pressed="'+(i===stage)+'">'+esc(t)+' · '+BOARDS.filter(b=>b.stage===i).length+'</button>').join("");
-  document.getElementById("grid").className="grid"+(stage===3?" big":"");document.getElementById("grid").innerHTML=BOARDS.filter(b=>b.stage===stage).map(b=>'<article class="card"><h2>'+esc(b.title)+'</h2><p class="meta">'+esc(b.id)+' · решение '+b.moves+' ходов · '+(b.big?"25 комнат, шлюзы между ними":/-[bdskrw]$/.test(b.id)?"с мобом":b.hand?"ручная":"сгенерирована")+'</p><div class="sides">'+b.sides.map((rows,i)=>'<div class="side">'+draw(rows,i)+'<p>'+(i?"синяя сторона":"зелёная сторона")+'</p></div>').join("")+'</div></article>').join("");
+  document.getElementById("grid").className="grid"+(stage===4?" big":"");document.getElementById("grid").innerHTML=BOARDS.filter(b=>b.stage===stage).map(b=>'<article class="card"><h2>'+esc(b.title)+'</h2><p class="meta">'+esc(b.id)+' · решение '+b.moves+' ходов · '+(b.big?"25 комнат, шлюзы между ними":/-[bdskrwpf]$/.test(b.id)?(/-[pf]$/.test(b.id)?(/-p$/.test(b.id)?"с пилюлей":"с дискетой"):"с мобом"):b.hand?"ручная":"сгенерирована")+'</p><div class="sides">'+b.sides.map((rows,i)=>'<div class="side">'+draw(rows,i)+'<p>'+(i?"синяя сторона":"зелёная сторона")+'</p></div>').join("")+'</div></article>').join("");
 }
 document.getElementById("tabs").addEventListener("click",(e)=>{const b=e.target.closest("button");if(!b)return;stage=Number(b.dataset.s);render();});
 render();

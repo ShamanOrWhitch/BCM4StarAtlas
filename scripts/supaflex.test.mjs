@@ -301,3 +301,79 @@ test("червь: hidden, warns where it surfaces, comes up in different places,
   assert.equal(b.state, "play");
   assert.equal(core.mobAt(b, 0, -1, -1), undefined);
 });
+
+// Owner 04.12.2026: "бафы, например пилюлю чтобы их можно было съесть, дискетки которые можно оставить чтобы они
+// взрывались … больше уровней под новые механики".
+test("пилюля: the ball eats a pill and for a while eats the mobs it touches; without it a mob catches", () => {
+  const make = (pill) => board(["##########", `#@${pill ? "p" : " "}  d   #`, "##########"]);
+  const caught = make(false);
+  play(caught, ["R", "R", "R"]);
+  assert.equal(caught.state, "crushed", "a mob does not catch the ball without a pill");
+  const b = make(true);
+  core.move(b, "R");
+  assert.ok(b.power > 0, "the pill gives the ball no power");
+  play(b, ["R", "R"]);
+  assert.equal(b.state, "play", "a powered ball is caught by the mob");
+  assert.equal(b.mobs[0].alive, false, "the powered ball does not eat the mob");
+  // The power wears off.
+  const w = make(true);
+  core.move(w, "R");
+  for (let i = 0; i < 30; i += 1) core.move(w, "W");
+  assert.equal(w.power, 0, "the pill's power never wears off");
+});
+
+test("дискета: picked up, left on the board, it blows up three ticks later: board, fragile chips, rocks and mobs round it", () => {
+  const b = board(["##########", "#@f.%.  E#", "##########"]);
+  assert.equal(b.sides[0].cells[1][4], "%", "there is no fragile chip wall");
+  play(b, ["R", "R"]);
+  assert.equal(b.disks, 1, "the diskette is not picked up");
+  core.move(b, "B");
+  assert.equal(b.disks, 0, "the diskette is not left on the board");
+  assert.equal(b.bombs.length, 1, "no diskette is armed");
+  play(b, ["L", "L"]);
+  assert.equal(b.bombs.length, 0, "the diskette has not gone off three ticks after it was left");
+  assert.equal(b.sides[0].cells[1][4], " ", "the blast leaves the fragile chip wall");
+  assert.equal(b.sides[0].cells[1][5], ".", "the blast reaches beyond its 3×3");
+  assert.equal(b.sides[0].cells[0][4], "#", "the blast breaks the hardware");
+  play(b, ["R", "R", "R", "R", "R", "R", "R"]);
+  assert.equal(b.state, "won", "the way through the blown wall does not lead out");
+  // Without a diskette the wall stands and B does nothing.
+  const none = board(["##########", "#@ .%.  E#", "##########"]);
+  play(none, ["R", "R", "B"]);
+  assert.equal(none.bombs.length, 0, "a diskette is left without one picked up");
+  play(none, ["R", "R", "R", "R", "R", "R"]);
+  assert.notEqual(none.state, "won", "the fragile wall lets the ball through");
+  // Standing by it is deadly; a mob and a rock in the blast are gone.
+  const self = board(["##########", "#@f  o   #", "#   d    #", "##########"]);
+  play(self, ["R", "R", "B", "W", "W"]);
+  assert.equal(self.state, "crushed", "the blast spares the ball standing on it");
+  assert.equal(self.cause, "blast", "the blast is not named");
+});
+
+test("bafs rooms: proven rooms with a pill or a diskette join the tower's board, the buff is needed, solutions win mirrored", () => {
+  const bafs = levels.TEMPLATES.filter((t) => /[pf]/.test(t.sides.map((r) => (r || []).join("")).join("")));
+  const pills = bafs.filter((t) => t.sides.some((r) => (r || []).join("").includes("p")));
+  const disks = bafs.filter((t) => t.sides.some((r) => (r || []).join("").includes("f")));
+  assert.ok(pills.length >= 4, `only ${pills.length} rooms with a pill`);
+  assert.ok(disks.length >= 4, `only ${disks.length} rooms with a diskette`);
+  for (const t of bafs) {
+    for (const [mirror, swap] of [[false, false], [true, false], [false, true]]) {
+      const lv = levels.variant(t, mirror, swap);
+      const b = core.createBoard(lv);
+      for (const d of lv.solution) core.move(b, d);
+      assert.equal(b.state, "won", `${lv.id}: its solution does not win (${b.state})`);
+    }
+    // Take the buff away and the same moves no longer win: the buff is the way.
+    const bare = { ...t, sides: t.sides.map((rows) => rows && rows.map((r) => r.replace(/[pf]/g, " "))) };
+    const b = core.createBoard(levels.variant(bare, false, false));
+    for (const d of t.solution) core.move(b, d);
+    assert.notEqual(b.state, "won", `${t.id}: the buff is not needed`);
+  }
+  for (const seed of [1, 7, 2026, 33]) {
+    const lv = levels.levelFor(seed, 0);
+    assert.match(lv.sides.map((r) => r.join ? r.join("") : r).join(""), /[pf]/, `seed ${seed}: the tower's board has no buff room`);
+    const b = core.createBoard(lv);
+    for (const d of lv.solution) core.move(b, d);
+    assert.equal(b.state, "won", `seed ${seed}: the board is not won by its solution (${b.state})`);
+  }
+});

@@ -28,7 +28,7 @@ type Hud = {
   village: { name: string; ask: string } | null;
   ship: string;
   /** SupaFlex: the hack in progress, or whether a tower is near enough to hack. */
-  hack: { stage: number; title: string; cores: number; need: number; state: string; side: number; room: number; rooms: number; got: number; roomNeed: number; cause: string | null } | null;
+  hack: { stage: number; title: string; cores: number; need: number; state: string; side: number; room: number; rooms: number; got: number; roomNeed: number; cause: string | null; disks: number; power: number } | null;
   hackable: boolean;
 };
 
@@ -101,6 +101,8 @@ export function SphereWorld({
         if (pressed("Escape")) game.leaveHack();
         else if (pressed("Backspace", "KeyC")) game.hackResetBoard();
         else if (pressed("KeyR", "KeyF")) game.hackRestart();
+        // Space, or A on the pad: leave a diskette where the ball stands.
+        else if (hack.board.state === "play" && pressed("Space", "KeyB")) game.hackMove("B");
         else if (hack.board.state === "play") {
           const pad = typeof navigator !== "undefined" && navigator.getGamepads ? Array.from(navigator.getGamepads()).find(Boolean) : null;
           const dir: Dir = padDir(pad) ?? (has("ArrowUp", "KeyW") ? "U" : has("ArrowDown", "KeyS") ? "D" : has("ArrowLeft", "KeyA") ? "L" : has("ArrowRight", "KeyD") ? "R" : "W");
@@ -144,7 +146,7 @@ export function SphereWorld({
           note: s.noteFor > 0 ? s.note : "",
           village: game.villageNear(),
           ship: make ? make.name : "",
-          hack: s.hack ? { stage: s.hack.stage, title: s.hack.title, cores: s.hack.board.cores, need: s.hack.board.need, state: s.hack.board.state, side: s.hack.board.player.side, room: (s.hack.board.rooms?.at ?? 0) + 1, rooms: s.hack.board.rooms?.count ?? 1, got: s.hack.board.rooms ? s.hack.board.rooms.got[s.hack.board.rooms.at] : s.hack.board.cores, roomNeed: s.hack.board.rooms ? s.hack.board.rooms.need[s.hack.board.rooms.at] : s.hack.board.need, cause: s.hack.board.cause } : null,
+          hack: s.hack ? { stage: s.hack.stage, title: s.hack.title, cores: s.hack.board.cores, need: s.hack.board.need, state: s.hack.board.state, side: s.hack.board.player.side, room: (s.hack.board.rooms?.at ?? 0) + 1, rooms: s.hack.board.rooms?.count ?? 1, got: s.hack.board.rooms ? s.hack.board.rooms.got[s.hack.board.rooms.at] : s.hack.board.cores, roomNeed: s.hack.board.rooms ? s.hack.board.rooms.need[s.hack.board.rooms.at] : s.hack.board.need, cause: s.hack.board.cause, disks: s.hack.board.disks, power: s.hack.board.power } : null,
           hackable: !s.hack && game.hackable() != null,
         });
       }
@@ -193,14 +195,15 @@ export function SphereWorld({
             <div data-supaflex-room>Комната {hud.hack.room}/{hud.hack.rooms} · чипы {hud.hack.got}/{hud.hack.roomNeed}{hud.hack.got >= hud.hack.roomNeed ? (hud.hack.room < hud.hack.rooms ? " — шлюз открыт" : " — выход открыт") : ""}</div>
           ) : null}
           <div>Чипы {hud.hack.cores}/{hud.hack.need}{hud.hack.cores >= hud.hack.need ? " — выход открыт" : ""}</div>
-          {hud.hack.state === "crushed" ? <div className="mt-1 text-amber-300">{hud.hack.cause === "mob" ? "Колобка поймал моб" : "Колобка придавило камнем"} — R / Y, комната заново.</div> : null}
+          <div data-supaflex-buffs className="text-xs">Дискеты: {hud.hack.disks}{hud.hack.power > 0 ? ` · пилюля ещё ${hud.hack.power} ходов — ешь мобов` : ""}</div>
+          {hud.hack.state === "crushed" ? <div className="mt-1 text-amber-300">{hud.hack.cause === "mob" ? "Колобка поймал моб" : hud.hack.cause === "blast" ? "Колобка накрыло взрывом дискеты" : "Колобка придавило камнем"} — R / Y, комната заново.</div> : null}
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" data-supaflex-restart-room className="rounded-lg bg-sky-700/80 px-3 py-2 text-xs font-semibold hover:bg-sky-600" onClick={() => gameRef.current?.hackRestart()}>Комната заново (R · Y)</button>
             <button type="button" data-supaflex-reset-board className="rounded-lg bg-amber-700/80 px-3 py-2 text-xs font-semibold hover:bg-amber-600" onClick={() => gameRef.current?.hackResetBoard()}>Уровень с начала (Backspace · Back)</button>
           </div>
           <div className="mt-2 text-xs text-slate-300">
             Стрелки / WASD — ход: колобок ест плату и толкает камни вбок. Падающий камень давит. Дырка — на другую сторону.
-            Камни на все красные платформы — дверцы открыты. Чипы комнаты собраны — шлюз в следующую. Плата держит камни: съешь её — камень упадёт. Мобы: жук идёт вдоль стены, дрон ходит по ряду, слизень ползёт к колобку, кусач бродит и видит только впереди — замри, и он пройдёт мимо, шар-бот катится до стены и сверяет путь, червь выныривает там, где кочка. Касание ловит, камень давит моба. R / Y — комната заново · Backspace / Back — уровень с начала · Esc / Start — выйти.
+            Камни на все красные платформы — дверцы открыты. Чипы комнаты собраны — шлюз в следующую. Плата держит камни: съешь её — камень упадёт. Мобы: жук идёт вдоль стены, дрон ходит по ряду, слизень ползёт к колобку, кусач бродит и видит только впереди — замри, и он пройдёт мимо, шар-бот катится до стены и сверяет путь, червь выныривает там, где кочка. Касание ловит, камень давит моба. Пилюля — колобок на время ест мобов. Дискета: подбери, Пробел / A — оставить; через три хода взрыв 3×3 ломает плату, камни, треснувшие чипы и мобов — отойди на две клетки. R / Y — комната заново · Backspace / Back — уровень с начала · Esc / Start — выйти.
           </div>
         </div>
       ) : null}
