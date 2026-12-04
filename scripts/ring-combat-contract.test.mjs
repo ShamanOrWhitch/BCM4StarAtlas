@@ -13,14 +13,16 @@ function functionSource(name) {
 
 test("Ring exposes a separate melee button without repurposing the door action", () => {
   assert.match(source, /data-ring-action="melee"/);
-  assert.match(source, /function performMeleeAttack\(/);
-  assert.match(functionSource("triggerAction"), /action === "melee"/);
+  assert.match(source, /function resolveCrewMeleeHitbox\(/);
+  assert.match(source, /crewStepCombat\(combat/);
+  assert.doesNotMatch(source, /function performMeleeAttack\(/);
+  assert.doesNotMatch(functionSource("triggerAction"), /action === "melee"/);
   const core = readFileSync(new URL("../mini-sim/assets/js/crew-core.js", import.meta.url), "utf8");
   assert.match(source, /extraActions:\s*\{[\s\S]{0,180}melee:/);
   assert.match(source, /keys:\s*\[playerIndex === 0 \? "KeyF" : "KeyH"\]/);
   assert.match(source, /buttons:\s*\[7\]/);
   assert.match(source, /touch:\s*\["melee"\]/);
-  assert.match(functionSource("updatePlayers"), /input\.meleeEdge/);
+  assert.match(functionSource("updatePlayers"), /playerInput\.meleeEdge/);
   assert.doesNotMatch(functionSource("keyboardMove"), /KeyF|KeyH/);
   assert.doesNotMatch(functionSource("pollGamepads"), /buttons\[7\]/);
   assert.match(core, /extraActions/);
@@ -69,5 +71,8 @@ test("Ring uses Crew Core's existing input contract and leaves shared movement f
   assert.match(source, /output:\s*"meleeEdge"/);
   assert.match(source, /data-ring-action="down"/);
   assert.match(source, /crewControls\[i\]\.gamepad\(pad\)/);
+  assert.match(source, /crewControls\[index\]\.touch\(action, down\)/);
+  assert.match(source, /window\.BCMCrewCore\?\.crewStepCombat/);
+  assert.match(source, /window\.BCMCrewCore\.crewReportMeleeHit\(combat, targetId\)/);
   assert.doesNotMatch(source, /function keyboardMove[\s\S]{0,900}KeyH/);
 });
