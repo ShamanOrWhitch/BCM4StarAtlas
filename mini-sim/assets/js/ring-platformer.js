@@ -3225,7 +3225,6 @@
         scene.add(glow);
         weaponShots.push({ mesh: beam, life: 0.105, geometry, material, glow, glowGeometry, glowMaterial });
 
-        if (shot.colorMode === "spectrum") weaponShotIndex += 1;
         if (target && target.activated) {
           damageBoss(target, shot.damage, now, Math.max(110, shot.cooldown * 0.7), player.worldX);
         } else if (target && !target.activated) {
