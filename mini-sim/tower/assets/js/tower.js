@@ -2017,6 +2017,8 @@
         p.y = cellWorldY(destination) + 0.9;
         p.vy = 0;
         p.grounded = true;
+        p.parkour = window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : p.parkour;
+        p.turnVelocity = 0;
         p.jumps = 0;
         p.jumpStarted = false;
         p.fallStartY = null;
@@ -3199,9 +3201,7 @@
       dragPointer.x = event.clientX;
       dragPointer.y = event.clientY;
       if (!dx && !dy) return;
-      const p = players[mousePlayer];
-      p.angle += dx * 0.0065;
-      p.vy += clamp(-dy * 0.015, -2.0, 2.0);
+      controls[mousePlayer]?.analog(dx * 0.0065, -dy * 0.015);
     });
 
     const pointerEventsAvailable = typeof window.PointerEvent === "function";
@@ -3418,6 +3418,7 @@
         : [connectedPads[0] || null, null];
 
       if (!gameStarted) {
+        controls.forEach((adapter) => adapter?.gamepad(null));
         const pad = connectedPads[0] || null;
         if (!pad) return;
         const axes = pad.axes || [];
