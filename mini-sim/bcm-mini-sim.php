@@ -839,7 +839,7 @@ function bcm_mini_sim_enqueue_assets()
     // Lightweight Warp arcade layer uses the existing r128 scene; it creates no second renderer.
     // Pure walking rig (pose math); crew-core assembles the Crew from it.
     wp_enqueue_script('bcm-crew-rig', BCM_MINI_SIM_URL . 'assets/js/crew-rig.js', array(), BCM_MINI_SIM_VERSION, true);
-    wp_enqueue_script('bcm-crew-core', BCM_MINI_SIM_URL . 'assets/js/crew-core.js', array('bcm-crew-rig'), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-crew-core', BCM_MINI_SIM_URL . 'assets/js/crew-core.js', array('bcm-crew-rig'), BCM_MINI_SIM_VERSION . '-crew-core-player-2', true);
     // IDEA-045: the ship's own damage and repair, one state for every game (the hold, the race, the Warp).
     wp_enqueue_script('bcm-ship-damage-core', BCM_MINI_SIM_URL . 'assets/js/ship-damage-core.js', array(), BCM_MINI_SIM_VERSION, true);
     // The owner's hold kits (30.11.2026): the cut atlases and which picture is which post.
@@ -875,7 +875,7 @@ function bcm_mini_sim_enqueue_assets()
     wp_enqueue_script('bcm-sector-space', BCM_MINI_SIM_URL . 'assets/js/sector-space.js', array('bcm-sector-kinds', 'bcm-oni-zone-atlas', 'bcm-oni-boulders-atlas'), BCM_MINI_SIM_VERSION, true);
     // Ring cell mobs: the owner's pig mobs, a gait per kind (owner 24.11.2026, BUG-028); read by ring-platformer.js.
     wp_enqueue_script('bcm-ring-mobs', BCM_MINI_SIM_URL . 'assets/js/ring-mobs.js', array(), BCM_MINI_SIM_VERSION, true);
-    wp_enqueue_script('bcm-ring-platformer', BCM_MINI_SIM_URL . 'assets/js/ring-platformer.js', array('bcm-mini-sim', 'bcm-crew-core', 'bcm-ring-boss-moves', 'bcm-ring-runner-chase', 'bcm-ring-mobs'), BCM_MINI_SIM_VERSION . '-ring-combat-1', true);
+    wp_enqueue_script('bcm-ring-platformer', BCM_MINI_SIM_URL . 'assets/js/ring-platformer.js', array('bcm-mini-sim', 'bcm-crew-core', 'bcm-ring-boss-moves', 'bcm-ring-runner-chase', 'bcm-ring-mobs'), BCM_MINI_SIM_VERSION . '-ring-core-player-2', true);
     wp_enqueue_script('bcm-deep-space-warp', BCM_MINI_SIM_URL . 'assets/js/deep-space-warp.js', array('bcm-mini-sim', 'bcm-hull-dive', 'bcm-crew-core', 'bcm-warp-sector-scene', 'bcm-sage-map-core', 'bcm-warp-bridge', 'bcm-asteroid-maze-location', 'bcm-ring-platformer'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-ui-layer-audit', BCM_MINI_SIM_URL . 'assets/js/ui-layer-audit.js', array('bcm-deep-space-warp'), BCM_MINI_SIM_VERSION, true);
     wp_localize_script('bcm-mini-sim', 'BCMMiniSimConfig', array(
