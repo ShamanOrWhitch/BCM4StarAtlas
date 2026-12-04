@@ -179,7 +179,7 @@ test("Mini-Sim and Tower expose controller navigation",async()=>{
   const mini=await read("mini-sim/assets/js/mini-sim.js"),tower=await read("mini-sim/tower/assets/js/tower.js");
   const css=await read("mini-sim/assets/css/mini-sim.css"),tcss=await read("mini-sim/tower/assets/css/tower.css");
   assert.match(mini,/function pollGamepadMenu\(\)/);assert.match(css,/\.bcm-gamepad-focused/);
-  assert.match(tower,/function focusTowerMode\(index\)/);assert.match(tower,/const up=button\(12\)/);
+  assert.match(tower,/function focusTowerMode\(index\)/);assert.match(tower,/const up\s*=\s*button\(12\)/g/);
   assert.match(tcss,/button\.bcm-gamepad-focused/);
 });
 test("Playwright runner overrides plugin files from local checkout",async()=>{
@@ -243,8 +243,8 @@ test("Mini-Sim and Tower displayed versions match their PHP asset-cache versions
   assert.ok(miniVersion, "Mini-Sim PHP header exposes a version");
   assert.ok(miniPhp.includes(`BCM_MINI_SIM_VERSION', '${miniVersion}'`));
   assert.ok(miniPhp.includes(`SPACE LABYRINTH — ${miniVersion}`));
-  assert.ok(towerPhp.includes("BCM_TOWER_VERSION', '0.2.92'"));
-  assert.ok(tower.includes('const TOWER_VERSION = "0.2.92"'));
+  assert.ok(towerPhp.includes("BCM_TOWER_VERSION', '0.2.93'"));
+  assert.ok(tower.includes('const TOWER_VERSION = "0.2.93"'));
 });
 
 
