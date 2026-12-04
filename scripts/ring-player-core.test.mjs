@@ -56,6 +56,7 @@ test("melee combo has three separate stages and a real input window", () => {
   assert.equal(p.attack.stage, 2, "stage two should begin after stage one's recovery");
   frames(C, p, 7, {});
   assert.equal(p.hitbox.stage, 2, "stage two must expose its own active hitbox");
+  frames(C, p, 3, {});
   C.stepPlayer(p, { meleeEdge: true }, DT, floor);
   assert.equal(p.attack.queued, true);
   frames(C, p, 27, {});
@@ -162,4 +163,36 @@ test("the isolated lab exposes keyboard, gamepad, touch, target and numeric prob
   assert.match(lab, /reportProjectileHit/);
   assert.match(lab, /data-player-state/);
   assert.match(lab, /data-combat-probe/);
+});
+
+
+test("the training platform is solid, and leaving its edge preserves a short coyote window", () => {
+  const C = loadCore();
+  const platform = { x0: 10, x1: 12, y: 1.25 };
+  const p = C.createPlayer({ x: 11, y: 1.25 });
+  p.grounded = true;
+  p.groundY = 1.25;
+  p.supportSurface = platform;
+  C.stepPlayer(p, { moveX: 1 }, DT, { floorY: 0, platforms: [platform] });
+  assert.equal(p.grounded, true);
+  frames(C, p, 8, { moveX: 1 });
+  assert.equal(p.grounded, false, "the player should fall after leaving the platform edge");
+  const edgeX = p.x;
+  C.stepPlayer(p, { jumpEdge: true, jump: true, moveX: 1 }, DT, { floorY: 0, platforms: [platform] });
+  assert.ok(p.vy > 0, "a jump pressed just after the edge should use coyote time");
+  assert.ok(p.x > edgeX);
+});
+
+test("a falling player lands on the platform top instead of passing through it", () => {
+  const C = loadCore();
+  const platform = { x0: 10, x1: 12, y: 1.25 };
+  const p = C.createPlayer({ x: 11, y: 2.1 });
+  p.grounded = false;
+  p.vy = -2;
+  for (let i = 0; i < 50 && !p.grounded; i += 1) {
+    C.stepPlayer(p, {}, DT, { floorY: 0, platforms: [platform] });
+  }
+  assert.equal(p.grounded, true);
+  assert.equal(p.y, 1.25);
+  assert.equal(p.groundY, 1.25);
 });
