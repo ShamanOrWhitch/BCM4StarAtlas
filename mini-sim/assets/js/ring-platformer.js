@@ -644,16 +644,16 @@
       const en = window.BCMDialogue?.language === "en";
       const copy = en ? {
         landing: "LANDING", bosses: "BOSSES", back: "Return to ship", canvas: "Large arena progress",
-        jump: "JUMP", action: "E · DOOR", floor: "R · FLOOR", laser: "LASER", dash: "DASH",
+        jump: "JUMP", action: "E · DOOR", melee: "MELEE", floor: "R · FLOOR", laser: "LASER", dash: "DASH",
         title: "Seeded asteroid cells",
         description: "This is the same asteroid you just landed on. E follows the marked open door; R / LB changes floor at a glowing hatch. Space / W only jumps. A boss may guard a passage; the pig arena is optional.",
-        controls: "P1: A/D or ←/→ move · Space/W jump · E door · R floor · Q fire · Shift/C dash\nP2: J/L move · P jump · O door · I floor · K fire · U dash\nGamepad: stick move · A jump · X door · LB floor · Y fire · B dash"
+        controls: "P1: A/D or ←/→ move · Space/W jump · E door · F melee · ↓ while falling slam · R floor · Q fire · Shift/C dash\nP2: J/L move · P jump · O door · H melee · G while falling slam · I floor · K fire · U dash\nGamepad: stick move · A jump · X door · RT melee · down while falling slam · LB floor · Y fire · B dash"
       } : {
         landing: "ВЫСАДКА", bosses: "БОССЫ", back: "В корабль", canvas: "Прогресс по аренам",
-        jump: "ПРЫЖОК", action: "E · ДВЕРЬ", floor: "R · ЭТАЖ", laser: "ЛАЗЕР", dash: "РЫВОК",
+        jump: "ПРЫЖОК", action: "E · ДВЕРЬ", melee: "УДАР", floor: "R · ЭТАЖ", laser: "ЛАЗЕР", dash: "РЫВОК",
         title: "Высадка на этот астероид",
         description: "Это тот же астероид и те же текстуры клеток. E — пройти через отмеченную открытую дверь; R / LB — перейти на другой этаж у светящегося люка. Space / W — прыжок; в фиолетовых полях подруливай вверх/вниз и нажимай прыжок для импульса. Синие поля дают короткий прыжок. Арена со свиньями необязательна.",
-        controls: "P1: A/D — бег · ↑/↓ — вертикаль · Space/W — прыжок/импульс · E — дверь · R — этаж · Q — лазер · Shift/C — рывок\nP2: J/L — бег · T/G — вертикаль · P — прыжок · O — дверь · I — этаж · K — лазер · U — рывок\nГеймпад: стик — бег/вертикаль · A — прыжок/импульс · X — дверь · LB — этаж · Y — лазер · B — рывок"
+        controls: "P1: A/D — бег · ↑/↓ — вертикаль · Space/W — прыжок/импульс · E — дверь · F — удар · ↓ при падении — удар сверху · R — этаж · Q — лазер · Shift/C — рывок\nP2: J/L — бег · T/G — вертикаль · P — прыжок · O — дверь · H — удар · G при падении — удар сверху · I — этаж · K — лазер · U — рывок\nГеймпад: стик — бег/вертикаль · A — прыжок/импульс · X — дверь · RT — удар · вниз при падении — удар сверху · LB — этаж · Y — лазер · B — рывок"
       };
       root2d.innerHTML =
         '<div style="position:absolute;top:10px;left:12px;right:12px;display:flex;justify-content:space-between;gap:10px;align-items:flex-start;pointer-events:none;z-index:3">' +
@@ -663,6 +663,7 @@
           '<div data-ring-boss-meter style="display:none;width:min(48vw,300px);height:7px;margin-top:8px;border:1px solid rgba(211,235,248,.6);border-radius:9px;background:rgba(4,10,18,.8);overflow:hidden"><div data-ring-boss-fill style="width:100%;height:100%;background:linear-gradient(90deg,#55e6ef,#f6b55e);transition:width .12s linear"></div></div></div>' +
           '<div style="display:flex;flex-direction:column;gap:7px;align-items:flex-end;pointer-events:auto">' +
             '<div data-ring-count style="padding:6px 9px;background:rgba(7,22,34,.94);border:1px solid #25485b;border-radius:8px;color:#d9f8ff;white-space:nowrap">' + copy.bosses + ' 0/3</div>' +
+             '<div data-ring-ammo style="padding:5px 8px;background:rgba(7,22,34,.94);border:1px solid #25485b;border-radius:8px;color:#baf4ff;font-size:11px;white-space:nowrap">' + (en ? "AMMO 10/10" : "БОЕЗАПАС 10/10") + '</div>' +
             '<button type="button" data-ring-exit title="' + copy.back + '" aria-label="' + copy.back + '" style="min-width:42px;min-height:42px;padding:7px 11px;border:1px solid #547083;border-radius:9px;background:rgba(16,35,45,.96);color:#e8fbff;font-size:20px;font-weight:800">↩</button>' +
           '</div>' +
         '</div>' +
@@ -670,7 +671,7 @@
         '<div data-ring-split-divider hidden style="position:absolute;inset:0;z-index:1;pointer-events:none;border:0"></div>' +
         '<div style="position:absolute;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:flex-end;gap:12px;z-index:4;pointer-events:none">' +
           '<div style="display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,42px);gap:4px;pointer-events:auto">' +
-             '<span></span><button type="button" data-ring-action="jump" aria-label="' + copy.jump + '" style="grid-column:2;grid-row:1;min-height:42px">' + copy.jump + '</button><button type="button" data-ring-action="up" aria-label="' + (en ? "Vertical up" : "Вверх") + '" style="min-height:42px">↑</button>' +
+             '<button type="button" data-ring-action="melee" aria-label="' + copy.melee + '" title="' + copy.melee + '" style="min-height:42px;font-size:11px">' + copy.melee + '</button><button type="button" data-ring-action="jump" aria-label="' + copy.jump + '" style="grid-column:2;grid-row:1;min-height:42px">' + copy.jump + '</button><button type="button" data-ring-action="up" aria-label="' + (en ? "Vertical up" : "Вверх") + '" style="min-height:42px">↑</button>' +
              '<button type="button" data-ring-action="left" aria-label="' + (en ? "Left" : "Влево") + '" style="min-height:42px">◀</button><button type="button" data-ring-action="down" aria-label="' + (en ? "Vertical down" : "Вниз") + '" style="min-height:42px">↓</button><button type="button" data-ring-action="right" aria-label="' + (en ? "Right" : "Вправо") + '" style="min-height:42px">▶</button>' +
              '<button type="button" data-ring-action="floor" aria-label="' + copy.floor + '" title="' + (en ? "R / LB: change floor at a glowing hatch" : "R / LB: сменить этаж у светящегося люка") + '" style="grid-column:1 / span 3;grid-row:3;min-height:38px">' + copy.floor + '</button>' +
            '</div>' +
@@ -729,12 +730,15 @@
         : null);
       let menuFocusIndex = 0;
       let menuPadPrevious = { left: false, right: false, confirm: false };
+      const meleePadPrevious = [false, false];
       const weaponProgress = window.BCMRingWeaponProgress || (window.BCMRingWeaponProgress = {
         type: "pointer", tier: 1, completedRuns: 0, pendingUpgrade: false, lastUpgradePromptRun: -1, nextUpgradeAt: 2
       });
       weaponProgress.nextUpgradeAt = Math.max(2, Math.floor(Number(weaponProgress.nextUpgradeAt) || 2));
       const weaponPalette = [0xff426f, 0xffab48, 0xffed57, 0x56f0a0, 0x58c9ff, 0xc884ff];
       const weaponShots = [];
+      const WEAPON_MAGAZINE = 10;
+      const WEAPON_RELOAD_MS = 1400;
       let weaponShotIndex = 0;
       let masterOfferedThisRun = false;
       const worldSaved = {
@@ -2737,7 +2741,8 @@
           actionReadyAt: 0, dashReadyAt: 0, dashUntil: 0,
           weaponType: weaponProgress.type || "pointer",
           weaponTier: Math.max(1, Number(weaponProgress.tier) || 1),
-          weaponReadyAt: 0,
+          weaponReadyAt: 0, weaponAmmo: WEAPON_MAGAZINE, weaponReloadUntil: 0,
+          meleeReadyAt: 0, slamReadyAt: 0, slamActive: false,
           hp: 5, maxHp: 5, invulnerableUntil: 0,
           jetFuel: 100, breathReserve: 100, jetFlameRemaining: 0, jetFlamePhase: 0,
           checkpointX: Number(spawn.x) || -45,
@@ -2763,8 +2768,30 @@
 
       const bossMeter = root2d.querySelector("[data-ring-boss-meter]");
       const bossFill = root2d.querySelector("[data-ring-boss-fill]");
+      const ammoEl = root2d.querySelector("[data-ring-ammo]");
+
+      function updateWeaponAmmoHud(now) {
+        if (!ammoEl) return;
+        const time = Number.isFinite(now) ? now : performance.now();
+        const en = window.BCMDialogue?.language === "en";
+        const labels = players.map((player) => {
+          if (!player) return "";
+          if (player.weaponReloadUntil && time >= player.weaponReloadUntil) {
+            player.weaponAmmo = WEAPON_MAGAZINE;
+            player.weaponReloadUntil = 0;
+          }
+          const prefix = "P" + (player.index + 1);
+          if (player.weaponReloadUntil > time) {
+            const seconds = Math.max(1, Math.ceil((player.weaponReloadUntil - time) / 1000));
+            return prefix + (en ? " RELOAD " : " ПЕРЕЗАРЯДКА ") + seconds + "s";
+          }
+          return prefix + " " + (en ? "AMMO " : "") + player.weaponAmmo + "/" + WEAPON_MAGAZINE;
+        }).filter(Boolean);
+        ammoEl.textContent = labels.length ? labels.join(" · ") : (en ? "AMMO " : "БОЕЗАПАС ") + WEAPON_MAGAZINE + "/" + WEAPON_MAGAZINE;
+      }
 
       function updateHud(message) {
+        updateWeaponAmmoHud(performance.now());
         countEl.textContent = "БОССЫ " + worldState.defeatedBosses + "/3";
         const p1 = players[0];
         const p2 = players[1];
@@ -2912,9 +2939,129 @@
       function currentWeaponProfile(player) {
         const type = String(player?.weaponType || weaponProgress.type || "pointer");
         const tier = Math.max(1, Number(player?.weaponTier || weaponProgress.tier) || 1);
-        if (type === "pulse") return { cooldown: Math.max(360, 720 - tier * 45), damage: 2 + Math.floor((tier - 1) / 2), color: 0xffb960, range: 16, width: 0.07 };
-        if (type === "spectrum") return { cooldown: Math.max(190, 390 - tier * 30), damage: 1 + Math.floor(tier / 3), color: weaponPalette[weaponShotIndex % weaponPalette.length], range: 17, width: 0.055 };
-        return { cooldown: Math.max(75, 150 - tier * 14), damage: 1, color: 0x75eaff, range: 15, width: 0.045 };
+        if (type === "pulse") return { cooldown: Math.max(330, 630 - tier * 42), damage: 4 + Math.floor((tier - 1) / 2), color: 0xffb960, range: 18, width: 0.095 };
+        if (type === "spectrum") return { cooldown: Math.max(220, 420 - tier * 32), damage: 3 + Math.floor(tier / 2), color: weaponPalette[weaponShotIndex % weaponPalette.length], range: 19, width: 0.08 };
+        return { cooldown: Math.max(115, 215 - tier * 18), damage: 2 + Math.floor((tier - 1) / 3), color: 0x75eaff, range: 17, width: 0.065 };
+      }
+
+      function playerWeaponMuzzle(player) {
+        const facing = Number(player && player.facing) < 0 ? -1 : 1;
+        // Forearm sprites (Crew limbs 2 and 3) are anchored at the elbow; the
+        // lower end is the hand. Prefer the hand on the facing side.
+        const arms = (player.legs || []).slice(2).filter((arm) => arm && arm.visible && arm.position);
+        let hand = null;
+        let handForward = 0.04;
+        arms.forEach((arm) => {
+          const forward = (Number(arm.position.x) - player.worldX) * facing;
+          if (forward > handForward) { hand = arm; handForward = forward; }
+        });
+        if (hand) {
+          const angle = Number(hand.material && hand.material.rotation) || 0;
+          const reach = Math.max(0.08, Math.abs(Number(hand.scale && hand.scale.y) || 0) * 0.78);
+          return new THREE.Vector3(hand.position.x + Math.sin(angle) * reach,
+            hand.position.y - Math.cos(angle) * reach, 0.92);
+        }
+        // The fallback follows the visible sprite's real height; Punaab is ~0.48
+        // of human height, so its muzzle must be lower too.
+        const spriteHeight = player.sprite ? Math.abs(Number(player.sprite.scale.y) || 0) : 0;
+        const species = window.BCMCrewCore?.readCrewProfile?.(crewSelection[player.index] || {})?.species || "";
+        const raceScale = window.BCMCrewCore?.crewSize
+          ? window.BCMCrewCore.crewSize(species) : (/punaab|profound/i.test(species) ? 0.48 : 1);
+        const height = Math.max(0.36, spriteHeight || 1.78 * raceScale);
+        const baseY = player.sprite ? Number(player.sprite.position.y) || player.worldY : player.worldY;
+        return new THREE.Vector3(player.worldX + facing * Math.min(0.38, height * 0.18),
+          baseY + height * 0.54, 0.92);
+      }
+
+      function damageCellMob(mob, fromX, damage, now) {
+        const path = worldState.cellPath;
+        if (!mob || !mob.alive || !mob.ai || !path) return false;
+        const hits = Math.max(1, Math.min(8, Math.floor(Number(damage) || 1)));
+        let damaged = false;
+        let defeated = false;
+        for (let i = 0; i < hits; i += 1) {
+          const before = Number(mob.ai.hp) || 0;
+          const down = mob.ai.hit(fromX - path.homeX);
+          if ((Number(mob.ai.hp) || 0) < before) damaged = true;
+          if (down) { defeated = true; break; }
+        }
+        if (defeated) {
+          mob.alive = false;
+          mob.mesh.visible = false;
+          if (mob.thread) mob.thread.visible = false;
+          mob.respawnAt = now + path.respawnMs;
+          hideMobHazards(mob);
+        }
+        return damaged;
+      }
+
+      function performMeleeAttack(player, now) {
+        if (!player || !gameStarted || done || now < player.meleeReadyAt) return false;
+        player.meleeReadyAt = now + 480;
+        const facing = Number(player.facing) < 0 ? -1 : 1;
+        const bodyHeight = Math.max(0.36, Math.abs(Number(player.sprite && player.sprite.scale.y) || 1.78));
+        const strikeY = player.worldY + bodyHeight * 0.55;
+        const node = player.ringCurrent || worldState.cellPath?.current;
+        let targetMob = null;
+        let nearest = Infinity;
+        if (node && !node.large) (node.mobs || []).forEach((mob) => {
+          if (!mob.alive || !mob.mesh) return;
+          const forward = (mob.mesh.position.x - player.worldX) * facing;
+          if (forward < -0.2 || forward > 1.75) return;
+          const box = mob.out && mob.out.box;
+          if (box && (strikeY < box.y0 - 0.25 || strikeY > box.y1 + 0.25)) return;
+          if (forward < nearest) { targetMob = mob; nearest = forward; }
+        });
+        let hit = false;
+        let hitX = player.worldX + facing * 1.05;
+        let hitY = strikeY;
+        if (targetMob) {
+          hit = damageCellMob(targetMob, player.worldX, 2, now);
+          hitX = targetMob.mesh.position.x; hitY = targetMob.mesh.position.y;
+        }
+        let targetBoss = null;
+        worldState.bosses.forEach((boss) => {
+          if (!boss.alive || !boss.activated) return;
+          const forward = (boss.x - player.worldX) * facing;
+          if (forward < -0.2 || forward > 2.25 || Math.abs(player.worldY - boss.y) > 2.8) return;
+          if (!targetBoss || forward < (targetBoss.x - player.worldX) * facing) targetBoss = boss;
+        });
+        if (targetBoss) {
+          const before = targetBoss.hp;
+          damageBoss(targetBoss, 2, now, 520, player.worldX);
+          if (targetBoss.hp < before) { hit = true; hitX = targetBoss.x; hitY = targetBoss.y + 1.2; }
+        }
+        comicPop(hit ? (window.BCMDialogue?.language === "en" ? "BAM!" : "БАМ!") :
+          (window.BCMDialogue?.language === "en" ? "SWISH!" : "ВЖУХ!"), hitX, hitY + 0.25);
+        if (hit) updateHud(window.BCMDialogue?.language === "en" ? "MELEE HIT" : "БЛИЖНИЙ УДАР · ПОПАДАНИЕ");
+        return true;
+      }
+
+      function performDownwardSlam(player, landing, now) {
+        if (!player || !landing) return false;
+        const landingY = Number(landing.y) || 0;
+        const node = player.ringCurrent || worldState.cellPath?.current;
+        let hits = 0;
+        if (node && !node.large && worldState.cellPath) (node.mobs || []).forEach((mob) => {
+          if (!mob.alive || !mob.mesh) return;
+          const box = mob.out && mob.out.box;
+          const floorY = box ? Number(box.y0) || 0 : Number(mob.mesh.position.y) || 0;
+          if (Math.abs(floorY - landingY) > 1.55) return;
+          const radius = box ? Math.max(0.78, (box.x1 - box.x0) * 0.5 + 0.42) : 1.0;
+          if (Math.abs(player.worldX - mob.mesh.position.x) <= radius &&
+              damageCellMob(mob, player.worldX, 3, now)) hits += 1;
+        });
+        worldState.bosses.forEach((boss) => {
+          if (!boss.alive || !boss.activated || Math.abs(boss.x - player.worldX) > 2.7 ||
+              Math.abs(boss.y - landingY) > 2.8) return;
+          const before = boss.hp;
+          damageBoss(boss, 3, now, 580, player.worldX);
+          if (boss.hp < before) hits += 1;
+        });
+        comicPop(window.BCMDialogue?.language === "en" ? "BOOM!" : "БУМ!", player.worldX, landingY + 0.72);
+        if (hits) updateHud(window.BCMDialogue?.language === "en"
+          ? "DOWNWARD STRIKE · " + hits + " HIT" : "УДАР СВЕРХУ · ПОПАДАНИЕ " + hits);
+        return hits > 0;
       }
 
       function finishBossArena(boss) {
@@ -3012,9 +3159,17 @@
 
       function firePlayerWeapon(player, now) {
         if (!player || !gameStarted || done || now < player.weaponReadyAt) return false;
+        if (player.weaponReloadUntil > now) return false;
+        if (player.weaponAmmo <= 0) {
+          player.weaponReloadUntil = now + WEAPON_RELOAD_MS;
+          updateWeaponAmmoHud(now);
+          return false;
+        }
         const profile = currentWeaponProfile(player);
         player.weaponReadyAt = now + profile.cooldown;
-        const start = new THREE.Vector3(player.worldX, player.worldY + 0.9, 0.92);
+        player.weaponAmmo = Math.max(0, player.weaponAmmo - 1);
+        if (!player.weaponAmmo) player.weaponReloadUntil = now + WEAPON_RELOAD_MS;
+        const start = playerWeaponMuzzle(player);
         const end = start.clone().add(new THREE.Vector3(player.facing * profile.range, 0, 0));
         let target = null;
         let nearest = Infinity;
@@ -3027,14 +3182,8 @@
             // The beam runs at chest height: a flying angel or a hanging spider is out of line.
             const box = mob.out && mob.out.box;
             if (box && (start.y < box.y0 - 0.45 || start.y > box.y1 + 0.45)) return;
-            // Tough kinds take more than one hit; each hit flashes the mob.
-            // The spiky pig takes a shot from behind on its spikes: the mob is told where it came from.
-            if (mob.ai && !mob.ai.hit(player.worldX - worldState.cellPath.homeX)) return;
-            mob.alive = false;
-            mob.mesh.visible = false;
-            if (mob.thread) mob.thread.visible = false;
-            mob.respawnAt = now + worldState.cellPath.respawnMs;
-            hideMobHazards(mob);
+            // Weapon damage scales with the equipped profile; each mob keeps its hit rules.
+            damageCellMob(mob, player.worldX, profile.damage, now);
           });
         }
         for (const boss of worldState.bosses) {
@@ -3106,6 +3255,8 @@
           player.weaponType = weaponProgress.type;
           player.weaponTier = weaponProgress.tier;
           player.weaponReadyAt = 0;
+          player.weaponAmmo = WEAPON_MAGAZINE;
+          player.weaponReloadUntil = 0;
         });
         const fireButton = root2d.querySelector('[data-ring-action="fire"]');
         if (fireButton) {
@@ -3164,6 +3315,7 @@
         const player = players[index];
         if (!player || !gameStarted || done) return false;
         const now = performance.now();
+        if (action === "melee") return performMeleeAttack(player, now);
         if (action === "floor") {
           const path = worldState.cellPath;
           const node = player.ringCurrent || path?.current;
@@ -3246,6 +3398,13 @@
           }
           return;
         }
+        const meleeIndex = event.code === "KeyF" ? 0 : event.code === "KeyH" ? 1 : -1;
+        if (meleeIndex >= 0 && players[meleeIndex] && (meleeIndex === 0 || mode === "multi")) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (down && !event.repeat) triggerAction(meleeIndex, "melee");
+          return;
+        }
         const indices = mode === "multi" ? [0, 1] : [0];
         let handled = false;
         indices.forEach((index) => {
@@ -3261,9 +3420,11 @@
         if (done) return;
         if (!navigator.getGamepads) {
           crewControls.forEach((controls) => controls?.gamepad(null));
+          meleePadPrevious[0] = meleePadPrevious[1] = false;
           return;
         }
         if (!gameStarted) {
+          meleePadPrevious[0] = meleePadPrevious[1] = false;
           pollModeMenuGamepad();
           return;
         }
@@ -3272,7 +3433,12 @@
           ? (connected.length > 1 ? [connected[0], connected[1]] : [null, connected[0] || null])
           : [connected[0] || null, null];
         for (let i = 0; i < 2; i += 1) {
-          if (crewControls[i]) crewControls[i].gamepad(players[i] ? assignment[i] : null);
+          const pad = players[i] ? assignment[i] : null;
+          if (crewControls[i]) crewControls[i].gamepad(pad);
+          const trigger = pad && pad.buttons && pad.buttons[7];
+          const meleeDown = !!trigger && (trigger.pressed || Number(trigger.value) > 0.55);
+          if (players[i] && meleeDown && !meleePadPrevious[i]) triggerAction(i, "melee");
+          meleePadPrevious[i] = meleeDown;
         }
       }
 
@@ -4478,6 +4644,7 @@
             player.vy = jumpVelocity;
             player.grounded = false;
             player.supportPlatform = null;
+            player.slamActive = false;
           } else if (input.jump && lowGravity && player.jetFuel > 0 && player.breathReserve > 0) {
             const F = flightPanel ? path.flight.F : null;
             const thrust = F ? F.thrust : 13.0;
@@ -4493,6 +4660,13 @@
             player.vy = jumpVelocity;
             player.grounded = false;
             player.supportPlatform = null;
+          }
+          // Down while falling arms one downward strike; it resolves at the next landing.
+          if (!flightPanel && !player.grounded && player.vy < -0.35 && input.moveY > 0.55 &&
+              !player.slamActive && now >= player.slamReadyAt) {
+            player.slamActive = true;
+            player.slamReadyAt = now + 900;
+            player.vy = Math.min(player.vy, -13.0);
           }
           // The jump is as high as the press is long, hangs a moment at the top, falls no faster than 15 m/s
           // (ring-feel.js); low gravity and the jet keep their own physics.
@@ -4515,7 +4689,13 @@
               !(overPit && platform.y <= 0.01)
             ).sort((a,b)=>b.y-a.y)[0];
             if (landing) {
-              player.worldY = landing.y; player.vy = 0; player.grounded = true; player.supportPlatform = landing;
+              const slamHit = player.slamActive ? performDownwardSlam(player, landing, now) : false;
+              player.slamActive = false;
+              if (slamHit) {
+                player.worldY = landing.y + 0.08; player.vy = 5.6; player.grounded = false; player.supportPlatform = null;
+              } else {
+                player.worldY = landing.y; player.vy = 0; player.grounded = true; player.supportPlatform = landing;
+              }
               if (landing.crumble && !landing.crumbleAt) landing.crumbleAt = now;
               if (landing.y === 0) player.checkpointX = playerInLarge ? worldState.spawnX : (path ? path.homeX : (player.worldX < -2 ? -43 : (player.worldX < 36 ? 3 : 40)));
             } else player.grounded = false;
@@ -4560,7 +4740,7 @@
             comicPop(window.BCMDialogue?.language === "en" ? "WHOOSH!" : "ФЬЮУ!", player.worldX, 2.2);
           }
           if (player.worldY < (bossFlight ? -2.5 : -7)) {
-            player.worldY = 0; player.vy = 0; player.grounded = true; player.supportPlatform = null;
+            player.worldY = 0; player.vy = 0; player.grounded = true; player.supportPlatform = null; player.slamActive = false;
             // In the Orbiter pit the pilot comes back on the nearest ledge with some jet and air.
             const nearestLedge = bossFlight ? flightBoss.moves.nearestLedge(player.worldX) : null;
             player.worldX = nearestLedge !== null ? nearestLedge : player.checkpointX; damagePlayer(player, now);
@@ -4949,7 +5129,12 @@
 
       function setActionFromPointer(button, action, down, event) {
         const index = Number(button.getAttribute("data-ring-player") || 0);
-        if (!players[index] || !crewControls[index]) return;
+        if (!players[index]) return;
+        if (action === "melee") {
+          if (down) triggerAction(index, "melee");
+          return;
+        }
+        if (!crewControls[index]) return;
         crewControls[index].touch(action, down);
         if (down && event && button.setPointerCapture) {
           try { button.setPointerCapture(event.pointerId); } catch (e) {}
