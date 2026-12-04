@@ -4465,6 +4465,8 @@
             ? { ...input, moveX: 0, moveY: 0, jump: false, jumpEdge: false, fire: false, activate: false, floor: false, dash: false, meleeEdge: false }
             : input;
           const moveX = playerInput.moveX;
+          const attackMoveScale = player.combat ? Number(player.combat.attackMoveScale) || 1 : 1;
+          const locomotionInputX = moveX * attackMoveScale;
           const direction = Math.sign(moveX);
           if (direction) { player.facing = direction; player.moves += motionDt; }
           if (playerInput.fire) firePlayerWeapon(player, now);
@@ -4476,8 +4478,8 @@
           // speeds up and slows down over a few frames and keeps its run in the air, so a running jump goes further.
           const Feel = window.BCMCrewCore && window.BCMCrewCore.motion;
           if (dashing) { player.worldX += player.facing * 12.5 * motionDt; player.vx = player.facing * 7.2; }
-          else if (Feel) { player.vx = Feel.horizontal(player.vx, moveX, motionDt, player.grounded || !!player.hang); player.worldX += player.vx * motionDt; }
-          else player.worldX += moveX * 7.2 * motionDt;
+          else if (Feel) { player.vx = Feel.horizontal(player.vx, locomotionInputX, motionDt, player.grounded || !!player.hang); player.worldX += player.vx * motionDt; }
+          else player.worldX += locomotionInputX * 7.2 * motionDt;
           const path = worldState.cellPath;
           const playerNode = player.ringCurrent || path?.current;
           const playerInLarge = playerNode ? !!playerNode.large : worldState.inLargeCell;
