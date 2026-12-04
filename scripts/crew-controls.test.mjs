@@ -93,3 +93,50 @@ test("Crew Core reports shared locomotion states using level-supplied motion and
   const landingStore = { bcmWasGrounded: false };
   assert.equal(core.crewSpritePose({ moving: false, grounded: true }, 0.016, landingStore).state, "land");
 });
+
+
+test("Crew Core owns replaceable Tower control schemes and optional actions", () => {
+  const towerControls = core.createCrewControls({
+    playerIndex: 0,
+    replaceBindings: true,
+    keyBindings: {
+      KeyA: "left", KeyD: "right", KeyW: "up", KeyS: "down",
+      Space: "jump", KeyE: "activate"
+    },
+    extraActions: {
+      restart: { keys: ["KeyR"], buttons: [3], output: "restartEdge" }
+    },
+    axisDeadZone: 0.22,
+    axisExponent: 2
+  });
+  assert.equal(towerControls.key("ArrowLeft", true, false), null, "replaceBindings must remove defaults the level does not use");
+  towerControls.key("KeyW", true, false);
+  towerControls.key("KeyR", true, false);
+  const keys = towerControls.intent();
+  assert.equal(keys.moveY, -1);
+  assert.equal(keys.restartEdge, true);
+  assert.equal(towerControls.intent().restartEdge, false);
+
+  const pad = { connected: true, axes: [0.4, -0.4], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
+  pad.buttons[3].pressed = true;
+  towerControls.gamepad(pad);
+  const gamepad = towerControls.intent();
+  assert.ok(gamepad.moveX > 0 && gamepad.moveX < 0.1, "the shared squared curve must soften a light stick push");
+  assert.ok(gamepad.moveY < 0 && gamepad.moveY > -0.1);
+  assert.equal(gamepad.restartEdge, true, "a level-specific gamepad action must use the shared edge latch");
+  assert.equal(gamepad.gamepad, true);
+  towerControls.gamepad(null);
+  assert.equal(towerControls.intent().gamepad, false);
+});
+
+test("mouse/tilt analog input enters the same normalized Crew Core intent", () => {
+  const controls = core.createCrewControls({ playerIndex: 0, replaceBindings: true });
+  controls.analog(0.35, -0.4);
+  const first = controls.intent();
+  assert.equal(first.moveX, 0.35);
+  assert.equal(first.moveY, -0.4);
+  assert.equal(first.stickX, 0.35);
+  assert.equal(first.stickY, 0.4);
+  controls.analog(0, 0);
+  assert.deepEqual([controls.intent().moveX, controls.intent().moveY], [0, 0]);
+});
