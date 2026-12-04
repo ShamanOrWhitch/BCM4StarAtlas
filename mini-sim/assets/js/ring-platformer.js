@@ -4446,7 +4446,7 @@
           const combatFrozen = Number(player.combatHitstop) > 0;
           const motionDt = combatFrozen ? 0 : dt;
           const playerInput = combatFrozen
-            ? { ...input, moveX: 0, moveY: 0, jump: false, jumpEdge: false, fire: false, activate: false, floor: false, dash: false, meleeEdge: false }
+            ? { ...input, moveX: 0, moveY: 0, jump: false, jumpEdge: false, fire: false, reloadEdge: false, activate: false, floor: false, dash: false, meleeEdge: false }
             : input;
           const moveX = playerInput.moveX;
           const attackMoveScale = player.combat ? Number(player.combat.attackMoveScale) || 1 : 1;
@@ -4812,6 +4812,9 @@
             if (combat.events.some((event) => event.type === "downward-start")) {
               player.vy = Math.min(player.vy, -13.0);
             }
+            // Crew Core owns weapon recoil; feed the resulting velocity back
+            // into this level's world-space locomotion on the next frame.
+            player.vx = combat.vx;
             resolveCrewMeleeHitbox(player, now);
             combat.events.filter((event) => event.type === "beam-fired")
               .forEach((event) => renderCrewBeamShot(player, event, now));
