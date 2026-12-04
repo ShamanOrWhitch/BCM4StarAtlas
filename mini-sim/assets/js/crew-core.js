@@ -294,6 +294,14 @@
     else if (state === "jump-rise") a = -0.5 * mirror + 0.15 * out;
     else if (state === "land") a = 0.3 * out;
     else if (state === "climb") a = swing * 1.6 + 0.6 * out;
+    else if (state === "melee-startup") a = -1.05 * mirror + 0.18 * out;
+    else if (state === "melee-active") a = 1.25 * mirror + 0.16 * out;
+    else if (state === "melee-recovery") a = -0.42 * mirror + 0.1 * out;
+    else if (state === "weapon-fire") a = 0.36 * mirror + 0.08 * out;
+    else if (state === "weapon-reload") a = -0.76 * mirror + 0.08 * out;
+    else if (state === "dodge") a = 0.88 * mirror + 0.2 * out;
+    else if (state === "hitstun") a = -0.92 * mirror + 0.15 * out;
+    else if (state === "hitstop") a = 0.72 * mirror;
     else if (state === "run") a = swing * 1.2;
     else if (state === "walk") a = swing * 0.85;
     else a = swing * 0.18; // idle: a breath, not a stride
@@ -385,7 +393,13 @@
     store.bcmLandingRemaining = landingRemaining;
     store.bcmWasGrounded = grounded;
     const climbing = !!actor.climbing;
-    const motionState = hanging ? "hang" : climbing ? "climb" : rising ? "jump-rise" : falling ? "fall"
+    const combatState = String(actor.combatState || "");
+    const combatPoseStates = new Set([
+      "hitstop", "hitstun", "dodge", "melee-startup", "melee-active",
+      "melee-recovery", "weapon-fire", "weapon-reload"
+    ]);
+    const motionState = hanging ? "hang" : climbing ? "climb" : combatPoseStates.has(combatState) ? combatState
+      : rising ? "jump-rise" : falling ? "fall"
       : landingRemaining > 0 ? "land" : moving ? (Number(actor.speed) >= 8 ? "run" : "walk") : "idle";
     const squash = moving ? 1 + bounce * motion.squash : 1;
     const direction = actor.direction !== undefined ? actor.direction : actor.facing;
@@ -1512,7 +1526,8 @@
       aimY: 0,
       beamWeaponType: "pointer",
       beamWeaponTier: 1,
-      beamWeaponState: null
+      beamWeaponState: null,
+      weaponPoseRemaining: 0
     };
   }
 
@@ -1646,10 +1661,11 @@
     player.hitstunRemaining = Math.max(0, player.hitstunRemaining - delta);
     player.landingRemaining = Math.max(0, player.landingRemaining - delta);
     player.recoil = Math.max(0, player.recoil - delta * 5.5);
+    player.weaponPoseRemaining = Math.max(0, player.weaponPoseRemaining - delta);
     finishReload(player, player.time);
     crewFinishBeamReload(player);
     if (intent.reloadEdge) crewStartBeamReload(player, true);
-    if (intent.fire) crewFireBeamWeapon(player, intent);
+    if (intent.fire && crewFireBeamWeapon(player, intent)) player.weaponPoseRemaining = 0.12;
 
     if (intent.moveX) player.facing = Math.sign(intent.moveX);
     if (intent.dodgeEdge && player.dodgeCooldown <= 0 && player.hitstunRemaining <= 0) {
@@ -1682,6 +1698,9 @@
     if (crewBeamWeaponState(player).reloadUntil > player.time) {
       player.previousState = player.state;
       player.state = "weapon-reload";
+    } else if (player.weaponPoseRemaining > 0) {
+      player.previousState = player.state;
+      player.state = "weapon-fire";
     }
     return player;
   }
