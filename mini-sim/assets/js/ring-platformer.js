@@ -644,16 +644,16 @@
       const en = window.BCMDialogue?.language === "en";
       const copy = en ? {
         landing: "LANDING", bosses: "BOSSES", back: "Return to ship", canvas: "Large arena progress",
-        jump: "JUMP", action: "E · DOOR", melee: "MELEE", floor: "R · FLOOR", laser: "LASER", dash: "DASH",
+        jump: "JUMP", action: "E · DOOR", melee: "MELEE", reload: "RELOAD", floor: "R · FLOOR", laser: "LASER", dash: "DASH",
         title: "Seeded asteroid cells",
         description: "This is the same asteroid you just landed on. E follows the marked open door; R / LB changes floor at a glowing hatch. Space / W only jumps. A boss may guard a passage; the pig arena is optional.",
-        controls: "P1: A/D or ←/→ move · Space/W jump · E door · F melee · ↓ while falling slam · R floor · Q fire · Shift/C dash\nP2: J/L move · P jump · O door · H melee · G while falling slam · I floor · K fire · U dash\nGamepad: stick move · A jump · X door · RT melee · down while falling slam · LB floor · Y fire · B dash"
+        controls: "P1: A/D or ←/→ move · Space/W jump · E door · F melee · ↓ while falling slam · R floor · Q fire · T reload · Shift/C dash\nP2: J/L move · P jump · O door · H melee · G while falling slam · I floor · K fire · Y reload · U dash\nGamepad: stick move · A jump · X door · RT melee · down while falling slam · LB floor · Y fire · RB reload · B dash"
       } : {
         landing: "ВЫСАДКА", bosses: "БОССЫ", back: "В корабль", canvas: "Прогресс по аренам",
-        jump: "ПРЫЖОК", action: "E · ДВЕРЬ", melee: "УДАР", floor: "R · ЭТАЖ", laser: "ЛАЗЕР", dash: "РЫВОК",
+        jump: "ПРЫЖОК", action: "E · ДВЕРЬ", melee: "УДАР", reload: "ЗАРЯД", floor: "R · ЭТАЖ", laser: "ЛАЗЕР", dash: "РЫВОК",
         title: "Высадка на этот астероид",
         description: "Это тот же астероид и те же текстуры клеток. E — пройти через отмеченную открытую дверь; R / LB — перейти на другой этаж у светящегося люка. Space / W — прыжок; в фиолетовых полях подруливай вверх/вниз и нажимай прыжок для импульса. Синие поля дают короткий прыжок. Арена со свиньями необязательна.",
-        controls: "P1: A/D — бег · ↑/↓ — вертикаль · Space/W — прыжок/импульс · E — дверь · F — удар · ↓ при падении — удар сверху · R — этаж · Q — лазер · Shift/C — рывок\nP2: J/L — бег · T/G — вертикаль · P — прыжок · O — дверь · H — удар · G при падении — удар сверху · I — этаж · K — лазер · U — рывок\nГеймпад: стик — бег/вертикаль · A — прыжок/импульс · X — дверь · RT — удар · вниз при падении — удар сверху · LB — этаж · Y — лазер · B — рывок"
+        controls: "P1: A/D — бег · ↑/↓ — вертикаль · Space/W — прыжок/импульс · E — дверь · F — удар · ↓ при падении — удар сверху · R — этаж · Q — лазер · T — перезарядка · Shift/C — рывок\nP2: J/L — бег · T/G — вертикаль · P — прыжок · O — дверь · H — удар · G при падении — удар сверху · I — этаж · K — лазер · Y — перезарядка · U — рывок\nГеймпад: стик — бег/вертикаль · A — прыжок/импульс · X — дверь · RT — удар · вниз при падении — удар сверху · LB — этаж · Y — лазер · RB — перезарядка · B — рывок"
       };
       root2d.innerHTML =
         '<div style="position:absolute;top:10px;left:12px;right:12px;display:flex;justify-content:space-between;gap:10px;align-items:flex-start;pointer-events:none;z-index:3">' +
@@ -678,6 +678,7 @@
            '<div style="display:flex;gap:6px;align-items:flex-end;pointer-events:auto">' +
             '<button type="button" data-ring-action="activate" style="min-height:42px;padding:6px 10px;font-size:12px">' + copy.action + '</button>' +
             '<button type="button" data-ring-action="fire" aria-label="' + copy.laser + '" style="min-height:42px;padding:6px 10px;font-size:12px">' + copy.laser + '</button>' +
+            '<button type="button" data-ring-action="reload" aria-label="' + copy.reload + '" style="min-height:42px;padding:6px 10px;font-size:12px">' + copy.reload + '</button>' +
             '<button type="button" data-ring-action="dash" style="min-height:42px;padding:6px 10px;font-size:12px">' + copy.dash + '</button>' +
           '</div>' +
         '</div>' +
@@ -737,7 +738,7 @@
               },
               reload: {
                 keys: [playerIndex === 0 ? "KeyT" : "KeyY"],
-                buttons: [4],
+                buttons: [5],
                 touch: ["reload"],
                 output: "reloadEdge"
               }
