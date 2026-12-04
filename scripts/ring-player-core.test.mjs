@@ -193,3 +193,35 @@ test("a falling player lands on the platform top instead of passing through it",
   assert.equal(p.y, 1.25);
   assert.equal(p.groundY, 1.25);
 });
+
+
+test("Crew Core exposes the combat-only tick for a level-owned collision system", () => {
+  const C = loadCore();
+  const p = C.createCrewPlayer();
+  C.crewStepCombat(p, { meleeEdge: true }, DT);
+  assert.equal(p.attack.kind, "combo");
+  assert.equal(p.attack.stage, 1);
+  frames(C, p, 5, {});
+  C.crewStepCombat(p, {}, DT);
+  assert.ok(p.hitbox, "the active attack window must create a shared hitbox");
+  const elapsed = p.attack.elapsed;
+  assert.equal(C.crewReportMeleeHit(p, "ring-dummy"), true);
+  assert.equal(C.crewReportMeleeHit(p, "ring-dummy"), false);
+  assert.ok(p.hitstopRemaining > 0);
+  C.crewStepCombat(p, { moveX: 1 }, DT);
+  assert.equal(p.attack.elapsed, elapsed + DT, "hitstop begins on the following tick");
+  assert.ok(p.hitstopRemaining > 0);
+});
+
+test("Crew Core combat tick selects running and aerial strike states from the supplied actor state", () => {
+  const C = loadCore();
+  const running = C.createCrewPlayer();
+  running.vx = 7.2;
+  C.crewStepCombat(running, { moveX: 1, meleeEdge: true }, DT);
+  assert.equal(running.attack.kind, "runup");
+  const falling = C.createCrewPlayer();
+  falling.grounded = false;
+  falling.vy = -2.4;
+  C.crewStepCombat(falling, { moveY: 1, meleeEdge: true }, DT);
+  assert.equal(falling.attack.kind, "downward");
+});
