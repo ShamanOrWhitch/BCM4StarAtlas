@@ -2941,7 +2941,7 @@
               Math.abs((player.worldY + 0.8) - core.y) > 1.5) return;
           core.taken = true;
           core.mesh.visible = false;
-          player.hp = Math.min(player.maxHp, player.hp + 1);
+          if (player.combat && window.BCMCrewCore?.crewRestoreHealth) window.BCMCrewCore.crewRestoreHealth(player.combat, 1);
           collected = true;
         });
         if (collected) updateHud("ЭНЕРГОЯДРО · СИСТЕМЫ ВОССТАНОВЛЕНЫ");
@@ -3429,17 +3429,13 @@
 
       function damagePlayer(player, now) {
         const combat = player && player.combat;
-        if (combat && combat.invulnerableRemaining > 0) return false;
+        if (!combat || !window.BCMCrewCore?.crewTakeDamage) return false;
         const knockback = player.facing * -3.6;
-        if (combat && window.BCMCrewCore?.crewReceiveHit) {
-          if (!window.BCMCrewCore.crewReceiveHit(combat, knockback, 2.2, 1.0)) return false;
-          player.vx = combat.vx;
-          player.vy = combat.vy;
-          player.grounded = false;
-        }
-        player.hp -= 1;
-        if (player.hp <= 0) {
-          player.hp = player.maxHp;
+        if (!window.BCMCrewCore.crewTakeDamage(combat, 1, knockback, 2.2, 1.0)) return false;
+        player.vx = combat.vx;
+        player.vy = combat.vy;
+        player.grounded = false;
+        if (combat.hp <= 0) {
           player.worldX = player.checkpointX;
           // In a flight panel the cell's checkpoint is over the abyss: back on a pad instead.
           const fl = player.flightPanel && worldState.cellPath && worldState.cellPath.flight;
@@ -3457,7 +3453,7 @@
           }
           updateHud(player.name + " · ВОЗВРАТ НА КОНТРОЛЬНУЮ ТОЧКУ");
         } else {
-          updateHud(player.name + " · ПОВРЕЖДЕНИЕ " + player.hp + " HP");
+          updateHud(player.name + " · ПОВРЕЖДЕНИЕ " + (combat.hp || 0) + " HP");
         }
         return true;
       }
@@ -3747,7 +3743,7 @@
         // Hits: the Jetjet carries the whole crew.
         if (out.hits.length) {
           chase.hitCount += out.hits.length;
-          players.forEach((player) => { if (player.hp > 0) damagePlayer(player, now); });
+          players.forEach((player) => { if (player.combat && player.combat.hp > 0) damagePlayer(player, now); });
         }
         // Laser: only in the window and within range lands.
         const shooter = p2 ? 1 : 0;
