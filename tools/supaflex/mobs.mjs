@@ -12,8 +12,8 @@ import { solve } from "./solve.mjs";
 const core = await import("../../mini-sim/first-planet/src/game/supaflex/core.ts");
 const { HAND_AND_GENERATED } = await import("../../mini-sim/first-planet/src/game/supaflex/levels.ts");
 const TRIES = Number(process.argv[2] || 40);
-const KINDS = ["d", "b", "s"];
-const TITLE = { d: "дрон", b: "жук", s: "слизень" };
+const KINDS = ["d", "b", "s", "k", "r", "w"];
+const TITLE = { d: "дрон", b: "жук", s: "слизень", k: "кусач", r: "шар-бот", w: "червь" };
 
 function seeded(seed) {
   let s = seed >>> 0 || 1;
@@ -23,16 +23,16 @@ const wins = (spec, path) => { const b = core.createBoard(spec); for (const d of
 
 const out = [];
 const t0 = Date.now();
-HAND_AND_GENERATED.forEach((t, i) => {
-  const kind = KINDS[i % 3];
-  const rand = seeded(9001 + i * 31);
+// Two different mobs per room (each kept as its own room), so every kind has its share.
+HAND_AND_GENERATED.forEach((t, i) => [KINDS[i % KINDS.length], KINDS[(i + 3) % KINDS.length]].forEach((kind, j) => {
+  const rand = seeded(9001 + i * 31 + j * 7);
   let start = null;
   t.sides.forEach((rows, s) => rows && rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === "@") start = [s, x, y]; })));
   const free = [];
   t.sides.forEach((rows, s) => rows && rows.forEach((r, y) => [...r].forEach((c, x) => {
     if (c !== " " || Math.abs(x - start[1]) + Math.abs(y - start[2]) < 4) return;
     // A drone wants room to patrol; a bug, a wall to follow; a slime, the ball's side.
-    if (kind === "d" && r[x - 1] !== " " && r[x + 1] !== " ") return;
+    if ((kind === "d" || kind === "r") && r[x - 1] !== " " && r[x + 1] !== " ") return;
     if (kind === "s" && s !== start[0]) return;
     free.push([s, x, y]);
   })));
@@ -49,7 +49,7 @@ HAND_AND_GENERATED.forEach((t, i) => {
     return;
   }
   console.log(`${t.id}: no ${TITLE[kind]} placement kept`);
-});
+}));
 
 function save() {
   const file = fileURLToPath(new URL("../../mini-sim/first-planet/src/game/supaflex/levels-mobs.ts", import.meta.url));

@@ -21,11 +21,23 @@
  * its row back and forth; 's' slime — slow, every second tick creeps one cell toward the ball. Mobs walk empty cells and
  * plates only; touching one catches the ball; a rock falling into a mob's cell crushes the mob. A mirrored room mirrors
  * the habits (the bug keeps the wall on its right, drones start the other way), so it plays as the mirror image.
+ * Three more (owner 04.12.2026: "у всех мобов надо свою технологию поведения прикинуть"):
+ *   'k' кусач — wanders at random; sees only ahead (a ray forward and one beside it, until something solid); a still ball
+ *       is not noticed, a ball moving in its sight is hunted every tick; it calms down after a few ticks unseen;
+ *   'r' шар-бот — nearly blind: standing, it checks the way (the free axis toward the ball), rolls straight until it hits
+ *       something, stands a tick to check again; 3% faster than the ball (an extra step every 33 ticks);
+ *   'w' червь — under the board; a mound warns two ticks where it will surface (a random free cell of its room, never
+ *       next to the ball); up for four ticks, then it dives. Only a worm that is up catches the ball or gets crushed.
+ * Their chance is a seed in each mob's state, so the solver can still prove a room; mirrored rooms mirror it too.
  */
 export type Dir = "U" | "D" | "L" | "R" | "W";
-export type MobKind = "b" | "d" | "s";
+export type MobKind = "b" | "d" | "s" | "k" | "r" | "w";
 /** dir: 0 up, 1 right, 2 down, 3 left. */
-export type Mob = { kind: MobKind; x: number; y: number; side: 0 | 1; dir: number; alive: boolean; mirror: boolean };
+export type Mob = {
+  kind: MobKind; x: number; y: number; side: 0 | 1; dir: number; alive: boolean; mirror: boolean;
+  /** кусач: wander | hunt; шар-бот: check | roll; червь: down | warn | up. */
+  mode?: string; rng?: number; timer?: number; acc?: number; calm?: number;
+};
 export type Side = { cells: string[][]; plates: boolean[][] };
 export type Board = {
   w: number;
@@ -47,6 +59,8 @@ export type Board = {
   mobs: Mob[];
   /** The tick the ball came into its room: slow mobs keep their beat from it, so a room plays alike wherever it stands. */
   phase: number;
+  /** The ball moved this turn (the кусач notices only a moving ball). */
+  ballMoved: boolean;
   /** What caught the ball: a falling rock or a mob. */
   cause: "rock" | "mob" | null;
 };
@@ -74,7 +88,7 @@ export function createBoard(level: LevelSpec): Board {
         let c = (rows[y] ?? "")[x] ?? "#";
         if (c === "@") { player = { x, y, side: s }; c = " "; }
         if (c === "*") chips += 1;
-        if (c === "b" || c === "d" || c === "s") { mobs.push({ kind: c, x, y, side: s, dir: 3, alive: true, mirror: false }); c = " "; }
+        if (c === "b" || c === "d" || c === "s" || c === "k" || c === "r" || c === "w") { mobs.push({ kind: c, x, y, side: s, dir: 3, alive: true, mirror: false }); c = " "; }
         prow.push(c === "_");
         row.push(c);
       }
@@ -87,11 +101,20 @@ export function createBoard(level: LevelSpec): Board {
   const need = level.need && level.need > 0 ? level.need : chips;
   const r = level.rooms;
   const rooms: Rooms | null = r ? { ...r, count: r.order.length, at: 0, got: r.order.map(() => 0), save: null } : null;
-  const b: Board = { w, h, sides, player, cores: 0, need, state: "play", falling: new Set(), ticks: 0, rollRight: !!level.rollRight, moved: [], rooms, theme: level.theme ?? 0, mobs, cause: null, phase: 0 };
+  const b: Board = { w, h, sides, player, cores: 0, need, state: "play", falling: new Set(), ticks: 0, rollRight: !!level.rollRight, moved: [], rooms, theme: level.theme ?? 0, mobs, cause: null, phase: 0, ballMoved: false };
   // Each mob takes its room's mirroring: drones and bugs start to the right, the bug keeps the wall on its right.
   for (const mob of mobs) {
     mob.mirror = rooms ? rooms.roll[rooms.order.indexOf(Math.floor(mob.y / rooms.rh) * rooms.cols + Math.floor(mob.x / rooms.rw))] : !!level.rollRight;
     mob.dir = mob.mirror ? 1 : 3;
+    // A seed from the mob's place in its room, read the mirrored way in a mirrored room.
+    const W = rooms ? rooms.rw : w;
+    let lx = rooms ? mob.x % rooms.rw : mob.x;
+    if (mob.mirror) lx = W - 1 - lx;
+    const ly = rooms ? mob.y % rooms.rh : mob.y;
+    mob.rng = ((lx + 1) * 73856093 ^ (ly + 1) * 19349663 ^ (mob.kind.charCodeAt(0) * 83492791)) >>> 0 || 1;
+    if (mob.kind === "k") { mob.mode = "wander"; mob.calm = 0; }
+    if (mob.kind === "r") { mob.mode = "check"; mob.acc = 0; }
+    if (mob.kind === "w") { mob.mode = "down"; mob.timer = 4 + Math.floor(rand(mob) * 5); }
   }
   if (rooms) { b.player = { x: r!.starts[0][0], y: r!.starts[0][1], side: r!.starts[0][2] as 0 | 1 }; rooms.save = snapshot(b); }
   return b;
@@ -155,8 +178,19 @@ export function doorsOpen(b: Board, s: number, x?: number, y?: number): boolean 
 }
 
 const DIRS: Array<[number, number]> = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-/** The live mob in a cell, or undefined. */
-export const mobAt = (b: Board, s: number, x: number, y: number) => b.mobs.find((m) => m.alive && m.side === s && m.x === x && m.y === y);
+/** The live mob in a cell, or undefined (a worm counts only while it is up). */
+export const mobAt = (b: Board, s: number, x: number, y: number) =>
+  b.mobs.find((m) => m.alive && m.side === s && m.x === x && m.y === y && (m.kind !== "w" || m.mode === "up"));
+/** A mob's own chance: a seeded step kept in its state. */
+function rand(m: Mob) {
+  m.rng = ((m.rng ?? 1) + 0x6d2b79f5) >>> 0;
+  let t = m.rng;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+/** Left and right swap in a mirrored room. */
+const md = (m: Mob, d: number) => (m.mirror && (d === 1 || d === 3) ? 4 - d : d);
 
 /** Where a rock may go: empty, an empty plate, an open door; never where the ball is. */
 function freeForRock(b: Board, s: number, x: number, y: number): boolean {
@@ -168,6 +202,7 @@ function freeForRock(b: Board, s: number, x: number, y: number): boolean {
 export function move(b: Board, dir: Dir): Board {
   if (b.state !== "play") return b;
   b.moved = [];
+  const before = b.player.x + ":" + b.player.y + ":" + b.player.side;
   const [dx, dy] = STEP[dir] ?? [0, 0];
   if (dx || dy) {
     const s = b.player.side;
@@ -220,6 +255,7 @@ export function move(b: Board, dir: Dir): Board {
       }
     }
   }
+  b.ballMoved = before !== b.player.x + ":" + b.player.y + ":" + b.player.side;
   if (b.state === "play") tick(b);
   return b;
 }
@@ -265,6 +301,86 @@ export function tick(b: Board): Board {
   return b;
 }
 
+/** Toward the ball: the axis with the larger gap first (horizontal on a tie), then the other. */
+function towardBall(b: Board, m: Mob) {
+  const dx = b.player.x - m.x, dy = b.player.y - m.y;
+  const h = dx > 0 ? 1 : dx < 0 ? 3 : -1, v = dy > 0 ? 2 : dy < 0 ? 0 : -1;
+  return Math.abs(dx) >= Math.abs(dy) ? [h, v] : [v, h];
+}
+const clear = (b: Board, s: number, x: number, y: number) => { const c = at(b, s, x, y); return c === " " || c === "_"; };
+
+/** кусач: sight ahead, hunt a moving ball, else wander. */
+function biter(b: Board, m: Mob, tryDir: (d: number) => boolean) {
+  const [fx, fy] = DIRS[m.dir];
+  let seen = false;
+  if (b.ballMoved && m.side === b.player.side) {
+    for (const off of [0, -1, 1]) {
+      let x = m.x - fy * off, y = m.y + fx * off;
+      if (off && !(clear(b, m.side, x, y) || (x === b.player.x && y === b.player.y))) continue;
+      if (off && x === b.player.x && y === b.player.y) { seen = true; break; }
+      for (let k = 0; k < 8 && !seen; k += 1) {
+        x += fx; y += fy;
+        if (x === b.player.x && y === b.player.y) seen = true;
+        else if (!clear(b, m.side, x, y)) break;
+      }
+      if (seen) break;
+    }
+  }
+  if (seen) { m.mode = "hunt"; m.calm = 0; }
+  else if (m.mode === "hunt" && !b.ballMoved && (m.calm = (m.calm ?? 0) + 1) >= 6) m.mode = "wander";
+  if (m.mode === "hunt") {
+    for (const d of towardBall(b, m)) if (d >= 0 && tryDir(d)) return;
+    return;
+  }
+  // Wander: mostly straight on; now and then, or when blocked, a turn by its own chance.
+  if (rand(m) < 0.7 && tryDir(m.dir)) return;
+  const a = Math.floor(rand(m) * 4), turn = m.mirror ? 3 : 1;
+  for (let i = 0; i < 4; i += 1) { const d = md(m, (a + i * turn) % 4); if (d !== (m.dir + 2) % 4 && tryDir(d)) return; }
+  tryDir((m.dir + 2) % 4);
+}
+
+/** шар-бот: check the way, roll straight to the next obstacle, 3% faster than the ball. */
+function roller(b: Board, m: Mob, tryDir: (d: number) => boolean) {
+  const stepOnce = () => {
+    if (m.mode === "check") {
+      const [p, q2] = towardBall(b, m);
+      const order = [p, q2, q2 >= 0 ? (q2 + 2) % 4 : -1, p >= 0 ? (p + 2) % 4 : -1, md(m, 1), md(m, 3), 0, 2];
+      for (const d of order) if (d >= 0 && tryDir(d)) { m.mode = "roll"; return; }
+      return;
+    }
+    if (!tryDir(m.dir)) m.mode = "check";
+  };
+  const wasCheck = m.mode === "check";
+  stepOnce();
+  if (m.mode === "roll" || !wasCheck) {
+    m.acc = (m.acc ?? 0) + 3;
+    if (m.acc >= 100 && m.mode === "roll" && !(m.side === b.player.side && m.x === b.player.x && m.y === b.player.y)) { m.acc -= 100; stepOnce(); }
+  }
+}
+
+/** червь: down a while, a mound two ticks where it will surface, up four ticks, down again. */
+function worm(b: Board, m: Mob, q: [number, number, number, number]) {
+  m.timer = (m.timer ?? 0) - 1;
+  if (m.timer > 0) return;
+  if (m.mode === "down") {
+    const cells: Array<[number, number]> = [];
+    for (let y = q[1]; y <= q[3]; y += 1) for (let i = 0; i <= q[2] - q[0]; i += 1) {
+      const x = m.mirror ? q[2] - i : q[0] + i;
+      if (!clear(b, m.side, x, y) || mobAt(b, m.side, x, y)) continue;
+      if (m.side === b.player.side && Math.abs(x - b.player.x) + Math.abs(y - b.player.y) <= 1) continue;
+      cells.push([x, y]);
+    }
+    if (!cells.length) { m.timer = 3; return; }
+    const [x, y] = cells[Math.floor(rand(m) * cells.length)];
+    m.x = x; m.y = y; m.mode = "warn"; m.timer = 2;
+  } else if (m.mode === "warn") {
+    if (!clear(b, m.side, m.x, m.y) || mobAt(b, m.side, m.x, m.y)) { m.mode = "down"; m.timer = 3; return; }
+    m.mode = "up"; m.timer = 4;
+  } else {
+    m.mode = "down"; m.timer = 6 + Math.floor(rand(m) * 5);
+  }
+}
+
 /** A mob may step into an empty cell or plate (the ball's cell too: it catches it), never into another mob. */
 function mobFree(b: Board, s: number, x: number, y: number) {
   const c = at(b, s, x, y);
@@ -288,6 +404,12 @@ function moveMobs(b: Board, q: [number, number, number, number]) {
     } else if (m.kind === "b") {
       const turn = m.mirror ? 1 : 3;
       for (const d of [(m.dir + turn) % 4, m.dir, (m.dir + 4 - turn) % 4, (m.dir + 2) % 4]) if (tryDir(d)) break;
+    } else if (m.kind === "k") {
+      biter(b, m, tryDir);
+    } else if (m.kind === "r") {
+      roller(b, m, tryDir);
+    } else if (m.kind === "w") {
+      worm(b, m, q);
     } else if (m.kind === "s") {
       if ((b.ticks - b.phase) % 2 !== 0 || m.side !== b.player.side) continue;
       const dx = b.player.x - m.x, dy = b.player.y - m.y;
@@ -295,6 +417,6 @@ function moveMobs(b: Board, q: [number, number, number, number]) {
       const order = Math.abs(dx) >= Math.abs(dy) ? [h, v] : [v, h];
       for (const d of order) if (d >= 0 && tryDir(d)) break;
     }
-    if (m.side === b.player.side && m.x === b.player.x && m.y === b.player.y) { b.state = "crushed"; b.cause = "mob"; return; }
+    if ((m.kind !== "w" || m.mode === "up") && m.side === b.player.side && m.x === b.player.x && m.y === b.player.y) { b.state = "crushed"; b.cause = "mob"; return; }
   }
 }

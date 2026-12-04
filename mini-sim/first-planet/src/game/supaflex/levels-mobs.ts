@@ -23,6 +23,24 @@ export const MOB_ROOMS: Template[] = [
   "solution": "UDDRRRRRUURRLLDDLDDLRRRRRRR"
  },
  {
+  "id": "s1a-k",
+  "stage": 0,
+  "title": "Плата · кусач",
+  "sides": [
+   [
+    "#############",
+    "#@  o   *   #",
+    "#  ### ###k #",
+    "# *  ...  o #",
+    "#  ## ## .# #",
+    "# o *..*. *E#",
+    "#############"
+   ],
+   null
+  ],
+  "solution": "UDDRRRRRUURRLLDDLDDLRRRRRRR"
+ },
+ {
   "id": "s2a-s",
   "stage": 1,
   "title": "Изнанка · слизень",
@@ -57,14 +75,14 @@ export const MOB_ROOMS: Template[] = [
     "#############",
     "#@  * #  O  #",
     "# ### # ### #",
-    "#  O  #  *  #",
+    "#  Od #  *  #",
     "##### ##### #",
     "#E         *#",
     "#############"
    ],
    [
     "#############",
-    "#    od  O  #",
+    "#    o   O  #",
     "# # ### ### #",
     "#  O  *  o  #",
     "# ##### ### #",
@@ -72,7 +90,25 @@ export const MOB_ROOMS: Template[] = [
     "#############"
    ]
   ],
-  "solution": "RRRRDDLLLLDDRRRRRRUULRRRRRUULLLLDDRRRRDDLLLLLLLLLL"
+  "solution": "RRRLLLDDRRLLDDRRRRRRUULRUURRLLDDRRRRDDLLLLLLLLLL"
+ },
+ {
+  "id": "s3a-r",
+  "stage": 2,
+  "title": "Платформы · шар-бот",
+  "sides": [
+   [
+    "#############",
+    "#@ o       D#",
+    "# ###_#####E#",
+    "# *  #  *  ##",
+    "# ### # #####",
+    "#  o    _r  #",
+    "#############"
+   ],
+   null
+  ],
+  "solution": "DDRLDDRRRRRRUURLDDLLLLLLUUUURRRRRRRRRRD"
  },
  {
   "id": "s3a-b",
@@ -83,14 +119,14 @@ export const MOB_ROOMS: Template[] = [
     "#############",
     "#@ o       D#",
     "# ###_#####E#",
-    "# *  #  *  ##",
+    "# *b #  *  ##",
     "# ### # #####",
-    "#  o  b _   #",
+    "#  o    _   #",
     "#############"
    ],
    null
   ],
-  "solution": "UUUUDDRLDDRRRRRRUURLDDLLLLLLUUUURRRRRRRRRRD"
+  "solution": "UDDDDRRRRRRUURLDDLLLLLLUURLUURRRRRRRRRRD"
  },
  {
   "id": "g1-26006-b",
@@ -111,6 +147,24 @@ export const MOB_ROOMS: Template[] = [
   "solution": "DDLRUUURRRRDRDRDRRR"
  },
  {
+  "id": "g1-26006-r",
+  "stage": 0,
+  "title": "Плата №2 · шар-бот",
+  "sides": [
+   [
+    "#############",
+    "#    o o # o#",
+    "#@. # ** # ##",
+    "#. ..#  o r #",
+    "# *o .##..oE#",
+    "#  .   .#.  #",
+    "#############"
+   ],
+   null
+  ],
+  "solution": "UDDDRUUURRRRDRDRDRRR"
+ },
+ {
   "id": "g1-26008-s",
   "stage": 0,
   "title": "Плата №3 · слизень",
@@ -129,6 +183,24 @@ export const MOB_ROOMS: Template[] = [
   "solution": "ULULDULLDDLLLUUURLU"
  },
  {
+  "id": "g1-26013-k",
+  "stage": 0,
+  "title": "Плата №4 · кусач",
+  "sides": [
+   [
+    "#############",
+    "####.#.#    #",
+    "# ##* o#  . #",
+    "# #.@. oo#  #",
+    "#.*   . o.#E#",
+    "# k.# .**   #",
+    "#############"
+   ],
+   null
+  ],
+  "solution": "UDDDLLRRRDRRRRRRU"
+ },
+ {
   "id": "g1-26013-d",
   "stage": 0,
   "title": "Плата №4 · дрон",
@@ -139,12 +211,30 @@ export const MOB_ROOMS: Template[] = [
     "# ##* o#  . #",
     "# #.@. oo#  #",
     "#.*   . o.#E#",
-    "#  .# .**d  #",
+    "#  .# .**  d#",
     "#############"
    ],
    null
   ],
-  "solution": "UUDDDLLRRRDRRRRULUURRDRD"
+  "solution": "UDDLLRRRDRRRRULUURRDRD"
+ },
+ {
+  "id": "g1-26020-r",
+  "stage": 0,
+  "title": "Плата №5 · шар-бот",
+  "sides": [
+   [
+    "#############",
+    "#.    # *o. #",
+    "##  @#  *o*.#",
+    "#.. # ..   .#",
+    "#o  .. oo E*#",
+    "# r #.. .. ##",
+    "#############"
+   ],
+   null
+  ],
+  "solution": "DLLDRDRRURURURDRRDRDL"
  },
  {
   "id": "g1-26020-b",
@@ -165,14 +255,32 @@ export const MOB_ROOMS: Template[] = [
   "solution": "DLDDRRURURURDRRDRDL"
  },
  {
+  "id": "g1-26022-w",
+  "stage": 0,
+  "title": "Плата №6 · червь",
+  "sides": [
+   [
+    "#############",
+    "# #.## # o ##",
+    "#* # oEo*. .#",
+    "#  . *.w..###",
+    "# * .#. ### #",
+    "#@.. ..   #.#",
+    "#############"
+   ],
+   null
+  ],
+  "solution": "UUUDDRURRRRRRULL"
+ },
+ {
   "id": "g1-26022-s",
   "stage": 0,
   "title": "Плата №6 · слизень",
   "sides": [
    [
     "#############",
-    "# #.## # o ##",
-    "#*s# oEo*. .#",
+    "# #.## #so ##",
+    "#* # oEo*. .#",
     "#  . *. ..###",
     "# * .#. ### #",
     "#@.. ..   #.#",
@@ -180,7 +288,7 @@ export const MOB_ROOMS: Template[] = [
    ],
    null
   ],
-  "solution": "UUUUDDDRURRRRRURLL"
+  "solution": "UUUDDLRURRRRRURLL"
  },
  {
   "id": "g1-26024-d",
@@ -201,6 +309,24 @@ export const MOB_ROOMS: Template[] = [
   "solution": "LURURUDLLULLLLLD"
  },
  {
+  "id": "g1-26024-k",
+  "stage": 0,
+  "title": "Плата №7 · кусач",
+  "sides": [
+   [
+    "#############",
+    "#.##.# .#  ##",
+    "#o..o.* #*. #",
+    "#.E  #oo*.#o#",
+    "#o.k.  .   ##",
+    "#. .. .*@  ##",
+    "#############"
+   ],
+   null
+  ],
+  "solution": "DLURURUDLLULLLLLD"
+ },
+ {
   "id": "g1-26025-b",
   "stage": 0,
   "title": "Плата №8 · жук",
@@ -219,6 +345,24 @@ export const MOB_ROOMS: Template[] = [
   "solution": "UDDLLLDLLLLLDLULUUU"
  },
  {
+  "id": "g1-26025-r",
+  "stage": 0,
+  "title": "Плата №8 · шар-бот",
+  "sides": [
+   [
+    "#############",
+    "#E. #..#o#. #",
+    "#  .# ..o. @#",
+    "#*#.  o o . #",
+    "#  .o .**# ##",
+    "#..* r   .  #",
+    "#############"
+   ],
+   null
+  ],
+  "solution": "UDDLLLDLLLLLDULLUUU"
+ },
+ {
   "id": "g1-26028-s",
   "stage": 0,
   "title": "Плата №9 · слизень",
@@ -229,12 +373,30 @@ export const MOB_ROOMS: Template[] = [
     "#  #  . @.. #",
     "#..o *#   # #",
     "#E #.   #*..#",
-    "#  .# s  *  #",
+    "#s .#    *  #",
     "#############"
    ],
    null
   ],
-  "solution": "DRDDUUULLLLDUULLLDDDL"
+  "solution": "DRDDLLULLUUULLLDDLD"
+ },
+ {
+  "id": "g1-26028-w",
+  "stage": 0,
+  "title": "Плата №9 · червь",
+  "sides": [
+   [
+    "#############",
+    "#o ..      o#",
+    "#  #  . @.. #",
+    "#..ow*#   # #",
+    "#E #.   #*..#",
+    "#  .#    *  #",
+    "#############"
+   ],
+   null
+  ],
+  "solution": "DRDDLLLLUUUULLLDDDL"
  },
  {
   "id": "g2-26039-d",
@@ -263,13 +425,39 @@ export const MOB_ROOMS: Template[] = [
   "solution": "RURUUUDDLRDRDRRRUUU"
  },
  {
+  "id": "g2-26039-k",
+  "stage": 1,
+  "title": "Изнанка №3 · кусач",
+  "sides": [
+   [
+    "#############",
+    "#.#O .#.  . #",
+    "# # #.#Eo   #",
+    "#     #. . ##",
+    "#     #*##  #",
+    "#@*   #O#   #",
+    "#############"
+   ],
+   [
+    "#############",
+    "#..O  . ##  #",
+    "### #. .. o.#",
+    "# * .  o o. #",
+    "# o.*##.  # #",
+    "##.  .kO # .#",
+    "#############"
+   ]
+  ],
+  "solution": "RUURUUDDLRDRURRRDDUUU"
+ },
+ {
   "id": "g2-26064-b",
   "stage": 1,
   "title": "Изнанка №4 · жук",
   "sides": [
    [
     "#############",
-    "#. O @# .*. #",
+    "#. O @# .*.b#",
     "##. # ## ..E#",
     "# #   ##  O #",
     "#. o .#.#   #",
@@ -281,38 +469,38 @@ export const MOB_ROOMS: Template[] = [
     "# .O# #o  . #",
     "###  ..#. # #",
     "#.#    .o#O*#",
-    "#o *  b . # #",
+    "#o *    . # #",
     "#  .#   . * #",
     "#############"
    ]
   ],
-  "solution": "UULLDDDRRDRRRRRRUULUULDRR"
+  "solution": "LLDDDRRDRRRRRRUULULUDRR"
  },
  {
-  "id": "g2-26107-d",
+  "id": "g2-26146-w",
   "stage": 1,
-  "title": "Изнанка №6 · дрон",
+  "title": "Изнанка №8 · червь",
   "sides": [
    [
     "#############",
-    "#.  @ # #  .#",
-    "#o. * #O # ##",
-    "# #   #.E.. #",
-    "#  o O# .   #",
-    "#  #. #     #",
+    "#.#Oo## .  .#",
+    "# .   ##O. .#",
+    "##  * #     #",
+    "# o . ## .# #",
+    "#.@   # E # #",
     "#############"
    ],
    [
     "#############",
-    "# ## .#  #  #",
-    "#o #.  O#o  #",
-    "###.* o ..d #",
-    "## . Oo #   #",
-    "# .  ...*.#.#",
+    "#w O#*. #.#.#",
+    "#.  *   Oo  #",
+    "#   o.    # #",
+    "#  ..o# ..  #",
+    "# #   .   . #",
     "#############"
    ]
   ],
-  "solution": "UDDDRULDDRRRRRUULLUDR"
+  "solution": "RUURLUUDRRURRDRDDD"
  },
  {
   "id": "g2-26146-s",
@@ -341,32 +529,6 @@ export const MOB_ROOMS: Template[] = [
   "solution": "UURRUULUUDRRUDRRRDDD"
  },
  {
-  "id": "g2-26167-b",
-  "stage": 1,
-  "title": "Изнанка №10 · жук",
-  "sides": [
-   [
-    "#############",
-    "#.# .@#. ..##",
-    "#   # #OE o.#",
-    "#   * #   ###",
-    "#  #####   .#",
-    "# *.O.#...  #",
-    "#############"
-   ],
-   [
-    "#############",
-    "##.  .#.. #.#",
-    "##..o  O#b# #",
-    "#.. #o # . .#",
-    "#     . . . #",
-    "#   O*  # #*#",
-    "#############"
-   ]
-  ],
-  "solution": "DDLLLDDRRRRURRRRRDULLLLLUURR"
- },
- {
   "id": "g3-26005-s",
   "stage": 2,
   "title": "Дверцы №1 · слизень",
@@ -374,10 +536,10 @@ export const MOB_ROOMS: Template[] = [
    [
     "#############",
     "#o . #** o###",
-    "# o # # # DE#",
+    "# o # #s# DE#",
     "#.#.* .   ###",
     "#. .@ .    ##",
-    "# _## # s  ##",
+    "# _## #    ##",
     "#############"
    ],
    null
@@ -385,13 +547,13 @@ export const MOB_ROOMS: Template[] = [
   "solution": "DLLLUDRRUULRDRDRRURUULRRRDRR"
  },
  {
-  "id": "g3-26008-d",
+  "id": "g3-26008-k",
   "stage": 2,
-  "title": "Дверцы №2 · дрон",
+  "title": "Дверцы №2 · кусач",
   "sides": [
    [
     "#############",
-    "# doo    o ##",
+    "# koo    o ##",
     "# .# .   #.##",
     "## #  ..# ###",
     "# *   o * DE#",
@@ -400,7 +562,43 @@ export const MOB_ROOMS: Template[] = [
    ],
    null
   ],
-  "solution": "UURRRRDLRRRDLLURRRRRR"
+  "solution": "UUURUUURRDDDRRRRRRR"
+ },
+ {
+  "id": "g3-26008-d",
+  "stage": 2,
+  "title": "Дверцы №2 · дрон",
+  "sides": [
+   [
+    "#############",
+    "#  oo    o ##",
+    "# .# .   #.##",
+    "## #d ..# ###",
+    "# *   o * DE#",
+    "#@ __ . . ###",
+    "#############"
+   ],
+   null
+  ],
+  "solution": "URUUURRDRRDRDRRRR"
+ },
+ {
+  "id": "g3-26015-r",
+  "stage": 2,
+  "title": "Дверцы №3 · шар-бот",
+  "sides": [
+   [
+    "#############",
+    "#   #*o.   ##",
+    "#  . o  ..###",
+    "#  .# #.. DE#",
+    "# #.o   * ###",
+    "# ._@_. r  ##",
+    "#############"
+   ],
+   null
+  ],
+  "solution": "RDLURUUURRDRDDURRR"
  },
  {
   "id": "g3-26015-b",
@@ -412,13 +610,13 @@ export const MOB_ROOMS: Template[] = [
     "#   #*o.   ##",
     "#  . o  ..###",
     "#  .# #.. DE#",
-    "# #.o  b* ###",
-    "# ._@_.    ##",
+    "# #.o   * ###",
+    "# ._@_.   b##",
     "#############"
    ],
    null
   ],
-  "solution": "RDLURUUURRDDRDURRR"
+  "solution": "RDLURUUURRDDDRURRR"
  },
  {
   "id": "g3-26034-b",
@@ -430,6 +628,24 @@ export const MOB_ROOMS: Template[] = [
     "# .  .*## .##",
     "#.*#o o.#  ##",
     "#  .   b   ##",
+    "# @   #.* ###",
+    "#   _# .. DE#",
+    "#############"
+   ],
+   null
+  ],
+  "solution": "UUUURRRRDRDDRDRRR"
+ },
+ {
+  "id": "g3-26034-r",
+  "stage": 2,
+  "title": "Дверцы №6 · шар-бот",
+  "sides": [
+   [
+    "#############",
+    "# .  .*## .##",
+    "#.*#o o.#  ##",
+    "#  .   r   ##",
     "# @   #.* ###",
     "#   _# .. DE#",
     "#############"
@@ -457,22 +673,22 @@ export const MOB_ROOMS: Template[] = [
   "solution": "DRRRRRRURLUULULRRRRRR"
  },
  {
-  "id": "g3-26041-d",
+  "id": "g3-26036-w",
   "stage": 2,
-  "title": "Дверцы №8 · дрон",
+  "title": "Дверцы №7 · червь",
   "sides": [
    [
     "#############",
-    "# o_#.*  #.##",
-    "#..##  . . ##",
-    "#@  o#   ####",
-    "#. # .* d DE#",
-    "# *       ###",
+    "#  # *o .oDE#",
+    "# .     .o###",
+    "# .## #    ##",
+    "#@ #o # *  ##",
+    "# .. _ w_  ##",
     "#############"
    ],
    null
   ],
-  "solution": "UURDDDDRRRRUUUUDDRRDRRR"
+  "solution": "DDRRRRRRURUULLULRRRRRR"
  },
  {
   "id": "g3-26051-b",

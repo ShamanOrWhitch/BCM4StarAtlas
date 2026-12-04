@@ -137,6 +137,12 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     drone: g(new THREE.SphereGeometry(0.26, 18, 12)),
     rotor: g(new THREE.CylinderGeometry(0.16, 0.16, 0.05, 16)),
     slime: g(new THREE.SphereGeometry(0.36, 18, 12)),
+    blade: g(new THREE.BoxGeometry(0.78, 0.13, 0.06)),
+    pivot: g(new THREE.SphereGeometry(0.1, 12, 8)),
+    roller: g(new THREE.SphereGeometry(0.34, 20, 14)),
+    band: g(new THREE.TorusGeometry(0.34, 0.045, 8, 28)),
+    mound: g(new THREE.SphereGeometry(0.3, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2)),
+    segment: g(new THREE.SphereGeometry(0.2, 14, 10)),
   };
   const MAT = {
     board: SIDE_TONE.map((t) => m(new THREE.MeshStandardMaterial({ map: circuit(t.trace, "#" + t.board.toString(16).padStart(6, "0")), roughness: 0.7 }))),
@@ -180,6 +186,13 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     rotor: m(new THREE.MeshStandardMaterial({ color: 0x8a96a8, metalness: 0.7, roughness: 0.35 })),
     slime: m(new THREE.MeshStandardMaterial({ color: 0x3ad04a, emissive: 0x0e5a14, emissiveIntensity: 0.7, roughness: 0.25, transparent: true, opacity: 0.9 })),
     glow: m(new THREE.MeshBasicMaterial({ color: 0xffe08a })),
+    steel: m(new THREE.MeshStandardMaterial({ color: 0xc8d0dc, metalness: 0.85, roughness: 0.2 })),
+    pivot: m(new THREE.MeshStandardMaterial({ color: 0xd02a2a, emissive: 0x500808, emissiveIntensity: 0.6 })),
+    hunt: m(new THREE.MeshStandardMaterial({ color: 0xff3020, emissive: 0xff2010, emissiveIntensity: 1.4 })),
+    gun: m(new THREE.MeshStandardMaterial({ color: 0x4a525e, metalness: 0.8, roughness: 0.3 })),
+    cyan: m(new THREE.MeshStandardMaterial({ color: 0x40e0ff, emissive: 0x20c0ff, emissiveIntensity: 1.2 })),
+    dirt: m(new THREE.MeshStandardMaterial({ color: 0x6a4a2a, roughness: 0.95 })),
+    worm: m(new THREE.MeshStandardMaterial({ color: 0xd8a070, roughness: 0.6, emissive: 0x3a1a08, emissiveIntensity: 0.4 })),
   };
   function mobMesh(kind: string) {
     const grp = new THREE.Group();
@@ -191,6 +204,22 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       grp.add(new THREE.Mesh(GEO.drone, MOB_MAT.drone));
       for (const x of [-0.36, 0.36]) { const r = new THREE.Mesh(GEO.rotor, MOB_MAT.rotor); r.rotation.x = Math.PI / 2; r.position.set(x, 0, 0.12); grp.add(r); }
       for (const x of [-0.08, 0.08]) { const e = new THREE.Mesh(GEO.eye, MOB_MAT.glow); e.scale.setScalar(0.6); e.position.set(x, -0.12, 0.2); grp.add(e); }
+    } else if (kind === "k") {
+      // кусач: two crossed steel blades on a red pivot.
+      for (const a of [0.5, -0.5]) { const bl = new THREE.Mesh(GEO.blade, MOB_MAT.steel); bl.rotation.z = a; grp.add(bl); }
+      grp.add(new THREE.Mesh(GEO.pivot, MOB_MAT.pivot));
+    } else if (kind === "r") {
+      // шар-бот: a gunmetal ball with a cyan band and one eye.
+      grp.add(new THREE.Mesh(GEO.roller, MOB_MAT.gun));
+      const band = new THREE.Mesh(GEO.band, MOB_MAT.cyan); grp.add(band);
+      const eye = new THREE.Mesh(GEO.eye, MOB_MAT.cyan); eye.scale.setScalar(1.3); eye.position.set(0, 0.22, 0.24); grp.add(eye);
+    } else if (kind === "w") {
+      // червь: a mound while it warns (child 0), segments when it is up (child 1).
+      const mound = new THREE.Mesh(GEO.mound, MOB_MAT.dirt); mound.rotation.x = Math.PI / 2; mound.scale.set(1, 1, 0.5); grp.add(mound);
+      const body = new THREE.Group();
+      for (let k = 0; k < 3; k += 1) { const seg = new THREE.Mesh(GEO.segment, MOB_MAT.worm); seg.position.z = 0.15 + k * 0.22; seg.scale.setScalar(1 - k * 0.12); body.add(seg); }
+      const mouth = new THREE.Mesh(GEO.eye, MOB_MAT.dark); mouth.scale.setScalar(1.6); mouth.position.set(0, -0.14, 0.62); body.add(mouth);
+      grp.add(body);
     } else {
       const bl = new THREE.Mesh(GEO.slime, MOB_MAT.slime); bl.scale.set(1, 1, 0.6); grp.add(bl);
       for (const x of [-0.1, 0.1]) { const e = new THREE.Mesh(GEO.eye, MOB_MAT.dark); e.position.set(x, -0.08, 0.2); grp.add(e); }
@@ -379,6 +408,25 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       grp.rotation.z = [0, -Math.PI / 2, Math.PI, Math.PI / 2][mb.dir] ?? 0;
       if (mb.kind === "s") { const w = 1 + Math.sin(now * 0.008 + i) * 0.08; grp.scale.set(w, 2 - w, 1); }
       if (mb.kind === "d") grp.children.forEach((c, ci) => { if (ci === 1 || ci === 2) c.rotation.y = now * 0.03; });
+      if (mb.kind === "k") {
+        // Hunting: the blades snap and the pivot glows red.
+        const snap = mb.mode === "hunt" ? Math.sin(now * 0.03) * 0.35 : Math.sin(now * 0.004) * 0.1;
+        (grp.children[0] as THREE.Mesh).rotation.z = 0.5 + snap;
+        (grp.children[1] as THREE.Mesh).rotation.z = -0.5 - snap;
+        (grp.children[2] as THREE.Mesh).material = mb.mode === "hunt" ? MOB_MAT.hunt : MOB_MAT.pivot;
+      }
+      if (mb.kind === "r") {
+        // Rolling: the ball turns; checking: its eye blinks.
+        grp.children[0].rotation.x = mb.mode === "roll" ? now * 0.02 : 0;
+        grp.children[2].visible = mb.mode !== "check" || Math.floor(now / 180) % 2 === 0;
+      }
+      if (mb.kind === "w") {
+        grp.visible = mb.alive && mb.side === s && (mb.mode === "warn" || mb.mode === "up");
+        grp.children[0].visible = mb.mode === "warn";
+        grp.children[1].visible = mb.mode === "up";
+        grp.position.z = mb.mode === "up" ? 0.05 + Math.sin(now * 0.01 + i) * 0.06 : 0.02;
+        grp.rotation.z = Math.sin(now * 0.005 + i) * 0.4;
+      }
     });
     // Through a hole: the board flips over to its other side.
     const f = flipAt >= 0 ? Math.min(1, (now - flipAt) / 320) : 1;

@@ -16,7 +16,7 @@ const clone = (b) => ({
   moved: [],
   mobs: b.mobs.map((m) => ({ ...m })),
 });
-const sig = (b) => b.player.x + "," + b.player.y + "," + b.player.side + "," + b.cores + "|" + [...b.falling].sort().join(";") + "|" + b.sides.map((s) => s.cells.map((r) => r.join("")).join("")).join("/") + "|" + b.mobs.map((m) => (m.alive ? m.x + "." + m.y + "." + m.dir : "x")).join(";") + "|" + ((b.ticks - (b.phase || 0)) % 2);
+const sig = (b) => b.player.x + "," + b.player.y + "," + b.player.side + "," + b.cores + "|" + [...b.falling].sort().join(";") + "|" + b.sides.map((s) => s.cells.map((r) => r.join("")).join("")).join("/") + "|" + b.mobs.map((m) => (m.alive ? [m.x, m.y, m.dir, m.mode, m.timer, m.rng, m.acc, m.calm].join(".") : "x")).join(";") + (b.ballMoved ? "!" : "") + "|" + ((b.ticks - (b.phase || 0)) % 2);
 
 export function solve(spec, limit = 600000) {
   const start = core.createBoard(spec);

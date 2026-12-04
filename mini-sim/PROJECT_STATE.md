@@ -1,3 +1,13 @@
+## Patch — Mini-Sim 0.16.93: SupaFlex — кусач, шар-бот, червь (4 December 2026)
+
+- **Decision:** D-170, lock #222.
+- **кусач:** wanders and sees only ahead; it hunts only a ball that moves.
+- **шар-бот:** checks the way, rolls straight to the wall, 3% faster than the ball.
+- **червь:** surfaces at random where a mound warns.
+- **Rooms:** 36 proven mob rooms of six kinds.
+
+---
+
 ## Patch — Mini-Sim 0.16.92: SupaFlex — smoother pad, mobs with habits (4 December 2026)
 
 - **Decision:** D-169, lock #221.

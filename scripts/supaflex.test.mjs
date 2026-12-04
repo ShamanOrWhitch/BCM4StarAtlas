@@ -226,10 +226,10 @@ test("mobs: a bug follows the wall, a drone patrols its row, a slime creeps towa
 });
 
 test("mob rooms: proven rooms with mobs join the boards, and their solutions still win, mirrored too", () => {
-  const withMobs = levels.TEMPLATES.filter((t) => t.sides.some((rows) => rows && rows.some((r) => /[bds]/.test(r))));
+  const withMobs = levels.TEMPLATES.filter((t) => t.sides.some((rows) => rows && rows.some((r) => /[bdskrw]/.test(r))));
   assert.ok(withMobs.length >= 12, `only ${withMobs.length} rooms have mobs`);
-  const kinds = new Set(withMobs.flatMap((t) => t.sides.flatMap((rows) => (rows || []).join("").match(/[bds]/g) || [])));
-  assert.deepEqual([...kinds].sort(), ["b", "d", "s"], "not every kind of mob is in the rooms");
+  const kinds = new Set(withMobs.flatMap((t) => t.sides.flatMap((rows) => (rows || []).join("").match(/[bdskrw]/g) || [])));
+  assert.deepEqual([...kinds].sort(), ["b", "d", "k", "r", "s", "w"], "not every kind of mob is in the rooms");
   let boardsWithMobs = 0;
   for (const seed of [1, 7, 2026, 33]) {
     const lv = levels.levelFor(seed, 0);
@@ -239,4 +239,65 @@ test("mob rooms: proven rooms with mobs join the boards, and their solutions sti
     assert.equal(b.state, "won", `seed ${seed}: the board with mobs is not won by its solution (${b.state})`);
   }
   assert.equal(boardsWithMobs, 4, "the towers' boards have no mobs");
+});
+
+// Owner 04.12.2026: "у всех мобов надо свою технологию поведения прикинуть". Three more, each with its own way.
+test("кусач: wanders, a still ball is not noticed, a ball moving in its sight is hunted", () => {
+  // Facing right along an open row, the ball still below its sight line, then stepping into it.
+  const make = () => {
+    const b = board(["##########", "#k       #", "#       @#", "##########"]);
+    b.mobs[0].dir = 1;
+    return b;
+  };
+  const still = make();
+  still.player = { x: 6, y: 1, side: 0 };
+  core.move(still, "W");
+  assert.equal(still.mobs[0].kind, "k", "there is no кусач");
+  assert.notEqual(still.mobs[0].mode, "hunt", "the кусач hunts a ball standing still");
+  const moving = make();
+  core.move(moving, "U");
+  assert.equal(moving.mobs[0].mode, "hunt", "the кусач does not notice the ball moving in front of it");
+  // From behind it sees nothing.
+  const behind = board(["##########", "#       @#", "#     k  #", "##########"]);
+  behind.mobs[0].dir = 3;
+  core.move(behind, "L");
+  assert.notEqual(behind.mobs[0].mode, "hunt", "the кусач sees behind its back");
+  // It wanders: over many ticks it visits several cells.
+  const w = board(["#########", "#k      #", "#       #", "#       #", "#.......#", "#@......#", "#########"]);
+  const cells = new Set();
+  for (let i = 0; i < 40; i += 1) { core.move(w, "W"); cells.add(w.mobs[0].x + ":" + w.mobs[0].y); }
+  assert.ok(cells.size >= 6, `the кусач does not wander (${cells.size} cells)`);
+});
+
+test("шар-бот: checks the way, rolls straight to the wall, stands a tick, 3% faster than the ball", () => {
+  const b = board(["##########################################", "#r                                       #", "#.......................................@#", "##########################################"]);
+  assert.equal(b.mobs[0].kind, "r", "there is no шар-бот");
+  for (let i = 0; i < 34; i += 1) core.move(b, "W");
+  assert.equal(b.mobs[0].x, 1 + 34 + 1, `after 34 ticks the шар-бот is at x=${b.mobs[0].x}: one cell a tick and one more per 33`);
+  // It rolls into the far wall, stands one tick checking, then goes on.
+  for (let i = 0; i < 5; i += 1) core.move(b, "W");
+  assert.equal(b.mobs[0].x, 40);
+  const r = b.mobs[0];
+  assert.equal(r.mode, "check", "the шар-бот does not stop to check the way at the wall");
+});
+
+test("червь: hidden, warns where it surfaces, comes up in different places, never next to the ball, dives again", () => {
+  const b = board(["###########", "#w        #", "#         #", "#         #", "#         #", "#@........#", "###########"]);
+  assert.equal(b.mobs[0].kind, "w", "there is no червь");
+  const ups = new Set();
+  let warned = 0, prev = "";
+  for (let i = 0; i < 120; i += 1) {
+    core.move(b, "W");
+    const m = b.mobs[0];
+    if (m.mode === "warn") warned += 1;
+    if (m.mode === "up" && prev !== "up") {
+      ups.add(m.x + ":" + m.y);
+      assert.ok(Math.abs(m.x - b.player.x) + Math.abs(m.y - b.player.y) > 1, "the worm comes up next to the ball");
+    }
+    prev = m.mode;
+  }
+  assert.ok(warned >= 4, "the worm surfaces without warning");
+  assert.ok(ups.size >= 3, `the worm comes up in only ${ups.size} places`);
+  assert.equal(b.state, "play");
+  assert.equal(core.mobAt(b, 0, -1, -1), undefined);
 });
