@@ -68,6 +68,6 @@ test("Ring uses Crew Core's existing input contract and leaves shared movement f
   assert.match(source, /extraActions:\s*\{/);
   assert.match(source, /output:\s*"meleeEdge"/);
   assert.match(source, /data-ring-action="down"/);
-  assert.match(source, /controls\[i\]\.gamepad\(pad\)/);
+  assert.match(source, /crewControls\[i\]\.gamepad\(pad\)/);
   assert.doesNotMatch(source, /function keyboardMove[\s\S]{0,900}KeyH/);
 });
