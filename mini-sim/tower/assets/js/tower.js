@@ -2092,8 +2092,7 @@
           accelAir: 22,
           decelAir: 10
         });
-        if (p.grounded) p.vy = 0;
-        else p.vy = motion.fall(p.parkour, p.vy, !!c.jump, gravity, dt, { fallMax: 23 });
+        p.vy = motion.fall(p.parkour, p.vy, !!c.jump, gravity, dt, { fallMax: 23 });
       } else {
         p.turnVelocity = turn * turnSpeed;
         p.vy -= gravity * dt;
@@ -2134,12 +2133,6 @@
         p.grounded = true;
         p.jumps = 0;
         p.currentCell = landing.cell;
-        if (motion && p.parkour) {
-          p.parkour.rising = false;
-          p.parkour.cut = false;
-          if (motion.jumpNow(p.parkour, false, true, 0, { coyote: 0.1, buffer: 0.13 })) doJump(index, true);
-        }
-
         // Keep the player's own angular position. Landing no longer snaps the
         // character to the visual center of the platform.
         p.radial = Math.max(playerWallRadius, p.radial);
@@ -2189,6 +2182,11 @@
           }
         } else {
           p.liftRide = null;
+        }
+        if (motion && p.parkour) {
+          p.parkour.rising = false;
+          p.parkour.cut = false;
+          if (motion.jumpNow(p.parkour, false, true, 0, { coyote: 0.1, buffer: 0.13 })) doJump(index, true);
         }
       } else {
         if (wasGrounded) {
