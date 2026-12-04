@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import "./ring-player-core.test.mjs";
 
 const corePath = new URL("../mini-sim/assets/js/crew-core.js", import.meta.url);
 function loadCore() {
