@@ -414,7 +414,7 @@
       rotation: hanging || climbing ? 0 : sway * motion.sway * amp,
       rising: rising,
       falling: falling,
-      landing: state === "land",
+      landing: motionState === "land",
       // Hanging from a ledge: stretched, still, no walk sway.
       hanging: hanging
     };
@@ -1217,7 +1217,7 @@
   });
 
   function createCrewMotionState() {
-    return { sinceGround: 0, buffered: 0, airJumpsUsed: 0, rising: false, cut: false };
+    return { sinceGround: 0, buffered: 0, airJumpsUsed: 0, rising: false, cut: false, climbingRemaining: 0 };
   }
 
   function crewMotionToward(value, target, rate, dt) {
@@ -1276,6 +1276,18 @@
 
   // One air-jump gate shared by all character modes. A level may supply the
   // launch velocity/effect, but it cannot invent its own second-jump rules.
+  function crewMotionClimb(state, duration) {
+    if (!state) return false;
+    state.climbingRemaining = Math.max(state.climbingRemaining || 0, Math.max(0, Number(duration) || 0.24));
+    return true;
+  }
+
+  function crewMotionTick(state, dt) {
+    if (!state) return 0;
+    state.climbingRemaining = Math.max(0, (Number(state.climbingRemaining) || 0) - Math.max(0, Number(dt) || 0));
+    return state.climbingRemaining;
+  }
+
   function crewMotionAirJump(state, maxJumps) {
     const used = Math.max(0, Math.floor(Number(state && state.airJumpsUsed) || 0));
     const limit = Math.max(1, Math.floor(Number(maxJumps) || 1));
@@ -1315,6 +1327,8 @@
     horizontal: crewMotionHorizontal,
     jumpNow: crewMotionJumpNow,
     land: crewMotionLand,
+    climb: crewMotionClimb,
+    tick: crewMotionTick,
     airJump: crewMotionAirJump,
     fall: crewMotionFall
   });
@@ -1660,6 +1674,7 @@
     }
 
     player.time += delta;
+    crewMotionTick(player.feel, delta);
     player.dodgeCooldown = Math.max(0, player.dodgeCooldown - delta);
     player.dodgeRemaining = Math.max(0, player.dodgeRemaining - delta);
     player.invulnerableRemaining = Math.max(0, player.invulnerableRemaining - delta);
