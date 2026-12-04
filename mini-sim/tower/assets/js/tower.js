@@ -751,10 +751,20 @@
     const platformWidth = 3.23;
     const footContactReach = 0.32;
 
-    const controls = [
-      { left: false, right: false, up: false, down: false, jump: false, interact: false, gamepad: false },
-      { left: false, right: false, up: false, down: false, jump: false, interact: false, gamepad: false }
-    ];
+    const controls = [0, 1].map((playerIndex) => window.BCMCrewCore?.createCrewControls
+      ? window.BCMCrewCore.createCrewControls({
+          playerIndex,
+          replaceBindings: true,
+          keyBindings: playerIndex === 0
+            ? { KeyA: "left", KeyD: "right", KeyW: "up", KeyS: "down", Space: "jump", KeyE: "activate" }
+            : { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", ControlRight: "jump", ShiftRight: "activate" },
+          extraActions: {
+            restart: { keys: playerIndex === 0 ? ["KeyR"] : [], buttons: [3], output: "restartEdge" }
+          },
+          axisDeadZone: 0.22,
+          axisExponent: 2
+        })
+      : null);
 
     const edgeState = [
       { jump: false, interact: false, restart: false, menuUp: false, menuDown: false, menuLeft: false, menuRight: false },
@@ -762,11 +772,12 @@
     ];
     let towerMenuCursor = 0;
     let towerMenuNavAt = 0;
-    const gamepadPresent = [false, false];
 
     const players = [
       {
         y: 0, vy: 0, angle: 0, radial: 0, jumps: 0, grounded: false,
+        parkour: window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : null,
+        turnVelocity: 0, lastInput: null,
         currentCell: null, liftRide: null, hazard: 0, slide: 0, finished: false,
         doorCooldown: 0, collected: 0, jumpStarted: false, fallStartY: null,
         maxFallSpeed: 0, birdHitCooldown: 0, visualFacing: 1, visualAngle: 0,
@@ -1675,6 +1686,9 @@
       const startY = cell ? cellWorldY(cell) + 0.9 : 0;
       p.y = startY;
       p.vy = 0;
+      p.parkour = window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : null;
+      p.turnVelocity = 0;
+      p.lastInput = null;
       p.angle = topSector * sectorWidth() + angleOffset;
       p.radial = playerWallRadius;
       p.jumps = 0;
@@ -1779,11 +1793,12 @@
       player.jetFxPower = powered ? 1.32 : 1;
     }
 
-    function doJump(index) {
+    function doJump(index, sharedFirstJump = false) {
       const p = players[index];
-      if (p.finished || doorTransit[index]) return;
+      if (p.finished || doorTransit[index]) return false;
+      const motionState = p.parkour;
 
-      if (p.grounded) {
+      if (p.grounded || sharedFirstJump) {
         const springBoosted = Number(p.springCharges || 0) > 0;
         if (springBoosted) p.springCharges -= 1;
         const launch = ascentMode ? ascentJumpVelocity : jumpVelocity;
@@ -1794,23 +1809,20 @@
         p.jumpStarted = true;
         p.fallStartY = null;
         p.maxFallSpeed = 0;
-        return;
+        if (motionState) { motionState.rising = true; motionState.cut = false; }
+        return true;
       }
 
-      // A genuine double-jump exists only after a real first jump from a
-      // platform. Walking/falling off a platform counts as the first jump,
-      // so that state gets at most one emergency air jump.
-      if (p.jumpStarted && p.jumps === 1) {
+      // The extra powered jump remains a Tower level ability. The first jump,
+      // coyote window, jump buffer, variable-height arc and fall cap are Crew Core.
+      if (p.jumps === 1) {
         triggerDoubleJump(p);
         p.jumps = 2;
         p.jumpStarted = false;
-        return;
+        if (motionState) { motionState.rising = true; motionState.cut = false; motionState.buffered = 0; }
+        return true;
       }
-
-      if (!p.jumpStarted && p.jumps === 1) {
-        triggerDoubleJump(p);
-        p.jumps = 2;
-      }
+      return false;
     }
 
     function resetAfterHazard(index, message) {
@@ -1988,7 +2000,13 @@
 
     function updatePlayer(index, dt) {
       const p = players[index];
-      const c = controls[index];
+      const adapter = controls[index];
+      const c = adapter ? adapter.intent() : {
+        moveX: 0, moveY: 0, stickX: 0, stickY: 0, gamepad: false,
+        jump: false, jumpEdge: false, activate: false, restartEdge: false
+      };
+      if (adapter) adapter.analog(0, 0);
+      p.lastInput = c;
 
       if (doorTransit[index]) {
         if (performance.now() < doorTransit[index].until) return;
@@ -2021,37 +2039,66 @@
       }
 
       p.doorCooldown = Math.max(0, p.doorCooldown - dt);
+      const motion = window.BCMCrewCore?.motion;
+      if (!p.parkour && motion) p.parkour = motion.state();
       if (p.grounded) p.maxFallSpeed = 0;
-      p.vy -= gravity * dt;
 
-      let turn = (c.right ? 1 : 0) - (c.left ? 1 : 0);
-      if (c.gamepad && Number.isFinite(c.stickX) && (c.stickX !== 0 || turn === 0)) turn = c.stickX;
-      if (index === 0) {
-        const tiltTurn = towerTiltTurn();
-        if (Math.abs(tiltTurn) > Math.abs(turn)) turn = tiltTurn;
+      if (c.restartEdge) startNewTower();
+      if (c.activate) interact(index);
+
+      if (motion && p.parkour) {
+        if (c.jumpEdge) {
+          const sharedFirstJump = motion.jumpNow(p.parkour, true, p.grounded, dt, { coyote: 0.1, buffer: 0.13 });
+          if (sharedFirstJump) doJump(index, true);
+          else if (doJump(index, false)) p.parkour.buffered = 0;
+        } else {
+          const bufferedJump = motion.jumpNow(p.parkour, false, p.grounded, dt, { coyote: 0.1, buffer: 0.13 });
+          if (bufferedJump) doJump(index, true);
+        }
+      } else if (c.jumpEdge) {
+        doJump(index);
       }
-      let trim = (c.up ? 1 : 0) - (c.down ? 1 : 0);
-      if (c.gamepad && Number.isFinite(c.stickY) && (c.stickY !== 0 || trim === 0)) trim = c.stickY;
-      // Gamepad: the analog curve above already softens it; keyboard and touch are less twitchy.
-      const manualInputScale = c.gamepad ? 0.78 : 0.84;
-      turn *= manualInputScale;
-      trim *= manualInputScale;
 
       const onIce = p.currentCell?.surface === "ice" || p.currentCell?.liftHazard === "ice";
       const onHot = p.currentCell?.surface === "hot" || p.currentCell?.liftHazard === "hot";
       const onLava = p.currentCell?.surface === "lava" || p.currentCell?.liftHazard === "lava";
+      let turn = Number(c.moveX) || 0;
+      if (index === 0) {
+        const tiltTurn = towerTiltTurn();
+        if (Math.abs(tiltTurn) > Math.abs(turn)) turn = tiltTurn;
+      }
+      const trim = -(Number(c.moveY) || 0);
+      // Crew Core shapes the stick curve; Tower retains only its wall-speed scale.
+      const manualInputScale = c.gamepad ? 0.78 : 0.84;
+      turn *= manualInputScale;
+      const verticalInput = trim * manualInputScale;
       const turnSpeed = baseTurnSpeed * (onIce ? 1.52 : 1);
 
       if (onIce) {
         if (turn !== 0) p.slide = clamp(p.slide + turn * dt * 2.4, -1.8, 1.8);
         else p.slide *= Math.max(0, 1 - dt * 0.35);
-        turn += p.slide * 0.55;
+        turn = Math.max(-1, Math.min(1, turn + p.slide * 0.55));
       } else {
         p.slide *= Math.max(0, 1 - dt * 7);
       }
 
-      p.angle += turn * turnSpeed * dt;
-      p.vy += trim * trimPower * dt;
+      if (motion && p.parkour) {
+        p.turnVelocity = motion.horizontal(p.turnVelocity || 0, turn, dt, p.grounded, {
+          run: turnSpeed,
+          accelGround: 60,
+          decelGround: 75,
+          accelAir: 22,
+          decelAir: 10
+        });
+        if (p.grounded) p.vy = 0;
+        else p.vy = motion.fall(p.parkour, p.vy, !!c.jump, gravity, dt, { fallMax: 23 });
+      } else {
+        p.turnVelocity = turn * turnSpeed;
+        p.vy -= gravity * dt;
+      }
+
+      p.angle += p.turnVelocity * dt;
+      p.vy += verticalInput * trimPower * dt;
       if (!p.grounded && p.vy < 0) {
         p.maxFallSpeed = Math.max(p.maxFallSpeed, -p.vy);
       }
@@ -2085,6 +2132,11 @@
         p.grounded = true;
         p.jumps = 0;
         p.currentCell = landing.cell;
+        if (motion && p.parkour) {
+          p.parkour.rising = false;
+          p.parkour.cut = false;
+          if (motion.jumpNow(p.parkour, false, true, 0, { coyote: 0.1, buffer: 0.13 })) doJump(index, true);
+        }
 
         // Keep the player's own angular position. Landing no longer snaps the
         // character to the visual center of the platform.
@@ -2260,7 +2312,7 @@
       if (!cutoutReady) return;
 
       const delta = angleDelta(a, p.visualAngle ?? a);
-      const turnInput = (controls[index]?.right ? 1 : 0) - (controls[index]?.left ? 1 : 0);
+      const turnInput = Number(p.lastInput?.moveX) || 0;
       // Tower reports only where the Crew moves on screen; crew-core decides the
       // mirror for the race and the walk pose (phase advanced by dt).
       if (turnInput !== 0) p.walkDirection = turnInput > 0 ? 1 : -1;
@@ -2977,30 +3029,13 @@
     }
 
     function setAction(index, action, value) {
-      if (!controls[index] || !(action in controls[index])) return;
-      controls[index][action] = value;
+      if (!controls[index]) return false;
+      return controls[index].touch(action === "interact" ? "activate" : action, value);
     }
 
     function clearControls(index) {
-      Object.keys(controls[index]).forEach(k => controls[index][k] = false);
+      if (controls[index]) controls[index].clear();
     }
-
-    const keyMap = {
-      KeyA: [0, "left"],
-      KeyD: [0, "right"],
-      KeyW: [0, "up"],
-      KeyS: [0, "down"],
-      Space: [0, "jump"],
-      KeyE: [0, "interact"],
-
-      // P2 keyboard fallback when no gamepad is available.
-      ArrowLeft: [1, "left"],
-      ArrowRight: [1, "right"],
-      ArrowUp: [1, "up"],
-      ArrowDown: [1, "down"],
-      ControlRight: [1, "jump"],
-      ShiftRight: [1, "interact"]
-    };
 
     function towerInputSuppressed() {
       return planetHandoffStarted || !!root.hidden || !!root.closest("[hidden]") ||
@@ -3028,39 +3063,26 @@
         return;
       }
 
-      if (event.code === "KeyR") {
-        startNewTower();
-        return;
-      }
-
-      const mapped = keyMap[event.code];
-      if (!mapped) return;
-      event.preventDefault();
-
-      const [index, action] = mapped;
-      if (action === "jump") {
-        if (!event.repeat) doJump(index);
-      } else if (action === "interact") {
-        if (!event.repeat) interact(index);
-      } else {
-        setAction(index, action, true);
-      }
+      let handled = false;
+      const indices = mode === "multi" ? [0, 1] : [0];
+      indices.forEach((index) => {
+        if (controls[index]?.key(event.code, true, event.repeat)) handled = true;
+      });
+      if (handled) event.preventDefault();
     });
-
     window.addEventListener("keyup", (event) => {
       if (towerInputSuppressed()) {
         clearControls(0);
         clearControls(1);
         return;
       }
-      const mapped = keyMap[event.code];
-      if (!mapped) return;
-      const [index, action] = mapped;
-      if (action !== "jump" && action !== "interact") {
-        setAction(index, action, false);
-      }
+      let handled = false;
+      const indices = mode === "multi" ? [0, 1] : [0];
+      indices.forEach((index) => {
+        if (controls[index]?.key(event.code, false, false)) handled = true;
+      });
+      if (handled) event.preventDefault();
     });
-
     window.addEventListener("blur", () => {
       clearControls(0);
       clearControls(1);
@@ -3156,7 +3178,10 @@
       }
       if (mouseDown && gameStarted && dragPointer && event.pointerId === dragPointer.id) {
         const dist = Math.hypot(event.clientX - dragPointer.x0, event.clientY - dragPointer.y0);
-        if (dist < 16 && !event.target.closest("button, .bcm-tower-mobile")) doJump(mousePlayer);
+        if (dist < 16 && !event.target.closest("button, .bcm-tower-mobile")) {
+          setAction(mousePlayer, "jump", true);
+          setAction(mousePlayer, "jump", false);
+        }
       }
       mouseDown = false;
       dragPointer = null;
@@ -3187,13 +3212,12 @@
       const down = (event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (action === "jump") doJump(index);
-        else setAction(index, action, true);
+        setAction(index, action, true);
       };
       const up = (event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (action !== "jump") setAction(index, action, false);
+        setAction(index, action, false);
       };
       button.addEventListener("pointerdown", down);
       button.addEventListener("pointerup", up);
@@ -3227,8 +3251,7 @@
           const index = Number(button.dataset.towerPlayer || 0);
           const action = button.dataset.towerControl;
           heldTowerTouches.set(touch.identifier, { index, action });
-          if (action === "jump") doJump(index);
-          else setAction(index, action, true);
+          setAction(index, action, true);
           used = true;
         }
         if (used) event.preventDefault();
@@ -3237,7 +3260,7 @@
         for (const touch of event.changedTouches) {
           const held = heldTowerTouches.get(touch.identifier);
           heldTowerTouches.delete(touch.identifier);
-          if (held && held.action !== "jump") setAction(held.index, held.action, false);
+          if (held) setAction(held.index, held.action, false);
         }
       };
       root.addEventListener("touchend", releaseTowerTouch, { capture: true });
@@ -3352,18 +3375,6 @@
       }
     }
 
-    // Keep the digital direction flags and analog curve on one dead-zone threshold.
-    // Otherwise a small 0.16–0.22 stick movement becomes a full-speed digital turn.
-    const TOWER_STICK_DEAD_ZONE = 0.22;
-
-    /** Analog stick: shared dead zone, squared response, sign kept (−1…1). */
-    function towerStickCurve(v) {
-      const a = Math.abs(Number(v) || 0);
-      if (a <= TOWER_STICK_DEAD_ZONE) return 0;
-      const t = Math.min(1, (a - TOWER_STICK_DEAD_ZONE) / (1 - TOWER_STICK_DEAD_ZONE));
-      return Math.sign(v) * t * t;
-    }
-
     // Owner 24.11.2026: "информация по управлению, буквы забивают экран; достаточно дать время рассказать
     // по управлению, не надо постоянно". The control line shows for a few seconds, then fades.
     function flashControlHelp(el) {
@@ -3375,112 +3386,70 @@
     }
 
     function pollGamepads() {
-      // An embedded/hidden Tower must never consume a controller's held A button
-      // as a menu confirmation. Hull Dive and the Ring platformer own input while
-      // their overlays are open, so suppress Tower polling until they close.
+      // Menu navigation belongs to the Tower interface; character input is
+      // normalized centrally by Crew Core below.
       const inputSuppressed = planetHandoffStarted || !!root.hidden || !!root.closest("[hidden]") ||
         !!document.getElementById("bcm-hull-dive") ||
         !!document.getElementById("bcm-ring-platformer") ||
         !!document.getElementById("bcm-ring-transition");
       if (inputSuppressed) {
         if (towerAudio && !towerAudio.paused) stopTowerAudio();
-        for (let i = 0; i < 2; i += 1) {
-          if (gamepadPresent[i]) {
-            clearControls(i);
-            gamepadPresent[i] = false;
-          }
-          if (edgeState[i]) {
-            edgeState[i].jump = false;
-            edgeState[i].interact = false;
-            edgeState[i].restart = false;
-            edgeState[i].menuUp = false;
-            edgeState[i].menuDown = false;
-            edgeState[i].menuLeft = false;
-            edgeState[i].menuRight = false;
-          }
-        }
+        clearControls(0);
+        clearControls(1);
+        edgeState.forEach((state) => {
+          state.jump = false;
+          state.interact = false;
+          state.restart = false;
+          state.menuUp = false;
+          state.menuDown = false;
+          state.menuLeft = false;
+          state.menuRight = false;
+        });
         return;
       }
+
       const pads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
-      const connectedPads = pads.filter(Boolean);
+      const connectedPads = pads.filter((pad) => pad && pad.connected);
       syncTowerInputHelp(connectedPads.length);
 
-      // Multi-player assignment:
-      // 0 gamepads  -> P1 keyboard + P2 keyboard
-      // 1 gamepad   -> gamepad automatically becomes P2, P1 stays keyboard
-      // 2+ gamepads -> first two gamepads become P1 and P2 separately.
-      let assignedPads;
-      if (mode === "multi") {
-        if (connectedPads.length === 1) {
-          assignedPads = [null, connectedPads[0]];
-        } else {
-          assignedPads = [connectedPads[0] || null, connectedPads[1] || null];
-        }
-      } else {
-        assignedPads = [connectedPads[0] || null, null];
-      }
+      // Preserve Tower's established assignment: one pad in MULTI belongs to P2.
+      const assignedPads = mode === "multi"
+        ? (connectedPads.length > 1 ? [connectedPads[0], connectedPads[1]] : [null, connectedPads[0] || null])
+        : [connectedPads[0] || null, null];
 
       if (!gameStarted) {
-        const pad=connectedPads[0]||null;if(!pad)return;
-        const axes=pad.axes||[],button=n=>!!(pad.buttons&&pad.buttons[n]&&pad.buttons[n].pressed);
-        const up=button(12)||(axes[1]||0)<-.55,down=button(13)||(axes[1]||0)>.55,left=button(14)||(axes[0]||0)<-.55,right=button(15)||(axes[0]||0)>.55;
-        const now=performance.now();
-        if(now-towerMenuNavAt>180){
-          if(up&&!edgeState[0].menuUp){focusTowerMode(towerMenuCursor-1);towerMenuNavAt=now;}
-          else if(down&&!edgeState[0].menuDown){focusTowerMode(towerMenuCursor+1);towerMenuNavAt=now;}
-          else if(left&&!edgeState[0].menuLeft){focusTowerMode(towerMenuCursor-1);towerMenuNavAt=now;}
-          else if(right&&!edgeState[0].menuRight){focusTowerMode(towerMenuCursor+1);towerMenuNavAt=now;}
+        const pad = connectedPads[0] || null;
+        if (!pad) return;
+        const axes = pad.axes || [];
+        const button = (index) => !!(pad.buttons && pad.buttons[index] && pad.buttons[index].pressed);
+        const up = button(12) || (axes[1] || 0) < -0.55;
+        const down = button(13) || (axes[1] || 0) > 0.55;
+        const left = button(14) || (axes[0] || 0) < -0.55;
+        const right = button(15) || (axes[0] || 0) > 0.55;
+        const now = performance.now();
+        if (now - towerMenuNavAt > 180) {
+          if (up && !edgeState[0].menuUp) { focusTowerMode(towerMenuCursor - 1); towerMenuNavAt = now; }
+          else if (down && !edgeState[0].menuDown) { focusTowerMode(towerMenuCursor + 1); towerMenuNavAt = now; }
+          else if (left && !edgeState[0].menuLeft) { focusTowerMode(towerMenuCursor - 1); towerMenuNavAt = now; }
+          else if (right && !edgeState[0].menuRight) { focusTowerMode(towerMenuCursor + 1); towerMenuNavAt = now; }
         }
-        const confirm=button(0),multiShortcut=button(1);
-        if(confirm&&!edgeState[0].jump){const c=modeButtons[towerMenuCursor];if(c)pressTowerMode(c.dataset.towerMode);}
-        if(multiShortcut&&!edgeState[0].interact)pressTowerMode("multi");
-        edgeState[0].jump=confirm;edgeState[0].interact=multiShortcut;
-        edgeState[0].menuUp=up;edgeState[0].menuDown=down;edgeState[0].menuLeft=left;edgeState[0].menuRight=right;
+        const confirm = button(0), multiShortcut = button(1);
+        if (confirm && !edgeState[0].jump) { const choice = modeButtons[towerMenuCursor]; if (choice) pressTowerMode(choice.dataset.towerMode); }
+        if (multiShortcut && !edgeState[0].interact) pressTowerMode("multi");
+        edgeState[0].jump = confirm;
+        edgeState[0].interact = multiShortcut;
+        edgeState[0].menuUp = up;
+        edgeState[0].menuDown = down;
+        edgeState[0].menuLeft = left;
+        edgeState[0].menuRight = right;
+        controls.forEach((adapter) => adapter?.gamepad(null));
         return;
       }
 
-      for (let i = 0; i < 2; i++) {
-        const pad = assignedPads[i];
-        if (!pad) {
-          // Keyboard, mouse and touch controls share this state. An absent
-          // gamepad must not erase a held keyboard key every 60 ms.
-          if (gamepadPresent[i]) {
-            clearControls(i);
-            gamepadPresent[i] = false;
-          }
-          continue;
-        }
-
-        gamepadPresent[i] = true;
-        controls[i].gamepad = true;
-
-        const lx = pad.axes?.[0] || 0;
-        const ly = pad.axes?.[1] || 0;
-        const dead = TOWER_STICK_DEAD_ZONE;
-
-        controls[i].left = lx < -dead;
-        controls[i].right = lx > dead;
-        controls[i].up = ly < -dead;
-        controls[i].down = ly > dead;
-        // Owner 24.11.2026: "чувствительность в Tower на gamepad зашкаливает". The stick is analog now:
-        // a wider dead zone and a squared curve, so a light push turns slowly and a full push turns fast.
-        controls[i].stickX = towerStickCurve(lx);
-        controls[i].stickY = towerStickCurve(-ly);
-
-        const jumpPressed = !!pad.buttons?.[0]?.pressed;
-        const interactPressed = !!pad.buttons?.[2]?.pressed;
-        const restartPressed = !!pad.buttons?.[3]?.pressed;
-
-        if (jumpPressed && !edgeState[i].jump) doJump(i);
-        if (interactPressed && !edgeState[i].interact) interact(i);
-        if (restartPressed && !edgeState[i].restart) startNewTower();
-
-        edgeState[i].jump = jumpPressed;
-        edgeState[i].interact = interactPressed;
-        edgeState[i].restart = restartPressed;
+      for (let i = 0; i < 2; i += 1) {
+        if (controls[i]) controls[i].gamepad(assignedPads[i] || null);
       }
     }
-
     let previousTime = performance.now();
 
     function frame(now) {
