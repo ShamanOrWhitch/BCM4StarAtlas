@@ -1254,9 +1254,11 @@
     if (jumpEdge) feel.buffered = buffer;
     else feel.buffered = Math.max(0, (Number(feel.buffered) || 0) - delta);
     const canJump = grounded || (feel.sinceGround <= coyote && !feel.rising);
+    if (!grounded && feel.sinceGround > coyote && Number(feel.airJumpsUsed) < 1) feel.airJumpsUsed = 1;
     if (feel.buffered > 0 && canJump) {
       feel.buffered = 0;
       feel.sinceGround = coyote + 1;
+      feel.airJumpsUsed = 1;
       feel.rising = true;
       feel.cut = false;
       return true;
@@ -1275,10 +1277,11 @@
   // One air-jump gate shared by all character modes. A level may supply the
   // launch velocity/effect, but it cannot invent its own second-jump rules.
   function crewMotionAirJump(state, jumpsUsed, maxJumps) {
-    const used = Math.max(0, Math.floor(Number(jumpsUsed) || 0));
+    const used = Math.max(0, Math.floor(Number(state && state.airJumpsUsed) || 0));
     const limit = Math.max(1, Math.floor(Number(maxJumps) || 1));
     if (used >= limit) return 0;
     if (state) {
+      state.airJumpsUsed = used + 1;
       state.sinceGround = CREW_MOTION.coyote + 1;
       state.buffered = 0;
       state.rising = true;
