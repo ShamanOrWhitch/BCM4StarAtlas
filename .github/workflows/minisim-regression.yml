@@ -1,4 +1,5 @@
 name: Mini-Sim regression checks
+# Ring combat contract: finite ammo, melee/slam controls, and Crew-scaled muzzle are gated below.
 
 on:
   push:
