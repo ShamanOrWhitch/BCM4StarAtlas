@@ -3025,6 +3025,7 @@
             hitbox.y < y1 && hitbox.y + hitbox.h > y0;
           if (!overlaps) return;
           const targetId = "mob:" + String(mob.id || mob.key || mob.mesh.uuid || mob.mesh.position.x);
+          if (!window.BCMCrewCore.crewCanHitTarget(combat, targetId)) return;
           const damaged = damageCellMob(mob, player.worldX, hitbox.damage, now);
           if (damaged && window.BCMCrewCore.crewReportMeleeHit(combat, targetId)) {
             hit = true;
@@ -3040,9 +3041,11 @@
           const overlaps = hitbox.x < boss.x + radiusX && hitbox.x + hitbox.w > boss.x - radiusX &&
             hitbox.y < boss.y + radiusY && hitbox.y + hitbox.h > boss.y - radiusY;
           if (!overlaps) return;
+          const targetId = "boss:" + String(boss.id || boss.name || boss.x);
+          if (!window.BCMCrewCore.crewCanHitTarget(combat, targetId)) return;
           const before = boss.hp;
           damageBoss(boss, hitbox.damage, now, Math.max(120, hitbox.kind === "combo" ? 240 : 300), player.worldX);
-          if (boss.hp < before && window.BCMCrewCore.crewReportMeleeHit(combat, "boss:" + String(boss.id || boss.name || boss.x))) {
+          if (boss.hp < before && window.BCMCrewCore.crewReportMeleeHit(combat, targetId)) {
             hit = true;
             hitX = boss.x;
             hitY = boss.y + 1.2;
