@@ -1501,6 +1501,8 @@
       vy: 0,
       grounded: true,
       facing: 1,
+      hp: Math.max(1, Math.floor(Number(opts.hp) || 5)),
+      maxHp: Math.max(1, Math.floor(Number(opts.maxHp) || 5)),
       state: "idle",
       previousState: "idle",
       stateTime: 0,
@@ -2010,6 +2012,22 @@
     return true;
   }
 
+  function crewTakeDamage(player, amount, knockbackX, knockbackY, invulnerabilitySeconds) {
+    if (!player || player.invulnerableRemaining > 0) return false;
+    const damage = Math.max(1, Math.floor(Number(amount) || 1));
+    if (!crewReceiveHit(player, knockbackX, knockbackY, invulnerabilitySeconds)) return false;
+    player.hp = Math.max(0, player.hp - damage);
+    player.events.push({ type: "player-health", hp: player.hp, maxHp: player.maxHp, damage: damage });
+    return true;
+  }
+
+  function crewRestoreHealth(player, amount) {
+    if (!player) return 0;
+    player.hp = Math.min(player.maxHp, player.hp + Math.max(1, Math.floor(Number(amount) || 1)));
+    player.events.push({ type: "player-heal", hp: player.hp, maxHp: player.maxHp });
+    return player.hp;
+  }
+
   function crewRespawnPlayer(player, x, y, invulnerabilitySeconds) {
     if (!player) return false;
     player.x = Number(x) || 0;
@@ -2023,6 +2041,7 @@
     player.dodgeCooldown = 0;
     player.hitstunRemaining = 0;
     player.hitstopRemaining = 0;
+    player.hp = player.maxHp;
     player.invulnerableRemaining = Math.max(0, Number(invulnerabilitySeconds) || 0);
     if (window.BCMCrewCore?.motion?.land) window.BCMCrewCore.motion.land(player.feel);
     player.events = [{ type: "player-respawn" }];
@@ -2049,6 +2068,8 @@
       reloading: state.reloadUntil > player.time,
       projectiles: player.projectiles.length,
       invulnerable: player.invulnerableRemaining > 0,
+      hp: player.hp,
+      maxHp: player.maxHp,
       beamWeapon: crewBeamWeaponProfile(player).id,
       beamAmmo: crewBeamWeaponState(player).ammo,
       beamReserve: crewBeamWeaponState(player).reserve,
@@ -2068,6 +2089,8 @@
     crewFinishDownward: crewFinishDownward,
     crewReportProjectileHit: crewReportProjectileHit,
     crewReceiveHit: crewReceiveHit,
+    crewTakeDamage: crewTakeDamage,
+    crewRestoreHealth: crewRestoreHealth,
     crewRespawnPlayer: crewRespawnPlayer,
     crewPlayerSnapshot: crewPlayerSnapshot,
     crewWeaponProfile: crewWeaponProfile,
