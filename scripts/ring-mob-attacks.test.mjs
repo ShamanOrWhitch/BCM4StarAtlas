@@ -76,6 +76,8 @@ test("the Ring draws and applies the mob attacks", () => {
   const src = read("mini-sim/assets/js/ring-platformer.js");
   assert.match(src, /ring-mob-puddle/, "the puddles are not drawn");
   assert.match(src, /ring-mob-shell/, "the shell is not drawn");
-  assert.match(src, /mob\.ai\.hit\(player\.worldX - worldState\.cellPath\.homeX\)/, "the laser does not tell the mob where the shot comes from");
+  assert.match(src, /function damageCellMob\(mob, fromX, damage, now\)/, "the mob damage helper is missing");
+  assert.match(src, /mob\.ai\.hit\(fromX - path\.homeX\)/, "the mob hit loses its source position");
+  assert.match(src, /damageCellMob\(mob, player\.worldX, profile\.damage, now\)/, "weapon damage is not sent through the mob hit helper");
   assert.match(src, /\(out\.hazards \|\| \[\]\)\.forEach/, "the mob attacks do not hurt the pilot");
 });
