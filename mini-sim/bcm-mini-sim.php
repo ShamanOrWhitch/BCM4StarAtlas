@@ -875,8 +875,7 @@ function bcm_mini_sim_enqueue_assets()
     wp_enqueue_script('bcm-sector-space', BCM_MINI_SIM_URL . 'assets/js/sector-space.js', array('bcm-sector-kinds', 'bcm-oni-zone-atlas', 'bcm-oni-boulders-atlas'), BCM_MINI_SIM_VERSION, true);
     // Ring cell mobs: the owner's pig mobs, a gait per kind (owner 24.11.2026, BUG-028); read by ring-platformer.js.
     wp_enqueue_script('bcm-ring-mobs', BCM_MINI_SIM_URL . 'assets/js/ring-mobs.js', array(), BCM_MINI_SIM_VERSION, true);
-    wp_enqueue_script('bcm-ring-feel', BCM_MINI_SIM_URL . 'assets/js/ring-feel.js', array(), BCM_MINI_SIM_VERSION, true);
-    wp_enqueue_script('bcm-ring-platformer', BCM_MINI_SIM_URL . 'assets/js/ring-platformer.js', array('bcm-mini-sim', 'bcm-crew-core', 'bcm-ring-boss-moves', 'bcm-ring-runner-chase', 'bcm-ring-mobs', 'bcm-ring-feel'), BCM_MINI_SIM_VERSION . '-ring-combat-1', true);
+    wp_enqueue_script('bcm-ring-platformer', BCM_MINI_SIM_URL . 'assets/js/ring-platformer.js', array('bcm-mini-sim', 'bcm-crew-core', 'bcm-ring-boss-moves', 'bcm-ring-runner-chase', 'bcm-ring-mobs'), BCM_MINI_SIM_VERSION . '-ring-combat-1', true);
     wp_enqueue_script('bcm-deep-space-warp', BCM_MINI_SIM_URL . 'assets/js/deep-space-warp.js', array('bcm-mini-sim', 'bcm-hull-dive', 'bcm-crew-core', 'bcm-warp-sector-scene', 'bcm-sage-map-core', 'bcm-warp-bridge', 'bcm-asteroid-maze-location', 'bcm-ring-platformer'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-ui-layer-audit', BCM_MINI_SIM_URL . 'assets/js/ui-layer-audit.js', array('bcm-deep-space-warp'), BCM_MINI_SIM_VERSION, true);
     wp_localize_script('bcm-mini-sim', 'BCMMiniSimConfig', array(
