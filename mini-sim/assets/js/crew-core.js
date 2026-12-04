@@ -295,7 +295,7 @@
     else if (state === "land") a = 0.3 * out;
     else if (state === "climb") a = swing * 1.6 + 0.6 * out;
     else if (state === "melee-startup") a = -1.05 * mirror + 0.18 * out;
-    else if (state === "melee-active") a = 1.25 * mirror + 0.16 * out;
+    else if (state === "melee-active" || state === "downward-active") a = 1.25 * mirror + 0.16 * out;
     else if (state === "melee-recovery") a = -0.42 * mirror + 0.1 * out;
     else if (state === "weapon-fire") a = 0.36 * mirror + 0.08 * out;
     else if (state === "weapon-reload") a = -0.76 * mirror + 0.08 * out;
@@ -396,7 +396,7 @@
     const combatState = String(actor.combatState || "");
     const combatPoseStates = new Set([
       "hitstop", "hitstun", "dodge", "melee-startup", "melee-active",
-      "melee-recovery", "weapon-fire", "weapon-reload"
+      "downward-active", "melee-recovery", "weapon-fire", "weapon-reload"
     ]);
     const motionState = hanging ? "hang" : climbing ? "climb" : combatPoseStates.has(combatState) ? combatState
       : rising ? "jump-rise" : falling ? "fall"
@@ -1833,6 +1833,7 @@
     if (player.hitstopRemaining > 0) next = "hitstop";
     else if (player.hitstunRemaining > 0) next = "hitstun";
     else if (player.dodgeRemaining > 0) next = "dodge";
+    else if (player.downwardActive) next = "downward-active";
     else if (player.attack) {
       const attack = player.attack;
       if (attack.elapsed < attack.spec.startup) next = "melee-startup";
@@ -2025,6 +2026,7 @@
     player.vy = Number(knockbackY) || 0;
     player.grounded = false;
     player.attack = null;
+    player.downwardActive = false;
     player.dodgeRemaining = 0;
     player.events.push({ type: "player-hit", invulnerable: player.invulnerableRemaining });
     return true;
@@ -2055,6 +2057,7 @@
     player.grounded = true;
     player.attack = null;
     player.hitbox = null;
+    player.downwardActive = false;
     player.dodgeRemaining = 0;
     player.dodgeCooldown = 0;
     player.hitstunRemaining = 0;
@@ -2091,7 +2094,8 @@
       beamWeapon: crewBeamWeaponProfile(player).id,
       beamAmmo: crewBeamWeaponState(player).ammo,
       beamReserve: crewBeamWeaponState(player).reserve,
-      beamReloading: crewBeamWeaponState(player).reloadUntil > player.time
+      beamReloading: crewBeamWeaponState(player).reloadUntil > player.time,
+      downwardActive: !!player.downwardActive
     };
   }
 
