@@ -1217,7 +1217,7 @@
   });
 
   function createCrewMotionState() {
-    return { sinceGround: 0, buffered: 0, rising: false, cut: false };
+    return { sinceGround: 0, buffered: 0, airJumpsUsed: 0, rising: false, cut: false };
   }
 
   function crewMotionToward(value, target, rate, dt) {
