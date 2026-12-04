@@ -615,10 +615,19 @@ test("asteroid Hydrogen pickup has an obvious H+1 effect and updates the real mi
 });
 
 
-test("Tower Player 2 jump uses Right Ctrl instead of the X key", () => {
-  const map = section(tower, "const keyMap =", "function towerInputSuppressed()");
-  assert.match(map, /ControlRight: \[1, "jump"\]/);
-  assert.doesNotMatch(map, /KeyX: \[1, "jump"\]/);
+test("Tower Player 2 jump uses Right Ctrl through Crew Core, not a private key map", () => {
+  const start = tower.indexOf("const controls = [0, 1].map");
+  const end = tower.indexOf("let towerMenuCursor", start);
+  assert.ok(start >= 0 && end > start, "Tower must create its player adapters in Crew Core");
+  const adapters = tower.slice(start, end);
+  assert.match(adapters, /replaceBindings: true/);
+  assert.match(adapters, /ArrowLeft: "left"/);
+  assert.match(adapters, /ArrowRight: "right"/);
+  assert.match(adapters, /ArrowUp: "up"/);
+  assert.match(adapters, /ArrowDown: "down"/);
+  assert.match(adapters, /ControlRight: "jump"/);
+  assert.match(adapters, /ShiftRight: "activate"/);
+  assert.doesNotMatch(tower, /const keyMap =/);
   assert.match(tower, /P2: ←\/→ \+ ↑\/↓ \+ Right Ctrl \+ Shift/);
   assert.doesNotMatch(tower, /P2: ←\/→ \+ ↑\/↓ \+ X \+ Shift/);
 });
