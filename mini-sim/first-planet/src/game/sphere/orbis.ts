@@ -120,7 +120,20 @@ export const VILLAGES = [
 export const TOWER_HP = 4;
 export const FORTRESS_HP = 12;
 
-export type Drop = { kind: LootKind; at: Vec; taken: boolean };
+/** ours: marked by the pilot's bolt (or spilled by an own tower) — a hauler from the base fetches it, a pirate does not. */
+export type Drop = { kind: LootKind; at: Vec; taken: boolean; ours?: boolean };
+/**
+ * Haulers (owner 04.12.2026: "magic carpet — это механики Орбиса … нужны доработки оттуда"; genre only). The Maxhog is
+ * the planet's cargo transport (owner 03.12.2026). Own haulers fetch marked loot to the home base, one more for each
+ * castle tier; the pirates' hauler takes unmarked loot to the fortress while a pirate tower stands. A hauler shot down
+ * drops its cargo (unmarked) and is back at its base after a while.
+ */
+export const HAULER = { speed: 11, lift: 10, hp: 2, hit: 2.6, claim: 4.5, back: 20, base: 1, model: "maxhog", length: 10 };
+export const THIEF = { speed: 10, hp: 3, back: 25 };
+export type Hauler = {
+  pirate: boolean; n: Vec; at: Vec; fwd: Vec; hp: number;
+  task: "idle" | "out" | "back" | "down"; target: Drop | null; cargo: LootKind | null; wait: number;
+};
 /** captured: hacked with SupaFlex (owner 03.12.2026), ours now; level 1–3 raised with loot, yields loot from level 2. */
 export type Tower = { n: Vec; at: Vec; hp: number; cool: number; captured?: boolean; level?: number; yieldCool?: number };
 export type Hack = { tower: number; stage: number; seed: number; board: Board; id: string; title: string };
@@ -158,8 +171,17 @@ export function createOrbis(seed = 1) {
     downs: 0,
     /** The terminal hack in progress (SupaFlex), or null. */
     hack: null as Hack | null,
+    /** Own Maxhog haulers and the pirates' one. */
+    haulers: [] as Hauler[],
+    /** Loot the pirates carried to the fortress. */
+    stolen: 0,
     ground,
   };
+  const newHauler = (pirate: boolean): Hauler => {
+    const n = pirate ? FORTRESS : HOME;
+    return { pirate, n, at: ground(n, HAULER.lift), fwd: { x: 0, y: 0, z: 1 }, hp: pirate ? THIEF.hp : HAULER.hp, task: "idle", target: null, cargo: null, wait: 0 };
+  };
+  state.haulers.push(newHauler(false), newHauler(true));
   const worldSeed = (seed >>> 0) || 1;
 
   const say = (text: string, seconds = 4) => {
@@ -233,7 +255,7 @@ export function createOrbis(seed = 1) {
     t.captured = true;
     t.level = 1;
     t.yieldCool = HACK.yieldEvery;
-    spill(t.at, 6);
+    spill(t.at, 6, true);
     const left = state.towers.filter((x) => x.hp > 0 && !x.captured).length;
     say(left ? `Башня захвачена! Ресурсы на земле — соберите, ими башня улучшается. Пиратских башен: ${left}.` : "Последняя пиратская башня захвачена — щит крепости погас!", 5);
   }
@@ -293,17 +315,18 @@ export function createOrbis(seed = 1) {
     // An own tower (hacked with SupaFlex) is not a target.
     for (const t of state.towers) if (t.hp > 0 && !t.captured) consider(ground(t.n, 7));
     if (!state.fortress.open) consider(ground(FORTRESS, 7));
+    for (const h of state.haulers) if (h.pirate && h.task !== "down") consider(h.at);
     const target = best as { d: number; at: Vec } | null;
     if (!target) return f;
     return norm({ x: target.at.x - ship.position.x, y: target.at.y - ship.position.y, z: target.at.z - ship.position.z });
   }
 
-  function spill(at: Vec, count: number) {
+  function spill(at: Vec, count: number, ours = false) {
     const kinds: LootKind[] = ["board", "crate", "barrel", "backpack"];
     const n0 = norm(at);
     for (let i = 0; i < count; i++) {
       const jitter = norm({ x: n0.x + (rand() - 0.5) * 0.06, y: n0.y + (rand() - 0.5) * 0.06, z: n0.z + (rand() - 0.5) * 0.06 });
-      state.drops.push({ kind: kinds[Math.floor(rand() * kinds.length)], at: ground(jitter, 0.4), taken: false });
+      state.drops.push({ kind: kinds[Math.floor(rand() * kinds.length)], at: ground(jitter, 0.4), taken: false, ours });
     }
   }
 
@@ -340,9 +363,19 @@ export function createOrbis(seed = 1) {
     for (const t of state.towers) {
       if (t.hp <= 0 || t.captured) continue;
       t.cool -= d;
-      if (dist(t.at, ship.position) < ORBIS.towerRange && t.cool <= 0) {
+      if (t.cool > 0) continue;
+      // The ship first; else an own hauler within reach (it flies into the tower's fire for loot).
+      // A hauler flies a steady line, so the tower leads it (where it will be when the bolt arrives).
+      const mark = state.haulers.find((h) => !h.pirate && h.task !== "down" && dist(t.at, h.at) < ORBIS.towerRange);
+      const lead = (h: Hauler) => {
+        const v = h.task === "out" || h.task === "back" ? HAULER.speed : 0;
+        const k = (dist(t.at, h.at) / 20) * v;
+        return { x: h.at.x + h.fwd.x * k, y: h.at.y + h.fwd.y * k, z: h.at.z + h.fwd.z * k };
+      };
+      const prey = dist(t.at, ship.position) < ORBIS.towerRange ? ship.position : mark ? lead(mark) : undefined;
+      if (prey) {
         t.cool = 2.2;
-        const aim = norm({ x: ship.position.x - t.at.x, y: ship.position.y - t.at.y, z: ship.position.z - t.at.z });
+        const aim = norm({ x: prey.x - t.at.x, y: prey.y - t.at.y, z: prey.z - t.at.z });
         state.bolts.push({ at: { ...t.at }, vel: { x: aim.x * 20, y: aim.y * 20, z: aim.z * 20 }, life: 3, enemy: true });
       }
     }
@@ -362,9 +395,21 @@ export function createOrbis(seed = 1) {
             state.hp -= 1;
             if (state.hp <= 0) return shotDown();
             say("Попадание! Корпус " + state.hp + "/" + make.hp, 2);
+            continue;
           }
+          const own = state.haulers.find((h) => !h.pirate && h.task !== "down" && dist(b.at, h.at) < HAULER.hit);
+          if (own) { b.life = 0; hitHauler(own); }
           continue;
         }
+        // A bolt passing by loot marks it ours (a hauler will fetch it); it flies on.
+        for (const drop of state.drops) {
+          if (!drop.taken && !drop.ours && dist(b.at, drop.at) < HAULER.claim) {
+            drop.ours = true;
+            say(`Помечено: ${LOOT_NAMES[drop.kind]}. Грузовик с базы заберёт.`, 2);
+          }
+        }
+        const thief = state.haulers.find((h) => h.pirate && h.task !== "down" && dist(b.at, h.at) < HAULER.hit);
+        if (thief) { b.life = 0; hitHauler(thief); continue; }
         for (const t of state.towers) {
           if (b.life <= 0 || t.hp <= 0 || t.captured || !towerHit(b.at, t)) continue;
           b.life = 0;
@@ -406,10 +451,12 @@ export function createOrbis(seed = 1) {
         t.yieldCool = (t.yieldCool ?? HACK.yieldEvery) - d;
         if (t.yieldCool <= 0) {
           t.yieldCool = HACK.yieldEvery / ((t.level ?? 2) - 1);
-          spill(t.at, 1);
+          spill(t.at, 1, true);
         }
       }
     });
+
+    haul(d);
 
     // Take loot low over the ground.
     const clear = core.clearance(ship, world);
@@ -433,7 +480,84 @@ export function createOrbis(seed = 1) {
       const next = CASTLE_TIERS[state.castle];
       (Object.keys(next.cost) as LootKind[]).forEach((k) => { state.materials[k] -= next.cost[k] ?? 0; });
       state.castle += 1;
-      say(`Замок растёт: ${next.title}!`, 4);
+      state.haulers.push(newHauler(false));
+      say(`Замок растёт: ${next.title}! Ещё один грузовик.`, 4);
+    }
+  }
+
+  /** A hauler hit: down after its hits, its cargo falls where it is (nobody's), back at its base later. */
+  function hitHauler(h: Hauler) {
+    h.hp -= 1;
+    if (h.hp > 0) {
+      if (h.pirate) say(`Попадание по пиратскому грузовику! ${h.hp}/${THIEF.hp}`, 2);
+      return;
+    }
+    if (h.cargo) state.drops.push({ kind: h.cargo, at: ground(h.n, 0.4), taken: false });
+    if (h.target && !h.target.taken) h.target = null;
+    h.cargo = null;
+    h.target = null;
+    h.task = "down";
+    h.wait = h.pirate ? THIEF.back : HAULER.back;
+    say(h.pirate ? "Пиратский грузовик сбит! Его груз на земле." : "Наш грузовик сбит башней. Груз на земле, новый — через 20 с.", 3);
+  }
+
+  /** Move a hauler along the sphere toward n by step metres; true when there. */
+  function glide(h: Hauler, to: Vec, step: number) {
+    const u = h.n, t = norm(to);
+    const c = Math.max(-1, Math.min(1, u.x * t.x + u.y * t.y + u.z * t.z));
+    const arc = Math.acos(c) * ORBIS.radius;
+    if (arc <= step) { h.n = t; h.at = ground(t, HAULER.lift); return true; }
+    const dir = norm({ x: t.x - u.x * c, y: t.y - u.y * c, z: t.z - u.z * c });
+    const a = step / ORBIS.radius;
+    h.n = norm({ x: u.x * Math.cos(a) + dir.x * Math.sin(a), y: u.y * Math.cos(a) + dir.y * Math.sin(a), z: u.z * Math.cos(a) + dir.z * Math.sin(a) });
+    h.fwd = dir;
+    h.at = ground(h.n, HAULER.lift);
+    return false;
+  }
+
+  /** Haulers: fetch marked loot home, the pirate one steals unmarked loot to the fortress. */
+  function haul(d: number) {
+    const taken = new Set(state.haulers.map((h) => h.target).filter(Boolean));
+    for (const h of state.haulers) {
+      const base = h.pirate ? FORTRESS : HOME;
+      if (h.task === "down") {
+        h.wait -= d;
+        if (h.wait <= 0) Object.assign(h, newHauler(h.pirate));
+        continue;
+      }
+      const wants = (x: Drop) => !x.taken && (h.pirate ? !x.ours : !!x.ours);
+      if (h.task === "idle") {
+        if (h.pirate && !shieldUp()) continue;
+        let best: Drop | null = null, bd = Infinity;
+        for (const x of state.drops) {
+          if (!wants(x) || taken.has(x)) continue;
+          const dd = dist(x.at, h.at);
+          if (dd < bd) { bd = dd; best = x; }
+        }
+        if (best) { h.target = best; h.task = "out"; taken.add(best); }
+        continue;
+      }
+      const speed = (h.pirate ? THIEF.speed : HAULER.speed) * d;
+      if (h.task === "out") {
+        const x = h.target;
+        if (!x || !wants(x)) { h.target = null; h.task = "back"; continue; }
+        if (glide(h, x.at, speed)) {
+          x.taken = true;
+          h.cargo = x.kind;
+          h.target = null;
+          h.task = "back";
+        }
+        continue;
+      }
+      if (h.task === "back" && glide(h, base, speed)) {
+        if (h.cargo) {
+          if (h.pirate) { state.stolen += 1; say(`Пираты увезли в крепость: ${LOOT_NAMES[h.cargo]}.`, 3); }
+          else { state.materials[h.cargo] += 1; say(`Грузовик привёз на базу: ${LOOT_NAMES[h.cargo]}.`, 2); }
+        }
+        h.cargo = null;
+        h.task = "idle";
+        h.hp = h.pirate ? THIEF.hp : HAULER.hp; // repaired at its base
+      }
     }
   }
 

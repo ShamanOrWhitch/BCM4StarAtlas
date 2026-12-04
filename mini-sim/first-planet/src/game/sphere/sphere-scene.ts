@@ -19,6 +19,7 @@ import {
   CASTLE_TIERS,
   FLEET,
   FORTRESS,
+  HAULER,
   HOME,
   ORBIS,
   VILLAGES,
@@ -227,6 +228,14 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
     backpack: () => part(box, mat(0x5f7d3a), 0, 0.45, 0, 0.9, 1, 0.6),
   };
   const dropMeshes: THREE.Object3D[] = [];
+  // Marked loot (ours, a hauler will fetch it): a blue ring over it.
+  const markMat = mat(0x6fd8ff, { emissive: 0x2a7fbf });
+  const markGeo = keepG(new THREE.TorusGeometry(1.3, 0.12, 6, 20));
+
+  // Haulers: Maxhog cargo ships (owner 03.12.2026), ours with a blue beacon, the pirates' with a red one; the cargo hangs under.
+  const beaconOurs = mat(0x6fd8ff, { emissive: 0x3fa8ff });
+  const beaconPirate = mat(0xff5a3a, { emissive: 0xaa2010 });
+  const haulerMeshes: Array<{ g: THREE.Group; cargo: THREE.Group; kind: string }> = [];
 
   // The player's ship (the model of the ship the captain lent) and the bolts.
   const shipMesh = new THREE.Group();
@@ -271,7 +280,49 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       scene.add(m);
       dropMeshes.push(m);
     }
-    s.drops.forEach((d, i) => { dropMeshes[i].visible = !d.taken; dropMeshes[i].rotateY(0.01); });
+    s.drops.forEach((d, i) => {
+      const m = dropMeshes[i];
+      m.visible = !d.taken;
+      m.rotateY(0.01);
+      if (d.ours && !m.userData.mark) {
+        const ring = new THREE.Mesh(markGeo, markMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 2.2;
+        m.add(ring);
+        m.userData.mark = ring;
+      }
+    });
+
+    while (haulerMeshes.length < s.haulers.length) {
+      const h = s.haulers[haulerMeshes.length];
+      const g = new THREE.Group();
+      g.add(shipModel(HAULER.model, HAULER.length));
+      g.add(part(ball, h.pirate ? beaconPirate : beaconOurs, 0, 2.2, 0, 0.7, 0.7, 0.7));
+      const cargo = new THREE.Group();
+      cargo.position.y = -2.4;
+      g.add(cargo);
+      scene.add(g);
+      haulerMeshes.push({ g, cargo, kind: "" });
+    }
+    s.haulers.forEach((h, i) => {
+      const hm = haulerMeshes[i];
+      hm.g.visible = h.task !== "down";
+      if (!hm.g.visible) return;
+      const u = new THREE.Vector3(h.n.x, h.n.y, h.n.z);
+      const f = new THREE.Vector3(h.fwd.x, h.fwd.y, h.fwd.z);
+      f.addScaledVector(u, -f.dot(u));
+      if (f.lengthSq() < 1e-6) f.set(1, 0, 0).addScaledVector(u, -u.x);
+      f.normalize();
+      const r = new THREE.Vector3().crossVectors(u, f).normalize();
+      hm.g.quaternion.setFromRotationMatrix(basis.makeBasis(r, u, f));
+      hm.g.position.set(h.at.x, h.at.y, h.at.z);
+      const kind = h.cargo ?? "";
+      if (kind !== hm.kind) {
+        hm.kind = kind;
+        hm.cargo.clear();
+        if (h.cargo) hm.cargo.add(lootLook[h.cargo]());
+      }
+    });
 
     while (boltMeshes.length < s.bolts.length) { const m = new THREE.Mesh(boltGeo, ours); scene.add(m); boltMeshes.push(m); }
     boltMeshes.forEach((m, i) => {

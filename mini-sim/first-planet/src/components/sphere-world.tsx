@@ -24,6 +24,9 @@ type Hud = {
   own: number;
   shield: boolean;
   fortressOpen: boolean;
+  /** Own Maxhog haulers: how many, how many on a run; loot the pirates took. */
+  haulers: { all: number; out: number; down: number };
+  stolen: number;
   note: string;
   village: { name: string; ask: string } | null;
   ship: string;
@@ -143,6 +146,12 @@ export function SphereWorld({
           own: s.towers.filter((t) => t.captured).length,
           shield: game.shieldUp(),
           fortressOpen: s.fortress.open,
+          haulers: {
+            all: s.haulers.filter((h) => !h.pirate).length,
+            out: s.haulers.filter((h) => !h.pirate && (h.task === "out" || h.task === "back")).length,
+            down: s.haulers.filter((h) => !h.pirate && h.task === "down").length,
+          },
+          stolen: s.stolen,
           note: s.noteFor > 0 ? s.note : "",
           village: game.villageNear(),
           ship: make ? make.name : "",
@@ -212,6 +221,11 @@ export function SphereWorld({
           <div className={`${panel} absolute left-4 top-4 text-sm`} data-orbis-hud>
             <div className="font-semibold">{hud.ship} · корпус {hud.hp}/{hud.hpMax}</div>
             <div>Трюм {hud.hold.length}/{hud.cap}{hud.hold.length ? ": " + hud.hold.map((k) => LOOT_NAMES[k]).join(", ") : ""}</div>
+            <div data-orbis-haulers>
+              Грузовики: {hud.haulers.all}{hud.haulers.out ? ` · в пути ${hud.haulers.out}` : ""}{hud.haulers.down ? ` · сбито ${hud.haulers.down}` : ""}
+              {hud.stolen ? ` · пираты увезли ${hud.stolen}` : ""}
+            </div>
+            <div className="text-xs text-slate-400">Выстрел мимо добычи помечает её — грузовик с базы заберёт</div>
             <div>Пиратских башен: {hud.towers}{hud.own ? ` · наших ${hud.own}` : ""} · крепость {hud.fortressOpen ? "пала" : hud.shield ? "под щитом" : "без щита"}</div>
           </div>
           <div className={`${panel} absolute right-4 top-4 text-sm`}>

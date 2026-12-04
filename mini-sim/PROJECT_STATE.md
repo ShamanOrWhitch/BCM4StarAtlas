@@ -1,3 +1,12 @@
+## Patch — Mini-Sim 0.16.96: Orbis — mark loot, Maxhog haulers, a pirate thief (4 December 2026)
+
+- **Decision:** D-173, lock #225. IDEA-057.
+- **Marking:** a bolt passing by loot marks it ours.
+- **Haulers:** Maxhog haulers from the base fetch marked loot; one more per castle tier; towers shoot them.
+- **Pirate thief:** a pirate Maxhog steals unmarked loot to the fortress while a pirate tower stands; shot down, it drops it.
+
+---
+
 ## Patch — Mini-Sim 0.16.95: Ring movement with weight; Tower shield by race stature (4 December 2026)
 
 - **Decision:** D-172, lock #224. IDEA-056, BUG-059.

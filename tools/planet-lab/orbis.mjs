@@ -90,6 +90,24 @@ try {
   await page.keyboard.up("Space");
   await shot(page, "04-tower-down-loot");
   report.afterTower = await page.evaluate(() => { const s = window.__BCM_ORBIS_QA__.game.state; return { towerHp: s.towers[0].hp, drops: s.drops.length, hold: s.hold.length }; });
+  // Haulers (0.16.96): the bolts at the tower marked the loot by it; a Maxhog from the base comes for it, a pirate one
+  // comes for what is left unmarked. The ship waits by the tower, nose on it, so the frames show them arriving.
+  const near = (pirate, metres, ms) => page.waitForFunction(({ pirate, metres }) => {
+    const s = window.__BCM_ORBIS_QA__.game.state;
+    const h = s.haulers.find((x) => x.pirate === pirate && x.task !== "down");
+    return !!h && Math.hypot(h.at.x - s.ship.position.x, h.at.y - s.ship.position.y, h.at.z - s.ship.position.z) < metres;
+  }, { pirate, metres }, { timeout: ms }).then(() => true, () => false);
+  report.marked = await page.evaluate(() => window.__BCM_ORBIS_QA__.game.state.drops.filter((d) => d.ours).length);
+  await placeBy("tower", 26, 3.2);
+  report.haulerCame = await near(false, 30, 40000);
+  await shot(page, "07-hauler");
+  report.thiefCame = await near(true, 40, 90000);
+  await shot(page, "08-pirate-hauler");
+  report.haulers = await page.evaluate(() => {
+    const s = window.__BCM_ORBIS_QA__.game.state;
+    return { list: s.haulers.map((h) => ({ pirate: h.pirate, task: h.task, cargo: h.cargo })), stock: { ...s.materials }, stolen: s.stolen };
+  });
+  report.hud = await page.locator("[data-orbis-haulers]").innerText().catch(() => null);
   await placeBy("fortress", 60, 9);
   await page.waitForTimeout(900);
   await shot(page, "05-fortress-shield");
