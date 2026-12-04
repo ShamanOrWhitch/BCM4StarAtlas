@@ -1029,6 +1029,7 @@
     const axisDeadZone = Math.max(0, Math.min(0.8, Number(opts.axisDeadZone) || 0.22));
     const axisExponent = Math.max(1, Math.min(3, Number(opts.axisExponent) || 1));
     const extraNames = Object.keys(extraActions);
+    let gamepadConnected = false;
 
     extraNames.forEach((name) => {
       const config = extraActions[name] || {};
@@ -1074,6 +1075,7 @@
 
     function gamepad(pad) {
       const state = {};
+      gamepadConnected = !!(pad && pad.connected !== false);
       states.gamepad.axisX = 0;
       states.gamepad.axisY = 0;
       if (pad && pad.connected !== false) {
@@ -1105,6 +1107,11 @@
       Object.keys(state).forEach((action) => set("gamepad", action, true));
     }
 
+    function analog(moveX, moveY) {
+      states.touch.axisX = clamp(moveX);
+      states.touch.axisY = clamp(moveY);
+    }
+
     function intent() {
       const all = [states.keyboard, states.touch, states.gamepad];
       const held = (action) => all.some((source) => !!source[action]);
@@ -1114,11 +1121,11 @@
         right: held("right"),
         up: held("up"),
         down: held("down"),
-        moveX: clamp((held("right") ? 1 : 0) - (held("left") ? 1 : 0) + (Number(states.gamepad.axisX) || 0)),
-        moveY: clamp((held("down") ? 1 : 0) - (held("up") ? 1 : 0) + (Number(states.gamepad.axisY) || 0)),
-        stickX: clamp(Number(states.gamepad.axisX) || 0),
-        stickY: clamp(-(Number(states.gamepad.axisY) || 0)),
-        gamepad: Object.keys(states.gamepad).some((action) => action !== "axisX" && action !== "axisY" && !!states.gamepad[action]),
+        moveX: clamp((held("right") ? 1 : 0) - (held("left") ? 1 : 0) + (Number(states.gamepad.axisX) || 0) + (Number(states.touch.axisX) || 0)),
+        moveY: clamp((held("down") ? 1 : 0) - (held("up") ? 1 : 0) + (Number(states.gamepad.axisY) || 0) + (Number(states.touch.axisY) || 0)),
+        stickX: clamp((Number(states.gamepad.axisX) || 0) + (Number(states.touch.axisX) || 0)),
+        stickY: clamp(-((Number(states.gamepad.axisY) || 0) + (Number(states.touch.axisY) || 0))),
+        gamepad: gamepadConnected,
         jump,
         jumpEdge: !!edges.jump,
         fire: held("fire"),
@@ -1140,9 +1147,10 @@
         Object.keys(states[source]).forEach((action) => { states[source][action] = false; });
       });
       Object.keys(edges).forEach((action) => { edges[action] = false; });
+      gamepadConnected = false;
     }
 
-    return { key, touch, gamepad, intent, clear };
+    return { key, touch, gamepad, analog, intent, clear };
   }
   /* Ledge grab (owner 20.11.2026: movement and animation live in crew core).
      One step of the grab for a Crew in a side view. Pure: the level passes its
