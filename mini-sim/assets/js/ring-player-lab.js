@@ -29,6 +29,7 @@
   let shots = 0;
   let lastEvent = "Waiting for input…";
 
+  const platforms = [{ x0: 10.8, x1: 14.4, y: 1.25 }];
   const targets = [
     { id: "static-probe", label: "STATIC PROBE", x: 7.2, baseX: 7.2, y: 0, w: 0.62, h: 1.36, hits: 0, flash: 0, moving: false },
     { id: "moving-probe", label: "MOVING PROBE", x: 14.3, baseX: 14.3, y: 0, w: 0.62, h: 1.36, hits: 0, flash: 0, moving: true }
@@ -485,7 +486,8 @@
     player = Core.stepPlayer(player, intent, dt || 1 / 60, {
       floorY: 0,
       gravity: 21,
-      jumpVelocity: 8.8
+      jumpVelocity: 8.8,
+      platforms: platforms
     });
 
     targets.forEach((target) => {
