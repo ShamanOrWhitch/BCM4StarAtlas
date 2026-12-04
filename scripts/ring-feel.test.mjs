@@ -91,3 +91,20 @@ test("Ring and Tower source their player motion from Crew Core", () => {
   assert.match(tower, /motion\.jumpNow\(p\.parkour/);
   assert.match(tower, /motion\.fall\(p\.parkour/);
 });
+
+
+test("Crew Core owns landing reset and the bounded air-jump transition", () => {
+  const C = loadCore();
+  const state = C.motion.state();
+  state.rising = true;
+  state.cut = true;
+  state.buffered = 0.12;
+  C.motion.land(state);
+  assert.equal(state.rising, false);
+  assert.equal(state.cut, false);
+  assert.equal(state.buffered, 0.12, "landing must preserve a buffered input");
+  assert.equal(C.motion.airJump(state, 1, 2), 2);
+  assert.equal(state.rising, true);
+  assert.equal(state.buffered, 0);
+  assert.equal(C.motion.airJump(state, 2, 2), 0, "the shared gate must reject a third jump");
+});
