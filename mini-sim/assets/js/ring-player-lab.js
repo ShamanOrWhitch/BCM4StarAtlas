@@ -2,9 +2,9 @@
   "use strict";
 
   const canvas = document.getElementById("ring-lab-canvas");
-  if (!canvas || !window.BCMRingPlayerCore) return;
+  if (!canvas || !window.BCMCrewCore) return;
   const ctx = canvas.getContext("2d");
-  const Core = window.BCMRingPlayerCore;
+  const Core = window.BCMCrewCore;
   const readouts = {
     state: document.querySelector("[data-player-state]"),
     movement: document.querySelector("[data-movement-probe]"),
@@ -16,10 +16,18 @@
   const DT_MAX = 1 / 20;
   const SCALE = 49;
   const FLOOR_Y = 466;
-  const held = { keyboard: new Set(), touch: new Set(), pad: new Set() };
-  const pressed = new Set();
-  const previousPad = new Set();
-  let player = Core.createPlayer({ x: 2.2, y: 0 });
+  const playerControls = Core.createCrewControls({
+    playerIndex: 0,
+    extraActions: {
+      melee: { keys: ["KeyJ", "KeyF"], buttons: [7], touch: ["melee"], output: "meleeEdge" },
+      fire: { keys: ["KeyK"], touch: ["fire"], edge: false, output: "fire" },
+      switchWeapon: { keys: ["KeyE"], buttons: [5], touch: ["switch"], output: "switchWeaponEdge" },
+      reload: { keys: ["KeyR"], buttons: [4], touch: ["reload"], output: "reloadEdge" },
+      dash: { keys: ["ShiftLeft", "ShiftRight", "KeyC"], buttons: [1], touch: ["dodge"], output: "dashEdge" }
+    }
+  });
+
+  let player = Core.createCrewPlayer({ x: 2.2, y: 0 });
   let time = 0;
   let lastFrame = 0;
   let frames = 0;
@@ -35,47 +43,23 @@
     { id: "moving-probe", label: "MOVING PROBE", x: 14.3, baseX: 14.3, y: 0, w: 0.62, h: 1.36, hits: 0, flash: 0, moving: true }
   ];
 
-  function active(action) {
-    return held.keyboard.has(action) || held.touch.has(action) || held.pad.has(action);
-  }
-
-  function setSource(source, action, down) {
-    const was = active(action);
-    if (down) held[source].add(action);
-    else held[source].delete(action);
-    const now = active(action);
-    if (!was && now) pressed.add(action);
-  }
-
-  const keyActions = {
-    ArrowLeft: "left", KeyA: "left",
-    ArrowRight: "right", KeyD: "right",
-    ArrowDown: "down", KeyS: "down",
-    ArrowUp: "jump", Space: "jump", KeyW: "jump",
-    KeyJ: "melee", KeyF: "melee",
-    KeyK: "fire", KeyQ: "fire",
-    ShiftLeft: "dodge", ShiftRight: "dodge", KeyC: "dodge",
-    KeyE: "switch", KeyR: "reload"
-  };
-
+  const keyHelp = new Set([
+    "ArrowLeft", "KeyA", "ArrowRight", "KeyD", "ArrowDown", "KeyS",
+    "ArrowUp", "Space", "KeyW", "KeyJ", "KeyF", "KeyK", "KeyQ",
+    "ShiftLeft", "ShiftRight", "KeyC", "KeyE", "KeyR"
+  ]);
   window.addEventListener("keydown", (event) => {
-    const action = keyActions[event.code];
+    if (!keyHelp.has(event.code)) return;
+    const action = playerControls.key(event.code, true, event.repeat);
     if (!action) return;
     event.preventDefault();
-    if (!event.repeat) setSource("keyboard", action, true);
   });
   window.addEventListener("keyup", (event) => {
-    const action = keyActions[event.code];
-    if (action) {
-      event.preventDefault();
-      setSource("keyboard", action, false);
-    }
+    if (!keyHelp.has(event.code)) return;
+    playerControls.key(event.code, false, false);
+    event.preventDefault();
   });
-  window.addEventListener("blur", () => {
-    Object.keys(held).forEach((source) => held[source].clear());
-    pressed.clear();
-    previousPad.clear();
-  });
+  window.addEventListener("blur", () => playerControls.clear());
 
   document.querySelectorAll("[data-action]").forEach((button) => {
     const action = button.getAttribute("data-action");
@@ -87,12 +71,12 @@
       event.preventDefault();
       if (button.setPointerCapture) button.setPointerCapture(event.pointerId);
       button.classList.add("active");
-      setSource("touch", action, true);
+      playerControls.touch(action, true);
     });
     const release = (event) => {
       event.preventDefault();
       button.classList.remove("active");
-      setSource("touch", action, false);
+      playerControls.touch(action, false);
     };
     button.addEventListener("pointerup", release);
     button.addEventListener("pointercancel", release);
@@ -100,50 +84,25 @@
   });
 
   function updateGamepad() {
-    if (!navigator.getGamepads) return { x: 0, y: 0 };
-    const pads = navigator.getGamepads();
-    const pad = Array.from(pads || []).find((candidate) => candidate && candidate.connected);
-    const actions = new Set();
-    let x = 0, y = 0;
-    if (pad) {
-      x = Math.abs(pad.axes[0] || 0) < 0.2 ? 0 : pad.axes[0];
-      y = Math.abs(pad.axes[1] || 0) < 0.2 ? 0 : pad.axes[1];
-      const buttonDown = (index) => {
-        const button = pad.buttons && pad.buttons[index];
-        return !!button && (button.pressed || Number(button.value) > 0.28);
-      };
-      if (buttonDown(14)) actions.add("left");
-      if (buttonDown(15)) actions.add("right");
-      if (buttonDown(13)) actions.add("down");
-      if (buttonDown(0)) actions.add("jump");
-      if (buttonDown(2)) actions.add("melee");
-      if (buttonDown(7)) actions.add("fire");
-      if (buttonDown(1)) actions.add("dodge");
-      if (buttonDown(5)) actions.add("switch");
-      if (buttonDown(4)) actions.add("reload");
-    }
-    const all = new Set([...held.pad, ...actions]);
-    all.forEach((action) => setSource("pad", action, actions.has(action)));
-    return { x: x, y: y };
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const pad = Array.from(pads || []).find((candidate) => candidate && candidate.connected) || null;
+    playerControls.gamepad(pad);
   }
 
   function buildIntent() {
-    const padAxis = updateGamepad();
-    const moveX = Math.max(-1, Math.min(1, (active("right") ? 1 : 0) - (active("left") ? 1 : 0) + padAxis.x));
-    const moveY = Math.max(-1, Math.min(1, (active("down") ? 1 : 0) + padAxis.y));
-    const intent = {
-      moveX: moveX,
-      moveY: moveY,
-      jump: active("jump"),
-      jumpEdge: pressed.has("jump"),
-      meleeEdge: pressed.has("melee"),
-      fire: active("fire"),
-      dodgeEdge: pressed.has("dodge"),
-      switchWeaponEdge: pressed.has("switch"),
-      reloadEdge: pressed.has("reload")
+    updateGamepad();
+    const intent = playerControls.intent();
+    return {
+      moveX: intent.moveX,
+      moveY: intent.moveY,
+      jump: intent.jump,
+      jumpEdge: intent.jumpEdge,
+      meleeEdge: intent.meleeEdge,
+      fire: intent.fire,
+      dodgeEdge: intent.dashEdge,
+      switchWeaponEdge: intent.switchWeaponEdge,
+      reloadEdge: intent.reloadEdge
     };
-    pressed.clear();
-    return intent;
   }
 
   function overlaps(a, b) {
@@ -166,7 +125,7 @@
     if (player.hitbox) {
       targets.forEach((target) => {
         if (!overlaps(player.hitbox, targetRect(target))) return;
-        if (Core.reportMeleeHit(player, target.id)) applyTargetHit(target, player.hitbox.damage, "melee");
+        if (Core.crewReportMeleeHit(player, target.id)) applyTargetHit(target, player.hitbox.damage, "melee");
       });
     }
 
@@ -174,13 +133,13 @@
       const shot = { x: projectile.x - projectile.radius, y: projectile.y - projectile.radius, w: projectile.radius * 2, h: projectile.radius * 2 };
       const target = targets.find((candidate) => overlaps(shot, targetRect(candidate)));
       if (!target) return;
-      const damage = Core.reportProjectileHit(player, projectile.id, target.id);
+      const damage = Core.crewReportProjectileHit(player, projectile.id, target.id);
       if (damage !== null) applyTargetHit(target, damage, "weapon");
     });
   }
 
   function resetLab() {
-    player = Core.createPlayer({ x: 2.2, y: 0 });
+    player = Core.createCrewPlayer({ x: 2.2, y: 0 });
     targets.forEach((target) => { target.hits = 0; target.flash = 0; });
     time = 0;
     meleeHits = 0;
@@ -451,9 +410,9 @@
   }
 
   function updateReadouts() {
-    const s = Core.snapshot(player);
-    const weapon = Core.weaponProfile(player);
-    const weaponState = Core.weaponState(player);
+    const s = Core.crewPlayerSnapshot(player);
+    const weapon = Core.crewWeaponProfile(player);
+    const weaponState = Core.crewWeaponState(player);
     if (readouts.state) readouts.state.textContent = s.state.toUpperCase();
     if (readouts.movement) readouts.movement.textContent = Math.abs(s.vx).toFixed(2) + " m/s · " + s.y.toFixed(2) + " m";
     if (readouts.combat) readouts.combat.textContent = s.attackKind ? s.attackKind.toUpperCase() + " " + (s.comboStage || "—") + " · " + meleeHits + "M/" + projectileHits + "W" : meleeHits + "M/" + projectileHits + "W HITS";
@@ -483,7 +442,7 @@
     totalFrameTime += dt;
 
     const intent = buildIntent();
-    player = Core.stepPlayer(player, intent, dt || 1 / 60, {
+    player = Core.stepCrewPlayer(player, intent, dt || 1 / 60, {
       floorY: 0,
       gravity: 21,
       jumpVelocity: 8.8,
@@ -499,7 +458,7 @@
     player.events.forEach((event) => {
       if (event.type === "weapon-fired") shots += 1;
       if (event.type === "attack-start") lastEvent = event.kind.toUpperCase() + (event.stage ? " COMBO " + event.stage : " ATTACK");
-      else if (event.type === "dodge-start") lastEvent = "DODGE // " + Core.MOVE.dodgeInvulnerability.toFixed(2) + "s EVADE WINDOW";
+      else if (event.type === "dodge-start") lastEvent = "DODGE // " + Core.CREW_COMBAT_MOVE.dodgeInvulnerability.toFixed(2) + "s EVADE WINDOW";
       else if (event.type === "reload-start") lastEvent = "RELOAD // " + event.weapon.toUpperCase();
       else if (event.type === "weapon-switch") lastEvent = "WEAPON // " + event.weapon.toUpperCase();
       else if (event.type === "jump") lastEvent = "JUMP // VARIABLE HEIGHT";
