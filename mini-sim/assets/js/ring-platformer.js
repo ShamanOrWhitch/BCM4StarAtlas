@@ -1447,6 +1447,14 @@
                 bubbles: fl.bubbles.filter((b) => b.mesh.visible).length, t,
                 pops: (worldState.comicPops || []).filter((pop) => pop.sprite.visible).map((pop) => pop.text) };
             },
+            // QA only: where the first pilot is and how it moves (the movement-feel probe).
+            pilot(track) {
+              const p = players.find(Boolean);
+              if (!p) return null;
+              const was = p.qaTrack || null;
+              if (track) p.qaTrack = { peak: p.worldY, frames: 0, vx: [], ys: [] };
+              return { x: p.worldX, y: p.worldY, vx: Number(p.vx) || 0, vy: p.vy, grounded: !!p.grounded, hang: !!p.hang, track: was };
+            },
             // QA only: put the first pilot at a spot in the arena (the pit probe).
             placePilot(x, y) {
               const qaPlayer = players.find(Boolean);
@@ -4286,7 +4294,11 @@
           if (input.floor) triggerAction(player.index, "floor");
           if (input.dash) triggerAction(player.index, "dash");
           const dashing = now < player.dashUntil, previousX = player.worldX;
-          if (dashing) player.worldX += player.facing * 12.5 * dt;
+          // Run-up and stop (ring-feel.js, owner 04.12.2026 "что по движениям … PoP classic намного лучше"): the pilot
+          // speeds up and slows down over a few frames and keeps its run in the air, so a running jump goes further.
+          const Feel = window.BCMRingFeel;
+          if (dashing) { player.worldX += player.facing * 12.5 * dt; player.vx = player.facing * 7.2; }
+          else if (Feel) { player.vx = Feel.horizontal(player.vx, moveX, dt, player.grounded || !!player.hang); player.worldX += player.vx * dt; }
           else player.worldX += moveX * 7.2 * dt;
           const path = worldState.cellPath;
           const playerNode = player.ringCurrent || path?.current;
@@ -4342,7 +4354,7 @@
             if (path.solidAt) {
               const lead = player.worldX + (player.worldX >= previousX ? 0.32 : -0.32);
               const stuck = path.solidAt(previousX, player.worldY + 0.12, player.worldY + 1.7);
-              if (!stuck && player.worldX !== previousX && path.solidAt(lead, player.worldY + 0.12, player.worldY + 1.7)) player.worldX = previousX;
+              if (!stuck && player.worldX !== previousX && path.solidAt(lead, player.worldY + 0.12, player.worldY + 1.7)) { player.worldX = previousX; player.vx = 0; }
             }
             if (player.ringTurnQueued) {
               player.ringTurnQueued = false;
@@ -4454,7 +4466,12 @@
             // Positive moveY is down in the shared control convention; Ring world Y is up.
             player.vy = Math.max(-4.8, Math.min(4.8, player.vy - input.moveY * 10.5 * dt));
           }
-          const jumpPressed = input.jumpEdge && player.grounded;
+          // Coyote time and a buffered press (ring-feel.js): a jump a moment after the floor ends, or pressed just
+          // before landing, still jumps. Not in a flight panel (its own Balloon physics) and not from a hang (crew-core).
+          const feel = Feel ? (player.feel || (player.feel = Feel.state())) : null;
+          const jumpPressed = feel && !flightPanel && !player.hang
+            ? Feel.jumpNow(feel, input.jumpEdge, player.grounded, dt)
+            : input.jumpEdge && player.grounded;
           // Owner 24.11.2026: the jet is held — it thrusts while the jump is down and burns fuel
           // (and breath) per second; no fixed number of hops. A grounded tap still jumps.
           if (jumpPressed && !flightPanel) {
@@ -4477,10 +4494,14 @@
             player.grounded = false;
             player.supportPlatform = null;
           }
-          player.vy -= gravity * dt;
+          // The jump is as high as the press is long, hangs a moment at the top, falls no faster than 15 m/s
+          // (ring-feel.js); low gravity and the jet keep their own physics.
+          if (feel && !lowGravity) player.vy = Feel.fall(feel, player.vy, !!input.jump, gravity, dt);
+          else player.vy -= gravity * dt;
           // Below the floor line of a flight panel the abyss pulls harder: the fall reads at once.
           if (flightPanel && player.worldY < 0) player.vy -= gravity * 2 * dt;
           player.worldY += player.vy * dt;
+          if (player.qaTrack) { player.qaTrack.peak = Math.max(player.qaTrack.peak, player.worldY); player.qaTrack.frames += 1; if (player.vx > 0 && player.qaTrack.vx.length < 40) player.qaTrack.vx.push(+player.vx.toFixed(2)); if (player.qaTrack.ys.length < 40) player.qaTrack.ys.push([+player.worldY.toFixed(2), +player.vy.toFixed(2), +dt.toFixed(3), input.jump ? 1 : 0]); }
           if (bossFlight && player.worldY > flightBoss.moves.ceiling) {
             player.worldY = flightBoss.moves.ceiling; player.vy = Math.min(0, player.vy);
           }

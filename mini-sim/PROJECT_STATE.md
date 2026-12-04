@@ -1,3 +1,12 @@
+## Patch — Mini-Sim 0.16.95: Ring movement with weight; Tower shield by race stature (4 December 2026)
+
+- **Decision:** D-172, lock #224. IDEA-056, BUG-059.
+- **Ring:** run-up and stop, weaker air control, jump height by press length, coyote time 0.1 s, jump buffer 0.13 s, apex hang, capped fall (`ring-feel.js`).
+- **Tower:** the crew shield scales with the race's stature; a Punaab's is about half a human's.
+- **Journals:** new `JOURNAL_HARD.md` for the hardest proposals (HARD-001…007).
+
+---
+
 ## Patch — Mini-Sim 0.16.94: SupaFlex buffs — pill, diskette, chip walls, chewing ball (4 December 2026)
 
 - **Decision:** D-171, lock #223.

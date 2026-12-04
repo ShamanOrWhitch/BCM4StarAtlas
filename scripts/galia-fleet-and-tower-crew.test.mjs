@@ -84,3 +84,19 @@ test("BUG-017: without pointer lock the mouse still turns the ship while the but
   assert.equal(steer(false, 0, true), false, "a bare mouse move over the page must not steer");
   assert.equal(steer(false, 1, false), false, "dragging outside the flight must not steer");
 });
+
+// Owner 04.12.2026: "уменьшить щит ещё немного для Пунааб рас в Tower". The shield oval was one size for every race
+// (1.72 × 2.42 round a 2.15 figure) while a Punaab is drawn at 0.48 of a human: the shield must follow the figure.
+test("Tower: the crew shield follows the race's stature; a Punaab's is about half a human's", () => {
+  const sizes = { punaab: 0.48, human: 1 };
+  const shield = cut(tower, "crewShieldSize", {
+    window: { BCMCrewCore: { crewSize: (s) => (/punaab/i.test(s) ? sizes.punaab : sizes.human) } },
+  });
+  const human = shield({ species: "Human" });
+  const punaab = shield({ species: "High Punaab" });
+  assert.ok(human.h > 2.3 && human.h < 2.5, `the human's shield is ${human.h} high`);
+  assert.ok(punaab.h <= human.h * 0.55, `the Punaab's shield is ${punaab.h} high, the human's ${human.h}`);
+  assert.ok(punaab.h > 2.15 * 0.48, "the Punaab's shield no longer covers the figure");
+  assert.ok(punaab.mid < human.mid, "the Punaab's shield hangs at a human's chest");
+  assert.equal((tower.match(/halo\.scale\.set\(1\.72, 2\.42, 1\)/g) || []).length, 0, "a shield is still drawn at one size for every race");
+});

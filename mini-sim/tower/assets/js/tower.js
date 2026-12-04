@@ -239,6 +239,15 @@
     return texture;
   }
 
+  /* The shield oval by the race's stature (owner 04.12.2026: "уменьшить щит ещё немного для Пунааб рас в Tower"):
+     a human's is 1.72 × 2.42 round a 2.15 figure, its middle 1.07 over the feet; a Punaab, drawn at 0.48 of a human
+     (crew-core crewSize), gets the same oval at its own size. */
+  function crewShieldSize(profile) {
+    const core = window.BCMCrewCore;
+    const k = core && core.crewSize ? Number(core.crewSize(profile && profile.species)) || 1 : 1;
+    return { w: 1.72 * k, h: 2.42 * k, mid: 1.07 * k };
+  }
+
   // A separate shield oval keeps the Crew readable without baking card background
   // into the cutout. The AI mask never touches this layer and it never clips the feet.
   function makePlayerHaloTexture(colorHex) {
@@ -1574,7 +1583,8 @@
           sizeAttenuation: true
         }));
         halo.center.set(0.5, 0.5);
-        halo.scale.set(1.72, 2.42, 1);
+        const shieldAt = crewShieldSize(playerCrewProfiles[i]);
+        halo.scale.set(shieldAt.w, shieldAt.h, 1);
         halo.renderOrder = 2;
         halo.visible = !!playerTextures[i];
         scene.add(halo);
@@ -2218,8 +2228,9 @@
       const shieldBlink = p.shieldBlinkUntil && performance.now() < p.shieldBlinkUntil;
       if (halo) {
         const haloRadius = Math.max(0.1, r - 0.045);
-        halo.position.set(Math.sin(a) * haloRadius, p.y - feetOffset + footLift + 1.07, Math.cos(a) * haloRadius);
-        halo.scale.set(1.72, 2.42, 1);
+        const shieldAt = crewShieldSize(playerCrewProfiles[index]);
+        halo.position.set(Math.sin(a) * haloRadius, p.y - feetOffset + footLift + shieldAt.mid, Math.cos(a) * haloRadius);
+        halo.scale.set(shieldAt.w, shieldAt.h, 1);
         halo.visible = !!sprite && (shieldOn || shieldBlink);
         if (halo.material) {
           halo.material.opacity = shieldBlink && (Math.floor(performance.now() / 80) % 2) ? 0.2 : 0.98;
@@ -2276,7 +2287,9 @@
       const bob = crewPose.bob;
       if (halo) {
         const haloRadius = Math.max(0.1, r - 0.045);
-        halo.position.set(Math.sin(a) * haloRadius, p.y - feetOffset + footLift + 1.07 + bob, Math.cos(a) * haloRadius);
+        const shieldAt = crewShieldSize(playerCrewProfiles[index]);
+        halo.position.set(Math.sin(a) * haloRadius, p.y - feetOffset + footLift + shieldAt.mid + bob, Math.cos(a) * haloRadius);
+        halo.scale.set(shieldAt.w, shieldAt.h, 1);
         halo.visible = !!sprite && (shieldOn || shieldBlink);
       }
 
