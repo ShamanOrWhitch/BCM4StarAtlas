@@ -1276,7 +1276,7 @@
 
   // One air-jump gate shared by all character modes. A level may supply the
   // launch velocity/effect, but it cannot invent its own second-jump rules.
-  function crewMotionAirJump(state, jumpsUsed, maxJumps) {
+  function crewMotionAirJump(state, maxJumps) {
     const used = Math.max(0, Math.floor(Number(state && state.airJumpsUsed) || 0));
     const limit = Math.max(1, Math.floor(Number(maxJumps) || 1));
     if (used >= limit) return 0;
