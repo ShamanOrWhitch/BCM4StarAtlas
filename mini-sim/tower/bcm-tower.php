@@ -228,7 +228,7 @@ function bcm_tower_enqueue_assets() {
         'bcm-crew-core',
         plugins_url('assets/js/crew-core.js', dirname(__DIR__) . '/bcm-mini-sim.php'),
         array('bcm-crew-rig'),
-        BCM_TOWER_VERSION,
+        BCM_TOWER_VERSION . '-crew-core-player-2',
         false
     );
 
