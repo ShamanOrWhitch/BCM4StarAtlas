@@ -2748,11 +2748,12 @@
           localX: 0, jumpHeight: 0, vy: 0, grounded: true, supportPlatform: null,
           facing: 1, lastActionAt: 0,
           feel: window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : null,
+          combat: window.BCMCrewCore?.createCrewPlayer ? window.BCMCrewCore.createCrewPlayer({ x: spawn.x, y: spawn.y }) : null,
           actionReadyAt: 0, dashReadyAt: 0, dashUntil: 0,
           weaponType: weaponProgress.type || "pointer",
           weaponTier: Math.max(1, Number(weaponProgress.tier) || 1),
           weaponReadyAt: 0, weaponAmmo: WEAPON_MAGAZINE, weaponReloadUntil: 0,
-          meleeReadyAt: 0, slamReadyAt: 0, slamActive: false,
+          slamReadyAt: 0, slamActive: false,
           hp: 5, maxHp: 5, invulnerableUntil: 0,
           jetFuel: 100, breathReserve: 100, jetFlameRemaining: 0, jetFlamePhase: 0,
           checkpointX: Number(spawn.x) || -45,
@@ -3004,46 +3005,55 @@
         return damaged;
       }
 
-      function performMeleeAttack(player, now) {
-        if (!player || !gameStarted || done || now < player.meleeReadyAt) return false;
-        player.meleeReadyAt = now + 480;
-        const facing = Number(player.facing) < 0 ? -1 : 1;
-        const bodyHeight = Math.max(0.36, Math.abs(Number(player.sprite && player.sprite.scale.y) || 1.78));
-        const strikeY = player.worldY + bodyHeight * 0.55;
+      function resolveCrewMeleeHitbox(player, now) {
+        const combat = player && player.combat;
+        const hitbox = combat && combat.hitbox;
+        if (!hitbox) return false;
         const node = player.ringCurrent || worldState.cellPath?.current;
-        let targetMob = null;
-        let nearest = Infinity;
+        let hit = false;
+        let hitX = player.worldX + player.facing * 1.0;
+        let hitY = player.worldY + 0.7;
+
         if (node && !node.large) (node.mobs || []).forEach((mob) => {
           if (!mob.alive || !mob.mesh) return;
-          const forward = (mob.mesh.position.x - player.worldX) * facing;
-          if (forward < -0.2 || forward > 1.75) return;
           const box = mob.out && mob.out.box;
-          if (box && (strikeY < box.y0 - 0.25 || strikeY > box.y1 + 0.25)) return;
-          if (forward < nearest) { targetMob = mob; nearest = forward; }
+          const x0 = box ? box.x0 : mob.mesh.position.x - 0.45;
+          const x1 = box ? box.x1 : mob.mesh.position.x + 0.45;
+          const y0 = box ? box.y0 : mob.mesh.position.y - 0.45;
+          const y1 = box ? box.y1 : mob.mesh.position.y + 0.75;
+          const overlaps = hitbox.x < x1 && hitbox.x + hitbox.w > x0 &&
+            hitbox.y < y1 && hitbox.y + hitbox.h > y0;
+          if (!overlaps) return;
+          const targetId = "mob:" + String(mob.id || mob.key || mob.mesh.uuid || mob.mesh.position.x);
+          const damaged = damageCellMob(mob, player.worldX, hitbox.damage, now);
+          if (damaged && window.BCMCrewCore.crewReportMeleeHit(combat, targetId)) {
+            hit = true;
+            hitX = mob.mesh.position.x;
+            hitY = mob.mesh.position.y;
+          }
         });
-        let hit = false;
-        let hitX = player.worldX + facing * 1.05;
-        let hitY = strikeY;
-        if (targetMob) {
-          hit = damageCellMob(targetMob, player.worldX, 2, now);
-          hitX = targetMob.mesh.position.x; hitY = targetMob.mesh.position.y;
-        }
-        let targetBoss = null;
+
         worldState.bosses.forEach((boss) => {
           if (!boss.alive || !boss.activated) return;
-          const forward = (boss.x - player.worldX) * facing;
-          if (forward < -0.2 || forward > 2.25 || Math.abs(player.worldY - boss.y) > 2.8) return;
-          if (!targetBoss || forward < (targetBoss.x - player.worldX) * facing) targetBoss = boss;
+          const radiusX = boss.phaseIndex > 0 ? 1.35 : 1.05;
+          const radiusY = boss.phaseIndex > 0 ? 2.2 : 1.65;
+          const overlaps = hitbox.x < boss.x + radiusX && hitbox.x + hitbox.w > boss.x - radiusX &&
+            hitbox.y < boss.y + radiusY && hitbox.y + hitbox.h > boss.y - radiusY;
+          if (!overlaps) return;
+          const before = boss.hp;
+          damageBoss(boss, hitbox.damage, now, Math.max(120, hitbox.kind === "combo" ? 240 : 300), player.worldX);
+          if (boss.hp < before && window.BCMCrewCore.crewReportMeleeHit(combat, "boss:" + String(boss.id || boss.name || boss.x))) {
+            hit = true;
+            hitX = boss.x;
+            hitY = boss.y + 1.2;
+          }
         });
-        if (targetBoss) {
-          const before = targetBoss.hp;
-          damageBoss(targetBoss, 2, now, 520, player.worldX);
-          if (targetBoss.hp < before) { hit = true; hitX = targetBoss.x; hitY = targetBoss.y + 1.2; }
+
+        if (hit) {
+          comicPop(window.BCMDialogue?.language === "en" ? "BAM!" : "БАМ!", hitX, hitY + 0.25);
+          updateHud(window.BCMDialogue?.language === "en" ? "MELEE HIT" : "БЛИЖНИЙ УДАР · ПОПАДАНИЕ");
         }
-        comicPop(hit ? (window.BCMDialogue?.language === "en" ? "BAM!" : "БАМ!") :
-          (window.BCMDialogue?.language === "en" ? "SWISH!" : "ВЖУХ!"), hitX, hitY + 0.25);
-        if (hit) updateHud(window.BCMDialogue?.language === "en" ? "MELEE HIT" : "БЛИЖНИЙ УДАР · ПОПАДАНИЕ");
-        return true;
+        return hit;
       }
 
       function performDownwardSlam(player, landing, now) {
@@ -3324,7 +3334,7 @@
         const player = players[index];
         if (!player || !gameStarted || done) return false;
         const now = performance.now();
-        if (action === "melee") return performMeleeAttack(player, now);
+        
         if (action === "floor") {
           const path = worldState.cellPath;
           const node = player.ringCurrent || path?.current;
@@ -4452,7 +4462,6 @@
           const moveX = input.moveX;
           const direction = Math.sign(moveX);
           if (direction) { player.facing = direction; player.moves += dt; }
-          if (input.meleeEdge) triggerAction(player.index, "melee");
           if (input.fire) firePlayerWeapon(player, now);
           if (input.activate) triggerAction(player.index, "activate");
           if (input.floor) triggerAction(player.index, "floor");
@@ -4797,6 +4806,25 @@
           collectAt(player); collectHydrogenAt(player); collectRouteCrystal(player);
           const blinking = now < player.invulnerableUntil && Math.floor(now / 90) % 2 === 0;
           if (player.sprite) player.sprite.visible = !blinking;
+          if (player.combat && window.BCMCrewCore?.crewStepCombat) {
+            const combat = player.combat;
+            combat.x = player.worldX;
+            combat.y = player.worldY;
+            combat.vx = player.vx;
+            combat.vy = player.vy;
+            combat.grounded = player.grounded;
+            combat.facing = player.facing;
+            window.BCMCrewCore.crewStepCombat(combat, {
+              moveX: input.moveX,
+              moveY: input.moveY,
+              meleeEdge: input.meleeEdge
+            }, dt, {
+              bodyScale: Math.max(0.5, Math.min(1.5,
+                Number(window.BCMCrewCore.crewSize?.(window.BCMCrewCore.readCrewProfile?.(crewSelection[player.index] || {})?.species || "")) || 1))
+            });
+            resolveCrewMeleeHitbox(player, now);
+            player.combatHitstop = combat.hitstopRemaining;
+          }
           updatePlayerSprite(player, dt);
         }
         updateComicPops(dt);
