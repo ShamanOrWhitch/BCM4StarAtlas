@@ -1,3 +1,13 @@
+## Patch — Mini-Sim 0.16.96: Ring boss phase catalog (4 December 2026)
+
+- **WORK LOCK:** [#227](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/227), base `e5ee89d855b692f2edb34233c447ef2d859fcfb8`.
+- **Runtime:** [`c33043c`](https://github.com/ShamanOrWhitch/BCM4StarAtlas/commit/c33043c7a007e595dbf182bc86b6a699d8aa80ae) moved all six boss forms' 32 phase-state definitions into immutable `PATTERNS`. Durations/cues/roles/tell/hazard metadata are consumed by the runtime; exact initial timing and repeat jitter are separate.
+- **Cache:** [`7a82bd5`](https://github.com/ShamanOrWhitch/BCM4StarAtlas/commit/7a82bd58e94c0a9b209f13f07173e2fba4600e3b) gives only the Ring boss script its own cache suffix. Global Mini-Sim version remains `0.16.96`.
+- **TESTED-CODE:** regression 561/561 PASS on [`00792fe`](https://github.com/ShamanOrWhitch/BCM4StarAtlas/commit/00792fe0eb4cc06500c7562df66b74e01424efb4), Tower source-contract PASS, package build/artifact PASS.
+- **Remaining:** attack transition graph still lives in procedural form branches; no combat rebalance, new animations or manual user/device playtest is claimed.
+
+---
+
 ## Patch — Mini-Sim 0.16.96: Orbis — mark loot, Maxhog haulers, a pirate thief (4 December 2026)
 
 - **Decision:** D-173, lock #225. IDEA-057.
