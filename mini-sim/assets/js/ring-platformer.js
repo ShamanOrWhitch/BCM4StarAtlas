@@ -726,11 +726,20 @@
       let frameStamp = 0;
       let lastHudCount = -1;
       const crewControls = [0, 1].map((playerIndex) => window.BCMCrewCore?.createCrewControls
-        ? window.BCMCrewCore.createCrewControls({ playerIndex })
+        ? window.BCMCrewCore.createCrewControls({
+            playerIndex,
+            extraActions: {
+              melee: {
+                keys: [playerIndex === 0 ? "KeyF" : "KeyH"],
+                buttons: [7],
+                touch: ["melee"],
+                output: "meleeEdge"
+              }
+            }
+          })
         : null);
       let menuFocusIndex = 0;
       let menuPadPrevious = { left: false, right: false, confirm: false };
-      const meleePadPrevious = [false, false];
       const weaponProgress = window.BCMRingWeaponProgress || (window.BCMRingWeaponProgress = {
         type: "pointer", tier: 1, completedRuns: 0, pendingUpgrade: false, lastUpgradePromptRun: -1, nextUpgradeAt: 2
       });
@@ -2762,7 +2771,7 @@
         const controls = crewControls[player.index];
         return controls ? controls.intent() : {
           moveX: 0, moveY: 0, jump: false, jumpEdge: false,
-          fire: false, dash: false, activate: false, floor: false
+          fire: false, dash: false, activate: false, floor: false, meleeEdge: false
         };
       }
 
@@ -3397,13 +3406,6 @@
           }
           return;
         }
-        const meleeIndex = event.code === "KeyF" ? 0 : event.code === "KeyH" ? 1 : -1;
-        if (meleeIndex >= 0 && players[meleeIndex] && (meleeIndex === 0 || mode === "multi")) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          if (down && !event.repeat) triggerAction(meleeIndex, "melee");
-          return;
-        }
         const indices = mode === "multi" ? [0, 1] : [0];
         let handled = false;
         indices.forEach((index) => {
@@ -3419,11 +3421,9 @@
         if (done) return;
         if (!navigator.getGamepads) {
           crewControls.forEach((controls) => controls?.gamepad(null));
-          meleePadPrevious[0] = meleePadPrevious[1] = false;
           return;
         }
         if (!gameStarted) {
-          meleePadPrevious[0] = meleePadPrevious[1] = false;
           pollModeMenuGamepad();
           return;
         }
@@ -3434,10 +3434,6 @@
         for (let i = 0; i < 2; i += 1) {
           const pad = players[i] ? assignment[i] : null;
           if (crewControls[i]) crewControls[i].gamepad(pad);
-          const trigger = pad && pad.buttons && pad.buttons[7];
-          const meleeDown = !!trigger && (trigger.pressed || Number(trigger.value) > 0.55);
-          if (players[i] && meleeDown && !meleePadPrevious[i]) triggerAction(i, "melee");
-          meleePadPrevious[i] = meleeDown;
         }
       }
 
@@ -4455,6 +4451,7 @@
           const moveX = input.moveX;
           const direction = Math.sign(moveX);
           if (direction) { player.facing = direction; player.moves += dt; }
+          if (input.meleeEdge) triggerAction(player.index, "melee");
           if (input.fire) firePlayerWeapon(player, now);
           if (input.activate) triggerAction(player.index, "activate");
           if (input.floor) triggerAction(player.index, "floor");
@@ -4462,7 +4459,7 @@
           const dashing = now < player.dashUntil, previousX = player.worldX;
           // Run-up and stop (ring-feel.js, owner 04.12.2026 "что по движениям … PoP classic намного лучше"): the pilot
           // speeds up and slows down over a few frames and keeps its run in the air, so a running jump goes further.
-          const Feel = window.BCMRingFeel;
+          const Feel = window.BCMCrewCore && window.BCMCrewCore.motion;
           if (dashing) { player.worldX += player.facing * 12.5 * dt; player.vx = player.facing * 7.2; }
           else if (Feel) { player.vx = Feel.horizontal(player.vx, moveX, dt, player.grounded || !!player.hang); player.worldX += player.vx * dt; }
           else player.worldX += moveX * 7.2 * dt;
