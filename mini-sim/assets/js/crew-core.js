@@ -1011,10 +1011,23 @@
           KeyJ: "left", KeyL: "right", KeyT: "up", KeyG: "down", KeyP: "jump",
           KeyK: "fire", KeyO: "activate", KeyI: "floor", KeyU: "dash"
         };
+    const customKeys = opts.keyBindings && typeof opts.keyBindings === "object" ? opts.keyBindings : {};
+    Object.keys(customKeys).forEach((code) => { bindings[String(code)] = String(customKeys[code]); });
     const validActions = new Set(["left", "right", "up", "down", "jump", "fire", "dash", "activate", "floor"]);
     const extraActions = opts.extraActions && typeof opts.extraActions === "object" ? opts.extraActions : {};
     const touchBindings = { up: "up", down: "down", moveUp: "up", moveDown: "down" };
     const padBindings = new Map([[0, "jump"], [1, "dash"], [2, "activate"], [3, "fire"], [4, "floor"]]);
+    const customPad = opts.gamepadButtons && typeof opts.gamepadButtons === "object" ? opts.gamepadButtons : {};
+    Object.keys(customPad).forEach((index) => {
+      const buttonIndex = Math.floor(Number(index));
+      const action = String(customPad[index]);
+      if (Number.isFinite(buttonIndex) && buttonIndex >= 0) {
+        validActions.add(action);
+        padBindings.set(buttonIndex, action);
+      }
+    });
+    const axisDeadZone = Math.max(0, Math.min(0.8, Number(opts.axisDeadZone) || 0.22));
+    const axisExponent = Math.max(1, Math.min(3, Number(opts.axisExponent) || 1));
     const extraNames = Object.keys(extraActions);
 
     extraNames.forEach((name) => {
@@ -1069,8 +1082,15 @@
           const item = pad.buttons && pad.buttons[index];
           return !!item && (item.pressed || Number(item.value) > PAD_TRIGGER);
         };
-        const ax = Math.abs(axis(0)) < 0.22 ? 0 : clamp(axis(0));
-        const ay = Math.abs(axis(1)) < 0.22 ? 0 : clamp(axis(1));
+        const curve = (value) => {
+          const raw = clamp(value);
+          const magnitude = Math.abs(raw);
+          if (magnitude <= axisDeadZone) return 0;
+          const normalized = (magnitude - axisDeadZone) / (1 - axisDeadZone);
+          return Math.sign(raw) * Math.pow(normalized, axisExponent);
+        };
+        const ax = curve(axis(0));
+        const ay = curve(axis(1));
         if (button(14)) state.left = true;
         if (button(15)) state.right = true;
         if (button(12)) state.up = true;
@@ -1090,8 +1110,15 @@
       const held = (action) => all.some((source) => !!source[action]);
       const jump = held("jump");
       const result = {
+        left: held("left"),
+        right: held("right"),
+        up: held("up"),
+        down: held("down"),
         moveX: clamp((held("right") ? 1 : 0) - (held("left") ? 1 : 0) + (Number(states.gamepad.axisX) || 0)),
         moveY: clamp((held("down") ? 1 : 0) - (held("up") ? 1 : 0) + (Number(states.gamepad.axisY) || 0)),
+        stickX: clamp(Number(states.gamepad.axisX) || 0),
+        stickY: clamp(-(Number(states.gamepad.axisY) || 0)),
+        gamepad: Object.keys(states.gamepad).some((action) => action !== "axisX" && action !== "axisY" && !!states.gamepad[action]),
         jump,
         jumpEdge: !!edges.jump,
         fire: held("fire"),
