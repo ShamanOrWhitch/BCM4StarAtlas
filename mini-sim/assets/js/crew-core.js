@@ -1377,6 +1377,8 @@
       feel: window.BCMCrewCore.motion.state(),
       attack: null,
       hitbox: null,
+      downwardActive: false,
+      downwardReadyAt: 0,
       dodgeRemaining: 0,
       dodgeCooldown: 0,
       invulnerableRemaining: 0,
@@ -1527,6 +1529,12 @@
 
     if (intent.moveX) player.facing = Math.sign(intent.moveX);
     player.aimY = crewCombatClamp(intent.moveY, -1, 1);
+    if (!player.grounded && player.vy < -0.35 && player.aimY > 0.55 &&
+        !player.downwardActive && player.time >= player.downwardReadyAt) {
+      player.downwardActive = true;
+      player.downwardReadyAt = player.time + 0.9;
+      player.events.push({ type: "downward-start", cooldown: 0.9 });
+    }
     handleMeleeInput(player, intent);
     advanceAttack(player, delta);
     updateCrewMeleeHitbox(player, opts);
@@ -1791,6 +1799,18 @@
     return player;
   }
 
+  function crewCanHitTarget(player, targetId) {
+    if (!player || !player.attack) return false;
+    return player.attack.hitTargets.indexOf(String(targetId)) < 0;
+  }
+
+  function crewFinishDownward(player) {
+    if (!player) return false;
+    const wasActive = !!player.downwardActive;
+    player.downwardActive = false;
+    return wasActive;
+  }
+
   function crewReportMeleeHit(player, targetId) {
     if (!player || !player.attack || !player.hitbox) return false;
     const id = String(targetId);
@@ -1851,7 +1871,9 @@
     createCrewPlayer: createCrewPlayer,
     stepCrewPlayer: stepCrewPlayer,
     crewStepCombat: crewStepCombat,
+    crewCanHitTarget: crewCanHitTarget,
     crewReportMeleeHit: crewReportMeleeHit,
+    crewFinishDownward: crewFinishDownward,
     crewReportProjectileHit: crewReportProjectileHit,
     crewReceiveHit: crewReceiveHit,
     crewPlayerSnapshot: crewPlayerSnapshot,
