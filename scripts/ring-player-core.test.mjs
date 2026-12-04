@@ -259,3 +259,54 @@ test("Crew Core hitbox reports whether a target has already been struck in the c
   assert.equal(C.crewCanHitTarget(p, "target-1"), false);
   assert.equal(C.crewCanHitTarget(p, "target-2"), true);
 });
+
+
+test("Crew Core owns Ring beam profiles, cadence, finite magazines and reload timing", () => {
+  const C = loadCore();
+  const p = C.createCrewPlayer();
+  C.crewSetBeamWeapon(p, "pointer", 1);
+  const pointer = C.crewBeamWeaponProfile(p);
+  assert.equal(pointer.magazine, 10);
+  assert.equal(pointer.cooldown, 197);
+  assert.equal(pointer.damage, 2);
+
+  C.crewStepCombat(p, { fire: true }, DT);
+  assert.equal(C.crewBeamWeaponState(p).ammo, 9);
+  assert.equal(p.events.filter((event) => event.type === "beam-fired").length, 1);
+  const shot = p.events.find((event) => event.type === "beam-fired");
+  assert.equal(shot.weapon, "pointer");
+  assert.equal(shot.damage, pointer.damage);
+  assert.equal(shot.range, 17);
+
+  frames(C, p, 20, { fire: true });
+  assert.equal(C.crewBeamWeaponState(p).ammo, 8, "held fire must obey Core cadence");
+  assert.ok(C.crewBeamWeaponState(p).shots >= 2);
+
+  C.crewSetBeamWeapon(p, "pulse", 3);
+  const pulse = C.crewBeamWeaponProfile(p);
+  assert.equal(pulse.damage, 5);
+  assert.equal(pulse.range, 18);
+  assert.equal(C.crewBeamWeaponState(p).ammo, 10);
+
+  C.crewSetBeamWeapon(p, "spectrum", 5);
+  const spectrum = C.crewBeamWeaponProfile(p);
+  assert.equal(spectrum.damage, 5);
+  assert.equal(spectrum.colorMode, "spectrum");
+  assert.equal(spectrum.range, 19);
+});
+
+test("Crew Core starts automatic beam reload on an empty magazine and completes it", () => {
+  const C = loadCore();
+  const p = C.createCrewPlayer();
+  C.crewSetBeamWeapon(p, "pulse", 1);
+  const state = C.crewBeamWeaponState(p);
+  state.ammo = 0;
+  state.reserve = 20;
+  C.crewStepCombat(p, { fire: true }, DT);
+  assert.ok(state.reloadUntil > p.time);
+  assert.ok(p.events.some((event) => event.type === "beam-reload-start"));
+  frames(C, p, 90, {});
+  assert.equal(state.reloadUntil, 0);
+  assert.equal(state.ammo, 10);
+  assert.equal(state.reserve, 10);
+});
