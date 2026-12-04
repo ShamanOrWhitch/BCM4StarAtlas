@@ -2771,7 +2771,6 @@
       const ammoEl = root2d.querySelector("[data-ring-ammo]");
 
       function updateWeaponAmmoHud(now) {
-        if (!ammoEl) return;
         const time = Number.isFinite(now) ? now : performance.now();
         const en = window.BCMDialogue?.language === "en";
         const labels = players.map((player) => {
@@ -2787,7 +2786,7 @@
           }
           return prefix + " " + (en ? "AMMO " : "") + player.weaponAmmo + "/" + WEAPON_MAGAZINE;
         }).filter(Boolean);
-        ammoEl.textContent = labels.length ? labels.join(" · ") : (en ? "AMMO " : "БОЕЗАПАС ") + WEAPON_MAGAZINE + "/" + WEAPON_MAGAZINE;
+        if (ammoEl) ammoEl.textContent = labels.length ? labels.join(" · ") : (en ? "AMMO " : "БОЕЗАПАС ") + WEAPON_MAGAZINE + "/" + WEAPON_MAGAZINE;
       }
 
       function updateHud(message) {
@@ -3460,6 +3459,7 @@
           player.vy = 0;
           player.grounded = true;
           player.supportPlatform = null;
+          player.slamActive = false;
           player.invulnerableUntil = now + 1500;
           updateHud(player.name + " · ВОЗВРАТ НА КОНТРОЛЬНУЮ ТОЧКУ");
         } else {
