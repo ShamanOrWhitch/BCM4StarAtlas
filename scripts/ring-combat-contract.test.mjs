@@ -44,6 +44,7 @@ test("Ring beam rendering consumes Crew Core shot events and does not own cadenc
   assert.match(core, /const CREW_BEAM_WEAPONS =/);
   assert.match(core, /function crewFireBeamWeapon\(/);
   assert.match(core, /function crewStartBeamReload\(/);
+  assert.match(core, /function crewCanHitTarget\(/);
   assert.match(source, /data-ring-ammo/);
 });
 
@@ -71,12 +72,16 @@ test("Ring beam rendering keeps the shared Crew hand and race-scaled visual sock
   assert.match(beam, /shot\.colorMode === "spectrum"/);
 });
 
-test("Ring downward strike starts only while airborne and descending, then resolves on landing", () => {
-  assert.match(functionSource("updatePlayers"), /input\.moveY > 0\.55/);
-  assert.match(functionSource("updatePlayers"), /player\.vy < -0\.35/);
-  assert.match(functionSource("updatePlayers"), /performDownwardSlam\(player, landing, now\)/);
+test("Crew Core starts the downward attack; Ring resolves it only at level landing", () => {
+  const core = readFileSync(new URL("../mini-sim/assets/js/crew-core.js", import.meta.url), "utf8");
+  assert.match(core, /if \(!player\.grounded && player\.vy < -0\.35 && player\.aimY > 0\.55/);
+  assert.match(core, /player\.downwardReadyAt = player\.time \+ 0\.9/);
+  assert.match(source, /event\.type === "downward-start"/);
+  assert.match(source, /crewFinishDownward\(player\.combat\)/);
+  assert.match(source, /performDownwardSlam\(player, landing, now\)/);
   assert.match(functionSource("performDownwardSlam"), /damageCellMob/);
   assert.match(functionSource("performDownwardSlam"), /damageBoss/);
+  assert.doesNotMatch(source, /slamReadyAt|slamActive/);
 });
 
 test("Ring uses Crew Core's existing input contract and leaves shared movement files out of the combat module", () => {
