@@ -1809,17 +1809,18 @@
         p.jumpStarted = true;
         p.fallStartY = null;
         p.maxFallSpeed = 0;
-        if (motionState) { motionState.rising = true; motionState.cut = false; }
         return true;
       }
 
-      // The extra powered jump remains a Tower level ability. The first jump,
-      // coyote window, jump buffer, variable-height arc and fall cap are Crew Core.
-      if (p.jumps === 1) {
+      // Crew Core owns the air-jump count and transition. Tower supplies only
+      // its powered launch impulse and visual effect.
+      const nextJump = window.BCMCrewCore?.motion?.airJump
+        ? window.BCMCrewCore.motion.airJump(motionState, p.jumps, 2)
+        : 0;
+      if (nextJump) {
         triggerDoubleJump(p);
-        p.jumps = 2;
+        p.jumps = nextJump;
         p.jumpStarted = false;
-        if (motionState) { motionState.rising = true; motionState.cut = false; motionState.buffered = 0; }
         return true;
       }
       return false;
@@ -2184,8 +2185,7 @@
           p.liftRide = null;
         }
         if (motion && p.parkour) {
-          p.parkour.rising = false;
-          p.parkour.cut = false;
+          motion.land(p.parkour);
           if (motion.jumpNow(p.parkour, false, true, 0, { coyote: 0.1, buffer: 0.13 })) doJump(index, true);
         }
       } else {
