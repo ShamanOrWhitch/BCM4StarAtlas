@@ -775,19 +775,21 @@
 
     const players = [
       {
-        y: 0, vy: 0, angle: 0, radial: 0, jumps: 0, grounded: false,
+        y: 0, vy: 0, angle: 0, radial: 0, grounded: false,
         parkour: window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : null,
         turnVelocity: 0, lastInput: null,
         currentCell: null, liftRide: null, hazard: 0, slide: 0, finished: false,
-        doorCooldown: 0, collected: 0, jumpStarted: false, fallStartY: null,
+        doorCooldown: 0, collected: 0, fallStartY: null,
         maxFallSpeed: 0, birdHitCooldown: 0, visualFacing: 1, visualAngle: 0,
         shieldDownUntil: 0, shieldBlinkUntil: 0, knockUntil: 0, lavaGrace: 0,
         jetCharges: 0, springCharges: 0, jetFxUntil: 0, jetFxPower: 1
       },
       {
-        y: 0, vy: 0, angle: 0, radial: 0, jumps: 0, grounded: false,
+        y: 0, vy: 0, angle: 0, radial: 0, grounded: false,
+        parkour: window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : null,
+        turnVelocity: 0, lastInput: null,
         currentCell: null, liftRide: null, hazard: 0, slide: 0, finished: false,
-        doorCooldown: 0, collected: 0, jumpStarted: false, fallStartY: null,
+        doorCooldown: 0, collected: 0, fallStartY: null,
         maxFallSpeed: 0, birdHitCooldown: 0, visualFacing: 1, visualAngle: 0,
         shieldDownUntil: 0, shieldBlinkUntil: 0, knockUntil: 0, lavaGrace: 0,
         jetCharges: 0, springCharges: 0, jetFxUntil: 0, jetFxPower: 1
@@ -1392,8 +1394,7 @@
           p.grounded = false;
           p.liftRide = null;
           p.currentCell = null;
-          p.jumps = 1;
-          p.jumpStarted = false;
+
           p.fallStartY = p.y;
           p.y -= 0.9;
           p.vy = -5.2;
@@ -1691,7 +1692,7 @@
       p.lastInput = null;
       p.angle = topSector * sectorWidth() + angleOffset;
       p.radial = playerWallRadius;
-      p.jumps = 0;
+
       p.grounded = true;
       p.currentCell = cell || null;
       p.liftRide = null;
@@ -1699,7 +1700,7 @@
       p.slide = 0;
       p.finished = false;
       p.doorCooldown = 0;
-      p.jumpStarted = false;
+
       p.fallStartY = null;
       p.maxFallSpeed = 0;
       p.birdHitCooldown = 0;
@@ -1805,8 +1806,7 @@
         p.vy = launch * (springBoosted ? 1.27 : 1);
         if (springBoosted) status.textContent = "SPRING BOOST · УСИЛЕННЫЙ ПРЫЖОК";
         p.grounded = false;
-        p.jumps = 1;
-        p.jumpStarted = true;
+
         p.fallStartY = null;
         p.maxFallSpeed = 0;
         return true;
@@ -1815,12 +1815,11 @@
       // Crew Core owns the air-jump count and transition. Tower supplies only
       // its powered launch impulse and visual effect.
       const nextJump = window.BCMCrewCore?.motion?.airJump
-        ? window.BCMCrewCore.motion.airJump(motionState, p.jumps, 2)
+        ? window.BCMCrewCore.motion.airJump(motionState, 2)
         : 0;
       if (nextJump) {
         triggerDoubleJump(p);
-        p.jumps = nextJump;
-        p.jumpStarted = false;
+
         return true;
       }
       return false;
@@ -2020,8 +2019,7 @@
         p.grounded = true;
         p.parkour = window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : p.parkour;
         p.turnVelocity = 0;
-        p.jumps = 0;
-        p.jumpStarted = false;
+
         p.fallStartY = null;
         p.currentCell = destination;
         p.radial = playerWallRadius;
@@ -2133,7 +2131,7 @@
         p.y = landing.y + 0.72;
         p.vy = 0;
         p.grounded = true;
-        p.jumps = 0;
+
         p.currentCell = landing.cell;
         // Keep the player's own angular position. Landing no longer snaps the
         // character to the visual center of the platform.
@@ -2159,8 +2157,6 @@
             return;
           }
         }
-
-        p.jumpStarted = false;
 
         if (landing.cell.object === "dangerbox") {
           resetAfterHazard(index, "DANGERBOX: ВОЗВРАТ В НАЧАЛО");
@@ -2191,8 +2187,7 @@
         }
       } else {
         if (wasGrounded) {
-          p.jumps = 1;
-          p.jumpStarted = false;
+
           p.fallStartY = p.y;
           p.maxFallSpeed = 0;
         }
