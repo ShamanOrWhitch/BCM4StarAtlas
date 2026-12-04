@@ -1309,8 +1309,9 @@
     landingRecovery: 0.075,
     dodgeSpeed: 11.5,
     dodgeDuration: 0.22,
-    dodgeCooldown: 0.62,
-    dodgeInvulnerability: 0.16,
+    dodgeCooldown: 0.85,
+    dodgeInvulnerability: 0.21,
+    hitInvulnerability: 1.0,
     hitstop: 0.055,
     hitstun: 0.16
   });
@@ -1651,6 +1652,22 @@
     if (intent.fire) crewFireBeamWeapon(player, intent);
 
     if (intent.moveX) player.facing = Math.sign(intent.moveX);
+    if (intent.dodgeEdge && player.dodgeCooldown <= 0 && player.hitstunRemaining <= 0) {
+      const canCancel = !player.attack || player.attack.elapsed >= player.attack.spec.startup + player.attack.spec.active * 0.65;
+      if (canCancel) {
+        player.attack = null;
+        player.dodgeRemaining = MOVE.dodgeDuration;
+        player.dodgeCooldown = MOVE.dodgeCooldown;
+        player.invulnerableRemaining = Math.max(player.invulnerableRemaining, MOVE.dodgeInvulnerability);
+        player.vx = player.facing * MOVE.dodgeSpeed;
+        player.events.push({ type: "dodge-start", duration: MOVE.dodgeDuration, invulnerable: MOVE.dodgeInvulnerability });
+      }
+    }
+    if (player.dodgeRemaining > 0) {
+      player.vx = player.facing * MOVE.dodgeSpeed;
+    } else if (player.hitstunRemaining > 0) {
+      player.vx = approach(player.vx, 0, 12 * delta);
+    }
     player.aimY = crewCombatClamp(intent.moveY, -1, 1);
     if (!player.grounded && player.vy < -0.35 && player.aimY > 0.55 &&
         !player.downwardActive && player.time >= player.downwardReadyAt) {
@@ -1958,14 +1975,39 @@
     return projectile.damage;
   }
 
-  function crewReceiveHit(player, knockbackX, knockbackY) {
+  function crewReceiveHit(player, knockbackX, knockbackY, invulnerabilitySeconds) {
+    if (!player || player.invulnerableRemaining > 0) return false;
     player.hitstunRemaining = MOVE.hitstun;
+    player.invulnerableRemaining = Math.max(
+      player.invulnerableRemaining,
+      Number(invulnerabilitySeconds) > 0 ? Number(invulnerabilitySeconds) : MOVE.hitInvulnerability
+    );
     player.vx = Number(knockbackX) || 0;
     player.vy = Number(knockbackY) || 0;
     player.grounded = false;
     player.attack = null;
-    player.events.push({ type: "player-hit" });
-    return player;
+    player.dodgeRemaining = 0;
+    player.events.push({ type: "player-hit", invulnerable: player.invulnerableRemaining });
+    return true;
+  }
+
+  function crewRespawnPlayer(player, x, y, invulnerabilitySeconds) {
+    if (!player) return false;
+    player.x = Number(x) || 0;
+    player.y = Number(y) || 0;
+    player.vx = 0;
+    player.vy = 0;
+    player.grounded = true;
+    player.attack = null;
+    player.hitbox = null;
+    player.dodgeRemaining = 0;
+    player.dodgeCooldown = 0;
+    player.hitstunRemaining = 0;
+    player.hitstopRemaining = 0;
+    player.invulnerableRemaining = Math.max(0, Number(invulnerabilitySeconds) || 0);
+    if (window.BCMCrewCore?.motion?.land) window.BCMCrewCore.motion.land(player.feel);
+    player.events = [{ type: "player-respawn" }];
+    return true;
   }
 
   function crewPlayerSnapshot(player) {
@@ -2007,6 +2049,7 @@
     crewFinishDownward: crewFinishDownward,
     crewReportProjectileHit: crewReportProjectileHit,
     crewReceiveHit: crewReceiveHit,
+    crewRespawnPlayer: crewRespawnPlayer,
     crewPlayerSnapshot: crewPlayerSnapshot,
     crewWeaponProfile: crewWeaponProfile,
     crewWeaponState: crewWeaponState,
