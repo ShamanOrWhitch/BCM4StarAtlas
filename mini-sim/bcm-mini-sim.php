@@ -860,7 +860,7 @@ function bcm_mini_sim_enqueue_assets()
     wp_enqueue_script('bcm-warp-bridge', BCM_MINI_SIM_URL . 'assets/js/warp-bridge.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-asteroid-maze-location', BCM_MINI_SIM_URL . 'assets/js/asteroid-maze-location.js', array('bcm-mini-sim', 'bcm-crew-core', 'bcm-hull-dive', 'bcm-warp-bridge'), BCM_MINI_SIM_VERSION, true);
     // Ring boss forms: own move, tell and open window per form (owner 22.11.2026); read by ring-platformer.js.
-    wp_enqueue_script('bcm-ring-boss-moves', BCM_MINI_SIM_URL . 'assets/js/ring-boss-moves.js', array(), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-ring-boss-moves', BCM_MINI_SIM_URL . 'assets/js/ring-boss-moves.js', array(), BCM_MINI_SIM_VERSION . '-ring-patterns-1', true);
     // Runner chase rules (owner 23.11.2026 "Погоня Гонщика"); read by ring-platformer.js.
     wp_enqueue_script('bcm-ring-runner-chase', BCM_MINI_SIM_URL . 'assets/js/ring-runner-chase.js', array(), BCM_MINI_SIM_VERSION, true);
     // Ship core: one flight model for every ship (owner 26.11.2026, IDEA-031).
