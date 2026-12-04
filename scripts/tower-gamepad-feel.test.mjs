@@ -15,7 +15,7 @@ test("Tower takes keyboard, gamepad, touch, and analog input from Crew Core", ()
   assert.match(tower, /axisExponent: 2/);
   assert.match(tower, /controls\[i\]\.gamepad\(assignedPads\[i\] \|\| null\)/);
   assert.match(tower, /controls\[mousePlayer\]\?\.analog/);
-  assert.match(tower, /controls\[index\]\.intent\(\)/);
+  assert.match(tower, /adapter\.intent\(\)/);
   assert.doesNotMatch(tower, /const keyMap\s*=/, "Tower must not own a duplicate keyboard map");
   assert.doesNotMatch(tower, /controls\[i\]\.left\s*=/, "Tower must not remap gamepad directions");
 });
@@ -29,7 +29,7 @@ test("Tower jump, fall and turning call the shared Crew Core parkour model", () 
 });
 
 test("Tower keeps level-only geometry and powered double-jump settings, with a new cache version", () => {
-  assert.match(tower, /function findLanding\(p\)/);
+  assert.match(tower, /function findLanding\(player\)/);
   assert.match(tower, /function triggerDoubleJump\(player\)/);
   assert.match(tower, /springCharges/);
   assert.match(towerPhp, /define\('BCM_TOWER_VERSION', '0\.2\.93'\)/);
