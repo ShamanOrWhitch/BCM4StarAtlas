@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import vm from "node:vm";
+import "./ring-player-core.test.mjs";
 
 const path = new URL("../mini-sim/assets/js/ring-feel.js", import.meta.url);
 const load = () => {
