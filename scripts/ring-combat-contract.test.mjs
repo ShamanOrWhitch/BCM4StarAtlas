@@ -113,3 +113,11 @@ test("Ring passes combat state into the shared Crew rig instead of drawing its o
   assert.match(source, /combatState: player\\.combat \\? player\\.combat\\.state : "idle"/);
   assert.doesNotMatch(source, /player\\.feel/);
 });
+
+
+test("Ring delegates health, damage and healing to Crew Core", () => {
+  assert.doesNotMatch(source, /player\\.hp|player\\.maxHp/);
+  assert.match(source, /crewTakeDamage\\(combat, 1, knockback, 2\\.2, 1\\.0\\)/);
+  assert.match(source, /crewRestoreHealth\\(player\\.combat, 1\\)/);
+  assert.match(source, /crewRespawnPlayer\\(combat, player\\.worldX, 0, 1\\.5\\)/);
+});
