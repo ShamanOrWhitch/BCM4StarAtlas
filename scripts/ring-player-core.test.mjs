@@ -18,6 +18,9 @@ const floor = { floorY: 0 };
 const frames = (core, player, count, input) => {
   for (let i = 0; i < count; i += 1) core.stepCrewPlayer(player, typeof input === "function" ? input(i) : (input || {}), DT, floor);
 };
+const combatFrames = (core, player, count, input) => {
+  for (let i = 0; i < count; i += 1) core.crewStepCombat(player, typeof input === "function" ? input(i) : (input || {}), DT);
+};
 
 test("player acceleration and braking are measured and not instantaneous", () => {
   const C = loadCore();
@@ -140,7 +143,9 @@ test("dodge has a bounded evade window and player hits create hitstun/knockback"
   assert.equal(p.state, "dodge");
   assert.ok(p.invulnerableRemaining > 0);
   assert.ok(p.dodgeCooldown > 0);
-  C.crewReceiveHit(p, -4.5, 2.2);
+  assert.equal(C.crewReceiveHit(p, -4.5, 2.2), false, "dodge invulnerability must reject a hit");
+  p.invulnerableRemaining = 0;
+  assert.equal(C.crewReceiveHit(p, -4.5, 2.2), true);
   assert.ok(p.hitstunRemaining > 0);
   assert.equal(p.vx, -4.5);
   assert.equal(p.grounded, false);
@@ -244,7 +249,7 @@ test("Crew Core downward strike trigger is edge-safe and has a shared cooldown",
   assert.equal(p.events.filter((event) => event.type === "downward-start").length, 0);
   assert.equal(C.crewFinishDownward(p), true);
   assert.equal(p.downwardActive, false);
-  p.time = p.downwardReadyAt - 0.01;
+  p.time = p.downwardReadyAt - 3 * DT;
   C.crewStepCombat(p, { moveY: 1 }, DT);
   assert.equal(p.downwardActive, false, "cooldown must block repeated downward activation");
   p.time = p.downwardReadyAt + 0.01;
@@ -282,7 +287,7 @@ test("Crew Core owns Ring beam profiles, cadence, finite magazines and reload ti
   assert.equal(shot.damage, pointer.damage);
   assert.equal(shot.range, 17);
 
-  frames(C, p, 20, { fire: true });
+  combatFrames(C, p, 20, { fire: true });
   assert.equal(C.crewBeamWeaponState(p).ammo, 8, "held fire must obey Core cadence");
   assert.ok(C.crewBeamWeaponState(p).shots >= 2);
 
@@ -309,7 +314,7 @@ test("Crew Core starts automatic beam reload on an empty magazine and completes 
   C.crewStepCombat(p, { fire: true }, DT);
   assert.ok(state.reloadUntil > p.time);
   assert.ok(p.events.some((event) => event.type === "beam-reload-start"));
-  frames(C, p, 90, {});
+  combatFrames(C, p, 90, {});
   assert.equal(state.reloadUntil, 0);
   assert.equal(state.ammo, 10);
   assert.equal(state.reserve, 10);
@@ -328,7 +333,7 @@ test("Crew Core beam profiles own tier damage, cadence and spectrum cycling", ()
   assert.equal(shot.weapon, "pointer");
   assert.equal(shot.damage, 2);
   assert.equal(C.crewBeamWeaponState(p).ammo, 9);
-  frames(C, p, 20, { fire: true });
+  combatFrames(C, p, 20, { fire: true });
   assert.equal(C.crewBeamWeaponState(p).ammo, 8, "the beam cooldown belongs to the shared player clock");
 
   C.crewSetBeamWeapon(p, "pulse", 3);
@@ -350,7 +355,7 @@ test("Crew Core owns beam magazine exhaustion, timed reload and manual reload ed
   C.crewStepCombat(p, { fire: true }, DT);
   assert.ok(state.reloadUntil > p.time);
   assert.ok(p.events.some((event) => event.type === "beam-reload-start"));
-  frames(C, p, 90, {});
+  combatFrames(C, p, 90, {});
   assert.equal(state.reloadUntil, 0);
   assert.equal(state.ammo, 10);
   assert.equal(state.reserve, 10);
