@@ -1,4 +1,4 @@
-# BCM Mini-Sim 0.14.0
+# BCM Mini-Sim 0.16.97
 
 > **Новый сеанс / краткая передача:** [HANDOFF.md](HANDOFF.md). Сверяйся с ним вместе с AGENTS, PROJECT_STATE и DECISIONS перед продолжением работы.
 
@@ -7,15 +7,15 @@
 > Первым делом сверить коммиты и журнал решений. Старые bug reports не должны автоматически превращаться в новые задачи, если исправление уже есть в коде.
 
 
-## Current main release — Mini-Sim 0.14.0 (14 November 2026)
+## Current main version — Mini-Sim 0.16.97 (5 December 2026)
 
-- User-played baseline: Mini-Sim 0.12.13. This release advances to 0.14.0; Tower remains 0.2.79.
-- Warp opens with a stronger early speed ramp (1× to 12×), a more perceptible controlled corridor roll, and 24 obstacle layers instead of 22. Obstacle collision/course timing remains on the same forward clock.
-- Warp visual Class II reverses the corridor travel animation (geometry roll and surface shimmer as well as the colour pulse); the mini-game's course and collisions remain deterministic and forward-progressing.
-- Successful Warp now enters the selected destination automatically after a brief arrival status. The old Continue button is removed; Cancel remains available during the short handoff, and failures still offer Retry/Cancel.
-- Ship mode/system panels are collapsed by default to clear the flight view. A small gear button reopens the existing panel when needed.
-- Existing asteroid model packs uploaded to the repository are not yet wired into the live asteroid-sector scene. Blender GUI/export and live-site testing are not claimed. Audio sources and assets are unchanged.
-- Verification is through repository source tests and local standalone browser QA only; no production WordPress page is accessed by this release.
+- This is the current development version on `main`, not a claim of a completed production release. Tower remains 0.2.94.
+- Crew Core now resets the shared air-jump budget on landing; Ring reads its displayed HP from the shared Crew Core combat state instead of duplicate local HP fields.
+- Ring's current player-mechanics work remains an interim prototype under #229. Player gameplay has not been accepted by a manual keyboard/gamepad/touch playtest.
+- New owner proposals are recorded as IDEA-058…061 and HARD-009…011: larger explorable planets and controllable landing, per-planet climate/day-night/night horror, connected city/track roads and junction physics, dynamic world events, and Identity Director adaptive horror SFX.
+- Orbis weapon spells remain an open implementation task under [#226](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/226). No new spell implementation is claimed by this version note.
+- Latest completed Mini-Sim regression before the documentation/version commits: 594/594 PASS at SHA `1a0dc12a4f43a8265cb266cccb0d9421f2d9563b`; Tower source-contract PASS. The new package and browser workflows for the current documentation/version commits are separate and must be checked independently.
+- No live WordPress deployment or live-site cache/version verification is claimed. Updating GitHub `main` does not itself install the plugin on walkingyog.com. Audio remains frozen; no sound/music assets or playback were changed.
 
 ---
 
