@@ -99,25 +99,26 @@ test("Ring uses Crew Core's existing input contract and leaves shared movement f
 
 test("Ring delegates dodge, player damage, invulnerability and respawn to Crew Core", () => {
   const core = readFileSync(new URL("../mini-sim/assets/js/crew-core.js", import.meta.url), "utf8");
-  assert.match(source, /dodgeEdge: playerInput\\.dash/);
-  assert.match(source, /player\\.combat\\.dodgeRemaining/);
-  assert.match(source, /crewReceiveHit\\(combat, knockback, 2\\.2, 1\\.0\\)/);
-  assert.match(source, /crewRespawnPlayer\\(combat, player\\.worldX, 0, 1\\.5\\)/);
-  assert.match(source, /player\\.combat\\.invulnerableRemaining > 0/);
+  assert.match(source, /dodgeEdge: playerInput\.dash/);
+  assert.match(source, /player\.combat\.dodgeRemaining/);
+  assert.match(functionSource("damagePlayer"), /crewTakeDamage\(combat, 1, knockback, 2\.2, 1\.0\)/);
+  assert.match(functionSource("damagePlayer"), /crewRespawnPlayer\(combat, player\.worldX, 0, 1\.5\)/);
+  assert.match(source, /player\.combat\.invulnerableRemaining > 0/);
   assert.doesNotMatch(source, /dashReadyAt|dashUntil|invulnerableUntil/);
   assert.match(core, /function crewRespawnPlayer/);
-  assert.match(core, /hitInvulnerability: 1\\.0/);
+  assert.match(core, /hitInvulnerability: 1\.0/);
 });
 
-test("Ring passes combat state into the shared Crew rig instead of drawing its own strike poses", () => {
-  assert.match(source, /combatState: player\\.combat \\? player\\.combat\\.state : "idle"/);
-  assert.doesNotMatch(source, /player\\.feel/);
+test("Ring passes Crew combat state into the shared pose system", () => {
+  assert.match(functionSource("updatePlayerSprite"), /combatState: player\.combat \? player\.combat\.state : "idle"/);
+  assert.match(functionSource("updatePlayerSprite"), /combatKind: player\.combat && player\.combat\.attack/);
+  assert.doesNotMatch(source, /player\.feel/);
 });
-
 
 test("Ring delegates health, damage and healing to Crew Core", () => {
-  assert.doesNotMatch(source, /player\\.hp|player\\.maxHp/);
-  assert.match(source, /crewTakeDamage\\(combat, 1, knockback, 2\\.2, 1\\.0\\)/);
-  assert.match(source, /crewRestoreHealth\\(player\\.combat, 1\\)/);
-  assert.match(source, /crewRespawnPlayer\\(combat, player\\.worldX, 0, 1\\.5\\)/);
+  assert.doesNotMatch(source, /player\.hp|player\.maxHp/);
+  assert.match(functionSource("damagePlayer"), /crewTakeDamage\(combat, 1, knockback, 2\.2, 1\.0\)/);
+  assert.match(functionSource("damagePlayer"), /crewRespawnPlayer\(combat, player\.worldX, 0, 1\.5\)/);
+  assert.match(functionSource("collectAt"), /crewRestoreHealth\(player\.combat, 1\)/);
+  assert.match(functionSource("updateHud"), /p1\.combat\.hp/);
 });
