@@ -4,7 +4,7 @@
 - **TESTED-CODE:** Mini-Sim regression `594/594 PASS` at SHA `1a0dc12a4f43a8265cb266cccb0d9421f2d9563b` (run [47557731524](https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/47557731524)); Tower source-contract PASS (run [47557731645](https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/47557731645)).
 - **Not verified:** automatic standalone browser workflow for that SHA ended FAIL; no Ring manual keyboard/gamepad/touch acceptance, no live WordPress deployment and no site cache/version verification.
 - **Version:** main PHP plugin header, version constant and SPACE LABYRINTH title now read `0.16.97`; this is the development version on GitHub main, not a completed package deployment. Open Orbis lock [#226](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/226) continues to own the Orbis spell implementation and shared workflow integration for this development version; spell implementation remains open.
-- **Owner follow-up 5 December 2026:** new planet landing/scale, climate/day-night/horror, Identity Director, connected city/track road network, junction collision quality and world events are recorded in IDEA-058…061 and HARD-009…011. These are proposals, not implemented features.
+- **Owner follow-up 5 December 2026:** new planet landing/scale, climate/day-night/horror, Identity Director, connected city/track road network, junction collision quality and world events are recorded in IDEA-058…063 and HARD-009…013, including cross-form Crew/ship weapons and Phatoli Rainbow attention-triggered camouflage. These are proposals, not implemented features.
 
 ---
 
