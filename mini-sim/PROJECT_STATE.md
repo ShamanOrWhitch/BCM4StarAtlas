@@ -1,3 +1,13 @@
+## Patch note — Mini-Sim 0.16.96 main: Crew landing budget and Ring health HUD (5 December 2026)
+
+- Main commits: `9d9a309` — shared Crew motion landing resets the air-jump budget; `554e9cd` — Ring reads HUD health from Crew Core and removes duplicate local HP fields; subsequent commits update regression contracts.
+- **TESTED-CODE:** Mini-Sim regression `594/594 PASS` at SHA `1a0dc12a4f43a8265cb266cccb0d9421f2d9563b` (run [47557731524](https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/47557731524)); Tower source-contract PASS (run [47557731645](https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/47557731645)).
+- **Not verified:** automatic standalone browser workflow for that SHA ended FAIL; no Ring manual keyboard/gamepad/touch acceptance, no live WordPress deployment and no site cache/version verification.
+- **Version boundary:** global plugin header remains `0.16.96`. Open Orbis lock [#226](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/226) already owns the planned `0.16.97` release and shared version/journal integration; do not claim a `0.16.97` release until that release scope is reconciled and version header/package is actually updated.
+- **Owner follow-up 5 December 2026:** new planet landing/scale, climate/day-night/horror, Identity Director, connected city/track road network, junction collision quality and world events are recorded in IDEA-058…061 and HARD-009…011. These are proposals, not implemented features.
+
+---
+
 ## Patch — Mini-Sim 0.16.96: Ring boss phase catalog (4 December 2026)
 
 - **WORK LOCK:** [#227](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/227), base `e5ee89d855b692f2edb34233c447ef2d859fcfb8`.
