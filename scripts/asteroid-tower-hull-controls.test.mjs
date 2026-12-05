@@ -89,7 +89,7 @@ test("Tower seed generation is gentler; keyboard/touch slow down without slowing
   assert.match(tower, /playerJetEffects\[index\]/);
   assert.match(tower, /controls\[i\]\.gamepad\(assignedPads\[i\] \|\| null\)/);
   assert.match(tower, /controls\[mousePlayer\]\?\.analog/);
-  assert.match(tower, /motion\.horizontal\(p\.turnVelocity/);
+  assert.match(tower, /motion\.horizontal\(p\.parkour\.horizontalVelocity/);
   assert.match(tower, /motion\.fall\(p\.parkour/);
   assert.match(tower, /\/ 11, -1, 1\)/);
 });
