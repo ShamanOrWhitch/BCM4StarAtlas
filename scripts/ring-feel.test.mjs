@@ -88,7 +88,7 @@ test("Ring and Tower source their player motion from Crew Core", () => {
   assert.match(ring, /Feel\.jumpNow\(/);
   assert.match(ring, /Feel\.fall\(/);
   assert.match(tower, /window\.BCMCrewCore\?\.createCrewControls/);
-  assert.match(tower, /motion\.horizontal\(p\.turnVelocity/);
+  assert.match(tower, /motion\.horizontal\(p\.parkour\.horizontalVelocity/);
   assert.match(tower, /motion\.jumpNow\(p\.parkour/);
   assert.match(tower, /motion\.fall\(p\.parkour/);
 });
