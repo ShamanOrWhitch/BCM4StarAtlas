@@ -86,7 +86,7 @@ test("levels only pass direction and dt; crew-rig loads before crew-core everywh
   const warp = (await read("mini-sim/assets/js/deep-space-warp.js")) + "\n" + (await read("mini-sim/assets/js/ring-platformer.js"));
   assert.match(warp, /function updatePlayerSprite\(player, dt\)/);
   // 24.11.2026: the Ring draws through crew-core.applyCrewFigure (body + stepping shins).
-  assert.match(warp, /applyCrewFigure\(THREE, player\.sprite, player\.legs, \{[\s\S]{0,400}\}, dt, \{/);
+  assert.match(warp, /applyCrewFigure\(THREE, player\.sprite, player\.legs, \{[\s\S]{0,900}combatState: player\.combat \? player\.combat\.state : "idle"[\s\S]{0,500}\}, dt, \{/);
   const hull = await read("mini-sim/assets/js/hull-dive.js");
   assert.match(hull, /applyPlatformSprite\(player\.sprite, \{[\s\S]{0,400}\}, dt\)/);
   const core = await read("mini-sim/assets/js/crew-core.js");
