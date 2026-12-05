@@ -71,9 +71,9 @@ test("the Ring builds purple cells as flight panels and drops a pilot into their
   const ring = read("mini-sim/assets/js/ring-platformer.js");
   assert.match(ring, /BCMRingPanels\.buildFlightPanel\(/, "the Ring never builds a flight panel");
   assert.match(ring, /flightPanel && player\.worldX > path\.flight\.pitMinX && player\.worldX < path\.flight\.pitMaxX/, "the pit of a flight panel still has a floor");
-  assert.match(ring, /input\.jump && lowGravity && player\.jetFuel > 0/, "the jet does not thrust while the jump is held");
-  assert.match(ring, /player\.jetFuel = Math\.max\(0, player\.jetFuel - burn \* dt\)/, "the jet does not burn fuel per second");
-  assert.doesNotMatch(ring, /input\.jumpEdge && lowGravity && player\.jetFuel >= 12/, "the jet is still a fixed hop per press");
+  assert.match(ring, /playerInput\.jump && lowGravity && player\.jetFuel > 0/, "the jet does not thrust while the jump is held");
+  assert.match(ring, /player\.jetFuel = Math\.max\(0, player\.jetFuel - burn \* motionDt\)/, "the jet does not burn fuel per second");
+  assert.doesNotMatch(ring, /playerInput\.jumpEdge && lowGravity && player\.jetFuel >= 12/, "the jet is still a fixed hop per press");
   assert.match(ring, /function comicPop\(/, "no comic sound words on the way");
   assert.match(ring, /flightGapAt\(/, "the gates are not drawn or do not hurt");
   assert.match(ring, /ring-flight-gate/, "the gates are not drawn");
