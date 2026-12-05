@@ -2755,7 +2755,6 @@
           facing: 1, lastActionAt: 0,
           combat: window.BCMCrewCore?.createCrewPlayer ? window.BCMCrewCore.createCrewPlayer({ x: spawn.x, y: spawn.y }) : null,
 
-          hp: 5, maxHp: 5,
           jetFuel: 100, breathReserve: 100, jetFlameRemaining: 0, jetFlamePhase: 0,
           checkpointX: Number(spawn.x) || -45,
           image: crewImages[index] || null, tint: playerColors[index], moves: 0,
@@ -2815,8 +2814,10 @@
           const flightLabel = p1.bossFlight || astralNode && (astralNode.astralMode === "drift" || astralNode.astralMode === "flux")
             ? " · JET " + Math.ceil(p1.jetFuel) + " · O₂ " + Math.ceil(p1.breathReserve)
             : "";
-          floorEl.textContent = "ЗОНА " + zone + "/3 · P1 HP " + p1.hp +
-            (p2 ? " · P2 HP " + p2.hp : "") + (splitActive ? " · SPLIT" : " · SHARED") +
+          const p1Hp = p1.combat ? p1.combat.hp : 0;
+          const p2Hp = p2 && p2.combat ? p2.combat.hp : 0;
+          floorEl.textContent = "ЗОНА " + zone + "/3 · P1 HP " + p1Hp +
+            (p2 ? " · P2 HP " + p2Hp : "") + (splitActive ? " · SPLIT" : " · SHARED") +
             (anomalyLabel ? " · " + anomalyLabel : "") + flightLabel;
         } else {
           floorEl.textContent = "RING FRONTIER · 3 ЗОНЫ";
