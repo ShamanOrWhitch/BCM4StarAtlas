@@ -81,22 +81,25 @@ test("Hull Dive is an inset cabin, leaves pilot screen space, and keeps bounded 
   assert.match(css, /\.bcm-helm-instruments/);
 });
 
-test("Ring weapon prototypes include laser pointer, pulse and spectrum, with operator choices and test upgrades", () => {
+test("Ring beam profiles, cadence and visual rendering are owned by Crew Core", () => {
+  const core = readFileSync(new URL("../mini-sim/assets/js/crew-core.js", import.meta.url), "utf8");
   assert.match(warp, /data-ring-action="fire"/);
-  // 0.16.x: the Ring reads the gamepad through crew-core controls; button 3 (Y) fires.
-  assert.match(readFileSync(new URL("../mini-sim/assets/js/crew-core.js", import.meta.url), "utf8"), /\[3, "fire"\]/);
-  // 0.16.x: the key layout lives in crew-core; Q fires for player 1, K for player 2.
-  assert.match(readFileSync(new URL("../mini-sim/assets/js/crew-core.js", import.meta.url), "utf8"), /KeyQ: "fire"/);
-  assert.match(readFileSync(new URL("../mini-sim/assets/js/crew-core.js", import.meta.url), "utf8"), /KeyK: "fire"/);
-  assert.match(warp, /function currentWeaponProfile\(player\)/);
-  assert.match(warp, /if \(type === "pulse"\)/);
-  assert.match(warp, /if \(type === "spectrum"\)/);
-  assert.match(warp, /new THREE\.CylinderGeometry\(profile\.width/);
+  assert.match(core, /\[3, "fire"\]/);
+  assert.match(core, /KeyQ: "fire"/);
+  assert.match(core, /KeyK: "fire"/);
+  assert.match(core, /const CREW_BEAM_WEAPONS =/);
+  assert.match(core, /pointer: Object\.freeze/);
+  assert.match(core, /pulse: Object\.freeze/);
+  assert.match(core, /spectrum: Object\.freeze/);
+  assert.match(core, /function crewBeamWeaponProfile\(player\)/);
+  assert.match(core, /function crewFireBeamWeapon\(player, input\)/);
+  assert.match(warp, /function renderCrewBeamShot\(player, shot, now\)/);
+  assert.match(warp, /new THREE\.CylinderGeometry\(shot\.width/);
   assert.match(warp, /window\.BCMDialogue\?\.showOperator\(lang === "en" \? "WEAPON MASTER" : "МАСТЕР ОРУЖИЯ"/);
   assert.match(warp, /"Spectrum · rainbow"/);
   assert.match(warp, /"Спектр · радуга"/);
   assert.match(warp, /progress\.completedRuns >= progress\.nextUpgradeAt/);
-  assert.match(warp, /weaponProgress\.nextUpgradeAt = weaponProgress\.completedRuns \+ 2/);
+  assert.match(warp, /weaponProgress\.nextUpgradeAt = progress\.completedRuns \+ 2/);
   assert.match(warp, /offerWeaponChoice\(true\)/);
   assert.match(warp, /if \(worldState\.defeatedBosses === 1 && !masterOfferedThisRun\)/);
 });
