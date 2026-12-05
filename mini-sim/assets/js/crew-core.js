@@ -1270,6 +1270,7 @@
   function crewMotionLand(state) {
     if (!state) return;
     state.sinceGround = 0;
+    state.airJumpsUsed = 0;
     state.rising = false;
     state.cut = false;
   }
