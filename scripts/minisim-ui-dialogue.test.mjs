@@ -99,7 +99,7 @@ test("Ring beam profiles, cadence and visual rendering are owned by Crew Core", 
   assert.match(warp, /"Spectrum · rainbow"/);
   assert.match(warp, /"Спектр · радуга"/);
   assert.match(warp, /progress\.completedRuns >= progress\.nextUpgradeAt/);
-  assert.match(warp, /weaponProgress\.nextUpgradeAt = progress\.completedRuns \+ 2/);
+  assert.match(warp, /weaponProgress\.nextUpgradeAt = weaponProgress\.completedRuns \+ 2/);
   assert.match(warp, /offerWeaponChoice\(true\)/);
   assert.match(warp, /if \(worldState\.defeatedBosses === 1 && !masterOfferedThisRun\)/);
 });
