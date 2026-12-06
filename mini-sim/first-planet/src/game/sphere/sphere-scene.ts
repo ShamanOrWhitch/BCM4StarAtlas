@@ -21,6 +21,8 @@ import {
   FORTRESS,
   HAULER,
   HOME,
+  SPELL,
+  type SpellId,
   ORBIS,
   VILLAGES,
   orbisHeight,
@@ -245,6 +247,17 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   const ours = keepM(new THREE.MeshBasicMaterial({ color: 0x8ff8ff }));
   const theirs = keepM(new THREE.MeshBasicMaterial({ color: 0xff5a3a }));
   const boltMeshes: THREE.Mesh[] = [];
+  // Spells (IDEA-057 step 4): the missile a bigger orange bolt; the blast a fading dome on the ground; the shield a
+  // bubble round the ship; spell orbs glowing balls in each spell's colour, bobbing over the ground.
+  const missileMat = keepM(new THREE.MeshBasicMaterial({ color: 0xffa23a }));
+  const spellColor: Record<SpellId, number> = { missile: 0xffa23a, blast: 0xff4fd8, shield: 0x6fd8ff, repair: 0x7dff8a };
+  const blastMat = keepM(new THREE.MeshBasicMaterial({ color: 0xff4fd8, transparent: true, opacity: 0.5, depthWrite: false }));
+  const blastMeshes: THREE.Mesh[] = [];
+  const shieldBubble = new THREE.Mesh(ball, keepM(new THREE.MeshBasicMaterial({ color: 0x6fd8ff, transparent: true, opacity: 0.25, depthWrite: false })));
+  shieldBubble.visible = false;
+  scene.add(shieldBubble);
+  const orbMats = Object.fromEntries(Object.entries(spellColor).map(([k, c]) => [k, mat(c, { emissive: c, emissiveIntensity: 0.8 })])) as unknown as Record<SpellId, THREE.Material>;
+  const orbMeshes: THREE.Mesh[] = [];
 
   let w = 1, h = 1;
   function resize() {
@@ -329,11 +342,41 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       const b = s.bolts[i];
       m.visible = !!b;
       if (!b) return;
-      m.material = b.enemy ? theirs : ours;
+      m.material = b.enemy ? theirs : b.seek ? missileMat : ours;
+      m.scale.setScalar(b.seek ? 2 : 1);
       m.position.set(b.at.x, b.at.y, b.at.z);
     });
 
+    while (blastMeshes.length < s.blasts.length) { const m = new THREE.Mesh(ball, blastMat); scene.add(m); blastMeshes.push(m); }
+    blastMeshes.forEach((m, i) => {
+      const b = s.blasts[i];
+      m.visible = !!b;
+      if (!b) return;
+      const k = 1 - b.life / SPELL.blastLife;
+      m.position.set(b.at.x, b.at.y, b.at.z);
+      m.scale.setScalar(2 * SPELL.blastRadius * (0.3 + 0.7 * k));
+    });
+    while (orbMeshes.length < s.orbs.length) {
+      const o = s.orbs[orbMeshes.length];
+      const m = new THREE.Mesh(ball, orbMats[o.spell]);
+      m.scale.setScalar(1.6);
+      scene.add(m);
+      orbMeshes.push(m);
+    }
+    s.orbs.forEach((o, i) => {
+      const m = orbMeshes[i];
+      m.visible = !o.taken;
+      const r = Math.hypot(o.at.x, o.at.y, o.at.z) || 1;
+      const bob = 0.4 * Math.sin(time * 0.003 + i);
+      m.position.set(o.at.x + (o.at.x / r) * bob, o.at.y + (o.at.y / r) * bob, o.at.z + (o.at.z / r) * bob);
+    });
+
     const ship = s.ship;
+    shieldBubble.visible = !!ship && s.shieldFor > 0;
+    if (ship && shieldBubble.visible) {
+      shieldBubble.position.set(ship.position.x, ship.position.y, ship.position.z);
+      shieldBubble.scale.setScalar(11 + 0.4 * Math.sin(time * 0.01));
+    }
     if (ship && s.fleetId !== shipMeshFor) {
       shipMeshFor = s.fleetId ?? "";
       const make = FLEET.find((m) => m.id === s.fleetId) ?? FLEET[0];

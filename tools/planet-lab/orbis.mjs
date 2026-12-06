@@ -58,7 +58,7 @@ try {
   const placeBy = (targetPath, back, height) => page.evaluate(({ targetPath, back, height }) => {
     const g = window.__BCM_ORBIS_QA__.game;
     const s = g.state;
-    const target = targetPath === "fortress" ? s.fortress.at : targetPath === "home" ? s.ground({ x: 0, y: 1, z: 0 }, 0) : s.towers[0].at;
+    const target = targetPath === "fortress" ? s.fortress.at : targetPath === "home" ? s.ground({ x: 0, y: 1, z: 0 }, 0) : s.towers[Number(String(targetPath).split(":")[1] || 0)].at;
     const r = Math.hypot(target.x, target.y, target.z);
     const n = { x: target.x / r, y: target.y / r, z: target.z / r };
     // A point "back" metres away over the surface, towards the north (or the south for home).
@@ -108,6 +108,27 @@ try {
     return { list: s.haulers.map((h) => ({ pirate: h.pirate, task: h.task, cargo: h.cargo })), stock: { ...s.materials }, stolen: s.stolen };
   });
   report.hud = await page.locator("[data-orbis-haulers]").innerText().catch(() => null);
+  // Spells (0.16.98): a missile at tower 1, the shield, a blast at tower 2, the orb the fallen tower 0 dropped.
+  await placeBy("tower:1", 30, 3.2);
+  await page.waitForTimeout(200);
+  await page.keyboard.press("KeyG");
+  await page.waitForTimeout(250);
+  await shot(page, "09-missile");
+  await page.waitForTimeout(1800);
+  report.missileTower = await page.evaluate(() => window.__BCM_ORBIS_QA__.game.state.towers[1].hp);
+  await page.evaluate(() => { const g = window.__BCM_ORBIS_QA__.game; g.state.spells.shield = 1; g.state.spells.blast = 1; g.chooseSpell("shield"); });
+  await page.keyboard.press("KeyG");
+  await page.waitForTimeout(300);
+  await shot(page, "10-shield");
+  await placeBy("tower:2", 22, 3.2);
+  await page.keyboard.press("Digit2");
+  await page.waitForTimeout(100);
+  await page.keyboard.press("KeyG");
+  await page.waitForTimeout(200);
+  await shot(page, "11-blast");
+  report.blastTower = await page.evaluate(() => window.__BCM_ORBIS_QA__.game.state.towers[2].hp);
+  report.orbs = await page.evaluate(() => window.__BCM_ORBIS_QA__.game.state.orbs.map((o) => ({ spell: o.spell, taken: o.taken })));
+  report.spellHud = await page.locator("[data-orbis-spell]").innerText().catch(() => null);
   await placeBy("fortress", 60, 9);
   await page.waitForTimeout(900);
   await shot(page, "05-fortress-shield");

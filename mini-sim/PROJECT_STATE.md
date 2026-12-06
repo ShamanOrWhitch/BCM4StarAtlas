@@ -1,3 +1,17 @@
+## Patch — Mini-Sim 0.16.98: Orbis spells — missile, blast, shield, repair (6 December 2026)
+
+- **Decision:** D-174, lock #226. IDEA-057 step 4.
+- **Spells:** the ship's second weapon, with charges.
+  - Missile: homes on towers, the pirate hauler and the fortress.
+  - Blast: strikes the ground 20 m ahead.
+  - Shield: 6 s.
+  - Repair: +2 hull.
+- **Orbs:** a fallen tower drops one spell orb, the fortress drops two.
+- **Keys:** G or D-pad up casts. Z / C or D-pad left / right choose. 1–4 choose directly.
+- **Checked:** regression 600/600; Planet Lab Orbis frames for the missile, shield and blast.
+
+---
+
 ## Patch — Mini-Sim 0.16.97 main: Crew landing budget, Ring health HUD and world-design journals (5 December 2026)
 
 - Main commits: `9d9a309` — shared Crew motion landing resets the air-jump budget; `554e9cd` — Ring reads HUD health from Crew Core and removes duplicate local HP fields; subsequent commits update regression contracts.

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { activeKeys, bindKeyboard } from "@/game/input";
 import { bindGamepad } from "@/game/gamepad";
-import { CAPTAIN, CASTLE_TIERS, FLEET, LOOT_NAMES, createOrbis, type FleetId, type LootKind } from "@/game/sphere/orbis";
+import { CAPTAIN, CASTLE_TIERS, FLEET, LOOT_NAMES, SPELLS, SPELL_ORDER, createOrbis, type FleetId, type LootKind, type SpellId } from "@/game/sphere/orbis";
 import { createOrbisScene } from "@/game/sphere/sphere-scene";
 import { createSupaflexView } from "@/game/supaflex/view";
 import { TOWER_LEVELS } from "@/game/supaflex/levels";
@@ -10,7 +10,8 @@ import { createStepper, padDir, step as stepHack } from "@/game/supaflex/input";
 
 /**
  * Orbis — the sphere planet (IDEA-033). The captain's briefing, then the flight over the whole
- * planet on the one ship core: W/S thrust, A/D turn, R/F height, Space fire, Shift boost.
+ * planet on the one ship core: W/S thrust, A/D turn, R/F height, Space fire, Shift boost; spells: G (pad D-pad up)
+ * casts, Z / C (D-pad left / right) choose, 1–4 choose at once.
  */
 type Hud = {
   phase: "briefing" | "fly";
@@ -33,6 +34,10 @@ type Hud = {
   /** SupaFlex: the hack in progress, or whether a tower is near enough to hack. */
   hack: { stage: number; title: string; cores: number; need: number; state: string; side: number; room: number; rooms: number; got: number; roomNeed: number; cause: string | null; disks: number; power: number } | null;
   hackable: boolean;
+  /** Spells: the chosen one, charges of each, the shield's time left. */
+  spell: SpellId;
+  spells: Record<SpellId, number>;
+  shieldFor: number;
 };
 
 export function SphereWorld({
@@ -82,6 +87,7 @@ export function SphereWorld({
     // repeats after a short delay; the pad's stick by its dominant axis.
     const stepper = createStepper();
     let wasDown = new Set<string>();
+    let padWas = [false, false, false];
     let frame = 0;
     let last = performance.now();
     let lastHud = 0;
@@ -118,6 +124,16 @@ export function SphereWorld({
       // H only: E slides the ship sideways (DR GPT's review of 0.16.87).
       // H, or B on the pad (KeyX in crew-core's island scheme; Orbis flight does not use it).
       if (pressed("KeyH", "KeyX") && game.hackable() != null) game.startHack();
+      // Spells (IDEA-057 step 4): G or the pad's D-pad up casts; Z / C or D-pad left / right choose; 1–4 choose at once.
+      const gp = typeof navigator !== "undefined" && navigator.getGamepads ? Array.from(navigator.getGamepads()).find(Boolean) : null;
+      const dpad = (i: number) => !!gp && !!gp.buttons[i] && gp.buttons[i].pressed;
+      const dpadNow = [dpad(12), dpad(14), dpad(15)];
+      const dpadEdge = (j: number) => dpadNow[j] && !padWas[j];
+      if (pressed("KeyG") || dpadEdge(0)) game.castSpell();
+      if (pressed("KeyZ") || dpadEdge(1)) game.chooseSpell(-1);
+      if (pressed("KeyC") || dpadEdge(2)) game.chooseSpell(1);
+      SPELL_ORDER.forEach((id, i) => { if (pressed(`Digit${i + 1}`)) game.chooseSpell(id); });
+      padWas = dpadNow;
       wasDown = new Set(k);
       game.step(dt, {
         thrust: has("KeyW", "ArrowUp") ? 1 : has("KeyS", "ArrowDown") ? -0.6 : 0,
@@ -157,6 +173,9 @@ export function SphereWorld({
           ship: make ? make.name : "",
           hack: s.hack ? { stage: s.hack.stage, title: s.hack.title, cores: s.hack.board.cores, need: s.hack.board.need, state: s.hack.board.state, side: s.hack.board.player.side, room: (s.hack.board.rooms?.at ?? 0) + 1, rooms: s.hack.board.rooms?.count ?? 1, got: s.hack.board.rooms ? s.hack.board.rooms.got[s.hack.board.rooms.at] : s.hack.board.cores, roomNeed: s.hack.board.rooms ? s.hack.board.rooms.need[s.hack.board.rooms.at] : s.hack.board.need, cause: s.hack.board.cause, disks: s.hack.board.disks, power: s.hack.board.power } : null,
           hackable: !s.hack && game.hackable() != null,
+          spell: s.spell,
+          spells: { ...s.spells },
+          shieldFor: s.shieldFor,
         });
       }
     };
@@ -238,6 +257,17 @@ export function SphereWorld({
                 Дальше «{next.title}»: {Object.entries(next.cost).map(([k, n]) => `${LOOT_NAMES[k as LootKind]} ${n}`).join(", ")}
               </div>
             ) : <div className="text-xs text-amber-200">Замок достроен</div>}
+          </div>
+          <div className={`${panel} absolute bottom-4 right-4 text-sm`} data-orbis-spell={hud.spell}>
+            <div className="mb-1 text-xs text-slate-400">Заклинания · G применить · Z/C выбор (крестовина ↑ ← →)</div>
+            <div className="flex gap-2">
+              {SPELL_ORDER.map((id, i) => (
+                <div key={id} className={`rounded px-2 py-1 ${id === hud.spell ? "bg-sky-500/40 ring-1 ring-sky-300" : "bg-slate-800/60"} ${hud.spells[id] ? "" : "opacity-40"}`}>
+                  {i + 1}. {SPELLS[id].name} ×{hud.spells[id]}
+                </div>
+              ))}
+            </div>
+            {hud.shieldFor > 0 ? <div className="mt-1 text-xs text-sky-200">Щит: {hud.shieldFor.toFixed(1)} с</div> : null}
           </div>
           {hud.note ? <div className={`${panel} absolute bottom-20 left-1/2 -translate-x-1/2 text-sm`}>{hud.note}</div> : null}
           {hud.hackable ? (

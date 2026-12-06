@@ -139,7 +139,27 @@ export type Tower = { n: Vec; at: Vec; hp: number; cool: number; captured?: bool
 export type Hack = { tower: number; stage: number; seed: number; board: Board; id: string; title: string };
 /** The hack (SupaFlex): how near a tower it starts, what raising an own tower costs, how often a raised one yields. */
 export const HACK = { reach: 18, clear: 8, raiseCost: 3, maxLevel: 3, yieldEvery: 60 };
-export type Bolt = { at: Vec; vel: Vec; life: number; enemy: boolean };
+/** seek: a spell missile that turns toward the nearest target; dmg: hits it deals (a bolt 1). */
+export type Bolt = { at: Vec; vel: Vec; life: number; enemy: boolean; seek?: boolean; dmg?: number };
+
+/**
+ * Spells — the ship's second weapon (owner 04.12.2026: "Оружие-заклинания", IDEA-057 step 4; the Magic Carpet genre,
+ * no code or names from it). Each has charges; orbs of them fall from towers and the fortress and are taken flying over.
+ */
+export type SpellId = "missile" | "blast" | "shield" | "repair";
+export const SPELL_ORDER: SpellId[] = ["missile", "blast", "shield", "repair"];
+export const SPELLS: Record<SpellId, { name: string; note: string; orb: number }> = {
+  missile: { name: "Ракета", note: "сама находит башню или пиратский грузовик, бьёт за два выстрела", orb: 3 },
+  blast: { name: "Удар", note: "по земле в 20 м впереди: башни, грузовик, добыча помечается", orb: 1 },
+  shield: { name: "Щит", note: "6 с огонь башен не берёт корпус", orb: 1 },
+  repair: { name: "Ремонт", note: "+2 к корпусу", orb: 1 },
+};
+export const SPELL = {
+  missileDmg: 2, missileSpeed: 30, missileLife: 4, seek: 80, turn: 5,
+  blastAhead: 20, blastRadius: 11, blastDmg: 2, blastLife: 0.7,
+  shieldFor: 6, repair: 2, orbPick: 5,
+};
+export type Orb = { spell: SpellId; at: Vec; taken: boolean };
 
 export function createOrbis(seed = 1) {
   const core = shipCore();
@@ -171,6 +191,12 @@ export function createOrbis(seed = 1) {
     downs: 0,
     /** The terminal hack in progress (SupaFlex), or null. */
     hack: null as Hack | null,
+    /** Spell charges, the chosen spell, the shield's time left, orbs on the ground, blasts going off. */
+    spells: { missile: 2, blast: 0, shield: 0, repair: 0 } as Record<SpellId, number>,
+    spell: "missile" as SpellId,
+    shieldFor: 0,
+    orbs: [] as Orb[],
+    blasts: [] as Array<{ at: Vec; life: number }>,
     /** Own Maxhog haulers and the pirates' one. */
     haulers: [] as Hauler[],
     /** Loot the pirates carried to the fortress. */
@@ -384,12 +410,17 @@ export function createOrbis(seed = 1) {
     // cannot pass through a tower between two frames.
     for (const b of state.bolts) {
       const parts = Math.max(1, Math.ceil((Math.hypot(b.vel.x, b.vel.y, b.vel.z) * d) / 1.2));
+      if (b.seek) seek(b, d);
       for (let k = 0; k < parts && b.life > 0; k += 1) {
         const dd = d / parts;
         b.at = { x: b.at.x + b.vel.x * dd, y: b.at.y + b.vel.y * dd, z: b.at.z + b.vel.z * dd };
         b.life -= dd;
         if (b.life <= 0) break;
         if (b.enemy) {
+          if (dist(b.at, ship.position) < 2.2 && state.shieldFor > 0) {
+            b.life = 0;
+            continue;
+          }
           if (dist(b.at, ship.position) < 2.2) {
             b.life = 0;
             state.hp -= 1;
@@ -409,28 +440,15 @@ export function createOrbis(seed = 1) {
           }
         }
         const thief = state.haulers.find((h) => h.pirate && h.task !== "down" && dist(b.at, h.at) < HAULER.hit);
-        if (thief) { b.life = 0; hitHauler(thief); continue; }
+        if (thief) { b.life = 0; for (let k = 0; k < (b.dmg ?? 1) && thief.task !== "down"; k += 1) hitHauler(thief); continue; }
         for (const t of state.towers) {
           if (b.life <= 0 || t.hp <= 0 || t.captured || !towerHit(b.at, t)) continue;
           b.life = 0;
-          t.hp -= 1;
-          if (t.hp <= 0) {
-            spill(t.at, 4);
-            const left = state.towers.filter((x) => x.hp > 0).length;
-            say(left ? `Башня пала! Добыча на земле. Башен осталось: ${left}.` : "Последняя башня пала — щит крепости погас!", 4);
-          } else say(`Попадание по башне! Прочность башни ${t.hp}/${TOWER_HP}.`, 2);
+          hurtTower(t, b.dmg ?? 1);
         }
         if (b.life > 0 && !state.fortress.open && fortressHit(b.at)) {
           b.life = 0;
-          if (shieldUp()) say("Щит крепости держит, пока стоит хоть одна башня.", 2);
-          else {
-            state.fortress.hp -= 1;
-            if (state.fortress.hp <= 0) {
-              state.fortress.open = true;
-              spill(state.fortress.at, 8);
-              say("Крепость пала! Много добычи. Вход в недра открыт — это следующий рейс.", 5);
-            } else say(`Попадание по крепости! Прочность ${state.fortress.hp}/${FORTRESS_HP}.`, 2);
-          }
+          hurtFortress(b.dmg ?? 1);
         }
       }
     }
@@ -458,6 +476,17 @@ export function createOrbis(seed = 1) {
 
     haul(d);
 
+    // Spells: the shield's time, blasts fading, orbs taken flying over.
+    state.shieldFor = Math.max(0, state.shieldFor - d);
+    for (const x of state.blasts) x.life -= d;
+    state.blasts = state.blasts.filter((x) => x.life > 0);
+    for (const orb of state.orbs) {
+      if (orb.taken || dist(orb.at, ship.position) > SPELL.orbPick) continue;
+      orb.taken = true;
+      state.spells[orb.spell] += SPELLS[orb.spell].orb;
+      say(`Заклинание: ${SPELLS[orb.spell].name} +${SPELLS[orb.spell].orb}. ${SPELLS[orb.spell].note}.`, 3);
+    }
+
     // Take loot low over the ground.
     const clear = core.clearance(ship, world);
     for (const drop of state.drops) {
@@ -483,6 +512,92 @@ export function createOrbis(seed = 1) {
       state.haulers.push(newHauler(false));
       say(`Замок растёт: ${next.title}! Ещё один грузовик.`, 4);
     }
+  }
+
+  /** A tower takes dmg hits; fallen, it spills loot and a spell orb. */
+  function hurtTower(t: Tower, dmg: number) {
+    t.hp = Math.max(0, t.hp - dmg);
+    if (t.hp <= 0) {
+      spill(t.at, 4);
+      dropOrb(t.at);
+      const left = state.towers.filter((x) => x.hp > 0).length;
+      say(left ? `Башня пала! Добыча и заклинание на земле. Башен осталось: ${left}.` : "Последняя башня пала — щит крепости погас!", 4);
+    } else say(`Попадание по башне! Прочность башни ${t.hp}/${TOWER_HP}.`, 2);
+  }
+  function hurtFortress(dmg: number) {
+    if (state.fortress.open) return;
+    if (shieldUp()) { say("Щит крепости держит, пока стоит хоть одна башня.", 2); return; }
+    state.fortress.hp = Math.max(0, state.fortress.hp - dmg);
+    if (state.fortress.hp <= 0) {
+      state.fortress.open = true;
+      spill(state.fortress.at, 8);
+      dropOrb(state.fortress.at);
+      dropOrb(state.fortress.at);
+      say("Крепость пала! Много добычи. Вход в недра открыт — это следующий рейс.", 5);
+    } else say(`Попадание по крепости! Прочность ${state.fortress.hp}/${FORTRESS_HP}.`, 2);
+  }
+  function dropOrb(at: Vec) {
+    const n0 = norm(at);
+    const n = norm({ x: n0.x + (rand() - 0.5) * 0.04, y: n0.y + (rand() - 0.5) * 0.04, z: n0.z + (rand() - 0.5) * 0.04 });
+    state.orbs.push({ spell: SPELL_ORDER[Math.floor(rand() * SPELL_ORDER.length)], at: ground(n, 1.2), taken: false });
+  }
+
+  /** A missile turns toward the nearest standing tower, the pirate hauler or the fortress within reach. */
+  function seek(b: Bolt, d: number) {
+    let best: Vec | null = null, bd = SPELL.seek;
+    const look = (at: Vec) => { const dd = dist(at, b.at); if (dd < bd) { bd = dd; best = at; } };
+    for (const t of state.towers) if (t.hp > 0 && !t.captured) look(ground(t.n, 7));
+    for (const h of state.haulers) if (h.pirate && h.task !== "down") look(h.at);
+    if (!state.fortress.open) look(ground(FORTRESS, 7));
+    const target = best as Vec | null;
+    if (!target) return;
+    const want = norm({ x: target.x - b.at.x, y: target.y - b.at.y, z: target.z - b.at.z });
+    const cur = norm(b.vel);
+    const k = Math.min(1, SPELL.turn * d);
+    const dir = norm({ x: cur.x + (want.x - cur.x) * k, y: cur.y + (want.y - cur.y) * k, z: cur.z + (want.z - cur.z) * k });
+    b.vel = { x: dir.x * SPELL.missileSpeed, y: dir.y * SPELL.missileSpeed, z: dir.z * SPELL.missileSpeed };
+  }
+
+  /** Choose a spell: by id, or the next (+1) / previous (-1) one that has charges. */
+  function chooseSpell(which: SpellId | 1 | -1) {
+    if (typeof which === "string") { state.spell = which; return; }
+    const i0 = SPELL_ORDER.indexOf(state.spell);
+    for (let k = 1; k <= SPELL_ORDER.length; k += 1) {
+      const id = SPELL_ORDER[(i0 + which * k + SPELL_ORDER.length * 4) % SPELL_ORDER.length];
+      if (state.spells[id] > 0) { state.spell = id; return; }
+    }
+  }
+
+  /** Cast the chosen spell; false without charges or out of flight. */
+  function castSpell() {
+    const ship = state.ship;
+    if (state.phase !== "fly" || !ship || state.hack) return false;
+    const id = state.spell;
+    if (state.spells[id] <= 0) { say(`«${SPELLS[id].name}»: зарядов нет. Сферы заклинаний падают из башен.`, 2); return false; }
+    const make = FLEET.find((m) => m.id === state.fleetId) ?? FLEET[0];
+    const f = ship.forward;
+    if (id === "missile") {
+      state.bolts.push({
+        at: { x: ship.position.x + f.x * 2, y: ship.position.y + f.y * 2, z: ship.position.z + f.z * 2 },
+        vel: { x: f.x * SPELL.missileSpeed, y: f.y * SPELL.missileSpeed, z: f.z * SPELL.missileSpeed },
+        life: SPELL.missileLife, enemy: false, seek: true, dmg: SPELL.missileDmg,
+      });
+    } else if (id === "blast") {
+      const p = ground(norm({ x: ship.position.x + f.x * SPELL.blastAhead, y: ship.position.y + f.y * SPELL.blastAhead, z: ship.position.z + f.z * SPELL.blastAhead }), 0);
+      for (const t of state.towers) if (t.hp > 0 && !t.captured && dist(ground(t.n, 0), p) < SPELL.blastRadius) hurtTower(t, SPELL.blastDmg);
+      for (const h of state.haulers) while (h.pirate && h.task !== "down" && dist(h.at, p) < SPELL.blastRadius + HAULER.lift) hitHauler(h);
+      if (dist(ground(FORTRESS, 0), p) < SPELL.blastRadius + ORBIS.fortressRadius) hurtFortress(SPELL.blastDmg);
+      for (const x of state.drops) if (!x.taken && dist(x.at, p) < SPELL.blastRadius) x.ours = true;
+      state.blasts.push({ at: p, life: SPELL.blastLife });
+    } else if (id === "shield") {
+      state.shieldFor = SPELL.shieldFor;
+    } else if (id === "repair") {
+      state.hp = Math.min(make.hp, state.hp + SPELL.repair);
+    }
+    state.spells[id] -= 1;
+    say(`${SPELLS[id].name}! Осталось зарядов: ${state.spells[id]}.`, 2);
+    if (state.spells[id] <= 0) chooseSpell(1);
+    return true;
   }
 
   /** A hauler hit: down after its hits, its cargo falls where it is (nobody's), back at its base later. */
@@ -576,7 +691,7 @@ export function createOrbis(seed = 1) {
     return null;
   }
 
-  return { state, step, takeShip, canBuild, villageNear, shieldUp, hackable, startHack, hackMove, hackRestart, hackResetBoard, leaveHack };
+  return { state, step, takeShip, canBuild, villageNear, shieldUp, hackable, startHack, hackMove, hackRestart, hackResetBoard, leaveHack, castSpell, chooseSpell };
 }
 
 export type Orbis = ReturnType<typeof createOrbis>;
