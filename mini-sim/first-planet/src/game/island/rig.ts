@@ -14,7 +14,11 @@ import * as THREE from "three";
 export type CrewRig = {
   /** moving: false, true, or a speed multiplier (1 = walk, 2 = run). */
   update: (moving: boolean | number, dt?: number) => void;
+  /** The pivots the rig made, for other drivers (the B-boy mocap, bboy/mocap.ts). */
+  joints: ReadonlyArray<RigJoint>;
 };
+
+export type RigJoint = { pivot: THREE.Group; rest: THREE.Euler; side: number; kind: "hip" | "knee" | "foot" | "arm" };
 
 type Pose = {
   hipL: number;
@@ -103,7 +107,7 @@ function union(boxes: Box[]): Box | null {
   return { min, max };
 }
 
-type Joint = { pivot: THREE.Group; rest: THREE.Euler; side: number; kind: "hip" | "knee" | "foot" | "arm" };
+type Joint = RigJoint;
 
 export function bindCrewRig(root: THREE.Object3D, species = "", sex = ""): CrewRig {
   root.updateMatrixWorld(true);
@@ -184,6 +188,7 @@ export function bindCrewRig(root: THREE.Object3D, species = "", sex = ""): CrewR
   let breath = 0;
 
   return {
+    joints,
     update(moving, dt = 1 / 60) {
       const step = Math.min(0.1, Math.max(0, Number(dt) || 0));
       const speed = typeof moving === "number" ? moving : moving ? 1 : 0;
