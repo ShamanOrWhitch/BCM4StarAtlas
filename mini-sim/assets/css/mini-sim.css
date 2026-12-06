@@ -151,12 +151,16 @@
     height:100%;
     background:#d7b36a;
 }
+.bcm-mini-sim-mode-menu,
 .bcm-mini-sim-start{
     position:absolute;
     left:50%;
     top:50%;
     transform:translate(-50%,-50%);
     z-index:8;
+}
+.bcm-mini-sim-start,
+.bcm-mini-sim-network{
     min-width:190px;
     padding:15px 28px;
     border:1px solid rgba(255,255,255,.55);
@@ -169,9 +173,12 @@
     box-shadow:0 0 24px rgba(90,170,255,.14);
     transition:background .15s,transform .15s,border-color .15s;
 }
-.bcm-mini-sim-start:hover{
+.bcm-mini-sim-start:hover,
+.bcm-mini-sim-network:hover{
     background:rgba(20,30,45,.9);
     border-color:rgba(255,255,255,.9);
+}
+.bcm-mini-sim-start:hover{
     transform:translate(-50%,-52%);
 }
 .bcm-mini-sim-start:active{
@@ -181,8 +188,39 @@
     cursor:not-allowed;
     opacity:.55;
 }
-.bcm-mini-sim-start.hidden{
+.bcm-mini-sim-start.hidden,
+.bcm-mini-sim-mode-menu:has(.bcm-mini-sim-start.hidden){
     display:none;
+}
+.bcm-mini-sim-mode-menu{
+    display:grid;
+    gap:8px;
+    width:min(272px, calc(100% - 32px));
+}
+.bcm-mini-sim-mode-menu .bcm-mini-sim-start{
+    position:static;
+    transform:none;
+}
+.bcm-mini-sim-network{
+    box-sizing:border-box;
+    text-align:center;
+}
+.bcm-mini-sim-mode-menu button,
+.bcm-mini-sim-network{
+    min-height:44px;
+    letter-spacing:1.5px;
+}
+.bcm-mini-sim-network-status{
+    position:absolute;
+    bottom:100%;
+    width:100%;
+    box-sizing:border-box;
+    margin:0 0 8px;
+    padding:10px 12px;
+    border:1px solid rgba(90,170,255,.45);
+    background:rgba(5,11,18,.96);
+    color:#fff;
+    line-height:1.4;
 }
 .bcm-mini-sim-crystal-main{
     position:absolute;
@@ -355,7 +393,8 @@
         font-size:19px;
     }
 
-    .bcm-mini-sim-start{
+    .bcm-mini-sim-start,
+    .bcm-mini-sim-network{
         min-width:150px;
         padding:12px 18px;
         font-size:12px;
@@ -828,7 +867,9 @@
 @media (pointer:coarse) and (orientation:portrait){
   .bcm-mini-sim-landscape-warning{display:none}
   .bcm-mini-sim.game-active .bcm-mini-sim-landscape-warning{display:flex}
-  .bcm-mini-sim-start{display:block; z-index:45}
+  .bcm-mini-sim-mode-menu,
+  .bcm-mini-sim-start{z-index:45}
+  .bcm-mini-sim-start:not(.hidden){display:block}
 }
 .bcm-mini-sim-crew-preflight{overflow:auto; align-items:flex-start}
 .bcm-mini-sim-crew-preflight-card{max-height:calc(100dvh - 16px); overflow:auto}
@@ -1424,6 +1465,7 @@
   letter-spacing:.08em;
   box-shadow:0 5px 22px rgba(0,0,0,.25);
 }
+.bcm-mini-sim:has(.bcm-mini-sim-mode-menu .bcm-mini-sim-start:not(.hidden)) .bcm-mini-sim-language{top:calc(50% + 64px)}
 .bcm-mini-sim-language[hidden]{display:none!important}
 .bcm-mini-sim-language button{
   min-width:35px;

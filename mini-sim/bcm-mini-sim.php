@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BCM Mini Space Simulation
  * Description: Self-contained 6DOF space-labyrinth test for WordPress.
- * Version: 0.16.98
+ * Version: 0.17.0
  * Author: ShamanOrWitch
  * License: GPL-2.0-or-later
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_MINI_SIM_VERSION', '0.16.98');
+define('BCM_MINI_SIM_VERSION', '0.17.0');
 define('BCM_MINI_SIM_URL', plugin_dir_url(__FILE__));
 define('BCM_MINI_SIM_PATH', plugin_dir_path(__FILE__));
 define('BCM_MINI_SIM_BACKEND', 'https://bcm4staratlas.onrender.com/api/wallet-scan');
@@ -965,7 +965,7 @@ function bcm_mini_sim_shortcode($atts = array())
         <div class="bcm-mini-sim-landscape-warning">ПОВЕРНИТЕ УСТРОЙСТВО ГОРИЗОНТАЛЬНО</div>
         <div class="bcm-mini-sim-hud">
             <div class="bcm-mini-sim-brand">BCM 4 STAR ATLAS</div>
-            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.16.98</div>
+            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.0</div>
             <div class="bcm-mini-sim-mission">МИССИЯ: ПРОВЕРИТЬ ЭКРАНЫ И ПРИЗЕМЛИТЬСЯ НА ONICSS</div>
             <div class="bcm-mini-sim-attract-marquee" role="img" aria-label="Inspired by Star Atlas. Powered for all creatures. BCM4SA. Read-only Crew and ship console.">
                 <span class="bcm-mini-sim-attract-prefix" aria-hidden="true">BCM4SA //</span>
@@ -998,7 +998,13 @@ function bcm_mini_sim_shortcode($atts = array())
         </div>
         <div class="bcm-mini-sim-asset-status">LOCAL ASSETS: SCANNING...</div>
         <div class="bcm-mini-sim-asset-bar" aria-hidden="true"><span></span></div>
-        <button class="bcm-mini-sim-start" type="button">ИГРАТЬ</button>
+        <div class="bcm-mini-sim-mode-menu">
+            <button class="bcm-mini-sim-start" type="button">ОДИНОЧНАЯ ИГРА</button>
+            <details class="bcm-mini-sim-network-option">
+                <summary class="bcm-mini-sim-network">СЕТЕВАЯ ИГРА</summary>
+                <p class="bcm-mini-sim-network-status">Сетевая игра в разработке. Подключение ко второму пилоту пока недоступно.</p>
+            </details>
+        </div>
         <div class="bcm-mini-sim-crew-preflight" hidden>
             <div class="bcm-mini-sim-crew-preflight-card">
                 <div class="bcm-mini-sim-crew-preflight-kicker">BCM4SA · READ-ONLY TERMINAL</div>

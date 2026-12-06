@@ -74,3 +74,70 @@ test("invalid dt, oversized state and client movement between locations are reje
   assert.equal(rooms.heartbeat({ roomId: room.roomId, clientId: "c" }).tick, 0);
   assert.throws(() => rooms.heartbeat({ roomId: room.roomId, clientId: "missing" }), /CLIENT_NOT_IN_ROOM/);
 });
+
+test("two pilots can travel together, split and reunite with independent input", () => {
+  const registry = new SimRoomRegistry({ maxClientsPerRoom: 2 });
+  const sessionId = "party";
+  const locationId = "starbase";
+  const join = (clientId) => registry.join({ sessionId, locationId, clientId, seed: 8 });
+  const start = join("pilot-a");
+  join("pilot-b");
+
+  registry.submitInput({ roomId: start.roomId, clientId: "pilot-a", sequence: 7, input: { moveX: 1 } });
+  registry.submitInput({ roomId: start.roomId, clientId: "pilot-b", sequence: 3, input: { moveX: -1 } });
+  const travel = (fromRoomId, next, clientIds, seed) =>
+    registry.transfer({ fromRoomId, locationId: next, clientIds, seed });
+  const move = (_state, inputs, dt) => ({ x: Object.fromEntries(
+    inputs.map(({ clientId, input }) => [clientId, input.moveX * dt])
+  ) });
+  registry.stepRoom(start.roomId, 0.05, move);
+  assert.deepEqual(registry.snapshot(start.roomId).state.x, { "pilot-a": 0.05, "pilot-b": -0.05 });
+
+  const together = travel(start.roomId, "warp", ["pilot-a", "pilot-b"], 19);
+  assert.equal(together.sessionId, sessionId);
+  assert.equal(registry.snapshot(start.roomId).players.length, 0);
+  assert.throws(() => registry.submitInput({
+    roomId: start.roomId, clientId: "pilot-a", sequence: 8, input: { moveX: 1 }
+  }), /CLIENT_NOT_IN_ROOM/);
+  assert.deepEqual(together.players.map((p) => p.lastInputSequence), [7, 3]);
+  assert.equal(registry.submitInput({ roomId: together.roomId, clientId: "pilot-a", sequence: 7 }).accepted, false);
+  registry.stepRoom(together.roomId, 0.05, move);
+  assert.deepEqual(registry.snapshot(together.roomId).state.x, { "pilot-a": 0, "pilot-b": 0 });
+
+  const split = travel(together.roomId, "planet", ["pilot-a"], 21);
+  assert.deepEqual(registry.snapshot(together.roomId).players.map((p) => p.clientId), ["pilot-b"]);
+  registry.stepRoom(split.roomId, 0.05, move);
+  registry.stepRoom(together.roomId, 0.05, move);
+  assert.equal(registry.snapshot(split.roomId).tick, 1);
+  assert.equal(registry.snapshot(together.roomId).tick, 2);
+  const reunited = travel(together.roomId, "planet", ["pilot-b"], 21);
+  assert.deepEqual(reunited.players.map((p) => p.clientId), ["pilot-a", "pilot-b"]);
+});
+
+test("a failed group transfer leaves both pilots in their source room", () => {
+  const registry = new SimRoomRegistry({
+    maxClientsPerRoom: 2,
+    createInitialState({ locationId }) {
+      if (locationId === "unavailable-sector") throw new Error("sector initialization failed");
+      return {};
+    }
+  });
+  const join = (locationId, clientId) => registry.join({ sessionId: "party", locationId, clientId, seed: 1 });
+  const source = join("starbase", "pilot-a");
+  join("starbase", "pilot-b");
+  const destination = join("warp", "other");
+  const transfer = (locationId, seed) => registry.transfer({
+    fromRoomId: source.roomId, locationId, seed, clientIds: ["pilot-a", "pilot-b"]
+  });
+  assert.throws(() => transfer("warp", 1), /ROOM_PLAYER_CAPACITY_REACHED/);
+  assert.throws(() => transfer("new-sector", -1), /unsigned 32-bit/);
+  assert.throws(() => transfer("unavailable-sector", 1), /sector initialization failed/);
+  const sparseClientIds = ["pilot-a"];
+  sparseClientIds.length = 2;
+  assert.throws(() => registry.transfer({
+    fromRoomId: source.roomId, locationId: "new-sector", clientIds: sparseClientIds, seed: 1
+  }), /clientId must contain/);
+  assert.deepEqual(registry.snapshot(source.roomId).players.map((p) => p.clientId), ["pilot-a", "pilot-b"]);
+  assert.deepEqual(registry.snapshot(destination.roomId).players.map((p) => p.clientId), ["other"]);
+  assert.equal(registry.metrics().roomsTotal, 2);
+});

@@ -853,3 +853,9 @@
 - **Проверка:** тест «Tower: the crew shield follows the race's stature» в `scripts/galia-fleet-and-tower-crew.test.mjs`. Красный до правки: `a shield is still drawn at one size for every race`. После — 4/4.
 - **Не проверено:** кадр в браузере с Пунааб в щите.
 - **Статус:** `FIXED`.
+
+## BUG-060 — скрытое меню Tower перехватывает клавиатурный запуск
+
+- **Сценарий:** на стартовом экране Mini-Sim фокус на «Сетевая игра», клавиша Enter.
+- **Причина:** браузер генерирует click с координатами (0, 0). Встроенный Tower принимал нулевой прямоугольник скрытой кнопки за попадание.
+- **Исправление в 0.17.0:** проверка координат Tower учитывает только кнопки с ненулевыми шириной и высотой. Проверка входит в standalone-сценарий Mini-Sim. [#235](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/235)

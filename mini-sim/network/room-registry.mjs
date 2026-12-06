@@ -104,6 +104,26 @@ export class SimRoomRegistry {
       throw new Error("CLIENT_ALREADY_JOINED_ANOTHER_LOCATION");
     }
 
+    const room = this.#ensureRoom({ sessionId, locationId, seed, roomId, now });
+    if (!room.clients.has(clientId)) {
+      if (room.clients.size >= this.maxClientsPerRoom) {
+        throw new Error("ROOM_PLAYER_CAPACITY_REACHED");
+      }
+      room.clients.set(clientId, {
+        clientId,
+        joinedAt: now,
+        lastSeenAt: now,
+        lastInputSequence: -1,
+        input: normalizeInput(ZERO_INPUT)
+      });
+    }
+    this.clientRooms.set(clientId, roomId);
+    room.lastActivityAt = now;
+    room.lastEmptyAt = null;
+    return this.snapshot(roomId);
+  }
+
+  #ensureRoom({ sessionId, locationId, seed, roomId, now }) {
     let room = this.rooms.get(roomId);
     if (!room) {
       if (this.rooms.size >= this.maxRooms) throw new Error("ROOM_CAPACITY_REACHED");
@@ -129,22 +149,54 @@ export class SimRoomRegistry {
     } else if (Number(seed) !== room.seed) {
       throw new Error("ROOM_SEED_MISMATCH");
     }
+    return room;
+  }
 
-    if (!room.clients.has(clientId) && room.clients.size >= this.maxClientsPerRoom) {
+  /**
+   * Move one or more pilots together within a session. Only call this after
+   * server-side travel rules and each pilot's consent have been checked.
+   */
+  transfer({ fromRoomId, locationId, clientIds, seed }) {
+    const source = this.rooms.get(fromRoomId);
+    if (!source) throw new Error("ROOM_NOT_FOUND");
+    if (!Array.isArray(clientIds) || clientIds.length === 0 ||
+        clientIds.length > this.maxClientsPerRoom) {
+      throw new RangeError("transfer must include one or more room clients");
+    }
+    const ids = Array.from(clientIds, (id) => validId(id, "clientId"));
+    if (new Set(ids).size !== ids.length) throw new Error("DUPLICATE_CLIENT");
+    const clients = ids.map((id) => source.clients.get(id));
+    if (clients.some((client) => !client)) throw new Error("CLIENT_NOT_IN_ROOM");
+
+    const roomId = this.roomKey(source.sessionId, locationId);
+    if (roomId === fromRoomId) {
+      if (Number(seed) !== source.seed) throw new Error("ROOM_SEED_MISMATCH");
+      return this.snapshot(roomId);
+    }
+    const now = this.now();
+    this.sweep(now);
+    const destination = this.rooms.get(roomId);
+    if (destination && destination.clients.size + clients.length > this.maxClientsPerRoom) {
       throw new Error("ROOM_PLAYER_CAPACITY_REACHED");
     }
-    if (!room.clients.has(clientId)) {
-      room.clients.set(clientId, {
-        clientId,
-        joinedAt: now,
+
+    // Validate the seed and build destination state before moving any member.
+    const joinedRoom = this.#ensureRoom({
+      sessionId: source.sessionId, locationId, seed, roomId, now
+    });
+    for (const client of clients) {
+      joinedRoom.clients.set(client.clientId, {
+        ...client,
         lastSeenAt: now,
-        lastInputSequence: -1,
         input: normalizeInput(ZERO_INPUT)
       });
+      this.clientRooms.set(client.clientId, roomId);
+      source.clients.delete(client.clientId);
     }
-    this.clientRooms.set(clientId, roomId);
-    room.lastActivityAt = now;
-    room.lastEmptyAt = null;
+    joinedRoom.lastActivityAt = now;
+    joinedRoom.lastEmptyAt = null;
+    source.lastActivityAt = now;
+    if (source.clients.size === 0) source.lastEmptyAt = now;
     return this.snapshot(roomId);
   }
 

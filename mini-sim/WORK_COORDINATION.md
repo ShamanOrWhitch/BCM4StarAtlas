@@ -1,3 +1,13 @@
+# Рабочие правила линии 0.17 — 6 декабря 2026
+
+- По назначению владельца **Dr Sol** ведёт сетевую игру BCM Mini-Sim, её производительность и интеграцию между игровыми локациями. Первый пакет в `main` — Mini-Sim `0.17.0`, выбор режима и серверный прототип перехода двух пилотов. [#235](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/235) · [#48](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/48)
+- Работаем прямо в `main`. В каждый момент изменения вносит один writer. Сверяем актуальный SHA и открытые WORK LOCK перед записью. Роли и активные задачи остальных агентов сохраняются. На первом пакете writer — Dr Sol.
+- В общей сетевой сессии у каждого пилота свой корабль и ввод. Пилоты могут пройти маршрут вместе, разойтись по локациям и встретиться снова. Задачи направления ведём в IDEA-008, технический контракт — в [NETWORK_MULTIPLAYER_DESIGN.md](NETWORK_MULTIPLAYER_DESIGN.md).
+- Порядок следующего этапа — серверное членство и транспорт, согласие пилотов на общий переход, снимки состояния, измерение RTT, переподключение и проверка двумя браузерами. Одиночная игра и локальный режим двух игроков работают офлайн.
+- Сохраняются AUDIO FREEZE, защищённые зоны и отключённый live QA WordPress. Результаты локальных проверок, GitHub Actions и игры на сайте фиксируются по отдельности.
+
+---
+
 ## Completed WORK LOCK #227 — Ring HARD-004 phase catalog (4 December 2026)
 
 - Scope was limited to `ring-boss-moves.js`, its focused test and the Ring boss script cache marker. No edits to `ring-platformer.js`, `crew-core.js`, `deep-space-warp.js`, Hull Dive, Tower or Orbis.

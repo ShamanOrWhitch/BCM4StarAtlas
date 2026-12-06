@@ -1,6 +1,6 @@
 # Networked Co-op — staged architecture
 
-**Status:** architecture + transport-independent memory prototype; not an integrated/live multiplayer mode.
+**Status (Mini-Sim 0.17.0):** architecture and a transport-independent prototype in memory. The start screen shows the online mode as in development. Dr Sol owns network gameplay and location integration. [#48](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/48)
 **Owner target:** Mini-Sim / Render. Local co-op and remote co-op remain independent options.
 
 ## Goal
@@ -46,8 +46,8 @@ Initial UI interpretation (tune after collecting measurements): under 120 ms = g
 ## Render realities and hosting plan
 
 The current `render.yaml` defines one Frankfurt **Free** Node web service. Current Render documentation says Free web services spin down after 15 minutes without inbound HTTP/WebSocket traffic, take about a minute to wake, can be restarted at any time, cannot scale past one instance, and have an ephemeral filesystem. WebSocket connections can be interrupted, and after reconnect the load balancer may route the client to another instance, so an in-memory-only world cannot promise recovery. Sources: <https://render.com/docs/free> and <https://render.com/docs/websocket>.
-- The memory registry in `mini-sim/network/room-registry.mjs` proves state isolation/caps and input validation only. It is not yet an endpoint, socket server, scheduler, authentication layer, or deployed feature.
-- First exercise two local scripted clients against a deterministic test driver; then add a WebSocket transport and explicit room/auth validation; then run a remote two-browser test with disconnect/reconnect and RTT samples.
+- The registry in `mini-sim/network/room-registry.mjs` handles state isolation, capacity limits, input validation and server-side transfer within one session.
+- The scripted scenario covers independent input, shared travel from Starbase to Warp, separate locations and reunion. A failed group transfer leaves both pilots in the source room. Next steps are a WebSocket transport with room and membership validation, followed by a remote two-browser test with disconnect/reconnect and RTT samples.
 - For persistent recovery / horizontally scaled deployment, evaluate shared storage such as Postgres or a shared key-value service. Do not present ephemeral in-memory rooms as durable sessions.
 
 ## Security, stability and acceptance
@@ -55,4 +55,4 @@ The current `render.yaml` defines one Frankfurt **Free** Node web service. Curre
 - Validate origin, authentication, session membership, protocol version, input size/rate and all IDs before message dispatch. Never trust client-reported ping, position, resources or event outcomes.
 - Add bounded JSON state size, per-room and global client caps, idle cleanup and metrics (active rooms, clients, tick duration, state bytes, outbound bytes).
 - Tests must cover separate locations ticking simultaneously, sequence replay, clamping, seed mismatch, caps, inactive retention, oversized state and reconnect semantics.
-- Current prototype status: in-memory registry and tests only. No socket is accepting traffic and no live player state is being synchronized.
+- The transfer API is called by the server after validating the route, membership and consent. Endpoint, scheduler, authentication, measured latency and live synchronization remain work for the next stages.

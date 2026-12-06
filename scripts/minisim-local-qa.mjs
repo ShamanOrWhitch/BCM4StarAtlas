@@ -122,8 +122,39 @@ try{
  check(report.overrides.some(item=>item.file==="mini-sim/assets/js/warp-bridge.js"),"Warp bridge is served from this GitHub commit");
  check(report.overrides.some(item=>item.file==="mini-sim/assets/js/asteroid-maze-location.js"),"Asteroid maze location is served from this GitHub commit");
  check(report.overrides.some(item=>item.file==="mini-sim/assets/css/mini-sim.css"),"Mini-Sim CSS is served from this GitHub commit");
+ const modeMenu=page.locator(".bcm-mini-sim-mode-menu").first();
+ if(standalone){
+   const solo=modeMenu.locator(".bcm-mini-sim-start");
+   const networkOption=modeMenu.locator(".bcm-mini-sim-network-option");
+   const network=networkOption.locator("summary");
+   const networkStatus=modeMenu.locator(".bcm-mini-sim-network-status");
+   const languageRu=page.locator('[data-language-option="ru"]');
+   const languageEn=page.locator('[data-language-option="en"]');
+   const baselineLanguage=(await languageEn.getAttribute("aria-pressed"))==="true"?languageEn:languageRu;
+
+   await languageRu.click();
+   check(await solo.isVisible() && await network.isVisible() &&
+     (await solo.textContent())==="ОДИНОЧНАЯ ИГРА" && (await network.textContent())==="СЕТЕВАЯ ИГРА",
+   "Startup menu offers solo and network modes in Russian");
+   check(await networkStatus.isHidden() && (await networkOption.getAttribute("open"))===null,
+     "Network status starts collapsed");
+   await network.press("Enter");
+   check(await networkStatus.isVisible() && (await networkOption.getAttribute("open"))!==null &&
+     /в разработке/i.test(await networkStatus.textContent()) &&
+     await page.locator(".bcm-mini-sim-crew-preflight").first().isHidden(),
+   "Keyboard activation opens network status without opening Crew preflight");
+   await languageEn.click();
+   check((await solo.textContent())==="SINGLE PLAYER" && (await network.textContent())==="ONLINE CO-OP" &&
+     /in development/i.test(await networkStatus.textContent()),
+   "English selection updates both mode labels and the visible network status");
+   await network.click();
+   check(await networkStatus.isHidden() && (await networkOption.getAttribute("open"))===null,
+     "Network button collapses its status");
+   await baselineLanguage.click();
+ }
  await page.locator(".bcm-mini-sim-start").first().click({timeout:12000});
  await page.locator(".bcm-mini-sim-crew-preflight:not([hidden])").first().waitFor({state:"visible",timeout:12000});
+ if(standalone) check(await modeMenu.isHidden(),"Solo selection hides the startup menu and opens Crew preflight");
  const productCopy = (await page.locator("[data-product-note]").first().textContent()) || "";
  const preflightMotion = await page.locator(".bcm-mini-sim-crew-preflight-card").evaluate((element) => getComputedStyle(element).animationName);
  report.productCopy = productCopy;

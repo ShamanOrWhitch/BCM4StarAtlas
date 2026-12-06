@@ -7,6 +7,9 @@
 
   const canvas = root.querySelector(".bcm-mini-sim-canvas");
   const startButton = root.querySelector(".bcm-mini-sim-start");
+  const modeMenu = startButton?.closest(".bcm-mini-sim-mode-menu");
+  const networkSummary = modeMenu?.querySelector(".bcm-mini-sim-network");
+  const networkStatus = modeMenu?.querySelector(".bcm-mini-sim-network-status");
   const status = root.querySelector(".bcm-mini-sim-status");
   const assetStatus = root.querySelector(".bcm-mini-sim-asset-status");
   const interaction = root.querySelector(".bcm-mini-sim-interaction");
@@ -69,8 +72,10 @@
 
   const uiText = {
     ru: {
-      play: "ИГРАТЬ",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.16.98",
+      play: "ОДИНОЧНАЯ ИГРА",
+      network: "СЕТЕВАЯ ИГРА",
+      networkStatus: "Сетевая игра в разработке. Подключение ко второму пилоту пока недоступно.",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.0",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Без кошелька можно начать на двухместном корабле. Выбери Crew по изображению; скан адреса не обязателен.",
@@ -90,8 +95,10 @@
       operator: "ОПЕРАТОР"
     },
     en: {
-      play: "PLAY",
-      title: "SPACE LABYRINTH — 0.16.98",
+      play: "SINGLE PLAYER",
+      network: "ONLINE CO-OP",
+      networkStatus: "Online co-op is in development. Connecting to a second pilot is not available yet.",
+      title: "SPACE LABYRINTH — 0.17.0",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "You can launch with the two-seat starter ship without a wallet. Choose Crew by their portraits; wallet scan is optional.",
@@ -161,6 +168,8 @@
 
   function applyLanguage() {
     startButton.textContent = textForLanguage("play");
+    if (networkSummary) networkSummary.textContent = textForLanguage("network");
+    if (networkStatus) networkStatus.textContent = textForLanguage("networkStatus");
     const title = root.querySelector(".bcm-mini-sim-title");
     const mission = root.querySelector(".bcm-mini-sim-mission");
     if (title) title.textContent = textForLanguage("title");
@@ -1728,7 +1737,8 @@
       ".bcm-warp-overlay:not([hidden]) [data-tube-result]:not([hidden])",
       ".bcm-mini-sim-crew-preflight:not([hidden])",
       ".bcm-mini-sim-settings:not([hidden])",
-      ".bcm-mini-sim-transition:not([hidden])"
+      ".bcm-mini-sim-transition:not([hidden])",
+      ".bcm-mini-sim-mode-menu"
     ];
     let menu = null;
     for (const selector of selectors) {
@@ -1739,16 +1749,19 @@
       if (gamepadMenuNav.container) gamepadMenuNav.container.querySelectorAll(".bcm-gamepad-focused").forEach(n => n.classList.remove("bcm-gamepad-focused"));
       gamepadMenuNav.container = null; gamepadMenuNav.previous = Object.create(null); return false;
     }
-    const choices = [...menu.querySelectorAll("button:not([disabled]), input:not([disabled]), select:not([disabled]), [role='button']:not([aria-disabled='true'])")].filter(n => {
+    const choices = [...menu.querySelectorAll("button:not([disabled]), input:not([disabled]), select:not([disabled]), summary, [role='button']:not([aria-disabled='true'])")].filter(n => {
       if (n.closest("[hidden]")) return false;
       const r = n.getBoundingClientRect(), style = window.getComputedStyle(n);
       return r.width > 0 && r.height > 0 && style.visibility !== "hidden" && style.display !== "none";
     });
     if (!choices.length) return false;
     if (gamepadMenuNav.container !== menu) {
+      const leavingModeMenu = modeMenu && gamepadMenuNav.container === modeMenu;
       if (gamepadMenuNav.container) gamepadMenuNav.container.querySelectorAll(".bcm-gamepad-focused").forEach(n => n.classList.remove("bcm-gamepad-focused"));
       gamepadMenuNav.container = menu; const active = choices.indexOf(document.activeElement);
-      gamepadMenuNav.index = active >= 0 ? active : 0; gamepadMenuNav.previous = Object.create(null); focusGamepadMenuChoice(choices);
+      gamepadMenuNav.index = active >= 0 ? active : 0;
+      if (!leavingModeMenu) gamepadMenuNav.previous = Object.create(null);
+      focusGamepadMenuChoice(choices);
     }
     const button = n => !!(gp.buttons && gp.buttons[n] && gp.buttons[n].pressed), axes = gp.axes || [];
     const up = button(12) || (axes[1] || 0) < -.55, down = button(13) || (axes[1] || 0) > .55;
@@ -6103,6 +6116,7 @@
         return;
       }
       if (e.code === "Enter") {
+        if (modeMenu?.contains(document.activeElement)) return;
         e.preventDefault();
         if (!running) {
           setInterfaceLanguage(interfaceLanguage === "ru" ? "en" : "ru");
@@ -7185,7 +7199,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.16.98") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.0") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

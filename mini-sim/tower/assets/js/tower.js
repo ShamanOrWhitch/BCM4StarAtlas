@@ -3298,7 +3298,8 @@
       if (!menu || menu.hidden) return null;
       for (const button of modeButtons) {
         const rect = button.getBoundingClientRect();
-        if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return button;
+        if (rect.width > 0 && rect.height > 0 &&
+            x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return button;
       }
       return null;
     }

@@ -1,4 +1,4 @@
-# BCM Mini-Sim 0.16.97
+# BCM Mini-Sim 0.17.0
 
 > **Новый сеанс / краткая передача:** [HANDOFF.md](HANDOFF.md). Сверяйся с ним вместе с AGENTS, PROJECT_STATE и DECISIONS перед продолжением работы.
 
@@ -7,9 +7,17 @@
 > Первым делом сверить коммиты и журнал решений. Старые bug reports не должны автоматически превращаться в новые задачи, если исправление уже есть в коде.
 
 
-## Current main version — Mini-Sim 0.16.97 (5 December 2026)
+## Mini-Sim 0.17.0 — текущая линия (6 декабря 2026)
 
-- This is the current development version on `main`, not a claim of a completed production release. Tower remains 0.2.94.
+- При входе в Mini-Sim выбери **Одиночная игра**, чтобы перейти к подготовке экипажа. **Сетевая игра** показывает статус разработки.
+- Dr Sol ведёт сетевую игру для двух пилотов на отдельных кораблях. Реестр комнат поддерживает совместный переход, раздельное путешествие и встречу в рамках одной сессии. Сетевой транспорт и подключение к игровым локациям запланированы на следующий этап. [#48](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/48)
+- Прогресс выпуска и результаты проверок — в [PROJECT_STATE.md](PROJECT_STATE.md). Рабочий порядок линии 0.17 — в [WORK_COORDINATION.md](WORK_COORDINATION.md).
+
+---
+
+## Историческая версия Mini-Sim 0.16.97 (5 декабря 2026)
+
+- This development version was recorded on `main` with Tower 0.2.94.
 - Crew Core now resets the shared air-jump budget on landing; Ring reads its displayed HP from the shared Crew Core combat state instead of duplicate local HP fields.
 - Ring's current player-mechanics work remains an interim prototype under #229. Player gameplay has not been accepted by a manual keyboard/gamepad/touch playtest.
 - New owner proposals are recorded as IDEA-058…063 and HARD-009…013: larger explorable planets and controllable landing, climate/day-night/night horror, connected city/track roads and junction physics, dynamic world events, Identity Director adaptive horror SFX, cross-form Crew/ship weapons, and Phatoli Rainbow attention-triggered camouflage.
