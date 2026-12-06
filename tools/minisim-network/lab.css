@@ -1,0 +1,39 @@
+:root {
+  color-scheme: dark;
+  font: 1rem/1.5 system-ui, sans-serif;
+  background: #0b131a;
+  color: #eaf3f6;
+}
+body { margin: 0; }
+main { width: min(42rem, calc(100% - 2rem)); margin: 2rem auto; }
+h1 { margin-bottom: .4rem; }
+h2 { font-size: 1.15rem; margin-bottom: .4rem; }
+p { margin: .5rem 0 1rem; }
+form { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+button, select { font: inherit; padding: .5rem .7rem; border: 1px solid #58808d; border-radius: .3rem; }
+button:enabled { cursor: pointer; }
+#scene {
+  position: relative;
+  overflow: hidden;
+  min-height: 12rem;
+  height: min(45vh, 22rem);
+  border: 1px solid #58808d;
+  border-radius: .4rem;
+  background-color: #10212a;
+  background-image: linear-gradient(#33536355 1px, transparent 1px),
+    linear-gradient(90deg, #33536355 1px, transparent 1px);
+  background-size: 2.5rem 2.5rem;
+}
+.pilot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: .125rem .35rem;
+  border: 1px solid currentColor;
+  border-radius: .25rem;
+  white-space: nowrap;
+  background: #071219;
+  color: #ffd487;
+  font-size: .8rem;
+}
+.pilot.self { color: #79e3ef; }
+.hint { color: #a9c2cb; font-size: .9rem; }

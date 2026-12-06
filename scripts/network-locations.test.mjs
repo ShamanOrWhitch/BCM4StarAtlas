@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { createContext, runInContext } from "node:vm";
+import { LOCATIONS, LOCATION_IDS } from "../mini-sim/network/locations.mjs";
+
+test("lab rooms use unique registry-safe IDs and distinguish orbit, surface and station", () => {
+  assert.equal(new Set(LOCATION_IDS).size, LOCATION_IDS.length);
+  assert.ok(LOCATION_IDS.every((id) => /^[a-z0-9._-]{1,64}$/.test(id)));
+  assert.equal(LOCATIONS.constructor, undefined);
+  assert.ok(Object.isFrozen(LOCATIONS));
+  assert.ok(Object.isFrozen(LOCATION_IDS));
+
+  const mapRooms = Object.values(LOCATIONS).filter((location) => !location.fixtureOnly);
+  const keys = mapRooms.map(({ kind, sector: { x, y } }) => `${kind}:${x},${y}`);
+  assert.equal(new Set(keys).size, keys.length);
+  assert.deepEqual(LOCATIONS["warp-orbis"].sector, LOCATIONS.orbis.sector);
+  assert.notDeepEqual(LOCATIONS.starbase.sector, LOCATIONS.orbis.sector);
+  assert.notEqual(LOCATIONS["warp-orbis"].kind, LOCATIONS.orbis.kind);
+});
+
+test("lab sector anchors match the game's SAGE map and canonical landing IDs", () => {
+  const window = {};
+  const context = createContext({ window });
+  for (const file of ["sage-map.js", "sage-map-core.js", "planet-landing.js"]) {
+    const source = readFileSync(new URL(`../mini-sim/assets/js/${file}`, import.meta.url), "utf8");
+    runInContext(source, context, { filename: file });
+  }
+  const map = window.BCMSageMapCore;
+  const oni = map.css.find(({ system }) => system === "oni");
+  assert.deepEqual(LOCATIONS.starbase.sector, { x: oni.x, y: oni.y });
+  for (const { id, planet, x, y } of map.landmarks) {
+    assert.equal(LOCATIONS[id].planetId, planet, id);
+    assert.deepEqual(LOCATIONS[id].sector, { x, y }, id);
+  }
+  for (const system of ["oni", "mud", "ustur"]) {
+    const { x, y } = map.css.find((station) => station.system === system);
+    const planetId = window.BCMPlanetLanding.planetId({ sector: { x, y }, core: map });
+    assert.equal(LOCATIONS[planetId].planetId, planetId, system);
+    assert.deepEqual(LOCATIONS[planetId].sector, { x, y }, system);
+  }
+});
+
+test("scene examples without canonical entrances are fixture-only", () => {
+  for (const id of ["tower", "ring", "hull", "asteroid", "race"]) {
+    assert.equal(LOCATIONS[id].kind, id);
+    assert.equal(LOCATIONS[id].fixtureOnly, true);
+    assert.equal(LOCATIONS[id].sector, undefined);
+  }
+});

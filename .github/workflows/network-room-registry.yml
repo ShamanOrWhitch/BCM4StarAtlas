@@ -6,11 +6,15 @@ on:
       - main
     paths:
       - "mini-sim/network/**"
+      - "tools/minisim-network/**"
+      - "scripts/network-locations.test.mjs"
       - "scripts/network-room-registry.test.mjs"
       - ".github/workflows/network-room-registry.yml"
   pull_request:
     paths:
       - "mini-sim/network/**"
+      - "tools/minisim-network/**"
+      - "scripts/network-locations.test.mjs"
       - "scripts/network-room-registry.test.mjs"
       - ".github/workflows/network-room-registry.yml"
   workflow_dispatch:
@@ -26,7 +30,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install WebSocket lab dependency
+        run: npm ci --prefix tools/minisim-network
       - name: Check prototype syntax
         run: node --check mini-sim/network/room-registry.mjs
       - name: Test multiple room instances and bounded state
-        run: node --test scripts/network-room-registry.test.mjs
+        run: node --test scripts/network-room-registry.test.mjs scripts/network-locations.test.mjs tools/minisim-network/lab.test.mjs

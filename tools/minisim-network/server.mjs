@@ -1,0 +1,301 @@
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { WebSocket, WebSocketServer } from "ws";
+import { LOCATIONS, LOCATION_IDS } from "../../mini-sim/network/locations.mjs";
+import { SimRoomRegistry } from "../../mini-sim/network/room-registry.mjs";
+
+const HOST = "127.0.0.1";
+const SESSION_ID = "local-network-lab";
+const START_LOCATION = "starbase";
+const ROOM_SEED = 62137;
+const MAX_PILOTS = 8;
+const MAX_MESSAGES_PER_SECOND = 90;
+const MAX_SEND_BUFFER = 64 * 1024;
+const INPUT_TIMEOUT_MS = 350;
+const TICK_MS = 50;
+const SPEED = 0.22;
+const destinationIds = new Set(LOCATION_IDS);
+
+const files = new Map([
+  ["/", [new URL("./lab.html", import.meta.url), "text/html"]],
+  ["/lab.css", [new URL("./lab.css", import.meta.url), "text/css"]],
+  ["/lab-client.mjs", [new URL("./lab-client.mjs", import.meta.url), "text/javascript"]],
+  ["/locations.mjs", [
+    new URL("../../mini-sim/network/locations.mjs", import.meta.url), "text/javascript"
+  ]]
+]);
+
+const clientFields = new Map([
+  ["travel", ["type", "locationId"]],
+  ["input", ["type", "sequence", "moveX", "moveY"]],
+  ["ping", ["type", "nonce"]]
+]);
+
+function inBounds(value) {
+  return Math.min(0.97, Math.max(0.03, value));
+}
+
+function startingPosition(slot) {
+  const angle = 2 * Math.PI * slot / MAX_PILOTS;
+  return { x: 0.5 + 0.16 * Math.cos(angle), y: 0.5 + 0.16 * Math.sin(angle) };
+}
+
+function pilotPosition(state, pilot) {
+  const position = state.positions[pilot.id];
+  return position?.visit === pilot.visit ? position : pilot.spawn;
+}
+
+function parseMessage(data) {
+  const message = JSON.parse(data.toString("utf8"));
+  const fields = message && clientFields.get(message.type);
+  if (!fields || Object.keys(message).length !== fields.length ||
+      !fields.every((field) => Object.hasOwn(message, field))) {
+    throw new TypeError("Invalid lab message");
+  }
+  return message;
+}
+
+function isLoopbackRequest(request) {
+  const { localAddress, localPort, remoteAddress } = request.socket;
+  return localAddress === HOST && remoteAddress === HOST &&
+    request.headers.host === HOST + ":" + localPort;
+}
+
+async function serveFile(request, response) {
+  const pathname = request.url?.split("?", 1)[0];
+  if (!isLoopbackRequest(request) || request.method !== "GET") {
+    response.writeHead(403).end();
+    return;
+  }
+  if (pathname === "/favicon.ico") {
+    response.writeHead(204).end();
+    return;
+  }
+  const file = files.get(pathname);
+  if (!file) {
+    response.writeHead(404).end();
+    return;
+  }
+  try {
+    const body = await readFile(file[0]);
+    response.writeHead(200, {
+      "content-type": file[1] + "; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff"
+    }).end(body);
+  } catch {
+    response.writeHead(500).end("Lab assets unavailable.");
+  }
+}
+
+export function createNetworkLabServer() {
+  const server = createServer(serveFile);
+  const websocket = new WebSocketServer({
+    noServer: true,
+    maxPayload: 2048,
+    perMessageDeflate: false
+  });
+  const registry = new SimRoomRegistry({
+    maxRooms: destinationIds.size,
+    maxClientsPerRoom: MAX_PILOTS,
+    maxStateBytes: 8 * 1024,
+    createInitialState: () => ({ positions: {} })
+  });
+  const pilots = new Map();
+
+  function send(socket, payload) {
+    if (socket.readyState !== WebSocket.OPEN) return;
+    if (socket.bufferedAmount >= MAX_SEND_BUFFER) {
+      socket.terminate();
+      return;
+    }
+    socket.send(JSON.stringify(payload));
+  }
+
+  function broadcastRoom(roomId) {
+    const room = registry.snapshot(roomId);
+    if (!room?.players.length) return;
+    const frame = {
+      type: "snapshot",
+      locationId: room.locationId,
+      pilots: room.players.map(({ clientId }) => {
+        const { x, y } = pilotPosition(room.state, pilots.get(clientId));
+        return { id: clientId, x, y };
+      })
+    };
+    for (const { clientId } of room.players) send(pilots.get(clientId).socket, frame);
+  }
+
+  function moveRoom(state, inputs, dt, now) {
+    const positions = {};
+    for (const { clientId, input } of inputs) {
+      const pilot = pilots.get(clientId);
+      const position = pilotPosition(state, pilot);
+      if (now - pilot.lastInputAt > INPUT_TIMEOUT_MS) {
+        positions[clientId] = { ...position, visit: pilot.visit };
+        continue;
+      }
+      const { moveX, moveY } = input;
+      const distance = SPEED * dt / Math.max(1, Math.hypot(moveX, moveY));
+      positions[clientId] = {
+        x: inBounds(position.x + moveX * distance),
+        y: inBounds(position.y + moveY * distance),
+        visit: pilot.visit
+      };
+    }
+    return { positions };
+  }
+
+  function travel(pilot, locationId) {
+    if (!destinationIds.has(locationId)) {
+      send(pilot.socket, { type: "error", code: "UNKNOWN_LOCATION" });
+      return;
+    }
+    const previousRoomId = pilot.roomId;
+    const destinationRoomId = registry.roomKey(SESSION_ID, locationId);
+    if (destinationRoomId === previousRoomId) {
+      broadcastRoom(previousRoomId);
+      return;
+    }
+    const destination = registry.transfer({
+      fromRoomId: previousRoomId,
+      locationId,
+      clientIds: [pilot.id],
+      seed: ROOM_SEED
+    });
+    pilot.roomId = destination.roomId;
+    pilot.lastInputAt = -Infinity;
+    pilot.visit += 1;
+    broadcastRoom(previousRoomId);
+    broadcastRoom(destination.roomId);
+  }
+
+  function processMessage(pilot, data, isBinary) {
+    const now = performance.now();
+    if (now - pilot.rateWindow >= 1000) {
+      pilot.rateWindow = now;
+      pilot.messagesInWindow = 0;
+    }
+    if (++pilot.messagesInWindow > MAX_MESSAGES_PER_SECOND) {
+      pilot.socket.close(1008, "Message rate exceeded");
+      return;
+    }
+    try {
+      if (isBinary) throw new TypeError("Binary data is not supported");
+      const message = parseMessage(data);
+      switch (message.type) {
+        case "travel":
+          travel(pilot, message.locationId);
+          break;
+        case "input": {
+          const { sequence, moveX, moveY } = message;
+          if (![moveX, moveY].every(Number.isFinite)) throw new TypeError("Invalid input");
+          const result = registry.submitInput({
+            roomId: pilot.roomId,
+            clientId: pilot.id,
+            sequence,
+            input: { moveX, moveY }
+          });
+          if (result.accepted) pilot.lastInputAt = now;
+          break;
+        }
+        case "ping": {
+          const { nonce } = message;
+          if (!Number.isFinite(nonce) &&
+              !(typeof nonce === "string" && nonce.length > 0 && nonce.length <= 64)) {
+            throw new TypeError("Invalid nonce");
+          }
+          send(pilot.socket, { type: "pong", nonce });
+          break;
+        }
+      }
+    } catch (error) {
+      const code = error.message === "ROOM_PLAYER_CAPACITY_REACHED" ?
+        "LOCATION_FULL" : "INVALID_MESSAGE";
+      send(pilot.socket, { type: "error", code });
+    }
+  }
+
+  server.on("upgrade", (request, socket, head) => {
+    const origin = "http://" + HOST + ":" + request.socket.localPort;
+    if (!isLoopbackRequest(request) || request.url !== "/ws" || request.headers.origin !== origin) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    if (websocket.clients.size >= MAX_PILOTS) {
+      socket.end("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    websocket.handleUpgrade(request, socket, head, (client) => {
+      websocket.emit("connection", client);
+    });
+  });
+
+  websocket.on("connection", (socket) => {
+    const id = randomUUID();
+    const usedSlots = new Set([...pilots.values()].map(({ slot }) => slot));
+    const slot = Array.from({ length: MAX_PILOTS }, (_, index) => index)
+      .find((index) => !usedSlots.has(index));
+    const room = registry.join({
+      sessionId: SESSION_ID, locationId: START_LOCATION, clientId: id, seed: ROOM_SEED
+    });
+    const pilot = {
+      id,
+      socket,
+      slot,
+      roomId: room.roomId,
+      spawn: startingPosition(slot),
+      visit: 0,
+      lastInputAt: -Infinity,
+      rateWindow: performance.now(),
+      messagesInWindow: 0
+    };
+    pilots.set(id, pilot);
+    socket.on("error", () => socket.terminate());
+    socket.on("message", (data, isBinary) => processMessage(pilot, data, isBinary));
+    socket.on("close", () => {
+      registry.leave({ roomId: pilot.roomId, clientId: id });
+      pilots.delete(id);
+      broadcastRoom(pilot.roomId);
+    });
+    send(socket, { type: "welcome", pilotId: id, locations: LOCATIONS });
+    broadcastRoom(room.roomId);
+  });
+
+  let timer;
+  let emitSnapshots = true;
+  server.once("listening", () => {
+    timer = setInterval(() => {
+      const now = performance.now();
+      const activeRooms = new Set([...pilots.values()].map(({ roomId }) => roomId));
+      for (const roomId of activeRooms) {
+        registry.stepRoom(roomId, TICK_MS / 1000, (state, inputs, dt) =>
+          moveRoom(state, inputs, dt, now));
+        if (emitSnapshots) broadcastRoom(roomId);
+      }
+      emitSnapshots = !emitSnapshots;
+      registry.sweep();
+    }, TICK_MS);
+    timer.unref();
+  });
+  server.once("close", () => {
+    clearInterval(timer);
+    for (const socket of websocket.clients) socket.terminate();
+    websocket.close();
+  });
+  return server;
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  const port = Number(process.env.PORT ?? 8090);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new RangeError("PORT must be an integer from 0 through 65535");
+  }
+  const server = createNetworkLabServer();
+  server.listen(port, HOST, () => {
+    console.log("Mini-Sim Network Lab: http://" + HOST + ":" + server.address().port + "/");
+  });
+}

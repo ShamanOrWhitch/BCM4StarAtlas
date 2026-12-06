@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mini-Sim · Сетевой стенд</title>
+  <link rel="stylesheet" href="/lab.css">
+  <script type="module" src="/lab-client.mjs"></script>
+</head>
+<body>
+  <main>
+    <h1>Сетевой стенд Mini-Sim</h1>
+    <p>Открой вторую вкладку. У каждого пилота свой старт и маршрут. Стрелки или WASD двигают твой маркер.</p>
+    <p id="connection" role="status">Подключение…</p>
+    <form id="travel">
+      <label for="destination">Локация</label>
+      <select id="destination" disabled></select>
+      <button disabled>Перейти</button>
+    </form>
+    <h2 id="location">Ожидание входа</h2>
+    <div id="scene" tabindex="0" aria-label="Положение пилотов в текущей локации"></div>
+    <p id="occupancy" aria-live="polite"></p>
+    <p class="hint">Стенд показывает сетевые маркеры. Полёт, геометрия локаций и игровые действия пока проверяются отдельно.</p>
+  </main>
+</body>
+</html>
