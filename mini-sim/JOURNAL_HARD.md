@@ -281,3 +281,6 @@
 - **Scoring:** primary musical accents/вставки имеют наибольший вес; пропуск главного акцента — большая потеря. Secondary beats/subdivisions дают меньшие очки. Засчитывается фактическое событие rig, а не одно нажатие клавиши.
 - **Обучение:** рядом с live rig preview показывается видео-референс; синхронизируются кадры, event markers, подсказка клавиши, предварительный ввод и фактические тайминги контакта/замаха/freeze.
 - **Статус:** HARD — крупная дизайн/архитектурная задача, разработка не начата. Не ставить TAKEN без отдельного WORK LOCK и Issue; реализацию не начинать до утверждения карт движений и соблюдения AUDIO FREEZE.
+
+**Дополнение 06.12.2026 (WORK LOCK #230):** подробный контракт в [BBOY_TRAINING_DESIGN.md, §14](BBOY_TRAINING_DESIGN.md#14-дополнение-владельца-06122026-markerless-mocap-отрисовка-и-flow). Markerless video-to-motion (Rokoko/DeepMotion), offline import/validator, rig-first, root motion/continuous spin, контакты и ручная коррекция, карты Backspin/Windmill/99/Toprock/Freeze, directed transition graph, anticipation, replay, fatigue, synthetic scoring, Crew retarget и опциональный 2D atlas. Work packets A–F и критерии приёмки описаны там. Статус HARD/design; runtime не реализован. AUDIO FREEZE, Orbis exclusion и one-writer действуют.
+
