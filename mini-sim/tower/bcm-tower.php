@@ -237,10 +237,19 @@ function bcm_tower_enqueue_assets() {
         false
     );
 
+    // Which planet a name stands for: data only, shared with the Mini-Sim page (planet-ids.js, D-185).
+    wp_enqueue_script(
+        'bcm-planet-ids',
+        plugins_url('assets/js/planet-ids.js', dirname(__DIR__) . '/bcm-mini-sim.php'),
+        array(),
+        BCM_TOWER_VERSION,
+        false
+    );
+
     wp_enqueue_script(
         'bcm-planet-landing',
         plugins_url('assets/js/planet-landing.js', dirname(__DIR__) . '/bcm-mini-sim.php'),
-        array(),
+        array('bcm-planet-ids'),
         BCM_TOWER_VERSION,
         false
     );

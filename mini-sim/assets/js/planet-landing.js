@@ -15,22 +15,17 @@
 (function (root) {
   "use strict";
 
-  var ALIASES = {
-    // Owner 30.11.2026: ONI CSS is ONI CSS (the station), its planet is Akenat; Fable is its own planet at [-39, 31].
-    first: "first", desert: "first", twinsun: "first", akenat: "akenat", oni: "akenat",
-    pearce: "pearce", mud: "pearce", earth: "pearce",
-    ioki: "ioki", ustur: "ioki", mars: "ioki",
-    fable: "fable",
-    opus: "opus", focus: "opus",
-    // 26.11.2026 (IDEA-033): Orbis, the sphere planet; First Planet shows the sphere level for it.
-    orbis: "orbis", sphere: "orbis",
-    // 29.11.2026 (IDEA-035): the faction battle at the centre of the map [0, 0].
-    battle: "battle", centre: "battle", center: "battle"
-  };
-
+  // The names → planet table is data, kept in planet-ids.js (window.BCMPlanetIds); WordPress loads it first
+  // (bcm-planet-landing depends on bcm-planet-ids). Read when asked, so the order of the files cannot leave it undefined.
+  var warned = false;
   function idFrom(value) {
-    var key = String(value == null ? "" : value).trim().toLowerCase();
-    return key && Object.prototype.hasOwnProperty.call(ALIASES, key) ? ALIASES[key] : null;
+    var ids = root.BCMPlanetIds;
+    if (ids && typeof ids.idFrom === "function") return ids.idFrom(value);
+    if (!warned) {
+      warned = true;
+      try { console.error("planet-landing: planet-ids.js is not on the page; landing falls back to Akenat"); } catch (e) { /* no console */ }
+    }
+    return null;
   }
 
   function pageInputs() {

@@ -18,6 +18,7 @@ function loadCanon() {
   const ctx = { console };
   ctx.window = ctx;
   vm.createContext(ctx);
+  vm.runInContext(read("mini-sim/assets/js/planet-ids.js"), ctx, { filename: "planet-ids.js" });
   vm.runInContext(read("mini-sim/assets/js/planet-landing.js"), ctx, { filename: "planet-landing.js" });
   const idFrom = ctx.BCMPlanetLanding && ctx.BCMPlanetLanding.idFrom;
   assert.equal(typeof idFrom, "function", "BCMPlanetLanding.idFrom did not load");

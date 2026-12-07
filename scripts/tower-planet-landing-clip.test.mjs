@@ -26,6 +26,7 @@ function page(extra = {}) {
   context.window = context;
   vm.runInContext(read("mini-sim/assets/js/sage-map.js"), context);
   vm.runInContext(read("mini-sim/assets/js/sage-map-core.js"), context);
+  if (has("mini-sim/assets/js/planet-ids.js")) vm.runInContext(read("mini-sim/assets/js/planet-ids.js"), context);
   if (has("mini-sim/assets/js/planet-landing.js")) vm.runInContext(read("mini-sim/assets/js/planet-landing.js"), context);
   return context;
 }

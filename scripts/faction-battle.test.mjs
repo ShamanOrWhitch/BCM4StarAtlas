@@ -25,6 +25,7 @@ test("the centre of the map [0, 0] is the faction battle, and a landing there op
     "mini-sim/assets/js/sage-map.js",
     "mini-sim/assets/js/galia-lore.js",
     "mini-sim/assets/js/sage-map-core.js",
+    "mini-sim/assets/js/planet-ids.js",
     "mini-sim/assets/js/planet-landing.js",
   ]);
   const mark = page.BCMSageMapCore.landmarkAt(0, 0);

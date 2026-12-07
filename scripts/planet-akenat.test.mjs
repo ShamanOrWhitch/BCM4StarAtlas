@@ -20,6 +20,7 @@ function page() {
   c.window = c;
   vm.runInContext(read("mini-sim/assets/js/sage-map.js"), c);
   vm.runInContext(read("mini-sim/assets/js/sage-map-core.js"), c);
+  vm.runInContext(read("mini-sim/assets/js/planet-ids.js"), c);
   vm.runInContext(read("mini-sim/assets/js/planet-landing.js"), c);
   vm.runInContext(read("mini-sim/assets/js/sector-look.js"), c);
   return c;

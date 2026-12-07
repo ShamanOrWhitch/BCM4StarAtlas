@@ -22,7 +22,7 @@ test("lab rooms use unique registry-safe IDs and distinguish orbit, surface and 
 test("lab sector anchors match the game's SAGE map and canonical landing IDs", () => {
   const window = {};
   const context = createContext({ window });
-  for (const file of ["sage-map.js", "sage-map-core.js", "planet-landing.js"]) {
+  for (const file of ["sage-map.js", "sage-map-core.js", "planet-ids.js", "planet-landing.js"]) {
     const source = readFileSync(new URL(`../mini-sim/assets/js/${file}`, import.meta.url), "utf8");
     runInContext(source, context, { filename: file });
   }
