@@ -1,3 +1,13 @@
+## Mini-Sim 0.17.6 — карта Warp с геймпада (7 декабря 2026)
+
+- **Этап** — BUG-039, BUG-025, D-182. Базовый `main` — `f7a5c515`. [#241](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/241)
+- **Сценарий** — Y открывает карту, стик выбирает сектор на карте, A запускает Warp, B отменяет, LB/RB перебирают остальные кнопки.
+- **Красный до** — `scripts/warp-map-gamepad-probe.mjs` (Edge, мок `navigator.getGamepads`): `the map tells the gamepad keys; actual=""`; на старом коде D-pad влево не выбирал сектор (`destination: null`).
+- **Зелёный после** — тот же probe 8/8: влево → Opus `[-41, 30]`, вверх → `[-41, 31]`, оба подсвечены и в кадре, A открывает трубу, ошибок страницы нет. Полная регрессия 633/633. Probe подключён к standalone workflow.
+- **Не проверено** — настоящий контроллер владельца; сайт WordPress. Строгий `--warp-round-trip` (#141) красный и до этой правки (`route records a current location`) — не тронут.
+
+---
+
 ## Mini-Sim 0.17.5 — рейс Calico Evac (7 декабря 2026)
 
 - **Этап** — IDEA-037 и D-181. Базовый `main` — `35d9b70b800bf605c6110ec83fb1ee4ab6b46341`. [#240](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/240)

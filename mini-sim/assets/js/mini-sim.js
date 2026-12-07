@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.5",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.6",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Без кошелька можно начать на двухместном корабле. Выбери Crew по изображению; скан адреса не обязателен.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.5",
+      title: "SPACE LABYRINTH — 0.17.6",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "You can launch with the two-seat starter ship without a wallet. Choose Crew by their portraits; wallet scan is optional.",
@@ -1769,6 +1769,31 @@
     const confirm = button(0), back = button(1) || button(8), now = performance.now();
     const move = d => { if (now - gamepadMenuNav.lastMove < 180) return; gamepadMenuNav.lastMove = now; gamepadMenuNav.index = (gamepadMenuNav.index + d + choices.length) % choices.length; focusGamepadMenuChoice(choices); };
     const isWarpMapMenu = menu.classList.contains("bcm-warp-map-view");
+    if (isWarpMapMenu && typeof window.BCMDeepSpaceWarpPadStep === "function") {
+      // BUG-039 / BUG-025: on the Warp map the stick picks a sector on the map (north is up), A starts the
+      // Warp, B cancels; LB / RB walk the remaining buttons (zoom, manual cell, cancel) one by one.
+      const lb = button(4), rb = button(5), prev = gamepadMenuNav.previous;
+      const dir = up ? [0, 1] : down ? [0, -1] : left ? [-1, 0] : right ? [1, 0] : null;
+      const fresh = (up && !prev.up) || (down && !prev.down) || (left && !prev.left) || (right && !prev.right);
+      if (dir && (fresh || now - gamepadMenuNav.lastMove > 420)) {
+        gamepadMenuNav.lastMove = now;
+        if (window.BCMDeepSpaceWarpPadStep(dir[0], dir[1])) gamepadMenuNav.mapShoulder = false;
+      }
+      if ((lb && !prev.lb) || (rb && !prev.rb)) {
+        gamepadMenuNav.mapShoulder = true;
+        gamepadMenuNav.lastMove = 0;
+        move(rb ? 1 : -1);
+        const c = choices[gamepadMenuNav.index];
+        if (c && c.scrollIntoView) c.scrollIntoView({ block: "nearest" });
+      }
+      if (confirm && !prev.confirm) {
+        const start = menu.querySelector("[data-warp-start]");
+        const c = gamepadMenuNav.mapShoulder ? choices[gamepadMenuNav.index] : (start && !start.disabled ? start : null);
+        if (c && typeof c.click === "function") c.click();
+      }
+      if (back && !prev.back) { const b = menu.querySelector("[data-warp-cancel], [data-warp-close]"); if (b && !b.disabled) b.click(); }
+      gamepadMenuNav.previous = { up, down, left, right, confirm, back, lb, rb }; return true;
+    }
     if (up && !gamepadMenuNav.previous.up) move(-1);
     else if (down && !gamepadMenuNav.previous.down) move(1);
     else if (left && !gamepadMenuNav.previous.left) move(isWarpMapMenu ? 1 : -1);
@@ -7199,7 +7224,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.5") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.6") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

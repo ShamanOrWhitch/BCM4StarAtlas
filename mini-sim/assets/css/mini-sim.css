@@ -1993,3 +1993,10 @@
   .bcm-mini-sim-attract-track span + span { display: none; }
   .bcm-mini-sim-attract-marquee { transition: none; }
 }
+/* BUG-039 / BUG-025: what the gamepad does on the Warp map. */
+.bcm-mini-sim .bcm-warp-pad-hint {
+  margin-top: 6px;
+  color: #c9e9f2;
+  font: 10px/1.35 "IBM Plex Mono", Consolas, monospace;
+  opacity: .82;
+}

@@ -847,6 +847,7 @@
           '<div class="bcm-warp-sector-list" data-warp-sectors></div>' +
           '<form class="bcm-warp-manual" data-warp-manual><label>Доп. тестовая клетка <span>X</span><input name="x" type="number" step="1" value="-39" inputmode="numeric"></label><label><span>Y</span><input name="y" type="number" step="1" value="30" inputmode="numeric"></label><button type="submit">ВЫБРАТЬ</button></form>' +
           '<div class="bcm-warp-selected" data-warp-selected>Назначение не выбрано</div>' +
+          '<div class="bcm-warp-pad-hint" data-warp-pad-hint>ГЕЙМПАД · стик / крестовина — сектор на карте · A — START WARP · B — отмена · LB / RB — другие кнопки</div>' +
           '<div class="bcm-warp-actions"><button type="button" data-warp-start disabled>START WARP</button><button type="button" data-warp-cancel class="bcm-warp-secondary">ОТМЕНА</button></div>' +
           '<p class="bcm-warp-footnote" data-warp-footnote></p>' +
         '</div>' +
@@ -2061,6 +2062,42 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       choices[index].focus({ preventScroll: true });
       if (choices[index].scrollIntoView) choices[index].scrollIntoView({ block: "nearest" });
     }
+
+    // BUG-039 / BUG-025: the gamepad picks a sector on the map, not a button in the list. The stick
+    // points north/south/west/east (map y grows up); the nearest sector that way from the current pick
+    // (or from where the ship stands) becomes the destination, lit in the list and kept on screen.
+    function padStepTarget(dx, dy) {
+      const targets = (state.nav && state.nav.targets || []).filter((sector) => sector.x != null && sector.y != null);
+      const here = state.nav && state.nav.current;
+      const from = (state.target && state.target.x != null && state.target.y != null) ? state.target : here;
+      if (!from || from.x == null || from.y == null || (!dx && !dy)) return null;
+      const len = Math.hypot(dx, dy);
+      const ux = dx / len, uy = dy / len;
+      let best = null, bestScore = Infinity;
+      for (const sector of targets) {
+        if (here && sector.x === here.x && sector.y === here.y) continue;
+        const vx = Number(sector.x) - Number(from.x), vy = Number(sector.y) - Number(from.y);
+        const along = vx * ux + vy * uy;
+        if (along <= 0.01) continue;
+        const across = Math.abs(vx * uy - vy * ux);
+        if (across > along * 1.5) continue;
+        const score = along + across * 2;
+        if (score < bestScore) { bestScore = score; best = sector; }
+      }
+      if (!best) return null;
+      selectTarget(best);
+      const button = listElement.querySelector('.bcm-warp-sector[data-sector-id="' + CSS.escape(best.id) + '"]');
+      mapView.querySelectorAll(".bcm-gamepad-focused").forEach((node) => node.classList.remove("bcm-gamepad-focused"));
+      if (button) {
+        button.classList.add("bcm-gamepad-focused");
+        try { button.focus({ preventScroll: true }); } catch (e) { button.focus(); }
+      }
+      const cell = gridElement.hidden ? null : gridElement.querySelector('.bcm-warp-grid-cell[data-sector-id="' + CSS.escape(best.id) + '"]');
+      const shown = cell && cell.getBoundingClientRect().width > 0 ? cell : button;
+      if (shown && shown.scrollIntoView) shown.scrollIntoView({ block: "nearest" });
+      return best.id;
+    }
+    window.BCMDeepSpaceWarpPadStep = (dx, dy) => (overlay.hidden || state.mode !== "map" ? null : padStepTarget(Number(dx) || 0, Number(dy) || 0));
 
     function focusInitialMapChoice() {
       const first = listElement.querySelector(".bcm-warp-sector") || manualForm.elements.x || closeButton;
