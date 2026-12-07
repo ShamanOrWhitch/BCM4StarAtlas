@@ -42,7 +42,8 @@ try {
     await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: 60_000 });
     assert.equal(await page.evaluate(() => window.BCMMiniSimConfig?.calicoNetworkDeck), true,
       "The fixture must explicitly enable the network deck");
-    await page.locator('[data-calico-entry="start"]').click();
+    await page.locator(".bcm-mini-sim-network").click();
+    await page.locator('[data-calico-entry="online"]').click();
     const deck = page.locator("dialog[data-calico-deck]");
     await deck.locator('[data-calico-link][data-status="connected"]').waitFor();
     return { context, page, deck, prepare: deck.locator("[data-calico-ready]") };

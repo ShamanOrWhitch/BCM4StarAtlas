@@ -74,8 +74,8 @@
     ru: {
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
-      networkStatus: "Сетевая игра в разработке. Подключение ко второму пилоту пока недоступно.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.4",
+      networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.5",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Без кошелька можно начать на двухместном корабле. Выбери Crew по изображению; скан адреса не обязателен.",
@@ -97,8 +97,8 @@
     en: {
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
-      networkStatus: "Online co-op is in development. Connecting to a second pilot is not available yet.",
-      title: "SPACE LABYRINTH — 0.17.4",
+      networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
+      title: "SPACE LABYRINTH — 0.17.5",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "You can launch with the two-seat starter ship without a wallet. Choose Crew by their portraits; wallet scan is optional.",
@@ -7199,7 +7199,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.4") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.5") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

@@ -1,0 +1,448 @@
+.bcm-calico-deck:has(.bcm-calico-voyage:not([hidden])) {
+  --voyage-ink: #ebf3ef;
+  --voyage-muted: #b0c5ca;
+  --voyage-edge: #405e64;
+  --voyage-mint: #9ae1c6;
+  --voyage-amber: #f2c084;
+  width: min(1160px, calc(100% - 24px));
+  padding: clamp(12px, 2.3vw, 28px);
+  background: radial-gradient(ellipse at top left, #1d3138, #101a21 60%);
+  color: var(--voyage-ink);
+  border-color: #627b7a;
+}
+
+.bcm-calico-deck .bcm-calico-voyage {
+  min-width: 0;
+  font-size: .94rem;
+}
+
+.bcm-calico-deck .calico-voyage-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #314d53;
+}
+
+.bcm-calico-deck .calico-voyage-tabs button {
+  background-color: #16272e;
+  border-color: #4b6467;
+  min-height: 38px;
+}
+
+.bcm-calico-deck .calico-voyage-tabs button[aria-pressed="true"],
+.bcm-calico-deck .calico-voyage-tabs button[aria-selected="true"] {
+  color: #061c16;
+  background-color: #a3e2cb;
+  border-color: #a3e2cb;
+  font-weight: 750;
+}
+
+.bcm-calico-deck .calico-voyage-brief {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  min-height: clamp(86px, 11vw, 116px);
+  margin-bottom: 14px;
+  padding: clamp(12px, 2.2vw, 22px);
+  display: grid;
+  align-content: center;
+  gap: 7px;
+  border: 1px solid var(--voyage-edge);
+  border-radius: 4px;
+  background: radial-gradient(ellipse at 86% 55%, #435664, #132329 72%);
+  overflow: hidden;
+}
+
+.bcm-calico-deck .calico-voyage-brief::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 48%;
+  background: url("../mesh/ships/previews/calico-evac.webp") center right / cover no-repeat;
+  mask-image: linear-gradient(90deg, transparent, #000 35%);
+}
+
+.bcm-calico-deck .calico-voyage-brief::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, #0b1921 0%, #0b1921de 39%, #0b192170 65%, #0b192117 100%);
+  pointer-events: none;
+}
+
+.bcm-calico-deck .calico-voyage-brief > * {
+  max-width: min(54ch, 65%);
+  margin: 0;
+}
+
+.bcm-calico-deck .calico-voyage-brief h2,
+.bcm-calico-deck .calico-voyage-brief h3 {
+  font-size: clamp(1.18rem, 2.15vw, 1.74rem);
+  line-height: 1.13;
+  color: #f5faf4;
+}
+
+.bcm-calico-deck .calico-voyage-brief p {
+  color: #d5e5e5;
+}
+
+.bcm-calico-deck .calico-voyage-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(225px, 1fr);
+  align-items: start;
+  gap: clamp(10px, 1.8vw, 22px);
+}
+
+.bcm-calico-deck .calico-voyage-map {
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 1.95;
+  min-height: 278px;
+  border: 1px solid #4c6d73;
+  border-radius: 4px;
+  background-color: #071118;
+  background-image:
+    radial-gradient(circle at 19% 22%, #a7c9ce 0 1px, transparent 1.5px),
+    radial-gradient(circle at 75% 81%, #668c99 0 .8px, transparent 1.3px),
+    radial-gradient(circle at 91% 28%, #a9bfc7 0 .7px, transparent 1.2px),
+    radial-gradient(ellipse at center, #16404950, #071118 76%),
+    linear-gradient(90deg, #5a8d9226 1px, transparent 1px),
+    linear-gradient(0deg, #5a8d9226 1px, transparent 1px);
+  background-size: 149px 113px, 119px 167px, 181px 143px, auto, 20px 20px, 20px 20px;
+  box-shadow: inset 0 0 30px #000b;
+}
+
+.bcm-calico-deck .calico-voyage-map::before,
+.bcm-calico-deck .calico-voyage-map::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+.bcm-calico-deck .calico-voyage-map::before {
+  z-index: -1;
+  inset: 6% 3.5%;
+  clip-path: polygon(0 39%, 11% 18%, 27% 18%, 32% 7%, 68% 7%, 73% 18%, 89% 18%, 100% 39%, 100% 61%, 89% 82%, 73% 82%, 68% 93%, 32% 93%, 27% 82%, 11% 82%, 0 61%);
+  background:
+    linear-gradient(90deg, #101d22c9, transparent 27% 73%, #101d22c9),
+    repeating-linear-gradient(0deg, transparent 0 11px, #b9cbd015 11px 12px),
+    repeating-linear-gradient(90deg, #304348 0 13px, #263a3f 14px 26px);
+  box-shadow: inset 0 0 44px 15px #182a2f;
+}
+
+.bcm-calico-deck .calico-voyage-map::after {
+  z-index: -1;
+  inset: 12% 6%;
+  background:
+    repeating-linear-gradient(90deg, #83b0ad34 0px 13px, #16323538 13px 18px) center / 98% 9% no-repeat,
+    repeating-linear-gradient(0deg, #83b0ad30 0px 11px, #16323528 11px 15px) center / 8% 90% no-repeat,
+    linear-gradient(0deg, #53777a, #305052, #668287) center / 100% 12% no-repeat,
+    linear-gradient(90deg, #53777a, #305052, #668287) center / 9% 93% no-repeat;
+  opacity: .82;
+}
+
+.bcm-calico-deck .calico-voyage-conduit {
+  position: absolute;
+  height: clamp(6px, 1vw, 12px);
+  margin-top: -4px;
+  transform-origin: left center;
+  border-top: 1px solid #637d79;
+  border-bottom: 1px solid #182f34;
+  background: repeating-linear-gradient(90deg, #374f55 0 5px, #436067 5px 8px);
+  pointer-events: none;
+}
+.bcm-calico-deck .calico-voyage-stats > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 5px;
+}
+.bcm-calico-deck .calico-voyage-room {
+  --room-accent: #9fd6c7;
+  --room-atlas: url("../hold-kits/cargo.webp");
+  --room-sprite-scale: 263% 479%;
+  --room-sprite-position: 99% .5%;
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  width: clamp(67px, 19%, 140px);
+  height: 20%;
+  min-height: 50px;
+  padding: 3px;
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  align-items: center;
+  gap: 2px;
+  font-size: clamp(.64rem, 1.1vw, .84rem);
+  line-height: 1.05;
+  text-align: center;
+  text-wrap: balance;
+  color: #edf5ee;
+  border: 1px solid #709098;
+  border-top: 3px solid var(--room-accent);
+  border-radius: 3px;
+  background:
+    linear-gradient(to top, #0f1c21 8%, #14282c80 35%, transparent 80%),
+    repeating-linear-gradient(90deg, #647d7526 0 1px, transparent 1px 12px),
+    linear-gradient(145deg, #364951, #25323a 65%);
+  box-shadow: inset 2px 3px 3px #b7dad22e, inset 0 -5px 9px #0006, 2px 4px 0 #06151a;
+  cursor: pointer;
+}
+
+.bcm-calico-deck .calico-voyage-room::before {
+  content: "";
+  position: absolute;
+  inset: 4% 9% 24%;
+  background: var(--room-atlas) var(--room-sprite-position) / var(--room-sprite-scale) no-repeat;
+  mask-image: linear-gradient(#000 0% 83%, transparent 100%);
+  opacity: .95;
+  pointer-events: none;
+}
+
+.bcm-calico-deck .calico-voyage-room::after {
+  content: "";
+  position: absolute;
+  inset: auto 3px 2px auto;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--room-accent);
+  box-shadow: 0 0 5px var(--room-accent);
+  pointer-events: none;
+}
+
+.bcm-calico-deck .calico-voyage-room[data-room="bridge"],
+.bcm-calico-deck .calico-voyage-room[data-voyage-room="bridge"] {
+  --room-accent: #a9dcd6;
+  --room-sprite-scale: 223% 451%;
+  --room-sprite-position: .7% .5%;
+}
+
+.bcm-calico-deck .calico-voyage-room:is([data-room="reactor"], [data-room="engine"], [data-voyage-room="reactor"], [data-voyage-room="engine"]) {
+  --room-accent: #eaca92;
+  --room-sprite-scale: 509% 569%;
+  --room-sprite-position: 97% 29.6%;
+}
+
+.bcm-calico-deck .calico-voyage-room:is([data-room="gunnery"], [data-room="turret"], [data-room="defense"], [data-voyage-room="gunnery"], [data-voyage-room="turret"], [data-voyage-room="defense"]) {
+  --room-atlas: url("../hold-kits/fighter.webp");
+  --room-accent: #eaa188;
+  --room-sprite-scale: 435% 661%;
+  --room-sprite-position: .5% 67.7%;
+}
+
+.bcm-calico-deck .calico-voyage-room:is([data-room="medbay"], [data-room="quarters"], [data-voyage-room="medbay"], [data-voyage-room="quarters"]) {
+  --room-accent: #b0ade4;
+  --room-sprite-scale: 649% 423%;
+  --room-sprite-position: 54% .5%;
+}
+
+.bcm-calico-deck .calico-voyage-room > span,
+.bcm-calico-deck .calico-voyage-room > strong {
+  position: relative;
+  max-width: 100%;
+  padding: 1px 2px;
+  background-color: #071418db;
+  border-radius: 2px;
+  text-shadow: 0 1px 1px #000;
+}
+
+.bcm-calico-deck .calico-voyage-room:is(:hover, [aria-pressed="true"], [data-active="true"]) {
+  z-index: 3;
+  border-color: var(--room-accent);
+  box-shadow: inset 0 -3px 0 #a8f7d42e, 0 0 0 2px #a8f7d448, 2px 4px 0 #06151a;
+}
+
+.bcm-calico-deck .calico-voyage-agent {
+  --agent-color: #a8f4bd;
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: clamp(24px, 5%, 34px);
+  min-height: 22px;
+  aspect-ratio: 1;
+  padding: 1px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--agent-color);
+  border-radius: 50%;
+  color: #f4fff8;
+  background: #06191d;
+  box-shadow: 0 1px 7px #000, inset 0 0 0 2px #163d3a;
+  font: 700 clamp(.55rem, 1.1vw, .68rem)/1 system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
+  transition: left .24s linear, top .24s linear, box-shadow .12s linear;
+}
+
+.bcm-calico-deck .calico-voyage-agent:nth-of-type(even) {
+  --agent-color: #ffd395;
+}
+
+.bcm-calico-deck .calico-voyage-agent:is([data-selected="true"], [aria-pressed="true"]) {
+  box-shadow: 0 0 0 2px #ffffffc2, 0 0 10px var(--agent-color);
+}
+
+.bcm-calico-deck .calico-voyage-agent img,
+.bcm-calico-deck .calico-voyage-portrait {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.bcm-calico-deck .calico-voyage-crew {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 9px;
+}
+
+.bcm-calico-deck .calico-voyage-crew button {
+  display: flex;
+  flex: 1 1 min(100%, 138px);
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+  min-height: 42px;
+  padding: 5px 8px;
+  text-align: left;
+  font-size: .84rem;
+  border-color: #4d6d71;
+  background: #15292f;
+}
+
+.bcm-calico-deck .calico-voyage-crew button[aria-pressed="true"] {
+  color: #eaffe9;
+  background: #244c44;
+  border-color: #9ae1c6;
+}
+
+.bcm-calico-deck .calico-voyage-crew img,
+.bcm-calico-deck .calico-voyage-crew .calico-voyage-portrait {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border: 1px solid var(--voyage-edge);
+  border-radius: 4px;
+}
+
+.bcm-calico-deck .calico-voyage-ops { min-width: 0; }
+
+.bcm-calico-deck .calico-voyage-ops h3 {
+  margin: 0 0 7px;
+  font-size: 1.08rem;
+  line-height: 1.2;
+}
+
+.bcm-calico-deck .calico-voyage-ops p { color: var(--voyage-muted); }
+
+.bcm-calico-deck .calico-voyage-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0 0 10px;
+  padding: 1px;
+  border: 1px solid #3a5961;
+  background: #304650;
+  font-variant-numeric: tabular-nums;
+}
+
+.bcm-calico-deck .calico-voyage-stats > * {
+  margin: 0;
+  padding: 7px 8px;
+  min-width: 0;
+  color: #e5f4f1;
+  background: #13282e;
+  overflow-wrap: anywhere;
+}
+
+.bcm-calico-deck .calico-voyage-stats strong {
+  color: var(--voyage-mint);
+}
+
+.bcm-calico-deck .calico-voyage-actions {
+  display: grid;
+  gap: 6px;
+}
+
+.bcm-calico-deck .calico-voyage-actions button {
+  text-align: left;
+  min-height: 42px;
+  border-color: #567c86;
+  background: linear-gradient(105deg, #263c47, #182930);
+  font-size: .88rem;
+}
+
+.bcm-calico-deck .calico-voyage-actions button:hover:not(:disabled) {
+  border-color: var(--voyage-mint);
+  background: #2a4d4d;
+}
+
+.bcm-calico-deck .calico-voyage-actions button:is([data-tone="danger"], [data-action="fight"], [data-action="attack"]) {
+  border-color: #a67567;
+  background: #352a2b;
+}
+
+@media (max-width: 850px) {
+  .bcm-calico-deck .calico-voyage-main {
+    grid-template-columns: minmax(0, 1.6fr) minmax(178px, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  .bcm-calico-deck .calico-voyage-main { grid-template-columns: minmax(0, 1fr); }
+  .bcm-calico-deck .calico-voyage-map { min-height: 220px; }
+  .bcm-calico-deck .calico-voyage-brief > * { max-width: 76%; }
+  .bcm-calico-deck .calico-voyage-brief::before { inset-inline-start: 43%; }
+}
+
+@media (max-width: 420px) {
+  .bcm-calico-deck .calico-voyage-map { min-height: 185px; }
+  .bcm-calico-deck .calico-voyage-room { min-height: 43px; }
+  .bcm-calico-deck .calico-voyage-brief p { font-size: .84rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bcm-calico-deck .calico-voyage-agent { transition: none; }
+}
+
+.bcm-calico-deck .calico-voyage-crew button > span:not(.calico-voyage-portrait) {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bcm-calico-deck .calico-voyage-portrait {
+  display: grid;
+  place-items: center;
+}
+
+.bcm-calico-deck .calico-voyage-brief strong {
+  display: block;
+  font-size: clamp(1.05rem, 1.9vw, 1.42rem);
+}
+
+.bcm-calico-deck .calico-voyage-portrait img,
+.bcm-calico-deck .calico-voyage-agent img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bcm-calico-deck .calico-voyage-agent[data-walking="true"] img {
+    animation: calico-voyage-step .34s ease-in-out infinite alternate;
+  }
+}
+@keyframes calico-voyage-step {
+  from { transform: translateY(0); }
+  to { transform: translateY(-3px); }
+}

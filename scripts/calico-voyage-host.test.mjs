@@ -1,0 +1,101 @@
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { runInNewContext } from "node:vm";
+
+const script = readFileSync(new URL("../mini-sim/assets/js/calico-voyage-host.js", import.meta.url), "utf8");
+
+function fixture() {
+  const data = {
+    running: true, mode: "closed", overlayHidden: true, browse: false,
+    current: { x: -40, y: 30 }, warpOpens: 0, launches: 0,
+    sectorProgressed: false, launchSectorProgressed: false, currentSectorId: null,
+    startDisabled: false, noStart: false, forced: 0
+  };
+  const window = {
+    BCMiniSimAPI: { getRuntime: () => ({
+      running: data.running, root: { querySelector: () => data.browse ? {} : null }
+    }) },
+    BCMDeepSpaceWarpGetReturnSnapshot: () => ({ mode: data.mode, current: data.current,
+      sectorProgressed: data.sectorProgressed, launchSectorProgressed: data.launchSectorProgressed,
+      currentSectorId: data.currentSectorId }),
+    BCMDeepSpaceWarpState: () => ({ mode: data.mode, overlayHidden: data.overlayHidden }),
+    BCMDeepSpaceWarpForceArrival: () => data.forced++,
+    BCMSectorKinds: { START: { x: -40, y: 30 } },
+    BCMDeepSpaceWarpToggle: () => {
+      data.warpOpens++;
+      data.mode = "map";
+      data.overlayHidden = false;
+    },
+    document: { querySelector: (selector) => {
+      assert.equal(selector, ".bcm-mini-sim .bcm-mini-sim-start:not(.hidden)");
+      return data.noStart ? null : { click: () => data.launches++, disabled: data.startDisabled };
+    } }
+  };
+  runInNewContext(script, { window });
+  return { data, api: window.BCMCalicoVoyageHost };
+}
+
+test("reads only the current sector from stable normal-flight or asteroid snapshots", () => {
+  const { data, api } = fixture();
+  assert.deepEqual({ ...api.sector() }, { x: -40, y: 30 });
+  for (const state of ["map", "tube", "result"]) {
+    data.mode = state;
+    assert.equal(api.sector(), null);
+  }
+  data.mode = "closed";
+  data.overlayHidden = false;
+  assert.equal(api.sector(), null);
+  data.overlayHidden = true;
+  data.mode = "maze";
+  data.current = { x: -39, y: 31 };
+  assert.deepEqual({ ...api.sector() }, { x: -39, y: 31 });
+  data.current = { x: null, y: 0 };
+  assert.equal(api.sector(), null);
+  data.current = { x: 0, y: 0 };
+  data.running = false;
+  assert.equal(api.sector(), null);
+});
+
+test("anchors the initial ONI spawn before navigation exists", () => {
+  const { data, api } = fixture();
+  data.current = null;
+  assert.deepEqual({ ...api.sector() }, { x: -40, y: 30 });
+  data.sectorProgressed = true;
+  assert.equal(api.sector(), null);
+  data.sectorProgressed = false;
+  data.currentSectorId = "committed-location";
+  assert.equal(api.sector(), null);
+  data.currentSectorId = null;
+  data.mode = "tube";
+  assert.equal(api.sector(), null);
+});
+
+test("opens the real Warp map without mutating selected sectors or skipping travel", () => {
+  const { data, api } = fixture();
+  assert.equal(api.openWarp(), true);
+  assert.equal(data.warpOpens, 1);
+  assert.equal(api.openWarp(), true);
+  assert.equal(data.warpOpens, 1);
+  data.browse = true;
+  assert.equal(api.openWarp(), false);
+  assert.equal(data.warpOpens, 1);
+  data.mode = "result";
+  assert.equal(api.openWarp(), false);
+  assert.equal(data.forced, 0);
+});
+
+test("takes the current helm or requests native preflight for a fresh session", () => {
+  const { data, api } = fixture();
+  assert.equal(api.takeHelm(), true);
+  assert.equal(data.launches, 0);
+  data.running = false;
+  assert.equal(api.openWarp(), false);
+  assert.equal(api.takeHelm(), true);
+  assert.equal(data.launches, 1);
+  data.startDisabled = true;
+  assert.equal(api.takeHelm(), false);
+  data.noStart = true;
+  assert.equal(api.takeHelm(), false);
+  assert.equal(data.launches, 1);
+});

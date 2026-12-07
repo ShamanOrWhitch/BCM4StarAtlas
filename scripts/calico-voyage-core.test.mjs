@@ -1,0 +1,148 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const context = vm.createContext({});
+context.window = context;
+vm.runInContext(readFileSync(new URL("../mini-sim/assets/js/calico-voyage-core.js", import.meta.url), "utf8"), context);
+const voyage = context.BCMCalicoVoyageCore;
+const powered = { powered: true };
+
+function steps(state, count, options = powered) {
+  for (let index = 0; index < count; index += 1) state = voyage.step(state, options);
+  return state;
+}
+
+function loadedShip() {
+  const docked = voyage.locate(voyage.createState(), voyage.PORTS.oni);
+  return voyage.trade(docked, "buy", powered);
+}
+
+test("each Crew order walks through real adjacent deck nodes before becoming staffed", () => {
+  const initial = voyage.createState();
+  const moved = voyage.order(initial, "gunner", "turret");
+  assert.equal(voyage.order(moved, "gunner", "turret"), moved);
+  assert.equal(voyage.order(moved, "gunner", "port"), moved, "Corridors are not duty stations");
+  assert.equal(voyage.order(moved, "crew-outside-ship", "turret"), moved);
+  assert.equal(voyage.status(moved, powered).turretStaffed, false);
+
+  const first = voyage.step(moved, powered);
+  assert.equal(first.crew.gunner.at, "spine");
+  assert.equal(first.charge, 0);
+  const second = voyage.step(first, powered);
+  assert.equal(second.crew.gunner.at, "starboard");
+  assert.equal(voyage.status(second, powered).turretStaffed, false);
+  const third = voyage.step(second, powered);
+  assert.equal(third.crew.gunner.at, "turret");
+  assert.equal(voyage.status(third, powered).turretStaffed, true);
+  assert.equal(third.charge, 1);
+  assert.equal(initial.crew.gunner.at, "bridge");
+});
+
+test("trading requires a confirmed port, powered systems, and physically staffed cargo and power", () => {
+  const fresh = voyage.createState();
+  assert.equal(voyage.trade(fresh, "buy", powered), fresh);
+  const docked = voyage.locate(fresh, voyage.PORTS.oni);
+  assert.equal(voyage.trade(docked, "sell", powered), docked);
+  assert.equal(voyage.trade(docked, "buy"), docked);
+  const unstaffed = voyage.order(docked, "engineer", "workshop");
+  assert.equal(voyage.status(unstaffed, powered).powerStaffed, false);
+  assert.equal(voyage.trade(unstaffed, "buy", powered), unstaffed);
+  const noCargo = voyage.order(docked, "quartermaster", "bridge");
+  assert.equal(voyage.trade(noCargo, "buy", powered), noCargo);
+  const loaded = voyage.trade(docked, "buy", powered);
+  assert.equal(loaded.credits, 9);
+  assert.equal(loaded.ore, 1);
+
+  let full = loaded;
+  for (let index = 0; index < 3; index += 1) full = voyage.trade(full, "buy", powered);
+  assert.equal(full.ore, voyage.RULES.maxOre);
+  assert.equal(full.credits, 0);
+  assert.equal(voyage.trade(full, "buy", powered), full);
+  const inSpace = voyage.locate(full, { x: -39, y: 29 });
+  assert.equal(voyage.status(inSpace, powered).port, null);
+  assert.equal(voyage.trade(inSpace, "sell", powered), inSpace);
+});
+
+test("a loaded Warp arrival at Opus leads to combat and profitable delivery only after resistance", () => {
+  const armed = steps(voyage.order(loadedShip(), "gunner", "turret"), 5);
+  assert.equal(armed.charge, voyage.RULES.maxCharge);
+  const arrived = voyage.locate(armed, voyage.PORTS.opus);
+  assert.equal(arrived.pirate.hp, voyage.RULES.pirateHull);
+  assert.equal(voyage.locate(arrived, { x: -41, y: 30 }), arrived);
+  assert.equal(voyage.trade(arrived, "sell", powered), arrived);
+  assert.equal(voyage.fire(arrived), arrived, "Firing needs active power");
+  const firstShot = voyage.fire(arrived, powered);
+  assert.equal(firstShot.pirate.hp, 2);
+  assert.equal(firstShot.charge, 0);
+  assert.equal(voyage.fire(firstShot, powered), firstShot);
+
+  const fought = voyage.fire(steps(firstShot, 4), powered);
+  assert.equal(fought.hull, voyage.RULES.maxHull - 1);
+  assert.equal(fought.pirate, null);
+  assert.equal(fought.convoy, "repelled");
+  const sold = voyage.trade(fought, "sell", powered);
+  assert.equal(sold.ore, 0);
+  assert.equal(sold.credits, 16);
+  assert.equal(sold.deliveries, 1);
+  assert.equal(voyage.trade(sold, "sell", powered), sold);
+
+  const anotherTrip = voyage.trade(voyage.locate(sold, voyage.PORTS.oni), "buy", powered);
+  assert.equal(voyage.locate(anotherTrip, voyage.PORTS.opus).pirate, null, "No repeat reward or encounter replay");
+});
+
+test("leaving Opus pauses the remaining threat and reentry preserves its state", () => {
+  const atOpus = steps(voyage.locate(loadedShip(), voyage.PORTS.opus), 3);
+  const outside = steps(voyage.locate(atOpus, voyage.PORTS.oni), 8);
+  assert.equal(outside.hull, atOpus.hull);
+  assert.equal(voyage.status(outside, powered).combat, null);
+  const returned = voyage.locate(outside, voyage.PORTS.opus);
+  assert.equal(voyage.status(returned, powered).combat, atOpus.pirate);
+  assert.equal(voyage.step(returned, powered).hull, atOpus.hull - 1);
+});
+
+test("loss has lasting cargo consequences but a staffed workshop can recover a disabled crew ship", () => {
+  const loaded = voyage.trade(loadedShip(), "buy", powered);
+  const unprotected = voyage.locate(loaded, voyage.PORTS.opus);
+  const takingDamage = voyage.order(unprotected, "engineer", "workshop");
+  const lost = steps(takingDamage, voyage.RULES.maxHull * voyage.RULES.pirateInterval);
+  assert.equal(lost.hull, 0);
+  assert.equal(lost.ore, 1);
+  assert.equal(lost.convoy, "lost");
+  assert.equal(lost.pirate, null);
+  assert.equal(voyage.trade(lost, "sell", powered), lost);
+
+  const rescued = voyage.repair(lost);
+  assert.equal(rescued.hull, 2);
+  assert.equal(rescued.credits, lost.credits, "The emergency repair cannot be credit-locked");
+  const restored = voyage.repair(rescued);
+  assert.equal(restored.hull, 4);
+  assert.equal(restored.credits, rescued.credits - voyage.RULES.repairCost);
+});
+
+test("saved crew positions, active battle and resources normalize without replaying arrival", () => {
+  const arrived = voyage.locate(loadedShip(), voyage.PORTS.opus);
+  const moving = voyage.step(voyage.order(arrived, "gunner", "turret"), powered);
+  const fromDisk = voyage.normalizeState(JSON.parse(JSON.stringify(moving)));
+  assert.equal(fromDisk.crew.gunner.at, "spine");
+  assert.equal(fromDisk.crew.gunner.target, "turret");
+  assert.equal(fromDisk.pirate.turn, moving.pirate.turn);
+  assert.equal(voyage.locate(fromDisk, voyage.PORTS.opus), fromDisk);
+
+  const corrupted = voyage.normalizeState({
+    credits: -7, hull: 104, ore: Number.NaN, charge: 22, deliveries: "19", convoy: "corrupt",
+    crew: { engineer: { at: "__proto__", target: "port" } },
+    sector: { x: 1.2, y: 30 }, pirate: { hp: 3 }
+  });
+  assert.equal(corrupted.credits, 0);
+  assert.equal(corrupted.hull, voyage.RULES.maxHull);
+  assert.equal(corrupted.ore, 0);
+  assert.equal(corrupted.charge, voyage.RULES.maxCharge);
+  assert.equal(corrupted.deliveries, 0);
+  assert.equal(corrupted.convoy, "pending");
+  assert.equal(corrupted.crew.engineer.at, "power");
+  assert.equal(corrupted.crew.engineer.target, "power");
+  assert.equal(corrupted.sector, null);
+  assert.equal(corrupted.pirate, null);
+});

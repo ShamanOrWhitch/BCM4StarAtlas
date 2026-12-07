@@ -14,6 +14,10 @@ const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHAN
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.setDefaultTimeout(60_000);
+  await page.addInitScript(() => {
+    const key = "bcm-mini-sim-calico-deck-1";
+    if (!localStorage.getItem(key)) localStorage.setItem(key, "{}");
+  });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/*", (route) => {
@@ -27,6 +31,7 @@ try {
     await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.locator('[data-calico-entry="start"]').click();
     await page.locator("dialog[data-calico-deck]").waitFor();
+    await page.locator('[data-calico-tab="fit"]').click();
   };
   const deck = page.locator("dialog[data-calico-deck]");
   const ready = deck.locator("[data-calico-ready]");

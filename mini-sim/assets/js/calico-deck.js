@@ -6,11 +6,12 @@
   if (!root || !core) return;
 
   const saveKey = "bcm-mini-sim-calico-deck-1";
-  const network = window.BCMMiniSimConfig?.calicoNetworkDeck === true &&
+  const networkEnabled = window.BCMMiniSimConfig?.calicoNetworkDeck === true &&
     window.location.hostname === "127.0.0.1";
   const text = {
     ru: {
-      entry: "Палуба Calico Evac", onlineEntry: "Сетевая палуба Calico Evac", title: "Палуба Calico Evac", close: "Закрыть",
+      entry: "Рейс Calico Evac", onlineEntry: "Войти в сетевую палубу", title: "Calico Evac", close: "Закрыть",
+      voyageTab: "Рейс", fitTab: "Оснащение", networkIntro: "Две независимые палубы. Готовность каждого корабля видна другим пилотам в комнате.",
       instruction: "Назначь экипаж на генератор и подай питание на склад. Соседние отсеки соединяются через общую стенку. Для длинного маршрута используй до двух реле.",
       power: "Питание", storage: "Склад", crew: "Экипаж", remove: "Снять модуль",
       rotate: "Повернуть на 90°", prepare: "Подготовить к вылету", fly: "К вылету",
@@ -23,7 +24,8 @@
       peers: (count, ready) => "Другие пилоты в комнате: " + count + " · Готовы: " + ready
     },
     en: {
-      entry: "Calico Evac deck", onlineEntry: "Online Calico Evac deck", title: "Calico Evac deck", close: "Close",
+      entry: "Calico Evac voyage", onlineEntry: "Join the network deck", title: "Calico Evac", close: "Close",
+      voyageTab: "Voyage", fitTab: "Outfitting", networkIntro: "Two independent decks. Other pilots in the room can see each ship’s readiness.",
       instruction: "Assign crew to the generator and power the storage bay. Bays connect along shared walls. Use up to two relays to extend a circuit.",
       power: "Power", storage: "Storage", crew: "Crew", remove: "Remove module",
       rotate: "Rotate 90°", prepare: "Prepare for launch", fly: "Continue to launch",
@@ -44,6 +46,10 @@
   dialog.innerHTML =
     '<div class="bcm-calico-header"><h2 id="bcm-calico-deck-title" data-label="title"></h2>' +
       '<button type="button" data-calico-close data-label="close"></button></div>' +
+    '<nav class="calico-voyage-tabs" data-calico-tabs>' +
+      '<button type="button" data-calico-tab="voyage" data-label="voyageTab"></button>' +
+      '<button type="button" data-calico-tab="fit" data-label="fitTab"></button></nav>' +
+    '<div data-calico-voyage-panel hidden></div><section data-calico-fit-panel>' +
     '<p class="bcm-calico-intro" data-label="instruction"></p>' +
     '<p class="bcm-calico-link" data-calico-link role="status" hidden></p>' +
     '<p class="bcm-calico-peers" data-calico-peers aria-live="polite" hidden></p>' +
@@ -66,7 +72,7 @@
         '<button type="button" class="bcm-calico-prepare" data-calico-ready data-label="prepare"></button>' +
         '<button type="button" class="bcm-calico-continue" data-calico-flight hidden></button>' +
       '</div>' +
-    '</div>';
+    '</div></section>';
   root.append(dialog);
 
   const grid = dialog.querySelector("[data-calico-grid]");
@@ -81,18 +87,49 @@
   const cells = new Map();
   const entries = [];
   const solo = root.querySelector(".bcm-mini-sim-start");
-  let state = core.createState();
+  const fitPanel = dialog.querySelector("[data-calico-fit-panel]");
+  const voyagePanel = dialog.querySelector("[data-calico-voyage-panel]");
+  const tabs = dialog.querySelector("[data-calico-tabs]");
+  const networkDescription = root.querySelector(".bcm-mini-sim-network-status");
+  let soloState = core.normalizeState({ layout: { r1c1: "power", r1c2: "storage" }, crewCell: "r1c1" });
+  let remoteState = core.createState();
+  let state = soloState;
+  let network = false;
   let tool = "power";
   let source = "start";
   let openedBy = null;
   let pausedApi = null;
   let launchAfterClose = false;
+  let warpAfterClose = false;
   let language = text.ru;
   let socket = null;
   let revision = null;
   let pending = false;
-  let connection = network ? "connecting" : "offline";
+  let connection = networkEnabled ? "connecting" : "offline";
   let peers = [];
+
+  const voyage = window.BCMCalicoVoyage?.mount(voyagePanel, {
+    english: () => language === text.en,
+    powered: () => core.readiness(soloState).ready,
+    helm: () => { launchAfterClose = true; dialog.close(); },
+    warp: () => { warpAfterClose = true; dialog.close(); }
+  });
+
+  function showTab(tab) {
+    const showVoyage = !network && !!voyage && tab === "voyage";
+    fitPanel.hidden = showVoyage;
+    voyagePanel.hidden = !showVoyage;
+    tabs.hidden = network || !voyage;
+    dialog.classList.toggle("bcm-calico-voyage-open", showVoyage);
+    for (const item of tabs.querySelectorAll("[data-calico-tab]")) {
+      item.setAttribute("aria-pressed", String((item.dataset.calicoTab === "voyage") === showVoyage));
+    }
+    voyage?.show(showVoyage && dialog.open);
+  }
+  tabs.addEventListener("click", (event) => {
+    const tab = event.target.closest("[data-calico-tab]");
+    if (tab) showTab(tab.dataset.calicoTab);
+  });
 
   for (const cell of core.CELLS) {
     const node = document.createElement("button");
@@ -118,7 +155,7 @@
   function load() {
     try {
       const saved = window.localStorage.getItem(saveKey);
-      if (saved) state = core.normalizeState(JSON.parse(saved));
+      if (saved) soloState = core.normalizeState(JSON.parse(saved));
     } catch {
       // A bad or inaccessible save still leaves the current in-memory deck playable.
     }
@@ -170,6 +207,8 @@
   function update(next) {
     if (next === state) return false;
     state = next;
+    if (network) remoteState = next;
+    else soloState = next;
     try {
       if (!network) window.localStorage.setItem(saveKey, JSON.stringify(state));
     } catch {
@@ -189,8 +228,8 @@
     connection = "connecting";
     revision = null;
     peers = [];
-    state = core.rotate(core.createState(), state.rotation);
-    render();
+    remoteState = core.rotate(core.createState(), remoteState.rotation);
+    if (network) { state = remoteState; render(); }
     socket = new WebSocket("ws://" + window.location.host + "/ws");
     socket.addEventListener("open", () => socket.send(JSON.stringify({ type: "deck:get" })));
     socket.addEventListener("message", (event) => {
@@ -199,11 +238,11 @@
       connection = "connected";
       revision = message.revision;
       peers = message.peers;
-      state = core.normalizeState({ ...message.state, rotation: state.rotation });
-      if (message.ack) {
-        pending = false;
-        showFeedback(!!message.code);
-      }
+      remoteState = core.normalizeState({ ...message.state, rotation: remoteState.rotation });
+      if (message.ack) pending = false;
+      if (!network) return;
+      state = remoteState;
+      if (message.ack) showFeedback(!!message.code);
       render();
       if (message.ack && !message.code && state.prepared && dialog.open) {
         dialog.querySelector("[data-calico-close]").focus({ preventScroll: true });
@@ -214,7 +253,7 @@
       revision = null;
       pending = false;
       peers = [];
-      render();
+      if (network) render();
     });
   }
 
@@ -236,6 +275,7 @@
   function open(entry) {
     if (dialog.open) return;
     source = entry.dataset.calicoEntry;
+    network = source === "online";
     const warp = entry.closest(".bcm-warp-overlay");
     if (warp) {
       if (warp.classList.contains("is-map-only")) return;
@@ -251,18 +291,21 @@
       pausedApi = api;
     }
     if (!network) load();
+    state = network ? remoteState : soloState;
     language = labels();
     for (const item of entries) item.textContent = entryLabel(item.dataset.calicoEntry);
     for (const item of dialog.querySelectorAll("[data-label]")) item.textContent = language[item.dataset.label];
     feedback.hidden = true;
     launchAfterClose = false;
+    warpAfterClose = false;
     render();
     dialog.showModal();
+    showTab(network ? "fit" : "voyage");
     if (network) connect();
   }
 
   function entryLabel(name) {
-    return labels()[network ? "onlineEntry" : "entry"] + (name === "flight" ? " · K" : "");
+    return labels()[name === "online" ? "onlineEntry" : "entry"] + (name === "flight" ? " · K" : "");
   }
 
   function addEntry(container, name) {
@@ -279,6 +322,16 @@
   const menu = root.querySelector(".bcm-mini-sim-mode-menu");
   if (menu) addEntry(menu, "start");
   addEntry(root, "flight");
+  if (networkEnabled && networkDescription) {
+    addEntry(networkDescription, "online");
+  }
+
+  function syncNetworkMenu() {
+    if (!networkEnabled || !networkDescription) return;
+    const online = entries.find(item => item.dataset.calicoEntry === "online");
+    if (online) networkDescription.replaceChildren(document.createTextNode(labels().networkIntro + " "), online);
+  }
+  syncNetworkMenu();
 
   // Warp creates its own menu at runtime. Attach after it opens, without changing navigation.
   const modeObserver = new MutationObserver(() => {
@@ -290,6 +343,7 @@
   const title = root.querySelector(".bcm-mini-sim-title");
   if (title) new MutationObserver(() => {
     for (const item of entries) item.textContent = entryLabel(item.dataset.calicoEntry);
+    syncNetworkMenu();
   }).observe(title, { childList: true });
 
   window.addEventListener("keydown", (event) => {
@@ -319,13 +373,21 @@
   dialog.addEventListener("close", () => {
     pausedApi?.pauseForWarp(false);
     pausedApi = null;
-    if (launchAfterClose) {
-      launchAfterClose = false;
-      solo?.click();
-    } else {
-      openedBy?.focus({ preventScroll: true });
-    }
+    voyage?.show(false);
+    const previousEntry = openedBy;
     openedBy = null;
+    if (warpAfterClose) {
+      warpAfterClose = false;
+      if (!window.BCMCalicoVoyageHost?.openWarp() && previousEntry) {
+        open(previousEntry);
+        voyage?.unavailable();
+      }
+    } else if (launchAfterClose) {
+      launchAfterClose = false;
+      if (!window.BCMCalicoVoyageHost?.takeHelm()) solo?.click();
+    } else {
+      previousEntry?.focus({ preventScroll: true });
+    }
   });
 
   dialog.querySelector("[data-calico-close]").addEventListener("click", () => dialog.close());

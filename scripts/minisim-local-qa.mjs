@@ -140,12 +140,12 @@ try{
      "Network status starts collapsed");
    await network.press("Enter");
    check(await networkStatus.isVisible() && (await networkOption.getAttribute("open"))!==null &&
-     /в разработке/i.test(await networkStatus.textContent()) &&
+     /нужен сервер/i.test(await networkStatus.textContent()) &&
      await page.locator(".bcm-mini-sim-crew-preflight").first().isHidden(),
    "Keyboard activation opens network status without opening Crew preflight");
    await languageEn.click();
    check((await solo.textContent())==="SINGLE PLAYER" && (await network.textContent())==="ONLINE CO-OP" &&
-     /in development/i.test(await networkStatus.textContent()),
+     /server is required/i.test(await networkStatus.textContent()),
    "English selection updates both mode labels and the visible network status");
    await network.click();
    check(await networkStatus.isHidden() && (await networkOption.getAttribute("open"))===null,

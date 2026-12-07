@@ -21,6 +21,7 @@ on:
       - "scripts/minisim-standalone-qa.mjs"
       - "scripts/calico-deck-probe.mjs"
       - "scripts/calico-deck-network-probe.mjs"
+      - "scripts/calico-voyage-probe.mjs"
       - "tools/minisim-network/**"
       - "scripts/minisim-local-qa.mjs"
       - "tools/minisim-qa/**"
@@ -34,6 +35,7 @@ on:
       - "scripts/minisim-standalone-qa.mjs"
       - "scripts/calico-deck-probe.mjs"
       - "scripts/calico-deck-network-probe.mjs"
+      - "scripts/calico-voyage-probe.mjs"
       - "tools/minisim-network/**"
       - "scripts/minisim-standalone-qa.test.mjs"
       - "scripts/minisim-012-local-transitions.test.mjs"
@@ -82,6 +84,10 @@ jobs:
         run: npm ci --prefix tools/minisim-network
       - name: Run Calico Evac with two independent pilots
         run: node scripts/minisim-standalone-qa.mjs --calico-network
+      - name: Run Calico Evac trading voyage through real Warp
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/calico-voyage-probe.mjs
       - name: Run real browser smoke against standalone fixture
         run: npm run qa:minisim:standalone
       - name: Run local Tower → First Planet → same-seed ascent → return-state cycle (audio disabled)

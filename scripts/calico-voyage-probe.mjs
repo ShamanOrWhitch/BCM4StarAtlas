@@ -1,0 +1,84 @@
+#!/usr/bin/env node
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const { chromium } = createRequire(new URL("../tools/minisim-qa/package.json", import.meta.url))("playwright");
+const url = new URL(process.argv[process.argv.indexOf("--url") + 1]);
+assert.equal(url.hostname, "127.0.0.1");
+const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.setDefaultTimeout(60_000);
+  await page.route("**/*", route => new URL(route.request().url()).origin !== url.origin ||
+    route.request().resourceType() === "media" ? route.abort() : route.continue());
+  // Exercise the real tube and arrival with the existing deterministic QA damage setting.
+  url.searchParams.set("bcm_qa_warp_nodamage", "1");
+  await page.goto(url.href, { waitUntil: "domcontentloaded" });
+  const deck = page.locator("dialog[data-calico-deck]");
+  const action = key => deck.locator('[data-voyage-action="' + key + '"]');
+  const metric = key => deck.locator('[data-voyage-stat="' + key + '"]');
+  const entry = page.locator('[data-calico-entry="start"]');
+  await entry.click();
+  await deck.locator("[data-calico-voyage-panel]").waitFor();
+  if (process.env.CALICO_QA_PREVIEW) await page.screenshot({ path: process.env.CALICO_QA_PREVIEW });
+
+  console.log("[calico-voyage] Launch through the real Mini-Sim cockpit");
+  await action("helm").click();
+  await page.locator("[data-crew-start]").first().click();
+  await page.waitForFunction(() => window.BCMiniSimAPI?.getRuntime().running === true);
+  await page.keyboard.press("k");
+  await deck.locator("[data-voyage-sector]").filter({ hasText: /ONI CSS/ }).waitFor();
+  await page.evaluate(() => { window.__calicoQaShip = window.BCMiniSimAPI.getRuntime().ship; });
+  assert.equal(await metric("ore").textContent(), "0 / 4");
+  await action("buy").click();
+  await action("buy").click();
+  assert.equal(await metric("credits").textContent(), "6");
+  assert.equal(await metric("ore").textContent(), "2 / 4");
+
+  console.log("[calico-voyage] Send the gunner to a different deck room");
+  const gunner = deck.locator('[data-voyage-crew="gunner"]');
+  const initialLeft = await gunner.evaluate(node => node.style.left);
+  await deck.locator('[data-voyage-select="gunner"]').click();
+  await deck.locator('[data-voyage-room="turret"]').click();
+  await deck.locator('[data-voyage-room="turret"][data-staffed="true"]').waitFor();
+  assert.notEqual(await gunner.evaluate(node => node.style.left), initialLeft);
+  await metric("charge").filter({ hasText: "3 / 3" }).waitFor();
+
+  console.log("[calico-voyage] Use the normal Warp tube and arrive at Opus");
+  await action("warp").click();
+  const warp = page.locator(".bcm-warp-overlay:not([hidden])");
+  await warp.waitFor();
+  await warp.locator('[data-warp-grid] [data-sector-id="coord--41-30"].is-connected').click();
+  await warp.locator("[data-warp-start]").click();
+  await warp.locator('[data-warp-view="tube"]:not([hidden])').waitFor();
+  await page.waitForFunction(() => {
+    const p = window.BCMDeepSpaceWarpGetReturnSnapshot?.()?.current;
+    return p?.x === -41 && p?.y === 30 && document.querySelector(".bcm-warp-overlay")?.hidden;
+  }, null, { timeout: 145_000 });
+  await page.keyboard.press("k");
+  await deck.locator("[data-voyage-contact]").waitFor();
+  assert.equal(await metric("ore").textContent(), "2 / 4");
+  assert.ok(await action("sell").isDisabled());
+  await action("fire").click();
+  await metric("charge").filter({ hasText: "3 / 3" }).waitFor();
+  await action("fire").click();
+  await deck.locator("[data-voyage-contact]").waitFor({ state: "hidden" });
+  await action("sell").click();
+  await action("sell").click();
+  assert.equal(await metric("ore").textContent(), "0 / 4");
+  assert.equal(await metric("credits").textContent(), "20");
+
+  console.log("[calico-voyage] Resume the same physical 3D ship and reopen the same voyage");
+  await action("helm").click();
+  await deck.waitFor({ state: "hidden" });
+  assert.ok(await page.evaluate(() => window.BCMiniSimAPI.getRuntime().ship === window.__calicoQaShip));
+  await page.keyboard.press("k");
+  await deck.locator("[data-voyage-sector]").filter({ hasText: /Opus/ }).waitFor();
+  assert.equal(await metric("credits").textContent(), "20");
+  assert.deepEqual(errors, []);
+  console.log("PASS Calico voyage: crew movement, trade, real Warp, combat and cockpit continuity");
+} finally {
+  await browser.close();
+}
