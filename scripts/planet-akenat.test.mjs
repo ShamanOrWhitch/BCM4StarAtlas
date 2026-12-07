@@ -77,8 +77,10 @@ test("the Akenat race has Akenat's violet sky; the Fable race keeps its blue day
   assert.match(world, /map\.sky/, "the race world paints a fixed sky, not the planet's");
 });
 
-test("Tower: the start at ONI CSS keeps its landing; Akenat keeps the Tower backdrop it had", () => {
+test("Tower: the start at ONI CSS keeps its landing; Akenat has its own Tower backdrop, not Fable's", () => {
   const tower = read("mini-sim/tower/assets/js/tower.js");
   assert.match(tower, /id !== "akenat" && CONFIG\.planetTransitions/, "the ONI CSS start plays a planet's own landing film");
-  assert.match(read("mini-sim/tower/bcm-tower.php"), /'akenat' => bcm_tower_pick_asset\(\$assets, array\('tower-bg-fable/);
+  // Owner 07.12.2026: "у ONI CSS должен быть другой задник, этот задник под посадочный ролик Fable".
+  assert.match(read("mini-sim/tower/bcm-tower.php"), /'akenat' => bcm_tower_pick_asset\(\$assets, array\('tower-bg-akenat/);
+  assert.match(read("mini-sim/tower/bcm-tower.php"), /'fable' => bcm_tower_pick_asset\(\$assets, array\('tower-bg-fable/);
 });

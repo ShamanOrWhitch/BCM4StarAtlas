@@ -126,7 +126,7 @@ async function serveFixture(req, res) {
         planetAscents: {
           opus: pick(["departure-opus.mp4"], "video", allAssets),
         },
-        towerBackgrounds: Object.fromEntries([["fable", "tower-bg-fable"], ["opus", "tower-bg-opus"], ["first", "tower-bg-twinsun"]]
+        towerBackgrounds: Object.fromEntries([["akenat", "tower-bg-akenat"], ["fable", "tower-bg-fable"], ["opus", "tower-bg-opus"], ["first", "tower-bg-twinsun"], ["pearce", "tower-bg-pearce"], ["ioki", "tower-bg-ioki"]]
           .map(([id, name]) => [id, pick([name + ".webp", name + ".jpg", name + ".png"], "image", allAssets)]).filter(([, url]) => url)),
         transitionFallbacks: [],
         towerAudio: transitionsOnly ? "" : pick(["tower.mp3"], "audio", allAssets),

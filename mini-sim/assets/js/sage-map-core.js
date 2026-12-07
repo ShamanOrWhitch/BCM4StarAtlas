@@ -54,9 +54,10 @@
   }
 
   // Owner 23.11.2026: menus name the planet that stands in a station sector. The planets
-  // change sectors (every hundred years); today Fable stands at ONI CSS, Pearce at MUD CSS,
+  // change sectors (every hundred years); today Akenat stands under ONI CSS, Pearce at MUD CSS,
   // Ioki at Ustur CSS (the same mapping as planet-landing.js / First Planet planet.ts).
-  const CSS_PLANET = { oni: "Fable", mud: "Pearce", ustur: "Ioki" };
+  // Owner 07.12.2026: "ONI CSS не Fable … надо убрать все упоминания Fable из ONI CSS": the station's planet is Akenat.
+  const CSS_PLANET = { oni: "Akenat", mud: "Pearce", ustur: "Ioki" };
 
   /** The Star Atlas lore sector at a cell (galia-lore.js), or null. */
   function loreAt(x, y) {

@@ -1,3 +1,17 @@
+## Mini-Sim 0.17.8 — свой задник Tower у каждой планеты (7 декабря 2026)
+
+- **Этап** — BUG-063 (часть: задники и имя станции), D-184. Базовый `main` — `eac1f379`. [#242](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/242)
+- **Красный до:**
+  - `tower-planet-landing-clip`: `akenat: the backdrop tower-bg-fable.webp is not in the Tower assets`;
+  - `planet-akenat`: в слоте akenat нет `tower-bg-akenat`;
+  - `sage-map-galia` и `galia-lore-sectors`: `'Fable · ONI Central Space Station'` вместо `'Akenat · …'`.
+- **Зелёный после:**
+  - 4 файла тестов, 17/17; полная регрессия 633/633;
+  - `scripts/tower-backdrops-probe.mjs` в Edge: Tower на шести планетах — у каждой свой файл, картинка грузится, повторов нет. Кадры в `.qa-artifacts/tower-backdrops/`. Probe подключён к standalone workflow.
+- **Не проверено:** сайт; остров Akenat всё ещё похож на Fable (рельеф).
+
+---
+
 ## Mini-Sim 0.17.7 — трюм на U / R3, разбор живого отчёта 07.12 (7 декабря 2026)
 
 - **Этап** — BUG-062, D-183. Базовый `main` — `05621973`. [#242](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/242)

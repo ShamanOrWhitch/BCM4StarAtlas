@@ -1,3 +1,17 @@
+## D-184 — Mini-Sim 0.17.8, свой задник Tower у каждой планеты, ONI CSS без Fable (7 декабря 2026)
+
+- BUG-063, слова владельца 07.12: «у ONI CSS должен быть другой задник, этот задник под посадочный ролик Fable… надо убрать все упоминания Fable из ONI CSS»; «задний фон на Fable должен быть тот, который сейчас в ONI CSS». Базовый `main` — `eac1f379`. [#242](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/242)
+- `bcm-tower.php` `towerBackgrounds`:
+  - `fable` → `tower-bg-fable.jpg` — зелёное сияние, раньше было у Akenat;
+  - `akenat` → новый `tower-bg-akenat.jpg`;
+  - `pearce` → новый `tower-bg-pearce.jpg`;
+  - `ioki` → новый `tower-bg-ioki.jpg`.
+  
+  Новые задники уменьшены до 1024 px (92–148 КБ) из `art/space/kalpavriksha.jpg` и двух картин `art/planets disign`. Сами исходники `art/` в репозиторий не входят. Для каждой планеты первым в списке стоит существующий `.jpg`.
+- `sage-map-core.js` `CSS_PLANET.oni`: «Fable» → «Akenat». Карта Warp называет станцию «Akenat · ONI Central Space Station».
+- Стенд `minisim-standalone-qa.mjs` раздаёт те же шесть задников.
+- Остаётся по BUG-063: остров Akenat всё ещё на рельефе Fable (`relief: "fable"` в `planet.ts`), и острова планет похожи друг на друга. Это следующий шаг.
+
 ## D-183 — Mini-Sim 0.17.7, трюм на U / R3 и разбор живого отчёта 07.12 (7 декабря 2026)
 
 - Живой отчёт владельца по walkingyog.com (0.17.6, 16 скриншотов) разобран по журналам. Новые баги BUG-061…072, идеи IDEA-064…067. BUG-025, BUG-039 и BUG-019 (прибытие к планетам) — `USER-CONFIRMED`. BUG-035 — каюты и трюм на планетах есть. Падение на 5 пролётов в Tower — механика, не баг. Базовый `main` — `05621973`. [#242](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/242)

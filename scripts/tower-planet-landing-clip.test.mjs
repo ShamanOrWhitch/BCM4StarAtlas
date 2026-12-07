@@ -160,8 +160,19 @@ test("Tower takes the backdrop of the planet it leads to", () => {
   const php = read("mini-sim/tower/bcm-tower.php");
   const block = php.match(/'towerBackgrounds'\s*=>\s*array_filter\(array\(([\s\S]*?)\)\)/);
   assert.ok(block, "every Tower has the same backdrop: there is no per-planet Tower background");
-  // 30.11.2026 (D-143): the green-aurora backdrop of the start is Akenat's (ONI CSS); Fable has none of its own yet.
-  for (const id of ["akenat", "opus", "first"]) assert.match(block[1], new RegExp(`'${id}'\\s*=>`), `no backdrop slot for ${id}`);
+  // Owner 07.12.2026: every planet its own backdrop; the green aurora under the Fable landing film is Fable's,
+  // ONI CSS (Akenat) gets another one. Each file is a light picture of its own in the Tower assets.
+  const files = {};
+  for (const id of ["akenat", "fable", "opus", "first", "pearce", "ioki"]) {
+    const slot = block[1].match(new RegExp("'" + id + "'\\s*=>\\s*bcm_tower_pick_asset\\(\\$assets, array\\('([^']+)'"));
+    assert.ok(slot, "no backdrop slot for " + id);
+    files[id] = slot[1];
+    const path = "mini-sim/tower/assets/" + slot[1];
+    assert.ok(existsSync(path), id + ": the backdrop " + slot[1] + " is not in the Tower assets");
+    assert.ok(readFileSync(path).length < 400 * 1024, id + ": " + slot[1] + " is heavier than 400 KB");
+  }
+  assert.equal(new Set(Object.values(files)).size, Object.keys(files).length, "two planets share a backdrop: " + JSON.stringify(files));
+  assert.equal(files.fable, "tower-bg-fable.jpg", "Fable does not get the backdrop of its landing film");
   const tower = read("mini-sim/tower/assets/js/tower.js");
   assert.match(tower, /function applyPlanetBackground\(\)[\s\S]{0,500}towerBackgrounds[\s\S]{0,300}backgroundMenu/,
     "Tower does not choose its backdrop by planet with the old one as fallback");

@@ -26,8 +26,9 @@ async function sageCore() {
 
 test("sector names and system lookup come from the Galia map", async () => {
   const core = await sageCore();
-  // Owner 23.11.2026: the menus name the planet that stands in a station sector (Fable at ONI).
-  assert.equal(core.sectorTitle(-40, 30), "Fable · ONI Central Space Station");
+  // Owner 23.11.2026: the menus name the planet that stands in a station sector. 07.12.2026: "ONI CSS не Fable…
+  // надо убрать все упоминания Fable из ONI CSS" — the station's planet is Akenat.
+  assert.equal(core.sectorTitle(-40, 30), "Akenat · ONI Central Space Station");
   assert.equal(core.sectorTitle(0, -39), "Pearce · MUD Central Space Station");
   assert.equal(core.sectorTitle(40, 30), "Ioki · Ustur Central Space Station");
   // 24.11.2026: lore sectors carry their Star Atlas names; other stars keep their class.

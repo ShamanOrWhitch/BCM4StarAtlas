@@ -1,4 +1,4 @@
-# BCM Mini-Sim 0.17.7
+# BCM Mini-Sim 0.17.8
 
 > **Новый сеанс / краткая передача:** [HANDOFF.md](HANDOFF.md). Сверяйся с ним вместе с AGENTS, PROJECT_STATE и DECISIONS перед продолжением работы.
 
@@ -6,6 +6,16 @@
 > **Рабочий порядок:** [AGENTS.md](AGENTS.md) · [PROJECT_STATE.md](PROJECT_STATE.md) · [DECISIONS.md](DECISIONS.md).  
 > Первым делом сверить коммиты и журнал решений. Старые bug reports не должны автоматически превращаться в новые задачи, если исправление уже есть в коде.
 
+
+## Mini-Sim 0.17.8 — свой задник Tower у каждой планеты (7 декабря 2026)
+
+У каждой планеты свой задник в Tower:
+- Fable — зелёное сияние над горами с голубыми реками, которое раньше стояло на ONI CSS;
+- ONI CSS (Akenat) — фиолетовый портал с деревом на горе из арта владельца (`art/space/kalpavriksha.jpg`);
+- Pearce — осенняя ферма у гор, Ioki — степь на закате (`art/planets disign`);
+- Opus и Twinsun — как были.
+
+На карте Warp станция называется «Akenat · ONI Central Space Station», без Fable. BUG-063, [#242](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/242).
 
 ## Mini-Sim 0.17.7 — трюм закрывается той же кнопкой (7 декабря 2026)
 

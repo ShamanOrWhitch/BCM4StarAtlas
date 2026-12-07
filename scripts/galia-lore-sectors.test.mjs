@@ -40,7 +40,7 @@ test("the Warp map names lore sectors by their lore names; stations and planets 
   assert.equal(core.sectorTitle(-18, 23), "Everstorm · MRZ-25 [-18, 23]");
   assert.equal(core.sectorTitle(31, -19), "Old Grove · MRZ-11 [31, -19]");
   assert.equal(core.sectorTitle(38, 25), "Azum · Francor [38, 25]");
-  assert.equal(core.sectorTitle(-40, 30), "Fable · ONI Central Space Station");
+  assert.equal(core.sectorTitle(-40, 30), "Akenat · ONI Central Space Station");
   assert.match(core.sectorTitle(-40, 31), /Twinsun/);
   const night = core.loreAt(-47, 30);
   assert.equal(night.faction, "ONI");

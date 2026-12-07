@@ -188,10 +188,15 @@ function bcm_tower_get_client_config($assets = null) {
         // Owner 19.11.2026: "background в Tower — основа ощущения планеты".
         // Each planet's Tower has its own backdrop; a missing one keeps backgroundMenu.
         'towerBackgrounds' => array_filter(array(
-            // 30.11.2026: the green-aurora backdrop belongs to the ONI CSS start, which lands on Akenat now.
-            'akenat' => bcm_tower_pick_asset($assets, array('tower-bg-fable.webp', 'tower-bg-fable.jpg', 'tower-bg-fable.png'), 'image'),
-            'opus' => bcm_tower_pick_asset($assets, array('tower-bg-opus.webp', 'tower-bg-opus.jpg', 'tower-bg-opus.png'), 'image'),
-            'first' => bcm_tower_pick_asset($assets, array('tower-bg-twinsun.webp', 'tower-bg-twinsun.jpg', 'tower-bg-twinsun.png'), 'image'),
+            // Owner 07.12.2026: "у ONI CSS должен быть другой задник, этот задник под посадочный ролик Fable".
+            // The green aurora goes back to Fable; ONI CSS (Akenat, the violet evening) takes the violet tree portal
+            // from the owner's art; Pearce and Ioki get the steppe pictures (art/planets disign).
+            'akenat' => bcm_tower_pick_asset($assets, array('tower-bg-akenat.jpg', 'tower-bg-akenat.webp', 'tower-bg-akenat.png'), 'image'),
+            'fable' => bcm_tower_pick_asset($assets, array('tower-bg-fable.jpg', 'tower-bg-fable.webp', 'tower-bg-fable.png'), 'image'),
+            'pearce' => bcm_tower_pick_asset($assets, array('tower-bg-pearce.jpg', 'tower-bg-pearce.webp', 'tower-bg-pearce.png'), 'image'),
+            'ioki' => bcm_tower_pick_asset($assets, array('tower-bg-ioki.jpg', 'tower-bg-ioki.webp', 'tower-bg-ioki.png'), 'image'),
+            'opus' => bcm_tower_pick_asset($assets, array('tower-bg-opus.jpg', 'tower-bg-opus.webp', 'tower-bg-opus.png'), 'image'),
+            'first' => bcm_tower_pick_asset($assets, array('tower-bg-twinsun.jpg', 'tower-bg-twinsun.webp', 'tower-bg-twinsun.png'), 'image'),
         )),
         'shipTexture' => bcm_tower_pick_asset($assets, array('ship.png', 'ship.webp', 'ship.jpg', 'ship.jpeg'), 'image'),
         'planetMaps' => array_values(array_map(

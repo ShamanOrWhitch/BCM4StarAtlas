@@ -640,7 +640,7 @@
       powerPreference: "high-performance"
     });
 
-    // The Tower backdrop is the planet's (Fable: dark mountain, Opus: snowy
+    // The Tower backdrop is the planet's (Fable: green aurora, Akenat: violet portal, Opus: snowy
     // mountain, Twinsun: desert tower). A planet without one keeps the menu art.
     function applyPlanetBackground() {
       const own = CONFIG.towerBackgrounds && CONFIG.towerBackgrounds[landingPlanet()];
