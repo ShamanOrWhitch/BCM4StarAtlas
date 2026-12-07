@@ -60,6 +60,7 @@ jobs:
             mini-sim
             scripts
             tools/minisim-qa
+            tools/minisim-network
           sparse-checkout-cone-mode: true
       - name: Set up Node
         uses: actions/setup-node@v4
