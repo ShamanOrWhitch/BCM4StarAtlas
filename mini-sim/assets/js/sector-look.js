@@ -337,11 +337,11 @@
         var dir = cyc % 2 ? -1 : 1;
         for (var arm = 0; arm < 3; arm += 1) {
           ctx.beginPath();
-          for (var t = 0; t < 1; t += 0.02) {
-            var a = dir * (t * 9 + arm * 2.1);
-            var rr = 3 + t * 46;
+          for (var arc = 0; arc < 1; arc += 0.02) {
+            var a = dir * (arc * 9 + arm * 2.1);
+            var rr = 3 + arc * 46;
             var xx = cx + Math.cos(a) * rr * 1.3, yy = cy + Math.sin(a) * rr;
-            if (t) ctx.lineTo(xx, yy); else ctx.moveTo(xx, yy);
+            if (arc) ctx.lineTo(xx, yy); else ctx.moveTo(xx, yy);
           }
           ctx.globalAlpha = 0.75;
           ctx.strokeStyle = "#ffffff";
