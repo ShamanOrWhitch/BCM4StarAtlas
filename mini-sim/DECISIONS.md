@@ -11,6 +11,8 @@
 - `sage-map-core.js` `CSS_PLANET.oni`: «Fable» → «Akenat». Карта Warp называет станцию «Akenat · ONI Central Space Station».
 - Стенд `minisim-standalone-qa.mjs` раздаёт те же шесть задников.
 - Остаётся по BUG-063: остров Akenat всё ещё на рельефе Fable (`relief: "fable"` в `planet.ts`), и острова планет похожи друг на друга. Это следующий шаг.
+- Сверка с Dr Fable 07.12: какую планету даёт станция, записано в пяти местах — `planet-landing.js` `ALIASES` (канон, `BCMPlanetLanding.idFrom`), зеркало `WARP_NEARBY_LANDING_ALIASES` в `deep-space-warp.js`, `CSS_PLANET_LOOK` в `sector-look.js`, `CSS_PLANET` в `sage-map-core.js` и `ALIASES` в `first-planet/.../planet.ts`. Обмен 30.11 поправил четыре копии и пропустил пятую. Комментарий у зеркала обещал сверку тестом, которого не было.
+- Новый `scripts/station-planet-alias-parity.test.mjs` (в CI regression): каждая копия на каждом своём ключе обязана давать ту же планету, что канон; копия может быть короче, регистр не важен, ненайденная таблица — падение. Красный: с `CSS_PLANET.oni = "Fable"` из 0.17.7 — `"oni" → "Fable", the canon says "akenat"`; зелёный 6/6. Данные в таблицах не менялись; свести копии к `BCMPlanetLanding` — после «да» владельца.
 
 ## D-183 — Mini-Sim 0.17.7, трюм на U / R3 и разбор живого отчёта 07.12 (7 декабря 2026)
 

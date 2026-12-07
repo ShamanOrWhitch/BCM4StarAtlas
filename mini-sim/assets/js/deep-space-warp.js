@@ -1432,8 +1432,9 @@
 /* Зеркало `planet-landing.js` (ALIASES → id). Нужно ровно в одном случае:
  * модуля посадки нет на странице (на странице мини-сима его не подключают),
  * а карточка сектора всё равно должна честно сказать, можно ли здесь сесть.
- * Совпадение с настоящим модулем проверяется тестом, чтобы списки не
- * разъехались: для каждого псевдонима сверяется `BCMPlanetLanding.idFrom`. */
+ * Совпадение с настоящим модулем проверяет scripts/station-planet-alias-parity.test.mjs
+ * (с 07.12.2026; раньше этот комментарий обещал тест, которого не было): каждый
+ * псевдоним здесь обязан давать ту же планету, что `BCMPlanetLanding.idFrom`. */
 var WARP_NEARBY_LANDING_ALIASES = {
   first: "first", desert: "first", twinsun: "first", akenat: "akenat", oni: "akenat",
   pearce: "pearce", mud: "pearce", earth: "pearce",
