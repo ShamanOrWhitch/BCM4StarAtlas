@@ -735,7 +735,11 @@
     var D = root.BCMShipDamage;
     return D && typeof D.postPower === "function" && D.postPower("radar") >= 0.5 ? NEIGHBOUR_SPAN + 1 : NEIGHBOUR_SPAN;
   }
-  var CSS_PLANET_LOOK = { oni: "akenat", mud: "pearce", ustur: "ioki" };
+  /** The planet a station stands over, from planet-ids.js (window.BCMPlanetIds, D-185); null without the catalogue. */
+  function stationPlanet(system) {
+    var ids = root.BCMPlanetIds;
+    return ids && typeof ids.idFrom === "function" ? ids.idFrom(system) : null;
+  }
 
   /** What stands in the sectors around (x, y), from the Galia map (pure; scripts/warp-neighbours.test.mjs). */
   function neighboursOf(x, y) {
@@ -755,7 +759,7 @@
         var star = core.starAt ? core.starAt(cx, cy) : null;
         var item = null;
         if (css) {
-          var pl = lookFor(CSS_PLANET_LOOK[css.system]);
+          var pl = lookFor(stationPlanet(css.system));
           item = { kind: "station", name: core.sectorTitle(cx, cy), color: pl && pl.surface ? pl.surface.base : "#8fd0ff", glow: pl ? pl.light : "#8fd0ff" };
         } else if (mark) {
           var ml = lookFor(mark.planet);

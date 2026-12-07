@@ -59,7 +59,10 @@ test("from space: ONI CSS shows its station over Akenat; Fable stands alone", ()
   assert.ok(ak, "no look for Akenat from space");
   assert.equal(ak.keepStation, true, "the ONI CSS station is not over Akenat");
   assert.equal(L.lookFor("fable").keepStation, false, "the ONI CSS station still stands at Fable");
-  assert.match(read("mini-sim/assets/js/sector-look.js"), /oni: "akenat"/, "ONI CSS's neighbours still see Fable");
+  // What a neighbour sees (D-185: the station's planet comes from planet-ids.js): ONI CSS glows with Akenat's light.
+  const oni = L.neighboursOf(-41, 30).find((n) => n.kind === "station" && n.x === -40 && n.y === 30);
+  assert.ok(oni, "ONI CSS is not among Opus's neighbours");
+  assert.equal(oni.glow, ak.light, "ONI CSS's neighbours still see Fable");
 });
 
 test("the Akenat race has Akenat's violet sky; the Fable race keeps its blue day", async () => {

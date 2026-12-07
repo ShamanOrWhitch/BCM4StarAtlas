@@ -80,3 +80,11 @@ test("the Warp map names a station's planet from BCMPlanetIds", () => {
     "sage-map-core.js does not take the station's planet from BCMPlanetIds");
 });
 
+
+test("the radar colours a station by its planet's look from BCMPlanetIds", () => {
+  const real = mapPage(null), swapped = mapPage({ oni: "fable" });
+  const fable = real.BCMSectorLook.lookFor("fable"), akenat = real.BCMSectorLook.lookFor("akenat");
+  assert.equal(oniNeighbour(real).glow, akenat.light);
+  assert.notEqual(akenat.light, fable.light, "the two looks must differ for this check to mean anything");
+  assert.equal(oniNeighbour(swapped).glow, fable.light, "sector-look.js does not take the station's planet from BCMPlanetIds");
+});
