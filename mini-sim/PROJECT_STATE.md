@@ -1,3 +1,14 @@
+## Mini-Sim 0.17.10 — карта и радар без своих таблиц планет; BUG-057 переоткрыт (7 декабря 2026)
+
+- **Этап** — D-185, этапы 3–5. [#242](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/242)
+- **Коммиты:** `cd1f326f` карта Warp; `1226f2ea` радар; `b86a1eed` тест сверки по поведению.
+- **Красный до:** `sage-map-core.js does not take the station's planet from BCMPlanetIds`; `sector-look.js does not take the station's planet from BCMPlanetIds`.
+- **Зелёный после:** регрессия 645/645; слепок `sectorTitle` + `neighboursOf` (147 клеток) не изменился; `warp-map-gamepad-probe`, `warp-lore-names-probe`, `planet-ids-probe` — PASS в Edge.
+- **Не проверено:** CI для пакета (после push); сайт. Этап 6 (зеркало Warp) не сделан.
+- **BUG-057 REOPENED:** владелец 07.12 — астероиды по-прежнему появляются прямо перед носом.
+
+---
+
 ## Mini-Sim 0.17.9 — таблица «имя → планета» в `planet-ids.js`; тест сверки копий; правило о комментариях к тестам (7 декабря 2026)
 
 - **Этап** — D-184 (дополнение), D-185, этапы 1–2 свода по ревью Dr Fable. Базовый `main` — `2e86eacf`. [#242](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/242)
