@@ -16,7 +16,7 @@ A pilot starts on joining, with their own ship, input and route. One pilot's com
 
 ## Local WebSocket lab
 
-Run `npm ci --prefix tools/minisim-network` and `npm start --prefix tools/minisim-network` from the repository root. Open `http://127.0.0.1:8090` in two tabs. Move one pilot to a test location, then let the other follow independently. Snapshots contain pilots in the receiving client's current room. Named destinations exercise room boundaries with 2D markers. The first gameplay adapter is planned for `0.17.2`.
+Run `npm ci --prefix tools/minisim-network` and `npm start --prefix tools/minisim-network` from the repository root. Open `http://127.0.0.1:8090` in two tabs. Move one pilot to a test location, then let the other follow independently. Snapshots contain pilots in the receiving client's current room. Named destinations exercise room boundaries with 2D markers. The first gameplay adapter is planned for the next networking package.
 
 ## Production protocol target
 

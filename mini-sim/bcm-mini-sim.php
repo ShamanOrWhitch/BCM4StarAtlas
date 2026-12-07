@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BCM Mini Space Simulation
  * Description: Self-contained 6DOF space-labyrinth test for WordPress.
- * Version: 0.17.1
+ * Version: 0.17.2
  * Author: ShamanOrWitch
  * License: GPL-2.0-or-later
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_MINI_SIM_VERSION', '0.17.1');
+define('BCM_MINI_SIM_VERSION', '0.17.2');
 define('BCM_MINI_SIM_URL', plugin_dir_url(__FILE__));
 define('BCM_MINI_SIM_PATH', plugin_dir_path(__FILE__));
 define('BCM_MINI_SIM_BACKEND', 'https://bcm4staratlas.onrender.com/api/wallet-scan');
@@ -830,6 +830,7 @@ function bcm_mini_sim_enqueue_assets()
     $backside_urls = array_values(array_unique($backside_urls));
 
     wp_enqueue_style('bcm-mini-sim', BCM_MINI_SIM_URL . 'assets/css/mini-sim.css', array(), BCM_MINI_SIM_VERSION);
+    wp_enqueue_style('bcm-calico-deck', BCM_MINI_SIM_URL . 'assets/css/calico-deck.css', array('bcm-mini-sim'), BCM_MINI_SIM_VERSION);
     wp_enqueue_script('bcm-crew-wallet', BCM_MINI_SIM_URL . 'assets/js/crew-wallet.js', array(), BCM_MINI_SIM_VERSION, false);
     // Space traffic around ONI CSS (owner 23.11.2026, WORK LOCK #144): local simulation; read by mini-sim.js.
     wp_enqueue_script('bcm-fleet-motion', BCM_MINI_SIM_URL . 'assets/js/fleet-motion.js', array(), BCM_MINI_SIM_VERSION, false);
@@ -877,6 +878,8 @@ function bcm_mini_sim_enqueue_assets()
     wp_enqueue_script('bcm-ring-mobs', BCM_MINI_SIM_URL . 'assets/js/ring-mobs.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-ring-platformer', BCM_MINI_SIM_URL . 'assets/js/ring-platformer.js', array('bcm-mini-sim', 'bcm-crew-core', 'bcm-ring-boss-moves', 'bcm-ring-runner-chase', 'bcm-ring-mobs'), BCM_MINI_SIM_VERSION . '-ring-core-player-3', true);
     wp_enqueue_script('bcm-deep-space-warp', BCM_MINI_SIM_URL . 'assets/js/deep-space-warp.js', array('bcm-mini-sim', 'bcm-hull-dive', 'bcm-crew-core', 'bcm-warp-sector-scene', 'bcm-sage-map-core', 'bcm-warp-bridge', 'bcm-asteroid-maze-location', 'bcm-ring-platformer'), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-calico-deck-core', BCM_MINI_SIM_URL . 'assets/js/calico-deck-core.js', array(), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-calico-deck', BCM_MINI_SIM_URL . 'assets/js/calico-deck.js', array('bcm-calico-deck-core', 'bcm-deep-space-warp'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-ui-layer-audit', BCM_MINI_SIM_URL . 'assets/js/ui-layer-audit.js', array('bcm-deep-space-warp'), BCM_MINI_SIM_VERSION, true);
     wp_localize_script('bcm-mini-sim', 'BCMMiniSimConfig', array(
         'crewServerAjax' => admin_url('admin-ajax.php'),
@@ -965,7 +968,7 @@ function bcm_mini_sim_shortcode($atts = array())
         <div class="bcm-mini-sim-landscape-warning">ПОВЕРНИТЕ УСТРОЙСТВО ГОРИЗОНТАЛЬНО</div>
         <div class="bcm-mini-sim-hud">
             <div class="bcm-mini-sim-brand">BCM 4 STAR ATLAS</div>
-            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.1</div>
+            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.2</div>
             <div class="bcm-mini-sim-mission">МИССИЯ: ПРОВЕРИТЬ ЭКРАНЫ И ПРИЗЕМЛИТЬСЯ НА ONICSS</div>
             <div class="bcm-mini-sim-attract-marquee" role="img" aria-label="Inspired by Star Atlas. Powered for all creatures. BCM4SA. Read-only Crew and ship console.">
                 <span class="bcm-mini-sim-attract-prefix" aria-hidden="true">BCM4SA //</span>

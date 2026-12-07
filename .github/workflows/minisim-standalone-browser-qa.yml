@@ -19,6 +19,7 @@ on:
       - "scripts/oni-zones-probe.mjs"
       - "scripts/minisim-transition-cycle.test.mjs"
       - "scripts/minisim-standalone-qa.mjs"
+      - "scripts/calico-deck-probe.mjs"
       - "scripts/minisim-local-qa.mjs"
       - "tools/minisim-qa/**"
       - "package.json"
@@ -29,6 +30,7 @@ on:
       - "mini-sim/**"
       - "scripts/minisim-local-qa.mjs"
       - "scripts/minisim-standalone-qa.mjs"
+      - "scripts/calico-deck-probe.mjs"
       - "scripts/minisim-standalone-qa.test.mjs"
       - "scripts/minisim-012-local-transitions.test.mjs"
       - "scripts/minisim-local-transitions-playwright.mjs"
@@ -67,6 +69,10 @@ jobs:
         working-directory: tools/minisim-qa
       - name: Run Mini-Sim source assertions
         run: npm run test:minisim
+      - name: Run Calico Evac outfitting and cockpit handoff
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/calico-deck-probe.mjs
       - name: Run real browser smoke against standalone fixture
         run: npm run qa:minisim:standalone
       - name: Run local Tower → First Planet → same-seed ascent → return-state cycle (audio disabled)

@@ -1,0 +1,124 @@
+#!/usr/bin/env node
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"))("playwright");
+const index = process.argv.indexOf("--url");
+const url = new URL(index >= 0 ? process.argv[index + 1] : "http://127.0.0.1:8080/");
+assert.equal(url.hostname, "127.0.0.1", "Run the probe against the standalone fixture");
+
+const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.setDefaultTimeout(60_000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/*", (route) => {
+    const request = route.request();
+    return request.resourceType() === "media" || new URL(request.url()).origin !== url.origin
+      ? route.abort()
+      : route.continue();
+  });
+
+  const go = async () => {
+    await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.locator('[data-calico-entry="start"]').click();
+    await page.locator("dialog[data-calico-deck]").waitFor();
+  };
+  const deck = page.locator("dialog[data-calico-deck]");
+  const ready = deck.locator("[data-calico-ready]");
+  const grid = deck.locator("[data-calico-grid]");
+  const selectTool = (tool) => deck.locator(`[data-calico-tool="${tool}"]`).click();
+  const unoccupied = () => deck.locator('[data-calico-cell][data-kind="bay"]:not([data-module="power"]):not([data-module="storage"])');
+
+  await go();
+  console.log("[calico] Install modules and assign crew");
+  assert.equal(await ready.isDisabled(), true, "An empty deck cannot depart");
+  await selectTool("power");
+  await unoccupied().first().click();
+  const power = deck.locator('[data-calico-cell][data-module="power"]');
+  await power.waitFor();
+  await selectTool("storage");
+  await unoccupied().first().click();
+  const storage = deck.locator('[data-calico-cell][data-module="storage"]');
+  await storage.waitFor();
+  assert.equal(await ready.isDisabled(), true, "The deck needs a staffed station");
+  await selectTool("crew");
+  await power.click();
+  await power.and(deck.locator('[data-crewed="true"]')).waitFor();
+  assert.equal(await ready.isEnabled(), true, "Power, storage and Crew unlock readiness");
+
+  const initialRotation = Number(await grid.getAttribute("data-rotation"));
+  console.log("[calico] Rotate and prepare");
+  const rotate = deck.locator("[data-calico-rotate]");
+  for (let step = 1; step <= 5; step += 1) {
+    await rotate.click();
+    assert.equal(Number(await grid.getAttribute("data-rotation")), (initialRotation + step) % 4);
+  }
+  assert.equal(await power.count(), 1);
+  assert.equal(await storage.count(), 1);
+  const finalRotation = Number(await grid.getAttribute("data-rotation"));
+  await ready.click();
+  await deck.and(page.locator('[data-prepared="true"]')).waitFor();
+
+  await deck.locator("[data-calico-close]").click();
+  await deck.waitFor({ state: "hidden" });
+  console.log("[calico] Reload and reconfigure");
+  await go();
+  assert.equal(Number(await grid.getAttribute("data-rotation")), finalRotation, "The camera survives reload");
+  await power.and(deck.locator('[data-crewed="true"]')).waitFor();
+  await storage.waitFor();
+  assert.equal(await deck.getAttribute("data-prepared"), "true", "Readiness survives reload");
+
+  await selectTool("remove");
+  await storage.click();
+  assert.equal(await ready.isDisabled(), true, "Removing storage invalidates readiness");
+  assert.notEqual(await deck.getAttribute("data-prepared"), "true");
+  await selectTool("storage");
+  await unoccupied().first().click();
+  await ready.click();
+
+  console.log("[calico] Launch and reopen in flight");
+  await deck.locator("[data-calico-flight]").click();
+  const launch = page.locator("[data-crew-start]").first();
+  await launch.waitFor();
+  await launch.click();
+  await page.waitForFunction(() => window.BCMiniSimAPI?.getRuntime().running === true);
+  await page.evaluate(() => window.BCMiniSimAPI.releaseFlightPointerLock());
+  await page.waitForFunction(() => !document.pointerLockElement);
+
+  await page.locator('[data-calico-entry="flight"]').click();
+  await deck.waitFor();
+  const position = () => page.evaluate(() => window.BCMiniSimAPI.getRuntime().ship.position.toArray());
+  const pausedPosition = await position();
+  await page.keyboard.down("w");
+  await page.waitForTimeout(250);
+  await page.keyboard.up("w");
+  assert.deepEqual(await position(), pausedPosition, "Flight stays paused while editing the deck");
+  await page.keyboard.press("v");
+  assert.equal(await page.evaluate(() => document.querySelector(".bcm-warp-overlay").hidden), true);
+  await page.keyboard.press("Escape");
+  await deck.waitFor({ state: "hidden" });
+  await page.keyboard.press("k");
+  await deck.waitFor();
+  await page.keyboard.press("Escape");
+  await deck.waitFor({ state: "hidden" });
+
+  console.log("[calico] Reopen from Warp");
+  await page.keyboard.press("v");
+  await page.locator(".bcm-warp-overlay:not([hidden])").waitFor();
+  await page.locator('[data-calico-entry="warp"]').click();
+  await deck.waitFor();
+  assert.equal(await page.evaluate(() => document.querySelector(".bcm-warp-overlay").hidden), true);
+  await deck.locator("[data-calico-close]").click();
+  await deck.waitFor({ state: "hidden" });
+  assert.equal(await page.evaluate(() => window.BCMiniSimAPI.getRuntime().running), true);
+  assert.deepEqual(errors, []);
+
+  console.log("PASS Calico Evac: outfitting, Crew, readiness, four views, persistence, cockpit and Warp entry");
+} finally {
+  await browser.close();
+}

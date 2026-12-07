@@ -1,0 +1,97 @@
+.bcm-calico-deck {
+  box-sizing: border-box;
+  width: min(760px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: clamp(12px, 3vw, 26px);
+  background: #101d24;
+  color: #e8f2eb;
+  border: 1px solid #638578;
+  border-radius: 10px;
+  box-shadow: 0 20px 80px #000a;
+  font: 1rem/1.45 "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+.bcm-calico-deck::backdrop { background: #020708da; }
+.bcm-calico-deck [hidden] { display: none !important; }
+.bcm-calico-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bcm-calico-header h2 { font-size: clamp(1.3rem, 4vw, 2rem); margin: 0; }
+.bcm-calico-intro { margin: 10px 0 18px; max-width: 56ch; color: #c2d2ca; }
+.bcm-calico-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: clamp(12px, 3vw, 22px);
+}
+.bcm-calico-deck button, .bcm-mini-sim [data-calico-entry] {
+  border: 1px solid #698d7e;
+  border-radius: 4px;
+  color: #eaf6ef;
+  background: #192c34;
+  font: inherit;
+  line-height: 1.15;
+  padding: 8px 10px;
+  min-height: 42px;
+  cursor: pointer;
+}
+.bcm-calico-deck button:focus-visible, .bcm-mini-sim [data-calico-entry]:focus-visible {
+  outline: 2px solid #ffe096;
+  outline-offset: 2px;
+}
+.bcm-calico-deck button:disabled { opacity: .55; cursor: default; }
+.bcm-calico-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  aspect-ratio: 1;
+  border: 1px solid #314842;
+  border-radius: 6px;
+  padding: 8px;
+  background-color: #071115;
+  background-image: linear-gradient(#5a807522 1px, transparent 1px),
+    linear-gradient(90deg, #5a807522 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.bcm-calico-grid button {
+  min-width: 0;
+  min-height: 0;
+  padding: 1px;
+  overflow-wrap: anywhere;
+  font-size: clamp(.6rem, 1.6vw, .8rem);
+}
+.bcm-calico-grid button span { display: block; font-size: .6rem; }
+.bcm-calico-grid [data-kind="bridge"] { background: #243e52; opacity: 1; }
+.bcm-calico-grid [data-module="power"] { background: #44361b; border-color: #bca055; }
+.bcm-calico-grid [data-module="storage"] { background: #17433e; border-color: #64aa93; }
+.bcm-calico-grid [data-crewed="true"] span { color: #fff0af; }
+.bcm-calico-view { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.bcm-calico-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.bcm-calico-tools button[aria-pressed="true"] { background: #30483c; border-color: #d0e69c; }
+.bcm-calico-readiness { margin: 12px 0; color: #f2d393; }
+.bcm-calico-feedback { margin: 8px 0; color: #ffb4a6; }
+.bcm-calico-deck .bcm-calico-prepare, .bcm-calico-deck .bcm-calico-continue {
+  display: block; width: 100%; margin-top: 8px;
+}
+.bcm-calico-deck .bcm-calico-continue { background: #224b37; }
+.bcm-mini-sim [data-calico-entry="flight"] {
+  display: none;
+  position: absolute;
+  right: 16px;
+  top: 110px;
+  z-index: 18;
+}
+.bcm-mini-sim.game-active:not(.bcm-warp-open):not(.bcm-warp-maze-active):not(.bcm-hull-interior-active)
+  [data-calico-entry="flight"] { display: inline-flex; align-items: center; }
+.bcm-mini-sim .bcm-warp-overlay.is-map-only [data-calico-entry="warp"] { display: none; }
+.bcm-mini-sim:has(.bcm-mini-sim-mode-menu .bcm-mini-sim-start:not(.hidden))
+  .bcm-mini-sim-language { top: calc(50% + 88px); }
+@media (max-width: 560px) {
+  .bcm-calico-layout { grid-template-columns: minmax(0, 1fr); }
+  .bcm-calico-grid { width: min(100%, 300px); box-sizing: border-box; margin-inline: auto; }
+  .bcm-mini-sim [data-calico-entry="flight"] { right: 8px; top: 108px; font-size: .78rem; }
+}
