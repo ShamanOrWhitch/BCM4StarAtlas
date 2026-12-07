@@ -1,0 +1,186 @@
+/**
+ * B-boy training hall (IDEA-022; owner 07.12.2026: "Тренировочные залы для танцев с multi или single по очереди
+ * добавить в локации планет").
+ *
+ * Solo: one 30 s set, the best score kept. Battle: two players on one keyboard or pad take turns, two rounds each,
+ * 20 s a turn; the higher total wins. Network battles are Dr Sol's line (#48) and are not here.
+ *
+ * Moves come from one mocap take (assets/breakdance/moves/99.clip.json, the owner's 99):
+ *   - toprock (hold W): steps on the spot (the walking rig), 1 point a second;
+ *   - the 99 (Space): the take from the entry to the stand-up, 6 points when it lands;
+ *   - freeze (Q, during the 99 once the hand is planted): the handstand held, 2 points a second, up to 3 s.
+ * A move done again in the same turn scores half: the judges want variety (BBOY §10). Each new move in a turn adds 2.
+ *
+ * Pure: no DOM, no THREE. The scene reads `move` and `clipT` to pose the dancer.
+ */
+
+export type DanceMode = "solo" | "battle";
+export type DanceMove = "idle" | "toprock" | "99" | "freeze";
+
+export const SOLO_TURN = 30;
+export const BATTLE_TURN = 20;
+export const BATTLE_ROUNDS = 2;
+export const SWAP_PAUSE = 2;
+
+/** The part of the 99 take that is the move: from the entry to the stand-up (seconds of the clip). */
+export const POWER = { from: 0.4, to: 9.6, plantedAt: 3.2, freezeAt: 5.7, landsAfter: 9.2 } as const;
+export const SCORE = { toprockPerSecond: 1, power: 6, freezePerSecond: 2, freezeMax: 3, variety: 2 } as const;
+
+export type DanceInput = { toprock?: boolean; power?: boolean; freeze?: boolean; pass?: boolean };
+
+export type Battle = {
+  mode: DanceMode;
+  /** 0 or 1: whose turn. */
+  player: number;
+  /** 1-based round of the current player. */
+  round: number;
+  rounds: number;
+  turnLength: number;
+  timeLeft: number;
+  /** Seconds of the swap pause left between turns (nobody dances). */
+  swap: number;
+  scores: [number, number];
+  move: DanceMove;
+  /** Time in the mocap take for the 99 / freeze. */
+  clipT: number;
+  /** Freeze seconds held in the current 99. */
+  freezeHeld: number;
+  /** Moves already scored in this turn. */
+  done: DanceMove[];
+  note: string;
+  over: boolean;
+  /** 0 or 1, or -1 for a draw; null while the battle goes on. */
+  winner: number | null;
+  powerPrev: boolean;
+  passPrev: boolean;
+};
+
+export function createBattle(mode: DanceMode): Battle {
+  const turnLength = mode === "solo" ? SOLO_TURN : BATTLE_TURN;
+  return {
+    mode,
+    player: 0,
+    round: 1,
+    rounds: mode === "solo" ? 1 : BATTLE_ROUNDS,
+    turnLength,
+    timeLeft: turnLength,
+    swap: 0,
+    scores: [0, 0],
+    move: "idle",
+    clipT: 0,
+    freezeHeld: 0,
+    done: [],
+    note: mode === "solo" ? "Соло: W — топрок, Space — 99, Q — фриз в стойке" : "Баттл: ход игрока 1",
+    over: false,
+    winner: null,
+    powerPrev: false,
+    passPrev: false,
+  };
+}
+
+function award(b: Battle, move: DanceMove, points: number) {
+  const again = b.done.includes(move);
+  let got = again ? points / 2 : points;
+  if (!again && move !== "idle") {
+    b.done.push(move);
+    if (b.done.length > 1) got += SCORE.variety;
+  }
+  b.scores[b.player] += got;
+  return got;
+}
+
+function endTurn(b: Battle) {
+  b.move = "idle";
+  b.clipT = 0;
+  b.freezeHeld = 0;
+  b.done = [];
+  if (b.mode === "solo") {
+    b.over = true;
+    b.winner = 0;
+    b.note = `Соло окончено: ${Math.round(b.scores[0])} очков`;
+    return;
+  }
+  // Player 1 then player 2 each round.
+  if (b.player === 0) b.player = 1;
+  else {
+    b.player = 0;
+    b.round += 1;
+  }
+  if (b.round > b.rounds) {
+    b.over = true;
+    const [a, c] = b.scores;
+    b.winner = a === c ? -1 : a > c ? 0 : 1;
+    b.note = b.winner < 0 ? "Ничья" : `Победил игрок ${b.winner + 1}`;
+    return;
+  }
+  b.timeLeft = b.turnLength;
+  b.swap = SWAP_PAUSE;
+  b.note = `Ход игрока ${b.player + 1}, раунд ${b.round}`;
+}
+
+export function stepBattle(b: Battle, dt: number, input: DanceInput) {
+  const power = !!input.power;
+  const pass = !!input.pass;
+  const powerEdge = power && !b.powerPrev;
+  const passEdge = pass && !b.passPrev;
+  b.powerPrev = power;
+  b.passPrev = pass;
+  if (b.over) return;
+  if (b.swap > 0) {
+    b.swap = Math.max(0, b.swap - dt);
+    return;
+  }
+
+  if (b.move === "99" || b.move === "freeze") {
+    // Q holds the handstand once the hand is planted; letting go carries on with the take.
+    const canFreeze = b.clipT >= POWER.plantedAt && b.freezeHeld < SCORE.freezeMax;
+    if (input.freeze && canFreeze) {
+      if (b.move !== "freeze") {
+        b.move = "freeze";
+        // The freeze is the handstand of the take, wherever the 99 was when Q went down.
+        b.clipT = POWER.freezeAt;
+      }
+      const before = b.freezeHeld;
+      b.freezeHeld = Math.min(SCORE.freezeMax, b.freezeHeld + dt);
+      award(b, "freeze", (b.freezeHeld - before) * SCORE.freezePerSecond);
+    } else {
+      b.move = "99";
+      b.clipT += dt;
+      if (b.clipT >= POWER.to) {
+        award(b, "99", SCORE.power);
+        b.note = "99 приземлено";
+        b.move = "idle";
+        b.clipT = 0;
+        b.freezeHeld = 0;
+      }
+    }
+  } else if (powerEdge) {
+    b.move = "99";
+    b.clipT = POWER.from;
+    b.freezeHeld = 0;
+  } else if (input.toprock) {
+    b.move = "toprock";
+    award(b, "toprock", dt * SCORE.toprockPerSecond);
+  } else b.move = "idle";
+
+  b.timeLeft = Math.max(0, b.timeLeft - dt);
+  // The clock may run out in the middle of a 99: the move that does not land scores nothing.
+  if (b.timeLeft <= 0 || passEdge) endTurn(b);
+}
+
+/** What the HUD shows. */
+export function battleHud(b: Battle) {
+  return {
+    mode: b.mode,
+    player: b.player + 1,
+    round: b.round,
+    rounds: b.rounds,
+    timeLeft: Math.ceil(b.timeLeft),
+    swap: b.swap > 0,
+    scores: [Math.round(b.scores[0]), Math.round(b.scores[1])] as [number, number],
+    move: b.move,
+    note: b.note,
+    over: b.over,
+    winner: b.winner,
+  };
+}

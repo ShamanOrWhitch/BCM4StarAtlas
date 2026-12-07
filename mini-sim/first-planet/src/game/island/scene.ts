@@ -2,6 +2,9 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { bake, settleNose, fitHeight, fitLength } from "./bake";
 import { bindCrewRig, type CrewRig } from "./rig";
+import { bindCrewDance, type CrewDance, type DanceClip } from "../bboy/mocap";
+// The owner's 99, from DeepMotion, as the compact clip of bboy/mocap.ts (56 KB, made by tools/breakdance-lab).
+import CLIP_99 from "../../../../assets/breakdance/moves/99.clip.json";
 import { planetLook } from "./planet";
 import { createSeededRandom } from "../seed";
 import { ASTEROID_SHOW, characterHeight, characterPath, PILOT_SHIPS, pilotShip, shipUrl, shipNose } from "@/game/ships";
@@ -817,6 +820,69 @@ export function createIsland(
   });
   scene.add(pilot);
   let crewRig: CrewRig | null = null;
+  let crewSpecies = "";
+
+  /*
+   * The B-boy training hall (owner 07.12.2026, bboy/battle.ts in the sim). The pilot's own body dances for player 1;
+   * a second Crew body (the second crew member's race, or another race) stands beside it and dances for player 2.
+   * While a game runs both face the camera; the 99 and the freeze come from the mocap take, toprock from the rig.
+   */
+  type Dancer = { body: THREE.Object3D; rig: CrewRig; dance: CrewDance | null; turned: boolean };
+  const rivalSpot = new THREE.Group();
+  scene.add(rivalSpot);
+  let rival: Dancer | null = null;
+  let rivalLoading = false;
+  let ownDancer: Dancer | null = null;
+  function rivalSpecies() {
+    const people = crewSelection()?.players || context.players;
+    const second = people?.filter((person) => person.species)[1]?.species;
+    if (second) return second;
+    return /profound|punaab/i.test(crewSpecies) ? "human" : "profound";
+  }
+  async function loadRival() {
+    if (rival || rivalLoading) return;
+    rivalLoading = true;
+    try {
+      const species = rivalSpecies();
+      const gltf = await loader.loadAsync(shipUrl(characterPath(species)));
+      if (!alive) return;
+      const body = gltf.scene;
+      fitHeight(body, characterHeight(species));
+      solidify(body);
+      body.rotation.y = 0;
+      rivalSpot.add(body);
+      rival = { body, rig: bindCrewRig(body, species), dance: null, turned: true };
+    } catch (err) {
+      console.warn("BCM hall rival skipped", err);
+    } finally {
+      rivalLoading = false;
+    }
+  }
+  /** Pose one dancer for this frame: `active` dances the battle's move, otherwise it stands and breathes. */
+  function poseDancer(d: Dancer, active: boolean, move: string, clipT: number, dt: number) {
+    if (!d.turned) {
+      // Face the camera (the pilot's back is to it); bind the mocap facing that way.
+      d.body.rotation.y = 0;
+      d.turned = true;
+    }
+    const mocap = active && (move === "99" || move === "freeze");
+    if (mocap) {
+      d.dance ??= bindCrewDance(d.body, d.rig.joints, CLIP_99 as DanceClip);
+      d.dance.setTime(clipT);
+      return;
+    }
+    d.dance?.stop();
+    d.rig.update(active && move === "toprock" ? 1.4 : 0, dt);
+  }
+  function endDance() {
+    if (ownDancer) {
+      ownDancer.dance?.stop();
+      ownDancer.body.rotation.y = Math.PI;
+      ownDancer.turned = false;
+    }
+    rivalSpot.visible = false;
+  }
+  let wasDancing = false;
 
   const bike = new THREE.Group();
   bike.rotation.order = "YXZ";
@@ -1470,7 +1536,27 @@ export function createIsland(
     // keeps the old whole-body hop.
     if (!crewRig) pilot.position.y += walking ? Math.abs(Math.sin(elapsed * (sim.mood === "sport" ? 14 : 11))) * 0.05 : 0;
     // 1 = an easy walk; sport pace reads as a run (capped at 2 in crew-rig).
-    crewRig?.update(walking ? Math.min(2, Math.abs(sim.speed) / 3.6) : 0, dt);
+    const hall = sim.dance;
+    if (hall && crewBody && crewRig) {
+      if (!ownDancer || ownDancer.body !== crewBody) ownDancer = { body: crewBody, rig: crewRig, dance: null, turned: false };
+      const swap = hall.swap > 0 || hall.over;
+      poseDancer(ownDancer, !swap && hall.player === 0, hall.move, hall.clipT, dt);
+      if (hall.mode === "battle") {
+        void loadRival();
+        // Player 2 stands 3.2 m to the pilot's right, on the same floor.
+        const rx = Math.cos(sim.yaw) * 3.2;
+        const rz = -Math.sin(sim.yaw) * 3.2;
+        rivalSpot.visible = true;
+        rivalSpot.position.set(sim.x + rx, sim.y, sim.z + rz);
+        rivalSpot.rotation.y = sim.yaw;
+        if (rival) poseDancer(rival, !swap && hall.player === 1, hall.move, hall.clipT, dt);
+      } else rivalSpot.visible = false;
+      wasDancing = true;
+    } else {
+      if (wasDancing) endDance();
+      wasDancing = false;
+      crewRig?.update(walking ? Math.min(2, Math.abs(sim.speed) / 3.6) : 0, dt);
+    }
     const tapePhase = sim.tapePhase;
     const tapeOn = tapePhase === "playing" || tapePhase === "paused";
     screenMat.map = tapeOn ? tapeTex : null;
@@ -1775,6 +1861,8 @@ export function createIsland(
       pilot.add(body);
       crewBody = body;
       crewRig = bindCrewRig(body, species);
+      crewSpecies = species;
+      ownDancer = null;
     } catch (err) {
       console.warn("BCM crew body skipped", err);
     }

@@ -75,6 +75,8 @@ export const LAYOUTS: Record<Layout["id"], Layout> = {
       { id: "home", x: 11, z: 15, w: 7.4, d: 6.6, h: 3.2, door: "w" },
       { id: "archive", x: -12.2, z: -1.2, w: 9, d: 7, h: 3.7, door: "e" },
       { id: "keeper", x: 13, z: -5.5, w: 7.2, d: 6.4, h: 3.15, door: "w" },
+      // The B-boy training hall (owner 07.12.2026), on the west edge of the town (bboy/hall.ts).
+      { id: "hall", x: -24, z: 6, w: 12, d: 10, h: 4.6, door: "e", flat: true },
     ],
     npc: {
       sera: { x: -5.7, z: 17, yaw: Math.PI / 2 },
@@ -115,6 +117,8 @@ export const LAYOUTS: Record<Layout["id"], Layout> = {
       { id: "home", x: 18, z: 44, w: 7.4, d: 6.6, h: 3.2, door: "w" },
       { id: "archive", x: -32, z: -18, w: 9, d: 7, h: 4.2, door: "e" },
       { id: "keeper", x: -40, z: 26, w: 7.2, d: 6.4, h: 3.15, door: "e" },
+      // The B-boy training hall on the south-east terrace, below the lens workshop (bboy/hall.ts).
+      { id: "hall", x: 30, z: 26, w: 12, d: 10, h: 4.6, door: "w", flat: true },
     ],
     npc: {
       sera: { x: 38.4, z: -2, yaw: -Math.PI / 2 },

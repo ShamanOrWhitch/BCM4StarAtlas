@@ -26,6 +26,7 @@ import { HEAT, LIVING, createBody, placeSpores, rulesFor, shoreFor, stepHeat, st
 import { buyUpgrade, captureNode, createCarpet, nextUpgrade, stepCarpet, type CarpetState } from "./carpet";
 import { applyLayout } from "./layout";
 import { planetContent, type PlanetContent, type QuestKind } from "./content";
+import { battleHud, createBattle, stepBattle, type Battle } from "../bboy/battle";
 
 const SAVE_KEY = "desert-island-v1";
 
@@ -75,6 +76,8 @@ export type IslandHud = {
   /** Planet Opus flight loop (IDEA-026 step 1); null on other planets. */
   /** Planet rules on foot (planet-rules.ts): heat on Twinsun, breath on Pearce. */
   rules: { hint: string; heat: number | null; breath: number | null; overheated: boolean; swimming: boolean; lowGravity: boolean; attention: number | null; vines: boolean; spores: string };
+  /** The B-boy hall game (bboy/battle.ts), or null when the pilot is not dancing. */
+  dance: ReturnType<typeof battleHud> | null;
   carpet: null | {
     energy: number;
     energyMax: number;
@@ -289,6 +292,9 @@ export function createSim(seed = 0, planet?: string) {
     tapePlay: 0,
     dirty: false,
     saveAt: 0,
+    /** The B-boy hall game in progress (owner 07.12.2026), or null. */
+    dance: null as Battle | null,
+    dancePrev: { start: false, leave: false, end: false },
     rebuild() {
       const walls: Aabb[] = this.props.slice();
       for (const house of HOUSES) {
@@ -575,6 +581,7 @@ export function createSim(seed = 0, planet?: string) {
       else if (hit(NPC.orr.x, NPC.orr.z, 2.3)) this.prompt = "E — " + this.content.residents.orr.name;
       else if (hit(NPC.bulb.x, NPC.bulb.z, 2.3)) this.prompt = "E — " + this.content.residents.bulb.name;
       else if (hit(JAHMAN.x, JAHMAN.z, 1.45)) this.prompt = "E — Джаман";
+      else if (this.onHallFloor()) this.prompt = "Тренировочный зал: 1 — соло · 2 — баттл вдвоём по очереди";
       else if (TAPES.some((tape) => tape.x !== null && tape.z !== null && !this.tapes.includes(tape.id) && hit(tape.x, tape.z, 1.25))) this.prompt = "E — взять кассету";
       else if (hit(STORY_BOX.x, STORY_BOX.z, 1.55)) {
         this.prompt = this.tapePhase === "playing" ? "E — пауза · G — весь экран · V — извлечь"
@@ -613,8 +620,53 @@ export function createSim(seed = 0, planet?: string) {
         : "T — полёт · F — спешиться";
       else this.prompt = "";
     },
+    /** Standing on the training hall floor (bboy/battle.ts). */
+    onHallFloor() {
+      const hall = HOUSES.find((h) => h.id === "hall");
+      if (!hall || this.mode !== "foot") return false;
+      return Math.abs(this.x - hall.x) < hall.w / 2 - 1 && Math.abs(this.z - hall.z) < hall.d / 2 - 1;
+    },
+    stepDance(dt: number, keys: Set<string>) {
+      const game = this.dance;
+      if (!game) return;
+      const leave = keys.has("KeyR") || keys.has("Escape");
+      const end = keys.has("KeyE");
+      if (leave && !this.dancePrev.leave) this.dance = null;
+      else if (game.over && end && !this.dancePrev.end) this.dance = null;
+      else stepBattle(game, dt, { toprock: keys.has("KeyW") || keys.has("ArrowUp"), power: keys.has("Space"), freeze: keys.has("KeyQ"), pass: end });
+      this.dancePrev.leave = leave;
+      this.dancePrev.end = end;
+      // The pilot stays on the floor while the game runs; E and R are the game's, not the island's.
+      this.usePrev = true;
+      this.respawnPrev = true;
+      this.vx = 0;
+      this.vz = 0;
+      this.speed = 0;
+      this.prompt = "";
+    },
     step(dt: number) {
       const keys = activeKeys();
+      if (this.dance) {
+        this.stepDance(dt, keys);
+        return;
+      }
+      const startKey = keys.has("Digit1") ? "solo" : keys.has("Digit2") ? "battle" : null;
+      if (startKey && !this.dancePrev.start && !this.dialogue && this.onHallFloor()) {
+        this.dance = createBattle(startKey);
+        // The dancer's spot: east of the middle, facing the far wall, so the camera behind has the room to see
+        // both dancers (player 2 stands 3.2 m to the side, scene.ts).
+        const hall = HOUSES.find((h) => h.id === "hall")!;
+        this.x = hall.x + 1;
+        this.z = hall.z - 1.6;
+        this.y = footY(this.x, this.z, this.y);
+        this.yaw = -Math.PI / 2;
+        this.dancePrev.start = true;
+        this.dancePrev.leave = true;
+        this.dancePrev.end = true;
+        this.stepDance(0, keys);
+        return;
+      }
+      this.dancePrev.start = !!startKey;
       let steer = 0;
       if (keys.has("KeyA") || keys.has("ArrowLeft")) steer += 1;
       if (keys.has("KeyD") || keys.has("ArrowRight")) steer -= 1;
@@ -887,6 +939,7 @@ export function createSim(seed = 0, planet?: string) {
           vines: this.body.vines,
           spores: this.rules.living ? `${this.body.spores.filter((s) => s.taken).length}/${this.body.spores.length}` : "",
         },
+        dance: this.dance ? battleHud(this.dance) : null,
         carpet: this.carpet
           ? {
               energy: this.carpet.energy,

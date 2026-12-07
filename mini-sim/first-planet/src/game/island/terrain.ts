@@ -278,6 +278,8 @@ export type House = {
   door: "n" | "s" | "e" | "w";
   /** Height the plot is levelled at; the classic valley plots use 0.74. */
   level?: number;
+  /** A wide floor (the B-boy hall): the whole plot is dead level, easing out over 3 m around it. */
+  flat?: boolean;
 };
 
 /** The planet's houses (layout.ts replaces them per planet; the classic town by default). */
@@ -311,6 +313,11 @@ function settle(h: number, x: number, z: number) {
   for (const house of HOUSE_PLOTS) {
     const disk = Math.exp(-((x - house.x) ** 2) / 26 - ((z - house.z) ** 2) / 20);
     h = lerp(h, house.level ?? 0.74, Math.min(1, disk * 1.4));
+    if (house.flat) {
+      const out = Math.max(Math.abs(x - house.x) - house.w / 2 - 0.4, Math.abs(z - house.z) - house.d / 2 - 0.4, 0);
+      const k = out <= 0 ? 1 : Math.max(0, 1 - out / 3);
+      h = lerp(h, house.level ?? 0.74, k * k * (3 - 2 * k));
+    }
   }
   if (Math.abs(x - 2.2) < 2.4 && z <= -8.4 && z >= -10.4) h = Math.max(h, 0.42);
   if (Math.abs(x - 2.2) < 2.4 && z <= -23.2 && z >= -26.2) h = Math.max(h, 0.42);

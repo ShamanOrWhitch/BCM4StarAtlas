@@ -1,3 +1,13 @@
+## Mini-Sim 0.17.4 — тренировочный зал B-boy на планетах (7 декабря 2026)
+
+- **Этап** — IDEA-022, D-180. Базовый `main` — `37964ad2`. [#239](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/239)
+- **Сценарий** — на любой из восьми планет войти в тренировочный зал, на полу нажать 1 (соло 30 с) или 2 (баттл двоих по очереди). W — топрок, Space — 99, Q — фриз в стойке, E — передать ход, R — выйти.
+- **TESTED-CODE локально** — `scripts/bboy-hall.test.mjs` 8/8 (красный до: «on the hall floor the prompt is ""»), полная регрессия 623/623.
+- **Edge (Breakdance Lab, `tools/breakdance-lab/hall.mjs`)** — Fable (Human) и Opus (Profound): вход в дверь, подсказка, топрок, 99, фриз, ход игрока 2 с 99. Ошибок страницы нет. Ручная игра владельца — не проверена.
+- **Дальше** — геймпад и оформление зала, фоны из `assets/breakdance/backgrounds/`, новые движения, сетевой баттл по #48.
+
+---
+
 ## Mini-Sim 0.17.3 — питание и сетевая палуба Calico Evac (7 декабря 2026)
 
 - **Этап** — IDEA-037, D-179. Базовый `main` — `3968e706014b552d96ada8124ed6626d4f97bbc2`. [#238](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/238)

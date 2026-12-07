@@ -43,6 +43,7 @@ const EMPTY: IslandHud = {
   selectedTape: "",
   nearTapeDeck: false,
   carpet: null,
+  dance: null,
   rules: { hint: "", heat: null, breath: null, overheated: false, swimming: false, lowGravity: false, attention: null, vines: false, spores: "" },
 };
 
@@ -448,7 +449,22 @@ export function DesertIsland({
                 V · Извлечь кассету
               </button>
             ) : null}
-            {hud.prompt && phase === "play" && !talk ? (
+            {hud.dance && phase === "play" ? (
+              <div data-bcm-bboy={hud.dance.mode} className="fixed left-1/2 top-3 z-20 -translate-x-1/2 rounded-xl bg-surface/90 px-4 py-2 text-center text-sm text-text">
+                <p className="font-medium text-primary">
+                  {hud.dance.mode === "solo" ? "Соло" : `Баттл · раунд ${Math.min(hud.dance.round, hud.dance.rounds)}/${hud.dance.rounds} · ход игрока ${hud.dance.player}`}
+                  {hud.dance.over ? "" : ` · ${hud.dance.timeLeft} с`}
+                </p>
+                <p>
+                  {hud.dance.mode === "solo" ? `Очки ${hud.dance.scores[0]}` : `Игрок 1 — ${hud.dance.scores[0]} · Игрок 2 — ${hud.dance.scores[1]}`}
+                </p>
+                <p className="text-muted">{hud.dance.swap ? "Смена танцора…" : hud.dance.note}</p>
+                <p className="text-xs text-muted">
+                  {hud.dance.over ? "E — выйти из зала" : "W — топрок · Space — 99 · Q — фриз в стойке · E — передать ход · R — выйти"}
+                </p>
+              </div>
+            ) : null}
+            {hud.prompt && phase === "play" && !talk && !hud.dance ? (
               <p className="rounded-full bg-surface/90 px-4 py-1 text-sm font-medium text-primary">
                 {hud.prompt}
               </p>
