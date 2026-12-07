@@ -38,7 +38,6 @@ function tableIn(file, pattern) {
 const COPIES = {
   "deep-space-warp.js WARP_NEARBY_LANDING_ALIASES": ["mini-sim/assets/js/deep-space-warp.js", /var WARP_NEARBY_LANDING_ALIASES = (\{[\s\S]*?\});/],
   "sector-look.js CSS_PLANET_LOOK": ["mini-sim/assets/js/sector-look.js", /var CSS_PLANET_LOOK = (\{[^}]*\});/],
-  "sage-map-core.js CSS_PLANET": ["mini-sim/assets/js/sage-map-core.js", /const CSS_PLANET = (\{[^}]*\});/],
   "first-planet planet.ts ALIASES": ["mini-sim/first-planet/src/game/island/planet.ts", /const ALIASES: Record<string, PlanetId> = (\{[\s\S]*?\});/],
 };
 

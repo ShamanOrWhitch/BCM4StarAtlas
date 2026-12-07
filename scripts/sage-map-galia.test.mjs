@@ -20,6 +20,7 @@ async function sageCore() {
   vm.runInContext(await read("mini-sim/assets/js/sage-map.js"), context);
   vm.runInContext(await read("mini-sim/assets/js/galia-lore.js"), context); // the page loads it first
   context.Map = Map;
+  vm.runInContext(await read("mini-sim/assets/js/planet-ids.js"), context);
   vm.runInContext(await read("mini-sim/assets/js/sage-map-core.js"), context);
   return context.BCMSageMapCore;
 }

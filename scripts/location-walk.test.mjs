@@ -13,6 +13,7 @@ function sageCore() {
   const context = vm.createContext({ console, Math, Number, String, Array, Object, JSON });
   context.window = context;
   vm.runInContext(read("mini-sim/assets/js/sage-map.js"), context);
+  vm.runInContext(read("mini-sim/assets/js/planet-ids.js"), context);
   vm.runInContext(read("mini-sim/assets/js/sage-map-core.js"), context);
   return context.BCMSageMapCore;
 }

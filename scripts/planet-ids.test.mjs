@@ -57,3 +57,26 @@ test("the Tower page loads planet-ids.js before planet-landing.js", () => {
   assert.ok(shell.indexOf("planet-ids.js") > 0 && shell.indexOf("planet-ids.js") < shell.indexOf("planet-landing.js"),
     "the standalone page does not load planet-ids.js before planet-landing.js");
 });
+
+// D-185 stages 3–4: the Warp map's station title and the radar's station colour follow BCMPlanetIds, not a table of
+// their own. A catalogue where ONI CSS stands on Fable must show Fable on both; the real one shows Akenat.
+function mapPage(catalogue) {
+  const ctx = { console, URLSearchParams, document: { createElement: () => ({ getContext: () => null }) } };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  for (const f of ["star-base.js", "planet-ids.js"]) vm.runInContext(read("mini-sim/assets/js/" + f), ctx, { filename: f });
+  if (catalogue) {
+    const real = ctx.BCMPlanetIds;
+    ctx.BCMPlanetIds = { idFrom: (name) => (Object.prototype.hasOwnProperty.call(catalogue, name) ? catalogue[name] : real.idFrom(name)), ids: real.ids, aliases: real.aliases };
+  }
+  for (const f of ["sector-look.js", "sage-map.js", "galia-lore.js", "sage-map-core.js"]) vm.runInContext(read("mini-sim/assets/js/" + f), ctx, { filename: f });
+  return ctx;
+}
+const oniNeighbour = (w) => w.BCMSectorLook.neighboursOf(-41, 30).find((n) => n.kind === "station" && n.x === -40 && n.y === 30);
+
+test("the Warp map names a station's planet from BCMPlanetIds", () => {
+  assert.equal(mapPage(null).BCMSageMapCore.sectorTitle(-40, 30), "Akenat · ONI Central Space Station");
+  assert.equal(mapPage({ oni: "fable" }).BCMSageMapCore.sectorTitle(-40, 30), "Fable · ONI Central Space Station",
+    "sage-map-core.js does not take the station's planet from BCMPlanetIds");
+});
+

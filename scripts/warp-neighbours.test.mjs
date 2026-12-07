@@ -14,7 +14,7 @@ const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 function world() {
   const ctx = vm.createContext({ Math, Number, Array, Object, JSON, String, Map, Set, console });
   ctx.window = ctx;
-  for (const file of ["sage-map.js", "galia-lore.js", "sage-map-core.js", "sector-look.js"]) {
+  for (const file of ["sage-map.js", "galia-lore.js", "planet-ids.js", "sage-map-core.js", "sector-look.js"]) {
     vm.runInContext(read("mini-sim/assets/js/" + file), ctx);
   }
   assert.ok(ctx.BCMSageMap && ctx.BCMSageMap.stars.length > 0, "the Galia map data did not load");

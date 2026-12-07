@@ -52,7 +52,7 @@ test("a broken shields system, or its compartment without air or under water, pu
 });
 
 test("a crew member at the radar sees a jump further around the ship", () => {
-  const ctx = page(["mini-sim/assets/js/sage-map.js", "mini-sim/assets/js/sage-map-core.js", "mini-sim/assets/js/sector-look.js"]);
+  const ctx = page(["mini-sim/assets/js/sage-map.js", "mini-sim/assets/js/planet-ids.js", "mini-sim/assets/js/sage-map-core.js", "mini-sim/assets/js/sector-look.js"]);
   const D = ctx.BCMShipDamage, L = ctx.BCMSectorLook;
   D.reset();
   D.setPosts({});

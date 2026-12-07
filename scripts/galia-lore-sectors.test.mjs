@@ -15,6 +15,7 @@ function page() {
   ctx.window = ctx;
   vm.runInContext(read("mini-sim/assets/js/sage-map.js"), ctx);
   vm.runInContext(read("mini-sim/assets/js/galia-lore.js"), ctx);
+  vm.runInContext(read("mini-sim/assets/js/planet-ids.js"), ctx);
   vm.runInContext(read("mini-sim/assets/js/sage-map-core.js"), ctx);
   return ctx;
 }
