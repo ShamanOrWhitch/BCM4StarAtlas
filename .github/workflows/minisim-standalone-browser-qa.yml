@@ -9,6 +9,7 @@ on:
       - "scripts/minisim-local-transitions-playwright.mjs"
       - "scripts/warp-round-trip-probe.mjs"
       - "scripts/warp-map-gamepad-probe.mjs"
+      - "scripts/hold-toggle-probe.mjs"
       - "scripts/hold-repair-probe.mjs"
       - "scripts/hold-posts-probe.mjs"
       - "scripts/hold-kits-probe.mjs"
@@ -137,6 +138,10 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/warp-map-gamepad-probe.mjs
+      - name: Run the hold opening and closing on U / R3 (BUG-062)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/hold-toggle-probe.mjs
       - name: Run strict Warp → Opus → Fable/ONI → Twinsun → Fable arrival test (audio disabled)
         run: node scripts/minisim-standalone-qa.mjs --warp-round-trip
       - name: Upload browser screenshots and report

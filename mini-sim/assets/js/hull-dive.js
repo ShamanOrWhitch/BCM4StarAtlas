@@ -122,6 +122,7 @@
   // The open hold's own finish, so the Warp (a map, a landing) and Tower can close it (owner 30.11.2026: Tower's
   // controls died under a hold left open after a landing).
   let activeFinish = null;
+  let padClosedAt = -1e9;
   function close() {
     if (activeFinish) { activeFinish(); return true; }
     const stale = document.getElementById("bcm-hull-dive");
@@ -141,7 +142,7 @@
       '<div style="position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:12px;pointer-events:none;z-index:10">' +
       '<div><div style="letter-spacing:.14em;font-size:10px;color:#c4a35a">' + say("ОТСЕК · РЕМОНТ", "COMPARTMENT · REPAIR") + '</div>' +
       '<div data-hull-status style="font-size:11px;margin-top:3px">' + say("ПРОВЕРЬ ВОДУ И КОРПУС", "CHECK WATER AND HULL") + '</div></div>' +
-      '<button type="button" data-hull-exit style="pointer-events:auto;height:44px;padding:0 14px;border:1px solid #355066;background:#10202c;color:#e7eef2;border-radius:8px">' + say("НАЗАД В ПОЛЁТ", "BACK TO FLIGHT") + '</button></div>' +
+      '<button type="button" data-hull-exit style="pointer-events:auto;height:44px;padding:0 14px;border:1px solid #355066;background:#10202c;color:#e7eef2;border-radius:8px">' + say("НАЗАД В ПОЛЁТ · U / R3", "BACK TO FLIGHT · U / R3") + '</button></div>' +
       '<div data-hull-view style="position:absolute;inset:0"></div>' +
       '<div data-hull-controls style="position:absolute;left:10px;right:10px;bottom:54px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;pointer-events:none">' +
       '<div style="display:flex;gap:5px;pointer-events:auto;flex-wrap:wrap;max-width:min(64vw,520px)">' +
@@ -194,6 +195,7 @@
     let viewResizeObserver = null;
 
     activeFinish = () => finish();
+    let padExitArmed = false;
     function finish() {
       activeFinish = null;
       // Nobody stands at the posts once the crew leaves the hold.
@@ -280,7 +282,7 @@
         // Mini-Sim flight/Warp handlers attached to the same window.
         event.stopImmediatePropagation();
       }
-      if (event.code === "Escape" && down) {
+      if ((event.code === "Escape" || (event.code === "KeyU" && !event.repeat)) && down) {
         event.preventDefault();
         event.stopImmediatePropagation();
         finish();
@@ -1005,6 +1007,12 @@
         });
       }
       const assignedPads = readAssignedGamepads();
+      // Owner 07.12.2026: the hold closes on the gamepad with the same button that opens it (R3, button 11).
+      // The press that opened the hold is still held on the first frames, so R3 counts only after a release.
+      let r3Down = false;
+      try { r3Down = [...(navigator.getGamepads ? navigator.getGamepads() : [])].some((pad) => pad && pad.connected && pad.buttons && pad.buttons[11] && pad.buttons[11].pressed); } catch (e) { r3Down = false; }
+      if (!r3Down) padExitArmed = true;
+      else if (padExitArmed) { padClosedAt = performance.now(); finish(); return; }
       const inputs = players.map((player, index) => playerInput(index, assignedPads[index]));
       const submergedRooms = players.map((player) => water[roomAt(player.x)] > 0.42);
       const submergedCount = submergedRooms.filter(Boolean).length;
@@ -1269,5 +1277,6 @@
     frame = requestAnimationFrame(tick);
   }
 
-  window.BCMHullDive = { open: open, close: close };
+  // The flight's own R3 check sees the same press on the same frame: it asks here not to reopen the hold.
+  window.BCMHullDive = { open: open, close: close, closedByPadRecently: () => performance.now() - padClosedAt < 600 };
 })();

@@ -2814,6 +2814,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
           document.getElementById("bcm-ring-transition")) return;
       const towerRoot = document.querySelector(".bcm-tower");
       if (towerRoot && !towerRoot.hidden) return;
+      if (window.BCMHullDive && window.BCMHullDive.closedByPadRecently && window.BCMHullDive.closedByPadRecently()) return;
       openHullInterior();
     };
 

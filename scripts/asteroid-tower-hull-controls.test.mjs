@@ -22,7 +22,7 @@ test("First-person flight exposes Hull Interior with touch, U and edge-triggered
   assert.match(mini, /window\.BCMDeepSpaceWarpPoll\(\{ dt, running, paused: externalPause, root \}\)/);
   assert.match(warp, /const wasDown = hullEntryPadWasDown\.get\(pad\.index\) \|\| false/);
   assert.match(hull, /data-hull-exit/);
-  assert.match(hull, /say\("НАЗАД В ПОЛЁТ", "BACK TO FLIGHT"\)/);
+  assert.match(hull, /say\("НАЗАД В ПОЛЁТ · U \/ R3", "BACK TO FLIGHT · U \/ R3"\)/);
 });
 
 test("Flight starts in Room 1 and does not teleport into the asteroid", async () => {
@@ -194,7 +194,7 @@ test("Hull Dive uses crew-core Crew cut-outs and supplies working pilot, weapon,
   assert.match(hull, /D\.douse\(room, dt\)/);
   assert.match(hull, /smokeParticles\.forEach/);
   // 30.11.2026: the hold can be closed from outside too (scripts/hold-closes.test.mjs).
-  assert.match(hull, /BCMHullDive = \{ open: open, close: close \}/);
+  assert.match(hull, /BCMHullDive = \{ open: open, close: close,/);
 });
 
 

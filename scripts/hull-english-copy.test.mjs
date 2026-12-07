@@ -21,7 +21,7 @@ test("Rendered cabin station labels and controls have English and Russian copy",
   for (const pair of [
     ['say("ОТСЕК · РЕМОНТ", "COMPARTMENT · REPAIR")', "compartment"],
     ['say("ПРОВЕРЬ ВОДУ И КОРПУС", "CHECK WATER AND HULL")', "status"],
-    ['say("НАЗАД В ПОЛЁТ", "BACK TO FLIGHT")', "exit"],
+    ['say("НАЗАД В ПОЛЁТ · U / R3", "BACK TO FLIGHT · U / R3")', "exit"],
     ['say("Штурвал", "Helm")', "helm"],
     ['say("Орудие", "Gun")', "gun"],
     ['say("Боезапас", "Ammo")', "ammo"],
