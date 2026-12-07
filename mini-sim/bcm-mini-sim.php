@@ -836,7 +836,9 @@ function bcm_mini_sim_enqueue_assets()
     // Space traffic around ONI CSS (owner 23.11.2026, WORK LOCK #144): local simulation; read by mini-sim.js.
     wp_enqueue_script('bcm-fleet-motion', BCM_MINI_SIM_URL . 'assets/js/fleet-motion.js', array(), BCM_MINI_SIM_VERSION, false);
     wp_enqueue_script('bcm-star-base', BCM_MINI_SIM_URL . 'assets/js/star-base.js', array(), BCM_MINI_SIM_VERSION, false);
-    wp_enqueue_script('bcm-sector-look', BCM_MINI_SIM_URL . 'assets/js/sector-look.js', array('bcm-star-base'), BCM_MINI_SIM_VERSION, false);
+    // Which planet a name or a station stands for: data only, read by the map and the sector looks (D-185).
+    wp_enqueue_script('bcm-planet-ids', BCM_MINI_SIM_URL . 'assets/js/planet-ids.js', array(), BCM_MINI_SIM_VERSION, false);
+    wp_enqueue_script('bcm-sector-look', BCM_MINI_SIM_URL . 'assets/js/sector-look.js', array('bcm-star-base', 'bcm-planet-ids'), BCM_MINI_SIM_VERSION, false);
     wp_enqueue_script('bcm-mini-sim', BCM_MINI_SIM_URL . 'assets/js/mini-sim.js', array('bcm-crew-wallet', 'bcm-room0-race', 'bcm-fleet-motion', 'bcm-sector-look'), BCM_MINI_SIM_VERSION, false);
     // Lightweight Warp arcade layer uses the existing r128 scene; it creates no second renderer.
     // Pure walking rig (pose math); crew-core assembles the Crew from it.
@@ -858,7 +860,7 @@ function bcm_mini_sim_enqueue_assets()
     wp_enqueue_script('bcm-ring-panels', BCM_MINI_SIM_URL . 'assets/js/ring-panels.js', array(), BCM_MINI_SIM_VERSION, false);
     wp_enqueue_script('bcm-galia-lore', BCM_MINI_SIM_URL . 'assets/js/galia-lore.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-galia-quests', BCM_MINI_SIM_URL . 'assets/js/galia-quests.js', array('bcm-galia-lore'), BCM_MINI_SIM_VERSION, true);
-    wp_enqueue_script('bcm-sage-map-core', BCM_MINI_SIM_URL . 'assets/js/sage-map-core.js', array('bcm-sage-map', 'bcm-galia-lore'), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-sage-map-core', BCM_MINI_SIM_URL . 'assets/js/sage-map-core.js', array('bcm-sage-map', 'bcm-galia-lore', 'bcm-planet-ids'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-warp-bridge', BCM_MINI_SIM_URL . 'assets/js/warp-bridge.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-asteroid-maze-location', BCM_MINI_SIM_URL . 'assets/js/asteroid-maze-location.js', array('bcm-mini-sim', 'bcm-crew-core', 'bcm-hull-dive', 'bcm-warp-bridge'), BCM_MINI_SIM_VERSION, true);
     // Ring boss forms: own move, tell and open window per form (owner 22.11.2026); read by ring-platformer.js.

@@ -32,6 +32,22 @@ test("planet-ids.js is the one table, and planet-landing.js answers from it", ()
   assert.deepEqual([...w.BCMPlanetIds.ids].sort(), ["akenat", "battle", "fable", "first", "ioki", "opus", "orbis", "pearce"]);
 });
 
+test("the Mini-Sim page loads planet-ids.js itself, before the map and the sector looks", () => {
+  // Not through the Tower: bcm-mini-sim.php loads the Tower files only when tower/ is there (a partial upload).
+  const php = read("mini-sim/bcm-mini-sim.php");
+  const enqueue = php.match(/wp_enqueue_script\('bcm-planet-ids',\s*BCM_MINI_SIM_URL \. 'assets\/js\/planet-ids\.js',\s*array\(\),\s*BCM_MINI_SIM_VERSION,\s*(\w+)\)/);
+  assert.ok(enqueue, "bcm-mini-sim.php does not enqueue planet-ids.js");
+  assert.equal(enqueue[1], "false", "planet-ids.js must load in the head: sector-look.js runs there");
+  for (const handle of ["bcm-sector-look", "bcm-sage-map-core"]) {
+    const line = php.match(new RegExp("wp_enqueue_script\\('" + handle + "'[^;]*;"));
+    assert.ok(line, handle + " is not enqueued");
+    assert.match(line[0], /'bcm-planet-ids'/, handle + " does not depend on bcm-planet-ids");
+  }
+  assert.ok(php.indexOf("'bcm-planet-ids'") < php.indexOf("wp_enqueue_script('bcm-sector-look'"), "planet-ids.js is enqueued after sector-look.js");
+  const shell = read("tools/minisim-qa/standalone-shell.html");
+  assert.ok(shell.indexOf("planet-ids.js") < shell.indexOf("sector-look.js"), "the standalone page loads planet-ids.js after sector-look.js");
+});
+
 test("the Tower page loads planet-ids.js before planet-landing.js", () => {
   const php = read("mini-sim/tower/bcm-tower.php");
   assert.match(php, /'bcm-planet-ids',\s*plugins_url\('assets\/js\/planet-ids\.js'/, "bcm-tower.php does not enqueue planet-ids.js");
