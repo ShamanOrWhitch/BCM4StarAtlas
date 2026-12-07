@@ -1,3 +1,17 @@
+## Mini-Sim 0.17.9 — таблица «имя → планета» в `planet-ids.js`; тест сверки копий; правило о комментариях к тестам (7 декабря 2026)
+
+- **Этап** — D-184 (дополнение), D-185, этапы 1–2 свода по ревью Dr Fable. Базовый `main` — `2e86eacf`. [#242](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/242)
+- **Коммиты:** `ad94a675` тест сверки пяти таблиц; `1768f608` правило «Комментарии о покрытии» и его проверка; `faa85b64` этап 1; `bb8238f5` этап 2; `8ff5f54e` чистка `var t` в `sector-look.js`.
+- **Красный до:**
+  - `station-planet-alias-parity`: с таблицей 0.17.7 — `"oni" → "Fable", the canon says "akenat"`;
+  - `comment-test-refs`: `orbis.ts:18 claims a test without its path`;
+  - `planet-ids`: `planet-landing.js still holds a station → planet table of its own`, затем `bcm-mini-sim.php does not enqueue planet-ids.js`.
+- **Зелёный после:** полная регрессия 644/644 локально; `scripts/planet-ids-probe.mjs` в Edge — PASS.
+- **Не проверено:** CI для этого пакета (после push); сайт. Для игрока поведение не менялось.
+- **#141 (BUG-073):** причина красного шага standalone найдена — проба и игра по-разному понимают поле «текущее место»; проба под чужой блокировкой, не правилась.
+
+---
+
 ## Mini-Sim 0.17.8 — свой задник Tower у каждой планеты (7 декабря 2026)
 
 - **Этап** — BUG-063 (часть: задники и имя станции), D-184. Базовый `main` — `eac1f379`. [#242](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/242)

@@ -1,4 +1,4 @@
-# BCM Mini-Sim 0.17.8
+# BCM Mini-Sim 0.17.9
 
 > **Новый сеанс / краткая передача:** [HANDOFF.md](HANDOFF.md). Сверяйся с ним вместе с AGENTS, PROJECT_STATE и DECISIONS перед продолжением работы.
 
@@ -6,6 +6,10 @@
 > **Рабочий порядок:** [AGENTS.md](AGENTS.md) · [PROJECT_STATE.md](PROJECT_STATE.md) · [DECISIONS.md](DECISIONS.md).  
 > Первым делом сверить коммиты и журнал решений. Старые bug reports не должны автоматически превращаться в новые задачи, если исправление уже есть в коде.
 
+
+## Mini-Sim 0.17.9 — одна таблица «имя → планета» (7 декабря 2026)
+
+Какой планете соответствует имя или станция (ONI CSS → Akenat, MUD → Pearce, Ustur → Ioki и остальные), теперь записано в одном файле `assets/js/planet-ids.js`. Его подключают и страница мини-сима, и Tower, раньше модуля посадки, карты и вида секторов. Для игрока ничего не меняется. Проверки: `scripts/planet-ids.test.mjs`, `scripts/planet-ids-probe.mjs`, `scripts/station-planet-alias-parity.test.mjs`. D-185, [#242](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/242).
 
 ## Mini-Sim 0.17.8 — свой задник Tower у каждой планеты (7 декабря 2026)
 
