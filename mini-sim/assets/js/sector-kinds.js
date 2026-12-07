@@ -78,7 +78,7 @@
       rocks: [["variety", [20, 40], [3, 18], "#6a6660"]], layout: "cloud", features: { wrecks: [14, 26] }
     },
     tufa: {
-      title: "Риф Tufa", note: "Минерально-органические скалы-рифы, их стерегут Tufa.",
+      title: "Риф Tufa", note: "Минерально-органические скалы-рифы — логово пиратов: среди камней прячутся их корабли Tufa (владелец 08.12.2026: «Tufa это корабли пиратов»).",
       palette: { sky: ["#0f2018", "#040806"], nebula: "#3f7a52", light: "#c8f0c0", stars: "#dcf6d4", fog: [500, 3200] },
       rocks: [["strange2", [26, 44], [14, 60], "#7c9a6c"], ["giants", [1, 3], [90, 160], "#6a8a5c"]], layout: "reef",
       features: { guardians: [3, 7] }
