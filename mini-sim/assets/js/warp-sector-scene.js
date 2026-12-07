@@ -85,6 +85,13 @@
     var tubeRadius = 32;
 
     var dummy = new THREE.Object3D();
+    // BUG-057: what the camera sees when a cell is born (see outOfViewAtBirth).
+    var viewCamera = null;
+    var viewFrustum = new THREE.Frustum();
+    var viewMatrix = new THREE.Matrix4();
+    var eyeWorld = new THREE.Vector3();
+    var birthPoint = new THREE.Vector3();
+    var birthSphere = new THREE.Sphere();
     var worldOrigin = new THREE.Vector3();
     var worldAxis = new THREE.Vector3(0, 0, -1);
     var worldUp = new THREE.Vector3(0, 1, 0);
@@ -324,6 +331,32 @@
       windowState = Core.createWindowState();
     }
 
+    /* BUG-057 reopened (owner 07.12.2026, live, first space): "случайно появляющиеся астероиды прям перед носом".
+       The tube is filled a cell at a time, and all of it at once when the ship flies out of the station or drifts
+       out of the tube: a rock was born whole in the middle of the view, 20 m ahead
+       (scripts/space-tube-birth-probe.mjs). A rock may come into view — flown to, turned to, over the far plane — but
+       it is not born inside it: a rock the camera already sees when its cell is built is left out of the cell (not
+       drawn, no collision). The rest of the cell, out of view, is built as before. */
+    function outOfViewAtBirth(transforms, sectorIndex, template) {
+      var cam = viewCamera;
+      if (!cam || !cam.projectionMatrix || !cam.matrixWorldInverse || !template || !template.geometry) return transforms;
+      if (!template.geometry.boundingSphere) template.geometry.computeBoundingSphere();
+      var reach = template.geometry.boundingSphere ? template.geometry.boundingSphere.radius : 0;
+      cam.updateMatrixWorld(true);
+      rootGroup.updateMatrixWorld(true);
+      viewMatrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      viewFrustum.setFromProjectionMatrix(viewMatrix);
+      cam.getWorldPosition(eyeWorld);
+      var far = Number(cam.far) || Infinity;
+      return transforms.filter(function (t) {
+        birthPoint.set(t.radius * Math.cos(t.angle), t.radius * Math.sin(t.angle), sectorIndex * sectorLength + t.axial)
+          .applyMatrix4(rootGroup.matrixWorld);
+        birthSphere.set(birthPoint, reach * (Number(t.scale) || 1));
+        var seen = viewFrustum.intersectsSphere(birthSphere) && birthPoint.distanceTo(eyeWorld) - birthSphere.radius < far;
+        return !seen;
+      });
+    }
+
     function instantiateSlot(slot, change, generation) {
       if (destroyed || slot.generation !== generation) return false;
       var extents = templates.map(function (template) { return template.extent; });
@@ -336,6 +369,7 @@
       });
       var template = templates[layout.templateIndex % templates.length];
       if (!template) throw new Error("Asteroid cluster template is missing");
+      layout.transforms = outOfViewAtBirth(layout.transforms, change.sectorIndex, template);
 
       var group = new THREE.Group();
       group.name = "warp-sector-" + change.sectorIndex;
@@ -652,6 +686,7 @@
       }
 
       if (!scene || !ship || !ship.position || !ship.velocity) return null;
+      viewCamera = f.camera || viewCamera;
       if (!active || !odometer) {
         active = true;
         runSeed = (Number(f.runSeed) >>> 0) || runSeed || 1;
