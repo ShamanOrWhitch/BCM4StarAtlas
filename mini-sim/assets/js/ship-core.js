@@ -8,7 +8,7 @@
  * sphere planet Orbis (IDEA-033) flies on it first. Profiles differ by numbers only.
  *
  * Pure maths: no THREE, no DOM. Loaded as a page script (window.BCMShipCore) and imported by the
- * First Planet bundle; tested in node.
+ * First Planet bundle; tested in scripts/ship-core.test.mjs.
  *
  *   const ship = BCMShipCore.create("hover", { position, forward });
  *   BCMShipCore.step(ship, intent, dt, world);

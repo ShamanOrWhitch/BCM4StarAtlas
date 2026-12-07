@@ -7,7 +7,7 @@
  *                                  houses off the roads; the same planet and seed always give the same map
  *   pickRoute(map, seed, level)    a random circuit over the roads through several towns, 1.5 km and more
  *
- * Pure maths: no THREE, no DOM. Heights in metres above the sea (the sea is 0). Tested in node.
+ * Pure maths: no THREE, no DOM. Heights in metres above the sea (the sea is 0). Tested in scripts/planet-map-race.test.mjs.
  */
 export type MapPoint = { x: number; z: number };
 export type MapHouse = { x: number; z: number; yaw: number; r: number; model: string };

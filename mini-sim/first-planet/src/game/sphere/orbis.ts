@@ -15,7 +15,7 @@
  *     stands, and gives the most loot when it falls (its inside — tunnels in every direction — is
  *     the next step).
  *
- * Pure: no THREE, no DOM; the scene draws it (sphere-scene.ts). Tested in node.
+ * Pure: no THREE, no DOM; the scene draws it (sphere-scene.ts). Tested in scripts/orbis-level.test.mjs.
  */
 // The one ship core is mini-sim/assets/js/ship-core.js (globalThis.BCMShipCore). The page loads it as
 // a script before First Planet (bcm-mini-sim.php, the standalone shell, Planet Lab); the bundle does

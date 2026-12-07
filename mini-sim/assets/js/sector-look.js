@@ -7,7 +7,7 @@
  * aurora), its own rings and moons, its own light and nebula tint. Outside ONI CSS the ONI station
  * sphere and the station traffic are hidden; the landing gate stays (it is how the ship goes down).
  *
- *   BCMSectorLook.LOOKS                 — the data of every look (pure, tested in node)
+ *   BCMSectorLook.LOOKS                 — the data of every look (pure; scripts/sector-look.test.mjs)
  *   BCMSectorLook.lookFor(planetId)     — the look of a planet, or null
  *   BCMSectorLook.apply(runtime, id)    — dress the live scene (id null = clear)
  *   BCMSectorLook.current()             — the id that is applied now
@@ -737,7 +737,7 @@
   }
   var CSS_PLANET_LOOK = { oni: "akenat", mud: "pearce", ustur: "ioki" };
 
-  /** What stands in the sectors around (x, y), from the Galia map (pure; tested in node). */
+  /** What stands in the sectors around (x, y), from the Galia map (pure; scripts/warp-neighbours.test.mjs). */
   function neighboursOf(x, y) {
     var core = root.BCMSageMapCore;
     var out = [];
