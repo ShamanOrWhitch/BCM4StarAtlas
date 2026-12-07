@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { WebSocket, WebSocketServer } from "ws";
 import { LOCATIONS, LOCATION_IDS } from "../../mini-sim/network/locations.mjs";
 import { SimRoomRegistry } from "../../mini-sim/network/room-registry.mjs";
+import "../../mini-sim/assets/js/calico-deck-core.js";
 
 const HOST = "127.0.0.1";
 const SESSION_ID = "local-network-lab";
@@ -18,6 +19,8 @@ const INPUT_TIMEOUT_MS = 350;
 const TICK_MS = 50;
 const SPEED = 0.22;
 const destinationIds = new Set(LOCATION_IDS);
+const deckCore = globalThis.BCMCalicoDeckCore;
+const deckBays = new Set(deckCore.CELLS.filter((cell) => cell.kind === "bay").map(({ id }) => id));
 
 const files = new Map([
   ["/", [new URL("./lab.html", import.meta.url), "text/html"]],
@@ -31,7 +34,9 @@ const files = new Map([
 const clientFields = new Map([
   ["travel", ["type", "locationId"]],
   ["input", ["type", "sequence", "moveX", "moveY"]],
-  ["ping", ["type", "nonce"]]
+  ["ping", ["type", "nonce"]],
+  ["deck:get", ["type"]],
+  ["deck:command", ["type", "revision", "action", "cellId", "module"]]
 ]);
 
 function inBounds(value) {
@@ -48,14 +53,12 @@ function pilotPosition(state, pilot) {
   return position?.visit === pilot.visit ? position : pilot.spawn;
 }
 
-function parseMessage(data) {
-  const message = JSON.parse(data.toString("utf8"));
+function validateMessage(message) {
   const fields = message && clientFields.get(message.type);
   if (!fields || Object.keys(message).length !== fields.length ||
       !fields.every((field) => Object.hasOwn(message, field))) {
     throw new TypeError("Invalid lab message");
   }
-  return message;
 }
 
 function isLoopbackRequest(request) {
@@ -91,8 +94,8 @@ async function serveFile(request, response) {
   }
 }
 
-export function createNetworkLabServer() {
-  const server = createServer(serveFile);
+export function createNetworkLabServer({ requestListener = serveFile, enableDeck = false } = {}) {
+  const server = createServer(requestListener);
   const websocket = new WebSocketServer({
     noServer: true,
     maxPayload: 2048,
@@ -127,6 +130,60 @@ export function createNetworkLabServer() {
       })
     };
     for (const { clientId } of room.players) send(pilots.get(clientId).socket, frame);
+  }
+
+  function sendDeckState(pilot, { code, ack } = {}) {
+    const peers = [...pilots.values()]
+      .filter((peer) => peer !== pilot && peer.roomId === pilot.roomId && peer.deckSubscribed)
+      .map((peer) => ({ id: peer.id, prepared: peer.deck.prepared }));
+    send(pilot.socket, {
+      type: "deck:state", revision: pilot.deckRevision, state: pilot.deck, peers,
+      ...(code ? { code } : {}), ...(ack ? { ack: true } : {})
+    });
+  }
+
+  function broadcastDeck(roomId, except) {
+    for (const pilot of pilots.values()) {
+      if (pilot !== except && pilot.roomId === roomId && pilot.deckSubscribed) sendDeckState(pilot);
+    }
+  }
+
+  function applyDeckCommand(pilot, { action, revision, cellId, module }) {
+    if (!pilot.deckSubscribed) {
+      send(pilot.socket, { type: "error", code: "DECK_NOT_SUBSCRIBED" });
+      return;
+    }
+    if (!Number.isSafeInteger(revision) || revision < 0) {
+      sendDeckState(pilot, { code: "INVALID_DECK_COMMAND", ack: true });
+      return;
+    }
+    if (pilot.deckRevision !== revision) {
+      sendDeckState(pilot, { code: "STALE_DECK_REVISION", ack: true });
+      return;
+    }
+
+    let next;
+    if (action === "place" && deckBays.has(cellId) &&
+        (module === null || (typeof module === "string" && Object.hasOwn(deckCore.MODULES, module)))) {
+      next = deckCore.place(pilot.deck, cellId, module);
+    } else if (action === "crew" && module === null && (cellId === null || deckBays.has(cellId))) {
+      next = deckCore.assignCrew(pilot.deck, cellId);
+    } else if (action === "prepare" && cellId === null && module === null) {
+      next = deckCore.prepare(pilot.deck);
+    } else {
+      sendDeckState(pilot, { code: "INVALID_DECK_COMMAND", ack: true });
+      return;
+    }
+    if (next === pilot.deck) {
+      sendDeckState(pilot, { code: "DECK_NO_CHANGE", ack: true });
+      return;
+    }
+
+    const readinessChanged = pilot.deck.prepared !== next.prepared;
+    pilot.deck = next;
+    pilot.deckRevision += 1;
+    sendDeckState(pilot, { ack: true });
+    if (readinessChanged) broadcastDeck(pilot.roomId, pilot);
   }
 
   function moveRoom(state, inputs, dt, now) {
@@ -171,6 +228,10 @@ export function createNetworkLabServer() {
     pilot.visit += 1;
     broadcastRoom(previousRoomId);
     broadcastRoom(destination.roomId);
+    if (pilot.deckSubscribed) {
+      broadcastDeck(previousRoomId);
+      broadcastDeck(destination.roomId);
+    }
   }
 
   function processMessage(pilot, data, isBinary) {
@@ -183,10 +244,27 @@ export function createNetworkLabServer() {
       pilot.socket.close(1008, "Message rate exceeded");
       return;
     }
+    let message;
     try {
       if (isBinary) throw new TypeError("Binary data is not supported");
-      const message = parseMessage(data);
+      message = JSON.parse(data.toString("utf8"));
+      validateMessage(message);
+      if (!enableDeck && message.type.startsWith("deck:")) {
+        send(pilot.socket, { type: "error", code: "DECK_DISABLED" });
+        return;
+      }
       switch (message.type) {
+        case "deck:get":
+          if (pilot.deckSubscribed) {
+            sendDeckState(pilot);
+          } else {
+            pilot.deckSubscribed = true;
+            broadcastDeck(pilot.roomId);
+          }
+          break;
+        case "deck:command":
+          applyDeckCommand(pilot, message);
+          break;
         case "travel":
           travel(pilot, message.locationId);
           break;
@@ -213,6 +291,10 @@ export function createNetworkLabServer() {
         }
       }
     } catch (error) {
+      if (message?.type === "deck:command" && pilot.deckSubscribed) {
+        sendDeckState(pilot, { code: "INVALID_DECK_COMMAND", ack: true });
+        return;
+      }
       const code = error.message === "ROOM_PLAYER_CAPACITY_REACHED" ?
         "LOCATION_FULL" : "INVALID_MESSAGE";
       send(pilot.socket, { type: "error", code });
@@ -251,7 +333,10 @@ export function createNetworkLabServer() {
       visit: 0,
       lastInputAt: -Infinity,
       rateWindow: performance.now(),
-      messagesInWindow: 0
+      messagesInWindow: 0,
+      deck: enableDeck ? deckCore.createState() : null,
+      deckRevision: 0,
+      deckSubscribed: false
     };
     pilots.set(id, pilot);
     socket.on("error", () => socket.terminate());
@@ -260,6 +345,7 @@ export function createNetworkLabServer() {
       registry.leave({ roomId: pilot.roomId, clientId: id });
       pilots.delete(id);
       broadcastRoom(pilot.roomId);
+      if (pilot.deckSubscribed) broadcastDeck(pilot.roomId);
     });
     send(socket, { type: "welcome", pilotId: id, locations: LOCATIONS });
     broadcastRoom(room.roomId);
@@ -281,9 +367,11 @@ export function createNetworkLabServer() {
     }, TICK_MS);
     timer.unref();
   });
+  server.closeWebSockets = () => {
+    for (const socket of websocket.clients) socket.terminate();
+  };
   server.once("close", () => {
     clearInterval(timer);
-    for (const socket of websocket.clients) socket.terminate();
     websocket.close();
   });
   return server;

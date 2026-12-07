@@ -1,6 +1,6 @@
 # Networked Co-op — staged architecture
 
-**Status (Mini-Sim 0.17.1):** local WebSocket lab with an independent pilot per connection and server-driven 2D markers. The start screen shows online mode as in development. Dr Sol owns network gameplay and location integration. [#48](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/48) · [#236](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/236)
+**Status (Mini-Sim 0.17.3):** local WebSocket lab with an independent pilot per connection and server-driven 2D markers. The standalone Mini-Sim fixture can also open a server-owned Calico deck per pilot. Dr Sol owns network gameplay and location integration. [#48](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/48) · [#236](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/236)
 **Owner target:** Mini-Sim / Render. Local co-op and remote co-op remain independent options.
 
 ## Goal
@@ -16,7 +16,11 @@ A pilot starts on joining, with their own ship, input and route. One pilot's com
 
 ## Local WebSocket lab
 
-Run `npm ci --prefix tools/minisim-network` and `npm start --prefix tools/minisim-network` from the repository root. Open `http://127.0.0.1:8090` in two tabs. Move one pilot to a test location, then let the other follow independently. Snapshots contain pilots in the receiving client's current room. Named destinations exercise room boundaries with 2D markers. The first gameplay adapter is planned for the next networking package.
+Run `npm ci --prefix tools/minisim-network` and `npm start --prefix tools/minisim-network` from the repository root. Open `http://127.0.0.1:8090` in two tabs. Move one pilot to a test location, then let the other follow independently. Snapshots contain pilots in the receiving client's current room. Named destinations exercise room boundaries with 2D markers. Flight and arrival adapters remain in the networking task. [#48](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/48)
+
+## Local Calico deck fixture
+
+Run `npm ci --prefix tools/minisim-network` and `node scripts/minisim-standalone-qa.mjs --calico-network --serve` from the repository root. Open the printed URL in two windows and choose the online deck in each one. The local server stores a separate deck per connection, checks the expected revision before applying a command, and shows peers the pilot readiness status in the same room. Disconnecting ends that deck session. [#238](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/238)
 
 ## Production protocol target
 

@@ -42,7 +42,7 @@
   outline: 2px solid #ffe096;
   outline-offset: 2px;
 }
-.bcm-calico-deck button:disabled { opacity: .55; cursor: default; }
+.bcm-calico-deck button:disabled, .bcm-calico-deck button[aria-disabled="true"] { opacity: .55; cursor: default; }
 .bcm-calico-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -69,6 +69,9 @@
 .bcm-calico-grid [data-module="power"] { background: #44361b; border-color: #bca055; }
 .bcm-calico-grid [data-module="storage"] { background: #17433e; border-color: #64aa93; }
 .bcm-calico-grid [data-crewed="true"] span { color: #fff0af; }
+.bcm-calico-grid [data-module="relay"] { background: #393456; border-color: #9b90d0; }
+.bcm-calico-grid [data-powered="true"] { box-shadow: inset 0 0 0 2px #beea9d; }
+.bcm-calico-link, .bcm-calico-peers { margin: 6px 0; color: #acd9c5; }
 .bcm-calico-view { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .bcm-calico-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .bcm-calico-tools button[aria-pressed="true"] { background: #30483c; border-color: #d0e69c; }

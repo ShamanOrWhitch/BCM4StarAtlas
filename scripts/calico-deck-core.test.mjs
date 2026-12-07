@@ -11,16 +11,20 @@ const serialize = (value) => JSON.parse(JSON.stringify(value));
 
 test("Calico Evac requires power, storage and a crew assignment before preparation", () => {
   const empty = deck.createState();
-  assert.deepEqual(serialize(deck.readiness(empty)), { ready: false, missing: ["power", "storage", "crew"] });
+  assert.deepEqual(serialize(deck.readiness(empty)), {
+    ready: false, missing: ["power", "storage", "crew"], poweredCells: []
+  });
   assert.equal(deck.prepare(empty), empty);
 
   const powered = deck.place(empty, "r1c2", "power");
-  const stocked = deck.place(powered, "r2c1", "storage");
+  const stocked = deck.place(powered, "r2c2", "storage");
   assert.equal(deck.prepare(stocked), stocked);
-  assert.equal(deck.assignCrew(stocked, "r2c1"), stocked);
+  assert.equal(deck.assignCrew(stocked, "r2c2"), stocked);
   const crewed = deck.assignCrew(stocked, "r1c2");
   const prepared = deck.prepare(crewed);
-  assert.deepEqual(serialize(deck.readiness(crewed)), { ready: true, missing: [] });
+  assert.deepEqual(serialize(deck.readiness(crewed)), {
+    ready: true, missing: [], poweredCells: ["r1c2", "r2c2"]
+  });
   assert.equal(crewed.prepared, false);
   assert.equal(prepared.prepared, true);
   assert.equal(deck.prepare(prepared), prepared);
@@ -53,7 +57,7 @@ test("only empty deck bays accept unique modules, and changing the fitted deck i
 
 test("four camera headings change visual cells while preserving fit and readiness", () => {
   const prepared = deck.normalizeState({
-    layout: { r1c1: "power", r3c4: "storage" }, crewCell: "r1c1", prepared: true
+    layout: { r1c1: "power", r2c1: "storage" }, crewCell: "r1c1", prepared: true
   });
   const bridge = deck.CELLS.find((cell) => cell.kind === "bridge");
   assert.deepEqual([0, 1, 2, 3].map((rotation) => serialize(deck.viewPosition(bridge, rotation))), [
@@ -79,4 +83,55 @@ test("restoring a partial or malformed save retains the first valid modules and 
     layout: {}, crewCell: null, rotation: 0, prepared: false
   });
   assert.deepEqual(serialize(deck.normalizeState(null)), serialize(deck.createState()));
+});
+
+test("orthogonally connected relays power distant cargo and a broken link cancels readiness", () => {
+  const offline = deck.normalizeState({
+    layout: { r1c1: "power", r2c1: "relay", r3c2: "storage" }
+  });
+  assert.deepEqual(serialize(deck.readiness(offline).poweredCells), []);
+
+  const disconnected = deck.assignCrew(offline, "r1c1");
+  assert.deepEqual(serialize(deck.readiness(disconnected)), {
+    ready: false, missing: ["connection"], poweredCells: ["r1c1", "r2c1"]
+  });
+  assert.equal(deck.prepare(disconnected), disconnected);
+
+  const connected = deck.place(disconnected, "r3c1", "relay");
+  assert.deepEqual(serialize(deck.readiness(connected)), {
+    ready: true, missing: [], poweredCells: ["r1c1", "r2c1", "r3c1", "r3c2"]
+  });
+  const prepared = deck.prepare(connected);
+  assert.equal(prepared.prepared, true);
+
+  const broken = deck.place(prepared, "r2c1", null);
+  assert.equal(broken.prepared, false);
+  assert.deepEqual(serialize(deck.readiness(broken)), {
+    ready: false, missing: ["connection"], poweredCells: ["r1c1"]
+  });
+  assert.equal(broken.layout.r3c1, "relay");
+  assert.equal(prepared.layout.r2c1, "relay");
+});
+
+test("terminal storage does not pass power and relays are limited to two", () => {
+  const state = deck.normalizeState({
+    layout: { r1c1: "power", r1c2: "storage", r1c3: "relay", r2c3: "relay", r3c3: "relay" },
+    crewCell: "r1c1"
+  });
+  assert.deepEqual(serialize(deck.readiness(state).poweredCells), ["r1c1", "r1c2"]);
+  assert.deepEqual(serialize(state.layout), {
+    r1c1: "power", r1c2: "storage", r1c3: "relay", r2c3: "relay"
+  });
+  assert.equal(deck.place(state, "r3c3", "relay"), state);
+  assert.equal(deck.place(deck.place(state, "r1c3", null), "r3c3", "relay").layout.r3c3, "relay");
+});
+
+test("a previously prepared disconnected layout keeps its fittings and view", () => {
+  const state = deck.normalizeState({
+    layout: { r1c2: "power", r2c1: "storage" }, crewCell: "r1c2", rotation: 3, prepared: true
+  });
+  assert.deepEqual(serialize(state), {
+    layout: { r1c2: "power", r2c1: "storage" }, crewCell: "r1c2", rotation: 3, prepared: false
+  });
+  assert.deepEqual(serialize(deck.readiness(state).missing), ["connection"]);
 });

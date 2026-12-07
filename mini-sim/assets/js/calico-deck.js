@@ -6,26 +6,34 @@
   if (!root || !core) return;
 
   const saveKey = "bcm-mini-sim-calico-deck-1";
+  const network = window.BCMMiniSimConfig?.calicoNetworkDeck === true &&
+    window.location.hostname === "127.0.0.1";
   const text = {
     ru: {
-      entry: "Палуба Calico Evac", title: "Палуба Calico Evac", close: "Закрыть",
-      instruction: "Установи питание и склад в свободные отсеки. Назначь экипаж на питание, чтобы подготовить корабль.",
+      entry: "Палуба Calico Evac", onlineEntry: "Сетевая палуба Calico Evac", title: "Палуба Calico Evac", close: "Закрыть",
+      instruction: "Назначь экипаж на генератор и подай питание на склад. Соседние отсеки соединяются через общую стенку. Для длинного маршрута используй до двух реле.",
       power: "Питание", storage: "Склад", crew: "Экипаж", remove: "Снять модуль",
       rotate: "Повернуть на 90°", prepare: "Подготовить к вылету", fly: "К вылету",
       cockpit: "Вернуться в кабину", bridge: "Мостик", empty: "Отсек",
       assigned: "Экипаж на посту", missing: "Требуется", complete: "Палуба готова к проверке",
       prepared: "Корабль подготовлен к вылету", invalid: "Это действие недоступно в выбранном отсеке.",
-      view: "Ракурс", layout: "План палубы Calico Evac"
+      view: "Ракурс", layout: "План палубы Calico Evac", relay: "Реле", connection: "Питание склада",
+      energized: "Под питанием", connecting: "Подключение к палубе…", connected: "Палуба подключена",
+      closed: "Связь потеряна. Открой палубу заново для нового входа.",
+      peers: (count, ready) => "Другие пилоты в комнате: " + count + " · Готовы: " + ready
     },
     en: {
-      entry: "Calico Evac deck", title: "Calico Evac deck", close: "Close",
-      instruction: "Install power and storage in free bays. Assign crew to power to prepare the ship.",
+      entry: "Calico Evac deck", onlineEntry: "Online Calico Evac deck", title: "Calico Evac deck", close: "Close",
+      instruction: "Assign crew to the generator and power the storage bay. Bays connect along shared walls. Use up to two relays to extend a circuit.",
       power: "Power", storage: "Storage", crew: "Crew", remove: "Remove module",
       rotate: "Rotate 90°", prepare: "Prepare for launch", fly: "Continue to launch",
       cockpit: "Return to cockpit", bridge: "Bridge", empty: "Bay",
       assigned: "Crew assigned", missing: "Required", complete: "Deck is ready for inspection",
       prepared: "Ship is ready for launch", invalid: "This action is unavailable in the selected bay.",
-      view: "View", layout: "Calico Evac deck plan"
+      view: "View", layout: "Calico Evac deck plan", relay: "Relay", connection: "Power to storage",
+      energized: "Powered", connecting: "Connecting to the deck…", connected: "Deck connected",
+      closed: "Connection lost. Reopen the deck to join again.",
+      peers: (count, ready) => "Other pilots here: " + count + " · Ready: " + ready
     }
   };
 
@@ -37,6 +45,8 @@
     '<div class="bcm-calico-header"><h2 id="bcm-calico-deck-title" data-label="title"></h2>' +
       '<button type="button" data-calico-close data-label="close"></button></div>' +
     '<p class="bcm-calico-intro" data-label="instruction"></p>' +
+    '<p class="bcm-calico-link" data-calico-link role="status" hidden></p>' +
+    '<p class="bcm-calico-peers" data-calico-peers aria-live="polite" hidden></p>' +
     '<div class="bcm-calico-layout">' +
       '<div class="bcm-calico-board">' +
         '<div class="bcm-calico-grid" data-calico-grid role="group"></div>' +
@@ -47,6 +57,7 @@
         '<div class="bcm-calico-tools">' +
           '<button type="button" data-calico-tool="power" data-label="power"></button>' +
           '<button type="button" data-calico-tool="storage" data-label="storage"></button>' +
+          '<button type="button" data-calico-tool="relay" data-label="relay"></button>' +
           '<button type="button" data-calico-tool="crew" data-label="crew"></button>' +
           '<button type="button" data-calico-tool="remove" data-label="remove"></button>' +
         '</div>' +
@@ -59,6 +70,8 @@
   root.append(dialog);
 
   const grid = dialog.querySelector("[data-calico-grid]");
+  const link = dialog.querySelector("[data-calico-link]");
+  const peerLabel = dialog.querySelector("[data-calico-peers]");
   const checklist = dialog.querySelector("[data-calico-readiness]");
   const feedback = dialog.querySelector("[data-calico-feedback]");
   const prepareButton = dialog.querySelector("[data-calico-ready]");
@@ -75,6 +88,11 @@
   let pausedApi = null;
   let launchAfterClose = false;
   let language = text.ru;
+  let socket = null;
+  let revision = null;
+  let pending = false;
+  let connection = network ? "connecting" : "offline";
+  let peers = [];
 
   for (const cell of core.CELLS) {
     const node = document.createElement("button");
@@ -108,6 +126,16 @@
 
   function render() {
     const readiness = core.readiness(state);
+    const powered = new Set(readiness.poweredCells);
+    const locked = network && (revision === null || pending);
+    link.dataset.status = connection;
+    link.hidden = !network;
+    if (network && link.textContent !== language[connection]) link.textContent = language[connection];
+    peerLabel.dataset.count = String(peers.length);
+    peerLabel.dataset.preparedCount = String(peers.filter((pilot) => pilot.prepared).length);
+    peerLabel.hidden = connection !== "connected";
+    const peerCopy = language.peers(peers.length, Number(peerLabel.dataset.preparedCount));
+    if (peerLabel.textContent !== peerCopy) peerLabel.textContent = peerCopy;
     grid.dataset.rotation = String(state.rotation);
     dialog.dataset.prepared = String(state.prepared);
     grid.setAttribute("aria-label", language.layout);
@@ -122,15 +150,17 @@
       const crewed = state.crewCell === cell.id;
       node.dataset.module = module || "";
       node.dataset.crewed = String(crewed);
+      node.dataset.powered = String(powered.has(cell.id));
+      if (cell.kind === "bay") node.setAttribute("aria-disabled", String(locked));
       label.textContent = language[cell.kind === "bridge" ? "bridge" : module || "empty"];
       crew.textContent = crewed ? language.assigned : "";
       node.setAttribute("aria-label", [label.textContent, (cell.row + 1) + "–" + (cell.col + 1),
-        crew.textContent].filter(Boolean).join(", "));
+        crew.textContent, powered.has(cell.id) ? language.energized : ""].filter(Boolean).join(", "));
     }
 
     for (const item of tools) item.setAttribute("aria-pressed", String(item.dataset.calicoTool === tool));
-    prepareButton.disabled = !readiness.ready || state.prepared;
-    flyButton.hidden = !state.prepared;
+    prepareButton.disabled = locked || !readiness.ready || state.prepared;
+    flyButton.hidden = network || !state.prepared;
     flyButton.textContent = language[source === "start" ? "fly" : "cockpit"];
     const status = state.prepared ? language.prepared : readiness.ready ? language.complete :
       language.missing + " · " + readiness.missing.map((item) => language[item]).join(" · ");
@@ -141,12 +171,66 @@
     if (next === state) return false;
     state = next;
     try {
-      window.localStorage.setItem(saveKey, JSON.stringify(state));
+      if (!network) window.localStorage.setItem(saveKey, JSON.stringify(state));
     } catch {
       // The deck remains active if the browser blocks local storage.
     }
     render();
     return true;
+  }
+
+  function showFeedback(rejected) {
+    feedback.hidden = !rejected;
+    feedback.textContent = rejected ? language.invalid : "";
+  }
+
+  function connect() {
+    if (socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
+    connection = "connecting";
+    revision = null;
+    peers = [];
+    state = core.rotate(core.createState(), state.rotation);
+    render();
+    socket = new WebSocket("ws://" + window.location.host + "/ws");
+    socket.addEventListener("open", () => socket.send(JSON.stringify({ type: "deck:get" })));
+    socket.addEventListener("message", (event) => {
+      const message = JSON.parse(event.data);
+      if (message.type !== "deck:state") return;
+      connection = "connected";
+      revision = message.revision;
+      peers = message.peers;
+      state = core.normalizeState({ ...message.state, rotation: state.rotation });
+      if (message.ack) {
+        pending = false;
+        showFeedback(!!message.code);
+      }
+      render();
+      if (message.ack && !message.code && state.prepared && dialog.open) {
+        dialog.querySelector("[data-calico-close]").focus({ preventScroll: true });
+      }
+    });
+    socket.addEventListener("close", () => {
+      connection = "closed";
+      revision = null;
+      pending = false;
+      peers = [];
+      render();
+    });
+  }
+
+  function act(action, cellId = null, module = null) {
+    if (network) {
+      if (socket?.readyState !== WebSocket.OPEN || revision === null || pending) return false;
+      socket.send(JSON.stringify({ type: "deck:command", revision, action, cellId, module }));
+      pending = true;
+      render();
+      return true;
+    }
+    const next = action === "prepare" ? core.prepare(state) :
+      action === "crew" ? core.assignCrew(state, cellId) : core.place(state, cellId, module);
+    const changed = update(next);
+    showFeedback(!changed);
+    return changed;
   }
 
   function open(entry) {
@@ -166,7 +250,7 @@
       api.pauseForWarp(true);
       pausedApi = api;
     }
-    load();
+    if (!network) load();
     language = labels();
     for (const item of entries) item.textContent = entryLabel(item.dataset.calicoEntry);
     for (const item of dialog.querySelectorAll("[data-label]")) item.textContent = language[item.dataset.label];
@@ -174,10 +258,11 @@
     launchAfterClose = false;
     render();
     dialog.showModal();
+    if (network) connect();
   }
 
   function entryLabel(name) {
-    return labels().entry + (name === "flight" ? " · K" : "");
+    return labels()[network ? "onlineEntry" : "entry"] + (name === "flight" ? " · K" : "");
   }
 
   function addEntry(container, name) {
@@ -246,7 +331,7 @@
   dialog.querySelector("[data-calico-close]").addEventListener("click", () => dialog.close());
   dialog.querySelector("[data-calico-rotate]").addEventListener("click", () => update(core.rotate(state, 1)));
   prepareButton.addEventListener("click", () => {
-    if (update(core.prepare(state))) flyButton.focus({ preventScroll: true });
+    if (act("prepare") && !network) flyButton.focus({ preventScroll: true });
   });
   flyButton.addEventListener("click", () => {
     launchAfterClose = source === "start";
@@ -261,11 +346,9 @@
   }
   grid.addEventListener("click", (event) => {
     const cell = event.target.closest("[data-calico-cell]");
-    if (!cell || cell.disabled) return;
+    if (!cell || cell.disabled || cell.getAttribute("aria-disabled") === "true") return;
     const id = cell.dataset.calicoCell;
-    const next = tool === "crew" ? core.assignCrew(state, id) :
-      core.place(state, id, tool === "remove" ? null : tool);
-    feedback.hidden = update(next);
-    feedback.textContent = feedback.hidden ? "" : language.invalid;
+    if (tool === "crew") act("crew", id);
+    else act("place", id, tool === "remove" ? null : tool);
   });
 })();

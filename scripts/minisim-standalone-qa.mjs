@@ -6,6 +6,8 @@ import { spawn, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const calicoNetwork = process.argv.includes("--calico-network");
+const serveOnly = process.argv.includes("--serve");
 const warpRoundTripOnly = process.argv.includes("--warp-round-trip");
 const transitionsOnly = process.argv.includes("--transitions-only") || warpRoundTripOnly;
 const shellPath = resolve(root, "tools/minisim-qa/standalone-shell.html");
@@ -57,7 +59,7 @@ const miniVersion = miniPhp.match(/define\('BCM_MINI_SIM_VERSION',\s*'([^']+)'/i
 const towerVersion = towerPhp.match(/define\('BCM_TOWER_VERSION',\s*'([^']+)'/i)?.[1] || "unknown";
 function encodeConfig(value) { return JSON.stringify(value).replace(/</g, "\\u003c"); }
 
-const server = createServer(async (req, res) => {
+async function serveFixture(req, res) {
   try {
     const request = new URL(req.url || "/", "http://127.0.0.1");
     if (request.pathname === "/__qa-health") {
@@ -107,7 +109,8 @@ const server = createServer(async (req, res) => {
         crewRosterDefaultCount: 96,
         galiaAssetBase: "",
         assets: miniAssets,
-        version: miniVersion
+        version: miniVersion,
+        calicoNetworkDeck: calicoNetwork
       };
 
       const byBase = (pattern) => allAssets.filter((a) => a.type === "image" && pattern.test(a.name.split("/").pop())).map((a) => a.url);
@@ -198,7 +201,12 @@ const server = createServer(async (req, res) => {
     res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
     res.end(String(error?.stack || error));
   }
-});
+}
+const server = calicoNetwork
+  ? (await import("../tools/minisim-network/server.mjs")).createNetworkLabServer({
+      requestListener: serveFixture, enableDeck: true
+    })
+  : createServer(serveFixture);
 await new Promise((resolveListen, reject) => {
   server.once("error", reject);
   server.listen(0, "127.0.0.1", resolveListen);
@@ -207,11 +215,21 @@ const origin = "http://127.0.0.1:" + server.address().port;
 const targetUrl = origin + "/";
 const flags = process.argv.slice(2).filter((x) => ["--headed", "--full-media"].includes(x));
 console.log("[standalone-qa] Serving current repository build at " + targetUrl);
+if (serveOnly) {
+  console.log("[standalone-qa] Press Ctrl+C to stop the server.");
+  // Stay available so two local browser windows can join the same server.
+  await new Promise((resolveStop) => process.once("SIGINT", resolveStop));
+  server.closeWebSockets?.();
+  await new Promise((resolveClose) => server.close(resolveClose));
+  process.exit(0);
+}
 console.log("[standalone-qa] This fixture tests the repository browser runtime, not live WordPress integration or physical hardware.");
 // MINISIM_QA_CHILD: run another browser scenario against the same served build.
 const childScript = process.env.MINISIM_QA_CHILD
   ? process.env.MINISIM_QA_CHILD
-  : warpRoundTripOnly
+  : calicoNetwork
+    ? "scripts/calico-deck-network-probe.mjs"
+    : warpRoundTripOnly
     ? "scripts/warp-round-trip-probe.mjs"
     : transitionsOnly
       ? "scripts/minisim-local-transitions-playwright.mjs"
@@ -223,29 +241,32 @@ const childCode = await new Promise((resolveExit) => {
   child.once("error", (error) => { console.error(error); resolveExit(2); });
   child.once("exit", (code, signal) => resolveExit(signal ? 1 : (code ?? 1)));
 });
-try {
-  const reportRelativePath = warpRoundTripOnly
-    ? ".qa-artifacts/warp-round-trip/report.json"
-    : transitionsOnly
-      ? ".qa-artifacts/minisim-transition-cycle-report.json"
-      : ".qa-artifacts/minisim-qa-report.json";
-  const reportPath = resolve(root, reportRelativePath);
-  const report = JSON.parse(await readFile(reportPath, "utf8"));
-  report.targetType = "standalone repository build (not live WordPress integration)";
-  report.wpIntegrationVerified = false;
-  try { report.repositoryCommit = process.env.GITHUB_SHA || execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim(); }
-  catch { report.repositoryCommit = process.env.GITHUB_SHA || null; }
-  report.fixture = "tools/minisim-qa/standalone-shell.html";
-  report.execution = "Playwright Chromium against a local HTTP fixture; JavaScript/CSS/media assets are routed from this checkout.";
-  if (transitionsOnly) report.audioPolicy = "Audio URLs disabled in fixture config; audio requests blocked and all video playback forced muted.";
-  await writeFile(reportPath, JSON.stringify(report, null, 2) + "\n", "utf8");
-  console.log(JSON.stringify({
-    targetType: report.targetType, repositoryCommit: report.repositoryCommit,
-    status: report.status, checks: report.checks, screenshots: report.screenshots,
-    report: reportRelativePath
-  }, null, 2));
-} catch (error) {
-  console.error("[standalone-qa] Could not annotate the QA report:", error);
+if (!calicoNetwork) {
+  try {
+    const reportRelativePath = warpRoundTripOnly
+      ? ".qa-artifacts/warp-round-trip/report.json"
+      : transitionsOnly
+        ? ".qa-artifacts/minisim-transition-cycle-report.json"
+        : ".qa-artifacts/minisim-qa-report.json";
+    const reportPath = resolve(root, reportRelativePath);
+    const report = JSON.parse(await readFile(reportPath, "utf8"));
+    report.targetType = "standalone repository build (not live WordPress integration)";
+    report.wpIntegrationVerified = false;
+    try { report.repositoryCommit = process.env.GITHUB_SHA || execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim(); }
+    catch { report.repositoryCommit = process.env.GITHUB_SHA || null; }
+    report.fixture = "tools/minisim-qa/standalone-shell.html";
+    report.execution = "Playwright Chromium against a local HTTP fixture; JavaScript/CSS/media assets are routed from this checkout.";
+    if (transitionsOnly) report.audioPolicy = "Audio URLs disabled in fixture config; audio requests blocked and all video playback forced muted.";
+    await writeFile(reportPath, JSON.stringify(report, null, 2) + "\n", "utf8");
+    console.log(JSON.stringify({
+      targetType: report.targetType, repositoryCommit: report.repositoryCommit,
+      status: report.status, checks: report.checks, screenshots: report.screenshots,
+      report: reportRelativePath
+    }, null, 2));
+  } catch (error) {
+    console.error("[standalone-qa] Could not annotate the QA report:", error);
+  }
 }
+server.closeWebSockets?.();
 await new Promise((resolveClose) => server.close(resolveClose));
 process.exitCode = childCode;
