@@ -70,10 +70,12 @@ function cruiseLap(hull, engine) {
     const ahead = sampleAt(race.track, car.s + Math.max(10, car.speed * .37));
     let error = Math.atan2(-(ahead.x-car.x), -(ahead.z-car.z)) - car.yaw;
     error = Math.atan2(Math.sin(error), Math.cos(error));
-    const before = car.s;
+    const before = car.s, x = car.x, z = car.z;
     race.step(1/60, {...IDLE, throttle: 1, steer: Math.max(-1, Math.min(1, error/.32))}, true);
     const delta = forwardDelta(before, car.s, race.track.length);
-    assert.ok(Math.abs(delta) < 3, "controller respawned rather than driving the lap");
+    // Projection can skip a 2.4 m sample at a bend. Test actual movement and respawnCar\'s gateNext reset instead.
+    assert.notEqual(car.gateNext, -1, "controller respawned rather than driving the lap");
+    assert.ok(Math.hypot(car.x-x, car.z-z) < 3, "controller teleported rather than driving the lap");
     traveled += delta;
     if (traveled >= race.track.length) return traveled / race.time;
   }
