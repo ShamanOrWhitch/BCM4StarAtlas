@@ -76,3 +76,46 @@ test("the island and the race bind the pad by their form; menus are marked; no p
   const own = read("mini-sim/first-planet/src/game/gamepad.ts");
   assert.doesNotMatch(own, /\[\s*\d+\s*,\s*"Key[A-Z]"\s*\]/, "gamepad.ts keeps its own key table instead of crew-core's");
 });
+
+// BUG-069: run the real pad poller with a DOM double of the captain's briefing.
+test("A selects the focused ship in the captain briefing", () => {
+  const opening = read("mini-sim/first-planet/src/components/sphere-world.tsx").match(/<div[^>]*\bdata-orbis-briefing\b[^>]*>/)?.[0] ?? "";
+  const descriptors = Object.fromEntries(["document", "navigator"].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+  let chosen = null, frame, unbind;
+  const button = { offsetParent: {}, setAttribute() {}, removeAttribute() {}, focus() {}, click() { chosen = "captain-ship"; } };
+  const menu = { offsetParent: {}, querySelectorAll: () => [button] };
+  const doc = { querySelectorAll: (selector) => selector === "[data-gamepad-menu]" && /\bdata-gamepad-menu\b/.test(opening) ? [menu] : [], createElement: () => ({}), head: { appendChild() {} } };
+  try {
+    Object.defineProperty(globalThis, "document", { configurable: true, value: doc });
+    Object.defineProperty(globalThis, "navigator", { configurable: true, value: { getGamepads: () => [gp({ pressed: [0] })] } });
+    unbind = pad.bindGamepad({ requestAnimationFrame(fn) { frame = fn; return 1; }, cancelAnimationFrame() {} }, "island");
+    frame(1000);
+    assert.equal(chosen, "captain-ship", "A did not select the captain's ship");
+  } finally {
+    unbind?.();
+    for (const [k, d] of Object.entries(descriptors)) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k];
+  }
+});
+
+// BUG-067: the second connected pad is polled but never merged into island movement.
+test("two pads route to separate dancers and disconnect clears P2", () => {
+  const descriptors = Object.fromEntries(["document", "navigator"].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+  let frame, unbind;
+  let pads = [gp({pressed:[0]}), gp({pressed:[4]})];
+  try {
+    Object.defineProperty(globalThis, "document", { configurable: true, value: {querySelectorAll: () => []} });
+    Object.defineProperty(globalThis, "navigator", { configurable: true, value: {getGamepads: () => pads} });
+    unbind = pad.bindGamepad({requestAnimationFrame(fn) { frame = fn; return 1; }, cancelAnimationFrame() {}}, "island");
+    frame(1000);
+    const p2 = input.danceKeys?.(1) ?? input.activeKeys();
+    assert.ok(p2.has("KeyQ") && !p2.has("Space"), "second pad did not exclusively control P2");
+    assert.ok(input.activeKeys().has("Space") && !input.activeKeys().has("KeyQ"), "second pad leaked into island movement");
+    pads = [pads[0]];
+    frame(1020);
+    assert.equal(input.danceControlSource(1), "keyboard");
+    assert.equal(input.danceKeys(1).size, 0);
+  } finally {
+    unbind?.();
+    for (const [k, d] of Object.entries(descriptors)) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k];
+  }
+});

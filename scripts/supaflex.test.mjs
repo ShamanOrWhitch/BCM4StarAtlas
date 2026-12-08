@@ -377,3 +377,27 @@ test("bafs rooms: proven rooms with a pill or a diskette join the tower's board,
     assert.equal(b.state, "won", `seed ${seed}: the board is not won by its solution (${b.state})`);
   }
 });
+
+// BUG-070a: exercise the actual renderer's coordinate calculation without WebGL.
+test("mob glides from its old cell without a first-frame jump or rebound", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../mini-sim/first-planet/src/game/supaflex/view.ts", import.meta.url), "utf8");
+  const block = src.split("// Mobs: on the side shown, alive, gliding to their new cell.")[1]
+    .split("if (!grp) return;")[1].split("grp.visible = mb.alive && mb.side === s;")[0]
+    .replace(" as { x: number; y: number } | undefined", "").replaceAll("last!", "last");
+  const frame = new Function("mobFrom", "grp", "mb", "now", "GLIDE_MS", "i", block + "\nreturn [mx, my];");
+  const from = [{ x: 1, y: 1, t0: 0 }], grp = { userData: { at: { x: 1, y: 1 } } };
+  const mb = { x: 2, y: 1 };
+  const at = (t) => frame(from, grp, mb, t, 140, 0);
+  assert.deepEqual(at(1000), [1, 1], "mob jumps to target on the first frame");
+  assert.deepEqual(at(1070), [1.5, 1]);
+  assert.deepEqual(at(1140), [2, 1]);
+  mb.x = 3;
+  assert.deepEqual(at(1200), [2, 1]);
+  assert.deepEqual(at(1270), [2.5, 1]);
+  mb.x = 4;
+  assert.deepEqual(at(1270), [2.5, 1], "interrupted glide jumps instead of continuing from its displayed position");
+  assert.deepEqual(at(1410), [4, 1]);
+  mb.x = 9;
+  assert.deepEqual(at(1500), [9, 1], "nonadjacent relocation must snap");
+});

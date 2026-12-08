@@ -53,6 +53,9 @@ export type Battle = {
   winner: number | null;
   powerPrev: boolean;
   passPrev: boolean;
+  freezePrev: boolean;
+  powerPending: boolean;
+  freezePending: boolean;
 };
 
 export function createBattle(mode: DanceMode): Battle {
@@ -75,6 +78,9 @@ export function createBattle(mode: DanceMode): Battle {
     winner: null,
     powerPrev: false,
     passPrev: false,
+    freezePrev: false,
+    powerPending: false,
+    freezePending: false,
   };
 }
 
@@ -94,6 +100,8 @@ function endTurn(b: Battle) {
   b.clipT = 0;
   b.freezeHeld = 0;
   b.done = [];
+  b.powerPending = false;
+  b.freezePending = false;
   if (b.mode === "solo") {
     b.over = true;
     b.winner = 0;
@@ -123,6 +131,8 @@ export function stepBattle(b: Battle, dt: number, input: DanceInput) {
   const pass = !!input.pass;
   const powerEdge = power && !b.powerPrev;
   const passEdge = pass && !b.passPrev;
+  const freezeEdge = !!input.freeze && !b.freezePrev;
+  b.freezePrev = !!input.freeze;
   b.powerPrev = power;
   b.passPrev = pass;
   if (b.over) return;
@@ -133,8 +143,13 @@ export function stepBattle(b: Battle, dt: number, input: DanceInput) {
 
   if (b.move === "99" || b.move === "freeze") {
     // Q holds the handstand once the hand is planted; letting go carries on with the take.
+    // One queued power request survives the current take. An early freeze waits for the planted hand.
+    if (powerEdge) b.powerPending = true;
+    if (freezeEdge && b.clipT < POWER.plantedAt) b.freezePending = true;
     const canFreeze = b.clipT >= POWER.plantedAt && b.freezeHeld < SCORE.freezeMax;
-    if (input.freeze && canFreeze) {
+    const minFreeze = b.move === "freeze" && b.freezeHeld < 0.25;
+    if ((input.freeze || b.freezePending || minFreeze) && canFreeze) {
+      b.freezePending = false;
       if (b.move !== "freeze") {
         b.move = "freeze";
         // The freeze is the handstand of the take, wherever the 99 was when Q went down.
@@ -149,8 +164,10 @@ export function stepBattle(b: Battle, dt: number, input: DanceInput) {
       if (b.clipT >= POWER.to) {
         award(b, "99", SCORE.power);
         b.note = "99 приземлено";
-        b.move = "idle";
-        b.clipT = 0;
+        b.move = b.powerPending ? "99" : input.toprock ? "toprock" : "idle";
+        b.clipT = b.powerPending ? POWER.from : 0;
+        b.powerPending = false;
+        b.freezePending = false;
         b.freezeHeld = 0;
       }
     }

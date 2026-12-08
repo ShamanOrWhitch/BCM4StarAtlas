@@ -117,3 +117,78 @@ test("the scene poses the dancers from the battle: the mocap for the 99 and the 
   assert.match(src, /sim\.dance/, "the scene does not read the hall game");
   assert.match(src, /99\.clip\.json/, "the scene does not load the 99 take");
 });
+
+// BUG-067: the existing island path, with pad A and independently routed players.
+function cleanDanceInput() {
+  input.setForced(null);
+  input.held.clear();
+  input.padKeysHeld.clear();
+  input.setDancePads?.(false, null);
+}
+function tickHall(s, n = 1) { for (let i = 0; i < n; i++) s.step(DT); }
+test("A starts solo on the hall floor without starting 99 until released and pressed again", () => {
+  cleanDanceInput();
+  const s = sim("fable");
+  try {
+    walkIn(s);
+    input.setDancePads?.(true, null);
+    input.padKeysHeld.add("Space"); tickHall(s);
+    assert.equal(dance(s)?.mode, "solo", "A did not start solo on the hall floor");
+    tickHall(s, 3);
+    assert.equal(dance(s).move, "idle", "held start A launched a 99");
+    input.padKeysHeld.clear(); tickHall(s);
+    input.padKeysHeld.add("Space"); tickHall(s);
+    assert.equal(dance(s).move, "99");
+  } finally { cleanDanceInput(); }
+});
+test("P1 pad does not drive P2; P2 uses keyboard without a second pad", () => {
+  cleanDanceInput();
+  const s = sim("fable");
+  try {
+    walkIn(s);
+    input.setDancePads?.(true, null);
+    input.held.add("Digit2"); tickHall(s);
+    input.held.clear(); tickHall(s);
+    input.padKeysHeld.add("KeyE"); tickHall(s);
+    input.padKeysHeld.clear(); tickHall(s, 150);
+    assert.equal(dance(s).player, 2);
+    input.padKeysHeld.add("Space"); tickHall(s);
+    assert.equal(dance(s).move, "idle", "P1 pad moved P2");
+    input.held.add("Space"); tickHall(s);
+    assert.equal(dance(s).move, "99", "P2 keyboard did not start 99");
+    assert.equal(dance(s).controls, "keyboard");
+  } finally { cleanDanceInput(); }
+});
+test("touch start uses the same hall-floor guard and enters battle", () => {
+  cleanDanceInput();
+  const s = sim("fable");
+  try {
+    s.startDance?.("battle");
+    assert.equal(dance(s), null, "dance started outside the hall");
+    walkIn(s);
+    assert.equal(s.hud().hallReady, true);
+    s.startDance?.("battle");
+    assert.equal(dance(s)?.mode, "battle", "touch start did not enter battle");
+    assert.equal(s.hud().hallReady, false);
+  } finally { cleanDanceInput(); }
+});
+const { createBattle, stepBattle, POWER } = await import("../mini-sim/first-planet/src/game/bboy/battle.ts");
+const frames = (b, keys, n) => { for (let i = 0; i < n; i++) stepBattle(b, DT, keys); };
+test("a queued power press continues the combo at the first landing", () => {
+  const b = createBattle("solo");
+  frames(b, {power:true}, 1); frames(b, {}, 60);
+  frames(b, {power:true}, 1); frames(b, {}, 60);
+  frames(b, {}, Math.ceil((POWER.to - b.clipT) / DT) + 1);
+  assert.equal(b.move, "99", "power pressed during the 99 was lost at landing");
+  assert.ok(b.clipT < POWER.from + 0.1 && b.scores[0] >= 6);
+  frames(b, {}, Math.ceil((POWER.to - b.clipT) / DT) + 2);
+  assert.equal(b.move, "idle", "one buffered press must not repeat forever");
+});
+test("an early freeze tap is carried to the planted-hand phase", () => {
+  const b = createBattle("solo");
+  frames(b, {power:true}, 1); frames(b, {}, 10); frames(b, {freeze:true}, 1);
+  frames(b, {}, Math.ceil((POWER.plantedAt - b.clipT) / DT) + 2);
+  assert.equal(b.move, "freeze", "freeze request was lost before the hand planted");
+  frames(b, {}, 60);
+  assert.equal(b.move, "99", "released freeze must resume the take");
+});

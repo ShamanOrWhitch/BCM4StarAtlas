@@ -9,7 +9,7 @@
  * pad each frame, hands the keys to input.ts (padKeysHeld) and drives menus marked [data-gamepad-menu]:
  * d-pad/stick move a visible focus, A presses, B or Start act as Escape. Start in play is Escape (pause).
  */
-import { padKeysHeld } from "./input";
+import { padKeysHeld, setDancePads } from "./input";
 
 export const padHeld = padKeysHeld;
 
@@ -70,7 +70,7 @@ function ensureStyle() {
   document.head.appendChild(style);
 }
 
-/** Start reading the first connected pad every frame for this game form. Returns the unbind. */
+/** Read the first pad for movement/menus and the second separately for the hall. Returns the unbind. */
 export function bindGamepad(win: Window, form: GameForm = "island") {
   if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") return () => {};
   let frame = 0;
@@ -85,8 +85,12 @@ export function bindGamepad(win: Window, form: GameForm = "island") {
     const p = pads[0] as PadLike | undefined;
     if (!p || !c) {
       padHeld.clear();
+      setDancePads(false, null);
+      prev.clear();
+      prevStart = false;
       return;
     }
+    const p2 = pads[1] as PadLike | undefined;
     const keys = c.padKeysFor(form, p);
     const start = c.padButtonDown(p, 9);
     const startEdge = start && !prevStart;
@@ -96,6 +100,7 @@ export function bindGamepad(win: Window, form: GameForm = "island") {
     if (menu) {
       ensureStyle();
       padHeld.clear();
+      setDancePads(true, p2 ? new Set<string>() : null);
       const buttons = menuButtons(menu);
       if (focused && !buttons.includes(focused)) focused = null;
       if (!focused && buttons.length) focused = buttons[0];
@@ -118,6 +123,7 @@ export function bindGamepad(win: Window, form: GameForm = "island") {
       focused = null;
       padHeld.clear();
       keys.forEach((k) => padHeld.add(k));
+      setDancePads(true, p2 ? c.padKeysFor(form, p2) : null);
       if (startEdge) pressKey("Escape");
     }
     prev = new Set(keys);
@@ -129,5 +135,6 @@ export function bindGamepad(win: Window, form: GameForm = "island") {
   return () => {
     win.cancelAnimationFrame(frame);
     padHeld.clear();
+    setDancePads(false, null);
   };
 }

@@ -497,11 +497,15 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       const last = grp.userData.at as { x: number; y: number } | undefined;
       if (!last || last.x !== mb.x || last.y !== mb.y) {
         const jump = !last || Math.abs(last.x - mb.x) + Math.abs(last.y - mb.y) > 1;
-        mobFrom[i] = { x: jump ? mb.x : last!.x, y: jump ? mb.y : last!.y, t0: jump ? 0 : now };
+        // Begin a new glide at the currently displayed position, not the old target.
+        const prevK = fr && fr.t0 ? Math.max(0, Math.min(1, (now - fr.t0) / GLIDE_MS)) : 1;
+        const x = jump ? mb.x : fr ? fr.x + (last!.x - fr.x) * prevK : last!.x;
+        const y = jump ? mb.y : fr ? fr.y + (last!.y - fr.y) * prevK : last!.y;
+        mobFrom[i] = { x, y, t0: jump ? 0 : now };
         grp.userData.at = { x: mb.x, y: mb.y };
       }
-      const k = fr && fr.t0 ? Math.min(1, (now - fr.t0) / GLIDE_MS) : 1;
       const f2 = mobFrom[i];
+      const k = f2.t0 ? Math.max(0, Math.min(1, (now - f2.t0) / GLIDE_MS)) : 1;
       const mx = f2.x + (mb.x - f2.x) * k, my = f2.y + (mb.y - f2.y) * k;
       grp.visible = mb.alive && mb.side === s;
       grp.position.set(toX(b, mx), toY(b, my), mb.kind === "d" ? 0.5 + Math.sin(now * 0.006 + i) * 0.05 : 0.3);
