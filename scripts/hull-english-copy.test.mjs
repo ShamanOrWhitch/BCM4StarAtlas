@@ -57,9 +57,11 @@ test("Cabin runtime feedback also follows the selected language", () => {
 });
 
 test("The cabin remains compact and sci-fi visuals use cool energy colors", () => {
-  // 30.11.2026: the hold kits' pictures need room (owner: "ставь нормальные текстуры, а не подсветки").
+  // Keep the hold kit pictures and the pilot's corner inset after compacting the panel.
   assert.match(hull, /width:min\(720px,58vw\)/);
-  assert.match(hull, /height:min\(500px,62vh\)/);
+  // BUG-071: preserve room for the pilot; live bounds checked in scripts/hold-repair-probe.mjs.
+  assert.match(hull, /height:min\(365px,56vh\)/);
+  assert.match(hull, /const TOP_PX = 48, BOTTOM_PX = 84;/);
   assert.match(hull, /const puffCount = 54/);
   assert.match(hull, /const bubbleCount = 96/);
   assert.match(hull, /new THREE\.MeshBasicMaterial\(\{ color: 0x72dcf7 \}\)/);

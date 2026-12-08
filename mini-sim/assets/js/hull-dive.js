@@ -646,7 +646,9 @@
       const resizeCabinView = () => {
         const width = Math.max(1, view.clientWidth || 430);
         const height = Math.max(1, view.clientHeight || 330);
-        const TOP_PX = 48, BOTTOM_PX = 84;          // the title above; the controls and status rows below
+        // Compact inset: scripts/minisim-ui-layer-regression.mjs, scripts/hull-english-copy.test.mjs,
+      // scripts/minisim-ui-dialogue.test.mjs and the actual bounds in scripts/hold-repair-probe.mjs.
+      const TOP_PX = 48, BOTTOM_PX = 84;          // the title above; the controls and status rows below
         const Y0 = floor - 0.2, Y1 = 3.0, X = 6.45;    // the hold from its floor to the gun lane, wall to wall
         const band = Math.max(60, height - TOP_PX - BOTTOM_PX);
         const upp = Math.max((Y1 - Y0) / band, (2 * X) / width);

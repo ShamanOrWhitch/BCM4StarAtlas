@@ -66,9 +66,11 @@ test("Crew chooser displays the selected image and uses wider cards with visible
 });
 
 test("Hull Dive is an inset cabin, leaves pilot screen space, and keeps bounded visible smoke/bubbles", () => {
-  // 30.11.2026: bigger, for the hold kits' pictures; still a corner inset (under 60% of the width).
+  // Keep the hold kit pictures and the pilot's corner inset after compacting the panel.
   assert.match(hull, /width:min\(720px,58vw\)/);
-  assert.match(hull, /height:min\(500px,62vh\)/);
+  // BUG-071: preserve room for the pilot; live bounds checked in scripts/hold-repair-probe.mjs.
+  assert.match(hull, /height:min\(365px,56vh\)/);
+  assert.match(hull, /const TOP_PX = 48, BOTTOM_PX = 84;/);
   assert.match(hull, /new ResizeObserver\(resizeCabinView\)/);
   assert.match(hull, /if \(viewResizeObserver\)\s*\{\s*try \{ viewResizeObserver\.disconnect\(\)/);
   assert.match(hull, /const puffCount = 54/);
