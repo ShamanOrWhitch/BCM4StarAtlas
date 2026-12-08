@@ -207,7 +207,14 @@ test("Mini-Sim invokes sector collision after physics and reuses existing impact
   assert.ok(physicsIndex >= 0 && sectorIndex > physicsIndex && warpIndex > sectorIndex);
   const call = hostSource.slice(sectorIndex, hostSource.indexOf("});", sectorIndex) + 3);
   assert.match(call, /onCollision:\s*\(contact\)\s*=>/);
-  assert.match(call, /triggerCollisionImpact\(contact\.force\)/);
+  // BUG-071: the host now routes the contact through damage as well as feedback.
+  // The actual callback and resulting breached plate are exercised in scripts/hold-repair-state.test.mjs.
+  assert.match(call, /applyTubeCollisionDamage\(contact, positionBeforeSectorCollision\)/);
+  const helper = hostSource.match(/function applyTubeCollisionDamage\(contact, before\) \{[\s\S]*?\n  \}/)?.[0];
+  assert.ok(helper, "tube collision damage handler is missing");
+  assert.match(helper, /if \(!contact \|\| !\(Number\(contact\.force\) > 0\)\) return null;/);
+  assert.match(helper, /triggerCollisionImpact\(contact\.force\)/);
+  assert.match(helper, /D\.hit\(\{ z: local\.z, x: local\.x,/);
   assert.match(hostSource, /if \(sectorFrameResult && sectorFrameResult\.collision && ship\.position\)/);
   // Version is read from the plugin header so a patch bump does not need a test edit;
   // the three places must agree and the sector field exists since the 0.14.5 line.

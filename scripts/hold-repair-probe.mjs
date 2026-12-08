@@ -41,7 +41,8 @@ try {
   await page.goto(url + (url.includes("?") ? "&" : "?") + "bcm_qa_warp_nodamage=1", { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.locator(".bcm-mini-sim-start").first().click({ timeout: 20000 });
   await page.locator("[data-crew-start]").first().click({ timeout: 20000 });
-  await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && !!window.BCMHullDive, null, { timeout: 40000 });
+  await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && !!window.BCMHullDive && !!window.BCMiniSimAPI?.getRuntime()?.ship, null, { timeout: 40000 });
+  await page.waitForTimeout(1500);
   report.coreLoaded = await page.evaluate(() => !!window.BCMShipDamage);
   if (!report.coreLoaded) throw new Error("the page does not load ship-damage-core.js");
   await page.evaluate(() => {
@@ -53,9 +54,18 @@ try {
     D.hit({ z: -1, power: 50, side: "low" });
     D.hit({ z: -1, power: 50, side: "low" });
     D.hit({ z: 0, power: 30, side: "high" });
-    window.BCMHullDive.open(() => {});
+    window.__holdRepairFlightShip = window.BCMiniSimAPI.getRuntime().ship;
   });
+  // A direct view open bypasses the Warp host's hullOpen flag; U then invokes entry, not exit.
+  // Exercise the same public entry/exit as scripts/hold-toggle-probe.mjs, not a test-only view.
+  const damaged = await state();
+  const damagedHull = "HULL " + damaged.hull + "%";
+  await page.waitForFunction(s => document.querySelector(".bcm-mini-sim-status")?.textContent.includes(s), damagedHull, {timeout:15000});
+  await page.keyboard.press("u");
+  await page.waitForFunction(() => !!document.getElementById("bcm-hull-dive") && document.querySelector(".bcm-mini-sim")?.classList.contains("bcm-hull-interior-active"));
   await page.waitForTimeout(1200);
+  const panel = await page.locator("#bcm-hull-dive").boundingBox();
+  report.panel = panel;
   report.steps.push({ at: "open", ...(await state()) });
   await page.screenshot({ path: resolve(out, "01-breach.png") });
   await page.waitForTimeout(3000);
@@ -73,24 +83,27 @@ try {
       report.steps.push({ at: "breach closed after " + i + " s", ...s });
       await page.screenshot({ path: resolve(out, "02-closing.png") });
     }
-    if (s.noseLow.condition >= 99) weldedAt = i;
+    if (s.plates.find(p => p.id === "nose-low").condition >= 100) weldedAt = i;
   }
   await page.keyboard.up("f");
   report.steps.push({ at: "plate welded after " + weldedAt + " s", ...(await state()) });
   await page.screenshot({ path: resolve(out, "03-welded.png") });
   const [a, b] = report.steps;
   const z = report.steps[report.steps.length - 1];
-  const markers = await page.evaluate(() => ["nose-high","stern-low","stern-high"].map(id=>window.BCMHullDive.partScreen?.(id)));
+  const markers = await page.evaluate(() => window.BCMShipDamage.ship().parts.filter(p => p.kind === "plate").map(p => ({ id:p.id, condition:p.condition, breach:p.breach, marker:window.BCMHullDive.partScreen?.(p.id) })));
   await page.keyboard.press("u");
-  await page.waitForFunction(() => !document.getElementById("bcm-hull-dive"));
+  await page.waitForFunction(() => !document.getElementById("bcm-hull-dive") && !document.querySelector(".bcm-mini-sim")?.classList.contains("bcm-hull-interior-active"));
   const expectedHull = "HULL " + z.hull + "%";
-  await page.waitForFunction(s => document.querySelector(".bcm-mini-sim-status")?.textContent.includes(s), expectedHull, {timeout:15000}).catch(()=>{});
+  await page.waitForFunction(s => document.querySelector(".bcm-mini-sim-status")?.textContent.includes(s), expectedHull, {timeout:15000});
   const flightHud = await page.locator(".bcm-mini-sim-status").textContent();
   report.checks = {
     selectedPlateOnly: a.plates.filter(p=>p.breach>0).length===1 && a.plates.every(p=>p.id==="nose-low" || p.condition===z.plates.find(q=>q.id===p.id).condition),
-    healthyMarkersHidden: markers.every(p=>p && !p.visible),
+    healthyMarkersHidden: markers.filter(p=>p.condition===100 && p.breach===0).length===5 && markers.filter(p=>p.condition===100 && p.breach===0).every(p=>p.marker && !p.marker.visible),
+    damagedMarkerVisible: markers.some(p=>p.id==="hold-high" && p.condition===40 && p.marker?.visible),
+    compactPanel: !!panel && panel.width<=722 && panel.height<=367 && panel.x>=0 && panel.y>=0 && panel.x+panel.width<=1280 && panel.y+panel.height<=720,
     visibleRepairProgress: sawProgress,
-    flightHullRecovered: z.hp>a.hp && flightHud.includes(expectedHull),
+    flightHullRecovered: z.hp>a.hp && z.hull>damaged.hull && flightHud.includes(expectedHull),
+    sameFlightShip: await page.evaluate(() => window.BCMiniSimAPI.getRuntime().ship===window.__holdRepairFlightShip),
     breachAtStart: a.noseLow.breach > 0,
     noseLosesAir: b.air[0] < a.air[0],
     closed: closedAt > 0,

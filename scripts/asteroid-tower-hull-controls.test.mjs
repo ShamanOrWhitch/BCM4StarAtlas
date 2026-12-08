@@ -181,7 +181,14 @@ test("Hull Dive uses crew-core Crew cut-outs and supplies working pilot, weapon,
   assert.match(hull, /pump: !!\(keys\.shift \|\| pad\.pump\)/);
   assert.match(hull, /submergedRooms/);
   // 30.11.2026 (IDEA-045): the old centre-seam drill is gone; repair works at the part the crew stands at.
-  assert.match(hull, /const target = D\.partAt\(player\.x, player\.y\)/);
+  // BUG-071: keep the reachable selected plate for the duration of F/A; scripts/hold-repair-state.test.mjs.
+  const repair = hull.match(/const mending = \[\];[\s\S]*?(?=      \/\/ Breathing:)/)?.[0];
+  assert.ok(repair, "missing crew repair loop");
+  assert.match(repair, /if \(!inputs\[index\]\.repair \|\| index === helmOwner \|\| !D\) \{ repairTargets\[index\] = null; return; \}/);
+  assert.match(repair, /let target = repairTargets\[index\] && D\.part\(repairTargets\[index\]\)/);
+  assert.match(repair, /if \(!D\.canReach\(target, player\.x, player\.y\)\) \{\s*target = D\.partAt\(player\.x, player\.y\);\s*repairTargets\[index\] = target\?\.id \|\| null;/);
+  assert.match(repair, /D\.repair\(target\.id, dt\)/);
+  assert.match(repair, /if \(worked\.has\(target\.id\)\) return;/);
   assert.match(hull, /let pilotMode = true/);
   assert.match(hull, /texture\.flipY = true/);
   assert.doesNotMatch(hull, /createImageBitmap\(cached\)/);

@@ -130,6 +130,8 @@
     return false;
   }
 
+  // Player entry is owned by the flight host (U/R3), which sets its hullOpen state before calling this view.
+  // The complete open / repair / close round trip uses that entry in scripts/hold-repair-probe.mjs.
   function open(onClose) {
     if (document.getElementById("bcm-hull-dive")) return;
     const THREE = window.THREE;

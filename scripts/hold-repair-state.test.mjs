@@ -47,7 +47,13 @@ test("the actual tube collision callback damages the struck plate",()=>{
   const callback=src.split("onCollision: (contact) => {")[1].split("}")[0];
   const vector={x:0,y:1,z:1,clone(){return {...this}},sub(){return this},applyQuaternion(){return this},negate(){this.x*=-1;this.y*=-1;this.z*=-1;return this},lengthSq(){return 2},normalize(){return this},set(x,y,z){Object.assign(this,{x,y,z});return this}};
   const ship={position:vector,quaternion:{clone:()=>({invert:()=>({})})}};
-  new Function("window","ship","positionBeforeSectorCollision","triggerCollisionImpact","contact",helper+"\n"+callback)({BCMShipDamage:D},ship,{},()=>{},{force:.62});
+  const feedback = [];
+  const invoke = new Function("window","ship","positionBeforeSectorCollision","triggerCollisionImpact","contact",helper+"\n"+callback);
+  invoke({BCMShipDamage:D},ship,{},force=>feedback.push(force),{force:0});
+  assert.deepEqual(feedback,[],"a debounced contact still flashes");
+  assert.equal(D.hp(),D.maxHp(),"a debounced contact still damages the ship");
+  invoke({BCMShipDamage:D},ship,{},force=>feedback.push(force),{force:.62});
+  assert.deepEqual(feedback,[.62],"the real contact lost its impact feedback");
   assert.equal(D.ship().parts.filter(p=>p.breach>0).length,1,"flight tube contact did not create one real breach");
   assert.ok(D.part("nose-low").breach>0);
   assert.ok(D.hp()<D.maxHp());
