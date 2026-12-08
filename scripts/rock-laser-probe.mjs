@@ -41,26 +41,28 @@ try {
   await page.waitForFunction(() => (window.BCMWarpSectorSceneManager?.snapshot?.()?.slots || []).filter((s) => s.status === "READY").length >= 6, null, { timeout: 60000, polling: 200 }).catch(() => {});
   await page.waitForTimeout(800);
 
-  // Every rock of the tube in world space: [cell, index, x, y, z, radius, aim x, aim y, aim z]. A rock is a cluster of
-  // stones; the aim point is the centre of its biggest stone (a player aims at a stone, not at the gap between them).
+  // Every rock of the tube: [cell, index, x, y, z, radius, aim x, aim y, aim z, tube x, tube y, tube z] — world
+  // position, size, the aim point (the centre of its biggest stone: a player aims at a stone, not at the gap between
+  // them) and the position in the tube's own frame (which turns with the ship's up, BUG-074; this one does not).
   const rocks = () => page.evaluate(() => {
     const T = window.THREE, rt = window.BCMiniSimAPI.getRuntime();
     let tube = null;
     rt.scene.traverse((o) => { if (o.name === "bcm-warp-sector-window") tube = o; });
     if (!tube) return [];
     tube.updateMatrixWorld(true);
-    const m = new T.Matrix4(), p = new T.Vector3(), a = new T.Vector3(), list = [];
+    const m = new T.Matrix4(), local = new T.Matrix4(), p = new T.Vector3(), q = new T.Vector3(), a = new T.Vector3(), list = [];
     const templates = window.BCMWarpSectorSceneManager.getTemplates();
     for (const g of tube.children) {
       const inst = g.children.find((c) => c.isInstancedMesh);
       if (!inst) continue;
       if (!inst.geometry.boundingSphere) inst.geometry.computeBoundingSphere();
       for (let i = 0; i < inst.count; i += 1) {
-        inst.getMatrixAt(i, m); m.premultiply(inst.matrixWorld); p.setFromMatrixPosition(m);
+        inst.getMatrixAt(i, local); q.setFromMatrixPosition(local);
+        m.copy(local).premultiply(inst.matrixWorld); p.setFromMatrixPosition(m);
         const tpl = templates.find((t) => t.file === inst.userData.sharedTemplate);
         const stone = tpl && tpl.collisionSpheres.slice().sort((x, y) => y.radius - x.radius)[0];
         if (stone) a.set(stone.center.x, stone.center.y, stone.center.z).applyMatrix4(m); else a.copy(p);
-        list.push([g.userData.sectorIndex, i, p.x, p.y, p.z, inst.geometry.boundingSphere.radius * Math.cbrt(Math.abs(m.determinant())), a.x, a.y, a.z]);
+        list.push([g.userData.sectorIndex, i, p.x, p.y, p.z, inst.geometry.boundingSphere.radius * Math.cbrt(Math.abs(m.determinant())), a.x, a.y, a.z, q.x, q.y, q.z]);
       }
     }
     return list;
@@ -148,21 +150,43 @@ try {
   check("only that rock is gone: one broken, its cell one rock fewer", report.after.broken === brokenBefore + 1 && cellRocks(after) === cellRocks(before) - 1,
     { broken: [brokenBefore, report.after.broken], cell: [cellRocks(before), cellRocks(after)] });
   check("the pilot is told the rock broke, on the status line", status.startsWith("КАМЕНЬ РАЗБИТ"), status);
-  // The broken rock does not come back when the tube is rebuilt (review 08.12: the broken list is kept per cell index).
-  // The ship is moved 120 m aside — the tube is rebuilt round it, as after a Warp jump or a long turn — and back.
-  const spot = target.slice(2, 5);
+  // The broken rock does not come back with its cell (review 08.12). A cell is laid out from its seed: when the ship
+  // flies on and the cell drops out of the eight-cell window, then flies back, the cell is built again with the very
+  // same rocks — the broken one included, unless the game remembers it. The ship jumps 1100 m ahead along the course
+  // (the cell drops out; no sideways step, so the tube itself is not rebuilt) and back, facing along the course so the
+  // spot is out of view when the cell is born again (a rock born in view is left out anyway, D-186 — that would hide a
+  // returning rock). The check can fail: the cell's other rocks must come back at their places, and the broken one not.
+  const near3 = (r, p, i) => Math.hypot(r[i] - p[0], r[i + 1] - p[1], r[i + 2] - p[2]) < 1;
+  const spotLocal = target.slice(9, 12);
+  const othersBefore = before.filter((r) => r[0] === target[0] && !near3(r, spotLocal, 9));
   const shipAt = await ship();
-  const rebuilds = await page.evaluate(() => window.BCMWarpSectorSceneManager.snapshot().rebuildCount);
-  await page.evaluate((p) => window.BCMiniSimAPI.teleport({ x: p[0] + 120, y: p[1], z: p[2] }), shipAt);
-  await page.waitForFunction((n) => window.BCMWarpSectorSceneManager.snapshot().rebuildCount >= n + 6, rebuilds, { timeout: 60000, polling: 100 }).catch(() => {});
-  const rebuildsAside = await page.evaluate(() => window.BCMWarpSectorSceneManager.snapshot().rebuildCount);
+  const tubeBefore = await page.evaluate(() => window.BCMWarpSectorSceneManager.snapshot().odometer);
+  const ax = [tubeBefore.axis.x, tubeBefore.axis.y, tubeBefore.axis.z];
+  const cellIn = (cell) => page.evaluate((c) => window.BCMWarpSectorSceneManager.snapshot().slots.some((s) => s.sectorIndex === c && s.status === "READY"), cell);
+  await page.evaluate(([p, ax]) => window.BCMiniSimAPI.teleport({ x: p[0] + ax[0] * 1100, y: p[1] + ax[1] * 1100, z: p[2] + ax[2] * 1100 }), [shipAt, ax]);
+  await page.waitForFunction((c) => !window.BCMWarpSectorSceneManager.snapshot().slots.some((s) => s.sectorIndex === c), target[0], { timeout: 60000, polling: 100 }).catch(() => {});
+  const leftWindow = !(await cellIn(target[0]));
   await page.evaluate((p) => window.BCMiniSimAPI.teleport({ x: p[0], y: p[1], z: p[2] }), shipAt);
-  await page.waitForFunction((n) => window.BCMWarpSectorSceneManager.snapshot().rebuildCount >= n + 6, rebuildsAside, { timeout: 60000, polling: 100 }).catch(() => {});
-  await page.waitForTimeout(500);
-  const back = await rocks();
-  const atSpot = back.filter((r) => Math.hypot(r[2] - spot[0], r[3] - spot[1], r[4] - spot[2]) < 1.5).length;
-  report.rebuilt = { aside: rebuildsAside - rebuilds, back: (await page.evaluate(() => window.BCMWarpSectorSceneManager.snapshot().rebuildCount)) - rebuildsAside, rocks: back.length, atSpot };
-  check("after the tube is rebuilt away and back, no rock stands where the broken one was", report.rebuilt.aside >= 6 && report.rebuilt.back >= 6 && atSpot === 0, report.rebuilt);
+  await page.waitForFunction((c) => window.BCMWarpSectorSceneManager.snapshot().slots.some((s) => s.sectorIndex === c && s.status === "READY"), target[0], { timeout: 60000, polling: 100 }).catch(() => {});
+  await page.waitForTimeout(300);
+  const tubeAfter = await page.evaluate(() => window.BCMWarpSectorSceneManager.snapshot().odometer);
+  const back = (await rocks()).filter((r) => r[0] === target[0]);
+  // Where the broken rock would stand now, and whether the camera sees that spot.
+  const spotSeen = await page.evaluate(([l, r]) => {
+    const T = window.THREE, rt = window.BCMiniSimAPI.getRuntime();
+    let tube = null;
+    rt.scene.traverse((o) => { if (o.name === "bcm-warp-sector-window") tube = o; });
+    tube.updateMatrixWorld(true); rt.camera.updateMatrixWorld(true);
+    const w = new T.Vector3(l[0], l[1], l[2]).applyMatrix4(tube.matrixWorld);
+    const fr = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().copy(rt.camera.matrixWorld).invert().premultiply(rt.camera.projectionMatrix));
+    return fr.intersectsSphere(new T.Sphere(w, r)) && w.distanceTo(rt.camera.getWorldPosition(new T.Vector3())) - r < rt.camera.far;
+  }, [spotLocal, target[5]]);
+  const othersBack = othersBefore.filter((o) => back.some((r) => near3(r, o.slice(9, 12), 9))).length;
+  report.returned = { cell: target[0], leftWindow, sameTube: Math.hypot(tubeAfter.origin.x - tubeBefore.origin.x, tubeAfter.origin.y - tubeBefore.origin.y, tubeAfter.origin.z - tubeBefore.origin.z) < 0.01,
+    others: [othersBack, othersBefore.length], spotSeen, atSpot: back.filter((r) => near3(r, spotLocal, 9)).length };
+  check("the cell left the window and came back in the same tube, its other rocks at their places, the spot out of view",
+    report.returned.leftWindow && report.returned.sameTube && othersBack === othersBefore.length && othersBefore.length > 0 && !spotSeen, report.returned);
+  check("the broken rock does not come back with its cell", report.returned.atSpot === 0, report.returned);
 
   // Part 2: an open sector (sector-space.js), a far ice field reached by the Warp's own arrival: rocks 4–26 m. A small
   // one (up to 12 m) breaks after one to three hits by its size; a big one stops the shot and stays.

@@ -109,8 +109,12 @@
     var correctedWorld = new THREE.Vector3();
     var relativeSegment = new THREE.Vector3();
     var closestPoint = new THREE.Vector3();
-    // IDEA-068: rocks the ship's laser broke. A broken rock stays gone while its cell comes and goes in this tube;
-    // a new tube (the ship left it) is a new place, and the set starts empty.
+    // IDEA-068: rocks the ship's laser broke. A broken rock stays gone while its cell comes and goes in this tube
+    // (a cell that drops out of the window and comes back is laid out again from its seed, the broken rock included;
+    // scripts/rock-laser-probe.mjs checks it does not return). A new tube (the ship left it) is a new place, and the
+    // set starts empty. The key is the rock's place in its cell's layout ("cell:index"), which a rebuilt cell repeats
+    // exactly. Not world coordinates yet: the tube's frame turns with the ship's up (BUG-074), so a tube rock has no
+    // fixed world position; once the tube stands in world axes the key can be its world position.
     var brokenRocks = new Set();
     var pendingBreaks = [];
     var debris = [];

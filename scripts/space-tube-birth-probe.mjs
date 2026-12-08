@@ -69,9 +69,16 @@ try {
             const scale = Math.cbrt(Math.abs(m.determinant())) || 1;
             sphere.set(p, inst.geometry.boundingSphere.radius * scale);
             const d = p.distanceTo(eye);
-            // Within the frustum and nearer than the far plane by more than 10 m: a rock at the very edge of the far
-            // plane is one that comes in over it (allowed), and the game and this watcher see it a frame apart.
-            if (frustum.intersectsSphere(sphere) && d - sphere.radius < cam.far - 10) { inView += 1; nearest = Math.min(nearest, d); }
+            // Inside the frustum and more than FAR_EDGE metres nearer than the far plane counts as born in view.
+            // Why a margin at all: the game tests a new cell when its template load resolves (between frames); this
+            // watcher looks on its own animation frame. They see the camera up to a frame or two apart, and a rock
+            // right at the far plane flips in and out (seen once: born at 402 m, far plane 400, D-188). Such a rock
+            // comes in over the far plane — allowed. Why 10 m: one frame is at most 0.033 s (mini-sim.js clamps dt) at
+            // 45 m/s (the fastest speed mode) = 1.5 m, so 10 m is six frames. The pops BUG-057 is about were 20–40 m
+            // in front of the nose, 360 m inside this margin. Do not widen it to make a red run green: a rock born
+            // in view nearer than the far plane minus a few frames of flight is the bug.
+            const FAR_EDGE = 10;
+            if (frustum.intersectsSphere(sphere) && d - sphere.radius < cam.far - FAR_EDGE) { inView += 1; nearest = Math.min(nearest, d); }
           }
           births.push({ t: Math.round(performance.now()), cell: g.userData.sectorIndex, rocks: inst.count, inView, nearest: Number.isFinite(nearest) ? Math.round(nearest) : null });
         }
