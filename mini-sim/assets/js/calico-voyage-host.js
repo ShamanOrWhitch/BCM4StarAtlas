@@ -43,5 +43,13 @@
     return true;
   }
 
-  root.BCMCalicoVoyageHost = Object.freeze({ sector, openWarp, takeHelm });
+  function damage() {
+    const D = root.BCMShipDamage;
+    return D?.shipInfo?.().id === "calico-evac" ? D : null;
+  }
+  function damageIdle() {
+    const rt = runtime();
+    return !!rt?.running && rt.damageClockActive === false;
+  }
+  root.BCMCalicoVoyageHost = Object.freeze({ sector, openWarp, takeHelm, damage, damageIdle });
 })(typeof window !== "undefined" ? window : globalThis);

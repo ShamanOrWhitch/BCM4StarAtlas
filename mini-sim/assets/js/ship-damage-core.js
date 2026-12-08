@@ -73,9 +73,10 @@
     };
   }
 
-  function load() {
+  function damageKey(id) { return KEY + ":" + encodeURIComponent(id); }
+  function load(key) {
     try {
-      var raw = root.localStorage && root.localStorage.getItem(KEY);
+      var raw = root.localStorage && root.localStorage.getItem(key || KEY);
       if (!raw) return fresh();
       var saved = JSON.parse(raw);
       var s = fresh();
@@ -91,6 +92,7 @@
         s.cargo.walletSpent = Math.max(0, Math.floor(num(saved.cargo.walletSpent, 0)));
       }
       s.hits = num(saved && saved.hits, 0);
+      s.shipId = typeof saved?.shipId === "string" ? saved.shipId : "";
       s.parts.forEach(settle);
       return s;
     } catch (e) {
@@ -313,8 +315,21 @@
   function setGunAim(yaw, pitch) { gunAim.yaw = clamp(num(yaw, 0), -1, 1); gunAim.pitch = clamp(num(pitch, 0), -1, 1); return gunAim; }
   function setShip(info) {
     var size = String(info && info.size || "").toLowerCase().replace(/\s+/g, "-").replace(/^xxsmall$/, "xx-small").replace(/^xsmall$/, "x-small");
-    shipInfo = { id: String(info && info.id || ""), name: String(info && info.name || ""), size: CLASS_HP[size] ? size : "small", hp: Math.max(0, num(info && info.hp, 0)),
+    const id = String(info && info.id || "");
+    // Migrate the unbound legacy hull once; preserve existing shared cargo accounting.
+    // Keyed records contain only physical damage, not cargo or wallet data.
+    if (id && state.shipId && state.shipId !== id) {
+      save();
+      const cargo = state.cargo;
+      state = load(damageKey(id));
+      state.cargo = cargo;
+      setPosts({}); shieldFocus = 1; gunAim = { yaw: 0, pitch: 0 };
+    }
+    const changed = id && state.shipId !== id;
+    if (id) state.shipId = id;
+    shipInfo = { id: id, name: String(info && info.name || ""), size: CLASS_HP[size] ? size : "small", hp: Math.max(0, num(info && info.hp, 0)),
       category: String(info && info.category || ""), holdKit: String(info && info.holdKit || "") };
+    if (changed) save();
     return shipInfo;
   }
   function maxHp() { return shipInfo.hp > 0 ? shipInfo.hp : CLASS_HP[shipInfo.size] || CLASS_HP.small; }
@@ -358,12 +373,16 @@
     saveClock = 0;
     dirty = false;
     try {
-      if (root.localStorage) root.localStorage.setItem(KEY, JSON.stringify({ version: 1, rooms: state.rooms, parts: state.parts, cargo: { toolkits: state.cargo.toolkits, wallet: state.cargo.wallet, walletSpent: state.cargo.walletSpent }, hits: state.hits }));
+      if (root.localStorage) {
+        const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, hits: state.hits };
+        root.localStorage.setItem(KEY, JSON.stringify({ ...physical, cargo: { toolkits: state.cargo.toolkits, wallet: state.cargo.wallet, walletSpent: state.cargo.walletSpent } }));
+        if (physical.shipId) root.localStorage.setItem(damageKey(physical.shipId), JSON.stringify(physical));
+      }
       return true;
     } catch (e) { return false; }
   }
 
-  function reset() { state = fresh(); save(); return state; }
+  function reset() { const id = state.shipId; state = fresh(); state.shipId = id || ""; save(); return state; }
 
   root.BCMShipDamage = {
     ship: function () { return state; },

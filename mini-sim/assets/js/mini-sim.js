@@ -5260,14 +5260,14 @@
   function updateShipPosts(dt) {
     const D = window.BCMShipDamage;
     pilotShotCd = Math.max(0, pilotShotCd - dt);
-    // The hold advances this simulation itself while open; never step it twice.
-    if (D && !document.getElementById("bcm-hull-dive")) D.step(dt, "space");
     // The ship's own hit points follow the ship flown (its class in the catalogue).
     if (D && typeof D.setShip === "function" && chosenFlight && shipClassShared !== chosenFlight.id) {
       shipClassShared = chosenFlight.id;
       D.setShip({ id: chosenFlight.id, name: chosenFlight.name, size: chosenFlight.size || "", category: chosenFlight.category || "",
         holdKit: (new URLSearchParams(location.search).get("bcm_hold_kit") || "") });
     }
+    // Bind identity before ticking; Hull Dive owns its own tick when open.
+    if (D && !document.getElementById("bcm-hull-dive")) D.step(dt, "space");
     const p = D && typeof D.postPower === "function" ? D.postPower("shields") : 0;
     if (!shieldBubble && p > 0 && ship && ship.position) {
       shieldBubble = new THREE.Mesh(new THREE.SphereGeometry(4.2, 24, 16),
@@ -6390,7 +6390,8 @@
         ship.angularVelocity.set(0, 0, 0);
       }
     };
-    window.BCMiniSimAPI.getRuntime = () => ({ renderer, scene, camera, ship, THREE: window.THREE, root, running });
+    window.BCMiniSimAPI.getRuntime = () => ({ renderer, scene, camera, ship, THREE: window.THREE, root, running,
+      damageClockActive: !!document.getElementById("bcm-hull-dive") || (running && !externalPause && !settings.open && !transitionBusy) });
     window.BCMiniSimAPI.requestFlightPointerLock = () => {
       if (!running || settings.open || root.classList.contains("bcm-warp-open") ||
           !canvas || !canvas.requestPointerLock || ("ontouchstart" in window) ||

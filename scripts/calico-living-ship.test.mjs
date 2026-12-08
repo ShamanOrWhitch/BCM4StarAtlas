@@ -1,0 +1,44 @@
+// IDEA-037: actual cores share HP; keyed fitting/voyage and damage survive closing and ship switches.
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+function fixture(store=new Map()){
+  const window={localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)}};
+  for(const name of ["ship-damage-core","calico-deck-core","calico-voyage-core"])
+    new Function("window",readFileSync(new URL("../mini-sim/assets/js/"+name+".js",import.meta.url),"utf8"))(window);
+  return {window,store,D:window.BCMShipDamage,C:window.BCMCalicoVoyageCore,F:window.BCMCalicoDeckCore};
+}
+test("pirate damage reaches actual hull; external repair is projected back",()=>{
+  const {D,C}=fixture();D.setShip({id:"calico-evac",size:"medium"});
+  let s=C.trade(C.locate(C.createState(),C.PORTS.oni),"buy",{powered:true});
+  s=C.locate(s,C.PORTS.opus);
+  for(let i=0;i<4;i++)s=C.step(s,{powered:true,damage:D});
+  assert.ok(D.hp()<D.maxHp(),"pirate damaged the panel but not physical HP");
+  const hp=D.hp();D.cargo().toolkits=100;
+  const plate=D.ship().parts.find(p=>p.kind==="plate"&&p.condition<100);
+  for(let i=0;i<400;i++)D.repair(plate.id,.05);
+  assert.ok(D.hp()>hp);assert.equal(C.projectDamage(s,D).hull,8);
+});
+test("damage belongs to ship ID; shared cargo never duplicates",()=>{
+  const {D,store}=fixture();D.setShip({id:"calico-evac",size:"medium"});D.cargo().toolkits=11;
+  D.hit({z:-1,power:40,side:"high"});const hp=D.hp();
+  D.setShip({id:"other",size:"medium"});
+  assert.equal(D.hp(),D.maxHp(),"another ship inherited Calico's damage");
+  assert.equal(D.cargo().toolkits,11);
+  D.setShip({id:"calico-evac",size:"medium"});assert.equal(D.hp(),hp);
+  const reloaded=fixture(store).D;reloaded.setShip({id:"calico-evac",size:"medium"});assert.equal(reloaded.hp(),hp);
+  assert.equal(reloaded.cargo().toolkits,11);
+});
+test("one keyed fitting/voyage session ticks independently of visible panel and persists",()=>{
+  const {C,F,window,store}=fixture();
+  const s=C.createSession(window.localStorage,"calico-evac",F);
+  s.start();s.setVoyage(C.order(s.voyage(),"gunner","turret"));
+  for(let i=0;i<5;i++)s.tick({powered:true,encounterActive:false});
+  assert.equal(s.voyage().crew.gunner.at,"turret","crew stopped while deck hidden");
+  assert.equal(s.ticks(),5);assert.equal(s.voyage().charge,3);
+  assert.ok(store.has(s.key));assert.equal(JSON.parse(store.get(s.key)).voyage.hull,undefined);
+  const resumed=C.createSession(window.localStorage,"calico-evac",F);
+  assert.equal(resumed.ticks(),5);assert.equal(resumed.voyage().crew.gunner.at,"turret");
+  const other=C.createSession(window.localStorage,"other",F);
+  assert.equal(other.voyage().crew.gunner.at,"bridge");assert.equal(other.ticks(),0);
+});

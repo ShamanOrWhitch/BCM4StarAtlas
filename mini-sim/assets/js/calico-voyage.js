@@ -4,7 +4,6 @@
   const core = window.BCMCalicoVoyageCore;
   const host = window.BCMCalicoVoyageHost;
   if (!core || !host) return;
-  const saveKey = "bcm-mini-sim-calico-voyage-1";
   const crewArt = ["one_eye_robot", "spherical_robot", "hooded_traveller"].map(name =>
     new URL("../mesh/twinsun_characters_test/" + name + "_blockout.png", document.currentScript.src).href);
   const roles = { bridge: "helm", power: "engine", cargo: "crates", turret: "gun", workshop: "pump" };
@@ -54,17 +53,12 @@
   };
 
   function mount(container, hooks) {
-    let state = core.createState();
+    const session = hooks.session;
+    if (!session) return null;
+    let state = session.voyage();
     let selected = core.CREW[2].id;
     let active = false;
-    let timer;
     let message = "";
-    try {
-      const saved = window.localStorage.getItem(saveKey);
-      if (saved) state = core.normalizeState(JSON.parse(saved));
-    } catch {
-      // Continue with an in-memory voyage if browser storage is unavailable.
-    }
 
     container.className = "bcm-calico-voyage";
     container.innerHTML =
@@ -197,18 +191,22 @@
     function update(next) {
       if (next === state) return;
       state = next;
-      try { window.localStorage.setItem(saveKey, JSON.stringify(state)); } catch {}
+      session.setVoyage(state);
     }
 
     function refreshLocation() {
-      const sector = host.sector();
+      const D = host.damage();
+      const sector = D ? host.sector() : null;
+      if (D) update(core.projectDamage(state, D));
       if (sector) update(core.locate(state, sector));
       return sector;
     }
 
-    function render(sector = host.sector()) {
+    function render(sector = host.damage() ? host.sector() : null) {
       const l = hooks.english() ? en : ru;
-      const configuration = { powered: hooks.powered() };
+      const D = host.damage();
+      const configuration = { powered: hooks.powered(), damage: D };
+      if (D) update(core.projectDamage(state,D));
       const status = core.status(state, configuration);
       for (const element of labelNodes) element.textContent = l[element.dataset.voyageLabel];
       brief.textContent = !sector ? l.dock : status.port === "oni" ? l.home : status.port === "opus"
@@ -225,7 +223,7 @@
       if (intent.textContent !== l[instruction]) intent.textContent = l[instruction];
       statNodes.get("credits").textContent = state.credits;
       statNodes.get("ore").textContent = state.ore + " / " + core.RULES.maxOre;
-      statNodes.get("hull").textContent = state.hull + " / " + core.RULES.maxHull;
+      statNodes.get("hull").textContent = D ? Math.round(D.hp()) + " / " + D.maxHp() : "—";
       statNodes.get("charge").textContent = state.charge + " / " + core.RULES.maxCharge;
       contact.hidden = !status.combat;
       if (status.combat) contact.textContent = l.threat + " · " + status.combat.hp;
@@ -233,7 +231,7 @@
       actions.get("buy").hidden = !sector || status.port !== "oni";
       actions.get("sell").hidden = !sector || status.port !== "opus";
       actions.get("fire").hidden = !sector || !status.combat;
-      actions.get("repair").hidden = !sector || state.hull === core.RULES.maxHull;
+      actions.get("repair").hidden = !sector || !D || D.hp() >= D.maxHp() - 1e-6;
       actions.get("warp").disabled = !sector || state.hull <= 0;
       actions.get("buy").disabled = !sector || !status.canBuy;
       actions.get("sell").disabled = !sector || !status.canSell;
@@ -265,7 +263,7 @@
     for (const action of ["buy", "sell", "fire", "repair"]) {
       actions.get(action).addEventListener("click", () => {
         if (!refreshLocation()) return;
-        const rules = { powered: hooks.powered() };
+        const rules = { powered: hooks.powered(), damage: host.damage() };
         const next = action === "fire" ? core.fire(state, rules) : action === "repair" ? core.repair(state, rules)
           : core.trade(state, action, rules);
         update(next);
@@ -274,24 +272,27 @@
     }
 
     function cycle() {
-      if (!active) return;
-      const sector = refreshLocation();
-      if (sector || !state.sector) update(core.step(state, { powered: !!sector && hooks.powered() }));
-      render(sector);
+      if (!session.started()) return;
+      const sector = refreshLocation(), D = host.damage();
+      // Only bridge an idle host: flight/Hull Dive already step physical damage when active.
+      if (D && host.damageIdle()) for (let i=0; i<17; i++) D.step(.05,"space");
+      state = session.tick({ powered: hooks.powered(), damage: D, encounterActive: !!sector });
+      if (active) render(sector);
     }
-
+    // A single timer lives with the mounted session, not the dialog. scripts/calico-life-probe.mjs.
+    const timer = setInterval(cycle, 850);
     return {
       show(value) {
         active = value;
-        if (timer) clearInterval(timer);
-        timer = value ? setInterval(cycle, 850) : undefined;
         if (active) {
+          session.start();
           render(refreshLocation());
           paths.replaceChildren();
           drawPaths();
         }
       },
-      unavailable() { message = "blocked"; if (active) render(); }
+      unavailable() { message = "blocked"; if (active) render(); },
+      dispose() { clearInterval(timer); }
     };
   }
 

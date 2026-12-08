@@ -5,7 +5,9 @@
   const core = window.BCMCalicoDeckCore;
   if (!root || !core) return;
 
-  const saveKey = "bcm-mini-sim-calico-deck-1";
+  let storage;
+  try { storage = window.localStorage; } catch {}
+  const session = window.BCMCalicoVoyageCore?.createSession(storage, "calico-evac", core);
   const networkEnabled = window.BCMMiniSimConfig?.calicoNetworkDeck === true &&
     window.location.hostname === "127.0.0.1";
   const text = {
@@ -91,7 +93,7 @@
   const voyagePanel = dialog.querySelector("[data-calico-voyage-panel]");
   const tabs = dialog.querySelector("[data-calico-tabs]");
   const networkDescription = root.querySelector(".bcm-mini-sim-network-status");
-  let soloState = core.normalizeState({ layout: { r1c1: "power", r1c2: "storage" }, crewCell: "r1c1" });
+  let soloState = session?.fit() ?? core.normalizeState({ layout: { r1c1: "power", r1c2: "storage" }, crewCell: "r1c1" });
   let remoteState = core.createState();
   let state = soloState;
   let network = false;
@@ -109,6 +111,7 @@
   let peers = [];
 
   const voyage = window.BCMCalicoVoyage?.mount(voyagePanel, {
+    session,
     english: () => language === text.en,
     powered: () => core.readiness(soloState).ready,
     helm: () => { launchAfterClose = true; dialog.close(); },
@@ -149,15 +152,6 @@
       return text[window.localStorage.getItem("bcm-mini-sim-language")] || text.ru;
     } catch {
       return text.ru;
-    }
-  }
-
-  function load() {
-    try {
-      const saved = window.localStorage.getItem(saveKey);
-      if (saved) soloState = core.normalizeState(JSON.parse(saved));
-    } catch {
-      // A bad or inaccessible save still leaves the current in-memory deck playable.
     }
   }
 
@@ -209,11 +203,7 @@
     state = next;
     if (network) remoteState = next;
     else soloState = next;
-    try {
-      if (!network) window.localStorage.setItem(saveKey, JSON.stringify(state));
-    } catch {
-      // The deck remains active if the browser blocks local storage.
-    }
+    if (!network) session?.setFit(state);
     render();
     return true;
   }
@@ -290,7 +280,6 @@
       api.pauseForWarp(true);
       pausedApi = api;
     }
-    if (!network) load();
     state = network ? remoteState : soloState;
     language = labels();
     for (const item of entries) item.textContent = entryLabel(item.dataset.calicoEntry);

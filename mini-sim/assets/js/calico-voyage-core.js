@@ -132,7 +132,14 @@
     return Object.values(crew).some(({ at, target }) => at === room && target === room);
   }
 
-  function status(state, { powered = false } = {}) {
+  // The eight-unit hull is a compatibility projection; actual HP is owned by BCMShipDamage.
+  function projectDamage(state, damage) {
+    if (!damage) return state;
+    const hull = Math.ceil(Math.max(0, Math.min(100, damage.effects().hull)) * RULES.maxHull / 100);
+    return hull === state.hull ? state : { ...state, hull };
+  }
+  function status(state, { powered = false, damage = null } = {}) {
+    state = projectDamage(state, damage);
     const port = portOf(state.sector);
     const combat = port === "opus" ? state.pirate : null;
     const powerStaffed = staffed(state.crew, "power");
@@ -148,12 +155,13 @@
       canSell: readyToTrade && port === "opus" && state.ore > 0,
       canFire: !!combat && online && turretStaffed &&
         state.hull > 0 && state.charge === RULES.maxCharge,
-      canRepair: workshopStaffed && state.hull < RULES.maxHull &&
+      canRepair: workshopStaffed && (damage ? damage.hp() < damage.maxHp() - 1e-6 : state.hull < RULES.maxHull) &&
         (state.hull === 0 || state.credits >= RULES.repairCost)
     };
   }
 
-  function step(state, { powered = false } = {}) {
+  function step(state, { powered = false, damage = null, encounterActive = true } = {}) {
+    state = projectDamage(state, damage);
     const movements = CREW.filter(({ id }) => state.crew[id].at !== state.crew[id].target);
     const crew = movements.length ? { ...state.crew } : state.crew;
     for (const { id } of movements) {
@@ -164,10 +172,14 @@
     const charge = powered && state.hull > 0 && staffed(crew, "power") && staffed(crew, "turret")
       ? Math.min(RULES.maxCharge, state.charge + 1) : state.charge;
     let { hull, ore, pirate, convoy } = state;
-    if (pirate && portOf(state.sector) === "opus") {
+    if (pirate && encounterActive && portOf(state.sector) === "opus") {
       const hit = pirate.turn + 1 === RULES.pirateInterval;
       pirate = { hp: pirate.hp, turn: hit ? 0 : pirate.turn + 1 };
-      if (hit) hull = Math.max(0, hull - 1);
+      if (hit && damage) {
+        const plate = damage.ship().parts.filter(p => p.kind === "plate" && p.condition > 0).sort((a,b) => b.condition-a.condition)[0];
+        if (plate) damage.hit({ z: plate.room - 1, x: 0, side: plate.id.endsWith("-high") ? "high" : "low", power: 37.5 });
+        hull = projectDamage(state, damage).hull;
+      } else if (hit) hull = Math.max(0, hull - 1);
       if (hull === 0) {
         convoy = "lost";
         ore = Math.max(0, ore - 1);
@@ -202,7 +214,19 @@
   }
 
   function repair(state, options) {
+    const damage = options?.damage;
+    state = projectDamage(state, damage);
     if (!status(state, options).canRepair) return state;
+    if (damage) {
+      const plate = damage.ship().parts.filter(p => p.kind === "plate" && p.condition < 100).sort((a,b) => a.condition-b.condition)[0];
+      if (!plate) return state;
+      const before = plate.condition, patched = plate.patched;
+      // Workshop uses the same physical toolkit accounting as Hull Dive.
+      for (let i = 0; i < 80; i++) damage.repair(plate.id, .05);
+      damage.save();
+      if (plate.condition === before && plate.patched === patched) return state;
+      return { ...projectDamage(state, damage), credits: state.hull === 0 ? state.credits : state.credits - RULES.repairCost };
+    }
     return {
       ...state,
       hull: Math.min(RULES.maxHull, state.hull + 2),
@@ -210,8 +234,30 @@
     };
   }
 
+  // One session owns fitting and voyage independently of dialog visibility.
+  function createSession(storage, shipId, deckCore) {
+    const key = "bcm-calico-ship-1:" + encodeURIComponent(shipId);
+    const read = k => { try { const raw = storage?.getItem(k); return raw ? JSON.parse(raw) : null; } catch { return null; } };
+    const saved = read(key), migrate = shipId === "calico-evac";
+    const fallbackDeck = { layout: { r1c1:"power", r1c2:"storage" }, crewCell:"r1c1" };
+    let fit = deckCore.normalizeState(saved?.fit ?? (migrate ? read("bcm-mini-sim-calico-deck-1") : null) ?? fallbackDeck);
+    let voyage = normalizeState(saved?.voyage ?? (migrate ? read("bcm-mini-sim-calico-voyage-1") : null));
+    let ticks = bounded(saved?.ticks, Number.MAX_SAFE_INTEGER, 0), started = saved?.started === true;
+    function save() {
+      const { hull, ...trip } = voyage;
+      try { storage?.setItem(key, JSON.stringify({ version:1, shipId, fit, voyage:trip, ticks, started })); } catch {}
+    }
+    return {
+      key, shipId, fit: () => fit, voyage: () => voyage, started: () => started, ticks: () => ticks,
+      start() { if (!started) { started=true; save(); } },
+      setFit(next) { if (next !== fit) { fit=next; save(); } },
+      setVoyage(next) { if (next !== voyage) { voyage=next; save(); } },
+      tick(options) { if (!started) return voyage; ticks++; voyage=step(voyage,options); save(); return voyage; }
+    };
+  }
+
   root.BCMCalicoVoyageCore = Object.freeze({
     NODES, LINKS, CREW, PORTS, RULES,
-    createState, normalizeState, locate, order, step, status, trade, fire, repair
+    createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession
   });
 })(typeof window !== "undefined" ? window : globalThis);

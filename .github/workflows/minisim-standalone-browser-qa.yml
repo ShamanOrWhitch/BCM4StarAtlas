@@ -33,6 +33,8 @@ on:
       - "scripts/calico-deck-probe.mjs"
       - "scripts/calico-deck-network-probe.mjs"
       - "scripts/calico-voyage-probe.mjs"
+      - "scripts/calico-damage-parity-probe.mjs"
+      - "scripts/calico-life-probe.mjs"
       - "tools/minisim-network/**"
       - "scripts/minisim-local-qa.mjs"
       - "tools/minisim-qa/**"
@@ -47,6 +49,8 @@ on:
       - "scripts/calico-deck-probe.mjs"
       - "scripts/calico-deck-network-probe.mjs"
       - "scripts/calico-voyage-probe.mjs"
+      - "scripts/calico-damage-parity-probe.mjs"
+      - "scripts/calico-life-probe.mjs"
       - "tools/minisim-network/**"
       - "scripts/minisim-standalone-qa.test.mjs"
       - "scripts/minisim-012-local-transitions.test.mjs"
@@ -109,6 +113,16 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/calico-voyage-probe.mjs
+      - name: Run Calico physical damage parity
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/calico-damage-parity-probe.mjs
+      - name: Run Calico clock with closed deck
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/calico-life-probe.mjs
       - name: Run real browser smoke against standalone fixture
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: npm run qa:minisim:standalone
