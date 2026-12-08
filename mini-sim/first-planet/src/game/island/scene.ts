@@ -12,6 +12,7 @@ import { libraryUrl, meshUrl, propUrl } from "../mesh-url";
 import { activeKeys } from "../input";
 import { createDanceRoom, type DanceRoom } from "../bboy/room";
 import { createSim, type Sim } from "./sim";
+import { cargoHeight } from "./events";
 import { createOpusLook } from "./opus-look";
 import { applyLayout, currentLayout } from "./layout";
 import { createFableLook } from "./fable-look";
@@ -288,6 +289,11 @@ export function createIsland(
 
   const geos = new Set<THREE.BufferGeometry>();
   const mats = new Set<THREE.Material>();
+  // A single reusable crate, only visible while a supply event is active.
+  const cargoGeo = new THREE.BoxGeometry(1.15, 1.15, 1.15);
+  const cargoMat = new THREE.MeshStandardMaterial({ color: 0xffb52f, emissive: 0xa85b05, emissiveIntensity: .38, roughness: .65 });
+  const cargoMesh = new THREE.Mesh(cargoGeo, cargoMat); cargoMesh.visible = false;
+  geos.add(cargoGeo); mats.add(cargoMat); scene.add(cargoMesh);
   // Planet Opus: the spark store, sparks, wardens and bolts of the carpet loop (IDEA-026 step 1).
   const opusLook = sim.carpet ? createOpusLook(scene, sim.carpet, surfaceY, { geos, mats }) : null;
   // Fable: spore pods and the vines of the living planet (planet-rules.ts, fable-look.ts).
@@ -1845,11 +1851,15 @@ export function createIsland(
     sky.position.copy(camera.position);
     planetFx?.(elapsed);
     updateDayNight();
+    const cargo = sim.cargoEvent.active;
+    cargoMesh.visible = !!cargo;
+    if (cargo) { cargoMesh.position.set(cargo.x, cargoHeight(cargo, sim.daySeconds), cargo.z); cargoMesh.rotation.y = elapsed * .45; }
 
     renderer.render(scene, camera);
     islandFrames++;
   }
 
+  let cargoMapMarker: { x: number; y: number } | null = null;
   function paintMap(canvasMap: HTMLCanvasElement) {
     const ctx = canvasMap.getContext("2d");
     if (!ctx) return;
@@ -1881,6 +1891,13 @@ export function createIsland(
     ctx.arc(toX(SKY.x), toY(SKY.z), 3, 0, Math.PI * 2);
     ctx.fill();
     opusLook?.paint(ctx, toX, toY);
+    cargoMapMarker = null;
+    const cargo = sim.cargoEvent.active;
+    if (cargo) {
+      const x = Math.max(8, Math.min(w - 8, toX(cargo.x))), y = Math.max(8, Math.min(h - 8, toY(cargo.z)));
+      ctx.fillStyle = "#ffc344"; ctx.beginPath(); ctx.moveTo(x,y-6); ctx.lineTo(x+6,y); ctx.lineTo(x,y+6); ctx.lineTo(x-6,y); ctx.closePath(); ctx.fill();
+      cargoMapMarker = { x, y };
+    }
     const fx = -Math.sin(sim.yaw);
     const fz = -Math.cos(sim.yaw);
     ctx.strokeStyle = "#f4efe4";
@@ -2054,7 +2071,7 @@ export function createIsland(
   if (typeof window !== "undefined") (window as unknown as { __BCM_ISLAND_QA__?: unknown }).__BCM_ISLAND_QA__ = { sim, layout: currentLayout(), roomStats: () => ({ islandFrames, roomFrames,
       calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, elapsed,
       camera: danceRoom?.camera.position.toArray(), distance: danceRoom?.distance(), roomActive: wasDancing,
-      pilotInRoom: pilot.parent === danceRoom?.scene }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls }) };
+      pilotInRoom: pilot.parent === danceRoom?.scene }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: cargoMesh.visible, marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls }) };
 
   sim.board = () => {
     if (sim.mode !== "foot" || boarded) return false;

@@ -315,6 +315,10 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
         env:
           MINISIM_QA_CHILD: scripts/island-day-night-probe.mjs
+      - name: Run island supply event (IDEA-061a)
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/island-event-probe.mjs
       - name: Upload browser report
         if: always()
         uses: actions/upload-artifact@v4

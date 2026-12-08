@@ -27,6 +27,7 @@ import { buyUpgrade, captureNode, createCarpet, nextUpgrade, stepCarpet, type Ca
 import { applyLayout } from "./layout";
 import { planetContent, type PlanetContent, type QuestKind } from "./content";
 import { battleHud, createBattle, stepBattle, type Battle } from "../bboy/battle";
+import { createCargoEvents } from "./events";
 
 const SAVE_KEY = "desert-island-v1";
 
@@ -237,6 +238,8 @@ export function createSim(seed = 0, planet?: string) {
   const sim = {
     seed: locationSeed,
     daySeconds: 0,
+    cargoEvent: createCargoEvents(locationSeed, planet ?? "first"),
+    cargoRewardFor: 0,
     x: SPAWN.x,
     y: footY(SPAWN.x, SPAWN.z, 0),
     z: SPAWN.z,
@@ -414,7 +417,9 @@ export function createSim(seed = 0, planet?: string) {
         return dx * dx + dz * dz < r * r;
       };
       const people = this.content.residents;
-      if (hit(NPC.sera.x, NPC.sera.z, 2.3)) return this.openTalk("sera", people.sera.name);
+      if (this.cargoRewardFor > 0) this.prompt = "Груз найден · +5 монет";
+      else if (this.cargoEvent.active && hit(this.cargoEvent.active.x, this.cargoEvent.active.z, 5)) this.prompt = this.daySeconds < this.cargoEvent.active.lands ? "Груз падает — дождись посадки" : "Подойди пешком к грузу";
+      else if (hit(NPC.sera.x, NPC.sera.z, 2.3)) return this.openTalk("sera", people.sera.name);
       if (hit(NPC.orr.x, NPC.orr.z, 2.3)) return this.openTalk("orr", people.orr.name);
       if (hit(NPC.bulb.x, NPC.bulb.z, 2.3)) return this.openTalk("bulb", people.bulb.name);
       if (hit(JAHMAN.x, JAHMAN.z, 1.45)) return this.say("Джаман", JAHMAN_LINES);
@@ -894,6 +899,15 @@ export function createSim(seed = 0, planet?: string) {
         this.vy = 0;
         this.speed = 0;
       }
+      this.cargoRewardFor = Math.max(0, this.cargoRewardFor - dt);
+      const cargoReward = this.cargoEvent.step(this.daySeconds, this, (x, z) => {
+        const y = surfaceY(x, z);
+        if (y < .7 || HOUSES.some(h => Math.abs(x - h.x) < h.w / 2 + 2 && Math.abs(z - h.z) < h.d / 2 + 2)) return null;
+        if (this.walls.some(b => x > b.minX - 2 && x < b.maxX + 2 && z > b.minZ - 2 && z < b.maxZ + 2)) return null;
+        for (const [dx, dz] of [[2,0],[-2,0],[0,2],[0,-2]]) if (Math.abs(surfaceY(x+dx,z+dz)-y) > .8) return null;
+        return y;
+      });
+      if (cargoReward) { this.coins += cargoReward; this.cargoRewardFor = 5; this.persist(); }
       this.body.noteFor = Math.max(0, this.body.noteFor - dt);
       this.jumpPrev = keys.has("Space");
       this.refreshPrompt();

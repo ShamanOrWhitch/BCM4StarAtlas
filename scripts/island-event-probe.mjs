@@ -1,0 +1,37 @@
+#!/usr/bin/env node
+// IDEA-061a: trigger a timed supply drop through the real island sim, walk to it and collect.
+import {createRequire} from "node:module";
+import {mkdir,writeFile} from "node:fs/promises";
+import {dirname,resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import assert from "node:assert/strict";
+const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
+const {chromium}=createRequire(resolve(root,"tools/minisim-qa/package.json"))("playwright");
+const url=process.argv[process.argv.indexOf("--url")+1];
+const out=resolve(root,".qa-artifacts/island-event");await mkdir(out,{recursive:true});
+const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+const page=await browser.newPage({viewport:{width:800,height:450}});
+const report={errors:[],status:"FAIL"};page.on("pageerror",e=>report.errors.push(e.message));
+try{
+  await page.goto(url,{waitUntil:"domcontentloaded",timeout:60000});
+  await page.waitForFunction(()=>!!window.BCMFirstPlanetConfig);
+  await page.evaluate(async()=>{
+    const cfg=window.BCMFirstPlanetConfig;const link=document.createElement("link");link.rel="stylesheet";link.href=cfg.styleUrl;document.head.appendChild(link);
+    await new Promise((ok,bad)=>{const s=document.createElement("script");s.type="module";s.src=cfg.bundleUrl;s.onload=ok;s.onerror=bad;document.head.appendChild(s)});
+    const host=document.createElement("div");host.id="fp-room-host";host.style.cssText="position:fixed;inset:0;z-index:99999;background:#000";document.body.appendChild(host);
+    await window.BCMFirstPlanet.mount(host,{planet:"fable",planetSeed:7,raceSeed:5,mode:"single"});
+  });
+  await page.locator("#fp-room-host button",{hasText:"Start"}).first().click({timeout:30000});
+  await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__?.sim);
+  await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__?.cargoStats);
+  report.before=await page.evaluate(()=>window.__BCM_ISLAND_QA__.cargoStats());
+  await page.evaluate(()=>{const {sim}=window.__BCM_ISLAND_QA__;sim.daySeconds=sim.cargoEvent.nextAt;});
+  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.cargoStats().visible&&!!window.__BCM_ISLAND_QA__.cargoStats().marker);
+  report.drop=await page.evaluate(()=>window.__BCM_ISLAND_QA__.cargoStats());
+  await page.evaluate(()=>{const {sim}=window.__BCM_ISLAND_QA__;const a=sim.cargoEvent.active;sim.daySeconds=a.lands+.1;Object.assign(sim,{x:a.x,z:a.z+3,y:a.ground,yaw:0,vx:0,vy:0,vz:0,mode:"foot"});});
+  await page.keyboard.down("w");try{await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.cargoStats().collected===1,{},{timeout:10000});}finally{await page.keyboard.up("w");}
+  await page.waitForTimeout(500);report.after=await page.evaluate(()=>window.__BCM_ISLAND_QA__.cargoStats());
+  assert.equal(report.after.coins,report.before.coins+5);assert.equal(report.after.active,null);assert.equal(report.after.marker,null);assert.equal(report.after.visible,false);
+  assert.deepEqual(report.errors,[]);report.status="PASS";
+}catch(e){report.failure=String(e.stack||e);}
+finally{await browser.close();await writeFile(resolve(out,"report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}
