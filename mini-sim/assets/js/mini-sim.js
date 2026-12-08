@@ -91,7 +91,7 @@
       welcome: "Корабль готов. Оператор будет подсказывать только важное.",
       controlsKeyboard: "ПК: клавиатура + мышь. WASD — полёт, Space/C — вверх/вниз, V — Warp, Enter — меню и язык.",
       controlsTouch: "Телефон: наклон летает. TILT ещё раз сбрасывает калибровку. Музыкальный экран чинится тапом.",
-      controlsGamepad: "Gamepad: левый стик — движение, правый — обзор, Y — Warp, Start — меню.",
+      controlsGamepad: "Gamepad: левый стик — движение, правый — обзор, RT — лазер, ↑ / LT — вверх / вниз, Y — Warp, Start — меню.",
       operator: "ОПЕРАТОР"
     },
     en: {
@@ -114,7 +114,7 @@
       welcome: "Ship systems are ready. The operator will only interrupt with useful information.",
       controlsKeyboard: "PC: keyboard + mouse. WASD to fly, Space/C up/down, V for Warp, Enter for menu/language.",
       controlsTouch: "Phone: tilt to fly. Tap TILT again to reset calibration. Tap a music screen to fix it.",
-      controlsGamepad: "Gamepad: left stick moves, right stick looks, Y opens Warp, Start opens the menu.",
+      controlsGamepad: "Gamepad: left stick moves, right stick looks, RT fires, D-pad up / LT rise / descend, Y opens Warp, Start opens the menu.",
       operator: "OPERATOR"
     }
   };
@@ -4558,7 +4558,7 @@
     pad.ry = dz(ax[3] || 0, 0.14);
     const btn = (n) => !!(gp.buttons && gp.buttons[n] && (gp.buttons[n].pressed || gp.buttons[n].value > 0.5));
     pad.roll = (btn(5) ? 1 : 0) - (btn(4) ? 1 : 0);
-    pad.vert = (btn(7) ? 1 : 0) - (btn(6) ? 1 : 0);
+    pad.vert = (btn(12) ? 1 : 0) - (btn(6) ? 1 : 0); // RT now fires; D-pad up takes its former vertical thrust.
     const edge = (n, fn) => {
       const on = btn(n);
       if (on && !pad.prev[n] && running) fn();
@@ -4570,7 +4570,7 @@
     edge(2, toggleCinemaFocus);
     edge(3, () => { if (typeof window.BCMDeepSpaceWarpToggle === "function") window.BCMDeepSpaceWarpToggle(); else tryPortal(); });
     edge(10, tryPortal);
-    edge(12, pilotShot);
+    if (btn(7) && !document.getElementById("bcm-hull-dive")) pilotShot(); // shared 0.35 s cooldown
     edge(9, toggleSettings);
     edge(8, resetCurrentRoom);
   }
@@ -5230,7 +5230,7 @@
     shipBolt(event.detail && event.detail.aim, power, 0x74efff, "ship-gun-bolt");
   });
   // The pilot's own gun (owner 30.11.2026: "пилот корабля имеет простой выстрел перед собой по прямой"):
-  // T, the left mouse button with the cursor captured, or the gamepad's D-pad up. As strong as the ship's gun system.
+  // T, the left mouse button with the cursor captured, or held RT. As strong as the ship's gun system.
   let pilotShotCd = 0;
   function pilotShot() {
     if (pilotShotCd > 0 || !running) return false;
