@@ -42,3 +42,12 @@ test("one keyed fitting/voyage session ticks independently of visible panel and 
   const other=C.createSession(window.localStorage,"other",F);
   assert.equal(other.voyage().crew.gunner.at,"bridge");assert.equal(other.ticks(),0);
 });
+
+test("one staffed workshop action closes a breached plate and spends credits once",()=>{
+  const {D,C}=fixture();D.setShip({id:"calico-evac",size:"medium"});D.hit({z:-1,power:40,side:"high"});D.cargo().toolkits=100;
+  let s=C.order(C.locate(C.createState(),C.PORTS.oni),"gunner","workshop");
+  for(let i=0;i<5;i++)s=C.step(s,{powered:true,damage:D});
+  const hp=D.hp(),credits=s.credits;
+  s=C.repair(s,{powered:true,damage:D});
+  assert.ok(D.hp()>hp,"one workshop action must actually close breach");assert.equal(s.credits,credits-2);
+});

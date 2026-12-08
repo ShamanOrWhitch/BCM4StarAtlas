@@ -222,7 +222,7 @@
       if (!plate) return state;
       const before = plate.condition, patched = plate.patched;
       // Workshop uses the same physical toolkit accounting as Hull Dive.
-      for (let i = 0; i < 80; i++) damage.repair(plate.id, .05);
+      damage.repair(plate.id, 4); // One exact workshop interval: avoid 80 × .05 rounding below CLOSE_TIME.
       damage.save();
       if (plate.condition === before && plate.patched === patched) return state;
       return { ...projectDamage(state, damage), credits: state.hull === 0 ? state.credits : state.credits - RULES.repairCost };
