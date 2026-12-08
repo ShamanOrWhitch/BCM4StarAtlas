@@ -18,7 +18,7 @@ export const clone = (b) => ({
   bombs: b.bombs.map((k) => ({ ...k })),
   blasts: [],
 });
-const sig = (b) => b.player.x + "," + b.player.y + "," + b.player.side + "," + b.cores + "|" + [...b.falling].sort().join(";") + "|" + b.sides.map((s) => s.cells.map((r) => r.join("")).join("")).join("/") + "|" + b.mobs.map((m) => (m.alive ? [m.x, m.y, m.dir, m.mode, m.timer, m.rng, m.acc, m.calm].join(".") : "x")).join(";") + (b.ballMoved ? "!" : "") + "|" + ((b.ticks - (b.phase || 0)) % 2) + "|" + b.power + "," + b.disks + "," + b.bombs.map((k) => k.s + "." + k.x + "." + k.y + "." + k.t).join(";");
+export const sig = (b) => b.player.x + "," + b.player.y + "," + b.player.side + "," + b.cores + "|" + [...b.falling].sort().join(";") + "|" + b.sides.map((s) => s.cells.map((r) => r.join("")).join("")).join("/") + "|" + b.mobs.map((m) => (m.alive ? [m.x, m.y, m.dir, m.mode, m.timer, m.rng, m.acc, m.calm].join(".") : "x")).join(";") + (b.ballMoved ? "!" : "") + "|" + ((b.ticks - (b.phase || 0)) % 2) + "|" + b.power + "," + b.disks + "," + b.bombs.map((k) => k.s + "." + k.x + "." + k.y + "." + k.t).join(";");
 
 /** Shortest moves that win spec (or, given from, the position reached on its board). */
 export function solve(spec, limit = 600000, from = null) {
