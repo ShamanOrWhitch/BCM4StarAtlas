@@ -15,6 +15,7 @@ on:
       - "scripts/space-tube-birth-probe.mjs"
       - "scripts/rock-laser-probe.mjs"
       - "scripts/tube-world-anchor-probe.mjs"
+      - "scripts/rock-field-return-probe.mjs"
       - "mini-sim/assets/js/planet-ids.js"
       - "scripts/hold-repair-probe.mjs"
       - "scripts/hold-posts-probe.mjs"
@@ -248,6 +249,11 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/tube-world-anchor-probe.mjs
+      - name: Run the rocks stand where they stood after flying 2 km away and back (BUG-057, #248)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/rock-field-return-probe.mjs
       - name: Upload browser screenshots and report
         if: always()
         uses: actions/upload-artifact@v4
