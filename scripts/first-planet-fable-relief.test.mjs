@@ -161,3 +161,32 @@ test("on Fable every quest spot, house and resident is dry, level and reachable 
 });
 
 const BASE = { sum: -5043.754253878074, weighted: -35281.01027595123 };
+
+// BUG-063: same classic layout/seed, different actual geometry, not a palette swap.
+test("Akenat and Fable have distinct reachable ground on seed 7", async () => {
+  // The test loader installs storage and extensionless aliases. The scene sets relief before createSim.
+  await import("./lib/first-planet-sim.mjs");
+  const { createSim } = await import("../mini-sim/first-planet/src/game/island/sim.ts");
+  const sample = (id) => { land(id); createSim(7,id); return grid(); };
+  const fable = sample("fable");
+  const akenat = sample("akenat");
+  let changed = 0, wild = 0;
+  for(let iz=0;iz<=N;iz++)for(let ix=0;ix<=N;ix++){
+    const x=(ix/N-.5)*SPAN,z=(iz/N-.5)*SPAN;
+    if(Math.hypot(x,z-12)<30||Math.hypot(x,z)>72)continue;
+    wild++;if(Math.abs(akenat[iz*(N+1)+ix]-fable[iz*(N+1)+ix])>.5)changed++;
+  }
+  console.log("BUG-063 distinct wild relief",changed,"/",wild);
+  assert.ok(changed/wild>.3,`Akenat repeats Fable: ${changed}/${wild} wild nodes differ by >.5m`);
+  assert.equal(terrain.getRelief(),"akenat");
+  const canWalk=reachable();
+  for(const a of anchors()){
+    assert.ok(terrain.groundY(a.x,a.z)>WATER+.3,`${a.name} flooded on Akenat`);
+    assert.ok(canWalk(a.x,a.z),`${a.name} unreachable on Akenat`);
+  }
+  const mid=(terrain.BRIDGE.z0+terrain.BRIDGE.z1)/2;
+  assert.ok(terrain.groundY(terrain.BRIDGE.x,mid)<terrain.BRIDGE.deck);
+  assert.equal(terrain.footY(terrain.BRIDGE.x,mid,0),terrain.BRIDGE.deck);
+  assert.deepEqual(sample("fable"),fable,"switching relief changed Fable's own geometry");
+  terrain.setRelief("desert");
+});

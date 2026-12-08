@@ -18,6 +18,7 @@ export const TERRAIN_N = 96;
  *   desert  — Pearce, Ioki (unchanged since 0.15.4)
  *   fable   — planet Fable: capes and coves, the Crescent ridge, Table hill,
  *             sea stacks. Town, pad, pond and bridge stand where they stood.
+ *   akenat — separate violet island: broad basalt shoulders and a sheltered four-lobed shore.
  *   twinsun — Twinsun (owner 23.11.2026: its own level, not the shared desert):
  *             wind-laid dune crests, three flat-topped mesas, a ragged coast.
  *   opus    — planet Opus (owner 23.11.2026, IDEA-026 step 1): limestone terraces,
@@ -27,11 +28,11 @@ export const TERRAIN_N = 96;
  *             rolling hills, a lake country inland, a chain of islets off the coast.
  *   ioki    — Ioki (Ustur CSS): a rust crater field with raised rims and a rift.
  */
-export type ReliefId = "desert" | "fable" | "twinsun" | "opus" | "pearce" | "ioki";
+export type ReliefId = "desert" | "fable" | "akenat" | "twinsun" | "opus" | "pearce" | "ioki";
 let relief: ReliefId = "desert";
 
 export function setRelief(id: unknown) {
-  relief = id === "fable" || id === "twinsun" || id === "opus" || id === "pearce" || id === "ioki" ? id : "desert";
+  relief = id === "akenat" || id === "fable" || id === "twinsun" || id === "opus" || id === "pearce" || id === "ioki" ? id : "desert";
 }
 
 export function getRelief(): ReliefId {
@@ -40,6 +41,7 @@ export function getRelief(): ReliefId {
 
 /** Island height. Sea is below about -0.5; the pad and town are flattened. */
 export function groundY(x: number, z: number) {
+  if (relief === "akenat") return akenatGroundY(x, z);
   if (relief === "fable") return fableGroundY(x, z);
   if (relief === "twinsun") return twinsunGroundY(x, z);
   if (relief === "opus") return opusGroundY(x, z);
@@ -253,6 +255,26 @@ function fableGroundY(x: number, z: number) {
     y = Math.max(y, -1.7 + Math.exp(-((x - sx) ** 2 + (z - sz) ** 2) / spread) * height);
   }
   return y;
+}
+
+/** BUG-063: Akenat has its own ground geometry, not a recoloured Fable.
+ * The central town, bridge, landing pad, house plots and crystal ridge keep their shared anchors.
+ * scripts/first-planet-fable-relief.test.mjs checks geometry and reachability.
+ */
+function akenatGroundY(x: number, z: number) {
+  const r = Math.hypot(x, z), t = Math.atan2(z, x);
+  const coast = 1.01 + 0.075 * Math.cos(4 * t + 0.85) + 0.035 * Math.sin(2 * t - 0.45);
+  const inland = smooth(79 * coast, 56 * coast, r);
+  const wild = 1 - Math.exp(-x*x/520 - ((z-14)**2)/760);
+  // Broad violet basalt shoulders north/east, lower sheltered valley in the west.
+  let h = 1.10 + (0.55 * Math.sin(x*.073+1.2) * Math.cos(z*.081-.5) + .65) * wild;
+  h += 4.3 * Math.exp(-((x-37)**2)/230 - ((z+21)**2)/430) * wild;
+  h += 3.2 * Math.exp(-((x+36)**2)/300 - ((z-27)**2)/180) * wild;
+  h += .7 * (0.5 + 0.5*Math.cos((x+z)*.21)) * wild;
+  h += Math.exp(-((x+32)**2)/70 - ((z+18)**2)/150) * 6.2;
+  // The mirror pond stays below the original bridge, not filled by the plateau.
+  h -= Math.exp(-((x-2.4)**2)/48 - ((z+17)**2)/52) * 3.1;
+  return lerp(-1.7, settle(h,x,z), inland);
 }
 
 function desertGroundY(x: number, z: number) {
@@ -539,6 +561,15 @@ export const NPC = {
 export function regionName(x: number, z: number, y: number) {
   if (onSky(x, z) && y > SKY.y - 1) return "Висячий остров";
   if (relief === "fable") return fableRegionName(x, z);
+  if (relief === "akenat") {
+    if (Math.hypot(x - 2.4, z + 17) < 9) return "Зеркальный пруд";
+    if (x < -22 && z < -6) return "Кристальная гряда";
+    if (z > 30 && Math.abs(x) < 14) return "Посадочная";
+    if (Math.hypot(x - JAHMAN.x, z - JAHMAN.z) < 5) return "Дом Джамана";
+    if (Math.abs(x) < 18 && z > -10 && z < 26) return "Поселение Punaab";
+    if (Math.hypot(x - RING.x, z - RING.z) < 8) return "Северное кольцо";
+    return Math.hypot(x, z) > 57 ? "Фиолетовый берег" : "Базальтовые холмы";
+  }
   if (relief === "opus") return opusRegionName(x, z);
   if (relief === "pearce") {
     for (const l of PEARCE_LAKES) if (((x - l.x) / l.rx) ** 2 + ((z - l.z) / l.rz) ** 2 < 2.4) return "Озёрный край";

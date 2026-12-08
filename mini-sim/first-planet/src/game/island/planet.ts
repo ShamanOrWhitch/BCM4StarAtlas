@@ -57,7 +57,7 @@ export type PlanetLook = {
   sea: { color: number; opacity: number; roughness: number };
   exposure: number;
   /** Island relief (terrain.ts setRelief). Absent means the desert island. */
-  relief?: "desert" | "fable" | "twinsun" | "opus" | "pearce" | "ioki";
+  relief?: "desert" | "fable" | "akenat" | "twinsun" | "opus" | "pearce" | "ioki";
   extras?: PlanetExtras;
 };
 
@@ -92,8 +92,8 @@ export const PLANETS: Record<PlanetId, PlanetLook> = {
     ground: { sand: 0x4a5f7a, wet: 0x2c8f8a, rock: 0x3a2f63, grass: 0x2f9c7c, greenery: 0.62 },
     sea: { color: 0x123a66, opacity: 0.92, roughness: 0.22 },
     exposure: 1.18,
-    // The island Claude Fable shaped; Fable itself borrows it until it has its own.
-    relief: "fable",
+    // Akenat keeps its violet atmosphere, with a separate basalt relief (BUG-063).
+    relief: "akenat",
     extras: {
       stars: 520,
       aurora: { low: 0x3affc0, high: 0x9a6bff },
