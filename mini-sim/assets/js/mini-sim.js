@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.11",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.12",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Без кошелька можно начать на двухместном корабле. Выбери Crew по изображению; скан адреса не обязателен.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.11",
+      title: "SPACE LABYRINTH — 0.17.12",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "You can launch with the two-seat starter ship without a wallet. Choose Crew by their portraits; wallet scan is optional.",
@@ -1722,8 +1722,21 @@
     if (missionEl) missionEl.textContent = text;
   }
 
+  // A short word for the pilot (IDEA-068: "КАМЕНЬ РАЗБИТ"; sector-space.js: a pirate hit) stays on the status line for
+  // a moment: the line is rewritten every frame, and a message written once was gone the next frame.
+  let pilotNotice = null;
+  window.addEventListener("bcm:pilot-notice", (event) => {
+    const d = event && event.detail;
+    if (!d || !d.text) return;
+    pilotNotice = { text: String(d.text), until: performance.now() + Math.max(0.5, Math.min(6, Number(d.seconds) || 2.5)) * 1000 };
+    // Under an external HUD (the asteroid maze) the line is written only when it changes: the word goes straight on it.
+    status.textContent = pilotNotice.text;
+  });
+
   function setStatus(text) {
     if (externalHud) return;
+    if (pilotNotice && performance.now() < pilotNotice.until) text = pilotNotice.text + " · " + text;
+    else pilotNotice = null;
     status.textContent = text;
   }
 
@@ -7224,7 +7237,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.11") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.12") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

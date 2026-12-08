@@ -77,6 +77,7 @@
     var frameCount = 0;
     var rebuildCount = 0;
     var collisionCount = 0;
+    var brokenCount = 0;
     var lastError = "";
     var lastContactKey = "";
     var lastContactAt = 0;
@@ -108,6 +109,16 @@
     var correctedWorld = new THREE.Vector3();
     var relativeSegment = new THREE.Vector3();
     var closestPoint = new THREE.Vector3();
+    // IDEA-068: rocks the ship's laser broke. A broken rock stays gone while its cell comes and goes in this tube;
+    // a new tube (the ship left it) is a new place, and the set starts empty.
+    var brokenRocks = new Set();
+    var pendingBreaks = [];
+    var debris = [];
+    var debrisGeometry = null;
+    var debrisMaterial = null;
+    var shotFrom = new THREE.Vector3();
+    var shotDir = new THREE.Vector3();
+    var shotRock = new THREE.Vector3();
 
     function meshNodes(gltf) {
       var source = gltf && (gltf.scene || (Array.isArray(gltf.scenes) ? gltf.scenes[0] : null));
@@ -329,6 +340,153 @@
         removeSlot(slot);
       });
       windowState = Core.createWindowState();
+      brokenRocks.clear();
+      pendingBreaks = [];
+      clearDebris();
+    }
+
+    /* IDEA-068 (owner 07–08.12.2026): "их можно разбить лазером". The ship's shot (bcm:ship-shot, mini-sim.js
+       shipBolt) is a line from the eye along the aim. The first rock of the tube it crosses — by the rock's own
+       collision spheres, the ones the hull bumps into — takes the hit when the tracer gets there (170 m/s). A small
+       rock breaks at once, a bigger one takes two or three hits. A broken rock leaves its cell: it is not drawn and
+       nothing collides with it; its pieces fly apart and fade. Checked in scripts/rock-laser-probe.mjs. */
+    var SHOT_REACH = 260;
+    var SHOT_SPEED = 170;
+    var SHOT_SLACK = 1.0;
+
+    function rockHitsToBreak(slot, transform) {
+      var template = slot.template;
+      if (template && template.geometry && !template.geometry.boundingSphere) template.geometry.computeBoundingSphere();
+      var radius = template && template.geometry && template.geometry.boundingSphere
+        ? template.geometry.boundingSphere.radius * (Number(transform.scale) || 1) : 0;
+      return radius <= 3 ? 1 : radius <= 4.5 ? 2 : 3;
+    }
+
+    function findRock(rockKey) {
+      for (var s = 0; s < slots.length; s += 1) {
+        var slot = slots[s];
+        if (slot.status !== "READY") continue;
+        for (var i = 0; i < slot.transforms.length; i += 1) {
+          if (slot.transforms[i].rockKey === rockKey) return { slot: slot, index: i };
+        }
+      }
+      return null;
+    }
+
+    function onShot(event) {
+      if (destroyed || !active) return;
+      var d = event && event.detail;
+      if (!d || !d.from || !d.dir) return;
+      worldToTube(shotFrom.set(d.from.x, d.from.y, d.from.z), shotFrom);
+      shotDir.set(d.dir.x, d.dir.y, d.dir.z).applyQuaternion(inverseGroupQuaternion).normalize();
+      var best = null;
+      slots.forEach(function (slot) {
+        if (slot.status !== "READY") return;
+        var spheres = slot.collisionSpheres || [];
+        slot.transforms.forEach(function (transform, index) {
+          var matrix = slot.matrices[index];
+          if (!matrix) return;
+          for (var k = 0; k < spheres.length; k += 1) {
+            shotRock.set(spheres[k].center.x, spheres[k].center.y, spheres[k].center.z).applyMatrix4(matrix).sub(shotFrom);
+            var t = shotRock.dot(shotDir);
+            if (t < 0 || t > SHOT_REACH || (best && t >= best.t)) continue;
+            var miss = shotRock.addScaledVector(shotDir, -t).length();
+            if (miss > spheres[k].radius * transform.scale + SHOT_SLACK) continue;
+            best = { t: t, rockKey: transform.rockKey };
+          }
+        });
+      });
+      if (best) pendingBreaks.push({ rockKey: best.rockKey, wait: best.t / SHOT_SPEED });
+    }
+
+    function tell(text) {
+      if (!root) return;
+      if (typeof root.dispatchEvent === "function" && typeof root.CustomEvent === "function") {
+        root.dispatchEvent(new root.CustomEvent("bcm:pilot-notice", { detail: { text: text, seconds: 2.5 } }));
+      }
+    }
+
+    function strikeRock(rockKey) {
+      var found = findRock(rockKey);
+      if (!found) return;
+      var slot = found.slot, transform = slot.transforms[found.index];
+      var need = rockHitsToBreak(slot, transform);
+      transform.hits = (transform.hits || 0) + 1;
+      var at = tubeToWorld(new THREE.Vector3(
+        transform.radius * Math.cos(transform.angle),
+        transform.radius * Math.sin(transform.angle),
+        slot.sectorIndex * sectorLength + transform.axial
+      ), new THREE.Vector3());
+      var size = slot.template && slot.template.geometry && slot.template.geometry.boundingSphere
+        ? slot.template.geometry.boundingSphere.radius * transform.scale : 2;
+      if (transform.hits < need) {
+        burst(at, size * 0.35, 3);
+        tell("ПОПАДАНИЕ ПО КАМНЮ · " + transform.hits + "/" + need);
+        return;
+      }
+      slot.transforms.splice(found.index, 1);
+      slot.matrices.splice(found.index, 1);
+      var mesh = slot.instances[0];
+      if (mesh) {
+        mesh.count = slot.transforms.length;
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+      brokenRocks.add(rockKey);
+      brokenCount += 1;
+      burst(at, size, 9);
+      tell("КАМЕНЬ РАЗБИТ");
+    }
+
+    function burst(at, size, pieces) {
+      if (!scene) return;
+      if (!debrisGeometry) debrisGeometry = new THREE.IcosahedronGeometry(1, 0);
+      if (!debrisMaterial) debrisMaterial = new THREE.MeshStandardMaterial({ color: 0x6e655b, roughness: 1, metalness: 0, flatShading: true });
+      for (var i = 0; i < pieces; i += 1) {
+        var piece = new THREE.Mesh(debrisGeometry, debrisMaterial);
+        piece.name = "warp-rock-debris";
+        var away = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+        piece.position.copy(at).addScaledVector(away, size * 0.3);
+        var scale = size * (0.12 + Math.random() * 0.16);
+        piece.scale.setScalar(scale);
+        scene.add(piece);
+        debris.push({
+          mesh: piece,
+          scale: scale,
+          life: 1.6,
+          total: 1.6,
+          vel: away.multiplyScalar(5 + Math.random() * 9),
+          spin: new THREE.Vector3(Math.random() * 4 - 2, Math.random() * 4 - 2, Math.random() * 4 - 2)
+        });
+      }
+    }
+
+    function updateShots(dt) {
+      for (var i = pendingBreaks.length - 1; i >= 0; i -= 1) {
+        pendingBreaks[i].wait -= dt;
+        if (pendingBreaks[i].wait > 0) continue;
+        var key = pendingBreaks[i].rockKey;
+        pendingBreaks.splice(i, 1);
+        strikeRock(key);
+      }
+      for (var j = debris.length - 1; j >= 0; j -= 1) {
+        var p = debris[j];
+        p.life -= dt;
+        if (p.life <= 0) {
+          if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
+          debris.splice(j, 1);
+          continue;
+        }
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.rotation.x += p.spin.x * dt;
+        p.mesh.rotation.y += p.spin.y * dt;
+        p.mesh.rotation.z += p.spin.z * dt;
+        p.mesh.scale.setScalar(p.scale * Math.min(1, p.life / (p.total * 0.5)));
+      }
+    }
+
+    function clearDebris() {
+      debris.forEach(function (p) { if (p.mesh.parent) p.mesh.parent.remove(p.mesh); });
+      debris = [];
     }
 
     /* BUG-057 reopened (owner 07.12.2026, live, first space): "случайно появляющиеся астероиды прям перед носом".
@@ -369,7 +527,10 @@
       });
       var template = templates[layout.templateIndex % templates.length];
       if (!template) throw new Error("Asteroid cluster template is missing");
-      layout.transforms = outOfViewAtBirth(layout.transforms, change.sectorIndex, template);
+      layout.transforms.forEach(function (t, index) { t.rockKey = change.sectorIndex + ":" + index; });
+      layout.transforms = outOfViewAtBirth(layout.transforms.filter(function (t) {
+        return !brokenRocks.has(t.rockKey);
+      }), change.sectorIndex, template);
 
       var group = new THREE.Group();
       group.name = "warp-sector-" + change.sectorIndex;
@@ -723,6 +884,7 @@
       }
 
       if (!rootGroup.parent) scene.add(rootGroup);
+      updateShots(Math.max(0, Math.min(0.1, num(f.dt, 1 / 60))));
       updateMatrices();
 
       var collision = detectCollision(ship, previousForCollision);
@@ -762,6 +924,11 @@
       destroyed = true;
       active = false;
       clearSlots();
+      if (root && typeof root.removeEventListener === "function") root.removeEventListener("bcm:ship-shot", onShot);
+      if (debrisGeometry) debrisGeometry.dispose();
+      if (debrisMaterial) debrisMaterial.dispose();
+      debrisGeometry = null;
+      debrisMaterial = null;
       if (rootGroup.parent) rootGroup.parent.remove(rootGroup);
 
       var seenMaterials = new Set();
@@ -817,11 +984,13 @@
         frameCount: frameCount,
         rebuildCount: rebuildCount,
         collisionCount: collisionCount,
+        brokenCount: brokenCount,
         lastError: lastError
       };
     }
 
     if (scene) scene.add(rootGroup);
+    if (root && typeof root.addEventListener === "function") root.addEventListener("bcm:ship-shot", onShot);
     return {
       tick: tick,
       destroy: destroy,

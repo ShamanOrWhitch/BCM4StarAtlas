@@ -13,6 +13,7 @@ on:
       - "scripts/tower-backdrops-probe.mjs"
       - "scripts/planet-ids-probe.mjs"
       - "scripts/space-tube-birth-probe.mjs"
+      - "scripts/rock-laser-probe.mjs"
       - "mini-sim/assets/js/planet-ids.js"
       - "scripts/hold-repair-probe.mjs"
       - "scripts/hold-posts-probe.mjs"
@@ -158,6 +159,10 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/space-tube-birth-probe.mjs
+      - name: Run the laser-breaks-rocks probe (tube rocks, open-sector rocks, maze rock heaps; IDEA-068)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/rock-laser-probe.mjs
       - name: Run strict Warp → Opus → Fable/ONI → Twinsun → Fable arrival test (audio disabled)
         run: node scripts/minisim-standalone-qa.mjs --warp-round-trip
       - name: Upload browser screenshots and report

@@ -776,6 +776,92 @@
       }
 
       attachAsteroidWallCrystals();
+
+      /* IDEA-068 (owner 07.12.2026): "ищи астероиды мелкие внутри лабиринтов, заперают проходы, тоже мелкие, можно их
+         будет взрывать лазером". A few passages of the maze are blocked by a heap of small rocks (the repo's
+         rock_cluster.glb): the ship cannot fly through until the pilot's laser breaks the heap (two hits). One heap
+         stands on the route from the entrance to the gold ring, the rest elsewhere; none at the entrance or the ring.
+         The topology, the route, the crystals and the Ring's 2D cutaway are unchanged (own seed stream, own collision
+         list — not maze.walls). Checked in scripts/rock-laser-probe.mjs. */
+      function attachRockPlugs() {
+        const plugRng = randomFrom(hashSeed(String(seed) + "|rock-plugs"));
+        const onRoute = new Set();
+        for (let i = 1; i < routeCells.length; i += 1) {
+          const a = routeCells[i - 1], b = routeCells[i];
+          onRoute.add([a, b].map((c) => c.x + ":" + c.y + ":" + c.z).sort().join("|"));
+        }
+        const links = [];
+        cells.forEach((cell) => {
+          [dirs[0], dirs[2], dirs[4]].forEach((d) => {
+            if (!cell.open[d.key]) return;
+            const next = at(cell.x + d.x, cell.y + d.y, cell.z + d.z);
+            if (isEndpoint(cell) || isEndpoint(next)) return;
+            const key = [cell, next].map((c) => c.x + ":" + c.y + ":" + c.z).sort().join("|");
+            links.push({ a: cell, b: next, d, route: onRoute.has(key), salt: plugRng() });
+          });
+        });
+        links.sort((p, q) => p.salt - q.salt);
+        const chosen = links.filter((l) => l.route).slice(0, 1).concat(links.filter((l) => !l.route).slice(0, 3));
+        maze.rockPlugs = chosen.map((link, index) => {
+          const at0 = cellPosition(link.a.x, link.a.y, link.a.z), at1 = cellPosition(link.b.x, link.b.y, link.b.z);
+          const mid = at0.clone().add(at1).multiplyScalar(0.5);
+          const axis = at1.clone().sub(at0).normalize();
+          const thick = 1.6;
+          const holder = new THREE.Group();
+          holder.name = "asteroid-rock-plug-" + index;
+          holder.position.copy(mid);
+          holder.userData.bcmRockPlug = { route: link.route, a: { x: link.a.x, y: link.a.y, z: link.a.z }, b: { x: link.b.x, y: link.b.y, z: link.b.z },
+            aAt: { x: at0.x, y: at0.y, z: at0.z }, bAt: { x: at1.x, y: at1.y, z: at1.z } };
+          group.add(holder);
+          const box = {
+            x: mid.x, y: mid.y, z: mid.z,
+            sx: Math.abs(axis.x) > 0.5 ? thick : CELL, sy: Math.abs(axis.y) > 0.5 ? thick : CELL, sz: Math.abs(axis.z) > 0.5 ? thick : CELL
+          };
+          // Five rocks close the opening: one in the middle, four in its quarters, each a little turned. The first
+          // hit knocks out a corner one (plug.rocks.pop), the middle one stays until the heap breaks.
+          const spots = [];
+          const side = new THREE.Vector3(Math.abs(axis.x) > 0.5 ? 0 : 1, Math.abs(axis.x) > 0.5 ? 1 : 0, 0);
+          if (Math.abs(axis.y) > 0.5) side.set(1, 0, 0);
+          const other = axis.clone().cross(side).normalize();
+          [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([u, v]) => {
+            spots.push(side.clone().multiplyScalar(u * CELL * 0.24).addScaledVector(other, v * CELL * 0.24)
+              .addScaledVector(axis, (plugRng() - 0.5) * 0.5));
+          });
+          const plug = { index, holder, box, route: link.route, hp: 2, rocks: [], broken: false };
+          spots.forEach((spot) => {
+            const rock = new THREE.Group();
+            rock.position.copy(spot);
+            rock.rotation.set(plugRng() * 6.28, plugRng() * 6.28, plugRng() * 6.28);
+            holder.add(rock);
+            plug.rocks.push(rock);
+          });
+          return plug;
+        });
+        loadAsteroidWallRockTemplate(THREE).then((template) => {
+          if (!maze.active || state.maze !== maze) return;
+          // The stone keeps the crystal set's shared authoring coordinates (it sits off its origin): centre it.
+          const bounds = new THREE.Box3().setFromObject(template);
+          const size = bounds.getSize(new THREE.Vector3());
+          const middle = bounds.getCenter(new THREE.Vector3());
+          const span = Math.max(size.x, size.y, size.z) || 1;
+          const scale = (CELL * 0.62) / span;
+          maze.rockPlugs.forEach((plug) => plug.rocks.forEach((rock) => {
+            if (!rock.parent) return;
+            const model = template.clone(true);
+            model.scale.setScalar(scale);
+            model.position.copy(middle).multiplyScalar(-scale);
+            rock.add(model);
+          }));
+        }).catch((error) => {
+          // Without the GLB the heap is still there (and still blocks): rough stones in the wall material.
+          if (!maze.active || state.maze !== maze) return;
+          const stone = new THREE.DodecahedronGeometry(CELL * 0.27, 0);
+          maze.rockPlugGeometry = stone;
+          maze.rockPlugs.forEach((plug) => plug.rocks.forEach((rock) => rock.add(new THREE.Mesh(stone, wallMaterials[0]))));
+          console.warn("[BCM] Asteroid rock plug model was skipped:", error);
+        });
+      }
+      attachRockPlugs();
       publishAsteroidChart(maze);
       function spawnCrystalPickupEffect(position, pickupLabel) {
         const effect = new THREE.Group();
@@ -900,6 +986,93 @@
       window.BCMDeepSpaceWarpFrame = updateMazeFrame;
     }
 
+    // IDEA-068: the pilot's laser (bcm:ship-shot from mini-sim.js) against the rock heaps in the passages. The shot
+    // stops at the first wall or heap on its line; a heap takes two hits and leaves the passage open.
+    function rayBox(from, dir, box, reach) {
+      let near = 0, far = reach;
+      const lo = [box.x - box.sx / 2, box.y - box.sy / 2, box.z - box.sz / 2];
+      const hi = [box.x + box.sx / 2, box.y + box.sy / 2, box.z + box.sz / 2];
+      const o = [from.x, from.y, from.z], d = [dir.x, dir.y, dir.z];
+      for (let k = 0; k < 3; k += 1) {
+        if (Math.abs(d[k]) < 1e-9) { if (o[k] < lo[k] || o[k] > hi[k]) return null; continue; }
+        let t1 = (lo[k] - o[k]) / d[k], t2 = (hi[k] - o[k]) / d[k];
+        if (t1 > t2) { const s = t1; t1 = t2; t2 = s; }
+        near = Math.max(near, t1); far = Math.min(far, t2);
+        if (near > far) return null;
+      }
+      return near;
+    }
+    function mazeShotTell(maze, text) {
+      setMazeStatus(text);
+      maze.sinceStatus = performance.now() + 1500; // the word stays a moment before the run's line returns
+      window.dispatchEvent(new CustomEvent("bcm:pilot-notice", { detail: { text, seconds: 2.5 } }));
+    }
+    function onMazeShot(event) {
+      const maze = state.maze;
+      const d = event && event.detail;
+      if (!maze || !maze.active || !d || !d.from || !d.dir || !(maze.rockPlugs || []).length) return;
+      if (state.ringPlatformer || state.ringTransitionActive) return;
+      const REACH = 260;
+      let wallAt = REACH;
+      for (let i = 0; i < maze.walls.length; i += 1) {
+        const t = rayBox(d.from, d.dir, maze.walls[i], wallAt);
+        if (t !== null && t < wallAt) wallAt = t;
+      }
+      let hit = null;
+      maze.rockPlugs.forEach((plug) => {
+        if (plug.broken) return;
+        const t = rayBox(d.from, d.dir, plug.box, REACH);
+        if (t !== null && t <= wallAt + 0.05 && (!hit || t < hit.t)) hit = { t, plug };
+      });
+      if (!hit) return;
+      const plug = hit.plug;
+      plug.hp -= 1;
+      const THREE = window.THREE;
+      const at = plug.holder.position.clone();
+      if (plug.hp > 0) {
+        const chip = plug.rocks.pop();
+        if (chip && chip.parent) chip.parent.remove(chip);
+        if (THREE) spawnRockPlugDebris(maze, THREE, at, 3);
+        mazeShotTell(maze, "ЗАВАЛ · ПОПАДАНИЕ " + (2 - plug.hp) + "/2");
+        return;
+      }
+      plug.broken = true;
+      if (plug.holder.parent) plug.holder.parent.remove(plug.holder);
+      maze.rockPlugsBroken = (maze.rockPlugsBroken || 0) + 1;
+      if (THREE) spawnRockPlugDebris(maze, THREE, at, 10);
+      mazeShotTell(maze, "ЗАВАЛ РАЗБИТ · ПРОХОД ОТКРЫТ");
+    }
+    window.addEventListener("bcm:ship-shot", onMazeShot);
+    function spawnRockPlugDebris(maze, THREE, at, pieces) {
+      if (!maze.rockPlugDebrisGeometry) maze.rockPlugDebrisGeometry = new THREE.IcosahedronGeometry(1, 0);
+      if (!maze.rockPlugDebrisMaterial) {
+        maze.rockPlugDebrisMaterial = new THREE.MeshStandardMaterial({ color: 0x3e3832, roughness: 1, metalness: 0, flatShading: true });
+      }
+      maze.rockPlugDebris = maze.rockPlugDebris || [];
+      for (let i = 0; i < pieces; i += 1) {
+        const mesh = new THREE.Mesh(maze.rockPlugDebrisGeometry, maze.rockPlugDebrisMaterial);
+        mesh.name = "asteroid-rock-plug-debris";
+        const away = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+        mesh.position.copy(at).addScaledVector(away, 0.8);
+        const scale = 0.12 + Math.random() * 0.18;
+        mesh.scale.setScalar(scale);
+        maze.group.add(mesh);
+        maze.rockPlugDebris.push({ mesh, scale, life: 1.4, total: 1.4, vel: away.multiplyScalar(2 + Math.random() * 4),
+          spin: [Math.random() * 4 - 2, Math.random() * 4 - 2, Math.random() * 4 - 2] });
+      }
+    }
+    function updateRockPlugDebris(maze, dt) {
+      const list = maze.rockPlugDebris || [];
+      for (let i = list.length - 1; i >= 0; i -= 1) {
+        const p = list[i];
+        p.life -= dt;
+        if (p.life <= 0) { if (p.mesh.parent) p.mesh.parent.remove(p.mesh); list.splice(i, 1); continue; }
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.rotation.x += p.spin[0] * dt; p.mesh.rotation.y += p.spin[1] * dt; p.mesh.rotation.z += p.spin[2] * dt;
+        p.mesh.scale.setScalar(p.scale * Math.min(1, p.life / (p.total * 0.5)));
+      }
+    }
+
     function updateMazeFrame(frame) {
       const maze = state.maze;
       if (!maze || !maze.active || !frame || !frame.ship) return;
@@ -955,6 +1128,19 @@
           }
         }
       }
+
+      // A rock heap in a passage (IDEA-068) stops the ship like a wall until the laser breaks it.
+      (maze.rockPlugs || []).forEach((plug) => {
+        if (plug.broken) return;
+        const w = plug.box;
+        const hx = w.sx / 2 + radius, hy = w.sy / 2 + radius, hz = w.sz / 2 + radius;
+        const px = hx - Math.abs(pos.x - w.x), py = hy - Math.abs(pos.y - w.y), pz = hz - Math.abs(pos.z - w.z);
+        if (px <= 0 || py <= 0 || pz <= 0) return;
+        if (px <= py && px <= pz) { pos.x = w.x + (pos.x >= w.x ? 1 : -1) * (hx + 0.015); ship.velocity.x *= 0.15; }
+        else if (py <= pz) { pos.y = w.y + (pos.y >= w.y ? 1 : -1) * (hy + 0.015); ship.velocity.y *= 0.15; }
+        else { pos.z = w.z + (pos.z >= w.z ? 1 : -1) * (hz + 0.015); ship.velocity.z *= 0.15; }
+      });
+      updateRockPlugDebris(maze, Math.min(frame.dt || 0.016, 0.04));
 
       const fromCenter = pos.clone().sub(maze.center);
       const flyRadius = Number(maze.flyRadius) || 160;
@@ -1076,6 +1262,9 @@
       try { maze.crystalMaterial.dispose(); } catch (e) {}
       try { maze.beaconGeometry.dispose(); } catch (e) {}
       try { maze.beaconMaterial.dispose(); } catch (e) {}
+      maze.rockPlugGeometry?.dispose?.();
+      maze.rockPlugDebrisGeometry?.dispose?.();
+      maze.rockPlugDebrisMaterial?.dispose?.();
       state.maze = null;
     }
 

@@ -23,6 +23,10 @@
   // rock flows into the core vertex by vertex; the rock wings and shields slide out of it, then the rest, the jets last.
   var LURKER_ROCK = "ships/small/feist_darker_gray/feist_gray_asteroid.glb";
   var LURKER = { wake: 150, unfold: 2.4, hp: 4, orbit: 95, fire: 1.8 };
+  // IDEA-068: the ship's laser breaks a rock up to this size (metres); the shot reaches 260 m at 170 m/s (mini-sim.js).
+  var SMALL_ROCK = 12;
+  var SHOT_REACH = 260;
+  var SHOT_SPEED = 170;
   var UNFOLD = [
     ["rock_main", 0.0, 0.9], ["wing_root", 0.35, 1.3], ["upper_shield", 0.45, 1.4], ["hull", 0.7, 1.6], ["cockpit", 0.9, 1.7],
     ["hinge", 1.1, 1.8], ["claw", 1.2, 1.95], ["gun", 1.5, 2.1], ["engine", 1.6, 2.2], ["nozzle", 1.7, 2.25], ["jet", 2.0, 2.4]
@@ -338,6 +342,7 @@
       o.rotateZ((r.rz - 3.14) * 0.15);
       o.name = "sector-rock";
       o.userData.boulder = r.boulder.set;
+      o.userData.rockSize = r.size;
       group.add(o);
       slot.obj = o;
       slot.spin = r.spin * 0.3;
@@ -616,17 +621,20 @@
     group.add(sun);
     var mine = live;
     plan.rocks.forEach(function (r) {
-      var slot = { x: r.x, y: r.y, z: r.z, r: r.size * 0.45, obj: null, spin: r.spin };
+      var slot = { x: r.x, y: r.y, z: r.z, r: r.size * 0.45, obj: null, spin: r.spin, size: r.size, tint: r.tint,
+        breakable: !r.boulder && r.size <= SMALL_ROCK, hits: 0 };
       mine.rocks.push(slot);
       if (r.boulder) { buildBoulder(THREE, r, slot, group, mine); return; }
       loadGlb(THREE, r.model).then(function (src) {
-        if (!src || live !== mine) return;
+        if (!src || live !== mine || slot.broken) return;
         var o = src.clone(true);
         fit(THREE, o, r.size);
         tinted(THREE, o, r.tint);
         o.position.set(r.x, r.y, r.z);
         o.rotation.set(r.rx, r.ry, r.rz);
         o.name = "sector-rock";
+        o.userData.rockSize = r.size;
+        o.userData.breakable = slot.breakable;
         group.add(o);
         slot.obj = o;
         addFade(THREE, o);
@@ -815,8 +823,12 @@
     return D && D.shipInfo ? D.shipInfo() : {};
   }
   function say(text) {
+    // Held on the line by mini-sim.js (bcm:pilot-notice); written here too for a page without it.
     var status = root.document && root.document.querySelector(".bcm-mini-sim-status");
     if (status) status.textContent = text;
+    if (typeof root.dispatchEvent === "function" && typeof root.CustomEvent === "function") {
+      root.dispatchEvent(new root.CustomEvent("bcm:pilot-notice", { detail: { text: text, seconds: 2.5 } }));
+    }
   }
 
   function bolt(THREE, from, to, color) {
@@ -887,6 +899,8 @@
       }
     });
     updateLurkers(dt, THREE, ship, D);
+    updateRockShots(dt);
+    if (!live) return;
     for (var i = live.bolts.length - 1; i >= 0; i -= 1) {
       var b = live.bolts[i];
       b.life -= dt;
@@ -937,7 +951,96 @@
       say("TUFA СБИТ" + (kits != null ? " · +1 toolkit (в грузе " + kits + ")" : ""));
     });
   }
+  /* IDEA-068 (owner 07–08.12.2026): "их можно разбить лазером … мелкие". The first rock on the shot's line takes the
+     shot when the tracer gets there (170 m/s). A small one (up to SMALL_ROCK m) breaks after one to three hits by
+     its size, and its pieces fly apart; a big one, a painted boulder, a wreck or a giant stops the shot and stays.
+     Hidden Tufa keep their own rule (onShotLurkers), and so do pirates. A broken rock is back on the next visit (the
+     sector is laid out from its seed). Checked in scripts/rock-laser-probe.mjs. */
+  function rockHitsToBreak(size) { return size <= 5 ? 1 : size <= 9 ? 2 : 3; }
+  function onShotRocks(event) {
+    if (!live) return;
+    var d = event && event.detail;
+    if (!d || !d.from || !d.dir) return;
+    var best = null;
+    live.rocks.forEach(function (r) {
+      if (r.lurker || r.broken || !(r.r > 0)) return;
+      var vx = r.x - d.from.x, vy = r.y - d.from.y, vz = r.z - d.from.z;
+      var t = vx * d.dir.x + vy * d.dir.y + vz * d.dir.z;
+      if (t < 0 || t > SHOT_REACH || (best && t >= best.t)) return;
+      if (Math.hypot(vx - d.dir.x * t, vy - d.dir.y * t, vz - d.dir.z * t) > r.r) return;
+      best = { t: t, rock: r };
+    });
+    if (best) (live.shots || (live.shots = [])).push({ rock: best.rock, wait: best.t / SHOT_SPEED });
+  }
+  function strikeRock(r) {
+    if (!live || r.broken || live.rocks.indexOf(r) < 0) return;
+    if (!r.breakable) { say("ГЛЫБА · ЛАЗЕРУ НЕ ПО СИЛАМ"); return; }
+    var need = rockHitsToBreak(r.size);
+    r.hits += 1;
+    var THREE = live.runtime && live.runtime.THREE;
+    if (r.hits < need) {
+      if (THREE) rockBurst(THREE, r, r.size * 0.3, 3);
+      say("ПОПАДАНИЕ ПО КАМНЮ · " + r.hits + "/" + need);
+      return;
+    }
+    r.broken = true;
+    live.rocks.splice(live.rocks.indexOf(r), 1);
+    if (r.obj) {
+      var obj = r.obj;
+      if (obj.parent) obj.parent.remove(obj);
+      live.fades = live.fades.filter(function (f) { return f.obj !== obj; });
+    }
+    live.broken = (live.broken || 0) + 1;
+    if (THREE) rockBurst(THREE, r, r.size, 9);
+    say("КАМЕНЬ РАЗБИТ");
+  }
+  function rockBurst(THREE, r, size, pieces) {
+    var geometry = new THREE.IcosahedronGeometry(1, 0);
+    var material = new THREE.MeshStandardMaterial({ color: r.tint || "#6e655b", roughness: 1, metalness: 0, flatShading: true });
+    var burst = { geometry: geometry, material: material, life: 1.6, total: 1.6, pieces: [] };
+    for (var i = 0; i < pieces; i += 1) {
+      var m = new THREE.Mesh(geometry, material);
+      m.name = "sector-rock-debris";
+      var away = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+      m.position.set(r.x, r.y, r.z).addScaledVector(away, size * 0.25);
+      var scale = size * (0.1 + Math.random() * 0.14);
+      m.scale.setScalar(scale);
+      live.group.add(m);
+      burst.pieces.push({ mesh: m, scale: scale, vel: away.multiplyScalar(5 + Math.random() * 10),
+        spin: [Math.random() * 4 - 2, Math.random() * 4 - 2, Math.random() * 4 - 2] });
+    }
+    (live.debris || (live.debris = [])).push(burst);
+  }
+  function updateRockShots(dt) {
+    var shots = live.shots || [];
+    for (var i = shots.length - 1; i >= 0; i -= 1) {
+      shots[i].wait -= dt;
+      if (shots[i].wait > 0) continue;
+      var rock = shots[i].rock;
+      shots.splice(i, 1);
+      strikeRock(rock);
+      if (!live) return;
+    }
+    var bursts = live.debris || [];
+    for (var j = bursts.length - 1; j >= 0; j -= 1) {
+      var b = bursts[j];
+      b.life -= dt;
+      if (b.life <= 0) {
+        b.pieces.forEach(function (p) { if (p.mesh.parent) p.mesh.parent.remove(p.mesh); });
+        b.geometry.dispose(); b.material.dispose();
+        bursts.splice(j, 1);
+        continue;
+      }
+      var k = Math.min(1, b.life / (b.total * 0.5));
+      b.pieces.forEach(function (p) {
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.rotation.x += p.spin[0] * dt; p.mesh.rotation.y += p.spin[1] * dt; p.mesh.rotation.z += p.spin[2] * dt;
+        p.mesh.scale.setScalar(p.scale * k);
+      });
+    }
+  }
   if (root.addEventListener) root.addEventListener("bcm:ship-shot", onShot);
+  if (root.addEventListener) root.addEventListener("bcm:ship-shot", onShotRocks);
   if (root.addEventListener) root.addEventListener("bcm:ship-shot", onShotLurkers);
 
   root.BCMSectorSpace = {
@@ -951,6 +1054,8 @@
     buildNear: buildNear,
     unfoldAt: unfoldAt,
     lurkerWakes: lurkerWakes,
+    rockHitsToBreak: rockHitsToBreak,
+    SMALL_ROCK: SMALL_ROCK,
     build: build,
     clear: clear,
     update: update,
@@ -961,7 +1066,7 @@
       var near = ship && ship.position ? alive.reduce(function (m, p) { return Math.min(m, Math.hypot(ship.position.x - p.x, ship.position.y - p.y, ship.position.z - p.z)); }, Infinity) : null;
       return { kind: live.info.kind, rocks: live.rocks.length, placed: live.rocks.filter(function (r) { return r.obj; }).length, pirates: alive.length,
         frames: live.frames || 0, attack: piratesAttack(shipInfo(), alive.length), nearest: near === Infinity ? null : Math.round(near),
-        near: !!live.near, nearPlaced: !!live.nearPlaced,
+        near: !!live.near, nearPlaced: !!live.nearPlaced, broken: live.broken || 0,
         lurkers: live.lurkers.map(function (lk) { return { state: lk.state, hp: lk.hp, t: +lk.t.toFixed(2), ready: lk.ready, x: Math.round(lk.x), y: Math.round(lk.y), z: Math.round(lk.z), size: Math.round(lk.size) }; }) };
     }
   };
