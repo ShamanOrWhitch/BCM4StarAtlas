@@ -14,6 +14,7 @@ on:
       - "scripts/planet-ids-probe.mjs"
       - "scripts/space-tube-birth-probe.mjs"
       - "scripts/rock-laser-probe.mjs"
+      - "scripts/tube-world-anchor-probe.mjs"
       - "mini-sim/assets/js/planet-ids.js"
       - "scripts/hold-repair-probe.mjs"
       - "scripts/hold-posts-probe.mjs"
@@ -236,6 +237,11 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/rock-laser-probe.mjs
+      - name: Run the tube rocks stay put in the world when the ship rolls or turns (BUG-074)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/tube-world-anchor-probe.mjs
       - name: Upload browser screenshots and report
         if: always()
         uses: actions/upload-artifact@v4

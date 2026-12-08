@@ -191,9 +191,12 @@ test("slot eviction disposes only its own InstancedMesh, never shared template g
   assert.doesNotMatch(removeSlot, /geometry\.dispose|material\.dispose|texture\.dispose/);
   assert.match(sceneSource, /templates\.forEach\(function \(template\)/);
 });
-test("tube frame is fixed at ONICSS origin and its circular basis follows ship roll", () => {
+// BUG-074: the browser check (a roll and a turn of the nose leave every tube rock where it stood) is
+// scripts/tube-world-anchor-probe.mjs; this one only keeps the ship's orientation out of the basis.
+test("tube frame is fixed at ONICSS origin and its circular basis is set from the axis, not the ship (BUG-074)", () => {
   assert.match(sceneSource, /rootGroup\.position\.copy\(worldOrigin\)/);
-  assert.match(sceneSource, /referenceUp\.set\(0, 1, 0\)\.applyQuaternion\(ship\.quaternion\)/);
+  assert.doesNotMatch(sceneSource, /referenceUp[^;\n]*ship\.quaternion/);
+  assert.match(sceneSource, /function updateTubeBasis\(\) \{\s+referenceUp\.set\(0, 1, 0\);/);
   assert.match(sceneSource, /basisMatrix\.makeBasis\(worldRight, referenceUp, worldAxis\)/);
   assert.doesNotMatch(sceneSource, /rootGroup\.position\.copy\(ship\.position\)/);
 });

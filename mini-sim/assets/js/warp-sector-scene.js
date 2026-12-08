@@ -113,8 +113,9 @@
     // (a cell that drops out of the window and comes back is laid out again from its seed, the broken rock included;
     // scripts/rock-laser-probe.mjs checks it does not return). A new tube (the ship left it) is a new place, and the
     // set starts empty. The key is the rock's place in its cell's layout ("cell:index"), which a rebuilt cell repeats
-    // exactly. Not world coordinates yet: the tube's frame turns with the ship's up (BUG-074), so a tube rock has no
-    // fixed world position; once the tube stands in world axes the key can be its world position.
+    // exactly. Inside one tube a rock stands still in the world (BUG-074: the cross-section no longer turns with the
+    // ship), but a rebuilt tube has a new origin and axis, so the key is not a world position yet; once the field stands
+    // on a world grid from the sector's seed (BUG-057, IDEA-069) the key can be the rock's world cell.
     var brokenRocks = new Set();
     var pendingBreaks = [];
     var debris = [];
@@ -275,13 +276,13 @@
       }
     }
 
-    function updateTubeBasis(ship) {
-      if (ship && ship.quaternion) {
-        referenceUp.set(0, 1, 0).applyQuaternion(ship.quaternion);
-      } else {
-        referenceUp.set(0, 1, 0);
-      }
-
+    // BUG-074: the tube's cross-section is set once, when the tube is built, from its axis and the world's up (the
+    // world's x when the axis is vertical) - not from the ship. It used to take the ship's up on every frame (0.14.6,
+    // "Cross-section basis follows ship roll"), so a roll or a turn of the nose carried every rock round the course
+    // with the ship. A tube rock now changes its world position only when the tube is rebuilt (the ship left it);
+    // scripts/tube-world-anchor-probe.mjs rolls and turns the ship in one tube and checks every rock stays put.
+    function updateTubeBasis() {
+      referenceUp.set(0, 1, 0);
       referenceUp.addScaledVector(worldAxis, -referenceUp.dot(worldAxis));
       if (referenceUp.lengthSq() < 1e-8) {
         referenceUp.set(1, 0, 0);
@@ -679,7 +680,7 @@
         position: { x: ship.position.x, y: ship.position.y, z: ship.position.z },
         axis: { x: worldAxis.x, y: worldAxis.y, z: worldAxis.z }
       });
-      updateTubeBasis(ship);
+      updateTubeBasis();
       windowState = Core.createWindowState();
       previousShipWorld = ship.position.clone();
     }
@@ -871,7 +872,6 @@
         ? previousShipWorld.clone()
         : ship.position.clone();
 
-      updateTubeBasis(ship);
       Core.advanceOdometer(odometer, {
         dt: f.dt,
         position: { x: ship.position.x, y: ship.position.y, z: ship.position.z },

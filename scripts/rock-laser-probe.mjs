@@ -43,7 +43,7 @@ try {
 
   // Every rock of the tube: [cell, index, x, y, z, radius, aim x, aim y, aim z, tube x, tube y, tube z] — world
   // position, size, the aim point (the centre of its biggest stone: a player aims at a stone, not at the gap between
-  // them) and the position in the tube's own frame (which turns with the ship's up, BUG-074; this one does not).
+  // them) and the position in the tube's own frame (set when the tube is built; since BUG-074 it no longer turns with the ship).
   const rocks = () => page.evaluate(() => {
     const T = window.THREE, rt = window.BCMiniSimAPI.getRuntime();
     let tube = null;
@@ -85,8 +85,9 @@ try {
     const t = v[0] * d[0] + v[1] * d[1] + v[2] * d[2];
     return t < 0 || t > len + 5 || Math.hypot(v[0] - d[0] * t, v[1] - d[1] * t, v[2] - d[2] * t) > o[5] + 3;
   });
-  // Not far above or below (within 25°): the tube's cross-section turns with the ship's up (D, 0.14.6), so a steep
-  // pitch to a rock moves the rock away from the sight. Right after the station the cells ahead were born in view and
+  // Not far above or below (within 25°): kept from before BUG-074, when the tube's cross-section turned with the ship's
+  // up and a steep pitch moved the rock away from the sight; scripts/tube-world-anchor-probe.mjs now checks a turn
+  // leaves every rock in place. Right after the station the cells ahead were born in view and
   // left those rocks out (D-186): the rocks in reach are to the sides and behind.
   const level = (r) => Math.abs(r[7] - here[1]) / dist(r, here) < Math.sin(0.44);
   const inReach = all.filter((r) => dist(r, here) > 40 && dist(r, here) < 170 && tubeClear(r) && level(r))
@@ -96,8 +97,8 @@ try {
   const need = target[5] <= 3 ? 1 : target[5] <= 4.5 ? 2 : 3;
   report.target = { cell: target[0], at: target.slice(2, 5).map(Math.round), radius: Math.round(target[5] * 10) / 10, need, distance: Math.round(dist(target, here)) };
 
-  // Nose to the rock, in place. The tube's field rolls with the ship (its basis takes the ship's up), so turning the
-  // nose moves the rock a little: aim again at where it now is until the sight settles, as a pilot corrects the aim.
+  // Nose to the rock, in place, then aim again at where it now is until the sight settles, as a pilot corrects the aim
+  // (before BUG-074 the tube's field rolled with the ship and the rock moved; now one pass settles it).
   let offAim = Infinity;
   for (let k = 0; k < 6 && offAim > 0.002; k += 1) {
     offAim = await page.evaluate((t) => {
