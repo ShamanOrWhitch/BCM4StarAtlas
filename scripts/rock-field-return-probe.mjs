@@ -36,7 +36,13 @@ try {
   await page.keyboard.down("KeyW");
   await page.waitForFunction(() => { const p = window.BCMiniSimAPI.getRuntime()?.ship?.position; return p && p.z < -100; }, null, { timeout: 120000, polling: 200 }).catch(() => {});
   await page.keyboard.up("KeyW");
-  const settle = () => page.waitForFunction(() => window.BCMWarpSectorSceneManager?.snapshot?.()?.ready === true, null, { timeout: 60000, polling: 200 });
+  // On a timeout the report says why the grid was not ready (CI on 81e34375 timed out here with no detail).
+  const settle = () => page.waitForFunction(() => window.BCMWarpSectorSceneManager?.snapshot?.()?.ready === true, null, { timeout: 60000, polling: 200 })
+    .catch(async (e) => { throw new Error(e.message + " grid=" + JSON.stringify(await page.evaluate(() => { const s = window.BCMWarpSectorSceneManager?.snapshot?.() || {}; const rt = window.BCMiniSimAPI?.getRuntime?.() || {}; const p = rt.ship?.position;
+      const space = window.BCMSectorSpace?.current?.();
+      return { ready: s.ready, active: s.active, pending: s.pendingCells, loaded: s.loadedCells, err: s.lastError, sector: s.sectorId,
+        running: rt.running, ship: p && [p.x, p.y, p.z].map(Math.round), openSector: !!(space && !space.near),
+        rockSector: window.BCMDeepSpaceWarpGetRockSector?.(), status: document.querySelector(".bcm-mini-sim-status")?.textContent || "" }; }))); });
   await settle();
   await page.evaluate(() => { const s = window.BCMiniSimAPI.getRuntime().ship; if (s.velocity) s.velocity.set(0, 0, 0); });
   await page.waitForTimeout(800);
