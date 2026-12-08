@@ -310,56 +310,69 @@ try{
    routeAfterMapReturn.route?.currentLocation?.id==="asteroid"&&
    routeAfterMapReturn.place?.id==="asteroid",
    "returning to the Warp map clears the next destination but preserves the current asteroid location");
- // Isolated scene adapter smoke with real r128 and repository models.
+ // Exercise the real r128 scene adapter with the repository's six asteroid GLBs.
+ // A detached probe ship and a distant ONICSS origin isolate this from live gameplay.
  const warpSectorSmoke = await page.evaluate(async () => {
-   const THREE = window.BCMiniSimAPI?.getRuntime?.()?.THREE;
+   const runtime = window.BCMiniSimAPI?.getRuntime?.();
    const Scene = window.BCMWarpSectorScene;
    const Core = window.BCMWarpSectorCore;
-   if (!THREE || !Scene || !Core) throw new Error("Warp grid runtime is unavailable");
-   const scene = new THREE.Scene();
-   const camera = new THREE.PerspectiveCamera(70, 1, 0.08, Core.DEFAULT_CAMERA_FAR);
-   camera.position.set(1000, 1000, 1000);
-   const ship = { position: camera.position.clone(), velocity: new THREE.Vector3(), maxSpeed: 18 };
+   const THREE = runtime?.THREE;
+   if (!runtime?.scene || !THREE || !Scene || !Core) {
+     throw new Error("Warp sector runtime, CPU core or existing Three.js scene is unavailable");
+   }
+   const origin = new THREE.Vector3(1000, 1000, 1000);
+   const ship = {
+     position: origin.clone(),
+     velocity: new THREE.Vector3(0, 0, -12),
+     quaternion: new THREE.Quaternion(),
+     visual: null,
+     maxSpeed: 18
+   };
+   const originMesh = { getWorldPosition(target) { return target.copy(origin); } };
    const manager = Scene.create({
-     THREE, scene,
+     THREE,
+     scene: runtime.scene,
      assetBase: window.BCMMiniSimConfig?.warpSectorAssetBase || "",
-     gltfLoaderUrl: window.BCMMiniSimConfig?.gltfLoaderUrl || ""
+     gltfLoaderUrl: window.BCMMiniSimConfig?.gltfLoaderUrl || "",
+     runSeed: 314159
    });
    try {
-     const frame = { active: true, paused: true, ship, camera, sectorId: "-40,30", sectorX: -40, sectorY: 30 };
+     manager.tick({ active: true, paused: false, dt: 0.016, ship, originMesh, runSeed: 314159 });
      const deadline = Date.now() + 30000;
-     let snapshot;
-     do {
-       manager.tick(frame);
-       snapshot = manager.snapshot();
+     let snapshot = manager.snapshot();
+     while (!snapshot.slots.every((slot) => slot.status === "READY")) {
        if (snapshot.lastError) throw new Error(snapshot.lastError);
-       if (Date.now() >= deadline) throw new Error("Timed out loading Warp rock models");
-       if (!snapshot.ready) await new Promise((resolve) => setTimeout(resolve, 60));
-     } while (!snapshot.ready);
+       if (Date.now() >= deadline) throw new Error("Timed out loading six asteroid cluster GLBs");
+       await new Promise((resolve) => setTimeout(resolve, 60));
+       snapshot = manager.snapshot();
+     }
      const templates = manager.getTemplates();
-     const rootGroup = scene.getObjectByName("bcm-warp-sector-window");
-     const meshes = rootGroup.children.filter((node) => node.isInstancedMesh);
-     const expected = window.BCMSectorKinds.KINDS["test-asteroid"].warpRocks;
-     const instanceCount = meshes.reduce((sum, mesh) => sum + mesh.count, 0);
-     return {
-       ok: templates.length === expected.models.length && meshes.length === templates.length &&
-         new Set(meshes.map((mesh) => mesh.userData.sharedTemplate)).size === expected.models.length &&
-         templates.every((template) => template.collisionSpheres.length > 0) &&
-         snapshot.cells.every((cell) => cell.instanceCount === expected.count) &&
-         instanceCount === snapshot.instanceCount && instanceCount === expected.count * snapshot.loadedCells &&
-         instanceCount <= Core.ROCK_BUDGET,
+     const rootGroup = runtime.scene.getObjectByName("bcm-warp-sector-window");
+     let instancedMeshCount = 0;
+     if (rootGroup) rootGroup.traverse((node) => {
+       if (node && node.isInstancedMesh) instancedMeshCount += 1;
+     });
+     const allSlotsReady = snapshot.slots.length === 8 && snapshot.slots.every((slot) =>
+       slot.status === "READY" && slot.instanceCount === 8 && slot.collisionSphereCount >= 7
+     );
+     const result = {
+       ok: templates.length === 6 && allSlotsReady && instancedMeshCount === 8,
        templateCount: templates.length,
-       loadedCells: snapshot.loadedCells,
-       pendingCells: snapshot.pendingCells,
-       instanceCount,
-       instancedMeshCount: meshes.length
+       residentSlotCount: snapshot.slots.length,
+       readySlotCount: snapshot.slots.filter((slot) => slot.status === "READY").length,
+       instancesPerSlot: snapshot.slots.map((slot) => slot.instanceCount),
+       componentSpheresPerSlot: snapshot.slots.map((slot) => slot.collisionSphereCount),
+       instancedMeshCount,
+       lastError: snapshot.lastError
      };
+     if (!result.ok) throw new Error("Unexpected sector scene result: " + JSON.stringify(result));
+     return result;
    } finally {
      manager.destroy();
    }
  });
  report.warpSectorSmoke = warpSectorSmoke;
- check(warpSectorSmoke.ok, "Warp grid loads its sector models and batches loaded cells into one r128 mesh per model within budget");
+ check(warpSectorSmoke.ok, "Warp sector adapter loads six GLBs and creates eight 8-instance r128 meshes");
  const benignConsole=text=>!full&&/ERR_BLOCKED_BY_CLIENT/.test(text);
  const benignPage=text=>{const m=String(text).match(/base64,([A-Za-z0-9+/=]+)/);if(!m)return false;try{return Buffer.from(m[1],"base64").toString("utf8").includes("wy-preloader");}catch(e){return false;}};
  report.seriousConsoleErrors=report.consoleErrors.filter(text=>!benignConsole(text));

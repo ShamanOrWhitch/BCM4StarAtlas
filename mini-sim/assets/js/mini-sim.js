@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.13",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.14",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Без кошелька можно начать на двухместном корабле. Выбери Crew по изображению; скан адреса не обязателен.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.13",
+      title: "SPACE LABYRINTH — 0.17.14",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "You can launch with the two-seat starter ship without a wallet. Choose Crew by their portraits; wallet scan is optional.",
@@ -4711,7 +4711,7 @@
     }
 
     // Remove the bounded Warp sector manager before the generic scene disposer;
-    // Its template meshes and instance buffers have their own owner.
+    // its GLB templates are shared by all eight slots and have their own owner.
     if (typeof window.BCMWarpSectorSceneDestroy === "function") {
       try { window.BCMWarpSectorSceneDestroy(); } catch (e) {}
     }
@@ -5868,23 +5868,21 @@
     if (typeof window.BCMWarpSectorSceneFrame === "function") {
       try {
         const positionBeforeSectorCollision = ship.position.clone();
-        // Open sectors have their own rocks in sector-space.js.
+        // Owner 01.12.2026: "маленькие камни кучей … неестественно идут вместе с камерой". The tube rebuilds itself
+        // around the ship once it leaves its 48 m radius; an open sector (sector-space.js) has its own rocks.
         const spaceNow = window.BCMSectorSpace && window.BCMSectorSpace.current();
         const openSector = !!(spaceNow && !spaceNow.near);
-        const rockSector = window.BCMDeepSpaceWarpGetRockSector?.();
         const sectorFrameResult = window.BCMWarpSectorSceneFrame({
           dt,
           running,
           // BUG-004: rocks in open space. Arrival at the asteroid does not set
           // exteriorFlight (the maze is not a room exit), so the place owns it too.
-          active: !!(running && ship.position && (exteriorFlight || rockSector?.exterior || (simPlace && simPlace.id === "asteroid")) && !openSector),
+          active: !!(running && ship.position && (exteriorFlight || (simPlace && simPlace.id === "asteroid")) && !openSector),
           paused: externalPause || settings.open,
           scene, camera, ship, THREE: window.THREE, root, renderer,
-          prewarm: !!camera && !openSector,
-          showPrewarmed: running && !race.active,
-          sectorId: rockSector?.id,
-          sectorX: rockSector?.x,
-          sectorY: rockSector?.y,
+          originMesh: spaceSatellite.stationMesh,
+          runSeed: Number(window.BCMMiniSimSession?.locationSeeds?.warp ||
+            window.BCMMiniSimSession?.activeSeeds?.warp || labyrinthSeed || 1) >>> 0,
           onCollision: (contact) => {
             if (contact && Number(contact.force) > 0) triggerCollisionImpact(contact.force);
           }
@@ -7239,7 +7237,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.13") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.14") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

@@ -93,7 +93,11 @@ try {
   await page.waitForTimeout(250);
   report.shotLater = await shotOnScreen();
 
-  // The open sector keeps its own rocks even when the Warp grid's exterior/asteroid gate would otherwise be on.
+  // Owner 01.12.2026: "при движении камеры вниз вверх некоторые (маленькие камни кучей) астероиды неестественно идут
+  // вместе с камерой". The old Warp rock tube (warp-sector-scene.js: clusters in eight slots along the course) runs in
+  // flight outside the station (exteriorFlight) or at the asteroid place, and rebuilds itself around the ship once the
+  // ship leaves its 48 m tube — a climb drags the clusters along. An open sector has its own rocks: the tube is off.
+  // setPlace("asteroid") stands for a player who flew out of the station (the same condition of the frame).
   await page.evaluate(() => window.BCMiniSimAPI.setPlace({ id: "asteroid", label: "probe" }));
   for (let i = 0; i < 6; i += 1) {
     await page.evaluate(() => window.BCMiniSimAPI.getRuntime().ship.velocity.set(0, 0, -30));
@@ -101,16 +105,16 @@ try {
   }
   await page.evaluate(() => { const s = window.BCMiniSimAPI.getRuntime().ship; s.position.y += 60; s.velocity.set(0, 20, -10); });
   await page.waitForTimeout(2500);
-  report.grid = await page.evaluate(() => {
+  report.tube = await page.evaluate(() => {
     const m = window.BCMWarpSectorSceneManager;
     const snap = m && m.snapshot ? m.snapshot() : null;
-    return { manager: !!m, active: !!(snap && snap.active), loadedCells: snap?.loadedCells ?? 0 };
+    return { manager: !!m, active: !!(snap && snap.active), origin: snap && snap.odometer ? snap.odometer.origin : null };
   });
   await page.evaluate(() => window.BCMiniSimAPI.setPlace(null));
 
   const t = report.turns;
   report.checks = {
-    noWarpGridInOpenSector: !report.grid.active && report.grid.loadedCells === 0,
+    noRockTubeInOpenSector: !report.tube.active,
     rocksDrawn: t.every((x) => x.drawn > 0),
     noRockAtTheFarPlane: t.every((x) => x.tooFar === 0),
     shotIsAStreak: !!report.shotAt0 && report.shotAt0.len >= 30,

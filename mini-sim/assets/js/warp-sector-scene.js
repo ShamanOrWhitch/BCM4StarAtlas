@@ -1,12 +1,19 @@
-/* BCM4SA Warp rock grid rendered through the existing Three.js r128 scene. */
+/* BCM4SA Warp sector scene — CPU layout/collisions, Three.js r128 rendering only. */
 (function (root) {
   "use strict";
 
-  var Core = root.BCMWarpSectorCore;
-  var HOME_SECTOR_ID = "-40,30";
-  var SHOT_REACH = 260;
-  var SHOT_SPEED = 170;
-  var SHOT_SLACK = 1.0;
+  var Core = root && root.BCMWarpSectorCore;
+  var SLOT_COUNT = 8;
+  var DEFAULT_SECTOR_LENGTH = 180;
+  var DEFAULT_CLUSTER_COUNT = 8;
+  var ASSET_NAMES = [
+    "cluster_01.glb",
+    "cluster_02.glb",
+    "cluster_03.glb",
+    "cluster_04.glb",
+    "cluster_05.glb",
+    "cluster_06.glb"
+  ];
 
   function num(value, fallback) {
     var n = Number(value);
@@ -17,53 +24,99 @@
     return Math.max(min, Math.min(max, value));
   }
 
+  function selfTest() {
+    var errors = [];
+    if (SLOT_COUNT !== 8) errors.push("scene ring must contain exactly eight slots");
+    if (ASSET_NAMES.length !== 6) errors.push("six local asteroid cluster templates must be configured");
+    if (DEFAULT_CLUSTER_COUNT !== 8) errors.push("each sector must default to eight cluster instances");
+    if (Core && Core.TRAILING_SECTORS + Core.LEADING_SECTORS + 1 !== SLOT_COUNT) {
+      errors.push("3/4 window distribution must exactly fill the eight-slot ring");
+    }
+    return errors;
+  }
+
   function create(options) {
     var c = options || {};
-    var THREE = c.THREE || root.THREE;
-    var scene = c.scene;
-    var kinds = root.BCMSectorKinds;
-    var guard = root.BCMMemoryGuard;
-    if (!THREE || !Core || !kinds || !guard) throw new Error("Warp grid dependencies are missing");
+    var THREE = c.THREE || (root && root.THREE);
+    var scene = c.scene || null;
+    if (!THREE) throw new Error("Warp sector scene requires the existing THREE r128 runtime");
+    if (!Core) throw new Error("Warp sector CPU core is not loaded");
 
     var assetBase = String(c.assetBase || "");
+    var sectorLength = Math.max(1, num(c.sectorLength, DEFAULT_SECTOR_LENGTH));
+    var clusterCount = clamp(Math.floor(num(c.clusterCount, DEFAULT_CLUSTER_COUNT)), 1, 16);
+    var hysteresisRatio = clamp(num(c.hysteresisRatio, Core.DEFAULT_HYSTERESIS_RATIO), 0, 0.20);
+    var runSeed = (Number(c.runSeed) >>> 0) || 1;
+
     var rootGroup = new THREE.Group();
     rootGroup.name = "bcm-warp-sector-window";
     rootGroup.userData.bcmWarpSectorManager = true;
-    rootGroup.visible = false;
-    if (scene) scene.add(rootGroup);
 
-    var cells = new Map();
-    var rocks = new Map();
-    var templates = new Map();
-    var templateLoads = new Map();
-    var dirtyMeshes = new Set();
-    var brokenRocks = guard.warpBrokenRocks();
-    var sectorId = "";
-    var sectorKind = "";
-    var sectorSeed = 0;
-    var profile = null;
-    var loaderPromise = null;
+    var slots = Array.from({ length: SLOT_COUNT }, function (_, slotId) {
+      return {
+        slotId: slotId,
+        sectorIndex: null,
+        generation: 0,
+        seed: 0,
+        status: "EMPTY",
+        root: null,
+        instances: [],
+        transforms: [],
+        matrices: [],
+        collisionSpheres: [],
+        template: null
+      };
+    });
+
+    var windowState = Core.createWindowState();
+    var odometer = null;
+    var templatePromise = null;
+    var templates = [];
     var active = false;
-    var paused = false;
     var destroyed = false;
     var frameCount = 0;
     var rebuildCount = 0;
     var collisionCount = 0;
-    var pendingCells = 0;
+    var brokenCount = 0;
     var lastError = "";
-    var retryAt = 0;
     var lastContactKey = "";
     var lastContactAt = 0;
     var previousShipWorld = null;
     var shipRadius = Core.DEFAULT_SHIP_RADIUS;
-    var noDamage = root.location && new URLSearchParams(root.location.search).get("bcm_qa_warp_nodamage") === "1";
+    var tubeRadius = 32;
 
     var dummy = new THREE.Object3D();
-    var swapMatrix = new THREE.Matrix4();
+    // BUG-057: what the camera sees when a cell is born (see outOfViewAtBirth).
+    var viewCamera = null;
+    var viewFrustum = new THREE.Frustum();
+    var viewMatrix = new THREE.Matrix4();
     var eyeWorld = new THREE.Vector3();
-    var visibleRadius = { value: Core.DEFAULT_CAMERA_FAR };
-    var componentCenter = new THREE.Vector3();
+    var birthPoint = new THREE.Vector3();
+    var birthSphere = new THREE.Sphere();
+    var worldOrigin = new THREE.Vector3();
+    var worldAxis = new THREE.Vector3(0, 0, -1);
+    var worldUp = new THREE.Vector3(0, 1, 0);
+    var worldRight = new THREE.Vector3(1, 0, 0);
+    var referenceUp = new THREE.Vector3(0, 1, 0);
+    var basisMatrix = new THREE.Matrix4();
+    var groupQuaternion = new THREE.Quaternion();
+    var inverseGroupQuaternion = new THREE.Quaternion();
+    var previousLocal = new THREE.Vector3();
+    var currentLocal = new THREE.Vector3();
+    var rockCenterLocal = new THREE.Vector3();
+    var correctionLocal = new THREE.Vector3();
     var normalWorld = new THREE.Vector3();
+    var correctedWorld = new THREE.Vector3();
+    var relativeSegment = new THREE.Vector3();
+    var closestPoint = new THREE.Vector3();
+    // IDEA-068: rocks the ship's laser broke. A broken rock stays gone while its cell comes and goes in this tube
+    // (a cell that drops out of the window and comes back is laid out again from its seed, the broken rock included;
+    // scripts/rock-laser-probe.mjs checks it does not return). A new tube (the ship left it) is a new place, and the
+    // set starts empty. The key is the rock's place in its cell's layout ("cell:index"), which a rebuilt cell repeats
+    // exactly. Inside one tube a rock stands still in the world (BUG-074: the cross-section no longer turns with the
+    // ship), but a rebuilt tube has a new origin and axis, so the key is not a world position yet; once the field stands
+    // on a world grid from the sector's seed (BUG-057, IDEA-069) the key can be the rock's world cell.
+    var brokenRocks = new Set();
     var pendingBreaks = [];
     var debris = [];
     var debrisGeometry = null;
@@ -83,7 +136,7 @@
         if (node && node.isMesh && node.geometry && node.material) found.push(node);
       });
       if (found.length !== 1) {
-        throw new Error("Asteroid model must contain exactly one instancing mesh");
+        throw new Error("Asteroid sector cluster must contain exactly one instancing mesh");
       }
       return found;
     }
@@ -108,141 +161,105 @@
       }];
     }
 
-    function getLoader() {
-      if (loaderPromise) return loaderPromise;
-      if (THREE.GLTFLoader) {
-        loaderPromise = Promise.resolve(new THREE.GLTFLoader());
-        return loaderPromise;
+    function ensureTemplates() {
+      if (templatePromise) return templatePromise;
+      if (!root || !root.document) {
+        return Promise.reject(new Error("GLTFLoader requires the browser document"));
       }
-      loaderPromise = new Promise(function (resolve, reject) {
+
+      templatePromise = new Promise(function (resolve, reject) {
+        function begin(Loader) {
+          if (!Loader) {
+            reject(new Error("Local r128 GLTFLoader is unavailable"));
+            return;
+          }
+          var loaded = [];
+          var index = 0;
+
+          function next() {
+            if (destroyed) {
+              reject(new Error("Warp sector manager was destroyed during asset loading"));
+              return;
+            }
+            if (index >= ASSET_NAMES.length) {
+              templates = loaded;
+              resolve(templates);
+              return;
+            }
+
+            var file = ASSET_NAMES[index++];
+            var loader = new Loader();
+            loader.load(fileUrl(file), function (gltf) {
+              try {
+                var node = meshNodes(gltf)[0];
+                var geometry = node.geometry.clone();
+                geometry.applyMatrix4(node.matrixWorld);
+                if (typeof geometry.computeBoundingSphere === "function") {
+                  geometry.computeBoundingSphere();
+                }
+                var collisionSpheres = geometryCollisionSpheres(geometry);
+                if (!collisionSpheres.length) {
+                  throw new Error("Asteroid cluster has no collision components: " + file);
+                }
+                loaded.push({
+                  file: file,
+                  geometry: geometry,
+                  material: node.material,
+                  collisionSpheres: collisionSpheres,
+                  extent: Core.templateExtentFromSpheres(collisionSpheres)
+                });
+                next();
+              } catch (error) {
+                reject(error);
+              }
+            }, undefined, function (error) {
+              reject(new Error(
+                "Unable to load local asteroid cluster " + file + ": " +
+                (error && error.message ? error.message : "GLB load failed")
+              ));
+            });
+          }
+
+          next();
+        }
+
+        if (THREE.GLTFLoader) {
+          begin(THREE.GLTFLoader);
+          return;
+        }
+
         var loaderUrl = String(c.gltfLoaderUrl || "");
-        if (!root.document || !loaderUrl) {
+        if (!loaderUrl) {
           reject(new Error("Local r128 GLTFLoader URL is missing"));
           return;
         }
         var existing = root.document.querySelector(
           'script[data-bcm-r128-sector-loader="1"], script[data-bcm-r128-gltf-loader="1"]'
         );
-        var script = existing || root.document.createElement("script");
-        script.addEventListener("load", function () {
-          if (THREE.GLTFLoader) resolve(new THREE.GLTFLoader());
-          else reject(new Error("Local r128 GLTFLoader is unavailable"));
-        }, { once: true });
-        script.addEventListener("error", function () {
-          if (script.parentNode) script.parentNode.removeChild(script);
-          reject(new Error("Local r128 GLTFLoader request failed"));
-        }, { once: true });
-        if (!existing) {
-          script.src = loaderUrl;
-          script.async = true;
-          script.dataset.bcmR128SectorLoader = "1";
-          root.document.head.appendChild(script);
+        if (existing) {
+          existing.addEventListener("load", function () { begin(THREE.GLTFLoader); }, { once: true });
+          existing.addEventListener("error", function () {
+            reject(new Error("Local r128 GLTFLoader request failed"));
+          }, { once: true });
+          return;
         }
+        var script = root.document.createElement("script");
+        script.src = loaderUrl;
+        script.async = true;
+        script.dataset.bcmR128SectorLoader = "1";
+        script.onload = function () { begin(THREE.GLTFLoader); };
+        script.onerror = function () { reject(new Error("Local r128 GLTFLoader request failed")); };
+        root.document.head.appendChild(script);
       }).catch(function (error) {
-        loaderPromise = null;
+        templatePromise = null;
+        lastError = error && error.message ? error.message : String(error);
         throw error;
       });
-      return loaderPromise;
+      return templatePromise;
     }
 
-    function setRadialClip(material) {
-      // A perspective far plane leaves its corners outside the streaming sphere.
-      // Clip rock fragments at the same radial far distance in every camera direction.
-      material.onBeforeCompile = function (shader) {
-        shader.uniforms.bcmWarpRockFar = visibleRadius;
-        shader.fragmentShader = "uniform float bcmWarpRockFar;\n" + shader.fragmentShader.replace(
-          "#include <clipping_planes_fragment>",
-          "#include <clipping_planes_fragment>\nif (length(vViewPosition) >= bcmWarpRockFar) discard;"
-        );
-      };
-    }
-
-    function disposeTemplate(template) {
-      if (template.mesh) {
-        rootGroup.remove(template.mesh);
-        template.mesh.dispose();
-      }
-      template.geometry.dispose();
-      template.material.forEach(function (material) {
-        Object.keys(material).forEach(function (key) {
-          var texture = material[key];
-          if (texture && texture.isTexture) texture.dispose();
-        });
-        material.dispose();
-      });
-    }
-
-    function loadTemplate(file, loader) {
-      return new Promise(function (resolve, reject) {
-        loader.load(assetBase + file, function (gltf) {
-          var template = null;
-          try {
-            var node = meshNodes(gltf)[0];
-            var geometry = node.geometry.clone();
-            geometry.applyMatrix4(node.matrixWorld);
-            geometry.computeBoundingSphere();
-            var material = Array.isArray(node.material) ? node.material : [node.material];
-            template = { file: file, geometry: geometry, material: material, mesh: null };
-            if (destroyed) {
-              disposeTemplate(template);
-              resolve();
-              return;
-            }
-            var spheres = geometryCollisionSpheres(geometry);
-            var bounds = geometry.boundingSphere;
-            template.collisionSpheres = spheres;
-            template.extent = Math.max(bounds.center.length() + bounds.radius, Core.templateExtentFromSpheres(spheres));
-            if (!spheres.length || !(template.extent > 0)) throw new Error("Asteroid model has no collision volume: " + file);
-            material.forEach(setRadialClip);
-            var mesh = new THREE.InstancedMesh(geometry, node.material, Core.ASTEROID_FIELD_BUDGET);
-            mesh.name = "warp-rocks-" + file;
-            mesh.userData.sharedTemplate = file;
-            mesh.userData.rockKeys = [];
-            mesh.frustumCulled = false;
-            mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-            mesh.count = 0;
-            template.mesh = mesh;
-            template.rocks = [];
-            templates.set(file, template);
-            rootGroup.add(mesh);
-            if (!debrisMaterial) {
-              debrisGeometry = new THREE.IcosahedronGeometry(1, 0);
-              debrisMaterial = new THREE.MeshStandardMaterial({ color: 0x6e655b, roughness: 1, metalness: 0, flatShading: true });
-            }
-            resolve();
-          } catch (error) {
-            if (template) disposeTemplate(template);
-            reject(error);
-          }
-        }, undefined, function (error) {
-          reject(new Error("Unable to load asteroid model " + file + ": " + (error && error.message || "GLB load failed")));
-        });
-      });
-    }
-
-    function ensureTemplates(models) {
-      if (Date.now() < retryAt) return;
-      models.forEach(function (file) {
-        if (templates.has(file) || templateLoads.has(file)) return;
-        var load = getLoader().then(function (loader) {
-          if (!destroyed) return loadTemplate(file, loader);
-        }).catch(function (error) {
-          if (destroyed) return;
-          lastError = error.message;
-          retryAt = Date.now() + 2000;
-        }).finally(function () {
-          templateLoads.delete(file);
-        });
-        templateLoads.set(file, load);
-      });
-    }
-
-    function kindFor(x, y) {
-      return Number.isFinite(x) && Number.isFinite(y) ? kinds.kindAt(x, y) : "test-asteroid";
-    }
-
-    function preloadSector(x, y) {
-      if (!destroyed) ensureTemplates(kinds.KINDS[kindFor(x, y)].warpRocks.models);
+    function fileUrl(file) {
+      return assetBase + file;
     }
 
     function measureShipRadius(ship) {
@@ -259,116 +276,129 @@
       }
     }
 
-    function addCell(cell) {
-      cell.rocks = new Set();
-      cells.set(cell.key, cell);
-      for (var i = 0; i < profile.count; i += 1) {
-        var key = Core.rockKey(sectorId, cell, i);
-        if (brokenRocks.has(sectorId, key)) continue;
-        var placement = Core.rockForCell(sectorSeed, cell, i, profile);
-        var template = templates.get(placement.model);
-        var scale = placement.radius / template.extent;
-        dummy.position.set(placement.x, placement.y, placement.z);
-        dummy.rotation.set(placement.rotationX, placement.rotationY, placement.rotationZ, "XYZ");
-        dummy.scale.setScalar(scale);
-        dummy.updateMatrix();
-        var spheres = template.collisionSpheres.map(function (sphere) {
-          return {
-            center: new THREE.Vector3(sphere.center.x, sphere.center.y, sphere.center.z).applyMatrix4(dummy.matrix),
-            radius: sphere.radius * scale
-          };
-        });
-        var index = template.rocks.length;
-        var rock = {
-          key: key, cell: cell, index: index, template: template, position: dummy.position.clone(),
-          radius: placement.radius, hitRadius: template.geometry.boundingSphere.radius * scale, spheres: spheres, hits: 0
-        };
-        rocks.set(key, rock);
-        cell.rocks.add(rock);
-        template.rocks.push(rock);
-        template.mesh.userData.rockKeys[index] = key;
-        template.mesh.setMatrixAt(index, dummy.matrix);
-        template.mesh.count += 1;
-        dirtyMeshes.add(template.mesh);
+    // BUG-074: the tube's cross-section is set once, when the tube is built, from its axis and the world's up (the
+    // world's x when the axis is vertical) - not from the ship. It used to take the ship's up on every frame (0.14.6,
+    // "Cross-section basis follows ship roll"), so a roll or a turn of the nose carried every rock round the course
+    // with the ship. A tube rock now changes its world position only when the tube is rebuilt (the ship left it);
+    // scripts/tube-world-anchor-probe.mjs rolls and turns the ship in one tube and checks every rock stays put.
+    function updateTubeBasis() {
+      referenceUp.set(0, 1, 0);
+      referenceUp.addScaledVector(worldAxis, -referenceUp.dot(worldAxis));
+      if (referenceUp.lengthSq() < 1e-8) {
+        referenceUp.set(1, 0, 0);
+        referenceUp.addScaledVector(worldAxis, -referenceUp.dot(worldAxis));
       }
-      rebuildCount += 1;
+      referenceUp.normalize();
+
+      worldRight.crossVectors(referenceUp, worldAxis).normalize();
+      referenceUp.crossVectors(worldAxis, worldRight).normalize();
+
+      basisMatrix.makeBasis(worldRight, referenceUp, worldAxis);
+      groupQuaternion.setFromRotationMatrix(basisMatrix);
+      inverseGroupQuaternion.copy(groupQuaternion).invert();
+      rootGroup.position.copy(worldOrigin);
+      rootGroup.quaternion.copy(groupQuaternion);
+      rootGroup.updateMatrixWorld(true);
     }
 
-    function removeRock(rock) {
-      var template = rock.template;
-      var mesh = template.mesh;
-      var last = template.rocks.pop();
-      var oldIndex = --mesh.count;
-      if (last !== rock) {
-        mesh.getMatrixAt(oldIndex, swapMatrix);
-        mesh.setMatrixAt(rock.index, swapMatrix);
-        template.rocks[rock.index] = last;
-        mesh.userData.rockKeys[rock.index] = last.key;
-        last.index = rock.index;
-        dirtyMeshes.add(mesh);
+    function worldToTube(position, target) {
+      return target.copy(position).sub(worldOrigin).applyQuaternion(inverseGroupQuaternion);
+    }
+
+    function tubeToWorld(position, target) {
+      return target.copy(position).applyQuaternion(groupQuaternion).add(worldOrigin);
+    }
+
+    function removeSlot(slot) {
+      if (!slot || !slot.root) {
+        if (slot) {
+          slot.sectorIndex = null;
+          slot.seed = 0;
+          slot.status = "EMPTY";
+          slot.instances = [];
+          slot.transforms = [];
+          slot.matrices = [];
+          slot.collisionSpheres = [];
+          slot.template = null;
+        }
+        return;
       }
-      mesh.userData.rockKeys.pop();
-      rock.cell.rocks.delete(rock);
-      rocks.delete(rock.key);
-    }
-
-    function removeCell(key) {
-      var cell = cells.get(key);
-      cell.rocks.forEach(removeRock);
-      cells.delete(key);
-    }
-
-    function clearFlight() {
-      pendingBreaks.length = 0;
-      clearDebris();
-      previousShipWorld = null;
-      lastContactKey = "";
-      lastContactAt = 0;
-    }
-
-    function clearCells() {
-      // Every instance is discarded together on a sector change.
-      templates.forEach(function (template) {
-        template.rocks.length = 0;
-        template.mesh.userData.rockKeys.length = 0;
-        template.mesh.count = 0;
+      if (slot.root.parent) slot.root.parent.remove(slot.root);
+      slot.root.traverse(function (node) {
+        if (!node || !node.userData || node.userData.slotOwned !== true) return;
+        if (node.isInstancedMesh && typeof node.dispose === "function") node.dispose();
       });
-      dirtyMeshes.clear();
-      cells.clear();
-      rocks.clear();
-      pendingCells = 0;
+      slot.sectorIndex = null;
+      slot.seed = 0;
+      slot.status = "EMPTY";
+      slot.root = null;
+      slot.instances = [];
+      slot.transforms = [];
+      slot.matrices = [];
+      slot.collisionSpheres = [];
+      slot.template = null;
     }
 
-    function selectSector(frame) {
-      var id = String(frame.sectorId || HOME_SECTOR_ID);
-      if (id === sectorId) return false;
-      clearCells();
-      clearFlight();
-      sectorId = id;
-      sectorKind = kindFor(frame.sectorX, frame.sectorY);
-      sectorSeed = Core.hashSeed(id);
-      profile = kinds.KINDS[sectorKind].warpRocks;
-      return true;
+    function clearSlots() {
+      slots.forEach(function (slot) {
+        slot.generation += 1;
+        removeSlot(slot);
+      });
+      windowState = Core.createWindowState();
+      brokenRocks.clear();
+      pendingBreaks = [];
+      clearDebris();
     }
 
-    // IDEA-068: shots and hull impacts use the same world-space component spheres.
+    /* IDEA-068 (owner 07–08.12.2026): "их можно разбить лазером". The ship's shot (bcm:ship-shot, mini-sim.js
+       shipBolt) is a line from the eye along the aim. The first rock of the tube it crosses — by the rock's own
+       collision spheres, the ones the hull bumps into — takes the hit when the tracer gets there (170 m/s). A small
+       rock breaks at once, a bigger one takes two or three hits. A broken rock leaves its cell: it is not drawn and
+       nothing collides with it; its pieces fly apart and fade. Checked in scripts/rock-laser-probe.mjs. */
+    var SHOT_REACH = 260;
+    var SHOT_SPEED = 170;
+    var SHOT_SLACK = 1.0;
+
+    function rockHitsToBreak(slot, transform) {
+      var template = slot.template;
+      if (template && template.geometry && !template.geometry.boundingSphere) template.geometry.computeBoundingSphere();
+      var radius = template && template.geometry && template.geometry.boundingSphere
+        ? template.geometry.boundingSphere.radius * (Number(transform.scale) || 1) : 0;
+      return radius <= 3 ? 1 : radius <= 4.5 ? 2 : 3;
+    }
+
+    function findRock(rockKey) {
+      for (var s = 0; s < slots.length; s += 1) {
+        var slot = slots[s];
+        if (slot.status !== "READY") continue;
+        for (var i = 0; i < slot.transforms.length; i += 1) {
+          if (slot.transforms[i].rockKey === rockKey) return { slot: slot, index: i };
+        }
+      }
+      return null;
+    }
+
     function onShot(event) {
-      if (destroyed || !active || paused) return;
+      if (destroyed || !active) return;
       var d = event && event.detail;
       if (!d || !d.from || !d.dir) return;
-      shotFrom.set(d.from.x, d.from.y, d.from.z);
-      shotDir.set(d.dir.x, d.dir.y, d.dir.z).normalize();
+      worldToTube(shotFrom.set(d.from.x, d.from.y, d.from.z), shotFrom);
+      shotDir.set(d.dir.x, d.dir.y, d.dir.z).applyQuaternion(inverseGroupQuaternion).normalize();
       var best = null;
-      rocks.forEach(function (rock) {
-        var maxReach = SHOT_REACH + rock.radius + SHOT_SLACK;
-        if (rock.position.distanceToSquared(shotFrom) > maxReach * maxReach) return;
-        rock.spheres.forEach(function (sphere) {
-          shotRock.copy(sphere.center).sub(shotFrom);
-          var t = shotRock.dot(shotDir);
-          if (t < 0 || t > SHOT_REACH || (best && t >= best.t)) return;
-          var radius = sphere.radius + SHOT_SLACK;
-          if (shotRock.addScaledVector(shotDir, -t).lengthSq() > radius * radius) return;
-          best = { t: t, rockKey: rock.key };
+      slots.forEach(function (slot) {
+        if (slot.status !== "READY") return;
+        var spheres = slot.collisionSpheres || [];
+        slot.transforms.forEach(function (transform, index) {
+          var matrix = slot.matrices[index];
+          if (!matrix) return;
+          for (var k = 0; k < spheres.length; k += 1) {
+            shotRock.set(spheres[k].center.x, spheres[k].center.y, spheres[k].center.z).applyMatrix4(matrix).sub(shotFrom);
+            var t = shotRock.dot(shotDir);
+            if (t < 0 || t > SHOT_REACH || (best && t >= best.t)) continue;
+            var miss = shotRock.addScaledVector(shotDir, -t).length();
+            if (miss > spheres[k].radius * transform.scale + SHOT_SLACK) continue;
+            best = { t: t, rockKey: transform.rockKey };
+          }
         });
       });
       if (best) pendingBreaks.push({ rockKey: best.rockKey, wait: best.t / SHOT_SPEED });
@@ -380,25 +410,42 @@
         root.dispatchEvent(new root.CustomEvent("bcm:pilot-notice", { detail: { text: text, seconds: 2.5 } }));
       }
     }
+
     function strikeRock(rockKey) {
-      var rock = rocks.get(rockKey);
-      if (!rock) return;
-      var size = rock.hitRadius;
-      var need = size <= 3 ? 1 : size <= 4.5 ? 2 : 3;
-      rock.hits += 1;
-      if (rock.hits < need) {
-        burst(rock.position, size * 0.35, 3);
-        tell("ПОПАДАНИЕ ПО КАМНЮ · " + rock.hits + "/" + need);
+      var found = findRock(rockKey);
+      if (!found) return;
+      var slot = found.slot, transform = slot.transforms[found.index];
+      var need = rockHitsToBreak(slot, transform);
+      transform.hits = (transform.hits || 0) + 1;
+      var at = tubeToWorld(new THREE.Vector3(
+        transform.radius * Math.cos(transform.angle),
+        transform.radius * Math.sin(transform.angle),
+        slot.sectorIndex * sectorLength + transform.axial
+      ), new THREE.Vector3());
+      var size = slot.template && slot.template.geometry && slot.template.geometry.boundingSphere
+        ? slot.template.geometry.boundingSphere.radius * transform.scale : 2;
+      if (transform.hits < need) {
+        burst(at, size * 0.35, 3);
+        tell("ПОПАДАНИЕ ПО КАМНЮ · " + transform.hits + "/" + need);
         return;
       }
-      removeRock(rock);
-      brokenRocks.add(sectorId, rockKey);
-      burst(rock.position, size, 9);
+      slot.transforms.splice(found.index, 1);
+      slot.matrices.splice(found.index, 1);
+      var mesh = slot.instances[0];
+      if (mesh) {
+        mesh.count = slot.transforms.length;
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+      brokenRocks.add(rockKey);
+      brokenCount += 1;
+      burst(at, size, 9);
       tell("КАМЕНЬ РАЗБИТ");
     }
 
     function burst(at, size, pieces) {
       if (!scene) return;
+      if (!debrisGeometry) debrisGeometry = new THREE.IcosahedronGeometry(1, 0);
+      if (!debrisMaterial) debrisMaterial = new THREE.MeshStandardMaterial({ color: 0x6e655b, roughness: 1, metalness: 0, flatShading: true });
       for (var i = 0; i < pieces; i += 1) {
         var piece = new THREE.Mesh(debrisGeometry, debrisMaterial);
         piece.name = "warp-rock-debris";
@@ -447,46 +494,343 @@
       debris = [];
     }
 
-    function detectCollision(ship) {
-      var from = previousShipWorld || ship.position;
-      if (from.distanceToSquared(ship.position) > Core.CELL_SIZE ** 2) from = ship.position;
-      var best = null;
-      Core.nearbyCells(cells, ship.position).forEach(function (cell) {
-        cell.rocks.forEach(function (rock) {
-          var radius = shipRadius + rock.radius + 0.10;
-          if (!Core.sweepSphere(from, ship.position, rock.position, radius).hit) return;
-          rock.spheres.forEach(function (sphere, index) {
-            var combinedRadius = shipRadius + sphere.radius + 0.10;
-            var result = Core.sweepSphere(from, ship.position, sphere.center, combinedRadius);
-            if (!result.hit || (best && result.t >= best.result.t)) return;
-            best = {
-              key: rock.key + ":" + index, cell: cell.key, rockKey: rock.key, componentIndex: index,
-              center: sphere.center, radius: combinedRadius, result: result
-            };
-          });
-        });
+    /* BUG-057 reopened (owner 07.12.2026, live, first space): "случайно появляющиеся астероиды прям перед носом".
+       The tube is filled a cell at a time, and all of it at once when the ship flies out of the station or drifts
+       out of the tube: a rock was born whole in the middle of the view, 20 m ahead
+       (scripts/space-tube-birth-probe.mjs). A rock may come into view — flown to, turned to, over the far plane — but
+       it is not born inside it: a rock the camera already sees when its cell is built is left out of the cell (not
+       drawn, no collision). The rest of the cell, out of view, is built as before. */
+    function outOfViewAtBirth(transforms, sectorIndex, template) {
+      var cam = viewCamera;
+      if (!cam || !cam.projectionMatrix || !cam.matrixWorld || !template || !template.geometry) return transforms;
+      if (!template.geometry.boundingSphere) template.geometry.computeBoundingSphere();
+      var reach = template.geometry.boundingSphere ? template.geometry.boundingSphere.radius : 0;
+      cam.updateMatrixWorld(true);
+      rootGroup.updateMatrixWorld(true);
+      // The camera's own matrixWorldInverse is refreshed only by the renderer: a cell born between frames (a template
+      // load resolves, the ship was just moved) would be tested against last frame's view. Invert the fresh one.
+      viewMatrix.copy(cam.matrixWorld).invert().premultiply(cam.projectionMatrix);
+      viewFrustum.setFromProjectionMatrix(viewMatrix);
+      cam.getWorldPosition(eyeWorld);
+      var far = Number(cam.far) || Infinity;
+      return transforms.filter(function (t) {
+        birthPoint.set(t.radius * Math.cos(t.angle), t.radius * Math.sin(t.angle), sectorIndex * sectorLength + t.axial)
+          .applyMatrix4(rootGroup.matrixWorld);
+        birthSphere.set(birthPoint, reach * (Number(t.scale) || 1));
+        var seen = viewFrustum.intersectsSphere(birthSphere) && birthPoint.distanceTo(eyeWorld) - birthSphere.radius < far;
+        return !seen;
       });
+    }
+
+    function instantiateSlot(slot, change, generation) {
+      if (destroyed || slot.generation !== generation) return false;
+      var extents = templates.map(function (template) { return template.extent; });
+      var layout = Core.layoutForSector(runSeed, change.sectorIndex, {
+        sectorLength: sectorLength,
+        clusterCount: clusterCount,
+        shipRadius: shipRadius,
+        tubeRadius: tubeRadius,
+        templateExtents: extents
+      });
+      var template = templates[layout.templateIndex % templates.length];
+      if (!template) throw new Error("Asteroid cluster template is missing");
+      layout.transforms.forEach(function (t, index) { t.rockKey = change.sectorIndex + ":" + index; });
+      layout.transforms = outOfViewAtBirth(layout.transforms.filter(function (t) {
+        return !brokenRocks.has(t.rockKey);
+      }), change.sectorIndex, template);
+
+      var group = new THREE.Group();
+      group.name = "warp-sector-" + change.sectorIndex;
+      group.userData.slotOwned = true;
+      group.userData.slotId = slot.slotId;
+      group.userData.sectorIndex = change.sectorIndex;
+      group.userData.generation = generation;
+
+      var instances = new THREE.InstancedMesh(
+        template.geometry,
+        template.material,
+        layout.transforms.length
+      );
+      instances.name = "warp-sector-instances-" + change.sectorIndex;
+      instances.userData.slotOwned = true;
+      instances.userData.sharedTemplate = template.file;
+      instances.frustumCulled = false;
+      if (instances.instanceMatrix && typeof instances.instanceMatrix.setUsage === "function") {
+        instances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      }
+
+      group.add(instances);
+      var matrices = [];
+      layout.transforms.forEach(function (transform, index) {
+        dummy.position.set(
+          transform.radius * Math.cos(transform.angle),
+          transform.radius * Math.sin(transform.angle),
+          change.sectorIndex * sectorLength + transform.axial
+        );
+        dummy.rotation.set(
+          transform.rotationX,
+          transform.rotationY,
+          transform.rotationZ,
+          "XYZ"
+        );
+        dummy.scale.setScalar(transform.scale);
+        dummy.updateMatrix();
+        instances.setMatrixAt(index, dummy.matrix);
+        matrices.push(dummy.matrix.clone());
+      });
+
+      instances.count = layout.transforms.length;
+      instances.instanceMatrix.needsUpdate = true;
+      slot.root = group;
+      slot.instances = [instances];
+      slot.transforms = layout.transforms;
+      slot.matrices = matrices;
+      slot.collisionSpheres = template.collisionSpheres;
+      slot.template = template;
+      slot.sectorIndex = change.sectorIndex;
+      slot.seed = layout.seed;
+      slot.status = "READY";
+      rootGroup.add(group);
+      rebuildCount += 1;
+      return true;
+    }
+
+    function assignChanges(plan) {
+      if (!plan.changes.length) return Promise.resolve(plan);
+      var reservations = plan.changes.map(function (change) {
+        var slot = slots[change.slotIndex];
+        var generation = slot.generation + 1;
+        removeSlot(slot);
+        slot.generation = generation;
+        slot.sectorIndex = change.sectorIndex;
+        slot.seed = change.seed;
+        slot.status = "BUILDING";
+        return { change: change, slot: slot, generation: generation };
+      });
+
+      Core.commitWindowPlan(windowState, plan);
+      return ensureTemplates().then(function () {
+        if (destroyed || !active) return plan;
+        reservations.forEach(function (reservation) {
+          var slot = reservation.slot;
+          if (slot.generation !== reservation.generation ||
+              slot.sectorIndex !== reservation.change.sectorIndex ||
+              slot.status !== "BUILDING") return;
+          instantiateSlot(slot, reservation.change, reservation.generation);
+        });
+        return plan;
+      }).catch(function (error) {
+        reservations.forEach(function (reservation) {
+          if (reservation.slot.generation === reservation.generation &&
+              reservation.slot.status === "BUILDING") {
+            reservation.slot.status = "ERROR";
+          }
+        });
+        lastError = error && error.message ? error.message : String(error);
+        throw error;
+      });
+    }
+
+    // Distance of the ship from the rock tube axis (world units).
+    function lateralDistance(position, origin, axis) {
+      var dx = position.x - origin.x;
+      var dy = position.y - origin.y;
+      var dz = position.z - origin.z;
+      var t = dx * axis.x + dy * axis.y + dz * axis.z;
+      return Math.hypot(dx - axis.x * t, dy - axis.y * t, dz - axis.z * t);
+    }
+
+    /* Open space (BUG-004, owner's frame D-054 "камни везде в космосе"): the
+       rock tube runs along the ship's heading. In first space it stays anchored
+       at ONICSS, exactly as the owner confirmed it; anywhere else — the asteroid
+       landing after Warp, or after the ship flies out of the tube — it is
+       re-anchored on the ship. ONICSS is optional. */
+    function resetOdometer(frame, anchorOnShip) {
+      var ship = frame.ship;
+      var originMesh = frame.originMesh;
+      if (!ship || !ship.position) {
+        throw new Error("Warp sector field requires the ship position");
+      }
+
+      worldAxis.set(0, 0, -1);
+      if (ship.quaternion) worldAxis.applyQuaternion(ship.quaternion);
+      if (ship.velocity && typeof ship.velocity.lengthSq === "function" &&
+          ship.velocity.lengthSq() > 0.25) {
+        worldAxis.copy(ship.velocity).normalize();
+      } else {
+        worldAxis.normalize();
+      }
+
+      shipRadius = measureShipRadius(ship);
+      tubeRadius = clamp(
+        shipRadius * 10,
+        Core.DEFAULT_TUBE_RADIUS_MIN,
+        Core.DEFAULT_TUBE_RADIUS_MAX
+      );
+
+      var stationAnchor = !anchorOnShip && originMesh && typeof originMesh.getWorldPosition === "function";
+      if (stationAnchor) {
+        originMesh.getWorldPosition(worldOrigin);
+        if (lateralDistance(ship.position, worldOrigin, worldAxis) > tubeRadius) stationAnchor = false;
+      }
+      if (!stationAnchor) worldOrigin.copy(ship.position);
+
+      odometer = Core.createOdometer({
+        origin: { x: worldOrigin.x, y: worldOrigin.y, z: worldOrigin.z },
+        position: { x: ship.position.x, y: ship.position.y, z: ship.position.z },
+        axis: { x: worldAxis.x, y: worldAxis.y, z: worldAxis.z }
+      });
+      updateTubeBasis();
+      windowState = Core.createWindowState();
+      previousShipWorld = ship.position.clone();
+    }
+
+    function updateMatrices() {
+      slots.forEach(function (slot) {
+        if (slot.status !== "READY" || !slot.instances.length) return;
+        var mesh = slot.instances[0];
+        slot.transforms.forEach(function (transform, index) {
+          dummy.position.set(
+            transform.radius * Math.cos(transform.angle),
+            transform.radius * Math.sin(transform.angle),
+            slot.sectorIndex * sectorLength + transform.axial
+          );
+          dummy.rotation.set(
+            transform.rotationX,
+            transform.rotationY,
+            transform.rotationZ,
+            "XYZ"
+          );
+          dummy.scale.setScalar(transform.scale);
+          dummy.updateMatrix();
+          if (slot.matrices[index]) slot.matrices[index].copy(dummy.matrix);
+          mesh.setMatrixAt(index, dummy.matrix);
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+      });
+    }
+
+    function maxCollisionReach() {
+      // A rock's component centre may be offset from its parent cluster origin.
+      // Include the complete scaled cluster extent so a protruding component
+      // in the adjacent sector is still considered by the parent-slot broadphase.
+      var maxClusterExtent = 0;
+      templates.forEach(function (template) {
+        maxClusterExtent = Math.max(maxClusterExtent, template.extent * 1.28);
+      });
+      return shipRadius + maxClusterExtent + 0.15;
+    }
+
+    function detectCollision(ship, previousPosition) {
+      if (!ship || !ship.position || !ship.velocity || !previousPosition) return null;
+      worldToTube(previousPosition, previousLocal);
+      worldToTube(ship.position, currentLocal);
+
+      var movement = currentLocal.distanceTo(previousLocal);
+      if (movement > sectorLength * 2) previousLocal.copy(currentLocal);
+
+      var reach = maxCollisionReach();
+      var minSector = Math.floor((Math.min(previousLocal.z, currentLocal.z) - reach) / sectorLength);
+      var maxSector = Math.floor((Math.max(previousLocal.z, currentLocal.z) + reach) / sectorLength);
+      if (maxSector - minSector >= SLOT_COUNT) {
+        minSector = Math.floor(currentLocal.z / sectorLength) - 1;
+        maxSector = minSector + 2;
+        previousLocal.copy(currentLocal);
+      }
+
+      var best = null;
+      for (var sector = minSector; sector <= maxSector; sector += 1) {
+        var slot = slots[Core.slotIndexFor(sector)];
+        if (!slot || slot.sectorIndex !== sector || slot.status !== "READY") continue;
+        var spheres = slot.collisionSpheres || [];
+        var transforms = slot.transforms || [];
+        var matrices = slot.matrices || [];
+
+        for (var instanceIndex = 0; instanceIndex < matrices.length; instanceIndex += 1) {
+          var matrix = matrices[instanceIndex];
+          var transform = transforms[instanceIndex];
+          if (!matrix || !transform) continue;
+
+          for (var componentIndex = 0; componentIndex < spheres.length; componentIndex += 1) {
+            var sphere = spheres[componentIndex];
+            rockCenterLocal.set(
+              sphere.center.x,
+              sphere.center.y,
+              sphere.center.z
+            ).applyMatrix4(matrix);
+
+            var combinedRadius = shipRadius + sphere.radius * transform.scale + 0.10;
+            var depthGap = Core.axialDistanceToSegment(
+              rockCenterLocal.z,
+              previousLocal.z,
+              currentLocal.z
+            );
+            if (depthGap > combinedRadius) continue;
+
+            var result = Core.sweepSphere(
+              previousLocal,
+              currentLocal,
+              { x: rockCenterLocal.x, y: rockCenterLocal.y, z: rockCenterLocal.z },
+              combinedRadius
+            );
+            if (!result.hit) continue;
+            if (best && result.t >= best.result.t) continue;
+
+            best = {
+              key: sector + ":" + instanceIndex + ":" + componentIndex,
+              sectorIndex: sector,
+              slotId: slot.slotId,
+              instanceIndex: instanceIndex,
+              componentIndex: componentIndex,
+              center: { x: rockCenterLocal.x, y: rockCenterLocal.y, z: rockCenterLocal.z },
+              radius: combinedRadius,
+              result: result
+            };
+          }
+        }
+      }
+
       if (!best) return null;
 
-      var now = root.performance ? root.performance.now() : Date.now();
+      var now = root && root.performance && typeof root.performance.now === "function"
+        ? root.performance.now()
+        : Date.now();
       var sameContact = best.key === lastContactKey && now - lastContactAt < 260;
-      var normal = best.result.normal;
-      normalWorld.set(normal.x, normal.y, normal.z);
-      componentCenter.copy(best.center).addScaledVector(normalWorld, best.radius + 0.03);
-      ship.position.copy(componentCenter);
+
+      correctionLocal.copy(best.result.normal).multiplyScalar(best.radius + 0.03);
+      correctionLocal.add(rockCenterLocal.set(
+        best.center.x,
+        best.center.y,
+        best.center.z
+      ));
+
+      tubeToWorld(correctionLocal, correctedWorld);
+      ship.position.copy(correctedWorld);
+
+      normalWorld.set(
+        best.result.normal.x,
+        best.result.normal.y,
+        best.result.normal.z
+      ).applyQuaternion(groupQuaternion).normalize();
+
       var normalSpeed = ship.velocity.dot(normalWorld);
-      if (normalSpeed < 0) ship.velocity.addScaledVector(normalWorld, -(1 + 0.22) * normalSpeed);
+      if (normalSpeed < 0) {
+        ship.velocity.addScaledVector(normalWorld, -(1 + 0.22) * normalSpeed);
+      }
       ship.velocity.multiplyScalar(0.88);
 
-      best.force = 0;
       if (!sameContact) {
         lastContactKey = best.key;
         lastContactAt = now;
         collisionCount += 1;
         best.force = clamp(
-          Math.max(Math.abs(normalSpeed), ship.velocity.length() * 0.35) / Math.max(1, num(ship.maxSpeed, 18)),
-          0.24, 0.62
+          Math.max(Math.abs(normalSpeed), ship.velocity.length() * 0.35) /
+            Math.max(1, num(ship.maxSpeed, 18)),
+          0.24,
+          0.62
         );
+      } else {
+        best.force = 0;
       }
       return best;
     }
@@ -495,122 +839,205 @@
       if (destroyed) return null;
       var f = frame || {};
       var ship = f.ship;
-      if (!scene || !ship || !ship.position || !ship.velocity) return null;
-      var enteringFlight = !active && f.active;
-      if (active && !f.active) clearFlight();
-      active = !!f.active;
-      paused = !!f.paused;
-      if (!active && !f.prewarm) {
-        if (cells.size || pendingCells) clearCells();
-        rootGroup.visible = false;
+      if (f.paused) return null;
+
+      if (!f.active) {
+        if (active) {
+          active = false;
+          clearSlots();
+          odometer = null;
+          previousShipWorld = null;
+          lastContactKey = "";
+          lastContactAt = 0;
+        }
         return null;
       }
 
-      var newSector = selectSector(f);
-      if (active && (enteringFlight || newSector)) shipRadius = measureShipRadius(ship);
-      var far = Math.max(1, num(f.camera && f.camera.far, Core.DEFAULT_CAMERA_FAR));
-      visibleRadius.value = far;
-      if (f.camera && f.camera.getWorldPosition) f.camera.getWorldPosition(eyeWorld);
-      else eyeWorld.copy(ship.position);
-      var plan = Core.planCells(cells, eyeWorld, far);
-      plan.unload.forEach(removeCell);
-      if (profile.models.every(function (file) { return templates.has(file); })) {
-        plan.load.forEach(addCell);
-        pendingCells = 0;
-        lastError = "";
-      } else {
-        pendingCells = plan.load.length;
-        ensureTemplates(profile.models);
+      if (!scene || !ship || !ship.position || !ship.velocity) return null;
+      viewCamera = f.camera || viewCamera;
+      if (!active || !odometer) {
+        active = true;
+        runSeed = (Number(f.runSeed) >>> 0) || runSeed || 1;
+        resetOdometer(f);
       }
-      // The station's walls occlude the warm ONI grid, leaving it visible through the exit before departure.
-      rootGroup.visible = pendingCells === 0 && (active || (f.showPrewarmed === true && sectorId === HOME_SECTOR_ID));
 
-      var collision = null;
-      if (active && rootGroup.visible && !paused) {
-        updateShots(clamp(num(f.dt, 1 / 60), 0, 0.1));
-        collision = detectCollision(ship);
-        if (collision && collision.force > 0 && !noDamage && typeof f.onCollision === "function") {
+      // The ship left the rock tube (a Warp jump, a teleport or a long turn):
+      // rebuild the field around it instead of leaving it on the old axis.
+      if (lateralDistance(ship.position, odometer.origin, odometer.axis) > tubeRadius) {
+        clearSlots();
+        resetOdometer(f, true);
+      }
+
+      var previousForCollision = previousShipWorld
+        ? previousShipWorld.clone()
+        : ship.position.clone();
+
+      Core.advanceOdometer(odometer, {
+        dt: f.dt,
+        position: { x: ship.position.x, y: ship.position.y, z: ship.position.z },
+        velocity: { x: ship.velocity.x, y: ship.velocity.y, z: ship.velocity.z }
+      });
+
+      var plan = Core.planWindow(windowState, odometer.traveled, {
+        sectorLength: sectorLength,
+        hysteresisRatio: hysteresisRatio,
+        runSeed: runSeed
+      });
+      if (plan.changes.length) {
+        assignChanges(plan).catch(function (error) {
+          lastError = error && error.message ? error.message : String(error);
+        });
+      }
+
+      if (!rootGroup.parent) scene.add(rootGroup);
+      updateShots(Math.max(0, Math.min(0.1, num(f.dt, 1 / 60))));
+      updateMatrices();
+
+      var collision = detectCollision(ship, previousForCollision);
+      if (collision) {
+        Core.advanceOdometer(odometer, {
+          position: { x: ship.position.x, y: ship.position.y, z: ship.position.z },
+          velocity: { x: ship.velocity.x, y: ship.velocity.y, z: ship.velocity.z }
+        });
+        if (ship.visual && typeof ship.visual.position.copy === "function") {
+          ship.visual.position.copy(ship.position);
+          ship.visual.quaternion.copy(ship.quaternion);
+        }
+        if (collision.force > 0 && typeof f.onCollision === "function") {
           try { f.onCollision(collision); } catch (error) {}
         }
-        if (!previousShipWorld) previousShipWorld = new THREE.Vector3();
-        previousShipWorld.copy(ship.position);
-        frameCount += 1;
       }
 
-      dirtyMeshes.forEach(function (mesh) {
-        if (mesh.count === 0) return;
-        mesh.instanceMatrix.updateRange.offset = 0;
-        mesh.instanceMatrix.updateRange.count = mesh.count * 16;
-        mesh.instanceMatrix.needsUpdate = true;
-      });
-      dirtyMeshes.clear();
-      return active ? { collision: collision } : null;
+      previousShipWorld = ship.position.clone();
+      frameCount += 1;
+      return {
+        origin: odometer.origin,
+        drift: odometer.drift,
+        traveled: odometer.traveled,
+        sector: plan.currentSector,
+        anchorSector: plan.anchorSector,
+        residentSectors: plan.sectors.slice(),
+        residentSlotCount: SLOT_COUNT,
+        frameCount: frameCount,
+        rebuildCount: rebuildCount,
+        collisionCount: collisionCount,
+        collision: collision
+      };
     }
 
     function destroy() {
       if (destroyed) return;
       destroyed = true;
       active = false;
-      clearFlight();
-      clearCells();
-      brokenRocks.clear();
-      if (typeof root.removeEventListener === "function") root.removeEventListener("bcm:ship-shot", onShot);
+      clearSlots();
+      if (root && typeof root.removeEventListener === "function") root.removeEventListener("bcm:ship-shot", onShot);
       if (debrisGeometry) debrisGeometry.dispose();
       if (debrisMaterial) debrisMaterial.dispose();
+      debrisGeometry = null;
+      debrisMaterial = null;
       if (rootGroup.parent) rootGroup.parent.remove(rootGroup);
-      templates.forEach(disposeTemplate);
-      templates.clear();
+
+      var seenMaterials = new Set();
+      var seenTextures = new Set();
+      templates.forEach(function (template) {
+        if (template.geometry && typeof template.geometry.dispose === "function") {
+          template.geometry.dispose();
+        }
+        var materials = Array.isArray(template.material) ? template.material : [template.material];
+        materials.forEach(function (material) {
+          if (!material || seenMaterials.has(material)) return;
+          seenMaterials.add(material);
+          Object.keys(material).forEach(function (key) {
+            var texture = material[key];
+            if (texture && texture.isTexture &&
+                typeof texture.dispose === "function" && !seenTextures.has(texture)) {
+              seenTextures.add(texture);
+              texture.dispose();
+            }
+          });
+          if (typeof material.dispose === "function") material.dispose();
+        });
+      });
+
+      templates = [];
+      templatePromise = null;
+      odometer = null;
+      previousShipWorld = null;
     }
 
     function snapshot() {
       return {
         active: active,
-        ready: active && pendingCells === 0 && cells.size > 0,
-        sectorId: sectorId,
-        sectorKind: sectorKind,
-        cellSize: Core.CELL_SIZE,
-        loadedCells: cells.size,
-        pendingCells: pendingCells,
-        cells: Array.from(cells.values(), function (cell) {
-          return { key: cell.key, x: cell.x, y: cell.y, z: cell.z, instanceCount: cell.rocks.size };
+        odometer: odometer ? {
+          origin: { x: odometer.origin.x, y: odometer.origin.y, z: odometer.origin.z },
+          drift: { x: odometer.drift.x, y: odometer.drift.y, z: odometer.drift.z },
+          traveled: odometer.traveled,
+          axis: { x: odometer.axis.x, y: odometer.axis.y, z: odometer.axis.z }
+        } : null,
+        tubeRadius: tubeRadius,
+        shipRadius: shipRadius,
+        slots: slots.map(function (slot) {
+          return {
+            slotId: slot.slotId,
+            sectorIndex: slot.sectorIndex,
+            generation: slot.generation,
+            seed: slot.seed,
+            status: slot.status,
+            instanceCount: slot.transforms.length,
+            collisionSphereCount: slot.collisionSpheres.length
+          };
         }),
-        instanceCount: rocks.size,
-        instanceBudget: sectorKind === "asteroid-field" ? Core.ASTEROID_FIELD_BUDGET : Core.ROCK_BUDGET,
         frameCount: frameCount,
         rebuildCount: rebuildCount,
         collisionCount: collisionCount,
-        brokenCount: brokenRocks.size(sectorId),
+        brokenCount: brokenCount,
         lastError: lastError
       };
     }
 
-    if (typeof root.addEventListener === "function") root.addEventListener("bcm:ship-shot", onShot);
+    if (scene) scene.add(rootGroup);
+    if (root && typeof root.addEventListener === "function") root.addEventListener("bcm:ship-shot", onShot);
     return {
       tick: tick,
       destroy: destroy,
       snapshot: snapshot,
-      preloadSector: preloadSector,
-      getTemplates: function () { return Array.from(templates.values()); }
+      getSlotCount: function () { return slots.length; },
+      getTemplates: function () { return templates.slice(); }
     };
   }
 
-  root.BCMWarpSectorScene = { create: create };
-  root.BCMWarpSectorSceneManager = root.BCMWarpSectorSceneManager || null;
-  root.BCMWarpSectorSceneFrame = function (frame) {
-    if (!root.BCMWarpSectorSceneManager) {
-      if (!frame || (!frame.active && !frame.prewarm)) return null;
-      root.BCMWarpSectorSceneManager = create({
-        THREE: frame.THREE,
-        scene: frame.scene,
-        assetBase: frame.assetBase || (root.BCMMiniSimConfig && root.BCMMiniSimConfig.warpSectorAssetBase) || "",
-        gltfLoaderUrl: frame.gltfLoaderUrl || (root.BCMMiniSimConfig && root.BCMMiniSimConfig.gltfLoaderUrl) || ""
-      });
-    }
-    return root.BCMWarpSectorSceneManager.tick(frame);
+  var api = {
+    SLOT_COUNT: SLOT_COUNT,
+    SECTOR_LENGTH: DEFAULT_SECTOR_LENGTH,
+    ASSET_NAMES: ASSET_NAMES.slice(),
+    create: create,
+    selfTest: selfTest
   };
-  root.BCMWarpSectorSceneDestroy = function () {
-    if (!root.BCMWarpSectorSceneManager) return;
-    root.BCMWarpSectorSceneManager.destroy();
-    root.BCMWarpSectorSceneManager = null;
-  };
+
+  if (root) {
+    root.BCMWarpSectorScene = api;
+    root.BCMWarpSectorSceneManager = root.BCMWarpSectorSceneManager || null;
+    root.BCMWarpSectorSceneFrame = function (frame) {
+      if (!root.BCMWarpSectorSceneManager) {
+        if (!frame || !frame.active || frame.paused) return null;
+        root.BCMWarpSectorSceneManager = create({
+          THREE: frame.THREE,
+          scene: frame.scene,
+          assetBase: frame.assetBase ||
+            (root.BCMMiniSimConfig && root.BCMMiniSimConfig.warpSectorAssetBase) || "",
+          gltfLoaderUrl: frame.gltfLoaderUrl ||
+            (root.BCMMiniSimConfig && root.BCMMiniSimConfig.gltfLoaderUrl) || "",
+          runSeed: frame.runSeed
+        });
+      }
+      return root.BCMWarpSectorSceneManager.tick(frame);
+    };
+    root.BCMWarpSectorSceneDestroy = function () {
+      if (!root.BCMWarpSectorSceneManager) return;
+      root.BCMWarpSectorSceneManager.destroy();
+      root.BCMWarpSectorSceneManager = null;
+    };
+  }
+
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -1,6 +1,12 @@
-// BUG-004: check the real frame gate from mini-sim.js, and the Warp grid manager with
-// real Three.js and synthetic GLB geometry. Browser arrival and rendering are exercised
-// separately by scripts/space-tube-birth-probe.mjs and scripts/rock-field-return-probe.mjs.
+// BUG-004, owner's frame (D-054, 15.11.2026): "Камни везде в космосе".
+// The sector field is on in any exterior flight — first space and the asteroid
+// landing alike — and follows the ship instead of staying on an axis through
+// ONICSS. WORK LOCK #119.
+//
+// What this covers: the real frame gate expression from mini-sim.js and the real
+// warp-sector-scene manager on the real three.min.js (GLB loading is not
+// available in Node, so slots stay unloaded; odometer, anchoring and gating are
+// exercised). It does not fly the ship through the Warp arrival in a browser.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -21,7 +27,6 @@ async function gate() {
     "spaceSatellite",
     "simPlace",
     "openSector",
-    "rockSector = null",
     `return (${m[1]});`
   );
 }
@@ -48,210 +53,72 @@ test("gate: the field is on at the asteroid landing (z = +150) in exterior fligh
   );
 });
 
-
-async function sceneManager(noDamage = false) {
-  const events = new EventTarget();
-  const context = vm.createContext({
-    console, setTimeout, URLSearchParams, CustomEvent,
-    addEventListener: events.addEventListener.bind(events),
-    removeEventListener: events.removeEventListener.bind(events),
-    dispatchEvent: events.dispatchEvent.bind(events),
-    location: { search: noDamage ? "?bcm_qa_warp_nodamage=1" : "" }
-  });
+async function sceneManager() {
+  const context = vm.createContext({ console, Math, Number, Array, Object, JSON, Promise, Error, Set, Map, Float32Array, Uint16Array, Uint32Array, Int32Array, Uint8Array, Float64Array, setTimeout });
   context.window = context;
   context.self = context;
-  for (const file of ["three.min.js", "sector-kinds.js", "memory-guard.js", "warp-sector-core.js", "warp-sector-scene.js"]) {
-    vm.runInContext(await read("mini-sim/assets/js/" + file), context, { filename: file });
-  }
+  vm.runInContext(await read("mini-sim/assets/js/three.min.js"), context);
+  vm.runInContext(await read("mini-sim/assets/js/warp-sector-core.js"), context);
+  vm.runInContext(await read("mini-sim/assets/js/warp-sector-scene.js"), context);
   const THREE = context.THREE;
-  THREE.GLTFLoader = class {
-    load(url, success) {
-      const scene = new THREE.Group();
-      scene.add(new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial()));
-      queueMicrotask(() => success({ scene }));
-    }
-  };
   const scene = new THREE.Scene();
-  const manager = context.BCMWarpSectorScene.create({ THREE, scene });
-  const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.08, 400);
-  const ship = { position: new THREE.Vector3(0, 0, -120), velocity: new THREE.Vector3(), maxSpeed: 18 };
-  const frame = { active: true, dt: 1 / 60, ship, camera, sectorId: "-40,30", sectorX: -40, sectorY: 30 };
-  const group = scene.getObjectByName("bcm-warp-sector-window");
-  const tick = (extra = {}) => {
-    camera.position.copy(ship.position);
-    return manager.tick({ ...frame, ...extra });
+  const manager = context.BCMWarpSectorScene.create({ THREE, scene, runSeed: 7 });
+  const ship = {
+    position: new THREE.Vector3(0, 0, -120),
+    velocity: new THREE.Vector3(0, 0, -12),
+    quaternion: new THREE.Quaternion(),
+    maxSpeed: 18
   };
-  const settle = async (extra = {}) => {
-    tick(extra);
-    await new Promise((resolve) => setImmediate(resolve));
-    tick(extra);
+  const onicss = new THREE.Vector3(0, -2, -260);
+  const originMesh = { getWorldPosition: (t) => t.copy(onicss) };
+  const tick = (extra = {}) => manager.tick({ active: true, paused: false, dt: 1 / 60, ship, originMesh, runSeed: 7, ...extra });
+  const lateral = () => {
+    const o = manager.snapshot().odometer;
+    const d = { x: ship.position.x - o.origin.x, y: ship.position.y - o.origin.y, z: ship.position.z - o.origin.z };
+    const t = d.x * o.axis.x + d.y * o.axis.y + d.z * o.axis.z;
+    return Math.hypot(d.x - o.axis.x * t, d.y - o.axis.y * t, d.z - o.axis.z * t);
   };
-  const instances = () => {
-    const result = new Map();
-    const matrix = new THREE.Matrix4();
-    for (const mesh of group.children) for (let i = 0; i < mesh.count; i++) {
-      mesh.getMatrixAt(i, matrix);
-      result.set(mesh.userData.rockKeys[i], {
-        file: mesh.userData.sharedTemplate,
-        position: new THREE.Vector3().setFromMatrixPosition(matrix),
-        matrix: Array.from(matrix.elements),
-        radius: matrix.getMaxScaleOnAxis() * mesh.geometry.boundingSphere.radius
-      });
-    }
-    return result;
-  };
-  return { context, THREE, manager, ship, group, tick, settle, instances };
+  return { THREE, manager, ship, tick, lateral, onicss };
 }
 
-test("scene: first space warms in the station and shows the existing fixed template batches on exit", async (t) => {
-  const { THREE, manager, ship, group, tick, settle, instances } = await sceneManager();
-  t.after(() => manager.destroy());
-  await settle({ active: false, prewarm: true });
+test("scene: after the Warp jump to the asteroid the rock tube is around the ship, not on the ONICSS axis", async () => {
+  const { manager, ship, tick, lateral, THREE } = await sceneManager();
+  tick();
   const first = manager.snapshot();
-  assert.ok(!first.active && !first.ready && !group.visible);
-  assert.ok(first.loadedCells > 0 && first.pendingCells === 0);
-  const original = instances();
-  assert.equal(original.size, first.loadedCells);
-  assert.equal(manager.getTemplates().length, 9);
-  assert.equal(group.children.length, 9);
-  assert.ok(group.children.every((mesh) => mesh.isInstancedMesh && mesh.instanceMatrix.count >= mesh.count));
-  const geometry = group.children[0].geometry;
-  const versions = group.children.map((mesh) => mesh.instanceMatrix.version);
+  assert.equal(first.active, true);
+  assert.ok(lateral() < first.tubeRadius, "first space: ship outside its own tube");
 
-  assert.equal(tick({ active: false, prewarm: true, showPrewarmed: true }), null);
-  assert.ok(group.visible && !manager.snapshot().active);
-  tick();
-  assert.ok(manager.snapshot().ready && group.visible);
-  assert.equal(manager.snapshot().instanceCount, first.instanceCount);
-  assert.deepEqual(instances(), original);
-  tick();
-  assert.deepEqual(group.children.map((mesh) => mesh.instanceMatrix.version), versions,
-    "stationary ticks leave every instance matrix buffer alone");
-
-  ship.position.x += 2000;
-  tick();
-  const away = instances();
-  assert.ok(away.size > 100 && [...original.keys()].every((key) => !away.has(key)));
-  ship.position.x -= 2000;
-  tick();
-  assert.deepEqual(instances(), original);
-  assert.equal(group.children[0].geometry, geometry);
-
-  const material = group.children[0].material;
-  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader,
-    fragmentShader: THREE.ShaderLib.standard.fragmentShader };
-  material.onBeforeCompile(shader);
-  assert.equal(shader.uniforms.bcmWarpRockFar.value, 400);
-  assert.match(shader.fragmentShader, /bcmWarpRockFar\) discard/);
-
-  tick({ active: false });
-  assert.ok(!manager.snapshot().active && !group.visible);
-  assert.equal(manager.snapshot().loadedCells, 0);
-  assert.equal(manager.snapshot().instanceCount, 0);
-});
-
-test("scene: a Warp arrival uses the committed sector rather than the previous world seed", async (t) => {
-  const { manager, ship, settle, tick, instances } = await sceneManager();
-  t.after(() => manager.destroy());
-  await settle();
-  const first = instances();
-  const arrival = { sectorId: "-39,30", sectorX: -39, sectorY: 30 };
+  // Warp arrival: the game teleports the ship into the asteroid sector (deep-space-warp.js).
   ship.position.set(230, 0, 150);
-  tick(arrival);
-  const after = manager.snapshot();
-  assert.ok(after.ready);
-  assert.equal(after.sectorId, "-39,30");
-  assert.equal(after.sectorKind, "test-asteroid");
-  assert.ok(after.cells.some((cell) => cell.key === "1:0:0"));
-  assert.ok([...instances().keys()].every((key) => key.startsWith("-39,30:")));
-  ship.position.set(0, 0, -120);
-  tick();
-  assert.deepEqual(instances(), first);
-});
-
-test("scene: swept collision and laser use the same loaded rock, and broken rocks stay gone on return", async (t) => {
-  const { context, THREE, manager, group, ship, tick, settle, instances } = await sceneManager();
-  t.after(() => manager.destroy());
-  await settle();
-  const [key, target] = [...instances()].sort((a, b) =>
-    a[1].position.distanceToSquared(ship.position) - b[1].position.distanceToSquared(ship.position))[0];
-  const other = target.position.clone().add(new THREE.Vector3(24, 0, 0));
-  ship.position.copy(other);
-  tick();
-  ship.position.copy(target.position).add(new THREE.Vector3(-20, 0, 0));
-  ship.velocity.set(-12, 0, 0);
-  let impact;
-  const hit = tick({ onCollision: (contact) => { impact = contact; } }).collision;
-  assert.equal(hit.rockKey, key);
-  assert.equal(impact, hit);
-
-  ship.position.copy(other);
   ship.velocity.set(0, 0, 0);
+  ship.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
   tick();
-  const notices = [];
-  context.addEventListener("bcm:pilot-notice", (event) => notices.push(event.detail.text));
-  const need = target.radius <= 3 ? 1 : target.radius <= 4.5 ? 2 : 3;
-  for (let i = 0; i < need; i++) {
-    context.dispatchEvent(new CustomEvent("bcm:ship-shot", { detail: { from: other, dir: { x: -1, y: 0, z: 0 } } }));
-    for (let frame = 0; frame < 4; frame++) tick({ dt: 0.1 });
-  }
-  assert.equal(notices.length, need);
-  assert.equal(manager.snapshot().brokenCount, 1);
-  assert.ok(!instances().has(key));
-  assert.ok(group.children.every((mesh) => mesh.userData.rockKeys.length === mesh.count));
+  const after = manager.snapshot();
+  assert.ok(lateral() < after.tubeRadius,
+    `asteroid landing: ship is ${lateral().toFixed(1)} from the rock tube axis, tube radius ${after.tubeRadius} (BUG-004)`);
+  assert.equal(after.slots.length, 8, "eight sector slots after re-anchoring");
 
-  ship.position.x += 2000;
-  tick();
-  assert.ok(!manager.snapshot().cells.some((cell) => cell.key === key.split(":").slice(-4, -1).join(":")));
-  ship.position.copy(other);
-  tick();
-  assert.ok(manager.snapshot().cells.some((cell) => cell.key === key.split(":").slice(-4, -1).join(":")));
-  assert.ok(!instances().has(key));
-  assert.equal(manager.snapshot().brokenCount, 1);
-  ship.position.copy(target.position).add(new THREE.Vector3(-20, 0, 0));
-  assert.equal(tick().collision, null);
+  // Flying on along the new heading keeps the same anchor (no rebuild every frame).
+  const origin = JSON.stringify(after.odometer.origin);
+  ship.velocity.set(-12, 0, 0);
+  for (let i = 0; i < 30; i++) { ship.position.x -= 0.2; tick(); }
+  assert.equal(JSON.stringify(manager.snapshot().odometer.origin), origin, "anchor jumps while flying straight");
 });
 
-test("scene: Warp QA no-damage keeps the physical collision but suppresses impact feedback", async (t) => {
-  const { manager, ship, tick, settle, instances } = await sceneManager(true);
-  t.after(() => manager.destroy());
-  await settle();
-  const target = [...instances().values()][0].position;
-  ship.position.copy(target);
-  let called = false;
-  const result = tick({ onCollision: () => { called = true; } });
-  assert.ok(result.collision);
-  assert.ok(!called);
+test("scene: in first space the field stays exactly where the owner confirmed it (anchored at ONICSS)", async () => {
+  const { manager, tick, onicss } = await sceneManager();
+  tick();
+  const o = manager.snapshot().odometer.origin;
+  assert.deepEqual([o.x, o.y, o.z], [onicss.x, onicss.y, onicss.z]);
 });
 
-// Open sectors provide their own rocks. See scripts/space-rocks-shots-probe.mjs.
-test("gate: the rock grid is off in an open sector of its own kind", async () => {
+// Owner 01.12.2026: "при движении камеры вниз вверх некоторые (маленькие камни кучей) астероиды неестественно идут
+// вместе с камерой". An open sector (sector-space.js) has its own rocks: the tube, which rebuilds itself around the
+// ship, is off there in exterior flight and at the asteroid place alike. Browser proof: scripts/space-rocks-shots-probe.mjs.
+test("gate: the rock tube is off in an open sector of its own kind", async () => {
   const active = await gate();
   const ship = { position: { z: -140 } };
   assert.equal(!!active(true, true, ship, getSpaceZone, station, null, false), true, "first space lost its field");
-  assert.equal(!!active(true, true, ship, getSpaceZone, station, null, true), false, "the Warp grid runs in an open sector in exterior flight");
-  assert.equal(!!active(true, false, ship, getSpaceZone, station, { id: "asteroid" }, true), false, "the Warp grid runs in an open sector at the asteroid place");
-});
-
-test("the new asteroid field activates the dense grid on arrival, including from inside ONI CSS", async (t) => {
-  const active = await gate();
-  const { context, manager, settle, ship, group } = await sceneManager();
-  t.after(() => manager.destroy());
-  let sector;
-  for (let x = -50; x <= 50 && !sector; x++) for (let y = -50; y <= 50 && !sector; y++) {
-    if (context.BCMSectorKinds.kindAt(x, y) === "asteroid-field") sector = { sectorId: x + "," + y, sectorX: x, sectorY: y };
-  }
-  assert.ok(sector);
-  const exterior = active(true, false, ship, getSpaceZone, station, null, false, { exterior: true });
-  assert.equal(exterior, true);
-  await settle({ ...sector, active: exterior });
-  const snapshot = manager.snapshot();
-  assert.ok(snapshot.ready);
-  assert.equal(snapshot.sectorKind, "asteroid-field");
-  assert.equal(group.children.length, 23);
-  assert.equal(snapshot.instanceCount, 9 * snapshot.loadedCells);
-  assert.ok(snapshot.instanceCount <= 2125);
-  const warp = await read("mini-sim/assets/js/deep-space-warp.js");
-  assert.match(warp, /state\.warpGridExterior = planetId === "open-asteroid-field"/);
-  assert.match(warp, /runtime && !state\.warpGridExterior \? space\.build\(runtime, info\)/);
+  assert.equal(!!active(true, true, ship, getSpaceZone, station, null, true), false, "the tube runs in an open sector in exterior flight");
+  assert.equal(!!active(true, false, ship, getSpaceZone, station, { id: "asteroid" }, true), false, "the tube runs in an open sector at the asteroid place");
 });

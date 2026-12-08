@@ -1,6 +1,11 @@
 #!/usr/bin/env node
-// BUG-074: roll and turn the ship in place after exiting ONI CSS. Every common rock ID
-// must keep its world position within 1 mm.
+// BUG-074 (review by Dr Fable 08.12.2026): a rock of the Warp tube must stand still in the world. Its world position may
+// change only when the tube is rebuilt (the ship left it), never from the stick: rolling or turning the nose in place
+// is the pilot's view moving, not the field. warp-sector-scene.js updateTubeBasis used to rebuild the tube's cross-
+// section from the ship's up on every frame, so a roll carried every rock of the tube round the course with the ship.
+// The probe flies out of the station as a player does, notes the world position of every tube rock (key "cell:index"),
+// then (1) holds E (roll) as a player does, (2) turns the nose in place (yaw and pitch, through the API, the ship kept
+// where it is), and checks that every rock still in the field stands where it stood, within 1 mm, in the same tube.
 //   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/tube-world-anchor-probe.mjs node scripts/minisim-standalone-qa.mjs
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -29,35 +34,40 @@ try {
   await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && window.BCMiniSimAPI?.getRuntime?.()?.camera, null, { timeout: 40000 });
   await page.waitForTimeout(1200);
   // Out of the station through its rear exit, as scripts/rock-laser-probe.mjs does: set at the far end of Room 2 (a
-  // test shortcut past Room 1), the ship leaves by itself; crossing z = -84.5 turns exterior flight on.
+  // test shortcut past Room 1), the ship leaves by itself; crossing z = -84.5 turns exterior flight on, and the tube.
   await page.evaluate(() => window.BCMiniSimAPI.teleport({ x: 0, y: 0, z: -78 }));
   await page.waitForTimeout(500);
   await page.keyboard.down("KeyW");
   await page.waitForFunction(() => { const p = window.BCMiniSimAPI.getRuntime()?.ship?.position; return p && p.z < -100; }, null, { timeout: 120000, polling: 200 }).catch(() => {});
   await page.keyboard.up("KeyW");
-  await page.waitForFunction(() => window.BCMWarpSectorSceneManager?.snapshot?.()?.ready === true, null, { timeout: 60000, polling: 200 });
-  // Hold the ship still so the resident grid stays centred at the same point.
+  await page.waitForFunction(() => (window.BCMWarpSectorSceneManager?.snapshot?.()?.slots || []).filter((s) => s.status === "READY").length >= 6, null, { timeout: 60000, polling: 200 }).catch(() => {});
+  // Hold the ship still: the rocks are compared in one tube, and a drifting ship could leave it.
   await page.evaluate(() => { const s = window.BCMiniSimAPI.getRuntime().ship; if (s.velocity) s.velocity.set(0, 0, 0); });
   await page.waitForTimeout(800);
 
+  // World position of every rock of the tube, by its key "cell:index", and the tube's origin (a new origin is a
+  // rebuilt tube: a new place, where the rocks may differ).
   const field = () => page.evaluate(() => {
     const T = window.THREE, rt = window.BCMiniSimAPI.getRuntime();
-    const root = rt.scene.getObjectByName("bcm-warp-sector-window");
+    let tube = null;
+    rt.scene.traverse((o) => { if (o.name === "bcm-warp-sector-window") tube = o; });
     const snap = window.BCMWarpSectorSceneManager.snapshot();
+    const o = snap && snap.odometer && snap.odometer.origin;
     const rocks = {};
-    if (root) {
-      root.updateMatrixWorld(true);
+    if (tube) {
+      tube.updateMatrixWorld(true);
       const m = new T.Matrix4(), p = new T.Vector3();
-      for (const inst of root.children) {
-        if (!inst.isInstancedMesh) continue;
+      for (const g of tube.children) {
+        const inst = g.children.find((c) => c.isInstancedMesh);
+        if (!inst) continue;
         for (let i = 0; i < inst.count; i += 1) {
           inst.getMatrixAt(i, m); m.premultiply(inst.matrixWorld); p.setFromMatrixPosition(m);
-          rocks[inst.userData.rockKeys[i]] = [p.x, p.y, p.z];
+          rocks[g.userData.sectorIndex + ":" + i] = [p.x, p.y, p.z];
         }
       }
     }
     const s = rt.ship, up = new T.Vector3(0, 1, 0).applyQuaternion(s.quaternion);
-    return { sectorId: snap.sectorId, rocks, ship: [s.position.x, s.position.y, s.position.z], up: [up.x, up.y, up.z] };
+    return { origin: o ? [o.x, o.y, o.z] : null, rocks, ship: [s.position.x, s.position.y, s.position.z], up: [up.x, up.y, up.z] };
   });
   // Rocks present in both pictures, and the largest move among them.
   const compare = (a, b) => {
@@ -69,10 +79,11 @@ try {
     }
     return { common: keys.length, worst: Math.round(worst * 1000) / 1000, worstKey };
   };
+  const sameOrigin = (a, b) => !!(a.origin && b.origin) && Math.hypot(a.origin[0] - b.origin[0], a.origin[1] - b.origin[1], a.origin[2] - b.origin[2]) < 1e-6;
   const upTurn = (a, b) => Math.round(Math.acos(Math.max(-1, Math.min(1, a.up[0] * b.up[0] + a.up[1] * b.up[1] + a.up[2] * b.up[2]))) * 180 / Math.PI);
 
   const start = await field();
-  check("the grid has rocks round the ship after flying out", Object.keys(start.rocks).length >= 10, { rocks: Object.keys(start.rocks).length, ship: start.ship.map(Math.round) });
+  check("the tube has rocks round the ship after flying out", Object.keys(start.rocks).length >= 10, { rocks: Object.keys(start.rocks).length, ship: start.ship.map(Math.round) });
   await page.screenshot({ path: resolve(out, "1-start.png") });
 
   // (1) Roll, as a player does: hold E until the ship's up has turned by 40° or more.
@@ -87,10 +98,10 @@ try {
   await page.waitForTimeout(600);
   const rolled = await field();
   const rollMove = compare(start, rolled);
-  report.roll = { upTurn: upTurn(start, rolled), sameSector: start.sectorId === rolled.sectorId, ...rollMove };
-  check("the roll turned the ship (its up by 40° or more) and kept it in the same sector", report.roll.upTurn >= 40 && report.roll.sameSector && rollMove.common >= 10, report.roll);
+  report.roll = { upTurn: upTurn(start, rolled), sameTube: sameOrigin(start, rolled), ...rollMove };
+  check("the roll turned the ship (its up by 40° or more) and kept it in the same tube", report.roll.upTurn >= 40 && report.roll.sameTube && rollMove.common >= 10, report.roll);
   await page.screenshot({ path: resolve(out, "2-rolled.png") });
-  check("rolling the ship leaves every resident rock where it stood in the world", rollMove.worst <= TOLERANCE, report.roll);
+  check("rolling the ship leaves every rock of the tube where it stood in the world", rollMove.worst <= TOLERANCE, report.roll);
 
   // (2) The nose turned in place: yaw 50° and pitch 35° (a pilot looking round), the ship kept where it is.
   await page.evaluate(() => {
@@ -104,10 +115,10 @@ try {
   await page.waitForTimeout(600);
   const turned = await field();
   const turnMove = compare(start, turned);
-  report.turn = { upTurn: upTurn(start, turned), sameSector: start.sectorId === turned.sectorId, ...turnMove };
-  check("the turn kept the ship in the same sector", report.turn.sameSector && turnMove.common >= 10, report.turn);
+  report.turn = { upTurn: upTurn(start, turned), sameTube: sameOrigin(start, turned), ...turnMove };
+  check("the turn kept the ship in the same tube", report.turn.sameTube && turnMove.common >= 10, report.turn);
   await page.screenshot({ path: resolve(out, "3-turned.png") });
-  check("turning the nose leaves every resident rock where it stood in the world", turnMove.worst <= TOLERANCE, report.turn);
+  check("turning the nose leaves every rock of the tube where it stood in the world", turnMove.worst <= TOLERANCE, report.turn);
 
   check("no page errors", report.errors.length === 0, report.errors);
   report.status = "PASS";

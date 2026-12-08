@@ -13,13 +13,10 @@
  *   BCMMemoryGuard.keep(30, 4)           how many of 30 to keep, at least 4
  *   BCMMemoryGuard.lru({ dispose })      a cache whose oldest unused entries can be let go: evict(n, inUse)
  *   BCMMemoryGuard.sectorsToDrop(here, keys)   cached sectors more than 3 away: let them go
- *   BCMMemoryGuard.create({ performance, navigator })   the same over given readings
- *   BCMMemoryGuard.warpBrokenRocks()     recently destroyed rock keys, capped per Warp sector
+ *   BCMMemoryGuard.create({ performance, navigator })   the same over given readings (tests)
  */
 (function (root) {
   "use strict";
-
-  var WARP_BROKEN_ROCK_LIMIT = 5000;
 
   function create(env) {
     var e = env || {};
@@ -52,61 +49,32 @@
   function lru(opts) {
     var o = opts || {};
     var map = new Map();
+    var clock = 0;
     return {
       has: function (key) { return map.has(key); },
       get: function (key) {
-        if (!map.has(key)) return undefined;
-        var value = map.get(key);
-        map.delete(key);
-        map.set(key, value);
-        return value;
+        var hit = map.get(key);
+        if (!hit) return undefined;
+        hit.used = ++clock;
+        return hit.value;
       },
-      set: function (key, value) {
-        map.delete(key);
-        map.set(key, value);
-        return value;
-      },
+      set: function (key, value) { map.set(key, { value: value, used: ++clock }); return value; },
       size: function () { return map.size; },
       /** Let up to n of the least recently used entries go, skipping those inUse(key) says are shown. */
       evict: function (n, inUse) {
+        var list = [];
+        map.forEach(function (entry, key) { list.push([key, entry]); });
+        list.sort(function (a, b) { return a[1].used - b[1].used; });
         var gone = [];
-        // Map iteration visits entries in recency order because get/set move a key to the end.
-        // Callbacks may touch the cache. Keep the original order for that eviction.
-        var entries = inUse || o.dispose ? Array.from(map) : map;
-        for (var entry of entries) {
-          if (gone.length >= n) break;
-          var key = entry[0];
+        for (var i = 0; i < list.length && gone.length < n; i++) {
+          var key = list[i][0];
           if (inUse && inUse(key)) continue;
           map.delete(key);
-          if (o.dispose) o.dispose(key, entry[1]);
+          if (o.dispose) o.dispose(key, list[i][1].value);
           gone.push(key);
         }
         return gone;
       }
-    };
-  }
-
-  function warpBrokenRocks() {
-    var sectors = new Map();
-    return {
-      has: function (sectorId, key) {
-        var cache = sectors.get(sectorId);
-        return !!cache && cache.get(key) === true;
-      },
-      add: function (sectorId, key) {
-        var cache = sectors.get(sectorId);
-        if (!cache) {
-          cache = lru();
-          sectors.set(sectorId, cache);
-        }
-        cache.set(key, true);
-        if (cache.size() > WARP_BROKEN_ROCK_LIMIT) cache.evict(1);
-      },
-      size: function (sectorId) {
-        var cache = sectors.get(sectorId);
-        return cache ? cache.size() : 0;
-      },
-      clear: function () { sectors.clear(); }
     };
   }
 
@@ -129,10 +97,7 @@
     performance: typeof performance !== "undefined" ? performance : null,
     navigator: typeof navigator !== "undefined" ? navigator : null
   });
-  var api = {
-    create: create, lru: lru, sectorsToDrop: sectorsToDrop, pressure: page.pressure, keep: page.keep, reading: page.reading,
-    warpBrokenRocks: warpBrokenRocks, WARP_BROKEN_ROCK_LIMIT: WARP_BROKEN_ROCK_LIMIT
-  };
+  var api = { create: create, lru: lru, sectorsToDrop: sectorsToDrop, pressure: page.pressure, keep: page.keep, reading: page.reading };
   root.BCMMemoryGuard = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

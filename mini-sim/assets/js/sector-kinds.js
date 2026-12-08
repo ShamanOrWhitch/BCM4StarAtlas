@@ -42,9 +42,7 @@
 
   /*
    * The kinds. palette: sky top/bottom, nebula tint, light, stars, fog (near, far, in metres; 0 = none).
-   * rocks: [set, count range, size range in metres, tint] for the open-sector scene.
-   * warpRocks: count per 180 m cell, radius range in metres and model paths for the Warp scene.
-   * layout: how the open-sector rocks are laid out.
+   * rocks: [set, count range, size range in metres, tint]. layout: how the rocks are laid out.
    * features: extra things of the kind (ship wrecks, crystals, Tufa guardians, one giant).
    */
   var KINDS = {
@@ -52,67 +50,50 @@
       title: "Тестовый астероид", note: "Учебный астероид с лабиринтом и Ring — только рядом со стартом.",
       maze: true,
       palette: { sky: ["#0b1220", "#05070c"], nebula: "#3a4656", light: "#a9b8c8", stars: "#d6e2ee", fog: [0, 0] },
-      rocks: [], layout: "maze", features: {},
-      warpRocks: { count: 1, size: [2, 8], models: ROCKS.clusters.concat(ROCKS.variety[4], ROCKS.strange[1], ROCKS.strange2[0]) }
+      rocks: [], layout: "maze", features: {}
     },
     ice: {
       title: "Ледяное поле", note: "Светлые глыбы льда, иней на камне, холодный свет.",
       palette: { sky: ["#13243a", "#04080f"], nebula: "#2c5a86", light: "#d8ecff", stars: "#eaf4ff", fog: [0, 0] },
-      rocks: [["variety", [70, 120], [4, 26], "#d4e8ff"]], layout: "cloud", features: {},
-      warpRocks: { count: 2, size: [3, 10], models: ROCKS.variety }
+      rocks: [["variety", [70, 120], [4, 26], "#d4e8ff"]], layout: "cloud", features: {}
     },
     dust: {
       title: "Пылевой пояс", note: "Плоский пояс бурых камней, пыльная полоса через всё небо.",
       palette: { sky: ["#241a12", "#08060a"], nebula: "#6a4a2c", light: "#ffd9a8", stars: "#f2e2cc", fog: [300, 2200] },
-      rocks: [["clusters", [40, 70], [10, 36], "#a8865e"], ["variety", [60, 110], [2, 10], "#8c7258"]], layout: "belt", features: {},
-      warpRocks: { count: 3, size: [2, 8], models: ROCKS.clusters.concat(ROCKS.variety) }
+      rocks: [["clusters", [40, 70], [10, 36], "#a8865e"], ["variety", [60, 110], [2, 10], "#8c7258"]], layout: "belt", features: {}
     },
     nebula: {
       title: "Туманность", note: "Цветной газ, видно на пару сотен метров. Камни выходят из тумана.",
       palette: { sky: ["#3a1450", "#0a0612"], nebula: "#c04ad8", light: "#f0b8ff", stars: "#ffd8ff", fog: [40, 380] },
-      rocks: [["strange", [14, 26], [8, 30], "#b090c0"]], layout: "cloud", features: {},
-      warpRocks: { count: 1, size: [4, 12], models: ROCKS.strange }
+      rocks: [["strange", [14, 26], [8, 30], "#b090c0"]], layout: "cloud", features: {}
     },
     crystal: {
       title: "Кристаллический сад", note: "Изогнутые скалы, из них растут светящиеся кристаллы.",
       palette: { sky: ["#10202a", "#04060a"], nebula: "#2a8a8a", light: "#bff6ff", stars: "#d8ffff", fog: [0, 0] },
-      rocks: [["strange", [18, 30], [12, 40], "#6c7480"]], layout: "cloud", features: { crystals: [24, 40] },
-      warpRocks: { count: 2, size: [5, 13], models: ROCKS.strange.concat(ROCKS.strange2) }
+      rocks: [["strange", [18, 30], [12, 40], "#6c7480"]], layout: "cloud", features: { crystals: [24, 40] }
     },
     graveyard: {
       title: "Кладбище кораблей", note: "Обломки кораблей висят среди камней: здесь когда-то был бой.",
       palette: { sky: ["#1a1c20", "#050506"], nebula: "#4a4c52", light: "#d0d4da", stars: "#c8ccd2", fog: [400, 2600] },
-      rocks: [["variety", [20, 40], [3, 18], "#6a6660"]], layout: "cloud", features: { wrecks: [14, 26] },
-      warpRocks: { count: 1, size: [2, 7], models: ROCKS.variety }
+      rocks: [["variety", [20, 40], [3, 18], "#6a6660"]], layout: "cloud", features: { wrecks: [14, 26] }
     },
     tufa: {
       title: "Риф Tufa", note: "Минерально-органические скалы-рифы — логово пиратов: среди камней прячутся их корабли Tufa (владелец 08.12.2026: «Tufa это корабли пиратов»).",
       palette: { sky: ["#0f2018", "#040806"], nebula: "#3f7a52", light: "#c8f0c0", stars: "#dcf6d4", fog: [500, 3200] },
       rocks: [["strange2", [26, 44], [14, 60], "#7c9a6c"], ["giants", [1, 3], [90, 160], "#6a8a5c"]], layout: "reef",
-      features: { guardians: [3, 7] },
-      warpRocks: { count: 3, size: [6, 18], models: ROCKS.strange2 }
+      features: { guardians: [3, 7] }
     },
     void: {
       title: "Пустота", note: "Почти ничего. Одна гора-астероид размером с город.",
       palette: { sky: ["#030306", "#000000"], nebula: "#14141c", light: "#9aa0b4", stars: "#8890a8", fog: [0, 0] },
       rocks: [["variety", [3, 8], [2, 8], "#5a5a62"]], layout: "single",
-      features: { giant: { set: "giants", size: [500, 900] } },
-      warpRocks: { count: 1, size: [1, 4], models: ROCKS.variety.slice(-3) }
+      features: { giant: { set: "giants", size: [500, 900] } }
     },
     derelict: {
       title: "Мёртвая станция", note: "Огромный мёртвый корпус и обломки вокруг. Внутрь — позже (IDEA-035).",
       palette: { sky: ["#181420", "#040306"], nebula: "#5a3a6a", light: "#e0c8ff", stars: "#d8ccf0", fog: [900, 6000] },
       rocks: [["clusters", [10, 20], [10, 30], "#6a6270"]], layout: "cloud",
-      features: { hulk: { model: "rainbow-phi", length: 1500 }, wrecks: [6, 12] },
-      warpRocks: { count: 2, size: [3, 10], models: ROCKS.clusters.concat(ROCKS.strange2) }
-    },
-    "asteroid-field": {
-      title: "Астероидное поле", note: "Густое поле камней разных размеров и форм.",
-      palette: { sky: ["#24212a", "#08070d"], nebula: "#655164", light: "#d8c4bb", stars: "#e8d9d6", fog: [450, 2000] },
-      rocks: [["clusters", [65, 100], [6, 22], "#9a8274"], ["variety", [80, 120], [2, 14], "#817480"],
-        ["strange", [16, 25], [10, 26], "#918096"], ["strange2", [16, 25], [10, 26], "#94877e"]],
-      layout: "cloud", features: {},
-      warpRocks: { count: 9, size: [2, 13], models: ROCKS.clusters.concat(ROCKS.variety, ROCKS.strange, ROCKS.strange2) }
+      features: { hulk: { model: "rainbow-phi", length: 1500 }, wrecks: [6, 12] }
     }
   };
 
@@ -174,12 +155,9 @@
   function kindAt(x, y) {
     if (Math.max(Math.abs(x - START.x), Math.abs(y - START.y)) <= TEST_RADIUS) return "test-asteroid";
     var weights = blend(centreness(x, y));
-    var rx = Math.floor((x + 1000) / 3), ry = Math.floor((y + 1000) / 3);
-    var region = seeded(hash(rx, ry, 7));
+    var region = seeded(hash(Math.floor((x + 1000) / 3), Math.floor((y + 1000) / 3), 7));
     var own = seeded(hash(x, y, 11));
-    var kind = own() < 0.25 ? pickWeighted(weights, own()) : pickWeighted(weights, region());
-    // Some dust regions are dense fields with the same distribution of neighbouring kinds.
-    return kind === "dust" && seeded(hash(rx, ry, 31))() < 0.22 ? "asteroid-field" : kind;
+    return own() < 0.25 ? pickWeighted(weights, own()) : pickWeighted(weights, region());
   }
 
   function at(x, y) {

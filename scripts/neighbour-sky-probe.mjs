@@ -28,9 +28,7 @@ await page.addInitScript(() => {
     keep(n) {
       const rt = window.BCMiniSimAPI.getRuntime();
       if (n === rt.ship || n.isLight || n.isPoints) return true;
-      // The Warp rock grid (bcm-warp-sector-window) is the flight's own: since #248 it is warmed at ONI CSS before
-      // departure and then draws each sector's own rocks, so it is not part of the home.
-      return /^(flight-hull|deep-space-starfield|sector-|bcm-procedural-asteroid-maze|warp-|bcm-warp-sector-window|space-satellite|onicss-companion-sphere)/.test(n.name || "");
+      return /^(flight-hull|deep-space-starfield|sector-|bcm-procedural-asteroid-maze|warp-|space-satellite|onicss-companion-sphere)/.test(n.name || "");
     },
     drawn(n) {
       for (let p = n; p; p = p.parent) if (!p.visible) return false;
