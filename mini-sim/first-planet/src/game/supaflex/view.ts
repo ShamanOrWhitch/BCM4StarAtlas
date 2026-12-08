@@ -7,7 +7,21 @@
  * улучшаем"): the same look, a camera that follows the ball, only the cells near it drawn; won rooms dim, gates glow.
  */
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { libraryUrl } from "../mesh-url";
 import { doorsOpen, roomRect, FUSE, type Board } from "./core";
+
+/** Mob models made by tools/supaflex/generate-mobs.mjs (Dr Arena, 08.12.2026) into mesh/library/supaflex/. */
+const MOB_KINDS = ["b", "d", "s", "k", "r", "w"] as const;
+/** Walking legs of a model and their gait phase (0 / 1): a tripod for the bug, diagonal pairs for the кусач. */
+const MOB_LEGS: Record<string, Array<[string, number]>> = {
+  b: [["leg_FL", 0], ["leg_FM", 1], ["leg_FR", 0], ["leg_BL", 1], ["leg_BM", 0], ["leg_BR", 1]],
+  k: [["leg_FL", 0], ["leg_FR", 1], ["leg_BL", 1], ["leg_BR", 0]],
+};
+/** The top of a board tile: a model's floor (y = 0) stands here. */
+const MOB_FLOOR = 0.07;
+/** Models are made at ~0.65 of a cell; a quarter larger they read from the board camera beside the rocks (0.86). */
+const MOB_SCALE = 1.25;
 
 const SIDE_TONE = [
   { plate: 0x0d2a18, board: 0x1f7a3a, trace: "#7cf0a0" },
@@ -257,7 +271,50 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     dirt: m(new THREE.MeshStandardMaterial({ color: 0x6a4a2a, roughness: 0.95 })),
     worm: m(new THREE.MeshStandardMaterial({ color: 0xd8a070, roughness: 0.6, emissive: 0x3a1a08, emissiveIntensity: 0.4 })),
   };
+  // The mobs' models (Y up, front +Z, floor y = 0, about 0.65 of a cell). Until a model is in — or if it fails to
+  // load — its mob keeps the simple shape below, so the board never waits for the network.
+  const mobModels: Partial<Record<string, THREE.Object3D>> = {};
+  let disposed = false;
+  const modelLoader = new GLTFLoader();
+  for (const kind of MOB_KINDS) {
+    modelLoader.loadAsync(libraryUrl(`supaflex/supaflex_mob_${kind}.glb`)).then((gltf) => {
+      if (disposed) return;
+      gltf.scene.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        geos.push(mesh.geometry);
+        (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((x) => mats.push(x));
+      });
+      mobModels[kind] = gltf.scene;
+      // Mobs already on the board change into the model where they stand.
+      builtFor?.mobs.forEach((mb, i) => {
+        const old = mobMeshes[i];
+        if (mb.kind !== kind || !old) return;
+        const grp = mobMesh(kind);
+        grp.userData.at = old.userData.at;
+        root.remove(old);
+        root.add(grp);
+        mobMeshes[i] = grp;
+      });
+    }).catch(() => { /* the simple shape stays */ });
+  }
+  /** A model's copy turned to the board: its up (+Y) to the board's +Z, its front (+Z) to +Y (dir 0 = up the board). */
+  function modelMob(model: THREE.Object3D) {
+    const grp = new THREE.Group();
+    const body = model.clone(true);
+    body.rotation.set(Math.PI / 2, 0, Math.PI, "ZYX");
+    body.scale.setScalar(MOB_SCALE);
+    grp.add(body);
+    const parts: Record<string, THREE.Object3D> = {};
+    body.traverse((o) => { if (o.name) parts[o.name] = o; });
+    const lens = parts.single_cyan_lens as THREE.Mesh | undefined;
+    if (lens) lens.userData.calm = lens.material;
+    grp.userData.parts = parts;
+    return grp;
+  }
   function mobMesh(kind: string) {
+    const model = mobModels[kind];
+    if (model) return modelMob(model);
     const grp = new THREE.Group();
     if (kind === "b") {
       const sh = new THREE.Mesh(GEO.shell, MOB_MAT.shell); sh.rotation.x = Math.PI / 2; grp.add(sh);
@@ -382,6 +439,41 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       case "f": mesh.geometry = GEO.disk; mesh.material = MAT.disk; mesh.position.z = 0.12 + Math.sin(now * 0.004 + mesh.userData.x) * 0.04; break;
       case "D": mesh.geometry = GEO.door; mesh.material = MAT.door; mesh.position.z = 0.35; mesh.visible = !doorsOpen(b, s, mesh.userData.x, mesh.userData.y); break;
       default: mesh.visible = false;
+    }
+  }
+
+  /** A model mob's life by its named parts: legs step while it glides, rotors spin, the шар-бот rolls, the червь surfaces. */
+  function animateModel(mb: Board["mobs"][number], grp: THREE.Group, parts: Record<string, THREE.Object3D>, i: number, now: number, glideK: number) {
+    const hunting = mb.mode === "hunt";
+    grp.position.z = MOB_FLOOR;
+    const legs = MOB_LEGS[mb.kind];
+    if (legs) {
+      const gait = glideK < 1 ? 0.5 : 0.08, pace = hunting ? 0.05 : 0.03;
+      for (const [name, phase] of legs) { const leg = parts[name]; if (leg) leg.rotation.y = Math.sin(now * pace + phase * Math.PI + i) * gait; }
+    }
+    if (mb.kind === "d") {
+      grp.position.z = MOB_FLOOR + 0.2 + Math.sin(now * 0.006 + i) * 0.05;
+      if (parts.rotor_L) parts.rotor_L.rotation.y = now * 0.03;
+      if (parts.rotor_R) parts.rotor_R.rotation.y = -now * 0.03;
+    } else if (mb.kind === "s") {
+      const w = 1 + Math.sin(now * 0.008 + i) * 0.08;
+      grp.scale.set(w, w, 2 - w);
+    } else if (mb.kind === "k") {
+      // Hunting: the lens burns red and the legs scuttle.
+      const lens = parts.single_cyan_lens as THREE.Mesh | undefined;
+      if (lens) lens.material = hunting ? MOB_MAT.hunt : (lens.userData.calm as THREE.Material);
+    } else if (mb.kind === "r") {
+      // Rolling: the shell turns under its band; checking: its eye blinks.
+      const roll = mb.mode === "roll" ? now * 0.02 : 0;
+      for (const name of ["segmented_steel_sphere", "front_panel_seam", "side_panel_meridian"]) if (parts[name]) parts[name].rotation.x = roll;
+      const eye = mb.mode !== "check" || Math.floor(now / 180) % 2 === 0;
+      if (parts.single_front_eye) parts.single_front_eye.visible = eye;
+    } else if (mb.kind === "w") {
+      grp.visible = grp.visible && (mb.mode === "warn" || mb.mode === "up");
+      if (parts.mound) parts.mound.visible = mb.mode === "warn" || mb.mode === "up";
+      if (parts.body) parts.body.visible = mb.mode === "up";
+      if (mb.mode === "up") grp.position.z = MOB_FLOOR + Math.sin(now * 0.01 + i) * 0.03 - 0.03;
+      grp.rotation.z += Math.sin(now * 0.005 + i) * 0.25;
     }
   }
 
@@ -510,6 +602,8 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       grp.visible = mb.alive && mb.side === s;
       grp.position.set(toX(b, mx), toY(b, my), mb.kind === "d" ? 0.5 + Math.sin(now * 0.006 + i) * 0.05 : 0.3);
       grp.rotation.z = [0, -Math.PI / 2, Math.PI, Math.PI / 2][mb.dir] ?? 0;
+      const parts = grp.userData.parts as Record<string, THREE.Object3D> | undefined;
+      if (parts) { animateModel(mb, grp, parts, i, now, k); return; }
       if (mb.kind === "s") { const w = 1 + Math.sin(now * 0.008 + i) * 0.08; grp.scale.set(w, 2 - w, 1); }
       if (mb.kind === "d") grp.children.forEach((c, ci) => { if (ci === 1 || ci === 2) c.rotation.y = now * 0.03; });
       if (mb.kind === "k") {
@@ -541,6 +635,7 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   }
 
   function dispose() {
+    disposed = true;
     geos.forEach((x) => x.dispose());
     mats.forEach((x) => { const mm = x as THREE.MeshStandardMaterial; if (mm.map) mm.map.dispose(); x.dispose(); });
   }
