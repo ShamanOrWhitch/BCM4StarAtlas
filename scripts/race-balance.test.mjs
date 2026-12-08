@@ -56,3 +56,33 @@ test("standing still for 20 s in a level 1 derby the player is hurt, not wrecked
   const you = race.cars[0];
   assert.ok(!you.wrecked && you.hull > 25, `20 s of waiting left the player at hull ${you.hull.toFixed(0)}${you.wrecked ? " (wrecked)" : ""}`);
 });
+
+// BUG-068: one measured complete lap of the real generated course, with the same steering controller for each hull.
+const { sampleAt, forwardDelta } = await import(new URL("mini-sim/first-planet/src/game/track.ts", ROOT).href);
+function cruiseLap(hull, engine) {
+  globalThis.localStorage.clear();
+  const race = sim.createRace(11, "first", 1, "laps");
+  race.go = 0;
+  for (const k of ["boxes", "traps", "mobs", "slicks", "blocks", "ramps"]) race[k] = [];
+  const car = race.cars[0]; car.hull = hull; car.engine = engine;
+  let traveled = 0;
+  for (let i = 0; i < 60 * 90; i++) {
+    const ahead = sampleAt(race.track, car.s + Math.max(10, car.speed * .37));
+    let error = Math.atan2(-(ahead.x-car.x), -(ahead.z-car.z)) - car.yaw;
+    error = Math.atan2(Math.sin(error), Math.cos(error));
+    const before = car.s;
+    race.step(1/60, {...IDLE, throttle: 1, steer: Math.max(-1, Math.min(1, error/.32))}, true);
+    const delta = forwardDelta(before, car.s, race.track.length);
+    assert.ok(Math.abs(delta) < 3, "controller respawned rather than driving the lap");
+    traveled += delta;
+    if (traveled >= race.track.length) return traveled / race.time;
+  }
+  assert.fail("ship did not drive a full lap in 90 seconds");
+}
+test("BUG-068 road race is fast and half-worn ships retain useful cruise speed", () => {
+  const fresh = cruiseLap(100,100), hull = cruiseLap(50,100), worn = cruiseLap(50,50);
+  console.log("BUG-068 mean lap speeds m/s:", {fresh,hull,worn});
+  assert.ok(fresh > 45, `new ship averaged ${fresh.toFixed(2)} m/s, need >45`);
+  assert.ok(hull >= .85 * fresh, `half hull averaged ${hull.toFixed(2)}, need >=85% of ${fresh.toFixed(2)}`);
+  assert.ok(worn >= .75 * fresh, `half hull and engine averaged ${worn.toFixed(2)}, need >=75% of ${fresh.toFixed(2)}`);
+});

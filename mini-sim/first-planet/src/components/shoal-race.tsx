@@ -4,7 +4,7 @@ import { activeKeys, bindKeyboard, readDrive, setForced, tiltEnabled, toggleTilt
 import { bindGamepad } from "@/game/gamepad";
 import { createRace, type Hud, type ItemKind, type Race } from "@/game/sim";
 import { KIND_NAMES, MAX_RACE_LEVEL, RACE_KINDS, loadRaceKind, loadRaceLevel, raceModeFor, recordRaceWin, saveRaceKind, type RaceKind } from "@/game/race-modes";
-import { createWorld, paintMap, type Phase } from "@/game/world";
+import { createWorld, paintMap, type Phase, type FleetStatus } from "@/game/world";
 import { TouchPad, useTouchDevice } from "./touch-pad";
 
 const ITEM_CARD: { id: ItemKind; name: string; use: string; mark: string }[] = [
@@ -84,6 +84,8 @@ export function ShoalRace({
   const raceRef = useRef<Race | null>(null);
   const [phase, setPhase] = useState<Phase>("gate");
   const [hud, setHud] = useState<Hud>(EMPTY);
+  const fleetRef = useRef(false);
+  const [fleet, setFleet] = useState<FleetStatus>({ready:false, models:0, fallback:0, visibleShips:0, visibleFallback:0, loaded:0, total:0});
   const [muted, setMuted] = useState(false);
   const [tilt, setTilt] = useState(false);
   // Touch controls are shown by the device, not by a CSS class (owner 23.11.2026).
@@ -100,6 +102,8 @@ export function ShoalRace({
     const race = createRace(raceSeed, planet, undefined, kind);
     raceRef.current = race;
     const world = createWorld(canvas);
+    fleetRef.current = false;
+    setFleet(world.fleetStatus());
     const unbindKeys = bindKeyboard(window);
     const unbindPad = bindGamepad(window, "race");
     const unbind = () => { unbindKeys(); unbindPad(); };
@@ -111,6 +115,7 @@ export function ShoalRace({
       setKeys: (codes: string[]) => setForced(codes),
       // QA (derby, 29.11.2026): the race itself, to stage a ram in Planet Lab.
       race,
+      getFleet: () => ({ ...world.fleetStatus(), time: race.time, go: race.go, phase: phaseRef.current }),
       setSteer: (v: number) => {
         setForced(v > 0 ? ["KeyW", "KeyA"] : v < 0 ? ["KeyW", "KeyD"] : ["KeyW"]);
       },
@@ -132,7 +137,7 @@ export function ShoalRace({
       elapsed += dt;
       acc += dt;
       if (acc > 0.2) acc = 0.2;
-      const live = phaseRef.current === "race";
+      const live = phaseRef.current === "race" && fleetRef.current;
       while (acc >= step) {
         race.step(step, readDrive(), live);
         acc -= step;
@@ -151,6 +156,9 @@ export function ShoalRace({
       } else rHeld = false;
 
       world.update(race, phaseRef.current, viewRef.current, dt, elapsed);
+      const nextFleet = world.fleetStatus();
+      if (nextFleet.ready !== fleetRef.current || !nextFleet.ready && now - hudAt > 100) setFleet(nextFleet);
+      fleetRef.current = nextFleet.ready;
       const map = mapRef.current;
       if (map && phaseRef.current !== "gate") paintMap(map, race);
 
@@ -224,6 +232,7 @@ export function ShoalRace({
   }
 
   function start() {
+    if (!fleetRef.current) return;
     onStartAudio?.();
     const race = raceRef.current;
     if (!race) return;
@@ -274,10 +283,15 @@ export function ShoalRace({
           <button
             type="button"
             onClick={start}
-            className="mt-4 h-12 w-full rounded-xl bg-primary font-medium text-bg"
+            disabled={!fleet.ready}
+            data-race-start
+            className="mt-4 h-12 w-full rounded-xl bg-primary font-medium text-bg disabled:opacity-50"
           >
             Start
           </button>
+          {!fleet.ready ? <p role="status" data-race-fleet="loading" className="mt-2 text-sm text-muted">Загрузка кораблей… {fleet.loaded}/{fleet.total || "…"}</p>
+            : fleet.fallback > 0 ? <p role="status" data-race-fleet="fallback" className="mt-2 text-sm text-muted">Модели недоступны · запасные машины ({fleet.fallback})</p>
+            : <p data-race-fleet="ready" className="mt-2 text-xs text-muted">Корабли готовы · {fleet.models}</p>}
           {onLeave ? (
             <button
               type="button"
@@ -677,6 +691,7 @@ declare global {
     __controlsTest?: {
       getYaw: () => number;
       getSpeed: () => number;
+      getFleet?: () => FleetStatus & { time: number; go: number; phase: Phase };
       setKeys?: (codes: string[]) => void;
       setSteer?: (v: number) => void;
     };

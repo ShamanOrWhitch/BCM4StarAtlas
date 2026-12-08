@@ -16,6 +16,7 @@ on:
       - "scripts/rock-laser-probe.mjs"
       - "scripts/gamepad-fire-probe.mjs"
       - "scripts/bboy-room-probe.mjs"
+      - "scripts/first-planet-race-load-probe.mjs"
       - "scripts/tube-world-anchor-probe.mjs"
       - "mini-sim/assets/js/planet-ids.js"
       - "scripts/hold-repair-probe.mjs"
@@ -314,6 +315,10 @@ jobs:
           npm install
           npx playwright install --with-deps chromium
         working-directory: tools/minisim-qa
+      - name: Run race fleet loading gate (BUG-068)
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/first-planet-race-load-probe.mjs
       - name: Run isolated dance room (IDEA-075)
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
         env:

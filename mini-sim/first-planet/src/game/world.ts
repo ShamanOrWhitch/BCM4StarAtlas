@@ -69,7 +69,10 @@ type Kart = {
 /** A piece torn off a ship: it flies, tumbles, falls and stays on the road. */
 type Piece = { mesh: THREE.Mesh; vel: THREE.Vector3; spin: THREE.Vector3; resting: boolean };
 
+export type FleetStatus = { ready: boolean; models: number; fallback: number; visibleShips: number; visibleFallback: number; loaded: number; total: number };
+
 export type World = {
+  fleetStatus: () => FleetStatus;
   update: (race: Race, phase: Phase, view: number, dt: number, elapsed: number) => void;
   resize: () => void;
   dispose: () => void;
@@ -502,7 +505,11 @@ export function createWorld(canvas: HTMLCanvasElement): World {
 
   const karts: Kart[] = [];
   const vehicleTemplates: Array<{ running: THREE.Object3D; rest: THREE.Object3D | null; wreck: THREE.Object3D | null }> = [];
-  let fleetReady = false;
+  let fleetSettled = false, fleetAssigned = false, disposed = false;
+  let fleetOrder: number[] = [];
+  // No placeholder cars are added to the scene while assets load. A bounded wait
+  // also makes total GLB failure an explicit playable fallback, not an infinite gate.
+  const fleetDeadline = setTimeout(() => { fleetSettled = true; }, 45000);
   const vehicleLoader = new GLTFLoader();
   void (async () => {
     const shape = async (file: string, nose: string, length: number) => {
@@ -514,6 +521,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       return mesh;
     };
     for (const form of RACE_SHIP_FORMS) {
+      if (fleetSettled || disposed) break;
       try {
         const running = await shape(form.running, form.nose, form.length);
         // A missing rest model is not a reason to lose the ship.
@@ -522,14 +530,18 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           : null;
         // The derby leaves the ship's own wreck on the road (owner 29.11.2026); a missing one is no reason to lose it.
         const wreck = form.wreckFile ? await shape(form.wreckFile, form.nose, form.length).catch(() => null) : null;
-        vehicleTemplates.push({ running, rest, wreck });
+        if (!disposed && !fleetSettled) vehicleTemplates.push({ running, rest, wreck });
+        else for (const model of [running, rest, wreck]) model?.traverse(o => {
+          const mesh = o as THREE.Mesh;
+          if (mesh.isMesh) { mesh.geometry.dispose(); for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) mat.dispose(); }
+        });
       } catch (err) {
         console.warn("BCM race ship skipped", form.running, err);
       }
     }
-    fleetReady = vehicleTemplates.length > 0;
+    clearTimeout(fleetDeadline);
+    fleetSettled = true;
   })();
-  let fleetAssigned = false;
   // Owner 29.11.2026: "корабли-то должны ломаться". Each hit dents the ship where it landed; as the hull runs low
   // (below 70, 45, 20) a piece tears off there and stays on the road.
   const pieces: Piece[] = [];
@@ -1045,7 +1057,16 @@ export function createWorld(canvas: HTMLCanvasElement): World {
 
   return {
     resize,
+    fleetStatus() {
+      const models = karts.filter(k => !!k.running).length;
+      return { ready: fleetAssigned, models, fallback: karts.length - models,
+        visibleShips: karts.filter(k => k.group.visible && !!k.running).length,
+        visibleFallback: karts.filter(k => k.group.visible && !k.running).length,
+        loaded: vehicleTemplates.length, total: RACE_SHIP_FORMS.length };
+    },
     dispose() {
+      disposed = true;
+      clearTimeout(fleetDeadline);
       observer.disconnect();
       renderer.dispose();
     },
@@ -1055,30 +1076,25 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       ensureTrack(race.track);
       showMap(race.map);
       ensureGates(race);
-      while (karts.length < race.cars.length) {
-        const kart = makeKart(race.cars[karts.length].color);
-        scene.add(kart.group);
-        karts.push(kart);
-      }
-      if (fleetReady && !fleetAssigned && karts.length === race.cars.length) {
-        fleetAssigned = true;
-        const random = createSeededRandom(race.seed || 1, "race-ships");
-        const order = seededShuffle(
-          vehicleTemplates.map((_, index) => index),
-          random,
-        );
-        for (let i = 0; i < karts.length; i++) {
-          const next = makeModelKart(order[i % order.length], race.cars[i].color);
-          if (!next) continue;
-          next.group.position.copy(karts[i].group.position);
-          next.group.rotation.copy(karts[i].group.rotation);
-          scene.add(next.group);
-          scene.remove(karts[i].group);
-          karts[i] = next;
+      // BUG-068: only construct visible karts after the fleet has settled.
+      // The real loading gate is exercised by scripts/first-planet-race-load-probe.mjs.
+      if (fleetSettled) {
+        if (!fleetAssigned) {
+          const random = createSeededRandom(race.seed || 1, "race-ships");
+          fleetOrder = seededShuffle(vehicleTemplates.map((_, index) => index), random);
         }
+        while (karts.length < race.cars.length) {
+          const i = karts.length, car = race.cars[i];
+          const kart = fleetOrder.length ? makeModelKart(fleetOrder[i % fleetOrder.length], car.color) : null;
+          const next = kart ?? makeKart(car.color);
+          scene.add(next.group);
+          karts.push(next);
+        }
+        fleetAssigned = karts.length === race.cars.length;
       }
       race.cars.forEach((car, i) => {
         const kart = karts[i];
+        if (!kart) return;
         kart.group.position.set(car.x, gy(car.x, car.z) + (car.y || 0), car.z);
         kart.group.rotation.y = car.yaw;
         const spin = car.speed * dt * 3.2;

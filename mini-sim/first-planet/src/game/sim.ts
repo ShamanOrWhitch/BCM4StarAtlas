@@ -809,14 +809,17 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
     car.speed *= Math.exp(-1.5 * dt);
   }
   if (!car.finished && !(race.pitting && car.you)) {
-    const drive = 0.2 + 0.8 * (car.engine / 100);
-    car.speed += (input.throttle * 26 * drive - input.brake * 48) * dt;
+    // BUG-068: faster road races; derby retains its calibrated ramming physics.
+    // Verified by the complete-lap controller in scripts/race-balance.test.mjs.
+    const derby = race.mode.kind === "derby";
+    const drive = derby ? 0.2 + 0.8 * (car.engine / 100) : 0.55 + 0.45 * (car.engine / 100);
+    car.speed += (input.throttle * (derby ? 26 : 34) * drive - input.brake * 48) * dt;
     const coast = input.throttle < 0.05 && input.brake < 0.05;
     car.speed *= Math.exp(-(coast ? 0.42 : 0.18) * dt);
     const cap =
-      (car.boost > 0 ? 56 : 40) *
-      (0.42 + 0.58 * (car.hull / 100)) *
-      (0.5 + 0.5 * (car.engine / 100));
+      (derby ? (car.boost > 0 ? 56 : 40) : (car.boost > 0 ? 72 : 56)) *
+      (derby ? 0.42 + 0.58 * (car.hull / 100) : 0.78 + 0.22 * (car.hull / 100)) *
+      (derby ? 0.5 + 0.5 * (car.engine / 100) : 0.75 + 0.25 * (car.engine / 100));
     car.speed = Math.min(cap, Math.max(-12, car.speed));
     if (car.engine < 40) {
       car.engineTick += dt;
@@ -838,7 +841,7 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
 
   const sp = Math.abs(car.speed);
   const speedFactor =
-    Math.min(1, Math.max(0.22, sp / 15)) * (1 - Math.min(0.4, Math.max(0, (sp - 34) / 50)));
+    Math.min(1, Math.max(0.22, sp / 15)) * (1 - Math.min(race.mode.kind === "derby" ? 0.4 : 0.25, Math.max(0, (sp - 34) / 50)));
   const reverse = car.speed >= 0 ? 1 : -1;
   const handbrake = !!(input.handbrake && sp > 8 && Math.abs(input.steer) > 0.12 && !car.finished);
   const wantDrift = !handbrake && input.drift && sp > 9 && Math.abs(input.steer) > 0.15 && !car.finished;
