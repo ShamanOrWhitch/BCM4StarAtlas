@@ -1,0 +1,62 @@
+// BUG-071: actual damage core and flight contact callback, no WebGL dependency.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const root = new URL("../mini-sim/assets/js/", import.meta.url);
+const read = p => readFileSync(new URL(p, root), "utf8");
+function core(store=new Map()) {
+  const window={localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)}};
+  return new Function("window",read("ship-damage-core.js")+";return window.BCMShipDamage;")(window);
+}
+test("the upper breach is reachable from the dry floor and only its plate is repaired",()=>{
+  const D=core(); D.setShip({id:"s",size:"small"}); D.cargo().toolkits=100;
+  D.hit({z:-1,power:40,side:"high"});
+  const old=D.hp(), target=D.partAt(-4.1,-1.43);
+  assert.equal(target?.id,"nose-high","dry-floor repair selected the wrong part");
+  const p=D.part(target.id);
+  assert.ok(p.breach>0);
+  let progress=0;
+  for(let i=0;i<240;i++){ const result=D.repair(target.id,.05); progress=Math.max(progress,result.progress); }
+  assert.equal(p.breach,0,"holding repair did not close the upper breach");
+  assert.ok(D.hp()>old && progress>0,"repair did not restore flight HP");
+  assert.ok(D.ship().parts.filter(q=>q.kind==="plate"&&q.id!==p.id).every(q=>q.condition===100&&q.breach===0),"unhit plates changed");
+});
+test("partial welding spends available kits instead of locking the patched plate",()=>{
+  const D=core(); D.setShip({id:"m",size:"medium"}); D.cargo().toolkits=3;
+  D.hit({z:-1,power:40,side:"high"});
+  for(let i=0;i<240;i++)D.repair("nose-high",.05);
+  assert.ok(D.part("nose-high").condition>30,"patch trapped repair at 30 with kits still available");
+  assert.equal(D.cargo().toolkits,0);
+  assert.ok(D.part("nose-high").condition<=30+3*600/320+0.02,"weld exceeded paid HP");
+});
+test("flight hits are saved immediately; malformed null fields do not create six breaches",()=>{
+  const store=new Map(),D=core(store);
+  D.hit({z:-1,power:40,side:"low"});
+  assert.ok(core(store).part("nose-low").breach>0,"flight hit vanished on reload");
+  const key=[...store.keys()][0], saved=JSON.parse(store.get(key));
+  saved.parts.forEach(p=>{p.condition=null}); saved.rooms.forEach(p=>{p.air=null});
+  store.set(key,JSON.stringify(saved));
+  const recovered=core(store);
+  assert.equal(recovered.ship().parts.filter(p=>p.breach>0).length,0,"invalid null conditions created phantom breaches");
+  assert.ok(recovered.ship().rooms.every(r=>r.air===1));
+});
+test("the actual tube collision callback damages the struck plate",()=>{
+  const D=core(),src=read("mini-sim.js");
+  const start=src.indexOf("  function applyTubeCollisionDamage(");
+  const helper=start<0?"":src.slice(start,src.indexOf("  // Posts in the hold",start));
+  const callback=src.split("onCollision: (contact) => {")[1].split("}")[0];
+  const vector={x:0,y:1,z:1,clone(){return {...this}},sub(){return this},applyQuaternion(){return this},negate(){this.x*=-1;this.y*=-1;this.z*=-1;return this},lengthSq(){return 2},normalize(){return this},set(x,y,z){Object.assign(this,{x,y,z});return this}};
+  const ship={position:vector,quaternion:{clone:()=>({invert:()=>({})})}};
+  new Function("window","ship","positionBeforeSectorCollision","triggerCollisionImpact","contact",helper+"\n"+callback)({BCMShipDamage:D},ship,{},()=>{},{force:.62});
+  assert.equal(D.ship().parts.filter(p=>p.breach>0).length,1,"flight tube contact did not create one real breach");
+  assert.ok(D.part("nose-low").breach>0);
+  assert.ok(D.hp()<D.maxHp());
+});
+test("pointer conversion uses the live orthographic camera, not the old bounds",()=>{
+  const src=read("hull-dive.js");
+  const code=src.match(/const pointerWorld = \(event\) => \{[\s\S]*?\n      \};/)[0];
+  const camera={left:-10,right:10,top:5,bottom:-7};
+  const canvas={getBoundingClientRect:()=>({left:100,top:50,width:400,height:240})};
+  const point=new Function("camera","canvas",code+"\nreturn pointerWorld({clientX:300,clientY:170});")(camera,canvas);
+  assert.deepEqual(point,{x:0,y:-1},"pointer maps to the wrong world position");
+});

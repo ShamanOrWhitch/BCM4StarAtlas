@@ -26,6 +26,9 @@ const state = () => page.evaluate(() => {
   return {
     hull: Math.round(D.effects().hull),
     maxHp: D.maxHp(),
+    hp: D.hp(),
+    plates: D.ship().parts.filter(p=>p.kind==="plate").map(p=>({id:p.id,condition:p.condition,breach:p.breach})),
+    progress: (()=>{const p=document.querySelector("[data-hull-repair-progress]");return p && !p.hidden ? {part:p.dataset.part,value:p.value} : null;})(),
     toolkits: D.cargo().toolkits,
     noseLow: { condition: Math.round(p("nose-low").condition), breach: +p("nose-low").breach.toFixed(2) },
     gun: Math.round(p("gun").condition),
@@ -60,10 +63,11 @@ try {
   await page.keyboard.press("x");
   await page.waitForTimeout(400);
   await page.keyboard.down("f");
-  let closedAt = 0, weldedAt = 0;
+  let closedAt = 0, weldedAt = 0, sawProgress = false;
   for (let i = 1; i <= 120 && !weldedAt; i += 1) {
     await page.waitForTimeout(1000);
     const s = await state();
+    if (s.progress?.part === "nose-low" && s.progress.value > 0) sawProgress = true;
     if (!closedAt && s.noseLow.breach === 0) {
       closedAt = i;
       report.steps.push({ at: "breach closed after " + i + " s", ...s });
@@ -76,7 +80,17 @@ try {
   await page.screenshot({ path: resolve(out, "03-welded.png") });
   const [a, b] = report.steps;
   const z = report.steps[report.steps.length - 1];
+  const markers = await page.evaluate(() => ["nose-high","stern-low","stern-high"].map(id=>window.BCMHullDive.partScreen?.(id)));
+  await page.keyboard.press("u");
+  await page.waitForFunction(() => !document.getElementById("bcm-hull-dive"));
+  const expectedHull = "HULL " + z.hull + "%";
+  await page.waitForFunction(s => document.querySelector(".bcm-mini-sim-status")?.textContent.includes(s), expectedHull, {timeout:15000}).catch(()=>{});
+  const flightHud = await page.locator(".bcm-mini-sim-status").textContent();
   report.checks = {
+    selectedPlateOnly: a.plates.filter(p=>p.breach>0).length===1 && a.plates.every(p=>p.id==="nose-low" || p.condition===z.plates.find(q=>q.id===p.id).condition),
+    healthyMarkersHidden: markers.every(p=>p && !p.visible),
+    visibleRepairProgress: sawProgress,
+    flightHullRecovered: z.hp>a.hp && flightHud.includes(expectedHull),
     breachAtStart: a.noseLow.breach > 0,
     noseLosesAir: b.air[0] < a.air[0],
     closed: closedAt > 0,

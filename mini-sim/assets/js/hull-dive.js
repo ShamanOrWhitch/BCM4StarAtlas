@@ -137,14 +137,15 @@
     const say = (ru, english) => en ? english : ru;
     const root = document.createElement("div");
     root.id = "bcm-hull-dive";
-    root.style.cssText = "position:fixed;left:auto;top:auto;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:min(720px,58vw);height:min(500px,62vh);min-width:min(280px,calc(100vw - 20px));min-height:min(230px,calc(100vh - 20px));z-index:1000850;background:#07131c;border:1px solid rgba(103,201,225,.62);border-radius:15px;box-shadow:0 10px 36px rgba(0,0,0,.5);color:#e7eef2;font-family:Rajdhani,sans-serif;overflow:hidden;";
+    root.style.cssText = "position:fixed;left:auto;top:auto;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:min(720px,58vw);height:min(365px,56vh);min-width:min(280px,calc(100vw - 20px));min-height:min(235px,calc(100vh - 20px));z-index:1000850;background:#07131c;border:1px solid rgba(103,201,225,.62);border-radius:15px;box-shadow:0 10px 36px rgba(0,0,0,.5);color:#e7eef2;font-family:Rajdhani,sans-serif;overflow:hidden;";
     root.innerHTML =
       '<div style="position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:12px;pointer-events:none;z-index:10">' +
       '<div><div style="letter-spacing:.14em;font-size:10px;color:#c4a35a">' + say("ОТСЕК · РЕМОНТ", "COMPARTMENT · REPAIR") + '</div>' +
-      '<div data-hull-status style="font-size:11px;margin-top:3px">' + say("ПРОВЕРЬ ВОДУ И КОРПУС", "CHECK WATER AND HULL") + '</div></div>' +
+      '<div data-hull-status style="font-size:13px;margin-top:3px">' + say("ПРОВЕРЬ ВОДУ И КОРПУС", "CHECK WATER AND HULL") + '</div>' +
+       '<progress data-hull-repair-progress max="1" value="0" hidden style="width:min(210px,36vw);height:13px;accent-color:#7cecff"></progress></div>' +
       '<button type="button" data-hull-exit style="pointer-events:auto;height:44px;padding:0 14px;border:1px solid #355066;background:#10202c;color:#e7eef2;border-radius:8px">' + say("НАЗАД В ПОЛЁТ · U / R3", "BACK TO FLIGHT · U / R3") + '</button></div>' +
       '<div data-hull-view style="position:absolute;inset:0"></div>' +
-      '<div data-hull-controls style="position:absolute;left:10px;right:10px;bottom:54px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;pointer-events:none">' +
+      '<div data-hull-controls style="position:absolute;left:10px;right:10px;bottom:38px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;pointer-events:none">' +
       '<div style="display:flex;gap:5px;pointer-events:auto;flex-wrap:wrap;max-width:min(64vw,520px)">' +
       '<button type="button" data-hull-control="left" aria-label="' + say("Идти влево", "Move left") + '">◀</button>' +
       '<button type="button" data-hull-control="right" aria-label="' + say("Идти вправо", "Move right") + '">▶</button>' +
@@ -165,11 +166,12 @@
       '<span data-hull-flight>' + say("ТЯГА ", "THRUST ") + '0% · ' + say("КУРС ", "HEADING ") + '0°</span>' +
       '<span data-hull-crew></span>' +
       '<span data-hull-hint hidden style="display:none"></span></div>' +
-      '<style>#bcm-hull-dive [data-hull-controls] button{touch-action:none;min-height:38px;min-width:38px;padding:5px 9px;border:1px solid #46667b;border-radius:8px;background:rgba(16,32,44,.94);color:#e7eef2;font-weight:700}#bcm-hull-dive [data-hull-controls] button.is-active{background:#294b60;border-color:#7bd9ee}#bcm-hull-dive canvas{display:block;width:100%;height:100%;touch-action:none}@media(max-width:620px){#bcm-hull-dive{width:min(58vw,320px)!important;height:min(48vh,280px)!important;min-width:220px!important;min-height:210px!important;right:6px!important;bottom:6px!important}#bcm-hull-dive [data-hull-controls]{left:4px;right:4px;bottom:38px;gap:3px}#bcm-hull-dive [data-hull-controls] button{font-size:10px;padding:4px 6px;min-height:32px;min-width:30px}}@media(min-width:1000px){#bcm-hull-dive [data-hull-controls]{left:50%;right:auto;transform:translateX(-50%);width:min(800px,94vw)}}</style>';
+      '<style>#bcm-hull-dive [data-hull-controls] button{touch-action:none;min-height:38px;min-width:38px;padding:5px 9px;border:1px solid #46667b;border-radius:8px;background:rgba(16,32,44,.94);color:#e7eef2;font-weight:700}#bcm-hull-dive [data-hull-controls] button.is-active{background:#294b60;border-color:#7bd9ee}#bcm-hull-dive canvas{display:block;width:100%;height:100%;touch-action:none}@media(max-width:620px){#bcm-hull-dive{width:min(58vw,320px)!important;height:min(48vh,280px)!important;min-width:220px!important;min-height:210px!important;right:6px!important;bottom:6px!important}#bcm-hull-dive [data-hull-controls]{left:4px;right:4px;bottom:38px;gap:3px}#bcm-hull-dive [data-hull-controls] button{font-size:10px;padding:4px 6px;min-height:32px;min-width:30px}}@media(min-width:1000px){#bcm-hull-dive [data-hull-controls]{left:50%;right:auto;transform:translateX(-50%);width:calc(100% - 20px)}}</style>';
     document.body.appendChild(root);
 
     const view = root.querySelector("[data-hull-view]");
     const status = root.querySelector("[data-hull-status]");
+    const progressEl = root.querySelector("[data-hull-repair-progress]");
     const oxEl = root.querySelector("[data-hull-ox]");
     const weldEl = root.querySelector("[data-hull-weld]");
     const crewEl = root.querySelector("[data-hull-crew]");
@@ -202,6 +204,7 @@
       if (window.BCMShipDamage && window.BCMShipDamage.setPosts) window.BCMShipDamage.setPosts({});
       if (closed) return;
       closed = true;
+      core()?.save?.();
       // The caller decides whether the ship resumes mouse lock when the hold closes.
       cancelAnimationFrame(frame);
       if (viewResizeObserver) {
@@ -455,7 +458,7 @@
     function readGamepad(gp) {
       if (!gp) return { x: 0, y: 0, repair: false, pump: false, shoot: false, reload: false, helm: false };
       const axis = (value) => Math.abs(value) < 0.18 ? 0 : Math.sign(value) * (Math.abs(value) - 0.18) / 0.82;
-      const button = (index) => !!(gp.buttons && gp.buttons[index] && gp.buttons[index].pressed);
+      const button = (index) => !!(gp.buttons && gp.buttons[index] && (gp.buttons[index].pressed || gp.buttons[index].value > 0.5));
       const axes = gp.axes || [];
       return {
         x: Math.max(-1, Math.min(1, axis(axes[0] || 0) + (button(15) ? 1 : 0) - (button(14) ? 1 : 0))),
@@ -641,7 +644,7 @@
       const resizeCabinView = () => {
         const width = Math.max(1, view.clientWidth || 430);
         const height = Math.max(1, view.clientHeight || 330);
-        const TOP_PX = 62, BOTTOM_PX = 150;          // the title above; the controls and status rows below
+        const TOP_PX = 48, BOTTOM_PX = 84;          // the title above; the controls and status rows below
         const Y0 = floor - 0.2, Y1 = 3.0, X = 6.45;    // the hold from its floor to the gun lane, wall to wall
         const band = Math.max(60, height - TOP_PX - BOTTOM_PX);
         const upp = Math.max((Y1 - Y0) / band, (2 * X) / width);
@@ -755,7 +758,7 @@
       });
       dressHold(THREE);
       airShades = rooms.map((room) => {
-        const shade = new THREE.Mesh(new THREE.PlaneGeometry(room.x1 - room.x0, ceil - floor), new THREE.MeshBasicMaterial({ color: 0x8a1020, transparent: true, opacity: 0, depthWrite: false }));
+        const shade = new THREE.Mesh(new THREE.PlaneGeometry(room.x1 - room.x0, ceil - floor), new THREE.MeshBasicMaterial({ color: 0x43596f, transparent: true, opacity: 0, depthWrite: false }));
         shade.position.set((room.x0 + room.x1) / 2, (ceil + floor) / 2, 0.9);
         scene.add(shade);
         return shade;
@@ -858,9 +861,18 @@
       const pointerWorld = (event) => {
         const rect = canvas.getBoundingClientRect();
         return {
-          x: (event.clientX - rect.left) / Math.max(1, rect.width) * 16 - 8,
-          y: 4.5 - (event.clientY - rect.top) / Math.max(1, rect.height) * 9
+          x: camera.left + (event.clientX - rect.left) / Math.max(1, rect.width) * (camera.right - camera.left),
+          y: camera.top - (event.clientY - rect.top) / Math.max(1, rect.height) * (camera.top - camera.bottom)
         };
+      };
+      // Read-only geometry for the browser probe, projected by the actual camera.
+      window.BCMHullDive.partScreen = (id) => {
+        const mesh = partMeshes[id];
+        if (!mesh) return null;
+        const rect = canvas.getBoundingClientRect();
+        return { x: rect.left + (mesh.position.x - camera.left) / (camera.right - camera.left) * rect.width,
+          y: rect.top + (camera.top - mesh.position.y) / (camera.top - camera.bottom) * rect.height,
+          visible: mesh.visible, color: mesh.material.color.getHex() };
       };
       const endPointerAction = (event) => {
         if (!pointerInteraction || (event && event.pointerId != null && event.pointerId !== pointerInteraction.pointerId)) return;
@@ -875,15 +887,23 @@
         );
         let action = "";
         let roomIndex = roomAt(point.x);
-        if (crewIndex >= 0) {
+        const D = core();
+        // Pick the drawn part itself, not a different damaged part in the same room.
+        const target = D && D.ship().parts.filter(p => (p.condition < 100 || p.breach > 0) && partMeshes[p.id])
+          .map(p => ({ p, d: Math.hypot(point.x - partMeshes[p.id].position.x, point.y - partMeshes[p.id].position.y) }))
+          .filter(t => t.d < 0.48).sort((a,b) => a.d - b.d)[0]?.p;
+        const repairer = target ? players.findIndex((p,i) => i !== helmOwner && D.canReach(target, p.x, p.y)) : -1;
+        if (target && repairer >= 0) {
+          action = "repair";
+        } else if (crewIndex >= 0) {
           action = "drag";
         } else {
           const surface = floor + Math.max(0.04, water[roomIndex] * 3.15);
           if (water[roomIndex] > 0.015 &&
               point.y >= floor - 0.08 && point.y <= surface + 0.24) {
             action = "pump";
-          } else if (core() && core().partAt(point.x, point.y)) {
-            action = "repair";
+          } else if (target) {
+            notifyStatus(say("Подведи свободного члена Crew к этой детали", "Bring a free Crew member to this part"), 1800);
           }
         }
         if (!action) return;
@@ -891,9 +911,9 @@
         pointerInteraction = {
           pointerId: event.pointerId,
           action,
-          playerIndex: crewIndex,
+          playerIndex: action === "repair" ? repairer : crewIndex,
           roomIndex,
-          partId: core() && core().partAt(point.x, point.y) ? core().partAt(point.x, point.y).id : "",
+          partId: action === "repair" ? target.id : "",
           blockedNotice: false
         };
         try { canvas.setPointerCapture(event.pointerId); } catch (e) {}
@@ -979,6 +999,7 @@
       return x < 0 ? 0 : 2;
     }
 
+    const repairTargets = players.map(() => null);
     function tick(now) {
       if (closed) return;
       const dt = Math.min(0.05, (now - last) / 1000);
@@ -1131,13 +1152,20 @@
       // F: repair the part the crew member stands at (ship core: a breach costs a toolkit to close, a system one
       // toolkit per 50; without toolkits only a temporary patch). The pilot at the helm cannot.
       const mending = [];
+      const worked = new Set();
       players.forEach((player, index) => {
-        if (!inputs[index].repair || index === helmOwner || !D) return;
-        const target = D.partAt(player.x, player.y);
-        if (!target) {
-          notifyStatus(say("Здесь нечего чинить: подойди к обшивке или к системе", "Nothing to repair here: go to a hull plate or a system"), 1400);
+        if (!inputs[index].repair || index === helmOwner || !D) { repairTargets[index] = null; return; }
+        let target = repairTargets[index] && D.part(repairTargets[index]);
+        if (!D.canReach(target, player.x, player.y)) {
+          target = D.partAt(player.x, player.y);
+          repairTargets[index] = target?.id || null;
+        }
+        if (!target || (target.condition >= 100 && !target.breach)) {
+          if (!target) notifyStatus(say("Здесь нечего чинить: подойди к обшивке или к системе", "Nothing to repair here: go to a hull plate or a system"), 1400);
           return;
         }
+        if (worked.has(target.id)) return;
+        worked.add(target.id);
         const r = D.repair(target.id, dt);
         if (r) mending.push({ part: target, r });
       });
@@ -1169,15 +1197,21 @@
       }
       if (pointerInteraction && pointerInteraction.action === "repair" && D && pointerInteraction.partId) {
         const target = D.part(pointerInteraction.partId);
-        const r = target ? D.repair(target.id, dt) : null;
-        if (r) mending.push({ part: target, r });
+        const index = pointerInteraction.playerIndex, player = players[index];
+        const r = target && player && index !== helmOwner && D.canReach(target, player.x, player.y) && !worked.has(target.id)
+          ? D.repair(target.id, dt) : null;
+        if (r) { worked.add(target.id); mending.push({ part: target, r }); }
       }
       // The status line: what is being worked on, else what is broken worst, else the ship is whole.
       const fx = D ? D.effects() : null;
       const kits = D ? D.cargo().toolkits : 0;
       const broken = D ? D.ship().parts.filter((p) => p.condition < 100 || p.breach > 0).sort((a, b) => (b.breach - a.breach) || (a.condition - b.condition)) : [];
+      progressEl.hidden = !mending.length;
       if (mending.length) {
         const m = mending[0];
+        progressEl.value = Math.max(0, Math.min(1, m.r.progress));
+        progressEl.dataset.part = m.part.id;
+        progressEl.dataset.stage = m.r.stage;
         const pct = Math.round(m.r.progress * 100);
         status.textContent = m.r.stage === "closing" ? say("Завариваю пробоину: ", "Closing the breach: ") + m.part.name + " " + pct + "%"
           : m.r.stage === "patching" ? say("Нет toolkits: временная заплата на ", "No toolkits: a temporary patch on ") + m.part.name + " " + pct + "%"
@@ -1195,7 +1229,8 @@
         status.textContent = say("Корабль цел. Toolkits: ", "The ship is whole. Toolkits: ") + kits;
       }
       won = !broken.length;
-      oxEl.textContent = "O2 " + Math.round(oxygen);
+      oxEl.textContent = "O2 " + Math.round(oxygen) + " · " + air.map(a => Math.round(a * 100)).join("/");
+      oxEl.style.color = air.some(a => a < 0.3) ? "#ffad83" : "#c4d2d9";
       const walletLeft = D ? Math.max(0, D.cargo().wallet - D.cargo().walletSpent) : 0;
       weldEl.textContent = "TOOLKITS " + kits + (walletLeft ? " +" + walletLeft + say(" кошелёк", " wallet") : "")
         + (fx ? " · HP " + Math.round(D.hp()) + "/" + Math.round(D.maxHp()) + " · " + say("КОРПУС ", "HULL ") + Math.round(fx.hull) + "%" : "");
@@ -1215,8 +1250,8 @@
           const mesh = partMeshes[p.id];
           if (!mesh) return;
           if (p.kind === "plate") {
-            mesh.visible = p.breach > 0 || p.patched;
-            mesh.material.color.setHex(p.patched ? 0xffb347 : 0x68bfff);
+            mesh.visible = p.condition < 100 || p.breach > 0 || p.patched;
+            mesh.material.color.setHex(p.patched ? 0xffb347 : p.breach > 0 ? 0xff6555 : 0xe7bd65);
             mesh.scale.setScalar((0.5 + p.breach * 1.4) * (0.9 + Math.sin(now * 0.008 + p.x) * 0.08));
           } else {
             const k = p.condition / 100;
@@ -1224,7 +1259,7 @@
             mesh.material.emissive.setRGB((1 - k) * 0.6, k * 0.35, 0.05);
           }
         });
-        airShades.forEach((shade, i) => { shade.material.opacity = Math.max(0, 0.55 - air[i] * 0.55); });
+        airShades.forEach((shade, i) => { shade.material.opacity = Math.max(0, 0.24 - air[i] * 0.24); });
         dressHold(THREE);
         D.ship().parts.forEach((p) => {
           const sprite = kitSprites[p.id];
@@ -1270,7 +1305,7 @@
       }
       // The old training seam in the middle is gone (IDEA-045): breaches are on the plates now.
       if (breach) breach.visible = false;
-      if (now < actionStatusUntil && actionStatus) status.textContent = actionStatus;
+      if (!mending.length && now < actionStatusUntil && actionStatus) status.textContent = actionStatus;
       if (root._paint) root._paint();
       frame = requestAnimationFrame(tick);
     }

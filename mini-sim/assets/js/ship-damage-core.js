@@ -79,11 +79,11 @@
       if (!raw) return fresh();
       var saved = JSON.parse(raw);
       var s = fresh();
-      if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].air = num(r.air, 1); s.rooms[i].water = num(r.water, 0); s.rooms[i].fire = num(r.fire, 0); } });
+      if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].air = clamp(num(r.air, 1), 0, 1); s.rooms[i].water = clamp(num(r.water, 0), 0, 1); s.rooms[i].fire = clamp(num(r.fire, 0), 0, 1); } });
       if (saved && Array.isArray(saved.parts)) saved.parts.forEach(function (p) {
         var own = s.parts.find(function (q) { return q.id === p.id; });
         if (!own) return;
-        own.condition = num(p.condition, 100); own.patched = !!p.patched; own.work = num(p.work, 0); own.owed = num(p.owed, 0);
+        own.condition = clamp(num(p.condition, 100), 0, 100); own.patched = !!p.patched; own.work = clamp(num(p.work, 0), 0, 1); own.owed = Math.max(0, num(p.owed, 0));
       });
       if (saved && saved.cargo) {
         s.cargo.toolkits = Math.max(0, Math.floor(num(saved.cargo.toolkits, START_TOOLKITS)));
@@ -97,7 +97,7 @@
       return fresh();
     }
   }
-  function num(v, d) { var n = Number(v); return isFinite(n) ? n : d; }
+  function num(v, d) { var n = Number(v); return v != null && v !== "" && isFinite(n) ? n : d; }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function hash(n) {
     var h = (n | 0) ^ 0x9e3779b9;
@@ -122,6 +122,7 @@
   function settle(p) {
     if (p.kind !== "plate") return;
     var b = p.condition < BREACH_AT ? (BREACH_AT - p.condition) / BREACH_AT : 0;
+    if (b === 0) p.patched = false;
     p.breach = p.patched ? b * 0.25 : b;
   }
   function part(id) { return state.parts.find(function (p) { return p.id === id; }) || null; }
@@ -140,6 +141,7 @@
     var plate = part(ROOMS[room].id + "-" + side);
     plate.condition = clamp(plate.condition - power * 2, 0, 100);
     plate.patched = false;
+    plate.work = 0;
     settle(plate);
     partsIn(room).forEach(function (p, i) {
       if (p.kind !== "system") return;
@@ -148,6 +150,7 @@
     var r = state.rooms[room];
     if (power > 35 && r.air > 0.5 && hash(state.hits * 13) < power / 100) r.fire = Math.min(1, r.fire + 0.3);
     dirty = true;
+    save(); // Damage during flight must survive even if the hold is never opened.
     return { room: room, plate: plate.id };
   }
 
@@ -217,7 +220,7 @@
     p.owed += hp;
     while (p.owed >= 0.999) {
       if (!spend()) return false;
-      p.owed -= 1;
+      p.owed = Math.max(0, p.owed - 1);
     }
     return true;
   }
@@ -233,23 +236,25 @@
     dirty = true;
     if (p.kind === "plate") {
       var closeCost = Math.max(0, BREACH_AT + 1 - p.condition) * hpPerPoint();
-      var canClose = available() + 1e-9 >= closeCost - p.owed;
+      var canClose = available() + 1e-9 >= closeCost + p.owed;
       if (p.breach > 0 && (!p.patched || canClose)) {
         p.work = Math.min(1, p.work + dt / CLOSE_TIME);
+        var progress = p.work;
         if (p.work >= 1) {
           p.work = 0;
           if (canClose && payHull(p, closeCost)) { p.patched = false; p.condition = Math.max(p.condition, BREACH_AT + 1); }
           else { p.patched = true; p.condition = Math.max(p.condition, PATCH_TO); }
           settle(p);
         }
-        return { part: p.id, stage: canClose ? "closing" : "patching", progress: p.work, condition: p.condition };
+        return { part: p.id, stage: canClose ? "closing" : "patching", progress: progress, condition: p.condition };
       }
-      if (p.patched) return { part: p.id, stage: "needs-toolkit", progress: 0, condition: p.condition };
       if (p.condition < 100) {
-        if (available() < 1 && p.owed < 0.999) return { part: p.id, stage: "needs-toolkit", progress: p.condition / 100, condition: p.condition };
-        var step = Math.min(100 - p.condition, WELD_RATE * dt);
+        // Limited kits still buy incremental welding, even after a temporary patch.
+        var budget = Math.max(0, available() - p.owed);
+        if (budget < 1e-8) return { part: p.id, stage: "needs-toolkit", progress: p.condition / 100, condition: p.condition };
+        var step = Math.min(100 - p.condition, WELD_RATE * dt, budget / hpPerPoint());
+        if (!payHull(p, step * hpPerPoint())) return { part: p.id, stage: "needs-toolkit", progress: p.condition / 100, condition: p.condition };
         p.condition = Math.min(100, p.condition + step);
-        payHull(p, step * hpPerPoint());
         settle(p);
         return { part: p.id, stage: "welding", progress: p.condition / 100, condition: p.condition };
       }
@@ -267,15 +272,19 @@
   }
 
   /** The part a crew member standing at (x, y) in the hold can work on: the nearest within reach. */
+  function canReach(p, x, y) {
+    if (!p || Math.abs(x - p.x) >= 1.1) return false;
+    // An upper plate can be welded from the dry floor using an extended repair tool.
+    if (p.kind === "plate" && p.y > 0 && y < -0.8) return true;
+    return Math.abs(y - p.y) <= (p.kind === "plate" ? 1.3 : 1.6);
+  }
   function partAt(x, y) {
     // Within reach, a broken part comes before a whole one (a breach first), then the nearest: a crew member standing
     // between the helm and a breached plate mends the breach, not the whole helm.
     var best = null, bestScore = Infinity;
     state.parts.forEach(function (p) {
-      var reachY = p.kind === "plate" ? 1.3 : 1.6;
-      if (Math.abs(y - p.y) > reachY) return;
-      var d = Math.abs(x - p.x);
-      if (d >= 1.1) return;
+      if (!canReach(p, x, y)) return;
+      var d = Math.abs(x - p.x) + Math.abs(y - p.y) * 0.25;
       var broken = p.breach > 0 || p.patched ? 0 : p.condition < 100 ? 1 : 2;
       var score = broken * 10 + d;
       if (score < bestScore) { bestScore = score; best = p; }
@@ -363,6 +372,7 @@
     douse: douse,
     repair: repair,
     partAt: partAt,
+    canReach: canReach,
     part: part,
     effects: effects,
     cargo: function () { return state.cargo; },

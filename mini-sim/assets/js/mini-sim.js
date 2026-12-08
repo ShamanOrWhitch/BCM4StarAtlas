@@ -5165,6 +5165,22 @@
     impact.strength = Math.max(impact.strength, Math.max(0.24, Math.min(0.62, force)));
   }
 
+  // Tube contacts are de-bounced by the sector manager. This host owns the actual ship damage.
+  function applyTubeCollisionDamage(contact, before) {
+    if (!contact || !(Number(contact.force) > 0)) return null;
+    triggerCollisionImpact(contact.force);
+    const D = window.BCMShipDamage;
+    if (!D) return null;
+    // Correction points away from the rock; reverse it into the ship's own frame.
+    const local = ship.position.clone().sub(before).applyQuaternion(ship.quaternion.clone().invert()).negate();
+    if (local.lengthSq() > 1e-8) local.normalize();
+    else local.set(0, -1, -1);
+    const hit = D.hit({ z: local.z, x: local.x, side: local.y > 0 ? "high" : "low",
+      power: Math.min(40, Number(contact.force) * 65) });
+    window.BCMHullRepairState?.sync?.();
+    return hit;
+  }
+
   // Posts in the hold (IDEA-032): manned shields show as a bubble round the ship; the hold's gun fires out of its nose.
   let shieldBubble = null;
   const gunBolts = [];
@@ -5244,6 +5260,8 @@
   function updateShipPosts(dt) {
     const D = window.BCMShipDamage;
     pilotShotCd = Math.max(0, pilotShotCd - dt);
+    // The hold advances this simulation itself while open; never step it twice.
+    if (D && !document.getElementById("bcm-hull-dive")) D.step(dt, "space");
     // The ship's own hit points follow the ship flown (its class in the catalogue).
     if (D && typeof D.setShip === "function" && chosenFlight && shipClassShared !== chosenFlight.id) {
       shipClassShared = chosenFlight.id;
@@ -5835,7 +5853,9 @@
         " · НЕ ВЫЛЕТАТЬ В КОСМОС · SPD " + ship.velocity.length().toFixed(1));
     } else {
       showMission("МИССИЯ: ПРОВЕРИТЬ ЭКРАНЫ И ПРИЗЕМЛИТЬСЯ НА ONICSS");
-      setStatus(room + " · SPD " + ship.velocity.length().toFixed(1));
+      const damage = window.BCMShipDamage;
+      setStatus(room + " · SPD " + ship.velocity.length().toFixed(1) +
+        (damage ? " · HULL " + Math.round(damage.effects().hull) + "% (" + Math.round(damage.hp()) + "/" + Math.round(damage.maxHp()) + " HP)" : ""));
     }
   }
 
@@ -5884,7 +5904,7 @@
           runSeed: Number(window.BCMMiniSimSession?.locationSeeds?.warp ||
             window.BCMMiniSimSession?.activeSeeds?.warp || labyrinthSeed || 1) >>> 0,
           onCollision: (contact) => {
-            if (contact && Number(contact.force) > 0) triggerCollisionImpact(contact.force);
+            applyTubeCollisionDamage(contact, positionBeforeSectorCollision);
           }
         });
         if (sectorFrameResult && sectorFrameResult.collision && ship.position) {
