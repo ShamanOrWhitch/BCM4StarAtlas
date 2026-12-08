@@ -2,7 +2,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import "./lib/first-planet-sim.mjs";
-import {roomCameraPosition} from "../mini-sim/first-planet/src/game/bboy/room.ts";
+const {roomCameraPosition} = await import("../mini-sim/first-planet/src/game/bboy/room.ts");
 test("orbit, steep pitch and zoom stay in the room",()=>{
   for(let yaw=0;yaw<=Math.PI*4;yaw+=.05)for(const p of [-5,-.25,0,1.3,5])for(const r of [-100,2,5,9,100]){
     const [x,y,z]=roomCameraPosition(yaw,p,r);

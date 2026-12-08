@@ -70,7 +70,7 @@ test("menu focus moves to the nearest button in the pushed direction (crew-core'
 });
 
 test("the island and the race bind the pad by their form; menus are marked; no per-game key table", () => {
-  assert.match(read("mini-sim/first-planet/src/components/desert-island.tsx"), /bindGamepad\(window, "island"\)/);
+  assert.match(read("mini-sim/first-planet/src/components/desert-island.tsx"), /bindGamepad\(window, "island", \(\) => !!world\.sim\.dance\)/);
   assert.match(read("mini-sim/first-planet/src/components/shoal-race.tsx"), /bindGamepad\(window, "race"\)/);
   for (const file of ["desert-island.tsx", "shoal-race.tsx"]) assert.match(read("mini-sim/first-planet/src/components/" + file), /data-gamepad-menu/);
   const own = read("mini-sim/first-planet/src/game/gamepad.ts");

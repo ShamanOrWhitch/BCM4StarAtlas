@@ -15,6 +15,7 @@ on:
       - "scripts/space-tube-birth-probe.mjs"
       - "scripts/rock-laser-probe.mjs"
       - "scripts/gamepad-fire-probe.mjs"
+      - "scripts/bboy-room-probe.mjs"
       - "scripts/tube-world-anchor-probe.mjs"
       - "mini-sim/assets/js/planet-ids.js"
       - "scripts/hold-repair-probe.mjs"
@@ -259,6 +260,48 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: minisim-standalone-space-qa
+          path: .qa-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+          include-hidden-files: true
+
+  standalone-island-source:
+    name: standalone-island (fresh source build, dance room)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            .github/workflows
+            mini-sim
+            scripts
+            tools/minisim-qa
+            tools/minisim-network
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build First Planet from this SHA (runner only)
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:wordpress
+        working-directory: mini-sim/first-planet
+      - name: Install Chromium
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+        working-directory: tools/minisim-qa
+      - name: Run isolated dance room (IDEA-075)
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/bboy-room-probe.mjs
+      - name: Upload browser report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: minisim-standalone-island-source
           path: .qa-artifacts/
           if-no-files-found: warn
           retention-days: 14
