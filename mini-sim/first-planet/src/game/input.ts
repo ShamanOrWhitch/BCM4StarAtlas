@@ -8,9 +8,11 @@ export const padKeysHeld = new Set<string>();
 // Only the hall is turn-based. Island/race movement still uses activeKeys().
 let dancePad1 = false;
 let dancePad2: Set<string> | null = null;
-export function setDancePads(first: boolean, second: Set<string> | null) {
+let dancePad1Keys: Set<string> | null = null;
+export function setDancePads(first: boolean, second: Set<string> | null, firstKeys: Set<string> | null = null) {
   dancePad1 = first;
   dancePad2 = second;
+  dancePad1Keys = firstKeys;
 }
 export function danceControlSource(player: number): "pad1" | "pad2" | "keyboard" {
   return player === 0 ? (dancePad1 || padKeysHeld.size > 0 ? "pad1" : "keyboard") : dancePad2 ? "pad2" : "keyboard";
@@ -18,7 +20,7 @@ export function danceControlSource(player: number): "pad1" | "pad2" | "keyboard"
 export function danceKeys(player: number): Set<string> {
   if (forced) return forced;
   const source = danceControlSource(player);
-  return source === "pad1" ? padKeysHeld : source === "pad2" ? dancePad2! : held;
+  return source === "pad1" ? (dancePad1Keys ?? padKeysHeld) : source === "pad2" ? dancePad2! : held;
 }
 
 export function activeKeys() {

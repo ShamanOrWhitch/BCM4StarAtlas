@@ -109,6 +109,8 @@ test("solo: one 30 s set; a 99 done twice scores half the second time; R leaves 
   assert.equal(dance(s).over, true, "the solo does not end after 30 s");
   tap(s, "KeyR");
   assert.equal(dance(s), null, "R does not leave the hall game");
+  const hall = terrain.HOUSES.find(h => h.id === "hall");
+  assert.ok(Math.abs(s.x - (hall.x + (hall.door === "w" ? -1 : 1)*(hall.w/2+1.3))) < .01 && Math.abs(s.z-hall.z)<.01, "R did not return the pilot to the hall door");
 });
 
 test("the scene poses the dancers from the battle: the mocap for the 99 and the freeze, the rig for toprock", () => {

@@ -1,0 +1,47 @@
+#!/usr/bin/env node
+// IDEA-075: Digit1 on hall floor, actual rendered scene, camera orbit and UIs, R returns to door.
+import {createRequire} from "node:module";
+import {mkdir,writeFile} from "node:fs/promises";
+import {dirname,resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import assert from "node:assert/strict";
+const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
+const {chromium}=createRequire(resolve(root,"tools/minisim-qa/package.json"))("playwright");
+const url=process.argv[process.argv.indexOf("--url")+1];
+const out=resolve(root,".qa-artifacts/bboy-room");await mkdir(out,{recursive:true});
+const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+const page=await browser.newPage({viewport:{width:800,height:450}});
+const report={errors:[],status:"FAIL"};page.on("pageerror",e=>report.errors.push(e.message));
+try{
+  await page.goto(url,{waitUntil:"domcontentloaded",timeout:60000});
+  await page.waitForFunction(()=>!!window.BCMFirstPlanetConfig);
+  await page.evaluate(async()=>{
+    const cfg=window.BCMFirstPlanetConfig;const link=document.createElement("link");link.rel="stylesheet";link.href=cfg.styleUrl;document.head.appendChild(link);
+    await new Promise((ok,bad)=>{const s=document.createElement("script");s.type="module";s.src=cfg.bundleUrl;s.onload=ok;s.onerror=bad;document.head.appendChild(s)});
+    const host=document.createElement("div");host.id="fp-room-host";host.style.cssText="position:fixed;inset:0;z-index:99999;background:#000";document.body.appendChild(host);
+    await window.BCMFirstPlanet.mount(host,{planet:"fable",planetSeed:7,raceSeed:5,mode:"single"});
+  });
+  await page.locator("#fp-room-host button",{hasText:"Start"}).first().click({timeout:30000});
+  await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__?.sim);
+  await page.evaluate(()=>{const {sim,layout}=window.__BCM_ISLAND_QA__;const h=layout.houses.find(h=>h.id==="hall");sim.x=h.x;sim.z=h.z;sim.vx=sim.vz=sim.vy=0;});
+  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.sim.onHallFloor());await page.waitForTimeout(1000);
+  const stats=()=>page.evaluate(()=>window.__BCM_ISLAND_QA__.roomStats?.()??null);
+  report.before=await stats();await page.keyboard.press("1",{delay:150});
+  await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__.sim.dance);await page.waitForTimeout(700);
+  report.enter=await stats();assert.ok(report.enter?.roomActive&&report.enter.pilotInRoom,"dance still renders the island");
+  const c=await page.locator("#fp-room-host canvas").first().boundingBox();
+  for(let i=0;i<12;i++){await page.mouse.move(c.x+c.width*.2,c.y+c.height*.65);await page.mouse.down();await page.mouse.move(c.x+c.width*.8,c.y+c.height*.65,{steps:3});await page.mouse.up();}
+  await page.mouse.wheel(0,10000);await page.waitForTimeout(500);report.far=await stats();
+  await page.mouse.wheel(0,-10000);await page.waitForTimeout(500);report.near=await stats();
+  for(const s of [report.far,report.near]){
+    const [x,y,z]=s.camera;assert.ok(Math.abs(x)<=5.7&&y>=.3&&y<=4.2&&Math.abs(z)<=4.7,"camera escaped room");
+    assert.equal(s.islandFrames,report.enter.islandFrames,"island rendered during training");assert.equal(s.elapsed,report.enter.elapsed,"island clock advanced");
+    assert.ok(s.calls<=160&&s.calls<report.before.calls,"room draw budget exceeded: "+s.calls+" / "+report.before.calls);
+  }
+  assert.equal(report.far.distance,9);assert.equal(report.near.distance,2);
+  await page.keyboard.press("r",{delay:150});await page.waitForFunction(()=>!window.__BCM_ISLAND_QA__.sim.dance);await page.waitForTimeout(400);
+  report.exit=await stats();report.door=await page.evaluate(()=>{const {sim,layout}=window.__BCM_ISLAND_QA__;const h=layout.houses.find(h=>h.id==="hall");return Math.hypot(sim.x-(h.x+(h.door==="w"?-1:1)*(h.w/2+1.3)),sim.z-h.z);});
+  assert.ok(report.door<.1,"pilot did not return to door");assert.ok(!report.exit.roomActive&&report.exit.islandFrames>report.enter.islandFrames,"island did not resume");assert.deepEqual(report.errors,[]);
+  report.status="PASS";
+}catch(e){report.failure=String(e.stack||e);}
+finally{await browser.close();await writeFile(resolve(out,"report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}

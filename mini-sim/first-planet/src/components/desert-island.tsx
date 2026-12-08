@@ -148,7 +148,7 @@ export function DesertIsland({
         const next = world.sim.hud();
         setHud(next);
         const map = mapRef.current;
-        if (map && phaseRef.current !== "gate") world.paintMap(map);
+        if (map && phaseRef.current !== "gate" && !next.dance) world.paintMap(map);
         if (next.towerEnter && !towerEntered.current) {
           towerEntered.current = true;
           onTowerEnterRef.current();
@@ -161,10 +161,15 @@ export function DesertIsland({
     };
     frame = requestAnimationFrame(loop);
     const unbindKeys = bindKeyboard(window);
-    const unbindPad = bindGamepad(window, "island");
+    const unbindPad = bindGamepad(window, "island", () => !!world.sim.dance);
     const unbind = () => { unbindKeys(); unbindPad(); };
     const onKey = (event: KeyboardEvent) => {
       if (event.code !== "Escape" || event.repeat) return;
+      if (world.sim.dance) {
+        world.sim.stepDance(0, new Set(["Escape"]));
+        setHud(world.sim.hud());
+        return;
+      }
       if (phaseRef.current === "play") {
         phaseRef.current = "pause";
         setPhase("pause");
@@ -460,12 +465,13 @@ export function DesertIsland({
                   {hud.dance.mode === "solo" ? `Очки ${hud.dance.scores[0]}` : `Игрок 1 — ${hud.dance.scores[0]} · Игрок 2 — ${hud.dance.scores[1]}`}
                 </p>
                 <p className="text-muted">{hud.dance.swap ? "Смена танцора…" : hud.dance.note}</p>
+                <p className="text-xs text-muted">Камера: мышь / колесо · правый стик / LT RT · касание / щипок · C — ракурс</p>
                 <p className="text-xs text-muted">
                   {hud.dance.controls === "keyboard" ? (touchDevice ? "Касание / клавиатура" : "Клавиатура") : hud.dance.controls === "pad1" ? "Геймпад 1" : "Геймпад 2"}
                   {" · Игрок " + hud.dance.player + ": "}
                   {hud.dance.controls === "keyboard"
                     ? (hud.dance.over ? "E — выйти из зала" : "W — топрок · Space — 99 · Q — фриз · E — передать ход · R — выйти")
-                    : (hud.dance.over ? "X — выйти из зала" : "Стик вверх / RT — топрок · A — 99 · LB — фриз · X — передать ход · B — выйти")}
+                    : (hud.dance.over ? "X — выйти из зала" : "Стик вверх — топрок · A — 99 · LB — фриз · X — передать ход · B — выйти")}
                 </p>
               </div>
             ) : null}

@@ -71,7 +71,7 @@ function ensureStyle() {
 }
 
 /** Read the first pad for movement/menus and the second separately for the hall. Returns the unbind. */
-export function bindGamepad(win: Window, form: GameForm = "island") {
+export function bindGamepad(win: Window, form: GameForm = "island", danceRoomActive: () => boolean = () => false) {
   if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") return () => {};
   let frame = 0;
   let prev = new Set<string>();
@@ -123,7 +123,11 @@ export function bindGamepad(win: Window, form: GameForm = "island") {
       focused = null;
       padHeld.clear();
       keys.forEach((k) => padHeld.add(k));
-      setDancePads(true, p2 ? c.padKeysFor(form, p2) : null);
+      // Triggers zoom in the room, not the dancer. Flight/race mappings are unchanged.
+      const dancePad = (pad: PadLike) => c.padKeysFor(form, { axes: pad.axes,
+        buttons: pad.buttons.map((b, i) => i === 6 || i === 7 ? { pressed: false, value: 0 } : b) });
+      const inRoom = danceRoomActive();
+      setDancePads(true, p2 ? (inRoom ? dancePad(p2) : c.padKeysFor(form, p2)) : null, inRoom ? dancePad(p) : null);
       if (startEdge) pressKey("Escape");
     }
     prev = new Set(keys);

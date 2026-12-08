@@ -632,8 +632,18 @@ export function createSim(seed = 0, planet?: string) {
       if (!game) return;
       const leave = keys.has("KeyR") || keys.has("Escape") || keys.has("KeyX");
       const end = keys.has("KeyE");
-      if (leave && !this.dancePrev.leave) this.dance = null;
-      else if (game.over && end && !this.dancePrev.end) this.dance = null;
+      if ((leave && !this.dancePrev.leave) || (game.over && end && !this.dancePrev.end)) {
+        this.dance = null;
+        const hall = HOUSES.find(h => h.id === "hall");
+        if (hall) {
+          const side = hall.door === "w" ? -1 : 1;
+          this.x = hall.x + side * (hall.w / 2 + 1.3);
+          this.z = hall.z;
+          this.y = footY(this.x, this.z, 0);
+          this.yaw = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+          this.vy = 0;
+        }
+      }
       else stepBattle(game, dt, { toprock: keys.has("KeyW") || keys.has("ArrowUp"), power: keys.has("Space"), freeze: keys.has("KeyQ"), pass: end });
       this.dancePrev.leave = leave;
       this.dancePrev.end = end;
@@ -669,7 +679,9 @@ export function createSim(seed = 0, planet?: string) {
     step(dt: number) {
       const keys = activeKeys();
       if (this.dance) {
-        this.stepDance(dt, danceKeys(this.dance.player));
+        const dk = new Set(danceKeys(this.dance.player));
+        for (const key of ["KeyR", "Escape", "KeyX"]) if (keys.has(key)) dk.add(key);
+        this.stepDance(dt, dk);
         return;
       }
       const startKey = keys.has("Digit1") || padKeysHeld.has("Space") ? "solo" : keys.has("Digit2") || padKeysHeld.has("KeyF") ? "battle" : null;

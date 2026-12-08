@@ -10,6 +10,7 @@ import { createSeededRandom } from "../seed";
 import { ASTEROID_SHOW, characterHeight, characterPath, PILOT_SHIPS, pilotShip, shipUrl, shipNose } from "@/game/ships";
 import { libraryUrl, meshUrl, propUrl } from "../mesh-url";
 import { activeKeys } from "../input";
+import { createDanceRoom, type DanceRoom } from "../bboy/room";
 import { createSim, type Sim } from "./sim";
 import { createOpusLook } from "./opus-look";
 import { applyLayout, currentLayout } from "./layout";
@@ -914,6 +915,8 @@ export function createIsland(
     rivalSpot.visible = false;
   }
   let wasDancing = false;
+  let danceRoom: DanceRoom | null = null;
+  let islandFrames = 0, roomFrames = 0;
 
   const bike = new THREE.Group();
   bike.rotation.order = "YXZ";
@@ -1509,6 +1512,7 @@ export function createIsland(
     renderer.setSize(w, h, false);
     camera.aspect = w / Math.max(1, h);
     camera.updateProjectionMatrix();
+    danceRoom?.resize(w, h);
   }
   resize();
   const observer = new ResizeObserver(() => resize());
@@ -1542,7 +1546,6 @@ export function createIsland(
   function frame(now: number, phase: Phase) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    elapsed += dt;
     if (phase === "play") {
       acc += dt;
       if (acc > 0.2) acc = 0.2;
@@ -1553,8 +1556,49 @@ export function createIsland(
       }
     } else acc = 0;
 
-    const snapping = prevPhase !== "play" && phase === "play";
+    // Same renderer, separate scene, return before any island animation or draw.
+    // State: scripts/bboy-hall.test.mjs; real render/camera: scripts/bboy-room-probe.mjs.
+    const hall = sim.dance;
+    if (hall) {
+      if (!danceRoom) {
+        danceRoom = createDanceRoom(canvas, planet.id, loader);
+        danceRoom.resize(host.clientWidth || 1, host.clientHeight || 1);
+      }
+      if (!wasDancing) {
+        danceRoom.enter();
+        danceRoom.scene.add(pilot, rivalSpot);
+        wasDancing = true;
+      }
+      pilot.visible = true;
+      pilot.position.set(hall.mode === "battle" ? -1.6 : 0, .035, 0);
+      pilot.rotation.y = 0;
+      pilot.scale.setScalar(1);
+      const swap = hall.swap > 0 || hall.over;
+      if (crewBody && crewRig) {
+        if (!ownDancer || ownDancer.body !== crewBody) ownDancer = { body: crewBody, rig: crewRig, dance: null, turned: false };
+        if (phase === "play") poseDancer(ownDancer, !swap && hall.player === 0, hall.move, hall.clipT, dt);
+      }
+      rivalSpot.visible = hall.mode === "battle";
+      if (rivalSpot.visible) {
+        void loadRival();
+        rivalSpot.position.set(1.6, .035, 0);
+        rivalSpot.rotation.y = 0;
+        if (rival && phase === "play") poseDancer(rival, !swap && hall.player === 1, hall.move, hall.clipT, dt);
+      }
+      danceRoom.update(dt, activeKeys().has("KeyC"));
+      renderer.render(danceRoom.scene, danceRoom.camera);
+      roomFrames++;
+      return;
+    }
+    const snapping = wasDancing || (prevPhase !== "play" && phase === "play");
+    if (wasDancing) {
+      endDance();
+      danceRoom?.leave();
+      scene.add(pilot, rivalSpot);
+      wasDancing = false;
+    }
     prevPhase = phase;
+    elapsed += dt;
 
     const bob = Math.sin(elapsed * 2.2);
     pilot.visible = sim.mode === "foot";
@@ -1563,31 +1607,8 @@ export function createIsland(
     const stance = sim.mood === "stealth" ? 0.62 : 1;
     pilot.scale.set(sim.mood === "fight" ? 1.08 : 1, stance, sim.mood === "fight" ? 1.08 : 1);
     const walking = sim.mode === "foot" && Math.abs(sim.speed) > 0.35;
-    // The crew body bobs from its own step (rig). Only the stand-in mannequin
-    // keeps the old whole-body hop.
     if (!crewRig) pilot.position.y += walking ? Math.abs(Math.sin(elapsed * (sim.mood === "sport" ? 14 : 11))) * 0.05 : 0;
-    // 1 = an easy walk; sport pace reads as a run (capped at 2 in crew-rig).
-    const hall = sim.dance;
-    if (hall && crewBody && crewRig) {
-      if (!ownDancer || ownDancer.body !== crewBody) ownDancer = { body: crewBody, rig: crewRig, dance: null, turned: false };
-      const swap = hall.swap > 0 || hall.over;
-      poseDancer(ownDancer, !swap && hall.player === 0, hall.move, hall.clipT, dt);
-      if (hall.mode === "battle") {
-        void loadRival();
-        // Player 2 stands 3.2 m to the pilot's right, on the same floor.
-        const rx = Math.cos(sim.yaw) * 3.2;
-        const rz = -Math.sin(sim.yaw) * 3.2;
-        rivalSpot.visible = true;
-        rivalSpot.position.set(sim.x + rx, sim.y, sim.z + rz);
-        rivalSpot.rotation.y = sim.yaw;
-        if (rival) poseDancer(rival, !swap && hall.player === 1, hall.move, hall.clipT, dt);
-      } else rivalSpot.visible = false;
-      wasDancing = true;
-    } else {
-      if (wasDancing) endDance();
-      wasDancing = false;
-      crewRig?.update(walking ? Math.min(2, Math.abs(sim.speed) / 3.6) : 0, dt);
-    }
+    crewRig?.update(walking ? Math.min(2, Math.abs(sim.speed) / 3.6) : 0, dt);
     const tapePhase = sim.tapePhase;
     const tapeOn = tapePhase === "playing" || tapePhase === "paused";
     screenMat.map = tapeOn ? tapeTex : null;
@@ -1811,6 +1832,7 @@ export function createIsland(
     planetFx?.(elapsed);
 
     renderer.render(scene, camera);
+    islandFrames++;
   }
 
   function paintMap(canvasMap: HTMLCanvasElement) {
@@ -1856,6 +1878,8 @@ export function createIsland(
   function dispose() {
     alive = false;
     observer.disconnect();
+    if (wasDancing) { endDance(); scene.add(pilot, rivalSpot); }
+    danceRoom?.dispose();
     document.removeEventListener("fullscreenchange", handleTapeFullscreenChange);
     closeTapeOverlay();
     window.dispatchEvent(new CustomEvent("bcm:tape-near", { detail: 0 }));
@@ -2012,7 +2036,10 @@ export function createIsland(
 
   // QA handle for browser probes (read-only use: position, mode, walls, carpet state).
   // QA only: the sim and the planet layout (tools/planet-lab/places.mjs looks at each place).
-  if (typeof window !== "undefined") (window as unknown as { __BCM_ISLAND_QA__?: unknown }).__BCM_ISLAND_QA__ = { sim, layout: currentLayout() };
+  if (typeof window !== "undefined") (window as unknown as { __BCM_ISLAND_QA__?: unknown }).__BCM_ISLAND_QA__ = { sim, layout: currentLayout(), roomStats: () => ({ islandFrames, roomFrames,
+      calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, elapsed,
+      camera: danceRoom?.camera.position.toArray(), distance: danceRoom?.distance(), roomActive: wasDancing,
+      pilotInRoom: pilot.parent === danceRoom?.scene }) };
 
   sim.board = () => {
     if (sim.mode !== "foot" || boarded) return false;

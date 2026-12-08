@@ -1,0 +1,106 @@
+import * as THREE from "three";
+import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { libraryUrl } from "../mesh-url";
+
+const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+/** Camera bounds shared by mouse, pad and touch. scripts/bboy-room.test.mjs. */
+export function roomCameraPosition(yaw: number, pitch: number, radius: number) {
+  const p = clamp(pitch, -.25, 1.3), r = clamp(radius, 2, 9);
+  return [clamp(Math.sin(yaw)*Math.cos(p)*r,-5.7,5.7),clamp(1.15+Math.sin(p)*r,.3,4.2),clamp(Math.cos(yaw)*Math.cos(p)*r,-4.7,4.7)] as const;
+}
+const PALETTES: Record<string,[number,number,number,number]> = {
+  base:[0x46545d,0x313a43,0x1c303f,0x58d6ff],
+  first:[0xb69a73,0x8a654b,0x554037,0xf9ac51],
+  akenat:[0x574568,0x35243d,0x294b58,0x64eddb],
+  fable:[0xb99c78,0x675145,0x455969,0xffda8a],
+  opus:[0xc5c3b8,0x8d9390,0x516371,0xc2e8ff],
+  pearce:[0x947c57,0xb3b6b6,0x244e87,0x7fbfff],
+  ioki:[0x596269,0x584b45,0x252d31,0xffb23e],
+};
+export type DanceRoom = ReturnType<typeof createDanceRoom>;
+export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:GLTFLoader) {
+  const theme = Object.prototype.hasOwnProperty.call(PALETTES,planet) ? planet : "base";
+  const [floorColor,wallColor,matColor,ledColor]=PALETTES[theme];
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x151f27);
+  const camera=new THREE.PerspectiveCamera(58,1,.08,30);
+  const sun=new THREE.DirectionalLight(0xffffff,1.8);sun.position.set(2,4,3);
+  scene.add(new THREE.AmbientLight(0xffffff,1.25),sun);
+  const fallback=new THREE.Group();scene.add(fallback);
+  const material=(color:number,grid=false)=>{
+    const c=document.createElement("canvas");c.width=c.height=256;
+    const g=c.getContext("2d")!;
+    g.fillStyle="#"+color.toString(16).padStart(6,"0");g.fillRect(0,0,256,256);
+    g.strokeStyle="rgba(0,0,0,.23)";g.lineWidth=2;
+    for(let i=0;i<=256;i+=grid?32:64){g.beginPath();g.moveTo(i,0);g.lineTo(i,256);g.stroke();g.beginPath();g.moveTo(0,i);g.lineTo(256,i);g.stroke();}
+    const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;
+    return new THREE.MeshStandardMaterial({map,roughness:.92});
+  };
+  const floor=material(floorColor,true),wall=material(wallColor),mat=material(matColor,true);
+  const led=new THREE.MeshBasicMaterial({color:ledColor}),trim=new THREE.MeshStandardMaterial({color:0x303840,roughness:.7});
+  const mirror=new THREE.MeshStandardMaterial({color:0x92abb9,metalness:.65,roughness:.32});
+  const box=(w:number,h:number,d:number,x:number,y:number,z:number,m:THREE.Material)=>{
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);mesh.position.set(x,y,z);fallback.add(mesh);
+  };
+  box(12,.1,10,0,-.05,0,floor);box(6,.035,6,0,.018,0,mat);box(12,.1,10,0,4.55,0,wall);
+  for(const s of [-1,1]){box(.1,4.5,10,s*6.05,2.25,0,wall);box(12,4.5,.1,0,2.25,s*5.05,wall);box(.06,.08,10,s*5.96,.32,0,led);box(12,.08,.06,0,.32,s*4.96,led);}
+  box(6,2.4,.08,0,2.1,-4.94,mirror);box(6,.12,.12,0,.8,-4.86,trim);box(2.6,.85,.85,0,.43,4.45,trim);
+  for(const x of [-4.6,4.6])box(.6,1.4,.6,x,.7,4.4,trim);
+  for(const z of [-3,0,3])box(7,.08,.12,0,4.36,z,led);
+  let alive=true,active=false,yaw=0,pitch=.24,radius=5,preset=0,cPrev=false;
+  const pointers=new Map<number,{x:number;y:number}>();
+  let model:THREE.Object3D|null=null;
+  function release(root:THREE.Object3D){
+    const mats=new Set<THREE.Material>(),geos=new Set<THREE.BufferGeometry>(),textures=new Set<THREE.Texture>();
+    root.traverse(o=>{const m=o as THREE.Mesh;if(!m.isMesh)return;geos.add(m.geometry);for(const x of Array.isArray(m.material)?m.material:[m.material])mats.add(x);});
+    geos.forEach(g=>g.dispose());mats.forEach(m=>{for(const v of Object.values(m))if(v instanceof THREE.Texture)textures.add(v);m.dispose();});textures.forEach(t=>t.dispose());
+  }
+  // Optional Arena GLB; fallback is immediately playable.
+  void loader.loadAsync(libraryUrl("bboy_hall/bboy_room.glb")).then(async gltf=>{
+    const candidate=gltf.scene;let triangles=0;const mats=new Set<THREE.Material>();
+    candidate.traverse(o=>{const m=o as THREE.Mesh;if(!m.isMesh)return;triangles+=(m.geometry.index?.count??m.geometry.attributes.position.count)/3;for(const x of Array.isArray(m.material)?m.material:[m.material])mats.add(x);});
+    if(!alive||triangles>15000||mats.size>8){release(candidate);return;}
+    try{
+      const response=await fetch(libraryUrl("bboy_hall/themes/"+theme+"/theme.json"));
+      if(response.ok){
+        const manifest=await response.json();const tl=new THREE.TextureLoader();
+        await Promise.all([...mats].map(async m=>{
+          const name=m.name,standard=m as THREE.MeshStandardMaterial;
+          const color=manifest.colors?.[name];
+          if(typeof color==="string"&&/^#[0-9a-f]{6}$/i.test(color))standard.color?.set(color);
+          if(name==="led"){standard.emissive?.set(ledColor);standard.emissiveIntensity=1;}
+          if(!["floor","wall","mat","stickers"].includes(name))return;
+          const file=manifest.textures?.[name];const basename=typeof file==="string"&&/^[\w-]+\.(png|webp|jpg)$/i.test(file)?file:name+".png";
+          try{const tex=await tl.loadAsync(libraryUrl("bboy_hall/themes/"+theme+"/"+basename));if(!alive||tex.image.width>1024||tex.image.height>1024){tex.dispose();return;}tex.colorSpace=THREE.SRGBColorSpace;standard.map=tex;standard.needsUpdate=true;}catch{/* keep GLB material */}
+        }));
+      }
+    }catch{/* optional theme */}
+    if(!alive){release(candidate);return;}
+    model=candidate;scene.add(candidate);fallback.visible=false;
+  }).catch(()=>{/* local fallback stays */});
+  function position(){camera.position.set(...roomCameraPosition(yaw,pitch,radius));camera.lookAt(0,1.15,0);}
+  const down=(e:PointerEvent)=>{if(!active||(e.pointerType==="mouse"&&e.button!==0))return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});try{canvas.setPointerCapture(e.pointerId);}catch{}e.preventDefault();};
+  const move=(e:PointerEvent)=>{
+    const prev=pointers.get(e.pointerId);if(!active||!prev)return;
+    const other=[...pointers].find(([id])=>id!==e.pointerId)?.[1];
+    if(other){const before=Math.hypot(prev.x-other.x,prev.y-other.y),after=Math.hypot(e.clientX-other.x,e.clientY-other.y);radius=clamp(radius+(before-after)*.025,2,9);}
+    else{yaw-=(e.clientX-prev.x)*.012;pitch+=(e.clientY-prev.y)*.008;}
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});pitch=clamp(pitch,-.25,1.3);position();e.preventDefault();
+  };
+  const up=(e:PointerEvent)=>{pointers.delete(e.pointerId);};
+  const wheel=(e:WheelEvent)=>{if(!active)return;radius=clamp(radius+e.deltaY*.008,2,9);position();e.preventDefault();};
+  canvas.addEventListener("pointerdown",down);canvas.addEventListener("pointermove",move);canvas.addEventListener("pointerup",up);canvas.addEventListener("pointercancel",up);canvas.addEventListener("lostpointercapture",up);canvas.addEventListener("wheel",wheel,{passive:false});
+  return{
+    scene,camera,
+    resize(w:number,h:number){camera.aspect=w/Math.max(1,h);camera.updateProjectionMatrix();},
+    enter(){active=true;yaw=0;pitch=.24;radius=5;preset=0;cPrev=false;position();},
+    leave(){active=false;pointers.clear();},
+    distance:()=>radius,
+    update(dt:number,c:boolean){
+      if(c&&!cPrev){preset=(preset+1)%4;[yaw,pitch,radius]=[[0,.24,5],[Math.PI/2,.18,5],[0,1.25,5],[Math.PI,.3,5]][preset];}cPrev=c;
+      try{const pad=Array.from(navigator.getGamepads?.()??[]).find(p=>p?.connected);if(pad){const axis=(n:number)=>Math.abs(pad.axes[n]??0)>.16?pad.axes[n]:0;yaw-=axis(2)*dt*2.6;pitch+=axis(3)*dt*1.5;radius=clamp(radius+((pad.buttons[7]?.value??0)-(pad.buttons[6]?.value??0))*dt*4,2,9);}}catch{}
+      pitch=clamp(pitch,-.25,1.3);position();
+    },
+    dispose(){alive=false;active=false;pointers.clear();canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerup",up);canvas.removeEventListener("pointercancel",up);canvas.removeEventListener("lostpointercapture",up);canvas.removeEventListener("wheel",wheel);release(fallback);if(model)release(model);}
+  };
+}
