@@ -18,7 +18,8 @@ const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/space-tube-birth");
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+// A smaller page: CI draws in software at a few frames per second, and the game clamps its time step (#244).
+const page = await browser.newPage({ viewport: { width: 800, height: 450 } });
 const report = { errors: [], status: "FAIL", births: [], snapshots: [] };
 page.on("pageerror", (e) => report.errors.push(e.message));
 const check = (name, ok, actual) => {
@@ -68,7 +69,9 @@ try {
             const scale = Math.cbrt(Math.abs(m.determinant())) || 1;
             sphere.set(p, inst.geometry.boundingSphere.radius * scale);
             const d = p.distanceTo(eye);
-            if (frustum.intersectsSphere(sphere) && d - sphere.radius < cam.far) { inView += 1; nearest = Math.min(nearest, d); }
+            // Within the frustum and nearer than the far plane by more than 10 m: a rock at the very edge of the far
+            // plane is one that comes in over it (allowed), and the game and this watcher see it a frame apart.
+            if (frustum.intersectsSphere(sphere) && d - sphere.radius < cam.far - 10) { inView += 1; nearest = Math.min(nearest, d); }
           }
           births.push({ t: Math.round(performance.now()), cell: g.userData.sectorIndex, rocks: inst.count, inView, nearest: Number.isFinite(nearest) ? Math.round(nearest) : null });
         }
@@ -84,11 +87,16 @@ try {
   }, label);
   await page.waitForTimeout(1500);
   report.snapshots.push(await snap("start"));
-  // Out of the station along the course: room 1, the black-hole volume, room 2, out past its rear end (z < -84.5).
+  // Out of the station through its rear exit. The ship is set at the far end of Room 2 (a test shortcut past Room 1
+  // and the black-hole volume: in CI the whole way takes minutes) and leaves by itself: crossing z = -84.5 is what
+  // turns exterior flight on (mini-sim.js, Room 2's rear end), and with it the tube.
+  await page.evaluate(() => window.BCMiniSimAPI.teleport({ x: 0, y: 0, z: -78 }));
+  await page.waitForTimeout(500);
   await page.locator(".bcm-mini-sim-canvas").first().focus().catch(() => {});
   await page.keyboard.down("KeyW");
-  await page.waitForFunction(() => { const p = window.BCMiniSimAPI.getRuntime()?.ship?.position; return p && p.z < -160; }, null, { timeout: 60000, polling: 200 }).catch(() => {});
+  await page.waitForFunction(() => { const p = window.BCMiniSimAPI.getRuntime()?.ship?.position; return p && p.z < -100; }, null, { timeout: 120000, polling: 200 }).catch(() => {});
   await page.keyboard.up("KeyW");
+  await page.waitForFunction(() => (window.BCMWarpSectorSceneManager?.snapshot?.()?.slots || []).filter((s) => s.status === "READY").length >= 6, null, { timeout: 60000, polling: 200 }).catch(() => {});
   await page.waitForTimeout(1500);
   report.snapshots.push(await snap("after flying out"));
   const firstBirths = await page.evaluate(() => window.__qaBirths.length);
@@ -96,7 +104,7 @@ try {
   const rebuildsBefore = (await snap("x")).rebuildCount || 0;
   await page.keyboard.down("KeyD");
   await page.keyboard.down("Space");
-  await page.waitForFunction((n) => (window.BCMWarpSectorSceneManager?.snapshot?.()?.rebuildCount || 0) > n + 7, rebuildsBefore, { timeout: 70000, polling: 100 }).catch(() => {});
+  await page.waitForFunction((n) => (window.BCMWarpSectorSceneManager?.snapshot?.()?.rebuildCount || 0) > n + 7, rebuildsBefore, { timeout: 240000, polling: 100 }).catch(() => {});
   await page.keyboard.up("Space");
   await page.keyboard.up("KeyD");
   await page.waitForTimeout(1500);

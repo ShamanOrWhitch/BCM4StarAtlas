@@ -56,7 +56,11 @@ permissions:
   contents: read
 
 jobs:
+  # #244: two jobs side by side, and inside each every step runs even when an earlier one failed (the job still fails).
+  # One step that fails (a screenshot timeout) used to stop all the steps after it, so the newest probes did not run in
+  # CI for several commits; and one job no longer fits its time limit.
   standalone-browser:
+    name: standalone-browser (Calico, hold, Tower, Ring, Warp round trip)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -79,97 +83,164 @@ jobs:
         run: npm install
         working-directory: tools/minisim-qa
       - name: Install Chromium and system dependencies
+        id: browser
         run: npx playwright install --with-deps chromium
         working-directory: tools/minisim-qa
       - name: Run Mini-Sim source assertions
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: npm run test:minisim
       - name: Run Calico Evac outfitting and cockpit handoff
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/calico-deck-probe.mjs
       - name: Install WebSocket fixture dependency
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: npm ci --prefix tools/minisim-network
       - name: Run Calico Evac with two independent pilots
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs --calico-network
       - name: Run Calico Evac trading voyage through real Warp
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/calico-voyage-probe.mjs
       - name: Run real browser smoke against standalone fixture
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: npm run qa:minisim:standalone
       - name: Run local Tower → First Planet → same-seed ascent → return-state cycle (audio disabled)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: npm run qa:minisim:transitions:standalone
       - name: Run ship damage and repair in the hold (IDEA-045)
-        run: node scripts/minisim-standalone-qa.mjs
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        # Known to time out on a screenshot now and then (#244): one more try, said in the log.
+        run: |
+          node scripts/minisim-standalone-qa.mjs || {
+            echo "::warning title=hold-repair retried::the hold repair probe failed once (known screenshot timeout); running it again"
+            node scripts/minisim-standalone-qa.mjs
+          }
         env:
           MINISIM_QA_CHILD: scripts/hold-repair-probe.mjs
       - name: Run posts in the hold (IDEA-032)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/hold-posts-probe.mjs
       - name: Run the hold kits (six ship styles)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/hold-kits-probe.mjs
       - name: Run the hold closing before a map or a landing (Tower controls)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/hold-close-probe.mjs
-      - name: Run open space sectors and pirates (BUG-054)
-        run: node scripts/minisim-standalone-qa.mjs
-        env:
-          MINISIM_QA_CHILD: scripts/sector-space-probe.mjs
       - name: Run Ring boss form change, the clip first (BUG-053)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/ring-boss-transition-order-probe.mjs
-      - name: Run ONI CSS home not drawn in other sectors (BUG-055)
-        run: node scripts/minisim-standalone-qa.mjs
-        env:
-          MINISIM_QA_CHILD: scripts/neighbour-sky-probe.mjs
-      - name: Run open space rocks (no blinking, no tube) and the shot from the nose
-        run: node scripts/minisim-standalone-qa.mjs
-        env:
-          MINISIM_QA_CHILD: scripts/space-rocks-shots-probe.mjs
-      - name: Run hidden Tufa unfolding from a rock (IDEA-049)
-        run: node scripts/minisim-standalone-qa.mjs
-        env:
-          MINISIM_QA_CHILD: scripts/tufa-unfold-probe.mjs
-      - name: Run ONI zones (stencils by distance, growths, nebula clouds)
-        run: node scripts/minisim-standalone-qa.mjs
-        env:
-          MINISIM_QA_CHILD: scripts/oni-zones-probe.mjs
-      - name: Run the Warp map on a gamepad - the stick picks a sector, A starts (BUG-039, BUG-025)
-        run: node scripts/minisim-standalone-qa.mjs
-        env:
-          MINISIM_QA_CHILD: scripts/warp-map-gamepad-probe.mjs
       - name: Run the hold opening and closing on U / R3 (BUG-062)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/hold-toggle-probe.mjs
       - name: Run every planet's own Tower backdrop (BUG-063)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/tower-backdrops-probe.mjs
-      - name: Run planet-ids.js loads before the map and the sector looks (D-185)
-        run: node scripts/minisim-standalone-qa.mjs
-        env:
-          MINISIM_QA_CHILD: scripts/planet-ids-probe.mjs
-      - name: Run no rock is born inside the view in first space (BUG-057)
-        run: node scripts/minisim-standalone-qa.mjs
-        env:
-          MINISIM_QA_CHILD: scripts/space-tube-birth-probe.mjs
-      - name: Run the laser-breaks-rocks probe (tube rocks, open-sector rocks, maze rock heaps; IDEA-068)
-        run: node scripts/minisim-standalone-qa.mjs
-        env:
-          MINISIM_QA_CHILD: scripts/rock-laser-probe.mjs
       - name: Run strict Warp → Opus → Fable/ONI → Twinsun → Fable arrival test (audio disabled)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs --warp-round-trip
       - name: Upload browser screenshots and report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: minisim-standalone-browser-qa
+          path: .qa-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+          include-hidden-files: true
+
+  standalone-space:
+    name: standalone-space (sectors, rocks, laser, Warp map)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out tested commit
+        uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            .github/workflows
+            mini-sim
+            scripts
+            tools/minisim-qa
+            tools/minisim-network
+          sparse-checkout-cone-mode: true
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the isolated Playwright dependency
+        run: npm install
+        working-directory: tools/minisim-qa
+      - name: Install Chromium and system dependencies
+        id: browser
+        run: npx playwright install --with-deps chromium
+        working-directory: tools/minisim-qa
+      - name: Run open space sectors and pirates (BUG-054)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/sector-space-probe.mjs
+      - name: Run ONI CSS home not drawn in other sectors (BUG-055)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/neighbour-sky-probe.mjs
+      - name: Run open space rocks (no blinking, no tube) and the shot from the nose
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/space-rocks-shots-probe.mjs
+      - name: Run hidden Tufa unfolding from a rock (IDEA-049)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/tufa-unfold-probe.mjs
+      - name: Run ONI zones (stencils by distance, growths, nebula clouds)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/oni-zones-probe.mjs
+      - name: Run the Warp map on a gamepad - the stick picks a sector, A starts (BUG-039, BUG-025)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/warp-map-gamepad-probe.mjs
+      - name: Run planet-ids.js loads before the map and the sector looks (D-185)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/planet-ids-probe.mjs
+      - name: Run no rock is born inside the view in first space (BUG-057)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/space-tube-birth-probe.mjs
+      - name: Run the laser-breaks-rocks probe (tube rocks, open-sector rocks, maze rock heaps; IDEA-068)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/rock-laser-probe.mjs
+      - name: Upload browser screenshots and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: minisim-standalone-space-qa
           path: .qa-artifacts/
           if-no-files-found: warn
           retention-days: 14

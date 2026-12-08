@@ -16,7 +16,8 @@ const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = resolve(root, ".qa-artifacts/rock-laser");
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+// A smaller page: CI draws in software at a few frames per second, and the game clamps its time step (#244).
+const page = await browser.newPage({ viewport: { width: 800, height: 450 } });
 const report = { errors: [], status: "FAIL", checks: [] };
 page.on("pageerror", (e) => report.errors.push(e.message));
 const check = (name, ok, actual) => {
@@ -29,13 +30,15 @@ try {
   await page.locator("[data-crew-start]").first().click({ timeout: 20000 });
   await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && window.BCMiniSimAPI?.getRuntime?.()?.camera, null, { timeout: 40000 });
   await page.waitForTimeout(1200);
-  // Out of the station along the course (room 1, the black-hole volume, room 2, out past z = -84.5).
+  // Out of the station through its rear exit. The ship is set at the far end of Room 2 (a test shortcut past Room 1
+  // and the black-hole volume: in CI the whole way takes minutes) and leaves by itself: crossing z = -84.5 turns
+  // exterior flight on (mini-sim.js), and with it the tube.
+  await page.evaluate(() => window.BCMiniSimAPI.teleport({ x: 0, y: 0, z: -78 }));
+  await page.waitForTimeout(500);
   await page.keyboard.down("KeyW");
-  await page.waitForFunction(() => { const p = window.BCMiniSimAPI.getRuntime()?.ship?.position; return p && p.z < -200; }, null, { timeout: 60000, polling: 200 }).catch(() => {});
+  await page.waitForFunction(() => { const p = window.BCMiniSimAPI.getRuntime()?.ship?.position; return p && p.z < -100; }, null, { timeout: 120000, polling: 200 }).catch(() => {});
   await page.keyboard.up("KeyW");
-  await page.keyboard.down("KeyS");
-  await page.waitForTimeout(2500);
-  await page.keyboard.up("KeyS");
+  await page.waitForFunction(() => (window.BCMWarpSectorSceneManager?.snapshot?.()?.slots || []).filter((s) => s.status === "READY").length >= 6, null, { timeout: 60000, polling: 200 }).catch(() => {});
   await page.waitForTimeout(800);
 
   // Every rock of the tube in world space: [cell, index, x, y, z, radius, aim x, aim y, aim z]. A rock is a cluster of
@@ -127,7 +130,7 @@ try {
   let status = "";
   for (let shot = 1; shot <= need; shot += 1) {
     await page.keyboard.press("KeyT");
-    await page.waitForFunction((n) => window.__qaNotices.length >= n, shot, { timeout: 15000, polling: 50 }).catch(() => {});
+    await page.waitForFunction((n) => window.__qaNotices.length >= n, shot, { timeout: 40000, polling: 50 }).catch(() => {});
     await page.waitForTimeout(120);
     status = await page.evaluate(() => document.querySelector(".bcm-mini-sim-status")?.textContent || "");
     const notices = await page.evaluate(() => window.__qaNotices.map((n) => n.text));
@@ -145,6 +148,21 @@ try {
   check("only that rock is gone: one broken, its cell one rock fewer", report.after.broken === brokenBefore + 1 && cellRocks(after) === cellRocks(before) - 1,
     { broken: [brokenBefore, report.after.broken], cell: [cellRocks(before), cellRocks(after)] });
   check("the pilot is told the rock broke, on the status line", status.startsWith("КАМЕНЬ РАЗБИТ"), status);
+  // The broken rock does not come back when the tube is rebuilt (review 08.12: the broken list is kept per cell index).
+  // The ship is moved 120 m aside — the tube is rebuilt round it, as after a Warp jump or a long turn — and back.
+  const spot = target.slice(2, 5);
+  const shipAt = await ship();
+  const rebuilds = await page.evaluate(() => window.BCMWarpSectorSceneManager.snapshot().rebuildCount);
+  await page.evaluate((p) => window.BCMiniSimAPI.teleport({ x: p[0] + 120, y: p[1], z: p[2] }), shipAt);
+  await page.waitForFunction((n) => window.BCMWarpSectorSceneManager.snapshot().rebuildCount >= n + 6, rebuilds, { timeout: 60000, polling: 100 }).catch(() => {});
+  const rebuildsAside = await page.evaluate(() => window.BCMWarpSectorSceneManager.snapshot().rebuildCount);
+  await page.evaluate((p) => window.BCMiniSimAPI.teleport({ x: p[0], y: p[1], z: p[2] }), shipAt);
+  await page.waitForFunction((n) => window.BCMWarpSectorSceneManager.snapshot().rebuildCount >= n + 6, rebuildsAside, { timeout: 60000, polling: 100 }).catch(() => {});
+  await page.waitForTimeout(500);
+  const back = await rocks();
+  const atSpot = back.filter((r) => Math.hypot(r[2] - spot[0], r[3] - spot[1], r[4] - spot[2]) < 1.5).length;
+  report.rebuilt = { aside: rebuildsAside - rebuilds, back: (await page.evaluate(() => window.BCMWarpSectorSceneManager.snapshot().rebuildCount)) - rebuildsAside, rocks: back.length, atSpot };
+  check("after the tube is rebuilt away and back, no rock stands where the broken one was", report.rebuilt.aside >= 6 && report.rebuilt.back >= 6 && atSpot === 0, report.rebuilt);
 
   // Part 2: an open sector (sector-space.js), a far ice field reached by the Warp's own arrival: rocks 4–26 m. A small
   // one (up to 12 m) breaks after one to three hits by its size; a big one stops the shot and stays.
@@ -195,7 +213,7 @@ try {
   }, [r, eye]);
   const shootAndHear = async (n) => {
     await page.keyboard.press("KeyT");
-    await page.waitForFunction((n) => window.__qaNotices.length >= n, n, { timeout: 15000, polling: 50 }).catch(() => {});
+    await page.waitForFunction((n) => window.__qaNotices.length >= n, n, { timeout: 40000, polling: 50 }).catch(() => {});
     await page.waitForTimeout(120);
     const line = await page.evaluate(() => document.querySelector(".bcm-mini-sim-status")?.textContent || "");
     await page.waitForTimeout(400); // the gun's cooldown
@@ -241,29 +259,34 @@ try {
     const ax = [p.bAt.x - p.aAt.x, p.bAt.y - p.aAt.y, p.bAt.z - p.aAt.z], len = Math.hypot(...ax);
     return ((s.x - p.aAt.x) * ax[0] + (s.y - p.aAt.y) * ax[1] + (s.z - p.aAt.z) * ax[2]) / len; // 0 at a, 6.8 at b
   }, plug);
-  const standBefore = () => page.evaluate((p) => {
+  // The ship in the cell before the heap, nose to it, `at` metres along the passage from that cell's centre.
+  const standBefore = (at = 0) => page.evaluate(([p, at]) => {
     const T = window.THREE, rt = window.BCMiniSimAPI.getRuntime();
-    const m = new T.Matrix4().lookAt(new T.Vector3(p.aAt.x, p.aAt.y, p.aAt.z), new T.Vector3(p.bAt.x, p.bAt.y, p.bAt.z), new T.Vector3(0, 1, 0));
-    if (Math.abs(p.bAt.y - p.aAt.y) > 1) m.lookAt(new T.Vector3(p.aAt.x, p.aAt.y, p.aAt.z), new T.Vector3(p.bAt.x, p.bAt.y, p.bAt.z), new T.Vector3(0, 0, 1));
-    window.BCMiniSimAPI.teleport({ x: p.aAt.x, y: p.aAt.y, z: p.aAt.z }, new T.Quaternion().setFromRotationMatrix(m));
+    const a = new T.Vector3(p.aAt.x, p.aAt.y, p.aAt.z), b = new T.Vector3(p.bAt.x, p.bAt.y, p.bAt.z);
+    const from = a.clone().addScaledVector(b.clone().sub(a).normalize(), at);
+    const m = new T.Matrix4().lookAt(from, b, new T.Vector3(0, 1, 0));
+    if (Math.abs(p.bAt.y - p.aAt.y) > 1) m.lookAt(from, b, new T.Vector3(0, 0, 1));
+    window.BCMiniSimAPI.teleport({ x: from.x, y: from.y, z: from.z }, new T.Quaternion().setFromRotationMatrix(m));
     rt.ship.velocity.set(0, 0, 0);
-  }, plug);
+  }, [plug, at]);
   // How far the ship is along the passage, in the page (0 at the cell before the heap, 6.8 at the next one).
   const alongAtLeast = (d) => page.waitForFunction(([p, d]) => {
     const s = window.BCMiniSimAPI.getRuntime().ship.position;
     const ax = [p.bAt.x - p.aAt.x, p.bAt.y - p.aAt.y, p.bAt.z - p.aAt.z], len = Math.hypot(...ax);
     return ((s.x - p.aAt.x) * ax[0] + (s.y - p.aAt.y) * ax[1] + (s.z - p.aAt.z) * ax[2]) / len >= d;
-  }, [plug, d], { timeout: 40000, polling: 100 }).then(() => true, () => false);
-  // Blocked: thrust takes the ship to the heap (its face is 2.6 m out, minus the hull), then twice as long again (2.8 m more at that pace)
-  // does not take it past the heap's middle.
+  }, [plug, d], { timeout: 180000, polling: 100 }).then(() => true, () => false);
+  // Blocked: from 0.6 m, thrust takes the ship to 1.4 m (the heap's face is 2.6 m out, minus the hull), then four times
+  // as long again (3.2 m more at that pace, and it is still speeding up) does not take it past the heap's middle (3.4).
   await standBefore();
   await page.waitForTimeout(300);
   await page.screenshot({ path: resolve(out, "4a-maze-heap-ahead.png") });
+  await standBefore(0.6);
+  await page.waitForTimeout(300);
   const t0 = Date.now();
   await page.keyboard.down("KeyW");
   const reached = await alongAtLeast(1.4);
   const toHeap = Date.now() - t0;
-  await page.waitForTimeout(Math.max(3000, toHeap * 2));
+  await page.waitForTimeout(Math.max(3000, toHeap * 4));
   await page.keyboard.up("KeyW");
   const blocked = await along();
   report.maze.blockedAt = Math.round(blocked * 100) / 100;
@@ -277,7 +300,7 @@ try {
   for (let shot = 1; shot <= 2; shot += 1) {
     for (let press = 0; press < 12; press += 1) {
       await page.keyboard.press("KeyT");
-      const heard = await page.waitForFunction((n) => window.__qaNotices.length >= n, shot, { timeout: 1500, polling: 50 }).then(() => true, () => false);
+      const heard = await page.waitForFunction((n) => window.__qaNotices.length >= n, shot, { timeout: 4000, polling: 50 }).then(() => true, () => false);
       if (heard) break;
     }
   }
@@ -290,7 +313,7 @@ try {
   check("two shots break the heap: the pilot is told, the heap is gone",
     report.maze.notices.join(" | ") === "ЗАВАЛ · ПОПАДАНИЕ 1/2 | ЗАВАЛ РАЗБИТ · ПРОХОД ОТКРЫТ" && !heapLeft && report.maze.line.startsWith("ЗАВАЛ РАЗБИТ"),
     { notices: report.maze.notices, line: report.maze.line, heapLeft });
-  await standBefore();
+  await standBefore(1.0);
   await page.waitForTimeout(300);
   await page.keyboard.down("KeyW");
   const through = await alongAtLeast(4.6);

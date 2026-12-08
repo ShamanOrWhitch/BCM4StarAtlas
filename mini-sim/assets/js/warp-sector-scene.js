@@ -497,12 +497,14 @@
        drawn, no collision). The rest of the cell, out of view, is built as before. */
     function outOfViewAtBirth(transforms, sectorIndex, template) {
       var cam = viewCamera;
-      if (!cam || !cam.projectionMatrix || !cam.matrixWorldInverse || !template || !template.geometry) return transforms;
+      if (!cam || !cam.projectionMatrix || !cam.matrixWorld || !template || !template.geometry) return transforms;
       if (!template.geometry.boundingSphere) template.geometry.computeBoundingSphere();
       var reach = template.geometry.boundingSphere ? template.geometry.boundingSphere.radius : 0;
       cam.updateMatrixWorld(true);
       rootGroup.updateMatrixWorld(true);
-      viewMatrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      // The camera's own matrixWorldInverse is refreshed only by the renderer: a cell born between frames (a template
+      // load resolves, the ship was just moved) would be tested against last frame's view. Invert the fresh one.
+      viewMatrix.copy(cam.matrixWorld).invert().premultiply(cam.projectionMatrix);
       viewFrustum.setFromProjectionMatrix(viewMatrix);
       cam.getWorldPosition(eyeWorld);
       var far = Number(cam.far) || Infinity;
