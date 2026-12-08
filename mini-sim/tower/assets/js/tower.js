@@ -736,11 +736,10 @@
     const playerWallRadius = radius + 1.05;
     const cameraRadius = radius + 8.0;
     const gravity = 28;
-    // One jump must reach the next 4-unit level. The second jump remains
-    // slightly weaker so it extends the first jump without turning the game
-    // into unrestricted vertical flight.
-    const jumpVelocity = 15.0;
+    // A tap must clear the next 4-unit platform in either direction of travel.
+    const jumpVelocity = 17.4;
     const ascentJumpVelocity = 18.8;
+    const firstJumpCut = 0.92;
     const doubleJumpVelocity = 11.25;
     const ascentDoubleJumpVelocity = 13.6;
     const fallResetSpeed = 23.0;
@@ -2006,6 +2005,8 @@
         jump: false, jumpEdge: false, activate: false, restartEdge: false
       };
       if (adapter) adapter.analog(0, 0);
+      // Successive gamepad polls of the same press must leave the air jump available.
+      const jumpEdge = c.jumpEdge && !(c.gamepad && p.lastInput?.jump);
       p.lastInput = c;
 
       if (doorTransit[index]) {
@@ -2048,7 +2049,7 @@
       if (c.activate) interact(index);
 
       if (motion && p.parkour) {
-        if (c.jumpEdge) {
+        if (jumpEdge) {
           const sharedFirstJump = motion.jumpNow(p.parkour, true, p.grounded, dt, { coyote: 0.1, buffer: 0.13 });
           if (sharedFirstJump) doJump(index, true);
           else if (doJump(index, false)) p.parkour.buffered = 0;
@@ -2056,7 +2057,7 @@
           const bufferedJump = motion.jumpNow(p.parkour, false, p.grounded, dt, { coyote: 0.1, buffer: 0.13 });
           if (bufferedJump) doJump(index, true);
         }
-      } else if (c.jumpEdge) {
+      } else if (jumpEdge) {
         doJump(index);
       }
 
@@ -2092,7 +2093,10 @@
           decelAir: 10
         });
         if (p.grounded) p.vy = 0;
-        else p.vy = motion.fall(p.parkour, p.vy, !!c.jump, gravity, dt, { fallMax: 23 });
+        else p.vy = motion.fall(p.parkour, p.vy, !!c.jump, gravity, dt, {
+          fallMax: 23,
+          cut: p.parkour.airJumpsUsed === 1 ? firstJumpCut : undefined
+        });
       } else {
         p.parkour.horizontalVelocity = turn * turnSpeed;
         p.vy -= gravity * dt;
