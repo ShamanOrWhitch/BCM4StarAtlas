@@ -198,7 +198,7 @@ export function SphereWorld({
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
       {error ? <div className={`${panel} absolute left-4 top-4`}>{error}</div> : null}
       {hud && hud.phase === "briefing" ? (
-        <div className={`${panel} absolute left-1/2 top-1/2 w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2`} data-orbis-briefing>
+        <div className={`${panel} absolute left-1/2 top-1/2 w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2`} data-orbis-briefing data-gamepad-menu>
           <div className="text-xs uppercase tracking-widest text-amber-300">Орбис · база на северном полюсе</div>
           <div className="mt-1 text-lg font-bold">{CAPTAIN.name}</div>
           {CAPTAIN.lines.map((line) => <p key={line} className="mt-2 text-sm leading-snug">{line}</p>)}
