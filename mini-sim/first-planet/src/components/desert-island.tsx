@@ -44,6 +44,7 @@ const EMPTY: IslandHud = {
   nearTapeDeck: false,
   carpet: null,
   dance: null,
+  hallReady: false,
   rules: { hint: "", heat: null, breath: null, overheated: false, swimming: false, lowGravity: false, attention: null, vines: false, spores: "" },
 };
 
@@ -460,8 +461,26 @@ export function DesertIsland({
                 </p>
                 <p className="text-muted">{hud.dance.swap ? "Смена танцора…" : hud.dance.note}</p>
                 <p className="text-xs text-muted">
-                  {hud.dance.over ? "E — выйти из зала" : "W — топрок · Space — 99 · Q — фриз в стойке · E — передать ход · R — выйти"}
+                  {hud.dance.controls === "keyboard" ? (touchDevice ? "Касание / клавиатура" : "Клавиатура") : hud.dance.controls === "pad1" ? "Геймпад 1" : "Геймпад 2"}
+                  {" · Игрок " + hud.dance.player + ": "}
+                  {hud.dance.controls === "keyboard"
+                    ? (hud.dance.over ? "E — выйти из зала" : "W — топрок · Space — 99 · Q — фриз · E — передать ход · R — выйти")
+                    : (hud.dance.over ? "X — выйти из зала" : "Стик вверх / RT — топрок · A — 99 · LB — фриз · X — передать ход · B — выйти")}
                 </p>
+              </div>
+            ) : null}
+            {hud.hallReady && phase === "play" && !talk && !hud.dance ? (
+              <div className="pointer-events-auto flex gap-2" data-bcm-hall-start>
+                {(["solo", "battle"] as const).map((mode) => (
+                  <button key={mode} type="button" data-bcm-hall-mode={mode}
+                    className="rounded-full bg-primary px-4 py-2 text-sm font-medium text-bg"
+                    onClick={() => {
+                      const sim = worldRef.current?.sim;
+                      if (sim?.startDance(mode)) setHud(sim.hud());
+                    }}>
+                    {mode === "solo" ? "Соло (1 / A)" : "Баттл (2 / Y)"}
+                  </button>
+                ))}
               </div>
             ) : null}
             {hud.prompt && phase === "play" && !talk && !hud.dance ? (
@@ -499,10 +518,16 @@ export function DesertIsland({
         </section>
       ) : null}
 
-      {phase === "play" && !talk && touchDevice ? (
+      {phase === "play" && !talk && touchDevice && (!hud.dance || hud.dance.controls === "keyboard") ? (
         <TouchPad
           stick={{ up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD" }}
-          buttons={hud.carpet && hud.mode === "bike" ? [
+          buttons={hud.dance ? [
+            { code: "Space", label: "99", primary: true },
+            { code: "KeyW", label: "Топрок" },
+            { code: "KeyQ", label: "Фриз" },
+            { code: "KeyE", label: hud.dance.over ? "Готово" : "Ход" },
+            { code: "KeyR", label: "Выход" },
+          ] : hud.carpet && hud.mode === "bike" ? [
             { code: "KeyX", label: "Огонь", primary: true },
             { code: "Space", label: "Выше" },
             { code: "KeyQ", label: "Ниже" },
@@ -513,7 +538,7 @@ export function DesertIsland({
             { code: "KeyF", label: "Сесть" },
             { code: "ShiftLeft", label: "Форсаж" },
           ]}
-          extras={[
+          extras={hud.dance ? [] : [
             { code: "KeyV", label: "Кассета" },
             { code: "KeyC", label: "Настроение" },
             { code: "KeyQ", label: "Вниз" },

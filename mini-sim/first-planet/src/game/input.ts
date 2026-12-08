@@ -5,6 +5,22 @@ let forced: Set<string> | null = null;
 /** Keys pressed on the gamepad (gamepad.ts); they add to the keyboard. */
 export const padKeysHeld = new Set<string>();
 
+// Only the hall is turn-based. Island/race movement still uses activeKeys().
+let dancePad1 = false;
+let dancePad2: Set<string> | null = null;
+export function setDancePads(first: boolean, second: Set<string> | null) {
+  dancePad1 = first;
+  dancePad2 = second;
+}
+export function danceControlSource(player: number): "pad1" | "pad2" | "keyboard" {
+  return player === 0 ? (dancePad1 || padKeysHeld.size > 0 ? "pad1" : "keyboard") : dancePad2 ? "pad2" : "keyboard";
+}
+export function danceKeys(player: number): Set<string> {
+  if (forced) return forced;
+  const source = danceControlSource(player);
+  return source === "pad1" ? padKeysHeld : source === "pad2" ? dancePad2! : held;
+}
+
 export function activeKeys() {
   if (forced) return forced;
   if (!padKeysHeld.size) return held;

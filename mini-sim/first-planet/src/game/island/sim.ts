@@ -1,4 +1,4 @@
-import { activeKeys, readTilt } from "@/game/input";
+import { activeKeys, danceKeys, danceControlSource, padKeysHeld, readTilt } from "@/game/input";
 import {
   BIKE_PARK,
   BRAZIERS,
@@ -77,7 +77,8 @@ export type IslandHud = {
   /** Planet rules on foot (planet-rules.ts): heat on Twinsun, breath on Pearce. */
   rules: { hint: string; heat: number | null; breath: number | null; overheated: boolean; swimming: boolean; lowGravity: boolean; attention: number | null; vines: boolean; spores: string };
   /** The B-boy hall game (bboy/battle.ts), or null when the pilot is not dancing. */
-  dance: ReturnType<typeof battleHud> | null;
+  dance: (ReturnType<typeof battleHud> & { controls: ReturnType<typeof danceControlSource> }) | null;
+  hallReady: boolean;
   carpet: null | {
     energy: number;
     energyMax: number;
@@ -581,7 +582,7 @@ export function createSim(seed = 0, planet?: string) {
       else if (hit(NPC.orr.x, NPC.orr.z, 2.3)) this.prompt = "E — " + this.content.residents.orr.name;
       else if (hit(NPC.bulb.x, NPC.bulb.z, 2.3)) this.prompt = "E — " + this.content.residents.bulb.name;
       else if (hit(JAHMAN.x, JAHMAN.z, 1.45)) this.prompt = "E — Джаман";
-      else if (this.onHallFloor()) this.prompt = "Тренировочный зал: 1 — соло · 2 — баттл вдвоём по очереди";
+      else if (this.onHallFloor()) this.prompt = "Тренировочный зал: 1 / A — соло · 2 / Y — баттл вдвоём по очереди";
       else if (TAPES.some((tape) => tape.x !== null && tape.z !== null && !this.tapes.includes(tape.id) && hit(tape.x, tape.z, 1.25))) this.prompt = "E — взять кассету";
       else if (hit(STORY_BOX.x, STORY_BOX.z, 1.55)) {
         this.prompt = this.tapePhase === "playing" ? "E — пауза · G — весь экран · V — извлечь"
@@ -629,7 +630,7 @@ export function createSim(seed = 0, planet?: string) {
     stepDance(dt: number, keys: Set<string>) {
       const game = this.dance;
       if (!game) return;
-      const leave = keys.has("KeyR") || keys.has("Escape");
+      const leave = keys.has("KeyR") || keys.has("Escape") || keys.has("KeyX");
       const end = keys.has("KeyE");
       if (leave && !this.dancePrev.leave) this.dance = null;
       else if (game.over && end && !this.dancePrev.end) this.dance = null;
@@ -644,28 +645,35 @@ export function createSim(seed = 0, planet?: string) {
       this.speed = 0;
       this.prompt = "";
     },
+    /** Keyboard, pad and touch buttons enter through the same guarded path. */
+    startDance(mode: "solo" | "battle") {
+      if (this.dance || this.dialogue || !this.onHallFloor()) return false;
+      const game = this.dance = createBattle(mode);
+      // The dancer's spot: east of the middle, facing the far wall, so the camera behind has the room to see
+      // both dancers (player 2 stands 3.2 m to the side, scene.ts).
+      const hall = HOUSES.find((h) => h.id === "hall")!;
+      this.x = hall.x + 1;
+      this.z = hall.z - 1.6;
+      this.y = footY(this.x, this.z, this.y);
+      this.yaw = -Math.PI / 2;
+      this.dancePrev.start = true;
+      this.dancePrev.leave = true;
+      this.dancePrev.end = true;
+      const keys = danceKeys(0);
+      game.powerPrev = keys.has("Space");
+      game.passPrev = keys.has("KeyE");
+      game.freezePrev = keys.has("KeyQ");
+      this.stepDance(0, keys);
+      return true;
+    },
     step(dt: number) {
       const keys = activeKeys();
       if (this.dance) {
-        this.stepDance(dt, keys);
+        this.stepDance(dt, danceKeys(this.dance.player));
         return;
       }
-      const startKey = keys.has("Digit1") ? "solo" : keys.has("Digit2") ? "battle" : null;
-      if (startKey && !this.dancePrev.start && !this.dialogue && this.onHallFloor()) {
-        this.dance = createBattle(startKey);
-        // The dancer's spot: east of the middle, facing the far wall, so the camera behind has the room to see
-        // both dancers (player 2 stands 3.2 m to the side, scene.ts).
-        const hall = HOUSES.find((h) => h.id === "hall")!;
-        this.x = hall.x + 1;
-        this.z = hall.z - 1.6;
-        this.y = footY(this.x, this.z, this.y);
-        this.yaw = -Math.PI / 2;
-        this.dancePrev.start = true;
-        this.dancePrev.leave = true;
-        this.dancePrev.end = true;
-        this.stepDance(0, keys);
-        return;
-      }
+      const startKey = keys.has("Digit1") || padKeysHeld.has("Space") ? "solo" : keys.has("Digit2") || padKeysHeld.has("KeyF") ? "battle" : null;
+      if (startKey && !this.dancePrev.start && this.startDance(startKey)) return;
       this.dancePrev.start = !!startKey;
       let steer = 0;
       if (keys.has("KeyA") || keys.has("ArrowLeft")) steer += 1;
@@ -939,7 +947,8 @@ export function createSim(seed = 0, planet?: string) {
           vines: this.body.vines,
           spores: this.rules.living ? `${this.body.spores.filter((s) => s.taken).length}/${this.body.spores.length}` : "",
         },
-        dance: this.dance ? battleHud(this.dance) : null,
+        dance: this.dance ? { ...battleHud(this.dance), controls: danceControlSource(this.dance.player) } : null,
+        hallReady: !this.dance && !this.dialogue && this.onHallFloor(),
         carpet: this.carpet
           ? {
               energy: this.carpet.energy,

@@ -827,7 +827,11 @@ export function createIsland(
    * a second Crew body (the second crew member's race, or another race) stands beside it and dances for player 2.
    * While a game runs both face the camera; the 99 and the freeze come from the mocap take, toprock from the rig.
    */
-  type Dancer = { body: THREE.Object3D; rig: CrewRig; dance: CrewDance | null; turned: boolean };
+  type Dancer = {
+    body: THREE.Object3D; rig: CrewRig; dance: CrewDance | null; turned: boolean;
+    poseKey?: string; poseClipT?: number;
+    blend?: { elapsed: number; pos: THREE.Vector3; quat: THREE.Quaternion; joints: THREE.Quaternion[] };
+  };
   const rivalSpot = new THREE.Group();
   scene.add(rivalSpot);
   let rival: Dancer | null = null;
@@ -866,19 +870,46 @@ export function createIsland(
       d.turned = true;
     }
     const mocap = active && (move === "99" || move === "freeze");
+    const poseKey = active ? move : "idle";
+    if (d.poseKey !== poseKey || (mocap && Math.abs(clipT - (d.poseClipT ?? clipT)) > 0.25)) {
+      // Blend from the actually displayed pose, including a freeze or a queued restart of the same take.
+      d.blend = { elapsed: 0, pos: d.body.position.clone(), quat: d.body.quaternion.clone(),
+        joints: d.rig.joints.map((j) => j.pivot.quaternion.clone()) };
+    }
+    d.poseKey = poseKey;
+    d.poseClipT = clipT;
     if (mocap) {
       d.dance ??= bindCrewDance(d.body, d.rig.joints, CLIP_99 as DanceClip);
       d.dance.setTime(clipT);
-      return;
+    } else {
+      d.dance?.stop();
+      d.rig.update(active && move === "toprock" ? 1.4 : 0, dt);
     }
-    d.dance?.stop();
-    d.rig.update(active && move === "toprock" ? 1.4 : 0, dt);
+    const blend = d.blend;
+    if (blend) {
+      blend.elapsed += dt;
+      const t = Math.min(1, blend.elapsed / 0.18);
+      const k = t * t * (3 - 2 * t);
+      d.body.position.lerp(blend.pos, 1 - k);
+      d.body.quaternion.slerp(blend.quat, 1 - k);
+      d.rig.joints.forEach((j, i) => j.pivot.quaternion.slerp(blend.joints[i], 1 - k));
+      if (t >= 1) d.blend = undefined;
+    }
   }
   function endDance() {
     if (ownDancer) {
       ownDancer.dance?.stop();
       ownDancer.body.rotation.y = Math.PI;
       ownDancer.turned = false;
+      ownDancer.poseKey = undefined;
+      ownDancer.poseClipT = undefined;
+      ownDancer.blend = undefined;
+    }
+    if (rival) {
+      rival.dance?.stop();
+      rival.poseKey = undefined;
+      rival.poseClipT = undefined;
+      rival.blend = undefined;
     }
     rivalSpot.visible = false;
   }

@@ -96,3 +96,26 @@ test("A selects the focused ship in the captain briefing", () => {
     for (const [k, d] of Object.entries(descriptors)) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k];
   }
 });
+
+// BUG-067: the second connected pad is polled but never merged into island movement.
+test("two pads route to separate dancers and disconnect clears P2", () => {
+  const descriptors = Object.fromEntries(["document", "navigator"].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+  let frame, unbind;
+  let pads = [gp({pressed:[0]}), gp({pressed:[4]})];
+  try {
+    Object.defineProperty(globalThis, "document", { configurable: true, value: {querySelectorAll: () => []} });
+    Object.defineProperty(globalThis, "navigator", { configurable: true, value: {getGamepads: () => pads} });
+    unbind = pad.bindGamepad({requestAnimationFrame(fn) { frame = fn; return 1; }, cancelAnimationFrame() {}}, "island");
+    frame(1000);
+    const p2 = input.danceKeys?.(1) ?? input.activeKeys();
+    assert.ok(p2.has("KeyQ") && !p2.has("Space"), "second pad did not exclusively control P2");
+    assert.ok(input.activeKeys().has("Space") && !input.activeKeys().has("KeyQ"), "second pad leaked into island movement");
+    pads = [pads[0]];
+    frame(1020);
+    assert.equal(input.danceControlSource(1), "keyboard");
+    assert.equal(input.danceKeys(1).size, 0);
+  } finally {
+    unbind?.();
+    for (const [k, d] of Object.entries(descriptors)) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k];
+  }
+});
