@@ -1385,6 +1385,23 @@
 
         if (new URLSearchParams(window.location.search).has("bcm_qa_ring_boss")) {
           window.__BCM_RING_BOSS_QA__ = {
+            // QA only: stand the first pilot 6 m before the first live Pig in its arena, untouchable for a minute, so
+            // the Pig wakes and throws its shockwaves (BUG-061: scripts/ring-shockwave-probe.mjs).
+            fightPig() {
+              const boss = worldState.bosses.find((item) => item.alive);
+              const qaPlayer = players.find(Boolean);
+              if (!boss || !qaPlayer) return null;
+              worldState.group.visible = true;
+              if (worldState.cellPath?.room) worldState.cellPath.room.visible = false;
+              scene.traverse((node) => {
+                if (node.name === "bcm-asteroid-cell-room" || node.name.startsWith("ring-cell-")) node.visible = false;
+              });
+              const arenaNode = worldState.cellPath && Array.from(worldState.cellPath.nodes.values()).find((node) => node.large);
+              if (arenaNode) { worldState.cellPath.current = arenaNode; qaPlayer.ringCurrent = arenaNode; }
+              qaPlayer.worldX = boss.x - 6; qaPlayer.worldY = 0; qaPlayer.vy = 0; qaPlayer.hp = qaPlayer.maxHp;
+              if (qaPlayer.combat) qaPlayer.combat.invulnerableRemaining = 60;
+              return { bossX: boss.x, phaseIndex: boss.phaseIndex || 0 };
+            },
             transition() {
               const boss = worldState.bosses.find((item) => item.alive && item.hasPhases) || worldState.bosses.find((item) => item.alive);
               if (!boss) throw new Error("Ring QA: no live boss");
@@ -1509,6 +1526,8 @@
                 // Boss moves (ring-boss-moves.js): form, current move, open core, drawn zones.
                 moveForm: boss.moves ? boss.moves.form : null, moveState: boss.lastMoveState || null,
                 vulnerable: !!boss.vulnerable, bossX: boss.x,
+                // Live shockwaves on the floor (BUG-061: scripts/ring-shockwave-probe.mjs waits for one).
+                shockwaves: worldState.shockwaves.length,
                 flight: !!(boss.moves && boss.moves.flight),
                 camera: worldState.cameraView || null,
                 // The Brawler's clip in the arena (BUG-028): which one plays, and whether the model gave way to it.
@@ -4841,7 +4860,9 @@
           });
         });
         worldState.shockwaves = worldState.shockwaves.filter((wave) => {
-          wave.age += dt; wave.x += wave.direction * (Number(wave.speed) || 8.5) * motionDt; wave.mesh.position.x = wave.x;
+          // A wave is a world object: it moves on the frame step, not on a player's hit-stop step (BUG-061: reading the
+          // loop's motionDt here threw and stopped the rest of every frame; scripts/ring-shockwave-probe.mjs).
+          wave.age += dt; wave.x += wave.direction * (Number(wave.speed) || 8.5) * dt; wave.mesh.position.x = wave.x;
           wave.mesh.scale.setScalar(0.72 + Math.min(0.45, wave.age * 0.22));
           const hitPlayer = players.find((player) => Math.abs(player.worldX - wave.x) < 1.0 && player.worldY < 1.15);
           if (hitPlayer) { damagePlayer(hitPlayer, now); wave.mesh.parent?.remove(wave.mesh); return false; }

@@ -21,6 +21,7 @@ on:
       - "scripts/hold-kits-probe.mjs"
       - "scripts/sector-space-probe.mjs"
       - "scripts/ring-boss-transition-order-probe.mjs"
+      - "scripts/ring-shockwave-probe.mjs"
       - "scripts/neighbour-sky-probe.mjs"
       - "scripts/space-rocks-shots-probe.mjs"
       - "scripts/tufa-unfold-probe.mjs"
@@ -142,6 +143,11 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/ring-boss-transition-order-probe.mjs
+      - name: Run the Pig's shockwave without a broken Ring frame (BUG-061)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/ring-shockwave-probe.mjs
       - name: Run the hold opening and closing on U / R3 (BUG-062)
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs
