@@ -311,6 +311,10 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
         env:
           MINISIM_QA_CHILD: scripts/bboy-room-probe.mjs
+      - name: Run planet day/night cycle (IDEA-059a)
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/island-day-night-probe.mjs
       - name: Upload browser report
         if: always()
         uses: actions/upload-artifact@v4

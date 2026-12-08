@@ -336,3 +336,21 @@ export function resolvePlanetId(inputs: PlanetInputs): PlanetId {
 export function planetLook(id: unknown): PlanetLook {
   return PLANETS[planetIdFrom(id) ?? "first"];
 }
+
+/** One island day is twelve minutes of active island play. Noon at arrival, midnight halfway. */
+export const ISLAND_DAY_SECONDS = 720;
+const NIGHT = {
+  first: { tint: 0x6978b5, fog: 0x242040, sun: 0.16, hemi: 0.44 },
+  pearce: { tint: 0x586eac, fog: 0x18253e, sun: 0.14, hemi: 0.42 },
+  ioki: { tint: 0x795c89, fog: 0x281c2d, sun: 0.14, hemi: 0.42 },
+  opus: { tint: 0x687caa, fog: 0x25364e, sun: 0.16, hemi: 0.46 },
+  akenat: { tint: 0x343363, fog: 0x100b2c, sun: 0.07, hemi: 0.31 },
+  fable: { tint: 0x354b79, fog: 0x101b35, sun: 0.07, hemi: 0.30 },
+} as const;
+export function islandNightPalette(planet: PlanetId) {
+  return NIGHT[planet as keyof typeof NIGHT] ?? NIGHT.first;
+}
+/** Smooth periodic blend; no discontinuity at the day boundary. */
+export function islandNightAmount(seconds: number): number {
+  return (1 - Math.cos(seconds * Math.PI * 2 / ISLAND_DAY_SECONDS)) * 0.5;
+}

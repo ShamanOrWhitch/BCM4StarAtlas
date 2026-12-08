@@ -236,6 +236,7 @@ export function createSim(seed = 0, planet?: string) {
   const initialTape = TAPES.find((tape) => tape.id === save.selectedTape && save.tapes.includes(tape.id));
   const sim = {
     seed: locationSeed,
+    daySeconds: 0,
     x: SPAWN.x,
     y: footY(SPAWN.x, SPAWN.z, 0),
     z: SPAWN.z,
@@ -687,6 +688,7 @@ export function createSim(seed = 0, planet?: string) {
       const startKey = keys.has("Digit1") || padKeysHeld.has("Space") ? "solo" : keys.has("Digit2") || padKeysHeld.has("KeyF") ? "battle" : null;
       if (startKey && !this.dancePrev.start && this.startDance(startKey)) return;
       this.dancePrev.start = !!startKey;
+      this.daySeconds += dt;
       let steer = 0;
       if (keys.has("KeyA") || keys.has("ArrowLeft")) steer += 1;
       if (keys.has("KeyD") || keys.has("ArrowRight")) steer -= 1;

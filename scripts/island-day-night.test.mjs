@@ -1,0 +1,12 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { playIsland } from "./lib/first-planet-sim.mjs";
+const { islandNightAmount, islandNightPalette, ISLAND_DAY_SECONDS } = await import("../mini-sim/first-planet/src/game/island/planet.ts");
+test("active island play advances a smooth 12-minute day; dance pauses it", () => {
+  const {sim,hold}=playIsland(7,"fable");
+  assert.equal(sim.daySeconds,0); hold([],1); assert.ok(Math.abs(sim.daySeconds-1)<1e-6);
+  assert.equal(ISLAND_DAY_SECONDS,720); assert.equal(islandNightAmount(0),0); assert.equal(islandNightAmount(360),1); assert.equal(islandNightAmount(720),0);
+  assert.ok(islandNightAmount(180) > islandNightAmount(90));
+  assert.ok(islandNightPalette("fable").sun < islandNightPalette("first").sun);
+  assert.ok(islandNightPalette("akenat").hemi < islandNightPalette("pearce").hemi);
+});

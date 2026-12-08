@@ -5,7 +5,7 @@ import { bindCrewRig, type CrewRig } from "./rig";
 import { bindCrewDance, type CrewDance, type DanceClip } from "../bboy/mocap";
 // The owner's 99, from DeepMotion, as the compact clip of bboy/mocap.ts (56 KB, made by tools/breakdance-lab).
 import CLIP_99 from "../../../../assets/breakdance/moves/99.clip.json";
-import { planetLook } from "./planet";
+import { islandNightAmount, islandNightPalette, planetLook } from "./planet";
 import { createSeededRandom } from "../seed";
 import { ASTEROID_SHOW, characterHeight, characterPath, PILOT_SHIPS, pilotShip, shipUrl, shipNose } from "@/game/ships";
 import { libraryUrl, meshUrl, propUrl } from "../mesh-url";
@@ -271,6 +271,20 @@ export function createIsland(
     new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }),
   );
   scene.add(sky);
+  const night = islandNightPalette(planet.id);
+  const nightTint = new THREE.Color(night.tint), nightFog = new THREE.Color(night.fog);
+  const dayFog = new THREE.Color(planet.fog.color), dayBackground = new THREE.Color(planet.background);
+  const skyMaterial = sky.material as THREE.MeshBasicMaterial;
+  const fog = scene.fog as THREE.Fog;
+  function updateDayNight() {
+    const n = islandNightAmount(sim.daySeconds);
+    skyMaterial.color.setRGB(1, 1, 1).lerp(nightTint, n);
+    fog.color.copy(dayFog).lerp(nightFog, n);
+    (scene.background as THREE.Color).copy(dayBackground).lerp(nightFog, n);
+    sun.intensity = planet.sun.intensity * (1 - n * (1 - night.sun));
+    hemi.intensity = planet.hemi.intensity * (1 - n * (1 - night.hemi));
+    gold.material.opacity = 1 - n * 0.88;
+  }
 
   const geos = new Set<THREE.BufferGeometry>();
   const mats = new Set<THREE.Material>();
@@ -1830,6 +1844,7 @@ export function createIsland(
     sun.target.position.set(0, -0.55, 0);
     sky.position.copy(camera.position);
     planetFx?.(elapsed);
+    updateDayNight();
 
     renderer.render(scene, camera);
     islandFrames++;
@@ -2039,7 +2054,7 @@ export function createIsland(
   if (typeof window !== "undefined") (window as unknown as { __BCM_ISLAND_QA__?: unknown }).__BCM_ISLAND_QA__ = { sim, layout: currentLayout(), roomStats: () => ({ islandFrames, roomFrames,
       calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, elapsed,
       camera: danceRoom?.camera.position.toArray(), distance: danceRoom?.distance(), roomActive: wasDancing,
-      pilotInRoom: pilot.parent === danceRoom?.scene }) };
+      pilotInRoom: pilot.parent === danceRoom?.scene }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls }) };
 
   sim.board = () => {
     if (sim.mode !== "foot" || boarded) return false;
