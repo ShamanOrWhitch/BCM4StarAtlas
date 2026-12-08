@@ -360,6 +360,9 @@
   dialog.addEventListener("keydown", (event) => event.stopPropagation());
   dialog.addEventListener("keyup", (event) => event.stopPropagation());
   dialog.addEventListener("close", () => {
+    // Native dialog.close() queues its close event. A quick reopen may already
+    // own a new pause and visible voyage by the time the old event arrives.
+    if (dialog.open) return;
     pausedApi?.pauseForWarp(false);
     pausedApi = null;
     voyage?.show(false);

@@ -94,6 +94,11 @@ jobs:
         id: browser
         run: npx playwright install --with-deps chromium
         working-directory: tools/minisim-qa
+      - name: Run Calico physical damage parity
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/calico-damage-parity-probe.mjs
       - name: Run Mini-Sim source assertions
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: npm run test:minisim
@@ -113,11 +118,6 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/calico-voyage-probe.mjs
-      - name: Run Calico physical damage parity
-        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
-        run: node scripts/minisim-standalone-qa.mjs
-        env:
-          MINISIM_QA_CHILD: scripts/calico-damage-parity-probe.mjs
       - name: Run Calico clock with closed deck
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs

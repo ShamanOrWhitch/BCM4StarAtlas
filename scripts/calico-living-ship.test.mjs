@@ -51,3 +51,17 @@ test("one staffed workshop action closes a breached plate and spends credits onc
   s=C.repair(s,{powered:true,damage:D});
   assert.ok(D.hp()>hp,"one workshop action must actually close breach");assert.equal(s.credits,credits-2);
 });
+
+// Exercise the actual close handler with the browser's queued-close ordering.
+// The native event is also covered by the real standalone parity probe.
+test("queued Calico close cannot hide or unpause a newly opened deck",()=>{
+  const src=readFileSync(new URL("../mini-sim/assets/js/calico-deck.js",import.meta.url),"utf8");
+  const start=src.indexOf('  dialog.addEventListener("close", () => {');
+  const end=src.indexOf("\n  });",start)+6;
+  const calls=[];let handler;
+  const dialog={open:true,addEventListener:(name,fn)=>{assert.equal(name,"close");handler=fn;}};
+  new Function("dialog","pausedApi","voyage","openedBy","warpAfterClose","launchAfterClose",src.slice(start,end))(
+    dialog,{pauseForWarp:v=>calls.push(["pause",v])},{show:v=>calls.push(["show",v])},null,false,false);
+  handler();assert.deepEqual(calls,[],"late close disabled the reopened voyage");
+  dialog.open=false;handler();assert.deepEqual(calls,[["pause",false],["show",false]],"real close did not release the pause");
+});

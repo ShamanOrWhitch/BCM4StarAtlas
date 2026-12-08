@@ -202,13 +202,18 @@
       return sector;
     }
 
+    function setText(node, value) {
+      const copy = String(value);
+      if (node.textContent !== copy) node.textContent = copy;
+    }
+
     function render(sector = host.damage() ? host.sector() : null) {
       const l = hooks.english() ? en : ru;
       const D = host.damage();
       const configuration = { powered: hooks.powered(), damage: D };
       if (D) update(core.projectDamage(state,D));
       const status = core.status(state, configuration);
-      for (const element of labelNodes) element.textContent = l[element.dataset.voyageLabel];
+      for (const element of labelNodes) setText(element, l[element.dataset.voyageLabel]);
       brief.textContent = !sector ? l.dock : status.port === "oni" ? l.home : status.port === "opus"
         ? l.opus : l.flight + " " + sector.x + ", " + sector.y;
       let instruction = "offRoute";
@@ -221,10 +226,10 @@
       else if (status.port === "oni") instruction = state.ore ? "carrying" : "buying";
       else if (status.port === "opus") instruction = state.ore ? "selling" : "homeBound";
       if (intent.textContent !== l[instruction]) intent.textContent = l[instruction];
-      statNodes.get("credits").textContent = state.credits;
-      statNodes.get("ore").textContent = state.ore + " / " + core.RULES.maxOre;
-      statNodes.get("hull").textContent = D ? Math.round(D.hp()) + " / " + D.maxHp() : "—";
-      statNodes.get("charge").textContent = state.charge + " / " + core.RULES.maxCharge;
+      setText(statNodes.get("credits"), state.credits);
+      setText(statNodes.get("ore"), state.ore + " / " + core.RULES.maxOre);
+      setText(statNodes.get("hull"), D ? Math.round(D.hp()) + " / " + D.maxHp() : "—");
+      setText(statNodes.get("charge"), state.charge + " / " + core.RULES.maxCharge);
       contact.hidden = !status.combat;
       if (status.combat) contact.textContent = l.threat + " · " + status.combat.hp;
       actions.get("warp").hidden = !sector;
@@ -243,7 +248,7 @@
       feedback.textContent = message ? l[message] : "";
 
       for (const [id, { room, label }] of rooms) {
-        label.textContent = l[id];
+        setText(label, l[id]);
         room.dataset.staffed = String(Object.values(state.crew).some(member => member.at === id && member.target === id));
       }
       for (const [id, { actor, row, name, job }] of crewNodes) {
@@ -253,8 +258,8 @@
         actor.dataset.selected = String(id === selected);
         actor.dataset.walking = String(walking);
         row.setAttribute("aria-pressed", String(id === selected));
-        name.textContent = l[id];
-        job.textContent = (walking ? l.move : l.idle) + " · " + l[crew.target];
+        setText(name, l[id]);
+        setText(job, (walking ? l.move : l.idle) + " · " + l[crew.target]);
       }
     }
 
