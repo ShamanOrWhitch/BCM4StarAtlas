@@ -3,7 +3,7 @@
  * a new direction moves the ball at once; a held one repeats after a short delay, then quickly. The stick gives the
  * direction of its dominant axis (the key order up-before-left turned a mostly-right stick upward).
  */
-import type { Dir } from "./core";
+import { roomRect, type Board, type Dir } from "./core";
 
 export const REPEAT = { delay: 170, every: 110, wait: 150 };
 const DEAD = 0.35; // as crew-core's PAD_DEAD, so the pad's WASD and its direction agree
@@ -41,4 +41,24 @@ export function step(st: Stepper, dir: Dir, now: number): boolean {
   const gap = st.repeats === 0 ? REPEAT.delay : REPEAT.every;
   if (now - st.last >= gap) { st.last = now; st.repeats += 1; return true; }
   return false;
+}
+
+/** Real elapsed time without new chips, occupied plates or broken fragile walls. Walking in circles is not progress. */
+export function createProgressHint() {
+  let board: Board | null = null, phase = -1, room = -1, last = 0, best = 0;
+  return (b: Board | null, now: number): boolean => {
+    if (!b || b.state !== "play") { board = null; return false; }
+    const at = b.rooms?.at ?? 0;
+    const q = roomRect(b);
+    let plates = 0, fragile = 0;
+    for (const side of b.sides) for (let y = q[1]; y <= q[3]; y++) for (let x = q[0]; x <= q[2]; x++) {
+      if (side.plates[y][x] && side.cells[y][x] === "o") plates++;
+      if (side.cells[y][x] === "%") fragile++;
+    }
+    const progress = 10 * b.cores + 3 * plates - 2 * fragile;
+    if (board !== b || phase !== b.phase || room !== at) {
+      board = b; phase = b.phase; room = at; last = now; best = progress;
+    } else if (progress > best) { best = progress; last = now; }
+    return now - last >= 20000;
+  };
 }

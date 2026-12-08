@@ -1,0 +1,39 @@
+name: SupaFlex critic comparison (IDEA-074a)
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mini-sim/first-planet/src/game/supaflex/levels.ts'
+      - '.github/workflows/supaflex-critic-comparison.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  critic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+        working-directory: mini-sim/first-planet
+      - name: Ten seeds before and after (same profiles)
+        run: |
+          cp mini-sim/first-planet/src/game/supaflex/levels.ts /tmp/levels-after.ts
+          trap 'cp /tmp/levels-after.ts mini-sim/first-planet/src/game/supaflex/levels.ts' EXIT
+          git show a303092de9ab12a5e1a335d4f85b387367c30125:mini-sim/first-planet/src/game/supaflex/levels.ts > mini-sim/first-planet/src/game/supaflex/levels.ts
+          node tools/supaflex/critic.mjs --seeds 10
+          cp .qa-artifacts/supaflex-critic/report.json /tmp/critic-before.json
+          cp /tmp/levels-after.ts mini-sim/first-planet/src/game/supaflex/levels.ts
+          node tools/supaflex/critic.mjs --seeds 10
+          cp /tmp/critic-before.json .qa-artifacts/supaflex-critic/before.json
+          node --input-type=module -e 'import fs from "node:fs"; const read=p=>JSON.parse(fs.readFileSync(p)); const sum=rs=>rs.filter(r=>r.profile==="medium"&&r.k<=2).reduce((s,r)=>s+Object.values(r.catches).reduce((a,b)=>a+b,0),0); const a=sum(read("/tmp/critic-before.json")),b=sum(read(".qa-artifacts/supaflex-critic/report.json")); console.log("Medium rooms 1–2 catches: "+a+" -> "+b); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Medium rooms 1–2 catches: "+a+" -> "+b+"\n"); if(b>=a)process.exitCode=1;'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: supaflex-critic-comparison
+          path: .qa-artifacts/supaflex-critic/

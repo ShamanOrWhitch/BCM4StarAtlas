@@ -34,3 +34,29 @@ test("a room that can no longer be won is a dead end; the bot gives up", () => {
   assert.equal(res.gaveUp, true);
   assert.ok(res.deadEnds >= 1, JSON.stringify(res));
 });
+
+const { createProgressHint } = await import("../mini-sim/first-planet/src/game/supaflex/input.ts");
+
+test("first two rooms are mob-free for all ten critic seeds", () => {
+  for (let seed = 1; seed <= 10; seed++) for (const room of boardRooms(seed).slice(0, 2)) {
+    const b = core.createBoard(room);
+    assert.equal(b.mobs.length, 0, `seed ${seed}, room ${room.k}`);
+    for (const d of room.solution) core.move(b, d);
+    assert.equal(b.state, "won");
+  }
+});
+
+test("stuck hint uses useful progress, not movement; resets on restart and exit", () => {
+  const b = core.createBoard({sides: [["#######", "#@ * E#", "#######"], null]});
+  const hint = createProgressHint();
+  assert.equal(hint(b, 0), false);
+  core.move(b, "R"); core.move(b, "L");
+  assert.equal(hint(b, 19999), false);
+  assert.equal(hint(b, 20000), true);
+  core.move(b, "R"); core.move(b, "R");
+  assert.equal(hint(b, 21000), false);
+  assert.equal(hint(b, 41000), true);
+  b.phase = b.ticks;
+  assert.equal(hint(b, 41001), false);
+  assert.equal(hint(null, 60000), false);
+});

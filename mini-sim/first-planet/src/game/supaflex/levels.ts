@@ -154,7 +154,13 @@ export function levelFor(seed: number, stage: number): Level {
     return bags[st].pop()!;
   };
   const rooms: Level[] = [];
-  for (let k = 0; k < GRID * GRID; k += 1) { const t = pick(roomStage(stage, k)); rooms.push(variant(t, rand() < 0.5, t.sides[1] != null && rand() < 0.5)); }
+  for (let k = 0; k < GRID * GRID; k += 1) { let t = pick(roomStage(stage, k));
+    // First two rooms teach the board without mobs; the later seeded bag is unchanged.
+    if (k < 2 && t.sides.some(rows => rows?.some(row => /[bdskrw]/.test(row)))) {
+      const safe = HAND_AND_GENERATED.filter(room => room.stage === 0 && !room.sides.some(rows => rows?.some(row => /[bdskrw]/.test(row))));
+      t = safe[((seed >>> 0) + k) % safe.length];
+    }
+    rooms.push(variant(t, rand() < 0.5, t.sides[1] != null && rand() < 0.5)); }
   return compose(rooms, `b${stage + 1}-${(seed >>> 0) % 100000}`, STAGE_TITLE[stage] ?? "Плата", Math.floor(rand() * 4));
 }
 
