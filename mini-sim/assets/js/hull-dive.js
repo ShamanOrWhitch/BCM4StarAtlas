@@ -189,7 +189,7 @@
     const players = [
       { x: -4.75, y: floor + 0.42, facing: 1, sprite: null, texture: null, crew: crewSelection[0] || null, name: crewName(crewSelection[0], 0) },
       { x: 4.75, y: floor + 0.42, facing: -1, sprite: null, texture: null, crew: crewSelection[1] || null, name: crewName(crewSelection[1], 1) }
-    ];
+    ].slice(0, window.BCMMiniCrewSelection?.maxPlayers === 1 ? 1 : 2);
     if (crewEl) crewEl.textContent = "CREW: " + players.map((player) => player.name).join(" / ");
     let closed = false;
     let renderer = null;
@@ -370,6 +370,9 @@
       { id: "gun", x0: -0.55, x1: 0.65, at: 0.15, name: say("ОРУДИЕ", "GUN") },
       { id: "shields", x0: 1.0, x1: 1.9, at: 1.35, name: say("ЩИТЫ", "SHIELDS") },
     ];
+    const partner = players[1];
+    const partnerStation = { navigator: "radar", weapons: "gun" }[partner?.crew?.shipDuty];
+    if (partnerStation) partner.x = STATIONS.find((station) => station.id === partnerStation).at;
     POST_NAMES.helm = say("штурвал", "helm");
     /** The station whose floor zone the crew member stands in (on the floor, not swimming), or null. */
     function stationAt(player) {

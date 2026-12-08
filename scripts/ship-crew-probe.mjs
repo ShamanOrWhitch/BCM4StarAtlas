@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const { chromium } = createRequire(new URL("../tools/minisim-qa/package.json", import.meta.url))("playwright");
+const address = new URL(process.argv[process.argv.indexOf("--url") + 1]);
+assert.equal(address.hostname, "127.0.0.1");
+const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+
+async function checkShip(ship, profile, category, stations) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  try {
+    await page.route("**/*", (route) => new URL(route.request().url()).origin !== address.origin ||
+      route.request().resourceType() === "media" ? route.abort() : route.continue());
+    await page.goto(address.href, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.BCMiniSimAPI?.getRuntime()?.scene);
+    await page.locator(".bcm-mini-sim-start").first().click();
+    const picker = page.locator("[data-flight-ships] select");
+    const seats = page.locator("[data-crew-slot]");
+    await picker.waitFor();
+    await picker.selectOption(ship);
+    assert.deepEqual(await seats.evaluateAll((nodes) => nodes.map((node) => node.dataset.crewPost)), profile);
+    assert.ok((await page.locator("[data-flight-crew-briefing]").innerText()).includes(category));
+    const crewIds = await seats.evaluateAll((nodes) => nodes.map((node) => node.value));
+    assert.equal(new Set(crewIds).size, profile.length);
+    assert.ok(crewIds.every(Boolean), "The local test roster should fill every seat.");
+
+    if (ship === "calico-evac") {
+      const originalPilot = crewIds[0];
+      await seats.nth(2).selectOption("");
+      await picker.selectOption("pearce-x4");
+      assert.equal(await seats.count(), 1);
+      await picker.selectOption("calico-evac");
+      assert.equal(await seats.first().inputValue(), originalPilot);
+      assert.equal(await seats.nth(2).inputValue(), "", "A deliberately vacant seat should stay vacant.");
+      await seats.nth(2).selectOption(crewIds[2]);
+    }
+
+    await page.locator("[data-crew-start]").click();
+    await page.waitForFunction((id) => window.BCMiniSimAPI?.getRuntime()?.running &&
+      window.BCMShipDamage?.shipInfo().id === id, ship);
+    const manifest = await page.evaluate(() => {
+      const crew = window.BCMMiniCrewSelection;
+      return {
+        capacity: crew.maxPlayers, category: crew.shipCategory, ship: crew.shipId,
+        crew: crew.players.map(({ id, shipSeat, shipDuty }) => [id, shipSeat, shipDuty])
+      };
+    });
+    assert.deepEqual(manifest, {
+      capacity: profile.length, category, ship,
+      crew: crewIds.map((id, seat) => [id, seat, profile[seat]])
+    });
+
+    if (stations) {
+      await page.keyboard.press("u");
+      await page.locator("#bcm-hull-dive").waitFor();
+      await page.waitForFunction(() => typeof window.BCMHullDive?.crew === "function");
+      assert.deepEqual(await page.evaluate(() => window.BCMHullDive.crew().map((crew) => crew.station)), stations);
+    }
+    assert.deepEqual(errors, []);
+    console.log(ship, "PASS", profile.join(", "));
+  } finally {
+    await page.close();
+  }
+}
+
+try {
+  await checkShip("pearce-x4", ["pilot"], "Fighter", ["helm"]);
+  await checkShip("pearce-x6", ["pilot", "weapons"], "Fighter", ["helm", "gun"]);
+  await checkShip("calico-evac", ["pilot", "engineer", "rescue"], "Transport / rescue");
+  await checkShip("armstrong", ["pilot", "engineer", "mining", "mining", "cargo"], "Mining");
+} finally {
+  await browser.close();
+}

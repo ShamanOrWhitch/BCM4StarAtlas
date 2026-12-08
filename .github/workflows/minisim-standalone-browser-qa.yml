@@ -35,6 +35,7 @@ on:
       - "scripts/calico-voyage-probe.mjs"
       - "scripts/calico-damage-parity-probe.mjs"
       - "scripts/calico-life-probe.mjs"
+      - "scripts/ship-crew-probe.mjs"
       - "tools/minisim-network/**"
       - "scripts/minisim-local-qa.mjs"
       - "tools/minisim-qa/**"
@@ -51,6 +52,7 @@ on:
       - "scripts/calico-voyage-probe.mjs"
       - "scripts/calico-damage-parity-probe.mjs"
       - "scripts/calico-life-probe.mjs"
+      - "scripts/ship-crew-probe.mjs"
       - "tools/minisim-network/**"
       - "scripts/minisim-standalone-qa.test.mjs"
       - "scripts/minisim-012-local-transitions.test.mjs"
@@ -102,6 +104,11 @@ jobs:
       - name: Run Mini-Sim source assertions
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: npm run test:minisim
+      - name: Run ship-specific crew through preflight and hold
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/ship-crew-probe.mjs
       - name: Run Calico Evac outfitting and cockpit handoff
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs

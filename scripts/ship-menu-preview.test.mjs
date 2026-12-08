@@ -8,6 +8,14 @@ import { readFileSync, existsSync, statSync } from "node:fs";
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const catalog = JSON.parse(read("mini-sim/assets/mesh/ships/catalog.json"));
 
+test("every flight hull declares its starting crew posts", () => {
+  for (const ship of catalog.families) {
+    assert.ok(Array.isArray(ship.crewPosts), ship.id + " must declare its posts");
+    assert.equal(ship.crewPosts[0], "pilot", ship.id + " must start with a pilot");
+    for (const post of ship.crewPosts) assert.match(post, /^[a-z]+$/);
+  }
+});
+
 test("the IMP family of Armstrong is a mining family, not heavy combat", () => {
   const cat = (id) => catalog.families.find((f) => f.id === id).category;
   for (const id of ["armstrong", "imp-tap", "imp-tip"]) assert.match(cat(id), /^Mining/, `${id} is filed as ${cat(id)}`);

@@ -24,9 +24,6 @@
   const transitionVideo = root.querySelector(".bcm-mini-sim-transition-video");
   const transitionLabel = root.querySelector(".bcm-mini-sim-transition-label");
   const crewPreflight = root.querySelector(".bcm-mini-sim-crew-preflight");
-  let crewSlotSelects = crewPreflight
-    ? [...crewPreflight.querySelectorAll("[data-crew-slot]")]
-    : [];
   const crewSlotContainer = crewPreflight
     ? crewPreflight.querySelector("[data-crew-slots]")
     : null;
@@ -75,10 +72,10 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.14",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.15",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
-      crewNote: "Без кошелька можно начать на двухместном корабле. Выбери Crew по изображению; скан адреса не обязателен.",
+      crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
       productNote: "BCM4SA — независимый цифровой бортовой аркадный картридж-компаньон по Crew и кораблям Star Atlas. Он читает публичный адрес и показывает Crew, характеристики и распознанный NFT-инвентарь. Адрес можно вставить вручную — подпись и транзакции не нужны.",
       address: "Публичный адрес",
       scan: "СКАН",
@@ -98,10 +95,10 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.14",
+      title: "SPACE LABYRINTH — 0.17.15",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
-      crewNote: "You can launch with the two-seat starter ship without a wallet. Choose Crew by their portraits; wallet scan is optional.",
+      crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
       productNote: "BCM4SA is an independent Star Atlas-inspired arcade cartridge companion for Crew and ships. It reads a public address and lists Crew, traits and recognized NFT inventory. Paste the address manually — no signature or transaction is required.",
       address: "Public address",
       scan: "SCAN",
@@ -215,6 +212,7 @@
     interfaceLanguage = language;
     try { localStorage.setItem("bcm-mini-sim-language", language); } catch (e) {}
     applyLanguage();
+    if (crewPreflight && !crewPreflight.hidden && crewRoster.length) renderCrewPreflight();
     if (operatorDialog && !operatorDialog.hidden) {
       const key = operatorMessage.dataset.textKey;
       if (key && textForLanguage(key)) operatorMessage.textContent = textForLanguage(key);
@@ -427,9 +425,25 @@
   const assets = Array.isArray(config.assets) ? config.assets : [];
   let crewRoster = [];
   let crewRosterPromise = null;
-  let crewSelection = [null, null];
+  const crewDrafts = new Map();
   let playerCapacity = 2;
   let fleetCapacityData = { capacity: 2, ships: [] };
+  const DEFAULT_CREW_POSTS = ["pilot", "navigator"];
+  const CREW_POST_LABELS = {
+    pilot: ["Пилот", "Pilot"],
+    navigator: ["Штурман", "Navigator"],
+    captain: ["Капитан", "Captain"],
+    engineer: ["Инженер", "Engineer"],
+    weapons: ["Оператор орудий", "Weapons operator"],
+    rescue: ["Спасатель", "Rescue specialist"],
+    cargo: ["Грузовой оператор", "Cargo operator"],
+    mining: ["Оператор добычи", "Mining operator"],
+    medical: ["Медик", "Medic"],
+    security: ["Охрана", "Security"],
+    rig: ["Оператор оборудования", "Rig operator"],
+    operations: ["Координатор работ", "Operations foreman"],
+    service: ["Обслуживание", "Service"]
+  };
 
   const PROFESSION_LABELS = {
     Command: "Командир",
@@ -584,29 +598,47 @@
       });
     });
 
-    // Без кошелька и для старых/неполных данных игра остаётся двухместной.
+    // Fallback for the fleet availability summary when the scan has no ship seats.
     if (capacity <= 0) capacity = 2;
     return { capacity, ships: rows };
   }
 
-  function renderCrewSlots() {
-    if (!crewSlotContainer) {
-      crewSlotSelects = crewPreflight
-        ? [...crewPreflight.querySelectorAll("[data-crew-slot]")]
-        : [];
-      return;
-    }
+  function flightCrewPosts() {
+    return chosenFlight.crewPosts || DEFAULT_CREW_POSTS;
+  }
 
-    const oldValues = crewSlotSelects.map((select) => String(select.value || ""));
-    const count = Math.max(2, Math.floor(playerCapacity || 2));
-    crewSlotContainer.innerHTML = Array.from({ length: count }, (_, index) => {
-      const wanted = String(crewSelection[index] || oldValues[index] || "");
-      const usedByOthers = crewSelection
-        .filter((id, otherIndex) => otherIndex !== index && id)
-        .map((id) => String(id));
-      const options = ['<option value="">— без Crew —</option>'].concat(
+  function flightCrewDraft() {
+    const previous = crewDrafts.get(chosenFlight.id) || [];
+    const known = new Set(crewRoster.map((crew) => crew.id));
+    const taken = new Set();
+    const draft = flightCrewPosts().map((_, index) => {
+      const id = previous[index];
+      if (id === "") return id;
+      if (!known.has(id) || taken.has(id)) return undefined;
+      taken.add(id);
+      return id;
+    });
+    const available = [...known].filter((id) => !taken.has(id));
+    let next = 0;
+    const assigned = draft.map((id) => id === undefined ? available[next++] : id);
+    crewDrafts.set(chosenFlight.id, assigned);
+    return assigned;
+  }
+
+  function crewPostLabel(post) {
+    return CREW_POST_LABELS[post][interfaceLanguage === "en" ? 1 : 0];
+  }
+
+  function renderCrewSlots() {
+    if (!crewSlotContainer) return;
+
+    const draft = flightCrewDraft();
+    const empty = interfaceLanguage === "en" ? "Vacant" : "Место свободно";
+    crewSlotContainer.innerHTML = flightCrewPosts().map((post, index) => {
+      const wanted = draft[index];
+      const options = ['<option value="">— ' + empty + ' —</option>'].concat(
         crewRoster
-          .filter((crew) => !usedByOthers.includes(crew.id) || crew.id === wanted)
+          .filter((crew) => !draft.includes(crew.id) || crew.id === wanted)
           .map((crew) => {
             const selected = wanted === crew.id ? " selected" : "";
             return '<option value="' + escapeHtml(crew.id) + '"' + selected + '>' +
@@ -614,31 +646,30 @@
               '</option>';
           })
       ).join("");
-      const crew = crewRoster.find((item) => item.id === wanted) || crewRoster[index] || null;
+      const crew = crewById(wanted);
       const rarity = String(crew?.rarity || "common").toLowerCase().replace(/[^a-z]/g, "");
       const image = crew?.image
         ? '<img class="bcm-mini-sim-crew-slot-image" src="' + escapeHtml(crew.image) + '" alt="">'
         : '<span class="bcm-mini-sim-crew-slot-image bcm-mini-sim-crew-slot-empty">CREW</span>';
       const meta = crew
         ? escapeHtml((crew.species || "Раса —") + " · " + (Array.isArray(crew.profession) && crew.profession.length ? crew.profession.join(", ") : "Профессия —"))
-        : "Команда не назначена";
+        : "";
       return '<label class="bcm-mini-sim-crew-slot-card rarity-' + rarity + '" style="--bcm-slot-order:' + Math.min(index, 8) + ';">' +
         image +
         '<span class="bcm-mini-sim-crew-slot-main">' +
-          '<strong>' + escapeHtml(crew?.name || "Без имени") + '</strong>' +
-          '<span class="bcm-mini-sim-crew-slot-player">P' + (index + 1) + '</span>' +
+          '<strong>' + escapeHtml(crew?.name || empty) + '</strong>' +
+          '<span class="bcm-mini-sim-crew-slot-player">P' + (index + 1) + ' · ' + crewPostLabel(post) + '</span>' +
           '<span>' + meta + '</span>' +
-          '<select data-crew-slot="' + index + '">' + options + '</select>' +
+          '<select data-crew-slot="' + index + '" data-crew-post="' + post + '">' + options + '</select>' +
         '</span>' +
       '</label>';
     }).join("");
 
-    crewSlotSelects = [...crewSlotContainer.querySelectorAll("[data-crew-slot]")];
-    crewSlotSelects.forEach((select, index) => {
+    crewSlotContainer.querySelectorAll("[data-crew-slot]").forEach((select, index) => {
       select.addEventListener("change", () => {
-        crewSelection[index] = String(select.value || "");
+        draft[index] = select.value;
         renderCrewSlots();
-        const chosen = crewById(crewSelection[index]);
+        const chosen = crewById(draft[index]);
         crewSetStatus(chosen
           ? "P" + (index + 1) + " · " + chosen.name + " · " + (chosen.species || "Раса не указана")
           : "P" + (index + 1) + " · Crew не выбран"
@@ -666,15 +697,6 @@
   function renderCrewPreflight() {
     renderFlightPicker();
     renderCrewSlots();
-    crewSlotSelects.forEach((select, index) => {
-      const wanted = crewSelection[index];
-      if (wanted && crewById(wanted)) {
-        select.value = wanted;
-      } else if (crewRoster[index]) {
-        select.value = crewRoster[index].id;
-        crewSelection[index] = crewRoster[index].id;
-      }
-    });
   }
 
   async function loadCrewRoster() {
@@ -719,8 +741,9 @@
     startButton.classList.add("hidden");
     crewPreflight.hidden = false;
     crewSetStatus("Загрузка Crew из встроенной базы…");
-
+    if (crewStartButton) crewStartButton.disabled = true;
     loadCrewRoster().then(() => {
+      if (crewStartButton) crewStartButton.disabled = false;
       if (!crewRoster.length) {
         crewSetStatus("Crew база не загрузилась · можно подключить Phantom.");
       }
@@ -762,9 +785,7 @@
       return;
     }
     crewRoster = found.map(normalizeCrewRow);
-    crewSelection = Array.from({ length: playerCapacity }, (_, index) =>
-      crewRoster[index]?.id || null
-    );
+    crewDrafts.clear();
     renderCrewPreflight();
     const fleetText = fleetCapacityData.ships.length
       ? fleetCapacityData.ships.map((ship) => ship.name + " ×" + ship.quantity + " / " + ship.crew + " мест").join(" · ")
@@ -824,14 +845,8 @@
     }
     if (!hit || hit === chosenFlight) return !!hit;
     chosenFlight = hit;
-    if (window.BCMMiniCrewSelection) {
-      window.BCMMiniCrewSelection.shipId = chosenFlight.id;
-      window.BCMMiniCrewSelection.shipFile = chosenFlight.file;
-      window.BCMMiniCrewSelection.shipName = chosenFlight.name;
-      window.BCMMiniCrewSelection.shipLength = chosenFlight.length;
-    }
-    const select = root.querySelector("[data-flight-ships] select");
-    if (select) select.value = chosenFlight.id;
+    if (window.BCMMiniCrewSelection) publishCrewSelection(window.BCMMiniCrewSelection.players || []);
+    renderCrewPreflight();
     crewSetStatus("Корабль флота: " + chosenFlight.name);
     if (running) {
       try { mountFlightHull(chosenFlight); } catch (e) { console.warn("Fleet ship could not be mounted", chosenFlight.id, e); }
@@ -850,6 +865,7 @@
     const incomingCrew = Array.isArray(detail.crew) ? detail.crew.map(normalizeCrewRow) : [];
     if (incomingCrew.length) {
       crewRoster = incomingCrew;
+      crewDrafts.clear();
     }
 
     const requestedCapacity = Math.max(2, Math.floor(Number(detail.maxPlayers || 2)));
@@ -875,10 +891,6 @@
       demo: detail.source !== "wallet"
     };
 
-    crewSelection = Array.from({ length: playerCapacity }, (_, index) =>
-      crewRoster[index]?.id || null
-    );
-
     // The fleet built in Galia Desk is the player's choice; the launch itself
     // lists the whole wallet.
     applyFleetShip(window.GALIA_FLEET && Array.isArray(window.GALIA_FLEET.ships) && window.GALIA_FLEET.ships.length
@@ -893,8 +905,7 @@
     );
 
     // Galia is the launcher: the separate preflight is no longer required here.
-    // beginFlight still enforces the minimum two active players.
-    if (crewRoster.length >= 2) {
+    if (crewRoster.length >= Math.min(2, flightCrewPosts().length)) {
       if (crewPreflight) crewPreflight.hidden = true;
       startButton.classList.add("hidden");
       beginFlight();
@@ -924,32 +935,26 @@
     }
   }
 
-  function commitCrewSelection() {
-    crewSelection = crewSlotSelects.map((select, index) => {
-      const value = String(select.value || "");
-      return value || crewRoster[index]?.id || null;
-    });
-
-    const picked = crewSelection
-      .map(crewById)
-      .filter(Boolean);
-
+  function publishCrewSelection(players) {
+    const posts = flightCrewPosts();
     window.BCMMiniCrewSelection = {
       source: window.BCMiniCrewWallet?.publicKey ? "wallet" : "default",
       wallet: window.BCMiniCrewWallet?.publicKey || "",
-      players: picked,
-      maxPlayers: playerCapacity,
+      players: players.flatMap((crew, index) => crew && index < posts.length
+        ? [{ ...crew, shipSeat: index, shipDuty: posts[index] }]
+        : []),
+      maxPlayers: posts.length,
       fleet: fleetCapacityData,
       shipId: chosenFlight.id,
       shipFile: chosenFlight.file,
       shipName: chosenFlight.name,
-      shipLength: chosenFlight.length
+      shipLength: chosenFlight.length,
+      shipCategory: chosenFlight.category,
+      shipCrewPosts: posts.slice()
     };
     window.dispatchEvent(new CustomEvent("bcm:minicrew-selection-changed", {
       detail: window.BCMMiniCrewSelection
     }));
-
-    return picked;
   }
 
   // Left button with the cursor captured: the pilot's shot (not over the hold's window).
@@ -971,13 +976,18 @@
 
   function beginFlight() {
     if (!renderer) return;
-    const picked = commitCrewSelection();
-    if (picked.length < 2) {
-      crewSetStatus("Нужны два Crew для стартовой команды.");
+    const picked = flightCrewDraft().map(crewById);
+    const required = Math.min(2, flightCrewPosts().length);
+    if (!picked[0] || picked.filter(Boolean).length < required) {
+      const english = interfaceLanguage === "en";
+      crewSetStatus(required === 1
+        ? (english ? "Assign a pilot." : "Назначь пилота.")
+        : (english ? "Assign a pilot and one crewmate." : "Назначь пилота и ещё одного члена экипажа."));
       if (crewPreflight) crewPreflight.hidden = false;
       return;
     }
 
+    publishCrewSelection(picked);
     if (crewPreflight) crewPreflight.hidden = true;
     running = true;
     mountFlightHull(chosenFlight);
@@ -4132,14 +4142,19 @@
         const restoredRows = savedCrew.map((crew) => normalizeCrewRow(crew));
         const ids = new Set(restoredRows.map((crew) => crew.id));
         crewRoster = restoredRows.concat(crewRoster.filter((crew) => !ids.has(crew.id)));
-        playerCapacity = Math.max(2, Number(savedSelection.maxPlayers) || restoredRows.length || 2);
-        if (savedSelection.fleet && typeof savedSelection.fleet === "object") fleetCapacityData = savedSelection.fleet;
-        crewSelection = restoredRows.slice(0, playerCapacity).map((crew) => crew.id);
+        if (savedSelection.fleet && typeof savedSelection.fleet === "object") {
+          fleetCapacityData = savedSelection.fleet;
+          playerCapacity = Number(fleetCapacityData.capacity) || 2;
+        }
+        const draft = flightCrewPosts().map(() => "");
+        restoredRows.forEach((crew, index) => {
+          const savedSeat = savedCrew[index].shipSeat;
+          const seat = Number.isInteger(savedSeat) ? savedSeat : index;
+          if (seat >= 0 && seat < draft.length) draft[seat] = crew.id;
+        });
+        crewDrafts.set(chosenFlight.id, draft);
       }
       renderCrewPreflight();
-      crewSlotSelects.forEach((select, index) => {
-        if (crewSelection[index]) select.value = crewSelection[index];
-      });
       if (pendingLocalReturn.wallet) window.BCMiniCrewWallet = pendingLocalReturn.wallet;
       if (crewPreflight) crewPreflight.hidden = true;
       beginFlight();
@@ -6494,6 +6509,9 @@
         id: String(ship.id),
         name: String(ship.name || ship.id),
         category: String(ship.category || "Прочие"),
+        crewPosts: Array.isArray(ship.crewPosts) && ship.crewPosts[0] === "pilot" &&
+          ship.crewPosts.every((post) => Object.hasOwn(CREW_POST_LABELS, post))
+          ? ship.crewPosts : DEFAULT_CREW_POSTS,
         size: String(ship.size || ""),
         nose: String(ship.nose || ""),
         file: "mesh/ships/" + String(ship.flight),
@@ -6504,13 +6522,13 @@
       }))
     : legacyFlightShips;
   let chosenFlight = FLIGHT_SHIPS.find((ship) => ship.id ===
-      (window.BCMMiniCrewSelection && window.BCMMiniCrewSelection.shipId))
+      (pendingLocalReturn?.crewSelection?.shipId || (window.BCMMiniCrewSelection && window.BCMMiniCrewSelection.shipId)))
     // Owner 26.11.2026: "По Умолчанию дай нам Calico Evac" — the default ship of the flight and Warp.
     || FLIGHT_SHIPS.find((ship) => ship.id === "calico-evac")
     || FLIGHT_SHIPS.find((ship) => ship.id === "opal")
     || FLIGHT_SHIPS[0];
   // A fleet chosen in Galia Desk before Mini-Sim booted.
-  chosenFlight = pickFleetFlight(window.GALIA_FLEET && window.GALIA_FLEET.ships, FLIGHT_SHIPS) || chosenFlight;
+  if (!pendingLocalReturn) chosenFlight = pickFleetFlight(window.GALIA_FLEET && window.GALIA_FLEET.ships, FLIGHT_SHIPS) || chosenFlight;
 
   // BUG-015: the catalogue says where an unnamed hull's nose is; the guess
   // from the bounding box flew the small-ship family sideways.
@@ -7028,36 +7046,26 @@
       controlsFile: transfer.controlsFile, length: transfer.length
     };
     mountFlightHull(transfer);
-    if (window.BCMMiniCrewSelection) {
-      window.BCMMiniCrewSelection.shipId = transfer.id;
-      window.BCMMiniCrewSelection.shipFile = transfer.file;
-      window.BCMMiniCrewSelection.shipName = transfer.name;
-      window.BCMMiniCrewSelection.shipLength = transfer.length;
-    }
+    if (window.BCMMiniCrewSelection) publishCrewSelection(window.BCMMiniCrewSelection.players || []);
     setStatus("ПЕРЕСЕЛ · " + transfer.name);
     return true;
   }
 
   function renderFlightPicker() {
     if (!crewPreflight) return;
+    const english = interfaceLanguage === "en";
     let box = crewPreflight.querySelector("[data-flight-ships]");
     if (!box) {
       box = document.createElement("div");
       box.setAttribute("data-flight-ships", "");
-      const label = document.createElement("p");
-      label.textContent = "Корабль вылета · " + FLIGHT_SHIPS.length + " моделей. Выбери класс и форму корпуса.";
-      label.style.margin = "12px 0 6px";
       box.style.cssText = "margin:0 0 12px";
       const note = crewPreflight.querySelector(".bcm-mini-sim-crew-preflight-note");
       const card = note ? note.parentNode : crewPreflight.querySelector(".bcm-mini-sim-crew-preflight-card");
-      if (note && card) {
-        card.insertBefore(label, note.nextSibling);
-        card.insertBefore(box, label.nextSibling);
-      }
+      if (card) card.insertBefore(box, note?.nextSibling || card.firstChild);
     }
     box.innerHTML = "";
     const select = document.createElement("select");
-    select.setAttribute("aria-label", "Корабль вылета");
+    select.setAttribute("aria-label", english ? "Flight ship" : "Корабль вылета");
     select.style.cssText = "width:100%;min-height:42px;padding:9px 12px;border-radius:9px;border:1px solid rgba(228,163,34,.55);background:#101923;color:#f4efe4;font:inherit";
     const groups = new Map();
     FLIGHT_SHIPS.forEach((ship) => {
@@ -7097,27 +7105,28 @@
       }
     };
     showPreview();
+    const briefing = document.createElement("p");
+    briefing.setAttribute("data-flight-crew-briefing", "");
+    briefing.style.cssText = "font-size:13px;margin:8px 0 0";
+    const showBriefing = () => {
+      const capacity = flightCrewPosts().length;
+      briefing.textContent = [chosenFlight.category, (english ? "Crew seats " : "Мест экипажа ") + capacity].join(" · ");
+    };
+    showBriefing();
     select.addEventListener("change", () => {
       chosenFlight = FLIGHT_SHIPS.find((ship) => ship.id === select.value) || chosenFlight;
       showPreview();
-      if (window.BCMMiniCrewSelection) {
-        window.BCMMiniCrewSelection.shipId = chosenFlight.id;
-        window.BCMMiniCrewSelection.shipFile = chosenFlight.file;
-        window.BCMMiniCrewSelection.shipName = chosenFlight.name;
-        window.BCMMiniCrewSelection.shipLength = chosenFlight.length;
-      }
+      showBriefing();
+      renderCrewSlots();
       crewSetStatus("Корабль: " + chosenFlight.name);
     });
-    const hint = document.createElement("p");
-    hint.textContent = "На стоянке используется отдельная idle/off-модель, при пересадке — полётная. Для одиночных GLB форма остаётся общей.";
-    hint.style.cssText = "font-size:12px;opacity:.72;margin:6px 0 0";
     const row = document.createElement("div");
     row.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:wrap";
     select.style.flex = "1 1 220px";
     select.style.width = "auto";
     row.append(select, preview);
     box.appendChild(row);
-    box.appendChild(hint);
+    box.appendChild(briefing);
   }
 
   function parkDeepSpaceFleet() {
@@ -7258,7 +7267,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.14") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.15") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

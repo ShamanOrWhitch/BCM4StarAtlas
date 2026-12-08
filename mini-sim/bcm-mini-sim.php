@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BCM Mini Space Simulation
  * Description: Self-contained 6DOF space-labyrinth test for WordPress.
- * Version: 0.17.14
+ * Version: 0.17.15
  * Author: ShamanOrWitch
  * License: GPL-2.0-or-later
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_MINI_SIM_VERSION', '0.17.14');
+define('BCM_MINI_SIM_VERSION', '0.17.15');
 define('BCM_MINI_SIM_URL', plugin_dir_url(__FILE__));
 define('BCM_MINI_SIM_PATH', plugin_dir_path(__FILE__));
 define('BCM_MINI_SIM_BACKEND', 'https://bcm4staratlas.onrender.com/api/wallet-scan');
@@ -974,7 +974,7 @@ function bcm_mini_sim_shortcode($atts = array())
         <div class="bcm-mini-sim-landscape-warning">ПОВЕРНИТЕ УСТРОЙСТВО ГОРИЗОНТАЛЬНО</div>
         <div class="bcm-mini-sim-hud">
             <div class="bcm-mini-sim-brand">BCM 4 STAR ATLAS</div>
-            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.14</div>
+            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.15</div>
             <div class="bcm-mini-sim-mission">МИССИЯ: ПРОВЕРИТЬ ЭКРАНЫ И ПРИЗЕМЛИТЬСЯ НА ONICSS</div>
             <div class="bcm-mini-sim-attract-marquee" role="img" aria-label="Inspired by Star Atlas. Powered for all creatures. BCM4SA. Read-only Crew and ship console.">
                 <span class="bcm-mini-sim-attract-prefix" aria-hidden="true">BCM4SA //</span>
@@ -1028,7 +1028,7 @@ function bcm_mini_sim_shortcode($atts = array())
                 </div>
 
                 <p class="bcm-mini-sim-crew-preflight-note">
-                    Без кошелька используется двухместный Opal Jetjet. После скана число P1…Pn зависит от вместимости кораблей в инвентаре: Crew на корабле = места для игроков. Можно собрать несколько кораблей в один игровой флот.
+                    Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.
                 </p>
                 <label class="bcm-mini-sim-crew-address">Публичный адрес
                     <input type="text" data-crew-address spellcheck="false" autocomplete="off" placeholder="вставьте адрес кошелька" />
