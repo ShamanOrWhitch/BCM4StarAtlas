@@ -1032,6 +1032,12 @@
 - **Фактическое:** `warp-bridge` `currentLocation` записывает только астероидный лабиринт (`commitAsteroidArrival`). Посадка у планеты, сектор с легендой, открытый космос и возврат на ONI CSS ставят `null` намеренно (`rememberPlace(null)` → `engine.setPlace(null)`). Проба `scripts/warp-round-trip-probe.mjs:90` ждёт там непустое значение после посадки у планеты, а соседняя проверка той же пробы требует `place === null`. Сектор игра записывает в `state.nav.current` (`BCMDeepSpaceWarpGetReturnSnapshot().current`), и первая проверка пробы его видит.
 - **Где / кто:** проба под WORK LOCK [#141](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/141); разбор — [комментарий](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/141#issuecomment-7492880482). Долгий шаг (Dr Fable, 07.12): поле названо слишком широко; со временем `placeInSector` отдельно от `sectorId`.
 - **Статус:** `OPEN`. Игру не правили; пробу не трогали — чужая блокировка.
+- **Исправлено 08.12.2026 (Claude Code; #141 стоял с 22.11, разбор 07.12 там же).** Только проба, игру не трогали:
+  - проверка «route records a current location» заменена на «прилетели в сектор, выбранный на карте». Совпадает id клетки (`coord-x-y`) или её координаты: у именованного сектора свой id (дом — `oni-css-neuno--40-30`);
+  - дом выбирается по точному id `coord--40-30`. Старое совпадение по тексту `/-40.*30|ONI|NEUNO/` брало Twinsun [-40,31] — его карточка тоже называет ONI. Проба этого не видела, потому что падала раньше, на первом прыжке.
+  - До: `jump 1 -> opus: route records a current location; actual={destination:null,current:null,navCurrent:null}` (CI красный с 20.11). Промежуточно: `jump 2 -> akenat … selectedId coord--40-31` (выбран Twinsun).
+  - После (локально, Edge): PASS, 33 проверки; прилёты opus `coord--41-30`, akenat `oni-css-neuno--40-30`, first `coord--40-31`, akenat; ошибок 0.
+- **Статус:** `IMPLEMENTED` (проба), CI — после push. Это и есть шаг закрытия BUG-019 прогоном.
 
 ## BUG-074 — Труба Warp поворачивает своё поле вслед за «верхом» корабля: при наклоне носа камни едут вбок
 

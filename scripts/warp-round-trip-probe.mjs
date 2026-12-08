@@ -21,7 +21,7 @@ const report = {
   expectedSectors: {
     opus: { x: -41, y: 30, planet: "opus", id: "coord--41-30" },
     // 30.11.2026 (D-143): ONI CSS lands on Akenat; Fable has its own sector [-39, 31].
-    fable: { x: -40, y: 30, planet: "akenat" },
+    fable: { x: -40, y: 30, planet: "akenat", id: "coord--40-30" },
     twinsun: { x: -40, y: 31, planet: "first", id: "coord--40-31" }
   },
   jumps: [],
@@ -71,7 +71,7 @@ const snap = (label) => page.evaluate((label) => {
   };
 }, label);
 
-function expectPlanetArrival(label, snapshot, expected) {
+function expectPlanetArrival(label, snapshot, expected, selectedId) {
   check(label + ": Warp return snapshot has the requested sector coordinates",
     snapshot.sector?.x === expected.x && snapshot.sector?.y === expected.y,
     snapshot.sector);
@@ -87,9 +87,14 @@ function expectPlanetArrival(label, snapshot, expected) {
   check(label + ": the ship remains visible after arrival",
     snapshot.shipVisible === true,
     snapshot.shipVisible);
-  check(label + ": route records a current location",
-    snapshot.route?.current != null,
-    snapshot.route);
+  // BUG-073: the route's currentLocation is a place inside a sector (only the asteroid maze sets it; a planet arrival
+  // clears it on purpose, as the "not inside the asteroid maze" check above wants). The sector lives in nav.current.
+  // A map cell is "coord-<x>-<y>"; a named sector keeps its own id on arrival (ONI CSS: "oni-css-neuno--40-30").
+  const picked = String(selectedId || "").match(/^coord-(-?\d+)-(-?\d+)$/);
+  check(label + ": the arrived sector is the one picked on the map",
+    snapshot.sector?.id === selectedId ||
+      (!!picked && Number(picked[1]) === snapshot.sector?.x && Number(picked[2]) === snapshot.sector?.y),
+    { selectedId, sector: snapshot.sector?.id, x: snapshot.sector?.x, y: snapshot.sector?.y });
   const drawErrors = snapshot.tubeErrors;
   const noDrawErrors = !drawErrors || (typeof drawErrors === "object" && Object.keys(drawErrors).length === 0);
   check(label + ": Warp tube renderer has no draw errors", noDrawErrors, drawErrors);
@@ -109,7 +114,9 @@ async function jump(n, expected, pickHome = false) {
 
   let index = 0;
   if (pickHome) {
-    index = choices.findIndex(([id, text]) => /-40.*30|ONI|NEUNO/i.test(id + " " + text));
+    // BUG-073: the exact sector id first; the old text match picked Twinsun [-40,31], whose card also names ONI.
+    index = choices.findIndex(([id]) => id === expected.id);
+    if (index < 0) index = choices.findIndex(([id, text]) => /-40.*30|ONI|NEUNO/i.test(id + " " + text));
     if (index < 0) throw new Error("Warp map has no ONI CSS / Fable return sector: " + choices.map((x) => x[0]).join(", "));
   } else if (expected.id) {
     index = choices.findIndex(([id]) => id === expected.id);
@@ -140,7 +147,7 @@ async function jump(n, expected, pickHome = false) {
 
   const after = await snap("jump " + n + ": arrived at " + expected.planet);
   await page.screenshot({ path: resolve(out, "jump-" + n + "-arrival.png") });
-  expectPlanetArrival("jump " + n + " -> " + expected.planet, after, expected);
+  expectPlanetArrival("jump " + n + " -> " + expected.planet, after, expected, selectedId);
 
   const record = { number: n, selectedId, choices, before, mid, after };
   report.jumps.push(record);
