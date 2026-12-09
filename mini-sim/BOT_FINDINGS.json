@@ -16,7 +16,7 @@
   },
   "SUPAFLEX-BROWSER-THRESHOLD": {
     "bug": "BUG-070",
-    "issue": 284,
-    "repro": "Existing tick/clock critic does not establish independent real browser wins; actual keyboard play on 3 seeds, ownWins>=15, no peek"
+    "issue": 290,
+    "repro": "3f050ae6 / 48422756975: world 1 board 2654463878 room13 g3-26036m 12/25; world2 board1013869909 room13 g3-26041m 12/25; world3 board3668374308 room14 g3-26036-wm 13/25. Actual keyboard only, stopped stuck, no errors. Re-run same 3 worlds >=15."
   }
 }
