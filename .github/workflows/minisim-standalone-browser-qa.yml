@@ -402,6 +402,9 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
         env:
           MINISIM_QA_CHILD: scripts/supaflex-deadlock-probe.mjs
+      - name: Require disposition for real restart findings
+        if: ${{ !cancelled() }}
+        run: node scripts/minisim-bot-findings.mjs restart .qa-artifacts/supaflex-deadlock/report.json
       - name: Upload SupaFlex deadlock evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -142,5 +142,7 @@ try {
   await browser.close();
   server.close();
   await writeFile(resolve(out, "report.json"), JSON.stringify(report, null, 2));
+const {auditReport}=await import("../../scripts/minisim-bot-findings.mjs");
+auditReport("planet-lab",report,resolve(out,"findings.json"));
 }
 console.log(JSON.stringify(report, null, 1));

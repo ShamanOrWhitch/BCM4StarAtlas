@@ -1,1 +1,22 @@
-{}
+{
+  "SUPAFLEX-WARNING-LATENCY": {
+    "bug": "BUG-070",
+    "issue": 284,
+    "repro": "d41584a5, run 48416295611 job 148705192442, g3-26036 seed 3041674257 room 14, DDRRRURUUR, warning 34831/33054/32637 ms; target <=20000 ms"
+  },
+  "SUPAFLEX-MEDIUM-THRESHOLD": {
+    "bug": "BUG-070",
+    "issue": 284,
+    "repro": "Acceptance: 10 seeded boards, medium >=15/25, compare actual report seed and room; prior report counted gaveUp instead of won"
+  },
+  "SUPAFLEX-SILENT-DEADLOCK": {
+    "bug": "BUG-070",
+    "issue": 284,
+    "repro": "Reproduce seed/room from report, independent solve exhaustion, runtime detector verdict; g3-26036 regression 21970 states"
+  },
+  "SUPAFLEX-BROWSER-THRESHOLD": {
+    "bug": "BUG-070",
+    "issue": 284,
+    "repro": "Existing tick/clock critic does not establish independent real browser wins; actual keyboard play on 3 seeds, ownWins>=15, no peek"
+  }
+}

@@ -82,5 +82,7 @@ try {
   server.close();
 }
 await writeFile(resolve(out, "report.json"), JSON.stringify(report, null, 2));
+const {auditReport}=await import("../../scripts/minisim-bot-findings.mjs");
+auditReport("planet-lab",report,resolve(out,"findings.json"));
 console.log(JSON.stringify({ planets: report.planets, pageErrors: report.pageErrors, consoleErrors: report.consoleErrors.slice(0, 8) }, null, 2));
 if (report.pageErrors.length) process.exitCode = 1;

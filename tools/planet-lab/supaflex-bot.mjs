@@ -143,5 +143,7 @@ report.summary = {
 };
 report.status = !report.failure && report.pageErrors.length === 0 ? "PASS" : "FAIL";
 await writeFile(resolve(out, "report.json"), JSON.stringify(report, null, 1) + "\n");
+const {auditReport}=await import("../../scripts/minisim-bot-findings.mjs");
+auditReport("browser-bot",report,resolve(out,"findings.json"));
 console.log(JSON.stringify({ status: report.status, captured: report.captured, seed: report.seed, ...report.summary, failure: report.failure, pageErrors: report.pageErrors }, null, 1));
 if (report.status !== "PASS") process.exitCode = 1;

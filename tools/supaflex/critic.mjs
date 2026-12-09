@@ -341,6 +341,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const md = critique(runs, seeds);
   await writeFile(resolve(out, "report.md"), md);
   await writeFile(resolve(out, "report.json"), JSON.stringify(runs.map(({ sides, ...r }) => r), null, 1) + "\n");
+  const {auditReport}=await import("../../scripts/minisim-bot-findings.mjs");
+  auditReport("critic",runs,resolve(out,"findings.json"));
   console.log("\n" + md);
   const medium=runs.filter(r=>r.profile==="medium");
   const summary={paceMs,mediumWins:medium.filter(r=>r.won).length/nSeeds,
