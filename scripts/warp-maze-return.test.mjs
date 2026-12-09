@@ -112,8 +112,9 @@ test("Warp map identifies the current sector by data, not the fixed ONI CSS labe
 test("Warp gamepad horizontal directions use the corrected left/right mapping", () => {
   const body = section(sim, "function pollGamepadMenu()", "function focusGamepadMenuChoice");
   assert.match(body, /const isWarpMapMenu = menu\.classList\.contains\("bcm-warp-map-view"\)/);
-  assert.match(body, /if \(left && !gamepadMenuNav\.previous\.left\) move\(isWarpMapMenu \? 1 : -1\)/);
-  assert.match(body, /if \(right && !gamepadMenuNav\.previous\.right\) move\(isWarpMapMenu \? -1 : 1\)/);
+  // 09.12.2026: left / right first step a focused list (ship, crew seat); otherwise the same mapping moves focus.
+  assert.match(body, /if \(left && !gamepadMenuNav\.previous\.left\) \{ if \(!stepList\(-1\)\) move\(isWarpMapMenu \? 1 : -1\); \}/);
+  assert.match(body, /if \(right && !gamepadMenuNav\.previous\.right\) \{ if \(!stepList\(1\)\) move\(isWarpMapMenu \? -1 : 1\); \}/);
 });
 
 test("Warp Tube is a rolling circular cylinder with a curved / corkscrew route", () => {

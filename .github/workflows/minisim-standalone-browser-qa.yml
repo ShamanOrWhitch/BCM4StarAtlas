@@ -13,6 +13,7 @@ on:
       - "scripts/tower-backdrops-probe.mjs"
       - "scripts/tower-glb-probe.mjs"
       - "scripts/tower-touch-buttons-probe.mjs"
+      - "scripts/ship-crew-seats-probe.mjs"
       - "scripts/planet-ids-probe.mjs"
       - "scripts/space-tube-birth-probe.mjs"
       - "scripts/warp-grid-frame-cost-probe.mjs"
@@ -441,6 +442,11 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
         env:
           MINISIM_QA_CHILD: scripts/tower-touch-buttons-probe.mjs
+      - name: Run crew seats from Star Atlas, phone and gamepad launch of the crew menu
+        timeout-minutes: 4
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/ship-crew-seats-probe.mjs
       - name: Upload Tower GLB evidence
         if: always()
         uses: actions/upload-artifact@v4

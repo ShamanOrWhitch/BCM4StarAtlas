@@ -1,0 +1,655 @@
+{
+ "source": "https://galaxy.staratlas.com/nfts slots.crewSlots",
+ "takenAt": "2026-12-09",
+ "ships": {
+  "busan-pulse": {
+   "name": "Busan Pulse",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ]
+   ]
+  },
+  "airbike": {
+   "name": "Fimbul Airbike",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ]
+   ]
+  },
+  "unibomba": {
+   "name": "Fimbul ECOS Unibomba",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ]
+   ]
+  },
+  "ruch": {
+   "name": "Ogrika Ruch",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ]
+   ]
+  },
+  "opal": {
+   "name": "Opal Jet",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ]
+   ]
+  },
+  "pearce-x4": {
+   "name": "Pearce X4",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ]
+   ]
+  },
+  "ruch-prototype": null,
+  "solos": {
+   "name": "VZUS solos",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ]
+   ]
+  },
+  "lowbie": {
+   "name": "Fimbul Lowbie",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ]
+   ]
+  },
+  "maxhog": {
+   "name": "Calico Maxhog",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ]
+   ]
+  },
+  "niruch": {
+   "name": "Ogrika Niruch",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ]
+   ]
+  },
+  "jetjet": {
+   "name": "Opal Jetjet",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ]
+   ]
+  },
+  "pearce-x5": {
+   "name": "Pearce X5",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ]
+   ]
+  },
+  "scud": {
+   "name": "Calico Scud",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ]
+   ]
+  },
+  "busan-thrill": {
+   "name": "Busan Thrill of Life",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ]
+   ]
+  },
+  "shipit": {
+   "name": "Calico Shipit",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ]
+   ]
+  },
+  "earp": {
+   "name": "Fimbul BYOS Earp",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ]
+   ]
+  },
+  "feist": {
+   "name": "Tufa Feist",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ]
+   ]
+  },
+  "imp-tip": {
+   "name": "Armstrong IMP Tip",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ],
+    [
+     "Rig Operator",
+     1
+    ]
+   ]
+  },
+  "meditech": {
+   "name": "Calico Medtech",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ]
+   ]
+  },
+  "mik": {
+   "name": "Ogrika Mik",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ]
+   ]
+  },
+  "pearce-x6": {
+   "name": "Pearce X6",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ],
+    [
+     "Security Officer",
+     1
+    ]
+   ]
+  },
+  "rainbow-chi": {
+   "name": "Rainbow Chi",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ]
+   ]
+  },
+  "rayfam": {
+   "name": "Opal Rayfam",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ]
+   ]
+  },
+  "ambwe": {
+   "name": "VZUS ambwe",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ],
+    [
+     "Weapons Operator",
+     1
+    ]
+   ]
+  },
+  "arma": {
+   "name": "VZUS arma",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ]
+   ]
+  },
+  "calico-evac": {
+   "name": "Calico Evac",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ],
+    [
+     "Medical Officer",
+     2
+    ],
+    [
+     "Rig Operator",
+     1
+    ],
+    [
+     "Weapons Operator",
+     2
+    ]
+   ]
+  },
+  "calico-hero": {
+   "name": "Calico Compakt Hero",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ],
+    [
+     "Weapons Operator",
+     2
+    ]
+   ]
+  },
+  "mamba": {
+   "name": "Fimbul Mamba",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ],
+    [
+     "Weapons Operator",
+     2
+    ],
+    [
+     "Security Officer",
+     1
+    ]
+   ]
+  },
+  "mamba-ex": {
+   "name": "Fimbul Mamba EX",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ],
+    [
+     "Security Officer",
+     1
+    ],
+    [
+     "Weapons Operator",
+     2
+    ]
+   ]
+  },
+  "packlite": {
+   "name": "Fimbul BYOS Packlite",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ],
+    [
+     "Engineering Officer",
+     1
+    ],
+    [
+     "Weapons Operator",
+     2
+    ]
+   ]
+  },
+  "imp-tap": {
+   "name": "Armstrong IMP Tap",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ],
+    [
+     "Engineering Officer",
+     1
+    ],
+    [
+     "Science Officer",
+     1
+    ],
+    [
+     "Rig Operator",
+     1
+    ]
+   ]
+  },
+  "pearce-f4": {
+   "name": "Pearce F4",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ],
+    [
+     "Security Officer",
+     2
+    ]
+   ]
+  },
+  "rainbow-om": {
+   "name": "Rainbow Om",
+   "crewSlots": [
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ],
+    [
+     "Weapons Operator",
+     2
+    ]
+   ]
+  },
+  "armstrong": {
+   "name": "Armstrong IMP",
+   "crewSlots": [
+    [
+     "Captain",
+     1
+    ],
+    [
+     "Pilot",
+     2
+    ],
+    [
+     "Navigator",
+     2
+    ],
+    [
+     "Engineering Officer",
+     8
+    ],
+    [
+     "Medical Officer",
+     1
+    ],
+    [
+     "Science Officer",
+     5
+    ],
+    [
+     "Security Officer",
+     9
+    ],
+    [
+     "Drone Operator",
+     2
+    ],
+    [
+     "Rig Operator",
+     5
+    ],
+    [
+     "Operations Foreman",
+     4
+    ],
+    [
+     "Janitor",
+     3
+    ],
+    [
+     "Mixologist",
+     1
+    ]
+   ]
+  },
+  "rainbow-arc": {
+   "name": "Rainbow Arc",
+   "crewSlots": [
+    [
+     "Captain",
+     1
+    ],
+    [
+     "Pilot",
+     1
+    ],
+    [
+     "Navigator",
+     1
+    ],
+    [
+     "Engineering Officer",
+     2
+    ],
+    [
+     "Security Officer",
+     2
+    ],
+    [
+     "Rig Operator",
+     1
+    ],
+    [
+     "Weapons Operator",
+     2
+    ],
+    [
+     "Operations Foreman",
+     3
+    ],
+    [
+     "Janitor",
+     1
+    ]
+   ]
+  },
+  "rainbow-phi": {
+   "name": "Rainbow Phi",
+   "crewSlots": [
+    [
+     "Admiral",
+     1
+    ],
+    [
+     "Commander",
+     2
+    ],
+    [
+     "Captain",
+     3
+    ],
+    [
+     "Pilot",
+     4
+    ],
+    [
+     "Navigator",
+     4
+    ],
+    [
+     "Clerical Officer",
+     3
+    ],
+    [
+     "Engineering Officer",
+     24
+    ],
+    [
+     "Medical Officer",
+     24
+    ],
+    [
+     "Science Officer",
+     36
+    ],
+    [
+     "Security Officer",
+     48
+    ],
+    [
+     "Drone Operator",
+     3
+    ],
+    [
+     "Rig Operator",
+     3
+    ],
+    [
+     "Weapons Operator",
+     30
+    ],
+    [
+     "Operations Foreman",
+     21
+    ],
+    [
+     "Cultural Manager",
+     4
+    ],
+    [
+     "Hospitality Manager",
+     8
+    ],
+    [
+     "Recreation Manager",
+     5
+    ],
+    [
+     "Retail Manager",
+     4
+    ],
+    [
+     "Chef",
+     10
+    ],
+    [
+     "Janitor",
+     15
+    ],
+    [
+     "Mixologist",
+     3
+    ]
+   ]
+  }
+ }
+}

@@ -368,7 +368,7 @@
     },
     {
       "id": "lowbie",
-      "crewPosts": ["pilot"],
+      "crewPosts": ["pilot", "navigator"],
       "name": "Fimbul Lowbie",
       "category": "Racer",
       "seatLength": 10,
@@ -404,7 +404,7 @@
     },
     {
       "id": "maxhog",
-      "crewPosts": ["pilot"],
+      "crewPosts": ["pilot", "navigator"],
       "name": "Max Hog",
       "category": "Racer",
       "seatLength": 12,
@@ -438,7 +438,7 @@
     },
     {
       "id": "niruch",
-      "crewPosts": ["pilot"],
+      "crewPosts": ["pilot", "navigator"],
       "name": "Niruch",
       "category": "Racer",
       "seatLength": 11,
@@ -534,7 +534,7 @@
     },
     {
       "id": "pearce-x5",
-      "crewPosts": ["pilot"],
+      "crewPosts": ["pilot", "navigator"],
       "name": "Pearce X5",
       "category": "Fighter / racer",
       "seatLength": 12,
@@ -709,7 +709,7 @@
     },
     {
       "id": "shipit",
-      "crewPosts": ["pilot", "cargo"],
+      "crewPosts": ["pilot", "navigator"],
       "name": "Calico Shipit",
       "category": "Cargo",
       "seatLength": 16,
@@ -764,7 +764,7 @@
     },
     {
       "id": "earp",
-      "crewPosts": ["pilot", "weapons"],
+      "crewPosts": ["pilot", "navigator"],
       "name": "Earp",
       "category": "Fighter",
       "seatLength": 14,
@@ -850,7 +850,7 @@
     },
     {
       "id": "imp-tip",
-      "crewPosts": ["pilot", "mining"],
+      "crewPosts": ["pilot", "navigator", "rig"],
       "name": "Imp Tip Wings",
       "category": "Mining / light",
       "seatLength": 14,
@@ -899,7 +899,7 @@
     },
     {
       "id": "meditech",
-      "crewPosts": ["pilot", "medical", "engineer"],
+      "crewPosts": ["pilot", "navigator"],
       "name": "Meditech",
       "category": "Support",
       "seatLength": 14,
@@ -944,7 +944,7 @@
     },
     {
       "id": "mik",
-      "crewPosts": ["pilot", "weapons"],
+      "crewPosts": ["pilot", "navigator"],
       "name": "Mik Ogrika",
       "category": "Fighter",
       "seatLength": 16,
@@ -989,7 +989,7 @@
     },
     {
       "id": "pearce-x6",
-      "crewPosts": ["pilot", "weapons"],
+      "crewPosts": ["pilot", "navigator", "security"],
       "name": "Pearce X6",
       "category": "Fighter",
       "seatLength": 14,
@@ -1063,7 +1063,7 @@
     },
     {
       "id": "rayfam",
-      "crewPosts": ["pilot", "weapons"],
+      "crewPosts": ["pilot", "navigator"],
       "name": "Rayfam",
       "category": "Fighter",
       "seatLength": 14,
@@ -1108,7 +1108,7 @@
     },
     {
       "id": "ambwe",
-      "crewPosts": ["pilot", "weapons"],
+      "crewPosts": ["pilot", "navigator", "weapons"],
       "name": "VZUS Ambwe",
       "category": "Fighter",
       "seatLength": 16,
@@ -1153,7 +1153,7 @@
     },
     {
       "id": "arma",
-      "crewPosts": ["pilot", "weapons"],
+      "crewPosts": ["pilot", "navigator"],
       "name": "VZUS Arma",
       "category": "Fighter",
       "seatLength": 16,
@@ -1214,7 +1214,7 @@
     },
     {
       "id": "calico-evac",
-      "crewPosts": ["pilot", "engineer", "rescue"],
+      "crewPosts": ["pilot", "navigator", "medical", "medical", "rig", "weapons", "weapons"],
       "name": "Calico Evac",
       "category": "Transport / rescue",
       "seatLength": 28,
@@ -1270,7 +1270,7 @@
     },
     {
       "id": "mamba",
-      "crewPosts": ["pilot", "navigator", "security", "weapons"],
+      "crewPosts": ["pilot", "navigator", "weapons", "weapons", "security"],
       "name": "Fimbul Mamba",
       "category": "Combat / bounty hunter",
       "seatLength": 32,
@@ -1326,7 +1326,7 @@
     },
     {
       "id": "packlite",
-      "crewPosts": ["pilot", "cargo", "weapons"],
+      "crewPosts": ["pilot", "navigator", "engineer", "weapons", "weapons"],
       "name": "Fimbul Packlite",
       "category": "Cargo / combat",
       "seatLength": 28,
@@ -1354,7 +1354,7 @@
     },
     {
       "id": "imp-tap",
-      "crewPosts": ["pilot", "mining", "engineer"],
+      "crewPosts": ["pilot", "navigator", "engineer", "science", "rig"],
       "name": "Imp Tap",
       "category": "Mining",
       "seatLength": 28,
@@ -1382,7 +1382,7 @@
     },
     {
       "id": "pearce-f4",
-      "crewPosts": ["pilot", "navigator", "weapons", "cargo"],
+      "crewPosts": ["pilot", "navigator", "security", "security"],
       "name": "Pearce F4",
       "category": "Combat / transport",
       "seatLength": 32,
@@ -1438,7 +1438,7 @@
     },
     {
       "id": "armstrong",
-      "crewPosts": ["pilot", "engineer", "mining", "mining", "cargo"],
+      "crewPosts": ["pilot", "pilot", "captain", "navigator", "navigator", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "medical", "science", "science", "science", "science", "science", "security", "security", "security", "security", "security", "security", "security", "security", "security", "drone", "drone", "rig", "rig", "rig", "rig", "rig", "operations", "operations", "operations", "operations", "janitor", "janitor", "janitor", "mixologist"],
       "name": "Armstrong Imp",
       "category": "Mining",
       "seatLength": 42,
@@ -1466,7 +1466,7 @@
     },
     {
       "id": "rainbow-arc",
-      "crewPosts": ["pilot", "captain", "navigator", "engineer", "engineer", "security", "security", "rig", "weapons", "weapons", "operations", "operations", "operations", "service"],
+      "crewPosts": ["pilot", "captain", "navigator", "engineer", "engineer", "security", "security", "rig", "weapons", "weapons", "operations", "operations", "operations", "janitor"],
       "name": "Rainbow Arc",
       "category": "Freighter",
       "seatLength": 40,
@@ -1494,7 +1494,7 @@
     },
     {
       "id": "rainbow-phi",
-      "crewPosts": ["pilot", "navigator", "engineer", "engineer", "cargo", "cargo", "security", "weapons"],
+      "crewPosts": ["pilot", "pilot", "pilot", "pilot", "admiral", "commander", "commander", "captain", "captain", "captain", "navigator", "navigator", "navigator", "navigator", "clerical", "clerical", "clerical", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "engineer", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "medical", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "science", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "security", "drone", "drone", "drone", "rig", "rig", "rig", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "weapons", "operations", "operations", "operations", "operations", "operations", "operations", "operations", "operations", "operations", "operations", "operations", "operations", "operations", "operations", "operations", "operations", "operations", "operations", "operations", "operations", "operations", "cultural", "cultural", "cultural", "cultural", "hospitality", "hospitality", "hospitality", "hospitality", "hospitality", "hospitality", "hospitality", "hospitality", "recreation", "recreation", "recreation", "recreation", "recreation", "retail", "retail", "retail", "retail", "chef", "chef", "chef", "chef", "chef", "chef", "chef", "chef", "chef", "chef", "janitor", "janitor", "janitor", "janitor", "janitor", "janitor", "janitor", "janitor", "janitor", "janitor", "janitor", "janitor", "janitor", "janitor", "janitor", "mixologist", "mixologist", "mixologist"],
       "name": "Rainbow Phi",
       "category": "Heavy freighter",
       "seatLength": 54,

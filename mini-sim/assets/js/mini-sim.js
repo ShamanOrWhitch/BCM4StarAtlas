@@ -460,8 +460,25 @@
     security: ["Охрана", "Security"],
     rig: ["Оператор оборудования", "Rig operator"],
     operations: ["Координатор работ", "Operations foreman"],
-    service: ["Обслуживание", "Service"]
+    service: ["Обслуживание", "Service"],
+    // Owner 09.12.2026 "Да, как в Star Atlas": the duties of the ship's crewSlots in Star Atlas
+    // (catalog.json crewPosts, checked in scripts/ship-crew-star-atlas.test.mjs).
+    science: ["Учёный", "Science officer"],
+    drone: ["Оператор дронов", "Drone operator"],
+    admiral: ["Адмирал", "Admiral"],
+    commander: ["Коммандер", "Commander"],
+    clerical: ["Делопроизводитель", "Clerical officer"],
+    chef: ["Повар", "Chef"],
+    janitor: ["Уборщик", "Janitor"],
+    mixologist: ["Бармен", "Mixologist"],
+    hospitality: ["Управляющий гостеприимством", "Hospitality manager"],
+    recreation: ["Управляющий досугом", "Recreation manager"],
+    retail: ["Управляющий торговлей", "Retail manager"],
+    cultural: ["Управляющий культурой", "Cultural manager"]
   };
+  // A Star Atlas crew can be 255 seats (Rainbow Phi). The flight menu draws a picker for the first seats only and sums
+  // up the rest by duty; every seat still gets its crew member (flightCrewDraft).
+  const CREW_SEAT_CARDS = 12;
 
   const PROFESSION_LABELS = {
     Command: "Командир",
@@ -652,7 +669,17 @@
 
     const draft = flightCrewDraft();
     const empty = interfaceLanguage === "en" ? "Vacant" : "Место свободно";
-    crewSlotContainer.innerHTML = flightCrewPosts().map((post, index) => {
+    const allPosts = flightCrewPosts();
+    const restPosts = allPosts.slice(CREW_SEAT_CARDS);
+    const restCounts = new Map();
+    restPosts.forEach((post) => restCounts.set(post, (restCounts.get(post) || 0) + 1));
+    const restLine = restPosts.length
+      ? '<p class="bcm-mini-sim-crew-seat-rest" data-crew-seat-rest="' + restPosts.length + '">' +
+        escapeHtml((interfaceLanguage === "en" ? "More seats: " : "Ещё мест: ") + restPosts.length + " · " +
+          [...restCounts].map(([post, n]) => crewPostLabel(post) + " ×" + n).join(", ")) +
+        '</p>'
+      : "";
+    crewSlotContainer.innerHTML = allPosts.slice(0, CREW_SEAT_CARDS).map((post, index) => {
       const wanted = draft[index];
       const options = ['<option value="">— ' + empty + ' —</option>'].concat(
         crewRoster
@@ -681,7 +708,7 @@
           '<select data-crew-slot="' + index + '" data-crew-post="' + post + '">' + options + '</select>' +
         '</span>' +
       '</label>';
-    }).join("");
+    }).join("") + restLine;
 
     crewSlotContainer.querySelectorAll("[data-crew-slot]").forEach((select, index) => {
       select.addEventListener("change", () => {
@@ -1105,7 +1132,9 @@
 
     setStatus(
       "FLIGHT ACTIVE · CREW " +
-      picked.map((crew) => crew.name).join(" / ")
+      // A Star Atlas crew can outnumber the roster (Rainbow Phi: 255 seats): empty seats stay empty, the line stays short.
+      picked.filter(Boolean).slice(0, 4).map((crew) => crew.name).join(" / ") +
+      (picked.filter(Boolean).length > 4 ? " +" + (picked.filter(Boolean).length - 4) : "")
     );
   }
 
@@ -1800,15 +1829,26 @@
       const leavingModeMenu = modeMenu && gamepadMenuNav.container === modeMenu;
       if (gamepadMenuNav.container) gamepadMenuNav.container.querySelectorAll(".bcm-gamepad-focused").forEach(n => n.classList.remove("bcm-gamepad-focused"));
       gamepadMenuNav.container = menu; const active = choices.indexOf(document.activeElement);
-      gamepadMenuNav.index = active >= 0 ? active : 0;
+      // Owner 09.12.2026: "меню … с gamepad … легко запускалось". The crew menu opens on ВЫЛЕТ: A launches at once.
+      // Checked in scripts/ship-crew-seats-probe.mjs.
+      const launch = menu.classList.contains("bcm-mini-sim-crew-preflight") ? choices.findIndex((n) => n.matches("[data-crew-start]")) : -1;
+      // The address field takes the browser's focus when the menu opens; a pad pilot still starts on ВЫЛЕТ.
+      gamepadMenuNav.index = launch >= 0 ? launch : active >= 0 ? active : 0;
+      gamepadMenuNav.launchFocused = launch >= 0;
       if (!leavingModeMenu) gamepadMenuNav.previous = Object.create(null);
       focusGamepadMenuChoice(choices);
+    }
+    // ВЫЛЕТ is disabled while the crew loads: once it is enabled, the pad focus moves onto it, unless the pilot has
+    // already walked the menu.
+    if (!gamepadMenuNav.launchFocused && menu.classList.contains("bcm-mini-sim-crew-preflight")) {
+      const launch = choices.findIndex((n) => n.matches("[data-crew-start]"));
+      if (launch >= 0) { gamepadMenuNav.launchFocused = true; gamepadMenuNav.index = launch; focusGamepadMenuChoice(choices); }
     }
     const button = n => !!(gp.buttons && gp.buttons[n] && gp.buttons[n].pressed), axes = gp.axes || [];
     const up = button(12) || (axes[1] || 0) < -.55, down = button(13) || (axes[1] || 0) > .55;
     const left = button(14) || (axes[0] || 0) < -.55, right = button(15) || (axes[0] || 0) > .55;
     const confirm = button(0), back = button(1) || button(8), now = performance.now();
-    const move = d => { if (now - gamepadMenuNav.lastMove < 180) return; gamepadMenuNav.lastMove = now; gamepadMenuNav.index = (gamepadMenuNav.index + d + choices.length) % choices.length; focusGamepadMenuChoice(choices); };
+    const move = d => { if (now - gamepadMenuNav.lastMove < 180) return; gamepadMenuNav.lastMove = now; gamepadMenuNav.launchFocused = true; gamepadMenuNav.index = (gamepadMenuNav.index + d + choices.length) % choices.length; focusGamepadMenuChoice(choices); };
     const isWarpMapMenu = menu.classList.contains("bcm-warp-map-view");
     if (isWarpMapMenu && typeof window.BCMDeepSpaceWarpPadStep === "function") {
       // BUG-039 / BUG-025: on the Warp map the stick picks a sector on the map (north is up), A starts the
@@ -1835,13 +1875,30 @@
       if (back && !prev.back) { const b = menu.querySelector("[data-warp-cancel], [data-warp-close]"); if (b && !b.disabled) b.click(); }
       gamepadMenuNav.previous = { up, down, left, right, confirm, back, lb, rb }; return true;
     }
+    // Left / right on a focused list (the ship, a crew seat) pick its previous / next option instead of moving focus.
+    const focusedList = choices[gamepadMenuNav.index];
+    const stepList = (d) => {
+      if (!focusedList || focusedList.tagName !== "SELECT" || focusedList.options.length < 2) return false;
+      const next = Math.max(0, Math.min(focusedList.options.length - 1, focusedList.selectedIndex + d));
+      if (next !== focusedList.selectedIndex) {
+        focusedList.selectedIndex = next;
+        focusedList.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      return true;
+    };
+    // Start in the crew menu is ВЫЛЕТ from anywhere in it.
+    const start = button(9);
+    if (start && !gamepadMenuNav.previous.start && menu.classList.contains("bcm-mini-sim-crew-preflight")) {
+      const launchButton = menu.querySelector("[data-crew-start]");
+      if (launchButton && !launchButton.disabled) launchButton.click();
+    }
     if (up && !gamepadMenuNav.previous.up) move(-1);
     else if (down && !gamepadMenuNav.previous.down) move(1);
-    else if (left && !gamepadMenuNav.previous.left) move(isWarpMapMenu ? 1 : -1);
-    else if (right && !gamepadMenuNav.previous.right) move(isWarpMapMenu ? -1 : 1);
+    else if (left && !gamepadMenuNav.previous.left) { if (!stepList(-1)) move(isWarpMapMenu ? 1 : -1); }
+    else if (right && !gamepadMenuNav.previous.right) { if (!stepList(1)) move(isWarpMapMenu ? -1 : 1); }
     if (confirm && !gamepadMenuNav.previous.confirm) { const c=choices[gamepadMenuNav.index]; if (c && typeof c.click==="function") c.click(); else if(c)c.focus(); }
     if (back && !gamepadMenuNav.previous.back) { const b=menu.querySelector("[data-warp-cancel], [data-warp-close], [data-setting='close'], .bcm-mini-sim-transition-close"); if(b&&!b.disabled)b.click(); }
-    gamepadMenuNav.previous = { up, down, left, right, confirm, back }; return true;
+    gamepadMenuNav.previous = { up, down, left, right, confirm, back, start }; return true;
   }
   function focusGamepadMenuChoice(choices) {
     choices.forEach((n,i)=>n.classList.toggle("bcm-gamepad-focused",i===gamepadMenuNav.index));
