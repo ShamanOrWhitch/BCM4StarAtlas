@@ -136,11 +136,6 @@ jobs:
       - name: Run Calico Evac with two independent pilots
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs --calico-network
-      - name: Run two independent pilots through Mini-Sim flight and Warp (NET-1)
-        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
-        run: node scripts/minisim-standalone-qa.mjs
-        env:
-          MINISIM_QA_CHILD: scripts/net-two-pilots-probe.mjs
       - name: Run Calico Evac trading voyage through real Warp
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs
@@ -214,6 +209,45 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
           include-hidden-files: true
+
+  standalone-net:
+    name: standalone-net (two pilots in flight and Warp)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            mini-sim
+            scripts
+            tools/minisim-qa
+            tools/minisim-network
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the isolated Playwright dependency
+        run: npm install
+        working-directory: tools/minisim-qa
+      - name: Install Chromium and system dependencies
+        run: npx playwright install --with-deps chromium
+        working-directory: tools/minisim-qa
+      - name: Install WebSocket fixture dependency
+        run: npm ci --prefix tools/minisim-network
+      - name: Run two independent pilots through Mini-Sim flight and Warp (NET-1)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/net-two-pilots-probe.mjs
+      - name: Upload two-pilot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: minisim-standalone-net-qa
+          path: .qa-artifacts/net-two-pilots/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
 
   standalone-space:
     name: standalone-space (sectors, rocks, laser, Warp map)

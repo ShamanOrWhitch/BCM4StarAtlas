@@ -15,7 +15,13 @@ const onlineUrl = new URL(url);
 onlineUrl.searchParams.set("bcm_net", `ws://127.0.0.1:${server.address().port}`);
 onlineUrl.searchParams.set("bcm_qa_warp_nodamage", "1");
 const report = { checks: [], pages: {}, status: "FAIL" };
+const pages = new Map();
 let browser;
+
+function stage(label) {
+  report.stage = label;
+  console.log(`[net-two-pilots] ${label}`);
+}
 
 function check(name, ok, actual) {
   report.checks.push({ name, ok: Boolean(ok), actual });
@@ -26,6 +32,7 @@ function check(name, ok, actual) {
 async function open(name, target) {
   const observed = report.pages[name] = { sockets: [], adapterRequests: [], errors: [] };
   const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+  pages.set(name, page);
   await page.addInitScript(() => localStorage.setItem("bcm-mini-sim-safe-mode", "1"));
   // Keep the fixture independent of remote media and WordPress endpoints.
   await page.route("**/*", (route) => new URL(route.request().url()).origin === url.origin
@@ -52,19 +59,46 @@ async function open(name, target) {
   return page;
 }
 
+async function limitDrawing(page) {
+  await page.evaluate(() => {
+    const { renderer } = window.BCMiniSimAPI.getRuntime();
+    const draw = renderer.render;
+    let lastDraw = -Infinity;
+    // The two software renderers compete for CPU. Limit drawing only, and let every
+    // game frame continue to update physics, input, Warp, and the local scene.
+    renderer.setPixelRatio(0.5);
+    renderer.render = function (...args) {
+      const now = performance.now();
+      if (now - lastDraw < (window.__qaPilotDrawInterval ?? 500)) return;
+      lastDraw = now;
+      return draw.apply(this, args);
+    };
+  });
+}
+
+async function focusPilot(active, parked) {
+  await parked.evaluate(() => { window.__qaPilotDrawInterval = 500; });
+  await active.evaluate(() => { window.__qaPilotDrawInterval = 100; });
+  await active.bringToFront();
+}
+
 function snapshot() {
-  const { ship, scene } = window.BCMiniSimAPI.getRuntime();
+  const api = window.BCMiniSimAPI;
+  const runtime = api?.getRuntime?.();
   const peers = [];
-  scene.traverseVisible((object) => {
+  runtime?.scene?.traverseVisible((object) => {
     if (object.userData.bcmNetPilot) peers.push({ id: object.userData.bcmNetPilot, at: object.position.toArray() });
   });
   const status = document.querySelector("[data-bcm-net-status]");
-  const current = window.BCMDeepSpaceWarpGetReturnSnapshot?.()?.current;
+  const nav = window.BCMDeepSpaceWarpGetReturnSnapshot?.();
+  const current = nav?.current;
   return { peers, status: status?.dataset.bcmNetStatus ?? null, text: status?.textContent ?? "",
-    at: ship.position.toArray(), sector: current ? [current.x, current.y] : null };
+    at: runtime?.ship?.position?.toArray() ?? null, speed: runtime?.ship?.velocity?.length() ?? null,
+    flight: api?.getNetFlightMode?.() ?? null, warp: nav?.mode ?? null,
+    sector: current ? [current.x, current.y] : null };
 }
 
-async function eventually(read, accept, timeout = 18000) {
+async function eventually(read, accept, timeout = 30000) {
   const until = Date.now() + timeout;
   let observed;
   do {
@@ -75,11 +109,11 @@ async function eventually(read, accept, timeout = 18000) {
   return observed;
 }
 
-async function depart(page) {
+async function flyForwardTo(page, z, timeout) {
   await page.keyboard.down("KeyW");
   try {
-    await page.waitForFunction(() => window.BCMiniSimAPI.getRuntime().ship.position.z < -87,
-      null, { timeout: 180000, polling: 250 });
+    await page.waitForFunction((limit) => window.BCMiniSimAPI.getRuntime().ship.position.z <= limit,
+      z, { timeout, polling: 250 });
   } finally {
     await page.keyboard.up("KeyW");
   }
@@ -114,6 +148,7 @@ async function arrive(page) {
 const distance = (a, b) => Math.hypot(...a.map((value, i) => value - b[i]));
 try {
   browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+  stage("Offline startup");
   const offline = await open("offline", url);
   await offline.waitForTimeout(1200);
   const local = report.pages.offline;
@@ -121,8 +156,11 @@ try {
     !local.sockets.length && !local.adapterRequests.length && !local.errors.length, local);
   await offline.close();
 
+  stage("Both pilots start on ONI CSS");
   const a = await open("A", onlineUrl);
+  await limitDrawing(a);
   const b = await open("B", onlineUrl);
+  await limitDrawing(b);
   const observe = async (page, name) => ({ ...await page.evaluate(snapshot), wire: report.pages[name].wire });
   const both = () => Promise.all([observe(a, "A"), observe(b, "B")]);
   const mutual = ([a, b]) => a.peers.length === 1 && b.peers.length === 1 && a.peers[0].id !== b.peers[0].id;
@@ -131,44 +169,54 @@ try {
   const ping = await eventually(both, (pilots) => pilots.every((pilot) => pilot.status === "connected" && /\d+ ms/.test(pilot.text)));
   check("Both pilots show connected state and a measured RTT", ping.every((pilot) => pilot.status === "connected" && /\d+ ms/.test(pilot.text)), ping);
 
-  await depart(a);
+  stage("A departs ONI CSS");
+  await focusPilot(a, b);
+  await flyForwardTo(a, -87, 180000);
   const separated = ([a, b]) => !a.peers.length && !b.peers.length;
   const inside = "flight-station", outside = "flight--40-30", opus = "flight--41-30";
   const isolated = ([a, b], room) => a.wire?.room === room && b.wire?.room === inside &&
     a.wire.ids.every((id) => id === report.pages.A.pilotId) && b.wire.ids.join() === report.pages.B.pilotId;
-  const exit = await eventually(both, (pilots) => separated(pilots) && isolated(pilots, outside));
-  check("A leaving the station removes the markers on both sides while B stays inside",
-    separated(exit) && isolated(exit, outside) && distance(exit[1].at, station[1].at) < 0.1, exit);
+  const separateRooms = (pilots, room) => separated(pilots) && isolated(pilots, room) &&
+    distance(pilots[1].at, station[1].at) < 0.1;
+  const exit = await eventually(both, (pilots) => separateRooms(pilots, outside));
+  check("A leaving the station removes the markers on both sides while B stays inside", separateRooms(exit, outside), exit);
+  stage("A jumps to Opus");
   await jump(a);
-  const transit = await eventually(both, (pilots) => isolated(pilots, "flight-idle"));
-  check("A starting Warp leaves B in place without A's marker", separated(transit) && isolated(transit, "flight-idle") &&
-    distance(transit[1].at, station[1].at) < 0.1, transit);
+  const transit = await eventually(both, (pilots) => separateRooms(pilots, "flight-idle"));
+  check("A starting Warp leaves B in place without A's marker", separateRooms(transit, "flight-idle"), transit);
   await arrive(a);
-  const different = await eventually(both, (pilots) => isolated(pilots, opus));
-  check("A arriving in Opus still leaves B in the station without a remote marker",
-    separated(different) && isolated(different, opus) && distance(different[1].at, station[1].at) < 0.1, different);
+  const different = await eventually(both, (pilots) => separateRooms(pilots, opus));
+  check("A arriving in Opus still leaves B in the station without a remote marker", separateRooms(different, opus), different);
 
-  await depart(b);
+  stage("B departs ONI CSS");
+  await focusPilot(b, a);
+  await flyForwardTo(b, -87, 180000);
+  stage("B jumps to Opus");
   await jump(b);
   await arrive(b);
   const arrived = await eventually(both, mutual);
   check("After B arrives in the same Warp sector both pilots see each other", mutual(arrived), arrived);
 
-  await a.keyboard.down("KeyW");
-  let moved;
+  stage("A flies forward in Opus");
+  await focusPilot(a, b);
+  await flyForwardTo(a, arrived[0].at[2] - 5, 60000);
+  stage("B receives A's updated pose");
   const follows = ([a, b]) => a.peers.length === 1 && b.peers.length === 1 &&
     distance(a.at, arrived[0].at) >= 4 && distance(a.at, b.peers[0].at) < 3 &&
     distance(b.peers[0].at, arrived[1].peers[0].at) >= 4;
-  try { moved = await eventually(both, follows); }
-  finally { await a.keyboard.up("KeyW"); }
+  const moved = await eventually(both, follows);
   check("B's remote ship marker follows A's real flight movement in 3D", follows(moved), moved);
 
+  stage("A disconnects in Opus");
   await a.close();
-  const stillHere = await eventually(() => b.evaluate(snapshot), (pilot) => pilot.peers.length === 0);
-  check("Closing A removes its marker while B stays connected in Opus",
-    stillHere.peers.length === 0 && stillHere.status === "connected" && stillHere.sector?.join() === "-41,30", stillHere);
+  await b.bringToFront();
+  const remained = (pilot) => !pilot.peers.length && pilot.status === "connected" && pilot.wire?.room === opus &&
+    pilot.wire.ids.join() === report.pages.B.pilotId && pilot.sector?.join() === "-41,30";
+  const stillHere = await eventually(() => observe(b, "B"), remained);
+  check("Closing A removes its marker while B stays connected in Opus", remained(stillHere), stillHere);
   const errors = [...report.pages.A.errors, ...report.pages.B.errors];
   check("Flagged games have no browser errors", errors.length === 0, errors);
+  stage("B reconnects after the relay drops");
   const pilotBeforeDrop = report.pages.B.pilotId;
   await b.evaluate(() => {
     const status = document.querySelector("[data-bcm-net-status]");
@@ -190,6 +238,8 @@ try {
   report.status = "PASS";
 } catch (error) {
   report.failure = error.message.split("\n")[0];
+  report.lastState = Object.fromEntries(await Promise.all([...pages].filter(([, page]) => !page.isClosed())
+    .map(async ([name, page]) => [name, await page.evaluate(snapshot).catch(() => null)])));
 } finally {
   await browser?.close();
   server.closeWebSockets();
@@ -197,7 +247,7 @@ try {
   const output = new URL("../.qa-artifacts/net-two-pilots/", import.meta.url);
   await mkdir(output, { recursive: true });
   await writeFile(new URL("report.json", output), JSON.stringify(report, null, 2));
-  if (report.failure) console.log(report.failure);
+  if (report.failure) console.log(`[${report.stage}] ${report.failure}`, JSON.stringify(report.lastState));
   const pass = report.checks.filter((result) => result.ok).length;
   console.log(`# pass ${pass} / # fail ${report.checks.length - pass || Number(report.status !== "PASS")}`);
   process.exitCode = Number(report.status !== "PASS");
