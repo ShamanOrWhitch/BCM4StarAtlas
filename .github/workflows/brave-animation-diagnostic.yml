@@ -1,0 +1,58 @@
+name: BUG-020 Brave animation diagnostic
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/brave-animation-probe.mjs"
+      - ".github/workflows/brave-animation-diagnostic.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    name: BUG-020 (${{ matrix.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [baseline, privacy]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            mini-sim
+            scripts
+            tools/minisim-qa
+            tools/minisim-network
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build First Planet from tested SHA
+        working-directory: mini-sim/first-planet
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:wordpress
+      - name: Install Chromium
+        working-directory: tools/minisim-qa
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Diagnose animation in local fixture
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/brave-animation-probe.mjs
+          BCM_QA_BRAVE_MODES: ${{ matrix.mode }}
+      - name: Upload diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brave-animation-${{ matrix.mode }}
+          path: .qa-artifacts/brave-animation/
+          include-hidden-files: true
+          if-no-files-found: warn
