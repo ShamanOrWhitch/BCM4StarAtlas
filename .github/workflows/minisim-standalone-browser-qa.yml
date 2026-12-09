@@ -462,3 +462,39 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
           include-hidden-files: true
+  
+  standalone-space-profile:
+    name: standalone-space (PERF-SPACE diagnostic)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            .github/workflows
+            mini-sim
+            scripts
+            tools/minisim-qa
+            tools/minisim-network
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Chromium
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+        working-directory: tools/minisim-qa
+      - name: Profile actual station departure (PERF-SPACE)
+        timeout-minutes: 11
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/space-frame-profile-probe.mjs
+      - name: Upload frame profile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: minisim-space-frame-profile
+          path: .qa-artifacts/space-frame-profile/
+          if-no-files-found: warn
