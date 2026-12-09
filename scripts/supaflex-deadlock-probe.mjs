@@ -82,5 +82,6 @@ try{
   }finally{await page.close()}
  }
  assert.deepEqual(report.errors,[]);
+ assert.ok(report.checks.length===3&&report.checks.every(c=>c.warningMs<=20000),"PROVEN deadlock warning <=20000ms, actual "+JSON.stringify(report.checks.map(c=>({method:c.method,warningMs:c.warningMs}))));
 }catch(e){report.failure=String(e.stack||e);process.exitCode=1;console.error(report.failure)}
 finally{await browser.close();await writeFile(resolve(out,"report.json"),JSON.stringify(report,null,2))}

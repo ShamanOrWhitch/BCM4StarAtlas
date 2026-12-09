@@ -533,8 +533,13 @@ export function createDeadlockScan(board:Board,limit=60000) {
   const seen=new Set<string>([scanSignature(start)]);
   let queue:Array<Board|undefined>=[start],head=0,states=0;
   const finish=(s:DeadlockResult["status"])=>{status=s;queue=[];seen.clear();};
-  function advance(expansions=64):DeadlockResult {
+  function advance(expansions=64,maxMs=Infinity):DeadlockResult {
+    const deadline=Number.isFinite(maxMs)?performance.now()+Math.max(0,maxMs):Infinity;
     for(let i=0;status==="searching"&&i<expansions;i++){
+      // Stop at a time budget as well as a state budget. Check every eight
+      // expansions to avoid a clock call for each successor; never block an
+      // entire render frame on the proof.
+      if((i&7)===0&&performance.now()>=deadline)break;
       if(head===queue.length){finish("deadlock");break;}
       const b=queue[head]!;queue[head++]=undefined;
       const dirs:Dir[]=b.disks>0?["U","D","L","R","W","B"]:["U","D","L","R","W"];

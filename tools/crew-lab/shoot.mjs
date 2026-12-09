@@ -71,4 +71,6 @@ try {
   server.close();
 }
 await writeFile(resolve(out, "report.json"), JSON.stringify(report, null, 2));
+const {auditReport}=await import("../../scripts/minisim-bot-findings.mjs");
+auditReport("crew-lab",report,resolve(out,"findings.json"));
 console.log(JSON.stringify({ failed: report.failed, consoleErrors: report.consoleErrors.slice(0, 5), measurements: report.measurements }, null, 1));
