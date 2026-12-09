@@ -111,6 +111,17 @@ async function hint(page) {
   return await message.isVisible() ? (await message.innerText()).trim() : null;
 }
 
+// The hint repaints on its own tick, a beat after the device edge: wait for the copy, then read it.
+async function hintMatching(page, re, ms = 4000) {
+  const end = Date.now() + ms;
+  let text = await hint(page);
+  while (!re.test(text || "") && Date.now() < end) {
+    await delay(120);
+    text = await hint(page);
+  }
+  return text;
+}
+
 async function launch(page) {
   await page.locator(".bcm-mini-sim-start").first().click();
   await page.locator("[data-crew-slot] option:checked").first().waitFor({ state: "attached" });
@@ -268,11 +279,11 @@ async function desktopChecks(page) {
   await settle();
   await pad(page, { axis: 0.6 });
   await settle();
-  const padText = await hint(page);
+  const padText = await hintMatching(page, /LB\/X takes/);
   const padExit = await button.innerText();
   await page.keyboard.press("a");
   await settle();
-  const keyText = await hint(page);
+  const keyText = await hintMatching(page, /F at a part/);
   const keyExit = await button.innerText();
   check("A8", "the live hold changes its Panda hint and exit label back on a real movement key",
     /LB\/X takes/.test(padText) && /· R3$/.test(padExit) && /F at a part/.test(keyText) && /· U$/.test(keyExit),
