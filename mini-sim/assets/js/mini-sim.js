@@ -309,8 +309,9 @@
        (speakerName.includes("zombie") ? "zombie.mp4" : "panda.mp4"));
     prepareOperatorAvatar(faceAsset);
     const duration = Number(durationMs);
+    const defaultDuration = /(?:^|\/)panda\.mp4$/i.test(faceAsset) ? 6500 : 13000;
     operatorDialogTimer = window.setTimeout(hideOperatorDialog, Number.isFinite(duration) && duration > 0
-      ? Math.max(1200, Math.min(13000, duration)) : 13000);
+      ? Math.max(1200, Math.min(13000, duration)) : defaultDuration);
   }
 
   function phonePrimaryControls() {
@@ -373,8 +374,8 @@
           : "Геймпад: левый стик — полёт, правый — обзор, A / RT — лазер, R3 — трюм, Y — Warp, Back — заново, Start — меню.";
       } else {
         message = interfaceLanguage === "en"
-          ? "Welcome, pilot. WASD flies the ship; U opens the hold. Mouse looks around; press the mouse wheel (middle-click) to release the cursor. On a gamepad, the left stick flies and the right stick looks. Screens turn on when you fly up to them — not with a key."
-          : "Привет, пилот! WASD — полёт; U — трюм. Мышь — обзор; нажми колёсико (среднюю кнопку), чтобы освободить курсор. На геймпаде: левый стик — полёт, правый — обзор. Экраны включаются подлётом к ним — не клавишей.";
+          ? "Welcome, pilot. WASD flies the ship; U opens the hold. Mouse looks around; press the mouse wheel (middle-click) to release the cursor. If capture is denied, click the flight view, then move the mouse over it without holding a button; Esc releases look. On a gamepad, the left stick flies and the right stick looks. Screens turn on when you fly up to them — not with a key."
+          : "Привет, пилот! WASD — полёт; U — трюм. Мышь — обзор; нажми колёсико (среднюю кнопку), чтобы освободить курсор. Если захват запрещён, кликни по полю полёта и двигай мышью без ЛКМ; Esc отключает обзор. На геймпаде: левый стик — полёт, правый — обзор. Экраны включаются подлётом к ним — не клавишей.";
         choices = null;
       }
     } else if (normalizedLevel === "warp") {
@@ -860,8 +861,8 @@
     }
   }
 
-  function mouseSteers(locked, leftHeld, overGame) {
-    return !!locked || (!!leftHeld && !!overGame);
+  function mouseSteers(locked, leftHeld, overGame, fallback = false) {
+    return !!locked || (!!overGame && (!!leftHeld || !!fallback));
   }
 
   // BUG-011: the ship chosen in the Galia fleet is the ship the player flies.
@@ -1011,11 +1012,13 @@
   document.addEventListener("mousedown", (event) => {
     if (event.button !== 1 || !root.contains(event.target)) return;
     event.preventDefault();
+    disarmPointerFallback();
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
   }, true);
   document.addEventListener("auxclick", (event) => {
     if (event.button !== 1 || !root.contains(event.target)) return;
     event.preventDefault();
+    disarmPointerFallback();
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
   }, true);
 
@@ -1126,9 +1129,7 @@
     // Start stays Room 1 at (0, 0, 2). Do not teleport into the asteroid:
     // the first location test needs the site objects that live here.
 
-    if (canvas.requestPointerLock && !("ontouchstart" in window)) {
-      canvas.requestPointerLock();
-    }
+    requestPointerFlight(true);
 
     setStatus(
       "FLIGHT ACTIVE · CREW " +
@@ -1743,6 +1744,34 @@
   let running = false;
   let pointerLocked = false;
   let pointerLockBlocked = false;
+  let pointerFallbackArmed = false;
+  let pointerLockPending = false;
+  // A denied sandbox/API is a capability result, not a reason to retry on
+  // every key or mouse event. Explicit canvas focus arms hover flight.
+  function requestPointerFlight(arm = false, explicitHandoff = false) {
+    if (!running || settings.open || root.classList.contains("bcm-warp-open") ||
+        (!explicitHandoff && (externalPause || transitionBusy || document.getElementById("bcm-hull-dive") ||
+          document.getElementById("bcm-ring-platformer") || document.getElementById("bcm-ring-transition"))) ||
+        ("ontouchstart" in window) || navigator.maxTouchPoints > 0) return false;
+    if (arm) pointerFallbackArmed = true;
+    if (document.pointerLockElement === canvas || pointerLockPending) return true;
+    if (pointerLockBlocked) return pointerFallbackArmed;
+    if (!canvas.requestPointerLock) {
+      pointerLockBlocked = true;
+      return pointerFallbackArmed;
+    }
+    const denied = () => { pointerLockPending = false; pointerLockBlocked = true; };
+    pointerLockPending = true;
+    try {
+      const request = canvas.requestPointerLock();
+      if (request && typeof request.catch === "function") request.catch(denied);
+      return true;
+    } catch (e) { denied(); return pointerFallbackArmed; }
+  }
+  function disarmPointerFallback() {
+    pointerFallbackArmed = false;
+    ["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "KeyC", "Space"].forEach(code => { keys[code] = false; });
+  }
   let last = performance.now();
   let transitionBusy = false;
   let transitionLoading = false;
@@ -6258,7 +6287,8 @@
         return;
       }
       if (e.code === "Escape") {
-        if (document.exitPointerLock) document.exitPointerLock();
+        disarmPointerFallback();
+        if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
         return;
       }
       if (e.code === "Backspace") {
@@ -6281,7 +6311,7 @@
       if (settings.open) return;
       const flightCodes = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, KeyQ: 1, KeyE: 1, KeyC: 1, Space: 1 };
       if (flightCodes[e.code] && running && !root.classList.contains("bcm-warp-open") && !pointerLocked && !("ontouchstart" in window) && !(navigator.maxTouchPoints > 0)) {
-        if (canvas.requestPointerLock) canvas.requestPointerLock();
+        if (!pointerLockBlocked) requestPointerFlight(true);
       }
       const alreadyDown = keys[e.code] === true;
       keys[e.code] = true;
@@ -6316,18 +6346,21 @@
       updateControlHelp();
     });
     updateControlHelp();
-    canvas.addEventListener("click", () => {
-      if (running && !root.classList.contains("bcm-warp-open") &&
-          canvas.requestPointerLock && !("ontouchstart" in window)) canvas.requestPointerLock();
-    });
+    canvas.addEventListener("click", () => { requestPointerFlight(true); });
     document.addEventListener("pointerlockchange", () => {
+      pointerLockPending = false;
       pointerLocked = document.pointerLockElement === canvas;
       if (pointerLocked) pointerLockBlocked = false;
       if (!pointerLocked) {
         ["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "KeyC", "Space"].forEach((code) => { keys[code] = false; });
       }
     });
-    document.addEventListener("pointerlockerror", () => { pointerLockBlocked = true; });
+    document.addEventListener("pointerlockerror", () => {
+      if (!pointerLockPending && !pointerFallbackArmed) return;
+      pointerLockPending = false;
+      pointerLockBlocked = true;
+    });
+    window.addEventListener("blur", disarmPointerFallback);
     document.addEventListener("mousemove", (e) => {
       if (settings.open) return;
       const hullOpen = document.getElementById("bcm-hull-dive");
@@ -6339,12 +6372,18 @@
         ship._helmMouseY = (ship._helmMouseY || 0) - e.movementX * 0.0032;
         return;
       }
-      // BUG-017: a browser that refuses pointer lock (an embedded pane) still
-      // steers while the left button is held over the game.
-      const overGame = running && e.target === canvas && !root.classList.contains("bcm-warp-open");
-      if (!mouseSteers(pointerLocked, e.buttons & 1, overGame)) return;
-      ship.angularVelocity.y -= e.movementX * 0.0032;
-      ship.angularVelocity.x -= e.movementY * 0.0036;
+      // BUG-021a: a sandbox that denies pointer lock supports button-free
+      // mouse look over the actual flight canvas. UI and other views own their input.
+      if (!running || externalPause || transitionBusy || hullOpen ||
+          root.classList.contains("bcm-warp-open") || document.getElementById("bcm-ring-platformer") ||
+          document.getElementById("bcm-ring-transition")) return;
+      const overGame = e.target === canvas;
+      const fallback = pointerLockBlocked && pointerFallbackArmed;
+      if (pointerLockBlocked && !pointerFallbackArmed && !pointerLocked) return;
+      if (!mouseSteers(pointerLocked, e.buttons & 1, overGame, fallback)) return;
+      const dx = Number(e.movementX) || 0, dy = Number(e.movementY) || 0;
+      ship.angularVelocity.y -= (fallback ? Math.max(-80, Math.min(80, dx)) : dx) * 0.0032;
+      ship.angularVelocity.x -= (fallback ? Math.max(-80, Math.min(80, dy)) : dy) * 0.0036;
     });
     const helmPanel = document.createElement("div");
     helmPanel.className = "bcm-helm-instruments";
@@ -6493,19 +6532,11 @@
           (externalPause && !root.classList.contains("bcm-warp-open"))) return null;
       return exteriorFlight ? "exterior" : "station";
     };
-    window.BCMiniSimAPI.requestFlightPointerLock = () => {
-      if (!running || settings.open || root.classList.contains("bcm-warp-open") ||
-          !canvas || !canvas.requestPointerLock || ("ontouchstart" in window) ||
-          navigator.maxTouchPoints > 0) return false;
-      if (document.pointerLockElement === canvas) return true;
-      try {
-        const request = canvas.requestPointerLock();
-        if (request && typeof request.catch === "function") request.catch(() => { pointerLockBlocked = true; });
-        return true;
-      } catch (e) { pointerLockBlocked = true; return false; }
-    };
+    window.BCMiniSimAPI.requestFlightPointerLock = () => requestPointerFlight(true, true);
     window.BCMiniSimAPI.releaseFlightPointerLock = () => {
-      if (document.pointerLockElement !== canvas || !document.exitPointerLock) return false;
+      const wasArmed = pointerFallbackArmed;
+      disarmPointerFallback();
+      if (document.pointerLockElement !== canvas || !document.exitPointerLock) return wasArmed;
       try { document.exitPointerLock(); return true; } catch (e) { return false; }
     };
     window.BCMiniSimAPI.teleport = (position, quaternion) => {

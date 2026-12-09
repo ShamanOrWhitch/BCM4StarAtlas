@@ -21,6 +21,8 @@ on:
       - "scripts/rock-laser-probe.mjs"
       - "scripts/gamepad-fire-probe.mjs"
       - "scripts/active-input-hints-probe.mjs"
+      - "scripts/operator-dialog-probe.mjs"
+      - "scripts/embedded-pointer-probe.mjs"
       - "scripts/bboy-room-probe.mjs"
       - "scripts/first-planet-race-load-probe.mjs"
       - "scripts/tube-world-anchor-probe.mjs"
@@ -56,6 +58,8 @@ on:
       - "scripts/minisim-local-qa.mjs"
       - "scripts/minisim-standalone-qa.mjs"
       - "scripts/active-input-hints-probe.mjs"
+      - "scripts/operator-dialog-probe.mjs"
+      - "scripts/embedded-pointer-probe.mjs"
       - "scripts/calico-deck-probe.mjs"
       - "scripts/calico-deck-network-probe.mjs"
       - "scripts/net-two-pilots-probe.mjs"
@@ -497,4 +501,48 @@ jobs:
         with:
           name: minisim-space-frame-profile
           path: .qa-artifacts/space-frame-profile/
+          if-no-files-found: warn
+  
+  standalone-input-dialog:
+    name: standalone-input (BUG-021a)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            .github/workflows
+            mini-sim
+            scripts
+            tools/minisim-qa
+            tools/minisim-network
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Chromium
+        id: browser
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+        working-directory: tools/minisim-qa
+      - name: Run Panda operator dialog timing (BUG-021a)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/operator-dialog-probe.mjs
+      - name: Run embedded pointer denial fallback (BUG-021a)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/embedded-pointer-probe.mjs
+      - name: Upload dialog and pointer evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: minisim-input-dialog
+          path: |
+            .qa-artifacts/operator-dialog/
+            .qa-artifacts/embedded-pointer/
           if-no-files-found: warn

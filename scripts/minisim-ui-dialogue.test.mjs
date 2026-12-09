@@ -183,7 +183,8 @@ test("SafeMode, animated faces, readable dialog timing and flight pointer-lock h
   assert.ok(mini.includes('localStorage.setItem("bcm-mini-sim-safe-mode"'));
   assert.ok(mini.includes('if (safeModeEnabled)'));
   assert.ok(mini.includes('video data-operator-avatar-video hidden muted autoplay playsinline loop preload="auto"'));
-  assert.match(mini, /setTimeout\(hideOperatorDialog,[\s\S]{0,140}13000/);
+  assert.match(mini, /defaultDuration = [^\n]+\? 6500 : 13000/);
+  assert.match(mini, /setTimeout\(hideOperatorDialog,[\s\S]{0,140}13000[\s\S]{0,35}defaultDuration/);
   assert.ok(mini.includes("requestFlightPointerLock"));
   assert.ok(mini.includes("releaseFlightPointerLock"));
   assert.match(css, /width:min\(450px,calc\(42vw - 9px\)\)/);
