@@ -32,3 +32,36 @@ test("RT fires at the pilot cooldown, releases, and leaves other controls intact
   `);
   assert.deepEqual(run(), {first:1,vertical:0,early:1,repeated:2,released:2,up:1,roll:1,down:-1,opened:1,settings:1,holdShots:2});
 });
+
+// Owner 09.12.2026 (live on 0.17.16): A fires as RT does (not on the open Warp map, where A is START WARP);
+// B no longer sends the ship home, only Back restarts; a left-stick press swaps into a parked craft, else the portal;
+// the door remote moves to D-pad down.
+test("A fires, B stays, Back restarts, L3 swaps craft before the portal", () => {
+  const poll = src.slice(src.indexOf("  function readPad() {"), src.indexOf("  function tiltLook()"));
+  const gun = src.slice(src.indexOf("  let pilotShotCd = 0;"), src.indexOf("  window.BCMiniSimPilotShot = pilotShot;"));
+  const run = new Function(`
+    let shots = 0, homes = 0, resets = 0, doors = 0, portals = 0, swaps = 0, dockNear = false, warpOpen = false;
+    const pad = {index:-1, prev:[]}, running = true;
+    const buttons = Array.from({length:17},()=>({pressed:false,value:0}));
+    const navigator = {getGamepads:()=>[{axes:[0,0,0,0],buttons}]};
+    const window = {BCMDeepSpaceWarpToggle:()=>{}};
+    const document = {getElementById:()=>null};
+    const root = {classList:{contains:(c)=>c === "bcm-warp-open" && warpOpen}};
+    const dz = x=>x, toggleCinemaFocus=()=>{}, toggleSettings=()=>{};
+    const openDoor=()=>doors++, returnToStart=()=>homes++, resetCurrentRoom=()=>resets++, tryPortal=()=>portals++;
+    const tryTransferDock=()=>{ if (!dockNear) return false; swaps++; return true; };
+    const shipBolt=()=>{shots++; return true;};
+    ` + poll + gun + `
+    const set=(n,v)=>{buttons[n]={pressed:v,value:+v}};
+    const tap=(n)=>{pilotShotCd=0; set(n,true); readPad(); set(n,false); readPad();};
+    tap(0); const aShot = shots;
+    warpOpen = true; tap(0); const aOnMap = shots - aShot; warpOpen = false;
+    tap(1); const bHome = homes, bReset = resets;
+    tap(8); const backReset = resets;
+    tap(10); const l3Far = {portals, swaps};
+    dockNear = true; tap(10); const l3Near = {portals, swaps};
+    tap(13); const dpadDoor = doors;
+    return {aShot, aOnMap, bHome, bReset, backReset, l3Far, l3Near, dpadDoor};
+  `);
+  assert.deepEqual(run(), {aShot:1, aOnMap:0, bHome:0, bReset:0, backReset:1, l3Far:{portals:1, swaps:0}, l3Near:{portals:1, swaps:1}, dpadDoor:1});
+});

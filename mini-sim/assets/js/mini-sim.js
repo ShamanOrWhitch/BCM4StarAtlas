@@ -88,7 +88,7 @@
       welcome: "Корабль готов. Оператор будет подсказывать только важное.",
       controlsKeyboard: "ПК: клавиатура + мышь. WASD — полёт, Space/C — вверх/вниз, V — Warp, Enter — меню и язык.",
       controlsTouch: "Телефон: наклон летает. TILT ещё раз сбрасывает калибровку. Музыкальный экран чинится тапом.",
-      controlsGamepad: "Gamepad: левый стик — движение, правый — обзор, RT — лазер, ↑ / LT — вверх / вниз, Y — Warp, Start — меню.",
+      controlsGamepad: "Геймпад: левый стик — движение, правый — обзор, A / RT — лазер, ↑ / LT — вверх / вниз, L3 — пересесть / портал, Y — Warp, Back — заново, Start — меню.",
       operator: "ОПЕРАТОР"
     },
     en: {
@@ -111,7 +111,7 @@
       welcome: "Ship systems are ready. The operator will only interrupt with useful information.",
       controlsKeyboard: "PC: keyboard + mouse. WASD to fly, Space/C up/down, V for Warp, Enter for menu/language.",
       controlsTouch: "Phone: tilt to fly. Tap TILT again to reset calibration. Tap a music screen to fix it.",
-      controlsGamepad: "Gamepad: left stick moves, right stick looks, RT fires, D-pad up / LT rise / descend, Y opens Warp, Start opens the menu.",
+      controlsGamepad: "Gamepad: left stick moves, right stick looks, A / RT fire, D-pad up / LT rise / descend, L3 swaps craft / portal, Y opens Warp, Back restarts, Start opens the menu.",
       operator: "OPERATOR"
     }
   };
@@ -369,8 +369,8 @@
         }];
       } else if (pad) {
         message = interfaceLanguage === "en"
-          ? "Gamepad: the left stick flies, the right stick looks, RT fires, R3 opens the hold, Y opens Warp, and Start opens the menu."
-          : "Геймпад: левый стик — полёт, правый — обзор, RT — лазер, R3 — трюм, Y — Warp, Start — меню.";
+          ? "Gamepad: the left stick flies, the right stick looks, A / RT fire, R3 opens the hold, Y opens Warp, Back restarts, and Start opens the menu."
+          : "Геймпад: левый стик — полёт, правый — обзор, A / RT — лазер, R3 — трюм, Y — Warp, Back — заново, Start — меню.";
       } else {
         message = interfaceLanguage === "en"
           ? "Welcome, pilot. WASD flies the ship; U opens the hold. Mouse looks around; press the mouse wheel (middle-click) to release the cursor. On a gamepad, the left stick flies and the right stick looks. Screens turn on when you fly up to them — not with a key."
@@ -4597,13 +4597,15 @@
       if (on && !pad.prev[n] && running) fn();
       pad.prev[n] = on;
     };
-    // B remains full-home; the separate Back/Select button restarts the current area.
-    edge(0, () => openDoor("REMOTE"));
-    edge(1, returnToStart);
+    // Owner 09.12.2026 (live, 0.17.16): A fires (RT still does), B no longer sends the ship home - only Back restarts,
+    // and a press of the left stick swaps into a parked craft nearby (keyboard F), else the portal as before.
+    // The door remote moves from A to D-pad down. Checked in scripts/gamepad-fire.test.mjs.
+    edge(13, () => openDoor("REMOTE"));
     edge(2, toggleCinemaFocus);
     edge(3, () => { if (typeof window.BCMDeepSpaceWarpToggle === "function") window.BCMDeepSpaceWarpToggle(); else tryPortal(); });
-    edge(10, tryPortal);
-    if (btn(7) && !document.getElementById("bcm-hull-dive")) pilotShot(); // shared 0.35 s cooldown
+    edge(10, () => { if (!tryTransferDock()) tryPortal(); });
+    // A on the open Warp map is START WARP (deep-space-warp.js), not a shot.
+    if ((btn(7) || (btn(0) && !root.classList.contains("bcm-warp-open"))) && !document.getElementById("bcm-hull-dive")) pilotShot(); // shared 0.35 s cooldown
     edge(9, toggleSettings);
     edge(8, resetCurrentRoom);
   }
