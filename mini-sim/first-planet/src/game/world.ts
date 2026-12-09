@@ -74,7 +74,13 @@ export type FleetStatus = { ready: boolean; failed: boolean; models: number; fal
 type HazardStatus = { family: string; loaded: number; failed: number; settled: number; counts: number[] };
 type HazardAudit = { kind: string; visible: number; before: string; after: string; beforeCalls: number; afterCalls: number; beforeTriangles: number; afterTriangles: number };
 
+type GateKind = "post" | "beam";
+type GatePose = { kind: GateKind; position: number[]; rotation: number[]; scale: number[]; size: number[]; model: boolean };
+type GateStatus = { loaded: number; failed: number; settled: number; poses: GatePose[] };
+
 export type World = {
+  gateStatus: () => GateStatus;
+  auditGates: () => HazardAudit;
   hazardStatus: () => HazardStatus;
   auditHazards: () => HazardAudit[];
   fleetStatus: () => FleetStatus;
@@ -894,8 +900,104 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   let gatesFor: Race["gates"] | null = null;
   let gateGroup: THREE.Group | null = null;
   const gatePostGeo = new THREE.CylinderGeometry(0.22, 0.3, 4.2, 8);
+  const gateBeamGeo = new THREE.BoxGeometry(1, 0.18, 0.18);
   const gateMat = new THREE.MeshBasicMaterial({ color: 0x7df9ff, transparent: true, opacity: 0.85 });
   const gateBeamMat = new THREE.MeshBasicMaterial({ color: 0xc89bff, transparent: true, opacity: 0.6 });
+  // T28: two authored GLBs are baked into one draw call each. The old transparent
+  // gate markers are available immediately and remain on load failure.
+  const gateModels = new Map<GateKind, THREE.Mesh>();
+  const gateFailures = new Set<GateKind>();
+  let gateLoadStarted = false;
+  const gateSpec = {
+    post: { geometry: gatePostGeo, material: gateMat, size: new THREE.Vector3(.6, 4.2, .6) },
+    beam: { geometry: gateBeamGeo, material: gateBeamMat, size: new THREE.Vector3(1, .18, .18) },
+  };
+  function gateMeshes(): THREE.Mesh[] {
+    return (gateGroup?.children ?? []).filter((o): o is THREE.Mesh => (o as THREE.Mesh).isMesh);
+  }
+  function applyGateModels(fallback = false) {
+    for (const mesh of gateMeshes()) {
+      const kind = mesh.userData.gateKind as GateKind;
+      const spec = gateSpec[kind];
+      const model = fallback ? undefined : gateModels.get(kind);
+      mesh.geometry = model?.geometry ?? spec.geometry;
+      mesh.material = model?.material ?? spec.material;
+    }
+  }
+  function ensureGateModels() {
+    if (gateLoadStarted) return;
+    gateLoadStarted = true;
+    const loader = new GLTFLoader();
+    for (const kind of ["post", "beam"] as const) {
+      const spec = gateSpec[kind];
+      void loader.loadAsync(libraryUrl("race_gates/gate_" + kind + ".glb")).then(gltf=>{
+        if (disposed) { disposeRaw(gltf.scene); return; }
+        const model: THREE.Mesh = bakeOwned(gltf.scene, kind === "post" ? 4.2 : 1, kind === "post" ? "y" : "xz");
+        const geo = model.geometry;
+        geo.computeBoundingBox();
+        const bounds = geo.boundingBox!;
+        const size = bounds.getSize(new THREE.Vector3());
+        if ([size.x, size.y, size.z].some(v=>!Number.isFinite(v)||v<.001)) {
+          retire(model);
+          throw Error("invalid T28 geometry bounds");
+        }
+        // Both GLB and stand-in are centered on exactly the same anchor.
+        const center = bounds.getCenter(new THREE.Vector3());
+        geo.translate(-center.x,-center.y,-center.z);
+        geo.scale(spec.size.x/size.x,spec.size.y/size.y,spec.size.z/size.z);
+        geo.computeBoundingBox();
+        geo.computeBoundingSphere();
+        // Energy gates stay unlit/translucent, with the baked GLB vertex colors.
+        // A shared material per kind keeps the glow shapes in the same draw.
+        model.material = new THREE.MeshBasicMaterial({vertexColors:true, transparent:true, opacity:spec.material.opacity});
+        permanent.collect(model);
+        gateModels.set(kind,model);
+        applyGateModels();
+      }).catch(()=>{if(!disposed)gateFailures.add(kind)});
+    }
+  }
+  function gateStatus(): GateStatus {
+    const poses = gateMeshes().map(mesh=>{
+      const kind = mesh.userData.gateKind as GateKind;
+      mesh.geometry.computeBoundingBox();
+      const size = mesh.geometry.boundingBox!.getSize(new THREE.Vector3()).multiply(mesh.scale);
+      return {kind,position:mesh.position.toArray(),rotation:[mesh.rotation.x,mesh.rotation.y,mesh.rotation.z],
+        scale:mesh.scale.toArray(),size:size.toArray(),model:mesh.geometry===gateModels.get(kind)?.geometry};
+    });
+    return {loaded:gateModels.size,failed:gateFailures.size,settled:gateModels.size+gateFailures.size,poses};
+  }
+  function auditGates(): HazardAudit {
+    if (disposed || gateModels.size!==2) throw Error("T28 assets not ready");
+    const focus=gateMeshes().find(m=>m.userData.gateKind==="beam");
+    if (!focus) throw Error("T28 no gate to compare");
+    const savedPos=camera.position.clone(),savedQuat=camera.quaternion.clone();
+    const savedSky=raceSky.position.clone(),savedGold=goldSun.position.clone(),savedRose=roseSun.position.clone();
+    const capture=()=>{
+      renderer.render(scene,camera);
+      return {image:canvas.toDataURL("image/png"),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+    };
+    try {
+      camera.position.copy(focus.position).add(new THREE.Vector3(0,2,10).applyAxisAngle(new THREE.Vector3(0,1,0),focus.rotation.y));
+      camera.lookAt(focus.position.clone().add(new THREE.Vector3(0,-1.6,0)));
+      raceSky.position.copy(camera.position);
+      goldSun.position.copy(skySunAt(camera.position,"gold"));
+      roseSun.position.copy(skySunAt(camera.position,"rose"));
+      applyGateModels(true);
+      const before=capture();
+      applyGateModels();
+      const after=capture();
+      camera.updateMatrixWorld(true);
+      const frustum=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      const visible=gateMeshes().filter(m=>m.visible&&frustum.intersectsObject(m)).length;
+      return {kind:"gate",visible,before:before.image,after:after.image,beforeCalls:before.calls,afterCalls:after.calls,
+        beforeTriangles:before.triangles,afterTriangles:after.triangles};
+    } finally {
+      applyGateModels();
+      camera.position.copy(savedPos);camera.quaternion.copy(savedQuat);
+      raceSky.position.copy(savedSky);goldSun.position.copy(savedGold);roseSun.position.copy(savedRose);
+      renderer.render(scene,camera);
+    }
+  }
   function ensureGates(race: Race) {
     if (gatesFor === race.gates) return;
     gatesFor = race.gates;
@@ -910,15 +1012,20 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       const cz = p.z + p.nz * gate.lat;
       for (const side of [-1, 1]) {
         const post = new THREE.Mesh(gatePostGeo, gateMat);
+        post.userData.gateKind = "post";
         post.position.set(cx + p.nx * gate.half * side, gy(cx, cz) + 2.1, cz + p.nz * gate.half * side);
         gateGroup.add(post);
       }
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(gate.half * 2 + 0.5, 0.18, 0.18), gateBeamMat);
+      const beam = new THREE.Mesh(gateBeamGeo, gateBeamMat);
+      beam.userData.gateKind = "beam";
+      beam.scale.x = gate.half * 2 + 0.5;
       beam.position.set(cx, gy(cx, cz) + 4.2, cz);
       beam.rotation.y = Math.atan2(p.tx, p.tz) + Math.PI / 2;
       gateGroup.add(beam);
     }
     scene.add(gateGroup);
+    applyGateModels();
+    ensureGateModels();
   }
 
   function ensureTrack(track: Track) {
@@ -1237,7 +1344,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   }
 
   // Keep only reusable resources pinned; retired generations are released now.
-  for (const geometry of [...Object.values(propGeo), hulkStandIn, rampGeo, slickGeo, trapGeo, mobGeo, pitGeo, gatePostGeo]) permanent.geometries.add(geometry);
+  for (const geometry of [...Object.values(propGeo), hulkStandIn, rampGeo, slickGeo, trapGeo, mobGeo, pitGeo, gatePostGeo, gateBeamGeo]) permanent.geometries.add(geometry);
   for (const m of [roadMat, hulkMat, rampMat, slickMat, trapMat, mobMat, pitMat, gateMat, gateBeamMat]) permanent.material(m);
   permanent.textures.add(checker);
   permanent.collect(boxMesh);
@@ -1333,6 +1440,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     auditSharedResources,
     hazardStatus,
     auditHazards,
+    gateStatus,
+    auditGates,
     auditPrograms() {
       if(disposed)throw Error("race world disposed");
       const source=karts.find(k=>k.running);
@@ -1365,7 +1474,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       permanent.textures.forEach(v=>owned.textures.add(v));
       permanent.instances.forEach(v=>owned.instances.add(v));
       owned.collect(boxMesh);
-      for (const geometry of [...Object.values(propGeo), hulkStandIn, rampGeo, slickGeo, trapGeo, mobGeo, pitGeo, gatePostGeo]) owned.geometries.add(geometry);
+      for (const geometry of [...Object.values(propGeo), hulkStandIn, rampGeo, slickGeo, trapGeo, mobGeo, pitGeo, gatePostGeo, gateBeamGeo]) owned.geometries.add(geometry);
       for (const m of [...propMats.values(), ...pieceMats, roadMat, hulkMat, rampMat, slickMat, trapMat, mobMat, pitMat, gateMat, gateBeamMat]) owned.material(m);
       owned.textures.add(checker);
       owned.release();

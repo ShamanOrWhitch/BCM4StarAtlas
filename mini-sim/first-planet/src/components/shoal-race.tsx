@@ -154,6 +154,8 @@ export function ShoalRace({
       auditSharedResources: () => world.auditSharedResources(),
       hazardStatus: () => world.hazardStatus(),
       auditHazards: () => world.auditHazards(),
+      gateStatus: () => world.gateStatus(),
+      auditGates: () => world.auditGates(),
       auditPrograms: () => world.auditPrograms(),
       rebuildForProbe: () => world.rebuildForProbe(race),
       disposeForProbe: (failed = false) => { cleanup(failed); world.dispose(failed); return world.fleetStatus(); },
@@ -770,6 +772,8 @@ declare global {
       auditSharedResources?: ReturnType<typeof createWorld>["auditSharedResources"];
       hazardStatus?: ReturnType<typeof createWorld>["hazardStatus"];
       auditHazards?: ReturnType<typeof createWorld>["auditHazards"];
+      gateStatus?: ReturnType<typeof createWorld>["gateStatus"];
+      auditGates?: ReturnType<typeof createWorld>["auditGates"];
       auditPrograms?: ReturnType<typeof createWorld>["auditPrograms"];
       rebuildForProbe?: () => void;
       disposeForProbe?: (failed?: boolean) => FleetStatus;
