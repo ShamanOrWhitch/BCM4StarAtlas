@@ -31,6 +31,16 @@ try {
   await page.keyboard.press("k");
   await deck.locator("[data-voyage-sector]").filter({ hasText: /ONI CSS/ }).waitFor();
   await page.evaluate(() => { window.__calicoQaShip = window.BCMiniSimAPI.getRuntime().ship; });
+  const crewRows=deck.locator("[data-voyage-select]");
+  assert.equal(await crewRows.count(),7,"Calico voyage needs seven movable crew");
+  assert.deepEqual(await crewRows.evaluateAll(rows=>rows.map(r=>r.dataset.voyagePost)),["pilot","navigator","medical","medical","rig","weapons","weapons"]);
+  assert.equal(await deck.locator("[data-voyage-crew]").count(),7);
+  assert.equal(await deck.locator('[data-voyage-crew="rig"]').getAttribute("data-voyage-at"),"power");
+  assert.equal(await deck.locator('[data-voyage-crew="medical-1"]').getAttribute("data-voyage-at"),"medbay");
+  // Actual cargo duty: navigator is reassigned from the bridge.
+  await deck.locator('[data-voyage-select="navigator"]').click();
+  await deck.locator('[data-voyage-room="cargo"]').click();
+  await deck.locator('[data-voyage-crew="navigator"][data-voyage-at="cargo"]').waitFor();
   assert.equal(await metric("ore").textContent(), "0 / 4");
   await action("buy").click();
   await action("buy").click();
@@ -38,12 +48,20 @@ try {
   assert.equal(await metric("ore").textContent(), "2 / 4");
 
   console.log("[calico-voyage] Send the gunner to a different deck room");
-  const gunner = deck.locator('[data-voyage-crew="gunner"]');
-  const initialLeft = await gunner.evaluate(node => node.style.left);
-  await deck.locator('[data-voyage-select="gunner"]').click();
+  // Empty the turret, then return one weapon operator through real corridors.
+  for(const id of ["weapons-1","weapons-2"]){
+    await deck.locator(`[data-voyage-select="${id}"]`).click();
+    await deck.locator('[data-voyage-room="bridge"]').click();
+  }
+  await deck.locator('[data-voyage-crew="weapons-1"][data-voyage-at="bridge"]').waitFor();
+  await deck.locator('[data-voyage-crew="weapons-2"][data-voyage-at="bridge"]').waitFor();
+  assert.equal(await deck.locator('[data-voyage-room="turret"]').getAttribute("data-staffed"),"false");
+  const gunner = deck.locator('[data-voyage-crew="weapons-1"]');
+  const initialAt = await gunner.getAttribute("data-voyage-at");
+  await deck.locator('[data-voyage-select="weapons-1"]').click();
   await deck.locator('[data-voyage-room="turret"]').click();
   await deck.locator('[data-voyage-room="turret"][data-staffed="true"]').waitFor();
-  assert.notEqual(await gunner.evaluate(node => node.style.left), initialLeft);
+  assert.notEqual(await gunner.getAttribute("data-voyage-at"),initialAt);
   await metric("charge").filter({ hasText: "3 / 3" }).waitFor();
 
   console.log("[calico-voyage] Use the normal Warp tube and arrive at Opus");

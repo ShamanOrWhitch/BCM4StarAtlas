@@ -113,7 +113,9 @@ test("loss has lasting cargo consequences but a staffed workshop can recover a d
   assert.equal(lost.pirate, null);
   assert.equal(voyage.trade(lost, "sell", powered), lost);
 
-  const rescued = voyage.repair(lost);
+  assert.equal(voyage.status(lost).canRepair,false);
+  assert.equal(voyage.repair(lost),lost,"ordinary workshop cannot repair zero hull");
+  const rescued = voyage.emergencyRepair(lost);
   assert.equal(rescued.hull, 2);
   assert.equal(rescued.credits, lost.credits, "The emergency repair cannot be credit-locked");
   const restored = voyage.repair(rescued);

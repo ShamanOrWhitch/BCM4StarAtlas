@@ -1242,3 +1242,10 @@
 - **Слова владельца (09.12.2026, живой тест):** «там 2 синхронно спиральки ползает это нормально»; «они ещё по идее должны были подползать к кораблику иногда и менять нас словно игра про змейку, нельзя налетать на эти спиральки».
 - **Сейчас:** змейки — украшение без столкновений (wall, gate, mid, coil, twin, dance; «танец двух змеек» с весом 4 из 14 выпадает чаще всех). Щит снимают только камни (`warpAsteroidShieldHit`, 25 %).
 - **Хочется:** иногда змейка поворачивает к кораблю; касание тела — урон щиту, как камень; щель gate — проход. Нужен тот же источник глубины, что у камней, чтобы попадание считалось по тому, что видно.
+
+
+### CALICO-CREW-7 / HULL-FOLLOWUP — 09.12.2026, #253
+
+- Runtime roster from selected ship catalog crewPosts; Calico 7, pilot/navigator bridge, weapons turret, rig reactor (power duty), medics separate medbay. All assignable, distinct marker offsets. Ship-keyed session, narrow read-only API for selected ship and existing CREW_POST_LABELS. Legacy engineer→rig, quartermaster→navigator, gunner→weapons-1, retain at/target/hull/credits/ticks; session version 2 lastKnownHull. Legacy no-catalog compatibility roster retained only when catalog unavailable.
+- Ordinary workshop requires positive hull and sufficient credits. Separate fallback-only emergency 0→2, maximum two per saved voyage, no physical HP write. Physical zero uses Hull Dive repair. No version bump, audio or protected changes.
+- RED on previous actual core: 3 vs 7, hp=0 canRepair true, repeated fallback recovery succeeds three times. GREEN on isolated actual core with catalog: 7 roles, all movable, migration hull 3, hp=0 canRepair false, emergency [2,2,0], counter survives reload. Existing browser probes updated for actual duties, cargo assignment, moving weapons operator; full CI pending.

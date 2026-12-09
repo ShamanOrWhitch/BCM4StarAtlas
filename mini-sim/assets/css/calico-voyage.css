@@ -60,7 +60,7 @@
   position: absolute;
   z-index: -1;
   inset: 0 0 0 48%;
-  background: url("../mesh/ships/previews/calico-evac.webp") center right / cover no-repeat;
+  background: var(--voyage-ship-preview, url("../mesh/ships/previews/calico-evac.webp")) center right / cover no-repeat;
   mask-image: linear-gradient(90deg, transparent, #000 35%);
 }
 

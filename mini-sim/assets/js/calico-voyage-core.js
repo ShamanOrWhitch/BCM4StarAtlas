@@ -7,6 +7,7 @@
     port: Object.freeze({ x: 30, y: 43, kind: "corridor" }),
     starboard: Object.freeze({ x: 70, y: 43, kind: "corridor" }),
     turret: Object.freeze({ x: 70, y: 19, kind: "room" }),
+    medbay: Object.freeze({ x: 30, y: 19, kind: "room" }),
     central: Object.freeze({ x: 50, y: 54, kind: "corridor" }),
     power: Object.freeze({ x: 30, y: 66, kind: "room" }),
     workshop: Object.freeze({ x: 70, y: 66, kind: "room" }),
@@ -15,7 +16,7 @@
   });
   const LINKS = Object.freeze([
     ["bridge", "spine"], ["spine", "port"], ["spine", "starboard"],
-    ["spine", "central"], ["port", "power"], ["starboard", "turret"],
+    ["spine", "central"], ["port", "power"], ["port", "medbay"], ["starboard", "turret"],
     ["starboard", "workshop"], ["central", "aft"], ["power", "aft"],
     ["workshop", "aft"], ["aft", "cargo"]
   ].map((edge) => Object.freeze(edge)));
@@ -37,16 +38,36 @@
     ADJACENCY.get(from).push(to);
     ADJACENCY.get(to).push(from);
   }
-  const CREW_IDS = new Set(CREW.map(({ id }) => id));
+  // The historical roster is only the no-catalog compatibility fallback.
+  const POST_ROOMS = Object.freeze({
+    pilot:"bridge", navigator:"bridge", captain:"bridge", admiral:"bridge", commander:"bridge",
+    weapons:"turret", security:"turret", engineer:"power", rig:"power", operations:"power",
+    cargo:"cargo", mining:"cargo", retail:"cargo", medical:"medbay", rescue:"medbay",
+    science:"workshop", drone:"workshop", service:"workshop", clerical:"bridge",
+    chef:"cargo", janitor:"workshop", mixologist:"cargo", hospitality:"medbay",
+    recreation:"medbay", cultural:"medbay"
+  });
+  function rosterFor(shipId, catalog = root.BCMMiniSimConfig?.shipCatalog) {
+    const posts = Array.isArray(catalog) ? catalog.find(s => s.id === shipId)?.crewPosts : null;
+    if (!Array.isArray(posts) || !posts.length || !posts.every(p=>Object.hasOwn(POST_ROOMS,p))) return CREW;
+    const counts = Object.create(null), totals = Object.create(null);
+    for (const post of posts) totals[post] = (totals[post] || 0) + 1;
+    return posts.map(post => {
+      const n = counts[post] = (counts[post] || 0) + 1;
+      return Object.freeze({ id: totals[post]>1 ? post+"-"+n : post, post, room:POST_ROOMS[post] });
+    });
+  }
+  const LEGACY_IDS = Object.freeze({ rig:"engineer", navigator:"quartermaster", "weapons-1":"gunner" });
 
   function isRoom(id) {
     return typeof id === "string" && Object.hasOwn(NODES, id) && NODES[id].kind === "room";
   }
 
-  function createState() {
+  function createState(roster = CREW) {
     return {
       sector: null,
-      crew: Object.fromEntries(CREW.map(({ id, room }) => [id, { at: room, target: room }])),
+      crew: Object.fromEntries(roster.map(({ id, room, post }) => [id, { at: room, target: room, ...(post ? {post} : {}) }])),
+      emergencyRepairs: 0,
       credits: 12, ore: 0, hull: RULES.maxHull, charge: 0,
       pirate: null, convoy: "pending", deliveries: 0
     };
@@ -69,14 +90,15 @@
     return Number.isSafeInteger(value) ? Math.max(0, Math.min(max, value)) : fallback;
   }
 
-  function normalizeState(value) {
-    const initial = createState();
+  function normalizeState(value, roster = CREW) {
+    const initial = createState(roster);
     if (!value || typeof value !== "object") return initial;
-    const crew = Object.fromEntries(CREW.map(({ id, room }) => {
-      const saved = value.crew?.[id];
+    const crew = Object.fromEntries(roster.map(({ id, room, post }) => {
+      const saved = value.crew?.[id] ?? value.crew?.[LEGACY_IDS[id]];
       return [id, {
         at: typeof saved?.at === "string" && ADJACENCY.has(saved.at) ? saved.at : room,
-        target: isRoom(saved?.target) ? saved.target : room
+        target: isRoom(saved?.target) ? saved.target : room,
+        ...(post ? {post} : {})
       }];
     }));
     const sector = sectorOf(value.sector);
@@ -89,6 +111,7 @@
       : null;
     return {
       sector, crew, convoy, hull, ore, pirate,
+      emergencyRepairs: bounded(value.emergencyRepairs, 2, 0),
       credits: bounded(value.credits, 1_000_000, initial.credits),
       charge: bounded(value.charge, RULES.maxCharge, initial.charge),
       deliveries: bounded(value.deliveries, 1_000_000, initial.deliveries)
@@ -107,7 +130,7 @@
   }
 
   function order(state, crewId, roomId) {
-    if (!CREW_IDS.has(crewId) || !isRoom(roomId) || state.crew[crewId].target === roomId) return state;
+    if (!Object.hasOwn(state.crew, crewId) || !isRoom(roomId) || state.crew[crewId].target === roomId) return state;
     return {
       ...state,
       crew: { ...state.crew, [crewId]: { ...state.crew[crewId], target: roomId } }
@@ -155,18 +178,18 @@
       canSell: readyToTrade && port === "opus" && state.ore > 0,
       canFire: !!combat && online && turretStaffed &&
         state.hull > 0 && state.charge === RULES.maxCharge,
-      canRepair: workshopStaffed && (damage ? damage.hp() < damage.maxHp() - 1e-6 : state.hull < RULES.maxHull) &&
-        (state.hull === 0 || state.credits >= RULES.repairCost)
+      canRepair: workshopStaffed && state.hull > 0 && (damage ? damage.hp() > 0 && damage.hp() < damage.maxHp() - 1e-6 : state.hull < RULES.maxHull) && state.credits >= RULES.repairCost,
+      canEmergencyRepair: !damage && workshopStaffed && state.hull === 0 && (state.emergencyRepairs || 0) < 2
     };
   }
 
   function step(state, { powered = false, damage = null, encounterActive = true } = {}) {
     state = projectDamage(state, damage);
-    const movements = CREW.filter(({ id }) => state.crew[id].at !== state.crew[id].target);
+    const movements = Object.keys(state.crew).filter(id => state.crew[id].at !== state.crew[id].target);
     const crew = movements.length ? { ...state.crew } : state.crew;
-    for (const { id } of movements) {
+    for (const id of movements) {
       const { at, target } = crew[id];
-      crew[id] = { at: nextNode(at, target), target };
+      crew[id] = { ...crew[id], at: nextNode(at, target), target };
     }
 
     const charge = powered && state.hull > 0 && staffed(crew, "power") && staffed(crew, "turret")
@@ -225,13 +248,19 @@
       damage.repair(plate.id, 4); // One exact workshop interval: avoid 80 × .05 rounding below CLOSE_TIME.
       damage.save();
       if (plate.condition === before && plate.patched === patched) return state;
-      return { ...projectDamage(state, damage), credits: state.hull === 0 ? state.credits : state.credits - RULES.repairCost };
+      return { ...projectDamage(state, damage), credits: state.credits - RULES.repairCost };
     }
     return {
       ...state,
       hull: Math.min(RULES.maxHull, state.hull + 2),
-      credits: state.hull === 0 ? state.credits : state.credits - RULES.repairCost
+      credits: state.credits - RULES.repairCost
     };
+  }
+
+  // Emergency recovery is a separate, bounded fallback-only action, never a physical hull write.
+  function emergencyRepair(state, options) {
+    if (!status(state, options).canEmergencyRepair) return state;
+    return { ...state, hull: 2, emergencyRepairs: (state.emergencyRepairs || 0) + 1 };
   }
 
   // One session owns fitting and voyage independently of dialog visibility.
@@ -239,17 +268,19 @@
     const key = "bcm-calico-ship-1:" + encodeURIComponent(shipId);
     const read = k => { try { const raw = storage?.getItem(k); return raw ? JSON.parse(raw) : null; } catch { return null; } };
     const saved = read(key), migrate = shipId === "calico-evac";
+    const roster = rosterFor(shipId);
     const fallbackDeck = { layout: { r1c1:"power", r1c2:"storage" }, crewCell:"r1c1" };
     let fit = deckCore.normalizeState(saved?.fit ?? (migrate ? read("bcm-mini-sim-calico-deck-1") : null) ?? fallbackDeck);
     const trip = saved?.voyage ?? (migrate && !saved ? read("bcm-mini-sim-calico-voyage-1") : null);
-    let voyage = normalizeState({ ...trip, hull: saved ? saved.fallbackHull : trip?.hull });
+    let voyage = normalizeState({ ...trip, hull: saved ? (saved.version === 2 ? saved.lastKnownHull : saved.fallbackHull ?? trip?.hull) : trip?.hull }, roster);
     let ticks = bounded(saved?.ticks, Number.MAX_SAFE_INTEGER, 0), started = saved?.started === true;
     function save() {
       const { hull, ...trip } = voyage;
-      try { storage?.setItem(key, JSON.stringify({ version:1, shipId, fit, voyage:trip, fallbackHull:hull, ticks, started })); } catch {}
+      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started })); } catch {}
     }
+    if (saved?.version !== 2 && (saved || trip)) save();
     return {
-      key, shipId, fit: () => fit, voyage: () => voyage, started: () => started, ticks: () => ticks,
+      key, shipId, roster: () => roster, fit: () => fit, voyage: () => voyage, started: () => started, ticks: () => ticks,
       start() { if (!started) { started=true; save(); } },
       setFit(next) { if (next !== fit) { fit=next; save(); } },
       setVoyage(next) { if (next !== voyage) { voyage=next; save(); } },
@@ -259,6 +290,6 @@
 
   root.BCMCalicoVoyageCore = Object.freeze({
     NODES, LINKS, CREW, PORTS, RULES,
-    createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession
+    createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, emergencyRepair
   });
 })(typeof window !== "undefined" ? window : globalThis);

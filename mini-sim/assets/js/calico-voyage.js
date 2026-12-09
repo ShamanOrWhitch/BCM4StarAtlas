@@ -6,12 +6,12 @@
   if (!core || !host) return;
   const crewArt = ["one_eye_robot", "spherical_robot", "hooded_traveller"].map(name =>
     new URL("../mesh/twinsun_characters_test/" + name + "_blockout.png", document.currentScript.src).href);
-  const roles = { bridge: "helm", power: "engine", cargo: "crates", turret: "gun", workshop: "pump" };
+  const roles = { bridge: "helm", power: "engine", cargo: "crates", turret: "gun", workshop: "pump", medbay: "medical" };
   const ru = {
-    bridge: "Мостик", power: "Реактор", cargo: "Трюм", turret: "Турель", workshop: "Мастерская",
+    bridge: "Мостик", power: "Реактор", cargo: "Трюм", turret: "Турель", workshop: "Мастерская", medbay: "Лазарет",
     engineer: "Инженер", quartermaster: "Снабженец", gunner: "Стрелок",
     helm: "Взять штурвал", warp: "Открыть Warp", buy: "Купить руду", sell: "Продать руду",
-    fire: "Залп по перехватчику", repair: "Ремонт корпуса",
+    fire: "Залп по перехватчику", repair: "Ремонт корпуса", emergency: "Аварийное восстановление",
     credits: "Кредиты", ore: "Руда", hull: "Корпус", charge: "Заряд турели",
     home: "ONI CSS", opus: "Орбита Opus", flight: "Сектор", dock: "Перед вылетом",
     buying: "Купи руду у ONI CSS по 3 кредита. Затем проложи Warp к Opus (−41, 30).",
@@ -19,7 +19,7 @@
     carrying: "Руда в трюме. Следующая точка — Opus (−41, 30).",
     selling: "Продай руду на Opus по 7 кредитов за единицу.",
     combat: "Перехватчик атакует. Отправь стрелка к турели и дай залп после зарядки.",
-    wreck: "Корпус повреждён. Отправь члена экипажа в мастерскую для аварийного ремонта.",
+    wreck: "Корпус уничтожен. Физический корпус восстанавливается в трюме; резервный — ограниченным аварийным действием.",
     unfitted: "Трюму нужно питание. Проверь генератор, реле и склад в «Оснащении».",
     reactorIdle: "Отправь члена экипажа в реактор, чтобы запитать корабль.",
     holdIdle: "Назначь члена экипажа в трюм для работы с грузом.",
@@ -30,10 +30,10 @@
     move: "Идёт", idle: "На посту", threat: "Перехватчик"
   };
   const en = {
-    bridge: "Bridge", power: "Reactor", cargo: "Cargo hold", turret: "Turret", workshop: "Workshop",
+    bridge: "Bridge", power: "Reactor", cargo: "Cargo hold", turret: "Turret", workshop: "Workshop", medbay: "Medbay",
     engineer: "Engineer", quartermaster: "Quartermaster", gunner: "Gunner",
     helm: "Take the helm", warp: "Open Warp", buy: "Buy ore", sell: "Sell ore",
-    fire: "Fire on interceptor", repair: "Repair hull",
+    fire: "Fire on interceptor", repair: "Repair hull", emergency: "Emergency recovery",
     credits: "Credits", ore: "Ore", hull: "Hull", charge: "Turret charge",
     home: "ONI CSS", opus: "Opus orbit", flight: "Sector", dock: "Before departure",
     buying: "Buy ore at ONI CSS for 3 credits. Plot a Warp jump to Opus (−41, 30).",
@@ -41,7 +41,7 @@
     carrying: "Ore aboard. Next stop: Opus (−41, 30).",
     selling: "Sell ore at Opus for 7 credits per unit.",
     combat: "Interceptor incoming. Send your gunner to the turret and fire when charged.",
-    wreck: "Hull disabled. Send crew to the workshop for emergency repairs.",
+    wreck: "Hull disabled. Use Hull Dive for physical repairs; fallback recovery has a limited separate action.",
     unfitted: "Cargo needs power. Check the generator, relays and storage in Outfitting.",
     reactorIdle: "Send a crew member to the reactor to restore power.",
     holdIdle: "Assign a crew member to the cargo hold to handle the shipment.",
@@ -56,7 +56,8 @@
     const session = hooks.session;
     if (!session) return null;
     let state = session.voyage();
-    let selected = core.CREW[2].id;
+    const roster = session.roster();
+    let selected = roster.find(c=>c.post==="weapons")?.id ?? roster[2]?.id ?? roster[0]?.id;
     let active = false;
     let message = "";
 
@@ -74,11 +75,13 @@
         '<div><span data-voyage-label="' + key + '"></span><strong data-voyage-stat="' + key + '"></strong></div>'
       ).join("") + '</div><div class="calico-voyage-contact" data-voyage-contact hidden></div>' +
       '<div class="calico-voyage-actions">' +
-      ["helm", "warp", "buy", "sell", "fire", "repair"].map(action =>
+      ["helm", "warp", "buy", "sell", "fire", "repair", "emergency"].map(action =>
         '<button type="button" data-voyage-action="' + action + '" data-voyage-label="' + action + '"></button>'
       ).join("") + '</div><p data-voyage-message hidden role="status"></p></aside></div>';
     const map = container.querySelector(".calico-voyage-map");
+    map.setAttribute("aria-label", hooks.shipName || session.shipId);
     const brief = container.querySelector("[data-voyage-sector]");
+    if (/^[a-z0-9-]+$/.test(session.shipId)) brief.parentElement.parentElement.style.setProperty("--voyage-ship-preview", `url("../mesh/ships/previews/${session.shipId}.webp")`);
     const intent = container.querySelector("[data-voyage-intent]");
     const contact = container.querySelector("[data-voyage-contact]");
     const feedback = container.querySelector("[data-voyage-message]");
@@ -154,13 +157,15 @@
       map.append(room);
     }
 
-    for (const [index, crew] of core.CREW.entries()) {
+    for (const [index, crew] of roster.entries()) {
       const actor = document.createElement("span");
       actor.className = "calico-voyage-agent";
       actor.dataset.voyageCrew = crew.id;
       actor.dataset.crewIndex = String(index);
       const figure = document.createElement("img");
-      figure.src = crewArt[index];
+      figure.src = crewArt[index % crewArt.length];
+      actor.dataset.voyagePost = crew.post || crew.id;
+      actor.dataset.voyageAt = state.crew[crew.id].at;
       figure.alt = "";
       actor.append(figure);
       actor.setAttribute("aria-hidden", "true");
@@ -169,6 +174,7 @@
       const row = document.createElement("button");
       row.type = "button";
       row.dataset.voyageSelect = crew.id;
+      row.dataset.voyagePost = crew.post || crew.id;
       row.dataset.crewIndex = String(index);
       const portrait = document.createElement("span");
       portrait.className = "calico-voyage-portrait";
@@ -195,8 +201,8 @@
     }
 
     function refreshLocation() {
-      const D = host.damage();
-      const sector = D ? host.sector() : null;
+      const D = host.damage(session.shipId);
+      const sector = host.selectedShip()?.id === session.shipId ? host.sector() : null;
       if (D) update(core.projectDamage(state, D));
       if (sector) update(core.locate(state, sector));
       return sector;
@@ -207,9 +213,9 @@
       if (node.textContent !== copy) node.textContent = copy;
     }
 
-    function render(sector = host.damage() ? host.sector() : null) {
+    function render(sector = host.selectedShip()?.id === session.shipId ? host.sector() : null) {
       const l = hooks.english() ? en : ru;
-      const D = host.damage();
+      const D = host.damage(session.shipId);
       const configuration = { powered: hooks.powered(), damage: D };
       if (D) update(core.projectDamage(state,D));
       const status = core.status(state, configuration);
@@ -228,7 +234,7 @@
       if (intent.textContent !== l[instruction]) intent.textContent = l[instruction];
       setText(statNodes.get("credits"), state.credits);
       setText(statNodes.get("ore"), state.ore + " / " + core.RULES.maxOre);
-      setText(statNodes.get("hull"), D ? Math.round(D.hp()) + " / " + D.maxHp() : "—");
+      setText(statNodes.get("hull"), D ? Math.round(D.hp()) + " / " + D.maxHp() : state.hull + " / " + core.RULES.maxHull);
       setText(statNodes.get("charge"), state.charge + " / " + core.RULES.maxCharge);
       contact.hidden = !status.combat;
       if (status.combat) contact.textContent = l.threat + " · " + status.combat.hp;
@@ -236,7 +242,10 @@
       actions.get("buy").hidden = !sector || status.port !== "oni";
       actions.get("sell").hidden = !sector || status.port !== "opus";
       actions.get("fire").hidden = !sector || !status.combat;
-      actions.get("repair").hidden = !sector || !D || D.hp() >= D.maxHp() - 1e-6;
+      actions.get("repair").hidden = !sector || (D ? D.hp() >= D.maxHp() - 1e-6 : state.hull >= core.RULES.maxHull);
+      actions.get("emergency").hidden = !sector || !!D || state.hull !== 0;
+      actions.get("emergency").disabled = !sector || !status.canEmergencyRepair;
+      actions.get("emergency").textContent = l.emergency + " · " + (2 - state.emergencyRepairs) + "/2";
       actions.get("warp").disabled = !sector || state.hull <= 0;
       actions.get("buy").disabled = !sector || !status.canBuy;
       actions.get("sell").disabled = !sector || !status.canSell;
@@ -251,25 +260,32 @@
         setText(label, l[id]);
         room.dataset.staffed = String(Object.values(state.crew).some(member => member.at === id && member.target === id));
       }
+      const grouped = new Map();
+      for (const [id, member] of Object.entries(state.crew)) { const group=grouped.get(member.at)||[]; group.push(id); grouped.set(member.at,group); }
       for (const [id, { actor, row, name, job }] of crewNodes) {
         const crew = state.crew[id];
         const walking = crew.at !== crew.target;
-        setPosition(actor, core.NODES[crew.at]);
+        const group=grouped.get(crew.at), index=group.indexOf(id), node=core.NODES[crew.at];
+        const angle=index * 2*Math.PI/group.length, radius=group.length>1?Math.min(6, 2.2+group.length*.35):0;
+        setPosition(actor, {x:node.x+Math.cos(angle)*radius,y:node.y+Math.sin(angle)*radius});
+        actor.dataset.voyageAt=crew.at;
         actor.dataset.selected = String(id === selected);
         actor.dataset.walking = String(walking);
         row.setAttribute("aria-pressed", String(id === selected));
-        setText(name, l[id]);
+        const post=crew.post || id;
+        const label=host.postLabel(post,hooks.english()) || l[id] || post;
+        setText(name, label + (/-\d+$/.test(id) ? " " + id.split("-").pop() : ""));
         setText(job, (walking ? l.move : l.idle) + " · " + l[crew.target]);
       }
     }
 
     actions.get("helm").addEventListener("click", hooks.helm);
     actions.get("warp").addEventListener("click", hooks.warp);
-    for (const action of ["buy", "sell", "fire", "repair"]) {
+    for (const action of ["buy", "sell", "fire", "repair", "emergency"]) {
       actions.get(action).addEventListener("click", () => {
         if (!refreshLocation()) return;
-        const rules = { powered: hooks.powered(), damage: host.damage() };
-        const next = action === "fire" ? core.fire(state, rules) : action === "repair" ? core.repair(state, rules)
+        const rules = { powered: hooks.powered(), damage: host.damage(session.shipId) };
+        const next = action === "fire" ? core.fire(state, rules) : action === "repair" ? core.repair(state, rules) : action === "emergency" ? core.emergencyRepair(state, rules)
           : core.trade(state, action, rules);
         update(next);
         render();
@@ -277,8 +293,8 @@
     }
 
     function cycle() {
-      if (!session.started()) return;
-      const sector = refreshLocation(), D = host.damage();
+      if (!session.started() || host.selectedShip()?.id !== session.shipId) return;
+      const sector = refreshLocation(), D = host.damage(session.shipId);
       // Only bridge an idle host: flight/Hull Dive already step physical damage when active.
       if (D && host.damageIdle()) for (let i=0; i<17; i++) D.step(.05,"space");
       state = session.tick({ powered: hooks.powered(), damage: D, encounterActive: !!sector });
@@ -297,7 +313,7 @@
         }
       },
       unavailable() { message = "blocked"; if (active) render(); },
-      dispose() { clearInterval(timer); }
+      dispose() { clearInterval(timer); resize.disconnect(); }
     };
   }
 

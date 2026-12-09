@@ -6486,6 +6486,8 @@
     };
     window.BCMiniSimAPI.getRuntime = () => ({ renderer, scene, camera, ship, THREE: window.THREE, root, running,
       damageClockActive: !!document.getElementById("bcm-hull-dive") || (running && !externalPause && !settings.open && !transitionBusy) });
+    window.BCMiniSimAPI.getVoyageShip = () => ({ id: chosenFlight.id, name: chosenFlight.name });
+    window.BCMiniSimAPI.getCrewPostLabel = (post, english) => CREW_POST_LABELS[post]?.[english ? 1 : 0];
     window.BCMiniSimAPI.getNetFlightMode = () => {
       if (!running || transitionBusy || race.active || simPlace ||
           (externalPause && !root.classList.contains("bcm-warp-open"))) return null;

@@ -7,7 +7,9 @@
 
   let storage;
   try { storage = window.localStorage; } catch {}
-  const session = window.BCMCalicoVoyageCore?.createSession(storage, "calico-evac", core);
+  const voyageCore = window.BCMCalicoVoyageCore;
+  const shipForVoyage = () => window.BCMCalicoVoyageHost?.selectedShip() ?? {id:"calico-evac",name:"Calico Evac"};
+  let session = voyageCore?.createSession(storage, shipForVoyage().id, core);
   const networkEnabled = window.BCMMiniSimConfig?.calicoNetworkDeck === true &&
     window.location.hostname === "127.0.0.1";
   const text = {
@@ -110,13 +112,23 @@
   let connection = networkEnabled ? "connecting" : "offline";
   let peers = [];
 
-  const voyage = window.BCMCalicoVoyage?.mount(voyagePanel, {
-    session,
+  const mountVoyage = () => window.BCMCalicoVoyage?.mount(voyagePanel, {
+    session, shipName: shipForVoyage().name,
     english: () => language === text.en,
     powered: () => core.readiness(soloState).ready,
     helm: () => { launchAfterClose = true; dialog.close(); },
     warp: () => { warpAfterClose = true; dialog.close(); }
   });
+
+  let voyage = mountVoyage();
+  function syncShip() {
+    const ship=shipForVoyage();
+    if (!voyageCore || session?.shipId===ship.id) return;
+    voyage?.dispose();
+    session=voyageCore.createSession(storage,ship.id,core);
+    soloState=session.fit();
+    voyage=mountVoyage();
+  }
 
   function showTab(tab) {
     const showVoyage = !network && !!voyage && tab === "voyage";
@@ -280,10 +292,11 @@
       api.pauseForWarp(true);
       pausedApi = api;
     }
+    if (!network) syncShip();
     state = network ? remoteState : soloState;
     language = labels();
     for (const item of entries) item.textContent = entryLabel(item.dataset.calicoEntry);
-    for (const item of dialog.querySelectorAll("[data-label]")) item.textContent = language[item.dataset.label];
+    for (const item of dialog.querySelectorAll("[data-label]")) item.textContent = item.dataset.label === "title" && !network ? shipForVoyage().name : language[item.dataset.label];
     feedback.hidden = true;
     launchAfterClose = false;
     warpAfterClose = false;

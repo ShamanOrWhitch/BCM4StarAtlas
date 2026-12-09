@@ -22,8 +22,8 @@ try{
    const d=document.querySelector("dialog[data-calico-deck]");
    const s=JSON.parse(localStorage.getItem(k));
    return {open:d?.open,clockActive:window.BCMiniSimAPI?.getRuntime().damageClockActive,
-     ticks:s?.ticks,gunner:s?.voyage.crew.gunner,credits:s?.voyage.credits,
-     selected:d?.querySelector('[data-voyage-select="gunner"]')?.getAttribute("aria-pressed"),
+     ticks:s?.ticks,gunner:s?.voyage.crew["weapons-1"],credits:s?.voyage.credits,
+     selected:d?.querySelector('[data-voyage-select="weapons-1"]')?.getAttribute("aria-pressed"),
      workshop:d?.querySelector('[data-voyage-room="workshop"]')?.dataset.staffed,
      hull:d?.querySelector('[data-voyage-stat="hull"]')?.textContent,
      repairDisabled:d?.querySelector('[data-voyage-action="repair"]')?.disabled};
@@ -48,13 +48,13 @@ try{
  await page.evaluate(()=>window.BCMShipDamage.hit({z:-1,power:40,side:"high"}));
  const damaged=await hp();assert.ok(damaged.hp<before.hp);
  await page.keyboard.press("k");await metric.filter({hasText:damaged.hp+" / "+damaged.max}).waitFor();
- const gunner=deck.locator('[data-voyage-select="gunner"]');
+ const gunner=deck.locator('[data-voyage-select="weapons-1"]');
  await gunner.click();assert.equal(await gunner.getAttribute("aria-pressed"),"true");
  await deck.locator('[data-voyage-room="workshop"]').click();
  const ordered=await snapshot();
  console.log("[calico-parity] order",ordered);
  assert.equal(ordered.gunner?.target,"workshop","workshop click did not reach the actual voyage state");
- await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.voyage.crew.gunner.at==="workshop",key,{timeout:15000});
+ await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k))?.voyage.crew["weapons-1"].at==="workshop",key,{timeout:15000});
  await deck.locator('[data-voyage-room="workshop"][data-staffed="true"]').waitFor({timeout:15000});
  const staffed=await snapshot();
  assert.ok(staffed.ticks>ordered.ticks,"voyage clock did not advance");

@@ -43,13 +43,17 @@
     return true;
   }
 
-  function damage() {
+  function selectedShip() {
+    return root.BCMiniSimAPI?.getVoyageShip?.() ?? {id:"calico-evac",name:"Calico Evac"};
+  }
+  function postLabel(post,english) { return root.BCMiniSimAPI?.getCrewPostLabel?.(post,english); }
+  function damage(shipId = "calico-evac") {
     const D = root.BCMShipDamage;
-    return D?.shipInfo?.().id === "calico-evac" ? D : null;
+    return D?.shipInfo?.().id === shipId ? D : null;
   }
   function damageIdle() {
     const rt = runtime();
     return !!rt?.running && rt.damageClockActive === false;
   }
-  root.BCMCalicoVoyageHost = Object.freeze({ sector, openWarp, takeHelm, damage, damageIdle });
+  root.BCMCalicoVoyageHost = Object.freeze({ sector, openWarp, takeHelm, damage, damageIdle, selectedShip, postLabel });
 })(typeof window !== "undefined" ? window : globalThis);
