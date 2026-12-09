@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 
 const { chromium } = createRequire(new URL("../tools/minisim-qa/package.json", import.meta.url))("playwright");
 const address = new URL(process.argv[process.argv.indexOf("--url") + 1]);
 assert.equal(address.hostname, "127.0.0.1");
+// Seats follow Star Atlas crewSlots (catalog.json crewPosts, #266); the menu shows the first twelve as pickers.
+const catalog = JSON.parse(readFileSync(new URL("../mini-sim/assets/mesh/ships/catalog.json", import.meta.url), "utf8"));
+const postsOf = (id) => catalog.families.find((ship) => ship.id === id).crewPosts;
+const SEAT_CARDS = 12;
 const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
 
-async function checkShip(ship, profile, category, stations) {
+async function checkShip(ship, category, stations) {
+  const profile = postsOf(ship);
+  const shown = profile.slice(0, SEAT_CARDS);
   const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -20,10 +27,10 @@ async function checkShip(ship, profile, category, stations) {
     const seats = page.locator("[data-crew-slot]");
     await picker.waitFor();
     await picker.selectOption(ship);
-    assert.deepEqual(await seats.evaluateAll((nodes) => nodes.map((node) => node.dataset.crewPost)), profile);
+    assert.deepEqual(await seats.evaluateAll((nodes) => nodes.map((node) => node.dataset.crewPost)), shown);
     assert.ok((await page.locator("[data-flight-crew-briefing]").innerText()).includes(category));
     const crewIds = await seats.evaluateAll((nodes) => nodes.map((node) => node.value));
-    assert.equal(new Set(crewIds).size, profile.length);
+    assert.equal(new Set(crewIds).size, shown.length);
     assert.ok(crewIds.every(Boolean), "The local test roster should fill every seat.");
 
     if (ship === "calico-evac") {
@@ -47,10 +54,13 @@ async function checkShip(ship, profile, category, stations) {
         crew: crew.players.map(({ id, shipSeat, shipDuty }) => [id, shipSeat, shipDuty])
       };
     });
-    assert.deepEqual(manifest, {
+    assert.deepEqual({ ...manifest, crew: manifest.crew.slice(0, shown.length) }, {
       capacity: profile.length, category, ship,
       crew: crewIds.map((id, seat) => [id, seat, profile[seat]])
     });
+    // Seats past the twelve pickers are filled from the roster; each keeps its Star Atlas duty.
+    assert.ok(manifest.crew.length <= profile.length, "more crew than seats");
+    manifest.crew.forEach(([, seat, duty]) => assert.equal(duty, profile[seat], "duty of seat " + seat));
 
     if (stations) {
       await page.keyboard.press("u");
@@ -66,10 +76,11 @@ async function checkShip(ship, profile, category, stations) {
 }
 
 try {
-  await checkShip("pearce-x4", ["pilot"], "Fighter", ["helm"]);
-  await checkShip("pearce-x6", ["pilot", "weapons"], "Fighter", ["helm", "gun"]);
-  await checkShip("calico-evac", ["pilot", "engineer", "rescue"], "Transport / rescue");
-  await checkShip("armstrong", ["pilot", "engineer", "mining", "mining", "cargo"], "Mining");
+  assert.deepEqual(postsOf("calico-evac"), ["pilot", "navigator", "medical", "medical", "rig", "weapons", "weapons"]);
+  await checkShip("pearce-x4", "Fighter", ["helm"]);
+  await checkShip("pearce-x6", "Fighter", ["helm", "radar"]);
+  await checkShip("calico-evac", "Transport / rescue");
+  await checkShip("armstrong", "Mining");
 } finally {
   await browser.close();
 }
