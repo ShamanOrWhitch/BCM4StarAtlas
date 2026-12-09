@@ -98,3 +98,44 @@ test("loot taken low over the ground goes home in the hold and builds the castle
   assert.equal(game.state.castle, CASTLE_TIERS.length, "the castle does not grow from the delivered materials");
   assert.equal(TOWERS.length, 6);
 });
+
+
+// PLANET-CORE-1: a normal newly arrived Orbis game can enter orbit from its briefing.
+test("PLANET-CORE-1: select visible safe ground, cancel, then land at committed coordinates", () => {
+  const game=createOrbis(7);
+  assert.equal(game.state.phase,"briefing");
+  game.openOrbit?.();
+  assert.equal(game.state.orbit?.stage,"select","arrival lacks orbital selection state");
+  assert.equal(game.state.ship,null,"selection must not spawn a ship");
+  assert.equal(game.selectOrbitPoint({x:0,y:0,z:-1}),false,"far hemisphere selectable");
+  assert.equal(game.selectOrbitPoint({x:0,y:0,z:1}),true);
+  const candidate=game.state.orbit.candidate;
+  assert.ok(candidate.safe);
+  assert.equal(game.state.landing,null);
+  assert.equal(game.cancelOrbit(),true);
+  assert.equal(game.state.phase,"briefing");
+  assert.equal(game.state.landing,null);
+  assert.equal(game.state.ship,null);
+  game.openOrbit();
+  assert.equal(game.selectOrbitPoint({x:0,y:0,z:1}),true);
+  const before=JSON.stringify(game.state.towers);
+  assert.equal(game.confirmOrbit("lancer"),true);
+  assert.equal(game.state.orbit.stage,"descent");
+  const target=game.state.landing;
+  assert.ok(target&&target.safe);
+  const start=game.state.ship.position;
+  const expected=game.state.ground(target.n,3.2);
+  assert.ok(len(sub(start,expected))>30,"instant teleport instead of descent");
+  for(let i=0;i<10;i++)game.step(.1,{thrust:1,fire:true});
+  assert.equal(game.state.orbit.stage,"descent");
+  assert.ok(len(sub(game.state.ship.position,expected))<len(sub(start,expected)));
+  for(let i=0;i<10;i++)game.step(.1,{});
+  assert.equal(game.state.orbit,null);
+  assert.equal(game.state.phase,"fly");
+  assert.equal(game.state.fleetId,"lancer");
+  assert.ok(len(sub(game.state.ship.position,expected))<.001,"landing missed selected point");
+  assert.deepEqual(game.state.bolts,[]);
+  assert.equal(JSON.stringify(game.state.towers),before,"descent ran surface combat");
+  game.step(.05,{});
+  assert.ok(len(sub(game.state.ship.position,expected))<.01,"ship settles at different point");
+});
