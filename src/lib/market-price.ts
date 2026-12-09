@@ -95,9 +95,15 @@ export function priceLabel(
   return { text: "—", book: null, usd: null };
 }
 
+/**
+ * Owner 09.12.2026: "цена 0,00 USDC потому что они слишком дешёвые, у ресурсов важно нули после запятой, у кораблей как
+ * сейчас норм". A dollar and up keeps cents (ships: $1,850.00). Below a dollar the price keeps three significant digits,
+ * so a resource at a fraction of a cent reads $0.000000978, not $0.00. Checked in src/lib/market-price.test.ts.
+ */
 export function fmtUsd(n: number | null): string {
   if (n == null || !(n > 0)) return "—";
-  return `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const digits = n >= 1 ? 2 : Math.min(12, Math.max(2, Math.ceil(-Math.log10(n)) + 2));
+  return `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: digits })}`;
 }
 
 export function marketHref(mint: string, book: "USDC" | "ATLAS" | null): string {

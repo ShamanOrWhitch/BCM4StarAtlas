@@ -1,0 +1,97 @@
+// Owner 09.12.2026 (live): "нужна кнопка взлёта с Orbis в космос иначе мы там застряваем" and "отмена взлома в
+// supaflex". Orbis has no Tower door (the island's way back), so a pilot who landed there had no way out.
+//
+// 1. The real loader.js in a vm with a small fake page: the Tower hands the planet over (bcm:tower:planet-ready),
+//    then the planet asks for space (bcm:planet:space-return, which the Orbis takeoff button sends). The loader must
+//    take the same road as the Tower's upper exit: save the ship for the return and reload into Space Labyrinth.
+// 2. The Orbis screen wires the takeoff button and the SupaFlex cancel button (source check: the buttons and what they
+//    call; the click itself is not driven here).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+
+function fakePage() {
+  const listeners = new Map();
+  const target = (name) => {
+    const own = new Map();
+    return {
+      name,
+      hidden: false,
+      style: {},
+      dataset: {},
+      textContent: "",
+      classList: { add() {}, remove() {}, toggle() {} },
+      addEventListener(type, fn) { (own.get(type) || own.set(type, []).get(type)).push(fn); },
+      dispatchEvent(event) { for (const fn of own.get(event.type) || []) fn(event); return true; },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+    };
+  };
+  const mount = target("mount");
+  const status = target("status");
+  const host = target("host");
+  host.hidden = true;
+  host.querySelector = (sel) => (sel === ".bcm-first-planet-root" ? mount : sel === ".bcm-first-planet-load-status" ? status : null);
+  const root = target("tower");
+  root.parentElement = { querySelector: (sel) => (sel === ".bcm-first-planet-host" ? host : null) };
+  const log = { saved: 0, reloads: 0, mounted: [] };
+  const window = {
+    BCMFirstPlanetConfig: {},
+    BCMFirstPlanet: {
+      mount: async (_el, context) => { log.mounted.push(context.planet); },
+      unmount() {},
+      setLive() {},
+    },
+    BCMMiniSimSession: { currentLocation: "tower" },
+    BCMPrepareMiniSimReturn: () => { log.saved += 1; return true; },
+    location: { reload: () => { log.reloads += 1; } },
+    addEventListener(type, fn) { (listeners.get(type) || listeners.set(type, []).get(type)).push(fn); },
+    dispatchEvent(event) { for (const fn of listeners.get(event.type) || []) fn(event); return true; },
+  };
+  const document = {
+    readyState: "complete",
+    querySelectorAll: (sel) => (sel === ".bcm-tower" ? [root] : []),
+    querySelector: () => null,
+    addEventListener() {},
+  };
+  class CustomEvent { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } }
+  return { window, document, CustomEvent, root, host, log };
+}
+
+test("Orbis takes off into space: the planet's space-return takes the Tower's upper-exit road", async () => {
+  const page = fakePage();
+  vm.runInNewContext(read("mini-sim/assets/loader.js"), {
+    window: page.window, document: page.document, CustomEvent: page.CustomEvent, console, Promise, setTimeout,
+  });
+  page.root.dispatchEvent(new page.CustomEvent("bcm:tower:planet-ready", { detail: { planet: "orbis" } }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(page.log.mounted, ["orbis"], "the planet was not mounted");
+  assert.equal(page.host.hidden, false, "the planet is not on screen");
+
+  page.window.dispatchEvent(new page.CustomEvent("bcm:planet:space-return", { detail: { planet: "orbis" } }));
+  assert.equal(page.log.saved, 1, "the ship was not saved for the return to space");
+  assert.equal(page.log.reloads, 1, "the page did not go back to Space Labyrinth");
+  assert.equal(page.window.BCMMiniSimSession.currentLocation, "space-labyrinth");
+});
+
+test("no planet on screen: a stray space-return does nothing", () => {
+  const page = fakePage();
+  vm.runInNewContext(read("mini-sim/assets/loader.js"), {
+    window: page.window, document: page.document, CustomEvent: page.CustomEvent, console, Promise, setTimeout,
+  });
+  page.window.dispatchEvent(new page.CustomEvent("bcm:planet:space-return", {}));
+  assert.equal(page.log.reloads, 0, "a space-return with no planet open reloaded the page");
+});
+
+test("the Orbis screen has a takeoff button and a SupaFlex cancel button", () => {
+  const sphere = read("mini-sim/first-planet/src/components/sphere-world.tsx");
+  const embed = read("mini-sim/first-planet/src/first-planet-embed.tsx");
+  assert.match(sphere, /data-orbis-takeoff[^>]*onClick=\{\(\) => onTakeoff\?\.\(\)\}/, "no takeoff button calling onTakeoff");
+  assert.match(sphere, /data-supaflex-leave[^>]*onClick=\{\(\) => gameRef\.current\?\.leaveHack\(\)\}/, "no SupaFlex cancel button calling leaveHack");
+  assert.match(embed, /<SphereWorld[^>]*onTakeoff=\{takeOff\}/, "the embed does not hand Orbis a takeoff");
+  assert.match(embed, /bcm:planet:space-return/, "the embed takeoff does not ask the loader for space");
+});

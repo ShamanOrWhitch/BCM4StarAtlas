@@ -199,7 +199,14 @@ function FirstPlanetApp({
     return <BattleWorld live={live} onReady={onReady} onLoadError={onLoadError} />;
   }
   if (context.planet === "orbis") {
-    return <SphereWorld live={live} onReady={onReady} onLoadError={onLoadError} onStartAudio={startPlanetMusic} onHackAudio={hackMusic} />;
+    // Owner 09.12.2026: "нужна кнопка взлёта с Orbis в космос иначе мы там застряваем". Orbis has no Tower door; the
+    // loader (mini-sim/assets/loader.js) takes the Tower's upper-exit road back to Space Labyrinth.
+    const takeOff = () => {
+      planetMusicRef.current?.pause();
+      hackMusicRef.current?.pause();
+      window.dispatchEvent(new CustomEvent("bcm:planet:space-return", { detail: { planet: "orbis" } }));
+    };
+    return <SphereWorld live={live} onReady={onReady} onLoadError={onLoadError} onStartAudio={startPlanetMusic} onHackAudio={hackMusic} onTakeoff={takeOff} />;
   }
 
   return mode === "race"

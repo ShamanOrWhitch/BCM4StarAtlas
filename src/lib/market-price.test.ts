@@ -83,7 +83,10 @@ test("a stored ATLAS conversion still shows in dollars when the client has no ra
   const stored = usdcSegment(aerogel, null);
   assert.equal(stored.usd, aerogel.usdcAsk);
   assert.equal(stored.book, "ATLAS");
-  assert.equal(fmtUsd(fresh.usd), "$0.00");
+  // Owner 09.12.2026: "цена 0,00 USDC потому что они слишком дешёвые, у ресурсов важно нули после запятой".
+  assert.equal(fmtUsd(fresh.usd), "$0.000000978");
+  assert.equal(fmtUsd(0.0123), "$0.0123");
+  assert.equal(fmtUsd(0.37), "$0.37");
   assert.equal(fmtUsd(1.2), "$1.20");
 });
 

@@ -167,6 +167,14 @@
       // Rebuild it from the compact saved session snapshot instead of keeping two renderers alive.
       window.location.reload();
     });
+
+    // Owner 09.12.2026: "нужна кнопка взлёта с Orbis в космос иначе мы там застряваем". Orbis has no Tower door, so
+    // its takeoff button sends bcm:planet:space-return and the planet leaves by the Tower's own upper-exit road above.
+    // Checked in scripts/orbis-takeoff.test.mjs.
+    window.addEventListener("bcm:planet:space-return", () => {
+      if (!mounted || host.hidden) return;
+      root.dispatchEvent(new CustomEvent("bcm:tower:space-return", { detail: { from: "planet" } }));
+    });
   }
 
   function boot() {

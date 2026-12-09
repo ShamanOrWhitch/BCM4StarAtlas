@@ -46,8 +46,11 @@ export function SphereWorld({
   onLoadError,
   onStartAudio,
   onHackAudio,
+  onTakeoff,
 }: {
   live?: boolean;
+  /** Owner 09.12.2026: "нужна кнопка взлёта с Orbis в космос иначе мы там застряваем". Leaves the planet for space. */
+  onTakeoff?: () => void;
   onReady?: () => void;
   onLoadError?: (error: unknown) => void;
   onStartAudio?: () => void;
@@ -231,6 +234,8 @@ export function SphereWorld({
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" data-supaflex-restart-room className="rounded-lg bg-sky-700/80 px-3 py-2 text-xs font-semibold hover:bg-sky-600" onClick={() => gameRef.current?.hackRestart()}>Комната заново (R · Y)</button>
             <button type="button" data-supaflex-reset-board className="rounded-lg bg-amber-700/80 px-3 py-2 text-xs font-semibold hover:bg-amber-600" onClick={() => gameRef.current?.hackResetBoard()}>Уровень с начала (Backspace · Back)</button>
+            {/* Owner 09.12.2026: "отмена взлома в supaflex" — the hack could only be left with Esc / Start. */}
+            <button type="button" data-supaflex-leave className="rounded-lg bg-slate-600/80 px-3 py-2 text-xs font-semibold hover:bg-slate-500" onClick={() => gameRef.current?.leaveHack()}>Отменить взлом (Esc · Start)</button>
           </div>
           <div className="mt-2 text-xs text-slate-300">
             Стрелки / WASD — ход: колобок ест плату и толкает камни вбок. Падающий камень давит. Дырка — на другую сторону.
@@ -248,6 +253,12 @@ export function SphereWorld({
               {hud.stolen ? ` · пираты увезли ${hud.stolen}` : ""}
             </div>
             <div className="text-xs text-slate-400">Выстрел мимо добычи помечает её — грузовик с базы заберёт</div>
+            {onTakeoff ? (
+              <button type="button" data-orbis-takeoff onClick={() => onTakeoff?.()}
+                className="mt-2 rounded-lg bg-sky-700/80 px-3 py-2 text-xs font-semibold hover:bg-sky-600">
+                Взлёт в космос
+              </button>
+            ) : null}
             <div>Пиратских башен: {hud.towers}{hud.own ? ` · наших ${hud.own}` : ""} · крепость {hud.fortressOpen ? "пала" : hud.shield ? "под щитом" : "без щита"}</div>
           </div>
           <div className={`${panel} absolute right-4 top-4 text-sm`}>

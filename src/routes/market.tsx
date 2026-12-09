@@ -107,6 +107,9 @@ export function MarketPage() {
   const [bookMint, setBookMint] = useState("");
   const [quote, setQuote] = useState<QuoteId>("USDC");
   const [period, setPeriod] = useState<PeriodId>("1d");
+  // Owner 09.12.2026: "у кораблей … не все отображаются, может общую базу со вкладками если не умещается. Нужно все
+  // ресурсы". One bubble field, two tabs, every resource and every ship (no top-42 cut, no hiding unpriced rows).
+  const [bubbleTab, setBubbleTab] = useState<"resources" | "ships">("resources");
   const [charts, setCharts] = useState<{
     atlas: Candle[];
     polis: Candle[];
@@ -289,17 +292,28 @@ export function MarketPage() {
           <CandleChart title="SOL за 1 POLIS" spanLabel={periodOf(period).label} candles={charts?.solPolis ?? []} />
           <CandleChart title="ATLAS за 1 SOL" spanLabel={periodOf(period).label} candles={charts?.atlasSol ?? []} />
           <CandleChart title="ATLAS за 1 POLIS" spanLabel={periodOf(period).label} candles={charts?.polisAtlas ?? []} />
+          <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Ресурсы и корабли">
+            {([
+              ["resources", "Ресурсы", viewRows.length],
+              ["ships", "Корабли", viewShips.length],
+            ] as const).map(([id, label, count]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={bubbleTab === id}
+                data-desk-bubble-tab={id}
+                onClick={() => setBubbleTab(id)}
+                className={`h-11 rounded-full border px-4 font-display text-sm ${bubbleTab === id ? "border-brass bg-surface-2 text-fg" : "border-line text-muted"}`}
+              >
+                {label} · {count}
+              </button>
+            ))}
+          </div>
           <BubbleField
-            title="Ресурсы"
-            rows={viewRows}
-            anchor={anchor}
-            floors={floors}
-            versus="tape"
-          />
-          <BubbleField
-            title="Корабли"
+            title={bubbleTab === "ships" ? "Корабли" : "Ресурсы"}
             limit={0}
-            rows={viewShips}
+            rows={bubbleTab === "ships" ? viewShips : viewRows}
             anchor={anchor}
             floors={floors}
             versus="tape"
@@ -488,7 +502,7 @@ function BubbleField({
   anchor,
   floors = {},
   versus = "tape",
-  limit = 42,
+  limit = 0,
 }: {
   title: string;
   /** How many bubbles at most; 0 shows them all (every ship, owner 03.12.2026: "хотелось бы видеть все корабли"). */
@@ -499,7 +513,6 @@ function BubbleField({
   versus?: "tape" | "floor";
 }) {
   const shown = rows
-    .filter((row) => (row.ask ?? 0) > 0 || Boolean(row.image))
     .slice()
     .sort((a, b) => (b.ask ?? 0) - (a.ask ?? 0))
     .slice(0, limit > 0 ? limit : undefined);
