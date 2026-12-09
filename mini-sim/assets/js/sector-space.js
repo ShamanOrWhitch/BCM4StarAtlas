@@ -490,6 +490,26 @@
       else { var a2 = rand() * 6.28, d2 = Math.pow(rand(), 0.7) * 80; x = 128 + Math.cos(a2) * d2; y = 128 + Math.sin(a2) * d2 * 0.8; rad = 24 + rand() * 44; }
       blob(x, y, rad, rand() < 0.25 ? hot : base, c.shape === "wisp" ? 0.5 : 0.75);
     }
+    // BUG-072: fade the canvas once, without moving or recolouring the seeded blobs.
+    // Pixel/scene evidence: scripts/sector-space-probe.mjs. Two transparent border
+    // pixels also keep the additive texture clean under bilinear filtering.
+    g.save();
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = "destination-in";
+    var fade = function (x, y) {
+      var edge = g.createLinearGradient(0, 0, x, y);
+      edge.addColorStop(0, "rgba(0,0,0,0)");
+      edge.addColorStop(2 / 256, "rgba(0,0,0,0)");
+      edge.addColorStop(32 / 256, "rgba(0,0,0,1)");
+      edge.addColorStop(224 / 256, "rgba(0,0,0,1)");
+      edge.addColorStop(254 / 256, "rgba(0,0,0,0)");
+      edge.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = edge;
+      g.fillRect(0, 0, 256, 256);
+    };
+    fade(256, 0); fade(0, 256);
+    g.restore();
+    // End BUG-072 canvas fade.
     var tex = new THREE.CanvasTexture(cv);
     if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
     return tex;

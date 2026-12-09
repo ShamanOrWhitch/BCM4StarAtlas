@@ -4,7 +4,8 @@
 // (the test asteroid), and in a sector with pirates (they come, shoot, and the pilot's straight shot hits them).
 //   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/sector-space-probe.mjs node scripts/minisim-standalone-qa.mjs
 import { createRequire } from "node:module";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import assert from "node:assert/strict";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,6 +17,10 @@ await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], status: "FAIL" };
+// Read the exact renderer source served by the standalone fixture. No runtime test hooks.
+const sectorSource = await readFile(resolve(root, "mini-sim/assets/js/sector-space.js"), "utf8");
+const section = (a,b) => sectorSource.slice(sectorSource.indexOf(a), sectorSource.indexOf(b,sectorSource.indexOf(a)+1));
+const cloudSource = section("  function seeded(", "  /** Where everything") + section("  function cloudTexture(", "  function loadGlb(");
 page.on("pageerror", (e) => report.errors.push(e.message));
 const state = () => page.evaluate(() => ({
   space: window.BCMSectorSpace.current(),
@@ -27,12 +32,120 @@ const arrive = async (x, y) => {
   await page.evaluate((s) => window.BCMDeepSpaceWarpForceArrival({ x: s.x, y: s.y, name: "probe " + s.x + "," + s.y }), { x, y });
   await page.waitForTimeout(5000);
 };
+
+// BUG-072: inspect the actual CanvasTexture of every sector-cloud-* sprite generated
+// by buildClouds, including repeatable seed coverage and real far-sector layouts.
+// Remove ONLY the new fade in the comparison copy, to render exactly the same old
+// seeded blobs and sprite parameters. No production scene or plan mutation.
+async function cloudEdges() {
+  const result = await page.evaluate((source) => {
+    const T = window.THREE, S = window.BCMSectorSpace, K = window.BCMSectorKinds;
+    const compile = code => new Function("root",code+"\nreturn buildClouds;")(window);
+    const make = compile(source);
+    const beforeSource = source.replace(/    \/\/ BUG-072: fade the canvas once,[\s\S]*?    \/\/ End BUG-072 canvas fade\.\n/,"");
+    const oldMake = compile(beforeSource);
+    const shapes = ["puff","veil","filament","knot","wisp"];
+    const seeds = [1,7,42,26036];
+    const matrix = shapes.flatMap(shape=>seeds.map(seed=>({
+      shape,seed,color:"#c04ad8",accent:"#f0b8ff",size:520,opacity:.65,spin:.25,dir:[0,0,-1]
+    })));
+    const plans = [], seen = Object.fromEntries(shapes.map(shape=>[shape,new Set()]));
+    const core = window.BCMSageMapCore;
+    // Select actual far nebula sectors, enough distinct cloud seeds per shape.
+    for(let x=-45;x<=45 && shapes.some(s=>seen[s].size<3);x++)for(let y=-45;y<=45 && shapes.some(s=>seen[s].size<3);y++){
+      if(Math.hypot(x,y)<30 || core&&(core.cssAt(x,y)||core.landmarkAt(x,y)||(core.loreAt&&core.loreAt(x,y))))continue;
+      const info=K.at(x,y);
+      if(info.kind!=="nebula" || info.maze)continue;
+      const clouds=S.layout(info).clouds;
+      if(!clouds.some(c=>seen[c.shape]&&seen[c.shape].size<3&&!seen[c.shape].has(c.seed)))continue;
+      plans.push({x,y,seed:info.seed,clouds});
+      for(const c of clouds)seen[c.shape]?.add(c.seed);
+    }
+    const build = (fn, clouds) => {const mine={group:new T.Group(),plan:{clouds}};fn(T,mine);return mine;};
+    const pixels = sprite => {
+      const cv=sprite.material.map.image,w=cv.width,h=cv.height;
+      const data=cv.getContext("2d").getImageData(0,0,w,h).data;
+      let edgeAlpha=0,edgePixels=0,insideAlpha=0,insidePixels=0;
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const a=data[(y*w+x)*4+3];
+        if(x<2||y<2||x>=w-2||y>=h-2){edgeAlpha=Math.max(edgeAlpha,a);if(a)edgePixels++;}
+        else {insideAlpha=Math.max(insideAlpha,a);if(a)insidePixels++;}
+      }
+      return {name:sprite.name,w,h,edgeAlpha,edgePixels,insideAlpha,insidePixels};
+    };
+    const dispose = mine => mine.sky.children.forEach(s=>{s.material.map.dispose();s.material.dispose();});
+    const checkPlan = (clouds, tag) => {
+      const mine=build(make,clouds), before=build(oldMake,clouds);
+      const rows=mine.sky.children.map((s,i)=>{
+        const b=before.sky.children[i], next=pixels(s), prev=pixels(b);
+        const a=s.material.map.image.getContext("2d").getImageData(32,32,192,192).data;
+        const z=b.material.map.image.getContext("2d").getImageData(32,32,192,192).data;
+        let coreDiff=0;for(let k=0;k<a.length;k+=4)if(a[k+3]!==z[k+3])coreDiff++;
+        return {tag,shape:clouds[i].shape,seed:clouds[i].seed,before:prev,after:next,coreAlphaDiff:coreDiff,
+          sameSprite:s.name===b.name && s.scale.equals(b.scale) && s.position.equals(b.position) &&
+            s.material.opacity===b.material.opacity && s.material.rotation===b.material.rotation &&
+            s.material.blending===T.AdditiveBlending};
+      });
+      dispose(mine);dispose(before);return rows;
+    };
+    const rows=checkPlan(matrix,"fixed-shape-matrix");
+    const real=plans.flatMap(plan=>checkPlan(plan.clouds,plan.x+","+plan.y));
+    // Screenshot pair: a real planned nebula cloud, same camera, geometry, colour,
+    // rotation and additive blending. A sky-only render isolates the reported seam.
+    const worst=real.reduce((a,b)=>!a||b.before.edgeAlpha>a.before.edgeAlpha?b:a,null);
+    if(!worst)throw Error("no far nebula plans selected");
+    const plan=plans.find(p=>p.x+","+p.y===worst.tag);
+    const c=plan.clouds.find(c=>c.seed===worst.seed&&c.shape===worst.shape);
+    const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+    renderer.setSize(960,720,false);
+    const rt=window.BCMiniSimAPI.getRuntime();
+    if(rt.renderer.outputEncoding!==undefined)renderer.outputEncoding=rt.renderer.outputEncoding;
+    const camera=new T.PerspectiveCamera(75,960/720,.1,2500);
+    camera.lookAt(new T.Vector3(...c.dir));
+    const shot=fn=>{
+      const mine=build(fn,[c]), scene=new T.Scene();
+      scene.background=new T.Color(0x080610);scene.add(mine.group);
+      renderer.render(scene,camera);
+      const png=renderer.domElement.toDataURL("image/png").split(",")[1];
+      dispose(mine);return png;
+    };
+    try{
+      return {rows,real,coverage:Object.fromEntries(shapes.map(s=>[s,seen[s].size])),
+        sectors:plans.map(p=>({x:p.x,y:p.y,seed:p.seed,clouds:p.clouds.length})),
+        frame:{sector:worst.tag,shape:c.shape,seed:c.seed,before:shot(oldMake),after:shot(make)}};
+    }finally{renderer.dispose();renderer.forceContextLoss();}
+  },cloudSource);
+  const {before,after,...frame}=result.frame;
+  await writeFile(resolve(out,"03-nebula-before.png"),Buffer.from(before,"base64"));
+  await writeFile(resolve(out,"04-nebula-after.png"),Buffer.from(after,"base64"));
+  report.cloudEdges={rows:result.rows,real:result.real,coverage:result.coverage,sectors:result.sectors,frame};
+  await writeFile(resolve(out,"report.json"),JSON.stringify(report,null,2));
+  assert.equal(result.rows.length,20,"five forms × four seeds");
+  for(const [shape,count] of Object.entries(result.coverage))assert.ok(count>=3,shape+" needs three actual cloud seeds");
+  // This is a genuine RED comparison: the old shape/seed fails the exact same
+  // perimeter assertion; the post-fix sprite must pass it, not merely look nicer.
+  const borderIsClear = (p,label) => assert.equal(p.edgeAlpha,0,label+": alpha on 2px perimeter = "+p.edgeAlpha+" (expected 0), nonzero pixels = "+p.edgePixels);
+  const red=result.rows.find(r=>r.shape==="veil"&&r.seed===1);
+  assert.throws(()=>borderIsClear(red.before,"RED sector-cloud-veil seed 1"),/alpha on 2px perimeter/,"baseline must reproduce the bug");
+  console.log("[BUG-072] RED sector-cloud-veil seed 1: max perimeter alpha",red.before.edgeAlpha,"expected 0; pixels",red.before.edgePixels);
+  for(const r of [...result.rows,...result.real]){
+    const label=r.after.name+" seed "+r.seed+" ("+r.tag+")";
+    borderIsClear(r.after,label);
+    assert.equal(r.after.w,256);assert.equal(r.after.h,256);
+    assert.ok(r.after.insideAlpha>0&&r.after.insidePixels>0,label+" interior erased");
+    assert.equal(r.coreAlphaDiff,0,label+" central 192x192 alpha changed");
+    assert.ok(r.sameSprite,label+" sprite plan changed");
+  }
+  console.log("[BUG-072] GREEN",result.rows.length+result.real.length,"textures, every 2px perimeter alpha=0, interior nonzero, central alpha unchanged; coverage",result.coverage);
+}
+
 try {
   await page.goto(url + (url.includes("?") ? "&" : "?") + "bcm_qa_warp_nodamage=1", { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.locator(".bcm-mini-sim-start").first().click({ timeout: 20000 });
   await page.locator("[data-crew-start]").first().click({ timeout: 20000 });
   await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && !!window.BCMDeepSpaceWarpForceArrival && !!window.BCMSectorSpace, null, { timeout: 40000 });
   await page.waitForTimeout(2000);
+  await cloudEdges();
   // A far sector without pirates, and one with them.
   const picks = await page.evaluate(() => {
     const K = window.BCMSectorKinds, S = window.BCMSectorSpace, core = window.BCMSageMapCore;
@@ -52,6 +165,22 @@ try {
   // The rocks are GLBs: on a slow runner they are still loading after five seconds (CI 8e136246: placed 0).
   await page.waitForFunction(() => (window.BCMSectorSpace.current()?.placed || 0) > 0, null, { timeout: 90000 }).catch(() => {});
   report.far = await state();
+  // Also check the actual mounted flight scene, not only the isolated QA builds.
+  report.liveClouds = await page.evaluate(() => {
+    const rows=[];
+    window.BCMiniSimAPI.getRuntime().scene.traverse(n=>{
+      if(!/^sector-cloud-(puff|veil|filament|knot|wisp)$/.test(n.name))return;
+      const cv=n.material.map.image,w=cv.width,h=cv.height,a=cv.getContext('2d').getImageData(0,0,w,h).data;
+      let edge=0,inside=0;
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const v=a[(y*w+x)*4+3];
+        if(x<2||y<2||x>=w-2||y>=h-2)edge=Math.max(edge,v);else inside=Math.max(inside,v);
+      }
+      rows.push({name:n.name,edge,inside});
+    });return rows;
+  });
+  assert.ok(report.liveClouds.length>0,'mounted sector has no clouds');
+  for(const c of report.liveClouds){assert.equal(c.edge,0,c.name+' live perimeter');assert.ok(c.inside>0,c.name+' live interior');}
   await page.screenshot({ path: resolve(out, "01-far-" + picks.calm.kind + ".png") });
   await arrive(-38, 28);
   report.near = await state();
