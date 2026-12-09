@@ -69,13 +69,14 @@ type Kart = {
 /** A piece torn off a ship: it flies, tumbles, falls and stays on the road. */
 type Piece = { mesh: THREE.Mesh; vel: THREE.Vector3; spin: THREE.Vector3; resting: boolean };
 
-export type FleetStatus = { ready: boolean; models: number; fallback: number; visibleShips: number; visibleFallback: number; loaded: number; total: number };
+export type FleetStatus = { ready: boolean; failed: boolean; models: number; fallback: number; visibleShips: number; visibleFallback: number; loaded: number; total: number };
 
 export type World = {
   fleetStatus: () => FleetStatus;
   update: (race: Race, phase: Phase, view: number, dt: number, elapsed: number) => void;
   resize: () => void;
-  dispose: () => void;
+  dispose: (failed?: boolean) => void;
+  memoryStatus: () => { baseline: { geometries: number; textures: number }; current: { geometries: number; textures: number }; disposed: boolean };
 };
 
 function ribbon(
@@ -179,7 +180,49 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   canvas.style.height = "100%";
   canvas.style.display = "block";
 
+  const baseline = { ...renderer.info.memory };
   const scene = new THREE.Scene();
+  let disposed = false, failed = false;
+  // Retired track/map groups can share resources with live objects. Retain their
+  // resource identities until teardown, then dispose each owned resource once.
+  function resources() {
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    const textures = new Set<THREE.Texture>();
+    const instances = new Set<THREE.InstancedMesh>();
+    const material = (m: THREE.Material) => {
+      materials.add(m);
+      for (const value of Object.values(m)) if (value instanceof THREE.Texture) textures.add(value);
+    };
+    const collect = (root: THREE.Object3D) => root.traverse(object => {
+      const mesh = object as THREE.Mesh;
+      if (mesh.geometry) geometries.add(mesh.geometry);
+      if (mesh.material) for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) material(m);
+      if (object instanceof THREE.InstancedMesh) instances.add(object);
+    });
+    const release = () => {
+      for (const instance of instances) instance.dispose();
+      for (const geometry of geometries) geometry.dispose();
+      for (const m of materials) m.dispose();
+      for (const texture of textures) texture.dispose();
+      instances.clear(); geometries.clear(); materials.clear(); textures.clear();
+    };
+    return { geometries, materials, textures, material, collect, release };
+  }
+  const owned = resources();
+  const retire = (object: THREE.Object3D) => { owned.collect(object); object.removeFromParent(); };
+  const disposeRaw = (root: THREE.Object3D) => { const raw = resources(); raw.collect(root); raw.release(); };
+  let bakedMaterial: THREE.Material | null = null;
+  function bakeOwned(root: THREE.Object3D, target: number, axis: "y" | "xz") {
+    try {
+      const mesh = bake(root, target, axis);
+      // bake.ts owns a module-wide shared material. Do not dispose it from this world.
+      bakedMaterial ??= mesh.material.clone();
+      mesh.material = bakedMaterial as typeof mesh.material;
+      owned.collect(mesh);
+      return mesh;
+    } finally { disposeRaw(root); }
+  }
   scene.background = new THREE.Color(0xff7a3c);
   scene.fog = new THREE.Fog(0xe56a3a, 70, 280);
 
@@ -473,6 +516,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const trackPieceUrl = propUrl("coast_straight.glb");
   if (trackPieceUrl) {
     void new GLTFLoader().loadAsync(trackPieceUrl).then((gltf) => {
+      try {
+      if (disposed) return;
       let piece: THREE.Mesh | null = null;
       gltf.scene.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
@@ -500,12 +545,13 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       };
       trackSkin = { ...read, surface: linear(read.surface), kerb: linear(read.kerb), line: read.line ? linear(read.line) : null };
       trackRef.current = null; // rebuild the road in the new look
+      } finally { disposeRaw(gltf.scene); }
     }).catch((err) => console.warn("BCM track piece skipped", trackPieceUrl, err));
   }
 
   const karts: Kart[] = [];
   const vehicleTemplates: Array<{ running: THREE.Object3D; rest: THREE.Object3D | null; wreck: THREE.Object3D | null }> = [];
-  let fleetSettled = false, fleetAssigned = false, disposed = false;
+  let fleetSettled = false, fleetAssigned = false;
   let fleetOrder: number[] = [];
   // No placeholder cars are added to the scene while assets load. A bounded wait
   // also makes total GLB failure an explicit playable fallback, not an infinite gate.
@@ -514,8 +560,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   void (async () => {
     const shape = async (file: string, nose: string, length: number) => {
       const gltf = await vehicleLoader.loadAsync(shipUrl(file));
+      if (disposed || fleetSettled) { disposeRaw(gltf.scene); throw new Error("race fleet closed"); }
       aimNose(gltf.scene, nose);
-      const mesh = bake(gltf.scene, length, "xz");
+      const mesh = bakeOwned(gltf.scene, length, "xz");
       mesh.castShadow = false;
       mesh.receiveShadow = false;
       return mesh;
@@ -531,12 +578,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         // The derby leaves the ship's own wreck on the road (owner 29.11.2026); a missing one is no reason to lose it.
         const wreck = form.wreckFile ? await shape(form.wreckFile, form.nose, form.length).catch(() => null) : null;
         if (!disposed && !fleetSettled) vehicleTemplates.push({ running, rest, wreck });
-        else for (const model of [running, rest, wreck]) model?.traverse(o => {
-          const mesh = o as THREE.Mesh;
-          if (mesh.isMesh) { mesh.geometry.dispose(); for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) mat.dispose(); }
-        });
+        // Baked resources are registered immediately, including partial loads.
       } catch (err) {
-        console.warn("BCM race ship skipped", form.running, err);
+        if (!disposed && !fleetSettled) console.warn("BCM race ship skipped", form.running, err);
       }
     }
     clearTimeout(fleetDeadline);
@@ -717,7 +761,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   function ensureGates(race: Race) {
     if (gatesFor === race.gates) return;
     gatesFor = race.gates;
-    if (gateGroup) scene.remove(gateGroup);
+    if (gateGroup) retire(gateGroup);
     gateGroup = null;
     if (!race.gates.length) return;
     gateGroup = new THREE.Group();
@@ -743,12 +787,12 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     if (trackRef.current === track && road) return;
     trackRef.current = track;
     landAt = track.heightAt || ((_x: number, _z: number) => 0);
-    if (road) scene.remove(road);
-    if (curb) scene.remove(curb);
+    if (road) retire(road);
+    if (curb) retire(curb);
     curb = null;
     // Everything placed along the road lives in one group, so a rebuild (track
     // piece loaded, other planet) replaces it instead of adding a second set.
-    if (decor) scene.remove(decor);
+    if (decor) retire(decor);
     decor = new THREE.Group();
     decor.name = "race-decor-" + scenery.id;
     const here = decor;
@@ -889,7 +933,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     if (barrierUrl) {
       const barrierLoader = new GLTFLoader();
       void barrierLoader.loadAsync(barrierUrl).then((gltf) => {
-        const source = bake(gltf.scene, 1.7, "xz");
+        if (disposed || decor !== here) { disposeRaw(gltf.scene); return; }
+        const source = bakeOwned(gltf.scene, 1.7, "xz");
         const count = Math.max(8, Math.floor(track.length / 28));
         const mesh = new THREE.InstancedMesh(source.geometry, source.material, count);
         const dummy = new THREE.Object3D();
@@ -924,6 +969,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   function showMap(map: PlanetMap | null) {
     if (map === mapShown) return;
     mapShown = map;
+    owned.collect(mapGroup);
     mapGroup.clear();
     for (const o of oldLap) o.visible = !map;
     camera.far = map ? 4200 : 700;
@@ -1022,8 +1068,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     const loader = new GLTFLoader();
     for (const [model, list] of byModel) {
       void loader.loadAsync(libraryUrl(model)).then((gltf) => {
-        if (mapShown !== map) return;
-        const unit = bake(gltf.scene, 2.1, "xz");
+        if (disposed || mapShown !== map) { disposeRaw(gltf.scene); return; }
+        const unit = bakeOwned(gltf.scene, 2.1, "xz");
         const inst = new THREE.InstancedMesh(unit.geometry, unit.material, list.length);
         const dummy = new THREE.Object3D();
         list.forEach((h, k) => {
@@ -1043,6 +1089,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   }
 
   function resize() {
+    if (disposed) return;
     const w = host.clientWidth || 1;
     const h = host.clientHeight || 1;
     camera.aspect = w / Math.max(1, h);
@@ -1059,18 +1106,30 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     resize,
     fleetStatus() {
       const models = karts.filter(k => !!k.running).length;
-      return { ready: fleetAssigned, models, fallback: karts.length - models,
+      return { ready: !disposed && fleetAssigned, failed, models, fallback: karts.length - models,
         visibleShips: karts.filter(k => k.group.visible && !!k.running).length,
         visibleFallback: karts.filter(k => k.group.visible && !k.running).length,
         loaded: vehicleTemplates.length, total: RACE_SHIP_FORMS.length };
     },
-    dispose() {
+    memoryStatus() { return { baseline: { ...baseline }, current: { ...renderer.info.memory }, disposed }; },
+    dispose(runtimeFailed = false) {
+      if (disposed) return;
       disposed = true;
+      failed = runtimeFailed;
       clearTimeout(fleetDeadline);
       observer.disconnect();
+      owned.collect(scene);
+      owned.collect(boxMesh);
+      for (const geometry of [...Object.values(propGeo), hulkStandIn, rampGeo, slickGeo, trapGeo, mobGeo, pitGeo, gatePostGeo]) owned.geometries.add(geometry);
+      for (const m of [...propMats.values(), ...pieceMats, roadMat, hulkMat, rampMat, slickMat, trapMat, mobMat, pitMat, gateMat, gateBeamMat]) owned.material(m);
+      owned.textures.add(checker);
+      owned.release();
+      scene.clear();
+      karts.length = vehicleTemplates.length = arenaObjects.length = pieces.length = 0;
       renderer.dispose();
     },
     update(race, phase, view, dt, elapsed) {
+      if (disposed) return;
       if (!sized) resize();
       ensureScenery(race);
       ensureTrack(race.track);
@@ -1140,7 +1199,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       // Derby arena (owner 29.11.2026): the junkyard's hulks — big ships' baked wrecks at their size — and the ramps.
       if (race.blocks !== arenaFor) {
         arenaFor = race.blocks;
-        for (const o of arenaObjects.splice(0)) scene.remove(o);
+        const blocks = race.blocks;
+        for (const o of arenaObjects.splice(0)) retire(o);
         for (const b of race.blocks || []) {
           const holder = new THREE.Group();
           holder.position.set(b.x, gy(b.x, b.z), b.z);
@@ -1155,8 +1215,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
             stand.scale.set(b.r * 2, tall ? 7 : b.r * 1.4, b.r * 2);
             stand.position.y = tall ? 3.5 : b.r * 0.7;
             vehicleLoader.loadAsync(libraryUrl(b.model)).then((gltf) => {
-              if (arenaFor !== race.blocks) return;
-              const mesh = tall ? bake(gltf.scene, 7, "y") : bake(gltf.scene, b.r * 2.1, "xz");
+              if (disposed || arenaFor !== blocks) { disposeRaw(gltf.scene); return; }
+              const mesh = tall ? bakeOwned(gltf.scene, 7, "y") : bakeOwned(gltf.scene, b.r * 2.1, "xz");
               holder.remove(stand);
               holder.add(mesh);
             }).catch(() => { /* keep the stand-in block */ });
@@ -1167,9 +1227,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           const ship = pilotShip(b.model);
           if (ship.wreckFile) {
             vehicleLoader.loadAsync(shipUrl(ship.wreckFile)).then((gltf) => {
-              if (arenaFor !== race.blocks) return;
+              if (disposed || arenaFor !== blocks) { disposeRaw(gltf.scene); return; }
               aimNose(gltf.scene, ship.nose);
-              const mesh = bake(gltf.scene, b.r * 2.4, "xz");
+              const mesh = bakeOwned(gltf.scene, b.r * 2.4, "xz");
               holder.remove(stand);
               holder.add(mesh);
             }).catch(() => { /* keep the stand-in block */ });
@@ -1183,8 +1243,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           holder.position.set(a.x, gy(a.x, a.z), a.z);
           holder.rotation.y = a.yaw;
           vehicleLoader.loadAsync(libraryUrl("desert_pack01/sandstone_arch.glb")).then((gltf) => {
-            if (arenaFor !== race.blocks) return;
-            const mesh = bake(gltf.scene, a.span + 2, "xz");
+            if (disposed || arenaFor !== blocks) { disposeRaw(gltf.scene); return; }
+            const mesh = bakeOwned(gltf.scene, a.span + 2, "xz");
             mesh.geometry.computeBoundingBox();
             const size = mesh.geometry.boundingBox!.getSize(new THREE.Vector3());
             if (size.z > size.x) mesh.rotation.y = Math.PI / 2;

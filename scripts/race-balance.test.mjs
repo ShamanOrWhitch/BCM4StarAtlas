@@ -93,30 +93,37 @@ test("BUG-068 road race is fast and half-worn ships retain useful cruise speed",
 // Execute the actual component's rendered-frame state transition with an unsettled fleet.
 function directRaceReadiness(embed, component) {
   const child = embed.match(/<ShoalRace[^\n]*\/>/)?.[0] || "";
-  let resolveCount = 0, rejectCount = 0, renderedFrames = 0, firstFleetFrame = null;
+  let resolveCount = 0, rejectCount = 0, runtimeCount = 0;
   const onReady = /\bonReady=\{onReady\}/.test(child) ? () => { resolveCount++; } : undefined;
   const onLoadError = /\bonLoadError=\{onLoadError\}/.test(child) ? () => { rejectCount++; } : undefined;
-  const start = component.indexOf("      world.update(race, phaseRef.current, viewRef.current, dt, elapsed);");
-  const tryStart = component.lastIndexOf("      try {", start);
-  const begin = component.slice(tryStart, start).trim() === "try {" ? tryStart : start;
-  const end = component.indexOf("      const map = mapRef.current;", start);
-  const code = component.slice(begin, end);
-  const driver = new Function("world", "onReady", "onLoadError", `
-    let renderedFrames=0, firstFleetFrame=null, frame=1;
-    const race={time:0,go:0}, phaseRef={current:"gate"},viewRef={current:0},fleetRef={current:false};
-    const dt=1/60,elapsed=0,now=150,hudAt=0,setFleet=()=>{},cancelAnimationFrame=()=>{};
-    return { draw(){ ${code} }, read(){return {renderedFrames,firstFleetFrame}} };
+  const onRuntimeError = /\bonRuntimeError=\{onRuntimeError\}/.test(child) ? () => { runtimeCount++; } : undefined;
+  const start = component.indexOf("    const loop = (now: number) => {");
+  const end = component.indexOf("\n    frame = requestAnimationFrame(loop);", start);
+  const code = component.slice(start, end).replace("(now: number)", "(now)");
+  const driver = new Function("world", "onReady", "onLoadError", "onRuntimeError", `
+    let renderedFrames=0, firstFleetFrame=null, frame=0, last=0, acc=0, hudAt=0, rHeld=false, elapsed=0, stopped=false, readyCalls=0;
+    let disposed=0, failed=false, visibleError=null, queued=0;
+    const race={time:0,go:0,step(){},hud(){},cars:[{finished:false}]}, phaseRef={current:"gate"},viewRef={current:0},fleetRef={current:false};
+    const mapRef={current:null},camHeld={current:false},mutedRef={current:false},step=1/60,audio=null;
+    const activeKeys=()=>new Set(),readDrive=()=>({}),setHud=()=>{},setFleet=s=>failed=!!s.failed,setRuntimeError=s=>visibleError=s;
+    const requestAnimationFrame=()=>++queued,cancelAnimationFrame=()=>{queued=0};
+    const cleanup=(error)=>{stopped=true;disposed++;cancelAnimationFrame();world.dispose(error)};
+    ${code}
+    return { draw(now){try{loop(now)}catch(e){}}, read(){return {renderedFrames,firstFleetFrame,disposed,failed,visibleError,queued}} };
   `);
-  const pending = {ready:false,visibleShips:0,visibleFallback:0};
-  let fail = false;
-  const world = {update(){if(fail)throw Error("first render failed");},fleetStatus:()=>pending};
-  const normal=driver(world,onReady,onLoadError);
-  normal.draw(); normal.draw();
+  let failAt=Infinity, calls=0, worldFailed=false;
+  const world = {update(){if(++calls===failAt)throw Error("injected frame failure");},fleetStatus:()=>({ready:false,failed:worldFailed,visibleShips:0,visibleFallback:0}),dispose(failed){worldFailed=failed;}};
+  const normal=driver(world,onReady,onLoadError,onRuntimeError);
+  normal.draw(17); normal.draw(34);
   const beforeError={resolveCount,rejectCount,...normal.read()};
-  fail=true;
-  const broken=driver(world,onReady,onLoadError);
-  try { broken.draw(); } catch {}
-  return {...beforeError,rejectedOnFirstRender:rejectCount};
+  failAt=++calls; calls--;
+  const broken=driver(world,onReady,onLoadError,onRuntimeError);
+  broken.draw(17);
+  const rejectedOnFirstRender=rejectCount;
+  worldFailed=false;failAt=calls+2;
+  const later=driver(world,onReady,onLoadError,onRuntimeError);
+  later.draw(17);later.draw(34);later.draw(51);
+  return {...beforeError,rejectedOnFirstRender, later:later.read(),runtimeCount, laterReadyCount:resolveCount-beforeError.resolveCount};
 }
 test("direct race resolves mount on its first rendered frame even while GLBs are pending",()=>{
   const component=readFileSync(new URL("mini-sim/first-planet/src/components/shoal-race.tsx",ROOT),"utf8");
@@ -127,4 +134,10 @@ test("direct race resolves mount on its first rendered frame even while GLBs are
   assert.equal(actual.firstFleetFrame?.visibleFallback,0);
   assert.equal(actual.firstFleetFrame?.time,0);
   assert.equal(actual.rejectedOnFirstRender,1,"failed first render never rejected direct mount");
+  assert.equal(actual.runtimeCount,1,"second-frame failure must notify runtime error exactly once");
+  assert.equal(actual.later.failed,true,"second-frame failure must mark fleet failed");
+  assert.equal(actual.later.disposed,1,"second-frame failure must clean up the world exactly once");
+  assert.match(actual.later.visibleError,/injected frame failure/);
+  assert.equal(actual.later.renderedFrames,1,"rendering must stop after runtime failure");
+  assert.equal(actual.laterReadyCount,1,"onReady must fire once for the failing mount");
 });

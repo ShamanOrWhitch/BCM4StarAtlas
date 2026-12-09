@@ -1154,3 +1154,10 @@
 - **RED/GREEN:** тест Арены `scripts/warp-asteroid-shield.test.mjs` со стендом `scripts/warp-harness.mjs` (весь `deep-space-warp.js` + `warp-bridge.js` в `node:vm`). На main до правки 0/4 (щит не снимается, стрелки ◀ ▶ в разметке), после 4/4. Регрессия 727/727. Edge: `warp-round-trip` PASS, `warp-map-gamepad` PASS.
 - **Не проверено:** вид полос и шевронов глазами, телефон, частота кадров трубы с камнями на стенке.
 - **Статус:** `IMPLEMENTED`.
+
+## RACE-RUNTIME-ERR — ошибка кадра гонки после успешного mount
+
+- **Мини-игра:** First Planet / Shoal Race, 0.17.17, база `405b784e`, WORK LOCK #263; категория: зависимости.
+- **RED:** исходный цикл после первого успешного кадра при исключении второго update отменяет rAF, не уведомляет интерфейс, не освобождает мир, fleet.failed=false. Воспроизведено из реального исходника с mock world. `scripts/race-balance.test.mjs`: runtimeCount=0 вместо 1, failed=false вместо true, disposed=0 вместо 1.
+- **GREEN:** цикл защищён целиком, runtime error → видимый оверлей и уведомление хосту; остановка, failed fleet и идемпотентная очистка. onReady остаётся первым успешно отрисованным кадром, Promise mount не ждёт GLB. Ресурсы сцены и снятых групп освобождаются; поздние GLB не возвращают объекты в уничтоженный мир; материал bake не уничтожается глобально.
+- **Проверка:** тот же изолированный JS harness: runtimeCount=1, failed=true, disposed=1, ready один раз, первая ошибка отклоняет mount. Расширена реальная проба `scripts/first-planet-race-load-probe.mjs`: ≤2 с blocked mount, исключение второго кадра ≤1 с, три цикла renderer.info.memory, onReady count. Существующая выгрузка report с if: always() сохранена. Браузер/полный CI ещё не подтверждены, версия не менялась. Статус: FIXED после push, live unknown.

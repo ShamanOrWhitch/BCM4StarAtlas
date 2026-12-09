@@ -66,8 +66,9 @@ try{
     const host=document.createElement("div");
     host.id="fp-room-host";host.style.cssText="position:fixed;inset:0;z-index:99999;background:#000";
     host.dataset.mountStatus="pending";document.body.appendChild(host);
+    const started=performance.now();
     void window.BCMFirstPlanet.mount(host,{planet:"first",planetSeed:7,raceSeed:11,mode:"single",startMode:"race"}).then(
-      ()=>{host.dataset.mountStatus="ready";},
+      ()=>{host.dataset.mountMs=String(performance.now()-started);host.dataset.mountStatus="ready";},
       error=>{host.dataset.mountStatus="error";host.dataset.mountError=String(error);}
     );
   });
@@ -78,6 +79,8 @@ try{
   await page.waitForFunction(()=>document.querySelector("#fp-room-host")?.dataset.mountStatus!=="pending",null,{timeout:15000});
   assert.equal(await host.getAttribute("data-mount-status"),"ready",await host.getAttribute("data-mount-error")||"direct mount did not resolve before GLBs");
   await page.waitForFunction(()=>!!window.__controlsTest?.getFleet()?.firstFrame,null,{timeout:15000});
+  report.blockedMountMs=Number(await host.getAttribute("data-mount-ms"));
+  assert.ok(report.blockedMountMs<=2000,`blocked fleet mount ${report.blockedMountMs}ms exceeds 2s`);
   stage("sample-loading-frames");
   // Playwright bounds this poll itself; the global Node timer covers a wedged renderer.
   // Collect distinct world-render frame counters, not an unbounded page rAF promise.
@@ -116,6 +119,55 @@ try{
   assert.equal(report.started.visibleFallback,0);
   assert.deepEqual(report.errors,[]);
   assert.deepEqual(report.routeErrors,[]);
+  stage("cleanup-and-runtime-error");
+  report.cycles=[];
+  // Hold the actual probe closure across unmount, so the measurement comes from the old renderer.
+  const cleanup=async()=>page.evaluate(()=>{
+    const host=document.querySelector("#fp-room-host");
+    const probe=window.__controlsTest;
+    const fleet=probe.getFleet(), before=probe.getMemory();
+    window.BCMFirstPlanet.unmount(host);
+    const after=probe.getMemory();
+    return {fleet,before,after};
+  });
+  const checkCleanup=cycle=>{
+    assert.equal(cycle.fleet.readyCalls,1,"onReady must fire once per mount");
+    assert.ok(cycle.before.current.geometries>cycle.before.baseline.geometries || cycle.fleet.failed,"expected actual rendered geometry");
+    assert.equal(cycle.after.disposed,true);
+    assert.deepEqual(cycle.after.current,cycle.after.baseline,"renderer memory did not return to initial baseline");
+  };
+  report.cycles.push(await cleanup());persist();checkCleanup(report.cycles.at(-1));
+  // Inject at the second actual race frame, not into the error handler itself.
+  await page.evaluate(()=>{
+    const host=document.querySelector("#fp-room-host");
+    const raf=window.requestAnimationFrame;
+    window.__raceFaultAt=null;
+    window.requestAnimationFrame=function(callback){return raf.call(window,now=>{
+      const probe=window.__controlsTest;
+      if(window.__raceFaultAt===null && probe?.getFleet?.().renderedFrames===1 && probe.race){
+        const race=probe.race, descriptor=Object.getOwnPropertyDescriptor(race,"track");
+        if(!descriptor?.configurable)throw Error("race.track is not configurable");
+        Object.defineProperty(race,"track",{configurable:true,get(){
+          Object.defineProperty(race,"track",descriptor);
+          window.__raceFaultAt=performance.now();
+          throw Error("QA injected second-frame race failure");
+        }});
+        window.requestAnimationFrame=raf;
+      }
+      callback(now);
+    });};
+    return window.BCMFirstPlanet.mount(host,{planet:"first",planetSeed:7,raceSeed:11,mode:"single",startMode:"race"});
+  });
+  await host.locator("[data-race-runtime-error]").waitFor({timeout:1000});
+  report.runtime=await page.evaluate(()=>({fleet:window.__controlsTest.getFleet(),elapsedMs:performance.now()-window.__raceFaultAt,hostError:document.querySelector("#fp-room-host").dataset.raceRuntimeError}));persist();
+  assert.ok(report.runtime.elapsedMs<=1000,"runtime error not visible within 1s");
+  assert.equal(report.runtime.fleet.failed,true);assert.equal(report.runtime.fleet.ready,false);
+  assert.equal(report.runtime.fleet.renderedFrames,1);assert.match(report.runtime.hostError,/QA injected second-frame race failure/);
+  report.cycles.push(await cleanup());persist();checkCleanup(report.cycles.at(-1));
+  await page.evaluate(()=>window.BCMFirstPlanet.mount(document.querySelector("#fp-room-host"),{planet:"first",planetSeed:7,raceSeed:11,mode:"single",startMode:"race"}));
+  await page.waitForFunction(()=>window.__controlsTest?.getFleet?.().renderedFrames>=3,null,{timeout:15000});
+  report.cycles.push(await cleanup());persist();checkCleanup(report.cycles.at(-1));
+  assert.deepEqual(report.errors,[]);assert.deepEqual(report.routeErrors,[]);
   report.status="PASS";
   stage("complete");
 }catch(error){

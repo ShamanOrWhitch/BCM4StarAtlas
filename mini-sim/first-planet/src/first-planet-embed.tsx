@@ -59,11 +59,13 @@ function FirstPlanetApp({
   registerLive,
   onReady,
   onLoadError,
+  onRuntimeError,
 }: {
   context: PlanetContext;
   registerLive: (setter: (live: boolean) => void) => void;
   onReady: () => void;
   onLoadError: (error: unknown) => void;
+  onRuntimeError: (error: unknown) => void;
 }) {
   const [mode, setMode] = useState<"island" | "race">(context.startMode === "race" ? "race" : "island");
   const [live, setLive] = useState(context.live !== false);
@@ -201,7 +203,7 @@ function FirstPlanetApp({
   }
 
   return mode === "race"
-    ? <ShoalRace seed={Number(context.raceSeed) >>> 0} planet={context.planet} onLeave={leaveRace} onStartAudio={startRaceMusic} onReady={onReady} onLoadError={onLoadError} />
+    ? <ShoalRace seed={Number(context.raceSeed) >>> 0} planet={context.planet} onLeave={leaveRace} onStartAudio={startRaceMusic} onReady={onReady} onLoadError={onLoadError} onRuntimeError={onRuntimeError} />
     : <DesertIsland
         context={context}
         live={live}
@@ -254,13 +256,16 @@ const api = {
     const registerLive = (setter: (live: boolean) => void) => {
       liveSetters.set(target, setter);
     };
+    delete target.dataset.raceRuntimeError;
     ready = new Promise<void>((resolve, reject) => {
+      let settled = false;
       root!.render(
         <FirstPlanetApp
           context={safeContext}
           registerLive={registerLive}
-          onReady={resolve}
-          onLoadError={reject}
+          onReady={() => { if (!settled) { settled = true; resolve(); } }}
+          onLoadError={error => { if (!settled) { settled = true; reject(error); } else target.dataset.raceRuntimeError = String(error); }}
+          onRuntimeError={error => { target.dataset.raceRuntimeError = String(error); }}
         />,
       );
     });
@@ -271,6 +276,7 @@ const api = {
     const root = roots.get(target);
     if (!root) return;
     root.unmount();
+    delete target.dataset.raceRuntimeError;
     roots.delete(target);
     readiness.delete(target);
     liveSetters.delete(target);

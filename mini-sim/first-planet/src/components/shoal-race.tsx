@@ -70,9 +70,10 @@ export function ShoalRace({
   onStartAudio,
   onReady,
   onLoadError,
+  onRuntimeError,
   seed = 0,
   planet,
-}: { onLeave?: () => void; onStartAudio?: () => void; onReady?: () => void; onLoadError?: (error: unknown) => void; seed?: number; planet?: string } = {}) {
+}: { onLeave?: () => void; onStartAudio?: () => void; onReady?: () => void; onLoadError?: (error: unknown) => void; onRuntimeError?: (error: unknown) => void; seed?: number; planet?: string } = {}) {
   const raceSeed = Number(seed) >>> 0;
   // Each planet has its own form of the race and its own level (race-modes.ts).
   const [level, setLevel] = useState(() => loadRaceLevel(planet));
@@ -89,7 +90,8 @@ export function ShoalRace({
   const [phase, setPhase] = useState<Phase>("gate");
   const [hud, setHud] = useState<Hud>(EMPTY);
   const fleetRef = useRef(false);
-  const [fleet, setFleet] = useState<FleetStatus>({ready:false, models:0, fallback:0, visibleShips:0, visibleFallback:0, loaded:0, total:0});
+  const [fleet, setFleet] = useState<FleetStatus>({ready:false, failed:false, models:0, fallback:0, visibleShips:0, visibleFallback:0, loaded:0, total:0});
+  const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [tilt, setTilt] = useState(false);
   // Touch controls are shown by the device, not by a CSS class (owner 23.11.2026).
@@ -103,13 +105,14 @@ export function ShoalRace({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    setRuntimeError(null);
     let race: Race, world: ReturnType<typeof createWorld>;
     try {
       race = createRace(raceSeed, planet, undefined, kind);
       world = createWorld(canvas);
     } catch (error) {
-      if (!onLoadError) throw error;
-      onLoadError(error);
+      setRuntimeError(String(error));
+      onLoadError?.(error);
       return;
     }
     raceRef.current = race;
@@ -120,7 +123,7 @@ export function ShoalRace({
     const unbind = () => { unbindKeys(); unbindPad(); };
     let audio: { ctx: AudioContext; osc: OscillatorNode; gain: GainNode } | null = null;
 
-    let renderedFrames = 0;
+    let renderedFrames = 0, readyCalls = 0;
     let firstFleetFrame: FleetFrame | null = null;
     const probe = {
       getYaw: () => race.cars[0].yaw,
@@ -128,7 +131,8 @@ export function ShoalRace({
       setKeys: (codes: string[]) => setForced(codes),
       // QA (derby, 29.11.2026): the race itself, to stage a ram in Planet Lab.
       race,
-      getFleet: () => ({ ...world.fleetStatus(), time: race.time, go: race.go, phase: phaseRef.current, renderedFrames, firstFrame: firstFleetFrame }),
+      getFleet: () => ({ ...world.fleetStatus(), time: race.time, go: race.go, phase: phaseRef.current, renderedFrames, readyCalls, firstFrame: firstFleetFrame }),
+      getMemory: () => world.memoryStatus(),
       setSteer: (v: number) => {
         setForced(v > 0 ? ["KeyW", "KeyA"] : v < 0 ? ["KeyW", "KeyD"] : ["KeyW"]);
       },
@@ -143,8 +147,10 @@ export function ShoalRace({
     let elapsed = 0;
     const step = 1 / 60;
 
+    let stopped = false;
     const loop = (now: number) => {
-      frame = requestAnimationFrame(loop);
+      if (stopped) return;
+      try {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       elapsed += dt;
@@ -170,18 +176,13 @@ export function ShoalRace({
 
       // CI-RACE-LOAD: the mount contract is a usable first frame, not GLB completion.
       // Regression: scripts/race-balance.test.mjs, scripts/first-planet-race-load-probe.mjs.
-      try {
-        world.update(race, phaseRef.current, viewRef.current, dt, elapsed);
-      } catch (error) {
-        cancelAnimationFrame(frame);
-        if (!renderedFrames) onLoadError?.(error);
-        throw error;
-      }
+      world.update(race, phaseRef.current, viewRef.current, dt, elapsed);
       const nextFleet = world.fleetStatus();
       if (nextFleet.ready !== fleetRef.current || !nextFleet.ready && now - hudAt > 100) setFleet(nextFleet);
       fleetRef.current = nextFleet.ready;
       if (++renderedFrames === 1) {
         firstFleetFrame = { ...nextFleet, time: race.time, go: race.go, phase: phaseRef.current };
+        readyCalls++;
         onReady?.();
       }
       const map = mapRef.current;
@@ -208,6 +209,15 @@ export function ShoalRace({
       } else if (now - hudAt > 100) {
         hudAt = now;
         setHud(race.hud());
+      }
+      frame = requestAnimationFrame(loop);
+      } catch (error) {
+        cleanup(true);
+        fleetRef.current = false;
+        setFleet(world.fleetStatus());
+        setRuntimeError(String(error));
+        if (!renderedFrames) onLoadError?.(error);
+        else onRuntimeError?.(error);
       }
     };
     frame = requestAnimationFrame(loop);
@@ -239,15 +249,20 @@ export function ShoalRace({
     };
     window.addEventListener("pointerdown", unlock);
 
-    return () => {
+    function cleanup(failed = false) {
+      if (stopped) return;
+      stopped = true;
       cancelAnimationFrame(frame);
       unbind();
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("pointerdown", unlock);
-      if (window.__controlsTest === probe) delete window.__controlsTest;
       audio?.osc.stop();
       void audio?.ctx.close();
-      world.dispose();
+      world.dispose(failed);
+    }
+    return () => {
+      cleanup();
+      if (window.__controlsTest === probe) delete window.__controlsTest;
     };
   }, [raceSeed, planet]);
 
@@ -276,6 +291,13 @@ export function ShoalRace({
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-bg text-fg">
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+      {runtimeError !== null && (
+        <section role="alert" data-race-runtime-error className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-bg p-6 text-center text-fg">
+          <h2 className="text-xl font-medium">Гонка остановлена из-за ошибки</h2>
+          <p className="max-w-xl break-all text-sm">{runtimeError}</p>
+          {onLeave && <button type="button" onClick={onLeave} className="rounded-lg border border-line px-5 py-3">На остров</button>}
+        </section>
+      )}
 
       {phase === "gate" ? (
         <section data-gamepad-menu className="absolute inset-x-0 bottom-0 z-10 max-h-96 overflow-y-auto border-t border-line bg-surface/92 p-5 backdrop-blur-md md:inset-y-0 md:left-0 md:max-h-none md:w-96 md:border-t-0 md:border-r">
@@ -314,7 +336,8 @@ export function ShoalRace({
           >
             Start
           </button>
-          {!fleet.ready ? <p role="status" data-race-fleet="loading" className="mt-2 text-sm text-muted">Загрузка кораблей… {fleet.loaded}/{fleet.total || "…"}</p>
+          {fleet.failed ? <p role="status" data-race-fleet="failed" className="mt-2 text-sm text-muted">Гонка остановлена</p>
+            : !fleet.ready ? <p role="status" data-race-fleet="loading" className="mt-2 text-sm text-muted">Загрузка кораблей… {fleet.loaded}/{fleet.total || "…"}</p>
             : fleet.fallback > 0 ? <p role="status" data-race-fleet="fallback" className="mt-2 text-sm text-muted">Модели недоступны · запасные машины ({fleet.fallback})</p>
             : <p data-race-fleet="ready" className="mt-2 text-xs text-muted">Корабли готовы · {fleet.models}</p>}
           {onLeave ? (
@@ -716,7 +739,8 @@ declare global {
     __controlsTest?: {
       getYaw: () => number;
       getSpeed: () => number;
-      getFleet?: () => FleetFrame & { renderedFrames: number; firstFrame: FleetFrame | null };
+      getFleet?: () => FleetFrame & { renderedFrames: number; readyCalls: number; firstFrame: FleetFrame | null };
+      getMemory?: () => ReturnType<ReturnType<typeof createWorld>["memoryStatus"]>;
       setKeys?: (codes: string[]) => void;
       setSteer?: (v: number) => void;
     };
