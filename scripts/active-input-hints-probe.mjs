@@ -143,7 +143,7 @@ async function redCases(page) {
   const connected = await hint(page);
   await pad(page, { axis: 0.6 });
   await settle();
-  const afterHold = await hint(page);
+  const afterHold = await hintMatching(page, /LB\/X takes/);
   const holdButton = (await hold.locator("[data-hull-exit]").innerText()).trim();
   check("R2", "open Hull Dive changes from F to gamepad and labels the R3 exit",
     /F at a part/.test(beforeHold) && beforeHold === connected && /LB\/X takes/.test(afterHold) && /· R3$/.test(holdButton),

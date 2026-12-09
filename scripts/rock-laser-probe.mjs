@@ -219,7 +219,12 @@ try {
   const brokenInSector = await page.evaluate(() => window.BCMSectorSpace.current().broken || 0);
   await page.evaluate(() => { window.__qaNotices = []; });
   let sectorLine = "";
-  for (let shot = 1; shot <= sectorNeed; shot += 1) sectorLine = await shootAndHear(shot);
+  // sectorNeed is the probe's estimate from the rock size; at a size boundary the game may break it one shot
+  // earlier. Stop at the break notice so the status line is read while it still carries the word (CI run 48232573744).
+  for (let shot = 1; shot <= sectorNeed; shot += 1) {
+    sectorLine = await shootAndHear(shot);
+    if (await page.evaluate(() => window.__qaNotices.some((n) => n.text === "КАМЕНЬ РАЗБИТ"))) break;
+  }
   await page.screenshot({ path: resolve(out, "3-sector-small.png") });
   const fieldAfter = await sectorRocks();
   report.sector.notices = await page.evaluate(() => window.__qaNotices.map((n) => n.text));
