@@ -104,12 +104,6 @@ jobs:
         id: browser
         run: npx playwright install --with-deps chromium
         working-directory: tools/minisim-qa
-      - name: Run Tower GLB kit (TOWER-GLB)
-        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
-        timeout-minutes: 4
-        run: node scripts/minisim-standalone-qa.mjs --transitions-only
-        env:
-          MINISIM_QA_CHILD: scripts/tower-glb-probe.mjs
       - name: Run Calico physical damage parity
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs
@@ -369,6 +363,43 @@ jobs:
         with:
           name: minisim-standalone-island-source
           path: .qa-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+          include-hidden-files: true
+
+  standalone-tower-glb:
+    name: standalone-tower (Arena GLB visual budget and fallback)
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            mini-sim
+            scripts
+            tools/minisim-qa
+            tools/minisim-network
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Chromium
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+        working-directory: tools/minisim-qa
+      - name: Run Tower GLB kit (TOWER-GLB)
+        timeout-minutes: 4
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/tower-glb-probe.mjs
+      - name: Upload Tower GLB evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: minisim-standalone-tower-glb
+          path: .qa-artifacts/tower-glb/
           if-no-files-found: warn
           retention-days: 14
           include-hidden-files: true

@@ -50,7 +50,8 @@ try{
   const after=await snapshot(page,"after");
   hasGLB(after);assert.equal(after.templates,22,"all 18 platforms and four wall templates");
   assert.equal(after.boxes,0);assert.equal(after.models,before.boxes);
-  assert.ok(after.batches>0);assert.equal(after.atlas,1);
+  assert.ok(after.batches>0);assert.equal(after.wallModules,46*3);assert.equal(after.atlas,1);
+  assert.deepEqual(after.failures,{});
   assert.equal(after.player.level,before.player.level);assert.equal(after.player.sector,before.player.sector);
   assert.ok(after.player.grounded);
   assert.ok(Math.abs(after.player.y-before.player.y)<=.01,"standing height changed");
@@ -62,7 +63,7 @@ try{
   await page.evaluate(()=>{document.querySelector(".bcm-tower").hidden=true;});
   await page.waitForFunction(()=>{const s=window.BCMTowerAPI.glbEvidence();return s.templates===0&&s.atlas===0&&s.batches===0;});
   const freed=await snapshot(page,"freed");
-  assert.equal(freed.models,0);assert.equal(freed.boxes,before.boxes);
+  assert.equal(freed.models,0);assert.equal(freed.boxes,before.boxes);assert.equal(freed.wallModules,0);
   await page.close();
   mark("broken-glb-fallback");
   const broken=await browser.newPage({viewport:{width:960,height:720}});
@@ -72,6 +73,7 @@ try{
   const fallback=await snapshot(broken,"fallback");
   assert.ok(report.fallbackRequests.length>0);
   assert.equal(fallback.models,0);assert.equal(fallback.boxes,before.boxes);assert.equal(fallback.batches,0);
+  assert.equal(Object.keys(fallback.failures).length,22);
   assert.ok(fallback.player.grounded);assert.ok(Math.abs(fallback.player.y-before.player.y)<=.01);
   assert.deepEqual(report.errors,[]);
   report.status="PASS";mark("complete");

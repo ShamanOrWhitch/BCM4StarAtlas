@@ -723,7 +723,8 @@
     // continues to use the original platformMeshes and cell references.
     let kitEpoch = 0, kitPromise = null, kitSettled = false, kitApplied = false;
     let kitAtlas = null, kitMaterial = null;
-    const kitTemplates = new Map(), kitBatches = [];
+    const kitTemplates = new Map(), kitBatches = [], kitFailures = {};
+    let kitWallCount = 0;
     let playerMarkers = [];
     let playerHalos = [];
     let playerSprites = [];
@@ -947,7 +948,7 @@
         m.geometry=old.geometry;m.material=old.material;m.scale.copy(old.scale);m.visible=old.visible;
         delete m.userData.kitFallback;delete m.userData.towerGLB;
       }
-      kitApplied=false;
+      kitApplied=false;kitWallCount=0;
     }
 
     function releaseTowerKit() {
@@ -957,6 +958,7 @@
       kitMaterial?.dispose();kitMaterial=null;
       kitAtlas?.dispose();kitAtlas=null;
       kitPromise=null;kitSettled=false;
+      for(const path of Object.keys(kitFailures))delete kitFailures[path];
     }
 
     function applyTowerKit() {
@@ -990,7 +992,7 @@
             const path="wall/"+kitWall[Math.floor(random()*kitWall.length)]+".glb";
             const geo=kitTemplates.get(path);if(!geo)continue;
             position.set(0,cellBaseY({level}),0);quat.setFromAxisAngle(axis,sector*sectorWidth());
-            matrix.compose(position,quat,one);add(level,geo,matrix);
+            matrix.compose(position,quat,one);add(level,geo,matrix);kitWallCount++;
           }
         }
         for(const [chunk,parts] of chunks){
@@ -1003,6 +1005,7 @@
         kitApplied=true;
       }catch(error){
         undoTowerKit();
+        kitFailures.apply=String(error.message||error);
         console.warn("Tower kit fallback:",error.message||error);
       }
     }
@@ -1027,7 +1030,7 @@
       kitPromise=(async()=>{
         const atlas=await loadAtlas();
         if(!active()){atlas?.dispose();return;}
-        if(!atlas){kitSettled=true;return;}
+        if(!atlas){kitFailures.atlas="atlas unavailable";kitSettled=true;return;}
         kitAtlas=atlas;
         // GLTFLoader calls this handler for the relative image URI in all 22
         // GLBs. One GPU texture and one HTTP atlas request, not 22 copies.
@@ -1036,13 +1039,13 @@
         const loader=new THREE.GLTFLoader(manager);
         const load=path=>new Promise(resolve=>{
           let done=false;
-          const timer=setTimeout(()=>{done=true;resolve(null);},15000);
-          const fail=()=>{if(!done){done=true;clearTimeout(timer);resolve(null);}};
+          const timer=setTimeout(()=>{done=true;if(active())kitFailures[path]="load timeout";resolve(null);},15000);
+          const fail=error=>{if(!done){done=true;clearTimeout(timer);if(active())kitFailures[path]=String(error?.message||error?.target?.status||"load failed");resolve(null);}};
           try{
             loader.load(base+path,gltf=>{
               if(done||!active()){disposeKitSource(gltf.scene);return;}
               done=true;clearTimeout(timer);
-              try{resolve(flattenKit(gltf,path));}catch(error){resolve(null);}
+              try{resolve(flattenKit(gltf,path));}catch(error){kitFailures[path]=String(error.message||error);resolve(null);}
               finally{disposeKitSource(gltf.scene);}
             },undefined,fail);
           }catch(error){fail();}
@@ -3840,7 +3843,7 @@
         const visibleBatches=kitBatches.filter(m=>m.visible);
         return {seed,settled:kitSettled,templates:kitTemplates.size,models:models.length,
           boxes:platformMeshes.filter(m=>!m.geometry.userData.towerGLB).length,
-          batches:visibleBatches.length,atlas:kitAtlas?1:0, calls:renderer.info.render.calls,
+          batches:visibleBatches.length,wallModules:kitWallCount,failures:{...kitFailures},atlas:kitAtlas?1:0, calls:renderer.info.render.calls,
           triangles:renderer.info.render.triangles,geometryMemory:renderer.info.memory.geometries,
           textureMemory:renderer.info.memory.textures,player:{y:p.y,grounded:p.grounded,cellY:m?.position.y,
             top:m?.geometry.boundingBox?.max.y,level:p.currentCell?.level,sector:p.currentCell?.sector},
