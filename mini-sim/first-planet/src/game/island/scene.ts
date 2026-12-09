@@ -300,7 +300,7 @@ export function createIsland(
   const cargoModels = new Map<string, THREE.Object3D>();
   const presentCargo = createCargoPresentation();
   let cargoPhase: "falling" | "closed" | "open" | null = null;
-  function cargoResources(model: THREE.Object3D, dispose: boolean) {
+  function trackLibraryResources(model: THREE.Object3D, dispose: boolean) {
     const gs = new Set<THREE.BufferGeometry>(), ms = new Set<THREE.Material>();
     model.traverse(obj => {
       const mesh = obj as THREE.Mesh;
@@ -803,6 +803,9 @@ export function createIsland(
   tapeTex.colorSpace = THREE.SRGBColorSpace;
   let cassetteHome = new THREE.Vector3();
   let cassette: THREE.Group | null = null;
+  let terminalModel: THREE.Object3D | null = null;
+  let terminalScreen: THREE.Mesh | null = null;
+  let cassetteModel: THREE.Object3D | null = null;
 
   TAPES.forEach((tape) => {
     if (tape.x === null || tape.z === null) return;
@@ -817,6 +820,7 @@ export function createIsland(
     label.position.z = -0.03;
     cassette = new THREE.Group();
     cassette.add(shell, label);
+    track(shell); track(label);
     cassette.position.set(tape.x, groundY(tape.x, tape.z) + 0.1, tape.z);
     cassette.rotation.y = 0.4;
     cassetteHome = cassette.position.clone();
@@ -996,6 +1000,39 @@ export function createIsland(
   }
 
   let alive = true;
+  // T25: preserve the same anchor and material that drives the actual TV.
+  // The authored screen has its own UVs; no extra video element or playback.
+  void loader.loadAsync(libraryUrl("story_box/terminal.glb")).then(gltf => {
+    const model = gltf.scene;
+    const panel = model.getObjectByName("screen") as THREE.Mesh | undefined;
+    if (!alive || !panel?.isMesh || !panel.geometry.getAttribute("uv")) {
+      trackLibraryResources(model, true);
+      return;
+    }
+    trackLibraryResources(model, false);
+    panel.material = screenMat;
+    model.name = "story_box/terminal.glb";
+    [stand, cabinet, screen, antenna].forEach(part => { part.visible = false; });
+    story.add(model);
+    terminalModel = model;
+    terminalScreen = panel;
+  }).catch(() => { /* keep the working procedural TV */ });
+  function loadStoryCassette(target: THREE.Group | null) {
+    if (!target) return;
+    const fallback = [...target.children];
+    void loader.loadAsync(libraryUrl("story_box/cassette.glb")).then(gltf => {
+      const model = gltf.scene;
+      if (!alive) { trackLibraryResources(model, true); return; }
+      trackLibraryResources(model, false);
+      // The procedural cassette is centered; authored model has y=0 at base.
+      model.position.y = -.08;
+      model.name = "story_box/cassette.glb";
+      fallback.forEach(part => { part.visible = false; });
+      target.add(model);
+      cassetteModel = model;
+    }).catch(() => { /* retain the old cassette and all quest behavior */ });
+  }
+  loadStoryCassette(cassette);
   const cargoFiles = {
     falling: "supply_drop/crate_falling.glb",
     closed: "supply_drop/crate_closed.glb",
@@ -1004,8 +1041,8 @@ export function createIsland(
   for (const [phase, file] of Object.entries(cargoFiles)) {
     void loader.loadAsync(libraryUrl(file)).then(gltf => {
       const model = gltf.scene;
-      if (!alive) { cargoResources(model, true); return; }
-      cargoResources(model, false);
+      if (!alive) { trackLibraryResources(model, true); return; }
+      trackLibraryResources(model, false);
       model.name = file;
       model.visible = false;
       cargoRoot.add(model);
@@ -2137,7 +2174,11 @@ export function createIsland(
     }, roomStats: () => ({ islandFrames, roomFrames,
       calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, elapsed,
       camera: danceRoom?.camera.position.toArray(), distance: danceRoom?.distance(), roomActive: wasDancing,
-      pilotInRoom: pilot.parent === danceRoom?.scene }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls }) };
+      pilotInRoom: pilot.parent === danceRoom?.scene }), storyStats: () => ({
+      terminal: terminalModel?.name ?? null, cassette: cassetteModel?.name ?? null,
+      screenBound: terminalScreen?.material === screenMat,
+      videoBound: !!terminalScreen && terminalScreen.material === screenMat && screenMat.map === tapeTex && screenMat.emissiveMap === tapeTex,
+    }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls }) };
 
   sim.board = () => {
     if (sim.mode !== "foot" || boarded) return false;

@@ -477,12 +477,22 @@
     },
     {
       "id": "T25",
-      "status": "stock",
-      "reason": "Story terminal/cassette GLBs await existing story positions.",
+      "status": "consumer",
+      "reason": "T25 #296: terminal and cassette attached to existing story anchors; authored UV screen shares the existing live video material. Browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/story_box/cassette.glb",
         "mini-sim/first-planet/mesh/library/story_box/terminal.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "loader.loadAsync(libraryUrl(\"story_box/terminal.glb\"))",
+          "loader.loadAsync(libraryUrl(\"story_box/cassette.glb\"))",
+          "panel.material = screenMat",
+          "story.add(model)",
+          "target.add(model)"
+        ]
+      }
     },
     {
       "id": "T27",
