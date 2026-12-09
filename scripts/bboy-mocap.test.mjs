@@ -114,3 +114,32 @@ test("the clip is light and in the layout bboy/mocap.ts reads", () => {
   for (const f of clip.frames) assert.equal(f.length, 25);
   assert.ok(readFileSync(new URL("mini-sim/assets/breakdance/moves/99.clip.json", ROOT)).length < 100000, "the clip is heavy");
 });
+
+
+// BUG-082: compare normalized directions, treating q and -q as the same rotation.
+function angle(a, b, quaternion = false) {
+  const dot = a.reduce((s, x, i) => s + x * b[i], 0) / Math.hypot(...a) / Math.hypot(...b);
+  return Math.acos(Math.min(1, Math.max(-1, quaternion ? Math.abs(dot) : dot))) * 180 / Math.PI * (quaternion ? 2 : 1);
+}
+const slots = [3, 7, 10, 13, 16, 19, 22];
+const sample = (frame, slot) => frame.slice(slot, slot + (slot === 3 ? 4 : 3));
+test("BUG-082: no isolated angular jump over 60 degrees with neighbours under 30", () => {
+  const bad = [];
+  for (let i = 1; i < clip.frames.length - 1; i++) for (const slot of slots) {
+    const a = sample(clip.frames[i-1], slot), b = sample(clip.frames[i], slot), c = sample(clip.frames[i+1], slot);
+    if (Math.max(angle(a,b,slot===3),angle(b,c,slot===3)) > 60 && angle(a,c,slot===3) < 30) bad.push([i,slot]);
+  }
+  assert.deepEqual(bad, []);
+});
+test("BUG-082: no half-turn discontinuity of the torso at 1.97 s or elsewhere", () => {
+  const bodySteps = clip.frames.slice(1).map((f,i) => angle(sample(clip.frames[i],3),sample(f,3),true));
+  assert.ok(Math.max(...bodySteps) <= 60, "max torso step " + Math.max(...bodySteps).toFixed(2));
+  assert.equal(clip.frames.length,302); assert.equal(clip.fps,30);
+});
+test("BUG-082: knee flexion distribution stays within five degrees of the source", () => {
+  for (const [slot, expected] of [[13,[40.32,90.17,135.76]],[16,[39.77,96.03,131.75]]]) {
+    const values = clip.frames.map(f => angle(sample(f,slot),sample(f,slot+6))).sort((a,b)=>a-b);
+    const stats = [values[Math.floor(values.length*.5)],values[Math.floor(values.length*.9)],values.at(-1)];
+    stats.forEach((v,i)=>assert.ok(Math.abs(v-expected[i])<=5, "knee slot "+slot+" "+stats.join(",")));
+  }
+});

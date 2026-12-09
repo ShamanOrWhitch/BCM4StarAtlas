@@ -194,3 +194,39 @@ test("an early freeze tap is carried to the planted-hand phase", () => {
   frames(b, {}, 60);
   assert.equal(b.move, "99", "released freeze must resume the take");
 });
+
+
+// BUG-082: drive the actual frame clock and actual island sim, without WebGL.
+// Extract only the clock block and the exact time expression passed to the dancer.
+function frameClock(s) {
+  const src = readFileSync(new URL("../mini-sim/first-planet/src/game/island/scene.ts", import.meta.url), "utf8");
+  const start = src.indexOf("function frame(now: number, phase: Phase) {");
+  const end = src.indexOf("// Same renderer, separate scene", start);
+  assert.ok(start >= 0 && end > start);
+  const clock = src.slice(start, end).replace("function frame(now: number, phase: Phase)", "function frame(now, phase)");
+  const sample = src.match(/poseDancer\(ownDancer, !swap && hall\.player === 0, hall\.move, (.*), \w+\);/)?.[1];
+  assert.ok(sample, "actual dancer time expression missing");
+  return new Function("sim", "POWER", "let last = 0, acc = 0; " + clock + " const hall = sim.dance; return " + sample + "; } return frame;")(s, POWER);
+}
+for (const fps of [45, 144, 15]) {
+  test("BUG-082: displayed 99 time follows real " + fps + " fps, fixed-step scoring", () => {
+    const s = sim("fable");
+    walkIn(s);
+    tap(s, "Digit1");
+    tap(s, "Space");
+    assert.equal(s.dance.move, "99");
+    const clock = frameClock(s);
+    const initial = s.dance.clipT;
+    let previous = initial;
+    for (let i = 1; i <= fps * 4; i++) {
+      const shown = clock(i * 1000 / fps, "play");
+      assert.ok(Math.abs(shown - previous - 1 / fps) <= .001, "displayed delta " + (shown-previous).toFixed(6) + " vs " + (1/fps).toFixed(6));
+      previous = shown;
+    }
+    assert.ok(Math.abs(previous - initial - 4) < .05);
+    assert.equal(s.dance.scores[0], 0, "render interpolation must not award points");
+    const before = s.dance.clipT;
+    clock(5000, "gate");
+    assert.equal(s.dance.clipT, before, "paused frame spent clip time");
+  });
+}
