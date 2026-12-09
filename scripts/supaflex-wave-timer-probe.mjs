@@ -46,6 +46,32 @@ async function run(method) {
   const start=page.locator("[data-supaflex-start]");
   await start.waitFor();await inside(start);await start.tap();
   await page.waitForFunction(()=>!!window.__BCM_ORBIS_QA__?.game.state.hack);
+  // BUG-070b: real canvas and HUD must occupy disjoint rectangles, even with rules open.
+  const assertDock = async () => {
+    const hud = page.locator("[data-supaflex-hud]");
+    await hud.waitFor();
+    const canvas = page.locator('[data-bcm-planet="orbis"] > canvas');
+    const host = page.locator('[data-bcm-planet="orbis"]');
+    const [a,b,c] = await Promise.all([canvas.boundingBox(),hud.boundingBox(),host.boundingBox()]);
+    assert.ok(a && b && c, "canvas, HUD and host must be visible");
+    const overlap = Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x) > .5 &&
+      Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y) > .5;
+    assert.ok(!overlap, JSON.stringify({canvas:a,hud:b}));
+    assert.ok(a.width*a.height >= c.width*c.height*.53, "board retains at least 53% of the host");
+  };
+  await assertDock();
+  if (method === "tap") {
+    const details = page.locator("[data-supaflex-hud] details");
+    await details.locator("summary").tap();
+    await assertDock();
+    await page.setViewportSize({width:812,height:375});
+    await assertDock();
+    await page.setViewportSize({width:1280,height:720});
+    await assertDock();
+    await page.setViewportSize({width:375,height:812});
+    await details.locator("summary").tap();
+    await assertDock();
+  }
   if(method==="multi") {
     const state=await page.evaluate(()=>{const g=window.__BCM_ORBIS_QA__.game;for(let i=0;i<5990;i++)g.step(.1,{});return {enabled:g.state.hack.waveEnabled,timer:g.state.hack.waveTimer,result:g.state.hack.waveResult,events:window.__qaWaves.length};});
     assert.deepEqual(state,{enabled:false,timer:0,result:null,events:0});
