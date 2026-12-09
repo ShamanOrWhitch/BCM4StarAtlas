@@ -23,6 +23,58 @@ function talkThrough(sim, hold, tap) {
   for (let i = 0; i < 8 && sim.dialogue; i += 1) tap("KeyE");
 }
 
+test("finishing planet quests earns distinct stories that play at the TV on another planet", () => {
+  const quests = [
+    { planet: "fable", title: "НЛО4-2", file: "НЛО4-2.mp4" },
+    { planet: "ioki", title: "Сказки Джа — Киев 2022 Some Trips", file: "Сказки-Джа-Киев-2022-Some-Trips.mp4" },
+    { planet: "akenat", title: "Жил-был Нетужил", file: "Сказки-Джа-Глава-1-Жил-Был-Нетужил.mp4" },
+    { planet: "opus", title: "Генератор", file: "генератор.mp4" },
+  ];
+  for (const [i, { planet, title }] of quests.entries()) {
+    const { sim, hold, tap } = playIsland(20 + i, planet, { keepSave: i > 0 });
+    const quest = content.planetContent(planet).residents.orr;
+    at(sim, terrain.NPC.orr);
+    talkThrough(sim, hold, tap);
+    assert.equal(sim.quests.orr, "go");
+    const spots = quest.kind === "relay" ? [terrain.NPC[quest.to]]
+      : quest.kind === "collect" ? terrain.CRYSTALS : [terrain.KEY_SPOT];
+    for (const spot of spots) {
+      at(sim, spot);
+      talkThrough(sim, hold, tap);
+    }
+    assert.ok(sim.ready("orr"));
+    assert.ok(!sim.hud().tapes.some((tape) => tape.title === title), `${title} was given before turn-in`);
+    at(sim, terrain.NPC.orr);
+    talkThrough(sim, hold, tap);
+    assert.equal(sim.quests.orr, "done");
+    assert.equal(sim.hud().tapes.filter((tape) => tape.title === title).length, 1, `${planet} turn-in gives ${title}`);
+    talkThrough(sim, hold, tap);
+    assert.equal(sim.hud().tapes.filter((tape) => tape.title === title).length, 1, `${title} must be awarded once`);
+  }
+  const { sim, tap } = playIsland(999, "pearce", { keepSave: true });
+  assert.equal(sim.quests.orr, "new", "the collection must not share quest progress");
+  at(sim, terrain.STORY_BOX);
+  for (const { title, file } of quests) {
+    const tape = sim.hud().tapes.find((tape) => tape.title === title);
+    assert.ok(tape, `${title} did not survive travel to another planet and seed`);
+    assert.ok(sim.selectTape(tape.id));
+    tap("KeyE");
+    assert.equal(sim.tapePhase, "playing");
+    assert.ok(decodeURIComponent(new URL(sim.tapeUrl).pathname).endsWith("/" + file));
+  }
+});
+
+test("a completed story quest in an old save grants its tape on return", () => {
+  playIsland(35, "ioki");
+  globalThis.localStorage.setItem("desert-island-v1-23-ioki", JSON.stringify({
+    v: 2, crystals: [false, false, false], quests: { orr: "done" }, relay: { orr: true },
+    tapes: ["ded"], selectedTape: "ded",
+  }));
+  const { sim } = playIsland(35, "ioki", { keepSave: true });
+  assert.ok(sim.hud().tapes.some((tape) => tape.title === "Сказки Джа — Киев 2022 Some Trips"));
+  assert.equal(sim.selectedTape, "ded", "the new reward must respect an already selected tape");
+});
+
 test("each planet has its own three residents, with names and roles", () => {
   assert.ok(content, "First Planet has no planet content: every planet has Sera, Orr and Lamp");
   const { planetContent } = content;

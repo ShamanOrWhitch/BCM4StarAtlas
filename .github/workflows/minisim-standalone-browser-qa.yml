@@ -47,6 +47,7 @@ on:
       - "scripts/calico-damage-parity-probe.mjs"
       - "scripts/calico-life-probe.mjs"
       - "scripts/ship-crew-probe.mjs"
+      - "scripts/story-tape-probe.mjs"
       - "tools/minisim-network/**"
       - "scripts/minisim-local-qa.mjs"
       - "tools/minisim-qa/**"
@@ -69,6 +70,7 @@ on:
       - "scripts/calico-damage-parity-probe.mjs"
       - "scripts/calico-life-probe.mjs"
       - "scripts/ship-crew-probe.mjs"
+      - "scripts/story-tape-probe.mjs"
       - "tools/minisim-network/**"
       - "scripts/minisim-standalone-qa.test.mjs"
       - "scripts/warp-grid-frame-cost-probe.mjs"
@@ -418,6 +420,12 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
         env:
           MINISIM_QA_CHILD: scripts/island-event-probe.mjs
+      - name: Run planetary quest cassette on the TV (IDEA-072)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/story-tape-probe.mjs
       - name: Upload browser report
         if: always()
         uses: actions/upload-artifact@v4

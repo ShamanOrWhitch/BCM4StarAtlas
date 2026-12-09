@@ -30,6 +30,16 @@ import { battleHud, createBattle, stepBattle, type Battle } from "../bboy/battle
 import { createCargoEvents } from "./events";
 
 const SAVE_KEY = "desert-island-v1";
+const STORY_TAPES = TAPES.filter((tape) => tape.source === "quest");
+
+function storyTapeKey(id: string) {
+  return `first-planet-story-tape:${id}`;
+}
+
+function rememberStoryTape(id: string) {
+  try { localStorage.setItem(storyTapeKey(id), "1"); }
+  catch { /* The current planet save and session still retain the reward. */ }
+}
 
 export type Quest = "new" | "go" | "done";
 
@@ -234,7 +244,19 @@ export function createSim(seed = 0, planet?: string) {
   const planetKey = planet && planet !== "first" ? "-" + planet : "";
   const storageKey = (locationSeed ? SAVE_KEY + "-" + locationSeed.toString(16) : SAVE_KEY) + planetKey;
   const save = loadSave(storageKey);
-  const initialTape = TAPES.find((tape) => tape.id === save.selectedTape && save.tapes.includes(tape.id));
+  const planetTape = STORY_TAPES.find((tape) => tape.planet === planet);
+  const ownedTapes = new Set(save.tapes);
+  // Existing completions earn their story when that planet is loaded again.
+  if (planetTape && save.quests[planetTape.quest] === "done") {
+    ownedTapes.add(planetTape.id);
+    rememberStoryTape(planetTape.id);
+  }
+  try {
+    for (const tape of STORY_TAPES) {
+      if (localStorage.getItem(storyTapeKey(tape.id)) === "1") ownedTapes.add(tape.id);
+    }
+  } catch { /* private mode */ }
+  const initialTape = TAPES.find((tape) => tape.id === save.selectedTape && ownedTapes.has(tape.id));
   const sim = {
     seed: locationSeed,
     daySeconds: 0,
@@ -269,7 +291,7 @@ export function createSim(seed = 0, planet?: string) {
     body: createBody(SPAWN.x, SPAWN.z) as PlanetBody,
     coins: save.coins,
     chest: save.chest,
-    tapes: save.tapes.slice(),
+    tapes: [...ownedTapes],
     selectedTape: save.selectedTape,
     dialogue: null as Dialogue | null,
     prompt: "",
@@ -394,8 +416,15 @@ export function createSim(seed = 0, planet?: string) {
         talk.i += 1;
         return;
       }
-      if (talk.commit && talk.quest) this.quests[talk.quest] = talk.commit;
       this.dialogue = null;
+      if (talk.commit && talk.quest) {
+        this.quests[talk.quest] = talk.commit;
+        if (talk.commit === "done" && planetTape?.quest === talk.quest && !this.tapes.includes(planetTape.id)) {
+          this.tapes.push(planetTape.id);
+          rememberStoryTape(planetTape.id);
+          this.say("Награда", [`Кассета «${planetTape.title}» в инвентаре. Выбери её у телевизора и включи просмотр.`]);
+        }
+      }
       this.dirty = true;
       this.rebuild();
       this.persist();
@@ -451,7 +480,7 @@ export function createSim(seed = 0, planet?: string) {
         }
         this.say("Ящик", [this.tapes.length
           ? "Выбери кассету в инвентаре рядом с экраном. Каждая лента остаётся в коллекции после просмотра."
-          : "Лоток пуст. Сначала найди кассету или открой сундук у Лампа."]);
+          : "Лоток пуст. Кассету можно получить за завершённое задание или найти на планете."]);
         return;
       }
       for (let i = 0; i < CRYSTALS.length; i++) {
