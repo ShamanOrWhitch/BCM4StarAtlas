@@ -19,6 +19,10 @@ test("PROCESS-A1: every actual asset has a consumer or exact stock task",()=>{
  assert.deepEqual(r.errors,[]);
  assert.equal(r.unresolved.length,0,"unregistered actual assets: "+r.unresolved.slice(0,12).join(", "));
  assert.ok(r.files.length>=1000);
+ console.log("[ASSET-GATE]",JSON.stringify(r.counts));
+ const t27=r.files.find(x=>x.path.endsWith("/race_landmark/island_keep.glb"));
+ assert.ok(["stock","literal","consumer"].includes(t27.status));if(t27.status==="stock")assert.equal(t27.task,"T27");
+ assert.equal(r.files.filter(x=>x.path.includes("/race_hazards/")&&["literal","consumer"].includes(x.status)).length,12);
 });
 test("PROCESS-A1: new file in existing stock folder is rejected, stale consumer is rejected",()=>{
  const dir=mkdtempSync(resolve(tmpdir(),"bcm-assets-"));

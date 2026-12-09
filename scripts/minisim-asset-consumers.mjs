@@ -55,9 +55,12 @@ export function inspect(root,manifest){
     if(list.length===1&&!direct.has(list[0]))direct.set(list[0],source);
   }
   const errors=[],registered=new Map();
+  const groupIds=new Set();
   if(manifest.schema!==1)errors.push("manifest schema must be 1");
   for(const group of manifest.groups??[]){
     if(!group.id||!group.reason||!["stock","consumer"].includes(group.status)||!Array.isArray(group.files)||!group.files.length){errors.push("invalid group "+group.id);continue;}
+    if(groupIds.has(group.id))errors.push("duplicate group id: "+group.id);
+    groupIds.add(group.id);
     if(group.status==="consumer"){
       const c=group.consumer;
       if(!c||!sources.has(c.source)||!Array.isArray(c.anchors)||!c.anchors.length||c.anchors.some(a=>!a||!sources.get(c.source).includes(a))){
@@ -65,6 +68,7 @@ export function inspect(root,manifest){
       }
     }
     for(const p of group.files){
+      if(typeof p!=="string"||p.includes("*")||p.includes("..")){errors.push("invalid exact path: "+p);continue;}
       if(!actual.has(p)){errors.push("stale/nonexistent asset: "+p);continue;}
       if(registered.has(p))errors.push("duplicate asset: "+p);
       registered.set(p,group);
