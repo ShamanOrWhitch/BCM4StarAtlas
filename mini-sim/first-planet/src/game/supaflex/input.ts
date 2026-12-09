@@ -75,7 +75,7 @@ export function createDeadlockMonitor() {
   const hint=createProgressHint();
   let board:Board|null=null,phase=-1,room=-1,lastProgress=0,lastBest=-Infinity,scanAt=0;
   let scan:ReturnType<typeof createDeadlockScan>|null=null,deadlock=false;
-  return (b:Board|null,now:number,budget=64)=>{
+  return (b:Board|null,now:number,budget=64,maxSliceMs=Infinity)=>{
     const warning=hint(b,now);
     if(!b||b.state!=="play"){board=null;scan=null;deadlock=false;return {warning:false,deadlock:false};}
     const at=b.rooms?.at??0,q=roomRect(b);
@@ -91,11 +91,11 @@ export function createDeadlockMonitor() {
     }
     const p=10*b.cores+3*plates-2*fragile;
     if(p>lastBest){lastBest=p;lastProgress=now;scan=null;}
-    if(!scan&&now-lastProgress>=3000&&now>=scanAt){
+    if(!scan&&now-lastProgress>=1500&&now>=scanAt){
       scan=createDeadlockScan(b);scanAt=now+5000;
     }
     if(scan&&budget>0){
-      const r=scan.advance(budget);
+      const r=scan.advance(budget,maxSliceMs);
       if(r.status==="deadlock"){deadlock=true;scan=null;}
       else if(r.status!=="searching"){scan=null;scanAt=now+5000;}
     }

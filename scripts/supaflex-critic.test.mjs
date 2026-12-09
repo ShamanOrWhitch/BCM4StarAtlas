@@ -147,3 +147,19 @@ test("BUG-070: virtual real-input clock uses actual 480ms idle and single press"
   timedChoice(b,"W",clock,100);
   assert.equal(b.ticks,2);
 });
+
+
+test("BUG-070: time-sliced proof cannot consume a zero frame budget or mutate the board",async()=>{
+  const {GENERATED}=await import("../mini-sim/first-planet/src/game/supaflex/levels-generated.ts");
+  const room=GENERATED.find(r=>r.id==="g3-26036");
+  const b=core.createBoard(room);
+  for(const d of "DDRRRURUUR")core.move(b,d);
+  const original=JSON.stringify(b);
+  const scan=core.createDeadlockScan(b,30000);
+  assert.deepEqual(scan.advance(256,0),{status:"searching",states:0});
+  const a=scan.advance(256,8);
+  assert.ok(a.states<=256*6,"bounded successor work");
+  const verdict=scan.advance(30000);
+  assert.equal(verdict.status,"deadlock");
+  assert.equal(JSON.stringify(b),original);
+});

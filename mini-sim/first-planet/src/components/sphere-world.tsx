@@ -112,6 +112,9 @@ export function SphereWorld({
     let padWas = [false, false, false];
     let frame = 0;
     let last = performance.now();
+    let hackClockWasActive=false;
+    const resetHackClock=()=>{hackClockWasActive=false;};
+    document.addEventListener("visibilitychange",resetHackClock);
     let lastHud = 0;
     let readySent = false;
     let hacking = false;
@@ -120,12 +123,18 @@ export function SphereWorld({
     let orbitButtons=[false,false,false,false,false];
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const elapsed=Math.max(0,now-last);
+      const dt = Math.min(0.05, elapsed / 1000);
       last = now;
       const k = activeKeys();
       const has = (...codes: string[]) => codes.some((c) => k.has(c));
       const pressed = (...codes: string[]) => codes.some((c) => k.has(c) && !wasDown.has(c));
       const hack = game.state.hack;
+      // Warning analysis tracks real active elapsed time, not the physics
+      // delta cap. No time accumulates across hidden or paused intervals.
+      const clockActive=!!hack&&liveRef.current&&!document.hidden&&!hack.wavePending&&!hack.wavePaused;
+      if(clockActive&&hackClockWasActive)hackTime+=elapsed;
+      hackClockWasActive=clockActive;
       const wavePad = typeof navigator !== "undefined" && navigator.getGamepads ? Array.from(navigator.getGamepads()).find(Boolean) : null;
       const wavePadDown = [0, 9].some(i => !!wavePad?.buttons[i]?.pressed);
       const wavePadEdge = wavePadDown && !wavePadWas;
@@ -167,8 +176,7 @@ export function SphereWorld({
         } else if (active && hack.wavePaused) {
           if (pressed("KeyP", "Escape", "Enter", "KeyB")) game.setHackPaused(false);
         } else if (active) {
-        hackTime+=dt*1000;
-        warning=deadlockMonitor(hack.board,hackTime);
+        warning=deadlockMonitor(hack.board,hackTime,256,8);
         // A/Start confirms a signalled restart before the usual diskette/leave
         // mappings. Wave result and pause retain their existing priority.
         if(warning.warning&&(wavePadEdge||pressed("Enter"))){
@@ -259,6 +267,7 @@ export function SphereWorld({
     frame = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(frame);
+      document.removeEventListener("visibilitychange",resetHackClock);
       unbindKeys();
       unbindPad();
       board.dispose();
