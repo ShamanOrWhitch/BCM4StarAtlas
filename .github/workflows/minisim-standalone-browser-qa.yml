@@ -9,6 +9,7 @@ on:
       - "scripts/orbis-orbit-probe.mjs"
       - "scripts/race-hazard-glb-probe.mjs"
       - "scripts/race-gate-glb-probe.mjs"
+      - "scripts/race-landmark-glb-probe.mjs"
       - "scripts/minisim-local-transitions-playwright.mjs"
       - "scripts/warp-round-trip-probe.mjs"
       - "scripts/warp-map-gamepad-probe.mjs"
@@ -67,6 +68,7 @@ on:
       - "scripts/orbis-orbit-probe.mjs"
       - "scripts/race-hazard-glb-probe.mjs"
       - "scripts/race-gate-glb-probe.mjs"
+      - "scripts/race-landmark-glb-probe.mjs"
       - "scripts/minisim-local-qa.mjs"
       - "scripts/minisim-standalone-qa.mjs"
       - "scripts/supaflex-wave-timer-probe.mjs"
@@ -502,6 +504,47 @@ jobs:
           path: .qa-artifacts/
           if-no-files-found: warn
           retention-days: 14
+          include-hidden-files: true
+
+  standalone-race-landmark:
+    name: standalone-race-landmark (T27 actual scene)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            .github/workflows
+            mini-sim
+            scripts
+            tools/minisim-qa
+            tools/minisim-network
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build First Planet from this SHA (runner only)
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:wordpress
+        working-directory: mini-sim/first-planet
+      - name: Install Chromium
+        run: |
+          npm install
+          for attempt in 1 2 3; do npx playwright install --with-deps chromium && exit 0; sleep 5; done
+          exit 1
+        working-directory: tools/minisim-qa
+      - name: Run T27 landmark GLB parity
+        timeout-minutes: 4
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/race-landmark-glb-probe.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: minisim-standalone-race-landmark
+          path: .qa-artifacts/
           include-hidden-files: true
 
   standalone-race-kits:
