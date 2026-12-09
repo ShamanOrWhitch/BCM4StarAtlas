@@ -19,8 +19,10 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { errors: [], status: "FAIL" };
 // Read the exact renderer source served by the standalone fixture. No runtime test hooks.
 const sectorSource = await readFile(resolve(root, "mini-sim/assets/js/sector-space.js"), "utf8");
-const section = (a,b) => sectorSource.slice(sectorSource.indexOf(a), sectorSource.indexOf(b,sectorSource.indexOf(a)+1));
+const section = (a,b) => { const i=sectorSource.indexOf(a), j=sectorSource.indexOf(b,i+1); assert.ok(i>=0&&j>i,`missing source section ${a}`); return sectorSource.slice(i,j); };
 const cloudSource = section("  function seeded(", "  /** Where everything") + section("  function cloudTexture(", "  function loadGlb(");
+const oldCloudSource = await readFile(resolve(root,"scripts/fixtures/cloud-texture-pre-072.js"),"utf8");
+const linearCloudSource = await readFile(resolve(root,"scripts/fixtures/cloud-texture-072-linear.js"),"utf8");
 page.on("pageerror", (e) => report.errors.push(e.message));
 const state = () => page.evaluate(() => ({
   space: window.BCMSectorSpace.current(),
@@ -35,15 +37,14 @@ const arrive = async (x, y) => {
 
 // BUG-072: inspect the actual CanvasTexture of every sector-cloud-* sprite generated
 // by buildClouds, including repeatable seed coverage and real far-sector layouts.
-// Remove ONLY the new fade in the comparison copy, to render exactly the same old
-// seeded blobs and sprite parameters. No production scene or plan mutation.
+// Historical comparisons are frozen fixtures, never stripped out of production source.
 async function cloudEdges() {
-  const result = await page.evaluate((source) => {
+  const result = await page.evaluate(({source,oldSource,linearSource}) => {
     const T = window.THREE, S = window.BCMSectorSpace, K = window.BCMSectorKinds;
-    const compile = code => new Function("root",code+"\nreturn buildClouds;")(window);
+    const compile = (code,root=window) => new Function("root",code+"\nreturn buildClouds;")(root);
     const make = compile(source);
-    const beforeSource = source.replace(/    \/\/ BUG-072: fade the canvas once,[\s\S]*?    \/\/ End BUG-072 canvas fade\.\n/,"");
-    const oldMake = compile(beforeSource);
+    const oldMake = compile(oldSource);
+    const linearMake = compile(linearSource);
     const shapes = ["puff","veil","filament","knot","wisp"];
     const seeds = [1,7,42,26036];
     const matrix = shapes.flatMap(shape=>seeds.map(seed=>({
@@ -62,31 +63,67 @@ async function cloudEdges() {
       for(const c of clouds)seen[c.shape]?.add(c.seed);
     }
     const build = (fn, clouds) => {const mine={group:new T.Group(),plan:{clouds}};fn(T,mine);return mine;};
+    // Bilinear radial samples, in pixel units, with zero beyond the image.
+    // Raw cloud radii may be absent: filament and veil deliberately are not disks.
+    const radial = (data,w,h) => {
+      const at=(x,y)=>x<0||y<0||x>=w||y>=h?0:data[(y*w+x)*4+3];
+      const sample=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j;
+        return (1-v)*((1-u)*at(i,j)+u*at(i+1,j))+v*((1-u)*at(i,j+1)+u*at(i+1,j+1));};
+      const radii=[];let maxStep=0,maxRise=0;
+      for(let dir=0;dir<8;dir++){
+        const dx=Math.cos(dir*Math.PI/4),dy=Math.sin(dir*Math.PI/4);
+        let radius=0,previous=sample((w-1)/2,(h-1)/2);
+        for(let r=1;r<=Math.ceil(Math.hypot(w,h)/2)+1;r++){
+          const a=sample((w-1)/2+dx*r,(h-1)/2+dy*r);
+          if(a>=127.5)radius=r;
+          maxStep=Math.max(maxStep,Math.abs(a-previous));maxRise=Math.max(maxRise,a-previous);previous=a;
+        }
+        radii.push(radius);
+      }
+      return {radii,ratio:Math.min(...radii)>0?Math.max(...radii)/Math.min(...radii):null,maxStep,maxRise};
+    };
     const pixels = sprite => {
       const cv=sprite.material.map.image,w=cv.width,h=cv.height;
       const data=cv.getContext("2d").getImageData(0,0,w,h).data;
-      let edgeAlpha=0,edgePixels=0,insideAlpha=0,insidePixels=0;
+      let edgeAlpha=0,edgePixels=0,insideAlpha=0,insidePixels=0,light=0;
       for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-        const a=data[(y*w+x)*4+3];
+        const i=(y*w+x)*4,a=data[i+3];
+        light+=a*(data[i]+data[i+1]+data[i+2]);
         if(x<2||y<2||x>=w-2||y>=h-2){edgeAlpha=Math.max(edgeAlpha,a);if(a)edgePixels++;}
         else {insideAlpha=Math.max(insideAlpha,a);if(a)insidePixels++;}
       }
-      return {name:sprite.name,w,h,edgeAlpha,edgePixels,insideAlpha,insidePixels};
+      const m=sprite.material,t=m.map;
+      return {name:sprite.name,w,h,edgeAlpha,edgePixels,insideAlpha,insidePixels,light,radial:radial(data,w,h),
+        flags:{depthWrite:m.depthWrite,premultiplyAlpha:t.premultiplyAlpha,
+          clamp:t.wrapS===T.ClampToEdgeWrapping&&t.wrapT===T.ClampToEdgeWrapping,
+          mipmaps:t.generateMipmaps&&t.minFilter===(T.LinearMipmapLinearFilter??T.LinearMipMapLinearFilter)}};
     };
     const dispose = mine => mine.sky.children.forEach(s=>{s.material.map.dispose();s.material.dispose();});
+    // Exercise the actual generator on an opaque input to isolate the edge envelope,
+    // without assuming the seeded, asymmetric cloud itself has a round silhouette.
+    const opaqueMask=code=>{
+      let first=true;
+      const opaqueRoot={document:{createElement(tag){
+        const cv=document.createElement(tag);
+        if(first){first=false;const get=cv.getContext.bind(cv);
+          cv.getContext=function(...args){const g=get(...args);cv.getContext=get;
+            g.fillStyle="white";g.fillRect(0,0,cv.width,cv.height);g.fill=()=>{};return g;};}
+        return cv;
+      }}};
+      const mine=build(compile(code,opaqueRoot),[matrix[0]]);
+      const result=pixels(mine.sky.children[0]);dispose(mine);return result;
+    };
+    const masks={before:opaqueMask(linearSource),after:opaqueMask(source)};
     const checkPlan = (clouds, tag) => {
-      const mine=build(make,clouds), before=build(oldMake,clouds);
+      const mine=build(make,clouds), before=build(oldMake,clouds), linear=build(linearMake,clouds);
       const rows=mine.sky.children.map((s,i)=>{
-        const b=before.sky.children[i], next=pixels(s), prev=pixels(b);
-        const a=s.material.map.image.getContext("2d").getImageData(32,32,192,192).data;
-        const z=b.material.map.image.getContext("2d").getImageData(32,32,192,192).data;
-        let coreDiff=0;for(let k=0;k<a.length;k+=4)if(a[k+3]!==z[k+3])coreDiff++;
-        return {tag,shape:clouds[i].shape,seed:clouds[i].seed,before:prev,after:next,coreAlphaDiff:coreDiff,
+        const b=before.sky.children[i], next=pixels(s), prev=pixels(b), oldMasked=pixels(linear.sky.children[i]);
+        return {tag,shape:clouds[i].shape,seed:clouds[i].seed,before:prev,linear:oldMasked,after:next,retention:next.light/prev.light,
           sameSprite:s.name===b.name && s.scale.equals(b.scale) && s.position.equals(b.position) &&
             s.material.opacity===b.material.opacity && s.material.rotation===b.material.rotation &&
             s.material.blending===T.AdditiveBlending};
       });
-      dispose(mine);dispose(before);return rows;
+      dispose(mine);dispose(before);dispose(linear);return rows;
     };
     const rows=checkPlan(matrix,"fixed-shape-matrix");
     const real=plans.flatMap(plan=>checkPlan(plan.clouds,plan.x+","+plan.y));
@@ -110,15 +147,24 @@ async function cloudEdges() {
       dispose(mine);return png;
     };
     try{
-      return {rows,real,coverage:Object.fromEntries(shapes.map(s=>[s,seen[s].size])),
+      const baseline=renderer.info.memory.textures, cycles=[];
+      for(let i=0;i<3;i++){
+        const mine=build(make,[c]),scene=new T.Scene();scene.add(mine.group);
+        renderer.render(scene,camera);
+        const loaded=renderer.info.memory.textures;
+        dispose(mine);scene.remove(mine.group);
+        renderer.render(scene,camera);
+        cycles.push({baseline,loaded,after:renderer.info.memory.textures});
+      }
+      return {rows,real,masks,cycles,coverage:Object.fromEntries(shapes.map(s=>[s,seen[s].size])),
         sectors:plans.map(p=>({x:p.x,y:p.y,seed:p.seed,clouds:p.clouds.length})),
         frame:{sector:worst.tag,shape:c.shape,seed:c.seed,before:shot(oldMake),after:shot(make)}};
     }finally{renderer.dispose();renderer.forceContextLoss();}
-  },cloudSource);
+  },{source:cloudSource,oldSource:oldCloudSource,linearSource:linearCloudSource});
   const {before,after,...frame}=result.frame;
   await writeFile(resolve(out,"03-nebula-before.png"),Buffer.from(before,"base64"));
   await writeFile(resolve(out,"04-nebula-after.png"),Buffer.from(after,"base64"));
-  report.cloudEdges={rows:result.rows,real:result.real,coverage:result.coverage,sectors:result.sectors,frame};
+  report.cloudEdges={rows:result.rows,real:result.real,masks:result.masks,cycles:result.cycles,coverage:result.coverage,sectors:result.sectors,frame};
   await writeFile(resolve(out,"report.json"),JSON.stringify(report,null,2));
   assert.equal(result.rows.length,20,"five forms × four seeds");
   for(const [shape,count] of Object.entries(result.coverage))assert.ok(count>=3,shape+" needs three actual cloud seeds");
@@ -133,10 +179,31 @@ async function cloudEdges() {
     borderIsClear(r.after,label);
     assert.equal(r.after.w,256);assert.equal(r.after.h,256);
     assert.ok(r.after.insideAlpha>0&&r.after.insidePixels>0,label+" interior erased");
-    assert.equal(r.coreAlphaDiff,0,label+" central 192x192 alpha changed");
+    assert.ok(r.retention>=.75,label+" light retention "+r.retention+" < .75");
+    assert.equal(r.after.flags.depthWrite,false,label+" depthWrite");
+    assert.equal(r.after.flags.premultiplyAlpha,false,label+" premultiplyAlpha");
+    assert.ok(r.after.flags.clamp&&r.after.flags.mipmaps,label+" texture sampling contract");
     assert.ok(r.sameSprite,label+" sprite plan changed");
   }
-  console.log("[BUG-072] GREEN",result.rows.length+result.real.length,"textures, every 2px perimeter alpha=0, interior nonzero, central alpha unchanged; coverage",result.coverage);
+  const checkMask=(m,label)=>{
+    borderIsClear(m,label);
+    // A rounded envelope has a stricter target than the requested 1.6 upper bound.
+    assert.ok(m.radial.ratio!==null&&m.radial.ratio<=1.25,label+" mask silhouette ratio "+m.radial.ratio+" > 1.25");
+    assert.ok(m.radial.maxRise<=1,label+" non-monotone edge "+m.radial.maxRise);
+    assert.ok(m.radial.maxStep<=9,label+" alpha scan step "+m.radial.maxStep+" > 9");
+  };
+  assert.throws(()=>checkMask(result.masks.before,"RED linear mask"),/mask silhouette ratio/);
+  checkMask(result.masks.after,"GREEN rounded mask");
+  for(const [i,cycle] of result.cycles.entries()){
+    assert.ok(cycle.loaded>cycle.baseline,"cycle "+i+" did not upload a texture");
+    assert.equal(cycle.after,cycle.baseline,"cycle "+i+" texture memory did not return to baseline");
+  }
+  const all=[...result.rows,...result.real];
+  report.cloudEdges.minRetention=Object.fromEntries(Object.keys(result.coverage).map(shape=>[shape,Math.min(...all.filter(r=>r.shape===shape).map(r=>r.retention))]));
+  // Do not silently declare the stricter raw-cloud contour criterion satisfied.
+  report.cloudEdges.rawContourOutsideTarget=all.filter(r=>r.after.radial.ratio===null||r.after.radial.ratio>1.6).map(r=>({shape:r.shape,seed:r.seed,tag:r.tag,radial:r.after.radial}));
+  console.log("[CRIT-072] rounded mask, full-image light and texture lifetime",result.masks,result.cycles,report.cloudEdges.minRetention);
+  console.log("[CRIT-072] raw cloud contour outside 1.6 (shape design, not mask)",report.cloudEdges.rawContourOutsideTarget.length);
 }
 
 try {
@@ -176,11 +243,11 @@ try {
         const v=a[(y*w+x)*4+3];
         if(x<2||y<2||x>=w-2||y>=h-2)edge=Math.max(edge,v);else inside=Math.max(inside,v);
       }
-      rows.push({name:n.name,edge,inside});
+      rows.push({name:n.name,edge,inside,depthWrite:n.material.depthWrite,premultiplyAlpha:n.material.map.premultiplyAlpha});
     });return rows;
   });
   assert.ok(report.liveClouds.length>0,'mounted sector has no clouds');
-  for(const c of report.liveClouds){assert.equal(c.edge,0,c.name+' live perimeter');assert.ok(c.inside>0,c.name+' live interior');}
+  for(const c of report.liveClouds){assert.equal(c.edge,0,c.name+' live perimeter');assert.ok(c.inside>0,c.name+' live interior');assert.equal(c.depthWrite,false,c.name+' live depthWrite');assert.equal(c.premultiplyAlpha,false,c.name+' live premultiplyAlpha');}
   await page.screenshot({ path: resolve(out, "01-far-" + picks.calm.kind + ".png") });
   await arrive(-38, 28);
   report.near = await state();

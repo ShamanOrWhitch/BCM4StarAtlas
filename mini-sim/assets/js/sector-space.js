@@ -488,29 +488,36 @@
       else if (c.shape === "knot") { var a = rand() * 6.28, d = i < 8 ? rand() * 20 : 50 + rand() * 30; x = 128 + Math.cos(a) * d; y = 128 + Math.sin(a) * d; rad = i < 8 ? 40 + rand() * 20 : 14 + rand() * 18; }
       else if (c.shape === "wisp") { x = 30 + rand() * 196; y = 60 + rand() * 136; rad = 30 + rand() * 50; }
       else { var a2 = rand() * 6.28, d2 = Math.pow(rand(), 0.7) * 80; x = 128 + Math.cos(a2) * d2; y = 128 + Math.sin(a2) * d2 * 0.8; rad = 24 + rand() * 44; }
+      // Keep seeded centres away from the outer fade, without changing the RNG sequence.
+      x = Math.max(40, Math.min(216, x)); y = Math.max(40, Math.min(216, y));
       blob(x, y, rad, rand() < 0.25 ? hot : base, c.shape === "wisp" ? 0.5 : 0.75);
     }
-    // BUG-072: fade the canvas once, without moving or recolouring the seeded blobs.
-    // Pixel/scene evidence: scripts/sector-space-probe.mjs. Two transparent border
-    // pixels also keep the additive texture clean under bilinear filtering.
+    // CRIT-072: a cached rounded (fourth-power) radial envelope with a 48px
+    // smoothstep ramp. Unlike multiplied linear ramps, its slope is continuous.
+    // Keep the two-pixel transparent perimeter, including for mipmapped sampling.
+    if (!cloudTexture.edgeMask) {
+      var mask = root.document.createElement("canvas");
+      mask.width = mask.height = 256;
+      var mg = mask.getContext("2d"), pixels = mg.createImageData(256, 256);
+      for (var my = 0; my < 256; my += 1) for (var mx = 0; mx < 256; mx += 1) {
+        var dx = mx - 127.5, dy = my - 127.5;
+        var r = Math.sqrt(Math.sqrt(dx * dx * dx * dx + dy * dy * dy * dy));
+        var u = Math.max(0, Math.min(1, (125.5 - r) / 48));
+        pixels.data[(my * 256 + mx) * 4 + 3] = Math.round(255 * u * u * (3 - 2 * u));
+      }
+      mg.putImageData(pixels, 0, 0);
+      cloudTexture.edgeMask = mask;
+    }
     g.save();
     g.globalAlpha = 1;
     g.globalCompositeOperation = "destination-in";
-    var fade = function (x, y) {
-      var edge = g.createLinearGradient(0, 0, x, y);
-      edge.addColorStop(0, "rgba(0,0,0,0)");
-      edge.addColorStop(2 / 256, "rgba(0,0,0,0)");
-      edge.addColorStop(32 / 256, "rgba(0,0,0,1)");
-      edge.addColorStop(224 / 256, "rgba(0,0,0,1)");
-      edge.addColorStop(254 / 256, "rgba(0,0,0,0)");
-      edge.addColorStop(1, "rgba(0,0,0,0)");
-      g.fillStyle = edge;
-      g.fillRect(0, 0, 256, 256);
-    };
-    fade(256, 0); fade(0, 256);
+    g.drawImage(cloudTexture.edgeMask, 0, 0);
     g.restore();
-    // End BUG-072 canvas fade.
     var tex = new THREE.CanvasTexture(cv);
+    tex.premultiplyAlpha = false;
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.minFilter = THREE.LinearMipmapLinearFilter !== undefined ? THREE.LinearMipmapLinearFilter : THREE.LinearMipMapLinearFilter;
+    tex.generateMipmaps = true;
     if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
     return tex;
   }
