@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "mini-sim/**"
+      - "scripts/race-hazard-glb-probe.mjs"
       - "scripts/minisim-local-transitions-playwright.mjs"
       - "scripts/warp-round-trip-probe.mjs"
       - "scripts/warp-map-gamepad-probe.mjs"
@@ -57,6 +58,7 @@ on:
     branches: [main]
     paths:
       - "mini-sim/**"
+      - "scripts/race-hazard-glb-probe.mjs"
       - "scripts/minisim-local-qa.mjs"
       - "scripts/minisim-standalone-qa.mjs"
       - "scripts/supaflex-wave-timer-probe.mjs"
@@ -355,6 +357,49 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: minisim-standalone-space-qa
+          path: .qa-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+          include-hidden-files: true
+
+  standalone-race-kits:
+    name: standalone-race-kits (Arena GLB visual parity)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            .github/workflows
+            mini-sim
+            scripts
+            tools/minisim-qa
+            tools/minisim-network
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build First Planet from this SHA (runner only)
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:wordpress
+        working-directory: mini-sim/first-planet
+      - name: Install Chromium
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+        working-directory: tools/minisim-qa
+      - name: Run T26 race hazard GLB visual parity
+        timeout-minutes: 6
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/race-hazard-glb-probe.mjs
+      - name: Upload race kit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: minisim-standalone-race-kits
           path: .qa-artifacts/
           if-no-files-found: warn
           retention-days: 14
