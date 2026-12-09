@@ -168,6 +168,9 @@ async function desktopChecks(page) {
   const drift = await signal(page);
   await pad(page, { axis: 0.5 });
   await settle();
+  // At CI tempo the 100 ms poll plus the 150 ms quiet window can land after the fixed settle
+  // (run 48192618366: the event arrived, the snapshot was taken first). Wait for it, then assert exactly one edge.
+  await page.waitForFunction((seq) => window.BCMInputDevice.seq > seq, initial.seq, { timeout: 4000 }).catch(() => {});
   const threshold = await signal(page);
   const edgeEvent = await page.evaluate(() => window.qaDeviceEvents.at(-1));
   check("A1", "axis 0.2 is silent, 0.5 emits exactly one pad edge",
