@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { createReadStream, statSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { join, extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { cleanClip } from "./clean-clip.mjs";
 
 const [name = "99", video] = process.argv.slice(2);
 const ROOT = resolve(new URL("../../", import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1"));
@@ -106,6 +107,11 @@ const result = await page.evaluate(async ({ glb, hasVideo }) => {
   return { clip: { name: clip.name, fps, frames: clipFrames }, duration: clip.duration, tracks: clip.tracks.length, scale: k, jpg: sheet.toDataURL("image/jpeg", 0.85), track };
 }, { glb: `/mini-sim/assets/breakdance/moves/${name}.glb`, hasVideo: Boolean(video) });
 
+if (name === "99") {
+  const cleaned = cleanClip(result.clip);
+  result.clip = cleaned.clip;
+  writeFileSync(join(OUT, `${name}-cleanup.json`), JSON.stringify(cleaned.edits, null, 2));
+}
 writeFileSync(join(ROOT, `mini-sim/assets/breakdance/moves/${name}.clip.json`), JSON.stringify(result.clip));
 writeFileSync(join(OUT, `${name}.jpg`), Buffer.from(result.jpg.split(",")[1], "base64"));
 

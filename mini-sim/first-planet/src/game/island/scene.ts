@@ -1564,17 +1564,25 @@ export function createIsland(
   }
 
   function frame(now: number, phase: Phase) {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const realDt = Math.max(0, (now - last) / 1000);
+    const dt = Math.min(0.05, realDt);
     last = now;
     if (phase === "play") {
-      acc += dt;
-      if (acc > 0.2) acc = 0.2;
+      // The hall step returns before island physics (sim.step -> stepDance).
+      // Preserve wall time for the fixed scoring ticks and their render remainder.
+      const dancing = !!sim.dance;
+      acc += dancing ? realDt : dt;
+      if (!dancing && acc > 0.2) acc = 0.2;
       const step = 1 / 60;
-      while (acc >= step) {
+      while (acc + 1e-10 >= step) {
+        const hallBefore = sim.dance;
         sim.step(step);
-        acc -= step;
+        acc = Math.max(0, acc - step);
+        // Never feed accumulated dance time into island physics after leaving;
+        // a completed match needs at most one input tick, not unbounded catch-up.
+        if (hallBefore && (!sim.dance || sim.dance.over)) { acc = 0; break; }
       }
-    } else acc = 0;
+    } else if (!sim.dance) acc = 0;
 
     // Same renderer, separate scene, return before any island animation or draw.
     // State: scripts/bboy-hall.test.mjs; real render/camera: scripts/bboy-room-probe.mjs.
@@ -1596,14 +1604,14 @@ export function createIsland(
       const swap = hall.swap > 0 || hall.over;
       if (crewBody && crewRig) {
         if (!ownDancer || ownDancer.body !== crewBody) ownDancer = { body: crewBody, rig: crewRig, dance: null, turned: false };
-        if (phase === "play") poseDancer(ownDancer, !swap && hall.player === 0, hall.move, hall.clipT, dt);
+        if (phase === "play") poseDancer(ownDancer, !swap && hall.player === 0, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt);
       }
       rivalSpot.visible = hall.mode === "battle";
       if (rivalSpot.visible) {
         void loadRival();
         rivalSpot.position.set(1.6, .035, 0);
         rivalSpot.rotation.y = 0;
-        if (rival && phase === "play") poseDancer(rival, !swap && hall.player === 1, hall.move, hall.clipT, dt);
+        if (rival && phase === "play") poseDancer(rival, !swap && hall.player === 1, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt);
       }
       danceRoom.update(dt, activeKeys().has("KeyC"));
       renderer.render(danceRoom.scene, danceRoom.camera);

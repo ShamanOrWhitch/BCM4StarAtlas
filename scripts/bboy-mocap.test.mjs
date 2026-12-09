@@ -143,3 +143,16 @@ test("BUG-082: knee flexion distribution stays within five degrees of the source
     stats.forEach((v,i)=>assert.ok(Math.abs(v-expected[i])<=5, "knee slot "+slot+" "+stats.join(",")));
   }
 });
+
+test("BUG-082: repaired 99 has no >60 degree step, unchanged timebase and unit directions", () => {
+  assert.equal(clip.version,2);
+  assert.equal(clip.frames.length,302);
+  assert.equal(clip.fps,30);
+  const angles=[];
+  for(let i=1;i<clip.frames.length;i++) for(const slot of slots) {
+    const v=sample(clip.frames[i],slot);
+    assert.ok(Math.abs(Math.hypot(...v)-1)<.001);
+    angles.push(angle(sample(clip.frames[i-1],slot),v,slot===3));
+  }
+  assert.ok(Math.max(...angles)<=60,"max step "+Math.max(...angles));
+});
