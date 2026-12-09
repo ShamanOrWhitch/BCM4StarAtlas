@@ -8,13 +8,14 @@ import type { RigJoint } from "../island/rig";
  * side (island/rig.ts). A dance clip (assets/breakdance/moves/<name>.clip.json, made offline from a DeepMotion take
  * by tools/breakdance-lab/shoot.mjs) holds, per frame, where the pelvis is, how the body is turned and which way each
  * limb points in the body's own frame. Setting the pivots to those directions makes any race dance the same take;
- * elbows and the spine do not bend because the bodies have no such joints.
+ * jointed GLBs also have elbows and wrists; version 3 adds separate upper/forearm directions. Spine remains rigid.
  *
  * Frame layout, 25 numbers: pelvis x y z (in hip heights; x and z from the first frame), the body turn as a
  * quaternion x y z w (body frame: +x the dancer's left, +y up, +z forward), then six unit directions in the body
  * frame: arm L, arm R, thigh L, thigh R, shin L, shin R.
+ * Version 3 appends 12 numbers: upper arm L/R, forearm L/R. The first 25 fields remain compatible.
  */
-export type DanceClip = { name: string; fps: number; frames: number[][] };
+export type DanceClip = { name: string; fps: number; version?: number; frames: number[][] };
 
 export type CrewDance = {
   /** Pose the body at `t` seconds of the clip (looped). */
@@ -51,6 +52,9 @@ export function bindCrewDance(root: THREE.Object3D, joints: ReadonlyArray<RigJoi
     const hip = joints.find((j) => j.kind === "hip" && j.side === side);
     const knee = joints.find((j) => (j.kind === "knee" || j.kind === "foot") && j.side === side);
     const arm = joints.find((j) => j.kind === "arm" && j.side === side);
+    const foot = joints.find((j) => j.kind === "foot" && j.side === side && j !== knee);
+    const elbow = joints.find((j) => j.kind === "elbow" && j.side === side);
+    const wrist = joints.find((j) => j.kind === "wrist" && j.side === side);
     if (hip && knee) {
       const h = inRoot(hip.pivot);
       const k = inRoot(knee.pivot);
@@ -58,14 +62,19 @@ export function bindCrewDance(root: THREE.Object3D, joints: ReadonlyArray<RigJoi
       // A one-piece leg has its "knee" at the hip: the thigh then follows the whole leg.
       const thigh = k.distanceTo(h) > 0.02 ? k.clone().sub(h).normalize() : DOWN.clone();
       limbs.push({ joint: hip, rest: thigh, slot: left ? 13 : 16 });
-      const end = farEnd(knee.pivot);
+      const end = foot ? inRoot(foot.pivot) : farEnd(knee.pivot);
       const shin = end && end.distanceTo(k) > 0.02 ? end.sub(k).normalize() : DOWN.clone();
       limbs.push({ joint: knee, rest: shin, slot: left ? 19 : 22, parent: hip });
     }
     if (arm) {
       const s = inRoot(arm.pivot);
-      const end = farEnd(arm.pivot);
-      limbs.push({ joint: arm, rest: end && end.distanceTo(s) > 0.02 ? end.sub(s).normalize() : DOWN.clone(), slot: left ? 7 : 10 });
+      const articulated = elbow && wrist && clip.frames[0]?.length >= 37;
+      const end = articulated ? inRoot(elbow.pivot) : farEnd(arm.pivot);
+      limbs.push({ joint: arm, rest: end && end.distanceTo(s) > 0.02 ? end.sub(s).normalize() : DOWN.clone(), slot: articulated ? (left ? 25 : 28) : (left ? 7 : 10) });
+      if (articulated) {
+        const e = inRoot(elbow.pivot), w = inRoot(wrist.pivot);
+        limbs.push({ joint: elbow, rest: w.distanceTo(e) > .02 ? w.sub(e).normalize() : DOWN.clone(), slot: left ? 31 : 34, parent: arm });
+      }
     }
   }
   if (!hipHeight) {

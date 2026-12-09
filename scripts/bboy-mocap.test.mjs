@@ -121,7 +121,7 @@ function angle(a, b, quaternion = false) {
   const dot = a.reduce((s, x, i) => s + x * b[i], 0) / Math.hypot(...a) / Math.hypot(...b);
   return Math.acos(Math.min(1, Math.max(-1, quaternion ? Math.abs(dot) : dot))) * 180 / Math.PI * (quaternion ? 2 : 1);
 }
-const slots = [3, 7, 10, 13, 16, 19, 22];
+const slots = [3, 7, 10, 13, 16, 19, 22, 25, 28, 31, 34];
 const sample = (frame, slot) => frame.slice(slot, slot + (slot === 3 ? 4 : 3));
 test("BUG-082: no isolated angular jump over 60 degrees with neighbours under 30", () => {
   const bad = [];
@@ -145,7 +145,7 @@ test("BUG-082: knee flexion distribution stays within five degrees of the source
 });
 
 test("BUG-082: repaired 99 has no >60 degree step, unchanged timebase and unit directions", () => {
-  assert.equal(clip.version,2);
+  assert.equal(clip.version,3);
   assert.equal(clip.frames.length,302);
   assert.equal(clip.fps,30);
   const angles=[];
@@ -196,3 +196,15 @@ for (const model of MODELS) {
     assert.ok(maxKnee>90,"maximum actual knee flexion "+maxKnee);
   });
 }
+
+test("IDEA-080: extended clip reproduces actual BVH arm directions, keeps old fields", async () => {
+  const {withArmDirections} = await import("../tools/breakdance-lab/arm-directions.mjs");
+  const {cleanClip} = await import("../tools/breakdance-lab/clean-clip.mjs");
+  const raw = readFileSync(new URL("mini-sim/assets/breakdance/moves/99.bvh", ROOT), "utf8");
+  const derived = withArmDirections(clip,raw);
+  const right = derived.frames.filter(f=>angle(f.slice(28,31),f.slice(34,37))>45).length;
+  assert.equal(right,159,"source right elbow count");
+  const reproduced = cleanClip(derived).clip;
+  assert.deepEqual(reproduced.frames,clip.frames);
+  assert.ok(clip.frames.filter(f=>angle(f.slice(28,31),f.slice(34,37))>45).length>=150);
+});

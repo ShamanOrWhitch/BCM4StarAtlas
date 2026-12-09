@@ -18,7 +18,7 @@ export type CrewRig = {
   joints: ReadonlyArray<RigJoint>;
 };
 
-export type RigJoint = { pivot: THREE.Group; rest: THREE.Euler; side: number; kind: "hip" | "knee" | "foot" | "arm" };
+export type RigJoint = { pivot: THREE.Group; rest: THREE.Euler; side: number; kind: "hip" | "knee" | "foot" | "arm" | "elbow" | "wrist" };
 
 type Pose = {
   hipL: number;
@@ -137,7 +137,59 @@ export function bindCrewRig(root: THREE.Object3D, species = "", sex = ""): CrewR
     return pivot;
   };
 
-  for (const side of [-1, 1]) {
+  // Arena's rigid jointed GLBs already have the six authored pivots on each side.
+  // Wrap their mesh nodes in the same Group contract as the old flat-body rig,
+  // preserving every mesh's world matrix at rest, including armour attachments.
+  const roots = [-1, 1].map(side => {
+    const suffix = side > 0 ? "L" : "R";
+    const thigh = root.children.find(n => n.name === "thigh_" + suffix);
+    const shin = thigh?.children.find(n => n.name === "shin_" + suffix);
+    const foot = shin?.children.find(n => n.name === "foot_" + suffix);
+    const arm = root.children.find(n => n.name === "upper_arm_" + suffix);
+    const elbow = arm?.children.find(n => n.name === "forearm_" + suffix);
+    const hand = elbow?.children.find(n => n.name === "hand_" + suffix);
+    return {side, thigh, shin, foot, arm, elbow, hand};
+  });
+  const jointed = roots.every(r => r.thigh && r.shin && r.foot && r.arm && r.elbow && r.hand);
+  const wrap = (node: THREE.Object3D, parent: THREE.Object3D, side: number, kind: RigJoint["kind"]) => {
+    let anchor = node.getWorldPosition(new THREE.Vector3());
+    if (kind === "arm" && (node as THREE.Mesh).isMesh) {
+      const geo = (node as THREE.Mesh).geometry as THREE.BufferGeometry;
+      geo.computeBoundingBox();
+      const box = geo.boundingBox;
+      if (box) {
+        // Centre of the upper sleeve, half its local cross-section thickness
+        // below the top rim (not the wrist-inclusive whole-arm bounding box).
+        const p = geo.getAttribute("position");
+        const band = box.max.y - Math.max(.015, (box.max.y - box.min.y) * .25);
+        let loX = Infinity, hiX = -Infinity, loZ = Infinity, hiZ = -Infinity;
+        for (let i = 0; i < p.count; i++) if (p.getY(i) >= band) {
+          loX = Math.min(loX, p.getX(i)); hiX = Math.max(hiX, p.getX(i));
+          loZ = Math.min(loZ, p.getZ(i)); hiZ = Math.max(hiZ, p.getZ(i));
+        }
+        if (!(hiX > loX && hiZ > loZ)) {
+          loX=box.min.x; hiX=box.max.x; loZ=box.min.z; hiZ=box.max.z;
+        }
+        const half = Math.min(hiX - loX, hiZ - loZ) / 2;
+        anchor = node.localToWorld(new THREE.Vector3((loX+hiX)/2, box.max.y-half, (loZ+hiZ)/2));
+      }
+    }
+    const p = parent.worldToLocal(anchor);
+    const pivot = pivotAt(parent, p.x, p.y, p.z);
+    pivot.attach(node);
+    joints.push({pivot, rest:pivot.rotation.clone(), side, kind});
+    return pivot;
+  };
+  if (jointed) {
+    for (const r of roots) {
+      const hip = wrap(r.thigh!, root, r.side, "hip");
+      const knee = wrap(r.shin!, hip, r.side, "knee");
+      wrap(r.foot!, knee, r.side, "foot");
+      const shoulder = wrap(r.arm!, root, r.side, "arm");
+      const elbow = wrap(r.elbow!, shoulder, r.side, "elbow");
+      wrap(r.hand!, elbow, r.side, "wrist");
+    }
+  } else for (const side of [-1, 1]) {
     const upper = parts.filter((p) => p.side === side && p.role === "upperLeg");
     const lower = parts.filter((p) => p.side === side && p.role === "lowerLeg");
     const top = union(upper.map((p) => p.box));
@@ -210,6 +262,8 @@ export function bindCrewRig(root: THREE.Object3D, species = "", sex = ""): CrewR
         if (j.kind === "hip") angle = (left ? pose.hipL : pose.hipR) * stride;
         else if (j.kind === "knee") angle = (left ? pose.kneeL : pose.kneeR) * stride;
         else if (j.kind === "foot") angle = -(left ? pose.footL : pose.footR) * stride;
+        else if (j.kind === "elbow") angle = -Math.abs(left ? pose.armL : pose.armR) * stride * .65;
+        else if (j.kind === "wrist") angle = 0;
         // Arms swing with the step; at rest they drift a little with the breath.
         else angle = (left ? pose.armL : pose.armR) * stride + inhale * 0.035 * rest * (left ? 1 : -1);
         j.pivot.rotation.set(j.rest.x - angle, j.rest.y, j.rest.z);

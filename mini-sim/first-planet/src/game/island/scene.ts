@@ -865,12 +865,20 @@ export function createIsland(
     if (second) return second;
     return /profound|punaab/i.test(crewSpecies) ? "human" : "profound";
   }
+  async function loadIslandCrew(species: string) {
+    const legacy = characterPath(species);
+    try {
+      return await loader.loadAsync(shipUrl(legacy.replace("_prototype.glb", "_prototype_jointed.glb")));
+    } catch {
+      return loader.loadAsync(shipUrl(legacy));
+    }
+  }
   async function loadRival() {
     if (rival || rivalLoading) return;
     rivalLoading = true;
     try {
       const species = rivalSpecies();
-      const gltf = await loader.loadAsync(shipUrl(characterPath(species)));
+      const gltf = await loadIslandCrew(species);
       if (!alive) return;
       const body = gltf.scene;
       fitHeight(body, characterHeight(species));
@@ -1944,7 +1952,7 @@ export function createIsland(
   async function wearCrew(species: string) {
     const token = ++crewToken;
     try {
-      const gltf = await loader.loadAsync(shipUrl(characterPath(species)));
+      const gltf = await loadIslandCrew(species);
       if (!alive || token !== crewToken) return;
       const body = gltf.scene;
       fitHeight(body, characterHeight(species));

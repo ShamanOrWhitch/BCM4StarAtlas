@@ -28,7 +28,7 @@ function slerp(a,b,t,q) {
 export function cleanClip(clip) {
   const frames=clip.frames.map(f=>f.slice());
   const edits=[];
-  for(const slot of slots){
+  for(const slot of (frames[0]?.length >= 37 ? [...slots,25,28,31,34] : slots)){
     const q=slot===3, len=q?4:3;
     const get=i=>frames[i].slice(slot,slot+len);
     const put=(i,v)=>frames[i].splice(slot,len,...v.map(x=>+x.toFixed(6)));
@@ -55,5 +55,5 @@ export function cleanClip(clip) {
       if(pass===frames.length-1)throw Error("mocap cleanup did not converge");
     }
   }
-  return {clip:{...clip,version:2,frames},edits};
+  return {clip:{...clip,version:frames[0]?.length >= 37 ? 3 : 2,frames},edits};
 }

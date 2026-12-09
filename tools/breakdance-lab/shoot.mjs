@@ -7,6 +7,7 @@ import { createReadStream, statSync, mkdirSync, writeFileSync, readFileSync } fr
 import { join, extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { cleanClip } from "./clean-clip.mjs";
+import { withArmDirections } from "./arm-directions.mjs";
 
 const [name = "99", video] = process.argv.slice(2);
 const ROOT = resolve(new URL("../../", import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1"));
@@ -108,7 +109,8 @@ const result = await page.evaluate(async ({ glb, hasVideo }) => {
 }, { glb: `/mini-sim/assets/breakdance/moves/${name}.glb`, hasVideo: Boolean(video) });
 
 if (name === "99") {
-  const cleaned = cleanClip(result.clip);
+  const sourceBvh = readFileSync(join(ROOT, "mini-sim/assets/breakdance/moves/99.bvh"), "utf8");
+  const cleaned = cleanClip(withArmDirections(result.clip, sourceBvh));
   result.clip = cleaned.clip;
   writeFileSync(join(OUT, `${name}-cleanup.json`), JSON.stringify(cleaned.edits, null, 2));
 }
