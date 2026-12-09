@@ -272,16 +272,16 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   // PLANET-CORE-1: the real displaced Orbis mesh, in the existing renderer.
   // Markers use two untextured draw calls, not a second canvas or planet mesh.
   const orbitMarkers = new THREE.BufferGeometry();
-  const positions:number[]=[], colors:number[]=[];
+  const markerPositions:number[]=[], markerColors:number[]=[];
   for(const mark of [{n:HOME,color:0x8fe5ff},{n:FORTRESS,color:0xed766a},
     ...game.state.towers.map(t=>({n:t.n,color:0xed766a})),...VILLAGES.map(v=>({n:v.n,color:0xb5ed9c}))]){
     const p=ground(mark.n,2.5);
-    positions.push(p.x,p.y,p.z);
+    markerPositions.push(p.x,p.y,p.z);
     const c=new THREE.Color(mark.color);
-    colors.push(c.r,c.g,c.b);
+    markerColors.push(c.r,c.g,c.b);
   }
-  orbitMarkers.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
-  orbitMarkers.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+  orbitMarkers.setAttribute("position",new THREE.Float32BufferAttribute(markerPositions,3));
+  orbitMarkers.setAttribute("color",new THREE.Float32BufferAttribute(markerColors,3));
   keepG(orbitMarkers);
   const points=new THREE.Points(orbitMarkers,keepM(new THREE.PointsMaterial({vertexColors:true,size:7,sizeAttenuation:false})));
   points.visible=false;scene.add(points);
