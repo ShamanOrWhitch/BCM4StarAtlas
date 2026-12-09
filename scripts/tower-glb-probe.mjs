@@ -46,6 +46,22 @@ try{
   console.log("[tower-glb] RED expected real GLB platform meshes; found",before.models);
   assert.equal(before.models,0);assert.ok(before.boxes>0);
   assert.ok(before.player.grounded);assert.equal(before.player.level,0);
+  // Hold all GLB responses: verify the shared atlas before GLTFLoader can configure
+  // any source material. Check the actual public Three.js constant, not only the helper.
+  await page.waitForFunction(()=>!!window.BCMTowerAPI.glbEvidence().atlasFlags,null,{timeout:15000});
+  const configured=await snapshot(page,"atlas-before-glb");
+  const colorAPI=await page.evaluate(()=>({revision:THREE.REVISION,legacy:THREE.sRGBEncoding??null,modern:THREE.SRGBColorSpace??null}));
+  report.colorAPI=colorAPI;save();
+  function assertAtlas(flags,material=false){
+    assert.equal(flags.flipY,false);
+    assert.equal(flags.srgb,true,"atlas must use sRGB before GLB material creation and after reentry");
+    if(colorAPI.modern!==null)assert.equal(flags.colorSpace,colorAPI.modern);
+    else {assert.notEqual(colorAPI.legacy,null,"Three exposes no sRGB API");assert.equal(flags.encoding,colorAPI.legacy);}
+    assert.equal(flags.sampler,true,"atlas sampler must match both generators");
+    if(material)assert.equal(flags.materialShared,true,"kitMaterial must use the same atlas");
+  }
+  assert.equal(configured.templates,0);
+  assertAtlas(configured.atlasFlags);
   mark("release-kit");
   release();
   await page.waitForFunction(()=>window.BCMTowerAPI.glbEvidence().settled,null,{timeout:75000});
@@ -54,6 +70,9 @@ try{
   assert.equal(after.boxes,0);assert.equal(after.models,before.boxes);
   assert.ok(after.batches>0);assert.equal(after.wallModules,46*3);assert.equal(after.atlas,1);
   assert.deepEqual(after.failures,{});
+  assertAtlas(after.atlasFlags,true);
+  assert.equal(after.atlasSource.length,22);
+  assert.ok(after.atlasSource.every(m=>m.mapped>0&&m.valid&&m.shared&&m.flipY&&m.srgb&&m.sampler&&m.uv),"source atlas flags differ: "+JSON.stringify(after.atlasSource.filter(m=>!m.valid)));
   assert.equal(after.player.level,before.player.level);assert.equal(after.player.sector,before.player.sector);
   assert.ok(after.player.grounded);
   assert.ok(Math.abs(after.player.y-before.player.y)<=.01,"standing height changed");
@@ -100,6 +119,7 @@ try{
     assert.ok(visible.sample.every(m=>Math.abs(m.top-.23)<=.01),"platform top changed");
     if(seed===12345){assert.equal(visible.models,after.models);assert.equal(visible.player.sector,after.player.sector);}
     assert.equal(visible.atlasFlags.flipY,false);assert.equal(visible.atlasFlags.srgb,true);
+    assertAtlas(visible.atlasFlags,true);
     assert.ok(visible.atlasFlags.width>0&&visible.atlasFlags.height>0);
     assert.equal(visible.atlasSource.length,22);assert.ok(visible.atlasSource.every(m=>m.mapped>0&&m.valid),"source atlas UV/color/sampler flags differ");
     if(i===0){

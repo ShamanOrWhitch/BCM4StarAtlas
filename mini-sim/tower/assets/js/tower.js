@@ -1055,6 +1055,29 @@
       }
     }
 
+    // Three r128 exposes sRGBEncoding (lower-case s); newer Three uses colorSpace.
+    function towerAtlasSRGB(texture) {
+      if ("colorSpace" in texture && THREE.SRGBColorSpace !== undefined)
+        return texture.colorSpace === THREE.SRGBColorSpace;
+      return THREE.sRGBEncoding !== undefined && texture.encoding === THREE.sRGBEncoding;
+    }
+    function towerAtlasSampler(texture) {
+      return texture.magFilter === THREE.LinearFilter &&
+        texture.minFilter === THREE.LinearMipmapLinearFilter &&
+        texture.wrapS === THREE.RepeatWrapping && texture.wrapT === THREE.RepeatWrapping;
+    }
+    function configureTowerAtlas(texture) {
+      texture.flipY = false;
+      if ("colorSpace" in texture && THREE.SRGBColorSpace !== undefined)
+        texture.colorSpace = THREE.SRGBColorSpace;
+      else if (THREE.sRGBEncoding !== undefined) texture.encoding = THREE.sRGBEncoding;
+      // Both Arena kit generators declare this same sampler.
+      texture.magFilter = THREE.LinearFilter;
+      texture.minFilter = THREE.LinearMipmapLinearFilter;
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.needsUpdate = true;
+    }
+
     function ensureTowerKit() {
       if(root.hidden||!tower)return;
       if(kitSettled){applyTowerKit();return;}
@@ -1077,10 +1100,7 @@
         if(!active()){atlas?.dispose();return;}
         if(!atlas){kitFailures.atlas="atlas unavailable";kitSettled=true;return;}
         // Configure once, before the shared atlas is passed into the loader.
-        atlas.flipY=false;
-        if("colorSpace" in atlas&&THREE.SRGBColorSpace!==undefined)atlas.colorSpace=THREE.SRGBColorSpace;
-        else if(THREE.SRGBEncoding!==undefined)atlas.encoding=THREE.SRGBEncoding;
-        atlas.needsUpdate=true;
+        configureTowerAtlas(atlas);
         kitAtlas=atlas;
         // GLTFLoader calls this handler for the relative image URI in all 22
         // GLBs. One GPU texture and one HTTP atlas request, not 22 copies.
@@ -1096,12 +1116,19 @@
               if(done||!active()){disposeKitSource(gltf.scene);return;}
               done=true;clearTimeout(timer);
               try{
-                let mapped=0,valid=true;
+                let mapped=0,shared=true,flipY=true,srgb=true,sampler=true,uv=true;
                 gltf.scene.traverse(o=>{if(!o.isMesh)return;for(const m of Array.isArray(o.material)?o.material:[o.material]){
-                  if(m?.map){mapped++;valid=valid&&m.map===atlas&&m.map.flipY===false&&
-                    (("colorSpace" in atlas&&THREE.SRGBColorSpace!==undefined)?m.map.colorSpace===THREE.SRGBColorSpace:m.map.encoding===THREE.SRGBEncoding);}
+                  if(m?.map){
+                    mapped++;
+                    shared=shared&&m.map===atlas;
+                    flipY=flipY&&m.map.flipY===false;
+                    srgb=srgb&&towerAtlasSRGB(m.map);
+                    sampler=sampler&&towerAtlasSampler(m.map);
+                    const attr=o.geometry?.attributes?.uv;
+                    uv=uv&&!!attr&&attr.itemSize===2&&attr.count===o.geometry.attributes.position.count&&Array.from(attr.array).every(Number.isFinite);
+                  }
                 }});
-                kitSourceAudit.set(path,{mapped,valid:mapped>0&&valid});
+                kitSourceAudit.set(path,{mapped,shared,flipY,srgb,sampler,uv,valid:mapped>0&&shared&&flipY&&srgb&&sampler&&uv});
                 resolve(flattenKit(gltf,path));
               }catch(error){kitFailures[path]=String(error.message||error);resolve(null);}
               finally{disposeKitSource(gltf.scene);}
@@ -3938,7 +3965,7 @@
           boxes:platformMeshes.filter(m=>!m.geometry.userData.towerGLB).length,
           hidden:root.hidden,kitSuspended,templateBytes:bytes,proceduralTextures:towerCanvasTextures.size,
           atlasSource:[...kitSourceAudit.entries()].map(([path,a])=>({path,...a})),
-          atlasFlags:kitAtlas?{flipY:kitAtlas.flipY,srgb:("colorSpace" in kitAtlas&&THREE.SRGBColorSpace!==undefined)?kitAtlas.colorSpace===THREE.SRGBColorSpace:kitAtlas.encoding===THREE.SRGBEncoding,width:kitAtlas.image?.width,height:kitAtlas.image?.height}:null,
+          atlasFlags:kitAtlas?{flipY:kitAtlas.flipY,srgb:towerAtlasSRGB(kitAtlas),encoding:kitAtlas.encoding??null,colorSpace:kitAtlas.colorSpace??null,threeRevision:THREE.REVISION,sampler:towerAtlasSampler(kitAtlas),materialShared:kitMaterial?kitMaterial.map===kitAtlas:null,width:kitAtlas.image?.width,height:kitAtlas.image?.height}:null,
           staticCount:staticModels.length,staticHidden:staticModels.every(m=>!m.visible&&!m.matrixAutoUpdate),staticNoRaycast:noRaycast,
           restored:platformMeshes.filter(m=>!m.geometry.userData.towerGLB).every(m=>m.matrixAutoUpdate&&m.visible),
           batches:visibleBatches.length,wallModules:kitWallCount,failures:{...kitFailures},atlas:kitAtlas?1:0, calls:renderer.info.render.calls,
