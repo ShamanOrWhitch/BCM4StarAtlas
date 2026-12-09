@@ -36,7 +36,7 @@ try{
    // The exact event produced by Tower's normal planet handoff; real loader mounts Orbis.
    await page.evaluate(()=>document.querySelector(".bcm-tower").dispatchEvent(new CustomEvent("bcm:tower:planet-ready",{detail:{planet:"orbis",planetSeed:7,raceSeed:5,mode:"single"}})));
    const briefing=page.locator("[data-orbis-briefing]");await briefing.waitFor({timeout:45000});
-   const baseline=await page.evaluate(()=>({phase:window.__BCM_ORBIS_QA__.game.state.phase,orbit:window.__BCM_ORBIS_QA__.game.state.orbit??null,webgl:window.__qaWebGL.size}));
+   const baseline=await page.evaluate(()=>({phase:window.__BCM_ORBIS_QA__.game.state.phase,orbit:window.__BCM_ORBIS_QA__.game.state.orbit??null,render:window.__BCM_ORBIS_QA__.orbitStats?.(),webgl:window.__qaWebGL.size}));
    assert.equal(baseline.phase,"briefing");
    // RED by real mounted state, before interacting with an absent control.
    assert.equal(await page.evaluate(()=>Object.hasOwn(window.__BCM_ORBIS_QA__.game.state,"orbit")),true,"Orbis arrival lacks orbital selection state");
@@ -65,7 +65,7 @@ try{
    assert.equal(before.ship,null);assert.equal(before.landing,null);
    assert.equal(before.orbit.candidate.safe,true,"candidate not safe");
    assert.equal(before.webgl,baseline.webgl,"orbit created another WebGL canvas");
-   assert.equal(before.render.contexts,1);assert.ok(before.render.maxTextureSide<=1024);
+   assert.equal(before.render.contexts,1);assert.ok(before.render.maxTextureSide<=1024);assert.ok(before.render.calls>0&&before.render.calls<=3,"orbit is limited to globe and two marker draws");assert.ok(before.render.calls<=baseline.render.calls);
    if(method==="A"||method==="Start")await page.waitForFunction(()=>document.activeElement?.matches("[data-orbis-land]"));
    await page.screenshot({path:resolve(out,method+"-orbit.png")});
    if(phone)await land.tap();else if(method==="A"||method==="Start")await press(method==="A"?0:9);else await land.click();
@@ -78,7 +78,7 @@ try{
    assert.equal(after.webgl,baseline.webgl,"landing created another context");
    await page.locator("[data-orbis-takeoff]").waitFor();
    await page.screenshot({path:resolve(out,method+"-landed.png")});
-   result.before=before.render;result.after=after.render;result.errorMetres=error;result.target=after.target;result.position=after.position;
+   result.baseline=baseline.render;result.before=before.render;result.after=after.render;result.errorMetres=error;result.target=after.target;result.position=after.position;
    assert.deepEqual(result.errors,[]);
    console.log("[ORBIT]",JSON.stringify(result));persist();
   }finally{await page.close()}

@@ -108,6 +108,17 @@ export function orbisHeight(n: Vec) {
   return hills * (1 - pole) + 1.2 * pole;
 }
 
+export type LandingPoint = { n: Vec; latitude: number; longitude: number; height: number; safe: boolean; reason: string };
+export type OrbitState = { stage: "select" | "descent"; view: Vec; candidate: LandingPoint; elapsed: number };
+export const ORBIT_DESCENT_SECONDS = 2;
+export const ORBIT_LANDING_CLEARANCE = 3.2;
+const ORBIT_ALTITUDE = 95;
+const dot = (a: Vec, b: Vec) => a.x*b.x+a.y*b.y+a.z*b.z;
+const tangent = (n: Vec) => {
+  const a = Math.abs(n.y) > .9 ? {x:0,y:0,z:1} : {x:0,y:1,z:0};
+  const d=dot(a,n);
+  return norm({x:a.x-n.x*d,y:a.y-n.y*d,z:a.z-n.z*d});
+};
 export const HOME: Vec = { x: 0, y: 1, z: 0 };
 export const FORTRESS: Vec = { x: 0, y: -1, z: 0 };
 export const TOWERS: Vec[] = [
@@ -175,6 +186,8 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
 
   const state = {
     phase: "briefing" as "briefing" | "fly",
+    orbit: null as OrbitState | null,
+    landing: null as LandingPoint | null,
     world,
     ship: null as Ship | null,
     fleetId: null as FleetId | null,
@@ -216,8 +229,76 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     state.noteFor = seconds;
   };
 
+  // Orbital arrival is an explicit alternate route from the existing captain's briefing.
+  // No change to the old direct-base takeShip route, combat, ship-core or loader.
+  function landingPoint(n: Vec): LandingPoint {
+    const u=norm(n), height=orbisHeight(u);
+    const latitude=Math.asin(Math.max(-1,Math.min(1,u.y)))*180/Math.PI;
+    const longitude=Math.abs(u.y)>1-1e-9?0:Math.atan2(u.x,u.z)*180/Math.PI;
+    const pos=ground(u,ORBIT_LANDING_CLEARANCE);
+    let reason="";
+    if (dist(pos,ground(HOME,0))<18 || dist(pos,ground(FORTRESS,0))<20) reason="Занятая база или крепость";
+    else if (VILLAGES.some(v=>dist(pos,ground(v.n,0))<14)) reason="Посёлок: выберите свободную площадку";
+    else if (state.towers.some(t=>dist(pos,ground(t.n,0))<14 || (t.hp>0&&!t.captured&&dist(pos,t.at)<ORBIS.towerRange+4))) reason="Пиратская башня или её зона огня";
+    const e=tangent(u), f=norm({x:u.y*e.z-u.z*e.y,y:u.z*e.x-u.x*e.z,z:u.x*e.y-u.y*e.x});
+    // Measure local slope in two orthogonal tangent directions over two metres.
+    for(const axis of [e,f]) {
+      const sample=(sign:number)=>orbisHeight(norm({x:u.x+axis.x*sign/ORBIS.radius,y:u.y+axis.y*sign/ORBIS.radius,z:u.z+axis.z*sign/ORBIS.radius}));
+      if(Math.abs(sample(1)-sample(-1))/2>.45&&!reason)reason="Слишком крутой склон";
+    }
+    return {n:u,latitude,longitude,height,safe:!reason,reason};
+  }
+  function openOrbit() {
+    if(state.phase!=="briefing"||state.ship||state.orbit)return false;
+    const view={x:0,y:0,z:1};
+    state.orbit={stage:"select",view,candidate:landingPoint(view),elapsed:0};
+    return true;
+  }
+  function selectOrbitPoint(n: Vec) {
+    const o=state.orbit;
+    if(!o||o.stage!=="select"||![n.x,n.y,n.z].every(Number.isFinite)||Math.hypot(n.x,n.y,n.z)<1e-6)return false;
+    const u=norm(n);
+    // UI raycasts the real globe; the core also rejects the hidden hemisphere.
+    if(dot(u,o.view)<=.25)return false;
+    o.candidate=landingPoint(u);
+    return o.candidate.safe;
+  }
+  function rotateOrbit(yaw:number,pitch:number) {
+    const o=state.orbit;
+    if(!o||o.stage!=="select"||![yaw,pitch].every(Number.isFinite)||(!yaw&&!pitch))return false;
+    const lat=Math.max(-Math.PI/2+.035,Math.min(Math.PI/2-.035,Math.asin(o.view.y)+pitch));
+    const lon=Math.atan2(o.view.x,o.view.z)+yaw;
+    o.view=sph(lat,lon);
+    return selectOrbitPoint(o.view);
+  }
+  function cancelOrbit() {
+    if(state.orbit?.stage!=="select")return false;
+    state.orbit=null;
+    return true;
+  }
+  function confirmOrbit(id:FleetId) {
+    const o=state.orbit;
+    if(!o||o.stage!=="select"||!o.candidate.safe||state.ship)return false;
+    const candidate=landingPoint(o.candidate.n);
+    if(!candidate.safe)return false;
+    const make=FLEET.find(f=>f.id===id);
+    if(!make)return false;
+    // Spawn the captain's selected ship above the committed point, then descend
+    // along its local normal in simulation time; no surface simulation mid-descent.
+    state.landing={...candidate,n:{...candidate.n}};
+    o.candidate=candidate;
+    o.stage="descent";
+    o.elapsed=0;
+    state.ship=core.create("hover",{position:ground(candidate.n,ORBIT_ALTITUDE),forward:tangent(candidate.n),up:candidate.n,tune:{speed:make.speed}});
+    state.ship.hold=ORBIT_LANDING_CLEARANCE;
+    state.fleetId=make.id;
+    state.hp=make.hp;
+    state.hold=[];
+    return true;
+  }
   /** The captain lets the hero take a ship (FLEET id). */
   function takeShip(id: FleetId) {
+    if(state.orbit)return;
     const make = FLEET.find((f) => f.id === id) ?? FLEET[0];
     const start = ground(norm({ x: 0.06, y: 1, z: 0.1 }), 3.2);
     state.ship = core.create("hover", { position: start, forward: { x: 0, y: 0, z: 1 }, tune: { speed: make.speed } });
@@ -377,6 +458,21 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
   function step(dt: number, intent: Intent) {
     const d = Math.max(0, Math.min(0.1, dt));
     state.noteFor = Math.max(0, state.noteFor - d);
+    if (state.orbit) {
+      const o=state.orbit;
+      if(o.stage==="descent"&&state.ship&&state.landing){
+        o.elapsed=Math.min(ORBIT_DESCENT_SECONDS,o.elapsed+d);
+        const t=Math.min(1,o.elapsed/ORBIT_DESCENT_SECONDS), ease=t*t*(3-2*t);
+        state.ship.position=ground(state.landing.n,ORBIT_ALTITUDE+(ORBIT_LANDING_CLEARANCE-ORBIT_ALTITUDE)*ease);
+        if(o.elapsed+1e-9>=ORBIT_DESCENT_SECONDS){
+          state.ship.position=ground(state.landing.n,ORBIT_LANDING_CLEARANCE);
+          state.orbit=null;
+          state.phase="fly";
+          say("Посадка завершена. Корабль на выбранной площадке.",4);
+        }
+      }
+      return;
+    }
     if (state.phase !== "fly" || !state.ship) return;
     // The pilot hacks a terminal: the ship hangs where it is, the towers hold their fire.
     if (state.hack) {
@@ -706,7 +802,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     return null;
   }
 
-  return { state, step, takeShip, canBuild, villageNear, shieldUp, hackable, startHack, hackMove, hackRestart, hackResetBoard, leaveHack, setHackPaused, dismissHackWave, castSpell, chooseSpell };
+  return { state, step, takeShip, openOrbit, selectOrbitPoint, rotateOrbit, cancelOrbit, confirmOrbit, canBuild, villageNear, shieldUp, hackable, startHack, hackMove, hackRestart, hackResetBoard, leaveHack, setHackPaused, dismissHackWave, castSpell, chooseSpell };
 }
 
 export type Orbis = ReturnType<typeof createOrbis>;

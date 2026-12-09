@@ -139,3 +139,21 @@ test("PLANET-CORE-1: select visible safe ground, cancel, then land at committed 
   game.step(.05,{});
   assert.ok(len(sub(game.state.ship.position,expected))<.01,"ship settles at different point");
 });
+
+test("PLANET-CORE-1: an occupied or hostile candidate cannot commit, visible coordinate is normalized",()=>{
+  const game=createOrbis(9);
+  game.openOrbit();
+  game.rotateOrbit(.3,.55);
+  assert.equal(game.state.orbit.candidate.safe,false);
+  assert.equal(game.confirmOrbit("lancer"),false);
+  assert.equal(game.state.ship,null);
+  assert.equal(game.state.landing,null);
+  game.rotateOrbit(-.3,-.55);
+  assert.equal(game.selectOrbitPoint({x:0,y:0,z:4}),true);
+  assert.ok(Math.abs(len(game.state.orbit.candidate.n)-1)<1e-9);
+  assert.equal(game.selectOrbitPoint({x:0,y:0,z:0}),false);
+  assert.equal(game.state.orbit.candidate.longitude,0);
+  assert.equal(game.cancelOrbit(),true);
+  game.takeShip("lancer");
+  assert.equal(game.state.phase,"fly","legacy captain route");
+});

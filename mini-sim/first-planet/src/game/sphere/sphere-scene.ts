@@ -269,10 +269,94 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
     camera.updateProjectionMatrix();
   }
 
+  // PLANET-CORE-1: the real displaced Orbis mesh, in the existing renderer.
+  // Markers use two untextured draw calls, not a second canvas or planet mesh.
+  const orbitMarkers = new THREE.BufferGeometry();
+  const positions:number[]=[], colors:number[]=[];
+  for(const mark of [{n:HOME,color:0x8fe5ff},{n:FORTRESS,color:0xed766a},
+    ...game.state.towers.map(t=>({n:t.n,color:0xed766a})),...VILLAGES.map(v=>({n:v.n,color:0xb5ed9c}))]){
+    const p=ground(mark.n,2.5);
+    positions.push(p.x,p.y,p.z);
+    const c=new THREE.Color(mark.color);
+    colors.push(c.r,c.g,c.b);
+  }
+  orbitMarkers.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+  orbitMarkers.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+  keepG(orbitMarkers);
+  const points=new THREE.Points(orbitMarkers,keepM(new THREE.PointsMaterial({vertexColors:true,size:7,sizeAttenuation:false})));
+  points.visible=false;scene.add(points);
+  const markerGeo=keepG(new THREE.BufferGeometry());
+  markerGeo.setAttribute("position",new THREE.Float32BufferAttribute([0,0,0],3));
+  const markerMat=keepM(new THREE.PointsMaterial({color:0xffd23a,size:13,sizeAttenuation:false}));
+  const marker=new THREE.Points(markerGeo,markerMat);
+  marker.visible=false;scene.add(marker);
+  const ray=new THREE.Raycaster();
+  let orbitRendered=false;
+  let lastRender={mode:"briefing",calls:0,triangles:0,textures:0,maxTextureSide:0,contexts:1};
+  function orbitStats(){
+    let maxTextureSide=0;
+    if(lastRender.mode!=="orbit"){
+      scene.traverseVisible(o=>{
+        const mesh=o as THREE.Mesh;
+        if(!mesh.material)return;
+        for(const m of Array.isArray(mesh.material)?mesh.material:[mesh.material]){
+          for(const value of Object.values(m)){
+            if(value instanceof THREE.Texture){
+              const im=value.image as {width?:number;height?:number}|undefined;
+              maxTextureSide=Math.max(maxTextureSide,im?.width||0,im?.height||0);
+            }
+          }
+        }
+      });
+    }
+    return {...lastRender,maxTextureSide};
+  }
+  function recordRender(mode:string){
+    lastRender={mode,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures,maxTextureSide:0,contexts:1};
+  }
+  function pickOrbit(clientX:number,clientY:number){
+    if(game.state.orbit?.stage!=="select"||!orbitRendered)return false;
+    const rect=canvas.getBoundingClientRect();
+    if(rect.width<1||rect.height<1)return false;
+    const ndc=new THREE.Vector2(2*(clientX-rect.left)/rect.width-1,1-2*(clientY-rect.top)/rect.height);
+    if(Math.abs(ndc.x)>1||Math.abs(ndc.y)>1)return false;
+    ray.setFromCamera(ndc,camera);
+    const hit=ray.intersectObject(planet,false)[0];
+    if(!hit)return false;
+    const p=hit.point.normalize();
+    return game.selectOrbitPoint({x:p.x,y:p.y,z:p.z});
+  }
+  function drawOrbit(){
+    const o=game.state.orbit!;
+    const n=o.view;
+    const half=Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*Math.min(1,camera.aspect));
+    const distance=(R+8)/Math.sin(half*.82);
+    camera.position.set(n.x,n.y,n.z).multiplyScalar(distance);
+    camera.up.set(0,1,0);camera.lookAt(0,0,0);camera.updateMatrixWorld(true);
+    const p=ground(o.candidate.n,4);
+    marker.position.set(p.x,p.y,p.z);
+    markerMat.color.setHex(o.candidate.safe?0xffd23a:0xff5656);
+    const oldBg=scene.background,oldFog=scene.fog;
+    const keep=new Set<THREE.Object3D>([planet,points,marker,sun]);
+    const visible=scene.children.map(obj=>[obj,obj.visible] as const);
+    try{
+      for(const [obj] of visible)obj.visible=keep.has(obj)||(obj as THREE.Light).isLight===true;
+      scene.background=new THREE.Color(0x080f20);scene.fog=null;
+      renderer.render(scene,camera);
+      recordRender("orbit");
+      orbitRendered=true;
+    }finally{
+      for(const [obj,v] of visible)obj.visible=v;
+      scene.background=oldBg;scene.fog=oldFog;
+    }
+  }
+
   const basis = new THREE.Matrix4();
   function frame(time: number) {
     resize();
     const s = game.state;
+    if(s.orbit?.stage==="select"){drawOrbit();return;}
+    orbitRendered=false;
     tiers.forEach((tier, i) => { tier.visible = i <= s.castle; });
     flag.rotation.y = Math.sin(time * 0.0013) * 0.25;
     s.towers.forEach((t, i) => {
@@ -398,6 +482,11 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       camera.position.copy(p).addScaledVector(f, -15).addScaledVector(u, 6);
       camera.up.copy(u);
       camera.lookAt(p.clone().addScaledVector(f, 8));
+      if(s.orbit?.stage==="descent"){
+        const t=Math.min(1,s.orbit.elapsed/2);
+        camera.position.addScaledVector(u,75*(1-t));
+        camera.lookAt(p.clone().addScaledVector(f,8));
+      }
     } else {
       // Before the captain's word: look at the home base from above.
       shipMesh.visible = false;
@@ -407,6 +496,7 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       camera.lookAt(top.x, top.y, top.z);
     }
     renderer.render(scene, camera);
+    recordRender(s.orbit?.stage==="descent"?"descent":s.phase);
   }
 
   function dispose() {
@@ -423,5 +513,5 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   }
 
   /** The renderer, for the SupaFlex board to draw with while a tower is hacked (one WebGL context). */
-  return { frame, dispose, nextTier, renderer };
+  return { frame, dispose, nextTier, renderer, pickOrbit, orbitStats };
 }

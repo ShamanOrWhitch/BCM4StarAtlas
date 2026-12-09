@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { activeKeys, bindKeyboard } from "@/game/input";
 import { bindGamepad } from "@/game/gamepad";
-import { CAPTAIN, CASTLE_TIERS, FLEET, LOOT_NAMES, SPELLS, SPELL_ORDER, createOrbis, type FleetId, type LootKind, type SpellId } from "@/game/sphere/orbis";
+import { CAPTAIN, CASTLE_TIERS, FLEET, LOOT_NAMES, SPELLS, SPELL_ORDER, createOrbis, type FleetId, type LootKind, type SpellId, type OrbitState } from "@/game/sphere/orbis";
 import { createOrbisScene } from "@/game/sphere/sphere-scene";
 import { createSupaflexView } from "@/game/supaflex/view";
 import { TOWER_LEVELS } from "@/game/supaflex/levels";
@@ -16,6 +16,7 @@ import { createProgressHint, createStepper, padDir, step as stepHack } from "@/g
  */
 type Hud = {
   phase: "briefing" | "fly";
+  orbit: OrbitState | null;
   hp: number;
   hpMax: number;
   hold: LootKind[];
@@ -62,6 +63,10 @@ export function SphereWorld({
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<ReturnType<typeof createOrbis> | null>(null);
+  const orbitViewRef = useRef<ReturnType<typeof createOrbisScene> | null>(null);
+  const landRef = useRef<HTMLButtonElement | null>(null);
+  const orbitShip = useRef<FleetId>("lancer");
+  const [chosenShip,setChosenShip]=useState<FleetId>("lancer");
   const liveRef = useRef(live);
   liveRef.current = live;
   const waveContinueRef = useRef<HTMLButtonElement | null>(null);
@@ -70,6 +75,7 @@ export function SphereWorld({
   const [hud, setHud] = useState<Hud | null>(null);
   const [error, setError] = useState("");
   useEffect(() => { if (hud?.hack?.wavePending) waveContinueRef.current?.focus(); }, [hud?.hack?.wavePending]);
+  useEffect(() => { if(hud?.orbit?.stage==="select")landRef.current?.focus({preventScroll:true}); },[hud?.orbit?.stage]);
 
   useEffect(() => {
     if (live) onStartAudio?.();
@@ -88,7 +94,8 @@ export function SphereWorld({
       onLoadError?.(err);
       return;
     }
-    (window as unknown as { __BCM_ORBIS_QA__?: unknown }).__BCM_ORBIS_QA__ = { game };
+    orbitViewRef.current=view;
+    (window as unknown as { __BCM_ORBIS_QA__?: unknown }).__BCM_ORBIS_QA__ = { game, orbitStats:view.orbitStats };
     const unbindKeys = bindKeyboard(window);
     const unbindPad = bindGamepad(window, "island");
     // SupaFlex draws with Orbis's own renderer (one WebGL context).
@@ -106,6 +113,7 @@ export function SphereWorld({
     let hacking = false;
     let announcedWave: typeof game.state.hack = null;
     let wavePadWas = false;
+    let orbitButtons=[false,false,false,false,false];
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
       const dt = Math.min(0.05, (now - last) / 1000);
@@ -120,7 +128,29 @@ export function SphereWorld({
       wavePadWas = wavePadDown;
       // The hack's own music while it lasts.
       if (!!hack !== hacking) { hacking = !!hack; hackAudioRef.current?.(hacking); }
-      if (hack) {
+      const orbit=game.state.orbit;
+      const orbitNow=[0,1,9,4,5].map(i=>!!wavePad?.buttons[i]?.pressed);
+      const orbitEdge=(i:number)=>orbitNow[i]&&!orbitButtons[i];
+      orbitButtons=orbitNow;
+      if(orbit){
+        if(liveRef.current&&!document.hidden){
+          if(orbit.stage==="select"){
+            const axis=(i:number)=>{const v=wavePad?.axes[i]??0;return Math.abs(v)>.2?v:0;};
+            const yaw=axis(0)||((has("ArrowRight","KeyD")?1:0)-(has("ArrowLeft","KeyA")?1:0));
+            const pitch=-axis(1)||((has("ArrowUp","KeyW")?1:0)-(has("ArrowDown","KeyS")?1:0));
+            if(yaw||pitch)game.rotateOrbit(yaw*dt*.9,pitch*dt*.9);
+            if(orbitEdge(3)||orbitEdge(4)){
+              const at=FLEET.findIndex(f=>f.id===orbitShip.current);
+              const id=FLEET[(at+(orbitEdge(3)?-1:1)+FLEET.length)%FLEET.length].id;
+              orbitShip.current=id;setChosenShip(id);
+            }
+            if(orbitEdge(1)||pressed("Escape"))game.cancelOrbit();
+            else if(orbitEdge(0)||orbitEdge(2)||pressed("Enter","Space"))game.confirmOrbit(orbitShip.current);
+          }else game.step(dt,{});
+        }
+        wasDown=new Set(k);
+        view.frame(now);
+      } else if (hack) {
         const active = liveRef.current && !document.hidden;
         const wasPending = hack.wavePending;
         if (active) game.step(dt, {});
@@ -184,6 +214,7 @@ export function SphereWorld({
         const make = FLEET.find((f) => f.id === s.fleetId);
         setHud({
           phase: s.phase,
+          orbit: s.orbit ? {...s.orbit,view:{...s.orbit.view},candidate:{...s.orbit.candidate,n:{...s.orbit.candidate.n}}}:null,
           hp: s.hp,
           hpMax: make ? make.hp : 0,
           hold: s.hold.slice(),
@@ -217,6 +248,7 @@ export function SphereWorld({
       unbindKeys();
       unbindPad();
       board.dispose();
+      orbitViewRef.current=null;
       view.dispose();
     };
   }, []);
@@ -227,14 +259,15 @@ export function SphereWorld({
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-slate-950" data-bcm-planet="orbis">
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" style={hud?.orbit?.stage==="select"?{touchAction:"none",cursor:"crosshair"}:undefined} onPointerDown={e=>{if(hud?.orbit?.stage==="select")orbitViewRef.current?.pickOrbit(e.clientX,e.clientY);}} />
       {error ? <div className={`${panel} absolute left-4 top-4`}>{error}</div> : null}
-      {hud && hud.phase === "briefing" ? (
+      {hud && hud.phase === "briefing" && !hud.orbit ? (
         <div className={`${panel} absolute left-1/2 top-1/2 w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2`} data-orbis-briefing data-gamepad-menu>
           <div className="text-xs uppercase tracking-widest text-amber-300">Орбис · база на северном полюсе</div>
           <div className="mt-1 text-lg font-bold">{CAPTAIN.name}</div>
           {CAPTAIN.lines.map((line) => <p key={line} className="mt-2 text-sm leading-snug">{line}</p>)}
-          <div className="mt-4 grid gap-2 sm:grid-cols-3">
+          <button type="button" data-orbis-open-orbit className="mt-3 min-h-11 w-full rounded-xl bg-sky-700 px-3 py-2 font-semibold focus:outline focus:outline-2 focus:outline-amber-300" onClick={()=>gameRef.current?.openOrbit()}>Орбита · выбрать место посадки</button>
+          <div className="mt-3 grid gap-2 sm:grid-cols-3">
             {FLEET.map((make) => (
               <button key={make.id} type="button" data-orbis-ship={make.id}
                 className="rounded-xl border border-amber-300/50 bg-slate-800 px-3 py-2 text-left hover:bg-slate-700 focus:outline focus:outline-2 focus:outline-amber-300"
@@ -247,6 +280,27 @@ export function SphereWorld({
           <div className="mt-3 text-xs text-slate-400">W/S — тяга · A/D — поворот · R/F — высота · Пробел — огонь · Shift — форсаж</div>
         </div>
       ) : null}
+      {hud?.orbit?.stage==="select" ? <>
+        <div className={`${panel} absolute left-2 right-2 top-2 text-xs sm:left-4 sm:right-auto sm:top-4`} data-orbis-orbit>
+          <div className="font-bold text-sm text-amber-300">Орбис · орбита</div>
+          <div>Выберите точку на шаре · стик / стрелки — обзор · LB/RB — корабль</div>
+          <div>Голубой — база · красный — пираты · зелёный — посёлки</div>
+        </div>
+        <div className={`${panel} absolute bottom-2 left-2 right-2 text-sm sm:left-1/2 sm:right-auto sm:w-96 sm:-translate-x-1/2`} data-orbis-landing-panel>
+          <div data-orbis-coordinate className="font-semibold tabular-nums">{hud.orbit.candidate.latitude.toFixed(2)}° шир. · {hud.orbit.candidate.longitude.toFixed(2)}° долг.</div>
+          <div className={hud.orbit.candidate.safe?"text-green-200":"text-red-300"} data-orbis-safety>{hud.orbit.candidate.safe?"Свободный участок · низкие холмы":hud.orbit.candidate.reason} · {hud.orbit.candidate.height.toFixed(1)} м</div>
+          <label className="mt-1 flex items-center justify-between gap-2 text-xs">Корабль
+            <select className="min-h-10 rounded bg-slate-800 px-2 text-sm" value={chosenShip} onChange={e=>{const id=e.target.value as FleetId;orbitShip.current=id;setChosenShip(id);landRef.current?.focus({preventScroll:true});}}>
+              {FLEET.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+          </label>
+          <div className="mt-1 grid grid-cols-2 gap-2">
+            <button type="button" ref={landRef} data-orbis-land aria-disabled={!hud.orbit.candidate.safe} className="min-h-11 rounded-lg bg-sky-700 px-2 py-2 font-bold focus:outline focus:outline-2 focus:outline-amber-300 aria-disabled:opacity-50" onClick={()=>gameRef.current?.confirmOrbit(orbitShip.current)}>Посадка (A · Start)</button>
+            <button type="button" data-orbis-orbit-back className="min-h-11 rounded-lg bg-slate-700 px-2 py-2 focus:outline focus:outline-2 focus:outline-amber-300" onClick={()=>gameRef.current?.cancelOrbit()}>Назад (B)</button>
+          </div>
+        </div>
+      </> : null}
+      {hud?.orbit?.stage==="descent" ? <div className={`${panel} absolute left-2 right-2 top-2 text-center text-sm`} data-orbis-descent>Спуск к выбранной площадке · {Math.round(hud.orbit.elapsed/2*100)}%</div> : null}
       {hud && hud.hack ? (
         <div className={`${panel} absolute left-2 right-2 top-2 max-h-[calc(100%-1rem)] max-w-xl overflow-y-auto text-sm sm:left-4 sm:right-auto sm:top-4`} data-supaflex-hud>
           <div className="text-xs uppercase tracking-widest text-sky-300">SupaFlex · взлом терминала башни</div>
@@ -279,7 +333,7 @@ export function SphereWorld({
           </details>
         </div>
       ) : null}
-      {hud && hud.phase === "fly" && !hud.hack ? (
+      {hud && hud.phase === "fly" && !hud.hack && !hud.orbit ? (
         <>
           <div className={`${panel} absolute left-4 top-4 text-sm`} data-orbis-hud>
             <div className="font-semibold">{hud.ship} · корпус {hud.hp}/{hud.hpMax}</div>
