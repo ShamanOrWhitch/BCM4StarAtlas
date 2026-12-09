@@ -72,6 +72,15 @@ function FirstPlanetApp({
   const planetMusicRef = useRef<HTMLAudioElement | null>(null);
   const raceMusicRef = useRef<HTMLAudioElement | null>(null);
   const hackMusicRef = useRef<HTMLAudioElement | null>(null);
+  // BUG-038 (owner 07.12 and 09.12.2026: A in the Tower started the First Planet track): the Tower preloads the
+  // planet with live=false, and A reached its hidden Start. A planet in the background plays no music.
+  // Checked in scripts/first-planet-background-music.test.mjs.
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  useEffect(() => {
+    if (live) return;
+    [planetMusicRef.current, raceMusicRef.current, hackMusicRef.current].forEach((audio) => audio?.pause());
+  }, [live]);
 
   useEffect(() => {
     registerLive(setLive);
@@ -129,7 +138,7 @@ function FirstPlanetApp({
   }, [context.audioUrl, context.raceAudioUrl, context.supaflexAudioUrl]);
 
   const playTrack = (audio: HTMLAudioElement | null) => {
-    if (!audio || (!audio.paused && !audio.ended)) return;
+    if (!audio || !liveRef.current || (!audio.paused && !audio.ended)) return;
     // The site's music switch (Mini-Sim's mixer) is respected when there is one.
     audio.muted = !!(window as unknown as { BCMGameAudio?: { isMuted?: () => boolean } }).BCMGameAudio?.isMuted?.();
     if (audio.ended) {

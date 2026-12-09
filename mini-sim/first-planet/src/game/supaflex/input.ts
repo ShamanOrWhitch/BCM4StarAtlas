@@ -5,7 +5,10 @@
  */
 import { roomRect, type Board, type Dir } from "./core";
 
-export const REPEAT = { delay: 170, every: 110, wait: 150 };
+// BUG-070 (owner 07.12 and 09.12.2026: "мобы двигаются настолько быстро, что это непроходимо"): with nothing held the
+// world ticked every 150 ms, so mobs ran ~7 cells a second while the player thought. Idle ticks now come every
+// 480 ms; a held direction keeps its pace. Checked in scripts/supaflex-idle-pace.test.mjs.
+export const REPEAT = { delay: 170, every: 120, wait: 480 };
 const DEAD = 0.35; // as crew-core's PAD_DEAD, so the pad's WASD and its direction agree
 
 type PadLike = { axes: readonly number[]; buttons: readonly { pressed: boolean; value: number }[] };
