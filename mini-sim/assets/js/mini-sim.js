@@ -157,7 +157,8 @@
   try { safeModeEnabled = localStorage.getItem("bcm-mini-sim-safe-mode") === "1"; } catch (e) {}
   let activeOperatorAvatarAsset = "panda.mp4";
   let operatorDialogTimer = 0;
-  let controlsDialogTimer = 0;
+  let stopWatchingControls = null;
+  let updateControlsCopy = null;
 
   function textForLanguage(key) {
     return uiText[interfaceLanguage]?.[key] || uiText.ru[key] || key;
@@ -216,11 +217,13 @@
     if (operatorDialog && !operatorDialog.hidden) {
       const key = operatorMessage.dataset.textKey;
       if (key && textForLanguage(key)) operatorMessage.textContent = textForLanguage(key);
+      updateControlsCopy?.();
     }
     return interfaceLanguage;
   }
 
   function hideOperatorDialog() {
+    hideControlsDialog();
     if (operatorDialogTimer) window.clearTimeout(operatorDialogTimer);
     operatorDialogTimer = 0;
     if (operatorAvatarVideo) operatorAvatarVideo.pause();
@@ -270,16 +273,12 @@
   }
 
   function hideControlsDialog() {
-    // Backward-compatible API: controls now live in the Panda operator bubble.
-    if (controlsDialogTimer) window.clearTimeout(controlsDialogTimer);
-    controlsDialogTimer = 0;
+    stopWatchingControls?.();
+    stopWatchingControls = null;
+    updateControlsCopy = null;
   }
 
-  function showOperatorDialog(speaker, message, choices, avatarAsset, durationMs) {
-    if (!operatorDialog) return;
-    hideOperatorDialog();
-    operatorSpeaker.textContent = String(speaker || textForLanguage("operator"));
-    operatorSpeaker.dataset.autoSpeaker = speaker ? "0" : "1";
+  function renderOperatorCopy(message, choices) {
     operatorMessage.textContent = String(message || "");
     operatorMessage.dataset.textKey = typeof message === "string" && uiText[interfaceLanguage]?.[message] ? message : "";
     operatorChoices.replaceChildren();
@@ -295,6 +294,14 @@
       });
       operatorChoices.appendChild(button);
     });
+  }
+
+  function showOperatorDialog(speaker, message, choices, avatarAsset, durationMs) {
+    if (!operatorDialog) return;
+    hideOperatorDialog();
+    operatorSpeaker.textContent = String(speaker || textForLanguage("operator"));
+    operatorSpeaker.dataset.autoSpeaker = speaker ? "0" : "1";
+    renderOperatorCopy(message, choices);
     operatorDialog.hidden = false;
     const speakerName = String(speaker || "").toLowerCase();
     const faceAsset = avatarAsset ||
@@ -307,14 +314,7 @@
   }
 
   function phonePrimaryControls() {
-    const touch = ("ontouchstart" in window) || navigator.maxTouchPoints > 0;
-    const coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
-    const narrow = Math.min(window.innerWidth || 0, window.innerHeight || 0) < 900;
-    let padConnected = false;
-    try {
-      padConnected = [...(navigator.getGamepads ? navigator.getGamepads() : [])].some((pad) => pad && pad.connected);
-    } catch (e) {}
-    return !padConnected && (coarse || (touch && narrow));
+    return !!window.matchMedia?.("(pointer: coarse)").matches && (window.BCMInputDevice?.kind ?? "touch") === "touch";
   }
 
   function warpControlChoice(label) {
@@ -327,15 +327,10 @@
     };
   }
 
-  function showControlsDialog(level) {
-    hideControlsDialog();
-    let key = "controlsKeyboard";
-    const touch = !!(("ontouchstart" in window) || navigator.maxTouchPoints > 0);
-    let padConnected = false;
-    try { padConnected = [...(navigator.getGamepads ? navigator.getGamepads() : [])].some((pad) => pad && pad.connected); } catch (e) {}
-    if (touch) key = "controlsTouch";
-    else if (padConnected) key = "controlsGamepad";
-
+  function controlsCopy(level) {
+    const phone = phonePrimaryControls();
+    const pad = window.BCMInputDevice?.kind === "pad";
+    const key = phone ? "controlsTouch" : pad ? "controlsGamepad" : "controlsKeyboard";
     const normalizedLevel = String(level || "").toLowerCase();
     const levelText = {
       ring: {
@@ -343,8 +338,8 @@
         en: {controlsKeyboard:"Ring: A/D move; Up/Down steer in astral fields; Space/W jumps and pulses the jetpack in purple fields; E uses the door; R changes floor; Q fires; Shift/C dashes.",controlsTouch:"Ring: ◀ ▶ move, ↑ ↓ steer; JUMP jumps/pulses; FLOOR changes levels; DOOR enters; LASER fires; DASH dodges.",controlsGamepad:"Ring: stick moves/steers; A jumps/pulses; X door; LB floor; Y fire; B dash."}
       },
       hull: {
-        ru: {controlsKeyboard:"Трюм: A/D — идти, X — занять или отпустить пост (штурвал, радар, орудие, щиты), F у детали — чинить (тратит toolkits), E — насос и огнетушитель, Space у орудия — огонь, R у стойки — боезапас.",controlsTouch:"Трюм: ◀ ▶ — идти, ⌖ — занять пост, ✚ у детали — чинить, ◐ — насос, ● — огонь. Тащи Crew пальцем.",controlsGamepad:"Трюм: стик — идти; LB/X — занять пост; A у детали — чинить; B — насос; X у орудия — огонь. V — Warp."},
-        en: {controlsKeyboard:"Hold: A/D walk, X takes or leaves a post (helm, radar, gun, shields), F at a part repairs (spends toolkits), E pumps and puts out fire, Space at the gun fires, R at the rack reloads.",controlsTouch:"Hold: ◀ ▶ walk, ⌖ takes a post, ✚ at a part repairs, ◐ pumps, ● fires. Drag Crew with a finger.",controlsGamepad:"Hold: stick walks; LB/X takes a post; A at a part repairs; B pumps; X at the gun fires. V is Warp."}
+        ru: {controlsKeyboard:"Трюм: A/D — идти, X — занять или отпустить пост (штурвал, радар, орудие, щиты), F у детали — чинить (тратит toolkits), E — насос и огнетушитель, Space у орудия — огонь, R у стойки — боезапас.",controlsTouch:"Трюм: ◀ ▶ — идти, ⌖ — занять пост, ✚ у детали — чинить, ◐ — насос, ● — огонь. Тащи Crew пальцем.",controlsGamepad:"Трюм: стик — идти, LB/X — занять пост, A — ремонт, B — насос, X у орудия — огонь, R3 — вернуться в полёт."},
+        en: {controlsKeyboard:"Hold: A/D walk, X takes or leaves a post (helm, radar, gun, shields), F at a part repairs (spends toolkits), E pumps and puts out fire, Space at the gun fires, R at the rack reloads.",controlsTouch:"Hold: ◀ ▶ walk, ⌖ takes a post, ✚ at a part repairs, ◐ pumps, ● fires. Drag Crew with a finger.",controlsGamepad:"Hold: stick walks; LB/X takes a post; A repairs; B pumps; X at the gun fires; R3 returns to flight."}
       },
       tower: {
         ru: {
@@ -362,7 +357,6 @@
 
     let message = null;
     let choices = null;
-    const phone = phonePrimaryControls();
     if (normalizedLevel === "flight") {
       if (phone) {
         message = interfaceLanguage === "en"
@@ -373,10 +367,10 @@
           className: "bcm-comic-dialog-choice-warp",
           onSelect: () => { enableTilt(); }
         }];
-      } else if (padConnected) {
+      } else if (pad) {
         message = interfaceLanguage === "en"
-          ? "Gamepad: the left stick flies and the right stick looks. U opens the hold. Screens turn on when you fly up to them — not with a button."
-          : "Геймпад: левый стик — полёт, правый — обзор. U — трюм. Экраны включаются подлётом к ним — не кнопкой.";
+          ? "Gamepad: the left stick flies, the right stick looks, RT fires, R3 opens the hold, Y opens Warp, and Start opens the menu."
+          : "Геймпад: левый стик — полёт, правый — обзор, RT — лазер, R3 — трюм, Y — Warp, Start — меню.";
       } else {
         message = interfaceLanguage === "en"
           ? "Welcome, pilot. WASD flies the ship; U opens the hold. Mouse looks around; press the mouse wheel (middle-click) to release the cursor. On a gamepad, the left stick flies and the right stick looks. Screens turn on when you fly up to them — not with a key."
@@ -389,6 +383,11 @@
           ? "Phone Warp has its own button, not the V key. Tap WARP, choose a sector, then START WARP. In the tunnel, tilt steers; tap TILT again to reset calibration."
           : "Warp на телефоне — своя кнопка, не клавиша V. Нажми WARP, выбери сектор и START WARP. В тоннеле рулит наклон; TILT ещё раз сбрасывает калибровку.";
         choices = [warpControlChoice("WARP")];
+      } else if (pad) {
+        message = interfaceLanguage === "en"
+          ? "Warp: Y opens the map. Choose a sector and press START WARP. Steer with the left stick in the tunnel."
+          : "Warp: Y — карта. Выбери сектор и нажми START WARP. В тоннеле управляй левым стиком.";
+        choices = [warpControlChoice("Y")];
       } else {
         message = interfaceLanguage === "en"
           ? "Warp: press V to open the map; press Y on a gamepad. Choose a sector and press START WARP. In the tunnel, hold and move the mouse or steer with A/D / ← →; use the left stick on a gamepad."
@@ -398,9 +397,28 @@
     } else {
       message = levelText[normalizedLevel]?.[interfaceLanguage]?.[key] || textForLanguage(key);
     }
+    return { message, choices };
+  }
 
+  function showControlsDialog(level) {
+    const device = window.BCMInputDevice;
+    device?.now();
+    const { message, choices } = controlsCopy(level);
     // Keep all control prompts next to Panda's face. Never open a second panel on the right.
     showOperatorDialog("ПАНДА", message, choices, "panda.mp4");
+    updateControlsCopy = () => {
+      const next = controlsCopy(level);
+      if (operatorMessage.textContent === next.message) return;
+      const choice = operatorChoices.firstElementChild;
+      if (choice && next.choices?.length === 1) {
+        // Warp shows the same action under each device label. Keep a mouse click in progress.
+        operatorMessage.textContent = next.message;
+        choice.textContent = next.choices[0].label;
+      } else {
+        renderOperatorCopy(next.message, next.choices);
+      }
+    };
+    stopWatchingControls = device?.onChange(updateControlsCopy) || null;
   }
   dialogueRoot.querySelectorAll("[data-dialog-close]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -4656,6 +4674,7 @@
   function disposeMiniSimResources() {
     if (miniSimReleased) return;
     miniSimReleased = true;
+    hideControlsDialog();
 
     running = false;
     transitionBusy = true;
@@ -5888,6 +5907,7 @@
   function render(now) {
     if (miniSimReleased) return;
 
+    window.BCMInputDevice?.now();
     updateBacksideVisibility();
     updateBacksideCamouflage(now);
     pollGamepadMenu();

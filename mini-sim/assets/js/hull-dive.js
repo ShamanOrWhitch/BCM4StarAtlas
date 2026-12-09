@@ -179,6 +179,21 @@
     const crewEl = root.querySelector("[data-hull-crew]");
     const ammoEl = root.querySelector("[data-hull-ammo]");
     const hazardsEl = root.querySelector("[data-hull-hazards]");
+    const exitButton = root.querySelector("[data-hull-exit]");
+    const device = window.BCMInputDevice;
+    function updateExitHint() {
+      const prefix = say("НАЗАД В ПОЛЁТ", "BACK TO FLIGHT");
+      const kind = device.kind;
+      const shortcut = kind === "pad" ? " · R3" : (kind === "touch" && window.matchMedia?.("(pointer: coarse)").matches) ? "" : " · U";
+      const text = prefix + shortcut;
+      if (exitButton.textContent !== text) exitButton.textContent = text;
+    }
+    let stopExitHint;
+    if (device) {
+      device.now();
+      updateExitHint();
+      stopExitHint = device.onChange(updateExitHint);
+    }
     const crewSelection = Array.isArray(window.BCMMiniCrewSelection?.players)
       ? window.BCMMiniCrewSelection.players.slice(0, 2)
       : [];
@@ -206,6 +221,7 @@
       if (window.BCMShipDamage && window.BCMShipDamage.setPosts) window.BCMShipDamage.setPosts({});
       if (closed) return;
       closed = true;
+      stopExitHint?.();
       core()?.save?.();
       // The caller decides whether the ship resumes mouse lock when the hold closes.
       cancelAnimationFrame(frame);
@@ -244,7 +260,7 @@
       window.BCMHullHelmState = { engaged: false, thrust: 0, yaw: 0 };
       if (typeof onClose === "function") onClose();
     }
-    root.querySelector("[data-hull-exit]").addEventListener("click", finish);
+    exitButton.addEventListener("click", finish);
 
     const keys = Object.create(null);
     const handledCodes = new Set([
@@ -263,8 +279,14 @@
     function onVisibilityChange() {
       if (document.hidden) clearHeldKeys();
     }
+    function observeControlInput(event) {
+      window.dispatchEvent(new CustomEvent("bcm-input-device-observe", { detail: event }));
+    }
     function onKey(event) {
       const down = event.type === "keydown";
+      if (down && !event.repeat && (handledCodes.has(event.code) || event.code === "Escape" || event.code === "KeyU")) {
+        observeControlInput(event);
+      }
       const physicalKey = ({
         KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", KeyE: "e",
         KeyF: "f", KeyR: "r", KeyQ: "q", KeyC: "c", KeyX: "x"
@@ -303,6 +325,7 @@
       const key = buttonKeys[button.dataset.hullControl];
       if (!key) return;
       const press = (event) => {
+        observeControlInput(event);
         event.preventDefault();
         event.stopPropagation();
         keys[key] = true;

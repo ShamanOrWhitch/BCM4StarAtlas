@@ -15,6 +15,7 @@ on:
       - "scripts/space-tube-birth-probe.mjs"
       - "scripts/rock-laser-probe.mjs"
       - "scripts/gamepad-fire-probe.mjs"
+      - "scripts/active-input-hints-probe.mjs"
       - "scripts/bboy-room-probe.mjs"
       - "scripts/first-planet-race-load-probe.mjs"
       - "scripts/tube-world-anchor-probe.mjs"
@@ -48,6 +49,7 @@ on:
       - "mini-sim/**"
       - "scripts/minisim-local-qa.mjs"
       - "scripts/minisim-standalone-qa.mjs"
+      - "scripts/active-input-hints-probe.mjs"
       - "scripts/calico-deck-probe.mjs"
       - "scripts/calico-deck-network-probe.mjs"
       - "scripts/calico-voyage-probe.mjs"
@@ -105,6 +107,11 @@ jobs:
       - name: Run Mini-Sim source assertions
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: npm run test:minisim
+      - name: Run active input hints in flight and the hold (BUG-065)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/active-input-hints-probe.mjs
       - name: Run ship-specific crew through preflight and hold
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs

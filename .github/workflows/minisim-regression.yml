@@ -23,6 +23,7 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check mini-sim/assets/js/mini-sim.js
+          node --check mini-sim/assets/js/input-device.js
           node --check mini-sim/assets/js/calico-deck-core.js
           node --check mini-sim/assets/js/calico-deck.js
           node --check mini-sim/assets/js/calico-voyage-core.js

@@ -839,7 +839,8 @@ function bcm_mini_sim_enqueue_assets()
     // Which planet a name or a station stands for: data only, read by the map and the sector looks (D-185).
     wp_enqueue_script('bcm-planet-ids', BCM_MINI_SIM_URL . 'assets/js/planet-ids.js', array(), BCM_MINI_SIM_VERSION, false);
     wp_enqueue_script('bcm-sector-look', BCM_MINI_SIM_URL . 'assets/js/sector-look.js', array('bcm-star-base', 'bcm-planet-ids'), BCM_MINI_SIM_VERSION, false);
-    wp_enqueue_script('bcm-mini-sim', BCM_MINI_SIM_URL . 'assets/js/mini-sim.js', array('bcm-crew-wallet', 'bcm-room0-race', 'bcm-fleet-motion', 'bcm-sector-look'), BCM_MINI_SIM_VERSION, false);
+    wp_enqueue_script('bcm-input-device', BCM_MINI_SIM_URL . 'assets/js/input-device.js', array(), BCM_MINI_SIM_VERSION, false);
+    wp_enqueue_script('bcm-mini-sim', BCM_MINI_SIM_URL . 'assets/js/mini-sim.js', array('bcm-crew-wallet', 'bcm-room0-race', 'bcm-fleet-motion', 'bcm-sector-look', 'bcm-input-device'), BCM_MINI_SIM_VERSION, false);
     // Lightweight Warp arcade layer uses the existing r128 scene; it creates no second renderer.
     // Pure walking rig (pose math); crew-core assembles the Crew from it.
     wp_enqueue_script('bcm-crew-rig', BCM_MINI_SIM_URL . 'assets/js/crew-rig.js', array(), BCM_MINI_SIM_VERSION, true);
@@ -849,7 +850,7 @@ function bcm_mini_sim_enqueue_assets()
     // The owner's hold kits (30.11.2026): the cut atlases and which picture is which post.
     wp_enqueue_script('bcm-hold-kits-atlas', BCM_MINI_SIM_URL . 'assets/js/hold-kits-atlas.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-hold-kits', BCM_MINI_SIM_URL . 'assets/js/hold-kits.js', array('bcm-hold-kits-atlas'), BCM_MINI_SIM_VERSION, true);
-    wp_enqueue_script('bcm-hull-dive', BCM_MINI_SIM_URL . 'assets/js/hull-dive.js', array('bcm-mini-sim', 'bcm-crew-core', 'bcm-ship-damage-core', 'bcm-hold-kits'), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-hull-dive', BCM_MINI_SIM_URL . 'assets/js/hull-dive.js', array('bcm-mini-sim', 'bcm-crew-core', 'bcm-ship-damage-core', 'bcm-hold-kits', 'bcm-input-device'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-warp-sector-core', BCM_MINI_SIM_URL . 'assets/js/warp-sector-core.js', array('bcm-mini-sim'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-warp-sector-scene', BCM_MINI_SIM_URL . 'assets/js/warp-sector-scene.js', array('bcm-mini-sim', 'bcm-warp-sector-core'), BCM_MINI_SIM_VERSION, true);
     // One SAGE map with Galia (generated from Galia src/data, IDEA-014).
