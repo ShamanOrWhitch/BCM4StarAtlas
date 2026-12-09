@@ -385,6 +385,12 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
         env:
           MINISIM_QA_CHILD: scripts/first-planet-race-load-probe.mjs
+      - name: Run Opus Loop Arena GLB visual parity
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/first-planet-opus-glb-probe.mjs
       - name: Run isolated dance room (IDEA-075)
         if: ${{ !cancelled() }}
         run: node scripts/minisim-standalone-qa.mjs --transitions-only

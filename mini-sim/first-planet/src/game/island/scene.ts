@@ -295,7 +295,8 @@ export function createIsland(
   const cargoMesh = new THREE.Mesh(cargoGeo, cargoMat); cargoMesh.visible = false;
   geos.add(cargoGeo); mats.add(cargoMat); scene.add(cargoMesh);
   // Planet Opus: the spark store, sparks, wardens and bolts of the carpet loop (IDEA-026 step 1).
-  const opusLook = sim.carpet ? createOpusLook(scene, sim.carpet, surfaceY, { geos, mats }) : null;
+  const loader = new GLTFLoader();
+  const opusLook = sim.carpet ? createOpusLook(scene, sim.carpet, surfaceY, { geos, mats }, loader) : null;
   // Fable: spore pods and the vines of the living planet (planet-rules.ts, fable-look.ts).
   const fableLook = sim.rules.living ? createFableLook(scene, sim.body, surfaceY, { geos, mats }) : null;
 
@@ -969,7 +970,6 @@ export function createIsland(
     return mesh;
   }
 
-  const loader = new GLTFLoader();
   let alive = true;
   const occupied: Array<[number, number, number]> = [
     [48, 6, 14],
@@ -1912,6 +1912,7 @@ export function createIsland(
     observer.disconnect();
     if (wasDancing) { endDance(); scene.add(pilot, rivalSpot); }
     danceRoom?.dispose();
+    opusLook?.dispose();
     document.removeEventListener("fullscreenchange", handleTapeFullscreenChange);
     closeTapeOverlay();
     window.dispatchEvent(new CustomEvent("bcm:tape-near", { detail: 0 }));
@@ -2068,7 +2069,18 @@ export function createIsland(
 
   // QA handle for browser probes (read-only use: position, mode, walls, carpet state).
   // QA only: the sim and the planet layout (tools/planet-lab/places.mjs looks at each place).
-  if (typeof window !== "undefined") (window as unknown as { __BCM_ISLAND_QA__?: unknown }).__BCM_ISLAND_QA__ = { sim, layout: currentLayout(), roomStats: () => ({ islandFrames, roomFrames,
+  if (typeof window !== "undefined") (window as unknown as { __BCM_ISLAND_QA__?: unknown }).__BCM_ISLAND_QA__ = { sim, layout: currentLayout(), opusStats: () => opusLook?.evidence(), opusCompare: () => {
+      if (!opusLook) return;
+      const draw = (view: THREE.PerspectiveCamera) => {
+        renderer.render(scene, view);
+        return {calls:renderer.info.render.calls, triangles:renderer.info.render.triangles};
+      };
+      const overview=camera.clone(); overview.position.set(0,145,100); overview.lookAt(0,0,0); overview.updateMatrixWorld(true);
+      try {
+        const current=opusLook.compare(()=>draw(camera));
+        return {...current, overview:opusLook.compare(()=>draw(overview))};
+      } finally { draw(camera); }
+    }, roomStats: () => ({ islandFrames, roomFrames,
       calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, elapsed,
       camera: danceRoom?.camera.position.toArray(), distance: danceRoom?.distance(), roomActive: wasDancing,
       pilotInRoom: pilot.parent === danceRoom?.scene }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: cargoMesh.visible, marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls }) };

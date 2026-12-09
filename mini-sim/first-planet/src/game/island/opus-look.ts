@@ -1,10 +1,12 @@
 /**
  * What the Opus flight loop looks like (IDEA-026 step 1): the spark store by the pad, the sparks,
- * the wardens on the spark nodes and the bolts. Built from plain shapes with shared geometry and
- * materials (one draw per object, no new model files); our own look, not a copy of any game.
+ * the wardens on the spark nodes and the bolts. Arena GLBs replace only the visual children;
+ * the original primitive models remain the immediate loading/error fallback.
  * The loop itself is carpet.ts.
  */
 import * as THREE from "three";
+import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { libraryUrl } from "../mesh-url";
 import { LOOP, NODE, type CarpetState } from "./carpet";
 import { OPUS_BASE, OPUS_PILLARS } from "./terrain";
 
@@ -13,6 +15,7 @@ export function createOpusLook(
   carpet: CarpetState,
   ground: (x: number, z: number) => number,
   track: { geos: Set<THREE.BufferGeometry>; mats: Set<THREE.Material> },
+  loader: GLTFLoader,
 ) {
   const keep = <T extends THREE.BufferGeometry | THREE.Material>(item: T) => {
     if (item instanceof THREE.BufferGeometry) track.geos.add(item);
@@ -39,7 +42,11 @@ export function createOpusLook(
     keep(new THREE.MeshStandardMaterial({ color: 0x6d675c, roughness: 0.9 })),
   );
   plinth.position.set(OPUS_BASE.x, baseY + 0.45, OPUS_BASE.z);
-  root.add(ringMesh, column, plinth);
+  const storePivot = new THREE.Group();
+  storePivot.position.set(OPUS_BASE.x, baseY, OPUS_BASE.z);
+  ringMesh.position.set(0, 0.25, 0);
+  storePivot.add(ringMesh);
+  root.add(storePivot, column, plinth);
 
   // Owner 26.11.2026: "особых механик как в magic carpet, где надо свою базу (замок) отстраивать".
   // The castle beside the base grows with each upgrade bought there: a foundation from the start,
@@ -108,9 +115,11 @@ export function createOpusLook(
   const guardedMat = keep(new THREE.MeshBasicMaterial({ color: 0xf4fbff }));
   const sparks = carpet.sparks.map((spark) => {
     const mesh = new THREE.Mesh(sparkGeo, spark.guarded === null ? freeMat : guardedMat);
-    mesh.position.set(spark.x, ground(spark.x, spark.z) + 1, spark.z);
-    root.add(mesh);
-    return mesh;
+    const pivot = new THREE.Group();
+    pivot.position.set(spark.x, ground(spark.x, spark.z) + 1, spark.z);
+    pivot.add(mesh);
+    root.add(pivot);
+    return { pivot, fallback: mesh };
   });
 
   // Wardens: a squat slate dome on three legs with one eye that tracks the ship.
@@ -129,16 +138,18 @@ export function createOpusLook(
     const eye = new THREE.Mesh(eyeGeo, eyeOn);
     eye.position.set(0, 0.35, 0.72);
     head.add(eye);
-    pivot.add(head);
+    const fallback = new THREE.Group();
+    fallback.add(head);
     for (let k = 0; k < 3; k += 1) {
       const leg = new THREE.Mesh(legGeo, slate);
       const a = (k / 3) * Math.PI * 2;
       leg.position.set(Math.cos(a) * 0.6, 0.55, Math.sin(a) * 0.6);
       leg.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35);
-      pivot.add(leg);
+      fallback.add(leg);
     }
+    pivot.add(fallback);
     root.add(pivot);
-    return { pivot, head, eye };
+    return { pivot, fallback, head, eye };
   });
 
   // Bolts: pooled glowing balls, warm for the wardens, cyan for the ship.
@@ -165,7 +176,9 @@ export function createOpusLook(
     foot.position.y = 0.25;
     const mast = new THREE.Mesh(mastGeo, amber);
     mast.position.y = 2.1;
-    pivot.add(foot, mast);
+    const fallback = new THREE.Group();
+    fallback.add(foot, mast);
+    pivot.add(fallback);
     const gems = Array.from({ length: NODE.bankMax }, (_, k) => {
       const gem = new THREE.Mesh(sparkGeo, freeMat);
       const a = (k / NODE.bankMax) * Math.PI * 2;
@@ -176,7 +189,7 @@ export function createOpusLook(
     });
     pivot.visible = false;
     root.add(pivot);
-    return { pivot, gems };
+    return { pivot, fallback, gems };
   });
 
   // The raider: a dark wedge with a red belly light.
@@ -190,6 +203,149 @@ export function createOpusLook(
   raider.visible = false;
   root.add(raider);
   const shotPool = pool(0x7ff6ff, 12);
+
+  // Each file is requested once per island mount. Clones share its geometry/materials;
+  // only transform and visibility are per instance. The loop state never depends on IO.
+  type Asset = "warden" | "spark" | "store" | "module";
+  type Visual = { pivot: THREE.Group; fallback: THREE.Object3D; model?: THREE.Object3D };
+  const store: Visual = { pivot: storePivot, fallback: ringMesh };
+  const sparkVisuals: Visual[] = sparks;
+  const wardenVisuals: Visual[] = wardens;
+  const moduleVisuals: Visual[] = modules;
+  const groups: Record<Asset, Visual[]> = {
+    warden: wardenVisuals, spark: sparkVisuals, store: [store], module: moduleVisuals,
+  };
+  const status: Record<Asset, "loading" | "loaded" | "fallback"> = {
+    warden: "loading", spark: "loading", store: "loading", module: "loading",
+  };
+  const limits: Record<Asset, number> = { warden: 788, spark: 12, store: 384, module: 392 };
+  const sources = new Set<THREE.Object3D>();
+  let alive = true, forceFallback = false;
+  const guardedGLB = keep(new THREE.MeshStandardMaterial({
+    color: new THREE.Color().setRGB(.68, .9, 1), emissive: new THREE.Color().setRGB(.35,.75,1),
+    roughness: .2, metalness: .1, side: THREE.DoubleSide,
+  }));
+  const darkEyeGLB = keep(new THREE.MeshStandardMaterial({ color: 0x3a171b, roughness: .5, side: THREE.DoubleSide }));
+  type WardenModel = { head: THREE.Object3D; eye: Array<{mesh: THREE.Mesh; on: THREE.Material | THREE.Material[]}>; y: number };
+  const wardenModels = new Map<number, WardenModel>();
+  const moduleSockets = new Map<number, THREE.Vector3[]>();
+  const moduleFallbackGems = modules.map(m=>m.gems.map(g=>g.position.clone()));
+  function release(source: THREE.Object3D) {
+    const geos = new Set<THREE.BufferGeometry>(), mats = new Set<THREE.Material>(), textures = new Set<THREE.Texture>();
+    source.traverse(obj => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      geos.add(mesh.geometry);
+      for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) mats.add(mat);
+    });
+    for (const mat of mats) { for (const value of Object.values(mat)) if (value instanceof THREE.Texture) textures.add(value); mat.dispose(); }
+    geos.forEach(geo => geo.dispose()); textures.forEach(tex => tex.dispose());
+  }
+  function applyVisibility() {
+    for (const group of Object.values(groups)) for (const visual of group) {
+      const useModel = !!visual.model && !forceFallback;
+      visual.fallback.visible = !useModel;
+      if (visual.model) visual.model.visible = useModel;
+    }
+    modules.forEach((module,i) => {
+      const sockets = !forceFallback && moduleVisuals[i].model ? moduleSockets.get(i) : undefined;
+      module.gems.forEach((gem,k)=>gem.position.copy(sockets?.[k] ?? moduleFallbackGems[i][k]));
+    });
+  }
+  const ready = Promise.all((Object.keys(groups) as Asset[]).map(async kind => {
+    let source: THREE.Object3D | undefined;
+    try {
+      source = (await loader.loadAsync(libraryUrl("opus_loop/" + kind + ".glb"))).scene;
+      if (!alive) { release(source); return; }
+      let triangles = 0, meshes = 0;
+      source.traverse(obj => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        meshes++;
+        triangles += (mesh.geometry.index?.count ?? mesh.geometry.getAttribute("position").count) / 3;
+        mesh.userData.opusAsset = kind;
+        mesh.castShadow = false; mesh.receiveShadow = false;
+        for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) mat.side = THREE.DoubleSide;
+      });
+      if (!meshes || triangles !== limits[kind]) throw new Error("invalid Opus kit " + kind);
+      const candidates = groups[kind].map((visual, i) => {
+        const clone = source!.clone(true);
+        // Arena models are in metres with Y=0 at the base. Sparks alone use a centre anchor.
+        if (kind === "spark") {
+          clone.position.y = -.42;
+          if (carpet.sparks[i].guarded !== null) clone.traverse(obj => {
+            const mesh = obj as THREE.Mesh; if (mesh.isMesh) mesh.material = guardedGLB;
+          });
+        }
+        let warden: WardenModel | undefined;
+        if (kind === "warden") {
+          let head = clone.getObjectByName("head"), eyeNode = clone.getObjectByName("eye");
+          clone.traverse(obj=>{
+            if (!head && obj.userData.motion==="lookAtShip") head=obj;
+            if (!eyeNode && obj.userData.materialOn==="eye") eyeNode=obj;
+          });
+          const eye: WardenModel["eye"] = [];
+          eyeNode?.traverse(obj => { const mesh = obj as THREE.Mesh; if (mesh.isMesh) eye.push({mesh, on:mesh.material}); });
+          if (!head || !eye.length) throw new Error("missing Opus warden joints");
+          warden = {head, eye, y:head.position.y};
+        }
+        let sockets: THREE.Vector3[] | undefined;
+        if(kind==="module"){
+          clone.updateMatrixWorld(true);
+          const found=Array.from({length:NODE.bankMax},(_,k)=>clone.getObjectByName("gem_"+(k+1)));
+          if(found.every((node): node is THREE.Object3D=>!!node))
+            sockets=found.map(node=>clone.worldToLocal(node.getWorldPosition(new THREE.Vector3())));
+        }
+        return {visual, clone, warden, sockets};
+      });
+      sources.add(source);
+      candidates.forEach(({visual, clone, warden, sockets}, i) => {
+        visual.model = clone; visual.pivot.add(clone);
+        if (warden) wardenModels.set(i, warden);
+        if (sockets) moduleSockets.set(i,sockets);
+      });
+      status[kind] = "loaded";
+      applyVisibility();
+    } catch {
+      if (source && !sources.has(source)) release(source);
+      if (alive) status[kind] = "fallback";
+    }
+  }));
+  function evidence() {
+    const assets = (Object.keys(groups) as Asset[]).map(kind => ({
+      kind, status: status[kind], instances: groups[kind].map(v => {
+        let meshes = 0, triangles = 0;
+        v.model?.traverse(obj => {
+          const mesh = obj as THREE.Mesh;
+          if (mesh.isMesh && mesh.userData.opusAsset === kind) {
+            meshes++; triangles += (mesh.geometry.index?.count ?? mesh.geometry.getAttribute("position").count) / 3;
+          }
+        });
+        return { position: v.pivot.position.toArray(), visible: v.pivot.visible,
+          fallback: v.fallback.visible, model: !!v.model?.visible, meshes, triangles };
+      }),
+    }));
+    return { assets, meshes: assets.reduce((n,a)=>n+a.instances.reduce((m,v)=>m+v.meshes,0),0),
+      wardens: wardens.map((w,i)=>({down:carpet.wardens[i].down>0,visible:w.pivot.visible,
+        headY:wardenModels.get(i)?.head.position.y ?? w.head.position.y,
+        tilt:wardenModels.get(i)?.head.rotation.z ?? w.head.rotation.z,
+        eyeOff:wardenModels.get(i)?.eye.every(e=>e.mesh.material===darkEyeGLB) ?? w.eye.material===eyeOff})),
+      bank: modules.map(m=>m.gems.filter(g=>g.visible).length), moduleSockets: modules.map(m=>m.gems.map(g=>g.position.toArray())), storeHeight:column.scale.y };
+  }
+  // Only used by the browser probe: same scene and camera, no extra context.
+  function compare(draw: () => { calls: number; triangles: number }) {
+    forceFallback = true; applyVisibility();
+    try {
+      const before = draw(); forceFallback = false; applyVisibility();
+      return {before, after:draw()};
+    } finally { forceFallback = false; applyVisibility(); }
+  }
+  function dispose() {
+    alive = false;
+    for (const source of sources) release(source);
+    sources.clear();
+    root.removeFromParent();
+  }
 
   function update(elapsed: number) {
     // The castle shows one more tier for each upgrade bought at the base.
@@ -211,7 +367,7 @@ export function createOpusLook(
       raider.rotation.y = Math.atan2(node.x - r.x, node.z - r.z);
     }
     carpet.sparks.forEach((spark, i) => {
-      const mesh = sparks[i];
+      const mesh = sparks[i].pivot;
       mesh.visible = !spark.taken;
       if (!mesh.visible) return;
       mesh.rotation.y = elapsed * 1.6 + i;
@@ -224,6 +380,13 @@ export function createOpusLook(
       look.head.rotation.z = down ? 0.6 : 0;
       look.head.position.y = down ? 0.55 : 1.1 + Math.sin(elapsed * 3 + i) * 0.04;
       look.eye.material = down ? eyeOff : eyeOn;
+      const model = wardenModels.get(i);
+      if (model) {
+        if (!down) model.head.rotation.y = w.aim;
+        model.head.rotation.z = down ? .6 : 0;
+        model.head.position.y = down ? model.y * .5 : model.y + Math.sin(elapsed * 3 + i) * .04;
+        for (const eye of model.eye) eye.mesh.material = down ? darkEyeGLB : eye.on;
+      }
       look.pivot.visible = !w.gone;
     });
     enemyPool.forEach((mesh, i) => {
@@ -274,7 +437,7 @@ export function createOpusLook(
     }
   }
 
-  return { update, paint, range: LOOP.wardenRange };
+  return { update, paint, range: LOOP.wardenRange, ready, evidence, compare, dispose };
 }
 
 export type OpusLook = ReturnType<typeof createOpusLook>;
