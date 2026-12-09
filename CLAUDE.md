@@ -56,7 +56,7 @@
 | Planet Lab, корабли: каждый корабль острова в движении (нос вперёд, BUG-015) | `BCM_QA_BROWSER_CHANNEL=msedge node tools/planet-lab/ships.mjs [id ...]` → `.qa-artifacts/planet-lab/ships/` |
 | Браузерный QA на этой машине | `BCM_QA_BROWSER_CHANNEL=msedge npm run qa:minisim:transitions:standalone` |
 
-Команды Claude Code: `/reconcile`, `/bug`, `/idea`, `/kit`, `/ci`, а для работы с Dr Fable — `/fable` (мост с чатом SYNTX), `/packet` (задание → WORK LOCK Issue), `/accept` (приёмка с доказательствами).
+Команды Claude Code: `/reconcile`, `/bug`, `/idea`, `/kit`, `/ci`, `/optimize` (приёмка моделей и бюджет сцены), `/animate` (пружина, общий скелет, суставы по кадру), а для работы с Dr Fable — `/fable` (мост с чатом SYNTX), `/packet` (задание → WORK LOCK Issue), `/accept` (приёмка с доказательствами).
 
 `npm run dev` поднимает Galia (TanStack), **не** Mini-Sim.
 
