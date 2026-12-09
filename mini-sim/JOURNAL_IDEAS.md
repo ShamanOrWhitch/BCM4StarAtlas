@@ -551,6 +551,8 @@
 
 - **09.12.2026 — этап 1 `DONE` / принят:** `a303092d`, `23ee63a3`, `e05f8a4a`, WORK LOCK #253. Единый keyed fit/voyage, живой таймер закрытой палубы, реальный корпус BCMShipDamage, защита позднего close. Пробы `calico-living-ship.test.mjs`, `calico-damage-parity-probe.mjs`, `calico-life-probe.mjs`, прежние deck/voyage — CI зелёный на `36be8bea`. Остальные этапы остаются TAKEN.
 
+- **CRIT-037 / CALICO-HULL (09.12.2026, #253):** исправлено сохранение резервного корпуса при отсутствии физического адаптера; физический BCMShipDamage по-прежнему авторитетен. `scripts/calico-hull-persistence.test.mjs`: RED 0/3 → GREEN 3/3 на изолированном JS-стенде, Node CI ожидается; см. JOURNAL_BUGS. Версия без изменений.
+
 ## IDEA-038 — Наша игра на игровом автомате Packlite Medium в Star Atlas (картинка-NFT с кодом)
 
 - **Статус:** `IDEA`.

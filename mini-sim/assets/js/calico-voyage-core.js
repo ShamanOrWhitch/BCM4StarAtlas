@@ -241,11 +241,12 @@
     const saved = read(key), migrate = shipId === "calico-evac";
     const fallbackDeck = { layout: { r1c1:"power", r1c2:"storage" }, crewCell:"r1c1" };
     let fit = deckCore.normalizeState(saved?.fit ?? (migrate ? read("bcm-mini-sim-calico-deck-1") : null) ?? fallbackDeck);
-    let voyage = normalizeState(saved?.voyage ?? (migrate ? read("bcm-mini-sim-calico-voyage-1") : null));
+    const trip = saved?.voyage ?? (migrate && !saved ? read("bcm-mini-sim-calico-voyage-1") : null);
+    let voyage = normalizeState({ ...trip, hull: saved ? saved.fallbackHull : trip?.hull });
     let ticks = bounded(saved?.ticks, Number.MAX_SAFE_INTEGER, 0), started = saved?.started === true;
     function save() {
       const { hull, ...trip } = voyage;
-      try { storage?.setItem(key, JSON.stringify({ version:1, shipId, fit, voyage:trip, ticks, started })); } catch {}
+      try { storage?.setItem(key, JSON.stringify({ version:1, shipId, fit, voyage:trip, fallbackHull:hull, ticks, started })); } catch {}
     }
     return {
       key, shipId, fit: () => fit, voyage: () => voyage, started: () => started, ticks: () => ticks,
