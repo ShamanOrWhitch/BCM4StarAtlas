@@ -8,7 +8,7 @@ import {fileURLToPath} from "node:url";
 import assert from "node:assert/strict";
 const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const out=resolve(root,".qa-artifacts/tower-glb");mkdirSync(out,{recursive:true});
-const report={status:"FAIL",stage:"boot",errors:[],requests:[],fallbackRequests:[]};
+const report={status:"FAIL",stage:"boot",errors:[],requests:[],atlasRequests:[],fallbackRequests:[],cycles:[]};
 let browser,release;
 const save=()=>writeFileSync(resolve(out,"report.json"),JSON.stringify(report,null,2));
 const watchdog=setTimeout(()=>{report.status="FAIL";report.error="210s watchdog at "+report.stage;save();release?.();process.exit(1);},210000);
@@ -34,6 +34,7 @@ try{
   const {chromium}=createRequire(resolve(root,"tools/minisim-qa/package.json"))("playwright");
   browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,timeout:20000});
   const page=await browser.newPage({viewport:{width:960,height:720}});
+  page.on("request",request=>{if(/\/tower-platforms-atlas\.webp(?:\?|$)/i.test(request.url()))report.atlasRequests.push(request.url());});
   const blocked=new Promise(ok=>{release=ok;});
   await page.route(asset,async route=>{report.requests.push(route.request().url());await blocked;await route.continue();});
   mark("baseline-boxes");
@@ -67,11 +68,74 @@ try{
   const rebuilt=await snapshot(page,"rebuilt");
   assert.equal(rebuilt.models,after.models);assert.equal(rebuilt.wallModules,after.wallModules);
   assert.equal(report.requests.length,22,"same-session rebuild reloaded GLBs");
+  // Same hidden transition the embedding loader uses, followed by the actual
+  // public ascent entry point. Never clear HTTP cache between these cycles.
+  async function hide(name){
+    await page.evaluate(()=>{document.querySelector(".bcm-tower").hidden=true;});
+    await page.waitForFunction(()=>{const s=window.BCMTowerAPI.glbEvidence();return s.models===0&&s.batches===0;},null,{polling:100,timeout:15000});
+    return snapshot(page,name);
+  }
   mark("release-resources");
-  await page.evaluate(()=>{document.querySelector(".bcm-tower").hidden=true;});
-  await page.waitForFunction(()=>{const s=window.BCMTowerAPI.glbEvidence();return s.templates===0&&s.atlas===0&&s.batches===0;},null,{polling:100,timeout:15000});
-  const freed=await snapshot(page,"freed");
+  const freed=await hide("freed");
   assert.equal(freed.models,0);assert.equal(freed.boxes,before.boxes);assert.equal(freed.wallModules,0);
+  const memory=s=>({geometries:s.geometryMemory,textures:s.textureMemory});
+  const hiddenBaseline=memory(freed);
+  report.hiddenBaseline=hiddenBaseline;
+  const firstRequests=report.requests.length,firstAtlases=report.atlasRequests.length;
+  assert.equal(firstRequests,22);assert.equal(firstAtlases,1);
+  for(const [i,seed] of [12345,12346,12345].entries()){
+    mark("reentry-"+i+"-seed-"+seed);
+    await page.evaluate(seed=>{if(!window.BCMTowerAPI.beginAscent({seed,mode:"single"}))throw Error("Tower ascent failed");},seed);
+    await page.waitForFunction(()=>{const s=window.BCMTowerAPI.glbEvidence();return s.settled&&s.models>0&&s.player.grounded;},null,{timeout:75000});
+    const visible=await snapshot(page,"reentry-"+i);
+    // This assertion is deliberately before new evidence fields: on the old
+    // releaseTowerKit runtime the real repeated requests alone fail it.
+    assert.equal(report.requests.length-firstRequests,0,"reentry requested new GLBs");
+    assert.equal(report.atlasRequests.length-firstAtlases,0,"reentry requested a new atlas");
+    assert.equal(visible.seed,seed);assert.equal(visible.templates,22);assert.equal(visible.boxes,0);
+    assert.equal(visible.wallModules,46*3);assert.deepEqual(visible.failures,{});
+    assert.ok(visible.staticCount>0&&visible.staticHidden&&visible.staticNoRaycast,"static proxies must be hidden, matrix frozen and non-pickable");
+    assert.ok(visible.player.grounded);assert.equal(visible.player.level,0);
+    assert.ok(Math.abs(visible.player.y-before.player.y)<=.01,"standing height changed after reentry");
+    assert.ok(visible.sample.every(m=>Math.abs(m.top-.23)<=.01),"platform top changed");
+    if(seed===12345){assert.equal(visible.models,after.models);assert.equal(visible.player.sector,after.player.sector);}
+    assert.equal(visible.atlasFlags.flipY,false);assert.equal(visible.atlasFlags.srgb,true);
+    assert.ok(visible.atlasFlags.width>0&&visible.atlasFlags.height>0);
+    assert.equal(visible.atlasSource.length,22);assert.ok(visible.atlasSource.every(m=>m.mapped>0&&m.valid),"source atlas UV/color/sampler flags differ");
+    if(i===0){
+      const sheet=await page.evaluate(async()=>{
+        const s=window.BCMTowerAPI.glbContactSheet();
+        const image=new Image();image.src=s.png;await image.decode();
+        const cv=document.createElement("canvas");cv.width=image.width;cv.height=image.height;
+        const ctx=cv.getContext("2d");ctx.drawImage(image,0,0);
+        const pixels=ctx.getImageData(0,0,cv.width,cv.height).data;
+        const tiles=s.paths.map((path,i)=>{
+          let lit=0;const col=i%6,row=Math.floor(i/6);
+          const x0=Math.floor((col+.12)*cv.width/6),x1=Math.floor((col+.88)*cv.width/6);
+          const y0=Math.floor((row+.12)*cv.height/4),y1=Math.floor((row+.88)*cv.height/4);
+          for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+            const k=(y*cv.width+x)*4;
+            if(Math.max(pixels[k],pixels[k+1],pixels[k+2])>48&&pixels[k+3]>127)lit++;
+          }
+          return {path,lit};
+        });
+        return {...s,tiles};
+      });
+      writeFileSync(resolve(out,"atlas-contact-sheet.png"),Buffer.from(sheet.png.split(",")[1],"base64"));
+      report.atlasTiles=sheet.tiles;save();
+      assert.equal(sheet.tiles.length,22);assert.ok(sheet.tiles.every(t=>t.lit>15),"black/missing model in atlas sheet: "+JSON.stringify(sheet.tiles.filter(t=>t.lit<=15)));
+    }
+    const hidden=await hide("hidden-"+i);
+    assert.equal(hidden.models,0);assert.equal(hidden.batches,0);assert.equal(hidden.wallModules,0);
+    assert.equal(hidden.templates,22);assert.equal(hidden.atlas,1);
+    assert.ok(hidden.kitSuspended&&hidden.restored,"fallback proxy state not restored");
+    assert.deepEqual(memory(hidden),hiddenBaseline,"hidden GPU memory did not return to baseline, cycle "+i);
+    report.cycles.push({seed,visible:memory(visible),hidden:memory(hidden),newGlbs:report.requests.length-firstRequests,newAtlases:report.atlasRequests.length-firstAtlases});save();
+  }
+  assert.ok(freed.textureMemory<=before.textureMemory,"hidden GPU textures exceed original baseline");
+  assert.ok(freed.geometryMemory<=before.geometryMemory,"hidden GPU geometry exceeds original baseline");
+  assert.ok(freed.templateBytes>0,"cached CPU templates missing");
+  console.log("[tower-glb] FOLLOWUP GREEN",JSON.stringify({baseline:hiddenBaseline,cycles:report.cycles,templateBytes:freed.templateBytes,atlas:freed.atlasFlags}));
   await page.close();
   mark("broken-glb-fallback");
   const broken=await browser.newPage({viewport:{width:960,height:720}});
