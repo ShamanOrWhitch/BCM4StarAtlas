@@ -75,7 +75,50 @@ test("BUG-012: Tower takes one crew member, and the crew Galia launched with", (
 test("BUG-017: without pointer lock the mouse still turns the ship while the button is held", () => {
   const start = mini.indexOf('document.addEventListener("mousemove", (e) => {', mini.indexOf('document.addEventListener("pointerlockerror"'));
   const handler = mini.slice(start, mini.indexOf("const helmPanel = document.createElement", start));
-  assert.ok(handler.includes("ship.angularVelocity.y -= e.movementX"));
+  assert.ok(start >= 0 && handler.includes('document.addEventListener("mousemove"'), "actual mouse handler must be extracted");
+  // Execute the production listener, not a second implementation of steering.
+  const drive = ({ locked = false, blocked = false, armed = false, buttons = 0,
+    overGame = true, running = true, settingsOpen = false, warpOpen = false,
+    externalPause = false, transitionBusy = false, overlay = "", dx = 40, dy = 20 } = {}) => {
+    const canvas = {}, ship = { angularVelocity: { x: 0, y: 0 } };
+    let listener;
+    const document = {
+      getElementById: id => id === overlay ? {} : null,
+      addEventListener: (type, fn) => { if (type === "mousemove") listener = fn; },
+    };
+    vm.runInContext(handler, vm.createContext({
+      canvas, ship, document, window: {}, running, externalPause, transitionBusy,
+      settings: { open: settingsOpen }, pointerLocked: locked,
+      pointerLockBlocked: blocked, pointerFallbackArmed: armed,
+      root: { classList: { contains: id => warpOpen && id === "bcm-warp-open" } },
+      mouseSteers: cut(mini, "mouseSteers"),
+    }));
+    assert.equal(typeof listener, "function");
+    listener({ target: overGame ? canvas : {}, buttons, movementX: dx, movementY: dy });
+    return ship.angularVelocity;
+  };
+  const normal = { x: -0.072, y: -0.128 }, still = { x: 0, y: 0 };
+  assert.deepEqual(drive({ buttons: 1 }), normal, "held LMB over canvas still steers without pointer lock");
+  assert.deepEqual(drive({ locked: true }), normal, "native pointer lock still steers");
+  assert.deepEqual(drive(), still, "bare move without fallback cannot steer");
+  assert.deepEqual(drive({ buttons: 1, overGame: false }), still, "drag outside canvas cannot steer");
+  assert.deepEqual(drive({ blocked: true, armed: true }), normal, "denied lock with armed fallback steers without buttons");
+  assert.deepEqual(drive({ blocked: true, armed: true, buttons: 1 }), normal, "held button also steers in denied-lock mode");
+  assert.deepEqual(drive({ blocked: true, armed: true, dx: 400, dy: -400 }),
+    { x: 80 * 0.0036, y: -80 * 0.0032 }, "fallback clamps both axes to ±80");
+  assert.deepEqual(drive({ blocked: true, armed: true, dx: -400, dy: 400 }),
+    { x: -80 * 0.0036, y: 80 * 0.0032 }, "fallback clamps opposite directions");
+  assert.deepEqual(drive({ locked: true, dx: 400, dy: -400 }),
+    { x: 400 * 0.0036, y: -400 * 0.0032 }, "native lock is not clamped");
+  assert.deepEqual(drive({ blocked: true, armed: false }), still, "released fallback cannot steer");
+  assert.deepEqual(drive({ blocked: true, armed: false, buttons: 1 }), still, "explicit release remains effective until canvas click");
+  assert.deepEqual(drive({ blocked: false, armed: true }), still, "arming alone does not enable hover steering");
+  for (const options of [
+    { overGame: false }, { running: false }, { settingsOpen: true }, { warpOpen: true },
+    { externalPause: true }, { transitionBusy: true }, { overlay: "bcm-hull-dive" },
+    { overlay: "bcm-ring-platformer" }, { overlay: "bcm-ring-transition" },
+  ]) assert.deepEqual(drive({ blocked: true, armed: true, ...options }), still,
+    "fallback cannot steer in inactive flight/UI: " + JSON.stringify(options));
   assert.doesNotMatch(handler, /if \(!pointerLocked\) return;/, "mouse look needs pointer lock: a browser that refuses it leaves the ship without a mouse");
   assert.match(handler, /e\.buttons & 1/);
   const steer = cut(mini, "mouseSteers");
@@ -83,6 +126,8 @@ test("BUG-017: without pointer lock the mouse still turns the ship while the but
   assert.equal(steer(false, 1, true), true, "held button steers without the lock");
   assert.equal(steer(false, 0, true), false, "a bare mouse move over the page must not steer");
   assert.equal(steer(false, 1, false), false, "dragging outside the flight must not steer");
+  assert.equal(steer(false, 0, true, true), true, "armed fallback enables button-free canvas look");
+  assert.equal(steer(false, 0, false, true), false, "armed fallback cannot steer outside canvas");
 });
 
 // Owner 04.12.2026: "уменьшить щит ещё немного для Пунааб рас в Tower". The shield oval was one size for every race
