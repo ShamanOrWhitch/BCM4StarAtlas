@@ -182,8 +182,8 @@
     },
     {
       "id": "T03",
-      "status": "stock",
-      "reason": "New hold plates await hold-kits material wiring.",
+      "status": "consumer",
+      "reason": "Runtime wiring #294: six hold kits select three authored maps on existing cabin materials; browser acceptance pending.",
       "files": [
         "mini-sim/assets/hold-kits/plates/alien/floor.png",
         "mini-sim/assets/hold-kits/plates/alien/trim.png",
@@ -203,7 +203,15 @@
         "mini-sim/assets/hold-kits/plates/stealth/floor.png",
         "mini-sim/assets/hold-kits/plates/stealth/trim.png",
         "mini-sim/assets/hold-kits/plates/stealth/wall.png"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/hull-dive.js",
+        "anchors": [
+          "window.BCMHoldKits.createPlateDressing(THREE, plateMaterials)",
+          "plateDressing.set(name)",
+          "plateMaterials[piece.y < -1 ? \"floor\" : piece.y > 1 ? \"trim\" : \"wall\"]"
+        ]
+      }
     },
     {
       "id": "T05",

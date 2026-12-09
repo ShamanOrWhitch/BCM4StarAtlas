@@ -25,12 +25,19 @@ try {
     await page.locator("[data-crew-start]").first().click({ timeout: 20000 });
     await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && !!window.BCMHullDive && !!window.BCMHoldKits, null, { timeout: 40000 });
     await page.waitForTimeout(1500);
+    const plateResponses = new Set();
+    page.on("response", (response) => {
+      const path = new URL(response.url()).pathname;
+      if (response.ok() && path.includes("/hold-kits/plates/")) plateResponses.add(path.split("/hold-kits/plates/")[1]);
+    });
     await page.evaluate(() => {
       const D = window.BCMShipDamage; D.reset();
       D.part("engine").condition = 25; // a broken engine shows on its picture
-      window.BCMHullDive.open(() => {});
       if (window.BCMDialogue) { window.BCMDialogue.hideOperator && window.BCMDialogue.hideOperator(); window.BCMDialogue.hideControls && window.BCMDialogue.hideControls(); }
     });
+    await page.keyboard.press("u");
+    await page.waitForFunction(() => !!document.getElementById("bcm-hull-dive") && document.querySelector(".bcm-mini-sim")?.classList.contains("bcm-hull-interior-active"));
+    await page.waitForFunction(() => Object.keys(window.BCMHullDive.kit().plates || {}).length === 3, null, {timeout: 15000});
     await page.waitForTimeout(2500);
     await page.evaluate(() => { if (window.BCMDialogue) { window.BCMDialogue.hideOperator && window.BCMDialogue.hideOperator(); window.BCMDialogue.hideControls && window.BCMDialogue.hideControls(); } });
     await page.waitForTimeout(400);
@@ -39,10 +46,14 @@ try {
     // The picture is evidence for people, not a check: CI's software GL sometimes never settles a frame (run 48214243522).
     if (box) await page.screenshot({ path: resolve(out, "hold-" + kit + ".png"), clip: box, timeout: 30000 })
       .catch((e) => console.log("screenshot skipped:", kit, String(e.message).split("\n")[0]));
-    report.kits[kit] = { ...k, allPosts: ROLES.every((r) => k.sprites.includes(r)), boxesGone: k.hiddenBoxes > 5 };
+    const dir = kit === "general" ? "common" : kit;
+    const allPlates = ["floor", "wall", "trim"].every(r => k.plates[r] === "hold-plate:" + kit + "/" + r && plateResponses.has(dir + "/" + r + ".png"));
+    report.kits[kit] = { ...k, allPlates, plateResponses: [...plateResponses], allPosts: ROLES.every((r) => k.sprites.includes(r)), boxesGone: k.hiddenBoxes > 5 };
+    await page.keyboard.press("u");
+    await page.waitForFunction(() => !document.getElementById("bcm-hull-dive"));
     await page.close();
   }
-  report.status = Object.values(report.kits).every((k) => k.allPosts && k.boxesGone) && !report.errors.length ? "PASS" : "FAIL";
+  report.status = Object.values(report.kits).every((k) => k.allPosts && k.boxesGone && k.allPlates) && !report.errors.length ? "PASS" : "FAIL";
 } catch (e) {
   report.error = String(e && e.stack || e);
 } finally {

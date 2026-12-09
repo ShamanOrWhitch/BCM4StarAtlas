@@ -209,6 +209,7 @@
     let closed = false;
     let renderer = null;
     let scene = null;
+    let plateDressing = null;
     let frame = 0;
     let pointerInteraction = null;
     let viewResizeObserver = null;
@@ -241,6 +242,7 @@
         if (scene) scene.remove(player.sprite);
         player.sprite = null;
       });
+      if (plateDressing) plateDressing.dispose();
       if (scene && scene.traverse) {
         scene.traverse((object) => {
           if (object.geometry && typeof object.geometry.dispose === "function") object.geometry.dispose();
@@ -411,7 +413,7 @@
       return Object.keys(postOwner).find((id) => postOwner[id] === index) || null;
     }
     // Read only, for QA: the hold kit dressing the hold and the pictures it put in.
-    window.BCMHullDive.kit = () => ({ name: kitName, sprites: Object.keys(kitSprites), hiddenBoxes: stationProps.filter((m) => !m.visible).length });
+    window.BCMHullDive.kit = () => ({ name: kitName, sprites: Object.keys(kitSprites), hiddenBoxes: stationProps.filter((m) => !m.visible).length, plates: plateDressing ? plateDressing.current() : {} });
     // Read only, for QA and the HUD: where each crew member stands and what they hold.
     window.BCMHullDive.crew = () => players.map((player, index) => ({
       x: +player.x.toFixed(2), station: stationAt(player),
@@ -619,6 +621,7 @@
       const name = K.kitFor(ship);
       if (name === kitName) return;
       kitName = name;
+      if (plateDressing) plateDressing.set(name);
       Object.keys(kitSprites).forEach((k) => { scene.remove(kitSprites[k]); delete kitSprites[k]; });
       const loader = new THREE.TextureLoader();
       const textures = {};
@@ -695,6 +698,8 @@
       scene.add(new THREE.AmbientLight(0xffffff, 0.85));
       const hullTexture = makeHullSideTexture(THREE, en);
       const hullMaterial = new THREE.MeshStandardMaterial({ map: hullTexture, color: 0xffffff, metalness: 0.42, roughness: 0.5 });
+      const plateMaterials = { floor: hullMaterial.clone(), wall: hullMaterial, trim: hullMaterial.clone() };
+      if (window.BCMHoldKits?.createPlateDressing) plateDressing = window.BCMHoldKits.createPlateDressing(THREE, plateMaterials);
       // Solid cabin. The ship is not necessarily beside the Ring, so the hold
       // must not be a window onto it.
       [
@@ -704,7 +709,7 @@
         { w: 2.35, h: 1.38, x: 0, y: 0 },
         { w: 5.25, h: 1.38, x: 3.775, y: 0 }
       ].forEach((piece) => {
-        const panel = new THREE.Mesh(new THREE.BoxGeometry(piece.w, piece.h, 0.4), hullMaterial);
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(piece.w, piece.h, 0.4), plateMaterials[piece.y < -1 ? "floor" : piece.y > 1 ? "trim" : "wall"]);
         panel.position.set(piece.x, piece.y, 0);
         scene.add(panel);
       });
