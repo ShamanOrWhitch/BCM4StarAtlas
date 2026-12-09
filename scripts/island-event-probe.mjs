@@ -13,6 +13,8 @@ const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL|
 const page=await browser.newPage({viewport:{width:800,height:450}});
 const report={errors:[],status:"FAIL"};page.on("pageerror",e=>report.errors.push(e.message));
 try{
+  const models=new Set();
+  page.on("response",r=>{const path=new URL(r.url()).pathname;if(r.ok()&&path.includes("/supply_drop/"))models.add(path.split("/supply_drop/")[1]);});
   await page.goto(url,{waitUntil:"domcontentloaded",timeout:60000});
   await page.waitForFunction(()=>!!window.BCMFirstPlanetConfig);
   await page.evaluate(async()=>{
@@ -24,14 +26,23 @@ try{
   await page.locator("#fp-room-host button",{hasText:"Start"}).first().click({timeout:30000});
   await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__?.sim);
   await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__?.cargoStats);
+  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.cargoStats().loaded.length===3,null,{timeout:20000});
   report.before=await page.evaluate(()=>window.__BCM_ISLAND_QA__.cargoStats());
   await page.evaluate(()=>{const {sim}=window.__BCM_ISLAND_QA__;sim.daySeconds=sim.cargoEvent.nextAt;});
   await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.cargoStats().visible&&!!window.__BCM_ISLAND_QA__.cargoStats().marker);
   report.drop=await page.evaluate(()=>window.__BCM_ISLAND_QA__.cargoStats());
+  assert.equal(report.drop.phase,"falling");assert.equal(report.drop.model,"supply_drop/crate_falling.glb");
+  await page.evaluate(()=>{const {sim}=window.__BCM_ISLAND_QA__;sim.daySeconds=sim.cargoEvent.active.lands+.1;});
+  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.cargoStats().phase==="closed");
+  report.landed=await page.evaluate(()=>window.__BCM_ISLAND_QA__.cargoStats());
+  assert.equal(report.landed.model,"supply_drop/crate_closed.glb");
   await page.evaluate(()=>{const {sim}=window.__BCM_ISLAND_QA__;const a=sim.cargoEvent.active;sim.daySeconds=a.lands+.1;Object.assign(sim,{x:a.x,z:a.z+3,y:a.ground,yaw:0,vx:0,vy:0,vz:0,mode:"foot"});});
   await page.keyboard.down("w");try{await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.cargoStats().collected===1,{},{timeout:10000});}finally{await page.keyboard.up("w");}
   await page.waitForTimeout(500);report.after=await page.evaluate(()=>window.__BCM_ISLAND_QA__.cargoStats());
   assert.equal(report.after.coins,report.before.coins+5);assert.equal(report.after.active,null);assert.equal(report.after.marker,null);assert.equal(report.after.visible,false);
+  assert.equal(report.after.phase,"open");assert.equal(report.after.model,"supply_drop/crate_open.glb");
+  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.cargoStats().phase===null,null,{timeout:8000});
+  assert.deepEqual([...models].sort(),["crate_closed.glb","crate_falling.glb","crate_open.glb"]);
   assert.deepEqual(report.errors,[]);report.status="PASS";
 }catch(e){report.failure=String(e.stack||e);}
 finally{await browser.close();await writeFile(resolve(out,"report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}

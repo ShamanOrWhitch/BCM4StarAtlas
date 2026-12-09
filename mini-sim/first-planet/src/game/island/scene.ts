@@ -12,7 +12,7 @@ import { libraryUrl, meshUrl, propUrl } from "../mesh-url";
 import { activeKeys } from "../input";
 import { createDanceRoom, type DanceRoom } from "../bboy/room";
 import { createSim, type Sim } from "./sim";
-import { cargoHeight } from "./events";
+import { createCargoPresentation } from "./events";
 import { createOpusLook } from "./opus-look";
 import { applyLayout, currentLayout } from "./layout";
 import { createFableLook } from "./fable-look";
@@ -289,11 +289,28 @@ export function createIsland(
 
   const geos = new Set<THREE.BufferGeometry>();
   const mats = new Set<THREE.Material>();
-  // A single reusable crate, only visible while a supply event is active.
+  // T24: one reusable anchor, three authored visual states; no new collision.
+  const cargoRoot = new THREE.Group(); cargoRoot.visible = false;
+  scene.add(cargoRoot);
   const cargoGeo = new THREE.BoxGeometry(1.15, 1.15, 1.15);
   const cargoMat = new THREE.MeshStandardMaterial({ color: 0xffb52f, emissive: 0xa85b05, emissiveIntensity: .38, roughness: .65 });
-  const cargoMesh = new THREE.Mesh(cargoGeo, cargoMat); cargoMesh.visible = false;
-  geos.add(cargoGeo); mats.add(cargoMat); scene.add(cargoMesh);
+  const cargoMesh = new THREE.Mesh(cargoGeo, cargoMat); cargoMesh.position.y = .6;
+  cargoRoot.add(cargoMesh);
+  geos.add(cargoGeo); mats.add(cargoMat);
+  const cargoModels = new Map<string, THREE.Object3D>();
+  const presentCargo = createCargoPresentation();
+  let cargoPhase: "falling" | "closed" | "open" | null = null;
+  function cargoResources(model: THREE.Object3D, dispose: boolean) {
+    const gs = new Set<THREE.BufferGeometry>(), ms = new Set<THREE.Material>();
+    model.traverse(obj => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      gs.add(mesh.geometry);
+      (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(m => ms.add(m));
+    });
+    gs.forEach(g => dispose ? g.dispose() : geos.add(g));
+    ms.forEach(m => dispose ? m.dispose() : mats.add(m));
+  }
   // Planet Opus: the spark store, sparks, wardens and bolts of the carpet loop (IDEA-026 step 1).
   const loader = new GLTFLoader();
   const opusLook = sim.carpet ? createOpusLook(scene, sim.carpet, surfaceY, { geos, mats }, loader) : null;
@@ -979,6 +996,22 @@ export function createIsland(
   }
 
   let alive = true;
+  const cargoFiles = {
+    falling: "supply_drop/crate_falling.glb",
+    closed: "supply_drop/crate_closed.glb",
+    open: "supply_drop/crate_open.glb",
+  } as const;
+  for (const [phase, file] of Object.entries(cargoFiles)) {
+    void loader.loadAsync(libraryUrl(file)).then(gltf => {
+      const model = gltf.scene;
+      if (!alive) { cargoResources(model, true); return; }
+      cargoResources(model, false);
+      model.name = file;
+      model.visible = false;
+      cargoRoot.add(model);
+      cargoModels.set(phase, model);
+    }).catch(() => { /* the original cube remains for active cargo */ });
+  }
   const occupied: Array<[number, number, number]> = [
     [48, 6, 14],
     [46, -16, 12],
@@ -1868,8 +1901,13 @@ export function createIsland(
     planetFx?.(elapsed);
     updateDayNight();
     const cargo = sim.cargoEvent.active;
-    cargoMesh.visible = !!cargo;
-    if (cargo) { cargoMesh.position.set(cargo.x, cargoHeight(cargo, sim.daySeconds), cargo.z); cargoMesh.rotation.y = elapsed * .45; }
+    const visual = presentCargo(cargo, sim.cargoEvent.collected, sim.daySeconds);
+    cargoPhase = visual?.phase ?? null;
+    const model = cargoPhase ? cargoModels.get(cargoPhase) : undefined;
+    cargoRoot.visible = !!visual && (!!model || cargoPhase !== "open");
+    cargoMesh.visible = !!visual && !model && cargoPhase !== "open";
+    cargoModels.forEach(m => { m.visible = m === model; });
+    if (visual) { cargoRoot.position.set(visual.x, visual.y, visual.z); cargoRoot.rotation.y = elapsed * .45; }
 
     renderer.render(scene, camera);
     islandFrames++;
@@ -2099,7 +2137,7 @@ export function createIsland(
     }, roomStats: () => ({ islandFrames, roomFrames,
       calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, elapsed,
       camera: danceRoom?.camera.position.toArray(), distance: danceRoom?.distance(), roomActive: wasDancing,
-      pilotInRoom: pilot.parent === danceRoom?.scene }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: cargoMesh.visible, marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls }) };
+      pilotInRoom: pilot.parent === danceRoom?.scene }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls }) };
 
   sim.board = () => {
     if (sim.mode !== "foot" || boarded) return false;

@@ -29,3 +29,29 @@ export function createCargoEvents(seed: number, planet: string) {
 export function cargoHeight(event: FallingCargo, now: number): number {
   return event.ground + .6 + 30 * Math.pow(Math.max(0, Math.min(1, (event.lands - now) / (event.lands - event.born))), 1.5);
 }
+
+// T24: presentation only. Collection still clears the gameplay event and pays
+// its reward exactly once. The spent crate briefly remains as visual feedback.
+export type CargoVisual = { phase: "falling" | "closed" | "open"; x: number; y: number; z: number };
+export function createCargoPresentation() {
+  let previous: FallingCargo | null = null;
+  let seenCollected = 0;
+  let opened: CargoVisual | null = null;
+  let openUntil = 0;
+  return function present(active: FallingCargo | null, collected: number, now: number): CargoVisual | null {
+    if (active) {
+      previous = active;
+      seenCollected = collected;
+      opened = null;
+      return { phase: now < active.lands ? "falling" : "closed", x: active.x, y: cargoHeight(active, now) - .6, z: active.z };
+    }
+    if (previous && collected > seenCollected) {
+      opened = { phase: "open", x: previous.x, y: previous.ground, z: previous.z };
+      openUntil = now + 2;
+    }
+    previous = null;
+    seenCollected = collected;
+    if (now >= openUntil) opened = null;
+    return opened;
+  };
+}

@@ -456,13 +456,24 @@
     },
     {
       "id": "T24",
-      "status": "stock",
-      "reason": "Supply drop meshes await existing crate states.",
+      "status": "consumer",
+      "reason": "T24 #295: runtime supply-drop phases falling, landed and collected on a single anchor; browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/supply_drop/crate_closed.glb",
         "mini-sim/first-planet/mesh/library/supply_drop/crate_falling.glb",
         "mini-sim/first-planet/mesh/library/supply_drop/crate_open.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "falling: \"supply_drop/crate_falling.glb\"",
+          "closed: \"supply_drop/crate_closed.glb\"",
+          "open: \"supply_drop/crate_open.glb\"",
+          "loader.loadAsync(libraryUrl(file))",
+          "cargoRoot.add(model)",
+          "cargoModels.forEach(m => { m.visible = m === model; })"
+        ]
+      }
     },
     {
       "id": "T25",
