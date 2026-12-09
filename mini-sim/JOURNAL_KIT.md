@@ -269,3 +269,20 @@
 - **Не тронуто:** рейс Calico (`calico-voyage-core.js`, WORK LOCK #253 Dr GPT) по-прежнему водит трёх членов экипажа — это механика рейса, вопрос к Dr GPT. Hull Dive, Tower, Ring берут из экипажа не больше двух. Смена второго места на штурмана (Earp, Arma, Rayfam, Mik, Shipit) меняет пост напарника в Hull Dive с орудия на радар.
 - **Дополнено (09.12, после CI):** старая проба `scripts/ship-crew-probe.mjs` ждала прежние места (Pearce X6 = pilot, weapons; Calico = pilot, engineer, rescue), и шаг 9 standalone-browser был красным с d8f4f8c8 по 74dd4cc6. Теперь проба берёт `crewPosts` из `catalog.json`: первые 12 мест — карточки меню, у каждого члена экипажа в манифесте должность по Star Atlas, Pearce X6 в трюме — штурвал и радар (штурман уходит к радару). До: «actual [pilot, navigator, security], expected [pilot, weapons]»; после: Edge, 4/4 корабля PASS (x4, x6, Calico Evac 7, Armstrong 43).
 - **Не проверено:** реальный телефон и реальный геймпад; сайт на 0.17.16 этого ещё не содержит.
+
+## Анимации Mesh2Motion — общий скелет и клипы CC0 (09.12.2026)
+
+- **Разрешение владельца 09.12:** «да, mesh to motion пригодится».
+- **Есть в репозитории:** `mini-sim/assets/breakdance/mesh2motion/` (417 КБ):
+  - `skeleton.glb` — 67 костей по образцу UE;
+  - `rest-pose.glb`;
+  - `bow.glb`, `greeting.glb`, `salute.glb`, `victory.glb`, `clapping.glb`;
+  - `LICENSE-CC0.MD` и `README.md` с источником (mesh2motion-app, коммит 342da149) и проверкой каждого клипа.
+- **Проверено:** `bow.glb` — поклон, а не стрельба, хотя в библиотеке помечен «combat · ranged». `spine_01` наклоняется на 55° к 1,7 с, руки симметричны, таз на месте, длина 3,67 с. Разбор кривых костей сделан в Node с MeshoptDecoder.
+- **Требует проверки:**
+  - файлы сжаты `EXT_meshopt_compression`. Mini-Sim на three r128 их напрямую не прочтёт. Путь — перевод в `*.clip.json` тем же инструментом, что делает клип 99 из DeepMotion (`tools/breakdance-lab/shoot.mjs`), с учётом новых полей IDEA-080 (предплечья, корпус);
+  - в First Planet загрузчику нужен `MeshoptDecoder`.
+- **Не хватает:**
+  - перевода клипов в формат нашего рига;
+  - сгиба корпуса в риге — без него поклон не получится (IDEA-080, шаг 2).
+- **На машине владельца, не в репозитории:** ещё 14 клипов в `art/mesh2motion/animations/` (`dance-*`, `moonwalk`, `walk`, `jog`, `kneel`, `sitting-idle`, `idle-a`, `head-nod`, `cheer-two-arms`, `victory-fist-pump`).
