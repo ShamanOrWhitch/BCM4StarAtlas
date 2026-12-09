@@ -770,6 +770,7 @@
     const sectorWidth = () => tower ? Math.PI * 2 / tower.sectors : Math.PI / 9;
     // Reduce platform width by about 3.5%; expanded foot-contact reach keeps adjacent landings forgiving.
     const platformWidth = 3.23;
+    const rockPlatformWidth = 2.1; // Shared physical contact width, independent of the visual kit.
     const footContactReach = 0.32;
 
     const controls = [0, 1].map((playerIndex) => window.BCMCrewCore?.createCrewControls
@@ -880,7 +881,7 @@
 
     // scaleX is the full physical contact width (the old rock half-width was 1.05).
     const kitVariants = { platform:{count:4}, ice:{count:2}, lava:{count:2}, hot:{count:1},
-      lift:{count:4}, upper:{count:2}, rock:{count:3,scaleX:2.1} };
+      lift:{count:4}, upper:{count:2}, rock:{count:3,scaleX:rockPlatformWidth} };
     const kitWall = ["cornice_01","pipes_01","porthole_01","platform-brackets_01"];
     const kitPaths = Object.entries(kitVariants).flatMap(([kind,{count}]) =>
       Array.from({length:count},(_,i)=>"platforms/"+kind+"_"+(i+1)+".glb"))
@@ -2026,7 +2027,7 @@
           }
 
           const da = Math.abs(angleDelta(player.angle, surfaceAngle));
-          const platformHalfWidth = (kitVariants[cell.surface]?.scaleX ?? platformWidth) / 2;
+          const platformHalfWidth = (cell.surface === "rock" ? rockPlatformWidth : platformWidth) / 2;
           const angularReach = Math.atan2(platformHalfWidth + footContactReach, Math.max(1, surfaceRadius));
           if (da > angularReach) continue;
 
