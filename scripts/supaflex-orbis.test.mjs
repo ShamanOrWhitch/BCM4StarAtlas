@@ -213,3 +213,18 @@ test("SupaFlex look: walls are chips with pins, the ball chews as it moves; a di
   assert.match(world, /pressed\("Space"[^)]*\)\) game\.hackMove\("B"\)/, "Space (A on the pad) does not leave a diskette");
   assert.match(world, /data-supaflex-buffs/, "the HUD does not show the diskettes and the pill");
 });
+
+
+// IDEA-054a (#273): terminal session clock is simulation time, not Date or room ticks.
+test("IDEA-054a: terminal starts at 599 active seconds and counts simulation time", () => {
+  const game = createOrbis(7);
+  game.takeShip("lancer");
+  byTower(game, 0);
+  assert.equal(game.hackable(), 0);
+  assert.equal(game.startHack(), true);
+  const h = game.state.hack;
+  assert.equal(h.waveTimer, 599, "IDEA-054a: terminal session starts with 599 seconds");
+  assert.equal(h.waveTarget, 3);
+  for (let i = 0; i < 60; i++) game.step(1 / 60, {});
+  assert.ok(Math.abs(h.waveTimer - 598) < 1e-8, "one active simulation second must elapse");
+});
