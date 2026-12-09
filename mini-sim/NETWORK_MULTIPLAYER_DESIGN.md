@@ -1,6 +1,6 @@
 # Networked Co-op — staged architecture
 
-**Status (Mini-Sim 0.17.3):** local WebSocket lab with an independent pilot per connection and server-driven 2D markers. The standalone Mini-Sim fixture can also open a server-owned Calico deck per pilot. Dr Sol owns network gameplay and location integration. [#48](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/48) · [#236](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/236)
+**Status (Mini-Sim 0.17.17):** NET-1 adds opt-in 3D peer markers to Mini-Sim flight and Warp arrivals. The local WebSocket lab and the standalone Calico deck fixture still use separate pilot state. Dr Sol owns network gameplay and location integration. [#48](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/48) · [#236](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/236)
 **Owner target:** Mini-Sim / Render. Local co-op and remote co-op remain independent options.
 
 ## Goal
@@ -16,7 +16,15 @@ A pilot starts on joining, with their own ship, input and route. One pilot's com
 
 ## Local WebSocket lab
 
-Run `npm ci --prefix tools/minisim-network` and `npm start --prefix tools/minisim-network` from the repository root. Open `http://127.0.0.1:8090` in two tabs. Move one pilot to a test location, then let the other follow independently. Snapshots contain pilots in the receiving client's current room. Named destinations exercise room boundaries with 2D markers. Flight and arrival adapters remain in the networking task. [#48](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/48)
+Run `npm ci --prefix tools/minisim-network` and `npm start --prefix tools/minisim-network` from the repository root. Open `http://127.0.0.1:8090` in two tabs. Move one pilot to a test location, then let the other follow independently. Snapshots contain pilots in the receiving client's current room. Named destinations exercise room boundaries with 2D markers. [#48](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/48)
+
+## NET-1 local flight adapter
+
+Keep the lab server running on port 8090 and run `node scripts/minisim-standalone-qa.mjs --serve` in another terminal. Add `?bcm_net=ws://127.0.0.1:8090` to the printed address. Open it in two windows and start each crew independently. The same query selects the adapter on WordPress. If the page has a different origin from the loopback fixture, configure the exact page origin in `BCM_NET_ORIGINS` before starting the lab server. Multiple origins can be comma-separated. The game WebSocket server listens on IPv4 loopback.
+
+The game uses `/ws?mode=flight` and maintains its own registry rooms alongside the 2D lab. The wire keeps `welcome`, `travel`, `snapshot` and `ping`/`pong`. A `flight:pose` sample carries a sequence, location ID, world position and quaternion. The server validates the sample, checks connection membership, keeps the most recent accepted pose, and sends only that room's roster. This local stage uses the existing client flight physics and server-owned visibility. The production protocol below specifies authoritative physics, authenticated travel and durable recovery.
+
+ONI CSS interior and its exterior have separate room IDs. Warp transit uses a room without published positions. The adapter announces a sector only after the local game commits arrival. Tower, surfaces, asteroid maze and other separate gameplay scenes are future adapters. [WORK LOCK #264](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/264)
 
 ## Local Calico deck fixture
 

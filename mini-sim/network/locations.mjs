@@ -30,3 +30,12 @@ export const LOCATIONS = Object.freeze(Object.assign(Object.create(null), {
 }));
 
 export const LOCATION_IDS = Object.freeze(Object.keys(LOCATIONS));
+
+export function isFlightLocation(id) {
+  if (id === "flight-station" || id === "flight-idle") return true;
+  if (typeof id !== "string") return false;
+  const coordinate = /^flight-(-?\d{1,2})-(-?\d{1,2})$/.exec(id);
+  if (!coordinate) return false;
+  const x = Number(coordinate[1]), y = Number(coordinate[2]);
+  return Math.abs(x) <= 50 && Math.abs(y) <= 50 && id === `flight-${x}-${y}`;
+}
