@@ -204,6 +204,7 @@
       place: null,
       savedSpeedMode: null,
       sectorProgressed: false,
+      warpGridExterior: false,
       elapsed: 0,
       tubeTravel: 0,
       tubeShimmerTime: 0,
@@ -361,6 +362,16 @@
       ringCompleted: !!state.maze?.ringCompleted,
       hydrogenCollected: !!window.BCMWorldMission?.hydrogenCollected
     });
+
+    window.BCMDeepSpaceWarpGetRockSector = () => {
+      const location = state.currentLocation;
+      const current = location?.galaxyNode || (location?.sectorX != null && location?.sectorY != null
+        ? { x: location.sectorX, y: location.sectorY }
+        : (state.nav || (state.nav = readNavigation())).current);
+      const x = current?.x, y = current?.y;
+      // Route IDs can differ for the same coordinates, so key the grid by coordinates.
+      return { id: Number.isFinite(x) && Number.isFinite(y) ? x + "," + y : current?.id, x, y, exterior: state.warpGridExterior };
+    };
 
     // Rebind the saved local expedition location after Space Labyrinth is rebuilt.
     // Saved preview coordinates remain preview data; they are never promoted to live SAGE data.
@@ -2594,7 +2605,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       // The kind's own sky (sector-look.js "open-<kind>"): no planet, the ONI CSS home and station hidden (BUG-054/055).
       dressSector("open-" + info.kind, sector);
       const runtime = engine && typeof engine.getRuntime === "function" ? engine.getRuntime() : null;
-      const built = runtime ? space.build(runtime, info) : null;
+      const built = runtime && !state.warpGridExterior ? space.build(runtime, info) : null;
       const status = root.querySelector(".bcm-mini-sim-status");
       if (status) status.textContent = "ARRIVED · " + String(info.title).toUpperCase() + (built && built.pirates ? " · ЖАНЖАК РЯДОМ" : "");
     }
@@ -2709,6 +2720,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     // локации, как сейчас из asteroid секторов видно как будто мы рядом с oni css". Every arrival
     // dresses its own sector and puts the neighbouring sectors of the Warp map in its sky.
     function dressSector(planetId, sector) {
+      state.warpGridExterior = planetId === "open-asteroid-field";
       // Every arrival takes the last open sector away first (sector-space.js); enterOpenSector builds a new one.
       if (window.BCMSectorSpace) { try { window.BCMSectorSpace.clear(); } catch (e) {} }
       // Arriving anywhere ends the asteroid's screen mode; entering the maze sets it again (asteroid-maze-location.js).

@@ -852,7 +852,7 @@ function bcm_mini_sim_enqueue_assets()
     wp_enqueue_script('bcm-hold-kits', BCM_MINI_SIM_URL . 'assets/js/hold-kits.js', array('bcm-hold-kits-atlas'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-hull-dive', BCM_MINI_SIM_URL . 'assets/js/hull-dive.js', array('bcm-mini-sim', 'bcm-crew-core', 'bcm-ship-damage-core', 'bcm-hold-kits', 'bcm-input-device'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-warp-sector-core', BCM_MINI_SIM_URL . 'assets/js/warp-sector-core.js', array('bcm-mini-sim'), BCM_MINI_SIM_VERSION, true);
-    wp_enqueue_script('bcm-warp-sector-scene', BCM_MINI_SIM_URL . 'assets/js/warp-sector-scene.js', array('bcm-mini-sim', 'bcm-warp-sector-core'), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-warp-sector-scene', BCM_MINI_SIM_URL . 'assets/js/warp-sector-scene.js', array('bcm-mini-sim', 'bcm-warp-sector-core', 'bcm-sector-kinds', 'bcm-memory-guard'), BCM_MINI_SIM_VERSION, true);
     // One SAGE map with Galia (generated from Galia src/data, IDEA-014).
     wp_enqueue_script('bcm-sage-map', BCM_MINI_SIM_URL . 'assets/js/sage-map.js', array(), BCM_MINI_SIM_VERSION, true);
     // Room 0 race course and rival ships (IDEA-021); read by mini-sim.js when Room 0 is built.
@@ -894,7 +894,7 @@ function bcm_mini_sim_enqueue_assets()
         'threeUrl' => BCM_MINI_SIM_URL . 'assets/js/three.min.js',
         // Loaded lazily only when the asteroid wall-decoration model is first needed.
         'gltfLoaderUrl' => BCM_MINI_SIM_URL . 'assets/js/GLTFLoader.js?ver=' . BCM_MINI_SIM_VERSION,
-        'warpSectorAssetBase' => BCM_MINI_SIM_URL . 'assets/mesh/asteroid_clusters_v2/',
+        'warpSectorAssetBase' => BCM_MINI_SIM_URL . 'assets/mesh/',
         'towerApproach' => array(
             // Preload around the actual automatic Tower gate: onicss.mp4.
             'x' => 0.0,

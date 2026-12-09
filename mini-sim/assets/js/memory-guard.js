@@ -18,6 +18,9 @@
 (function (root) {
   "use strict";
 
+  var WARP_BROKEN_ROCK_LIMIT = 5000;
+  var WARP_BROKEN_SECTOR_LIMIT = 32;
+
   function create(env) {
     var e = env || {};
     function reading() {
@@ -78,6 +81,31 @@
     };
   }
 
+  function warpBrokenRocks() {
+    var sectors = new Map();
+    return {
+      has: function (sector, key) {
+        var rocks = sectors.get(sector);
+        if (!rocks || !rocks.delete(key)) return false;
+        rocks.add(key);
+        sectors.delete(sector);
+        sectors.set(sector, rocks);
+        return true;
+      },
+      add: function (sector, key) {
+        var rocks = sectors.get(sector) || new Set();
+        sectors.delete(sector);
+        sectors.set(sector, rocks);
+        rocks.delete(key);
+        rocks.add(key);
+        if (rocks.size > WARP_BROKEN_ROCK_LIMIT) rocks.delete(rocks.values().next().value);
+        if (sectors.size > WARP_BROKEN_SECTOR_LIMIT) sectors.delete(sectors.keys().next().value);
+      },
+      size: function (sector) { return sectors.get(sector)?.size || 0; },
+      clear: function () { sectors.clear(); }
+    };
+  }
+
   /**
    * Sectors to let go (owner 29.11.2026: "отлёт далее чем на 3 сектора пусть тоже чистит кеш"): every cached
    * sector key "x,y" more than `radius` (3) sectors away from the ship's sector on either axis.
@@ -97,7 +125,10 @@
     performance: typeof performance !== "undefined" ? performance : null,
     navigator: typeof navigator !== "undefined" ? navigator : null
   });
-  var api = { create: create, lru: lru, sectorsToDrop: sectorsToDrop, pressure: page.pressure, keep: page.keep, reading: page.reading };
+  var api = {
+    create: create, lru: lru, sectorsToDrop: sectorsToDrop, pressure: page.pressure, keep: page.keep, reading: page.reading,
+    warpBrokenRocks: warpBrokenRocks, WARP_BROKEN_ROCK_LIMIT: WARP_BROKEN_ROCK_LIMIT
+  };
   root.BCMMemoryGuard = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

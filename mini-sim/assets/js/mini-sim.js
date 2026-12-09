@@ -5923,21 +5923,21 @@
     if (typeof window.BCMWarpSectorSceneFrame === "function") {
       try {
         const positionBeforeSectorCollision = ship.position.clone();
-        // Owner 01.12.2026: "маленькие камни кучей … неестественно идут вместе с камерой". The tube rebuilds itself
-        // around the ship once it leaves its 48 m radius; an open sector (sector-space.js) has its own rocks.
+        // Open sectors with their own layout use sector-space.js.
         const spaceNow = window.BCMSectorSpace && window.BCMSectorSpace.current();
         const openSector = !!(spaceNow && !spaceNow.near);
+        const rockSector = window.BCMDeepSpaceWarpGetRockSector?.();
         const sectorFrameResult = window.BCMWarpSectorSceneFrame({
           dt,
           running,
           // BUG-004: rocks in open space. Arrival at the asteroid does not set
           // exteriorFlight (the maze is not a room exit), so the place owns it too.
-          active: !!(running && ship.position && (exteriorFlight || (simPlace && simPlace.id === "asteroid")) && !openSector),
+          active: !!(running && ship.position && (exteriorFlight || rockSector?.exterior || (simPlace && simPlace.id === "asteroid")) && !openSector),
           paused: externalPause || settings.open,
           scene, camera, ship, THREE: window.THREE, root, renderer,
-          originMesh: spaceSatellite.stationMesh,
-          runSeed: Number(window.BCMMiniSimSession?.locationSeeds?.warp ||
-            window.BCMMiniSimSession?.activeSeeds?.warp || labyrinthSeed || 1) >>> 0,
+          sectorId: rockSector?.id,
+          sectorX: rockSector?.x,
+          sectorY: rockSector?.y,
           onCollision: (contact) => {
             applyTubeCollisionDamage(contact, positionBeforeSectorCollision);
           }

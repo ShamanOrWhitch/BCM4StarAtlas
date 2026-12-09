@@ -13,6 +13,8 @@ on:
       - "scripts/tower-backdrops-probe.mjs"
       - "scripts/planet-ids-probe.mjs"
       - "scripts/space-tube-birth-probe.mjs"
+      - "scripts/warp-grid-frame-cost-probe.mjs"
+      - "scripts/rock-field-return-probe.mjs"
       - "scripts/rock-laser-probe.mjs"
       - "scripts/gamepad-fire-probe.mjs"
       - "scripts/active-input-hints-probe.mjs"
@@ -58,6 +60,8 @@ on:
       - "scripts/ship-crew-probe.mjs"
       - "tools/minisim-network/**"
       - "scripts/minisim-standalone-qa.test.mjs"
+      - "scripts/warp-grid-frame-cost-probe.mjs"
+      - "scripts/rock-field-return-probe.mjs"
       - "scripts/minisim-012-local-transitions.test.mjs"
       - "scripts/minisim-local-transitions-playwright.mjs"
       - "scripts/minisim-transition-cycle.test.mjs"
@@ -269,6 +273,16 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/space-tube-birth-probe.mjs
+      - name: Run Warp rock grid frame budget checks (BUG-057)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/warp-grid-frame-cost-probe.mjs
+      - name: Run Warp rock grid return and deterministic placement (IDEA-069)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/rock-field-return-probe.mjs
       - name: Run the laser-breaks-rocks probe (tube rocks, open-sector rocks, maze rock heaps; IDEA-068)
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs

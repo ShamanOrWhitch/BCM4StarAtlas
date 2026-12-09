@@ -1,11 +1,6 @@
 #!/usr/bin/env node
-// BUG-057 + IDEA-069, step 2 (#248, review by Dr Fable 08.12.2026): the rock field belongs to the world, not to the
-// ship. A pilot who flies away (the field round the old place is let go) and comes back finds the same rocks in the
-// same places. Today the Warp tube is rebuilt round the ship whenever it leaves it (warp-sector-scene.js
-// resetOdometer: a new origin at the ship, a new axis from its course), so coming back builds a different field.
-// The probe flies out of the station as a player does, notes the world position of every rock within REACH of a spot,
-// moves the ship 2 km sideways (the field there is built anew), brings it back to the same spot with the same
-// heading, and checks that every rock noted before stands at the same world position again, within 1 mm.
+// BUG-057 + IDEA-069 (#248): fly out of the station, move 2 km sideways and return.
+// Rocks within REACH must all return to the same world position within 1 mm.
 //   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/rock-field-return-probe.mjs node scripts/minisim-standalone-qa.mjs
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -41,10 +36,13 @@ try {
   await page.keyboard.down("KeyW");
   await page.waitForFunction(() => { const p = window.BCMiniSimAPI.getRuntime()?.ship?.position; return p && p.z < -100; }, null, { timeout: 120000, polling: 200 }).catch(() => {});
   await page.keyboard.up("KeyW");
-  const settle = () => page.waitForFunction(() => {
-    const s = window.BCMWarpSectorSceneManager?.snapshot?.();
-    return s && (s.slots || []).filter((x) => x.status === "READY").length >= 6;
-  }, null, { timeout: 60000, polling: 200 }).catch(() => {});
+  // On a timeout the report says why the grid was not ready (CI on 81e34375 timed out here with no detail).
+  const settle = () => page.waitForFunction(() => window.BCMWarpSectorSceneManager?.snapshot?.()?.ready === true, null, { timeout: 60000, polling: 200 })
+    .catch(async (e) => { throw new Error(e.message + " grid=" + JSON.stringify(await page.evaluate(() => { const s = window.BCMWarpSectorSceneManager?.snapshot?.() || {}; const rt = window.BCMiniSimAPI?.getRuntime?.() || {}; const p = rt.ship?.position;
+      const space = window.BCMSectorSpace?.current?.();
+      return { ready: s.ready, active: s.active, pending: s.pendingCells, loaded: s.loadedCells, err: s.lastError, sector: s.sectorId,
+        running: rt.running, ship: p && [p.x, p.y, p.z].map(Math.round), openSector: !!(space && !space.near),
+        rockSector: window.BCMDeepSpaceWarpGetRockSector?.(), status: document.querySelector(".bcm-mini-sim-status")?.textContent || "" }; }))); });
   await settle();
   await page.evaluate(() => { const s = window.BCMiniSimAPI.getRuntime().ship; if (s.velocity) s.velocity.set(0, 0, 0); });
   await page.waitForTimeout(800);

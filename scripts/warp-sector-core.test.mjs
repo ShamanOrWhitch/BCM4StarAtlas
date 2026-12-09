@@ -1,111 +1,119 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { Script } from "node:vm";
 
-const coreSource = await readFile(new URL("../mini-sim/assets/js/warp-sector-core.js", import.meta.url), "utf8");
-const sceneSource = await readFile(new URL("../mini-sim/assets/js/warp-sector-scene.js", import.meta.url), "utf8");
-const hostSource = await readFile(new URL("../mini-sim/assets/js/mini-sim.js", import.meta.url), "utf8");
-const phpSource = await readFile(new URL("../mini-sim/bcm-mini-sim.php", import.meta.url), "utf8");
+await import("../mini-sim/assets/js/warp-sector-core.js");
+await import("../mini-sim/assets/js/sector-kinds.js");
+await import("../mini-sim/assets/js/memory-guard.js");
+const Core = globalThis.BCMWarpSectorCore;
+const Kinds = globalThis.BCMSectorKinds;
+const Guard = globalThis.BCMMemoryGuard;
+const home = Kinds.KINDS["test-asteroid"].warpRocks;
+const far = Core.DEFAULT_CAMERA_FAR;
+const point = (x, y = 0, z = 0) => ({ x, y, z });
 
-function loadUmd(source, globals = {}) {
-  const sandbox = { module: { exports: {} }, globalThis: globals };
-  new Script(source).runInNewContext(sandbox);
-  return { api: sandbox.module.exports, globals };
+function applyPlan(resident, position) {
+  const plan = Core.planCells(resident, position, far);
+  for (const key of plan.unload) resident.delete(key);
+  for (const cell of plan.load) resident.set(cell.key, cell);
+  return plan;
 }
-const { api: Core } = loadUmd(coreSource);
-const layoutOptions = {
-  sectorLength: 180,
-  shipRadius: 2.5,
-  tubeRadius: 32,
-  templateExtents: [4, 5, 6, 4.5, 5.5, 6.5],
-  runSeed: 1234
-};
 
-test("Warp sector CPU module selfTest is clean without browser or THREE", () => {
-  assert.equal(Core.selfTest().length, 0);
+test("180 m world cells use signed floor on every axis", () => {
+  assert.equal(Core.CELL_SIZE, 180);
+  assert.deepEqual(Core.cellAt(point(-0.01, 180, -180)), point(-1, 1, -1));
+  assert.deepEqual(Core.cellAt(point(179.999, -180.01, 540)), point(0, -2, 3));
 });
-test("3/4 sector window still contains exactly eight unique physical slots", () => {
-  const state = Core.createWindowState();
-  const plan = Core.planWindow(state, 3.25 * 180, { sectorLength: 180, runSeed: 15 });
-  assert.equal(plan.sectors.length, 8);
-  assert.equal(new Set(plan.sectors).size, 8);
-  assert.deepEqual(
-    Array.from(plan.sectors),
-    Array.from({ length: 8 }, (_, i) => plan.anchorSector - 3 + i)
-  );
-  assert.equal(Core.SLOT_COUNT, 8);
-  assert.equal(Core.TRAILING_SECTORS, 3);
-  assert.equal(Core.LEADING_SECTORS, 4);
+
+test("a rock's position, rotation, size and model repeat by sector ID, cell and index", () => {
+  const cell = point(-5, 2, 3);
+  const seed = Core.hashSeed("sector-A");
+  const rock = Core.rockForCell(seed, cell, 3, home);
+  assert.deepEqual(rock, Core.rockForCell(Core.hashSeed("sector-A"), { ...cell }, 3, home));
+  assert.notDeepEqual(rock, Core.rockForCell(Core.hashSeed("sector-B"), cell, 3, home));
+  assert.notDeepEqual(rock, Core.rockForCell(seed, cell, 2, home));
+  assert.notDeepEqual(rock, Core.rockForCell(seed, point(-5, 3, 3), 3, home));
+  for (const axis of ["x", "y", "z"]) assert.ok(rock[axis] >= cell[axis] * 180 && rock[axis] < (cell[axis] + 1) * 180);
+  for (const axis of ["rotationX", "rotationY", "rotationZ"]) assert.ok(rock[axis] >= 0 && rock[axis] < 2 * Math.PI);
+  assert.ok(rock.radius >= home.size[0] && rock.radius <= home.size[1]);
+  assert.ok(home.models.includes(rock.model));
 });
-test("one-sector forward/backward movement replaces at most one slot", () => {
-  const state = Core.createWindowState();
-  Core.commitWindowPlan(state, Core.planWindow(state, 90, { sectorLength: 180 }));
-  const forward = Core.planWindow(state, 190, { sectorLength: 180 });
-  assert.ok(forward.changes.length <= 1);
-  Core.commitWindowPlan(state, forward);
-  assert.ok(Core.planWindow(state, 170, { sectorLength: 180 }).changes.length <= 1);
+
+test("admission uses the nearest point of the cube and retains it through the 60 m hysteresis band", () => {
+  const cells = new Map();
+  const key = "3:0:0";
+  assert.equal(Core.cellDistanceSquared(point(80), 3, 0, 0), 460 ** 2);
+  assert.equal(Core.cellDistanceSquared(point(80, -30, -40), 3, 0, 0), 460 ** 2 + 30 ** 2 + 40 ** 2);
+  applyPlan(cells, point(80));
+  assert.ok(!cells.has(key), "exactly far + 60 must wait");
+  applyPlan(cells, point(80.001));
+  assert.ok(cells.has(key));
+  for (const x of [78, 82, 78, 82, 20]) applyPlan(cells, point(x));
+  assert.ok(cells.has(key), "exactly far + 120 must stay");
+  applyPlan(cells, point(19.999));
+  assert.ok(!cells.has(key));
 });
-test("five-sector jumps batch changed sectors and never exceed eight replacements", () => {
-  const state = Core.createWindowState();
-  Core.commitWindowPlan(state, Core.planWindow(state, 90, { sectorLength: 180 }));
-  assert.ok(Core.planWindow(state, 5 * 180 + 5, { sectorLength: 180 }).changes.length <= 5);
-  assert.equal(state.slots.length, 8);
-  assert.equal(Core.planWindow(Core.createWindowState(), 12_000 * 180, { sectorLength: 180 }).changes.length, 8);
-});
-test("forty oscillations inside the five-percent hysteresis do not churn slots", () => {
-  const state = Core.createWindowState();
-  Core.commitWindowPlan(state, Core.planWindow(state, 0.98 * 180, { sectorLength: 180 }));
-  let rebuilds = 0;
-  for (let i = 0; i < 40; i += 1) {
-    const traveled = (i % 2 === 0 ? 1.02 : 0.98) * 180;
-    const plan = Core.planWindow(state, traveled, { sectorLength: 180 });
-    rebuilds += plan.changes.length;
-    Core.commitWindowPlan(state, plan);
+
+test("normal flight admits rocks beyond the radial draw cutoff in every direction", () => {
+  const cells = new Map();
+  const pos = point(-99, 17, 119);
+  applyPlan(cells, pos);
+  let births = 0;
+  const travel = 2;
+  const maxExtent = Math.max(...Object.values(Kinds.KINDS).map((kind) => kind.warpRocks.size[1]));
+  for (let step = 0; step < 180; step += 1) {
+    pos.x += travel;
+    const plan = applyPlan(cells, pos);
+    for (const cell of plan.load) {
+      births += 1;
+      const gap = Math.sqrt(Core.cellDistanceSquared(pos, cell.x, cell.y, cell.z));
+      assert.ok(gap >= far + Core.LOAD_MARGIN - travel - 1e-9);
+      assert.ok(gap - maxExtent > far, "no geometry from a new cell can be within the radial cutoff");
+    }
   }
-  assert.ok(rebuilds <= 1);
+  assert.ok(births > 50, "the path must admit fresh cells");
 });
-test("negative sectors preserve signed floor and map to positive physical slots", () => {
-  assert.equal(Core.sectorIndexFor(-0.01, 180), -1);
-  assert.equal(Core.slotIndexFor(-1), 7);
-  assert.equal(Core.slotIndexFor(-8), 0);
-  assert.equal(Core.slotIndexFor(-9), 7);
-});
-test("layoutForSector is repeatable across eviction and independent of slot identity", () => {
-  const a = Core.layoutForSector(1234, -9, layoutOptions);
-  const rebuilt = Core.layoutForSector(1234, -9, layoutOptions);
-  const neighbour = Core.layoutForSector(1234, -8, layoutOptions);
-  assert.deepEqual(a, rebuilt);
-  assert.notDeepEqual(a, neighbour);
-  assert.equal(a.seed, Core.seedForSector(1234, -9));
-});
-test("each sector has eight volumetric cluster instances throughout the full cylinder", () => {
-  const layout = Core.layoutForSector(1234, 10, layoutOptions);
-  assert.equal(layout.transforms.length, 8);
-  const inner = [], middle = [], outer = [];
-  layout.transforms.forEach((item, index) => {
-    assert.ok(item.angle >= 0 && item.angle < Math.PI * 2, "angle range");
-    assert.ok(item.radius >= layout.rMin && item.radius <= layout.rMax, "radius range");
-    assert.ok(item.axial >= 0 && item.axial < 180, "axial range");
-    assert.ok(item.radius + layout.clusterExtent * item.scale + layout.wallClearance <= layout.tubeRadius + 1e-8,
-      "cluster must remain inside the tube wall");
-    const fraction = (item.radius - layout.rMin) / Math.max(1e-6, layout.rMax - layout.rMin);
-    if (fraction < 0.42) inner.push(item);
-    else if (fraction < 0.76) middle.push(item);
-    else outer.push(item);
-  });
-  assert.ok(inner.length >= 2);
-  assert.ok(middle.length >= 2);
-  assert.ok(outer.length >= 1);
-  assert.ok(new Set(layout.transforms.map(item => Math.floor(item.angle / (Math.PI * 2 / 8))).values()).size >= 7);
-});
-test("200 consecutive sectors have no identical deterministic layouts", () => {
-  const keys = new Set();
-  for (let sector = -100; sector < 100; sector += 1) {
-    keys.add(JSON.stringify(Core.layoutForSector(1234, sector, layoutOptions)));
+
+test("the complete retention sphere fits the sector instance budgets for every camera position", () => {
+  // Bound all camera positions in each 10 m box by the distance from the box to each cell.
+  // World translation, reflection and axis permutation reduce the camera phase to 0 <= x <= y <= z <= 90.
+  const extent = far + Core.UNLOAD_MARGIN;
+  const extentInCells = Math.ceil(extent / Core.CELL_SIZE);
+  const bin = 10;
+  const halfCell = Core.CELL_SIZE / 2;
+  const gap = (start, cell) => Math.max(cell * Core.CELL_SIZE - (start + bin), start - (cell + 1) * Core.CELL_SIZE, 0);
+  let maxCells = 0;
+  for (let x = 0; x < halfCell; x += bin) for (let y = x; y < halfCell; y += bin) for (let z = y; z < halfCell; z += bin) {
+    let cells = 0;
+    for (let a = -extentInCells; a <= extentInCells; a += 1)
+      for (let b = -extentInCells; b <= extentInCells; b += 1)
+        for (let c = -extentInCells; c <= extentInCells; c += 1)
+          if (gap(x, a) ** 2 + gap(y, b) ** 2 + gap(z, c) ** 2 <= extent ** 2) cells += 1;
+    maxCells = Math.max(cells, maxCells);
   }
-  assert.equal(keys.size, 200);
+  assert.ok(maxCells >= 211, "the upper bound must cover known camera positions");
+  for (const [id, kind] of Object.entries(Kinds.KINDS)) {
+    const budget = id === "asteroid-field" ? 2125 : 765;
+    assert.ok(kind.warpRocks.count * maxCells <= budget, id + " exceeds " + budget);
+  }
+  assert.equal(home.count, 1);
+  assert.ok(Kinds.KINDS["asteroid-field"].warpRocks.count > Math.max(...Object.entries(Kinds.KINDS)
+    .filter(([id]) => id !== "asteroid-field").map(([, kind]) => kind.warpRocks.count)));
 });
+
+test("collision candidates are only the loaded cells in the ship's 3 x 3 x 3 neighbourhood", () => {
+  const resident = new Map();
+  for (let x = -4; x <= 2; x++) for (let y = -3; y <= 3; y++) for (let z = -3; z <= 3; z++) {
+    const key = Core.cellKey(x, y, z);
+    resident.set(key, { x, y, z, key });
+  }
+  const missing = "-1:0:0";
+  resident.delete(missing);
+  const cells = Core.nearbyCells(resident, point(-0.01, 179, 0));
+  assert.equal(cells.length, 26);
+  assert.ok(cells.every((cell) => cell.key !== missing && Math.abs(cell.x + 1) <= 1 && Math.abs(cell.y) <= 1 && Math.abs(cell.z) <= 1));
+});
+
 test("component sphere extraction separates disconnected GLB rock meshes", () => {
   const positions = [
     0, 0, 0,  1, 0, 0,  0, 1, 0,
@@ -115,115 +123,52 @@ test("component sphere extraction separates disconnected GLB rock meshes", () =>
   ];
   const spheres = Core.componentSpheresFromGeometry(positions, null, 1e-5);
   assert.equal(spheres.length, 2);
-  assert.ok(spheres.every(sphere => sphere.radius > 0));
-  assert.ok(spheres[0].center.x < spheres[1].center.x);
-  assert.ok(Core.templateExtentFromSpheres(spheres) > 0);
-});
-test("collision broadphase checks axial depth before full radial distance", () => {
-  const sideHit = Core.sweepSphere(
-    { x: 0, y: 0, z: -2 },
-    { x: 0, y: 0, z: 2 },
-    { x: 3, y: 0, z: 0 },
-    3.5
-  );
-  assert.equal(sideHit.broadphase, true);
-  assert.equal(sideHit.hit, true);
-  const depthMiss = Core.sweepSphere(
-    { x: 0, y: 0, z: 0 },
-    { x: 0, y: 0, z: 1 },
-    { x: 0, y: 0, z: 8 },
-    2
-  );
-  assert.equal(depthMiss.broadphase, false);
-  assert.equal(depthMiss.hit, false);
-  const radialMiss = Core.sweepSphere(
-    { x: 0, y: 0, z: 0 },
-    { x: 0, y: 0, z: 0 },
-    { x: 2.5, y: 2.5, z: 0 },
-    3
-  );
-  assert.equal(radialMiss.hit, false);
-});
-test("swept collision catches a visible asteroid crossed between frames", () => {
-  const hit = Core.sweepSphere(
-    { x: 0, y: 0, z: -4 },
-    { x: 0, y: 0, z: 4 },
-    { x: 0, y: 0, z: 0 },
-    1
-  );
-  assert.equal(hit.hit, true);
-  assert.ok(hit.t > 0 && hit.t < 1);
-  assert.ok(hit.penetration >= 0);
-});
-test("collision candidate reach includes component offsets inside the cluster template", () => {
-  const body = sceneSource.slice(sceneSource.indexOf("function maxCollisionReach()"), sceneSource.indexOf("function detectCollision("));
-  assert.match(body, /template\.extent \* 1\.28/);
-  assert.match(body, /return shipRadius \+ maxClusterExtent \+ 0\.15/);
+  assert.ok(spheres.every((sphere) => sphere.radius > 0));
+  assert.ok(Core.templateExtentFromSpheres(spheres) > 10);
 });
 
-test("sector boundary candidates include both adjoining sectors", () => {
-  const length = 180, reach = 4;
-  const previous = 179.5, current = 180.5;
-  const first = Math.floor((Math.min(previous, current) - reach) / length);
-  const last = Math.floor((Math.max(previous, current) + reach) / length);
-  assert.deepEqual(Array.from({ length: last - first + 1 }, (_, i) => first + i), [0, 1]);
+test("swept collision detects a sphere crossed between frames and rejects axial and radial misses", () => {
+  const hit = Core.sweepSphere(point(0, 0, -4), point(0, 0, 4), point(0), 1);
+  assert.ok(hit.hit && hit.t > 0 && hit.t < 1);
+  const axial = Core.sweepSphere(point(0), point(0, 0, 1), point(0, 0, 8), 2);
+  assert.ok(!axial.hit && !axial.broadphase);
+  const radial = Core.sweepSphere(point(0), point(0), point(2.5, 2.5), 3);
+  assert.ok(!radial.hit && radial.broadphase);
 });
-test("scene adapter selfTest works without THREE or document", () => {
-  const { api: Scene, globals } = loadUmd(sceneSource, { BCMWarpSectorCore: Core });
-  assert.equal(Scene.selfTest().length, 0);
-  assert.equal(Scene.SLOT_COUNT, 8);
-  assert.equal(globals.BCMWarpSectorScene, Scene);
+
+test("rock keys include the sector, signed cell coordinates and original index", () => {
+  const cell = point(-4, 3, 0);
+  assert.equal(Core.rockKey("sector-A", cell, 8), "sector-A:-4:3:0:8");
+  assert.notEqual(Core.rockKey("sector-A", cell, 8), Core.rockKey("sector-B", cell, 8));
+  assert.notEqual(Core.rockKey("sector-A", cell, 8), Core.rockKey("sector-A", cell, 9));
 });
-test("scene creates eight InstancedMesh slots and keeps component proxies aligned to visible GLBs", () => {
-  assert.match(sceneSource, /new THREE\.InstancedMesh\(\s*template\.geometry/);
-  assert.match(sceneSource, /instances\.instanceMatrix\.setUsage\(THREE\.DynamicDrawUsage\)/);
-  assert.match(sceneSource, /geometryCollisionSpheres/);
-  assert.match(sceneSource, /Core\.componentSpheresFromGeometry/);
-  assert.match(sceneSource, /slot\.collisionSpheres = template\.collisionSpheres/);
-  assert.match(sceneSource, /for \(var instanceIndex = 0; instanceIndex < matrices\.length/);
-  assert.match(sceneSource, /for \(var componentIndex = 0; componentIndex < spheres\.length/);
-  assert.match(sceneSource, /Core\.sweepSphere\(/);
+
+test("broken rocks have an independent 5,000-key LRU and count per sector", () => {
+  const store = Guard.warpBrokenRocks();
+  const sector = "sector-A", other = "sector-B", cell = point(0);
+  const key = (index) => Core.rockKey(sector, cell, index);
+  const otherKey = Core.rockKey(other, cell, 0);
+  assert.equal(Guard.WARP_BROKEN_ROCK_LIMIT, 5000);
+  for (let i = 0; i < 5000; i++) store.add(sector, key(i));
+  store.add(other, otherKey);
+  assert.ok(store.has(sector, key(0)));
+  store.add(sector, key(5000));
+  assert.equal(store.size(sector), 5000);
+  assert.equal(store.size(other), 1);
+  assert.ok(store.has(sector, key(0)) && !store.has(sector, key(1)) && store.has(sector, key(5000)));
+  assert.ok(store.has(other, otherKey) && !store.has(other, key(0)));
 });
-test("slot eviction disposes only its own InstancedMesh, never shared template geometry or materials", () => {
-  const removeSlot = sceneSource.slice(sceneSource.indexOf("function removeSlot(slot)"), sceneSource.indexOf("function clearSlots()"));
-  assert.match(removeSlot, /node\.userData\.slotOwned !== true/);
-  assert.match(removeSlot, /node\.isInstancedMesh[\s\S]{0,120}node\.dispose\(\)/);
-  assert.doesNotMatch(removeSlot, /geometry\.dispose|material\.dispose|texture\.dispose/);
-  assert.match(sceneSource, /templates\.forEach\(function \(template\)/);
-});
-// BUG-074: the browser check (a roll and a turn of the nose leave every tube rock where it stood) is
-// scripts/tube-world-anchor-probe.mjs; this one only keeps the ship's orientation out of the basis.
-test("tube frame is fixed at ONICSS origin and its circular basis is set from the axis, not the ship (BUG-074)", () => {
-  assert.match(sceneSource, /rootGroup\.position\.copy\(worldOrigin\)/);
-  assert.doesNotMatch(sceneSource, /referenceUp[^;\n]*ship\.quaternion/);
-  assert.match(sceneSource, /function updateTubeBasis\(\) \{\s+referenceUp\.set\(0, 1, 0\);/);
-  assert.match(sceneSource, /basisMatrix\.makeBasis\(worldRight, referenceUp, worldAxis\)/);
-  assert.doesNotMatch(sceneSource, /rootGroup\.position\.copy\(ship\.position\)/);
-});
-test("Mini-Sim invokes sector collision after physics and reuses existing impact feedback", () => {
-  const physicsIndex = hostSource.indexOf("if (running && !settings.open)");
-  const sectorIndex = hostSource.indexOf("window.BCMWarpSectorSceneFrame({", physicsIndex);
-  const warpIndex = hostSource.indexOf("window.BCMDeepSpaceWarpFrame({", physicsIndex);
-  assert.ok(physicsIndex >= 0 && sectorIndex > physicsIndex && warpIndex > sectorIndex);
-  const call = hostSource.slice(sectorIndex, hostSource.indexOf("});", sectorIndex) + 3);
-  assert.match(call, /onCollision:\s*\(contact\)\s*=>/);
-  // BUG-071: the host now routes the contact through damage as well as feedback.
-  // The actual callback and resulting breached plate are exercised in scripts/hold-repair-state.test.mjs.
+
+test("Mini-Sim samples the committed Warp sector after physics and preserves the impact callback", async () => {
+  const host = await readFile(new URL("../mini-sim/assets/js/mini-sim.js", import.meta.url), "utf8");
+  const nav = await readFile(new URL("../mini-sim/assets/js/deep-space-warp.js", import.meta.url), "utf8");
+  const physics = host.indexOf("try { updatePhysics(dt); }");
+  const grid = host.indexOf("window.BCMWarpSectorSceneFrame({");
+  const warp = host.indexOf("window.BCMDeepSpaceWarpFrame({");
+  assert.ok(physics >= 0 && grid > physics && warp > grid);
+  const call = host.slice(grid, host.indexOf("});", grid) + 3);
+  assert.match(call, /sectorId: rockSector\?\.id/);
+  assert.doesNotMatch(call, /runSeed|locationSeeds/);
   assert.match(call, /applyTubeCollisionDamage\(contact, positionBeforeSectorCollision\)/);
-  const helper = hostSource.match(/function applyTubeCollisionDamage\(contact, before\) \{[\s\S]*?\n  \}/)?.[0];
-  assert.ok(helper, "tube collision damage handler is missing");
-  assert.match(helper, /if \(!contact \|\| !\(Number\(contact\.force\) > 0\)\) return null;/);
-  assert.match(helper, /triggerCollisionImpact\(contact\.force\)/);
-  assert.match(helper, /D\.hit\(\{ z: local\.z, x: local\.x,/);
-  assert.match(hostSource, /if \(sectorFrameResult && sectorFrameResult\.collision && ship\.position\)/);
-  // Version is read from the plugin header so a patch bump does not need a test edit;
-  // the three places must agree and the sector field exists since the 0.14.5 line.
-  const version = (phpSource.match(/Version: ([0-9.]+)/) || [])[1];
-  assert.ok(version && version.localeCompare("0.14.5", undefined, { numeric: true }) >= 0, "plugin version " + version);
-  assert.ok(hostSource.includes(version), "mini-sim.js shows " + version);
-  assert.ok(phpSource.includes(`BCM_MINI_SIM_VERSION', '${version}'`));
-  assert.ok(phpSource.includes(`SPACE LABYRINTH — ${version}`));
-  assert.match(phpSource, /warp-sector-core\.js/);
-  assert.match(phpSource, /warp-sector-scene\.js/);
-  assert.match(phpSource, /asteroid_clusters_v2/);
+  assert.match(nav, /BCMDeepSpaceWarpGetRockSector = \(\) => \{[\s\S]*?location\?\.galaxyNode[\s\S]*?\.current/);
 });
