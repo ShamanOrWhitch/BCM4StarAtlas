@@ -1,4 +1,4 @@
-// Dr Arena's library kits T-03…T-18, planet props and Opus Loop (workspace of 09.12.2026): not wired into a scene yet.
+// Dr Arena's library kits T-03…T-28, planet props, Opus Loop and ship LODs (workspaces of 09.12.2026): not wired into a scene yet.
 // The committed files must be exactly what their generators build, and stay inside the light-asset budget.
 // Each generator is copied into a temporary tree with the repository layout, so it writes there and not here.
 import { test } from "node:test";
@@ -29,6 +29,16 @@ const KITS = [
   { tool: "warp-bodies", out: true, paths: ["mini-sim/assets/mesh/warp_bodies"] },
   { tool: "warp-atmo", out: true, paths: ["mini-sim/assets/textures/warp_atmo"] },
   { tool: "race-shore", out: true, paths: [`${lib}/race_shore`] },
+  // Workspace of 09.12.2026 evening: T-20, T-22…T-28. Ship LODs (T-19 + T-21) are cut from the repository's own ship GLBs.
+  { tool: "desert-settle", out: true, paths: [`${lib}/desert_settle`] },
+  { tool: "landing-pad", out: true, paths: [`${lib}/landing_pad`] },
+  { tool: "planet-sky-night", out: true, paths: [`${lib}/sky_night`] },
+  { tool: "supply-drop", out: true, paths: [`${lib}/supply_drop`] },
+  { tool: "story-box", out: true, paths: [`${lib}/story_box`] },
+  { tool: "race-hazards", out: true, paths: [`${lib}/race_hazards`] },
+  { tool: "race-landmark", out: true, paths: [`${lib}/race_landmark`] },
+  { tool: "race-gates", out: true, paths: [`${lib}/race_gates`] },
+  { tool: "ship-lod", out: true, sources: true, maxTriangles: 3000, paths: ["mini-sim/assets/mesh/ships/lod"] },
 ];
 
 const walk = (base, rel) => {
@@ -56,7 +66,8 @@ for (const kit of KITS) {
       mkdirSync(dirname(join(tmp, gen)), { recursive: true });
       copyFileSync(join(root, gen), join(tmp, gen));
       for (const args of kit.runs || [[tmp]]) {
-        execFileSync(process.execPath, [join(tmp, gen), ...args], { cwd: dirname(join(tmp, gen)), stdio: "pipe" });
+        execFileSync(process.execPath, [join(tmp, gen), ...args], { cwd: dirname(join(tmp, gen)), stdio: "pipe",
+          env: kit.sources ? { ...process.env, SHIP_LOD_SOURCE_DIR: root } : process.env });
       }
       for (const p of kit.paths) {
         const committed = walk(root, p).sort();
@@ -73,7 +84,7 @@ for (const kit of KITS) {
           }
           if (f.endsWith(".glb")) {
             const t = glbTriangles(buf);
-            assert.ok(t <= 2500, `${f}: ${t} triangles`);
+            assert.ok(t <= (kit.maxTriangles || 2500), `${f}: ${t} triangles`);
           }
         }
       }
