@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Galia Desk
  * Description: Полный экран Galia и стол цен. Шорткоды [galia_app] и [galia_desk]. Лабиринт не заменяет.
- * Version: 0.8.25
+ * Version: 0.8.26
  * Author: ShamanOrWitch
  * License: GPL-2.0-or-later
  */
@@ -728,6 +728,8 @@ function galia_desk_is_crew($name, $symbol, $traits) {
 
 function galia_desk_assets($owner) {
     $out = array();
+    $reported = null;
+    $stopped = 'more';
     for ($page = 1; $page <= 20; $page++) {
         $json = galia_desk_rpc('getAssetsByOwner', array(
             'ownerAddress' => $owner,
@@ -736,17 +738,31 @@ function galia_desk_assets($owner) {
             'displayOptions' => array('showFungible' => false, 'showZeroBalance' => false),
         ), 15);
         $chunk = isset($json['result']['items']) && is_array($json['result']['items']) ? $json['result']['items'] : array();
+        if (isset($json['result']['total'])) {
+            $reported = (int) $json['result']['total'];
+        }
         if (!$chunk) {
+            $stopped = 'short';
             break;
         }
         foreach ($chunk as $asset) {
             $out[] = $asset;
         }
+        $collected = count($out);
         if (count($chunk) < 100) {
+            $stopped = 'short';
+            break;
+        }
+        if ($collected >= 2000) {
+            $stopped = 'hard';
+            break;
+        }
+        if ($reported !== null && $reported > $collected && $collected >= 400) {
+            $stopped = 'window';
             break;
         }
     }
-    return $out;
+    return array('items' => $out, 'total' => $reported, 'stopped' => $stopped);
 }
 
 function galia_desk_wallet($owner) {
@@ -819,11 +835,15 @@ function galia_desk_wallet($owner) {
     foreach ($items as $index => $item) {
         $seen[$item['mint']] = $index;
     }
-    foreach (galia_desk_assets($owner) as $asset) {
+    $pack = galia_desk_assets($owner);
+    $das_seen = 0;
+    $das_crew = 0;
+    foreach ($pack['items'] as $asset) {
         if (empty($asset['id'])) {
             continue;
         }
         $mint = $asset['id'];
+        $das_seen++;
         $meta = isset($asset['content']['metadata']) && is_array($asset['content']['metadata']) ? $asset['content']['metadata'] : array();
         $links = isset($asset['content']['links']) && is_array($asset['content']['links']) ? $asset['content']['links'] : array();
         $traits = array();
@@ -877,6 +897,7 @@ function galia_desk_wallet($owner) {
         if (!$card && !galia_desk_is_crew($name, $symbol, $traits)) {
             continue;
         }
+        $das_crew++;
         $row = array(
             'mint' => $mint,
             'amount' => 1,
@@ -939,10 +960,24 @@ function galia_desk_wallet($owner) {
         }
     }
     $game = galia_desk_game($owner);
+    $loaded = 0;
+    foreach ($items as $item) {
+        if (($item['kind'] ?? '') === 'crew') {
+            $loaded++;
+        }
+    }
+    $held = $loaded;
+    $partial = ($pack['stopped'] === 'window' || $pack['stopped'] === 'hard');
+    if ($pack['stopped'] === 'window' && $das_seen > 0 && $das_crew === $das_seen && $pack['total'] !== null && (int) $pack['total'] > $loaded) {
+        $held = (int) $pack['total'];
+        $partial = true;
+    }
     return array(
         'owner' => $owner,
         'items' => $items,
         'profiles' => $game['profiles'],
+        'crewHeld' => $held,
+        'crewPartial' => $partial,
         'note' => (empty($items) && !empty($GLOBALS['galia_desk_rpc_error'])
             ? 'RPC с этого хоста не отдал кошелёк: ' . $GLOBALS['galia_desk_rpc_error'] . ' '
             : 'Экипаж снят с инвентаря ключа: официальные карточки Galaxy и NFT, которые реестр помечает как crew. Если человек уже в Starbase, на адресе его нет. ')
@@ -1673,7 +1708,7 @@ function galia_desk_globe_markup($full = false) {
     </div>
     <!-- noptimize -->
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Rajdhani:wght@500;600;700&family=Source+Sans+3:wght@400;500;600&display=swap" />
-    <link rel="stylesheet" href="<?php echo esc_url($base . 'app.css?ver=0.8.25'); ?>" />
+    <link rel="stylesheet" href="<?php echo esc_url($base . 'app.css?ver=0.8.26'); ?>" />
     <script>
       window.GALIA_ASSET = <?php echo wp_json_encode($base); ?>;
       window.GALIA_WP = <?php echo wp_json_encode(array('ajax' => $ajax, 'nonce' => $nonce)); ?>;
@@ -1702,7 +1737,7 @@ function galia_desk_globe_markup($full = false) {
         window.addEventListener("hashchange", deskMap);
       })();
     </script>
-    <script type="module" src="<?php echo esc_url($base . 'app.js?ver=0.8.25'); ?>"></script>
+    <script type="module" src="<?php echo esc_url($base . 'app.js?ver=0.8.26'); ?>"></script>
     <!-- /noptimize -->
     <?php
     return ob_get_clean();

@@ -185,6 +185,8 @@ async function renderWallet(owner: string): Promise<WalletScan> {
     skippedMeta: Number(json.skippedMeta ?? 0),
     profiles: Array.isArray(json.profiles) ? json.profiles : [],
     rpcWarning: String(json.rpcWarning ?? ""),
+    crewHeld: typeof json.crewHeld === "number" ? json.crewHeld : undefined,
+    crewPartial: Boolean(json.crewPartial),
     note: String(json.note ?? "Кошелёк прочитан сервером."),
   };
 }
@@ -213,6 +215,8 @@ export async function scanDeskWallet({ data }: { data: { owner: string } }): Pro
     skippedMeta: Number(viaSite.skippedMeta ?? 0),
     profiles: profiles as WalletScan["profiles"],
     rpcWarning: typeof viaSite.rpcWarning === "string" ? viaSite.rpcWarning : direct.rpcWarning,
+    crewHeld: typeof viaSite.crewHeld === "number" ? viaSite.crewHeld : direct.crewHeld,
+    crewPartial: Boolean(viaSite.crewPartial ?? direct.crewPartial),
     note: typeof viaSite.note === "string" ? viaSite.note : direct.note,
   };
 }

@@ -1,4 +1,5 @@
 import { nameWalletCrew } from "./galaxy-crew";
+import { crewHeldCount, decideAssetPage, type AssetStop } from "./asset-pages";
 import type { BookLevel, Candle, MarketShip, MarketSnap, ResourceRow, WalletItem, WalletScan, WalletTrait } from "./desk-types";
 
 const ATLAS = "ATLASXmbPQxBUYbxPsV97usA3fPQYEqzQBUHgiFCUsXx";
@@ -355,6 +356,10 @@ export async function directWallet(owner: string): Promise<WalletScan> {
   const warnings: string[] = [];
   const items: WalletItem[] = [];
   const seen = new Set<string>();
+  let collected = 0;
+  let crewInWindow = 0;
+  let reportedTotal: number | null = null;
+  let stopped: AssetStop = "short";
   try {
     for (let page = 1; page <= 20; page += 1) {
       const result = await rpc<{ total?: number; items?: Array<Record<string, unknown>> }>("getAssetsByOwner", {
@@ -363,7 +368,9 @@ export async function directWallet(owner: string): Promise<WalletScan> {
         limit: 100,
         displayOptions: { showFungible: false, showZeroBalance: false },
       });
+      if (typeof result.total === "number") reportedTotal = result.total;
       const chunk = result.items ?? [];
+      collected += chunk.length;
       for (const asset of chunk) {
         const id = String(asset.id ?? "");
         if (!id || seen.has(id)) continue;
@@ -374,6 +381,7 @@ export async function directWallet(owner: string): Promise<WalletScan> {
         const name = String(meta.name ?? "");
         const symbol = String(meta.symbol ?? "");
         if (!isCrew(name, symbol, traits)) continue;
+        crewInWindow += 1;
         seen.add(id);
         const named = traits.find((row) => row.trait.toLowerCase() === "name")?.value;
         items.push({
@@ -388,7 +396,9 @@ export async function directWallet(owner: string): Promise<WalletScan> {
           traits,
         });
       }
-      if (chunk.length < 100) break;
+      const decision = decideAssetPage({ pageLength: chunk.length, collected, reportedTotal });
+      stopped = decision.reason;
+      if (decision.stop) break;
     }
   } catch (err) {
     warnings.push(err instanceof Error ? err.message : "Реестр NFT не ответил");
@@ -425,6 +435,14 @@ export async function directWallet(owner: string): Promise<WalletScan> {
   }
   // BUG-007: names and portraits of this wallet's crew, asked from Galaxy by mint.
   const named = await nameWalletCrew(items, (url) => getJson(url)).catch(() => items);
+  const loadedCrew = named.filter((item) => item.kind === "crew").length;
+  const held = crewHeldCount({
+    loadedCrew,
+    collectedAssets: collected,
+    crewInWindow,
+    reportedTotal,
+    stopped,
+  });
   return {
     owner,
     at: Date.now(),
@@ -432,8 +450,12 @@ export async function directWallet(owner: string): Promise<WalletScan> {
     skippedMeta: 0,
     profiles: [],
     rpcWarning: warnings.join(". "),
-    note: items.length
-      ? "Экипаж прочитан браузером напрямую из реестра Solana, без PHP."
-      : "Реестр по этому адресу вернул пустой список. Это ответ сети, не пустой путь плагина.",
+    crewHeld: held.held,
+    crewPartial: held.partial,
+    note: held.partial
+      ? `На ключе ${held.held} карт. На стол легли ${loadedCrew}: миллион карточек браузер не держит.`
+      : items.length
+        ? "Экипаж прочитан браузером напрямую из реестра Solana, без PHP."
+        : "Реестр по этому адресу вернул пустой список. Это ответ сети, не пустой путь плагина.",
   };
 }

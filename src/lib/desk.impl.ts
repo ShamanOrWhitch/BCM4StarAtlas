@@ -2,6 +2,7 @@ import { Connection, PublicKey } from "@solana/web3.js";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { galaxyCrewByMint, nameWalletCrew, type GalaxyCrewRow } from "./galaxy-crew";
+import { crewHeldCount, decideAssetPage, type AssetStop } from "./asset-pages";
 import type { BookLevel, Candle, FleetPeek, MarketShip, MarketSnap, ProfilePeek, ResourceRow, TapePoint, TokenQuote, WalletItem, WalletScan, WalletTrait } from "./desk-types";
 
 const RPC_URL = "https://api.mainnet-beta.solana.com";
@@ -653,11 +654,18 @@ function crewItem(card: CrewCard, amount: number, image = "", traits: WalletTrai
   };
 }
 
-async function assetsOf(owner: string): Promise<Array<{ id: string; name: string; image: string; symbol: string; traits: WalletTrait[] }>> {
+async function assetsOf(owner: string): Promise<{
+  assets: Array<{ id: string; name: string; image: string; symbol: string; traits: WalletTrait[] }>;
+  reportedTotal: number | null;
+  stopped: AssetStop;
+}> {
   const out: Array<{ id: string; name: string; image: string; symbol: string; traits: WalletTrait[] }> = [];
-  // A full page means there may be another. `total` has stayed at 96 while the wallet grew past it, so it is not a stop.
+  let reportedTotal: number | null = null;
+  let stopped: AssetStop = "more";
+  // A full page means there may be another. A `total` of 96 under a full page is not a stop.
+  // A total of 1_700_000 is the count; we keep a window, not every card.
   for (let page = 1; page <= 20; page += 1) {
-    let result: { items?: Array<Record<string, unknown>> };
+    let result: { total?: number; items?: Array<Record<string, unknown>> };
     try {
       result = await rpc("getAssetsByOwner", {
         ownerAddress: owner,
@@ -666,8 +674,10 @@ async function assetsOf(owner: string): Promise<Array<{ id: string; name: string
         displayOptions: { showFungible: false, showZeroBalance: false },
       });
     } catch {
+      stopped = out.length ? stopped : "short";
       break;
     }
+    if (typeof result.total === "number") reportedTotal = result.total;
     const items = result.items ?? [];
     for (const asset of items) {
       const content = (asset.content ?? {}) as Record<string, unknown>;
@@ -683,9 +693,11 @@ async function assetsOf(owner: string): Promise<Array<{ id: string; name: string
         traits: traitsFrom(meta),
       });
     }
-    if (items.length < 100) break;
+    const decision = decideAssetPage({ pageLength: items.length, collected: out.length, reportedTotal });
+    stopped = decision.reason;
+    if (decision.stop) break;
   }
-  return out;
+  return { assets: out, reportedTotal, stopped };
 }
 
 async function rpc<T>(method: string, params: unknown): Promise<T> {
@@ -1042,10 +1054,16 @@ export async function scanWallet(ownerText: string): Promise<WalletScan> {
   }
 
   const seen = new Set(items.map((item) => item.mint));
-  const assets = await assetsOf(owner.toBase58()).catch(() => []);
-  for (const asset of assets) {
+  const page = await assetsOf(owner.toBase58()).catch(() => ({
+    assets: [] as Array<{ id: string; name: string; image: string; symbol: string; traits: WalletTrait[] }>,
+    reportedTotal: null,
+    stopped: "short" as AssetStop,
+  }));
+  let crewInWindow = 0;
+  for (const asset of page.assets) {
     const card = crewCards.get(asset.id);
     const crewAsset = !!card || isCrew(asset.name, asset.symbol, asset.traits);
+    if (crewAsset) crewInWindow += 1;
     const known = catalog.get(asset.id);
 
     if (!crewAsset && (!known || known.kind === "other")) continue;
@@ -1112,6 +1130,14 @@ export async function scanWallet(ownerText: string): Promise<WalletScan> {
   items.splice(0, items.length, ...named);
   const order = { crew: 0, ship: 1, structure: 2, resource: 3, nft: 4, other: 5 };
   items.sort((a, b) => order[a.kind] - order[b.kind] || a.name.localeCompare(b.name, "en"));
+  const loadedCrew = items.filter((item) => item.kind === "crew").length;
+  const counted = crewHeldCount({
+    loadedCrew,
+    collectedAssets: page.assets.length,
+    crewInWindow,
+    reportedTotal: page.reportedTotal,
+    stopped: page.stopped,
+  });
 
   return {
     owner: owner.toBase58(),
@@ -1120,6 +1146,10 @@ export async function scanWallet(ownerText: string): Promise<WalletScan> {
     skippedMeta,
     profiles: game.profiles,
     rpcWarning: game.warning,
-    note: "Экипаж с ключа собирается из инвентаря: карточки /crew по dasID и NFT, которые реестр Solana отдаёт как активы. OCEAN в каталоге — доля, здесь она приведена к 0–100. Если человек уже в Starbase, на адресе его нет.",
+    crewHeld: counted.held,
+    crewPartial: counted.partial,
+    note: counted.partial
+      ? `На ключе ${counted.held} карт. На стол легли ${loadedCrew}: миллион карточек браузер не держит, подбор идёт по этому окну.`
+      : "Экипаж с ключа собирается из инвентаря: карточки /crew по dasID и NFT, которые реестр Solana отдаёт как активы. OCEAN в каталоге — доля, здесь она приведена к 0–100. Если человек уже в Starbase, на адресе его нет.",
   };
 }

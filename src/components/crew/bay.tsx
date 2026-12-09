@@ -76,7 +76,7 @@ const TIER_DOT: Record<TensorTier | "unknown", string> = {
   unknown: "bg-faint",
 };
 
-function HeldCrew({ onLive }: { onLive: (crew: Crew[] | null, items: WalletItem[]) => void }) {
+function HeldCrew({ onLive }: { onLive: (crew: Crew[] | null, items: WalletItem[], held: number | null, partial: boolean) => void }) {
   const [owner, setOwner] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -95,16 +95,22 @@ function HeldCrew({ onLive }: { onLive: (crew: Crew[] | null, items: WalletItem[
       rememberWalletScan(scan);
       localStorage.setItem("galia-owner", next);
       const crew = walletCrew(scan.items);
+      const held = typeof scan.crewHeld === "number" ? scan.crewHeld : crew.length;
+      const partial = Boolean(scan.crewPartial) || held > crew.length;
       setLive(true);
-      onLive(crew, scan.items);
+      onLive(crew, scan.items, held, partial);
       setNote(
-        crew.length
-          ? `${crew.length} с ключа. Подбор, сортировка и OCEAN считаются по этим картам.`
-          : "На ключе карточек нет. Старый список не подменяю пустым.",
+        !crew.length
+          ? "На ключе карточек нет. Старый список не подменяю пустым."
+          : partial && held > crew.length
+            ? `${held.toLocaleString("ru-RU")} с ключа. На столе первые ${crew.length.toLocaleString("ru-RU")}: подбор и OCEAN только по ним.`
+            : partial
+              ? `${crew.length.toLocaleString("ru-RU")} с ключа в прочитанном окне. Реестр больше, весь ключ на стол не кладу.`
+              : `${crew.length.toLocaleString("ru-RU")} с ключа. Подбор, сортировка и OCEAN считаются по этим картам.`,
       );
       if (!crew.length) {
         setLive(false);
-        onLive(null, []);
+        onLive(null, [], null, false);
       }
     } catch (err) {
       setNote(err instanceof Error ? err.message : "Инвентарь не прочитался");
@@ -145,7 +151,7 @@ function HeldCrew({ onLive }: { onLive: (crew: Crew[] | null, items: WalletItem[
             className="h-11 rounded-lg border border-line px-3 font-display text-sm text-muted"
             onClick={() => {
               setLive(false);
-              onLive(null, []);
+              onLive(null, [], null, false);
               setNote("Снова заложенный список, для гостя без кошелька.");
             }}
           >
@@ -168,7 +174,9 @@ export function CrewBay() {
   const [live, setLive] = useState<Crew[] | null>(null);
   const [holds, setHolds] = useState<FleetHold[]>([]);
   const [walletItems, setWalletItems] = useState<WalletItem[]>([]);
+  const [heldCount, setHeldCount] = useState<number | null>(null);
   const source = live ?? CREW;
+  const shown = live ? (heldCount != null && heldCount > live.length ? heldCount : live.length) : CREW.length;
 
   const rows = useMemo(() => filterCrew(query, source), [query, source]);
   const selected = rows.find((c) => c.id === picked) ?? rows[0] ?? null;
@@ -212,7 +220,7 @@ export function CrewBay() {
     <AppChrome
       current="crew"
       kicker="Star Atlas · крио"
-      title={live ? `С ключа · ${live.length}` : `Экипаж · ${CREW.length}`}
+      title={live ? `С ключа · ${shown.toLocaleString("ru-RU")}` : `Экипаж · ${CREW.length}`}
       actions={
         <div className="flex items-center gap-2">
           <a
@@ -244,10 +252,11 @@ export function CrewBay() {
         <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <div className="max-h-[46%] min-h-0 shrink-0 overflow-y-auto overscroll-contain">
           <HeldCrew
-            onLive={(crew, items) => {
+            onLive={(crew, items, held) => {
               setLive(crew);
               setWalletItems(crew ? items : []);
               setHolds(crew ? walletFleet(items, crew) : []);
+              setHeldCount(held);
               setPicked(crew?.[0]?.id ?? CREW[0]?.id ?? null);
             }}
           />

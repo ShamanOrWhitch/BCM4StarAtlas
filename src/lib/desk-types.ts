@@ -123,4 +123,8 @@ export type WalletScan = {
   profiles: ProfilePeek[];
   rpcWarning: string;
   note: string;
+  /** Registry crew count when it is larger than the cards kept on the desk. */
+  crewHeld?: number;
+  /** True when the desk kept a window instead of every card. */
+  crewPartial?: boolean;
 };
