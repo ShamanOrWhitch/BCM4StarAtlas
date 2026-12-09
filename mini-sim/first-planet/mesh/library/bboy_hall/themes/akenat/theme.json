@@ -1,0 +1,94 @@
+{
+  "id": "akenat",
+  "seed": "0xA4EAA7",
+  "description": "Akenat / ONI CSS alias for Fable in planet.ts: violet night stone, teal luminous veins and indigo dance floor.",
+  "units": "1 UV repeat = 1 metre on floor and wall; mat.png covers the complete 6×6 m dance mat.",
+  "materials": {
+    "floor": {
+      "map": "floor.png"
+    },
+    "mat": {
+      "map": "mat.png"
+    },
+    "wall": {
+      "map": "wall.png"
+    },
+    "trim": {
+      "color": "#57d9cf"
+    },
+    "wood": {
+      "color": "#604b47"
+    },
+    "led": {
+      "color": "#3affc0",
+      "emissive": "#3affc0",
+      "intensity": 1.8
+    },
+    "ceiling": {
+      "color": "#17142e"
+    },
+    "stickers": {
+      "map": "stickers.png",
+      "alpha": true
+    }
+  },
+  "colors": {
+    "floor": "#292044",
+    "wall": "#302653",
+    "mat": "#202855",
+    "trim": "#57d9cf",
+    "wood": "#604b47",
+    "ceiling": "#17142e",
+    "led": "#3affc0",
+    "stickers": "#a9fff0"
+  },
+  "lighting": {
+    "ambient": "#9fb4ff",
+    "ambientIntensity": 1.05,
+    "directional": "#cfd6ff",
+    "directionalIntensity": 1.05
+  },
+  "fog": {
+    "color": "#2a2f6e",
+    "near": 42,
+    "far": 210
+  },
+  "roomBackground": "#1b1446",
+  "worldPalette": {
+    "sourcePlanetId": "fable (alias akenat/oni)",
+    "sky": {
+      "top": "#140a33",
+      "mid": "#3a2a7a",
+      "low": "#2fb7a6"
+    },
+    "ground": {
+      "sand": "#4a5f7a",
+      "wet": "#2c8f8a",
+      "rock": "#3a2f63",
+      "grass": "#2f9c7c"
+    }
+  },
+  "textureFormat": "PNG RGBA, generated deterministically; WebP omitted because built-in Node has no encoder.",
+  "files": [
+    {
+      "file": "floor.png",
+      "px": "512×512",
+      "bytes": 23363
+    },
+    {
+      "file": "wall.png",
+      "px": "512×512",
+      "bytes": 23322
+    },
+    {
+      "file": "mat.png",
+      "px": "512×512",
+      "bytes": 6011
+    },
+    {
+      "file": "stickers.png",
+      "px": "1024×512",
+      "bytes": 13246
+    }
+  ]
+}

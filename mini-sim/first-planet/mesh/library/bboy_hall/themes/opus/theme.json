@@ -1,0 +1,93 @@
+{
+  "id": "opus",
+  "seed": "0xF05",
+  "description": "Quiet limestone focus room: polished pale stone, restrained slate mat and warm white LED.",
+  "units": "1 UV repeat = 1 metre on floor and wall; mat.png covers the complete 6×6 m dance mat.",
+  "materials": {
+    "floor": {
+      "map": "floor.png"
+    },
+    "mat": {
+      "map": "mat.png"
+    },
+    "wall": {
+      "map": "wall.png"
+    },
+    "trim": {
+      "color": "#aaa18e"
+    },
+    "wood": {
+      "color": "#9b815c"
+    },
+    "led": {
+      "color": "#fff0cf",
+      "emissive": "#fff0cf",
+      "intensity": 0.72
+    },
+    "ceiling": {
+      "color": "#c7b995"
+    },
+    "stickers": {
+      "map": "stickers.png",
+      "alpha": true
+    }
+  },
+  "colors": {
+    "floor": "#d9cbb0",
+    "wall": "#d8c9a7",
+    "mat": "#596879",
+    "trim": "#aaa18e",
+    "wood": "#9b815c",
+    "ceiling": "#c7b995",
+    "led": "#fff0cf",
+    "stickers": "#a69d8c"
+  },
+  "lighting": {
+    "ambient": "#fff1d6",
+    "ambientIntensity": 0.98,
+    "directional": "#fff4e0",
+    "directionalIntensity": 1.4
+  },
+  "fog": {
+    "color": "#e8d5ab",
+    "near": 70,
+    "far": 260
+  },
+  "roomBackground": "#e2c793",
+  "worldPalette": {
+    "sky": {
+      "top": "#2b3f63",
+      "mid": "#d8b77a",
+      "low": "#f4e3bd"
+    },
+    "ground": {
+      "sand": "#d9cbb0",
+      "wet": "#8e8f86",
+      "rock": "#6d675c",
+      "grass": "#35523d"
+    }
+  },
+  "textureFormat": "PNG RGBA, generated deterministically; WebP omitted because built-in Node has no encoder.",
+  "files": [
+    {
+      "file": "floor.png",
+      "px": "512×512",
+      "bytes": 21030
+    },
+    {
+      "file": "wall.png",
+      "px": "512×512",
+      "bytes": 18852
+    },
+    {
+      "file": "mat.png",
+      "px": "512×512",
+      "bytes": 6077
+    },
+    {
+      "file": "stickers.png",
+      "px": "1024×512",
+      "bytes": 12875
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "format": "PNG RGBA; 512×512; seamless edges; deterministic seeded procedural patterns",
+  "files": [
+    {
+      "file": "supaflex_tile_grass.png",
+      "size_px": "512×512",
+      "bytes": 46314
+    },
+    {
+      "file": "supaflex_tile_blue_glass.png",
+      "size_px": "512×512",
+      "bytes": 16449
+    },
+    {
+      "file": "supaflex_tile_gray_masonry.png",
+      "size_px": "512×512",
+      "bytes": 17689
+    },
+    {
+      "file": "supaflex_tile_ice_cracks.png",
+      "size_px": "512×512",
+      "bytes": 26445
+    },
+    {
+      "file": "supaflex_tile_cracked_stone.png",
+      "size_px": "512×512",
+      "bytes": 31336
+    },
+    {
+      "file": "supaflex_tile_riveted_metal.png",
+      "size_px": "512×512",
+      "bytes": 22863
+    }
+  ]
+}

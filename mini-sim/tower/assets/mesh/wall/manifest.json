@@ -1,0 +1,37 @@
+{
+  "seed": 20261116,
+  "radius_m": 8.4,
+  "arc_degrees": 20,
+  "level_height_m": 4,
+  "atlas": "../platforms/tower-platforms-atlas.webp",
+  "modules": {
+    "cornice_01.glb": {
+      "file": "cornice_01.glb",
+      "kind": "cornice",
+      "tris": 264,
+      "bytes": 42660,
+      "sha256": "43d369ad0a05d92b6aace08f283545d85b30177112b1039ca626158102fe6c93"
+    },
+    "pipes_01.glb": {
+      "file": "pipes_01.glb",
+      "kind": "pipes",
+      "tris": 396,
+      "bytes": 63252,
+      "sha256": "6815f35b2db8bc05ef04e7f10736c40140b9b35ec41994377ce7f2ba11b4f668"
+    },
+    "porthole_01.glb": {
+      "file": "porthole_01.glb",
+      "kind": "porthole",
+      "tris": 132,
+      "bytes": 22012,
+      "sha256": "49c90979fb5f5be401b4b0fda5573f4b3d3203951ca0a862c5ed3001de99f6fb"
+    },
+    "platform-brackets_01.glb": {
+      "file": "platform-brackets_01.glb",
+      "kind": "brackets",
+      "tris": 96,
+      "bytes": 16476,
+      "sha256": "c486fffa6d0750d23c619bc46f64904dfa5bb03f5c12db3387c774d05b061369"
+    }
+  }
+}

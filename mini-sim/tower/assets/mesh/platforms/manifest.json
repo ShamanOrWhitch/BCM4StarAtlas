@@ -1,0 +1,243 @@
+{
+  "seed": 20261116,
+  "atlas": "tower-platforms-atlas.webp",
+  "atlas_source": "tools/tower-platforms/tower-platforms-atlas.png",
+  "atlas_size": [
+    1024,
+    1024
+  ],
+  "top_y": 0.23,
+  "models": {
+    "platform_1.glb": {
+      "file": "platform_1.glb",
+      "kind": "platform",
+      "tris": 84,
+      "bytes": 10040,
+      "sha256": "3efb57f718b6d57a3a6f5f781f56a63fb8aa3972351317c5327c977605a8a240",
+      "top_y": 0.23
+    },
+    "platform_2.glb": {
+      "file": "platform_2.glb",
+      "kind": "platform",
+      "tris": 84,
+      "bytes": 11192,
+      "sha256": "b4ad17e519e99d9c80ded7680b5ea2dc6bfcfc0b8c307c56c3a1f85eac415fe8",
+      "top_y": 0.23
+    },
+    "platform_3.glb": {
+      "file": "platform_3.glb",
+      "kind": "platform",
+      "tris": 96,
+      "bytes": 11264,
+      "sha256": "5dfcce882a62da52abb4afc9dde3e2a58581099b1a2eea3e5c42b6e267ba7423",
+      "top_y": 0.23
+    },
+    "platform_4.glb": {
+      "file": "platform_4.glb",
+      "kind": "platform",
+      "tris": 156,
+      "bytes": 17388,
+      "sha256": "a7348486ee8d1b3a5894ef7a6d802aa66e45ab1ec42d01d0f4b2b349979f8421",
+      "top_y": 0.23
+    },
+    "ice_1.glb": {
+      "file": "ice_1.glb",
+      "kind": "ice",
+      "tris": 60,
+      "bytes": 7588,
+      "sha256": "0c276ade7a4a457d7bde7577226b866fa49ef70ff70b07e8b63033b6172de367",
+      "top_y": 0.23
+    },
+    "ice_2.glb": {
+      "file": "ice_2.glb",
+      "kind": "ice",
+      "tris": 60,
+      "bytes": 7588,
+      "sha256": "c41fb4ea38fd478b19b29b34ce8ea20444a9856b1d91be37fb11859ff3128c30",
+      "top_y": 0.23
+    },
+    "lava_1.glb": {
+      "file": "lava_1.glb",
+      "kind": "lava",
+      "tris": 132,
+      "bytes": 16060,
+      "sha256": "f6bf11f77e019d2bb00429bf2888e6758ce3a8909fcc452e16d763bb21e433ed",
+      "top_y": 0.23
+    },
+    "lava_2.glb": {
+      "file": "lava_2.glb",
+      "kind": "lava",
+      "tris": 132,
+      "bytes": 16060,
+      "sha256": "bb5b190fc440472b929752df37fef2a37b0145d7e258cfbff43a44ddee67877b",
+      "top_y": 0.23
+    },
+    "hot_1.glb": {
+      "file": "hot_1.glb",
+      "kind": "hot",
+      "tris": 108,
+      "bytes": 13564,
+      "sha256": "0896f84e14e695b297092f5f8c43d3e84d2b7ffc1f247e7bfc5093c47f32eb49",
+      "top_y": 0.23
+    },
+    "lift_1.glb": {
+      "file": "lift_1.glb",
+      "kind": "lift",
+      "tris": 132,
+      "bytes": 15800,
+      "sha256": "f5f20ed9701534cfb9a2dd1e461bf95f4f1f2c56b0f35e4e041dc1e99e833c15",
+      "top_y": 0.23
+    },
+    "lift_2.glb": {
+      "file": "lift_2.glb",
+      "kind": "lift",
+      "tris": 108,
+      "bytes": 13348,
+      "sha256": "776e195f7350ae1814f103ea2f8ee8dda5dea6ae7eaca093c20881ec0f9ffa40",
+      "top_y": 0.23
+    },
+    "lift_3.glb": {
+      "file": "lift_3.glb",
+      "kind": "lift",
+      "tris": 132,
+      "bytes": 16920,
+      "sha256": "d1c46a216e06537276a05507c7c14b480ddbef3ef43c3756d929e835c4504655",
+      "top_y": 0.23
+    },
+    "lift_4.glb": {
+      "file": "lift_4.glb",
+      "kind": "lift",
+      "tris": 132,
+      "bytes": 16376,
+      "sha256": "4748ff0133206dcb0666e9669d78f8239730406cd86917de13efd6c6be04556b",
+      "top_y": 0.23
+    },
+    "upper_1.glb": {
+      "file": "upper_1.glb",
+      "kind": "upper",
+      "tris": 60,
+      "bytes": 8744,
+      "sha256": "e9344572e4186ece15971059bc47454306ba284b2a53faa4252ff153fbd24866",
+      "top_y": 0.23
+    },
+    "upper_2.glb": {
+      "file": "upper_2.glb",
+      "kind": "upper",
+      "tris": 72,
+      "bytes": 9968,
+      "sha256": "ae200b058ca5843645dba313c82868755cc41949447afca85223d167298551ff",
+      "top_y": 0.23
+    },
+    "rock_1.glb": {
+      "file": "rock_1.glb",
+      "kind": "rock",
+      "tris": 57,
+      "bytes": 9472,
+      "sha256": "60bf7a02623fec7fd38d9fe4d02c10881230a1bfa81f30761ba8abb25bdf71a8",
+      "top_y": 0.23
+    },
+    "rock_2.glb": {
+      "file": "rock_2.glb",
+      "kind": "rock",
+      "tris": 57,
+      "bytes": 9460,
+      "sha256": "3a1d16c6179085b77706cd819a2248e9849101ea17a7e80782fdc5c4a75bb5ef",
+      "top_y": 0.23
+    },
+    "rock_3.glb": {
+      "file": "rock_3.glb",
+      "kind": "rock",
+      "tris": 57,
+      "bytes": 9444,
+      "sha256": "fd28a729b34a1121a986c854fa4a0003e5f0d6b092be036ddd3b1b46f4cfab19",
+      "top_y": 0.23
+    }
+  },
+  "atlas_source_bytes": 942725,
+  "atlas_source_sha256": "c3b69dd3b5a2abd61310a4fe8ca961e6954e67e5d914147828b26faf1d9a11da",
+  "files": {
+    "platform_1.glb": {
+      "bytes": 10040,
+      "sha256": "3efb57f718b6d57a3a6f5f781f56a63fb8aa3972351317c5327c977605a8a240"
+    },
+    "platform_2.glb": {
+      "bytes": 11192,
+      "sha256": "b4ad17e519e99d9c80ded7680b5ea2dc6bfcfc0b8c307c56c3a1f85eac415fe8"
+    },
+    "platform_3.glb": {
+      "bytes": 11264,
+      "sha256": "5dfcce882a62da52abb4afc9dde3e2a58581099b1a2eea3e5c42b6e267ba7423"
+    },
+    "platform_4.glb": {
+      "bytes": 17388,
+      "sha256": "a7348486ee8d1b3a5894ef7a6d802aa66e45ab1ec42d01d0f4b2b349979f8421"
+    },
+    "ice_1.glb": {
+      "bytes": 7588,
+      "sha256": "0c276ade7a4a457d7bde7577226b866fa49ef70ff70b07e8b63033b6172de367"
+    },
+    "ice_2.glb": {
+      "bytes": 7588,
+      "sha256": "c41fb4ea38fd478b19b29b34ce8ea20444a9856b1d91be37fb11859ff3128c30"
+    },
+    "lava_1.glb": {
+      "bytes": 16060,
+      "sha256": "f6bf11f77e019d2bb00429bf2888e6758ce3a8909fcc452e16d763bb21e433ed"
+    },
+    "lava_2.glb": {
+      "bytes": 16060,
+      "sha256": "bb5b190fc440472b929752df37fef2a37b0145d7e258cfbff43a44ddee67877b"
+    },
+    "hot_1.glb": {
+      "bytes": 13564,
+      "sha256": "0896f84e14e695b297092f5f8c43d3e84d2b7ffc1f247e7bfc5093c47f32eb49"
+    },
+    "lift_1.glb": {
+      "bytes": 15800,
+      "sha256": "f5f20ed9701534cfb9a2dd1e461bf95f4f1f2c56b0f35e4e041dc1e99e833c15"
+    },
+    "lift_2.glb": {
+      "bytes": 13348,
+      "sha256": "776e195f7350ae1814f103ea2f8ee8dda5dea6ae7eaca093c20881ec0f9ffa40"
+    },
+    "lift_3.glb": {
+      "bytes": 16920,
+      "sha256": "d1c46a216e06537276a05507c7c14b480ddbef3ef43c3756d929e835c4504655"
+    },
+    "lift_4.glb": {
+      "bytes": 16376,
+      "sha256": "4748ff0133206dcb0666e9669d78f8239730406cd86917de13efd6c6be04556b"
+    },
+    "upper_1.glb": {
+      "bytes": 8744,
+      "sha256": "e9344572e4186ece15971059bc47454306ba284b2a53faa4252ff153fbd24866"
+    },
+    "upper_2.glb": {
+      "bytes": 9968,
+      "sha256": "ae200b058ca5843645dba313c82868755cc41949447afca85223d167298551ff"
+    },
+    "rock_1.glb": {
+      "bytes": 9472,
+      "sha256": "60bf7a02623fec7fd38d9fe4d02c10881230a1bfa81f30761ba8abb25bdf71a8"
+    },
+    "rock_2.glb": {
+      "bytes": 9460,
+      "sha256": "3a1d16c6179085b77706cd819a2248e9849101ea17a7e80782fdc5c4a75bb5ef"
+    },
+    "rock_3.glb": {
+      "bytes": 9444,
+      "sha256": "fd28a729b34a1121a986c854fa4a0003e5f0d6b092be036ddd3b1b46f4cfab19"
+    }
+  },
+  "atlas_file": "tower-platforms-atlas.webp",
+  "atlas_bytes": 148014,
+  "atlas_sha256": "cef7516524faf36a5afcc39acf58e285d199fe158331812c46d9927ba5715a1f",
+  "atlas_dimensions": [
+    1024,
+    1024
+  ],
+  "notes": [
+    "Pure Node emits deterministic atlas source PNG; final shared WebP is transcoded separately because Node core has no WebP encoder.",
+    "Rock follows the global bottom cap y=-0.6; its vertical extent is 0.83 m (not 1.44 m) to preserve that stricter envelope."
+  ]
+}

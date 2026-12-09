@@ -1,0 +1,93 @@
+{
+  "id": "pearce",
+  "seed": "0xEA2CE",
+  "description": "Earth-like Pearce gym: spring wood floor, white brick, blue mat, sea teal LED and outdoor graffiti.",
+  "units": "1 UV repeat = 1 metre on floor and wall; mat.png covers the complete 6×6 m dance mat.",
+  "materials": {
+    "floor": {
+      "map": "floor.png"
+    },
+    "mat": {
+      "map": "mat.png"
+    },
+    "wall": {
+      "map": "wall.png"
+    },
+    "trim": {
+      "color": "#5a747e"
+    },
+    "wood": {
+      "color": "#a87845"
+    },
+    "led": {
+      "color": "#36d7cf",
+      "emissive": "#36d7cf",
+      "intensity": 1.8
+    },
+    "ceiling": {
+      "color": "#35444d"
+    },
+    "stickers": {
+      "map": "stickers.png",
+      "alpha": true
+    }
+  },
+  "colors": {
+    "floor": "#ae814d",
+    "wall": "#e7e9e7",
+    "mat": "#145fa8",
+    "trim": "#5a747e",
+    "wood": "#a87845",
+    "ceiling": "#35444d",
+    "led": "#36d7cf",
+    "stickers": "#1e64a1"
+  },
+  "lighting": {
+    "ambient": "#d4e8ff",
+    "ambientIntensity": 0.92,
+    "directional": "#fff1d6",
+    "directionalIntensity": 1.3
+  },
+  "fog": {
+    "color": "#b4d0e4",
+    "near": 60,
+    "far": 240
+  },
+  "roomBackground": "#8dbde6",
+  "worldPalette": {
+    "sky": {
+      "top": "#173a7a",
+      "mid": "#6aa6e6",
+      "low": "#dcebf5"
+    },
+    "ground": {
+      "sand": "#dac89c",
+      "wet": "#9c8c6a",
+      "rock": "#707066",
+      "grass": "#4c8a3a"
+    }
+  },
+  "textureFormat": "PNG RGBA, generated deterministically; WebP omitted because built-in Node has no encoder.",
+  "files": [
+    {
+      "file": "floor.png",
+      "px": "512×512",
+      "bytes": 32709
+    },
+    {
+      "file": "wall.png",
+      "px": "512×512",
+      "bytes": 14514
+    },
+    {
+      "file": "mat.png",
+      "px": "512×512",
+      "bytes": 6024
+    },
+    {
+      "file": "stickers.png",
+      "px": "1024×512",
+      "bytes": 12877
+    }
+  ]
+}

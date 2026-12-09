@@ -1,0 +1,93 @@
+{
+  "id": "first",
+  "seed": "0xF1A57",
+  "description": "Twinsun sunset: sandstone pavers, cracked clay, terracotta mat, amber LED and violet sunset accents.",
+  "units": "1 UV repeat = 1 metre on floor and wall; mat.png covers the complete 6×6 m dance mat.",
+  "materials": {
+    "floor": {
+      "map": "floor.png"
+    },
+    "mat": {
+      "map": "mat.png"
+    },
+    "wall": {
+      "map": "wall.png"
+    },
+    "trim": {
+      "color": "#6b425d"
+    },
+    "wood": {
+      "color": "#7d492e"
+    },
+    "led": {
+      "color": "#ffae45",
+      "emissive": "#ffae45",
+      "intensity": 1.8
+    },
+    "ceiling": {
+      "color": "#382537"
+    },
+    "stickers": {
+      "map": "stickers.png",
+      "alpha": true
+    }
+  },
+  "colors": {
+    "floor": "#e3924e",
+    "wall": "#a95c48",
+    "mat": "#a74435",
+    "trim": "#6b425d",
+    "wood": "#7d492e",
+    "ceiling": "#382537",
+    "led": "#ffae45",
+    "stickers": "#f2a06c"
+  },
+  "lighting": {
+    "ambient": "#ffc4a0",
+    "ambientIntensity": 0.95,
+    "directional": "#ffb15a",
+    "directionalIntensity": 1.35
+  },
+  "fog": {
+    "color": "#e56a3a",
+    "near": 48,
+    "far": 200
+  },
+  "roomBackground": "#ff7a3c",
+  "worldPalette": {
+    "sky": {
+      "top": "#3d245c",
+      "mid": "#ff7a3a",
+      "low": "#ffc48a"
+    },
+    "ground": {
+      "sand": "#e3924e",
+      "wet": "#c46a45",
+      "rock": "#8a4038",
+      "grass": "#3f7d68"
+    }
+  },
+  "textureFormat": "PNG RGBA, generated deterministically; WebP omitted because built-in Node has no encoder.",
+  "files": [
+    {
+      "file": "floor.png",
+      "px": "512×512",
+      "bytes": 20339
+    },
+    {
+      "file": "wall.png",
+      "px": "512×512",
+      "bytes": 26149
+    },
+    {
+      "file": "mat.png",
+      "px": "512×512",
+      "bytes": 6039
+    },
+    {
+      "file": "stickers.png",
+      "px": "1024×512",
+      "bytes": 12876
+    }
+  ]
+}

@@ -22,3 +22,6 @@ public/ships/
 .claude/settings.local.json
 .claude/*.local.json
 
+
+# Dr Arena tower-platforms generator writes its PNG atlas source here; the committed atlas is the WebP next to the GLBs.
+tools/tower-platforms/tower-platforms-atlas.png

@@ -1,0 +1,222 @@
+{
+  "status": "PASS",
+  "themes": [
+    {
+      "theme": "base",
+      "total": 53684,
+      "files": [
+        {
+          "file": "floor.png",
+          "px": "512×512",
+          "bytes": 16761
+        },
+        {
+          "file": "wall.png",
+          "px": "512×512",
+          "bytes": 15935
+        },
+        {
+          "file": "mat.png",
+          "px": "512×512",
+          "bytes": 6104
+        },
+        {
+          "file": "stickers.png",
+          "px": "1024×512",
+          "bytes": 13245
+        },
+        {
+          "file": "theme.json",
+          "px": "—",
+          "bytes": 1639
+        }
+      ]
+    },
+    {
+      "theme": "first",
+      "total": 67291,
+      "files": [
+        {
+          "file": "floor.png",
+          "px": "512×512",
+          "bytes": 20339
+        },
+        {
+          "file": "wall.png",
+          "px": "512×512",
+          "bytes": 26149
+        },
+        {
+          "file": "mat.png",
+          "px": "512×512",
+          "bytes": 6039
+        },
+        {
+          "file": "stickers.png",
+          "px": "1024×512",
+          "bytes": 12876
+        },
+        {
+          "file": "theme.json",
+          "px": "—",
+          "bytes": 1888
+        }
+      ]
+    },
+    {
+      "theme": "akenat",
+      "total": 67892,
+      "files": [
+        {
+          "file": "floor.png",
+          "px": "512×512",
+          "bytes": 23363
+        },
+        {
+          "file": "wall.png",
+          "px": "512×512",
+          "bytes": 23322
+        },
+        {
+          "file": "mat.png",
+          "px": "512×512",
+          "bytes": 6011
+        },
+        {
+          "file": "stickers.png",
+          "px": "1024×512",
+          "bytes": 13246
+        },
+        {
+          "file": "theme.json",
+          "px": "—",
+          "bytes": 1950
+        }
+      ]
+    },
+    {
+      "theme": "fable",
+      "total": 69716,
+      "files": [
+        {
+          "file": "floor.png",
+          "px": "512×512",
+          "bytes": 41218
+        },
+        {
+          "file": "wall.png",
+          "px": "512×512",
+          "bytes": 7653
+        },
+        {
+          "file": "mat.png",
+          "px": "512×512",
+          "bytes": 6003
+        },
+        {
+          "file": "stickers.png",
+          "px": "1024×512",
+          "bytes": 12874
+        },
+        {
+          "file": "theme.json",
+          "px": "—",
+          "bytes": 1968
+        }
+      ]
+    },
+    {
+      "theme": "opus",
+      "total": 60708,
+      "files": [
+        {
+          "file": "floor.png",
+          "px": "512×512",
+          "bytes": 21030
+        },
+        {
+          "file": "wall.png",
+          "px": "512×512",
+          "bytes": 18852
+        },
+        {
+          "file": "mat.png",
+          "px": "512×512",
+          "bytes": 6077
+        },
+        {
+          "file": "stickers.png",
+          "px": "1024×512",
+          "bytes": 12875
+        },
+        {
+          "file": "theme.json",
+          "px": "—",
+          "bytes": 1874
+        }
+      ]
+    },
+    {
+      "theme": "pearce",
+      "total": 68011,
+      "files": [
+        {
+          "file": "floor.png",
+          "px": "512×512",
+          "bytes": 32709
+        },
+        {
+          "file": "wall.png",
+          "px": "512×512",
+          "bytes": 14514
+        },
+        {
+          "file": "mat.png",
+          "px": "512×512",
+          "bytes": 6024
+        },
+        {
+          "file": "stickers.png",
+          "px": "1024×512",
+          "bytes": 12877
+        },
+        {
+          "file": "theme.json",
+          "px": "—",
+          "bytes": 1887
+        }
+      ]
+    },
+    {
+      "theme": "ioki",
+      "total": 45124,
+      "files": [
+        {
+          "file": "floor.png",
+          "px": "512×512",
+          "bytes": 4783
+        },
+        {
+          "file": "wall.png",
+          "px": "512×512",
+          "bytes": 19141
+        },
+        {
+          "file": "mat.png",
+          "px": "512×512",
+          "bytes": 6045
+        },
+        {
+          "file": "stickers.png",
+          "px": "1024×512",
+          "bytes": 13247
+        },
+        {
+          "file": "theme.json",
+          "px": "—",
+          "bytes": 1908
+        }
+      ]
+    }
+  ]
+}

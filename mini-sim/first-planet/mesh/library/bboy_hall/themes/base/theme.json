@@ -1,0 +1,81 @@
+{
+  "id": "base",
+  "seed": "0xB00B01",
+  "description": "Industrial DJ practice room; concrete, gunmetal and cool cyan LED.",
+  "units": "1 UV repeat = 1 metre on floor and wall; mat.png covers the complete 6×6 m dance mat.",
+  "materials": {
+    "floor": {
+      "map": "floor.png"
+    },
+    "mat": {
+      "map": "mat.png"
+    },
+    "wall": {
+      "map": "wall.png"
+    },
+    "trim": {
+      "color": "#34424b"
+    },
+    "wood": {
+      "color": "#805a38"
+    },
+    "led": {
+      "color": "#43d8ff",
+      "emissive": "#43d8ff",
+      "intensity": 1.8
+    },
+    "ceiling": {
+      "color": "#1c252d"
+    },
+    "stickers": {
+      "map": "stickers.png",
+      "alpha": true
+    }
+  },
+  "colors": {
+    "floor": "#414a50",
+    "wall": "#606970",
+    "mat": "#101e2b",
+    "trim": "#34424b",
+    "wood": "#805a38",
+    "ceiling": "#1c252d",
+    "led": "#43d8ff",
+    "stickers": "#d9f2f5"
+  },
+  "lighting": {
+    "ambient": "#a6b4bd",
+    "ambientIntensity": 0.72,
+    "directional": "#e7f3f7",
+    "directionalIntensity": 1.05
+  },
+  "fog": {
+    "color": "#101923",
+    "near": 9,
+    "far": 38
+  },
+  "roomBackground": "#101923",
+  "worldPalette": null,
+  "textureFormat": "PNG RGBA, generated deterministically; WebP omitted because built-in Node has no encoder.",
+  "files": [
+    {
+      "file": "floor.png",
+      "px": "512×512",
+      "bytes": 16761
+    },
+    {
+      "file": "wall.png",
+      "px": "512×512",
+      "bytes": 15935
+    },
+    {
+      "file": "mat.png",
+      "px": "512×512",
+      "bytes": 6104
+    },
+    {
+      "file": "stickers.png",
+      "px": "1024×512",
+      "bytes": 13245
+    }
+  ]
+}

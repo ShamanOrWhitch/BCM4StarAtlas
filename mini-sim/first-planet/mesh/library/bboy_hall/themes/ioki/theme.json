@@ -1,0 +1,93 @@
+{
+  "id": "ioki",
+  "seed": "0x10A1",
+  "description": "Ioki under Tufa invasion: ribbed steel floor, rust plates and rivets, hazard yellow/black, black rubber mat and orange LED.",
+  "units": "1 UV repeat = 1 metre on floor and wall; mat.png covers the complete 6×6 m dance mat.",
+  "materials": {
+    "floor": {
+      "map": "floor.png"
+    },
+    "mat": {
+      "map": "mat.png"
+    },
+    "wall": {
+      "map": "wall.png"
+    },
+    "trim": {
+      "color": "#d3952e"
+    },
+    "wood": {
+      "color": "#765340"
+    },
+    "led": {
+      "color": "#ff7a25",
+      "emissive": "#ff7a25",
+      "intensity": 1.8
+    },
+    "ceiling": {
+      "color": "#30221d"
+    },
+    "stickers": {
+      "map": "stickers.png",
+      "alpha": true
+    }
+  },
+  "colors": {
+    "floor": "#57433a",
+    "wall": "#784637",
+    "mat": "#171719",
+    "trim": "#d3952e",
+    "wood": "#765340",
+    "ceiling": "#30221d",
+    "led": "#ff7a25",
+    "stickers": "#e7a03b"
+  },
+  "lighting": {
+    "ambient": "#f0c9a2",
+    "ambientIntensity": 0.86,
+    "directional": "#ffe0b4",
+    "directionalIntensity": 1.22
+  },
+  "fog": {
+    "color": "#b37249",
+    "near": 34,
+    "far": 160
+  },
+  "roomBackground": "#c4875a",
+  "worldPalette": {
+    "sky": {
+      "top": "#2a1a20",
+      "mid": "#c4875a",
+      "low": "#e9c79c"
+    },
+    "ground": {
+      "sand": "#b4552f",
+      "wet": "#7a3322",
+      "rock": "#5a2a20",
+      "grass": "#8a5c3c"
+    }
+  },
+  "textureFormat": "PNG RGBA, generated deterministically; WebP omitted because built-in Node has no encoder.",
+  "files": [
+    {
+      "file": "floor.png",
+      "px": "512×512",
+      "bytes": 4783
+    },
+    {
+      "file": "wall.png",
+      "px": "512×512",
+      "bytes": 19141
+    },
+    {
+      "file": "mat.png",
+      "px": "512×512",
+      "bytes": 6045
+    },
+    {
+      "file": "stickers.png",
+      "px": "1024×512",
+      "bytes": 13247
+    }
+  ]
+}

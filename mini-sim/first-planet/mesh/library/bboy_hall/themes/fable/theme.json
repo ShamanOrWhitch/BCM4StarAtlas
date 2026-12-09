@@ -1,0 +1,94 @@
+{
+  "id": "fable",
+  "seed": "0xFA8E",
+  "description": "Storybook garden hall: light parquet, painted book-like panels, cream-and-blue mat and soft blue light; world lighting follows planet.ts Fable palette.",
+  "units": "1 UV repeat = 1 metre on floor and wall; mat.png covers the complete 6×6 m dance mat.",
+  "materials": {
+    "floor": {
+      "map": "floor.png"
+    },
+    "mat": {
+      "map": "mat.png"
+    },
+    "wall": {
+      "map": "wall.png"
+    },
+    "trim": {
+      "color": "#82a8c4"
+    },
+    "wood": {
+      "color": "#8e6b3c"
+    },
+    "led": {
+      "color": "#91dfff",
+      "emissive": "#91dfff",
+      "intensity": 1.8
+    },
+    "ceiling": {
+      "color": "#d6e4e9"
+    },
+    "stickers": {
+      "map": "stickers.png",
+      "alpha": true
+    }
+  },
+  "colors": {
+    "floor": "#d2bd8a",
+    "wall": "#e4dfc2",
+    "mat": "#e7dfc1",
+    "trim": "#82a8c4",
+    "wood": "#8e6b3c",
+    "ceiling": "#d6e4e9",
+    "led": "#91dfff",
+    "stickers": "#397e9a"
+  },
+  "lighting": {
+    "ambient": "#9fb4ff",
+    "ambientIntensity": 1.05,
+    "directional": "#cfd6ff",
+    "directionalIntensity": 1.05
+  },
+  "fog": {
+    "color": "#2a2f6e",
+    "near": 42,
+    "far": 210
+  },
+  "roomBackground": "#1b1446",
+  "worldPalette": {
+    "sourcePlanetId": "fable",
+    "sky": {
+      "top": "#140a33",
+      "mid": "#3a2a7a",
+      "low": "#2fb7a6"
+    },
+    "ground": {
+      "sand": "#4a5f7a",
+      "wet": "#2c8f8a",
+      "rock": "#3a2f63",
+      "grass": "#2f9c7c"
+    }
+  },
+  "textureFormat": "PNG RGBA, generated deterministically; WebP omitted because built-in Node has no encoder.",
+  "files": [
+    {
+      "file": "floor.png",
+      "px": "512×512",
+      "bytes": 41218
+    },
+    {
+      "file": "wall.png",
+      "px": "512×512",
+      "bytes": 7653
+    },
+    {
+      "file": "mat.png",
+      "px": "512×512",
+      "bytes": 6003
+    },
+    {
+      "file": "stickers.png",
+      "px": "1024×512",
+      "bytes": 12874
+    }
+  ]
+}
