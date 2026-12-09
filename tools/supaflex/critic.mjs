@@ -162,7 +162,8 @@ export function choose(b, prof, mem, rand) {
   }
   return { dir: pick[Math.floor(rand() * pick.length)], idle: false };
 }
-export const browserProgress = (b) => b.cores * 10 + b.disks;
+// Plate-only progress is real progress even before a chip is collected.
+export const browserProgress = (b) => b.cores * 10 + b.disks + 3 * features(b).platesOn;
 const progressOf = (b) => { const f = features(b); return 10 * f.chips + 3 * f.platesOn - 2 * f.fragile + b.disks + (chipsLeft(b) <= 0 ? 5 : 0); };
 
 /** One room played until it is won or the bot gives up. */
