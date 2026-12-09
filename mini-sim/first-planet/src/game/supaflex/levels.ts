@@ -156,9 +156,11 @@ export function levelFor(seed: number, stage: number): Level {
   const rooms: Level[] = [];
   for (let k = 0; k < GRID * GRID; k += 1) { let t = pick(roomStage(stage, k));
     // First two rooms teach the board without mobs; the later seeded bag is unchanged.
-    if (k < 2 && t.sides.some(rows => rows?.some(row => /[bdskrw]/.test(row)))) {
-      const safe = HAND_AND_GENERATED.filter(room => room.stage === 0 && !room.sides.some(rows => rows?.some(row => /[bdskrw]/.test(row))));
-      t = safe[((seed >>> 0) + k) % safe.length];
+    if (k < 2) {
+      // Intro: proven short boards without mobs; later rooms retain the seeded
+      // bag and all mechanics. Do not choose the longest puzzle as a tutorial.
+      const safe = HAND_AND_GENERATED.filter(room => room.stage === 0 && room.solution.length <= 20 && !room.sides.some(rows => rows?.some(row => /[bdskrw]/.test(row))));
+      if(safe.length)t = safe[((seed >>> 0) + k) % safe.length];
     }
     rooms.push(variant(t, rand() < 0.5, t.sides[1] != null && rand() < 0.5)); }
   return compose(rooms, `b${stage + 1}-${(seed >>> 0) % 100000}`, STAGE_TITLE[stage] ?? "Плата", Math.floor(rand() * 4));

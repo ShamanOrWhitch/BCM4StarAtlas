@@ -17,6 +17,22 @@ import { solve, sig, clone as cloneFlat } from "./solve.mjs";
 
 const core = await import("../../mini-sim/first-planet/src/game/supaflex/core.ts");
 const lv = await import("../../mini-sim/first-planet/src/game/supaflex/levels.ts");
+const input = await import("../../mini-sim/first-planet/src/game/supaflex/input.ts");
+
+/** Virtual 60Hz input clock, not a headless browser performance claim.
+ * A 35ms press and release, then the actual game's idle/repeat stepper. */
+export function timedChoice(b, dir, clock, paceMs=250) {
+  const frames=Math.ceil(paceMs/(1000/60));
+  for(let i=0;i<frames&&b.state==="play";i++){
+    clock.now+=1000/60;
+    if(dir==="B"&&i===0)core.move(b,"B");
+    else {
+      const held=dir!=="B"&&i*1000/60<35?dir:"W";
+      if(input.step(clock.stepper,held,clock.now))core.move(b,held);
+    }
+  }
+  return b;
+}
 
 /** depth: moves looked ahead; err: a slip (any direction, unchecked); hesitate: an idle tick before thinking; tries: per room. */
 export const PROFILES = {
@@ -151,20 +167,21 @@ const progressOf = (b) => { const f = features(b); return 10 * f.chips + 3 * f.p
 /** One room played until it is won or the bot gives up. */
 export function playRoom(level, prof, rand, opt = {}) {
   const limit = opt.limit ?? 60000;
-  const res = { tries: 0, won: false, firstTry: false, gaveUp: false, catches: { rock: 0, mob: 0, blast: 0 }, mobs: {}, stuck: 0, deadEnds: 0, unknownEnds: 0, slips: 0, moves: 0, idle: 0, winMoves: null };
+  const res = { tries: 0, won: false, firstTry: false, gaveUp: false, catches: { rock: 0, mob: 0, blast: 0 }, mobs: {}, stuck: 0, deadEnds: 0, signalledDeadEnds: 0, silentDeadEnds: 0, unknownEnds: 0, slips: 0, moves: 0, idle: 0, winMoves: null };
   const patience = Math.max(30, 2 * (level.solution?.length || 20));
   // A person who is stuck three times running without being caught stops trying: "не понимаю, что тут делать".
   let stuckRun = 0;
   for (let t = 0; t < prof.tries && !res.won && stuckRun < 3; t += 1) {
     res.tries += 1;
     let b = core.createBoard(level);
+    const clock={now:0,stepper:input.createStepper()};
     const mem = { visits: new Map(), fragile: features(b).fragile };
     let best = progressOf(b), since = 0, moves = 0, ended = false;
     for (let i = 0; i < 6 * patience; i += 1) {
       const c = choose(b, prof, mem, rand);
       if (c.idle) res.idle += 1; else { res.moves += 1; moves += 1; }
       if (c.slip) res.slips += 1;
-      b = core.move(b, c.dir);
+      b = opt.paceMs ? timedChoice(b,c.dir,clock,opt.paceMs) : core.move(b, c.dir);
       const p = b.player, k = key(p.side, p.x, p.y);
       mem.visits.set(k, (mem.visits.get(k) || 0) + 1);
       if (b.state === "won") { res.won = true; res.firstTry = t === 0; res.winMoves = moves; ended = true; break; }
@@ -184,8 +201,15 @@ export function playRoom(level, prof, rand, opt = {}) {
       stuckRun += 1;
       if (opt.deadEnds !== false && res.deadEnds + res.unknownEnds < 2) {
         const s = solve(null, limit, b);
-        if (!s.path && s.states <= limit) res.deadEnds += 1;
-        else if (!s.path) res.unknownEnds += 1;
+        if (!s.path && s.states <= limit) {
+          res.deadEnds += 1;
+          // Independently check the *runtime* bounded detector on the same
+          // reached state. This measures recognition, not the browser's latency.
+          const scan=core.createDeadlockScan(b);
+          const verdict=scan.advance(60001);
+          if(verdict.status==="deadlock")res.signalledDeadEnds+=1;
+          else res.silentDeadEnds+=1;
+        } else if (!s.path) res.unknownEnds += 1;
       }
     }
   }
@@ -230,7 +254,7 @@ export function critique(runs, seeds) {
   for (const r of runs) (byProf[r.profile] ??= []).push(r);
   lines.push("# SupaFlex: отзыв бота-критика", "");
   lines.push(`Платы башни: ${seeds.length} (seed ${seeds[0]}–${seeds[seeds.length - 1]}), по 25 комнат. Игроки: ${Object.keys(byProf).map((p) => PROFILES[p].name).join(", ")}. Критик — средний.`, "");
-  lines.push("## Итог", "", "| Игрок | Плат пройдено целиком | Комнат сдано на плату | Поимок на плату (камень / моб / взрыв) | Застреваний на плату | Тупиков | Ходов против решения |", "|---|---|---|---|---|---|---|");
+  lines.push("## Итог", "", "| Игрок | Плат пройдено целиком | Комнат сдано на плату | Поимок на плату (камень / моб / взрыв) | Застреваний на плату | Тупиков (не распознано) | Ходов против решения |", "|---|---|---|---|---|---|---|");
   for (const [p, rs] of Object.entries(byProf)) {
     const boards = new Map();
     for (const r of rs) (boards.get(r.seed) ?? boards.set(r.seed, []).get(r.seed)).push(r);
@@ -238,15 +262,15 @@ export function critique(runs, seeds) {
     const n = boards.size, sum = (f) => rs.reduce((a, r) => a + f(r), 0);
     const won = rs.filter((r) => r.won && r.winMoves != null);
     const ratio = won.length ? won.reduce((a, r) => a + r.winMoves / Math.max(1, r.solution.length), 0) / won.length : 0;
-    lines.push(`| ${PROFILES[p].name} | ${full} из ${n} | ${(sum((r) => (r.gaveUp ? 1 : 0)) / n).toFixed(1)} | ${(sum((r) => r.catches.rock + r.catches.mob + r.catches.blast) / n).toFixed(1)} (${(sum((r) => r.catches.rock) / n).toFixed(1)} / ${(sum((r) => r.catches.mob) / n).toFixed(1)} / ${(sum((r) => r.catches.blast) / n).toFixed(1)}) | ${(sum((r) => r.stuck) / n).toFixed(1)} | ${sum((r) => r.deadEnds)} | ×${ratio.toFixed(1)} |`);
+    lines.push(`| ${PROFILES[p].name} | ${full} из ${n} | ${(sum((r) => (r.won ? 1 : 0)) / n).toFixed(1)} | ${(sum((r) => r.catches.rock + r.catches.mob + r.catches.blast) / n).toFixed(1)} (${(sum((r) => r.catches.rock) / n).toFixed(1)} / ${(sum((r) => r.catches.mob) / n).toFixed(1)} / ${(sum((r) => r.catches.blast) / n).toFixed(1)}) | ${(sum((r) => r.stuck) / n).toFixed(1)} | ${sum((r) => r.deadEnds)} (${sum((r) => r.silentDeadEnds ?? 0)}) | ×${ratio.toFixed(1)} |`);
   }
   const med = byProf.medium ?? Object.values(byProf)[0];
   const nov = byProf.novice ?? [];
   // Per template, as the medium player met it.
   const tpl = new Map();
   for (const r of med) {
-    const t = tpl.get(r.id) ?? { id: r.id, title: r.title, stage: r.stage, met: 0, gaveUp: 0, tries: 0, catches: 0, rock: 0, mob: 0, blast: 0, stuck: 0, deadEnds: 0, first: 0, ratio: [], mobs: {} };
-    t.met += 1; t.gaveUp += r.gaveUp ? 1 : 0; t.tries += r.tries; t.stuck += r.stuck; t.deadEnds += r.deadEnds; t.first += r.firstTry ? 1 : 0;
+    const t = tpl.get(r.id) ?? { id: r.id, title: r.title, stage: r.stage, met: 0, gaveUp: 0, tries: 0, catches: 0, rock: 0, mob: 0, blast: 0, stuck: 0, deadEnds: 0, silentDeadEnds: 0, first: 0, ratio: [], mobs: {} };
+    t.met += 1; t.gaveUp += r.gaveUp ? 1 : 0; t.tries += r.tries; t.stuck += r.stuck; t.deadEnds += r.deadEnds; t.silentDeadEnds += r.silentDeadEnds ?? 0; t.first += r.firstTry ? 1 : 0;
     t.rock += r.catches.rock; t.mob += r.catches.mob; t.blast += r.catches.blast; t.catches += r.catches.rock + r.catches.mob + r.catches.blast;
     if (r.winMoves != null) t.ratio.push(r.winMoves / Math.max(1, r.solution.length));
     for (const [k, v] of Object.entries(r.mobs)) t.mobs[k] = (t.mobs[k] || 0) + v;
@@ -261,9 +285,9 @@ export function critique(runs, seeds) {
     lines.push(`- «${t.title}» (${t.id}): встретил ${t.met} раз, сдался ${t.gaveUp}; попыток ${(t.tries / t.met).toFixed(1)} на встречу; поимок ${t.catches}, застрял ${t.stuck}${t.deadEnds ? `, из них тупиков ${t.deadEnds}` : ""}. Чаще всего ловит: ${t.catches ? killer : "—"}.`);
   }
   const dead = T.filter((t) => t.deadEnds).sort((a, b) => b.deadEnds - a.deadEnds);
-  lines.push("", "### Тупики без сигнала", "");
-  if (!dead.length) lines.push("- Не встретил: где застревал, комнату ещё можно было пройти.");
-  for (const t of dead) lines.push(`- «${t.title}» (${t.id}): ${t.deadEnds} раз комната стала непроходимой (решатель это доказал), а игра молчит — игрок бродит, пока сам не нажмёт R.`);
+  lines.push("", "### Доказанные тупики и распознавание игровым детектором", "");
+  if (!dead.length) lines.push("- Доказанных тупиков не встретил.");
+  for (const t of dead) lines.push(`- «${t.title}» (${t.id}): ${t.deadEnds} доказанных тупиков; штатный ограниченный детектор распознал ${t.deadEnds-t.silentDeadEnds}, не распознал ${t.silentDeadEnds}.`);
   const novMet = new Map();
   for (const r of nov) { const v = novMet.get(r.id) ?? { met: 0, first: 0 }; v.met += 1; v.first += r.firstTry ? 1 : 0; novMet.set(r.id, v); }
   const easy = T.filter((t) => t.met >= 2 && t.first === t.met && t.catches === 0 && t.ratio.length && Math.max(...t.ratio) <= 1.4 && (!novMet.get(t.id) || novMet.get(t.id).first === novMet.get(t.id).met));
@@ -273,7 +297,7 @@ export function critique(runs, seeds) {
   lines.push("", "### Кривая сложности по участкам платы", "", "| Участок | Комнаты | Сдано | Поимок на комнату | Застреваний на комнату | С первой попытки |", "|---|---|---|---|---|---|");
   for (const [a, b, name] of SECTION) {
     const rs = med.filter((r) => r.k >= a && r.k <= b), n = rs.length || 1;
-    lines.push(`| ${name} | ${a}–${b} | ${pct(rs.filter((r) => r.gaveUp).length, n)}% | ${(rs.reduce((s, r) => s + r.catches.rock + r.catches.mob + r.catches.blast, 0) / n).toFixed(2)} | ${(rs.reduce((s, r) => s + r.stuck, 0) / n).toFixed(2)} | ${pct(rs.filter((r) => r.firstTry).length, n)}% |`);
+    lines.push(`| ${name} | ${a}–${b} | ${pct(rs.filter((r) => r.won).length, n)}% | ${(rs.reduce((s, r) => s + r.catches.rock + r.catches.mob + r.catches.blast, 0) / n).toFixed(2)} | ${(rs.reduce((s, r) => s + r.stuck, 0) / n).toFixed(2)} | ${pct(rs.filter((r) => r.firstTry).length, n)}% |`);
   }
   const mobs = {};
   for (const r of med) for (const [k, v] of Object.entries(r.mobs)) mobs[k] = (mobs[k] || 0) + v;
@@ -286,15 +310,18 @@ export function critique(runs, seeds) {
   lines.push("", "### Оговорки: где бот, а не игра", "",
     "- Застревание без тупика значит: бот не нашёл ход, а комнату ещё можно было пройти. Бот видит камни и плиты, но планирует толчки камней на несколько ходов, не дальше. Если и сильный сдаёт ту же комнату, это скорее слабость бота, чем игры.",
     "- Тупик доказан решателем: из этой позиции комнату пройти уже нельзя. Это свойство самой комнаты.",
-    "- Здесь игра идёт ход за ходом. В настоящей игре без нажатия доска тикает каждые 150 мс, и мобы ходят сами. Как это влияет на игру, показывает браузерный тестер tools/planet-lab/supaflex-bot.mjs.");
+    "- Режим без --pace-ms идёт ход за ходом. --pace-ms 250 воспроизводит реальный stepper при виртуальных 60 Hz; задержки рендера/решения браузера не моделирует. В настоящей игре idle 480 мс, удержание 120 мс после первого повтора. Отдельный браузерный тестер tools/planet-lab/supaflex-bot.mjs использует настоящие клавиши, но может подсматривать решение; его ownWins нельзя смешивать с peeked.",
+    "- Нераспознанный тупик — доказанный независимым solve, но не детектированный штатным ограниченным поиском. Задержка фактического предупреждения измеряется отдельной браузерной пробой.");
   return lines.join("\n") + "\n";
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const arg = (name, dflt) => { const i = process.argv.indexOf("--" + name); return i >= 0 ? process.argv[i + 1] : dflt; };
   const nSeeds = Number(arg("seeds", 10)), profiles = arg("profiles", "novice,medium,strong").split(",");
+  const paceMs=Number(arg("pace-ms",0));
+  if(!Number.isFinite(paceMs)||paceMs<0||paceMs>5000)throw Error("invalid --pace-ms");
   const seeds = Array.from({ length: nSeeds }, (_, i) => i + 1);
-  const out = resolve(fileURLToPath(new URL("../..", import.meta.url)), ".qa-artifacts/supaflex-critic");
+  const out = resolve(fileURLToPath(new URL("../..", import.meta.url)), paceMs?".qa-artifacts/supaflex-critic-clock":".qa-artifacts/supaflex-critic");
   await mkdir(out, { recursive: true });
   const runs = [];
   const t0 = Date.now();
@@ -302,17 +329,23 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     for (const seed of seeds) {
       const rand = rng(seed * 7919 + pi * 104729);
       const rooms = boardRooms(seed);
-      let gave = 0;
+      let won = 0;
       for (const room of rooms) {
-        const res = playRoom(room, PROFILES[p], rand);
-        gave += res.gaveUp ? 1 : 0;
+        const res = playRoom(room, PROFILES[p], rand,{paceMs});
+        won += res.won ? 1 : 0;
         runs.push({ profile: p, seed, ...room, ...res });
       }
-      console.log(`${PROFILES[p].name.padEnd(8)} seed ${String(seed).padStart(3)}: сдал ${gave}/25  (${Math.round((Date.now() - t0) / 1000)} с)`);
+      console.log(`${PROFILES[p].name.padEnd(8)} seed ${String(seed).padStart(3)}: прошёл ${won}/25  (${Math.round((Date.now() - t0) / 1000)} с)`);
     }
   }
   const md = critique(runs, seeds);
   await writeFile(resolve(out, "report.md"), md);
   await writeFile(resolve(out, "report.json"), JSON.stringify(runs.map(({ sides, ...r }) => r), null, 1) + "\n");
   console.log("\n" + md);
+  const medium=runs.filter(r=>r.profile==="medium");
+  const summary={paceMs,mediumWins:medium.filter(r=>r.won).length/nSeeds,
+    provedDeadEnds:runs.reduce((n,r)=>n+r.deadEnds,0),silentDeadEnds:runs.reduce((n,r)=>n+r.silentDeadEnds,0),
+    unknownEnds:runs.reduce((n,r)=>n+r.unknownEnds,0)};
+  console.log("[SUPAFLEX-PASS]",JSON.stringify(summary));
+  if(process.argv.includes("--strict")&&(summary.mediumWins<15||summary.silentDeadEnds!==0))process.exitCode=1;
 }

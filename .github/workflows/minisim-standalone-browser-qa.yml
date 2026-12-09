@@ -24,6 +24,7 @@ on:
       - "scripts/rock-laser-probe.mjs"
       - "scripts/gamepad-fire-probe.mjs"
       - "scripts/supaflex-wave-timer-probe.mjs"
+      - "scripts/supaflex-deadlock-probe.mjs"
       - "scripts/active-input-hints-probe.mjs"
       - "scripts/operator-dialog-probe.mjs"
       - "scripts/embedded-pointer-probe.mjs"
@@ -66,6 +67,7 @@ on:
       - "scripts/minisim-local-qa.mjs"
       - "scripts/minisim-standalone-qa.mjs"
       - "scripts/supaflex-wave-timer-probe.mjs"
+      - "scripts/supaflex-deadlock-probe.mjs"
       - "scripts/active-input-hints-probe.mjs"
       - "scripts/operator-dialog-probe.mjs"
       - "scripts/embedded-pointer-probe.mjs"
@@ -361,6 +363,50 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: minisim-standalone-space-qa
+          path: .qa-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+          include-hidden-files: true
+
+  standalone-supaflex-deadlock:
+    name: standalone-supaflex-deadlock (real restart input)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            .github/workflows
+            mini-sim
+            scripts
+            tools/supaflex
+            tools/minisim-qa
+            tools/minisim-network
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build First Planet from this SHA (runner only)
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:wordpress
+        working-directory: mini-sim/first-planet
+      - name: Install Chromium
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+        working-directory: tools/minisim-qa
+      - name: Run SupaFlex proven deadlock restart
+        timeout-minutes: 7
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/supaflex-deadlock-probe.mjs
+      - name: Upload SupaFlex deadlock evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: minisim-standalone-supaflex-deadlock
           path: .qa-artifacts/
           if-no-files-found: warn
           retention-days: 14
@@ -662,7 +708,7 @@ jobs:
           if-no-files-found: warn
 
   supaflex-wave-critic:
-    name: SupaFlex wave critic (three seeds)
+    name: SupaFlex wave critic (ten seeds)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -680,9 +726,35 @@ jobs:
       - run: npm ci --no-audit --no-fund
         working-directory: mini-sim/first-planet
       - run: node --test scripts/supaflex-critic.test.mjs
-      - run: node tools/supaflex/critic.mjs --seeds 3 --profiles novice,medium
+      - run: node tools/supaflex/critic.mjs --seeds 10 --profiles novice,medium --strict
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: supaflex-wave-critic
           path: .qa-artifacts/supaflex-critic/
+
+  supaflex-clock-critic:
+    name: SupaFlex input-clock critic (ten seeds)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            mini-sim
+            scripts
+            tools/supaflex
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+        working-directory: mini-sim/first-planet
+      - run: node --test scripts/supaflex-critic.test.mjs
+      - run: node tools/supaflex/critic.mjs --seeds 10 --profiles novice,medium --pace-ms 250 --strict
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: supaflex-clock-critic
+          path: .qa-artifacts/supaflex-critic-clock/

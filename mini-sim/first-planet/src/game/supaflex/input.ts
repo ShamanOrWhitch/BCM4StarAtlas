@@ -3,7 +3,7 @@
  * a new direction moves the ball at once; a held one repeats after a short delay, then quickly. The stick gives the
  * direction of its dominant axis (the key order up-before-left turned a mostly-right stick upward).
  */
-import { roomRect, type Board, type Dir } from "./core";
+import { createDeadlockScan, roomRect, type Board, type Dir } from "./core";
 
 // BUG-070 (owner 07.12 and 09.12.2026: "мобы двигаются настолько быстро, что это непроходимо"): with nothing held the
 // world ticked every 150 ms, so mobs ran ~7 cells a second while the player thought. Idle ticks now come every
@@ -63,5 +63,42 @@ export function createProgressHint() {
       board = b; phase = b.phase; room = at; last = now; best = progress;
     } else if (progress > best) { best = progress; last = now; }
     return now - last >= 20000;
+  };
+}
+
+
+/** A proof from an earlier position remains valid until a restart or gate:
+ * later legal moves cannot turn a state with no winning continuation into a
+ * winning state. A positive/limited search is not a proof about later moves.
+ * Call with active play time (not wall-clock time during menu/pause). */
+export function createDeadlockMonitor() {
+  const hint=createProgressHint();
+  let board:Board|null=null,phase=-1,room=-1,lastProgress=0,lastBest=-Infinity,scanAt=0;
+  let scan:ReturnType<typeof createDeadlockScan>|null=null,deadlock=false;
+  return (b:Board|null,now:number,budget=64)=>{
+    const warning=hint(b,now);
+    if(!b||b.state!=="play"){board=null;scan=null;deadlock=false;return {warning:false,deadlock:false};}
+    const at=b.rooms?.at??0,q=roomRect(b);
+    if(board!==b||phase!==b.phase||room!==at){
+      board=b;phase=b.phase;room=at;lastProgress=now;lastBest=-Infinity;scanAt=now;scan=null;deadlock=false;
+    }
+    if(deadlock)return {warning:true,deadlock:true};
+    // A cheap per-room metric, no scan for normal forward progress.
+    let plates=0,fragile=0;
+    for(const side of b.sides)for(let y=q[1];y<=q[3];y++)for(let x=q[0];x<=q[2];x++){
+      if(side.plates[y][x]&&side.cells[y][x]==="o")plates++;
+      if(side.cells[y][x]==="%")fragile++;
+    }
+    const p=10*b.cores+3*plates-2*fragile;
+    if(p>lastBest){lastBest=p;lastProgress=now;scan=null;}
+    if(!scan&&now-lastProgress>=3000&&now>=scanAt){
+      scan=createDeadlockScan(b);scanAt=now+5000;
+    }
+    if(scan&&budget>0){
+      const r=scan.advance(budget);
+      if(r.status==="deadlock"){deadlock=true;scan=null;}
+      else if(r.status!=="searching"){scan=null;scanAt=now+5000;}
+    }
+    return {warning:warning||deadlock,deadlock};
   };
 }

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { solve } from "./solve.mjs";
 
 const core = await import("../../mini-sim/first-planet/src/game/supaflex/core.ts");
-const { HAND_AND_GENERATED } = await import("../../mini-sim/first-planet/src/game/supaflex/levels.ts");
+const { HAND_AND_GENERATED, variant } = await import("../../mini-sim/first-planet/src/game/supaflex/levels.ts");
 const TRIES = Number(process.argv[2] || 40);
 const KINDS = ["d", "b", "s", "k", "r", "w"];
 const TITLE = { d: "дрон", b: "жук", s: "слизень", k: "кусач", r: "шар-бот", w: "червь" };
@@ -43,7 +43,15 @@ HAND_AND_GENERATED.forEach((t, i) => [KINDS[i % KINDS.length], KINDS[(i + 3) % K
     if (wins(spec, t.solution)) continue; // the mob does not change the way
     const r = solve(spec, 200000);
     if (!r.path) continue;
-    out.push({ id: `${t.id}-${kind}`, stage: t.stage, title: `${t.title} · ${TITLE[kind]}`, sides, ...(t.need ? { need: t.need } : {}), solution: r.path });
+    const candidate={ id: `${t.id}-${kind}`, stage: t.stage, title: `${t.title} · ${TITLE[kind]}`, sides, ...(t.need ? { need: t.need } : {}), solution: r.path };
+    // Never admit a mob room whose advertised mirrored/swapped solution fails.
+    // The original solver already includes moving mobs and idle ticks.
+    if([false,true].some(m=>[false,true].some(sw=>{
+      if(sw&&!sides[1])return false;
+      const v=variant(candidate,m,sw);
+      return !wins(v,v.solution);
+    })))continue;
+    out.push(candidate);
     console.log(`${t.id}: ${TITLE[kind]} at ${s}:${x},${y}, ${r.path.length} moves (was ${t.solution.length}), ${Math.round((Date.now() - t0) / 1000)} s`);
     save();
     return;

@@ -92,3 +92,58 @@ test("BUG-070 critic reports wins, not rooms abandoned",async()=>{
   assert.match(md,/\| средний \| 0 из 1 \| 22\.0 \|/);
   assert.match(md,/\| плата \| 1–6 \| 100% \|/);
 });
+
+
+test("BUG-070: all mob, mirrored and swapped room certificates replay with the actual rules", async()=>{
+  const {TEMPLATES,variant}=await import("../mini-sim/first-planet/src/game/supaflex/levels.ts");
+  let checked=0;
+  for(const t of TEMPLATES)for(const m of [false,true])for(const sw of [false,true]){
+    if(sw&&!t.sides[1])continue;
+    const v=variant(t,m,sw),b=core.createBoard(v);
+    for(const d of v.solution)core.move(b,d);
+    assert.equal(b.state,"won",v.id);checked++;
+  }
+  assert.ok(checked>=234);
+  for(let seed=1;seed<=10;seed++)for(const room of boardRooms(seed).slice(0,2))assert.ok(room.solution.length<=20,room.id);
+});
+test("BUG-070: exact room scan is bounded, read-only, and restart clears a proven warning",async()=>{
+  const {GENERATED}=await import("../mini-sim/first-planet/src/game/supaflex/levels-generated.ts");
+  const {createDeadlockMonitor}=await import("../mini-sim/first-planet/src/game/supaflex/input.ts");
+  const {compose,variant}=await import("../mini-sim/first-planet/src/game/supaflex/levels.ts");
+  const t=GENERATED.find(r=>r.id==="g3-26036"),v=variant(t,false,false);
+  const level=compose(Array.from({length:25},()=>v),"test","test");
+  const b=core.createBoard(level);
+  // Win the first room, then use the same proven bad route in the next.
+  for(const d of v.solution)core.move(b,d);
+  assert.equal(b.rooms.at,1);
+  const initial=JSON.stringify(b);
+  for(const d of "DDRRRURUUR")core.move(b,d);
+  assert.equal(b.state,"play");
+  const after=JSON.stringify(b);
+  assert.equal(core.createDeadlockScan(b,1).advance(100).status,"unknown");
+  const monitor=createDeadlockMonitor();
+  assert.deepEqual(monitor(b,0),{warning:false,deadlock:false});
+  let verdict=monitor(b,3000,64);
+  assert.equal(verdict.deadlock,false);
+  for(let i=1;i<=500&&!verdict.deadlock;i++)verdict=monitor(b,3000+i*17,64);
+  assert.deepEqual(verdict,{warning:true,deadlock:true});
+  assert.equal(JSON.stringify(b),after,"analysis must not mutate actual board");
+  assert.equal(core.restartRoom(b),true);
+  assert.equal(b.rooms.at,1);
+  assert.deepEqual(monitor(b,15000),{warning:false,deadlock:false});
+  assert.equal(b.cores,JSON.parse(initial).cores);
+  for(const d of v.solution)core.move(b,d);
+  assert.equal(b.rooms.at,2);
+});
+test("BUG-070: virtual real-input clock uses actual 480ms idle and single press",async()=>{
+  const {timedChoice}=await import("../tools/supaflex/critic.mjs");
+  const {createStepper}=await import("../mini-sim/first-planet/src/game/supaflex/input.ts");
+  const b=core.createBoard({sides:[["#########","#@  *  E#","#########"],null]});
+  const clock={now:0,stepper:createStepper()};
+  timedChoice(b,"R",clock,250);
+  assert.equal(b.player.x,2);assert.equal(b.ticks,1);
+  timedChoice(b,"W",clock,200);
+  assert.equal(b.ticks,1);
+  timedChoice(b,"W",clock,100);
+  assert.equal(b.ticks,2);
+});

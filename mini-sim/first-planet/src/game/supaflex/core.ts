@@ -496,3 +496,61 @@ function moveMobs(b: Board, q: [number, number, number, number]) {
     }
   }
 }
+
+
+/** BUG-070: exact bounded search from the current room, never from the whole
+ * 65×35 plate. Search copies are isolated from the real board; a cap means
+ * unknown, never a claimed proof. The caller advances a small number of
+ * expanded states per animation frame. */
+export type DeadlockResult = { status: "searching" | "winnable" | "deadlock" | "unknown"; states: number };
+function scanSnapshot(b: Board): Board {
+  const q=roomRect(b), [x0,y0,x1,y1]=q;
+  const side=(s:Side):Side=>({cells:s.cells.slice(y0,y1+1).map(row=>row.slice(x0,x1+1).map(c=>c==="G"?"E":c)),plates:s.plates.slice(y0,y1+1).map(row=>row.slice(x0,x1+1))});
+  return {...b,w:x1-x0+1,h:y1-y0+1,sides:[side(b.sides[0]),side(b.sides[1])],
+    player:{...b.player,x:b.player.x-x0,y:b.player.y-y0},
+    cores:b.rooms?b.rooms.got[b.rooms.at]:b.cores,need:b.rooms?b.rooms.need[b.rooms.at]:b.need,
+    rollRight:b.rooms?b.rooms.roll[b.rooms.at]:b.rollRight,rooms:null,
+    mobs:b.mobs.filter(m=>inRect(q,m.x,m.y)).map(m=>({...m,x:m.x-x0,y:m.y-y0})),
+    bombs:b.bombs.filter(m=>inRect(q,m.x,m.y)).map(m=>({...m,x:m.x-x0,y:m.y-y0})),
+    falling:new Set([...b.falling].flatMap(k=>{const [s,x,y]=k.split(":").map(Number);return inRect(q,x,y)?[key(s,x-x0,y-y0)]:[];})),
+    moved:[],blasts:[]};
+}
+function scanClone(b:Board):Board {
+  return {...b,sides:b.sides.map(s=>({cells:s.cells.map(row=>row.slice()),plates:s.plates})) as [Side,Side],
+    player:{...b.player},falling:new Set(b.falling),moved:[],blasts:[],
+    mobs:b.mobs.map(m=>({...m})),bombs:b.bombs.map(k=>({...k}))};
+}
+function scanSignature(b:Board):string {
+  return [b.player.x,b.player.y,b.player.side,b.cores,[...b.falling].sort().join(";"),
+    b.sides.map(s=>s.cells.map(r=>r.join("")).join("")).join("/"),
+    b.mobs.map(m=>m.alive?[m.x,m.y,m.dir,m.mode,m.timer,m.rng,m.acc,m.calm].join("."):"x").join(";"),
+    Number(b.ballMoved),(b.ticks-b.phase)%2,b.power,b.disks,
+    b.bombs.map(k=>[k.s,k.x,k.y,k.t].join(".")).join(";")].join("|");
+}
+export function createDeadlockScan(board:Board,limit=60000) {
+  const start=scanSnapshot(board);
+  let status:DeadlockResult["status"]=start.state==="play"?"searching":start.state==="won"?"winnable":"unknown";
+  const seen=new Set<string>([scanSignature(start)]);
+  let queue:Array<Board|undefined>=[start],head=0,states=0;
+  const finish=(s:DeadlockResult["status"])=>{status=s;queue=[];seen.clear();};
+  function advance(expansions=64):DeadlockResult {
+    for(let i=0;status==="searching"&&i<expansions;i++){
+      if(head===queue.length){finish("deadlock");break;}
+      const b=queue[head]!;queue[head++]=undefined;
+      const dirs:Dir[]=b.disks>0?["U","D","L","R","W","B"]:["U","D","L","R","W"];
+      for(const d of dirs){
+        const n=move(scanClone(b),d);
+        if(n.state==="won"){finish("winnable");break;}
+        if(n.state!=="play")continue;
+        const sig=scanSignature(n);
+        if(seen.has(sig))continue;
+        if(states>=limit){finish("unknown");break;}
+        states++;seen.add(sig);queue.push(n);
+      }
+      if(status==="searching"&&head>1024){queue=queue.slice(head);head=0;}
+    }
+    if(status==="searching"&&head===queue.length)finish("deadlock");
+    return {status,states};
+  }
+  return {advance};
+}

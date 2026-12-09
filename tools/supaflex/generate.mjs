@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { solve } from "./solve.mjs";
 
 const core = await import("../../mini-sim/first-planet/src/game/supaflex/core.ts");
+const {variant}=await import("../../mini-sim/first-planet/src/game/supaflex/levels.ts");
 const PER = Number(process.argv[2] || 10);
 const MASTER = Number(process.argv[3] || 2026);
 const W = 13, H = 7;
@@ -133,8 +134,15 @@ for (let stage = 0; stage < 3; stage += 1) {
     if (!spec || !reachable(spec)) continue;
     const r = solve(spec, LIMIT);
     if (!r.path || !S.ok(spec, r.path)) continue;
+    const candidate={id:`g${stage+1}-${seed%100000}`,stage,title:`${S.title} №${kept+1}`,sides:spec.sides,solution:r.path};
+    if([false,true].some(m=>[false,true].some(sw=>{
+      if(sw&&!spec.sides[1])return false;
+      const v=variant(candidate,m,sw),b=core.createBoard(v);
+      for(const d of v.solution)core.move(b,d);
+      return b.state!=="won";
+    })))continue;
     kept += 1;
-    out.push({ id: `g${stage + 1}-${seed % 100000}`, stage, title: `${S.title} №${kept}`, sides: spec.sides, solution: r.path });
+    out.push(candidate);
     console.log(`stage ${stage + 1}: kept ${kept}/${PER} (${tried} tried, ${r.path.length} moves, ${Math.round((Date.now() - t0) / 1000)} s)`);
     save();
   }
