@@ -7,6 +7,7 @@ on:
     paths:
       - "mini-sim/**"
       - "scripts/race-hazard-glb-probe.mjs"
+      - "scripts/race-gate-glb-probe.mjs"
       - "scripts/minisim-local-transitions-playwright.mjs"
       - "scripts/warp-round-trip-probe.mjs"
       - "scripts/warp-map-gamepad-probe.mjs"
@@ -59,6 +60,7 @@ on:
     paths:
       - "mini-sim/**"
       - "scripts/race-hazard-glb-probe.mjs"
+      - "scripts/race-gate-glb-probe.mjs"
       - "scripts/minisim-local-qa.mjs"
       - "scripts/minisim-standalone-qa.mjs"
       - "scripts/supaflex-wave-timer-probe.mjs"
@@ -365,7 +367,7 @@ jobs:
   standalone-race-kits:
     name: standalone-race-kits (Arena GLB visual parity)
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -395,6 +397,12 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
         env:
           MINISIM_QA_CHILD: scripts/race-hazard-glb-probe.mjs
+      - name: Run T28 slalom gate GLB visual parity
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/race-gate-glb-probe.mjs
       - name: Upload race kit evidence
         if: always()
         uses: actions/upload-artifact@v4
