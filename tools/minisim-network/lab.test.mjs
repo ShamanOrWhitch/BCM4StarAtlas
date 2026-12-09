@@ -4,10 +4,10 @@ import { once } from "node:events";
 import { WebSocket } from "ws";
 import { createNetworkLabServer } from "./server.mjs";
 
-function pilot(origin, cleanup) {
-  const endpoint = new URL("/ws", origin);
+function pilot(origin, cleanup, { mode, source = origin } = {}) {
+  const endpoint = new URL(mode === "flight" ? "/ws?mode=flight" : "/ws", origin);
   endpoint.protocol = "ws:";
-  const socket = new WebSocket(endpoint, { origin });
+  const socket = new WebSocket(endpoint, { origin: source });
   cleanup.push(socket);
   const inbox = [];
   const signals = new Set();
@@ -99,6 +99,42 @@ test("two WebSocket pilots launch at different times and meet after independent 
     await b.snapshot("ring", 2);
     a.socket.close();
     await b.snapshot("ring", 1);
+  }));
+
+test("flight rooms accept sequenced poses from their members and keep lab snapshots separate", () =>
+  withLab({ allowedOrigins: ["https://game.example"] }, async (origin, cleanup) => {
+    const lab = pilot(origin, cleanup);
+    const { pilotId: labId } = await lab.next(({ type }) => type === "welcome");
+    const a = pilot(origin, cleanup, { mode: "flight", source: "https://game.example" });
+    const b = pilot(origin, cleanup, { mode: "flight" });
+    const { pilotId: aId } = await a.next(({ type }) => type === "welcome");
+    const { pilotId: bId } = await b.next(({ type }) => type === "welcome");
+    const station = "flight-station", opus = "flight--41-30";
+    const travel = (client, locationId) => client.send({ type: "travel", locationId });
+    const pose = (client, locationId, sequence, x) => client.send({ type: "flight:pose", locationId, sequence,
+      position: [x, 2, -140], quaternion: [0, 0, 0, 1] });
+
+    travel(a, station);
+    travel(b, station);
+    pose(a, station, 3, 10);
+    pose(b, station, 0, 12);
+    const together = await b.snapshot(station, 2);
+    assert.deepEqual(together.pilots.map(({ id }) => id).sort(), [aId, bId].sort());
+    assert.deepEqual((await lab.snapshot("starbase", 1)).pilots.map(({ id }) => id), [labId]);
+
+    pose(a, station, 2, 99);
+    pose(a, opus, 4, 99);
+    pose(a, station, 4, 100001);
+    assert.equal((await a.next(({ type }) => type === "error")).code, "INVALID_MESSAGE");
+    const unchanged = await a.snapshot(station, 2);
+    assert.equal(unchanged.pilots.find(({ id }) => id === aId).position[0], 10);
+    travel(a, "flight--51-30");
+    assert.equal((await a.next(({ type }) => type === "error")).code, "UNKNOWN_LOCATION");
+    travel(a, opus);
+    pose(a, opus, 4, 25);
+    const arrived = await a.snapshot(opus, 1);
+    assert.deepEqual(arrived.pilots.map(({ id, position }) => [id, position[0]]), [[aId, 25]]);
+    assert.deepEqual((await b.snapshot(station, 1)).pilots.map(({ id }) => id), [bId]);
   }));
 
 function deckCommand(client, revision, action, cellId = null, module = null) {

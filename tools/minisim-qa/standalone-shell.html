@@ -229,5 +229,12 @@ window.BCMFirstPlanetConfig = __BCM_FIRST_PLANET_CONFIG__;
 <script id="bcm-planet-landing-js" src="/wp-content/plugins/mini-sim/assets/js/planet-landing.js?ver=standalone"></script>
 <script id="bcm-tower-js" src="/wp-content/plugins/mini-sim/tower/assets/js/tower.js?ver=standalone"></script>
 <script id="bcm-first-planet-loader-js" src="/wp-content/plugins/mini-sim/first-planet/loader.js?ver=standalone"></script>
+<script>
+if (new URLSearchParams(location.search).has("bcm_net")) {
+  const adapter = document.createElement("script");
+  adapter.src = "/wp-content/plugins/mini-sim/assets/js/net-adapter.js?ver=" + encodeURIComponent(window.BCMMiniSimConfig.version);
+  document.body.appendChild(adapter);
+}
+</script>
 </body>
 </html>

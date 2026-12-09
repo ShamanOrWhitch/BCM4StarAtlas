@@ -373,6 +373,12 @@
       return { id: Number.isFinite(x) && Number.isFinite(y) ? x + "," + y : current?.id, x, y, exterior: state.warpGridExterior };
     };
 
+    window.BCMDeepSpaceWarpGetNetFlightSector = () => {
+      if (state.mode === "tube" || state.mode === "result" || state.mode === "maze" || state.hullOpen) return null;
+      const { x, y } = state.nav?.current || {};
+      return Number.isInteger(x) && Number.isInteger(y) ? { x, y } : null;
+    };
+
     // Rebind the saved local expedition location after Space Labyrinth is rebuilt.
     // Saved preview coordinates remain preview data; they are never promoted to live SAGE data.
     // Что видно в меню сектора: планета и окрестности (номер, прыжки).

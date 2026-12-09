@@ -4,13 +4,15 @@ import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { WebSocket, WebSocketServer } from "ws";
-import { LOCATIONS, LOCATION_IDS } from "../../mini-sim/network/locations.mjs";
+import { LOCATIONS, LOCATION_IDS, isFlightLocation } from "../../mini-sim/network/locations.mjs";
 import { SimRoomRegistry } from "../../mini-sim/network/room-registry.mjs";
 import "../../mini-sim/assets/js/calico-deck-core.js";
 
 const HOST = "127.0.0.1";
 const SESSION_ID = "local-network-lab";
+const FLIGHT_SESSION_ID = "minisim-flight";
 const START_LOCATION = "starbase";
+const FLIGHT_IDLE = "flight-idle";
 const ROOM_SEED = 62137;
 const MAX_PILOTS = 8;
 const MAX_MESSAGES_PER_SECOND = 90;
@@ -18,6 +20,8 @@ const MAX_SEND_BUFFER = 64 * 1024;
 const INPUT_TIMEOUT_MS = 350;
 const TICK_MS = 50;
 const SPEED = 0.22;
+const MAX_FLIGHT_ROOMS = 128;
+const MAX_FLIGHT_COORDINATE = 100000;
 const destinationIds = new Set(LOCATION_IDS);
 const deckCore = globalThis.BCMCalicoDeckCore;
 const deckBays = new Set(deckCore.CELLS.filter((cell) => cell.kind === "bay").map(({ id }) => id));
@@ -34,6 +38,7 @@ const files = new Map([
 const clientFields = new Map([
   ["travel", ["type", "locationId"]],
   ["input", ["type", "sequence", "moveX", "moveY"]],
+  ["flight:pose", ["type", "sequence", "locationId", "position", "quaternion"]],
   ["ping", ["type", "nonce"]],
   ["deck:get", ["type"]],
   ["deck:command", ["type", "revision", "action", "cellId", "module"]]
@@ -59,6 +64,21 @@ function validateMessage(message) {
       !fields.every((field) => Object.hasOwn(message, field))) {
     throw new TypeError("Invalid lab message");
   }
+}
+
+function acceptFlightPose(pilot, { sequence, locationId, position, quaternion }) {
+  if (!pilot.flight || pilot.locationId === FLIGHT_IDLE || locationId !== pilot.locationId) return;
+  if (!Number.isSafeInteger(sequence) || sequence < 0 ||
+      !Array.isArray(position) || position.length !== 3 ||
+      !position.every((n) => Number.isFinite(n) && Math.abs(n) <= MAX_FLIGHT_COORDINATE) ||
+      !Array.isArray(quaternion) || quaternion.length !== 4 || !quaternion.every(Number.isFinite)) {
+    throw new TypeError("Invalid flight pose");
+  }
+  const length = Math.hypot(...quaternion);
+  if (length < 0.5 || length > 1.5) throw new TypeError("Invalid flight rotation");
+  if (sequence <= pilot.flightSequence) return;
+  pilot.flightSequence = sequence;
+  pilot.pose = { position, quaternion: quaternion.map((n) => n / length) };
 }
 
 function isLoopbackRequest(request) {
@@ -94,8 +114,9 @@ async function serveFile(request, response) {
   }
 }
 
-export function createNetworkLabServer({ requestListener = serveFile, enableDeck = false } = {}) {
+export function createNetworkLabServer({ requestListener = serveFile, enableDeck = false, allowedOrigins = [] } = {}) {
   const server = createServer(requestListener);
+  const flightOrigins = new Set(allowedOrigins);
   const websocket = new WebSocketServer({
     noServer: true,
     maxPayload: 2048,
@@ -106,6 +127,12 @@ export function createNetworkLabServer({ requestListener = serveFile, enableDeck
     maxClientsPerRoom: MAX_PILOTS,
     maxStateBytes: 8 * 1024,
     createInitialState: () => ({ positions: {} })
+  });
+  const flightRegistry = new SimRoomRegistry({
+    maxRooms: MAX_FLIGHT_ROOMS,
+    maxClientsPerRoom: MAX_PILOTS,
+    idleRetentionMs: 0,
+    createInitialState: () => ({})
   });
   const pilots = new Map();
 
@@ -130,6 +157,17 @@ export function createNetworkLabServer({ requestListener = serveFile, enableDeck
       })
     };
     for (const { clientId } of room.players) send(pilots.get(clientId).socket, frame);
+  }
+
+  function broadcastFlight(roomId) {
+    const room = flightRegistry.snapshot(roomId);
+    if (!room?.players.length) return;
+    const audience = room.players.map(({ clientId }) => pilots.get(clientId));
+    const frame = { type: "snapshot", locationId: room.locationId, pilots: [] };
+    for (const peer of audience) {
+      if (peer.pose) frame.pilots.push({ id: peer.id, ...peer.pose });
+    }
+    for (const peer of audience) send(peer.socket, frame);
   }
 
   function sendDeckState(pilot, { code, ack } = {}) {
@@ -207,27 +245,31 @@ export function createNetworkLabServer({ requestListener = serveFile, enableDeck
   }
 
   function travel(pilot, locationId) {
-    if (!destinationIds.has(locationId)) {
+    if (!(pilot.flight ? isFlightLocation(locationId) : destinationIds.has(locationId))) {
       send(pilot.socket, { type: "error", code: "UNKNOWN_LOCATION" });
       return;
     }
     const previousRoomId = pilot.roomId;
-    const destinationRoomId = registry.roomKey(SESSION_ID, locationId);
+    const rooms = pilot.flight ? flightRegistry : registry;
+    const broadcast = pilot.flight ? broadcastFlight : broadcastRoom;
+    const destinationRoomId = rooms.roomKey(pilot.flight ? FLIGHT_SESSION_ID : SESSION_ID, locationId);
     if (destinationRoomId === previousRoomId) {
-      broadcastRoom(previousRoomId);
+      broadcast(previousRoomId);
       return;
     }
-    const destination = registry.transfer({
+    const destination = rooms.transfer({
       fromRoomId: previousRoomId,
       locationId,
       clientIds: [pilot.id],
       seed: ROOM_SEED
     });
     pilot.roomId = destination.roomId;
+    pilot.locationId = destination.locationId;
+    pilot.pose = null;
     pilot.lastInputAt = -Infinity;
     pilot.visit += 1;
-    broadcastRoom(previousRoomId);
-    broadcastRoom(destination.roomId);
+    broadcast(previousRoomId);
+    broadcast(destination.roomId);
     if (pilot.deckSubscribed) {
       broadcastDeck(previousRoomId);
       broadcastDeck(destination.roomId);
@@ -249,7 +291,7 @@ export function createNetworkLabServer({ requestListener = serveFile, enableDeck
       if (isBinary) throw new TypeError("Binary data is not supported");
       message = JSON.parse(data.toString("utf8"));
       validateMessage(message);
-      if (!enableDeck && message.type.startsWith("deck:")) {
+      if ((!enableDeck || pilot.flight) && message.type.startsWith("deck:")) {
         send(pilot.socket, { type: "error", code: "DECK_DISABLED" });
         return;
       }
@@ -268,7 +310,11 @@ export function createNetworkLabServer({ requestListener = serveFile, enableDeck
         case "travel":
           travel(pilot, message.locationId);
           break;
+        case "flight:pose":
+          acceptFlightPose(pilot, message);
+          break;
         case "input": {
+          if (pilot.flight) throw new TypeError("Flight uses world-space poses");
           const { sequence, moveX, moveY } = message;
           if (![moveX, moveY].every(Number.isFinite)) throw new TypeError("Invalid input");
           const result = registry.submitInput({
@@ -303,7 +349,10 @@ export function createNetworkLabServer({ requestListener = serveFile, enableDeck
 
   server.on("upgrade", (request, socket, head) => {
     const origin = "http://" + HOST + ":" + request.socket.localPort;
-    if (!isLoopbackRequest(request) || request.url !== "/ws" || request.headers.origin !== origin) {
+    const flight = request.url === "/ws?mode=flight";
+    const source = request.headers.origin || "";
+    const originAllowed = source === origin || (flight && (flightOrigins.has(source) || /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(source)));
+    if (!isLoopbackRequest(request) || (!flight && request.url !== "/ws") || !originAllowed) {
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
       return;
     }
@@ -312,23 +361,30 @@ export function createNetworkLabServer({ requestListener = serveFile, enableDeck
       return;
     }
     websocket.handleUpgrade(request, socket, head, (client) => {
-      websocket.emit("connection", client);
+      websocket.emit("connection", client, flight);
     });
   });
 
-  websocket.on("connection", (socket) => {
+  websocket.on("connection", (socket, flight) => {
     const id = randomUUID();
     const usedSlots = new Set([...pilots.values()].map(({ slot }) => slot));
     const slot = Array.from({ length: MAX_PILOTS }, (_, index) => index)
       .find((index) => !usedSlots.has(index));
-    const room = registry.join({
-      sessionId: SESSION_ID, locationId: START_LOCATION, clientId: id, seed: ROOM_SEED
+    const rooms = flight ? flightRegistry : registry;
+    const broadcast = flight ? broadcastFlight : broadcastRoom;
+    const room = rooms.join({
+      sessionId: flight ? FLIGHT_SESSION_ID : SESSION_ID,
+      locationId: flight ? FLIGHT_IDLE : START_LOCATION, clientId: id, seed: ROOM_SEED
     });
     const pilot = {
       id,
       socket,
       slot,
       roomId: room.roomId,
+      locationId: room.locationId,
+      flight,
+      flightSequence: -1,
+      pose: null,
       spawn: startingPosition(slot),
       visit: 0,
       lastInputAt: -Infinity,
@@ -342,13 +398,13 @@ export function createNetworkLabServer({ requestListener = serveFile, enableDeck
     socket.on("error", () => socket.terminate());
     socket.on("message", (data, isBinary) => processMessage(pilot, data, isBinary));
     socket.on("close", () => {
-      registry.leave({ roomId: pilot.roomId, clientId: id });
+      rooms.leave({ roomId: pilot.roomId, clientId: id });
       pilots.delete(id);
-      broadcastRoom(pilot.roomId);
+      broadcast(pilot.roomId);
       if (pilot.deckSubscribed) broadcastDeck(pilot.roomId);
     });
     send(socket, { type: "welcome", pilotId: id, locations: LOCATIONS });
-    broadcastRoom(room.roomId);
+    broadcast(room.roomId);
   });
 
   let timer;
@@ -356,11 +412,16 @@ export function createNetworkLabServer({ requestListener = serveFile, enableDeck
   server.once("listening", () => {
     timer = setInterval(() => {
       const now = performance.now();
-      const activeRooms = new Set([...pilots.values()].map(({ roomId }) => roomId));
+      const activeRooms = new Set([...pilots.values()].filter((pilot) => !pilot.flight).map(({ roomId }) => roomId));
       for (const roomId of activeRooms) {
         registry.stepRoom(roomId, TICK_MS / 1000, (state, inputs, dt) =>
           moveRoom(state, inputs, dt, now));
         if (emitSnapshots) broadcastRoom(roomId);
+      }
+      if (emitSnapshots) {
+        const flightRooms = new Set([...pilots.values()].filter((pilot) => pilot.flight).map(({ roomId }) => roomId));
+        for (const roomId of flightRooms) broadcastFlight(roomId);
+        flightRegistry.sweep();
       }
       emitSnapshots = !emitSnapshots;
       registry.sweep();
@@ -382,7 +443,8 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new RangeError("PORT must be an integer from 0 through 65535");
   }
-  const server = createNetworkLabServer();
+  const allowedOrigins = (process.env.BCM_NET_ORIGINS || "").split(",").map((value) => value.trim()).filter(Boolean);
+  const server = createNetworkLabServer({ allowedOrigins });
   server.listen(port, HOST, () => {
     console.log("Mini-Sim Network Lab: http://" + HOST + ":" + server.address().port + "/");
   });

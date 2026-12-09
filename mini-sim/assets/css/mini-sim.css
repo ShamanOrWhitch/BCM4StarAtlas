@@ -63,6 +63,10 @@
     font-variant-numeric:tabular-nums;
     letter-spacing:.35px;
 }
+.bcm-mini-sim-net-status{
+    display:block;
+    color:#8cecff;
+}
 .bcm-mini-sim-interaction{
     margin-top:8px;
     min-height:15px;
