@@ -111,7 +111,8 @@ for (const path of MODELS) {
 test("the clip is light and in the layout bboy/mocap.ts reads", () => {
   assert.equal(clip.fps, 30);
   assert.ok(clip.frames.length >= 290, `the clip holds ${clip.frames.length} frames, not the 10 s take`);
-  for (const f of clip.frames) assert.equal(f.length, 25);
+  assert.equal(clip.version, 3);
+  for (const f of clip.frames) assert.equal(f.length, 37);
   assert.ok(readFileSync(new URL("mini-sim/assets/breakdance/moves/99.clip.json", ROOT)).length < 100000, "the clip is heavy");
 });
 
@@ -207,4 +208,17 @@ test("IDEA-080: extended clip reproduces actual BVH arm directions, keeps old fi
   const reproduced = cleanClip(derived).clip;
   assert.deepEqual(reproduced.frames,clip.frames);
   assert.ok(clip.frames.filter(f=>angle(f.slice(28,31),f.slice(34,37))>45).length>=150);
+});
+
+test("IDEA-080: legacy 25-field clips still pose legacy Crew identically", () => {
+  const original = buildBody(MODELS[0]), extended = buildBody(MODELS[0]);
+  const a = bindCrewRig(original, MODELS[0]), b = bindCrewRig(extended, MODELS[0]);
+  const v1 = {...clip,version:1,frames:clip.frames.map(f=>f.slice(0,25))};
+  const d1 = mocap.bindCrewDance(original,a.joints,v1), d3 = mocap.bindCrewDance(extended,b.joints,clip);
+  for(const t of [.4,1.97,5.7,9.6]){
+    d1.setTime(t);d3.setTime(t);
+    assert.ok(original.position.distanceTo(extended.position)<1e-8);
+    assert.ok(original.quaternion.angleTo(extended.quaternion)<1e-6);
+    a.joints.forEach((j,i)=>assert.ok(j.pivot.quaternion.angleTo(b.joints[i].pivot.quaternion)<1e-6));
+  }
 });
