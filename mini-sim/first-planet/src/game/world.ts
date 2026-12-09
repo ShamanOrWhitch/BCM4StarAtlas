@@ -81,6 +81,8 @@ type GateStatus = { loaded: number; failed: number; settled: number; poses: Gate
 export type World = {
   gateStatus: () => GateStatus;
   auditGates: () => HazardAudit;
+  landmarkStatus: () => {loaded:boolean;failed:boolean;settled:boolean;visible:boolean;fallback:boolean;anchor:number[]};
+  auditLandmark: () => HazardAudit;
   hazardStatus: () => HazardStatus;
   auditHazards: () => HazardAudit[];
   fleetStatus: () => FleetStatus;
@@ -383,6 +385,104 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   }
   scene.add(tower);
 
+  // T27 — replace the visible legacy lap landmark, not a second object
+  // stacked on top of it. The mapped planet courses keep their own scenery.
+  const landmarkFallback=[...tower.children];
+  let landmarkModel:THREE.Mesh|null=null;
+  let landmarkStarted=false,landmarkFailed=false;
+  let landmarkTints:Uint8Array|null=null;
+  const landmarkPalette=new Map<string,number>([["stone",1],["stone_dark",2],["roof",3],["glass",4],["beacon",5]]);
+  const landmarkLoader=new GLTFLoader();
+  function applyLandmark(fallback=false){
+    for(const part of landmarkFallback)part.visible=fallback||!landmarkModel;
+    if(landmarkModel)landmarkModel.visible=!fallback;
+  }
+  function tintLandmark(look:RaceScenery){
+    if(!landmarkModel||!landmarkTints)return;
+    const colors=landmarkModel.geometry.getAttribute("color");
+    const palette=[new THREE.Color(0xffffff),new THREE.Color(look.tower[0]),new THREE.Color(look.tower[0]).multiplyScalar(.72),
+      new THREE.Color(look.tower[1]),new THREE.Color(0xe4a322),new THREE.Color(0xffe9b0)];
+    for(let i=0;i<landmarkTints.length;i++){
+      const kind=landmarkTints[i];if(!kind)continue;
+      const c=palette[kind];colors.setXYZ(i,c.r,c.g,c.b);
+    }
+    colors.needsUpdate=true;
+  }
+  function ensureLandmark(){
+    if(landmarkStarted||!tower.visible||disposed)return;
+    landmarkStarted=true;
+    void landmarkLoader.loadAsync(libraryUrl("race_landmark/island_keep.glb")).then(gltf=>{
+      if(disposed){disposeRaw(gltf.scene);return;}
+      const sourceColors=new Map<string,THREE.Color>();
+      gltf.scene.traverse(obj=>{
+        const part=obj as THREE.Mesh;
+        if(!part.isMesh)return;
+        for(const m of Array.isArray(part.material)?part.material:[part.material]){
+          const standard=m as THREE.MeshStandardMaterial;
+          if(landmarkPalette.has(m.name)&&standard.color)sourceColors.set(m.name,standard.color.clone());
+        }
+      });
+      const model:THREE.Mesh=bakeOwned(gltf.scene,23.3,"y");
+      // Vertex colours keep all stone/roof detail in a single lit draw.
+      // Group the original emissive windows and beacon into one more draw.
+      const g=model.geometry,color=g.getAttribute("color");
+      const kinds=new Uint8Array(color.count);
+      const lit:number[]=[],glow:number[]=[];
+      for(let i=0;i<color.count;i++){
+        for(const [name,c] of sourceColors){
+          if(Math.abs(color.getX(i)-c.r)<1e-5&&Math.abs(color.getY(i)-c.g)<1e-5&&Math.abs(color.getZ(i)-c.b)<1e-5){
+            kinds[i]=landmarkPalette.get(name)!;break;
+          }
+        }
+      }
+      for(let i=0;i<color.count;i+=3)(kinds[i]>=4?glow:lit).push(i,i+1,i+2);
+      if(glow.length){
+        const luminous=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
+        const base=model.material as THREE.Material;
+        model.material=[base,luminous];
+        g.setIndex([...lit,...glow]);g.clearGroups();
+        if(lit.length)g.addGroup(0,lit.length,0);
+        g.addGroup(lit.length,glow.length,1);
+      }
+      model.position.y=4;
+      model.name="T27-island-keep";
+      permanent.collect(model);
+      tower.add(model);
+      landmarkModel=model;landmarkTints=kinds;
+      tintLandmark(scenery);applyLandmark();
+    }).catch(()=>{if(!disposed){landmarkFailed=true;applyLandmark(true);}});
+  }
+  function landmarkStatus(){
+    return {loaded:!!landmarkModel,failed:landmarkFailed,settled:!!landmarkModel||landmarkFailed,
+      visible:tower.visible,fallback:landmarkFallback.every(p=>p.visible),anchor:tower.position.toArray()};
+  }
+  function auditLandmark():HazardAudit{
+    if(disposed||!landmarkModel||!tower.visible)throw Error("T27 landmark not visible");
+    const savedPos=camera.position.clone(),savedQuat=camera.quaternion.clone();
+    const savedSky=raceSky.position.clone(),savedGold=goldSun.position.clone(),savedRose=roseSun.position.clone();
+    const capture=()=>{
+      renderer.render(scene,camera);
+      return {image:canvas.toDataURL("image/png"),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+    };
+    try{
+      camera.position.set(31,19,40);camera.lookAt(0,15,0);
+      raceSky.position.copy(camera.position);
+      goldSun.position.copy(skySunAt(camera.position,"gold"));roseSun.position.copy(skySunAt(camera.position,"rose"));
+      applyLandmark(true);const before=capture();
+      applyLandmark();const after=capture();
+      camera.updateMatrixWorld(true);
+      const frustum=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      const visible=landmarkModel.visible&&frustum.intersectsObject(landmarkModel)?1:0;
+      return {kind:"landmark",visible,before:before.image,after:after.image,beforeCalls:before.calls,afterCalls:after.calls,
+        beforeTriangles:before.triangles,afterTriangles:after.triangles};
+    }finally{
+      applyLandmark();camera.position.copy(savedPos);camera.quaternion.copy(savedQuat);
+      raceSky.position.copy(savedSky);goldSun.position.copy(savedGold);roseSun.position.copy(savedRose);
+      renderer.render(scene,camera);
+    }
+  }
+
+
   // Race scenery per planet (race-scenery.ts, sheets in art/race-kits): sky, light,
   // the plane round the island, the island and tower, the road, the props.
   let scenery: RaceScenery = raceSceneryFor(undefined);
@@ -406,6 +506,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     material(grass.material as THREE.Material).color.set(next.grass);
     stone.color.set(next.tower[0]);
     roofMat.color.set(next.tower[1]);
+    tintLandmark(next);
     const lava = next.id === "lava";
     goldSun.visible = !lava;
     roseSun.material.color.set(lava ? 0xff5a2a : 0xffffff);
@@ -1442,6 +1543,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     auditHazards,
     gateStatus,
     auditGates,
+    landmarkStatus,
+    auditLandmark,
     auditPrograms() {
       if(disposed)throw Error("race world disposed");
       const source=karts.find(k=>k.running);
@@ -1489,6 +1592,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       ensureScenery(race);
       ensureTrack(race.track);
       showMap(race.map);
+      ensureLandmark();
       ensureGates(race);
       // BUG-068: only construct visible karts after the fleet has settled.
       // The real loading gate is exercised by scripts/first-planet-race-load-probe.mjs.

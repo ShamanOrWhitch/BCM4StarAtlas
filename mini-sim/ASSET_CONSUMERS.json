@@ -467,11 +467,19 @@
     },
     {
       "id": "T27",
-      "status": "stock",
-      "reason": "Island keep awaits replacement of landmark visual.",
+      "status": "consumer",
+      "reason": "T27 old-lap Shoal race landmark replaces primitive tower at existing anchor; actual loader and fallback, verified by dedicated browser probe when GREEN.",
       "files": [
         "mini-sim/first-planet/mesh/library/race_landmark/island_keep.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "function ensureLandmark()",
+          "landmarkLoader.loadAsync(libraryUrl(\"race_landmark/island_keep.glb\"))",
+          "tower.add(model)"
+        ]
+      }
     },
     {
       "id": "SUPAFLEX-V2",
