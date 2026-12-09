@@ -206,7 +206,7 @@ function FirstPlanetApp({
       hackMusicRef.current?.pause();
       window.dispatchEvent(new CustomEvent("bcm:planet:space-return", { detail: { planet: "orbis" } }));
     };
-    return <SphereWorld live={live} onReady={onReady} onLoadError={onLoadError} onStartAudio={startPlanetMusic} onHackAudio={hackMusic} onTakeoff={takeOff} />;
+    return <SphereWorld live={live} mode={context.mode ?? "single"} onReady={onReady} onLoadError={onLoadError} onStartAudio={startPlanetMusic} onHackAudio={hackMusic} onTakeoff={takeOff} />;
   }
 
   return mode === "race"

@@ -20,6 +20,7 @@ on:
       - "scripts/rock-field-return-probe.mjs"
       - "scripts/rock-laser-probe.mjs"
       - "scripts/gamepad-fire-probe.mjs"
+      - "scripts/supaflex-wave-timer-probe.mjs"
       - "scripts/active-input-hints-probe.mjs"
       - "scripts/operator-dialog-probe.mjs"
       - "scripts/embedded-pointer-probe.mjs"
@@ -57,6 +58,7 @@ on:
       - "mini-sim/**"
       - "scripts/minisim-local-qa.mjs"
       - "scripts/minisim-standalone-qa.mjs"
+      - "scripts/supaflex-wave-timer-probe.mjs"
       - "scripts/active-input-hints-probe.mjs"
       - "scripts/operator-dialog-probe.mjs"
       - "scripts/embedded-pointer-probe.mjs"
@@ -384,6 +386,12 @@ jobs:
           npm install
           npx playwright install --with-deps chromium
         working-directory: tools/minisim-qa
+      - name: Run SupaFlex single-player wave timer (IDEA-054a)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/supaflex-wave-timer-probe.mjs
       - name: Run race fleet loading gate (BUG-068)
         timeout-minutes: 8
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
@@ -546,3 +554,29 @@ jobs:
             .qa-artifacts/operator-dialog/
             .qa-artifacts/embedded-pointer/
           if-no-files-found: warn
+
+  supaflex-wave-critic:
+    name: SupaFlex wave critic (three seeds)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            mini-sim
+            scripts
+            tools/supaflex
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+        working-directory: mini-sim/first-planet
+      - run: node --test scripts/supaflex-critic.test.mjs
+      - run: node tools/supaflex/critic.mjs --seeds 3 --profiles novice,medium
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: supaflex-wave-critic
+          path: .qa-artifacts/supaflex-critic/

@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+// IDEA-054a: actual Orbis source bundle, real terminal button, simulation dt, touch and gamepad result.
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"))("playwright");
+const url = process.argv[process.argv.indexOf("--url") + 1];
+assert.equal(new URL(url).hostname, "127.0.0.1");
+const out = resolve(root, ".qa-artifacts/supaflex-wave");
+await mkdir(out, { recursive: true });
+const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const report = { checks: [], errors: [] };
+const inside = async loc => {
+  const b = await loc.boundingBox();
+  assert.ok(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= 375.5 && b.y + b.height <= 812.5, JSON.stringify(b));
+  return b;
+};
+async function run(method) {
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: false });
+  page.on("pageerror", e => report.errors.push(e.message));
+  await page.addInitScript(() => {
+    const buttons = Array.from({length:17}, () => ({pressed:false,value:0}));
+    window.__qaPress = (n,on) => { buttons[n].pressed=on; buttons[n].value=on?1:0; };
+    navigator.getGamepads = () => [{id:"qa pad",index:0,connected:true,mapping:"standard",axes:[0,0,0,0],buttons,timestamp:performance.now()}];
+    window.__qaWaves = [];
+    window.addEventListener("bcm:supaflex:wave-result", e => window.__qaWaves.push(e.detail));
+  });
+  await page.goto(url,{waitUntil:"domcontentloaded",timeout:60000});
+  await page.waitForFunction(()=>!!window.BCMFirstPlanetConfig);
+  await page.evaluate(async(mode)=>{
+    const cfg=window.BCMFirstPlanetConfig;
+    const link=document.createElement("link");link.rel="stylesheet";link.href=cfg.styleUrl;document.head.appendChild(link);
+    await new Promise((ok,bad)=>{const s=document.createElement("script");s.type="module";s.src=cfg.bundleUrl;s.onload=ok;s.onerror=bad;document.head.appendChild(s);});
+    const host=document.createElement("div");host.id="fp-wave-host";host.style.cssText="position:fixed;inset:0;z-index:99999;background:#000";document.body.appendChild(host);
+    await window.BCMFirstPlanet.mount(host,{planet:"orbis",planetSeed:7,raceSeed:5,mode});
+  }, method==="multi"?"multi":"single");
+  await page.locator("[data-orbis-ship=lancer]").tap({timeout:30000});
+  await page.waitForFunction(()=>window.__BCM_ORBIS_QA__?.game.state.ship);
+  await page.evaluate(()=>{
+    const game=window.__BCM_ORBIS_QA__.game,t=game.state.towers[0],s=game.state.ship;
+    s.hold=3;s.position=game.state.ground(t.n,3);s.velocity={x:0,y:0,z:0};
+  });
+  const start=page.locator("[data-supaflex-start]");
+  await start.waitFor();await inside(start);await start.tap();
+  await page.waitForFunction(()=>!!window.__BCM_ORBIS_QA__?.game.state.hack);
+  if(method==="multi") {
+    const state=await page.evaluate(()=>{const g=window.__BCM_ORBIS_QA__.game;for(let i=0;i<5990;i++)g.step(.1,{});return {enabled:g.state.hack.waveEnabled,timer:g.state.hack.waveTimer,result:g.state.hack.waveResult,events:window.__qaWaves.length};});
+    assert.deepEqual(state,{enabled:false,timer:0,result:null,events:0});
+    assert.equal(await page.locator("[data-supaflex-wave-hud]").count(),0);
+    report.checks.push({method,...state});await page.close();return;
+  }
+  const timer=page.locator("[data-supaflex-wave-timer]"), rooms=page.locator("[data-supaflex-wave-rooms]");
+  await timer.waitFor();await inside(timer);await inside(rooms);
+  assert.match(await timer.innerText(),/^9:5[89]$/);
+  assert.match(await rooms.innerText(),/0\/3/);
+  if(method==="tap") {
+    await page.evaluate(()=>window.BCMFirstPlanet.setLive(document.getElementById("fp-wave-host"),false));
+    await page.waitForTimeout(200);
+    const before=await page.evaluate(()=>window.__BCM_ORBIS_QA__.game.state.hack.waveTimer);
+    await page.waitForTimeout(500);
+    assert.equal(await page.evaluate(()=>window.__BCM_ORBIS_QA__.game.state.hack.waveTimer),before,"menu must freeze clock");
+    await page.evaluate(()=>window.BCMFirstPlanet.setLive(document.getElementById("fp-wave-host"),true));
+  }
+  await page.evaluate(()=>{const g=window.__BCM_ORBIS_QA__.game;for(let i=0;i<5990;i++)g.step(.1,{});});
+  const result=page.locator("[data-supaflex-wave-result]"),next=page.locator("[data-supaflex-wave-continue]"),leave=page.locator("[data-supaflex-leave]");
+  await result.waitFor();await inside(result);assert.ok((await inside(next)).height>=40);await inside(leave);
+  await page.waitForFunction(()=>document.activeElement?.matches("[data-supaflex-wave-continue]"));
+  assert.match(await result.innerText(),/Волна пришла/);
+  await page.screenshot({path:resolve(out,method+".png")});
+  if(method==="tap") await next.tap();
+  else {const button=method==="A"?0:9;await page.evaluate(n=>window.__qaPress(n,true),button);await page.waitForTimeout(180);await page.evaluate(n=>window.__qaPress(n,false),button);}
+  await result.waitFor({state:"detached"});
+  const state=await page.evaluate(()=>({pending:window.__BCM_ORBIS_QA__.game.state.hack?.wavePending,result:window.__BCM_ORBIS_QA__.game.state.hack?.waveResult,events:window.__qaWaves}));
+  assert.equal(state.pending,false);assert.equal(state.result,"arrived");assert.equal(state.events.length,1);
+  await leave.tap();await page.locator("[data-orbis-takeoff]").waitFor();
+  report.checks.push({method,...state});await page.close();
+}
+try {for(const method of ["tap","A","Start","multi"]) await run(method);assert.deepEqual(report.errors,[]);}
+catch(e){report.failure=String(e.stack||e);process.exitCode=1;}
+finally {await browser.close();await writeFile(resolve(out,"report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));}

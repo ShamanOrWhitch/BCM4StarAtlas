@@ -6,6 +6,7 @@ import { createOrbisScene } from "@/game/sphere/sphere-scene";
 import { createSupaflexView } from "@/game/supaflex/view";
 import { TOWER_LEVELS } from "@/game/supaflex/levels";
 import type { Dir } from "@/game/supaflex/core";
+import { formatWaveTime, type WaveState } from "@/game/supaflex/wave";
 import { createProgressHint, createStepper, padDir, step as stepHack } from "@/game/supaflex/input";
 
 /**
@@ -32,7 +33,7 @@ type Hud = {
   village: { name: string; ask: string } | null;
   ship: string;
   /** SupaFlex: the hack in progress, or whether a tower is near enough to hack. */
-  hack: { stage: number; title: string; cores: number; need: number; state: string; side: number; room: number; rooms: number; got: number; roomNeed: number; cause: string | null; disks: number; power: number; stuck: boolean } | null;
+  hack: ({ waveEnabled: boolean } & Pick<WaveState, "waveTimer" | "waveTarget" | "waveRooms" | "waveResult" | "wavePending" | "wavePaused"> & { stage: number; title: string; cores: number; need: number; state: string; side: number; room: number; rooms: number; got: number; roomNeed: number; cause: string | null; disks: number; power: number; stuck: boolean }) | null;
   hackable: boolean;
   /** Spells: the chosen one, charges of each, the shield's time left. */
   spell: SpellId;
@@ -42,6 +43,7 @@ type Hud = {
 
 export function SphereWorld({
   live = true,
+  mode = "single",
   onReady,
   onLoadError,
   onStartAudio,
@@ -49,6 +51,7 @@ export function SphereWorld({
   onTakeoff,
 }: {
   live?: boolean;
+  mode?: "single" | "multi";
   /** Owner 09.12.2026: "нужна кнопка взлёта с Orbis в космос иначе мы там застряваем". Leaves the planet for space. */
   onTakeoff?: () => void;
   onReady?: () => void;
@@ -59,10 +62,14 @@ export function SphereWorld({
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<ReturnType<typeof createOrbis> | null>(null);
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const waveContinueRef = useRef<HTMLButtonElement | null>(null);
   const hackAudioRef = useRef(onHackAudio);
   hackAudioRef.current = onHackAudio;
   const [hud, setHud] = useState<Hud | null>(null);
   const [error, setError] = useState("");
+  useEffect(() => { if (hud?.hack?.wavePending) waveContinueRef.current?.focus(); }, [hud?.hack?.wavePending]);
 
   useEffect(() => {
     if (live) onStartAudio?.();
@@ -72,7 +79,7 @@ export function SphereWorld({
     const canvas = canvasRef.current;
     if (!canvas) return;
     let view: ReturnType<typeof createOrbisScene>;
-    const game = createOrbis(Date.now() >>> 0);
+    const game = createOrbis(Date.now() >>> 0, mode);
     gameRef.current = game;
     try {
       view = createOrbisScene(canvas, game);
@@ -97,6 +104,8 @@ export function SphereWorld({
     let lastHud = 0;
     let readySent = false;
     let hacking = false;
+    let announcedWave: typeof game.state.hack = null;
+    let wavePadWas = false;
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
       const dt = Math.min(0.05, (now - last) / 1000);
@@ -105,13 +114,30 @@ export function SphereWorld({
       const has = (...codes: string[]) => codes.some((c) => k.has(c));
       const pressed = (...codes: string[]) => codes.some((c) => k.has(c) && !wasDown.has(c));
       const hack = game.state.hack;
+      const wavePad = typeof navigator !== "undefined" && navigator.getGamepads ? Array.from(navigator.getGamepads()).find(Boolean) : null;
+      const wavePadDown = [0, 9].some(i => !!wavePad?.buttons[i]?.pressed);
+      const wavePadEdge = wavePadDown && !wavePadWas;
+      wavePadWas = wavePadDown;
       // The hack's own music while it lasts.
       if (!!hack !== hacking) { hacking = !!hack; hackAudioRef.current?.(hacking); }
       if (hack) {
+        const active = liveRef.current && !document.hidden;
+        const wasPending = hack.wavePending;
+        if (active) game.step(dt, {});
+        if (hack.waveResult && announcedWave !== hack) {
+          announcedWave = hack;
+          window.dispatchEvent(new CustomEvent("bcm:supaflex:wave-result", { detail: { result: hack.waveResult, rooms: hack.waveRooms, target: hack.waveTarget, tower: hack.tower } }));
+        }
+        if (active && hack.wavePending) {
+          if (wasPending && (wavePadEdge || pressed("Escape", "KeyB", "Enter", "Space"))) game.dismissHackWave();
+        } else if (active && hack.wavePaused) {
+          if (pressed("KeyP", "Escape", "Enter", "KeyB")) game.setHackPaused(false);
+        } else if (active) {
         // The hack: one move per step while a direction is held (at once when it changes); gravity goes on meanwhile.
         // Pad (crew-core island scheme): Start = Escape leaves, Back = KeyC the level again, Y = KeyF the room again.
         // LB (KeyQ) strafes in flight and no longer throws the pilot out of the hack.
         if (pressed("Escape")) game.leaveHack();
+        else if (hack.waveEnabled && pressed("KeyP")) game.setHackPaused(true);
         else if (pressed("Backspace", "KeyC")) game.hackResetBoard();
         else if (pressed("KeyR", "KeyF")) game.hackRestart();
         // Space, or A on the pad: leave a diskette where the ball stands.
@@ -120,6 +146,7 @@ export function SphereWorld({
           const pad = typeof navigator !== "undefined" && navigator.getGamepads ? Array.from(navigator.getGamepads()).find(Boolean) : null;
           const dir: Dir = padDir(pad) ?? (has("ArrowUp", "KeyW") ? "U" : has("ArrowDown", "KeyS") ? "D" : has("ArrowLeft", "KeyA") ? "L" : has("ArrowRight", "KeyD") ? "R" : "W");
           if (stepHack(stepper, dir, now)) game.hackMove(dir);
+        }
         }
         wasDown = new Set(k);
         if (game.state.hack) board.render(game.state.hack.board, now);
@@ -176,7 +203,7 @@ export function SphereWorld({
           note: s.noteFor > 0 ? s.note : "",
           village: game.villageNear(),
           ship: make ? make.name : "",
-          hack: s.hack ? { stage: s.hack.stage, title: s.hack.title, cores: s.hack.board.cores, need: s.hack.board.need, state: s.hack.board.state, side: s.hack.board.player.side, room: (s.hack.board.rooms?.at ?? 0) + 1, rooms: s.hack.board.rooms?.count ?? 1, got: s.hack.board.rooms ? s.hack.board.rooms.got[s.hack.board.rooms.at] : s.hack.board.cores, roomNeed: s.hack.board.rooms ? s.hack.board.rooms.need[s.hack.board.rooms.at] : s.hack.board.need, cause: s.hack.board.cause, disks: s.hack.board.disks, power: s.hack.board.power, stuck } : null,
+          hack: s.hack ? { stage: s.hack.stage, title: s.hack.title, cores: s.hack.board.cores, need: s.hack.board.need, state: s.hack.board.state, side: s.hack.board.player.side, room: (s.hack.board.rooms?.at ?? 0) + 1, rooms: s.hack.board.rooms?.count ?? 1, got: s.hack.board.rooms ? s.hack.board.rooms.got[s.hack.board.rooms.at] : s.hack.board.cores, roomNeed: s.hack.board.rooms ? s.hack.board.rooms.need[s.hack.board.rooms.at] : s.hack.board.need, cause: s.hack.board.cause, disks: s.hack.board.disks, power: s.hack.board.power, stuck, waveEnabled: s.hack.waveEnabled, waveTimer: s.hack.waveTimer, waveTarget: s.hack.waveTarget, waveRooms: s.hack.waveRooms, waveResult: s.hack.waveResult, wavePending: s.hack.wavePending, wavePaused: s.hack.wavePaused } : null,
           hackable: !s.hack && game.hackable() != null,
           spell: s.spell,
           spells: { ...s.spells },
@@ -221,8 +248,16 @@ export function SphereWorld({
         </div>
       ) : null}
       {hud && hud.hack ? (
-        <div className={`${panel} absolute left-4 top-4 text-sm`} data-supaflex-hud>
+        <div className={`${panel} absolute left-2 right-2 top-2 max-h-[calc(100%-1rem)] max-w-xl overflow-y-auto text-sm sm:left-4 sm:right-auto sm:top-4`} data-supaflex-hud>
           <div className="text-xs uppercase tracking-widest text-sky-300">SupaFlex · взлом терминала башни</div>
+          {hud.hack.waveEnabled && <div data-supaflex-wave-hud className="mt-1 flex flex-wrap items-center gap-3 font-semibold tabular-nums">
+            <span>Волна: <span data-supaflex-wave-timer>{formatWaveTime(hud.hack.waveTimer)}</span></span>
+            <span data-supaflex-wave-rooms>Комнаты {hud.hack.waveRooms}/{hud.hack.waveTarget}</span>
+          </div>}
+          {hud.hack.wavePending && <div data-supaflex-wave-result role="status" className="mt-2 rounded-lg border border-sky-300 bg-slate-800 p-2">
+            <div className="font-bold">{hud.hack.waveResult === "success" ? "Волна отбита!" : "Волна пришла!"}</div>
+            <button ref={waveContinueRef} type="button" data-supaflex-wave-continue className="mt-1 min-h-11 w-full rounded-lg bg-sky-700 px-3 py-2 font-semibold focus:outline focus:outline-2 focus:outline-amber-300" onClick={() => gameRef.current?.dismissHackWave()}>Дальше (A · Start)</button>
+          </div>}
           <div className="mt-1 font-semibold">{TOWER_LEVELS > 1 ? `Плата ${hud.hack.stage + 1}/${TOWER_LEVELS} · ` : ""}{hud.hack.title} · сторона {hud.hack.side ? "синяя" : "зелёная"}</div>
           {hud.hack.rooms > 1 ? (
             <div data-supaflex-room>Комната {hud.hack.room}/{hud.hack.rooms} · чипы {hud.hack.got}/{hud.hack.roomNeed}{hud.hack.got >= hud.hack.roomNeed ? (hud.hack.room < hud.hack.rooms ? " — шлюз открыт" : " — выход открыт") : ""}</div>
@@ -232,15 +267,16 @@ export function SphereWorld({
           <div data-supaflex-buffs className="text-xs">Дискеты: {hud.hack.disks}{hud.hack.power > 0 ? ` · пилюля ещё ${hud.hack.power} ходов — ешь мобов` : ""}</div>
           {hud.hack.state === "crushed" ? <div className="mt-1 text-amber-300">{hud.hack.cause === "mob" ? "Колобка поймал моб" : hud.hack.cause === "blast" ? "Колобка накрыло взрывом дискеты" : "Колобка придавило камнем"} — R / Y, комната заново.</div> : null}
           <div className="mt-2 flex flex-wrap gap-2">
-            <button type="button" data-supaflex-restart-room className="rounded-lg bg-sky-700/80 px-3 py-2 text-xs font-semibold hover:bg-sky-600" onClick={() => gameRef.current?.hackRestart()}>Комната заново (R · Y)</button>
-            <button type="button" data-supaflex-reset-board className="rounded-lg bg-amber-700/80 px-3 py-2 text-xs font-semibold hover:bg-amber-600" onClick={() => gameRef.current?.hackResetBoard()}>Уровень с начала (Backspace · Back)</button>
+            {hud.hack.waveEnabled && !hud.hack.wavePending && <button type="button" data-supaflex-wave-pause className="min-h-11 rounded-lg bg-slate-700 px-3 py-2 text-xs font-semibold" onClick={() => gameRef.current?.setHackPaused(!gameRef.current?.state.hack?.wavePaused)}>{hud.hack.wavePaused ? "Продолжить (P)" : "Пауза (P)"}</button>}
+            <button type="button" disabled={hud.hack.wavePending || hud.hack.wavePaused} data-supaflex-restart-room className="rounded-lg bg-sky-700/80 px-3 py-2 text-xs font-semibold hover:bg-sky-600" onClick={() => gameRef.current?.hackRestart()}>Комната заново (R · Y)</button>
+            <button type="button" disabled={hud.hack.wavePending || hud.hack.wavePaused} data-supaflex-reset-board className="rounded-lg bg-amber-700/80 px-3 py-2 text-xs font-semibold hover:bg-amber-600" onClick={() => gameRef.current?.hackResetBoard()}>Уровень с начала (Backspace · Back)</button>
             {/* Owner 09.12.2026: "отмена взлома в supaflex" — the hack could only be left with Esc / Start. */}
-            <button type="button" data-supaflex-leave className="rounded-lg bg-slate-600/80 px-3 py-2 text-xs font-semibold hover:bg-slate-500" onClick={() => gameRef.current?.leaveHack()}>Отменить взлом (Esc · Start)</button>
+            <button type="button" data-supaflex-leave className="min-h-11 rounded-lg bg-slate-600/80 px-3 py-2 text-xs font-semibold hover:bg-slate-500" onClick={() => gameRef.current?.leaveHack()}>Отменить взлом (Esc · Start)</button>
           </div>
-          <div className="mt-2 text-xs text-slate-300">
+          <details className="mt-2 text-xs text-slate-300"><summary className="cursor-pointer">Управление и правила</summary>
             Стрелки / WASD — ход: колобок ест плату и толкает камни вбок. Падающий камень давит. Дырка — на другую сторону.
-            Камни на все красные платформы — дверцы открыты. Чипы комнаты собраны — шлюз в следующую. Плата держит камни: съешь её — камень упадёт. Мобы: жук идёт вдоль стены, дрон ходит по ряду, слизень ползёт к колобку, кусач бродит и видит только впереди — замри, и он пройдёт мимо, шар-бот катится до стены и сверяет путь, червь выныривает там, где кочка. Касание ловит, камень давит моба. Пилюля — колобок на время ест мобов. Дискета: подбери, Пробел / A — оставить; через три хода взрыв 3×3 ломает плату, камни, треснувшие чипы и мобов — отойди на две клетки. R / Y — комната заново · Backspace / Back — уровень с начала · Esc / Start — выйти.
-          </div>
+            Камни на все красные платформы — дверцы открыты. Чипы комнаты собраны — шлюз в следующую. Плата держит камни: съешь её — камень упадёт. Мобы: жук идёт вдоль стены, дрон ходит по ряду, слизень ползёт к колобку, кусач бродит и видит только впереди — замри, и он пройдёт мимо, шар-бот катится до стены и сверяет путь, червь выныривает там, где кочка. Касание ловит, камень давит моба. Пилюля — колобок на время ест мобов. Дискета: подбери, Пробел / A — оставить; через три хода взрыв 3×3 ломает плату, камни, треснувшие чипы и мобов — отойди на две клетки. R / Y — комната заново · Backspace / Back — уровень с начала · Esc / Start — выйти (при результате — Дальше).
+          </details>
         </div>
       ) : null}
       {hud && hud.phase === "fly" && !hud.hack ? (
@@ -286,7 +322,7 @@ export function SphereWorld({
           {hud.note ? <div className={`${panel} absolute bottom-20 left-1/2 -translate-x-1/2 text-sm`}>{hud.note}</div> : null}
           {hud.hackable ? (
             <div className={`${panel} absolute bottom-36 left-1/2 -translate-x-1/2 text-sm`} data-supaflex-prompt>
-              H или B на геймпаде — взломать терминал башни (SupaFlex, 25 комнат)
+              <button type="button" data-supaflex-start className="min-h-11 rounded-lg bg-sky-700 px-3 py-2 font-semibold focus:outline focus:outline-2 focus:outline-amber-300" onClick={() => gameRef.current?.startHack()}>Взломать терминал (H · B)</button>
             </div>
           ) : null}
           {hud.village ? (

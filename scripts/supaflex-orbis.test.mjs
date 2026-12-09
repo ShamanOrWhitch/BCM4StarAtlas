@@ -12,6 +12,7 @@ const { createOrbis } = await import("../mini-sim/first-planet/src/game/sphere/o
 const { levelFor, TOWER_LEVELS } = await import("../mini-sim/first-planet/src/game/supaflex/levels.ts");
 const { readFileSync } = await import("node:fs");
 
+const moveThroughResult = (game, d) => { if (game.state.hack?.wavePending) game.dismissHackWave(); game.hackMove(d); };
 const norm = (a) => { const l = Math.hypot(a.x, a.y, a.z) || 1; return { x: a.x / l, y: a.y / l, z: a.z / l }; };
 /** Put the ship low by tower i (a few metres off it, over the ground). */
 function byTower(game, i, off = 9) {
@@ -51,7 +52,7 @@ test("three boards won capture the tower: it stops firing, drops the shield, spi
   const seed = game.state.hack.seed;
   for (let stage = 0; stage < TOWER_LEVELS; stage += 1) {
     assert.equal(game.state.hack.stage, stage, `the hack is not at board ${stage + 1}`);
-    for (const d of levelFor(seed, stage).solution) game.hackMove(d);
+    for (const d of levelFor(seed, stage).solution) moveThroughResult(game, d);
   }
   assert.equal(game.state.hack, null, "the hack does not end after three boards");
   const t = game.state.towers[2];
@@ -86,7 +87,7 @@ test("loot brought to an own tower raises its level; a raised tower yields loot 
   byTower(game, 3);
   game.startHack();
   const seed = game.state.hack.seed;
-  for (let stage = 0; stage < TOWER_LEVELS; stage += 1) for (const d of levelFor(seed, stage).solution) game.hackMove(d);
+  for (let stage = 0; stage < TOWER_LEVELS; stage += 1) for (const d of levelFor(seed, stage).solution) moveThroughResult(game, d);
   const t = game.state.towers[3];
   assert.equal(t.level, 1);
   game.state.drops = [];
@@ -150,7 +151,7 @@ test("the one board won captures the tower and ends the hack", () => {
   game.takeShip("lancer");
   byTower(game, 1);
   game.startHack();
-  for (const d of levelFor(game.state.hack.seed, 0).solution) game.hackMove(d);
+  for (const d of levelFor(game.state.hack.seed, 0).solution) moveThroughResult(game, d);
   assert.equal(game.state.hack, null, "the hack goes on after the tower's board is won");
   assert.equal(game.state.towers[1].captured, true, "the won board does not make the tower ours");
 });
@@ -227,4 +228,89 @@ test("IDEA-054a: terminal starts at 599 active seconds and counts simulation tim
   assert.equal(h.waveTarget, 3);
   for (let i = 0; i < 60; i++) game.step(1 / 60, {});
   assert.ok(Math.abs(h.waveTimer - 598) < 1e-8, "one active simulation second must elapse");
+  game.setHackPaused(true);
+  for (let i = 0; i < 120; i++) game.step(1 / 60, {});
+  assert.ok(Math.abs(h.waveTimer - 598) < 1e-8, "pause must freeze simulation time");
+  game.setHackPaused(false);
+  game.step(0.1, {});
+  assert.ok(Math.abs(h.waveTimer - 597.9) < 1e-8);
+  game.leaveHack();
+  assert.equal(game.startHack(), true);
+  assert.equal(game.state.hack.waveTimer, 599);
+});
+
+test("IDEA-054a: quotas 3/4/5 cleared rooms, one result and independent tower capture", () => {
+  for (const [difficulty, target] of [["easy", 3], ["medium", 4], ["hard", 5]]) {
+    const game = createOrbis(7);
+    game.takeShip("lancer");
+    byTower(game, 0);
+    game.state.towers[0].terminalDifficulty = difficulty;
+    assert.equal(game.startHack(), true);
+    const h = game.state.hack;
+    assert.equal(h.waveTarget, target);
+    const level = levelFor(h.seed, 0);
+    for (let room = 0; room < target; room++) {
+      for (const d of level.rooms.solutions[room]) game.hackMove(d);
+      assert.equal(h.waveRooms, room + 1);
+      assert.equal(h.waveResult, room + 1 === target ? "success" : null);
+    }
+    assert.equal(h.wavePending, true);
+    assert.equal(game.state.towers[0].captured, undefined);
+    const pos = {...h.board.player};
+    game.hackMove("R");
+    assert.deepEqual(h.board.player, pos);
+    game.step(0.1, {});
+    assert.equal(h.waveTimer, 599);
+    game.dismissHackWave();
+    assert.equal(h.wavePending, false);
+    assert.equal(h.waveResult, "success");
+    for (let room = target; room < level.rooms.order.length; room++) {
+      for (const d of level.rooms.solutions[room]) game.hackMove(d);
+    }
+    assert.equal(game.state.hack, null);
+    assert.equal(game.state.towers[0].captured, true);
+  }
+});
+
+test("IDEA-054a: expiry once; resets cannot farm rooms or refill time", () => {
+  const game = createOrbis(7);
+  game.takeShip("lancer");
+  byTower(game, 0);
+  game.startHack();
+  const h = game.state.hack;
+  const level = levelFor(h.seed, 0);
+  for (const d of level.rooms.solutions[0]) game.hackMove(d);
+  assert.equal(h.waveRooms, 1);
+  game.step(0.1, {});
+  const before = h.waveTimer;
+  game.hackResetBoard();
+  assert.equal(h.waveTimer, before);
+  for (const d of level.rooms.solutions[0]) game.hackMove(d);
+  assert.equal(h.waveRooms, 1);
+  for (let i = 0; i < 5990; i++) game.step(0.1, {});
+  assert.equal(h.waveTimer, 0);
+  assert.equal(h.waveResult, "arrived");
+  assert.equal(h.wavePending, true);
+  game.dismissHackWave();
+  for (let room = 1; room < 3; room++) for (const d of level.rooms.solutions[room]) game.hackMove(d);
+  assert.equal(h.waveResult, "arrived");
+  assert.equal(h.wavePending, false);
+  assert.equal(game.state.towers[0].captured, undefined);
+});
+
+test("IDEA-054a: multiplayer terminal keeps the legacy board without a wave", () => {
+  const game = createOrbis(7, "multi");
+  game.takeShip("lancer");
+  byTower(game, 0);
+  assert.equal(game.startHack(), true);
+  const h = game.state.hack;
+  assert.equal(h.waveEnabled, false);
+  assert.equal(h.waveTimer, 0);
+  for (let i = 0; i < 6000; i++) game.step(0.1, {});
+  assert.equal(h.waveTimer, 0);
+  assert.equal(h.waveResult, null);
+  assert.equal(h.wavePending, false);
+  for (const d of levelFor(h.seed, 0).solution) game.hackMove(d);
+  assert.equal(game.state.hack, null);
+  assert.equal(game.state.towers[0].captured, true);
 });

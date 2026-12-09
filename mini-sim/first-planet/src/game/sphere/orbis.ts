@@ -23,6 +23,7 @@
 
 import { createBoard, move as boardMove, restartRoom, type Board, type Dir } from "../supaflex/core";
 import { levelFor, TOWER_LEVELS } from "../supaflex/levels";
+import { createWave, advanceWave, recordWaveRooms, dismissWave, type TerminalDifficulty, type WaveState, type WaveResult } from "../supaflex/wave";
 
 type Vec = { x: number; y: number; z: number };
 type ShipCore = {
@@ -135,8 +136,8 @@ export type Hauler = {
   task: "idle" | "out" | "back" | "down"; target: Drop | null; cargo: LootKind | null; wait: number;
 };
 /** captured: hacked with SupaFlex (owner 03.12.2026), ours now; level 1–3 raised with loot, yields loot from level 2. */
-export type Tower = { n: Vec; at: Vec; hp: number; cool: number; captured?: boolean; level?: number; yieldCool?: number };
-export type Hack = { tower: number; stage: number; seed: number; board: Board; id: string; title: string };
+export type Tower = { n: Vec; at: Vec; hp: number; cool: number; captured?: boolean; level?: number; yieldCool?: number; terminalDifficulty?: TerminalDifficulty };
+export type Hack = WaveState & { waveEnabled: boolean; tower: number; stage: number; seed: number; board: Board; id: string; title: string };
 /** The hack (SupaFlex): how near a tower it starts, what raising an own tower costs, how often a raised one yields. */
 export const HACK = { reach: 18, clear: 8, raiseCost: 3, maxLevel: 3, yieldEvery: 60 };
 /** seek: a spell missile that turns toward the nearest target; dmg: hits it deals (a bolt 1). */
@@ -161,7 +162,7 @@ export const SPELL = {
 };
 export type Orb = { spell: SpellId; at: Vec; taken: boolean };
 
-export function createOrbis(seed = 1) {
+export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
   const core = shipCore();
   const world = core.sphereWorld({ radius: ORBIS.radius, height: orbisHeight });
   const ground = (n: Vec, lift = 0) => {
@@ -181,7 +182,7 @@ export function createOrbis(seed = 1) {
     hold: [] as LootKind[],
     materials: { board: 0, crate: 0, barrel: 0, backpack: 0 } as Record<LootKind, number>,
     castle: 0,
-    towers: TOWERS.map((n) => ({ n, at: ground(n, 4), hp: TOWER_HP, cool: 1 + rand() * 2 })) as Tower[],
+    towers: TOWERS.map((n) => ({ n, at: ground(n, 4), hp: TOWER_HP, cool: 1 + rand() * 2, terminalDifficulty: "easy" })) as Tower[],
     fortress: { at: ground(FORTRESS, 6), hp: FORTRESS_HP, open: false },
     drops: [] as Drop[],
     bolts: [] as Bolt[],
@@ -253,14 +254,24 @@ export function createOrbis(seed = 1) {
     if (i == null) return false;
     const seed = ((worldSeed * 2654435761) ^ ((i + 1) * 40503)) >>> 0;
     const b = boardFor({ tower: i, stage: 0, seed });
-    state.hack = { tower: i, stage: 0, seed, ...b };
+    const waveEnabled = mode !== "multi";
+    state.hack = { tower: i, stage: 0, seed, ...b, waveEnabled, ...(waveEnabled ? createWave(state.towers[i].terminalDifficulty) : { waveTimer: 0, waveTarget: 0, waveRooms: 0, waveResult: null, wavePending: false, wavePaused: false }) };
     if (state.ship) state.ship.velocity = { x: 0, y: 0, z: 0 };
     say(TOWER_LEVELS > 1 ? `Терминал башни: взлом, плата 1/${TOWER_LEVELS}.` : "Терминал башни: взлом. 25 комнат — и башня наша.", 3);
     return true;
   }
+  function setHackPaused(paused: boolean) {
+    if (state.hack?.waveEnabled && !state.hack.wavePending) state.hack.wavePaused = paused;
+  }
+  function dismissHackWave() {
+    if (state.hack) dismissWave(state.hack);
+  }
+  function reportWave(result: WaveResult | null) {
+    if (result) say(result === "success" ? "Волна отбита!" : "Волна пришла!", 4);
+  }
   function hackRestart() {
     const h = state.hack;
-    if (!h) return;
+    if (!h || h.wavePending || h.wavePaused) return;
     // A big board restarts the room the ball is in (its save on entry); a one-room board starts over.
     if (restartRoom(h.board)) return;
     Object.assign(h, boardFor(h));
@@ -268,7 +279,7 @@ export function createOrbis(seed = 1) {
   /** The current board from its very start (owner 03.12.2026: "кнопка сброса уровня текущего к началу важно"). */
   function hackResetBoard() {
     const h = state.hack;
-    if (!h) return;
+    if (!h || h.wavePending || h.wavePaused) return;
     Object.assign(h, boardFor(h));
     say(TOWER_LEVELS > 1 ? `Плата ${h.stage + 1}/${TOWER_LEVELS} — с начала.` : "Взлом с первой комнаты.", 2);
   }
@@ -288,8 +299,9 @@ export function createOrbis(seed = 1) {
   /** One move on the hack's board; a won board leads to the next, the last captures the tower. */
   function hackMove(dir: Dir) {
     const h = state.hack;
-    if (!h) return;
+    if (!h || h.wavePending || h.wavePaused) return;
     boardMove(h.board, dir);
+    if (h.waveEnabled) reportWave(recordWaveRooms(h, h.board.state === "won" ? (h.board.rooms?.count ?? 1) : (h.board.rooms?.at ?? 0)));
     if (h.board.state !== "won") return;
     if (h.stage + 1 >= TOWER_LEVELS) {
       state.hack = null;
@@ -367,7 +379,10 @@ export function createOrbis(seed = 1) {
     state.noteFor = Math.max(0, state.noteFor - d);
     if (state.phase !== "fly" || !state.ship) return;
     // The pilot hacks a terminal: the ship hangs where it is, the towers hold their fire.
-    if (state.hack) return;
+    if (state.hack) {
+      if (state.hack.waveEnabled && state.hack.board.state === "play") reportWave(advanceWave(state.hack, d));
+      return;
+    }
     const ship = state.ship;
     const make = FLEET.find((f) => f.id === state.fleetId) ?? FLEET[0];
     core.step(ship, intent, d, world);
@@ -691,7 +706,7 @@ export function createOrbis(seed = 1) {
     return null;
   }
 
-  return { state, step, takeShip, canBuild, villageNear, shieldUp, hackable, startHack, hackMove, hackRestart, hackResetBoard, leaveHack, castSpell, chooseSpell };
+  return { state, step, takeShip, canBuild, villageNear, shieldUp, hackable, startHack, hackMove, hackRestart, hackResetBoard, leaveHack, setHackPaused, dismissHackWave, castSpell, chooseSpell };
 }
 
 export type Orbis = ReturnType<typeof createOrbis>;
