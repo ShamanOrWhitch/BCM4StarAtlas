@@ -156,3 +156,43 @@ test("BUG-082: repaired 99 has no >60 degree step, unchanged timebase and unit d
   }
   assert.ok(Math.max(...angles)<=60,"max step "+Math.max(...angles));
 });
+
+
+// IDEA-080 step 2: real GLB hierarchy and actual geometry, not a synthetic rig.
+const { GLTFLoader } = await import(pathToFileURL(fromPlanet.resolve("three/addons/loaders/GLTFLoader.js")).href);
+async function loadJointed(path) {
+  const bytes = readFileSync(new URL("mini-sim/assets/mesh/" + path.replace("_prototype.glb","_prototype_jointed.glb"), ROOT));
+  const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  const body = (await new GLTFLoader().parseAsync(ab, "")).scene;
+  body.rotation.y = Math.PI;
+  body.updateMatrixWorld(true);
+  return body;
+}
+const worldPoint = joint => joint.pivot.getWorldPosition(new THREE.Vector3());
+const segmentAngle = (a,b,c) => worldPoint(b).sub(worldPoint(a)).angleTo(worldPoint(c).sub(worldPoint(b))) * 180 / Math.PI;
+const byKind = (rig,kind,side) => rig.joints.find(j=>j.kind===kind&&j.side===side);
+for (const model of MODELS) {
+  test("IDEA-080: actual jointed "+model+" bends elbow and knee, preserving rest geometry", async () => {
+    const body = await loadJointed(model);
+    const old = new Map();
+    body.traverse(o=>{if(o.isMesh)old.set(o,o.matrixWorld.clone());});
+    const rawShoulder = body.getObjectByName("upper_arm_R").getWorldPosition(new THREE.Vector3());
+    const rig = bindCrewRig(body, model);
+    body.updateMatrixWorld(true);
+    for (const [mesh, mat] of old) assert.ok(mesh.matrixWorld.elements.every((v,i)=>Math.abs(v-mat.elements[i])<1e-5), "rest geometry moved: "+mesh.name);
+    for (const side of [-1,1]) {
+      for (const kind of ["hip","knee","foot","arm","elbow","wrist"]) assert.ok(byKind(rig,kind,side),"missing actual "+kind+" "+side);
+    }
+    const shoulder = byKind(rig,"arm",-1);
+    assert.ok(worldPoint(shoulder).y < rawShoulder.y-.001, "shoulder remains at top edge");
+    const dance = mocap.bindCrewDance(body,rig.joints,clip);
+    let bent=0,maxKnee=0;
+    for(let i=0;i<clip.frames.length;i++){
+      dance.setTime(i/clip.fps);body.updateMatrixWorld(true);
+      if(segmentAngle(shoulder,byKind(rig,"elbow",-1),byKind(rig,"wrist",-1))>45)bent++;
+      maxKnee=Math.max(maxKnee,segmentAngle(byKind(rig,"hip",-1),byKind(rig,"knee",-1),byKind(rig,"foot",-1)));
+    }
+    assert.ok(bent>=150,"right elbow >45 degrees in "+bent+"/302 frames");
+    assert.ok(maxKnee>90,"maximum actual knee flexion "+maxKnee);
+  });
+}
