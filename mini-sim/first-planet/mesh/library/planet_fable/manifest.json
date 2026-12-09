@@ -1,0 +1,38 @@
+{
+  "tall": {
+    "triangles": 594,
+    "height": 2.6,
+    "bytes": 47984,
+    "sha256": "cc32167b836f411990bc046b3d71e244cfe12e8d616531598ea8f576c65d654b"
+  },
+  "rock": {
+    "triangles": 248,
+    "height": 1.5,
+    "bytes": 21688,
+    "sha256": "39b60d4d104b0dd070c7764358d01c693e93f06a6dbc6d8bb211f5172c9915cd"
+  },
+  "small": {
+    "triangles": 544,
+    "height": 1.15,
+    "bytes": 44896,
+    "sha256": "253b6ec3ca60cb019b1aa27d0cb5f16d9758778e3ca228700298ef4ec447fb1d"
+  },
+  "shrub": {
+    "triangles": 560,
+    "height": 0.85,
+    "bytes": 46196,
+    "sha256": "8faab3ab338e7cc1f5adb2adec8ef60520199338f96dead00e69327048726698"
+  },
+  "landmark_fork_signpost": {
+    "triangles": 132,
+    "height": 3.3,
+    "bytes": 13700,
+    "sha256": "ba6126813ed2b336101a4e9489915f175e8350214c6c14fa45f7ba029cbab69d"
+  },
+  "landmark_tower_cottage": {
+    "triangles": 132,
+    "height": 5.4,
+    "bytes": 14312,
+    "sha256": "76c535ff357780ecbde249d0d184c218663397c82a602fcfe829607d573554d4"
+  }
+}

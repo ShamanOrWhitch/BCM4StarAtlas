@@ -1,0 +1,44 @@
+{
+  "tall": {
+    "triangles": 96,
+    "height": 2.6,
+    "bytes": 9760,
+    "sha256": "5d962edda4a86aa4d39575efa2d72bde02f0c90113da7d42fb2ca3dfeabd1b47"
+  },
+  "rock": {
+    "triangles": 136,
+    "height": 1.5,
+    "bytes": 13116,
+    "sha256": "edb1f19102c1de7a975077a67d6edd0c763c6ebd31e495fb10d3aaadacdf1505"
+  },
+  "small": {
+    "triangles": 610,
+    "height": 1.15,
+    "bytes": 50204,
+    "sha256": "aae2ce9d6b308f3344c7b27033d9ec7af7115fd79f69bcaf7623b844de44aac3"
+  },
+  "shrub": {
+    "triangles": 320,
+    "height": 0.85,
+    "bytes": 26972,
+    "sha256": "f0ed81910ddf2fb22b04387cd4a2fd9308c7f3bb8d44fc1304655ea641c7d2f4"
+  },
+  "landmark_stone_well": {
+    "triangles": 560,
+    "height": 3.2,
+    "bytes": 44104,
+    "sha256": "1ade77246de1bf62ae27407adbed823cc41f2fdbf3f29edc6f38c7a87f83f65c"
+  },
+  "landmark_old_oak": {
+    "triangles": 986,
+    "height": 6.4,
+    "bytes": 76448,
+    "sha256": "72ffa63439dab4105e201e6b45b960ab1a78d6b763d3df515630b881106aa077"
+  },
+  "landmark_wood_windmill": {
+    "triangles": 256,
+    "height": 7.2,
+    "bytes": 19748,
+    "sha256": "0db12ad2a9929f2ac43777ddecf25ad4f04114fce2c2d0bbe8d7577a648aeda1"
+  }
+}

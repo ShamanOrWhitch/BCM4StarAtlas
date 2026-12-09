@@ -1,0 +1,32 @@
+{
+  "tall": {
+    "triangles": 100,
+    "height": 2.6,
+    "bytes": 10100,
+    "sha256": "7edc3c7f9f6dad3f754df088f7549e87a18d7a99a57f1d75d416d6efeec15954"
+  },
+  "rock": {
+    "triangles": 36,
+    "height": 1.5,
+    "bytes": 6040,
+    "sha256": "84ac82482170d0a43f7e93a542408438c81c6d5a1db4ced3c707b00d9b5412cb"
+  },
+  "small": {
+    "triangles": 372,
+    "height": 1.15,
+    "bytes": 31548,
+    "sha256": "c5c935f7edca910acc89a031cfaa7844fd4b7c994df2af7829be5083c9e3d1f3"
+  },
+  "shrub": {
+    "triangles": 288,
+    "height": 0.85,
+    "bytes": 20892,
+    "sha256": "311ec1c35cb8686f73579398c1f3d6d0f3531171447f7cce25a53a27fa9bbe0b"
+  },
+  "landmark_broken_limestone_column": {
+    "triangles": 392,
+    "height": 3.7,
+    "bytes": 32724,
+    "sha256": "5c4e461c681d4bc6c983907b40a5536fa678adb2ac485be3bfde17f3d716e2c7"
+  }
+}

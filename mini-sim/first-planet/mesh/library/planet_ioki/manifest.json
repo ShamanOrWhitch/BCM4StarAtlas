@@ -1,0 +1,44 @@
+{
+  "tall": {
+    "triangles": 340,
+    "height": 2.6,
+    "bytes": 26064,
+    "sha256": "38eaf2c200d39120860eb2c5ce2c5b5ca43c4ac31545779b484d2f3e77201a4c"
+  },
+  "rock": {
+    "triangles": 176,
+    "height": 1.5,
+    "bytes": 14964,
+    "sha256": "b2c2610565b7bf1ebda74e3b69de98a58df3effb8d665b562186cc79e5180ca9"
+  },
+  "small": {
+    "triangles": 84,
+    "height": 1.15,
+    "bytes": 8228,
+    "sha256": "fe3b86ee0b352d3cf946dbe8a6ccba7eb4054e04fab434452fdf709ed5a6e2c2"
+  },
+  "shrub": {
+    "triangles": 702,
+    "height": 0.85,
+    "bytes": 52556,
+    "sha256": "bfdb89f166138451d9dbd51a787dec5031034de270eef74d9900c3206d76abaf"
+  },
+  "landmark_tufa_drop_pod": {
+    "triangles": 358,
+    "height": 4.6,
+    "bytes": 28588,
+    "sha256": "24b0d31d5e9b17d8583ca3635a145845cb7323f2e6bbad75b363fed3c617bd13"
+  },
+  "landmark_ustur_robot_head": {
+    "triangles": 292,
+    "height": 3.8,
+    "bytes": 24772,
+    "sha256": "1112c224e9534366e7cb821891606bfe3337e179c80a89fc1e4e9db9e4879a49"
+  },
+  "landmark_dormant_pylon": {
+    "triangles": 400,
+    "height": 6.2,
+    "bytes": 32032,
+    "sha256": "ea1018ad09ccf0396015c2cfbb7b6f4ad5b2419cc8e8090a8e84f8962462dc0d"
+  }
+}

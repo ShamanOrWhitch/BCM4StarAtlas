@@ -1,0 +1,38 @@
+{
+  "tall": {
+    "triangles": 124,
+    "height": 2.6,
+    "bytes": 10052,
+    "sha256": "e75c3aa983308764fdf30f8a2d2af49436e31a9cab3380b47f36bc8db0e53655"
+  },
+  "rock": {
+    "triangles": 136,
+    "height": 1.5,
+    "bytes": 13196,
+    "sha256": "6b86b5cca2a80a69bd7e624d99b19420d3545bd9c92b8dffdcb54bf0fc2b40df"
+  },
+  "small": {
+    "triangles": 250,
+    "height": 1.15,
+    "bytes": 20984,
+    "sha256": "9c1d98e23a7655459cac660107dd85201b4690483535cc09b5892b40650f82de"
+  },
+  "shrub": {
+    "triangles": 84,
+    "height": 0.85,
+    "bytes": 8464,
+    "sha256": "a7da09f78e47285a774aeb7b90d982e1d26188523f420d83fa4fd8e190105444"
+  },
+  "landmark_sun_obelisk": {
+    "triangles": 268,
+    "height": 5.4,
+    "bytes": 23336,
+    "sha256": "61a31706776110b4a010689c43229159e2d36bd675297ed3e29760f164646f2e"
+  },
+  "landmark_desert_water_tower": {
+    "triangles": 164,
+    "height": 4.2,
+    "bytes": 15596,
+    "sha256": "750377e3820a9a8e718583808ae7a9f484653033e15f1764262f70766f53e9ab"
+  }
+}

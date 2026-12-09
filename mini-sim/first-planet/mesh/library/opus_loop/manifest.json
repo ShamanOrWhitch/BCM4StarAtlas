@@ -1,0 +1,26 @@
+{
+  "warden": {
+    "triangles": 788,
+    "height": 1.6,
+    "bytes": 40360,
+    "sha256": "3e9967e197f22997346214c15f3292ccf6de4685aaaeefe8d5e118c9a79fb9df"
+  },
+  "spark": {
+    "triangles": 12,
+    "height": 0.84,
+    "bytes": 3132,
+    "sha256": "2dae3082981c10491b5247ac016daa29d8b2c8e02eea4ee50ebdc1fcdaa7f621"
+  },
+  "store": {
+    "triangles": 384,
+    "height": 0.28,
+    "bytes": 18532,
+    "sha256": "cb65c81436d2f48b2018a6eb4808af9860cc0710718d341c13940f8ffbf5f932"
+  },
+  "module": {
+    "triangles": 392,
+    "height": 3.42,
+    "bytes": 19424,
+    "sha256": "1c318e3d66984dfd3c6735c0e92603dcd03ddc8426f053b0f6b69667cef005c3"
+  }
+}

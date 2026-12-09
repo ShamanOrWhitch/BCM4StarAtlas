@@ -1,0 +1,38 @@
+{
+  "tall": {
+    "triangles": 826,
+    "height": 2.6,
+    "bytes": 66196,
+    "sha256": "3e3fbcd9d814523aa9b5f2700e494858436e74b5585c4fb005c5f6a6eb40511d"
+  },
+  "rock": {
+    "triangles": 210,
+    "height": 1.5,
+    "bytes": 17264,
+    "sha256": "fbcf6e97294326c25d28e7671069a52a550a587da5a3f1d37176e09f16036dc5"
+  },
+  "small": {
+    "triangles": 48,
+    "height": 1.15,
+    "bytes": 7068,
+    "sha256": "c3bfd0fe332c76466ac7af6690cbfb47d43517261c48d656840a1dfbe2e48554"
+  },
+  "shrub": {
+    "triangles": 560,
+    "height": 0.85,
+    "bytes": 44684,
+    "sha256": "c774696f670c287dc8e998e7a9db8eea04c61c3beedc862832961e41384d0555"
+  },
+  "landmark_crystal_arch": {
+    "triangles": 340,
+    "height": 4.8,
+    "bytes": 27976,
+    "sha256": "58c01823b1f1a7cde9e5d850ce771ab7488b24c8ed84b76616faef3871d6fa5a"
+  },
+  "landmark_mushroom_tree": {
+    "triangles": 1188,
+    "height": 5.6,
+    "bytes": 92660,
+    "sha256": "7438077675bca0254c1deb3fe424331a46eea4246d1baadf68ed8b83175f376b"
+  }
+}
