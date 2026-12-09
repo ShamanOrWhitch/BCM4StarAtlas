@@ -11,7 +11,7 @@ import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
-import { PROFILES, choose, rng, features } from "../supaflex/critic.mjs";
+import { PROFILES, choose, rng, features, browserProgress } from "../supaflex/critic.mjs";
 
 const arg = (name, dflt) => { const i = process.argv.indexOf("--" + name); return i >= 0 ? process.argv[i + 1] : dflt; };
 const minutes = Number(arg("minutes", 10));
@@ -91,7 +91,7 @@ try {
   const rand = rng(report.seed >>> 0 || 1);
   const t0 = Date.now();
   let room = null, mem = null, best = -1, since = 0;
-  const progress = (b) => b.cores * 10 + b.disks;
+  const progress = browserProgress;
   const enter = async (k, b) => {
     room = { k, tries: 1, catches: { rock: 0, mob: 0, blast: 0 }, stuck: 0, moves: 0, t0: Date.now() };
     report.rooms.push(room);

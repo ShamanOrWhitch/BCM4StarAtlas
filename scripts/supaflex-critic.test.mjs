@@ -163,3 +163,28 @@ test("BUG-070: time-sliced proof cannot consume a zero frame budget or mutate th
   assert.equal(verdict.status,"deadlock");
   assert.equal(JSON.stringify(b),original);
 });
+
+
+test("BUG-070 live medium: actual door rooms must count legal plate progress without collecting a chip",async()=>{
+ const {browserProgress,features}=await import("../tools/supaflex/critic.mjs");
+ const fixtures=[[2654463878,13,"g3-26036m"],[1013869909,13,"g3-26041m"],[3668374308,14,"g3-26036-wm"]];
+ for(const [seed,k,id] of fixtures){
+   const room=boardRooms(seed)[k-1];
+   assert.equal(room.variant,id);
+   const b=core.createBoard(room);
+   let plateOnly=0,unrecognized=0;
+   // Certificate is used ONLY in this offline integration test, never in
+   // browser decisions. Compare the actual board before and after a move.
+   for(const d of room.solution){
+     const f=features(b),cores=b.cores,disks=b.disks,prior=browserProgress(b);
+     core.move(b,d);
+     const after=features(b);
+     if(b.state==="play"&&after.platesOn>f.platesOn&&b.cores===cores&&b.disks===disks){
+       plateOnly++;if(browserProgress(b)<=prior)unrecognized++;
+     }
+   }
+   assert.equal(b.state,"won",id+" is initially solvable with actual rules");
+   assert.ok(plateOnly>0,id+" has real plate-only progress");
+   assert.equal(unrecognized,0,id+" plate-only progress wrongly consumes live bot patience");
+ }
+});
