@@ -36,7 +36,9 @@ try {
     await page.waitForTimeout(400);
     const k = await page.evaluate(() => window.BCMHullDive.kit());
     const box = await page.locator("#bcm-hull-dive canvas").first().boundingBox();
-    if (box) await page.screenshot({ path: resolve(out, "hold-" + kit + ".png"), clip: box, timeout: 90000 });
+    // The picture is evidence for people, not a check: CI's software GL sometimes never settles a frame (run 48214243522).
+    if (box) await page.screenshot({ path: resolve(out, "hold-" + kit + ".png"), clip: box, timeout: 30000 })
+      .catch((e) => console.log("screenshot skipped:", kit, String(e.message).split("\n")[0]));
     report.kits[kit] = { ...k, allPosts: ROLES.every((r) => k.sprites.includes(r)), boxesGone: k.hiddenBoxes > 5 };
     await page.close();
   }
