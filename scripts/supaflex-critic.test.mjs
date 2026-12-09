@@ -60,3 +60,35 @@ test("stuck hint uses useful progress, not movement; resets on restart and exit"
   assert.equal(hint(b, 41001), false);
   assert.equal(hint(null, 60000), false);
 });
+
+
+// BUG-070: g3-26036 is initially solvable, but legal play can reach a true deadlock.
+test("BUG-070 g3-26036: a reachable proven deadlock has a restart signal", async () => {
+  const {GENERATED}=await import("../mini-sim/first-planet/src/game/supaflex/levels-generated.ts");
+  const {solve}=await import("../tools/supaflex/solve.mjs");
+  const room=GENERATED.find(r=>r.id==="g3-26036");
+  assert.ok(room);
+  const original=core.createBoard(room);
+  for(const d of room.solution)core.move(original,d);
+  assert.equal(original.state,"won","the original start is NOT an impossible level");
+  const b=core.createBoard(room);
+  for(const d of "DDRRRURUUR")core.move(b,d);
+  assert.equal(b.state,"play","legal route, neither caught nor won");
+  const proof=solve(null,30000,b);
+  assert.equal(proof.path,null,"the reached position is insoluble");
+  assert.ok(proof.states<=30000,"search must exhaust, not hit its cap");
+  const hint=createProgressHint();
+  hint(b,0);
+  assert.equal(hint(b,20000),true,"the restart hint must appear after no progress");
+  const scan=core.createDeadlockScan?.(b,30000);
+  const verdict=scan?.advance(30000);
+  assert.equal(verdict?.status ?? "unreported","deadlock","proof exhausted "+proof.states+" states, game still reports "+b.state);
+});
+test("BUG-070 critic reports wins, not rooms abandoned",async()=>{
+  const {critique}=await import("../tools/supaflex/critic.mjs");
+  const rooms=boardRooms(1);
+  const runs=rooms.map((r,i)=>({profile:"medium",seed:1,...r,won:i<22,gaveUp:i>=22,firstTry:i<22,tries:1,catches:{rock:0,mob:0,blast:0},mobs:{},stuck:0,deadEnds:0,unknownEnds:0,winMoves:r.solution.length}));
+  const md=critique(runs,[1]);
+  assert.match(md,/\| средний \| 0 из 1 \| 22\.0 \|/);
+  assert.match(md,/\| плата \| 1–6 \| 100% \|/);
+});
