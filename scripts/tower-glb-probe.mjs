@@ -42,6 +42,7 @@ try{
   const before=await snapshot(page,"before");
   const hasGLB=v=>assert.ok(v.models>0&&v.sample.every(m=>m.type!=="BoxGeometry"),"expected real GLB platform meshes; found "+v.models);
   assert.throws(()=>hasGLB(before),/found 0/,"RED must be actual original meshes before GLB release");
+  console.log("[tower-glb] RED expected real GLB platform meshes; found",before.models);
   assert.equal(before.models,0);assert.ok(before.boxes>0);
   assert.ok(before.player.grounded);assert.equal(before.player.level,0);
   mark("release-kit");
@@ -59,9 +60,16 @@ try{
   assert.ok(after.calls<=before.calls,"draw calls grew: "+before.calls+" -> "+after.calls);
   assert.equal(new Set(report.requests).size,22,"expected unique kit URLs");
   assert.equal(report.requests.length,22,"GLBs loaded more than once per session");
+  console.log("[tower-glb] GREEN",after.models,"GLB platforms; calls",before.calls,"->",after.calls,"triangles",before.triangles,"->",after.triangles);
+  mark("same-session-rebuild");
+  await page.evaluate(()=>{if(!window.BCMTowerAPI.beginAscent({seed:12345,mode:"single"}))throw Error("Tower rebuild failed");});
+  await page.waitForFunction(()=>window.BCMTowerAPI.glbEvidence().models===119,null,{timeout:15000});
+  const rebuilt=await snapshot(page,"rebuilt");
+  assert.equal(rebuilt.models,after.models);assert.equal(rebuilt.wallModules,after.wallModules);
+  assert.equal(report.requests.length,22,"same-session rebuild reloaded GLBs");
   mark("release-resources");
   await page.evaluate(()=>{document.querySelector(".bcm-tower").hidden=true;});
-  await page.waitForFunction(()=>{const s=window.BCMTowerAPI.glbEvidence();return s.templates===0&&s.atlas===0&&s.batches===0;});
+  await page.waitForFunction(()=>{const s=window.BCMTowerAPI.glbEvidence();return s.templates===0&&s.atlas===0&&s.batches===0;},null,{polling:100,timeout:15000});
   const freed=await snapshot(page,"freed");
   assert.equal(freed.models,0);assert.equal(freed.boxes,before.boxes);assert.equal(freed.wallModules,0);
   await page.close();

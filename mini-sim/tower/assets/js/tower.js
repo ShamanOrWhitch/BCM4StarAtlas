@@ -940,7 +940,9 @@
 
     function undoTowerKit() {
       for(const batch of kitBatches.splice(0)){
-        batch.removeFromParent();batch.geometry.dispose();
+        // Bundled Three predates Object3D.removeFromParent(); detach through parent.
+        if(batch.parent)batch.parent.remove(batch);
+        batch.geometry.dispose();
       }
       for(const m of platformMeshes){
         const old=m.userData.kitFallback;
