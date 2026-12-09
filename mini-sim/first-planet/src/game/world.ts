@@ -71,7 +71,12 @@ type Piece = { mesh: THREE.Mesh; vel: THREE.Vector3; spin: THREE.Vector3; restin
 
 export type FleetStatus = { ready: boolean; failed: boolean; models: number; fallback: number; visibleShips: number; visibleFallback: number; loaded: number; total: number };
 
+type HazardStatus = { family: string; loaded: number; failed: number; settled: number; counts: number[] };
+type HazardAudit = { kind: string; visible: number; before: string; after: string; beforeCalls: number; afterCalls: number; beforeTriangles: number; afterTriangles: number };
+
 export type World = {
+  hazardStatus: () => HazardStatus;
+  auditHazards: () => HazardAudit[];
   fleetStatus: () => FleetStatus;
   update: (race: Race, phase: Phase, view: number, dt: number, elapsed: number) => void;
   resize: () => void;
@@ -785,6 +790,101 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     if (planet === "first") return { trap: 0xc47a32, mob: 0xe6c15a };
     return { trap: 0x3d7a88, mob: 0xd4573a };
   };
+  // ARENA-WIRE-2 T26: replace only the geometry/material of each existing gameplay marker.
+  // One baked mesh per kind, shared across the race; retain the primitive until the GLB is ready.
+  const hazardKinds = [
+    { kind: "boost_box", meshes: boxes, geometry: boxMesh.geometry, material: boxMesh.material, width: 1.15, height: 1.15 },
+    { kind: "hazard_trap", meshes: trapMeshes, geometry: trapGeo, material: trapMat, width: 1.44, height: 0.85 },
+    { kind: "hazard_mob", meshes: mobMeshes, geometry: mobGeo, material: mobMat, width: 1.64, height: 1.64 },
+  ];
+  const hazardModels = new Map<string, THREE.Mesh>();
+  const hazardFailures = new Set<string>();
+  let hazardFamily = "";
+  let hazardGeneration = 0;
+  function applyHazardModels(fallback = false) {
+    for (const spec of hazardKinds) {
+      const model = fallback ? undefined : hazardModels.get(spec.kind);
+      for (const mesh of spec.meshes) {
+        mesh.geometry = model?.geometry ?? spec.geometry;
+        mesh.material = model?.material ?? spec.material;
+      }
+    }
+  }
+  function ensureHazards(planet?: string) {
+    const family = planet === "fable" || planet === "akenat" ? "fable_akenat" : planet === "opus" ? "opus" : planet === "first" ? "first" : "other";
+    if (family === hazardFamily) return;
+    hazardFamily = family;
+    const generation = ++hazardGeneration;
+    applyHazardModels(true);
+    for (const model of hazardModels.values()) {
+      permanent.geometries.delete(model.geometry);
+      retire(model);
+    }
+    hazardModels.clear();
+    hazardFailures.clear();
+    const loader = new GLTFLoader();
+    for (const spec of hazardKinds) {
+      void loader.loadAsync(libraryUrl("race_hazards/" + family + "/" + spec.kind + ".glb")).then(gltf => {
+        if (disposed || generation !== hazardGeneration) { disposeRaw(gltf.scene); return; }
+        const model = bakeOwned(gltf.scene, spec.width, "xz");
+        const geo = model.geometry;
+        geo.computeBoundingBox();
+        const box = geo.boundingBox!;
+        const height = box.max.y - box.min.y;
+        if (!Number.isFinite(height) || height < 0.001) {
+          retire(model);
+          throw Error("empty T26 bounds");
+        }
+        // The original primitive is centered on the same simulation anchor.
+        geo.translate(0, -box.min.y, 0);
+        geo.scale(1, spec.height / height, 1);
+        geo.translate(0, -spec.height / 2, 0);
+        geo.computeBoundingBox();
+        geo.computeBoundingSphere();
+        permanent.collect(model);
+        hazardModels.set(spec.kind, model);
+        applyHazardModels();
+      }).catch(() => {
+        if (!disposed && generation === hazardGeneration) hazardFailures.add(spec.kind);
+      });
+    }
+  }
+  function hazardStatus(): HazardStatus {
+    return { family: hazardFamily, loaded: hazardModels.size, failed: hazardFailures.size,
+      settled: hazardModels.size + hazardFailures.size, counts: hazardKinds.map(spec=>spec.meshes.filter(mesh=>mesh.visible).length) };
+  }
+  function auditHazards(): HazardAudit[] {
+    if (disposed || hazardModels.size !== hazardKinds.length) throw Error("T26 assets not ready");
+    const savedPos = camera.position.clone(), savedQuat = camera.quaternion.clone();
+    const savedSky = raceSky.position.clone(), savedGold = goldSun.position.clone(), savedRose = roseSun.position.clone();
+    const capture = () => {
+      renderer.render(scene, camera);
+      return { image: canvas.toDataURL("image/png"), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+    };
+    try {
+      return hazardKinds.map(spec=>{
+        const visible = spec.meshes.filter(mesh=>mesh.visible);
+        const focus = visible[0];
+        if (!focus) throw Error("no visible " + spec.kind);
+        camera.position.copy(focus.position).add(new THREE.Vector3(2.2, 1.8, 3.0));
+        camera.lookAt(focus.position);
+        raceSky.position.copy(camera.position);
+        goldSun.position.copy(skySunAt(camera.position, "gold"));
+        roseSun.position.copy(skySunAt(camera.position, "rose"));
+        applyHazardModels(true);
+        const before = capture();
+        applyHazardModels();
+        const after = capture();
+        return { kind: spec.kind, visible: visible.length, before: before.image, after: after.image,
+          beforeCalls: before.calls, afterCalls: after.calls, beforeTriangles: before.triangles, afterTriangles: after.triangles };
+      });
+    } finally {
+      applyHazardModels();
+      camera.position.copy(savedPos); camera.quaternion.copy(savedQuat);
+      raceSky.position.copy(savedSky); goldSun.position.copy(savedGold); roseSun.position.copy(savedRose);
+      renderer.render(scene, camera);
+    }
+  }
   const desired = new THREE.Vector3();
   const look = new THREE.Vector3();
   const lookS = new THREE.Vector3(0, 8, 0);
@@ -1231,6 +1331,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       return { baseline: { ...baseline }, current: { ...renderer.info.memory }, disposed, bytes, programs: renderer.info.programs?.length??0, bakedMaterials: materials.size, retiredGenerations:0 };
     },
     auditSharedResources,
+    hazardStatus,
+    auditHazards,
     auditPrograms() {
       if(disposed)throw Error("race world disposed");
       const source=karts.find(k=>k.running);
@@ -1421,6 +1523,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           p.resting = true;
         }
       }
+      ensureHazards(race.planet);
       while (boxes.length < race.boxes.length) {
         const mesh = boxMesh.clone();
         scene.add(mesh);
@@ -1470,6 +1573,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         if (!mob) return;
         mesh.position.set(mob.x, gy(mob.x, mob.z) + 0.9, mob.z);
       });
+      applyHazardModels();
       if (race.pit) {
         const mid = sampleAt(race.track, (race.pit.s0 + race.pit.s1) / 2);
         const lat = race.track.halfWidth * 0.42 * race.pit.side;

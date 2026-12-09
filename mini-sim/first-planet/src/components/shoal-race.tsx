@@ -152,6 +152,8 @@ export function ShoalRace({
       getFleet: () => ({ ...world.fleetStatus(), time: race.time, go: race.go, phase: phaseRef.current, renderedFrames, readyCalls, firstFrame: firstFleetFrame }),
       getMemory: () => world.memoryStatus(),
       auditSharedResources: () => world.auditSharedResources(),
+      hazardStatus: () => world.hazardStatus(),
+      auditHazards: () => world.auditHazards(),
       auditPrograms: () => world.auditPrograms(),
       rebuildForProbe: () => world.rebuildForProbe(race),
       disposeForProbe: (failed = false) => { cleanup(failed); world.dispose(failed); return world.fleetStatus(); },
@@ -766,6 +768,8 @@ declare global {
       getFleet?: () => FleetFrame & { renderedFrames: number; readyCalls: number; firstFrame: FleetFrame | null };
       getMemory?: () => ReturnType<ReturnType<typeof createWorld>["memoryStatus"]>;
       auditSharedResources?: ReturnType<typeof createWorld>["auditSharedResources"];
+      hazardStatus?: ReturnType<typeof createWorld>["hazardStatus"];
+      auditHazards?: ReturnType<typeof createWorld>["auditHazards"];
       auditPrograms?: ReturnType<typeof createWorld>["auditPrograms"];
       rebuildForProbe?: () => void;
       disposeForProbe?: (failed?: boolean) => FleetStatus;
