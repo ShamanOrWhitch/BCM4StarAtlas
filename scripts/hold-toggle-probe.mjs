@@ -50,7 +50,10 @@ try {
   await page.waitForTimeout(600);
   await tapPad(11, 600); // held a while: the opening press must not close it again
   check("R3 opens the hold and holding it does not close it", await holdOpen(), null);
-  await page.screenshot({ path: resolve(out, "01-open.png") });
+  // The picture is evidence, not a check: on CI run 48196446443 it timed out after 30 s
+  // while the hold logic had passed, and failed the whole probe.
+  await page.screenshot({ path: resolve(out, "01-open.png"), timeout: 10000 })
+    .catch((e) => console.log("screenshot skipped:", String(e.message).split("\n")[0]));
   await tapPad(11);
   check("R3 again closes the hold", !(await holdOpen()), null);
   await page.waitForTimeout(500);
