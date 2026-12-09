@@ -135,6 +135,8 @@ function bcm_tower_get_client_config($assets = null) {
 
     return array(
         'threeUrl' => defined('BCM_MINI_SIM_URL') ? BCM_MINI_SIM_URL . 'assets/js/three.min.js' : '',
+        'gltfLoaderUrl' => defined('BCM_MINI_SIM_URL') ? BCM_MINI_SIM_URL . 'assets/js/GLTFLoader.js' : '',
+        'towerMeshBase' => BCM_TOWER_URL . 'assets/mesh/',
         // Resolve the real Tower landing clip from plugin assets first,
         // then from the WordPress Media Library.
         'transition' => bcm_tower_pick_asset($assets, array('tower.mp4'), 'video')

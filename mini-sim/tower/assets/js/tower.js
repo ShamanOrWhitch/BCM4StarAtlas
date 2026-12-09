@@ -6,9 +6,9 @@
   const TOWER_VERSION = "0.2.94";
   const THREE_URL = CONFIG.threeUrl || "";
 
-  function loadScript(src) {
+  function loadScript(src, ready = () => !!window.THREE) {
     return new Promise((resolve, reject) => {
-      if (window.THREE) return resolve();
+      if (ready()) return resolve();
       if (!src) return reject(new Error("Three.js URL missing"));
       const script = document.createElement("script");
       script.src = src;
@@ -719,6 +719,11 @@
     let platformMeshes = [];
     let objectMeshes = [];
     let wallCapMeshes = [];
+    // TOWER-GLB: session-owned templates/atlas; static visuals are batched, physics
+    // continues to use the original platformMeshes and cell references.
+    let kitEpoch = 0, kitPromise = null, kitSettled = false, kitApplied = false;
+    let kitAtlas = null, kitMaterial = null;
+    const kitTemplates = new Map(), kitBatches = [];
     let playerMarkers = [];
     let playerHalos = [];
     let playerSprites = [];
@@ -858,7 +863,213 @@
       }
     }
 
+
+    const kitVariants = { platform:4, ice:2, lava:2, hot:1, lift:4, upper:2, rock:3 };
+    const kitWall = ["cornice_01","pipes_01","porthole_01","platform-brackets_01"];
+    const kitPaths = Object.entries(kitVariants).flatMap(([kind,n]) =>
+      Array.from({length:n},(_,i)=>"platforms/"+kind+"_"+(i+1)+".glb"))
+      .concat(kitWall.map(name=>"wall/"+name+".glb"));
+
+    function kitVariant(cell) {
+      const kind = kitVariants[cell.surface] ? cell.surface : "platform";
+      const key = kind === "rock" ? seed ^ cell.level ^ cell.sector
+        : kind === "lava" ? seed ^ 0x5511 ^ cell.level
+        : kind === "hot" ? seed ^ 0x5522 ^ cell.level
+        : kind === "ice" ? seed ^ 0x9922 ^ cell.level
+        : kind === "lift" ? seed ^ 0x7744 ^ cell.sector
+        : kind === "upper" ? seed ^ 0x3344 ^ cell.sector
+        : seed ^ (cell.level * 31 + cell.sector);
+      return "platforms/"+kind+"_"+(1+Math.floor(mulberry32(key)()*kitVariants[kind]))+".glb";
+    }
+
+    // Flatten indexed GLB primitives into one atlas material and a single mesh.
+    // Bake original material base tint into vertex colour; preserve authored UV,
+    // normal, transform and top height. No geometry work in the render loop.
+    function mergeKitParts(parts) {
+      const pos=[],norm=[],uv=[],col=[];
+      const v=new THREE.Vector3(),n=new THREE.Vector3(),nm=new THREE.Matrix3();
+      for(const part of parts){
+        const g=part.geometry, a=g.attributes, index=g.index, count=index?index.count:a.position.count;
+        nm.getNormalMatrix(part.matrix);
+        for(let k=0;k<count;k++){
+          const i=index?index.getX(k):k;
+          v.fromBufferAttribute(a.position,i).applyMatrix4(part.matrix); pos.push(v.x,v.y,v.z);
+          n.fromBufferAttribute(a.normal,i).applyMatrix3(nm).normalize(); norm.push(n.x,n.y,n.z);
+          uv.push(a.uv.getX(i),a.uv.getY(i));
+          const tint=part.tint, c=a.color;
+          col.push((c?c.getX(i):1)*(tint?tint.r:1),(c?c.getY(i):1)*(tint?tint.g:1),(c?c.getZ(i):1)*(tint?tint.b:1));
+        }
+      }
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+      geo.setAttribute("normal",new THREE.Float32BufferAttribute(norm,3));
+      geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+      geo.setAttribute("color",new THREE.Float32BufferAttribute(col,3));
+      geo.computeBoundingBox();geo.computeBoundingSphere();
+      return geo;
+    }
+
+    function disposeKitSource(scene) {
+      const geometries=new Set(),materials=new Set();
+      scene?.traverse(o=>{if(o.isMesh){geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}});
+      geometries.forEach(g=>g?.dispose());materials.forEach(m=>m?.dispose());
+      // Every source material refers to the single session atlas, disposed only by releaseTowerKit.
+    }
+
+    function flattenKit(gltf,path) {
+      const parts=[];
+      gltf.scene.updateMatrixWorld(true);
+      gltf.scene.traverse(o=>{
+        if(o.isMesh && o.geometry?.attributes?.position && o.geometry.attributes.normal && o.geometry.attributes.uv)
+          parts.push({geometry:o.geometry,matrix:o.matrixWorld,tint:o.material.color});
+      });
+      if(!parts.length)throw Error("empty Tower kit model "+path);
+      const g=mergeKitParts(parts);
+      if(path.startsWith("platforms/")){
+        const box=g.boundingBox, size=box.max.x-box.min.x;
+        if(!Number.isFinite(size)||size<=0||Math.abs(box.max.y-.23)>.01){g.dispose();throw Error("invalid platform bounds "+path);}
+        // Rock has a deliberately narrower existing contact envelope; all other
+        // platform models match platformWidth. Never scale Y (top is +0.23).
+        g.scale((path.includes("/rock_")?2.1:platformWidth)/size,1,1);
+        g.computeBoundingBox();g.computeBoundingSphere();
+      }
+      g.userData.towerGLB=path;
+      return g;
+    }
+
+    function undoTowerKit() {
+      for(const batch of kitBatches.splice(0)){
+        batch.removeFromParent();batch.geometry.dispose();
+      }
+      for(const m of platformMeshes){
+        const old=m.userData.kitFallback;
+        if(!old)continue;
+        m.geometry=old.geometry;m.material=old.material;m.scale.copy(old.scale);m.visible=old.visible;
+        delete m.userData.kitFallback;delete m.userData.towerGLB;
+      }
+      kitApplied=false;
+    }
+
+    function releaseTowerKit() {
+      ++kitEpoch;
+      undoTowerKit();
+      kitTemplates.forEach(g=>g.dispose());kitTemplates.clear();
+      kitMaterial?.dispose();kitMaterial=null;
+      kitAtlas?.dispose();kitAtlas=null;
+      kitPromise=null;kitSettled=false;
+    }
+
+    function applyTowerKit() {
+      if(kitApplied||!kitSettled||!kitMaterial||!tower||root.hidden)return;
+      const chunks=new Map();
+      const add=(level,geometry,matrix)=>{
+        const key=Math.floor(level/4);
+        if(!chunks.has(key))chunks.set(key,[]);
+        chunks.get(key).push({geometry,matrix:matrix.clone()});
+      };
+      try{
+        for(const m of platformMeshes){
+          const cell=m.userData.cell, path=kitVariant(cell), geo=kitTemplates.get(path);
+          if(!geo)continue; // individual failed GLB keeps its old visual
+          m.userData.kitFallback={geometry:m.geometry,material:m.material,scale:m.scale.clone(),visible:m.visible};
+          m.geometry=geo;m.material=kitMaterial;m.scale.set(1,1,1);
+          m.userData.towerGLB=path;
+          if(cell.surface!=="lift"){
+            m.updateMatrix();add(cell.level,geo,m.matrix);m.visible=false;
+          }
+        }
+        // Sparse decorative wall modules: three distinct sectors per floor,
+        // not one per platform/cell. Same static atlas batches as the floors.
+        const matrix=new THREE.Matrix4(),position=new THREE.Vector3(),quat=new THREE.Quaternion();
+        const axis=new THREE.Vector3(0,1,0),one=new THREE.Vector3(1,1,1);
+        for(let level=0;level<tower.levels;level++){
+          const random=mulberry32(seed ^ 0x71a11 ^ Math.imul(level+1,0x9e3779b1));
+          const offset=Math.floor(random()*tower.sectors);
+          for(let k=0;k<3;k++){
+            const sector=(offset+Math.floor(k*tower.sectors/3))%tower.sectors;
+            const path="wall/"+kitWall[Math.floor(random()*kitWall.length)]+".glb";
+            const geo=kitTemplates.get(path);if(!geo)continue;
+            position.set(0,cellBaseY({level}),0);quat.setFromAxisAngle(axis,sector*sectorWidth());
+            matrix.compose(position,quat,one);add(level,geo,matrix);
+          }
+        }
+        for(const [chunk,parts] of chunks){
+          const geo=mergeKitParts(parts);
+          geo.userData.towerGLB=true;
+          const mesh=new THREE.Mesh(geo,kitMaterial);
+          mesh.name="tower-glb-batch-"+chunk;mesh.userData.towerKitBatch=true;
+          towerRoot.add(mesh);kitBatches.push(mesh);
+        }
+        kitApplied=true;
+      }catch(error){
+        undoTowerKit();
+        console.warn("Tower kit fallback:",error.message||error);
+      }
+    }
+
+    function ensureTowerKit() {
+      if(root.hidden||!tower)return;
+      if(kitSettled){applyTowerKit();return;}
+      if(kitPromise)return;
+      if(!THREE.GLTFLoader||!CONFIG.towerMeshBase){kitSettled=true;return;}
+      const epoch=kitEpoch, base=String(CONFIG.towerMeshBase).replace(/\/?$/,"/");
+      const active=()=>epoch===kitEpoch;
+      const loadAtlas=()=>new Promise(resolve=>{
+        let done=false;
+        const timer=setTimeout(()=>{done=true;resolve(null);},12000);
+        try{
+          new THREE.TextureLoader().load(base+"platforms/tower-platforms-atlas.webp",tex=>{
+            if(done||!active()){tex.dispose();return;}
+            done=true;clearTimeout(timer);resolve(tex);
+          },undefined,()=>{if(!done){done=true;clearTimeout(timer);resolve(null);}});
+        }catch(error){done=true;clearTimeout(timer);resolve(null);}
+      });
+      kitPromise=(async()=>{
+        const atlas=await loadAtlas();
+        if(!active()){atlas?.dispose();return;}
+        if(!atlas){kitSettled=true;return;}
+        kitAtlas=atlas;
+        // GLTFLoader calls this handler for the relative image URI in all 22
+        // GLBs. One GPU texture and one HTTP atlas request, not 22 copies.
+        const manager=new THREE.LoadingManager();
+        manager.addHandler(/tower-platforms-atlas\.webp$/i,{load(_url,ok){ok(atlas);return atlas;}});
+        const loader=new THREE.GLTFLoader(manager);
+        const load=path=>new Promise(resolve=>{
+          let done=false;
+          const timer=setTimeout(()=>{done=true;resolve(null);},15000);
+          const fail=()=>{if(!done){done=true;clearTimeout(timer);resolve(null);}};
+          try{
+            loader.load(base+path,gltf=>{
+              if(done||!active()){disposeKitSource(gltf.scene);return;}
+              done=true;clearTimeout(timer);
+              try{resolve(flattenKit(gltf,path));}catch(error){resolve(null);}
+              finally{disposeKitSource(gltf.scene);}
+            },undefined,fail);
+          }catch(error){fail();}
+        });
+        // Small batches avoid flooding weak clients with parsing and network IO.
+        for(let i=0;i<kitPaths.length;i+=6){
+          if(!active())return;
+          const slice=kitPaths.slice(i,i+6),loaded=await Promise.all(slice.map(load));
+          if(!active()){loaded.forEach(g=>g?.dispose());return;}
+          loaded.forEach((g,k)=>{if(g)kitTemplates.set(slice[k],g);});
+        }
+        if(!active())return;
+        if(!kitTemplates.size){atlas.dispose();kitAtlas=null;kitSettled=true;return;}
+        atlas.flipY=false;
+        if(THREE.SRGBEncoding!==undefined)atlas.encoding=THREE.SRGBEncoding;
+        if("colorSpace" in atlas&&THREE.SRGBColorSpace!==undefined)atlas.colorSpace=THREE.SRGBColorSpace;
+        kitMaterial=new THREE.MeshStandardMaterial({map:atlas,vertexColors:true,roughness:.82,metalness:.18});
+        kitSettled=true;applyTowerKit();
+      })().catch(error=>{
+        if(!active())return;
+        releaseTowerKit();kitSettled=true;
+        console.warn("Tower kit unavailable:",error.message||error);
+      });
+    }
+
     function replaceTowerRoot() {
+      undoTowerKit();
       towerRoot.traverse((obj) => {
         if (obj.isMesh) safeDispose(obj);
       });
@@ -1490,6 +1701,7 @@
         makeSurface(cell);
         makeObject(cell);
       }
+      ensureTowerKit();
 
       buildBirds();
 
@@ -3515,6 +3727,7 @@
       status.textContent = "LANDING VIDEO · PREPARING TOWER...";
       try {
         if (!tower) buildTower(getSessionTowerSeed());
+        else ensureTowerKit();
       } catch (error) {
         gameStarted = false;
         status.textContent = "TOWER ERROR: " + (error?.message || "BUILD FAILED");
@@ -3611,6 +3824,30 @@
         return false;
       }
     };
+    // The embedding loader hides Tower on handoff; keep collision/preview
+    // state but release every GLB-owned geometry, batch and shared atlas.
+    new MutationObserver(() => {
+      if(root.hidden)releaseTowerKit();
+      else ensureTowerKit();
+    }).observe(root,{attributes:true,attributeFilter:["hidden"]});
+
+    // Read-only QA snapshot and same-renderer PNG, enabled only for the probe.
+    if(new URLSearchParams(location.search).get("bcm_qa_tower_glb")==="1"){
+      window.BCMTowerAPI.glbEvidence = (capture=false) => {
+        renderViews();
+        const p=players[0], m=platformMeshes.find(m=>m.userData.cell===p.currentCell);
+        const models=platformMeshes.filter(m=>m.geometry.userData.towerGLB);
+        const visibleBatches=kitBatches.filter(m=>m.visible);
+        return {seed,settled:kitSettled,templates:kitTemplates.size,models:models.length,
+          boxes:platformMeshes.filter(m=>!m.geometry.userData.towerGLB).length,
+          batches:visibleBatches.length,atlas:kitAtlas?1:0, calls:renderer.info.render.calls,
+          triangles:renderer.info.render.triangles,geometryMemory:renderer.info.memory.geometries,
+          textureMemory:renderer.info.memory.textures,player:{y:p.y,grounded:p.grounded,cellY:m?.position.y,
+            top:m?.geometry.boundingBox?.max.y,level:p.currentCell?.level,sector:p.currentCell?.sector},
+          sample:models.slice(0,10).map(m=>({path:m.geometry.userData.towerGLB,type:m.geometry.type,top:m.geometry.boundingBox.max.y})),
+          png:capture?renderer.domElement.toDataURL("image/png"):undefined};
+      };
+    }
     window.BCMTowerAPI.mount = (targetRoot) => {
       if (targetRoot && targetRoot !== root) {
         root.hidden = false;
@@ -3649,7 +3886,15 @@
   }
 
   function waitForThree() {
-    loadScript(THREE_URL).then(bootAll).catch((error) => {
+    loadScript(THREE_URL).then(() => {
+      // Optional visual kit: a failed/missing loader never blocks the original Tower.
+      if (window.THREE.GLTFLoader || !CONFIG.gltfLoaderUrl) return;
+      let timer;
+      return Promise.race([
+        loadScript(CONFIG.gltfLoaderUrl, () => !!window.THREE.GLTFLoader),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Tower GLTF loader timeout")), 5000); })
+      ]).catch(() => {}).finally(() => clearTimeout(timer));
+    }).then(bootAll).catch((error) => {
       document.querySelectorAll(".bcm-tower-status").forEach((el) => {
         el.textContent = "ERROR: " + error.message;
       });

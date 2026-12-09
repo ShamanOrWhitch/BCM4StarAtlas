@@ -116,6 +116,8 @@ async function serveFixture(req, res) {
       const byBase = (pattern) => allAssets.filter((a) => a.type === "image" && pattern.test(a.name.split("/").pop())).map((a) => a.url);
       const towerConfig = {
         threeUrl: assetUrl("assets/js/three.min.js"),
+        gltfLoaderUrl: assetUrl("assets/js/GLTFLoader.js"),
+        towerMeshBase: assetUrl("tower/assets/mesh/"),
         transition: pick(["tower.mp4"], "video", allAssets),
         planetTransition: pick(["onicss.mp4"], "video", allAssets),
         planetTransitions: {

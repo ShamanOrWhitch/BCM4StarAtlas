@@ -11,6 +11,7 @@ on:
       - "scripts/warp-map-gamepad-probe.mjs"
       - "scripts/hold-toggle-probe.mjs"
       - "scripts/tower-backdrops-probe.mjs"
+      - "scripts/tower-glb-probe.mjs"
       - "scripts/planet-ids-probe.mjs"
       - "scripts/space-tube-birth-probe.mjs"
       - "scripts/warp-grid-frame-cost-probe.mjs"
@@ -103,6 +104,12 @@ jobs:
         id: browser
         run: npx playwright install --with-deps chromium
         working-directory: tools/minisim-qa
+      - name: Run Tower GLB kit (TOWER-GLB)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        timeout-minutes: 4
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/tower-glb-probe.mjs
       - name: Run Calico physical damage parity
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs
