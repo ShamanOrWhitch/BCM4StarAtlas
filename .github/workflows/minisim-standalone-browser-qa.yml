@@ -323,18 +323,22 @@ jobs:
           npx playwright install --with-deps chromium
         working-directory: tools/minisim-qa
       - name: Run race fleet loading gate (BUG-068)
+        timeout-minutes: 3
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
         env:
           MINISIM_QA_CHILD: scripts/first-planet-race-load-probe.mjs
       - name: Run isolated dance room (IDEA-075)
+        if: ${{ !cancelled() }}
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
         env:
           MINISIM_QA_CHILD: scripts/bboy-room-probe.mjs
       - name: Run planet day/night cycle (IDEA-059a)
+        if: ${{ !cancelled() }}
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
         env:
           MINISIM_QA_CHILD: scripts/island-day-night-probe.mjs
       - name: Run island supply event (IDEA-061a)
+        if: ${{ !cancelled() }}
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
         env:
           MINISIM_QA_CHILD: scripts/island-event-probe.mjs

@@ -63,12 +63,16 @@ const EMPTY: Hud = {
   pitNear: false,
 };
 
+type FleetFrame = FleetStatus & { time: number; go: number; phase: Phase };
+
 export function ShoalRace({
   onLeave,
   onStartAudio,
+  onReady,
+  onLoadError,
   seed = 0,
   planet,
-}: { onLeave?: () => void; onStartAudio?: () => void; seed?: number; planet?: string } = {}) {
+}: { onLeave?: () => void; onStartAudio?: () => void; onReady?: () => void; onLoadError?: (error: unknown) => void; seed?: number; planet?: string } = {}) {
   const raceSeed = Number(seed) >>> 0;
   // Each planet has its own form of the race and its own level (race-modes.ts).
   const [level, setLevel] = useState(() => loadRaceLevel(planet));
@@ -99,9 +103,16 @@ export function ShoalRace({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const race = createRace(raceSeed, planet, undefined, kind);
+    let race: Race, world: ReturnType<typeof createWorld>;
+    try {
+      race = createRace(raceSeed, planet, undefined, kind);
+      world = createWorld(canvas);
+    } catch (error) {
+      if (!onLoadError) throw error;
+      onLoadError(error);
+      return;
+    }
     raceRef.current = race;
-    const world = createWorld(canvas);
     fleetRef.current = false;
     setFleet(world.fleetStatus());
     const unbindKeys = bindKeyboard(window);
@@ -109,13 +120,15 @@ export function ShoalRace({
     const unbind = () => { unbindKeys(); unbindPad(); };
     let audio: { ctx: AudioContext; osc: OscillatorNode; gain: GainNode } | null = null;
 
+    let renderedFrames = 0;
+    let firstFleetFrame: FleetFrame | null = null;
     const probe = {
       getYaw: () => race.cars[0].yaw,
       getSpeed: () => race.cars[0].speed,
       setKeys: (codes: string[]) => setForced(codes),
       // QA (derby, 29.11.2026): the race itself, to stage a ram in Planet Lab.
       race,
-      getFleet: () => ({ ...world.fleetStatus(), time: race.time, go: race.go, phase: phaseRef.current }),
+      getFleet: () => ({ ...world.fleetStatus(), time: race.time, go: race.go, phase: phaseRef.current, renderedFrames, firstFrame: firstFleetFrame }),
       setSteer: (v: number) => {
         setForced(v > 0 ? ["KeyW", "KeyA"] : v < 0 ? ["KeyW", "KeyD"] : ["KeyW"]);
       },
@@ -155,10 +168,22 @@ export function ShoalRace({
         rHeld = true;
       } else rHeld = false;
 
-      world.update(race, phaseRef.current, viewRef.current, dt, elapsed);
+      // CI-RACE-LOAD: the mount contract is a usable first frame, not GLB completion.
+      // Regression: scripts/race-balance.test.mjs, scripts/first-planet-race-load-probe.mjs.
+      try {
+        world.update(race, phaseRef.current, viewRef.current, dt, elapsed);
+      } catch (error) {
+        cancelAnimationFrame(frame);
+        if (!renderedFrames) onLoadError?.(error);
+        throw error;
+      }
       const nextFleet = world.fleetStatus();
       if (nextFleet.ready !== fleetRef.current || !nextFleet.ready && now - hudAt > 100) setFleet(nextFleet);
       fleetRef.current = nextFleet.ready;
+      if (++renderedFrames === 1) {
+        firstFleetFrame = { ...nextFleet, time: race.time, go: race.go, phase: phaseRef.current };
+        onReady?.();
+      }
       const map = mapRef.current;
       if (map && phaseRef.current !== "gate") paintMap(map, race);
 
@@ -691,7 +716,7 @@ declare global {
     __controlsTest?: {
       getYaw: () => number;
       getSpeed: () => number;
-      getFleet?: () => FleetStatus & { time: number; go: number; phase: Phase };
+      getFleet?: () => FleetFrame & { renderedFrames: number; firstFrame: FleetFrame | null };
       setKeys?: (codes: string[]) => void;
       setSteer?: (v: number) => void;
     };

@@ -88,3 +88,43 @@ test("BUG-068 road race is fast and half-worn ships retain useful cruise speed",
   assert.ok(hull >= .85 * fresh, `half hull averaged ${hull.toFixed(2)}, need >=85% of ${fresh.toFixed(2)}`);
   assert.ok(worn >= .75 * fresh, `half hull and engine averaged ${worn.toFixed(2)}, need >=75% of ${fresh.toFixed(2)}`);
 });
+
+// CI-RACE-LOAD: direct startMode=race used to leave the mount Promise pending forever.
+// Execute the actual component's rendered-frame state transition with an unsettled fleet.
+function directRaceReadiness(embed, component) {
+  const child = embed.match(/<ShoalRace[^\n]*\/>/)?.[0] || "";
+  let resolveCount = 0, rejectCount = 0, renderedFrames = 0, firstFleetFrame = null;
+  const onReady = /\bonReady=\{onReady\}/.test(child) ? () => { resolveCount++; } : undefined;
+  const onLoadError = /\bonLoadError=\{onLoadError\}/.test(child) ? () => { rejectCount++; } : undefined;
+  const start = component.indexOf("      world.update(race, phaseRef.current, viewRef.current, dt, elapsed);");
+  const tryStart = component.lastIndexOf("      try {", start);
+  const begin = component.slice(tryStart, start).trim() === "try {" ? tryStart : start;
+  const end = component.indexOf("      const map = mapRef.current;", start);
+  const code = component.slice(begin, end);
+  const driver = new Function("world", "onReady", "onLoadError", `
+    let renderedFrames=0, firstFleetFrame=null, frame=1;
+    const race={time:0,go:0}, phaseRef={current:"gate"},viewRef={current:0},fleetRef={current:false};
+    const dt=1/60,elapsed=0,now=150,hudAt=0,setFleet=()=>{},cancelAnimationFrame=()=>{};
+    return { draw(){ ${code} }, read(){return {renderedFrames,firstFleetFrame}} };
+  `);
+  const pending = {ready:false,visibleShips:0,visibleFallback:0};
+  let fail = false;
+  const world = {update(){if(fail)throw Error("first render failed");},fleetStatus:()=>pending};
+  const normal=driver(world,onReady,onLoadError);
+  normal.draw(); normal.draw();
+  const beforeError={resolveCount,rejectCount,...normal.read()};
+  fail=true;
+  const broken=driver(world,onReady,onLoadError);
+  try { broken.draw(); } catch {}
+  return {...beforeError,rejectedOnFirstRender:rejectCount};
+}
+test("direct race resolves mount on its first rendered frame even while GLBs are pending",()=>{
+  const component=readFileSync(new URL("mini-sim/first-planet/src/components/shoal-race.tsx",ROOT),"utf8");
+  const embed=readFileSync(new URL("mini-sim/first-planet/src/first-planet-embed.tsx",ROOT),"utf8");
+  const actual=directRaceReadiness(embed,component);
+  assert.equal(actual.resolveCount,1,"direct race mount never resolved, or resolved repeatedly");
+  assert.equal(actual.firstFleetFrame?.ready,false,"mount readiness must not require fleet readiness");
+  assert.equal(actual.firstFleetFrame?.visibleFallback,0);
+  assert.equal(actual.firstFleetFrame?.time,0);
+  assert.equal(actual.rejectedOnFirstRender,1,"failed first render never rejected direct mount");
+});

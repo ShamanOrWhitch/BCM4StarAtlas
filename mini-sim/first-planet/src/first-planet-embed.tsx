@@ -201,7 +201,7 @@ function FirstPlanetApp({
   }
 
   return mode === "race"
-    ? <ShoalRace seed={Number(context.raceSeed) >>> 0} planet={context.planet} onLeave={leaveRace} onStartAudio={startRaceMusic} />
+    ? <ShoalRace seed={Number(context.raceSeed) >>> 0} planet={context.planet} onLeave={leaveRace} onStartAudio={startRaceMusic} onReady={onReady} onLoadError={onLoadError} />
     : <DesertIsland
         context={context}
         live={live}
