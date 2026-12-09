@@ -64,6 +64,10 @@ const EMPTY: Hud = {
 };
 
 type FleetFrame = FleetStatus & { time: number; go: number; phase: Phase };
+export type RaceFailure = { message: string; phase: Phase; frame: number };
+function raceFailure(phase: Phase, frame: number): RaceFailure {
+  return { message: "Не удалось продолжить гонку. Вернитесь на остров.", phase, frame };
+}
 
 export function ShoalRace({
   onLeave,
@@ -73,7 +77,7 @@ export function ShoalRace({
   onRuntimeError,
   seed = 0,
   planet,
-}: { onLeave?: () => void; onStartAudio?: () => void; onReady?: () => void; onLoadError?: (error: unknown) => void; onRuntimeError?: (error: unknown) => void; seed?: number; planet?: string } = {}) {
+}: { onLeave?: () => void; onStartAudio?: () => void; onReady?: () => void; onLoadError?: (error: unknown, detail?: RaceFailure) => void; onRuntimeError?: (error: unknown, detail: RaceFailure) => void; seed?: number; planet?: string } = {}) {
   const raceSeed = Number(seed) >>> 0;
   // Each planet has its own form of the race and its own level (race-modes.ts).
   const [level, setLevel] = useState(() => loadRaceLevel(planet));
@@ -92,6 +96,18 @@ export function ShoalRace({
   const fleetRef = useRef(false);
   const [fleet, setFleet] = useState<FleetStatus>({ready:false, failed:false, models:0, fallback:0, visibleShips:0, visibleFallback:0, loaded:0, total:0});
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
+  const errorButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (runtimeError === null) return;
+    errorButton.current?.focus();
+    // The race input loop has been unbound. Only the error menu owns the pad.
+    const unbindMenu = bindGamepad(window, "race");
+    const exit = (event: KeyboardEvent) => {
+      if (event.code === "Escape" && !event.repeat) errorButton.current?.click();
+    };
+    window.addEventListener("keydown", exit);
+    return () => { unbindMenu(); window.removeEventListener("keydown", exit); };
+  }, [runtimeError]);
   const [muted, setMuted] = useState(false);
   const [tilt, setTilt] = useState(false);
   // Touch controls are shown by the device, not by a CSS class (owner 23.11.2026).
@@ -111,8 +127,10 @@ export function ShoalRace({
       race = createRace(raceSeed, planet, undefined, kind);
       world = createWorld(canvas);
     } catch (error) {
-      setRuntimeError(String(error));
-      onLoadError?.(error);
+      const detail = raceFailure(phaseRef.current, 0);
+      console.error("BCM race initialization failed", error);
+      setRuntimeError(detail.message);
+      onLoadError?.(error, detail);
       return;
     }
     raceRef.current = race;
@@ -133,6 +151,10 @@ export function ShoalRace({
       race,
       getFleet: () => ({ ...world.fleetStatus(), time: race.time, go: race.go, phase: phaseRef.current, renderedFrames, readyCalls, firstFrame: firstFleetFrame }),
       getMemory: () => world.memoryStatus(),
+      auditSharedResources: () => world.auditSharedResources(),
+      auditPrograms: () => world.auditPrograms(),
+      rebuildForProbe: () => world.rebuildForProbe(race),
+      disposeForProbe: (failed = false) => { cleanup(failed); world.dispose(failed); return world.fleetStatus(); },
       setSteer: (v: number) => {
         setForced(v > 0 ? ["KeyW", "KeyA"] : v < 0 ? ["KeyW", "KeyD"] : ["KeyW"]);
       },
@@ -177,14 +199,14 @@ export function ShoalRace({
       // CI-RACE-LOAD: the mount contract is a usable first frame, not GLB completion.
       // Regression: scripts/race-balance.test.mjs, scripts/first-planet-race-load-probe.mjs.
       world.update(race, phaseRef.current, viewRef.current, dt, elapsed);
+      // update returns immediately after renderer.render. Mark the boundary
+      // before any HUD/fleet/notification work can throw.
+      const firstRendered = ++renderedFrames === 1;
+      if (firstRendered) { readyCalls++; onReady?.(); }
       const nextFleet = world.fleetStatus();
+      if (firstRendered) firstFleetFrame = { ...nextFleet, time: race.time, go: race.go, phase: phaseRef.current };
       if (nextFleet.ready !== fleetRef.current || !nextFleet.ready && now - hudAt > 100) setFleet(nextFleet);
       fleetRef.current = nextFleet.ready;
-      if (++renderedFrames === 1) {
-        firstFleetFrame = { ...nextFleet, time: race.time, go: race.go, phase: phaseRef.current };
-        readyCalls++;
-        onReady?.();
-      }
       const map = mapRef.current;
       if (map && phaseRef.current !== "gate") paintMap(map, race);
 
@@ -215,9 +237,11 @@ export function ShoalRace({
         cleanup(true);
         fleetRef.current = false;
         setFleet(world.fleetStatus());
-        setRuntimeError(String(error));
-        if (!renderedFrames) onLoadError?.(error);
-        else onRuntimeError?.(error);
+        const detail = raceFailure(phaseRef.current, renderedFrames);
+        console.error("BCM race frame failed", error);
+        setRuntimeError(detail.message);
+        if (!renderedFrames) onLoadError?.(error, detail);
+        else onRuntimeError?.(error, detail);
       }
     };
     frame = requestAnimationFrame(loop);
@@ -291,14 +315,13 @@ export function ShoalRace({
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-bg text-fg">
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
-      {runtimeError !== null && (
-        <section role="alert" data-race-runtime-error className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-bg p-6 text-center text-fg">
+      {runtimeError !== null ? (
+        <section role="alert" data-race-runtime-error data-gamepad-menu className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-4 overflow-y-auto bg-bg p-6 text-center text-fg">
           <h2 className="text-xl font-medium">Гонка остановлена из-за ошибки</h2>
-          <p className="max-w-xl break-all text-sm">{runtimeError}</p>
-          {onLeave && <button type="button" onClick={onLeave} className="rounded-lg border border-line px-5 py-3">На остров</button>}
+          <p className="max-w-xl break-words text-sm">{runtimeError}</p>
+          <button ref={errorButton} type="button" onClick={() => onLeave ? onLeave() : window.history.back()} className="min-h-12 rounded-lg border border-line px-5 py-3">{onLeave ? "На остров" : "Назад"}</button>
         </section>
-      )}
-
+      ) : <>
       {phase === "gate" ? (
         <section data-gamepad-menu className="absolute inset-x-0 bottom-0 z-10 max-h-96 overflow-y-auto border-t border-line bg-surface/92 p-5 backdrop-blur-md md:inset-y-0 md:left-0 md:max-h-none md:w-96 md:border-t-0 md:border-r">
           <p className="text-xs font-medium tracking-widest text-primary uppercase">
@@ -624,6 +647,7 @@ export function ShoalRace({
           </div>
         </section>
       ) : null}
+      </>}
     </main>
   );
 }
@@ -741,6 +765,10 @@ declare global {
       getSpeed: () => number;
       getFleet?: () => FleetFrame & { renderedFrames: number; readyCalls: number; firstFrame: FleetFrame | null };
       getMemory?: () => ReturnType<ReturnType<typeof createWorld>["memoryStatus"]>;
+      auditSharedResources?: ReturnType<typeof createWorld>["auditSharedResources"];
+      auditPrograms?: ReturnType<typeof createWorld>["auditPrograms"];
+      rebuildForProbe?: () => void;
+      disposeForProbe?: (failed?: boolean) => FleetStatus;
       setKeys?: (codes: string[]) => void;
       setSteer?: (v: number) => void;
     };

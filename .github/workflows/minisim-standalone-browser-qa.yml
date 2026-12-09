@@ -359,7 +359,7 @@ jobs:
   standalone-island-source:
     name: standalone-island (fresh source build, dance room)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
         with:
@@ -385,7 +385,7 @@ jobs:
           npx playwright install --with-deps chromium
         working-directory: tools/minisim-qa
       - name: Run race fleet loading gate (BUG-068)
-        timeout-minutes: 3
+        timeout-minutes: 8
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
         env:
           MINISIM_QA_CHILD: scripts/first-planet-race-load-probe.mjs

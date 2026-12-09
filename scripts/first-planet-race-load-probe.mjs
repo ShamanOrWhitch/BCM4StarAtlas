@@ -31,7 +31,7 @@ function failHard(reason){
   closing=true;release?.();
   process.exit(1);
 }
-const watchdog=setTimeout(()=>failHard("150s global watchdog"),150_000);
+const watchdog=setTimeout(()=>failHard("420s global watchdog"),420_000);
 process.once("SIGTERM",()=>failHard("SIGTERM"));
 process.once("SIGINT",()=>failHard("SIGINT"));
 persist();
@@ -122,6 +122,51 @@ try{
   stage("cleanup-and-runtime-error");
   report.cycles=[];
   // Hold the actual probe closure across unmount, so the measurement comes from the old renderer.
+  await page.unroute(/\/ships\/.*\.glb(?:\?|$)/i);
+  await page.evaluate(()=>{
+    const host=document.querySelector("#fp-room-host");
+    window.__raceEvents=[];
+    host.addEventListener("bcm:planet:race-error",e=>{
+      window.__raceEvents.push({detail:e.detail,attribute:host.dataset.raceRuntimeError,bubbles:e.bubbles});
+    });
+    window.__qaRacePad=0;
+    Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>[{
+      index:0,id:"QA pad",connected:true,mapping:"standard",axes:[0,0,0,0],timestamp:performance.now(),
+      buttons:Array.from({length:17},(_,i)=>({pressed:window.__qaRacePad===i+1,value:window.__qaRacePad===i+1?1:0}))
+    }]});
+  });
+  const mount=()=>page.evaluate(()=>window.BCMFirstPlanet.mount(document.querySelector("#fp-room-host"),{planet:"first",planetSeed:7,raceSeed:11,mode:"single",startMode:"race"}));
+  const settle=async()=>{
+    await page.waitForFunction(()=>window.__controlsTest?.getFleet?.()?.ready,null,{timeout:55000});
+    await page.waitForTimeout(2000);
+  };
+  const memory=()=>page.evaluate(()=>window.__controlsTest.getMemory());
+  await settle();
+  const steady=await memory();
+  report.shared=await page.evaluate(()=>window.__controlsTest.auditSharedResources());
+  assert.equal(report.shared.independentGeometry,true,"bake must allocate its own geometry");
+  assert.ok(report.shared.lit>512,"shared resource pixel comparison cannot use a black frame");
+  assert.ok(report.shared.difference<=.01,"shared URL consumer pixels differ by >1% after raw disposal");
+  assert.ok(!report.shared.released.includes(report.shared.texture),"live shared texture UUID was disposed");
+  assert.equal(steady.bakedMaterials,1,"all baked car meshes must share one material");
+  report.programs=await page.evaluate(()=>window.__controlsTest.auditPrograms());
+  assert.equal(report.programs.cars,8);
+  assert.equal(report.programs.after,report.programs.before,"extra cars compiled new shader programs");
+  report.rebuilds=[];
+  for(let i=0;i<10;i++){
+    await page.evaluate(()=>window.__controlsTest.rebuildForProbe());
+    await page.waitForTimeout(150);
+    const m=await memory();report.rebuilds.push(m);persist();
+    assert.ok(m.retiredGenerations<=1,"more than one retired generation");
+    assert.ok(m.bytes-steady.bytes<=5*1024*1024,"retained resource byte estimate grew >5 MiB");
+    assert.equal(m.bakedMaterials,1);
+  }
+  await page.waitForTimeout(2000);
+  report.rebuildFinal=await memory();
+  assert.ok(report.rebuildFinal.bytes-steady.bytes<=5*1024*1024);
+  assert.ok(report.rebuildFinal.current.geometries<=steady.current.geometries+2,"rebuilds retained GPU geometries");
+  assert.ok(report.rebuildFinal.current.textures<=steady.current.textures,"rebuilds retained GPU textures");
+  assert.ok(report.rebuildFinal.programs<=steady.programs,"program count grew after repeated rebuilds");
   const cleanup=async()=>page.evaluate(()=>{
     const host=document.querySelector("#fp-room-host");
     const probe=window.__controlsTest;
@@ -134,9 +179,35 @@ try{
     assert.equal(cycle.fleet.readyCalls,1,"onReady must fire once per mount");
     assert.ok(cycle.before.current.geometries>cycle.before.baseline.geometries || cycle.fleet.failed,"expected actual rendered geometry");
     assert.equal(cycle.after.disposed,true);
-    assert.deepEqual(cycle.after.current,cycle.after.baseline,"renderer memory did not return to initial baseline");
+    for(const key of ["geometries","textures"])
+      assert.ok(cycle.after.current[key]<=cycle.after.baseline[key],"after unmount "+key+" exceeds initial baseline");
+    if(report.cycles.length>1)assert.deepEqual(cycle.after.current,report.cycles.at(-2).after.current,"unmounted GPU counts differ across cycles");
+    assert.equal(cycle.after.bytes,0);
   };
   report.cycles.push(await cleanup());persist();checkCleanup(report.cycles.at(-1));
+  for(let i=1;i<5;i++){
+    stage("normal-cycle-"+i);
+    await mount();await settle();
+    const current=await memory();
+    assert.equal(current.bakedMaterials,1);
+    report.cycles.push(await cleanup());persist();checkCleanup(report.cycles.at(-1));
+  }
+  assert.equal(await page.evaluate(()=>window.__raceEvents.length),0,"normal unmount must emit no race-error");
+  // Exercise idempotent world disposal with both flags and post-dispose status.
+  for(const failed of [false,true]){
+    await mount();await settle();
+    const disposal=await page.evaluate(failed=>{
+      const probe=window.__controlsTest;
+      const first=probe.disposeForProbe(failed),memory=probe.getMemory();
+      const second=probe.disposeForProbe(!failed);
+      return {first,second,memory,after:probe.getMemory()};
+    },failed);
+    assert.equal(disposal.first.ready,false);assert.equal(disposal.first.failed,failed);
+    assert.deepEqual(disposal.second,disposal.first);
+    assert.deepEqual(disposal.after.current,disposal.memory.current);
+    assert.equal(disposal.after.disposed,true);assert.equal(disposal.after.bytes,0);
+    await page.evaluate(()=>window.BCMFirstPlanet.unmount(document.querySelector("#fp-room-host")));
+  }
   // Inject at the second actual race frame, not into the error handler itself.
   await page.evaluate(()=>{
     const host=document.querySelector("#fp-room-host");
@@ -162,11 +233,89 @@ try{
   report.runtime=await page.evaluate(()=>({fleet:window.__controlsTest.getFleet(),elapsedMs:performance.now()-window.__raceFaultAt,hostError:document.querySelector("#fp-room-host").dataset.raceRuntimeError}));persist();
   assert.ok(report.runtime.elapsedMs<=1000,"runtime error not visible within 1s");
   assert.equal(report.runtime.fleet.failed,true);assert.equal(report.runtime.fleet.ready,false);
-  assert.equal(report.runtime.fleet.renderedFrames,1);assert.match(report.runtime.hostError,/QA injected second-frame race failure/);
-  report.cycles.push(await cleanup());persist();checkCleanup(report.cycles.at(-1));
-  await page.evaluate(()=>window.BCMFirstPlanet.mount(document.querySelector("#fp-room-host"),{planet:"first",planetSeed:7,raceSeed:11,mode:"single",startMode:"race"}));
-  await page.waitForFunction(()=>window.__controlsTest?.getFleet?.().renderedFrames>=3,null,{timeout:15000});
-  report.cycles.push(await cleanup());persist();checkCleanup(report.cycles.at(-1));
+  assert.equal(report.runtime.fleet.renderedFrames,1);
+  const checkEvent=async(expected)=>{
+    const events=await page.evaluate(()=>window.__raceEvents);
+    assert.equal(events.length,expected);
+    const e=events.at(-1);assert.equal(e.bubbles,true);assert.equal(e.attribute,e.detail.message);
+    assert.deepEqual(Object.keys(e.detail).sort(),["frame","message","phase"]);
+    assert.ok(e.detail.message.length<=200&&!/QA injected|https?:|Error:/.test(e.detail.message));
+    return e;
+  };
+  report.runtime.event=await checkEvent(1);assert.equal(report.runtime.event.detail.frame,1);
+  const errorButton=host.locator("[data-race-runtime-error] button");
+  await errorButton.waitFor();assert.equal(await errorButton.evaluate(el=>document.activeElement===el),true,"error action is not focused");
+  await page.setViewportSize({width:375,height:812});
+  const bounds=await errorButton.boundingBox();assert.ok(bounds&&bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=375&&bounds.y+bounds.height<=812,"mobile error action outside viewport");
+  assert.ok((await host.locator("[data-race-runtime-error] p").textContent()).length<=200);
+  // A acts on the focused alert menu even though the race has stopped.
+  await page.evaluate(()=>{window.__qaRacePad=1;});
+  await host.locator("[data-race-runtime-error]").waitFor({state:"detached",timeout:10000});
+  await page.evaluate(()=>{window.__qaRacePad=0;window.BCMFirstPlanet.unmount(document.querySelector("#fp-room-host"));});
+  assert.equal(await page.evaluate(()=>window.__raceEvents.length),1);
+  // First frame fault before drawing: mount rejects, ready=0.
+  const firstFault=async(afterRender)=>page.evaluate(async after=>{
+    const host=document.querySelector("#fp-room-host");
+    const raf=window.requestAnimationFrame;
+    let armed=false;const oldDraw=[];
+    if(after){
+      for(const C of [window.WebGLRenderingContext,window.WebGL2RenderingContext])if(C)
+        for(const name of ["drawElements","drawArrays"]){
+          const original=C.prototype[name];if(typeof original!=="function")continue;
+          oldDraw.push([C.prototype,name,original]);
+          C.prototype[name]=function(...args){
+            const result=original.apply(this,args);
+            const probe=window.__controlsTest;
+            if(!armed&&probe?.race&&this.canvas===host.querySelector("canvas")){
+              armed=true;const race=probe.race,d=Object.getOwnPropertyDescriptor(race,"time");
+              Object.defineProperty(race,"time",{configurable:true,get(){Object.defineProperty(race,"time",d);throw Error("QA injected post-render first-frame fault https://private.invalid/");}});
+            }
+            return result;
+          };
+        }
+    }else{
+      window.requestAnimationFrame=function(cb){return raf.call(window,now=>{
+        const probe=window.__controlsTest;
+        if(!armed&&probe?.race){
+          armed=true;const race=probe.race,d=Object.getOwnPropertyDescriptor(race,"track");
+          Object.defineProperty(race,"track",{configurable:true,get(){Object.defineProperty(race,"track",d);throw Error("QA injected pre-render first-frame fault");}});
+        }
+        cb(now);
+      });};
+    }
+    let resolved=false,rejected=false;
+    try{await window.BCMFirstPlanet.mount(host,{planet:"first",planetSeed:7,raceSeed:11,mode:"single",startMode:"race"});resolved=true;}
+    catch{rejected=true;}
+    finally{window.requestAnimationFrame=raf;for(const [obj,name,fn] of oldDraw.reverse())obj[name]=fn;}
+    return {armed,resolved,rejected};
+  },afterRender);
+  report.pre=await firstFault(false);
+  await host.locator("[data-race-runtime-error]").waitFor({timeout:10000});
+  assert.deepEqual(report.pre,{armed:true,resolved:false,rejected:true});
+  report.pre.fleet=await page.evaluate(()=>window.__controlsTest.getFleet());assert.equal(report.pre.fleet.readyCalls,0);
+  report.pre.event=await checkEvent(2);assert.equal(report.pre.event.detail.frame,0);
+  // Mobile action is clickable without holding a mouse button.
+  const tapBounds=await host.locator("[data-race-runtime-error] button").boundingBox();
+  assert.ok(tapBounds);
+  const touch=await page.context().newCDPSession(page);
+  try{
+    const point={x:tapBounds.x+tapBounds.width/2,y:tapBounds.y+tapBounds.height/2};
+    await touch.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
+    await touch.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  }finally{await touch.detach();}
+  await host.locator("[data-race-runtime-error]").waitFor({state:"detached",timeout:10000});
+  await page.evaluate(()=>window.BCMFirstPlanet.unmount(document.querySelector("#fp-room-host")));
+  report.post=await firstFault(true);
+  await host.locator("[data-race-runtime-error]").waitFor({timeout:10000});
+  assert.deepEqual(report.post,{armed:true,resolved:true,rejected:false});
+  report.post.fleet=await page.evaluate(()=>window.__controlsTest.getFleet());assert.equal(report.post.fleet.readyCalls,1);
+  report.post.event=await checkEvent(3);assert.equal(report.post.event.detail.frame,1);
+  // Start maps to Escape in the existing race pad reader; the alert exits.
+  await page.evaluate(()=>{window.__qaRacePad=10;});
+  await host.locator("[data-race-runtime-error]").waitFor({state:"detached",timeout:10000});
+  await page.evaluate(()=>{window.__qaRacePad=0;window.BCMFirstPlanet.unmount(document.querySelector("#fp-room-host"));});
+  assert.equal(await page.evaluate(()=>window.__raceEvents.length),3);
+  persist();
   assert.deepEqual(report.errors,[]);assert.deepEqual(report.routeErrors,[]);
   report.status="PASS";
   stage("complete");

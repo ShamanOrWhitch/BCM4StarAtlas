@@ -76,7 +76,10 @@ export type World = {
   update: (race: Race, phase: Phase, view: number, dt: number, elapsed: number) => void;
   resize: () => void;
   dispose: (failed?: boolean) => void;
-  memoryStatus: () => { baseline: { geometries: number; textures: number }; current: { geometries: number; textures: number }; disposed: boolean };
+  memoryStatus: () => { baseline: { geometries: number; textures: number }; current: { geometries: number; textures: number }; disposed: boolean; bytes: number; programs: number; bakedMaterials: number; retiredGenerations: number };
+  auditSharedResources: () => Promise<{ difference: number; lit: number; texture: string; released: string[]; independentGeometry: boolean }>;
+  rebuildForProbe: (race: Race) => void;
+  auditPrograms: () => { before: number; after: number; cars: number };
 };
 
 function ribbon(
@@ -183,8 +186,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const baseline = { ...renderer.info.memory };
   const scene = new THREE.Scene();
   let disposed = false, failed = false;
-  // Retired track/map groups can share resources with live objects. Retain their
-  // resource identities until teardown, then dispose each owned resource once.
+  // Track ownership by identity, not by URL or parent. A retired group can
+  // share buffers/materials/textures with a live or permanent consumer.
   function resources() {
     const geometries = new Set<THREE.BufferGeometry>();
     const materials = new Set<THREE.Material>();
@@ -200,18 +203,46 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       if (mesh.material) for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) material(m);
       if (object instanceof THREE.InstancedMesh) instances.add(object);
     });
-    const release = () => {
-      for (const instance of instances) instance.dispose();
-      for (const geometry of geometries) geometry.dispose();
-      for (const m of materials) m.dispose();
-      for (const texture of textures) texture.dispose();
+    const release = (keep?: { instances: Set<THREE.InstancedMesh>; geometries: Set<THREE.BufferGeometry>; materials: Set<THREE.Material>; textures: Set<THREE.Texture> }) => {
+      const released: string[] = [];
+      for (const instance of instances) if (!keep?.instances.has(instance)) instance.dispose();
+      for (const geometry of geometries) if (!keep?.geometries.has(geometry)) geometry.dispose();
+      for (const m of materials) if (!keep?.materials.has(m)) m.dispose();
+      for (const texture of textures) if (!keep?.textures.has(texture)) { texture.dispose(); released.push(texture.uuid); }
       instances.clear(); geometries.clear(); materials.clear(); textures.clear();
+      return released;
     };
-    return { geometries, materials, textures, material, collect, release };
+    return { geometries, materials, textures, instances, material, collect, release };
   }
   const owned = resources();
-  const retire = (object: THREE.Object3D) => { owned.collect(object); object.removeFromParent(); };
-  const disposeRaw = (root: THREE.Object3D) => { const raw = resources(); raw.collect(root); raw.release(); };
+  const permanent = resources();
+  function liveResources() {
+    const live = resources();
+    live.collect(scene);
+    for (const key of ["geometries","materials","textures","instances"] as const) {
+      // Separate sets are merged below without relying on parent membership.
+      if (key === "geometries") permanent.geometries.forEach(v=>live.geometries.add(v));
+      else if (key === "materials") permanent.materials.forEach(v=>live.materials.add(v));
+      else if (key === "textures") permanent.textures.forEach(v=>live.textures.add(v));
+      else permanent.instances.forEach(v=>live.instances.add(v));
+    }
+    return live;
+  }
+  function retireMany(objects: THREE.Object3D[]) {
+    const retired = resources();
+    for(const object of objects){ retired.collect(object); object.removeFromParent(); }
+    const live = liveResources();
+    retired.geometries.forEach(v=>{if(!live.geometries.has(v))owned.geometries.delete(v);});
+    retired.materials.forEach(v=>{if(!live.materials.has(v))owned.materials.delete(v);});
+    retired.textures.forEach(v=>{if(!live.textures.has(v))owned.textures.delete(v);});
+    retired.instances.forEach(v=>{if(!live.instances.has(v))owned.instances.delete(v);});
+    retired.release(live);
+  }
+  const retire=(object:THREE.Object3D)=>retireMany([object]);
+  const disposeRaw = (root: THREE.Object3D) => {
+    const raw = resources(); raw.collect(root);
+    return raw.release(liveResources());
+  };
   let bakedMaterial: THREE.Material | null = null;
   function bakeOwned(root: THREE.Object3D, target: number, axis: "y" | "xz") {
     try {
@@ -220,6 +251,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       bakedMaterial ??= mesh.material.clone();
       mesh.material = bakedMaterial as typeof mesh.material;
       owned.collect(mesh);
+      permanent.material(bakedMaterial);
       return mesh;
     } finally { disposeRaw(root); }
   }
@@ -386,6 +418,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         ? new THREE.MeshBasicMaterial({ color })
         : new THREE.MeshStandardMaterial({ color, roughness: 0.82, emissive: glow, emissiveIntensity: glow ? 0.18 : 0 });
       propMats.set(key, m);
+      permanent.material(m);
     }
     return m;
   };
@@ -565,6 +598,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       const mesh = bakeOwned(gltf.scene, length, "xz");
       mesh.castShadow = false;
       mesh.receiveShadow = false;
+      permanent.collect(mesh); // partial fleet templates also survive until teardown
       return mesh;
     };
     for (const form of RACE_SHIP_FORMS) {
@@ -650,8 +684,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       pieces.push({ mesh: m, vel: out.add(new THREE.Vector3(0, 4 + Math.random() * 3, 0)), spin: new THREE.Vector3(Math.random() * 6 - 3, Math.random() * 6 - 3, Math.random() * 6 - 3), resting: false });
       while (pieces.length > 40) {
         const old = pieces.shift()!;
-        scene.remove(old.mesh);
-        old.mesh.geometry.dispose();
+        retire(old.mesh);
+        const index=pieceMats.indexOf(old.mesh.material as THREE.Material);
+        if(index>=0)pieceMats.splice(index,1);
       }
     }
   }
@@ -688,14 +723,17 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         mesh.geometry = mesh.geometry.clone();
         mesh.geometry.computeBoundingBox();
         mesh.userData.whole = (mesh.geometry.getAttribute("position").array as Float32Array).slice();
-        const paint = mesh.geometry.getAttribute("color");
-        if (paint) mesh.userData.paint = (paint.array as Float32Array).slice();
+        const paint = mesh.geometry.getAttribute("color") as THREE.BufferAttribute | undefined;
+        const tint = new THREE.Color(0xffffff).lerp(new THREE.Color(color), 0.62);
+        // Preserve the old material tint exactly as vertex RGB multiplication.
+        // Geometry is per ship for damage; the baked material is shared.
+        if (paint) {
+          for(let i=0;i<paint.count;i++)paint.setXYZ(i,paint.getX(i)*tint.r,paint.getY(i)*tint.g,paint.getZ(i)*tint.b);
+          paint.needsUpdate = true;
+          mesh.userData.paint = (paint.array as Float32Array).slice();
+        }
         meshes.push(mesh);
-        const src = mesh.material as THREE.MeshStandardMaterial;
-        const tint = src.clone();
-        tint.color = new THREE.Color(0xffffff).lerp(new THREE.Color(color), 0.62);
-        tint.vertexColors = true;
-        mesh.material = tint;
+        mesh.material = bakedMaterial!;
       });
       model.position.y = 0.08;
       return model;
@@ -928,6 +966,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     // Not on a planet map: the lap's rail blocks stood on the land beside the road, so on a slope or over the sea
     // they hung in the air (owner 30.11.2026: "текстуры в воздухе"). A map road has its kerbs and the towns' houses.
     if (!track.heightAt) here.add(rails[0], rails[1]);
+    else { rails.forEach(mesh=>mesh.dispose()); railGeo.dispose(); railWhite.dispose(); railRed.dispose(); }
 
     const barrierUrl = scenery.barriers && !track.heightAt ? libraryUrl("coastal_pack02/coastal_pack02/barrier_redwhite.glb") : "";
     if (barrierUrl) {
@@ -969,8 +1008,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   function showMap(map: PlanetMap | null) {
     if (map === mapShown) return;
     mapShown = map;
-    owned.collect(mapGroup);
-    mapGroup.clear();
+    retireMany([...mapGroup.children]);
     for (const o of oldLap) o.visible = !map;
     camera.far = map ? 4200 : 700;
     camera.updateProjectionMatrix();
@@ -1098,6 +1136,81 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     sized = true;
   }
 
+  // Keep only reusable resources pinned; retired generations are released now.
+  for (const geometry of [...Object.values(propGeo), hulkStandIn, rampGeo, slickGeo, trapGeo, mobGeo, pitGeo, gatePostGeo]) permanent.geometries.add(geometry);
+  for (const m of [roadMat, hulkMat, rampMat, slickMat, trapMat, mobMat, pitMat, gateMat, gateBeamMat]) permanent.material(m);
+  permanent.textures.add(checker);
+  permanent.collect(boxMesh);
+  let bytes = 0;
+  function resourceBytes() {
+    if (disposed) return 0;
+    const live = liveResources(), arrays = new Set<ArrayBufferLike>();
+    // Include retained ownership, not only visible objects, so a detached leak
+    // cannot disappear from the byte estimate.
+    owned.geometries.forEach(g=>live.geometries.add(g));
+    owned.textures.forEach(t=>live.textures.add(t));
+    owned.instances.forEach(i=>live.instances.add(i));
+    for (const g of live.geometries) {
+      for(const a of Object.values(g.attributes)) {
+        const attribute = a as THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
+        arrays.add(("data" in attribute ? attribute.data.array : attribute.array).buffer);
+      }
+      if(g.index)arrays.add(g.index.array.buffer);
+    }
+    for(const instance of live.instances){
+      arrays.add(instance.instanceMatrix.array.buffer);
+      if(instance.instanceColor)arrays.add(instance.instanceColor.array.buffer);
+    }
+    let total=[...arrays].reduce((sum,a)=>sum+a.byteLength,0);
+    for(const texture of live.textures) {
+      const image=texture.image as {width?:number;height?:number;data?:ArrayBufferView}|undefined;
+      if(image?.data)total+=image.data.byteLength;
+      else if(image?.width&&image.height)total+=image.width*image.height*4*(texture.generateMipmaps?4/3:1);
+    }
+    return Math.ceil(total);
+  }
+  async function auditSharedResources() {
+    if(disposed)throw Error("race world disposed");
+    // Same decoded URL, two consumers of the exact same texture object. Test
+    // raw disposal against the live consumer with the actual WebGL renderer.
+    const board=document.createElement("canvas");board.width=board.height=8;
+    const ctx=board.getContext("2d")!;ctx.fillStyle="#31b6dd";ctx.fillRect(0,0,8,8);
+    ctx.fillStyle="#f3bb42";ctx.fillRect(0,0,4,4);
+    const url=board.toDataURL("image/png");
+    const texture=await new THREE.TextureLoader().loadAsync(url);
+    if(disposed){texture.dispose();throw Error("race world disposed");}
+    texture.colorSpace=THREE.SRGBColorSpace;
+    const material=new THREE.MeshBasicMaterial({map:texture});
+    const first=new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);
+    const second=new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);
+    const baked=bake(first,2,"xz"), independentGeometry=baked.geometry!==first.geometry;
+    baked.geometry.dispose();
+    const review=new THREE.Scene();review.background=new THREE.Color(0);
+    const view=new THREE.OrthographicCamera(-1,1,1,-1,.1,10);view.position.z=2;
+    // Keep the surviving consumer registered in the live scene during raw release.
+    scene.add(second);
+    const target=new THREE.WebGLRenderTarget(32,32);
+    const previous=renderer.getRenderTarget();
+    const draw=()=>{
+      review.add(second);renderer.setRenderTarget(target);renderer.render(review,view);
+      const pixels=new Uint8Array(32*32*4);renderer.readRenderTargetPixels(target,0,0,32,32,pixels);
+      scene.add(second);return pixels;
+    };
+    const released:string[]=[];
+    const disposedListener=()=>released.push(texture.uuid);texture.addEventListener("dispose",disposedListener);
+    try{
+      const before=draw();disposeRaw(first);const after=draw();
+      let different=0,lit=0;
+      for(let i=0;i<before.length;i+=4){
+        if(before[i]||before[i+1]||before[i+2])lit++;
+        if(before[i]!==after[i]||before[i+1]!==after[i+1]||before[i+2]!==after[i+2])different++;
+      }
+      return {difference:different/(32*32),lit,texture:texture.uuid,released:[...released],independentGeometry};
+    }finally{
+      texture.removeEventListener("dispose",disposedListener);
+      renderer.setRenderTarget(previous);target.dispose();retire(second);
+    }
+  }
   const observer = new ResizeObserver(() => resize());
   observer.observe(host);
   resize();
@@ -1111,7 +1224,33 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         visibleFallback: karts.filter(k => k.group.visible && !k.running).length,
         loaded: vehicleTemplates.length, total: RACE_SHIP_FORMS.length };
     },
-    memoryStatus() { return { baseline: { ...baseline }, current: { ...renderer.info.memory }, disposed }; },
+    memoryStatus() {
+      bytes=resourceBytes();
+      const materials=new Set<THREE.Material>();
+      for(const kart of karts) for(const mesh of kart.meshes||[])for(const m of Array.isArray(mesh.material)?mesh.material:[mesh.material])materials.add(m);
+      return { baseline: { ...baseline }, current: { ...renderer.info.memory }, disposed, bytes, programs: renderer.info.programs?.length??0, bakedMaterials: materials.size, retiredGenerations:0 };
+    },
+    auditSharedResources,
+    auditPrograms() {
+      if(disposed)throw Error("race world disposed");
+      const source=karts.find(k=>k.running);
+      if(!source)throw Error("fleet not ready");
+      const before=renderer.info.programs?.length??0;
+      const clones=Array.from({length:4},()=>source.group.clone(true));
+      try {
+        for(const clone of clones){clone.position.copy(source.group.position);scene.add(clone);}
+        renderer.render(scene,camera);
+        return {before,after:renderer.info.programs?.length??0,cars:karts.length+clones.length};
+      }finally{for(const clone of clones)clone.removeFromParent();}
+    },
+    rebuildForProbe(race) {
+      if(!disposed){
+        trackRef.current=null;gatesFor=null;arenaFor=null;
+        // Force an actual map generation change while preserving race state.
+        if(race.map)race.map={...race.map};
+        ensureTrack(race.track);ensureGates(race);
+      }
+    },
     dispose(runtimeFailed = false) {
       if (disposed) return;
       disposed = true;
@@ -1119,11 +1258,16 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       clearTimeout(fleetDeadline);
       observer.disconnect();
       owned.collect(scene);
+      permanent.geometries.forEach(v=>owned.geometries.add(v));
+      permanent.materials.forEach(v=>owned.material(v));
+      permanent.textures.forEach(v=>owned.textures.add(v));
+      permanent.instances.forEach(v=>owned.instances.add(v));
       owned.collect(boxMesh);
       for (const geometry of [...Object.values(propGeo), hulkStandIn, rampGeo, slickGeo, trapGeo, mobGeo, pitGeo, gatePostGeo]) owned.geometries.add(geometry);
       for (const m of [...propMats.values(), ...pieceMats, roadMat, hulkMat, rampMat, slickMat, trapMat, mobMat, pitMat, gateMat, gateBeamMat]) owned.material(m);
       owned.textures.add(checker);
       owned.release();
+      permanent.geometries.clear();permanent.materials.clear();permanent.textures.clear();permanent.instances.clear();
       scene.clear();
       karts.length = vehicleTemplates.length = arenaObjects.length = pieces.length = 0;
       renderer.dispose();
@@ -1171,7 +1315,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         if (kart.meshes && kart.meshes.length) {
           if (car.impacts.length < (kart.seen || 0)) {
             mend(kart);
-            for (const p of pieces.splice(0)) { scene.remove(p.mesh); p.mesh.geometry.dispose(); }
+            retireMany(pieces.splice(0).map(p=>p.mesh));
+            pieceMats.length=0;
           }
           for (let n = kart.seen || 0; n < car.impacts.length; n += 1) showImpact(kart, car.impacts[n], n);
           kart.seen = car.impacts.length;
@@ -1200,7 +1345,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       if (race.blocks !== arenaFor) {
         arenaFor = race.blocks;
         const blocks = race.blocks;
-        for (const o of arenaObjects.splice(0)) retire(o);
+        retireMany(arenaObjects.splice(0));
         for (const b of race.blocks || []) {
           const holder = new THREE.Group();
           holder.position.set(b.x, gy(b.x, b.z), b.z);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { DesertIsland } from "@/components/desert-island";
-import { ShoalRace } from "@/components/shoal-race";
+import { ShoalRace, type RaceFailure } from "@/components/shoal-race";
 import { SphereWorld } from "@/components/sphere-world";
 import { BattleWorld } from "@/components/battle-world";
 import { SectorWorld } from "@/components/sector-world";
@@ -64,8 +64,8 @@ function FirstPlanetApp({
   context: PlanetContext;
   registerLive: (setter: (live: boolean) => void) => void;
   onReady: () => void;
-  onLoadError: (error: unknown) => void;
-  onRuntimeError: (error: unknown) => void;
+  onLoadError: (error: unknown, detail?: RaceFailure) => void;
+  onRuntimeError: (error: unknown, detail: RaceFailure) => void;
 }) {
   const [mode, setMode] = useState<"island" | "race">(context.startMode === "race" ? "race" : "island");
   const [live, setLive] = useState(context.live !== false);
@@ -266,13 +266,26 @@ const api = {
     delete target.dataset.raceRuntimeError;
     ready = new Promise<void>((resolve, reject) => {
       let settled = false;
+      let lastRaceFailure: RaceFailure | null = null;
+      const publishRaceFailure = (detail: RaceFailure) => {
+        if (lastRaceFailure === detail || roots.get(target) !== root) return;
+        lastRaceFailure = detail;
+        target.dataset.raceRuntimeError = detail.message;
+        target.dispatchEvent(new CustomEvent("bcm:planet:race-error", {
+          bubbles: true, detail: { message: detail.message, phase: detail.phase, frame: detail.frame },
+        }));
+      };
       root!.render(
         <FirstPlanetApp
           context={safeContext}
           registerLive={registerLive}
           onReady={() => { if (!settled) { settled = true; resolve(); } }}
-          onLoadError={error => { if (!settled) { settled = true; reject(error); } else target.dataset.raceRuntimeError = String(error); }}
-          onRuntimeError={error => { target.dataset.raceRuntimeError = String(error); }}
+          onLoadError={(error, detail) => {
+            if (detail) publishRaceFailure(detail);
+            if (!settled) { settled = true; reject(error); }
+            else if (!detail) target.dataset.raceRuntimeError = String(error);
+          }}
+          onRuntimeError={(_error, detail) => publishRaceFailure(detail)}
         />,
       );
     });

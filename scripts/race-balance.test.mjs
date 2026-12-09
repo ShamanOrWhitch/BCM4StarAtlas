@@ -106,6 +106,8 @@ function directRaceReadiness(embed, component) {
     const race={time:0,go:0,step(){},hud(){},cars:[{finished:false}]}, phaseRef={current:"gate"},viewRef={current:0},fleetRef={current:false};
     const mapRef={current:null},camHeld={current:false},mutedRef={current:false},step=1/60,audio=null;
     const activeKeys=()=>new Set(),readDrive=()=>({}),setHud=()=>{},setFleet=s=>failed=!!s.failed,setRuntimeError=s=>visibleError=s;
+    const raceFailure=(phase,frame)=>({message:"Не удалось продолжить гонку. Вернитесь на остров.",phase,frame});
+    const console={error(){}};
     const requestAnimationFrame=()=>++queued,cancelAnimationFrame=()=>{queued=0};
     const cleanup=(error)=>{stopped=true;disposed++;cancelAnimationFrame();world.dispose(error)};
     ${code}
@@ -123,7 +125,14 @@ function directRaceReadiness(embed, component) {
   worldFailed=false;failAt=calls+2;
   const later=driver(world,onReady,onLoadError,onRuntimeError);
   later.draw(17);later.draw(34);later.draw(51);
-  return {...beforeError,rejectedOnFirstRender, later:later.read(),runtimeCount, laterReadyCount:resolveCount-beforeError.resolveCount};
+  const laterResult={...beforeError,rejectedOnFirstRender, later:later.read(),runtimeCount, laterReadyCount:resolveCount-beforeError.resolveCount};
+  // A successful render followed by failure in fleetStatus on frame one is
+  // a runtime error, not a load failure.
+  const beforePost={resolveCount,rejectCount,runtimeCount};
+  let statusFailed=false;
+  const post=driver({update(){},fleetStatus(){if(!statusFailed){statusFailed=true;throw Error("post-render failure");}return {ready:false,failed:true};},dispose(){}},onReady,onLoadError,onRuntimeError);
+  post.draw(17);post.draw(34);
+  return {...laterResult,post:{...post.read(),ready:resolveCount-beforePost.resolveCount,load:rejectCount-beforePost.rejectCount,runtime:runtimeCount-beforePost.runtimeCount}};
 }
 test("direct race resolves mount on its first rendered frame even while GLBs are pending",()=>{
   const component=readFileSync(new URL("mini-sim/first-planet/src/components/shoal-race.tsx",ROOT),"utf8");
@@ -137,7 +146,12 @@ test("direct race resolves mount on its first rendered frame even while GLBs are
   assert.equal(actual.runtimeCount,1,"second-frame failure must notify runtime error exactly once");
   assert.equal(actual.later.failed,true,"second-frame failure must mark fleet failed");
   assert.equal(actual.later.disposed,1,"second-frame failure must clean up the world exactly once");
-  assert.match(actual.later.visibleError,/injected frame failure/);
+  assert.equal(actual.later.visibleError,"Не удалось продолжить гонку. Вернитесь на остров.");
+  assert.ok(actual.later.visibleError.length<=200);
+  assert.equal(actual.post.ready,1,"first successful render must notify ready before post-render work");
+  assert.equal(actual.post.load,0,"post-render failure is not a load failure");
+  assert.equal(actual.post.runtime,1,"post-render failure must notify runtime exactly once");
+  assert.equal(actual.post.renderedFrames,1);
   assert.equal(actual.later.renderedFrames,1,"rendering must stop after runtime failure");
   assert.equal(actual.laterReadyCount,1,"onReady must fire once for the failing mount");
 });
