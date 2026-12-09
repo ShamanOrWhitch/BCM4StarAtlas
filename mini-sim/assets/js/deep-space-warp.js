@@ -659,6 +659,9 @@
       dissolveFrameCap: warpDissolveFrameCap(),
       effectLevel: warpSpace.warpSpaceEffectLevel(activeWarpVisualClass()).id,
       rainbow: !!state.warpRainbow,
+      // Ревизия 39: щит и попадания от КАМНЕЙ видны в QA-хуке устройства.
+      shields: Number(state.shields || 0),
+      asteroidShieldHits: Number(state.warpAsteroidShieldHits || 0),
       grid: (() => {
         const g = warpCellGrid(
           Number(w || (typeof window !== "undefined" ? window.innerWidth : 800)) || 800,
@@ -878,7 +881,20 @@
           '<button type="button" data-warp-tier="3" aria-pressed="false" title="Вид 3 — полосы (класс I)" style="min-width:25px;height:26px;padding:0 5px;font:700 10px system-ui;border:1px solid #426779;border-radius:6px;background:rgba(16,35,45,.96);color:#e8fbff">III</button>' +
           '<button type="button" data-warp-tier="4" aria-pressed="false" aria-disabled="true" disabled title="Class IV выключен" style="min-width:25px;height:26px;padding:0 5px;font:700 10px system-ui;border:1px solid #3a444a;border-radius:6px;background:rgba(19,25,30,.82);color:#64737b;opacity:.58;cursor:not-allowed">IV ×</button>' +
         '</div>' +
-        '<div class="bcm-warp-touch-controls"><button type="button" data-warp-control="left" aria-label="Рулить влево">◀</button><button type="button" data-warp-control="tilt" aria-label="Включить или откалибровать управление наклоном">↻ TILT</button><button type="button" data-warp-control="right" aria-label="Рулить вправо">▶</button></div>' +
+        // Ревизия 39: стрелочки ◀ ▶ убраны — вместо них аккуратные шевроны
+        // (один SVG-путь). data-warp-control прежние, поэтому обработчики,
+        // aria и логика руления не меняются. Кнопка наклона — значок ↻.
+        '<div class="bcm-warp-touch-controls">' +
+          '<button type="button" data-warp-control="left" aria-label="Рулить влево">' + warpSteerChevron(-1) + '</button>' +
+          '<button type="button" data-warp-control="tilt" aria-label="Включить или откалибровать управление наклоном">' +
+            '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">' +
+            '<path d="M20 12a8 8 0 1 1-2.4-5.7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' +
+            '<path d="M20.5 4.5V10h-5.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+            '</svg>' +
+          '</button>' +
+          '<button type="button" data-warp-control="right" aria-label="Рулить вправо">' + warpSteerChevron(1) + '</button>' +
+        '</div>' +
+
         '<div class="bcm-warp-result" data-tube-result hidden><h2 data-tube-result-title></h2><p data-tube-result-text></p><div class="bcm-warp-actions"><button type="button" data-tube-retry>ПОВТОРИТЬ WARP</button><button type="button" data-tube-abort class="bcm-warp-secondary">ОТМЕНА</button></div></div>' +
       '</section>';
     root.appendChild(overlay);
@@ -936,9 +952,26 @@
     const tubeRetry = overlay.querySelector("[data-tube-retry]");
     const tubeAbort = overlay.querySelector("[data-tube-abort]");
     const touchControls = overlay.querySelector(".bcm-warp-touch-controls");
+    // Ревизия 39: плашка руления — компактная и тише, чтобы не спорить с
+    // кораблём на нижней точке кольца. Кнопки и их обработчики прежние.
+    if (touchControls && touchControls.style) {
+      touchControls.style.alignItems = "center";
+      touchControls.style.gap = "12px";
+      touchControls.style.opacity = "0.9";
+    }
     const tiltButton = overlay.querySelector('[data-warp-control="tilt"]');
     const warpTierButtons = [...overlay.querySelectorAll("[data-warp-tier]")];
 
+    // Ревизия 39: шеврон вместо текстовых стрелок ◀ ▶ — тот же размер кнопки,
+    // вектор вместо глифа, поэтому не «лесенка» на слабом экране.
+    // dir = -1 влево, +1 вправо (зеркалим через scaleX).
+    function warpSteerChevron(dir) {
+      const flip = Number(dir) > 0 ? 1 : -1;
+      return '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" ' +
+        'style="transform:scaleX(' + flip + ')">' +
+        '<path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="2.6" ' +
+        'stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    }
     function activeWarpVisualClass() {
       const selected = Number(state.warpPreviewClass) || Number(state.warpVisualClass) || 1;
       return [1, 2, 3].includes(selected) ? selected : 1;
@@ -2448,6 +2481,9 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       updateWarpTierPreviewButtons();
       tubeResult.hidden = true;
       touchControls.hidden = false;
+      // Ревизия 39: «щит должен слетать, если кораблик налетает на астероид».
+      // Мост уже бьёт корпус и шлёт bcm:warp:asteroid-hit — здесь подписка.
+      warpSubscribeAsteroidShield();
       tubeView.hidden = false;
       mapView.hidden = true;
       overlay.classList.add("is-tubing");
@@ -2467,6 +2503,38 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       startBackdropLoop();
     }
 
+    // ---- щит от камней (ревизия 39) --------------------------------------
+    // Одно попадание камня = 25% щита (столько же, сколько от ворот), но не
+    // чаще 400 мс: в мосте урон идёт с кулдауном 800 мс, здесь — страховка от
+    // двойного события. Ноль щита — переход сорван, как и у препятствий:
+    // «щит слетел» должно что-то значить, а не быть косметикой.
+    let warpAsteroidShieldAt = -1e9;
+    let warpAsteroidShieldBound = false;
+    function warpAsteroidShieldHit() {
+      if (state.mode !== "tube") return 0;
+      const now = Number(state.elapsed || 0) * 1000;
+      if (now - warpAsteroidShieldAt < 400) return 0;
+      warpAsteroidShieldAt = now;
+      state.shields = Math.max(0, Number(state.shields || 0) - 25);
+      state.warpAsteroidShieldHits = Number(state.warpAsteroidShieldHits || 0) + 1;
+      tubeShield.style.width = state.shields + "%";
+      tubeMeta.textContent = "SHIELDS " + state.shields + "% · HULL HITS " +
+        Number(state.warpCollisionCount || 0) + " · АСТЕРОИД";
+      if (state.shields <= 0) {
+        // Боевое попадание, а не таймер: переход прерывается.
+        finishTube(false);
+        return 1;
+      }
+      return 1;
+    }
+    function warpSubscribeAsteroidShield() {
+      if (warpAsteroidShieldBound) return false;
+      warpAsteroidShieldBound = true;
+      window.addEventListener("bcm:warp:asteroid-hit", () => {
+        try { warpAsteroidShieldHit(); } catch (error) {}
+      });
+      return true;
+    }
     function finishTube(success) {
       if (state.mode !== "tube") return;
       // Прибытие — настоящее событие, а не таймер: гасим цикл фонов здесь.
@@ -6190,6 +6258,40 @@ return axialRoll + swayRoll + ahead * 0.12 +
         });
       } else if (window.console && console.warn) {
         console.warn("deep-space-warp: warp-bridge.js не загружен, панели стенки не рисуются");
+      }
+
+      // Аномалия-«полувраг»: змейка ползёт по трубе вместе с игроком.
+      // Ни на что не влияет — это декор, как и камни. Появляется ~8-й с,
+      // потом на время «выключает существование», чтобы не грузить кадр.
+      if (Number(state.warpAnomalies) > 0) {
+        // Якорь — ближний к середине трубы камень: вид «из середины»
+        // цепляется за него и идёт вместе с препятствиями.
+        let anomalyAnchor = null;
+        if (Number(state.warpAsteroids) > 0) {
+          const rockSlots = warpSpace.warpSpaceAsteroidField(
+            Number(state.warpAsteroidSeed || 0) >>> 0, warpAsteroidDensityNow());
+          let best = 9;
+          for (let ri = 0; ri < rockSlots.length; ri += 1) {
+            const rs = rockSlots[ri];
+            if (!rs || !(rs.depth > 0.22) || !(rs.depth < 0.66)) continue;
+            const dist = Math.abs(rs.depth - 0.45);
+            if (dist < best) { best = dist; anomalyAnchor = { depth: rs.depth, angle: rs.angle }; }
+          }
+        }
+        warpSpace.drawWarpSpaceAnomaly(g, point,
+          Number(state.elapsed || 0) + Number(t || 0) * 0.001,
+          anomalyAnchor, state.warpAnomalyVariant || "auto");
+      }
+      // Астероиды на стенке: настоящие меши, испечённые в спрайты. Рисуются
+      // после панелей (стенка уже залита) и до колец, чтобы кольца и пульс
+      // остались поверх — иначе поле перекрывает ориентиры глубины.
+      if (Number(state.warpAsteroids) > 0) {
+        const fieldDrawn = warpSpace.drawWarpSpaceAsteroids(g, point, maxRadius,
+          Number(state.warpAsteroidSeed || 0) >>> 0,
+          warpAsteroidDensityNow(), warpAsteroidImages(),
+          Number(state.elapsed || 0));
+        // Камень прошёл рядом — короткая вибрация (джойстик/телефон).
+        warpAsteroidHaptic(fieldDrawn && fieldDrawn.near, Number(state.elapsed || 0) * 1000);
       }
 
       // Глубинные кольца и (опционально) расходящийся пульс. Тонкие, одного
