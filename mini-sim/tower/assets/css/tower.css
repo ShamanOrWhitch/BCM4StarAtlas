@@ -533,3 +533,11 @@
   font: 600 13px/1.4 system-ui, sans-serif; text-align: center;
 }
 .bcm-first-planet-load-status[hidden] { display: none !important; }
+
+/* Owner 09.12.2026: touch buttons only for touch play (tower.js marks the input device; scripts/tower-touch-buttons-probe.mjs). */
+.bcm-tower.bcm-tower-input-known.is-touch-input .bcm-tower-mobile {
+    display: flex;
+}
+.bcm-tower.bcm-tower-input-known:not(.is-touch-input) .bcm-tower-mobile {
+    display: none !important;
+}

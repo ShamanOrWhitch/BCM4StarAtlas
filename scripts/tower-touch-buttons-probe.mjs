@@ -1,0 +1,84 @@
+#!/usr/bin/env node
+// Owner 09.12.2026: the on-screen ПРЫЖОК button in Tower is not needed when the player uses keyboard + mouse or a
+// gamepad. Browser probe: a narrow desktop window (540 px, under the 900 px phone layout) played with the mouse shows
+// no touch buttons; the first touch brings them back; a gamepad hides them again.
+//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/tower-touch-buttons-probe.mjs \
+//     node scripts/minisim-standalone-qa.mjs --transitions-only
+import { createRequire } from "node:module";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const { chromium } = createRequire(resolve(root, "tools/minisim-qa/package.json"))("playwright");
+const url = process.argv[process.argv.indexOf("--url") + 1];
+const out = resolve(root, ".qa-artifacts/tower-touch-buttons");
+await mkdir(out, { recursive: true });
+const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const report = { checks: [], errors: [] };
+const check = (name, ok, actual) => report.checks.push({ name, ok: !!ok, actual });
+
+const jumpShown = (page) => page.evaluate(() => {
+  const b = document.querySelector('.bcm-tower-mobile-p1 [data-tower-control="jump"]');
+  if (!b) return { found: false };
+  const r = b.getBoundingClientRect();
+  return { found: true, visible: r.width > 0 && r.height > 0 && getComputedStyle(b).visibility !== "hidden",
+    device: window.BCMInputDevice ? window.BCMInputDevice.current : null };
+});
+
+try {
+  const page = await browser.newPage({ viewport: { width: 540, height: 727 } });
+  page.on("pageerror", (e) => report.errors.push(e.message));
+  await page.addInitScript(() => {
+    // A pad the probe can plug in later; none at the start.
+    window.__qaPad = null;
+    const real = navigator.getGamepads ? navigator.getGamepads.bind(navigator) : () => [];
+    navigator.getGamepads = () => (window.__qaPad ? [window.__qaPad] : real());
+  });
+  await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.waitForFunction(() => window.BCMTowerAPI && typeof window.BCMTowerAPI.enter === "function", null, { timeout: 60000 });
+  await page.evaluate(() => window.BCMTowerAPI.enter());
+  await page.locator('.bcm-tower [data-tower-mode="single"]').click();
+  await page.mouse.move(200, 300);
+  await page.mouse.move(320, 380, { steps: 8 });
+  await page.waitForTimeout(600);
+  const mouse = await jumpShown(page);
+  check("narrow window with the mouse: no on-screen ПРЫЖОК", mouse.found && !mouse.visible, mouse);
+  await page.screenshot({ path: resolve(out, "1-mouse.png") }).catch(() => {});
+
+  // A real touch: the input-device tracker hears pointer events with pointerType "touch".
+  await page.evaluate(() => {
+    const el = document.querySelector(".bcm-tower canvas") || document.body;
+    for (const type of ["pointerdown", "pointerup"]) {
+      el.dispatchEvent(new PointerEvent(type, { pointerType: "touch", bubbles: true, clientX: 270, clientY: 400 }));
+    }
+  });
+  await page.waitForFunction(() => window.BCMInputDevice && window.BCMInputDevice.current === "touch", null, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  const touch = await jumpShown(page);
+  check("after a touch: ПРЫЖОК is on screen", touch.visible, touch);
+  await page.screenshot({ path: resolve(out, "2-touch.png") }).catch(() => {});
+
+  // A pad button press moves the device to the gamepad.
+  await page.evaluate(() => {
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));
+    window.__qaPad = { id: "qa pad", index: 0, connected: true, mapping: "standard", timestamp: performance.now(), axes: [0, 0, 0, 0], buttons };
+    window.dispatchEvent(Object.assign(new Event("gamepadconnected"), { gamepad: window.__qaPad }));
+  });
+  await page.waitForTimeout(250);
+  await page.evaluate(() => { window.__qaPad.buttons[0] = { pressed: true, touched: true, value: 1 }; window.__qaPad.timestamp = performance.now(); });
+  await page.waitForFunction(() => window.BCMInputDevice && window.BCMInputDevice.current === "gamepad", null, { timeout: 5000 }).catch(() => {});
+  await page.evaluate(() => { window.__qaPad.buttons[0] = { pressed: false, touched: false, value: 0 }; window.__qaPad.timestamp = performance.now(); });
+  await page.waitForTimeout(400);
+  const pad = await jumpShown(page);
+  check("gamepad: no on-screen ПРЫЖОК", pad.found && !pad.visible, pad);
+  await page.screenshot({ path: resolve(out, "3-pad.png") }).catch(() => {});
+  await page.close();
+} catch (error) {
+  report.failure = String(error && error.message || error).split("\n")[0];
+} finally {
+  await writeFile(resolve(out, "report.json"), JSON.stringify(report, null, 2));
+  await browser.close();
+}
+console.log(JSON.stringify(report, null, 1));
+if (report.failure || report.errors.length || report.checks.some((c) => !c.ok)) process.exitCode = 1;

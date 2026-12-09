@@ -537,6 +537,18 @@
     const transitionVideo = root.querySelector(".bcm-tower-transition-video");
     const transitionClose = root.querySelector(".bcm-tower-transition-close");
     const mobile = root.querySelector(".bcm-tower-mobile");
+    // Owner 09.12.2026: the on-screen ПРЫЖОК / JET buttons are for touch play only. A narrow window played with
+    // keyboard + mouse or a gamepad hides them; the first touch brings them back. Without the shared input-device
+    // tracker the old rule stays (narrow window or a coarse pointer). Checked in scripts/tower-touch-buttons-probe.mjs.
+    const inputDevice = window.BCMInputDevice;
+    if (inputDevice && typeof inputDevice.onChange === "function") {
+      const syncTouchButtons = (kind) => {
+        root.classList.add("bcm-tower-input-known");
+        root.classList.toggle("is-touch-input", kind === "touch");
+      };
+      syncTouchButtons(inputDevice.kind);
+      inputDevice.onChange((detail) => syncTouchButtons(detail && detail.kind));
+    }
     const divider = root.querySelector(".bcm-tower-split-divider");
     const p1Label = root.querySelector(".bcm-tower-split-p1");
     const p2Label = root.querySelector(".bcm-tower-split-p2");

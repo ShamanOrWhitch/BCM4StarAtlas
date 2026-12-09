@@ -12,6 +12,7 @@ on:
       - "scripts/hold-toggle-probe.mjs"
       - "scripts/tower-backdrops-probe.mjs"
       - "scripts/tower-glb-probe.mjs"
+      - "scripts/tower-touch-buttons-probe.mjs"
       - "scripts/planet-ids-probe.mjs"
       - "scripts/space-tube-birth-probe.mjs"
       - "scripts/warp-grid-frame-cost-probe.mjs"
@@ -394,6 +395,11 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
         env:
           MINISIM_QA_CHILD: scripts/tower-glb-probe.mjs
+      - name: Run Tower touch buttons only for touch play
+        timeout-minutes: 3
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/tower-touch-buttons-probe.mjs
       - name: Upload Tower GLB evidence
         if: always()
         uses: actions/upload-artifact@v4
