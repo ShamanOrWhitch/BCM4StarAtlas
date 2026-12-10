@@ -166,17 +166,22 @@ test("a gamepad can start the hack and work it: B starts, Y room again, Back the
   const pad = (i) => ({ axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, k) => ({ pressed: k === i, value: k === i ? 1 : 0 })) });
   const keyOf = (i) => [...cc.padKeysFor("island", pad(i))];
   const src = readFileSync(new URL("../mini-sim/first-planet/src/components/sphere-world.tsx", import.meta.url), "utf8");
-  const start = src.match(/if \(pressed\(([^)]*)\) && game\.hackable\(\) != null\) game\.startHack\(\)/);
-  assert.ok(start, "no key starts the hack");
-  for (const k of keyOf(1)) assert.ok(start[1].includes('"' + k + '"'), "the pad's B (" + k + ") does not start the hack: " + start[1]);
-  const restart = src.match(/else if \(pressed\(([^)]*)\)\) game\.hackRestart\(\)/);
-  assert.ok(restart && keyOf(3).every((k) => restart[1].includes('"' + k + '"')), "the pad's Y does not restart the room");
-  const reset = src.match(/else if \(pressed\(([^)]*)\)\) game\.hackResetBoard\(\)/);
-  assert.ok(reset && keyOf(8).every((k) => reset[1].includes('"' + k + '"')), "the pad's Back does not reset the level");
-  const leave = src.match(/if \(hackStartEdge \|\| pressed\(([^)]*)\)\) game\.leaveHack\(\)/);
-  assert.ok(leave && keyOf(4).every((k) => !leave[1].includes('"' + k + '"')), "the pad's LB throws the pilot out of the hack");
-  assert.match(src, /const wavePadDown = \[0, 9\]\.map/);
-  assert.match(src, /const hackStartEdge = wavePadDown\[1\] && !wavePadWas\[1\]/, "Start must have its own physical edge, not a transient synthetic key");
+  assert.match(src,/physical\.back \|\| pressed\("KeyH", "KeyX"\)/);
+  const {hackPadEdges}=await import("../mini-sim/first-planet/src/game/supaflex/input.ts");
+  const none=Array(17).fill(false);
+  for(const [i,key] of [[0,"confirm"],[1,"back"],[3,"restart"],[5,"disk"],[8,"reset"],[9,"start"],[11,"rules"]]){
+    const a=hackPadEdges(pad(i),none,true);assert.equal(a[key],true);
+    assert.equal(hackPadEdges(pad(i),a.down,true)[key],false);
+    assert.equal(hackPadEdges(pad(i),none,false)[key],false);
+  }
+  for(const i of [4,6,7,10,12,13,14,15]){
+    const a=hackPadEdges(pad(i),none,true);
+    assert.ok(Object.entries(a).filter(([k])=>k!=="down").every(([,v])=>!v));
+  }
+  assert.match(src,/if \(hackStartEdge \|\| pressed\("Escape"\)\) game\.leaveHack\(\)/);
+  assert.match(src,/physical\.restart \|\| pressed\("KeyR"\)/);
+  assert.match(src,/physical\.reset \|\| pressed\("Backspace"\)/);
+  assert.match(src,/activeKeys\(false\)/);
   assert.deepEqual([...cc.padKeysFor("orbis",pad(0))],["Space"],"A fires without lift in flight");
   assert.deepEqual([...cc.padKeysFor("orbis",pad(1))],keyOf(1),"B still starts the hack");
 });
@@ -203,7 +208,7 @@ test("SupaFlex music: configured, handed to the planet, played while the hack la
 
 // Owner 04.12.2026: "стены сейчас на кассеты похожи (хочется их видеть больше похожими на чипы), и надо колобку анимацию
 // при движении — движение нижней челюсти, типа жуёт".
-test("SupaFlex look: walls are chips with pins, the ball chews as it moves; a diskette is left with Space or A", async () => {
+test("SupaFlex look: walls are chips with pins, the ball chews as it moves; a diskette is left with Space or RB", async () => {
   const { readFileSync } = await import("node:fs");
   const view = readFileSync(new URL("../mini-sim/first-planet/src/game/supaflex/view.ts", import.meta.url), "utf8");
   assert.doesNotMatch(view, /hazard stripes at its rim/, "the walls still wear the cassette's hazard stripes");
@@ -215,7 +220,7 @@ test("SupaFlex look: walls are chips with pins, the ball chews as it moves; a di
   assert.match(view, /case "f":/, "the diskette is not drawn");
   assert.match(view, /case "%":/, "the fragile chip wall is not drawn");
   const world = readFileSync(new URL("../mini-sim/first-planet/src/components/sphere-world.tsx", import.meta.url), "utf8");
-  assert.match(world, /pressed\("Space"[^)]*\)\) game\.hackMove\("B"\)/, "Space (A on the pad) does not leave a diskette");
+  assert.match(world, /physical\.disk \|\| pressed\("Space"\)/, "Space or RB must leave a diskette");
   assert.match(world, /data-supaflex-buffs/, "the HUD does not show the diskettes and the pill");
 });
 
@@ -324,6 +329,13 @@ test("BUG-065 Orbis hints distinguish actual input and do not invent touch steer
  const {orbisHints,hintSuffix}=await import("../mini-sim/first-planet/src/game/sphere/control-hints.ts");
  const pad=orbisHints("pad"),key=orbisHints("pointer"),touch=orbisHints("touch");
  assert.match(pad.flight,/A — огонь/);assert.match(pad.flight,/B — взлом/);assert.doesNotMatch(pad.flight,/W\/S|Пробел/);
- assert.match(key.flight,/Пробел — огонь/);assert.equal(key.hack,"H");assert.equal(pad.disk,"A");assert.equal(pad.leave,"Start");assert.equal(touch.hack,"");assert.equal(hintSuffix(touch.hack),"");
+ assert.match(key.flight,/Пробел — огонь/);assert.equal(key.hack,"H");assert.equal(pad.disk,"RB");assert.equal(pad.leave,"Start");assert.equal(touch.hack,"");assert.equal(hintSuffix(touch.hack),"");
  assert.match(touch.flight,/нужен геймпад или клавиатура/);
+});
+
+
+test("SupaFlex board and controls have disjoint docked areas, one shared renderer",()=>{
+ const src=readFileSync(new URL("../mini-sim/first-planet/src/components/sphere-world.tsx",import.meta.url),"utf8");
+ assert.match(src,/h-\[60%\] w-full sm:h-full sm:w-\[64%\]/);assert.match(src,/h-\[40%\][^\n]*sm:left-\[64%\]/);
+ assert.match(src,/createSupaflexView\(view.renderer\)/);
 });

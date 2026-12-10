@@ -1342,3 +1342,6 @@
 
 
 - BUG-065 / #361 / 0.17.94: remaining Orbis/SupaFlex step 3 input hints use the same shared BCMInputDevice subscription as island. Actual A fire/B hack, A disk, Y restart, Back reset, Start leave; no keyboard labels on pad, touch limitations explicit, no fabricated mobile flight. No new mapping. Prevent spell/hack mutations during hidden/preloaded flight. Test source added, CI/browser pending; remaining step 6 not closed.
+
+
+- BUG-070b / BUG-065 #362 0.17.95: restore disjoint SupaFlex board/HUD dock (60% mobile, 64% desktop), shared renderer resizes across mode changes, aspect-aware framing. Puzzle actions physical edges rather than island aliases: RB disk, Y retry, Back reset, Start leave, R3 rules; B inert in puzzle, A confirms result/stuck; ship A fire/B hack unchanged, held A cannot fire immediately on mode transition. Existing wave/solver/25-room progression unchanged. Actual disk pickup/arming already in core, late-stage buff rooms. Existing browser dock probe retained; CI pending.

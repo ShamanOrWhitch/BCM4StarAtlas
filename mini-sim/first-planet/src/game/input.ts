@@ -23,9 +23,9 @@ export function danceKeys(player: number): Set<string> {
   return source === "pad1" ? (dancePad1Keys ?? padKeysHeld) : source === "pad2" ? dancePad2! : held;
 }
 
-export function activeKeys() {
+export function activeKeys(includePad = true) {
   if (forced) return forced;
-  if (!padKeysHeld.size) return held;
+  if (!includePad || !padKeysHeld.size) return held;
   const both = new Set(held);
   padKeysHeld.forEach((k) => both.add(k));
   return both;

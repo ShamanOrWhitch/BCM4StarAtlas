@@ -102,3 +102,11 @@ export function createDeadlockMonitor() {
     return {warning:warning||deadlock,deadlock};
   };
 }
+
+/** Physical puzzle actions never come from the island/ship key aliases. Track
+ * buttons in ALL contexts; a held button entering a new context is not an edge. */
+export function hackPadEdges(pad:PadLike|null|undefined,previous:readonly boolean[],sameContext:boolean) {
+  const down=Array.from({length:17},(_,i)=>!!pad?.buttons[i]&&(pad.buttons[i].pressed||pad.buttons[i].value>.5));
+  const edge=(i:number)=>sameContext&&down[i]&&!previous[i];
+  return {down,confirm:edge(0),back:edge(1),restart:edge(3),disk:edge(5),reset:edge(8),start:edge(9),rules:edge(11)};
+}

@@ -545,12 +545,12 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   let lastNow = 0;
   function frame(b: Board) {
     if (!b.rooms) {
-      const span = Math.max(b.w * 0.62, b.h);
+      const span = Math.max(b.w * 0.62, b.h, b.w*.85/Math.max(.35,camera.aspect));
       camera.position.set(0, -span * 0.55, span * 1.55);
       camera.lookAt(0, -0.3, 0);
       return;
     }
-    const span = Math.max((b.rooms.rw + 5) * 0.62, b.rooms.rh + 5);
+    const span = Math.max((b.rooms.rw + 5) * 0.62, b.rooms.rh + 5, (b.rooms.rw + 2) * 0.85 / Math.max(.35,camera.aspect));
     camera.position.set(look.x, look.y - span * 0.55, span * 1.55);
     camera.lookAt(look.x, look.y - 0.3, 0);
   }
@@ -640,6 +640,7 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
     if (cw === w && ch === h) return;
     w = cw; h = ch;
+    renderer.setSize(w,h,false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }

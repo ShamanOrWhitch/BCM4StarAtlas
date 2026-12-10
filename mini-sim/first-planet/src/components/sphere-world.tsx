@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { activeKeys, bindKeyboard } from "@/game/input";
-import { bindGamepad } from "@/game/gamepad";
+import { bindGamepad, padKeys } from "@/game/gamepad";
 import { useInputKind } from "./use-input-kind";
 import { orbisHints, hintSuffix } from "@/game/sphere/control-hints";
 import { CAPTAIN, CASTLE_TIERS, FLEET, LOOT_NAMES, SPELLS, SPELL_ORDER, createOrbis, type FleetId, type LootKind, type SpellId, type OrbitState } from "@/game/sphere/orbis";
@@ -9,7 +9,7 @@ import { createSupaflexView } from "@/game/supaflex/view";
 import { TOWER_LEVELS } from "@/game/supaflex/levels";
 import type { Dir } from "@/game/supaflex/core";
 import { formatWaveTime, type WaveState } from "@/game/supaflex/wave";
-import { createDeadlockMonitor, createStepper, padDir, step as stepHack } from "@/game/supaflex/input";
+import { createDeadlockMonitor, createStepper, padDir, hackPadEdges, step as stepHack } from "@/game/supaflex/input";
 
 /**
  * Orbis — the sphere planet (IDEA-033). The captain's briefing, then the flight over the whole
@@ -77,6 +77,7 @@ export function SphereWorld({
   liveRef.current = live;
   const waveContinueRef = useRef<HTMLButtonElement | null>(null);
   const restartRef = useRef<HTMLButtonElement | null>(null);
+  const rulesRef=useRef<HTMLDetailsElement|null>(null);
   const hackAudioRef = useRef(onHackAudio);
   hackAudioRef.current = onHackAudio;
   const inputKind=useInputKind(live);
@@ -128,14 +129,18 @@ export function SphereWorld({
     let readySent = false;
     let hacking = false;
     let announcedWave: typeof game.state.hack = null;
-    let wavePadWas = [false, false];
+    let physicalWas:boolean[]=[];
+    let previousContext="";
+    let fireBlocked=false;
     let orbitButtons=[false,false,false,false,false];
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
       const elapsed=Math.max(0,now-last);
       const dt = Math.min(0.05, elapsed / 1000);
       last = now;
-      const k = activeKeys();
+      // Physical pad actions are read below in their own game context. The
+      // shared menu reader still drives the captain menu, not the puzzle.
+      const k = activeKeys(false);
       const has = (...codes: string[]) => codes.some((c) => k.has(c));
       const pressed = (...codes: string[]) => codes.some((c) => k.has(c) && !wasDown.has(c));
       const hack = game.state.hack;
@@ -145,10 +150,15 @@ export function SphereWorld({
       if(clockActive&&hackClockWasActive)hackTime+=elapsed;
       hackClockWasActive=clockActive;
       const wavePad = typeof navigator !== "undefined" && navigator.getGamepads ? Array.from(navigator.getGamepads()).find(Boolean) : null;
-      const wavePadDown = [0, 9].map(i => !!wavePad?.buttons[i]?.pressed);
-      const hackStartEdge = wavePadDown[1] && !wavePadWas[1];
-      const wavePadEdge = hackStartEdge || (wavePadDown[0] && !wavePadWas[0]);
-      wavePadWas = wavePadDown;
+      const context=hack?"hack":game.state.orbit?"orbit":game.state.phase;
+      const sameContext=context===previousContext;
+      const physical=hackPadEdges(wavePad,physicalWas,sameContext);
+      physicalWas=physical.down;
+      if(!sameContext)fireBlocked=physical.down[0];
+      if(!physical.down[0])fireBlocked=false;
+      previousContext=context;
+      const hackStartEdge=physical.start;
+      const wavePadEdge=physical.start||physical.confirm;
       // Track spell edges in every context so a held menu/hack direction is not a new flight command.
       const dpadNow = [12, 14, 15].map(i => !!wavePad?.buttons[i]?.pressed);
       const dpadEdges = dpadNow.map((down,i) => down && !padWas[i]);
@@ -188,9 +198,9 @@ export function SphereWorld({
           window.dispatchEvent(new CustomEvent("bcm:supaflex:wave-result", { detail: { result: hack.waveResult, rooms: hack.waveRooms, target: hack.waveTarget, tower: hack.tower } }));
         }
         if (active && hack.wavePending) {
-          if (wasPending && (wavePadEdge || pressed("Escape", "KeyB", "Enter", "Space"))) game.dismissHackWave();
+          if (wasPending && (wavePadEdge || pressed("Escape", "Enter", "Space"))) game.dismissHackWave();
         } else if (active && hack.wavePaused) {
-          if (hackStartEdge || pressed("KeyP", "Escape", "Enter", "KeyB")) game.setHackPaused(false);
+          if (hackStartEdge || pressed("KeyP", "Escape", "Enter")) game.setHackPaused(false);
         } else if (active) {
         warning=deadlockMonitor(hack.board,hackTime,256,8);
         // A/Start confirms a signalled restart before the usual diskette/leave
@@ -200,17 +210,16 @@ export function SphereWorld({
           warning=deadlockMonitor(hack.board,hackTime,0);
         } else {
         // The hack: one move per step while a direction is held (at once when it changes); gravity goes on meanwhile.
-        // Pad (crew-core island scheme): Start = Escape leaves, Back = KeyC the level again, Y = KeyF the room again.
-        // LB (KeyQ) strafes in flight and no longer throws the pilot out of the hack.
+        // SupaFlex has its own actions: RB disk, Y retry, Back reset,
+        // Start leave, R3 rules. B, triggers and LB never exit or mutate the board.
         if (hackStartEdge || pressed("Escape")) game.leaveHack();
+        else if (physical.rules && rulesRef.current) rulesRef.current.open=!rulesRef.current.open;
         else if (hack.waveEnabled && pressed("KeyP")) game.setHackPaused(true);
-        else if (pressed("Backspace", "KeyC")) game.hackResetBoard();
-        else if (pressed("KeyR", "KeyF")) game.hackRestart();
-        // Space, or A on the pad: leave a diskette where the ball stands.
-        else if (hack.board.state === "play" && pressed("Space", "KeyB")) game.hackMove("B");
+        else if (physical.reset || pressed("Backspace")) game.hackResetBoard();
+        else if (physical.restart || pressed("KeyR")) game.hackRestart();
+        else if (hack.board.state === "play" && hack.board.disks>0 && (physical.disk || pressed("Space"))) game.hackMove("B");
         else if (hack.board.state === "play" && !warning.deadlock) {
-          const pad = typeof navigator !== "undefined" && navigator.getGamepads ? Array.from(navigator.getGamepads()).find(Boolean) : null;
-          const dir: Dir = padDir(pad) ?? (has("ArrowUp", "KeyW") ? "U" : has("ArrowDown", "KeyS") ? "D" : has("ArrowLeft", "KeyA") ? "L" : has("ArrowRight", "KeyD") ? "R" : "W");
+          const dir: Dir = padDir(wavePad) ?? (has("ArrowUp", "KeyW") ? "U" : has("ArrowDown", "KeyS") ? "D" : has("ArrowLeft", "KeyA") ? "L" : has("ArrowRight", "KeyD") ? "R" : "W");
           if (stepHack(stepper, dir, now)) game.hackMove(dir);
         }
         }
@@ -220,10 +229,12 @@ export function SphereWorld({
         else view.frame(now);
       } else {
       warning=deadlockMonitor(null,hackTime,0);
-      // H only: E slides the ship sideways (DR GPT's review of 0.16.87).
-      // H, or B on the pad (KeyX in crew-core's island scheme; Orbis flight does not use it).
-      if (liveRef.current && !document.hidden) {
-      if (pressed("KeyH", "KeyX") && game.hackable() != null) game.startHack();
+      // B is an explicit flight action; it cannot leak into the puzzle.
+      const flightKeys=new Set(k);
+      if(wavePad)padKeys(wavePad,"orbis").forEach(key=>flightKeys.add(key));
+      const flyHas=(...codes:string[])=>codes.some(code=>flightKeys.has(code));
+      if (context==="fly" && liveRef.current && !document.hidden) {
+      if ((physical.back || pressed("KeyH", "KeyX")) && game.hackable() != null) game.startHack();
       // Spells (IDEA-057 step 4): G or the pad's D-pad up casts; Z / C or D-pad left / right choose; 1–4 choose at once.
       if (pressed("KeyG") || dpadEdges[0]) game.castSpell();
       if (pressed("KeyZ") || dpadEdges[1]) game.chooseSpell(-1);
@@ -231,13 +242,13 @@ export function SphereWorld({
       SPELL_ORDER.forEach((id, i) => { if (pressed(`Digit${i + 1}`)) game.chooseSpell(id); });
       }
       wasDown = new Set(k);
-      if (liveRef.current && !document.hidden) game.step(dt, {
-        thrust: has("KeyW", "ArrowUp") ? 1 : has("KeyS", "ArrowDown") ? -0.6 : 0,
-        yaw: (has("KeyD", "ArrowRight") ? 1 : 0) - (has("KeyA", "ArrowLeft") ? 1 : 0),
-        lift: (has("KeyR") ? 1 : 0) - (has("KeyF") ? 1 : 0),
-        strafe: (has("KeyE") ? 1 : 0) - (has("KeyQ") ? 1 : 0),
-        boost: has("ShiftLeft", "ShiftRight") ? 1 : 0,
-        fire: has("Space"),
+      if (context==="fly" && !game.state.hack && liveRef.current && !document.hidden) game.step(dt, {
+        thrust: flyHas("KeyW", "ArrowUp") ? 1 : flyHas("KeyS", "ArrowDown") ? -0.6 : 0,
+        yaw: (flyHas("KeyD", "ArrowRight") ? 1 : 0) - (flyHas("KeyA", "ArrowLeft") ? 1 : 0),
+        lift: (flyHas("KeyR") ? 1 : 0) - (flyHas("KeyF") ? 1 : 0),
+        strafe: (flyHas("KeyE") ? 1 : 0) - (flyHas("KeyQ") ? 1 : 0),
+        boost: flyHas("ShiftLeft", "ShiftRight") ? 1 : 0,
+        fire: has("Space") || (!fireBlocked && physical.down[0]),
       });
       view.frame(now);
       }
@@ -295,7 +306,7 @@ export function SphereWorld({
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-slate-950" data-bcm-planet="orbis" data-orbis-input={inputKind}>
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" style={hud?.orbit?.stage==="select"?{touchAction:"none",cursor:"crosshair"}:undefined} onPointerDown={e=>{if(hud?.orbit?.stage==="select")orbitViewRef.current?.pickOrbit(e.clientX,e.clientY);}} />
+      <canvas ref={canvasRef} className={hud?.hack?"absolute left-0 top-0 h-[60%] w-full sm:h-full sm:w-[64%]":"absolute inset-0 h-full w-full"} style={hud?.orbit?.stage==="select"?{touchAction:"none",cursor:"crosshair"}:undefined} onPointerDown={e=>{if(hud?.orbit?.stage==="select")orbitViewRef.current?.pickOrbit(e.clientX,e.clientY);}} />
       {error ? <div className={`${panel} absolute left-4 top-4`}>{error}</div> : null}
       {hud && hud.phase === "briefing" && !hud.orbit ? (
         <div className={`${panel} absolute left-1/2 top-1/2 w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2`} data-orbis-briefing data-gamepad-menu>
@@ -338,7 +349,7 @@ export function SphereWorld({
       </> : null}
       {hud?.orbit?.stage==="descent" ? <div className={`${panel} absolute left-2 right-2 top-2 text-center text-sm`} data-orbis-descent>Спуск к выбранной площадке · {Math.round(hud.orbit.elapsed/2*100)}%</div> : null}
       {hud && hud.hack ? (
-        <div className={`${panel} absolute left-2 right-2 top-2 max-h-[calc(100%-1rem)] max-w-xl overflow-y-auto text-sm sm:left-4 sm:right-auto sm:top-4`} data-supaflex-hud>
+        <div className={`${panel} absolute bottom-0 left-0 right-0 h-[40%] overflow-y-auto rounded-none text-sm sm:left-[64%] sm:top-0 sm:h-full`} data-supaflex-hud>
           <div className="text-xs uppercase tracking-widest text-sky-300">SupaFlex · взлом терминала башни</div>
           {hud.hack.waveEnabled && <div data-supaflex-wave-hud className="mt-1 flex flex-wrap items-center gap-3 font-semibold tabular-nums">
             <span>Волна: <span data-supaflex-wave-timer>{formatWaveTime(hud.hack.waveTimer)}</span></span>
@@ -354,7 +365,7 @@ export function SphereWorld({
           ) : null}
           <div>Чипы {hud.hack.cores}/{hud.hack.need}{hud.hack.cores >= hud.hack.need ? " — выход открыт" : ""}</div>
           {hud.hack.stuck && <div data-supaflex-stuck role="status" className="mt-1 rounded border border-amber-400 p-2 text-amber-300">{hud.hack.deadlock?"Тупик: из этой позиции выхода нет.":"Нет прогресса. Можно начать комнату заново."} — {hints.stuck}.</div>}
-          <div data-supaflex-buffs className="text-xs">Дискеты: {hud.hack.disks}{hud.hack.power > 0 ? ` · пилюля ещё ${hud.hack.power} ходов — ешь мобов` : ""}</div>
+          <div data-supaflex-buffs className="text-xs">Дискеты: {hud.hack.disks}{hud.hack.disks>0?hintSuffix(hints.disk):""}{hud.hack.power > 0 ? ` · пилюля ещё ${hud.hack.power} ходов — ешь мобов` : ""}</div>
           {hud.hack.state === "crushed" ? <div className="mt-1 text-amber-300">{hud.hack.cause === "mob" ? "Колобка поймал моб" : hud.hack.cause === "blast" ? "Колобка накрыло взрывом дискеты" : "Колобка придавило камнем"} — комната заново{hintSuffix(hints.restart)}.</div> : null}
           <div className="mt-2 flex flex-wrap gap-2">
             {hud.hack.waveEnabled && !hud.hack.wavePending && <button type="button" data-supaflex-wave-pause className="min-h-11 rounded-lg bg-slate-700 px-3 py-2 text-xs font-semibold" onClick={() => gameRef.current?.setHackPaused(!gameRef.current?.state.hack?.wavePaused)}>{hud.hack.wavePaused ? "Продолжить"+hintSuffix(hints.resume) : "Пауза"+hintSuffix(hints.pause)}</button>}
@@ -363,7 +374,7 @@ export function SphereWorld({
             {/* Owner 09.12.2026: "отмена взлома в supaflex" — the hack could only be left with Esc / Start. */}
             <button type="button" data-supaflex-leave className="min-h-11 rounded-lg bg-slate-600/80 px-3 py-2 text-xs font-semibold hover:bg-slate-500" onClick={() => gameRef.current?.leaveHack()}>Отменить взлом{hintSuffix(hints.leave)}</button>
           </div>
-          <details className="mt-2 text-xs text-slate-300"><summary className="cursor-pointer">Управление и правила</summary>
+          <details ref={rulesRef} className="mt-2 text-xs text-slate-300"><summary className="cursor-pointer">Управление и правила</summary>
             {hints.move}:  колобок ест плату и толкает камни вбок. Падающий камень давит. Дырка — на другую сторону.
             Камни на все красные платформы — дверцы открыты. Чипы комнаты собраны — шлюз в следующую. Плата держит камни: съешь её — камень упадёт. Мобы: жук идёт вдоль стены, дрон ходит по ряду, слизень ползёт к колобку, кусач бродит и видит только впереди — замри, и он пройдёт мимо, шар-бот катится до стены и сверяет путь, червь выныривает там, где кочка. Касание ловит, камень давит моба. Пилюля — колобок на время ест мобов. Дискета: подбери, {hints.disk ? hints.disk+" — оставить" : "для установки нужна клавиатура или геймпад"}; через три хода взрыв 3×3 ломает плату, камни, треснувшие чипы и мобов — отойди на две клетки. Кнопки выше: комната заново, уровень с начала, выход.
           </details>
