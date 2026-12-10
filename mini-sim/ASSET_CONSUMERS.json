@@ -666,8 +666,8 @@
     },
     {
       "id": "SUPAFLEX-ITEMS",
-      "status": "stock",
-      "reason": "Item model consumer audit; verify exact GLB and board fallback before changing.",
+      "status": "consumer",
+      "reason": "0.17.37 #311: six authored item GLBs baked into one existing board cell mesh, seven visual states (exit open/closed); no additional draw calls, capped extra triangles; browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/supaflex/supaflex_item_button.glb",
         "mini-sim/first-planet/mesh/library/supaflex/supaflex_item_chip.glb",
@@ -675,7 +675,16 @@
         "mini-sim/first-planet/mesh/library/supaflex/supaflex_item_exit.glb",
         "mini-sim/first-planet/mesh/library/supaflex/supaflex_item_pill.glb",
         "mini-sim/first-planet/mesh/library/supaflex/supaflex_item_rock.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/supaflex/view.ts",
+        "anchors": [
+          "const ITEM_FILES =",
+          "libraryUrl(\"supaflex/supaflex_item_\" + file + \".glb\")",
+          "mesh.geometry = item.geometry",
+          "hidden.parent.remove(hidden)"
+        ]
+      }
     },
     {
       "id": "IDEA-075-HALL",

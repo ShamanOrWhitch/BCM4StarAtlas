@@ -9,6 +9,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { libraryUrl } from "../mesh-url";
+import { bake } from "../island/bake";
 import { doorsOpen, roomRect, FUSE, type Board } from "./core";
 
 /** Mob models made by tools/supaflex/generate-mobs.mjs (Dr Arena, 08.12.2026) into mesh/library/supaflex/. */
@@ -155,6 +156,28 @@ function diskette() {
   });
 }
 
+// Arena item stock: one cell still means one mesh/draw. Room gates (G) and armed
+// diskettes deliberately retain their different puzzle-warning visuals.
+const ITEM_FILES = ["rock", "chip", "exit", "pill", "diskette", "button"] as const;
+type ItemFile = typeof ITEM_FILES[number];
+type ItemKey = Exclude<ItemFile, "exit"> | "exitOpen" | "exitShut";
+export function stockItemKey(cell: string, exitOpen: boolean): ItemKey | null {
+  switch (cell) {
+    case "o": return "rock";
+    case "*": return "chip";
+    case "E": return exitOpen ? "exitOpen" : "exitShut";
+    case "p": return "pill";
+    case "f": return "diskette";
+    case "_": return "button";
+    default: return null;
+  }
+}
+const ITEM_WIDTH: Record<ItemKey, number> = {
+  rock: .86, chip: .56, exitOpen: .82, exitShut: .82,
+  pill: .56, diskette: .62, button: .82,
+};
+const ITEM_EXTRA_TRIANGLE_BUDGET = 8000;
+
 export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x070a10);
@@ -276,6 +299,74 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   const mobModels: Partial<Record<string, THREE.Object3D>> = {};
   let disposed = false;
   const modelLoader = new GLTFLoader();
+  const itemModels: Partial<Record<ItemKey, { geometry: THREE.BufferGeometry; triangles: number; halfHeight: number }>> = {};
+  const itemMat = m(new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: .58, metalness: .18, side: THREE.DoubleSide,
+  }));
+  const itemExitOpenMat = m(new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: .52, metalness: .15, side: THREE.DoubleSide,
+    emissive: 0xff5410, emissiveIntensity: .18,
+  }));
+  function releaseItemSource(source: THREE.Object3D) {
+    const geometry = new Set<THREE.BufferGeometry>(), material = new Set<THREE.Material>();
+    const textures = new Set<THREE.Texture>();
+    source.traverse(o => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      geometry.add(mesh.geometry);
+      for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) material.add(mat);
+    });
+    geometry.forEach(x => x.dispose());
+    material.forEach(x => {
+      for (const value of Object.values(x)) if (value instanceof THREE.Texture) textures.add(value);
+      x.dispose();
+    });
+    textures.forEach(x => x.dispose());
+  }
+  function bakeItem(source: THREE.Object3D, item: ItemKey) {
+    const exit = item === "exitOpen" || item === "exitShut";
+    const mesh = bake(source, ITEM_WIDTH[item], exit ? "y" : "xz");
+    const geometry = mesh.geometry;
+    try {
+      // Models are Y-up. The board lies in XY with Z up. Exit faces the camera
+      // like the original torus; other items lie on the board.
+      if (!exit) geometry.rotateX(Math.PI / 2);
+      geometry.computeBoundingBox();
+      const bounds = geometry.boundingBox!;
+      const size = bounds.getSize(new THREE.Vector3());
+      const center = bounds.getCenter(new THREE.Vector3());
+      const factor = Math.min(1, ITEM_WIDTH[item] / Math.max(.001, size.x, size.y), .86 / Math.max(.001, size.z));
+      geometry.translate(-center.x, -center.y, -center.z);
+      geometry.scale(factor, factor, factor);
+      geometry.computeBoundingSphere();
+      const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
+      if (!Number.isFinite(triangles) || triangles < 1 || triangles > 1500) throw new Error("item triangle budget");
+      geos.push(geometry);
+      itemModels[item] = { geometry, triangles, halfHeight: size.z * factor / 2 };
+    } catch (error) {
+      geometry.dispose();
+      throw error;
+    }
+  }
+  for (const file of ITEM_FILES) {
+    void modelLoader.loadAsync(libraryUrl("supaflex/supaflex_item_" + file + ".glb")).then(gltf => {
+      const source = gltf.scene;
+      try {
+        if (disposed) return;
+        if (file === "exit") {
+          // The GLB supplies mutually exclusive state subtrees; never bake both.
+          for (const state of ["exitOpen", "exitShut"] as const) {
+            const variant = source.clone(true);
+            const hidden = variant.getObjectByName(state === "exitOpen" ? "closed_state" : "open_state");
+            const shown = variant.getObjectByName(state === "exitOpen" ? "open_state" : "closed_state");
+            if (!hidden?.parent || !shown) continue;
+            hidden.parent.remove(hidden);
+            bakeItem(variant, state);
+          }
+        } else bakeItem(source, file);
+      } finally { releaseItemSource(source); }
+    }).catch(() => { /* primitive cell remains playable */ });
+  }
   for (const kind of MOB_KINDS) {
     modelLoader.loadAsync(libraryUrl(`supaflex/supaflex_mob_${kind}.glb`)).then((gltf) => {
       if (disposed) return;
@@ -530,6 +621,7 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     const r = b.rooms;
     const doneUpTo = r ? r.at : 0;
     const roomOf = (x: number, y: number) => (r ? r.order.indexOf(Math.floor(y / r.rh) * r.cols + Math.floor(x / r.rw)) : 0);
+    let itemExtraTriangles = 0;
     for (let y = 0; y < b.h; y += 1) for (let x = 0; x < b.w; x += 1) {
       const mesh = cells[y][x];
       if (r && (Math.abs(x - cx) > VIEW.x || Math.abs(y - cy) > VIEW.y)) { mesh.visible = false; continue; }
@@ -548,6 +640,19 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
         mesh.position.y -= gl.dy * (1 - k);
         mesh.rotation.z = -gl.dx * (1 - k) * 1.2;
         if (k >= 1) glide.delete(x + ":" + y);
+      }
+      const itemKey = stockItemKey(c, b.cores >= b.need);
+      const item = itemKey && itemModels[itemKey];
+      if (mesh.visible && item && itemKey) {
+        const previousTriangles = (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3;
+        const extra = Math.max(0, item.triangles - previousTriangles);
+        if (itemExtraTriangles + extra <= ITEM_EXTRA_TRIANGLE_BUDGET) {
+          itemExtraTriangles += extra;
+          mesh.geometry = item.geometry;
+          mesh.material = itemKey === "exitOpen" ? itemExitOpenMat : itemMat;
+          mesh.position.z = Math.max(mesh.position.z, .07 + item.halfHeight);
+          if (itemKey === "pill") mesh.rotation.x = 0;
+        }
       }
     }
     // The ball rolls from its last cell into its new one.

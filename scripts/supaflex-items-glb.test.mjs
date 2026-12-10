@@ -39,3 +39,27 @@ test("each item stays within 1500 triangles and 100 KiB", () => {
     assert.ok(triangles(buf) <= 1500, `${name}: ${triangles(buf)} triangles`);
   }
 });
+
+test("the six item GLBs are consumed by existing cell meshes and exit states remain separate", () => {
+  const src = readFileSync(join(root, "mini-sim/first-planet/src/game/supaflex/view.ts"), "utf8");
+  assert.match(src, /const ITEM_FILES = \["rock", "chip", "exit", "pill", "diskette", "button"\]/);
+  assert.match(src, /libraryUrl\("supaflex\/supaflex_item_" \+ file \+ "\.glb"\)/);
+  assert.match(src, /mesh\.geometry = item\.geometry/);
+  assert.match(src, /itemExtraTriangles \+ extra <= ITEM_EXTRA_TRIANGLE_BUDGET/);
+  assert.match(src, /hidden\.parent\.remove\(hidden\)/);
+  const exit = readFileSync(join(library, "supaflex_item_exit.glb"));
+  const json = JSON.parse(exit.toString("utf8", 20, 20 + exit.readUInt32LE(12)));
+  assert.ok(json.nodes.some(n => n.name === "closed_state"));
+  assert.ok(json.nodes.some(n => n.name === "open_state"));
+  for (const name of names) {
+    const bytes = readFileSync(join(library,name));
+    const gltf = JSON.parse(bytes.toString("utf8",20,20+bytes.readUInt32LE(12)));
+    assert.equal(gltf.images?.length || 0, 0, name);
+  }
+  const selector = src.slice(src.indexOf("export function stockItemKey("),src.indexOf("const ITEM_WIDTH:"));
+  const executable = selector.replace("export function","function").replace("cell: string, exitOpen: boolean): ItemKey | null","cell, exitOpen)");
+  const pick = Function(executable + "; return stockItemKey")();
+  for(const [cell, expected] of [["o","rock"],["*","chip"],["p","pill"],["f","diskette"],["_","button"]]) assert.equal(pick(cell,false),expected);
+  assert.equal(pick("E",false),"exitShut"); assert.equal(pick("E",true),"exitOpen");
+  for(const cell of ["G","D","O","#","."," "]) assert.equal(pick(cell,true),null);
+});
