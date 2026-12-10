@@ -13,7 +13,7 @@ import { padKeysHeld, setDancePads } from "./input";
 
 export const padHeld = padKeysHeld;
 
-export type GameForm = "island" | "race";
+export type GameForm = "island" | "race" | "orbis";
 type PadLike = { axes: readonly number[]; buttons: readonly { pressed: boolean; value: number }[] };
 type Rect = { x: number; y: number; w: number; h: number };
 export type Dir = "up" | "down" | "left" | "right";
@@ -71,7 +71,7 @@ function ensureStyle() {
 }
 
 /** Read the first pad for movement/menus and the second separately for the hall. Returns the unbind. */
-export function bindGamepad(win: Window, form: GameForm = "island", danceRoomActive: () => boolean = () => false) {
+export function bindGamepad(win: Window, form: GameForm | (() => GameForm) = "island", danceRoomActive: () => boolean = () => false) {
   if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") return () => {};
   let frame = 0;
   let prev = new Set<string>();
@@ -91,7 +91,8 @@ export function bindGamepad(win: Window, form: GameForm = "island", danceRoomAct
       return;
     }
     const p2 = pads[1] as PadLike | undefined;
-    const keys = c.padKeysFor(form, p);
+    const currentForm = typeof form === "function" ? form() : form;
+    const keys = c.padKeysFor(currentForm, p);
     const start = c.padButtonDown(p, 9);
     const startEdge = start && !prevStart;
     const pressedA = c.padButtonDown(p, 0) && !prev.has("pad:A");
@@ -124,10 +125,10 @@ export function bindGamepad(win: Window, form: GameForm = "island", danceRoomAct
       padHeld.clear();
       keys.forEach((k) => padHeld.add(k));
       // Triggers zoom in the room, not the dancer. Flight/race mappings are unchanged.
-      const dancePad = (pad: PadLike) => c.padKeysFor(form, { axes: pad.axes,
+      const dancePad = (pad: PadLike) => c.padKeysFor(currentForm, { axes: pad.axes,
         buttons: pad.buttons.map((b, i) => i === 6 || i === 7 ? { pressed: false, value: 0 } : b) });
       const inRoom = danceRoomActive();
-      setDancePads(true, p2 ? (inRoom ? dancePad(p2) : c.padKeysFor(form, p2)) : null, inRoom ? dancePad(p) : null);
+      setDancePads(true, p2 ? (inRoom ? dancePad(p2) : c.padKeysFor(currentForm, p2)) : null, inRoom ? dancePad(p) : null);
       if (startEdge) pressKey("Escape");
     }
     prev = new Set(keys);

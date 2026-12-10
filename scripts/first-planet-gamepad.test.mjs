@@ -119,3 +119,27 @@ test("two pads route to separate dancers and disconnect clears P2", () => {
     for (const [k, d] of Object.entries(descriptors)) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k];
   }
 });
+
+
+test("Orbis flight reserves the d-pad for spells, not thrust or yaw; A fires without lift", () => {
+  for (const i of [12,13,14,15]) assert.equal(pad.padKeys(gp({pressed:[i]}),"orbis").size,0,"spell direction must not produce flight movement");
+  assert.deepEqual([...pad.padKeys(gp({pressed:[0]}),"orbis")],["Space"]);
+  assert.deepEqual([...pad.padKeys(gp({axes:[0,0,0,-.8]}),"orbis")],["KeyR"]);
+  assert.deepEqual([...pad.padKeys(gp({axes:[0,0,0,.8]}),"orbis")],["KeyF"]);
+  assert.deepEqual([...pad.padKeys(gp({pressed:[8]}),"orbis")],[],"Back must not select a spell");
+  assert.ok(pad.padKeys(gp({pressed:[14]}),"island").has("KeyA"),"briefing/hack d-pad remains");
+  assert.ok(pad.padKeys(gp({pressed:[14]}),"race").has("KeyA"),"race unchanged");
+});
+
+test("actual poller switches flight and hack pad schemes without leaking d-pad movement", () => {
+  const descriptors=Object.fromEntries(["document","navigator"].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
+  let frame,unbind,form="orbis";
+  try {
+    Object.defineProperty(globalThis,"document",{configurable:true,value:{querySelectorAll:()=>[]}});
+    Object.defineProperty(globalThis,"navigator",{configurable:true,value:{getGamepads:()=>[gp({pressed:[12]})]}});
+    unbind=pad.bindGamepad({requestAnimationFrame(fn){frame=fn;return 1},cancelAnimationFrame(){}},()=>form);
+    frame(1000);assert.equal(pad.padHeld.size,0);
+    form="island";frame(1020);assert.ok(pad.padHeld.has("KeyW"));
+    form="orbis";frame(1040);assert.equal(pad.padHeld.size,0);
+  }finally{unbind?.();for(const [k,d] of Object.entries(descriptors))if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k]}
+});

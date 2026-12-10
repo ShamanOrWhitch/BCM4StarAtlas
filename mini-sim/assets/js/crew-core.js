@@ -948,13 +948,20 @@
      One table per kind of game; a level asks for its form and gets the gamepad → key mapping.
        island — walking and riding on a planet (First Planet, any planet; Opus fire on B)
        race   — Shoal Race: RT throttle, LT brake, A drift, X item
-     Stick and d-pad give W A S D in every form; Start is always Escape (pause).
+     Stick gives W A S D; d-pad moves in island/race, but is reserved for spells in Orbis flight.
      ------------------------------------------------------------------------- */
   const CONTROL_SCHEMES = {
     island: {
       title: "Остров",
       buttons: [[0, "Space"], [2, "KeyE"], [3, "KeyF"], [1, "KeyX"], [5, "ShiftLeft"], [4, "KeyQ"], [8, "KeyC"], [11, "KeyT"], [7, "KeyW"], [6, "KeyS"]],
       hint: "Стик — ходьба · A — прыжок/вверх · X — говорить · Y — сесть · RB — форсаж · Start — пауза"
+    },
+    orbis: {
+      title: "Орбис · полёт",
+      dpadMove: false,
+      altitudeAxis: true,
+      buttons: [[0, "Space"], [2, "KeyE"], [3, "KeyF"], [1, "KeyX"], [5, "ShiftLeft"], [4, "KeyQ"], [7, "KeyW"], [6, "KeyS"]],
+      hint: "Левый стик — полёт · правый стик ↑/↓ — высота · A — огонь · B — взлом · X/LB — сдвиг · Y — вниз · RT/LT — тяга/назад · RB — форсаж · крестовина — заклинания"
     },
     race: {
       title: "Гонка",
@@ -980,11 +987,18 @@
     if (!pad) return keys;
     const x = Number(pad.axes && pad.axes[0]) || 0;
     const y = Number(pad.axes && pad.axes[1]) || 0;
-    if (x < -PAD_DEAD || padButtonDown(pad, 14)) keys.add("KeyA");
-    if (x > PAD_DEAD || padButtonDown(pad, 15)) keys.add("KeyD");
-    if (y < -PAD_DEAD || padButtonDown(pad, 12)) keys.add("KeyW");
-    if (y > PAD_DEAD || padButtonDown(pad, 13)) keys.add("KeyS");
-    controlScheme(form).buttons.forEach(function (pair) { if (padButtonDown(pad, pair[0])) keys.add(pair[1]); });
+    const scheme = controlScheme(form);
+    const dpad = scheme.dpadMove !== false;
+    if (x < -PAD_DEAD || (dpad && padButtonDown(pad, 14))) keys.add("KeyA");
+    if (x > PAD_DEAD || (dpad && padButtonDown(pad, 15))) keys.add("KeyD");
+    if (y < -PAD_DEAD || (dpad && padButtonDown(pad, 12))) keys.add("KeyW");
+    if (y > PAD_DEAD || (dpad && padButtonDown(pad, 13))) keys.add("KeyS");
+    if (scheme.altitudeAxis) {
+      const height = Number(pad.axes && pad.axes[3]) || 0;
+      if (height < -PAD_DEAD) keys.add("KeyR");
+      if (height > PAD_DEAD) keys.add("KeyF");
+    }
+    scheme.buttons.forEach(function (pair) { if (padButtonDown(pad, pair[0])) keys.add(pair[1]); });
     return keys;
   }
 

@@ -99,7 +99,7 @@ export function SphereWorld({
     orbitViewRef.current=view;
     (window as unknown as { __BCM_ORBIS_QA__?: unknown }).__BCM_ORBIS_QA__ = { game, orbitStats:view.orbitStats };
     const unbindKeys = bindKeyboard(window);
-    const unbindPad = bindGamepad(window, "island");
+    const unbindPad = bindGamepad(window, () => game.state.phase === "fly" && !game.state.orbit && !game.state.hack ? "orbis" : "island");
     // SupaFlex draws with Orbis's own renderer (one WebGL context).
     const board = createSupaflexView(view.renderer);
     // The hack's stepper (owner 04.12.2026: "управление на джойстике какое-то тугое"): a new direction at once, a held one
@@ -119,7 +119,7 @@ export function SphereWorld({
     let readySent = false;
     let hacking = false;
     let announcedWave: typeof game.state.hack = null;
-    let wavePadWas = false;
+    let wavePadWas = [false, false];
     let orbitButtons=[false,false,false,false,false];
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
@@ -136,9 +136,14 @@ export function SphereWorld({
       if(clockActive&&hackClockWasActive)hackTime+=elapsed;
       hackClockWasActive=clockActive;
       const wavePad = typeof navigator !== "undefined" && navigator.getGamepads ? Array.from(navigator.getGamepads()).find(Boolean) : null;
-      const wavePadDown = [0, 9].some(i => !!wavePad?.buttons[i]?.pressed);
-      const wavePadEdge = wavePadDown && !wavePadWas;
+      const wavePadDown = [0, 9].map(i => !!wavePad?.buttons[i]?.pressed);
+      const hackStartEdge = wavePadDown[1] && !wavePadWas[1];
+      const wavePadEdge = hackStartEdge || (wavePadDown[0] && !wavePadWas[0]);
       wavePadWas = wavePadDown;
+      // Track spell edges in every context so a held menu/hack direction is not a new flight command.
+      const dpadNow = [12, 14, 15].map(i => !!wavePad?.buttons[i]?.pressed);
+      const dpadEdges = dpadNow.map((down,i) => down && !padWas[i]);
+      padWas = dpadNow;
       // The hack's own music while it lasts.
       if (!!hack !== hacking) { hacking = !!hack; hackAudioRef.current?.(hacking); }
       const orbit=game.state.orbit;
@@ -176,7 +181,7 @@ export function SphereWorld({
         if (active && hack.wavePending) {
           if (wasPending && (wavePadEdge || pressed("Escape", "KeyB", "Enter", "Space"))) game.dismissHackWave();
         } else if (active && hack.wavePaused) {
-          if (pressed("KeyP", "Escape", "Enter", "KeyB")) game.setHackPaused(false);
+          if (hackStartEdge || pressed("KeyP", "Escape", "Enter", "KeyB")) game.setHackPaused(false);
         } else if (active) {
         warning=deadlockMonitor(hack.board,hackTime,256,8);
         // A/Start confirms a signalled restart before the usual diskette/leave
@@ -188,7 +193,7 @@ export function SphereWorld({
         // The hack: one move per step while a direction is held (at once when it changes); gravity goes on meanwhile.
         // Pad (crew-core island scheme): Start = Escape leaves, Back = KeyC the level again, Y = KeyF the room again.
         // LB (KeyQ) strafes in flight and no longer throws the pilot out of the hack.
-        if (pressed("Escape")) game.leaveHack();
+        if (hackStartEdge || pressed("Escape")) game.leaveHack();
         else if (hack.waveEnabled && pressed("KeyP")) game.setHackPaused(true);
         else if (pressed("Backspace", "KeyC")) game.hackResetBoard();
         else if (pressed("KeyR", "KeyF")) game.hackRestart();
@@ -210,15 +215,10 @@ export function SphereWorld({
       // H, or B on the pad (KeyX in crew-core's island scheme; Orbis flight does not use it).
       if (pressed("KeyH", "KeyX") && game.hackable() != null) game.startHack();
       // Spells (IDEA-057 step 4): G or the pad's D-pad up casts; Z / C or D-pad left / right choose; 1–4 choose at once.
-      const gp = typeof navigator !== "undefined" && navigator.getGamepads ? Array.from(navigator.getGamepads()).find(Boolean) : null;
-      const dpad = (i: number) => !!gp && !!gp.buttons[i] && gp.buttons[i].pressed;
-      const dpadNow = [dpad(12), dpad(14), dpad(15)];
-      const dpadEdge = (j: number) => dpadNow[j] && !padWas[j];
-      if (pressed("KeyG") || dpadEdge(0)) game.castSpell();
-      if (pressed("KeyZ") || dpadEdge(1)) game.chooseSpell(-1);
-      if (pressed("KeyC") || dpadEdge(2)) game.chooseSpell(1);
+      if (pressed("KeyG") || dpadEdges[0]) game.castSpell();
+      if (pressed("KeyZ") || dpadEdges[1]) game.chooseSpell(-1);
+      if (pressed("KeyC") || dpadEdges[2]) game.chooseSpell(1);
       SPELL_ORDER.forEach((id, i) => { if (pressed(`Digit${i + 1}`)) game.chooseSpell(id); });
-      padWas = dpadNow;
       wasDown = new Set(k);
       game.step(dt, {
         thrust: has("KeyW", "ArrowUp") ? 1 : has("KeyS", "ArrowDown") ? -0.6 : 0,
@@ -302,7 +302,7 @@ export function SphereWorld({
               </button>
             ))}
           </div>
-          <div className="mt-3 text-xs text-slate-400">W/S — тяга · A/D — поворот · R/F — высота · Пробел — огонь · Shift — форсаж</div>
+          <div className="mt-3 text-xs text-slate-400">W/S — тяга · A/D — поворот · R/F — высота · Пробел — огонь · Shift — форсаж<br/>Геймпад: левый стик — полёт · правый ↑/↓ — высота · A — огонь · B — взлом · RT/LT — тяга/назад · RB — форсаж · X/LB — сдвиг · Y — вниз · крестовина — заклинания</div>
         </div>
       ) : null}
       {hud?.orbit?.stage==="select" ? <>
