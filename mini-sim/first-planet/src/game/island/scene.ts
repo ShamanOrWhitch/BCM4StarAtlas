@@ -294,7 +294,7 @@ export function createIsland(
   skyOverlays.day.visible = skyOverlays.night.visible = false;
   sky.add(skyOverlays.day, skyOverlays.night);
   function updateDayNight() {
-    const n = islandNightAmount(sim.daySeconds);
+    const n = islandNightAmount(sim.daySeconds,planet.id);
     skyMaterial.color.setRGB(1, 1, 1).lerp(nightTint, n);
     skyLayers.day.opacity = .85 * (1 - n);
     skyLayers.night.opacity = n;

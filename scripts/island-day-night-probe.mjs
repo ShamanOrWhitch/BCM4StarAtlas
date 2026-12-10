@@ -101,6 +101,16 @@ try{
     assert.ok(expected[v.id].some(p=>p.file===v.parkedFile&&p.flightFile===v.flightFile));
     assert.ok(berthResponses.has(v.parkedFile));
   }
+  const daylight=[];
+  for(const t of [0,180,360,540,720,1440]){
+    const s=await sample(t);
+    assert.ok(s.dayVisible&&!s.nightVisible,"Twinsun enters night at "+t);
+    assert.equal(s.nightOpacity,0);
+    assert.equal(s.dayOpacity,.85);
+    assert.equal(s.sun,report.twinsun.sun);
+    daylight.push({seconds:s.seconds,sun:s.sun,nightOpacity:s.nightOpacity});
+  }
+  report.twinsunDaylight=daylight;
   const showroom=report.twinsun.showcaseJetjet;
   assert.ok(showroom);
   assert.equal(showroom.parkedFile,"ships/xsmall/jetjet/jetjet_blue_parked.glb");

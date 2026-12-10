@@ -187,3 +187,14 @@ test("five families use only paired existing berth colorways, unchanged pilot de
   }
   assert.equal(count,18);
 });
+
+test("IDEA-059b-1: Twinsun remains in daylight while the event clock still advances",()=>{
+  const {sim,hold}=playIsland(7,"first");
+  hold([],1);assert.ok(Math.abs(sim.daySeconds-1)<1e-6);
+  for(let t=0;t<=1440;t+=15){
+    assert.equal(islandNightAmount(t,"first"),0);
+    assert.equal(islandNightAmount(t,"twinsun"),0);
+    for(const id of ["pearce","fable","akenat","ioki","opus"])assert.equal(islandNightAmount(t,id),islandNightAmount(t));
+  }
+  assert.equal(islandNightAmount(360,"pearce"),1);
+});

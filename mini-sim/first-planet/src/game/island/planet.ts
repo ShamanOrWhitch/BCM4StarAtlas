@@ -351,7 +351,10 @@ export function islandNightPalette(planet: PlanetId) {
   return NIGHT[planet as keyof typeof NIGHT] ?? NIGHT.first;
 }
 /** Smooth periodic blend; no discontinuity at the day boundary. */
-export function islandNightAmount(seconds: number): number {
+export function islandNightAmount(seconds: number, planet?: string): number {
+  // IDEA-059b: Twinsun's two suns keep the inhabited hemisphere in daylight.
+  // This is a visual clock policy, never a change to active/event seconds.
+  if(planet==="first"||planet==="twinsun")return 0;
   return (1 - Math.cos(seconds * Math.PI * 2 / ISLAND_DAY_SECONDS)) * 0.5;
 }
 
