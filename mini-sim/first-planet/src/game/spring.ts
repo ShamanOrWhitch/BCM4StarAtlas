@@ -17,3 +17,24 @@ export function shipLandingBounce(contact:{at:number;speed:number}|null,now:numb
   if(!contact || !Number.isFinite(contact.speed) || contact.speed<=0.5)return 0;
   return Math.min(.18,Math.abs(dampedImpulse(now-contact.at,Math.min(3,contact.speed*.35),2.6,5.8,.85)));
 }
+
+/** Visual-only death impact; a dead mob never becomes a gameplay obstacle again.
+ * Weak ownership by mob object prevents replay after the room snapshot is restored. */
+export function createMobImpactTracker() {
+  let seen=new WeakMap<object,{alive:boolean;inView:boolean;at:number|null}>();
+  return {
+    reset(){seen=new WeakMap();},
+    sample(mob:object,alive:boolean,inView:boolean,now:number) {
+      const prev=seen.get(mob);
+      let at=prev?.at??null;
+      if(alive||!inView)at=null;
+      else if(prev?.alive&&prev.inView)at=now;
+      const age=at===null?Infinity:(now-at)/1000;
+      if(age<0||age>=.24)at=null;
+      seen.set(mob,{alive,inView,at});
+      if(at===null)return 0;
+      const spring=dampedImpulse(age,2,6,9,.24);
+      return Math.max(0,Math.min(.9,(.9+spring)*(1-age/.24)));
+    }
+  };
+}

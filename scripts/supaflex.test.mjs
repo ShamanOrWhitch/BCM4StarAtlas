@@ -416,3 +416,26 @@ test("early stocked diskette puzzle is visible and solvable in the third room fo
    assert.ok(armed,lv.id+" disk not armed");assert.equal(b.rooms.at,3,lv.id+" third room not solved");
  }
 });
+
+
+test("Dec09 IDEA-079: real powered-ball hit triggers one short visual impact, with no solver state change",async()=>{
+ const {createMobImpactTracker}=await import("../mini-sim/first-planet/src/game/spring.ts");
+ const tracker=createMobImpactTracker();
+ const b=board(["##########","#@p  d   #","##########"]);
+ const mob=b.mobs[0];
+ assert.equal(tracker.sample(mob,mob.alive,true,0),0);
+ play(b,["R","R","R"]);assert.equal(mob.alive,false);assert.equal(b.state,"play");
+ const snapshot=JSON.stringify(b);
+ assert.ok(tracker.sample(mob,mob.alive,true,100)>.8);
+ for(let t=101;t<340;t++){const scale=tracker.sample(mob,mob.alive,true,t);assert.ok(scale>=0&&scale<=.9);}
+ assert.equal(tracker.sample(mob,false,true,340),0);
+ assert.equal(tracker.sample(mob,false,true,900),0);
+ assert.equal(JSON.stringify(b),snapshot);
+ tracker.reset();assert.equal(tracker.sample(mob,false,true,901),0);
+ const unseen={};tracker.sample(unseen,true,false,1000);assert.equal(tracker.sample(unseen,false,true,1010),0);
+ const off={};tracker.sample(off,true,true,1000);assert.ok(tracker.sample(off,false,true,1010)>0);assert.equal(tracker.sample(off,false,false,1020),0);assert.equal(tracker.sample(off,false,true,1030),0);
+ const {readFileSync}=await import("node:fs");
+ const view=readFileSync(new URL("../mini-sim/first-planet/src/game/supaflex/view.ts",import.meta.url),"utf8");
+ assert.match(view,/mobImpact\.sample\(mb,mb\.alive,impactVisible,now\)/);
+ assert.match(view,/grp\.scale\.setScalar\(impact\)/);
+});

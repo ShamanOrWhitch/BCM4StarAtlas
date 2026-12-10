@@ -153,3 +153,7 @@ BUG-065 / IDEA-091, parent `3782d176`: existing TouchPad now drives flight throu
 
 ### 0.17.119 — Dec09 IDEA-079 ship touchdown (#385)
 Original `3f3f45d0` (09.12 15:30 UTC) explicitly requested spring on ship landing. Previous #324 / `0c4fc3a4` only wired cargo. Actual non-carpet ground contact now records transient impact speed/time before resetting vertical velocity; existing island bike visual consumes the shared analytic damped spring, capped 0.18 m above unchanged collision height, settles within 0.85 active seconds. No new mesh, draw call, physics, audio, or event clock change. Clear contact on takeoff, dismount and respawn. Full sim test added to `scripts/island-event.test.mjs`; CI/build/browser pending. No stock asset reclassification. Restore Dec09 work before new phase.
+
+
+### 0.17.120 — Dec09 IDEA-079 SupaFlex impact spring (#386)
+Original `3f3f45d0` (09.12 15:30 UTC), remaining real consumer. Actual mob alive→dead transition drives a ≤240 ms shrinking spring on its existing visual group, only in current room/side. No new mesh/material or game rule, core/solver/ticks/audio unchanged. Dead mesh briefly renders then disappears; no stale impacts after room/side change, reset, late model replacement or old dead state. Full runtime test uses existing powered-ball hit, focused tracker tests; CI/browser pending. No new roadmap or asset reclassification.

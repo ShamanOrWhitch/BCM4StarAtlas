@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { libraryUrl } from "../mesh-url";
 import { bake } from "../island/bake";
+import { createMobImpactTracker } from "../spring";
 import { doorsOpen, roomRect, FUSE, type Board } from "./core";
 
 /** Mob models made by tools/supaflex/generate-mobs.mjs (Dr Arena, 08.12.2026) into mesh/library/supaflex/. */
@@ -495,6 +496,9 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     return grp;
   }
   /** One mesh per mob of the board, gliding from its last cell. */
+  const mobImpact=createMobImpactTracker();
+  let mobImpactPhase=-1;
+  let mobImpactSide=-1;
   let mobMeshes: THREE.Group[] = [];
   let mobFrom: Array<{ x: number; y: number; t0: number }> = [];
 
@@ -509,6 +513,7 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   const toY = (b: Board, y: number) => (b.h - 1) / 2 - y;
 
   function build(b: Board) {
+    mobImpact.reset();mobImpactPhase=b.phase;mobImpactSide=b.player.side;
     root.clear();
     root.add(ball);
     base = new THREE.Mesh(g(new THREE.BoxGeometry(b.w + 0.4, b.h + 0.4, 0.3)), MAT.base[0]);
@@ -767,6 +772,8 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       fx.mesh.scale.setScalar(0.4 + k3 * 1.1);
       (fx.mesh.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - k3);
     }
+    if(mobImpactPhase!==b.phase||mobImpactSide!==s){mobImpact.reset();mobImpactPhase=b.phase;mobImpactSide=s;}
+    const impactRoom=roomRect(b);
     // Mobs: on the side shown, alive, gliding to their new cell.
     b.mobs.forEach((mb, i) => {
       const grp = mobMeshes[i];
@@ -788,6 +795,17 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       grp.visible = mb.alive && mb.side === s;
       grp.position.set(toX(b, mx), toY(b, my), mb.kind === "d" ? 0.5 + Math.sin(now * 0.006 + i) * 0.05 : 0.3);
       grp.rotation.z = [0, -Math.PI / 2, Math.PI, Math.PI / 2][mb.dir] ?? 0;
+      const impactVisible=mb.side===s&&mb.x>=impactRoom[0]&&mb.x<=impactRoom[2]&&mb.y>=impactRoom[1]&&mb.y<=impactRoom[3]&&
+        (mb.kind!=="w"||mb.mode==="up");
+      const impact=mobImpact.sample(mb,mb.alive,impactVisible,now);
+      if(!mb.alive){
+        // Reuse the existing group for a short shrink/impact; core already killed it.
+        grp.visible=impact>0;
+        grp.scale.setScalar(impact);
+        if(grp.visible)grp.position.set(toX(b,mb.x),toY(b,mb.y),MOB_FLOOR+.16*impact);
+        return;
+      }
+      grp.scale.setScalar(1);
       const parts = grp.userData.parts as Record<string, THREE.Object3D> | undefined;
       if (parts) { animateModel(mb, grp, parts, i, now, k); return; }
       if (mb.kind === "s") { const w = 1 + Math.sin(now * 0.008 + i) * 0.08; grp.scale.set(w, 2 - w, 1); }
