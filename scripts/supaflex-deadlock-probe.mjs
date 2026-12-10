@@ -33,14 +33,14 @@ try{
     await page.goto(url,{waitUntil:"domcontentloaded",timeout:60000});
     await page.waitForFunction(()=>!!window.BCMFirstPlanetConfig);
     await page.evaluate(async world=>{
-      const cfg=window.BCMFirstPlanetConfig,now=Date.now;Date.now=()=>world;
-      try{
+      const cfg=window.BCMFirstPlanetConfig;
+      {
         const link=document.createElement("link");link.rel="stylesheet";link.href=cfg.styleUrl;document.head.appendChild(link);
         await new Promise((ok,bad)=>{const s=document.createElement("script");s.type="module";s.src=cfg.bundleUrl;s.onload=ok;s.onerror=bad;document.head.appendChild(s)});
         const host=document.createElement("div");host.id="fp-deadlock-host";host.style.cssText="position:fixed;inset:0;z-index:99999;background:#000";document.body.appendChild(host);
-        await window.BCMFirstPlanet.mount(host,{planet:"orbis",planetSeed:7,raceSeed:5,mode:"single"});
+        await window.BCMFirstPlanet.mount(host,{planet:"orbis",planetSeed:world,raceSeed:5,mode:"single"});
         while(!window.__BCM_ORBIS_QA__?.game)await new Promise(r=>setTimeout(r,20));
-      }finally{Date.now=now;}
+      }
     },fixture.world);
     await page.locator("[data-orbis-ship=lancer]").tap({timeout:30000});
     await page.waitForFunction(()=>window.__BCM_ORBIS_QA__?.game.state.ship);

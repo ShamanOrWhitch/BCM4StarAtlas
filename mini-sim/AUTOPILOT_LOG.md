@@ -185,3 +185,10 @@ Original HANDOFF §2: cactus_tall 404 tris/27508 bytes, cactus_cluster 888/57140
 
 ### 0.17.126 — Dec09 IDEA-079 Ring visual recoil (#392)
 Original `3f3f45d0` explicitly requested Ring recoil. Actual successful Crew Core beam shot stores impulse time, strength and shot-facing. Shared JavaScript figure pose uses bounded ±.16 rad damped body roll for ≤.26 active seconds; stronger weapon has stronger feedback, mirrored, no wall clock, clears on respawn/weapon change. Existing physics recoil, cadence, ammo, forearm socket/hit geometry, draw calls and audio unchanged. TypeScript spring.ts is still a separate bundle implementation; cross-bundle consolidation and live frames remain pending. Actual core pose regression test added, CI/browser pending.
+
+
+### 0.17.127 — BUG-070 first fairness / seed repair (#394)
+
+- **0.17.127 / #394 — FIXED_SOURCE (first fairness pass):** 11.12 owner reports endless pursuit, extreme mob speed and one-frame finish traps. `biter` calm increments on ANY unseen tick, exits hunt at 3; roller no extra step per 33 ticks, max one cell/tick. 234/234 existing template variants replay on extracted actual rules; wall fixture confirms hunt ends despite moving player. Half-rate experiment failed old certificates in 7 templates, not published. Need re-prove actual cadence and timing tolerance, autonomous browser >=15/25, latency <=20s, no silent deadlocks. No simplification of chip/door/rock rules or reset scope.
+- **BOT-FINDING restart-failure-7d886955a5f2** — #394, run 48668344141 job 149587384966 expected seed 3041674257 got 1401212384. Explicit requested world seed now passed to mount; no clock mock. Browser pending.
+- **BOT-FINDING browser-bot-failure-e8946e81a5b8** — #394, same run jobs 149587385464/713/788 all used fixed world 7, reached 0 rooms. Planet Lab reads explicit query seed; strict seed and win assertions retained. Browser pending.

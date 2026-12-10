@@ -23,9 +23,9 @@
  * the habits (the bug keeps the wall on its right, drones start the other way), so it plays as the mirror image.
  * Three more (owner 04.12.2026: "у всех мобов надо свою технологию поведения прикинуть"):
  *   'k' кусач — wanders at random; sees only ahead (a ray forward and one beside it, until something solid); a still ball
- *       is not noticed, a ball moving in its sight is hunted every tick; it calms down after a few ticks unseen;
+ *       is not noticed, a ball moving in its sight is hunted every tick; it calms down after three ticks unseen, even while the player moves;
  *   'r' шар-бот — nearly blind: standing, it checks the way (the free axis toward the ball), rolls straight until it hits
- *       something, stands a tick to check again; 3% faster than the ball (an extra step every 33 ticks);
+ *       something, stands a tick to check again; at most one cell per tick;
  *   'w' червь — under the board; a mound warns two ticks where it will surface (a random free cell of its room, never
  *       next to the ball); up for four ticks, then it dives. Only a worm that is up catches the ball or gets crushed.
  * Their chance is a seed in each mob's state, so the solver can still prove a room; mirrored rooms mirror it too.
@@ -399,7 +399,7 @@ function biter(b: Board, m: Mob, tryDir: (d: number) => boolean) {
     }
   }
   if (seen) { m.mode = "hunt"; m.calm = 0; }
-  else if (m.mode === "hunt" && !b.ballMoved && (m.calm = (m.calm ?? 0) + 1) >= 6) m.mode = "wander";
+  else if (m.mode === "hunt" && (m.calm = (m.calm ?? 0) + 1) >= 3) m.mode = "wander";
   if (m.mode === "hunt") {
     for (const d of towardBall(b, m)) if (d >= 0 && tryDir(d)) return;
     return;
@@ -411,7 +411,7 @@ function biter(b: Board, m: Mob, tryDir: (d: number) => boolean) {
   tryDir((m.dir + 2) % 4);
 }
 
-/** шар-бот: check the way, roll straight to the next obstacle, 3% faster than the ball. */
+/** шар-бот: check the way, roll straight to the next obstacle, at most one cell per tick. */
 function roller(b: Board, m: Mob, tryDir: (d: number) => boolean) {
   const stepOnce = () => {
     if (m.mode === "check") {
@@ -422,12 +422,8 @@ function roller(b: Board, m: Mob, tryDir: (d: number) => boolean) {
     }
     if (!tryDir(m.dir)) m.mode = "check";
   };
-  const wasCheck = m.mode === "check";
+  // One cell maximum: a rolling bot cannot outrun a held player direction.
   stepOnce();
-  if (m.mode === "roll" || !wasCheck) {
-    m.acc = (m.acc ?? 0) + 3;
-    if (m.acc >= 100 && m.mode === "roll" && !(m.side === b.player.side && m.x === b.player.x && m.y === b.player.y)) { m.acc -= 100; stepOnce(); }
-  }
 }
 
 /** червь: down a while, a mound two ticks where it will surface, up four ticks, down again. */

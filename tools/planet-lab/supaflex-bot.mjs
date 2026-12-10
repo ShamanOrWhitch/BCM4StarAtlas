@@ -42,12 +42,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on("pageerror", (e) => report.pageErrors.push(e.message));
-  // Seed only construction; all puzzle timing uses the original clock.
-  await page.addInitScript(seed=>{window.__qaClock=Date.now;Date.now=()=>seed;},worldSeed);
-  await page.goto(`${base}?planet=orbis&species=Human`);
+  // Explicit planet seed; never freeze the browser clock.
+  await page.goto(`${base}?planet=orbis&species=Human&planetSeed=${worldSeed}`);
   await page.waitForFunction(() => window.__planetLab.ready || window.__planetLab.error, null, { timeout: 60000 });
   await page.waitForFunction(()=>!!window.__BCM_ORBIS_QA__?.game,{},{timeout:30000});
-  await page.evaluate(()=>{Date.now=window.__qaClock;delete window.__qaClock;});
   const start = page.getByRole("button", { name: "Start" });
   if (await start.count()) await start.click().catch(() => {});
   await page.locator("[data-orbis-briefing]").waitFor({ timeout: 30000 });

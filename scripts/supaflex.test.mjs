@@ -269,13 +269,13 @@ test("кусач: wanders, a still ball is not noticed, a ball moving in its sig
   assert.ok(cells.size >= 6, `the кусач does not wander (${cells.size} cells)`);
 });
 
-test("шар-бот: checks the way, rolls straight to the wall, stands a tick, 3% faster than the ball", () => {
+test("шар-бот: checks the way, rolls straight to the wall, never gets an extra step", () => {
   const b = board(["##########################################", "#r                                       #", "#.......................................@#", "##########################################"]);
   assert.equal(b.mobs[0].kind, "r", "there is no шар-бот");
   for (let i = 0; i < 34; i += 1) core.move(b, "W");
-  assert.equal(b.mobs[0].x, 1 + 34 + 1, `after 34 ticks the шар-бот is at x=${b.mobs[0].x}: one cell a tick and one more per 33`);
+  assert.equal(b.mobs[0].x, 35, "34 ticks permit only 34 cells");
   // It rolls into the far wall, stands one tick checking, then goes on.
-  for (let i = 0; i < 5; i += 1) core.move(b, "W");
+  for (let i = 0; i < 6; i += 1) core.move(b, "W");
   assert.equal(b.mobs[0].x, 40);
   const r = b.mobs[0];
   assert.equal(r.mode, "check", "the шар-бот does not stop to check the way at the wall");
@@ -438,4 +438,12 @@ test("Dec09 IDEA-079: real powered-ball hit triggers one short visual impact, wi
  const view=readFileSync(new URL("../mini-sim/first-planet/src/game/supaflex/view.ts",import.meta.url),"utf8");
  assert.match(view,/mobImpact\.sample\(mb,mb\.alive,impactVisible,now\)/);
  assert.match(view,/grp\.scale\.setScalar\(impact\)/);
+});
+
+
+test("BUG-070: biter gives up after three unseen moving ticks, including across a wall",()=>{
+ const b=board(["#############","#k    #@    #","#     #     #","#     #     #","#############"]);
+ const m=b.mobs[0];m.mode="hunt";m.calm=0;m.dir=1;
+ for(const d of ["R","R"]){core.move(b,d);assert.equal(b.ballMoved,true);assert.equal(m.mode,"hunt");}
+ core.move(b,"R");assert.equal(b.ballMoved,true);assert.equal(m.mode,"wander");assert.equal(b.state,"play");
 });

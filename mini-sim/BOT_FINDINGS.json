@@ -18,5 +18,15 @@
     "bug": "BUG-070",
     "issue": 290,
     "repro": "3f050ae6 / 48422756975: world 1 board 2654463878 room13 g3-26036m 12/25; world2 board1013869909 room13 g3-26041m 12/25; world3 board3668374308 room14 g3-26036-wm 13/25. Actual keyboard only, stopped stuck, no errors. Re-run same 3 worlds >=15."
+  },
+  "restart-failure-7d886955a5f2": {
+    "bug": "BUG-070",
+    "issue": 394,
+    "repro": "48668344141 job 149587384966: expected 3041674257 got 1401212384, fixture mounted seed 7 instead of requested world; corrected explicit mount seed; actual browser pending"
+  },
+  "browser-bot-failure-e8946e81a5b8": {
+    "bug": "BUG-070",
+    "issue": 394,
+    "repro": "48668344141 jobs 149587385464/713/788: all 1401212384, 0 rooms, Planet Lab fixed seed 7; now explicit planetSeed URL, strict expected seed unchanged"
   }
 }
