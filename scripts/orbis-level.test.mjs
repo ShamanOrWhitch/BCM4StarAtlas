@@ -170,3 +170,27 @@ test("direct atmospheric arrival preserves the incoming hull, without captain or
   game.takeShip("lancer");assert.equal(game.state.arrivalShip.id,"calico-evac");
   assert.equal(game.hackable(),null);
 });
+
+
+test("Orbis Maxhog completes a cargo round trip between opposite poles", () => {
+  const game = createOrbis(5);
+  game.takeShip("skiff");
+  for (const tower of game.state.towers) tower.hp = 0;
+  const hauler = game.state.haulers.find(h => !h.pirate);
+  const drop = { kind: "board", at: game.state.ground(orbisMod.FORTRESS, 0.4), taken: false, ours: true };
+  game.state.drops.push(drop);
+  const before = game.state.materials.board;
+  game.step(0.1, {});
+  for (let i = 0; i < 10; i++) game.step(0.1, {});
+  assert.ok(hauler.n.y < 0.999, "hauler stalled at north pole");
+  for (let i = 0; i < 850 && game.state.materials.board === before; i++) {
+    game.step(0.1, {});
+    assert.ok(Math.abs(len(hauler.n) - 1) < 1e-8);
+    assert.ok(Number.isFinite(len(hauler.fwd)));
+  }
+  assert.equal(drop.taken, true);
+  assert.equal(game.state.materials.board, before + 1);
+  assert.equal(hauler.task, "idle");
+  assert.equal(hauler.cargo, null);
+  assert.ok(hauler.n.y > 0.999999);
+});

@@ -137,3 +137,5 @@
 - 2026-12-10 — Dr GPT #379 / 0.17.113 — island hull lifetime all parked/flight/pilot forms, late/failed load cleanup, controller teardown, Lowbie evidence. Extracted ownership helper 8/8; full CI/browser pending. 503 stock unchanged. IDEA-092 recorded separately at 4068104b. Shell git DNS blocked, no local bundle.
 
 - 2026-12-10 — Dr GPT #380 / 0.17.114 — green assembled Twinsun crystal wired to existing decorative slot on odd seeds; 3 byte-identical aliases and 23 assembly parts reviewed, no redundant loads. Selector 35/35 and GLB headers verified. Registry 502 stock / 583 consumer. Full CI/browser pending.
+
+- 2026-12-10 — Dr GPT #381 / 0.17.115 — Orbis Maxhog antipodal cargo navigation; exact glide RED stalled, GREEN 3/3 (including radial heading and near antipode), actual cargo round-trip test added. Stock count unchanged; full CI/browser pending. AUDIO FREEZE preserved.

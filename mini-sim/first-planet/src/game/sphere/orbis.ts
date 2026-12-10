@@ -762,12 +762,27 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
   function glide(h: Hauler, to: Vec, step: number) {
     const u = h.n, t = norm(to);
     const c = Math.max(-1, Math.min(1, u.x * t.x + u.y * t.y + u.z * t.z));
-    const arc = Math.acos(c) * ORBIS.radius;
+    let tangent = { x: t.x - u.x * c, y: t.y - u.y * c, z: t.z - u.z * c };
+    const tangentLength = Math.hypot(tangent.x, tangent.y, tangent.z);
+    const arc = Math.atan2(tangentLength, c) * ORBIS.radius;
     if (arc <= step) { h.n = t; h.at = ground(t, HAULER.lift); return true; }
-    const dir = norm({ x: t.x - u.x * c, y: t.y - u.y * c, z: t.z - u.z * c });
-    const a = step / ORBIS.radius;
-    h.n = norm({ x: u.x * Math.cos(a) + dir.x * Math.sin(a), y: u.y * Math.cos(a) + dir.y * Math.sin(a), z: u.z * Math.cos(a) + dir.z * Math.sin(a) });
-    h.fwd = dir;
+    if (step <= 0) return false;
+    // Antipodes have no unique shortest heading. Keep a valid current tangent;
+    // if it is radial, choose a deterministic nonparallel axis instead.
+    if (tangentLength < 1e-10) {
+      const heading = h.fwd;
+      const dot = heading.x * u.x + heading.y * u.y + heading.z * u.z;
+      tangent = { x: heading.x - u.x * dot, y: heading.y - u.y * dot, z: heading.z - u.z * dot };
+      if (Math.hypot(tangent.x, tangent.y, tangent.z) < 1e-10) {
+        const axis = Math.abs(u.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
+        const projection = axis.x * u.x + axis.y * u.y + axis.z * u.z;
+        tangent = { x: axis.x - u.x * projection, y: axis.y - u.y * projection, z: axis.z - u.z * projection };
+      }
+    }
+    const dir = norm(tangent);
+    const a = step / ORBIS.radius, ca = Math.cos(a), sa = Math.sin(a);
+    h.n = norm({ x: u.x * ca + dir.x * sa, y: u.y * ca + dir.y * sa, z: u.z * ca + dir.z * sa });
+    h.fwd = norm({ x: dir.x * ca - u.x * sa, y: dir.y * ca - u.y * sa, z: dir.z * ca - u.z * sa });
     h.at = ground(h.n, HAULER.lift);
     return false;
   }

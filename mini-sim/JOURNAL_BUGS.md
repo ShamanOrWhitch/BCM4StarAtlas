@@ -1365,3 +1365,7 @@
 
 ### BUG-066 / #379 — 0.17.113 island hull ownership follow-up
 All independently loaded berth, showroom, pilot and flight hulls now use one scene lifetime. Late loads and invalid fits released; pilot replacement keeps old hull until new load succeeds, then releases old resources; boarding retains ownership. Maxhog controllers disposed on exit/replacement; Lowbie shared parked form no longer hides selected flight variant from evidence. Existing raw GLTF dedup release reused. Extracted lifetime behavior 8/8; real THREE test added, CI/browser pending. No stock change, no flight physics or audio changes.
+
+
+### Orbis / #381 — 0.17.115: Maxhog stalls on antipodal cargo routes
+The old great-circle tangent is zero at opposite poles, so a transport never leaves its starting point. Use atan2 arc distance and a stable tangent fallback, transport forward heading along the sphere. No change to cargo rules, travel speed, combat or controls. Extracted exact glide RED: did not arrive; GREEN: exact antipode, radial heading and near antipode all reached with finite unit tangent. Added actual game cargo round-trip test; full CI/browser pending.
