@@ -1685,9 +1685,7 @@
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
         "mini-sim/first-planet/mesh/library/desert_pack01/barrel_cactus_flower_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/cactus_cluster.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/cactus_cluster_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/cactus_tall.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/cactus_tall_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/dead_desert_tree_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_market_awning.glb",
@@ -1697,7 +1695,6 @@
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_race_banner_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/preview.jpg",
         "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_arch_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_boulders.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_boulders_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_column_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/small_oasis.glb",
@@ -2420,6 +2417,25 @@
           "shoreLoader.loadAsync(libraryUrl(spec.file))",
           "mesh.userData.raceShoreFile=spec.file;",
           "here.add(mesh);"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-DESERT-PACK01-SCATTER",
+      "status": "consumer",
+      "reason": "0.17.125 #391: original stock now selected in the normal existing Twinsun scatter roles, bounded by placement and triangle checks; no new sites.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_pack01/cactus_tall.glb",
+        "mini-sim/first-planet/mesh/library/desert_pack01/cactus_cluster.glb",
+        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_boulders.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "const variantFile=usedStock?desertScatterVariant(planet.id,index,context.planetSeed):undefined;",
+          "const candidate=await loadStockMesh(variantFile,height);",
+          "scatterVariantFits(placed.length,triangles,propTriangles(candidate))",
+          "batchOf(variant,placed.slice(primaryCount),primaryCount,variantFile)"
         ]
       }
     }

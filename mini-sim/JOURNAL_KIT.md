@@ -587,3 +587,7 @@ AUTOPILOT_REPORT_2026-12-09 §4 planet props / AUDIT-LOSS: original cactus_branc
 
 ### 0.17.123 — Dec09 coastal dock stock (#389)
 HANDOFF §2 / T18 original coastal pack: 3 authored models connected to existing flat coast shore generation with lighthouse preserved. Dock, platform and boat 492 triangles / 48344 bytes combined, zero embedded images; node matrices already convert Z-up to Y-up. Four shore meshes total, existing loader, deterministic shore/road clearance; no map, collision, physics or audio changes. New tests and extracted plan checks; browser/CI pending. 496 stock / 589 consumer.
+
+
+### 0.17.125 — Dec09 original desert_pack01 scatter (#391)
+Original HANDOFF §2: cactus_tall 404 tris/27508 bytes, cactus_cluster 888/57140, sandstone_boulders 240/14944, no embedded images. Three models now normal seed-selected replacements in existing Twinsun scatter slots; higher 128-seed blocks with bit32 clear, no change to earlier low-seed rotation, no extra positions, batch or collision logic. Existing 4500 tris per role and 1500 per variant plus placement fallback. Actual GLB metadata checked, selector test added; CI/browser pending. Registry 493 stock / 592 consumer.

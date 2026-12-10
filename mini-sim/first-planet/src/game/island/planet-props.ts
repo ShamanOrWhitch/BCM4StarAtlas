@@ -104,6 +104,12 @@ export function desertScatterVariant(id:string,slot:number,seed=0) {
     if(slot===2)return "desert_details/cactus_branching.glb";
     if(slot===3)return "desert_details/shrub_dry.glb";
   }
+  // Original desert_pack01: rotate a single authored alternative per role
+  // only on higher seed blocks, retaining the earlier detail variants.
+  if((n&128)!==0&&(n&32)===0){
+    if(slot===0)return (n&64)!==0?"desert_pack01/cactus_cluster.glb":"desert_pack01/cactus_tall.glb";
+    if(slot===1)return "desert_pack01/sandstone_boulders.glb";
+  }
   if(slot===1)return DESERT_ROCK_VARIANTS[n%DESERT_ROCK_VARIANTS.length];
   if(slot===3)return DESERT_SHRUB_VARIANTS[(n>>>2)%DESERT_SHRUB_VARIANTS.length];
   return DESERT_SCATTER_VARIANTS[slot];

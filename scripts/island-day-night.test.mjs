@@ -407,3 +407,20 @@ test("Dec09 stock: three original desert details enter the normal seed-selected 
  const scene=readFileSync(new URL("../mini-sim/first-planet/src/game/island/scene.ts",import.meta.url),"utf8");
  assert.match(scene,/if\(variant&&variantFile&&!batchOf\(variant,placed\.slice\(primaryCount\),primaryCount,variantFile\)\)\s*\{[\s\S]*?batchOf\(mesh,placed\.slice\(primaryCount\),primaryCount,usedStock\?stockFile:undefined\)/);
 });
+
+
+test("Dec09 original desert_pack01 variants occupy the existing Twinsun slots within budget",()=>{
+ const rows=[[0,128,"cactus_tall",404,27508],[0,192,"cactus_cluster",888,57140],[1,128,"sandstone_boulders",240,14944]];
+ for(const [slot,seed,name,triangles,bytes] of rows){
+  const file="desert_pack01/"+name+".glb";
+  assert.equal(desertScatterVariant("first",slot,seed),file);
+  assert.equal(desertScatterVariant("first",slot,seed+256),file);
+  for(const id of ["pearce","akenat","ioki","fable","opus"])assert.equal(desertScatterVariant(id,slot,seed),undefined);
+  const b=readFileSync(new URL("../mini-sim/first-planet/mesh/library/"+file,import.meta.url));
+  assert.equal(b.length,bytes);assert.equal(b.readUInt32LE(0),0x46546c67);
+  const d=JSON.parse(b.subarray(20,20+b.readUInt32LE(12)).toString());assert.equal(d.images?.length??0,0);
+  assert.equal(d.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+d.accessors[p.indices??p.attributes.POSITION].count/3,0),triangles);
+  assert.ok(scatterVariantFits(6,300,triangles));assert.equal(scatterVariantFits(8,600,triangles),false);
+ }
+ assert.equal(desertScatterVariant("first",1,160),"desert_details/rocks_gray.glb");
+});

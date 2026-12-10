@@ -177,3 +177,7 @@ Original `03030e51` (09.12 Fable survival). Real OPUS_CANYON deep floor foot exp
 - #388/#389 follow-up: actual regression 48663749648 job 149571263943 RED `consumer evidence missing: T24`; 0.17.122 changed cargo visibility selector. Restore stricter exact runtime anchors for model phase registration, frozen open choice and actual visibility guard. All T24 anchors matched current source; no runtime/version/count change, fresh CI pending.
 
 - 11.12 — BUG-066 #330 browser probe repair: standalone 48664625315 job 149574297820 `old flight GLB not requested`. Actual runtime listens on document; test incorrectly dispatched to window. Send the original fleet event to document, match path independent of query string, hold only the actual loader fetch/XHR, retain delayed response/one rig/no placeholder assertions. No Galia/runtime changes, no version bump. Browser evidence pending.
+
+
+### 0.17.125 — Dec09 original desert_pack01 scatter (#391)
+Original HANDOFF §2: cactus_tall 404 tris/27508 bytes, cactus_cluster 888/57140, sandstone_boulders 240/14944, no embedded images. Three models now normal seed-selected replacements in existing Twinsun scatter slots; higher 128-seed blocks with bit32 clear, no change to earlier low-seed rotation, no extra positions, batch or collision logic. Existing 4500 tris per role and 1500 per variant plus placement fallback. Actual GLB metadata checked, selector test added; CI/browser pending. Registry 493 stock / 592 consumer.
