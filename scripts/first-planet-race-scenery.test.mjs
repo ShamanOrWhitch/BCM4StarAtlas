@@ -55,3 +55,29 @@ test("the race world dresses itself from the planet", () => {
   assert.match(world, /sceneryProps\(/, "the props are not placed from the scenery");
   assert.match(world, /decor/, "the track props are not kept in one group: a road rebuild doubles them");
 });
+
+test("T14: all 24 actual low-poly lap models use distinct planet plans and safe existing slots",()=>{
+  let count=0;
+  for(const planet of ["first","akenat","ioki","pearce","fable","opus"]){
+    const race=sim.createRace(7,planet,1);
+    // A flat lap fixture uses the actual lap samples; never decorate a map road.
+    const track={...race.track,heightAt:undefined};
+    const props=scenery.sceneryProps(track,scenery.raceSceneryFor(planet),race.seed);
+    const p=scenery.raceDecorPlan(planet,track,props);
+    assert.ok(p);assert.equal(new Set(p.props.map(x=>x.slot)).size,3);
+    for(const spec of p.props){
+      const prop=props[spec.slot];assert.ok(prop);
+      assert.ok(track.samples.every(s=>Math.hypot(s.x-prop.x,s.z-prop.z)>track.halfWidth+2.6+prop.scale-.02));
+    }
+    for(const file of [p.gate,...p.props.map(x=>x.file)]){
+      const glb=readFileSync(new URL("mini-sim/first-planet/mesh/library/"+file,ROOT));
+      assert.equal(glb.readUInt32LE(0),0x46546c67);assert.ok(glb.length<=32000,file);
+      const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+      assert.equal(d.images?.length??0,0,file);
+      const triangles=d.meshes.flatMap(m=>m.primitives).reduce((s,p)=>s+d.accessors[p.indices??p.attributes.POSITION].count/3,0);
+      assert.ok(triangles<=800,file);count++;
+    }
+    assert.equal(scenery.raceDecorPlan(planet,{...track,heightAt:()=>0},props),null);
+  }
+  assert.equal(count,24);
+});

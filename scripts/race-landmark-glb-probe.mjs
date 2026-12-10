@@ -15,10 +15,11 @@ try {
  const url=process.argv[process.argv.indexOf("--url")+1];assert.ok(url);
  browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
  for(const missing of [false,true]){
-  const r={missing,requests:[],errors:[]};report.cases.push(r);
+  const r={missing,requests:[],errors:[],decorRequests:[]};report.cases.push(r);
   const page=await browser.newPage({viewport:{width:800,height:450}});
   let release;const held=new Promise(r=>release=r);
   page.on("pageerror",e=>r.errors.push(e.message));
+  page.on("response",resp=>{const p=new URL(resp.url()).pathname;const m=p.match(/\/(race_deco\/[^/]+\/[^/]+\.glb)$/);if(resp.ok()&&m)r.decorRequests.push(m[1]);});
   try{
    await page.route(/\/race_landmark\/island_keep\.glb(?:\?|$)/,async route=>{
     r.requests.push(new URL(route.request().url()).pathname.split("/").pop());
@@ -44,6 +45,11 @@ try {
    assert.equal(after.loaded,!missing);assert.equal(after.failed,missing);assert.equal(after.fallback,missing);assert.equal(after.visible,true);
    assert.deepEqual(after.anchor,before.anchor);
    r.before=before;r.after=after;
+   await page.waitForFunction(()=>window.__controlsTest?.raceDecorStatus?.().models.length===4,null,{timeout:30000});
+   r.decor=await page.evaluate(()=>window.__controlsTest.raceDecorStatus());
+   assert.deepEqual(r.decor.models.map(m=>m.file).sort(),[...r.decor.planned].sort());
+   for(const m of r.decor.models){assert.ok(r.decorRequests.includes(m.file));assert.ok(m.file.startsWith("race_deco/pearce/"));assert.ok(m.triangles<=800);}
+
    if(!missing){
     const {before,after,...metrics}=await page.evaluate(()=>window.__controlsTest.auditLandmark());
     assert.ok(metrics.visible>0);assert.ok(metrics.afterCalls<=metrics.beforeCalls,"T27 draw calls grew");

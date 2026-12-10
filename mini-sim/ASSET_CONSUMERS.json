@@ -331,8 +331,8 @@
     },
     {
       "id": "T14",
-      "status": "stock",
-      "reason": "Race decor awaits buildProp integration.",
+      "status": "consumer",
+      "reason": "T14 #307: four planet-specific lap props per supported planet replace existing finish arch and three off-road slots, fallback and generation cleanup. Browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/race_deco/akenat/buoy.glb",
         "mini-sim/first-planet/mesh/library/race_deco/akenat/divider_pylon.glb",
@@ -358,7 +358,18 @@
         "mini-sim/first-planet/mesh/library/race_deco/pearce/divider_pylon.glb",
         "mini-sim/first-planet/mesh/library/race_deco/pearce/flag_banner.glb",
         "mini-sim/first-planet/mesh/library/race_deco/pearce/lap_gate.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "raceDecorPlan(sceneryPlanet,track,props)",
+          "loader.loadAsync(libraryUrl(file))",
+          "void attach(planned.gate,6.7",
+          "gantry.add(mesh)",
+          "here.add(mesh)",
+          "retire(fallback)"
+        ]
+      }
     },
     {
       "id": "T15",

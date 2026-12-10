@@ -180,3 +180,18 @@ export function sceneryProps(track: Track, look: RaceScenery, seed = 0): Scenery
   }
   return out;
 }
+
+// T14: use three existing scenery slots plus the original lap gate.
+// No new prop location or collision, and no old-lap props on map roads.
+export function raceDecorPlan(planet: string | undefined, track: Track, props: SceneryProp[]) {
+  if (!planet || !["first","akenat","ioki","pearce","fable","opus"].includes(planet) || track.heightAt || props.length<3) return null;
+  const prefix="race_deco/"+planet+"/";
+  return {
+    gate:prefix+"lap_gate.glb",
+    props:[
+      {slot:0,file:prefix+"buoy.glb",height:2.94},
+      {slot:Math.floor(props.length/3),file:prefix+"divider_pylon.glb",height:1.76},
+      {slot:Math.floor(props.length*2/3),file:prefix+"flag_banner.glb",height:4.35},
+    ]
+  };
+}

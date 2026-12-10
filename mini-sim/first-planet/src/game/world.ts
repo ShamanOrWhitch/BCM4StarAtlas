@@ -9,7 +9,7 @@ import { createSeededRandom, seededShuffle } from "./seed";
 import { ROAD_Y, sampleAt, type Track } from "./track";
 import { aimNose, bake } from "./island/bake";
 import { libraryUrl, propUrl } from "./mesh-url";
-import { raceSceneryFor, sceneryProps, type RaceScenery, type SceneryProp } from "./race-scenery";
+import { raceSceneryFor, sceneryProps, raceDecorPlan, type RaceScenery, type SceneryProp } from "./race-scenery";
 
 export type Phase = "gate" | "race" | "pause" | "finish";
 
@@ -82,6 +82,7 @@ export type World = {
   gateStatus: () => GateStatus;
   auditGates: () => HazardAudit;
   landmarkStatus: () => {loaded:boolean;failed:boolean;settled:boolean;visible:boolean;fallback:boolean;anchor:number[]};
+  raceDecorStatus: () => {planned:string[]; models:{file:string;triangles:number;at:number[]}[]};
   auditLandmark: () => HazardAudit;
   hazardStatus: () => HazardStatus;
   auditHazards: () => HazardAudit[];
@@ -488,6 +489,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   let scenery: RaceScenery = raceSceneryFor(undefined);
   let lookKey: string | null = null;
   let sceneSeed = 0;
+  let sceneryPlanet: string | undefined;
   const material = (m: THREE.Material) => m as THREE.MeshStandardMaterial;
   function applyScenery(next: RaceScenery) {
     scenery = next;
@@ -516,6 +518,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     if (key === lookKey) return;
     lookKey = key;
     sceneSeed = race.seed;
+    sceneryPlanet = race.planet;
     applyScenery(raceSceneryFor(race.planet));
     trackRef.current = null; // rebuild road and props in the planet's look
   }
@@ -647,6 +650,12 @@ export function createWorld(canvas: HTMLCanvasElement): World {
 
   const trackRef = { current: null as Track | null };
   let decor: THREE.Group | null = null;
+  let decorPlanFiles: string[] = [];
+  function raceDecorStatus() {
+    const models:{file:string;triangles:number;at:number[]}[]=[];
+    decor?.traverse(o=>{const m=o as THREE.Mesh;if(m.isMesh&&m.userData.raceDecorFile)models.push({file:m.userData.raceDecorFile,triangles:m.geometry.getAttribute("position").count/3,at:m.position.toArray()});});
+    return {planned:decorPlanFiles.slice(),models};
+  }
   const roadMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84 });
   let road: THREE.Mesh | null = null;
   let curb: THREE.Mesh | null = null;
@@ -1142,6 +1151,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     decor = new THREE.Group();
     decor.name = "race-decor-" + scenery.id;
     const here = decor;
+    decorPlanFiles=[];
     scene.add(decor);
     const lin = (c: [number, number, number]): Rgb => {
       const out = new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
@@ -1225,6 +1235,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       );
       banner.position.set(start.x, gy(start.x, start.z) + 4.05, start.z);
       banner.rotation.y = archBannerYaw(start);
+      banner.name="race-checker-banner";
       gantry.add(banner);
     }
     here.add(gantry);
@@ -1302,7 +1313,48 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     }
 
     // On a planet map the land, its towns and roads are the scenery (drawn by showMap); no lap props.
-    if (!track.heightAt) for (const prop of sceneryProps(track, scenery, sceneSeed)) here.add(buildProp(prop));
+    if (!track.heightAt) {
+      const props=sceneryProps(track,scenery,sceneSeed);
+      const planned=raceDecorPlan(sceneryPlanet,track,props);
+      const propGroups=props.map(prop=>{const g=buildProp(prop);here.add(g);return g;});
+      if(planned){
+        decorPlanFiles=[planned.gate,...planned.props.map(p=>p.file)];
+        const loader=new GLTFLoader();
+        const attach=async(file:string,height:number,place:(mesh:THREE.Mesh)=>void)=>{
+          try{
+            const gltf=await loader.loadAsync(libraryUrl(file));
+            if(disposed||decor!==here){disposeRaw(gltf.scene);return;}
+            const mesh=bakeOwned(gltf.scene,height,"y");
+            if(mesh.geometry.getAttribute("position").count/3>800){retire(mesh);return;}
+            mesh.name=file;mesh.userData.raceDecorFile=file;
+            place(mesh);
+          }catch{/* original procedural object remains */}
+        };
+        void attach(planned.gate,6.7,mesh=>{
+          // Authored posts have a clear half-width of 6m. Keep the actual
+          // track clear even when the race mode changes its width.
+          mesh.scale.x=(track.halfWidth+.5)/6;
+          mesh.position.set(start.x,gy(start.x,start.z),start.z);
+          mesh.rotation.y=archBannerYaw(start);
+          const old=gantry.children.filter(o=>o.name!=="race-checker-banner");
+          gantry.add(mesh);
+          retireMany(old);
+        });
+        for(const spec of planned.props){
+          const fallback=propGroups[spec.slot],prop=props[spec.slot];
+          void attach(spec.file,spec.height,mesh=>{
+            mesh.geometry.computeBoundingBox();
+            const size=mesh.geometry.boundingBox!.getSize(new THREE.Vector3());
+            const scale=Math.min(prop.scale,2.2/Math.max(.001,size.x,size.z));
+            mesh.scale.setScalar(scale);
+            mesh.position.copy(fallback.position);
+            mesh.rotation.copy(fallback.rotation);
+            here.add(mesh);
+            retire(fallback);
+          });
+        }
+      }
+    }
   }
 
   // Owner 30.11.2026: "я не чувствую себя маленьким в большом мире". On a planet map the race runs through kilometres
@@ -1544,6 +1596,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     gateStatus,
     auditGates,
     landmarkStatus,
+    raceDecorStatus,
     auditLandmark,
     auditPrograms() {
       if(disposed)throw Error("race world disposed");
