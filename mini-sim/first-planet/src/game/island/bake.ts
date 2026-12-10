@@ -343,3 +343,28 @@ export function settleNose(root: THREE.Object3D, nose = "") {
 export function faceForward(mesh: THREE.Object3D) {
   return aimNose(mesh);
 }
+
+/** Owns independently loaded hulls, not clones or shared baked props. */
+export function createIslandHullLifetime(free: (root: THREE.Object3D) => void = releaseBakedSource) {
+  const roots = new Set<THREE.Object3D>();
+  const released = new WeakSet<THREE.Object3D>();
+  let closed = false;
+  function release(root: THREE.Object3D) {
+    if (released.has(root)) return;
+    released.add(root);
+    roots.delete(root);
+    root.removeFromParent();
+    free(root);
+  }
+  function adopt(root: THREE.Object3D) {
+    if (released.has(root)) return false;
+    if (closed) { release(root); return false; }
+    roots.add(root);
+    return true;
+  }
+  function dispose() {
+    closed = true;
+    for (const root of roots) release(root);
+  }
+  return { adopt, release, dispose };
+}

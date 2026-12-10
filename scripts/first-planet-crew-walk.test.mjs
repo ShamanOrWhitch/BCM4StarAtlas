@@ -254,3 +254,22 @@ test("NFT regional palette ignores transparent pixels, caches once, and changes 
   const again=applyCrewPalette(root,pb);
   assert.ok(torso.geometry.getAttribute("color").getY(0)>torso.geometry.getAttribute("color").getX(0));again();
 });
+
+
+const {createIslandHullLifetime}=await import("../mini-sim/first-planet/src/game/island/bake.ts");
+test("island hull lifetime releases every owned root exactly once, including rejected and late loads",()=>{
+ const make=()=>{
+  const root=new THREE.Group(),geo=new THREE.BoxGeometry(),mat=new THREE.MeshBasicMaterial(),tex=new THREE.Texture();mat.map=tex;
+  root.add(new THREE.Mesh(geo,mat),new THREE.Mesh(geo,mat));
+  const calls=[0,0,0];geo.addEventListener("dispose",()=>calls[0]++);mat.addEventListener("dispose",()=>calls[1]++);tex.addEventListener("dispose",()=>calls[2]++);
+  return {root,calls};
+ };
+ const life=createIslandHullLifetime(),old=make(),active=make(),bad=make(),late=make();
+ const berth=new THREE.Group(),bike=new THREE.Group();berth.add(active.root);
+ assert.equal(life.adopt(old.root),true);assert.equal(life.adopt(active.root),true);assert.equal(life.adopt(bad.root),true);
+ bike.add(active.root);assert.deepEqual(active.calls,[0,0,0]);
+ life.release(old.root);life.release(old.root);life.release(bad.root);
+ assert.deepEqual(old.calls,[1,1,1]);assert.deepEqual(bad.calls,[1,1,1]);assert.deepEqual(active.calls,[0,0,0]);
+ life.dispose();life.dispose();assert.equal(life.adopt(late.root),false);assert.equal(life.adopt(old.root),false);
+ assert.deepEqual(active.calls,[1,1,1]);assert.deepEqual(late.calls,[1,1,1]);assert.equal(bike.children.length,0);
+});

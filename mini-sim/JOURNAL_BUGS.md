@@ -1361,3 +1361,7 @@
 - #375 / 0.17.109: SupaFlex touch controls now use existing direction stepper and queued one-shot disk tap (same hack, active wave only); in-flow HUD dock, no overlay on board, clear touch holds on live context switch before reading keys. Panda first real hack and settings added. Source checks PASS; browser touch interaction/layout not yet verified.
 
 - 0.17.111 / #377: battle damage uses per-mesh working geometry, restores immutable original and releases scratch on respawn/replacement/dispose; expired debris geometry released, late loaded models freed, scene resources deduped including textures. No combat balance change. Targeted disposal tests passed, browser memory profile pending.
+
+
+### BUG-066 / #379 — 0.17.113 island hull ownership follow-up
+All independently loaded berth, showroom, pilot and flight hulls now use one scene lifetime. Late loads and invalid fits released; pilot replacement keeps old hull until new load succeeds, then releases old resources; boarding retains ownership. Maxhog controllers disposed on exit/replacement; Lowbie shared parked form no longer hides selected flight variant from evidence. Existing raw GLTF dedup release reused. Extracted lifetime behavior 8/8; real THREE test added, CI/browser pending. No stock change, no flight physics or audio changes.

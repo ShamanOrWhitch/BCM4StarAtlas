@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { bake, releaseBakedSource, loadIslandPropWithFallback, settleNose, fitHeight, fitLength } from "./bake";
+import { bake, releaseBakedSource, createIslandHullLifetime, loadIslandPropWithFallback, settleNose, fitHeight, fitLength } from "./bake";
 import { bindCrewRig, type CrewRig } from "./rig";
 import { attachCrewPortrait, type CrewPerson } from "./crew-portrait";
 import { bowFlex } from "../bboy/battle";
@@ -1024,6 +1024,8 @@ export function createIsland(
   let bikeOff: THREE.Object3D | null = null;
   let bikeFull: THREE.Object3D | null = null;
   let bikeDriveController: MaxhogController | null = null;
+  const hullLifetime = createIslandHullLifetime();
+  const hullControllers = new Set<MaxhogController>();
 
   const crystalPivots: THREE.Object3D[] = [];
   const crystalMarkers: THREE.Object3D[] = [];
@@ -1647,15 +1649,16 @@ export function createIsland(
           spec=base;
           gltf=await loader.loadAsync(shipUrl(spec.file));
         }
-        const variant=spec.file!==base.file;
-        if (!alive){if(variant)trackLibraryResources(gltf.scene,true);return;}
+        const variant=spec.file!==base.file || spec.flightFile!==base.flightFile;
         const hull = gltf.scene;
+        if (!hullLifetime.adopt(hull)) return;
         settleNose(hull, spec.nose);
-        if (!fitLength(hull, spec.island)){if(variant)trackLibraryResources(hull,true);continue;}
-        if(variant)trackLibraryResources(hull,false);
+        if (!fitLength(hull, spec.island)){hullLifetime.release(hull);continue;}
         const driveController = spec.id === "maxhog"
           ? await createMaxhogController(hull, "pad").catch((err) => { console.warn("Max Hog island controller unavailable", err); return undefined; })
           : undefined;
+        if(!alive){driveController?.dispose();return;}
+        if(driveController)hullControllers.add(driveController);
         const pivot = new THREE.Group();
         pivot.add(hull);
         pivot.rotation.y = i * 0.55;
@@ -1696,14 +1699,15 @@ export function createIsland(
           spec=fallback;
           gltf=await loader.loadAsync(shipUrl(spec.file));
         }
-        if (!alive) {if(spec.id==="jetjet")trackLibraryResources(gltf.scene,true);return;}
         const hull = gltf.scene;
+        if (!hullLifetime.adopt(hull)) return;
         settleNose(hull, spec.nose);
-        if (!fitLength(hull, spec.show)){if(spec.id==="jetjet")trackLibraryResources(hull,true);continue;}
-        if(spec.id==="jetjet")trackLibraryResources(hull,false);
+        if (!fitLength(hull, spec.show)){hullLifetime.release(hull);continue;}
         const driveController = spec.id === "maxhog"
           ? await createMaxhogController(hull, "pad").catch((err) => { console.warn("Max Hog showcase controller unavailable", err); return undefined; })
           : undefined;
+        if(!alive){driveController?.dispose();return;}
+        if(driveController)hullControllers.add(driveController);
         const pivot = new THREE.Group();
         pivot.add(hull);
         pivot.rotation.y = 0.4;
@@ -2319,7 +2323,11 @@ export function createIsland(
   }
 
   function dispose() {
+    if(!alive)return;
     alive = false;
+    for(const controller of hullControllers)controller.dispose();
+    hullControllers.clear();
+    hullLifetime.dispose();
     releaseSurface();
     ownPortrait?.(); rivalPortrait?.();
     observer.disconnect();
@@ -2395,29 +2403,61 @@ export function createIsland(
           boarded = null;
           sim.mode = "foot";
         }
-        const parkedGltf = await loader.loadAsync(shipUrl(spec.file));
-        if (!alive) return;
-        const parkedHull = parkedGltf.scene;
-        settleNose(parkedHull, spec.nose);
-        if (!fitLength(parkedHull, spec.island)) return;
+        let parkedHull: THREE.Object3D | null = null;
         let flightHull: THREE.Object3D | null = null;
-        if (spec.flightFile && spec.flightFile !== spec.file) {
-          const flightGltf = await loader.loadAsync(shipUrl(spec.flightFile));
-          if (!alive) return;
-          flightHull = flightGltf.scene;
-          settleNose(flightHull, spec.nose);
-          if (!fitLength(flightHull, spec.island)) flightHull = null;
-          if (flightHull) flightHull.visible = false;
+        let controller: MaxhogController | null = null;
+        let committed = false;
+        try {
+          parkedHull = (await loader.loadAsync(shipUrl(spec.file))).scene;
+          if (!hullLifetime.adopt(parkedHull)) return;
+          settleNose(parkedHull, spec.nose);
+          if (!fitLength(parkedHull, spec.island)) return;
+          if (spec.flightFile && spec.flightFile !== spec.file) {
+            flightHull = (await loader.loadAsync(shipUrl(spec.flightFile))).scene;
+            if (!hullLifetime.adopt(flightHull)) return;
+            settleNose(flightHull, spec.nose);
+            if (!fitLength(flightHull, spec.island)) {
+              hullLifetime.release(flightHull);
+              flightHull = null;
+            }
+            if (flightHull) flightHull.visible = false;
+          }
+          controller = spec.id === "maxhog"
+            ? await createMaxhogController(parkedHull, "pad").catch((err) => { console.warn("Max Hog pilot controller unavailable", err); return null; })
+            : null;
+          if(!alive)return;
+          if(bikeDriveController){
+            hullControllers.delete(bikeDriveController);
+            bikeDriveController.dispose();
+          }
+          if(bikeOff)hullLifetime.release(bikeOff);
+          if(bikeFull)hullLifetime.release(bikeFull);
+          // Do not destroy an independently owned hull boarded during loading.
+          if(boarded){
+            boarded.driveController?.setMode("pad");
+            boarded.driveController?.setThrust(0);
+            boarded.driveController?.setGroundSpeed(0);
+            boarded.hull.visible=true;
+            boarded.pivot.add(boarded.hull);
+            if(boarded.flightHull){boarded.flightHull.visible=false;boarded.pivot.add(boarded.flightHull);}
+            boarded=null;
+            sim.mode="foot";
+          }
+          bike.clear();
+          bike.add(parkedHull);
+          if (flightHull) bike.add(flightHull);
+          bikeOff = parkedHull;
+          bikeFull = flightHull;
+          bikeDriveController = controller;
+          if(controller)hullControllers.add(controller);
+          committed=true;
+        } finally {
+          if(!committed){
+            controller?.dispose();
+            if(parkedHull)hullLifetime.release(parkedHull);
+            if(flightHull)hullLifetime.release(flightHull);
+          }
         }
-        bike.clear();
-        bike.add(parkedHull);
-        if (flightHull) bike.add(flightHull);
-        bikeDriveController?.dispose();
-        bikeOff = parkedHull;
-        bikeFull = flightHull;
-        bikeDriveController = spec.id === "maxhog"
-          ? await createMaxhogController(parkedHull, "pad").catch((err) => { console.warn("Max Hog pilot controller unavailable", err); return null; })
-          : null;
         await wearCrew(pilotSpecies(spec.crew));
       })
       .catch((err) => console.warn("BCM pilot ship skipped", spec.id, err));
@@ -2567,13 +2607,11 @@ export function createIsland(
       bike.add(near.flightHull);
     } else if (near.flightFile && near.flightFile !== near.parkedFile && !near.flightLoading) {
       near.flightLoading = true;
-      const tracked=near===showcaseJetjet||berthVariants.some(v=>v.parkedFile===near.parkedFile);
       void loader.loadAsync(shipUrl(near.flightFile)).then((gltf) => {
-        if (!alive) {if(tracked)trackLibraryResources(gltf.scene,true);return;}
         const flightHull = gltf.scene;
+        if (!hullLifetime.adopt(flightHull)) return;
         settleNose(flightHull, shipNose(near.flightFile));
-        if (!fitLength(flightHull, near.fitLength)){if(tracked)trackLibraryResources(flightHull,true);return;}
-        if(tracked)trackLibraryResources(flightHull,false);
+        if (!fitLength(flightHull, near.fitLength)){hullLifetime.release(flightHull);return;}
         flightHull.visible = false;
         near.flightHull = flightHull;
         if (boarded === near && sim.mode === "bike") bike.add(flightHull);

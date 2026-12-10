@@ -133,3 +133,5 @@
 - 2026-12-10 — Dr GPT #377 / 0.17.111 — battle hull damage scratch geometry/respawn/late GLB lifecycle, expired fragments released immediately, deduped texture/material/geometry. Targeted tests PASS, no stock change (515). CI/browser pending.
 
 - 2026-12-10 — Dr GPT #378 / 0.17.112 — 12 stock GLBs connected through existing X5 compact, Lowbie and Imp berths; original geometry/primitive budgets, no added hulls. 503 stock / 582 consumer (registry previous report minus 12). Extracted selector RED 0/42, GREEN 42/42, GLB header/JSON inspection passed. Full CI/browser and package pending; local clone DNS blocked.
+
+- 2026-12-10 — Dr GPT #379 / 0.17.113 — island hull lifetime all parked/flight/pilot forms, late/failed load cleanup, controller teardown, Lowbie evidence. Extracted ownership helper 8/8; full CI/browser pending. 503 stock unchanged. IDEA-092 recorded separately at 4068104b. Shell git DNS blocked, no local bundle.
