@@ -156,3 +156,36 @@ test("progress is kept per planet", () => {
   const b = playIsland(7, "fable", { keepSave: true });
   assert.equal(b.sim.quests.sera, "new", "finishing a quest on Opus finishes it on Fable too");
 });
+
+const {planetQuestCard,QUEST_CARD_PLANETS}=await import(SRC+"game/island/quest-card.ts");
+test("five planet cards use registered ids, real quest slots and existing reward records",async()=>{
+  const vm=await import("node:vm"),fs=await import("node:fs");
+  const registry=vm.createContext({});
+  vm.runInContext(fs.readFileSync(new URL("../mini-sim/assets/js/planet-ids.js",import.meta.url),"utf8"),registry);
+  assert.equal(QUEST_CARD_PLANETS.length,5);
+  const ids=new Set();
+  for(const planet of QUEST_CARD_PLANETS){
+    assert.equal(registry.BCMPlanetIds.idFrom(planet),planet);
+    const {sim}=playIsland(81,planet);
+    const card=sim.hud().questCard;
+    assert.ok(card);assert.equal(card.planet,planet);assert.ok(!ids.has(card.id));ids.add(card.id);
+    assert.equal(card.title,sim.content.residents[card.slot].title);
+    assert.ok(card.steps.length>=3&&card.steps.length<=5);
+    assert.equal(card.completed,0);
+  }
+  assert.equal(planetQuestCard("first",{quests:{orr:"new"},ready:()=>false,tapes:[]}),null);
+});
+test("Fable live quest card follows offer, handover, turn-in and existing cassette exactly once",()=>{
+  const {sim,hold,tap}=playIsland(82,"fable");
+  const giver=sim.content.residents.orr;
+  assert.equal(sim.hud().questCard.completed,0);
+  at(sim,terrain.NPC.orr);talkThrough(sim,hold,tap);
+  assert.equal(sim.hud().questCard.completed,1);
+  at(sim,terrain.NPC[giver.to]);talkThrough(sim,hold,tap);
+  assert.equal(sim.hud().questCard.completed,2);
+  at(sim,terrain.NPC.orr);talkThrough(sim,hold,tap);
+  assert.equal(sim.hud().questCard.completed,4);
+  assert.equal(sim.hud().tapes.filter(t=>t.title==="НЛО4-2").length,1);
+  const restored=playIsland(82,"fable",{keepSave:true}).sim;
+  assert.equal(restored.hud().questCard.completed,4);
+});

@@ -46,6 +46,7 @@ const EMPTY: IslandHud = {
   prompt: "",
   dialogue: null,
   quests: [],
+  questCard: null,
   coins: 0,
   crystals: 0,
   fires: 0,
@@ -531,6 +532,13 @@ export function DesertIsland({
               >
                 <span className="font-medium text-fg">{quest.title}</span>
                 <span className="text-muted"> · {quest.status}</span>
+                {hud.questCard?.slot === quest.id ? (
+                  <div className="mt-1 text-xs text-muted" data-planet-quest-card={hud.questCard.id} data-quest-completed={hud.questCard.completed}>
+                    <p>{hud.questCard.completed}/{hud.questCard.steps.length} · {hud.questCard.steps.find(step=>!step.done)?.label ?? "Завершено"}</p>
+                    <p>Награда: {hud.questCard.reward}</p>
+                    <p>{hud.questCard.hazard}</p>
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>

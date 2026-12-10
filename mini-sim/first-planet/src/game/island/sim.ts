@@ -26,6 +26,7 @@ import { COLD, HEAT, LIVING, createBody, placeSpores, rulesFor, shoreFor, stepCo
 import { buyUpgrade, captureNode, createCarpet, nextUpgrade, stepCarpet, type CarpetState } from "./carpet";
 import { applyLayout } from "./layout";
 import { planetContent, type PlanetContent, type QuestKind } from "./content";
+import { planetQuestCard } from "./quest-card";
 import { battleHud, createBattle, stepBattle, type Battle } from "../bboy/battle";
 import { createCargoEvents } from "./events";
 import { pearceSolarSample } from "./planet";
@@ -71,6 +72,7 @@ export type IslandHud = {
   prompt: string;
   dialogue: Dialogue | null;
   quests: { id: QuestId; title: string; status: string }[];
+  questCard: ReturnType<typeof planetQuestCard>;
   coins: number;
   crystals: number;
   fires: number;
@@ -980,6 +982,7 @@ export function createSim(seed = 0, planet?: string) {
           ? { ...this.dialogue, pages: this.dialogue.pages.slice() }
           : null,
         quests,
+        questCard: planetQuestCard(planet,{quests:this.quests,ready:slot=>this.ready(slot),tapes:this.tapes}),
         coins: this.coins,
         crystals: this.quests[this.giverOf("collect") ?? "sera"] === "done" ? 0 : this.crystalCount(),
         fires: this.fireCount(),
