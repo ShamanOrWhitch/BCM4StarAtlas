@@ -180,3 +180,19 @@ test("Dec09 IDEA-079 actual beam fire gives a bounded, mirrored, clock-driven bo
  const light=sample(1,"pointer"),heavy=sample(1,"pulse"),left=sample(-1,"pulse");
  assert.ok(Math.abs(heavy)>Math.abs(light));assert.ok(Math.abs(heavy+left)<1e-10);
 });
+
+
+test("IDEA-079 shared damped impulse preserves the Ring formula and settles exactly", async () => {
+  const { core } = await loadCore();
+  const samples = [];
+  for (let i = 0; i <= 26; i++) {
+    const age = i / 100, duration = .26, velocity = 20, w = 2*Math.PI*5;
+    const expected = age <= 0 || age >= duration ? 0 : velocity/w*Math.sin(w*age)*Math.exp(-9*age)*Math.min(1,(duration-age)/(duration*.2));
+    const actual = core.dampedImpulse(age, velocity, 5, 9, duration);
+    assert.equal(actual, expected);
+    samples.push(actual);
+  }
+  assert.ok(samples.some(v => v > 0) && samples.some(v => v < 0));
+  assert.equal(core.dampedImpulse(NaN,20,5,9,.26), 0);
+  assert.equal(core.dampedImpulse(.1,20,0,9,.26), 0);
+});

@@ -363,17 +363,22 @@
      pose and two calls in one frame do not walk twice as fast.
      actor: { crew | profile, direction | facing, moving, grounded, vy, index }.
      Returns numbers only; the level positions the sprite. */
-  // IDEA-079: a successful beam shot is the sole source of visual recoil.
-  // The combat clock freezes in hitstop; no render clock or integrated drift.
+  // IDEA-079: same analytic impulse as first-planet/src/game/spring.ts.
+  // Seconds, no DOM, THREE, wall clock or accumulated integration.
+  function dampedImpulse(age, velocity, frequency, damping, duration) {
+    if(!Number.isFinite(age)||age<=0||age>=duration||frequency<=0||damping<0)return 0;
+    const w=2*Math.PI*frequency;
+    const tail=Math.min(1,(duration-age)/(duration*.2));
+    return velocity/w*Math.sin(w*age)*Math.exp(-damping*age)*tail;
+  }
+
+  // A successful beam shot is the sole source of visual recoil.
+  // The combat clock freezes in hitstop.
   function crewBeamRecoilRoll(player) {
     const shot=player?.beamVisualImpulse;
     if(!shot)return 0;
-    const age=player.time-shot.at, duration=.26;
-    if(!Number.isFinite(age)||age<=0||age>=duration)return 0;
-    const w=2*Math.PI*5;
-    const tail=Math.min(1,(duration-age)/(duration*.2));
-    const roll=shot.strength*20/w*Math.sin(w*age)*Math.exp(-9*age)*tail;
-    return -shot.facing*Math.max(-.16,Math.min(.16,roll));
+    const roll=dampedImpulse(player.time-shot.at, shot.strength*20, 5, 9, .26);
+    return roll === 0 ? 0 : -shot.facing*Math.max(-.16,Math.min(.16,roll));
   }
 
   function crewSpritePose(actor, dt, state) {
@@ -2143,6 +2148,7 @@
   window.BCMCrewCore = {
 
     motion: CREW_MOTION_API,
+    dampedImpulse: dampedImpulse,
     createCrewPlayer: createCrewPlayer,
     stepCrewPlayer: stepCrewPlayer,
     crewStepCombat: crewStepCombat,

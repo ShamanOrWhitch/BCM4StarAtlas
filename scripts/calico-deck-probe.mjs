@@ -40,6 +40,45 @@ try {
   const unoccupied = () => deck.locator('[data-calico-cell][data-kind="bay"]:not([data-module="power"]):not([data-module="storage"])');
 
   await go();
+  // Observe the animation at the end of the real click, not after an arbitrary delay.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => {
+    window.__calicoTabSamples = [];
+    document.addEventListener("click", event => {
+      if (!event.target.closest("[data-calico-tab]")) return;
+      const fit = document.querySelector("[data-calico-fit-panel]");
+      const voyage = document.querySelector("[data-calico-voyage-panel]");
+      const panel = fit.hidden ? voyage : fit;
+      const other = fit.hidden ? fit : voyage;
+      const spring = panel.getAnimations().find(a => a.id === "bcm-calico-panel-spring");
+      window.__calicoTabSamples.push({
+        hidden: panel.hidden, otherHidden: other.hidden,
+        otherRunning: other.getAnimations().some(a => a.id === "bcm-calico-panel-spring"),
+        offsets: spring ? spring.effect.getKeyframes().map(f => new DOMMatrix(f.transform).m42) : [],
+        duration: spring?.effect.getTiming().duration ?? 0
+      });
+    });
+  });
+  await deck.locator('[data-calico-tab="voyage"]').click();
+  await deck.locator('[data-calico-tab="fit"]').click();
+  const samples = await page.evaluate(() => window.__calicoTabSamples);
+  for (const sample of samples) {
+    assert.equal(sample.hidden, false);
+    assert.equal(sample.otherHidden, true);
+    assert.equal(sample.otherRunning, false);
+    assert.equal(sample.duration, 320, "IDEA-079: a real tab switch starts the bounded spring");
+    assert.equal(sample.offsets.length, 21);
+    assert.equal(sample.offsets[0], 0);
+    assert.equal(sample.offsets.at(-1), 0);
+    assert.ok(sample.offsets.some(y => y < 0) && sample.offsets.some(y => y > 0));
+    assert.ok(sample.offsets.every(y => Math.abs(y) <= 4));
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await deck.locator('[data-calico-tab="voyage"]').click();
+  await deck.locator('[data-calico-tab="fit"]').click();
+  const reduced = await page.evaluate(() => window.__calicoTabSamples.slice(-2));
+  assert.ok(reduced.every(sample => sample.duration === 0 && sample.offsets.length === 0));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   console.log("[calico] Install modules and assign crew");
   assert.equal(await ready.isDisabled(), true, "An empty deck cannot depart");
   await selectTool("power");
