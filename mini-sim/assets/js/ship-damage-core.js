@@ -69,6 +69,7 @@
         return { id: p.id, kind: p.kind, room: p.room, x: p.x, y: p.y, name: p.name, condition: 100, breach: 0, patched: false, work: 0, owed: 0 };
       }),
       cargo: { toolkits: START_TOOLKITS, wallet: 0, walletSpent: 0, log: [] },
+      crewSurvival: Object.create(null),
       hits: 0
     };
   }
@@ -91,6 +92,11 @@
         s.cargo.wallet = Math.max(0, Math.floor(num(saved.cargo.wallet, 0)));
         s.cargo.walletSpent = Math.max(0, Math.floor(num(saved.cargo.walletSpent, 0)));
       }
+      if (saved?.crewSurvival && typeof saved.crewSurvival === "object") {
+        Object.entries(saved.crewSurvival).slice(0,512).forEach(function ([id,v]) {
+          if (validCrewId(id)) s.crewSurvival[id] = normalizeSurvival(v);
+        });
+      }
       s.hits = num(saved && saved.hits, 0);
       s.shipId = typeof saved?.shipId === "string" ? saved.shipId : "";
       s.parts.forEach(settle);
@@ -101,6 +107,35 @@
   }
   function num(v, d) { var n = Number(v); return v != null && v !== "" && isFinite(n) ? n : d; }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  // Calico's personal reserve is physical state, keyed by ship and roster slot.
+  // Provisional capacity; integer milliseconds/milli-HP avoid tick rounding drift.
+  const SUIT_MS = 60000, CREW_HP_MILLI = 100000;
+  function validCrewId(id) { return typeof id === "string" && /^[a-z][a-z0-9-]{0,63}$/.test(id); }
+  function normalizeSurvival(v) {
+    return { reserveMs:Math.round(clamp(num(v?.reserveMs,60000),0,60000)),
+      hpMilli:Math.round(clamp(num(v?.hpMilli,100000),0,100000)) };
+  }
+  function crewSurvival(id) {
+    if (!validCrewId(id)) return null;
+    const v = state.crewSurvival[id] || {reserveMs:SUIT_MS,hpMilli:CREW_HP_MILLI};
+    return {airSeconds:v.reserveMs/1000,health:v.hpMilli/1000,incapacitated:v.hpMilli===0};
+  }
+  function advanceCrewSurvival(id, elapsedMs, roomId, resting) {
+    if (!validCrewId(id) || !Number.isSafeInteger(elapsedMs) || elapsedMs<=0 || elapsedMs>1000) return false;
+    const room=state.rooms.find(r=>r.id===roomId);
+    if (!room) return false;
+    const old=state.crewSurvival[id] || {reserveMs:SUIT_MS,hpMilli:CREW_HP_MILLI};
+    const next={...old};
+    if(room.air<0.3){
+      next.reserveMs=Math.max(0,old.reserveMs-elapsedMs);
+      next.hpMilli=Math.max(0,old.hpMilli-5*Math.max(0,elapsedMs-old.reserveMs));
+    }else{
+      next.reserveMs=Math.min(SUIT_MS,old.reserveMs+elapsedMs);
+      if(resting)next.hpMilli=Math.min(CREW_HP_MILLI,old.hpMilli+5*elapsedMs);
+    }
+    if(next.reserveMs===old.reserveMs&&next.hpMilli===old.hpMilli)return false;
+    state.crewSurvival[id]=next;dirty=true;return true;
+  }
   function hash(n) {
     var h = (n | 0) ^ 0x9e3779b9;
     h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
@@ -374,7 +409,7 @@
     dirty = false;
     try {
       if (root.localStorage) {
-        const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, hits: state.hits };
+        const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, hits: state.hits, crewSurvival: state.crewSurvival };
         root.localStorage.setItem(KEY, JSON.stringify({ ...physical, cargo: { toolkits: state.cargo.toolkits, wallet: state.cargo.wallet, walletSpent: state.cargo.walletSpent } }));
         if (physical.shipId) root.localStorage.setItem(damageKey(physical.shipId), JSON.stringify(physical));
       }
@@ -410,6 +445,8 @@
     setWalletToolkits: setWalletToolkits,
     TOOLKIT_MINT: TOOLKIT_MINT,
     postPower: postPower,
+    crewSurvival: crewSurvival,
+    advanceCrewSurvival: advanceCrewSurvival,
     posts: function () { return posts; },
     POSTS: POSTS,
     save: save,

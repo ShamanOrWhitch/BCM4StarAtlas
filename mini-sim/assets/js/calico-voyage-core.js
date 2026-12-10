@@ -166,7 +166,7 @@
   function staffed(crew, room, damage = null) {
     const air = compartmentAir(room, damage);
     return (air === null || air >= MIN_BREATHABLE_AIR) &&
-      Object.values(crew).some(({ at, target }) => at === room && target === room);
+      Object.entries(crew).some(([id,{ at, target }]) => at === room && target === room && !damage?.crewSurvival?.(id)?.incapacitated);
   }
 
   // The eight-unit hull is a compatibility projection; actual HP is owned by BCMShipDamage.
@@ -339,13 +339,18 @@
     function advanceTick(options){
       if(options?.crewActive===true&&voyage.hull>0){
         needsTicks++;
+        let physicalChanged=false;
         for(const [id,member] of Object.entries(voyage.crew)){
           foodTicks[id]=Math.min(debtCap(NEED_PERIOD_SECONDS.satiety),foodTicks[id]+1);
           waterTicks[id]=Math.min(debtCap(NEED_PERIOD_SECONDS.water),waterTicks[id]+1);
           // Stationary medbay rest restores work debt at the same active-time rate.
-          const resting=member.at==="medbay"&&member.target==="medbay";
+          const roomAir=compartmentAir(member.at,options.damage);
+          const resting=member.at==="medbay"&&member.target==="medbay"&&(roomAir===null||roomAir>=MIN_BREATHABLE_AIR);
+          physicalChanged=!!options.damage?.advanceCrewSurvival?.(id,VOYAGE_TICK_MS,DECK_COMPARTMENTS[member.at],resting)||physicalChanged;
+          if(options.damage?.crewSurvival?.(id)?.incapacitated)voyage=order(voyage,id,"medbay");
           workTicks[id]=Math.max(0,Math.min(debtCap(NEED_PERIOD_SECONDS.energy),workTicks[id]+(resting?-1:1)));
         }
+        if(physicalChanged)options.damage.save();
       }
       ticks++;
       if(options?.crewActive===true){
@@ -353,6 +358,7 @@
           if(member.at===member.target||needs(id).energy>=EXHAUSTION.threshold)moveProgress[id]=0;
         }
         voyage=step(voyage,{...options,canMove(id){
+          if(options.damage?.crewSurvival?.(id)?.incapacitated)return true; // assisted evacuation along the existing graph
           if(needs(id).energy>=EXHAUSTION.threshold)return true;
           moveProgress[id]+=EXHAUSTION.moveNumerator;
           if(moveProgress[id]<EXHAUSTION.moveDenominator)return false;
@@ -388,7 +394,7 @@
       },
       fire(options){
         if(!started||!status(voyage,options).canFire)return {fired:false,hit:false};
-        const turret=Object.entries(voyage.crew).filter(([,member])=>member.at==="turret"&&member.target==="turret");
+        const turret=Object.entries(voyage.crew).filter(([,member])=>member.at==="turret"&&member.target==="turret"&&!options?.damage?.crewSurvival?.(id)?.incapacitated);
         const exhausted=turret.length>0&&turret.every(([id])=>needs(id).energy<EXHAUSTION.threshold);
         let hit=true;
         if(exhausted){

@@ -122,3 +122,24 @@ test("the race takes its engine and hull from the ship; the hold, the salvage an
   assert.match(read("mini-sim/first-planet/src/game/battle/battle.ts"), /addToolkits/, "salvaged wrecks give no toolkits");
   assert.match(read("mini-sim/bcm-mini-sim.php"), /ship-damage-core\.js/, "the page does not load the ship core");
 });
+
+
+test("crew reserve uses physical compartment air, exact exposure, keyed storage and safe medbay healing",()=>{
+  const {D}=page();
+  D.setShip({id:"calico-evac"});
+  D.ship().rooms[1].air=0;
+  for(let i=0;i<59;i++)D.advanceCrewSurvival("gunner",1000,"hold",false);
+  D.advanceCrewSurvival("gunner",850,"hold",false);
+  assert.equal(D.crewSurvival("gunner").airSeconds,.15);
+  D.advanceCrewSurvival("gunner",850,"hold",false);
+  assert.equal(D.crewSurvival("gunner").health,96.5);
+  assert.equal(D.crewSurvival("engineer").health,100);
+  D.save();D.setShip({id:"other"});assert.equal(D.crewSurvival("gunner").airSeconds,60);
+  D.setShip({id:"calico-evac"});assert.equal(D.crewSurvival("gunner").health,96.5);
+  for(let i=0;i<20;i++)D.advanceCrewSurvival("gunner",1000,"hold",true);
+  assert.equal(D.crewSurvival("gunner").incapacitated,true,"vacuum cannot heal");
+  D.advanceCrewSurvival("gunner",1000,"nose",true);
+  assert.equal(D.crewSurvival("gunner").health,5);
+  assert.equal(D.crewSurvival("gunner").airSeconds,1);
+  assert.equal(D.ship().rooms[1].air,0,"personal reserve must not write room atmosphere");
+});

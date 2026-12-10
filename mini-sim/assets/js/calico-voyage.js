@@ -29,7 +29,7 @@
     crew: "Выбери члена экипажа, затем укажи отсек на палубе.",
     blocked: "Переход пока недоступен. Закончи текущий манёвр.",
     move: "Идёт", idle: "На посту", threat: "Перехватчик",
-    phaseNames:{docked:"Стоянка",voyage:"Рейс",encounter:"Бой",disabled:"Недоступен"},activeTime:"Активное время",airLabel:"Воздух отсека",vacuum:"Недостаточно воздуха",needsNames:["Сытость","Вода","Бодрость"]
+    phaseNames:{docked:"Стоянка",voyage:"Рейс",encounter:"Бой",disabled:"Недоступен"},activeTime:"Активное время",airLabel:"Воздух отсека",vacuum:"Недостаточно воздуха",suitLabel:"Резерв воздуха",healthLabel:"Здоровье",evacuation:"Эвакуация в лазарет",needsNames:["Сытость","Вода","Бодрость"]
   };
   const en = {
     bridge: "Bridge", power: "Reactor", cargo: "Cargo hold", turret: "Turret", workshop: "Workshop", medbay: "Medbay",
@@ -53,7 +53,7 @@
     crew: "Select a crew member, then select a room on the deck.",
     blocked: "Finish the current maneuver before leaving this view.",
     move: "En route", idle: "On station", threat: "Interceptor",
-    phaseNames:{docked:"Docked",voyage:"Voyage",encounter:"Encounter",disabled:"Disabled"},activeTime:"Active time",airLabel:"Compartment air",vacuum:"Unsafe air",needsNames:["Satiety","Water","Energy"]
+    phaseNames:{docked:"Docked",voyage:"Voyage",encounter:"Encounter",disabled:"Disabled"},activeTime:"Active time",airLabel:"Compartment air",vacuum:"Unsafe air",suitLabel:"Air reserve",healthLabel:"Health",evacuation:"Medbay evacuation",needsNames:["Satiety","Water","Energy"]
   };
 
   function mount(container, hooks) {
@@ -311,8 +311,12 @@
           const air=core.compartmentAir(crew.at,D);
           if(air===null)delete needs.dataset.air;
           else needs.dataset.air=String(Math.round(air*100));
+          const survival=D?.crewSurvival?.(id);
+          if(survival){needs.dataset.suitSeconds=String(Math.ceil(survival.airSeconds));needs.dataset.health=String(Math.ceil(survival.health));}
+          else {delete needs.dataset.suitSeconds;delete needs.dataset.health;}
           setText(needs,[values.satiety,values.water,values.energy].map((v,i)=>l.needsNames[i]+" "+v+"%").join(" · ")+(exhausted?" · "+l.fatigue:"")+
-            (air===null?"":" · "+l.airLabel+" "+needs.dataset.air+"%"+(air<core.MIN_BREATHABLE_AIR?" · "+l.vacuum:"")));
+            (air===null?"":" · "+l.airLabel+" "+needs.dataset.air+"%"+(air<core.MIN_BREATHABLE_AIR?" · "+l.vacuum:""))+
+            (survival?" · "+l.suitLabel+" "+needs.dataset.suitSeconds+" s · "+l.healthLabel+" "+needs.dataset.health+"%"+(survival.incapacitated?" · "+l.evacuation:""):""));
         }
       }
     }

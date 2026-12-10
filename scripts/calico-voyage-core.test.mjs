@@ -174,3 +174,19 @@ test("Calico projects live compartment air and stops unsafe staffed posts withou
   assert.equal(rooms[1].air,.3,"the physical source must not be mutated");
   assert.equal(voyage.status(state,powered).online,true,"legacy no-damage fallback");
 });
+
+
+test("active Calico tick advances physical survival once and evacuates incapacitated crew along graph",()=>{
+  const calls=[];let saves=0;
+  const damage={ship:()=>({rooms:[{id:"nose",air:1},{id:"hold",air:0},{id:"stern",air:1}]}),effects:()=>({hull:100}),
+    crewSurvival:id=>({incapacitated:id==="quartermaster"}),
+    advanceCrewSurvival:(id,ms,room,rest)=>{calls.push({id,ms,room,rest});return id==="quartermaster";},save:()=>saves++};
+  const session=voyage.createSession(null,"calico-evac",{normalizeState:s=>s});
+  session.start();session.tick({powered:true,damage,crewActive:false});assert.equal(calls.length,0);
+  session.tick({powered:true,damage,crewActive:true});
+  assert.equal(calls.length,3);assert.equal(saves,1);
+  assert.equal(calls.find(x=>x.id==="quartermaster").room,"hold");
+  assert.equal(calls[0].ms,850);
+  assert.equal(session.voyage().crew.quartermaster.target,"medbay");
+  assert.equal(session.voyage().crew.quartermaster.at,"aft","evacuation must follow one graph edge");
+});
