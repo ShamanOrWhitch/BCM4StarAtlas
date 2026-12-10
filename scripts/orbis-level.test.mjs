@@ -194,3 +194,24 @@ test("Orbis Maxhog completes a cargo round trip between opposite poles", () => {
   assert.equal(hauler.cargo, null);
   assert.ok(hauler.n.y > 0.999999);
 });
+
+
+test("Orbis raw model lifetime retires cargo and hulls and releases late GLTF", async () => {
+  const { createOrbisModelLifetime } = await import("../mini-sim/first-planet/src/game/sphere/model-lifetime.ts");
+  const disposed = [], installed = [];
+  const lifetime = createOrbisModelLifetime(model => disposed.push(model));
+  const cargo = {}, hull = {}, invalid = {}, late = {};
+  assert.equal(lifetime.attach(cargo, "crate", () => installed.push("crate")), true);
+  lifetime.retire(cargo);
+  lifetime.retire(cargo);
+  assert.equal(lifetime.attach(cargo, "late crate", () => installed.push("bad")), false);
+  assert.equal(lifetime.attach(hull, "old hull", () => installed.push("old")), true);
+  assert.equal(lifetime.attach(hull, "new hull", () => installed.push("new")), true);
+  assert.equal(lifetime.attach(invalid, "invalid GLTF", () => { throw Error("fit"); }), false);
+  lifetime.close();
+  lifetime.close();
+  assert.equal(lifetime.attach(late, "late hull", () => installed.push("bad")), false);
+  assert.deepEqual(installed, ["crate", "old", "new"]);
+  assert.deepEqual(disposed, ["crate", "late crate", "old hull", "invalid GLTF", "new hull", "late hull"]);
+  assert.equal(lifetime.size(), 0);
+});

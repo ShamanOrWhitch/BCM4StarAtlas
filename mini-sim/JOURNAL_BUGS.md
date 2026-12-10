@@ -1369,3 +1369,7 @@ All independently loaded berth, showroom, pilot and flight hulls now use one sce
 
 ### Orbis / #381 — 0.17.115: Maxhog stalls on antipodal cargo routes
 The old great-circle tangent is zero at opposite poles, so a transport never leaves its starting point. Use atan2 arc distance and a stable tangent fallback, transport forward heading along the sphere. No change to cargo rules, travel speed, combat or controls. Extracted exact glide RED: did not arrive; GREEN: exact antipode, radial heading and near antipode all reached with finite unit tangent. Added actual game cargo round-trip test; full CI/browser pending.
+
+
+### Orbis / #382 — 0.17.116: raw GLTF scene resource lifetime
+Previously hull and cargo clearing detached models but kept their geometry/material references until scene exit, textures were not disposed, and late GLTF callbacks were dropped without release. Scene now retires collected drops, replaced cargo and pilot hulls, releases raw GLTF and skeleton resources, keeps fallback materials shared, rejects late attachment, and closes idempotently. Extracted actual new lifetime helper 9/9; existing Orbis suite receives integration-lifetime test. Full browser/GPU and CI pending; no claim of reduced measured memory yet.

@@ -139,3 +139,5 @@
 - 2026-12-10 — Dr GPT #380 / 0.17.114 — green assembled Twinsun crystal wired to existing decorative slot on odd seeds; 3 byte-identical aliases and 23 assembly parts reviewed, no redundant loads. Selector 35/35 and GLB headers verified. Registry 502 stock / 583 consumer. Full CI/browser pending.
 
 - 2026-12-10 — Dr GPT #381 / 0.17.115 — Orbis Maxhog antipodal cargo navigation; exact glide RED stalled, GREEN 3/3 (including radial heading and near antipode), actual cargo round-trip test added. Stock count unchanged; full CI/browser pending. AUDIO FREEZE preserved.
+
+- 2026-12-10 — Dr GPT #382 / 0.17.116 — Orbis owned GLTF retirement on collected drop, cargo swap, hull swap and teardown; shared fallback mats, stale load disposal, 9/9 helper checks. No stock status change; full CI and browser/GPU pending.
