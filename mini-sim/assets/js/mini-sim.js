@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.91",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.92",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.91",
+      title: "SPACE LABYRINTH — 0.17.92",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -2540,6 +2540,7 @@
   function buildRoom0Labyrinth(parent, seed) {
     race.parent = parent || race.parent;
     if (race.group) {
+      releaseRoom0Racers();
       if (race.group.parent) race.group.parent.remove(race.group);
       race.group.traverse((obj) => {
         if (obj.geometry) obj.geometry.dispose();
@@ -2557,6 +2558,7 @@
     // ships, from room0-race.js. The old five-corridor loop stays as a fallback.
     const course = window.BCMRoom0Race ? window.BCMRoom0Race.buildCourse(useSeed) : null;
     race.course = course;
+    race.seed = useSeed;
     const kind = Math.floor(rand() * 4);
     const z0 = 24;
     const point = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -2676,6 +2678,61 @@
     parent.add(group);
     race.group = group;
     room0Labyrinth.group = group;
+  }
+
+  // These models belong only to this race generation. Do not retain retired
+  // hulls or instantiate them while the starting station is merely loading.
+  function releaseRoom0Racers() {
+    (race.rivalMeshes || []).forEach(craft => disposeFlightVisual(craft));
+    race.rivalMeshes = [];
+  }
+
+  function loadRoom0Racers() {
+    const group = race.group;
+    const api = window.BCMRoom0Race;
+    const Loader = window.THREE && window.THREE.GLTFLoader;
+    if (!group || !race.active || !api?.racerFleet || !Loader || group.userData.racersRequested) return;
+    group.userData.racersRequested = true;
+    const fleet = api.racerFleet(config.shipCatalog, race.seed);
+    race.rivalMeshes.forEach((craft, i) => {
+      const spec = fleet[i];
+      if (!spec) return;
+      craft.userData.racerId = spec.id;
+      const url = assetUrl("mesh/ships/" + spec.flight);
+      if (!url) return;
+      new Loader().load(url, gltf => {
+        const hull = gltf?.scene || gltf?.scenes?.[0];
+        if (!hull) return;
+        if (miniSimReleased || !race.active || race.group !== group || craft.parent !== group) {
+          disposeFlightVisual(hull);
+          return;
+        }
+        let triangles=0;
+        hull.traverse(o => {
+          if (o.isMesh && o.geometry) triangles += (o.geometry.index?.count ?? o.geometry.getAttribute("position")?.count ?? 0)/3;
+        });
+        // Bound the initial pool while preserving the old race envelope.
+        if (!Number.isFinite(triangles) || triangles <= 0 || triangles > 2500) { disposeFlightVisual(hull); return; }
+        aimFlightNose(hull, spec.nose || "");
+        hull.updateMatrixWorld(true);
+        const box=new THREE.Box3().setFromObject(hull);
+        const size=box.getSize(new THREE.Vector3());
+        const span=Math.max(size.x,size.y,size.z);
+        if (!Number.isFinite(span) || span <= .001) { disposeFlightVisual(hull); return; }
+        hull.scale.multiplyScalar(3.4/span);
+        hull.updateMatrixWorld(true);
+        const center=new THREE.Box3().setFromObject(hull).getCenter(new THREE.Vector3());
+        hull.position.sub(center);
+        // positionOf yaw follows +Z, while the shared nose helper aims -Z.
+        const facing=new THREE.Group();
+        facing.rotation.y=Math.PI;
+        facing.add(hull);
+        [...craft.children].forEach(child => disposeFlightVisual(child));
+        craft.add(facing);
+        craft.userData.racerModel = spec.flight;
+        craft.userData.racerTriangles = triangles;
+      }, undefined, () => { /* retain emergency silhouette on a failed load */ });
+    });
   }
 
   function placeRivals() {
@@ -2808,6 +2865,7 @@
     camera.position.copy(ship.position);
     camera.quaternion.copy(ship.quaternion);
     if (race.group) race.group.visible = true;
+    loadRoom0Racers();
     showMission("МИССИЯ: 2 КРУГА ПО ТРАССЕ, НИ РАЗУ НЕ ВЫЛЕТАЯ В КОСМОС");
     setStatus("ROOM 0 · SPEED 3 · " + (race.kindLabel || "ТРАССА") + " · КРУГ 1/2");
   }
@@ -2819,6 +2877,7 @@
     race.laps = 0;
     race.nextGate = 1;
     if (race.group) race.group.visible = false;
+    releaseRoom0Racers();
     exteriorFlight = false;
     ship.position.set(0, 0, 2);
     ship.velocity.set(0, 0, 0);
@@ -7557,7 +7616,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.91") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.92") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

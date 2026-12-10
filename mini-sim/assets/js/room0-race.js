@@ -188,7 +188,21 @@
     return ahead + 1;
   }
 
+  // The first tested pool uses actual catalogue racers, not the cargo Maxhog
+  // (also labelled Racer in the legacy catalogue). No new assets.
+  function racerFleet(catalog, seed) {
+    var ids = ["opal", "jetjet", "solos"];
+    var list = Array.isArray(catalog) ? catalog : [];
+    var fleet = ids.map(function(id) { return list.find(function(s) {
+      return s && s.id === id && s.planetRace === true && s.category === "Racer" &&
+        typeof s.flight === "string" && /\.glb$/i.test(s.flight) && !s.flight.split("/").includes("..");
+    }); }).filter(Boolean);
+    var offset = fleet.length ? (Number(seed) >>> 0) % fleet.length : 0;
+    return fleet.slice(offset).concat(fleet.slice(0,offset));
+  }
+
   root.BCMRoom0Race = {
+    racerFleet: racerFleet,
     buildCourse: buildCourse,
     createRivals: createRivals,
     stepRivals: stepRivals,

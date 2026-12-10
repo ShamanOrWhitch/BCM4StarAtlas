@@ -87,3 +87,15 @@ test("Mini-Sim builds Room 0 from the race module, draws pylons and rivals, and 
   assert.match(php, /'bcm-room0-race'[\s\S]{0,120}room0-race\.js/);
   assert.match(read("tools/minisim-qa/standalone-shell.html"), /room0-race\.js[\s\S]*bcm-mini-sim-js|room0-race\.js/);
 });
+
+
+test("Room 0 uses three distinct actual lightweight catalogue racers, never cargo Maxhog",()=>{
+ const race=api();const catalog=JSON.parse(read("mini-sim/assets/mesh/ships/catalog.json")).families;
+ for(const seed of [0,1,2,123]){
+  const fleet=race.racerFleet(catalog,seed);
+  assert.equal(fleet.length,3);assert.deepEqual(Array.from(fleet.map(s=>s.id)).sort(),["jetjet","opal","solos"]);
+  for(const s of fleet)assert.ok(existsSync(new URL("mini-sim/assets/mesh/ships/"+s.flight,ROOT)));
+ }
+ assert.equal(race.racerFleet([{id:"maxhog",category:"Racer",planetRace:true,flight:"fake.glb"}],0).length,0);
+ const sim=read("mini-sim/assets/js/mini-sim.js");assert.match(sim,/loadRoom0Racers\(\);\s*showMission/);assert.match(sim,/race\.group !== group \|\| craft\.parent !== group/);
+});

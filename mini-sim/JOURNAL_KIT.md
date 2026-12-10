@@ -531,3 +531,7 @@ CI RED 0.17.44/45: consumer evidence missing T15 (две устаревшие п
 
 ### 0.17.89 — четыре складских варианта Twinsun (#357)
 Проверены фактические GLB: cairn_low 240 tris/14960 B, cairn_tall 400/24048, cairn_wide 320/19504, shrub_green 360/37200, embedded images 0. Детерминированный выбор по planetSeed вместо последнего существующего rock/shrub варианта, seed 0 сохраняет старый вид. Не увеличиваем количество экземпляров/батчей; проверяем реальный бюджет 4500 tris/роль, а не отбрасываем лёгкий вариант по условным 1500. Реестр 651 stock, 434 consumer; статические anchors, браузер pending.
+
+
+### 0.17.92 — Room 0 actual racers (#359)
+Opal Jet 21636 B/900 tris, Jetjet 26552 B/1024 tris, Solos 48780 B/2256 tris; total 96968 B, 4180 tris, 0 embedded images, 41 source primitives. Catalogue eligibility, deterministic order, no cargo Maxhog. Lazy race entry, fit into previous 3.4 m envelope, correct nose, remove placeholder only after valid GLB, dispose on return/rebuild and stale callback. Source draw calls may rise vs cones; real performance must be measured. No new assets, no changes to race mechanics. Browser proof pending.
