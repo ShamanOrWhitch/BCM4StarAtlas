@@ -15,6 +15,7 @@ import { activeKeys } from "../input";
 import { createDanceRoom, type DanceRoom } from "../bboy/room";
 import { createSim, type Sim, type SurfaceSurvival } from "./sim";
 import { createCargoPresentation, cargoLandingBounce } from "./events";
+import { shipLandingBounce } from "../spring";
 import { createOpusLook } from "./opus-look";
 import { applyLayout, currentLayout } from "./layout";
 import { planetPropPlan, desertSettlementPlan, desertScatterVariant, scatterVariantFits, oasisFlowerPlan, twinsunDecorCrystal } from "./planet-props";
@@ -2141,6 +2142,7 @@ export function createIsland(
 
     if (sim.mode === "bike") {
       bike.position.set(sim.x, sim.y, sim.z);
+      if (!sim.flightMode && !sim.carpet) bike.position.y += shipLandingBounce(sim.shipTouchdown, sim.daySeconds);
       bike.rotation.y = sim.yaw;
       bike.rotation.z = -sim.steer * 0.18;
     } else {

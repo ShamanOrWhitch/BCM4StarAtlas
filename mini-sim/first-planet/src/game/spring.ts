@@ -10,3 +10,10 @@ export function dampedImpulse(age:number, velocity:number, frequency:number, dam
   const tail=Math.min(1,(duration-age)/(duration*.2));
   return velocity/w*Math.sin(w*age)*envelope*tail;
 }
+
+/** IDEA-079: an existing touchdown gives a short, nonpenetrating visual rebound.
+ * No contact changes simulation height, velocity or collision. */
+export function shipLandingBounce(contact:{at:number;speed:number}|null,now:number):number {
+  if(!contact || !Number.isFinite(contact.speed) || contact.speed<=0.5)return 0;
+  return Math.min(.18,Math.abs(dampedImpulse(now-contact.at,Math.min(3,contact.speed*.35),2.6,5.8,.85)));
+}

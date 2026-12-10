@@ -1752,3 +1752,7 @@ Owner 10.12.2026: first real entry per mechanic, not per planet/seed/device; Pan
 
 ### 0.17.118 — Orbis phone flight and Panda (#384)
 BUG-065 / IDEA-091, parent `3782d176`: existing TouchPad now drives flight through the same real KeyW/S/A/D, R/F, Space, Shift and Q/E input boundary; spell select/cast taps check live, visibility and flight context. Phone HUD has separate bounded top/bottom flow groups; touch dock absent in orbit/briefing/hack; existing context change releases held touch. Panda and read-only settings include Orbis, one per actual live flight. No physical binding/tilt/multi/audio changes. Existing touch gap verified from source, new gate/copy/connection tests added; full CI/browser/mobile layout pending; no site deployment.
+
+
+### 0.17.119 — Dec09 IDEA-079 ship touchdown (#385)
+Original `3f3f45d0` (09.12 15:30 UTC) explicitly requested spring on ship landing. Previous #324 / `0c4fc3a4` only wired cargo. Actual non-carpet ground contact now records transient impact speed/time before resetting vertical velocity; existing island bike visual consumes the shared analytic damped spring, capped 0.18 m above unchanged collision height, settles within 0.85 active seconds. No new mesh, draw call, physics, audio, or event clock change. Clear contact on takeoff, dismount and respawn. Full sim test added to `scripts/island-event.test.mjs`; CI/build/browser pending. No stock asset reclassification. Restore Dec09 work before new phase.

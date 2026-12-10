@@ -280,6 +280,7 @@ export function createSim(seed = 0, planet?: string) {
     steer: 0,
     mode: "foot" as "foot" | "bike",
     flightMode: false,
+    shipTouchdown: null as { at: number; speed: number } | null,
     engineForward: 0,
     engineVertical: 0,
     bikeX: BIKE_PARK.x,
@@ -583,6 +584,7 @@ export function createSim(seed = 0, planet?: string) {
       }
       this.mode = "foot";
       this.flightMode = false;
+      this.shipTouchdown = null;
       this.engineForward = 0;
       this.engineVertical = 0;
       this.bikeX = this.x;
@@ -599,6 +601,7 @@ export function createSim(seed = 0, planet?: string) {
       if (this.mode !== "bike") return false;
       if (this.carpet) return true; // on Opus the ship is always airborne
       this.flightMode = !this.flightMode;
+      this.shipTouchdown = null;
       this.vy = this.flightMode ? 0 : Math.min(0, this.vy);
       this.engineForward = 0;
       this.engineVertical = 0;
@@ -609,6 +612,7 @@ export function createSim(seed = 0, planet?: string) {
       this.towerEnter = false;
       this.mode = "foot";
       this.flightMode = false;
+      this.shipTouchdown = null;
       this.flightTogglePrev = false;
       this.engineForward = 0;
       this.engineVertical = 0;
@@ -911,7 +915,11 @@ export function createSim(seed = 0, planet?: string) {
           if (this.y > floor + 0.04) {
             this.vy = Math.max(-12, this.vy - 18 * dt);
             this.y = Math.max(floor, this.y + this.vy * dt);
-            if (this.y <= floor) this.vy = 0;
+            if (this.y <= floor) {
+              // IDEA-079: record the existing physical contact for presentation only.
+              if (this.vy < -0.5) this.shipTouchdown = { at: this.daySeconds, speed: -this.vy };
+              this.vy = 0;
+            }
           } else {
             this.y = floor;
             this.vy = 0;

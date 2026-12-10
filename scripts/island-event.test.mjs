@@ -58,3 +58,26 @@ test("IDEA-079: cargo rebound is deterministic, bounded, and settles without mov
   Object.assign(p,{x:a.x,z:a.z,y:a.ground});
   assert.equal(e.step(a.lands,p,()=>1),CARGO_REWARD);
 });
+
+
+test("Dec09 IDEA-079: real ship ground contact triggers a bounded presentation rebound, without changing physics",async()=>{
+ const {shipLandingBounce}=await import("../mini-sim/first-planet/src/game/spring.ts");
+ const {sim,hold,terrain}=playIsland(7,"fable");
+ const x=sim.bikeX,z=sim.bikeZ,floor=terrain.hoverFloor(x,z,0);
+ Object.assign(sim,{mode:"bike",flightMode:false,x,z,y:floor+2,vy:-3,vx:0,vz:0,speed:0});
+ assert.equal(sim.shipTouchdown,null);
+ assert.equal(shipLandingBounce(sim.shipTouchdown,sim.daySeconds),0);
+ for(let i=0;i<120&&!sim.shipTouchdown;i++)hold([],1/60);
+ const contact=sim.shipTouchdown;assert.ok(contact,"physical landing did not record an impulse");
+ assert.ok(contact.speed>.5);assert.equal(sim.vy,0);
+ assert.ok(Math.abs(sim.y-floor)<.001);
+ assert.equal(shipLandingBounce(contact,contact.at),0);
+ assert.ok(shipLandingBounce(contact,contact.at+.08)>0);
+ for(let t=0;t<1;t+=1/120){const b=shipLandingBounce(contact,contact.at+t);assert.ok(b>=0&&b<=.18);}
+ hold([],.9);
+ assert.equal(sim.shipTouchdown,contact,"grounded frames must not retrigger impact");
+ assert.equal(shipLandingBounce(contact,sim.daySeconds),0);
+ assert.ok(Math.abs(sim.y-floor)<.001);assert.equal(sim.vy,0);
+ sim.toggleFlightMode();assert.equal(sim.shipTouchdown,null);
+ sim.respawn();assert.equal(sim.shipTouchdown,null);
+});
