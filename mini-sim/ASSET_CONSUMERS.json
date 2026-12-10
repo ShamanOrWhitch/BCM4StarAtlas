@@ -386,15 +386,23 @@
     },
     {
       "id": "T16",
-      "status": "stock",
-      "reason": "Warp bodies await sector visual integration.",
+      "status": "consumer",
+      "reason": "T16 #305: four low-poly bodies selected as distant camera-centered background in open sectors. Browser acceptance pending.",
       "files": [
         "mini-sim/assets/mesh/warp_bodies/gas_giant_with_rings.glb",
         "mini-sim/assets/mesh/warp_bodies/icy_planetoid.glb",
         "mini-sim/assets/mesh/warp_bodies/moon_cratered_01.glb",
-        "mini-sim/assets/mesh/warp_bodies/moon_cratered_02.glb",
-        "mini-sim/assets/mesh/warp_bodies/warp-bodies-atlas.png"
-      ]
+        "mini-sim/assets/mesh/warp_bodies/moon_cratered_02.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/sector-space.js",
+        "anchors": [
+          "var SKY_BODY_MODELS =",
+          "skyBody: planSkyBody(info)",
+          "loadGlb(THREE,body.model)",
+          "sky.add(pivot)"
+        ]
+      }
     },
     {
       "id": "T17",
@@ -1847,6 +1855,14 @@
         "mini-sim/first-planet/public/favicon.svg",
         "mini-sim/first-planet/public/og.jpg",
         "mini-sim/first-planet/public/x-banner.jpg"
+      ]
+    },
+    {
+      "id": "T16-ATLAS-REF",
+      "status": "stock",
+      "reason": "Reviewed #305: 256x256 authoring palette only. Actual four GLBs have no UVs or image references; forcing this PNG onto them would add texture cost without intended visual effect. Retain explicit reference; no runtime consumer claimed.",
+      "files": [
+        "mini-sim/assets/mesh/warp_bodies/warp-bodies-atlas.png"
       ]
     }
   ]

@@ -24,11 +24,12 @@ const cloudSource = section("  function seeded(", "  /** Where everything") + se
 const oldCloudSource = await readFile(resolve(root,"scripts/fixtures/cloud-texture-pre-072.js"),"utf8");
 const linearCloudSource = await readFile(resolve(root,"scripts/fixtures/cloud-texture-072-linear.js"),"utf8");
 page.on("pageerror", (e) => report.errors.push(e.message));
-const oniResponses=new Set(),warpPropResponses=new Set();
+const oniResponses=new Set(),warpPropResponses=new Set(),bodyResponses=new Set();
 page.on("response",r=>{
   const p=new URL(r.url()).pathname;
   if(r.ok()&&p.includes("/oni_asteroids/"))oniResponses.add("oni_asteroids/"+p.split("/oni_asteroids/")[1]);
   if(r.ok()&&p.includes("/warp_props/"))warpPropResponses.add("warp_props/"+p.split("/warp_props/")[1]);
+  if(r.ok()&&p.includes("/warp_bodies/"))bodyResponses.add("warp_bodies/"+p.split("/warp_bodies/")[1]);
 });
 const state = () => page.evaluate(() => ({
   space: window.BCMSectorSpace.current(),
@@ -239,12 +240,15 @@ try {
   await page.waitForFunction(() => (window.BCMSectorSpace.current()?.placed || 0) > 0, null, { timeout: 90000 }).catch(() => {});
   await page.waitForFunction(()=>{
     const s=window.BCMSectorSpace.current();
-    return s?.warpPropPlan.length===4&&s.warpProps.length===4;
+    return s?.warpPropPlan.length===4&&s.warpProps.length===4&&s.skyBody?.attached;
   },null,{timeout:90000});
   report.far = await state();
   assert.deepEqual(report.far.space.warpProps.map(p=>p.file).sort(),[...report.far.space.warpPropPlan].sort());
   assert.ok(report.far.space.warpProps.every(p=>warpPropResponses.has(p.file)));
   assert.ok(report.far.space.warpProps.some(p=>p.visible),"no visible warp props");
+  assert.equal(report.far.space.skyBody.file,report.far.space.skyBodyPlan);
+  assert.ok(bodyResponses.has(report.far.space.skyBody.file));
+  assert.ok(Math.abs(Math.hypot(...report.far.space.skyBody.at)-860)<.1);
   // Also check the actual mounted flight scene, not only the isolated QA builds.
   report.liveClouds = await page.evaluate(() => {
     const rows=[];

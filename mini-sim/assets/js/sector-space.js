@@ -199,6 +199,19 @@
   // T15: independent seed; never consume the rock/pirate RNG.
   var NAV_MODELS = ["warp_props/navigation_beacon_01.glb", "warp_props/navigation_beacon_02.glb", "warp_props/navigation_beacon_03.glb"];
   var WRECK_MODELS = ["warp_props/abandoned_satellite.glb", "warp_props/ship_debris_01.glb", "warp_props/ship_debris_02.glb"];
+  // T16: background only, not a second landable planet or a collision slot.
+  var SKY_BODY_MODELS = {
+    ice:"warp_bodies/icy_planetoid.glb",dust:"warp_bodies/moon_cratered_01.glb",
+    crystal:"warp_bodies/moon_cratered_02.glb",nebula:"warp_bodies/gas_giant_with_rings.glb",
+    graveyard:"warp_bodies/moon_cratered_01.glb",derelict:"warp_bodies/moon_cratered_02.glb"
+  };
+  function planSkyBody(info){
+    if(info.maze||!Object.prototype.hasOwnProperty.call(SKY_BODY_MODELS,info.kind))return null;
+    var rand=seeded((info.seed^0x5bcd8ee3)>>>0);
+    var a=(rand()-.5)*1.2,el=.14+rand()*.2;
+    return {model:SKY_BODY_MODELS[info.kind],size:120+rand()*60,
+      dir:[Math.sin(a)*Math.cos(el),Math.sin(el),-Math.cos(a)*Math.cos(el)]};
+  }
   function planNavigation(info, rocks, features, lurkers) {
     if (info.maze || info.kind === "void" || info.kind === "tufa") return null;
     var random = seeded((info.seed ^ 0x73a9f25d) >>> 0);
@@ -266,7 +279,7 @@
     });
     var navigation=planNavigation(info,rocks,features,lurkers);
     if(navigation) features.push(navigation);
-    return { rocks: rocks, features: features, pirates: pirates, lurkers: lurkers, clouds: clouds };
+    return { rocks: rocks, features: features, pirates: pirates, lurkers: lurkers, clouds: clouds, skyBody: planSkyBody(info) };
   }
 
   /** IDEA-040: pirates attack only an armed ship weaker than them (unarmed haulers and rescuers they leave). */
@@ -608,6 +621,29 @@
     });
     mine.group.add(sky);
     mine.sky = sky;
+    var body=mine.plan.skyBody;
+    if(body) loadGlb(THREE,body.model).then(function(src){
+      if(!src||live!==mine)return;
+      var obj=src.clone(true);
+      fit(THREE,obj,body.size);
+      var center=new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3());
+      obj.position.sub(center);
+      var pivot=new THREE.Group();
+      pivot.name="sector-distant-body";
+      pivot.position.set(body.dir[0]*860,body.dir[1]*860,body.dir[2]*860);
+      pivot.add(obj);
+      obj.traverse(function(n){
+        if(n.isLight){n.visible=false;return;}
+        if(!n.isMesh||!n.material)return;
+        n.material=n.material.clone();
+        n.material.fog=false;
+        n.userData.ownMaterial=true;
+        n.castShadow=n.receiveShadow=false;
+        n.renderOrder=-12;
+      });
+      sky.add(pivot);
+      mine.skyBody={file:body.model,obj:pivot};
+    });
   }
 
   function loadGlb(THREE, rel) {
@@ -1184,6 +1220,8 @@
         near: !!live.near, nearPlaced: !!live.nearPlaced, broken: live.broken || 0,
         oniPlanned: (live.near || []).map(function (b) { return b.libraryModel; }).filter(Boolean),
         oniModels: live.rocks.map(function (r) { return r.obj && r.obj.userData.oniLibraryModel; }).filter(Boolean),
+        skyBodyPlan: live.plan?.skyBody?.model || null,
+        skyBody: live.skyBody ? {file:live.skyBody.file,attached:live.skyBody.obj.parent===live.sky,at:live.skyBody.obj.position.toArray()} : null,
         warpPropPlan: live.plan ? live.plan.features.map(function(f){return f.libraryModel || (f.kind==="navigation"?f.model:null);}).filter(Boolean) : [],
         warpProps: live.group.children.filter(function(o){return o.userData.warpProp;}).map(function(o){return {file:o.userData.warpProp,visible:o.visible,at:o.position.toArray()};}),
         lurkers: live.lurkers.map(function (lk) { return { state: lk.state, hp: lk.hp, t: +lk.t.toFixed(2), ready: lk.ready, x: Math.round(lk.x), y: Math.round(lk.y), z: Math.round(lk.z), size: Math.round(lk.size) }; }) };

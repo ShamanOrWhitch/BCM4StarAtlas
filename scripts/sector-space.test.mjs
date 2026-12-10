@@ -90,3 +90,28 @@ test("T15: all six low-poly warp props are selected, near mazes and void remain 
     assert.ok(triangles<=800,f);
   }
 });
+
+test("T16: four bounded low-poly sky bodies are cosmetic only",()=>{
+  const w=page(),K=w.BCMSectorKinds,S=w.BCMSectorSpace,seen=new Set();
+  for(let x=-50;x<=50;x+=3)for(let y=-50;y<=50;y+=3){
+    const info=K.at(x,y),p=S.layout(info),b=p.skyBody;
+    if(info.maze||["void","tufa","asteroid-field"].includes(info.kind))assert.equal(b,null);
+    if(!b)continue;
+    assert.ok(b.size>=120&&b.size<=180);
+    assert.ok(Math.abs(Math.hypot(...b.dir)-1)<1e-8);
+    assert.ok(b.dir[2]<0);
+    assert.ok(!p.rocks.some(r=>r.model===b.model)&&!p.features.some(f=>f.model===b.model));
+    assert.equal(JSON.stringify(b),JSON.stringify(S.layout(info).skyBody));
+    seen.add(b.model);
+  }
+  assert.equal(seen.size,4);
+  for(const f of seen){
+    const glb=readFileSync(new URL("mini-sim/assets/mesh/"+f,ROOT));
+    assert.equal(glb.readUInt32LE(0),0x46546c67);assert.ok(glb.length<=100000);
+    const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+    assert.equal(d.images?.length??0,0);
+    const prim=d.meshes.flatMap(m=>m.primitives);
+    assert.ok(prim.length<=7);
+    assert.ok(prim.reduce((s,p)=>s+d.accessors[p.indices??p.attributes.POSITION].count/3,0)<=1500);
+  }
+});
