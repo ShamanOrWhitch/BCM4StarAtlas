@@ -58,7 +58,7 @@ try{
   assert.ok(report.dusk.dayOpacity>.4&&report.dusk.dayOpacity<.45);
   assert.ok(report.dusk.nightOpacity>.48&&report.dusk.nightOpacity<.52);
   const desertResponses=new Set();
-  page.on("response",r=>{const p=new URL(r.url()).pathname;const m=p.match(/\/(desert_(?:settle|details)\/[^/]+\.glb)$/);if(r.ok()&&m)desertResponses.add(m[1]);});
+  page.on("response",r=>{const p=new URL(r.url()).pathname;const m=p.match(/\/(desert_(?:settle|details)\/[^/]+\.glb|desert_oasis_pack\/desert_oasis_pack\/[^/]+\.glb)$/);if(r.ok()&&m)desertResponses.add(m[1]);});
   // A new page lifecycle exercises actual planet selection, not a mutated Fable.
   await page.goto(url,{waitUntil:"domcontentloaded",timeout:60000});
   await page.waitForFunction(()=>!!window.BCMFirstPlanetConfig);
@@ -70,7 +70,11 @@ try{
   });
   await page.locator("#fp-room-host button",{hasText:"Start"}).first().click({timeout:30000});
   await page.waitForFunction(()=>window.__BCM_ISLAND_QA__?.dayNightStats?.().planetProps.filter(p=>p.file.startsWith("desert_settle/")).length===5,null,{timeout:45000});
+  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__?.dayNightStats?.().planetProps.filter(p=>p.file.startsWith("desert_oasis_pack/")).length===4,null,{timeout:45000});
   report.twinsun=await page.evaluate(()=>window.__BCM_ISLAND_QA__.dayNightStats());
+  const oasis=report.twinsun.planetProps.filter(p=>p.file.startsWith("desert_oasis_pack/"));
+  assert.deepEqual(oasis.map(p=>p.file).sort(),["desert_oasis_pack/desert_oasis_pack/orchid_pink.glb","desert_oasis_pack/desert_oasis_pack/orchid_purple.glb","desert_oasis_pack/desert_oasis_pack/orchid_white.glb","desert_oasis_pack/desert_oasis_pack/rare_turquoise_bloom.glb"].sort());
+  for(const p of oasis){assert.ok(desertResponses.has(p.file));assert.equal(p.count,1);assert.ok(p.triangles<=500);}
   const settlement=report.twinsun.planetProps.filter(p=>p.file.startsWith("desert_settle/"));
   assert.equal(settlement.length,5);
   const roles=["tall","rock","small","shrub"];

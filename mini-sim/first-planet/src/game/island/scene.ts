@@ -15,7 +15,7 @@ import { createSim, type Sim } from "./sim";
 import { createCargoPresentation } from "./events";
 import { createOpusLook } from "./opus-look";
 import { applyLayout, currentLayout } from "./layout";
-import { planetPropPlan, desertSettlementPlan, desertScatterVariant, scatterVariantFits } from "./planet-props";
+import { planetPropPlan, desertSettlementPlan, desertScatterVariant, scatterVariantFits, oasisFlowerPlan } from "./planet-props";
 import { createFableLook } from "./fable-look";
 import {
   BIKE_PARK,
@@ -1423,6 +1423,13 @@ export function createIsland(
   }
 
   const props = (async () => {
+    const flowers=oasisFlowerPlan(planet.id);
+    const flowerModels=Promise.all(flowers.map(async spec=>{
+      try{
+        const model=await loadStockMesh(spec.file,spec.height);
+        return propTriangles(model)<=500?model:null;
+      }catch(error){if(alive)console.warn("BCM oasis flower fallback",spec.file,error);return null;}
+    }));
     const variants = Promise.all([
       loadTwinsunVariant("twinsun_pack02/mushrooms_violet.glb",1.25,1968),
       loadTwinsunVariant("twinsun_pack03/fan_shell.glb",1.15,560),
@@ -1460,6 +1467,7 @@ export function createIsland(
       loadMesh(meshUrl("float_isle.glb"), 13, "xz"),
     ]);
     const [violetShroom,fanShell,crystalPedestal]=await variants;
+    const flowersReady=await flowerModels;
     if (!alive) return;
     const [
       airOff,
@@ -1722,6 +1730,7 @@ export function createIsland(
     drop(rune, -8.2, -3.4, 0.5);
     drop(shroom, -22, -8, 0.4);
     drop(violetShroom ?? shroom, 16, -28, 1.1);
+    let flowerSlot=0;
     for (const [x, z, yaw] of [
       [-6.4, -20.6, 0.4],
       [7.4, -21.4, 1.1],
@@ -1736,7 +1745,13 @@ export function createIsland(
       [-8.4, -12.6, 1.6],
     ] as const) {
       if (!fits(x, z, 1.2)) continue;
-      drop(fern, x, z, yaw);
+      const index=flowerSlot++;
+      const flower=flowersReady[index], spec=flowers[index];
+      const pivot=drop(flower??fern, x, z, yaw);
+      if(flower&&spec){
+        pivot.name=spec.file;
+        planetProps.push({file:spec.file,kind:"scatter",count:1,triangles:propTriangles(flower)});
+      }
     }
     drop(coral, 6.2, -15.4, 0.5, -0.25);
     drop(fanShell ?? coral, -0.6, -19.2, 1.2, -0.35);

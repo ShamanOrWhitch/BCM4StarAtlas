@@ -98,3 +98,9 @@ export function scatterVariantFits(count:number,primaryTriangles:number,variantT
   return count>=2 && primaryTriangles>0 && variantTriangles>0 &&
     variantTriangles<=1500 && (count-1)*primaryTriangles+variantTriangles<=4500;
 }
+
+ // Four ornamental ground plants replace existing fern slots, never quest plants.
+const OASIS_FLOWERS = ["desert_oasis_pack/desert_oasis_pack/orchid_pink.glb","desert_oasis_pack/desert_oasis_pack/orchid_purple.glb","desert_oasis_pack/desert_oasis_pack/orchid_white.glb","desert_oasis_pack/desert_oasis_pack/rare_turquoise_bloom.glb"] as const;
+export function oasisFlowerPlan(id:string) {
+  return id==="first"?OASIS_FLOWERS.map((file,i)=>({file,height:i===3?.85:.7})): [];
+}

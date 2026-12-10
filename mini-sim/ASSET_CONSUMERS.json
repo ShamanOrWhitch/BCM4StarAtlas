@@ -1856,14 +1856,10 @@
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_orchid_palms_depth.png",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_rare_bloom.glb",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_rare_bloom_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_pink.glb",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_pink_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_purple.glb",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_purple_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_white.glb",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_white_depth.png",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/preview.jpg",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/rare_turquoise_bloom.glb",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/rare_turquoise_bloom_depth.png"
       ]
     },
@@ -2070,6 +2066,26 @@
           "loadStockMesh(variantFile,height)",
           "scatterVariantFits(placed.length,triangles,propTriangles(candidate))",
           "batchOf(variant,placed.slice(primaryCount),primaryCount,variantFile)"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-TWINSUN-OASIS-FLOWERS",
+      "status": "consumer",
+      "reason": "0.17.50: four small texture-free ornamental flowers replace existing fern spots on Twinsun. No quest plant or extra placement. Browser acceptance pending.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_pink.glb",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_purple.glb",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_white.glb",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/rare_turquoise_bloom.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "oasisFlowerPlan(planet.id)",
+          "loadStockMesh(spec.file,spec.height)",
+          "drop(flower??fern, x, z, yaw)",
+          "pivot.name=spec.file"
         ]
       }
     }

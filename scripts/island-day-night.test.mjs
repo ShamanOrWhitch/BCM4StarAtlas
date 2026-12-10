@@ -120,3 +120,20 @@ test("Twinsun stock scatter alternatives keep existing slots and the combined pe
   assert.equal(scatterVariantFits(2,100,1501),false);
   assert.equal(scatterVariantFits(5,800,1300),true);
 });
+
+const {oasisFlowerPlan}=await import("../mini-sim/first-planet/src/game/island/planet-props.ts");
+test("Twinsun oasis flowers replace four existing non-quest plants without texture cost",()=>{
+  const plan=oasisFlowerPlan("first");assert.equal(plan.length,4);
+  assert.equal(new Set(plan.map(p=>p.file)).size,4);
+  for(const id of ["akenat","fable","ioki","pearce","opus","orbis"])assert.deepEqual(oasisFlowerPlan(id),[]);
+  let total=0;
+  for(const spec of plan){
+    const glb=readFileSync(new URL("../mini-sim/first-planet/mesh/library/"+spec.file,import.meta.url));
+    assert.equal(glb.readUInt32LE(0),0x46546c67);assert.ok(glb.length<=40000);
+    const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+    assert.equal(d.images?.length??0,0);
+    const triangles=d.meshes.flatMap(m=>m.primitives).reduce((s,p)=>s+d.accessors[p.indices??p.attributes.POSITION].count/3,0);
+    assert.ok(triangles<=500);total+=triangles;assert.ok(spec.height<=.85);
+  }
+  assert.ok(total<=1050);
+});
