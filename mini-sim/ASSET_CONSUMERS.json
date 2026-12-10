@@ -1797,12 +1797,10 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
-        "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_round.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_round_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_tall_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_branching.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_branching_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cactus_cluster_spires.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_cluster_spires_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/cairn_low.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cairn_low_depth.png",
@@ -1813,13 +1811,11 @@
         "mini-sim/first-planet/mesh/library/desert_details/preview.jpg",
         "mini-sim/first-planet/mesh/library/desert_details/rocks_gray.glb",
         "mini-sim/first-planet/mesh/library/desert_details/rocks_gray_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/rocks_sandstone.glb",
         "mini-sim/first-planet/mesh/library/desert_details/rocks_sandstone_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/shrub_dry.glb",
         "mini-sim/first-planet/mesh/library/desert_details/shrub_dry_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/shrub_green.glb",
         "mini-sim/first-planet/mesh/library/desert_details/shrub_green_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/shrub_sage.glb",
         "mini-sim/first-planet/mesh/library/desert_details/shrub_sage_depth.png"
       ]
     },
@@ -2054,6 +2050,26 @@
           "variantPlanFiles=variants.map(p=>p.file)",
           "variants.includes(spec)",
           "retire(fallback)"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-TWINSUN-SCATTER-VARIANTS",
+      "status": "consumer",
+      "reason": "0.17.49: four authored models replace one existing scatter instance each on Twinsun, no new sites, <=4500 triangles combined per role, browser acceptance pending.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_details/cactus_cluster_spires.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/rocks_sandstone.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_round.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/shrub_sage.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "desertScatterVariant(planet.id,index)",
+          "loadStockMesh(variantFile,height)",
+          "scatterVariantFits(placed.length,triangles,propTriangles(candidate))",
+          "batchOf(variant,placed.slice(primaryCount),primaryCount,variantFile)"
         ]
       }
     }

@@ -58,7 +58,7 @@ try{
   assert.ok(report.dusk.dayOpacity>.4&&report.dusk.dayOpacity<.45);
   assert.ok(report.dusk.nightOpacity>.48&&report.dusk.nightOpacity<.52);
   const desertResponses=new Set();
-  page.on("response",r=>{const p=new URL(r.url()).pathname;const m=p.match(/\/(desert_settle\/[^/]+\.glb)$/);if(r.ok()&&m)desertResponses.add(m[1]);});
+  page.on("response",r=>{const p=new URL(r.url()).pathname;const m=p.match(/\/(desert_(?:settle|details)\/[^/]+\.glb)$/);if(r.ok()&&m)desertResponses.add(m[1]);});
   // A new page lifecycle exercises actual planet selection, not a mutated Fable.
   await page.goto(url,{waitUntil:"domcontentloaded",timeout:60000});
   await page.waitForFunction(()=>!!window.BCMFirstPlanetConfig);
@@ -73,6 +73,15 @@ try{
   report.twinsun=await page.evaluate(()=>window.__BCM_ISLAND_QA__.dayNightStats());
   const settlement=report.twinsun.planetProps.filter(p=>p.file.startsWith("desert_settle/"));
   assert.equal(settlement.length,5);
+  const roles=["tall","rock","small","shrub"];
+  const variants=["desert_details/cactus_cluster_spires.glb","desert_details/rocks_sandstone.glb","desert_details/cactus_barrel_round.glb","desert_details/shrub_sage.glb"];
+  for(const [i,file] of variants.entries()){
+    const v=report.twinsun.planetProps.find(p=>p.file===file);
+    const main=report.twinsun.planetProps.find(p=>p.file==="planet_first/"+roles[i]+".glb");
+    assert.ok(v&&main,"missing Twinsun variant "+file);
+    assert.ok(desertResponses.has(file));assert.equal(v.count,1);
+    assert.equal(v.kind,"scatter");assert.ok(v.triangles+main.triangles<=4500);
+  }
   for(const p of settlement){assert.ok(desertResponses.has(p.file));assert.equal(p.kind,"landmark");assert.ok(p.triangles<=1500);}
   assert.deepEqual(report.errors,[]);report.status="PASS";
 }catch(e){report.failure=String(e.stack||e);}

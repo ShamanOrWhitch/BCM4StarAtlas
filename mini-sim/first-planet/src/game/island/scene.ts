@@ -15,7 +15,7 @@ import { createSim, type Sim } from "./sim";
 import { createCargoPresentation } from "./events";
 import { createOpusLook } from "./opus-look";
 import { applyLayout, currentLayout } from "./layout";
-import { planetPropPlan, desertSettlementPlan } from "./planet-props";
+import { planetPropPlan, desertSettlementPlan, desertScatterVariant, scatterVariantFits } from "./planet-props";
 import { createFableLook } from "./fable-look";
 import {
   BIKE_PARK,
@@ -1308,20 +1308,36 @@ export function createIsland(
         const limit=usedStock?Math.max(1,Math.floor(4500/Math.max(1,triangles))):spots.length;
         const placed = spots.filter(([x, z]) => fits(x, z, height > 2 ? 2.8 : 1.6)).slice(0,limit);
         if (!placed.length) continue;
-        const batch = new THREE.InstancedMesh(mesh.geometry, mesh.material, placed.length);
-        batch.castShadow = false;
-        batch.receiveShadow = false;
-        placed.forEach(([x, z], i) => {
-          const reach = Math.max(0.3, height * 0.3);
-          dummy.position.set(x, Math.max(lowestGround(x - reach, x + reach, z - reach, z + reach), groundY(x, z) - height * 0.34), z);
-          dummy.rotation.set(0, i * 0.7, 0);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          batch.setMatrixAt(i, dummy.matrix);
-        });
-        batch.instanceMatrix.needsUpdate = true;
-        if(usedStock&&stockFile){batch.name=stockFile;planetProps.push({file:stockFile,kind:"scatter",count:placed.length,triangles:triangles*placed.length});}
-        scene.add(batch);
+        // Replace the last existing spot, only if the combined original
+        // role budget still fits. Keep the full primary batch on any failure.
+        const variantFile=usedStock?desertScatterVariant(planet.id,index):undefined;
+        let variant:THREE.Mesh|null=null;
+        if(variantFile&&scatterVariantFits(placed.length,triangles,1500)){
+          try{
+            const candidate=await loadStockMesh(variantFile,height);
+            if(scatterVariantFits(placed.length,triangles,propTriangles(candidate)))variant=candidate;
+          }catch(err){if(!alive)return;console.warn("BCM desert scatter variant fallback",variantFile,err);}
+        }
+        if(!alive)return;
+        const batchOf=(model:THREE.Mesh,points:Array<[number,number]>,offset:number,modelFile?:string)=>{
+          const batch=new THREE.InstancedMesh(model.geometry,model.material,points.length);
+          batch.castShadow=false;
+          batch.receiveShadow=false;
+          points.forEach(([x,z],i)=>{
+            const reach=Math.max(0.3,height*0.3);
+            dummy.position.set(x,Math.max(lowestGround(x-reach,x+reach,z-reach,z+reach),groundY(x,z)-height*0.34),z);
+            dummy.rotation.set(0,(i+offset)*0.7,0);
+            dummy.scale.set(1,1,1);
+            dummy.updateMatrix();
+            batch.setMatrixAt(i,dummy.matrix);
+          });
+          batch.instanceMatrix.needsUpdate=true;
+          if(modelFile){batch.name=modelFile;planetProps.push({file:modelFile,kind:"scatter",count:points.length,triangles:propTriangles(model)*points.length});}
+          scene.add(batch);
+        };
+        const primaryCount=placed.length-(variant?1:0);
+        batchOf(mesh,placed.slice(0,primaryCount),0,usedStock?stockFile:undefined);
+        if(variant&&variantFile)batchOf(variant,placed.slice(primaryCount),primaryCount,variantFile);
       } catch (err) {
         console.warn("BCM prop skipped", file, err);
       }

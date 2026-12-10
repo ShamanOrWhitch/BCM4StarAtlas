@@ -64,7 +64,7 @@ test("T08: all 24 maps are physically light and terrain blend weights sum to one
 });
 
 
-const {planetPropPlan,desertSettlementPlan}=await import("../mini-sim/first-planet/src/game/island/planet-props.ts");
+const {planetPropPlan,desertSettlementPlan,desertScatterVariant,scatterVariantFits}=await import("../mini-sim/first-planet/src/game/island/planet-props.ts");
 test("planet scenery: 37 real GLBs, distinct per-planet selection, low budget",()=>{
   let count=0;
   for(const id of ["first","akenat","ioki","pearce","fable","opus"]){
@@ -98,4 +98,25 @@ test("T20: five distinct Twinsun ruins are lightweight and do not occupy other p
     assert.ok(tris<=1500,x.file);
     if(x.file.endsWith("glow_obelisk.glb"))assert.ok(d.materials.some(m=>m.emissiveFactor?.some(c=>c>0)));
   }
+});
+
+test("Twinsun stock scatter alternatives keep existing slots and the combined per-role triangle budget",()=>{
+  const files=Array.from({length:4},(_,i)=>desertScatterVariant("first",i));
+  assert.equal(new Set(files).size,4);
+  for(const id of ["akenat","ioki","pearce","fable","opus","orbis"])for(let i=0;i<4;i++)assert.equal(desertScatterVariant(id,i),undefined);
+  assert.equal(desertScatterVariant("first",4),undefined);
+  const primary=[124,136,250,84],maxSpots=[8,6,12,8];
+  for(const [i,file] of files.entries()){
+    const glb=readFileSync(new URL("../mini-sim/first-planet/mesh/library/"+file,import.meta.url));
+    assert.equal(glb.readUInt32LE(0),0x46546c67);assert.ok(glb.length<=40000);
+    const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+    assert.equal(d.images?.length??0,0);
+    const tris=d.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+d.accessors[p.indices??p.attributes.POSITION].count/3,0);
+    assert.ok(scatterVariantFits(maxSpots[i],primary[i],tris));
+    assert.ok(scatterVariantFits(maxSpots[i],primary[i],1500));
+  }
+  assert.equal(scatterVariantFits(1,100,300),false);
+  assert.equal(scatterVariantFits(6,800,600),false);
+  assert.equal(scatterVariantFits(2,100,1501),false);
+  assert.equal(scatterVariantFits(5,800,1300),true);
 });

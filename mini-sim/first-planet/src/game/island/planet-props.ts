@@ -88,3 +88,13 @@ export function desertSettlementPlan(id:string) {
     {slot:7,file:"desert_settle/sand_beast_skeleton.glb",height:2.035},
   ];
 }
+
+ // Twinsun: one authored alternative per existing scatter role, no extra sites.
+const DESERT_SCATTER_VARIANTS = ["desert_details/cactus_cluster_spires.glb","desert_details/rocks_sandstone.glb","desert_details/cactus_barrel_round.glb","desert_details/shrub_sage.glb"] as const;
+export function desertScatterVariant(id:string,slot:number) {
+  return id==="first" ? DESERT_SCATTER_VARIANTS[slot] : undefined;
+}
+export function scatterVariantFits(count:number,primaryTriangles:number,variantTriangles:number) {
+  return count>=2 && primaryTriangles>0 && variantTriangles>0 &&
+    variantTriangles<=1500 && (count-1)*primaryTriangles+variantTriangles<=4500;
+}
