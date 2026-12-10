@@ -57,3 +57,5 @@
 - 2026-12-10 — Dr GPT — CI-BBOY/HULL #346 / 0.17.78, base 22c77284 — 48612018580 RED actual; repair frame clock test host, hidden-tab assertion, real bow resolver and restored runtime depleted-O2 warning. CI pending; далее проверка реального regression или independent stock.
 
 - 2026-12-10 — Dr GPT — BUG-065 step4 #347 / 0.17.79 (Tower 0.2.96), base d3781a3f — shared last-input hint selector, no new polling, preserve pad allocation, standalone dependency, behavior tests; CI pending. Далее шаг 5 Crew Core / оставшиеся stock consumers.
+
+- 2026-12-10 — Dr GPT — owner backlog #348 / IDEA-082 + BUG-083 + IDEA-083, base 395bc43c — записано указание владельца для этапа после склада 9 декабря; только журналы/HANDOFF/координация, runtime и 0.17.79 не менялись. Текущая очередь продолжается с BUG-065 Crew Core / складских потребителей, Orbis не трогать до новой фазы.
