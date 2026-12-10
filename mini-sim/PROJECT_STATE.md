@@ -1,3 +1,7 @@
+## Mini-Sim 0.17.40 — Twinsun pack02/03 (10.12.2026)
+
+- 19 byte-identical GLB aliases audited (no duplicate wiring); three unique scenery models replace old decorations on Twinsun, no extra draw calls. Parent 6fee696628089aee4c04097ef57d466da2152852. #314; CI/browser pending, сайт не обновлялся.
+
 ## Mini-Sim 0.17.39 — SupaFlex облегчённые поверхности (10.12.2026)
 
 - 6 PNG 512→128, 161096 → 113151 байт; шесть карт используются в текущих материалах, без новых draw calls. Parent 117532775ce07fb1fb079f85da431f1aca6d1ec9. #313; CI/browser pending, сайт не обновлялся.

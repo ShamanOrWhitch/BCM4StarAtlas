@@ -1385,7 +1385,33 @@ export function createIsland(
     }
   })();
 
+  // The original Twinsun packs contain 19 exact copies of the existing
+  // preview aliases. Only the three genuinely different decorative meshes
+  // are loaded here; the original quest objects and collision anchors stay.
+  async function loadTwinsunVariant(file:string,height:number,limit:number):Promise<THREE.Mesh|null> {
+    if (planet.id !== "first" || !alive) return null;
+    const url=propUrl(file);
+    if(!url)return null;
+    let source:THREE.Object3D|null=null;
+    try {
+      source=(await loader.loadAsync(url)).scene;
+      if(!alive||propTriangles(source)>limit)return null;
+      const mesh=bake(source,height,"y");
+      const triangles=mesh.geometry.getAttribute("position").count/3;
+      if(triangles<=0||triangles>limit){mesh.geometry.dispose();return null;}
+      mesh.name=file;
+      track(mesh);
+      return mesh;
+    } catch(error){console.warn("BCM Twinsun variant fallback",file,error);return null;}
+    finally {if(source)trackLibraryResources(source,true);}
+  }
+
   const props = (async () => {
+    const variants = Promise.all([
+      loadTwinsunVariant("twinsun_pack02/mushrooms_violet.glb",1.25,1968),
+      loadTwinsunVariant("twinsun_pack03/fan_shell.glb",1.15,560),
+      loadTwinsunVariant("twinsun_pack02/crystal_pedestal.glb",1.55,90),
+    ]);
     const entries = await Promise.all([
       loadMesh(meshUrl("airbike_off.glb"), 1.15, "y"),
       loadMesh(meshUrl("airbike_full.glb"), 1.15, "y"),
@@ -1417,6 +1443,7 @@ export function createIsland(
       loadMesh(meshUrl("bud.glb"), 1.15, "y"),
       loadMesh(meshUrl("float_isle.glb"), 13, "xz"),
     ]);
+    const [violetShroom,fanShell,crystalPedestal]=await variants;
     if (!alive) return;
     const [
       airOff,
@@ -1603,7 +1630,7 @@ export function createIsland(
       crystalMarkers.push(marker(spot.x, groundY(spot.x, spot.z) + 2.4, spot.z));
     });
     drop(amber, -20, 24, 0.4).scale.setScalar(0.55);
-    drop(violet, 27, 12, 1.2).scale.setScalar(0.5);
+    drop(crystalPedestal ?? violet, 27, 12, 1.2).scale.setScalar(0.5);
     drop(cyan, -18, -30, 0.8).scale.setScalar(0.62);
 
     keyPivot = drop(key, KEY_SPOT.x, KEY_SPOT.z, 0.6);
@@ -1678,7 +1705,7 @@ export function createIsland(
     drop(potion, -12.4, 16.6, 0.2);
     drop(rune, -8.2, -3.4, 0.5);
     drop(shroom, -22, -8, 0.4);
-    drop(shroom, 16, -28, 1.1);
+    drop(violetShroom ?? shroom, 16, -28, 1.1);
     for (const [x, z, yaw] of [
       [-6.4, -20.6, 0.4],
       [7.4, -21.4, 1.1],
@@ -1696,7 +1723,7 @@ export function createIsland(
       drop(fern, x, z, yaw);
     }
     drop(coral, 6.2, -15.4, 0.5, -0.25);
-    drop(coral, -0.6, -19.2, 1.2, -0.35);
+    drop(fanShell ?? coral, -0.6, -19.2, 1.2, -0.35);
     drop(lily, 3.6, -16.8, 0.4, -0.32);
     drop(lily, 1.1, -18.6, 1.5, -0.32);
 

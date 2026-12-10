@@ -756,17 +756,15 @@
     {
       "id": "TWINSUN-PACK02",
       "status": "stock",
-      "reason": "Twinsun pack02 scene wiring audit.",
+      "reason": "Reviewed #314: five GLBs equal existing coin/potion/rune/chest/mushrooms aliases byte-for-byte; floor_button needs interaction rules. PNG counterparts are not referenced by the vertex-color GLBs. No duplicate runtime load.",
       "files": [
         "mini-sim/assets/mesh/twinsun_pack02/coin_gold.glb",
         "mini-sim/assets/mesh/twinsun_pack02/coin_gold.png",
-        "mini-sim/assets/mesh/twinsun_pack02/crystal_pedestal.glb",
         "mini-sim/assets/mesh/twinsun_pack02/crystal_pedestal.png",
         "mini-sim/assets/mesh/twinsun_pack02/floor_button.glb",
         "mini-sim/assets/mesh/twinsun_pack02/floor_button.png",
         "mini-sim/assets/mesh/twinsun_pack02/mushrooms_teal.glb",
         "mini-sim/assets/mesh/twinsun_pack02/mushrooms_teal.png",
-        "mini-sim/assets/mesh/twinsun_pack02/mushrooms_violet.glb",
         "mini-sim/assets/mesh/twinsun_pack02/mushrooms_violet.png",
         "mini-sim/assets/mesh/twinsun_pack02/potion_blue.glb",
         "mini-sim/assets/mesh/twinsun_pack02/potion_blue.png",
@@ -779,7 +777,7 @@
     {
       "id": "TWINSUN-PACK03",
       "status": "stock",
-      "reason": "Twinsun pack03 scene wiring audit.",
+      "reason": "Reviewed #314: 14 GLBs equal existing preview aliases byte-for-byte; lever_stone and pressure_plate need interaction rules. PNG counterparts are not referenced by the vertex-color GLBs. No duplicate runtime load.",
       "files": [
         "mini-sim/assets/mesh/twinsun_pack03/bench_teal.glb",
         "mini-sim/assets/mesh/twinsun_pack03/bench_teal.png",
@@ -787,7 +785,6 @@
         "mini-sim/assets/mesh/twinsun_pack03/brazier_fire.png",
         "mini-sim/assets/mesh/twinsun_pack03/coral_blue.glb",
         "mini-sim/assets/mesh/twinsun_pack03/coral_blue.png",
-        "mini-sim/assets/mesh/twinsun_pack03/fan_shell.glb",
         "mini-sim/assets/mesh/twinsun_pack03/fan_shell.png",
         "mini-sim/assets/mesh/twinsun_pack03/floating_grass_island.glb",
         "mini-sim/assets/mesh/twinsun_pack03/floating_grass_island.png",
@@ -1947,6 +1944,27 @@
       "files": [
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_g.glb",
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_t.glb"
+      ]
+    },
+    {
+      "id": "TWINSUN-SCENERY-VARIANTS",
+      "status": "consumer",
+      "reason": "0.17.40 #314: three genuinely different vertex-color GLBs replace three decorative Twinsun placements; original aliases and quest items retained; browser pending.",
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "loadTwinsunVariant(\"twinsun_pack02/mushrooms_violet.glb\"",
+          "loadTwinsunVariant(\"twinsun_pack03/fan_shell.glb\"",
+          "loadTwinsunVariant(\"twinsun_pack02/crystal_pedestal.glb\"",
+          "drop(violetShroom ?? shroom",
+          "drop(fanShell ?? coral",
+          "drop(crystalPedestal ?? violet"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/twinsun_pack02/mushrooms_violet.glb",
+        "mini-sim/assets/mesh/twinsun_pack03/fan_shell.glb",
+        "mini-sim/assets/mesh/twinsun_pack02/crystal_pedestal.glb"
       ]
     }
   ]

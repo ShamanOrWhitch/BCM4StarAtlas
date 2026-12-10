@@ -81,3 +81,25 @@ test("the castle on the Opus base grows with each upgrade", () => {
   assert.match(src, /castle/i, "the Opus base has no castle");
   assert.match(src, /carpet\.owned\.length/, "the castle does not follow the bought upgrades");
 });
+
+// The stock audit distinguishes actual new models from copies under preview aliases.
+test("Twinsun pack02/03: 19 exact GLB aliases and three genuinely new scenery variants",()=>{
+  const read=path=>readFileSync(new URL("../mini-sim/"+path,import.meta.url));
+  const pairs=[["twinsun_pack02",[["coin_gold","coin"],["potion_blue","potion"],["rune_stone","rune"],["treasure_chest","chest"],["mushrooms_teal","mushrooms"]]],["twinsun_pack03",[["bench_teal","bench"],["tree_teal","tree"],["coral_blue","coral"],["brazier_fire","brazier"],["floating_grass_island","float_isle"],["glowing_bud_plant","bud"],["key_gold_blue","key"],["lamp_post","lamp"],["lily_pads","lily"],["orb_blue","orb"],["potted_plant","pot"],["spiral_fern","fern"],["wood_bridge","bridge"],["wood_fence","fence"]]]];
+  for(const [pack,entries] of pairs)for(const [stock,alias] of entries)assert.deepEqual(read("assets/mesh/"+pack+"/"+stock+".glb"),read("first-planet/mesh/"+alias+".glb"),stock);
+  const src=read("first-planet/src/game/island/scene.ts").toString();
+  const variants=[["twinsun_pack02/mushrooms_violet.glb","mushrooms",1968],["twinsun_pack03/fan_shell.glb","coral",560],["twinsun_pack02/crystal_pedestal.glb","crystal_violet",90]];
+  for(const [file,alias,budget] of variants){
+    const buf=read("assets/mesh/"+file);
+    assert.notDeepEqual(buf,read("first-planet/mesh/"+alias+".glb"));
+    const json=JSON.parse(buf.toString("utf8",20,20+buf.readUInt32LE(12)));
+    assert.equal(json.images?.length||0,0);
+    assert.equal(json.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+json.accessors[p.indices??p.attributes.POSITION].count/3,0),budget);
+    assert.ok(src.includes('loadTwinsunVariant("'+file+'"'));
+  }
+  assert.match(src,/planet\.id !== "first" \|\| !alive/);
+  assert.match(src,/drop\(violetShroom \?\? shroom, 16, -28, 1\.1\)/);
+  assert.match(src,/drop\(fanShell \?\? coral, -0\.6, -19\.2, 1\.2, -0\.35\)/);
+  assert.match(src,/drop\(crystalPedestal \?\? violet, 27, 12, 1\.2\)/);
+  assert.match(src,/const crystals = \[amber, cyan, violet\]/);
+});
