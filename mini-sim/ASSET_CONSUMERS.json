@@ -1540,7 +1540,7 @@
     {
       "id": "AUDIT-LOSS#287:assets/mesh/twinsun_characters_test",
       "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "reason": "Reviewed #352: three blockout GLBs are byte-identical to the loaded first-planet/mesh/{hooded,one_eye,sphere_bot}.glb. The PNGs are authoring references, GLBs have no embedded images; retain sources without a second runtime load.",
       "files": [
         "mini-sim/assets/mesh/twinsun_characters_test/hooded_traveller_blockout.glb",
         "mini-sim/assets/mesh/twinsun_characters_test/hooded_traveller_blockout.png",

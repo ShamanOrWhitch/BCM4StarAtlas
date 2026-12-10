@@ -65,3 +65,5 @@
 - 2026-12-10 — Dr GPT — Ring tiles #350 / 0.17.81, base 1cf7ad41 — existing stock consumer audited, 64px cutouts, −75% pixels, disposed guard and malformed fallback, test; CI pending. Далее независимый stock group.
 
 - 2026-12-10 — Dr GPT — owner backlog #351 / IDEA-084–087, base a7f455b6 — Tower gamepad bot + геометрия, Warp monitors, dev travel, стабильная карта и SAGE mapping; только журналы/HANDOFF/координация, runtime/0.17.81 не менялись. Склад 9 декабря сохраняет приоритет.
+
+- 2026-12-10 — Dr GPT — stock NPC aliases / baked lifecycle #352 / 0.17.82, base 75aed50e — exact three GLB aliases, remove 4 unused requests, raw baked source disposal, guard closed scene. CI pending. Далее независимая защита пропсов при 404.

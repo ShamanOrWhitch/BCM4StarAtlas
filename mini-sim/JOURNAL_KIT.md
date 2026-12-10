@@ -518,3 +518,6 @@ CI RED 0.17.44/45: consumer evidence missing T15 (две устаревшие п
 
 ### 0.17.81 — Ring, облегчение плиток комнат (#350)
 Складской ring-tiles.webp уже имел фактический consumer, не дублируем. 16 вырезок 128² → 64², −75% base pixels (262144 → 65536), role repeat/темы/исходный атлас и mipmaps сохранены. Поздний callback не создаёт ресурсы после выхода; неверный размер/ошибка canvas оставляют старый rock fallback. Реестр переведён в consumer на точные anchors. Behavioral test, browser parity pending.
+
+### 0.17.82 — NPC Twinsun и освобождение сырой геометрии острова (#352)
+Проверены фактические GLB и SHA: hooded/one_eye/sphere_bot — те же 1036/512/1360 tris, 65376/36604/83028 байт, без embedded images; исходные три blockout GLB равны действующим копиям. Не повторяем загрузку. Удалены 4 неиспользовавшихся baked-загрузки airbike_off/full, hovercar, spacebike; 29→25 запросов в пакете, действующие пилот/стоянка сохранены. После bake исходные geometry/material/texture освобождаются один раз, включая late load; baked shared material сохранён. Focused tests, CI pending.

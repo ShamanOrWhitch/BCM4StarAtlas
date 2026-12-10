@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { bake, settleNose, fitHeight, fitLength } from "./bake";
+import { bake, releaseBakedSource, settleNose, fitHeight, fitLength } from "./bake";
 import { bindCrewRig, type CrewRig } from "./rig";
 import { attachCrewPortrait, type CrewPerson } from "./crew-portrait";
 import { bowFlex } from "../bboy/battle";
@@ -1240,10 +1240,13 @@ export function createIsland(
     });
   }
   const loadMesh = async (url: string, target: number, axis: "y" | "xz") => {
-    const gltf = await loader.loadAsync(url);
-    const mesh = bake(gltf.scene, target, axis);
-    track(mesh);
-    return mesh;
+    const source=(await loader.loadAsync(url)).scene;
+    try {
+      if(!alive)throw Error("island closed");
+      const mesh=bake(source,target,axis);
+      track(mesh);
+      return mesh;
+    }finally{releaseBakedSource(source);}
   };
 
   // These GLBs have vertex colours, not embedded textures. Keep only the
@@ -1257,7 +1260,7 @@ export function createIsland(
       if(triangles>1500){mesh.geometry.dispose();throw Error("stock triangle budget "+file);}
       track(mesh);
       return mesh;
-    } finally {trackLibraryResources(source,true);}
+    } finally {releaseBakedSource(source);}
   }
   function propTriangles(root: THREE.Object3D) {
     let triangles=0;
@@ -1447,7 +1450,7 @@ export function createIsland(
       track(mesh);
       return mesh;
     } catch(error){console.warn("BCM Twinsun variant fallback",file,error);return null;}
-    finally {if(source)trackLibraryResources(source,true);}
+    finally {if(source)releaseBakedSource(source);}
   }
 
   const props = (async () => {
@@ -1471,10 +1474,6 @@ export function createIsland(
       loadTwinsunVariant("twinsun_pack02/crystal_pedestal.glb",1.55,90),
     ]);
     const entries = await Promise.all([
-      loadMesh(meshUrl("airbike_off.glb"), 1.15, "y"),
-      loadMesh(meshUrl("airbike_full.glb"), 1.15, "y"),
-      loadMesh(meshUrl("hovercar.glb"), 4.3, "xz"),
-      loadMesh(meshUrl("spacebike.glb"), 3.5, "xz"),
       loadMesh(meshUrl("hooded.glb"), 1.74, "y"),
       loadMesh(meshUrl("one_eye.glb"), 1.7, "y"),
       loadMesh(meshUrl("sphere_bot.glb"), 1.55, "y"),
@@ -1506,10 +1505,6 @@ export function createIsland(
     const deadTree=await deadTreeModel;
     if (!alive) return;
     const [
-      airOff,
-      airFull,
-      hover,
-      space,
       hooded,
       eye,
       bulb,
@@ -1536,10 +1531,6 @@ export function createIsland(
       bud,
       isle,
     ] = entries;
-    void hover;
-    void space;
-    void airOff;
-    void airFull;
 
     const drop = (mesh: THREE.Object3D, x: number, z: number, yaw = 0, y?: number) => {
       const pivot = new THREE.Group();
@@ -1831,6 +1822,7 @@ export function createIsland(
     scene.add(skyLight);
     onProps?.();
   })().catch((err) => {
+    if(!alive)return;
     console.error(err);
     onLoadError?.(err);
   });

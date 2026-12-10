@@ -73,6 +73,29 @@ export function bake(root: THREE.Object3D, target: number, axis: "y" | "xz") {
   return mesh;
 }
 
+/** Only for raw, exclusively owned GLTF scenes after vertex-colour baking.
+ * The baked mesh has independent attributes and uses the shared bake material.
+ * Deduplicate raw geometries, materials and textures within the source scene.
+ */
+export function releaseBakedSource(root: THREE.Object3D) {
+  const geos=new Set<THREE.BufferGeometry>(),mats=new Set<THREE.Material>(),textures=new Set<THREE.Texture>();
+  root.traverse(obj=>{
+    const mesh=obj as THREE.Mesh;
+    if(!mesh.isMesh)return;
+    if(mesh.geometry)geos.add(mesh.geometry);
+    for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material]){
+      if(!mat||mat===shared||mats.has(mat))continue;
+      mats.add(mat);
+      for(const value of Object.values(mat)){
+        if(value?.isTexture)textures.add(value as THREE.Texture);
+      }
+    }
+  });
+  for(const texture of textures)texture.dispose();
+  for(const mat of mats)mat.dispose();
+  for(const geo of geos)geo.dispose();
+}
+
 /** Keep a GLB's own materials. Used for textured characters, not vertex-color props. */
 export function fitHeight(root: THREE.Object3D, target: number) {
   root.updateMatrixWorld(true);
