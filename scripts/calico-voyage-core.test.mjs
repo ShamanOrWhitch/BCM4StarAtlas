@@ -148,3 +148,29 @@ test("saved crew positions, active battle and resources normalize without replay
   assert.equal(corrupted.sector, null);
   assert.equal(corrupted.pirate, null);
 });
+
+
+test("Calico projects live compartment air and stops unsafe staffed posts without a separate air store", () => {
+  const rooms=[{id:"nose",air:1},{id:"hold",air:1},{id:"stern",air:1}];
+  const damage={ship:()=>({rooms}),effects:()=>({hull:100}),hp:()=>100,maxHp:()=>100};
+  const options={powered:true,damage};
+  let state=voyage.locate(voyage.createState(),voyage.PORTS.oni);
+  assert.equal(voyage.status(state,options).canBuy,true);
+  rooms[1].air=.29;
+  assert.equal(voyage.compartmentAir("cargo",damage),.29);
+  assert.equal(voyage.status(state,options).canBuy,false);
+  assert.equal(voyage.status(state,options).cargoStaffed,false);
+  assert.equal(voyage.compartmentAir("bridge",damage),1);
+  assert.equal(voyage.compartmentAir("unknown",damage),null);
+  assert.equal(voyage.compartmentAir("cargo",null),null);
+  state=steps(voyage.order(state,"gunner","turret"),4,options);
+  assert.equal(state.crew.gunner.at,"turret");
+  assert.equal(state.charge,0);
+  rooms[1].air=.3;
+  state=steps(state,1,options);
+  assert.equal(state.charge,1);
+  rooms[2].air=0;
+  assert.equal(voyage.status(state,options).online,false);
+  assert.equal(rooms[1].air,.3,"the physical source must not be mutated");
+  assert.equal(voyage.status(state,powered).online,true,"legacy no-damage fallback");
+});

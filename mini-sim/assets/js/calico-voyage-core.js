@@ -151,8 +151,22 @@
     return start;
   }
 
-  function staffed(crew, room) {
-    return Object.values(crew).some(({ at, target }) => at === room && target === room);
+  // Project the schematic onto the existing three physical Hull Dive compartments.
+  // Turret follows the physical gun in hold, power follows engine in stern.
+  const DECK_COMPARTMENTS = Object.freeze({
+    bridge:"nose", spine:"nose", medbay:"nose", port:"hold", starboard:"hold",
+    turret:"hold", central:"hold", workshop:"hold", power:"stern", aft:"stern", cargo:"hold"
+  });
+  const MIN_BREATHABLE_AIR = 0.3; // same threshold as BCMShipDamage.postPower
+  function compartmentAir(node, damage) {
+    if (!Object.hasOwn(DECK_COMPARTMENTS,node)) return null;
+    const air = damage?.ship?.()?.rooms?.find(r => r.id === DECK_COMPARTMENTS[node])?.air;
+    return Number.isFinite(air) ? Math.min(1,Math.max(0,air)) : null;
+  }
+  function staffed(crew, room, damage = null) {
+    const air = compartmentAir(room, damage);
+    return (air === null || air >= MIN_BREATHABLE_AIR) &&
+      Object.values(crew).some(({ at, target }) => at === room && target === room);
   }
 
   // The eight-unit hull is a compatibility projection; actual HP is owned by BCMShipDamage.
@@ -165,11 +179,11 @@
     state = projectDamage(state, damage);
     const port = portOf(state.sector);
     const combat = port === "opus" ? state.pirate : null;
-    const powerStaffed = staffed(state.crew, "power");
+    const powerStaffed = staffed(state.crew, "power", damage);
     const online = powered && powerStaffed;
-    const cargoStaffed = staffed(state.crew, "cargo");
-    const turretStaffed = staffed(state.crew, "turret");
-    const workshopStaffed = staffed(state.crew, "workshop");
+    const cargoStaffed = staffed(state.crew, "cargo", damage);
+    const turretStaffed = staffed(state.crew, "turret", damage);
+    const workshopStaffed = staffed(state.crew, "workshop", damage);
     const readyToTrade = online && cargoStaffed && !combat && state.hull > 0;
     return {
       port, combat, online, powerStaffed, cargoStaffed, turretStaffed, workshopStaffed,
@@ -192,7 +206,7 @@
       crew[id] = { ...crew[id], at: nextNode(at, target), target };
     }
 
-    const charge = powered && state.hull > 0 && staffed(crew, "power") && staffed(crew, "turret")
+    const charge = powered && state.hull > 0 && staffed(crew, "power", damage) && staffed(crew, "turret", damage)
       ? Math.min(RULES.maxCharge, state.charge + 1) : state.charge;
     let { hull, ore, pirate, convoy } = state;
     if (pirate && encounterActive && portOf(state.sector) === "opus") {
@@ -321,7 +335,7 @@
       needs(id)[kind==="food"?"satiety":"water"]<100;
     const canBuySupply=(kind,options)=>started&&validSupply(kind)&&supplies[kind]<supplyCapacity&&
       voyage.credits>=SUPPLY_RULES.price&&voyage.hull>0&&portOf(voyage.sector)==="oni"&&
-      status(voyage,options).online&&staffed(voyage.crew,"cargo")&&!voyage.pirate;
+      status(voyage,options).online&&staffed(voyage.crew,"cargo",options?.damage)&&!voyage.pirate;
     function advanceTick(options){
       if(options?.crewActive===true&&voyage.hull>0){
         needsTicks++;
@@ -407,6 +421,6 @@
 
   root.BCMCalicoVoyageCore = Object.freeze({
     NODES, LINKS, CREW, PORTS, RULES, PHASES, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, SUPPLY_RULES, EXHAUSTION, crewNeeds,
-    createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, emergencyRepair
+    DECK_COMPARTMENTS, MIN_BREATHABLE_AIR, compartmentAir, staffed, createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, emergencyRepair
   });
 })(typeof window !== "undefined" ? window : globalThis);
