@@ -165,3 +165,7 @@ AUTOPILOT_REPORT_2026-12-09 §4 planet props / AUDIT-LOSS: original cactus_branc
 
 ### 0.17.122 — Dec09 IDEA-079 cargo pickup spring (#388)
 Original `3f3f45d0` 09.12 explicitly lists pickup cargo. Previous #324 only animated landing; T24 had static opened GLB, no collection feedback if open GLB failed. Existing anchor now gives a bounded spring on collection; normal open model remains for the original 2 active seconds, fallback reuses the existing crate and shrinks/lifts over .55 s. Freeze open model choice for this event so late loads do not replay pickup; reset scale on next event. No new meshes, rewards, gameplay timers, collision or audio. Existing actual event reward test extended; extracted math checks passed; CI/browser pending. Stock count unchanged (499).
+
+
+### 0.17.123 — Dec09 coastal dock stock (#389)
+HANDOFF §2 / T18 original coastal pack: 3 authored models connected to existing flat coast shore generation with lighthouse preserved. Dock, platform and boat 492 triangles / 48344 bytes combined, zero embedded images; node matrices already convert Z-up to Y-up. Four shore meshes total, existing loader, deterministic shore/road clearance; no map, collision, physics or audio changes. New tests and extracted plan checks; browser/CI pending. 496 stock / 589 consumer.

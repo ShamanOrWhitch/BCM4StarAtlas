@@ -583,3 +583,7 @@ Green (50140 bytes, 786 triangles, nine raw primitives, no images) replaces one 
 
 ### 0.17.121 — Dec09 Twinsun original desert details (#387)
 AUTOPILOT_REPORT_2026-12-09 §4 planet props / AUDIT-LOSS: original cactus_branching (412 triangles / 27888 B), rocks_gray (400 / 25888 B), shrub_dry (360 / 37236 B), zero embedded images. Now selected by actual seed-driven existing scatter loader on alternating 32-seed blocks (seeds 0–31 unchanged); no new sites. If alternate placement rejected, attempt original at same slot. Existing ≤4500 triangles/role, ≤1500/variant, original collision/quest anchors retained. Three new normal consumers, not mere fallback registration. 499 stock / 586 consumer. Extracted selector and raw GLB metadata verified; CI/build/browser pending.
+
+
+### 0.17.123 — Dec09 coastal dock stock (#389)
+HANDOFF §2 / T18 original coastal pack: 3 authored models connected to existing flat coast shore generation with lighthouse preserved. Dock, platform and boat 492 triangles / 48344 bytes combined, zero embedded images; node matrices already convert Z-up to Y-up. Four shore meshes total, existing loader, deterministic shore/road clearance; no map, collision, physics or audio changes. New tests and extracted plan checks; browser/CI pending. 496 stock / 589 consumer.

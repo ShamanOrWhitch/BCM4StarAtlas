@@ -202,15 +202,23 @@ export const LAP_SHORE = { radius:136, ground:1.05, water:.2 };
 export function raceShorePlan(planet: string | undefined, track: Track) {
   if (track.heightAt || !track.samples.length) return [];
   const start=track.samples[0],heading=Math.atan2(start.x,start.z);
-  // The unassigned coast has no planet-specific service outpost. Use one
-  // existing lighthouse on the dry shoal, clear of the actual lane and edge.
+  // Original coastal pack: lighthouse on dry land and a small connected
+  // dock on the existing shoal edge, with the boat beside it in the water.
+  // The GLBs already contain the authored Z-to-Y up-axis conversion.
   if (!planet) {
-    const r=128, clearance=3, size=12;
+    const prefix="coastal_pack02/coastal_pack02/";
+    const point=(file:string,r:number,a:number,y:number,yaw:number,size:number,axis:"y"|"xz",clearance:number)=>({
+      file,x:Math.sin(a)*r,z:Math.cos(a)*r,y,yaw,size,axis,clearance
+    });
     for(let i=0;i<24;i++){
       const a=heading+(i===0?0:Math.ceil(i/2)*(i%2?1:-1)*Math.PI/12);
-      const x=Math.sin(a)*r,z=Math.cos(a)*r;
-      if(track.samples.every(s=>Math.hypot(s.x-x,s.z-z)>track.halfWidth+4+clearance))
-        return [{file:"coastal_environment/coastal_environment/lighthouse.glb",x,z,y:LAP_SHORE.ground,yaw:a,size,axis:"y" as const,clearance}];
+      const items=[
+        point("coastal_environment/coastal_environment/lighthouse.glb",128,a,LAP_SHORE.ground,a,12,"y",3),
+        point(prefix+"dock_straight.glb",LAP_SHORE.radius,a,LAP_SHORE.water,a-Math.PI/2,2.2,"xz",1.4),
+        point(prefix+"dock_platform.glb",LAP_SHORE.radius+2.1,a,LAP_SHORE.water,a-Math.PI/2,2,"xz",1.5),
+        point(prefix+"wooden_boat.glb",LAP_SHORE.radius+3.7,a+.025,LAP_SHORE.water,a,2.8,"xz",1.5),
+      ];
+      if(items.every(p=>track.samples.every(s=>Math.hypot(s.x-p.x,s.z-p.z)>track.halfWidth+4+p.clearance)))return items;
     }
     return [];
   }

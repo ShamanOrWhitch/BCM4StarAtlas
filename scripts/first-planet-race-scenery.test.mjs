@@ -150,12 +150,18 @@ test("stock coast finish gate has its own checker, clears the lane and never rep
 });
 
 
-test("stock coast lighthouse is a single dry shore landmark, with the authored budget",()=>{
+test("stock coast lighthouse and dock stay on safe land/water, with the authored budgets",()=>{
   let count=0;
   for(let seed=1;seed<=12;seed++){
     const track=buildTrack(seed,undefined,1), plan=scenery.raceShorePlan(undefined,track);
-    assert.equal(plan.length,1);
-    const p=plan[0];count++;
+    assert.equal(plan.length,4);
+    const [p,dock,platform,boat]=plan;count++;
+    assert.deepEqual(plan.slice(1).map(x=>x.file.split('/').pop()),['dock_straight.glb','dock_platform.glb','wooden_boat.glb']);
+    assert.ok(Math.abs(Math.hypot(dock.x,dock.z)-scenery.LAP_SHORE.radius)<1e-6);
+    assert.ok(Math.hypot(platform.x,platform.z)-platform.clearance>scenery.LAP_SHORE.radius);
+    assert.ok(Math.hypot(boat.x,boat.z)-boat.clearance>scenery.LAP_SHORE.radius);
+    assert.ok(plan.slice(1).every(v=>v.y===scenery.LAP_SHORE.water));
+    assert.ok(plan.every(v=>track.samples.every(s=>Math.hypot(s.x-v.x,s.z-v.z)>track.halfWidth+4+v.clearance)));
     assert.equal(p.file,"coastal_environment/coastal_environment/lighthouse.glb");
     assert.equal(p.y,scenery.LAP_SHORE.ground);
     assert.ok(Math.hypot(p.x,p.z)+p.clearance<scenery.LAP_SHORE.radius);
@@ -186,4 +192,17 @@ test("track skin changes select an authored tile before the road-only refresh",(
  assert.ok(body.indexOf("requestTrackSkin(file)")<body.indexOf("if (roadOnly && !trackSkinDirty) return"));
  assert.match(world,/if \(trackSkinRequests.has\(file\) \|\| disposed\) return/);
  assert.match(world,/if \(activeTrackSkinFile === file\) trackSkinDirty = true/);
+});
+
+
+test("Dec09 coastal dock assets: correct authored up axis, low geometry and no images",()=>{
+ const specs=[["dock_straight",29532,320],["dock_platform",14524,132],["wooden_boat",4288,40]];
+ for(const [name,bytes,triangles] of specs){
+  const b=readFileSync(new URL("mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/"+name+".glb",ROOT));
+  assert.equal(b.readUInt32LE(0),0x46546c67);assert.equal(b.length,bytes);
+  const d=JSON.parse(b.subarray(20,20+b.readUInt32LE(12)).toString());
+  assert.equal(d.images?.length??0,0);
+  assert.ok(d.nodes.filter(n=>n.mesh!==undefined).every(n=>n.matrix?.[9]===1&&n.matrix?.[6]===-1));
+  assert.equal(d.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+d.accessors[p.indices??p.attributes.POSITION].count/3,0),triangles);
+ }
 });
