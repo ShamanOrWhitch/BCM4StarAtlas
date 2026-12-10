@@ -215,8 +215,8 @@
     },
     {
       "id": "T05",
-      "status": "stock",
-      "reason": "New Oni asteroids await sector loader.",
+      "status": "consumer",
+      "reason": "T05 #297: near-zone GLB alternatives on existing rock slots; atlas retained for majority and fallback. Browser acceptance pending.",
       "files": [
         "mini-sim/assets/mesh/oni_asteroids/boulder_bear.glb",
         "mini-sim/assets/mesh/oni_asteroids/boulder_bear2.glb",
@@ -227,7 +227,16 @@
         "mini-sim/assets/mesh/oni_asteroids/crystal_violet.glb",
         "mini-sim/assets/mesh/oni_asteroids/glowing_mushroom_a.glb",
         "mini-sim/assets/mesh/oni_asteroids/glowing_mushroom_b.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/sector-space.js",
+        "anchors": [
+          "var ONI_MODELS =",
+          "b.libraryModel = models[b.boulder.seed % models.length]",
+          "loadGlb(THREE, r.libraryModel)",
+          "mine.group.add(o)"
+        ]
+      }
     },
     {
       "id": "T06",

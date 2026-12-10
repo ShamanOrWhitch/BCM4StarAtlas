@@ -24,6 +24,11 @@ const cloudSource = section("  function seeded(", "  /** Where everything") + se
 const oldCloudSource = await readFile(resolve(root,"scripts/fixtures/cloud-texture-pre-072.js"),"utf8");
 const linearCloudSource = await readFile(resolve(root,"scripts/fixtures/cloud-texture-072-linear.js"),"utf8");
 page.on("pageerror", (e) => report.errors.push(e.message));
+const oniResponses=new Set();
+page.on("response",r=>{
+  const p=new URL(r.url()).pathname;
+  if(r.ok()&&p.includes("/oni_asteroids/"))oniResponses.add("oni_asteroids/"+p.split("/oni_asteroids/")[1]);
+});
 const state = () => page.evaluate(() => ({
   space: window.BCMSectorSpace.current(),
   station: (() => { let v = false; window.BCMiniSimAPI.getRuntime().scene.traverse((n) => { if (n.name === "space-satellite" && n.visible) v = true; }); return v; })(),
@@ -250,7 +255,14 @@ try {
   for(const c of report.liveClouds){assert.equal(c.edge,0,c.name+' live perimeter');assert.ok(c.inside>0,c.name+' live interior');assert.equal(c.depthWrite,false,c.name+' live depthWrite');assert.equal(c.premultiplyAlpha,false,c.name+' live premultiplyAlpha');}
   await page.screenshot({ path: resolve(out, "01-far-" + picks.calm.kind + ".png") });
   await arrive(-38, 28);
+  await page.waitForFunction(()=>{
+    const s=window.BCMSectorSpace.current();
+    return s?.nearPlaced && s.oniPlanned.length===3 && s.oniModels.length===3;
+  },null,{timeout:60000});
   report.near = await state();
+  assert.deepEqual([...report.near.space.oniModels].sort(),[...report.near.space.oniPlanned].sort());
+  assert.ok(report.near.space.oniModels.every(m=>oniResponses.has(m)),"near rock assets must really load");
+  assert.equal(report.far.space.oniModels.length,0,"no T05 graffiti in far sectors");
   // Pirates: a weak armed ship so they attack.
   await page.evaluate(() => window.BCMShipDamage.setShip({ id: "probe", size: "small", category: "Fighter" }));
   await arrive(picks.pirates.x, picks.pirates.y);

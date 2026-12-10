@@ -96,6 +96,14 @@
     return { ix: ix, iy: iy, z: pz, u: 0.5 + ix * 0.48, v: 0.5 + iy * 0.48 };
   }
   var BOULDER_GROWTH_KINDS = { crystal: 0.16, nebula: 0.12, tufa: 0.1 };
+  // T05: retain the owner's painted atlas in most slots.
+  var ONI_MODELS = {
+    graffiti: ["oni_asteroids/boulder_bear.glb", "oni_asteroids/boulder_bear2.glb",
+      "oni_asteroids/boulder_star.glb", "oni_asteroids/boulder_stripes.glb"],
+    growth: ["oni_asteroids/crystal_blue.glb", "oni_asteroids/crystal_teal.glb",
+      "oni_asteroids/crystal_violet.glb", "oni_asteroids/glowing_mushroom_a.glb",
+      "oni_asteroids/glowing_mushroom_b.glb"]
+  };
   /**
    * The near locations (the test asteroids within 3 sectors of ONI CSS): graffiti boulders, and a few growth ones, around
    * the maze. Each: a direction from the maze's centre and how far, in the maze's half-diagonals (r). Pure.
@@ -112,6 +120,15 @@
       if (!items) continue;
       out.push({ dir: [Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)], r: 1.2 + rand() * 0.9, size: 14 + rand() * 18,
         boulder: { set: set, i: Math.floor(rand() * items), seed: Math.floor(rand() * 1e9) }, rz: rand() * 6.28, spin: (rand() - 0.5) * 0.04 });
+    }
+    if (stencilChance(info.x, info.y) > 0) {
+      var graffiti = out.filter(function (b) { return b.boulder.set === "graffiti"; });
+      var growth = out.filter(function (b) { return b.boulder.set === "growth"; });
+      [graffiti[0], graffiti[3], growth[0]].forEach(function (b) {
+        if (!b) return;
+        var models = ONI_MODELS[b.boulder.set];
+        b.libraryModel = models[b.boulder.seed % models.length];
+      });
     }
     return out;
   }
@@ -350,6 +367,36 @@
     });
   }
   /** The near locations: a ring of graffiti boulders around the test asteroid's maze, once the maze stands. */
+  function buildNearLibraryRock(THREE, r, slot, mine) {
+    loadGlb(THREE, r.libraryModel).then(function (src) {
+      if (live !== mine) return;
+      if (!src) { buildBoulder(THREE, r, slot, mine.group, mine); return; }
+      var model = src.clone(true);
+      fit(THREE, model, r.size);
+      var bounds = new THREE.Box3().setFromObject(model);
+      if (bounds.isEmpty()) { buildBoulder(THREE, r, slot, mine.group, mine); return; }
+      model.position.sub(bounds.getCenter(new THREE.Vector3()));
+      model.traverse(function (m) {
+        if (!m.isMesh || !m.material) return;
+        // Geometry belongs to the loader cache, not to this fading instance.
+        m.material = m.material.clone();
+        m.userData.ownMaterial = true;
+      });
+      var o = new THREE.Group();
+      o.add(model);
+      o.position.set(r.x, r.y, r.z);
+      o.lookAt(ARRIVAL.x, ARRIVAL.y, ARRIVAL.z);
+      o.rotateZ((r.rz - 3.14) * 0.15);
+      o.name = "sector-rock";
+      o.userData.boulder = r.boulder.set;
+      o.userData.rockSize = r.size;
+      o.userData.oniLibraryModel = r.libraryModel;
+      mine.group.add(o);
+      slot.obj = o;
+      slot.spin = r.spin * 0.3;
+      addFade(THREE, o);
+    });
+  }
   function buildNear(runtime, info) {
     clear();
     var THREE = runtime && runtime.THREE;
@@ -372,10 +419,11 @@
     var mine = live;
     mine.nearPlaced = true;
     mine.near.forEach(function (b) {
-      var r = { x: c.x + b.dir[0] * b.r * h, y: c.y + b.dir[1] * b.r * h, z: c.z + b.dir[2] * b.r * h, size: b.size, boulder: b.boulder, rz: b.rz, spin: b.spin };
+      var r = { x: c.x + b.dir[0] * b.r * h, y: c.y + b.dir[1] * b.r * h, z: c.z + b.dir[2] * b.r * h, size: b.size, boulder: b.boulder, libraryModel: b.libraryModel, rz: b.rz, spin: b.spin };
       var slot = { x: r.x, y: r.y, z: r.z, r: r.size * 0.45, obj: null, spin: r.spin };
       mine.rocks.push(slot);
-      buildBoulder(THREE, r, slot, mine.group, mine);
+      if (r.libraryModel) buildNearLibraryRock(THREE, r, slot, mine);
+      else buildBoulder(THREE, r, slot, mine.group, mine);
     });
   }
   var zoneAtlas = null;
@@ -619,7 +667,7 @@
     if (cam && live.prev && live.prev.far && cam.far !== live.prev.far) { cam.far = live.prev.far; cam.updateProjectionMatrix(); }
     live.group.traverse(function (o) {
       if (o.geometry && o.userData.own) o.geometry.dispose();
-      if (o.material && o.userData.own) { if (o.isSprite && o.material.map) o.material.map.dispose(); o.material.dispose(); }
+      if (o.material && (o.userData.own || o.userData.ownMaterial)) { if (o.isSprite && o.material.map) o.material.map.dispose(); o.material.dispose(); }
     });
     live = null;
   }
@@ -1094,6 +1142,8 @@
       return { kind: live.info.kind, rocks: live.rocks.length, placed: live.rocks.filter(function (r) { return r.obj; }).length, pirates: alive.length,
         frames: live.frames || 0, attack: piratesAttack(shipInfo(), alive.length), nearest: near === Infinity ? null : Math.round(near),
         near: !!live.near, nearPlaced: !!live.nearPlaced, broken: live.broken || 0,
+        oniPlanned: (live.near || []).map(function (b) { return b.libraryModel; }).filter(Boolean),
+        oniModels: live.rocks.map(function (r) { return r.obj && r.obj.userData.oniLibraryModel; }).filter(Boolean),
         lurkers: live.lurkers.map(function (lk) { return { state: lk.state, hp: lk.hp, t: +lk.t.toFixed(2), ready: lk.ready, x: Math.round(lk.x), y: Math.round(lk.y), z: Math.round(lk.z), size: Math.round(lk.size) }; }) };
     }
   };
