@@ -132,6 +132,7 @@
     return {
       read:()=>valid()?crewSurvival(id):null,
       advance:(ms,room,resting,submerged)=>valid()&&advanceCrewSurvival(id,ms,room,resting,token,submerged),
+      surface:(ms,unsafe,recovery)=>valid()&&advanceSurfaceSurvival(id,ms,unsafe,recovery,token),
       release:()=>{if(valid())survivalClaims.delete(id);}
     };
   }
@@ -151,6 +152,16 @@
     }
     if(next.reserveMs===old.reserveMs&&next.hpMilli===old.hpMilli)return false;
     state.crewSurvival[id]=next;dirty=true;return true;
+  }
+  // Surface exposure uses only the shared HP. It does not refill a suit
+  // from an arbitrary planet or mutate the ship's atmosphere.
+  function advanceSurfaceSurvival(id,ms,unsafe,recovery,token){
+    if(!validCrewId(id)||survivalClaims.get(id)!==token||!token||!Number.isSafeInteger(ms)||ms<=0||ms>1000)return false;
+    const old=state.crewSurvival[id]||{reserveMs:SUIT_MS,hpMilli:CREW_HP_MILLI};
+    const hp=unsafe===true?Math.max(0,old.hpMilli-2*ms):
+      recovery===true&&old.hpMilli<25000?Math.min(25000,old.hpMilli+5*ms):old.hpMilli;
+    if(hp===old.hpMilli)return false;
+    state.crewSurvival[id]={...old,hpMilli:hp};dirty=true;return true;
   }
   function hash(n) {
     var h = (n | 0) ^ 0x9e3779b9;

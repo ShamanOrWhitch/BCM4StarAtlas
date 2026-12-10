@@ -157,3 +157,18 @@ test("Cold exposure uses finite active time, wets faster and recovers under shel
   stepCold(dry,house.x,house.z,true,-1,4);assert.equal(dry.warmth,100);
   stepCold(wet,100,100,false,-1,7);assert.equal(wet.warmth,100);
 });
+
+test("Pearce thermal damage uses the injected shared health and recovers at the pad without resetting HP",()=>{
+  const s=sim("pearce");
+  let health=2,unsafeMs=0;
+  s.setSurvival({read:()=>({health,incapacitated:health===0}),surface:(ms,unsafe,recovery)=>{
+    if(unsafe){unsafeMs+=ms;health=Math.max(0,health-ms*.002);}
+    else if(recovery)health=Math.min(25,health+ms*.005);
+    return true;
+  }});
+  s.x=30;s.z=4;s.y=terrain.footY(s.x,s.z,0);s.body.warmth=0;s.daySeconds=360;
+  run(s,[],1.2);assert.ok(unsafeMs>=1000);
+  assert.ok(s.hud().crewRecovering);assert.equal(s.x,terrain.SPAWN.x);
+  run(s,[],5.2);assert.ok(!s.hud().crewRecovering);
+  assert.ok(health>=24&&health<=25);s.setSurvival(null);assert.equal(s.hud().crewHealth,null);
+});

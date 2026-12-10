@@ -47,6 +47,8 @@ const EMPTY: IslandHud = {
   dialogue: null,
   quests: [],
   questCard: null,
+  crewHealth:null,
+  crewRecovering:false,
   coins: 0,
   crystals: 0,
   fires: 0,
@@ -295,6 +297,7 @@ export function DesertIsland({
                 {hud.mode === "bike" ? ` · ${Math.round(hud.alt)} м` : ""}
               </p>
               <p className="mt-1 text-xs text-muted">Монеты {hud.coins}</p>
+              {hud.crewHealth !== null ? <p className="mt-1 text-xs text-muted" data-planet-crew-hp>HP {Math.ceil(hud.crewHealth)} / 100{hud.crewRecovering ? " · Медпункт" : ""}</p> : null}
               {hud.rules.heat !== null ? (
                 <div className="mt-2 space-y-1 text-xs" data-planet-heat>
                   <div className="h-2 w-40 overflow-hidden rounded-full bg-bg/60">

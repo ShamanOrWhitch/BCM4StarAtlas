@@ -13,7 +13,7 @@ import { ASTEROID_SHOW, characterHeight, characterPath, PILOT_SHIPS, pilotShip, 
 import { libraryUrl, meshUrl, propUrl } from "../mesh-url";
 import { activeKeys } from "../input";
 import { createDanceRoom, type DanceRoom } from "../bboy/room";
-import { createSim, type Sim } from "./sim";
+import { createSim, type Sim, type SurfaceSurvival } from "./sim";
 import { createCargoPresentation, cargoLandingBounce } from "./events";
 import { createOpusLook } from "./opus-look";
 import { applyLayout, currentLayout } from "./layout";
@@ -1903,11 +1903,34 @@ export function createIsland(
     cam.z = pz + dz * scale;
   }
 
+  type SurfaceLease = SurfaceSurvival & {release:()=>void};
+  let surfaceLease:SurfaceLease|null=null;
+  let surfaceSaveAt=0;
+  const survivalHost=window as Window & {
+    BCMShipDamage?:{shipInfo:()=>{id:string};claimCrewSurvival:(id:string)=>SurfaceLease|null;save:()=>void};
+    BCMCalicoVoyageCore?:{crewSeatId:(ship:string,seat:number,post?:string)=>string|null};
+  };
+  function releaseSurface(){
+    if(!surfaceLease)return;
+    surfaceLease.release();survivalHost.BCMShipDamage?.save();surfaceLease=null;sim.setSurvival(null);
+  }
+  function syncSurface(){
+    if(surfaceLease?.read())return;
+    if(surfaceLease)releaseSurface();
+    const selection=crewSelection();
+    const ship=survivalHost.BCMShipDamage?.shipInfo().id;
+    const person=(selection?.players||context.players)?.find(p=>p.species);
+    if(!ship||ship!==(selection?.shipId||context.shipId)||!person||typeof person.shipSeat!=="number")return;
+    const id=survivalHost.BCMCalicoVoyageCore?.crewSeatId(ship,person.shipSeat,person.shipDuty);
+    if(id){surfaceLease=survivalHost.BCMShipDamage?.claimCrewSurvival(id)??null;sim.setSurvival(surfaceLease);}
+  }
   function frame(now: number, phase: Phase) {
     const realDt = Math.max(0, (now - last) / 1000);
     const dt = Math.min(0.05, realDt);
     last = now;
-    if (phase === "play") {
+    if (phase === "play" && !document.hidden) {
+      syncSurface();
+      if(surfaceLease){surfaceSaveAt+=dt;if(surfaceSaveAt>=2){survivalHost.BCMShipDamage?.save();surfaceSaveAt=0;}}
       // The hall step returns before island physics (sim.step -> stepDance).
       // Preserve wall time for the fixed scoring ticks and their render remainder.
       const dancing = !!sim.dance;
@@ -1922,7 +1945,7 @@ export function createIsland(
         // a completed match needs at most one input tick, not unbounded catch-up.
         if (hallBefore && (!sim.dance || sim.dance.over)) { acc = 0; break; }
       }
-    } else if (!sim.dance) acc = 0;
+    } else { acc = 0; if(phase!=="play")releaseSurface(); }
 
     // Same renderer, separate scene, return before any island animation or draw.
     // State: scripts/bboy-hall.test.mjs; real render/camera: scripts/bboy-room-probe.mjs.
@@ -2279,6 +2302,7 @@ export function createIsland(
 
   function dispose() {
     alive = false;
+    releaseSurface();
     ownPortrait?.(); rivalPortrait?.();
     observer.disconnect();
     if (wasDancing) { endDance(); scene.add(pilot, rivalSpot); }

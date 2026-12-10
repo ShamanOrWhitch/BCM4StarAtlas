@@ -3,7 +3,7 @@ import * as THREE from "three";
 // Reuse Crew Core's decoded, transparent silhouette, never the raw NFT card.
 // Each renderer owns its own CanvasTexture; the source pixels and segmentation are shared.
 type Cutout = (image: string) => Promise<{ canvas: HTMLCanvasElement }>;
-export type CrewPerson = { species?: string; name?: string; image?: string };
+export type CrewPerson = { species?: string; name?: string; image?: string; shipSeat?: number; shipDuty?: string };
 
 export function portraitRegion(width: number, height: number) {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width < 2 || height < 2 || Math.max(width,height)>512) return null;

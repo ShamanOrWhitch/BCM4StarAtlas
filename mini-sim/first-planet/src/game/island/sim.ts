@@ -63,6 +63,8 @@ type Save = {
   relay?: Partial<Record<QuestId, boolean>>;
 };
 
+export type SurfaceSurvival = { read:()=>{health:number;incapacitated:boolean}|null; surface:(ms:number,unsafe:boolean,recovery:boolean)=>boolean };
+
 export type IslandHud = {
   mode: "foot" | "bike";
   flightMode: boolean;
@@ -73,6 +75,8 @@ export type IslandHud = {
   dialogue: Dialogue | null;
   quests: { id: QuestId; title: string; status: string }[];
   questCard: ReturnType<typeof planetQuestCard>;
+  crewHealth: number | null;
+  crewRecovering: boolean;
   coins: number;
   crystals: number;
   fires: number;
@@ -292,6 +296,19 @@ export function createSim(seed = 0, planet?: string) {
     /** Owner 24.11.2026: each planet plays differently on foot (planet-rules.ts). */
     rules: rulesFor(planet),
     body: createBody(SPAWN.x, SPAWN.z) as PlanetBody,
+    survival: null as SurfaceSurvival | null,
+    survivalCarry:0,
+    crewRecovering:false,
+    setSurvival(lease:SurfaceSurvival|null){
+      if(this.survival===lease)return;
+      this.survival=lease;this.survivalCarry=0;this.crewRecovering=false;
+    },
+    thermalStep(dt:number,unsafe:boolean,recovery=false){
+      if(!this.survival||!Number.isFinite(dt)||dt<=0)return;
+      this.survivalCarry+=dt*1000;
+      const ms=Math.floor(this.survivalCarry+1e-6);this.survivalCarry-=ms;
+      if(ms>0)this.survival.surface(Math.min(ms,1000),unsafe,recovery);
+    },
     coins: save.coins,
     chest: save.chest,
     tapes: [...ownedTapes],
@@ -722,6 +739,12 @@ export function createSim(seed = 0, planet?: string) {
       return true;
     },
     step(dt: number) {
+      const health=this.survival?.read();
+      if(health?.incapacitated&&!this.crewRecovering){this.crewRecovering=true;this.respawn();this.dance=null;}
+      if(this.crewRecovering){
+        if(!health||health.health>=25)this.crewRecovering=false;
+        else {this.thermalStep(dt,false,true);this.prompt="Медпункт посадочной — восстановление";return;}
+      }
       const keys = activeKeys();
       if (this.dance) {
         const dk = new Set(danceKeys(this.dance.player));
@@ -928,6 +951,10 @@ export function createSim(seed = 0, planet?: string) {
       // Twinsun: heat under two suns, on foot in the open (planet-rules.ts).
       if (this.rules.heat) stepHeat(this.body, this.x, this.z, this.mode === "foot", dt);
       if (this.rules.cold) stepCold(this.body,this.x,this.z,this.mode === "foot",pearceSolarSample(this.daySeconds).up,dt);
+      if(this.rules.heat||this.rules.cold){
+        const warmth=this.rules.heat?100-this.body.heat:this.body.warmth;
+        this.thermalStep(dt,warmth<25);
+      }
       // Fable: the living planet watches the pilot (planet-rules.ts).
       if (this.rules.living && stepLiving(this.body, this.x, this.z, this.mode === "foot", this.mood, this.speed, dt) === "push") {
         this.x = SPAWN.x;
@@ -983,6 +1010,8 @@ export function createSim(seed = 0, planet?: string) {
           : null,
         quests,
         questCard: planetQuestCard(planet,{quests:this.quests,ready:slot=>this.ready(slot),tapes:this.tapes}),
+        crewHealth:this.survival?.read()?.health??null,
+        crewRecovering:this.crewRecovering,
         coins: this.coins,
         crystals: this.quests[this.giverOf("collect") ?? "sera"] === "done" ? 0 : this.crystalCount(),
         fires: this.fireCount(),

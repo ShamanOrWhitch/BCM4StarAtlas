@@ -163,3 +163,18 @@ test("manual hold lease is exclusive, consumes the same reserve and cannot cross
   assert.equal(D.crewSurvival("gunner").airSeconds,60);
   D.setShip({id:"calico-evac"});assert.equal(D.crewSurvival("gunner").airSeconds,59.15);
 });
+
+test("surface thermal injury is the same persistent HP with exact active time and no oxygen refill",()=>{
+  const {D}=page();D.setShip({id:"s"});const lease=D.claimCrewSurvival("pilot");
+  lease.advance(1000,"nose",false,true);
+  lease.surface(850,true,false);assert.equal(lease.read().health,98.3);
+  assert.equal(lease.read().airSeconds,59);
+  lease.surface(1000,false,false);assert.equal(lease.read().health,98.3);
+  for(let i=0;i<50;i++)lease.surface(1000,true,false);
+  assert.equal(lease.read().incapacitated,true);
+  for(let i=0;i<6;i++)lease.surface(1000,false,true);
+  assert.equal(lease.read().health,25);
+  lease.release();D.save();D.setShip({id:"other"});D.setShip({id:"s"});
+  assert.equal(D.crewSurvival("pilot").health,25);
+  assert.equal(lease.surface(1000,true,false),false);
+});

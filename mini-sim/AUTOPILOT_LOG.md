@@ -43,3 +43,5 @@
 - 2026-12-10 — Dr GPT — IDEA-077-5 #339 / 0.17.71, base 93cc77a — пять live quest cards из действующих заданий и кассет, без второго save/reward; интеграционные проверки, CI pending. Следующий ID: IDEA-077 стык Hull Dive или следующий независимый пункт исходной очереди.
 
 - 2026-12-10 — Dr GPT — IDEA-077-3 #340 / 0.17.72, base 31c88f5f — Hull Dive и Calico общий физический резерв/HP с exclusive seat lease, flood exposure, эвакуация, исправление id турели. CI pending; следующий ID IDEA-077-4 общий HP поверхности или независимая задача склада.
+
+- 2026-12-10 — Dr GPT — IDEA-077-4 #341 / 0.17.73, base cba9296a — общий thermal HP на острове, lease, recovery, HUD, fix Tower red obsolete repair-loop boundary. CI pending; следующий ID IDEA-077 ресурсный рецепт или независимый склад.
