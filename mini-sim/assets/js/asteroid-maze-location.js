@@ -198,6 +198,29 @@
       return texture;
     }
 
+    // The existing wall family is retained; only its decoded pixel budget
+    // changes. One canvas per source is shared by rotated texture copies.
+    function boundedWallImage(image) {
+      const width = Number(image?.naturalWidth || image?.width || 0);
+      const height = Number(image?.naturalHeight || image?.height || 0);
+      const cap = 512;
+      if (!width || !height || Math.max(width,height) <= cap) return image;
+      const scale = cap / Math.max(width,height);
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(width*scale));
+        canvas.height = Math.max(1, Math.round(height*scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return image;
+        ctx.drawImage(image,0,0,canvas.width,canvas.height);
+        return canvas;
+      } catch (e) { return image; }
+    }
+
+    function wallDecodeIsLive(maze) {
+      return !maze || (maze.active && state.maze === maze);
+    }
+
     function asteroidWallAssetPool() {
       return (Array.isArray(config.assets) ? config.assets : [])
         .filter((asset) => {
@@ -381,8 +404,8 @@
         }
       });
 
-      // Use every prepared asterwall variant. The files are small, and a full
-      // shuffle means the entire asteroid run can display the whole texture family.
+      // Retain every prepared asterwall variant and its deterministic shuffle.
+      // Bound decoded images instead of discarding the visual variety.
       let maze = null;
       const fallbackTexture = makeMazeTexture(THREE);
       const availableWallAssets = asteroidWallAssetPool();
@@ -403,6 +426,10 @@
         const loader = new THREE.TextureLoader();
         chosenWallAssets.forEach((asset, index) => {
           const texture = loader.load(asset.url, (loadedTexture) => {
+            // TextureLoader may complete after disposeMaze has released this run.
+            if (!wallDecodeIsLive(maze)) { loadedTexture.image = null; return; }
+            loadedTexture.image = boundedWallImage(loadedTexture.image);
+            loadedTexture.needsUpdate = true;
             // Clones created before TextureLoader decodes the image keep image=null.
             // Sync that decoded image into all existing wall and Ring texture copies.
             const syncImage = (copy) => {
@@ -413,6 +440,7 @@
             (wallVariantsByAsset[index] || []).forEach((variant) => syncImage(variant.texture));
             (wallTextureCopiesByAsset[index] || []).forEach(syncImage);
           }, undefined, () => {
+            if (!wallDecodeIsLive(maze)) return;
             // Keep both the 3D maze and Ring's 2D cutaway on the same fallback.
             wallTextures[index] = fallbackTexture;
             if (maze?.textures && maze.textures[index] !== undefined) maze.textures[index] = fallbackTexture;

@@ -204,3 +204,7 @@ Dec09 IDEA-079 optimization / AUDIT-LOSS: no replacement models or art. Existing
 
 ### 0.17.130 — Dec09 exact Warp sketch paths / existing ONI and Calico assets (#397)
 Duplicate basenames under assets/js/scetchs no longer override canonical assets/scetchs; explicit configured sketch base remains usable, procedural fallback unchanged. Extracted actual resolver RED wrong duplicate URL, GREEN 5 cases (order, missing canonical, custom base, full URL). Six already-active sketch files, five existing ONI texture atlases (exact generated file fields checked), three already-active Calico portraits moved from stock to verified source consumers; no new model/art. 451 stock / 634 consumer. Remaining duplicate/reference files retained. Full CI and browser frames pending; no deploy.
+
+
+### 0.17.131 — Dec09 asteroid wall texture lifetime (#398)
+18 existing asterwall maps and eight already-selected variety GLBs verified as source consumers (not new models). Keep all seeded wall variants, cap oversized decoded image at 512 pixels via one shared canvas per source, no topology/RNG/physics changes. Success and error callbacks stop after maze retirement; no late fallback clones. Actual extracted callback RED late copy/fallback mutation; GREEN retired no mutation and active 2048×1024 -> 512×256, fallback still works. Browser/visual acceptance and full CI pending. 425 stock / 660 consumer. No deployment.

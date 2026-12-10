@@ -1036,24 +1036,6 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
-        "mini-sim/assets/asterwall.jpg",
-        "mini-sim/assets/asterwall.png",
-        "mini-sim/assets/asterwall1.JPG",
-        "mini-sim/assets/asterwall10.jpg",
-        "mini-sim/assets/asterwall11.jpg",
-        "mini-sim/assets/asterwall12.jpg",
-        "mini-sim/assets/asterwall13.jpg",
-        "mini-sim/assets/asterwall14.jpg",
-        "mini-sim/assets/asterwall15.jpg",
-        "mini-sim/assets/asterwall16.jpg",
-        "mini-sim/assets/asterwall2.JPG",
-        "mini-sim/assets/asterwall3.jpg",
-        "mini-sim/assets/asterwall4.jpg",
-        "mini-sim/assets/asterwall5.jpg",
-        "mini-sim/assets/asterwall6.jpg",
-        "mini-sim/assets/asterwall7.jpg",
-        "mini-sim/assets/asterwall8.jpg",
-        "mini-sim/assets/asterwall9.jpg",
         "mini-sim/assets/door.png",
         "mini-sim/assets/door1.png",
         "mini-sim/assets/door4.png",
@@ -1097,17 +1079,9 @@
     {
       "id": "AUDIT-LOSS#287:assets/mesh/asteroid_variety",
       "status": "stock",
-      "reason": "Reviewed #315: eight existing GLBs already selected by sector-kinds ROCKS.variety; preview.jpg reference. No duplicate loads or new work claimed.",
+      "reason": "Only preview.jpg remains, authoring reference; all eight former stock GLBs have existing source consumers verified #398.",
       "files": [
-        "mini-sim/assets/mesh/asteroid_variety/large_01.glb",
-        "mini-sim/assets/mesh/asteroid_variety/large_02.glb",
-        "mini-sim/assets/mesh/asteroid_variety/medium_01.glb",
-        "mini-sim/assets/mesh/asteroid_variety/medium_02.glb",
-        "mini-sim/assets/mesh/asteroid_variety/medium_03.glb",
-        "mini-sim/assets/mesh/asteroid_variety/preview.jpg",
-        "mini-sim/assets/mesh/asteroid_variety/small_01.glb",
-        "mini-sim/assets/mesh/asteroid_variety/small_02.glb",
-        "mini-sim/assets/mesh/asteroid_variety/small_03.glb"
+        "mini-sim/assets/mesh/asteroid_variety/preview.jpg"
       ]
     },
     {
@@ -2516,6 +2490,65 @@
         "mini-sim/assets/mesh/twinsun_characters_test/hooded_traveller_blockout.png",
         "mini-sim/assets/mesh/twinsun_characters_test/one_eye_robot_blockout.png",
         "mini-sim/assets/mesh/twinsun_characters_test/spherical_robot_blockout.png"
+      ]
+    },
+    {
+      "id": "DEC09-ASTEROID-WALL-TEXTURES",
+      "status": "consumer",
+      "reason": "Existing full seeded wall family, shared by maze/Ring; #398 caps decoded source and prevents retired callbacks. No new art.",
+      "consumer": {
+        "source": "mini-sim/assets/js/asteroid-maze-location.js",
+        "anchors": [
+          "function asteroidWallAssetPool()",
+          "const availableWallAssets = asteroidWallAssetPool();",
+          "const chosenWallAssets = availableWallAssets;",
+          "chosenWallAssets.forEach((asset, index) => {",
+          "loadedTexture.image = boundedWallImage(loadedTexture.image);"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/asterwall.jpg",
+        "mini-sim/assets/asterwall.png",
+        "mini-sim/assets/asterwall1.JPG",
+        "mini-sim/assets/asterwall10.jpg",
+        "mini-sim/assets/asterwall11.jpg",
+        "mini-sim/assets/asterwall12.jpg",
+        "mini-sim/assets/asterwall13.jpg",
+        "mini-sim/assets/asterwall14.jpg",
+        "mini-sim/assets/asterwall15.jpg",
+        "mini-sim/assets/asterwall16.jpg",
+        "mini-sim/assets/asterwall2.JPG",
+        "mini-sim/assets/asterwall3.jpg",
+        "mini-sim/assets/asterwall4.jpg",
+        "mini-sim/assets/asterwall5.jpg",
+        "mini-sim/assets/asterwall6.jpg",
+        "mini-sim/assets/asterwall7.jpg",
+        "mini-sim/assets/asterwall8.jpg",
+        "mini-sim/assets/asterwall9.jpg"
+      ]
+    },
+    {
+      "id": "DEC09-ROCK-VARIETY-EXISTING",
+      "status": "consumer",
+      "reason": "Eight previously selected existing rock paths verified; not a new asset integration.",
+      "consumer": {
+        "source": "mini-sim/assets/js/sector-kinds.js",
+        "anchors": [
+          "var ROCKS = {",
+          "variety: [\"asteroid_variety/large_01.glb\"",
+          "models: ROCKS.variety",
+          "ROCKS.clusters.concat(ROCKS.variety)"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/asteroid_variety/large_01.glb",
+        "mini-sim/assets/mesh/asteroid_variety/large_02.glb",
+        "mini-sim/assets/mesh/asteroid_variety/medium_01.glb",
+        "mini-sim/assets/mesh/asteroid_variety/medium_02.glb",
+        "mini-sim/assets/mesh/asteroid_variety/medium_03.glb",
+        "mini-sim/assets/mesh/asteroid_variety/small_01.glb",
+        "mini-sim/assets/mesh/asteroid_variety/small_02.glb",
+        "mini-sim/assets/mesh/asteroid_variety/small_03.glb"
       ]
     }
   ]

@@ -129,3 +129,28 @@ test("BUG-075: same temporary rubble edge and HP in flight and Ring; two hits re
   assert.match(ring,/maze\.damageRockPlug\?\.\(rubble\.plug\)/);
   assert.match(ring,/rightNeighbor && !maze\.rockPlugBetween/);
 });
+
+
+test("Dec09 wall decode shares bounded image and never mutates a retired maze",()=>{
+ const start=warp.indexOf("    function boundedWallImage("),end=warp.indexOf("    function asteroidWallAssetPool(",start);
+ assert.ok(start>=0&&end>start);
+ const helper=warp.slice(start,end);
+ const a=warp.indexOf("          const texture = loader.load(asset.url, (loadedTexture) => {"),b=warp.indexOf("          texture.generateMipmaps = false;",a);
+ assert.ok(a>=0&&b>a);
+ const handler=warp.slice(a,b);
+ function fixture(live){
+  const image={naturalWidth:2048,naturalHeight:1024},loaded={image,needsUpdate:false},copy={image:null},maze={active:live},state={maze:live?maze:null};
+  const document={createElement:()=>({getContext:()=>({drawImage(){}})})};
+  const build=Function("maze","state","document","loaded","copy",helper+`
+const wallVariantsByAsset=[[]],wallTextureCopiesByAsset=[[copy]],wallTextures=[loaded],wallMaterials=[],fallbackTexture={image:{}},wallVariantTextures=[],asset={url:"a"},index=0;
+let success,failure;
+const loader={load(_url,on,_,off){success=on;failure=off;return loaded;}};
+`+handler+`
+return {success,failure,wallTextures,fallbackTexture};`);
+  const result=build(maze,state,document,loaded,copy);
+  result.success(loaded);const first=copy.image;result.failure();
+  return {first,loaded,changed:result.wallTextures[0]===result.fallbackTexture};
+ }
+ const dead=fixture(false);assert.equal(dead.first,null);assert.equal(dead.changed,false);assert.equal(dead.loaded.image,null);
+ const active=fixture(true);assert.equal(active.first.width,512);assert.equal(active.first.height,256);assert.equal(active.changed,true);
+});
