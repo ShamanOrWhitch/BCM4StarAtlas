@@ -71,3 +71,5 @@
 - 2026-12-10 — Dr GPT — island prop isolation #353 / 0.17.83, base f1925ef4 — per-asset fallback for 25 base props, retain remaining models and quest anchors after 404, no fallback when closed, bridge deck parity, tests. CI pending.
 
 - 2026-12-10 — Dr GPT — RING-BOSS-PHASES #354 / 0.17.84, base d3983f9b — six actual consumers, per-world raw GLTF ownership/cache, release on exit/late callback, mixer and chase cleanup. CI pending. Remaining ring source art/rear forms review separate.
+
+- 2026-12-10 — Dr GPT — #282 / 0.17.85, base b1f0a9b0 — прямое разрешение владельца возобновить Orbis и #348, исправлен потерянный фронт A/B/Start/LB/RB в орбитальном меню; прежний browser RED #282 сохранён, Package пересобирает wp-dist; CI/browser pending, локальный Git NETWORK-BLOCKED. IDEA-088 записана как DESIGN, не реализация.

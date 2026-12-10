@@ -143,7 +143,9 @@ export function SphereWorld({
       if (!!hack !== hacking) { hacking = !!hack; hackAudioRef.current?.(hacking); }
       const orbit=game.state.orbit;
       const orbitNow=[0,1,9,4,5].map(i=>!!wavePad?.buttons[i]?.pressed);
-      const orbitEdge=(i:number)=>orbitNow[i]&&!orbitButtons[i];
+      // Capture edges before replacing the previous frame (PLANET-CORE-1, #282).
+      const orbitEdges=orbitNow.map((down,i)=>down&&!orbitButtons[i]);
+      const orbitEdge=(i:number)=>orbitEdges[i];
       orbitButtons=orbitNow;
       if(orbit){
         if(liveRef.current&&!document.hidden){
