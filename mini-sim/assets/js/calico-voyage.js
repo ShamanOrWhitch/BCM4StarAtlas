@@ -27,7 +27,8 @@
     offRoute: "Найди на карте Warp ONI CSS или Opus. Торговые операции доступны в этих секторах.",
     crew: "Выбери члена экипажа, затем укажи отсек на палубе.",
     blocked: "Переход пока недоступен. Закончи текущий манёвр.",
-    move: "Идёт", idle: "На посту", threat: "Перехватчик"
+    move: "Идёт", idle: "На посту", threat: "Перехватчик",
+    phaseNames:{docked:"Стоянка",voyage:"Рейс",encounter:"Бой",disabled:"Недоступен"},activeTime:"Активное время"
   };
   const en = {
     bridge: "Bridge", power: "Reactor", cargo: "Cargo hold", turret: "Turret", workshop: "Workshop", medbay: "Medbay",
@@ -49,7 +50,8 @@
     offRoute: "Find ONI CSS or Opus on the Warp chart. Trade is available in those sectors.",
     crew: "Select a crew member, then select a room on the deck.",
     blocked: "Finish the current maneuver before leaving this view.",
-    move: "En route", idle: "On station", threat: "Interceptor"
+    move: "En route", idle: "On station", threat: "Interceptor",
+    phaseNames:{docked:"Docked",voyage:"Voyage",encounter:"Encounter",disabled:"Disabled"},activeTime:"Active time"
   };
 
   function mount(container, hooks) {
@@ -64,7 +66,7 @@
     container.className = "bcm-calico-voyage";
     container.innerHTML =
       '<header class="calico-voyage-brief"><div><strong data-voyage-sector></strong>' +
-      '<p data-voyage-intent aria-live="polite"></p></div></header>' +
+      '<p data-voyage-phase></p><p data-voyage-intent aria-live="polite"></p></div></header>' +
       '<div class="calico-voyage-main"><section class="calico-voyage-deck">' +
       '<div class="calico-voyage-map" role="group" aria-label="Calico Evac">' +
       '<div class="calico-voyage-paths" aria-hidden="true"></div></div>' +
@@ -82,6 +84,7 @@
     map.setAttribute("aria-label", hooks.shipName || session.shipId);
     const brief = container.querySelector("[data-voyage-sector]");
     if (/^[a-z0-9-]+$/.test(session.shipId)) brief.parentElement.parentElement.style.setProperty("--voyage-ship-preview", `url("../mesh/ships/previews/${session.shipId}.webp")`);
+    const phaseNode=container.querySelector("[data-voyage-phase]");
     const intent = container.querySelector("[data-voyage-intent]");
     const contact = container.querySelector("[data-voyage-contact]");
     const feedback = container.querySelector("[data-voyage-message]");
@@ -222,6 +225,10 @@
       for (const element of labelNodes) setText(element, l[element.dataset.voyageLabel]);
       brief.textContent = !sector ? l.dock : status.port === "oni" ? l.home : status.port === "opus"
         ? l.opus : l.flight + " " + sector.x + ", " + sector.y;
+      const phase=session.phase({running:host.selectedShip()?.id===session.shipId&&host.running(),sector});
+      phaseNode.dataset.voyagePhase=phase;
+      phaseNode.dataset.activeSeconds=String(session.activeSeconds());
+      setText(phaseNode,(l.phaseNames[phase]||phase)+" · "+l.activeTime+": "+Math.floor(session.activeSeconds())+" s");
       let instruction = "offRoute";
       if (!sector) instruction = "pilot";
       else if (state.hull <= 0) instruction = "wreck";
@@ -293,15 +300,17 @@
     }
 
     function cycle() {
-      if (!session.started() || host.selectedShip()?.id !== session.shipId) return;
+      if (!session.started() || document.hidden || host.selectedShip()?.id !== session.shipId) {session.suspend();return;}
       const sector = refreshLocation(), D = host.damage(session.shipId);
       // Only bridge an idle host: flight/Hull Dive already step physical damage when active.
-      if (D && host.damageIdle()) for (let i=0; i<17; i++) D.step(.05,"space");
-      state = session.tick({ powered: hooks.powered(), damage: D, encounterActive: !!sector });
+      state = session.advanceTo(performance.now(),{ powered: hooks.powered(), damage: D, encounterActive: !!sector,
+        beforeTick(){if(D&&host.damageIdle())for(let i=0;i<17;i++)D.step(.05,"space");} });
       if (active) render(sector);
     }
     // A single timer lives with the mounted session, not the dialog. scripts/calico-life-probe.mjs.
-    const timer = setInterval(cycle, 850);
+    const timer = setInterval(cycle, core.VOYAGE_TICK_MS);
+    const suspendClock=()=>session.suspend();
+    document.addEventListener("visibilitychange",suspendClock);
     return {
       show(value) {
         active = value;
@@ -313,7 +322,7 @@
         }
       },
       unavailable() { message = "blocked"; if (active) render(); },
-      dispose() { clearInterval(timer); resize.disconnect(); }
+      dispose() { clearInterval(timer); document.removeEventListener("visibilitychange",suspendClock);session.suspend();resize.disconnect(); }
     };
   }
 

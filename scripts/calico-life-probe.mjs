@@ -27,5 +27,8 @@ try{
  const after=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
  assert.ok(after.ticks>before.ticks,"clock stopped with closed panel");assert.equal(after.voyage.hull,undefined);
  await page.keyboard.press("k");await deck.locator('[data-voyage-stat="charge"]').filter({hasText:"3 / 3"}).waitFor();
+ const phase=deck.locator('[data-voyage-phase="voyage"]');
+ await phase.waitFor();
+ assert.ok(Number(await phase.getAttribute("data-active-seconds"))>=after.ticks*.85-1e-8);
  assert.deepEqual(errors,[]);console.log("PASS Calico background clock",before.ticks,after.ticks);
 }finally{await browser.close();}

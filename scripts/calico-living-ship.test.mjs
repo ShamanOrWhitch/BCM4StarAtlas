@@ -65,3 +65,33 @@ test("queued Calico close cannot hide or unpause a newly opened deck",()=>{
   handler();assert.deepEqual(calls,[],"late close disabled the reopened voyage");
   dialog.open=false;handler();assert.deepEqual(calls,[["pause",false],["show",false]],"real close did not release the pause");
 });
+
+test("IDEA-077-1 active clock advances once, caps delays and never catches up offline",()=>{
+  const {C,F,window,store}=fixture();
+  const s=C.createSession(window.localStorage,"calico-evac",F);
+  let beforeTicks=0;const opt={powered:true,encounterActive:false,beforeTick(){beforeTicks++;}};
+  s.advanceTo(1,opt);assert.equal(s.ticks(),0);
+  s.start();s.advanceTo(100,opt);s.advanceTo(949,opt);assert.equal(s.ticks(),0);
+  s.advanceTo(950,opt);assert.equal(s.ticks(),1);
+  s.advanceTo(950,opt);s.advanceTo(800,opt);assert.equal(s.ticks(),1);
+  s.advanceTo(2650,opt);assert.equal(s.ticks(),3);assert.equal(beforeTicks,3);
+  s.suspend();s.advanceTo(1000000,opt);assert.equal(s.ticks(),3);
+  s.advanceTo(1000850,opt);assert.equal(s.ticks(),4);
+  const resumed=C.createSession(window.localStorage,"calico-evac",F);
+  resumed.advanceTo(999999999,opt);assert.equal(resumed.ticks(),4);
+  resumed.advanceTo(999999999+900000,opt);
+  assert.equal(resumed.ticks(),4+Math.floor(C.MAX_ADVANCE_MS/C.VOYAGE_TICK_MS));
+  assert.ok(Math.abs(resumed.activeSeconds()-resumed.ticks()*.85)<1e-8);
+  assert.equal(JSON.parse(store.get(s.key)).voyage.hull,undefined);
+});
+test("IDEA-077-1 phases reflect actual host and encounter state, not a stale location",()=>{
+  const {C}=fixture();let s=C.createState();
+  assert.equal(C.voyagePhase(s,{}),"docked");
+  assert.equal(C.voyagePhase(s,{running:true}),"voyage");
+  s=C.trade(C.locate(s,C.PORTS.oni),"buy",{powered:true});
+  s=C.locate(s,C.PORTS.opus);
+  assert.ok(s.pirate);
+  assert.equal(C.voyagePhase(s,{running:true,sector:C.PORTS.opus}),"encounter");
+  assert.equal(C.voyagePhase(s,{running:true,sector:null}),"voyage");
+  assert.equal(C.voyagePhase({...s,hull:0},{running:true,sector:C.PORTS.opus}),"disabled");
+});

@@ -263,6 +263,14 @@
     return { ...state, hull: 2, emergencyRepairs: (state.emergencyRepairs || 0) + 1 };
   }
 
+  const VOYAGE_TICK_MS=850, MAX_ADVANCE_MS=300000;
+  const PHASES=Object.freeze(["docked","voyage","encounter","planet","suit","disabled"]);
+  function voyagePhase(state,{running=false,sector=null}={}){
+    if(state.hull<=0)return "disabled";
+    if(running&&sector&&portOf(sector)==="opus"&&state.pirate)return "encounter";
+    return running?"voyage":"docked";
+  }
+
   // One session owns fitting and voyage independently of dialog visibility.
   function createSession(storage, shipId, deckCore) {
     const key = "bcm-calico-ship-1:" + encodeURIComponent(shipId);
@@ -274,6 +282,9 @@
     const trip = saved?.voyage ?? (migrate && !saved ? read("bcm-mini-sim-calico-voyage-1") : null);
     let voyage = normalizeState({ ...trip, hull: saved ? (saved.version === 2 ? saved.lastKnownHull : saved.fallbackHull ?? trip?.hull) : trip?.hull }, roster);
     let ticks = bounded(saved?.ticks, Number.MAX_SAFE_INTEGER, 0), started = saved?.started === true;
+    // Monotonic browser time is never persisted as a wall-clock timestamp.
+    // Only completed active ticks survive reload, with no offline catch-up.
+    let anchor=null,carry=0;
     function save() {
       const { hull, ...trip } = voyage;
       try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started })); } catch {}
@@ -284,12 +295,29 @@
       start() { if (!started) { started=true; save(); } },
       setFit(next) { if (next !== fit) { fit=next; save(); } },
       setVoyage(next) { if (next !== voyage) { voyage=next; save(); } },
-      tick(options) { if (!started) return voyage; ticks++; voyage=step(voyage,options); save(); return voyage; }
+      tick(options) { if (!started) return voyage; ticks++; voyage=step(voyage,options); save(); return voyage; },
+      activeSeconds:()=>ticks*VOYAGE_TICK_MS/1000,
+      phase:(context)=>voyagePhase(voyage,context),
+      suspend(){anchor=null;},
+      advanceTo(now,options){
+        if(!started||!Number.isFinite(now))return voyage;
+        if(anchor===null){anchor=now;return voyage;}
+        if(now<anchor)return voyage;
+        carry+=Math.min(MAX_ADVANCE_MS,now-anchor);anchor=now;
+        const count=Math.floor(carry/VOYAGE_TICK_MS);
+        carry-=count*VOYAGE_TICK_MS;
+        for(let i=0;i<count;i++){
+          options?.beforeTick?.();
+          ticks++;voyage=step(voyage,options);
+        }
+        if(count)save();
+        return voyage;
+      }
     };
   }
 
   root.BCMCalicoVoyageCore = Object.freeze({
-    NODES, LINKS, CREW, PORTS, RULES,
+    NODES, LINKS, CREW, PORTS, RULES, PHASES, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase,
     createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, emergencyRepair
   });
 })(typeof window !== "undefined" ? window : globalThis);

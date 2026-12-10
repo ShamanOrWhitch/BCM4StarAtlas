@@ -55,5 +55,5 @@
     const rt = runtime();
     return !!rt?.running && rt.damageClockActive === false;
   }
-  root.BCMCalicoVoyageHost = Object.freeze({ sector, openWarp, takeHelm, damage, damageIdle, selectedShip, postLabel });
+  root.BCMCalicoVoyageHost = Object.freeze({ sector, openWarp, takeHelm, damage, damageIdle, selectedShip, postLabel, running:()=>!!runtime()?.running });
 })(typeof window !== "undefined" ? window : globalThis);
