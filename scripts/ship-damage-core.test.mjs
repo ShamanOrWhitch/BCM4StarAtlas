@@ -143,3 +143,23 @@ test("crew reserve uses physical compartment air, exact exposure, keyed storage 
   assert.equal(D.crewSurvival("gunner").airSeconds,1);
   assert.equal(D.ship().rooms[1].air,0,"personal reserve must not write room atmosphere");
 });
+
+test("manual hold lease is exclusive, consumes the same reserve and cannot cross ship keys",()=>{
+  const {D}=page();D.setShip({id:"calico-evac"});
+  const lease=D.claimCrewSurvival("gunner");assert.ok(lease);
+  assert.equal(D.isCrewSurvivalClaimed("gunner"),true);
+  assert.equal(D.claimCrewSurvival("gunner"),null);
+  D.ship().rooms[1].air=0;
+  assert.equal(D.advanceCrewSurvival("gunner",850,"hold",false),false);
+  lease.advance(850,"hold",false,false);
+  assert.equal(D.crewSurvival("gunner").airSeconds,59.15);
+  lease.advance(1000,"nose",false,true);
+  assert.equal(lease.read().airSeconds,58.15);
+  lease.release();assert.equal(D.isCrewSurvivalClaimed("gunner"),false);
+  D.advanceCrewSurvival("gunner",1000,"nose",false);
+  assert.equal(D.crewSurvival("gunner").airSeconds,59.15);
+  const old=D.claimCrewSurvival("gunner");D.setShip({id:"other"});
+  assert.equal(old.read(),null);assert.equal(old.advance(1000,"hold",false),false);
+  assert.equal(D.crewSurvival("gunner").airSeconds,60);
+  D.setShip({id:"calico-evac"});assert.equal(D.crewSurvival("gunner").airSeconds,59.15);
+});

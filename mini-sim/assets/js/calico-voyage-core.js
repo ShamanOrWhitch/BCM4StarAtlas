@@ -57,6 +57,12 @@
       return Object.freeze({ id: totals[post]>1 ? post+"-"+n : post, post, room:POST_ROOMS[post] });
     });
   }
+  function crewSeatId(shipId,seat,post,catalog=root.BCMMiniSimConfig?.shipCatalog){
+    if(!Number.isInteger(seat)||seat<0||!Array.isArray(catalog))return null;
+    const posts=catalog.find(s=>s.id===shipId)?.crewPosts;
+    if(!Array.isArray(posts)||!posts.length||!posts.every(p=>Object.hasOwn(POST_ROOMS,p))||!posts[seat]||(post&&post!==posts[seat]))return null;
+    return rosterFor(shipId,catalog)[seat]?.id??null;
+  }
   const LEGACY_IDS = Object.freeze({ rig:"engineer", navigator:"quartermaster", "weapons-1":"gunner" });
 
   function isRoom(id) {
@@ -166,7 +172,7 @@
   function staffed(crew, room, damage = null) {
     const air = compartmentAir(room, damage);
     return (air === null || air >= MIN_BREATHABLE_AIR) &&
-      Object.entries(crew).some(([id,{ at, target }]) => at === room && target === room && !damage?.crewSurvival?.(id)?.incapacitated);
+      Object.entries(crew).some(([id,{ at, target }]) => at === room && target === room && !damage?.isCrewSurvivalClaimed?.(id) && !damage?.crewSurvival?.(id)?.incapacitated);
   }
 
   // The eight-unit hull is a compatibility projection; actual HP is owned by BCMShipDamage.
@@ -199,7 +205,7 @@
 
   function step(state, { powered = false, damage = null, encounterActive = true, canMove = () => true } = {}) {
     state = projectDamage(state, damage);
-    const movements = Object.keys(state.crew).filter(id => state.crew[id].at !== state.crew[id].target && canMove(id));
+    const movements = Object.keys(state.crew).filter(id => state.crew[id].at !== state.crew[id].target && !damage?.isCrewSurvivalClaimed?.(id) && canMove(id));
     const crew = movements.length ? { ...state.crew } : state.crew;
     for (const id of movements) {
       const { at, target } = crew[id];
@@ -346,8 +352,10 @@
           // Stationary medbay rest restores work debt at the same active-time rate.
           const roomAir=compartmentAir(member.at,options.damage);
           const resting=member.at==="medbay"&&member.target==="medbay"&&(roomAir===null||roomAir>=MIN_BREATHABLE_AIR);
-          physicalChanged=!!options.damage?.advanceCrewSurvival?.(id,VOYAGE_TICK_MS,DECK_COMPARTMENTS[member.at],resting)||physicalChanged;
-          if(options.damage?.crewSurvival?.(id)?.incapacitated)voyage=order(voyage,id,"medbay");
+          if(!options.damage?.isCrewSurvivalClaimed?.(id)){
+            physicalChanged=!!options.damage?.advanceCrewSurvival?.(id,VOYAGE_TICK_MS,DECK_COMPARTMENTS[member.at],resting)||physicalChanged;
+            if(options.damage?.crewSurvival?.(id)?.incapacitated)voyage=order(voyage,id,"medbay");
+          }
           workTicks[id]=Math.max(0,Math.min(debtCap(NEED_PERIOD_SECONDS.energy),workTicks[id]+(resting?-1:1)));
         }
         if(physicalChanged)options.damage.save();
@@ -394,7 +402,7 @@
       },
       fire(options){
         if(!started||!status(voyage,options).canFire)return {fired:false,hit:false};
-        const turret=Object.entries(voyage.crew).filter(([,member])=>member.at==="turret"&&member.target==="turret"&&!options?.damage?.crewSurvival?.(id)?.incapacitated);
+        const turret=Object.entries(voyage.crew).filter(([id,member])=>member.at==="turret"&&member.target==="turret"&&!options?.damage?.isCrewSurvivalClaimed?.(id)&&!options?.damage?.crewSurvival?.(id)?.incapacitated);
         const exhausted=turret.length>0&&turret.every(([id])=>needs(id).energy<EXHAUSTION.threshold);
         let hit=true;
         if(exhausted){
@@ -427,6 +435,6 @@
 
   root.BCMCalicoVoyageCore = Object.freeze({
     NODES, LINKS, CREW, PORTS, RULES, PHASES, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, SUPPLY_RULES, EXHAUSTION, crewNeeds,
-    DECK_COMPARTMENTS, MIN_BREATHABLE_AIR, compartmentAir, staffed, createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, emergencyRepair
+    DECK_COMPARTMENTS, MIN_BREATHABLE_AIR, compartmentAir, staffed, createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, crewSeatId, emergencyRepair
   });
 })(typeof window !== "undefined" ? window : globalThis);

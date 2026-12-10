@@ -120,13 +120,29 @@
     const v = state.crewSurvival[id] || {reserveMs:SUIT_MS,hpMilli:CREW_HP_MILLI};
     return {airSeconds:v.reserveMs/1000,health:v.hpMilli/1000,incapacitated:v.hpMilli===0};
   }
-  function advanceCrewSurvival(id, elapsedMs, roomId, resting) {
+  // A live manual avatar may take temporary ownership of its existing roster slot.
+  // The lease is not saved and cannot cross ship changes.
+  const survivalClaims = new Map();
+  function isCrewSurvivalClaimed(id) { return survivalClaims.has(id); }
+  function claimCrewSurvival(id) {
+    if(!state.shipId || !validCrewId(id) || survivalClaims.has(id))return null;
+    const token={}, shipId=state.shipId;
+    survivalClaims.set(id,token);
+    const valid=()=>state.shipId===shipId&&survivalClaims.get(id)===token;
+    return {
+      read:()=>valid()?crewSurvival(id):null,
+      advance:(ms,room,resting,submerged)=>valid()&&advanceCrewSurvival(id,ms,room,resting,token,submerged),
+      release:()=>{if(valid())survivalClaims.delete(id);}
+    };
+  }
+  function advanceCrewSurvival(id, elapsedMs, roomId, resting, token, submerged=false) {
+    if(survivalClaims.has(id)&&survivalClaims.get(id)!==token)return false;
     if (!validCrewId(id) || !Number.isSafeInteger(elapsedMs) || elapsedMs<=0 || elapsedMs>1000) return false;
     const room=state.rooms.find(r=>r.id===roomId);
     if (!room) return false;
     const old=state.crewSurvival[id] || {reserveMs:SUIT_MS,hpMilli:CREW_HP_MILLI};
     const next={...old};
-    if(room.air<0.3){
+    if(room.air<0.3||submerged===true){
       next.reserveMs=Math.max(0,old.reserveMs-elapsedMs);
       next.hpMilli=Math.max(0,old.hpMilli-5*Math.max(0,elapsedMs-old.reserveMs));
     }else{
@@ -351,6 +367,7 @@
   function setShip(info) {
     var size = String(info && info.size || "").toLowerCase().replace(/\s+/g, "-").replace(/^xxsmall$/, "xx-small").replace(/^xsmall$/, "x-small");
     const id = String(info && info.id || "");
+    if(id!==state.shipId)survivalClaims.clear();
     // Migrate the unbound legacy hull once; preserve existing shared cargo accounting.
     // Keyed records contain only physical damage, not cargo or wallet data.
     if (id && state.shipId && state.shipId !== id) {
@@ -446,6 +463,8 @@
     TOOLKIT_MINT: TOOLKIT_MINT,
     postPower: postPower,
     crewSurvival: crewSurvival,
+    claimCrewSurvival: claimCrewSurvival,
+    isCrewSurvivalClaimed: isCrewSurvivalClaimed,
     advanceCrewSurvival: advanceCrewSurvival,
     posts: function () { return posts; },
     POSTS: POSTS,

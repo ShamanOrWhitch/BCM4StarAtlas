@@ -190,3 +190,22 @@ test("active Calico tick advances physical survival once and evacuates incapacit
   assert.equal(session.voyage().crew.quartermaster.target,"medbay");
   assert.equal(session.voyage().crew.quartermaster.at,"aft","evacuation must follow one graph edge");
 });
+
+test("manual avatar slot follows catalog seat including repeated posts and blocks strategic duplicate work",()=>{
+  const catalog=[{id:"s",crewPosts:["pilot","weapons","weapons"]}];
+  assert.equal(voyage.crewSeatId("s",2,"weapons",catalog),"weapons-2");
+  assert.equal(voyage.crewSeatId("s",1,"weapons",catalog),"weapons-1");
+  assert.equal(voyage.crewSeatId("s",0,"weapons",catalog),null);
+  assert.equal(voyage.crewSeatId("unknown",0,"pilot",catalog),null);
+  const calls=[];
+  const damage={ship:()=>({rooms:[{id:"nose",air:1},{id:"hold",air:1},{id:"stern",air:1}]}),effects:()=>({hull:100}),
+    isCrewSurvivalClaimed:id=>id==="gunner",crewSurvival:()=>({incapacitated:false}),
+    advanceCrewSurvival:id=>{calls.push(id);return false;}};
+  const session=voyage.createSession(null,"calico-evac",{normalizeState:s=>s});
+  session.start();
+  session.setVoyage(voyage.order(session.voyage(),"gunner","turret"));
+  session.tick({powered:true,damage,crewActive:true});
+  assert.equal(calls.includes("gunner"),false);
+  assert.equal(session.voyage().crew.gunner.at,"bridge");
+  assert.equal(voyage.staffed(session.voyage().crew,"bridge",damage),false);
+});

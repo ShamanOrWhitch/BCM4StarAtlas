@@ -160,7 +160,7 @@
       '<button type="button" data-hull-control="repair" aria-label="' + say("Ремонт", "Repair") + '">✚</button>' +
       '<button type="button" data-hull-control="pump" aria-label="' + say("Насос", "Pump") + '">◐</button></div></div>' +
       '<div style="position:absolute;left:12px;right:12px;bottom:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px">' +
-      '<span data-hull-ox style="font-variant-numeric:tabular-nums">O2 100</span>' +
+      '<span data-hull-ox style="font-variant-numeric:tabular-nums">O2 —</span>' +
       '<span data-hull-weld>TOOLKITS</span>' +
       '<span data-hull-hazards style="font-variant-numeric:tabular-nums"></span>' +
       '<span data-hull-posts style="font-variant-numeric:tabular-nums"></span>' +
@@ -205,6 +205,16 @@
       { x: -4.75, y: floor + 0.42, facing: 1, sprite: null, texture: null, crew: crewSelection[0] || null, name: crewName(crewSelection[0], 0) },
       { x: 4.75, y: floor + 0.42, facing: -1, sprite: null, texture: null, crew: crewSelection[1] || null, name: crewName(crewSelection[1], 1) }
     ].slice(0, window.BCMMiniCrewSelection?.maxPlayers === 1 ? 1 : 2);
+    // Same physical ship/seat identity as the strategic deck; no inferred legacy slot.
+    const survivalShip=core()?.shipInfo?.().id;
+    const selectionShip=window.BCMMiniCrewSelection?.shipId;
+    const voyageCore=window.BCMCalicoVoyageCore;
+    for(const player of players){
+      const id=survivalShip&&survivalShip===selectionShip&&player.crew
+        ?voyageCore?.crewSeatId?.(survivalShip,player.crew.shipSeat,player.crew.shipDuty):null;
+      player.survival=id?core()?.claimCrewSurvival?.(id):null;
+      player.recovering=false;
+    }
     if (crewEl) crewEl.textContent = "CREW: " + players.map((player) => player.name).join(" / ");
     let closed = false;
     let renderer = null;
@@ -223,6 +233,7 @@
       if (closed) return;
       closed = true;
       stopExitHint?.();
+      players.forEach(player=>player.survival?.release());
       core()?.save?.();
       // The caller decides whether the ship resumes mouse lock when the hold closes.
       cancelAnimationFrame(frame);
@@ -363,7 +374,7 @@
     const air = repairState.compartments.map((item) => Math.max(0, Math.min(1, Number(item.airLevel ?? 1))));
     // Where the ship is: a breach vents air in space and floods on water (a landing on the sea, later).
     const medium = "space";
-    let oxygen = 100;
+    let survivalCarry = 0;
     let pressure = 1;
     let won = false;
     let last = performance.now();
@@ -423,7 +434,7 @@
     /** X: leave the station held, or take the free station of the zone stood in. True when something happened. */
     function takePost(index) {
       const player = players[index];
-      if (!player) return false;
+      if (!player || player.recovering || player.survival?.read()?.incapacitated) return false;
       if (helmOwner === index) {
         helmOwner = -1;
         pilotMode = false;
@@ -971,7 +982,7 @@
         const target = D && D.ship().parts.filter(p => (p.condition < 100 || p.breach > 0) && partMeshes[p.id])
           .map(p => ({ p, d: Math.hypot(point.x - partMeshes[p.id].position.x, point.y - partMeshes[p.id].position.y) }))
           .filter(t => t.d < 0.48).sort((a,b) => a.d - b.d)[0]?.p;
-        const repairer = target ? players.findIndex((p,i) => i !== helmOwner && D.canReach(target, p.x, p.y)) : -1;
+        const repairer = target ? players.findIndex((p,i) => !p.recovering && !p.survival?.read()?.incapacitated && i !== helmOwner && D.canReach(target, p.x, p.y)) : -1;
         if (target && repairer >= 0) {
           action = "repair";
         } else if (crewIndex >= 0) {
@@ -1081,8 +1092,9 @@
     const repairTargets = players.map(() => null);
     function tick(now) {
       if (closed) return;
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const dt = Math.max(0,Math.min(0.05, (now - last) / 1000));
       last = now;
+      if(document.hidden){frame=requestAnimationFrame(tick);return;}
       const D = core();
       shotCooldown = Math.max(0, shotCooldown - dt);
       if (keys.q) pressure = Math.max(0.45, pressure - dt * 0.35);
@@ -1115,7 +1127,35 @@
       else if (padExitArmed) { padClosedAt = performance.now(); finish(); return; }
       const inputs = players.map((player, index) => playerInput(index, assignedPads[index]));
       const submergedRooms = players.map((player) => water[roomAt(player.x)] > 0.42);
-      const submergedCount = submergedRooms.filter(Boolean).length;
+      survivalCarry+=dt*1000;
+      const survivalMs=Math.floor(survivalCarry+1e-6);
+      survivalCarry-=survivalMs;
+      players.forEach((player,index)=>{
+        const lease=player.survival;
+        const before=lease?.read();
+        if(!before)return;
+        const room=roomAt(player.x);
+        if(before.incapacitated)player.recovering=true;
+        if(survivalMs>0)lease.advance(survivalMs,D.ROOMS[room].id,player.recovering,submergedRooms[index]);
+        const after=lease.read();
+        if(after?.incapacitated)player.recovering=true;
+        if(player.recovering&&after?.health>=25)player.recovering=false;
+        if(!player.recovering)return;
+        if(helmOwner===index){helmOwner=-1;pilotMode=false;}
+        const held=postOf(index);if(held)postOwner[held]=-1;
+        // Assisted evacuation to the nearest breathable, unflooded compartment.
+        if(air[room]<.3||submergedRooms[index]){
+          const safe=rooms.map((r,i)=>({i,x:(r.x0+r.x1)/2})).filter(r=>air[r.i]>=.3&&water[r.i]<=.42)
+            .sort((a,b)=>Math.abs(a.x-player.x)-Math.abs(b.x-player.x))[0];
+          if(safe){
+            const delta=safe.x-player.x;
+            player.x+=Math.sign(delta)*Math.min(Math.abs(delta),2.5*dt);
+            if(player.sprite)player.sprite.position.x=player.x;
+          }
+        }
+        const input=inputs[index];
+        Object.assign(input,{dx:0,dy:0,pump:false,shoot:false,reload:false,repair:false,helm:false});
+      });
       const toggleRequester = inputs.findIndex((input, index) => input.helm && !helmToggleWasDown[index]);
       if (toggleRequester >= 0) helmTogglePending = true;
       if (helmTogglePending) {
@@ -1248,14 +1288,6 @@
         const r = D.repair(target.id, dt);
         if (r) mending.push({ part: target, r });
       });
-      // Breathing: under water, or in a compartment whose air is going.
-      const choking = players.some((player) => air[roomAt(player.x)] < 0.3);
-      if (submergedCount || choking) oxygen = Math.max(0, oxygen - 9 * dt);
-      else oxygen = Math.min(100, oxygen + 7 * dt);
-      if (oxygen <= 0) {
-        oxygen = 100;
-        status.textContent = say("Воздух кончился. Уйди в отсек с воздухом и заделай пробоину.", "Oxygen depleted. Get to a compartment with air and close the breach.");
-      }
       if (gunTarget && gunTarget.visible) {
         const lateral = Math.sin(flightTime * 0.62 + flightHeading * 2.1) * (0.34 + enginePower * 1.25);
         gunTarget.position.x = 0.7 + lateral;
@@ -1277,7 +1309,7 @@
       if (pointerInteraction && pointerInteraction.action === "repair" && D && pointerInteraction.partId) {
         const target = D.part(pointerInteraction.partId);
         const index = pointerInteraction.playerIndex, player = players[index];
-        const r = target && player && index !== helmOwner && D.canReach(target, player.x, player.y) && !worked.has(target.id)
+        const r = target && player && !player.recovering && !player.survival?.read()?.incapacitated && index !== helmOwner && D.canReach(target, player.x, player.y) && !worked.has(target.id)
           ? D.repair(target.id, dt) : null;
         if (r) { worked.add(target.id); mending.push({ part: target, r }); }
       }
@@ -1308,8 +1340,10 @@
         status.textContent = say("Корабль цел. Toolkits: ", "The ship is whole. Toolkits: ") + kits;
       }
       won = !broken.length;
-      oxEl.textContent = "O2 " + Math.round(oxygen) + " · " + air.map(a => Math.round(a * 100)).join("/");
-      oxEl.style.color = air.some(a => a < 0.3) ? "#ffad83" : "#c4d2d9";
+      const survival=players.map(player=>player.survival?.read());
+      oxEl.textContent=survival.map((v,i)=>"P"+(i+1)+" O2 "+(v?Math.ceil(v.airSeconds)+"s · HP "+Math.ceil(v.health):"—")).join(" / ")+" · "+air.map(a=>Math.round(a*100)).join("/");
+      oxEl.style.color=survival.some(v=>v&&(v.airSeconds<10||v.incapacitated))||air.some(a=>a<.3)?"#ffad83":"#c4d2d9";
+      if(players.some(p=>p.recovering)&&!mending.length)status.textContent=say("Эвакуация экипажа — нужен безопасный отсек","Crew evacuation — find a safe compartment");
       const walletLeft = D ? Math.max(0, D.cargo().wallet - D.cargo().walletSpent) : 0;
       weldEl.textContent = "TOOLKITS " + kits + (walletLeft ? " +" + walletLeft + say(" кошелёк", " wallet") : "")
         + (fx ? " · HP " + Math.round(D.hp()) + "/" + Math.round(D.maxHp()) + " · " + say("КОРПУС ", "HULL ") + Math.round(fx.hull) + "%" : "");
