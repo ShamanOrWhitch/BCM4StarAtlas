@@ -209,3 +209,24 @@ test("manual avatar slot follows catalog seat including repeated posts and block
   assert.equal(session.voyage().crew.gunner.at,"bridge");
   assert.equal(voyage.staffed(session.voyage().crew,"bridge",damage),false);
 });
+
+test("workshop filter consumes one physical ration and scrap, requires staffed powered workshop, saves by ship",()=>{
+  const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+  const deck={normalizeState:s=>s};
+  const s=voyage.createSession(storage,"calico-evac",deck);s.start();
+  s.setVoyage(voyage.locate(s.voyage(),voyage.PORTS.oni));
+  assert.equal(s.craftFilter(powered),false);
+  assert.equal(s.buyScrap(powered),true);
+  assert.equal(s.voyage().credits,11);assert.equal(s.workshopStock().scrap,1);
+  assert.equal(s.craftFilter(powered),false);
+  s.setVoyage(voyage.order(s.voyage(),"gunner","workshop"));
+  for(let i=0;i<5;i++)s.tick(powered);
+  const water=s.supplies().water;
+  assert.equal(s.craftFilter({powered:false}),false);
+  assert.equal(s.craftFilter(powered),true);
+  assert.equal(s.supplies().water,water-1);assert.equal(s.workshopStock().scrap,0);
+  assert.equal(s.workshopStock().filter,1);assert.equal(s.craftFilter(powered),false);
+  const reload=voyage.createSession(storage,"calico-evac",deck);
+  assert.equal(reload.workshopStock().filter,1);assert.equal(reload.supplies().water,water-1);
+  assert.equal(voyage.createSession(storage,"other",deck).workshopStock().filter,0);
+});

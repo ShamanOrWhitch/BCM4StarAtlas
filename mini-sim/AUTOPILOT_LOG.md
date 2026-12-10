@@ -45,3 +45,5 @@
 - 2026-12-10 — Dr GPT — IDEA-077-3 #340 / 0.17.72, base 31c88f5f — Hull Dive и Calico общий физический резерв/HP с exclusive seat lease, flood exposure, эвакуация, исправление id турели. CI pending; следующий ID IDEA-077-4 общий HP поверхности или независимая задача склада.
 
 - 2026-12-10 — Dr GPT — IDEA-077-4 #341 / 0.17.73, base cba9296a — общий thermal HP на острове, lease, recovery, HUD, fix Tower red obsolete repair-loop boundary. CI pending; следующий ID IDEA-077 ресурсный рецепт или независимый склад.
+
+- 2026-12-10 — Dr GPT — IDEA-077-4 #342 / 0.17.74, base efe0e836 — рецепт лом + вода → фильтр, реальная покупка/победа, работающая мастерская, keyed save/HUD. CI pending; далее установка фильтра в физический life support.

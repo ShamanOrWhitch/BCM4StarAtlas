@@ -335,6 +335,7 @@
     const initialSupplies=roster.length*SUPPLY_RULES.initialPerCrew;
     const supplies={food:bounded(saved?.supplies?.food,supplyCapacity,initialSupplies),
       water:bounded(saved?.supplies?.water,supplyCapacity,initialSupplies)};
+    const workshopStock={scrap:bounded(saved?.workshopStock?.scrap,supplyCapacity,0),filter:bounded(saved?.workshopStock?.filter,supplyCapacity,0)};
     const needs=id=>Object.hasOwn(workTicks,id)?crewNeeds(foodTicks[id],workTicks[id],waterTicks[id]):null;
     const validSupply=kind=>kind==="food"||kind==="water";
     const canUseSupply=(id,kind)=>started&&voyage.hull>0&&validSupply(kind)&&supplies[kind]>0&&!!needs(id)&&
@@ -342,6 +343,11 @@
     const canBuySupply=(kind,options)=>started&&validSupply(kind)&&supplies[kind]<supplyCapacity&&
       voyage.credits>=SUPPLY_RULES.price&&voyage.hull>0&&portOf(voyage.sector)==="oni"&&
       status(voyage,options).online&&staffed(voyage.crew,"cargo",options?.damage)&&!voyage.pirate;
+    const canBuyScrap=options=>started&&voyage.hull>0&&portOf(voyage.sector)==="oni"&&
+      workshopStock.scrap<supplyCapacity&&voyage.credits>=SUPPLY_RULES.price&&
+      status(voyage,options).online&&staffed(voyage.crew,"cargo",options?.damage)&&!voyage.pirate;
+    const canCraftFilter=options=>started&&voyage.hull>0&&workshopStock.scrap>0&&supplies.water>0&&
+      workshopStock.filter<supplyCapacity&&status(voyage,options).online&&staffed(voyage.crew,"workshop",options?.damage);
     function advanceTick(options){
       if(options?.crewActive===true&&voyage.hull>0){
         needsTicks++;
@@ -376,7 +382,7 @@
     }
     function save() {
       const { hull, ...trip } = voyage;
-      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, moveProgress, fatigueShots })); } catch {}
+      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, workshopStock, moveProgress, fatigueShots })); } catch {}
     }
     if (saved?.version !== 2 && (saved || trip)) save();
     return {
@@ -388,6 +394,10 @@
       needs,
       supplies:()=>({...supplies,capacity:supplyCapacity}),
       canUseSupply,canBuySupply,
+      workshopStock:()=>({...workshopStock,capacity:supplyCapacity}),
+      canBuyScrap,canCraftFilter,
+      buyScrap(options){if(!canBuyScrap(options))return false;workshopStock.scrap++;voyage={...voyage,credits:voyage.credits-SUPPLY_RULES.price};save();return true;},
+      craftFilter(options){if(!canCraftFilter(options))return false;workshopStock.scrap--;supplies.water--;workshopStock.filter++;save();return true;},
       useSupply(id,kind){
         if(!canUseSupply(id,kind))return false;
         const debt=kind==="food"?foodTicks:waterTicks;
@@ -411,7 +421,10 @@
           hit=fatigueShots===0;
           fatigueShots=(fatigueShots+1)%EXHAUSTION.hitEvery;
         }
-        voyage=fire(voyage,{...options,hit});save();return {fired:true,hit};
+        const previous=voyage.convoy;
+        voyage=fire(voyage,{...options,hit});
+        if(previous!=="repelled"&&voyage.convoy==="repelled")workshopStock.scrap=Math.min(supplyCapacity,workshopStock.scrap+1);
+        save();return {fired:true,hit};
       },
       activeSeconds:()=>ticks*VOYAGE_TICK_MS/1000,
       phase:(context)=>voyagePhase(voyage,context),
