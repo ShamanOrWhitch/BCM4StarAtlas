@@ -201,3 +201,16 @@ test("Twinsun stock rock and shrub alternatives preserve the old seed and one ro
   assert.equal(desertScatterVariant("first",1,3),desertScatterVariant("first",1,3));
   assert.ok(scatterVariantFits(6,700,400));assert.ok(!scatterVariantFits(6,850,400));
 });
+
+
+test("island placement audit rejects penetration across batches, accepts surface contact and separate heights",async()=>{
+ const {createPlacementAudit,overlapVolume}=await import("../mini-sim/first-planet/src/game/island/placement-audit.ts");
+ const audit=createPlacementAudit(),box=(x,y,z)=>({min:{x,y,z},max:{x:x+2,y:y+2,z:z+2}});
+ assert.equal(audit.reserve("landmark",box(0,0,0)),true);
+ assert.equal(audit.reserve("tree",box(1,0,1)),false);
+ assert.equal(audit.reserve("rock",box(2,0,0)),true);
+ assert.equal(audit.reserve("high platform",box(0,3,0)),true);
+ assert.equal(overlapVolume(box(0,0,0),box(0,2,0)),0);
+ const report=audit.report();assert.equal(report.placed.length,3);assert.equal(report.rejected[0].against,"landmark");assert.equal(report.rejected[0].name,"tree");assert.equal(report.rejected[0].overlap,2);
+ report.placed[0].bounds.min.x=100;assert.equal(audit.report().placed[0].bounds.min.x,0);
+});

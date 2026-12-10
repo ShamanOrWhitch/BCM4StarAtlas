@@ -18,6 +18,7 @@ import { createCargoPresentation, cargoLandingBounce } from "./events";
 import { createOpusLook } from "./opus-look";
 import { applyLayout, currentLayout } from "./layout";
 import { planetPropPlan, desertSettlementPlan, desertScatterVariant, scatterVariantFits, oasisFlowerPlan } from "./planet-props";
+import { createPlacementAudit } from "./placement-audit";
 import { createFableLook } from "./fable-look";
 import {
   BIKE_PARK,
@@ -1173,6 +1174,7 @@ export function createIsland(
   const planetStock = planetPropPlan(planet.id);
   const desertStock = desertSettlementPlan(planet.id);
   const planetProps: Array<{file:string;kind:"scatter"|"landmark";count:number;triangles:number}> = [];
+  const placementAudit=createPlacementAudit();
   let fableDeadTree=false;
   const berthVariants:Array<{id:string;parkedFile:string;flightFile:string;x:number;y:number;z:number}>=[];
   let showcaseJetjet:{x:number;z:number;y:number;parkedFile:string;flightFile:string;flightHull?:THREE.Object3D|null}|null=null;
@@ -1291,6 +1293,10 @@ export function createIsland(
     for (const person of Object.values(NPC)) {
       if (Math.hypot(x - person.x, z - person.z) < pad + 1.2) return false;
     }
+    // Story and collectible anchors must not disappear inside a prop.
+    for(const point of [...CRYSTALS,KEY_SPOT,CHEST,STORY_BOX,BIKE_PARK,RING,...BRAZIERS]){
+      if(Math.hypot(x-point.x,z-point.z)<pad+1.0)return false;
+    }
     return true;
   }
   function block(x: number, z: number, radius: number, height: number) {
@@ -1315,6 +1321,68 @@ export function createIsland(
         for (const part of beaconStandIn) part.visible = false;
       } catch (err) {
         console.warn("BCM lighthouse kept the built beacon", err);
+      }
+    }
+    const landmarks: Array<[string, string, number, number, number, number]> = [
+      ["desert_next_stage/models/mesa_tall.glb", "desert/mesa_tall.glb", 16, 48, 6, 0.35],
+      ["desert_next_stage/models/mesa_wide.glb", "desert/mesa_wide.glb", 7.2, 46, -16, 1.1],
+      ["desert_next_stage/models/red_rock_spires.glb", "desert/spires.glb", 12, -58, 14, 0.4],
+      ["desert_next_stage/models/red_boulder_cluster.glb", "desert/boulders.glb", 3.1, -40, 28, 0.7],
+      ["desert_next_stage/models/desert_flat_canopy_tree.glb", "desert/canopy.glb", 6.4, -28, 36, 0.25],
+      ["desert_next_stage/models/desert_dome_house.glb", "desert/dome_house.glb", 5.4, 32, 28, 0.6],
+      ["desert_next_stage/models/ruined_wall.glb", "desert/ruined_wall.glb", 3.3, -32, -22, 0.45],
+      ["desert_next_stage/models/ruined_watchtower.glb", "desert/watchtower.glb", 8.2, 40, -30, 0.9],
+    ];
+    for (const [index,[propPath, previewFile, originalHeight, wantX, wantZ, yaw]] of landmarks.entries()) {
+      const stock=planetStock?.landmarks.find(p=>p.slot===index) ?? desertStock.find(p=>p.slot===index);
+      if (!alive || !fits(wantX, wantZ, 3.2)) continue;
+      try {
+        let mesh:THREE.Object3D|null=null, height=originalHeight, usedStock=false;
+        if(stock){
+          try {mesh=stock.file==="desert_settle/glow_obelisk.glb"?await loadGlowingObelisk(stock.file,stock.height):await loadStockMesh(stock.file,stock.height);height=stock.height;usedStock=true;}
+          catch(err){if(!alive)return;console.warn("BCM stock landmark fallback",stock.file,err);}
+        }
+        if(!mesh)mesh=await loadMesh(libraryUrl(propPath) || meshUrl(previewFile),height,"y");
+        if (!alive) return;
+        mesh.position.set(wantX, surfaceY(wantX, wantZ), wantZ);
+        mesh.rotation.y = yaw;
+        scene.add(mesh);
+        mesh.updateWorldMatrix(true, true);
+        // BUG-013: a wide landmark asked for on a steep slope (the ruined wall on
+        // the crystal ridge) moves to the nearest ground level enough to carry it.
+        const foot = new THREE.Box3().setFromObject(mesh);
+        const half = Math.min(9, Math.max(foot.max.x - foot.min.x, foot.max.z - foot.min.z) / 2);
+        const spot = levelSpot(wantX, wantZ, half, Math.max(0.6, height * 0.22), 14, (px, pz) => fits(px, pz, 3.2));
+        const x = spot.x;
+        const z = spot.z;
+        sit(mesh, x, z);
+        mesh.updateWorldMatrix(true, true);
+        const bounds = new THREE.Box3().setFromObject(mesh);
+        if(!fits(x,z,3.2)||!placementAudit.reserve((usedStock&&stock?stock.file:propPath)+"@"+x+","+z,bounds)){
+          scene.remove(mesh);
+          continue;
+        }
+        occupied.push([x,z,Math.max(.3,(bounds.max.x-bounds.min.x)/2,(bounds.max.z-bounds.min.z)/2)]);
+        const sx = bounds.max.x - bounds.min.x;
+        const sz = bounds.max.z - bounds.min.z;
+        if(usedStock&&stock){
+          mesh.name=stock.file;
+          planetProps.push({file:stock.file,kind:"landmark",count:1,triangles:propTriangles(mesh)});
+        }
+        if (sx > 1.2 && sz > 1.2 && sx < 28 && sz < 28) {
+          sim.addProp({
+            minX: bounds.min.x + 0.3,
+            maxX: bounds.max.x - 0.3,
+            minY: bounds.min.y,
+            maxY: bounds.max.y,
+            minZ: bounds.min.z + 0.3,
+            maxZ: bounds.max.z - 0.3,
+          });
+        } else if (height > 4) {
+          block(x, z, Math.min(12, 2 + height * 0.45), height);
+        }
+      } catch (err) {
+        console.warn("BCM landmark skipped", propPath, err);
       }
     }
     const scatter: Array<[string, number, Array<[number, number]>]> = [
@@ -1355,19 +1423,30 @@ export function createIsland(
         }
         if(!alive)return;
         const batchOf=(model:THREE.Mesh,points:Array<[number,number]>,offset:number,modelFile?:string)=>{
-          const batch=new THREE.InstancedMesh(model.geometry,model.material,points.length);
-          batch.castShadow=false;
-          batch.receiveShadow=false;
+          const matrices:THREE.Matrix4[]=[];
+          model.geometry.computeBoundingBox();
+          const local=model.geometry.boundingBox;
+          if(!local)return;
           points.forEach(([x,z],i)=>{
             const reach=Math.max(0.3,height*0.3);
             dummy.position.set(x,Math.max(lowestGround(x-reach,x+reach,z-reach,z+reach),groundY(x,z)-height*0.34),z);
             dummy.rotation.set(0,(i+offset)*0.7,0);
             dummy.scale.set(1,1,1);
             dummy.updateMatrix();
-            batch.setMatrixAt(i,dummy.matrix);
+            const bounds=local.clone().applyMatrix4(dummy.matrix);
+            const name=(modelFile??file)+"@"+x+","+z;
+            if(!placementAudit.reserve(name,bounds))return;
+            matrices.push(dummy.matrix.clone());
+            // Later decorative claims also see the actual accepted position.
+            occupied.push([x,z,Math.max(.3,(bounds.max.x-bounds.min.x)/2,(bounds.max.z-bounds.min.z)/2)]);
           });
+          if(!matrices.length)return;
+          const batch=new THREE.InstancedMesh(model.geometry,model.material,matrices.length);
+          batch.castShadow=false;
+          batch.receiveShadow=false;
+          matrices.forEach((matrix,i)=>batch.setMatrixAt(i,matrix));
           batch.instanceMatrix.needsUpdate=true;
-          if(modelFile){batch.name=modelFile;planetProps.push({file:modelFile,kind:"scatter",count:points.length,triangles:propTriangles(model)*points.length});}
+          if(modelFile){batch.name=modelFile;planetProps.push({file:modelFile,kind:"scatter",count:matrices.length,triangles:propTriangles(model)*matrices.length});}
           scene.add(batch);
         };
         const primaryCount=placed.length-(variant?1:0);
@@ -1375,63 +1454,6 @@ export function createIsland(
         if(variant&&variantFile)batchOf(variant,placed.slice(primaryCount),primaryCount,variantFile);
       } catch (err) {
         console.warn("BCM prop skipped", file, err);
-      }
-    }
-    const landmarks: Array<[string, string, number, number, number, number]> = [
-      ["desert_next_stage/models/mesa_tall.glb", "desert/mesa_tall.glb", 16, 48, 6, 0.35],
-      ["desert_next_stage/models/mesa_wide.glb", "desert/mesa_wide.glb", 7.2, 46, -16, 1.1],
-      ["desert_next_stage/models/red_rock_spires.glb", "desert/spires.glb", 12, -58, 14, 0.4],
-      ["desert_next_stage/models/red_boulder_cluster.glb", "desert/boulders.glb", 3.1, -40, 28, 0.7],
-      ["desert_next_stage/models/desert_flat_canopy_tree.glb", "desert/canopy.glb", 6.4, -28, 36, 0.25],
-      ["desert_next_stage/models/desert_dome_house.glb", "desert/dome_house.glb", 5.4, 32, 28, 0.6],
-      ["desert_next_stage/models/ruined_wall.glb", "desert/ruined_wall.glb", 3.3, -32, -22, 0.45],
-      ["desert_next_stage/models/ruined_watchtower.glb", "desert/watchtower.glb", 8.2, 40, -30, 0.9],
-    ];
-    for (const [index,[propPath, previewFile, originalHeight, wantX, wantZ, yaw]] of landmarks.entries()) {
-      const stock=planetStock?.landmarks.find(p=>p.slot===index) ?? desertStock.find(p=>p.slot===index);
-      if (!alive || !fits(wantX, wantZ, 3.2)) continue;
-      try {
-        let mesh:THREE.Object3D|null=null, height=originalHeight, usedStock=false;
-        if(stock){
-          try {mesh=stock.file==="desert_settle/glow_obelisk.glb"?await loadGlowingObelisk(stock.file,stock.height):await loadStockMesh(stock.file,stock.height);height=stock.height;usedStock=true;}
-          catch(err){if(!alive)return;console.warn("BCM stock landmark fallback",stock.file,err);}
-        }
-        if(!mesh)mesh=await loadMesh(libraryUrl(propPath) || meshUrl(previewFile),height,"y");
-        if (!alive) return;
-        mesh.position.set(wantX, surfaceY(wantX, wantZ), wantZ);
-        mesh.rotation.y = yaw;
-        scene.add(mesh);
-        mesh.updateWorldMatrix(true, true);
-        // BUG-013: a wide landmark asked for on a steep slope (the ruined wall on
-        // the crystal ridge) moves to the nearest ground level enough to carry it.
-        const foot = new THREE.Box3().setFromObject(mesh);
-        const half = Math.min(9, Math.max(foot.max.x - foot.min.x, foot.max.z - foot.min.z) / 2);
-        const spot = levelSpot(wantX, wantZ, half, Math.max(0.6, height * 0.22), 14, (px, pz) => fits(px, pz, 3.2));
-        const x = spot.x;
-        const z = spot.z;
-        sit(mesh, x, z);
-        mesh.updateWorldMatrix(true, true);
-        const bounds = new THREE.Box3().setFromObject(mesh);
-        const sx = bounds.max.x - bounds.min.x;
-        const sz = bounds.max.z - bounds.min.z;
-        if(usedStock&&stock){
-          mesh.name=stock.file;
-          planetProps.push({file:stock.file,kind:"landmark",count:1,triangles:propTriangles(mesh)});
-        }
-        if (sx > 1.2 && sz > 1.2 && sx < 28 && sz < 28) {
-          sim.addProp({
-            minX: bounds.min.x + 0.3,
-            maxX: bounds.max.x - 0.3,
-            minY: bounds.min.y,
-            maxY: bounds.max.y,
-            minZ: bounds.min.z + 0.3,
-            maxZ: bounds.max.z - 0.3,
-          });
-        } else if (height > 4) {
-          block(x, z, Math.min(12, 2 + height * 0.45), height);
-        }
-      } catch (err) {
-        console.warn("BCM landmark skipped", propPath, err);
       }
     }
   })();
@@ -2489,7 +2511,7 @@ export function createIsland(
     }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, visualY:cargoRoot.position.y, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls,
       landingPad: landingPadModel?.name ?? null, landingPadAt: landingPadModel?.position.toArray() ?? null, landingPadFallback: pad.visible,
       groundMaps: groundTextures.map(t=>({name:t.name,width:t.image.width,height:t.image.height})), terrainShaderReady,
-      planetProps: planetProps.slice(), fableDeadTree, berthVariants:berthVariants.map(v=>({...v})),
+      planetProps: planetProps.slice(), placementAudit: placementAudit.report(), placementSeed: Number(context.planetSeed)>>>0, fableDeadTree, berthVariants:berthVariants.map(v=>({...v})),
       showcaseJetjet:showcaseJetjet?{x:showcaseJetjet.x,z:showcaseJetjet.z,y:showcaseJetjet.y,parkedFile:showcaseJetjet.parkedFile,flightFile:showcaseJetjet.flightFile,flightReady:!!showcaseJetjet.flightHull}:null,
       dayMap: skyLayers.day.map?.name ?? null, nightMap: skyLayers.night.map?.name ?? null,
       dayOpacity: skyLayers.day.opacity, nightOpacity: skyLayers.night.opacity,
