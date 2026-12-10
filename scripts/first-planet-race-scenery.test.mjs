@@ -107,3 +107,31 @@ test("T18: all 24 shore models are lightweight and remain outside the race lane"
   }
   assert.equal(count,24);
 });
+
+test("stock lap variants replace compatible free slots, with bounded texture-free GLBs",()=>{
+  const seen=new Set();
+  for(const planet of [undefined,"first","akenat","ioki","pearce","fable","opus"]){
+    for(let seed=1;seed<=12;seed++){
+      const track=buildTrack(seed,planet,1);
+      const props=scenery.sceneryProps(track,scenery.raceSceneryFor(planet),seed);
+      const plan=scenery.raceLegacyPropPlan(planet,track,props);
+      assert.ok(plan.length<=3);
+      const reserved=new Set(scenery.raceDecorPlan(planet,track,props)?.props.map(p=>p.slot)??[]);
+      for(const s of plan){
+        assert.ok(!reserved.has(s.slot));reserved.add(s.slot);
+        const kind=props[s.slot].kind;
+        assert.ok(({palm:"palm_tree",buoy:"navigation_buoy_red",rock:"rock_cluster",cactus:"cactus_barrel_tall",pyramid:"desert_pyramid",deadtree:"dead_desert_tree"})[kind]===s.file.split("/").pop().replace(".glb",""));
+        assert.ok(track.samples.every(t=>Math.hypot(t.x-props[s.slot].x,t.z-props[s.slot].z)>track.halfWidth+2));
+        if(seen.has(s.file))continue;seen.add(s.file);
+        const glb=readFileSync(new URL("mini-sim/first-planet/mesh/library/"+s.file,ROOT));
+        assert.equal(glb.readUInt32LE(0),0x46546c67);assert.ok(glb.length<=32000,s.file);
+        const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+        assert.equal(d.images?.length??0,0,s.file);
+        assert.ok(d.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+d.accessors[p.indices??p.attributes.POSITION].count/3,0)<=800,s.file);
+      }
+      assert.deepEqual(scenery.raceLegacyPropPlan(planet,{...track,heightAt:()=>0},props),[]);
+      assert.deepEqual(scenery.raceLegacyPropPlan(planet,track,props),plan);
+    }
+  }
+  assert.equal(seen.size,6);
+});

@@ -10,7 +10,7 @@ import { createSeededRandom, seededShuffle } from "./seed";
 import { ROAD_Y, sampleAt, type Track } from "./track";
 import { aimNose, bake } from "./island/bake";
 import { libraryUrl, propUrl } from "./mesh-url";
-import { raceSceneryFor, sceneryProps, raceDecorPlan, raceShorePlan, LAP_SHORE, type RaceScenery, type SceneryProp } from "./race-scenery";
+import { raceSceneryFor, sceneryProps, raceDecorPlan, raceLegacyPropPlan, raceShorePlan, LAP_SHORE, type RaceScenery, type SceneryProp } from "./race-scenery";
 
 export type Phase = "gate" | "race" | "pause" | "finish";
 
@@ -83,7 +83,7 @@ export type World = {
   gateStatus: () => GateStatus;
   auditGates: () => HazardAudit;
   landmarkStatus: () => {loaded:boolean;failed:boolean;settled:boolean;visible:boolean;fallback:boolean;anchor:number[]};
-  raceDecorStatus: () => {planned:string[]; models:{file:string;triangles:number;at:number[]}[]};
+  raceDecorStatus: () => {planned:string[]; models:{file:string;triangles:number;at:number[]}[]; variantPlanned:string[]; variants:{file:string;triangles:number;at:number[]}[]};
   raceShoreStatus: () => {planned:string[]; models:{file:string;triangles:number;at:number[]}[]};
   auditLandmark: () => HazardAudit;
   hazardStatus: () => HazardStatus;
@@ -653,6 +653,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const trackRef = { current: null as Track | null };
   let decor: THREE.Group | null = null;
   let decorPlanFiles: string[] = [];
+  let variantPlanFiles: string[] = [];
   let shorePlanFiles: string[] = [];
   function raceShoreStatus() {
     const models:{file:string;triangles:number;at:number[]}[]=[];
@@ -662,7 +663,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   function raceDecorStatus() {
     const models:{file:string;triangles:number;at:number[]}[]=[];
     decor?.traverse(o=>{const m=o as THREE.Mesh;if(m.isMesh&&m.userData.raceDecorFile)models.push({file:m.userData.raceDecorFile,triangles:m.geometry.getAttribute("position").count/3,at:m.position.toArray()});});
-    return {planned:decorPlanFiles.slice(),models};
+    const variants:{file:string;triangles:number;at:number[]}[]=[];
+    decor?.traverse(o=>{const m=o as THREE.Mesh;if(m.isMesh&&m.userData.raceVariantFile)variants.push({file:m.userData.raceVariantFile,triangles:m.geometry.getAttribute("position").count/3,at:m.position.toArray()});});
+    return {planned:decorPlanFiles.slice(),models,variantPlanned:variantPlanFiles.slice(),variants};
   }
   const roadMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84 });
   let road: THREE.Mesh | null = null;
@@ -1159,7 +1162,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     decor = new THREE.Group();
     decor.name = "race-decor-" + scenery.id;
     const here = decor;
-    decorPlanFiles=[];shorePlanFiles=[];
+    decorPlanFiles=[];shorePlanFiles=[];variantPlanFiles=[];
     scene.add(decor);
     const lin = (c: [number, number, number]): Rgb => {
       const out = new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
@@ -1340,20 +1343,24 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       const props=sceneryProps(track,scenery,sceneSeed);
       const planned=raceDecorPlan(sceneryPlanet,track,props);
       const propGroups=props.map(prop=>{const g=buildProp(prop);here.add(g);return g;});
-      if(planned){
-        decorPlanFiles=[planned.gate,...planned.props.map(p=>p.file)];
+      const variants=raceLegacyPropPlan(sceneryPlanet,track,props);
+      variantPlanFiles=variants.map(p=>p.file);
+      if(planned||variants.length){
+        decorPlanFiles=planned?[planned.gate,...planned.props.map(p=>p.file)]:[];
         const loader=new GLTFLoader();
-        const attach=async(file:string,height:number,place:(mesh:THREE.Mesh)=>void)=>{
+        const attach=async(file:string,height:number,place:(mesh:THREE.Mesh)=>void,variant=false)=>{
           try{
             const gltf=await loader.loadAsync(libraryUrl(file));
             if(disposed||decor!==here){disposeRaw(gltf.scene);return;}
             const mesh=bakeOwned(gltf.scene,height,"y");
             if(mesh.geometry.getAttribute("position").count/3>800){retire(mesh);return;}
-            mesh.name=file;mesh.userData.raceDecorFile=file;
+            mesh.name=file;
+            if(variant)mesh.userData.raceVariantFile=file;
+            else mesh.userData.raceDecorFile=file;
             place(mesh);
           }catch{/* original procedural object remains */}
         };
-        void attach(planned.gate,6.7,mesh=>{
+        if(planned)void attach(planned.gate,6.7,mesh=>{
           // Authored posts have a clear half-width of 6m. Keep the actual
           // track clear even when the race mode changes its width.
           mesh.scale.x=(track.halfWidth+.5)/6;
@@ -1363,7 +1370,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           gantry.add(mesh);
           retireMany(old);
         });
-        for(const spec of planned.props){
+        for(const spec of [...(planned?.props??[]),...variants]){
           const fallback=propGroups[spec.slot],prop=props[spec.slot];
           void attach(spec.file,spec.height,mesh=>{
             mesh.geometry.computeBoundingBox();
@@ -1374,7 +1381,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
             mesh.rotation.copy(fallback.rotation);
             here.add(mesh);
             retire(fallback);
-          });
+          },variants.includes(spec));
         }
       }
     }

@@ -220,3 +220,24 @@ export function raceShorePlan(planet: string | undefined, track: Track) {
   }
   return [];
 }
+
+
+// Stock: replace at most one existing primitive per compatible kind. The
+// planet-specific T14 slots stay reserved; no new placements or map-road props.
+const LEGACY_RACE_PROPS: Partial<Record<SceneryId, Array<{kind:PropKind;file:string;height:number}>>> = {
+  coast: [{kind:"palm",file:"coastal_environment/coastal_environment/palm_tree.glb",height:3.6},{kind:"buoy",file:"coastal_environment/coastal_environment/navigation_buoy_red.glb",height:2.45},{kind:"rock",file:"coastal_pack02/coastal_pack02/rock_cluster.glb",height:1.3}],
+  desert: [{kind:"cactus",file:"desert_details/cactus_barrel_tall.glb",height:3.2},{kind:"pyramid",file:"desert_pack01/desert_pyramid.glb",height:5}],
+  lava: [{kind:"deadtree",file:"desert_pack01/dead_desert_tree.glb",height:3.1}],
+};
+export function raceLegacyPropPlan(planet:string|undefined,track:Track,props:SceneryProp[]) {
+  if(track.heightAt) return [];
+  const reserved=new Set(raceDecorPlan(planet,track,props)?.props.map(p=>p.slot)??[]);
+  const result:Array<{slot:number;file:string;height:number}>=[];
+  for(const spec of LEGACY_RACE_PROPS[raceSceneryFor(planet).id]??[]){
+    const slot=props.findIndex((p,i)=>p.kind===spec.kind&&!reserved.has(i));
+    if(slot<0)continue;
+    reserved.add(slot);
+    result.push({slot,file:spec.file,height:spec.height});
+  }
+  return result;
+}

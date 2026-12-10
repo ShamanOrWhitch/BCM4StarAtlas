@@ -1750,9 +1750,7 @@
       "files": [
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/lighthouse.glb",
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/lighthouse_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/navigation_buoy_red.glb",
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/navigation_buoy_red_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/palm_tree.glb",
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/palm_tree_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/preview.jpg",
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/race_finish_gate.glb",
@@ -1783,7 +1781,6 @@
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/life_ring.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/life_ring_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/preview.jpg",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/rock_cluster.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/rock_cluster_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/sea_rock_arch.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/sea_rock_arch_depth.png",
@@ -1802,7 +1799,6 @@
       "files": [
         "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_round.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_round_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_tall.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_tall_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_branching.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_branching_depth.png",
@@ -1886,11 +1882,9 @@
         "mini-sim/first-planet/mesh/library/desert_pack01/cactus_cluster_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/cactus_tall.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/cactus_tall_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/dead_desert_tree.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/dead_desert_tree_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_market_awning.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_market_awning_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/desert_pyramid.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_pyramid_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_race_banner.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_race_banner_depth.png",
@@ -2040,6 +2034,28 @@
       "files": [
         "mini-sim/assets/ring-bosses/mobs.webp"
       ]
+    },
+    {
+      "id": "STOCK-RACE-LEGACY-PROPS",
+      "status": "consumer",
+      "reason": "0.17.48: six texture-free authored GLBs replace at most three compatible primitive lap props; no new map road placements. Browser acceptance pending.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/palm_tree.glb",
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/navigation_buoy_red.glb",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/rock_cluster.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_tall.glb",
+        "mini-sim/first-planet/mesh/library/desert_pack01/desert_pyramid.glb",
+        "mini-sim/first-planet/mesh/library/desert_pack01/dead_desert_tree.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "raceLegacyPropPlan(sceneryPlanet,track,props)",
+          "variantPlanFiles=variants.map(p=>p.file)",
+          "variants.includes(spec)",
+          "retire(fallback)"
+        ]
+      }
     }
   ]
 }
