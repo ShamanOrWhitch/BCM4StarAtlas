@@ -9,6 +9,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+// The real battle imports extensionless Vite modules; use the same resolver as island integration tests.
+import "./lib/first-planet-sim.mjs";
 
 const ROOT = new URL("../", import.meta.url);
 const fromPlanet = createRequire(new URL("mini-sim/first-planet/package.json", ROOT));

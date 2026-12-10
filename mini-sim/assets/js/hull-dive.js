@@ -1348,7 +1348,10 @@
       const survival=players.map(player=>player.survival?.read());
       oxEl.textContent=survival.map((v,i)=>"P"+(i+1)+" O2 "+(v?Math.ceil(v.airSeconds)+"s · HP "+Math.ceil(v.health):"—")).join(" / ")+" · "+air.map(a=>Math.round(a*100)).join("/");
       oxEl.style.color=survival.some(v=>v&&(v.airSeconds<10||v.incapacitated))||air.some(a=>a<.3)?"#ffad83":"#c4d2d9";
-      if(players.some(p=>p.recovering)&&!mending.length)status.textContent=say("Эвакуация экипажа — нужен безопасный отсек","Crew evacuation — find a safe compartment");
+      if(!mending.length){
+        if(players.some(p=>p.recovering))status.textContent=say("Эвакуация экипажа — нужен безопасный отсек","Crew evacuation — find a safe compartment");
+        else if(survival.some(v=>v&&v.airSeconds<=0))status.textContent=say("Воздух кончился. Уйди в отсек с воздухом и заделай пробоину.", "Oxygen depleted. Get to a compartment with air and close the breach.");
+      }
       const walletLeft = D ? Math.max(0, D.cargo().wallet - D.cargo().walletSpent) : 0;
       weldEl.textContent = "TOOLKITS " + kits + (walletLeft ? " +" + walletLeft + say(" кошелёк", " wallet") : "")
         + (fx ? " · HP " + Math.round(D.hp()) + "/" + Math.round(D.maxHp()) + " · " + say("КОРПУС ", "HULL ") + Math.round(fx.hull) + "%" : "");

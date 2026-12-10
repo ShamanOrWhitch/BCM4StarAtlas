@@ -210,7 +210,12 @@ function frameClock(s) {
   const clock = src.slice(start, end).replace("function frame(now: number, phase: Phase)", "function frame(now, phase)");
   const sample = src.match(/poseDancer\(ownDancer, !swap && hall\.player === 0, hall\.move, (.*), \w+\);/)?.[1];
   assert.ok(sample, "actual dancer time expression missing");
-  return new Function("sim", "POWER", "let last = 0, acc = 0; " + clock + " const hall = sim.dance; return " + sample + "; } return frame;")(s, POWER);
+  const visibility={hidden:false};
+  // The real frame clock now also owns the surface-survival lease. Supply only its host boundary,
+  // not a substitute clock or dance scoring implementation.
+  const frame=new Function("sim","POWER","document","syncSurface","releaseSurface",
+    "let last=0, acc=0, surfaceLease=null, surfaceSaveAt=0; "+clock+" const hall=sim.dance; return "+sample+"; } return frame;")(s,POWER,visibility,()=>{},()=>{});
+  return Object.assign(frame,{visibility});
 }
 for (const fps of [45, 144, 15]) {
   test("BUG-082: displayed 99 time follows real " + fps + " fps, fixed-step scoring", () => {
@@ -232,6 +237,10 @@ for (const fps of [45, 144, 15]) {
     const before = s.dance.clipT;
     clock(5000, "gate");
     assert.equal(s.dance.clipT, before, "paused frame spent clip time");
+    clock.visibility.hidden=true;
+    clock(6000,"play");
+    assert.equal(s.dance.clipT,before,"hidden tab spent clip time");
+    clock.visibility.hidden=false;
   });
 }
 
