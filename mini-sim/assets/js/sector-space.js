@@ -325,7 +325,7 @@
 
   // ---- The live scene --------------------------------------------------------------------------------------------
   var live = null;      // { group, info, plan, rocks, pirates, prev, runtime }
-  var cache = {};       // GLB url -> Promise<scene>
+  // Each live sector owns its GLB source cache; no source survives a sector exit.
 
   function assetUrl(rel) {
     var cfg = root.BCMMiniSimConfig || {};
@@ -509,8 +509,9 @@
   function dressRock(THREE, o, r) {
     if (r.paint == null && !r.growth) return;
     var A = root.BCMOniZoneAtlas;
+    var mine=live;
     loadZoneAtlas(THREE).then(function (tex) {
-      if (!tex || !A || !o.parent) return;
+      if (!tex || !A || !o.parent || live!==mine) return;
       o.updateMatrixWorld(true);
       var meshes = [];
       o.traverse(function (m) { if (m.isMesh) meshes.push(m); });
@@ -700,13 +701,45 @@
     },undefined,function(){/* retain the original seamless procedural cloud */});
   }
 
+  function releaseSectorTree(obj, source, seen) {
+    if(!obj)return;
+    seen=seen||{geos:new Set(),mats:new Set(),maps:new Set()};
+    function release(set,resource){
+      if(resource&&!set.has(resource)&&typeof resource.dispose==="function"){
+        set.add(resource);resource.dispose();
+      }
+    }
+    obj.traverse(function(o){
+      var flags=o.userData||{};
+      if(source||flags.own||flags.ownGeometry)release(seen.geos,o.geometry);
+      if(!o.material||!(source||flags.own||flags.ownMaterial))return;
+      (Array.isArray(o.material)?o.material:[o.material]).forEach(function(mat){
+        if(source)Object.values(mat).forEach(function(v){if(v&&v.isTexture)release(seen.maps,v);});
+        else if(o.isSprite)release(seen.maps,mat.map);
+        release(seen.mats,mat);
+      });
+    });
+    return seen;
+  }
   function loadGlb(THREE, rel) {
-    var url = assetUrl(rel);
-    if (cache[url]) return cache[url];
-    var Loader = THREE.GLTFLoader;
-    cache[url] = new Promise(function (done) {
-      if (!Loader) return done(null);
-      new Loader().load(url, function (g) { done(g.scene); }, undefined, function () { done(null); });
+    var mine=live;
+    if(!mine)return Promise.resolve(null);
+    var url=assetUrl(rel);
+    if(!url)return Promise.resolve(null);
+    var cache=mine.glbCache||(mine.glbCache=Object.create(null));
+    if(cache[url])return cache[url];
+    var Loader=THREE.GLTFLoader;
+    cache[url]=new Promise(function(done){
+      if(!Loader)return done(null);
+      try {
+        new Loader().load(url,function(g){
+          var scene=g&&g.scene;
+          if(!scene)return done(null);
+          if(live!==mine){releaseSectorTree(scene,true);return done(null);}
+          (mine.glbSources||(mine.glbSources=new Set())).add(scene);
+          done(scene);
+        },undefined,function(){done(null);});
+      }catch(e){done(null);}
     });
     return cache[url];
   }
@@ -768,7 +801,7 @@
       if (!m.isMesh || !m.material) return;
       // Its own copy: a rock fades on its own (owner 01.12.2026: "астероиды при смещении обзора исчезают и появляются").
       m.material = m.material.clone();
-      m.userData.own = true;
+      m.userData.ownMaterial = true;
       if (!c) return;
       // The kind's own colour (ice is pale, dust brown): mostly the tint, a little of the model's own shading.
       if (m.material.color) m.material.color.lerp(c, 0.75);
@@ -823,11 +856,16 @@
     }
     var cam = live.runtime && live.runtime.camera;
     if (cam && live.prev && live.prev.far && cam.far !== live.prev.far) { cam.far = live.prev.far; cam.updateProjectionMatrix(); }
-    live.group.traverse(function (o) {
-      if (o.geometry && o.userData.own) o.geometry.dispose();
-      if (o.material && (o.userData.own || o.userData.ownMaterial)) { if (o.isSprite && o.material.map) o.material.map.dispose(); o.material.dispose(); }
+    var retiring=live;
+    live=null;
+    var seen=releaseSectorTree(retiring.group,false);
+    (retiring.glbSources||[]).forEach(function(source){releaseSectorTree(source,true,seen);});
+    (retiring.debris||[]).forEach(function(b){
+      if(!seen.geos.has(b.geometry)){seen.geos.add(b.geometry);b.geometry.dispose();}
+      if(!seen.mats.has(b.material)){seen.mats.add(b.material);b.material.dispose();}
     });
-    live = null;
+    if(retiring.skyMap)retiring.skyMap.dispose();
+    retiring.glbCache=null;retiring.glbSources=null;
   }
 
   function build(runtime, info) {
@@ -845,7 +883,7 @@
       prev: { background: scene.background, fog: scene.fog, far: cam ? cam.far : 0 }, hitCd: 0 };
     if (cam && cam.far < VIEW_FAR) { cam.far = VIEW_FAR; cam.updateProjectionMatrix(); }
     var P = info.palette || {};
-    if (P.sky) scene.background = skyTexture(THREE, P.sky[0], P.sky[1]);
+    if (P.sky) scene.background = live.skyMap = skyTexture(THREE, P.sky[0], P.sky[1]);
     scene.fog = P.fog && P.fog[1] > 0 ? new THREE.Fog(P.nebula || "#000000", P.fog[0], P.fog[1]) : null;
     var light = new THREE.HemisphereLight(P.light || "#ffffff", P.nebula || "#202030", 0.75);
     group.add(light);
@@ -1007,6 +1045,7 @@
           g.computeBoundingSphere();
         }
         m.geometry = g;
+        m.material.dispose();
         m.material = rockMesh.material.clone();
         if (L.tint && m.material.color) m.material.color.lerp(new THREE.Color(L.tint), 0.75);
         m.userData.own = true;
@@ -1194,7 +1233,7 @@
       if (miss > 9) return;
       p.hp -= 1;
       if (p.hp > 0) { say("ПОПАДАНИЕ ПО ЖАНЖАК"); return; }
-      if (p.obj) live.group.remove(p.obj);
+      if (p.obj) {live.group.remove(p.obj);releaseSectorTree(p.obj,false);p.obj=null;}
       var D = root.BCMShipDamage;
       var kits = D && D.addToolkits ? D.addToolkits(1, "pirate") : null;
       say("ПИРАТ СБИТ" + (kits != null ? " · +1 toolkit (в грузе " + kits + ")" : ""));
@@ -1214,6 +1253,8 @@
       lk.hp -= 1;
       if (lk.hp > 0) { say("ПОПАДАНИЕ ПО TUFA · " + lk.hp + "/" + LURKER.hp); return; }
       if (lk.obj.parent) lk.obj.parent.remove(lk.obj);
+      live.fades=live.fades.filter(function(f){return f.obj!==lk.obj;});
+      releaseSectorTree(lk.obj,false);
       lk.slot.r = 0;
       var D = root.BCMShipDamage;
       var kits = D && D.addToolkits ? D.addToolkits(1, "tufa") : null;
@@ -1258,6 +1299,7 @@
       var obj = r.obj;
       if (obj.parent) obj.parent.remove(obj);
       live.fades = live.fades.filter(function (f) { return f.obj !== obj; });
+      releaseSectorTree(obj,false);
     }
     live.broken = (live.broken || 0) + 1;
     if (THREE) rockBurst(THREE, r, r.size, 9);

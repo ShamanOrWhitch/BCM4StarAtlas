@@ -177,3 +177,39 @@ test("T06: the static Warp gate replaces only selected derelict navigation beaco
   assert.match(src,/if\(baked\)return \{obj:baked,file:relay,baked:true\}/);
   assert.match(src,/loadGlb\(THREE,f\.model\)\.then\(function\(fallback\)/);
 });
+
+test("sector GLB resources dispose once, clone material is separate from shared source geometry",()=>{
+  const src=read("mini-sim/assets/js/sector-space.js");
+  const code=src.slice(src.indexOf("  function releaseSectorTree("),src.indexOf("  function fit("));
+  const api=Function("var live=null;var assetUrl=x=>x;"+code+";return {releaseSectorTree,loadGlb,setLive:x=>live=x}")();
+  const resource=(isTexture=false)=>({isTexture,n:0,dispose(){this.n++;}});
+  const geo=resource(),tex=resource(true),mat={...resource(),map:tex},clone={...resource(),map:tex};
+  const source={traverse(fn){fn({geometry:geo,material:mat,userData:{}});fn({geometry:geo,material:mat,userData:{}});}};
+  const instance={traverse(fn){fn({geometry:geo,material:clone,userData:{ownMaterial:true}});}};
+  const seen=api.releaseSectorTree(instance,false);assert.equal(clone.n,1);assert.equal(geo.n,0);assert.equal(tex.n,0);
+  api.releaseSectorTree(source,true,seen);assert.equal(geo.n,1);assert.equal(mat.n,1);assert.equal(tex.n,1);
+  api.releaseSectorTree(source,true,seen);assert.equal(geo.n,1);assert.equal(mat.n,1);assert.equal(tex.n,1);
+});
+test("sector source cache deduplicates loads only in its generation and releases late GLBs",async()=>{
+  const src=read("mini-sim/assets/js/sector-space.js");
+  const code=src.slice(src.indexOf("  function releaseSectorTree("),src.indexOf("  function fit("));
+  const api=Function("var live=null;var assetUrl=x=>x;"+code+";return {releaseSectorTree,loadGlb,setLive:x=>live=x}")();
+  const requests=[];class Loader{load(url,ok){requests.push({url,ok});}}
+  const THREE={GLTFLoader:Loader},a={},b={};api.setLive(a);
+  const first=api.loadGlb(THREE,"rock"),again=api.loadGlb(THREE,"rock");assert.equal(first,again);assert.equal(requests.length,1);
+  api.setLive(b);const next=api.loadGlb(THREE,"rock");assert.equal(requests.length,2);
+  let disposed=0;const stale={traverse(fn){fn({geometry:{dispose(){disposed++;}},userData:{}});}};
+  requests[0].ok({scene:stale});assert.equal(await first,null);assert.equal(disposed,1);
+  const fresh={traverse(){}};requests[1].ok({scene:fresh});assert.equal(await next,fresh);assert.equal(b.glbSources.size,1);
+});
+test("all 19 existing asteroid cluster/giant/strange GLBs are in actual seeded plans",()=>{
+  const w=page(),K=w.BCMSectorKinds,S=w.BCMSectorSpace,seen=new Set();
+  const all=["clusters","giants","strange","strange2"].flatMap(k=>Array.from(K.ROCKS[k]));
+  assert.equal(all.length,19);
+  for(let x=-50;x<=50;x+=3)for(let y=-50;y<=50;y+=3){
+    const plan=S.layout(K.at(x,y));
+    for(const r of [...plan.rocks,...plan.features])if(all.includes(r.model)&&!r.boulder)seen.add(r.model);
+  }
+  assert.equal(seen.size,19);
+  for(const file of all)assert.equal(readFileSync(new URL("mini-sim/assets/mesh/"+file,ROOT)).readUInt32LE(0),0x46546c67);
+});

@@ -1,3 +1,7 @@
+## Mini-Sim 0.17.45 — sector resource lifecycle (10.12.2026)
+
+- 19 existing asteroid GLBs audited, per-sector source cache and disposal. Parent 75b306f709ff16c43cb345882f36eb2a9f525dfc. #319; CI/browser pending; сайт не обновлялся.
+
 ## Mini-Sim 0.17.44 — hold atlas GPU budget (10.12.2026)
 
 - 6 existing hold sheets: shared 512px GPU maps, safe UV/fallback/disposal, Feist alien default. Parent f52ea048f5dec1f0e651da7c45726f27a882495e. #318; CI/browser pending; сайт не обновлялся.

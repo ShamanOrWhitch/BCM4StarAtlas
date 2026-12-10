@@ -1090,52 +1090,33 @@
     {
       "id": "AUDIT-LOSS#287:assets/mesh/asteroid_clusters_v2",
       "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "reason": "Reviewed #319: preview JPEG is authoring reference, 3D models separately tracked as existing consumer.",
       "files": [
-        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_01.glb",
-        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_02.glb",
-        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_03.glb",
-        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_04.glb",
-        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_05.glb",
-        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_06.glb",
         "mini-sim/assets/mesh/asteroid_clusters_v2/preview.jpg"
       ]
     },
     {
       "id": "AUDIT-LOSS#287:assets/mesh/asteroid_giants",
       "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "reason": "Reviewed #319: preview JPEG is authoring reference, 3D models separately tracked as existing consumer.",
       "files": [
-        "mini-sim/assets/mesh/asteroid_giants/giant_01.glb",
-        "mini-sim/assets/mesh/asteroid_giants/giant_02.glb",
-        "mini-sim/assets/mesh/asteroid_giants/giant_03.glb",
-        "mini-sim/assets/mesh/asteroid_giants/giant_04.glb",
         "mini-sim/assets/mesh/asteroid_giants/preview.jpg"
       ]
     },
     {
       "id": "AUDIT-LOSS#287:assets/mesh/asteroid_strange_shapes",
       "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "reason": "Reviewed #319: preview JPEG is authoring reference, 3D models separately tracked as existing consumer.",
       "files": [
-        "mini-sim/assets/mesh/asteroid_strange_shapes/bent.glb",
-        "mini-sim/assets/mesh/asteroid_strange_shapes/bilobed.glb",
-        "mini-sim/assets/mesh/asteroid_strange_shapes/crater.glb",
-        "mini-sim/assets/mesh/asteroid_strange_shapes/preview.jpg",
-        "mini-sim/assets/mesh/asteroid_strange_shapes/shard.glb"
+        "mini-sim/assets/mesh/asteroid_strange_shapes/preview.jpg"
       ]
     },
     {
       "id": "AUDIT-LOSS#287:assets/mesh/asteroid_strange_shapes_2",
       "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "reason": "Reviewed #319: preview JPEG is authoring reference, 3D models separately tracked as existing consumer.",
       "files": [
-        "mini-sim/assets/mesh/asteroid_strange_shapes_2/bitten.glb",
-        "mini-sim/assets/mesh/asteroid_strange_shapes_2/broken_plate.glb",
-        "mini-sim/assets/mesh/asteroid_strange_shapes_2/crooked.glb",
-        "mini-sim/assets/mesh/asteroid_strange_shapes_2/pitted.glb",
-        "mini-sim/assets/mesh/asteroid_strange_shapes_2/preview.jpg",
-        "mini-sim/assets/mesh/asteroid_strange_shapes_2/saddle.glb"
+        "mini-sim/assets/mesh/asteroid_strange_shapes_2/preview.jpg"
       ]
     },
     {
@@ -2008,6 +1989,40 @@
         "mini-sim/assets/mesh/asteroid_variety/large_04.glb",
         "mini-sim/assets/mesh/asteroid_variety/medium_04.glb",
         "mini-sim/assets/mesh/asteroid_variety/small_04.glb"
+      ]
+    },
+    {
+      "id": "ASTEROID-EXISTING-SECTOR-SETS",
+      "status": "consumer",
+      "reason": "0.17.45 #319: 19 existing model consumers verified in seeded plans; actual resource lifecycle optimized (per-sector cache, source vs instance disposal, stale-load guard). Not new visual integrations. Browser pending.",
+      "consumer": {
+        "source": "mini-sim/assets/js/sector-space.js",
+        "anchors": [
+          "loadGlb(THREE, requested)",
+          "mine.glbCache",
+          "releaseSectorTree(source,true,seen)"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_01.glb",
+        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_02.glb",
+        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_03.glb",
+        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_04.glb",
+        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_05.glb",
+        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_06.glb",
+        "mini-sim/assets/mesh/asteroid_giants/giant_01.glb",
+        "mini-sim/assets/mesh/asteroid_giants/giant_02.glb",
+        "mini-sim/assets/mesh/asteroid_giants/giant_03.glb",
+        "mini-sim/assets/mesh/asteroid_giants/giant_04.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes/bent.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes/bilobed.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes/crater.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes/shard.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes_2/bitten.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes_2/broken_plate.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes_2/crooked.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes_2/pitted.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes_2/saddle.glb"
       ]
     }
   ]
