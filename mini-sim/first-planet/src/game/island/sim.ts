@@ -22,12 +22,13 @@ import {
   surfaceY,
   type Aabb,
 } from "./terrain";
-import { HEAT, LIVING, createBody, placeSpores, rulesFor, shoreFor, stepHeat, stepLiving, stepWater, type PlanetBody } from "./planet-rules";
+import { COLD, HEAT, LIVING, createBody, placeSpores, rulesFor, shoreFor, stepCold, stepHeat, stepLiving, stepWater, type PlanetBody } from "./planet-rules";
 import { buyUpgrade, captureNode, createCarpet, nextUpgrade, stepCarpet, type CarpetState } from "./carpet";
 import { applyLayout } from "./layout";
 import { planetContent, type PlanetContent, type QuestKind } from "./content";
 import { battleHud, createBattle, stepBattle, type Battle } from "../bboy/battle";
 import { createCargoEvents } from "./events";
+import { pearceSolarSample } from "./planet";
 
 const SAVE_KEY = "desert-island-v1";
 const STORY_TAPES = TAPES.filter((tape) => tape.source === "quest");
@@ -86,7 +87,7 @@ export type IslandHud = {
   nearTapeDeck: boolean;
   /** Planet Opus flight loop (IDEA-026 step 1); null on other planets. */
   /** Planet rules on foot (planet-rules.ts): heat on Twinsun, breath on Pearce. */
-  rules: { hint: string; heat: number | null; breath: number | null; overheated: boolean; swimming: boolean; lowGravity: boolean; attention: number | null; vines: boolean; spores: string };
+  rules: { hint: string; heat: number | null; warmth: number | null; breath: number | null; overheated: boolean; swimming: boolean; lowGravity: boolean; attention: number | null; vines: boolean; spores: string };
   /** The B-boy hall game (bboy/battle.ts), or null when the pilot is not dancing. */
   dance: (ReturnType<typeof battleHud> & { controls: ReturnType<typeof danceControlSource> }) | null;
   hallReady: boolean;
@@ -807,7 +808,7 @@ export function createSim(seed = 0, planet?: string) {
         const pace =
           this.mood === "sport" ? 9.4 : this.mood === "stealth" ? 2.7 : this.mood === "fight" ? 6.6 : 5.6;
         // Overheated (Twinsun) or swimming (Pearce): a slower walk.
-        const footFactor = (this.body.overheated ? HEAT.slow : 1) * (this.body.swimming ? 0.5 : 1) * (this.body.vines ? LIVING.vineSlow : 1);
+        const footFactor = (this.body.overheated ? HEAT.slow : 1) * (this.rules.cold && this.body.warmth < COLD.threshold ? COLD.slow : 1) * (this.body.swimming ? 0.5 : 1) * (this.body.vines ? LIVING.vineSlow : 1);
         const max = this.mode === "bike" ? (boost ? 28 : 16) : pace * footFactor;
         const accel = this.mode === "bike" ? 16 : 24;
         const target = wish * (this.mode === "foot" && brake && !throttle ? 3.2 : max);
@@ -924,6 +925,7 @@ export function createSim(seed = 0, planet?: string) {
       }
       // Twinsun: heat under two suns, on foot in the open (planet-rules.ts).
       if (this.rules.heat) stepHeat(this.body, this.x, this.z, this.mode === "foot", dt);
+      if (this.rules.cold) stepCold(this.body,this.x,this.z,this.mode === "foot",pearceSolarSample(this.daySeconds).up,dt);
       // Fable: the living planet watches the pilot (planet-rules.ts).
       if (this.rules.living && stepLiving(this.body, this.x, this.z, this.mode === "foot", this.mood, this.speed, dt) === "push") {
         this.x = SPAWN.x;
@@ -1003,6 +1005,7 @@ export function createSim(seed = 0, planet?: string) {
         rules: {
           hint: this.rules.hint,
           heat: this.rules.heat ? this.body.heat : null,
+          warmth: this.rules.cold ? this.body.warmth : null,
           breath: this.rules.swim ? this.body.breath : null,
           overheated: this.body.overheated,
           swimming: this.body.swimming,

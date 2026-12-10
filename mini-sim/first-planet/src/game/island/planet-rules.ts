@@ -22,16 +22,17 @@ export type PlanetRules = {
   fallCap: number; // fastest fall, m/s
   swim: boolean;
   heat: boolean;
+  cold: boolean;
   living: boolean;
   hint: string;
 };
 
-const BASE: PlanetRules = { id: "", gravity: 1, jump: 1, fallCap: 60, swim: false, heat: false, living: false, hint: "" };
+const BASE: PlanetRules = { id: "", gravity: 1, jump: 1, fallCap: 60, swim: false, heat: false, cold: false, living: false, hint: "" };
 
 const RULES: Record<string, Partial<PlanetRules>> = {
   first: { heat: true, hint: "Два солнца: держись тени — домов, плато, оазиса" },
   ioki: { gravity: 0.32, jump: 1.08, fallCap: 6, hint: "Низкая гравитация: прыжок через вал кратера" },
-  pearce: { swim: true, hint: "Озёра можно переплыть — следи за дыханием" },
+  pearce: { swim: true, cold: true, hint: "Озёра можно переплыть; ночью ищи тепло в доме или транспорте" },
   fable: { living: true, hint: "Планета живая: не беги по дикой земле, иди тихо (C — скрытно)" },
 };
 
@@ -42,6 +43,8 @@ export function rulesFor(planet?: string): PlanetRules {
 
 export const WATER_LINE = -0.45;
 export const HEAT = { gain: 4.2, cool: 14, coolBike: 6, overheat: 100, recover: 45, slow: 0.45 };
+// Provisional gameplay rates per active second; not physical degrees Celsius.
+export const COLD = { drain: 4, wetDrain: 7, recover: 10, threshold: 25, slow: .7 };
 export const BREATH = { drain: 9, regen: 30, max: 100, afterRescue: 40 };
 
 export const LIVING = { run: 9, walk: 1.5, quiet: 10, still: 6, town: 8, vines: 60, push: 100, afterPush: 35, spore: 30, vineSlow: 0.6, sporeR: 1.6 };
@@ -53,6 +56,7 @@ export const FABLE_SPORES: Array<[number, number]> = [
 
 export type PlanetBody = {
   heat: number;
+  warmth: number;
   overheated: boolean;
   breath: number;
   swimming: boolean;
@@ -67,7 +71,7 @@ export type PlanetBody = {
 
 export function createBody(x: number, z: number): PlanetBody {
   return {
-    heat: 0, overheated: false, breath: BREATH.max, swimming: false, shoreX: x, shoreZ: z, note: "", noteFor: 0,
+    heat: 0, warmth: 100, overheated: false, breath: BREATH.max, swimming: false, shoreX: x, shoreZ: z, note: "", noteFor: 0,
     attention: 0, vines: false, spores: [],
   };
 }
@@ -125,6 +129,22 @@ export function inShade(x: number, z: number) {
 function say(body: PlanetBody, text: string) {
   body.note = text;
   body.noteFor = 2.6;
+}
+
+/** House footprint only: standing next to a wall is not heated shelter. */
+export function inWarmShelter(x: number,z: number) {
+  return HOUSES.some(h=>Math.abs(x-h.x)<h.w/2 && Math.abs(z-h.z)<h.d/2);
+}
+/** Use the same local solar sample as the sky, without a second clock. */
+export function stepCold(body: PlanetBody,x: number,z: number,onFoot: boolean,sunUp: number,dt: number) {
+  if(!Number.isFinite(dt)||dt<=0||!Number.isFinite(sunUp))return;
+  const safe=!onFoot||inWarmShelter(x,z);
+  const night=Math.max(0,Math.min(1,-sunUp*4));
+  const old=body.warmth;
+  const rate=safe||night===0?COLD.recover:-(body.swimming?COLD.wetDrain:COLD.drain)*night;
+  body.warmth=Math.max(0,Math.min(100,old+rate*dt));
+  if(old>=COLD.threshold&&body.warmth<COLD.threshold)say(body,"Переохлаждение — ищи тёплое укрытие");
+  else if(old<COLD.threshold&&body.warmth>=COLD.threshold)say(body,"Согрелся — можно идти дальше");
 }
 
 /** Heat for this step. walking: on foot (riding cools in the wind). */

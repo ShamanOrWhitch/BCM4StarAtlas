@@ -63,7 +63,7 @@ const EMPTY: IslandHud = {
   carpet: null,
   dance: null,
   hallReady: false,
-  rules: { hint: "", heat: null, breath: null, overheated: false, swimming: false, lowGravity: false, attention: null, vines: false, spores: "" },
+  rules: { hint: "", heat: null, warmth: null, breath: null, overheated: false, swimming: false, lowGravity: false, attention: null, vines: false, spores: "" },
 };
 
 export function DesertIsland({
@@ -300,6 +300,14 @@ export function DesertIsland({
                     <div className={hud.rules.overheated ? "h-full bg-red-500" : "h-full bg-orange-400"} style={{ width: `${Math.round(hud.rules.heat)}%` }} />
                   </div>
                   <p className="text-muted">{hud.rules.overheated ? "Перегрев — в тень!" : `Жара ${Math.round(hud.rules.heat)}`}</p>
+                </div>
+              ) : null}
+              {hud.rules.warmth !== null ? (
+                <div className="mt-2 space-y-1 text-xs" data-planet-warmth>
+                  <div className="h-2 w-40 overflow-hidden rounded-full bg-bg/60">
+                    <div className={hud.rules.warmth < 25 ? "h-full bg-blue-600" : "h-full bg-amber-400"} style={{ width: `${Math.round(hud.rules.warmth)}%` }} />
+                  </div>
+                  <p className="text-muted">{hud.rules.warmth < 25 ? "Переохлаждение — в укрытие!" : "Тепло " + Math.round(hud.rules.warmth)}</p>
                 </div>
               ) : null}
               {hud.rules.breath !== null && hud.rules.swimming ? (

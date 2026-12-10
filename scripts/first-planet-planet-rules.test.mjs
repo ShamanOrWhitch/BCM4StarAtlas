@@ -130,3 +130,30 @@ test("Fable: a stealth step calms the planet, spores calm it and are gathered; o
   run(t, ["KeyW"], 3);
   assert.equal(t.body.attention, 0, "Twinsun watches the pilot too");
 });
+
+test("Pearce night cold follows the existing solar clock; warmth returns in a house or daylight",()=>{
+  const s=sim("pearce");
+  const rules= s.rules;
+  assert.equal(rules.cold,true);
+  // Find dry open ground so swimming and shelter cannot hide the result.
+  const point=[[-30,5],[30,5],[-25,24],[25,24],[0,-35]].find(([x,z])=>terrain.footY(x,z,0)>-.4&&!terrain.HOUSES.some(h=>Math.abs(x-h.x)<h.w/2&&Math.abs(z-h.z)<h.d/2));
+  assert.ok(point);
+  [s.x,s.z]=point;s.y=terrain.footY(s.x,s.z,0);
+  run(s,[],5);assert.equal(s.body.warmth,100);
+  s.daySeconds=360;
+  run(s,[],21);assert.ok(s.body.warmth<25);
+  assert.equal(s.hud().rules.warmth,s.body.warmth);
+  s.daySeconds=0;
+  run(s,[],10);assert.equal(s.body.warmth,100);
+  assert.equal(sim("first").hud().rules.warmth,null);
+});
+test("Cold exposure uses finite active time, wets faster and recovers under shelter",async()=>{
+  const {createBody,stepCold,inWarmShelter}=await import("../mini-sim/first-planet/src/game/island/planet-rules.ts");
+  const dry=createBody(0,0),wet=createBody(0,0);wet.swimming=true;
+  stepCold(dry,100,100,true,-1,10);stepCold(wet,100,100,true,-1,10);
+  assert.equal(dry.warmth,60);assert.equal(wet.warmth,30);
+  stepCold(dry,100,100,true,-1,NaN);assert.equal(dry.warmth,60);
+  const house=terrain.HOUSES[0];assert.ok(inWarmShelter(house.x,house.z));
+  stepCold(dry,house.x,house.z,true,-1,4);assert.equal(dry.warmth,100);
+  stepCold(wet,100,100,false,-1,7);assert.equal(wet.warmth,100);
+});
