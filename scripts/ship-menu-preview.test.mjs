@@ -32,7 +32,8 @@ test("the crew menu picks Calico Evac first and the choice stays", () => {
 test("a 3/4 picture of the chosen hull stands beside the list, without a second WebGL context", () => {
   const src = read("mini-sim/assets/js/mini-sim.js");
   assert.match(src, /data-flight-ship-preview/);
-  assert.match(src, /assetUrl\("mesh\/ships\/previews\/" \+ chosenFlight\.id \+ "\.webp"\)/);
+  assert.match(src, /byName\[\("mesh\/ships\/previews\/" \+ ship\.id \+ "\.webp"\)\.toLowerCase\(\)\]/);
+  assert.match(src, /renderShipPreview\(preview, chosenFlight, english\)/);
   const menu = src.slice(src.indexOf("data-flight-ship-preview"), src.indexOf("function parkDeepSpaceFleet"));
   assert.doesNotMatch(menu, /WebGLRenderer/, "the menu preview opens its own WebGL context");
   let pictures = 0;
@@ -132,4 +133,19 @@ test("BUG-066: actual flight loader callback rejects stale hulls, retires owned 
   mount("after-release");input.release();requests.get("after-release")({scene:model("after-release")});
   assert.equal(ship.visual.userData.flightShipId,"replacement");assert.equal(scene.children.length,2);
   for(const kind of ["geo","mat","tex"])assert.equal(disposals.get("after-release-"+kind),1);
+});
+
+
+test("ship previews use only exact assets and ignore a stale failed image",()=>{
+  const src=read("mini-sim/assets/js/mini-sim.js");
+  const body=src.slice(src.indexOf("  function renderShipPreview("),src.indexOf("  function renderFlightPicker("));
+  const make=Function("byName","document",body+";return renderShipPreview");
+  const preview={child:null,value:"",appendChild(img){this.child=img;img.parentNode=this;},
+    set textContent(s){if(this.child)this.child.parentNode=null;this.child=null;this.value=s;},get textContent(){return this.value;}};
+  const render=make({"mesh/ships/previews/opal.webp":"/opal","other/missing.webp":"/wrong","mesh/ships/previews/jetjet.webp":"/jetjet"},{createElement(){return {style:{},addEventListener(_event,fn){this.fail=fn;}};}});
+  render(preview,{id:"missing",name:"Missing"},true);assert.equal(preview.textContent,"Missing · No preview");
+  render(preview,{id:"opal",name:"Opal"},true);const first=preview.child;assert.equal(first.src,"/opal");assert.equal(first.decoding,"async");
+  render(preview,{id:"jetjet",name:"Jetjet"},false);const second=preview.child;
+  first.fail();assert.equal(preview.child,second);assert.equal(second.src,"/jetjet");
+  second.fail();assert.equal(preview.textContent,"Jetjet · нет превью");assert.equal(preview.child,null);
 });

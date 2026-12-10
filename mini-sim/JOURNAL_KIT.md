@@ -543,3 +543,7 @@ Original coastal_environment/race_finish_gate.glb: 35080 B, 388 triangles, zero 
 
 ### 0.17.97 — stock coastal lighthouse and road-only refresh (#363)
 Existing coastal lighthouse GLB: 59188 bytes, 864 triangles, zero embedded images. One baked landmark on dry shore of unassigned flat lap, safe lane clearance and no new light/collision. Late coast road skin refresh retains decor generation instead of retiring and requesting all props again. Two already-existing consumers coast_straight and sandstone_arch reconciled separately (not new models). Focused tests, CI/browser pending.
+
+
+### 0.17.98 — ship menu previews (#364)
+33 existing WebP catalogue consumers reconciled, exact indexed path only; missing/failed image gets localized text, stale error cannot replace new selection, asynchronous decoding. No new assets or WebGL. Focused behavior test added.

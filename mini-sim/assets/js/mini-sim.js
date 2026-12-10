@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.97",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.98",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.97",
+      title: "SPACE LABYRINTH — 0.17.98",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -7302,6 +7302,26 @@
     return true;
   }
 
+  // Only a catalogue preview may represent this hull; never borrow an
+  // unrelated basename from the general asset index.
+  function renderShipPreview(preview, ship, english) {
+    const url = byName[("mesh/ships/previews/" + ship.id + ".webp").toLowerCase()];
+    const fallback = ship.name + (english ? " · No preview" : " · нет превью");
+    preview.textContent = "";
+    if (!url) { preview.textContent = fallback; return; }
+    const img = document.createElement("img");
+    img.alt = ship.name;
+    img.width = 192;
+    img.height = 108;
+    img.decoding = "async";
+    img.style.cssText = "display:block;width:192px;height:108px;object-fit:cover";
+    img.addEventListener("error", () => {
+      if (img.parentNode === preview) preview.textContent = fallback;
+    }, { once: true });
+    preview.appendChild(img);
+    img.src = url;
+  }
+
   function renderFlightPicker() {
     if (!crewPreflight) return;
     const english = interfaceLanguage === "en";
@@ -7340,21 +7360,7 @@
     preview.style.cssText = "margin:0;flex:0 0 192px;width:192px;height:108px;border-radius:9px;overflow:hidden;" +
       "border:1px solid rgba(228,163,34,.35);background:#1c2633;display:flex;align-items:center;justify-content:center;" +
       "color:#9fb0c2;font:12px/1.3 sans-serif;text-align:center";
-    const showPreview = () => {
-      const url = assetUrl("mesh/ships/previews/" + chosenFlight.id + ".webp");
-      preview.innerHTML = "";
-      if (url) {
-        const img = document.createElement("img");
-        img.src = url;
-        img.alt = chosenFlight.name;
-        img.width = 192;
-        img.height = 108;
-        img.style.cssText = "display:block;width:192px;height:108px;object-fit:cover";
-        preview.appendChild(img);
-      } else {
-        preview.textContent = chosenFlight.name + " · нет превью";
-      }
-    };
+    const showPreview = () => renderShipPreview(preview, chosenFlight, english);
     showPreview();
     const briefing = document.createElement("p");
     briefing.setAttribute("data-flight-crew-briefing", "");
@@ -7616,7 +7622,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.97") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.98") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
