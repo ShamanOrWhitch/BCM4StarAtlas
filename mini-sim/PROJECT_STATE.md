@@ -1,3 +1,7 @@
+## Mini-Sim 0.17.41 — asteroid variety stock (10.12.2026)
+
+- 4 новых силуэта, не более 2 замен на сектор; без новых объектов. Parent 5d2f69ae29815c5a6ddcf15b1352274e7940c294. #315; CI/browser pending. Сайт не обновлялся.
+
 ## Mini-Sim 0.17.40 — Twinsun pack02/03 (10.12.2026)
 
 - 19 byte-identical GLB aliases audited (no duplicate wiring); three unique scenery models replace old decorations on Twinsun, no extra draw calls. Parent 6fee696628089aee4c04097ef57d466da2152852. #314; CI/browser pending, сайт не обновлялся.

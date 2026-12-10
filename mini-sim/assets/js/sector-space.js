@@ -234,6 +234,21 @@
     }
     return null;
   }
+  // Four authored stock silhouettes were missing from the old variety set.
+  // A separate seed changes only the visual model, never the physical plan.
+  var STOCK_ROCK_VARIANTS = [
+    "asteroid_variety/large_03.glb", "asteroid_variety/large_04.glb",
+    "asteroid_variety/medium_04.glb", "asteroid_variety/small_04.glb"
+  ];
+  function dressStockRocks(info, rocks) {
+    if (info.maze || info.kind === "void") return;
+    var random=seeded((info.seed ^ 0x7b5d0c2f)>>>0);
+    var candidates=rocks.filter(function(r){return !r.boulder && /^asteroid_variety\//.test(r.model);});
+    for(var i=0;i<2&&candidates.length;i++){
+      var slot=candidates.splice(Math.floor(random()*candidates.length),1)[0];
+      slot.stockModel=STOCK_ROCK_VARIANTS[Math.floor(random()*STOCK_ROCK_VARIANTS.length)];
+    }
+  }
   function layout(info) {
     var rand = seeded((info && info.seed) || 1);
     var tilt = (info && info.twist && info.twist.tilt) || 0;
@@ -282,6 +297,7 @@
       lurkers.push({ x: pl.x, y: pl.y, z: pl.z, size: 26 + rand() * 14, tint: tintL, rx: rand() * 6.28, ry: rand() * 6.28, rz: rand() * 6.28 });
     }
     var clouds = dressPlan(info, rocks);
+    dressStockRocks(info, rocks);
     // At most three old wrecks acquire the lightweight variants; the rest
     // keep the original wreck silhouettes and every old collision radius.
     features.filter(function(f){return f.kind==="wreck";}).slice(0,3).forEach(function(f,i){
@@ -791,7 +807,12 @@
         breakable: !r.boulder && r.size <= SMALL_ROCK, hits: 0 };
       mine.rocks.push(slot);
       if (r.boulder) { buildBoulder(THREE, r, slot, group, mine); return; }
-      loadGlb(THREE, r.model).then(function (src) {
+      var requested=r.stockModel||r.model;
+      loadGlb(THREE, requested).then(function(src){
+        if(live!==mine||slot.broken)return null;
+        if(src)return src;
+        return r.stockModel?loadGlb(THREE,r.model):null;
+      }).then(function (src) {
         if (!src || live !== mine || slot.broken) return;
         var o = src.clone(true);
         fit(THREE, o, r.size);

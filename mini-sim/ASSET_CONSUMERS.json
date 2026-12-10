@@ -1113,21 +1113,17 @@
     {
       "id": "AUDIT-LOSS#287:assets/mesh/asteroid_variety",
       "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "reason": "Reviewed #315: eight existing GLBs already selected by sector-kinds ROCKS.variety; preview.jpg reference. No duplicate loads or new work claimed.",
       "files": [
         "mini-sim/assets/mesh/asteroid_variety/large_01.glb",
         "mini-sim/assets/mesh/asteroid_variety/large_02.glb",
-        "mini-sim/assets/mesh/asteroid_variety/large_03.glb",
-        "mini-sim/assets/mesh/asteroid_variety/large_04.glb",
         "mini-sim/assets/mesh/asteroid_variety/medium_01.glb",
         "mini-sim/assets/mesh/asteroid_variety/medium_02.glb",
         "mini-sim/assets/mesh/asteroid_variety/medium_03.glb",
-        "mini-sim/assets/mesh/asteroid_variety/medium_04.glb",
         "mini-sim/assets/mesh/asteroid_variety/preview.jpg",
         "mini-sim/assets/mesh/asteroid_variety/small_01.glb",
         "mini-sim/assets/mesh/asteroid_variety/small_02.glb",
-        "mini-sim/assets/mesh/asteroid_variety/small_03.glb",
-        "mini-sim/assets/mesh/asteroid_variety/small_04.glb"
+        "mini-sim/assets/mesh/asteroid_variety/small_03.glb"
       ]
     },
     {
@@ -1965,6 +1961,25 @@
         "mini-sim/assets/mesh/twinsun_pack02/mushrooms_violet.glb",
         "mini-sim/assets/mesh/twinsun_pack03/fan_shell.glb",
         "mini-sim/assets/mesh/twinsun_pack02/crystal_pedestal.glb"
+      ]
+    },
+    {
+      "id": "ASTEROID-VARIETY-EXTRA",
+      "status": "consumer",
+      "reason": "0.17.41 #315: four previously absent 5120-triangle, one-primitive 256px silhouettes, max two replacements per open sector, original physical slots/fallback intact.",
+      "consumer": {
+        "source": "mini-sim/assets/js/sector-space.js",
+        "anchors": [
+          "var STOCK_ROCK_VARIANTS =",
+          "dressStockRocks(info, rocks);",
+          "var requested=r.stockModel||r.model"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/asteroid_variety/large_03.glb",
+        "mini-sim/assets/mesh/asteroid_variety/large_04.glb",
+        "mini-sim/assets/mesh/asteroid_variety/medium_04.glb",
+        "mini-sim/assets/mesh/asteroid_variety/small_04.glb"
       ]
     }
   ]

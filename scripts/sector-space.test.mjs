@@ -126,3 +126,26 @@ test("T17: all six actual lightweight atmosphere PNGs are selected by sector",()
   assert.equal(seen.size,6);
   for(const f of seen){const png=readFileSync(new URL("mini-sim/assets/"+f,ROOT));assert.equal(png.readUInt32BE(0),0x89504e47);assert.equal(png.readUInt32BE(16),256);assert.equal(png.readUInt32BE(20),256);assert.ok(png.length<=20000);}
 });
+
+test("four stock asteroid silhouettes replace at most two existing far-sector visual slots",()=>{
+  const w=page(),S=w.BCMSectorSpace,K=w.BCMSectorKinds,seen=new Set();
+  for(let x=-50;x<=50;x+=3)for(let y=-50;y<=50;y+=3){
+    const info=K.at(x,y),plan=S.layout(info),variants=plan.rocks.filter(r=>r.stockModel);
+    assert.ok(variants.length<=2);
+    if(info.maze||info.kind==="void")assert.equal(variants.length,0);
+    for(const r of variants){assert.match(r.model,/^asteroid_variety\//);assert.ok(!r.boulder);seen.add(r.stockModel);}
+    assert.equal(JSON.stringify(plan),JSON.stringify(S.layout(info)));
+  }
+  assert.equal(seen.size,4);
+  for(const path of seen){
+    const b=readFileSync(new URL("mini-sim/assets/mesh/"+path,ROOT));
+    const len=b.readUInt32LE(12),g=JSON.parse(b.toString("utf8",20,20+len));
+    const ps=g.meshes.flatMap(m=>m.primitives);
+    assert.equal(ps.length,1);assert.equal(g.accessors[ps[0].indices].count/3,5120);
+    const im=g.images[0],view=g.bufferViews[im.bufferView],offset=28+len+(view.byteOffset||0);
+    assert.equal(im.mimeType,"image/png");assert.equal(b.readUInt32BE(offset+16),256);assert.equal(b.readUInt32BE(offset+20),256);
+  }
+  const src=read("mini-sim/assets/js/sector-space.js");
+  assert.match(src,/var requested=r\.stockModel\|\|r\.model/);
+  assert.match(src,/r\.stockModel\?loadGlb\(THREE,r\.model\):null/);
+});
