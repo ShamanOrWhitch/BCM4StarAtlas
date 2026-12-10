@@ -100,6 +100,76 @@ export function showcaseShip(id:string,seed:number):PilotShip {
 
 // Explicit verified pairs: never infer a flight mode from an arbitrary color file.
 const BERTH_PAIRS:Record<string,Array<Pick<PilotShip,"file"|"flightFile">>> = {
+  "earp": [
+    {
+      "file": "ships/small/earp/earp_red_off.glb",
+      "flightFile": "ships/small/earp/earp_red_flight.glb"
+    },
+    {
+      "file": "ships/small/earp/earp_silver_off.glb",
+      "flightFile": "ships/small/earp/earp_silver_flight.glb"
+    },
+    {
+      "file": "ships/small/earp/earp_white_off.glb",
+      "flightFile": "ships/small/earp/earp_white_flight.glb"
+    }
+  ],
+  "meditech": [
+    {
+      "file": "ships/small/meditech/medtech_red_off.glb",
+      "flightFile": "ships/small/meditech/medtech_red_flight.glb"
+    },
+    {
+      "file": "ships/small/meditech/medtech_turquoise_off.glb",
+      "flightFile": "ships/small/meditech/medtech_turquoise_flight.glb"
+    },
+    {
+      "file": "ships/small/meditech/medtech_white_off.glb",
+      "flightFile": "ships/small/meditech/medtech_white_flight.glb"
+    }
+  ],
+  "pearce-x6": [
+    {
+      "file": "ships/small/pearce_x6/x6_graphite_off.glb",
+      "flightFile": "ships/small/pearce_x6/x6_graphite_flight.glb"
+    },
+    {
+      "file": "ships/small/pearce_x6/x6_red_off.glb",
+      "flightFile": "ships/small/pearce_x6/x6_red_flight.glb"
+    },
+    {
+      "file": "ships/small/pearce_x6/x6_white_off.glb",
+      "flightFile": "ships/small/pearce_x6/x6_white_flight.glb"
+    }
+  ],
+  "rayfam": [
+    {
+      "file": "ships/small/rayfam/rayfam_purple_off.glb",
+      "flightFile": "ships/small/rayfam/rayfam_purple_flight.glb"
+    },
+    {
+      "file": "ships/small/rayfam/rayfam_teal_off.glb",
+      "flightFile": "ships/small/rayfam/rayfam_teal_flight.glb"
+    },
+    {
+      "file": "ships/small/rayfam/rayfam_yellow_off.glb",
+      "flightFile": "ships/small/rayfam/rayfam_yellow_flight.glb"
+    }
+  ],
+  "shipit": [
+    {
+      "file": "ships/small/calico_shipit/shipit_blue_off.glb",
+      "flightFile": "ships/small/calico_shipit/shipit_blue_flight.glb"
+    },
+    {
+      "file": "ships/small/calico_shipit/shipit_red_off.glb",
+      "flightFile": "ships/small/calico_shipit/shipit_red_flight.glb"
+    },
+    {
+      "file": "ships/small/calico_shipit/shipit_white_off.glb",
+      "flightFile": "ships/small/calico_shipit/shipit_white_flight.glb"
+    }
+  ],
   "ruch-prototype": [
     {
       "file": "ships/xxsmall/ruch_prototype/ruch_white_off.glb",

@@ -567,3 +567,7 @@ Seven paired colorways, 14 existing GLBs, replace existing island berth slots. P
 
 ### 0.17.106 — desert/ice authored road tiles (#372)
 Two existing straight GLBs integrated through numeric palette/kerb reader, 1860 and 1856 B, 36 triangles each, one primitive, no images. Flat desert and ice use authored colors and no coast center dashes; mapped roads neutral, lava remains recolored coast. On demand one request per selected tile, raw GLB disposed immediately; stale result never replaces active road, late refresh retains scenery. Turn tiles/PNG references still stock; no forced duplicate geometry. CI/browser pending.
+
+
+### 0.17.110 — Earp, Meditech, X6, Rayfam and Shipit stock berth pairs (#376)
+30 actual GLBs in 15 matched colorways, verified against original forms. All zero images, 1144–4252 triangles, 6–20 primitives, max 92540 bytes. Existing berth safety/claim/pilot/race defaults unchanged, no extra hulls. Mik colorways measured 27208/27224 triangles, ~585 KB; deferred for optimization. Shipit cargo-open remains stock awaiting its actual cargo mechanic. Focused selector test passed; browser proof pending.

@@ -312,3 +312,36 @@ test("Ruch prototype, Jetjet teal and Thrill berth colors match original geometr
  assert.equal(seen.size,10);
  assert.deepEqual(showcaseShip("jetjet",6),pilotShip("jetjet"),"existing showroom sequence stays unchanged");
 });
+
+
+test("Earp, Meditech, X6, Rayfam and Shipit berth variants match original budgets",()=>{
+ const configurations=[{"id":"earp","colors":["red","silver","white"],"stem":"ships/small/earp/earp_","parked":{"triangles":3872,"primitives":8},"flight":{"triangles":4016,"primitives":10},"limit":92000},{"id":"meditech","colors":["red","turquoise","white"],"stem":"ships/small/meditech/medtech_","parked":{"triangles":4252,"primitives":6},"flight":{"triangles":4228,"primitives":7},"limit":93000},{"id":"pearce-x6","colors":["graphite","red","white"],"stem":"ships/small/pearce_x6/x6_","parked":{"triangles":3644,"primitives":6},"flight":{"triangles":3724,"primitives":7},"limit":84000},{"id":"rayfam","colors":["purple","teal","yellow"],"stem":"ships/small/rayfam/rayfam_","parked":{"triangles":2808,"primitives":6},"flight":{"triangles":2840,"primitives":6},"limit":68000},{"id":"shipit","colors":["blue","red","white"],"stem":"ships/small/calico_shipit/shipit_","parked":{"triangles":1144,"primitives":15},"flight":{"triangles":1288,"primitives":20},"limit":36000}];
+ const seen=new Set();
+ const cost=(path,limit)=>{
+  const glb=readFileSync(new URL("../mini-sim/assets/mesh/"+path,import.meta.url));
+  assert.equal(glb.readUInt32LE(0),0x46546c67);assert.ok(glb.length<=limit);
+  const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+  assert.equal(d.images?.length??0,0);
+  const ps=d.meshes.flatMap(m=>m.primitives);
+  return {triangles:ps.reduce((n,p)=>n+d.accessors[p.indices??p.attributes.POSITION].count/3,0),primitives:ps.length};
+ };
+ for(const c of configurations){
+  const base=pilotShip(c.id);
+  assert.deepEqual(cost(base.file,c.limit),c.parked);
+  assert.deepEqual(cost(base.flightFile,c.limit),c.flight);
+  for(const planet of ["first","akenat","ioki","pearce","fable","opus"]){
+   assert.deepEqual(islandBerthShip(base,planet,0),base);
+   for(const [i,color] of c.colors.entries()){
+    const p=islandBerthShip(base,planet,i+1);
+    assert.deepEqual(p,{...base,file:c.stem+color+"_off.glb",flightFile:c.stem+color+"_flight.glb"});
+    assert.deepEqual(islandBerthShip(base,planet,i+2+c.colors.length),p);
+    assert.equal(shipNose(p.flightFile),base.nose);
+    if(!seen.has(p.file)){assert.deepEqual(cost(p.file,c.limit),c.parked);seen.add(p.file);}
+    if(!seen.has(p.flightFile)){assert.deepEqual(cost(p.flightFile,c.limit),c.flight);seen.add(p.flightFile);}
+   }
+  }
+  assert.deepEqual(islandBerthShip(base,"orbis",1),base);
+  assert.deepEqual(pilotShip(c.id),base);
+ }
+ assert.equal(seen.size,30);
+});
