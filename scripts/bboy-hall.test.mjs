@@ -230,3 +230,28 @@ for (const fps of [45, 144, 15]) {
     assert.equal(s.dance.clipT, before, "paused frame spent clip time");
   });
 }
+
+
+test("BUG-065: island hint copy follows real input kind without changing battle controller ownership",async()=>{
+  const {islandInputKind,islandControlText,islandPromptText,islandHallLabel,islandCameraText,islandDanceText}=await import("../mini-sim/first-planet/src/game/island/control-hints.ts");
+  assert.equal(islandInputKind("touch",false),"pointer");
+  assert.equal(islandInputKind("touch",true),"touch");
+  assert.equal(islandInputKind("pad",true),"pad");
+  assert.match(islandControlText("pad"),/Y — сесть/);
+  assert.doesNotMatch(islandControlText("pad"),/W A S D|пробел/);
+  assert.match(islandControlText("pointer"),/W A S D/);
+  assert.match(islandControlText("touch"),/экранный стик/);
+  assert.equal(islandPromptText("E — Сера","pad"),"X — Сера");
+  assert.equal(islandPromptText("F — сесть на байк","pad"),"Y — сесть на байк");
+  assert.equal(islandPromptText("Space — выше · Q — ниже · X — огонь","pad"),"A — выше · LB — ниже · B — огонь");
+  assert.equal(islandPromptText("E — Сера","touch"),"Взять — Сера");
+  assert.equal(islandPromptText("E — Сера","pointer"),"E — Сера");
+  assert.equal(islandPromptText("Груз найден · +5 монет","pad"),"Груз найден · +5 монет");
+  assert.equal(islandHallLabel("battle","pad"),"Баттл (Y)");
+  assert.equal(islandHallLabel("battle","pointer"),"Баттл");
+  assert.match(islandCameraText("pad"),/правый стик/);
+  assert.doesNotMatch(islandCameraText("pad"),/мышь/);
+  assert.match(islandDanceText("pad2","pointer",false),/LB — фриз/);
+  assert.match(islandDanceText("keyboard","pad",false),/Space — 99/);
+  assert.doesNotMatch(islandDanceText("keyboard","touch",false),/Space/);
+});

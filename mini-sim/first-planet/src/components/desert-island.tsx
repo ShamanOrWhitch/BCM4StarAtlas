@@ -7,6 +7,24 @@ import { planetContent } from "@/game/island/content";
 import { planetLook } from "@/game/island/planet";
 import type { IslandHud } from "@/game/island/sim";
 import { TouchPad, useTouchDevice } from "./touch-pad";
+import { islandInputKind, islandControlText, islandPromptText, islandHallLabel, islandCameraText, islandDanceText, type IslandInputKind } from "@/game/island/control-hints";
+
+type IslandInputDevice = { kind: IslandInputKind; onChange: (fn: (detail: { kind: IslandInputKind }) => void) => () => void };
+function sharedIslandDevice() {
+  return (window as Window & { BCMInputDevice?: IslandInputDevice }).BCMInputDevice;
+}
+function useIslandInputKind(live: boolean) {
+  const coarse = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+  const [kind, setKind] = useState<IslandInputKind>(() => typeof window === "undefined" ? "pointer" : islandInputKind(sharedIslandDevice()?.kind ?? (coarse() ? "touch" : "pointer"), coarse()));
+  useEffect(() => {
+    if (!live) return;
+    const device = sharedIslandDevice();
+    if (!device) return;
+    setKind(islandInputKind(device.kind, coarse()));
+    return device.onChange(({kind}) => setKind(islandInputKind(kind, coarse())));
+  }, [live]);
+  return kind;
+}
 
 const MOOD_NAME = {
   walk: "Пешком",
@@ -78,6 +96,7 @@ export function DesertIsland({
   const [tilt, setTilt] = useState(false);
   // Touch controls are shown by the device, not by a CSS class (owner 23.11.2026).
   const touchDevice = useTouchDevice();
+  const inputKind = useIslandInputKind(live);
   const [inventoryOpen, setInventoryOpen] = useState(false);
   const left = useRef(false);
   const towerEntered = useRef(false);
@@ -206,7 +225,7 @@ export function DesertIsland({
   const lastPage = talk ? talk.i >= talk.pages.length - 1 : false;
 
   return (
-    <main className="relative h-dvh w-full overflow-hidden bg-bg text-fg">
+    <main data-island-input={inputKind} className="relative h-dvh w-full overflow-hidden bg-bg text-fg">
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
       {error ? (
         <p className="absolute inset-x-4 top-6 z-20 rounded-xl bg-surface p-4 text-sm">{error}</p>
@@ -221,7 +240,7 @@ export function DesertIsland({
           {look.blurb ? <p className="mt-2 text-sm text-muted">{look.blurb}</p> : null}
           <p className="mt-3 text-sm text-muted">
             Корабль выбирается в меню экипажа до старта — в космосе на нём летишь из кабины.
-            Здесь камера сзади и корпус виден целиком. E — сесть в стоящий корабль. Персонаж идёт спиной, раса как у выбранного Crew.
+            Здесь камера сзади и корпус виден целиком. Персонаж идёт спиной, раса как у выбранного Crew.
           </p>
           <button
             type="button"
@@ -253,10 +272,7 @@ export function DesertIsland({
               <dd className="font-medium">{planetContent(context.planet).people}</dd>
             </div>
           </dl>
-          <p className="mt-4 text-sm text-muted">
-            Пешком: W A S D, пробел — прыжок, C — настроение (обычный, спорт, агрессия, стелс).
-            На байке: T или кнопка «Полёт» включает режим полёта; пробел — вверх, Q — вниз. «Земля» возвращает колёса на поверхность. E — говорить и взаимодействовать, F — сесть/спешиться, V — извлечь кассету, R — на плиту.
-          </p>
+          <p data-island-control-hint className="mt-4 text-sm text-muted">{islandControlText(inputKind)}</p>
           <p className="mt-2 text-xs text-muted">{ready ? "Меши на острове." : "Байк и жители ещё садятся…"}</p>
         </section>
       ) : null}
@@ -452,7 +468,7 @@ export function DesertIsland({
                   if (sim?.ejectTape()) setHud(sim.hud());
                 }}
               >
-                V · Извлечь кассету
+                {inputKind === "pointer" ? "V · Извлечь кассету" : "Извлечь кассету"}
               </button>
             ) : null}
             {hud.dance && phase === "play" ? (
@@ -465,13 +481,11 @@ export function DesertIsland({
                   {hud.dance.mode === "solo" ? `Очки ${hud.dance.scores[0]}` : `Игрок 1 — ${hud.dance.scores[0]} · Игрок 2 — ${hud.dance.scores[1]}`}
                 </p>
                 <p className="text-muted">{hud.dance.swap ? "Смена танцора…" : hud.dance.note}</p>
-                <p className="text-xs text-muted">Камера: мышь / колесо · правый стик / LT RT · касание / щипок · C — ракурс</p>
+                <p data-island-camera-hint className="text-xs text-muted">{islandCameraText(inputKind)}</p>
                 <p className="text-xs text-muted">
-                  {hud.dance.controls === "keyboard" ? (touchDevice ? "Касание / клавиатура" : "Клавиатура") : hud.dance.controls === "pad1" ? "Геймпад 1" : "Геймпад 2"}
+                  {hud.dance.controls === "keyboard" ? (inputKind === "touch" ? "Касание" : "Клавиатура") : hud.dance.controls === "pad1" ? "Геймпад 1" : "Геймпад 2"}
                   {" · Игрок " + hud.dance.player + ": "}
-                  {hud.dance.controls === "keyboard"
-                    ? (hud.dance.over ? "E — выйти из зала" : "W — топрок · Space — 99 · Q — фриз · E — передать ход · R — выйти")
-                    : (hud.dance.over ? "X — выйти из зала" : "Стик вверх — топрок · A — 99 · LB — фриз · X — передать ход · B — выйти")}
+                  {islandDanceText(hud.dance.controls, inputKind, hud.dance.over)}
                 </p>
               </div>
             ) : null}
@@ -484,14 +498,14 @@ export function DesertIsland({
                       const sim = worldRef.current?.sim;
                       if (sim?.startDance(mode)) setHud(sim.hud());
                     }}>
-                    {mode === "solo" ? "Соло (1 / A)" : "Баттл (2 / Y)"}
+                    {islandHallLabel(mode, inputKind)}
                   </button>
                 ))}
               </div>
             ) : null}
             {hud.prompt && phase === "play" && !talk && !hud.dance ? (
-              <p className="rounded-full bg-surface/90 px-4 py-1 text-sm font-medium text-primary">
-                {hud.prompt}
+              <p data-island-prompt className="rounded-full bg-surface/90 px-4 py-1 text-sm font-medium text-primary">
+                {islandPromptText(hud.prompt, inputKind)}
               </p>
             ) : null}
           </div>
@@ -560,8 +574,7 @@ export function DesertIsland({
           <div className="w-full max-w-sm rounded-2xl border border-line bg-surface p-5">
             <h2 className="font-display text-4xl leading-none">Пауза</h2>
             <p className="mt-2 text-sm text-muted">
-              Посадка на юге, архив на западе, кольцо гонки на севере. R или кнопка компаса
-              возвращает на плиту.
+              Посадка на юге, архив на западе, кольцо гонки на севере. {inputKind === "pointer" ? "R или кнопка компаса возвращает на плиту." : "Кнопка компаса возвращает на плиту."}
             </p>
             <button
               type="button"

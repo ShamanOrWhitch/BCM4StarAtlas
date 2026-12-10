@@ -15,6 +15,10 @@ const report={errors:[],status:"FAIL"};page.on("pageerror",e=>report.errors.push
 try{
   const retroResponses=new Set();
   page.on("response",r=>{const p=new URL(r.url()).pathname;if(r.ok()&&p.includes("/retro_props/"))retroResponses.add("retro_props/"+p.split("/retro_props/")[1]);});
+  await page.addInitScript(()=>{
+    const state={connected:false,button:-1};window.qaIslandPad=state;
+    Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>state.connected?[{index:0,id:"island hint QA",connected:true,mapping:"standard",axes:[0,0,0,0],buttons:Array.from({length:17},(_,i)=>({pressed:i===state.button,value:Number(i===state.button)}))}]:[]});
+  });
   await page.goto(url,{waitUntil:"domcontentloaded",timeout:60000});
   await page.waitForFunction(()=>!!window.BCMFirstPlanetConfig);
   await page.evaluate(async()=>{
@@ -23,11 +27,25 @@ try{
     const host=document.createElement("div");host.id="fp-room-host";host.style.cssText="position:fixed;inset:0;z-index:99999;background:#000";document.body.appendChild(host);
     await window.BCMFirstPlanet.mount(host,{planet:"fable",planetSeed:7,raceSeed:5,mode:"single"});
   });
+  const gate=page.locator("#fp-room-host [data-island-control-hint]");
+  await gate.waitFor({timeout:30000});
+  assert.match(await gate.innerText(),/W A S D/);
+  await page.evaluate(()=>{window.qaIslandPad.connected=true;});
+  await page.waitForTimeout(350);
+  await page.evaluate(()=>{window.qaIslandPad.button=16;});
+  await page.waitForFunction(()=>document.querySelector("#fp-room-host [data-island-input]")?.getAttribute("data-island-input")==="pad",null,{timeout:10000});
+  report.padHint=await gate.innerText();assert.match(report.padHint,/Y — сесть/);assert.doesNotMatch(report.padHint,/W A S D/);
+  await page.evaluate(()=>{window.qaIslandPad.button=-1;window.qaIslandPad.connected=false;});
+  await page.keyboard.press("j");
+  await page.waitForFunction(()=>document.querySelector("#fp-room-host [data-island-input]")?.getAttribute("data-island-input")==="pointer",null,{timeout:10000});
+  report.keyboardHint=await gate.innerText();assert.match(report.keyboardHint,/W A S D/);
   await page.locator("#fp-room-host button",{hasText:"Start"}).first().click({timeout:30000});
   await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__?.sim);
   await page.evaluate(()=>{const {sim,layout}=window.__BCM_ISLAND_QA__;const h=layout.houses.find(h=>h.id==="hall");sim.x=h.x;sim.z=h.z;sim.vx=sim.vz=sim.vy=0;});
   await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.sim.onHallFloor());await page.waitForTimeout(1000);
   const stats=()=>page.evaluate(()=>window.__BCM_ISLAND_QA__.roomStats?.()??null);
+  const hallButton=page.locator("#fp-room-host [data-bcm-hall-mode=solo]");
+  await hallButton.waitFor({timeout:10000});assert.equal(await hallButton.innerText(),"Соло");
   report.before=await stats();await page.keyboard.press("1",{delay:150});
   await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__.sim.dance);await page.waitForTimeout(700);
   await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.roomStats().retroProps.length===5,null,{timeout:20000});
