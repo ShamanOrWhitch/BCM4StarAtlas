@@ -604,7 +604,10 @@
           "open: \"supply_drop/crate_open.glb\"",
           "loader.loadAsync(libraryUrl(file))",
           "cargoRoot.add(model)",
-          "cargoModels.forEach(m => { m.visible = m === model; })"
+          "cargoOpenModel=cargoModels.get(\"open\")",
+          "cargoModels.set(phase, model)",
+          "cargoRoot.visible = !!visual && (pickup?.visible ?? true)",
+          "cargoModels.forEach(m => { m.visible = cargoRoot.visible && m === model; })"
         ]
       }
     },

@@ -173,3 +173,5 @@ HANDOFF §2 / T18 original coastal pack: 3 authored models connected to existing
 
 ### 0.17.124 — Dec09 IDEA-077 Opus canyon oxygen (#390)
 Original `03030e51` (09.12 Fable survival). Real OPUS_CANYON deep floor foot exposure now consumes the same keyed leased suit reserve used by Calico/Hull Dive, 1s/s then 5 HP/s beyond zero; ordinary surface does not replenish it, only the existing OPUS_BASE near ground or active med evacuation. HUD O2 and canyon warning, unknown seat shows no invented state. No ship atmosphere mutation, second HP, offline charge, thermal or carpet flight change. Exposure depth threshold 2.5m and base replenishment 1s/s are provisional gameplay tuning; no new terrain. Actual core/planet tests added; CI/browser pending, no stock reclassification.
+
+- #388/#389 follow-up: actual regression 48663749648 job 149571263943 RED `consumer evidence missing: T24`; 0.17.122 changed cargo visibility selector. Restore stricter exact runtime anchors for model phase registration, frozen open choice and actual visibility guard. All T24 anchors matched current source; no runtime/version/count change, fresh CI pending.
