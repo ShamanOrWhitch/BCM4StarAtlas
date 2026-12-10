@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.61",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.62",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.61",
+      title: "SPACE LABYRINTH — 0.17.62",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -7008,7 +7008,7 @@
         ? loadScript(panelUrl).catch(() => {})
         : undefined)
       .then(() => {
-        if (generation !== shipRigGeneration || !hull.parent || !ship.visual ||
+        if (miniSimReleased || generation !== shipRigGeneration || !hull.parent || !ship.visual ||
             ship.visual.getObjectById(hull.id) !== hull) return;
         const createControls = factories && window[factories.controls];
         const api = typeof createControls === "function"
@@ -7018,7 +7018,7 @@
         const panel = minimizeShipPanel(typeof createPanel === "function"
           ? createPanel(api, { parent: root, position: "fixed", top: 68, left: 12 })
           : createGenericShipPanel(api));
-        if (generation !== shipRigGeneration || !hull.parent) {
+        if (miniSimReleased || generation !== shipRigGeneration || !hull.parent) {
           try { api.dispose && api.dispose(); } catch (e) {}
           if (panel && panel.destroy) panel.destroy();
           return;
@@ -7075,22 +7075,55 @@
     box.querySelector("[data-camo-test]").checked = !!state.test;
   }
 
+  // BUG-066: these are exclusively owned flight GLTFs (or the primitive
+  // placeholder), not parked/yard templates or shared sector assets.
+  function disposeFlightVisual(visual) {
+    if (!visual) return;
+    if (visual.parent) visual.parent.remove(visual);
+    const geometries = new Set(), materials = new Set(), textures = new Set(), nodes = new Set();
+    visual.traverse(obj => {
+      nodes.add(obj);
+      if (obj.geometry) geometries.add(obj.geometry);
+      if (obj.material) (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach(m => { if (m) materials.add(m); });
+    });
+    materials.forEach(m => {
+      Object.values(m).forEach(value => { if (value && value.isTexture) textures.add(value); });
+    });
+    textures.forEach(t => t.dispose());
+    materials.forEach(m => m.dispose());
+    geometries.forEach(g => g.dispose());
+    for (let i = rainbowHulls.length - 1; i >= 0; i--) {
+      if (nodes.has(rainbowHulls[i])) rainbowHulls.splice(i, 1);
+    }
+    if (nodes.has(activeCamoHull)) activeCamoHull = null;
+  }
+
   function mountFlightHull(spec) {
     const Loader = window.THREE && window.THREE.GLTFLoader;
     const url = spec && assetUrl(spec.file);
-    if (!Loader || !url || !scene) return;
+    if (!Loader || !url || !scene || miniSimReleased) return;
     clearShipRig();
+    const generation = shipRigGeneration;
+    const targetScene = scene;
     new Loader().load(url, (gltf) => {
       const hull = gltf && (gltf.scene || (gltf.scenes && gltf.scenes[0]));
-      if (!hull || !scene) return;
+      if (!hull) return;
+      if (miniSimReleased || scene !== targetScene || generation !== shipRigGeneration) {
+        disposeFlightVisual(hull);
+        return;
+      }
       hull.name = spec.name || spec.id || "hull";
       tagRainbow(hull, spec.file);
       seatCockpit(hull, spec.length || 12, spec.id);
       const rig = new THREE.Group();
       rig.name = "flight-hull";
+      rig.userData.flightShipId = spec.id;
       rig.add(hull);
-      if (ship.visual && ship.visual !== rig) scene.remove(ship.visual);
-      scene.add(rig);
+      rig.position.copy(ship.position);
+      rig.quaternion.copy(ship.quaternion);
+      // Transfer-to-dock clears ship.visual separately; never retire a parked ship here.
+      if (ship.visual && ship.visual !== rig) disposeFlightVisual(ship.visual);
+      targetScene.add(rig);
       ship.visual = rig;
       syncCamoPanel(hull);
       attachShipScripts(hull, spec.file, spec.controlsFile);
@@ -7483,7 +7516,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.61") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.62") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

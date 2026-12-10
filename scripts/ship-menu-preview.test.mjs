@@ -85,3 +85,51 @@ test("T19/T21 actual distance selector has hysteresis and restores full detail",
   assert.equal(tier(137, 2, 12), 1);
   assert.equal(tier(150, 0, 100), 0);
 });
+
+
+test("BUG-066: actual flight loader callback rejects stale hulls, retires owned geometry once, keeps parked hulls",()=>{
+  const src=read("mini-sim/assets/js/mini-sim.js");
+  const body=src.slice(src.indexOf("  function disposeFlightVisual("),src.indexOf("  function nearestDock("));
+  assert.ok(body.includes("function mountFlightHull"));
+  const requests=new Map(),disposals=new Map();
+  const resource=(id,texture=false)=>({isTexture:texture,dispose(){disposals.set(id,(disposals.get(id)||0)+1);}});
+  class Node {
+    constructor(){this.children=[];this.parent=null;this.userData={};this.position={copy:v=>{this.at=v;}};this.quaternion={copy:v=>{this.rot=v;}};}
+    add(child){if(child.parent)child.parent.remove(child);this.children.push(child);child.parent=this;}
+    remove(child){this.children=this.children.filter(v=>v!==child);child.parent=null;}
+    traverse(fn){fn(this);this.children.forEach(c=>c.traverse(fn));}
+  }
+  const model=id=>{
+    const root=new Node(),a=new Node(),b=new Node();
+    const geo=resource(id+"-geo"),mat=resource(id+"-mat"),tex=resource(id+"-tex",true);
+    mat.map=mat.normalMap=tex;a.geometry=b.geometry=geo;a.material=mat;b.material=[mat];root.add(a);root.add(b);return root;
+  };
+  const scene=new Node(),parked=model("parked"),initial=model("placeholder");
+  scene.add(parked);scene.add(initial);
+  const ship={visual:initial,position:{x:1},quaternion:{w:1}};
+  const THREE={Group:Node,GLTFLoader:class{load(url,done){requests.set(url,done);}}};
+  const mounted=[],rainbowHulls=[initial],input=Function("THREE","scene","ship","rainbowHulls","mounted",`
+    let miniSimReleased=false,shipRigGeneration=0,activeCamoHull=ship.visual;
+    const window={THREE},assetUrl=v=>v,clearShipRig=()=>{shipRigGeneration++;};
+    const tagRainbow=()=>{},seatCockpit=()=>{},syncCamoPanel=()=>{},setStatus=()=>{};
+    const attachShipScripts=(hull)=>mounted.push(hull);
+    ${body}
+    return {mountFlightHull,release(){miniSimReleased=true;},camo:()=>activeCamoHull};
+  `)(THREE,scene,ship,rainbowHulls,mounted);
+  const mount=id=>input.mountFlightHull({id,file:id,name:id});
+  mount("old");mount("new");
+  const newest=model("new");requests.get("new")({scene:newest});
+  assert.equal(ship.visual.userData.flightShipId,"new");assert.equal(ship.visual.at,ship.position);
+  assert.equal(ship.visual.rot,ship.quaternion);assert.equal(scene.children.length,2);
+  assert.ok(scene.children.includes(parked));assert.equal(rainbowHulls.length,0);assert.equal(input.camo(),null);
+  const current=ship.visual,stale=model("old");requests.get("old")({scene:stale});
+  assert.equal(ship.visual,current);assert.equal(stale.parent,null);assert.deepEqual(mounted,[newest]);
+  for(const id of ["old","placeholder"])for(const kind of ["geo","mat","tex"])assert.equal(disposals.get(id+"-"+kind),1);
+  assert.equal(disposals.has("parked-geo"),false);assert.equal(disposals.has("new-geo"),false);
+  mount("replacement");const replacement=model("replacement");requests.get("replacement")({scene:replacement});
+  assert.equal(ship.visual.userData.flightShipId,"replacement");
+  for(const kind of ["geo","mat","tex"])assert.equal(disposals.get("new-"+kind),1);
+  mount("after-release");input.release();requests.get("after-release")({scene:model("after-release")});
+  assert.equal(ship.visual.userData.flightShipId,"replacement");assert.equal(scene.children.length,2);
+  for(const kind of ["geo","mat","tex"])assert.equal(disposals.get("after-release-"+kind),1);
+});

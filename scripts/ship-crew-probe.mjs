@@ -68,6 +68,31 @@ async function checkShip(ship, category, stations) {
       await page.waitForFunction(() => typeof window.BCMHullDive?.crew === "function");
       assert.deepEqual(await page.evaluate(() => window.BCMHullDive.crew().map((crew) => crew.station)), stations);
     }
+    // BUG-066: release an older flight GLB only after the newer selection mounted.
+    if (ship === "calico-evac") {
+      await page.waitForFunction(()=>window.BCMiniSimAPI.getRuntime().ship.visual?.userData.flightShipId==="calico-evac");
+      const oldFile=catalog.families.find(s=>s.id==="opal").flight;
+      let unlock, seen;
+      const hold=new Promise(resolve=>{unlock=resolve;});
+      const requested=new Promise(resolve=>{seen=resolve;});
+      await page.route("**/mesh/ships/"+oldFile,async route=>{seen();await hold;await route.continue();});
+      try {
+        const select=id=>page.evaluate(id=>window.dispatchEvent(new CustomEvent("galia-fleet-config",{detail:{ships:[{name:id,quantity:1}]}})),id);
+        await select("opal");
+        await Promise.race([requested,new Promise((_,reject)=>setTimeout(()=>reject(Error("old flight GLB not requested")),20000))]);
+        await select("jetjet");
+        await page.waitForFunction(()=>window.BCMiniSimAPI.getRuntime().ship.visual?.userData.flightShipId==="jetjet",null,{timeout:30000});
+        const response=page.waitForResponse(res=>new URL(res.url()).pathname.endsWith("/mesh/ships/"+oldFile),{timeout:30000});
+        unlock();await response;
+        await page.waitForTimeout(1200);
+        const visual=await page.evaluate(()=>{
+          const {ship,scene}=window.BCMiniSimAPI.getRuntime();
+          return {id:ship.visual?.userData.flightShipId,rigs:scene.children.filter(c=>c.name==="flight-hull").length,placeholder:scene.children.some(c=>c.name==="player-ship-visual")};
+        });
+        assert.deepEqual(visual,{id:"jetjet",rigs:1,placeholder:false});
+        console.log("BUG-066 PASS",JSON.stringify(visual));
+      } finally {unlock();}
+    }
     assert.deepEqual(errors, []);
     console.log(ship, "PASS", profile.join(", "));
   } finally {
