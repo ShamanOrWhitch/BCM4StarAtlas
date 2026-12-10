@@ -157,3 +157,7 @@ Original `3f3f45d0` (09.12 15:30 UTC) explicitly requested spring on ship landin
 
 ### 0.17.120 — Dec09 IDEA-079 SupaFlex impact spring (#386)
 Original `3f3f45d0` (09.12 15:30 UTC), remaining real consumer. Actual mob alive→dead transition drives a ≤240 ms shrinking spring on its existing visual group, only in current room/side. No new mesh/material or game rule, core/solver/ticks/audio unchanged. Dead mesh briefly renders then disappears; no stale impacts after room/side change, reset, late model replacement or old dead state. Full runtime test uses existing powered-ball hit, focused tracker tests; CI/browser pending. No new roadmap or asset reclassification.
+
+
+### 0.17.121 — Dec09 Twinsun original desert details (#387)
+AUTOPILOT_REPORT_2026-12-09 §4 planet props / AUDIT-LOSS: original cactus_branching (412 triangles / 27888 B), rocks_gray (400 / 25888 B), shrub_dry (360 / 37236 B), zero embedded images. Now selected by actual seed-driven existing scatter loader on alternating 32-seed blocks (seeds 0–31 unchanged); no new sites. If alternate placement rejected, attempt original at same slot. Existing ≤4500 triangles/role, ≤1500/variant, original collision/quest anchors retained. Three new normal consumers, not mere fallback registration. 499 stock / 586 consumer. Extracted selector and raw GLB metadata verified; CI/build/browser pending.

@@ -1622,17 +1622,14 @@
       "files": [
         "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_round_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_tall_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cactus_branching.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_branching_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_cluster_spires_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/cairn_low_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/cairn_tall_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/cairn_wide_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/preview.jpg",
-        "mini-sim/first-planet/mesh/library/desert_details/rocks_gray.glb",
         "mini-sim/first-planet/mesh/library/desert_details/rocks_gray_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/rocks_sandstone_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/shrub_dry.glb",
         "mini-sim/first-planet/mesh/library/desert_details/shrub_dry_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/shrub_green_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/shrub_sage_depth.png"
@@ -2387,6 +2384,25 @@
           "const decorCrystal=drop(greenCrystal??amber, -20, 24, 0.4);"
         ]
       }
+    },
+    {
+      "id": "STOCK-TWINSUN-ORIGINAL-DETAILS",
+      "status": "consumer",
+      "reason": "Dec09 original details become normal seed-selected alternatives instead of error-only fallback; exact GLB budget checked. Browser evidence pending.",
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "desertScatterVariant(planet.id,index,context.planetSeed)",
+          "loadStockMesh(variantFile,height)",
+          "scatterVariantFits(placed.length,triangles,propTriangles(candidate))",
+          "batchOf(variant,placed.slice(primaryCount),primaryCount,variantFile)"
+        ]
+      },
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_details/rocks_gray.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/cactus_branching.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/shrub_dry.glb"
+      ]
     }
   ]
 }

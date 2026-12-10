@@ -1429,7 +1429,7 @@ export function createIsland(
           const matrices:THREE.Matrix4[]=[];
           model.geometry.computeBoundingBox();
           const local=model.geometry.boundingBox;
-          if(!local)return;
+          if(!local)return false;
           points.forEach(([x,z],i)=>{
             const reach=Math.max(0.3,height*0.3);
             dummy.position.set(x,Math.max(lowestGround(x-reach,x+reach,z-reach,z+reach),groundY(x,z)-height*0.34),z);
@@ -1443,7 +1443,7 @@ export function createIsland(
             // Later decorative claims also see the actual accepted position.
             occupied.push([x,z,Math.max(.3,(bounds.max.x-bounds.min.x)/2,(bounds.max.z-bounds.min.z)/2)]);
           });
-          if(!matrices.length)return;
+          if(!matrices.length)return false;
           const batch=new THREE.InstancedMesh(model.geometry,model.material,matrices.length);
           batch.castShadow=false;
           batch.receiveShadow=false;
@@ -1451,10 +1451,15 @@ export function createIsland(
           batch.instanceMatrix.needsUpdate=true;
           if(modelFile){batch.name=modelFile;planetProps.push({file:modelFile,kind:"scatter",count:matrices.length,triangles:propTriangles(model)*matrices.length});}
           scene.add(batch);
+          return true;
         };
         const primaryCount=placed.length-(variant?1:0);
         batchOf(mesh,placed.slice(0,primaryCount),0,usedStock?stockFile:undefined);
-        if(variant&&variantFile)batchOf(variant,placed.slice(primaryCount),primaryCount,variantFile);
+        if(variant&&variantFile&&!batchOf(variant,placed.slice(primaryCount),primaryCount,variantFile)) {
+          // A wider alternate may fail the placement audit: retain the original
+          // model at this existing spot, without a new site or duplicate claim.
+          batchOf(mesh,placed.slice(primaryCount),primaryCount,usedStock?stockFile:undefined);
+        }
       } catch (err) {
         console.warn("BCM prop skipped", file, err);
       }

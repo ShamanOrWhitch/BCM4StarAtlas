@@ -97,6 +97,13 @@ const DESERT_SHRUB_VARIANTS = [DESERT_SCATTER_VARIANTS[3],"desert_details/shrub_
 export function desertScatterVariant(id:string,slot:number,seed=0) {
   if(id!=="first")return undefined;
   const n=Number(seed)>>>0;
+  // Preserve existing low-seed scenery and rotate three authored details into
+  // the same normal slots on alternating 32-seed blocks.
+  if((n&32)!==0){
+    if(slot===1)return "desert_details/rocks_gray.glb";
+    if(slot===2)return "desert_details/cactus_branching.glb";
+    if(slot===3)return "desert_details/shrub_dry.glb";
+  }
   if(slot===1)return DESERT_ROCK_VARIANTS[n%DESERT_ROCK_VARIANTS.length];
   if(slot===3)return DESERT_SHRUB_VARIANTS[(n>>>2)%DESERT_SHRUB_VARIANTS.length];
   return DESERT_SCATTER_VARIANTS[slot];

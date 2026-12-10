@@ -388,3 +388,22 @@ test("Twinsun green crystal replaces only an existing decorative slot; assembled
  const green=readShared(path);assert.ok(green.length<=51000);assert.deepEqual(budget(green),[786,9,0]);
  for(const c of ["amber","cyan","violet"]){const preview=readFileSync(new URL("../mini-sim/first-planet/mesh/crystal_"+c+".glb",import.meta.url));assert.deepEqual(readShared("twinsun_pack01/twinsun_pack01/assembled/crystal_rock_"+c+".glb"),preview);assert.deepEqual(budget(preview),budget(green));}
 });
+
+
+test("Dec09 stock: three original desert details enter the normal seed-selected Twinsun scatter",()=>{
+ const specs=[[1,"rocks_gray",400,136,6,25888],[2,"cactus_branching",412,250,12,27888],[3,"shrub_dry",360,84,8,37236]];
+ for(const [slot,name,tris,primary,spots,bytes] of specs){
+   const file="desert_details/"+name+".glb";
+   for(const seed of [32,33,63,96,0xffffffff])assert.equal(desertScatterVariant("first",slot,seed),file);
+   for(const seed of [0,1,31,64,95])assert.notEqual(desertScatterVariant("first",slot,seed),file);
+   for(const id of ["akenat","ioki","pearce","fable","opus","orbis"])assert.equal(desertScatterVariant(id,slot,32),undefined);
+   const glb=readFileSync(new URL("../mini-sim/first-planet/mesh/library/"+file,import.meta.url));
+   assert.equal(glb.readUInt32LE(0),0x46546c67);assert.equal(glb.length,bytes);
+   const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+   assert.equal(d.images?.length??0,0);
+   assert.equal(d.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+d.accessors[p.indices??p.attributes.POSITION].count/3,0),tris);
+   assert.ok(scatterVariantFits(spots,primary,tris));
+ }
+ const scene=readFileSync(new URL("../mini-sim/first-planet/src/game/island/scene.ts",import.meta.url),"utf8");
+ assert.match(scene,/if\(variant&&variantFile&&!batchOf\(variant,placed\.slice\(primaryCount\),primaryCount,variantFile\)\)\s*\{[\s\S]*?batchOf\(mesh,placed\.slice\(primaryCount\),primaryCount,usedStock\?stockFile:undefined\)/);
+});
