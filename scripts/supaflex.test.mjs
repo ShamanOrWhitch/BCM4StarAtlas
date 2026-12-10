@@ -401,3 +401,18 @@ test("mob glides from its old cell without a first-frame jump or rebound", async
   mb.x = 9;
   assert.deepEqual(at(1500), [9, 1], "nonadjacent relocation must snap");
 });
+
+
+test("early stocked diskette puzzle is visible and solvable in the third room for seeds 1–10",()=>{
+ for(let seed=1;seed<=10;seed++){
+   const lv=levels.levelFor(seed,0),b=core.createBoard(lv);
+   for(let i=0;i<2;i++)for(const d of lv.rooms.solutions[i])core.move(b,d);
+   assert.equal(b.rooms.at,2,lv.id);
+   const [x0,y0,x1,y1]=core.roomRect(b);
+   assert.ok(b.sides.some(s=>s.cells.slice(y0,y1+1).some(row=>row.slice(x0,x1+1).includes("f"))),lv.id+" disk absent");
+   assert.ok(lv.rooms.solutions[2].includes("B"),lv.id+" no arming move");
+   let armed=false;
+   for(const d of lv.rooms.solutions[2]){core.move(b,d);armed ||= b.bombs.length>0;}
+   assert.ok(armed,lv.id+" disk not armed");assert.equal(b.rooms.at,3,lv.id+" third room not solved");
+ }
+});

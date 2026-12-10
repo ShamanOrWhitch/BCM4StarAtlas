@@ -260,9 +260,11 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   const orbMeshes: THREE.Mesh[] = [];
 
   let w = 1, h = 1;
+  const renderSize=new THREE.Vector2();
   function resize() {
     const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
-    if (cw === w && ch === h && renderer.getSize(new THREE.Vector2()).equals(new THREE.Vector2(cw,ch))) return;
+    renderer.getSize(renderSize);
+    if (cw === w && ch === h && renderSize.x===cw && renderSize.y===ch) return;
     w = cw; h = ch;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;

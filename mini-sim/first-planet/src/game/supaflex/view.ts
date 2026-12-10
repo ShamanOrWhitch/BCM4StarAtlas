@@ -635,10 +635,12 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   }
 
   let w = 0, h = 0;
+  const renderSize=new THREE.Vector2();
   function resize() {
     const canvas = renderer.domElement;
     const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
-    if (cw === w && ch === h) return;
+    renderer.getSize(renderSize);
+    if (cw === w && ch === h && renderSize.x===cw && renderSize.y===ch) return;
     w = cw; h = ch;
     renderer.setSize(w,h,false);
     camera.aspect = w / h;
@@ -648,6 +650,7 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   function render(b: Board, now: number) {
     resize();
     if (b !== builtFor) build(b);
+    else if(!b.rooms)frame(b);
     const s = b.player.side;
     // A new tick: note where each moved rock came from, and where the ball was.
     if (b.ticks !== lastTicks) {

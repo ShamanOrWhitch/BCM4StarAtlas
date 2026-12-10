@@ -1345,3 +1345,5 @@
 
 
 - BUG-070b / BUG-065 #362 0.17.95: restore disjoint SupaFlex board/HUD dock (60% mobile, 64% desktop), shared renderer resizes across mode changes, aspect-aware framing. Puzzle actions physical edges rather than island aliases: RB disk, Y retry, Back reset, Start leave, R3 rules; B inert in puzzle, A confirms result/stuck; ship A fire/B hack unchanged, held A cannot fire immediately on mode transition. Existing wave/solver/25-room progression unchanged. Actual disk pickup/arming already in core, late-stage buff rooms. Existing browser dock probe retained; CI pending.
+
+- #362 follow-up 0.17.96: 10 authored diskette templates all have B in recorded solution and no mobs. Stage 0 previously allocated buff rooms at index 18+. Now third room uses existing short disk puzzle (swap if already present, fallback to g1-26024-f); no additional room. First two intro unchanged. Focused replay seeds 1–10 through pickup/arming/next gate; CI pending. Both shared render views now compare actual renderer size as well as cached dimensions, reuse scratch vector, so repeated entry/exit at same previous canvas sizes is safe.

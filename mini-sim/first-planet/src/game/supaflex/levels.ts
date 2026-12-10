@@ -163,6 +163,20 @@ export function levelFor(seed: number, stage: number): Level {
       if(safe.length)t = safe[((seed >>> 0) + k) % safe.length];
     }
     rooms.push(variant(t, rand() < 0.5, t.sides[1] != null && rand() < 0.5)); }
+  // Owner: diskettes are never seen if all buff rooms are at the end.
+  // Keep two calm tutorials, then reuse a short, proven, mob-free disk puzzle.
+  // Swap a suitable existing room instead of adding another mandatory room.
+  if(stage===0 && TOWER_LEVELS===1) {
+    const isShortDisk=(lv:Level)=>lv.solution.length<=25 && lv.solution.includes("B") &&
+      lv.sides.some(rows=>rows?.some(row=>row.includes("f"))) &&
+      !lv.sides.some(rows=>rows?.some(row=>/[bdskrw]/.test(row)));
+    const at=rooms.findIndex((lv,i)=>i>=2&&isShortDisk(lv));
+    if(at>=0)[rooms[2],rooms[at]]=[rooms[at],rooms[2]];
+    else {
+      const template=BUFF_ROOMS.find(t=>t.id==="g1-26024-f");
+      if(template)rooms[2]=variant(template,(seed>>>0)%2===1,false);
+    }
+  }
   return compose(rooms, `b${stage + 1}-${(seed >>> 0) % 100000}`, STAGE_TITLE[stage] ?? "Плата", Math.floor(rand() * 4));
 }
 
