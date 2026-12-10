@@ -157,3 +157,16 @@ test("PLANET-CORE-1: an occupied or hostile candidate cannot commit, visible coo
   game.takeShip("lancer");
   assert.equal(game.state.phase,"fly","legacy captain route");
 });
+
+
+test("direct atmospheric arrival preserves the incoming hull, without captain or ground landing",()=>{
+  const game=createOrbis(7);
+  const arrival={id:"calico-evac",name:"Calico Evac",file:"mesh/ships/calico/flight.glb",length:18,nose:"+z"};
+  assert.equal(game.enterAtmosphere(arrival),true);
+  assert.equal(game.state.phase,"fly");assert.equal(game.state.orbit,null);assert.equal(game.state.landing,null);
+  assert.deepEqual(game.state.arrivalShip,arrival);assert.equal(game.activeMake().name,"Calico Evac");
+  assert.equal(game.state.ship.profile,"atmosphere");
+  assert.ok(Math.hypot(...Object.values(game.state.ship.position))-game.state.world.radius>50);
+  game.takeShip("lancer");assert.equal(game.state.arrivalShip.id,"calico-evac");
+  assert.equal(game.hackable(),null);
+});

@@ -461,11 +461,17 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       shieldBubble.position.set(ship.position.x, ship.position.y, ship.position.z);
       shieldBubble.scale.setScalar(11 + 0.4 * Math.sin(time * 0.01));
     }
-    if (ship && s.fleetId !== shipMeshFor) {
-      shipMeshFor = s.fleetId ?? "";
-      const make = FLEET.find((m) => m.id === s.fleetId) ?? FLEET[0];
+    const hullKey = s.arrivalShip?.file ?? s.fleetId ?? "";
+    if (ship && hullKey !== shipMeshFor) {
+      shipMeshFor = hullKey;
+      const make = game.activeMake();
       shipMesh.clear();
-      shipMesh.add(shipModel(make.model, make.length));
+      if (s.arrivalShip) {
+        const holder = new THREE.Group();
+        holder.add(makeShip(0x9aa4b2));
+        dressWith(holder, shipUrl(s.arrivalShip.file.replace(/^mesh\//,"")), { length: make.length }, s.arrivalShip.nose ?? "");
+        shipMesh.add(holder);
+      } else shipMesh.add(shipModel(make.model, make.length));
       // The ship taken leaves its berth.
       parked.forEach((p, i) => { p.visible = FLEET[i].id !== s.fleetId; });
     }

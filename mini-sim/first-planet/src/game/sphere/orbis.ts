@@ -73,6 +73,8 @@ export const PIRATE_MODEL = "maxhog";
 /** The captain: a human Crew model from mini-sim/assets/mesh/characters 3d. */
 export const CAPTAIN_MODEL = "characters 3d/human/ja_victorn_prototype.glb";
 export type FleetId = (typeof FLEET)[number]["id"];
+export type ArrivalShip = { id: string; name: string; file: string; nose?: string; length: number };
+const ARRIVAL_CLEARANCE = 60;
 
 /** The castle: what each next tier needs, in delivered materials. */
 export const CASTLE_TIERS: Array<{ title: string; cost: Partial<Record<LootKind, number>> }> = [
@@ -191,6 +193,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     world,
     ship: null as Ship | null,
     fleetId: null as FleetId | null,
+    arrivalShip: null as ArrivalShip | null,
     hp: 0,
     hold: [] as LootKind[],
     materials: { board: 0, crate: 0, barrel: 0, backpack: 0 } as Record<LootKind, number>,
@@ -298,7 +301,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
   }
   /** The captain lets the hero take a ship (FLEET id). */
   function takeShip(id: FleetId) {
-    if(state.orbit)return;
+    if(state.orbit || state.arrivalShip)return;
     const make = FLEET.find((f) => f.id === id) ?? FLEET[0];
     const start = ground(norm({ x: 0.06, y: 1, z: 0.1 }), 3.2);
     state.ship = core.create("hover", { position: start, forward: { x: 0, y: 0, z: 1 }, tune: { speed: make.speed } });
@@ -307,6 +310,34 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     state.hold = [];
     state.phase = "fly";
     say(`${make.name}: ${make.note}. Капитан машет с причала.`, 4);
+  }
+
+  function activeMake() {
+    const a = state.arrivalShip;
+    if (a) {
+      const tune = FLEET.find(f => f.model === a.id) ?? FLEET[0];
+      return { ...tune, name: a.name, model: a.id, length: Math.max(4, Math.min(24, a.length)) };
+    }
+    return FLEET.find(f => f.id === state.fleetId) ?? FLEET[0];
+  }
+
+  function enterAtmosphere(arrival: ArrivalShip) {
+    if (!arrival?.id || !arrival.name || !/^mesh\/ships\/.+\.glb$/i.test(arrival.file) ||
+        arrival.file.split("/").includes("..") || !Number.isFinite(arrival.length) || arrival.length <= 0) return false;
+    state.arrivalShip = { ...arrival };
+    state.fleetId = null;
+    state.orbit = null;
+    state.landing = null;
+    state.hack = null;
+    const make = activeMake();
+    const n = norm({ x: 0.06, y: 1, z: 0.1 });
+    state.ship = core.create("atmosphere", { position: ground(n, ARRIVAL_CLEARANCE), forward: tangent(n), up: n, tune: { speed: make.speed } });
+    state.ship.hold = ARRIVAL_CLEARANCE;
+    state.hp = make.hp;
+    state.hold = [];
+    state.phase = "fly";
+    say("Вход в атмосферу Орбиса.", 3);
+    return true;
   }
 
   const shieldUp = () => state.towers.some((t) => t.hp > 0 && !t.captured);
@@ -480,7 +511,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
       return;
     }
     const ship = state.ship;
-    const make = FLEET.find((f) => f.id === state.fleetId) ?? FLEET[0];
+    const make = activeMake();
     core.step(ship, intent, d, world);
 
     // Fire: a bolt from the nose.
@@ -685,7 +716,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     if (state.phase !== "fly" || !ship || state.hack) return false;
     const id = state.spell;
     if (state.spells[id] <= 0) { say(`«${SPELLS[id].name}»: зарядов нет. Сферы заклинаний падают из башен.`, 2); return false; }
-    const make = FLEET.find((m) => m.id === state.fleetId) ?? FLEET[0];
+    const make = activeMake();
     const f = ship.forward;
     if (id === "missile") {
       state.bolts.push({
@@ -790,9 +821,14 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
   function shotDown() {
     state.downs += 1;
     state.hold = [];
-    const id = state.fleetId ?? "skiff";
-    takeShip(id);
-    say("Корабль сбит. Груз потерян. Капитан выдал такой же — снова в бой.", 4);
+    if (state.arrivalShip) {
+      enterAtmosphere(state.arrivalShip);
+      say("Корабль сбит. Груз потерян. Возвращение в атмосферу.", 4);
+    } else {
+      const id = state.fleetId ?? "skiff";
+      takeShip(id);
+      say("Корабль сбит. Груз потерян. Капитан выдал такой же — снова в бой.", 4);
+    }
   }
 
   /** The nearest village within reach, for its request on screen. */
@@ -802,7 +838,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     return null;
   }
 
-  return { state, step, takeShip, openOrbit, selectOrbitPoint, rotateOrbit, cancelOrbit, confirmOrbit, canBuild, villageNear, shieldUp, hackable, startHack, hackMove, hackRestart, hackResetBoard, leaveHack, setHackPaused, dismissHackWave, castSpell, chooseSpell };
+  return { state, step, takeShip, enterAtmosphere, activeMake, openOrbit, selectOrbitPoint, rotateOrbit, cancelOrbit, confirmOrbit, canBuild, villageNear, shieldUp, hackable, startHack, hackMove, hackRestart, hackResetBoard, leaveHack, setHackPaused, dismissHackWave, castSpell, chooseSpell };
 }
 
 export type Orbis = ReturnType<typeof createOrbis>;

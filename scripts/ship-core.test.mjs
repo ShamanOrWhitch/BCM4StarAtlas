@@ -98,3 +98,16 @@ test("Mini-Sim and First Planet load the one ship core", () => {
   assert.match(php, /wp_enqueue_script\('bcm-ship-core'/);
   assert.match(readFileSync(new URL("../tools/minisim-qa/standalone-shell.html", import.meta.url), "utf8"), /ship-core\.js/);
 });
+
+
+test("atmospheric ship climbs beyond the old hover ceiling without changing hover or race",()=>{
+  const S=core(),world=S.sphereWorld({radius:140});
+  const ship=S.create("atmosphere",{position:{x:0,y:200,z:0},forward:{x:0,y:0,z:1}});
+  fly(S,ship,world,{lift:1,thrust:1},4);
+  assert.ok(S.clearance(ship,world)>100);
+  fly(S,ship,world,{lift:-1},8);
+  assert.ok(S.clearance(ship,world)<10);
+  assert.ok(S.clearance(ship,world)>0);
+  assert.equal(S.PROFILES.hover.maxClear,16);
+  assert.equal(S.PROFILES.race.maxClear,2.5);
+});

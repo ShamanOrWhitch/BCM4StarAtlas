@@ -45,6 +45,8 @@ type Hud = {
 export function SphereWorld({
   live = true,
   mode = "single",
+  arrivalShip,
+  planetSeed,
   onReady,
   onLoadError,
   onStartAudio,
@@ -53,6 +55,8 @@ export function SphereWorld({
 }: {
   live?: boolean;
   mode?: "single" | "multi";
+  arrivalShip?: import("@/game/sphere/orbis").ArrivalShip;
+  planetSeed?: number;
   /** Owner 09.12.2026: "нужна кнопка взлёта с Orbis в космос иначе мы там застряваем". Leaves the planet for space. */
   onTakeoff?: () => void;
   onReady?: () => void;
@@ -87,9 +91,10 @@ export function SphereWorld({
     const canvas = canvasRef.current;
     if (!canvas) return;
     let view: ReturnType<typeof createOrbisScene>;
-    const game = createOrbis(Date.now() >>> 0, mode);
+    const game = createOrbis((Number(planetSeed) >>> 0) || (Date.now() >>> 0), mode);
     gameRef.current = game;
     try {
+      if (arrivalShip && !game.enterAtmosphere(arrivalShip)) throw new Error("Неверный корабль для входа в атмосферу");
       view = createOrbisScene(canvas, game);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось открыть Орбис");
@@ -220,7 +225,7 @@ export function SphereWorld({
       if (pressed("KeyC") || dpadEdges[2]) game.chooseSpell(1);
       SPELL_ORDER.forEach((id, i) => { if (pressed(`Digit${i + 1}`)) game.chooseSpell(id); });
       wasDown = new Set(k);
-      game.step(dt, {
+      if (liveRef.current && !document.hidden) game.step(dt, {
         thrust: has("KeyW", "ArrowUp") ? 1 : has("KeyS", "ArrowDown") ? -0.6 : 0,
         yaw: (has("KeyD", "ArrowRight") ? 1 : 0) - (has("KeyA", "ArrowLeft") ? 1 : 0),
         lift: (has("KeyR") ? 1 : 0) - (has("KeyF") ? 1 : 0),
@@ -235,7 +240,7 @@ export function SphereWorld({
         lastHud = now;
         const s = game.state;
         const stuck = warning.warning, deadlock=warning.deadlock;
-        const make = FLEET.find((f) => f.id === s.fleetId);
+        const make = s.ship ? game.activeMake() : null;
         setHud({
           phase: s.phase,
           orbit: s.orbit ? {...s.orbit,view:{...s.orbit.view},candidate:{...s.orbit.candidate,n:{...s.orbit.candidate.n}}}:null,

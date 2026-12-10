@@ -13,6 +13,8 @@ type PlanetContext = {
   sessionSeed?: number;
   seed?: number;
   planetSeed?: number;
+  entryMode?: "atmosphere";
+  arrivalShip?: import("@/game/sphere/orbis").ArrivalShip;
   /** Optional: first | pearce (MUD) | ioki (Ustur). Otherwise from the Warp sector. */
   planet?: string;
   /** For planet "sector": which open space sector to show (sector-kinds.js); else the Warp's current one. */
@@ -193,7 +195,7 @@ function FirstPlanetApp({
     }));
   };
 
-  if (window.BCMMiniSimSession) window.BCMMiniSimSession.currentLocation = "first-planet";
+  if (live && window.BCMMiniSimSession) window.BCMMiniSimSession.currentLocation = "first-planet";
 
   // Owner 26.11.2026 (IDEA-033): Orbis is a whole sphere planet to fly over, not an island.
   // Owner 29.11.2026: an open space sector of its own kind (sector-kinds.js) instead of the test asteroid.
@@ -215,7 +217,7 @@ function FirstPlanetApp({
       hackMusicRef.current?.pause();
       window.dispatchEvent(new CustomEvent("bcm:planet:space-return", { detail: { planet: "orbis" } }));
     };
-    return <SphereWorld live={live} mode={context.mode ?? "single"} onReady={onReady} onLoadError={onLoadError} onStartAudio={startPlanetMusic} onHackAudio={hackMusic} onTakeoff={takeOff} />;
+    return <SphereWorld live={live} mode={context.mode ?? "single"} planetSeed={context.planetSeed} arrivalShip={context.entryMode === "atmosphere" ? context.arrivalShip : undefined} onReady={onReady} onLoadError={onLoadError} onStartAudio={startPlanetMusic} onHackAudio={hackMusic} onTakeoff={takeOff} />;
   }
 
   return mode === "race"
