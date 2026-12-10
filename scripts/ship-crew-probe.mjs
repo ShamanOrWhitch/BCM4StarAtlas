@@ -75,9 +75,9 @@ async function checkShip(ship, category, stations) {
       let unlock, seen;
       const hold=new Promise(resolve=>{unlock=resolve;});
       const requested=new Promise(resolve=>{seen=resolve;});
-      await page.route("**/mesh/ships/"+oldFile,async route=>{seen();await hold;await route.continue();});
+      await page.route(url=>url.pathname.endsWith("/mesh/ships/"+oldFile),async route=>{if(route.request().resourceType()!=="fetch"&&route.request().resourceType()!=="xhr"){await route.continue();return;}seen();await hold;await route.continue();});
       try {
-        const select=id=>page.evaluate(id=>window.dispatchEvent(new CustomEvent("galia-fleet-config",{detail:{ships:[{name:id,quantity:1}]}})),id);
+        const select=id=>page.evaluate(id=>document.dispatchEvent(new CustomEvent("galia-fleet-config",{detail:{ships:[{name:id,quantity:1}]}})),id);
         await select("opal");
         await Promise.race([requested,new Promise((_,reject)=>setTimeout(()=>reject(Error("old flight GLB not requested")),20000))]);
         await select("jetjet");
