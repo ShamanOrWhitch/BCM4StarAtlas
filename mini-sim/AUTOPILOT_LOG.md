@@ -51,3 +51,5 @@
 - 2026-12-10 — Dr GPT — IDEA-077-4 #343 / 0.17.75, base 39ad86e2 — filter consumer physical life support, +50%/60s, keyed persistence, HUD, tests. CI pending. Далее независимый BUG-065/BUG-071 или склад ассетов.
 
 - 2026-12-10 — Dr GPT — BUG-071 #344 / 0.17.76, base 51cbd340 — реальный solo pad, X/RT fire and Y reload, preserved split and repair; focused behavior test, CI pending. Далее T03 procedural hull texture budget.
+
+- 2026-12-10 — Dr GPT — T03 #345 / 0.17.77, base e709bdd2 — procedural wall 768×192, −75% pixels/RGBA8, same logical paint, no mipmaps; test. CI pending. Далее BUG-065 оставшиеся device hints или следующий consumer склада.

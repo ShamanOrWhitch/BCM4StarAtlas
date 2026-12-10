@@ -540,23 +540,26 @@
 
     function makeHullSideTexture(THREE, english = false) {
       const canvas = document.createElement("canvas");
-      canvas.width = 1536;
-      canvas.height = 384;
+      const logicalWidth=1536,logicalHeight=384;
+      canvas.width=logicalWidth/2;
+      canvas.height=logicalHeight/2;
       const ctx = canvas.getContext("2d");
       if (!ctx) return null;
-      const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      // Preserve the authored wall layout in logical coordinates at half resolution.
+      ctx.scale(.5,.5);
+      const gradient = ctx.createLinearGradient(0, 0, 0, logicalHeight);
       gradient.addColorStop(0, "#567282");
       gradient.addColorStop(0.18, "#243f50");
       gradient.addColorStop(0.75, "#102534");
       gradient.addColorStop(1, "#07141e");
       ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = "#8ca7b2"; ctx.fillRect(0, 18, canvas.width, 10);
-      ctx.fillStyle = "#07131c"; ctx.fillRect(0, 34, canvas.width, 5);
-      ctx.fillRect(0, 336, canvas.width, 20);
-      ctx.fillStyle = "#537384"; ctx.fillRect(0, 359, canvas.width, 8);
+      ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+      ctx.fillStyle = "#8ca7b2"; ctx.fillRect(0, 18, logicalWidth, 10);
+      ctx.fillStyle = "#07131c"; ctx.fillRect(0, 34, logicalWidth, 5);
+      ctx.fillRect(0, 336, logicalWidth, 20);
+      ctx.fillStyle = "#537384"; ctx.fillRect(0, 359, logicalWidth, 8);
       ctx.fillStyle = "rgba(4,12,18,.62)";
-      ctx.fillRect(0, 42, canvas.width, 280);
+      ctx.fillRect(0, 42, logicalWidth, 280);
       for (let i = 0; i < 3; i += 1) {
         const x = i * 512;
         ctx.fillStyle = i === 1 ? "#182d3a" : "#1b3443";
@@ -591,9 +594,12 @@
       ctx.fillStyle = "#eab85c";
       for (let i = 0; i < 12; i += 1) {
         ctx.fillRect(i * 18, 0, 9, 14);
-        ctx.fillRect(canvas.width - 216 + i * 18, 370, 9, 14);
+        ctx.fillRect(logicalWidth - 216 + i * 18, 370, 9, 14);
       }
       const texture = new THREE.CanvasTexture(canvas);
+      texture.generateMipmaps=false;
+      texture.minFilter=THREE.LinearFilter;
+      texture.magFilter=THREE.LinearFilter;
       return setCrewTextureColorSpace(THREE, texture);
     }
 

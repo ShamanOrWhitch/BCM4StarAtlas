@@ -512,3 +512,6 @@ mobs.webp уже использовался (1024²). Один GPU canvas 512² 
 ### 0.17.47 — исправление PROCESS-A1 и позднего GLB Tufa
 
 CI RED 0.17.44/45: consumer evidence missing T15 (две устаревшие привязки к загрузчику после T06). Привязки обновлены к фактическому loadGlb(THREE,f.model) и o.userData.warpProp=loaded.file, gate не ослаблен, состав файлов не изменён. Уничтоженный или отсоединённый Tufa больше не принимает поздние GLB. #321; CI pending.
+
+### 0.17.77 — T03 процедурная стенка Hull Dive
+Живой CanvasTexture стены 1536×384 → 768×192, логическая раскладка и UV сохранены, mipmaps отключены. 589824 → 147456 пикселей, RGBA8 2359296 → 589824 байт без mipmaps (−75%). Новых ассетов и draw calls нет. #345, behavioral canvas probe; визуальное сравнение/CI pending.

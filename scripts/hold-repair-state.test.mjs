@@ -86,3 +86,22 @@ test("Hull Dive real input functions map solo and co-op pads, held repair, RT/X 
   buttons[2].pressed=false;assert.equal(a.playerInput(1,pad).shoot,false);
   assert.equal(get(1,{space:true}).playerInput(0,null).shoot,true);
 });
+
+test("Hull Dive wall paint retains its 4:1 layout at one-quarter pixel budget",()=>{
+  const src=read("hull-dive.js");
+  const a=src.indexOf("    function makeHullSideTexture("),b=src.indexOf("    let waters = [];",a);
+  const calls=[],ctx={
+    scale:(...v)=>calls.push(["scale",...v]),
+    createLinearGradient:(...v)=>{calls.push(["gradient",...v]);return {addColorStop(){}};},
+    fillRect:(...v)=>calls.push(["fill",...v]),strokeRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},arc(){},fill(){}
+  };
+  const canvas={getContext:()=>ctx};
+  const THREE={CanvasTexture:class{constructor(image){this.image=image;}},LinearFilter:7};
+  const texture=new Function("document","THREE","setCrewTextureColorSpace",src.slice(a,b)+";return makeHullSideTexture(THREE);")({createElement:()=>canvas},THREE,(_,t)=>t);
+  assert.equal(texture.image.width,768);assert.equal(texture.image.height,192);
+  assert.deepEqual(calls[0],["scale",.5,.5]);assert.deepEqual(calls[1],["gradient",0,0,0,384]);
+  assert.ok(calls.some(v=>v[0]==="fill"&&v[1]===0&&v[2]===0&&v[3]===1536&&v[4]===384));
+  assert.ok(calls.some(v=>v[0]==="fill"&&v[1]===1034&&v[2]===52&&v[3]===492&&v[4]===260));
+  assert.ok(calls.some(v=>v[0]==="fill"&&v[1]===1518&&v[2]===370));
+  assert.equal(texture.generateMipmaps,false);assert.equal(texture.minFilter,THREE.LinearFilter);
+});
