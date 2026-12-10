@@ -1349,14 +1349,11 @@
     {
       "id": "AUDIT-LOSS#287:assets/mesh/twinsun_characters_test",
       "status": "stock",
-      "reason": "Reviewed #352: three blockout GLBs are byte-identical to the loaded first-planet/mesh/{hooded,one_eye,sphere_bot}.glb. The PNGs are authoring references, GLBs have no embedded images; retain sources without a second runtime load.",
+      "reason": "Reviewed #352 and #397: three blockout GLBs byte-identical to loaded island aliases; PNGs reconciled separately as active Calico portraits. Retain original GLBs, no duplicate runtime load.",
       "files": [
         "mini-sim/assets/mesh/twinsun_characters_test/hooded_traveller_blockout.glb",
-        "mini-sim/assets/mesh/twinsun_characters_test/hooded_traveller_blockout.png",
         "mini-sim/assets/mesh/twinsun_characters_test/one_eye_robot_blockout.glb",
-        "mini-sim/assets/mesh/twinsun_characters_test/one_eye_robot_blockout.png",
-        "mini-sim/assets/mesh/twinsun_characters_test/spherical_robot_blockout.glb",
-        "mini-sim/assets/mesh/twinsun_characters_test/spherical_robot_blockout.png"
+        "mini-sim/assets/mesh/twinsun_characters_test/spherical_robot_blockout.glb"
       ]
     },
     {
@@ -1398,18 +1395,6 @@
         "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/parts/rock_front.glb",
         "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/parts/rock_left.glb",
         "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/parts/rock_right.glb"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:assets/oni-asteroids",
-      "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
-      "files": [
-        "mini-sim/assets/oni-asteroids/boulders-bare.webp",
-        "mini-sim/assets/oni-asteroids/boulders-graffiti.webp",
-        "mini-sim/assets/oni-asteroids/boulders-growth.webp",
-        "mini-sim/assets/oni-asteroids/boulders-stone.webp",
-        "mini-sim/assets/oni-asteroids/oni-zone.webp"
       ]
     },
     {
@@ -1510,12 +1495,6 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
-        "mini-sim/assets/scetchs/01-star-tunnel.svg",
-        "mini-sim/assets/scetchs/02-particle-seed.svg",
-        "mini-sim/assets/scetchs/03-energy-waves.svg",
-        "mini-sim/assets/scetchs/04-scan-transition.svg",
-        "mini-sim/assets/scetchs/05-deep-parallax.svg",
-        "mini-sim/assets/scetchs/06-portal-shift.svg",
         "mini-sim/assets/scetchs/4RQ09E3FUrbVJnW4EGW4h4yS7LvDrxSFdieKKS04WGL6ezp5_5FqFScDYJzQK0vmn3uM244APh9tprZYmxDRJxH07ye46kmfpLftSqkNoGRmdGD7Y8JkQSsZXP1fT4Id.jpg",
         "mini-sim/assets/scetchs/4RQ09E3FUrbVJnW4EGW4h4yS7LvDrxSFdieKKS04WGL6ezp5_5FqFScDYJzQK0vmn3uM244APh9tprZYmxDRJxH07ye46kmfpLftSqkNoGRmdGD7Y8JkQSsZXP1fT4IdXuqhqdlW6V6vrT0NAEr2gwy6Uv9qnH5lJ7sYsIjWHEmpOFku36d-UVdUZZZol3ZY.jpg",
         "mini-sim/assets/scetchs/K43F6cYnUF8gT7DLkpgTtaRbiAyEZe2dX9k9ZcLCuV8TWHztSFZ0bvWEohG1anT6cmA_jmOW4K5EZ_9AKD5FBbGFyPNZt6FXf3eOxLpgh4qH5-KT41mHzhtwtznpDb2D.jpg",
@@ -2474,6 +2453,69 @@
         "mini-sim/assets/backside9.png",
         "mini-sim/assets/backsidea.png",
         "mini-sim/assets/backsidea1.png"
+      ]
+    },
+    {
+      "id": "DEC09-WARP-CANONICAL-SKETCH",
+      "status": "consumer",
+      "reason": "Six existing selectable Warp backgrounds; #397 corrects duplicate path resolution, no new art.",
+      "consumer": {
+        "source": "mini-sim/assets/js/deep-space-warp.js",
+        "anchors": [
+          "var WARP_SPACE_SKETCHES = [",
+          "path === \"scetchs/\" + wanted",
+          "path.endsWith(\"/assets/scetchs/\" + wanted)",
+          "img.src = warpSketchUrl(name);"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/scetchs/01-star-tunnel.svg",
+        "mini-sim/assets/scetchs/02-particle-seed.svg",
+        "mini-sim/assets/scetchs/03-energy-waves.svg",
+        "mini-sim/assets/scetchs/04-scan-transition.svg",
+        "mini-sim/assets/scetchs/05-deep-parallax.svg",
+        "mini-sim/assets/scetchs/06-portal-shift.svg"
+      ]
+    },
+    {
+      "id": "DEC09-ONI-ATLAS-EXISTING",
+      "status": "consumer",
+      "reason": "Existing four boulder atlases and zone atlas verified against generated file records and actual sector loaders; no new load.",
+      "consumer": {
+        "source": "mini-sim/assets/js/sector-space.js",
+        "anchors": [
+          "var A = root.BCMOniBoulderAtlas && root.BCMOniBoulderAtlas[set];",
+          "var A = root.BCMOniZoneAtlas;",
+          "new THREE.TextureLoader().load(fileUrl(\"oni-asteroids/\" + A.file)",
+          "loadBoulderTex(THREE, r.boulder.set).then",
+          "loadZoneAtlas(THREE).then"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/oni-asteroids/boulders-bare.webp",
+        "mini-sim/assets/oni-asteroids/boulders-graffiti.webp",
+        "mini-sim/assets/oni-asteroids/boulders-growth.webp",
+        "mini-sim/assets/oni-asteroids/boulders-stone.webp",
+        "mini-sim/assets/oni-asteroids/oni-zone.webp"
+      ]
+    },
+    {
+      "id": "DEC09-CALICO-PORTRAITS-EXISTING",
+      "status": "consumer",
+      "reason": "Existing real Calico roster portraits and actor image, not authoring-only; remaining GLB aliases not loaded again.",
+      "consumer": {
+        "source": "mini-sim/assets/js/calico-voyage.js",
+        "anchors": [
+          "const crewArt = [\"one_eye_robot\", \"spherical_robot\", \"hooded_traveller\"].map",
+          "\"../mesh/twinsun_characters_test/\" + name + \"_blockout.png\"",
+          "figure.src = crewArt[index % crewArt.length];",
+          "const portraitImage = figure.cloneNode();"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/twinsun_characters_test/hooded_traveller_blockout.png",
+        "mini-sim/assets/mesh/twinsun_characters_test/one_eye_robot_blockout.png",
+        "mini-sim/assets/mesh/twinsun_characters_test/spherical_robot_blockout.png"
       ]
     }
   ]

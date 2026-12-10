@@ -5814,15 +5814,20 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     function warpSketchUrl(name) {
       const assets = Array.isArray(config.assets) ? config.assets : [];
       const wanted = String(name || "").toLowerCase();
+      // An intentional caller override is authoritative; otherwise choose
+      // the canonical assets/scetchs directory, not assets/js/scetchs copies.
+      if (String(config.warpSketchBaseUrl || "").trim()) return warpSketchBaseUrl() + name;
       const asset = assets.find((item) => {
         if (!item || typeof item.url !== "string" || !item.url) return false;
-        const file = String(item.name || item.filename || item.path || item.url)
-          .split(/[?#]/)[0].split("/").pop().toLowerCase();
-        return file === wanted;
+        const path = String(item.name || item.filename || item.path || item.url)
+          .split(/[?#]/)[0].replace(/\\/g, "/").replace(/^\.\//, "").toLowerCase();
+        return path === "scetchs/" + wanted || path.endsWith("/assets/scetchs/" + wanted) ||
+          path === "assets/scetchs/" + wanted;
       });
       if (asset) return asset.url;
       return warpSketchBaseUrl() + name;
     }
+
 
     function warpSketchName(index) {
       if (state.warpSketch) return String(state.warpSketch);

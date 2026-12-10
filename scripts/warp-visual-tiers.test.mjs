@@ -211,3 +211,15 @@ test("Mini-Sim cache/version contracts are synchronized", () => {
   assert.ok(plugin.includes(`SPACE LABYRINTH — ${miniVersion}`));
   assert.ok(qa.includes("const miniVersion = miniPhp.match"));
 });
+
+
+test("Dec09 Warp sketch resolver chooses canonical directory over duplicate basenames", () => {
+ const source=section(warp,"    function warpSketchUrl(","    function warpSketchName(");
+ const run=config=>new Script(source+"\nwarpSketchUrl('01-star-tunnel.svg')").runInNewContext({config,warpSketchBaseUrl:()=>config.warpSketchBaseUrl||"/canonical/"});
+ const duplicate={name:"js/scetchs/01-star-tunnel.svg",url:"/wrong/"},canonical={name:"scetchs/01-star-tunnel.svg",url:"/right/"};
+ assert.equal(run({assets:[duplicate,canonical]}),"/right/");
+ assert.equal(run({assets:[canonical,duplicate]}),"/right/");
+ assert.equal(run({assets:[duplicate]}),"/canonical/01-star-tunnel.svg");
+ assert.equal(run({assets:[canonical],warpSketchBaseUrl:"/custom/"}),"/custom/01-star-tunnel.svg");
+ assert.equal(run({assets:[{url:"https://example.test/plugin/assets/scetchs/01-star-tunnel.svg?cache=1"}]}),"https://example.test/plugin/assets/scetchs/01-star-tunnel.svg?cache=1");
+});
