@@ -95,3 +95,32 @@ test("the Orbis screen has a takeoff button and a SupaFlex cancel button", () =>
   assert.match(embed, /<SphereWorld[^>]*onTakeoff=\{takeOff\}/, "the embed does not hand Orbis a takeoff");
   assert.match(embed, /bcm:planet:space-return/, "the embed takeoff does not ask the loader for space");
 });
+
+
+test("Orbis atmosphere uses the planet host without Tower gameplay and commits only after mount", async () => {
+  const page = fakePage();
+  vm.runInNewContext(read("mini-sim/assets/loader.js"), {window:page.window,document:page.document,CustomEvent:page.CustomEvent,console,Promise,setTimeout});
+  let committed=0;
+  const detail={planet:"orbis",entryMode:"atmosphere",arrivalShip:{id:"calico-evac",file:"mesh/ships/example.glb"}};
+  assert.equal(await page.window.BCMEnterPlanetDirect(detail,()=>{assert.deepEqual(page.log.mounted,["orbis"]);committed++;return true}),true);
+  assert.equal(committed,1);assert.equal(page.root.hidden,true);assert.equal(page.host.hidden,false);
+  page.window.dispatchEvent(new page.CustomEvent("bcm:planet:space-return",{}));
+  assert.equal(page.log.saved,1);assert.equal(page.log.reloads,1);
+});
+
+test("failed atmosphere mount does not commit or leave a stale host", async () => {
+  const page=fakePage();page.window.BCMFirstPlanet.mount=async()=>{throw Error("missing bundle")};
+  vm.runInNewContext(read("mini-sim/assets/loader.js"), {window:page.window,document:page.document,CustomEvent:page.CustomEvent,console,Promise,setTimeout});
+  let committed=0;
+  assert.equal(await page.window.BCMEnterPlanetDirect({planet:"orbis",entryMode:"atmosphere",arrivalShip:{id:"calico-evac"}},()=>{committed++;return true}),false);
+  assert.equal(committed,0);assert.equal(page.host.hidden,true);assert.equal(page.root.hidden,false);
+});
+
+test("planet route distinguishes Orbis aliases from solid ports",()=>{
+  const window={};const ctx={window,console,URLSearchParams};
+  vm.runInNewContext(read("mini-sim/assets/js/planet-ids.js"),ctx);
+  vm.runInNewContext(read("mini-sim/assets/js/planet-landing.js"),ctx);
+  const mode=window.BCMPlanetLanding.entryMode;
+  assert.equal(mode("orbis"),"atmosphere");assert.equal(mode("sphere"),"atmosphere");
+  for(const id of ["first","akenat","fable","pearce","ioki","opus"])assert.equal(mode(id),"tower");
+});

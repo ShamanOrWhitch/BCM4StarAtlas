@@ -2653,7 +2653,10 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       }
       dressSector(mark && mark.planet, sector);
       const status = root.querySelector(".bcm-mini-sim-status");
-      if (status) status.textContent = "ARRIVED · " + String(mark ? mark.name : "PLANET").toUpperCase() + " · ВХОД В TOWER — ПОСАДКА НА ПЛАНЕТУ";
+      if (status) {
+        const atmosphere = window.BCMPlanetLanding?.entryMode?.(mark?.planet || mark?.id) === "atmosphere";
+        status.textContent = "ARRIVED · " + String(mark ? mark.name : "PLANET").toUpperCase() + (atmosphere ? " · ВХОД В АТМОСФЕРУ" : " · ВХОД В TOWER — ПОСАДКА НА ПЛАНЕТУ");
+      }
     }
 
     /* BUG-054 (owner 30.11.2026: "сколько бы я ни отлетал в сторону, мне всегда даются одни и те же gummy asteroid

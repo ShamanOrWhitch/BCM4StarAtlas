@@ -72,5 +72,10 @@
     return String(own || c.planetTransition || "");
   }
 
-  root.BCMPlanetLanding = { planetId: planetId, clipFor: clipFor, idFrom: idFrom };
+  // Tower is a port route, not a mandatory atmospheric flight level.
+  function entryMode(id) {
+    return idFrom(id) === "orbis" ? "atmosphere" : "tower";
+  }
+
+  root.BCMPlanetLanding = { planetId: planetId, clipFor: clipFor, idFrom: idFrom, entryMode: entryMode };
 })(typeof window !== "undefined" ? window : globalThis);

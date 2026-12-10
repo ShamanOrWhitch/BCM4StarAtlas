@@ -75,3 +75,5 @@
 - 2026-12-10 — Dr GPT — #282 / 0.17.85, base b1f0a9b0 — прямое разрешение владельца возобновить Orbis и #348, исправлен потерянный фронт A/B/Start/LB/RB в орбитальном меню; прежний browser RED #282 сохранён, Package пересобирает wp-dist; CI/browser pending, локальный Git NETWORK-BLOCKED. IDEA-088 записана как DESIGN, не реализация.
 
 - 2026-12-10 — Dr GPT — #355 / 0.17.86, base e6f7229d — Orbis flight form separates spell d-pad from WASD, A fire unchanged, right-stick height, raw Start hack edge and independent A/Start; focused tests + stock reconcile IDEA-088, CI pending. Local git DNS github.com unavailable; Package builds wp-dist in runner.
+
+- 2026-12-10 — Dr GPT — #356 / 0.17.87 (24e4e839): new assisted atmosphere profile and incoming hull context, stable seed, legacy hover remains. 0.17.88: actual gate dispatch bypasses Tower, loader commit only after ready, saved original space session, both loader mirrors. Focused tests added; local git NETWORK-BLOCKED (DNS), Package/CI pending. No actual browser acceptance, no complete physical gas world, no real shared HP or bases yet.

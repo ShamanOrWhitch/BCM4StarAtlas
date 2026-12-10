@@ -89,6 +89,34 @@
       return preparePromise;
     }
 
+    // Tower DOM is a host anchor only; do not start Tower gameplay.
+    window.BCMEnterPlanetDirect = async (context, commitArrival) => {
+      if (context?.planet !== "orbis" || context.entryMode !== "atmosphere" ||
+          !context.arrivalShip || typeof commitArrival !== "function" || mounted || preparePromise) return false;
+      const session = window.BCMMiniSimSession;
+      const previousLocation = session?.currentLocation;
+      const ok = await prepare({ ...context, preload: true });
+      const api = window.BCMFirstPlanet;
+      let committed = false;
+      try { committed = ok && commitArrival() === true; } catch (e) { /* preserve the prior flight if handoff rejected */ }
+      if (!committed) {
+        if (mounted) { try { api?.unmount(mount); } catch (e) {} }
+        mounted = false;
+        preparePromise = null;
+        host.hidden = true;
+        host.classList.remove("is-preloading");
+        if (session) session.currentLocation = previousLocation;
+        return false;
+      }
+      api?.setLive?.(mount, true);
+      root.hidden = true;
+      host.classList.remove("is-preloading");
+      host.hidden = false;
+      if (session) session.currentLocation = "first-planet";
+      document.querySelectorAll(".bcm-mini-sim").forEach(element => { element.style.pointerEvents = "none"; });
+      return true;
+    };
+
     root.addEventListener("bcm:tower:planet-preload", (event) => {
       prepare(event.detail || {});
     });
