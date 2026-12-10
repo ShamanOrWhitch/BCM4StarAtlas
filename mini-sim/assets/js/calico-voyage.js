@@ -13,6 +13,7 @@
     helm: "Взять штурвал", warp: "Открыть Warp", buy: "Купить руду", sell: "Продать руду",
     fire: "Залп по перехватчику", repair: "Ремонт корпуса", emergency: "Аварийное восстановление",
     credits: "Кредиты", ore: "Руда", hull: "Корпус", charge: "Заряд турели",
+    food:"Еда", water:"Питьевая вода", eat:"Поесть", drink:"Выпить", buyFood:"Купить еду", buyWater:"Купить воду", rest:"Отдыхает",
     home: "ONI CSS", opus: "Орбита Opus", flight: "Сектор", dock: "Перед вылетом",
     buying: "Купи руду у ONI CSS по 3 кредита. Затем проложи Warp к Opus (−41, 30).",
     homeBound: "Рейс завершён. Вернись к ONI CSS за следующей партией.",
@@ -36,6 +37,7 @@
     helm: "Take the helm", warp: "Open Warp", buy: "Buy ore", sell: "Sell ore",
     fire: "Fire on interceptor", repair: "Repair hull", emergency: "Emergency recovery",
     credits: "Credits", ore: "Ore", hull: "Hull", charge: "Turret charge",
+    food:"Food", water:"Drinking water", eat:"Eat", drink:"Drink", buyFood:"Buy food", buyWater:"Buy water", rest:"Resting",
     home: "ONI CSS", opus: "Opus orbit", flight: "Sector", dock: "Before departure",
     buying: "Buy ore at ONI CSS for 3 credits. Plot a Warp jump to Opus (−41, 30).",
     homeBound: "Delivery complete. Return to ONI CSS for another shipment.",
@@ -73,11 +75,11 @@
       '<p class="calico-voyage-crew-help" data-voyage-label="crew"></p>' +
       '<div class="calico-voyage-crew"></div></section>' +
       '<aside class="calico-voyage-ops"><div class="calico-voyage-stats">' +
-      ["credits", "ore", "hull", "charge"].map(key =>
+      ["credits", "ore", "hull", "charge", "food", "water"].map(key =>
         '<div><span data-voyage-label="' + key + '"></span><strong data-voyage-stat="' + key + '"></strong></div>'
       ).join("") + '</div><div class="calico-voyage-contact" data-voyage-contact hidden></div>' +
       '<div class="calico-voyage-actions">' +
-      ["helm", "warp", "buy", "sell", "fire", "repair", "emergency"].map(action =>
+      ["helm", "warp", "buy", "sell", "fire", "repair", "emergency", "eat", "drink", "buyFood", "buyWater"].map(action =>
         '<button type="button" data-voyage-action="' + action + '" data-voyage-label="' + action + '"></button>'
       ).join("") + '</div><p data-voyage-message hidden role="status"></p></aside></div>';
     const map = container.querySelector(".calico-voyage-map");
@@ -245,6 +247,19 @@
       setText(statNodes.get("ore"), state.ore + " / " + core.RULES.maxOre);
       setText(statNodes.get("hull"), D ? Math.round(D.hp()) + " / " + D.maxHp() : state.hull + " / " + core.RULES.maxHull);
       setText(statNodes.get("charge"), state.charge + " / " + core.RULES.maxCharge);
+      const supplies=session.supplies();
+      setText(statNodes.get("food"),supplies.food+" / "+supplies.capacity);
+      setText(statNodes.get("water"),supplies.water+" / "+supplies.capacity);
+      const onboard=host.running()&&host.selectedShip()?.id===session.shipId;
+      for(const [action,kind] of [["eat","food"],["drink","water"]]){
+        actions.get(action).disabled=!onboard||!session.canUseSupply(selected,kind);
+      }
+      for(const [action,kind] of [["buyFood","food"],["buyWater","water"]]){
+        const button=actions.get(action);
+        button.hidden=!sector||status.port!=="oni";
+        button.disabled=!onboard||!sector||!session.canBuySupply(kind,configuration);
+        setText(button,l[action]+" · "+core.SUPPLY_RULES.price);
+      }
       contact.hidden = !status.combat;
       if (status.combat) contact.textContent = l.threat + " · " + status.combat.hp;
       actions.get("warp").hidden = !sector;
@@ -284,7 +299,7 @@
         const post=crew.post || id;
         const label=host.postLabel(post,hooks.english()) || l[id] || post;
         setText(name, label + (/-\d+$/.test(id) ? " " + id.split("-").pop() : ""));
-        setText(job, (walking ? l.move : l.idle) + " · " + l[crew.target]);
+        setText(job, (walking ? l.move : crew.at==="medbay"?l.rest:l.idle) + " · " + l[crew.target]);
         const values=session.needs(id);
         if(values){
           needs.dataset.satiety=String(values.satiety);needs.dataset.water=String(values.water);needs.dataset.energy=String(values.energy);
@@ -303,6 +318,16 @@
           : core.trade(state, action, rules);
         update(next);
         render();
+      });
+    }
+
+    for(const [action,kind] of [["eat","food"],["drink","water"],["buyFood","food"],["buyWater","water"]]){
+      actions.get(action).addEventListener("click",()=>{
+        if(!host.running()||host.selectedShip()?.id!==session.shipId)return;
+        const sector=refreshLocation();
+        if(action==="eat"||action==="drink")session.useSupply(selected,kind);
+        else if(sector)session.buySupply(kind,{powered:hooks.powered(),damage:host.damage(session.shipId)});
+        state=session.voyage();render(sector);
       });
     }
 

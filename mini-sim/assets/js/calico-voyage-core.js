@@ -265,12 +265,15 @@
 
   const VOYAGE_TICK_MS=850, MAX_ADVANCE_MS=300000;
   const NEED_PERIOD_SECONDS=Object.freeze({satiety:90,water:60,energy:45});
-  function crewNeeds(activeTicks,workTicks){
-    const active=Math.max(0,activeTicks)*VOYAGE_TICK_MS/1000;
-    const work=Math.min(active,Math.max(0,workTicks)*VOYAGE_TICK_MS/1000);
-    return {satiety:Math.max(0,100-Math.floor(active/NEED_PERIOD_SECONDS.satiety)),
-      water:Math.max(0,100-Math.floor(active/NEED_PERIOD_SECONDS.water)),
-      energy:Math.max(0,100-Math.floor(work/NEED_PERIOD_SECONDS.energy))};
+  // Provisional, tunable ship-local ration balance; no real wallet or new damage owner.
+  const SUPPLY_RULES=Object.freeze({restorePoints:25,price:1,initialPerCrew:1,capacityPerCrew:2});
+  const debtCap=period=>Math.ceil(100*period*1000/VOYAGE_TICK_MS);
+  const debtRestore=period=>Math.ceil(SUPPLY_RULES.restorePoints*period*1000/VOYAGE_TICK_MS);
+  function crewNeeds(foodTicks,workTicks,waterTicks=foodTicks){
+    const points=(ticks,period)=>Math.max(0,100-Math.floor(Math.max(0,ticks)*VOYAGE_TICK_MS/1000/period));
+    return {satiety:points(foodTicks,NEED_PERIOD_SECONDS.satiety),
+      water:points(waterTicks,NEED_PERIOD_SECONDS.water),
+      energy:points(workTicks,NEED_PERIOD_SECONDS.energy)};
   }
   const PHASES=Object.freeze(["docked","voyage","encounter","planet","suit","disabled"]);
   function voyagePhase(state,{running=false,sector=null}={}){
@@ -296,20 +299,40 @@
     // Persist elapsed exposure, never a second mutable set of need values.
     // Older saves begin at full needs: no retroactive hunger or offline catch-up.
     let needsTicks=bounded(saved?.needsTicks,ticks,0);
-    const workTicks=Object.fromEntries(roster.map(({id})=>[id,bounded(saved?.workTicks?.[id],needsTicks,0)]));
+    const debts=(key,period,fallback)=>Object.fromEntries(roster.map(({id})=>{
+      const max=Math.min(needsTicks,debtCap(period));
+      return [id,bounded(saved?.[key]?.[id],max,Math.min(max,fallback))];
+    }));
+    const workTicks=debts("workTicks",NEED_PERIOD_SECONDS.energy,0);
+    const foodTicks=debts("foodTicks",NEED_PERIOD_SECONDS.satiety,needsTicks);
+    const waterTicks=debts("waterTicks",NEED_PERIOD_SECONDS.water,needsTicks);
+    const supplyCapacity=roster.length*SUPPLY_RULES.capacityPerCrew;
+    const initialSupplies=roster.length*SUPPLY_RULES.initialPerCrew;
+    const supplies={food:bounded(saved?.supplies?.food,supplyCapacity,initialSupplies),
+      water:bounded(saved?.supplies?.water,supplyCapacity,initialSupplies)};
+    const needs=id=>Object.hasOwn(workTicks,id)?crewNeeds(foodTicks[id],workTicks[id],waterTicks[id]):null;
+    const validSupply=kind=>kind==="food"||kind==="water";
+    const canUseSupply=(id,kind)=>started&&voyage.hull>0&&validSupply(kind)&&supplies[kind]>0&&!!needs(id)&&
+      needs(id)[kind==="food"?"satiety":"water"]<100;
+    const canBuySupply=(kind,options)=>started&&validSupply(kind)&&supplies[kind]<supplyCapacity&&
+      voyage.credits>=SUPPLY_RULES.price&&voyage.hull>0&&portOf(voyage.sector)==="oni"&&
+      status(voyage,options).online&&staffed(voyage.crew,"cargo")&&!voyage.pirate;
     function advanceTick(options){
       if(options?.crewActive===true&&voyage.hull>0){
         needsTicks++;
         for(const [id,member] of Object.entries(voyage.crew)){
-          // A stationary member assigned to the medbay is off duty in this first phase.
-          if(member.at!=="medbay"||member.target!=="medbay")workTicks[id]++;
+          foodTicks[id]=Math.min(debtCap(NEED_PERIOD_SECONDS.satiety),foodTicks[id]+1);
+          waterTicks[id]=Math.min(debtCap(NEED_PERIOD_SECONDS.water),waterTicks[id]+1);
+          // Stationary medbay rest restores work debt at the same active-time rate.
+          const resting=member.at==="medbay"&&member.target==="medbay";
+          workTicks[id]=Math.max(0,Math.min(debtCap(NEED_PERIOD_SECONDS.energy),workTicks[id]+(resting?-1:1)));
         }
       }
       ticks++;voyage=step(voyage,options);
     }
     function save() {
       const { hull, ...trip } = voyage;
-      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started, needsTicks, workTicks })); } catch {}
+      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies })); } catch {}
     }
     if (saved?.version !== 2 && (saved || trip)) save();
     return {
@@ -318,7 +341,21 @@
       setFit(next) { if (next !== fit) { fit=next; save(); } },
       setVoyage(next) { if (next !== voyage) { voyage=next; save(); } },
       tick(options) { if (!started) return voyage; advanceTick(options); save(); return voyage; },
-      needs(id){return Object.hasOwn(workTicks,id)?crewNeeds(needsTicks,workTicks[id]):null;},
+      needs,
+      supplies:()=>({...supplies,capacity:supplyCapacity}),
+      canUseSupply,canBuySupply,
+      useSupply(id,kind){
+        if(!canUseSupply(id,kind))return false;
+        const debt=kind==="food"?foodTicks:waterTicks;
+        const period=kind==="food"?NEED_PERIOD_SECONDS.satiety:NEED_PERIOD_SECONDS.water;
+        debt[id]=Math.max(0,debt[id]-debtRestore(period));
+        supplies[kind]--;save();return true;
+      },
+      buySupply(kind,options){
+        if(!canBuySupply(kind,options))return false;
+        supplies[kind]++;
+        voyage={...voyage,credits:voyage.credits-SUPPLY_RULES.price};save();return true;
+      },
       activeSeconds:()=>ticks*VOYAGE_TICK_MS/1000,
       phase:(context)=>voyagePhase(voyage,context),
       suspend(){anchor=null;},
@@ -340,7 +377,7 @@
   }
 
   root.BCMCalicoVoyageCore = Object.freeze({
-    NODES, LINKS, CREW, PORTS, RULES, PHASES, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, crewNeeds,
+    NODES, LINKS, CREW, PORTS, RULES, PHASES, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, SUPPLY_RULES, crewNeeds,
     createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, emergencyRepair
   });
 })(typeof window !== "undefined" ? window : globalThis);
