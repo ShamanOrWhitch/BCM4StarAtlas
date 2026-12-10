@@ -248,15 +248,24 @@
     },
     {
       "id": "T07",
-      "status": "stock",
-      "reason": "Retro prop pack awaits scene integration.",
+      "status": "consumer",
+      "reason": "T07 #300: five silent retro props along dance room walls, single baked mesh per prop. Browser budget/acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/retro_props/arcade_machine.glb",
         "mini-sim/first-planet/mesh/library/retro_props/cassette_kiosk.glb",
         "mini-sim/first-planet/mesh/library/retro_props/retro_figurine.glb",
         "mini-sim/first-planet/mesh/library/retro_props/silent_jukebox.glb",
         "mini-sim/first-planet/mesh/library/retro_props/video_rental_stand.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/bboy/room.ts",
+        "anchors": [
+          "export const RETRO_ROOM_PROPS",
+          "loader.loadAsync(libraryUrl(spec.file))",
+          "mesh=bake(source,spec.height,\"y\")",
+          "retro.add(mesh)"
+        ]
+      }
     },
     {
       "id": "T08",

@@ -13,6 +13,8 @@ const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL|
 const page=await browser.newPage({viewport:{width:800,height:450}});
 const report={errors:[],status:"FAIL"};page.on("pageerror",e=>report.errors.push(e.message));
 try{
+  const retroResponses=new Set();
+  page.on("response",r=>{const p=new URL(r.url()).pathname;if(r.ok()&&p.includes("/retro_props/"))retroResponses.add("retro_props/"+p.split("/retro_props/")[1]);});
   await page.goto(url,{waitUntil:"domcontentloaded",timeout:60000});
   await page.waitForFunction(()=>!!window.BCMFirstPlanetConfig);
   await page.evaluate(async()=>{
@@ -28,7 +30,12 @@ try{
   const stats=()=>page.evaluate(()=>window.__BCM_ISLAND_QA__.roomStats?.()??null);
   report.before=await stats();await page.keyboard.press("1",{delay:150});
   await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__.sim.dance);await page.waitForTimeout(700);
+  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.roomStats().retroProps.length===5,null,{timeout:20000});
   report.enter=await stats();assert.ok(report.enter?.roomActive&&report.enter.pilotInRoom,"dance still renders the island");
+  assert.equal(retroResponses.size,5);
+  for(const prop of report.enter.retroProps){
+    assert.ok(retroResponses.has(prop.file));assert.equal(prop.meshes,1);assert.equal(Math.abs(prop.at[0]),5);
+  }
   const c=await page.locator("#fp-room-host canvas").first().boundingBox();
   for(let i=0;i<12;i++){await page.mouse.move(c.x+c.width*.2,c.y+c.height*.65);await page.mouse.down();await page.mouse.move(c.x+c.width*.8,c.y+c.height*.65,{steps:3});await page.mouse.up();}
   await page.mouse.wheel(0,10000);await page.waitForTimeout(500);report.far=await stats();

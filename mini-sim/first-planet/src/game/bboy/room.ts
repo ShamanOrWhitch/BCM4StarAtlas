@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { libraryUrl } from "../mesh-url";
+import { bake } from "../island/bake";
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 /** Camera bounds shared by mouse, pad and touch. scripts/bboy-room.test.mjs. */
@@ -17,6 +18,14 @@ const PALETTES: Record<string,[number,number,number,number]> = {
   pearce:[0x947c57,0xb3b6b6,0x244e87,0x7fbfff],
   ioki:[0x596269,0x584b45,0x252d31,0xffb23e],
 };
+// T07: wall-side decoration only. The central 6m x 6m dance mat stays empty.
+export const RETRO_ROOM_PROPS = [
+  { file: "retro_props/arcade_machine.glb", x: -5, z: -2.5, yaw: Math.PI/2, height: 1.8 },
+  { file: "retro_props/cassette_kiosk.glb", x: -5, z: .2, yaw: Math.PI/2, height: 1.75 },
+  { file: "retro_props/retro_figurine.glb", x: -5, z: 2.7, yaw: Math.PI/2, height: 1.05 },
+  { file: "retro_props/silent_jukebox.glb", x: 5, z: -2.5, yaw: -Math.PI/2, height: 1.75 },
+  { file: "retro_props/video_rental_stand.glb", x: 5, z: .8, yaw: -Math.PI/2, height: 1.7 },
+] as const;
 export type DanceRoom = ReturnType<typeof createDanceRoom>;
 export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:GLTFLoader) {
   const theme = Object.prototype.hasOwnProperty.call(PALETTES,planet) ? planet : "base";
@@ -54,6 +63,25 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
     const mats=new Set<THREE.Material>(),geos=new Set<THREE.BufferGeometry>(),textures=new Set<THREE.Texture>();
     root.traverse(o=>{const m=o as THREE.Mesh;if(!m.isMesh)return;geos.add(m.geometry);for(const x of Array.isArray(m.material)?m.material:[m.material])mats.add(x);});
     geos.forEach(g=>g.dispose());mats.forEach(m=>{for(const v of Object.values(m))if(v instanceof THREE.Texture)textures.add(v);m.dispose();});textures.forEach(t=>t.dispose());
+  }
+  const retro = new THREE.Group(); retro.name="retro-room-props"; scene.add(retro);
+  for (const spec of RETRO_ROOM_PROPS) {
+    void loader.loadAsync(libraryUrl(spec.file)).then(gltf => {
+      const source=gltf.scene;
+      if(!alive){release(source);return;}
+      let mesh:THREE.Mesh;
+      try { mesh=bake(source,spec.height,"y"); }
+      finally { release(source); }
+      // bake uses a shared material; each room must own its copy on disposal.
+      mesh.material=(mesh.material as THREE.Material).clone();
+      const bounds=new THREE.Box3().setFromObject(mesh);
+      const size=bounds.getSize(new THREE.Vector3());
+      // Keep the wall-side footprint within 1.8m even for a wide kiosk.
+      const factor=Math.min(1,1.8/Math.max(size.x,size.z,.001));
+      mesh.scale.setScalar(factor);
+      mesh.position.set(spec.x,0,spec.z);mesh.rotation.y=spec.yaw;mesh.name=spec.file;
+      retro.add(mesh);
+    }).catch(()=>{/* optional silent decoration */});
   }
   // Optional Arena GLB; fallback is immediately playable.
   void loader.loadAsync(libraryUrl("bboy_hall/bboy_room.glb")).then(async gltf=>{
@@ -96,11 +124,12 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
     enter(){active=true;yaw=0;pitch=.24;radius=5;preset=0;cPrev=false;position();},
     leave(){active=false;pointers.clear();},
     distance:()=>radius,
+    retroStats:()=>retro.children.map(m=>({file:m.name,at:m.position.toArray(),meshes:1})),
     update(dt:number,c:boolean){
       if(c&&!cPrev){preset=(preset+1)%4;[yaw,pitch,radius]=[[0,.24,5],[Math.PI/2,.18,5],[0,1.25,5],[Math.PI,.3,5]][preset];}cPrev=c;
       try{const pad=Array.from(navigator.getGamepads?.()??[]).find(p=>p?.connected);if(pad){const axis=(n:number)=>Math.abs(pad.axes[n]??0)>.16?pad.axes[n]:0;yaw-=axis(2)*dt*2.6;pitch+=axis(3)*dt*1.5;radius=clamp(radius+((pad.buttons[7]?.value??0)-(pad.buttons[6]?.value??0))*dt*4,2,9);}}catch{}
       pitch=clamp(pitch,-.25,1.3);position();
     },
-    dispose(){alive=false;active=false;pointers.clear();canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerup",up);canvas.removeEventListener("pointercancel",up);canvas.removeEventListener("lostpointercapture",up);canvas.removeEventListener("wheel",wheel);release(fallback);if(model)release(model);}
+    dispose(){alive=false;active=false;pointers.clear();canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerup",up);canvas.removeEventListener("pointercancel",up);canvas.removeEventListener("lostpointercapture",up);canvas.removeEventListener("wheel",wheel);release(fallback);if(model)release(model);release(retro);}
   };
 }
