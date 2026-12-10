@@ -135,3 +135,15 @@ test("T03: manifest URLs distinguish identical filenames in different kits", () 
   vm.runInContext(read("mini-sim/assets/js/hold-kits.js"), ctx);
   assert.equal(ctx.BCMHoldKits.plateUrl("cargo", "floor"), "https://cdn.example/cargo-floor");
 });
+
+
+test("T03 actual plate PNGs obey low-resolution budget",()=>{
+  for(const id of ["alien","cargo","common","fighter","science","stealth"]){
+    for(const role of ["floor","wall","trim"]){
+      const png=readFileSync(new URL("../mini-sim/assets/hold-kits/plates/"+id+"/"+role+".png",import.meta.url));
+      assert.equal(png.readUInt32BE(0),0x89504e47);
+      assert.ok(png.readUInt32BE(16)<=256&&png.readUInt32BE(20)<=(role==="trim"?32:256));
+      assert.ok(png.length<=(role==="trim"?13000:110000));
+    }
+  }
+});
