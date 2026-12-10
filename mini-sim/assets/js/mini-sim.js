@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.131",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.132",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.131",
+      title: "SPACE LABYRINTH — 0.17.132",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -1176,18 +1176,27 @@
   }
 
   const byName = Object.create(null);
+  const byBasename = Object.create(null);
+  function normalizedAssetName(name) {
+    return String(name || "").replace(/\\/g, "/").replace(/^\.\//, "").toLowerCase();
+  }
   assets.forEach((a) => {
-    if (a && a.name && a.url) byName[String(a.name).toLowerCase()] = a.url;
+    if (!a || !a.name || !a.url) return;
+    const key = normalizedAssetName(a.name);
+    byName[key] = a.url;
+    const base = key.split("/").pop();
+    if (!Object.hasOwn(byBasename, base)) byBasename[base] = key;
+    else if (byBasename[base] !== key) byBasename[base] = null;
   });
 
   function assetUrl(name) {
-    const wanted = String(name || "").toLowerCase();
+    const wanted = normalizedAssetName(name);
     if (byName[wanted]) return byName[wanted];
-    const base = wanted.split("/").pop();
-    if (byName[base]) return byName[base];
-    const keys = Object.keys(byName);
-    const hit = keys.find((k) => k.split("/").pop() === base);
-    return hit ? byName[hit] : "";
+    // Explicit paths are authoritative. A missing hull must not become a
+    // similarly named hull in a different family; let the caller fall back.
+    if (wanted.includes("/")) return "";
+    const key = byBasename[wanted];
+    return key ? byName[key] : "";
   }
   function parseLabyrinthSeed(value) {
     const textValue = String(value ?? "").trim();
@@ -7718,7 +7727,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.131") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.132") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

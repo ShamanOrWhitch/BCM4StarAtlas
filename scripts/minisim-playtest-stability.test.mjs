@@ -159,3 +159,14 @@ test("Dec09 station texture loader bounds desktop/mobile and closes late owned b
  const course=mini.slice(mini.indexOf("function buildRoom0Labyrinth("),mini.indexOf("const parentNode = race.parent;"));
  assert.match(course,/releaseRoom0Racers\(\);[\s\S]*disposeFlightVisual\(race\.group\)/);
 });
+
+
+test("Dec09 Mini-Sim exact asset paths fail closed and unique aliases are order-independent",()=>{
+ const a=mini.indexOf("  const byName = Object.create(null);"),b=mini.indexOf("  function parseLabyrinthSeed(",a);
+ assert.ok(a>=0&&b>a);
+ const assets=[{name:"mesh/ships/alpha/flight.glb",url:"/alpha"},{name:"mesh/ships/beta/flight.glb",url:"/beta"},{name:"wall1.png",url:"/root-wall"},{name:"other/wall1.png",url:"/other-wall"},{name:"music/only.mp3",url:"/only"},{name:"legacy\\folder\\one.png",url:"/one"}];
+ for(const list of [assets,[...assets].reverse()]){
+  const lookup=new Script(mini.slice(a,b)+"\nassetUrl").runInNewContext({assets:list});
+  for(const [name,expected] of [["mesh/ships/missing/flight.glb",""],["flight.glb",""],["mesh/ships/BETA/flight.glb","/beta"],["wall1.png","/root-wall"],["only.mp3","/only"],["./legacy/folder/one.png","/one"],["missing/only.mp3",""],["absent.png",""]]) assert.equal(lookup(name),expected,name);
+ }
+});

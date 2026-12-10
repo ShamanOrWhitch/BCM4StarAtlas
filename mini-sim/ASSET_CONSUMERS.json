@@ -1040,7 +1040,6 @@
         "mini-sim/assets/door1.png",
         "mini-sim/assets/door4.png",
         "mini-sim/assets/door5.png",
-        "mini-sim/assets/perference bg.png",
         "mini-sim/assets/portal3.png"
       ]
     },
@@ -2549,6 +2548,20 @@
         "mini-sim/assets/mesh/asteroid_variety/small_01.glb",
         "mini-sim/assets/mesh/asteroid_variety/small_02.glb",
         "mini-sim/assets/mesh/asteroid_variety/small_03.glb"
+      ]
+    },
+    {
+      "id": "DEC09-MENU-BACKDROP-EXISTING",
+      "status": "consumer",
+      "reason": "Existing PHP-selected menu background applied to actual menu backdrop. #399 verifies explicit path and runtime evidence; no new artwork.",
+      "consumer": {
+        "source": "mini-sim/bcm-mini-sim.php",
+        "anchors": [
+          "'menuBackgroundUrl' => bcm_mini_sim_pick_asset($assets, array('perference bg.png'), 'image')"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/perference bg.png"
       ]
     }
   ]

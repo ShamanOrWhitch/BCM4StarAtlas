@@ -208,3 +208,7 @@ Duplicate basenames under assets/js/scetchs no longer override canonical assets/
 
 ### 0.17.131 — Dec09 asteroid wall texture lifetime (#398)
 18 existing asterwall maps and eight already-selected variety GLBs verified as source consumers (not new models). Keep all seeded wall variants, cap oversized decoded image at 512 pixels via one shared canvas per source, no topology/RNG/physics changes. Success and error callbacks stop after maze retirement; no late fallback clones. Actual extracted callback RED late copy/fallback mutation; GREEN retired no mutation and active 2048×1024 -> 512×256, fallback still works. Browser/visual acceptance and full CI pending. 425 stock / 660 consumer. No deployment.
+
+
+### 0.17.132 — Dec09 deterministic asset resolver (#399)
+Exact qualified paths no longer silently load unrelated basenames. Root exact names retain precedence, unique basename aliases indexed once, ambiguous names fail closed, slash/case normalized. Existing assets lookup is O(1) instead of scanning all keys on fallback. Actual extracted resolver RED missing qualified hull returned /alpha; GREEN 16 checks across both catalogue orders. Verified one existing main-menu backdrop, stock 424 / consumer 661. No new model, no changes to catalog or protected systems. Full CI/browser pending; no site deployment.
