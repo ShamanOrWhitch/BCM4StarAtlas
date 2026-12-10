@@ -143,3 +143,33 @@ test("actual poller switches flight and hack pad schemes without leaking d-pad m
     form="orbis";frame(1040);assert.equal(pad.padHeld.size,0);
   }finally{unbind?.();for(const [k,d] of Object.entries(descriptors))if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k]}
 });
+
+
+test("touch release preserves physical key and other touch owners; forced and dancer routing stay separate",()=>{
+ const a={},b={};
+ input.held.clear();input.clearTouchInput();input.padKeysHeld.clear();input.setDancePads(false,null);
+ try{
+  input.held.add("KeyW");input.pressTouch("KeyW",a);input.releaseTouch("KeyW",a);
+  assert.ok(input.activeKeys(false).has("KeyW"));
+  input.held.clear();
+  input.pressTouch("Space",a);input.pressTouch("Space",b);input.pressTouch("Space",a);
+  input.releaseTouch("Space",a);assert.ok(input.activeKeys(false).has("Space"));
+  input.releaseTouch("Space",a);assert.ok(input.activeKeys(false).has("Space"));
+  input.releaseTouch("Space",b);assert.ok(!input.activeKeys(false).has("Space"));
+  input.pressTouch("KeyE",a);input.padKeysHeld.add("KeyW");
+  assert.ok(input.activeKeys().has("KeyE")&&input.activeKeys().has("KeyW"));
+  assert.deepEqual([...input.activeKeys(false)],["KeyE"]);
+  input.setDancePads(true,new Set(["KeyQ"]));
+  assert.deepEqual([...input.danceKeys(0)],["KeyW"]);
+  assert.deepEqual([...input.danceKeys(1)],["KeyQ"]);
+  input.setDancePads(false,null);input.padKeysHeld.clear();
+  assert.deepEqual([...input.danceKeys(0)],["KeyE"]);
+  input.setForced(["KeyR"]);assert.deepEqual([...input.activeKeys()],["KeyR"]);input.setForced(null);
+  input.clearTouchInput();input.pressTouch("KeyE",b);input.releaseTouch("KeyE",a);
+  assert.ok(input.activeKeys().has("KeyE"),"stale owner cannot release a new gesture");
+  input.clearTouchInput();assert.equal(input.activeKeys().size,0);
+ }finally{input.held.clear();input.clearTouchInput();input.padKeysHeld.clear();input.setDancePads(false,null);input.setForced(null)}
+ const touch=read("mini-sim/first-planet/src/components/touch-pad.tsx");
+ assert.match(touch,/releaseTouch\(code, mine.current\)/);
+ assert.doesNotMatch(touch,/held\.(?:add|delete)\(/);
+});

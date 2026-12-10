@@ -4,10 +4,10 @@
  *
  * Shown by code on a touch device (not by a CSS class a WordPress theme can override): a
  * stick on the left that holds the movement keys, a few round action buttons on the right,
- * rare actions as small pills. Everything presses the same keys as the keyboard (`held`).
+ * rare actions as small pills. Touch owns its own codes, merged at the input boundary.
  */
 import { useEffect, useRef, useState } from "react";
-import { held } from "@/game/input";
+import { pressTouch, releaseTouch } from "@/game/input";
 
 export function isTouchDevice() {
   if (typeof window === "undefined") return false;
@@ -29,10 +29,10 @@ const STICK_ON = 0.35; // share of the travel that presses a direction
 function useHeldCodes() {
   // Codes this pad pressed, released on unmount so nothing stays stuck.
   const mine = useRef(new Set<string>());
-  useEffect(() => () => { mine.current.forEach((code) => held.delete(code)); mine.current.clear(); }, []);
+  useEffect(() => () => { mine.current.forEach((code) => releaseTouch(code, mine.current)); mine.current.clear(); }, []);
   return {
-    press(code: string) { held.add(code); mine.current.add(code); },
-    release(code: string) { held.delete(code); mine.current.delete(code); },
+    press(code: string) { pressTouch(code, mine.current); mine.current.add(code); },
+    release(code: string) { releaseTouch(code, mine.current); mine.current.delete(code); },
   };
 }
 

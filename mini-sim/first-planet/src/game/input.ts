@@ -1,5 +1,24 @@
 export const held = new Set<string>();
 
+// Touch release must not release a physical key or another simultaneous touch.
+const touchOwners = new Map<string, Set<object>>();
+export function pressTouch(code: string, owner: object) {
+  let owners = touchOwners.get(code);
+  if (!owners) { owners = new Set<object>(); touchOwners.set(code, owners); }
+  owners.add(owner);
+}
+export function releaseTouch(code: string, owner: object) {
+  const owners = touchOwners.get(code);
+  if (!owners) return;
+  owners.delete(owner);
+  if (!owners.size) touchOwners.delete(code);
+}
+export function clearTouchInput() { touchOwners.clear(); }
+function humanKeys() {
+  if (!touchOwners.size) return held;
+  return new Set([...held, ...touchOwners.keys()]);
+}
+
 let forced: Set<string> | null = null;
 
 /** Keys pressed on the gamepad (gamepad.ts); they add to the keyboard. */
@@ -20,13 +39,14 @@ export function danceControlSource(player: number): "pad1" | "pad2" | "keyboard"
 export function danceKeys(player: number): Set<string> {
   if (forced) return forced;
   const source = danceControlSource(player);
-  return source === "pad1" ? (dancePad1Keys ?? padKeysHeld) : source === "pad2" ? dancePad2! : held;
+  return source === "pad1" ? (dancePad1Keys ?? padKeysHeld) : source === "pad2" ? dancePad2! : humanKeys();
 }
 
 export function activeKeys(includePad = true) {
   if (forced) return forced;
-  if (!includePad || !padKeysHeld.size) return held;
-  const both = new Set(held);
+  const human = humanKeys();
+  if (!includePad || !padKeysHeld.size) return human;
+  const both = new Set(human);
   padKeysHeld.forEach((k) => both.add(k));
   return both;
 }
@@ -108,12 +128,12 @@ export function bindKeyboard(target: Window) {
   const up = (event: KeyboardEvent) => {
     held.delete(event.code);
   };
-  const blur = () => held.clear();
+  const blur = () => { held.clear(); clearTouchInput(); };
   target.addEventListener("keydown", down);
   target.addEventListener("keyup", up);
   target.addEventListener("blur", blur);
   const vis = () => {
-    if (document.visibilityState !== "visible") held.clear();
+    if (document.visibilityState !== "visible") blur();
   };
   document.addEventListener("visibilitychange", vis);
   return () => {

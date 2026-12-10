@@ -1355,3 +1355,5 @@
 - BUG-065 / IDEA-091 #371 0.17.105: actual live island foot, bike, dance and race entry now use existing persistent Panda gate. Dance uses assigned player's input kind, race gate and item HUD use active device copy. No additional gameplay bindings, no auto-repeat; other entry hooks and actual remap remain open. Browser acceptance pending.
 
 - BUG-065 / #373 / 0.17.107: physical pad menu edges immediately notify shared input detector before clicking/dispatching Escape; tagged synthetic Escape is no longer mistaken for keyboard. Hybrid actual touch respected by First Planet and Crew Core. Existing bindings unchanged. Focused detector test PASS; physical browser pending.
+
+- 0.17.108 / #374: First Planet touch controls formerly mutated physical keyboard held Set; now per-component touch owners, merged at input boundary, clear on blur/hidden and owner unmount. Physical key and parallel touch owners cannot release each other. Dance P1/P2 and forced QA unchanged. Focused behavior PASS; browser pending.
