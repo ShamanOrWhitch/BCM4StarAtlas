@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { bake, releaseBakedSource, settleNose, fitHeight, fitLength } from "./bake";
+import { bake, releaseBakedSource, loadIslandPropWithFallback, settleNose, fitHeight, fitLength } from "./bake";
 import { bindCrewRig, type CrewRig } from "./rig";
 import { attachCrewPortrait, type CrewPerson } from "./crew-portrait";
 import { bowFlex } from "../bboy/battle";
@@ -1249,6 +1249,10 @@ export function createIsland(
     }finally{releaseBakedSource(source);}
   };
 
+  const loadIslandProp=(file:string,target:number,axis:"y"|"xz")=>
+    loadIslandPropWithFallback(file,target,axis,()=>loadMesh(meshUrl(file),target,axis),
+      ()=>alive,track,(missing,error)=>console.warn("BCM island missing prop",missing,error));
+
   // These GLBs have vertex colours, not embedded textures. Keep only the
   // baked geometry; release raw buffers/materials even if a planet was closed.
   async function loadStockMesh(file: string, height: number) {
@@ -1474,31 +1478,31 @@ export function createIsland(
       loadTwinsunVariant("twinsun_pack02/crystal_pedestal.glb",1.55,90),
     ]);
     const entries = await Promise.all([
-      loadMesh(meshUrl("hooded.glb"), 1.74, "y"),
-      loadMesh(meshUrl("one_eye.glb"), 1.7, "y"),
-      loadMesh(meshUrl("sphere_bot.glb"), 1.55, "y"),
-      loadMesh(meshUrl("crystal_amber.glb"), 1.7, "y"),
-      loadMesh(meshUrl("crystal_cyan.glb"), 1.85, "y"),
-      loadMesh(meshUrl("crystal_violet.glb"), 1.55, "y"),
-      loadMesh(meshUrl("tree.glb"), 4.8, "y"),
-      loadMesh(meshUrl("fence.glb"), 1.15, "y"),
-      loadMesh(meshUrl("bridge.glb"), 1.05, "y"),
-      loadMesh(meshUrl("lamp.glb"), 2.45, "y"),
-      loadMesh(meshUrl("bench.glb"), 1.55, "xz"),
-      loadMesh(meshUrl("brazier.glb"), 1.05, "y"),
-      loadMesh(meshUrl("chest.glb"), 0.78, "y"),
-      loadMesh(meshUrl("pot.glb"), 0.82, "y"),
-      loadMesh(meshUrl("fern.glb"), 1.25, "y"),
-      loadMesh(meshUrl("coral.glb"), 1.15, "y"),
-      loadMesh(meshUrl("lily.glb"), 1.7, "xz"),
-      loadMesh(meshUrl("key.glb"), 0.48, "xz"),
-      loadMesh(meshUrl("coin.glb"), 0.32, "xz"),
-      loadMesh(meshUrl("potion.glb"), 0.42, "y"),
-      loadMesh(meshUrl("rune.glb"), 1.2, "y"),
-      loadMesh(meshUrl("mushrooms.glb"), 1.25, "y"),
-      loadMesh(meshUrl("orb.glb"), 0.7, "y"),
-      loadMesh(meshUrl("bud.glb"), 1.15, "y"),
-      loadMesh(meshUrl("float_isle.glb"), 13, "xz"),
+      loadIslandProp("hooded.glb", 1.74, "y"),
+      loadIslandProp("one_eye.glb", 1.7, "y"),
+      loadIslandProp("sphere_bot.glb", 1.55, "y"),
+      loadIslandProp("crystal_amber.glb", 1.7, "y"),
+      loadIslandProp("crystal_cyan.glb", 1.85, "y"),
+      loadIslandProp("crystal_violet.glb", 1.55, "y"),
+      loadIslandProp("tree.glb", 4.8, "y"),
+      loadIslandProp("fence.glb", 1.15, "y"),
+      loadIslandProp("bridge.glb", 1.05, "y"),
+      loadIslandProp("lamp.glb", 2.45, "y"),
+      loadIslandProp("bench.glb", 1.55, "xz"),
+      loadIslandProp("brazier.glb", 1.05, "y"),
+      loadIslandProp("chest.glb", 0.78, "y"),
+      loadIslandProp("pot.glb", 0.82, "y"),
+      loadIslandProp("fern.glb", 1.25, "y"),
+      loadIslandProp("coral.glb", 1.15, "y"),
+      loadIslandProp("lily.glb", 1.7, "xz"),
+      loadIslandProp("key.glb", 0.48, "xz"),
+      loadIslandProp("coin.glb", 0.32, "xz"),
+      loadIslandProp("potion.glb", 0.42, "y"),
+      loadIslandProp("rune.glb", 1.2, "y"),
+      loadIslandProp("mushrooms.glb", 1.25, "y"),
+      loadIslandProp("orb.glb", 0.7, "y"),
+      loadIslandProp("bud.glb", 1.15, "y"),
+      loadIslandProp("float_isle.glb", 13, "xz"),
     ]);
     const [violetShroom,fanShell,crystalPedestal]=await variants;
     const flowersReady=await flowerModels;

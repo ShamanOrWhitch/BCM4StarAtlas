@@ -67,3 +67,5 @@
 - 2026-12-10 — Dr GPT — owner backlog #351 / IDEA-084–087, base a7f455b6 — Tower gamepad bot + геометрия, Warp monitors, dev travel, стабильная карта и SAGE mapping; только журналы/HANDOFF/координация, runtime/0.17.81 не менялись. Склад 9 декабря сохраняет приоритет.
 
 - 2026-12-10 — Dr GPT — stock NPC aliases / baked lifecycle #352 / 0.17.82, base 75aed50e — exact three GLB aliases, remove 4 unused requests, raw baked source disposal, guard closed scene. CI pending. Далее независимая защита пропсов при 404.
+
+- 2026-12-10 — Dr GPT — island prop isolation #353 / 0.17.83, base f1925ef4 — per-asset fallback for 25 base props, retain remaining models and quest anchors after 404, no fallback when closed, bridge deck parity, tests. CI pending.

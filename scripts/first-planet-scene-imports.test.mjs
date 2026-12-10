@@ -29,7 +29,7 @@ test("stock NPC aliases remain byte-identical to actual island models; no duplic
   }
   const scene=read(root+"first-planet/src/game/island/scene.ts");
   const entries=scene.slice(scene.indexOf("const entries = await Promise.all(["),scene.indexOf("const [violetShroom"));
-  assert.equal((entries.match(/loadMesh\(meshUrl\(/g)||[]).length,25);
+  assert.equal((entries.match(/loadIslandProp\(/g)||[]).length,25);
   for(const file of ["airbike_off","airbike_full","hovercar","spacebike"])assert.ok(!entries.includes(file+".glb"));
   const load=scene.slice(scene.indexOf("const loadMesh ="),scene.indexOf("// These GLBs have vertex colours"));
   assert.match(load,/if\(!alive\)throw Error/);
@@ -53,4 +53,25 @@ test("releaseBakedSource releases shared raw resources once while baked attribut
   assert.deepEqual([g,m,t,bakedDisposed],[1,1,1,0]);
   assert.ok(baked.geometry.getAttribute("position").count>0);
   baked.geometry.dispose();
+});
+
+test("one missing island GLB cannot cancel other models or create geometry after closure",async()=>{
+  const {islandPropFallback,loadIslandPropWithFallback}=await import("../mini-sim/first-planet/src/game/island/bake.ts");
+  const healthy=islandPropFallback("fern.glb",1.25,"y");
+  const tracked=[],warnings=[];
+  const wrap=(file,loader,alive=()=>true)=>loadIslandPropWithFallback(file,1.7,"y",loader,alive,m=>tracked.push(m),(name,e)=>warnings.push([name,e.message]));
+  const [good,missing]=await Promise.all([wrap("fern.glb",async()=>healthy),wrap("one_eye.glb",async()=>{throw Error("404")})]);
+  assert.equal(good,healthy);
+  assert.equal(missing.name,"missing-prop:one_eye.glb");
+  assert.deepEqual(warnings,[["one_eye.glb","404"]]);assert.deepEqual(tracked,[missing]);
+  await assert.rejects(wrap("key.glb",async()=>{throw Error("closed")},()=>false),/closed/);
+  assert.equal(tracked.length,1);assert.equal(warnings.length,1);
+  const bridge=islandPropFallback("bridge.glb",1.05,"y");
+  bridge.geometry.computeBoundingBox();
+  assert.ok(Math.abs(bridge.geometry.boundingBox.max.y-.41)<1e-6);
+  assert.ok(Math.abs(bridge.geometry.boundingBox.min.y)<1e-6);
+  for(const mesh of [good,missing,bridge]){
+    assert.ok((mesh.geometry.index?.count??mesh.geometry.getAttribute("position").count)/3<=144);
+    mesh.geometry.dispose();mesh.material.dispose();
+  }
 });

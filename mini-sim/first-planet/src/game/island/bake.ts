@@ -96,6 +96,48 @@ export function releaseBakedSource(root: THREE.Object3D) {
   for(const geo of geos)geo.dispose();
 }
 
+/** Lightweight emergency visuals for missing island assets. The physical
+ * bridge deck and sky platform already live in terrain, so those two
+ * stand-ins must preserve their contact surface, not just the model height.
+ */
+export function islandPropFallback(file:string,target:number,axis:"y"|"xz") {
+  let geo:THREE.BufferGeometry,color=0x9a7953;
+  const h=axis==="y"?target:target*.55,w=axis==="xz"?target:target*.55;
+  if(file==="bridge.glb"){
+    geo=new THREE.BoxGeometry(3.05,.41,1.7);color=0xa08c6d;
+  }else if(file==="float_isle.glb"){
+    geo=new THREE.CylinderGeometry(target*.5,target*.38,3,12);color=0x85745a;
+  }else if(file==="sphere_bot.glb"||file==="orb.glb"){
+    geo=new THREE.SphereGeometry(target*.5,8,6);color=0x73bbc1;
+  }else if(/^(crystal_|rune)/.test(file)){
+    geo=new THREE.OctahedronGeometry(h*.5);color=file.includes("amber")?0xffbc53:file.includes("violet")?0xb58eff:0x79e0f2;
+  }else if(file==="hooded.glb"||file==="one_eye.glb"){
+    geo=new THREE.CylinderGeometry(w*.42,w*.55,h,8);color=file==="hooded.glb"?0x786494:0x7c9cb1;
+  }else if(file==="key.glb"||file==="coin.glb"){
+    geo=new THREE.BoxGeometry(w,h*.4,w*.38);color=0xffd65d;
+  }else{
+    geo=new THREE.BoxGeometry(w,h,w*.65);
+  }
+  geo.computeBoundingBox();
+  geo.translate(0,-(geo.boundingBox?.min.y??0),0);
+  const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,roughness:.85}));
+  mesh.name="missing-prop:"+file;
+  return mesh;
+}
+
+export async function loadIslandPropWithFallback(file:string,target:number,axis:"y"|"xz",
+  load:()=>Promise<THREE.Mesh>,alive:()=>boolean,track:(mesh:THREE.Mesh)=>void,
+  report:(file:string,error:unknown)=>void) {
+  try {return await load();}
+  catch(error){
+    if(!alive())throw error;
+    report(file,error);
+    const mesh=islandPropFallback(file,target,axis);
+    track(mesh);
+    return mesh;
+  }
+}
+
 /** Keep a GLB's own materials. Used for textured characters, not vertex-color props. */
 export function fitHeight(root: THREE.Object3D, target: number) {
   root.updateMatrixWorld(true);
