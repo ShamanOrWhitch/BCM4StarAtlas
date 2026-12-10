@@ -141,3 +141,7 @@
 - 2026-12-10 — Dr GPT #381 / 0.17.115 — Orbis Maxhog antipodal cargo navigation; exact glide RED stalled, GREEN 3/3 (including radial heading and near antipode), actual cargo round-trip test added. Stock count unchanged; full CI/browser pending. AUDIO FREEZE preserved.
 
 - 2026-12-10 — Dr GPT #382 / 0.17.116 — Orbis owned GLTF retirement on collected drop, cargo swap, hull swap and teardown; shared fallback mats, stale load disposal, 9/9 helper checks. No stock status change; full CI and browser/GPU pending.
+
+
+### 0.17.117 — Orbis: hostile tower count and pirate dispatch (#383)
+IDEA-057/083, parent `105068d4`: destroyed last hostile tower now announces shield collapse even if captured towers remain; outbound pirate hauler drops its pickup reservation and returns empty after last hostile tower falls/is captured. Cargo already aboard still delivered. No physics, input, asset or audio changes. Exact extracted `hurtTower`/`haul` with isolated fixtures: both checks RED before / GREEN after; full new behavior tests in `scripts/orbis-combat.test.mjs` and `scripts/orbis-haulers.test.mjs`, CI/browser/build pending; network DNS prevents local clone. No site deployment or stock-count reduction claimed.

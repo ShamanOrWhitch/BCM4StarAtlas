@@ -100,3 +100,36 @@ test("pirate towers fire at haulers too; a hauler shot down spills its cargo and
   assert.ok(wasDown, "the towers never touch a hauler: hauling under a tower costs nothing");
   assert.ok(back, "a downed hauler never comes back");
 });
+
+
+test("an outbound pirate abandons its pickup when the last hostile tower is captured", () => {
+  const game = createOrbis(5);
+  game.takeShip("barge");
+  const drop = lootBy(game, 70, 20);
+  const thief = game.state.haulers.find(h => h.pirate);
+  game.step(0.1, {});
+  assert.equal(thief.task, "out");
+  assert.equal(thief.target, drop);
+  for (const t of game.state.towers) t.captured = true;
+  game.step(0.1, {});
+  assert.equal(thief.task, "back");
+  assert.equal(thief.target, null);
+  assert.equal(thief.cargo, null);
+  play(game, 100);
+  assert.equal(thief.task, "idle");
+  assert.equal(drop.taken, false);
+  assert.equal(game.state.stolen, 0);
+});
+
+test("cargo already aboard the pirate is not erased by the final shield collapse", () => {
+  const game = createOrbis(5);
+  game.takeShip("barge");
+  const thief = game.state.haulers.find(h => h.pirate);
+  thief.task = "back";
+  thief.cargo = "crate";
+  for (const t of game.state.towers) t.hp = 0;
+  game.step(0.1, {});
+  assert.equal(thief.task, "idle");
+  assert.equal(thief.cargo, null);
+  assert.equal(game.state.stolen, 1);
+});

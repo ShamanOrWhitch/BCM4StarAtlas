@@ -89,3 +89,20 @@ test("the captain's ships carry their catalogue names and models (lore), not inv
   }
   assert.ok(FLEET.some((f) => f.model === "mamba-ex"), "the combat ship is not the Fimbul Mamba EX (owner: «не Копьё, а Mamba Ex»)");
 });
+
+
+test("destroying the last hostile tower announces the shield collapse even when friendly towers stand", () => {
+  const game = createOrbis(5);
+  game.takeShip("lancer");
+  const tower = game.state.towers[2];
+  for (const t of game.state.towers) if (t !== tower) t.captured = true;
+  tower.hp = 1;
+  game.state.hp = 999;
+  assert.equal(game.shieldUp(), true);
+  lineUp(game, tower, { height: 10, offDeg: 2 });
+  for (let i = 0; i < 3 * 60 && tower.hp > 0; i++) game.step(1 / 60, { fire: true });
+  assert.equal(tower.hp, 0);
+  assert.equal(game.shieldUp(), false);
+  assert.match(game.state.note, /щит крепости погас/);
+  assert.equal(game.state.towers.filter(t => t.captured && t.hp > 0).length, 5);
+});

@@ -1373,3 +1373,7 @@ The old great-circle tangent is zero at opposite poles, so a transport never lea
 
 ### Orbis / #382 — 0.17.116: raw GLTF scene resource lifetime
 Previously hull and cargo clearing detached models but kept their geometry/material references until scene exit, textures were not disposed, and late GLTF callbacks were dropped without release. Scene now retires collected drops, replaced cargo and pilot hulls, releases raw GLTF and skeleton resources, keeps fallback materials shared, rejects late attachment, and closes idempotently. Extracted actual new lifetime helper 9/9; existing Orbis suite receives integration-lifetime test. Full browser/GPU and CI pending; no claim of reduced measured memory yet.
+
+
+### 0.17.117 — Orbis: hostile tower count and pirate dispatch (#383)
+IDEA-057/083, parent `105068d4`: destroyed last hostile tower now announces shield collapse even if captured towers remain; outbound pirate hauler drops its pickup reservation and returns empty after last hostile tower falls/is captured. Cargo already aboard still delivered. No physics, input, asset or audio changes. Exact extracted `hurtTower`/`haul` with isolated fixtures: both checks RED before / GREEN after; full new behavior tests in `scripts/orbis-combat.test.mjs` and `scripts/orbis-haulers.test.mjs`, CI/browser/build pending; network DNS prevents local clone. No site deployment or stock-count reduction claimed.

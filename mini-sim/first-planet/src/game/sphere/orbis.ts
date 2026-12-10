@@ -662,7 +662,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     if (t.hp <= 0) {
       spill(t.at, 4);
       dropOrb(t.at);
-      const left = state.towers.filter((x) => x.hp > 0).length;
+      const left = state.towers.filter((x) => x.hp > 0 && !x.captured).length;
       say(left ? `Башня пала! Добыча и заклинание на земле. Башен осталось: ${left}.` : "Последняя башня пала — щит крепости погас!", 4);
     } else say(`Попадание по башне! Прочность башни ${t.hp}/${TOWER_HP}.`, 2);
   }
@@ -812,7 +812,9 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
       const speed = (h.pirate ? THIEF.speed : HAULER.speed) * d;
       if (h.task === "out") {
         const x = h.target;
-        if (!x || !wants(x)) { h.target = null; h.task = "back"; continue; }
+        // Losing the final hostile tower ends new pirate pickups, even mid-dispatch.
+        // A pirate already carrying cargo can still return to its base.
+        if (!x || !wants(x) || (h.pirate && !shieldUp())) { h.target = null; h.task = "back"; continue; }
         if (glide(h, x.at, speed)) {
           x.taken = true;
           h.cargo = x.kind;
