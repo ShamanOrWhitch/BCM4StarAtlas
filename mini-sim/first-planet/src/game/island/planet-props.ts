@@ -75,3 +75,16 @@ export function planetPropPlan(id: string) {
     landmarks: LANDMARKS[id].map(([name,height],i) => ({slot:i+1,file:prefix+name+".glb",height})),
   };
 }
+
+// T20: fill the five remaining old decorative slots only on Twinsun.
+// Use the authored heights, especially for long horizontal ruins.
+export function desertSettlementPlan(id:string) {
+  if(id!=="first") return [];
+  return [
+    {slot:3,file:"desert_settle/shipwreck_hull.glb",height:2.144},
+    {slot:4,file:"desert_settle/nomad_camp.glb",height:2.55},
+    {slot:5,file:"desert_settle/ruin_arch.glb",height:3.35},
+    {slot:6,file:"desert_settle/glow_obelisk.glb",height:5.12},
+    {slot:7,file:"desert_settle/sand_beast_skeleton.glb",height:2.035},
+  ];
+}

@@ -15,7 +15,7 @@ import { createSim, type Sim } from "./sim";
 import { createCargoPresentation } from "./events";
 import { createOpusLook } from "./opus-look";
 import { applyLayout, currentLayout } from "./layout";
-import { planetPropPlan } from "./planet-props";
+import { planetPropPlan, desertSettlementPlan } from "./planet-props";
 import { createFableLook } from "./fable-look";
 import {
   BIKE_PARK,
@@ -1146,6 +1146,7 @@ export function createIsland(
     }).catch(() => { /* the original cube remains for active cargo */ });
   }
   const planetStock = planetPropPlan(planet.id);
+  const desertStock = desertSettlementPlan(planet.id);
   const planetProps: Array<{file:string;kind:"scatter"|"landmark";count:number;triangles:number}> = [];
   const occupied: Array<[number, number, number]> = [
     [48, 6, 14],
@@ -1229,6 +1230,21 @@ export function createIsland(
       track(mesh);
       return mesh;
     } finally {trackLibraryResources(source,true);}
+  }
+  function propTriangles(root: THREE.Object3D) {
+    let triangles=0;
+    root.traverse(obj=>{const m=obj as THREE.Mesh;if(m.isMesh)triangles+=(m.geometry.index?.count??m.geometry.getAttribute("position").count)/3;});
+    return triangles;
+  }
+  // Keep the obelisk's authored emissive core instead of baking it into a
+  // non-emissive shared material. This is the only exception in this pack.
+  async function loadGlowingObelisk(file:string,height:number) {
+    const source=(await loader.loadAsync(libraryUrl(file))).scene;
+    if(!alive||propTriangles(source)>1500){trackLibraryResources(source,true);throw Error("stock obelisk rejected");}
+    source.traverse(obj=>{if((obj as THREE.Light).isLight)obj.visible=false;});
+    fitHeight(source,height);
+    trackLibraryResources(source,false);
+    return source;
   }
   function fits(x: number, z: number, pad: number) {
     for (const house of HOUSES) {
@@ -1321,12 +1337,12 @@ export function createIsland(
       ["desert_next_stage/models/ruined_watchtower.glb", "desert/watchtower.glb", 8.2, 40, -30, 0.9],
     ];
     for (const [index,[propPath, previewFile, originalHeight, wantX, wantZ, yaw]] of landmarks.entries()) {
-      const stock=planetStock?.landmarks.find(p=>p.slot===index);
+      const stock=planetStock?.landmarks.find(p=>p.slot===index) ?? desertStock.find(p=>p.slot===index);
       if (!alive || !fits(wantX, wantZ, 3.2)) continue;
       try {
-        let mesh:THREE.Mesh|null=null, height=originalHeight, usedStock=false;
+        let mesh:THREE.Object3D|null=null, height=originalHeight, usedStock=false;
         if(stock){
-          try {mesh=await loadStockMesh(stock.file,stock.height);height=stock.height;usedStock=true;}
+          try {mesh=stock.file==="desert_settle/glow_obelisk.glb"?await loadGlowingObelisk(stock.file,stock.height):await loadStockMesh(stock.file,stock.height);height=stock.height;usedStock=true;}
           catch(err){if(!alive)return;console.warn("BCM stock landmark fallback",stock.file,err);}
         }
         if(!mesh)mesh=await loadMesh(libraryUrl(propPath) || meshUrl(previewFile),height,"y");
@@ -1349,7 +1365,7 @@ export function createIsland(
         const sz = bounds.max.z - bounds.min.z;
         if(usedStock&&stock){
           mesh.name=stock.file;
-          planetProps.push({file:stock.file,kind:"landmark",count:1,triangles:mesh.geometry.getAttribute("position").count/3});
+          planetProps.push({file:stock.file,kind:"landmark",count:1,triangles:propTriangles(mesh)});
         }
         if (sx > 1.2 && sz > 1.2 && sx < 28 && sz < 28) {
           sim.addProp({

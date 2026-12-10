@@ -465,15 +465,25 @@
     },
     {
       "id": "T20",
-      "status": "stock",
-      "reason": "Desert settlement props await island landmarks.",
+      "status": "consumer",
+      "reason": "T20 #304: five Twinsun-only models replace remaining old landmark slots; authored heights, obelisk emissive material, fallback. Browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/desert_settle/glow_obelisk.glb",
         "mini-sim/first-planet/mesh/library/desert_settle/nomad_camp.glb",
         "mini-sim/first-planet/mesh/library/desert_settle/ruin_arch.glb",
         "mini-sim/first-planet/mesh/library/desert_settle/sand_beast_skeleton.glb",
         "mini-sim/first-planet/mesh/library/desert_settle/shipwreck_hull.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "desertSettlementPlan(planet.id)",
+          "desertStock.find(p=>p.slot===index)",
+          "await loadGlowingObelisk(stock.file,stock.height)",
+          "await loadStockMesh(stock.file,stock.height)",
+          "scene.add(mesh)"
+        ]
+      }
     },
     {
       "id": "T22",

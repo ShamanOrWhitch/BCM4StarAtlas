@@ -64,7 +64,7 @@ test("T08: all 24 maps are physically light and terrain blend weights sum to one
 });
 
 
-const {planetPropPlan}=await import("../mini-sim/first-planet/src/game/island/planet-props.ts");
+const {planetPropPlan,desertSettlementPlan}=await import("../mini-sim/first-planet/src/game/island/planet-props.ts");
 test("planet scenery: 37 real GLBs, distinct per-planet selection, low budget",()=>{
   let count=0;
   for(const id of ["first","akenat","ioki","pearce","fable","opus"]){
@@ -82,4 +82,20 @@ test("planet scenery: 37 real GLBs, distinct per-planet selection, low budget",(
     }
   }
   assert.equal(count,37);assert.equal(planetPropPlan("orbis"),null);
+});
+
+test("T20: five distinct Twinsun ruins are lightweight and do not occupy other planet slots",()=>{
+  const p=desertSettlementPlan("first");
+  assert.deepEqual(p.map(x=>x.slot),[3,4,5,6,7]);
+  assert.equal(new Set([...planetPropPlan("first").landmarks,...p].map(x=>x.slot)).size,7);
+  for(const id of ["akenat","ioki","pearce","fable","opus","orbis"])assert.deepEqual(desertSettlementPlan(id),[]);
+  for(const x of p){
+    const glb=readFileSync(new URL("../mini-sim/first-planet/mesh/library/"+x.file,import.meta.url));
+    assert.equal(glb.readUInt32LE(0),0x46546c67);assert.ok(glb.length<=100000,x.file);
+    const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+    assert.equal(d.images?.length??0,0);
+    const tris=d.meshes.flatMap(m=>m.primitives).reduce((s,p)=>s+d.accessors[p.indices??p.attributes.POSITION].count/3,0);
+    assert.ok(tris<=1500,x.file);
+    if(x.file.endsWith("glow_obelisk.glb"))assert.ok(d.materials.some(m=>m.emissiveFactor?.some(c=>c>0)));
+  }
 });

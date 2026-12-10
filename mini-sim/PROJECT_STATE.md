@@ -1,3 +1,7 @@
+## Mini-Sim 0.17.30 — T20 поселение Twinsun (10.12.2026)
+
+- Пять лёгких GLB подключены только к пустынным landmark-слотам. Parent f92bd171bd6d2e74575d96939ac18af92ae12a35. #304; CI/browser pending; сайт не обновлялся.
+
 ## Mini-Sim 0.17.29 — индивидуальное окружение планет (10.12.2026)
 
 - 37 складских GLB подключены к существующим instanced scatter и landmark-слотам; без текстур. Parent 4b721c7e6aa5fa4a8d96543cafe7057a8fdcb8c7. #303; CI/browser pending. Сайт не обновлялся.

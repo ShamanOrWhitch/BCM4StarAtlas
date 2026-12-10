@@ -57,6 +57,23 @@ try{
   assert.ok(report.nextNoon.dayVisible&&!report.nextNoon.nightVisible);
   assert.ok(report.dusk.dayOpacity>.4&&report.dusk.dayOpacity<.45);
   assert.ok(report.dusk.nightOpacity>.48&&report.dusk.nightOpacity<.52);
+  const desertResponses=new Set();
+  page.on("response",r=>{const p=new URL(r.url()).pathname;const m=p.match(/\/(desert_settle\/[^/]+\.glb)$/);if(r.ok()&&m)desertResponses.add(m[1]);});
+  // A new page lifecycle exercises actual planet selection, not a mutated Fable.
+  await page.goto(url,{waitUntil:"domcontentloaded",timeout:60000});
+  await page.waitForFunction(()=>!!window.BCMFirstPlanetConfig);
+  await page.evaluate(async()=>{
+    const cfg=window.BCMFirstPlanetConfig;const link=document.createElement("link");link.rel="stylesheet";link.href=cfg.styleUrl;document.head.appendChild(link);
+    await new Promise((ok,bad)=>{const s=document.createElement("script");s.type="module";s.src=cfg.bundleUrl;s.onload=ok;s.onerror=bad;document.head.appendChild(s)});
+    const host=document.createElement("div");host.id="fp-room-host";host.style.cssText="position:fixed;inset:0;z-index:99999;background:#000";document.body.appendChild(host);
+    await window.BCMFirstPlanet.mount(host,{planet:"first",planetSeed:7,raceSeed:5,mode:"single"});
+  });
+  await page.locator("#fp-room-host button",{hasText:"Start"}).first().click({timeout:30000});
+  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__?.dayNightStats?.().planetProps.filter(p=>p.file.startsWith("desert_settle/")).length===5,null,{timeout:45000});
+  report.twinsun=await page.evaluate(()=>window.__BCM_ISLAND_QA__.dayNightStats());
+  const settlement=report.twinsun.planetProps.filter(p=>p.file.startsWith("desert_settle/"));
+  assert.equal(settlement.length,5);
+  for(const p of settlement){assert.ok(desertResponses.has(p.file));assert.equal(p.kind,"landmark");assert.ok(p.triangles<=1500);}
   assert.deepEqual(report.errors,[]);report.status="PASS";
 }catch(e){report.failure=String(e.stack||e);}
 finally{await browser.close();await writeFile(resolve(out,"report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}
