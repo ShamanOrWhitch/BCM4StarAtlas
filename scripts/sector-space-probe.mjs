@@ -24,10 +24,11 @@ const cloudSource = section("  function seeded(", "  /** Where everything") + se
 const oldCloudSource = await readFile(resolve(root,"scripts/fixtures/cloud-texture-pre-072.js"),"utf8");
 const linearCloudSource = await readFile(resolve(root,"scripts/fixtures/cloud-texture-072-linear.js"),"utf8");
 page.on("pageerror", (e) => report.errors.push(e.message));
-const oniResponses=new Set();
+const oniResponses=new Set(),warpPropResponses=new Set();
 page.on("response",r=>{
   const p=new URL(r.url()).pathname;
   if(r.ok()&&p.includes("/oni_asteroids/"))oniResponses.add("oni_asteroids/"+p.split("/oni_asteroids/")[1]);
+  if(r.ok()&&p.includes("/warp_props/"))warpPropResponses.add("warp_props/"+p.split("/warp_props/")[1]);
 });
 const state = () => page.evaluate(() => ({
   space: window.BCMSectorSpace.current(),
@@ -227,7 +228,7 @@ try {
       const info = K.at(x, y);
       if (info.maze) continue;
       const n = S.layout(info).pirates;
-      if (!calm && !n && info.rocks.length) calm = { x, y, kind: info.kind };
+      if (!calm && !n && info.kind==="graveyard" && S.layout(info).features.some(f=>f.kind==="navigation")) calm = { x, y, kind: info.kind };
       if (!pirates && n) pirates = { x, y, kind: info.kind, n };
     }
     return { calm, pirates };
@@ -236,7 +237,14 @@ try {
   await arrive(picks.calm.x, picks.calm.y);
   // The rocks are GLBs: on a slow runner they are still loading after five seconds (CI 8e136246: placed 0).
   await page.waitForFunction(() => (window.BCMSectorSpace.current()?.placed || 0) > 0, null, { timeout: 90000 }).catch(() => {});
+  await page.waitForFunction(()=>{
+    const s=window.BCMSectorSpace.current();
+    return s?.warpPropPlan.length===4&&s.warpProps.length===4;
+  },null,{timeout:90000});
   report.far = await state();
+  assert.deepEqual(report.far.space.warpProps.map(p=>p.file).sort(),[...report.far.space.warpPropPlan].sort());
+  assert.ok(report.far.space.warpProps.every(p=>warpPropResponses.has(p.file)));
+  assert.ok(report.far.space.warpProps.some(p=>p.visible),"no visible warp props");
   // Also check the actual mounted flight scene, not only the isolated QA builds.
   report.liveClouds = await page.evaluate(() => {
     const rows=[];

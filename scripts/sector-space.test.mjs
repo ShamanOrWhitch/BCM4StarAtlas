@@ -64,3 +64,29 @@ test("the page loads the builder, runs it every frame, and the ship's shots reac
   assert.match(sim, /BCMSectorSpace\.update\(dt\)/, "open space never moves (pirates, collisions)");
   assert.match(sim, /bcm:ship-shot/, "the ship's shots never reach the pirates");
 });
+
+test("T15: all six low-poly warp props are selected, near mazes and void remain untouched",()=>{
+  const w=page(),K=w.BCMSectorKinds,S=w.BCMSectorSpace,seen=new Set();
+  for(let x=-50;x<=50;x+=2)for(let y=-50;y<=50;y+=2){
+    const info=K.at(x,y),p=S.layout(info);
+    const nav=p.features.filter(f=>f.kind==="navigation");
+    assert.ok(nav.length<=1);
+    if(info.maze||info.kind==="void"||info.kind==="tufa")assert.equal(nav.length,0);
+    for(const n of nav){
+      assert.ok(Math.hypot(n.x,n.y,n.z-S.ARRIVAL.z)>=140);
+      for(const o of [...p.rocks,...p.lurkers,...p.features.filter(f=>f!==n)])assert.ok(Math.hypot(o.x-n.x,o.y-n.y,o.z-n.z)>o.size*.5+18);
+      seen.add(n.model);
+    }
+    for(const f of p.features.filter(f=>f.libraryModel))seen.add(f.libraryModel);
+    assert.equal(JSON.stringify(p),JSON.stringify(S.layout(info)));
+  }
+  assert.equal(seen.size,6);
+  for(const f of seen){
+    const glb=readFileSync(new URL("mini-sim/assets/mesh/"+f,ROOT));
+    assert.equal(glb.readUInt32LE(0),0x46546c67);assert.ok(glb.length<80000);
+    const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+    assert.equal(d.images?.length??0,0);
+    const triangles=d.meshes.flatMap(m=>m.primitives).reduce((s,p)=>s+d.accessors[p.indices??p.attributes.POSITION].count/3,0);
+    assert.ok(triangles<=800,f);
+  }
+});

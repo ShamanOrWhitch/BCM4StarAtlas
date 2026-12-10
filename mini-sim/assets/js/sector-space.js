@@ -196,6 +196,21 @@
   }
 
   /** Where everything of a sector stands: the same each visit (its seed). */
+  // T15: independent seed; never consume the rock/pirate RNG.
+  var NAV_MODELS = ["warp_props/navigation_beacon_01.glb", "warp_props/navigation_beacon_02.glb", "warp_props/navigation_beacon_03.glb"];
+  var WRECK_MODELS = ["warp_props/abandoned_satellite.glb", "warp_props/ship_debris_01.glb", "warp_props/ship_debris_02.glb"];
+  function planNavigation(info, rocks, features, lurkers) {
+    if (info.maze || info.kind === "void" || info.kind === "tufa") return null;
+    var random = seeded((info.seed ^ 0x73a9f25d) >>> 0);
+    var occupied = rocks.concat(features, lurkers);
+    var model = NAV_MODELS[Math.floor(random() * NAV_MODELS.length)];
+    for (var i = 0; i < 32; i++) {
+      var a = random() * Math.PI * 2, d = 140 + 100 * random();
+      var p = { kind: "navigation", model: model, size: 9, x: Math.cos(a)*d, y: (random()-.5)*55, z: ARRIVAL.z+Math.sin(a)*d };
+      if (occupied.every(function(o){return Math.hypot(o.x-p.x,o.y-p.y,o.z-p.z) > o.size*.5+18;})) return p;
+    }
+    return null;
+  }
   function layout(info) {
     var rand = seeded((info && info.seed) || 1);
     var tilt = (info && info.twist && info.twist.tilt) || 0;
@@ -244,6 +259,13 @@
       lurkers.push({ x: pl.x, y: pl.y, z: pl.z, size: 26 + rand() * 14, tint: tintL, rx: rand() * 6.28, ry: rand() * 6.28, rz: rand() * 6.28 });
     }
     var clouds = dressPlan(info, rocks);
+    // At most three old wrecks acquire the lightweight variants; the rest
+    // keep the original wreck silhouettes and every old collision radius.
+    features.filter(function(f){return f.kind==="wreck";}).slice(0,3).forEach(function(f,i){
+      f.libraryModel=WRECK_MODELS[i];
+    });
+    var navigation=planNavigation(info,rocks,features,lurkers);
+    if(navigation) features.push(navigation);
     return { rocks: rocks, features: features, pirates: pirates, lurkers: lurkers, clouds: clouds };
   }
 
@@ -725,13 +747,22 @@
         holder.rotation.set(f.rx || 0.3, f.ry || 0.8, 0.2);
         holder.name = "sector-" + f.kind;
         group.add(holder);
-        loadGlb(THREE, model).then(function (src) {
-          if (!src || live !== mine) return;
-          var o = src.clone(true);
-          fit(THREE, o, f.size);
-          tinted(THREE, o, "#3a3634");
+        var requested=f.libraryModel||model;
+        loadGlb(THREE, requested).then(function(src){
+          if(live!==mine) return null;
+          if(src) return {src:src,requested:requested};
+          return loadGlb(THREE,model).then(function(fallback){return fallback?{src:fallback,requested:model}:null;});
+        }).then(function(loaded){
+          if(!loaded||live!==mine)return;
+          var o=loaded.src.clone(true);
+          fit(THREE,o,f.size);
+          if(f.libraryModel===loaded.requested){
+            o.position.sub(new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()));
+            holder.userData.warpProp=loaded.requested;
+          }
+          tinted(THREE,o,f.libraryModel===loaded.requested?null:"#3a3634");
           holder.add(o);
-          addFade(THREE, holder);
+          addFade(THREE,holder);
         });
         mine.rocks.push({ x: f.x, y: f.y, z: f.z, r: f.size * 0.35, obj: holder, spin: 0 });
         return;
@@ -741,6 +772,15 @@
         var o = src.clone(true);
         fit(THREE, o, f.size);
         tinted(THREE, o, null);
+        if(f.kind==="navigation"){
+          // No extra real-time lights: the beacon's emissive surfaces suffice.
+          o.traverse(function(n){if(n.isLight)n.visible=false;});
+          var centered=new THREE.Group();
+          o.position.sub(new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()));
+          centered.add(o);o=centered;
+          o.userData.warpProp=f.model;
+          mine.rocks.push({x:f.x,y:f.y,z:f.z,r:f.size*.45,obj:o,spin:0});
+        }
         o.position.set(f.x, f.y, f.z);
         o.name = "sector-" + f.kind;
         group.add(o);
@@ -1144,6 +1184,8 @@
         near: !!live.near, nearPlaced: !!live.nearPlaced, broken: live.broken || 0,
         oniPlanned: (live.near || []).map(function (b) { return b.libraryModel; }).filter(Boolean),
         oniModels: live.rocks.map(function (r) { return r.obj && r.obj.userData.oniLibraryModel; }).filter(Boolean),
+        warpPropPlan: live.plan ? live.plan.features.map(function(f){return f.libraryModel || (f.kind==="navigation"?f.model:null);}).filter(Boolean) : [],
+        warpProps: live.group.children.filter(function(o){return o.userData.warpProp;}).map(function(o){return {file:o.userData.warpProp,visible:o.visible,at:o.position.toArray()};}),
         lurkers: live.lurkers.map(function (lk) { return { state: lk.state, hp: lk.hp, t: +lk.t.toFixed(2), ready: lk.ready, x: Math.round(lk.x), y: Math.round(lk.y), z: Math.round(lk.z), size: Math.round(lk.size) }; }) };
     }
   };

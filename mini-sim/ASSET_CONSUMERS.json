@@ -362,8 +362,8 @@
     },
     {
       "id": "T15",
-      "status": "stock",
-      "reason": "Warp props await sector visual integration.",
+      "status": "consumer",
+      "reason": "T15 #302: navigation beacon in clear open-sector space and three authored replacements for existing wreck slots; actual browser acceptance pending.",
       "files": [
         "mini-sim/assets/mesh/warp_props/abandoned_satellite.glb",
         "mini-sim/assets/mesh/warp_props/navigation_beacon_01.glb",
@@ -371,7 +371,18 @@
         "mini-sim/assets/mesh/warp_props/navigation_beacon_03.glb",
         "mini-sim/assets/mesh/warp_props/ship_debris_01.glb",
         "mini-sim/assets/mesh/warp_props/ship_debris_02.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/sector-space.js",
+        "anchors": [
+          "var NAV_MODELS =",
+          "var WRECK_MODELS =",
+          "loadGlb(THREE, requested)",
+          "loadGlb(THREE, f.model)",
+          "holder.userData.warpProp=loaded.requested",
+          "o.userData.warpProp=f.model"
+        ]
+      }
     },
     {
       "id": "T16",
