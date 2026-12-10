@@ -1429,23 +1429,11 @@
         "mini-sim/assets/mesh/ships/xxsmall/busan_pulse/busan_pulse_graphite_active.glb",
         "mini-sim/assets/mesh/ships/xxsmall/busan_pulse/busan_pulse_silver_active.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_black_start.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_blue_full.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_blue_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_blue_start.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_gray_full.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_gray_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_gray_start.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_orange_full.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_orange_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_orange_start.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_red_full.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_red_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_red_start.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_white_full.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_white_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_white_start.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_yellow_full.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_yellow_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_yellow_start.glb",
         "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_blue_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_blue_on.glb",
@@ -2287,6 +2275,34 @@
           "loader.load(shipUrl(ship.wreckFile)",
           "wreckTemplate(model).then((tpl)",
           "root.add(copy)"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-AIRBIKE-BERTH-COLOR-PAIRS",
+      "status": "consumer",
+      "reason": "0.17.101 #367: six additional paired Airbike colors replace the existing island berth only. Actual GLB budget equal to black originals: 1536/1680 tris, 46/50 primitives, zero embedded images. Seed0 and pilot/race defaults unchanged. Browser evidence pending.",
+      "files": [
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_blue_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_blue_full.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_gray_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_gray_full.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_orange_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_orange_full.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_red_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_red_full.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_white_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_white_full.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_yellow_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_yellow_full.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "let spec=islandBerthShip(base,planet.id,context.planetSeed??0);",
+          "gltf=await loader.loadAsync(shipUrl(spec.file));",
+          "parkedFile: spec.file, flightFile: spec.flightFile",
+          "loader.loadAsync(shipUrl(near.flightFile))"
         ]
       }
     }

@@ -107,3 +107,5 @@
 - 2026-12-10 — Dr GPT #366 / 0.17.99 — owner Panda once-per-mechanic, active input only, settings reference for five current entry hooks; no invented remap. Focused tests, CI pending. Stock unchanged at 614.
 
 - 2026-12-10 — Dr GPT #365 / 0.17.100 — 31 proven existing wreck consumers, battle view/cache resource lifetime fix; 583 stock / 502 consumer. Focused behavior test, CI/browser pending; no new ship models.
+
+- 2026-12-10 — Dr GPT #367 / 0.17.101 — Airbike 12 GLBs wired into existing berth color pairs, identical triangle/primitive budgets vs black originals; 571 stock / 514 consumer. Owner release rule recorded: 0.18.0 only after warehouse resolved, patch counter until then. Unibomba variants deferred for budget review. CI/browser pending. Previous 0.17.100 Tower/UI green, regression runner shutdown (143).

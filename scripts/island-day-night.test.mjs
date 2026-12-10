@@ -213,3 +213,35 @@ test("IDEA-059b Pearce solar day: east sunrise, zenith at noon, west sunset, no 
   near(sim.daySeconds,1);near(sample(sim.daySeconds).localHour,12+1/30);
   assert.equal(islandNightAmount(360,"first"),0);
 });
+
+
+test("Airbike berth uses six additional matched colors at the original geometry and draw-call budget",()=>{
+ const base=pilotShip("airbike"),colors=["blue","gray","orange","red","white","yellow"];
+ const seen=new Set();
+ const cost=(path)=>{
+  const glb=readFileSync(new URL("../mini-sim/assets/mesh/"+path,import.meta.url));
+  assert.equal(glb.readUInt32LE(0),0x46546c67);assert.ok(glb.length<=116000);
+  const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+  assert.equal(d.images?.length??0,0);
+  const ps=d.meshes.flatMap(m=>m.primitives);
+  return {triangles:ps.reduce((n,p)=>n+d.accessors[p.indices??p.attributes.POSITION].count/3,0),primitives:ps.length};
+ };
+ const parked=cost(base.file),full=cost(base.flightFile);
+ assert.deepEqual(parked,{triangles:1536,primitives:46});
+ assert.deepEqual(full,{triangles:1680,primitives:50});
+ for(const planet of ["first","akenat","ioki","pearce","fable","opus"]){
+  assert.deepEqual(islandBerthShip(base,planet,0),base);
+  for(const [i,c] of colors.entries()){
+   const p=islandBerthShip(base,planet,i+1);
+   const stem="ships/xxsmall/fimbul Airbike/airbike_"+c;
+   assert.deepEqual(p,{...base,file:stem+"_off.glb",flightFile:stem+"_full.glb"});
+   assert.deepEqual(islandBerthShip(base,planet,i+8),p);
+   assert.equal(shipNose(p.flightFile),base.nose);
+   if(!seen.has(p.file)){assert.deepEqual(cost(p.file),parked);seen.add(p.file);}
+   if(!seen.has(p.flightFile)){assert.deepEqual(cost(p.flightFile),full);seen.add(p.flightFile);}
+  }
+ }
+ assert.equal(seen.size,12);
+ assert.deepEqual(islandBerthShip(base,"orbis",1),base);
+ assert.deepEqual(pilotShip("airbike"),base);
+});

@@ -551,3 +551,7 @@ Existing coastal lighthouse GLB: 59188 bytes, 864 triangles, zero embedded image
 
 ### 0.17.100 — catalogue wreck lifetime (#365)
 31 existing reachable wreck GLBs reconciled (23 race/arena, 8 additional faction fighters). Six catalogue wrecks still stock pending actual consumer. Battle frees view-owned flash/spark resources and faded materials on removal/exit; shared geometry/materials retained until cache eviction, deduplicated disposal, stale callbacks guarded. No physics or new assets. Focused test and CI pending.
+
+
+### 0.17.101 — Airbike stock berth colors (#367)
+Six additional Airbike color pairs, 12 existing GLBs, replace the existing parked/full hull on seeded island berth. Parsed actual binaries: 110496–110504 B parked, 115836–115844 B full, 1536/1680 tris and 46/50 primitives exactly matching black defaults, no images. No additional hulls, no new physics, unchanged seed0 and pilot/race defaults. Unibomba olive/red variants inspected at 28874/30218 triangles, not integrated; require budget review. Focused tests added; browser proof pending.

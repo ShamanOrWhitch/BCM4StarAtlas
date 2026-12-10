@@ -100,6 +100,32 @@ export function showcaseShip(id:string,seed:number):PilotShip {
 
 // Explicit verified pairs: never infer a flight mode from an arbitrary color file.
 const BERTH_PAIRS:Record<string,Array<Pick<PilotShip,"file"|"flightFile">>> = {
+  "airbike": [
+    {
+      "file": "ships/xxsmall/fimbul Airbike/airbike_blue_off.glb",
+      "flightFile": "ships/xxsmall/fimbul Airbike/airbike_blue_full.glb"
+    },
+    {
+      "file": "ships/xxsmall/fimbul Airbike/airbike_gray_off.glb",
+      "flightFile": "ships/xxsmall/fimbul Airbike/airbike_gray_full.glb"
+    },
+    {
+      "file": "ships/xxsmall/fimbul Airbike/airbike_orange_off.glb",
+      "flightFile": "ships/xxsmall/fimbul Airbike/airbike_orange_full.glb"
+    },
+    {
+      "file": "ships/xxsmall/fimbul Airbike/airbike_red_off.glb",
+      "flightFile": "ships/xxsmall/fimbul Airbike/airbike_red_full.glb"
+    },
+    {
+      "file": "ships/xxsmall/fimbul Airbike/airbike_white_off.glb",
+      "flightFile": "ships/xxsmall/fimbul Airbike/airbike_white_full.glb"
+    },
+    {
+      "file": "ships/xxsmall/fimbul Airbike/airbike_yellow_off.glb",
+      "flightFile": "ships/xxsmall/fimbul Airbike/airbike_yellow_full.glb"
+    }
+  ],
   "busan-pulse": [
     {
       "file": "ships/xxsmall/busan_pulse/busan_pulse_graphite_folded.glb",
