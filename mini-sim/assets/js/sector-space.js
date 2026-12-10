@@ -1017,7 +1017,7 @@
       mine.rocks.push(lk.slot);
       mine.lurkers.push(lk);
       Promise.all([loadGlb(THREE, LURKER_ROCK), loadGlb(THREE, PIRATE_MODEL)]).then(function (res) {
-        if (!res[0] || !res[1] || live !== mine) return;
+        if (!res[0] || !res[1] || live !== mine || lk.hp <= 0 || lk.obj.parent !== mine.group) return;
         dressLurker(THREE, lk, res[0], res[1], L);
       });
     });

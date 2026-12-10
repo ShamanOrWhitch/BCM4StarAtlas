@@ -508,3 +508,7 @@
 ### 0.17.46 — Ring: общий атлас девяти мобов
 
 mobs.webp уже использовался (1024²). Один GPU canvas 512² вместо девяти отдельных UV texture-копий, 9 общих plane geometry с точными окнами, все материалы получают одну карту, dispose при выходе/late load. Исходная картинка, AI, facing, урон и размеры не изменены. #320; CI/browser pending.
+
+### 0.17.47 — исправление PROCESS-A1 и позднего GLB Tufa
+
+CI RED 0.17.44/45: consumer evidence missing T15 (две устаревшие привязки к загрузчику после T06). Привязки обновлены к фактическому loadGlb(THREE,f.model) и o.userData.warpProp=loaded.file, gate не ослаблен, состав файлов не изменён. Уничтоженный или отсоединённый Tufa больше не принимает поздние GLB. #321; CI pending.

@@ -213,3 +213,10 @@ test("all 19 existing asteroid cluster/giant/strange GLBs are in actual seeded p
   assert.equal(seen.size,19);
   for(const file of all)assert.equal(readFileSync(new URL("mini-sim/assets/mesh/"+file,ROOT)).readUInt32LE(0),0x46546c67);
 });
+
+test("a destroyed or detached hidden Tufa cannot attach a late GLB",()=>{
+  const src=read("mini-sim/assets/js/sector-space.js");
+  const block=src.slice(src.indexOf("Promise.all([loadGlb(THREE, LURKER_ROCK)"),src.indexOf("function dressLurker("));
+  assert.match(block,/live !== mine \|\| lk\.hp <= 0 \|\| lk\.obj\.parent !== mine\.group/);
+  assert.match(block,/dressLurker\(THREE, lk, res\[0\], res\[1\], L\)/);
+});

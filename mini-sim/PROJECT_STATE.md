@@ -1,3 +1,7 @@
+## Mini-Sim 0.17.47 — T15 gate and late Tufa guard (10.12.2026)
+
+- Fix confirmed PROCESS-A1 stale T15 anchors, late dead Tufa attachment; parent 3fc07c2125a50c722517e6e46845884fe4dd018c. #321; CI pending; сайт не обновлялся.
+
 ## Mini-Sim 0.17.46 — shared Ring mob atlas (10.12.2026)
 
 - Existing mob atlas optimized in actual renderer, one 512px shared map, per-kind UV geometry and stale load guard. Parent e714a1cc440732f856b1108f0285a38c67a049fd. #320; CI/browser pending; сайт не обновлялся.

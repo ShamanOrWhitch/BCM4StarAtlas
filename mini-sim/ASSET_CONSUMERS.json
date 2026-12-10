@@ -400,9 +400,9 @@
           "var NAV_MODELS =",
           "var WRECK_MODELS =",
           "loadGlb(THREE, requested)",
-          "loadGlb(THREE, f.model)",
+          "loadGlb(THREE,f.model)",
           "holder.userData.warpProp=loaded.requested",
-          "o.userData.warpProp=f.model"
+          "o.userData.warpProp=loaded.file"
         ]
       }
     },
