@@ -161,3 +161,7 @@ Original `3f3f45d0` (09.12 15:30 UTC), remaining real consumer. Actual mob alive
 
 ### 0.17.121 — Dec09 Twinsun original desert details (#387)
 AUTOPILOT_REPORT_2026-12-09 §4 planet props / AUDIT-LOSS: original cactus_branching (412 triangles / 27888 B), rocks_gray (400 / 25888 B), shrub_dry (360 / 37236 B), zero embedded images. Now selected by actual seed-driven existing scatter loader on alternating 32-seed blocks (seeds 0–31 unchanged); no new sites. If alternate placement rejected, attempt original at same slot. Existing ≤4500 triangles/role, ≤1500/variant, original collision/quest anchors retained. Three new normal consumers, not mere fallback registration. 499 stock / 586 consumer. Extracted selector and raw GLB metadata verified; CI/build/browser pending.
+
+
+### 0.17.122 — Dec09 IDEA-079 cargo pickup spring (#388)
+Original `3f3f45d0` 09.12 explicitly lists pickup cargo. Previous #324 only animated landing; T24 had static opened GLB, no collection feedback if open GLB failed. Existing anchor now gives a bounded spring on collection; normal open model remains for the original 2 active seconds, fallback reuses the existing crate and shrinks/lifts over .55 s. Freeze open model choice for this event so late loads do not replay pickup; reset scale on next event. No new meshes, rewards, gameplay timers, collision or audio. Existing actual event reward test extended; extracted math checks passed; CI/browser pending. Stock count unchanged (499).

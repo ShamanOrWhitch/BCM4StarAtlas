@@ -81,3 +81,26 @@ test("Dec09 IDEA-079: real ship ground contact triggers a bounded presentation r
  sim.toggleFlightMode();assert.equal(sim.shipTouchdown,null);
  sim.respawn();assert.equal(sim.shipTouchdown,null);
 });
+
+
+test("Dec09 IDEA-079: pickup spring confirms one real reward even when open GLB is absent",async()=>{
+ const {cargoPickupPose}=await import("../mini-sim/first-planet/src/game/island/events.ts");
+ const e=createCargoEvents(7,"fable"),p={x:100,y:0,z:100,mode:"foot"},show=createCargoPresentation();
+ e.step(e.nextAt,p,()=>1);const a=e.active;
+ show(a,e.collected,a.lands-.1);Object.assign(p,{x:a.x,y:a.ground,z:a.z});
+ assert.equal(e.step(a.lands,p,()=>1),CARGO_REWARD);
+ assert.equal(show(e.active,e.collected,a.lands).phase,"open");
+ for(const hasModel of [false,true]){
+  assert.deepEqual(cargoPickupPose(0,hasModel),{visible:true,offset:0,scale:1});
+  assert.ok(cargoPickupPose(.08,hasModel).offset>0);
+  for(let t=0;t<2;t+=1/120){const v=cargoPickupPose(t,hasModel);assert.ok(v.offset>=0&&v.offset<=.48);assert.ok(v.scale>=0&&v.scale<=1);}
+  assert.equal(cargoPickupPose(hasModel?2:.55,hasModel).visible,false);
+ }
+ assert.equal(cargoPickupPose(.56,true).visible,true);assert.equal(cargoPickupPose(.56,true).offset,0);
+ assert.equal(e.step(a.lands+.5,p,()=>1),0);assert.equal(e.collected,1);
+ assert.equal(show(e.active,e.collected,a.lands+2),null);
+ const {readFileSync}=await import("node:fs");const scene=readFileSync(new URL("../mini-sim/first-planet/src/game/island/scene.ts",import.meta.url),"utf8");
+ assert.match(scene,/cargoOpenModel=cargoModels\.get\("open"\)/);
+ assert.match(scene,/cargoRoot\.scale\.setScalar\(pickup\?\.scale \?\? 1\)/);
+ assert.match(scene,/cargoMesh\.visible = cargoRoot\.visible && !model/);
+});

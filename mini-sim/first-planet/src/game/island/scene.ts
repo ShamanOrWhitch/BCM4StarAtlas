@@ -14,7 +14,7 @@ import { libraryUrl, meshUrl, propUrl } from "../mesh-url";
 import { activeKeys } from "../input";
 import { createDanceRoom, type DanceRoom } from "../bboy/room";
 import { createSim, type Sim, type SurfaceSurvival } from "./sim";
-import { createCargoPresentation, cargoLandingBounce } from "./events";
+import { createCargoPresentation, cargoLandingBounce, cargoPickupPose } from "./events";
 import { shipLandingBounce } from "../spring";
 import { createOpusLook } from "./opus-look";
 import { applyLayout, currentLayout } from "./layout";
@@ -341,6 +341,8 @@ export function createIsland(
   const cargoModels = new Map<string, THREE.Object3D>();
   const presentCargo = createCargoPresentation();
   let cargoPhase: "falling" | "closed" | "open" | null = null;
+  let cargoOpenAt=0;
+  let cargoOpenModel:THREE.Object3D|undefined;
   function trackLibraryResources(model: THREE.Object3D, dispose: boolean) {
     const gs = new Set<THREE.BufferGeometry>(), ms = new Set<THREE.Material>();
     model.traverse(obj => {
@@ -2270,13 +2272,22 @@ export function createIsland(
     updateDayNight();
     const cargo = sim.cargoEvent.active;
     const visual = presentCargo(cargo, sim.cargoEvent.collected, sim.daySeconds);
-    cargoPhase = visual?.phase ?? null;
-    const model = cargoPhase ? cargoModels.get(cargoPhase) : undefined;
-    cargoRoot.visible = !!visual && (!!model || cargoPhase !== "open");
-    cargoMesh.visible = !!visual && !model && cargoPhase !== "open";
-    cargoModels.forEach(m => { m.visible = m === model; });
+    const nextCargoPhase=visual?.phase ?? null;
+    if(nextCargoPhase==="open"&&cargoPhase!=="open"){
+      cargoOpenAt=sim.daySeconds;
+      // Pick the model once per collected event. A late GLB must not replay
+      // the spent crate after its fallback has already disappeared.
+      cargoOpenModel=cargoModels.get("open");
+    }else if(nextCargoPhase!=="open")cargoOpenModel=undefined;
+    cargoPhase = nextCargoPhase;
+    const model = cargoPhase==="open"?cargoOpenModel:cargoPhase?cargoModels.get(cargoPhase):undefined;
+    const pickup=cargoPhase==="open"?cargoPickupPose(sim.daySeconds-cargoOpenAt,!!model):null;
+    cargoRoot.visible = !!visual && (pickup?.visible ?? true);
+    cargoMesh.visible = cargoRoot.visible && !model;
+    cargoModels.forEach(m => { m.visible = cargoRoot.visible && m === model; });
+    cargoRoot.scale.setScalar(pickup?.scale ?? 1);
     if (visual) {
-      const bounce=visual.phase==="closed"?cargoLandingBounce(cargo,sim.daySeconds):0;
+      const bounce=visual.phase==="closed"?cargoLandingBounce(cargo,sim.daySeconds):pickup?.offset??0;
       cargoRoot.position.set(visual.x, visual.y+bounce, visual.z);
       cargoRoot.rotation.y = elapsed * .45;
     }
@@ -2559,7 +2570,7 @@ export function createIsland(
       terminal: terminalModel?.name ?? null, cassette: cassetteModel?.name ?? null,
       screenBound: terminalScreen?.material === screenMat,
       videoBound: !!terminalScreen && terminalScreen.material === screenMat && screenMat.map === tapeTex && screenMat.emissiveMap === tapeTex,
-    }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, visualY:cargoRoot.position.y, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls,
+    }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, feedbackVisible:cargoPhase==='open'&&cargoRoot.visible,visualScale:cargoRoot.scale.x,visualY:cargoRoot.position.y, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls,
       landingPad: landingPadModel?.name ?? null, landingPadAt: landingPadModel?.position.toArray() ?? null, landingPadFallback: pad.visible,
       groundMaps: groundTextures.map(t=>({name:t.name,width:t.image.width,height:t.image.height})), terrainShaderReady,
       planetProps: planetProps.slice(), placementAudit: placementAudit.report(), placementSeed: Number(context.planetSeed)>>>0, fableDeadTree, berthVariants:berthVariants.map(v=>({...v})),

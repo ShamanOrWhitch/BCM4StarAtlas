@@ -61,3 +61,12 @@ export function createCargoPresentation() {
 export function cargoLandingBounce(event:FallingCargo|null,now:number):number {
   return event?Math.abs(dampedImpulse(now-event.lands,4.2,2.2,4.5,1.25)):0;
 }
+
+/** IDEA-079: reward feedback for the spent cargo anchor, never a second pickup. */
+export function cargoPickupPose(age:number,hasOpenModel:boolean) {
+  const t=Number.isFinite(age)?Math.max(0,age):2;
+  const bounce=Math.abs(dampedImpulse(t,3,3.2,6,.55));
+  if(hasOpenModel)return {visible:t<2,offset:bounce,scale:1};
+  const progress=Math.min(1,t/.55);
+  return {visible:progress<1,offset:.32*progress+bounce,scale:1-progress};
+}
