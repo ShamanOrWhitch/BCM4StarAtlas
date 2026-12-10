@@ -220,3 +220,37 @@ test("NFT portrait uses shared cutout, one front-facing plane, and cancels stale
   assert.equal(body.getObjectByName("bcm_nft_portrait"),undefined);
   fallback();
 });
+
+const { crewPalette, crewPaletteRole, applyCrewPalette } = await import("../mini-sim/first-planet/src/game/island/crew-portrait.ts");
+test("NFT regional palette ignores transparent pixels, caches once, and changes actual garment vertex colors",()=>{
+  function card(upper){
+    const w=100,h=200,pixels=new Uint8ClampedArray(w*h*4);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=(y*w+x)*4;
+      const c=y<50?[210,150,100]:y<105?upper:y<160?[20,100,220]:[200,180,40];
+      pixels.set([...c,x<30||x>70?0:255],i);
+    }
+    let reads=0;
+    return {width:w,height:h,getContext:()=>({getImageData:()=>{reads++;return {data:pixels};}}),reads:()=>reads};
+  }
+  const a=card([200,20,40]),b=card([20,200,40]);
+  const pa=crewPalette(a),pb=crewPalette(b);
+  assert.equal(pa.body,0xd29664);assert.equal(pa.upper,0xc81428);
+  assert.equal(pa.lower,0x1464dc);assert.equal(pa.accent,0xc8b428);
+  assert.notEqual(pa.upper,pb.upper);
+  assert.equal(crewPalette(a),pa);assert.equal(a.reads(),1);
+  assert.equal(crewPaletteRole("upper_arm_R"),"upper");
+  assert.equal(crewPaletteRole("eye_iris_1"),null);
+  const root=new THREE.Group(),geo=new THREE.BoxGeometry(1,1,1);
+  geo.setAttribute("color",new THREE.BufferAttribute(new Float32Array(geo.getAttribute("position").count*3).fill(.4),3));
+  const mat=new THREE.MeshStandardMaterial({vertexColors:true});
+  const torso=new THREE.Mesh(geo,mat),eye=new THREE.Mesh(geo,mat);
+  torso.name="torso_suit";eye.name="eye_dark_1";root.add(torso,eye);
+  const undo=applyCrewPalette(root,pa);
+  assert.notEqual(torso.geometry,geo);assert.equal(eye.geometry,geo);
+  assert.ok(torso.geometry.getAttribute("color").getX(0)>torso.geometry.getAttribute("color").getY(0));
+  assert.equal(root.children.length,2);assert.equal(geo.getAttribute("color").getX(0),Math.fround(.4));
+  undo();assert.equal(torso.geometry,geo);
+  const again=applyCrewPalette(root,pb);
+  assert.ok(torso.geometry.getAttribute("color").getY(0)>torso.geometry.getAttribute("color").getX(0));again();
+});

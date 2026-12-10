@@ -13,6 +13,97 @@ export function portraitRegion(width: number, height: number) {
   return { x: Math.floor((width-w)/2), y: 0, w, h };
 }
 
+type PaletteRole = "body" | "upper" | "lower" | "accent";
+type Palette = Partial<Record<PaletteRole, number>>;
+const paletteCache = new WeakMap<HTMLCanvasElement, Palette>();
+
+// Sample opaque pixels from four distinct regions, with bounded work (<=4096 samples).
+export function crewPalette(canvas: HTMLCanvasElement): Palette {
+  const cached=paletteCache.get(canvas);
+  if(cached) return cached;
+  const palette: Palette={};
+  if(!portraitRegion(canvas.width,canvas.height)) return palette;
+  try {
+    const ctx=canvas.getContext("2d");
+    if(!ctx) return palette;
+    const {width:w,height:h}=canvas;
+    const pixels=ctx.getImageData(0,0,w,h).data;
+    const step=Math.max(1,Math.ceil(Math.sqrt(w*h/4096)));
+    const bands: Array<[PaletteRole,number,number,number,number]>=[
+      ["body",.30,.70,.04,.24], ["upper",.25,.75,.28,.49],
+      ["lower",.25,.75,.55,.78], ["accent",.22,.78,.80,.96]
+    ];
+    for(const [role,x0,x1,y0,y1] of bands){
+      const bins=new Map<number,{n:number,r:number,g:number,b:number}>();
+      for(let y=Math.floor(y0*h);y<y1*h;y+=step)for(let x=Math.floor(x0*w);x<x1*w;x+=step){
+        const i=(y*w+x)*4;
+        if(pixels[i+3]<220) continue;
+        const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+        const key=(r>>5)*64+(g>>5)*8+(b>>5);
+        const bin=bins.get(key)??{n:0,r:0,g:0,b:0};
+        bin.n++;bin.r+=r;bin.g+=g;bin.b+=b;bins.set(key,bin);
+      }
+      let best: {n:number,r:number,g:number,b:number}|undefined;
+      for(const bin of bins.values())if(!best||bin.n>best.n)best=bin;
+      if(best&&best.n>=3)palette[role]=(Math.round(best.r/best.n)<<16)|(Math.round(best.g/best.n)<<8)|Math.round(best.b/best.n);
+    }
+    paletteCache.set(canvas,palette);
+  } catch { /* unavailable pixels: keep the authored materials */ }
+  return palette;
+}
+export function crewPaletteRole(name: string): PaletteRole | null {
+  const n=name.toLowerCase();
+  // Keep eyes, visor, lights and facial detail authored.
+  if(/eye|iris|visor|glow|light|mouth|nose|stripe|ridge|pattern|trim|seam/.test(n))return null;
+  if(/^(head(?:_|$)|helmet|face|lower_face|muzzle|neck|ear|fur|cheek_fur)/.test(n))return "body";
+  if(/boot|foot|paw|glove|belt|pouch|strap|armor|armour|plate/.test(n))return "accent";
+  if(/thigh|shin|knee|leg|hip|trouser|skirt/.test(n))return "lower";
+  if(/torso|chest|vest|sleeve|arm|elbow|hand|shoulder|coat|clothing|fabric|backpack/.test(n))return "upper";
+  return null;
+}
+
+// Replace only resources owned by this avatar, retaining original shading and draw count.
+export function applyCrewPalette(body: THREE.Object3D,palette: Palette): () => void {
+  const restore: Array<() => void>=[];
+  body.traverse(obj=>{
+    const mesh=obj as THREE.Mesh;
+    if(!mesh.isMesh)return;
+    const role=crewPaletteRole(mesh.name);
+    const hex=role?palette[role]:undefined;
+    if(hex===undefined)return;
+    const target=new THREE.Color(hex);
+    const src=mesh.geometry;
+    const color=src?.getAttribute("color");
+    if(color&&color.itemSize>=3){
+      const geo=src.clone();
+      const out=new Float32Array(color.count*color.itemSize);
+      for(let i=0;i<color.count;i++){
+        const r=color.getX(i),g=color.getY(i),b=color.getZ(i);
+        const luminance=.2126*r+.7152*g+.0722*b;
+        const shade=.55+.65*Math.max(0,Math.min(1,luminance));
+        out[i*color.itemSize]=Math.min(1,r*.35+target.r*shade*.65);
+        out[i*color.itemSize+1]=Math.min(1,g*.35+target.g*shade*.65);
+        out[i*color.itemSize+2]=Math.min(1,b*.35+target.b*shade*.65);
+        if(color.itemSize===4)out[i*4+3]=color.getW(i);
+      }
+      geo.setAttribute("color",new THREE.BufferAttribute(out,color.itemSize));
+      mesh.geometry=geo;
+      restore.push(()=>{if(mesh.geometry===geo)mesh.geometry=src;geo.dispose();});
+    }else{
+      const original=mesh.material;
+      const source=Array.isArray(original)?original:[original];
+      const changed=source.map(mat=>{
+        if(!("color" in mat)||!(mat.color instanceof THREE.Color))return mat;
+        const copy=mat.clone() as THREE.MeshStandardMaterial;
+        copy.color.lerp(target,.65);return copy;
+      });
+      mesh.material=Array.isArray(original)?changed:changed[0];
+      restore.push(()=>{mesh.material=original;changed.forEach((mat,i)=>{if(mat!==source[i])mat.dispose();});});
+    }
+  });
+  return ()=>{restore.splice(0).forEach(fn=>fn());};
+}
+
 export function attachCrewPortrait(body: THREE.Object3D, person?: CrewPerson,
   cutout: Cutout | undefined = (globalThis as { BCMCrewCore?: { crewCutout?: Cutout } }).BCMCrewCore?.crewCutout): () => void {
   if (!person?.image || !cutout) return () => {};
@@ -38,12 +129,14 @@ export function attachCrewPortrait(body: THREE.Object3D, person?: CrewPerson,
   anchor.position.set(center.x,center.y,front+size.y*.015);
   head.attach(anchor);
   let cancelled = false;
+  let restorePalette: (() => void) | undefined;
   let portrait: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | undefined;
   Promise.resolve().then(() => cancelled ? null : cutout(person.image!)).then(result => {
     if (cancelled || !result) return;
     const canvas = result.canvas;
     const crop = portraitRegion(canvas.width, canvas.height);
     if (!crop) return;
+    restorePalette=applyCrewPalette(body,crewPalette(canvas));
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.generateMipmaps = false;
@@ -61,6 +154,7 @@ export function attachCrewPortrait(body: THREE.Object3D, person?: CrewPerson,
   return () => {
     if (cancelled) return;
     cancelled = true;
+    restorePalette?.();
     anchor.removeFromParent();
     if (portrait) {
       portrait.geometry.dispose();

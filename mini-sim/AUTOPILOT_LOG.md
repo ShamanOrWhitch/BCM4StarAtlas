@@ -35,3 +35,5 @@
 - 2026-12-10 — Dr GPT — IDEA-077-3 #335 / 0.17.67, base c5faad37 — резерв/HP keyed физики, активное время и эвакуация Calico, UI и unit tests. CI pending; следующий независимый ID IDEA-081-1, либо стык кислорода аватара Hull Dive.
 
 - 2026-12-10 — Dr GPT — IDEA-081-1 #336 / 0.17.68, base 66b4ecd8 — существующий Crew Core cutout на голове 3D-экипажа острова/B-boy; бюджет ≤512, один plane, fallback и отмена устаревшего запроса. CI/кадры pending; следующий ID IDEA-081-2 палитра.
+
+- 2026-12-10 — Dr GPT — IDEA-081-2 #337 / 0.17.69, base f5feebc4 — региональная палитра общего cutout, реальное изменение vertex colors/материалов экипажа, без новых draw calls; focused test, CI pending. Следующий ID: IDEA-077-4 температура или IDEA-081 визуальная приёмка.
