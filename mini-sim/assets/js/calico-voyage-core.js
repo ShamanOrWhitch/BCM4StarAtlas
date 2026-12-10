@@ -348,6 +348,9 @@
       status(voyage,options).online&&staffed(voyage.crew,"cargo",options?.damage)&&!voyage.pirate;
     const canCraftFilter=options=>started&&voyage.hull>0&&workshopStock.scrap>0&&supplies.water>0&&
       workshopStock.filter<supplyCapacity&&status(voyage,options).online&&staffed(voyage.crew,"workshop",options?.damage);
+    const canInstallFilter=options=>started&&voyage.hull>0&&workshopStock.filter>0&&
+      options?.damage?.shipInfo?.().id===shipId&&options.damage.canInstallFilter?.()===true&&
+      status(voyage,options).online&&staffed(voyage.crew,"workshop",options.damage);
     function advanceTick(options){
       if(options?.crewActive===true&&voyage.hull>0){
         needsTicks++;
@@ -395,7 +398,14 @@
       supplies:()=>({...supplies,capacity:supplyCapacity}),
       canUseSupply,canBuySupply,
       workshopStock:()=>({...workshopStock,capacity:supplyCapacity}),
-      canBuyScrap,canCraftFilter,
+      canBuyScrap,canCraftFilter,canInstallFilter,
+      installFilter(options){
+        if(!canInstallFilter(options))return false;
+        // Debit before installing: a reload cannot reuse a successfully installed cartridge.
+        workshopStock.filter--;save();
+        if(!options.damage.installFilter()){workshopStock.filter++;save();return false;}
+        return true;
+      },
       buyScrap(options){if(!canBuyScrap(options))return false;workshopStock.scrap++;voyage={...voyage,credits:voyage.credits-SUPPLY_RULES.price};save();return true;},
       craftFilter(options){if(!canCraftFilter(options))return false;workshopStock.scrap--;supplies.water--;workshopStock.filter++;save();return true;},
       useSupply(id,kind){

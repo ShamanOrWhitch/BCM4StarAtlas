@@ -70,6 +70,7 @@
       }),
       cargo: { toolkits: START_TOOLKITS, wallet: 0, walletSpent: 0, log: [] },
       crewSurvival: Object.create(null),
+      filterSeconds:0,
       hits: 0
     };
   }
@@ -97,6 +98,7 @@
           if (validCrewId(id)) s.crewSurvival[id] = normalizeSurvival(v);
         });
       }
+      s.filterSeconds=clamp(num(saved?.filterSeconds,0),0,60);
       s.hits = num(saved && saved.hits, 0);
       s.shipId = typeof saved?.shipId === "string" ? saved.shipId : "";
       s.parts.forEach(settle);
@@ -218,6 +220,14 @@
     return { room: room, plate: plate.id };
   }
 
+  // A consumable cartridge improves existing life support, not a second air store.
+  const FILTER_SECONDS=60;
+  function filterRemaining(){return state.filterSeconds;}
+  function canInstallFilter(){return !!state.shipId&&state.filterSeconds<=0&&part("life").condition>25;}
+  function installFilter(){
+    if(!canInstallFilter())return false;
+    state.filterSeconds=FILTER_SECONDS;dirty=true;save();return true;
+  }
   function step(dt, medium) {
     dt = Math.max(0, num(dt, 0));
     if (!dt) return;
@@ -238,7 +248,11 @@
       var fw = (a.water - b.water) * 0.35 * dt; a.water -= fw; b.water += fw;
     }
     // Life support refills the air, the pump drains the water of its compartment; both work as well as they are.
-    if (life.condition > 25) rooms.forEach(function (r) { r.air = clamp(r.air + 0.04 * dt * life.condition / 100, 0, 1); });
+    if (life.condition > 25) {
+      const boosted=Math.min(dt,state.filterSeconds);
+      if(boosted>0){state.filterSeconds=Math.max(0,state.filterSeconds-boosted);if(state.filterSeconds<1e-8)state.filterSeconds=0;dirty=true;}
+      rooms.forEach(function(r){r.air=clamp(r.air+(0.04*dt+0.02*boosted)*life.condition/100,0,1);});
+    }
     if (pump.condition > 25) rooms[pump.room].water = clamp(rooms[pump.room].water - 0.12 * dt * pump.condition / 100, 0, 1);
     // Fire: only inside and only where there is air (owner 28.11.2026: no fire in open space). It eats the air and
     // burns the systems of its compartment.
@@ -437,7 +451,7 @@
     dirty = false;
     try {
       if (root.localStorage) {
-        const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, hits: state.hits, crewSurvival: state.crewSurvival };
+        const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, hits: state.hits, crewSurvival: state.crewSurvival, filterSeconds:state.filterSeconds };
         root.localStorage.setItem(KEY, JSON.stringify({ ...physical, cargo: { toolkits: state.cargo.toolkits, wallet: state.cargo.wallet, walletSpent: state.cargo.walletSpent } }));
         if (physical.shipId) root.localStorage.setItem(damageKey(physical.shipId), JSON.stringify(physical));
       }
@@ -474,6 +488,7 @@
     TOOLKIT_MINT: TOOLKIT_MINT,
     postPower: postPower,
     crewSurvival: crewSurvival,
+    filterRemaining,canInstallFilter,installFilter,
     claimCrewSurvival: claimCrewSurvival,
     isCrewSurvivalClaimed: isCrewSurvivalClaimed,
     advanceCrewSurvival: advanceCrewSurvival,

@@ -47,3 +47,5 @@
 - 2026-12-10 — Dr GPT — IDEA-077-4 #341 / 0.17.73, base cba9296a — общий thermal HP на острове, lease, recovery, HUD, fix Tower red obsolete repair-loop boundary. CI pending; следующий ID IDEA-077 ресурсный рецепт или независимый склад.
 
 - 2026-12-10 — Dr GPT — IDEA-077-4 #342 / 0.17.74, base efe0e836 — рецепт лом + вода → фильтр, реальная покупка/победа, работающая мастерская, keyed save/HUD. CI pending; далее установка фильтра в физический life support.
+
+- 2026-12-10 — Dr GPT — IDEA-077-4 #343 / 0.17.75, base 39ad86e2 — filter consumer physical life support, +50%/60s, keyed persistence, HUD, tests. CI pending. Далее независимый BUG-065/BUG-071 или склад ассетов.

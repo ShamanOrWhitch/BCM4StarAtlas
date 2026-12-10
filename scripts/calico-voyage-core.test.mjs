@@ -230,3 +230,17 @@ test("workshop filter consumes one physical ration and scrap, requires staffed p
   assert.equal(reload.workshopStock().filter,1);assert.equal(reload.supplies().water,water-1);
   assert.equal(voyage.createSession(storage,"other",deck).workshopStock().filter,0);
 });
+
+test("installing a cartridge debits the existing workshop inventory once and rejects another ship",()=>{
+  const s=voyage.createSession(null,"calico-evac",{normalizeState:s=>s});s.start();
+  s.setVoyage(voyage.locate(s.voyage(),voyage.PORTS.oni));s.buyScrap(powered);
+  s.setVoyage(voyage.order(s.voyage(),"gunner","workshop"));for(let i=0;i<5;i++)s.tick(powered);
+  assert.equal(s.craftFilter(powered),true);
+  let active=false,ship="other";
+  const damage={shipInfo:()=>({id:ship}),canInstallFilter:()=>!active,installFilter:()=>{active=true;return true;},
+    effects:()=>({hull:100}),ship:()=>({rooms:[{id:"nose",air:1},{id:"hold",air:1},{id:"stern",air:1}]}),hp:()=>100,maxHp:()=>100};
+  const options={powered:true,damage};
+  assert.equal(s.installFilter(options),false);ship="calico-evac";
+  assert.equal(s.installFilter(options),true);assert.equal(s.workshopStock().filter,0);
+  assert.equal(s.installFilter(options),false);
+});
