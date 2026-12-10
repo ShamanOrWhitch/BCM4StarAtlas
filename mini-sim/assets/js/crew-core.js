@@ -363,6 +363,19 @@
      pose and two calls in one frame do not walk twice as fast.
      actor: { crew | profile, direction | facing, moving, grounded, vy, index }.
      Returns numbers only; the level positions the sprite. */
+  // IDEA-079: a successful beam shot is the sole source of visual recoil.
+  // The combat clock freezes in hitstop; no render clock or integrated drift.
+  function crewBeamRecoilRoll(player) {
+    const shot=player?.beamVisualImpulse;
+    if(!shot)return 0;
+    const age=player.time-shot.at, duration=.26;
+    if(!Number.isFinite(age)||age<=0||age>=duration)return 0;
+    const w=2*Math.PI*5;
+    const tail=Math.min(1,(duration-age)/(duration*.2));
+    const roll=shot.strength*20/w*Math.sin(w*age)*Math.exp(-9*age)*tail;
+    return -shot.facing*Math.max(-.16,Math.min(.16,roll));
+  }
+
   function crewSpritePose(actor, dt, state) {
     const profile = actor.profile || readCrewProfile(actor.crew || actor);
     const motion = profile.motion || speciesMotion("", "");
@@ -411,7 +424,7 @@
       bob: hanging ? 0 : bounce * motion.bob * amp + (falling ? -0.06 : rising ? 0.025 : 0),
       scaleX: hanging ? 0.9 : falling ? 0.92 : rising ? 0.96 : motionState === "land" ? 1.06 : squash,
       scaleY: hanging ? 1.14 : falling ? 1.12 : rising ? 1.06 : motionState === "land" ? 0.92 : 1 / Math.max(0.82, squash),
-      rotation: hanging || climbing ? 0 : sway * motion.sway * amp,
+      rotation: hanging || climbing ? 0 : sway * motion.sway * amp + crewBeamRecoilRoll(actor.beamCombat),
       rising: rising,
       falling: falling,
       landing: motionState === "land",
@@ -1464,6 +1477,7 @@
       state.reloadUntil = 0;
     }
     state.nextShotAt = 0;
+    player.beamVisualImpulse=null;
     return profile;
   }
 
@@ -1500,6 +1514,7 @@
     state.ammo = Math.max(0, state.ammo - 1);
     state.shots += 1;
     state.nextShotAt = player.time + profile.cooldown / 1000;
+    player.beamVisualImpulse={at:player.time,strength:profile.recoil,facing:player.facing<0?-1:1};
     player.recoil = Math.min(2.2, player.recoil + profile.recoil);
     player.vx = crewCombatClamp(player.vx - player.facing * profile.recoil * 0.055, -12, 12);
     player.events.push({
@@ -1569,7 +1584,8 @@
       beamWeaponType: "pointer",
       beamWeaponTier: 1,
       beamWeaponState: null,
-      weaponPoseRemaining: 0
+      weaponPoseRemaining: 0,
+      beamVisualImpulse:null
     };
   }
 
@@ -2088,6 +2104,7 @@
     player.hp = player.maxHp;
     player.invulnerableRemaining = Math.max(0, Number(invulnerabilitySeconds) || 0);
     if (window.BCMCrewCore?.motion?.land) window.BCMCrewCore.motion.land(player.feel);
+    player.beamVisualImpulse=null;
     player.events = [{ type: "player-respawn" }];
     return true;
   }

@@ -158,3 +158,25 @@ test("Tower shows two crew-core shins instead of a hidden leg slot (BUG-003)", a
   assert.doesNotMatch(tower, /if \(legs\) legs\.visible = false;/, "legs are still hidden every frame");
   assert.doesNotMatch(tower, /splitCrewLegs/, "the empty Tower leg stub is still there");
 });
+
+
+test("Dec09 IDEA-079 actual beam fire gives a bounded, mirrored, clock-driven body recoil",async()=>{
+ const {core:C}=await loadCore();
+ const sample=(facing,kind)=>{
+  const p=C.createCrewPlayer({x:2,y:0});p.facing=facing;C.crewSetBeamWeapon(p,kind,1);
+  const pose=()=>C.crewSpritePose({crew:crew("Human"),facing,grounded:true,beamCombat:p},0,{}).rotation;
+  const baseline=pose();C.crewStepCombat(p,{fire:true},1/60);
+  assert.equal(p.events.filter(e=>e.type==="beam-fired").length,1);assert.equal(pose(),baseline);
+  const ammo=C.crewBeamWeaponState(p).ammo;
+  for(let i=0;i<3;i++)C.crewStepCombat(p,{},1/60);
+  const roll=pose()-baseline;assert.ok(Math.abs(roll)>0.01&&Math.abs(roll)<=.16);
+  const frozen=pose();C.crewStepCombat(p,{},0);assert.equal(pose(),frozen);
+  for(let i=0;i<20;i++)C.crewStepCombat(p,{},1/60);
+  assert.equal(pose(),baseline);assert.equal(C.crewBeamWeaponState(p).ammo,ammo);
+  C.crewSetBeamWeapon(p,kind,1);C.crewStepCombat(p,{fire:true},1/60);C.crewStepCombat(p,{},1/20);
+  assert.notEqual(pose(),baseline);C.crewRespawnPlayer(p,2,0,1);assert.equal(pose(),baseline);
+  return roll;
+ };
+ const light=sample(1,"pointer"),heavy=sample(1,"pulse"),left=sample(-1,"pulse");
+ assert.ok(Math.abs(heavy)>Math.abs(light));assert.ok(Math.abs(heavy+left)<1e-10);
+});

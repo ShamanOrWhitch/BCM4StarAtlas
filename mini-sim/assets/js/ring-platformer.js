@@ -2813,6 +2813,7 @@
             grounded: player.grounded,
             vy: player.vy,
             combatState: player.combat ? player.combat.state : "idle",
+            beamCombat: player.combat,
             combatKind: player.combat && player.combat.attack ? player.combat.attack.kind : null,
             combatStage: player.combat && player.combat.attack ? player.combat.attack.stage : 0,
             crew: crewSelection[player.index],

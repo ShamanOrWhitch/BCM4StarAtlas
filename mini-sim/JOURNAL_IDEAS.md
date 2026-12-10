@@ -1780,3 +1780,7 @@ Original `3f3f45d0` 09.12 explicitly lists pickup cargo. Previous #324 only anim
 
 ### 0.17.124 — Dec09 IDEA-077 Opus canyon oxygen (#390)
 Original `03030e51` (09.12 Fable survival). Real OPUS_CANYON deep floor foot exposure now consumes the same keyed leased suit reserve used by Calico/Hull Dive, 1s/s then 5 HP/s beyond zero; ordinary surface does not replenish it, only the existing OPUS_BASE near ground or active med evacuation. HUD O2 and canyon warning, unknown seat shows no invented state. No ship atmosphere mutation, second HP, offline charge, thermal or carpet flight change. Exposure depth threshold 2.5m and base replenishment 1s/s are provisional gameplay tuning; no new terrain. Actual core/planet tests added; CI/browser pending, no stock reclassification.
+
+
+### 0.17.126 — Dec09 IDEA-079 Ring visual recoil (#392)
+Original `3f3f45d0` explicitly requested Ring recoil. Actual successful Crew Core beam shot stores impulse time, strength and shot-facing. Shared JavaScript figure pose uses bounded ±.16 rad damped body roll for ≤.26 active seconds; stronger weapon has stronger feedback, mirrored, no wall clock, clears on respawn/weapon change. Existing physics recoil, cadence, ammo, forearm socket/hit geometry, draw calls and audio unchanged. TypeScript spring.ts is still a separate bundle implementation; cross-bundle consolidation and live frames remain pending. Actual core pose regression test added, CI/browser pending.

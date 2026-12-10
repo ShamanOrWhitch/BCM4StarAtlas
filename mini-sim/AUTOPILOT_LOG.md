@@ -181,3 +181,7 @@ Original `03030e51` (09.12 Fable survival). Real OPUS_CANYON deep floor foot exp
 
 ### 0.17.125 — Dec09 original desert_pack01 scatter (#391)
 Original HANDOFF §2: cactus_tall 404 tris/27508 bytes, cactus_cluster 888/57140, sandstone_boulders 240/14944, no embedded images. Three models now normal seed-selected replacements in existing Twinsun scatter slots; higher 128-seed blocks with bit32 clear, no change to earlier low-seed rotation, no extra positions, batch or collision logic. Existing 4500 tris per role and 1500 per variant plus placement fallback. Actual GLB metadata checked, selector test added; CI/browser pending. Registry 493 stock / 592 consumer.
+
+
+### 0.17.126 — Dec09 IDEA-079 Ring visual recoil (#392)
+Original `3f3f45d0` explicitly requested Ring recoil. Actual successful Crew Core beam shot stores impulse time, strength and shot-facing. Shared JavaScript figure pose uses bounded ±.16 rad damped body roll for ≤.26 active seconds; stronger weapon has stronger feedback, mirrored, no wall clock, clears on respawn/weapon change. Existing physics recoil, cadence, ammo, forearm socket/hit geometry, draw calls and audio unchanged. TypeScript spring.ts is still a separate bundle implementation; cross-bundle consolidation and live frames remain pending. Actual core pose regression test added, CI/browser pending.

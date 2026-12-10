@@ -122,3 +122,12 @@ test("Ring delegates health, damage and healing to Crew Core", () => {
   assert.match(functionSource("collectAt"), /crewRestoreHealth\(player\.combat, 1\)/);
   assert.match(functionSource("updateHud"), /p1\.combat\.hp/);
 });
+
+
+test("Ring feeds actual successful Crew beam recoil into the existing figure, not hit geometry",()=>{
+ assert.match(functionSource("updatePlayerSprite"),/beamCombat: player\.combat/);
+ assert.doesNotMatch(functionSource("playerWeaponMuzzle"),/beamVisualImpulse|crewBeamRecoilRoll/);
+ const core=readFileSync(new URL("../mini-sim/assets/js/crew-core.js",import.meta.url),"utf8");
+ assert.match(core,/player\.beamVisualImpulse=\{at:player\.time,strength:profile\.recoil,facing:/);
+ assert.match(core,/rotation: hanging \|\| climbing \? 0 : sway \* motion\.sway \* amp \+ crewBeamRecoilRoll\(actor\.beamCombat\)/);
+});
