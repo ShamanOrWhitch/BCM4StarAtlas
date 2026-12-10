@@ -243,6 +243,7 @@
         player.sprite = null;
       });
       if (plateDressing) plateDressing.dispose();
+      clearKitSprites();
       if (scene && scene.traverse) {
         scene.traverse((object) => {
           if (object.geometry && typeof object.geometry.dispose === "function") object.geometry.dispose();
@@ -598,17 +599,32 @@
     const stationProps = [];
     const kitSprites = {};
     let kitName = "";
+    let kitGeneration = 0;
+    const kitMaps = new Set();
+    const stationFallbacks = {};
+    function clearKitSprites() {
+      kitGeneration++;
+      Object.keys(kitSprites).forEach(key => {
+        const mesh=kitSprites[key];
+        if(scene)scene.remove(mesh);
+        mesh.geometry.dispose();mesh.material.dispose();delete kitSprites[key];
+      });
+      kitMaps.forEach(map=>map.dispose());kitMaps.clear();
+      stationProps.forEach(m=>{m.visible=true;});
+    }
     function kitSprite(THREE, tex, atlas, item, width, maxH) {
       const r = atlas.items[item];
       if (!r) return null;
       let w = width, h = width * r[5] / Math.max(1, r[4]);
       if (h > maxH) { w *= maxH / h; h = maxH; }
-      const map = tex.clone();
-      map.needsUpdate = true;
-      map.offset.set(r[0], 1 - r[3]);
-      map.repeat.set(r[2] - r[0], r[3] - r[1]);
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
-        new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.04, depthWrite: false }));
+      const geometry = new THREE.PlaneGeometry(w, h);
+      const uv=geometry.attributes.uv;
+      for(let i=0;i<uv.count;i++){
+        const coords=window.BCMHoldKits.spriteUV(r,uv.getX(i),uv.getY(i));
+        uv.setXY(i,coords[0],coords[1]);
+      }
+      const mesh = new THREE.Mesh(geometry,
+        new THREE.MeshBasicMaterial({ map:tex, transparent: true, alphaTest: 0.04, depthWrite: false }));
       mesh.userData.size = [w, h];
       return mesh;
     }
@@ -622,15 +638,38 @@
       if (name === kitName) return;
       kitName = name;
       if (plateDressing) plateDressing.set(name);
-      Object.keys(kitSprites).forEach((k) => { scene.remove(kitSprites[k]); delete kitSprites[k]; });
+      clearKitSprites();
+      const generation=kitGeneration;
+      const current=()=>!closed&&scene&&generation===kitGeneration;
       const loader = new THREE.TextureLoader();
       const textures = {};
       // A copy of a texture made before its image loaded stays empty: the pictures are cut once the atlas is in.
-      const texFor = (kit) => textures[kit] || (textures[kit] = new Promise((done) => loader.load(K.url(kit), done, undefined, () => {
-        // Say so: without the atlas the hold keeps its box placeholders.
-        try { console.warn("BCM hold kit atlas did not load:", kit, K.url(kit)); } catch (e) {}
-        done(null);
-      })));
+      const texFor = (kit) => textures[kit] || (textures[kit] = new Promise((done) => {
+        const url=K.url(kit);
+        if(!url){done(null);return;}
+        loader.load(url, source=>{
+          try{
+            const size=K.atlasSize(source.image?.width,source.image?.height);
+            if(!current()||!size){done(null);return;}
+            const canvas=document.createElement("canvas");
+            [canvas.width,canvas.height]=size;
+            const ctx=canvas.getContext("2d");
+            if(!ctx){done(null);return;}
+            ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+            ctx.drawImage(source.image,0,0,...size);
+            const map=new THREE.CanvasTexture(canvas);
+            if(THREE.SRGBColorSpace!==undefined)map.colorSpace=THREE.SRGBColorSpace;
+            else if(THREE.sRGBEncoding!==undefined)map.encoding=THREE.sRGBEncoding;
+            // No mipmap bleed between the small packed pictures.
+            map.generateMipmaps=false;map.minFilter=THREE.LinearFilter;
+            map.name="hold-atlas:"+kit;kitMaps.add(map);done(map);
+          }catch(error){done(null);}
+          finally{source.dispose();}
+        },undefined,()=>{
+          try { console.warn("BCM hold kit atlas did not load:", kit, url); } catch (e) {}
+          done(null);
+        });
+      }));
       // Where each post and system stands (on the floor at its place), and the dressing.
       const PLACE = [
         { role: "helm", x: -4.75, w: 1.75 }, { role: "radar", x: -2.9, w: 0.95 }, { role: "pump", x: -1.3, w: 0.6 },
@@ -639,7 +678,7 @@
       ];
       const put = (key, kit, item, x, y, w, maxH, z, hang) => texFor(kit).then((tex) => {
         const atlas = K.atlas[kit];
-        if (!atlas || !tex || kitName !== name || !scene) return;
+        if (!atlas || !tex || !current()) return;
         const mesh = kitSprite(THREE, tex, atlas, item, w, maxH);
         if (!mesh) return;
         const h = mesh.userData.size[1];
@@ -648,7 +687,7 @@
         mesh.renderOrder = 2;
         scene.add(mesh);
         kitSprites[key] = mesh;
-        stationProps.forEach((m) => { m.visible = false; });
+        (stationFallbacks[key]||[]).forEach(m=>{m.visible=false;});
       });
       PLACE.forEach((p) => {
         const pick = K.pick(name, p.role);
@@ -659,7 +698,7 @@
       if (crates[1] !== undefined) put("crate-1", name, crates[1], -5.88, floor - 0.02, 0.46, 0.6, 0.5);
       K.list(name, "lamps").slice(0, 3).forEach((i, n) => put("lamp-" + n, name, i, [-4.1, 0, 4.1][n], ceil - 0.02, 0.32, 0.5, 0.45, true));
       K.list(name, "pipes").slice(0, 2).forEach((i, n) => put("pipe-" + n, name, i, [-0.35, 4.1][n], ceil - 0.25, 2.2, 0.45, 0.35, true));
-      stationProps.forEach((m) => { m.visible = false; });
+      // Each fallback stays visible until its corresponding sprite arrives.
     }
     let airShades = [];
     if (THREE && view) {
@@ -739,6 +778,8 @@
       addHullPart(new THREE.BoxGeometry(0.54, 0.1, 0.08), hullScreen, -4.5, -0.49, 0.69);
       addHullPart(new THREE.TorusGeometry(0.22, 0.045, 7, 20), hullMetal, -4.85, -0.08, 0.64);
 
+      stationFallbacks.helm=scene.children.slice(propsFrom);
+      const gunPropsFrom=scene.children.length;
       // Central gun mount and magazine: this is a playable station, not just decoration.
       addHullPart(new THREE.CylinderGeometry(0.34, 0.4, 0.18, 12), hullMetal, 0, 1.96, 0.45);
       addHullPart(new THREE.BoxGeometry(1.15, 0.15, 0.18), hullDark, -0.3, 2.11, 0.62);
@@ -748,6 +789,8 @@
       }
       addHullPart(new THREE.BoxGeometry(0.62, 0.09, 0.08), hullScreen, 0, -0.48, 0.68);
 
+      stationFallbacks.gun=scene.children.slice(gunPropsFrom);
+      const enginePropsFrom=scene.children.length;
       // Engineering panel and crossed repair tools.
       addHullPart(new THREE.BoxGeometry(1.1, 0.55, 0.2), hullMetal, 4.45, -0.85, 0.48);
       addHullPart(new THREE.BoxGeometry(0.74, 0.28, 0.12), hullDark, 4.45, -0.49, 0.61);
@@ -755,6 +798,7 @@
       addHullPart(new THREE.BoxGeometry(0.55, 0.07, 0.08), hullAmber, 4.45, -0.15, 0.64, 0.62);
       addHullPart(new THREE.BoxGeometry(0.55, 0.07, 0.08), hullMetal, 4.45, -0.15, 0.65, -0.62);
 
+      stationFallbacks.engine=scene.children.slice(enginePropsFrom);
       stationProps.push(...scene.children.slice(propsFrom));
       // A visible asteroid marks the forward gun lane. No ring is drawn in the hold.
       gunTarget = addHullPart(new THREE.DodecahedronGeometry(0.28, 0), hullMetal, 0.7, 2.62, 0.78);
@@ -1298,6 +1342,7 @@
         dressHold(THREE);
         D.ship().parts.forEach((p) => {
           const sprite = kitSprites[p.id];
+          if(p.kind==="system"&&partMeshes[p.id])partMeshes[p.id].visible=!sprite;
           if (!sprite || p.kind !== "system") return;
           const k = Math.max(0, Math.min(1, p.condition / 100));
           sprite.material.color.setRGB(0.45 + k * 0.55, 0.3 + k * 0.7, 0.3 + k * 0.7);

@@ -147,3 +147,23 @@ test("T03 actual plate PNGs obey low-resolution budget",()=>{
     }
   }
 });
+
+test("six hold atlases share a bounded 512px GPU map and preserve atlas UVs",()=>{
+  const K=kits();
+  assert.equal(K.kitFor({id:"feist",category:"Fighter"}),"alien");
+  assert.equal(K.kitFor({id:"feist",holdKit:"fighter"}),"fighter");
+  for(const a of Object.values(K.atlas)){
+    assert.deepEqual(Array.from(K.atlasSize(...a.size)),[512,512]);
+    for(const r of a.items){
+      assert.deepEqual(Array.from(K.spriteUV(r,0,0)),[r[0],1-r[3]]);
+      const uv=K.spriteUV(r,1,1);assert.ok(Math.abs(uv[0]-r[2])<1e-9&&Math.abs(uv[1]-(1-r[1]))<1e-9);
+    }
+  }
+  assert.equal(K.atlasSize(2048,512),null);
+  const src=read("mini-sim/assets/js/hull-dive.js");
+  assert.doesNotMatch(src.slice(src.indexOf("function kitSprite"),src.indexOf("function dressHold")),/tex\.clone/);
+  assert.match(src,/kitMaps\.forEach\(map=>map\.dispose\(\)\)/);
+  assert.match(src,/generation===kitGeneration/);
+  assert.match(src,/\(stationFallbacks\[key\]\|\|\[\]\)\.forEach/);
+  assert.match(src,/finally\{source\.dispose\(\);\}/);
+});

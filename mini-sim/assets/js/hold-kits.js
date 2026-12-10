@@ -69,6 +69,7 @@
   function kitFor(ship) {
     var own = ship && String(ship.holdKit || "").toLowerCase();
     if (own && ROLES[own]) return own;
+    if (ship && String(ship.id || "").toLowerCase() === "feist") return "alien";
     var c = String(ship && ship.category || "").toLowerCase();
     if (/bounty/.test(c)) return "stealth";
     if (/fighter|bomber|combat/.test(c) && !/cargo/.test(c)) return "fighter";
@@ -145,7 +146,19 @@
     };
   }
 
+  // A normalized atlas rectangle can be applied to geometry UVs; all sprites
+  // of a kit then share one texture instead of uploading cloned textures.
+  function spriteUV(rect,u,v) {
+    return [rect[0]+u*(rect[2]-rect[0]),1-rect[3]+v*(rect[3]-rect[1])];
+  }
+  function atlasSize(w,h) {
+    if(!Number.isFinite(w)||!Number.isFinite(h)||w<1||h<1||w>1024||h>1024)return null;
+    var ratio=Math.min(1,512/w,512/h);
+    return [Math.max(1,Math.floor(w*ratio)),Math.max(1,Math.floor(h*ratio))];
+  }
   root.BCMHoldKits = {
+    spriteUV:spriteUV,
+    atlasSize:atlasSize,
     plateUrl: plateUrl,
     createPlateDressing: createPlateDressing,
     ROLES: ROLES,

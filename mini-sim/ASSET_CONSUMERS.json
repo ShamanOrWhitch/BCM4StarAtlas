@@ -982,8 +982,8 @@
     },
     {
       "id": "AUDIT-LOSS#287:assets/hold-kits",
-      "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "status": "consumer",
+      "reason": "0.17.44 #318: existing six atlas consumers optimized in Hull Dive; 512px shared GPU map, UV geometry, stale load disposal, per-station fallback. Feist selects alien by default; Calico DOM atlas retained. Browser pending.",
       "files": [
         "mini-sim/assets/hold-kits/alien.webp",
         "mini-sim/assets/hold-kits/cargo.webp",
@@ -991,7 +991,16 @@
         "mini-sim/assets/hold-kits/general.webp",
         "mini-sim/assets/hold-kits/science.webp",
         "mini-sim/assets/hold-kits/stealth.webp"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/hull-dive.js",
+        "anchors": [
+          "window.BCMHoldKits.spriteUV",
+          "K.atlasSize(source.image",
+          "kitMaps.add(map)",
+          "stationFallbacks[key]"
+        ]
+      }
     },
     {
       "id": "AUDIT-LOSS#287:assets/js",

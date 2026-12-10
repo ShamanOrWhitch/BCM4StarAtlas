@@ -1,3 +1,7 @@
+## Mini-Sim 0.17.44 — hold atlas GPU budget (10.12.2026)
+
+- 6 existing hold sheets: shared 512px GPU maps, safe UV/fallback/disposal, Feist alien default. Parent f52ea048f5dec1f0e651da7c45726f27a882495e. #318; CI/browser pending; сайт не обновлялся.
+
 ## Mini-Sim 0.17.43 — T06 derelict Warp relay (10.12.2026)
 
 - 1 GLB: статическое заброшенное реле вместо части навигационных маяков; 2048 tris, one baked mesh, no textures. Parent e147623fa547ff8c34f11b68deabf8ad00f995ec. #317; CI/browser pending. Сайт не обновлялся.
