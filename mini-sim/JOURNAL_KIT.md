@@ -515,3 +515,6 @@ CI RED 0.17.44/45: consumer evidence missing T15 (две устаревшие п
 
 ### 0.17.77 — T03 процедурная стенка Hull Dive
 Живой CanvasTexture стены 1536×384 → 768×192, логическая раскладка и UV сохранены, mipmaps отключены. 589824 → 147456 пикселей, RGBA8 2359296 → 589824 байт без mipmaps (−75%). Новых ассетов и draw calls нет. #345, behavioral canvas probe; визуальное сравнение/CI pending.
+
+### 0.17.81 — Ring, облегчение плиток комнат (#350)
+Складской ring-tiles.webp уже имел фактический consumer, не дублируем. 16 вырезок 128² → 64², −75% base pixels (262144 → 65536), role repeat/темы/исходный атлас и mipmaps сохранены. Поздний callback не создаёт ресурсы после выхода; неверный размер/ошибка canvas оставляют старый rock fallback. Реестр переведён в consumer на точные anchors. Behavioral test, browser parity pending.

@@ -1842,6 +1842,7 @@
         const trimMaterial = new THREE.MeshStandardMaterial({ color: 0xd8b03a, roughness: 0.7, metalness: 0.2 });
         const ringTiles = { ready: false, canvases: [], cache: new Map() };
         ringTiles.get = (index, role) => {
+          if(world.disposed)return null;
           const key = index + ":" + role;
           if (ringTiles.cache.has(key)) return ringTiles.cache.get(key);
           const source = ringTiles.canvases[index];
@@ -1872,13 +1873,22 @@
           const img = new Image();
           img.crossOrigin = "anonymous";
           img.onload = () => {
-            for (let i = 0; i < 16; i += 1) {
-              const c = document.createElement("canvas");
-              c.width = 128;
-              c.height = 128;
-              c.getContext("2d").drawImage(img, (i % 4) * 128, Math.floor(i / 4) * 128, 128, 128, 0, 0, 128, 128);
-              ringTiles.canvases.push(c);
-            }
+            if(world.disposed||img.width!==512||img.height!==512)return;
+            const cutouts=[];
+            try {
+              for (let i = 0; i < 16; i += 1) {
+                const c = document.createElement("canvas");
+                c.width = 64;
+                c.height = 64;
+                const ctx=c.getContext("2d");
+                if(!ctx)return;
+                ctx.imageSmoothingEnabled=true;
+                ctx.imageSmoothingQuality="high";
+                ctx.drawImage(img, (i % 4) * 128, Math.floor(i / 4) * 128, 128, 128, 0, 0, 64, 64);
+                cutouts.push(c);
+              }
+            }catch(e){return;}
+            ringTiles.canvases=cutouts;
             ringTiles.ready = true;
             try { if (world.cellPath) applyRingCellLook(world); } catch (e) {}
           };

@@ -1709,11 +1709,19 @@
     },
     {
       "id": "AUDIT-LOSS#287:assets/textures",
-      "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "status": "consumer",
+      "reason": "0.17.81 #350: verified existing Ring cell atlas loader; cutouts reduced to 64px, role repeats preserved, disposed-world guard. Browser parity pending.",
       "files": [
         "mini-sim/assets/textures/ring-tiles.webp"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/ring-platformer.js",
+        "anchors": [
+          "function loadRingTiles()",
+          "ringTiles.canvases=cutouts",
+          "tiles.get(wallTile, \"wall\")"
+        ]
+      }
     },
     {
       "id": "AUDIT-LOSS#287:library/coastal_environment",

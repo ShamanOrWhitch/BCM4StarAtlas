@@ -61,3 +61,5 @@
 - 2026-12-10 — Dr GPT — owner backlog #348 / IDEA-082 + BUG-083 + IDEA-083, base 395bc43c — записано указание владельца для этапа после склада 9 декабря; только журналы/HANDOFF/координация, runtime и 0.17.79 не менялись. Текущая очередь продолжается с BUG-065 Crew Core / складских потребителей, Orbis не трогать до новой фазы.
 
 - 2026-12-10 — Dr GPT — BUG-065 step5 / input edge #349 / 0.17.80, base 6868cc0 — true pad edge latch, separate hintKind, RU Hull copy, actual RED Tower version equality; focused tests. No player reassignment/Orbis; CI pending. Далее потребители hintKind или stock.
+
+- 2026-12-10 — Dr GPT — Ring tiles #350 / 0.17.81, base 1cf7ad41 — existing stock consumer audited, 64px cutouts, −75% pixels, disposed guard and malformed fallback, test; CI pending. Далее независимый stock group.
