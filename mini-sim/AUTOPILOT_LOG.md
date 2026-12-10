@@ -125,3 +125,5 @@
 - 2026-12-10 — Dr GPT #373 / 0.17.107 — actual pad menu intent before Panda, synthetic Escape no longer overrides device, hybrid touch accepted. Focused detector behavior test PASS. Stock unchanged (545); CI/browser pending.
 
 - 2026-12-10 — Dr GPT #374 / 0.17.108 — separate touch ownership, physical keyboard remains held after same-code touch release, stale owner safe, clear on blur/hidden. Targeted behavior test PASS; stock 545 unchanged; CI/browser pending.
+
+- 2026-12-10 — Dr GPT #375 / 0.17.109 — SupaFlex mobile movement + disk, active context gate and first-entry Panda. Source checks pass; browser touch/layout pending. Stock 545 unchanged.

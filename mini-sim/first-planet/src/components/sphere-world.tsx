@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { activeKeys, bindKeyboard } from "@/game/input";
+import { activeKeys, bindKeyboard, clearTouchInput } from "@/game/input";
 import { bindGamepad, padKeys } from "@/game/gamepad";
 import { useInputKind } from "./use-input-kind";
+import { TouchPad, useTouchDevice } from "./touch-pad";
+import { requestPandaControls } from "@/game/island/control-hints";
 import { orbisHints, hintSuffix } from "@/game/sphere/control-hints";
 import { CAPTAIN, CASTLE_TIERS, FLEET, LOOT_NAMES, SPELLS, SPELL_ORDER, createOrbis, type FleetId, type LootKind, type SpellId, type OrbitState } from "@/game/sphere/orbis";
 import { createOrbisScene } from "@/game/sphere/sphere-scene";
@@ -81,9 +83,16 @@ export function SphereWorld({
   const hackAudioRef = useRef(onHackAudio);
   hackAudioRef.current = onHackAudio;
   const inputKind=useInputKind(live);
+  const touchDevice=useTouchDevice();
+  const touchDiskPending=useRef(false);
   const hints=orbisHints(inputKind);
   const [hud, setHud] = useState<Hud | null>(null);
   const [error, setError] = useState("");
+  const hackActive=!!hud?.hack;
+  useEffect(() => {
+    if (live && hackActive) requestPandaControls("supaflex");
+    if (!live || !hackActive) touchDiskPending.current=false;
+  }, [live,hackActive]);
   useEffect(() => { if (hud?.hack?.wavePending) waveContinueRef.current?.focus(); }, [hud?.hack?.wavePending]);
   useEffect(() => { if(hud?.hack?.stuck&&!hud.hack.wavePending&&!hud.hack.wavePaused)restartRef.current?.focus({preventScroll:true}); },[hud?.hack?.stuck,hud?.hack?.wavePending,hud?.hack?.wavePaused]);
   useEffect(() => { if(hud?.orbit?.stage==="select")landRef.current?.focus({preventScroll:true}); },[hud?.orbit?.stage]);
@@ -140,7 +149,7 @@ export function SphereWorld({
       last = now;
       // Physical pad actions are read below in their own game context. The
       // shared menu reader still drives the captain menu, not the puzzle.
-      const k = activeKeys(false);
+      let k = activeKeys(false);
       const has = (...codes: string[]) => codes.some((c) => k.has(c));
       const pressed = (...codes: string[]) => codes.some((c) => k.has(c) && !wasDown.has(c));
       const hack = game.state.hack;
@@ -152,6 +161,11 @@ export function SphereWorld({
       const wavePad = typeof navigator !== "undefined" && navigator.getGamepads ? Array.from(navigator.getGamepads()).find(Boolean) : null;
       const context=hack?"hack":game.state.orbit?"orbit":game.state.phase;
       const sameContext=context===previousContext;
+      // A touch disk tap belongs to this hack only. Release prior context
+      // touch holds before the new context can read them.
+      const touchDiskEdge=sameContext && context==="hack" && touchDiskPending.current;
+      touchDiskPending.current=false;
+      if(!sameContext && liveRef.current) { clearTouchInput(); k=activeKeys(false); }
       const physical=hackPadEdges(wavePad,physicalWas,sameContext);
       physicalWas=physical.down;
       if(!sameContext)fireBlocked=physical.down[0];
@@ -217,7 +231,7 @@ export function SphereWorld({
         else if (hack.waveEnabled && pressed("KeyP")) game.setHackPaused(true);
         else if (physical.reset || pressed("Backspace")) game.hackResetBoard();
         else if (physical.restart || pressed("KeyR")) game.hackRestart();
-        else if (hack.board.state === "play" && hack.board.disks>0 && (physical.disk || pressed("Space"))) game.hackMove("B");
+        else if (hack.board.state === "play" && hack.board.disks>0 && (physical.disk || touchDiskEdge || pressed("Space"))) game.hackMove("B");
         else if (hack.board.state === "play" && !warning.deadlock) {
           const dir: Dir = padDir(wavePad) ?? (has("ArrowUp", "KeyW") ? "U" : has("ArrowDown", "KeyS") ? "D" : has("ArrowLeft", "KeyA") ? "L" : has("ArrowRight", "KeyD") ? "R" : "W");
           if (stepHack(stepper, dir, now)) game.hackMove(dir);
@@ -374,9 +388,15 @@ export function SphereWorld({
             {/* Owner 09.12.2026: "отмена взлома в supaflex" — the hack could only be left with Esc / Start. */}
             <button type="button" data-supaflex-leave className="min-h-11 rounded-lg bg-slate-600/80 px-3 py-2 text-xs font-semibold hover:bg-slate-500" onClick={() => gameRef.current?.leaveHack()}>Отменить взлом{hintSuffix(hints.leave)}</button>
           </div>
+          {live && touchDevice && inputKind==="touch" && hud.hack.state==="play" && !hud.hack.wavePending && !hud.hack.wavePaused && !hud.hack.deadlock ? (
+            <div data-supaflex-touch-controls className="mt-2">
+              <TouchPad inline stick={{up:"KeyW",down:"KeyS",left:"KeyA",right:"KeyD"}}
+                buttons={hud.hack.disks>0?[{code:"Space",label:"Дискета",primary:true,onTap:()=>{touchDiskPending.current=true;}}]:[]}/>
+            </div>
+          ) : null}
           <details ref={rulesRef} className="mt-2 text-xs text-slate-300"><summary className="cursor-pointer">Управление и правила</summary>
             {hints.move}:  колобок ест плату и толкает камни вбок. Падающий камень давит. Дырка — на другую сторону.
-            Камни на все красные платформы — дверцы открыты. Чипы комнаты собраны — шлюз в следующую. Плата держит камни: съешь её — камень упадёт. Мобы: жук идёт вдоль стены, дрон ходит по ряду, слизень ползёт к колобку, кусач бродит и видит только впереди — замри, и он пройдёт мимо, шар-бот катится до стены и сверяет путь, червь выныривает там, где кочка. Касание ловит, камень давит моба. Пилюля — колобок на время ест мобов. Дискета: подбери, {hints.disk ? hints.disk+" — оставить" : "для установки нужна клавиатура или геймпад"}; через три хода взрыв 3×3 ломает плату, камни, треснувшие чипы и мобов — отойди на две клетки. Кнопки выше: комната заново, уровень с начала, выход.
+            Камни на все красные платформы — дверцы открыты. Чипы комнаты собраны — шлюз в следующую. Плата держит камни: съешь её — камень упадёт. Мобы: жук идёт вдоль стены, дрон ходит по ряду, слизень ползёт к колобку, кусач бродит и видит только впереди — замри, и он пройдёт мимо, шар-бот катится до стены и сверяет путь, червь выныривает там, где кочка. Касание ловит, камень давит моба. Пилюля — колобок на время ест мобов. Дискета: подбери, {hints.disk+" — оставить"}; через три хода взрыв 3×3 ломает плату, камни, треснувшие чипы и мобов — отойди на две клетки. Кнопки выше: комната заново, уровень с начала, выход.
           </details>
         </div>
       ) : null}

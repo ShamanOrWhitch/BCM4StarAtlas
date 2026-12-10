@@ -281,7 +281,7 @@ test("Panda controls and settings reference show only active input",()=>{
     const copy=make(window,lang);
     for(const kind of ["touch","pad","pointer"]){
       window.BCMInputDevice.kind=kind;
-      for(const level of ["flight","warp","hull","ring","tower","island","bike","dance","race"]){
+      for(const level of ["flight","warp","hull","ring","tower","island","bike","dance","race","supaflex"]){
         const m=copy(level).message;
         if(kind==="touch")assert.doesNotMatch(m,/WASD|gamepad|геймпад|клавиш|keyboard|\bRT\b/i);
         if(kind==="pointer")assert.doesNotMatch(m,/gamepad|геймпад/i);
@@ -349,4 +349,20 @@ test("BUG-065 physical pad menu intent precedes its synthetic Escape and hybrid 
   const pad=await read("mini-sim/first-planet/src/game/gamepad.ts");
   assert.match(pad,/notePadAction\(win\); focused\.click\(\)/);
   assert.match(pad,/Object\.defineProperty\(event, "bcmInputSource"/);
+});
+
+
+test("SupaFlex phone has actual in-flow touch input, a one-shot disk and a context-specific Panda",async()=>{
+ const sphere=await read("mini-sim/first-planet/src/components/sphere-world.tsx");
+ const touch=await read("mini-sim/first-planet/src/components/touch-pad.tsx");
+ const hints=await read("mini-sim/first-planet/src/game/sphere/control-hints.ts");
+ assert.match(sphere,/if \(live && hackActive\) requestPandaControls\("supaflex"\)/);
+ assert.match(sphere,/sameContext && context==="hack" && touchDiskPending.current/);
+ assert.match(sphere,/touchDiskPending.current=false;\s*if\(!sameContext && liveRef.current\) \{ clearTouchInput\(\); k=activeKeys\(false\); \}/);
+ assert.match(sphere,/physical.disk \|\| touchDiskEdge \|\| pressed\("Space"\)/);
+ assert.match(sphere,/data-supaflex-touch-controls[\s\S]*?<TouchPad inline stick=\{\{up:"KeyW",down:"KeyS",left:"KeyA",right:"KeyD"\}\}/);
+ assert.match(sphere,/!hud.hack.wavePending && !hud.hack.wavePaused && !hud.hack.deadlock/);
+ assert.match(touch,/onClick=\{button.onTap\}/);
+ assert.match(touch,/if \(!button.onTap\)/);
+ assert.match(hints,/move:"Экранный стик — ход",disk:"Дискета"/);
 });

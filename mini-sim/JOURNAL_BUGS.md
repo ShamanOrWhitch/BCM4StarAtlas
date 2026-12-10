@@ -1357,3 +1357,5 @@
 - BUG-065 / #373 / 0.17.107: physical pad menu edges immediately notify shared input detector before clicking/dispatching Escape; tagged synthetic Escape is no longer mistaken for keyboard. Hybrid actual touch respected by First Planet and Crew Core. Existing bindings unchanged. Focused detector test PASS; physical browser pending.
 
 - 0.17.108 / #374: First Planet touch controls formerly mutated physical keyboard held Set; now per-component touch owners, merged at input boundary, clear on blur/hidden and owner unmount. Physical key and parallel touch owners cannot release each other. Dance P1/P2 and forced QA unchanged. Focused behavior PASS; browser pending.
+
+- #375 / 0.17.109: SupaFlex touch controls now use existing direction stepper and queued one-shot disk tap (same hack, active wave only); in-flow HUD dock, no overlay on board, clear touch holds on live context switch before reading keys. Panda first real hack and settings added. Source checks PASS; browser touch interaction/layout not yet verified.
