@@ -524,7 +524,10 @@ function scanSignature(b:Board):string {
   return [b.player.x,b.player.y,b.player.side,b.cores,[...b.falling].sort().join(";"),
     b.sides.map(s=>s.cells.map(r=>r.join("")).join("")).join("/"),
     b.mobs.map(m=>m.alive?[m.x,m.y,m.dir,m.mode,m.timer,m.rng,m.acc,m.calm].join("."):"x").join(";"),
-    Number(b.ballMoved),(b.ticks-b.phase)%2,b.power,b.disks,
+    // move() overwrites ballMoved before every tick; the previous value is
+    // not part of the next move's state. Only a living slime reads tick parity.
+    // Keep every other mob, gravity, bomb and inventory dimension unchanged.
+    b.mobs.some(m=>m.alive&&m.kind==="s")?(b.ticks-b.phase)%2:0,b.power,b.disks,
     b.bombs.map(k=>[k.s,k.x,k.y,k.t].join(".")).join(";")].join("|");
 }
 export function createDeadlockScan(board:Board,limit=60000) {

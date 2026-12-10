@@ -83,6 +83,8 @@ test("BUG-070 g3-26036: a reachable proven deadlock has a restart signal", async
   const scan=core.createDeadlockScan?.(b,30000);
   const verdict=scan?.advance(30000);
   assert.equal(verdict?.status ?? "unreported","deadlock","proof exhausted "+proof.states+" states, game still reports "+b.state);
+  assert.ok(verdict.states < proof.states, "runtime search must not explore redundant time/motion variants: "+verdict.states+" vs "+proof.states);
+  console.log("[SUPAFLEX-PROOF-STATES]",JSON.stringify({room:room.id,independent:proof.states,runtime:verdict.states}));
 });
 test("BUG-070 critic reports wins, not rooms abandoned",async()=>{
   const {critique}=await import("../tools/supaflex/critic.mjs");
@@ -186,5 +188,19 @@ test("BUG-070 live medium: actual door rooms must count legal plate progress wit
    assert.equal(b.state,"won",id+" is initially solvable with actual rules");
    assert.ok(plateOnly>0,id+" has real plate-only progress");
    assert.equal(unrecognized,0,id+" plate-only progress wrongly consumes live bot patience");
+ }
+});
+
+
+test("BUG-070 search keeps slime phase and next move's biter reaction while dropping old ballMoved",async()=>{
+ const {solve}=await import("../tools/supaflex/solve.mjs");
+ const fixtures=[{sides:[["########","#@  * E#","#  s   #","########"],null]},{sides:[["########","#@  * E#","#  k   #","########"],null]}];
+ for(const f of fixtures)for(const parity of [0,1]){
+   const b=core.createBoard(f);b.ticks=parity;
+   const expected=solve(null,30000,b);assert.ok(expected.path!==null,"fixture must be solvable");
+   const a=core.createDeadlockScan(b,30000).advance(30000);
+   b.ballMoved=!b.ballMoved;
+   const other=core.createDeadlockScan(b,30000).advance(30000);
+   assert.equal(a.status,"winnable");assert.deepEqual(other,a);
  }
 });

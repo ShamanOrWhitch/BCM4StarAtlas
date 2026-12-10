@@ -79,3 +79,5 @@
 - 2026-12-10 — Dr GPT — #356 / 0.17.87 (24e4e839): new assisted atmosphere profile and incoming hull context, stable seed, legacy hover remains. 0.17.88: actual gate dispatch bypasses Tower, loader commit only after ready, saved original space session, both loader mirrors. Focused tests added; local git NETWORK-BLOCKED (DNS), Package/CI pending. No actual browser acceptance, no complete physical gas world, no real shared HP or bases yet.
 
 - 2026-12-10 — Dr GPT — #357 / 0.17.89, base 48e8b26d — four Twinsun stock cairn/shrub GLBs verified by actual headers, deterministic existing-slot variants, actual triangle budget, tests and registry. Package/CI pending, no live proof.
+
+- 2026-12-10 — Dr GPT — #284 / 0.17.90, base 126dda6a — exact runtime deadlock scan canonicalizes redundant previous motion and parity in rooms without living slime; independent solver unchanged, focused differential test, actual proof states logged on CI; latency/browser pending.
