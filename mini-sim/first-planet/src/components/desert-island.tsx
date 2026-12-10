@@ -472,20 +472,25 @@ export function DesertIsland({
               </button>
             ) : null}
             {hud.dance && phase === "play" ? (
-              <div data-bcm-bboy={hud.dance.mode} className="fixed left-1/2 top-3 z-20 -translate-x-1/2 rounded-xl bg-surface/90 px-4 py-2 text-center text-sm text-text">
+              <div data-bcm-bboy={hud.dance.mode} data-bcm-bow={hud.dance.bow ?? undefined} className="fixed left-1/2 top-3 z-20 -translate-x-1/2 rounded-xl bg-surface/90 px-4 py-2 text-center text-sm text-text">
                 <p className="font-medium text-primary">
                   {hud.dance.mode === "solo" ? "Соло" : `Баттл · раунд ${Math.min(hud.dance.round, hud.dance.rounds)}/${hud.dance.rounds} · ход игрока ${hud.dance.player}`}
-                  {hud.dance.over ? "" : ` · ${hud.dance.timeLeft} с`}
+                  {hud.dance.over || hud.dance.bow ? "" : ` · ${hud.dance.timeLeft} с`}
                 </p>
                 <p>
                   {hud.dance.mode === "solo" ? `Очки ${hud.dance.scores[0]}` : `Игрок 1 — ${hud.dance.scores[0]} · Игрок 2 — ${hud.dance.scores[1]}`}
                 </p>
                 <p className="text-muted">{hud.dance.swap ? "Смена танцора…" : hud.dance.note}</p>
+                {hud.dance.bow ? (
+                  <button type="button" className="pointer-events-auto rounded-full border border-line px-3 py-1 text-xs" onClick={()=>{
+                    const sim=worldRef.current?.sim; if(sim){sim.skipDanceBow();setHud(sim.hud());}
+                  }}>Пропустить поклон {inputKind === "pad" ? "(A / Start)" : inputKind === "pointer" ? "(Space / Esc)" : ""}</button>
+                ) : null}
                 <p data-island-camera-hint className="text-xs text-muted">{islandCameraText(inputKind)}</p>
                 <p className="text-xs text-muted">
                   {hud.dance.controls === "keyboard" ? (inputKind === "touch" ? "Касание" : "Клавиатура") : hud.dance.controls === "pad1" ? "Геймпад 1" : "Геймпад 2"}
                   {" · Игрок " + hud.dance.player + ": "}
-                  {islandDanceText(hud.dance.controls, inputKind, hud.dance.over)}
+                  {hud.dance.bow ? "Приветствие" : islandDanceText(hud.dance.controls, inputKind, hud.dance.over)}
                 </p>
               </div>
             ) : null}

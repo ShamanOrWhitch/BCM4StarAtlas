@@ -16,6 +16,9 @@ export type CrewRig = {
   update: (moving: boolean | number, dt?: number) => void;
   /** The pivots the rig made, for other drivers (the B-boy mocap, bboy/mocap.ts). */
   joints: ReadonlyArray<RigJoint>;
+  /** Procedural waist flex for the hall; reset before walking or mocap. */
+  setBow: (angle: number) => void;
+  bowAngle: () => number;
 };
 
 export type RigJoint = { pivot: THREE.Group; rest: THREE.Euler; side: number; kind: "hip" | "knee" | "foot" | "arm" | "elbow" | "wrist" };
@@ -239,8 +242,40 @@ export function bindCrewRig(root: THREE.Object3D, species = "", sex = ""): CrewR
   /** Idle breath, in cycles; runs on its own clock so it does not restart at every stop. */
   let breath = 0;
 
+  // Only prepare the upper-body group on first use. At zero it is an
+  // identity parent, retaining the authored shoulder and limb contracts.
+  let bowPivot: THREE.Group | null = null;
+  let bowPrepared = false;
+  function prepareBow() {
+    if (bowPrepared) return;
+    bowPrepared = true;
+    const hips = joints.filter(j => j.kind === "hip");
+    const arms = joints.filter(j => j.kind === "arm");
+    if (hips.length !== 2 || !arms.length) return;
+    const waistY = hips.reduce((sum,j) => sum + (hipRestY.get(j) ?? j.pivot.position.y),0) / hips.length;
+    const waistZ = hips.reduce((sum,j) => sum+j.pivot.position.z,0) / hips.length;
+    root.updateMatrixWorld(true);
+    const inverse = root.matrixWorld.clone().invert();
+    const upper = root.children.filter(obj => {
+      if (obj.name === "bcm_rig_pivot" || obj.name === "bcm_bboy_waist") return false;
+      const box = new THREE.Box3().setFromObject(obj);
+      if (box.isEmpty()) return false;
+      box.applyMatrix4(inverse);
+      return (box.min.y+box.max.y)/2 > waistY && box.min.y > waistY - height*.2;
+    });
+    if (!upper.length) return;
+    bowPivot = pivotAt(root, 0, waistY, waistZ);
+    upper.forEach(obj => bowPivot!.attach(obj));
+    arms.forEach(j => bowPivot!.attach(j.pivot));
+  }
+
   return {
     joints,
+    setBow(angle) {
+      if (angle !== 0) prepareBow();
+      if (bowPivot) bowPivot.rotation.x = angle;
+    },
+    bowAngle: () => bowPivot?.rotation.x ?? 0,
     update(moving, dt = 1 / 60) {
       const step = Math.min(0.1, Math.max(0, Number(dt) || 0));
       const speed = typeof moving === "number" ? moving : moving ? 1 : 0;

@@ -222,3 +222,23 @@ test("IDEA-080: legacy 25-field clips still pose legacy Crew identically", () =>
     a.joints.forEach((j,i)=>assert.ok(j.pivot.quaternion.angleTo(b.joints[i].pivot.quaternion)<1e-6));
   }
 });
+
+test("IDEA-080: bow flexes actual jointed upper body, feet stay in place and 99 remains compatible",async()=>{
+  const {bowFlex,BOW_SECONDS}=await import("../mini-sim/first-planet/src/game/bboy/battle.ts");
+  assert.equal(bowFlex(0),0);assert.equal(bowFlex(BOW_SECONDS),0);
+  assert.ok(bowFlex(.725)>.45);
+  for(const model of MODELS){
+    const body=await loadJointed(model);body.rotation.y=0;
+    const rig=bindCrewRig(body,model);body.updateMatrixWorld(true);
+    const foot=byKind(rig,"foot",-1), shoulder=byKind(rig,"arm",-1);
+    const feet=worldPoint(foot), arm=worldPoint(shoulder);
+    rig.setBow(bowFlex(.725));body.updateMatrixWorld(true);
+    assert.ok(Math.abs(rig.bowAngle())>.45,model);
+    assert.ok(worldPoint(foot).distanceTo(feet)<1e-6,model+" foot moved");
+    assert.ok(worldPoint(shoulder).distanceTo(arm)>.02,model+" shoulder did not bow");
+    rig.setBow(0);body.updateMatrixWorld(true);
+    assert.ok(worldPoint(shoulder).distanceTo(arm)<1e-5,model+" shoulder failed to restore");
+    const dance=mocap.bindCrewDance(body,rig.joints,clip);dance.setTime(5.7);
+    assert.ok(segmentAngle(shoulder,byKind(rig,"elbow",-1),byKind(rig,"wrist",-1))>0);
+  }
+});

@@ -56,6 +56,8 @@ test("a battle: two players take turns, the moves score, the clock passes the tu
   const s = sim("fable");
   walkIn(s);
   tap(s, "Digit2");
+  assert.equal(dance(s)?.bow,"opening");
+  run(s, [], 2);
   const start = dance(s);
   assert.ok(start, "pressing 2 on the hall floor starts no battle");
   assert.equal(start.mode, "battle");
@@ -86,6 +88,8 @@ test("a battle: two players take turns, the moves score, the clock passes the tu
   assert.equal(dance(s).round, 2);
   // Round 2: both pass at once.
   run(s, [], 2.2); tap(s, "KeyE"); run(s, [], 2.2); tap(s, "KeyE");
+  assert.equal(dance(s)?.bow,"final");
+  run(s,[],2);
   const end = dance(s);
   assert.equal(end.over, true, "the battle does not end after two rounds");
   assert.equal(end.winner, 0, `player 1 (${end.scores[0]}) should beat player 2 (${end.scores[1]})`);
@@ -150,7 +154,7 @@ test("P1 pad does not drive P2; P2 uses keyboard without a second pad", () => {
     walkIn(s);
     input.setDancePads?.(true, null);
     input.held.add("Digit2"); tickHall(s);
-    input.held.clear(); tickHall(s);
+    input.held.clear(); tickHall(s,120);
     input.padKeysHeld.add("KeyE"); tickHall(s);
     input.padKeysHeld.clear(); tickHall(s, 150);
     assert.equal(dance(s).player, 2);
@@ -254,4 +258,27 @@ test("BUG-065: island hint copy follows real input kind without changing battle 
   assert.match(islandDanceText("pad2","pointer",false),/LB — фриз/);
   assert.match(islandDanceText("keyboard","pad",false),/Space — 99/);
   assert.doesNotMatch(islandDanceText("keyboard","touch",false),/Space/);
+});
+
+test("IDEA-080: bow pauses the turn and scoring, skip consumes the power edge, final hides winner until ceremony",()=>{
+  const b=createBattle("battle");
+  frames(b,{toprock:true},60);
+  assert.equal(b.bow,"opening");assert.equal(b.timeLeft,20);assert.deepEqual(b.scores,[0,0]);
+  frames(b,{power:true},1);assert.equal(b.bow,null);assert.equal(b.move,"idle");
+  frames(b,{power:true},1);assert.equal(b.move,"idle");
+  frames(b,{},1);frames(b,{power:true},1);assert.equal(b.move,"99");
+  frames(b,{pass:true},1);frames(b,{},121);frames(b,{pass:true},1);frames(b,{},121);
+  frames(b,{pass:true},1);frames(b,{},121);frames(b,{pass:true},1);
+  assert.equal(b.bow,"final");assert.equal(b.over,false);
+  const scores=b.scores.slice();const remaining=b.timeLeft;
+  frames(b,{toprock:true},120);assert.equal(b.over,true);assert.equal(b.winner,-1);
+  assert.deepEqual(b.scores,scores);assert.equal(b.timeLeft,remaining);
+});
+test("IDEA-080: Escape and tap skip only the ceremony, not the battle",()=>{
+  const s=sim("fable");walkIn(s);s.startDance("battle");
+  assert.equal(s.dance.bow,"opening");
+  s.stepDance(0,new Set(["Escape"]));assert.ok(s.dance);assert.equal(s.dance.bow,null);
+  s.stepDance(0,new Set(["Escape"]));assert.ok(s.dance);
+  s.stepDance(0,new Set());s.stepDance(0,new Set(["Escape"]));assert.equal(s.dance,null);
+  walkIn(s);s.startDance("battle");s.skipDanceBow();assert.equal(s.dance.bow,null);
 });

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { bake, settleNose, fitHeight, fitLength } from "./bake";
 import { bindCrewRig, type CrewRig } from "./rig";
+import { bowFlex } from "../bboy/battle";
 import { bindCrewDance, type CrewDance, type DanceClip } from "../bboy/mocap";
 // The owner's 99, from DeepMotion, as the compact clip of bboy/mocap.ts (56 KB, made by tools/breakdance-lab).
 import CLIP_99 from "../../../../assets/breakdance/moves/99.clip.json";
@@ -916,6 +917,7 @@ export function createIsland(
     blend?: { elapsed: number; pos: THREE.Vector3; quat: THREE.Quaternion; joints: THREE.Quaternion[] };
   };
   const rivalSpot = new THREE.Group();
+  rivalSpot.visible = false;
   scene.add(rivalSpot);
   let rival: Dancer | null = null;
   let rivalLoading = false;
@@ -989,6 +991,7 @@ export function createIsland(
   }
   function endDance() {
     if (ownDancer) {
+      ownDancer.rig.setBow(0);
       ownDancer.dance?.stop();
       ownDancer.body.rotation.y = Math.PI;
       ownDancer.turned = false;
@@ -997,6 +1000,7 @@ export function createIsland(
       ownDancer.blend = undefined;
     }
     if (rival) {
+      rival.rig.setBow(0);
       rival.dance?.stop();
       rival.poseKey = undefined;
       rival.poseClipT = undefined;
@@ -1932,17 +1936,28 @@ export function createIsland(
       pilot.position.set(hall.mode === "battle" ? -1.6 : 0, .035, 0);
       pilot.rotation.y = 0;
       pilot.scale.setScalar(1);
-      const swap = hall.swap > 0 || hall.over;
+      const swap = hall.swap > 0 || hall.over || !!hall.bow;
+      const flex = hall.bow ? bowFlex(hall.bowElapsed) : 0;
+      // During greetings the two existing characters face one another.
+      if (hall.bow === "opening") pilot.rotation.y = Math.PI / 2;
       if (crewBody && crewRig) {
         if (!ownDancer || ownDancer.body !== crewBody) ownDancer = { body: crewBody, rig: crewRig, dance: null, turned: false };
-        if (phase === "play") poseDancer(ownDancer, !swap && hall.player === 0, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt);
+        if (phase === "play") {
+          ownDancer.rig.setBow(0);
+          poseDancer(ownDancer, !swap && hall.player === 0, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt);
+          if (hall.bow === "opening" || (hall.bow === "final" && (hall.winner === 0 || hall.winner === -1))) ownDancer.rig.setBow(flex);
+        }
       }
       rivalSpot.visible = hall.mode === "battle";
       if (rivalSpot.visible) {
         void loadRival();
         rivalSpot.position.set(1.6, .035, 0);
-        rivalSpot.rotation.y = 0;
-        if (rival && phase === "play") poseDancer(rival, !swap && hall.player === 1, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt);
+        rivalSpot.rotation.y = hall.bow === "opening" ? -Math.PI / 2 : 0;
+        if (rival && phase === "play") {
+          rival.rig.setBow(0);
+          poseDancer(rival, !swap && hall.player === 1, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt);
+          if (hall.bow === "opening" || (hall.bow === "final" && (hall.winner === 1 || hall.winner === -1))) rival.rig.setBow(flex);
+        }
       }
       danceRoom.update(dt, activeKeys().has("KeyC"));
       renderer.render(danceRoom.scene, danceRoom.camera);
@@ -1956,6 +1971,8 @@ export function createIsland(
       scene.add(pilot, rivalSpot);
       wasDancing = false;
     }
+    // Prefetch only at the hall, so the opening ceremony normally has both bodies.
+    if (phase === "play" && sim.onHallFloor()) void loadRival();
     prevPhase = phase;
     elapsed += dt;
 
@@ -2433,7 +2450,10 @@ export function createIsland(
     }, roomStats: () => ({ islandFrames, roomFrames,
       calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, elapsed,
       camera: danceRoom?.camera.position.toArray(), distance: danceRoom?.distance(), roomActive: wasDancing,
-      retroProps: danceRoom?.retroStats() ?? [], theme: danceRoom?.themeStats(), pilotInRoom: pilot.parent === danceRoom?.scene }), storyStats: () => ({
+      retroProps: danceRoom?.retroStats() ?? [], theme: danceRoom?.themeStats(), pilotInRoom: pilot.parent === danceRoom?.scene,
+      rivalReady: !!rival, bow: sim.dance?.bow ?? null,
+      bowAngles: [ownDancer?.rig.bowAngle() ?? 0, rival?.rig.bowAngle() ?? 0],
+      bowFacing: [pilot.rotation.y,rivalSpot.rotation.y] }), storyStats: () => ({
       terminal: terminalModel?.name ?? null, cassette: cassetteModel?.name ?? null,
       screenBound: terminalScreen?.material === screenMat,
       videoBound: !!terminalScreen && terminalScreen.material === screenMat && screenMat.map === tapeTex && screenMat.emissiveMap === tapeTex,

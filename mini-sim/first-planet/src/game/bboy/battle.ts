@@ -14,6 +14,8 @@
  * Pure: no DOM, no THREE. The scene reads `move` and `clipT` to pose the dancer.
  */
 
+import { dampedImpulse } from "../spring";
+
 export type DanceMode = "solo" | "battle";
 export type DanceMove = "idle" | "toprock" | "99" | "freeze";
 
@@ -21,12 +23,19 @@ export const SOLO_TURN = 30;
 export const BATTLE_TURN = 20;
 export const BATTLE_ROUNDS = 2;
 export const SWAP_PAUSE = 2;
+export const BOW_SECONDS = 1.9;
+/** Waist flex, not a rotation of the feet. Smooth bow and brief damped return. */
+export function bowFlex(elapsed: number): number {
+  if (elapsed <= 0 || elapsed >= BOW_SECONDS) return 0;
+  const bow = elapsed < 1.45 ? .48 * Math.sin(Math.PI * elapsed / 1.45) ** 2 : 0;
+  return bow + dampedImpulse(elapsed - 1.45, .65, 3, 7, BOW_SECONDS - 1.45);
+}
 
 /** The part of the 99 take that is the move: from the entry to the stand-up (seconds of the clip). */
 export const POWER = { from: 0.4, to: 9.6, plantedAt: 3.2, freezeAt: 5.7, landsAfter: 9.2 } as const;
 export const SCORE = { toprockPerSecond: 1, power: 6, freezePerSecond: 2, freezeMax: 3, variety: 2 } as const;
 
-export type DanceInput = { toprock?: boolean; power?: boolean; freeze?: boolean; pass?: boolean };
+export type DanceInput = { toprock?: boolean; power?: boolean; freeze?: boolean; pass?: boolean; skipBow?: boolean };
 
 export type Battle = {
   mode: DanceMode;
@@ -39,6 +48,8 @@ export type Battle = {
   timeLeft: number;
   /** Seconds of the swap pause left between turns (nobody dances). */
   swap: number;
+  bow: "opening" | "final" | null;
+  bowElapsed: number;
   scores: [number, number];
   move: DanceMove;
   /** Time in the mocap take for the 99 / freeze. */
@@ -68,12 +79,14 @@ export function createBattle(mode: DanceMode): Battle {
     turnLength,
     timeLeft: turnLength,
     swap: 0,
+    bow: mode === "battle" ? "opening" : null,
+    bowElapsed: 0,
     scores: [0, 0],
     move: "idle",
     clipT: 0,
     freezeHeld: 0,
     done: [],
-    note: mode === "solo" ? "Соло: W — топрок, Space — 99, Q — фриз в стойке" : "Баттл: ход игрока 1",
+    note: mode === "solo" ? "Соло: W — топрок, Space — 99, Q — фриз в стойке" : "Приветствие — поклон",
     over: false,
     winner: null,
     powerPrev: false,
@@ -115,10 +128,11 @@ function endTurn(b: Battle) {
     b.round += 1;
   }
   if (b.round > b.rounds) {
-    b.over = true;
     const [a, c] = b.scores;
     b.winner = a === c ? -1 : a > c ? 0 : 1;
-    b.note = b.winner < 0 ? "Ничья" : `Победил игрок ${b.winner + 1}`;
+    b.bow = "final";
+    b.bowElapsed = 0;
+    b.note = "Финальный поклон";
     return;
   }
   b.timeLeft = b.turnLength;
@@ -136,6 +150,18 @@ export function stepBattle(b: Battle, dt: number, input: DanceInput) {
   b.powerPrev = power;
   b.passPrev = pass;
   if (b.over) return;
+  if (b.bow) {
+    b.bowElapsed = Math.min(BOW_SECONDS, b.bowElapsed + Math.max(0, dt));
+    if (input.skipBow || powerEdge || b.bowElapsed >= BOW_SECONDS) {
+      if (b.bow === "final") {
+        b.over = true;
+        b.note = b.winner === -1 ? "Ничья" : `Победил игрок ${(b.winner ?? 0) + 1}`;
+      } else b.note = "Баттл: ход игрока 1";
+      b.bow = null;
+      b.bowElapsed = 0;
+    }
+    return;
+  }
   if (b.swap > 0) {
     b.swap = Math.max(0, b.swap - dt);
     return;
@@ -194,10 +220,11 @@ export function battleHud(b: Battle) {
     rounds: b.rounds,
     timeLeft: Math.ceil(b.timeLeft),
     swap: b.swap > 0,
+    bow: b.bow,
     scores: [Math.round(b.scores[0]), Math.round(b.scores[1])] as [number, number],
     move: b.move,
     note: b.note,
     over: b.over,
-    winner: b.winner,
+    winner: b.over ? b.winner : null,
   };
 }

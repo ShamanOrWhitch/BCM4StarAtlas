@@ -74,6 +74,18 @@ try{
   await page.keyboard.press("r",{delay:150});await page.waitForFunction(()=>!window.__BCM_ISLAND_QA__.sim.dance);await page.waitForTimeout(400);
   report.exit=await stats();report.door=await page.evaluate(()=>{const {sim,layout}=window.__BCM_ISLAND_QA__;const h=layout.houses.find(h=>h.id==="hall");return Math.hypot(sim.x-(h.x+(h.door==="w"?-1:1)*(h.w/2+1.3)),sim.z-h.z);});
   assert.ok(report.door<.1,"pilot did not return to door");assert.ok(!report.exit.roomActive&&report.exit.islandFrames>report.enter.islandFrames,"island did not resume");assert.deepEqual(report.errors,[]);
+  // A new battle exercises actual torso flex in both loaded Crew, not just a HUD label.
+  await page.evaluate(()=>{const {sim,layout}=window.__BCM_ISLAND_QA__;const h=layout.houses.find(h=>h.id==="hall");sim.x=h.x;sim.z=h.z;sim.vx=sim.vz=sim.vy=0;});
+  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.sim.onHallFloor()&&window.__BCM_ISLAND_QA__.roomStats().rivalReady,null,{timeout:20000});
+  await page.locator("[data-bcm-hall-mode=battle]").click();
+  await page.waitForFunction(()=>{const s=window.__BCM_ISLAND_QA__.roomStats();return s.bow==="opening"&&s.bowAngles.every(a=>a>.12);},null,{timeout:5000});
+  report.bow=await stats();
+  assert.ok(report.bow.bowFacing[0]>1&&report.bow.bowFacing[1]<-1);
+  assert.equal(await page.evaluate(()=>window.__BCM_ISLAND_QA__.sim.dance.timeLeft),20);
+  await page.locator("[data-bcm-bow=opening] button").click();
+  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.sim.dance?.bow===null);
+  assert.ok(await page.evaluate(()=>window.__BCM_ISLAND_QA__.sim.dance.timeLeft>19));
+  assert.deepEqual(report.errors,[]);
   report.status="PASS";
 }catch(e){report.failure=String(e.stack||e);}
 finally{await browser.close();await writeFile(resolve(out,"report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}

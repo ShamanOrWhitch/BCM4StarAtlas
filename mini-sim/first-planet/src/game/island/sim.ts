@@ -667,7 +667,10 @@ export function createSim(seed = 0, planet?: string) {
       if (!game) return;
       const leave = keys.has("KeyR") || keys.has("Escape") || keys.has("KeyX");
       const end = keys.has("KeyE");
-      if ((leave && !this.dancePrev.leave) || (game.over && end && !this.dancePrev.end)) {
+      if (game.bow) {
+        stepBattle(game, dt, {power:keys.has("Space"), pass:end, freeze:keys.has("KeyQ"),
+          skipBow:keys.has("Escape")});
+      } else if ((leave && !this.dancePrev.leave) || (game.over && end && !this.dancePrev.end)) {
         this.dance = null;
         const hall = HOUSES.find(h => h.id === "hall");
         if (hall) {
@@ -689,6 +692,10 @@ export function createSim(seed = 0, planet?: string) {
       this.vz = 0;
       this.speed = 0;
       this.prompt = "";
+    },
+    skipDanceBow() {
+      if (!this.dance?.bow) return;
+      stepBattle(this.dance, 0, {skipBow:true, power:danceKeys(this.dance.player).has("Space")});
     },
     /** Keyboard, pad and touch buttons enter through the same guarded path. */
     startDance(mode: "solo" | "battle") {
