@@ -205,6 +205,16 @@
     crystal:"warp_bodies/moon_cratered_02.glb",nebula:"warp_bodies/gas_giant_with_rings.glb",
     graveyard:"warp_bodies/moon_cratered_01.glb",derelict:"warp_bodies/moon_cratered_02.glb"
   };
+  // T17: replace only one existing sky sprite; no extra draw or light.
+  var ATMOSPHERE_MAPS={
+    ice:"dust_plume_ice.png",dust:"dust_plume_rust.png",nebula:"nebula_ribbon.png",
+    crystal:"ion_mist.png",graveyard:"debris_sparks.png",derelict:"debris_sparks.png",
+    "asteroid-field":"star_glint.png"
+  };
+  function atmosphereMap(info){
+    return !info.maze&&Object.prototype.hasOwnProperty.call(ATMOSPHERE_MAPS,info.kind)
+      ? "textures/warp_atmo/"+ATMOSPHERE_MAPS[info.kind]:null;
+  }
   function planSkyBody(info){
     if(info.maze||!Object.prototype.hasOwnProperty.call(SKY_BODY_MODELS,info.kind))return null;
     var rand=seeded((info.seed^0x5bcd8ee3)>>>0);
@@ -279,7 +289,7 @@
     });
     var navigation=planNavigation(info,rocks,features,lurkers);
     if(navigation) features.push(navigation);
-    return { rocks: rocks, features: features, pirates: pirates, lurkers: lurkers, clouds: clouds, skyBody: planSkyBody(info) };
+    return { rocks: rocks, features: features, pirates: pirates, lurkers: lurkers, clouds: clouds, skyBody: planSkyBody(info), atmosphere: atmosphereMap(info) };
   }
 
   /** IDEA-040: pirates attack only an armed ship weaker than them (unarmed haulers and rescuers they leave). */
@@ -646,6 +656,29 @@
     });
   }
 
+  function applyAtmosphere(THREE,mine){
+    var rel=mine.plan.atmosphere;
+    var sprite=mine.sky&&mine.sky.children.find(function(o){return o.isSprite;});
+    if(!rel||!sprite||!THREE.TextureLoader)return;
+    new THREE.TextureLoader().load(fileUrl(rel),function(tex){
+      if(live!==mine||sprite.parent!==mine.sky||tex.image.width>256||tex.image.height>256){tex.dispose();return;}
+      var old=sprite.material.map;
+      tex.premultiplyAlpha=false;
+      tex.wrapS=tex.wrapT=THREE.ClampToEdgeWrapping;
+      tex.minFilter=THREE.LinearMipmapLinearFilter!==undefined?THREE.LinearMipmapLinearFilter:THREE.LinearMipMapLinearFilter;
+      tex.generateMipmaps=true;
+      if(THREE.sRGBEncoding!==undefined)tex.encoding=THREE.sRGBEncoding;
+      sprite.material.map=tex;
+      sprite.material.needsUpdate=true;
+      if(old)old.dispose();
+      // Small glints and sparks must not span the entire sky like a nebula.
+      if(/star_glint/.test(rel))sprite.scale.set(125,125,1);
+      else if(/debris_sparks/.test(rel))sprite.scale.set(270,270,1);
+      sprite.userData.atmosphereMap=rel;
+      mine.atmosphere={file:rel,sprite:sprite};
+    },undefined,function(){/* retain the original seamless procedural cloud */});
+  }
+
   function loadGlb(THREE, rel) {
     var url = assetUrl(rel);
     if (cache[url]) return cache[url];
@@ -825,6 +858,7 @@
       if (f.kind === "giant") mine.rocks.push({ x: f.x, y: f.y, z: f.z, r: f.size * 0.45, obj: null, spin: 0 });
     });
     buildClouds(THREE, mine);
+    applyAtmosphere(THREE,mine);
     buildLurkers(THREE, mine, group);
     // Pirates «Жанжак».
     for (var i = 0; i < plan.pirates; i += 1) {
@@ -1220,6 +1254,8 @@
         near: !!live.near, nearPlaced: !!live.nearPlaced, broken: live.broken || 0,
         oniPlanned: (live.near || []).map(function (b) { return b.libraryModel; }).filter(Boolean),
         oniModels: live.rocks.map(function (r) { return r.obj && r.obj.userData.oniLibraryModel; }).filter(Boolean),
+        atmospherePlan: live.plan?.atmosphere || null,
+        atmosphere: live.atmosphere ? {file:live.atmosphere.file,attached:live.atmosphere.sprite.parent===live.sky,width:live.atmosphere.sprite.material.map.image.width,height:live.atmosphere.sprite.material.map.image.height} : null,
         skyBodyPlan: live.plan?.skyBody?.model || null,
         skyBody: live.skyBody ? {file:live.skyBody.file,attached:live.skyBody.obj.parent===live.sky,at:live.skyBody.obj.position.toArray()} : null,
         warpPropPlan: live.plan ? live.plan.features.map(function(f){return f.libraryModel || (f.kind==="navigation"?f.model:null);}).filter(Boolean) : [],

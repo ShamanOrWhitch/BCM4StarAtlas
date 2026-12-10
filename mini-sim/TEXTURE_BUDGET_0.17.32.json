@@ -1,0 +1,92 @@
+{
+  "version": "0.17.32",
+  "before": 135871,
+  "after": 81009,
+  "files": [
+    {
+      "path": "mini-sim/assets/textures/warp_atmo/debris_sparks.png",
+      "sha": "36d34f08ed519da7f6602796feb94e951cff3193",
+      "before": [
+        512,
+        512,
+        6452
+      ],
+      "after": [
+        256,
+        256,
+        4528
+      ]
+    },
+    {
+      "path": "mini-sim/assets/textures/warp_atmo/dust_plume_ice.png",
+      "sha": "2d9959f423964533f6ac33fa532abb079645c54c",
+      "before": [
+        512,
+        512,
+        35108
+      ],
+      "after": [
+        256,
+        256,
+        19364
+      ]
+    },
+    {
+      "path": "mini-sim/assets/textures/warp_atmo/dust_plume_rust.png",
+      "sha": "d9378225562f3155a5749ae3ffa111b4fe803986",
+      "before": [
+        512,
+        512,
+        27419
+      ],
+      "after": [
+        256,
+        256,
+        16583
+      ]
+    },
+    {
+      "path": "mini-sim/assets/textures/warp_atmo/ion_mist.png",
+      "sha": "bb26bb4bb835b3c7f5a5b883e4b82a217d4a043b",
+      "before": [
+        512,
+        512,
+        29003
+      ],
+      "after": [
+        256,
+        256,
+        16741
+      ]
+    },
+    {
+      "path": "mini-sim/assets/textures/warp_atmo/nebula_ribbon.png",
+      "sha": "c17129dce19b63b79b0f0585e369242fccdba641",
+      "before": [
+        512,
+        512,
+        25553
+      ],
+      "after": [
+        256,
+        256,
+        15301
+      ]
+    },
+    {
+      "path": "mini-sim/assets/textures/warp_atmo/star_glint.png",
+      "sha": "4e933dec898829176c1ca3fa21a63d36b6a2afec",
+      "before": [
+        512,
+        512,
+        12336
+      ],
+      "after": [
+        256,
+        256,
+        8492
+      ]
+    }
+  ],
+  "method": "2x2 indexed downsample, CRC/Adler/pixel roundtrip and alpha border"
+}

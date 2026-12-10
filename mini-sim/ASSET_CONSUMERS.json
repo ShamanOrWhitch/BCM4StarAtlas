@@ -406,8 +406,8 @@
     },
     {
       "id": "T17",
-      "status": "stock",
-      "reason": "Atmosphere maps await existing visual layer.",
+      "status": "consumer",
+      "reason": "T17 #306: six physically optimized 256px atmosphere maps replace one existing cloud sprite in matching sectors; fallback and cleanup. Browser pending.",
       "files": [
         "mini-sim/assets/textures/warp_atmo/debris_sparks.png",
         "mini-sim/assets/textures/warp_atmo/dust_plume_ice.png",
@@ -415,7 +415,16 @@
         "mini-sim/assets/textures/warp_atmo/ion_mist.png",
         "mini-sim/assets/textures/warp_atmo/nebula_ribbon.png",
         "mini-sim/assets/textures/warp_atmo/star_glint.png"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/sector-space.js",
+        "anchors": [
+          "var ATMOSPHERE_MAPS=",
+          "atmosphere: atmosphereMap(info)",
+          "applyAtmosphere(THREE,mine)",
+          "sprite.material.map=tex"
+        ]
+      }
     },
     {
       "id": "T18",

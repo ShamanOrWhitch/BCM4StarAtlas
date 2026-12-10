@@ -115,3 +115,14 @@ test("T16: four bounded low-poly sky bodies are cosmetic only",()=>{
     assert.ok(prim.reduce((s,p)=>s+d.accessors[p.indices??p.attributes.POSITION].count/3,0)<=1500);
   }
 });
+
+test("T17: all six actual lightweight atmosphere PNGs are selected by sector",()=>{
+  const w=page(),K=w.BCMSectorKinds,S=w.BCMSectorSpace,seen=new Set();
+  for(let x=-50;x<=50;x+=3)for(let y=-50;y<=50;y+=3){
+    const info=K.at(x,y),p=S.layout(info);
+    if(info.maze||["void","tufa"].includes(info.kind))assert.equal(p.atmosphere,null);
+    if(p.atmosphere){seen.add(p.atmosphere);assert.equal(S.layout(info).atmosphere,p.atmosphere);}
+  }
+  assert.equal(seen.size,6);
+  for(const f of seen){const png=readFileSync(new URL("mini-sim/assets/"+f,ROOT));assert.equal(png.readUInt32BE(0),0x89504e47);assert.equal(png.readUInt32BE(16),256);assert.equal(png.readUInt32BE(20),256);assert.ok(png.length<=20000);}
+});
