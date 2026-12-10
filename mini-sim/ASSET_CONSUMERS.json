@@ -1768,9 +1768,7 @@
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/barrier_sandstone_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/bridge_support.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/bridge_support_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_green.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_green_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_yellow.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_yellow_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/dock_platform.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/dock_platform_depth.png",
@@ -1784,7 +1782,6 @@
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/rock_cluster_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/sea_rock_arch.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/sea_rock_arch_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/shore_rocks.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/shore_rocks_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/small_sand_islet.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/small_sand_islet_depth.png",
@@ -1868,7 +1865,6 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
-        "mini-sim/first-planet/mesh/library/desert_pack01/barrel_cactus_flower.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/barrel_cactus_flower_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/cactus_cluster.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/cactus_cluster_depth.png",
@@ -1885,11 +1881,9 @@
         "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_arch_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_boulders.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_boulders_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_column.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_column_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/small_oasis.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/small_oasis_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/stepped_desert_temple.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/stepped_desert_temple_depth.png"
       ]
     },
@@ -2086,6 +2080,28 @@
           "loadStockMesh(spec.file,spec.height)",
           "drop(flower??fern, x, z, yaw)",
           "pivot.name=spec.file"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-RACE-COAST-DESERT-PROPS",
+      "status": "consumer",
+      "reason": "0.17.51: six additional lightweight authored models replace compatible existing lap scenery slots; map-road scenes unchanged; actual Twinsun/Ioki browser assertions added.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_green.glb",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_yellow.glb",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/shore_rocks.glb",
+        "mini-sim/first-planet/mesh/library/desert_pack01/barrel_cactus_flower.glb",
+        "mini-sim/first-planet/mesh/library/desert_pack01/stepped_desert_temple.glb",
+        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_column.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/race-scenery.ts",
+        "anchors": [
+          "raceLegacyPropPlan(planet:string|undefined,track:Track,props:SceneryProp[])",
+          "buoy_green.glb",
+          "barrel_cactus_flower.glb",
+          "reserved.add(slot)"
         ]
       }
     }

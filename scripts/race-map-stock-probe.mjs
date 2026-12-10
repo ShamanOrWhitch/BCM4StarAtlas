@@ -12,11 +12,11 @@ try{
  const {chromium}=createRequire(resolve(root,"tools/minisim-qa/package.json"))("playwright");
  const url=process.argv[process.argv.indexOf("--url")+1];assert.ok(url);
  browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
- for(const planet of ["fable","akenat"]){
+ for(const planet of ["fable","akenat","first","ioki"]){
   const r={planet,errors:[],responses:[]};report.cases.push(r);
   const page=await browser.newPage({viewport:{width:800,height:450}});
   page.on("pageerror",e=>r.errors.push(e.message));
-  page.on("response",resp=>{const m=new URL(resp.url()).pathname.match(/\/(race_(?:deco|shore)\/[^/]+\/[^/]+\.glb)$/);if(resp.ok()&&m)r.responses.push(m[1]);});
+  page.on("response",resp=>{const m=new URL(resp.url()).pathname.match(/\/(race_(?:deco|shore)\/[^/]+\/[^/]+\.glb|coastal_(?:environment|pack02)\/[^/]+\/[^/]+\.glb|desert_(?:details|pack01)\/[^/]+\.glb)$/);if(resp.ok()&&m)r.responses.push(m[1]);});
   try{
    await page.goto(url,{waitUntil:"domcontentloaded",timeout:30000});
    await page.waitForFunction(()=>!!window.BCMFirstPlanetConfig);
@@ -29,12 +29,20 @@ try{
    },planet);
    await page.waitForFunction(()=>window.__controlsTest?.getFleet()?.ready,null,{timeout:60000});
    await page.waitForFunction(()=>{const q=window.__controlsTest;return q?.raceDecorStatus?.().models.length===4&&q?.raceShoreStatus?.().models.length===4;},null,{timeout:45000});
+   const flat=planet==="first"||planet==="ioki";
+   if(flat)await page.waitForFunction(()=>{const d=window.__controlsTest.raceDecorStatus();return d.variantPlanned.length>0&&d.variants.length===d.variantPlanned.length;},null,{timeout:45000});
    r.decor=await page.evaluate(()=>window.__controlsTest.raceDecorStatus());
    r.shore=await page.evaluate(()=>window.__controlsTest.raceShoreStatus());
    for(const group of [r.decor,r.shore]){
     assert.deepEqual(group.models.map(m=>m.file).sort(),[...group.planned].sort());
     for(const m of group.models){assert.ok(m.file.includes("/"+planet+"/"));assert.ok(r.responses.includes(m.file));assert.ok(m.triangles<=1200);assert.ok(m.at.every(Number.isFinite));}
    }
+   assert.deepEqual(r.decor.variants.map(m=>m.file).sort(),[...r.decor.variantPlanned].sort());
+   if(flat){
+    const expected=planet==="first"?["desert_details/cactus_barrel_tall.glb","desert_pack01/desert_pyramid.glb","desert_pack01/barrel_cactus_flower.glb","desert_pack01/stepped_desert_temple.glb","desert_pack01/sandstone_column.glb"]:["coastal_environment/coastal_environment/palm_tree.glb","coastal_environment/coastal_environment/navigation_buoy_red.glb","coastal_pack02/coastal_pack02/rock_cluster.glb","coastal_pack02/coastal_pack02/buoy_green.glb","coastal_pack02/coastal_pack02/buoy_yellow.glb","coastal_pack02/coastal_pack02/shore_rocks.glb"];
+    assert.deepEqual(r.decor.variantPlanned.slice().sort(),expected.sort());
+    for(const m of r.decor.variants){assert.ok(r.responses.includes(m.file));assert.ok(m.triangles<=800);assert.ok(m.at.every(Number.isFinite));}
+   }else assert.equal(r.decor.variants.length,0);
    assert.deepEqual(r.errors,[]);
   }finally{await page.close();}
  }
