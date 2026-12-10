@@ -9,7 +9,7 @@ import { createSeededRandom, seededShuffle } from "./seed";
 import { ROAD_Y, sampleAt, type Track } from "./track";
 import { aimNose, bake } from "./island/bake";
 import { libraryUrl, propUrl } from "./mesh-url";
-import { raceSceneryFor, sceneryProps, raceDecorPlan, type RaceScenery, type SceneryProp } from "./race-scenery";
+import { raceSceneryFor, sceneryProps, raceDecorPlan, raceShorePlan, LAP_SHORE, type RaceScenery, type SceneryProp } from "./race-scenery";
 
 export type Phase = "gate" | "race" | "pause" | "finish";
 
@@ -83,6 +83,7 @@ export type World = {
   auditGates: () => HazardAudit;
   landmarkStatus: () => {loaded:boolean;failed:boolean;settled:boolean;visible:boolean;fallback:boolean;anchor:number[]};
   raceDecorStatus: () => {planned:string[]; models:{file:string;triangles:number;at:number[]}[]};
+  raceShoreStatus: () => {planned:string[]; models:{file:string;triangles:number;at:number[]}[]};
   auditLandmark: () => HazardAudit;
   hazardStatus: () => HazardStatus;
   auditHazards: () => HazardAudit[];
@@ -331,16 +332,16 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     new THREE.MeshStandardMaterial({ color: 0x14748c, roughness: 0.48, metalness: 0.08 }),
   );
   water.rotation.x = -Math.PI / 2;
-  water.position.y = 0.2;
+  water.position.y = LAP_SHORE.water;
   water.receiveShadow = true;
   scene.add(water);
 
   const shoal = new THREE.Mesh(
-    new THREE.RingGeometry(48, 136, 80),
+    new THREE.RingGeometry(48, LAP_SHORE.radius, 80),
     new THREE.MeshStandardMaterial({ color: 0xe6d3a3, roughness: 0.92 }),
   );
   shoal.rotation.x = -Math.PI / 2;
-  shoal.position.y = 1.05;
+  shoal.position.y = LAP_SHORE.ground;
   shoal.receiveShadow = true;
   scene.add(shoal);
 
@@ -651,6 +652,12 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const trackRef = { current: null as Track | null };
   let decor: THREE.Group | null = null;
   let decorPlanFiles: string[] = [];
+  let shorePlanFiles: string[] = [];
+  function raceShoreStatus() {
+    const models:{file:string;triangles:number;at:number[]}[]=[];
+    decor?.traverse(o=>{const m=o as THREE.Mesh;if(m.isMesh&&m.userData.raceShoreFile)models.push({file:m.userData.raceShoreFile,triangles:m.geometry.getAttribute("position").count/3,at:m.position.toArray()});});
+    return {planned:shorePlanFiles.slice(),models};
+  }
   function raceDecorStatus() {
     const models:{file:string;triangles:number;at:number[]}[]=[];
     decor?.traverse(o=>{const m=o as THREE.Mesh;if(m.isMesh&&m.userData.raceDecorFile)models.push({file:m.userData.raceDecorFile,triangles:m.geometry.getAttribute("position").count/3,at:m.position.toArray()});});
@@ -1151,7 +1158,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     decor = new THREE.Group();
     decor.name = "race-decor-" + scenery.id;
     const here = decor;
-    decorPlanFiles=[];
+    decorPlanFiles=[];shorePlanFiles=[];
     scene.add(decor);
     const lin = (c: [number, number, number]): Rgb => {
       const out = new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
@@ -1314,6 +1321,21 @@ export function createWorld(canvas: HTMLCanvasElement): World {
 
     // On a planet map the land, its towns and roads are the scenery (drawn by showMap); no lap props.
     if (!track.heightAt) {
+      const shore=raceShorePlan(sceneryPlanet,track);
+      shorePlanFiles=shore.map(p=>p.file);
+      const shoreLoader=new GLTFLoader();
+      for(const spec of shore){
+        void shoreLoader.loadAsync(libraryUrl(spec.file)).then(gltf=>{
+          if(disposed||decor!==here){disposeRaw(gltf.scene);return;}
+          // Bake only mesh geometry; punctual lights are not copied.
+          const mesh=bakeOwned(gltf.scene,spec.size,spec.axis);
+          if(mesh.geometry.getAttribute("position").count/3>1200){retire(mesh);return;}
+          mesh.position.set(spec.x,spec.y,spec.z);
+          mesh.rotation.y=spec.yaw;
+          mesh.name=spec.file;mesh.userData.raceShoreFile=spec.file;
+          here.add(mesh);
+        }).catch(()=>{/* optional shore scenery, no race blockage */});
+      }
       const props=sceneryProps(track,scenery,sceneSeed);
       const planned=raceDecorPlan(sceneryPlanet,track,props);
       const propGroups=props.map(prop=>{const g=buildProp(prop);here.add(g);return g;});
@@ -1597,6 +1619,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     auditGates,
     landmarkStatus,
     raceDecorStatus,
+    raceShoreStatus,
     auditLandmark,
     auditPrograms() {
       if(disposed)throw Error("race world disposed");

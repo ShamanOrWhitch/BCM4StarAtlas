@@ -439,8 +439,8 @@
     },
     {
       "id": "T18",
-      "status": "stock",
-      "reason": "Race shore awaits buildProp integration.",
+      "status": "consumer",
+      "reason": "T18 #308: one planet-specific outpost on existing flat lap shoreline, pier/boat at waterline and tent/tower on shoal, off track, generation guard. Browser pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/race_shore/akenat/mechanics_boat.glb",
         "mini-sim/first-planet/mesh/library/race_shore/akenat/mechanics_tent_crates.glb",
@@ -466,7 +466,17 @@
         "mini-sim/first-planet/mesh/library/race_shore/pearce/mechanics_tent_crates.glb",
         "mini-sim/first-planet/mesh/library/race_shore/pearce/pier_walkway_8m.glb",
         "mini-sim/first-planet/mesh/library/race_shore/pearce/signal_tower.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "raceShorePlan(sceneryPlanet,track)",
+          "shoreLoader.loadAsync(libraryUrl(spec.file))",
+          "bakeOwned(gltf.scene,spec.size,spec.axis)",
+          "mesh.userData.raceShoreFile=spec.file",
+          "here.add(mesh)"
+        ]
+      }
     },
     {
       "id": "T19-T21",

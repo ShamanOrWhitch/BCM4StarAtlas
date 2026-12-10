@@ -195,3 +195,28 @@ export function raceDecorPlan(planet: string | undefined, track: Track, props: S
     ]
   };
 }
+
+// T18: the existing lap shoal is a ring at 48..136m, top y=1.05;
+// the surrounding water is y=.2. Keep the 8m pier across that edge.
+export const LAP_SHORE = { radius:136, ground:1.05, water:.2 };
+export function raceShorePlan(planet: string | undefined, track: Track) {
+  if (!planet || !["first","akenat","ioki","pearce","fable","opus"].includes(planet) || track.heightAt || !track.samples.length) return [];
+  const prefix="race_shore/"+planet+"/";
+  const start=track.samples[0],heading=Math.atan2(start.x,start.z);
+  const point=(file:string,r:number,a:number,y:number,yaw:number,size:number,axis:"y"|"xz",clearance:number)=>({
+    file:prefix+file+".glb",x:Math.sin(a)*r,z:Math.cos(a)*r,y,yaw,size,axis,clearance
+  });
+  // Closest safe angular position to the start/finish line first.
+  for(let i=0;i<24;i++){
+    const offset=i===0?0:Math.ceil(i/2)*(i%2?1:-1)*Math.PI/12;
+    const a=heading+offset;
+    const items=[
+      point("pier_walkway_8m",LAP_SHORE.radius,a,LAP_SHORE.water,a,8,"xz",4.5),
+      point("mechanics_boat",144,a+.045,LAP_SHORE.water,a+Math.PI/2,3.65,"xz",2.6),
+      point("mechanics_tent_crates",128,a+.075,LAP_SHORE.ground,a,5.4,"xz",3.5),
+      point("signal_tower",128,a-.075,LAP_SHORE.ground,a,5.07,"y",1.8),
+    ];
+    if(items.every(p=>track.samples.every(s=>Math.hypot(s.x-p.x,s.z-p.z)>track.halfWidth+4+p.clearance)))return items;
+  }
+  return [];
+}

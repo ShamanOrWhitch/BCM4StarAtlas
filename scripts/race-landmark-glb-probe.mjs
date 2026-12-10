@@ -15,11 +15,11 @@ try {
  const url=process.argv[process.argv.indexOf("--url")+1];assert.ok(url);
  browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
  for(const missing of [false,true]){
-  const r={missing,requests:[],errors:[],decorRequests:[]};report.cases.push(r);
+  const r={missing,requests:[],errors:[],decorRequests:[],shoreRequests:[]};report.cases.push(r);
   const page=await browser.newPage({viewport:{width:800,height:450}});
   let release;const held=new Promise(r=>release=r);
   page.on("pageerror",e=>r.errors.push(e.message));
-  page.on("response",resp=>{const p=new URL(resp.url()).pathname;const m=p.match(/\/(race_deco\/[^/]+\/[^/]+\.glb)$/);if(resp.ok()&&m)r.decorRequests.push(m[1]);});
+  page.on("response",resp=>{const p=new URL(resp.url()).pathname;const m=p.match(/\/(race_deco\/[^/]+\/[^/]+\.glb)$/);if(resp.ok()&&m)r.decorRequests.push(m[1]);const s=p.match(/\/(race_shore\/[^/]+\/[^/]+\.glb)$/);if(resp.ok()&&s)r.shoreRequests.push(s[1]);});
   try{
    await page.route(/\/race_landmark\/island_keep\.glb(?:\?|$)/,async route=>{
     r.requests.push(new URL(route.request().url()).pathname.split("/").pop());
@@ -49,6 +49,12 @@ try {
    r.decor=await page.evaluate(()=>window.__controlsTest.raceDecorStatus());
    assert.deepEqual(r.decor.models.map(m=>m.file).sort(),[...r.decor.planned].sort());
    for(const m of r.decor.models){assert.ok(r.decorRequests.includes(m.file));assert.ok(m.file.startsWith("race_deco/pearce/"));assert.ok(m.triangles<=800);}
+   await page.waitForFunction(()=>window.__controlsTest?.raceShoreStatus?.().models.length===4,null,{timeout:30000});
+   r.shore=await page.evaluate(()=>window.__controlsTest.raceShoreStatus());
+   assert.deepEqual(r.shore.models.map(m=>m.file).sort(),[...r.shore.planned].sort());
+   for(const m of r.shore.models){assert.ok(r.shoreRequests.includes(m.file));assert.ok(m.file.startsWith("race_shore/pearce/"));assert.ok(m.triangles<=1200);}
+   for(const m of r.shore.models)assert.equal(m.at[1],/pier|boat/.test(m.file)?.2:1.05);
+
 
    if(!missing){
     const {before,after,...metrics}=await page.evaluate(()=>window.__controlsTest.auditLandmark());

@@ -81,3 +81,28 @@ test("T14: all 24 actual low-poly lap models use distinct planet plans and safe 
   }
   assert.equal(count,24);
 });
+
+test("T18: all 24 shore models are lightweight and remain outside the race lane",()=>{
+  let count=0;
+  for(const planet of ["first","akenat","ioki","pearce","fable","opus"]){
+    const race=sim.createRace(7,planet,1),track={...race.track,heightAt:undefined};
+    const p=scenery.raceShorePlan(planet,track);
+    assert.equal(p.length,4,planet);
+    for(const s of p){
+      assert.ok(track.samples.every(t=>Math.hypot(t.x-s.x,t.z-s.z)>track.halfWidth+4+s.clearance));
+      const radius=Math.hypot(s.x,s.z);
+      if(s.file.includes("pier")){assert.ok(Math.abs(radius-136)<1e-6);assert.equal(s.y,.2);}
+      else if(s.file.includes("boat")){assert.ok(radius>140);assert.equal(s.y,.2);}
+      else {assert.ok(radius+s.clearance<136);assert.equal(s.y,1.05);}
+      const glb=readFileSync(new URL("mini-sim/first-planet/mesh/library/"+s.file,ROOT));
+      assert.equal(glb.readUInt32LE(0),0x46546c67);assert.ok(glb.length<=60000,s.file);
+      const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+      assert.equal(d.images?.length??0,0);
+      assert.ok(d.meshes.flatMap(m=>m.primitives).reduce((sum,p)=>sum+d.accessors[p.indices??p.attributes.POSITION].count/3,0)<=1200);
+      count++;
+    }
+    for(let i=0;i<p.length;i++)for(let j=i+1;j<p.length;j++)assert.ok(Math.hypot(p[i].x-p[j].x,p[i].z-p[j].z)>p[i].clearance+p[j].clearance);
+    assert.deepEqual(scenery.raceShorePlan(planet,{...track,heightAt:()=>0}),[]);
+  }
+  assert.equal(count,24);
+});
