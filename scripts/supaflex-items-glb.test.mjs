@@ -63,3 +63,22 @@ test("the six item GLBs are consumed by existing cell meshes and exit states rem
   assert.equal(pick("E",false),"exitShut"); assert.equal(pick("E",true),"exitOpen");
   for(const cell of ["G","D","O","#","."," "]) assert.equal(pick(cell,true),null);
 });
+
+test("V2 mobs retain v1 budgets and animation nodes; two hole rings are consumed", () => {
+  const src = readFileSync(join(root,"mini-sim/first-planet/src/game/supaflex/view.ts"),"utf8");
+  const get = file => { const bytes=readFileSync(join(library,file)); return JSON.parse(bytes.toString("utf8",20,20+bytes.readUInt32LE(12))); };
+  const cost = j => {const p=j.meshes.flatMap(m=>m.primitives);return [p.reduce((n,x)=>n+j.accessors[x.indices].count/3,0),p.length];};
+  for(const kind of ["b","d","s","k","r","w"]){
+    const old=get("supaflex_mob_"+kind+".glb"), v2=get("mobs-v2/supaflex_mob_"+kind+".glb");
+    assert.deepEqual(cost(v2),cost(old)); assert.equal(v2.images?.length||0,0);
+  }
+  const names = new Set(get("mobs-v2/supaflex_mob_b.glb").nodes.map(n=>n.name));
+  for(const n of ["leg_L1","leg_L2","leg_L3","leg_R1","leg_R2","leg_R3"]) assert.ok(names.has(n));
+  assert.match(src,/parts\.leg_L1 \? V2_BEETLE_LEGS/);
+  assert.match(src,/parts\.body_rise\.visible = mb\.mode === "up"/);
+  assert.ok(src.includes("supaflex/mobs-v2/supaflex_mob_"));
+  assert.ok(src.includes("supaflex/mobs-v2/supaflex_hole_"));
+  for(const color of ["green","yellow"]) assert.deepEqual(cost(get("mobs-v2/supaflex_hole_"+color+".glb")),[320,2]);
+  assert.match(src,/mesh\.geometry = hole/);
+  assert.match(src,/const MOB_KINDS = \["b", "d", "s", "k", "r", "w"\]/);
+});

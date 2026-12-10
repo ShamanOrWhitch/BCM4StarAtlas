@@ -636,20 +636,27 @@
     },
     {
       "id": "SUPAFLEX-V2",
-      "status": "stock",
-      "reason": "v2 mobs/hole models await view integration.",
+      "status": "consumer",
+      "reason": "0.17.38 #312: six playable V2 mobs and two hole rings wired into existing board; v1 fallback, revised leg/worm animation adapters, one baked hole mesh. Browser pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_hole_green.glb",
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_hole_yellow.glb",
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_b.glb",
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_d.glb",
-        "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_g.glb",
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_k.glb",
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_r.glb",
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_s.glb",
-        "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_t.glb",
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_w.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/supaflex/view.ts",
+        "anchors": [
+          "supaflex/mobs-v2/supaflex_mob_",
+          "supaflex/mobs-v2/supaflex_hole_",
+          "V2_BEETLE_LEGS",
+          "mesh.geometry = hole"
+        ]
+      }
     },
     {
       "id": "SUPAFLEX-TILES",
@@ -1922,6 +1929,15 @@
       "files": [
         "mini-sim/assets/mesh/ships/lod/calico_enforcer_lod1.glb",
         "mini-sim/assets/mesh/ships/lod/calico_enforcer_lod2.glb"
+      ]
+    },
+    {
+      "id": "SUPAFLEX-V2-FUTURE-MOBS",
+      "status": "stock",
+      "reason": "Reviewed #312: ghost g/tank t lack MobKind/core rules. Retain models, do not introduce enemies without gameplay design.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_g.glb",
+        "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_t.glb"
       ]
     }
   ]

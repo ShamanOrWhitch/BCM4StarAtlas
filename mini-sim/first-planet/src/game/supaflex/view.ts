@@ -14,6 +14,10 @@ import { doorsOpen, roomRect, FUSE, type Board } from "./core";
 
 /** Mob models made by tools/supaflex/generate-mobs.mjs (Dr Arena, 08.12.2026) into mesh/library/supaflex/. */
 const MOB_KINDS = ["b", "d", "s", "k", "r", "w"] as const;
+const V2_BEETLE_LEGS: Array<[string, number]> = [
+  ["leg_L1",0],["leg_L2",1],["leg_L3",0],
+  ["leg_R1",1],["leg_R2",0],["leg_R3",1],
+];
 /** Walking legs of a model and their gait phase (0 / 1): a tripod for the bug, diagonal pairs for the кусач. */
 const MOB_LEGS: Record<string, Array<[string, number]>> = {
   b: [["leg_FL", 0], ["leg_FM", 1], ["leg_FR", 0], ["leg_BL", 1], ["leg_BM", 0], ["leg_BR", 1]],
@@ -367,9 +371,36 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       } finally { releaseItemSource(source); }
     }).catch(() => { /* primitive cell remains playable */ });
   }
+  const holeModels: Array<THREE.BufferGeometry | undefined> = [];
+  for (const [side, color] of ["green", "yellow"].entries()) {
+    void modelLoader.loadAsync(libraryUrl("supaflex/mobs-v2/supaflex_hole_" + color + ".glb")).then(gltf => {
+      const source = gltf.scene;
+      try {
+        if (disposed) return;
+        // Retain the dark center, not an invisible gap revealing the board.
+        const center = new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,.04,24),
+          new THREE.MeshStandardMaterial({color:0x020305,roughness:1}));
+        source.add(center);
+        const mesh = bake(source,.76,"xz");
+        const geometry = mesh.geometry;
+        geometry.rotateX(Math.PI / 2);
+        geometry.computeBoundingSphere();
+        const count = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
+        if (count > 500 || count <= 0) { geometry.dispose(); return; }
+        geos.push(geometry);
+        holeModels[side] = geometry;
+      } finally { releaseItemSource(source); }
+    }).catch(() => { /* original dark hole remains */ });
+  }
+  // V2 models have the same triangle/primitive budgets as the playable v1 mobs.
+  // Keep the old source as a network fallback; do not introduce unsupported g/t AI.
   for (const kind of MOB_KINDS) {
-    modelLoader.loadAsync(libraryUrl(`supaflex/supaflex_mob_${kind}.glb`)).then((gltf) => {
-      if (disposed) return;
+    modelLoader.loadAsync(libraryUrl(`supaflex/mobs-v2/supaflex_mob_${kind}.glb`))
+      .catch(error => {
+        if (disposed) throw error;
+        return modelLoader.loadAsync(libraryUrl(`supaflex/supaflex_mob_${kind}.glb`));
+      }).then((gltf) => {
+      if (disposed) { releaseItemSource(gltf.scene); return; }
       gltf.scene.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
@@ -537,7 +568,7 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   function animateModel(mb: Board["mobs"][number], grp: THREE.Group, parts: Record<string, THREE.Object3D>, i: number, now: number, glideK: number) {
     const hunting = mb.mode === "hunt";
     grp.position.z = MOB_FLOOR;
-    const legs = MOB_LEGS[mb.kind];
+    const legs = mb.kind === "b" && parts.leg_L1 ? V2_BEETLE_LEGS : MOB_LEGS[mb.kind];
     if (legs) {
       const gait = glideK < 1 ? 0.5 : 0.08, pace = hunting ? 0.05 : 0.03;
       for (const [name, phase] of legs) { const leg = parts[name]; if (leg) leg.rotation.y = Math.sin(now * pace + phase * Math.PI + i) * gait; }
@@ -546,6 +577,11 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       grp.position.z = MOB_FLOOR + 0.2 + Math.sin(now * 0.006 + i) * 0.05;
       if (parts.rotor_L) parts.rotor_L.rotation.y = now * 0.03;
       if (parts.rotor_R) parts.rotor_R.rotation.y = -now * 0.03;
+      else if (parts.rotor_blades_R && parts.rotor_arm_R) {
+        // Some V2 exports flatten the right rotor. Reparenting would change
+        // its authored origin; the blade mesh itself still spins around Y.
+        parts.rotor_blades_R.rotation.y = -now * 0.03;
+      }
     } else if (mb.kind === "s") {
       const w = 1 + Math.sin(now * 0.008 + i) * 0.08;
       grp.scale.set(w, w, 2 - w);
@@ -563,6 +599,10 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       grp.visible = grp.visible && (mb.mode === "warn" || mb.mode === "up");
       if (parts.mound) parts.mound.visible = mb.mode === "warn" || mb.mode === "up";
       if (parts.body) parts.body.visible = mb.mode === "up";
+      if (parts.body_rise) {
+        parts.body_rise.visible = mb.mode === "up";
+        parts.body_rise.position.y = .15 + (mb.mode === "up" ? Math.sin(now * .01 + i) * .025 : 0);
+      }
       if (mb.mode === "up") grp.position.z = MOB_FLOOR + Math.sin(now * 0.01 + i) * 0.03 - 0.03;
       grp.rotation.z += Math.sin(now * 0.005 + i) * 0.25;
     }
@@ -640,6 +680,17 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
         mesh.position.y -= gl.dy * (1 - k);
         mesh.rotation.z = -gl.dx * (1 - k) * 1.2;
         if (k >= 1) glide.delete(x + ":" + y);
+      }
+      const hole = c === "O" ? holeModels[s] : undefined;
+      if (mesh.visible && hole) {
+        const extra = Math.max(0, (hole.index?.count ?? hole.attributes.position.count) / 3 -
+          (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3);
+        if (itemExtraTriangles + extra <= ITEM_EXTRA_TRIANGLE_BUDGET) {
+          itemExtraTriangles += extra;
+          mesh.geometry = hole;
+          mesh.material = itemMat;
+          mesh.rotation.set(0,0,0);
+        }
       }
       const itemKey = stockItemKey(c, b.cores >= b.need);
       const item = itemKey && itemModels[itemKey];
