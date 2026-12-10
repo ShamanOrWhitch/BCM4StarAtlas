@@ -1616,7 +1616,7 @@
     {
       "id": "AUDIT-LOSS#287:assets/ring-bosses",
       "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "reason": "Remaining stock: six active phase GLBs reconciled separately in RING-BOSS-PHASES (#354). Other source art/rear forms/old models still require individual consumer verification.",
       "files": [
         "mini-sim/assets/ring-bosses/boss-1-roller@1024.webp",
         "mini-sim/assets/ring-bosses/boss-1-roller@512.png",
@@ -1630,18 +1630,12 @@
         "mini-sim/assets/ring-bosses/boss-5-runner@512.png",
         "mini-sim/assets/ring-bosses/boss-6-stalker@1024.webp",
         "mini-sim/assets/ring-bosses/boss-6-stalker@512.png",
-        "mini-sim/assets/ring-bosses/mesh/boss-1-roller.glb",
         "mini-sim/assets/ring-bosses/mesh/boss-2-walker.glb",
         "mini-sim/assets/ring-bosses/mesh/boss-3-orbiter.glb",
         "mini-sim/assets/ring-bosses/mesh/boss-4-brawler.glb",
         "mini-sim/assets/ring-bosses/mesh/boss-5-runner.glb",
         "mini-sim/assets/ring-bosses/mesh/boss-6-stalker.glb",
         "mini-sim/assets/ring-bosses/mesh/maze/maze-shadow-minion.glb",
-        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-2-walker.glb",
-        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-3-orbiter.glb",
-        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-4-brawler.glb",
-        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-5-runner.glb",
-        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-6-stalker.glb",
         "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-form-sheet.png",
         "mini-sim/assets/ring-bosses/mesh/rear-forms/phase-2-roller-rear.glb",
         "mini-sim/assets/ring-bosses/mesh/rear-forms/phase-2-walker-rear.glb",
@@ -1670,6 +1664,27 @@
         "mini-sim/assets/ring-bosses/phase-art/phase-5-runner@1024.webp",
         "mini-sim/assets/ring-bosses/phase-art/phase-6-stalker@1024.webp",
         "mini-sim/assets/ring-bosses/video/brawler-poses.jpg"
+      ]
+    },
+    {
+      "id": "RING-BOSS-PHASES",
+      "status": "consumer",
+      "reason": "Six existing Ring boss phase GLBs selected by ringBossModelPaths; #354 scopes cache and raw GLTF cleanup to a Ring world. Live/browser parity pending.",
+      "consumer": {
+        "source": "mini-sim/assets/js/ring-platformer.js",
+        "anchors": [
+          "const ringBossModelPaths = [",
+          "loadRingBossGltf(world,path)",
+          "disposeRingBossModels(worldState)"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/ring-bosses/mesh/boss-1-roller.glb",
+        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-2-walker.glb",
+        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-3-orbiter.glb",
+        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-4-brawler.glb",
+        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-5-runner.glb",
+        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-6-stalker.glb"
       ]
     },
     {

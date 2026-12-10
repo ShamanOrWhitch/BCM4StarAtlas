@@ -24,3 +24,30 @@ test("the Pig's whole body leaves the stage after its defeat", () => {
 test("form models show their painted art as drawn", () => {
   assert.match(ring, /emissiveMap = material\.map/, "form GLBs are lit only by the arena lights and read dark");
 });
+
+
+test("Ring phase GLTF cache belongs to one world and releases resources even on a late callback",async()=>{
+  const from=ring.indexOf("    function disposeRingBossGltf("),to=ring.indexOf("    function playRingBossAnimation(",from);
+  assert.ok(from>=0&&to>from);
+  const loads=[];
+  class Loader{load(url,ok){loads.push({url,ok});}}
+  const {loadRingBossGltf,disposeRingBossModels}=new Function("ringBossAssetUrl","ensureRingBossLoader",ring.slice(from,to)+";return {loadRingBossGltf,disposeRingBossModels};")(s=>s,()=>Promise.resolve(Loader));
+  const make=()=>{let disposed=0;const res={dispose:()=>disposed++},tex={isTexture:true,dispose:()=>disposed++},mat={map:tex,emissiveMap:tex,dispose:()=>disposed++};
+    const node={isMesh:true,geometry:res,material:mat};
+    return {gltf:{scene:{traverse:fn=>{fn(node);fn(node);}}},count:()=>disposed};};
+  const a={bosses:[]},b={bosses:[]};
+  const p=loadRingBossGltf(a,"roller"),duplicate=loadRingBossGltf(a,"roller"),other=loadRingBossGltf(b,"roller");
+  assert.equal(p,duplicate);assert.notEqual(p,other);
+  await Promise.resolve();assert.equal(loads.length,2);
+  const x=make();loads[0].ok(x.gltf);assert.equal(await p,x.gltf);
+  disposeRingBossModels(a);assert.equal(x.count(),3);disposeRingBossModels(a);assert.equal(x.count(),3);
+  const y=make();const rejected=assert.rejects(other,/Ring world closed/);
+  disposeRingBossModels(b);loads[1].ok(y.gltf);await rejected;assert.equal(y.count(),3);
+  await assert.rejects(loadRingBossGltf(a,"roller"),/Ring world closed/);
+});
+
+test("Ring exit stops phase mixers before releasing shared sources and cleans active chase",()=>{
+  assert.match(ring,/record\.mixer\?\.stopAllAction\(\)/);
+  assert.match(ring,/record\.mixer\?\.uncacheRoot\?\.\(record\.model\)/);
+  assert.match(ring,/if\(worldState\.chase\)endRunnerChase\(\);[\s\S]{0,160}disposeRingBossModels\(worldState\)/);
+});

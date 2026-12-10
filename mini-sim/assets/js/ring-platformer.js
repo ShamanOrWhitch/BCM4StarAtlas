@@ -86,7 +86,6 @@
       "ring-bosses/mesh/phase-forms/phase-5-runner.glb",
       "ring-bosses/mesh/phase-forms/phase-6-stalker.glb"
     ];
-    const ringBossGltfCache = new Map();
     let ringBossLoaderPromise = null;
 
     function ringBossAssetUrl(relativePath) {
@@ -131,18 +130,58 @@
       return ringBossLoaderPromise;
     }
 
-    function loadRingBossGltf(relativePath) {
+    // Raw GLTFs own the geometry/maps shared by their clones. Keep them only
+    // for this Ring world, and release once after the last clone leaves it.
+    function disposeRingBossGltf(gltf) {
+      const geos=new Set(),mats=new Set(),textures=new Set();
+      gltf?.scene?.traverse(node=>{
+        if(!node.isMesh)return;
+        if(node.geometry)geos.add(node.geometry);
+        for(const mat of Array.isArray(node.material)?node.material:[node.material]){
+          if(!mat||mats.has(mat))continue;
+          mats.add(mat);
+          for(const value of Object.values(mat))if(value?.isTexture)textures.add(value);
+        }
+      });
+      for(const resource of [...textures,...mats,...geos])resource.dispose?.();
+    }
+
+    function disposeRingBossModels(world) {
+      if(!world)return;
+      world.disposed=true;
+      for(const boss of world.bosses||[]){
+        for(const record of boss.phaseModels||[]){
+          if(!record)continue;
+          record.mixer?.stopAllAction();
+          record.mixer?.uncacheRoot?.(record.model);
+        }
+        boss.phaseModels=[];
+      }
+      for(const gltf of world.bossGltfAssets||[])disposeRingBossGltf(gltf);
+      world.bossGltfAssets?.clear();
+      world.bossGltfCache?.clear();
+    }
+
+    function loadRingBossGltf(world,relativePath) {
+      if(!world||world.disposed)return Promise.reject(new Error("Ring world closed"));
+      const cache=world.bossGltfCache||(world.bossGltfCache=new Map());
+      const assets=world.bossGltfAssets||(world.bossGltfAssets=new Set());
       const key = String(relativePath || "");
-      if (ringBossGltfCache.has(key)) return ringBossGltfCache.get(key);
+      if (cache.has(key)) return cache.get(key);
       const url = ringBossAssetUrl(key);
       if (!url) return Promise.reject(new Error("Ring boss asset is not registered: " + key));
       const pending = ensureRingBossLoader().then((Loader) => new Promise((resolve, reject) => {
+        if(world.disposed){reject(new Error("Ring world closed"));return;}
         new Loader().load(url, resolve, undefined, reject);
-      })).catch((error) => {
-        ringBossGltfCache.delete(key);
+      })).then(gltf=>{
+        if(world.disposed){disposeRingBossGltf(gltf);throw new Error("Ring world closed");}
+        assets.add(gltf);
+        return gltf;
+      }).catch((error) => {
+        cache.delete(key);
         throw error;
       });
-      ringBossGltfCache.set(key, pending);
+      cache.set(key, pending);
       return pending;
     }
 
@@ -429,7 +468,7 @@
         boss.phaseModels = new Array(ringBossModelPaths.length).fill(null);
         if (!boss.hasPhases) return;
         ringBossModelPaths.forEach((path, phaseOffset) => {
-          loadRingBossGltf(path).then((gltf) => {
+          loadRingBossGltf(world,path).then((gltf) => {
             if (world.disposed || !boss.group || !world.group.parent) return;
             const phaseGroup = boss.phaseGroups[phaseOffset];
             if (!phaseGroup) return;
@@ -438,6 +477,7 @@
             // the arena lights): the art map also drives the emissive channel.
             const brighten = (source) => {
               const material = source.clone();
+              world.materials.push(material);
               // The form GLBs carry v growing upwards while GLTFLoader keeps flipY off: the
               // art came out upside down (owner's screenshot of the Brawler). Flip it back once.
               // (flipY does not apply to the ImageBitmaps GLTFLoader makes, so the uv transform does it.)
@@ -3723,8 +3763,8 @@
           object.position.x -= center.x; object.position.z -= center.z; object.position.y -= box2.min.y;
           return object;
         };
-        const place = (key, path, parent, proxy, build) => loadRingBossGltf(path).then((gltf) => {
-          if (worldState.chase !== chase) return;
+        const place = (key, path, parent, proxy, build) => loadRingBossGltf(worldState,path).then((gltf) => {
+          if (worldState.disposed || worldState.chase !== chase) return;
           const holder = new THREE.Group();
           const model = gltf.scene.clone(true);
           // The Jetjet GLBs carry vertex colours and no normals: lit materials draw them
@@ -5313,7 +5353,9 @@
         window.removeEventListener("keyup", keyboardMove, true);
         window.removeEventListener("resize", resize2d);
         if (worldState.cellPath && worldState.cellPath.room) worldState.cellPath.room.parent?.remove(worldState.cellPath.room);
+        if(worldState.chase)endRunnerChase();
         worldState.group.parent?.remove(worldState.group);
+        disposeRingBossModels(worldState);
         worldState.group.traverse((object) => {
           if (object.geometry && object.geometry !== worldState.boxGeometry) {
             // Meshes share a small set of geometries; special crystal geometries are disposed below.

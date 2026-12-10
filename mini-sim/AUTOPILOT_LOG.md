@@ -69,3 +69,5 @@
 - 2026-12-10 — Dr GPT — stock NPC aliases / baked lifecycle #352 / 0.17.82, base 75aed50e — exact three GLB aliases, remove 4 unused requests, raw baked source disposal, guard closed scene. CI pending. Далее независимая защита пропсов при 404.
 
 - 2026-12-10 — Dr GPT — island prop isolation #353 / 0.17.83, base f1925ef4 — per-asset fallback for 25 base props, retain remaining models and quest anchors after 404, no fallback when closed, bridge deck parity, tests. CI pending.
+
+- 2026-12-10 — Dr GPT — RING-BOSS-PHASES #354 / 0.17.84, base d3983f9b — six actual consumers, per-world raw GLTF ownership/cache, release on exit/late callback, mixer and chase cleanup. CI pending. Remaining ring source art/rear forms review separate.
