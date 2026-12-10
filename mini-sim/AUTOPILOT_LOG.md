@@ -59,3 +59,5 @@
 - 2026-12-10 — Dr GPT — BUG-065 step4 #347 / 0.17.79 (Tower 0.2.96), base d3781a3f — shared last-input hint selector, no new polling, preserve pad allocation, standalone dependency, behavior tests; CI pending. Далее шаг 5 Crew Core / оставшиеся stock consumers.
 
 - 2026-12-10 — Dr GPT — owner backlog #348 / IDEA-082 + BUG-083 + IDEA-083, base 395bc43c — записано указание владельца для этапа после склада 9 декабря; только журналы/HANDOFF/координация, runtime и 0.17.79 не менялись. Текущая очередь продолжается с BUG-065 Crew Core / складских потребителей, Orbis не трогать до новой фазы.
+
+- 2026-12-10 — Dr GPT — BUG-065 step5 / input edge #349 / 0.17.80, base 6868cc0 — true pad edge latch, separate hintKind, RU Hull copy, actual RED Tower version equality; focused tests. No player reassignment/Orbis; CI pending. Далее потребители hintKind или stock.

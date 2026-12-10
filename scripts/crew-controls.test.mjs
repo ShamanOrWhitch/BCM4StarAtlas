@@ -49,8 +49,9 @@ test("Gamepad axes provide analog moveX/moveY and button actions produce one-sho
   pad.buttons[3].pressed = true;
   controls.gamepad(pad);
   const first = controls.intent();
-  assert.equal(first.moveX, 0.65);
-  assert.equal(first.moveY, -0.72);
+  // Default shared dead zone rescales the remaining stick range linearly.
+  assert.ok(Math.abs(first.moveX-(.65-.22)/.78)<1e-12);
+  assert.ok(Math.abs(first.moveY-(-.72+.22)/.78)<1e-12);
   assert.equal(first.jump, true);
   assert.equal(first.jumpEdge, true);
   assert.equal(first.fire, true);
@@ -141,4 +142,28 @@ test("mouse/tilt analog input enters the same normalized Crew Core intent", () =
   assert.equal(first.stickY, 0.4);
   controls.analog(0, 0);
   assert.deepEqual([controls.intent().moveX, controls.intent().moveY], [0, 0]);
+});
+
+test("Crew Core held pad does not regenerate jump, dash or activate edges at poll rate",()=>{
+  const c=core.createCrewControls({playerIndex:0});
+  const pad={connected:true,axes:[.65,-.72],buttons:Array.from({length:16},()=>({pressed:false}))};
+  for(const i of [0,1,2,3,4])pad.buttons[i].pressed=true;
+  c.gamepad(pad);let v=c.intent();assert.ok(v.jumpEdge&&v.dash&&v.activate&&v.floor&&v.fire);
+  for(let i=0;i<10;i++){c.gamepad(pad);v=c.intent();assert.ok(v.jump&&v.fire);assert.ok(!v.jumpEdge&&!v.dash&&!v.activate&&!v.floor);}
+  pad.buttons[2].pressed=false;c.gamepad(pad);pad.buttons[2].pressed=true;c.gamepad(pad);
+  assert.equal(c.intent().activate,true);
+  c.gamepad(null);assert.equal(c.intent().fire,false);
+});
+test("Crew Core hint follows shared input without changing physical pad movement or assignment",()=>{
+  const c=core.createCrewControls({playerIndex:0});
+  const pad={connected:true,axes:[.65,0],buttons:[]};
+  c.gamepad(pad);
+  context.window.BCMInputDevice={kind:"pad"};
+  const a=c.intent();assert.equal(a.hintKind,"pad");assert.equal(a.gamepad,true);
+  context.window.BCMInputDevice.kind="pointer";
+  const b=c.intent();assert.equal(b.hintKind,"pointer");assert.equal(b.gamepad,true);assert.equal(b.moveX,a.moveX);
+  context.window.BCMInputDevice.kind="touch";
+  context.window.matchMedia=()=>({matches:false});assert.equal(c.intent().hintKind,"pointer");
+  context.window.matchMedia=()=>({matches:true});assert.equal(c.intent().hintKind,"touch");
+  delete context.window.BCMInputDevice;delete context.window.matchMedia;
 });

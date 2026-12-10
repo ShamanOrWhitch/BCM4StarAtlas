@@ -1009,6 +1009,11 @@
     return best;
   }
 
+  function controlHintKind() {
+    const kind=window.BCMInputDevice?.kind;
+    return kind==="pad"?"pad":kind==="touch"&&window.matchMedia?.("(pointer: coarse)").matches?"touch":"pointer";
+  }
+
   function createCrewControls(options) {
     const opts = options || {};
     const playerIndex = Math.max(0, Math.floor(Number(opts.playerIndex) || 0));
@@ -1120,8 +1125,8 @@
           if (button(index)) state[action] = true;
         });
       }
-      Object.keys(states.gamepad).forEach((action) => set("gamepad", action, false));
-      Object.keys(state).forEach((action) => set("gamepad", action, true));
+      // Compare successive samples; a held button is not a new press at every poll.
+      validActions.forEach(action => set("gamepad", action, !!state[action]));
     }
 
     function analog(moveX, moveY) {
@@ -1142,7 +1147,10 @@
         moveY: clamp((held("down") ? 1 : 0) - (held("up") ? 1 : 0) + (Number(states.gamepad.axisY) || 0) + (Number(states.touch.axisY) || 0)),
         stickX: clamp((Number(states.gamepad.axisX) || 0) + (Number(states.touch.axisX) || 0)),
         stickY: clamp(-((Number(states.gamepad.axisY) || 0) + (Number(states.touch.axisY) || 0))),
+        // Physical pad presence still drives the existing per-player analog movement profile.
+        // Hint selection must never redefine player ownership or motion physics.
         gamepad: gamepadConnected,
+        hintKind: controlHintKind(),
         jump,
         jumpEdge: !!edges.jump,
         fire: held("fire"),

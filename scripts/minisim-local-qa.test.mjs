@@ -243,8 +243,9 @@ test("Mini-Sim and Tower displayed versions match their PHP asset-cache versions
   assert.ok(miniVersion, "Mini-Sim PHP header exposes a version");
   assert.ok(miniPhp.includes(`BCM_MINI_SIM_VERSION', '${miniVersion}'`));
   assert.ok(miniPhp.includes(`SPACE LABYRINTH — ${miniVersion}`));
-  assert.ok(towerPhp.includes("BCM_TOWER_VERSION', '0.2.95'"));
-  assert.ok(tower.includes('const TOWER_VERSION = "0.2.95"'));
+  const towerVersion=towerPhp.match(/define\('BCM_TOWER_VERSION', '([0-9]+\.[0-9]+\.[0-9]+)'\)/)?.[1];
+  assert.ok(towerVersion,"Tower PHP exposes a semantic version");
+  assert.ok(tower.includes(`const TOWER_VERSION = "${towerVersion}"`),"Tower runtime and cache versions must match");
 });
 
 
