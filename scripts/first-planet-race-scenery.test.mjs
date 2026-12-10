@@ -148,3 +148,33 @@ test("stock coast finish gate has its own checker, clears the lane and never rep
  assert.equal(d.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+d.accessors[p.indices??p.attributes.POSITION].count/3,0),388);
  assert.match(read("mini-sim/first-planet/src/game/world.ts"),/if\(coastGate\)void attach\(coastGate.file[\s\S]*?const old=gantry.children.slice\(\);[\s\S]*?retireMany\(old\)/);
 });
+
+
+test("stock coast lighthouse is a single dry shore landmark, with the authored budget",()=>{
+  let count=0;
+  for(let seed=1;seed<=12;seed++){
+    const track=buildTrack(seed,undefined,1), plan=scenery.raceShorePlan(undefined,track);
+    assert.equal(plan.length,1);
+    const p=plan[0];count++;
+    assert.equal(p.file,"coastal_environment/coastal_environment/lighthouse.glb");
+    assert.equal(p.y,scenery.LAP_SHORE.ground);
+    assert.ok(Math.hypot(p.x,p.z)+p.clearance<scenery.LAP_SHORE.radius);
+    assert.ok(track.samples.every(s=>Math.hypot(s.x-p.x,s.z-p.z)>track.halfWidth+4+p.clearance));
+    assert.deepEqual(scenery.raceShorePlan(undefined,track),plan);
+    assert.deepEqual(scenery.raceShorePlan(undefined,{...track,heightAt:()=>0}),[]);
+  }
+  assert.equal(count,12);
+  const b=readFileSync(new URL("mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/lighthouse.glb",ROOT));
+  const d=JSON.parse(b.subarray(20,20+b.readUInt32LE(12)).toString());
+  assert.equal(b.length,59188);assert.equal(d.images?.length??0,0);
+  assert.equal(d.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+d.accessors[p.indices??p.attributes.POSITION].count/3,0),864);
+});
+test("late road skin refresh does not retire or recreate the decoration generation",()=>{
+  const world=read("mini-sim/first-planet/src/game/world.ts");
+  assert.match(world,/trackSkinDirty = true; \/\/ only the road geometry/);
+  const body=world.slice(world.indexOf("function ensureTrack("),world.indexOf("// Owner 30.11.2026: \"я не чувствую"));
+  assert.ok(body.includes("const roadOnly = trackRef.current === track && !!road && !!decor;"));
+  assert.ok(body.indexOf("if (roadOnly) return;")>body.indexOf("scene.add(road, curb)"));
+  assert.ok(body.indexOf("if (roadOnly) return;")<body.indexOf("if (decor) retire(decor);"));
+  assert.match(world,/trackRef.current = null; \/\/ rebuild road and props in the planet/);
+});

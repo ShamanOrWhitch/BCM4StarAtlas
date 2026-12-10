@@ -99,3 +99,5 @@
 - 2026-12-10 — #362 / 0.17.95 — real context-separated puzzle input and board/HUD dock, source tests updated to test raw edges and preserve prior bindings where applicable. No broad level rewrite. CI pending.
 
 - 2026-12-10 — #362 / 0.17.96 — stock diskette tutorial exposed in room 3 using existing verified template library, renderer resize parity on repeat entry, test seeds 1–10; CI pending.
+
+- 2026-12-10 — Dr GPT #363 / 0.17.97 — existing stock lighthouse wired into coast shore pipeline, actual asset budget checked; late road skin refresh no longer recreates decor; two old consumers reconciled. 647 stock / 438 consumer formal entries. Regression 0.17.96 runner shutdown, not assertion RED; fresh CI pending. No live deployment.

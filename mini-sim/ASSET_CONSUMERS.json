@@ -1178,14 +1178,6 @@
       ]
     },
     {
-      "id": "AUDIT-LOSS#287:assets/mesh/coast_straight.glb",
-      "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
-      "files": [
-        "mini-sim/assets/mesh/coast_straight.glb"
-      ]
-    },
-    {
       "id": "AUDIT-LOSS#287:assets/mesh/coast_straight.png",
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
@@ -1743,7 +1735,6 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/lighthouse.glb",
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/lighthouse_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/navigation_buoy_red_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/palm_tree_depth.png",
@@ -1867,7 +1858,6 @@
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_race_banner.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_race_banner_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/preview.jpg",
-        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_arch.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_arch_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_boulders.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_boulders_depth.png",
@@ -2204,6 +2194,54 @@
           "if(coastGate)void attach(coastGate.file",
           "const old=gantry.children.slice();",
           "retireMany(old)"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-COAST-LIGHTHOUSE",
+      "status": "consumer",
+      "reason": "0.17.97 #363: one actual coastal shore model in existing shore pipeline; 864 triangles, no embedded images; browser pending.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/lighthouse.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "const shore=raceShorePlan(sceneryPlanet,track);",
+          "shoreLoader.loadAsync(libraryUrl(spec.file))",
+          "mesh.userData.raceShoreFile=spec.file"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-COAST-ROAD-SKIN",
+      "status": "consumer",
+      "reason": "Existing GLB palette/geometry reader confirmed, 0.17.97 isolates late refresh from decor. Not a new model.",
+      "files": [
+        "mini-sim/assets/mesh/coast_straight.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "const trackPieceUrl = propUrl(\"coast_straight.glb\");",
+          "trackSkin = { ...read",
+          "skinnedRoad(track, skin"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-CITY-ARCH",
+      "status": "consumer",
+      "reason": "Existing city arch model consumer confirmed; no duplicate new model.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_arch.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "vehicleLoader.loadAsync(libraryUrl(\"desert_pack01/sandstone_arch.glb\"))",
+          "const mesh = bakeOwned(gltf.scene, a.span + 2, \"xz\");",
+          "holder.add(mesh);"
         ]
       }
     }

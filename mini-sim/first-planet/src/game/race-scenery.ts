@@ -200,9 +200,22 @@ export function raceDecorPlan(planet: string | undefined, track: Track, props: S
 // the surrounding water is y=.2. Keep the 8m pier across that edge.
 export const LAP_SHORE = { radius:136, ground:1.05, water:.2 };
 export function raceShorePlan(planet: string | undefined, track: Track) {
-  if (!planet || !["first","akenat","ioki","pearce","fable","opus"].includes(planet) || track.heightAt || !track.samples.length) return [];
-  const prefix="race_shore/"+planet+"/";
+  if (track.heightAt || !track.samples.length) return [];
   const start=track.samples[0],heading=Math.atan2(start.x,start.z);
+  // The unassigned coast has no planet-specific service outpost. Use one
+  // existing lighthouse on the dry shoal, clear of the actual lane and edge.
+  if (!planet) {
+    const r=128, clearance=3, size=12;
+    for(let i=0;i<24;i++){
+      const a=heading+(i===0?0:Math.ceil(i/2)*(i%2?1:-1)*Math.PI/12);
+      const x=Math.sin(a)*r,z=Math.cos(a)*r;
+      if(track.samples.every(s=>Math.hypot(s.x-x,s.z-z)>track.halfWidth+4+clearance))
+        return [{file:"coastal_environment/coastal_environment/lighthouse.glb",x,z,y:LAP_SHORE.ground,yaw:a,size,axis:"y" as const,clearance}];
+    }
+    return [];
+  }
+  if (!["first","akenat","ioki","pearce","fable","opus"].includes(planet)) return [];
+  const prefix="race_shore/"+planet+"/";
   const point=(file:string,r:number,a:number,y:number,yaw:number,size:number,axis:"y"|"xz",clearance:number)=>({
     file:prefix+file+".glb",x:Math.sin(a)*r,z:Math.cos(a)*r,y,yaw,size,axis,clearance
   });

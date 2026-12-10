@@ -539,3 +539,7 @@ Opal Jet 21636 B/900 tris, Jetjet 26552 B/1024 tris, Solos 48780 B/2256 tris; to
 
 ### 0.17.93 — stock coastal finish gate (#360)
 Original coastal_environment/race_finish_gate.glb: 35080 B, 388 triangles, zero embedded images, authored checker. Replaces old procedural arch only in unassigned flat coast race; preserves map and six T14 planet gates, actual start/finish and physics, scales clear road width from feet x±1.725 and height 3.36. Retire old arch children only after successful bake. CI/browser pending.
+
+
+### 0.17.97 — stock coastal lighthouse and road-only refresh (#363)
+Existing coastal lighthouse GLB: 59188 bytes, 864 triangles, zero embedded images. One baked landmark on dry shore of unassigned flat lap, safe lane clearance and no new light/collision. Late coast road skin refresh retains decor generation instead of retiring and requesting all props again. Two already-existing consumers coast_straight and sandstone_arch reconciled separately (not new models). Focused tests, CI/browser pending.

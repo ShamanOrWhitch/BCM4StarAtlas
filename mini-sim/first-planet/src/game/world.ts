@@ -678,6 +678,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   // The road takes its look from the coast track piece in assets/mesh: asphalt,
   // kerbs and the dashed centre line, in the piece's own colours and proportions.
   let trackSkin: TrackSkin | null = null;
+  let trackSkinDirty = false;
   const trackPieceUrl = propUrl("coast_straight.glb");
   if (trackPieceUrl) {
     void new GLTFLoader().loadAsync(trackPieceUrl).then((gltf) => {
@@ -709,7 +710,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         return [out.r, out.g, out.b];
       };
       trackSkin = { ...read, surface: linear(read.surface), kerb: linear(read.kerb), line: read.line ? linear(read.line) : null };
-      trackRef.current = null; // rebuild the road in the new look
+      trackSkinDirty = true; // only the road geometry needs the new skin
       } finally { disposeRaw(gltf.scene); }
     }).catch((err) => console.warn("BCM track piece skipped", trackPieceUrl, err));
   }
@@ -1150,20 +1151,14 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   }
 
   function ensureTrack(track: Track) {
-    if (trackRef.current === track && road) return;
+    const roadOnly = trackRef.current === track && !!road && !!decor;
+    if (roadOnly && !trackSkinDirty) return;
+    trackSkinDirty = false;
     trackRef.current = track;
     landAt = track.heightAt || ((_x: number, _z: number) => 0);
     if (road) retire(road);
     if (curb) retire(curb);
     curb = null;
-    // Everything placed along the road lives in one group, so a rebuild (track
-    // piece loaded, other planet) replaces it instead of adding a second set.
-    if (decor) retire(decor);
-    decor = new THREE.Group();
-    decor.name = "race-decor-" + scenery.id;
-    const here = decor;
-    decorPlanFiles=[];shorePlanFiles=[];variantPlanFiles=[];
-    scene.add(decor);
     const lin = (c: [number, number, number]): Rgb => {
       const out = new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
       return [out.r, out.g, out.b];
@@ -1208,6 +1203,16 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       );
       scene.add(road, curb);
     }
+
+    // Late road palette arrival must not destroy/reload the already mounted
+    // props, arches, shoreline or map-stock generation.
+    if (roadOnly) return;
+    if (decor) retire(decor);
+    decor = new THREE.Group();
+    decor.name = "race-decor-" + scenery.id;
+    const here = decor;
+    decorPlanFiles=[];shorePlanFiles=[];variantPlanFiles=[];
+    scene.add(decor);
 
     const start = track.samples[0];
     const gantry = new THREE.Group();
