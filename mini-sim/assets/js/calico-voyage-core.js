@@ -183,9 +183,9 @@
     };
   }
 
-  function step(state, { powered = false, damage = null, encounterActive = true } = {}) {
+  function step(state, { powered = false, damage = null, encounterActive = true, canMove = () => true } = {}) {
     state = projectDamage(state, damage);
-    const movements = Object.keys(state.crew).filter(id => state.crew[id].at !== state.crew[id].target);
+    const movements = Object.keys(state.crew).filter(id => state.crew[id].at !== state.crew[id].target && canMove(id));
     const crew = movements.length ? { ...state.crew } : state.crew;
     for (const id of movements) {
       const { at, target } = crew[id];
@@ -230,6 +230,7 @@
 
   function fire(state, options) {
     if (!status(state, options).canFire) return state;
+    if (options?.hit === false) return { ...state, charge:0 };
     const hp = state.pirate.hp - RULES.shotDamage;
     return hp > 0
       ? { ...state, charge: 0, pirate: { ...state.pirate, hp } }
@@ -268,9 +269,11 @@
   // Provisional, tunable ship-local ration balance; no real wallet or new damage owner.
   const SUPPLY_RULES=Object.freeze({restorePoints:25,price:1,initialPerCrew:1,capacityPerCrew:2});
   const debtCap=period=>Math.ceil(100*period*1000/VOYAGE_TICK_MS);
-  const debtRestore=period=>Math.ceil(SUPPLY_RULES.restorePoints*period*1000/VOYAGE_TICK_MS);
+  const EXHAUSTION=Object.freeze({threshold:10,moveNumerator:7,moveDenominator:10,hitEvery:2});
+  const lossPoints=(ticks,period)=>Math.min(100,Math.floor(Math.max(0,ticks)*VOYAGE_TICK_MS/(period*1000)));
+  const restoreDebt=(ticks,period)=>Math.ceil(Math.max(0,lossPoints(ticks,period)-SUPPLY_RULES.restorePoints)*period*1000/VOYAGE_TICK_MS);
   function crewNeeds(foodTicks,workTicks,waterTicks=foodTicks){
-    const points=(ticks,period)=>Math.max(0,100-Math.floor(Math.max(0,ticks)*VOYAGE_TICK_MS/1000/period));
+    const points=(ticks,period)=>100-lossPoints(ticks,period);
     return {satiety:points(foodTicks,NEED_PERIOD_SECONDS.satiety),
       water:points(waterTicks,NEED_PERIOD_SECONDS.water),
       energy:points(workTicks,NEED_PERIOD_SECONDS.energy)};
@@ -306,6 +309,8 @@
     const workTicks=debts("workTicks",NEED_PERIOD_SECONDS.energy,0);
     const foodTicks=debts("foodTicks",NEED_PERIOD_SECONDS.satiety,needsTicks);
     const waterTicks=debts("waterTicks",NEED_PERIOD_SECONDS.water,needsTicks);
+    const moveProgress=Object.fromEntries(roster.map(({id})=>[id,bounded(saved?.moveProgress?.[id],EXHAUSTION.moveDenominator-1,0)]));
+    let fatigueShots=bounded(saved?.fatigueShots,EXHAUSTION.hitEvery-1,0);
     const supplyCapacity=roster.length*SUPPLY_RULES.capacityPerCrew;
     const initialSupplies=roster.length*SUPPLY_RULES.initialPerCrew;
     const supplies={food:bounded(saved?.supplies?.food,supplyCapacity,initialSupplies),
@@ -328,11 +333,22 @@
           workTicks[id]=Math.max(0,Math.min(debtCap(NEED_PERIOD_SECONDS.energy),workTicks[id]+(resting?-1:1)));
         }
       }
-      ticks++;voyage=step(voyage,options);
+      ticks++;
+      if(options?.crewActive===true){
+        for(const [id,member] of Object.entries(voyage.crew)){
+          if(member.at===member.target||needs(id).energy>=EXHAUSTION.threshold)moveProgress[id]=0;
+        }
+        voyage=step(voyage,{...options,canMove(id){
+          if(needs(id).energy>=EXHAUSTION.threshold)return true;
+          moveProgress[id]+=EXHAUSTION.moveNumerator;
+          if(moveProgress[id]<EXHAUSTION.moveDenominator)return false;
+          moveProgress[id]-=EXHAUSTION.moveDenominator;return true;
+        }});
+      }else voyage=step(voyage,options);
     }
     function save() {
       const { hull, ...trip } = voyage;
-      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies })); } catch {}
+      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, moveProgress, fatigueShots })); } catch {}
     }
     if (saved?.version !== 2 && (saved || trip)) save();
     return {
@@ -348,13 +364,26 @@
         if(!canUseSupply(id,kind))return false;
         const debt=kind==="food"?foodTicks:waterTicks;
         const period=kind==="food"?NEED_PERIOD_SECONDS.satiety:NEED_PERIOD_SECONDS.water;
-        debt[id]=Math.max(0,debt[id]-debtRestore(period));
+        debt[id]=restoreDebt(debt[id],period);
         supplies[kind]--;save();return true;
       },
       buySupply(kind,options){
         if(!canBuySupply(kind,options))return false;
         supplies[kind]++;
         voyage={...voyage,credits:voyage.credits-SUPPLY_RULES.price};save();return true;
+      },
+      fire(options){
+        if(!started||!status(voyage,options).canFire)return {fired:false,hit:false};
+        const turret=Object.entries(voyage.crew).filter(([,member])=>member.at==="turret"&&member.target==="turret");
+        const exhausted=turret.length>0&&turret.every(([id])=>needs(id).energy<EXHAUSTION.threshold);
+        let hit=true;
+        if(exhausted){
+          // The turn-based turret has no aiming simulation; alternate hits
+          // and misses to implement 50% accuracy without random test outcomes.
+          hit=fatigueShots===0;
+          fatigueShots=(fatigueShots+1)%EXHAUSTION.hitEvery;
+        }
+        voyage=fire(voyage,{...options,hit});save();return {fired:true,hit};
       },
       activeSeconds:()=>ticks*VOYAGE_TICK_MS/1000,
       phase:(context)=>voyagePhase(voyage,context),
@@ -377,7 +406,7 @@
   }
 
   root.BCMCalicoVoyageCore = Object.freeze({
-    NODES, LINKS, CREW, PORTS, RULES, PHASES, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, SUPPLY_RULES, crewNeeds,
+    NODES, LINKS, CREW, PORTS, RULES, PHASES, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, SUPPLY_RULES, EXHAUSTION, crewNeeds,
     createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, emergencyRepair
   });
 })(typeof window !== "undefined" ? window : globalThis);

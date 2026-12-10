@@ -157,3 +157,30 @@ test("IDEA-077-2: food and water restore only chosen crew, consume real ship-loc
   const before=restored.needs("engineer");restored.suspend();restored.advanceTo(1e9,active);
   assert.deepEqual(restored.needs("engineer"),before);
 });
+
+test("IDEA-077-2: exhausted crew moves seven tenths of normal speed and turret accuracy halves",()=>{
+  const {C,F,window}=fixture();
+  const s=C.createSession(window.localStorage,"calico-evac",F);
+  s.start();const active={powered:true,encounterActive:false,crewActive:true};
+  for(let i=0;i<5400;i++)s.tick(active);
+  assert.equal(s.needs("gunner").energy,0);
+  s.setVoyage(C.order(s.voyage(),"gunner","cargo"));
+  s.tick(active);assert.equal(s.voyage().crew.gunner.at,"bridge");
+  for(let i=0;i<4;i++)s.tick(active);
+  assert.notEqual(s.voyage().crew.gunner.at,"cargo","exhausted crew moved at full speed");
+  s.tick(active);assert.equal(s.voyage().crew.gunner.at,"cargo");
+  s.setVoyage(C.order(s.voyage(),"gunner","turret"));
+  for(let i=0;i<15;i++)s.tick(active);
+  assert.equal(s.voyage().crew.gunner.at,"turret");assert.equal(s.voyage().charge,3);
+  s.setVoyage(C.trade(C.locate(s.voyage(),C.PORTS.oni),"buy",active));
+  s.setVoyage(C.locate(s.voyage(),C.PORTS.opus));
+  assert.equal(s.voyage().pirate.hp,4);
+  assert.deepEqual(s.fire(active),{fired:true,hit:true});assert.equal(s.voyage().pirate.hp,2);
+  for(let i=0;i<3;i++)s.tick(active);
+  const resumed=C.createSession(window.localStorage,"calico-evac",F);
+  assert.deepEqual(resumed.fire(active),{fired:true,hit:false});assert.equal(resumed.voyage().pirate.hp,2);
+  assert.equal(resumed.voyage().charge,0);
+  assert.deepEqual(resumed.fire(active),{fired:false,hit:false});
+  for(let i=0;i<3;i++)resumed.tick(active);
+  assert.deepEqual(resumed.fire(active),{fired:true,hit:true});assert.equal(resumed.voyage().pirate,null);
+});

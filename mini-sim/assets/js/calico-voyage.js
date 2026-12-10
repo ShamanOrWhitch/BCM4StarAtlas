@@ -13,7 +13,7 @@
     helm: "Взять штурвал", warp: "Открыть Warp", buy: "Купить руду", sell: "Продать руду",
     fire: "Залп по перехватчику", repair: "Ремонт корпуса", emergency: "Аварийное восстановление",
     credits: "Кредиты", ore: "Руда", hull: "Корпус", charge: "Заряд турели",
-    food:"Еда", water:"Питьевая вода", eat:"Поесть", drink:"Выпить", buyFood:"Купить еду", buyWater:"Купить воду", rest:"Отдыхает",
+    food:"Еда", water:"Питьевая вода", eat:"Поесть", drink:"Выпить", buyFood:"Купить еду", buyWater:"Купить воду", rest:"Отдыхает", fatigue:"Истощение: скорость −30%, меткость −50%",fatigueMiss:"Промах: стрелки истощены.",
     home: "ONI CSS", opus: "Орбита Opus", flight: "Сектор", dock: "Перед вылетом",
     buying: "Купи руду у ONI CSS по 3 кредита. Затем проложи Warp к Opus (−41, 30).",
     homeBound: "Рейс завершён. Вернись к ONI CSS за следующей партией.",
@@ -37,7 +37,7 @@
     helm: "Take the helm", warp: "Open Warp", buy: "Buy ore", sell: "Sell ore",
     fire: "Fire on interceptor", repair: "Repair hull", emergency: "Emergency recovery",
     credits: "Credits", ore: "Ore", hull: "Hull", charge: "Turret charge",
-    food:"Food", water:"Drinking water", eat:"Eat", drink:"Drink", buyFood:"Buy food", buyWater:"Buy water", rest:"Resting",
+    food:"Food", water:"Drinking water", eat:"Eat", drink:"Drink", buyFood:"Buy food", buyWater:"Buy water", rest:"Resting", fatigue:"Exhausted: speed −30%, accuracy −50%",fatigueMiss:"Miss: turret crew exhausted.",
     home: "ONI CSS", opus: "Opus orbit", flight: "Sector", dock: "Before departure",
     buying: "Buy ore at ONI CSS for 3 credits. Plot a Warp jump to Opus (−41, 30).",
     homeBound: "Delivery complete. Return to ONI CSS for another shipment.",
@@ -303,7 +303,9 @@
         const values=session.needs(id);
         if(values){
           needs.dataset.satiety=String(values.satiety);needs.dataset.water=String(values.water);needs.dataset.energy=String(values.energy);
-          setText(needs,[values.satiety,values.water,values.energy].map((v,i)=>l.needsNames[i]+" "+v+"%").join(" · "));
+          const exhausted=values.energy<core.EXHAUSTION.threshold;
+          needs.dataset.exhausted=String(exhausted);
+          setText(needs,[values.satiety,values.water,values.energy].map((v,i)=>l.needsNames[i]+" "+v+"%").join(" · ")+(exhausted?" · "+l.fatigue:""));
         }
       }
     }
@@ -314,7 +316,13 @@
       actions.get(action).addEventListener("click", () => {
         if (!refreshLocation()) return;
         const rules = { powered: hooks.powered(), damage: host.damage(session.shipId) };
-        const next = action === "fire" ? core.fire(state, rules) : action === "repair" ? core.repair(state, rules) : action === "emergency" ? core.emergencyRepair(state, rules)
+        message="";
+        if(action==="fire"){
+          const shot=session.fire(rules);state=session.voyage();
+          if(shot.fired&&!shot.hit)message="fatigueMiss";
+          render();return;
+        }
+        const next = action === "repair" ? core.repair(state, rules) : action === "emergency" ? core.emergencyRepair(state, rules)
           : core.trade(state, action, rules);
         update(next);
         render();
