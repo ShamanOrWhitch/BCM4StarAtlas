@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { bake, settleNose, fitHeight, fitLength } from "./bake";
 import { bindCrewRig, type CrewRig } from "./rig";
+import { attachCrewPortrait, type CrewPerson } from "./crew-portrait";
 import { bowFlex } from "../bboy/battle";
 import { bindCrewDance, type CrewDance, type DanceClip } from "../bboy/mocap";
 // The owner's 99, from DeepMotion, as the compact clip of bboy/mocap.ts (56 KB, made by tools/breakdance-lab).
@@ -195,7 +196,7 @@ export function createIsland(
   canvas: HTMLCanvasElement,
   onProps?: () => void,
   onLoadError?: (error: unknown) => void,
-  context: { planetSeed?: number; players?: Array<{ species?: string; name?: string }>; shipId?: string; planet?: string } = {},
+  context: { planetSeed?: number; players?: CrewPerson[]; shipId?: string; planet?: string } = {},
 ): IslandWorld {
   // The relief must be chosen before the sim reads the ground under the spawn; then the planet's
   // own layout moves the houses, residents and quest places (layout.ts).
@@ -905,6 +906,8 @@ export function createIsland(
   scene.add(pilot);
   let crewRig: CrewRig | null = null;
   let crewSpecies = "";
+  let ownPortrait: (() => void) | undefined;
+  let rivalPortrait: (() => void) | undefined;
 
   /*
    * The B-boy training hall (owner 07.12.2026, bboy/battle.ts in the sim). The pilot's own body dances for player 1;
@@ -946,6 +949,8 @@ export function createIsland(
       const body = gltf.scene;
       fitHeight(body, characterHeight(species));
       solidify(body);
+      const people = crewSelection()?.players || context.players;
+      rivalPortrait = attachCrewPortrait(body,people?.filter(person => person.species)[1]);
       body.rotation.y = 0;
       rivalSpot.add(body);
       rival = { body, rig: bindCrewRig(body, species), dance: null, turned: true };
@@ -2274,6 +2279,7 @@ export function createIsland(
 
   function dispose() {
     alive = false;
+    ownPortrait?.(); rivalPortrait?.();
     observer.disconnect();
     if (wasDancing) { endDance(); scene.add(pilot, rivalSpot); }
     danceRoom?.dispose();
@@ -2308,6 +2314,9 @@ export function createIsland(
       const body = gltf.scene;
       fitHeight(body, characterHeight(species));
       solidify(body);
+      ownPortrait?.();
+      const people = crewSelection()?.players || context.players;
+      ownPortrait = attachCrewPortrait(body,people?.find(person => person.species));
       body.rotation.y = Math.PI;
       if (crewBody) pilot.remove(crewBody);
       pilot.children.forEach((child) => {
@@ -2374,7 +2383,7 @@ export function createIsland(
 
   function crewSelection() {
     if (typeof window === "undefined") return undefined;
-    return (window as Window & { BCMMiniCrewSelection?: { shipId?: string; players?: Array<{ species?: string }> } }).BCMMiniCrewSelection;
+    return (window as Window & { BCMMiniCrewSelection?: { shipId?: string; players?: CrewPerson[] } }).BCMMiniCrewSelection;
   }
   function pilotSpecies(fallback: string) {
     const people = crewSelection()?.players || context.players;

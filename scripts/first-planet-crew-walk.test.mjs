@@ -186,3 +186,37 @@ test("the island rig is paced by dt and shares the Crew pose generator", () => {
   const scene = readFileSync(new URL("mini-sim/first-planet/src/game/island/scene.ts", ROOT), "utf8");
   assert.match(scene, /crewRig\?\.update\([^;]*,\s*dt\);/, "scene does not pass dt to the rig");
 });
+
+const { attachCrewPortrait, portraitRegion } = await import("../mini-sim/first-planet/src/game/island/crew-portrait.ts");
+test("NFT portrait uses shared cutout, one front-facing plane, and cancels stale work", async () => {
+  const body = new THREE.Group();
+  const head = new THREE.Mesh(new THREE.BoxGeometry(.4,.5,.3),new THREE.MeshBasicMaterial());
+  head.name = "head_016"; head.position.y=1.4; body.add(head);
+  body.scale.setScalar(2);
+  const canvas = {width:256,height:512};
+  let requests=0;
+  const cleanup=attachCrewPortrait(body,{image:"nft-a"},async image=>{requests++;assert.equal(image,"nft-a");return {canvas};});
+  await new Promise(resolve=>setImmediate(resolve));
+  const mesh=body.getObjectByName("bcm_nft_portrait");
+  assert.ok(mesh?.isMesh);
+  assert.equal(requests,1);
+  assert.equal(mesh.material.map.image,canvas);
+  assert.equal(mesh.material.side,THREE.FrontSide);
+  assert.equal(mesh.material.map.generateMipmaps,false);
+  assert.equal(mesh.parent.parent,head);
+  assert.ok(mesh.getWorldPosition(new THREE.Vector3()).z>.3);
+  assert.equal(portraitRegion(1024,512),null);
+  assert.ok(portraitRegion(256,512).h<512);
+  cleanup();
+  assert.equal(body.getObjectByName("bcm_nft_portrait"),undefined);
+  let resolveCut;
+  const stop=attachCrewPortrait(body,{image:"nft-b"},()=>new Promise(resolve=>{resolveCut=resolve;}));
+  await Promise.resolve(); stop(); resolveCut({canvas});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(body.getObjectByName("bcm_nft_portrait"),undefined);
+  attachCrewPortrait(body,{},()=>{throw Error("must not fetch");});
+  const fallback=attachCrewPortrait(body,{image:"offline"},async()=>{throw Error("offline");});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(body.getObjectByName("bcm_nft_portrait"),undefined);
+  fallback();
+});
