@@ -1419,12 +1419,6 @@
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_white_ground_flight.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_white_ground_off.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_white_rig.glb",
-        "mini-sim/assets/mesh/ships/xsmall/scud/scud_orange_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/scud/scud_orange_off.glb",
-        "mini-sim/assets/mesh/ships/xsmall/scud/scud_silver_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/scud/scud_silver_off.glb",
-        "mini-sim/assets/mesh/ships/xsmall/scud/scud_teal_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/scud/scud_teal_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/busan_pulse/busan_pulse_blue_active.glb",
         "mini-sim/assets/mesh/ships/xxsmall/busan_pulse/busan_pulse_graphite_active.glb",
         "mini-sim/assets/mesh/ships/xxsmall/busan_pulse/busan_pulse_silver_active.glb",
@@ -1435,14 +1429,6 @@
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_red_start.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_white_start.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_yellow_start.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_blue_off.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_blue_on.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_red_off.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_red_on.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_white_off.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_white_on.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_yellow_off.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_yellow_on.glb",
         "mini-sim/assets/mesh/ships/xxsmall/ruch_prototype/ruch_white_flight.glb",
         "mini-sim/assets/mesh/ships/xxsmall/ruch_prototype/ruch_white_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/unibomba/unibomba_olive_flight.glb",
@@ -2295,6 +2281,36 @@
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_white_full.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_yellow_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_yellow_full.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "let spec=islandBerthShip(base,planet.id,context.planetSeed??0);",
+          "gltf=await loader.loadAsync(shipUrl(spec.file));",
+          "parkedFile: spec.file, flightFile: spec.flightFile",
+          "loader.loadAsync(shipUrl(near.flightFile))"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-X4-SCUD-BERTH-COLOR-PAIRS",
+      "status": "consumer",
+      "reason": "0.17.102 #368: seven additional paired colorways replace existing island berths only. Actual GLB geometry budgets equal to default models, zero embedded images. Browser evidence pending.",
+      "files": [
+        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_blue_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_blue_on.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_red_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_red_on.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_white_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_white_on.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_yellow_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_yellow_on.glb",
+        "mini-sim/assets/mesh/ships/xsmall/scud/scud_orange_off.glb",
+        "mini-sim/assets/mesh/ships/xsmall/scud/scud_orange_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/scud/scud_silver_off.glb",
+        "mini-sim/assets/mesh/ships/xsmall/scud/scud_silver_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/scud/scud_teal_off.glb",
+        "mini-sim/assets/mesh/ships/xsmall/scud/scud_teal_flight.glb"
       ],
       "consumer": {
         "source": "mini-sim/first-planet/src/game/island/scene.ts",

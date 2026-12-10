@@ -245,3 +245,36 @@ test("Airbike berth uses six additional matched colors at the original geometry 
  assert.deepEqual(islandBerthShip(base,"orbis",1),base);
  assert.deepEqual(pilotShip("airbike"),base);
 });
+
+
+test("X4 and Scud berth colors preserve original model geometry budgets and paired state",()=>{
+ const configurations=[{"id":"pearce-x4","colors":["blue","red","white","yellow"],"stem":"ships/xxsmall/pearce x 4/spacebike_","active":"on","parked":{"triangles":504,"primitives":24},"flight":{"triangles":528,"primitives":26},"limit":47000},{"id":"scud","colors":["orange","silver","teal"],"stem":"ships/xsmall/scud/scud_","active":"flight","parked":{"triangles":3856,"primitives":15},"flight":{"triangles":3920,"primitives":16},"limit":66000}];
+ const seen=new Set();
+ const cost=(path,limit)=>{
+  const glb=readFileSync(new URL("../mini-sim/assets/mesh/"+path,import.meta.url));
+  assert.equal(glb.readUInt32LE(0),0x46546c67);assert.ok(glb.length<=limit);
+  const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+  assert.equal(d.images?.length??0,0);
+  const ps=d.meshes.flatMap(m=>m.primitives);
+  return {triangles:ps.reduce((n,p)=>n+d.accessors[p.indices??p.attributes.POSITION].count/3,0),primitives:ps.length};
+ };
+ for(const c of configurations){
+  const base=pilotShip(c.id);
+  assert.deepEqual(cost(base.file,c.limit),c.parked);
+  assert.deepEqual(cost(base.flightFile,c.limit),c.flight);
+  for(const planet of ["first","akenat","ioki","pearce","fable","opus"]){
+   assert.deepEqual(islandBerthShip(base,planet,0),base);
+   for(const [i,color] of c.colors.entries()){
+    const p=islandBerthShip(base,planet,i+1);
+    assert.deepEqual(p,{...base,file:c.stem+color+"_off.glb",flightFile:c.stem+color+"_"+c.active+".glb"});
+    assert.deepEqual(islandBerthShip(base,planet,i+2+c.colors.length),p);
+    assert.equal(shipNose(p.flightFile),base.nose);
+    if(!seen.has(p.file)){assert.deepEqual(cost(p.file,c.limit),c.parked);seen.add(p.file);}
+    if(!seen.has(p.flightFile)){assert.deepEqual(cost(p.flightFile,c.limit),c.flight);seen.add(p.flightFile);}
+   }
+  }
+  assert.deepEqual(islandBerthShip(base,"orbis",1),base);
+  assert.deepEqual(pilotShip(c.id),base);
+ }
+ assert.equal(seen.size,14);
+});

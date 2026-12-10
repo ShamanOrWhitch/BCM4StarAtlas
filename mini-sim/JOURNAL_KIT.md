@@ -555,3 +555,7 @@ Existing coastal lighthouse GLB: 59188 bytes, 864 triangles, zero embedded image
 
 ### 0.17.101 — Airbike stock berth colors (#367)
 Six additional Airbike color pairs, 12 existing GLBs, replace the existing parked/full hull on seeded island berth. Parsed actual binaries: 110496–110504 B parked, 115836–115844 B full, 1536/1680 tris and 46/50 primitives exactly matching black defaults, no images. No additional hulls, no new physics, unchanged seed0 and pilot/race defaults. Unibomba olive/red variants inspected at 28874/30218 triangles, not integrated; require budget review. Focused tests added; browser proof pending.
+
+
+### 0.17.102 — Pearce X4 and Scud stock berth colors (#368)
+Seven paired colorways, 14 existing GLBs, replace existing island berth slots. Parsed all binaries and originals: X4 504/528 triangles, 24/26 primitives, 44–47 KB; Scud 3856/3920 triangles, 15/16 primitives, 63–66 KB. No embedded images, no extra hulls, unchanged original defaults. Focused tests added; CI/browser pending.

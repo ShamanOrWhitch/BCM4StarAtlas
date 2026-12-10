@@ -100,6 +100,38 @@ export function showcaseShip(id:string,seed:number):PilotShip {
 
 // Explicit verified pairs: never infer a flight mode from an arbitrary color file.
 const BERTH_PAIRS:Record<string,Array<Pick<PilotShip,"file"|"flightFile">>> = {
+  "pearce-x4": [
+    {
+      "file": "ships/xxsmall/pearce x 4/spacebike_blue_off.glb",
+      "flightFile": "ships/xxsmall/pearce x 4/spacebike_blue_on.glb"
+    },
+    {
+      "file": "ships/xxsmall/pearce x 4/spacebike_red_off.glb",
+      "flightFile": "ships/xxsmall/pearce x 4/spacebike_red_on.glb"
+    },
+    {
+      "file": "ships/xxsmall/pearce x 4/spacebike_white_off.glb",
+      "flightFile": "ships/xxsmall/pearce x 4/spacebike_white_on.glb"
+    },
+    {
+      "file": "ships/xxsmall/pearce x 4/spacebike_yellow_off.glb",
+      "flightFile": "ships/xxsmall/pearce x 4/spacebike_yellow_on.glb"
+    }
+  ],
+  "scud": [
+    {
+      "file": "ships/xsmall/scud/scud_orange_off.glb",
+      "flightFile": "ships/xsmall/scud/scud_orange_flight.glb"
+    },
+    {
+      "file": "ships/xsmall/scud/scud_silver_off.glb",
+      "flightFile": "ships/xsmall/scud/scud_silver_flight.glb"
+    },
+    {
+      "file": "ships/xsmall/scud/scud_teal_off.glb",
+      "flightFile": "ships/xsmall/scud/scud_teal_flight.glb"
+    }
+  ],
   "airbike": [
     {
       "file": "ships/xxsmall/fimbul Airbike/airbike_blue_off.glb",
