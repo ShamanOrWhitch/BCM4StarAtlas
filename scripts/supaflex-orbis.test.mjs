@@ -173,8 +173,12 @@ test("a gamepad can start the hack and work it: B starts, Y room again, Back the
   assert.ok(restart && keyOf(3).every((k) => restart[1].includes('"' + k + '"')), "the pad's Y does not restart the room");
   const reset = src.match(/else if \(pressed\(([^)]*)\)\) game\.hackResetBoard\(\)/);
   assert.ok(reset && keyOf(8).every((k) => reset[1].includes('"' + k + '"')), "the pad's Back does not reset the level");
-  const leave = src.match(/if \(pressed\(([^)]*)\)\) game\.leaveHack\(\)/);
+  const leave = src.match(/if \(hackStartEdge \|\| pressed\(([^)]*)\)\) game\.leaveHack\(\)/);
   assert.ok(leave && keyOf(4).every((k) => !leave[1].includes('"' + k + '"')), "the pad's LB throws the pilot out of the hack");
+  assert.match(src, /const wavePadDown = \[0, 9\]\.map/);
+  assert.match(src, /const hackStartEdge = wavePadDown\[1\] && !wavePadWas\[1\]/, "Start must have its own physical edge, not a transient synthetic key");
+  assert.deepEqual([...cc.padKeysFor("orbis",pad(0))],["Space"],"A fires without lift in flight");
+  assert.deepEqual([...cc.padKeysFor("orbis",pad(1))],keyOf(1),"B still starts the hack");
 });
 
 // Owner 03.12.2026: "убери Maxhog с крыши башни — это грузовой транспорт, по планете грузы возить".
