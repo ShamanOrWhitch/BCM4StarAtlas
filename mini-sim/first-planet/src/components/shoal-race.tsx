@@ -6,6 +6,8 @@ import { createRace, type Hud, type ItemKind, type Race } from "@/game/sim";
 import { KIND_NAMES, MAX_RACE_LEVEL, RACE_KINDS, loadRaceKind, loadRaceLevel, raceModeFor, recordRaceWin, saveRaceKind, type RaceKind } from "@/game/race-modes";
 import { createWorld, paintMap, type Phase, type FleetStatus } from "@/game/world";
 import { TouchPad, useTouchDevice } from "./touch-pad";
+import { useInputKind } from "./use-input-kind";
+import { raceControlText, raceItemControlText, requestPandaControls } from "@/game/island/control-hints";
 
 const ITEM_CARD: { id: ItemKind; name: string; use: string; mark: string }[] = [
   { id: "solar", name: "Солнце", use: "рывок", mark: "●" },
@@ -112,6 +114,7 @@ export function ShoalRace({
   const [tilt, setTilt] = useState(false);
   // Touch controls are shown by the device, not by a CSS class (owner 23.11.2026).
   const touchDevice = useTouchDevice();
+  const inputKind = useInputKind(true);
   const mutedRef = useRef(false);
 
   useEffect(() => {
@@ -312,6 +315,7 @@ export function ShoalRace({
     viewRef.current = 0;
     setHud(race.hud());
     setPhaseBoth("race");
+    requestPandaControls("race");
   }
 
   function resume() {
@@ -404,9 +408,9 @@ export function ShoalRace({
           </dl>
           <p className="mt-4 text-sm text-muted">
             Экипаж Kestrel, Brine и Halo. Победа открывает следующий уровень: соперники быстрее
-            {look.kind === "slalom" ? ", ворота уже" : ""}. A влево, D вправо, Shift дрифт, Z ручник
-            {look.items ? ", Ctrl предмет" : ""}. Если упёрся и держишь газ, машина возвращается на дорогу. На дороге ловушки и мобы — их объезжай.
+            {look.kind === "slalom" ? ", ворота уже" : ""}. Если упёрся и держишь газ, машина возвращается на дорогу. На дороге ловушки и мобы — их объезжай.
           </p>
+          <p data-race-control-hint className="mt-2 text-sm text-muted">{raceControlText(inputKind)}</p>
         </section>
       ) : null}
 
@@ -552,7 +556,7 @@ export function ShoalRace({
                 })}
               </div>
               <p className="mt-1 text-xs text-muted">
-                {look.items ? "Ctrl или X — использовать" : "На этой трассе ящиков нет"}
+                {look.items ? raceItemControlText(inputKind) : "На этой трассе ящиков нет"}
               </p>
             </div>
           </div>

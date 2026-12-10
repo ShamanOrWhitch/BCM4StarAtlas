@@ -1351,3 +1351,5 @@
 - BUG-065 / IDEA-091 #366 0.17.99: five existing Panda control entry calls now share persistent once-per-mechanic guard, active device only, 3/5/8s, settings reference. Removed stale static mixed device copy. Story/operator calls untouched; other scene entry hooks and real remapping open.
 
 - BUG-075 / #369 / 0.17.103: shared destructible edge state for asteroid and Ring. Chart exposes active plugs/HP, updates on hits; Ring blocks cell transitions and shows sealed horizontal doorway/orange map/hatch. Existing Crew laser clears actual 3D heap in two hits (vertical near hatch); graph/BFS preserved to prevent disconnected objectives. Source/behavior tests added; physical browser acceptance pending. New foot clearing interaction chosen to avoid permanent traps; not yet owner-confirmed.
+
+- BUG-065 / IDEA-091 #371 0.17.105: actual live island foot, bike, dance and race entry now use existing persistent Panda gate. Dance uses assigned player's input kind, race gate and item HUD use active device copy. No additional gameplay bindings, no auto-repeat; other entry hooks and actual remap remain open. Browser acceptance pending.

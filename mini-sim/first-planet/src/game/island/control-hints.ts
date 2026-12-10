@@ -29,3 +29,26 @@ export function islandDanceText(controls: "keyboard" | "pad1" | "pad2", kind: Is
   if (kind === "touch") return over ? "Готово — выйти из зала" : "Топрок · 99 · Фриз · Ход — передать ход · Выход";
   return over ? "E — выйти из зала" : "W — топрок · Space — 99 · Q — фриз · E — передать ход · R — выйти";
 }
+
+
+// The embedded host owns persistence and Panda; standalone has local HUD.
+export type PlanetControlIntro = "island" | "bike" | "dance" | "race";
+export function requestPandaControls(level: PlanetControlIntro, assignedKind?: IslandInputKind) {
+  const host = (window as Window & { BCMDialogue?: { showControls?: (level: string, kind?: IslandInputKind) => boolean } }).BCMDialogue;
+  return host?.showControls?.(level, assignedKind) ?? false;
+}
+export function islandIntroContext(live: boolean, playing: boolean, ready: boolean,
+  mode: "foot" | "bike", dance: "keyboard" | "pad1" | "pad2" | null, carpet: boolean, input: IslandInputKind) {
+  if (!live || !playing || !ready) return null;
+  if (dance) return { level: "dance" as const, assignedKind: (dance === "keyboard" ? input === "touch" ? "touch" : "pointer" : "pad") as IslandInputKind };
+  if (carpet && mode === "bike") return null;
+  return { level: mode === "bike" ? "bike" as const : "island" as const, assignedKind: undefined };
+}
+export function raceControlText(kind: IslandInputKind) {
+  if (kind === "pad") return "Гонка: стик — руль, RT — газ, LT — тормоз, A/RB — дрифт, B — ручник, X — предмет, Y — камера, Start — пауза.";
+  if (kind === "touch") return "Гонка: экранный стик — руль, «Газ», «Тормоз», «Дрифт», «Предмет». TILT — наклоны.";
+  return "Гонка: WASD — газ, тормоз и руль, Shift — дрифт, Z — ручник, E — предмет, V — камера, Esc — пауза.";
+}
+export function raceItemControlText(kind: IslandInputKind) {
+  return kind === "pad" ? "X — использовать" : kind === "touch" ? "«Предмет» — использовать" : "E или Ctrl — использовать";
+}

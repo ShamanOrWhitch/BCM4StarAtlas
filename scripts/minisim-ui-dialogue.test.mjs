@@ -281,7 +281,7 @@ test("Panda controls and settings reference show only active input",()=>{
     const copy=make(window,lang);
     for(const kind of ["touch","pad","pointer"]){
       window.BCMInputDevice.kind=kind;
-      for(const level of ["flight","warp","hull","ring","tower"]){
+      for(const level of ["flight","warp","hull","ring","tower","island","bike","dance","race"]){
         const m=copy(level).message;
         if(kind==="touch")assert.doesNotMatch(m,/WASD|gamepad|геймпад|клавиш|keyboard|\bRT\b/i);
         if(kind==="pointer")assert.doesNotMatch(m,/gamepad|геймпад/i);
@@ -291,4 +291,29 @@ test("Panda controls and settings reference show only active input",()=>{
   }
   assert.match(mini,/copy\.textContent = controlsCopy\(select\.value\)\.message/);
   assert.match(mini,/if \(!operatorDialog \|\| !claimControlIntro\(level\)\) return false/);
+});
+
+
+test("planet Panda entry routes to real live foot, bike, dance and race only; assigned dancer takes precedence",async()=>{
+  const hints=await read("mini-sim/first-planet/src/game/island/control-hints.ts");
+  const island=await read("mini-sim/first-planet/src/components/desert-island.tsx");
+  const race=await read("mini-sim/first-planet/src/components/shoal-race.tsx");
+  const helper=hints.slice(hints.indexOf("export function islandIntroContext"),hints.indexOf("export function raceControlText"));
+  const js=helper.replace("export function","function").replace("live: boolean, playing: boolean, ready: boolean","live, playing, ready").replace('mode: "foot" | "bike", dance: "keyboard" | "pad1" | "pad2" | null, carpet: boolean, input: IslandInputKind',"mode, dance, carpet, input").replaceAll(" as const","").replace(" as IslandInputKind","");
+  const context=Function(js+";return islandIntroContext;")();
+  for(const args of [[false,true,true],[true,false,true],[true,true,false]]) assert.equal(context(...args,"foot",null,false,"pad"),null);
+  assert.equal(context(true,true,true,"foot",null,false,"pad").level,"island");
+  assert.equal(context(true,true,true,"bike",null,false,"touch").level,"bike");
+  assert.equal(context(true,true,true,"bike",null,true,"pad"),null);
+  assert.deepEqual(context(true,true,true,"foot","pad2",false,"pointer"),{level:"dance",assignedKind:"pad"});
+  assert.deepEqual(context(true,true,true,"foot","keyboard",false,"pad"),{level:"dance",assignedKind:"pointer"});
+  assert.deepEqual(context(true,true,true,"foot","keyboard",false,"touch"),{level:"dance",assignedKind:"touch"});
+  assert.match(island,/if \(intro\) requestPandaControls\(intro\.level, intro\.assignedKind\)/);
+  const start=race.slice(race.indexOf("  function start()"),race.indexOf("  function resume()"));
+  assert.ok(start.indexOf("if (!fleetRef.current) return")<start.indexOf('requestPandaControls("race")'));
+  assert.match(race,/raceItemControlText\(inputKind\)/);
+  const src=mini.slice(mini.indexOf("  function phonePrimaryControls("),mini.indexOf("  const CONTROL_INTRO_LEVELS"));
+  const copy=Function("window","interfaceLanguage",src+";return controlsCopy;")({BCMInputDevice:{kind:"pad"}},"ru");
+  assert.match(copy("dance","pointer").message,/W — топрок/);
+  assert.doesNotMatch(copy("dance","touch").message,/\bW\b|\bLB\b/);
 });

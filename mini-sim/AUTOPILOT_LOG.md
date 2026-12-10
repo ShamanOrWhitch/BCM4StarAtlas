@@ -115,3 +115,5 @@
 - 2026-12-10 — Dr GPT #369 / 0.17.103 — BUG-075 shared 3D/Ring rock plug state, two-hit existing laser, actual transition gate and map parity. No asset count change. Focused behavior test executed; CI/browser pending.
 
 - 2026-12-10 — Dr GPT #370 / 0.17.104 — 10 stock GLBs connected through existing berth selector (Ruch, Jetjet teal, Thrill), identical original geometry/primitive budgets. 547 stock / 538 consumer. Ambwe heavy variants deferred. CI/browser pending. 0.17.102 Package/UI/Tower PASS; regression interrupted by runner shutdown (143).
+
+- 2026-12-10 — Dr GPT #371 / 0.17.105 — BUG-065/IDEA-091 four more Panda contexts (island foot, bike, dance, race), race HUD no mixed device labels; persistent gate and settings extended. Focused behavior tests passed in tool; browser/CI pending. 547 stock unchanged.

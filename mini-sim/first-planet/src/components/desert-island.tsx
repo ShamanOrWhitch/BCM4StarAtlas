@@ -7,7 +7,7 @@ import { planetContent } from "@/game/island/content";
 import { planetLook } from "@/game/island/planet";
 import type { IslandHud } from "@/game/island/sim";
 import { TouchPad, useTouchDevice } from "./touch-pad";
-import { islandControlText, islandPromptText, islandHallLabel, islandCameraText, islandDanceText, type IslandInputKind } from "@/game/island/control-hints";
+import { islandControlText, islandPromptText, islandHallLabel, islandCameraText, islandDanceText, requestPandaControls, islandIntroContext, type IslandInputKind } from "@/game/island/control-hints";
 
 import { useInputKind } from "./use-input-kind";
 
@@ -208,6 +208,13 @@ export function DesertIsland({
     world.sim.advance();
     setHud(world.sim.hud());
   }
+
+  const danceSource = hud.dance?.controls ?? null;
+  const onCarpet = !!hud.carpet;
+  useEffect(() => {
+    const intro = islandIntroContext(live, phase === "play", ready && !!worldRef.current, hud.mode, danceSource, onCarpet, inputKind);
+    if (intro) requestPandaControls(intro.level, intro.assignedKind);
+  }, [live, phase, ready, hud.mode, danceSource, onCarpet, inputKind]);
 
   const talk = hud.dialogue;
   const lastPage = talk ? talk.i >= talk.pages.length - 1 : false;
