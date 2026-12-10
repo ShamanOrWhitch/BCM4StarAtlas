@@ -32,7 +32,7 @@ export function islandDanceText(controls: "keyboard" | "pad1" | "pad2", kind: Is
 
 
 // The embedded host owns persistence and Panda; standalone has local HUD.
-export type PlanetControlIntro = "island" | "bike" | "dance" | "race" | "supaflex";
+export type PlanetControlIntro = "island" | "bike" | "dance" | "race" | "supaflex" | "orbis";
 export function requestPandaControls(level: PlanetControlIntro, assignedKind?: IslandInputKind) {
   const host = (window as Window & { BCMDialogue?: { showControls?: (level: string, kind?: IslandInputKind) => boolean } }).BCMDialogue;
   return host?.showControls?.(level, assignedKind) ?? false;

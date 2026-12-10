@@ -281,7 +281,7 @@ test("Panda controls and settings reference show only active input",()=>{
     const copy=make(window,lang);
     for(const kind of ["touch","pad","pointer"]){
       window.BCMInputDevice.kind=kind;
-      for(const level of ["flight","warp","hull","ring","tower","island","bike","dance","race","supaflex"]){
+      for(const level of ["flight","warp","hull","ring","tower","island","bike","dance","race","supaflex","orbis"]){
         const m=copy(level).message;
         if(kind==="touch")assert.doesNotMatch(m,/WASD|gamepad|геймпад|клавиш|keyboard|\bRT\b/i);
         if(kind==="pointer")assert.doesNotMatch(m,/gamepad|геймпад/i);
@@ -365,4 +365,24 @@ test("SupaFlex phone has actual in-flow touch input, a one-shot disk and a conte
  assert.match(touch,/onClick=\{button.onTap\}/);
  assert.match(touch,/if \(!button.onTap\)/);
  assert.match(hints,/move:"Экранный стик — ход",disk:"Дискета"/);
+});
+
+
+test("Orbis flight Panda and touch dock enter only a real flight, not briefing, orbit or hack",async()=>{
+ const sphere=await read("mini-sim/first-planet/src/components/sphere-world.tsx");
+ const hints=await read("mini-sim/first-planet/src/game/sphere/control-hints.ts");
+ const context=Function(hints.slice(hints.indexOf("export function orbisIntroContext")).replace("export function","function").replace("live:boolean,phase:string|undefined,orbit:boolean,hack:boolean","live,phase,orbit,hack")+";return orbisIntroContext;")();
+ assert.equal(context(true,"fly",false,false),true);
+ for(const args of [[false,"fly",false,false],[true,"briefing",false,false],[true,"fly",true,false],[true,"fly",false,true]]) assert.equal(context(...args),false);
+ assert.match(sphere,/if \(flightActive\) requestPandaControls\("orbis"\)/);
+ assert.match(sphere,/touchFlight && <div data-orbis-touch-flight/);
+ assert.match(sphere,/data-orbis-touch-flight[\s\S]*?<TouchPad inline stick=\{\{up:"KeyW",down:"KeyS",left:"KeyA",right:"KeyD"\}\}/);
+ for(const code of ["Space","KeyR","KeyF","ShiftLeft","KeyQ","KeyE"]) assert.ok(sphere.slice(sphere.indexOf("data-orbis-touch-flight")).includes('code:"'+code+'"'));
+ assert.match(sphere,/data-orbis-touch-cast[\s\S]*?onClick=\{\(\)=>touchSpell\(\)\}/);
+ assert.match(sphere,/if\(!g \|\| document.hidden \|\| !orbisIntroContext/);
+ assert.doesNotMatch(hints,/для полёта нужен геймпад/i);
+ const src=mini.slice(mini.indexOf("  const CONTROL_INTRO_LEVELS"),mini.indexOf("  function showControlsDialog("));
+ const build=Function("window",src+";return createControlIntroGate;")({});
+ const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+ assert.equal(build(storage)("orbis"),true);assert.equal(build(storage)("orbis"),false);
 });

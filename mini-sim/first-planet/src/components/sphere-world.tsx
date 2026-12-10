@@ -4,7 +4,7 @@ import { bindGamepad, padKeys } from "@/game/gamepad";
 import { useInputKind } from "./use-input-kind";
 import { TouchPad, useTouchDevice } from "./touch-pad";
 import { requestPandaControls } from "@/game/island/control-hints";
-import { orbisHints, hintSuffix } from "@/game/sphere/control-hints";
+import { orbisHints, hintSuffix, orbisIntroContext } from "@/game/sphere/control-hints";
 import { CAPTAIN, CASTLE_TIERS, FLEET, LOOT_NAMES, SPELLS, SPELL_ORDER, createOrbis, type FleetId, type LootKind, type SpellId, type OrbitState } from "@/game/sphere/orbis";
 import { createOrbisScene } from "@/game/sphere/sphere-scene";
 import { createSupaflexView } from "@/game/supaflex/view";
@@ -89,6 +89,9 @@ export function SphereWorld({
   const [hud, setHud] = useState<Hud | null>(null);
   const [error, setError] = useState("");
   const hackActive=!!hud?.hack;
+  const flightActive=orbisIntroContext(live,hud?.phase,!!hud?.orbit,hackActive);
+  const touchFlight=flightActive && touchDevice && inputKind==="touch";
+  useEffect(() => { if (flightActive) requestPandaControls("orbis"); }, [flightActive]);
   useEffect(() => {
     if (live && hackActive) requestPandaControls("supaflex");
     if (!live || !hackActive) touchDiskPending.current=false;
@@ -315,6 +318,11 @@ export function SphereWorld({
   }, []);
 
   const take = (id: FleetId) => gameRef.current?.takeShip(id);
+  const touchSpell=(id?:SpellId)=>{
+    const g=gameRef.current;
+    if(!g || document.hidden || !orbisIntroContext(liveRef.current,g.state.phase,!!g.state.orbit,!!g.state.hack)) return;
+    if(id) g.chooseSpell(id); else g.castSpell();
+  };
   const next = hud ? CASTLE_TIERS[hud.castle] : null;
   const panel = "rounded-2xl bg-slate-900/80 px-4 py-3 text-slate-100 shadow-lg backdrop-blur";
 
@@ -402,7 +410,8 @@ export function SphereWorld({
       ) : null}
       {hud && hud.phase === "fly" && !hud.hack && !hud.orbit ? (
         <>
-          <div className={`${panel} absolute left-4 top-4 text-sm`} data-orbis-hud>
+          <div className={touchFlight?"absolute inset-x-2 top-2 flex gap-2 max-h-[40%] overflow-y-auto":"contents"}>
+          <div className={`${panel} ${touchFlight?"min-w-0 flex-1 !px-2 !py-2 text-xs":"absolute left-4 top-4 text-sm"}`} data-orbis-hud>
             <div className="font-semibold">{hud.ship} · корпус {hud.hp}/{hud.hpMax}</div>
             <div>Трюм {hud.hold.length}/{hud.cap}{hud.hold.length ? ": " + hud.hold.map((k) => LOOT_NAMES[k]).join(", ") : ""}</div>
             <div data-orbis-haulers>
@@ -419,7 +428,7 @@ export function SphereWorld({
             ) : null}
             <div>Пиратских башен: {hud.towers}{hud.own ? ` · наших ${hud.own}` : ""} · крепость {hud.fortressOpen ? "пала" : hud.shield ? "под щитом" : "без щита"}</div>
           </div>
-          <div className={`${panel} absolute right-4 top-4 text-sm`}>
+          <div className={`${panel} ${touchFlight?"min-w-0 flex-1 !px-2 !py-2 text-xs":"absolute right-4 top-4 text-sm"}`}>
             <div className="font-semibold">Замок: {hud.castle}/{CASTLE_TIERS.length}</div>
             <div className="text-xs text-slate-300">
               На складе: доски {hud.materials.board}, ящики {hud.materials.crate}, бочки {hud.materials.barrel}, рюкзаки {hud.materials.backpack}
@@ -430,29 +439,40 @@ export function SphereWorld({
               </div>
             ) : <div className="text-xs text-amber-200">Замок достроен</div>}
           </div>
-          <div className={`${panel} absolute bottom-4 right-4 text-sm`} data-orbis-spell={hud.spell}>
+          </div>
+          <div className={touchFlight?"absolute inset-x-2 bottom-2 z-10 flex max-h-[58%] flex-col gap-1 overflow-y-auto":"contents"}>
+          <div className={`${panel} ${touchFlight?"!px-2 !py-1 text-xs":"absolute bottom-4 right-4 text-sm"}`} data-orbis-spell={hud.spell}>
             <div className="mb-1 text-xs text-slate-400">Заклинания · {hints.spells}</div>
-            <div className="flex gap-2">
-              {SPELL_ORDER.map((id, i) => (
+            <div className={touchFlight?"grid grid-cols-4 gap-1":"flex gap-2"}>
+              {SPELL_ORDER.map((id, i) => touchFlight ? (
+                <button type="button" key={id} data-orbis-touch-spell={id} aria-pressed={id===hud.spell} className={`min-h-9 rounded px-1 ${id===hud.spell?"bg-sky-500/40 ring-1 ring-sky-300":"bg-slate-800/60"}`} onClick={()=>touchSpell(id)}>{SPELLS[id].name} ×{hud.spells[id]}</button>
+              ) : (
                 <div key={id} className={`rounded px-2 py-1 ${id === hud.spell ? "bg-sky-500/40 ring-1 ring-sky-300" : "bg-slate-800/60"} ${hud.spells[id] ? "" : "opacity-40"}`}>
                   {i + 1}. {SPELLS[id].name} ×{hud.spells[id]}
                 </div>
               ))}
             </div>
+            {touchFlight && <button type="button" data-orbis-touch-cast className="mt-1 min-h-9 w-full rounded bg-sky-700 font-semibold" onClick={()=>touchSpell()}>Применить заклинание</button>}
             {hud.shieldFor > 0 ? <div className="mt-1 text-xs text-sky-200">Щит: {hud.shieldFor.toFixed(1)} с</div> : null}
           </div>
-          {hud.note ? <div className={`${panel} absolute bottom-20 left-1/2 -translate-x-1/2 text-sm`}>{hud.note}</div> : null}
+          {hud.note ? <div className={`${panel} ${touchFlight?"!px-2 !py-1 text-xs":"absolute bottom-20 left-1/2 -translate-x-1/2 text-sm"}`}>{hud.note}</div> : null}
           {hud.hackable ? (
-            <div className={`${panel} absolute bottom-36 left-1/2 -translate-x-1/2 text-sm`} data-supaflex-prompt>
+            <div className={`${panel} ${touchFlight?"!px-2 !py-1 text-xs":"absolute bottom-36 left-1/2 -translate-x-1/2 text-sm"}`} data-supaflex-prompt>
               <button type="button" data-supaflex-start className="min-h-11 rounded-lg bg-sky-700 px-3 py-2 font-semibold focus:outline focus:outline-2 focus:outline-amber-300" onClick={() => gameRef.current?.startHack()}>Взломать терминал{hintSuffix(hints.hack)}</button>
             </div>
           ) : null}
           {hud.village ? (
-            <div className={`${panel} absolute bottom-4 left-4 max-w-md text-sm`}>
+            <div className={`${panel} ${touchFlight?"!px-2 !py-1 text-xs":"absolute bottom-4 left-4 max-w-md text-sm"}`}>
               <div className="font-semibold">{hud.village.name}</div>
               <div>{hud.village.ask}</div>
             </div>
           ) : null}
+          {touchFlight && <div data-orbis-touch-flight className="shrink-0">
+            <TouchPad inline stick={{up:"KeyW",down:"KeyS",left:"KeyA",right:"KeyD"}}
+              buttons={[{code:"Space",label:"Огонь",primary:true},{code:"KeyR",label:"Вверх"},{code:"KeyF",label:"Вниз"}]}
+              extras={[{code:"ShiftLeft",label:"Форсаж"},{code:"KeyQ",label:"Сдвиг ←"},{code:"KeyE",label:"Сдвиг →"}]}/>
+          </div>}
+          </div>
         </>
       ) : null}
     </div>

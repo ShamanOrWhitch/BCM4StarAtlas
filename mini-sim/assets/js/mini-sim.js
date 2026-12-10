@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.117",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.118",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.117",
+      title: "SPACE LABYRINTH — 0.17.118",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -337,6 +337,7 @@
     const key = phone ? "controlsTouch" : pad ? "controlsGamepad" : "controlsKeyboard";
     const normalizedLevel = String(level || "").toLowerCase();
     const levelText = {
+      orbis: {"ru":{"controlsKeyboard":"Орбис: WASD — тяга и поворот, R/F — высота, пробел — огонь, Shift — форсаж, H — взлом, G — заклинание, Z/C — выбор.","controlsGamepad":"Орбис: левый стик — полёт, правый ↑/↓ — высота, A — огонь, B — взлом, RB — форсаж, крестовина — заклинания.","controlsTouch":"Орбис: экранный стик — полёт, «Вверх»/«Вниз» — высота, «Огонь», «Форсаж», «Взломать терминал», выбери и примени заклинание."},"en":{"controlsKeyboard":"Orbis: WASD thrust and turn, R/F altitude, Space fire, Shift boost, H hack, G cast, Z/C select.","controlsGamepad":"Orbis: left stick flies, right stick up/down altitude, A fire, B hack, RB boost, D-pad spells.","controlsTouch":"Orbis: onscreen stick flies, Up/Down altitude, Fire, Boost, Hack Terminal, select and cast spells."}},
       supaflex: {"ru":{"controlsKeyboard":"SupaFlex: WASD — ход, пробел — дискета, R — комната заново, Backspace — плата сначала, Esc — выйти.","controlsGamepad":"SupaFlex: стик или крестовина — ход, RB — дискета, Y — комната заново, Back — плата сначала, Start — выйти, R3 — правила.","controlsTouch":"SupaFlex: экранный стик — ход, «Дискета» — установить, «Комната заново» — рестарт, «Отменить взлом» — выход."},"en":{"controlsKeyboard":"SupaFlex: WASD moves, Space drops disk, R retries room, Backspace resets board, Esc exits.","controlsGamepad":"SupaFlex: stick or D-pad moves, RB disk, Y retries room, Back resets board, Start exits, R3 rules.","controlsTouch":"SupaFlex: onscreen stick moves, Disk places disk, Retry Room restarts, Cancel Hack exits."}},
       island: {"ru":{"controlsKeyboard":"Остров: WASD — ходьба, пробел — прыжок, C — настроение, E — взаимодействие, F — сесть в корабль.","controlsGamepad":"Остров: стик — ходьба, A — прыжок, Back — настроение, X — взаимодействие, Y — сесть в корабль.","controlsTouch":"Остров: экранный стик — ходьба, «Прыжок», «Настроение», «Взять», «Сесть»."},"en":{"controlsKeyboard":"Island: WASD walk, Space jump, C mood, E interact, F board.","controlsGamepad":"Island: stick walks, A jumps, Back mood, X interacts, Y boards.","controlsTouch":"Island: onscreen stick walks; Jump, Mood, Take, Board."}},
       bike: {"ru":{"controlsKeyboard":"Байк: WASD — движение, T — полёт/земля, пробел — вверх, Q — вниз, F — спешиться.","controlsGamepad":"Байк: стик — движение, R3 — полёт/земля, A — вверх, LB — вниз, RB — форсаж, Y — спешиться.","controlsTouch":"Байк: экранный стик, «Полёт»/«Земля», «Прыжок» — вверх, «Вниз», «Форсаж», «Сесть» — спешиться."},"en":{"controlsKeyboard":"Bike: WASD drive, T flight/ground, Space rise, Q descend, F dismount.","controlsGamepad":"Bike: stick drives, R3 flight/ground, A rises, LB descends, RB boosts, Y dismounts.","controlsTouch":"Bike: onscreen stick, Flight/Ground, Jump rises, Down, Boost, Board to dismount."}},
@@ -409,7 +410,7 @@
     return { message, choices };
   }
 
-  const CONTROL_INTRO_LEVELS = ["flight", "warp", "hull", "ring", "tower", "island", "bike", "dance", "race", "supaflex"];
+  const CONTROL_INTRO_LEVELS = ["flight", "warp", "hull", "ring", "tower", "island", "bike", "dance", "race", "supaflex", "orbis"];
   function createControlIntroGate(storage) {
     const seen = new Set();
     const key = "bcm-mini-sim-control-intros-v1";
@@ -6649,7 +6650,7 @@
       refreshSettingsControls = () => {
         const en = interfaceLanguage === "en";
         heading.textContent = en ? "Controls · " : "Управление · ";
-        const names = en ? ["Flight", "Warp", "Hold", "Ring", "Tower", "Island", "Bike", "Dance", "Race", "SupaFlex"] : ["Полёт", "Warp", "Трюм", "Ring", "Башня", "Остров", "Байк", "Танец", "Гонка", "SupaFlex"];
+        const names = en ? ["Flight", "Warp", "Hold", "Ring", "Tower", "Island", "Bike", "Dance", "Race", "SupaFlex", "Orbis"] : ["Полёт", "Warp", "Трюм", "Ring", "Башня", "Остров", "Байк", "Танец", "Гонка", "SupaFlex", "Орбис"];
         Array.from(select.options).forEach((option, i) => { option.textContent = names[i]; });
         copy.textContent = controlsCopy(select.value).message;
       };
@@ -7689,7 +7690,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.117") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.118") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

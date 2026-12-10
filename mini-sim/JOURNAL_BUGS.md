@@ -1377,3 +1377,7 @@ Previously hull and cargo clearing detached models but kept their geometry/mater
 
 ### 0.17.117 — Orbis: hostile tower count and pirate dispatch (#383)
 IDEA-057/083, parent `105068d4`: destroyed last hostile tower now announces shield collapse even if captured towers remain; outbound pirate hauler drops its pickup reservation and returns empty after last hostile tower falls/is captured. Cargo already aboard still delivered. No physics, input, asset or audio changes. Exact extracted `hurtTower`/`haul` with isolated fixtures: both checks RED before / GREEN after; full new behavior tests in `scripts/orbis-combat.test.mjs` and `scripts/orbis-haulers.test.mjs`, CI/browser/build pending; network DNS prevents local clone. No site deployment or stock-count reduction claimed.
+
+
+### 0.17.118 — Orbis phone flight and Panda (#384)
+BUG-065 / IDEA-091, parent `3782d176`: existing TouchPad now drives flight through the same real KeyW/S/A/D, R/F, Space, Shift and Q/E input boundary; spell select/cast taps check live, visibility and flight context. Phone HUD has separate bounded top/bottom flow groups; touch dock absent in orbit/briefing/hack; existing context change releases held touch. Panda and read-only settings include Orbis, one per actual live flight. No physical binding/tilt/multi/audio changes. Existing touch gap verified from source, new gate/copy/connection tests added; full CI/browser/mobile layout pending; no site deployment.
