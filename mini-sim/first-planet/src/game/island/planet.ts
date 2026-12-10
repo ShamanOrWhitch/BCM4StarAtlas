@@ -365,3 +365,13 @@ export function islandSkyFiles(id: string): { day: string; night: string } | nul
 export function islandLandingPadFile(id: string): string | null {
   return islandSkyFiles(id) ? "landing_pad/" + id + "/landing_pad.glb" : null;
 }
+
+// T08: four lightweight maps per island; unsupported scenes keep the old material.
+export const GROUND_ROLES = ["sand", "wet", "rock", "grass"] as const;
+export function islandGroundFiles(id: string): string[] {
+  return islandSkyFiles(id) ? GROUND_ROLES.map(role => "ground/" + id + "/" + role + ".png") : [];
+}
+/** Ordered lerps mirror the existing vertex-color terrain classification. */
+export function islandGroundWeights(wet: number, rock: number, grass: number): [number, number, number, number] {
+  return [(1-wet)*(1-rock)*(1-grass), wet*(1-rock)*(1-grass), rock*(1-grass), grass];
+}

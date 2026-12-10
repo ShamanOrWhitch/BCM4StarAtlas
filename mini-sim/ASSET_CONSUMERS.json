@@ -269,8 +269,8 @@
     },
     {
       "id": "T08",
-      "status": "stock",
-      "reason": "Ground maps await per-planet materials.",
+      "status": "consumer",
+      "reason": "T08 #301: all 24 optimized 256px maps wired to existing island terrain via four current-planet samplers, original vertex weights and fallback. Browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/ground/akenat/grass.png",
         "mini-sim/first-planet/mesh/library/ground/akenat/rock.png",
@@ -296,7 +296,16 @@
         "mini-sim/first-planet/mesh/library/ground/pearce/rock.png",
         "mini-sim/first-planet/mesh/library/ground/pearce/sand.png",
         "mini-sim/first-planet/mesh/library/ground/pearce/wet.png"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "islandGroundFiles(planet.id)",
+          "tl.loadAsync(libraryUrl(file))",
+          "groundMaterial.onBeforeCompile = shader",
+          "groundTextures.push(tex)"
+        ]
+      }
     },
     {
       "id": "T10",

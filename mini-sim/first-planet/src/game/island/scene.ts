@@ -5,7 +5,7 @@ import { bindCrewRig, type CrewRig } from "./rig";
 import { bindCrewDance, type CrewDance, type DanceClip } from "../bboy/mocap";
 // The owner's 99, from DeepMotion, as the compact clip of bboy/mocap.ts (56 KB, made by tools/breakdance-lab).
 import CLIP_99 from "../../../../assets/breakdance/moves/99.clip.json";
-import { islandNightAmount, islandNightPalette, islandSkyFiles, islandLandingPadFile, planetLook } from "./planet";
+import { islandNightAmount, islandNightPalette, islandSkyFiles, islandLandingPadFile, islandGroundFiles, islandGroundWeights, planetLook } from "./planet";
 import { createSeededRandom } from "../seed";
 import { ASTEROID_SHOW, characterHeight, characterPath, PILOT_SHIPS, pilotShip, shipUrl, shipNose } from "@/game/ships";
 import { libraryUrl, meshUrl, propUrl } from "../mesh-url";
@@ -566,6 +566,7 @@ export function createIsland(
   const groundGeo = new THREE.BufferGeometry();
   const gPos = new Float32Array((n + 1) * (n + 1) * 3);
   const gCol = new Float32Array((n + 1) * (n + 1) * 3);
+  const gWeights = new Float32Array((n + 1) * (n + 1) * 4);
   const sand = new THREE.Color(planet.ground.sand);
   const wet = new THREE.Color(planet.ground.wet);
   const rock = new THREE.Color(planet.ground.rock);
@@ -583,13 +584,13 @@ export function createIsland(
       gPos[o + 2] = z;
       const slope = Math.abs(y - groundY(x + 1.2, z)) + Math.abs(y - groundY(x, z + 1.2));
       c.copy(sand);
-      if (y < -0.15) c.lerp(wet, Math.min(1, (-0.15 - y) / 1.2));
-      if (slope > 0.45) c.lerp(rock, Math.min(1, (slope - 0.45) / 0.8));
-      if (Math.hypot(x - 2.4, z + 17) < 8 && y > -0.2 && y < 0.9) c.lerp(grass, 0.55);
-      // A green planet grows grass inland, above the beach and off the cliffs.
-      if (planet.ground.greenery > 0 && y > 0.35 && slope < 0.6) {
-        c.lerp(grass, planet.ground.greenery * Math.min(1, (y - 0.35) / 0.9) * (1 - slope / 0.6));
-      }
+      const wetMix = y < -.15 ? Math.min(1,(-.15-y)/1.2) : 0;
+      const rockMix = slope > .45 ? Math.min(1,(slope-.45)/.8) : 0;
+      const pondMix = Math.hypot(x-2.4,z+17)<8 && y>-.2 && y<.9 ? .55 : 0;
+      const greenMix = planet.ground.greenery>0 && y>.35 && slope<.6
+        ? planet.ground.greenery*Math.min(1,(y-.35)/.9)*(1-slope/.6) : 0;
+      c.lerp(wet,wetMix).lerp(rock,rockMix).lerp(grass,pondMix).lerp(grass,greenMix);
+      gWeights.set(islandGroundWeights(wetMix,rockMix,1-(1-pondMix)*(1-greenMix)), (iz*(n+1)+ix)*4);
       // Luminous veins wander across the moss; they stop at the waterline.
       if (planet.extras?.veins != null && y > -0.1) {
         const v = Math.sin(x * 0.19 + Math.sin(z * 0.11) * 2.4) * Math.sin(z * 0.17 + Math.cos(x * 0.09) * 2.1);
@@ -609,12 +610,13 @@ export function createIsland(
   }
   groundGeo.setAttribute("position", new THREE.BufferAttribute(gPos, 3));
   groundGeo.setAttribute("color", new THREE.BufferAttribute(gCol, 3));
+  groundGeo.setAttribute("bcmGroundWeights", new THREE.BufferAttribute(gWeights, 4));
   groundGeo.setIndex(index);
   groundGeo.computeVertexNormals();
-  const ground = new THREE.Mesh(
-    groundGeo,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }),
-  );
+  const groundMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  const ground = new THREE.Mesh(groundGeo, groundMaterial);
+  const groundTextures: THREE.Texture[] = [];
+  let terrainShaderReady = false;
   ground.receiveShadow = true;
   track(ground);
   scene.add(ground);
@@ -1021,6 +1023,44 @@ export function createIsland(
   }
 
   let alive = true;
+  // T08: a single existing terrain mesh, four 256px samplers, no additional draw.
+  // Preserve the original color classification, including luminous veins, by
+  // multiplying only the relative surface detail into the vertex color.
+  const groundFiles = islandGroundFiles(planet.id);
+  if (groundFiles.length === 4) {
+    const tl = new THREE.TextureLoader();
+    void Promise.allSettled(groundFiles.map(file=>tl.loadAsync(libraryUrl(file)))).then(results=>{
+      const loaded = results.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
+      if (!alive || loaded.length!==4 || loaded.some(tex=>tex.image.width>256||tex.image.height>256)) {
+        loaded.forEach(tex=>tex.dispose());
+        return;
+      }
+      loaded.forEach((tex,i)=>{
+        tex.name=groundFiles[i];tex.colorSpace=THREE.SRGBColorSpace;
+        tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.needsUpdate=true;
+        groundTextures.push(tex);
+      });
+      groundMaterial.onBeforeCompile = shader => {
+        groundTextures.forEach((tex,i)=>{shader.uniforms["bcmGround"+i]={value:tex};});
+        [sand,wet,rock,grass].forEach((color,i)=>{shader.uniforms["bcmBase"+i]={value:color};});
+        shader.vertexShader=shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 bcmGroundWeights;\nvarying vec4 vBcmGroundWeights;\nvarying vec2 vBcmGroundUV;")
+          .replace("#include <begin_vertex>","#include <begin_vertex>\nvBcmGroundWeights=bcmGroundWeights;\nvBcmGroundUV=position.xz*0.2;");
+        shader.fragmentShader=shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec4 vBcmGroundWeights;\nvarying vec2 vBcmGroundUV;\nuniform sampler2D bcmGround0,bcmGround1,bcmGround2,bcmGround3;\nuniform vec3 bcmBase0,bcmBase1,bcmBase2,bcmBase3;")
+          .replace("#include <color_fragment>", `#include <color_fragment>
+            vec4 gw=vBcmGroundWeights;
+            vec3 detail=texture2D(bcmGround0,vBcmGroundUV).rgb*gw.x+
+              texture2D(bcmGround1,vBcmGroundUV).rgb*gw.y+
+              texture2D(bcmGround2,vBcmGroundUV).rgb*gw.z+
+              texture2D(bcmGround3,vBcmGroundUV).rgb*gw.w;
+            vec3 base=bcmBase0*gw.x+bcmBase1*gw.y+bcmBase2*gw.z+bcmBase3*gw.w;
+            diffuseColor.rgb*=mix(vec3(1.0),clamp(detail/max(base,vec3(0.035)),vec3(0.55),vec3(1.45)),0.75);
+          `);
+        terrainShaderReady=true;
+      };
+      groundMaterial.customProgramCacheKey=()=> "bcm-ground-detail-v1";
+      groundMaterial.needsUpdate=true;
+    });
+  }
   // T22: replace only the original visual pad; same anchor and top height.
   const landingPadFile = islandLandingPadFile(planet.id);
   if (landingPadFile) void loader.loadAsync(libraryUrl(landingPadFile)).then(gltf => {
@@ -2066,6 +2106,7 @@ export function createIsland(
     tapeVideo.removeAttribute("src");
     tapeTex.dispose();
     skyLayers.day.map?.dispose(); skyLayers.night.map?.dispose();
+    groundTextures.forEach(tex=>tex.dispose());
     renderer.dispose();
     geos.forEach((geo) => geo.dispose());
     mats.forEach((mat) => mat.dispose());
@@ -2236,6 +2277,7 @@ export function createIsland(
       videoBound: !!terminalScreen && terminalScreen.material === screenMat && screenMat.map === tapeTex && screenMat.emissiveMap === tapeTex,
     }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls,
       landingPad: landingPadModel?.name ?? null, landingPadAt: landingPadModel?.position.toArray() ?? null, landingPadFallback: pad.visible,
+      groundMaps: groundTextures.map(t=>({name:t.name,width:t.image.width,height:t.image.height})), terrainShaderReady,
       dayMap: skyLayers.day.map?.name ?? null, nightMap: skyLayers.night.map?.name ?? null,
       dayOpacity: skyLayers.day.opacity, nightOpacity: skyLayers.night.opacity,
       dayVisible: skyOverlays.day.visible, nightVisible: skyOverlays.night.visible }) };
