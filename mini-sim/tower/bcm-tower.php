@@ -12,7 +12,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_TOWER_VERSION', '0.2.95');
+define('BCM_TOWER_VERSION', '0.2.96');
 define('BCM_TOWER_PATH', __DIR__ . '/');
 define('BCM_TOWER_URL', trailingslashit(plugin_dir_url(__FILE__)));
 
@@ -257,9 +257,16 @@ function bcm_tower_enqueue_assets() {
     );
 
     wp_enqueue_script(
+        'bcm-input-device',
+        plugins_url('assets/js/input-device.js', dirname(__DIR__) . '/bcm-mini-sim.php'),
+        array(),
+        defined('BCM_MINI_SIM_VERSION') ? BCM_MINI_SIM_VERSION : BCM_TOWER_VERSION,
+        false
+    );
+    wp_enqueue_script(
         'bcm-tower',
         BCM_TOWER_URL . 'assets/js/tower.js',
-        array('bcm-crew-core', 'bcm-planet-landing'),
+        array('bcm-crew-core', 'bcm-planet-landing', 'bcm-input-device'),
         BCM_TOWER_VERSION,
         false
     );

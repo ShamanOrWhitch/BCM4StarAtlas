@@ -3,7 +3,7 @@
 
   const CONFIG = window.BCMTowerConfig || {};
   if (!Array.isArray(CONFIG.assets) && Array.isArray(window.BCMMiniSimConfig?.assets)) CONFIG.assets = window.BCMMiniSimConfig.assets;
-  const TOWER_VERSION = "0.2.95";
+  const TOWER_VERSION = "0.2.96";
   const THREE_URL = CONFIG.threeUrl || "";
 
   function loadScript(src, ready = () => !!window.THREE) {
@@ -3640,11 +3640,14 @@
     let lastInputHelpSignature = "";
 
     function syncTowerInputHelp(padCount) {
-      const count = padCount == null
-        ? (navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean).length : 0)
-        : Math.max(0, Number(padCount) || 0);
-      root.classList.toggle("has-gamepad", count > 0);
-      const signature = (mode || "menu") + ":" + count;
+      let count=Math.max(0,Number(padCount)||0);
+      if(padCount==null){try{count=[...(navigator.getGamepads?.()||[])].filter(p=>p&&p.connected).length;}catch(e){count=0;}}
+      const coarse=!!window.matchMedia?.("(pointer: coarse)").matches;
+      const kind=inputDevice?.now?.()?.kind ?? (count>0?"pad":coarse?"touch":"pointer");
+      const activeKind=kind==="touch"&&!coarse?"pointer":kind;
+      root.classList.toggle("has-gamepad", activeKind==="pad");
+      root.dataset.towerHintKind=activeKind;
+      const signature = (mode || "menu") + ":" + count + ":" + activeKind;
       if (signature === lastInputHelpSignature) return;
       lastInputHelpSignature = signature;
 
@@ -3666,14 +3669,15 @@
       }
       if (gamepadHelp) {
         gamepadHelp.textContent = gamepadLine;
-        flashControlHelp(gamepadHelp);
+        if(activeKind==="pad")flashControlHelp(gamepadHelp);
       }
 
+      if(activeKind==="pointer")flashControlHelp(root.querySelector(mode==="multi"?".bcm-tower-help-multi":".bcm-tower-help-single"));
       if (menuGamepadHelp) {
         menuGamepadHelp.textContent = "Геймпад: левый стик — поворот/высота · A — прыжок · X — действие · Y — новый спуск. В MULTI: один геймпад — P2, два — P1/P2.";
       }
       if (touchHelp) {
-        flashControlHelp(touchHelp);
+        if(activeKind==="touch")flashControlHelp(touchHelp);
         touchHelp.textContent = mode === "multi"
           ? "Управление · P1: наклон + ПРЫЖОК · P2: ◀ / ▶ + JET. Кто первым спустится вниз?"
           : "Управление · наклон телефона — поворот башни · ПРЫЖОК — джетпак";
@@ -3713,7 +3717,7 @@
         return;
       }
 
-      const pads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
+      let pads=[];try{pads=[...(navigator.getGamepads?.()||[])];}catch(e){}
       const connectedPads = pads.filter((pad) => pad && pad.connected);
       syncTowerInputHelp(connectedPads.length);
 

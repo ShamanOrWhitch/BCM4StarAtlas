@@ -55,3 +55,5 @@
 - 2026-12-10 — Dr GPT — T03 #345 / 0.17.77, base e709bdd2 — procedural wall 768×192, −75% pixels/RGBA8, same logical paint, no mipmaps; test. CI pending. Далее BUG-065 оставшиеся device hints или следующий consumer склада.
 
 - 2026-12-10 — Dr GPT — CI-BBOY/HULL #346 / 0.17.78, base 22c77284 — 48612018580 RED actual; repair frame clock test host, hidden-tab assertion, real bow resolver and restored runtime depleted-O2 warning. CI pending; далее проверка реального regression или independent stock.
+
+- 2026-12-10 — Dr GPT — BUG-065 step4 #347 / 0.17.79 (Tower 0.2.96), base d3781a3f — shared last-input hint selector, no new polling, preserve pad allocation, standalone dependency, behavior tests; CI pending. Далее шаг 5 Crew Core / оставшиеся stock consumers.

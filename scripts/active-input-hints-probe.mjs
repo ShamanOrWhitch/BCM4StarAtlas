@@ -143,10 +143,10 @@ async function redCases(page) {
   const connected = await hint(page);
   await pad(page, { axis: 0.6 });
   await settle();
-  const afterHold = await hintMatching(page, /LB\/X takes/);
+  const afterHold = await hintMatching(page, /LB takes/);
   const holdButton = (await hold.locator("[data-hull-exit]").innerText()).trim();
   check("R2", "open Hull Dive changes from F to gamepad and labels the R3 exit",
-    /F at a part/.test(beforeHold) && beforeHold === connected && /LB\/X takes/.test(afterHold) && /· R3$/.test(holdButton),
+    /F at a part/.test(beforeHold) && beforeHold === connected && /LB takes/.test(afterHold) && /· R3$/.test(holdButton),
     { before: beforeHold, connected, after: afterHold, exit: holdButton });
 
   await pad(page, { axis: 0 });
@@ -279,14 +279,14 @@ async function desktopChecks(page) {
   await settle();
   await pad(page, { axis: 0.6 });
   await settle();
-  const padText = await hintMatching(page, /LB\/X takes/);
+  const padText = await hintMatching(page, /LB takes/);
   const padExit = await button.innerText();
   await page.keyboard.press("a");
   await settle();
   const keyText = await hintMatching(page, /F at a part/);
   const keyExit = await button.innerText();
   check("A8", "the live hold changes its Panda hint and exit label back on a real movement key",
-    /LB\/X takes/.test(padText) && /· R3$/.test(padExit) && /F at a part/.test(keyText) && /· U$/.test(keyExit),
+    /LB takes/.test(padText) && /· R3$/.test(padExit) && /F at a part/.test(keyText) && /· U$/.test(keyExit),
     { padText, padExit, keyText, keyExit });
   skip("A8 remaining consumers", "First Planet, Orbis, Tower and Crew Core are scoped to steps 3–5");
   await pad(page, { axis: 0 });

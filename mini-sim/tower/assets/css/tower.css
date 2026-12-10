@@ -515,6 +515,30 @@
     display: block !important;
 }
 
+/* Last intentional input overrides viewport/device-presence defaults for hints only. */
+.bcm-tower[data-tower-hint-kind="pointer"] .bcm-tower-menu-help-keyboard,
+.bcm-tower[data-tower-hint-kind="pointer"]:not(.is-multi) .bcm-tower-help-single,
+.bcm-tower[data-tower-hint-kind="pointer"].is-multi .bcm-tower-help-multi {
+    display: block !important;
+}
+.bcm-tower[data-tower-hint-kind="pointer"] .bcm-tower-menu-help-touch,
+.bcm-tower[data-tower-hint-kind="pointer"] .bcm-tower-help-touch,
+.bcm-tower[data-tower-hint-kind="pointer"] .bcm-tower-help-gamepad,
+.bcm-tower[data-tower-hint-kind="pointer"] .bcm-tower-menu-help-gamepad {
+    display: none !important;
+}
+.bcm-tower[data-tower-hint-kind="touch"] .bcm-tower-menu-help-touch,
+.bcm-tower[data-tower-hint-kind="touch"] .bcm-tower-help-touch {
+    display: block !important;
+}
+.bcm-tower[data-tower-hint-kind="touch"] .bcm-tower-menu-help-keyboard,
+.bcm-tower[data-tower-hint-kind="touch"] .bcm-tower-help-single,
+.bcm-tower[data-tower-hint-kind="touch"] .bcm-tower-help-multi,
+.bcm-tower[data-tower-hint-kind="touch"] .bcm-tower-help-gamepad,
+.bcm-tower[data-tower-hint-kind="touch"] .bcm-tower-menu-help-gamepad {
+    display: none !important;
+}
+
 /* First Planet loads beneath the Tower landing clip and then takes over the viewport. */
 .bcm-first-planet-host {
   position: fixed; inset: 0; z-index: 1000003;

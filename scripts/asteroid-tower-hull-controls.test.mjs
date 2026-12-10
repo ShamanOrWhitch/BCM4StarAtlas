@@ -334,3 +334,19 @@ test("Tower shows short controls for the active device and a clear descent/fall 
   assert.match(towerPhp, /Осторожно: падение на 5 пролётов — возврат в начало/);
   assert.match(towerCss, /\.bcm-tower\.has-gamepad \.bcm-tower-help-gamepad/);
 });
+
+test("BUG-065 Tower last intentional input controls the actual hint selector, not pad presence",async()=>{
+  const src=await read("mini-sim/tower/assets/js/tower.js");
+  const a=src.indexOf('    let lastInputHelpSignature = ""'),b=src.indexOf("    // Owner 24.11.2026:",a);
+  assert.ok(a>=0&&b>a);
+  const classes=new Set(),nodes=new Map(),root={dataset:{},classList:{toggle:(n,v)=>v?classes.add(n):classes.delete(n)},querySelector:n=>{if(!nodes.has(n))nodes.set(n,{});return nodes.get(n);}};
+  const inputDevice={kind:"pointer",now(){return this;}},win={matchMedia:()=>({matches:true})};
+  const flashes=[];
+  const sync=new Function("root","inputDevice","window","navigator","mode","flashControlHelp",src.slice(a,b)+";return syncTowerInputHelp;")(root,inputDevice,win,{},"multi",n=>flashes.push(n));
+  sync(1);assert.equal(root.dataset.towerHintKind,"pointer");assert.equal(classes.has("has-gamepad"),false);
+  inputDevice.kind="pad";sync(1);assert.equal(root.dataset.towerHintKind,"pad");assert.ok(classes.has("has-gamepad"));
+  assert.match(nodes.get(".bcm-tower-help-gamepad").textContent,/P2 \(геймпад\)/);
+  inputDevice.kind="touch";sync(1);assert.equal(root.dataset.towerHintKind,"touch");assert.equal(classes.has("has-gamepad"),false);
+  inputDevice.kind="pointer";sync(1);assert.equal(root.dataset.towerHintKind,"pointer");assert.ok(flashes.includes(nodes.get(".bcm-tower-help-multi")));
+  win.matchMedia=()=>({matches:false});inputDevice.kind="touch";sync(1);assert.equal(root.dataset.towerHintKind,"pointer");
+});
