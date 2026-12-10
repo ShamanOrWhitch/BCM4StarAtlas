@@ -62,6 +62,7 @@ try {
   await deck.locator('[data-calico-tab="voyage"]').click();
   await deck.locator('[data-calico-tab="fit"]').click();
   const samples = await page.evaluate(() => window.__calicoTabSamples);
+  assert.equal(samples.length, 2, "both real click transitions reached the observer");
   for (const sample of samples) {
     assert.equal(sample.hidden, false);
     assert.equal(sample.otherHidden, true);
@@ -77,6 +78,7 @@ try {
   await deck.locator('[data-calico-tab="voyage"]').click();
   await deck.locator('[data-calico-tab="fit"]').click();
   const reduced = await page.evaluate(() => window.__calicoTabSamples.slice(-2));
+  assert.equal(reduced.length, 2);
   assert.ok(reduced.every(sample => sample.duration === 0 && sample.offsets.length === 0));
   await page.emulateMedia({ reducedMotion: "no-preference" });
   console.log("[calico] Install modules and assign crew");
