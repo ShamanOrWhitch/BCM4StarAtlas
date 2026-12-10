@@ -1359,3 +1359,5 @@
 - 0.17.108 / #374: First Planet touch controls formerly mutated physical keyboard held Set; now per-component touch owners, merged at input boundary, clear on blur/hidden and owner unmount. Physical key and parallel touch owners cannot release each other. Dance P1/P2 and forced QA unchanged. Focused behavior PASS; browser pending.
 
 - #375 / 0.17.109: SupaFlex touch controls now use existing direction stepper and queued one-shot disk tap (same hack, active wave only); in-flow HUD dock, no overlay on board, clear touch holds on live context switch before reading keys. Panda first real hack and settings added. Source checks PASS; browser touch interaction/layout not yet verified.
+
+- 0.17.111 / #377: battle damage uses per-mesh working geometry, restores immutable original and releases scratch on respawn/replacement/dispose; expired debris geometry released, late loaded models freed, scene resources deduped including textures. No combat balance change. Targeted disposal tests passed, browser memory profile pending.

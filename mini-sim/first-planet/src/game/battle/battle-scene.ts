@@ -53,10 +53,15 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
   sun.position.set(400, 300, 200);
   scene.add(sun);
 
-  const geos: THREE.BufferGeometry[] = [];
-  const mats: THREE.Material[] = [];
-  const keepG = <T extends THREE.BufferGeometry>(g: T) => { geos.push(g); return g; };
-  const keepM = <T extends THREE.Material>(m: T) => { mats.push(m); return m; };
+  const geos = new Set<THREE.BufferGeometry>();
+  const mats = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  const keepG = <T extends THREE.BufferGeometry>(g: T) => { geos.add(g); return g; };
+  const keepM = <T extends THREE.Material>(m: T) => {
+    mats.add(m);
+    for (const value of Object.values(m)) if (value instanceof THREE.Texture) textures.add(value);
+    return m;
+  };
 
   // Stars: one point cloud far out.
   const starPos: number[] = [];
@@ -79,8 +84,8 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
   function dressWith(holder: THREE.Group, url: string, fit: { length?: number; size?: number }, nose = "") {
     if (!url) return;
     loader.load(url, (gltf) => {
-      if (!alive) return;
       const model = gltf.scene;
+      if (!alive) { disposeWreckTemplate(model); return; }
       if (fit.length) { aimNose(model, nose); model.rotation.y += Math.PI; }
       model.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(model);
@@ -94,8 +99,11 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
       pivot.scale.setScalar(k);
       model.traverse((node) => {
         const mesh = node as THREE.Mesh;
-        if (mesh.isMesh) { geos.push(mesh.geometry); (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m) => mats.push(m)); }
+        if (mesh.isMesh) { keepG(mesh.geometry); (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(keepM); }
       });
+      // If the temporary hull already took hits, retire its working geometry;
+      // the next frame replays the current impact history on the authored hull.
+      resetDamage(holder);
       holder.clear();
       holder.add(pivot);
     }, undefined, () => { /* keep the stand-in shape */ });
@@ -165,6 +173,7 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
   function disposeWreckTemplate(root: THREE.Object3D) {
     const geometries = new Set<THREE.BufferGeometry>();
     const materials = new Set<THREE.Material>();
+    const maps = new Set<THREE.Texture>();
     root.traverse(node => {
       const mesh = node as THREE.Mesh;
       if (!mesh.isMesh) return;
@@ -172,7 +181,11 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
       (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(m => materials.add(m));
     });
     geometries.forEach(g => g.dispose());
-    materials.forEach(m => m.dispose());
+    materials.forEach(m => {
+      for (const value of Object.values(m)) if (value instanceof THREE.Texture) maps.add(value);
+      m.dispose();
+    });
+    maps.forEach(t => t.dispose());
   }
   const freeModel = (_id: string, p: Promise<THREE.Group | null>) => {
     void p.then(tpl => { if (tpl) disposeWreckTemplate(tpl); });
@@ -271,14 +284,25 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
     holder.traverse((n) => { const m = n as THREE.Mesh; if (m.isMesh && m.geometry && m.geometry.getAttribute("position")) out.push(m); });
     return out;
   };
+  function resetDamage(holder: THREE.Object3D) {
+    const hurt = hurts.get(holder);
+    if (!hurt) return;
+    const retired = new Set<THREE.BufferGeometry>();
+    for (const [mesh, original] of hurt.whole) {
+      if (mesh.geometry !== original) retired.add(mesh.geometry);
+      mesh.geometry = original;
+    }
+    retired.forEach(g => g.dispose());
+    hurt.whole.clear();
+    hurt.seen = 0;
+    hurt.torn = 0;
+  }
   function showDamage(holder: THREE.Object3D, impacts: Impact[], tearAt: number[], hitsTaken: number, size: number) {
     let hurt = hurts.get(holder);
     if (!hurt) { hurt = { seen: 0, torn: 0, whole: new Map() }; hurts.set(holder, hurt); }
     if (impacts.length < hurt.seen) {
-      // Back whole (a respawn or a fresh ship).
-      for (const [mesh, geo] of hurt.whole) mesh.geometry = geo.clone();
-      hurt.seen = 0;
-      hurt.torn = 0;
+      // Back whole (a respawn or a fresh ship), not another orphan clone.
+      resetDamage(holder);
     }
     if (impacts.length === hurt.seen) return;
     holder.updateMatrixWorld(true);
@@ -290,9 +314,11 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
       const tear = hurt.torn < tearAt.length && hitsTaken >= tearAt[hurt.torn] && n === impacts.length - 1;
       for (const mesh of shipMeshes(holder)) {
         if (!hurt.whole.has(mesh)) {
-          hurt.whole.set(mesh, mesh.geometry.clone());
-          // Dents and tears work on loose triangles.
-          if (mesh.geometry.index) mesh.geometry = mesh.geometry.toNonIndexed();
+          const original = mesh.geometry;
+          hurt.whole.set(mesh, original);
+          // Even a non-indexed model/stand-in may share its geometry with
+          // another hull. Every damaged mesh gets its own working buffer.
+          mesh.geometry = original.index ? original.toNonIndexed() : original.clone();
         }
         const k = mesh.getWorldScale(new THREE.Vector3()).x || 1;
         const at = mesh.worldToLocal(atW.clone());
@@ -303,7 +329,7 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
           const col = mesh.geometry.getAttribute("color") as THREE.BufferAttribute | undefined;
           const piece = tearOff(pos.array as Float32Array, col && col.itemSize === 3 ? (col.array as Float32Array) : null, at, (size * 0.18) / k);
           if (piece.positions.length >= 9) {
-            const g = keepG(new THREE.BufferGeometry());
+            const g = new THREE.BufferGeometry();
             g.setAttribute("position", new THREE.BufferAttribute(piece.positions, 3));
             g.computeVertexNormals();
             const m = new THREE.Mesh(g, Array.isArray(mesh.material) ? mesh.material[0] : mesh.material);
@@ -379,7 +405,7 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
       p.mesh.rotation.x += p.spin.x / 60;
       p.mesh.rotation.y += p.spin.y / 60;
       p.mesh.rotation.z += p.spin.z / 60;
-      if (p.life <= 0) { scene.remove(p.mesh); drifts.splice(i, 1); }
+      if (p.life <= 0) { scene.remove(p.mesh); p.mesh.geometry.dispose(); drifts.splice(i, 1); }
     }
 
     // Wrecks: placed on the frame the ship died in, tumbling by their spin, the pieces opening apart.
@@ -488,8 +514,14 @@ export function createBattleScene(canvas: HTMLCanvasElement, game: Battle) {
     wreckViews.forEach(retireWreckView);
     wreckViews.clear();
     wreckTemplates.evict(Number.MAX_SAFE_INTEGER);
+    hurts.forEach((_hurt, holder) => resetDamage(holder));
+    hurts.clear();
+    drifts.forEach(p => { scene.remove(p.mesh); p.mesh.geometry.dispose(); });
+    drifts.length = 0;
     geos.forEach((g) => g.dispose());
     mats.forEach((m) => m.dispose());
+    textures.forEach(t => t.dispose());
+    geos.clear(); mats.clear(); textures.clear(); fits.clear();
     renderer.dispose();
   }
 

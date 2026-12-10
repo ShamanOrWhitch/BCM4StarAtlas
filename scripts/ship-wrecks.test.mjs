@@ -78,3 +78,36 @@ test("battle wreck views release only owned effects/faded materials; cache owns 
   assert.match(src,/wreckViews\.get\(id\) !== made/);
   assert.match(src,/wreckViews\.forEach\(retireWreckView\);\s*wreckViews\.clear\(\);\s*wreckTemplates\.evict/);
 });
+
+
+test("battle damage reset restores immutable originals and disposes only working geometry exactly once",()=>{
+ const src=read("mini-sim/first-planet/src/game/battle/battle-scene.ts");
+ const body=src.slice(src.indexOf("  function resetDamage("),src.indexOf("  function showDamage("))
+  .replace("holder: THREE.Object3D","holder").replace("new Set<THREE.BufferGeometry>()","new Set()");
+ const hurts=new Map(),reset=Function("hurts",body+";return resetDamage")(hurts);
+ const resource=()=>({count:0,dispose(){this.count++}});
+ const original=resource(),working=resource(),holder={};
+ const a={geometry:working},b={geometry:working},c={geometry:original};
+ const hurt={seen:4,torn:2,whole:new Map([[a,original],[b,original],[c,original]])};
+ hurts.set(holder,hurt);reset(holder);reset(holder);
+ assert.equal(a.geometry,original);assert.equal(b.geometry,original);
+ assert.equal(c.geometry,original);assert.equal(working.count,1);assert.equal(original.count,0);
+ assert.equal(hurt.seen,0);assert.equal(hurt.torn,0);assert.equal(hurt.whole.size,0);
+ assert.match(src,/mesh.geometry = original.index \? original.toNonIndexed\(\) : original.clone\(\)/);
+ assert.match(src,/if \(!alive\) \{ disposeWreckTemplate\(model\); return; \}/);
+ assert.match(src,/resetDamage\(holder\);\s*holder.clear\(\)/);
+ assert.match(src,/p.life <= 0\) \{ scene.remove\(p.mesh\); p.mesh.geometry.dispose\(\)/);
+ assert.match(src,/textures.forEach\(t => t.dispose\(\)\)/);
+});
+test("late model disposal deduplicates shared geometry, material and textures",()=>{
+ const src=read("mini-sim/first-planet/src/game/battle/battle-scene.ts");
+ const body=src.slice(src.indexOf("  function disposeWreckTemplate("),src.indexOf("  const freeModel"))
+  .replace("root: THREE.Object3D","root").replaceAll("node as THREE.Mesh","node").replace(/new Set<THREE\.\w+>\(\)/g,"new Set()");
+ const resource=()=>({count:0,dispose(){this.count++}});
+ class Texture {count=0;dispose(){this.count++}}
+ const g=resource(),m=resource(),t=new Texture();m.map=t;m.normalMap=t;
+ const other=resource();other.map=t;
+ const dispose=Function("THREE",body+";return disposeWreckTemplate")({Texture});
+ dispose({traverse(fn){fn({isMesh:true,geometry:g,material:[m,other]});fn({isMesh:true,geometry:g,material:m})}});
+ assert.equal(g.count,1);assert.equal(m.count,1);assert.equal(other.count,1);assert.equal(t.count,1);
+});
