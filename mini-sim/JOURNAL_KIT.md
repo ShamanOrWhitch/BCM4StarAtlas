@@ -535,3 +535,7 @@ CI RED 0.17.44/45: consumer evidence missing T15 (две устаревшие п
 
 ### 0.17.92 — Room 0 actual racers (#359)
 Opal Jet 21636 B/900 tris, Jetjet 26552 B/1024 tris, Solos 48780 B/2256 tris; total 96968 B, 4180 tris, 0 embedded images, 41 source primitives. Catalogue eligibility, deterministic order, no cargo Maxhog. Lazy race entry, fit into previous 3.4 m envelope, correct nose, remove placeholder only after valid GLB, dispose on return/rebuild and stale callback. Source draw calls may rise vs cones; real performance must be measured. No new assets, no changes to race mechanics. Browser proof pending.
+
+
+### 0.17.93 — stock coastal finish gate (#360)
+Original coastal_environment/race_finish_gate.glb: 35080 B, 388 triangles, zero embedded images, authored checker. Replaces old procedural arch only in unassigned flat coast race; preserves map and six T14 planet gates, actual start/finish and physics, scales clear road width from feet x±1.725 and height 3.36. Retire old arch children only after successful bake. CI/browser pending.

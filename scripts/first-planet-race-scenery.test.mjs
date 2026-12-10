@@ -135,3 +135,16 @@ test("stock lap variants replace compatible free slots, with bounded texture-fre
   }
   assert.equal(seen.size,11);
 });
+
+
+test("stock coast finish gate has its own checker, clears the lane and never replaces planet/map gates",()=>{
+ const track=buildTrack(7,undefined,1),p=scenery.coastFinishPlan(undefined,track);
+ assert.ok(p);assert.ok(p.scaleX*1.725*p.height/3.36>=track.halfWidth+.49);
+ assert.equal(scenery.coastFinishPlan(undefined,{...track,heightAt:()=>0}),null);
+ for(const id of ["first","akenat","ioki","pearce","fable","opus"])assert.equal(scenery.coastFinishPlan(id,track),null);
+ const buf=readFileSync(new URL("mini-sim/first-planet/mesh/library/"+p.file,ROOT));
+ const d=JSON.parse(buf.subarray(20,20+buf.readUInt32LE(12)).toString());
+ assert.equal(d.images?.length??0,0);assert.ok(d.nodes.some(n=>n.name.startsWith("checker_")));
+ assert.equal(d.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+d.accessors[p.indices??p.attributes.POSITION].count/3,0),388);
+ assert.match(read("mini-sim/first-planet/src/game/world.ts"),/if\(coastGate\)void attach\(coastGate.file[\s\S]*?const old=gantry.children.slice\(\);[\s\S]*?retireMany\(old\)/);
+});

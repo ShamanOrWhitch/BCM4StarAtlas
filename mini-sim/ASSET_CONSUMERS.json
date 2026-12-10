@@ -1748,7 +1748,6 @@
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/navigation_buoy_red_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/palm_tree_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/preview.jpg",
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/race_finish_gate.glb",
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/race_finish_gate_depth.png"
       ]
     },
@@ -2190,6 +2189,23 @@
         "mini-sim/first-planet/mesh/library/desert_details/cairn_wide.glb",
         "mini-sim/first-planet/mesh/library/desert_details/shrub_green.glb"
       ]
+    },
+    {
+      "id": "STOCK-COAST-FINISH",
+      "status": "consumer",
+      "reason": "0.17.93 #360: replaces flat unassigned coast finish arch; own checker; stale load guard and existing baked mesh retirement.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/race_finish_gate.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "coastFinishPlan(sceneryPlanet,track)",
+          "if(coastGate)void attach(coastGate.file",
+          "const old=gantry.children.slice();",
+          "retireMany(old)"
+        ]
+      }
     }
   ]
 }

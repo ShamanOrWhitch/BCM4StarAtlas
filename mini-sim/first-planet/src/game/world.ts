@@ -10,7 +10,7 @@ import { createSeededRandom, seededShuffle } from "./seed";
 import { ROAD_Y, sampleAt, type Track } from "./track";
 import { aimNose, bake } from "./island/bake";
 import { libraryUrl, propUrl } from "./mesh-url";
-import { raceSceneryFor, sceneryProps, raceDecorPlan, raceLegacyPropPlan, raceShorePlan, LAP_SHORE, type RaceScenery, type SceneryProp } from "./race-scenery";
+import { raceSceneryFor, sceneryProps, raceDecorPlan, raceLegacyPropPlan, raceShorePlan, coastFinishPlan, LAP_SHORE, type RaceScenery, type SceneryProp } from "./race-scenery";
 
 export type Phase = "gate" | "race" | "pause" | "finish";
 
@@ -1345,8 +1345,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       const propGroups=props.map(prop=>{const g=buildProp(prop);here.add(g);return g;});
       const variants=raceLegacyPropPlan(sceneryPlanet,track,props);
       variantPlanFiles=variants.map(p=>p.file);
-      if(planned||variants.length){
-        decorPlanFiles=planned?[planned.gate,...planned.props.map(p=>p.file)]:[];
+      const coastGate=coastFinishPlan(sceneryPlanet,track);
+      if(planned||variants.length||coastGate){
+        decorPlanFiles=planned?[planned.gate,...planned.props.map(p=>p.file)]:coastGate?[coastGate.file]:[];
         const loader=new GLTFLoader();
         const attach=async(file:string,height:number,place:(mesh:THREE.Mesh)=>void,variant=false)=>{
           try{
@@ -1367,6 +1368,16 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           mesh.position.set(start.x,gy(start.x,start.z),start.z);
           mesh.rotation.y=archBannerYaw(start);
           const old=gantry.children.filter(o=>o.name!=="race-checker-banner");
+          gantry.add(mesh);
+          retireMany(old);
+        });
+        if(coastGate)void attach(coastGate.file,coastGate.height,mesh=>{
+          mesh.scale.x=coastGate.scaleX;
+          mesh.position.set(start.x,gy(start.x,start.z),start.z);
+          mesh.rotation.y=archBannerYaw(start);
+          // Authored checker is part of the baked mesh. Retire every old
+          // arch child, not just its posts, to prevent coincident panels.
+          const old=gantry.children.slice();
           gantry.add(mesh);
           retireMany(old);
         });

@@ -240,3 +240,11 @@ export function raceLegacyPropPlan(planet:string|undefined,track:Track,props:Sce
   }
   return result;
 }
+
+// Original coastal finish gate has its own checkerboard. The authored feet
+// reach x=±1.725 inward, total height 3.36; preserve clear road width after fit.
+export function coastFinishPlan(planet:string|undefined,track:Track) {
+  if(planet || track.heightAt || !track.samples.length)return null;
+  const height=6.7, clearHalf=1.725*height/3.36;
+  return {file:"coastal_environment/coastal_environment/race_finish_gate.glb",height,scaleX:(track.halfWidth+.5)/clearHalf};
+}
