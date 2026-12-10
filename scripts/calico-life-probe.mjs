@@ -30,5 +30,9 @@ try{
  const phase=deck.locator('[data-voyage-phase="voyage"]');
  await phase.waitFor();
  assert.ok(Number(await phase.getAttribute("data-active-seconds"))>=after.ticks*.85-1e-8);
+ const needs=deck.locator('[data-voyage-needs="weapons-1"]');
+ await needs.waitFor();
+ for(const key of ["satiety","water","energy"])assert.ok(Number(await needs.getAttribute("data-"+key))>=0);
+ assert.ok(after.needsTicks>before.needsTicks,"crew needs clock stopped while deck closed");
  assert.deepEqual(errors,[]);console.log("PASS Calico background clock",before.ticks,after.ticks);
 }finally{await browser.close();}

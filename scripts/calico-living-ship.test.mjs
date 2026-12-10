@@ -95,3 +95,28 @@ test("IDEA-077-1 phases reflect actual host and encounter state, not a stale loc
   assert.equal(C.voyagePhase(s,{running:true,sector:null}),"voyage");
   assert.equal(C.voyagePhase({...s,hull:0},{running:true,sector:C.PORTS.opus}),"disabled");
 });
+
+test("IDEA-077-2 needs follow active ship time, separate work, and never offline",()=>{
+  const {C,F,window,store}=fixture();
+  const s=C.createSession(window.localStorage,"calico-evac",F);
+  s.start();const active={powered:true,encounterActive:false,crewActive:true};
+  assert.deepEqual(s.needs("gunner"),{satiety:100,water:100,energy:100});
+  s.setVoyage(C.order(s.voyage(),"gunner","medbay"));
+  for(let i=0;i<10;i++)s.tick(active);
+  assert.equal(s.voyage().crew.gunner.at,"medbay");
+  for(let i=0;i<100;i++)s.tick(active);
+  assert.deepEqual(s.needs("engineer"),{satiety:99,water:99,energy:98});
+  assert.deepEqual(s.needs("gunner"),{satiety:99,water:99,energy:100});
+  const snapshot=s.needs("engineer");
+  for(let i=0;i<200;i++)s.tick({crewActive:false});
+  assert.deepEqual(s.needs("engineer"),snapshot);
+  s.suspend();s.advanceTo(90000000,active);assert.deepEqual(s.needs("engineer"),snapshot);
+  const restored=C.createSession(window.localStorage,"calico-evac",F);
+  assert.deepEqual(restored.needs("engineer"),snapshot);
+  const saved=JSON.parse(store.get(s.key));assert.equal(saved.needsTicks,110);
+  assert.equal(saved.voyage.crew.engineer.satiety,undefined);
+  delete saved.needsTicks;delete saved.workTicks;store.set(s.key,JSON.stringify(saved));
+  assert.deepEqual(C.createSession(window.localStorage,"calico-evac",F).needs("engineer"),{satiety:100,water:100,energy:100});
+  assert.equal(restored.needs("unknown"),null);
+  assert.deepEqual(C.crewNeeds(1000000,1000000),{satiety:0,water:0,energy:0});
+});

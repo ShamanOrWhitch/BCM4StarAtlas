@@ -264,6 +264,14 @@
   }
 
   const VOYAGE_TICK_MS=850, MAX_ADVANCE_MS=300000;
+  const NEED_PERIOD_SECONDS=Object.freeze({satiety:90,water:60,energy:45});
+  function crewNeeds(activeTicks,workTicks){
+    const active=Math.max(0,activeTicks)*VOYAGE_TICK_MS/1000;
+    const work=Math.min(active,Math.max(0,workTicks)*VOYAGE_TICK_MS/1000);
+    return {satiety:Math.max(0,100-Math.floor(active/NEED_PERIOD_SECONDS.satiety)),
+      water:Math.max(0,100-Math.floor(active/NEED_PERIOD_SECONDS.water)),
+      energy:Math.max(0,100-Math.floor(work/NEED_PERIOD_SECONDS.energy))};
+  }
   const PHASES=Object.freeze(["docked","voyage","encounter","planet","suit","disabled"]);
   function voyagePhase(state,{running=false,sector=null}={}){
     if(state.hull<=0)return "disabled";
@@ -285,9 +293,23 @@
     // Monotonic browser time is never persisted as a wall-clock timestamp.
     // Only completed active ticks survive reload, with no offline catch-up.
     let anchor=null,carry=0;
+    // Persist elapsed exposure, never a second mutable set of need values.
+    // Older saves begin at full needs: no retroactive hunger or offline catch-up.
+    let needsTicks=bounded(saved?.needsTicks,ticks,0);
+    const workTicks=Object.fromEntries(roster.map(({id})=>[id,bounded(saved?.workTicks?.[id],needsTicks,0)]));
+    function advanceTick(options){
+      if(options?.crewActive===true&&voyage.hull>0){
+        needsTicks++;
+        for(const [id,member] of Object.entries(voyage.crew)){
+          // A stationary member assigned to the medbay is off duty in this first phase.
+          if(member.at!=="medbay"||member.target!=="medbay")workTicks[id]++;
+        }
+      }
+      ticks++;voyage=step(voyage,options);
+    }
     function save() {
       const { hull, ...trip } = voyage;
-      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started })); } catch {}
+      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started, needsTicks, workTicks })); } catch {}
     }
     if (saved?.version !== 2 && (saved || trip)) save();
     return {
@@ -295,7 +317,8 @@
       start() { if (!started) { started=true; save(); } },
       setFit(next) { if (next !== fit) { fit=next; save(); } },
       setVoyage(next) { if (next !== voyage) { voyage=next; save(); } },
-      tick(options) { if (!started) return voyage; ticks++; voyage=step(voyage,options); save(); return voyage; },
+      tick(options) { if (!started) return voyage; advanceTick(options); save(); return voyage; },
+      needs(id){return Object.hasOwn(workTicks,id)?crewNeeds(needsTicks,workTicks[id]):null;},
       activeSeconds:()=>ticks*VOYAGE_TICK_MS/1000,
       phase:(context)=>voyagePhase(voyage,context),
       suspend(){anchor=null;},
@@ -308,7 +331,7 @@
         carry-=count*VOYAGE_TICK_MS;
         for(let i=0;i<count;i++){
           options?.beforeTick?.();
-          ticks++;voyage=step(voyage,options);
+          advanceTick(options);
         }
         if(count)save();
         return voyage;
@@ -317,7 +340,7 @@
   }
 
   root.BCMCalicoVoyageCore = Object.freeze({
-    NODES, LINKS, CREW, PORTS, RULES, PHASES, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase,
+    NODES, LINKS, CREW, PORTS, RULES, PHASES, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, crewNeeds,
     createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, emergencyRepair
   });
 })(typeof window !== "undefined" ? window : globalThis);

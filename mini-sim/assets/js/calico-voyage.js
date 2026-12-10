@@ -28,7 +28,7 @@
     crew: "Выбери члена экипажа, затем укажи отсек на палубе.",
     blocked: "Переход пока недоступен. Закончи текущий манёвр.",
     move: "Идёт", idle: "На посту", threat: "Перехватчик",
-    phaseNames:{docked:"Стоянка",voyage:"Рейс",encounter:"Бой",disabled:"Недоступен"},activeTime:"Активное время"
+    phaseNames:{docked:"Стоянка",voyage:"Рейс",encounter:"Бой",disabled:"Недоступен"},activeTime:"Активное время",needsNames:["Сытость","Вода","Бодрость"]
   };
   const en = {
     bridge: "Bridge", power: "Reactor", cargo: "Cargo hold", turret: "Turret", workshop: "Workshop", medbay: "Medbay",
@@ -51,7 +51,7 @@
     crew: "Select a crew member, then select a room on the deck.",
     blocked: "Finish the current maneuver before leaving this view.",
     move: "En route", idle: "On station", threat: "Interceptor",
-    phaseNames:{docked:"Docked",voyage:"Voyage",encounter:"Encounter",disabled:"Disabled"},activeTime:"Active time"
+    phaseNames:{docked:"Docked",voyage:"Voyage",encounter:"Encounter",disabled:"Disabled"},activeTime:"Active time",needsNames:["Satiety","Water","Energy"]
   };
 
   function mount(container, hooks) {
@@ -187,14 +187,16 @@
       const copy = document.createElement("span");
       const name = document.createElement("strong");
       const job = document.createElement("small");
-      copy.append(name, job);
+      const needs=document.createElement("small");
+      needs.dataset.voyageNeeds=crew.id;
+      copy.append(name, job, needs);
       row.append(portrait, copy);
       row.addEventListener("click", () => {
         selected = crew.id;
         render();
       });
       crewList.append(row);
-      crewNodes.set(crew.id, { actor, row, name, job });
+      crewNodes.set(crew.id, { actor, row, name, job, needs });
     }
 
     function update(next) {
@@ -269,7 +271,7 @@
       }
       const grouped = new Map();
       for (const [id, member] of Object.entries(state.crew)) { const group=grouped.get(member.at)||[]; group.push(id); grouped.set(member.at,group); }
-      for (const [id, { actor, row, name, job }] of crewNodes) {
+      for (const [id, { actor, row, name, job, needs }] of crewNodes) {
         const crew = state.crew[id];
         const walking = crew.at !== crew.target;
         const group=grouped.get(crew.at), index=group.indexOf(id), node=core.NODES[crew.at];
@@ -283,6 +285,11 @@
         const label=host.postLabel(post,hooks.english()) || l[id] || post;
         setText(name, label + (/-\d+$/.test(id) ? " " + id.split("-").pop() : ""));
         setText(job, (walking ? l.move : l.idle) + " · " + l[crew.target]);
+        const values=session.needs(id);
+        if(values){
+          needs.dataset.satiety=String(values.satiety);needs.dataset.water=String(values.water);needs.dataset.energy=String(values.energy);
+          setText(needs,[values.satiety,values.water,values.energy].map((v,i)=>l.needsNames[i]+" "+v+"%").join(" · "));
+        }
       }
     }
 
@@ -303,7 +310,7 @@
       if (!session.started() || document.hidden || host.selectedShip()?.id !== session.shipId) {session.suspend();return;}
       const sector = refreshLocation(), D = host.damage(session.shipId);
       // Only bridge an idle host: flight/Hull Dive already step physical damage when active.
-      state = session.advanceTo(performance.now(),{ powered: hooks.powered(), damage: D, encounterActive: !!sector,
+      state = session.advanceTo(performance.now(),{ powered: hooks.powered(), damage: D, encounterActive: !!sector, crewActive:host.running(),
         beforeTick(){if(D&&host.damageIdle())for(let i=0;i<17;i++)D.step(.05,"space");} });
       if (active) render(sector);
     }
