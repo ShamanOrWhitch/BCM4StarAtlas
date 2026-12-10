@@ -12,7 +12,7 @@ import { libraryUrl, meshUrl, propUrl } from "../mesh-url";
 import { activeKeys } from "../input";
 import { createDanceRoom, type DanceRoom } from "../bboy/room";
 import { createSim, type Sim } from "./sim";
-import { createCargoPresentation } from "./events";
+import { createCargoPresentation, cargoLandingBounce } from "./events";
 import { createOpusLook } from "./opus-look";
 import { applyLayout, currentLayout } from "./layout";
 import { planetPropPlan, desertSettlementPlan, desertScatterVariant, scatterVariantFits, oasisFlowerPlan } from "./planet-props";
@@ -2181,7 +2181,11 @@ export function createIsland(
     cargoRoot.visible = !!visual && (!!model || cargoPhase !== "open");
     cargoMesh.visible = !!visual && !model && cargoPhase !== "open";
     cargoModels.forEach(m => { m.visible = m === model; });
-    if (visual) { cargoRoot.position.set(visual.x, visual.y, visual.z); cargoRoot.rotation.y = elapsed * .45; }
+    if (visual) {
+      const bounce=visual.phase==="closed"?cargoLandingBounce(cargo,sim.daySeconds):0;
+      cargoRoot.position.set(visual.x, visual.y+bounce, visual.z);
+      cargoRoot.rotation.y = elapsed * .45;
+    }
 
     renderer.render(scene, camera);
     islandFrames++;
@@ -2417,7 +2421,7 @@ export function createIsland(
       terminal: terminalModel?.name ?? null, cassette: cassetteModel?.name ?? null,
       screenBound: terminalScreen?.material === screenMat,
       videoBound: !!terminalScreen && terminalScreen.material === screenMat && screenMat.map === tapeTex && screenMat.emissiveMap === tapeTex,
-    }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls,
+    }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, visualY:cargoRoot.position.y, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls,
       landingPad: landingPadModel?.name ?? null, landingPadAt: landingPadModel?.position.toArray() ?? null, landingPadFallback: pad.visible,
       groundMaps: groundTextures.map(t=>({name:t.name,width:t.image.width,height:t.image.height})), terrainShaderReady,
       planetProps: planetProps.slice(), fableDeadTree, berthVariants:berthVariants.map(v=>({...v})),

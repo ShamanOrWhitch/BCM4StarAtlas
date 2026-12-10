@@ -36,6 +36,10 @@ try{
   await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.cargoStats().phase==="closed");
   report.landed=await page.evaluate(()=>window.__BCM_ISLAND_QA__.cargoStats());
   assert.equal(report.landed.model,"supply_drop/crate_closed.glb");
+  assert.ok(report.landed.visualY>report.landed.active.ground,"landing rebound not rendered");
+  await page.evaluate(()=>{const {sim}=window.__BCM_ISLAND_QA__;sim.daySeconds=sim.cargoEvent.active.lands+1.3;});
+  await page.waitForFunction(()=>{const s=window.__BCM_ISLAND_QA__.cargoStats();return Math.abs(s.visualY-s.active.ground)<.001;});
+  report.settled=await page.evaluate(()=>window.__BCM_ISLAND_QA__.cargoStats());
   await page.evaluate(()=>{const {sim}=window.__BCM_ISLAND_QA__;const a=sim.cargoEvent.active;sim.daySeconds=a.lands+.1;Object.assign(sim,{x:a.x,z:a.z+3,y:a.ground,yaw:0,vx:0,vy:0,vz:0,mode:"foot"});});
   await page.keyboard.down("w");try{await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.cargoStats().collected===1,{},{timeout:10000});}finally{await page.keyboard.up("w");}
   await page.waitForTimeout(500);report.after=await page.evaluate(()=>window.__BCM_ISLAND_QA__.cargoStats());

@@ -1,4 +1,5 @@
 import { createSeededRandom } from "../seed";
+import { dampedImpulse } from "../spring";
 export type FallingCargo = { x: number; z: number; ground: number; born: number; lands: number; expires: number };
 export const CARGO_REWARD = 5;
 export function createCargoEvents(seed: number, planet: string) {
@@ -54,4 +55,9 @@ export function createCargoPresentation() {
     if (now >= openUntil) opened = null;
     return opened;
   };
+}
+
+/** Visual only: a landed crate rebounds, with no change to its pickup/collision anchor. */
+export function cargoLandingBounce(event:FallingCargo|null,now:number):number {
+  return event?Math.abs(dampedImpulse(now-event.lands,4.2,2.2,4.5,1.25)):0;
 }

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { playIsland } from "./lib/first-planet-sim.mjs";
-const { createCargoEvents, cargoHeight, CARGO_REWARD, createCargoPresentation } = await import("../mini-sim/first-planet/src/game/island/events.ts");
+const { createCargoEvents, cargoHeight, CARGO_REWARD, createCargoPresentation, cargoLandingBounce } = await import("../mini-sim/first-planet/src/game/island/events.ts");
 test("falling supply reward is awarded once, after landing and on foot", () => {
   const e=createCargoEvents(7,"fable"), p={x:100,y:0,z:100,mode:"foot"};
   assert.equal(e.step(e.nextAt-.1,p,()=>1),0); assert.equal(e.active,null);
@@ -38,4 +38,23 @@ test("T24: falling, landed, collected visuals follow actual event without extra 
   const other=createCargoPresentation();
   other(a,0,a.lands);
   assert.equal(other(null,0,a.expires),null,"expired but uncollected cargo must not open");
+});
+
+test("IDEA-079: cargo rebound is deterministic, bounded, and settles without moving the event anchor",()=>{
+  const e=createCargoEvents(7,"fable"), p={x:100,y:0,z:100,mode:"foot"};
+  e.step(e.nextAt,p,()=>1);
+  const a=e.active, snapshot={...a};
+  assert.equal(cargoLandingBounce(a,a.lands-.1),0);
+  assert.equal(cargoLandingBounce(a,a.lands),0);
+  assert.ok(cargoLandingBounce(a,a.lands+.1)>.1);
+  for(let t=0;t<2;t+=1/120){
+    const b=cargoLandingBounce(a,a.lands+t);
+    assert.ok(b>=0&&b<.31);
+    assert.equal(b,cargoLandingBounce(a,a.lands+t));
+  }
+  assert.equal(cargoLandingBounce(a,a.lands+1.25),0);
+  assert.equal(cargoLandingBounce(null,a.lands+.1),0);
+  assert.deepEqual(a,snapshot);
+  Object.assign(p,{x:a.x,z:a.z,y:a.ground});
+  assert.equal(e.step(a.lands,p,()=>1),CARGO_REWARD);
 });
