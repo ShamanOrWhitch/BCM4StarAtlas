@@ -559,3 +559,7 @@ Six additional Airbike color pairs, 12 existing GLBs, replace the existing parke
 
 ### 0.17.102 — Pearce X4 and Scud stock berth colors (#368)
 Seven paired colorways, 14 existing GLBs, replace existing island berth slots. Parsed all binaries and originals: X4 504/528 triangles, 24/26 primitives, 44–47 KB; Scud 3856/3920 triangles, 15/16 primitives, 63–66 KB. No embedded images, no extra hulls, unchanged original defaults. Focused tests added; CI/browser pending.
+
+
+### 0.17.104 — Ruch prototype, Jetjet teal and Busan Thrill berth stock (#370)
+10 existing GLBs wired as five matched pairs in original berth slots. Actual binary budgets equal originals: Ruch 2472/2512 triangles, 14/15 primitives, Jetjet 960/1024, 9/11, Thrill 5040/5080, 15/16; zero images, maximum 106740 bytes. No new hulls or altered default flight/race choice, Jetjet showroom unchanged. Ambwe alternatives measured 16468/16508 tris and deferred for performance review. Browser proof pending.

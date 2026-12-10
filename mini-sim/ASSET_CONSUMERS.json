@@ -1325,12 +1325,6 @@
         "mini-sim/assets/mesh/ships/small/arma/arma_teal_flight.glb",
         "mini-sim/assets/mesh/ships/small/arma/arma_teal_landed.glb",
         "mini-sim/assets/mesh/ships/small/arma/arma_teal_off.glb",
-        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_obsidian_flight.glb",
-        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_obsidian_off.glb",
-        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_red_flight.glb",
-        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_red_off.glb",
-        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_silver_flight.glb",
-        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_silver_off.glb",
         "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_black_cargo_open.glb",
         "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_blue_cargo_open.glb",
         "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_blue_flight.glb",
@@ -1388,8 +1382,6 @@
         "mini-sim/assets/mesh/ships/wrecks/unibomba.glb",
         "mini-sim/assets/mesh/ships/xsmall/Fimbul Lowbie/hovercar_red_orange.glb",
         "mini-sim/assets/mesh/ships/xsmall/Fimbul Lowbie/hovercar_red_violet.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_teal_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_teal_parked.glb",
         "mini-sim/assets/mesh/ships/xsmall/maxhog/maxhog_blue_rig.glb",
         "mini-sim/assets/mesh/ships/xsmall/maxhog/maxhog_red_rig.glb",
         "mini-sim/assets/mesh/ships/xsmall/maxhog/maxhog_white_rig.glb",
@@ -1429,8 +1421,6 @@
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_red_start.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_white_start.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_yellow_start.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/ruch_prototype/ruch_white_flight.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/ruch_prototype/ruch_white_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/unibomba/unibomba_olive_flight.glb",
         "mini-sim/assets/mesh/ships/xxsmall/unibomba/unibomba_olive_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/unibomba/unibomba_red_flight.glb",
@@ -2311,6 +2301,32 @@
         "mini-sim/assets/mesh/ships/xsmall/scud/scud_silver_flight.glb",
         "mini-sim/assets/mesh/ships/xsmall/scud/scud_teal_off.glb",
         "mini-sim/assets/mesh/ships/xsmall/scud/scud_teal_flight.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "let spec=islandBerthShip(base,planet.id,context.planetSeed??0);",
+          "gltf=await loader.loadAsync(shipUrl(spec.file));",
+          "parkedFile: spec.file, flightFile: spec.flightFile",
+          "loader.loadAsync(shipUrl(near.flightFile))"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-RUCH-JETJET-THRILL-BERTH-PAIRS",
+      "status": "consumer",
+      "reason": "0.17.104 #370: five additional paired colorways replace existing island berths only. Actual GLB geometry budgets equal to default models, zero embedded images. Jetjet showroom sequence unchanged. Browser evidence pending.",
+      "files": [
+        "mini-sim/assets/mesh/ships/xxsmall/ruch_prototype/ruch_white_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/ruch_prototype/ruch_white_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_teal_parked.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_teal_flight.glb",
+        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_obsidian_off.glb",
+        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_obsidian_flight.glb",
+        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_red_off.glb",
+        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_red_flight.glb",
+        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_silver_off.glb",
+        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_silver_flight.glb"
       ],
       "consumer": {
         "source": "mini-sim/first-planet/src/game/island/scene.ts",

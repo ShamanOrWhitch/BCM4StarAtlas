@@ -100,6 +100,32 @@ export function showcaseShip(id:string,seed:number):PilotShip {
 
 // Explicit verified pairs: never infer a flight mode from an arbitrary color file.
 const BERTH_PAIRS:Record<string,Array<Pick<PilotShip,"file"|"flightFile">>> = {
+  "ruch-prototype": [
+    {
+      "file": "ships/xxsmall/ruch_prototype/ruch_white_off.glb",
+      "flightFile": "ships/xxsmall/ruch_prototype/ruch_white_flight.glb"
+    }
+  ],
+  "jetjet": [
+    {
+      "file": "ships/xsmall/jetjet/jetjet_teal_parked.glb",
+      "flightFile": "ships/xsmall/jetjet/jetjet_teal_flight.glb"
+    }
+  ],
+  "busan-thrill": [
+    {
+      "file": "ships/small/busan_thrill/thrill_obsidian_off.glb",
+      "flightFile": "ships/small/busan_thrill/thrill_obsidian_flight.glb"
+    },
+    {
+      "file": "ships/small/busan_thrill/thrill_red_off.glb",
+      "flightFile": "ships/small/busan_thrill/thrill_red_flight.glb"
+    },
+    {
+      "file": "ships/small/busan_thrill/thrill_silver_off.glb",
+      "flightFile": "ships/small/busan_thrill/thrill_silver_flight.glb"
+    }
+  ],
   "pearce-x4": [
     {
       "file": "ships/xxsmall/pearce x 4/spacebike_blue_off.glb",

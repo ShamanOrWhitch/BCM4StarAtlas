@@ -278,3 +278,37 @@ test("X4 and Scud berth colors preserve original model geometry budgets and pair
  }
  assert.equal(seen.size,14);
 });
+
+
+test("Ruch prototype, Jetjet teal and Thrill berth colors match original geometry budgets",()=>{
+ const configurations=[{"id":"ruch-prototype","colors":["white"],"stem":"ships/xxsmall/ruch_prototype/ruch_","park":"off","active":"flight","parked":{"triangles":2472,"primitives":14},"flight":{"triangles":2512,"primitives":15},"limit":63000},{"id":"jetjet","colors":["teal"],"stem":"ships/xsmall/jetjet/jetjet_","park":"parked","active":"flight","parked":{"triangles":960,"primitives":9},"flight":{"triangles":1024,"primitives":11},"limit":27000},{"id":"busan-thrill","colors":["obsidian","red","silver"],"stem":"ships/small/busan_thrill/thrill_","park":"off","active":"flight","parked":{"triangles":5040,"primitives":15},"flight":{"triangles":5080,"primitives":16},"limit":107000}];
+ const seen=new Set();
+ const cost=(path,limit)=>{
+  const glb=readFileSync(new URL("../mini-sim/assets/mesh/"+path,import.meta.url));
+  assert.equal(glb.readUInt32LE(0),0x46546c67);assert.ok(glb.length<=limit);
+  const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+  assert.equal(d.images?.length??0,0);
+  const ps=d.meshes.flatMap(m=>m.primitives);
+  return {triangles:ps.reduce((n,p)=>n+d.accessors[p.indices??p.attributes.POSITION].count/3,0),primitives:ps.length};
+ };
+ for(const c of configurations){
+  const base=pilotShip(c.id);
+  assert.deepEqual(cost(base.file,c.limit),c.parked);
+  assert.deepEqual(cost(base.flightFile,c.limit),c.flight);
+  for(const planet of ["first","akenat","ioki","pearce","fable","opus"]){
+   assert.deepEqual(islandBerthShip(base,planet,0),base);
+   for(const [i,color] of c.colors.entries()){
+    const p=islandBerthShip(base,planet,i+1);
+    assert.deepEqual(p,{...base,file:c.stem+color+"_"+c.park+".glb",flightFile:c.stem+color+"_"+c.active+".glb"});
+    assert.deepEqual(islandBerthShip(base,planet,i+2+c.colors.length),p);
+    assert.equal(shipNose(p.flightFile),base.nose);
+    if(!seen.has(p.file)){assert.deepEqual(cost(p.file,c.limit),c.parked);seen.add(p.file);}
+    if(!seen.has(p.flightFile)){assert.deepEqual(cost(p.flightFile,c.limit),c.flight);seen.add(p.flightFile);}
+   }
+  }
+  assert.deepEqual(islandBerthShip(base,"orbis",1),base);
+  assert.deepEqual(pilotShip(c.id),base);
+ }
+ assert.equal(seen.size,10);
+ assert.deepEqual(showcaseShip("jetjet",6),pilotShip("jetjet"),"existing showroom sequence stays unchanged");
+});
