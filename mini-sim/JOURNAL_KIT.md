@@ -571,3 +571,7 @@ Two existing straight GLBs integrated through numeric palette/kerb reader, 1860 
 
 ### 0.17.110 — Earp, Meditech, X6, Rayfam and Shipit stock berth pairs (#376)
 30 actual GLBs in 15 matched colorways, verified against original forms. All zero images, 1144–4252 triangles, 6–20 primitives, max 92540 bytes. Existing berth safety/claim/pilot/race defaults unchanged, no extra hulls. Mik colorways measured 27208/27224 triangles, ~585 KB; deferred for optimization. Shipit cargo-open remains stock awaiting its actual cargo mechanic. Focused selector test passed; browser proof pending.
+
+
+### 0.17.112 — X5 compact, Lowbie and Imp berth stock (#378)
+12 previously stock GLBs wired in existing island berths. X5 compact neon/red/white: 4344/4392 triangles, 19/20 primitives, <=90032 B; Lowbie orange/violet: 3916 triangles, 22 primitives, 211300 B, reuse shared off form; Imp white/yellow: 2992 triangles and 73 primitives (unchanged from orange), <=61284 B. Zero images, unchanged pilot/race defaults, seed0 and hull count. Arma variants inspected at 16956/17436 triangles, deferred for optimization; X5 attack/ground and rig mechanics not forced. Extracted actual selector RED 0/42, GREEN 42/42; full CI/browser pending. Local clone blocked by DNS, package build via CI not yet confirmed.

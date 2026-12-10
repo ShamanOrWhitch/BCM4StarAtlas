@@ -100,6 +100,40 @@ export function showcaseShip(id:string,seed:number):PilotShip {
 
 // Explicit verified pairs: never infer a flight mode from an arbitrary color file.
 const BERTH_PAIRS:Record<string,Array<Pick<PilotShip,"file"|"flightFile">>> = {
+  "pearce-x5": [
+    {
+      "file": "ships/xsmall/pearce_x5/x5_neon_compact_off.glb",
+      "flightFile": "ships/xsmall/pearce_x5/x5_neon_compact_flight.glb"
+    },
+    {
+      "file": "ships/xsmall/pearce_x5/x5_red_compact_off.glb",
+      "flightFile": "ships/xsmall/pearce_x5/x5_red_compact_flight.glb"
+    },
+    {
+      "file": "ships/xsmall/pearce_x5/x5_white_compact_off.glb",
+      "flightFile": "ships/xsmall/pearce_x5/x5_white_compact_flight.glb"
+    }
+  ],
+  "lowbie": [
+    {
+      "file": "ships/xsmall/Fimbul Lowbie/hovercar_red_off.glb",
+      "flightFile": "ships/xsmall/Fimbul Lowbie/hovercar_red_orange.glb"
+    },
+    {
+      "file": "ships/xsmall/Fimbul Lowbie/hovercar_red_off.glb",
+      "flightFile": "ships/xsmall/Fimbul Lowbie/hovercar_red_violet.glb"
+    }
+  ],
+  "imp-tip": [
+    {
+      "file": "ships/small/imp_tip_wings/imp_white_mech.glb",
+      "flightFile": "ships/small/imp_tip_wings/imp_white_flight.glb"
+    },
+    {
+      "file": "ships/small/imp_tip_wings/imp_yellow_mech.glb",
+      "flightFile": "ships/small/imp_tip_wings/imp_yellow_flight.glb"
+    }
+  ],
   "earp": [
     {
       "file": "ships/small/earp/earp_red_off.glb",

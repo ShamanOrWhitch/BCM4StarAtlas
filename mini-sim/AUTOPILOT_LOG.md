@@ -131,3 +131,5 @@
 - 2026-12-10 — Dr GPT #376 / 0.17.110 — 30 stock GLBs connected through five existing berth families, matching original budgets, no added hulls. 515 stock / 570 consumer. Mik heavy colorways deferred for optimization. Focused selection/binary checks passed, CI/browser pending.
 
 - 2026-12-10 — Dr GPT #377 / 0.17.111 — battle hull damage scratch geometry/respawn/late GLB lifecycle, expired fragments released immediately, deduped texture/material/geometry. Targeted tests PASS, no stock change (515). CI/browser pending.
+
+- 2026-12-10 — Dr GPT #378 / 0.17.112 — 12 stock GLBs connected through existing X5 compact, Lowbie and Imp berths; original geometry/primitive budgets, no added hulls. 503 stock / 582 consumer (registry previous report minus 12). Extracted selector RED 0/42, GREEN 42/42, GLB header/JSON inspection passed. Full CI/browser and package pending; local clone DNS blocked.

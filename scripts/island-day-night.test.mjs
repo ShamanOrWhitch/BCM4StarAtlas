@@ -345,3 +345,35 @@ test("Earp, Meditech, X6, Rayfam and Shipit berth variants match original budget
  }
  assert.equal(seen.size,30);
 });
+
+
+test("X5 compact, Lowbie and Imp berth colors retain original parked/flight budgets",()=>{
+ const configurations=[{"id":"pearce-x5","colors":["neon","red","white"],"stem":"ships/xsmall/pearce_x5/x5_","park":"_compact_off","fly":"_compact_flight","parked":[4344,19],"flight":[4392,20],"limit":91000},{"id":"lowbie","colors":["orange","violet"],"stem":"ships/xsmall/Fimbul Lowbie/hovercar_red_","park":"off","fly":"","shared":true,"parked":[3276,20],"flight":[3916,22],"limit":212000},{"id":"imp-tip","colors":["white","yellow"],"stem":"ships/small/imp_tip_wings/imp_","park":"_mech","fly":"_flight","parked":[2992,73],"flight":[2992,73],"limit":62000}];
+ const seen=new Set();
+ const cost=(path,limit)=>{
+  const glb=readFileSync(new URL("../mini-sim/assets/mesh/"+path,import.meta.url));
+  assert.equal(glb.readUInt32LE(0),0x46546c67);assert.ok(glb.length<=limit,path);
+  const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+  assert.equal(d.images?.length??0,0);const ps=d.meshes.flatMap(m=>m.primitives);
+  assert.ok(ps.every(p=>(p.mode??4)===4));
+  return [ps.reduce((n,p)=>n+d.accessors[p.indices??p.attributes.POSITION].count/3,0),ps.length];
+ };
+ for(const c of configurations){
+  const base=pilotShip(c.id);
+  assert.deepEqual(cost(base.file,c.limit),c.parked);assert.deepEqual(cost(base.flightFile,c.limit),c.flight);
+  for(const planet of ["first","akenat","ioki","pearce","fable","opus"]){
+   assert.deepEqual(islandBerthShip(base,planet,0),base);
+   for(const [i,color] of c.colors.entries()){
+    const p=islandBerthShip(base,planet,i+1);
+    assert.deepEqual(p,{...base,file:c.stem+(c.shared?c.park:color+c.park)+".glb",flightFile:c.stem+color+c.fly+".glb"});
+    assert.deepEqual(islandBerthShip(base,planet,i+2+c.colors.length),p);
+    assert.equal(shipNose(p.flightFile),base.nose);
+    for(const [path,budget] of [[p.file,c.parked],[p.flightFile,c.flight]]){
+     if(!seen.has(path)){assert.deepEqual(cost(path,c.limit),budget);seen.add(path);}
+    }
+   }
+  }
+  assert.deepEqual(islandBerthShip(base,"orbis",1),base);assert.deepEqual(pilotShip(c.id),base);
+ }
+ assert.equal(seen.size,13); // 12 new GLBs and Lowbie's shared original off
+});
