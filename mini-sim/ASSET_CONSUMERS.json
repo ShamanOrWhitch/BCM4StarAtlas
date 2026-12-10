@@ -1395,11 +1395,10 @@
     {
       "id": "AUDIT-LOSS#287:assets/mesh/twinsun_pack01",
       "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "reason": "Reviewed #380: three assembled amber/cyan/violet GLBs byte-identical to actual preview consumers, no duplicate loads. 23 individual assembly components retained as authoring parts, not new scene props. Green integrated separately.",
       "files": [
         "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/assembled/crystal_rock_amber.glb",
         "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/assembled/crystal_rock_cyan.glb",
-        "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/assembled/crystal_rock_green.glb",
         "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/assembled/crystal_rock_violet.glb",
         "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/parts/crystal_main_amber.glb",
         "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/parts/crystal_main_cyan.glb",
@@ -2370,6 +2369,22 @@
           "gltf=await loader.loadAsync(shipUrl(spec.file));",
           "parkedFile: spec.file, flightFile: spec.flightFile",
           "loader.loadAsync(shipUrl(near.flightFile))"
+        ]
+      }
+    },
+    {
+      "id": "TWINSUN-PACK01-GREEN-CRYSTAL",
+      "status": "consumer",
+      "reason": "0.17.114 #380: odd Twinsun seed replaces existing decorative amber; baked 786 tris, zero images, same original budget; no quest or new slot. Browser evidence pending.",
+      "files": [
+        "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/assembled/crystal_rock_green.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "const greenFile=twinsunDecorCrystal(planet.id,context.planetSeed);",
+          "greenFile?loadTwinsunVariant(greenFile,1.7,786)",
+          "const decorCrystal=drop(greenCrystal??amber, -20, 24, 0.4);"
         ]
       }
     }

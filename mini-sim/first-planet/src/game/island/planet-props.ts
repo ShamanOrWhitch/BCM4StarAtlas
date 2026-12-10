@@ -111,3 +111,8 @@ const OASIS_FLOWERS = ["desert_oasis_pack/desert_oasis_pack/orchid_pink.glb","de
 export function oasisFlowerPlan(id:string) {
   return id==="first"?OASIS_FLOWERS.map((file,i)=>({file,height:i===3?.85:.7})): [];
 }
+
+// Green is the only assembled colour not already loaded as a preview alias.
+export function twinsunDecorCrystal(id:string,seed=0) {
+  return id==="first" && ((Number(seed)>>>0)&1)===1 ? "twinsun_pack01/twinsun_pack01/assembled/crystal_rock_green.glb" : undefined;
+}

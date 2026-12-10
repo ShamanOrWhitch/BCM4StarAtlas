@@ -377,3 +377,14 @@ test("X5 compact, Lowbie and Imp berth colors retain original parked/flight budg
  }
  assert.equal(seen.size,13); // 12 new GLBs and Lowbie's shared original off
 });
+
+
+const {twinsunDecorCrystal}=await import("../mini-sim/first-planet/src/game/island/planet-props.ts");
+test("Twinsun green crystal replaces only an existing decorative slot; assembled aliases stay unused",()=>{
+ const path="twinsun_pack01/twinsun_pack01/assembled/crystal_rock_green.glb";
+ for(const id of ["first","akenat","ioki","pearce","fable","opus","orbis"])for(const seed of [0,1,2,3,4294967295])assert.equal(twinsunDecorCrystal(id,seed),id==="first"&&seed%2===1?path:undefined);
+ const readShared=p=>readFileSync(new URL("../mini-sim/assets/mesh/"+p,import.meta.url));
+ const budget=b=>{assert.equal(b.readUInt32LE(0),0x46546c67);const d=JSON.parse(b.subarray(20,20+b.readUInt32LE(12)).toString());const p=d.meshes.flatMap(m=>m.primitives);return [p.reduce((n,x)=>n+d.accessors[x.indices??x.attributes.POSITION].count/3,0),p.length,d.images?.length??0];};
+ const green=readShared(path);assert.ok(green.length<=51000);assert.deepEqual(budget(green),[786,9,0]);
+ for(const c of ["amber","cyan","violet"]){const preview=readFileSync(new URL("../mini-sim/first-planet/mesh/crystal_"+c+".glb",import.meta.url));assert.deepEqual(readShared("twinsun_pack01/twinsun_pack01/assembled/crystal_rock_"+c+".glb"),preview);assert.deepEqual(budget(preview),budget(green));}
+});

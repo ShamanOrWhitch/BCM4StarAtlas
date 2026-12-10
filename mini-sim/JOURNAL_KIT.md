@@ -575,3 +575,7 @@ Two existing straight GLBs integrated through numeric palette/kerb reader, 1860 
 
 ### 0.17.112 — X5 compact, Lowbie and Imp berth stock (#378)
 12 previously stock GLBs wired in existing island berths. X5 compact neon/red/white: 4344/4392 triangles, 19/20 primitives, <=90032 B; Lowbie orange/violet: 3916 triangles, 22 primitives, 211300 B, reuse shared off form; Imp white/yellow: 2992 triangles and 73 primitives (unchanged from orange), <=61284 B. Zero images, unchanged pilot/race defaults, seed0 and hull count. Arma variants inspected at 16956/17436 triangles, deferred for optimization; X5 attack/ground and rig mechanics not forced. Extracted actual selector RED 0/42, GREEN 42/42; full CI/browser pending. Local clone blocked by DNS, package build via CI not yet confirmed.
+
+
+### 0.17.114 — Twinsun assembled crystal stock (#380)
+Green (50140 bytes, 786 triangles, nine raw primitives, no images) replaces one existing decorative amber on odd Twinsun seeds using the existing baked mesh loader and original fallback. No new draw call or quest change. Amber/cyan/violet byte-identical to the loaded preview GLBs, remain documented aliases; 23 assembly parts remain authoring stock, not forced into gameplay. Selector 35/35; binary inspection passed, browser/package pending.

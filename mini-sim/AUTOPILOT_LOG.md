@@ -135,3 +135,5 @@
 - 2026-12-10 — Dr GPT #378 / 0.17.112 — 12 stock GLBs connected through existing X5 compact, Lowbie and Imp berths; original geometry/primitive budgets, no added hulls. 503 stock / 582 consumer (registry previous report minus 12). Extracted selector RED 0/42, GREEN 42/42, GLB header/JSON inspection passed. Full CI/browser and package pending; local clone DNS blocked.
 
 - 2026-12-10 — Dr GPT #379 / 0.17.113 — island hull lifetime all parked/flight/pilot forms, late/failed load cleanup, controller teardown, Lowbie evidence. Extracted ownership helper 8/8; full CI/browser pending. 503 stock unchanged. IDEA-092 recorded separately at 4068104b. Shell git DNS blocked, no local bundle.
+
+- 2026-12-10 — Dr GPT #380 / 0.17.114 — green assembled Twinsun crystal wired to existing decorative slot on odd seeds; 3 byte-identical aliases and 23 assembly parts reviewed, no redundant loads. Selector 35/35 and GLB headers verified. Registry 502 stock / 583 consumer. Full CI/browser pending.

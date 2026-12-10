@@ -17,7 +17,7 @@ import { createSim, type Sim, type SurfaceSurvival } from "./sim";
 import { createCargoPresentation, cargoLandingBounce } from "./events";
 import { createOpusLook } from "./opus-look";
 import { applyLayout, currentLayout } from "./layout";
-import { planetPropPlan, desertSettlementPlan, desertScatterVariant, scatterVariantFits, oasisFlowerPlan } from "./planet-props";
+import { planetPropPlan, desertSettlementPlan, desertScatterVariant, scatterVariantFits, oasisFlowerPlan, twinsunDecorCrystal } from "./planet-props";
 import { createPlacementAudit } from "./placement-audit";
 import { createFableLook } from "./fable-look";
 import {
@@ -1496,10 +1496,12 @@ export function createIsland(
         return propTriangles(model)<=500?model:null;
       }catch(error){if(alive)console.warn("BCM oasis flower fallback",spec.file,error);return null;}
     }));
+    const greenFile=twinsunDecorCrystal(planet.id,context.planetSeed);
     const variants = Promise.all([
       loadTwinsunVariant("twinsun_pack02/mushrooms_violet.glb",1.25,1968),
       loadTwinsunVariant("twinsun_pack03/fan_shell.glb",1.15,560),
       loadTwinsunVariant("twinsun_pack02/crystal_pedestal.glb",1.55,90),
+      greenFile?loadTwinsunVariant(greenFile,1.7,786):Promise.resolve(null),
     ]);
     const entries = await Promise.all([
       loadIslandProp("hooded.glb", 1.74, "y"),
@@ -1528,7 +1530,7 @@ export function createIsland(
       loadIslandProp("bud.glb", 1.15, "y"),
       loadIslandProp("float_isle.glb", 13, "xz"),
     ]);
-    const [violetShroom,fanShell,crystalPedestal]=await variants;
+    const [violetShroom,fanShell,crystalPedestal,greenCrystal]=await variants;
     const flowersReady=await flowerModels;
     const deadTree=await deadTreeModel;
     if (!alive) return;
@@ -1730,7 +1732,9 @@ export function createIsland(
       crystalPivots.push(pivot);
       crystalMarkers.push(marker(spot.x, groundY(spot.x, spot.z) + 2.4, spot.z));
     });
-    drop(amber, -20, 24, 0.4).scale.setScalar(0.55);
+    const decorCrystal=drop(greenCrystal??amber, -20, 24, 0.4);
+    decorCrystal.scale.setScalar(0.55);
+    if(greenCrystal&&greenFile){decorCrystal.name=greenFile;planetProps.push({file:greenFile,kind:"scatter",count:1,triangles:propTriangles(greenCrystal)});}
     drop(crystalPedestal ?? violet, 27, 12, 1.2).scale.setScalar(0.5);
     drop(cyan, -18, -30, 0.8).scale.setScalar(0.62);
 
