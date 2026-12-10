@@ -7,24 +7,9 @@ import { planetContent } from "@/game/island/content";
 import { planetLook } from "@/game/island/planet";
 import type { IslandHud } from "@/game/island/sim";
 import { TouchPad, useTouchDevice } from "./touch-pad";
-import { islandInputKind, islandControlText, islandPromptText, islandHallLabel, islandCameraText, islandDanceText, type IslandInputKind } from "@/game/island/control-hints";
+import { islandControlText, islandPromptText, islandHallLabel, islandCameraText, islandDanceText, type IslandInputKind } from "@/game/island/control-hints";
 
-type IslandInputDevice = { kind: IslandInputKind; onChange: (fn: (detail: { kind: IslandInputKind }) => void) => () => void };
-function sharedIslandDevice() {
-  return (window as Window & { BCMInputDevice?: IslandInputDevice }).BCMInputDevice;
-}
-function useIslandInputKind(live: boolean) {
-  const coarse = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
-  const [kind, setKind] = useState<IslandInputKind>(() => typeof window === "undefined" ? "pointer" : islandInputKind(sharedIslandDevice()?.kind ?? (coarse() ? "touch" : "pointer"), coarse()));
-  useEffect(() => {
-    if (!live) return;
-    const device = sharedIslandDevice();
-    if (!device) return;
-    setKind(islandInputKind(device.kind, coarse()));
-    return device.onChange(({kind}) => setKind(islandInputKind(kind, coarse())));
-  }, [live]);
-  return kind;
-}
+import { useInputKind } from "./use-input-kind";
 
 const MOOD_NAME = {
   walk: "Пешком",
@@ -99,7 +84,7 @@ export function DesertIsland({
   const [tilt, setTilt] = useState(false);
   // Touch controls are shown by the device, not by a CSS class (owner 23.11.2026).
   const touchDevice = useTouchDevice();
-  const inputKind = useIslandInputKind(live);
+  const inputKind = useInputKind(live);
   const [inventoryOpen, setInventoryOpen] = useState(false);
   const left = useRef(false);
   const towerEntered = useRef(false);

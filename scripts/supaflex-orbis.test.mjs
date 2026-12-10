@@ -318,3 +318,12 @@ test("IDEA-054a: multiplayer terminal keeps the legacy board without a wave", ()
   assert.equal(game.state.hack, null);
   assert.equal(game.state.towers[0].captured, true);
 });
+
+
+test("BUG-065 Orbis hints distinguish actual input and do not invent touch steering",async()=>{
+ const {orbisHints,hintSuffix}=await import("../mini-sim/first-planet/src/game/sphere/control-hints.ts");
+ const pad=orbisHints("pad"),key=orbisHints("pointer"),touch=orbisHints("touch");
+ assert.match(pad.flight,/A — огонь/);assert.match(pad.flight,/B — взлом/);assert.doesNotMatch(pad.flight,/W\/S|Пробел/);
+ assert.match(key.flight,/Пробел — огонь/);assert.equal(key.hack,"H");assert.equal(pad.disk,"A");assert.equal(pad.leave,"Start");assert.equal(touch.hack,"");assert.equal(hintSuffix(touch.hack),"");
+ assert.match(touch.flight,/нужен геймпад или клавиатура/);
+});

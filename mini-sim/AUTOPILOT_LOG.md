@@ -93,3 +93,5 @@
 - 2026-12-10 — #359 / IDEA-090 — pure station portal topology (40s epoch, stable IDs, connected directed cycle, frozen transit) + tests; direct JS check 4200 route edges across 3–32 rooms passed in tool. No live portal wiring or network. PLANET_CORE §11 / NETWORK_MULTIPLAYER_DESIGN: measured 14 FPS target on owner's PC, adjacent-sector interest, persistent orbit base proxy; DESIGN. No runtime version bump for this unconnected foundation.
 
 - 2026-12-10 — Dr GPT #360 / 0.17.93 — stock coastal finish gate actual consumer, no duplicate checker, asset geometry verified, test and registry. No live/browser claim.
+
+- 2026-12-10 — Dr GPT #361 / 0.17.94 — shared device hints Orbis/SupaFlex and island; hidden/preload spell/hack guard. BUG-065 partial, CI/browser pending.

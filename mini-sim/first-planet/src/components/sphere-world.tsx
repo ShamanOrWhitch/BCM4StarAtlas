@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { activeKeys, bindKeyboard } from "@/game/input";
 import { bindGamepad } from "@/game/gamepad";
+import { useInputKind } from "./use-input-kind";
+import { orbisHints, hintSuffix } from "@/game/sphere/control-hints";
 import { CAPTAIN, CASTLE_TIERS, FLEET, LOOT_NAMES, SPELLS, SPELL_ORDER, createOrbis, type FleetId, type LootKind, type SpellId, type OrbitState } from "@/game/sphere/orbis";
 import { createOrbisScene } from "@/game/sphere/sphere-scene";
 import { createSupaflexView } from "@/game/supaflex/view";
@@ -77,6 +79,8 @@ export function SphereWorld({
   const restartRef = useRef<HTMLButtonElement | null>(null);
   const hackAudioRef = useRef(onHackAudio);
   hackAudioRef.current = onHackAudio;
+  const inputKind=useInputKind(live);
+  const hints=orbisHints(inputKind);
   const [hud, setHud] = useState<Hud | null>(null);
   const [error, setError] = useState("");
   useEffect(() => { if (hud?.hack?.wavePending) waveContinueRef.current?.focus(); }, [hud?.hack?.wavePending]);
@@ -218,12 +222,14 @@ export function SphereWorld({
       warning=deadlockMonitor(null,hackTime,0);
       // H only: E slides the ship sideways (DR GPT's review of 0.16.87).
       // H, or B on the pad (KeyX in crew-core's island scheme; Orbis flight does not use it).
+      if (liveRef.current && !document.hidden) {
       if (pressed("KeyH", "KeyX") && game.hackable() != null) game.startHack();
       // Spells (IDEA-057 step 4): G or the pad's D-pad up casts; Z / C or D-pad left / right choose; 1–4 choose at once.
       if (pressed("KeyG") || dpadEdges[0]) game.castSpell();
       if (pressed("KeyZ") || dpadEdges[1]) game.chooseSpell(-1);
       if (pressed("KeyC") || dpadEdges[2]) game.chooseSpell(1);
       SPELL_ORDER.forEach((id, i) => { if (pressed(`Digit${i + 1}`)) game.chooseSpell(id); });
+      }
       wasDown = new Set(k);
       if (liveRef.current && !document.hidden) game.step(dt, {
         thrust: has("KeyW", "ArrowUp") ? 1 : has("KeyS", "ArrowDown") ? -0.6 : 0,
@@ -288,7 +294,7 @@ export function SphereWorld({
   const panel = "rounded-2xl bg-slate-900/80 px-4 py-3 text-slate-100 shadow-lg backdrop-blur";
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-slate-950" data-bcm-planet="orbis">
+    <div className="relative h-full w-full overflow-hidden bg-slate-950" data-bcm-planet="orbis" data-orbis-input={inputKind}>
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" style={hud?.orbit?.stage==="select"?{touchAction:"none",cursor:"crosshair"}:undefined} onPointerDown={e=>{if(hud?.orbit?.stage==="select")orbitViewRef.current?.pickOrbit(e.clientX,e.clientY);}} />
       {error ? <div className={`${panel} absolute left-4 top-4`}>{error}</div> : null}
       {hud && hud.phase === "briefing" && !hud.orbit ? (
@@ -307,13 +313,13 @@ export function SphereWorld({
               </button>
             ))}
           </div>
-          <div className="mt-3 text-xs text-slate-400">W/S — тяга · A/D — поворот · R/F — высота · Пробел — огонь · Shift — форсаж<br/>Геймпад: левый стик — полёт · правый ↑/↓ — высота · A — огонь · B — взлом · RT/LT — тяга/назад · RB — форсаж · X/LB — сдвиг · Y — вниз · крестовина — заклинания</div>
+          <div className="mt-3 text-xs text-slate-400">{hints.flight}</div>
         </div>
       ) : null}
       {hud?.orbit?.stage==="select" ? <>
         <div className={`${panel} absolute left-2 right-2 top-2 text-xs sm:left-4 sm:right-auto sm:top-4`} data-orbis-orbit>
           <div className="font-bold text-sm text-amber-300">Орбис · орбита</div>
-          <div>Выберите точку на шаре · стик / стрелки — обзор · LB/RB — корабль</div>
+          <div>{hints.orbit}</div>
           <div>Голубой — база · красный — пираты · зелёный — посёлки</div>
         </div>
         <div className={`${panel} absolute bottom-2 left-2 right-2 text-sm sm:left-1/2 sm:right-auto sm:w-96 sm:-translate-x-1/2`} data-orbis-landing-panel>
@@ -325,8 +331,8 @@ export function SphereWorld({
             </select>
           </label>
           <div className="mt-1 grid grid-cols-2 gap-2">
-            <button type="button" ref={landRef} data-orbis-land aria-disabled={!hud.orbit.candidate.safe} className="min-h-11 rounded-lg bg-sky-700 px-2 py-2 font-bold focus:outline focus:outline-2 focus:outline-amber-300 aria-disabled:opacity-50" onClick={()=>gameRef.current?.confirmOrbit(orbitShip.current)}>Посадка (A · Start)</button>
-            <button type="button" data-orbis-orbit-back className="min-h-11 rounded-lg bg-slate-700 px-2 py-2 focus:outline focus:outline-2 focus:outline-amber-300" onClick={()=>gameRef.current?.cancelOrbit()}>Назад (B)</button>
+            <button type="button" ref={landRef} data-orbis-land aria-disabled={!hud.orbit.candidate.safe} className="min-h-11 rounded-lg bg-sky-700 px-2 py-2 font-bold focus:outline focus:outline-2 focus:outline-amber-300 aria-disabled:opacity-50" onClick={()=>gameRef.current?.confirmOrbit(orbitShip.current)}>Посадка{hintSuffix(hints.land)}</button>
+            <button type="button" data-orbis-orbit-back className="min-h-11 rounded-lg bg-slate-700 px-2 py-2 focus:outline focus:outline-2 focus:outline-amber-300" onClick={()=>gameRef.current?.cancelOrbit()}>Назад{hintSuffix(hints.back)}</button>
           </div>
         </div>
       </> : null}
@@ -340,26 +346,26 @@ export function SphereWorld({
           </div>}
           {hud.hack.wavePending && <div data-supaflex-wave-result role="status" className="mt-2 rounded-lg border border-sky-300 bg-slate-800 p-2">
             <div className="font-bold">{hud.hack.waveResult === "success" ? "Волна отбита!" : "Волна пришла!"}</div>
-            <button ref={waveContinueRef} type="button" data-supaflex-wave-continue className="mt-1 min-h-11 w-full rounded-lg bg-sky-700 px-3 py-2 font-semibold focus:outline focus:outline-2 focus:outline-amber-300" onClick={() => gameRef.current?.dismissHackWave()}>Дальше (A · Start)</button>
+            <button ref={waveContinueRef} type="button" data-supaflex-wave-continue className="mt-1 min-h-11 w-full rounded-lg bg-sky-700 px-3 py-2 font-semibold focus:outline focus:outline-2 focus:outline-amber-300" onClick={() => gameRef.current?.dismissHackWave()}>Дальше{hintSuffix(hints.next)}</button>
           </div>}
           <div className="mt-1 font-semibold">{TOWER_LEVELS > 1 ? `Плата ${hud.hack.stage + 1}/${TOWER_LEVELS} · ` : ""}{hud.hack.title} · сторона {hud.hack.side ? "синяя" : "зелёная"}</div>
           {hud.hack.rooms > 1 ? (
             <div data-supaflex-room>Комната {hud.hack.room}/{hud.hack.rooms} · чипы {hud.hack.got}/{hud.hack.roomNeed}{hud.hack.got >= hud.hack.roomNeed ? (hud.hack.room < hud.hack.rooms ? " — шлюз открыт" : " — выход открыт") : ""}</div>
           ) : null}
           <div>Чипы {hud.hack.cores}/{hud.hack.need}{hud.hack.cores >= hud.hack.need ? " — выход открыт" : ""}</div>
-          {hud.hack.stuck && <div data-supaflex-stuck role="status" className="mt-1 rounded border border-amber-400 p-2 text-amber-300">{hud.hack.deadlock?"Тупик: из этой позиции выхода нет.":"Нет прогресса. Можно начать комнату заново."} — R / Y или A / Start.</div>}
+          {hud.hack.stuck && <div data-supaflex-stuck role="status" className="mt-1 rounded border border-amber-400 p-2 text-amber-300">{hud.hack.deadlock?"Тупик: из этой позиции выхода нет.":"Нет прогресса. Можно начать комнату заново."} — {hints.stuck}.</div>}
           <div data-supaflex-buffs className="text-xs">Дискеты: {hud.hack.disks}{hud.hack.power > 0 ? ` · пилюля ещё ${hud.hack.power} ходов — ешь мобов` : ""}</div>
-          {hud.hack.state === "crushed" ? <div className="mt-1 text-amber-300">{hud.hack.cause === "mob" ? "Колобка поймал моб" : hud.hack.cause === "blast" ? "Колобка накрыло взрывом дискеты" : "Колобка придавило камнем"} — R / Y, комната заново.</div> : null}
+          {hud.hack.state === "crushed" ? <div className="mt-1 text-amber-300">{hud.hack.cause === "mob" ? "Колобка поймал моб" : hud.hack.cause === "blast" ? "Колобка накрыло взрывом дискеты" : "Колобка придавило камнем"} — комната заново{hintSuffix(hints.restart)}.</div> : null}
           <div className="mt-2 flex flex-wrap gap-2">
-            {hud.hack.waveEnabled && !hud.hack.wavePending && <button type="button" data-supaflex-wave-pause className="min-h-11 rounded-lg bg-slate-700 px-3 py-2 text-xs font-semibold" onClick={() => gameRef.current?.setHackPaused(!gameRef.current?.state.hack?.wavePaused)}>{hud.hack.wavePaused ? "Продолжить (P)" : "Пауза (P)"}</button>}
-            <button type="button" disabled={hud.hack.wavePending || hud.hack.wavePaused} ref={restartRef} data-supaflex-restart-room className="min-h-11 rounded-lg bg-sky-700/80 px-3 py-2 text-xs font-semibold hover:bg-sky-600 focus:outline focus:outline-2 focus:outline-amber-300" onClick={() => gameRef.current?.hackRestart()}>Комната заново ({hud.hack.stuck?"A · Start · R · Y":"R · Y"})</button>
-            <button type="button" disabled={hud.hack.wavePending || hud.hack.wavePaused} data-supaflex-reset-board className="rounded-lg bg-amber-700/80 px-3 py-2 text-xs font-semibold hover:bg-amber-600" onClick={() => gameRef.current?.hackResetBoard()}>Уровень с начала (Backspace · Back)</button>
+            {hud.hack.waveEnabled && !hud.hack.wavePending && <button type="button" data-supaflex-wave-pause className="min-h-11 rounded-lg bg-slate-700 px-3 py-2 text-xs font-semibold" onClick={() => gameRef.current?.setHackPaused(!gameRef.current?.state.hack?.wavePaused)}>{hud.hack.wavePaused ? "Продолжить"+hintSuffix(hints.resume) : "Пауза"+hintSuffix(hints.pause)}</button>}
+            <button type="button" disabled={hud.hack.wavePending || hud.hack.wavePaused} ref={restartRef} data-supaflex-restart-room className="min-h-11 rounded-lg bg-sky-700/80 px-3 py-2 text-xs font-semibold hover:bg-sky-600 focus:outline focus:outline-2 focus:outline-amber-300" onClick={() => gameRef.current?.hackRestart()}>Комната заново{hintSuffix(hud.hack.stuck?hints.stuck:hints.restart)}</button>
+            <button type="button" disabled={hud.hack.wavePending || hud.hack.wavePaused} data-supaflex-reset-board className="rounded-lg bg-amber-700/80 px-3 py-2 text-xs font-semibold hover:bg-amber-600" onClick={() => gameRef.current?.hackResetBoard()}>Уровень с начала{hintSuffix(hints.reset)}</button>
             {/* Owner 09.12.2026: "отмена взлома в supaflex" — the hack could only be left with Esc / Start. */}
-            <button type="button" data-supaflex-leave className="min-h-11 rounded-lg bg-slate-600/80 px-3 py-2 text-xs font-semibold hover:bg-slate-500" onClick={() => gameRef.current?.leaveHack()}>Отменить взлом (Esc · Start)</button>
+            <button type="button" data-supaflex-leave className="min-h-11 rounded-lg bg-slate-600/80 px-3 py-2 text-xs font-semibold hover:bg-slate-500" onClick={() => gameRef.current?.leaveHack()}>Отменить взлом{hintSuffix(hints.leave)}</button>
           </div>
           <details className="mt-2 text-xs text-slate-300"><summary className="cursor-pointer">Управление и правила</summary>
-            Стрелки / WASD — ход: колобок ест плату и толкает камни вбок. Падающий камень давит. Дырка — на другую сторону.
-            Камни на все красные платформы — дверцы открыты. Чипы комнаты собраны — шлюз в следующую. Плата держит камни: съешь её — камень упадёт. Мобы: жук идёт вдоль стены, дрон ходит по ряду, слизень ползёт к колобку, кусач бродит и видит только впереди — замри, и он пройдёт мимо, шар-бот катится до стены и сверяет путь, червь выныривает там, где кочка. Касание ловит, камень давит моба. Пилюля — колобок на время ест мобов. Дискета: подбери, Пробел / A — оставить; через три хода взрыв 3×3 ломает плату, камни, треснувшие чипы и мобов — отойди на две клетки. R / Y — комната заново · Backspace / Back — уровень с начала · Esc / Start — выйти (при результате — Дальше).
+            {hints.move}:  колобок ест плату и толкает камни вбок. Падающий камень давит. Дырка — на другую сторону.
+            Камни на все красные платформы — дверцы открыты. Чипы комнаты собраны — шлюз в следующую. Плата держит камни: съешь её — камень упадёт. Мобы: жук идёт вдоль стены, дрон ходит по ряду, слизень ползёт к колобку, кусач бродит и видит только впереди — замри, и он пройдёт мимо, шар-бот катится до стены и сверяет путь, червь выныривает там, где кочка. Касание ловит, камень давит моба. Пилюля — колобок на время ест мобов. Дискета: подбери, {hints.disk ? hints.disk+" — оставить" : "для установки нужна клавиатура или геймпад"}; через три хода взрыв 3×3 ломает плату, камни, треснувшие чипы и мобов — отойди на две клетки. Кнопки выше: комната заново, уровень с начала, выход.
           </details>
         </div>
       ) : null}
@@ -372,6 +378,7 @@ export function SphereWorld({
               Грузовики: {hud.haulers.all}{hud.haulers.out ? ` · в пути ${hud.haulers.out}` : ""}{hud.haulers.down ? ` · сбито ${hud.haulers.down}` : ""}
               {hud.stolen ? ` · пираты увезли ${hud.stolen}` : ""}
             </div>
+            <div data-orbis-control-hint className="text-xs text-slate-400">{hints.flight}</div>
             <div className="text-xs text-slate-400">Выстрел мимо добычи помечает её — грузовик с базы заберёт</div>
             {onTakeoff ? (
               <button type="button" data-orbis-takeoff onClick={() => onTakeoff?.()}
@@ -393,7 +400,7 @@ export function SphereWorld({
             ) : <div className="text-xs text-amber-200">Замок достроен</div>}
           </div>
           <div className={`${panel} absolute bottom-4 right-4 text-sm`} data-orbis-spell={hud.spell}>
-            <div className="mb-1 text-xs text-slate-400">Заклинания · G применить · Z/C выбор (крестовина ↑ ← →)</div>
+            <div className="mb-1 text-xs text-slate-400">Заклинания · {hints.spells}</div>
             <div className="flex gap-2">
               {SPELL_ORDER.map((id, i) => (
                 <div key={id} className={`rounded px-2 py-1 ${id === hud.spell ? "bg-sky-500/40 ring-1 ring-sky-300" : "bg-slate-800/60"} ${hud.spells[id] ? "" : "opacity-40"}`}>
@@ -406,7 +413,7 @@ export function SphereWorld({
           {hud.note ? <div className={`${panel} absolute bottom-20 left-1/2 -translate-x-1/2 text-sm`}>{hud.note}</div> : null}
           {hud.hackable ? (
             <div className={`${panel} absolute bottom-36 left-1/2 -translate-x-1/2 text-sm`} data-supaflex-prompt>
-              <button type="button" data-supaflex-start className="min-h-11 rounded-lg bg-sky-700 px-3 py-2 font-semibold focus:outline focus:outline-2 focus:outline-amber-300" onClick={() => gameRef.current?.startHack()}>Взломать терминал (H · B)</button>
+              <button type="button" data-supaflex-start className="min-h-11 rounded-lg bg-sky-700 px-3 py-2 font-semibold focus:outline focus:outline-2 focus:outline-amber-300" onClick={() => gameRef.current?.startHack()}>Взломать терминал{hintSuffix(hints.hack)}</button>
             </div>
           ) : null}
           {hud.village ? (
