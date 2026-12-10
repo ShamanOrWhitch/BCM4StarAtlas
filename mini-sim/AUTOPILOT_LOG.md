@@ -63,3 +63,5 @@
 - 2026-12-10 — Dr GPT — BUG-065 step5 / input edge #349 / 0.17.80, base 6868cc0 — true pad edge latch, separate hintKind, RU Hull copy, actual RED Tower version equality; focused tests. No player reassignment/Orbis; CI pending. Далее потребители hintKind или stock.
 
 - 2026-12-10 — Dr GPT — Ring tiles #350 / 0.17.81, base 1cf7ad41 — existing stock consumer audited, 64px cutouts, −75% pixels, disposed guard and malformed fallback, test; CI pending. Далее независимый stock group.
+
+- 2026-12-10 — Dr GPT — owner backlog #351 / IDEA-084–087, base a7f455b6 — Tower gamepad bot + геометрия, Warp monitors, dev travel, стабильная карта и SAGE mapping; только журналы/HANDOFF/координация, runtime/0.17.81 не менялись. Склад 9 декабря сохраняет приоритет.
