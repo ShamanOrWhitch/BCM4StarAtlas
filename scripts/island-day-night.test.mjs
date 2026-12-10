@@ -138,7 +138,7 @@ test("Twinsun oasis flowers replace four existing non-quest plants without textu
   assert.ok(total<=1050);
 });
 
-const {showcaseShip,pilotShip,shipNose}=await import("../mini-sim/first-planet/src/game/ships.ts");
+const {showcaseShip,pilotShip,shipNose,islandBerthShip}=await import("../mini-sim/first-planet/src/game/ships.ts");
 test("Jetjet showroom selects five verified color pairs without altering the selected pilot ship",()=>{
   const base=pilotShip("jetjet");
   assert.deepEqual(showcaseShip("jetjet",0),base);
@@ -161,4 +161,29 @@ test("Jetjet showroom selects five verified color pairs without altering the sel
   }
   assert.equal(seen.size,10);
   assert.deepEqual(pilotShip("jetjet"),base);
+});
+
+test("five families use only paired existing berth colorways, unchanged pilot defaults and no extra textures",()=>{
+  const pairs={"busan-pulse":[{"file":"ships/xxsmall/busan_pulse/busan_pulse_graphite_folded.glb","flightFile":"ships/xxsmall/busan_pulse/busan_pulse_graphite_flight.glb"},{"file":"ships/xxsmall/busan_pulse/busan_pulse_silver_folded.glb","flightFile":"ships/xxsmall/busan_pulse/busan_pulse_silver_flight.glb"}],"ruch":[{"file":"ships/xxsmall/ruch/ruch_white_off.glb","flightFile":"ships/xxsmall/ruch/ruch_white_flight.glb"}],"opal":[{"file":"ships/xxsmall/opal_jet/opal_jet_white_off.glb","flightFile":"ships/xxsmall/opal_jet/opal_jet_white_flight.glb"},{"file":"ships/xxsmall/opal_jet/opal_jet_yellow_off.glb","flightFile":"ships/xxsmall/opal_jet/opal_jet_yellow_flight.glb"}],"solos":[{"file":"ships/xxsmall/solos/solos_red_off.glb","flightFile":"ships/xxsmall/solos/solos_red_flight.glb"},{"file":"ships/xxsmall/solos/solos_silver_off.glb","flightFile":"ships/xxsmall/solos/solos_silver_flight.glb"}],"niruch":[{"file":"ships/xsmall/niruch/niruch_gold_off.glb","flightFile":"ships/xsmall/niruch/niruch_gold_flight.glb"},{"file":"ships/xsmall/niruch/niruch_silver_off.glb","flightFile":"ships/xsmall/niruch/niruch_silver_flight.glb"}]};
+  let count=0;
+  for(const [id,variants] of Object.entries(pairs)){
+    const base=pilotShip(id);
+    assert.deepEqual(islandBerthShip(base,"first",0),base);
+    assert.deepEqual(islandBerthShip(base,"orbis",1),base);
+    for(const [i,v] of variants.entries()){
+      const spec=islandBerthShip(base,"first",i+1);
+      assert.deepEqual(spec,{...base,...v});
+      assert.equal(shipNose(spec.flightFile),base.nose);
+      for(const path of [spec.file,spec.flightFile]){
+        const glb=readFileSync(new URL("../mini-sim/assets/mesh/"+path,import.meta.url));
+        assert.equal(glb.readUInt32LE(0),0x46546c67);assert.ok(glb.length<=90000);
+        const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+        assert.equal(d.images?.length??0,0);
+        assert.ok(d.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+d.accessors[p.indices??p.attributes.POSITION].count/3,0)<=5000);
+        count++;
+      }
+    }
+    assert.deepEqual(pilotShip(id),base);
+  }
+  assert.equal(count,18);
 });

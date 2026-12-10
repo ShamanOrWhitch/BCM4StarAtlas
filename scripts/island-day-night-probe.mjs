@@ -61,7 +61,8 @@ try{
   assert.ok(report.nextNoon.dayVisible&&!report.nextNoon.nightVisible);
   assert.ok(report.dusk.dayOpacity>.4&&report.dusk.dayOpacity<.45);
   assert.ok(report.dusk.nightOpacity>.48&&report.dusk.nightOpacity<.52);
-  const desertResponses=new Set(),jetjetResponses=new Set();
+  const desertResponses=new Set(),jetjetResponses=new Set(),berthResponses=new Set();
+  page.on("response",r=>{const m=new URL(r.url()).pathname.match(/\/(ships\/(?:xxsmall|xsmall)\/[^/]+\/[^/]+\.glb)$/);if(r.ok()&&m)berthResponses.add(m[1]);});
   page.on("response",r=>{const m=new URL(r.url()).pathname.match(/\/(ships\/xsmall\/jetjet\/jetjet_[^/]+\.glb)$/);if(r.ok()&&m)jetjetResponses.add(m[1]);});
   page.on("response",r=>{const p=new URL(r.url()).pathname;const m=p.match(/\/(desert_(?:settle|details)\/[^/]+\.glb|desert_oasis_pack\/desert_oasis_pack\/[^/]+\.glb)$/);if(r.ok()&&m)desertResponses.add(m[1]);});
   // A new page lifecycle exercises actual planet selection, not a mutated Fable.
@@ -93,6 +94,13 @@ try{
     assert.equal(v.kind,"scatter");assert.ok(v.triangles+main.triangles<=4500);
   }
   for(const p of settlement){assert.ok(desertResponses.has(p.file));assert.equal(p.kind,"landmark");assert.ok(p.triangles<=1500);}
+  const berth=report.twinsun.berthVariants;
+  assert.ok(berth.length>0,"no variant berth rendered");
+  const expected={"busan-pulse":[{"file":"ships/xxsmall/busan_pulse/busan_pulse_graphite_folded.glb","flightFile":"ships/xxsmall/busan_pulse/busan_pulse_graphite_flight.glb"},{"file":"ships/xxsmall/busan_pulse/busan_pulse_silver_folded.glb","flightFile":"ships/xxsmall/busan_pulse/busan_pulse_silver_flight.glb"}],"ruch":[{"file":"ships/xxsmall/ruch/ruch_white_off.glb","flightFile":"ships/xxsmall/ruch/ruch_white_flight.glb"}],"opal":[{"file":"ships/xxsmall/opal_jet/opal_jet_white_off.glb","flightFile":"ships/xxsmall/opal_jet/opal_jet_white_flight.glb"},{"file":"ships/xxsmall/opal_jet/opal_jet_yellow_off.glb","flightFile":"ships/xxsmall/opal_jet/opal_jet_yellow_flight.glb"}],"solos":[{"file":"ships/xxsmall/solos/solos_red_off.glb","flightFile":"ships/xxsmall/solos/solos_red_flight.glb"},{"file":"ships/xxsmall/solos/solos_silver_off.glb","flightFile":"ships/xxsmall/solos/solos_silver_flight.glb"}],"niruch":[{"file":"ships/xsmall/niruch/niruch_gold_off.glb","flightFile":"ships/xsmall/niruch/niruch_gold_flight.glb"},{"file":"ships/xsmall/niruch/niruch_silver_off.glb","flightFile":"ships/xsmall/niruch/niruch_silver_flight.glb"}]};
+  for(const v of berth){
+    assert.ok(expected[v.id].some(p=>p.file===v.parkedFile&&p.flightFile===v.flightFile));
+    assert.ok(berthResponses.has(v.parkedFile));
+  }
   const showroom=report.twinsun.showcaseJetjet;
   assert.ok(showroom);
   assert.equal(showroom.parkedFile,"ships/xsmall/jetjet/jetjet_blue_parked.glb");

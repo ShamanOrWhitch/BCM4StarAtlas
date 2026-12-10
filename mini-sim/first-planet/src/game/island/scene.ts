@@ -7,7 +7,7 @@ import { bindCrewDance, type CrewDance, type DanceClip } from "../bboy/mocap";
 import CLIP_99 from "../../../../assets/breakdance/moves/99.clip.json";
 import { islandNightAmount, islandNightPalette, islandSkyFiles, islandLandingPadFile, islandGroundFiles, islandGroundWeights, planetLook } from "./planet";
 import { createSeededRandom } from "../seed";
-import { ASTEROID_SHOW, characterHeight, characterPath, PILOT_SHIPS, pilotShip, shipUrl, shipNose, showcaseShip } from "@/game/ships";
+import { ASTEROID_SHOW, characterHeight, characterPath, PILOT_SHIPS, pilotShip, shipUrl, shipNose, showcaseShip, islandBerthShip } from "@/game/ships";
 import { libraryUrl, meshUrl, propUrl } from "../mesh-url";
 import { activeKeys } from "../input";
 import { createDanceRoom, type DanceRoom } from "../bboy/room";
@@ -1149,6 +1149,7 @@ export function createIsland(
   const desertStock = desertSettlementPlan(planet.id);
   const planetProps: Array<{file:string;kind:"scatter"|"landmark";count:number;triangles:number}> = [];
   let fableDeadTree=false;
+  const berthVariants:Array<{id:string;parkedFile:string;flightFile:string;x:number;y:number;z:number}>=[];
   let showcaseJetjet:{x:number;z:number;y:number;parkedFile:string;flightFile:string;flightHull?:THREE.Object3D|null}|null=null;
   const occupied: Array<[number, number, number]> = [
     [48, 6, 14],
@@ -1591,16 +1592,25 @@ export function createIsland(
     };
     for (let i = 0; i < PILOT_SHIPS.length; i++) {
       const spot = pads[i];
-      const spec = PILOT_SHIPS[i];
-      if (!spot || !spec) continue;
+      const base = PILOT_SHIPS[i];
+      if (!spot || !base) continue;
+      let spec=islandBerthShip(base,planet.id,context.planetSeed??0);
       const [x, z] = spot;
       if (!fits(x, z, 3.4) || slope(x, z) > 0.55 || !claim(x, z, 4.2)) continue;
       try {
-        const gltf = await loader.loadAsync(shipUrl(spec.file));
-        if (!alive) return;
+        let gltf;
+        try{gltf=await loader.loadAsync(shipUrl(spec.file));}
+        catch(error){
+          if(!alive||spec.file===base.file)throw error;
+          spec=base;
+          gltf=await loader.loadAsync(shipUrl(spec.file));
+        }
+        const variant=spec.file!==base.file;
+        if (!alive){if(variant)trackLibraryResources(gltf.scene,true);return;}
         const hull = gltf.scene;
         settleNose(hull, spec.nose);
-        if (!fitLength(hull, spec.island)) continue;
+        if (!fitLength(hull, spec.island)){if(variant)trackLibraryResources(hull,true);continue;}
+        if(variant)trackLibraryResources(hull,false);
         const driveController = spec.id === "maxhog"
           ? await createMaxhogController(hull, "pad").catch((err) => { console.warn("Max Hog island controller unavailable", err); return undefined; })
           : undefined;
@@ -1614,6 +1624,7 @@ export function createIsland(
           pivot, hull, parkedFile: spec.file, flightFile: spec.flightFile,
           fitLength: spec.island, x, z, y, crew: spec.crew, driveController,
         });
+        if(variant)berthVariants.push({id:spec.id,parkedFile:spec.file,flightFile:spec.flightFile,x,y,z});
       } catch (err) {
         console.warn("BCM island ship skipped", spec.file, err);
       }
@@ -2409,7 +2420,7 @@ export function createIsland(
     }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls,
       landingPad: landingPadModel?.name ?? null, landingPadAt: landingPadModel?.position.toArray() ?? null, landingPadFallback: pad.visible,
       groundMaps: groundTextures.map(t=>({name:t.name,width:t.image.width,height:t.image.height})), terrainShaderReady,
-      planetProps: planetProps.slice(), fableDeadTree,
+      planetProps: planetProps.slice(), fableDeadTree, berthVariants:berthVariants.map(v=>({...v})),
       showcaseJetjet:showcaseJetjet?{x:showcaseJetjet.x,z:showcaseJetjet.z,y:showcaseJetjet.y,parkedFile:showcaseJetjet.parkedFile,flightFile:showcaseJetjet.flightFile,flightReady:!!showcaseJetjet.flightHull}:null,
       dayMap: skyLayers.day.map?.name ?? null, nightMap: skyLayers.night.map?.name ?? null,
       dayOpacity: skyLayers.day.opacity, nightOpacity: skyLayers.night.opacity,
@@ -2464,7 +2475,7 @@ export function createIsland(
       bike.add(near.flightHull);
     } else if (near.flightFile && near.flightFile !== near.parkedFile && !near.flightLoading) {
       near.flightLoading = true;
-      const tracked=near===showcaseJetjet;
+      const tracked=near===showcaseJetjet||berthVariants.some(v=>v.parkedFile===near.parkedFile);
       void loader.loadAsync(shipUrl(near.flightFile)).then((gltf) => {
         if (!alive) {if(tracked)trackLibraryResources(gltf.scene,true);return;}
         const flightHull = gltf.scene;

@@ -98,6 +98,62 @@ export function showcaseShip(id:string,seed:number):PilotShip {
   return {...base,file:stem+"_parked.glb",flightFile:stem+"_flight.glb"};
 }
 
+// Explicit verified pairs: never infer a flight mode from an arbitrary color file.
+const BERTH_PAIRS:Record<string,Array<Pick<PilotShip,"file"|"flightFile">>> = {
+  "busan-pulse": [
+    {
+      "file": "ships/xxsmall/busan_pulse/busan_pulse_graphite_folded.glb",
+      "flightFile": "ships/xxsmall/busan_pulse/busan_pulse_graphite_flight.glb"
+    },
+    {
+      "file": "ships/xxsmall/busan_pulse/busan_pulse_silver_folded.glb",
+      "flightFile": "ships/xxsmall/busan_pulse/busan_pulse_silver_flight.glb"
+    }
+  ],
+  "ruch": [
+    {
+      "file": "ships/xxsmall/ruch/ruch_white_off.glb",
+      "flightFile": "ships/xxsmall/ruch/ruch_white_flight.glb"
+    }
+  ],
+  "opal": [
+    {
+      "file": "ships/xxsmall/opal_jet/opal_jet_white_off.glb",
+      "flightFile": "ships/xxsmall/opal_jet/opal_jet_white_flight.glb"
+    },
+    {
+      "file": "ships/xxsmall/opal_jet/opal_jet_yellow_off.glb",
+      "flightFile": "ships/xxsmall/opal_jet/opal_jet_yellow_flight.glb"
+    }
+  ],
+  "solos": [
+    {
+      "file": "ships/xxsmall/solos/solos_red_off.glb",
+      "flightFile": "ships/xxsmall/solos/solos_red_flight.glb"
+    },
+    {
+      "file": "ships/xxsmall/solos/solos_silver_off.glb",
+      "flightFile": "ships/xxsmall/solos/solos_silver_flight.glb"
+    }
+  ],
+  "niruch": [
+    {
+      "file": "ships/xsmall/niruch/niruch_gold_off.glb",
+      "flightFile": "ships/xsmall/niruch/niruch_gold_flight.glb"
+    },
+    {
+      "file": "ships/xsmall/niruch/niruch_silver_off.glb",
+      "flightFile": "ships/xsmall/niruch/niruch_silver_flight.glb"
+    }
+  ]
+};
+export function islandBerthShip(base:PilotShip,planet:string,seed:number):PilotShip {
+  if(!["first","akenat","ioki","pearce","fable","opus"].includes(planet))return base;
+  const pairs=BERTH_PAIRS[base.id];
+  if(!pairs?.length)return base;
+  const index=(Number(seed)>>>0)%(pairs.length+1);
+  return index===0?base:{...base,...pairs[index-1]};
+}
 export const ISLAND_SHIPS = PILOT_SHIPS.map((ship) => ship.file);
 
 /** Only road-safe racers are used in Shoal Race. Combat and cargo hulls stay on the island/showcase. */
@@ -124,6 +180,9 @@ export function shipNose(file: string) {
   for(let i=1;i<=JETJET_SHOWCASE_COLORS.length;i++){
     const variant=showcaseShip("jetjet",i);
     if(variant.file===file||variant.flightFile===file)return variant.nose;
+  }
+  for(const [id,pairs] of Object.entries(BERTH_PAIRS)){
+    if(pairs.some(p=>p.file===file||p.flightFile===file))return pilotShip(id).nose;
   }
   return "";
 }
