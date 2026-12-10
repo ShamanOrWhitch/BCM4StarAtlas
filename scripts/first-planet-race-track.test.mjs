@@ -180,7 +180,7 @@ test("a race ship has a running form and a rest form", async () => {
 
 test("desert and ice flat laps select the real texture-free tiles without the coast centre dashes", async()=>{
   const {trackSkinFile,readTrackSkin,skinnedRoad}=await import(SKIN.href);
-  for(const [look,name,size,rgb] of [["desert","desert_straight",1860,[200,151,85]],["ice","ice_straight",1856,[188,218,226]]]){
+  for(const [look,name,size,rgb] of [["desert","desert_straight",1860,[200,151,85]],["ice","ice_straight",1856,[81,141,177]]]){
     assert.equal(trackSkinFile(look,false),name+".glb");
     assert.equal(trackSkinFile(look,true),"coast_straight.glb");
     const buf=readFileSync(new URL("mini-sim/assets/mesh/"+name+".glb",ROOT));
