@@ -178,3 +178,12 @@ test("late road skin refresh does not retire or recreate the decoration generati
   assert.ok(body.indexOf("if (roadOnly) return;")<body.indexOf("if (decor) retire(decor);"));
   assert.match(world,/trackRef.current = null; \/\/ rebuild road and props in the planet/);
 });
+
+
+test("track skin changes select an authored tile before the road-only refresh",()=>{
+ const world=read("mini-sim/first-planet/src/game/world.ts");
+ const body=world.slice(world.indexOf("function ensureTrack("),world.indexOf("// Owner 30.11.2026: \"я не чувствую"));
+ assert.ok(body.indexOf("requestTrackSkin(file)")<body.indexOf("if (roadOnly && !trackSkinDirty) return"));
+ assert.match(world,/if \(trackSkinRequests.has\(file\) \|\| disposed\) return/);
+ assert.match(world,/if \(activeTrackSkinFile === file\) trackSkinDirty = true/);
+});

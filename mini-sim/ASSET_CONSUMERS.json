@@ -1202,14 +1202,6 @@
       ]
     },
     {
-      "id": "AUDIT-LOSS#287:assets/mesh/desert_straight.glb",
-      "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
-      "files": [
-        "mini-sim/assets/mesh/desert_straight.glb"
-      ]
-    },
-    {
       "id": "AUDIT-LOSS#287:assets/mesh/desert_straight.png",
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
@@ -1231,14 +1223,6 @@
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
         "mini-sim/assets/mesh/desert_turn_90.png"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:assets/mesh/ice_straight.glb",
-      "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
-      "files": [
-        "mini-sim/assets/mesh/ice_straight.glb"
       ]
     },
     {
@@ -2123,8 +2107,8 @@
       "consumer": {
         "source": "mini-sim/first-planet/src/game/world.ts",
         "anchors": [
-          "const trackPieceUrl = propUrl(\"coast_straight.glb\");",
-          "trackSkin = { ...read",
+          "const trackPieceUrl = propUrl(file);",
+          "trackSkins.set(file, { ...read",
           "skinnedRoad(track, skin"
         ]
       }
@@ -2335,6 +2319,25 @@
           "gltf=await loader.loadAsync(shipUrl(spec.file));",
           "parkedFile: spec.file, flightFile: spec.flightFile",
           "loader.loadAsync(shipUrl(near.flightFile))"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-DESERT-ICE-ROAD-SKINS",
+      "status": "consumer",
+      "reason": "0.17.106 #372: actual authored flat-lap skins, GLB 1860/1856 B, 36 triangles each, no images; selected lazily, numeric palette only, map road neutral. Browser acceptance pending.",
+      "files": [
+        "mini-sim/assets/mesh/desert_straight.glb",
+        "mini-sim/assets/mesh/ice_straight.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "const file = trackSkinFile(scenery.id, !!track.heightAt);",
+          "requestTrackSkin(file);",
+          "const trackPieceUrl = propUrl(file);",
+          "trackSkins.set(file, { ...read",
+          "skinnedRoad(track, skin"
         ]
       }
     }

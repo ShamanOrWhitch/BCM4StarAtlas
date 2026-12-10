@@ -563,3 +563,7 @@ Seven paired colorways, 14 existing GLBs, replace existing island berth slots. P
 
 ### 0.17.104 — Ruch prototype, Jetjet teal and Busan Thrill berth stock (#370)
 10 existing GLBs wired as five matched pairs in original berth slots. Actual binary budgets equal originals: Ruch 2472/2512 triangles, 14/15 primitives, Jetjet 960/1024, 9/11, Thrill 5040/5080, 15/16; zero images, maximum 106740 bytes. No new hulls or altered default flight/race choice, Jetjet showroom unchanged. Ambwe alternatives measured 16468/16508 tris and deferred for performance review. Browser proof pending.
+
+
+### 0.17.106 — desert/ice authored road tiles (#372)
+Two existing straight GLBs integrated through numeric palette/kerb reader, 1860 and 1856 B, 36 triangles each, one primitive, no images. Flat desert and ice use authored colors and no coast center dashes; mapped roads neutral, lava remains recolored coast. On demand one request per selected tile, raw GLB disposed immediately; stale result never replaces active road, late refresh retains scenery. Turn tiles/PNG references still stock; no forced duplicate geometry. CI/browser pending.

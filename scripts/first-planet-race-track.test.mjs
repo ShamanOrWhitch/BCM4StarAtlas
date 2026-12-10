@@ -66,7 +66,9 @@ function oval(halfWidth = 6.5, turn = 1) {
 
 test("the race road takes its look from the coast track piece in the mesh folder", () => {
   const world = read("mini-sim/first-planet/src/game/world.ts");
-  assert.match(world, /coast_straight\.glb/, "the race draws its own road: the track pieces in assets/mesh are never loaded");
+  assert.match(read("mini-sim/first-planet/src/game/track-skin.ts"), /coast_straight\.glb/);
+  assert.match(world, /trackSkinFile\(scenery\.id, !!track\.heightAt\)/);
+  assert.match(world, /const trackPieceUrl = propUrl\(file\)/);
   assert.match(world, /readTrackSkin\(/);
   assert.match(world, /skinnedRoad\(/);
 });
@@ -173,4 +175,28 @@ test("a race ship has a running form and a rest form", async () => {
   assert.ok(twoForms >= 3, `only ${twoForms} race ships have a separate rest model`);
   const world = read("mini-sim/first-planet/src/game/world.ts");
   assert.match(world, /engineOn/, "the race never switches a ship between its running and rest forms");
+});
+
+
+test("desert and ice flat laps select the real texture-free tiles without the coast centre dashes", async()=>{
+  const {trackSkinFile,readTrackSkin,skinnedRoad}=await import(SKIN.href);
+  for(const [look,name,size,rgb] of [["desert","desert_straight",1860,[200,151,85]],["ice","ice_straight",1856,[188,218,226]]]){
+    assert.equal(trackSkinFile(look,false),name+".glb");
+    assert.equal(trackSkinFile(look,true),"coast_straight.glb");
+    const buf=readFileSync(new URL("mini-sim/assets/mesh/"+name+".glb",ROOT));
+    const d=JSON.parse(buf.subarray(20,20+buf.readUInt32LE(12)).toString());
+    assert.equal(buf.length,size);assert.equal(d.images?.length??0,0);
+    assert.equal(d.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+d.accessors[p.indices??p.attributes.POSITION].count/3,0),36);
+    const {position,color}=piece(name);
+    const skin=readTrackSkin(position.data,color.data,color.size);
+    assert.equal(skin.line,null);assert.deepEqual(skin.surface.map(v=>Math.round(v*255)),rgb);
+    const track=oval(), road=skinnedRoad(track,skin,1.52);
+    assert.equal(road.index.length,track.samples.length*6*5,"no unnecessary centre-line geometry");
+  }
+  assert.equal(trackSkinFile("lava",false),"coast_straight.glb");
+  assert.equal(trackSkinFile("coast",false),"coast_straight.glb");
+  const world=read("mini-sim/first-planet/src/game/world.ts");
+  assert.match(world,/if \(activeTrackSkinFile === file\) trackSkinDirty = true/);
+  assert.match(world,/const trackSkin = trackSkins.get\(file\) \?\? null/);
+  assert.match(world,/finally \{ disposeRaw\(gltf.scene\); \}/);
 });

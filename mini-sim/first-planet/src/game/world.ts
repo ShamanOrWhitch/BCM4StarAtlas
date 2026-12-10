@@ -5,7 +5,7 @@ import { RACE_SHIP_FORMS, pilotShip, shipUrl } from "./ships";
 import type { PlanetMap } from "./world-map";
 import { mapMeshGroundAt, mapRaceStockPlan } from "./race-map-stock";
 import { dent, scorch, tearOff } from "./damage";
-import { faceUp, readTrackSkin, skinnedRoad, type Rgb, type TrackSkin } from "./track-skin";
+import { faceUp, readTrackSkin, skinnedRoad, trackSkinFile, type Rgb, type TrackSkin } from "./track-skin";
 import { createSeededRandom, seededShuffle } from "./seed";
 import { ROAD_Y, sampleAt, type Track } from "./track";
 import { aimNose, bake } from "./island/bake";
@@ -675,12 +675,21 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const sand = new THREE.Color(0xe6d3a3);
   const curbCoral = new THREE.Color(0xe25b3a);
 
-  // The road takes its look from the coast track piece in assets/mesh: asphalt,
-  // kerbs and the dashed centre line, in the piece's own colours and proportions.
-  let trackSkin: TrackSkin | null = null;
+  // Decode only the active tile; its raw GLB is retired immediately.
+  // The cache contains small numeric palettes/proportions, not scene meshes.
+  const trackSkins = new Map<string, TrackSkin>();
+  const trackSkinRequests = new Set<string>();
+  let activeTrackSkinFile = "";
   let trackSkinDirty = false;
-  const trackPieceUrl = propUrl("coast_straight.glb");
-  if (trackPieceUrl) {
+  function requestTrackSkin(file: string) {
+    if (file !== activeTrackSkinFile) {
+      activeTrackSkinFile = file;
+      trackSkinDirty = true;
+    }
+    if (trackSkinRequests.has(file) || disposed) return;
+    trackSkinRequests.add(file);
+    const trackPieceUrl = propUrl(file);
+    if (!trackPieceUrl) return;
     void new GLTFLoader().loadAsync(trackPieceUrl).then((gltf) => {
       try {
       if (disposed) return;
@@ -709,8 +718,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         const out = new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
         return [out.r, out.g, out.b];
       };
-      trackSkin = { ...read, surface: linear(read.surface), kerb: linear(read.kerb), line: read.line ? linear(read.line) : null };
-      trackSkinDirty = true; // only the road geometry needs the new skin
+      trackSkins.set(file, { ...read, surface: linear(read.surface), kerb: linear(read.kerb), line: read.line ? linear(read.line) : null });
+      if (activeTrackSkinFile === file) trackSkinDirty = true; // only the road geometry needs the new skin
       } finally { disposeRaw(gltf.scene); }
     }).catch((err) => console.warn("BCM track piece skipped", trackPieceUrl, err));
   }
@@ -1151,6 +1160,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   }
 
   function ensureTrack(track: Track) {
+    const file = trackSkinFile(scenery.id, !!track.heightAt);
+    requestTrackSkin(file);
+    const trackSkin = trackSkins.get(file) ?? null;
     const roadOnly = trackRef.current === track && !!road && !!decor;
     if (roadOnly && !trackSkinDirty) return;
     trackSkinDirty = false;
@@ -1163,16 +1175,16 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       const out = new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
       return [out.r, out.g, out.b];
     };
-    // The coast keeps the track piece's own colours; other planets repaint it.
-    // On a planet map: a plain grey road with white kerbs and lines (the lap scenery's colours belong to the lap).
+    // The coast, desert and ice keep the authored tile colours and markings.
+    // On maps keep a neutral grey road; lava has no own authored tile yet.
     const roadLook = track.heightAt
       ? { surface: [0.2, 0.21, 0.23] as [number, number, number], kerb: [0.5, 0.49, 0.46] as [number, number, number], line: [0.95, 0.94, 0.88] as [number, number, number] }
       : scenery.road;
-    const skin = trackSkin && (scenery.id !== "coast" || track.heightAt)
-      ? { ...trackSkin, surface: lin(roadLook.surface), kerb: lin(roadLook.kerb), line: lin(roadLook.line) }
+    const skin = trackSkin && (scenery.id === "lava" || track.heightAt)
+      ? { ...trackSkin, surface: lin(roadLook.surface), kerb: lin(roadLook.kerb), line: trackSkin.line ? lin(roadLook.line) : null }
       : trackSkin;
-    asphalt.setRGB(...scenery.road.surface, THREE.SRGBColorSpace);
-    curbCoral.setRGB(...scenery.road.kerb, THREE.SRGBColorSpace);
+    asphalt.setRGB(...roadLook.surface, THREE.SRGBColorSpace);
+    curbCoral.setRGB(...roadLook.kerb, THREE.SRGBColorSpace);
     sand.set(scenery.ground);
     const startStripe = (s: number) => {
       const nearLine = s < 5 || s > track.length - 5;
