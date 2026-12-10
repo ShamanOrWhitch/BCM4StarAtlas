@@ -1739,3 +1739,12 @@ Owner 10.12.2026: first real entry per mechanic, not per planet/seed/device; Pan
 - IDEA-091 / #371 / 0.17.105: First Planet foot/bike/dance/race wired; gate/hidden preloads do not claim tutorial. Dance input source matches active dancer. Nine settings categories; real editing and separate carpet/Orbis/SupaFlex/other entry hooks remain OPEN.
 
 - IDEA-091 / #375 / 0.17.109: SupaFlex is tenth Panda context; phone has actual movement and disk controls. Other Orbis flight controls and actual remapping remain open.
+
+
+## IDEA-092 — Fimbul Bounty Hunter / Bounty Hunter X: ship-specific cloak (owner 10.12.2026)
+
+- **Status: OPEN / DESIGN.** Owner: both Fimbul Bounty Hunter and Fimbul Bounty Hunter X have a built-in camouflage form that makes the ships invisible/concealed, analogous to Phatoli (IDEA-063). This is a hull-specific capability, not an all-Fimbul or all-ship perk.
+- Catalogue currently lists Fimbul Mamba (`mamba`, Combat / bounty hunter) and Fimbul Mamba EX (`mamba-ex`, Bounty hunter), medium class. Likely aliases for the owner's two names, but confirm actual model/variant identity before binding; do not infer that the current single GLBs already contain a working cloak rig.
+- Reuse the existing Phatoli/Rainbow camouflage architecture where compatible: per-hull state, smooth visual fade in/out, independent instances, restore original materials exactly. Do not add Rainbow colors or the Phatoli 15-second attention trigger automatically: activation, energy, duration, cooldown, reveal by firing/damage and sensor counterplay remain design decisions, not owner-approved facts.
+- Proposed implementation: separate capability in ship catalogue/core; existing hull only (no duplicate invisible mesh), bounded shader/material work, correct shadows/markers/radar according to agreed visibility rules, no change to hull collision or physics solely due to transparency; state survives normal control handoffs, resets or restores cleanly on ship/scene changes. Contextual keyboard/gamepad/touch action and Panda reference only once real controls exist. Do not affect non-compatible hulls. AUDIO FREEZE.
+- Acceptance: both confirmed hulls activate and exit independently; no effect on other Fimbul ships or Phatoli; no material leak, duplicate hull, stuck invisible model or false targeting; test repeated activation, switching ship, leaving scene, two players and all supported inputs. Browser proof and graphics budget required. No runtime integration claimed by this entry.
