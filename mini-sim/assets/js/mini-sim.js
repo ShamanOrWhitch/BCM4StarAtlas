@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.35",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.36",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.35",
+      title: "SPACE LABYRINTH — 0.17.36",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -5848,6 +5848,7 @@
     collide(collisionStart);
     updateSpaceSatelliteVisibility();
     updateSpaceTraffic(dt);
+    updateYardLods(dt);
     if (window.BCMSectorLook) window.BCMSectorLook.update(dt);
     if (window.BCMSectorSpace) window.BCMSectorSpace.update(dt);
     updateShipPosts(dt);
@@ -7246,6 +7247,97 @@
     box.appendChild(briefing);
   }
 
+  // T19/T21: these authored LODs share the raw coordinates of their catalogue hulls.
+  // Only the static yard uses them; boarding still loads the original flight GLB.
+  const YARD_LOD_MODELS = Object.freeze({
+    armstrong: "armstrong_imp", "calico-evac": "calico_evac",
+    "calico-hero": "calico_hero", mamba: "fimbul_mamba",
+    "mamba-ex": "fimbul_mamba_ex", "imp-tap": "imp_tap", "pearce-f4": "pearce_f4"
+  });
+  let yardLodPending = false;
+  let yardLodClock = 0;
+  function yardLodTier(distance, previous, length) {
+    const near = Math.max(65, 2 * length);
+    const far = Math.max(150, 4 * length);
+    // Hysteresis avoids a pair of repeated swaps around either boundary.
+    if (previous === 2 && distance >= far - 12) return 2;
+    if (distance > far + 12) return 2;
+    if (previous >= 1 && distance >= near - 8) return 1;
+    return distance > near + 8 ? 1 : 0;
+  }
+  function yardModelCost(root) {
+    let triangles = 0, calls = 0;
+    root.traverse(obj => {
+      if (!obj.isMesh || !obj.geometry || !obj.material) return;
+      const g = obj.geometry;
+      const count = g.index ? g.index.count : (g.attributes.position ? g.attributes.position.count : 0);
+      triangles += count / 3;
+      calls += Array.isArray(obj.material) ? Math.max(1, g.groups.length) : 1;
+    });
+    return { triangles, calls };
+  }
+  function disposeYardLod(model) {
+    const geometries = new Set(), materials = new Set();
+    model.traverse(obj => {
+      if (obj.geometry) geometries.add(obj.geometry);
+      if (obj.material) (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach(m => materials.add(m));
+    });
+    geometries.forEach(g => g.dispose());
+    materials.forEach(m => m.dispose());
+  }
+  function showYardLod(entry) {
+    const preferred = entry.tier;
+    const chosen = preferred === 2 && entry.levels[2] ? 2 :
+      preferred >= 1 && entry.levels[1] ? 1 : 0;
+    entry.levels.forEach((model, level) => { if (model) model.visible = level === chosen; });
+    entry.pivot.userData.yardLod = chosen;
+  }
+  function updateYardLods(dt) {
+    yardLodClock += dt;
+    if (yardLodClock < 0.2 || miniSimReleased || !scene || !ship.position) return;
+    yardLodClock = 0;
+    const Loader = window.THREE && window.THREE.GLTFLoader;
+    for (const dock of dockedShips) {
+      const entry = dock.yardLod;
+      if (!entry || !entry.pivot.visible || entry.pivot.parent !== scene) continue;
+      const distance = entry.pivot.position.distanceTo(ship.position);
+      entry.tier = yardLodTier(distance, entry.tier, entry.length);
+      showYardLod(entry);
+      if (!Loader || yardLodPending || entry.tier === 0 || distance > 400 + entry.length) continue;
+      const level = entry.tier === 2 && entry.failed.has(2) ? 1 : entry.tier;
+      if (entry.levels[level] || entry.failed.has(level)) continue;
+      yardLodPending = true;
+      const release = () => { yardLodPending = false; };
+      const fail = () => { entry.failed.add(level); release(); };
+      const url = assetUrl("mesh/ships/lod/" + entry.stem + "_lod" + level + ".glb");
+      if (!url) { fail(); continue; }
+      try {
+        new Loader().load(url, gltf => {
+          const model = gltf && (gltf.scene || (gltf.scenes && gltf.scenes[0]));
+          if (!model) { fail(); return; }
+          if (miniSimReleased || entry.pivot.parent !== scene || !entry.pivot.visible) {
+            disposeYardLod(model); release(); return;
+          }
+          const cost = yardModelCost(model);
+          if (!cost.triangles || cost.triangles >= entry.cost.triangles || cost.calls > entry.cost.calls ||
+              cost.triangles > (level === 1 ? 3000 : 800)) {
+            disposeYardLod(model); fail(); return;
+          }
+          // Keep the exact full hull's berth transform, rather than normalising a simplified silhouette.
+          const original = entry.levels[0];
+          model.position.copy(original.position);
+          model.quaternion.copy(original.quaternion);
+          model.scale.copy(original.scale);
+          model.visible = false;
+          entry.pivot.add(model);
+          entry.levels[level] = model;
+          showYardLod(entry);
+          release();
+        }, undefined, fail);
+      } catch (error) { fail(); }
+    }
+  }
+
   function parkDeepSpaceFleet() {
     // Every catalog family gets a real parked mesh. Boarding loads the same
     // hull's flight file; the cockpit and flight physics remain shared.
@@ -7319,13 +7411,20 @@
             asteroidBerths.push(pivot);
             scene.add(pivot);
             if (window.BCMSectorLook && window.BCMSectorLook.adoptHome) window.BCMSectorLook.adoptHome(pivot);
+            const stem = YARD_LOD_MODELS[spec.id];
+            // The source must be the corresponding default GLB, not a different colour/flight form.
+            const yardLod = stem && spec.parkedFile.endsWith("/" + stem + ".glb") ? {
+              stem, pivot, length: spec.displayLength, tier: 0, levels: [hull, null, null],
+              failed: new Set(), cost: yardModelCost(hull)
+            } : null;
             dockedShips.push({
               pivot,
               id: spec.id,
               file: spec.file,
               length: spec.length,
               name: spec.name,
-              controlsFile: spec.controlsFile || ""
+              controlsFile: spec.controlsFile || "",
+              yardLod
             });
           }
           window.setTimeout(next, 120);
@@ -7384,7 +7483,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.35") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.36") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

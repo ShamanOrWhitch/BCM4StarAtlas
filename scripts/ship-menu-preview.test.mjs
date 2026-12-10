@@ -45,3 +45,43 @@ test("a 3/4 picture of the chosen hull stands beside the list, without a second 
   assert.ok(pictures >= catalog.families.length - 4, `only ${pictures} ships have a picture`);
   assert.ok(existsSync(new URL("../mini-sim/assets/mesh/ships/previews/calico-evac.webp", import.meta.url)), "the default ship has no picture");
 });
+
+test("T19/T21 parked hull LODs have bounded geometry and exact catalogue source mapping", () => {
+  const src = read("mini-sim/assets/js/mini-sim.js");
+  const mappingText = src.match(/const YARD_LOD_MODELS = Object\.freeze\((\{[\s\S]*?\})\);/);
+  assert.ok(mappingText, "the yard must actually register the stock LODs");
+  const mapping = Function("return (" + mappingText[1] + ")")();
+  assert.equal(Object.keys(mapping).length, 7);
+  for (const [id, stem] of Object.entries(mapping)) {
+    const ship = catalog.families.find(f => f.id === id);
+    assert.ok(ship && ship.parked.endsWith("/" + stem + ".glb"));
+    for (const level of [1, 2]) {
+      const file = new URL("../mini-sim/assets/mesh/ships/lod/" + stem + "_lod" + level + ".glb", import.meta.url);
+      const bytes = readFileSync(file);
+      assert.equal(bytes.toString("ascii", 0, 4), "glTF");
+      const gltf = JSON.parse(bytes.toString("utf8", 20, 20 + bytes.readUInt32LE(12)));
+      const triangles = gltf.meshes.flatMap(m => m.primitives).reduce((n,p) => n + gltf.accessors[p.indices ?? p.attributes.POSITION].count / 3, 0);
+      assert.ok(triangles > 0 && triangles <= (level === 1 ? 3000 : 800), stem);
+      assert.equal(gltf.images?.length || 0, 0);
+    }
+  }
+  assert.match(src, /updateYardLods\(dt\);/);
+  assert.match(src, /cost\.calls > entry\.cost\.calls/);
+  assert.match(src, /mountFlightHull\(transfer\)/);
+  assert.match(src, /entry\.pivot\.add\(model\)/);
+});
+test("T19/T21 actual distance selector has hysteresis and restores full detail", () => {
+  const src = read("mini-sim/assets/js/mini-sim.js");
+  const body = src.slice(src.indexOf("  function yardLodTier("), src.indexOf("  function yardModelCost("));
+  assert.ok(body.includes("function yardLodTier"), "missing runtime selector");
+  const tier = Function(body + "; return yardLodTier;")();
+  assert.equal(tier(0, 2, 12), 0);
+  assert.equal(tier(70, 0, 12), 0);
+  assert.equal(tier(74, 0, 12), 1);
+  assert.equal(tier(60, 1, 12), 1);
+  assert.equal(tier(56, 1, 12), 0);
+  assert.equal(tier(163, 1, 12), 2);
+  assert.equal(tier(145, 2, 12), 2);
+  assert.equal(tier(137, 2, 12), 1);
+  assert.equal(tier(150, 0, 100), 0);
+});

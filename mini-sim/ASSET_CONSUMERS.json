@@ -484,13 +484,11 @@
     },
     {
       "id": "T19-T21",
-      "status": "stock",
-      "reason": "LOD geometry awaits distance switching, retain originals.",
+      "status": "consumer",
+      "reason": "0.17.36 #310: seven exact parked catalogue hulls have lazy LOD1/LOD2 consumers; lower triangles and no extra draw calls required at runtime. Browser evidence pending; original flight model remains authoritative.",
       "files": [
         "mini-sim/assets/mesh/ships/lod/armstrong_imp_lod1.glb",
         "mini-sim/assets/mesh/ships/lod/armstrong_imp_lod2.glb",
-        "mini-sim/assets/mesh/ships/lod/calico_enforcer_lod1.glb",
-        "mini-sim/assets/mesh/ships/lod/calico_enforcer_lod2.glb",
         "mini-sim/assets/mesh/ships/lod/calico_evac_lod1.glb",
         "mini-sim/assets/mesh/ships/lod/calico_evac_lod2.glb",
         "mini-sim/assets/mesh/ships/lod/calico_hero_lod1.glb",
@@ -503,7 +501,16 @@
         "mini-sim/assets/mesh/ships/lod/imp_tap_lod2.glb",
         "mini-sim/assets/mesh/ships/lod/pearce_f4_lod1.glb",
         "mini-sim/assets/mesh/ships/lod/pearce_f4_lod2.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/mini-sim.js",
+        "anchors": [
+          "const YARD_LOD_MODELS = Object.freeze({",
+          "updateYardLods(dt);",
+          "assetUrl(\"mesh/ships/lod/\" + entry.stem + \"_lod\" + level + \".glb\")",
+          "entry.pivot.add(model)"
+        ]
+      }
     },
     {
       "id": "T20",
@@ -1897,6 +1904,15 @@
       "reason": "Reviewed #305: 256x256 authoring palette only. Actual four GLBs have no UVs or image references; forcing this PNG onto them would add texture cost without intended visual effect. Retain explicit reference; no runtime consumer claimed.",
       "files": [
         "mini-sim/assets/mesh/warp_bodies/warp-bodies-atlas.png"
+      ]
+    },
+    {
+      "id": "T19-T21-ENFORCER",
+      "status": "stock",
+      "reason": "Reviewed #310: Calico Enforcer has no current ship catalogue family. Keep both lightweight variants until an authorized playable/parked consumer exists; no invented catalogue entry.",
+      "files": [
+        "mini-sim/assets/mesh/ships/lod/calico_enforcer_lod1.glb",
+        "mini-sim/assets/mesh/ships/lod/calico_enforcer_lod2.glb"
       ]
     }
   ]
