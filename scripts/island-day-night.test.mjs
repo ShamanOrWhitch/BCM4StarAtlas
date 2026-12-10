@@ -62,3 +62,24 @@ test("T08: all 24 maps are physically light and terrain blend weights sum to one
     assert.ok(Math.abs(weights.reduce((a,b)=>a+b,0)-1)<1e-8);
   }
 });
+
+
+const {planetPropPlan}=await import("../mini-sim/first-planet/src/game/island/planet-props.ts");
+test("planet scenery: 37 real GLBs, distinct per-planet selection, low budget",()=>{
+  let count=0;
+  for(const id of ["first","akenat","ioki","pearce","fable","opus"]){
+    const p=planetPropPlan(id);assert.equal(p.scatter.length,4);
+    const files=[...p.scatter,...p.landmarks.map(x=>x.file)];
+    const stock=JSON.parse(readFileSync(new URL("../mini-sim/first-planet/mesh/library/planet_"+id+"/manifest.json",import.meta.url),"utf8"));
+    assert.deepEqual(files.map(f=>f.split("/")[1].replace(".glb","")).sort(),Object.keys(stock).sort());
+    for(const file of files){
+      const glb=readFileSync(new URL("../mini-sim/first-planet/mesh/library/"+file,import.meta.url));
+      assert.equal(glb.readUInt32LE(0),0x46546c67,file);assert.ok(glb.length<=102400,file);
+      const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+      assert.equal(d.images?.length??0,0,file);
+      const tris=d.meshes.flatMap(m=>m.primitives).reduce((s,p)=>s+d.accessors[p.indices??p.attributes.POSITION].count/3,0);
+      assert.ok(tris<=1500,file);count++;
+    }
+  }
+  assert.equal(count,37);assert.equal(planetPropPlan("orbis"),null);
+});

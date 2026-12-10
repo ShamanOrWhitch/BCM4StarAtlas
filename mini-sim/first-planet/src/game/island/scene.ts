@@ -15,6 +15,7 @@ import { createSim, type Sim } from "./sim";
 import { createCargoPresentation } from "./events";
 import { createOpusLook } from "./opus-look";
 import { applyLayout, currentLayout } from "./layout";
+import { planetPropPlan } from "./planet-props";
 import { createFableLook } from "./fable-look";
 import {
   BIKE_PARK,
@@ -1144,6 +1145,8 @@ export function createIsland(
       cargoModels.set(phase, model);
     }).catch(() => { /* the original cube remains for active cargo */ });
   }
+  const planetStock = planetPropPlan(planet.id);
+  const planetProps: Array<{file:string;kind:"scatter"|"landmark";count:number;triangles:number}> = [];
   const occupied: Array<[number, number, number]> = [
     [48, 6, 14],
     [46, -16, 12],
@@ -1214,6 +1217,19 @@ export function createIsland(
     return mesh;
   };
 
+  // These GLBs have vertex colours, not embedded textures. Keep only the
+  // baked geometry; release raw buffers/materials even if a planet was closed.
+  async function loadStockMesh(file: string, height: number) {
+    const source=(await loader.loadAsync(libraryUrl(file))).scene;
+    try {
+      if (!alive) throw Error("island closed");
+      const mesh=bake(source,height,"y");
+      const triangles=mesh.geometry.getAttribute("position").count/3;
+      if(triangles>1500){mesh.geometry.dispose();throw Error("stock triangle budget "+file);}
+      track(mesh);
+      return mesh;
+    } finally {trackLibraryResources(source,true);}
+  }
   function fits(x: number, z: number, pad: number) {
     for (const house of HOUSES) {
       if (Math.abs(x - house.x) < house.w / 2 + pad && Math.abs(z - house.z) < house.d / 2 + pad) return false;
@@ -1258,15 +1274,23 @@ export function createIsland(
       ["desert_details/shrub_dry.glb", 0.85, [[-7, 24], [17, 22], [-19, 4], [23, -14], [-12, -22], [5, -26], [28, 16], [-25, 24]]],
     ];
     const dummy = new THREE.Object3D();
-    for (const [file, height, spots] of scatter) {
+    for (const [index, [file, height, spots]] of scatter.entries()) {
       const name = file.slice(file.lastIndexOf("/") + 1);
       const previewHas = name === "cactus_branching.glb" || name === "shrub_dry.glb";
       const url = libraryUrl(file) || (previewHas ? meshUrl(name) : "");
-      if (!url || !alive) continue;
+      const stockFile = planetStock?.scatter[index];
+      if ((!url && !stockFile) || !alive) continue;
       try {
-        const mesh = await loadMesh(url, height, "y");
+        let mesh:THREE.Mesh | null = null, usedStock = false;
+        if(stockFile) {
+          try { mesh=await loadStockMesh(stockFile,height);usedStock=true; }
+          catch (err) {if(!alive)return;console.warn("BCM stock scatter fallback",stockFile,err);}
+        }
+        if(!mesh) {if(!url)continue;mesh=await loadMesh(url,height,"y");}
         if (!alive) return;
-        const placed = spots.filter(([x, z]) => fits(x, z, height > 2 ? 2.8 : 1.6));
+        const triangles=mesh.geometry.getAttribute("position").count/3;
+        const limit=usedStock?Math.max(1,Math.floor(4500/Math.max(1,triangles))):spots.length;
+        const placed = spots.filter(([x, z]) => fits(x, z, height > 2 ? 2.8 : 1.6)).slice(0,limit);
         if (!placed.length) continue;
         const batch = new THREE.InstancedMesh(mesh.geometry, mesh.material, placed.length);
         batch.castShadow = false;
@@ -1280,6 +1304,7 @@ export function createIsland(
           batch.setMatrixAt(i, dummy.matrix);
         });
         batch.instanceMatrix.needsUpdate = true;
+        if(usedStock&&stockFile){batch.name=stockFile;planetProps.push({file:stockFile,kind:"scatter",count:placed.length,triangles:triangles*placed.length});}
         scene.add(batch);
       } catch (err) {
         console.warn("BCM prop skipped", file, err);
@@ -1295,10 +1320,16 @@ export function createIsland(
       ["desert_next_stage/models/ruined_wall.glb", "desert/ruined_wall.glb", 3.3, -32, -22, 0.45],
       ["desert_next_stage/models/ruined_watchtower.glb", "desert/watchtower.glb", 8.2, 40, -30, 0.9],
     ];
-    for (const [propPath, previewFile, height, wantX, wantZ, yaw] of landmarks) {
+    for (const [index,[propPath, previewFile, originalHeight, wantX, wantZ, yaw]] of landmarks.entries()) {
+      const stock=planetStock?.landmarks.find(p=>p.slot===index);
       if (!alive || !fits(wantX, wantZ, 3.2)) continue;
       try {
-        const mesh = await loadMesh(libraryUrl(propPath) || meshUrl(previewFile), height, "y");
+        let mesh:THREE.Mesh|null=null, height=originalHeight, usedStock=false;
+        if(stock){
+          try {mesh=await loadStockMesh(stock.file,stock.height);height=stock.height;usedStock=true;}
+          catch(err){if(!alive)return;console.warn("BCM stock landmark fallback",stock.file,err);}
+        }
+        if(!mesh)mesh=await loadMesh(libraryUrl(propPath) || meshUrl(previewFile),height,"y");
         if (!alive) return;
         mesh.position.set(wantX, surfaceY(wantX, wantZ), wantZ);
         mesh.rotation.y = yaw;
@@ -1316,6 +1347,10 @@ export function createIsland(
         const bounds = new THREE.Box3().setFromObject(mesh);
         const sx = bounds.max.x - bounds.min.x;
         const sz = bounds.max.z - bounds.min.z;
+        if(usedStock&&stock){
+          mesh.name=stock.file;
+          planetProps.push({file:stock.file,kind:"landmark",count:1,triangles:mesh.geometry.getAttribute("position").count/3});
+        }
         if (sx > 1.2 && sz > 1.2 && sx < 28 && sz < 28) {
           sim.addProp({
             minX: bounds.min.x + 0.3,
@@ -2278,6 +2313,7 @@ export function createIsland(
     }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls,
       landingPad: landingPadModel?.name ?? null, landingPadAt: landingPadModel?.position.toArray() ?? null, landingPadFallback: pad.visible,
       groundMaps: groundTextures.map(t=>({name:t.name,width:t.image.width,height:t.image.height})), terrainShaderReady,
+      planetProps: planetProps.slice(),
       dayMap: skyLayers.day.map?.name ?? null, nightMap: skyLayers.night.map?.name ?? null,
       dayOpacity: skyLayers.day.opacity, nightOpacity: skyLayers.night.opacity,
       dayVisible: skyOverlays.day.visible, nightVisible: skyOverlays.night.visible }) };

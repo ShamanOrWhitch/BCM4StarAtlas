@@ -1,0 +1,77 @@
+// Lightweight Arena stock: four scatter roles and distinct landmarks per planet.
+// Existing scatter positions and landmark slots remain the scene's authority.
+const LANDMARKS: Record<string, Array<[string,number]>> = {
+  "first": [
+    [
+      "landmark_sun_obelisk",
+      5.4
+    ],
+    [
+      "landmark_desert_water_tower",
+      4.2
+    ]
+  ],
+  "akenat": [
+    [
+      "landmark_crystal_arch",
+      4.8
+    ],
+    [
+      "landmark_mushroom_tree",
+      5.6
+    ]
+  ],
+  "ioki": [
+    [
+      "landmark_tufa_drop_pod",
+      4.6
+    ],
+    [
+      "landmark_ustur_robot_head",
+      3.8
+    ],
+    [
+      "landmark_dormant_pylon",
+      6.2
+    ]
+  ],
+  "pearce": [
+    [
+      "landmark_stone_well",
+      3.2
+    ],
+    [
+      "landmark_old_oak",
+      6.4
+    ],
+    [
+      "landmark_wood_windmill",
+      7.2
+    ]
+  ],
+  "fable": [
+    [
+      "landmark_fork_signpost",
+      3.3
+    ],
+    [
+      "landmark_tower_cottage",
+      5.4
+    ]
+  ],
+  "opus": [
+    [
+      "landmark_broken_limestone_column",
+      3.7
+    ]
+  ]
+};
+const SCATTER = ["tall", "rock", "small", "shrub"] as const;
+export function planetPropPlan(id: string) {
+  if (!Object.prototype.hasOwnProperty.call(LANDMARKS,id)) return null;
+  const prefix = "planet_" + id + "/";
+  return {
+    scatter: SCATTER.map(role => prefix + role + ".glb"),
+    landmarks: LANDMARKS[id].map(([name,height],i) => ({slot:i+1,file:prefix+name+".glb",height})),
+  };
+}

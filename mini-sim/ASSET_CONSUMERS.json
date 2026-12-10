@@ -743,8 +743,8 @@
     },
     {
       "id": "PLANET-PROPS-FIRST",
-      "status": "stock",
-      "reason": "AUDIT-LOSS: per-planet props await verified scene consumer.",
+      "status": "consumer",
+      "reason": "0.17.29 #303: per-planet vertex-colour GLBs replace existing scatter batches and selected landmark slots; low budget, fallback and mounted browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/planet_first/landmark_desert_water_tower.glb",
         "mini-sim/first-planet/mesh/library/planet_first/landmark_sun_obelisk.glb",
@@ -752,12 +752,22 @@
         "mini-sim/first-planet/mesh/library/planet_first/shrub.glb",
         "mini-sim/first-planet/mesh/library/planet_first/small.glb",
         "mini-sim/first-planet/mesh/library/planet_first/tall.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "planetPropPlan(planet.id)",
+          "loadStockMesh(stockFile,height)",
+          "loadStockMesh(stock.file,stock.height)",
+          "scene.add(batch)",
+          "scene.add(mesh)"
+        ]
+      }
     },
     {
       "id": "PLANET-PROPS-AKENAT",
-      "status": "stock",
-      "reason": "AUDIT-LOSS: per-planet props await verified scene consumer.",
+      "status": "consumer",
+      "reason": "0.17.29 #303: per-planet vertex-colour GLBs replace existing scatter batches and selected landmark slots; low budget, fallback and mounted browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/planet_akenat/landmark_crystal_arch.glb",
         "mini-sim/first-planet/mesh/library/planet_akenat/landmark_mushroom_tree.glb",
@@ -765,12 +775,22 @@
         "mini-sim/first-planet/mesh/library/planet_akenat/shrub.glb",
         "mini-sim/first-planet/mesh/library/planet_akenat/small.glb",
         "mini-sim/first-planet/mesh/library/planet_akenat/tall.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "planetPropPlan(planet.id)",
+          "loadStockMesh(stockFile,height)",
+          "loadStockMesh(stock.file,stock.height)",
+          "scene.add(batch)",
+          "scene.add(mesh)"
+        ]
+      }
     },
     {
       "id": "PLANET-PROPS-IOKI",
-      "status": "stock",
-      "reason": "AUDIT-LOSS: per-planet props await verified scene consumer.",
+      "status": "consumer",
+      "reason": "0.17.29 #303: per-planet vertex-colour GLBs replace existing scatter batches and selected landmark slots; low budget, fallback and mounted browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/planet_ioki/landmark_dormant_pylon.glb",
         "mini-sim/first-planet/mesh/library/planet_ioki/landmark_tufa_drop_pod.glb",
@@ -779,12 +799,22 @@
         "mini-sim/first-planet/mesh/library/planet_ioki/shrub.glb",
         "mini-sim/first-planet/mesh/library/planet_ioki/small.glb",
         "mini-sim/first-planet/mesh/library/planet_ioki/tall.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "planetPropPlan(planet.id)",
+          "loadStockMesh(stockFile,height)",
+          "loadStockMesh(stock.file,stock.height)",
+          "scene.add(batch)",
+          "scene.add(mesh)"
+        ]
+      }
     },
     {
       "id": "PLANET-PROPS-PEARCE",
-      "status": "stock",
-      "reason": "AUDIT-LOSS: per-planet props await verified scene consumer.",
+      "status": "consumer",
+      "reason": "0.17.29 #303: per-planet vertex-colour GLBs replace existing scatter batches and selected landmark slots; low budget, fallback and mounted browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/planet_pearce/landmark_old_oak.glb",
         "mini-sim/first-planet/mesh/library/planet_pearce/landmark_stone_well.glb",
@@ -793,12 +823,22 @@
         "mini-sim/first-planet/mesh/library/planet_pearce/shrub.glb",
         "mini-sim/first-planet/mesh/library/planet_pearce/small.glb",
         "mini-sim/first-planet/mesh/library/planet_pearce/tall.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "planetPropPlan(planet.id)",
+          "loadStockMesh(stockFile,height)",
+          "loadStockMesh(stock.file,stock.height)",
+          "scene.add(batch)",
+          "scene.add(mesh)"
+        ]
+      }
     },
     {
       "id": "PLANET-PROPS-FABLE",
-      "status": "stock",
-      "reason": "AUDIT-LOSS: per-planet props await verified scene consumer.",
+      "status": "consumer",
+      "reason": "0.17.29 #303: per-planet vertex-colour GLBs replace existing scatter batches and selected landmark slots; low budget, fallback and mounted browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/planet_fable/landmark_fork_signpost.glb",
         "mini-sim/first-planet/mesh/library/planet_fable/landmark_tower_cottage.glb",
@@ -806,19 +846,39 @@
         "mini-sim/first-planet/mesh/library/planet_fable/shrub.glb",
         "mini-sim/first-planet/mesh/library/planet_fable/small.glb",
         "mini-sim/first-planet/mesh/library/planet_fable/tall.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "planetPropPlan(planet.id)",
+          "loadStockMesh(stockFile,height)",
+          "loadStockMesh(stock.file,stock.height)",
+          "scene.add(batch)",
+          "scene.add(mesh)"
+        ]
+      }
     },
     {
       "id": "PLANET-PROPS-OPUS",
-      "status": "stock",
-      "reason": "AUDIT-LOSS: per-planet props await verified scene consumer.",
+      "status": "consumer",
+      "reason": "0.17.29 #303: per-planet vertex-colour GLBs replace existing scatter batches and selected landmark slots; low budget, fallback and mounted browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/planet_opus/landmark_broken_limestone_column.glb",
         "mini-sim/first-planet/mesh/library/planet_opus/rock.glb",
         "mini-sim/first-planet/mesh/library/planet_opus/shrub.glb",
         "mini-sim/first-planet/mesh/library/planet_opus/small.glb",
         "mini-sim/first-planet/mesh/library/planet_opus/tall.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "planetPropPlan(planet.id)",
+          "loadStockMesh(stockFile,height)",
+          "loadStockMesh(stock.file,stock.height)",
+          "scene.add(batch)",
+          "scene.add(mesh)"
+        ]
+      }
     },
     {
       "id": "AUDIT-LOSS#287:assets/hold-kits",
