@@ -111,3 +111,5 @@
 - 2026-12-10 — Dr GPT #367 / 0.17.101 — Airbike 12 GLBs wired into existing berth color pairs, identical triangle/primitive budgets vs black originals; 571 stock / 514 consumer. Owner release rule recorded: 0.18.0 only after warehouse resolved, patch counter until then. Unibomba variants deferred for budget review. CI/browser pending. Previous 0.17.100 Tower/UI green, regression runner shutdown (143).
 
 - 2026-12-10 — Dr GPT #368 / 0.17.102 — 14 stock GLBs connected through existing X4 and Scud berth selector, exact original geometry/primitive budgets, unchanged selected pilot and race. 557 stock / 528 consumer. CI/browser pending.
+
+- 2026-12-10 — Dr GPT #369 / 0.17.103 — BUG-075 shared 3D/Ring rock plug state, two-hit existing laser, actual transition gate and map parity. No asset count change. Focused behavior test executed; CI/browser pending.

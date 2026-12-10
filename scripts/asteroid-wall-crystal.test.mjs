@@ -98,3 +98,34 @@ test("standalone QA serves the GLB and exercises the actual asteroid scene with 
   assert.match(localQa, /07-asteroid-wall-crystal-closeup\.png/);
   assert.match(localQa, /inspection camera can render a mounted crystal without moving the ship/);
 });
+
+
+test("BUG-075: same temporary rubble edge and HP in flight and Ring; two hits reopen both directions", async()=>{
+  const ring=await read("mini-sim/assets/js/ring-platformer.js");
+  const same=warp.slice(warp.indexOf("    function rockPlugBetween("),warp.indexOf("    function publishAsteroidChart("));
+  const damage=warp.slice(warp.indexOf("    function damageRockPlug("),warp.indexOf('    window.addEventListener("bcm:ship-shot"'));
+  const chart=warp.slice(warp.indexOf("    function publishAsteroidChart("),warp.indexOf("    function enterAsteroidMaze("));
+  const state={},window={},notices=[];
+  const made=Function("state","window","mazeShotTell","hashSeed","spawnRockPlugDebris",same+chart+damage+";return {rockPlugBetween,damageRockPlug,publishAsteroidChart}")(state,window,(_m,t)=>notices.push(t),()=>0,()=>{});
+  const a={x:1,y:1,z:1},b={x:2,y:1,z:1},other={x:1,y:2,z:1};
+  let removed=0;
+  const plug={a,b,hp:2,broken:false,rocks:[{}],holder:{position:{clone:()=>({})},parent:{remove(){removed++}}}};
+  const maze=state.maze={active:true,seed:7,cells:[],rockPlugs:[plug]};
+  made.publishAsteroidChart(maze);assert.equal(window.BCMAsteroidChart.rockPlugs[0].hp,2);
+  assert.equal(made.rockPlugBetween(maze,a,b),plug);assert.equal(made.rockPlugBetween(maze,b,a),plug);
+  assert.equal(made.rockPlugBetween(maze,a,other),null);
+  assert.equal(made.damageRockPlug(maze,plug),true);assert.equal(window.BCMAsteroidChart.rockPlugs[0].hp,1);
+  assert.equal(made.rockPlugBetween(maze,a,b),plug);
+  assert.equal(made.damageRockPlug(maze,plug),true);assert.equal(removed,1);assert.equal(maze.rockPlugsBroken,1);
+  assert.equal(made.rockPlugBetween(maze,b,a),null);assert.equal(window.BCMAsteroidChart.rockPlugs.length,0);
+  assert.equal(made.damageRockPlug(maze,plug),false);
+  const enter=ring.slice(ring.indexOf("      function enterRingCell("),ring.indexOf("      const oldBackground"));
+  const player={ringCurrent:a,worldX:430,vx:4},path={current:a,homeX:420,half:9};
+  const world={cellPath:path,spawnX:-49};
+  const enterCell=Function("maze","window","updateHud","faceAsteroidRoute","applyRingCellLook",enter+";return enterRingCell")({rockPlugBetween:()=>plug},{},()=>{},()=>{},()=>{});
+  assert.equal(enterCell(world,b,"left",player),null);assert.equal(player.ringCurrent,a);assert.equal(path.current,a);
+  assert.equal(player.vx,0);assert.equal(player.worldX,428.45);
+  assert.match(ring,/if \(!Number\.isFinite\(x\)\) return;/);
+  assert.match(ring,/maze\.damageRockPlug\?\.\(rubble\.plug\)/);
+  assert.match(ring,/rightNeighbor && !maze\.rockPlugBetween/);
+});

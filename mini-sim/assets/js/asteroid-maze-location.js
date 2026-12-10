@@ -209,6 +209,14 @@
         .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
     }
 
+    // The carved graph stays immutable; temporary rubble is a shared edge state.
+    function rockPlugBetween(maze, a, b) {
+      if (!a || !b) return null;
+      const same = (u, v) => u && v && u.x === v.x && u.y === v.y && u.z === v.z;
+      return (maze.rockPlugs || []).find(p => !p.broken &&
+        ((same(p.a, a) && same(p.b, b)) || (same(p.a, b) && same(p.b, a)))) || null;
+    }
+
     function publishAsteroidChart(maze) {
       if (!maze) return;
       const marks = (maze.crystals || []).filter((crystal) => crystal.scouted || crystal.taken).map((crystal) => ({
@@ -224,6 +232,9 @@
         dimensions: maze.dimensions,
         marks,
         anomalies,
+        rockPlugs: (maze.rockPlugs || []).filter(p => !p.broken).map(p => ({
+          a: { ...p.a }, b: { ...p.b }, hp: p.hp
+        })),
         hydrogen: hydrogen ? {
           x: hydrogen.cell.x, y: hydrogen.cell.y, z: hydrogen.cell.z,
           unlocked: !!hydrogen.unlocked,
@@ -781,8 +792,8 @@
          будет взрывать лазером". A few passages of the maze are blocked by a heap of small rocks (the repo's
          rock_cluster.glb): the ship cannot fly through until the pilot's laser breaks the heap (two hits). One heap
          stands on the route from the entrance to the gold ring, the rest elsewhere; none at the entrance or the ring.
-         The topology, the route, the crystals and the Ring's 2D cutaway are unchanged (own seed stream, own collision
-         list — not maze.walls). Checked in scripts/rock-laser-probe.mjs. */
+         Topology, route and crystals stay unchanged (own seed stream, own collision list — not maze.walls).
+         Ring reads the same temporary edge state and can clear it with its existing laser. Checked in scripts/rock-laser-probe.mjs. */
       function attachRockPlugs() {
         const plugRng = randomFrom(hashSeed(String(seed) + "|rock-plugs"));
         const onRoute = new Set();
@@ -827,7 +838,9 @@
             spots.push(side.clone().multiplyScalar(u * CELL * 0.24).addScaledVector(other, v * CELL * 0.24)
               .addScaledVector(axis, (plugRng() - 0.5) * 0.5));
           });
-          const plug = { index, holder, box, route: link.route, hp: 2, rocks: [], broken: false };
+          const plug = { index, holder, box, route: link.route, hp: 2, rocks: [], broken: false,
+            a: { x: link.a.x, y: link.a.y, z: link.a.z },
+            b: { x: link.b.x, y: link.b.y, z: link.b.z } };
           spots.forEach((spot) => {
             const rock = new THREE.Group();
             rock.position.copy(spot);
@@ -862,6 +875,8 @@
         });
       }
       attachRockPlugs();
+      maze.rockPlugBetween = (a, b) => rockPlugBetween(maze, a, b);
+      maze.damageRockPlug = plug => damageRockPlug(maze, plug);
       publishAsteroidChart(maze);
       function spawnCrystalPickupEffect(position, pickupLabel) {
         const effect = new THREE.Group();
@@ -1025,7 +1040,11 @@
         if (t !== null && t <= wallAt + 0.05 && (!hit || t < hit.t)) hit = { t, plug };
       });
       if (!hit) return;
-      const plug = hit.plug;
+      damageRockPlug(maze, hit.plug);
+    }
+
+    function damageRockPlug(maze, plug) {
+      if (!maze.active || state.maze !== maze || !plug || plug.broken || !(maze.rockPlugs || []).includes(plug)) return false;
       plug.hp -= 1;
       const THREE = window.THREE;
       const at = plug.holder.position.clone();
@@ -1033,14 +1052,17 @@
         const chip = plug.rocks.pop();
         if (chip && chip.parent) chip.parent.remove(chip);
         if (THREE) spawnRockPlugDebris(maze, THREE, at, 3);
+        publishAsteroidChart(maze);
         mazeShotTell(maze, "ЗАВАЛ · ПОПАДАНИЕ " + (2 - plug.hp) + "/2");
-        return;
+        return true;
       }
       plug.broken = true;
       if (plug.holder.parent) plug.holder.parent.remove(plug.holder);
       maze.rockPlugsBroken = (maze.rockPlugsBroken || 0) + 1;
       if (THREE) spawnRockPlugDebris(maze, THREE, at, 10);
+      publishAsteroidChart(maze);
       mazeShotTell(maze, "ЗАВАЛ РАЗБИТ · ПРОХОД ОТКРЫТ");
+      return true;
     }
     window.addEventListener("bcm:ship-shot", onMazeShot);
     function spawnRockPlugDebris(maze, THREE, at, pieces) {

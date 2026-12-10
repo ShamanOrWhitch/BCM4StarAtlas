@@ -2578,8 +2578,10 @@
           path.floorMaterial.emissiveIntensity = node.astral ? 0.16 : 0;
           path.wallMaterial.emissiveIntensity = node.astral ? 0.16 : 0;
         }
-        const rightDoor = !node.large && !!path.neighbor(node, heading);
-        const leftDoor = !node.large && !!path.neighbor(node, path.opposite[heading]);
+        const rightNeighbor = path.neighbor(node, heading);
+        const leftNeighbor = path.neighbor(node, path.opposite[heading]);
+        const rightDoor = !node.large && !!rightNeighbor && !maze.rockPlugBetween?.(node, rightNeighbor);
+        const leftDoor = !node.large && !!leftNeighbor && !maze.rockPlugBetween?.(node, leftNeighbor);
         path.doorRight.visible = rightDoor;
         path.doorLeft.visible = leftDoor;
         path.sealedWallRight.visible = !node.large && !rightDoor;
@@ -2587,7 +2589,9 @@
         const verticalExit = !node.large && !!(path.neighbor(node, "yp") || path.neighbor(node, "yn"));
         path.hatch.visible = verticalExit;
         path.portalRing.visible = verticalExit;
-        path.portalMaterial.color.setHex(path.neighbor(node, "yp") ? 0x7ef4e6 : 0xb99aff);
+        const up = path.neighbor(node, "yp"), down = path.neighbor(node, "yn");
+        const verticalBlocked = !!(maze.rockPlugBetween?.(node, up) || maze.rockPlugBetween?.(node, down));
+        path.portalMaterial.color.setHex(verticalBlocked ? 0xe8a14b : up ? 0x7ef4e6 : 0xb99aff);
         // MeshBasicMaterial has no emissive. Calling setHex there aborted the level
         // and restored the asteroid, so the Ring maze never stayed open.
         if (path.portalMaterial.emissive && path.portalMaterial.emissive.setHex) {
@@ -2616,6 +2620,7 @@
       }
 
       function placeParty(x, player) {
+        if (!Number.isFinite(x)) return;
         const targets = player ? [player] : players;
         targets.forEach((mate, index) => {
           mate.worldX = x + (!player && index ? -0.9 : 0);
@@ -2671,6 +2676,14 @@
         const path = world.cellPath;
         if (!path || !node) return world.spawnX;
         const previous = player ? (player.ringCurrent || path.current) : path.current;
+        if (player && maze.rockPlugBetween?.(previous, node)) {
+          if (!previous.large) player.worldX = Math.max(path.homeX - path.half + 0.55,
+            Math.min(path.homeX + path.half - 0.55, player.worldX));
+          player.vx = 0;
+          updateHud(window.BCMDialogue?.language === "en"
+            ? "RUBBLE BLOCKS PASSAGE · CLEAR WITH LASER" : "ЗАВАЛ · РАЗБЕЙ ЛАЗЕРОМ");
+          return null;
+        }
         path.previous = previous;
         path.current = node;
         if (node.large) path.visitedLarge = true;
@@ -2928,7 +2941,11 @@
           const step = worldState.cellPath.routeStep;
           const here = worldState.cellPath.current;
           const gateLocked = !!(here.gate && !here.gateCleared && (here.mobs || []).some((mob) => mob.alive));
-          if (gateLocked) {
+          if (step && maze.rockPlugBetween?.(here, worldState.cellPath.neighbor(here, step))) {
+            statusEl.textContent = en
+              ? "RUBBLE · CLEAR WITH LASER (AT HATCH FOR VERTICAL)"
+              : "ЗАВАЛ · РАЗБЕЙ ЛАЗЕРОМ (ДЛЯ ЭТАЖА — У ЛЮКА)";
+          } else if (gateLocked) {
             statusEl.textContent = en
               ? "THIS CELL'S PASSAGE IS GUARDED · FIRE THE LASER · THEN THE OPEN DOOR"
               : "ПРОХОД ЭТОЙ КЛЕТКИ СТЕРЕЖЁТ БОСС · ЛАЗЕР · ПОТОМ ОТКРЫТАЯ ДВЕРЬ";
@@ -3259,6 +3276,29 @@
         return true;
       }
 
+      // The route still knows about a breakable edge; the actual transition
+      // waits until the shared asteroid state says it is clear.
+      function ringBeamRubbleTarget(path, node, player, range) {
+        if (!path || !node || node.large) return null;
+        const heading = player.ringHeading || path.heading;
+        const side = player.facing > 0 ? 1 : -1;
+        const dir = side > 0 ? heading : path.opposite[heading];
+        const edgeX = path.homeX + side * (path.half - 0.12);
+        const plug = maze.rockPlugBetween?.(node, path.neighbor(node, dir));
+        const distance = (edgeX - player.worldX) * side;
+        if (plug && distance >= 0 && distance <= range) return { plug, x: edgeX, vertical: false };
+        // A vertical plug is targeted at the hatch, not through another room.
+        if (Math.abs(player.worldX - path.homeX) > 1.6) return null;
+        const goal = path.objectiveNode?.(node);
+        const route = goal ? path.nextDirectionToward?.(node, goal) : null;
+        const dirs = route === "yp" || route === "yn" ? [route, path.opposite[route]] : ["yp", "yn"];
+        for (const d of dirs) {
+          const vertical = maze.rockPlugBetween?.(node, path.neighbor(node, d));
+          if (vertical) return { plug: vertical, x: path.homeX, vertical: true };
+        }
+        return null;
+      }
+
       function renderCrewBeamShot(player, shot, now) {
         if (!player || !shot || !gameStarted || done) return false;
         const start = playerWeaponMuzzle(player);
@@ -3266,18 +3306,26 @@
         let target = null;
         let nearest = Infinity;
         const playerNode = player.ringCurrent || worldState.cellPath?.current;
+        const rubble = ringBeamRubbleTarget(worldState.cellPath, playerNode, player, shot.range);
+        if (rubble) {
+          end.set(rubble.x, rubble.vertical ? 1.42 : start.y, rubble.vertical ? 0.62 : start.z);
+          if (maze.damageRockPlug?.(rubble.plug)) {
+            updateHud(rubble.plug.broken ? "PASSAGE OPEN · ПРОХОД ОТКРЫТ" : "RUBBLE · ЗАВАЛ " + (2 - rubble.plug.hp) + "/2");
+          }
+        }
         if (playerNode && !playerNode.large) {
           (playerNode.mobs || []).forEach((mob) => {
             if (!mob.alive || !mob.mesh) return;
             const forwardDistance = (mob.mesh.position.x - player.worldX) * player.facing;
-            if (forwardDistance <= 0.2 || forwardDistance > shot.range) return;
+            if (forwardDistance <= 0.2 || forwardDistance > shot.range ||
+                (rubble && (rubble.vertical || forwardDistance > Math.abs(rubble.x - player.worldX)))) return;
             const box = mob.out && mob.out.box;
             if (box && (start.y < box.y0 - 0.45 || start.y > box.y1 + 0.45)) return;
             damageCellMob(mob, player.worldX, shot.damage, now);
           });
         }
         for (const boss of worldState.bosses) {
-          if (!boss.alive) continue;
+          if (rubble || !boss.alive) continue;
           const forwardDistance = (boss.x - player.worldX) * player.facing;
           if (forwardDistance <= 0 || forwardDistance > shot.range) continue;
           if (Math.abs(player.worldY - boss.y) > 4.4) continue;
@@ -5127,6 +5175,14 @@
                 g.textAlign = "center";
                 g.textBaseline = "middle";
                 g.fillText(glyph, px + cellW * 0.5, py + cellH * 0.5);
+              }
+              // Orange bars show actual blocked edges, including both sides.
+              g.fillStyle = "#e8a14b";
+              for (const dir of ["xp", "xn", "zp", "zn", "yp", "yn"]) {
+                if (!maze.rockPlugBetween?.(node, path.neighbor(node, dir))) continue;
+                if (dir === "xp" || dir === "xn") g.fillRect(px + (dir === "xp" ? cellW - 2 : 0), py + cellH * .2, 2, cellH * .6);
+                else if (dir === "zp" || dir === "zn") g.fillRect(px + cellW * .2, py + (dir === "zp" ? cellH - 2 : 0), cellW * .6, 2);
+                else g.fillRect(px + cellW * (dir === "yp" ? .65 : .2), py + cellH * .65, 3, 3);
               }
               if (node === path.current) {
                 g.strokeStyle = "#f4fbff";
