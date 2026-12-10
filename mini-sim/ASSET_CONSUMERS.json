@@ -1460,16 +1460,6 @@
         "mini-sim/assets/mesh/ships/wrecks/unibomba.glb",
         "mini-sim/assets/mesh/ships/xsmall/Fimbul Lowbie/hovercar_red_orange.glb",
         "mini-sim/assets/mesh/ships/xsmall/Fimbul Lowbie/hovercar_red_violet.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_blue_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_blue_parked.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_gold_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_gold_parked.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_ivory_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_ivory_parked.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_red_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_red_parked.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_silver_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_silver_parked.glb",
         "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_teal_flight.glb",
         "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_teal_parked.glb",
         "mini-sim/assets/mesh/ships/xsmall/maxhog/maxhog_blue_rig.glb",
@@ -2102,6 +2092,32 @@
           "buoy_green.glb",
           "barrel_cactus_flower.glb",
           "reserved.add(slot)"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-JETJET-SHOWCASE-COLOR-PAIRS",
+      "status": "consumer",
+      "reason": "0.17.52: seeded existing asteroid showroom Jetjet uses one of five additional paired parked/flight colorways. Default pilot and race selection unchanged; no added hull count, texture-free, browser acceptance pending.",
+      "files": [
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_blue_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_blue_parked.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_gold_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_gold_parked.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_ivory_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_ivory_parked.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_red_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_red_parked.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_silver_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_silver_parked.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "showcaseShip(\"jetjet\",context.planetSeed??0)",
+          "parkedFile: spec.file, flightFile: spec.flightFile",
+          "showcaseJetjet=parked[parked.length-1]",
+          "loader.loadAsync(shipUrl(near.flightFile))"
         ]
       }
     }

@@ -137,3 +137,28 @@ test("Twinsun oasis flowers replace four existing non-quest plants without textu
   }
   assert.ok(total<=1050);
 });
+
+const {showcaseShip,pilotShip,shipNose}=await import("../mini-sim/first-planet/src/game/ships.ts");
+test("Jetjet showroom selects five verified color pairs without altering the selected pilot ship",()=>{
+  const base=pilotShip("jetjet");
+  assert.deepEqual(showcaseShip("jetjet",0),base);
+  assert.deepEqual(showcaseShip("maxhog",7),pilotShip("maxhog"));
+  const seen=new Set();
+  for(let seed=1;seed<=5;seed++){
+    const p=showcaseShip("jetjet",seed);
+    assert.equal(p.id,base.id);assert.equal(p.show,base.show);
+    assert.equal(p.file.replace("_parked.glb",""),p.flightFile.replace("_flight.glb",""));
+    assert.equal(shipNose(p.flightFile),base.nose);
+    assert.deepEqual(showcaseShip("jetjet",seed+6),p);
+    for(const path of [p.file,p.flightFile]){
+      seen.add(path);
+      const glb=readFileSync(new URL("../mini-sim/assets/mesh/"+path,import.meta.url));
+      assert.equal(glb.readUInt32LE(0),0x46546c67);assert.ok(glb.length<=32000);
+      const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+      assert.equal(d.images?.length??0,0);
+      assert.ok(d.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+d.accessors[p.indices??p.attributes.POSITION].count/3,0)<=1100);
+    }
+  }
+  assert.equal(seen.size,10);
+  assert.deepEqual(pilotShip("jetjet"),base);
+});

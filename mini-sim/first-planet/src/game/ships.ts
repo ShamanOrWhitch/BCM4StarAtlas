@@ -86,6 +86,18 @@ export function pilotShip(id: string) {
   return [...PILOT_SHIPS, ...ASTEROID_SHOW].find((ship) => ship.id === normalized) ?? PILOT_SHIPS[0];
 }
 
+// The asteroid showroom is not the pilot's selected ship. Use one paired,
+ // texture-free Jetjet paint scheme per location seed; no extra hulls.
+const JETJET_SHOWCASE_COLORS = ["blue","gold","ivory","red","silver"] as const;
+export function showcaseShip(id:string,seed:number):PilotShip {
+  const base=pilotShip(id);
+  if(base.id!=="jetjet")return base;
+  const index=(Number(seed)>>>0)%(JETJET_SHOWCASE_COLORS.length+1);
+  if(index===0)return base;
+  const stem="ships/xsmall/jetjet/jetjet_"+JETJET_SHOWCASE_COLORS[index-1];
+  return {...base,file:stem+"_parked.glb",flightFile:stem+"_flight.glb"};
+}
+
 export const ISLAND_SHIPS = PILOT_SHIPS.map((ship) => ship.file);
 
 /** Only road-safe racers are used in Shoal Race. Combat and cargo hulls stay on the island/showcase. */
@@ -107,7 +119,13 @@ export const RACE_SHIP_FORMS = PILOT_SHIPS.filter((ship) => ship.planetRace).map
 }));
 
 export function shipNose(file: string) {
-  return [...PILOT_SHIPS, ...ASTEROID_SHOW].find((ship) => ship.flightFile === file || ship.file === file)?.nose ?? "";
+  const base=[...PILOT_SHIPS, ...ASTEROID_SHOW].find((ship) => ship.flightFile === file || ship.file === file);
+  if(base)return base.nose;
+  for(let i=1;i<=JETJET_SHOWCASE_COLORS.length;i++){
+    const variant=showcaseShip("jetjet",i);
+    if(variant.file===file||variant.flightFile===file)return variant.nose;
+  }
+  return "";
 }
 
 export function raceLength(file: string) {

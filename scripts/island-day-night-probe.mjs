@@ -57,7 +57,8 @@ try{
   assert.ok(report.nextNoon.dayVisible&&!report.nextNoon.nightVisible);
   assert.ok(report.dusk.dayOpacity>.4&&report.dusk.dayOpacity<.45);
   assert.ok(report.dusk.nightOpacity>.48&&report.dusk.nightOpacity<.52);
-  const desertResponses=new Set();
+  const desertResponses=new Set(),jetjetResponses=new Set();
+  page.on("response",r=>{const m=new URL(r.url()).pathname.match(/\/(ships\/xsmall\/jetjet\/jetjet_[^/]+\.glb)$/);if(r.ok()&&m)jetjetResponses.add(m[1]);});
   page.on("response",r=>{const p=new URL(r.url()).pathname;const m=p.match(/\/(desert_(?:settle|details)\/[^/]+\.glb|desert_oasis_pack\/desert_oasis_pack\/[^/]+\.glb)$/);if(r.ok()&&m)desertResponses.add(m[1]);});
   // A new page lifecycle exercises actual planet selection, not a mutated Fable.
   await page.goto(url,{waitUntil:"domcontentloaded",timeout:60000});
@@ -87,6 +88,15 @@ try{
     assert.equal(v.kind,"scatter");assert.ok(v.triangles+main.triangles<=4500);
   }
   for(const p of settlement){assert.ok(desertResponses.has(p.file));assert.equal(p.kind,"landmark");assert.ok(p.triangles<=1500);}
+  const showroom=report.twinsun.showcaseJetjet;
+  assert.ok(showroom);
+  assert.equal(showroom.parkedFile,"ships/xsmall/jetjet/jetjet_blue_parked.glb");
+  assert.ok(jetjetResponses.has(showroom.parkedFile));
+  assert.equal(showroom.flightFile,"ships/xsmall/jetjet/jetjet_blue_flight.glb");
+  assert.equal(await page.evaluate(({x,y,z})=>{const sim=window.__BCM_ISLAND_QA__.sim;sim.x=x;sim.y=y+.6;sim.z=z;return sim.board();},showroom),true);
+  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.dayNightStats().showcaseJetjet?.flightReady,null,{timeout:20000});
+  assert.ok(jetjetResponses.has(showroom.flightFile));
+  report.showcase=await page.evaluate(()=>window.__BCM_ISLAND_QA__.dayNightStats().showcaseJetjet);
   assert.deepEqual(report.errors,[]);report.status="PASS";
 }catch(e){report.failure=String(e.stack||e);}
 finally{await browser.close();await writeFile(resolve(out,"report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}
