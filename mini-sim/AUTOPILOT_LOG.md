@@ -103,3 +103,5 @@
 - 2026-12-10 — Dr GPT #363 / 0.17.97 — existing stock lighthouse wired into coast shore pipeline, actual asset budget checked; late road skin refresh no longer recreates decor; two old consumers reconciled. 647 stock / 438 consumer formal entries. Regression 0.17.96 runner shutdown, not assertion RED; fresh CI pending. No live deployment.
 
 - 2026-12-10 — Dr GPT #364 / 0.17.98 — 33 existing ship menu previews verified against catalogue and reconciled; fix exact path, stale/error fallback, async decode. 614 stock / 471 consumer; CI pending. Previous 0.17.97 Package/Tower/UI passed, regression runner shutdown again.
+
+- 2026-12-10 — Dr GPT #366 / 0.17.99 — owner Panda once-per-mechanic, active input only, settings reference for five current entry hooks; no invented remap. Focused tests, CI pending. Stock unchanged at 614.

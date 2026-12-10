@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.98",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.99",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.98",
+      title: "SPACE LABYRINTH — 0.17.99",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -159,6 +159,8 @@
   let operatorDialogTimer = 0;
   let stopWatchingControls = null;
   let updateControlsCopy = null;
+  let refreshSettingsControls = null;
+  let stopSettingsControls = null;
 
   function textForLanguage(key) {
     return uiText[interfaceLanguage]?.[key] || uiText.ru[key] || key;
@@ -196,6 +198,7 @@
     if (settingsTitle) settingsTitle.textContent = interfaceLanguage === "ru" ? "НАСТРОЙКИ" : "SETTINGS";
     const settingsClose = settingsRoot?.querySelector('[data-setting="close"]');
     if (settingsClose) settingsClose.textContent = textForLanguage("close");
+    refreshSettingsControls?.();
     languageBox.querySelector("[data-language-label]").textContent = textForLanguage("language");
     languageBox.querySelector("[data-language-hint]").textContent = textForLanguage("languageHint");
     languageBox.querySelectorAll("[data-language-option]").forEach((button) => {
@@ -315,7 +318,7 @@
   }
 
   function phonePrimaryControls() {
-    return !!window.matchMedia?.("(pointer: coarse)").matches && (window.BCMInputDevice?.kind ?? "touch") === "touch";
+    return (window.BCMInputDevice?.kind ?? (window.matchMedia?.("(pointer: coarse)").matches ? "touch" : "pointer")) === "touch";
   }
 
   function warpControlChoice(label) {
@@ -374,15 +377,15 @@
           : "Геймпад: левый стик — полёт, правый — обзор, A / RT — лазер, R3 — трюм, Y — Warp, Back — заново, Start — меню.";
       } else {
         message = interfaceLanguage === "en"
-          ? "Welcome, pilot. WASD flies the ship; U opens the hold. Mouse looks around; press the mouse wheel (middle-click) to release the cursor. If capture is denied, click the flight view, then move the mouse over it without holding a button; Esc releases look. On a gamepad, the left stick flies and the right stick looks. Screens turn on when you fly up to them — not with a key."
-          : "Привет, пилот! WASD — полёт; U — трюм. Мышь — обзор; нажми колёсико (среднюю кнопку), чтобы освободить курсор. Если захват запрещён, кликни по полю полёта и двигай мышью без ЛКМ; Esc отключает обзор. На геймпаде: левый стик — полёт, правый — обзор. Экраны включаются подлётом к ним — не клавишей.";
+          ? "Welcome, pilot. WASD flies the ship; U opens the hold. Mouse looks around; press the mouse wheel (middle-click) to release the cursor. If capture is denied, click the flight view, then move the mouse over it without holding a button; Esc releases look. Screens turn on when you fly up to them — not with a key."
+          : "Привет, пилот! WASD — полёт; U — трюм. Мышь — обзор; нажми колёсико (среднюю кнопку), чтобы освободить курсор. Если захват запрещён, кликни по полю полёта и двигай мышью без ЛКМ; Esc отключает обзор. Экраны включаются подлётом к ним — не клавишей.";
         choices = null;
       }
     } else if (normalizedLevel === "warp") {
       if (phone) {
         message = interfaceLanguage === "en"
-          ? "Phone Warp has its own button, not the V key. Tap WARP, choose a sector, then START WARP. In the tunnel, tilt steers; tap TILT again to reset calibration."
-          : "Warp на телефоне — своя кнопка, не клавиша V. Нажми WARP, выбери сектор и START WARP. В тоннеле рулит наклон; TILT ещё раз сбрасывает калибровку.";
+          ? "Tap WARP, choose a sector, then START WARP. In the tunnel, tilt steers; tap TILT again to reset calibration."
+          : "Нажми WARP, выбери сектор и START WARP. В тоннеле рулит наклон; TILT ещё раз сбрасывает калибровку.";
         choices = [warpControlChoice("WARP")];
       } else if (pad) {
         message = interfaceLanguage === "en"
@@ -391,8 +394,8 @@
         choices = [warpControlChoice("Y")];
       } else {
         message = interfaceLanguage === "en"
-          ? "Warp: press V to open the map; press Y on a gamepad. Choose a sector and press START WARP. In the tunnel, hold and move the mouse or steer with A/D / ← →; use the left stick on a gamepad."
-          : "Warp: V — открыть карту; на геймпаде — Y. Выбери сектор и нажми START WARP. В тоннеле удерживай и веди мышь или управляй A/D / ← →; на геймпаде — левый стик.";
+          ? "Warp: press V to open the map. Choose a sector and press START WARP. In the tunnel, hold and move the mouse or steer with A/D / ← →."
+          : "Warp: V — открыть карту. Выбери сектор и нажми START WARP. В тоннеле удерживай и веди мышь или управляй A/D / ← →.";
         choices = [warpControlChoice("V")];
       }
     } else {
@@ -401,12 +404,38 @@
     return { message, choices };
   }
 
+  const CONTROL_INTRO_LEVELS = ["flight", "warp", "hull", "ring", "tower"];
+  function createControlIntroGate(storage) {
+    const seen = new Set();
+    const key = "bcm-mini-sim-control-intros-v1";
+    return level => {
+      if (!CONTROL_INTRO_LEVELS.includes(level)) return false;
+      try {
+        const saved = JSON.parse(storage?.getItem(key) || "[]");
+        if (Array.isArray(saved)) saved.forEach(id => seen.add(id));
+      } catch (_) {}
+      if (seen.has(level)) return false;
+      seen.add(level);
+      try { storage?.setItem(key, JSON.stringify([...seen])); } catch (_) {}
+      return true;
+    };
+  }
+  let controlIntroStorage;
+  try { controlIntroStorage = window.localStorage; } catch (_) {}
+  const claimControlIntro = createControlIntroGate(controlIntroStorage);
+  function controlIntroDuration(message) {
+    const n = String(message || "").trim().split(/\s+/).length;
+    return n <= 10 ? 3000 : n <= 24 ? 5000 : 8000;
+  }
+
   function showControlsDialog(level) {
+    level = String(level || "").toLowerCase();
+    if (!operatorDialog || !claimControlIntro(level)) return false;
     const device = window.BCMInputDevice;
     device?.now();
     const { message, choices } = controlsCopy(level);
     // Keep all control prompts next to Panda's face. Never open a second panel on the right.
-    showOperatorDialog("ПАНДА", message, choices, "panda.mp4");
+    showOperatorDialog("ПАНДА", message, choices, "panda.mp4", controlIntroDuration(message));
     updateControlsCopy = () => {
       const next = controlsCopy(level);
       if (operatorMessage.textContent === next.message) return;
@@ -420,6 +449,7 @@
       }
     };
     stopWatchingControls = device?.onChange(updateControlsCopy) || null;
+    return true;
   }
   dialogueRoot.querySelectorAll("[data-dialog-close]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -6222,6 +6252,8 @@
     if (settingsRoot) settingsRoot.hidden = !settings.open;
     root.classList.toggle("menu-open", settings.open);
     if (settings.open) {
+      refreshSettingsControls?.();
+      stopSettingsControls = window.BCMInputDevice?.onChange(() => refreshSettingsControls?.()) || null;
       if (document.exitPointerLock) document.exitPointerLock();
       if (liveWall.el) {
         liveWall.el.pause();
@@ -6229,6 +6261,8 @@
       }
       pauseInteriorVideos();
     } else {
+      stopSettingsControls?.();
+      stopSettingsControls = null;
       updateLiveWall();
       updateLiveInterior();
     }
@@ -6588,6 +6622,34 @@
       if (close) close.addEventListener("click", finishTeleport);
     }
     if (settingsRoot) {
+      // Reference only: opening or changing the list never runs a gameplay action.
+      const controls = document.createElement("div");
+      controls.setAttribute("data-setting", "controls");
+      const label = document.createElement("label");
+      const heading = document.createElement("span");
+      const select = document.createElement("select");
+      const copy = document.createElement("p");
+      copy.setAttribute("aria-live", "polite");
+      select.setAttribute("data-setting", "controlLevel");
+      for (const id of CONTROL_INTRO_LEVELS) {
+        const option = document.createElement("option");
+        option.value = id;
+        select.appendChild(option);
+      }
+      label.append(heading, select);
+      controls.append(label, copy);
+      const anchor = settingsRoot.querySelector('[data-setting="checkVideos"]');
+      if (anchor) anchor.before(controls);
+      else settingsRoot.querySelector(".bcm-mini-sim-settings-card")?.appendChild(controls);
+      refreshSettingsControls = () => {
+        const en = interfaceLanguage === "en";
+        heading.textContent = en ? "Controls · " : "Управление · ";
+        const names = en ? ["Flight", "Warp", "Hold", "Ring", "Tower"] : ["Полёт", "Warp", "Трюм", "Ring", "Башня"];
+        Array.from(select.options).forEach((option, i) => { option.textContent = names[i]; });
+        copy.textContent = controlsCopy(select.value).message;
+      };
+      select.addEventListener("change", refreshSettingsControls);
+      refreshSettingsControls();
       const vol = settingsRoot.querySelector('[data-setting="volume"]');
       const ip = settingsRoot.querySelector('[data-setting="invertPitch"]');
       const iy = settingsRoot.querySelector('[data-setting="invertYaw"]');
@@ -7622,7 +7684,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.98") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.99") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

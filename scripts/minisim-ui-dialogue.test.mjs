@@ -39,7 +39,7 @@ test("Panda dialogue carries flight and Warp controls without a separate right-s
   assert.match(warp, /showControls\("warp"\)/);
   assert.match(mini, /WASD — полёт; U — трюм/);
   assert.match(mini, /колёсико \(среднюю кнопку\), чтобы освободить курсор/);
-  assert.match(mini, /V — открыть карту; на геймпаде — Y/);
+  assert.match(mini, /Warp: V — открыть карту\./);
   assert.match(mini, /V — карта Warp/);
   assert.match(mini, /START WARP/);
   assert.match(mini, /warpControlChoice\("V"\)/);
@@ -49,7 +49,7 @@ test("Panda dialogue carries flight and Warp controls without a separate right-s
   assert.match(mini, /чинится тапом/);
   assert.match(mini, /Phone: tilt the device to fly/);
   assert.match(mini, /function phonePrimaryControls\(\)/);
-  assert.match(mini, /showOperatorDialog\("ПАНДА", message, choices, "panda\.mp4"\)/);
+  assert.match(mini, /showOperatorDialog\("ПАНДА", message, choices, "panda\.mp4", controlIntroDuration\(message\)\)/);
   assert.match(css, /\.bcm-comic-dialog-operator/);
   assert.doesNotMatch(css, /\.bcm-comic-dialog-controls/);
   assert.match(css, /width:min\(450px,calc\(42vw - 9px\)\)/);
@@ -255,4 +255,40 @@ test("Hull control hint waits for actual cabin mount and rejects stale cabin cal
   pending.shift()();assert.equal(shown,1);
   state.hullOpen=false;assert.equal(open(),true);
   current={};pending.shift()();assert.equal(shown,1,"stale cabin must not reopen Panda");
+});
+
+
+test("Panda control introduction is once per mechanic even after reload; timing is bounded",()=>{
+  const src=mini.slice(mini.indexOf("  const CONTROL_INTRO_LEVELS"),mini.indexOf("  function showControlsDialog("));
+  const build=Function("window",src+";return {createControlIntroGate,controlIntroDuration};")({});
+  const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+  let gate=build.createControlIntroGate(storage);
+  assert.equal(gate("flight"),true);assert.equal(gate("flight"),false);
+  assert.equal(gate("warp"),true);assert.equal(gate("unknown"),false);
+  gate=build.createControlIntroGate(storage);
+  assert.equal(gate("flight"),false);assert.equal(gate("warp"),false);assert.equal(gate("hull"),true);
+  assert.equal(build.controlIntroDuration("short"),3000);
+  assert.equal(build.controlIntroDuration("word ".repeat(15)),5000);
+  assert.equal(build.controlIntroDuration("word ".repeat(100)),8000);
+  const blocked=build.createControlIntroGate({getItem(){throw Error("blocked")},setItem(){throw Error("blocked")}});
+  assert.equal(blocked("ring"),true);assert.equal(blocked("ring"),false);
+});
+test("Panda controls and settings reference show only active input",()=>{
+  const src=mini.slice(mini.indexOf("  function phonePrimaryControls("),mini.indexOf("  const CONTROL_INTRO_LEVELS"));
+  const window={BCMInputDevice:{kind:"touch"},matchMedia:()=>({matches:false})};
+  const make=Function("window","interfaceLanguage",src+";return controlsCopy;");
+  for(const lang of ["ru","en"]){
+    const copy=make(window,lang);
+    for(const kind of ["touch","pad","pointer"]){
+      window.BCMInputDevice.kind=kind;
+      for(const level of ["flight","warp","hull","ring","tower"]){
+        const m=copy(level).message;
+        if(kind==="touch")assert.doesNotMatch(m,/WASD|gamepad|геймпад|клавиш|keyboard|\bRT\b/i);
+        if(kind==="pointer")assert.doesNotMatch(m,/gamepad|геймпад/i);
+        if(kind==="pad")assert.doesNotMatch(m,/WASD|keyboard|клавиатур/i);
+      }
+    }
+  }
+  assert.match(mini,/copy\.textContent = controlsCopy\(select\.value\)\.message/);
+  assert.match(mini,/if \(!operatorDialog \|\| !claimControlIntro\(level\)\) return false/);
 });
