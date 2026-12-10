@@ -149,3 +149,31 @@ test("four stock asteroid silhouettes replace at most two existing far-sector vi
   assert.match(src,/var requested=r\.stockModel\|\|r\.model/);
   assert.match(src,/r\.stockModel\?loadGlb\(THREE,r\.model\):null/);
 });
+
+test("T06: the static Warp gate replaces only selected derelict navigation beacons",()=>{
+  const w=page(),K=w.BCMSectorKinds,S=w.BCMSectorSpace;
+  let found=0;
+  for(let x=-50;x<=50;x+=3)for(let y=-50;y<=50;y+=3){
+    const info=K.at(x,y),plan=S.layout(info),relays=plan.features.filter(f=>f.relayModel);
+    assert.ok(relays.length<=1);
+    for(const f of relays){
+      found++;assert.equal(info.kind,"derelict");assert.equal(f.kind,"navigation");
+      assert.equal(info.seed%3,0);assert.equal(f.size,9);
+      assert.equal(f.relayModel,"warp_gate/warp_gate.glb");
+      assert.match(f.model,/^warp_props\/navigation_beacon_/);
+      assert.ok(Math.hypot(f.x,f.y,f.z-S.ARRIVAL.z)>=140);
+    }
+  }
+  assert.ok(found>0);
+  const b=readFileSync(new URL("mini-sim/assets/mesh/warp_gate/warp_gate.glb",ROOT));
+  const len=b.readUInt32LE(12),g=JSON.parse(b.toString("utf8",20,20+len));
+  assert.equal(g.images?.length||0,0);
+  const ps=g.meshes.flatMap(m=>m.primitives);
+  assert.equal(ps.length,18);
+  assert.equal(ps.reduce((n,p)=>n+g.accessors[p.indices??p.attributes.POSITION].count/3,0),2048);
+  const src=read("mini-sim/assets/js/sector-space.js");
+  assert.match(src,/bakeAbandonedRelay\(THREE,src\)/);
+  assert.match(src,/mesh\.userData\.own=true/);
+  assert.match(src,/if\(baked\)return \{obj:baked,file:relay,baked:true\}/);
+  assert.match(src,/loadGlb\(THREE,f\.model\)\.then\(function\(fallback\)/);
+});

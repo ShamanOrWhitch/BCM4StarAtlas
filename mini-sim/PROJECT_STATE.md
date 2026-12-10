@@ -1,3 +1,7 @@
+## Mini-Sim 0.17.43 — T06 derelict Warp relay (10.12.2026)
+
+- 1 GLB: статическое заброшенное реле вместо части навигационных маяков; 2048 tris, one baked mesh, no textures. Parent e147623fa547ff8c34f11b68deabf8ad00f995ec. #317; CI/browser pending. Сайт не обновлялся.
+
 ## Mini-Sim 0.17.42 — IDEA-075 hall GPU maps (10.12.2026)
 
 - Реальный consumer 29 ранее складских ресурсов, 4× меньше GPU-пикселей карт зала, корректные UV repeat/alpha и свет тем. Parent 81253e9534729c33c2887c2af65ec4e769c686b9. #316; CI/browser pending, сайт не обновлялся.

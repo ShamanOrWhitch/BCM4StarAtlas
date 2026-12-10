@@ -198,6 +198,7 @@
   /** Where everything of a sector stands: the same each visit (its seed). */
   // T15: independent seed; never consume the rock/pirate RNG.
   var NAV_MODELS = ["warp_props/navigation_beacon_01.glb", "warp_props/navigation_beacon_02.glb", "warp_props/navigation_beacon_03.glb"];
+  var ABANDONED_RELAY = "warp_gate/warp_gate.glb";
   var WRECK_MODELS = ["warp_props/abandoned_satellite.glb", "warp_props/ship_debris_01.glb", "warp_props/ship_debris_02.glb"];
   // T16: background only, not a second landable planet or a collision slot.
   var SKY_BODY_MODELS = {
@@ -230,7 +231,11 @@
     for (var i = 0; i < 32; i++) {
       var a = random() * Math.PI * 2, d = 140 + 100 * random();
       var p = { kind: "navigation", model: model, size: 9, x: Math.cos(a)*d, y: (random()-.5)*55, z: ARRIVAL.z+Math.sin(a)*d };
-      if (occupied.every(function(o){return Math.hypot(o.x-p.x,o.y-p.y,o.z-p.z) > o.size*.5+18;})) return p;
+      if (occupied.every(function(o){return Math.hypot(o.x-p.x,o.y-p.y,o.z-p.z) > o.size*.5+18;})) {
+        // A derelict relay is an inert landmark, not a planet entry or Warp trigger.
+        if(info.kind==="derelict"&&(info.seed>>>0)%3===0)p.relayModel=ABANDONED_RELAY;
+        return p;
+      }
     }
     return null;
   }
@@ -711,6 +716,52 @@
     var max = Math.max(dims.x, dims.y, dims.z) || 1;
     obj.scale.multiplyScalar(size / max);
   }
+  // T06: flatten the static authored relay's 18 primitives into one draw.
+  // Material colour and emissive accents are baked into vertex colours;
+  // there are no texture fetches, extra lights, or moving door mechanisms.
+  function bakeAbandonedRelay(THREE, source) {
+    var positions=[],normals=[],colors=[],triangles=0;
+    var point=new THREE.Vector3(),normal=new THREE.Vector3(),normalMatrix=new THREE.Matrix3();
+    var color=new THREE.Color();
+    source.updateMatrixWorld(true);
+    var valid=true;
+    source.traverse(function(obj){
+      if(!obj.isMesh||!valid)return;
+      var g=obj.geometry,material=obj.material;
+      if(!g||!material||Array.isArray(material)||!g.attributes.position){valid=false;return;}
+      var pos=g.attributes.position,norm=g.attributes.normal,vc=g.attributes.color,index=g.index;
+      var count=index?index.count:pos.count;
+      if(count%3!==0||!norm||triangles+count/3>2048){valid=false;return;}
+      triangles+=count/3;
+      normalMatrix.getNormalMatrix(obj.matrixWorld);
+      for(var i=0;i<count;i++){
+        var n=index?index.getX(i):i;
+        point.fromBufferAttribute(pos,n).applyMatrix4(obj.matrixWorld);
+        normal.fromBufferAttribute(norm,n).applyMatrix3(normalMatrix).normalize();
+        color.copy(material.color||new THREE.Color(0xffffff));
+        if(vc){color.r*=vc.getX(n);color.g*=vc.getY(n);color.b*=vc.getZ(n);}
+        if(material.emissive){
+          color.r=Math.min(1,color.r+material.emissive.r*.35);
+          color.g=Math.min(1,color.g+material.emissive.g*.35);
+          color.b=Math.min(1,color.b+material.emissive.b*.35);
+        }
+        positions.push(point.x,point.y,point.z);
+        normals.push(normal.x,normal.y,normal.z);
+        colors.push(color.r,color.g,color.b);
+      }
+    });
+    if(!valid||!triangles)return null;
+    var geo=new THREE.BufferGeometry();
+    geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+    geo.setAttribute("normal",new THREE.Float32BufferAttribute(normals,3));
+    geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+    geo.computeBoundingSphere();
+    var mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.6,metalness:.2});
+    var mesh=new THREE.Mesh(geo,mat);
+    mesh.userData.own=true;
+    mesh.name="abandoned-warp-relay";
+    return mesh;
+  }
   function tinted(THREE, obj, hex) {
     var c = hex ? new THREE.Color(hex) : null;
     obj.traverse(function (m) {
@@ -857,18 +908,30 @@
         mine.rocks.push({ x: f.x, y: f.y, z: f.z, r: f.size * 0.35, obj: holder, spin: 0 });
         return;
       }
-      loadGlb(THREE, f.model).then(function (src) {
-        if (!src || live !== mine) return;
-        var o = src.clone(true);
+      var relay=f.kind==="navigation"&&f.relayModel;
+      var featureSource=relay?loadGlb(THREE,relay).then(function(src){
+        if(live!==mine)return null;
+        var baked=null;
+        try{if(src)baked=bakeAbandonedRelay(THREE,src);}catch(e){/* keep beacon */}
+        if(baked)return {obj:baked,file:relay,baked:true};
+        return loadGlb(THREE,f.model).then(function(fallback){return fallback?{obj:fallback,file:f.model}:null;});
+      }):loadGlb(THREE,f.model).then(function(src){return src?{obj:src,file:f.model}:null;});
+      featureSource.then(function (loaded) {
+        if (!loaded) return;
+        if(live!==mine){
+          if(loaded.baked){loaded.obj.geometry.dispose();loaded.obj.material.dispose();}
+          return;
+        }
+        var o = loaded.baked?loaded.obj:loaded.obj.clone(true);
         fit(THREE, o, f.size);
-        tinted(THREE, o, null);
+        if(!loaded.baked)tinted(THREE, o, null);
         if(f.kind==="navigation"){
           // No extra real-time lights: the beacon's emissive surfaces suffice.
           o.traverse(function(n){if(n.isLight)n.visible=false;});
           var centered=new THREE.Group();
           o.position.sub(new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()));
           centered.add(o);o=centered;
-          o.userData.warpProp=f.model;
+          o.userData.warpProp=loaded.file;
           mine.rocks.push({x:f.x,y:f.y,z:f.z,r:f.size*.45,obj:o,spin:0});
         }
         o.position.set(f.x, f.y, f.z);
@@ -1279,7 +1342,7 @@
         atmosphere: live.atmosphere ? {file:live.atmosphere.file,attached:live.atmosphere.sprite.parent===live.sky,width:live.atmosphere.sprite.material.map.image.width,height:live.atmosphere.sprite.material.map.image.height} : null,
         skyBodyPlan: live.plan?.skyBody?.model || null,
         skyBody: live.skyBody ? {file:live.skyBody.file,attached:live.skyBody.obj.parent===live.sky,at:live.skyBody.obj.position.toArray()} : null,
-        warpPropPlan: live.plan ? live.plan.features.map(function(f){return f.libraryModel || (f.kind==="navigation"?f.model:null);}).filter(Boolean) : [],
+        warpPropPlan: live.plan ? live.plan.features.map(function(f){return f.libraryModel || (f.kind==="navigation"?(f.relayModel||f.model):null);}).filter(Boolean) : [],
         warpProps: live.group.children.filter(function(o){return o.userData.warpProp;}).map(function(o){return {file:o.userData.warpProp,visible:o.visible,at:o.position.toArray()};}),
         lurkers: live.lurkers.map(function (lk) { return { state: lk.state, hp: lk.hp, t: +lk.t.toFixed(2), ready: lk.ready, x: Math.round(lk.x), y: Math.round(lk.y), z: Math.round(lk.z), size: Math.round(lk.size) }; }) };
     }

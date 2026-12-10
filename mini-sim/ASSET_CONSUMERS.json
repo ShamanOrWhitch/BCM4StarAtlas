@@ -240,11 +240,20 @@
     },
     {
       "id": "T06",
-      "status": "stock",
-      "reason": "Warp gate GLB awaits visual integration.",
+      "status": "consumer",
+      "reason": "0.17.43 #317: static authored Warp gate becomes a derelict navigation relay, existing nav collision/position, 2048 tris baked into one mesh, no texture/light cost. No teleport or planet landing mechanic. Browser pending.",
       "files": [
         "mini-sim/assets/mesh/warp_gate/warp_gate.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/sector-space.js",
+        "anchors": [
+          "var ABANDONED_RELAY =",
+          "p.relayModel=ABANDONED_RELAY",
+          "bakeAbandonedRelay(THREE,src)",
+          "o.userData.warpProp=loaded.file"
+        ]
+      }
     },
     {
       "id": "T07",
