@@ -2349,7 +2349,7 @@ export function createIsland(
     }, roomStats: () => ({ islandFrames, roomFrames,
       calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, elapsed,
       camera: danceRoom?.camera.position.toArray(), distance: danceRoom?.distance(), roomActive: wasDancing,
-      retroProps: danceRoom?.retroStats() ?? [], pilotInRoom: pilot.parent === danceRoom?.scene }), storyStats: () => ({
+      retroProps: danceRoom?.retroStats() ?? [], theme: danceRoom?.themeStats(), pilotInRoom: pilot.parent === danceRoom?.scene }), storyStats: () => ({
       terminal: terminalModel?.name ?? null, cassette: cassetteModel?.name ?? null,
       screenBound: terminalScreen?.material === screenMat,
       videoBound: !!terminalScreen && terminalScreen.material === screenMat && screenMat.map === tapeTex && screenMat.emissiveMap === tapeTex,

@@ -704,8 +704,8 @@
     },
     {
       "id": "IDEA-075-HALL",
-      "status": "stock",
-      "reason": "Existing room implementation; full pack consumption unverified.",
+      "status": "consumer",
+      "reason": "0.17.42 #316: existing room + 28 theme maps now have explicit bounded GPU consumer (256px surfaces, 512x256 atlas); proper repeat/alpha and authored lighting; seven themes tested, browser proof pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/bboy_hall/bboy_room.glb",
         "mini-sim/first-planet/mesh/library/bboy_hall/themes/akenat/floor.png",
@@ -736,7 +736,17 @@
         "mini-sim/first-planet/mesh/library/bboy_hall/themes/pearce/mat.png",
         "mini-sim/first-planet/mesh/library/bboy_hall/themes/pearce/stickers.png",
         "mini-sim/first-planet/mesh/library/bboy_hall/themes/pearce/wall.png"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/bboy/room.ts",
+        "anchors": [
+          "bboy_hall/bboy_room.glb",
+          "bboy_hall/themes/",
+          "function roomTextureSize",
+          "standard.map=tex",
+          "appliedMaps.set(name"
+        ]
+      }
     },
     {
       "id": "IDEA-080-BOW",

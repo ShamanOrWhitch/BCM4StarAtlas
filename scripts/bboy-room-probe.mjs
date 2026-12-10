@@ -31,7 +31,14 @@ try{
   report.before=await stats();await page.keyboard.press("1",{delay:150});
   await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__.sim.dance);await page.waitForTimeout(700);
   await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.roomStats().retroProps.length===5,null,{timeout:20000});
+  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.roomStats().theme?.maps.length===4,null,{timeout:20000});
   report.enter=await stats();assert.ok(report.enter?.roomActive&&report.enter.pilotInRoom,"dance still renders the island");
+  assert.equal(report.enter.theme.theme,"fable");assert.equal(report.enter.theme.authored,true);
+  for(const map of report.enter.theme.maps){
+    assert.deepEqual([map.width,map.height],map.name==="stickers"?[512,256]:[256,256]);
+    if(map.name==="floor"||map.name==="wall")assert.equal(map.repeat,true);
+    if(map.name==="stickers")assert.equal(map.alpha,true);
+  }
   assert.equal(retroResponses.size,5);
   for(const prop of report.enter.retroProps){
     assert.ok(retroResponses.has(prop.file));assert.equal(prop.meshes,1);assert.equal(Math.abs(prop.at[0]),5);

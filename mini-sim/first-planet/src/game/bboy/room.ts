@@ -18,6 +18,34 @@ const PALETTES: Record<string,[number,number,number,number]> = {
   pearce:[0x947c57,0xb3b6b6,0x244e87,0x7fbfff],
   ioki:[0x596269,0x584b45,0x252d31,0xffb23e],
 };
+// Room source art remains available for editing. Upload a smaller canvas to
+// the GPU: floor/wall repeat per metre, the atlas contains eight stickers.
+export function roomTextureSize(name:string,width:number,height:number) {
+  if(!Number.isFinite(width)||!Number.isFinite(height)||width<1||height<1||width>1024||height>1024)return null;
+  const maxW=name==="stickers"?512:256,maxH=256;
+  const ratio=Math.min(1,maxW/width,maxH/height);
+  return [Math.max(1,Math.floor(width*ratio)),Math.max(1,Math.floor(height*ratio))] as const;
+}
+function roomTexture(name:string,source:THREE.Texture) {
+  const image=source.image;
+  const size=roomTextureSize(name,image?.width,image?.height);
+  if(!size)return null;
+  const canvas=document.createElement("canvas");
+  [canvas.width,canvas.height]=size;
+  const ctx=canvas.getContext("2d");
+  if(!ctx)return null;
+  ctx.imageSmoothingEnabled=true;
+  ctx.imageSmoothingQuality="high";
+  ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  const tex=new THREE.CanvasTexture(canvas);
+  tex.name=source.name||name;
+  tex.colorSpace=THREE.SRGBColorSpace;
+  // The authored sticker UVs explicitly use vTop=1-row/2; preserve the
+  // original TextureLoader orientation rather than flipping atlas rows.
+  tex.flipY=true;
+  if(name==="floor"||name==="wall"){tex.wrapS=tex.wrapT=THREE.RepeatWrapping;}
+  return tex;
+}
 // T07: wall-side decoration only. The central 6m x 6m dance mat stays empty.
 export const RETRO_ROOM_PROPS = [
   { file: "retro_props/arcade_machine.glb", x: -5, z: -2.5, yaw: Math.PI/2, height: 1.8 },
@@ -34,7 +62,8 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
   scene.background=new THREE.Color(0x151f27);
   const camera=new THREE.PerspectiveCamera(58,1,.08,30);
   const sun=new THREE.DirectionalLight(0xffffff,1.8);sun.position.set(2,4,3);
-  scene.add(new THREE.AmbientLight(0xffffff,1.25),sun);
+  const ambient=new THREE.AmbientLight(0xffffff,1.25);
+  scene.add(ambient,sun);
   const fallback=new THREE.Group();scene.add(fallback);
   const material=(color:number,grid=false)=>{
     const c=document.createElement("canvas");c.width=c.height=256;
@@ -59,6 +88,7 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
   let alive=true,active=false,yaw=0,pitch=.24,radius=5,preset=0,cPrev=false;
   const pointers=new Map<number,{x:number;y:number}>();
   let model:THREE.Object3D|null=null;
+  const appliedMaps=new Map<string,{name:string;width:number;height:number;repeat:boolean;alpha:boolean}>();
   function release(root:THREE.Object3D){
     const mats=new Set<THREE.Material>(),geos=new Set<THREE.BufferGeometry>(),textures=new Set<THREE.Texture>();
     root.traverse(o=>{const m=o as THREE.Mesh;if(!m.isMesh)return;geos.add(m.geometry);for(const x of Array.isArray(m.material)?m.material:[m.material])mats.add(x);});
@@ -92,14 +122,38 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
       const response=await fetch(libraryUrl("bboy_hall/themes/"+theme+"/theme.json"));
       if(response.ok){
         const manifest=await response.json();const tl=new THREE.TextureLoader();
+        const light=manifest.lighting;
+        const colorOK=(value:unknown):value is string=>typeof value==="string"&&/^#[0-9a-f]{6}$/i.test(value);
+        if(alive&&light){
+          if(colorOK(light.ambient))ambient.color.set(light.ambient);
+          if(colorOK(light.directional))sun.color.set(light.directional);
+          if(Number.isFinite(light.ambientIntensity))ambient.intensity=clamp(light.ambientIntensity,.5,1.5);
+          if(Number.isFinite(light.directionalIntensity))sun.intensity=clamp(light.directionalIntensity,.5,2);
+        }
         await Promise.all([...mats].map(async m=>{
           const name=m.name,standard=m as THREE.MeshStandardMaterial;
           const color=manifest.colors?.[name];
           if(typeof color==="string"&&/^#[0-9a-f]{6}$/i.test(color))standard.color?.set(color);
           if(name==="led"){standard.emissive?.set(ledColor);standard.emissiveIntensity=1;}
           if(!["floor","wall","mat","stickers"].includes(name))return;
-          const file=manifest.textures?.[name];const basename=typeof file==="string"&&/^[\w-]+\.(png|webp|jpg)$/i.test(file)?file:name+".png";
-          try{const tex=await tl.loadAsync(libraryUrl("bboy_hall/themes/"+theme+"/"+basename));if(!alive||tex.image.width>1024||tex.image.height>1024){tex.dispose();return;}tex.colorSpace=THREE.SRGBColorSpace;standard.map=tex;standard.needsUpdate=true;}catch{/* keep GLB material */}
+          const file=manifest.materials?.[name]?.map??manifest.textures?.[name];
+          const basename=typeof file==="string"&&/^[\w-]+\.(png|webp|jpg)$/i.test(file)?file:name+".png";
+          try{
+            const source=await tl.loadAsync(libraryUrl("bboy_hall/themes/"+theme+"/"+basename));
+            try{
+              if(!alive)return;
+              const tex=roomTexture(name,source);
+              if(!tex)return;
+              standard.map=tex;
+              if(name==="stickers"&&manifest.materials?.stickers?.alpha){
+                standard.alphaTest=.25;
+                standard.transparent=false;
+              }
+              standard.needsUpdate=true;
+              appliedMaps.set(name,{name,width:tex.image.width,height:tex.image.height,
+                repeat:tex.wrapS===THREE.RepeatWrapping,alpha:standard.alphaTest>0});
+            }finally{source.dispose();}
+          }catch{/* keep GLB material */}
         }));
       }
     }catch{/* optional theme */}
@@ -125,6 +179,7 @@ export function createDanceRoom(canvas:HTMLCanvasElement, planet:string, loader:
     leave(){active=false;pointers.clear();},
     distance:()=>radius,
     retroStats:()=>retro.children.map(m=>({file:m.name,at:m.position.toArray(),meshes:1})),
+    themeStats:()=>({theme,authored:!!model,maps:[...appliedMaps.values()]}),
     update(dt:number,c:boolean){
       if(c&&!cPrev){preset=(preset+1)%4;[yaw,pitch,radius]=[[0,.24,5],[Math.PI/2,.18,5],[0,1.25,5],[Math.PI,.3,5]][preset];}cPrev=c;
       try{const pad=Array.from(navigator.getGamepads?.()??[]).find(p=>p?.connected);if(pad){const axis=(n:number)=>Math.abs(pad.axes[n]??0)>.16?pad.axes[n]:0;yaw-=axis(2)*dt*2.6;pitch+=axis(3)*dt*1.5;radius=clamp(radius+((pad.buttons[7]?.value??0)-(pad.buttons[6]?.value??0))*dt*4,2,9);}}catch{}

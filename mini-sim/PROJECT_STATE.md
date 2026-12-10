@@ -1,3 +1,7 @@
+## Mini-Sim 0.17.42 — IDEA-075 hall GPU maps (10.12.2026)
+
+- Реальный consumer 29 ранее складских ресурсов, 4× меньше GPU-пикселей карт зала, корректные UV repeat/alpha и свет тем. Parent 81253e9534729c33c2887c2af65ec4e769c686b9. #316; CI/browser pending, сайт не обновлялся.
+
 ## Mini-Sim 0.17.41 — asteroid variety stock (10.12.2026)
 
 - 4 новых силуэта, не более 2 замен на сектор; без новых объектов. Parent 5d2f69ae29815c5a6ddcf15b1352274e7940c294. #315; CI/browser pending. Сайт не обновлялся.
