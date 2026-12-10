@@ -105,3 +105,5 @@
 - 2026-12-10 — Dr GPT #364 / 0.17.98 — 33 existing ship menu previews verified against catalogue and reconciled; fix exact path, stale/error fallback, async decode. 614 stock / 471 consumer; CI pending. Previous 0.17.97 Package/Tower/UI passed, regression runner shutdown again.
 
 - 2026-12-10 — Dr GPT #366 / 0.17.99 — owner Panda once-per-mechanic, active input only, settings reference for five current entry hooks; no invented remap. Focused tests, CI pending. Stock unchanged at 614.
+
+- 2026-12-10 — Dr GPT #365 / 0.17.100 — 31 proven existing wreck consumers, battle view/cache resource lifetime fix; 583 stock / 502 consumer. Focused behavior test, CI/browser pending; no new ship models.

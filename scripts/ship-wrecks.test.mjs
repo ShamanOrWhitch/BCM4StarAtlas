@@ -58,3 +58,23 @@ test("a fighter downed in the battle leaves its wreck drifting, it does not vani
   assert.match(scene, /wreckFile|\.wreck\b/, "the battle scene does not draw the catalogue's wreck GLB");
   assert.doesNotMatch(scene, /fire|flame|smoke/i, "fire or smoke in open space (D-129)");
 });
+
+
+test("battle wreck views release only owned effects/faded materials; cache owns shared geometry",()=>{
+  const src=read("mini-sim/first-planet/src/game/battle/battle-scene.ts");
+  const body=src.slice(src.indexOf("  function retireWreckView("),src.indexOf("  const spinQ"));
+  const js=body.replace("view: WreckView","view").replaceAll(" as THREE.Material","").replace("new Set<THREE.Material>()","new Set()").replace("node as THREE.Mesh","node");
+  const removed=[];
+  const retire=Function("scene",js+";return retireWreckView;")({remove:(...items)=>removed.push(...items)});
+  const resource=()=>({count:0,dispose(){this.count++;}});
+  for(const faded of [false,true]){
+    const g=resource(),m=resource(),flash=resource(),spark=resource(),sparkGeo=resource(),shared=resource();
+    const view={faded,root:{traverse(fn){fn({isMesh:true,geometry:g,material:[m,shared]});fn({isMesh:true,geometry:g,material:m});},clear(){this.cleared=true;}},flash:{material:flash},sparks:{geometry:sparkGeo,material:spark},chunks:[1]};
+    retire(view);
+    assert.equal(g.count,0);assert.equal(flash.count,1);assert.equal(spark.count,1);assert.equal(sparkGeo.count,1);
+    assert.equal(m.count,faded?1:0);assert.equal(shared.count,faded?1:0);assert.equal(view.chunks.length,0);
+  }
+  assert.equal(removed.length,6);
+  assert.match(src,/wreckViews\.get\(id\) !== made/);
+  assert.match(src,/wreckViews\.forEach\(retireWreckView\);\s*wreckViews\.clear\(\);\s*wreckTemplates\.evict/);
+});

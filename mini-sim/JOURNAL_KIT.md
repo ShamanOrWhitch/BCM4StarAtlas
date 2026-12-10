@@ -547,3 +547,7 @@ Existing coastal lighthouse GLB: 59188 bytes, 864 triangles, zero embedded image
 
 ### 0.17.98 — ship menu previews (#364)
 33 existing WebP catalogue consumers reconciled, exact indexed path only; missing/failed image gets localized text, stale error cannot replace new selection, asynchronous decoding. No new assets or WebGL. Focused behavior test added.
+
+
+### 0.17.100 — catalogue wreck lifetime (#365)
+31 existing reachable wreck GLBs reconciled (23 race/arena, 8 additional faction fighters). Six catalogue wrecks still stock pending actual consumer. Battle frees view-owned flash/spark resources and faded materials on removal/exit; shared geometry/materials retained until cache eviction, deduplicated disposal, stale callbacks guarded. No physics or new assets. Focused test and CI pending.

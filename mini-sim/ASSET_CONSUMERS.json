@@ -1380,42 +1380,11 @@
         "mini-sim/assets/mesh/ships/small/rayfam/rayfam_teal_off.glb",
         "mini-sim/assets/mesh/ships/small/rayfam/rayfam_yellow_flight.glb",
         "mini-sim/assets/mesh/ships/small/rayfam/rayfam_yellow_off.glb",
-        "mini-sim/assets/mesh/ships/wrecks/airbike.glb",
-        "mini-sim/assets/mesh/ships/wrecks/ambwe.glb",
-        "mini-sim/assets/mesh/ships/wrecks/arma.glb",
-        "mini-sim/assets/mesh/ships/wrecks/armstrong.glb",
-        "mini-sim/assets/mesh/ships/wrecks/busan-pulse.glb",
-        "mini-sim/assets/mesh/ships/wrecks/busan-thrill.glb",
-        "mini-sim/assets/mesh/ships/wrecks/calico-evac.glb",
         "mini-sim/assets/mesh/ships/wrecks/calico-hero.glb",
-        "mini-sim/assets/mesh/ships/wrecks/earp.glb",
-        "mini-sim/assets/mesh/ships/wrecks/feist.glb",
-        "mini-sim/assets/mesh/ships/wrecks/imp-tap.glb",
         "mini-sim/assets/mesh/ships/wrecks/imp-tip.glb",
-        "mini-sim/assets/mesh/ships/wrecks/jetjet.glb",
-        "mini-sim/assets/mesh/ships/wrecks/lowbie.glb",
         "mini-sim/assets/mesh/ships/wrecks/mamba-ex.glb",
-        "mini-sim/assets/mesh/ships/wrecks/mamba.glb",
-        "mini-sim/assets/mesh/ships/wrecks/maxhog.glb",
-        "mini-sim/assets/mesh/ships/wrecks/meditech.glb",
-        "mini-sim/assets/mesh/ships/wrecks/mik.glb",
-        "mini-sim/assets/mesh/ships/wrecks/niruch.glb",
-        "mini-sim/assets/mesh/ships/wrecks/opal.glb",
-        "mini-sim/assets/mesh/ships/wrecks/packlite.glb",
-        "mini-sim/assets/mesh/ships/wrecks/pearce-f4.glb",
         "mini-sim/assets/mesh/ships/wrecks/pearce-x4.glb",
-        "mini-sim/assets/mesh/ships/wrecks/pearce-x5.glb",
-        "mini-sim/assets/mesh/ships/wrecks/pearce-x6.glb",
-        "mini-sim/assets/mesh/ships/wrecks/rainbow-arc.glb",
-        "mini-sim/assets/mesh/ships/wrecks/rainbow-chi.glb",
-        "mini-sim/assets/mesh/ships/wrecks/rainbow-om.glb",
         "mini-sim/assets/mesh/ships/wrecks/rainbow-phi.glb",
-        "mini-sim/assets/mesh/ships/wrecks/rayfam.glb",
-        "mini-sim/assets/mesh/ships/wrecks/ruch-prototype.glb",
-        "mini-sim/assets/mesh/ships/wrecks/ruch.glb",
-        "mini-sim/assets/mesh/ships/wrecks/scud.glb",
-        "mini-sim/assets/mesh/ships/wrecks/shipit.glb",
-        "mini-sim/assets/mesh/ships/wrecks/solos.glb",
         "mini-sim/assets/mesh/ships/wrecks/unibomba.glb",
         "mini-sim/assets/mesh/ships/xsmall/Fimbul Lowbie/hovercar_red_orange.glb",
         "mini-sim/assets/mesh/ships/xsmall/Fimbul Lowbie/hovercar_red_violet.glb",
@@ -2257,6 +2226,67 @@
           "const url = byName[(\"mesh/ships/previews/\" + ship.id + \".webp\").toLowerCase()];",
           "const showPreview = () => renderShipPreview(preview, chosenFlight, english);",
           "preview.appendChild(img);"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-RACE-WRECKS",
+      "status": "consumer",
+      "reason": "Existing reachable catalogue wrecks; race eligible families/HULKS or faction fighters, exact loader. #365 lifecycle repair; not new assets or browser verification.",
+      "files": [
+        "mini-sim/assets/mesh/ships/wrecks/busan-pulse.glb",
+        "mini-sim/assets/mesh/ships/wrecks/airbike.glb",
+        "mini-sim/assets/mesh/ships/wrecks/ruch.glb",
+        "mini-sim/assets/mesh/ships/wrecks/opal.glb",
+        "mini-sim/assets/mesh/ships/wrecks/ruch-prototype.glb",
+        "mini-sim/assets/mesh/ships/wrecks/solos.glb",
+        "mini-sim/assets/mesh/ships/wrecks/lowbie.glb",
+        "mini-sim/assets/mesh/ships/wrecks/maxhog.glb",
+        "mini-sim/assets/mesh/ships/wrecks/niruch.glb",
+        "mini-sim/assets/mesh/ships/wrecks/jetjet.glb",
+        "mini-sim/assets/mesh/ships/wrecks/pearce-x5.glb",
+        "mini-sim/assets/mesh/ships/wrecks/scud.glb",
+        "mini-sim/assets/mesh/ships/wrecks/busan-thrill.glb",
+        "mini-sim/assets/mesh/ships/wrecks/shipit.glb",
+        "mini-sim/assets/mesh/ships/wrecks/meditech.glb",
+        "mini-sim/assets/mesh/ships/wrecks/calico-evac.glb",
+        "mini-sim/assets/mesh/ships/wrecks/mamba.glb",
+        "mini-sim/assets/mesh/ships/wrecks/packlite.glb",
+        "mini-sim/assets/mesh/ships/wrecks/imp-tap.glb",
+        "mini-sim/assets/mesh/ships/wrecks/pearce-f4.glb",
+        "mini-sim/assets/mesh/ships/wrecks/rainbow-om.glb",
+        "mini-sim/assets/mesh/ships/wrecks/armstrong.glb",
+        "mini-sim/assets/mesh/ships/wrecks/rainbow-arc.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "for (const form of RACE_SHIP_FORMS)",
+          "await shape(form.wreckFile, form.nose, form.length)",
+          "vehicleLoader.loadAsync(shipUrl(ship.wreckFile))"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-BATTLE-WRECKS",
+      "status": "consumer",
+      "reason": "Existing reachable catalogue wrecks; race eligible families/HULKS or faction fighters, exact loader. #365 lifecycle repair; not new assets or browser verification.",
+      "files": [
+        "mini-sim/assets/mesh/ships/wrecks/pearce-x6.glb",
+        "mini-sim/assets/mesh/ships/wrecks/earp.glb",
+        "mini-sim/assets/mesh/ships/wrecks/rainbow-chi.glb",
+        "mini-sim/assets/mesh/ships/wrecks/rayfam.glb",
+        "mini-sim/assets/mesh/ships/wrecks/feist.glb",
+        "mini-sim/assets/mesh/ships/wrecks/mik.glb",
+        "mini-sim/assets/mesh/ships/wrecks/ambwe.glb",
+        "mini-sim/assets/mesh/ships/wrecks/arma.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/battle/battle-scene.ts",
+        "anchors": [
+          "loader.load(shipUrl(ship.wreckFile)",
+          "wreckTemplate(model).then((tpl)",
+          "root.add(copy)"
         ]
       }
     }
