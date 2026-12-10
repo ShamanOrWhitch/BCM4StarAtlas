@@ -488,8 +488,9 @@
         const connected = navigator.getGamepads
           ? [...navigator.getGamepads()].filter((pad) => pad && pad.connected).sort((a, b) => a.index - b.index)
           : [];
-        // One pad is Player 2 so keyboard Player 1 remains independently usable.
-        // With two pads each Crew gets its own controller.
+        // On a one-seat ship the only pad belongs to the only live avatar.
+        // On two-seat ships preserve keyboard P1 + pad P2, or two independent pads.
+        if (players.length === 1) return [connected[0] || null, null];
         if (connected.length === 1) return [null, connected[0]];
         return [connected[0] || null, connected[1] || null];
       } catch (e) {
@@ -507,7 +508,7 @@
         y: Math.max(-1, Math.min(1, axis(axes[1] || 0) + (button(13) ? 1 : 0) - (button(12) ? 1 : 0))),
         repair: button(0),
         pump: button(1),
-        shoot: button(2),
+        shoot: button(2) || button(7),
         reload: button(3),
         helm: button(4)
       };
@@ -521,10 +522,8 @@
           dy: Math.max(-1, Math.min(1, (keys.w ? 1 : 0) - (keys.s ? 1 : 0) - pad.y)),
           repair: !!(keys.f || pad.repair),
           pump: !!(keys.e || pad.pump),
-          // Keep the existing keyboard-only weapon/reload mapping; pads are
-          // assigned to independent Crew movement and repair/pump actions.
-          shoot: !!keys.space,
-          reload: !!keys.r,
+          shoot: !!(keys.space || pad.shoot),
+          reload: !!(keys.r || pad.reload),
           helm: !!(keys.x || pad.helm)
         };
       }
@@ -533,8 +532,8 @@
         dy: Math.max(-1, Math.min(1, (keys.arrowup ? 1 : 0) - (keys.arrowdown ? 1 : 0) - pad.y)),
         repair: !!(keys.period || pad.repair),
         pump: !!(keys.shift || pad.pump),
-        shoot: !!keys.enter,
-        reload: !!keys.slash,
+        shoot: !!(keys.enter || pad.shoot),
+        reload: !!(keys.slash || pad.reload),
         helm: !!(keys.x || pad.helm)
       };
     }

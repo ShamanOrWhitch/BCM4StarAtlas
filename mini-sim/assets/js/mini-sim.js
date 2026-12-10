@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.75",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.76",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.75",
+      title: "SPACE LABYRINTH — 0.17.76",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -340,7 +340,7 @@
       },
       hull: {
         ru: {controlsKeyboard:"Трюм: A/D — идти, X — занять или отпустить пост (штурвал, радар, орудие, щиты), F у детали — чинить (тратит toolkits), E — насос и огнетушитель, Space у орудия — огонь, R у стойки — боезапас.",controlsTouch:"Трюм: ◀ ▶ — идти, ⌖ — занять пост, ✚ у детали — чинить, ◐ — насос, ● — огонь. Тащи Crew пальцем.",controlsGamepad:"Трюм: стик — идти, LB/X — занять пост, A — ремонт, B — насос, X у орудия — огонь, R3 — вернуться в полёт."},
-        en: {controlsKeyboard:"Hold: A/D walk, X takes or leaves a post (helm, radar, gun, shields), F at a part repairs (spends toolkits), E pumps and puts out fire, Space at the gun fires, R at the rack reloads.",controlsTouch:"Hold: ◀ ▶ walk, ⌖ takes a post, ✚ at a part repairs, ◐ pumps, ● fires. Drag Crew with a finger.",controlsGamepad:"Hold: stick walks; LB/X takes a post; A repairs; B pumps; X at the gun fires; R3 returns to flight."}
+        en: {controlsKeyboard:"Hold: A/D walk, X takes or leaves a post (helm, radar, gun, shields), F at a part repairs (spends toolkits), E pumps and puts out fire, Space at the gun fires, R at the rack reloads.",controlsTouch:"Hold: ◀ ▶ walk, ⌖ takes a post, ✚ at a part repairs, ◐ pumps, ● fires. Drag Crew with a finger.",controlsGamepad:"Hold: stick walks; LB takes a post; A repairs; B pumps; X / RT fires; Y reloads; R3 returns to flight."}
       },
       tower: {
         ru: {
@@ -7516,7 +7516,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.75") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.76") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

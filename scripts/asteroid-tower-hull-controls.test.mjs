@@ -176,7 +176,9 @@ test("Hull Dive uses crew-core Crew cut-outs and supplies working pilot, weapon,
   assert.match(hull, /function readAssignedGamepads\(\)/);
   assert.match(hull, /function readGamepad\(gp\)/);
   assert.match(hull, /navigator\.getGamepads/);
-  assert.match(hull, /shoot: !!keys\.space/);
+  assert.match(hull, /shoot: !!\(keys\.space \|\| pad\.shoot\)/);
+  assert.match(hull, /shoot: !!\(keys\.enter \|\| pad\.shoot\)/);
+  assert.match(hull, /reload: !!\(keys\.r \|\| pad\.reload\)/);
   assert.match(hull, /repair: !!\(keys\.period \|\| pad\.repair\)/);
   assert.match(hull, /pump: !!\(keys\.shift \|\| pad\.pump\)/);
   assert.match(hull, /submergedRooms/);
