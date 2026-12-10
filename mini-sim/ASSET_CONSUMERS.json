@@ -2014,14 +2014,13 @@
     {
       "id": "STOCK-RACE-LEGACY-PROPS",
       "status": "consumer",
-      "reason": "0.17.48: six texture-free authored GLBs replace at most three compatible primitive lap props; no new map road placements. Browser acceptance pending.",
+      "reason": "0.17.48: five texture-free authored GLBs replace existing compatible flat-lap primitives; Fable dead tree migrated to island in 0.17.53.",
       "files": [
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/palm_tree.glb",
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/navigation_buoy_red.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/rock_cluster.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_tall.glb",
-        "mini-sim/first-planet/mesh/library/desert_pack01/desert_pyramid.glb",
-        "mini-sim/first-planet/mesh/library/desert_pack01/dead_desert_tree.glb"
+        "mini-sim/first-planet/mesh/library/desert_pack01/desert_pyramid.glb"
       ],
       "consumer": {
         "source": "mini-sim/first-planet/src/game/world.ts",
@@ -2118,6 +2117,22 @@
           "parkedFile: spec.file, flightFile: spec.flightFile",
           "showcaseJetjet=parked[parked.length-1]",
           "loader.loadAsync(shipUrl(near.flightFile))"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-FABLE-DEAD-TREE",
+      "status": "consumer",
+      "reason": "0.17.53: dead tree moved from unreachable Fable flat lap into an existing tree spot in the playable Fable island. No extra site; browser acceptance pending.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_pack01/dead_desert_tree.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "deadTreeFile=\"desert_pack01/dead_desert_tree.glb\"",
+          "planet.id===\"fable\"?loadStockMesh(deadTreeFile,4.8)",
+          "pivot.name=deadTreeFile;fableDeadTree=true"
         ]
       }
     }

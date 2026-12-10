@@ -1148,6 +1148,7 @@ export function createIsland(
   const planetStock = planetPropPlan(planet.id);
   const desertStock = desertSettlementPlan(planet.id);
   const planetProps: Array<{file:string;kind:"scatter"|"landmark";count:number;triangles:number}> = [];
+  let fableDeadTree=false;
   let showcaseJetjet:{x:number;z:number;y:number;parkedFile:string;flightFile:string;flightHull?:THREE.Object3D|null}|null=null;
   const occupied: Array<[number, number, number]> = [
     [48, 6, 14],
@@ -1424,6 +1425,13 @@ export function createIsland(
   }
 
   const props = (async () => {
+    // Fable races on map roads now, so its former flat-lap dead tree
+    // belongs on the playable island instead, replacing an existing tree.
+    const deadTreeFile="desert_pack01/dead_desert_tree.glb";
+    const deadTreeModel=planet.id==="fable"?loadStockMesh(deadTreeFile,4.8).catch(error=>{
+      if(alive)console.warn("BCM Fable tree fallback",error);
+      return null;
+    }):Promise.resolve(null);
     const flowers=oasisFlowerPlan(planet.id);
     const flowerModels=Promise.all(flowers.map(async spec=>{
       try{
@@ -1469,6 +1477,7 @@ export function createIsland(
     ]);
     const [violetShroom,fanShell,crystalPedestal]=await variants;
     const flowersReady=await flowerModels;
+    const deadTree=await deadTreeModel;
     if (!alive) return;
     const [
       airOff,
@@ -1687,7 +1696,9 @@ export function createIsland(
     ];
     trees.forEach(([x, z], i) => {
       if (!fits(x, z, 2.8) || !claim(x, z, 3.4)) return;
-      drop(tree, x, z, i * 0.8);
+      const useDeadTree=!!deadTree&&!fableDeadTree;
+      const pivot=drop(useDeadTree?deadTree!:tree, x, z, i * 0.8);
+      if(useDeadTree){pivot.name=deadTreeFile;fableDeadTree=true;}
     });
 
     for (let z = 24; z <= 32; z += 2.4) {
@@ -2398,7 +2409,7 @@ export function createIsland(
     }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls,
       landingPad: landingPadModel?.name ?? null, landingPadAt: landingPadModel?.position.toArray() ?? null, landingPadFallback: pad.visible,
       groundMaps: groundTextures.map(t=>({name:t.name,width:t.image.width,height:t.image.height})), terrainShaderReady,
-      planetProps: planetProps.slice(),
+      planetProps: planetProps.slice(), fableDeadTree,
       showcaseJetjet:showcaseJetjet?{x:showcaseJetjet.x,z:showcaseJetjet.z,y:showcaseJetjet.y,parkedFile:showcaseJetjet.parkedFile,flightFile:showcaseJetjet.flightFile,flightReady:!!showcaseJetjet.flightHull}:null,
       dayMap: skyLayers.day.map?.name ?? null, nightMap: skyLayers.night.map?.name ?? null,
       dayOpacity: skyLayers.day.opacity, nightOpacity: skyLayers.night.opacity,

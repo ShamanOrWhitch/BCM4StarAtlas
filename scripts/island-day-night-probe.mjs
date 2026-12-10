@@ -14,6 +14,8 @@ const page=await browser.newPage({viewport:{width:800,height:450}});
 const report={errors:[],status:"FAIL"};page.on("pageerror",e=>report.errors.push(e.message));
 try{
   const maps=new Set(), pads=new Set(), groundMaps=new Set(), planetProps=new Set();
+  let deadTreeResponse=false;
+  page.on("response",r=>{if(r.ok()&&new URL(r.url()).pathname.endsWith("/desert_pack01/dead_desert_tree.glb"))deadTreeResponse=true;});
   page.on("response",r=>{const p=new URL(r.url()).pathname;const m=p.match(/\/(planet_[^/]+\/[^/]+\.glb)$/);if(r.ok()&&m)planetProps.add(m[1]);});
   page.on("console",m=>{if(m.type()==="error"&&/Shader Error|VALIDATE_STATUS|FRAGMENT|VERTEX/.test(m.text()))report.errors.push(m.text());});
   page.on("response",r=>{const p=new URL(r.url()).pathname;if(r.ok()&&p.includes("/ground/"))groundMaps.add("ground/"+p.split("/ground/")[1]);});
@@ -32,6 +34,8 @@ try{
   await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__?.dayNightStats);
   await page.waitForFunction(()=>{const s=window.__BCM_ISLAND_QA__.dayNightStats();return s.dayMap&&s.nightMap&&s.landingPad&&s.groundMaps.length===4&&s.terrainShaderReady;},null,{timeout:20000});
   await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.dayNightStats().planetProps.length===6,null,{timeout:45000});
+  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.dayNightStats().fableDeadTree,null,{timeout:45000});
+  assert.ok(deadTreeResponse);
   const sample=async(seconds)=>{await page.evaluate(t=>{window.__BCM_ISLAND_QA__.sim.daySeconds=t;},seconds);await page.waitForTimeout(150);return page.evaluate(()=>window.__BCM_ISLAND_QA__.dayNightStats());};
   report.noon=await sample(0);report.dusk=await sample(180);report.midnight=await sample(360);report.nextNoon=await sample(720);
   assert.ok(report.noon.sun>report.dusk.sun&&report.dusk.sun>report.midnight.sun,"sun unchanged through cycle");
@@ -73,6 +77,7 @@ try{
   await page.waitForFunction(()=>window.__BCM_ISLAND_QA__?.dayNightStats?.().planetProps.filter(p=>p.file.startsWith("desert_settle/")).length===5,null,{timeout:45000});
   await page.waitForFunction(()=>window.__BCM_ISLAND_QA__?.dayNightStats?.().planetProps.filter(p=>p.file.startsWith("desert_oasis_pack/")).length===4,null,{timeout:45000});
   report.twinsun=await page.evaluate(()=>window.__BCM_ISLAND_QA__.dayNightStats());
+  assert.equal(report.twinsun.fableDeadTree,false);
   const oasis=report.twinsun.planetProps.filter(p=>p.file.startsWith("desert_oasis_pack/"));
   assert.deepEqual(oasis.map(p=>p.file).sort(),["desert_oasis_pack/desert_oasis_pack/orchid_pink.glb","desert_oasis_pack/desert_oasis_pack/orchid_purple.glb","desert_oasis_pack/desert_oasis_pack/orchid_white.glb","desert_oasis_pack/desert_oasis_pack/rare_turquoise_bloom.glb"].sort());
   for(const p of oasis){assert.ok(desertResponses.has(p.file));assert.equal(p.count,1);assert.ok(p.triangles<=500);}

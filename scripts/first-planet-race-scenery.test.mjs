@@ -133,5 +133,5 @@ test("stock lap variants replace compatible free slots, with bounded texture-fre
       assert.deepEqual(scenery.raceLegacyPropPlan(planet,track,props),plan);
     }
   }
-  assert.equal(seen.size,12);
+  assert.equal(seen.size,11);
 });
