@@ -599,3 +599,5 @@ Latest implementation head at this note: `7d0bb646a9126ba21bbf96406363aa7c20eec7
 - Package test build PASS on the same runtime source: https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/44001852425
 - The browser suite proves route selection, cancel, Asteroid module entry and return-to-map state; a full successful Tube arrival is not claimed in browser QA. The bridge commit contract is covered by its unit test.
 - No production WordPress deploy/live QA or physical-device test was performed.
+
+- Указание владельца 10.12 02:15: перед подключением складских текстур проверять реальные размеры и облегчать. Обычные повторяющиеся карты — целевой максимум 256×256, панорамное небо — 512×256; исключения только обоснованные. Не увеличивать разрешение существующего ресурса ради качества. Проверять фактические байты, размеры и расход GPU, сохранять исходный вид и швы. Новые тяжёлые ассеты не подключать.

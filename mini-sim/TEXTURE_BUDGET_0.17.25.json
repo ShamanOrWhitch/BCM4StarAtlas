@@ -1,0 +1,176 @@
+{
+  "version": "0.17.25",
+  "before": 297198,
+  "after": 209269,
+  "method": "2x2 box downsample, indexed palette preserved, horizontal seam, CRC/Adler32/pixel roundtrip",
+  "files": [
+    {
+      "path": "mini-sim/first-planet/mesh/library/sky/akenat.png",
+      "sha": "0d7db812fc31f7e3686552fe0aaeb64eac48b2a1",
+      "before": [
+        1024,
+        512,
+        34088
+      ],
+      "after": [
+        512,
+        256,
+        22852
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/sky/fable.png",
+      "sha": "5409bf93f6a43f40df1c4b37396ff69fe0a6e113",
+      "before": [
+        1024,
+        512,
+        29357
+      ],
+      "after": [
+        512,
+        256,
+        19266
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/sky/first.png",
+      "sha": "d943965e588eb9828d02bd57b62081c53508b5f6",
+      "before": [
+        1024,
+        512,
+        31397
+      ],
+      "after": [
+        512,
+        256,
+        20751
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/sky/ioki.png",
+      "sha": "d42d422d6ae22ee1be87c492ac5c6e6143b03d1f",
+      "before": [
+        1024,
+        512,
+        35936
+      ],
+      "after": [
+        512,
+        256,
+        22575
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/sky/opus.png",
+      "sha": "4d37fa3b82f778bb2b4b70616df019564b919d3e",
+      "before": [
+        1024,
+        512,
+        29776
+      ],
+      "after": [
+        512,
+        256,
+        19422
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/sky/pearce.png",
+      "sha": "ab56125a333c642b1b0350e1f6780f98caff1ec7",
+      "before": [
+        1024,
+        512,
+        28545
+      ],
+      "after": [
+        512,
+        256,
+        18212
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/sky_night/akenat.png",
+      "sha": "7cd42b0a3cf35d9aff11742400e259b864ae6290",
+      "before": [
+        1024,
+        512,
+        20064
+      ],
+      "after": [
+        512,
+        256,
+        15457
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/sky_night/fable.png",
+      "sha": "ce8060cf1b41c925071a121a29711798da64eda0",
+      "before": [
+        1024,
+        512,
+        17987
+      ],
+      "after": [
+        512,
+        256,
+        14232
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/sky_night/first.png",
+      "sha": "00981b8471379fdfa85879bf7ff758ffc010261a",
+      "before": [
+        1024,
+        512,
+        18902
+      ],
+      "after": [
+        512,
+        256,
+        14948
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/sky_night/ioki.png",
+      "sha": "317ced716adb762b22037ceca10ec8598d4f327e",
+      "before": [
+        1024,
+        512,
+        14939
+      ],
+      "after": [
+        512,
+        256,
+        12540
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/sky_night/opus.png",
+      "sha": "2717b39eb1ab9c0beeb67e3babd7cd2a8dd4fc0a",
+      "before": [
+        1024,
+        512,
+        17610
+      ],
+      "after": [
+        512,
+        256,
+        14114
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/sky_night/pearce.png",
+      "sha": "660a170b7891ef442145c95487410c2a058bd803",
+      "before": [
+        1024,
+        512,
+        18597
+      ],
+      "after": [
+        512,
+        256,
+        14900
+      ]
+    }
+  ]
+}
