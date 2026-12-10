@@ -132,3 +132,30 @@ test("Mini-Sim 0.11.23 and Tower 0.2.67 versions agree across PHP and UI", () =>
   assert.match(towerPhp, /define\('BCM_TOWER_VERSION', '0\.2\.69'\)/);
   assert.match(tower, /const TOWER_VERSION = "0\.2\.69"/);
 });
+
+
+test("Dec09 station texture loader bounds desktop/mobile and closes late owned bitmaps", async () => {
+ const start=mini.indexOf("  const ownedTextureBitmaps = new WeakSet();");
+ const end=mini.indexOf("  function textured(",start);
+ assert.ok(start>=0&&end>start);
+ const source=mini.slice(start,end);
+ const img={naturalWidth:2048,naturalHeight:1024};
+ const document={createElement:()=>({getContext:()=>({drawImage(){}})})};
+ const load=(mobile,window,released=false)=>new Script(source+"\n({makeTextureSource,acceptTextureSource,retiredTextureMaterials})").runInNewContext({window,document,isMobileTextureMode:()=>mobile,miniSimReleased:released});
+ for(const [mobile,window,cap] of [[false,{},1024],[true,{},640],[false,{createImageBitmap:()=>Promise.reject(Error("decode"))},1024]]){
+  const api=load(mobile,window);
+  const out=await new Promise(resolve=>api.makeTextureSource(img,resolve));
+  assert.equal(out.width,cap);assert.equal(out.height,cap/2);
+ }
+ const bitmap={closed:0,close(){this.closed++;}};
+ const api=load(false,{createImageBitmap:(_img,opts)=>{assert.equal(opts.imageOrientation,"flipY");return Promise.resolve(bitmap);}});
+ const decoded=await new Promise(resolve=>api.makeTextureSource(img,resolve));
+ const material={};api.retiredTextureMaterials.add(material);
+ assert.equal(api.acceptTextureSource(material,decoded),false);
+ assert.equal(api.acceptTextureSource(material,decoded),false);
+ assert.equal(bitmap.closed,1);
+ const small={naturalWidth:256,naturalHeight:128};
+ assert.equal(await new Promise(resolve=>api.makeTextureSource(small,resolve)),small);
+ const course=mini.slice(mini.indexOf("function buildRoom0Labyrinth("),mini.indexOf("const parentNode = race.parent;"));
+ assert.match(course,/releaseRoom0Racers\(\);[\s\S]*disposeFlightVisual\(race\.group\)/);
+});

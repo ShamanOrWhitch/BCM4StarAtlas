@@ -1036,7 +1036,6 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
-        "mini-sim/assets/OniStation.png",
         "mini-sim/assets/asterwall.jpg",
         "mini-sim/assets/asterwall.png",
         "mini-sim/assets/asterwall1.JPG",
@@ -1055,39 +1054,12 @@
         "mini-sim/assets/asterwall7.jpg",
         "mini-sim/assets/asterwall8.jpg",
         "mini-sim/assets/asterwall9.jpg",
-        "mini-sim/assets/backrside.png",
-        "mini-sim/assets/backsade1.png",
-        "mini-sim/assets/backside2.png",
-        "mini-sim/assets/backside3.png",
-        "mini-sim/assets/backside4.png",
-        "mini-sim/assets/backside5.png",
-        "mini-sim/assets/backside6.png",
-        "mini-sim/assets/backside7.png",
-        "mini-sim/assets/backside8.png",
-        "mini-sim/assets/backside9.png",
-        "mini-sim/assets/backsidea.png",
-        "mini-sim/assets/backsidea1.png",
         "mini-sim/assets/door.png",
         "mini-sim/assets/door1.png",
-        "mini-sim/assets/door2.png",
-        "mini-sim/assets/door3.png",
         "mini-sim/assets/door4.png",
         "mini-sim/assets/door5.png",
         "mini-sim/assets/perference bg.png",
-        "mini-sim/assets/portal.png",
-        "mini-sim/assets/portal2.png",
-        "mini-sim/assets/portal3.png",
-        "mini-sim/assets/roof.png",
-        "mini-sim/assets/roof1.png",
-        "mini-sim/assets/roof3.png",
-        "mini-sim/assets/roofa.png",
-        "mini-sim/assets/roofa1.png",
-        "mini-sim/assets/roofa2.png",
-        "mini-sim/assets/wall1.png",
-        "mini-sim/assets/wall2.png",
-        "mini-sim/assets/wall3.png",
-        "mini-sim/assets/wall4.png",
-        "mini-sim/assets/wall5.png"
+        "mini-sim/assets/portal3.png"
       ]
     },
     {
@@ -2438,6 +2410,71 @@
           "batchOf(variant,placed.slice(primaryCount),primaryCount,variantFile)"
         ]
       }
+    },
+    {
+      "id": "DEC09-STATION-SURFACE-EXISTING",
+      "status": "consumer",
+      "reason": "Existing actual station room/portal and exterior map calls; #396 bounds decoded textures and retires late callbacks, no new art.",
+      "consumer": {
+        "source": "mini-sim/assets/js/mini-sim.js",
+        "anchors": [
+          "textured(\"OniStation.png\",",
+          "floorVariants: [\"wall1.png\", \"wall2.png\"]",
+          "ceilingVariants: [\"roof.png\", \"roof1.png\", \"roof3.png\"]",
+          "cornerVariants: [\"roofa.png\", \"roofa1.png\", \"roofa2.png\"]",
+          "textured(\"door2.png\",",
+          "textured(\"door3.png\",",
+          "textured(\"portal.png\",",
+          "textured(\"portal2.png\",",
+          "const maxSize = isMobileTextureMode() ? 640 : 1024;"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/OniStation.png",
+        "mini-sim/assets/door2.png",
+        "mini-sim/assets/door3.png",
+        "mini-sim/assets/portal.png",
+        "mini-sim/assets/portal2.png",
+        "mini-sim/assets/roof.png",
+        "mini-sim/assets/roof1.png",
+        "mini-sim/assets/roof3.png",
+        "mini-sim/assets/roofa.png",
+        "mini-sim/assets/roofa1.png",
+        "mini-sim/assets/roofa2.png",
+        "mini-sim/assets/wall1.png",
+        "mini-sim/assets/wall2.png",
+        "mini-sim/assets/wall3.png",
+        "mini-sim/assets/wall4.png",
+        "mini-sim/assets/wall5.png"
+      ]
+    },
+    {
+      "id": "DEC09-STATION-BACKSIDE-EXISTING",
+      "status": "consumer",
+      "reason": "Existing PHP-selected back*.png exterior pool, actual buildStarbaseExterior loader; desktop full pool, mobile first four, #396 bounded decode.",
+      "consumer": {
+        "source": "mini-sim/assets/js/mini-sim.js",
+        "anchors": [
+          "urls: Array.isArray(config.backsideTextures)",
+          "const urls = isMobileTextureMode() ? allUrls.slice(0, 4) : allUrls;",
+          "const materials = urls.map(makeBackMaterial);",
+          "queueLowPriorityImage(url, finish,"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/backrside.png",
+        "mini-sim/assets/backsade1.png",
+        "mini-sim/assets/backside2.png",
+        "mini-sim/assets/backside3.png",
+        "mini-sim/assets/backside4.png",
+        "mini-sim/assets/backside5.png",
+        "mini-sim/assets/backside6.png",
+        "mini-sim/assets/backside7.png",
+        "mini-sim/assets/backside8.png",
+        "mini-sim/assets/backside9.png",
+        "mini-sim/assets/backsidea.png",
+        "mini-sim/assets/backsidea1.png"
+      ]
     }
   ]
 }

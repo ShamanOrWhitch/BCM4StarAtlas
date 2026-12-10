@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.128",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.129",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.128",
+      title: "SPACE LABYRINTH — 0.17.129",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -2051,34 +2051,58 @@
     return !!(window.matchMedia && window.matchMedia("(pointer: coarse) and (orientation: landscape)").matches);
   }
 
-  function makeTextureSource(img, callback) {
-    if (!img || !isMobileTextureMode() || !window.createImageBitmap) {
-      callback(img);
-      return;
+  // Own only bitmaps created by this surface loader, not shared GLTF images.
+  const ownedTextureBitmaps = new WeakSet();
+  const retiredTextureMaterials = new WeakSet();
+  function closeOwnedTextureBitmap(source) {
+    if (source && ownedTextureBitmaps.has(source)) {
+      ownedTextureBitmaps.delete(source);
+      source.close();
     }
+  }
 
-    const maxSize = 640;
+  function makeTextureSource(img, callback) {
+    if (!img) { callback(img); return; }
+    const maxSize = isMobileTextureMode() ? 640 : 1024;
     const width = Number(img.naturalWidth || img.width || 0);
     const height = Number(img.naturalHeight || img.height || 0);
     if (!width || !height || Math.max(width, height) <= maxSize) {
       callback(img);
       return;
     }
-
     const scale = maxSize / Math.max(width, height);
     const resizeWidth = Math.max(1, Math.round(width * scale));
     const resizeHeight = Math.max(1, Math.round(height * scale));
+    // Older browsers and rejected bitmap decodes still receive a bounded,
+    // normally oriented canvas (Three flips this, unlike ImageBitmap).
+    const fallback = () => {
+      let source = img;
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = resizeWidth;
+        canvas.height = resizeHeight;
+        const ctx = canvas.getContext("2d");
+        if (ctx) { ctx.drawImage(img, 0, 0, resizeWidth, resizeHeight); source = canvas; }
+      } catch (e) {}
+      callback(source);
+    };
+    if (!window.createImageBitmap) { fallback(); return; }
+    try {
+      window.createImageBitmap(img, {
+        imageOrientation: "flipY", resizeWidth, resizeHeight, resizeQuality: "low"
+      }).then(bitmap => {
+        ownedTextureBitmaps.add(bitmap);
+        callback(bitmap);
+      }, fallback);
+    } catch (e) { fallback(); }
+  }
 
-    window.createImageBitmap(img, {
-      imageOrientation: "flipY",
-      resizeWidth,
-      resizeHeight,
-      resizeQuality: "low"
-    }).then((bitmap) => {
-      callback(bitmap);
-    }).catch(() => {
-      callback(img);
-    });
+  function acceptTextureSource(material, source) {
+    if (miniSimReleased || retiredTextureMaterials.has(material)) {
+      closeOwnedTextureBitmap(source);
+      return false;
+    }
+    return true;
   }
 
 
@@ -2108,7 +2132,7 @@
       if (miniSimReleased) return;
       try {
         makeTextureSource(img, (source) => {
-          if (miniSimReleased) return;
+          if (!acceptTextureSource(mat, source)) return;
           const tex = textureFromSource(source);
           applyTex(tex);
           mat.map = tex;
@@ -2153,8 +2177,10 @@
     }
 
     queueLowPriorityImage(url, (img) => {
+      if (miniSimReleased || retiredTextureMaterials.has(mat)) return;
       try {
         makeTextureSource(img, (source) => {
+          if (!acceptTextureSource(mat, source)) return;
           const tex = textureFromSource(source);
           applyTex(tex);
           mat.map = tex;
@@ -2377,8 +2403,10 @@
       });
 
       const finish = (img) => {
+        if (miniSimReleased || retiredTextureMaterials.has(material)) return;
         try {
           makeTextureSource(img, (source) => {
+            if (!acceptTextureSource(material, source)) return;
             const tex = textureFromSource(source);
             applyTex(tex);
             material.map = tex;
@@ -2577,10 +2605,9 @@
     race.parent = parent || race.parent;
     if (race.group) {
       releaseRoom0Racers();
-      if (race.group.parent) race.group.parent.remove(race.group);
-      race.group.traverse((obj) => {
-        if (obj.geometry) obj.geometry.dispose();
-      });
+      // Rivals were detached above; remaining track surfaces and shared
+      // pylon material belong to this retired course generation.
+      disposeFlightVisual(race.group);
       race.group = null;
     }
     const parentNode = race.parent;
@@ -4982,6 +5009,7 @@
       if (!texture || !texture.dispose || seenTextures.has(texture)) return;
       seenTextures.add(texture);
       try { texture.dispose(); } catch (e) {}
+      closeOwnedTextureBitmap(texture.image);
     };
 
     const disposeMaterial = (material) => {
@@ -7257,8 +7285,8 @@
     materials.forEach(m => {
       Object.values(m).forEach(value => { if (value && value.isTexture) textures.add(value); });
     });
-    textures.forEach(t => t.dispose());
-    materials.forEach(m => m.dispose());
+    textures.forEach(t => { t.dispose(); closeOwnedTextureBitmap(t.image); });
+    materials.forEach(m => { retiredTextureMaterials.add(m); m.dispose(); });
     geometries.forEach(g => g.dispose());
     for (let i = rainbowHulls.length - 1; i >= 0; i--) {
       if (nodes.has(rainbowHulls[i])) rainbowHulls.splice(i, 1);
@@ -7690,7 +7718,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.128") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.129") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
