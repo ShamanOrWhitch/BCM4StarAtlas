@@ -42,13 +42,19 @@ const TRACES = [
 ];
 const PADS = [[[30, 22], [58, 44], [20, 52], [50, 30]], [[26, 40], [44, 24], [34, 46]], [[32, 32], [22, 22], [42, 42]], [[50, 50], [36, 36]]];
 
-function circuit(trace: string, base: string, kind = 0) {
+function circuit(trace: string, base: string, kind = 0, surface?: CanvasImageSource) {
   const c = document.createElement("canvas");
   c.width = 64;
   c.height = 64;
   const g = c.getContext("2d")!;
   g.fillStyle = base;
   g.fillRect(0, 0, 64, 64);
+  if (surface) {
+    // A subtle authored pattern, with the side colour and circuit traces kept.
+    g.globalAlpha = .30;
+    g.drawImage(surface,0,0,64,64);
+    g.globalAlpha = 1;
+  }
   g.strokeStyle = trace;
   g.globalAlpha = 0.55;
   g.lineWidth = 2;
@@ -302,6 +308,26 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   // load — its mob keeps the simple shape below, so the board never waits for the network.
   const mobModels: Partial<Record<string, THREE.Object3D>> = {};
   let disposed = false;
+  const TILE_SURFACES = [
+    ["grass","cracked_stone","gray_masonry"],
+    ["blue_glass","ice_cracks","riveted_metal"],
+  ] as const;
+  const tileLoader = new THREE.TextureLoader();
+  TILE_SURFACES.forEach((names, side) => names.forEach((name, kind) => {
+    void tileLoader.loadAsync(libraryUrl("supaflex/tiles/supaflex_tile_" + name + ".png")).then(tex => {
+      try {
+        if (disposed || tex.image.width !== 128 || tex.image.height !== 128) return;
+        const mat = MAT.kinds[side][kind];
+        const tone = SIDE_TONE[side];
+        const replacement = circuit(tone.trace, "#" + tone.board.toString(16).padStart(6,"0"),kind,tex.image);
+        const previous = mat.map;
+        mat.map = replacement;
+        mat.emissiveMap = replacement;
+        mat.needsUpdate = true;
+        previous?.dispose();
+      } finally { tex.dispose(); }
+    }).catch(() => { /* fallback is the existing circuit material */ });
+  }));
   const modelLoader = new GLTFLoader();
   const itemModels: Partial<Record<ItemKey, { geometry: THREE.BufferGeometry; triangles: number; halfHeight: number }>> = {};
   const itemMat = m(new THREE.MeshStandardMaterial({

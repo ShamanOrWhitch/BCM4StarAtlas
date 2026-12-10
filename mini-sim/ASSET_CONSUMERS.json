@@ -660,8 +660,8 @@
     },
     {
       "id": "SUPAFLEX-TILES",
-      "status": "stock",
-      "reason": "Tile maps await board view integration.",
+      "status": "consumer",
+      "reason": "0.17.39 #313: six actual maps downsampled to 128px and blended into existing 64px board canvas textures (3 each side), no extra mesh/material or GPU source texture. Browser pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/supaflex/tiles/supaflex_tile_blue_glass.png",
         "mini-sim/first-planet/mesh/library/supaflex/tiles/supaflex_tile_cracked_stone.png",
@@ -669,7 +669,16 @@
         "mini-sim/first-planet/mesh/library/supaflex/tiles/supaflex_tile_gray_masonry.png",
         "mini-sim/first-planet/mesh/library/supaflex/tiles/supaflex_tile_ice_cracks.png",
         "mini-sim/first-planet/mesh/library/supaflex/tiles/supaflex_tile_riveted_metal.png"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/supaflex/view.ts",
+        "anchors": [
+          "const TILE_SURFACES =",
+          "supaflex/tiles/supaflex_tile_",
+          "g.drawImage(surface,0,0,64,64)",
+          "mat.map = replacement"
+        ]
+      }
     },
     {
       "id": "SUPAFLEX-ITEMS",
