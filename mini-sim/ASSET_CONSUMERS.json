@@ -2046,7 +2046,7 @@
       "consumer": {
         "source": "mini-sim/first-planet/src/game/island/scene.ts",
         "anchors": [
-          "desertScatterVariant(planet.id,index)",
+          "desertScatterVariant(planet.id,index,context.planetSeed)",
           "loadStockMesh(variantFile,height)",
           "scatterVariantFits(placed.length,triangles,propTriangles(candidate))",
           "batchOf(variant,placed.slice(primaryCount),primaryCount,variantFile)"
@@ -2176,11 +2176,12 @@
       "status": "consumer",
       "reason": "0.17.89 #357: four texture-free seed-selected variants replace one existing rock or shrub instance; same positions and actual triangle cap, browser pending.",
       "consumer": {
-        "source": "mini-sim/first-planet/src/game/island/planet-props.ts",
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
         "anchors": [
-          "const DESERT_ROCK_VARIANTS",
-          "const DESERT_SHRUB_VARIANTS",
-          "desertScatterVariant"
+          "desertScatterVariant(planet.id,index,context.planetSeed)",
+          "loadStockMesh(variantFile,height)",
+          "scatterVariantFits(placed.length,triangles,propTriangles(candidate))",
+          "batchOf(variant,placed.slice(primaryCount),primaryCount,variantFile)"
         ]
       },
       "files": [

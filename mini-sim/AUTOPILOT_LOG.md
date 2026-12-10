@@ -81,3 +81,5 @@
 - 2026-12-10 — Dr GPT — #357 / 0.17.89, base 48e8b26d — four Twinsun stock cairn/shrub GLBs verified by actual headers, deterministic existing-slot variants, actual triangle budget, tests and registry. Package/CI pending, no live proof.
 
 - 2026-12-10 — Dr GPT — #284 / 0.17.90, base 126dda6a — exact runtime deadlock scan canonicalizes redundant previous motion and parity in rooms without living slime; independent solver unchanged, focused differential test, actual proof states logged on CI; latency/browser pending.
+
+- 2026-12-10 — #357 follow-up: regression 48630086885 RED on stale STOCK-TWINSUN-SCATTER-VARIANTS anchor after adding planetSeed; corrected exact call and both groups point to actual load/placement source. No runtime or gate weakening. Runner shutdown interrupted later tests; recheck current SHA.
