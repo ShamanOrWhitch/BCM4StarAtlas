@@ -41,7 +41,14 @@ try{
   await page.waitForTimeout(500);report.after=await page.evaluate(()=>window.__BCM_ISLAND_QA__.cargoStats());
   assert.equal(report.after.coins,report.before.coins+5);assert.equal(report.after.active,null);assert.equal(report.after.marker,null);assert.equal(report.after.visible,false);
   assert.equal(report.after.phase,"open");assert.equal(report.after.model,"supply_drop/crate_open.glb");
+  // The open crate lasts two simulation seconds, not two wall-clock seconds.
+  // Preserve the real walking pickup above; advance only the already-tested game clock.
+  const expiryStart=await page.evaluate(()=>window.__BCM_ISLAND_QA__.sim.daySeconds);
+  await page.evaluate(()=>{window.__BCM_ISLAND_QA__.sim.daySeconds+=2.01;});
   await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.cargoStats().phase===null,null,{timeout:8000});
+  report.expired=await page.evaluate(()=>({time:window.__BCM_ISLAND_QA__.sim.daySeconds,...window.__BCM_ISLAND_QA__.cargoStats()}));
+  assert.ok(report.expired.time>=expiryStart+2);
+  assert.equal(report.expired.model,null);assert.equal(report.expired.coins,report.after.coins);
   assert.deepEqual([...models].sort(),["crate_closed.glb","crate_falling.glb","crate_open.glb"]);
   assert.deepEqual(report.errors,[]);report.status="PASS";
 }catch(e){report.failure=String(e.stack||e);}

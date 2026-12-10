@@ -46,6 +46,13 @@ async function run(method) {
   const start=page.locator("[data-supaflex-start]");
   await start.waitFor();await inside(start);await start.tap();
   await page.waitForFunction(()=>!!window.__BCM_ORBIS_QA__?.game.state.hack);
+  // Measure the start before responsive-layout exercises consume game time.
+  const initial=await page.evaluate(()=>({remaining:window.__BCM_ORBIS_QA__.game.state.hack.waveTimer,
+    text:document.querySelector("[data-supaflex-wave-timer]")?.textContent}));
+  if(method!=="multi") {
+    assert.ok(initial.remaining>595&&initial.remaining<=600,JSON.stringify(initial));
+    assert.match(initial.text,/^9:5[5-9]$|^10:00$/);
+  }
   // BUG-070b: real canvas and HUD must occupy disjoint rectangles, even with rules open.
   const assertDock = async () => {
     const hud = page.locator("[data-supaflex-hud]");
@@ -80,7 +87,11 @@ async function run(method) {
   }
   const timer=page.locator("[data-supaflex-wave-timer]"), rooms=page.locator("[data-supaflex-wave-rooms]");
   await timer.waitFor();await inside(timer);await inside(rooms);
-  assert.match(await timer.innerText(),/^9:5[89]$/);
+  const clock=await page.evaluate(()=>({remaining:window.__BCM_ORBIS_QA__.game.state.hack.waveTimer,
+    text:document.querySelector("[data-supaflex-wave-timer]")?.textContent}));
+  const [minutes,seconds]=clock.text.split(":").map(Number);
+  assert.ok(Math.abs(minutes*60+seconds-clock.remaining)<=1.2,JSON.stringify(clock));
+  assert.ok(clock.remaining<=initial.remaining&&clock.remaining>0);
   assert.match(await rooms.innerText(),/0\/3/);
   if(method==="tap") {
     await page.evaluate(()=>window.BCMFirstPlanet.setLive(document.getElementById("fp-wave-host"),false));
@@ -102,7 +113,7 @@ async function run(method) {
   const state=await page.evaluate(()=>({pending:window.__BCM_ORBIS_QA__.game.state.hack?.wavePending,result:window.__BCM_ORBIS_QA__.game.state.hack?.waveResult,events:window.__qaWaves}));
   assert.equal(state.pending,false);assert.equal(state.result,"arrived");assert.equal(state.events.length,1);
   await leave.tap();await page.locator("[data-orbis-takeoff]").waitFor();
-  report.checks.push({method,...state});await page.close();
+  report.checks.push({method,initial,clock,...state});await page.close();
 }
 try {for(const method of ["tap","A","Start","multi"]) await run(method);assert.deepEqual(report.errors,[]);}
 catch(e){report.failure=String(e.stack||e);process.exitCode=1;}

@@ -20,16 +20,16 @@ try {
   for (const kit of ["general", "fighter", "cargo", "science", "alien", "stealth"]) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     page.on("pageerror", (e) => report.errors.push(kit + ": " + e.message));
-    await page.goto(url + (url.includes("?") ? "&" : "?") + "bcm_qa_warp_nodamage=1&bcm_hold_kit=" + kit, { waitUntil: "domcontentloaded", timeout: 60000 });
-    await page.locator(".bcm-mini-sim-start").first().click({ timeout: 20000 });
-    await page.locator("[data-crew-start]").first().click({ timeout: 20000 });
-    await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && !!window.BCMHullDive && !!window.BCMHoldKits, null, { timeout: 40000 });
-    await page.waitForTimeout(1500);
     const plateResponses = new Set();
     page.on("response", (response) => {
       const path = new URL(response.url()).pathname;
       if (response.ok() && path.includes("/hold-kits/plates/")) plateResponses.add(path.split("/hold-kits/plates/")[1]);
     });
+    await page.goto(url + (url.includes("?") ? "&" : "?") + "bcm_qa_warp_nodamage=1&bcm_hold_kit=" + kit, { waitUntil: "domcontentloaded", timeout: 60000 });
+    await page.locator(".bcm-mini-sim-start").first().click({ timeout: 20000 });
+    await page.locator("[data-crew-start]").first().click({ timeout: 20000 });
+    await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && !!window.BCMHullDive && !!window.BCMHoldKits, null, { timeout: 40000 });
+    await page.waitForTimeout(1500);
     await page.evaluate(() => {
       const D = window.BCMShipDamage; D.reset();
       D.part("engine").condition = 25; // a broken engine shows on its picture
