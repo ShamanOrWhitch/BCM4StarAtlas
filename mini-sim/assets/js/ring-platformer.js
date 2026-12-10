@@ -1985,29 +1985,44 @@
         // walked alike; now the owner's pig mobs (ring-mobs.js; art: assets/ring-bosses/mobs.webp),
         // each kind with its own gait and toughness, drawn flat and unlit like the art.
         const mobGeo = new THREE.PlaneGeometry(1, 1);
-        const mobArt = { texture: null, byKind: {} };
+        const mobArt = { texture: null, geometries: new Map(), materials: [] };
+        const mobGeometry = (kindIndex) => {
+          const M=window.BCMRingMobs;
+          if(!M?.artUV)return mobGeo;
+          if(mobArt.geometries.has(kindIndex))return mobArt.geometries.get(kindIndex);
+          const geometry=mobGeo.clone(),uv=geometry.attributes.uv;
+          for(let i=0;i<uv.count;i++){
+            const [u,v]=M.artUV(kindIndex,uv.getX(i),uv.getY(i));
+            uv.setXY(i,u,v);
+          }
+          mobArt.geometries.set(kindIndex,geometry);
+          world.specialGeometry.push(geometry);
+          return geometry;
+        };
         (function loadMobArt() {
           const url = ringBossAssetUrl("ring-bosses/mobs.webp");
           if (!url || !THREE.TextureLoader) return;
-          // Each kind is a copy of the atlas with its own window; a copy made before the atlas
-          // arrived has no picture, so the picture is handed to every copy once it loads.
-          mobArt.texture = new THREE.TextureLoader().load(url, (loaded) => {
-            Object.keys(mobArt.byKind).forEach((key) => { mobArt.byKind[key].image = loaded.image; mobArt.byKind[key].needsUpdate = true; });
-          });
-          world.textures.push(mobArt.texture);
+          new THREE.TextureLoader().load(url, (loaded) => {
+            try{
+              if(world.disposed)return;
+              const size=window.BCMRingMobs?.artSize(loaded.image?.width,loaded.image?.height);
+              if(!size)return;
+              const canvas=document.createElement("canvas");
+              [canvas.width,canvas.height]=size;
+              const ctx=canvas.getContext("2d");
+              if(!ctx)return;
+              ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+              ctx.drawImage(loaded.image,0,0,...size);
+              const tex=new THREE.CanvasTexture(canvas);
+              tex.name="ring-mobs-shared-atlas";
+              if(THREE.SRGBColorSpace!==undefined)tex.colorSpace=THREE.SRGBColorSpace;
+              else if(THREE.sRGBEncoding!==undefined)tex.encoding=THREE.sRGBEncoding;
+              tex.generateMipmaps=false;tex.minFilter=THREE.LinearFilter;
+              mobArt.texture=tex;world.textures.push(tex);
+              for(const material of mobArt.materials){material.map=tex;material.needsUpdate=true;}
+            }finally{loaded.dispose();}
+          },undefined,()=>{/* retain existing primitive fallback */});
         })();
-        const mobTexture = (kindIndex) => {
-          if (!mobArt.texture) return null;
-          if (mobArt.byKind[kindIndex]) return mobArt.byKind[kindIndex];
-          const r = window.BCMRingMobs.ART[kindIndex];
-          const tex = mobArt.texture.clone();
-          tex.repeat.set(r[2] - r[0], r[3] - r[1]);
-          tex.offset.set(r[0], 1 - r[3]);
-          tex.needsUpdate = true;
-          mobArt.byKind[kindIndex] = tex;
-          world.textures.push(tex);
-          return tex;
-        };
         const mobThreadGeo = new THREE.BoxGeometry(0.03, 1, 0.03);
         const mobThreadMat = new THREE.MeshBasicMaterial({ color: 0xc8d2e0, transparent: true, opacity: 0.7 });
         world.materials.push(mobThreadMat);
@@ -2020,11 +2035,12 @@
             const kindIndex = hashSeed(String(maze.seed) + "|mob|" + node.x + "|" + node.y + "|" + node.z + "|" + i) % 9;
             const kind = window.BCMRingMobs ? window.BCMRingMobs.KINDS[kindIndex] : "base";
             const material = new THREE.MeshBasicMaterial({
-              map: window.BCMRingMobs ? mobTexture(kindIndex) : null, color: 0xffffff,
+              map: mobArt.texture, color: 0xffffff,
               transparent: true, alphaTest: 0.35, side: THREE.DoubleSide
             });
             world.materials.push(material);
-            const mesh = new THREE.Mesh(mobGeo, material);
+            mobArt.materials.push(material);
+            const mesh = new THREE.Mesh(mobGeometry(kindIndex), material);
             mesh.visible = false;
             mesh.name = "ring-cell-mob";
             mesh.userData.bcmMobKind = kind;

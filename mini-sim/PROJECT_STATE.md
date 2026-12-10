@@ -1,3 +1,7 @@
+## Mini-Sim 0.17.46 — shared Ring mob atlas (10.12.2026)
+
+- Existing mob atlas optimized in actual renderer, one 512px shared map, per-kind UV geometry and stale load guard. Parent e714a1cc440732f856b1108f0285a38c67a049fd. #320; CI/browser pending; сайт не обновлялся.
+
 ## Mini-Sim 0.17.45 — sector resource lifecycle (10.12.2026)
 
 - 19 existing asteroid GLBs audited, per-sector source cache and disposal. Parent 75b306f709ff16c43cb345882f36eb2a9f525dfc. #319; CI/browser pending; сайт не обновлялся.

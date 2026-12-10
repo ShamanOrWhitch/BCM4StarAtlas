@@ -216,7 +216,16 @@
     return { kind: kind, step: step, hit: hit, get hp() { return s.hp; }, width: width, height: height };
   }
 
-  var api = { KINDS: KINDS, SPEC: SPEC, ART: ART, ASPECT: ASPECT, create: create, kindAt: kindAt };
+  function artUV(kindIndex,u,v) {
+    var r=ART[kindIndex];
+    return r?[r[0]+u*(r[2]-r[0]),1-r[3]+v*(r[3]-r[1])]:[u,v];
+  }
+  function artSize(w,h){
+    if(!Number.isFinite(w)||!Number.isFinite(h)||w<1||h<1||w>1024||h>1024)return null;
+    var scale=Math.min(1,512/w,512/h);
+    return [Math.max(1,Math.floor(w*scale)),Math.max(1,Math.floor(h*scale))];
+  }
+  var api = { KINDS: KINDS, SPEC: SPEC, ART: ART, ASPECT: ASPECT, create: create, kindAt: kindAt, artUV:artUV, artSize:artSize };
   root.BCMRingMobs = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

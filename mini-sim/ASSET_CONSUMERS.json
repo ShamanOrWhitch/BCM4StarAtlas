@@ -1682,7 +1682,6 @@
         "mini-sim/assets/ring-bosses/mesh/rear-forms/rear-mech-study.glb",
         "mini-sim/assets/ring-bosses/mesh/ring-bosses-mesh-sheet.png",
         "mini-sim/assets/ring-bosses/mesh/transform.gif",
-        "mini-sim/assets/ring-bosses/mobs.webp",
         "mini-sim/assets/ring-bosses/phase-art-rear/phase-2-roller-rear@1024.webp",
         "mini-sim/assets/ring-bosses/phase-art-rear/phase-2-walker-rear@1024.webp",
         "mini-sim/assets/ring-bosses/phase-art-rear/phase-3-orbiter-rear@1024.webp",
@@ -2023,6 +2022,23 @@
         "mini-sim/assets/mesh/asteroid_strange_shapes_2/crooked.glb",
         "mini-sim/assets/mesh/asteroid_strange_shapes_2/pitted.glb",
         "mini-sim/assets/mesh/asteroid_strange_shapes_2/saddle.glb"
+      ]
+    },
+    {
+      "id": "RING-MOB-ATLAS",
+      "status": "consumer",
+      "reason": "0.17.46 #320: existing Ring pig art now one shared 512px GPU atlas + nine UV geometries. No AI/facing/hitbox changes. Browser pending.",
+      "consumer": {
+        "source": "mini-sim/assets/js/ring-platformer.js",
+        "anchors": [
+          "ringBossAssetUrl(\"ring-bosses/mobs.webp\")",
+          "mobArt.geometries.get(kindIndex)",
+          "material.map=tex",
+          "new THREE.Mesh(mobGeometry(kindIndex), material)"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/ring-bosses/mobs.webp"
       ]
     }
   ]

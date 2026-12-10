@@ -95,9 +95,28 @@ test("the Ring draws the mobs from the atlas, not boxes, and the beam and contac
   assert.match(src, /function damageCellMob\(mob, fromX, damage, now\)/, "the mob damage helper is missing");
   assert.match(src, /mob\.ai\.hit\(fromX - path\.homeX\)/, "the shot no longer tells the mob where it came from");
   assert.match(src, /damageCellMob\(mob, player\.worldX, shot\.damage, now\)/, "weapon damage is not applied through the mob hit helper");
-  assert.match(src, /mobArt\.byKind\[key\]\.image = loaded\.image;/, "the kinds made before the atlas arrived stay without a picture");
+  assert.match(src, /for\(const material of mobArt\.materials\)\{material\.map=tex;material\.needsUpdate=true;\}/, "all existing materials must receive the same loaded atlas");
   const php = read("mini-sim/bcm-mini-sim.php");
   assert.match(php, /wp_enqueue_script\('bcm-ring-mobs'/);
   assert.match(php, /'bcm-ring-platformer'[^;]*'bcm-ring-mobs'/, "ring-platformer.js does not wait for ring-mobs.js");
   assert.match(read("tools/minisim-qa/standalone-shell.html"), /ring-mobs\.js/);
+});
+
+test("all nine pigs share one bounded atlas with exact per-kind UV windows",()=>{
+  const M=mobs();
+  assert.deepEqual(Array.from(M.artSize(1024,1024)),[512,512]);
+  assert.deepEqual(Array.from(M.artSize(256,128)),[256,128]);
+  assert.equal(M.artSize(2048,1024),null);
+  for(let i=0;i<M.ART.length;i++){
+    const r=M.ART[i],a=M.artUV(i,0,0),b=M.artUV(i,1,1);
+    assert.ok(Math.abs(a[0]-r[0])<1e-9&&Math.abs(a[1]-(1-r[3]))<1e-9);
+    assert.ok(Math.abs(b[0]-r[2])<1e-9&&Math.abs(b[1]-(1-r[1]))<1e-9);
+  }
+  const src=read("mini-sim/assets/js/ring-platformer.js");
+  const block=src.slice(src.indexOf("const mobArt ="),src.indexOf("const mobThreadGeo"));
+  assert.doesNotMatch(block,/texture\.clone\(|loaded\.clone\(/);
+  assert.match(block,/mobArt\.geometries\.get\(kindIndex\)/);
+  assert.match(block,/if\(world\.disposed\)return/);
+  assert.match(block,/finally\{loaded\.dispose\(\);\}/);
+  assert.match(src,/new THREE\.Mesh\(mobGeometry\(kindIndex\), material\)/);
 });
