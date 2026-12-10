@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { playIsland } from "./lib/first-planet-sim.mjs";
-const { islandNightAmount, islandNightPalette, ISLAND_DAY_SECONDS, islandSkyFiles, islandLandingPadFile, islandGroundFiles, islandGroundWeights } = await import("../mini-sim/first-planet/src/game/island/planet.ts");
+const { pearceSolarSample, islandNightAmount, islandNightPalette, ISLAND_DAY_SECONDS, islandSkyFiles, islandLandingPadFile, islandGroundFiles, islandGroundWeights } = await import("../mini-sim/first-planet/src/game/island/planet.ts");
 test("active island play advances a smooth 12-minute day; dance pauses it", () => {
   const {sim,hold}=playIsland(7,"fable");
   assert.equal(sim.daySeconds,0); hold([],1); assert.ok(Math.abs(sim.daySeconds-1)<1e-6);
@@ -197,4 +197,19 @@ test("IDEA-059b-1: Twinsun remains in daylight while the event clock still advan
     for(const id of ["pearce","fable","akenat","ioki","opus"])assert.equal(islandNightAmount(t,id),islandNightAmount(t));
   }
   assert.equal(islandNightAmount(360,"pearce"),1);
+});
+
+
+test("IDEA-059b Pearce solar day: east sunrise, zenith at noon, west sunset, no direct light at midnight",()=>{
+  const sample=pearceSolarSample, near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
+  for(const [seconds,hour,east,up] of [[0,12,0,1],[180,18,-1,0],[360,0,0,-1],[540,6,1,0],[720,12,0,1]]){
+    const s=sample(seconds);near(s.localHour,hour);near(s.east,east);near(s.up,up);
+    near(Math.hypot(s.east,s.up,s.north),1);near(s.daylight,Math.max(0,up));
+  }
+  near(sample(0,45).altitude,45);near(sample(0,0,90).localHour,18);
+  near(sample(0,45,0,23.4).altitude,68.4);
+  near(sample(-180).localHour,6);
+  const {sim,hold}=playIsland(7,"pearce");hold([],1);
+  near(sim.daySeconds,1);near(sample(sim.daySeconds).localHour,12+1/30);
+  assert.equal(islandNightAmount(360,"first"),0);
 });

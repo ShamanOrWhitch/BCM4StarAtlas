@@ -120,6 +120,26 @@ try{
   await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.dayNightStats().showcaseJetjet?.flightReady,null,{timeout:20000});
   assert.ok(jetjetResponses.has(showroom.flightFile));
   report.showcase=await page.evaluate(()=>window.__BCM_ISLAND_QA__.dayNightStats().showcaseJetjet);
+  // Fresh Pearce scene verifies actual sprite and directional light, not just the math.
+  await page.goto(url,{waitUntil:"domcontentloaded",timeout:60000});
+  await page.waitForFunction(()=>!!window.BCMFirstPlanetConfig);
+  await page.evaluate(async()=>{
+    const cfg=window.BCMFirstPlanetConfig;const link=document.createElement("link");link.rel="stylesheet";link.href=cfg.styleUrl;document.head.appendChild(link);
+    await new Promise((ok,bad)=>{const script=document.createElement("script");script.type="module";script.src=cfg.bundleUrl;script.onload=ok;script.onerror=bad;document.head.appendChild(script)});
+    const host=document.createElement("div");host.id="fp-room-host";host.style.cssText="position:fixed;inset:0;z-index:99999;background:#000";document.body.appendChild(host);
+    await window.BCMFirstPlanet.mount(host,{planet:"pearce",planetSeed:7,raceSeed:5,mode:"single"});
+  });
+  await page.locator("#fp-room-host button",{hasText:"Start"}).first().click({timeout:30000});
+  await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__?.dayNightStats?.().solar,null,{timeout:30000});
+  report.pearce={noon:await sample(0),afternoon:await sample(90),midnight:await sample(360),morning:await sample(630)};
+  for(const state of Object.values(report.pearce)){
+    assert.deepEqual(state.solar.disk,state.solar.light);
+    assert.ok(Math.abs(Math.hypot(...state.solar.disk)-100)<.001);
+  }
+  assert.ok(report.pearce.noon.solar.visible&&report.pearce.noon.solar.up>.99);
+  assert.ok(report.pearce.afternoon.solar.east<-.6&&report.pearce.afternoon.solar.visible);
+  assert.ok(report.pearce.morning.solar.east>.6&&report.pearce.morning.solar.visible);
+  assert.ok(!report.pearce.midnight.solar.visible&&report.pearce.midnight.sun===0);
   assert.deepEqual(report.errors,[]);report.status="PASS";
 }catch(e){report.failure=String(e.stack||e);}
 finally{await browser.close();await writeFile(resolve(out,"report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}

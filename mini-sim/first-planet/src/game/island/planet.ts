@@ -339,6 +339,25 @@ export function planetLook(id: unknown): PlanetLook {
 
 /** One island day is twelve minutes of active island play. Noon at arrival, midnight halfway. */
 export const ISLAND_DAY_SECONDS = 720;
+/**
+ * IDEA-059b: Pearce's 24-hour local solar day, independent of the event clock.
+ * Equatorial equinox is an explicit preview reference, not a canonical landing
+ * coordinate or orbital model. Coordinates here are surface degrees, not sectors.
+ * Local axes: east +X, up +Y, north -Z. At 0 active seconds local noon.
+ */
+export function pearceSolarSample(seconds: number, latitude = 0, longitude = 0, declination = 0) {
+  const rad = Math.PI / 180;
+  const phase = (Number.isFinite(seconds) ? seconds : 0) / ISLAND_DAY_SECONDS + longitude / 360;
+  const localHour = ((12 + phase * 24) % 24 + 24) % 24;
+  const h = (localHour - 12) * Math.PI / 12;
+  const lat = Math.max(-90, Math.min(90, latitude)) * rad;
+  const dec = Math.max(-90, Math.min(90, declination)) * rad;
+  const east = -Math.cos(dec) * Math.sin(h);
+  const up = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(h);
+  const north = Math.cos(lat) * Math.sin(dec) - Math.sin(lat) * Math.cos(dec) * Math.cos(h);
+  return { localHour, east, up, north, altitude: Math.asin(Math.max(-1, Math.min(1, up))) / rad,
+    daylight: Math.max(0, up) };
+}
 const NIGHT = {
   first: { tint: 0x6978b5, fog: 0x242040, sun: 0.16, hemi: 0.44 },
   pearce: { tint: 0x586eac, fog: 0x18253e, sun: 0.14, hemi: 0.42 },

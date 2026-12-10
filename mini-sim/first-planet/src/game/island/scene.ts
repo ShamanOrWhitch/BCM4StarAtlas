@@ -5,7 +5,7 @@ import { bindCrewRig, type CrewRig } from "./rig";
 import { bindCrewDance, type CrewDance, type DanceClip } from "../bboy/mocap";
 // The owner's 99, from DeepMotion, as the compact clip of bboy/mocap.ts (56 KB, made by tools/breakdance-lab).
 import CLIP_99 from "../../../../assets/breakdance/moves/99.clip.json";
-import { islandNightAmount, islandNightPalette, islandSkyFiles, islandLandingPadFile, islandGroundFiles, islandGroundWeights, planetLook } from "./planet";
+import { pearceSolarSample, islandNightAmount, islandNightPalette, islandSkyFiles, islandLandingPadFile, islandGroundFiles, islandGroundWeights, planetLook } from "./planet";
 import { createSeededRandom } from "../seed";
 import { ASTEROID_SHOW, characterHeight, characterPath, PILOT_SHIPS, pilotShip, shipUrl, shipNose, showcaseShip, islandBerthShip } from "@/game/ships";
 import { libraryUrl, meshUrl, propUrl } from "../mesh-url";
@@ -293,6 +293,9 @@ export function createIsland(
   skyOverlays.night.renderOrder = -19;
   skyOverlays.day.visible = skyOverlays.night.visible = false;
   sky.add(skyOverlays.day, skyOverlays.night);
+  // Sample only the Pearce reference sky; keep all other existing planet looks.
+  let pearceSolarBucket = NaN;
+  let pearceSolar = pearceSolarSample(0);
   function updateDayNight() {
     const n = islandNightAmount(sim.daySeconds,planet.id);
     skyMaterial.color.setRGB(1, 1, 1).lerp(nightTint, n);
@@ -305,6 +308,19 @@ export function createIsland(
     sun.intensity = planet.sun.intensity * (1 - n * (1 - night.sun));
     hemi.intensity = planet.hemi.intensity * (1 - n * (1 - night.hemi));
     gold.material.opacity = 1 - n * 0.88;
+    if (planet.id === "pearce") {
+      const bucket = Math.floor(sim.daySeconds * 10);
+      if (bucket !== pearceSolarBucket) {
+        pearceSolarBucket = bucket;
+        pearceSolar = pearceSolarSample(sim.daySeconds);
+        gold.position.set(100 * pearceSolar.east, 100 * pearceSolar.up, -100 * pearceSolar.north);
+        sun.position.copy(gold.position);
+      }
+      gold.visible = pearceSolar.up > 0.00001;
+      // The direct light follows the visible disk, never lights from below ground.
+      // Ambient/moon and existing authored twilight palette remain independent.
+      sun.intensity = planet.sun.intensity * pearceSolar.daylight;
+    }
   }
 
   const geos = new Set<THREE.BufferGeometry>();
@@ -2428,7 +2444,8 @@ export function createIsland(
       showcaseJetjet:showcaseJetjet?{x:showcaseJetjet.x,z:showcaseJetjet.z,y:showcaseJetjet.y,parkedFile:showcaseJetjet.parkedFile,flightFile:showcaseJetjet.flightFile,flightReady:!!showcaseJetjet.flightHull}:null,
       dayMap: skyLayers.day.map?.name ?? null, nightMap: skyLayers.night.map?.name ?? null,
       dayOpacity: skyLayers.day.opacity, nightOpacity: skyLayers.night.opacity,
-      dayVisible: skyOverlays.day.visible, nightVisible: skyOverlays.night.visible }) };
+      dayVisible: skyOverlays.day.visible, nightVisible: skyOverlays.night.visible,
+      solar: planet.id === "pearce" ? { ...pearceSolar, disk: gold.position.toArray(), light: sun.position.toArray(), visible: gold.visible } : null }) };
 
   sim.board = () => {
     if (sim.mode !== "foot" || boarded) return false;
