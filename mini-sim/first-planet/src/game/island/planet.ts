@@ -360,3 +360,8 @@ export function islandSkyFiles(id: string): { day: string; night: string } | nul
   if (!["first", "akenat", "ioki", "pearce", "fable", "opus"].includes(id)) return null;
   return { day: "sky/" + id + ".png", night: "sky_night/" + id + ".png" };
 }
+
+/** The six island landing pads use the same spawn anchor, with their own paint. */
+export function islandLandingPadFile(id: string): string | null {
+  return islandSkyFiles(id) ? "landing_pad/" + id + "/landing_pad.glb" : null;
+}

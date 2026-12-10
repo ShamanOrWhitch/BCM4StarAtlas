@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { playIsland } from "./lib/first-planet-sim.mjs";
-const { islandNightAmount, islandNightPalette, ISLAND_DAY_SECONDS, islandSkyFiles } = await import("../mini-sim/first-planet/src/game/island/planet.ts");
+const { islandNightAmount, islandNightPalette, ISLAND_DAY_SECONDS, islandSkyFiles, islandLandingPadFile } = await import("../mini-sim/first-planet/src/game/island/planet.ts");
 test("active island play advances a smooth 12-minute day; dance pauses it", () => {
   const {sim,hold}=playIsland(7,"fable");
   assert.equal(sim.daySeconds,0); hold([],1); assert.ok(Math.abs(sim.daySeconds-1)<1e-6);
@@ -19,4 +19,13 @@ test("T10/T23: all six islands resolve their own day and night maps, no Orbis ov
     for(const file of Object.values(pair)) assert.ok(existsSync(new URL("../mini-sim/first-planet/mesh/library/"+file,import.meta.url)),file);
   }
   assert.equal(islandSkyFiles("orbis"),null);
+});
+
+test("T22: every island selects its existing authored landing pad, not Orbis", () => {
+  for(const id of ["first","akenat","ioki","pearce","fable","opus"]){
+    const file=islandLandingPadFile(id);
+    assert.equal(file,"landing_pad/"+id+"/landing_pad.glb");
+    assert.ok(existsSync(new URL("../mini-sim/first-planet/mesh/library/"+file,import.meta.url)),file);
+  }
+  assert.equal(islandLandingPadFile("orbis"),null);
 });

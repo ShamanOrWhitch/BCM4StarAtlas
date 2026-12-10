@@ -402,3 +402,17 @@
 
 На релизе 9cd3710a исправлен повторный colors. 48410445840/job/148684248344: touch и mouse PASS, 0 м ошибки, 3 draw calls/33620 tris, один существующий контекст, 0 новых текстур. Touch baseline 165 calls/96390 tris, landed 169/96986; mouse baseline 120/58136, landed 170/97006. Gamepad B: timeout ожидания брифинга (orbis-orbit-probe.mjs:57), A/Start до завершения не проверены; #282 не закрывать. Не выдавать это за полный GREEN.
 
+
+
+### 10.12.2026 — 0.17.23, ревизия склада Dr GPT (main)
+
+| Мини-игра | Категория | Есть в коде | Приёмка |
+|---|---|---|---|
+| Трюм | текстуры | T03, 18 карт, ce350b09 | Package PASS; браузерная перепроверка b18ea2f6 |
+| First Planet | модели | T24, 3 контейнера, 6b5e3a07 | Regression/Package PASS, перепроверка браузера |
+| First Planet | модели | T25, терминал/кассета, f5ec3fab | Regression/Package PASS, browser pending |
+| Космос | модели | T05, девять ONI GLB, f213826d | 49 seed, regression PASS, browser pending |
+| First Planet | текстуры | T10/T23, 12 карт неба, b1958a33 | CI pending |
+| First Planet | модели | T22, шесть посадочных площадок, #299 | CI pending; прежняя геометрия fallback |
+
+Не считать запись о потребителе доказательством live; остаток не пересчитывать до ревизии всех записей.

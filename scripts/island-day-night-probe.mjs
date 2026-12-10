@@ -13,8 +13,9 @@ const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL|
 const page=await browser.newPage({viewport:{width:800,height:450}});
 const report={errors:[],status:"FAIL"};page.on("pageerror",e=>report.errors.push(e.message));
 try{
-  const maps=new Set();
+  const maps=new Set(), pads=new Set();
   page.on("response",r=>{const p=new URL(r.url()).pathname;const m=p.match(/\/(sky|sky_night)\/[^/]+\.png$/);if(r.ok()&&m)maps.add(m[0].slice(1));});
+  page.on("response",r=>{const p=new URL(r.url()).pathname;if(r.ok()&&p.includes("/landing_pad/"))pads.add("landing_pad/"+p.split("/landing_pad/")[1]);});
   await page.goto(url,{waitUntil:"domcontentloaded",timeout:60000});
   await page.waitForFunction(()=>!!window.BCMFirstPlanetConfig);
   await page.evaluate(async()=>{
@@ -26,13 +27,17 @@ try{
   await page.locator("#fp-room-host button",{hasText:"Start"}).first().click({timeout:30000});
   await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__?.sim);
   await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__?.dayNightStats);
-  await page.waitForFunction(()=>{const s=window.__BCM_ISLAND_QA__.dayNightStats();return s.dayMap&&s.nightMap;},null,{timeout:20000});
+  await page.waitForFunction(()=>{const s=window.__BCM_ISLAND_QA__.dayNightStats();return s.dayMap&&s.nightMap&&s.landingPad;},null,{timeout:20000});
   const sample=async(seconds)=>{await page.evaluate(t=>{window.__BCM_ISLAND_QA__.sim.daySeconds=t;},seconds);await page.waitForTimeout(150);return page.evaluate(()=>window.__BCM_ISLAND_QA__.dayNightStats());};
   report.noon=await sample(0);report.dusk=await sample(180);report.midnight=await sample(360);report.nextNoon=await sample(720);
   assert.ok(report.noon.sun>report.dusk.sun&&report.dusk.sun>report.midnight.sun,"sun unchanged through cycle");
   assert.notEqual(report.noon.sky,report.midnight.sky);assert.notEqual(report.noon.fog,report.midnight.fog);
   assert.ok(Math.abs(report.nextNoon.sun-report.noon.sun)<.01);assert.ok(report.midnight.sun<report.noon.sun*.1);
   assert.ok(maps.has("sky/fable.png")&&maps.has("sky_night/fable.png"));
+  assert.ok(pads.has("landing_pad/fable/landing_pad.glb"));
+  assert.equal(report.noon.landingPad,"landing_pad/fable/landing_pad.glb");
+  assert.equal(report.noon.landingPadFallback,false);
+  assert.equal(report.noon.landingPadAt[0],.4);assert.equal(report.noon.landingPadAt[2],38);
   for(const s of [report.noon,report.dusk,report.midnight,report.nextNoon]){
     assert.equal(s.dayMap,"sky/fable.png");assert.equal(s.nightMap,"sky_night/fable.png");
   }

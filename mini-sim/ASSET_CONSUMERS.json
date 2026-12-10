@@ -448,8 +448,8 @@
     },
     {
       "id": "T22",
-      "status": "stock",
-      "reason": "Six landing pads await existing spawn anchor.",
+      "status": "consumer",
+      "reason": "T22 #299: six authored landing pads replace existing visual pad, fitted to old footprint and surface, with emissive details and fallback. Browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/landing_pad/akenat/landing_pad.glb",
         "mini-sim/first-planet/mesh/library/landing_pad/fable/landing_pad.glb",
@@ -457,7 +457,16 @@
         "mini-sim/first-planet/mesh/library/landing_pad/ioki/landing_pad.glb",
         "mini-sim/first-planet/mesh/library/landing_pad/opus/landing_pad.glb",
         "mini-sim/first-planet/mesh/library/landing_pad/pearce/landing_pad.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "islandLandingPadFile(planet.id)",
+          "loader.loadAsync(libraryUrl(landingPadFile))",
+          "scene.add(model)",
+          "pad.visible = padRing.visible = false"
+        ]
+      }
     },
     {
       "id": "T23",

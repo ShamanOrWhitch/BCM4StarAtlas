@@ -5,7 +5,7 @@ import { bindCrewRig, type CrewRig } from "./rig";
 import { bindCrewDance, type CrewDance, type DanceClip } from "../bboy/mocap";
 // The owner's 99, from DeepMotion, as the compact clip of bboy/mocap.ts (56 KB, made by tools/breakdance-lab).
 import CLIP_99 from "../../../../assets/breakdance/moves/99.clip.json";
-import { islandNightAmount, islandNightPalette, islandSkyFiles, planetLook } from "./planet";
+import { islandNightAmount, islandNightPalette, islandSkyFiles, islandLandingPadFile, planetLook } from "./planet";
 import { createSeededRandom } from "../seed";
 import { ASTEROID_SHOW, characterHeight, characterPath, PILOT_SHIPS, pilotShip, shipUrl, shipNose } from "@/game/ships";
 import { libraryUrl, meshUrl, propUrl } from "../mesh-url";
@@ -646,6 +646,7 @@ export function createIsland(
   padRing.position.set(0.4, groundY(0.4, 38) + 0.12, 38);
   track(padRing);
   scene.add(padRing);
+  let landingPadModel: THREE.Object3D | null = null;
 
   // The return to Tower is a lighthouse with a door, not a floating ring.
   // The door faces +Z, toward the landing pad the player walks in from.
@@ -1020,6 +1021,26 @@ export function createIsland(
   }
 
   let alive = true;
+  // T22: replace only the original visual pad; same anchor and top height.
+  const landingPadFile = islandLandingPadFile(planet.id);
+  if (landingPadFile) void loader.loadAsync(libraryUrl(landingPadFile)).then(gltf => {
+    const model = gltf.scene;
+    if (!alive) { trackLibraryResources(model, true); return; }
+    // Original pad is 15.2m across. Keep the 24m authored slab inside it.
+    const scale = .55;
+    model.scale.setScalar(scale);
+    model.position.set(pad.position.x, pad.position.y + .05 - .3 * scale, pad.position.z);
+    model.name = landingPadFile;
+    model.traverse(obj => {
+      // Nine authored punctual lights would relight the whole island. The
+      // emissive bulbs and beacon stay visible without additional light cost.
+      if ((obj as THREE.Light).isLight) obj.visible = false;
+    });
+    trackLibraryResources(model, false);
+    scene.add(model);
+    landingPadModel = model;
+    pad.visible = padRing.visible = false;
+  }).catch(() => { /* keep original landing pad */ });
   if (skyFiles) {
     const skyLoader = new THREE.TextureLoader();
     for (const phase of ["day", "night"] as const) {
@@ -2214,6 +2235,7 @@ export function createIsland(
       screenBound: terminalScreen?.material === screenMat,
       videoBound: !!terminalScreen && terminalScreen.material === screenMat && screenMat.map === tapeTex && screenMat.emissiveMap === tapeTex,
     }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls,
+      landingPad: landingPadModel?.name ?? null, landingPadAt: landingPadModel?.position.toArray() ?? null, landingPadFallback: pad.visible,
       dayMap: skyLayers.day.map?.name ?? null, nightMap: skyLayers.night.map?.name ?? null,
       dayOpacity: skyLayers.day.opacity, nightOpacity: skyLayers.night.opacity,
       dayVisible: skyOverlays.day.visible, nightVisible: skyOverlays.night.visible }) };
