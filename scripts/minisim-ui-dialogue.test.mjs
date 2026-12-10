@@ -317,3 +317,36 @@ test("planet Panda entry routes to real live foot, bike, dance and race only; as
   assert.match(copy("dance","pointer").message,/W — топрок/);
   assert.doesNotMatch(copy("dance","touch").message,/\bW\b|\bLB\b/);
 });
+
+
+test("BUG-065 physical pad menu intent precedes its synthetic Escape and hybrid touch is retained",async()=>{
+  const input=await read("mini-sim/assets/js/input-device.js");
+  let now=0, id=0;
+  const events=new Map(),timers=new Map(),changes=[];
+  const window={
+    matchMedia:()=>({matches:false}),
+    addEventListener:(name,fn)=>{const list=events.get(name)||[];list.push(fn);events.set(name,list)},
+    dispatchEvent:e=>{for(const fn of events.get(e.type)||[])fn(e)},
+    clearTimeout:i=>timers.delete(i),
+    setTimeout:(fn,ms)=>{timers.set(++id,{fn,at:now+ms});return id}
+  };
+  const document={};const navigator={getGamepads:()=>[]};
+  Function("window","document","navigator","performance","CustomEvent",input)(window,document,navigator,{now:()=>now},class {constructor(type,opts){this.type=type;this.detail=opts.detail}});
+  window.addEventListener("bcm:input-device",e=>changes.push(e.detail.current));
+  const d=window.BCMInputDevice;
+  assert.equal(d.kind,"pointer");d.noteGamepadAction();assert.equal(d.kind,"pad");
+  window.dispatchEvent({type:"keydown",key:"Escape",bcmInputSource:"gamepad"});
+  now=300;
+  for(const [i,t] of [...timers])if(t.at<=now){timers.delete(i);t.fn()}
+  assert.equal(d.kind,"pad");assert.deepEqual(changes,["gamepad"]);
+  window.dispatchEvent({type:"keydown",key:"j"});assert.equal(d.kind,"pointer");
+  now=600;window.dispatchEvent({type:"pointerdown",pointerType:"touch"});assert.equal(d.kind,"touch");
+  d.noteGamepadAction();assert.equal(d.kind,"pad");
+  window.dispatchEvent({type:"blur"});d.noteGamepadAction();assert.equal(d.kind,"pad");
+  const hints=await read("mini-sim/first-planet/src/game/island/control-hints.ts");
+  const kind=Function(hints.slice(hints.indexOf("export function islandInputKind"),hints.indexOf("export function islandControlText")).replace("export function","function").replace("value: unknown, _coarse = false): IslandInputKind","value, _coarse = false)")+";return islandInputKind")();
+  assert.equal(kind("touch",false),"touch");
+  const pad=await read("mini-sim/first-planet/src/game/gamepad.ts");
+  assert.match(pad,/notePadAction\(win\); focused\.click\(\)/);
+  assert.match(pad,/Object\.defineProperty\(event, "bcmInputSource"/);
+});

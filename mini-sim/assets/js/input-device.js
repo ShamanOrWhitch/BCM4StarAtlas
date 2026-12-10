@@ -124,6 +124,8 @@
   }
 
   function keyboard(event) {
+    // The menu's synthetic Escape is not a physical keyboard action.
+    if (event.bcmInputSource === "gamepad") return;
     if (!event.repeat && !modifiers.has(event.key)) record("keyboard", performance.now());
   }
 
@@ -198,6 +200,14 @@
     now() {
       pollPads(performance.now());
       return device;
+    },
+    // The menu reader has observed a real physical action. Notify before
+    // its click opens the next scene, without waiting for the pad sampler.
+    noteGamepadAction() {
+      if (!focused) return;
+      lastIntentAt = performance.now();
+      if (current !== "gamepad") changeDevice("gamepad");
+      else clearPending();
     },
     onChange(fn) {
       const listener = (event) => fn(event.detail);

@@ -121,3 +121,5 @@
 - 2026-12-10 — Dr GPT #372 / 0.17.106 — two authored race road skins actual loader integration (desert/ice), lazy numeric cache, stale guard, mapped fallback neutral. 545 stock / 540 consumer. Targeted selector and binary inspection passed, full CI/browser pending.
 
 - #372 verification follow-up: actual decoded desert RGB 200/151/85, ice slab 81/141/177 and ice kerb 188/218/226, both no line, kerb width .06 and height .045. Corrected test expectation for ice slab from measured raw GLB, runtime unchanged (0.17.106).
+
+- 2026-12-10 — Dr GPT #373 / 0.17.107 — actual pad menu intent before Panda, synthetic Escape no longer overrides device, hybrid touch accepted. Focused detector behavior test PASS. Stock unchanged (545); CI/browser pending.

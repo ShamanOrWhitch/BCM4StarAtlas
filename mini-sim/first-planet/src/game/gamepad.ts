@@ -56,9 +56,15 @@ function menuButtons(menu: HTMLElement) {
     .filter((b) => b.offsetParent !== null || b.getClientRects().length);
 }
 
+function notePadAction(win: Window) {
+  (win as Window & { BCMInputDevice?: { noteGamepadAction?: () => void } }).BCMInputDevice?.noteGamepadAction?.();
+}
 function pressKey(code: string) {
-  window.dispatchEvent(new KeyboardEvent("keydown", { code, key: code }));
-  window.dispatchEvent(new KeyboardEvent("keyup", { code, key: code }));
+  for (const type of ["keydown", "keyup"]) {
+    const event = new KeyboardEvent(type, { code, key: code });
+    Object.defineProperty(event, "bcmInputSource", { value: "gamepad" });
+    window.dispatchEvent(event);
+  }
 }
 
 let styled = false;
@@ -107,6 +113,7 @@ export function bindGamepad(win: Window, form: GameForm | (() => GameForm) = "is
       if (!focused && buttons.length) focused = buttons[0];
       const dir: Dir | null = keys.has("KeyW") ? "up" : keys.has("KeyS") ? "down" : keys.has("KeyA") ? "left" : keys.has("KeyD") ? "right" : null;
       if (dir && focused && now > navHold) {
+        notePadAction(win);
         const rects = buttons.map((b) => {
           const r = b.getBoundingClientRect();
           return { x: r.left, y: r.top, w: r.width, h: r.height };
@@ -117,8 +124,8 @@ export function bindGamepad(win: Window, form: GameForm | (() => GameForm) = "is
       if (!dir) navHold = 0;
       buttons.forEach((b) => (b === focused ? b.setAttribute("data-gp-focus", "") : b.removeAttribute("data-gp-focus")));
       if (focused && document.activeElement !== focused) focused.focus({ preventScroll: false });
-      if (pressedA && focused) focused.click();
-      if (pressedB || startEdge) pressKey("Escape");
+      if (pressedA && focused) { notePadAction(win); focused.click(); }
+      if (pressedB || startEdge) { notePadAction(win); pressKey("Escape"); }
     } else {
       if (focused) focused.removeAttribute("data-gp-focus");
       focused = null;
@@ -129,7 +136,7 @@ export function bindGamepad(win: Window, form: GameForm | (() => GameForm) = "is
         buttons: pad.buttons.map((b, i) => i === 6 || i === 7 ? { pressed: false, value: 0 } : b) });
       const inRoom = danceRoomActive();
       setDancePads(true, p2 ? (inRoom ? dancePad(p2) : c.padKeysFor(currentForm, p2)) : null, inRoom ? dancePad(p) : null);
-      if (startEdge) pressKey("Escape");
+      if (startEdge) { notePadAction(win); pressKey("Escape"); }
     }
     prev = new Set(keys);
     if (c.padButtonDown(p, 0)) prev.add("pad:A");

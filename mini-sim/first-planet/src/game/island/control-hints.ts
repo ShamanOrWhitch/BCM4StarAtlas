@@ -1,7 +1,7 @@
 /** BUG-065 step 3: presentation only, bindings stay in BCMCrewCore and IslandSim. */
 export type IslandInputKind = "pointer" | "pad" | "touch";
-export function islandInputKind(value: unknown, coarse = false): IslandInputKind {
-  return value === "pad" ? "pad" : value === "touch" && coarse ? "touch" : "pointer";
+export function islandInputKind(value: unknown, _coarse = false): IslandInputKind {
+  return value === "pad" ? "pad" : value === "touch" ? "touch" : "pointer";
 }
 export function islandControlText(kind: IslandInputKind) {
   if (kind === "pad") return "Пешком: стик — движение, A — прыжок, Back — настроение. На байке: R3 — полёт/земля, A — вверх, LB — вниз. X — говорить и взаимодействовать, Y — сесть/спешиться, RB — форсаж. Кассета и посадочная — кнопками на экране.";

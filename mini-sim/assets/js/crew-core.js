@@ -1025,7 +1025,7 @@
 
   function controlHintKind() {
     const kind=window.BCMInputDevice?.kind;
-    return kind==="pad"?"pad":kind==="touch"&&window.matchMedia?.("(pointer: coarse)").matches?"touch":"pointer";
+    return kind==="pad"?"pad":kind==="touch"?"touch":"pointer";
   }
 
   function createCrewControls(options) {
