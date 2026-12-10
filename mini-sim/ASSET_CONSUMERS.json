@@ -1794,11 +1794,8 @@
         "mini-sim/first-planet/mesh/library/desert_details/cactus_branching.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_branching_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_cluster_spires_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cairn_low.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cairn_low_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cairn_tall.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cairn_tall_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cairn_wide.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cairn_wide_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/preview.jpg",
         "mini-sim/first-planet/mesh/library/desert_details/rocks_gray.glb",
@@ -1806,7 +1803,6 @@
         "mini-sim/first-planet/mesh/library/desert_details/rocks_sandstone_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/shrub_dry.glb",
         "mini-sim/first-planet/mesh/library/desert_details/shrub_dry_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/shrub_green.glb",
         "mini-sim/first-planet/mesh/library/desert_details/shrub_green_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/shrub_sage_depth.png"
       ]
@@ -2174,6 +2170,25 @@
           "loader.loadAsync(shipUrl(near.flightFile))"
         ]
       }
+    },
+    {
+      "id": "STOCK-TWINSUN-CAIRN-SHRUB",
+      "status": "consumer",
+      "reason": "0.17.89 #357: four texture-free seed-selected variants replace one existing rock or shrub instance; same positions and actual triangle cap, browser pending.",
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/planet-props.ts",
+        "anchors": [
+          "const DESERT_ROCK_VARIANTS",
+          "const DESERT_SHRUB_VARIANTS",
+          "desertScatterVariant"
+        ]
+      },
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_details/cairn_low.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/cairn_tall.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/cairn_wide.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/shrub_green.glb"
+      ]
     }
   ]
 }

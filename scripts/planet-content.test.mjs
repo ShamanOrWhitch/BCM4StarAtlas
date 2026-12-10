@@ -189,3 +189,15 @@ test("Fable live quest card follows offer, handover, turn-in and existing casset
   const restored=playIsland(82,"fable",{keepSave:true}).sim;
   assert.equal(restored.hud().questCard.completed,4);
 });
+
+
+test("Twinsun stock rock and shrub alternatives preserve the old seed and one role budget",async()=>{
+  const {desertScatterVariant,scatterVariantFits}=await import("../mini-sim/first-planet/src/game/island/planet-props.ts");
+  const rocks=Array.from({length:4},(_,seed)=>desertScatterVariant("first",1,seed));
+  assert.deepEqual(rocks,["desert_details/rocks_sandstone.glb","desert_details/cairn_low.glb","desert_details/cairn_tall.glb","desert_details/cairn_wide.glb"]);
+  assert.equal(desertScatterVariant("first",3,0),"desert_details/shrub_sage.glb");
+  assert.equal(desertScatterVariant("first",3,4),"desert_details/shrub_green.glb");
+  for(const planet of ["akenat","ioki","pearce","fable","opus"])assert.equal(desertScatterVariant(planet,1,3),undefined);
+  assert.equal(desertScatterVariant("first",1,3),desertScatterVariant("first",1,3));
+  assert.ok(scatterVariantFits(6,700,400));assert.ok(!scatterVariantFits(6,850,400));
+});

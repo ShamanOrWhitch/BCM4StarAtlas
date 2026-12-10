@@ -91,8 +91,15 @@ export function desertSettlementPlan(id:string) {
 
  // Twinsun: one authored alternative per existing scatter role, no extra sites.
 const DESERT_SCATTER_VARIANTS = ["desert_details/cactus_cluster_spires.glb","desert_details/rocks_sandstone.glb","desert_details/cactus_barrel_round.glb","desert_details/shrub_sage.glb"] as const;
-export function desertScatterVariant(id:string,slot:number) {
-  return id==="first" ? DESERT_SCATTER_VARIANTS[slot] : undefined;
+// Existing rock/shrub slots get a deterministic alternate, not another batch.
+const DESERT_ROCK_VARIANTS = [DESERT_SCATTER_VARIANTS[1],"desert_details/cairn_low.glb","desert_details/cairn_tall.glb","desert_details/cairn_wide.glb"] as const;
+const DESERT_SHRUB_VARIANTS = [DESERT_SCATTER_VARIANTS[3],"desert_details/shrub_green.glb"] as const;
+export function desertScatterVariant(id:string,slot:number,seed=0) {
+  if(id!=="first")return undefined;
+  const n=Number(seed)>>>0;
+  if(slot===1)return DESERT_ROCK_VARIANTS[n%DESERT_ROCK_VARIANTS.length];
+  if(slot===3)return DESERT_SHRUB_VARIANTS[(n>>>2)%DESERT_SHRUB_VARIANTS.length];
+  return DESERT_SCATTER_VARIANTS[slot];
 }
 export function scatterVariantFits(count:number,primaryTriangles:number,variantTriangles:number) {
   return count>=2 && primaryTriangles>0 && variantTriangles>0 &&

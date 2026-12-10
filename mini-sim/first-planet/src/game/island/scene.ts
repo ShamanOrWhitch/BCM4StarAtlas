@@ -1345,9 +1345,9 @@ export function createIsland(
         if (!placed.length) continue;
         // Replace the last existing spot, only if the combined original
         // role budget still fits. Keep the full primary batch on any failure.
-        const variantFile=usedStock?desertScatterVariant(planet.id,index):undefined;
+        const variantFile=usedStock?desertScatterVariant(planet.id,index,context.planetSeed):undefined;
         let variant:THREE.Mesh|null=null;
-        if(variantFile&&scatterVariantFits(placed.length,triangles,1500)){
+        if(variantFile&&scatterVariantFits(placed.length,triangles,1)){
           try{
             const candidate=await loadStockMesh(variantFile,height);
             if(scatterVariantFits(placed.length,triangles,propTriangles(candidate)))variant=candidate;
