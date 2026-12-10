@@ -119,3 +119,36 @@ test("on the planet map no rail blocks stand beside the road", () => {
   const world = readFileSync(new URL("mini-sim/first-planet/src/game/world.ts", ROOT), "utf8");
   assert.match(world, /if \(!track\.heightAt\) here\.add\(rails\[0\], rails\[1\]\)/, "the rail blocks are added on the map road too");
 });
+
+const {mapRaceStockPlan,mapMeshGroundAt}=await import(SRC+"game/race-map-stock.ts");
+const {ROAD_Y}=await import(SRC+"game/track.ts");
+test("T14/T18 map races retain the route and use terrain-seated stock",()=>{
+  for(const planet of ["fable","akenat"]){
+    const r=sim.createRace(7,planet,1,"laps"),map=r.map,track=r.track;
+    assert.ok(map&&track.heightAt);
+    const n=240,half=map.size/2,step=map.size/n,points=[...map.roads,...map.streets].flatMap(r=>r.points);
+    const grid=new Map(),cell=40;
+    for(const p of points){const k=Math.floor(p.x/cell)+","+Math.floor(p.z/cell);const b=grid.get(k)||[];b.push(p);grid.set(k,b);}
+    const pos=new Float32Array((n+1)*(n+1)*3);
+    for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
+      const x=-half+i*step,z=-half+j*step,cx=Math.floor(x/cell),cz=Math.floor(z/cell);
+      let near=Infinity;
+      for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const q of grid.get((cx+a)+","+(cz+b))||[])near=Math.min(near,Math.hypot(q.x-x,q.z-z));
+      let y=map.height(x,z);if(near<map.roadHalf+step)y=Math.min(y,map.roadHeight(x,z)-.9);
+      pos[(j*(n+1)+i)*3+1]=ROAD_Y+y;
+    }
+    const ground=(x,z)=>mapMeshGroundAt(pos,map.size,n,x,z),before=JSON.stringify(track.samples);
+    const p=mapRaceStockPlan(map,track,ground);
+    assert.equal(p.markers.length,3,planet+" markers");
+    assert.equal(p.shore.length,4,planet+" shore");
+    assert.equal(JSON.stringify(track.samples),before);
+    for(const a of [...p.markers,...p.shore]){
+      assert.ok(a.file.includes("/"+planet+"/"));
+      assert.ok(track.samples.every(q=>Math.hypot(q.x-a.x,q.z-a.z)>track.halfWidth+a.clearance+6));
+      assert.ok(map.towns.every(t=>t.houses.every(q=>Math.hypot(q.x-a.x,q.z-a.z)>q.r+a.clearance)));
+      assert.ok(Number.isFinite(a.y));
+      if(/boat|pier/.test(a.file))assert.ok(Math.abs(a.y-(ROAD_Y+map.sea-.2))<.2);
+      else assert.ok(Math.abs(a.y-ground(a.x,a.z))<=1.1);
+    }
+  }
+});

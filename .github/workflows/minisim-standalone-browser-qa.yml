@@ -507,9 +507,9 @@ jobs:
           include-hidden-files: true
 
   standalone-race-landmark:
-    name: standalone-race-landmark (T27 actual scene)
+    name: standalone-race-landmark (T27 actual scene, T14/T18 map consumers)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -540,6 +540,12 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
         env:
           MINISIM_QA_CHILD: scripts/race-landmark-glb-probe.mjs
+      - name: Run T14/T18 actual map race stock on Fable and Akenat
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/race-map-stock-probe.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

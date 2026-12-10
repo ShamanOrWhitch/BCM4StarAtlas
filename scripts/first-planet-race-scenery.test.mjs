@@ -11,6 +11,7 @@ const ROOT = new URL("../", import.meta.url);
 const SRC = new URL("mini-sim/first-planet/src/", ROOT).href;
 const read = (p) => readFileSync(new URL(p, ROOT), "utf8");
 const sim = await import(SRC + "game/sim.ts");
+const {buildTrack}=await import(SRC + "game/track.ts");
 const file = new URL("mini-sim/first-planet/src/game/race-scenery.ts", ROOT);
 const scenery = existsSync(file) ? await import(file.href) : null;
 
@@ -60,8 +61,8 @@ test("T14: all 24 actual low-poly lap models use distinct planet plans and safe 
   let count=0;
   for(const planet of ["first","akenat","ioki","pearce","fable","opus"]){
     const race=sim.createRace(7,planet,1);
-    // A flat lap fixture uses the actual lap samples; never decorate a map road.
-    const track={...race.track,heightAt:undefined};
+    // Exercise the flat-lap generator, never flatten map-road samples.
+    const track=buildTrack(7,planet,1);
     const props=scenery.sceneryProps(track,scenery.raceSceneryFor(planet),race.seed);
     const p=scenery.raceDecorPlan(planet,track,props);
     assert.ok(p);assert.equal(new Set(p.props.map(x=>x.slot)).size,3);
@@ -85,7 +86,7 @@ test("T14: all 24 actual low-poly lap models use distinct planet plans and safe 
 test("T18: all 24 shore models are lightweight and remain outside the race lane",()=>{
   let count=0;
   for(const planet of ["first","akenat","ioki","pearce","fable","opus"]){
-    const race=sim.createRace(7,planet,1),track={...race.track,heightAt:undefined};
+    const track=buildTrack(7,planet,1);
     const p=scenery.raceShorePlan(planet,track);
     assert.equal(p.length,4,planet);
     for(const s of p){

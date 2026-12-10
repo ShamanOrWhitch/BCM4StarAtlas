@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Race } from "./sim";
 import { RACE_SHIP_FORMS, pilotShip, shipUrl } from "./ships";
 import type { PlanetMap } from "./world-map";
+import { mapMeshGroundAt, mapRaceStockPlan } from "./race-map-stock";
 import { dent, scorch, tearOff } from "./damage";
 import { faceUp, readTrackSkin, skinnedRoad, type Rgb, type TrackSkin } from "./track-skin";
 import { createSeededRandom, seededShuffle } from "./seed";
@@ -1383,6 +1384,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   // of the planet's own land: its relief and colours, the sea, every road of its network, its towns' houses (the mesh
   // library, instanced), under the planet's own sky. The old lap's island, tower and props are hidden.
   let mapShown: PlanetMap | null = null;
+  let mapStockGround: ((x:number,z:number)=>number)|null=null;
+  let mapStockFor: THREE.Group|null=null;
   const mapGroup = new THREE.Group();
   mapGroup.name = "planet-map";
   scene.add(mapGroup);
@@ -1390,6 +1393,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   function showMap(map: PlanetMap | null) {
     if (map === mapShown) return;
     mapShown = map;
+    mapStockGround=null;mapStockFor=null;
     retireMany([...mapGroup.children]);
     for (const o of oldLap) o.visible = !map;
     camera.far = map ? 4200 : 700;
@@ -1452,6 +1456,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
+    const actualPositions=geo.getAttribute("position").array;
+    mapStockGround=(x,z)=>mapMeshGroundAt(actualPositions,map.size,N,x,z);
     mapGroup.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: false })));
     // The sea.
     const seaMesh = new THREE.Mesh(new THREE.PlaneGeometry(map.size * 1.6, map.size * 1.6),
@@ -1506,6 +1512,58 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         mapGroup.add(inst);
       }).catch(() => { /* a missing model leaves its plots empty */ });
     }
+  }
+
+  // T14/T18 on Fable and Akenat: their actual routes are map roads, not flat laps.
+  function ensureMapStock(race:Race){
+    const map=race.map,here=decor,ground=mapStockGround;
+    if(!map||!here||!ground||mapShown!==map||mapStockFor===here)return;
+    mapStockFor=here;
+    const plan=mapRaceStockPlan(map,race.track,ground);
+    const track=race.track,start=track.samples[0];
+    const gateFile="race_deco/"+map.planet+"/lap_gate.glb";
+    decorPlanFiles=[gateFile,...plan.markers.map(p=>p.file)];
+    shorePlanFiles=plan.shore.map(p=>p.file);
+    const loader=new GLTFLoader();
+    const valid=()=>!disposed&&decor===here&&mapShown===map;
+    for(const spec of [...plan.markers,...plan.shore]){
+      void loader.loadAsync(libraryUrl(spec.file)).then(gltf=>{
+        if(!valid()){disposeRaw(gltf.scene);return;}
+        const mesh=bakeOwned(gltf.scene,spec.size,spec.axis);
+        const isShore=spec.file.startsWith("race_shore/");
+        if(mesh.geometry.getAttribute("position").count/3>(isShore?1200:800)){retire(mesh);return;}
+        mesh.position.set(spec.x,spec.y,spec.z);mesh.rotation.y=spec.yaw;mesh.name=spec.file;
+        if(isShore)mesh.userData.raceShoreFile=spec.file;else mesh.userData.raceDecorFile=spec.file;
+        here.add(mesh);
+      }).catch(()=>{/* missing scenery does not stop race */});
+    }
+    const gantry=here.children.find(o=>o.name.startsWith("race-arch-"));
+    if(!gantry)return;
+    void loader.loadAsync(libraryUrl(gateFile)).then(gltf=>{
+      if(!valid()){disposeRaw(gltf.scene);return;}
+      const mesh=bakeOwned(gltf.scene,6.7,"y");
+      if(mesh.geometry.getAttribute("position").count/3>800){retire(mesh);return;}
+      // Ground two posts independently, without moving the top beam or finish line.
+      const scaleX=(track.halfWidth+.5)/6,base=gy(start.x,start.z),yaw=archBannerYaw(start);
+      const sea=ROAD_Y+map.sea-.2;
+      const delta=[-1,1].map(side=>{
+        const px=start.x+Math.cos(yaw)*side*6.4*scaleX;
+        const pz=start.z-Math.sin(yaw)*side*6.4*scaleX;
+        return Math.max(ground(px,pz),sea)-base-.03;
+      });
+      // Keep a playable procedural gate when the grade is extreme.
+      if(delta.some(d=>d < -8 || d > 2)){retire(mesh);return;}
+      const pos=mesh.geometry.getAttribute("position");
+      for(let i=0;i<pos.count;i++){
+        const y=pos.getY(i);
+        if(y<3)pos.setY(i,y+(1-y/3)*delta[pos.getX(i)<0?0:1]);
+      }
+      pos.needsUpdate=true;mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere();
+      mesh.scale.x=scaleX;mesh.position.set(start.x,base,start.z);mesh.rotation.y=yaw;
+      mesh.name=gateFile;mesh.userData.raceDecorFile=gateFile;
+      const old=gantry.children.filter(o=>o.name!=="race-checker-banner");
+      gantry.add(mesh);retireMany(old);
+    }).catch(()=>{/* procedural finish line remains */});
   }
 
   function resize() {
@@ -1668,6 +1726,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       ensureScenery(race);
       ensureTrack(race.track);
       showMap(race.map);
+      ensureMapStock(race);
       ensureLandmark();
       ensureGates(race);
       // BUG-068: only construct visible karts after the fleet has settled.
