@@ -1723,3 +1723,7 @@
 
 ## IDEA-089 — PLANET-CORE-2: газовые гиганты, межконтинентальная навигация и постоянные базы
 - Источник: владелец 10.12 после 0.17.86; #356, PLANET_CORE.md §10. Orbis — атмосферный прототип, не обязательный Tower. 0.17.87–88 IMPLEMENTED прямой вход на выбранном корабле, CI/browser pending. Существующий слой временно оставлен для сохранения боевого цикла. Межконтинентальный перелёт, кольца ускорения, видимые с орбиты базы, обслуживание/аренда и единое состояние — DESIGN. Не считать их внедрёнными. Перед каждым пакетом сверять склад и назначения управления, сохранить #348 и #355.
+
+
+## IDEA-090 — performance-led world / starbase shifting portal network (#359)
+Owner 10.12: actual PC floor 14 FPS, target 20–24, sector streaming with visible real adjacent events, orbit reflects actual base construction, larger planets without independent island/map race worlds, Room0/1/2 as station; 40-second portal shuffle, directed returns, Descent-style lightweight rooms. PLANET_CORE §11. 0.17.92 IMPLEMENTED three actual Room0 catalogue racers (Opal/Jetjet/Solos) and browser acceptance probe. Pure station portal graph/test implemented separately, NOT live integrated. Existing Room0 tracks/portals remain; no network or orbital persistence claim. Use existing Ship Core, planet cell addresses, sector manager; no new high-resolution assets. Prioritize measured bottlenecks over arbitrary poly cap, #358 overlap audit. Reconcile with IDEA-021/033/082/087/089 and #48 NET-2.
