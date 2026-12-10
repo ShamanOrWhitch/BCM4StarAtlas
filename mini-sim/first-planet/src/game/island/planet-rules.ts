@@ -13,7 +13,7 @@
  *   Opus, the desert — the old rules (Opus has its carpet flight).
  * Pure: no THREE, no DOM. The sim calls these from its foot step.
  */
-import { HOUSES, TWINSUN_MESAS, groundY } from "./terrain";
+import { HOUSES, TWINSUN_MESAS, groundY, surfaceY, OPUS_CANYON, OPUS_BASE } from "./terrain";
 
 export type PlanetRules = {
   id: string;
@@ -31,6 +31,7 @@ const BASE: PlanetRules = { id: "", gravity: 1, jump: 1, fallCap: 60, swim: fals
 
 const RULES: Record<string, Partial<PlanetRules>> = {
   first: { heat: true, hint: "Два солнца: держись тени — домов, плато, оазиса" },
+  opus: { hint: "В глубине каньона нет воздуха. Запас скафандра пополняется у накопителя." },
   ioki: { gravity: 0.32, jump: 1.08, fallCap: 6, hint: "Низкая гравитация: прыжок через вал кратера" },
   pearce: { swim: true, cold: true, hint: "Озёра можно переплыть; ночью ищи тепло в доме или транспорте" },
   fable: { living: true, hint: "Планета живая: не беги по дикой земле, иди тихо (C — скрытно)" },
@@ -197,4 +198,12 @@ export function shoreFor(body: PlanetBody) {
     z *= 0.95;
   }
   return { x, z };
+}
+
+/** IDEA-077: use the existing deep canyon's geometry, not a second hazard map. */
+export function opusAirMode(x:number,y:number,z:number,onFoot:boolean):"vacuum"|"refill"|undefined {
+  if(![x,y,z].every(Number.isFinite)||y>surfaceY(x,z)+2.5)return undefined;
+  if(Math.hypot(x-OPUS_BASE.x,z-OPUS_BASE.z)<OPUS_BASE.r)return "refill";
+  if(onFoot&&z>OPUS_CANYON.z0+4&&z<OPUS_CANYON.z1-4&&Math.abs(x-OPUS_CANYON.x(z))<OPUS_CANYON.half)return "vacuum";
+  return undefined;
 }

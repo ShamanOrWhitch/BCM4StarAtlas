@@ -1764,3 +1764,7 @@ Original `3f3f45d0` (09.12 15:30 UTC), remaining real consumer. Actual mob alive
 
 ### 0.17.122 — Dec09 IDEA-079 cargo pickup spring (#388)
 Original `3f3f45d0` 09.12 explicitly lists pickup cargo. Previous #324 only animated landing; T24 had static opened GLB, no collection feedback if open GLB failed. Existing anchor now gives a bounded spring on collection; normal open model remains for the original 2 active seconds, fallback reuses the existing crate and shrinks/lifts over .55 s. Freeze open model choice for this event so late loads do not replay pickup; reset scale on next event. No new meshes, rewards, gameplay timers, collision or audio. Existing actual event reward test extended; extracted math checks passed; CI/browser pending. Stock count unchanged (499).
+
+
+### 0.17.124 — Dec09 IDEA-077 Opus canyon oxygen (#390)
+Original `03030e51` (09.12 Fable survival). Real OPUS_CANYON deep floor foot exposure now consumes the same keyed leased suit reserve used by Calico/Hull Dive, 1s/s then 5 HP/s beyond zero; ordinary surface does not replenish it, only the existing OPUS_BASE near ground or active med evacuation. HUD O2 and canyon warning, unknown seat shows no invented state. No ship atmosphere mutation, second HP, offline charge, thermal or carpet flight change. Exposure depth threshold 2.5m and base replenishment 1s/s are provisional gameplay tuning; no new terrain. Actual core/planet tests added; CI/browser pending, no stock reclassification.

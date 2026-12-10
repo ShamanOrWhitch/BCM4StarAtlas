@@ -33,6 +33,8 @@ const EMPTY: IslandHud = {
   quests: [],
   questCard: null,
   crewHealth:null,
+  crewAir:null,
+  airMode:null,
   crewRecovering:false,
   coins: 0,
   crystals: 0,
@@ -290,6 +292,9 @@ export function DesertIsland({
               </p>
               <p className="mt-1 text-xs text-muted">Монеты {hud.coins}</p>
               {hud.crewHealth !== null ? <p className="mt-1 text-xs text-muted" data-planet-crew-hp>HP {Math.ceil(hud.crewHealth)} / 100{hud.crewRecovering ? " · Медпункт" : ""}</p> : null}
+              {hud.crewAir !== null || hud.airMode === "vacuum" ? <p className="mt-1 text-xs text-muted" data-planet-suit-air>
+                O₂ {hud.crewAir === null ? "—" : Math.ceil(hud.crewAir) + " / 60 с"}{hud.airMode === "vacuum" ? " · В каньоне нет воздуха!" : hud.airMode === "refill" ? " · Пополнение" : ""}
+              </p> : null}
               {hud.rules.heat !== null ? (
                 <div className="mt-2 space-y-1 text-xs" data-planet-heat>
                   <div className="h-2 w-40 overflow-hidden rounded-full bg-bg/60">

@@ -191,3 +191,19 @@ test("installed filter boosts only physical atmosphere and persists remaining op
   for(let i=0;i<59;i++)D.step(1,"space");assert.equal(D.filterRemaining(),0);
   D.ship().rooms.forEach(r=>r.air=.1);D.step(1,"space");assert.ok(Math.abs(D.ship().rooms[0].air-.14)<1e-9);
 });
+
+
+test("Dec09 IDEA-077: Opus vacuum drains the leased physical suit reserve exactly and only the base refills",()=>{
+ const {D}=page();D.setShip({id:"s"});const lease=D.claimCrewSurvival("pilot");
+ const air=D.ship().rooms.map(r=>r.air);
+ for(let i=0;i<59;i++)assert.equal(lease.surface(1000,false,false,"vacuum"),true);
+ assert.equal(lease.read().airSeconds,1);assert.equal(lease.read().health,100);
+ lease.surface(750,false,false,"vacuum");assert.equal(lease.read().airSeconds,.25);
+ lease.surface(1000,false,false,"vacuum");assert.equal(lease.read().airSeconds,0);assert.equal(lease.read().health,96.25);
+ lease.surface(1000,false,false);assert.equal(lease.read().airSeconds,0);
+ lease.surface(1000,false,false,"refill");assert.equal(lease.read().airSeconds,1);assert.equal(lease.read().health,96.25);
+ assert.deepEqual(D.ship().rooms.map(r=>r.air),air);
+ assert.equal(D.advanceCrewSurvival("pilot",1000,"nose",false),false);
+ lease.release();assert.equal(lease.surface(1000,false,false,"vacuum"),false);
+ D.save();D.setShip({id:"other"});D.setShip({id:"s"});assert.equal(D.crewSurvival("pilot").airSeconds,1);assert.equal(D.crewSurvival("pilot").health,96.25);
+});

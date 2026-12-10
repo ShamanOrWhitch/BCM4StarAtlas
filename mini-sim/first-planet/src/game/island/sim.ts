@@ -22,7 +22,7 @@ import {
   surfaceY,
   type Aabb,
 } from "./terrain";
-import { COLD, HEAT, LIVING, createBody, placeSpores, rulesFor, shoreFor, stepCold, stepHeat, stepLiving, stepWater, type PlanetBody } from "./planet-rules";
+import { COLD, HEAT, LIVING, createBody, placeSpores, rulesFor, shoreFor, stepCold, stepHeat, stepLiving, stepWater, opusAirMode, type PlanetBody } from "./planet-rules";
 import { buyUpgrade, captureNode, createCarpet, nextUpgrade, stepCarpet, type CarpetState } from "./carpet";
 import { applyLayout } from "./layout";
 import { planetContent, type PlanetContent, type QuestKind } from "./content";
@@ -63,7 +63,7 @@ type Save = {
   relay?: Partial<Record<QuestId, boolean>>;
 };
 
-export type SurfaceSurvival = { read:()=>{health:number;incapacitated:boolean}|null; surface:(ms:number,unsafe:boolean,recovery:boolean)=>boolean };
+export type SurfaceSurvival = { read:()=>{health:number;incapacitated:boolean;airSeconds?:number}|null; surface:(ms:number,unsafe:boolean,recovery:boolean,airMode?:"vacuum"|"refill")=>boolean };
 
 export type IslandHud = {
   mode: "foot" | "bike";
@@ -76,6 +76,8 @@ export type IslandHud = {
   quests: { id: QuestId; title: string; status: string }[];
   questCard: ReturnType<typeof planetQuestCard>;
   crewHealth: number | null;
+  crewAir: number | null;
+  airMode: "vacuum" | "refill" | null;
   crewRecovering: boolean;
   coins: number;
   crystals: number;
@@ -304,11 +306,14 @@ export function createSim(seed = 0, planet?: string) {
       if(this.survival===lease)return;
       this.survival=lease;this.survivalCarry=0;this.crewRecovering=false;
     },
-    thermalStep(dt:number,unsafe:boolean,recovery=false){
+    thermalStep(dt:number,unsafe:boolean,recovery=false,airMode?:"vacuum"|"refill"){
       if(!this.survival||!Number.isFinite(dt)||dt<=0)return;
       this.survivalCarry+=dt*1000;
       const ms=Math.floor(this.survivalCarry+1e-6);this.survivalCarry-=ms;
-      if(ms>0)this.survival.surface(Math.min(ms,1000),unsafe,recovery);
+      if(ms>0){
+        if(airMode)this.survival.surface(Math.min(ms,1000),unsafe,recovery,airMode);
+        else this.survival.surface(Math.min(ms,1000),unsafe,recovery);
+      }
     },
     coins: save.coins,
     chest: save.chest,
@@ -747,7 +752,7 @@ export function createSim(seed = 0, planet?: string) {
       if(health?.incapacitated&&!this.crewRecovering){this.crewRecovering=true;this.respawn();this.dance=null;}
       if(this.crewRecovering){
         if(!health||health.health>=25)this.crewRecovering=false;
-        else {this.thermalStep(dt,false,true);this.prompt="Медпункт посадочной — восстановление";return;}
+        else {this.thermalStep(dt,false,true,this.rules.id==="opus"?"refill":undefined);this.prompt="Медпункт посадочной — восстановление";return;}
       }
       const keys = activeKeys();
       if (this.dance) {
@@ -962,6 +967,8 @@ export function createSim(seed = 0, planet?: string) {
       if(this.rules.heat||this.rules.cold){
         const warmth=this.rules.heat?100-this.body.heat:this.body.warmth;
         this.thermalStep(dt,warmth<25);
+      }else if(this.rules.id==="opus"){
+        this.thermalStep(dt,false,false,opusAirMode(this.x,this.y,this.z,this.mode==="foot"));
       }
       // Fable: the living planet watches the pilot (planet-rules.ts).
       if (this.rules.living && stepLiving(this.body, this.x, this.z, this.mode === "foot", this.mood, this.speed, dt) === "push") {
@@ -1019,6 +1026,8 @@ export function createSim(seed = 0, planet?: string) {
         quests,
         questCard: planetQuestCard(planet,{quests:this.quests,ready:slot=>this.ready(slot),tapes:this.tapes}),
         crewHealth:this.survival?.read()?.health??null,
+        crewAir:this.rules.id==="opus"?this.survival?.read()?.airSeconds??null:null,
+        airMode:this.rules.id==="opus"?(this.crewRecovering?"refill":opusAirMode(this.x,this.y,this.z,this.mode==="foot")??null):null,
         crewRecovering:this.crewRecovering,
         coins: this.coins,
         crystals: this.quests[this.giverOf("collect") ?? "sera"] === "done" ? 0 : this.crystalCount(),

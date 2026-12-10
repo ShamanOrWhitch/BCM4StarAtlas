@@ -169,3 +169,7 @@ Original `3f3f45d0` 09.12 explicitly lists pickup cargo. Previous #324 only anim
 
 ### 0.17.123 — Dec09 coastal dock stock (#389)
 HANDOFF §2 / T18 original coastal pack: 3 authored models connected to existing flat coast shore generation with lighthouse preserved. Dock, platform and boat 492 triangles / 48344 bytes combined, zero embedded images; node matrices already convert Z-up to Y-up. Four shore meshes total, existing loader, deterministic shore/road clearance; no map, collision, physics or audio changes. New tests and extracted plan checks; browser/CI pending. 496 stock / 589 consumer.
+
+
+### 0.17.124 — Dec09 IDEA-077 Opus canyon oxygen (#390)
+Original `03030e51` (09.12 Fable survival). Real OPUS_CANYON deep floor foot exposure now consumes the same keyed leased suit reserve used by Calico/Hull Dive, 1s/s then 5 HP/s beyond zero; ordinary surface does not replenish it, only the existing OPUS_BASE near ground or active med evacuation. HUD O2 and canyon warning, unknown seat shows no invented state. No ship atmosphere mutation, second HP, offline charge, thermal or carpet flight change. Exposure depth threshold 2.5m and base replenishment 1s/s are provisional gameplay tuning; no new terrain. Actual core/planet tests added; CI/browser pending, no stock reclassification.

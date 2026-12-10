@@ -134,7 +134,7 @@
     return {
       read:()=>valid()?crewSurvival(id):null,
       advance:(ms,room,resting,submerged)=>valid()&&advanceCrewSurvival(id,ms,room,resting,token,submerged),
-      surface:(ms,unsafe,recovery)=>valid()&&advanceSurfaceSurvival(id,ms,unsafe,recovery,token),
+      surface:(ms,unsafe,recovery,airMode)=>valid()&&advanceSurfaceSurvival(id,ms,unsafe,recovery,token,airMode),
       release:()=>{if(valid())survivalClaims.delete(id);}
     };
   }
@@ -155,15 +155,20 @@
     if(next.reserveMs===old.reserveMs&&next.hpMilli===old.hpMilli)return false;
     state.crewSurvival[id]=next;dirty=true;return true;
   }
-  // Surface exposure uses only the shared HP. It does not refill a suit
-  // from an arbitrary planet or mutate the ship's atmosphere.
-  function advanceSurfaceSurvival(id,ms,unsafe,recovery,token){
+  // The surface lease owns the same reserve and HP as the manual avatar
+  // aboard the ship. Ordinary breathable terrain never refills the suit.
+  function advanceSurfaceSurvival(id,ms,unsafe,recovery,token,airMode){
     if(!validCrewId(id)||survivalClaims.get(id)!==token||!token||!Number.isSafeInteger(ms)||ms<=0||ms>1000)return false;
+    if(airMode!==undefined&&airMode!=="vacuum"&&airMode!=="refill")return false;
     const old=state.crewSurvival[id]||{reserveMs:SUIT_MS,hpMilli:CREW_HP_MILLI};
-    const hp=unsafe===true?Math.max(0,old.hpMilli-2*ms):
-      recovery===true&&old.hpMilli<25000?Math.min(25000,old.hpMilli+5*ms):old.hpMilli;
-    if(hp===old.hpMilli)return false;
-    state.crewSurvival[id]={...old,hpMilli:hp};dirty=true;return true;
+    const reserveMs=airMode==="vacuum"?Math.max(0,old.reserveMs-ms):
+      airMode==="refill"?Math.min(SUIT_MS,old.reserveMs+ms):old.reserveMs;
+    const asphyxia=airMode==="vacuum"?5*Math.max(0,ms-old.reserveMs):0;
+    const thermal=unsafe===true?2*ms:0;
+    const hp=asphyxia+thermal>0?Math.max(0,old.hpMilli-asphyxia-thermal):
+      airMode!=="vacuum"&&recovery===true&&old.hpMilli<25000?Math.min(25000,old.hpMilli+5*ms):old.hpMilli;
+    if(hp===old.hpMilli&&reserveMs===old.reserveMs)return false;
+    state.crewSurvival[id]={reserveMs,hpMilli:hp};dirty=true;return true;
   }
   function hash(n) {
     var h = (n | 0) ^ 0x9e3779b9;

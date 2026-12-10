@@ -172,3 +172,21 @@ test("Pearce thermal damage uses the injected shared health and recovers at the 
   run(s,[],5.2);assert.ok(!s.hud().crewRecovering);
   assert.ok(health>=24&&health<=25);s.setSurvival(null);assert.equal(s.hud().crewHealth,null);
 });
+
+
+test("Dec09 IDEA-077: real Opus canyon and base feed the existing crew lease",async()=>{
+ const {opusAirMode}=await import("../mini-sim/first-planet/src/game/island/planet-rules.ts");
+ const s=sim("opus"),z=-15,x=terrain.OPUS_CANYON.x(z),y=terrain.surfaceY(x,z);
+ assert.equal(opusAirMode(x,y,z,true),"vacuum");assert.equal(opusAirMode(x,y,z,false),undefined);
+ assert.equal(opusAirMode(x,y+3,z,true),undefined);assert.equal(opusAirMode(x+10,y,z,true),undefined);
+ let air=60,ms=0,refill=0;
+ s.setSurvival({read:()=>({health:100,incapacitated:false,airSeconds:air}),surface:(n,unsafe,recovery,mode)=>{
+  if(mode==="vacuum"){ms+=n;air-=n/1000;}
+  if(mode==="refill"){refill+=n;air=Math.min(60,air+n/1000);}
+  return true;
+ }});
+ Object.assign(s,{mode:"foot",x,y:terrain.footY(x,z,0),z,vx:0,vy:0,vz:0});run(s,[],1);
+ assert.ok(ms>=999&&ms<=1001);assert.ok(s.hud().crewAir<60);assert.equal(s.hud().airMode,"vacuum");
+ Object.assign(s,{x:terrain.OPUS_BASE.x,z:terrain.OPUS_BASE.z,y:terrain.footY(terrain.OPUS_BASE.x,terrain.OPUS_BASE.z,0),vx:0,vy:0,vz:0});run(s,[],.5);
+ assert.ok(refill>=499);assert.equal(s.hud().airMode,"refill");assert.equal(sim("pearce").hud().crewAir,null);
+});
