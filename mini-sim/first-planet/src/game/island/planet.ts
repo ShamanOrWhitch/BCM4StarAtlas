@@ -354,3 +354,9 @@ export function islandNightPalette(planet: PlanetId) {
 export function islandNightAmount(seconds: number): number {
   return (1 - Math.cos(seconds * Math.PI * 2 / ISLAND_DAY_SECONDS)) * 0.5;
 }
+
+// T10/T23: only the six authored island skies have a library pair.
+export function islandSkyFiles(id: string): { day: string; night: string } | null {
+  if (!["first", "akenat", "ioki", "pearce", "fable", "opus"].includes(id)) return null;
+  return { day: "sky/" + id + ".png", night: "sky_night/" + id + ".png" };
+}

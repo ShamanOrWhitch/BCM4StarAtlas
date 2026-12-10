@@ -291,8 +291,8 @@
     },
     {
       "id": "T10",
-      "status": "stock",
-      "reason": "Day sky textures await planet material integration.",
+      "status": "consumer",
+      "reason": "T10/T23 #298: six planet-specific day/night maps on existing sky sphere and smooth day-night state. Browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/sky/akenat.png",
         "mini-sim/first-planet/mesh/library/sky/fable.png",
@@ -300,7 +300,16 @@
         "mini-sim/first-planet/mesh/library/sky/ioki.png",
         "mini-sim/first-planet/mesh/library/sky/opus.png",
         "mini-sim/first-planet/mesh/library/sky/pearce.png"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "islandSkyFiles(planet.id)",
+          "skyLoader.loadAsync(libraryUrl(skyFiles[phase]))",
+          "skyLayers[phase].map = tex",
+          "skyOverlays.day.visible"
+        ]
+      }
     },
     {
       "id": "T14",
@@ -452,8 +461,8 @@
     },
     {
       "id": "T23",
-      "status": "stock",
-      "reason": "Night sky maps await day/night material.",
+      "status": "consumer",
+      "reason": "T10/T23 #298: six planet-specific day/night maps on existing sky sphere and smooth day-night state. Browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/sky_night/akenat.png",
         "mini-sim/first-planet/mesh/library/sky_night/fable.png",
@@ -461,7 +470,16 @@
         "mini-sim/first-planet/mesh/library/sky_night/ioki.png",
         "mini-sim/first-planet/mesh/library/sky_night/opus.png",
         "mini-sim/first-planet/mesh/library/sky_night/pearce.png"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "islandSkyFiles(planet.id)",
+          "skyLoader.loadAsync(libraryUrl(skyFiles[phase]))",
+          "skyLayers[phase].map = tex",
+          "skyOverlays.night.visible"
+        ]
+      }
     },
     {
       "id": "T24",

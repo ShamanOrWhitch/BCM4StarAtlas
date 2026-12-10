@@ -5,7 +5,7 @@ import { bindCrewRig, type CrewRig } from "./rig";
 import { bindCrewDance, type CrewDance, type DanceClip } from "../bboy/mocap";
 // The owner's 99, from DeepMotion, as the compact clip of bboy/mocap.ts (56 KB, made by tools/breakdance-lab).
 import CLIP_99 from "../../../../assets/breakdance/moves/99.clip.json";
-import { islandNightAmount, islandNightPalette, planetLook } from "./planet";
+import { islandNightAmount, islandNightPalette, islandSkyFiles, planetLook } from "./planet";
 import { createSeededRandom } from "../seed";
 import { ASTEROID_SHOW, characterHeight, characterPath, PILOT_SHIPS, pilotShip, shipUrl, shipNose } from "@/game/ships";
 import { libraryUrl, meshUrl, propUrl } from "../mesh-url";
@@ -277,9 +277,28 @@ export function createIsland(
   const dayFog = new THREE.Color(planet.fog.color), dayBackground = new THREE.Color(planet.background);
   const skyMaterial = sky.material as THREE.MeshBasicMaterial;
   const fog = scene.fog as THREE.Fog;
+  // T10/T23: use the original gradient underneath two optional library maps.
+  // Same sphere geometry, no new light, no extra draw when a layer is invisible.
+  const skyFiles = islandSkyFiles(planet.id);
+  const skyLayers = {
+    day: new THREE.MeshBasicMaterial({ side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false, fog: false }),
+    night: new THREE.MeshBasicMaterial({ side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false, fog: false }),
+  };
+  const skyOverlays = {
+    day: new THREE.Mesh(skyGeo, skyLayers.day),
+    night: new THREE.Mesh(skyGeo, skyLayers.night),
+  };
+  skyOverlays.day.renderOrder = -20;
+  skyOverlays.night.renderOrder = -19;
+  skyOverlays.day.visible = skyOverlays.night.visible = false;
+  sky.add(skyOverlays.day, skyOverlays.night);
   function updateDayNight() {
     const n = islandNightAmount(sim.daySeconds);
     skyMaterial.color.setRGB(1, 1, 1).lerp(nightTint, n);
+    skyLayers.day.opacity = .85 * (1 - n);
+    skyLayers.night.opacity = n;
+    skyOverlays.day.visible = !!skyLayers.day.map && skyLayers.day.opacity > .002;
+    skyOverlays.night.visible = !!skyLayers.night.map && skyLayers.night.opacity > .002;
     fog.color.copy(dayFog).lerp(nightFog, n);
     (scene.background as THREE.Color).copy(dayBackground).lerp(nightFog, n);
     sun.intensity = planet.sun.intensity * (1 - n * (1 - night.sun));
@@ -289,6 +308,7 @@ export function createIsland(
 
   const geos = new Set<THREE.BufferGeometry>();
   const mats = new Set<THREE.Material>();
+  geos.add(skyGeo); mats.add(skyMaterial); mats.add(skyLayers.day); mats.add(skyLayers.night);
   // T24: one reusable anchor, three authored visual states; no new collision.
   const cargoRoot = new THREE.Group(); cargoRoot.visible = false;
   scene.add(cargoRoot);
@@ -1000,6 +1020,20 @@ export function createIsland(
   }
 
   let alive = true;
+  if (skyFiles) {
+    const skyLoader = new THREE.TextureLoader();
+    for (const phase of ["day", "night"] as const) {
+      void skyLoader.loadAsync(libraryUrl(skyFiles[phase])).then(tex => {
+        if (!alive) { tex.dispose(); return; }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.name = skyFiles[phase];
+        skyLayers[phase].map = tex;
+        skyLayers[phase].needsUpdate = true;
+      }).catch(() => { /* original gradient remains */ });
+    }
+  }
   // T25: preserve the same anchor and material that drives the actual TV.
   // The authored screen has its own UVs; no extra video element or playback.
   void loader.loadAsync(libraryUrl("story_box/terminal.glb")).then(gltf => {
@@ -2010,6 +2044,7 @@ export function createIsland(
     tapeVideo.pause();
     tapeVideo.removeAttribute("src");
     tapeTex.dispose();
+    skyLayers.day.map?.dispose(); skyLayers.night.map?.dispose();
     renderer.dispose();
     geos.forEach((geo) => geo.dispose());
     mats.forEach((mat) => mat.dispose());
@@ -2178,7 +2213,10 @@ export function createIsland(
       terminal: terminalModel?.name ?? null, cassette: cassetteModel?.name ?? null,
       screenBound: terminalScreen?.material === screenMat,
       videoBound: !!terminalScreen && terminalScreen.material === screenMat && screenMat.map === tapeTex && screenMat.emissiveMap === tapeTex,
-    }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls }) };
+    }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls,
+      dayMap: skyLayers.day.map?.name ?? null, nightMap: skyLayers.night.map?.name ?? null,
+      dayOpacity: skyLayers.day.opacity, nightOpacity: skyLayers.night.opacity,
+      dayVisible: skyOverlays.day.visible, nightVisible: skyOverlays.night.visible }) };
 
   sim.board = () => {
     if (sim.mode !== "foot" || boarded) return false;

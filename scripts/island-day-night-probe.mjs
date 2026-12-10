@@ -13,6 +13,8 @@ const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL|
 const page=await browser.newPage({viewport:{width:800,height:450}});
 const report={errors:[],status:"FAIL"};page.on("pageerror",e=>report.errors.push(e.message));
 try{
+  const maps=new Set();
+  page.on("response",r=>{const p=new URL(r.url()).pathname;const m=p.match(/\/(sky|sky_night)\/[^/]+\.png$/);if(r.ok()&&m)maps.add(m[0].slice(1));});
   await page.goto(url,{waitUntil:"domcontentloaded",timeout:60000});
   await page.waitForFunction(()=>!!window.BCMFirstPlanetConfig);
   await page.evaluate(async()=>{
@@ -24,11 +26,22 @@ try{
   await page.locator("#fp-room-host button",{hasText:"Start"}).first().click({timeout:30000});
   await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__?.sim);
   await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__?.dayNightStats);
+  await page.waitForFunction(()=>{const s=window.__BCM_ISLAND_QA__.dayNightStats();return s.dayMap&&s.nightMap;},null,{timeout:20000});
   const sample=async(seconds)=>{await page.evaluate(t=>{window.__BCM_ISLAND_QA__.sim.daySeconds=t;},seconds);await page.waitForTimeout(150);return page.evaluate(()=>window.__BCM_ISLAND_QA__.dayNightStats());};
   report.noon=await sample(0);report.dusk=await sample(180);report.midnight=await sample(360);report.nextNoon=await sample(720);
   assert.ok(report.noon.sun>report.dusk.sun&&report.dusk.sun>report.midnight.sun,"sun unchanged through cycle");
   assert.notEqual(report.noon.sky,report.midnight.sky);assert.notEqual(report.noon.fog,report.midnight.fog);
   assert.ok(Math.abs(report.nextNoon.sun-report.noon.sun)<.01);assert.ok(report.midnight.sun<report.noon.sun*.1);
+  assert.ok(maps.has("sky/fable.png")&&maps.has("sky_night/fable.png"));
+  for(const s of [report.noon,report.dusk,report.midnight,report.nextNoon]){
+    assert.equal(s.dayMap,"sky/fable.png");assert.equal(s.nightMap,"sky_night/fable.png");
+  }
+  assert.ok(report.noon.dayVisible&&!report.noon.nightVisible);
+  assert.ok(report.dusk.dayVisible&&report.dusk.nightVisible);
+  assert.ok(!report.midnight.dayVisible&&report.midnight.nightVisible);
+  assert.ok(report.nextNoon.dayVisible&&!report.nextNoon.nightVisible);
+  assert.ok(report.dusk.dayOpacity>.4&&report.dusk.dayOpacity<.45);
+  assert.ok(report.dusk.nightOpacity>.48&&report.dusk.nightOpacity<.52);
   assert.deepEqual(report.errors,[]);report.status="PASS";
 }catch(e){report.failure=String(e.stack||e);}
 finally{await browser.close();await writeFile(resolve(out,"report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}
