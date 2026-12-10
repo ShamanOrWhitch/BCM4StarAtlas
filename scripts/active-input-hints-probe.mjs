@@ -137,7 +137,7 @@ async function redCases(page) {
   const hold = page.locator("#bcm-hull-dive");
   await hold.waitFor();
   await settle();
-  const beforeHold = await hint(page);
+  const beforeHold = await hintMatching(page, /F at a part/);
   await pad(page, { connected: true });
   await settle();
   const connected = await hint(page);

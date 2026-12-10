@@ -237,3 +237,22 @@ test("Ship systems panels stay out of the flight view until explicitly opened", 
   assert.match(mini, /aria-expanded/);
   assert.match(mini, /minimizeShipPanel\(typeof createPanel === "function"/);
 });
+
+// BUG-065 / BUG-021a: preserve the short Panda interval but start it after the mounted cabin's first frame.
+test("Hull control hint waits for actual cabin mount and rejects stale cabin callbacks", () => {
+  const begin=warp.indexOf("    function openHullInterior()");
+  const end=warp.indexOf("    const hullEntryPadWasDown",begin);
+  assert.ok(begin>=0 && end>begin);
+  const source=warp.slice(begin,end);
+  assert.ok(source.indexOf("window.BCMHullDive.open(")<source.indexOf('showControls("hull")'));
+  const node={}, state={hullOpen:false};let current=null, pending=[], shown=0;
+  const window={BCMHullDive:{open(){current=node;}},BCMDialogue:{showControls(level){assert.equal(level,"hull");shown++;}}};
+  const document={getElementById(){return current;}};
+  const root={classList:{contains:()=>true,add(){},remove(){}}};
+  window.dispatchEvent=()=>{};
+  const open=new Function("window","document","state","root","api","syncHullButtonVisibility","requestAnimationFrame",source+"\nreturn openHullInterior;")(window,document,state,root,()=>({getRuntime:()=>({ship:{}})}),()=>{},fn=>pending.push(fn));
+  assert.equal(open(),true);assert.equal(shown,0);
+  pending.shift()();assert.equal(shown,1);
+  state.hullOpen=false;assert.equal(open(),true);
+  current={};pending.shift()();assert.equal(shown,1,"stale cabin must not reopen Panda");
+});

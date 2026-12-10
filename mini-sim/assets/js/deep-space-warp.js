@@ -2845,7 +2845,6 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       state.hullOpen = true;
       root.classList.add("bcm-hull-interior-active");
       window.dispatchEvent(new Event("resize"));
-      window.BCMDialogue?.showControls("hull");
       window.BCMHullHelmState = { engaged: true, thrust: 0, yaw: 0 };
       window.BCMRingWindowState = null;
       syncHullButtonVisibility();
@@ -2859,6 +2858,14 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         window.BCMHullHelmState = { engaged: false, thrust: 0, yaw: 0 };
         syncHullButtonVisibility();
         window.BCMiniSimAPI?.requestFlightPointerLock?.();
+      });
+      // Hull Dive may build and upload the whole cabin synchronously. Start Panda's
+      // short reading interval only after its first frame, never during that work.
+      const mountedHull = document.getElementById("bcm-hull-dive");
+      if (mountedHull) requestAnimationFrame(() => {
+        if (state.hullOpen && document.getElementById("bcm-hull-dive") === mountedHull) {
+          window.BCMDialogue?.showControls("hull");
+        }
       });
       syncHullButtonVisibility();
       return true;
