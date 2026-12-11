@@ -2649,6 +2649,8 @@
           mate.worldX = x + (!player && index ? -0.9 : 0);
           mate.worldY = 0;
           mate.vy = 0;
+          mate.hang = null;
+          mate.ledgeRegrab = 0;
           mate.grounded = true;
           mate.supportPlatform = null;
           const node = mate.ringCurrent || worldState.cellPath?.current;
@@ -2830,7 +2832,8 @@
           window.BCMCrewCore.applyCrewFigure(THREE, player.sprite, player.legs, {
             facing: player.facing,
             hanging: !!player.hang,
-            climbing: !!(player.combat && player.combat.feel && player.combat.feel.climbingRemaining > 0),
+            grip: player.hang || null,
+            climbing: !!player.hang?.pulling || !!(player.combat && player.combat.feel && player.combat.feel.climbingRemaining > 0),
             moving: moved && player.grounded && !player.hang,
             speed,
             grounded: player.grounded,
@@ -3591,6 +3594,8 @@
         if (!window.BCMCrewCore.crewTakeDamage(combat, 1, knockback, 2.2, 1.0)) return false;
         player.vx = combat.vx;
         player.vy = combat.vy;
+        player.hang = null;
+        player.ledgeRegrab = 0.3;
         player.grounded = false;
         if (combat.hp <= 0) {
           player.worldX = player.checkpointX;
@@ -4611,14 +4616,16 @@
           const attackMoveScale = player.combat ? Number(player.combat.attackMoveScale) || 1 : 1;
           const locomotionInputX = moveX * attackMoveScale;
           const direction = Math.sign(moveX);
-          if (direction) { player.facing = direction; player.moves += motionDt; }
+          player.ledgeRegrab = Math.max(0,(Number(player.ledgeRegrab)||0)-motionDt);
+          if (direction && !player.hang) { player.facing = direction; player.moves += motionDt; }
           if (playerInput.activate) triggerAction(player.index, "activate");
           if (playerInput.floor) triggerAction(player.index, "floor");
           const dashing = !combatFrozen && !!(player.combat && player.combat.dodgeRemaining > 0), previousX = player.worldX;
           // Run-up and stop (ring-feel.js, owner 04.12.2026 "что по движениям … PoP classic намного лучше"): the pilot
           // speeds up and slows down over a few frames and keeps its run in the air, so a running jump goes further.
           const Feel = window.BCMCrewCore && window.BCMCrewCore.motion;
-          if (dashing) {
+          if (player.hang) player.vx = 0;
+          else if (dashing) {
             const dashSpeed = Number(window.BCMCrewCore?.CREW_COMBAT_MOVE?.dodgeSpeed) || 11.5;
             player.vx = player.facing * dashSpeed;
             player.worldX += player.vx * motionDt;
@@ -4799,6 +4806,7 @@
             : playerInput.jumpEdge && player.grounded;
           // Owner 24.11.2026: the jet is held — it thrusts while the jump is down and burns fuel
           // (and breath) per second; no fixed number of hops. A grounded tap still jumps.
+          if (!player.hang) {
           if (jumpPressed && !flightPanel) {
             player.vy = jumpVelocity;
             player.grounded = false;
@@ -4855,24 +4863,30 @@
               if (landing.y === 0) player.checkpointX = playerInLarge ? worldState.spawnX : (path ? path.homeX : (player.worldX < -2 ? -43 : (player.worldX < 36 ? 3 : 40)));
             } else player.grounded = false;
           }
-          // Ledge grab: the motion lives in crew-core (owner 20.11.2026); the Ring
-          // only answers where a reachable block top is.
-          if (path && !playerInLarge && path.ledgeAt && window.BCMCrewCore && window.BCMCrewCore.crewLedgeStep) {
+          }
+          // Grip only a real platform with room to stand; flight panels keep their own physics.
+          if (path && !playerInLarge && !flightPanel && !lowGravity && path.ledgeAt && window.BCMCrewCore && window.BCMCrewCore.crewLedgeStep) {
+            const support = h => worldState.platforms.find(p => p.cellPanel && !p.gone && Math.abs(p.y-h.top)<0.02 &&
+              h.edgeX+h.dir*0.45 >= p.minX && h.edgeX+h.dir*0.45 <= p.maxX);
+            const valid = h => !!support(h) && !path.solidAt(h.edgeX+h.dir*0.45,h.top+0.06,h.top+1.7);
             const step = window.BCMCrewCore.crewLedgeStep(
-              { x: player.worldX, y: player.worldY, vy: player.vy, facing: player.facing, grounded: player.grounded, hang: player.hang || null },
+              { x: player.worldX, y: player.worldY, vy: player.vy, facing: player.facing, grounded: player.grounded, hang: player.hang || null, regrab:player.ledgeRegrab },
               { jumpEdge: hangJump, dir: direction },
-              (x, footY, dir) => path.ledgeAt(x, footY, dir)
+              (x, footY, dir) => path.ledgeAt(x, footY, dir), motionDt, valid
             );
             if (step) {
               player.hang = step.hang;
               player.worldX = step.x; player.worldY = step.y; player.vy = step.vy; player.grounded = step.grounded;
+              player.vx = 0;
+              if (step.hang) { player.facing=step.hang.dir; player.supportPlatform=null; }
+              if (step.dropped) { player.ledgeRegrab=0.3; player.supportPlatform=null; }
               if (step.climbed) {
                 if (Feel && feel) Feel.land(feel);
-                if (Feel && feel) Feel.climb(feel, 0.24);
-                player.supportPlatform = worldState.platforms.find((p) => p.y === step.y && player.worldX >= p.minX && player.worldX <= p.maxX) || null;
+                player.supportPlatform = worldState.platforms.find((p) => !p.gone && p.y === step.y && player.worldX >= p.minX && player.worldX <= p.maxX) || null;
+                if (player.supportPlatform?.crumble && !player.supportPlatform.crumbleAt) player.supportPlatform.crumbleAt=now;
               }
             }
-          } else if (player.hang) player.hang = null;
+          } else if (player.hang) { player.hang = null; player.ledgeRegrab = 0.3; }
           // Panel spikes (ring-panels.js) hurt and throw the pilot up; timed spikes only when up.
           const onSpikes = !!(path && !playerInLarge && player.grounded && player.worldY < 0.05 &&
             ((path.spikes || []).some((s) => player.worldX > s.minX && player.worldX < s.maxX) ||
@@ -4964,10 +4978,10 @@
             window.BCMCrewCore.crewStepCombat(combat, {
               moveX: playerInput.moveX,
               moveY: flightPanel ? 0 : playerInput.moveY,
-              meleeEdge: playerInput.meleeEdge,
-              dodgeEdge: playerInput.dash,
-              fire: playerInput.fire,
-              reloadEdge: playerInput.reloadEdge
+              meleeEdge: !player.hang && playerInput.meleeEdge,
+              dodgeEdge: !player.hang && playerInput.dash,
+              fire: !player.hang && playerInput.fire,
+              reloadEdge: !player.hang && playerInput.reloadEdge
             }, dt, {
               bodyScale: Math.max(0.5, Math.min(1.5,
                 Number(window.BCMCrewCore.crewSize?.(window.BCMCrewCore.readCrewProfile?.(crewSelection[player.index] || {})?.species || "")) || 1))

@@ -350,3 +350,39 @@ test("BUG-065 Tower last intentional input controls the actual hint selector, no
   inputDevice.kind="pointer";sync(1);assert.equal(root.dataset.towerHintKind,"pointer");assert.ok(flashes.includes(nodes.get(".bcm-tower-help-multi")));
   win.matchMedia=()=>({matches:false});inputDevice.kind="touch";sync(1);assert.equal(root.dataset.towerHintKind,"pointer");
 });
+
+
+test("Crew holds and physically pulls up a real ledge instead of teleporting", async () => {
+  const core = await read("mini-sim/assets/js/crew-core.js");
+  const source = core.slice(core.indexOf("  const HANG_DROP ="),core.indexOf("  /* One locomotion model"));
+  const {crewLedgeStep:step,crewGripPose:grip}=new Function(source+"return {crewLedgeStep,crewGripPose};")();
+  for (const dir of [-1,1]) {
+    const ledge=()=>({top:2,edgeX:0});
+    const actor={x:-dir*.34,y:.76,vy:-1,facing:dir,grounded:false};
+    const a=step(actor,{dir},ledge,1/60);
+    assert.ok(a.grabbed);
+    assert.equal(step(a,{dir:0},ledge,1/60).y,a.y);
+    let s=step(a,{dir,jumpEdge:true},ledge,1/60);
+    assert.equal(s.grounded,false);
+    assert.ok(s.y<2);
+    let frames=1;
+    while(s.hang&&frames<100) {
+      if(s.x*dir>0)assert.ok(s.y>=2,"crosses solid lip before feet clear");
+      s=step(s,{dir},ledge,1/60);frames++;
+    }
+    assert.ok(frames>=42 && frames<=45);
+    assert.ok(s.climbed&&s.grounded);
+    assert.equal(s.y,2);
+    assert.equal(s.x,dir*.45);
+    assert.ok(step(a,{dir:-dir},ledge,1/60).dropped);
+    assert.ok(step(a,{dir},ledge,1/60,()=>false).dropped);
+    assert.equal(step({...actor,regrab:.2},{dir},ledge,1/60),null);
+    assert.equal(step(actor,{dir},ledge,1/60,()=>false),null);
+  }
+  assert.equal(grip(.3,.4,.5).length,.5);
+  assert.equal(grip(10,10,.5).length,.625);
+  const ring=await read("mini-sim/assets/js/ring-platformer.js");
+  assert.match(ring,/motionDt, valid/);
+  assert.match(ring,/grip: player\.hang \|\| null/);
+  assert.match(ring,/mate\.hang = null/);
+});

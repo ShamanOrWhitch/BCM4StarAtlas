@@ -416,7 +416,7 @@
       "hitstop", "hitstun", "dodge", "melee-startup", "melee-active",
       "downward-active", "melee-recovery", "weapon-fire", "weapon-reload"
     ]);
-    const motionState = hanging ? "hang" : climbing ? "climb" : combatPoseStates.has(combatState) ? combatState
+    const motionState = climbing ? "climb" : hanging ? "hang" : combatPoseStates.has(combatState) ? combatState
       : rising ? "jump-rise" : falling ? "fall"
       : landingRemaining > 0 ? "land" : moving ? (Number(actor.speed) >= 8 ? "run" : "walk") : "idle";
     const squash = moving ? 1 + bounce * motion.squash : 1;
@@ -434,7 +434,8 @@
       falling: falling,
       landing: motionState === "land",
       // Hanging from a ledge: stretched, still, no walk sway.
-      hanging: hanging
+      hanging: hanging,
+      grip: actor.grip || null
     };
   }
 
@@ -553,10 +554,17 @@
         limb.material.needsUpdate = true;
       }
       mirrorMap(limb.material.map, layout.mirror);
-      const p = place(part.x * width * pose.scaleX, feetY + part.top * height * pose.scaleY);
+      const along = part.x * width * pose.scaleX;
+      const elbowY = feetY + part.top * height * pose.scaleY;
+      const p = place(along, elbowY);
       limb.position.set(p.x, p.y, p.z);
-      limb.scale.set(part.width * width * pose.scaleX, part.height * height * pose.scaleY, 1);
-      limb.material.rotation = part.rotation;
+      const limbHeight = part.height * height * pose.scaleY;
+      const grip = pose.grip;
+      // Only the leading hand reaches the edge. The other arm keeps its normal pose.
+      const contact = isArm && grip && (!grip.pulling || grip.progress < 0.47) &&
+        along * grip.dir >= 0 ? crewGripPose(grip.edgeX-p.x, grip.top-elbowY, limbHeight) : null;
+      limb.scale.set(part.width * width * pose.scaleX, contact ? contact.length : limbHeight, 1);
+      limb.material.rotation = contact ? contact.angle : part.rotation;
       if (isArm && limb.center) limb.center.set(part.pivotX, 1);
     });
     return pose;
@@ -1216,28 +1224,49 @@
      actor: { x, y (feet), vy, facing, grounded, hang }
      input: { jumpEdge (jump pressed this frame), dir (-1, 0, +1) }
      Returns null (nothing to do) or { hang, x, y, vy, grounded, grabbed?, climbed?, dropped? }. */
-  const HANG_DROP = 1.62; // feet below the ledge top while hanging
-  function crewLedgeStep(actor, input, ledgeAt) {
-    const a = actor || {};
-    const i = input || {};
+  const HANG_DROP = 1.24;
+  const PULL_SECONDS = 0.72;
+  const smoothLedge = t => t * t * (3 - 2 * t);
+  // Side-view mantle: keep the body outside the solid block until its feet clear
+  // the top. The hand contact is a world coordinate, not an animation clock.
+  function crewLedgeStep(actor, input, ledgeAt, dt = 1 / 60, valid = () => true) {
+    const a = actor || {}, i = input || {};
+    const stepDt = Math.max(0, Math.min(0.1, Number(dt) || 0));
     if (a.hang) {
       const h = a.hang;
-      if (i.jumpEdge) {
-        return { hang: null, x: h.edgeX + h.dir * 0.45, y: h.top, vy: 0, grounded: true, climbed: true };
-      }
-      if (Number(i.dir) === -h.dir) {
-        return { hang: null, x: h.edgeX - h.dir * 0.6, y: h.top - HANG_DROP, vy: -0.5, grounded: false, dropped: true };
-      }
-      return { hang: h, x: h.edgeX - h.dir * 0.34, y: h.top - HANG_DROP, vy: 0, grounded: false };
+      const dir = h.dir, top = h.top, edge = h.edgeX;
+      const drop = () => ({hang:null, x:edge-dir*0.45, y:Math.min(Number(a.y),top-0.05), vy:-1.2, grounded:false, dropped:true});
+      if (!valid(h) || Number(i.dir) === -dir) return drop();
+      let elapsed = Math.max(0, Number(h.elapsed) || 0);
+      if (!h.pulling && !i.jumpEdge) return {hang:h,x:edge-dir*0.34,y:top-HANG_DROP,vy:0,grounded:false};
+      elapsed = Math.min(PULL_SECONDS, elapsed + stepDt);
+      const t = elapsed / PULL_SECONDS;
+      // Pull vertically first, then transfer weight across the lip.
+      const rise = smoothLedge(Math.min(1,t/0.76));
+      const over = smoothLedge(Math.max(0,(t-0.76)/0.24));
+      const x = edge + dir*(-0.34+0.79*over);
+      const y = top-HANG_DROP+(HANG_DROP+0.055)*rise-0.055*over;
+      if (t >= 1) return {hang:null,x:edge+dir*0.45,y:top,vy:0,grounded:true,climbed:true};
+      return {hang:{...h,pulling:true,elapsed,progress:t},x,y,vy:0,grounded:false};
     }
-    if (a.grounded || Number(a.vy) > 2.5 || typeof ledgeAt !== "function") return null;
-    const dir = Number(a.facing) < 0 ? -1 : 1;
-    const ledge = ledgeAt(Number(a.x) + dir * 0.5, Number(a.y), dir);
-    if (!ledge) return null;
-    const hang = { top: ledge.top, edgeX: ledge.edgeX, dir: dir };
-    return { hang: hang, x: ledge.edgeX - dir * 0.34, y: ledge.top - HANG_DROP, vy: 0, grounded: false, grabbed: true };
+    if (a.grounded || Number(a.vy)>2.5 || Number(a.regrab)>0 || typeof ledgeAt!=="function") return null;
+    const dir = Number(a.facing)<0?-1:1;
+    if (Number(i.dir)!==dir) return null;
+    const ledge = ledgeAt(Number(a.x)+dir*0.5,Number(a.y),dir);
+    if (!ledge || Math.abs(ledge.edgeX-Number(a.x))>0.72 ||
+        Math.abs(ledge.top-HANG_DROP-Number(a.y))>0.48) return null;
+    const hang = {top:ledge.top,edgeX:ledge.edgeX,dir,elapsed:0,pulling:false,progress:0};
+    if (!valid(hang)) return null;
+    return {hang,x:ledge.edgeX-dir*0.34,y:ledge.top-HANG_DROP,vy:0,grounded:false,grabbed:true};
   }
 
+  // A cut-out's forearm rotates about the elbow. Target the physical lip in
+  // world coordinates; cap the stretch so a short limb cannot become a rope.
+  function crewGripPose(dx,dy,length) {
+    const reach=Math.hypot(dx,dy);
+    if (!Number.isFinite(reach)||reach<0.001||!(length>0)) return null;
+    return {angle:Math.atan2(dx,-dy), length:Math.max(length*0.65,Math.min(length*1.25,reach))};
+  }
 
   /* One locomotion model for every character-driven mode. Levels provide
      geometry and gravity overrides; acceleration, braking, jump buffering,
@@ -2173,6 +2202,7 @@
     CREW_COMBAT_WEAPONS: WEAPONS,
     createCrewControls: createCrewControls,
     crewLedgeStep: crewLedgeStep,
+    crewGripPose: crewGripPose,
     speciesMotion: speciesMotion,
     crewSize: crewSize,
     facingFactor: facingFactor,

@@ -1396,3 +1396,8 @@ Owner live 0.17.138, 11.12.2026: rejected non-colliding dancing stripes and arro
 ### #409 / 0.17.140 — Hull Dive owner acceptance 11.12.2026
 
 Owner rejects cabin chrome, Panda overlap, disconnected damage/repair/gunner. Source: fixed 48+84px camera bands; synthetic three-hit asteroid rendered inside cabin, its visibility gated real gun event and reload resurrected it. Removed fake target and hit claims; gunner now calls actual exterior host and spends existing local ammo only when shot is created. Old external event remains compatible. Compact measured HUD, touch-only on-screen controls, Panda moved above cabin, browser layout assertion. Repair, true cargo ammunition, external hit coverage, physical cabinets/stealth and complete side-view redesign remain OPEN. Tests added/reconciled, not executed in this session; no deployment.
+
+
+### #411 / 0.17.141 — Ring physical ledge pull-up (11.12.2026)
+
+Reproduced old crewLedgeStep: jump while hanging immediately returned grounded at platform top. Replaced by 0.72s timed pull and weight transfer, grip contact pose for reachable leading cut-out forearm, real platform/clearance validation, release on invalid support or reverse input, damage/transition cleanup and regrab guard. Ring uses motionDt; flight panels unchanged. Pure motion behavior and JS parse verified in session; integrated browser/visual acceptance pending. Not a complete character rig, not a complete Ring game. No audio or deployment.
