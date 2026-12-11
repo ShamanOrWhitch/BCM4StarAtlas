@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.146",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.147",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.146",
+      title: "SPACE LABYRINTH — 0.17.147",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -5648,7 +5648,7 @@
       const b = gunBolts[i];
       b.life -= dt;
       if (b.vel) b.mesh.position.addScaledVector(b.vel, dt);
-      else b.mesh.material.opacity *= 0.82;
+      else b.mesh.material.opacity *= Math.pow(0.82, dt * 60);
       if (b.life > 0) continue;
       retireGunFx(b.mesh, b.kind);
       gunBolts.splice(i, 1);
@@ -7893,7 +7893,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.146") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.147") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

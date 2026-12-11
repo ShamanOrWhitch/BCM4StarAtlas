@@ -217,7 +217,9 @@ test("Warp hazards preserve depth separation, accelerate to 12x, and keep actual
 test("Room 1 and Room 2 wall collisions use the true pre-movement position", async () => {
   const sim = await read("mini-sim/assets/js/mini-sim.js");
   const physics = sim.slice(sim.indexOf("function updatePhysics(dt)"), sim.indexOf("function render(now)"));
-  assert.match(physics, /const collisionStart = ship\.position\.clone\(\);[\s\S]{0,160}ship\.position\.addScaledVector\(ship\.velocity, dt\);[\s\S]{0,100}collide\(collisionStart\);/);
+  assert.match(physics, /const collisionStart = ship\.position\.clone\(\);[\s\S]*?const displacement = localAcc\.clone\(\)\.multiplyScalar\(motion\.distance\)\.addScaledVector\(ship\.velocity, motion\.impulse\);[\s\S]*?ship\.position\.add\(displacement\);[\s\S]{0,100}collide\(collisionStart\);/);
+  assert.ok(physics.indexOf("const collisionStart = ship.position.clone();") < physics.indexOf("ship.position.add(displacement);"));
+  assert.ok(physics.indexOf("ship.position.add(displacement);") < physics.indexOf("collide(collisionStart);"));
   const collision = sim.slice(sim.indexOf("function collide(previousPosition)"), sim.indexOf("function updatePhysics(dt)"));
   assert.match(collision, /const before = previousPosition[\s\S]{0,130}ship\.position\.clone\(\)/);
   assert.match(collision, /const attempted = ship\.position\.clone\(\)/);

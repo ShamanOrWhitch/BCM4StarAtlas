@@ -264,3 +264,32 @@ test("fast swept hull finds first rock, near misses stay clear and glancing blow
   const embedded=S.firstRockContact({x:0,y:0,z:0},{x:0,y:0,z:0},rocks,1,{x:0,y:0,z:0});
   assert.ok(Number.isFinite(embedded.x));assert.ok(Math.abs(embedded.x)>2);
 });
+
+test("rock burst uses real r128 instancing, moves/shrinks fragments and releases buffers",()=>{
+  const ctx=vm.createContext({console,Math});
+  vm.runInContext(read("mini-sim/assets/js/three.min.js"),ctx);
+  const T=ctx.THREE;
+  assert.equal(T.REVISION,"128");
+  const code=read("mini-sim/assets/js/sector-space.js");
+  const functions=code.slice(code.indexOf("  function createRockBurst("),code.indexOf("  function updateRockShots("));
+  const F=vm.runInContext(functions+"\n({createRockBurst,updateDebrisBurst,disposeRockBurst})",ctx);
+  const b=F.createRockBurst(T,{x:10,y:20,z:30,tint:"#656565"},8,9);
+  assert.equal(b.mesh.isInstancedMesh,true);
+  assert.equal(b.mesh.count,9);
+  assert.equal(b.mesh.children.length,0);
+  assert.equal(b.mesh.frustumCulled,true);
+  const before=new T.Matrix4(),after=new T.Matrix4();
+  b.mesh.getMatrixAt(0,before);
+  assert.equal(F.updateDebrisBurst(b,0.9),true);
+  b.mesh.getMatrixAt(0,after);
+  assert.notDeepEqual(before.elements,after.elements);
+  assert.ok(after.getMaxScaleOnAxis()<before.getMaxScaleOnAxis());
+  assert.ok(b.material.emissiveIntensity<0.35);
+  assert.equal(F.updateDebrisBurst(b,0.8),false);
+  let disposed=0;
+  [b.mesh,b.geometry,b.material].forEach(o=>o.addEventListener("dispose",()=>disposed++));
+  const group=new T.Group();group.add(b.mesh);
+  F.disposeRockBurst(b);
+  assert.equal(group.children.length,0);
+  assert.equal(disposed,3);
+});

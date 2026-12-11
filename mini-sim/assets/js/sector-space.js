@@ -866,10 +866,7 @@
     live=null;
     var seen=releaseSectorTree(retiring.group,false);
     (retiring.glbSources||[]).forEach(function(source){releaseSectorTree(source,true,seen);});
-    (retiring.debris||[]).forEach(function(b){
-      if(!seen.geos.has(b.geometry)){seen.geos.add(b.geometry);b.geometry.dispose();}
-      if(!seen.mats.has(b.material)){seen.mats.add(b.material);b.material.dispose();}
-    });
+    (retiring.debris||[]).forEach(disposeRockBurst);
     releaseOniAtlases(retiring);
     if(retiring.skyMap)retiring.skyMap.dispose();
     retiring.glbCache=null;retiring.glbSources=null;
@@ -1359,22 +1356,66 @@
     if (THREE) rockBurst(THREE, r, r.size, 9);
     say("КАМЕНЬ РАЗБИТ");
   }
-  function rockBurst(THREE, r, size, pieces) {
+  // One dynamic instance batch per burst: preserve lit 3D fragments, avoid one draw per shard.
+  function createRockBurst(THREE, r, size, pieces) {
     var geometry = new THREE.IcosahedronGeometry(1, 0);
-    var material = new THREE.MeshStandardMaterial({ color: r.tint || "#6e655b", roughness: 1, metalness: 0, flatShading: true });
-    var burst = { geometry: geometry, material: material, life: 1.6, total: 1.6, pieces: [] };
+    geometry.computeBoundingSphere();
+    // r128 tests the geometry sphere: bound all instance translations over their whole lifetime.
+    geometry.boundingSphere.radius = size * 0.6 + 26;
+    var material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88,
+      metalness: 0, flatShading: true, emissive: 0xff8635, emissiveIntensity: 0.35 });
+    var mesh = new THREE.InstancedMesh(geometry, material, pieces);
+    mesh.name = "sector-rock-debris";
+    mesh.position.set(r.x,r.y,r.z);
+    mesh.frustumCulled = true;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    var burst = { mesh: mesh, geometry: geometry, material: material, life: 1.6, total: 1.6,
+      pieces: [], scratch: new THREE.Object3D() };
+    var rockColor = new THREE.Color(r.tint || "#6e655b");
     for (var i = 0; i < pieces; i += 1) {
-      var m = new THREE.Mesh(geometry, material);
-      m.name = "sector-rock-debris";
-      var away = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
-      m.position.set(r.x, r.y, r.z).addScaledVector(away, size * 0.25);
-      var scale = size * (0.1 + Math.random() * 0.14);
-      m.scale.setScalar(scale);
-      live.group.add(m);
-      burst.pieces.push({ mesh: m, scale: scale, vel: away.multiplyScalar(5 + Math.random() * 10),
-        spin: [Math.random() * 4 - 2, Math.random() * 4 - 2, Math.random() * 4 - 2] });
+      var away = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5);
+      if (away.lengthSq() < 1e-8) away.set(1,0,0);
+      away.normalize();
+      var scale = size * (0.08 + Math.random() * 0.16);
+      burst.pieces.push({ pos: away.clone().multiplyScalar(size * 0.25), scale: scale,
+        vel: away.multiplyScalar(5 + Math.random() * 10),
+        angle: [Math.random()*Math.PI,Math.random()*Math.PI,Math.random()*Math.PI],
+        spin: [Math.random()*4-2,Math.random()*4-2,Math.random()*4-2],
+        stretch: 0.65+Math.random()*0.65 });
+      mesh.setColorAt(i,rockColor.clone().multiplyScalar(0.72+Math.random()*0.5));
     }
-    (live.debris || (live.debris = [])).push(burst);
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    updateDebrisBurst(burst, 0);
+    return burst;
+  }
+  function updateDebrisBurst(b, dt) {
+    b.life -= dt;
+    if (b.life <= 0) return false;
+    var k = Math.min(1, b.life / (b.total * 0.5));
+    b.material.emissiveIntensity = 0.35 * Math.pow(b.life/b.total,4);
+    for (var i=0;i<b.pieces.length;i++) {
+      var p=b.pieces[i], o=b.scratch;
+      p.pos.addScaledVector(p.vel,dt);
+      p.angle[0]+=p.spin[0]*dt;p.angle[1]+=p.spin[1]*dt;p.angle[2]+=p.spin[2]*dt;
+      o.position.copy(p.pos);
+      o.rotation.set(p.angle[0],p.angle[1],p.angle[2]);
+      o.scale.set(p.scale*k,p.scale*k*p.stretch,p.scale*k);
+      o.updateMatrix();
+      b.mesh.setMatrixAt(i,o.matrix);
+    }
+    b.mesh.instanceMatrix.needsUpdate=true;
+    return true;
+  }
+  function disposeRockBurst(b) {
+    if (b.mesh.parent) b.mesh.parent.remove(b.mesh);
+    b.mesh.dispose(); // releases the instance matrix/colour buffers in r128
+    b.geometry.dispose();
+    b.material.dispose();
+  }
+  function rockBurst(THREE,r,size,pieces) {
+    var burst=createRockBurst(THREE,r,size,pieces);
+    live.group.add(burst.mesh);
+    (live.debris || (live.debris=[])).push(burst);
   }
   function updateRockShots(dt) {
     var shots = live.shots || [];
@@ -1389,19 +1430,10 @@
     var bursts = live.debris || [];
     for (var j = bursts.length - 1; j >= 0; j -= 1) {
       var b = bursts[j];
-      b.life -= dt;
-      if (b.life <= 0) {
-        b.pieces.forEach(function (p) { if (p.mesh.parent) p.mesh.parent.remove(p.mesh); });
-        b.geometry.dispose(); b.material.dispose();
-        bursts.splice(j, 1);
-        continue;
+      if (!updateDebrisBurst(b,dt)) {
+        disposeRockBurst(b);
+        bursts.splice(j,1);
       }
-      var k = Math.min(1, b.life / (b.total * 0.5));
-      b.pieces.forEach(function (p) {
-        p.mesh.position.addScaledVector(p.vel, dt);
-        p.mesh.rotation.x += p.spin[0] * dt; p.mesh.rotation.y += p.spin[1] * dt; p.mesh.rotation.z += p.spin[2] * dt;
-        p.mesh.scale.setScalar(p.scale * k);
-      });
     }
   }
   if (root.addEventListener) root.addEventListener("bcm:ship-shot", onShot);
