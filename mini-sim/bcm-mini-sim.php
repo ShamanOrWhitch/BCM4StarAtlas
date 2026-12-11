@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BCM Mini Space Simulation
  * Description: Self-contained 6DOF space-labyrinth test for WordPress.
- * Version: 0.17.137
+ * Version: 0.17.138
  * Author: ShamanOrWitch
  * License: GPL-2.0-or-later
  */
@@ -11,13 +11,17 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_MINI_SIM_VERSION', '0.17.137');
+define('BCM_MINI_SIM_VERSION', '0.17.138');
 define('BCM_MINI_SIM_URL', plugin_dir_url(__FILE__));
 define('BCM_MINI_SIM_PATH', plugin_dir_path(__FILE__));
 define('BCM_MINI_SIM_BACKEND', 'https://bcm4staratlas.onrender.com/api/wallet-scan');
 
 function bcm_mini_sim_get_assets()
 {
+    // Only cache this request, never persist a stale deployment inventory.
+    static $cached = null;
+    if ($cached !== null) return $cached;
+    $complete = true;
     $assets = array();
     $base_path = BCM_MINI_SIM_PATH . 'assets/';
     $allowed = array('png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'webm', 'ogg', 'mp3', 'm4a', 'wav', 'glb');
@@ -56,11 +60,13 @@ function bcm_mini_sim_get_assets()
             );
         }
     } catch (Exception $e) {
+        $complete = false;
     }
 
     usort($assets, function ($a, $b) {
         return strcasecmp($a['name'], $b['name']);
     });
+    if ($complete) $cached = $assets;
     return $assets;
 }
 
@@ -978,7 +984,7 @@ function bcm_mini_sim_shortcode($atts = array())
         <div class="bcm-mini-sim-landscape-warning">ПОВЕРНИТЕ УСТРОЙСТВО ГОРИЗОНТАЛЬНО</div>
         <div class="bcm-mini-sim-hud">
             <div class="bcm-mini-sim-brand">BCM 4 STAR ATLAS</div>
-            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.137</div>
+            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.138</div>
             <div class="bcm-mini-sim-mission">МИССИЯ: ПРОВЕРИТЬ ЭКРАНЫ И ПРИЗЕМЛИТЬСЯ НА ONICSS</div>
             <div class="bcm-mini-sim-attract-marquee" role="img" aria-label="Inspired by Star Atlas. Powered for all creatures. BCM4SA. Read-only Crew and ship console.">
                 <span class="bcm-mini-sim-attract-prefix" aria-hidden="true">BCM4SA //</span>

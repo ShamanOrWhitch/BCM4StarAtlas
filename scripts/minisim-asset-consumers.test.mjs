@@ -55,3 +55,33 @@ test("Dec09 verified byte aliases remain stock and stale equivalence is rejected
   manifest.aliases=[{path:a,canonical:b}];assert.match(inspect(dir,manifest).errors.join("\n"),/invalid stock alias/);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test("Dec09 authoring preview is a separate disposition, never a fake consumer",()=>{
+ const dir=mkdtempSync(resolve(tmpdir(),"bcm-reference-"));
+ const put=(p,s)=>{mkdirSync(dirname(resolve(dir,p)),{recursive:true});writeFileSync(resolve(dir,p),s);};
+ try{
+  const p="mini-sim/assets/mesh/example/shape_depth.png",doc="mini-sim/assets/mesh/example/README.txt",src="mini-sim/assets/js/loader.js";
+  put(p,"png");put(doc,"Offline authoring preview, not a texture.");put(src,"const live = 1;");
+  const manifest={schema:1,groups:[{id:"REF",status:"reference",reason:"offline render",reference:{kind:"authoring-preview",source:doc,anchors:["Offline authoring preview"]},files:[p]}]};
+  const r=inspect(dir,manifest);assert.deepEqual(r.errors,[]);assert.equal(r.counts.reference,1);assert.equal(r.counts.consumer,0);assert.equal(r.counts.stock,0);
+  put(src,'const texture = load("mesh/example/shape_depth.png");');
+  assert.match(inspect(dir,manifest).errors.join("\n"),/reference has runtime literal/);
+  put(src,"const live = 1;");put(doc,"changed");
+  assert.match(inspect(dir,manifest).errors.join("\n"),/reference evidence missing/);
+  put(doc,"Offline authoring preview, not a texture.");
+  const model=p.replace("shape_depth.png","shape.glb");put(model,"model");manifest.groups[0].files.push(model);
+  assert.match(inspect(dir,manifest).errors.join("\n"),/invalid authoring preview/);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});
+test("Dec09 unique basename lookup never credits ambiguous filenames",()=>{
+ const dir=mkdtempSync(resolve(tmpdir(),"bcm-names-"));
+ const put=(p,s)=>{mkdirSync(dirname(resolve(dir,p)),{recursive:true});writeFileSync(resolve(dir,p),s);};
+ try{
+  const a="mini-sim/assets/mesh/a/shape.glb",b=a.replace("/a/","/b/"),src="mini-sim/assets/js/loader.js";
+  put(a,"a");put(src,'const mesh=load("shape.glb");');
+  assert.deepEqual(inspect(dir,{schema:1,groups:[]}).unresolved,[]);
+  put(b,"b");assert.deepEqual(inspect(dir,{schema:1,groups:[]}).unresolved,[a,b]);
+  put(src,'const mesh=load("mesh/b/shape.glb");');assert.deepEqual(inspect(dir,{schema:1,groups:[]}).unresolved,[a]);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});

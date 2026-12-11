@@ -1044,46 +1044,6 @@
       ]
     },
     {
-      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_clusters_v2",
-      "status": "stock",
-      "reason": "Reviewed #319: preview JPEG is authoring reference, 3D models separately tracked as existing consumer.",
-      "files": [
-        "mini-sim/assets/mesh/asteroid_clusters_v2/preview.jpg"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_giants",
-      "status": "stock",
-      "reason": "Reviewed #319: preview JPEG is authoring reference, 3D models separately tracked as existing consumer.",
-      "files": [
-        "mini-sim/assets/mesh/asteroid_giants/preview.jpg"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_strange_shapes",
-      "status": "stock",
-      "reason": "Reviewed #319: preview JPEG is authoring reference, 3D models separately tracked as existing consumer.",
-      "files": [
-        "mini-sim/assets/mesh/asteroid_strange_shapes/preview.jpg"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_strange_shapes_2",
-      "status": "stock",
-      "reason": "Reviewed #319: preview JPEG is authoring reference, 3D models separately tracked as existing consumer.",
-      "files": [
-        "mini-sim/assets/mesh/asteroid_strange_shapes_2/preview.jpg"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_variety",
-      "status": "stock",
-      "reason": "Only preview.jpg remains, authoring reference; all eight former stock GLBs have existing source consumers verified #398.",
-      "files": [
-        "mini-sim/assets/mesh/asteroid_variety/preview.jpg"
-      ]
-    },
-    {
       "id": "AUDIT-LOSS#287:assets/mesh/characters 3d",
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
@@ -1484,11 +1444,7 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/lighthouse_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/navigation_buoy_red_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/palm_tree_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/preview.jpg",
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/race_finish_gate_depth.png"
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/preview.jpg"
       ]
     },
     {
@@ -1497,27 +1453,13 @@
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/barrier_redwhite.glb",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/barrier_redwhite_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/barrier_sandstone.glb",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/barrier_sandstone_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/bridge_support.glb",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/bridge_support_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_green_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_yellow_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/dock_platform_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/dock_straight_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/driftwood.glb",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/driftwood_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/life_ring.glb",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/life_ring_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/preview.jpg",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/rock_cluster_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/sea_rock_arch.glb",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/sea_rock_arch_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/shore_rocks_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/small_sand_islet.glb",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/small_sand_islet_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/wooden_boat_depth.png"
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/small_sand_islet.glb"
       ]
     },
     {
@@ -1525,35 +1467,7 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
-        "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_round_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_tall_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cactus_branching_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cactus_cluster_spires_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cairn_low_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cairn_tall_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cairn_wide_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/preview.jpg",
-        "mini-sim/first-planet/mesh/library/desert_details/rocks_gray_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/rocks_sandstone_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/shrub_dry_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/shrub_green_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/shrub_sage_depth.png"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:library/desert_next_stage",
-      "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
-      "files": [
-        "mini-sim/first-planet/mesh/library/desert_next_stage/desert_dome_house_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/desert_flat_canopy_tree_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/mesa_tall_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/mesa_wide_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/preview.jpg",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/red_boulder_cluster_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/red_rock_spires_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/ruined_wall_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/ruined_watchtower_depth.png"
+        "mini-sim/first-planet/mesh/library/desert_details/preview.jpg"
       ]
     },
     {
@@ -1562,18 +1476,10 @@
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_crystal_spring.glb",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_crystal_spring_depth.png",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_flower_garden.glb",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_flower_garden_depth.png",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_orchid_palms.glb",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_orchid_palms_depth.png",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_rare_bloom.glb",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_rare_bloom_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_pink_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_purple_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_white_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/preview.jpg",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/rare_turquoise_bloom_depth.png"
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/preview.jpg"
       ]
     },
     {
@@ -1581,22 +1487,10 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
-        "mini-sim/first-planet/mesh/library/desert_pack01/barrel_cactus_flower_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/cactus_cluster_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/cactus_tall_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/dead_desert_tree_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_market_awning.glb",
-        "mini-sim/first-planet/mesh/library/desert_pack01/desert_market_awning_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/desert_pyramid_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_race_banner.glb",
-        "mini-sim/first-planet/mesh/library/desert_pack01/desert_race_banner_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/preview.jpg",
-        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_arch_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_boulders_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_column_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/small_oasis.glb",
-        "mini-sim/first-planet/mesh/library/desert_pack01/small_oasis_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/stepped_desert_temple_depth.png"
+        "mini-sim/first-planet/mesh/library/desert_pack01/small_oasis.glb"
       ]
     },
     {
@@ -2651,6 +2545,224 @@
         "mini-sim/assets/mesh/ships/small/feist_darker_gray/feist_gray_parked.glb",
         "mini-sim/assets/mesh/ships/small/mik/mik_pearl_flight.glb",
         "mini-sim/assets/mesh/ships/small/mik/mik_pearl_off.glb"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:library/coastal_environment:AUTHORING-PREVIEW",
+      "status": "reference",
+      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
+      "reference": {
+        "kind": "authoring-preview",
+        "source": "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/README.txt",
+        "anchors": [
+          "*_depth.png — программное превью"
+        ]
+      },
+      "files": [
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/lighthouse_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/navigation_buoy_red_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/palm_tree_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/race_finish_gate_depth.png"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:library/coastal_pack02:AUTHORING-PREVIEW",
+      "status": "reference",
+      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
+      "reference": {
+        "kind": "authoring-preview",
+        "source": "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/README.txt",
+        "anchors": [
+          "Файлы *_depth.png — программный рендер"
+        ]
+      },
+      "files": [
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/barrier_redwhite_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/barrier_sandstone_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/bridge_support_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_green_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_yellow_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/dock_platform_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/dock_straight_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/driftwood_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/life_ring_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/rock_cluster_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/sea_rock_arch_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/shore_rocks_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/small_sand_islet_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/wooden_boat_depth.png"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:library/desert_details:AUTHORING-PREVIEW",
+      "status": "reference",
+      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
+      "reference": {
+        "kind": "authoring-preview",
+        "source": "mini-sim/first-planet/mesh/library/desert_details/README.txt",
+        "anchors": [
+          "PNG — программный рендер с буфером глубины"
+        ]
+      },
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_round_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_tall_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/cactus_branching_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/cactus_cluster_spires_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/cairn_low_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/cairn_tall_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/cairn_wide_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/rocks_gray_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/rocks_sandstone_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/shrub_dry_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/shrub_green_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/shrub_sage_depth.png"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:library/desert_next_stage:AUTHORING-PREVIEW",
+      "status": "reference",
+      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
+      "reference": {
+        "kind": "authoring-preview",
+        "source": "mini-sim/first-planet/mesh/library/desert_next_stage/README.txt",
+        "anchors": [
+          "preview.jpg и *_depth.png — программные изображения"
+        ]
+      },
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_next_stage/desert_dome_house_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/desert_flat_canopy_tree_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/mesa_tall_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/mesa_wide_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/preview.jpg",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/red_boulder_cluster_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/red_rock_spires_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/ruined_wall_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/ruined_watchtower_depth.png"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:library/desert_oasis_pack:AUTHORING-PREVIEW",
+      "status": "reference",
+      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
+      "reference": {
+        "kind": "authoring-preview",
+        "source": "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/README.txt",
+        "anchors": [
+          "PNG — программный рендер с буфером глубины"
+        ]
+      },
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_crystal_spring_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_flower_garden_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_orchid_palms_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_rare_bloom_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_pink_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_purple_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_white_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/rare_turquoise_bloom_depth.png"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:library/desert_pack01:AUTHORING-PREVIEW",
+      "status": "reference",
+      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
+      "reference": {
+        "kind": "authoring-preview",
+        "source": "mini-sim/first-planet/mesh/library/desert_pack01/README.txt",
+        "anchors": [
+          "PNG depth — программное превью"
+        ]
+      },
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_pack01/barrel_cactus_flower_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/cactus_cluster_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/cactus_tall_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/dead_desert_tree_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/desert_market_awning_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/desert_pyramid_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/desert_race_banner_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_arch_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_boulders_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_column_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/small_oasis_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/stepped_desert_temple_depth.png"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_clusters_v2:AUTHORING-PREVIEW",
+      "status": "reference",
+      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
+      "reference": {
+        "kind": "authoring-preview",
+        "source": "mini-sim/assets/mesh/asteroid_clusters_v2/README.txt",
+        "anchors": [
+          "На превью"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/asteroid_clusters_v2/preview.jpg"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_giants:AUTHORING-PREVIEW",
+      "status": "reference",
+      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
+      "reference": {
+        "kind": "authoring-preview",
+        "source": "mini-sim/assets/mesh/asteroid_giants/README.txt",
+        "anchors": [
+          "Превью масштабирует каждый объект"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/asteroid_giants/preview.jpg"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_strange_shapes:AUTHORING-PREVIEW",
+      "status": "reference",
+      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
+      "reference": {
+        "kind": "authoring-preview",
+        "source": "mini-sim/assets/mesh/asteroid_strange_shapes/README.txt",
+        "anchors": [
+          "Превью масштабирует каждый отдельно"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/asteroid_strange_shapes/preview.jpg"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_strange_shapes_2:AUTHORING-PREVIEW",
+      "status": "reference",
+      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
+      "reference": {
+        "kind": "authoring-preview",
+        "source": "mini-sim/assets/mesh/asteroid_strange_shapes_2/README.txt",
+        "anchors": [
+          "В превью формы масштабированы отдельно"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/asteroid_strange_shapes_2/preview.jpg"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_variety:AUTHORING-PREVIEW",
+      "status": "reference",
+      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
+      "reference": {
+        "kind": "authoring-preview",
+        "source": "mini-sim/assets/mesh/asteroid_variety/README.txt",
+        "anchors": [
+          "На превью все объекты увеличены по отдельности"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/asteroid_variety/preview.jpg"
       ]
     }
   ],

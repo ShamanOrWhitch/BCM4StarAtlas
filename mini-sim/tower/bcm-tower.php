@@ -70,6 +70,10 @@ function bcm_tower_asset_urls($assets, $pattern, $type = 'image') {
 }
 
 function bcm_tower_scan_local_assets() {
+    // Only cache this request, never persist a stale deployment inventory.
+    static $cached = null;
+    if ($cached !== null) return $cached;
+    $complete = true;
     $assets = array();
     $base_path = BCM_TOWER_PATH . 'assets/';
     $allowed = array('png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'webm', 'ogg', 'mp3', 'm4a', 'wav');
@@ -105,12 +109,14 @@ function bcm_tower_scan_local_assets() {
             );
         }
     } catch (Exception $e) {
+        $complete = false;
     }
 
     usort($assets, function ($a, $b) {
         return strcasecmp($a['name'], $b['name']);
     });
 
+    if ($complete) $cached = $assets;
     return $assets;
 }
 
