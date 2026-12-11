@@ -212,3 +212,7 @@ Duplicate basenames under assets/js/scetchs no longer override canonical assets/
 
 ### 0.17.132 — Dec09 deterministic asset resolver (#399)
 Exact qualified paths no longer silently load unrelated basenames. Root exact names retain precedence, unique basename aliases indexed once, ambiguous names fail closed, slash/case normalized. Existing assets lookup is O(1) instead of scanning all keys on fallback. Actual extracted resolver RED missing qualified hull returned /alpha; GREEN 16 checks across both catalogue orders. Verified one existing main-menu backdrop, stock 424 / consumer 661. No new model, no changes to catalog or protected systems. Full CI/browser pending; no site deployment.
+
+
+### 0.17.133 — ONI atlas lifecycle (#400)
+Five already-used atlas sources now share one request per sector; late success after sector retirement releases its texture, failed decode can retry on next sector, anisotropy follows GPU limits. SectorSpace clear releases its own atlas maps after material cleanup and is called before final Mini-Sim scene release. Extracted new loader tests verified shared promise, one disposal per texture, late result null, retry across sector, anisotropy cap. No additional model or art. Full browser/CI pending; no deployment.

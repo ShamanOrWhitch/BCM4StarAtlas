@@ -354,19 +354,34 @@
     var at = src.indexOf("mini-sim/assets/js/");
     return at >= 0 ? src.slice(0, at) + "mini-sim/assets/" + rel : "assets/" + rel;
   }
-  var boulderTex = {};
-  function loadBoulderTex(THREE, set) {
-    if (boulderTex[set]) return boulderTex[set];
-    var A = root.BCMOniBoulderAtlas && root.BCMOniBoulderAtlas[set];
-    boulderTex[set] = new Promise(function (done) {
-      if (!A || !THREE.TextureLoader) return done(null);
-      new THREE.TextureLoader().load(fileUrl("oni-asteroids/" + A.file), function (tex) {
-        if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
-        tex.anisotropy = 4;
-        done(tex);
-      }, undefined, function () { done(null); });
+  // The atlas belongs to the live sector, just like its GLB source cache.
+  // Rotated/growth texture copies are owned by their own sprite materials.
+  function loadOniAtlas(THREE, file, anisotropy) {
+    var mine = live;
+    if (!mine || !file || !THREE.TextureLoader) return Promise.resolve(null);
+    var cache = mine.oniAtlasCache || (mine.oniAtlasCache = Object.create(null));
+    if (cache[file]) return cache[file];
+    cache[file] = new Promise(function(done) {
+      try {
+        new THREE.TextureLoader().load(fileUrl("oni-asteroids/" + file), function(tex) {
+          if (live !== mine) { tex.dispose(); return done(null); }
+          if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
+          if (anisotropy) tex.anisotropy = Math.min(anisotropy, mine.runtime?.renderer?.capabilities?.getMaxAnisotropy?.() || 1);
+          (mine.oniAtlasTextures || (mine.oniAtlasTextures = new Set())).add(tex);
+          done(tex);
+        }, undefined, function() { done(null); });
+      } catch(e) { done(null); }
     });
-    return boulderTex[set];
+    return cache[file];
+  }
+  function releaseOniAtlases(mine) {
+    (mine.oniAtlasTextures || []).forEach(function(tex) { tex.dispose(); });
+    mine.oniAtlasTextures = null;
+    mine.oniAtlasCache = null;
+  }
+  function loadBoulderTex(THREE, set) {
+    var A = root.BCMOniBoulderAtlas && root.BCMOniBoulderAtlas[set];
+    return loadOniAtlas(THREE, A && A.file, 4);
   }
   /** A boulder mesh: an icosphere drawn to the picture's outline, flattened, roughened, smooth-shaded, the picture on it. */
   function boulderMesh(THREE, tex, atlasSet, item, r) {
@@ -492,18 +507,9 @@
       else buildBoulder(THREE, r, slot, mine.group, mine);
     });
   }
-  var zoneAtlas = null;
   function loadZoneAtlas(THREE) {
-    if (zoneAtlas) return zoneAtlas;
     var A = root.BCMOniZoneAtlas;
-    zoneAtlas = new Promise(function (done) {
-      if (!A || !THREE.TextureLoader) return done(null);
-      new THREE.TextureLoader().load(fileUrl("oni-asteroids/" + A.file), function (tex) {
-        if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
-        done(tex);
-      }, undefined, function () { done(null); });
-    });
-    return zoneAtlas;
+    return loadOniAtlas(THREE, A && A.file, 0);
   }
   /** Stencils and growths on a loaded rock: a ray from outside finds its surface. */
   function dressRock(THREE, o, r) {
@@ -864,6 +870,7 @@
       if(!seen.geos.has(b.geometry)){seen.geos.add(b.geometry);b.geometry.dispose();}
       if(!seen.mats.has(b.material)){seen.mats.add(b.material);b.material.dispose();}
     });
+    releaseOniAtlases(retiring);
     if(retiring.skyMap)retiring.skyMap.dispose();
     retiring.glbCache=null;retiring.glbSources=null;
   }

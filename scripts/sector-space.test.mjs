@@ -220,3 +220,20 @@ test("a destroyed or detached hidden Tufa cannot attach a late GLB",()=>{
   assert.match(block,/live !== mine \|\| lk\.hp <= 0 \|\| lk\.obj\.parent !== mine\.group/);
   assert.match(block,/dressLurker\(THREE, lk, res\[0\], res\[1\], L\)/);
 });
+
+
+test("Dec09 ONI atlas ownership shares a source per sector and retires stale loads",async()=>{
+ const code=src.slice(src.indexOf("  function loadOniAtlas("),src.indexOf("  /** A boulder mesh:"));
+ const api=Function("var live=null;var fileUrl=x=>x;var root={BCMOniBoulderAtlas:{bare:{file:'bare.webp'}}};"+code+";return {loadBoulderTex,loadOniAtlas,releaseOniAtlases,setLive:x=>live=x}")();
+ let callbacks=[],count=0;
+ const THREE={TextureLoader:class{load(url,ok,_,bad){count++;callbacks.push({ok,bad});}},sRGBEncoding:3001};
+ const tex=()=>({closed:0,dispose(){this.closed++}});
+ const a={runtime:{renderer:{capabilities:{getMaxAnisotropy:()=>2}}}};api.setLive(a);
+ const one=api.loadBoulderTex(THREE,"bare"),two=api.loadBoulderTex(THREE,"bare");
+ assert.equal(one,two);assert.equal(count,1);
+ const t=tex();callbacks.shift().ok(t);assert.equal(await one,t);assert.equal(t.anisotropy,2);
+ const late=api.loadOniAtlas(THREE,"late.webp",0);api.setLive(null);api.releaseOniAtlases(a);
+ const l=tex();callbacks.shift().ok(l);assert.equal(await late,null);assert.equal(l.closed,1);assert.equal(t.closed,1);
+ api.setLive({});const fail=api.loadBoulderTex(THREE,"bare");callbacks.shift().bad();assert.equal(await fail,null);
+ api.setLive({});const retry=api.loadBoulderTex(THREE,"bare");const next=tex();callbacks.shift().ok(next);assert.equal(await retry,next);
+});
