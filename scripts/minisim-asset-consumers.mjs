@@ -74,8 +74,21 @@ export function inspect(root,manifest){
       registered.set(p,group);
     }
   }
+  // A byte-identical authoring alias stays stock, never masquerades as
+  // a second runtime consumer. Enforce the equality on every inventory run.
+  const aliases=new Map();
+  for(const row of manifest.aliases??[]){
+    const p=row?.path,q=row?.canonical;
+    if(!actual.has(p)||!actual.has(q)||p===q||aliases.has(p)||registered.get(p)?.status!=="stock"||registered.get(q)?.status!=="consumer"){
+      errors.push("invalid stock alias: "+p);continue;
+    }
+    if(!readFileSync(resolve(root,p)).equals(readFileSync(resolve(root,q)))){
+      errors.push("stock alias bytes changed: "+p);continue;
+    }
+    aliases.set(p,q);
+  }
   const unresolved=files.filter(p=>!direct.has(p)&&!registered.has(p));
-  const rows=files.map(p=>{const group=registered.get(p);return {path:p,status:direct.has(p)?"literal":group?.status??"unregistered",source:direct.get(p)??group?.consumer?.source??null,task:group?.id??null};});
+  const rows=files.map(p=>{const group=registered.get(p);return {path:p,status:direct.has(p)?"literal":group?.status??"unregistered",source:direct.get(p)??group?.consumer?.source??null,task:group?.id??null,aliasOf:aliases.get(p)??null};});
   return {files:rows,unresolved,errors,counts:Object.fromEntries(["literal","consumer","stock","unregistered"].map(k=>[k,rows.filter(r=>r.status===k).length]))};
 }
 export function readManifest(root){return JSON.parse(readFileSync(resolve(root,"mini-sim/ASSET_CONSUMERS.json"),"utf8"));}

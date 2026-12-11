@@ -41,3 +41,17 @@ test("PROCESS-A1: new file in existing stock folder is rejected, stale consumer 
   assert.match(inspect(dir,dynamic).errors[0],/consumer evidence missing/);
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
+
+
+test("Dec09 verified byte aliases remain stock and stale equivalence is rejected",()=>{
+ const dir=mkdtempSync(resolve(tmpdir(),"bcm-alias-"));
+ const put=(p,s)=>{mkdirSync(dirname(resolve(dir,p)),{recursive:true});writeFileSync(resolve(dir,p),s);};
+ try{
+  const a="mini-sim/assets/mesh/one.glb",b="mini-sim/assets/mesh/duplicate.glb",source="mini-sim/assets/js/loader.js";
+  put(a,"same");put(b,"same");put(source,'const file = "mesh/one.glb";');
+  const manifest={schema:1,groups:[{id:"LIVE",status:"consumer",reason:"loader",files:[a],consumer:{source,anchors:['"mesh/one.glb"']}},{id:"SOURCE",status:"stock",reason:"source copy",files:[b]}],aliases:[{path:b,canonical:a}]};
+  const result=inspect(dir,manifest);assert.deepEqual(result.errors,[]);assert.equal(result.files.find(row=>row.path===b).status,"stock");assert.equal(result.files.find(row=>row.path===b).aliasOf,a);
+  put(b,"changed");assert.match(inspect(dir,manifest).errors.join("\n"),/stock alias bytes changed/);
+  manifest.aliases=[{path:a,canonical:b}];assert.match(inspect(dir,manifest).errors.join("\n"),/invalid stock alias/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});

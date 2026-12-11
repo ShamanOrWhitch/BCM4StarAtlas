@@ -216,3 +216,7 @@ Exact qualified paths no longer silently load unrelated basenames. Root exact na
 
 ### 0.17.133 — ONI atlas lifecycle (#400)
 Five already-used atlas sources now share one request per sector; late success after sector retirement releases its texture, failed decode can retry on next sector, anisotropy follows GPU limits. SectorSpace clear releases its own atlas maps after material cleanup and is called before final Mini-Sim scene release. Extracted new loader tests verified shared promise, one disposal per texture, late result null, retry across sector, anisotropy cap. No additional model or art. Full browser/CI pending; no deployment.
+
+
+### #400 — exact existing consumers and duplicate evidence (audit-only after .133)
+Seven existing crew fallback paths, six catalogue wreck consumers and one existing JahMan mobile path reconciled against real source loaders. 15 stock files proven byte-identical to registered consumer files using exact Git blob SHA at 1a8f32b0; kept stock, with explicit alias mapping and gate checks for drift, invalid canonical and no fake runtime consumer. Updated ONI anchor after loader refactor. 410 stock / 675 consumer. Source evidence only, not browser frames; no model replacement. No version bump for audit-only followup.

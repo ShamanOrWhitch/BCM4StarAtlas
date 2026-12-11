@@ -1094,15 +1094,11 @@
         "mini-sim/assets/mesh/characters 3d/high/high_prototype (4).glb",
         "mini-sim/assets/mesh/characters 3d/high/high_prototype (5).glb",
         "mini-sim/assets/mesh/characters 3d/high/high_prototype (6).glb",
-        "mini-sim/assets/mesh/characters 3d/high/high_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/human/campōss_prototype.glb",
-        "mini-sim/assets/mesh/characters 3d/human/hahnemann_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/human/ja_victorn_dreads.glb",
-        "mini-sim/assets/mesh/characters 3d/human/ja_victorn_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/human/vondell_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/mierese/marhx_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/mierese/mierese bocoqebu_face_test.glb",
-        "mini-sim/assets/mesh/characters 3d/mierese/mierese_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/profound/arlinasija_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/profound/arpaikva_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/profound/arpaikva_silhouette_test.glb",
@@ -1113,16 +1109,13 @@
         "mini-sim/assets/mesh/characters 3d/profound/profound_prototype (3).glb",
         "mini-sim/assets/mesh/characters 3d/profound/profound_prototype (4).glb",
         "mini-sim/assets/mesh/characters 3d/profound/profound_prototype (5).glb",
-        "mini-sim/assets/mesh/characters 3d/profound/profound_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/sogmian/crew_alien_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/sogmian/trandor_prosthesis_device.glb",
-        "mini-sim/assets/mesh/characters 3d/sogmian/trandor_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/sogmian/yuma_face_test.glb",
         "mini-sim/assets/mesh/characters 3d/ustur/coven_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/ustur/pricer_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/ustur/shoaix_prototype.glb",
-        "mini-sim/assets/mesh/characters 3d/ustur/unkiai_prototype.glb",
-        "mini-sim/assets/mesh/characters 3d/ustur/ustur_prototype.glb"
+        "mini-sim/assets/mesh/characters 3d/ustur/unkiai_prototype.glb"
       ]
     },
     {
@@ -1210,8 +1203,7 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
-        "mini-sim/assets/mesh/jahman_optimized/jahman_balanced.glb",
-        "mini-sim/assets/mesh/jahman_optimized/jahman_mobile.glb"
+        "mini-sim/assets/mesh/jahman_optimized/jahman_balanced.glb"
       ]
     },
     {
@@ -1272,12 +1264,6 @@
         "mini-sim/assets/mesh/ships/small/mik/mik_indigo_off.glb",
         "mini-sim/assets/mesh/ships/small/mik/mik_pearl_flight.glb",
         "mini-sim/assets/mesh/ships/small/mik/mik_pearl_off.glb",
-        "mini-sim/assets/mesh/ships/wrecks/calico-hero.glb",
-        "mini-sim/assets/mesh/ships/wrecks/imp-tip.glb",
-        "mini-sim/assets/mesh/ships/wrecks/mamba-ex.glb",
-        "mini-sim/assets/mesh/ships/wrecks/pearce-x4.glb",
-        "mini-sim/assets/mesh/ships/wrecks/rainbow-phi.glb",
-        "mini-sim/assets/mesh/ships/wrecks/unibomba.glb",
         "mini-sim/assets/mesh/ships/xsmall/maxhog/maxhog_blue_rig.glb",
         "mini-sim/assets/mesh/ships/xsmall/maxhog/maxhog_red_rig.glb",
         "mini-sim/assets/mesh/ships/xsmall/maxhog/maxhog_white_rig.glb",
@@ -2459,7 +2445,7 @@
         "anchors": [
           "var A = root.BCMOniBoulderAtlas && root.BCMOniBoulderAtlas[set];",
           "var A = root.BCMOniZoneAtlas;",
-          "new THREE.TextureLoader().load(fileUrl(\"oni-asteroids/\" + A.file)",
+          "new THREE.TextureLoader().load(fileUrl(\"oni-asteroids/\" + file)",
           "loadBoulderTex(THREE, r.boulder.set).then",
           "loadZoneAtlas(THREE).then"
         ]
@@ -2563,6 +2549,130 @@
       "files": [
         "mini-sim/assets/perference bg.png"
       ]
+    },
+    {
+      "id": "DEC09-CREW-FALLBACK-EXISTING",
+      "status": "consumer",
+      "reason": "Seven actual species-specific legacy fallbacks (island loadIslandCrew uses jointed first, then the exact legacy path). No new model selection; fallback only.",
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/ships.ts",
+        "anchors": [
+          "export function characterPath(species: string)",
+          "\"characters 3d/high/high_prototype.glb\"",
+          "\"characters 3d/human/hahnemann_prototype.glb\"",
+          "\"characters 3d/human/ja_victorn_prototype.glb\"",
+          "\"characters 3d/mierese/mierese_prototype.glb\"",
+          "\"characters 3d/profound/profound_prototype.glb\"",
+          "\"characters 3d/sogmian/trandor_prototype.glb\"",
+          "\"characters 3d/ustur/ustur_prototype.glb\""
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/characters 3d/high/high_prototype.glb",
+        "mini-sim/assets/mesh/characters 3d/human/hahnemann_prototype.glb",
+        "mini-sim/assets/mesh/characters 3d/human/ja_victorn_prototype.glb",
+        "mini-sim/assets/mesh/characters 3d/mierese/mierese_prototype.glb",
+        "mini-sim/assets/mesh/characters 3d/profound/profound_prototype.glb",
+        "mini-sim/assets/mesh/characters 3d/sogmian/trandor_prototype.glb",
+        "mini-sim/assets/mesh/characters 3d/ustur/ustur_prototype.glb"
+      ]
+    },
+    {
+      "id": "DEC09-CATALOG-WRECK-EXISTING",
+      "status": "consumer",
+      "reason": "Six catalogue wreck paths checked exactly; existing sector and battle loaders select these forms. No new hull.",
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/sector/sector-scene.ts",
+        "anchors": [
+          "const ships = [...PILOT_SHIPS, ...ASTEROID_SHOW].filter((s) => s.wreckFile);",
+          "place(shipUrl(s.wreckFile)"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/ships/wrecks/calico-hero.glb",
+        "mini-sim/assets/mesh/ships/wrecks/imp-tip.glb",
+        "mini-sim/assets/mesh/ships/wrecks/mamba-ex.glb",
+        "mini-sim/assets/mesh/ships/wrecks/pearce-x4.glb",
+        "mini-sim/assets/mesh/ships/wrecks/rainbow-phi.glb",
+        "mini-sim/assets/mesh/ships/wrecks/unibomba.glb"
+      ]
+    },
+    {
+      "id": "DEC09-JAHMAN-MOBILE-EXISTING",
+      "status": "consumer",
+      "reason": "Existing island JahMan mobile model, already selected by loader; balanced and original remain for owner review.",
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "propUrl(\"jahman_optimized/jahman_mobile.glb\")",
+          "await loader.loadAsync(jahUrl)"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/jahman_optimized/jahman_mobile.glb"
+      ]
+    }
+  ],
+  "aliases": [
+    {
+      "path": "mini-sim/assets/js/asteroids_src/large_01.glb",
+      "canonical": "mini-sim/assets/mesh/asteroid_variety/large_01.glb"
+    },
+    {
+      "path": "mini-sim/assets/js/asteroids_src/large_02.glb",
+      "canonical": "mini-sim/assets/mesh/asteroid_variety/large_02.glb"
+    },
+    {
+      "path": "mini-sim/assets/js/asteroids_src/medium_01.glb",
+      "canonical": "mini-sim/assets/mesh/asteroid_variety/medium_01.glb"
+    },
+    {
+      "path": "mini-sim/assets/js/asteroids_src/medium_02.glb",
+      "canonical": "mini-sim/assets/mesh/asteroid_variety/medium_02.glb"
+    },
+    {
+      "path": "mini-sim/assets/js/asteroids_src/small_01.glb",
+      "canonical": "mini-sim/assets/mesh/asteroid_variety/small_01.glb"
+    },
+    {
+      "path": "mini-sim/assets/js/asteroids_src/small_02.glb",
+      "canonical": "mini-sim/assets/mesh/asteroid_variety/small_02.glb"
+    },
+    {
+      "path": "mini-sim/assets/js/scetchs/01-star-tunnel.svg",
+      "canonical": "mini-sim/assets/scetchs/01-star-tunnel.svg"
+    },
+    {
+      "path": "mini-sim/assets/js/scetchs/02-particle-seed.svg",
+      "canonical": "mini-sim/assets/scetchs/02-particle-seed.svg"
+    },
+    {
+      "path": "mini-sim/assets/js/scetchs/03-energy-waves.svg",
+      "canonical": "mini-sim/assets/scetchs/03-energy-waves.svg"
+    },
+    {
+      "path": "mini-sim/assets/js/scetchs/04-scan-transition.svg",
+      "canonical": "mini-sim/assets/scetchs/04-scan-transition.svg"
+    },
+    {
+      "path": "mini-sim/assets/js/scetchs/05-deep-parallax.svg",
+      "canonical": "mini-sim/assets/scetchs/05-deep-parallax.svg"
+    },
+    {
+      "path": "mini-sim/assets/js/scetchs/06-portal-shift.svg",
+      "canonical": "mini-sim/assets/scetchs/06-portal-shift.svg"
+    },
+    {
+      "path": "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_orange_rig.glb",
+      "canonical": "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_orange_mech.glb"
+    },
+    {
+      "path": "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_white_rig.glb",
+      "canonical": "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_white_mech.glb"
+    },
+    {
+      "path": "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_yellow_rig.glb",
+      "canonical": "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_yellow_mech.glb"
     }
   ]
 }
