@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.148",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.149",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.148",
+      title: "SPACE LABYRINTH — 0.17.149",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -5615,7 +5615,8 @@
   function pilotShot() {
     if (pilotShotCd > 0 || !running) return false;
     const D = window.BCMShipDamage;
-    const guns = D && typeof D.effects === "function" ? D.effects().guns : 1;
+    const guns = D && typeof D.effects === "function" ? D.effects().guns * (D.electricalPower?.() ?? 1) : 1;
+    if(guns<=.15)return false;
     pilotShotCd = 0.35;
     return !!shipBolt({ yaw: 0, pitch: 0 }, guns, 0xffd27a, "ship-pilot-bolt");
   }
@@ -6089,6 +6090,7 @@
       inn.vertical * ship.verticalThrust,
       -inn.thrust * ship.thrust
     ).applyQuaternion(ship.quaternion);
+    localAcc.multiplyScalar(window.BCMShipDamage?.effects?.().thrust ?? 1);
     const motion = flightCoefficients(ship.linearDrag, dt);
     const collisionStart = ship.position.clone();
     // Integrate the displacement from the OLD velocity before updating it.
@@ -7893,7 +7895,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.148") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.149") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

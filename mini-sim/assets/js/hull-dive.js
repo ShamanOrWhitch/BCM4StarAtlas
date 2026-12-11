@@ -787,7 +787,7 @@
           viewResizeObserver.observe(root.querySelector(selector));
       }
       view.appendChild(renderer.domElement);
-      scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+      const cabinLight=new THREE.AmbientLight(0xffffff,0.85);scene.add(cabinLight);root._cabinLight=cabinLight;
       const hullTexture = makeHullSideTexture(THREE, en);
       const hullMaterial = new THREE.MeshStandardMaterial({ map: hullTexture, color: 0xffffff, metalness: 0.42, roughness: 0.5 });
       const plateMaterials = { floor: hullMaterial.clone(), wall: hullMaterial, trim: hullMaterial.clone() };
@@ -1032,19 +1032,20 @@
         let action = "";
         let roomIndex = roomAt(point.x);
         const D = core();
-        if(crewIndex<0&&players.some((player,index)=>localControl(player,index,point.x))){
+        if(crewIndex<0&&D?.DOOR_X.some(x=>Math.abs(x-point.x)<.4)&&players.some((player,index)=>localControl(player,index,point.x))){
           event.preventDefault();return;
         }
         // Pick the drawn part itself, not a different damaged part in the same room.
         const target = D && D.ship().parts.filter(p => (p.condition < 100 || p.breach > 0) && partMeshes[p.id])
           .map(p => ({ p, d: Math.hypot(point.x - partMeshes[p.id].position.x, point.y - partMeshes[p.id].position.y) }))
           .filter(t => t.d < 0.48).sort((a,b) => a.d - b.d)[0]?.p;
-        const repairer = target ? players.findIndex((p,i) => !p.recovering && !p.survival?.read()?.incapacitated && i !== helmOwner && D.canReach(target, p.x, p.y)) : -1;
+        const repairer = target ? players.findIndex((p,i) => !p.recovering && !p.survival?.read()?.incapacitated && i !== helmOwner && !postOf(i) && D.canReach(target, p.x, p.y)) : -1;
         if (target && repairer >= 0) {
           action = "repair";
         } else if (crewIndex >= 0) {
           action = "drag";
         } else {
+          if(!target&&point.y<.4&&players.some((player,index)=>localControl(player,index,point.x))){event.preventDefault();return;}
           const surface = floor + Math.max(0.04, water[roomIndex] * 3.15);
           if (water[roomIndex] > 0.015 &&
               point.y >= floor - 0.08 && point.y <= surface + 0.24) {
@@ -1125,12 +1126,7 @@
       notifyStatus(say("Выстрел · боезапас ", "Shot fired · ammo ") + ammo + "/" + maxAmmo, 900);
     }
 
-    function roomAt(x) {
-      for (let i = 0; i < rooms.length; i += 1) {
-        if (x >= rooms[i].x0 && x <= rooms[i].x1) return i;
-      }
-      return x < 0 ? 0 : 2;
-    }
+    function roomAt(x) { return x < -2 ? 0 : x < 2 ? 1 : 2; }
 
     const repairTargets = players.map(() => null);
     function tick(now) {
@@ -1300,7 +1296,7 @@
       const mending = [];
       const worked = new Set();
       players.forEach((player, index) => {
-        if (!inputs[index].repair || index === helmOwner || !D) { repairTargets[index] = null; return; }
+        if (!inputs[index].repair || index === helmOwner || postOf(index) || !D) { repairTargets[index] = null; return; }
         let target = repairTargets[index] && D.part(repairTargets[index]);
         if (!D.canReach(target, player.x, player.y)) {
           target = D.partAt(player.x, player.y);
@@ -1325,7 +1321,7 @@
       if (pointerInteraction && pointerInteraction.action === "repair" && D && pointerInteraction.partId) {
         const target = D.part(pointerInteraction.partId);
         const index = pointerInteraction.playerIndex, player = players[index];
-        const r = target && player && !player.recovering && !player.survival?.read()?.incapacitated && index !== helmOwner && D.canReach(target, player.x, player.y) && !worked.has(target.id)
+        const r = target && player && !player.recovering && !player.survival?.read()?.incapacitated && index !== helmOwner && !postOf(index) && D.canReach(target, player.x, player.y) && !worked.has(target.id)
           ? D.repair(target.id, dt) : null;
         if (r) { worked.add(target.id); mending.push({ part: target, r }); }
       }
@@ -1435,9 +1431,10 @@
         });
       });
       if(D){
+        if(root._cabinLight)root._cabinLight.intensity=.35+.5*D.electricalPower();
         doorMeshes.forEach(({panel,lamp},i)=>{
           const open=D.ship().bulkheads[i].open;
-          panel.scale.y+=((open?.06:1)-panel.scale.y)*Math.min(1,dt*10);
+          panel.scale.y+=((open ? .06 : 1)-panel.scale.y)*Math.min(1,dt*10);
           panel.position.y=floor+(2.65*(1-panel.scale.y));
           lamp.material.color.setHex(open?0x64dba0:0xffa442);
         });

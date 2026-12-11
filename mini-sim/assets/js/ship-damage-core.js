@@ -149,13 +149,15 @@
     if (!room) return false;
     const old=state.crewSurvival[id] || {reserveMs:SUIT_MS,hpMilli:CREW_HP_MILLI};
     const next={...old};
-    if(room.air<0.3||submerged===true){
+    const heat=room.fire>.2?Math.round(8*room.fire*elapsedMs):0;
+    if(room.air<0.3||room.smoke>.65||submerged===true){
       next.reserveMs=Math.max(0,old.reserveMs-elapsedMs);
       next.hpMilli=Math.max(0,old.hpMilli-5*Math.max(0,elapsedMs-old.reserveMs));
     }else{
       next.reserveMs=Math.min(SUIT_MS,old.reserveMs+elapsedMs);
-      if(resting)next.hpMilli=Math.min(CREW_HP_MILLI,old.hpMilli+5*elapsedMs);
+      if(resting&&!heat)next.hpMilli=Math.min(CREW_HP_MILLI,old.hpMilli+5*elapsedMs);
     }
+    if(heat)next.hpMilli=Math.max(0,next.hpMilli-heat);
     if(next.reserveMs===old.reserveMs&&next.hpMilli===old.hpMilli)return false;
     state.crewSurvival[id]=next;dirty=true;return true;
   }

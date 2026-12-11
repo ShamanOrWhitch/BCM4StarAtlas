@@ -237,3 +237,10 @@ test("bulkheads conserve fluid, local pump and electrical failure are physical a
   R.setShip({id:"new"});assert.equal(R.ship().bulkheads[0].open,true);
   R.setShip({id:"rescue"});assert.equal(R.ship().bulkheads[0].open,false);
 });
+
+test("smoke and flame injure real crew, and safe recovery cannot occur during fire",()=>{
+ const {D}=page();D.setShip({id:"s"});const r=D.ship().rooms[1];r.smoke=.9;r.fire=.5;
+ D.advanceCrewSurvival("engineer",1000,"hold",false);
+ assert.equal(D.crewSurvival("engineer").airSeconds,59);assert.equal(D.crewSurvival("engineer").health,96);
+ r.smoke=0;r.fire=0;D.advanceCrewSurvival("engineer",1000,"hold",true);assert.equal(D.crewSurvival("engineer").health,100);
+});
