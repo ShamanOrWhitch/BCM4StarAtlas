@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.145",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.146",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.145",
+      title: "SPACE LABYRINTH — 0.17.146",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -5025,6 +5025,8 @@
       try { window.BCMSectorSpace.clear(); } catch (e) {}
     }
 
+    disposeAllGunFx();
+
     const seenTextures = new Set();
     const seenMaterials = new Set();
     const seenGeometries = new Set();
@@ -5494,6 +5496,57 @@
   // Posts in the hold (IDEA-032): manned shields show as a bubble round the ship; the hold's gun fires out of its nose.
   let shieldBubble = null;
   const gunBolts = [];
+  const gunFxFree = { tracer: [], flash: [] };
+  const gunFxLimit = 12;
+
+  function acquireGunFx(kind, color, opacity) {
+    const free = gunFxFree[kind];
+    let mesh = free.pop();
+    if (!mesh) {
+      const geometry = kind === "tracer"
+        ? new THREE.CylinderGeometry(0.20, 0.20, 14, 6, 1, true)
+        : new THREE.SphereGeometry(0.42, 8, 6);
+      mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+      if (kind === "tracer") {
+        // Narrow hot core inside a coloured halo; no extra dynamic light or postprocessing.
+        const halo = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+        }));
+        halo.scale.set(2.3, 1, 2.3);
+        mesh.add(halo);
+      }
+    }
+    mesh.material.color.setHex(color);
+    mesh.material.opacity = opacity;
+    if (kind === "tracer") {
+      mesh.children[0].material.color.setHex(color);
+      mesh.children[0].material.opacity = opacity * 0.18;
+      mesh.material.color.lerp(new THREE.Color(0xffffff), 0.65);
+    }
+    return mesh;
+  }
+  function disposeGunFx(mesh) {
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+    mesh.children.forEach(child => child.material.dispose()); // halo shares the core geometry
+  }
+  function retireGunFx(mesh, kind) {
+    scene.remove(mesh);
+    const free = gunFxFree[kind];
+    if (free.length < gunFxLimit) free.push(mesh);
+    else disposeGunFx(mesh);
+  }
+  function disposeAllGunFx() {
+    gunBolts.forEach(b => { scene.remove(b.mesh); disposeGunFx(b.mesh); });
+    gunBolts.length = 0;
+    Object.values(gunFxFree).forEach(free => {
+      free.forEach(disposeGunFx);
+      free.length = 0;
+    });
+  }
+
   /** A bolt out of the ship: straight ahead, or turned by an aim of -1..1 (±60° across and up). */
   // The hull's nose in the world: the front of the flown hull (ship.visual), at its middle height. Measured once per hull,
   // in its own frame, so a turned ship keeps its muzzle.
@@ -5529,21 +5582,18 @@
     const muzzle = shipMuzzle() || from.clone();
     const aimAt = ship.position.clone().addScaledVector(dir, 180);
     const way = aimAt.clone().sub(muzzle).normalize();
-    const tracer = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 14, 6, 1, true),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55 + Math.max(0.2, Math.min(1, power)) * 0.45,
-        blending: THREE.AdditiveBlending, depthWrite: false }));
+    const tracer = acquireGunFx("tracer", color, 0.55 + Math.max(0.2, Math.min(1, power)) * 0.45);
     tracer.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way);
     tracer.position.copy(muzzle).addScaledVector(way, 7);
     tracer.name = name;
     scene.add(tracer);
-    gunBolts.push({ mesh: tracer, life: 1.2, vel: way.clone().multiplyScalar(170) });
+    gunBolts.push({ mesh: tracer, kind: "tracer", life: 260 / 170, vel: way.clone().multiplyScalar(170) });
     // A flash at the nose: the player sees which ship fired.
-    const flash = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const flash = acquireGunFx("flash", color, 0.9);
     flash.position.copy(muzzle);
     flash.name = name + "-flash";
     scene.add(flash);
-    gunBolts.push({ mesh: flash, life: 0.1 });
+    gunBolts.push({ mesh: flash, kind: "flash", life: 0.1 });
     const bolt = tracer;
     // Whoever is out there (sector-space.js pirates) learns of the shot.
     window.dispatchEvent(new CustomEvent("bcm:ship-shot", { detail: { from: { x: from.x, y: from.y, z: from.z }, dir: { x: dir.x, y: dir.y, z: dir.z }, power } }));
@@ -5600,9 +5650,7 @@
       if (b.vel) b.mesh.position.addScaledVector(b.vel, dt);
       else b.mesh.material.opacity *= 0.82;
       if (b.life > 0) continue;
-      scene.remove(b.mesh);
-      b.mesh.geometry.dispose();
-      b.mesh.material.dispose();
+      retireGunFx(b.mesh, b.kind);
       gunBolts.splice(i, 1);
     }
   }
@@ -6009,6 +6057,17 @@
     }
   }
 
+  // Exact constant-acceleration / linear-damping coefficients (ordinary mechanics, independent JS implementation).
+  // Preserve 6DOF input and the existing per-ship speed cap. No extra physics substeps or allocations.
+  function flightCoefficients(drag, dt) {
+    const k = Math.max(0, drag);
+    const x = k * dt;
+    if (x < 1e-4) return { decay: 1 - x + x*x/2, impulse: dt*(1 - x/2 + x*x/6),
+      distance: dt*dt*(0.5 - x/6 + x*x/24) };
+    const impulse = -Math.expm1(-x) / k;
+    return { decay: Math.exp(-x), impulse, distance: (dt - impulse) / k };
+  }
+
   function updatePhysics(dt) {
     if (transitionBusy || externalPause) return;
     updateDoor(dt);
@@ -6030,11 +6089,15 @@
       inn.vertical * ship.verticalThrust,
       -inn.thrust * ship.thrust
     ).applyQuaternion(ship.quaternion);
-    ship.velocity.addScaledVector(localAcc, dt);
-    ship.velocity.multiplyScalar(Math.max(0, 1 - ship.linearDrag * dt));
-    if (ship.velocity.length() > ship.maxSpeed) ship.velocity.setLength(ship.maxSpeed);
+    const motion = flightCoefficients(ship.linearDrag, dt);
     const collisionStart = ship.position.clone();
-    ship.position.addScaledVector(ship.velocity, dt);
+    // Integrate the displacement from the OLD velocity before updating it.
+    const displacement = localAcc.clone().multiplyScalar(motion.distance).addScaledVector(ship.velocity, motion.impulse);
+    ship.velocity.multiplyScalar(motion.decay).addScaledVector(localAcc, motion.impulse);
+    const speedLimit = ship.maxSpeed;
+    if (ship.velocity.lengthSq() > speedLimit * speedLimit) ship.velocity.setLength(speedLimit);
+    if (displacement.lengthSq() > speedLimit * speedLimit * dt * dt) displacement.setLength(speedLimit * dt);
+    ship.position.add(displacement);
     updateRoom0Labyrinth();
     updateRoom0Rivals(dt);
     collide(collisionStart);
@@ -6042,7 +6105,7 @@
     updateSpaceTraffic(dt);
     updateYardLods(dt);
     if (window.BCMSectorLook) window.BCMSectorLook.update(dt);
-    if (window.BCMSectorSpace) window.BCMSectorSpace.update(dt);
+    if (window.BCMSectorSpace) window.BCMSectorSpace.update(dt, collisionStart, triggerCollisionImpact);
     updateShipPosts(dt);
     updateGaliaContracts();
     updateCollisionImpact(dt);
@@ -6075,7 +6138,7 @@
       ship.angularVelocity.y += pad.rx * (settings.invertYaw ? 1 : -1) * 4.4 * dt +
         ((mobileLandscape() && cinema.focus) ? 0 : ((touch.yawLeft ? 1 : 0) - (touch.yawRight ? 1 : 0) + inn.lookYaw)) * 2.2 * dt;
       ship.angularVelocity.z += inn.roll * 2.6 * dt;
-      ship.angularVelocity.multiplyScalar(Math.max(0, 1 - ship.angularDrag * dt));
+      ship.angularVelocity.multiplyScalar(Math.exp(-ship.angularDrag * dt));
     }
     if (ship.angularVelocity.lengthSq() > 1e-8) {
       const ang = ship.angularVelocity.length() * dt;
@@ -7830,7 +7893,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.145") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.146") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

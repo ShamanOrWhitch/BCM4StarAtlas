@@ -61,7 +61,7 @@ test("the page loads the builder, runs it every frame, and the ship's shots reac
   assert.match(read("mini-sim/bcm-mini-sim.php"), /sector-space\.js/);
   assert.match(read("tools/minisim-qa/standalone-shell.html"), /sector-space\.js/);
   const sim = read("mini-sim/assets/js/mini-sim.js");
-  assert.match(sim, /BCMSectorSpace\.update\(dt\)/, "open space never moves (pirates, collisions)");
+  assert.match(sim, /BCMSectorSpace\.update\(dt, collisionStart, triggerCollisionImpact\)/, "open space never moves (pirates, collisions)");
   assert.match(sim, /bcm:ship-shot/, "the ship's shots never reach the pirates");
 });
 
@@ -236,4 +236,31 @@ test("Dec09 ONI atlas ownership shares a source per sector and retires stale loa
  const l=tex();callbacks.shift().ok(l);assert.equal(await late,null);assert.equal(l.closed,1);assert.equal(t.closed,1);
  api.setLive({});const fail=api.loadBoulderTex(THREE,"bare");callbacks.shift().bad();assert.equal(await fail,null);
  api.setLive({});const retry=api.loadBoulderTex(THREE,"bare");const next=tex();callbacks.shift().ok(next);assert.equal(await retry,next);
+});
+
+test("space flight damping is independent of frame subdivision below speed cap", () => {
+  const sim=read("mini-sim/assets/js/mini-sim.js");
+  const begin=sim.indexOf("  function flightCoefficients(");
+  const end=sim.indexOf("  function updatePhysics(",begin);
+  const C=vm.runInNewContext(sim.slice(begin,end)+"\nflightCoefficients");
+  const advance=(v,x,dt,drag)=>{const c=C(drag,dt);return [v*c.decay+4*c.impulse,x+v*c.impulse+4*c.distance];};
+  for(const drag of [0,0.1,2]){
+    const one=advance(3,0,0.3,drag);
+    let many=[3,0];for(let i=0;i<30;i++)many=advance(...many,0.01,drag);
+    assert.ok(Math.abs(one[0]-many[0])<1e-8);
+    assert.ok(Math.abs(one[1]-many[1])<1e-8);
+  }
+});
+test("fast swept hull finds first rock, near misses stay clear and glancing blows preserve tangent",()=>{
+  const S=page().BCMSectorSpace;
+  const v={x:20,y:4,z:0}, from={x:-10,y:0,z:0}, to={x:10,y:0,z:0};
+  const rocks=[{x:5,y:0,z:0,r:1},{x:0,y:0,z:0,r:1}];
+  const hit=S.firstRockContact(from,to,rocks,1,v);
+  assert.equal(hit.rock,rocks[1]);assert.ok(Math.abs(hit.time-0.4)<1e-8);
+  const out=S.rockResponse(v,hit);
+  assert.ok(Math.abs(out.x+6)<1e-8);assert.equal(out.y,4);assert.equal(out.speed,20);
+  assert.equal(S.firstRockContact({x:-10,y:3,z:0},{x:10,y:3,z:0},rocks,1,v),null);
+  assert.equal(S.firstRockContact({x:-2,y:0,z:0},{x:-4,y:0,z:0},rocks,1,{x:-2,y:0,z:0}),null);
+  const embedded=S.firstRockContact({x:0,y:0,z:0},{x:0,y:0,z:0},rocks,1,{x:0,y:0,z:0});
+  assert.ok(Number.isFinite(embedded.x));assert.ok(Math.abs(embedded.x)>2);
 });

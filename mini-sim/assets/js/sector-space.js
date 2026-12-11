@@ -1154,7 +1154,48 @@
     live.bolts.push({ line: line, life: 0.2 });
   }
 
-  function update(dt) {
+  // Continuous hull/rock contact: first entry along the actual movement segment, not an endpoint overlap.
+  // Scalar broad phase avoids square roots for almost every distant rock; no Three.js dependency.
+  function firstRockContact(from, to, rocks, hullRadius, velocity) {
+    var mx = to.x - from.x, my = to.y - from.y, mz = to.z - from.z;
+    var a = mx*mx + my*my + mz*mz, best = null;
+    for (var i = 0; i < rocks.length; i++) {
+      var r = rocks[i];
+      if (r.broken || !(r.r > 0)) continue;
+      var radius = r.r + hullRadius;
+      var x = from.x-r.x, y = from.y-r.y, z = from.z-r.z;
+      if (Math.abs(x) > radius + Math.abs(mx) || Math.abs(y) > radius + Math.abs(my) || Math.abs(z) > radius + Math.abs(mz)) continue;
+      var c = x*x+y*y+z*z-radius*radius, b = x*mx+y*my+z*mz, time;
+      if (c < 0) time = 0;
+      else {
+        if (a < 1e-12 || b >= 0) continue;
+        var disc = b*b-a*c;
+        if (disc < 0) continue;
+        time = (-b-Math.sqrt(disc))/a;
+        if (time < 0 || time > 1) continue;
+      }
+      if (best && time >= best.time) continue;
+      var nx=x+mx*time, ny=y+my*time, nz=z+mz*time;
+      var n=Math.hypot(nx,ny,nz);
+      if (n < 1e-9) {
+        nx=-(velocity ? velocity.x : mx); ny=-(velocity ? velocity.y : my); nz=-(velocity ? velocity.z : mz);
+        n=Math.hypot(nx,ny,nz);
+        if (n < 1e-9) { nx=1;ny=0;nz=0;n=1; }
+      }
+      nx/=n; ny/=n; nz/=n;
+      best={time:time, rock:r, nx:nx, ny:ny, nz:nz,
+        x:r.x+nx*(radius+0.001), y:r.y+ny*(radius+0.001), z:r.z+nz*(radius+0.001)};
+    }
+    return best;
+  }
+
+  // Only the inward normal component bounces; grazing contact retains tangential motion.
+  function rockResponse(v, hit) {
+    var inward = Math.min(0, v.x*hit.nx+v.y*hit.ny+v.z*hit.nz);
+    return {x:v.x-1.3*inward*hit.nx, y:v.y-1.3*inward*hit.ny, z:v.z-1.3*inward*hit.nz, speed:-inward};
+  }
+
+  function update(dt, previousPosition, onImpact) {
     if (!live || !live.runtime) return;
     live.frames = (live.frames || 0) + 1;
     var rt = live.runtime, THREE = rt.THREE, ship = rt.ship;
@@ -1163,7 +1204,7 @@
     live.hitCd = Math.max(0, live.hitCd - dt);
     if (live.near && !live.nearPlaced) placeNear(THREE);
     // Distance and age fade (VIEW_FAR): measured from the camera, by the far side of each thing.
-    var eye = rt.camera ? rt.camera.getWorldPosition(new THREE.Vector3()) : ship.position;
+    var eye = rt.camera ? rt.camera.getWorldPosition(live.eye || (live.eye = new THREE.Vector3())) : ship.position;
     if (live.sky) live.sky.position.copy(eye);
     live.fades.forEach(function (f) {
       f.age += dt;
@@ -1171,22 +1212,28 @@
       var far = p.distanceTo(eye) + f.r;
       setFade(f, (1 - smooth(live.fadeFrom || FADE_FROM, live.fadeTo || FADE_TO, far)) * smooth(0, BIRTH, f.age));
     });
-    // Rocks turn slowly; the ship bumps off them and the hit costs the ship (by speed).
-    live.rocks.forEach(function (r) {
-      if (r.obj && r.spin) r.obj.rotation.y += r.spin * dt;
-      var dx = ship.position.x - r.x, dy = ship.position.y - r.y, dz = ship.position.z - r.z;
-      var d = Math.hypot(dx, dy, dz);
-      var reach = r.r + 3;
-      if (d >= reach || d < 1e-3) return;
-      ship.position.set(r.x + dx / d * reach, r.y + dy / d * reach, r.z + dz / d * reach);
-      var speed = ship.velocity ? ship.velocity.length() : 0;
-      if (ship.velocity) ship.velocity.multiplyScalar(-0.3);
-      if (D && live.hitCd <= 0 && speed > 3) {
+    // Rotation is cosmetic, but contact and damage remain active even when an object is invisible.
+    for (var ri=0;ri<live.rocks.length;ri++) {
+      var rock=live.rocks[ri];
+      if (rock.obj && rock.spin) rock.obj.rotation.y += rock.spin * dt;
+    }
+    var contact = firstRockContact(previousPosition || ship.position, ship.position, live.rocks, 3, ship.velocity);
+    if (contact) {
+      ship.position.set(contact.x, contact.y, contact.z);
+      var response = ship.velocity ? rockResponse(ship.velocity, contact) : {speed:0};
+      if (ship.velocity) ship.velocity.set(response.x, response.y, response.z);
+      if (response.speed > 3 && live.hitCd <= 0) {
         live.hitCd = 0.8;
-        D.hit({ z: -1, x: 0, power: Math.min(40, speed * 1.6) });
-        say("УДАР О КАМЕНЬ · корпус " + Math.round(D.effects().hull) + "%");
+        if (typeof onImpact === "function") onImpact(Math.min(0.62,response.speed / Math.max(1,ship.maxSpeed || 22)));
+        if (D) {
+          var local = new THREE.Vector3(-contact.nx,-contact.ny,-contact.nz);
+          if (ship.quaternion) local.applyQuaternion(ship.quaternion.clone().invert());
+          D.hit({ z:local.z, x:local.x, side:local.y>0?"high":"low", power:Math.min(40,response.speed*1.6) });
+          root.BCMHullRepairState?.sync?.();
+          say("УДАР О КАМЕНЬ · корпус " + Math.round(D.effects().hull) + "%");
+        }
       }
-    });
+    }
     // Pirates: they circle; an armed ship weaker than them they close on and shoot.
     var alive = live.pirates.filter(function (p) { return p.hp > 0; });
     var attack = piratesAttack(shipInfo(), alive.length);
@@ -1373,6 +1420,8 @@
     unfoldAt: unfoldAt,
     lurkerWakes: lurkerWakes,
     rockHitsToBreak: rockHitsToBreak,
+    firstRockContact: firstRockContact,
+    rockResponse: rockResponse,
     SMALL_ROCK: SMALL_ROCK,
     build: build,
     clear: clear,
