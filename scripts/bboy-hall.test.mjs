@@ -74,7 +74,7 @@ test("a battle: two players take turns, the moves score, the clock passes the tu
   tap(s, "Space");
   assert.equal(dance(s).move, "99", "Space does not start the 99");
   run(s, [], 3.5);
-  run(s, ["KeyQ"], 1.5);
+  run(s, ["KeyQ"], 2.5);
   assert.equal(dance(s).move, "freeze", "Q in the handstand does not freeze");
   run(s, [], 7);
   const p1 = dance(s).scores[0];
@@ -190,11 +190,17 @@ test("a queued power press continues the combo at the first landing", () => {
   frames(b, {}, Math.ceil((POWER.to - b.clipT) / DT) + 2);
   assert.equal(b.move, "idle", "one buffered press must not repeat forever");
 });
-test("an early freeze tap is carried to the planted-hand phase", () => {
+test("an early freeze tap reaches the actual authored capture phase without skipping the entry", () => {
   const b = createBattle("solo");
   frames(b, {power:true}, 1); frames(b, {}, 10); frames(b, {freeze:true}, 1);
-  frames(b, {}, Math.ceil((POWER.plantedAt - b.clipT) / DT) + 2);
-  assert.equal(b.move, "freeze", "freeze request was lost before the hand planted");
+  while (b.clipT + DT < POWER.freezeAt) {
+    const before=b.clipT; frames(b, {}, 1);
+    assert.equal(b.move,"99");
+    assert.ok(Math.abs(b.clipT-before-DT)<1e-8,"queued freeze skipped clip time");
+  }
+  frames(b, {}, 1);
+  assert.equal(b.move, "freeze", "freeze request was lost before the authored capture");
+  assert.equal(b.clipT,POWER.freezeAt);
   frames(b, {}, 60);
   assert.equal(b.move, "99", "released freeze must resume the take");
 });

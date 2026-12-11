@@ -164,6 +164,7 @@ export function stepBattle(b: Battle, dt: number, input: DanceInput) {
   b.powerPrev = power;
   b.passPrev = pass;
   if (b.over) return;
+  dt = Math.max(0, Number.isFinite(dt) ? dt : 0);
   if (b.bow) {
     b.bowElapsed = Math.min(BOW_SECONDS, b.bowElapsed + Math.max(0, dt));
     if (input.skipBow || powerEdge || b.bowElapsed >= BOW_SECONDS) {
@@ -181,26 +182,31 @@ export function stepBattle(b: Battle, dt: number, input: DanceInput) {
     return;
   }
 
+  dt = Math.min(dt, b.timeLeft);
   if (b.move === "99" || b.move === "freeze") {
-    // Q holds the handstand once the hand is planted; letting go carries on with the take.
-    // One queued power request survives the current take. An early freeze waits for the planted hand.
+    // Queue the intent, then advance to the authored contact event in real
+    // clip time. A late request must never rewind the dancer to a handstand.
     if (powerEdge) b.powerPending = true;
-    if (freezeEdge && b.clipT < POWER.plantedAt) b.freezePending = true;
-    const canFreeze = b.clipT >= POWER.plantedAt && b.freezeHeld < SCORE.freezeMax;
+    if (freezeEdge && b.move === "99" && b.clipT <= POWER.freezeAt && b.freezeHeld === 0) b.freezePending = true;
     const minFreeze = b.move === "freeze" && b.freezeHeld < 0.25;
-    if ((input.freeze || b.freezePending || minFreeze) && canFreeze) {
-      b.freezePending = false;
-      if (b.move !== "freeze") {
-        b.move = "freeze";
-        // The freeze is the handstand of the take, wherever the 99 was when Q went down.
+    const sustain = b.move === "freeze" && (input.freeze || minFreeze) && b.freezeHeld < SCORE.freezeMax;
+    const capture = b.move === "99" && b.freezeHeld === 0 && b.clipT <= POWER.freezeAt &&
+      b.clipT + dt >= POWER.freezeAt && (b.freezePending || input.freeze);
+    if (sustain || capture) {
+      let holdDt = dt;
+      if (capture) {
+        holdDt = Math.max(0, dt - (POWER.freezeAt - b.clipT));
         b.clipT = POWER.freezeAt;
+        b.move = "freeze";
+        b.freezePending = false;
       }
       const before = b.freezeHeld;
-      b.freezeHeld = Math.min(SCORE.freezeMax, b.freezeHeld + dt);
+      b.freezeHeld = Math.min(SCORE.freezeMax, b.freezeHeld + holdDt);
       award(b, "freeze", (b.freezeHeld - before) * SCORE.freezePerSecond);
     } else {
       b.move = "99";
       b.clipT += dt;
+      if (b.clipT > POWER.freezeAt) b.freezePending = false;
       if (b.clipT >= POWER.to) {
         award(b, "99", SCORE.power);
         b.note = "99 приземлено";
