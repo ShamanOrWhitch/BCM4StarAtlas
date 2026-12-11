@@ -104,3 +104,9 @@ HP = запас × состояние обшивки.
 ## 0.17.148 — physical compartment gameplay (Barotrauma reference)
 
 Read the reference's Hull/Gap and OxygenGenerator source to understand the simulation principles. Its EULA.txt restricts source and assets to Barotrauma mods; no source or assets copied. Independent BCM implementation: persistent two bulkheads, conservative gas/liquid transport, compartment-local smoke/fire and ignition via open passages, auxiliary bus based on engine condition, local switches and hand pumping. X / LB near a hatch, pump or life support operates it; pointer interaction requires local free crew. Doors also block keyboard, controller and drag movement and reach for repairs. Existing per-ship damage, kits, crew and ship identity stay authoritative. This is not full Barotrauma parity; multi-deck layouts, true reactors, wiring, autonomous crew, and final visual playtest remain.
+
+## Открытые работы после 0.17.149 (владелец, 11.12.2026)
+
+Огонь в вакууме не горит. В корабле горение возможно только там, где присутствует достаточный кислород; при утечке/затоплении огонь гаснет, при этом электрические искры, плазма и струи газа не считаются атмосферным пожаром. Проверить все игровые сцены, не только Hull Dive. Текущая модель air — нормализованная игровая атмосфера, не полноценная химия.
+
+Не реализовано: индивидуальная многоэтажная география интерьеров по классам кораблей, лестницы и люки, анимации персонажей и инструментов, реакторы/батареи/проводка, ручное распределение мощности, отдельные системы вентиляции, потоки и всасывание при пробоине, автономный экипаж с приоритетами задач, медицина, инвентарь, аварийные сценарии, увеличенный режим трюма, визуальная приёмка и измерение FPS. 0.17.149 добавляет травмы от огня, расход воздуха в дыму, приоритет ремонта над переключателем, затемнение от питания и воздействие повреждения двигателя на полёт. Не считать полной игрой Barotrauma.

@@ -1411,3 +1411,9 @@ Owner reports activating mask did not make hull invisible. Actual old render onl
 ### 0.17.145 — Fimbul Mamba / Mamba EX visual camouflage
 
 Catalogue identifies these as bounty hunter variants; mapping owner's Bounty Hunter names to these exact two hulls is provisional. Added strength/activation without Rainbow recolor. Both actual controllers apply concealment after pose/light calculation, preserving dynamic engine output, shader mode and original opacity/depth behavior on release. Controller doubles ran through activation, full hide, shader switch, partial fade, reveal, engine off. Browser/visual and sensor effects remain unverified. No audio or deployment.
+
+## Открытая приёмка — 11.12.2026, после 0.17.149
+
+- [ ] Проверить отсутствие обычного огня в открытом космосе во всех сценах; внутри — только при наличии воздуха, изолированный вакуум гасит огонь. Визуальные эффекты не должны изображать горение там, где физика его не допускает.
+- [ ] 0.17.147/149: полная визуальная приёмка полёта/трюма, отказы питания, двери, ремонт удержанием, два игрока, FPS и память на слабой машине; не считать незавершённый/остановленный runner успешным тестом.
+- [ ] Orbis: текущий мир, мобы и взаимодействия не приняты владельцем; глубокая переработка по IDEA-033/057, Magic Carpet 2 HD как референс, взлом башен сохраняется. Проверить реальный игровой цикл и оптимизацию, а не только исходные контракты.
