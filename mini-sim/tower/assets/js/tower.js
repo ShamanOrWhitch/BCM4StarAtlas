@@ -3,7 +3,7 @@
 
   const CONFIG = window.BCMTowerConfig || {};
   if (!Array.isArray(CONFIG.assets) && Array.isArray(window.BCMMiniSimConfig?.assets)) CONFIG.assets = window.BCMMiniSimConfig.assets;
-  const TOWER_VERSION = "0.2.97";
+  const TOWER_VERSION = "0.2.98";
   // The owner rejected the Arena replacement in the live playtest. Keep it
   // available for isolated comparison, never silently replace the playable art.
   const towerKitPreview = new URLSearchParams(location.search).get("bcm_tower_kit_preview") === "1";
@@ -725,6 +725,13 @@
       return String((CONFIG.planetTransitions && CONFIG.planetTransitions[id]) || CONFIG.planetTransition || "");
     }
     let planetPreloadQueued = false;
+    let planetPreloadGeneration = 0;
+    let planetHandoffFailed = false;
+
+    function resetPlanetPreload() {
+      planetPreloadGeneration += 1;
+      planetPreloadQueued = false;
+    }
     let ascentMode = false;
     let frameHandle = 0;
     let towerAudio = null;
@@ -2898,9 +2905,11 @@
     function queuePlanetPreload() {
       if (planetPreloadQueued || ascentMode) return;
       planetPreloadQueued = true;
+      const generation = planetPreloadGeneration;
       // Tower stays responsive. The planet bundle and meshes start a moment
       // after the descent begins, so the landing does not wait on a cold load.
       window.setTimeout(() => {
+        if (generation !== planetPreloadGeneration) return;
         if (!gameStarted || ascentMode || planetHandoffStarted) {
           planetPreloadQueued = false;
           return;
@@ -3125,6 +3134,10 @@
     }
 
     function startMode(nextMode) {
+      resetPlanetPreload();
+      planetHandoffStarted = false;
+      planetHandoffFailed = false;
+      if (!frameHandle) frameHandle = requestAnimationFrame(frame);
       mode = nextMode === "multi" ? "multi" : "single";
       enableTowerTilt();
       // The OST normally started on tower.mp4's first actual playback frame.
@@ -3364,10 +3377,18 @@
 
     function startNewTower() {
       if (!gameStarted) return;
+      if (planetHandoffFailed && !ascentMode) {
+        planetHandoffFailed = false;
+        planetHandoffStarted = false;
+        beginFirstPlanetHandoff();
+        return;
+      }
+      resetPlanetPreload();
       ascentMode = false;
       planetHandoffStarted = false;
       if (transitionClose) transitionClose.hidden = false;
       buildTower(makeSeed());
+      queuePlanetPreload();
       status.textContent = mode === "multi" ? "НОВАЯ ОБЩАЯ БАШНЯ" : "НОВЫЙ SEED";
       if (!frameHandle) frameHandle = requestAnimationFrame(frame);
     }
@@ -3836,6 +3857,11 @@
     // Called by Mini-Sim only when the ship approaches ONICSS. Do not fetch
     // tower.mp4 during the initial Starbase load.
     window.BCMTowerAPI.preloadLanding = () => primeTransitionVideo();
+    window.BCMTowerAPI.planetLoadFailed = () => {
+      if (!planetHandoffStarted || ascentMode) return false;
+      planetHandoffFailed = true;
+      return true;
+    };
     window.BCMTowerAPI.enter = (options) => {
       // A hold left open on the flight would keep Tower's controls dead (towerInputSuppressed): close it first.
       try { if (window.BCMHullDive && typeof window.BCMHullDive.close === "function") window.BCMHullDive.close(); } catch (e) {}
@@ -3899,6 +3925,8 @@
       const requestedMode = options.mode || window.BCMWorldMission?.towerMode || window.BCMMiniSimSession?.mode;
       mode = requestedMode === "multi" ? "multi" : "single";
       ascentMode = true;
+      resetPlanetPreload();
+      planetHandoffFailed = false;
       planetHandoffStarted = false;
       transitionStarted = false;
       root.hidden = false;

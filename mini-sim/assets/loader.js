@@ -45,6 +45,7 @@
       document.head.appendChild(script);
     });
 
+    bundlePromise = bundlePromise.catch(error => { bundlePromise = null; throw error; });
     return bundlePromise;
   }
 
@@ -58,10 +59,23 @@
     let preparePromise = null;
     let mounted = false;
     let planetContext = null;
+    let preparedKey = null;
+    const contextKey = c => JSON.stringify([c?.planet, c?.seed, c?.sessionId, c?.planetSeed, c?.raceSeed, c?.mode]);
 
     function prepare(context) {
+      const key = contextKey(context);
+      if (preparePromise) {
+        if (key === preparedKey) return preparePromise;
+        const pending = preparePromise;
+        return pending.then(() => {
+          if (preparePromise && preparePromise !== pending) return prepare(context);
+          if (mounted) { window.BCMFirstPlanet?.unmount(mount); mounted = false; }
+          preparePromise = null;
+          return prepare(context);
+        }).catch(error => { status.hidden = false; status.textContent = String(error?.message || error); return false; });
+      }
       if (context && typeof context === "object") planetContext = context;
-      if (preparePromise) return preparePromise;
+      preparedKey = key;
       const live = !(context && context.preload === true);
       host.hidden = false;
       host.classList.add("is-preloading");
@@ -130,6 +144,7 @@
         if (towerStatus) towerStatus.textContent = status.textContent;
         const restart = root.querySelector(".bcm-tower-restart");
         if (restart) restart.hidden = false;
+        window.BCMTowerAPI?.planetLoadFailed?.();
         return;
       }
       if (window.BCMFirstPlanet && typeof window.BCMFirstPlanet.setLive === "function") {
