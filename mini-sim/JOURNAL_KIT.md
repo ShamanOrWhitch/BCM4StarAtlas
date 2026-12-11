@@ -591,3 +591,8 @@ HANDOFF §2 / T18 original coastal pack: 3 authored models connected to existing
 
 ### 0.17.125 — Dec09 original desert_pack01 scatter (#391)
 Original HANDOFF §2: cactus_tall 404 tris/27508 bytes, cactus_cluster 888/57140, sandstone_boulders 240/14944, no embedded images. Three models now normal seed-selected replacements in existing Twinsun scatter slots; higher 128-seed blocks with bit32 clear, no change to earlier low-seed rotation, no extra positions, batch or collision logic. Existing 4500 tris per role and 1500 per variant plus placement fallback. Actual GLB metadata checked, selector test added; CI/browser pending. Registry 493 stock / 592 consumer.
+
+
+### 0.17.143 / #413 — Tower visual owner rejection supersedes kit default
+
+Arena TOWER-GLB resources retained in library and diagnostic preview, not deleted. Default surfaces use original geometry/side artwork, distinct 128px tread textures cached per surface kind and underside material. Default GLB wall module and platform loads disabled. Existing kit preview measurements remain historical; they do not prove visual acceptance. Browser probe separates default and preview. User visual confirmation pending.

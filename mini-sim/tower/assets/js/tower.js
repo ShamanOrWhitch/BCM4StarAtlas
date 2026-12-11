@@ -3,7 +3,10 @@
 
   const CONFIG = window.BCMTowerConfig || {};
   if (!Array.isArray(CONFIG.assets) && Array.isArray(window.BCMMiniSimConfig?.assets)) CONFIG.assets = window.BCMMiniSimConfig.assets;
-  const TOWER_VERSION = "0.2.96";
+  const TOWER_VERSION = "0.2.97";
+  // The owner rejected the Arena replacement in the live playtest. Keep it
+  // available for isolated comparison, never silently replace the playable art.
+  const towerKitPreview = new URLSearchParams(location.search).get("bcm_tower_kit_preview") === "1";
   const THREE_URL = CONFIG.threeUrl || "";
 
   function loadScript(src, ready = () => !!window.THREE) {
@@ -1005,6 +1008,7 @@
     }
 
     function applyTowerKit() {
+      if(!towerKitPreview)return;
       if(kitApplied||!kitSettled||!kitMaterial||!tower||root.hidden)return;
       if(kitSuspended){kitAtlas.needsUpdate=true;kitSuspended=false;}
       const chunks=new Map();
@@ -1079,6 +1083,7 @@
     }
 
     function ensureTowerKit() {
+      if(!towerKitPreview){kitSettled=true;return;}
       if(root.hidden||!tower)return;
       if(kitSettled){applyTowerKit();return;}
       if(kitPromise)return;
@@ -1186,6 +1191,38 @@
       return new THREE.Vector3(Math.sin(angle) * r, cellWorldY(cell), Math.cos(angle) * r);
     }
 
+    // One shared 128px tread atlas per surface family. The previous original
+    // side artwork stays intact; the walkable top has its own visual language.
+    function platformTread(surface) {
+      const kind=["ice","lava","hot","lift","upper"].includes(surface)?surface:"platform";
+      return cachedTowerTexture("walkable-top:"+kind,()=>{
+        const canvas=document.createElement("canvas");canvas.width=128;canvas.height=128;
+        const ctx=canvas.getContext("2d");
+        const palette={
+          platform:["#607c8b","#324751","#91a7b0"],ice:["#719eac","#426d85","#b3dce2"],
+          lava:["#723c30","#342a2a","#d27b45"],hot:["#825343","#412e29","#d59d59"],
+          lift:["#6f736e","#333d3b","#b4a671"],upper:["#88816d","#48463b","#c4b991"]
+        }[kind];
+        ctx.fillStyle=palette[0];ctx.fillRect(0,0,128,128);
+        ctx.fillStyle=palette[1];ctx.fillRect(0,0,128,5);ctx.fillRect(0,123,128,5);
+        ctx.fillRect(0,0,5,128);ctx.fillRect(123,0,5,128);
+        // Inset panels and alternating traction grooves, no side-face lettering.
+        for(let row=0;row<4;row++)for(let col=0;col<4;col++){
+          const x=8+col*28,y=8+row*28;
+          ctx.fillStyle=palette[1];ctx.fillRect(x,y,26,26);
+          ctx.fillStyle=palette[0];ctx.fillRect(x+2,y+2,22,22);
+          ctx.strokeStyle=palette[2];ctx.lineWidth=1.5;
+          for(let k=0;k<3;k++){ctx.beginPath();ctx.moveTo(x+5,y+6+k*5);ctx.lineTo(x+21,y+6+k*5);ctx.stroke();}
+        }
+        ctx.fillStyle=palette[2];
+        for(const x of [5,123])for(const y of [5,123]){ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fill();}
+        const texture=new THREE.CanvasTexture(canvas);
+        if(THREE.SRGBColorSpace!==undefined)texture.colorSpace=THREE.SRGBColorSpace;
+        else if(THREE.sRGBEncoding!==undefined)texture.encoding=THREE.sRGBEncoding;
+        texture.name="tower-tread-"+kind;return texture;
+      });
+    }
+
     function makeSurface(cell) {
       const p = cellWorldPosition(cell, 0.85);
       let geometry;
@@ -1232,10 +1269,12 @@
       const transparentSurface =
         cell.surface === "lift" ||
         /\\.png(?:[?#].*)?$/i.test(String(texUrl));
-      const mesh = new THREE.Mesh(
-        geometry,
-        makeMaterial(tex, color, transparentSurface, transparentSurface ? 0.04 : 0)
-      );
+      const sideMaterial=makeMaterial(tex,color,transparentSurface,transparentSurface?0.04:0);
+      // BoxGeometry groups: +X,-X,+Y,-Y,+Z,-Z. Only +Y is the tread.
+      const topMaterial=cell.surface==="rock"?null:makeMaterial(platformTread(cell.surface),color);
+      const bottomMaterial=cell.surface==="rock"?null:makeMaterial(null,0x35434c);
+      const mesh = new THREE.Mesh(geometry,topMaterial?
+        [sideMaterial,sideMaterial,topMaterial,bottomMaterial,sideMaterial,sideMaterial]:sideMaterial);
       mesh.position.copy(p);
       mesh.rotation.y = (cell.sector / tower.sectors) * Math.PI * 2;
       mesh.userData.cell = cell;
@@ -3965,7 +4004,8 @@
         const staticModels=models.filter(m=>m.userData.cell.surface!=="lift");
         const noRaycast=staticModels.every(m=>{const hits=[];m.raycast({},hits);return hits.length===0;});
         const bytes=[...kitTemplates.values()].reduce((sum,g)=>sum+Object.values(g.attributes).reduce((n,a)=>n+a.array.byteLength,0),0);
-        return {seed,settled:kitSettled,templates:kitTemplates.size,models:models.length,
+        return {seed,settled:kitSettled,kitPreview:towerKitPreview,templates:kitTemplates.size,models:models.length,
+          distinctTreads:platformMeshes.filter(m=>Array.isArray(m.material)&&m.material[2]?.map!==m.material[0]?.map&&m.material[2]!==m.material[3]).length,
           boxes:platformMeshes.filter(m=>!m.geometry.userData.towerGLB).length,
           hidden:root.hidden,kitSuspended,templateBytes:bytes,proceduralTextures:towerCanvasTextures.size,
           atlasSource:[...kitSourceAudit.entries()].map(([path,a])=>({path,...a})),

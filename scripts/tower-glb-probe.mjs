@@ -15,11 +15,12 @@ const watchdog=setTimeout(()=>{report.status="FAIL";report.error="210s watchdog 
 const mark=stage=>{report.stage=stage;save();console.log("[tower-glb]",stage);};
 const asset=/\/tower\/assets\/mesh\/(platforms|wall)\/[^?]+\.glb(?:\?|$)/i;
 const url=process.argv[process.argv.indexOf("--url")+1];
-const qaUrl=url+(url.includes("?")?"&":"?")+"bcm_qa_tower_glb=1";
-async function enter(page){
+const normalUrl=url+(url.includes("?")?"&":"?")+"bcm_qa_tower_glb=1";
+const qaUrl=normalUrl+"&bcm_tower_kit_preview=1";
+async function enter(page,targetUrl=qaUrl){
   page.on("pageerror",e=>{report.errors.push(e.message);save();});
   page.setDefaultTimeout(20000);
-  await page.goto(qaUrl,{waitUntil:"domcontentloaded",timeout:40000});
+  await page.goto(targetUrl,{waitUntil:"domcontentloaded",timeout:40000});
   await page.waitForFunction(()=>!!window.BCMTowerAPI?.glbEvidence,null,{timeout:40000});
   await page.evaluate(()=>{if(!window.BCMTowerAPI.beginAscent({seed:12345,mode:"single"}))throw Error("Tower ascent failed");});
   await page.waitForFunction(()=>window.BCMTowerAPI.glbEvidence().player.grounded,null,{timeout:15000});
@@ -33,6 +34,21 @@ async function snapshot(page,name){
 try{
   const {chromium}=createRequire(resolve(root,"tools/minisim-qa/package.json"))("playwright");
   browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,timeout:20000});
+  // Owner acceptance: normal gameplay must retain original geometry and
+  // distinct surface art. Preview tests below are diagnostic only.
+  mark("default-owner-visual-baseline");
+  const normal=await browser.newPage({viewport:{width:960,height:720}});
+  const unexpected=[];
+  normal.on("request",r=>{if(asset.test(r.url())||/tower-platforms-atlas\.webp/.test(r.url()))unexpected.push(r.url());});
+  await enter(normal,normalUrl);
+  const restored=await snapshot(normal,"owner-default");
+  assert.equal(restored.kitPreview,false);
+  assert.equal(restored.models,0);
+  assert.equal(restored.wallModules,0);
+  assert.ok(restored.boxes>0);
+  assert.ok(restored.distinctTreads>0);
+  assert.deepEqual(unexpected,[]);
+  await normal.close();
   const page=await browser.newPage({viewport:{width:960,height:720}});
   page.on("request",request=>{if(/\/tower-platforms-atlas\.webp(?:\?|$)/i.test(request.url()))report.atlasRequests.push(request.url());});
   const blocked=new Promise(ok=>{release=ok;});

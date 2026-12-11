@@ -1406,3 +1406,8 @@ Reproduced old crewLedgeStep: jump while hanging immediately returned grounded a
 ### #412 / 0.17.142 — Ring connected combat implementation
 
 Corrected panel-local mob boxes in melee; added world-space nearest horizontal trace with physical wall blocking, actual held weapon art and muzzle, room-scoped boss damage, split-view visibility for limbs/weapons and exit disposal. Source evidence: old melee compared local box.x0 to world hitbox.x and beams iterated all mobs without solidAt. Six direct behavioral checks of extracted actual helpers and JS syntax passed; browser/CI/visual acceptance not yet verified. Original weapon art generated in runtime; not final visual approval. Scope Ring, not entire Crew system. No audio changes.
+
+
+### #413 / 0.17.143 (Tower 0.2.97) — restore visual baseline
+
+Owner explicitly rejected the default Arena GLB replacement and intrusive interior decoration. Default Tower now retains original platform geometry and side art, separate walkable top material (shared 128px original procedural texture by surface) and bottom material. Arena GLB kit remains diagnostic opt-in only, with no default model/atlas requests or wall modules. Collision, cell layout, lift motion and caps unchanged. Browser probe updated to verify ordinary scene first, then opt-in preview. JS syntax parsed; visual and browser acceptance pending. No site deployment or audio changes.
