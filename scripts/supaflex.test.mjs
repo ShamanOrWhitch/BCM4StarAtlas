@@ -142,10 +142,12 @@ test("a gate stays shut until its room's chips are in; rooms wait until the ball
   const lv = levels.levelFor(3, 0);
   const b = core.createBoard(lv);
   // Room 2's rocks have not moved while the ball works room 1.
-  const before = JSON.stringify(b.sides[0].cells.map((r) => r.slice(13, 26)));
+  const [nx,ny,nX,nY] = core.roomRect(b,1);
+  const nextRoom = () => JSON.stringify(b.sides[0].cells.slice(ny,nY+1).map(r=>r.slice(nx,nX+1)));
+  const before = nextRoom();
   const firstRoom = lv.rooms.solutions[0];
   play(b, firstRoom.slice(0, -1));
-  assert.equal(JSON.stringify(b.sides[0].cells.map((r) => r.slice(13, 26))), before, "the next room's rocks moved before the ball came in");
+  assert.equal(nextRoom(), before, "the next room's rocks moved before the ball came in");
   core.move(b, firstRoom[firstRoom.length - 1]);
   assert.equal(b.rooms.at, 1, "the gate does not lead into the next room");
   // A gate with a chip left in its room does not open.
@@ -446,4 +448,23 @@ test("BUG-070: biter gives up after three unseen moving ticks, including across 
  const m=b.mobs[0];m.mode="hunt";m.calm=0;m.dir=1;
  for(const d of ["R","R"]){core.move(b,d);assert.equal(b.ballMoved,true);assert.equal(m.mode,"hunt");}
  core.move(b,"R");assert.equal(b.ballMoved,true);assert.equal(m.mode,"wander");assert.equal(b.state,"play");
+});
+
+
+test("authored puzzle families actually occur in tower and mixed sizes preserve exact room bounds",async()=>{
+ const {AUTHORED_ROOMS}=await import("../mini-sim/first-planet/src/game/supaflex/levels-authored.ts");
+ for(const seed of [1,7,2026]){
+  const lv=levels.levelFor(seed,0), b=core.createBoard(lv);
+  assert.equal(b.w,105); assert.equal(b.h,55);
+  assert.equal(AUTHORED_ROOMS.length,7);
+  const seen=new Set();
+  for(let i=0;i<lv.rooms.solutions.length;i++){
+   assert.equal(b.rooms.at,i);
+   const q=core.roomRect(b); assert.deepEqual([q[2]-q[0]+1,q[3]-q[1]+1],lv.rooms.sizes[i]);
+   seen.add(lv.rooms.sizes[i].join("x"));
+   play(b,lv.rooms.solutions[i]);
+   assert.notEqual(b.state,"crushed",`seed ${seed}, room ${i}`);
+  }
+  assert.deepEqual([...seen].sort(),["13x7","21x11"]);assert.equal(b.state,"won");
+ }
 });

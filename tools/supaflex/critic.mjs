@@ -237,7 +237,8 @@ export function boardRooms(seed, stage = 0) {
   const L = lv.levelFor(seed, stage), r = L.rooms;
   return r.order.map((g, k) => {
     const x0 = (g % r.cols) * r.rw, y0 = Math.floor(g / r.cols) * r.rh;
-    const sides = [0, 1].map((s) => L.sides[s].slice(y0, y0 + r.rh).map((row) => row.slice(x0, x0 + r.rw).replace(/G/g, "E")));
+    const [width,height] = r.sizes?.[k] ?? [r.rw,r.rh];
+    const sides = [0, 1].map((s) => L.sides[s].slice(y0, y0 + height).map((row) => row.slice(x0, x0 + width).replace(/G/g, "E")));
     const st = r.starts[k], row = sides[st[2]][st[1] - y0];
     sides[st[2]][st[1] - y0] = row.slice(0, st[0] - x0) + "@" + row.slice(st[0] - x0 + 1);
     const t = templateIndex().get(norm(sides)) ?? { id: "?", title: "?", stage: -1, variant: "?" };

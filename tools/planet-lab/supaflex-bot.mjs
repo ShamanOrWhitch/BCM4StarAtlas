@@ -71,15 +71,16 @@ try {
     const h = window.__BCM_ORBIS_QA__.game.state.hack;
     if (!h) return null;
     const b = h.board, r = b.rooms, g = r.order[r.at], x0 = (g % r.cols) * r.rw, y0 = Math.floor(g / r.cols) * r.rh;
-    const inRoom = (x, y) => x >= x0 && x < x0 + r.rw && y >= y0 && y < y0 + r.rh;
+    const [width,height] = r.sizes?.[r.at] ?? [r.rw,r.rh];
+    const inRoom = (x, y) => x >= x0 && x < x0 + width && y >= y0 && y < y0 + height;
     const sides = b.sides.map((s) => ({
-      cells: s.cells.slice(y0, y0 + r.rh).map((row) => row.slice(x0, x0 + r.rw).map((c) => (c === "G" ? "E" : c))),
-      plates: s.plates.slice(y0, y0 + r.rh).map((row) => row.slice(x0, x0 + r.rw)),
+      cells: s.cells.slice(y0, y0 + height).map((row) => row.slice(x0, x0 + width).map((c) => (c === "G" ? "E" : c))),
+      plates: s.plates.slice(y0, y0 + height).map((row) => row.slice(x0, x0 + width)),
     }));
     const falling = [...b.falling].map((k) => k.split(":").map(Number)).filter(([, x, y]) => inRoom(x, y)).map(([s, x, y]) => s + ":" + (x - x0) + ":" + (y - y0));
     return {
       k: r.at + 1, wavePending:h.wavePending, wavePaused:h.wavePaused,
-      board: { w: r.rw, h: r.rh, sides, player: { ...b.player, x: b.player.x - x0, y: b.player.y - y0 }, cores: r.got[r.at], need: r.need[r.at],
+      board: { w: width, h: height, sides, player: { ...b.player, x: b.player.x - x0, y: b.player.y - y0 }, cores: r.got[r.at], need: r.need[r.at],
         state: b.state, cause: b.cause, falling, ticks: b.ticks, rollRight: r.roll[r.at], moved: [], rooms: null, theme: b.theme,
         mobs: b.mobs.filter((m) => inRoom(m.x, m.y)).map((m) => ({ ...m, x: m.x - x0, y: m.y - y0 })), phase: b.phase, ballMoved: b.ballMoved,
         power: b.power, disks: b.disks, bombs: b.bombs.filter((k) => inRoom(k.x, k.y)).map((k) => ({ ...k, x: k.x - x0, y: k.y - y0 })), blasts: [] },
