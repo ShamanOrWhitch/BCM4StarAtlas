@@ -143,15 +143,27 @@
     };
   }
 
-  function nextNode(start, target) {
-    const queue = [{ id: start, first: start }];
-    const visited = new Set([start]);
-    for (const { id, first } of queue) {
-      if (id === target) return first;
-      for (const neighbour of ADJACENCY.get(id)) {
-        if (visited.has(neighbour)) continue;
-        visited.add(neighbour);
-        queue.push({ id: neighbour, first: id === start ? neighbour : first });
+  // Travel cost includes live exposure, not just the number of corridor edges.
+  // There is no second air/fire model and no teleport when the route changes.
+  function nextNode(start, target, damage = null) {
+    const costs = new Map([[start,0]]);
+    const firstSteps = new Map([[start,start]]);
+    const pending = new Set([start]);
+    const settled = new Set();
+    const hazard = new Map(Object.keys(NODES).map(id=>[id,compartmentConditions(id,damage)]));
+    while(pending.size) {
+      const id=[...pending].reduce((a,b)=>costs.get(a)<=costs.get(b)?a:b);
+      pending.delete(id); settled.add(id);
+      if(id===target)return firstSteps.get(id);
+      for(const neighbour of ADJACENCY.get(id)||[]) {
+        if(settled.has(neighbour))continue;
+        const room=hazard.get(neighbour);
+        const exposure=room ? (room.air<MIN_BREATHABLE_AIR?8:0)+(room.smoke>.65?6:0)+room.fire*12 : 0;
+        const cost=costs.get(id)+1+exposure;
+        if(cost >= (costs.get(neighbour)??Infinity))continue;
+        costs.set(neighbour,cost);
+        firstSteps.set(neighbour,id===start?neighbour:firstSteps.get(id));
+        pending.add(neighbour);
       }
     }
     return start;
@@ -164,14 +176,19 @@
     turret:"hold", central:"hold", workshop:"hold", power:"stern", aft:"stern", cargo:"hold"
   });
   const MIN_BREATHABLE_AIR = 0.3; // same threshold as BCMShipDamage.postPower
-  function compartmentAir(node, damage) {
+  function compartmentConditions(node, damage) {
     if (!Object.hasOwn(DECK_COMPARTMENTS,node)) return null;
-    const air = damage?.ship?.()?.rooms?.find(r => r.id === DECK_COMPARTMENTS[node])?.air;
-    return Number.isFinite(air) ? Math.min(1,Math.max(0,air)) : null;
+    const room=damage?.ship?.()?.rooms?.find(r=>r.id===DECK_COMPARTMENTS[node]);
+    if(!room||!Number.isFinite(room.air))return null;
+    const ratio=(n,fallback=0)=>Number.isFinite(n)?Math.min(1,Math.max(0,n)):fallback;
+    return {air:ratio(room.air),fire:ratio(room.fire),smoke:ratio(room.smoke),water:ratio(room.water)};
+  }
+  function compartmentAir(node, damage) {
+    return compartmentConditions(node,damage)?.air??null;
   }
   function staffed(crew, room, damage = null) {
-    const air = compartmentAir(room, damage);
-    return (air === null || air >= MIN_BREATHABLE_AIR) &&
+    const condition = compartmentConditions(room, damage);
+    return (!condition || (condition.air >= MIN_BREATHABLE_AIR && condition.smoke <= .65 && condition.fire <= .2)) &&
       Object.entries(crew).some(([id,{ at, target }]) => at === room && target === room && !damage?.isCrewSurvivalClaimed?.(id) && !damage?.crewSurvival?.(id)?.incapacitated);
   }
 
@@ -209,7 +226,7 @@
     const crew = movements.length ? { ...state.crew } : state.crew;
     for (const id of movements) {
       const { at, target } = crew[id];
-      crew[id] = { ...crew[id], at: nextNode(at, target), target };
+      crew[id] = { ...crew[id], at: nextNode(at, target, damage), target };
     }
 
     const charge = powered && state.hull > 0 && staffed(crew, "power", damage) && staffed(crew, "turret", damage)
@@ -359,8 +376,8 @@
           foodTicks[id]=Math.min(debtCap(NEED_PERIOD_SECONDS.satiety),foodTicks[id]+1);
           waterTicks[id]=Math.min(debtCap(NEED_PERIOD_SECONDS.water),waterTicks[id]+1);
           // Stationary medbay rest restores work debt at the same active-time rate.
-          const roomAir=compartmentAir(member.at,options.damage);
-          const resting=member.at==="medbay"&&member.target==="medbay"&&(roomAir===null||roomAir>=MIN_BREATHABLE_AIR);
+          const condition=compartmentConditions(member.at,options.damage);
+          const resting=member.at==="medbay"&&member.target==="medbay"&&(!condition||(condition.air>=MIN_BREATHABLE_AIR&&condition.smoke<=.65&&condition.fire<=.2));
           if(!options.damage?.isCrewSurvivalClaimed?.(id)){
             physicalChanged=!!options.damage?.advanceCrewSurvival?.(id,VOYAGE_TICK_MS,DECK_COMPARTMENTS[member.at],resting)||physicalChanged;
             if(options.damage?.crewSurvival?.(id)?.incapacitated)voyage=order(voyage,id,"medbay");
@@ -458,6 +475,6 @@
 
   root.BCMCalicoVoyageCore = Object.freeze({
     NODES, LINKS, CREW, PORTS, RULES, PHASES, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, SUPPLY_RULES, EXHAUSTION, crewNeeds,
-    DECK_COMPARTMENTS, MIN_BREATHABLE_AIR, compartmentAir, staffed, createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, crewSeatId, emergencyRepair
+    DECK_COMPARTMENTS, MIN_BREATHABLE_AIR, compartmentAir, compartmentConditions, staffed, createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, crewSeatId, emergencyRepair
   });
 })(typeof window !== "undefined" ? window : globalThis);

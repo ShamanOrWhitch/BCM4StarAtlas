@@ -446,3 +446,8 @@
   from { transform: translateY(0); }
   to { transform: translateY(-3px); }
 }
+
+/* Live physical hazards on the same tactical deck, without animation cost. */
+.bcm-calico-deck .calico-voyage-room[data-hazard="fire"] { outline: 2px solid #df754b; outline-offset: -2px; }
+.bcm-calico-deck .calico-voyage-room[data-hazard="air"] { outline: 2px dashed #e3bd68; outline-offset: -2px; }
+.bcm-calico-deck .calico-voyage-room[data-hazard="water"] { outline: 2px solid #6bb9df; outline-offset: -2px; }

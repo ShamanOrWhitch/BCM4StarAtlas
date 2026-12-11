@@ -29,7 +29,7 @@
     crew: "Выбери члена экипажа, затем укажи отсек на палубе.",
     blocked: "Переход пока недоступен. Закончи текущий манёвр.",
     move: "Идёт", idle: "На посту", threat: "Перехватчик",
-    phaseNames:{docked:"Стоянка",voyage:"Рейс",encounter:"Бой",disabled:"Недоступен"},activeTime:"Активное время",airLabel:"Воздух отсека",vacuum:"Недостаточно воздуха",suitLabel:"Резерв воздуха",healthLabel:"Здоровье",evacuation:"Эвакуация в лазарет",needsNames:["Сытость","Вода","Бодрость"]
+    phaseNames:{docked:"Стоянка",voyage:"Рейс",encounter:"Бой",disabled:"Недоступен"},activeTime:"Активное время",airLabel:"Воздух отсека",fireLabel:"Огонь",smokeLabel:"Дым",waterLabel:"Затопление",vacuum:"Недостаточно воздуха",suitLabel:"Резерв воздуха",healthLabel:"Здоровье",evacuation:"Эвакуация в лазарет",needsNames:["Сытость","Вода","Бодрость"]
   };
   const en = {
     bridge: "Bridge", power: "Reactor", cargo: "Cargo hold", turret: "Turret", workshop: "Workshop", medbay: "Medbay",
@@ -53,7 +53,7 @@
     crew: "Select a crew member, then select a room on the deck.",
     blocked: "Finish the current maneuver before leaving this view.",
     move: "En route", idle: "On station", threat: "Interceptor",
-    phaseNames:{docked:"Docked",voyage:"Voyage",encounter:"Encounter",disabled:"Disabled"},activeTime:"Active time",airLabel:"Compartment air",vacuum:"Unsafe air",suitLabel:"Air reserve",healthLabel:"Health",evacuation:"Medbay evacuation",needsNames:["Satiety","Water","Energy"]
+    phaseNames:{docked:"Docked",voyage:"Voyage",encounter:"Encounter",disabled:"Disabled"},activeTime:"Active time",airLabel:"Compartment air",fireLabel:"Fire",smokeLabel:"Smoke",waterLabel:"Flooding",vacuum:"Unsafe air",suitLabel:"Air reserve",healthLabel:"Health",evacuation:"Medbay evacuation",needsNames:["Satiety","Water","Energy"]
   };
 
   function mount(container, hooks) {
@@ -292,9 +292,15 @@
       for (const [id, { room, label }] of rooms) {
         setText(label, l[id]);
         room.dataset.staffed = String(core.staffed(state.crew,id,D));
-        const air=core.compartmentAir(id,D);
-        if(air===null){delete room.dataset.air;room.removeAttribute("title");}
-        else {room.dataset.air=String(Math.round(air*100));room.title=l.airLabel+" "+room.dataset.air+"%"+(air<core.MIN_BREATHABLE_AIR?" · "+l.vacuum:"");}
+        const condition=core.compartmentConditions(id,D);
+        if(!condition){
+          for(const key of ["air","fire","smoke","water","hazard"])delete room.dataset[key];
+          room.removeAttribute("title");
+        }else{
+          for(const key of ["air","fire","smoke","water"])room.dataset[key]=String(Math.round(condition[key]*100));
+          room.dataset.hazard=condition.fire>.2?"fire":condition.air<core.MIN_BREATHABLE_AIR||condition.smoke>.65?"air":condition.water>.6?"water":"none";
+          room.title=l.airLabel+" "+room.dataset.air+"% · "+l.fireLabel+" "+room.dataset.fire+"% · "+l.smokeLabel+" "+room.dataset.smoke+"% · "+l.waterLabel+" "+room.dataset.water+"%"+(condition.air<core.MIN_BREATHABLE_AIR?" · "+l.vacuum:"");
+        }
       }
       const grouped = new Map();
       for (const [id, member] of Object.entries(state.crew)) { const group=grouped.get(member.at)||[]; group.push(id); grouped.set(member.at,group); }
