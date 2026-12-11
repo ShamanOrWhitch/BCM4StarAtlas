@@ -1,4 +1,5 @@
 import { createSeededRandom } from "./seed";
+import {createLapGhost,ghostTrackKey} from "./race-ghost";
 import { loadRaceKind, loadRaceLevel, raceModeFor, type RaceKind, type RaceMode } from "./race-modes";
 import { createPlanetMap, pickRoute, type PlanetMap, type Route } from "./world-map";
 import {
@@ -43,6 +44,7 @@ export type Car = {
   gate: number;
   lapsDone: number;
   lapStart: number;
+  lapInvalid: boolean;
   bestLap: number;
   finished: boolean;
   finishTime: number;
@@ -167,6 +169,8 @@ export type Hud = {
   lapTime: number;
   bestLap: number;
   storedBest: number;
+  ghostDelta?: number|null;
+  ghostBest?: number;
   speed: number;
   place: number;
   total: number;
@@ -237,6 +241,7 @@ function makeCar(
     gate: 1,
     lapsDone: 0,
     lapStart: 0,
+    lapInvalid: false,
     bestLap: 0,
     finished: false,
     finishTime: 0,
@@ -323,6 +328,7 @@ export type Race = {
   time: number;
   go: number;
   storedBest: number;
+  ghost: ReturnType<typeof createLapGhost>;
   step: (dt: number, input: DriveInput, live: boolean) => void;
   hud: () => Hud;
   reset: (kind?: RaceKind) => void;
@@ -529,6 +535,7 @@ function respawnS(car: Car, track: Track) {
 }
 
 function respawnCar(car: Car, track: Track) {
+  car.lapInvalid=true;
   const s = respawnS(car, track);
   const p = sampleAt(track, s);
   car.x = p.x;
@@ -906,6 +913,7 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
       if (gate && crossedForward(prev, car.s, gate.s, track.length)) {
         if (Math.abs(proj.lat - gate.lat) > gate.half) {
           car.missed += 1;
+          car.lapInvalid=true;
           car.penalty += race.mode.penalty;
         }
         car.gateNext = (car.gateNext + 1) % gates.length;
@@ -915,19 +923,22 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
     if (!car.finished && crossedForward(prev, car.s, gateS, track.length)) {
       if (car.gate === 0) {
         const lapT = race.time - car.lapStart;
-        if (lapT > 1 && (car.bestLap === 0 || lapT < car.bestLap)) car.bestLap = lapT;
+        if (!car.lapInvalid && lapT > 1 && (car.bestLap === 0 || lapT < car.bestLap)) car.bestLap = lapT;
+        if(car.you){
+          if(car.lapInvalid)race.ghost.invalidate();
+          race.ghost.split(0,lapT);race.ghost.finish(lapT,car);
+        }
+        car.lapInvalid=false;
         car.lapStart = race.time;
         car.lapsDone += 1;
         car.gate = 1;
         if (car.lapsDone >= race.laps) {
           car.finished = true;
           car.finishTime = race.time + car.penalty;
-          if (car.you) {
-            saveStoredBest(car.bestLap, race.planet);
-            race.storedBest = loadStoredBest(race.planet);
-          }
-        }
+          if (car.you) race.storedBest=race.ghost.best();
+        } else if(car.you){race.ghost.begin(false,car);race.storedBest=race.ghost.best();}
       } else {
+        if(car.you)race.ghost.split(car.gate,race.time-car.lapStart);
         car.gate += 1;
         if (car.gate >= track.checkpoints.length) car.gate = 0;
       }
@@ -1161,6 +1172,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
     time: 0,
     go: 0,
     storedBest: 0,
+    ghost:createLapGhost(ghostTrackKey(track,planet||"galia",mode.kind,mode.level),mode.kind==="laps"||mode.kind==="slalom"),
     step(dt, input, live) {
       if (!live) return;
       this.time += dt;
@@ -1225,6 +1237,8 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
       if (this.mode.kind === "derby") derbyStep(this, dt);
       rank(this.cars, this.track.length);
       eliminate(this);
+      if(you.lapInvalid)this.ghost.invalidate();
+      if(!you.finished)this.ghost.capture(this.time-you.lapStart,you);
     },
     hud() {
       const you = this.cars[0];
@@ -1248,6 +1262,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
         lapTime: this.time - you.lapStart,
         bestLap: you.bestLap,
         storedBest: this.storedBest,
+        ghostDelta:this.ghost.delta(),ghostBest:this.ghost.best(),
         speed: Math.abs(you.speed),
         place: you.place,
         total: this.cars.length,
@@ -1304,6 +1319,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
       this.time = 0;
       this.go = 0.85;
       this.storedBest = next.storedBest;
+      this.ghost=next.ghost;
     },
     respawnYou() {
       respawnCar(this.cars[0], this.track);
@@ -1323,6 +1339,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
       you.boost = Math.max(you.boost, 0.45);
     },
   };
-  if (typeof window !== "undefined") race.storedBest = loadStoredBest(planet);
+  race.ghost.begin(true,race.cars[0]);
+  race.storedBest=race.ghost.best();
   return race;
 }

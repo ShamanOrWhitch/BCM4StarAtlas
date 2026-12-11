@@ -535,6 +535,8 @@ export function ShoalRace({
               <p className="mt-1 text-xs text-muted">
                 Лучший {best > 0 ? formatTime(best) : "—"}
               </p>
+              {Boolean(hud.ghostBest)&&<p data-race-ghost-time className="mt-1 text-xs text-cyan-300">Призрак {formatTime(hud.ghostBest||0)}</p>}
+              {hud.ghostDelta!=null&&<p data-race-ghost-delta className={`text-xs ${hud.ghostDelta<=0?"text-emerald-300":"text-red-300"}`}>{hud.ghostDelta>0?"+":""}{hud.ghostDelta.toFixed(2)} с · контрольная точка</p>}
               <div className="mt-2 grid gap-1 text-left">
                 {(look.kind === "derby" ? [...DERBY_CARD, ...ITEM_CARD] : ITEM_CARD).map((card) => {
                   const held = look.items && hud.item === card.id;

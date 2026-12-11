@@ -898,6 +898,10 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     }
     return { group, wheels: [], shell, running, rest, engineHold: 0, wreck, meshes, seen: 0, torn: 0 };
   }
+  // Ghost shares the baked ship geometry and uses a single translucent material.
+  let ghostGroup:THREE.Object3D|null=null;
+  const ghostMaterial=new THREE.MeshBasicMaterial({color:0x69d9ee,transparent:true,opacity:.32,depthWrite:false});
+  permanent.material(ghostMaterial);
   const boxMesh = new THREE.Mesh(
     new THREE.BoxGeometry(1.15, 1.15, 1.15),
     new THREE.MeshStandardMaterial({
@@ -1825,6 +1829,13 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         kart.shell.emissive.setHex(cough ? 0xff6a2a : car.color);
         kart.shell.emissiveIntensity = cough ? 0.9 : hot;
       });
+
+      const ghostPose=phase==="race"&&race.ghost?.pose(race.time-race.cars[0].lapStart);
+      if(ghostPose&&fleetSettled&&!ghostGroup&&fleetOrder.length){
+        const template=vehicleTemplates[fleetOrder[0]];
+        if(template){ghostGroup=template.running.clone(true);ghostGroup.traverse(node=>{const mesh=node as THREE.Mesh;if(mesh.isMesh)mesh.material=ghostMaterial;});scene.add(ghostGroup);}
+      }
+      if(ghostGroup){ghostGroup.visible=!!ghostPose;if(ghostPose){ghostGroup.position.set(ghostPose.x,gy(ghostPose.x,ghostPose.z)+ghostPose.y+.08,ghostPose.z);ghostGroup.rotation.y=ghostPose.yaw;}}
 
       // Derby arena (owner 29.11.2026): the junkyard's hulks — big ships' baked wrecks at their size — and the ramps.
       if (race.blocks !== arenaFor) {
