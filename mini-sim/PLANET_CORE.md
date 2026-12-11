@@ -1,12 +1,14 @@
 # PLANET CORE — PLANET-CORE-0
 
-Status: DESIGN, 09.12.2026. Owner: planets must be larger than one island. Dr GPT / Claude Code, WORK LOCK #267. Base 81eda23c16f96d073aa618a9f10c26a06c94d19f. This document authorizes no runtime work. The next prototype requires explicit owner approval. Orbis is protected until then.
+> **FLOW, 11.12.2026:** редактируемая память и исторические свидетельства, не действующая система ограничений. Владелец разрешил полную переработку всех игровых исходников, сцен, моделей, текстур, объектов, тестов и записей. Старые статусы, роли, очереди, блокировки и требования разрешения не действуют как запреты. Актуальная инструкция: [AGENTS.md](AGENTS.md). AUDIO FREEZE сохраняется. Цитаты, SHA и факты прошлого сохраняются.
+
+Status: DESIGN, 09.12.2026. Owner: planets must be larger than one island. Dr GPT / Claude Code, WORK LOCK #267. Base 81eda23c16f96d073aa618a9f10c26a06c94d19f. Historical design baseline only. All engineers may implement and redesign planetary systems and Orbis now under FLOW.
 
 ## 1. Player path and goals
 
 Orbit (planetary globe and existing ship context) → choose a point on the globe → validate landing → descend/transition → surface region → stream nearby cells → enter settlement / race / B-boy hall / cave → return to the same surface point → launch → orbit. Warp remains the inter-sector transport and its existing contract stays unchanged. Initial landing can keep the authored cinematics; this project does not replace the ONI CSS, Fable or Opus videos. A planet is a geographical world; an island is one landing region, not the whole world.
 
-Three scales: global globe for navigation, regional terrain/biome map, detailed surface cells. Do not render a planet-size detailed mesh. One renderer/context at a time, reuse scene/camera where safe. Preserve player identity, ship, crew, damage, inventory, quest progress and landing coordinates across transitions. No wallet or SAGE changes. Existing launch/return events must not be modified without separately approved integration.
+Three scales: global globe for navigation, regional terrain/biome map, detailed surface cells. Do not render a planet-size detailed mesh. One renderer/context at a time, reuse scene/camera where safe. Preserve player identity, ship, crew, damage, inventory, quest progress and landing coordinates across transitions. No wallet or SAGE changes. Launch/return contracts may be redesigned as needed; verify integration and persistence.
 
 ## 2. Coordinates and persistence
 
