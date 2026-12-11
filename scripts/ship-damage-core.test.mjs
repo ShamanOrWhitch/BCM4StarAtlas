@@ -207,3 +207,33 @@ test("Dec09 IDEA-077: Opus vacuum drains the leased physical suit reserve exactl
  lease.release();assert.equal(lease.surface(1000,false,false,"vacuum"),false);
  D.save();D.setShip({id:"other"});D.setShip({id:"s"});assert.equal(D.crewSurvival("pilot").airSeconds,1);assert.equal(D.crewSurvival("pilot").health,96.25);
 });
+
+test("closed bulkheads isolate vacuum and fire, reopen exchanges atmosphere, block crew and remote repair",()=>{
+  const {D}=page();D.setShip({id:"rescue"});
+  D.setEquipment("life",false);D.setBulkhead(0,false);D.setBulkhead(1,false);
+  D.hit({z:-1,power:60,side:"low"});D.ship().rooms[0].fire=0;
+  D.step(4,"space");assert.ok(D.ship().rooms[0].air<.2);assert.equal(D.ship().rooms[1].air,1);
+  assert.equal(D.constrainCrewX(-3,3),-2.22);
+  assert.equal(D.constrainCrewX(0,-4),-1.78);
+  D.setBulkhead(0,true);D.step(.5,"space");assert.ok(D.ship().rooms[1].air<1);
+  D.setBulkhead(0,false);
+  assert.equal(D.canReach(D.part("pump"),-2.3,-.9),false);
+  D.ship().rooms[1].fire=.8;D.step(1,"space");
+  assert.ok(D.ship().rooms[1].smoke>0);assert.equal(D.ship().rooms[2].smoke,0);
+  assert.equal(D.ship().rooms[2].fire,0);
+});
+test("bulkheads conserve fluid, local pump and electrical failure are physical and per ship",()=>{
+  const {D,ctx}=page();D.setShip({id:"rescue"});
+  D.setEquipment("life",false);D.setEquipment("pump",false);
+  D.ship().rooms[0].water=.8;
+  const total=()=>D.ship().rooms.reduce((n,r)=>n+r.water*(r.x1-r.x0),0);
+  const before=total();D.step(2,"space");assert.ok(Math.abs(total()-before)<1e-8);
+  D.setBulkhead(0,false);D.handPump(0,.5);assert.ok(total()<before);
+  D.setEquipment("life",true);D.part("engine").condition=0;
+  D.ship().rooms[2].air=.5;D.setBulkhead(1,false);D.step(1,"space");assert.equal(D.ship().rooms[2].air,.5);
+  D.part("engine").condition=100;D.step(1,"space");assert.ok(D.ship().rooms[2].air>.5);
+  D.save();vm.runInContext(read("mini-sim/assets/js/ship-damage-core.js"),ctx);
+  const R=ctx.BCMShipDamage;assert.equal(R.ship().bulkheads[0].open,false);assert.equal(R.ship().equipment.pump,false);
+  R.setShip({id:"new"});assert.equal(R.ship().bulkheads[0].open,true);
+  R.setShip({id:"rescue"});assert.equal(R.ship().bulkheads[0].open,false);
+});

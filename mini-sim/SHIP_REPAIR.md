@@ -99,3 +99,8 @@ HP = запас × состояние обшивки.
 **Ремонт обшивки.** 1 toolkit = 1 HP. Системы — 1 toolkit за 25%.
 
 **Toolkits из кошелька.** Только чтение: сканер кошелька видит токен Toolkit (mint `tooLsNYLiVqzg8o4m3L2Uetbn62mvMWRqkog6PQeYKL`). Игра считает их доступными и списывает в своём учёте. Кошелёк и цепочку не трогает никогда, без транзакций.
+
+
+## 0.17.148 — physical compartment gameplay (Barotrauma reference)
+
+Read the reference's Hull/Gap and OxygenGenerator source to understand the simulation principles. Its EULA.txt restricts source and assets to Barotrauma mods; no source or assets copied. Independent BCM implementation: persistent two bulkheads, conservative gas/liquid transport, compartment-local smoke/fire and ignition via open passages, auxiliary bus based on engine condition, local switches and hand pumping. X / LB near a hatch, pump or life support operates it; pointer interaction requires local free crew. Doors also block keyboard, controller and drag movement and reach for repairs. Existing per-ship damage, kits, crew and ship identity stay authoritative. This is not full Barotrauma parity; multi-deck layouts, true reactors, wiring, autonomous crew, and final visual playtest remain.
