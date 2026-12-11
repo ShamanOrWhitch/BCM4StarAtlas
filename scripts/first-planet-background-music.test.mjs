@@ -16,6 +16,16 @@ test("going to the background pauses every planet track", () => {
   assert.match(embed, /if \(live\) return;\s*\[planetMusicRef\.current, raceMusicRef\.current, hackMusicRef\.current\]\.forEach\(\(audio\) => audio\?\.pause\(\)\)/);
 });
 
+test("Tower preload keeps compiling shaders and does not start the island", () => {
+  const island = readFileSync(new URL("../mini-sim/first-planet/src/components/desert-island.tsx", import.meta.url), "utf8");
+  const pad = readFileSync(new URL("../mini-sim/first-planet/src/game/gamepad.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(island, /warmup >= 2/);
+  assert.match(island, /now - lastWarm < 500/);
+  assert.match(island, /liveRef\.current \? phaseRef\.current : "gate"/);
+  assert.match(island, /disabled=\{!live\}/);
+  assert.match(pad, /closest\("\.is-preloading, \[hidden\]"\)/);
+});
+
 
 test("IDEA-064 uses one lazy training channel, swaps and releases selected MP3", async () => {
  const {trainingTracks,createTrainingChannel}=await import("../mini-sim/first-planet/src/game/bboy/training-music.ts");

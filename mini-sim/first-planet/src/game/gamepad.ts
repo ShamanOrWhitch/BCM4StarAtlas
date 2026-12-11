@@ -46,6 +46,7 @@ function visibleMenu(): HTMLElement | null {
   const menus = Array.from(document.querySelectorAll<HTMLElement>("[data-gamepad-menu]"));
   for (let i = menus.length - 1; i >= 0; i -= 1) {
     const m = menus[i];
+    if (m.closest(".is-preloading, [hidden]")) continue;
     if (m.offsetParent !== null || m.getClientRects().length) return m;
   }
   return null;

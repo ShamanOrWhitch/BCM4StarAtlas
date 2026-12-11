@@ -172,14 +172,17 @@ export function DesertIsland({
 
     let frame = 0;
     let lastHud = 0;
-    let warmup = 0;
+    let lastWarm = 0;
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
-      // While Tower is still being played the planet stays mounted but does not
-      // render every frame. Two warmup frames upload shaders during the descent.
-      if (!liveRef.current && warmup >= 2) return;
-      if (!liveRef.current) warmup += 1;
-      world.frame(now, phaseRef.current);
+      // Tower is the game on screen. The island stays mounted so shaders and
+      // meshes upload about twice a second. Play, music and the gate menu stay off.
+      if (!liveRef.current) {
+        if (now - lastWarm < 500) return;
+        lastWarm = now;
+      }
+      world.frame(now, liveRef.current ? phaseRef.current : "gate");
+      if (!liveRef.current) return;
       if (now - lastHud > 90) {
         lastHud = now;
         const next = world.sim.hud();
@@ -277,21 +280,25 @@ export function DesertIsland({
           </p>
           <button
             type="button"
+            disabled={!live}
             onClick={() => {
+              if (!liveRef.current) return;
               onStartAudioRef.current();
               worldRef.current?.applyShip();
               setPhaseBoth("play");
             }}
-            className="mt-4 h-12 w-full rounded-xl bg-primary font-medium text-bg"
+            className="mt-4 h-12 w-full rounded-xl bg-primary font-medium text-bg disabled:opacity-50"
           >
             Start
           </button>
           <button
             type="button"
+            disabled={!live}
             onClick={() => {
+              if (!liveRef.current) return;
               onRaceRef.current();
             }}
-            className="mt-2 h-12 w-full rounded-xl border border-line text-fg"
+            className="mt-2 h-12 w-full rounded-xl border border-line text-fg disabled:opacity-50"
           >
             Сразу к гонке
           </button>
