@@ -268,7 +268,7 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   scene.add(root);
   let builtFor: Board | null = null;
   let base: THREE.Mesh | null = null;
-  let cells: THREE.Mesh[][] = [];
+  let cells: (THREE.Mesh | null)[][] = [];
   // The ball (owner 04.12.2026: "колобку анимацию при движении — движение нижней челюсти, типа жуёт"): a head with its
   // eyes on the face toward the camera and a lower jaw hinged under them; the mouth shows dark when the jaw drops.
   // The sphere is cut across its front (toward the camera, -y): the chin cap is the jaw. It swings down round the
@@ -521,8 +521,14 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     root.add(base);
     cells = [];
     for (let y = 0; y < b.h; y += 1) {
-      const row: THREE.Mesh[] = [];
+      const row: (THREE.Mesh | null)[] = [];
       for (let x = 0; x < b.w; x += 1) {
+        const r = b.rooms;
+        if (r?.sizes) {
+          const index = r.order.indexOf(Math.floor(y/r.rh)*r.cols+Math.floor(x/r.rw));
+          const size = r.sizes[index];
+          if (!size || x%r.rw>=size[0] || y%r.rh>=size[1]) { row.push(null); continue; }
+        }
         const mesh = new THREE.Mesh(GEO.board, MAT.board[0]);
         mesh.userData = { x, y };
         mesh.position.set(toX(b, x), toY(b, y), 0);
@@ -555,7 +561,8 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       camera.lookAt(0, -0.3, 0);
       return;
     }
-    const span = Math.max((b.rooms.rw + 5) * 0.62, b.rooms.rh + 5, (b.rooms.rw + 2) * 0.85 / Math.max(.35,camera.aspect));
+    const q = roomRect(b), rw = q[2]-q[0]+1, rh=q[3]-q[1]+1;
+    const span = Math.max((rw + 5) * 0.62, rh + 5, (rw + 2) * 0.85 / Math.max(.35,camera.aspect));
     camera.position.set(look.x, look.y - span * 0.55, span * 1.55);
     camera.lookAt(look.x, look.y - 0.3, 0);
   }
@@ -571,7 +578,8 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       case "#": {
         // A room's frame is plain dark steel, set lower; the hardware modules with hazard stripes stand inside.
         const r = b.rooms, x = mesh.userData.x, y = mesh.userData.y;
-        const rim = r ? x % r.rw === 0 || x % r.rw === r.rw - 1 || y % r.rh === 0 || y % r.rh === r.rh - 1 : x === 0 || y === 0 || x === b.w - 1 || y === b.h - 1;
+        const size = r?.sizes?.[r.order.indexOf(Math.floor(y/r.rh)*r.cols+Math.floor(x/r.rw))];
+        const rim = r ? x % r.rw === 0 || x % r.rw === (size?.[0]??r.rw) - 1 || y % r.rh === 0 || y % r.rh === (size?.[1]??r.rh) - 1 : x === 0 || y === 0 || x === b.w - 1 || y === b.h - 1;
         mesh.geometry = GEO.wall; mesh.material = rim ? MAT.frame : MAT.wall; mesh.position.z = rim ? 0.12 : 0.33;
         break;
       }
@@ -699,6 +707,7 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     let itemExtraTriangles = 0;
     for (let y = 0; y < b.h; y += 1) for (let x = 0; x < b.w; x += 1) {
       const mesh = cells[y][x];
+      if (!mesh) continue;
       if (r && (Math.abs(x - cx) > VIEW.x || Math.abs(y - cy) > VIEW.y)) { mesh.visible = false; continue; }
       const c = cellsOf.cells[y][x];
       dress(mesh, c, b, s, cellsOf.plates[y][x], now);

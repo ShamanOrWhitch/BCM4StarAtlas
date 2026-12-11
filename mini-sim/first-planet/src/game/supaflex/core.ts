@@ -86,7 +86,7 @@ export type Board = {
 };
 export type Cell = [number, number, number];
 /** The rooms of a big board: room size, grid width, play order (grid indices), each room's gate and start, chips needed. */
-export type RoomsSpec = { rw: number; rh: number; cols: number; order: number[]; gates: Cell[]; starts: Cell[]; need: number[]; roll: boolean[]; solutions?: Dir[][] };
+export type RoomsSpec = { rw: number; rh: number; cols: number; order: number[]; gates: Cell[]; starts: Cell[]; need: number[]; roll: boolean[]; solutions?: Dir[][]; sizes?: [number, number][] };
 export type Rooms = RoomsSpec & { count: number; at: number; got: number[]; save: string | null };
 export type LevelSpec = { sides: [string[], string[] | null] | string[][]; need?: number; rollRight?: boolean; rooms?: RoomsSpec; theme?: number };
 
@@ -127,10 +127,11 @@ export function createBoard(level: LevelSpec): Board {
     mob.mirror = rooms ? rooms.roll[rooms.order.indexOf(Math.floor(mob.y / rooms.rh) * rooms.cols + Math.floor(mob.x / rooms.rw))] : !!level.rollRight;
     mob.dir = mob.mirror ? 1 : 3;
     // A seed from the mob's place in its room, read the mirrored way in a mirrored room.
-    const W = rooms ? rooms.rw : w;
-    let lx = rooms ? mob.x % rooms.rw : mob.x;
+    const q = rooms ? roomRect(b, rooms.order.indexOf(Math.floor(mob.y / rooms.rh) * rooms.cols + Math.floor(mob.x / rooms.rw))) : [0,0,w-1,h-1];
+    const W = q[2] - q[0] + 1;
+    let lx = mob.x - q[0];
     if (mob.mirror) lx = W - 1 - lx;
-    const ly = rooms ? mob.y % rooms.rh : mob.y;
+    const ly = mob.y - q[1];
     mob.rng = ((lx + 1) * 73856093 ^ (ly + 1) * 19349663 ^ (mob.kind.charCodeAt(0) * 83492791)) >>> 0 || 1;
     if (mob.kind === "k") { mob.mode = "wander"; mob.calm = 0; }
     if (mob.kind === "r") { mob.mode = "check"; mob.acc = 0; }
@@ -146,7 +147,8 @@ export function roomRect(b: Board, at = b.rooms?.at ?? 0): [number, number, numb
   if (!r) return [0, 0, b.w - 1, b.h - 1];
   const g = r.order[at];
   const x0 = (g % r.cols) * r.rw, y0 = Math.floor(g / r.cols) * r.rh;
-  return [x0, y0, x0 + r.rw - 1, y0 + r.rh - 1];
+  const [width,height] = r.sizes?.[at] ?? [r.rw,r.rh];
+  return [x0, y0, x0 + width - 1, y0 + height - 1];
 }
 const inRect = (q: [number, number, number, number], x: number, y: number) => x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3];
 
@@ -190,7 +192,9 @@ export function doorsOpen(b: Board, s: number, x?: number, y?: number): boolean 
     if (x != null && y != null && !inRect(q, x, y)) {
       const r = b.rooms;
       const gx = Math.floor(x / r.rw), gy = Math.floor(y / r.rh);
-      q = [gx * r.rw, gy * r.rh, gx * r.rw + r.rw - 1, gy * r.rh + r.rh - 1];
+      const index = r.order.indexOf(gy * r.cols + gx);
+      if (index < 0) return false;
+      q = roomRect(b, index);
     }
   }
   for (let y = q[1]; y <= q[3]; y += 1) for (let x = q[0]; x <= q[2]; x += 1) {

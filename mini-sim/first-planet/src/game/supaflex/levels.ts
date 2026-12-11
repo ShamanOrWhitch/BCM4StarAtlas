@@ -13,6 +13,7 @@ import type { Cell, Dir, LevelSpec, RoomsSpec } from "./core";
 import { GENERATED } from "./levels-generated";
 import { MOB_ROOMS } from "./levels-mobs";
 import { BUFF_ROOMS } from "./levels-buffs";
+import { AUTHORED_ROOMS } from "./levels-authored";
 
 /** Boards a tower asks for (owner 03.12.2026 after 0.16.89: "уровней слишком много … за это башня прям наша
  *  становиться должна"): one board of 25 rooms, teaching the three mechanics in turn. */
@@ -129,7 +130,7 @@ const HAND: Template[] = [
 /** Rooms without mobs (tools/supaflex/mobs.mjs adds mobs to these). */
 export const HAND_AND_GENERATED: Template[] = [...HAND, ...GENERATED];
 /** Every proven room: hand-made, generated, and the same with a mob (owner 04.12.2026: "мобов с разными повадками"). */
-export const TEMPLATES: Template[] = [...HAND, ...GENERATED, ...MOB_ROOMS, ...BUFF_ROOMS];
+export const TEMPLATES: Template[] = [...HAND, ...GENERATED, ...MOB_ROOMS, ...BUFF_ROOMS, ...AUTHORED_ROOMS];
 
 const MIRROR: Record<string, Dir> = { L: "R", R: "L", U: "U", D: "D", W: "W", B: "B" };
 
@@ -150,10 +151,12 @@ export function levelFor(seed: number, stage: number): Level {
   const rand = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const bags: Template[][] = [[], [], [], []];
   const pick = (st: number) => {
-    if (!bags[st].length) { bags[st] = TEMPLATES.filter((t) => t.stage === st); for (let i = bags[st].length - 1; i > 0; i -= 1) { const j = Math.floor(rand() * (i + 1)); [bags[st][i], bags[st][j]] = [bags[st][j], bags[st][i]]; } }
+    if (!bags[st].length) { bags[st] = TEMPLATES.filter((t) => t.stage === st && !AUTHORED_ROOMS.includes(t)); for (let i = bags[st].length - 1; i > 0; i -= 1) { const j = Math.floor(rand() * (i + 1)); [bags[st][i], bags[st][j]] = [bags[st][j], bags[st][i]]; } }
     return bags[st].pop()!;
   };
   const rooms: Level[] = [];
+  const authoredSlots = [4, 5, 8, 9, 14, 20, 21];
+  const reserved = new Map(authoredSlots.map((slot, i) => [slot, AUTHORED_ROOMS[i]]));
   for (let k = 0; k < GRID * GRID; k += 1) { let t = pick(roomStage(stage, k));
     // First two rooms teach the board without mobs; the later seeded bag is unchanged.
     if (k < 2) {
@@ -162,6 +165,7 @@ export function levelFor(seed: number, stage: number): Level {
       const safe = HAND_AND_GENERATED.filter(room => room.stage === 0 && room.solution.length <= 20 && !room.sides.some(rows => rows?.some(row => /[bdskrw]/.test(row))));
       if(safe.length)t = safe[((seed >>> 0) + k) % safe.length];
     }
+    if (stage === 0 && reserved.get(k)) t = reserved.get(k)!;
     rooms.push(variant(t, rand() < 0.5, t.sides[1] != null && rand() < 0.5)); }
   // Owner: diskettes are never seen if all buff rooms are at the end.
   // Keep two calm tutorials, then reuse a short, proven, mob-free disk puzzle.
@@ -182,7 +186,8 @@ export function levelFor(seed: number, stage: number): Level {
 
 /** Rooms laid in a GRID×GRID snake; each room's '@' is its start, its 'E' its gate (the last room keeps 'E'). */
 export function compose(rooms: Level[], id: string, title: string, theme = 0): Level {
-  const rh = (rooms[0].sides[0] as string[]).length, rw = (rooms[0].sides[0] as string[])[0].length;
+  const sizes = rooms.map(lv => [lv.sides[0]![0].length, lv.sides[0]!.length] as [number, number]);
+  const rw = Math.max(...sizes.map(s => s[0])), rh = Math.max(...sizes.map(s => s[1]));
   const W = rw * GRID, H = rh * GRID;
   const out = [0, 1].map(() => Array.from({ length: H }, () => Array.from({ length: W }, () => "#")));
   const order: number[] = [], gates: Cell[] = [], starts: Cell[] = [], need: number[] = [], roll: boolean[] = [], solutions: Dir[][] = [];
@@ -194,7 +199,8 @@ export function compose(rooms: Level[], id: string, title: string, theme = 0): L
     [0, 1].forEach((side) => {
       const rows = (lv.sides[side] as string[] | null) ?? null;
       if (!rows) return;
-      if (rows.length !== rh || rows.some((r) => r.length !== rw)) throw new Error(`room ${lv.id} is not ${rw}×${rh}`);
+      const [width,height] = sizes[k];
+      if (rows.length !== height || rows.some((r) => r.length !== width)) throw new Error(`room ${lv.id} is not ${width}×${height}`);
       rows.forEach((row, y) => row.split("").forEach((c, x) => {
         if (c === "@") { starts.push([x0 + x, y0 + y, side]); c = " "; }
         else if (c === "E" && k < rooms.length - 1) { gates.push([x0 + x, y0 + y, side]); c = "G"; }
@@ -215,7 +221,7 @@ export function compose(rooms: Level[], id: string, title: string, theme = 0): L
     sides: [out[0].map((r) => r.join("")), out[1].map((r) => r.join(""))],
     need: total,
     solution: solutions.flat(),
-    rooms: { rw, rh, cols: GRID, order, gates, starts, need, roll, solutions },
+    rooms: { rw, rh, cols: GRID, order, gates, starts, need, roll, solutions, sizes },
   };
 }
 
