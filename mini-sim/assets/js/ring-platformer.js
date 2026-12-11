@@ -208,6 +208,8 @@
     function setRingBossGroupOpacity(group, opacity) {
       if (!group) return;
       const alpha = Math.max(0, Math.min(1, opacity));
+      group.userData = group.userData || {};
+      group.userData.bcmRingOpacity = alpha;
       group.traverse((node) => {
         if (!node.isMesh || !node.material) return;
         const materials = Array.isArray(node.material) ? node.material : [node.material];
@@ -462,21 +464,38 @@
       phaseGroup.scale.x = base * shown;
     }
 
+    // Keep the six agreed forms and prefetch order, but never decode all
+    // six GLBs at once. A retired Ring world must not start another request.
+    async function runRingBossJobs(world, jobs) {
+      let next = 0;
+      const worker = async () => {
+        while (!world.disposed && next < jobs.length) {
+          const job = jobs[next++];
+          try { await job(); } catch (e) { /* each form reports its own fallback */ }
+        }
+      };
+      await Promise.all([worker(), worker()]);
+    }
+
     function loadRingBossPhaseModels(world) {
-      if (!world || !Array.isArray(world.bosses)) return;
+      if (!world || !Array.isArray(world.bosses) || world.disposed) return;
+      const jobs = [];
       world.bosses.forEach((boss) => {
         boss.phaseModels = new Array(ringBossModelPaths.length).fill(null);
         if (!boss.hasPhases) return;
         ringBossModelPaths.forEach((path, phaseOffset) => {
-          loadRingBossGltf(world,path).then((gltf) => {
+          jobs.push(() => loadRingBossGltf(world,path).then((gltf) => {
             if (world.disposed || !boss.group || !world.group.parent) return;
             const phaseGroup = boss.phaseGroups[phaseOffset];
             if (!phaseGroup) return;
             const model = gltf.scene.clone(true);
             // The painted art of a form shows as drawn (owner: the forms read too dark under
             // the arena lights): the art map also drives the emissive channel.
+            const phaseMaterials = new Map();
             const brighten = (source) => {
+              if (phaseMaterials.has(source)) return phaseMaterials.get(source);
               const material = source.clone();
+              phaseMaterials.set(source,material);
               world.materials.push(material);
               // The form GLBs carry v growing upwards while GLTFLoader keeps flipY off: the
               // art came out upside down (owner's screenshot of the Brawler). Flip it back once.
@@ -506,6 +525,9 @@
             phaseGroup.clear();
             phaseGroup.add(pivot);
             pivot.add(model);
+            // If decoding completed during a cross-fade, inherit its current
+            // alpha rather than flashing a fully opaque new form for one frame.
+            setRingBossGroupOpacity(phaseGroup, phaseGroup.userData.bcmRingOpacity ?? 1);
             // Owner 23.11.2026: the Brawler pig is 2.2 times bigger. Every form now stands on
             // the floor: its group is raised by half its (scaled) height, not a fixed 2.1 m.
             const formScale = RING_BOSS_FORM_SCALE[phaseOffset] || 1;
@@ -527,10 +549,11 @@
               playRingBossAnimation(boss, phaseOffset, "idle", false);
             }
           }).catch((error) => {
-            try { console.warn("Ring boss GLB unavailable; procedural fallback retained:", path, error); } catch (e) {}
-          });
+            if (!world.disposed) try { console.warn("Ring boss GLB unavailable; procedural fallback retained:", path, error); } catch (e) {}
+          }));
         });
       });
+      return runRingBossJobs(world,jobs);
     }
 
     function playRingTransition(maze, source, engine) {

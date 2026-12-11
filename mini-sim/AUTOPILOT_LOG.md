@@ -228,3 +228,7 @@ Owner explicitly corrected role: master dancer and yoga/dance teacher, not confi
 
 ### 0.17.135 — Dec09 original landmark fallback and rejected placements (#402)
 Eight actual original landmark GLBs retained as default/fallback with original height; nonexistent preview paths removed (tree has no eight desert preview GLBs), single low-poly fallback on source failure, no new textures. Rejected placement geometry disposed immediately, shared material retained. Five exact legacy ship fallback files reconciled (not new model integration). Registry 397 stock / 688 consumer. Added real geometry/failure/disposal regression; full build/browser pending. No audio changes, no deployment.
+
+
+### 0.17.136 — Dec09 Ring phase loading budget (#403)
+Keep all six existing GLB phases and transitions; cap concurrent decodes to two, FIFO, continue after a missing asset, never start a queued request after retirement. Deduplicate cloned materials within each form (not across phases); preserve group alpha if model arrives during crossfade. Extracted runtime tests: initial two requests, next in FIFO, retire stops further requests, all six continue across rejection, original opacity/depthWrite restored. No additional model choices, combat changes or audio changes. Stock remains 397; browser/CI pending, no deployment.
