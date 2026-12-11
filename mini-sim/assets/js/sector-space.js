@@ -1440,7 +1440,33 @@
   if (root.addEventListener) root.addEventListener("bcm:ship-shot", onShotRocks);
   if (root.addEventListener) root.addEventListener("bcm:ship-shot", onShotLurkers);
 
+  // Read-only tactical view of the actual simulation, not a second sector.
+  var tacticalIds = new WeakMap(), tacticalNextId = 0;
+  function tacticalId(entity, kind) {
+    if (!tacticalIds.has(entity)) tacticalIds.set(entity, kind + ":" + (++tacticalNextId));
+    return tacticalIds.get(entity);
+  }
+  function tacticalSnapshot() {
+    if (!live) return null;
+    var objects = [], ship = live.runtime && live.runtime.ship;
+    function add(entity, kind, position, radius, hp) {
+      if (!position || ![position.x, position.y, position.z].every(Number.isFinite)) return;
+      objects.push({ id: tacticalId(entity, kind), kind: kind, x: position.x, y: position.y,
+        z: position.z, radius: radius || 0, hp: hp == null ? null : hp });
+    }
+    if (ship) add(ship, "player", ship.position, 3, null);
+    live.rocks.forEach(function (r) {
+      if (!r.broken && r.r > 0 && !r.lurker) add(r, "obstacle", r, r.r, null);
+    });
+    live.pirates.forEach(function (p) { if (p.hp > 0) add(p, "pirate", p, 9, p.hp); });
+    (live.lurkers || []).forEach(function (p) {
+      if (p.hp > 0 && p.state === "awake") add(p, "tufa", p, p.size * 0.5, p.hp);
+    });
+    return { kind: live.info.kind, objects: objects };
+  }
+
   root.BCMSectorSpace = {
+    tacticalSnapshot: tacticalSnapshot,
     ARRIVAL: ARRIVAL,
     layout: layout,
     piratesAttack: piratesAttack,
