@@ -6,6 +6,7 @@ import { createIsland, type IslandWorld, type Phase } from "@/game/island/scene"
 import { planetContent } from "@/game/island/content";
 import { planetLook } from "@/game/island/planet";
 import type { IslandHud } from "@/game/island/sim";
+import {captureIslandReturn,restoreIslandReturn,type IslandRaceReturn} from "@/game/island/race-return";
 import { TouchPad, useTouchDevice } from "./touch-pad";
 import { islandControlText, islandPromptText, islandHallLabel, islandCameraText, islandDanceText, requestPandaControls, islandIntroContext, type IslandInputKind } from "@/game/island/control-hints";
 
@@ -56,7 +57,7 @@ const EMPTY: IslandHud = {
   rules: { hint: "", heat: null, warmth: null, breath: null, overheated: false, swimming: false, lowGravity: false, attention: null, vines: false, spores: "" },
 };
 
-export type IslandRaceReturn={x:number;y:number;z:number;yaw:number;bikeX:number;bikeZ:number;bikeYaw:number;mode:"foot"|"bike";flightMode:boolean};
+export type { IslandRaceReturn } from "@/game/island/race-return";
 export function DesertIsland({
   context,
   live = true,
@@ -160,7 +161,7 @@ export function DesertIsland({
       return;
     }
     worldRef.current = world;
-    if(returnPoint){Object.assign(world.sim,returnPoint,{depart:false,towerEnter:false,vx:0,vz:0,vy:0,speed:0});world.applyShip();}
+    if(returnPoint&&!restoreIslandReturn(world.sim,returnPoint)){phaseRef.current="gate";setPhase("gate");}
     const probe = {
       getYaw: () => world.sim.yaw,
       getSpeed: () => world.sim.speed,
@@ -199,9 +200,7 @@ export function DesertIsland({
         }
         if (next.depart && !left.current) {
           left.current = true;
-          world.sim.persist();
-          const {x,y,z,yaw,bikeX,bikeZ,bikeYaw,mode,flightMode}=world.sim;
-          onRaceRef.current({x,y,z,yaw,bikeX,bikeZ,bikeYaw,mode,flightMode});
+          onRaceRef.current(captureIslandReturn(world.sim));
         }
       }
     };
