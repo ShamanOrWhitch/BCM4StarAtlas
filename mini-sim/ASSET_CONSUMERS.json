@@ -1246,15 +1246,12 @@
         "mini-sim/assets/mesh/ships/small/arma/arma_silver_flight.glb",
         "mini-sim/assets/mesh/ships/small/arma/arma_silver_landed.glb",
         "mini-sim/assets/mesh/ships/small/arma/arma_silver_off.glb",
-        "mini-sim/assets/mesh/ships/small/arma/arma_teal_flight.glb",
-        "mini-sim/assets/mesh/ships/small/arma/arma_teal_landed.glb",
         "mini-sim/assets/mesh/ships/small/arma/arma_teal_off.glb",
         "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_black_cargo_open.glb",
         "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_blue_cargo_open.glb",
         "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_red_cargo_open.glb",
         "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_white_cargo_open.glb",
         "mini-sim/assets/mesh/ships/small/feist_darker_gray/feist_gray_asteroid.glb",
-        "mini-sim/assets/mesh/ships/small/feist_darker_gray/feist_gray_parked.glb",
         "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_orange_rig.glb",
         "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_white_rig.glb",
         "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_yellow_rig.glb",
@@ -1262,8 +1259,6 @@
         "mini-sim/assets/mesh/ships/small/mik/mik_garnet_off.glb",
         "mini-sim/assets/mesh/ships/small/mik/mik_indigo_flight.glb",
         "mini-sim/assets/mesh/ships/small/mik/mik_indigo_off.glb",
-        "mini-sim/assets/mesh/ships/small/mik/mik_pearl_flight.glb",
-        "mini-sim/assets/mesh/ships/small/mik/mik_pearl_off.glb",
         "mini-sim/assets/mesh/ships/xsmall/maxhog/maxhog_blue_rig.glb",
         "mini-sim/assets/mesh/ships/xsmall/maxhog/maxhog_red_rig.glb",
         "mini-sim/assets/mesh/ships/xsmall/maxhog/maxhog_white_rig.glb",
@@ -1554,14 +1549,6 @@
         "mini-sim/first-planet/mesh/library/desert_next_stage/desert_flat_canopy_tree_depth.png",
         "mini-sim/first-planet/mesh/library/desert_next_stage/mesa_tall_depth.png",
         "mini-sim/first-planet/mesh/library/desert_next_stage/mesa_wide_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/models/desert_dome_house.glb",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/models/desert_flat_canopy_tree.glb",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/models/mesa_tall.glb",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/models/mesa_wide.glb",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/models/red_boulder_cluster.glb",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/models/red_rock_spires.glb",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/models/ruined_wall.glb",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/models/ruined_watchtower.glb",
         "mini-sim/first-planet/mesh/library/desert_next_stage/preview.jpg",
         "mini-sim/first-planet/mesh/library/desert_next_stage/red_boulder_cluster_depth.png",
         "mini-sim/first-planet/mesh/library/desert_next_stage/red_rock_spires_depth.png",
@@ -2610,6 +2597,60 @@
       },
       "files": [
         "mini-sim/assets/mesh/jahman_optimized/jahman_mobile.glb"
+      ]
+    },
+    {
+      "id": "DEC09-ORIGINAL-LANDMARKS-FALLBACK",
+      "status": "consumer",
+      "reason": "Eight existing landmark source paths retained as genuine default/fallback consumers; #402 removes nonexistent preview alternative and supplies bounded emergency silhouette. No new models.",
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "for (const [index,[propPath, originalHeight, wantX, wantZ, yaw]] of landmarks.entries())",
+          "()=>loadMesh(libraryUrl(propPath),height,\"y\")",
+          "\"desert_next_stage/models/mesa_tall.glb\"",
+          "\"desert_next_stage/models/mesa_wide.glb\"",
+          "\"desert_next_stage/models/red_rock_spires.glb\"",
+          "\"desert_next_stage/models/red_boulder_cluster.glb\"",
+          "\"desert_next_stage/models/desert_flat_canopy_tree.glb\"",
+          "\"desert_next_stage/models/desert_dome_house.glb\"",
+          "\"desert_next_stage/models/ruined_wall.glb\"",
+          "\"desert_next_stage/models/ruined_watchtower.glb\""
+        ]
+      },
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_next_stage/models/mesa_tall.glb",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/models/mesa_wide.glb",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/models/red_rock_spires.glb",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/models/red_boulder_cluster.glb",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/models/desert_flat_canopy_tree.glb",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/models/desert_dome_house.glb",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/models/ruined_wall.glb",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/models/ruined_watchtower.glb"
+      ]
+    },
+    {
+      "id": "DEC09-LEGACY-FLIGHT-FALLBACK",
+      "status": "consumer",
+      "reason": "Five existing explicit legacy catalogue fallback paths. Not new playable hulls; used when configured catalogue is empty.",
+      "consumer": {
+        "source": "mini-sim/assets/js/mini-sim.js",
+        "anchors": [
+          "const legacyFlightShips = [",
+          ": legacyFlightShips;",
+          "\"mesh/ships/small/arma/arma_teal_flight.glb\"",
+          "\"mesh/ships/small/arma/arma_teal_landed.glb\"",
+          "\"mesh/ships/small/feist_darker_gray/feist_gray_parked.glb\"",
+          "\"mesh/ships/small/mik/mik_pearl_flight.glb\"",
+          "\"mesh/ships/small/mik/mik_pearl_off.glb\""
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/ships/small/arma/arma_teal_flight.glb",
+        "mini-sim/assets/mesh/ships/small/arma/arma_teal_landed.glb",
+        "mini-sim/assets/mesh/ships/small/feist_darker_gray/feist_gray_parked.glb",
+        "mini-sim/assets/mesh/ships/small/mik/mik_pearl_flight.glb",
+        "mini-sim/assets/mesh/ships/small/mik/mik_pearl_off.glb"
       ]
     }
   ],

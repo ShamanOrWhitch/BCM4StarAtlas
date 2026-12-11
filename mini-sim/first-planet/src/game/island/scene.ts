@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { bake, releaseBakedSource, createIslandHullLifetime, loadIslandPropWithFallback, settleNose, fitHeight, fitLength } from "./bake";
+import { bake, releaseBakedSource, createIslandHullLifetime, loadIslandPropWithFallback, retireRejectedLandmark, settleNose, fitHeight, fitLength } from "./bake";
 import { bindCrewRig, type CrewRig } from "./rig";
 import { attachCrewPortrait, type CrewPerson } from "./crew-portrait";
 import { bowFlex, teacherLessonPose, type TeacherMove } from "../bboy/battle";
@@ -1395,17 +1395,17 @@ export function createIsland(
         console.warn("BCM lighthouse kept the built beacon", err);
       }
     }
-    const landmarks: Array<[string, string, number, number, number, number]> = [
-      ["desert_next_stage/models/mesa_tall.glb", "desert/mesa_tall.glb", 16, 48, 6, 0.35],
-      ["desert_next_stage/models/mesa_wide.glb", "desert/mesa_wide.glb", 7.2, 46, -16, 1.1],
-      ["desert_next_stage/models/red_rock_spires.glb", "desert/spires.glb", 12, -58, 14, 0.4],
-      ["desert_next_stage/models/red_boulder_cluster.glb", "desert/boulders.glb", 3.1, -40, 28, 0.7],
-      ["desert_next_stage/models/desert_flat_canopy_tree.glb", "desert/canopy.glb", 6.4, -28, 36, 0.25],
-      ["desert_next_stage/models/desert_dome_house.glb", "desert/dome_house.glb", 5.4, 32, 28, 0.6],
-      ["desert_next_stage/models/ruined_wall.glb", "desert/ruined_wall.glb", 3.3, -32, -22, 0.45],
-      ["desert_next_stage/models/ruined_watchtower.glb", "desert/watchtower.glb", 8.2, 40, -30, 0.9],
+    const landmarks: Array<[string, number, number, number, number]> = [
+      ["desert_next_stage/models/mesa_tall.glb", 16, 48, 6, 0.35],
+      ["desert_next_stage/models/mesa_wide.glb", 7.2, 46, -16, 1.1],
+      ["desert_next_stage/models/red_rock_spires.glb", 12, -58, 14, 0.4],
+      ["desert_next_stage/models/red_boulder_cluster.glb", 3.1, -40, 28, 0.7],
+      ["desert_next_stage/models/desert_flat_canopy_tree.glb", 6.4, -28, 36, 0.25],
+      ["desert_next_stage/models/desert_dome_house.glb", 5.4, 32, 28, 0.6],
+      ["desert_next_stage/models/ruined_wall.glb", 3.3, -32, -22, 0.45],
+      ["desert_next_stage/models/ruined_watchtower.glb", 8.2, 40, -30, 0.9],
     ];
-    for (const [index,[propPath, previewFile, originalHeight, wantX, wantZ, yaw]] of landmarks.entries()) {
+    for (const [index,[propPath, originalHeight, wantX, wantZ, yaw]] of landmarks.entries()) {
       const stock=planetStock?.landmarks.find(p=>p.slot===index) ?? desertStock.find(p=>p.slot===index);
       if (!alive || !fits(wantX, wantZ, 3.2)) continue;
       try {
@@ -1414,7 +1414,12 @@ export function createIsland(
           try {mesh=stock.file==="desert_settle/glow_obelisk.glb"?await loadGlowingObelisk(stock.file,stock.height):await loadStockMesh(stock.file,stock.height);height=stock.height;usedStock=true;}
           catch(err){if(!alive)return;console.warn("BCM stock landmark fallback",stock.file,err);}
         }
-        if(!mesh)mesh=await loadMesh(libraryUrl(propPath) || meshUrl(previewFile),height,"y");
+        if(!mesh){
+          height=originalHeight;
+          mesh=await loadIslandPropWithFallback(propPath,height,"y",
+            ()=>loadMesh(libraryUrl(propPath),height,"y"),()=>alive,track,
+            (missing,error)=>console.warn("BCM original landmark missing",missing,error));
+        }
         if (!alive) return;
         mesh.position.set(wantX, surfaceY(wantX, wantZ), wantZ);
         mesh.rotation.y = yaw;
@@ -1432,6 +1437,9 @@ export function createIsland(
         const bounds = new THREE.Box3().setFromObject(mesh);
         if(!fits(x,z,3.2)||!placementAudit.reserve((usedStock&&stock?stock.file:propPath)+"@"+x+","+z,bounds)){
           scene.remove(mesh);
+          // The baked geometry is private to this placement. Its material
+          // may be shared by every baked prop, so leave materials to scene disposal.
+          retireRejectedLandmark(mesh,geos);
           continue;
         }
         occupied.push([x,z,Math.max(.3,(bounds.max.x-bounds.min.x)/2,(bounds.max.z-bounds.min.z)/2)]);
