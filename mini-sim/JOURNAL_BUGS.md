@@ -1386,3 +1386,8 @@ IDEA-057/083, parent `105068d4`: destroyed last hostile tower now announces shie
 
 ### 0.17.118 — Orbis phone flight and Panda (#384)
 BUG-065 / IDEA-091, parent `3782d176`: existing TouchPad now drives flight through the same real KeyW/S/A/D, R/F, Space, Shift and Q/E input boundary; spell select/cast taps check live, visibility and flight context. Phone HUD has separate bounded top/bottom flow groups; touch dock absent in orbit/briefing/hack; existing context change releases held touch. Panda and read-only settings include Orbis, one per actual live flight. No physical binding/tilt/multi/audio changes. Existing touch gap verified from source, new gate/copy/connection tests added; full CI/browser/mobile layout pending; no site deployment.
+
+
+### 0.17.139 — #406 Warp / D-135 visual regression
+
+Owner live 0.17.138, 11.12.2026: rejected non-colliding dancing stripes and arrows beside ship returned. Prior owner upload `8b0e932`, main `ef153e11` (0.16.58), D-135; Arena merge `405b784e` reintroduced stripes and chevrons. Default stripe mode off, legacy activation forced off and drawing stage disconnected; keep base tunnel/spiral, actual obstacles, shield hits and anomalies. Touch panel follows active input, hidden for pointer/pad/keyboard and clears held steering when hidden; touch retains functional controls. Focused harness tests added, execution and CI/browser acceptance pending. No production deployment or complete visual acceptance claimed. Older decorative rings in other profiles not changed without separate visual identification.

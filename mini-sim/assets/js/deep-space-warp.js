@@ -2480,7 +2480,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       state.warpPreviewClass = null;
       updateWarpTierPreviewButtons();
       tubeResult.hidden = true;
-      touchControls.hidden = false;
+      syncWarpTouchControls();
       // Ревизия 39: «щит должен слетать, если кораблик налетает на астероид».
       // Мост уже бьёт корпус и шлёт bcm:warp:asteroid-hit — здесь подписка.
       warpSubscribeAsteroidShield();
@@ -6649,7 +6649,16 @@ return axialRoll + swayRoll + ahead * 0.12 +
     // БЛОК 12 · ПОЛЁТ, ДВИЖЕНИЕ: скорость, тайминг, ввод
     // метка [block:flightmove] — по ней ищут grep и BCMDeepSpaceWarpBlocks()
     // ==========================================================================
+    // Owner 0.17.138: no touch arrows beside the ship during keyboard/pad play.
+    function syncWarpTouchControls() {
+      const kind = window.BCMInputDevice?.kind ?? (mobileRenderTarget ? "touch" : "pointer");
+      const hidden = state.mode !== "tube" || kind !== "touch";
+      if (touchControls.hidden !== hidden) touchControls.hidden = hidden;
+      if (hidden) state.touch.left = state.touch.right = false;
+    }
+
     function updateTube(dt, now) {
+      syncWarpTouchControls();
       // Сглаженный замер кадра. Понижение качества — только по устойчивому
       // ряду медленных кадров: один тяжёлый кадр не должен менять вид.
       state.warpFrameMs = state.warpFrameMs
