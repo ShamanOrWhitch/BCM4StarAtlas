@@ -103,11 +103,40 @@ const sph = (lat: number, lon: number): Vec => ({
   z: Math.cos(lat) * Math.cos(lon),
 });
 
-/** Rolling hills on the sphere: up to about 7 m, flat at the poles where the bases stand. */
+/** Continuous directional geography, identical for flight, landing, resources and rendering.
+ * The height field is the navigable atmospheric layer, not a claim of a solid gas-giant surface. */
 export function orbisHeight(n: Vec) {
-  const hills = 3.2 + 2.2 * Math.sin(n.x * 5.1 + 0.6) * Math.cos(n.z * 4.3 - 0.4) + 1.4 * Math.sin((n.x + n.y * 2 + n.z) * 7.3);
-  const pole = Math.min(1, Math.max(0, (Math.abs(n.y) - 0.9) / 0.06));
-  return hills * (1 - pole) + 1.2 * pole;
+  const {x,y,z}=n;
+  const broad=2.8+2.2*Math.sin(x*5.1+.6)*Math.cos(z*4.3-.4)+1.4*Math.sin((x+y*2+z)*7.3);
+  const fold=Math.sin(x*8.4+y*3.1-z*2.7);
+  const ridge=3.4*Math.pow(Math.max(0,1-Math.abs(fold)),3);
+  const basin=2.6*Math.pow(Math.max(0,Math.cos(z*5.4-y*3.7+x*2.1)),3);
+  const detail=.45*Math.sin(x*24+z*15)*Math.cos(y*18-z*12);
+  const relief=Math.max(.15,broad+ridge-basin+detail);
+  const pole=Math.min(1,Math.max(0,(Math.abs(y)-.9)/.06));
+  return relief*(1-pole)+1.2*pole;
+}
+
+/** Conservative globe occlusion: keep tall/large objects near the limb. */
+export function orbisVisible(eye: Vec, at: Vec, padding=0) {
+  const a=Math.hypot(eye.x,eye.y,eye.z), b=Math.hypot(at.x,at.y,at.z);
+  const r=ORBIS.radius-.5;
+  if(a<=r||b<=r)return true;
+  const cosine=Math.max(-1,Math.min(1,(eye.x*at.x+eye.y*at.y+eye.z*at.z)/(a*b)));
+  const horizon=Math.acos(r/a)+Math.acos(r/b)+Math.max(0,padding)/r;
+  return Math.acos(cosine)<=horizon;
+}
+
+/** Test the interior of a line, not its endpoints (which may be placed on the terrain). */
+export function orbisLineClear(from: Vec, to: Vec) {
+  const length=dist(from,to), count=Math.max(2,Math.min(28,Math.ceil(length/4)));
+  for(let i=1;i<count;i++){
+    const f=i/count;
+    const p={x:from.x+(to.x-from.x)*f,y:from.y+(to.y-from.y)*f,z:from.z+(to.z-from.z)*f};
+    const r=Math.hypot(p.x,p.y,p.z);
+    if(r<ORBIS.radius+orbisHeight(norm(p))-.35)return false;
+  }
+  return true;
 }
 
 export type LandingPoint = { n: Vec; latitude: number; longitude: number; height: number; safe: boolean; reason: string };
@@ -149,6 +178,8 @@ export type Hauler = {
   task: "idle" | "out" | "back" | "down"; target: Drop | null; cargo: LootKind | null; wait: number;
 };
 /** captured: hacked with SupaFlex (owner 03.12.2026), ours now; level 1–3 raised with loot, yields loot from level 2. */
+export type Patrol = { home: Vec; n: Vec; at: Vec; fwd: Vec; hp: number; mode: "patrol"|"warn"|"chase"|"return"|"down"; timer: number; cool: number; phase: number };
+export const PATROL={speed:12,altitude:9,detect:29,leash:57,attack:22,warning:1.2,hp:3};
 export type Tower = { n: Vec; at: Vec; hp: number; cool: number; captured?: boolean; level?: number; yieldCool?: number; terminalDifficulty?: TerminalDifficulty };
 export type Hack = WaveState & { waveEnabled: boolean; tower: number; stage: number; seed: number; board: Board; id: string; title: string };
 /** The hack (SupaFlex): how near a tower it starts, what raising an own tower costs, how often a raised one yields. */
@@ -216,6 +247,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     blasts: [] as Array<{ at: Vec; life: number }>,
     /** Own Maxhog haulers and the pirates' one. */
     haulers: [] as Hauler[],
+    patrols: [] as Patrol[],
     /** Loot the pirates carried to the fortress. */
     stolen: 0,
     ground,
@@ -225,6 +257,10 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     return { pirate, n, at: ground(n, HAULER.lift), fwd: { x: 0, y: 0, z: 1 }, hp: pirate ? THIEF.hp : HAULER.hp, task: "idle", target: null, cargo: null, wait: 0 };
   };
   state.haulers.push(newHauler(false), newHauler(true));
+  // Guard routes are away from the home landing corridor and distinct from fixed tower turrets.
+  for(const [i,n] of [sph(.05,2.95),sph(-.64,1.95),sph(.04,5.85)].entries()){
+    state.patrols.push({home:n,n,at:ground(n,PATROL.altitude),fwd:tangent(n),hp:PATROL.hp,mode:"patrol",timer:0,cool:0,phase:i*2.1});
+  }
   const worldSeed = (seed >>> 0) || 1;
 
   const say = (text: string, seconds = 4) => {
@@ -466,6 +502,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     for (const t of state.towers) if (t.hp > 0 && !t.captured) consider(ground(t.n, 7));
     if (!state.fortress.open) consider(ground(FORTRESS, 7));
     for (const h of state.haulers) if (h.pirate && h.task !== "down") consider(h.at);
+    for(const mob of state.patrols)if(mob.hp>0)consider(mob.at);
     const target = best as { d: number; at: Vec } | null;
     if (!target) return f;
     return norm({ x: target.at.x - ship.position.x, y: target.at.y - ship.position.y, z: target.at.z - ship.position.z });
@@ -513,6 +550,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     const ship = state.ship;
     const make = activeMake();
     core.step(ship, intent, d, world);
+    updatePatrols(ship,d);
 
     // Fire: a bolt from the nose.
     state.fireCool = Math.max(0, state.fireCool - d);
@@ -541,7 +579,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
         return { x: h.at.x + h.fwd.x * k, y: h.at.y + h.fwd.y * k, z: h.at.z + h.fwd.z * k };
       };
       const prey = dist(t.at, ship.position) < ORBIS.towerRange ? ship.position : mark ? lead(mark) : undefined;
-      if (prey) {
+      if (prey && orbisLineClear(t.at,prey)) {
         t.cool = 2.2;
         const aim = norm({ x: prey.x - t.at.x, y: prey.y - t.at.y, z: prey.z - t.at.z });
         state.bolts.push({ at: { ...t.at }, vel: { x: aim.x * 20, y: aim.y * 20, z: aim.z * 20 }, life: 3, enemy: true });
@@ -581,6 +619,8 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
             say(`Помечено: ${LOOT_NAMES[drop.kind]}. Грузовик с базы заберёт.`, 2);
           }
         }
+        const guard=state.patrols.find(m=>m.hp>0&&dist(b.at,m.at)<3);
+        if(guard){b.life=0;hurtPatrol(guard,b.dmg??1);continue;}
         const thief = state.haulers.find((h) => h.pirate && h.task !== "down" && dist(b.at, h.at) < HAULER.hit);
         if (thief) { b.life = 0; for (let k = 0; k < (b.dmg ?? 1) && thief.task !== "down"; k += 1) hitHauler(thief); continue; }
         for (const t of state.towers) {
@@ -690,6 +730,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     const look = (at: Vec) => { const dd = dist(at, b.at); if (dd < bd) { bd = dd; best = at; } };
     for (const t of state.towers) if (t.hp > 0 && !t.captured) look(ground(t.n, 7));
     for (const h of state.haulers) if (h.pirate && h.task !== "down") look(h.at);
+    for(const mob of state.patrols)if(mob.hp>0)look(mob.at);
     if (!state.fortress.open) look(ground(FORTRESS, 7));
     const target = best as Vec | null;
     if (!target) return;
@@ -728,6 +769,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
       const p = ground(norm({ x: ship.position.x + f.x * SPELL.blastAhead, y: ship.position.y + f.y * SPELL.blastAhead, z: ship.position.z + f.z * SPELL.blastAhead }), 0);
       for (const t of state.towers) if (t.hp > 0 && !t.captured && dist(ground(t.n, 0), p) < SPELL.blastRadius) hurtTower(t, SPELL.blastDmg);
       for (const h of state.haulers) while (h.pirate && h.task !== "down" && dist(h.at, p) < SPELL.blastRadius + HAULER.lift) hitHauler(h);
+      for(const mob of state.patrols)if(mob.hp>0&&dist(mob.at,p)<SPELL.blastRadius+PATROL.altitude)hurtPatrol(mob,SPELL.blastDmg);
       if (dist(ground(FORTRESS, 0), p) < SPELL.blastRadius + ORBIS.fortressRadius) hurtFortress(SPELL.blastDmg);
       for (const x of state.drops) if (!x.taken && dist(x.at, p) < SPELL.blastRadius) x.ours = true;
       state.blasts.push({ at: p, life: SPELL.blastLife });
@@ -832,6 +874,60 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
         h.task = "idle";
         h.hp = h.pirate ? THIEF.hp : HAULER.hp; // repaired at its base
       }
+    }
+  }
+
+  function hurtPatrol(mob: Patrol, damage: number) {
+    mob.hp=Math.max(0,mob.hp-damage);
+    if(mob.hp===0){mob.mode="down";spill(mob.at,2);say("Патруль сбит. Груз на атмосферном слое.",3);}
+    else if(mob.hp===1){mob.mode="return";mob.timer=4;}
+    else{mob.mode="chase";mob.timer=0;}
+  }
+  function movePatrol(mob: Patrol, target: Vec, distance: number) {
+    const u=mob.n,t=norm(target),c=Math.max(-1,Math.min(1,dot(u,t)));
+    const v={x:t.x-u.x*c,y:t.y-u.y*c,z:t.z-u.z*c};
+    const length=Math.hypot(v.x,v.y,v.z);
+    if(length<1e-8)return;
+    const angle=Math.min(Math.atan2(length,c),distance/ORBIS.radius),dir=norm(v);
+    mob.n=norm({x:u.x*Math.cos(angle)+dir.x*Math.sin(angle),y:u.y*Math.cos(angle)+dir.y*Math.sin(angle),z:u.z*Math.cos(angle)+dir.z*Math.sin(angle)});
+    mob.fwd=norm({x:dir.x*Math.cos(angle)-u.x*Math.sin(angle),y:dir.y*Math.cos(angle)-u.y*Math.sin(angle),z:dir.z*Math.cos(angle)-u.z*Math.sin(angle)});
+    mob.at=ground(mob.n,PATROL.altitude);
+  }
+  function updatePatrols(ship: Ship,d: number) {
+    for(const mob of state.patrols){
+      if(mob.hp<=0)continue;
+      const range=dist(mob.at,ship.position);
+      mob.cool=Math.max(0,mob.cool-d);
+      mob.timer=Math.max(0,mob.timer-d);
+      const visible=range<PATROL.detect&&orbisLineClear(mob.at,ship.position);
+      if(mob.mode==="patrol"&&visible){mob.mode="warn";mob.timer=PATROL.warning;say("Патруль обнаружил корабль. Уходи за гребень или готовь оружие.",2);}
+      if(mob.mode==="warn"){
+        if(!visible){mob.mode="patrol";continue;}
+        if(mob.timer>0)continue;
+        mob.mode="chase";
+      }
+      if(mob.mode==="chase"){
+        if(dist(mob.at,ground(mob.home,PATROL.altitude))>PATROL.leash||range>PATROL.leash||!orbisLineClear(mob.at,ship.position)){mob.mode="return";mob.timer=3;}
+        else{
+          if(range>12)movePatrol(mob,ship.position,PATROL.speed*d);
+          if(range<PATROL.attack&&mob.cool<=0){
+            const aim=norm({x:ship.position.x-mob.at.x,y:ship.position.y-mob.at.y,z:ship.position.z-mob.at.z});
+            state.bolts.push({at:{...mob.at},vel:{x:aim.x*23,y:aim.y*23,z:aim.z*23},life:1.5,enemy:true});
+            mob.cool=2.7;
+          }
+          continue;
+        }
+      }
+      if(mob.mode==="return"){
+        movePatrol(mob,mob.home,PATROL.speed*d);
+        if(dist(mob.at,ground(mob.home,PATROL.altitude))<2&&mob.timer<=0){mob.mode="patrol";mob.hp=PATROL.hp;}
+        continue;
+      }
+      mob.phase+=d*.25;
+      const e=tangent(mob.home), u=mob.home;
+      const side={x:u.y*e.z-u.z*e.y,y:u.z*e.x-u.x*e.z,z:u.x*e.y-u.y*e.x};
+      const target=norm({x:u.x+.10*(e.x*Math.cos(mob.phase)+side.x*Math.sin(mob.phase)),y:u.y+.10*(e.y*Math.cos(mob.phase)+side.y*Math.sin(mob.phase)),z:u.z+.10*(e.z*Math.cos(mob.phase)+side.z*Math.sin(mob.phase))});
+      movePatrol(mob,target,PATROL.speed*.55*d);
     }
   }
 

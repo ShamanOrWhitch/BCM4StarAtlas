@@ -27,6 +27,9 @@ import {
   ORBIS,
   VILLAGES,
   orbisHeight,
+  orbisVisible,
+  PATROL,
+  PIRATE_MODEL,
   type LootKind,
   type Orbis,
 } from "./orbis";
@@ -62,24 +65,27 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   };
 
   // The planet: an icosphere displaced by the hills, coloured by height and latitude.
-  const planetGeo = keepG(new THREE.IcosahedronGeometry(R, 40));
+  const planetGeo = keepG(new THREE.SphereGeometry(R, 144, 88)); // indexed shared vertices, no duplicated triangle corners
   const pos = planetGeo.attributes.position as THREE.BufferAttribute;
   const colors: number[] = [];
-  const c = new THREE.Color();
+  const c = new THREE.Color(), low=new THREE.Color(0x344f59), high=new THREE.Color(0xbb9b71), bandColor=new THREE.Color(0x8d6850);
   for (let i = 0; i < pos.count; i += 1) {
     const n = new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).normalize();
     const h = orbisHeight(n);
     const r = R + h;
     pos.setXYZ(i, n.x * r, n.y * r, n.z * r);
+    // Atmospheric bands, ochre ridges and dark condensate basins; no additional texture fetch.
     if (Math.abs(n.y) > 0.93) c.setHex(0x9a958a);
-    else if (h < 2.2) c.setHex(0x3f7a4a);
-    else if (h < 4.4) c.setHex(0x6d8c45);
-    else c.setHex(0xb39a6a);
+    else {
+      const band=.5+.5*Math.sin(n.y*21+n.x*3+n.z*2);
+      c.copy(low).lerp(high,Math.max(0,Math.min(1,h/8)));
+      c.lerp(bandColor,band*.22);
+    }
     colors.push(c.r, c.g, c.b);
   }
   planetGeo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   planetGeo.computeVertexNormals();
-  const planet = new THREE.Mesh(planetGeo, keepM(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true })));
+  const planet = new THREE.Mesh(planetGeo, keepM(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: false })));
   scene.add(planet);
 
   const box = keepG(new THREE.BoxGeometry(1, 1, 1));
@@ -192,6 +198,7 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   scene.add(home);
 
   // Villages: a few houses around a well.
+  const villageMeshes: THREE.Group[]=[];
   for (const v of VILLAGES) {
     const g = new THREE.Group();
     for (let k = 0; k < 5; k += 1) {
@@ -201,7 +208,7 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
     }
     g.add(part(cyl, dark, 0, 0.5, 0, 1.6, 1, 1.6));
     stand(g, v.n, 0);
-    scene.add(g);
+    scene.add(g);villageMeshes.push(g);
   }
 
   // Pirate towers: a dark shaft with a red crown; rubble when down.
@@ -223,7 +230,7 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
     g.add(up, rubble);
     stand(g, t.n, -0.2);
     scene.add(g);
-    return { up, rubble, crown, lamps };
+    return { g,up, rubble, crown, lamps };
   });
 
   // The fortress on the south pole and its shield.
@@ -372,6 +379,8 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   }
 
   const basis = new THREE.Matrix4();
+  const patrolMeshes=game.state.patrols.map(()=>{const g=shipModel(PIRATE_MODEL,7);scene.add(g);return g;});
+  const mobUp=new THREE.Vector3(),mobForward=new THREE.Vector3(),mobRight=new THREE.Vector3();
   function frame(time: number) {
     if (!alive) return;
     resize();
@@ -529,6 +538,22 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       camera.up.set(0, 1, 0);
       camera.lookAt(top.x, top.y, top.z);
     }
+    // Horizon rejection applies to whole object groups before Three traverses their children.
+    const eye=camera.position;
+    home.visible=orbisVisible(eye,home.position,28);
+    fortress.visible=orbisVisible(eye,fortress.position,24);
+    villageMeshes.forEach(g=>{g.visible=orbisVisible(eye,g.position,15);});
+    towers.forEach(t=>{t.g.visible=orbisVisible(eye,t.g.position,15);});
+    dropMeshes.forEach(g=>{if(g)g.visible=orbisVisible(eye,g.position,3);});
+    s.haulers.forEach((h,i)=>{haulerMeshes[i].g.visible=h.task!=="down"&&orbisVisible(eye,h.at,14);});
+    s.patrols.forEach((mob,i)=>{
+      const g=patrolMeshes[i];g.visible=mob.hp>0&&orbisVisible(eye,mob.at,9);
+      if(!g.visible)return;
+      g.position.set(mob.at.x,mob.at.y,mob.at.z);
+      mobUp.set(mob.n.x,mob.n.y,mob.n.z);mobForward.set(mob.fwd.x,mob.fwd.y,mob.fwd.z);
+      mobRight.crossVectors(mobUp,mobForward).normalize();
+      g.quaternion.setFromRotationMatrix(basis.makeBasis(mobRight,mobUp,mobForward));
+    });
     renderer.render(scene, camera);
     recordRender(s.orbit?.stage==="descent"?"descent":s.phase);
   }

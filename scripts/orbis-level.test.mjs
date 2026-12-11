@@ -215,3 +215,26 @@ test("Orbis raw model lifetime retires cargo and hulls and releases late GLTF", 
   assert.deepEqual(disposed, ["crate", "late crate", "old hull", "invalid GLTF", "new hull", "late hull"]);
   assert.equal(lifetime.size(), 0);
 });
+
+test("Orbis geographic field, horizon and terrain line visibility stay coherent",()=>{
+  const {orbisHeight,orbisVisible,orbisLineClear}=orbisMod;
+  const samples=[];
+  for(let i=0;i<360;i++){const a=i*Math.PI/180;samples.push(orbisHeight({x:Math.sin(a),y:0,z:Math.cos(a)}));}
+  assert.ok(Math.min(...samples)>=0&&Math.max(...samples)-Math.min(...samples)>4);
+  assert.equal(orbisHeight(HOME),1.2);
+  assert.equal(orbisVisible({x:0,y:150,z:0},{x:0,y:-145,z:0},15),false);
+  assert.equal(orbisVisible({x:0,y:150,z:0},{x:0,y:145,z:0},15),true);
+  assert.equal(orbisLineClear({x:0,y:155,z:0},{x:0,y:-155,z:0}),false);
+  assert.equal(orbisLineClear({x:0,y:155,z:0},{x:0,y:165,z:0}),true);
+});
+test("patrols give a warning, pursue locally and return rather than chase across the planet",()=>{
+  const game=createOrbis(5);game.takeShip("lancer");game.state.hp=999;
+  const mob=game.state.patrols[0],ship=game.state.ship;
+  ship.position=game.state.ground(mob.n,12);ship.up=mob.n;ship.forward=mob.fwd;ship.hold=12;ship.velocity={x:0,y:0,z:0};
+  game.step(.05,{});assert.equal(mob.mode,"warn");
+  for(let i=0;i<27;i++)game.step(.05,{});
+  assert.equal(mob.mode,"chase");
+  ship.position=game.state.ground(HOME,12);ship.up=HOME;ship.forward={x:0,y:0,z:1};ship.velocity={x:0,y:0,z:0};
+  game.step(.05,{});assert.equal(mob.mode,"return");
+  assert.equal(game.state.towers.length,TOWERS.length);
+});
