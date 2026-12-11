@@ -28,8 +28,6 @@ import {
   VILLAGES,
   orbisHeight,
   orbisVisible,
-  PATROL,
-  PIRATE_MODEL,
   type LootKind,
   type Orbis,
 } from "./orbis";
@@ -379,7 +377,7 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   }
 
   const basis = new THREE.Matrix4();
-  const patrolMeshes=game.state.patrols.map(()=>{const g=shipModel(PIRATE_MODEL,7);scene.add(g);return g;});
+  const patrolMeshes=game.state.patrols.map(()=>{const g=shipModel(FLEET[2].model,FLEET[2].length);scene.add(g);return g;});
   const mobUp=new THREE.Vector3(),mobForward=new THREE.Vector3(),mobRight=new THREE.Vector3();
   function frame(time: number) {
     if (!alive) return;
@@ -523,6 +521,10 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       shipMesh.position.set(ship.position.x, ship.position.y, ship.position.z);
       const p = new THREE.Vector3(ship.position.x, ship.position.y, ship.position.z);
       camera.position.copy(p).addScaledVector(f, -15).addScaledVector(u, 6);
+      // The chase camera must not dive below a newly introduced ridge.
+      const cameraNormal=mobUp.copy(camera.position).normalize();
+      const minCameraRadius=R+orbisHeight(cameraNormal)+2.5;
+      if(camera.position.length()<minCameraRadius)camera.position.copy(cameraNormal).multiplyScalar(minCameraRadius);
       camera.up.copy(u);
       camera.lookAt(p.clone().addScaledVector(f, 8));
       if(s.orbit?.stage==="descent"){

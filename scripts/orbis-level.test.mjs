@@ -238,3 +238,15 @@ test("patrols give a warning, pursue locally and return rather than chase across
   game.step(.05,{});assert.equal(mob.mode,"return");
   assert.equal(game.state.towers.length,TOWERS.length);
 });
+
+test("a village accepts hacked OR destroyed towers and grants real marked cargo once, only on low arrival",()=>{
+  const game=createOrbis(8);game.takeShip("lancer");game.state.hp=999;
+  const v=orbisMod.VILLAGES[0],ship=game.state.ship;
+  const place=(height)=>{ship.position=game.state.ground(v.n,height);ship.up=v.n;ship.hold=height;ship.velocity={x:0,y:0,z:0};};
+  place(3.2);game.step(.05,{});assert.equal(game.state.villages[0].rewarded,false);
+  game.state.towers[v.threats[0]].captured=true;
+  place(14);game.step(.05,{});assert.equal(game.state.villages[0].rewarded,false);
+  place(3.2);game.step(.05,{});assert.equal(game.state.villages[0].rewarded,true);
+  const drops=game.state.drops.filter(d=>d.ours);assert.equal(drops.length,v.reward.length);
+  for(let i=0;i<20;i++)game.step(.05,{});assert.equal(game.state.drops.filter(d=>d.ours).length,drops.length);
+});

@@ -156,8 +156,8 @@ export const TOWERS: Vec[] = [
   sph(0.55, 0.3), sph(0.4, 2.2), sph(0.25, 4.1), sph(-0.2, 1.1), sph(-0.35, 3.3), sph(-0.5, 5.3),
 ];
 export const VILLAGES = [
-  { name: "Посёлок Клин", n: sph(0.75, 1.4), ask: "Башня к югу от нас стреляет по крышам. Сбей её — и мы отдадим доски со склада." },
-  { name: "Хутор Ржавый Ключ", n: sph(-0.05, 4.7), ask: "Пираты сидят в двух башнях на запад отсюда. Без них к нам не долетает ни один караван." },
+  { name: "Посёлок Клин", n: sph(0.75, 1.4), ask: "Башня к югу от нас стреляет по крышам. Захвати её или уничтожь — и мы отдадим доски со склада.", threats:[1], reward:["board","board","crate"] as LootKind[] },
+  { name: "Хутор Ржавый Ключ", n: sph(-0.05, 4.7), ask: "Освободи две соседние башни — тогда наши караваны снова смогут летать.", threats:[2,5], reward:["barrel","crate","backpack","board"] as LootKind[] },
 ];
 
 export const TOWER_HP = 4;
@@ -248,6 +248,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     /** Own Maxhog haulers and the pirates' one. */
     haulers: [] as Hauler[],
     patrols: [] as Patrol[],
+    villages: VILLAGES.map(()=>({rewarded:false})),
     /** Loot the pirates carried to the fortress. */
     stolen: 0,
     ground,
@@ -680,6 +681,8 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
       }
     }
 
+    updateVillages(ship);
+
     // Over the home base the hold is unloaded and the castle grows.
     const home = ground(HOME, 0);
     if (dist(ship.position, home) < ORBIS.homeRange && state.hold.length) {
@@ -944,10 +947,29 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     }
   }
 
+  function villageSecure(index: number) {
+    return VILLAGES[index].threats.every(i=>state.towers[i].hp<=0||state.towers[i].captured);
+  }
+  function updateVillages(ship: Ship) {
+    VILLAGES.forEach((v,i)=>{
+      if(state.villages[i].rewarded||!villageSecure(i)||dist(ground(v.n,0),ship.position)>16||core.clearance(ship,world)>8)return;
+      state.villages[i].rewarded=true;
+      const e=tangent(v.n), side={x:v.n.y*e.z-v.n.z*e.y,y:v.n.z*e.x-v.n.x*e.z,z:v.n.x*e.y-v.n.y*e.x};
+      v.reward.forEach((kind,j)=>{
+        const a=j*2*Math.PI/v.reward.length;
+        const n=norm({x:v.n.x+.055*(e.x*Math.cos(a)+side.x*Math.sin(a)),y:v.n.y+.055*(e.y*Math.cos(a)+side.y*Math.sin(a)),z:v.n.z+.055*(e.z*Math.cos(a)+side.z*Math.sin(a))});
+        state.drops.push({kind,at:ground(n,.4),taken:false,ours:true});
+      });
+      say(v.name+": путь открыт. Припасы помечены, грузовик заберёт их на базу.",5);
+    });
+  }
+
   /** The nearest village within reach, for its request on screen. */
   function villageNear() {
     if (!state.ship) return null;
-    for (const v of VILLAGES) if (dist(ground(v.n, 0), state.ship.position) < 26) return v;
+    for (const [i,v] of VILLAGES.entries()) if (dist(ground(v.n, 0), state.ship.position) < 26) {
+      return {...v,ask:state.villages[i].rewarded?"Путь свободен. Припасы переданы вашему флоту.":villageSecure(i)?"Путь свободен! Подлети низко к посёлку, чтобы забрать припасы.":v.ask};
+    }
     return null;
   }
 

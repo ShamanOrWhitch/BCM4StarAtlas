@@ -36,6 +36,7 @@ type Hud = {
   stolen: number;
   note: string;
   village: { name: string; ask: string } | null;
+  patrolThreat: boolean;
   ship: string;
   /** SupaFlex: the hack in progress, or whether a tower is near enough to hack. */
   hack: ({ waveEnabled: boolean } & Pick<WaveState, "waveTimer" | "waveTarget" | "waveRooms" | "waveResult" | "wavePending" | "wavePaused"> & { stage: number; title: string; cores: number; need: number; state: string; side: number; room: number; rooms: number; got: number; roomNeed: number; cause: string | null; disks: number; power: number; stuck: boolean; deadlock: boolean }) | null;
@@ -296,6 +297,7 @@ export function SphereWorld({
           stolen: s.stolen,
           note: s.noteFor > 0 ? s.note : "",
           village: game.villageNear(),
+        patrolThreat:s.patrols.some(p=>p.mode==="warn"||p.mode==="chase"),
           ship: make ? make.name : "",
           hack: s.hack ? { stage: s.hack.stage, title: s.hack.title, cores: s.hack.board.cores, need: s.hack.board.need, state: s.hack.board.state, side: s.hack.board.player.side, room: (s.hack.board.rooms?.at ?? 0) + 1, rooms: s.hack.board.rooms?.count ?? 1, got: s.hack.board.rooms ? s.hack.board.rooms.got[s.hack.board.rooms.at] : s.hack.board.cores, roomNeed: s.hack.board.rooms ? s.hack.board.rooms.need[s.hack.board.rooms.at] : s.hack.board.need, cause: s.hack.board.cause, disks: s.hack.board.disks, power: s.hack.board.power, stuck, deadlock, waveEnabled: s.hack.waveEnabled, waveTimer: s.hack.waveTimer, waveTarget: s.hack.waveTarget, waveRooms: s.hack.waveRooms, waveResult: s.hack.waveResult, wavePending: s.hack.wavePending, wavePaused: s.hack.wavePaused } : null,
           hackable: !s.hack && game.hackable() != null,
@@ -455,6 +457,7 @@ export function SphereWorld({
             {touchFlight && <button type="button" data-orbis-touch-cast className="mt-1 min-h-9 w-full rounded bg-sky-700 font-semibold" onClick={()=>touchSpell()}>Применить заклинание</button>}
             {hud.shieldFor > 0 ? <div className="mt-1 text-xs text-sky-200">Щит: {hud.shieldFor.toFixed(1)} с</div> : null}
           </div>
+          {hud.patrolThreat && <div className={`${panel} ${touchFlight?"!px-2 !py-1 text-xs":"absolute top-20 left-1/2 -translate-x-1/2 text-sm"} !text-amber-200`} data-orbis-patrol-warning>⚠ Пиратский патруль рядом</div>}
           {hud.note ? <div className={`${panel} ${touchFlight?"!px-2 !py-1 text-xs":"absolute bottom-20 left-1/2 -translate-x-1/2 text-sm"}`}>{hud.note}</div> : null}
           {hud.hackable ? (
             <div className={`${panel} ${touchFlight?"!px-2 !py-1 text-xs":"absolute bottom-36 left-1/2 -translate-x-1/2 text-sm"}`} data-supaflex-prompt>
