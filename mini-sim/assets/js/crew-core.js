@@ -1687,15 +1687,29 @@
     player.events.push({ type: "attack-start", kind: kind, stage: stage });
   }
 
+  // A press during hitstop belongs to the current swing, not the render
+  // frame. Buffer only a bounded interval before the combo window.
+  const COMBO_INPUT_BUFFER = 0.13;
+  function bufferComboInput(player) {
+    const attack = player.attack;
+    if (!crewCanAct(player) || !attack || attack.kind !== "combo" ||
+        attack.stage >= COMBO.length || attack.queued) return;
+    if (attack.elapsed >= attack.spec.comboOpen - COMBO_INPUT_BUFFER &&
+        attack.elapsed <= attack.spec.comboClose) attack.bufferedCombo = true;
+  }
+
   function handleMeleeInput(player, input) {
-    if (!input.meleeEdge || !crewCanAct(player)) return;
+    if (!crewCanAct(player)) return;
     if (!player.attack) {
-      if (player.hitstunRemaining <= 0 && player.dodgeRemaining <= 0) beginAttack(player, input);
+      if (input.meleeEdge) beginAttack(player, input);
       return;
     }
+    if (input.meleeEdge) bufferComboInput(player);
     const attack = player.attack;
-    if (attack.kind !== "combo" || attack.stage >= 3 || attack.queued) return;
-    if (attack.elapsed >= attack.spec.comboOpen && attack.elapsed <= attack.spec.comboClose) {
+    if (attack.kind !== "combo" || attack.stage >= COMBO.length || attack.queued) return;
+    if (attack.elapsed > attack.spec.comboClose) attack.bufferedCombo = false;
+    if (attack.bufferedCombo && attack.elapsed >= attack.spec.comboOpen && attack.elapsed <= attack.spec.comboClose) {
+      attack.bufferedCombo = false;
       attack.queued = true;
       player.events.push({ type: "combo-queued", stage: attack.stage + 1 });
     }
@@ -1749,13 +1763,15 @@
     const reach = attack.spec.reach * scale;
     const height = attack.spec.height * scale;
     const face = attack.facing;
-    const boxX = face > 0 ? player.x + 0.22 * scale : player.x - reach - 0.22 * scale;
+    const inner = 0.22 * scale;
+    const width = reach + inner;
+    const boxX = face > 0 ? player.x + inner : player.x - inner - width;
     player.hitbox = {
       kind: attack.kind,
       stage: attack.stage,
       x: boxX,
       y: player.y + attack.spec.y * scale,
-      w: reach + 0.22 * scale,
+      w: width,
       h: height,
       damage: attack.spec.damage,
       knockback: attack.spec.knockback
@@ -1775,6 +1791,7 @@
     player.frame += 1;
 
     if (player.hitstopRemaining > 0) {
+      if (intent.meleeEdge) bufferComboInput(player);
       player.hitstopRemaining = Math.max(0, player.hitstopRemaining - delta);
       updateState(player, 0);
       return player;
@@ -1977,6 +1994,7 @@
     player.frame += 1;
 
     if (player.hitstopRemaining > 0) {
+      if (intent.meleeEdge) bufferComboInput(player);
       player.hitstopRemaining = Math.max(0, player.hitstopRemaining - delta);
       updateState(player, 0);
       return player;
