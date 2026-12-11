@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.139",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.140",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.139",
+      title: "SPACE LABYRINTH — 0.17.140",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -5551,9 +5551,13 @@
   }
   // The gunner in the hold (IDEA-032): the shot goes where the gunner aims (owner 30.11.2026: "второй пилот, вставший
   // за пушки, чтобы имел возможность управлять прицельно, куда стрелять").
+  function gunnerShot(aim, power) {
+    if (!running || !(Number(power) > 0.15)) return false;
+    return !!shipBolt(aim, Math.max(0.2, Math.min(1, Number(power))), 0x74efff, "ship-gun-bolt");
+  }
+  window.BCMiniSimGunShot = gunnerShot;
   window.addEventListener("bcm:ship-gun", (event) => {
-    const power = Math.max(0.2, Math.min(1, Number(event.detail && event.detail.power) || 1));
-    shipBolt(event.detail && event.detail.aim, power, 0x74efff, "ship-gun-bolt");
+    gunnerShot(event.detail?.aim, event.detail?.power ?? 1);
   });
   // The pilot's own gun (owner 30.11.2026: "пилот корабля имеет простой выстрел перед собой по прямой"):
   // T, the left mouse button with the cursor captured, or held RT. As strong as the ship's gun system.
@@ -7742,7 +7746,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.139") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.140") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

@@ -141,7 +141,7 @@
     root.id = "bcm-hull-dive";
     root.style.cssText = "position:fixed;left:auto;top:auto;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:min(720px,58vw);height:min(365px,56vh);min-width:min(280px,calc(100vw - 20px));min-height:min(235px,calc(100vh - 20px));z-index:1000850;background:#07131c;border:1px solid rgba(103,201,225,.62);border-radius:15px;box-shadow:0 10px 36px rgba(0,0,0,.5);color:#e7eef2;font-family:Rajdhani,sans-serif;overflow:hidden;";
     root.innerHTML =
-      '<div style="position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:12px;pointer-events:none;z-index:10">' +
+      '<div data-hull-header style="position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:12px;pointer-events:none;z-index:10">' +
       '<div><div style="letter-spacing:.14em;font-size:10px;color:#c4a35a">' + say("ОТСЕК · РЕМОНТ", "COMPARTMENT · REPAIR") + '</div>' +
       '<div data-hull-status style="font-size:13px;margin-top:3px">' + say("ПРОВЕРЬ ВОДУ И КОРПУС", "CHECK WATER AND HULL") + '</div>' +
        '<progress data-hull-repair-progress max="1" value="0" hidden style="width:min(210px,36vw);height:13px;accent-color:#7cecff"></progress></div>' +
@@ -159,7 +159,7 @@
       '<button type="button" data-hull-control="reload" aria-label="' + say("Боезапас", "Ammo") + '">▣</button>' +
       '<button type="button" data-hull-control="repair" aria-label="' + say("Ремонт", "Repair") + '">✚</button>' +
       '<button type="button" data-hull-control="pump" aria-label="' + say("Насос", "Pump") + '">◐</button></div></div>' +
-      '<div style="position:absolute;left:12px;right:12px;bottom:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px">' +
+      '<div data-hull-footer style="position:absolute;left:12px;right:12px;bottom:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px">' +
       '<span data-hull-ox style="font-variant-numeric:tabular-nums">O2 —</span>' +
       '<span data-hull-weld>TOOLKITS</span>' +
       '<span data-hull-hazards style="font-variant-numeric:tabular-nums"></span>' +
@@ -181,9 +181,13 @@
     const hazardsEl = root.querySelector("[data-hull-hazards]");
     const exitButton = root.querySelector("[data-hull-exit]");
     const device = window.BCMInputDevice;
+    let resizeCabinView = null;
     function updateExitHint() {
       const prefix = say("НАЗАД В ПОЛЁТ", "BACK TO FLIGHT");
-      const kind = device.kind;
+      const kind = device?.kind ?? (window.matchMedia?.("(pointer: coarse)").matches ? "touch" : "pointer");
+      const changed = root.dataset.hullInput !== kind;
+      root.dataset.hullInput = kind;
+      if (changed) resizeCabinView?.();
       const shortcut = kind === "pad" ? " · R3" : (kind === "touch" && window.matchMedia?.("(pointer: coarse)").matches) ? "" : " · U";
       const text = prefix + shortcut;
       if (exitButton.textContent !== text) exitButton.textContent = text;
@@ -193,7 +197,7 @@
       device.now();
       updateExitHint();
       stopExitHint = device.onChange(updateExitHint);
-    }
+    } else updateExitHint();
     const crewSelection = Array.isArray(window.BCMMiniCrewSelection?.players)
       ? window.BCMMiniCrewSelection.players.slice(0, 2)
       : [];
@@ -215,7 +219,10 @@
       player.survival=id?core()?.claimCrewSurvival?.(id):null;
       player.recovering=false;
     }
-    if (crewEl) crewEl.textContent = "CREW: " + players.map((player) => player.name).join(" / ");
+    if (crewEl) {
+      crewEl.textContent = "P" + players.map((_, index) => index + 1).join(" / P");
+      crewEl.title = players.map((player) => player.name).join(" / ");
+    }
     let closed = false;
     let renderer = null;
     let scene = null;
@@ -380,13 +387,9 @@
     let last = performance.now();
     const maxAmmo = 6;
     let ammo = maxAmmo;
-    let targetArmor = 3;
     let shotCooldown = 0;
     const reloadProgress = [0, 0];
     const reloadHeld = [false, false];
-    const laserShots = [];
-    let gunTarget = null;
-    let gunTargetRing = null;
     let actionStatus = "";
     let actionStatusUntil = 0;
     // Crew 1 starts at the helm. Ownership can move to any Crew at the helm station.
@@ -476,7 +479,6 @@
     let helmToggleWasDown = [false, false];
     let enginePower = 0;
     let flightHeading = 0;
-    let flightTime = 0;
 
     function notifyStatus(message, duration) {
       actionStatus = String(message || "");
@@ -727,13 +729,20 @@
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setClearColor(0x07131c, 1);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-      const resizeCabinView = () => {
+      resizeCabinView = () => {
         const width = Math.max(1, view.clientWidth || 430);
         const height = Math.max(1, view.clientHeight || 330);
         // Compact inset: scripts/minisim-ui-layer-regression.mjs, scripts/hull-english-copy.test.mjs,
       // scripts/minisim-ui-dialogue.test.mjs and the actual bounds in scripts/hold-repair-probe.mjs.
-      const TOP_PX = 48, BOTTOM_PX = 84;          // the title above; the controls and status rows below
-        const Y0 = floor - 0.2, Y1 = 3.0, X = 6.45;    // the hold from its floor to the gun lane, wall to wall
+      // Reserve actual visible HUD bounds, not a permanent 132px of chrome.
+        const bounds = view.getBoundingClientRect();
+        const header = root.querySelector("[data-hull-header]").getBoundingClientRect();
+        const footer = root.querySelector("[data-hull-footer]").getBoundingClientRect();
+        const controls = root.querySelector("[data-hull-controls]").getBoundingClientRect();
+        const TOP_PX = Math.max(24, header.bottom - bounds.top + 4);
+        const BOTTOM_PX = Math.max(20, bounds.bottom - footer.top + 4,
+          root.dataset.hullInput === "touch" ? bounds.bottom - controls.top + 4 : 0);
+        const Y0 = floor - 0.2, Y1 = 2.1, X = 6.45;    // physical cabin, not a synthetic gun target lane
         const band = Math.max(60, height - TOP_PX - BOTTOM_PX);
         const upp = Math.max((Y1 - Y0) / band, (2 * X) / width);
         const mid = (Y0 + Y1) / 2;
@@ -748,6 +757,8 @@
       if (typeof ResizeObserver === "function") {
         viewResizeObserver = new ResizeObserver(resizeCabinView);
         viewResizeObserver.observe(view);
+        for (const selector of ["[data-hull-header]", "[data-hull-footer]", "[data-hull-controls]"])
+          viewResizeObserver.observe(root.querySelector(selector));
       }
       view.appendChild(renderer.domElement);
       scene.add(new THREE.AmbientLight(0xffffff, 0.85));
@@ -816,8 +827,6 @@
 
       stationFallbacks.engine=scene.children.slice(enginePropsFrom);
       stationProps.push(...scene.children.slice(propsFrom));
-      // A visible asteroid marks the forward gun lane. No ring is drawn in the hold.
-      gunTarget = addHullPart(new THREE.DodecahedronGeometry(0.28, 0), hullMetal, 0.7, 2.62, 0.78);
       rooms.forEach((room, index) => {
         if (index === 0) return;
         const wall = new THREE.Mesh(
@@ -1047,13 +1056,8 @@
         notifyStatus(say("Орудие и боезапас — в центральном отсеке", "The gun and ammo rack are in the central compartment"), 1800);
         return;
       }
-      if (!gunTarget) return;
       if (ammo <= 0) {
         notifyStatus(say("Боезапас пуст. У стойки удерживай кнопку боезапаса для зарядки", "Out of ammo. Hold the ammo control at the rack to reload"), 2300);
-        return;
-      }
-      if (!gunTarget.visible) {
-        notifyStatus(say("Цель уже уничтожена. Пополни боезапас для следующего астероида", "Target destroyed. Reload to engage the next asteroid"), 2200);
         return;
       }
       // The gun post: the shot leaves the ship outside too, as strong as the gun system is (IDEA-032).
@@ -1066,25 +1070,14 @@
         notifyStatus(say("Орудие не стреляет: почини его (F у орудия) или дай воздух отсеку", "The gun is out: repair it (F at the gun) or get air into the compartment"), 2200);
         return;
       }
-      window.dispatchEvent(new CustomEvent("bcm:ship-gun", { detail: { power: gunPower, aim: { yaw: gunAim.yaw, pitch: gunAim.pitch } } }));
+      // The exterior simulation owns hits; a missed shot never destroys a fake rock inside the hold.
+      if (!window.BCMiniSimGunShot?.({ yaw: gunAim.yaw, pitch: gunAim.pitch }, gunPower)) {
+        notifyStatus(say("Орудие пока недоступно", "Exterior gun unavailable"), 1500);
+        return;
+      }
       ammo -= 1;
       shotCooldown = 0.42;
-      const geometry = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(0, 2.06, 0.88),
-        new THREE.Vector3(gunTarget.position.x, gunTarget.position.y, gunTarget.position.z + 0.04)
-      ]);
-      const material = new THREE.LineBasicMaterial({ color: 0x74efff, transparent: true, opacity: 0.9 });
-      const laser = new THREE.Line(geometry, material);
-      scene.add(laser);
-      laserShots.push({ mesh: laser, life: 0.16 });
-      targetArmor = Math.max(0, targetArmor - 1);
-      if (targetArmor <= 0) {
-        gunTarget.visible = false;
-        if (gunTargetRing) gunTargetRing.visible = false;
-        notifyStatus(say("Астероид сбит! Перезарядись, чтобы продолжить", "Asteroid destroyed. Reload to continue"), 2500);
-      } else {
-        notifyStatus(say("Попадание · броня астероида ", "Hit · asteroid armor ") + targetArmor + "/3 · " + say("боезапас ", "ammo ") + ammo + "/" + maxAmmo, 1600);
-      }
+      notifyStatus(say("Выстрел · боезапас ", "Shot fired · ammo ") + ammo + "/" + maxAmmo, 900);
     }
 
     function roomAt(x) {
@@ -1104,14 +1097,6 @@
       shotCooldown = Math.max(0, shotCooldown - dt);
       if (keys.q) pressure = Math.max(0.45, pressure - dt * 0.35);
       if (keys.c) pressure = Math.min(1.7, pressure + dt * 0.35);
-      laserShots.forEach((shot) => { shot.life -= dt; });
-      for (let i = laserShots.length - 1; i >= 0; i -= 1) {
-        if (laserShots[i].life > 0) continue;
-        scene.remove(laserShots[i].mesh);
-        laserShots[i].mesh.geometry.dispose();
-        laserShots[i].mesh.material.dispose();
-        laserShots.splice(i, 1);
-      }
       // The ship core runs the damage: air out of the breaches (space) or water in (sea), the open bulkheads,
       // life support, the pump, fire that needs air. The hold draws it and lets the crew work on it.
       if (D) {
@@ -1187,7 +1172,6 @@
         } else if (usingHelm) {
           enginePower = Math.max(0, Math.min(1, enginePower + input.dy * dt * 0.7));
           flightHeading = Math.max(-1, Math.min(1, flightHeading + input.dx * dt * 0.75));
-          flightTime += dt * (0.25 + enginePower * 1.8);
         } else {
           const speed = submergedRooms[index] ? 1.7 : 2.5;
           player.x += input.dx * speed * dt;
@@ -1209,17 +1193,12 @@
         }
         if (input.shoot && shotCooldown <= 0) fireWeapon(player);
         if (input.reload && Math.abs(player.x) < 1.35) {
-          if (ammo < maxAmmo || (gunTarget && !gunTarget.visible)) {
+          if (ammo < maxAmmo) {
             reloadProgress[index] += dt;
             if (reloadProgress[index] >= 1.05) {
               ammo = maxAmmo;
               reloadProgress[0] = 0;
               reloadProgress[1] = 0;
-              if (gunTarget && !gunTarget.visible) {
-                targetArmor = 3;
-                gunTarget.visible = true;
-                if (gunTargetRing) gunTargetRing.visible = true;
-              }
               notifyStatus(say("Боезапас пополнен ", "Ammo reloaded: ") + ammo + "/" + maxAmmo, 2000);
             }
           } else {
@@ -1293,15 +1272,6 @@
         const r = D.repair(target.id, dt);
         if (r) mending.push({ part: target, r });
       });
-      if (gunTarget && gunTarget.visible) {
-        const lateral = Math.sin(flightTime * 0.62 + flightHeading * 2.1) * (0.34 + enginePower * 1.25);
-        gunTarget.position.x = 0.7 + lateral;
-        gunTarget.position.y = 2.62 + Math.sin(flightTime * 0.83) * (0.08 + enginePower * 0.18);
-        if (gunTargetRing) {
-          gunTargetRing.position.x = gunTarget.position.x;
-          gunTargetRing.position.y = gunTarget.position.y;
-        }
-      }
       if (pointerInteraction && pointerInteraction.action === "pump") {
         const roomIndex = pointerInteraction.roomIndex;
         if (D && Number.isInteger(roomIndex) && roomIndex >= 0 && roomIndex < water.length) {

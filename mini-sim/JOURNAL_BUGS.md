@@ -1391,3 +1391,8 @@ BUG-065 / IDEA-091, parent `3782d176`: existing TouchPad now drives flight throu
 ### 0.17.139 — #406 Warp / D-135 visual regression
 
 Owner live 0.17.138, 11.12.2026: rejected non-colliding dancing stripes and arrows beside ship returned. Prior owner upload `8b0e932`, main `ef153e11` (0.16.58), D-135; Arena merge `405b784e` reintroduced stripes and chevrons. Default stripe mode off, legacy activation forced off and drawing stage disconnected; keep base tunnel/spiral, actual obstacles, shield hits and anomalies. Touch panel follows active input, hidden for pointer/pad/keyboard and clears held steering when hidden; touch retains functional controls. Focused harness tests added, execution and CI/browser acceptance pending. No production deployment or complete visual acceptance claimed. Older decorative rings in other profiles not changed without separate visual identification.
+
+
+### #409 / 0.17.140 — Hull Dive owner acceptance 11.12.2026
+
+Owner rejects cabin chrome, Panda overlap, disconnected damage/repair/gunner. Source: fixed 48+84px camera bands; synthetic three-hit asteroid rendered inside cabin, its visibility gated real gun event and reload resurrected it. Removed fake target and hit claims; gunner now calls actual exterior host and spends existing local ammo only when shot is created. Old external event remains compatible. Compact measured HUD, touch-only on-screen controls, Panda moved above cabin, browser layout assertion. Repair, true cargo ammunition, external hit coverage, physical cabinets/stealth and complete side-view redesign remain OPEN. Tests added/reconciled, not executed in this session; no deployment.

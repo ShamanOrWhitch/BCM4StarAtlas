@@ -2053,3 +2053,14 @@
     max-height: 100%;
   }
 }
+
+/* Hull Dive: reclaim the physical cabin view. #409 */
+#bcm-hull-dive [data-hull-header]{top:4px!important;left:6px!important;right:6px!important;gap:5px!important;align-items:flex-start}
+#bcm-hull-dive [data-hull-header]>div{min-width:0;flex:1}
+#bcm-hull-dive [data-hull-header]>div>div:first-child{display:none}
+#bcm-hull-dive [data-hull-status]{font-size:11px!important;margin:0!important;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bcm-hull-dive [data-hull-exit]{height:26px!important;padding:0 6px!important;font-size:10px;white-space:nowrap}
+#bcm-hull-dive [data-hull-footer]{left:6px!important;right:6px!important;bottom:4px!important;flex-wrap:nowrap!important;gap:6px!important;font-size:10px!important;white-space:nowrap;overflow-x:auto;scrollbar-width:thin}
+#bcm-hull-dive [data-hull-controls]{bottom:24px!important}
+#bcm-hull-dive:not([data-hull-input="touch"]) [data-hull-controls]{display:none!important}
+body:has(#bcm-hull-dive) .bcm-comic-dialog-operator{top:8px;bottom:auto;left:8px;right:auto;max-height:calc(44vh - 20px);overflow:auto;pointer-events:auto}

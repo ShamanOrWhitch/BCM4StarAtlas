@@ -70,7 +70,7 @@ test("Hull Dive is an inset cabin, leaves pilot screen space, and keeps bounded 
   assert.match(hull, /width:min\(720px,58vw\)/);
   // BUG-071: preserve room for the pilot; live bounds checked in scripts/hold-repair-probe.mjs.
   assert.match(hull, /height:min\(365px,56vh\)/);
-  assert.match(hull, /const TOP_PX = 48, BOTTOM_PX = 84;/);
+  assert.match(hull, /const TOP_PX = Math\.max\(24, header\.bottom - bounds\.top \+ 4\)/);
   assert.match(hull, /new ResizeObserver\(resizeCabinView\)/);
   assert.match(hull, /if \(viewResizeObserver\)\s*\{\s*try \{ viewResizeObserver\.disconnect\(\)/);
   assert.match(hull, /const puffCount = 54/);
@@ -385,4 +385,13 @@ test("Orbis flight Panda and touch dock enter only a real flight, not briefing, 
  const build=Function("window",src+";return createControlIntroGate;")({});
  const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
  assert.equal(build(storage)("orbis"),true);assert.equal(build(storage)("orbis"),false);
+});
+
+
+test("Hull gunner uses actual exterior simulation, never a synthetic target or fake hit", () => {
+  assert.doesNotMatch(hull, /gunTarget|targetArmor/);
+  assert.match(hull, /if \(!window\.BCMiniSimGunShot\?\.\(\{ yaw: gunAim\.yaw, pitch: gunAim\.pitch \}, gunPower\)\)/);
+  assert.match(mini, /function gunnerShot\(aim, power\)[\s\S]*?return !!shipBolt\(aim,/);
+  assert.match(mini, /window\.BCMiniSimGunShot = gunnerShot/);
+  assert.match(css, /#bcm-hull-dive:not\(\[data-hull-input="touch"\]\) \[data-hull-controls\]\{display:none!important\}/);
 });
