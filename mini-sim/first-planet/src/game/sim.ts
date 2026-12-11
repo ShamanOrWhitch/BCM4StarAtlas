@@ -1,6 +1,7 @@
 import { createSeededRandom } from "./seed";
 import {createLapGhost,ghostTrackKey} from "./race-ghost";
 import {velocity,pairImpulse,wallImpulse,damageSystems} from "./race-contact";
+import {createOpenRoadWorld,gateCrossing} from "./race-open-world";
 import { loadRaceKind, loadRaceLevel, raceModeFor, type RaceKind, type RaceMode } from "./race-modes";
 import { createPlanetMap, pickRoute, type PlanetMap, type Route } from "./world-map";
 import {
@@ -307,6 +308,7 @@ export type RaceCourse="classic"|"world";
 export type Race = {
   seed: number;
   course: RaceCourse;
+  openWorld:ReturnType<typeof createOpenRoadWorld>|null;
   planet?: string;
   mode: RaceMode;
   level: number;
@@ -857,6 +859,7 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
   if (!car.you && race.mode.kind !== "derby") {
     car.engine = Math.min(100, car.engine + 6 * dt);
     car.hull = Math.min(100, car.hull + 6 * dt);
+    car.left=Math.min(100,car.left+6*dt);car.right=Math.min(100,car.right+6*dt);car.brake=Math.min(100,car.brake+6*dt);
   }
   if (race.pitting && car.you) car.speed *= Math.exp(-3.4 * dt);
 
@@ -891,15 +894,40 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
     car.lat *= Math.exp(-8.5 * dt);
   }
 
+  const oldX=car.x,oldZ=car.z;
   const fx = -Math.sin(car.yaw);
   const fz = -Math.cos(car.yaw);
   car.x += (fx * car.speed + Math.cos(car.yaw) * car.lat) * dt;
   car.z += (fz * car.speed + -Math.sin(car.yaw) * car.lat) * dt;
 
+  const open=race.openWorld;
+  if(open&&race.map){
+    const half=race.map.size/2-8;
+    if(Math.abs(car.x)>half||Math.abs(car.z)>half){
+      car.x=Math.max(-half,Math.min(half,car.x));car.z=Math.max(-half,Math.min(half,car.z));
+      car.speed*=.3;car.lat*=.3;
+    }
+    const ground=open.surface(car.x,car.z);
+    if(car.airT<=0){
+      if(ground.water){car.x=oldX;car.z=oldZ;car.speed*=-.18;car.lat*=.2;}
+      else if(!ground.road){car.speed*=Math.exp(-.48*dt);car.lat*=Math.exp(-1.2*dt);}
+      for(const h of open.nearbyHouses(car.x,car.z)){
+        const dx=car.x-h.x,dz=car.z-h.z,dist=Math.hypot(dx,dz),reach=h.r+1.3;
+        if(dist>=reach)continue;
+        const nx=dist>1e-6?dx/dist:Math.cos(car.yaw),nz=dist>1e-6?dz/dist:-Math.sin(car.yaw);
+        car.x=h.x+nx*reach;car.z=h.z+nz*reach;
+        const into=wallImpulse(car,nx,nz);
+        if(into>6&&car.wreckCd<=0){
+          const damage=(into-6)*(car.armour>0?.5:1);car.hull=Math.max(0,car.hull-damage);
+          const dir=localDir(car,-nx,-nz);hurt(car,{...dir,power:damage});car.wreckCd=.6;car.hit="ram";car.hazardCd=.6;
+        }
+      }
+    }
+  }
   const proj = project(track, car.x, car.z, car.hint);
   car.hint = proj.index;
   let fell = false;
-  if (Math.abs(proj.lat) > track.halfWidth) {
+  if (!open&&Math.abs(proj.lat) > track.halfWidth) {
     const sign = Math.sign(proj.lat) || 1;
     const overflow = Math.abs(proj.lat) - track.halfWidth;
     car.x -= proj.nx * sign * overflow;
@@ -936,7 +964,8 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
       }
     }
     const gateS = track.checkpoints[car.gate];
-    if (!car.finished && crossedForward(prev, car.s, gateS, track.length)) {
+    const passed=open?gateCrossing({x:oldX,z:oldZ},car,sampleAt(track,gateS),track.halfWidth):crossedForward(prev,car.s,gateS,track.length);
+    if (!car.finished && passed) {
       if (car.gate === 0) {
         const lapT = race.time - car.lapStart;
         if (!car.lapInvalid && lapT > 1 && (car.bestLap === 0 || lapT < car.bestLap)) car.bestLap = lapT;
@@ -963,8 +992,8 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
 
   if (sp < 2.5 && !car.finished && (car.ai || input.throttle > 0.2)) car.stuck += dt;
   else car.stuck = 0;
-  if (car.ai && car.stuck > 3.2) respawnCar(car, track);
-  if (car.you && car.stuck > 2.4) respawnCar(car, track);
+  if (!open&&car.ai && car.stuck > 3.2) respawnCar(car, track);
+  if (!open&&car.you && car.stuck > 2.4) respawnCar(car, track);
   if (car.you && car.wrongT > 1.7 && race.mode.kind !== "derby") respawnCar(car, track);
 
   const pressed = input.use && !car.useHeld;
@@ -1040,6 +1069,7 @@ function derbyStep(race: Race, dt: number) {
       }
     }
   }
+  for(const car of cars)if(car.hull<=0&&!car.wrecked)wreck(car,null);
   // The junkyard: a hulk stands solid; running into it costs hull by speed and dents the side that hit.
   for (const b of race.blocks) {
     if(b.broken)continue;
@@ -1157,7 +1187,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
   const mode = raceModeFor(planet, level ?? loadRaceLevel(planet), kind ?? loadRaceKind(planet));
   // Owner 30.11.2026: the race runs on the planet itself — a map of kilometres with towns and roads — and each race is
   // a random circuit over those roads (Need for Speed as a genre only). Fable first; the other planets keep the lap.
-  const map = planet && (MAP_PLANETS.includes(planet)||(planet==="first"&&course==="world"&&mode.kind!=="derby")) ? createPlanetMap(planet, 1) : null;
+  const map = planet && (MAP_PLANETS.includes(planet)||(planet==="first"&&course==="world")) ? createPlanetMap(planet, 1) : null;
   const route = map ? pickRoute(map, locationSeed, mode.level) : null;
   const track = route ? buildTrackFromPoints(route.points, locationSeed) : buildTrack(locationSeed, planet, mode.level);
   if (map) track.heightAt = (x: number, z: number) => map.roadHeight(x, z);
@@ -1171,6 +1201,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
   const race: Race = {
     seed: locationSeed,
     course,
+    openWorld:map&&course==="world"&&mode.kind==="derby"?createOpenRoadWorld(map):null,
     planet,
     mode,
     level: mode.level,
@@ -1299,7 +1330,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
         pitting: this.pitting,
         // Only when the pit is ahead and close: forwardDelta goes negative once it is behind (owner 30.11.2026: the hint
         // hung over the whole lap, "как будто пит-стоп со мной ездит").
-        pitNear: !this.pitting && (you.hull < 98 || you.engine < 98) && pitAhead(forwardDelta(you.s, this.pit.s0, this.track.length)),
+        pitNear: !this.pitting && (you.hull < 98 || you.engine < 98||Math.min(you.left,you.right,you.brake)<98) && pitAhead(forwardDelta(you.s, this.pit.s0, this.track.length)),
         drift: Math.min(1, you.drift / 1.05),
         boosting: you.boost > 0,
         wrong: you.wrongT > 0.35,
@@ -1321,6 +1352,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
       // Same seed and planet; the level may have opened up after a win.
       const next = createRace(this.seed, this.planet, undefined, kind ?? this.mode.kind,course??this.course);
       this.course=next.course;
+      this.openWorld=next.openWorld;
       this.track = next.track;
       this.mode = next.mode;
       this.level = next.level;

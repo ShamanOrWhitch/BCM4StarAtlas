@@ -355,15 +355,15 @@ export function ShoalRace({
                 role="radio"
                 aria-checked={k === kind}
                 data-race-kind={k}
-                onClick={() => { setKind(k); saveRaceKind(planet, k); }}
+                onClick={() => { setKind(k); saveRaceKind(planet, k); if(planet==="first")raceRef.current?.reset(k,course); }}
                 className={`h-9 rounded-lg border text-xs ${k === kind ? "border-primary bg-primary/20 text-fg" : "border-line text-muted"}`}
               >
                 {KIND_NAMES[k]}
               </button>
             ))}
           </div>
-          {planet==="first"&&kind!=="derby"&&<div className="mt-3 grid grid-cols-2 gap-1" role="radiogroup" aria-label="Трасса Twinsun">
-            <button type="button" role="radio" aria-checked={course==="world"} data-twinsun-course="world" onClick={()=>{setCourse("world");raceRef.current?.reset(kind,"world");}} className={`min-h-11 rounded-lg border px-2 text-xs ${course==="world"?"border-primary bg-primary/20":"border-line"}`}>Экспедиция · города и каньоны</button>
+          {planet==="first"&&<div className="mt-3 grid grid-cols-2 gap-1" role="radiogroup" aria-label="Трасса Twinsun">
+            <button type="button" role="radio" aria-checked={course==="world"} data-twinsun-course="world" onClick={()=>{setCourse("world");raceRef.current?.reset(kind,"world");}} className={`min-h-11 rounded-lg border px-2 text-xs ${course==="world"?"border-primary bg-primary/20":"border-line"}`}>{kind==="derby"?"Открытое дерби · весь регион":"Экспедиция · города и каньоны"}</button>
             <button type="button" role="radio" aria-checked={course==="classic"} data-twinsun-course="classic" onClick={()=>{setCourse("classic");raceRef.current?.reset(kind,"classic");}} className={`min-h-11 rounded-lg border px-2 text-xs ${course==="classic"?"border-primary bg-primary/20":"border-line"}`}>Короткая трасса</button>
           </div>}
           <p className="mt-2 text-xs text-muted">{look.rules}</p>
@@ -403,7 +403,7 @@ export function ShoalRace({
             <div className="rounded-xl border border-line bg-bg/50 p-3">
               <dt className="text-muted">Круги</dt>
               <dd className="font-medium text-fg">
-                {planet==="first"&&course==="world"&&kind!=="derby"?Math.min(look.laps,2):look.laps} · {look.rules}
+                {planet==="first"&&course==="world"?Math.min(look.laps,2):look.laps} · {look.rules}
               </dd>
             </div>
             <div className="rounded-xl border border-line bg-bg/50 p-3">

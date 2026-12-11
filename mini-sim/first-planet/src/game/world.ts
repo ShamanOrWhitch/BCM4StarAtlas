@@ -1790,6 +1790,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       ensureMapStock(race);
       ensureLandmark();
       ensureGates(race);
+      const driveY=(x:number,z:number)=>race.openWorld?ROAD_Y+race.openWorld.height(x,z):gy(x,z);
       // BUG-068: only construct visible karts after the fleet has settled.
       // The real loading gate is exercised by scripts/first-planet-race-load-probe.mjs.
       if (fleetSettled) {
@@ -1809,7 +1810,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       race.cars.forEach((car, i) => {
         const kart = karts[i];
         if (!kart) return;
-        kart.group.position.set(car.x, gy(car.x, car.z) + (car.y || 0), car.z);
+        kart.group.position.set(car.x, driveY(car.x, car.z) + (car.y || 0), car.z);
         kart.group.rotation.y = car.yaw;
         const spin = car.speed * dt * 3.2;
         for (const wheel of kart.wheels) wheel.rotation.x += spin;
@@ -2020,15 +2021,15 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         }
         lookS.copy(camera.position);
       } else if (phase === "finish") {
-        desired.set(you.x - fx * 16 + 8, gy(you.x, you.z)+18, you.z - fz * 16);
+        desired.set(you.x - fx * 16 + 8, driveY(you.x, you.z)+18, you.z - fz * 16);
         camera.position.lerp(desired, 1 - Math.exp(-2.2 * dt));
-        camera.lookAt(you.x, gy(you.x,you.z)+1.5, you.z);
+        camera.lookAt(you.x, driveY(you.x,you.z)+1.5, you.z);
       } else {
         const dist = view === 1 ? 8.2 : view === 2 ? 18 : 11.5;
         const height = view === 1 ? 2.4 : 5.6;
-        desired.set(you.x - fx * dist, gy(you.x - fx * dist, you.z - fz * dist) + height, you.z - fz * dist);
+        desired.set(you.x - fx * dist, driveY(you.x - fx * dist, you.z - fz * dist) + height, you.z - fz * dist);
         camera.position.lerp(desired, 1 - Math.exp(-4.2 * dt));
-        look.set(you.x + fx * 7, gy(you.x + fx * 7, you.z + fz * 7) + 1.4, you.z + fz * 7);
+        look.set(you.x + fx * 7, driveY(you.x + fx * 7, you.z + fz * 7) + 1.4, you.z + fz * 7);
         lookS.lerp(look, 1 - Math.exp(-6 * dt));
         camera.lookAt(lookS);
         const kick = you.boost > 0 ? 8 : 0;
