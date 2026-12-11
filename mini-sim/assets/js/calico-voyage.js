@@ -28,6 +28,7 @@
     offRoute: "Найди на карте Warp ONI CSS или Opus. Торговые операции доступны в этих секторах.",
     crew: "Выбери члена экипажа, затем укажи отсек на палубе.",
     blocked: "Переход пока недоступен. Закончи текущий манёвр.",
+    autoCrew:"Автономный режим", manualCrew:"Ручные команды", jobNames:{food:"За едой",water:"За водой",rest:"Восстановление",return:"Возврат на пост",duty:"Рабочий пост"},
     move: "Идёт", idle: "На посту", threat: "Перехватчик",
     phaseNames:{docked:"Стоянка",voyage:"Рейс",encounter:"Бой",disabled:"Недоступен"},activeTime:"Активное время",airLabel:"Воздух отсека",fireLabel:"Огонь",smokeLabel:"Дым",waterLabel:"Затопление",vacuum:"Недостаточно воздуха",suitLabel:"Резерв воздуха",healthLabel:"Здоровье",evacuation:"Эвакуация в лазарет",needsNames:["Сытость","Вода","Бодрость"]
   };
@@ -52,6 +53,7 @@
     offRoute: "Find ONI CSS or Opus on the Warp chart. Trade is available in those sectors.",
     crew: "Select a crew member, then select a room on the deck.",
     blocked: "Finish the current maneuver before leaving this view.",
+    autoCrew:"Autonomous crew", manualCrew:"Manual orders", jobNames:{food:"Fetching food",water:"Fetching water",rest:"Resting",return:"Returning to duty",duty:"Duty"},
     move: "En route", idle: "On station", threat: "Interceptor",
     phaseNames:{docked:"Docked",voyage:"Voyage",encounter:"Encounter",disabled:"Disabled"},activeTime:"Active time",airLabel:"Compartment air",fireLabel:"Fire",smokeLabel:"Smoke",waterLabel:"Flooding",vacuum:"Unsafe air",suitLabel:"Air reserve",healthLabel:"Health",evacuation:"Medbay evacuation",needsNames:["Satiety","Water","Energy"]
   };
@@ -79,7 +81,7 @@
         '<div><span data-voyage-label="' + key + '"></span><strong data-voyage-stat="' + key + '"></strong></div>'
       ).join("") + '</div><div class="calico-voyage-contact" data-voyage-contact hidden></div>' +
       '<div class="calico-voyage-actions">' +
-      ["helm", "warp", "buy", "sell", "fire", "repair", "emergency", "eat", "drink", "buyFood", "buyWater", "buyScrap", "craftFilter", "installFilter"].map(action =>
+      ["helm", "warp", "autoCrew", "buy", "sell", "fire", "repair", "emergency", "eat", "drink", "buyFood", "buyWater", "buyScrap", "craftFilter", "installFilter"].map(action =>
         '<button type="button" data-voyage-action="' + action + '" data-voyage-label="' + action + '"></button>'
       ).join("") + '</div><p data-voyage-message hidden role="status"></p></aside></div>';
     const map = container.querySelector(".calico-voyage-map");
@@ -155,7 +157,7 @@
       setPosition(room, node);
       room.addEventListener("click", () => {
         message = "";
-        update(core.order(state, selected, id));
+        session.command(selected,id);state=session.voyage();
         render();
       });
       rooms.set(id, { room, label });
@@ -163,7 +165,8 @@
     }
 
     for (const [index, crew] of roster.entries()) {
-      const actor = document.createElement("span");
+      const actor = document.createElement("button");
+      actor.type="button";
       actor.className = "calico-voyage-agent";
       actor.dataset.voyageCrew = crew.id;
       actor.dataset.crewIndex = String(index);
@@ -173,7 +176,7 @@
       actor.dataset.voyageAt = state.crew[crew.id].at;
       figure.alt = "";
       actor.append(figure);
-      actor.setAttribute("aria-hidden", "true");
+      actor.addEventListener("click",()=>{selected=crew.id;render();});
       map.append(actor);
 
       const row = document.createElement("button");
@@ -226,7 +229,12 @@
       const configuration = { powered: hooks.powered(), damage: D };
       if (D) update(core.projectDamage(state,D));
       const status = core.status(state, configuration);
+      const autoButton=actions.get("autoCrew");
       for (const element of labelNodes) setText(element, l[element.dataset.voyageLabel]);
+      const selectedJob=session.job(selected);
+      autoButton.disabled=!selectedJob;
+      autoButton.setAttribute("aria-pressed",String(!!selectedJob?.auto));
+      setText(autoButton,selectedJob?.auto?l.autoCrew:l.manualCrew);
       brief.textContent = !sector ? l.dock : status.port === "oni" ? l.home : status.port === "opus"
         ? l.opus : l.flight + " " + sector.x + ", " + sector.y;
       const phase=session.phase({running:host.selectedShip()?.id===session.shipId&&host.running(),sector});
@@ -317,7 +325,10 @@
         const post=crew.post || id;
         const label=host.postLabel(post,hooks.english()) || l[id] || post;
         setText(name, label + (/-\d+$/.test(id) ? " " + id.split("-").pop() : ""));
-        setText(job, (walking ? l.move : crew.at==="medbay"?l.rest:l.idle) + " · " + l[crew.target]);
+        const assignment=session.job(id);
+        actor.setAttribute("aria-label",label);
+        actor.setAttribute("aria-pressed",String(id===selected));
+        setText(job,(assignment?.auto?l.jobNames[assignment.task]:(walking?l.move:crew.at==="medbay"?l.rest:l.idle))+" · "+l[crew.target]);
         const values=session.needs(id);
         if(values){
           needs.dataset.satiety=String(values.satiety);needs.dataset.water=String(values.water);needs.dataset.energy=String(values.energy);
@@ -338,6 +349,11 @@
 
     actions.get("helm").addEventListener("click", hooks.helm);
     actions.get("warp").addEventListener("click", hooks.warp);
+    actions.get("autoCrew").addEventListener("click",()=>{
+      const job=session.job(selected);
+      if(job)session.setAuto(selected,!job.auto);
+      state=session.voyage();render();
+    });
     for (const action of ["buy", "sell", "fire", "repair", "emergency"]) {
       actions.get(action).addEventListener("click", () => {
         if (!refreshLocation()) return;
@@ -390,7 +406,7 @@
       show(value) {
         active = value;
         if (active) {
-          session.start();
+          session.start({auto:true});
           render(refreshLocation());
           paths.replaceChildren();
           drawPaths();
