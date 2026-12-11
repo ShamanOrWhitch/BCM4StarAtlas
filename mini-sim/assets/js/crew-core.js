@@ -1564,7 +1564,13 @@
     return true;
   }
 
+  // A physical reaction outranks weapon actions in both combat adapters.
+  function crewCanAct(player) {
+    return player.hp > 0 && player.hitstunRemaining <= 0 && player.dodgeRemaining <= 0;
+  }
+
   function crewFireBeamWeapon(player, input) {
+    if (!crewCanAct(player)) return false;
     const profile = crewBeamWeaponProfile(player);
     const state = crewBeamWeaponState(player);
     if (!input.fire || state.reloadUntil > player.time || player.time < state.nextShotAt) return false;
@@ -1682,7 +1688,7 @@
   }
 
   function handleMeleeInput(player, input) {
-    if (!input.meleeEdge) return;
+    if (!input.meleeEdge || !crewCanAct(player)) return;
     if (!player.attack) {
       if (player.hitstunRemaining <= 0 && player.dodgeRemaining <= 0) beginAttack(player, input);
       return;
@@ -1785,11 +1791,8 @@
     player.weaponPoseRemaining = Math.max(0, player.weaponPoseRemaining - delta);
     finishReload(player, player.time);
     crewFinishBeamReload(player);
-    if (intent.reloadEdge) crewStartBeamReload(player, true);
-    if (intent.fire && crewFireBeamWeapon(player, intent)) player.weaponPoseRemaining = 0.12;
-
-    if (intent.moveX) player.facing = Math.sign(intent.moveX);
-    if (intent.dodgeEdge && player.dodgeCooldown <= 0 && player.hitstunRemaining <= 0) {
+    if (intent.moveX && crewCanAct(player)) player.facing = Math.sign(intent.moveX);
+    if (intent.dodgeEdge && player.dodgeCooldown <= 0 && crewCanAct(player)) {
       const canCancel = !player.attack || player.attack.elapsed >= player.attack.spec.startup + player.attack.spec.active * 0.65;
       if (canCancel) {
         player.attack = null;
@@ -1806,8 +1809,12 @@
       player.vx = approach(player.vx, 0, 12 * delta);
     }
     player.aimY = crewCombatClamp(intent.moveY, -1, 1);
+    if (crewCanAct(player)) {
+      if (intent.reloadEdge) crewStartBeamReload(player, true);
+      if (intent.fire && crewFireBeamWeapon(player, intent)) player.weaponPoseRemaining = 0.12;
+    }
     if (!player.grounded && player.vy < -0.35 && player.aimY > 0.55 &&
-        !player.downwardActive && player.time >= player.downwardReadyAt) {
+        crewCanAct(player) && !player.downwardActive && player.time >= player.downwardReadyAt) {
       player.downwardActive = true;
       player.downwardReadyAt = player.time + 0.9;
       player.events.push({ type: "downward-start", cooldown: 0.9 });
@@ -1816,10 +1823,10 @@
     advanceAttack(player, delta);
     updateCrewMeleeHitbox(player, opts);
     updateState(player, delta);
-    if (crewBeamWeaponState(player).reloadUntil > player.time) {
+    if (crewCanAct(player) && !player.attack && !player.downwardActive && crewBeamWeaponState(player).reloadUntil > player.time) {
       player.previousState = player.state;
       player.state = "weapon-reload";
-    } else if (player.weaponPoseRemaining > 0) {
+    } else if (crewCanAct(player) && !player.attack && !player.downwardActive && player.weaponPoseRemaining > 0) {
       player.previousState = player.state;
       player.state = "weapon-fire";
     }
@@ -1848,6 +1855,7 @@
   }
 
   function fireWeapon(player, input, now) {
+    if (!crewCanAct(player)) return;
     const profile = crewWeaponProfile(player);
     const state = crewWeaponState(player);
     if (!input.fire || now < state.nextShotAt || state.reloadUntil > now) return;
@@ -1983,16 +1991,16 @@
     player.recoil = Math.max(0, player.recoil - delta * 5.5);
     finishReload(player, player.time);
 
-    if (intent.moveX) player.facing = Math.sign(intent.moveX);
+    if (intent.moveX && crewCanAct(player)) player.facing = Math.sign(intent.moveX);
     player.aimY = crewCombatClamp(intent.moveY, -1, 1);
 
-    if (intent.switchWeaponEdge) {
+    if (intent.switchWeaponEdge && crewCanAct(player)) {
       player.weaponIndex = (player.weaponIndex + 1) % WEAPONS.length;
       player.events.push({ type: "weapon-switch", weapon: crewWeaponProfile(player).id });
     }
-    if (intent.reloadEdge) startReload(player, player.time, true);
+    if (intent.reloadEdge && crewCanAct(player)) startReload(player, player.time, true);
 
-    if (intent.dodgeEdge && player.dodgeCooldown <= 0 && player.hitstunRemaining <= 0) {
+    if (intent.dodgeEdge && player.dodgeCooldown <= 0 && crewCanAct(player)) {
       const canCancel = !player.attack || player.attack.elapsed >= player.attack.spec.startup + player.attack.spec.active * 0.65;
       if (canCancel) {
         player.attack = null;
@@ -2129,6 +2137,7 @@
     player.attack = null;
     player.downwardActive = false;
     player.dodgeRemaining = 0;
+    player.weaponPoseRemaining = 0;
     player.events.push({ type: "player-hit", invulnerable: player.invulnerableRemaining });
     return true;
   }
