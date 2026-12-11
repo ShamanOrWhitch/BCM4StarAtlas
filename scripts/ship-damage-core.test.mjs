@@ -244,3 +244,10 @@ test("smoke and flame injure real crew, and safe recovery cannot occur during fi
  assert.equal(D.crewSurvival("engineer").airSeconds,59);assert.equal(D.crewSurvival("engineer").health,96);
  r.smoke=0;r.fire=0;D.advanceCrewSurvival("engineer",1000,"hold",true);assert.equal(D.crewSurvival("engineer").health,100);
 });
+
+test("vacuum extinguishes fire before it can ignite a neighbour, sealed breathable room still burns",()=>{
+ const {D}=page();D.setShip({id:"fire-test"});D.setEquipment("life",false);const r=D.ship().rooms;
+ r[0].air=0;r[0].fire=.9;D.step(.1,"space");assert.equal(r[0].fire,0);assert.equal(r[1].fire,0);
+ D.setBulkhead(0,false);r[0].air=1;r[0].fire=.8;D.step(.1,"space");assert.ok(r[0].fire>0);assert.equal(r[1].fire,0);
+ D.setBulkhead(0,true);D.step(.1,"space");assert.ok(r[1].fire>0);
+});

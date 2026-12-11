@@ -302,6 +302,8 @@
           else{r.air=clamp(r.air-leaks[j]*.6*elapsed,0,1);r.smoke*=Math.exp(-leaks[j]*elapsed);}
         }
       });
+      // A vacuum/fire-suppressed compartment cannot ignite a neighbour before its own fire is extinguished.
+      rooms.forEach(r=>{if(r.air<.15||r.water>.6){if(r.fire>0)changed=true;r.fire=0;}});
       state.bulkheads.forEach((door,j)=>{
         if(!door.open)return;
         const a=rooms[j],b=rooms[j+1],va=VOLUMES[j],vb=VOLUMES[j+1];
@@ -311,8 +313,8 @@
           exchange(a,b,"smoke",.8,elapsed,va,vb);
         }
         const heat=(a.fire-b.fire)*.045*elapsed;
-        if(heat>0&&a.fire>.55&&b.air>.3&&b.water<.5)b.fire=clamp(b.fire+heat,0,1);
-        if(heat<0&&b.fire>.55&&a.air>.3&&a.water<.5)a.fire=clamp(a.fire-heat,0,1);
+        if(heat>0&&a.fire>.55&&a.air>=.15&&a.water<=.6&&b.air>.3&&b.water<.5)b.fire=clamp(b.fire+heat,0,1);
+        if(heat<0&&b.fire>.55&&b.air>=.15&&b.water<=.6&&a.air>.3&&a.water<.5)a.fire=clamp(a.fire-heat,0,1);
       });
       rooms.forEach((r,j)=>{
         if(r.air<1||r.water>0||r.fire>0||r.smoke>0)changed=true;
