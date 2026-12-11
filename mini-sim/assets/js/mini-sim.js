@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.144",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.145",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.144",
+      title: "SPACE LABYRINTH — 0.17.145",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -6268,6 +6268,7 @@
     // the same renderer; all other states keep the ordinary single-camera render.
     const showUnderlyingScene = !externalPause || root.classList.contains("bcm-warp-maze-active") || root.classList.contains("bcm-hull-interior-active");
     if (!deepSpaceCustomRendered && renderer && scene && camera && showUnderlyingScene) {
+      rainbowHulls.forEach(hull=>updateHullCamo(hull,dt,now));
       if (shipRig && shipRig.api) {
         if (typeof shipRig.api.setThrust === "function") {
           const mode = typeof shipRig.api.getMode === "function" ? shipRig.api.getMode() : "flight";
@@ -6282,7 +6283,6 @@
         }
         if (shipRig.api.update) shipRig.api.update((typeof now === "number" ? now : performance.now()) / 1000, camera);
       }
-      rainbowHulls.forEach(hull=>updateHullCamo(hull,dt,now));
       if(activeCamoHull&&camoPanel&&!camoPanel.hidden){
         const state=activeCamoHull.userData.bcmCamo;
         const label=camoPanel.querySelector("[data-camo-level]");
@@ -6980,6 +6980,10 @@
     if(!state)return;
     const target=state.on?state.strength:0;
     const next=camoAdvance(state.level,target,dt);
+    if(!hull.userData.rainbow&&shipRig?.hull===hull&&typeof shipRig.api?.setCloak==="function"){
+      if(state.snapshot){camoRestore(state.snapshot);state.snapshot=null;}
+      shipRig.api.setCloak(next);state.level=next;return;
+    }
     const coloring=state.test||state.on||next>0;
     if(!state.snapshot&&(coloring||next>0))state.snapshot=camoCapture(hull);
     if(state.snapshot){
@@ -7000,14 +7004,17 @@
   }
 
   function tagRainbow(root, file) {
-    if (!/rainbow/i.test(file || root.name || "")) return;
-    root.userData.rainbow = true;
+    const rainbow=/rainbow/i.test(file||root.name||"");
+    // Explicit catalogue hull paths, not a global Fimbul ability.
+    const bounty=/\/medium\/(?:mamba\/fimbul_mamba|mamba_ex\/fimbul_mamba_ex)\.glb(?:[?#].*)?$/i.test(String(file||""));
+    if(!rainbow&&!bounty)return;
+    root.userData.rainbow=rainbow;
     root.userData.bcmCamo = root.userData.bcmCamo || {
       on: false, hue: 0.08, glow: 0.35, test: false,
       strength: 1, level: 0, snapshot: null, lastHue: null, lastGlow: null
     };
     root.traverse((obj) => {
-      if (!obj.isMesh || !obj.geometry || !obj.geometry.getAttribute("color")) return;
+      if (!rainbow || !obj.isMesh || !obj.geometry || !obj.geometry.getAttribute("color")) return;
       if (obj.geometry.userData && obj.geometry.userData.baseColor) return;
       const geometry = obj.geometry.clone();
       const color = geometry.getAttribute("color");
@@ -7290,6 +7297,8 @@
         if (miniSimReleased || generation !== shipRigGeneration || !hull.parent || !ship.visual ||
             ship.visual.getObjectById(hull.id) !== hull) return;
         const createControls = factories && window[factories.controls];
+        const camo=hull.userData.bcmCamo;
+        if(camo?.snapshot&&!hull.userData.rainbow){camoRestore(camo.snapshot);camo.snapshot=null;}
         const api = typeof createControls === "function"
           ? createControls(hull, { mode: "flight" })
           : createGenericShipControls(hull);
@@ -7348,7 +7357,7 @@
   }
 
   function syncCamoPanel(hull) {
-    activeCamoHull = hull && hull.userData && hull.userData.rainbow ? hull : null;
+    activeCamoHull = hull?.userData?.bcmCamo ? hull : null;
     const box = ensureCamoPanel();
     box.hidden = !activeCamoHull;
     if (!activeCamoHull) return;
@@ -7359,6 +7368,10 @@
     box.querySelector("[data-camo-hue]").value = String(Math.round(state.hue * 360));
     box.querySelector("[data-camo-glow]").value = String(Math.round(state.glow * 100));
     box.querySelector("[data-camo-test]").checked = !!state.test;
+    for(const selector of ["[data-camo-hue]","[data-camo-glow]","[data-camo-test]"]){
+      const label=box.querySelector(selector).closest("label");
+      label.style.display=activeCamoHull.userData.rainbow?(selector==="[data-camo-test]"?"flex":"block"):"none";
+    }
   }
 
   // BUG-066: these are exclusively owned flight GLTFs (or the primitive
@@ -7440,6 +7453,7 @@
     if(activeCamoHull){
       const state=activeCamoHull.userData.bcmCamo;
       state.on=false;state.test=false;state.level=0;
+      if(shipRig?.hull===activeCamoHull)shipRig.api?.setCloak?.(0);
       if(state.snapshot){restoreRainbow(activeCamoHull);camoRestore(state.snapshot);state.snapshot=null;}
       state.lastHue=null;state.lastGlow=null;
     }
@@ -7816,7 +7830,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.144") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.145") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

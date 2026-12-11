@@ -431,3 +431,34 @@ test("Rainbow camouflage fades actual materials, preserves hidden parts and rest
   assert.match(mini,/if\(on.checked&&!state.on\)strength.value="100"/);
   assert.match(mini,/rainbowHulls\.forEach\(hull=>updateHullCamo\(hull,dt,now\)\)/);
 });
+
+test("Mamba and Mamba EX cloak follows current engine and light output in both render modes", async () => {
+  for(const path of ["medium/mamba/fimbul_mamba_controls.js","medium/mamba_ex/fimbul_mamba_ex_controls.js"]){
+    const src=await read("mini-sim/assets/mesh/ships/"+path);
+    const material=()=>({opacity:1,transparent:false,depthWrite:true,visible:true,dispose(){}});
+    const make=name=>({name,isMesh:true,position:{y:0,z:1},rotation:{},scale:{set(){}},material:material(),visible:true});
+    const nodes=["gun_r","gun_l","turret_r","turret_l","leg_0","leg_1","leg_2","leg_3","leg_4","leg_5","bay_door","ramp","thrusters","lights","beacon","body"].map(make);
+    const root={getObjectByName:n=>nodes.find(o=>o.name===n),traverse:fn=>nodes.forEach(fn)};
+    nodes.forEach(n=>n.parent=root);
+    const THREE={MeshBasicMaterial:function(){return material();},MeshLambertMaterial:function(){return material();}};
+    const win={THREE};
+    new Function("window","THREE",src)(win,THREE);
+    const api=win.createFimbulMambaControls(root,{mode:"flight"});
+    api.setThrust(1).setSpots(.8).update(1);
+    const body=root.getObjectByName("body"),thruster=root.getObjectByName("thrusters");
+    api.setCloak(1).update(1.1);
+    assert.ok(nodes.every(n=>!n.material.visible&&n.material.opacity===0));
+    api.setShaderMode(true);
+    assert.ok(nodes.every(n=>!n.material.visible));
+    api.setCloak(.5).update(1.2);
+    assert.equal(body.material.opacity,.5);
+    assert.ok(thruster.material.opacity>0&&thruster.material.opacity<=.5);
+    api.setCloak(0).update(1.3);
+    assert.equal(body.material.opacity,1);assert.equal(body.material.transparent,false);
+    assert.equal(body.material.depthWrite,true);assert.equal(thruster.material.transparent,true);
+    assert.ok(thruster.material.opacity>0&&thruster.material.visible);
+    api.setEngines(false).update(1.4);
+    assert.equal(thruster.visible,false);
+    api.dispose();
+  }
+});

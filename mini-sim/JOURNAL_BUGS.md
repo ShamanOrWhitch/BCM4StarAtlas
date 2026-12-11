@@ -1418,3 +1418,8 @@ Owner explicitly rejected the default Arena GLB replacement and intrusive interi
 ### 0.17.144 — Rainbow actual visual camouflage (11.12.2026)
 
 Owner reports activating mask did not make hull invisible. Actual old render only recolored vertex RGB and emissive; no opacity control. Added strength slider, activation requests 100%, .85s reversible fade of actual hull materials, full non-rendering at max, exact material/vertex restoration, parked hull reveal and per-hull state. Static hue no longer recomputed every frame. Seven direct helper checks and JS parse passed; browser/visual acceptance pending. No sensor/AI concealment, automatic attention trigger or Bounty Hunter alias binding in this package. No audio changes or deployment.
+
+
+### 0.17.145 — Fimbul Mamba / Mamba EX visual camouflage
+
+Catalogue identifies these as bounty hunter variants; mapping owner's Bounty Hunter names to these exact two hulls is provisional. Added strength/activation without Rainbow recolor. Both actual controllers apply concealment after pose/light calculation, preserving dynamic engine output, shader mode and original opacity/depth behavior on release. Controller doubles ran through activation, full hide, shader switch, partial fade, reveal, engine off. Browser/visual and sensor effects remain unverified. No audio or deployment.
