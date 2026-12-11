@@ -2437,45 +2437,12 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         localSession.activeSeeds.warp = warpRunSeed;
       }
       state.tubeBackdropSeed = warpRunSeed;
-      const rng = randomFrom(warpRunSeed);
-      state.layers = [];
-      const courseLayerCount = 24;
-      let previousSafeAngle = null;
-      for (let i = 0; i < courseLayerCount; i += 1) {
-        const typeRoll = rng();
-        const type = typeRoll < 0.34 ? "gate"
-          : typeRoll < 0.55 ? "sweeper"
-          : typeRoll < 0.70 ? "spikes"
-          : typeRoll < 0.86 ? "boost" : "launcher";
-        let safeAngle = rng() * Math.PI * 2 - Math.PI;
-        if (previousSafeAngle != null) {
-          const delta = Math.atan2(Math.sin(safeAngle - previousSafeAngle), Math.cos(safeAngle - previousSafeAngle));
-          // Cap adjacent lane changes so a human can physically steer between them.
-          if (Math.abs(delta) > 1.18) safeAngle = previousSafeAngle + Math.sign(delta) * 1.18;
-        }
-        previousSafeAngle = safeAngle;
-        const blockedAngles = [];
-        const spikeCount = type === "spikes" ? 3 : 0;
-        for (let n = 0; n < spikeCount; n += 1) {
-          let angle = rng() * Math.PI * 2 - Math.PI;
-          if (Math.abs(Math.atan2(Math.sin(angle - safeAngle), Math.cos(angle - safeAngle))) < 0.92) {
-            angle = safeAngle + (n % 2 ? 1 : -1) * (1.15 + rng() * 0.65);
-          }
-          blockedAngles.push(Math.atan2(Math.sin(angle), Math.cos(angle)));
-        }
-        const progress = 0.08 + (i / Math.max(1, courseLayerCount - 1)) * 0.86 + (rng() - 0.5) * 0.006;
-        state.layers.push({
-          progress,
-          type,
-          safeAngle,
-          gapHalf: type === "gate" ? 0.94 : 0.86,
-          blockedAngles,
-          sweepAngle: rng() * Math.PI * 2 - Math.PI,
-          sweepSpeed: (rng() < 0.5 ? -1 : 1) * (0.55 + rng() * 0.38),
-          obstacleWidth: type === "sweeper" ? 0.20 : 0.15,
-          resolved: false
-        });
-      }
+      state.layers = buildWarpCourse(randomFrom(warpRunSeed));
+      state.warpCollisionCount = 0;
+      state.warpAsteroidShieldHits = 0;
+      warpAsteroidShieldAt = -1e9;
+      state.warpCleanPasses = 0;
+      state.warpPickups = 0;
       tubeTitle.textContent = "WARP IN PROGRESS";
       state.warpPreviewClass = null;
       updateWarpTierPreviewButtons();
@@ -3134,6 +3101,48 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       // Hazards approach a little more briskly than the underlying tube. Keep
       // the same endpoints and use this curve for both drawing and collisions.
       return Math.pow(warpCourseProgress(elapsed), 0.86);
+    }
+
+    // A course is composed in pilot-time, then projected onto the accelerated
+    // tunnel distance. No late-game compression of the steering windows.
+    function buildWarpCourse(rng) {
+      const phrases = [
+        ["gate", "spikes", "gate", "boost"],
+        ["sweeper", "gate", "spikes", "launcher"],
+        ["gate", "gate", "sweeper", "boost"],
+        ["spikes", "sweeper", "gate", "launcher"],
+        ["gate", "spikes", "sweeper", "boost"],
+        ["sweeper", "gate", "gate", "launcher"]
+      ];
+      const startPhrase = Math.floor(rng()*phrases.length);
+      const layers = [];
+      let safeAngle = Math.PI/2;
+      const wrap = a => Math.atan2(Math.sin(a),Math.cos(a));
+      for (let section=0; section<phrases.length; section++) {
+        const phrase = phrases[(section+startPhrase)%phrases.length];
+        const direction = rng()<0.5 ? -1 : 1;
+        for (let j=0;j<phrase.length;j++) {
+          const type=phrase[j], i=layers.length;
+          const at=3.0+i*(WARP_DURATION-6)/23+(rng()-0.5)*0.16;
+          const delta=direction*(j===2?-1:1)*(0.42+rng()*0.48);
+          safeAngle=wrap(safeAngle+delta);
+          const sweepSpeed=(rng()<0.5?-1:1)*(0.55+rng()*0.38);
+          // The sweep is safely perpendicular to the suggested lane at
+          // contact; spikes leave that same lane clear. No forced collision.
+          const sweepAngle=wrap(safeAngle+Math.PI/2-at*sweepSpeed);
+          const blockedAngles=type==="spikes" ? [-1.4,1.4,Math.PI].map(a=>wrap(safeAngle+a+(rng()-0.5)*0.18)) : [];
+          layers.push({progress:warpObstacleProgress(at),at,type,safeAngle,
+            gapHalf:section===0?1.05:0.94,blockedAngles,sweepAngle,sweepSpeed,
+            obstacleWidth:type==="sweeper"?0.20:0.15,resolved:false});
+        }
+      }
+      return layers;
+    }
+
+    function warpLayerCrossing(layer, elapsed, previousElapsed, previousAngle, angle) {
+      if(layer.resolved || elapsed < layer.at) return null;
+      const ratio=elapsed>previousElapsed ? Math.max(0,Math.min(1,(layer.at-previousElapsed)/(elapsed-previousElapsed))) : 1;
+      return previousAngle+angleDifference(angle,previousAngle)*ratio;
     }
 
     function tubeSectionBlend(values, elapsed) {
@@ -6434,7 +6443,13 @@ return axialRoll + swayRoll + ahead * 0.12 +
             g.stroke();
           });
         }
-        // Boost/launcher pickups remain functional but have no distracting checkmark decoration.
+        else if (layer.type === "boost" || layer.type === "launcher") {
+          // A luminous short pad on the wall, not an obstructing hoop/checkmark.
+          const color=layer.type==="launcher"?"rgba(255,206,112,0.9)":"rgba(95,240,185,0.9)";
+          drawArc(d,layer.safeAngle-0.34,layer.safeAngle+0.34,color,Math.max(3,rx*0.075));
+          const marker=point(d,layer.safeAngle,-rx*0.11);
+          g.fillStyle=color; g.beginPath(); g.arc(marker.x,marker.y,Math.max(2,rx*0.025),0,Math.PI*2); g.fill();
+        }
       });
 
       // The ship rides the wall. Right decreases the angle so it moves screen-right
@@ -6530,7 +6545,7 @@ return axialRoll + swayRoll + ahead * 0.12 +
       g.stroke();
       g.restore();
 
-      const progress = warpObstacleProgress(t);
+      const progress = warpObstacleProgress(state.elapsed);
       g.fillStyle = "rgba(255,255,255,.15)"; g.fillRect(w * 0.18, h - 17, w * 0.64, 3);
       g.fillStyle = "#56f0d0"; g.fillRect(w * 0.18, h - 17, w * 0.64 * progress, 3);
       if (state.shields < 100) {
@@ -6679,6 +6694,8 @@ return axialRoll + swayRoll + ahead * 0.12 +
           state.warpPaletteMix = mixNow + (mixTarget - mixNow) * Math.min(1, dt * 1.6);
         }
       }
+      const previousElapsed = state.elapsed;
+      const previousAngle = state.playerAngle;
       state.elapsed = Math.max(0, (now - state.startedAt) / 1000);
       // Ревизия 35: пока идёт миниигра, следующая локация уже готовится.
       warpPrepareNextLocation(state.elapsed);
@@ -6724,25 +6741,26 @@ return axialRoll + swayRoll + ahead * 0.12 +
       state.steerBank = Number(state.steerBank || 0) + (bankTarget - Number(state.steerBank || 0)) * Math.min(1, dt * 10);
       const playerAngle = state.playerAngle;
 
-      state.layers.forEach((layer) => {
-        const distance = layer.progress - routeProgress;
-        if (layer.resolved || distance > 0 || distance < -0.03) return;
+      for (const layer of state.layers) {
+        const crossingAngle = warpLayerCrossing(layer, state.elapsed, previousElapsed, previousAngle, playerAngle);
+        if (crossingAngle === null) continue;
         layer.resolved = true;
         let hit = false;
 
         if (layer.type === "gate") {
-          hit = Math.abs(angleDifference(playerAngle, layer.safeAngle)) > layer.gapHalf;
+          hit = Math.abs(angleDifference(crossingAngle, layer.safeAngle)) > layer.gapHalf;
         } else if (layer.type === "sweeper") {
-          const sweep = layer.sweepAngle + state.elapsed * layer.sweepSpeed;
-          const first = Math.abs(angleDifference(playerAngle, sweep));
-          const opposite = Math.abs(angleDifference(playerAngle, sweep + Math.PI));
+          const sweep = layer.sweepAngle + layer.at * layer.sweepSpeed;
+          const first = Math.abs(angleDifference(crossingAngle, sweep));
+          const opposite = Math.abs(angleDifference(crossingAngle, sweep + Math.PI));
           hit = Math.min(first, opposite) < layer.obstacleWidth;
         } else if (layer.type === "spikes") {
           hit = layer.blockedAngles.some((angle) =>
-            Math.abs(angleDifference(playerAngle, angle)) < layer.obstacleWidth
+            Math.abs(angleDifference(crossingAngle, angle)) < layer.obstacleWidth
           );
         } else if (layer.type === "boost" || layer.type === "launcher") {
-          if (Math.abs(angleDifference(playerAngle, layer.safeAngle)) < (layer.type === "launcher" ? 0.68 : 0.72)) {
+          if (Math.abs(angleDifference(crossingAngle, layer.safeAngle)) < (layer.type === "launcher" ? 0.68 : 0.72)) {
+            state.warpPickups += 1;
             state.tubeBoostUntil = state.elapsed + (layer.type === "launcher" ? 4.2 : 3.5);
             state.shields = Math.min(100, state.shields + (layer.type === "launcher" ? 4 : 8));
           }
@@ -6767,12 +6785,15 @@ return axialRoll + swayRoll + ahead * 0.12 +
             finishTube(false);
             return;
           }
+        } else if (layer.type !== "boost" && layer.type !== "launcher") {
+          state.warpCleanPasses += 1;
         }
-      });
+      }
 
       if (state.elapsed >= WARP_DURATION) finishTube(state.shields > 0);
       tubeMeta.textContent = Math.ceil(Math.max(0, WARP_DURATION - state.elapsed)) + "s · " +
         "SPEED " + speed.toFixed(1) + "× · " +
+        "PASS " + state.warpCleanPasses + " · BONUS " + state.warpPickups + " · " +
         Math.round(playerAngle * 180 / Math.PI) + "°" +
         (warpRouteLabel() ? " · КУРС → " + warpRouteLabel() : "") +
         (state.warpDrawError ? " · ⚠ " + String(state.warpDrawError).slice(0, 48) : "");
