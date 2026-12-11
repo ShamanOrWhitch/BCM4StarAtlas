@@ -1268,6 +1268,34 @@
     return {angle:Math.atan2(dx,-dy), length:Math.max(length*0.65,Math.min(length*1.25,reach))};
   }
 
+  // Convert a panel-local hitbox once, at the scene boundary.
+  function crewWorldHitbox(box, originX) {
+    return {x0:Number(box.x0)+originX,x1:Number(box.x1)+originX,y0:Number(box.y0),y1:Number(box.y1)};
+  }
+  // Hitscan for a side-view weapon. Cover and the first physical target stop
+  // the beam. Distance is measured from the muzzle, not the player centre.
+  function crewTraceHorizontal(start, facing, range, targets, solidAt) {
+    const dir=facing<0?-1:1;
+    const max=Math.max(0,Number(range)||0);
+    let distance=max, target=null, blocked=false;
+    if (typeof solidAt==="function") {
+      const stride=0.04;
+      for(let d=0;d<=max;d+=stride) {
+        if(solidAt(start.x+dir*d,start.y)) {distance=d;blocked=true;break;}
+      }
+    }
+    for(const item of targets||[]) {
+      const b=item.box;
+      if(!b||start.y<b.y0||start.y>b.y1)continue;
+      const near=(dir>0?b.x0-start.x:start.x-b.x1);
+      const far=(dir>0?b.x1-start.x:start.x-b.x0);
+      if(far<0)continue;
+      const d=Math.max(0,near);
+      if(d<distance || (!blocked&&!target&&d===distance)) {distance=d;target=item;blocked=false;}
+    }
+    return {distance,x:start.x+dir*distance,y:start.y,target,blocked};
+  }
+
   /* One locomotion model for every character-driven mode. Levels provide
      geometry and gravity overrides; acceleration, braking, jump buffering,
      coyote time, jump cut, apex hang and fall cap remain owned here. */
@@ -2203,6 +2231,8 @@
     createCrewControls: createCrewControls,
     crewLedgeStep: crewLedgeStep,
     crewGripPose: crewGripPose,
+    crewWorldHitbox: crewWorldHitbox,
+    crewTraceHorizontal: crewTraceHorizontal,
     speciesMotion: speciesMotion,
     crewSize: crewSize,
     facingFactor: facingFactor,

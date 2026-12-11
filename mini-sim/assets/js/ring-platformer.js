@@ -2769,6 +2769,53 @@
         return new THREE.CanvasTexture(portrait);
       }
 
+      // Original compact weapon art; two mirrored textures per weapon type
+      // are shared by both pilots and owned by the current Ring world.
+      const ringWeaponArt=new Map();
+      function heldWeaponTexture(type,face) {
+        const key=type+":"+face;
+        if(ringWeaponArt.has(key))return ringWeaponArt.get(key);
+        const canvas=document.createElement("canvas");canvas.width=128;canvas.height=64;
+        const ctx=canvas.getContext("2d");
+        if(face<0){ctx.translate(128,0);ctx.scale(-1,1);}
+        const palette=type==="pulse"?["#cba36a","#ffbd63"]:type==="spectrum"?["#99a2c7","#d2a0fa"]:["#829aa9","#79e5ee"];
+        const shape=(points,fill)=>{ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle="#0c1620";ctx.lineWidth=2;ctx.stroke();};
+        // Stock, receiver, grip, trigger guard and barrel are distinct.
+        shape([[4,20],[22,15],[31,22],[29,36],[7,41]],"#354653");
+        shape([[27,13],[80,13],[92,21],[92,35],[74,41],[28,39]],palette[0]);
+        shape([[38,35],[54,36],[49,58],[37,58]],"#263440");
+        shape([[54,36],[68,37],[65,49],[52,49]],"#435664");
+        ctx.clearRect(55,40,8,5);
+        const long=type==="pulse"?104:117;
+        shape([[81,22],[long,22],[long,31],[81,31]],"#475d6c");
+        shape([[long-3,17],[124,17],[124,36],[long-3,36]],"#233b48");
+        ctx.fillStyle=palette[1];ctx.fillRect(118,22,5,9);ctx.fillRect(36,19,40,4);
+        ctx.fillStyle="#e0e9eb";ctx.fillRect(33,14,43,2);
+        ctx.fillStyle="#243440";for(let x=57;x<81;x+=5)ctx.fillRect(x,27,3,8);
+        ctx.fillStyle="#151f2a";ctx.fillRect(53,8,16,5);
+        const tex=new THREE.CanvasTexture(canvas);tex.name="ring-held-"+key;
+        if(THREE.SRGBColorSpace!==undefined)tex.colorSpace=THREE.SRGBColorSpace;
+        else if(THREE.sRGBEncoding!==undefined)tex.encoding=THREE.sRGBEncoding;
+        worldState.textures.push(tex);ringWeaponArt.set(key,tex);return tex;
+      }
+      function updateHeldWeapon(player) {
+        const gun=player.heldWeapon;
+        if(!gun)return;
+        const profile=window.BCMCrewCore?.crewBeamWeaponProfile?.(player.combat);
+        const visible=!!profile&&!player.hang&&player.sprite?.visible!==false;
+        gun.visible=visible;
+        if(!visible)return;
+        const facing=player.facing<0?-1:1;
+        const tex=heldWeaponTexture(profile.id,facing);
+        if(gun.material.map!==tex){gun.material.map=tex;gun.material.needsUpdate=true;}
+        const grip=playerWeaponGrip(player);
+        const length=Math.max(.24,Math.min(.95,Math.abs(player.sprite.scale.y)*.48));
+        gun.center.set(facing>0?.34:.66,.36);
+        gun.position.copy(grip);gun.scale.set(length,length*.5,1);
+        gun.material.rotation=0;
+        player.weaponMuzzle=grip.clone().add(new THREE.Vector3(facing*length*.625,length*.095,0));
+      }
+
       function makePlayerSprite(player) {
         let texture = null;
         const imageUrl = String(crewSelection[player.index]?.image || "");
@@ -2787,6 +2834,9 @@
         scene.add(sprite);
         player.sprite = sprite;
         player.spriteMaterial = material;
+        const held=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthWrite:false,alphaTest:.035}));
+        held.name="ring-held-weapon-"+(player.index+1);held.renderOrder=11;held.visible=false;
+        scene.add(held);player.heldWeapon=held;
         // The full cutout stays here; crew-core draws the body without shins and two shins.
         player.crewTexture = texture;
         player.legs = window.BCMCrewCore && window.BCMCrewCore.createCrewLegs
@@ -2856,8 +2906,8 @@
           player.sprite.position.set(p.x, p.y, p.z);
           player.sprite.scale.x = player.facing < 0 ? -1.45 : 1.45;
         }
-        player.sprite.visible = true;
         if (player.legs) player.legs.forEach((shin) => { if (!player.sprite.visible) shin.visible = false; });
+        updateHeldWeapon(player);
         if (player.jetFlame) {
           const flameOn = Number(player.jetFlameRemaining) > 0;
           player.jetFlameRemaining = Math.max(0, (Number(player.jetFlameRemaining) || 0) - dt);
@@ -3078,7 +3128,7 @@
       }
 
 
-      function playerWeaponMuzzle(player) {
+      function playerWeaponGrip(player) {
         const facing = Number(player && player.facing) < 0 ? -1 : 1;
         // Forearm sprites (Crew limbs 2 and 3) are anchored at the elbow; the
         // lower end is the hand. Prefer the hand on the facing side.
@@ -3107,6 +3157,15 @@
           baseY + height * 0.54, 0.92);
       }
 
+      function playerWeaponMuzzle(player) {
+        return player.weaponMuzzle?.clone() || playerWeaponGrip(player);
+      }
+      function mobWorldBox(mob) {
+        const b=mob.out?.box;
+        return b?window.BCMCrewCore.crewWorldHitbox(b,worldState.cellPath.homeX):{
+          x0:mob.mesh.position.x-.45,x1:mob.mesh.position.x+.45,
+          y0:mob.mesh.position.y-.45,y1:mob.mesh.position.y+.75};
+      }
       function damageCellMob(mob, fromX, damage, now) {
         const path = worldState.cellPath;
         if (!mob || !mob.alive || !mob.ai || !path) return false;
@@ -3140,14 +3199,16 @@
 
         if (node && !node.large) (node.mobs || []).forEach((mob) => {
           if (!mob.alive || !mob.mesh) return;
-          const box = mob.out && mob.out.box;
-          const x0 = box ? box.x0 : mob.mesh.position.x - 0.45;
-          const x1 = box ? box.x1 : mob.mesh.position.x + 0.45;
-          const y0 = box ? box.y0 : mob.mesh.position.y - 0.45;
-          const y1 = box ? box.y1 : mob.mesh.position.y + 0.75;
+          const {x0,x1,y0,y1}=mobWorldBox(mob);
           const overlaps = hitbox.x < x1 && hitbox.x + hitbox.w > x0 &&
             hitbox.y < y1 && hitbox.y + hitbox.h > y0;
           if (!overlaps) return;
+          const path=worldState.cellPath;
+          const middleY=Math.max(hitbox.y,y0)+Math.min(hitbox.y+hitbox.h,y1);
+          const cover=window.BCMCrewCore.crewTraceHorizontal({x:player.worldX,y:middleY/2},
+            mob.mesh.position.x>=player.worldX?1:-1,Math.abs(mob.mesh.position.x-player.worldX),[],
+            (x,y)=>path.solidAt(x,y,y));
+          if(cover.blocked)return;
           const targetId = "mob:" + String(mob.id || mob.key || mob.mesh.uuid || mob.mesh.position.x);
           if (!window.BCMCrewCore.crewCanHitTarget(combat, targetId)) return;
           const damaged = damageCellMob(mob, player.worldX, hitbox.damage, now);
@@ -3158,7 +3219,7 @@
           }
         });
 
-        worldState.bosses.forEach((boss) => {
+        if (!node || node.large) worldState.bosses.forEach((boss) => {
           if (!boss.alive || !boss.activated) return;
           const radiusX = boss.phaseIndex > 0 ? 1.35 : 1.05;
           const radiusY = boss.phaseIndex > 0 ? 2.2 : 1.65;
@@ -3197,7 +3258,7 @@
           if (Math.abs(player.worldX - mob.mesh.position.x) <= radius &&
               damageCellMob(mob, player.worldX, 3, now)) hits += 1;
         });
-        worldState.bosses.forEach((boss) => {
+        if (!node || node.large) worldState.bosses.forEach((boss) => {
           if (!boss.alive || !boss.activated || Math.abs(boss.x - player.worldX) > 2.7 ||
               Math.abs(boss.y - landingY) > 2.8) return;
           const before = boss.hp;
@@ -3331,34 +3392,34 @@
         const start = playerWeaponMuzzle(player);
         const end = start.clone().add(new THREE.Vector3(player.facing * shot.range, 0, 0));
         let target = null;
-        let nearest = Infinity;
-        const playerNode = player.ringCurrent || worldState.cellPath?.current;
-        const rubble = ringBeamRubbleTarget(worldState.cellPath, playerNode, player, shot.range);
-        if (rubble) {
-          end.set(rubble.x, rubble.vertical ? 1.42 : start.y, rubble.vertical ? 0.62 : start.z);
-          if (maze.damageRockPlug?.(rubble.plug)) {
-            updateHud(rubble.plug.broken ? "PASSAGE OPEN · ПРОХОД ОТКРЫТ" : "RUBBLE · ЗАВАЛ " + (2 - rubble.plug.hp) + "/2");
+        const path=worldState.cellPath;
+        const playerNode=player.ringCurrent || path?.current;
+        const rubble=ringBeamRubbleTarget(path,playerNode,player,shot.range);
+        if(playerNode&&!playerNode.large) {
+          const candidates=(playerNode.mobs||[]).filter(m=>m.alive&&m.mesh&&m.ai)
+            .map(mob=>({mob,box:mobWorldBox(mob)}));
+          if(rubble&&!rubble.vertical)candidates.push({rubble,box:{x0:rubble.x-.12,x1:rubble.x+.12,y0:0,y1:6}});
+          const trace=window.BCMCrewCore.crewTraceHorizontal(start,player.facing,shot.range,candidates,
+            (x,y)=>path.solidAt(x,y,y));
+          end.set(trace.x,trace.y,start.z);
+          const hit=trace.target;
+          const plug=hit?.rubble || (!hit&&!trace.blocked&&rubble?.vertical?rubble:null);
+          if(plug) {
+            end.set(plug.x,plug.vertical?1.42:start.y,plug.vertical?.62:start.z);
+            if(maze.damageRockPlug?.(plug.plug))updateHud(plug.plug.broken?"PASSAGE OPEN · ПРОХОД ОТКРЫТ":"RUBBLE · ЗАВАЛ "+(2-plug.plug.hp)+"/2");
+          } else if(hit?.mob) {
+            if(damageCellMob(hit.mob,player.worldX,shot.damage,now))comicPop("✦",end.x,end.y+.2);
           }
+        } else {
+          let nearest=Infinity;
+          for(const boss of worldState.bosses) {
+            if(!boss.alive)continue;
+            const d=(boss.x-start.x)*player.facing;
+            if(d<=0||d>shot.range||Math.abs(player.worldY-boss.y)>4.4)continue;
+            if(d<nearest){target=boss;nearest=d;}
+          }
+          if(target)end.set(target.x,target.y+(target.phaseIndex>0?2.1:2.78),.94);
         }
-        if (playerNode && !playerNode.large) {
-          (playerNode.mobs || []).forEach((mob) => {
-            if (!mob.alive || !mob.mesh) return;
-            const forwardDistance = (mob.mesh.position.x - player.worldX) * player.facing;
-            if (forwardDistance <= 0.2 || forwardDistance > shot.range ||
-                (rubble && (rubble.vertical || forwardDistance > Math.abs(rubble.x - player.worldX)))) return;
-            const box = mob.out && mob.out.box;
-            if (box && (start.y < box.y0 - 0.45 || start.y > box.y1 + 0.45)) return;
-            damageCellMob(mob, player.worldX, shot.damage, now);
-          });
-        }
-        for (const boss of worldState.bosses) {
-          if (rubble || !boss.alive) continue;
-          const forwardDistance = (boss.x - player.worldX) * player.facing;
-          if (forwardDistance <= 0 || forwardDistance > shot.range) continue;
-          if (Math.abs(player.worldY - boss.y) > 4.4) continue;
-          if (forwardDistance < nearest) { target = boss; nearest = forwardDistance; }
-        }
-        if (target) end.set(target.x, target.y + (target.phaseIndex > 0 ? 2.1 : 2.78), 0.94);
         const beamDirection = end.clone().sub(start);
         const beamLength = Math.max(0.01, beamDirection.length());
         const beamRotation = new THREE.Quaternion().setFromUnitVectors(
@@ -4997,11 +5058,11 @@
             // into this level's world-space locomotion on the next frame.
             player.vx = combat.vx;
             resolveCrewMeleeHitbox(player, now);
-            combat.events.filter((event) => event.type === "beam-fired")
-              .forEach((event) => renderCrewBeamShot(player, event, now));
             player.combatHitstop = combat.hitstopRemaining;
           }
           updatePlayerSprite(player, motionDt);
+          if(player.combat)player.combat.events.filter(event=>event.type==="beam-fired")
+            .forEach(event=>renderCrewBeamShot(player,event,now));
         }
         updateComicPops(dt);
         const bubblePath = worldState.cellPath;
@@ -5155,11 +5216,12 @@
 
         for (const view of views) {
           const target = view.target || cameraTargetFor(view.player);
-          const previousSpriteVisibility = players.map((player) => player.sprite ? player.sprite.visible : null);
+          const visibleParts=players.map(player=>[player.sprite,...(player.legs||[]),player.heldWeapon,player.jetFlame].filter(Boolean));
+          const previousSpriteVisibility=visibleParts.map(parts=>parts.map(part=>part.visible));
           if (worldState.cellPath && view.player?.ringCurrent) {
             applyRingCellLook(worldState, view.player.ringCurrent, view.player.ringHeading);
-            players.forEach((player) => {
-              if (player.sprite && player.ringCurrent !== view.player.ringCurrent) player.sprite.visible = false;
+            players.forEach((player,index) => {
+              if(player.ringCurrent!==view.player.ringCurrent)visibleParts[index].forEach(part=>part.visible=false);
             });
           }
           configureCamera(view.camera, view, target);
@@ -5167,9 +5229,7 @@
           renderer.setScissor(view.x, view.y, view.w, view.h);
           renderer.clear(true, true, true);
           renderer.render(activeScene, view.camera);
-          players.forEach((player, index) => {
-            if (player.sprite && previousSpriteVisibility[index] !== null) player.sprite.visible = previousSpriteVisibility[index];
-          });
+          visibleParts.forEach((parts,index)=>parts.forEach((part,k)=>part.visible=previousSpriteVisibility[index][k]));
         }
         renderer.setScissorTest(false);
         renderer.setViewport(0, 0, viewW, viewH);
@@ -5462,6 +5522,8 @@
         players.forEach((player) => {
           if (player.sprite) scene.remove(player.sprite);
           if (player.spriteMaterial) player.spriteMaterial.dispose();
+          (player.legs||[]).forEach(limb=>{limb.parent?.remove(limb);limb.material?.dispose();});
+          if(player.heldWeapon){scene.remove(player.heldWeapon);player.heldWeapon.material.dispose();}
         });
         weaponShots.forEach((shot) => {
           scene.remove(shot.mesh);

@@ -284,3 +284,8 @@
 
 **Дополнение 06.12.2026 (WORK LOCK #230):** подробный контракт в [BBOY_TRAINING_DESIGN.md, §14](BBOY_TRAINING_DESIGN.md#14-дополнение-владельца-06122026-markerless-mocap-отрисовка-и-flow). Markerless video-to-motion (Rokoko/DeepMotion), offline import/validator, rig-first, root motion/continuous spin, контакты и ручная коррекция, карты Backspin/Windmill/99/Toprock/Freeze, directed transition graph, anticipation, replay, fatigue, synthetic scoring, Crew retarget и опциональный 2D atlas. Work packets A–F и критерии приёмки описаны там. Статус HARD/design; runtime не реализован. AUDIO FREEZE, Orbis exclusion и one-writer действуют.
 
+
+
+### 11.12.2026 / #412 — HARD-001/003/012 partial connected implementation
+
+0.17.142: visible held weapons, muzzle derived from hand and weapon dimensions, melee local-to-world hitbox correction, cover-aware nearest-target beam, room isolation and split-screen cleanup. This advances combat together with #411 movement; no full game or HARD item accepted. Further work includes real aiming directions, weapon-specific action animations, mob locomotion/terrain collisions, level composition and full real-input browser playthrough. All journals remain sources of required mechanics, not a sequence that blocks parallel development.

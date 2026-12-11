@@ -386,3 +386,21 @@ test("Crew holds and physically pulls up a real ledge instead of teleporting", a
   assert.match(ring,/grip: player\.hang \|\| null/);
   assert.match(ring,/mate\.hang = null/);
 });
+
+
+test("Ring combat uses world hitboxes, physical cover and a single nearest target", async () => {
+  const core=await read("mini-sim/assets/js/crew-core.js");
+  const source=core.slice(core.indexOf("  // Convert a panel-local hitbox once"),core.indexOf("  /* One locomotion model"));
+  const {crewWorldHitbox:box,crewTraceHorizontal:trace}=new Function(source+"return {crewWorldHitbox,crewTraceHorizontal};")();
+  const a={box:box({x0:1,x1:2,y0:0,y1:2},120)},b={box:{x0:124,x1:125,y0:0,y1:2}};
+  assert.equal(a.box.x0,121);
+  assert.equal(trace({x:120,y:1},1,10,[b,a]).target,a);
+  assert.equal(trace({x:126,y:1},-1,10,[a,b]).target,b);
+  assert.equal(trace({x:120,y:1},1,10,[a],x=>x>=120.4).blocked,true);
+  assert.equal(trace({x:120,y:3},1,10,[a]).target,null);
+  assert.equal(trace({x:120,y:1},1,.5,[a]).target,null);
+  const ring=await read("mini-sim/assets/js/ring-platformer.js");
+  assert.match(ring,/updateHeldWeapon\(player\)/);
+  assert.match(ring,/player\.weaponMuzzle\?\.clone\(\)/);
+  assert.match(ring,/const \{x0,x1,y0,y1\}=mobWorldBox\(mob\)/);
+});

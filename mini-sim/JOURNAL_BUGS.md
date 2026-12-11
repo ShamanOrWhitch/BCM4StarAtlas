@@ -1401,3 +1401,8 @@ Owner rejects cabin chrome, Panda overlap, disconnected damage/repair/gunner. So
 ### #411 / 0.17.141 — Ring physical ledge pull-up (11.12.2026)
 
 Reproduced old crewLedgeStep: jump while hanging immediately returned grounded at platform top. Replaced by 0.72s timed pull and weight transfer, grip contact pose for reachable leading cut-out forearm, real platform/clearance validation, release on invalid support or reverse input, damage/transition cleanup and regrab guard. Ring uses motionDt; flight panels unchanged. Pure motion behavior and JS parse verified in session; integrated browser/visual acceptance pending. Not a complete character rig, not a complete Ring game. No audio or deployment.
+
+
+### #412 / 0.17.142 — Ring connected combat implementation
+
+Corrected panel-local mob boxes in melee; added world-space nearest horizontal trace with physical wall blocking, actual held weapon art and muzzle, room-scoped boss damage, split-view visibility for limbs/weapons and exit disposal. Source evidence: old melee compared local box.x0 to world hitbox.x and beams iterated all mobs without solidAt. Six direct behavioral checks of extracted actual helpers and JS syntax passed; browser/CI/visual acceptance not yet verified. Original weapon art generated in runtime; not final visual approval. Scope Ring, not entire Crew system. No audio changes.
