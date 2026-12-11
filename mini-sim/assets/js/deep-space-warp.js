@@ -3084,17 +3084,23 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       return Math.max(0, Math.min(1, Number(elapsed || 0) / WARP_DURATION));
     }
 
-    // The visual/collision course accelerates as a single journey: 1x at launch,
-    // smoothly reaching 8x by the final second without desynchronizing the gates.
+    // Owner 11.12.2026: 12x is not enough; start faster, keep 42 seconds.
+    // These are game multipliers, not physical velocities in the Star Atlas map.
     function warpSpeedMultiplier(elapsed) {
-      // Start at 1x, ramp sooner than the old 8x curve, and reach 12x at arrival.
       const t = Math.pow(warpNormalizedTime(elapsed), 0.60);
-      return Math.pow(12, t);
+      return 4 * Math.pow(6, t);
     }
 
     function warpCourseProgress(elapsed) {
-      // Visible hazard positions and collision timing share this accelerated 1x..12x curve.
-      return (warpSpeedMultiplier(elapsed) - 1) / 11;
+      return (warpSpeedMultiplier(elapsed) - 4) / 20;
+    }
+
+    function warpPilotSpeed(elapsed, boosted, sectionFactor) {
+      const base = warpSpeedMultiplier(elapsed);
+      const envelope = Math.sin(Math.PI * warpNormalizedTime(elapsed));
+      const factor = 1 + (Math.max(0.85,Math.min(1.15,Number(sectionFactor)||1))-1)*envelope;
+      const cruise = Math.max(4, Math.min(24, base*factor));
+      return boosted ? Math.min(30,cruise*1.4) : cruise;
     }
 
     function warpObstacleProgress(elapsed) {
@@ -6702,15 +6708,12 @@ return axialRoll + swayRoll + ahead * 0.12 +
       const speedBySection = [0.76, 1.24, 0.84, 1.34, 0.68, 1.14];
       const rollRates = [0.42, 0.82, 0.55, 1.12, 0.31, 0.72];
       const boosted = state.elapsed < Number(state.tubeBoostUntil || 0);
-      const rampMultiplier = warpSpeedMultiplier(state.elapsed);
-      const speed = Math.max(1, Math.min(12,
-        tubeSectionBlend(speedBySection, state.elapsed).value * 1.25 *
-        rampMultiplier * (boosted ? 1.4 : 1)
-      ));
+      const speed = warpPilotSpeed(state.elapsed, boosted,
+        tubeSectionBlend(speedBySection, state.elapsed).value);
       // Give the tube geometry a modestly faster sense of forward movement,
       // while keeping its established material shimmer tempo independent.
       state.tubeTravel += dt * speed * 1.48;
-      state.tubeShimmerTime = Number(state.tubeShimmerTime || 0) + dt * speed;
+      state.tubeShimmerTime = Number(state.tubeShimmerTime || 0) + dt * Math.min(12, speed);
       state.tubeRoll = Number(state.tubeRoll || 0) + dt * tubeSectionBlend(rollRates, state.elapsed).value * 0.72;
       const routeProgress = warpObstacleProgress(state.elapsed);
 
