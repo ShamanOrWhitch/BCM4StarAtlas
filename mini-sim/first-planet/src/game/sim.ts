@@ -1,5 +1,6 @@
 import { createSeededRandom } from "./seed";
 import {createLapGhost,ghostTrackKey} from "./race-ghost";
+import {velocity,pairImpulse,wallImpulse,damageSystems} from "./race-contact";
 import { loadRaceKind, loadRaceLevel, raceModeFor, type RaceKind, type RaceMode } from "./race-modes";
 import { createPlanetMap, pickRoute, type PlanetMap, type Route } from "./world-map";
 import {
@@ -22,7 +23,8 @@ export const DERBY_ITEMS: ItemKind[] = ["repair", "armour", "ram"];
 export type Block = {
   s: number; lat: number; x: number; z: number; r: number; yaw: number; model: string;
   /** hulk: a ship wreck (model = ship id); house: a city building, column: an arch's foot (model = library path). */
-  kind: "hulk" | "house" | "column";
+  kind: "hulk" | "house" | "column" | "crate";
+  integrity?:number; broken?:boolean;
 };
 /** An arch over the derby road (owner 30.11.2026, the city): drawn across the road, its columns are blocks. */
 export type Arch = { s: number; x: number; z: number; yaw: number; span: number };
@@ -79,6 +81,7 @@ export type Car = {
   hull: number;
   /** 100 pulls cleanly. Low engine weakens throttle and coughs. */
   engine: number;
+  left:number;right:number;brake:number;
   engineTick: number;
   misfire: number;
   /** Derby: smashed to its wreck (stays on the road); seconds before it can ram or be rammed again. */
@@ -171,6 +174,8 @@ export type Hud = {
   storedBest: number;
   ghostDelta?: number|null;
   ghostBest?: number;
+  systems?:{left:number;right:number;brake:number};
+  smashed?:number;
   speed: number;
   place: number;
   total: number;
@@ -277,7 +282,7 @@ function makeCar(
     airT: 0,
     airDur: 0,
     rampCd: 0,
-    engine: 100,
+    engine: 100,left:100,right:100,brake:100,
     engineTick: 0,
     misfire: 0,
   };
@@ -479,6 +484,12 @@ function layoutArena(track: Track, seed: number, mode: RaceMode, pit: Pit, onMap
     const lat = (random() - 0.5) * (half - r - 2) * 2;
     const p = sampleAt(track, s);
     blocks.push({ s, lat, x: p.x + p.nx * lat, z: p.z + p.nz * lat, r, yaw: random() * Math.PI * 2, model: HULKS[Math.floor(random() * HULKS.length)], kind: "hulk" });
+  }
+  // Freight crates are independent destructible targets, not houses/structural columns.
+  for(const f of [.14,.25,.38,.49,.65,.91]){
+    const at=f*L;if(near(at,ramps,18)||near(at,isles,14)||near(at,arches,10)||near(at,blocks,9)||at>pit.s0-15&&at<pit.s1+8)continue;
+    const q=sampleAt(track,at),lat=(random()<.5?-1:1)*(half-2);
+    blocks.push({s:at,lat,x:q.x+q.nx*lat,z:q.z+q.nz*lat,r:1.1,yaw:0,kind:"crate",model:"supply_drop/crate_closed.glb",integrity:32,broken:false});
   }
   return { blocks, ramps, arches };
 }
@@ -725,6 +736,7 @@ function fromHold(cars: Car[]) {
 /** Records a hit on a car; the player's goes into the hold too. */
 function hurt(car: Car, hit: { x: number; z: number; power: number }) {
   car.impacts.push(hit);
+  damageSystems(car,hit.x,hit.z,hit.power);
   if (car.you) pageShip()?.hit({ x: hit.x, z: hit.z, power: hit.power * 0.5 });
 }
 
@@ -761,7 +773,7 @@ function aiDrive(car: Car, race: Race): DriveInput {
     consider(forwardDelta(car.s, trap.s, track.length), (trap.x - p.x) * p.nx + (trap.z - p.z) * p.nz, 3.9);
   }
   for (const mob of race.mobs) consider(forwardDelta(car.s, mob.s, track.length), mob.lat, 3.6);
-  for (const b of race.blocks) consider(forwardDelta(car.s, b.s, track.length), b.lat, b.r + 2.4);
+  for (const b of race.blocks) if(!b.broken)consider(forwardDelta(car.s, b.s, track.length), b.lat, b.r + 2.4);
   if (dodge) {
     const { d, lat, gap } = dodge as { d: number; lat: number; gap: number };
     line = passBeside(lat, roadLat, track.halfWidth, gap + 0.4);
@@ -822,7 +834,7 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
     // Verified by the complete-lap controller in scripts/race-balance.test.mjs.
     const derby = race.mode.kind === "derby";
     const drive = derby ? 0.2 + 0.8 * (car.engine / 100) : 0.55 + 0.45 * (car.engine / 100);
-    car.speed += (input.throttle * (derby ? 26 : 34) * drive - input.brake * 48) * dt;
+    car.speed += (input.throttle * (derby ? 26 : 34) * drive - input.brake * 48 * (.38+.62*car.brake/100)) * dt;
     const coast = input.throttle < 0.05 && input.brake < 0.05;
     car.speed *= Math.exp(-(coast ? 0.42 : 0.18) * dt);
     const cap =
@@ -854,7 +866,9 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
   const reverse = car.speed >= 0 ? 1 : -1;
   const handbrake = !!(input.handbrake && sp > 8 && Math.abs(input.steer) > 0.12 && !car.finished);
   const wantDrift = !handbrake && input.drift && sp > 9 && Math.abs(input.steer) > 0.15 && !car.finished;
-  car.yaw += input.steer * (handbrake ? 3.6 : wantDrift ? 2.45 : 2.05) * speedFactor * reverse * dt;
+  const stabilizers=(car.left+car.right)/200;
+  const pull=sp>5?(car.right-car.left)/100*.22:0;
+  car.yaw += (input.steer * (handbrake ? 3.6 : wantDrift ? 2.45 : 2.05) * (.5+.5*stabilizers)+pull) * speedFactor * reverse * dt;
 
   if (handbrake) {
     // A handbrake turns the nose and dumps speed. It does not store a drift boost.
@@ -1028,7 +1042,9 @@ function derbyStep(race: Race, dt: number) {
   }
   // The junkyard: a hulk stands solid; running into it costs hull by speed and dents the side that hit.
   for (const b of race.blocks) {
+    if(b.broken)continue;
     for (const car of cars) {
+      if(b.broken)break;
       if (car.wrecked || car.airT > 0) continue;
       const dx = car.x - b.x, dz = car.z - b.z;
       const d = Math.hypot(dx, dz);
@@ -1036,12 +1052,18 @@ function derbyStep(race: Race, dt: number) {
       if (d >= reach || d < 1e-6) continue;
       car.x = b.x + (dx / d) * reach;
       car.z = b.z + (dz / d) * reach;
-      if (car.wreckCd > 0) continue;
-      // Only the part of the speed into the obstacle hurts: a glancing touch scrapes, a head-on hit smashes.
-      const fx = -Math.sin(car.yaw) * car.speed, fz = -Math.cos(car.yaw) * car.speed;
-      const into = -(fx * dx + fz * dz) / d;
-      const dmg = Math.max(0, into - 6) * 1.0 * (car.armour > 0 ? 0.5 : 1);
-      car.speed *= -0.25;
+      const v=velocity(car),closing=-(v.x*dx+v.z*dz)/d;
+      if(b.kind==="crate"&&closing>6&&car.wreckCd<=0){
+        b.integrity=Math.max(0,(b.integrity??32)-(closing-6)*1.6);
+        if(b.integrity===0){
+          b.broken=true;car.speed*=.89;car.lat*=.89;car.wreckCd=.25;
+          if(car.you)race.timeLeft+=3;
+          continue;
+        }
+      }
+      const into=wallImpulse(car,dx/d,dz/d);
+      if (car.wreckCd > 0||into<=0) continue;
+      const dmg = Math.max(0, into - 6) * (car.armour > 0 ? 0.5 : 1);
       car.wreckCd = 0.6;
       if (dmg <= 0) continue;
       car.hull = Math.max(0, car.hull - dmg);
@@ -1061,9 +1083,9 @@ function derbyStep(race: Race, dt: number) {
       const d = Math.hypot(dx, dz);
       if (d >= 3 || d < 1e-6) continue;
       const nx = dx / d, nz = dz / d;
-      const avx = -Math.sin(a.yaw) * a.speed, avz = -Math.cos(a.yaw) * a.speed;
-      const bvx = -Math.sin(b.yaw) * b.speed, bvz = -Math.cos(b.yaw) * b.speed;
-      const closing = (avx - bvx) * nx + (avz - bvz) * nz;
+      const av=velocity(a),bv=velocity(b);
+      const avx=av.x,avz=av.z,bvx=bv.x,bvz=bv.z;
+      const closing = pairImpulse(a,b,nx,nz);
       // Pushed apart either way, so cars never sit inside each other.
       const push = (3 - d) / 2;
       a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
@@ -1082,8 +1104,7 @@ function derbyStep(race: Race, dt: number) {
       hurt(hitter, { x: 0, z: -1, power: dmg * 0.3 });
       hit.hull = Math.max(0, hit.hull - dmg);
       hitter.hull = Math.max(0, hitter.hull - dmg * 0.3);
-      hit.speed *= 0.55;
-      hitter.speed *= 0.85;
+      // Velocity was resolved by the contact impulse; do not overwrite it with arcade speed multipliers.
       hit.hit = "ram"; hit.hazardCd = Math.max(hit.hazardCd, 0.6);
       a.ramCd = b.ramCd = 0.5;
       if (hitter.you && dmg >= 8) race.timeLeft += 4;
@@ -1223,7 +1244,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
       }
       const you = this.cars[0];
       const inside = carInPit(you, this.track, this.pit);
-      const hurt = you.hull < 98 || you.engine < 98;
+      const hurt = you.hull < 98 || you.engine < 98||Math.min(you.left,you.right,you.brake)<98;
       if (!this.pitting && hurt && you.speed < 26 && inside) this.pitting = true;
       if (this.pitting && !inside && you.speed > 10) this.pitting = false;
       this.slicks = this.slicks.filter((slick) => {
@@ -1266,6 +1287,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
         bestLap: you.bestLap,
         storedBest: this.storedBest,
         ghostDelta:this.ghost.delta(),ghostBest:this.ghost.best(),
+        systems:{left:you.left,right:you.right,brake:you.brake},smashed:this.blocks.filter(b=>b.broken).length,
         speed: Math.abs(you.speed),
         place: you.place,
         total: this.cars.length,
@@ -1333,7 +1355,8 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
       if (!this.pitting) return you.hull;
       you.hull = Math.min(100, you.hull + 34);
       you.engine = Math.min(100, you.engine + 34);
-      if (you.hull >= 100 && you.engine >= 100) this.leavePit();
+      you.left=Math.min(100,you.left+34);you.right=Math.min(100,you.right+34);you.brake=Math.min(100,you.brake+34);
+      if (you.hull >= 100 && you.engine >= 100&&you.left>=100&&you.right>=100&&you.brake>=100) this.leavePit();
       return you.engine;
     },
     leavePit() {

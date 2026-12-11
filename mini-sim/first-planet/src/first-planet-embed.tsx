@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { DesertIsland } from "@/components/desert-island";
+import { DesertIsland, type IslandRaceReturn } from "@/components/desert-island";
 import { ShoalRace, type RaceFailure } from "@/components/shoal-race";
 import { SphereWorld } from "@/components/sphere-world";
 import { BattleWorld } from "@/components/battle-world";
@@ -73,6 +73,7 @@ function FirstPlanetApp({
 }) {
   const [mode, setMode] = useState<"island" | "race">(context.startMode === "race" ? "race" : "island");
   const [live, setLive] = useState(context.live !== false);
+  const islandReturn=useRef<IslandRaceReturn|null>(null);
   const planetMusicRef = useRef<HTMLAudioElement | null>(null);
   const raceMusicRef = useRef<HTMLAudioElement | null>(null);
   const hackMusicRef = useRef<HTMLAudioElement | null>(null);
@@ -270,7 +271,9 @@ function FirstPlanetApp({
     : <DesertIsland
         context={context}
         live={live}
-        onRace={() => {
+        returnPoint={islandReturn.current}
+        onRace={(point) => {
+          islandReturn.current=point??null;
           trainingActiveRef.current = false;
           training.pause();
           planetMusicRef.current?.pause();

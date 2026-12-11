@@ -436,7 +436,7 @@ export function ShoalRace({
               ) : null}
               {hud.mode === "derby" ? (
                 <p className="mt-1 text-sm text-fg" data-race-clock>
-                  Часы {Math.ceil(hud.timeLeft)} с · разбито {hud.wrecked}/{hud.total - 1}
+                  Часы {Math.ceil(hud.timeLeft)} с · разбито {hud.wrecked}/{hud.total - 1} · груз {hud.smashed??0}
                 </p>
               ) : null}
               {hud.mode === "elimination" ? (
@@ -519,6 +519,7 @@ export function ShoalRace({
                   style={{ width: `${Math.round(hud.hull)}%` }}
                 />
               </div>
+              {hud.systems&&look.kind==="derby"&&<p className="mt-2 text-xs text-muted" data-race-systems>Стабилизаторы Л {Math.round(hud.systems.left)} · П {Math.round(hud.systems.right)} · тормоз {Math.round(hud.systems.brake)}</p>}
               <p className="mt-2 text-xs text-muted">Двигатель {Math.round(hud.engine)}</p>
               <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-bg">
                 <div

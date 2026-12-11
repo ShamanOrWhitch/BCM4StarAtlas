@@ -56,10 +56,12 @@ const EMPTY: IslandHud = {
   rules: { hint: "", heat: null, warmth: null, breath: null, overheated: false, swimming: false, lowGravity: false, attention: null, vines: false, spores: "" },
 };
 
+export type IslandRaceReturn={x:number;y:number;z:number;yaw:number;bikeX:number;bikeZ:number;bikeYaw:number;mode:"foot"|"bike";flightMode:boolean};
 export function DesertIsland({
   context,
   live = true,
   onRace,
+  returnPoint,
   onTowerEnter,
   onStartAudio,
   trainingTracks = [],
@@ -72,7 +74,8 @@ export function DesertIsland({
 }: {
   context: { planetSeed?: number; sessionSeed?: number; planet?: string; players?: Array<{ species?: string; name?: string }> };
   live?: boolean;
-  onRace: () => void;
+  onRace: (point?:IslandRaceReturn)=>void;
+  returnPoint?:IslandRaceReturn|null;
   onTowerEnter: () => void;
   onStartAudio: () => void;
   trainingTracks?: Array<{ name: string; url: string }>;
@@ -88,8 +91,8 @@ export function DesertIsland({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mapRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<IslandWorld | null>(null);
-  const phaseRef = useRef<Phase>("gate");
-  const [phase, setPhase] = useState<Phase>("gate");
+  const phaseRef = useRef<Phase>(returnPoint?"play":"gate");
+  const [phase, setPhase] = useState<Phase>(returnPoint?"play":"gate");
   const [hud, setHud] = useState<IslandHud>(EMPTY);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
@@ -157,6 +160,7 @@ export function DesertIsland({
       return;
     }
     worldRef.current = world;
+    if(returnPoint){Object.assign(world.sim,returnPoint,{depart:false,towerEnter:false,vx:0,vz:0,vy:0,speed:0});world.applyShip();}
     const probe = {
       getYaw: () => world.sim.yaw,
       getSpeed: () => world.sim.speed,
@@ -195,7 +199,9 @@ export function DesertIsland({
         }
         if (next.depart && !left.current) {
           left.current = true;
-          onRaceRef.current();
+          world.sim.persist();
+          const {x,y,z,yaw,bikeX,bikeZ,bikeYaw,mode,flightMode}=world.sim;
+          onRaceRef.current({x,y,z,yaw,bikeX,bikeZ,bikeYaw,mode,flightMode});
         }
       }
     };

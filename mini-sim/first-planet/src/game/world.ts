@@ -1868,11 +1868,12 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           const holder = new THREE.Group();
           holder.position.set(b.x, gy(b.x, b.z), b.z);
           holder.rotation.y = b.yaw;
+          holder.userData.raceBlock=b;
           const stand = new THREE.Mesh(hulkStandIn, hulkMat);
           stand.scale.set(b.r * 2, b.r * 0.9, b.r * 1.4);
           stand.position.y = b.r * 0.45;
           holder.add(stand);
-          if (b.kind === "house" || b.kind === "column") {
+          if (b.kind === "house" || b.kind === "column" || b.kind === "crate") {
             // The city (owner 30.11.2026): buildings and arch columns from the repository's mesh library.
             const tall = b.kind === "column";
             stand.scale.set(b.r * 2, tall ? 7 : b.r * 1.4, b.r * 2);
@@ -1925,6 +1926,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           arenaObjects.push(ramp);
         }
       }
+      for(const object of arenaObjects){const block=object.userData.raceBlock;if(block)object.visible=!block.broken;}
       // Torn pieces fly, tumble, fall to the road and lie there.
       for (const p of pieces) {
         if (p.resting) continue;
