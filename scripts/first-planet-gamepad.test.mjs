@@ -70,7 +70,7 @@ test("menu focus moves to the nearest button in the pushed direction (crew-core'
 });
 
 test("the island and the race bind the pad by their form; menus are marked; no per-game key table", () => {
-  assert.match(read("mini-sim/first-planet/src/components/desert-island.tsx"), /bindGamepad\(window, "island", \(\) => !!world\.sim\.dance\)/);
+  assert.match(read("mini-sim/first-planet/src/components/desert-island.tsx"), /bindGamepad\(window, "island", \(\) => !!world\.sim\.dance, /);
   assert.match(read("mini-sim/first-planet/src/components/shoal-race.tsx"), /bindGamepad\(window, "race"\)/);
   for (const file of ["desert-island.tsx", "shoal-race.tsx"]) assert.match(read("mini-sim/first-planet/src/components/" + file), /data-gamepad-menu/);
   const own = read("mini-sim/first-planet/src/game/gamepad.ts");
@@ -172,4 +172,14 @@ test("touch release preserves physical key and other touch owners; forced and da
  const touch=read("mini-sim/first-planet/src/components/touch-pad.tsx");
  assert.match(touch,/releaseTouch\(code, mine.current\)/);
  assert.doesNotMatch(touch,/held\.(?:add|delete)\(/);
+});
+
+
+test("IDEA-064 lesson and music stick-clicks are edge-triggered, scoped to hall",()=>{
+ const gamepad=read("mini-sim/first-planet/src/game/gamepad.ts");
+ const island=read("mini-sim/first-planet/src/components/desert-island.tsx");
+ assert.match(gamepad,/c\.padButtonDown\(p, 10\) && !prev\.has\("pad:L3"\)/);
+ assert.match(gamepad,/inRoom && c\.padButtonDown\(p, 11\) && !prev\.has\("pad:R3"\)/);
+ assert.match(island,/world\.sim\.dance \|\| world\.sim\.onHallFloor\(\)/);
+ assert.match(island,/world\.sim\.dance\?\.mode !== "solo"/);
 });

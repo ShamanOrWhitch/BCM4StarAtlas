@@ -77,7 +77,7 @@ function ensureStyle() {
 }
 
 /** Read the first pad for movement/menus and the second separately for the hall. Returns the unbind. */
-export function bindGamepad(win: Window, form: GameForm | (() => GameForm) = "island", danceRoomActive: () => boolean = () => false) {
+export function bindGamepad(win: Window, form: GameForm | (() => GameForm) = "island", danceRoomActive: () => boolean = () => false, cycleTrainingTrack?: () => void, requestTrainingLesson?: () => void) {
   if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") return () => {};
   let frame = 0;
   let prev = new Set<string>();
@@ -137,8 +137,13 @@ export function bindGamepad(win: Window, form: GameForm | (() => GameForm) = "is
       const inRoom = danceRoomActive();
       setDancePads(true, p2 ? (inRoom ? dancePad(p2) : c.padKeysFor(currentForm, p2)) : null, inRoom ? dancePad(p) : null);
       if (startEdge) { notePadAction(win); pressKey("Escape"); }
+      // Hall-only callbacks: L3 is free, R3 has no action in dance.
+      if (c.padButtonDown(p, 10) && !prev.has("pad:L3")) cycleTrainingTrack?.();
+      if (inRoom && c.padButtonDown(p, 11) && !prev.has("pad:R3")) requestTrainingLesson?.();
     }
     prev = new Set(keys);
+    if (c.padButtonDown(p, 10)) prev.add("pad:L3");
+    if (c.padButtonDown(p, 11)) prev.add("pad:R3");
     if (c.padButtonDown(p, 0)) prev.add("pad:A");
     if (c.padButtonDown(p, 1)) prev.add("pad:B");
     prevStart = start;

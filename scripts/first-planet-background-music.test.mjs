@@ -15,3 +15,20 @@ test("a First Planet preloaded in the background never starts its music", () => 
 test("going to the background pauses every planet track", () => {
   assert.match(embed, /if \(live\) return;\s*\[planetMusicRef\.current, raceMusicRef\.current, hackMusicRef\.current\]\.forEach\(\(audio\) => audio\?\.pause\(\)\)/);
 });
+
+
+test("IDEA-064 uses one lazy training channel, swaps and releases selected MP3", async () => {
+ const {trainingTracks,createTrainingChannel}=await import("../mini-sim/first-planet/src/game/bboy/training-music.ts");
+ const list=trainingTracks([{name:"FP",url:"/FP.mp3"},{name:"duplicate",url:"/FP.mp3"},{name:"video",url:"/x.mp4"},{name:"ring",url:"/ring.mp3"}]);
+ assert.deepEqual(list.map(x=>x.name),["FP","ring"]);
+ const made=[];
+ const channel=createTrainingChannel(url=>{const a={url,paused:true,plays:0,releases:0,pause(){this.paused=true;},removeAttribute(){this.releases++;},load(){},play(){this.plays++;this.paused=false;}};made.push(a);return a;});
+ channel.select(list[0].url);assert.equal(made.length,0);
+ const play=a=>a.play();channel.play(play);assert.equal(made.length,1);
+ channel.select(list[0].url);channel.play(play);assert.equal(made.length,1);
+ channel.select(list[1].url);assert.equal(made[0].paused,true);assert.equal(made[0].releases,1);
+ channel.play(play);assert.equal(made.length,2);channel.pause();assert.equal(made[1].paused,true);
+ channel.dispose();assert.equal(made[1].releases,1);
+ assert.match(embed,/trainingActiveRef\.current = on/);
+ assert.match(embed,/if \(liveRef\.current\) training\.play\(playTrack\)/);
+});

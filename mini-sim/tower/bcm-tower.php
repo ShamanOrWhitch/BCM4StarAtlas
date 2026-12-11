@@ -128,6 +128,23 @@ function bcm_tower_get_assets() {
     return array_merge($assets, $tower_assets);
 }
 
+// IDEA-064: existing Mini-Sim/Tower assets and First Planet's own audio.
+function bcm_tower_training_tracks($assets) {
+    $tracks = array();
+    foreach ($assets as $asset) {
+        if (empty($asset['url']) || strtolower(pathinfo($asset['name'] ?? '', PATHINFO_EXTENSION)) !== 'mp3') continue;
+        $tracks[$asset['url']] = array('name' => pathinfo($asset['name'], PATHINFO_FILENAME), 'url' => $asset['url']);
+    }
+    foreach (glob(BCM_MINI_SIM_PATH . 'first-planet/audio/*') ?: array() as $file) {
+        if (!is_file($file) || strtolower(pathinfo($file, PATHINFO_EXTENSION)) !== 'mp3') continue;
+        $url = BCM_MINI_SIM_URL . 'first-planet/audio/' . rawurlencode(basename($file));
+        $tracks[$url] = array('name' => pathinfo($file, PATHINFO_FILENAME), 'url' => $url);
+    }
+    $tracks = array_values($tracks);
+    usort($tracks, static function($a, $b) { return strcasecmp($a['name'], $b['name']) ?: strcmp($a['url'], $b['url']); });
+    return $tracks;
+}
+
 function bcm_tower_get_client_config($assets = null) {
     if ($assets === null) {
         $assets = bcm_tower_get_assets();
@@ -285,6 +302,7 @@ function bcm_tower_enqueue_assets() {
         'meshBase' => BCM_MINI_SIM_URL . 'first-planet/mesh/',
         'meshLibraryBase' => BCM_MINI_SIM_URL . 'first-planet/mesh/library/',
         'propBase' => BCM_MINI_SIM_URL . 'assets/mesh/',
+        'trainingTracks' => bcm_tower_training_tracks($assets),
         'audioUrl' => bcm_tower_pick_asset($assets, array('FP.mp3'), 'audio') ?: BCM_MINI_SIM_URL . 'first-planet/audio/FP.mp3',
         'raceAudioUrl' => bcm_tower_pick_asset($assets, array('desertrace.mp3'), 'audio') ?: BCM_MINI_SIM_URL . 'first-planet/audio/desertrace.mp3',
         // SupaFlex, the tower hack on Orbis (owner 03.12.2026: "я добавил музыку для SupaFlex" — "Yes, connect it").

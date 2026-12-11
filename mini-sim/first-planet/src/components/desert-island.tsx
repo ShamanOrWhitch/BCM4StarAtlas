@@ -62,6 +62,11 @@ export function DesertIsland({
   onRace,
   onTowerEnter,
   onStartAudio,
+  trainingTracks = [],
+  selectedTrainingTrack = "",
+  onTrainingActive,
+  onTrainingCycle,
+  onTrainingPlay,
   onReady,
   onLoadError,
 }: {
@@ -70,6 +75,11 @@ export function DesertIsland({
   onRace: () => void;
   onTowerEnter: () => void;
   onStartAudio: () => void;
+  trainingTracks?: Array<{ name: string; url: string }>;
+  selectedTrainingTrack?: string;
+  onTrainingActive?: (on: boolean) => void;
+  onTrainingCycle?: (direction: number) => void;
+  onTrainingPlay?: () => void;
   onReady?: () => void;
   onLoadError?: (error: unknown) => void;
 }) {
@@ -99,6 +109,24 @@ export function DesertIsland({
   onTowerEnterRef.current = onTowerEnter;
   const onStartAudioRef = useRef(onStartAudio);
   onStartAudioRef.current = onStartAudio;
+  const onTrainingActiveRef = useRef(onTrainingActive);
+  onTrainingActiveRef.current = onTrainingActive;
+  const onTrainingCycleRef = useRef(onTrainingCycle);
+  onTrainingCycleRef.current = onTrainingCycle;
+  const trainingInHall = !!hud.dance && phase === "play";
+  useEffect(() => { onTrainingActiveRef.current?.(trainingInHall); }, [trainingInHall]);
+  const [lessonStatus, setLessonStatus] = useState("");
+  const lessonIndex = useRef(-1);
+  const lessonMoves = ["toprock", "99", "freeze"] as const;
+  const requestLesson = (move: typeof lessonMoves[number]) => {
+    const world = worldRef.current;
+    if (!world || !liveRef.current || phaseRef.current !== "play") return;
+    const result = world.requestTeacherDemo(move);
+    setLessonStatus(result);
+  };
+  const requestLessonRef = useRef(requestLesson);
+  requestLessonRef.current = requestLesson;
+  useEffect(() => { if (!trainingInHall) setLessonStatus(""); }, [trainingInHall]);
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
   const onLoadErrorRef = useRef(onLoadError);
@@ -170,7 +198,15 @@ export function DesertIsland({
     };
     frame = requestAnimationFrame(loop);
     const unbindKeys = bindKeyboard(window);
-    const unbindPad = bindGamepad(window, "island", () => !!world.sim.dance);
+    const unbindPad = bindGamepad(window, "island", () => !!world.sim.dance, () => {
+      if (liveRef.current && phaseRef.current === "play" && !world.sim.dialogue &&
+          (world.sim.dance || world.sim.onHallFloor())) onTrainingCycleRef.current?.(1);
+    }, () => {
+      if (!liveRef.current || phaseRef.current !== "play" || world.sim.dance?.mode !== "solo") return;
+      if (world.sim.dance.over || world.sim.dance.bow) return;
+      lessonIndex.current = (lessonIndex.current + 1) % lessonMoves.length;
+      requestLessonRef.current(lessonMoves[lessonIndex.current]);
+    });
     const unbind = () => { unbindKeys(); unbindPad(); };
     const onKey = (event: KeyboardEvent) => {
       if (event.code !== "Escape" || event.repeat) return;
@@ -480,6 +516,18 @@ export function DesertIsland({
                 {inputKind === "pointer" ? "V · Извлечь кассету" : "Извлечь кассету"}
               </button>
             ) : null}
+            {live && phase === "play" && !talk && (hud.hallReady || hud.dance) && trainingTracks.length ? (
+              <div data-bcm-training-dj className="pointer-events-auto fixed bottom-24 left-1/2 z-20 w-max max-w-[90vw] -translate-x-1/2 rounded-lg bg-surface/90 px-3 py-2 text-center text-xs text-text">
+                <p className="font-medium">JahMan · {trainingTracks.find(track => track.url === selectedTrainingTrack)?.name || "MP3"}</p>
+                <div className="flex items-center justify-center gap-2">
+                  <button type="button" aria-label="Предыдущий трек" data-training-prev className="rounded border border-line px-3 py-1" onClick={() => onTrainingCycle?.(-1)}>‹</button>
+                  <span>{Math.max(1, trainingTracks.findIndex(track => track.url === selectedTrainingTrack) + 1)}/{trainingTracks.length}</span>
+                  <button type="button" aria-label="Следующий трек" data-training-next className="rounded border border-line px-3 py-1" onClick={() => onTrainingCycle?.(1)}>›</button>
+                  {hud.dance ? <button type="button" aria-label="Воспроизвести трек" data-training-play className="rounded border border-line px-2 py-1" onClick={onTrainingPlay}>▶</button> : null}
+                </div>
+                {inputKind === "pad" ? <p>L3 · следующий трек</p> : null}
+              </div>
+            ) : null}
             {hud.dance && phase === "play" ? (
               <div data-bcm-bboy={hud.dance.mode} data-bcm-bow={hud.dance.bow ?? undefined} className="fixed left-1/2 top-3 z-20 -translate-x-1/2 rounded-xl bg-surface/90 px-4 py-2 text-center text-sm text-text">
                 <p className="font-medium text-primary">
@@ -494,6 +542,17 @@ export function DesertIsland({
                   <button type="button" className="pointer-events-auto rounded-full border border-line px-3 py-1 text-xs" onClick={()=>{
                     const sim=worldRef.current?.sim; if(sim){sim.skipDanceBow();setHud(sim.hud());}
                   }}>Пропустить поклон {inputKind === "pad" ? "(A / Start)" : inputKind === "pointer" ? "(Space / Esc)" : ""}</button>
+                ) : null}
+                {hud.dance.mode === "solo" && !hud.dance.over && !hud.dance.bow ? (
+                  <div data-bcm-teacher-lessons className="pointer-events-auto mt-2 text-xs">
+                    <p>JahMan · попросить показать элемент</p>
+                    <div className="flex flex-wrap justify-center gap-1">
+                      {lessonMoves.map(move => <button key={move} type="button" data-teacher-move={move} className="rounded border border-line px-2 py-1" onClick={() => requestLesson(move)}>{move === "freeze" ? "Freeze" : move === "toprock" ? "Toprock" : "99"}</button>)}
+                      <button type="button" className="rounded border border-line px-2 py-1" onClick={() => {worldRef.current?.stopTeacherDemo();setLessonStatus("");}}>Стоп</button>
+                    </div>
+                    {inputKind === "pad" ? <p>R3 · следующий учебный показ</p> : null}
+                    {lessonStatus ? <p data-teacher-status role="status">{lessonStatus}</p> : null}
+                  </div>
                 ) : null}
                 <p data-island-camera-hint className="text-xs text-muted">{islandCameraText(inputKind)}</p>
                 <p className="text-xs text-muted">

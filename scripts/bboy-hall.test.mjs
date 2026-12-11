@@ -291,3 +291,21 @@ test("IDEA-080: Escape and tap skip only the ceremony, not the battle",()=>{
   s.stepDance(0,new Set());s.stepDance(0,new Set(["Escape"]));assert.equal(s.dance,null);
   walkIn(s);s.startDance("battle");s.skipDanceBow();assert.equal(s.dance.bow,null);
 });
+
+
+test("JahMan lesson clips have finite duration and freeze includes entry, hold and landing",async()=>{
+ const {teacherLessonPose,POWER}=await import("../mini-sim/first-planet/src/game/bboy/battle.ts");
+ assert.equal(teacherLessonPose("toprock",0).done,false);
+ assert.equal(teacherLessonPose("toprock",4).done,true);
+ assert.equal(teacherLessonPose("99",0).clipT,POWER.from);
+ assert.equal(teacherLessonPose("99",10).done,true);
+ assert.equal(teacherLessonPose("freeze",6).move,"freeze");
+ assert.equal(teacherLessonPose("freeze",6).clipT,POWER.freezeAt);
+ assert.equal(teacherLessonPose("freeze",8).move,"99");
+ assert.equal(teacherLessonPose("freeze",12).done,true);
+ const scene=readFileSync(new URL("../mini-sim/first-planet/src/game/island/scene.ts",import.meta.url),"utf8");
+ assert.match(scene,/if \(demonstrating\) acc = 0;/);
+ assert.match(scene,/moveJahmanToHall\(\);/);
+ assert.match(scene,/restoreJahman\(\);/);
+ assert.match(scene,/модель JahMan пока без скелета/);
+});

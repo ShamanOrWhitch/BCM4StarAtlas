@@ -69,7 +69,7 @@
       preparePromise = loadBundle().then(async (api) => {
         if (!mounted) {
           try {
-            await api.mount(mount, Object.assign({}, planetContext || {}, { audioUrl: config.audioUrl || "", raceAudioUrl: config.raceAudioUrl || "", supaflexAudioUrl: config.supaflexAudioUrl || "", live: live }));
+            await api.mount(mount, Object.assign({}, planetContext || {}, { audioUrl: config.audioUrl || "", raceAudioUrl: config.raceAudioUrl || "", supaflexAudioUrl: config.supaflexAudioUrl || "", trainingTracks: config.trainingTracks || [], live: live }));
             mounted = true;
           } catch (error) {
             try { api.unmount(mount); } catch (ignore) { /* already torn down */ }

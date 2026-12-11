@@ -35,6 +35,20 @@ export function bowFlex(elapsed: number): number {
 export const POWER = { from: 0.4, to: 9.6, plantedAt: 3.2, freezeAt: 5.7, landsAfter: 9.2 } as const;
 export const SCORE = { toprockPerSecond: 1, power: 6, freezePerSecond: 2, freezeMax: 3, variety: 2 } as const;
 
+export type TeacherMove = Exclude<DanceMove, "idle">;
+/** A lesson plays the existing take without awarding points or consuming a turn. */
+export function teacherLessonPose(move: TeacherMove, elapsed: number) {
+  const t = Math.max(0, Number.isFinite(elapsed) ? elapsed : 0);
+  const length = POWER.to - POWER.from;
+  if (move === "toprock") return { move, clipT: 0, done: t >= 4 };
+  const holdAt = POWER.freezeAt - POWER.from;
+  const hold = move === "freeze" ? 2 : 0;
+  const frozen = hold > 0 && t >= holdAt && t < holdAt + hold;
+  const clipT = frozen ? POWER.freezeAt : Math.min(POWER.to, POWER.from + t - (t >= holdAt + hold ? hold : 0));
+  return { move: frozen ? "freeze" as const : "99" as const, clipT, done: t >= length + hold };
+}
+
+
 export type DanceInput = { toprock?: boolean; power?: boolean; freeze?: boolean; pass?: boolean; skipBow?: boolean };
 
 export type Battle = {
