@@ -152,3 +152,16 @@ test("T14/T18 map races retain the route and use terrain-seated stock",()=>{
     }
   }
 });
+
+test("Twinsun expedition generates its own connected desert country, real routes and separate classic option",()=>{
+  const map=mapMod.createPlanetMap("first",1);
+  assert.ok(map.towns.length>=5);
+  assert.ok(map.roads.length>=map.towns.length);
+  const routes=[1,2,3,4,5].map(seed=>sim.createRace(seed,"first",1,"laps","world"));
+  assert.ok(new Set(routes.map(r=>r.route.towns.join("-"))).size>=3);
+  for(const r of routes){assert.equal(r.map,map);assert.ok(r.track.length>=1500);assert.ok(r.route.towns.length>=3);
+    const ys=r.track.samples.map(p=>r.track.heightAt(p.x,p.z));assert.ok(Math.max(...ys)-Math.min(...ys)>4);}
+  const short=sim.createRace(1,"first",1,"laps","classic");assert.equal(short.map,null);assert.equal(short.laps,3);
+  short.reset("laps","world");assert.equal(short.map,map);
+  assert.notDeepEqual(map.sky,mapMod.createPlanetMap("fable",1).sky);
+});

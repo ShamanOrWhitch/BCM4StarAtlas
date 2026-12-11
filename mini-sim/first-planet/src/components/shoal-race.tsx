@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Flag, Gauge, Pause, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { activeKeys, bindKeyboard, readDrive, setForced, tiltEnabled, toggleTilt } from "@/game/input";
 import { bindGamepad } from "@/game/gamepad";
-import { createRace, type Hud, type ItemKind, type Race } from "@/game/sim";
+import { createRace, type Hud, type ItemKind, type Race, type RaceCourse } from "@/game/sim";
 import { KIND_NAMES, MAX_RACE_LEVEL, RACE_KINDS, loadRaceKind, loadRaceLevel, raceModeFor, recordRaceWin, saveRaceKind, type RaceKind } from "@/game/race-modes";
 import { createWorld, paintMap, type Phase, type FleetStatus } from "@/game/world";
 import { TouchPad, useTouchDevice } from "./touch-pad";
@@ -86,6 +86,7 @@ export function ShoalRace({
   const [unlocked, setUnlocked] = useState(0);
   // Owner 20.11.2026 (#143): any mode on any planet, picked before the start; 29.11.2026: Fable's default is the derby.
   const [kind, setKind] = useState<RaceKind>(() => loadRaceKind(planet));
+  const [course,setCourse]=useState<RaceCourse>(planet==="first"?"world":"classic");
   const look = raceModeFor(planet, level, kind);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mapRef = useRef<HTMLCanvasElement>(null);
@@ -127,7 +128,7 @@ export function ShoalRace({
     setRuntimeError(null);
     let race: Race, world: ReturnType<typeof createWorld>;
     try {
-      race = createRace(raceSeed, planet, undefined, kind);
+      race = createRace(raceSeed, planet, undefined, kind,course);
       world = createWorld(canvas);
     } catch (error) {
       const detail = raceFailure(phaseRef.current, 0);
@@ -311,7 +312,7 @@ export function ShoalRace({
     onStartAudio?.();
     const race = raceRef.current;
     if (!race) return;
-    race.reset(kind);
+    race.reset(kind,course);
     viewRef.current = 0;
     setHud(race.hud());
     setPhaseBoth("race");
@@ -361,6 +362,10 @@ export function ShoalRace({
               </button>
             ))}
           </div>
+          {planet==="first"&&kind!=="derby"&&<div className="mt-3 grid grid-cols-2 gap-1" role="radiogroup" aria-label="Трасса Twinsun">
+            <button type="button" role="radio" aria-checked={course==="world"} data-twinsun-course="world" onClick={()=>{setCourse("world");raceRef.current?.reset(kind,"world");}} className={`min-h-11 rounded-lg border px-2 text-xs ${course==="world"?"border-primary bg-primary/20":"border-line"}`}>Экспедиция · города и каньоны</button>
+            <button type="button" role="radio" aria-checked={course==="classic"} data-twinsun-course="classic" onClick={()=>{setCourse("classic");raceRef.current?.reset(kind,"classic");}} className={`min-h-11 rounded-lg border px-2 text-xs ${course==="classic"?"border-primary bg-primary/20":"border-line"}`}>Короткая трасса</button>
+          </div>}
           <p className="mt-2 text-xs text-muted">{look.rules}</p>
           <button
             type="button"
@@ -398,7 +403,7 @@ export function ShoalRace({
             <div className="rounded-xl border border-line bg-bg/50 p-3">
               <dt className="text-muted">Круги</dt>
               <dd className="font-medium text-fg">
-                {look.laps} · {look.rules}
+                {planet==="first"&&course==="world"&&kind!=="derby"?Math.min(look.laps,2):look.laps} · {look.rules}
               </dd>
             </div>
             <div className="rounded-xl border border-line bg-bg/50 p-3">

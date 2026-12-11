@@ -298,8 +298,10 @@ function rollItem(nudge: number, derby = false): ItemKind {
   return "pulse";
 }
 
+export type RaceCourse="classic"|"world";
 export type Race = {
   seed: number;
+  course: RaceCourse;
   planet?: string;
   mode: RaceMode;
   level: number;
@@ -331,7 +333,7 @@ export type Race = {
   ghost: ReturnType<typeof createLapGhost>;
   step: (dt: number, input: DriveInput, live: boolean) => void;
   hud: () => Hud;
-  reset: (kind?: RaceKind) => void;
+  reset: (kind?: RaceKind,course?:RaceCourse) => void;
   respawnYou: () => void;
   patch: () => number;
   leavePit: () => void;
@@ -1128,13 +1130,13 @@ function derbyStep(race: Race, dt: number) {
 const MAP_PLANETS = ["fable", "akenat"];
 
 /** planet: the First Planet the race is on (its form of the race); level: 1..3. */
-export function createRace(seed = 0, planet?: string, level?: number, kind?: RaceKind): Race {
+export function createRace(seed = 0, planet?: string, level?: number, kind?: RaceKind,course:RaceCourse="classic"): Race {
   const locationSeed = Number(seed) >>> 0;
   // Owner 20.11.2026 (#143): the mode picked for this planet (or its default); 29.11.2026: Fable races the derby.
   const mode = raceModeFor(planet, level ?? loadRaceLevel(planet), kind ?? loadRaceKind(planet));
   // Owner 30.11.2026: the race runs on the planet itself — a map of kilometres with towns and roads — and each race is
   // a random circuit over those roads (Need for Speed as a genre only). Fable first; the other planets keep the lap.
-  const map = planet && MAP_PLANETS.includes(planet) ? createPlanetMap(planet, 1) : null;
+  const map = planet && (MAP_PLANETS.includes(planet)||(planet==="first"&&course==="world"&&mode.kind!=="derby")) ? createPlanetMap(planet, 1) : null;
   const route = map ? pickRoute(map, locationSeed, mode.level) : null;
   const track = route ? buildTrackFromPoints(route.points, locationSeed) : buildTrack(locationSeed, planet, mode.level);
   if (map) track.heightAt = (x: number, z: number) => map.roadHeight(x, z);
@@ -1147,6 +1149,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
   const arena = layoutArena(track, locationSeed, mode, layoutPit(track), Boolean(map));
   const race: Race = {
     seed: locationSeed,
+    course,
     planet,
     mode,
     level: mode.level,
@@ -1292,9 +1295,10 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
         go: this.go,
       };
     },
-    reset(kind?: RaceKind) {
+    reset(kind?: RaceKind,course?:RaceCourse) {
       // Same seed and planet; the level may have opened up after a win.
-      const next = createRace(this.seed, this.planet, undefined, kind ?? this.mode.kind);
+      const next = createRace(this.seed, this.planet, undefined, kind ?? this.mode.kind,course??this.course);
+      this.course=next.course;
       this.track = next.track;
       this.mode = next.mode;
       this.level = next.level;

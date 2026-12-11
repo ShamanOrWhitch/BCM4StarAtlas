@@ -1435,6 +1435,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     mapStockGround=null;mapStockFor=null;
     retireMany([...mapGroup.children]);
     for (const o of oldLap) o.visible = !map;
+    if(map?.planet==="first"){goldSun.visible=true;roseSun.visible=true;}
     camera.far = map ? 4200 : 700;
     camera.updateProjectionMatrix();
     if (!map) {
@@ -1497,7 +1498,28 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     geo.computeVertexNormals();
     const actualPositions=geo.getAttribute("position").array;
     mapStockGround=(x,z)=>mapMeshGroundAt(actualPositions,map.size,N,x,z);
-    mapGroup.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: false })));
+    const terrainMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,flatShading:false});
+    if(map.planet!=="first")mapGroup.add(new THREE.Mesh(geo,terrainMat));
+    else{
+      // Spatial chunks use the global heightfield normals and duplicate only border vertices.
+      // Frustum rejection happens per chunk; no terrain noise is recomputed.
+      const chunk=40;
+      const normal=geo.getAttribute("normal");
+      for(let z0=0;z0<N;z0+=chunk)for(let x0=0;x0<N;x0+=chunk){
+        const g=new THREE.BufferGeometry(),indices:number[]=[],positions:number[]=[],colors:number[]=[],normals:number[]=[];
+        const width=Math.min(chunk,N-x0),height=Math.min(chunk,N-z0);
+        for(let z=0;z<=height;z++)for(let x=0;x<=width;x++){
+          const i=(z0+z)*(N+1)+x0+x;
+          positions.push(pos[i*3],pos[i*3+1],pos[i*3+2]);colors.push(col[i*3],col[i*3+1],col[i*3+2]);normals.push(normal.getX(i),normal.getY(i),normal.getZ(i));
+        }
+        for(let z=0;z<height;z++)for(let x=0;x<width;x++){
+          const a=z*(width+1)+x,b=a+1,c=a+width+1,d=c+1;indices.push(a,c,b,b,c,d);
+        }
+        g.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));g.setAttribute("normal",new THREE.Float32BufferAttribute(normals,3));g.setIndex(indices);g.computeBoundingSphere();
+        mapGroup.add(new THREE.Mesh(g,terrainMat));
+      }
+      geo.dispose();
+    }
     // The sea.
     const seaMesh = new THREE.Mesh(new THREE.PlaneGeometry(map.size * 1.6, map.size * 1.6),
       new THREE.MeshStandardMaterial({ color: map.sky.sea, emissive: map.sky.seaGlow, emissiveIntensity: 0.6, roughness: 0.85, metalness: 0 }));
@@ -1996,9 +2018,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         }
         lookS.copy(camera.position);
       } else if (phase === "finish") {
-        desired.set(you.x - fx * 16 + 8, 18, you.z - fz * 16);
+        desired.set(you.x - fx * 16 + 8, gy(you.x, you.z)+18, you.z - fz * 16);
         camera.position.lerp(desired, 1 - Math.exp(-2.2 * dt));
-        camera.lookAt(you.x, 3, you.z);
+        camera.lookAt(you.x, gy(you.x,you.z)+1.5, you.z);
       } else {
         const dist = view === 1 ? 8.2 : view === 2 ? 18 : 11.5;
         const height = view === 1 ? 2.4 : 5.6;
