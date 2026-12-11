@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.143",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.144",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.143",
+      title: "SPACE LABYRINTH — 0.17.144",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -6268,20 +6268,6 @@
     // the same renderer; all other states keep the ordinary single-camera render.
     const showUnderlyingScene = !externalPause || root.classList.contains("bcm-warp-maze-active") || root.classList.contains("bcm-hull-interior-active");
     if (!deepSpaceCustomRendered && renderer && scene && camera && showUnderlyingScene) {
-      rainbowHulls.forEach((hull) => {
-        const state = hull.userData && hull.userData.bcmCamo;
-        if (!state) return;
-        if (state.test || state.on) {
-          const hue = state.test
-            ? ((typeof now === "number" ? now : performance.now()) / 3200) % 1
-            : state.hue;
-          paintRainbow(hull, hue, state.glow);
-          state.dirty = true;
-        } else if (state.dirty) {
-          restoreRainbow(hull);
-          state.dirty = false;
-        }
-      });
       if (shipRig && shipRig.api) {
         if (typeof shipRig.api.setThrust === "function") {
           const mode = typeof shipRig.api.getMode === "function" ? shipRig.api.getMode() : "flight";
@@ -6295,6 +6281,13 @@
           shipRig.api.setThrust(parkedMode ? 0 : Math.max(0, Math.min(1, speed / 22)));
         }
         if (shipRig.api.update) shipRig.api.update((typeof now === "number" ? now : performance.now()) / 1000, camera);
+      }
+      rainbowHulls.forEach(hull=>updateHullCamo(hull,dt,now));
+      if(activeCamoHull&&camoPanel&&!camoPanel.hidden){
+        const state=activeCamoHull.userData.bcmCamo;
+        const label=camoPanel.querySelector("[data-camo-level]");
+        const value=Math.round(state.level*100)+"%";
+        if(label.textContent!==value)label.textContent=value;
       }
       if (testRearCamera && ship && ship.position && ship.quaternion) {
         const rearOffset = new THREE.Vector3(0, testRearHeight, testRearDistance).applyQuaternion(ship.quaternion);
@@ -6941,11 +6934,77 @@
     root.rotation.y = Math.atan2(x, -z);
   }
 
+  // Camouflage changes the actual render materials, not the collision object.
+  // One snapshot per loaded hull, captured on activation, restored on release.
+  function camoAdvance(current, target, dt) {
+    const clamp = n => Math.max(0,Math.min(1,Number(n)||0));
+    const from=clamp(current), to=clamp(target);
+    const step=Math.max(0,Math.min(.1,Number(dt)||0))/0.85;
+    return from<to?Math.min(to,from+step):Math.max(to,from-step);
+  }
+  function camoCapture(hull) {
+    const snapshots=new Map();
+    hull.traverse(obj=>{
+      if(!obj.isMesh&&!obj.isSprite&&!obj.isLine&&!obj.isPoints)return;
+      for(const mat of Array.isArray(obj.material)?obj.material:[obj.material]){
+        if(!mat||snapshots.has(mat))continue;
+        snapshots.set(mat,{opacity:mat.opacity,transparent:mat.transparent,depthWrite:mat.depthWrite,
+          visible:mat.visible,emissive:mat.emissive?.clone(),emissiveIntensity:mat.emissiveIntensity});
+      }
+    });
+    return snapshots;
+  }
+  function camoMaterials(snapshots, level) {
+    const n=Math.max(0,Math.min(1,Number(level)||0));
+    for(const [mat,base] of snapshots){
+      const transparent=n>0?true:base.transparent;
+      const depthWrite=n>0?false:base.depthWrite;
+      if(mat.transparent!==transparent||mat.depthWrite!==depthWrite){
+        mat.transparent=transparent;mat.depthWrite=depthWrite;mat.needsUpdate=true;
+      }
+      mat.opacity=base.opacity*(1-n);
+      // Fully concealed materials do not render at all; collision and rig stay intact.
+      mat.visible=n<1&&base.visible!==false;
+      if(n===0)mat.visible=base.visible;
+    }
+  }
+  function camoRestore(snapshots) {
+    camoMaterials(snapshots,0);
+    for(const [mat,base] of snapshots){
+      if(base.emissive&&mat.emissive)mat.emissive.copy(base.emissive);
+      if(base.emissiveIntensity!==undefined)mat.emissiveIntensity=base.emissiveIntensity;
+    }
+  }
+  function updateHullCamo(hull,dt,now) {
+    const state=hull.userData.bcmCamo;
+    if(!state)return;
+    const target=state.on?state.strength:0;
+    const next=camoAdvance(state.level,target,dt);
+    const coloring=state.test||state.on||next>0;
+    if(!state.snapshot&&(coloring||next>0))state.snapshot=camoCapture(hull);
+    if(state.snapshot){
+      // A static hue is uploaded only when it changes, not each animation frame.
+      const hue=state.test?(now/3200)%1:state.hue;
+      if(hull.userData.rainbow&&coloring&&
+          (state.lastHue!==hue||state.lastGlow!==state.glow)){
+        paintRainbow(hull,hue,state.glow);
+        state.lastHue=hue;state.lastGlow=state.glow;
+      }
+      camoMaterials(state.snapshot,next);
+      if(!coloring&&next===0){
+        restoreRainbow(hull);camoRestore(state.snapshot);
+        state.snapshot=null;state.lastHue=null;state.lastGlow=null;
+      }
+    }
+    state.level=next;
+  }
+
   function tagRainbow(root, file) {
     if (!/rainbow/i.test(file || root.name || "")) return;
     root.userData.rainbow = true;
     root.userData.bcmCamo = root.userData.bcmCamo || {
-      on: false, hue: 0.08, glow: 0.35, test: false, dirty: false
+      on: false, hue: 0.08, glow: 0.35, test: false,
+      strength: 1, level: 0, snapshot: null, lastHue: null, lastGlow: null
     };
     root.traverse((obj) => {
       if (!obj.isMesh || !obj.geometry || !obj.geometry.getAttribute("color")) return;
@@ -6962,6 +7021,7 @@
     if (!root || !root.userData || !root.userData.rainbow) return;
     const shift = t % 1;
     const tint = new THREE.Color();
+    const hsl = { h: 0, s: 0, l: 0 };
     root.traverse((obj) => {
       if (!obj.isMesh) return;
       const base = obj.geometry && obj.geometry.userData && obj.geometry.userData.baseColor;
@@ -6970,7 +7030,6 @@
       const arr = attr.array;
       for (let i = 0; i < base.length; i += 3) {
         tint.setRGB(base[i], base[i + 1], base[i + 2]);
-        const hsl = { h: 0, s: 0, l: 0 };
         tint.getHSL(hsl);
         tint.setHSL((hsl.h + shift) % 1, Math.max(hsl.s, 0.35), hsl.l);
         arr[i] = tint.r;
@@ -6996,10 +7055,6 @@
       if (!base || !attr) return;
       attr.array.set(base);
       attr.needsUpdate = true;
-      const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
-      mats.forEach((mat) => {
-        if (mat && mat.emissive) mat.emissiveIntensity = 0;
-      });
     });
   }
 
@@ -7264,22 +7319,27 @@
     box.style.cssText = "position:fixed;top:68px;right:12px;z-index:40;width:240px;padding:10px 12px;border-radius:12px;background:rgba(8,14,20,.88);color:#f4efe4;border:1px solid rgba(228,163,34,.45);font:13px/1.4 sans-serif";
     box.innerHTML = '<div style="font-weight:600;margin-bottom:6px">Маскировка · этот корабль</div>' +
       '<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input data-camo-on type="checkbox"> Включить</label>' +
+      '<label style="display:block;margin:6px 0">Маскировка · <output data-camo-level>0%</output><input data-camo-strength type="range" min="0" max="100" value="100" style="width:100%"></label>' +
       '<label style="display:block;margin:6px 0">Оттенок <input data-camo-hue type="range" min="0" max="360" value="29" style="width:100%"></label>' +
       '<label style="display:block;margin:6px 0">Свечение <input data-camo-glow type="range" min="0" max="100" value="35" style="width:100%"></label>' +
       '<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input data-camo-test type="checkbox"> Тест перелива</label>';
     root.appendChild(box);
     const on = box.querySelector("[data-camo-on]");
+    const strength = box.querySelector("[data-camo-strength]");
     const hue = box.querySelector("[data-camo-hue]");
     const glow = box.querySelector("[data-camo-glow]");
     const test = box.querySelector("[data-camo-test]");
     const read = () => {
       const state = activeCamoHull && activeCamoHull.userData && activeCamoHull.userData.bcmCamo;
       if (!state) return;
+      // The activation switch always requests full concealment. The slider
+      // subsequently permits a deliberate partial setting.
+      if(on.checked&&!state.on)strength.value="100";
       state.on = on.checked;
+      state.strength=Number(strength.value)/100;
       state.test = test.checked;
       state.hue = Number(hue.value) / 360;
       state.glow = Number(glow.value) / 100;
-      state.dirty = true;
     };
     box.addEventListener("input", read);
     box.addEventListener("change", read);
@@ -7294,6 +7354,8 @@
     if (!activeCamoHull) return;
     const state = activeCamoHull.userData.bcmCamo;
     box.querySelector("[data-camo-on]").checked = !!state.on;
+    box.querySelector("[data-camo-strength]").value=String(Math.round(state.strength*100));
+    box.querySelector("[data-camo-level]").textContent=Math.round(state.level*100)+"%";
     box.querySelector("[data-camo-hue]").value = String(Math.round(state.hue * 360));
     box.querySelector("[data-camo-glow]").value = String(Math.round(state.glow * 100));
     box.querySelector("[data-camo-test]").checked = !!state.test;
@@ -7374,6 +7436,14 @@
   function parkCurrentFlightHull() {
     const current = ship.visual;
     const currentSpec = chosenFlight;
+    // Disembarking releases cloak on the parked ship, so it remains findable.
+    if(activeCamoHull){
+      const state=activeCamoHull.userData.bcmCamo;
+      state.on=false;state.test=false;state.level=0;
+      if(state.snapshot){restoreRainbow(activeCamoHull);camoRestore(state.snapshot);state.snapshot=null;}
+      state.lastHue=null;state.lastGlow=null;
+    }
+    syncCamoPanel(null);
     clearShipRig();
     if (!current) return;
     current.position.copy(ship.position);
@@ -7746,7 +7816,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.143") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.144") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

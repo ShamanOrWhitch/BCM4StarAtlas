@@ -404,3 +404,30 @@ test("Ring combat uses world hitboxes, physical cover and a single nearest targe
   assert.match(ring,/player\.weaponMuzzle\?\.clone\(\)/);
   assert.match(ring,/const \{x0,x1,y0,y1\}=mobWorldBox\(mob\)/);
 });
+
+
+test("Rainbow camouflage fades actual materials, preserves hidden parts and restores source state", async () => {
+  const mini=await read("mini-sim/assets/js/mini-sim.js");
+  const source=mini.slice(mini.indexOf("  // Camouflage changes the actual render materials"),mini.indexOf("  function tagRainbow("));
+  const {camoAdvance:advance,camoCapture:capture,camoMaterials:apply,camoRestore:restore}=new Function(source+"return {camoAdvance,camoCapture,camoMaterials,camoRestore};")();
+  const color=v=>({v,clone(){return color(this.v)},copy(x){this.v=x.v}});
+  const a={opacity:.72,transparent:false,depthWrite:true,visible:true,emissive:color(4),emissiveIntensity:.23};
+  const b={opacity:.4,transparent:true,depthWrite:false,visible:false};
+  const unrelated={opacity:.91,visible:true};
+  const snapshot=capture({traverse(fn){fn({isMesh:true,material:[a,b]});fn({isMesh:true,material:a});}});
+  assert.equal(snapshot.size,2);
+  let level=0;
+  for(let i=0;i<52;i++)level=advance(level,1,1/60);
+  assert.equal(level,1);
+  apply(snapshot,.5);
+  assert.equal(a.opacity,.36);assert.equal(a.transparent,true);assert.equal(a.depthWrite,false);assert.equal(b.visible,false);
+  apply(snapshot,1);
+  assert.equal(a.opacity,0);assert.equal(a.visible,false);assert.equal(unrelated.opacity,.91);
+  a.emissive.v=8;a.emissiveIntensity=1;
+  restore(snapshot);
+  assert.deepEqual([a.opacity,a.transparent,a.depthWrite,a.visible,a.emissive.v,a.emissiveIntensity,b.visible],[.72,false,true,true,4,.23,false]);
+  for(let i=0;i<52;i++)level=advance(level,0,1/60);
+  assert.equal(level,0);
+  assert.match(mini,/if\(on.checked&&!state.on\)strength.value="100"/);
+  assert.match(mini,/rainbowHulls\.forEach\(hull=>updateHullCamo\(hull,dt,now\)\)/);
+});

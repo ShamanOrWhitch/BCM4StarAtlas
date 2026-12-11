@@ -1413,3 +1413,8 @@ Corrected panel-local mob boxes in melee; added world-space nearest horizontal t
 ### #413 / 0.17.143 (Tower 0.2.97) — restore visual baseline
 
 Owner explicitly rejected the default Arena GLB replacement and intrusive interior decoration. Default Tower now retains original platform geometry and side art, separate walkable top material (shared 128px original procedural texture by surface) and bottom material. Arena GLB kit remains diagnostic opt-in only, with no default model/atlas requests or wall modules. Collision, cell layout, lift motion and caps unchanged. Browser probe updated to verify ordinary scene first, then opt-in preview. JS syntax parsed; visual and browser acceptance pending. No site deployment or audio changes.
+
+
+### 0.17.144 — Rainbow actual visual camouflage (11.12.2026)
+
+Owner reports activating mask did not make hull invisible. Actual old render only recolored vertex RGB and emissive; no opacity control. Added strength slider, activation requests 100%, .85s reversible fade of actual hull materials, full non-rendering at max, exact material/vertex restoration, parked hull reveal and per-hull state. Static hue no longer recomputed every frame. Seven direct helper checks and JS parse passed; browser/visual acceptance pending. No sensor/AI concealment, automatic attention trigger or Bounty Hunter alias binding in this package. No audio changes or deployment.
