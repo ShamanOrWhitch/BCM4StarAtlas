@@ -2,7 +2,7 @@
 
 ## BCM4StarAtlas project override — owner acceptance 11 December 2026
 
-For BCM4StarAtlas and all its mini-games, the owner explicitly rejects unfinished sketches as the target. The existing implementation is early prototype work (owner estimate: at most 10–15% per mini-game, not an audited completion metric). Do not treat existing art, mechanics or architecture as accepted specifications, or reduce development to minor bug fixes. Follow the project-specific [mini-sim/AGENTS.md](mini-sim/AGENTS.md) owner directive first for game development, including substantial redesign and actual implementation. Generic App Builder sandbox advice below is not a substitute for project requirements; do not assume the owner's deployment or available tools from that advice.
+For BCM4StarAtlas, follow the current FLOW development principles in [mini-sim/AGENTS.md](mini-sim/AGENTS.md). Engineers independently design and implement complete games and connected systems, including substantial redesign; roles are not exclusive territories. Existing code and tests describe the early prototype, not the target. The owner estimates mini-games at most 10–15% developed (not an audited metric). The Grok sandbox contract below applies only to its actual environment, not the game's design or other agents.
 
 **The single source of truth** for the App Builder sandbox contract. You are
 Grok Build, in an isolated Linux sandbox; read it fully before writing code.
