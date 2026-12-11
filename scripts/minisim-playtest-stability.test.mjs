@@ -170,3 +170,27 @@ test("Dec09 Mini-Sim exact asset paths fail closed and unique aliases are order-
   for(const [name,expected] of [["mesh/ships/missing/flight.glb",""],["flight.glb",""],["mesh/ships/BETA/flight.glb","/beta"],["wall1.png","/root-wall"],["only.mp3","/only"],["./legacy/folder/one.png","/one"],["missing/only.mp3",""],["absent.png",""]]) assert.equal(lookup(name),expected,name);
  }
 });
+
+
+test("Dec09 backside doors use real hysteresis and reverse without snapping",()=>{
+ const a=mini.indexOf("  function updateBacksideDoors("),z=mini.indexOf("  function updateBacksideCamouflage(",a);
+ assert.ok(a>=0&&z>a);
+ const ship={position:{x:13,y:0,z:0}},panel={doorEligible:true,normalAxis:"x",normalSign:1,tangentA:"y",tangentB:"z",halfA:3,halfB:3,base:{x:0,y:0,z:0},doorState:"OPEN",doorProgress:1,doorStyle:"slide"};
+ const fn=Function("ship","backside","applyBacksideDoorPose",mini.slice(a,z)+";return updateBacksideDoors")(ship,{panels:[panel]},()=>{});
+ fn(.1,0);assert.equal(panel.doorState,"OPEN");assert.equal(panel.doorProgress,1);
+ ship.position.x=15;fn(.1,0);assert.equal(panel.doorState,"CLOSING");const partial=panel.doorProgress;
+ ship.position.x=11;fn(.02,0);assert.equal(panel.doorState,"OPENING");assert.ok(panel.doorProgress>partial&&panel.doorProgress<1);assert.equal(panel.doorStyle,"slide");
+ ship.position.y=10;fn(.1,0);assert.equal(panel.doorState,"CLOSING");
+});
+test("Dec09 station gate reverses on approach and stays open while approaching",()=>{
+ const a=mini.indexOf("  function updateDoorUnit("),z=mini.indexOf("  function updateDoor(dt)",a);
+ assert.ok(a>=0&&z>a);
+ let distance=7;
+ const unit={mesh:{position:{distanceTo:()=>distance,clone:()=>({sub(){return this},length:()=>distance,normalize(){return this}})}},state:"CLOSING",style:"wipe",progress:.5,speed:1,away:3};
+ const THREE={Vector3:class{applyQuaternion(){return this}dot(){return 1}}};
+ const fn=Function("THREE","ship","returnDoor","applyDoorUnit","setStatus",mini.slice(a,z)+";return updateDoorUnit")(THREE,{position:{z:0},quaternion:{}},{},()=>{},()=>{});
+ fn(unit,.1,"door");assert.equal(unit.state,"OPENING");assert.equal(unit.progress,.6);assert.equal(unit.style,"wipe");
+ fn(unit,1,"door");assert.equal(unit.state,"OPEN");
+ fn(unit,5,"door");assert.equal(unit.state,"OPEN");
+ distance=9;fn(unit,4,"door");assert.equal(unit.state,"CLOSED");
+});

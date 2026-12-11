@@ -232,3 +232,7 @@ Eight actual original landmark GLBs retained as default/fallback with original h
 
 ### 0.17.136 — Dec09 Ring phase loading budget (#403)
 Keep all six existing GLB phases and transitions; cap concurrent decodes to two, FIFO, continue after a missing asset, never start a queued request after retirement. Deduplicate cloned materials within each form (not across phases); preserve group alpha if model arrives during crossfade. Extracted runtime tests: initial two requests, next in FIFO, retire stops further requests, all six continue across rejection, original opacity/depthWrite restored. No additional model choices, combat changes or audio changes. Stock remains 397; browser/CI pending, no deployment.
+
+
+### 0.17.137 — Dec09 station gate hysteresis and CI fixture repair (#404)
+Backside leaf stays open through the 12–14.5m exit band; approach reverses closing station gates at existing progress/style, proximity keeps open, remote reopen supported. Extracted old RED closes at 13m; GREEN holds, exits at 15m, reverses at 11m. Added real gate regression. CI .135 showed frameClock missing teacherDemo, queued Calico close missing spring dependency, hybrid touch expectation superseded by f4cede08. Updated fixtures with actual extracted code and added lesson pause and close cancellation assertions. No reduction of existing timing/close requirements. Stock unchanged 397; full CI/browser pending. No new models/audio/deployment.

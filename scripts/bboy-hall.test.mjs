@@ -214,8 +214,8 @@ function frameClock(s) {
   // The real frame clock now also owns the surface-survival lease. Supply only its host boundary,
   // not a substitute clock or dance scoring implementation.
   const frame=new Function("sim","POWER","document","syncSurface","releaseSurface",
-    "let last=0, acc=0, surfaceLease=null, surfaceSaveAt=0; "+clock+" const hall=sim.dance; return "+sample+"; } return frame;")(s,POWER,visibility,()=>{},()=>{});
-  return Object.assign(frame,{visibility});
+    "let last=0, acc=0, surfaceLease=null, surfaceSaveAt=0, teacherDemo=null; "+clock+" const hall=sim.dance; return "+sample+"; } return {frame, setDemo: value => {teacherDemo=value;}};")(s,POWER,visibility,()=>{},()=>{});
+  return Object.assign(frame.frame,{visibility,setDemo:frame.setDemo});
 }
 for (const fps of [45, 144, 15]) {
   test("BUG-082: displayed 99 time follows real " + fps + " fps, fixed-step scoring", () => {
@@ -241,13 +241,22 @@ for (const fps of [45, 144, 15]) {
     clock(6000,"play");
     assert.equal(s.dance.clipT,before,"hidden tab spent clip time");
     clock.visibility.hidden=false;
+    clock.setDemo({move:"99"});
+    clock(7000,"play");
+    assert.equal(s.dance.clipT,before,"lesson spent training clip time");
+    clock.setDemo(null);
+    clock(7000+1000/fps,"play");
+    assert.ok(s.dance.clipT>=before,"normal scoring clock failed to resume");
   });
 }
 
 
 test("BUG-065: island hint copy follows real input kind without changing battle controller ownership",async()=>{
   const {islandInputKind,islandControlText,islandPromptText,islandHallLabel,islandCameraText,islandDanceText}=await import("../mini-sim/first-planet/src/game/island/control-hints.ts");
-  assert.equal(islandInputKind("touch",false),"pointer");
+  // 0.17.107 / f4cede08: real touch on a hybrid screen is touch even
+  // when the primary pointer is fine. Do not infer mouse from coarse=false.
+  assert.equal(islandInputKind("touch",false),"touch");
+  assert.equal(islandInputKind("pointer",true),"pointer");
   assert.equal(islandInputKind("touch",true),"touch");
   assert.equal(islandInputKind("pad",true),"pad");
   assert.match(islandControlText("pad"),/Y — сесть/);

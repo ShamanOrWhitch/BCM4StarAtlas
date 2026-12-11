@@ -60,10 +60,14 @@ test("queued Calico close cannot hide or unpause a newly opened deck",()=>{
   const end=src.indexOf("\n  });",start)+6;
   const calls=[];let handler;
   const dialog={open:true,addEventListener:(name,fn)=>{assert.equal(name,"close");handler=fn;}};
-  new Function("dialog","pausedApi","voyage","openedBy","warpAfterClose","launchAfterClose",src.slice(start,end))(
-    dialog,{pauseForWarp:v=>calls.push(["pause",v])},{show:v=>calls.push(["show",v])},null,false,false);
+  const springStart=src.indexOf("  function cancelPanelSpring()");
+  const springEnd=src.indexOf("\n  // IDEA-079:",springStart);
+  assert.ok(springStart>=0&&springEnd>springStart);
+  new Function("dialog","pausedApi","voyage","openedBy","warpAfterClose","launchAfterClose","spring", 
+    "let panelSpring=spring;"+src.slice(springStart,springEnd)+src.slice(start,end))(
+    dialog,{pauseForWarp:v=>calls.push(["pause",v])},{show:v=>calls.push(["show",v])},null,false,false,{cancel:()=>calls.push(["cancel"])});
   handler();assert.deepEqual(calls,[],"late close disabled the reopened voyage");
-  dialog.open=false;handler();assert.deepEqual(calls,[["pause",false],["show",false]],"real close did not release the pause");
+  dialog.open=false;handler();assert.deepEqual(calls,[["cancel"],["pause",false],["show",false]],"real close did not cancel spring and release the pause");
 });
 
 test("IDEA-077-1 active clock advances once, caps delays and never catches up offline",()=>{

@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.136",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.137",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.136",
+      title: "SPACE LABYRINTH — 0.17.137",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -3118,7 +3118,10 @@
       const footprint =
         Math.abs(position[tangentA] - panel.base[tangentA]) <= panel.halfA + footprintPadding &&
         Math.abs(position[tangentB] - panel.base[tangentB]) <= panel.halfB + footprintPadding;
-      const wantsOpen = distance <= openRange && footprint;
+      // Hysteresis: an open leaf stays open through the wider exit band.
+      // A closing leaf still reverses immediately at the entry threshold.
+      const heldOpen = panel.doorState === "OPEN" || panel.doorState === "OPENING";
+      const wantsOpen = distance <= (heldOpen ? closeRange : openRange) && footprint;
 
       if (wantsOpen && panel.doorState === "CLOSED") {
         panel.doorStyle = styles[Math.floor(Math.random() * styles.length)];
@@ -4000,8 +4003,8 @@
   }
 
   function openDoor(reason) {
-    if (door.state !== "CLOSED") return;
-    door.style = ["slide", "wipe", "iris"][Math.floor(Math.random() * 3)];
+    if (door.state !== "CLOSED" && door.state !== "CLOSING") return;
+    if (door.state === "CLOSED") door.style = ["slide", "wipe", "iris"][Math.floor(Math.random() * 3)];
     door.state = "OPENING";
     door.away = 0;
     setStatus((reason === "REMOTE" ? "DOOR REMOTE · " : "DOOR OPEN · ") + door.style);
@@ -4031,6 +4034,12 @@
       setStatus(label + " · " + unit.style);
     }
 
+    if (unit.state === "CLOSING" && (shouldOpen || dist <= 5)) {
+      // Preserve the current style and progress; do not snap or close on a ship.
+      unit.state = "OPENING";
+      unit.away = 0;
+    }
+
     if (unit.state === "OPENING") {
       unit.progress = Math.min(1, unit.progress + dt * unit.speed);
       applyDoorUnit(unit, unit.progress);
@@ -4038,7 +4047,7 @@
     }
 
     if (unit.state === "OPEN") {
-      if (dist > 5) {
+      if (!shouldOpen && dist > 5) {
         unit.away += dt;
         if (unit.away >= 4) unit.state = "CLOSING";
       } else {
@@ -7733,7 +7742,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.136") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.137") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
