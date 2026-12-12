@@ -244,3 +244,17 @@ test("critic clone preserves hidden door circuit and real blast progress",async(
   c.sides[0].cells[1][4]=" ";
   assert.ok(browserProgress(c)>prior);
 });
+
+test("the independent solver can power both cross-face relay rooms", async () => {
+  const { solve } = await import("../tools/supaflex/solve.mjs");
+  const rooms = boardRooms(1);
+  for (const id of ["relay-reciprocal", "relay-gravity"]) {
+    const room = rooms.find(room => room.id === id);
+    assert.ok(room, id);
+    const { path } = solve(room, 60_001);
+    assert.ok(path, id + " has no route in the solver");
+    const board = core.createBoard(room);
+    for (const direction of path) core.move(board, direction);
+    assert.equal(board.state, "won", id);
+  }
+});

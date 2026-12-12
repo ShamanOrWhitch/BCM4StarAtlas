@@ -10,7 +10,7 @@ const lv = await import("../../mini-sim/first-planet/src/game/supaflex/levels.ts
 
 export const clone = (b) => ({
   ...b,
-  sides: b.sides.map((s) => ({ cells: s.cells.map((r) => r.slice()), plates: s.plates, doors: s.doors })),
+  sides: b.sides.map((s) => ({ cells: s.cells.map((r) => r.slice()), plates: s.plates, doors: s.doors, relayPlates: s.relayPlates, relayDoors: s.relayDoors })),
   player: { ...b.player },
   falling: new Set(b.falling),
   moved: [],
