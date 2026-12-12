@@ -668,3 +668,26 @@ test("Ring tile sweep stops fast movement and head impacts without blocking one-
  const source=await read("mini-sim/assets/js/ring-panels.js");const root={};Function("window","globalThis",source)(root,root);exercisePanelSweep(root.BCMRingPanels,assert);
  const ring=await read("mini-sim/assets/js/ring-platformer.js");assert.match(ring,/sweepPanelBody\(path\.panelGrid,path\.homeX-path\.half/);
 });
+
+function exerciseComicProjection(projection,assert){
+ for(const [w,fullH] of [[1920,1080],[1280,720],[375,812],[812,375]]){
+   const full=projection({w,h:fullH});
+   const short=projection({w,h:fullH*.48,fullH});
+   const long=projection({w,h:fullH*.62,fullH});
+   assert.ok(short.halfHeight>=3.4&&short.halfHeight<full.halfHeight);
+   assert.ok(short.halfHeight<=long.halfHeight);
+   assert.ok(short.followOffset>0);
+   // At the same screen width, split must display a larger character than
+   // the old fixed-world-height split, yet retain enough ground context.
+   assert.ok((.48*fullH)/short.halfHeight>(.48*fullH)/full.halfHeight);
+   const flight=projection({w,h:fullH*.48,fullH},{flight:1,zoom:1.18});
+   assert.ok(Math.abs(flight.halfHeight-full.halfHeight*1.18)<1e-9);
+   assert.equal(flight.followOffset,0);
+ }
+ const left=projection({w:999,h:1000}),right=projection({w:1001,h:1000});
+ assert.ok(Math.abs(left.halfHeight-right.halfHeight)<.02);
+}
+
+test("Ring comic cameras retain readable Crew scale while preserving flight arena framing",async()=>{
+ const s=await read("mini-sim/assets/js/ring-platformer.js");const a=s.indexOf("function comicCameraProjection("),b=s.indexOf("function disposeComicPage(",a);exerciseComicProjection(Function(s.slice(a,b)+";return comicCameraProjection;")(),assert);
+});

@@ -5204,8 +5204,8 @@
       }
 
       function configureCamera(camera, viewport, center) {
-        const aspect = Math.max(0.3, viewport.w / Math.max(1, viewport.h));
-        const halfHeight = (viewport.h > viewport.w ? 7.1 : 5.4) * (Number(center.zoom) || 1);
+        const projection=comicCameraProjection(viewport,center);
+        const {aspect,halfHeight}=projection;
         // The painted zone backgrounds drift more slowly than the action plane.
         // Apply per view so local split-screen cameras each get the same parallax illusion.
         const worldState = state.ringRenderState && state.ringRenderState.worldState;
@@ -5224,7 +5224,7 @@
         camera.up.set(0, 1, 0);
         // In the Orbiter flight the view stands on the arena floor, so the floor tells,
         // the Orbiter and a pilot at the ceiling (8 m) all stay in the frame.
-        const followY = center.y + 0.65;
+        const followY = center.y + 0.65 - projection.followOffset;
         const arenaY = -0.6 + halfHeight;
         const flight = Math.max(0, Math.min(1, Number(center.flight) || 0));
         const viewY = followY + (arenaY - followY) * flight;
@@ -5253,6 +5253,27 @@
         const lowerEnd=Math.max(1,Math.min(h,Math.ceil((center+overlap)*h)));
         const upperStart=Math.min(h-1,Math.max(0,Math.floor((center-overlap)*h)));
         return {w,h,center,slope,gutter,upper:{x:0,y:upperStart,w,h:h-upperStart},lower:{x:0,y:0,w,h:lowerEnd}};
+      }
+
+      // The wide split should not shrink a Crew to half its former size.
+      // Scale ordinary views with their panel height; keep full arena height
+      // for flight/boss encounters and a continuous landscape/portrait curve.
+      function comicCameraProjection(view,center={}) {
+        const w=Math.max(1,Number(view.w)||1),h=Math.max(1,Number(view.h)||1);
+        const aspect=Math.max(.3,w/h);
+        const fullH=Math.max(h,Number(view.fullH)||h);
+        const fullAspect=Math.max(.3,w/fullH);
+        const portrait=Math.max(0,Math.min(1,(1.15-fullAspect)/.45));
+        const base=5.4+1.7*portrait;
+        const fraction=h/fullH;
+        const flight=Math.max(0,Math.min(1,Number(center.flight)||0));
+        const normal=Math.max(3.4,base*Math.min(1,fraction*1.18));
+        const height=normal+(base-normal)*flight;
+        const zoom=Math.max(.5,Math.min(3,Number(center.zoom)||1));
+        // Reduce headroom in the short frame so the feet and ground hazards
+        // survive the angled gutter. No change to the world coordinates.
+        const followOffset=(1-flight)*Math.max(0,base-normal)*.6;
+        return {aspect,halfHeight:height*zoom,followOffset};
       }
 
       function disposeComicPage() {
@@ -5377,13 +5398,15 @@
           comicEmphasis+=(goal-comicEmphasis)*.1;
           const layout=comicPageLayout(viewW,viewH,comicEmphasis);
           if (!previousTarget) {
-            try { page=ensureComicPage(renderer,layout); }
-            catch(error){disposeComicPage();page=null;}
+            if(ensureComicPage.failedRenderer!==renderer){
+              try { page=ensureComicPage(renderer,layout); }
+              catch(error){disposeComicPage();ensureComicPage.failedRenderer=renderer;page=null;}
+            }
           }
           const half=Math.max(1,Math.floor(viewH/2));
           views = [
-            { ...(page?layout.upper:{x:0,y:half,w:viewW,h:Math.max(1,viewH-half)}), player: players[0], camera: cameraOne },
-            { ...(page?layout.lower:{x:0,y:0,w:viewW,h:half}), player: players[1], camera: cameraTwo }
+            { ...(page?layout.upper:{x:0,y:half,w:viewW,h:Math.max(1,viewH-half)}), fullH:viewH, player: players[0], camera: cameraOne },
+            { ...(page?layout.lower:{x:0,y:0,w:viewW,h:half}), fullH:viewH, player: players[1], camera: cameraTwo }
           ];
         } else {
           let target = cameraTargetFor(players[0]);
@@ -5414,7 +5437,11 @@
               if(player.ringCurrent!==view.player.ringCurrent)visibleParts[index].forEach(part=>part.visible=false);
             });
           }
-          weaponShots.forEach(shot=>{shot.mesh.visible=shot.glow.visible=!shot.node||shot.node===view.player?.ringCurrent;});
+          weaponShots.forEach((shot,i)=>{
+            const inRoom=!shot.node||shot.node===view.player?.ringCurrent;
+            shot.mesh.visible=inRoom&&shotVisibility[i][0];
+            shot.glow.visible=inRoom&&shotVisibility[i][1];
+          });
           configureCamera(view.camera, view, target);
           try {
             if(page) renderer.setRenderTarget(page.targets[index]);
