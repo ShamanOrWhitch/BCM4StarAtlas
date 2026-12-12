@@ -27,6 +27,7 @@ import { buyUpgrade, captureNode, createCarpet, nextUpgrade, stepCarpet, type Ca
 import { applyLayout } from "./layout";
 import { planetContent, type PlanetContent, type QuestKind } from "./content";
 import { planetQuestCard } from "./quest-card";
+import { createEscort, escortNear, escortStatus, startEscort, stepEscort, ESCORT_REWARD, type Escort } from "./escort";
 import { battleHud, createBattle, stepBattle, type Battle } from "../bboy/battle";
 import { createCargoEvents } from "./events";
 import { pearceSolarSample } from "./planet";
@@ -61,6 +62,7 @@ type Save = {
   selectedTape: string;
   /** relay quests whose item was handed over (IDEA-021). */
   relay?: Partial<Record<QuestId, boolean>>;
+  escort?: Escort;
 };
 
 export type SurfaceSurvival = { read:()=>{health:number;incapacitated:boolean;airSeconds?:number}|null; surface:(ms:number,unsafe:boolean,recovery:boolean,airMode?:"vacuum"|"refill")=>boolean };
@@ -75,6 +77,7 @@ export type IslandHud = {
   dialogue: Dialogue | null;
   quests: { id: QuestId; title: string; status: string }[];
   questCard: ReturnType<typeof planetQuestCard>;
+  escort: {status:string;phase:Escort["phase"]}|null;
   crewHealth: number | null;
   crewAir: number | null;
   airMode: "vacuum" | "refill" | null;
@@ -295,6 +298,7 @@ export function createSim(seed = 0, planet?: string) {
     quests: { ...save.quests },
     relay: { ...(save.relay || {}) } as Partial<Record<QuestId, boolean>>,
     content,
+    escort: (!planet||planet==="first")?createEscort(save.escort):null,
     /** Opus: the ship flies as a carpet over the ground (IDEA-026 step 1). Other planets: null. */
     carpet: (planet === "opus" ? createCarpet(surfaceY) : null) as CarpetState | null,
     /** Owner 24.11.2026: each planet plays differently on foot (planet-rules.ts). */
@@ -393,6 +397,7 @@ export function createSim(seed = 0, planet?: string) {
         tapes: this.tapes,
         selectedTape: this.selectedTape,
         relay: this.relay,
+        escort: this.escort??undefined,
       };
       try {
         localStorage.setItem(storageKey, JSON.stringify(data));
@@ -472,6 +477,13 @@ export function createSim(seed = 0, planet?: string) {
         const dz = z - pz;
         return dx * dx + dz * dz < r * r;
       };
+      if(this.escort&&escortNear(this.escort,this,surfaceY)){
+        if(startEscort(this.escort,this,surfaceY)){
+          this.persist();
+          return this.say("Геодезист",["Мой транспорт сломан. До посёлка доберусь пешком, если покажешь дорогу.","Иди впереди по дороге на юг, не оставляй меня одного."]);
+        }
+        if(this.escort.phase==="escort")return this.say("Геодезист",["Я рядом. Веди к посадочной, не уезжай на байке."]);
+      }
       const people = this.content.residents;
       if (this.cargoRewardFor > 0) this.prompt = "Груз найден · +5 монет";
       else if (this.cargoEvent.active && hit(this.cargoEvent.active.x, this.cargoEvent.active.z, 5)) this.prompt = this.daySeconds < this.cargoEvent.active.lands ? "Груз падает — дождись посадки" : "Подойди пешком к грузу";
@@ -643,7 +655,8 @@ export function createSim(seed = 0, planet?: string) {
       const x = this.x;
       const z = this.z;
       const hit = (px: number, pz: number, r: number) => (x - px) ** 2 + (z - pz) ** 2 < r * r;
-      if (hit(NPC.sera.x, NPC.sera.z, 2.3)) this.prompt = "E — " + this.content.residents.sera.name;
+      if(this.escort&&this.escort.phase!=="safe"&&escortNear(this.escort,this,surfaceY))this.prompt="E — геодезист";
+      else if (hit(NPC.sera.x, NPC.sera.z, 2.3)) this.prompt = "E — " + this.content.residents.sera.name;
       else if (hit(NPC.orr.x, NPC.orr.z, 2.3)) this.prompt = "E — " + this.content.residents.orr.name;
       else if (hit(NPC.bulb.x, NPC.bulb.z, 2.3)) this.prompt = "E — " + this.content.residents.bulb.name;
       else if (hit(JAHMAN.x, JAHMAN.z, 1.45)) this.prompt = "E — Джаман";
@@ -982,6 +995,18 @@ export function createSim(seed = 0, planet?: string) {
         this.vy = 0;
         this.speed = 0;
       }
+      if(this.escort&&this.escort.phase==="escort"&&!this.dialogue){
+        const before=this.escort.distance;
+        const finished=stepEscort(this.escort,this,dt,surfaceY,(x,z,y)=>{
+          const p=collide(x,z,y,this.walls);
+          return Math.hypot(p.x-x,p.z-z)<.08;
+        });
+        if(this.escort.distance!==before)this.dirty=true;
+        if(finished){
+          this.coins+=ESCORT_REWARD;this.persist();
+          this.say("Геодезист",["Мы дошли. Спасибо, что не оставил меня в дороге.",`За помощь: ${ESCORT_REWARD} монет.`]);
+        }
+      }
       this.cargoRewardFor = Math.max(0, this.cargoRewardFor - dt);
       const cargoReward = this.cargoEvent.step(this.daySeconds, this, (x, z) => {
         const y = surfaceY(x, z);
@@ -1026,6 +1051,7 @@ export function createSim(seed = 0, planet?: string) {
           : null,
         quests,
         questCard: planetQuestCard(planet,{quests:this.quests,ready:slot=>this.ready(slot),tapes:this.tapes}),
+        escort:this.escort?{status:escortStatus(this.escort),phase:this.escort.phase}:null,
         crewHealth:this.survival?.read()?.health??null,
         crewAir:this.rules.id==="opus"?this.survival?.read()?.airSeconds??null:null,
         airMode:this.rules.id==="opus"?(this.crewRecovering?"refill":opusAirMode(this.x,this.y,this.z,this.mode==="foot")??null):null,

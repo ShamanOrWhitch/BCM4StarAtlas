@@ -214,3 +214,30 @@ test("island placement audit rejects penetration across batches, accepts surface
  const report=audit.report();assert.equal(report.placed.length,3);assert.equal(report.rejected[0].against,"landmark");assert.equal(report.rejected[0].name,"tree");assert.equal(report.rejected[0].overlap,2);
  report.placed[0].bounds.min.x=100;assert.equal(audit.report().placed[0].bounds.min.x,0);
 });
+
+
+test("Twinsun escort: proximity, walking, separation, safe arrival, reward once and save",async()=>{
+ const {ESCORT_ROUTE,escortPosition,ESCORT_REWARD}=await import(SRC+"game/island/escort.ts");
+ const {sim,tap}=playIsland(782,"first");
+ at(sim,ESCORT_ROUTE[0]);talkThrough(sim,null,tap);
+ assert.equal(sim.escort.phase,"escort");
+ const before=sim.coins;
+ const p=escortPosition(sim.escort);
+ at(sim,{x:p.x,z:p.z+15});
+ for(let i=0;i<60;i++)sim.step(1/60);
+ assert.equal(sim.escort.distance,0);
+ for(let i=0;i<2400&&sim.escort.phase==="escort";i++){
+   const q=escortPosition(sim.escort);
+   at(sim,{x:q.x,z:Math.min(24,q.z+2)});
+   sim.step(1/60);
+ }
+ assert.equal(sim.escort.phase,"safe");
+ assert.equal(sim.coins,before+ESCORT_REWARD);
+ sim.persist();
+ const again=playIsland(782,"first",{keepSave:true}).sim;
+ assert.equal(again.escort.phase,"safe");
+ assert.equal(again.coins,before+ESCORT_REWARD);
+ for(let i=0;i<60;i++)again.step(1/60);
+ assert.equal(again.coins,before+ESCORT_REWARD);
+ assert.equal(playIsland(783,"pearce").sim.escort,null);
+});

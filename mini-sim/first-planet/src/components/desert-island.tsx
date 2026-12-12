@@ -33,6 +33,7 @@ const EMPTY: IslandHud = {
   dialogue: null,
   quests: [],
   questCard: null,
+  escort:null,
   crewHealth:null,
   crewAir:null,
   airMode:null,
@@ -596,6 +597,7 @@ export function DesertIsland({
           </div>
 
           <ul className="pointer-events-none max-w-xs space-y-1 self-start">
+            {hud.escort&&hud.escort.phase!=="safe"&&<li data-island-escort={hud.escort.phase} className="rounded-xl border border-line bg-surface/88 px-3 py-1.5 text-sm"><span className="font-medium">Пропавший геодезист</span><span className="text-muted"> · {hud.escort.status}</span></li>}
             {hud.quests.map((quest) => (
               <li
                 key={quest.id}

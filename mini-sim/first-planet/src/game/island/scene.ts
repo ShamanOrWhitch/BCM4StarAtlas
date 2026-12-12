@@ -14,6 +14,7 @@ import { libraryUrl, meshUrl, propUrl } from "../mesh-url";
 import { activeKeys } from "../input";
 import { createDanceRoom, type DanceRoom } from "../bboy/room";
 import { createSim, type Sim, type SurfaceSurvival } from "./sim";
+import { escortPosition } from "./escort";
 import { createCargoPresentation, cargoLandingBounce, cargoPickupPose } from "./events";
 import { shipLandingBounce } from "../spring";
 import { createOpusLook } from "./opus-look";
@@ -1106,6 +1107,8 @@ export function createIsland(
   const fireLights: THREE.PointLight[] = [];
   let coinPivot: THREE.Object3D | null = null;
   const npcPivots: THREE.Object3D[] = [];
+  let escortPivot: THREE.Object3D|null=null;
+  let escortGroundOffset=0,escortDistance=0,escortStride=0;
 
   const markerMat = new THREE.MeshStandardMaterial({
     color: 0xe4a322,
@@ -1664,6 +1667,13 @@ export function createIsland(
     lampNpc.add(makeLabel(sim.content.residents.bulb.name));
     solidify(lampNpc);
     npcPivots.push(sera, orr, lampNpc);
+    if(sim.escort){
+      const p=escortPosition(sim.escort);
+      escortPivot=drop(hooded,p.x,p.z,p.yaw,surfaceY(p.x,p.z));
+      escortGroundOffset=escortPivot.position.y-surfaceY(p.x,p.z);
+      escortPivot.add(makeLabel("Геодезист"));
+      escortDistance=sim.escort.distance;
+    }
 
     try {
       const jahUrl = propUrl("jahman_optimized/jahman_mobile.glb") || meshUrl("desert/jahman_mobile.glb");
@@ -2325,6 +2335,12 @@ export function createIsland(
       if (data.baseY === undefined) data.baseY = pivot.position.y;
       pivot.position.y = data.baseY + Math.sin(elapsed * 1.6 + i) * 0.03;
     });
+    if(escortPivot&&sim.escort){
+      const e=sim.escort,p=escortPosition(e),travel=Math.abs(e.distance-escortDistance);
+      escortStride+=travel*8;escortDistance=e.distance;
+      escortPivot.position.set(p.x,surfaceY(p.x,p.z)+escortGroundOffset+(travel>0?Math.abs(Math.sin(escortStride))*.045:0),p.z);
+      escortPivot.rotation.y=p.yaw;
+    }
     if (coinPivot?.visible) coinPivot.rotation.y += dt;
 
     const fx = -Math.sin(sim.yaw);
