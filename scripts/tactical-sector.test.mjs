@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const source=readFileSync(new URL("../mini-sim/assets/js/mini-sim.js",import.meta.url),"utf8");
+const pure=source.slice(source.indexOf("  function tacticalBlock"),source.indexOf("  function tacticalAcceleration"));
+const {tacticalBlock,tacticalDetour,tacticalDesired}=new Function(pure+";return {tacticalBlock,tacticalDetour,tacticalDesired}")();
+const a={x:0,y:0,z:0}, b={x:100,y:0,z:0}, rock={x:50,y:0,z:0,radius:8,solid:true};
+assert.equal(tacticalBlock(a,b,[]),null);
+assert.equal(tacticalBlock(a,b,[rock]),rock);
+assert.equal(tacticalBlock(a,b,[{...rock,y:100}]),null);
+assert.equal(tacticalBlock(a,b,[{...rock,solid:false}]),null);
+const detour=tacticalDetour(a,b,[rock]);
+assert.ok(detour && detour!==b);
+assert.equal(tacticalBlock(a,detour,[rock]),null);
+assert.ok(tacticalDesired(a,{x:0,y:0,z:0},b,20,.5).x>0);
+assert.ok(tacticalDesired(b,{x:5,y:0,z:0},b,20,.5).x<0);
+console.log("tactical routing / braking: 8 checks passed");

@@ -947,7 +947,7 @@
           holder.add(o);
           addFade(THREE,holder);
         });
-        mine.rocks.push({ x: f.x, y: f.y, z: f.z, r: f.size * 0.35, obj: holder, spin: 0 });
+        mine.rocks.push({ kind:f.kind, x: f.x, y: f.y, z: f.z, r: f.size * 0.35, obj: holder, spin: 0 });
         return;
       }
       var relay=f.kind==="navigation"&&f.relayModel;
@@ -974,14 +974,14 @@
           o.position.sub(new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()));
           centered.add(o);o=centered;
           o.userData.warpProp=loaded.file;
-          mine.rocks.push({x:f.x,y:f.y,z:f.z,r:f.size*.45,obj:o,spin:0});
+          mine.rocks.push({kind:f.kind,x:f.x,y:f.y,z:f.z,r:f.size*.45,obj:o,spin:0});
         }
         o.position.set(f.x, f.y, f.z);
         o.name = "sector-" + f.kind;
         group.add(o);
         addFade(THREE, o);
       });
-      if (f.kind === "giant") mine.rocks.push({ x: f.x, y: f.y, z: f.z, r: f.size * 0.45, obj: null, spin: 0 });
+      if (f.kind === "giant") mine.rocks.push({ kind:f.kind, x: f.x, y: f.y, z: f.z, r: f.size * 0.45, obj: null, spin: 0 });
     });
     buildClouds(THREE, mine);
     applyAtmosphere(THREE,mine);
@@ -1449,20 +1449,20 @@
   function tacticalSnapshot() {
     if (!live) return null;
     var objects = [], ship = live.runtime && live.runtime.ship;
-    function add(entity, kind, position, radius, hp) {
+    function add(entity, kind, position, radius, hp, solid) {
       if (!position || ![position.x, position.y, position.z].every(Number.isFinite)) return;
       objects.push({ id: tacticalId(entity, kind), kind: kind, x: position.x, y: position.y,
-        z: position.z, radius: radius || 0, hp: hp == null ? null : hp });
+        z: position.z, radius: radius || 0, hp: hp == null ? null : hp, solid: !!solid });
     }
     if (ship) add(ship, "player", ship.position, 3, null);
     live.rocks.forEach(function (r) {
-      if (!r.broken && r.r > 0 && !r.lurker) add(r, "obstacle", r, r.r, null);
+      if (!r.broken && r.r > 0) add(r, r.kind || "obstacle", r, r.r, null, true);
     });
     live.pirates.forEach(function (p) { if (p.hp > 0) add(p, "pirate", p, 9, p.hp); });
     (live.lurkers || []).forEach(function (p) {
       if (p.hp > 0 && p.state === "awake") add(p, "tufa", p, p.size * 0.5, p.hp);
     });
-    return { kind: live.info.kind, objects: objects };
+    return { id: tacticalId(live, "sector"), kind: live.info.kind, objects: objects };
   }
 
   root.BCMSectorSpace = {

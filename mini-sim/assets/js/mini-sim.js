@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.167",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.168",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.167",
+      title: "SPACE LABYRINTH — 0.17.168",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -1794,7 +1794,7 @@
   // A denied sandbox/API is a capability result, not a reason to retry on
   // every key or mouse event. Explicit canvas focus arms hover flight.
   function requestPointerFlight(arm = false, explicitHandoff = false) {
-    if (!running || settings.open || root.classList.contains("bcm-warp-open") ||
+    if (tactics.active || !running || settings.open || root.classList.contains("bcm-warp-open") ||
         (!explicitHandoff && (externalPause || transitionBusy || document.getElementById("bcm-hull-dive") ||
           document.getElementById("bcm-ring-platformer") || document.getElementById("bcm-ring-transition"))) ||
         ("ontouchstart" in window) || navigator.maxTouchPoints > 0) return false;
@@ -4857,6 +4857,7 @@
     pad.rx = dz(ax[2] || 0, 0.14);
     pad.ry = dz(ax[3] || 0, 0.14);
     const btn = (n) => !!(gp.buttons && gp.buttons[n] && (gp.buttons[n].pressed || gp.buttons[n].value > 0.5));
+    if(tactics.padBlocked){pad.prev[0]=btn(0);pad.prev[7]=btn(7);}
     pad.roll = (btn(5) ? 1 : 0) - (btn(4) ? 1 : 0);
     pad.vert = (btn(12) ? 1 : 0) - (btn(6) ? 1 : 0); // RT now fires; D-pad up takes its former vertical thrust.
     const edge = (n, fn) => {
@@ -4943,6 +4944,9 @@
   function disposeMiniSimResources() {
     if (miniSimReleased) return;
     miniSimReleased = true;
+    tacticalClose();
+    tactics.button?.remove();tactics.panel?.remove();tactics.overlay?.remove();
+    tactics.button=tactics.panel=tactics.overlay=null;
     hideControlsDialog();
 
     running = false;
@@ -5613,7 +5617,7 @@
   // T, the left mouse button with the cursor captured, or held RT. As strong as the ship's gun system.
   let pilotShotCd = 0;
   function pilotShot() {
-    if (pilotShotCd > 0 || !running) return false;
+    if (tactics.active || tactics.padBlocked || pilotShotCd > 0 || !running) return false;
     const D = window.BCMShipDamage;
     const guns = D && typeof D.effects === "function" ? D.effects().guns * (D.electricalPower?.() ?? 1) : 1;
     if(guns<=.15)return false;
@@ -6069,11 +6073,236 @@
     return { decay: Math.exp(-x), impulse, distance: (dt - impulse) / k };
   }
 
+  // Tactical sector view: one scene, one ship and the existing flight integrator.
+  // The cockpit camera remains the reference for streaming and physical triggers.
+  const tactics = { active:false, camera:null, focus:null, span:150, selected:null, target:null,
+    waypoint:null, snapshot:null, sampled:0, button:null, panel:null, overlay:null, cursor:null,
+    padToggle:false, padA:false, padB:false, padBlocked:false, state:"", progress:0, best:Infinity };
+  function tacticalAvailable() {
+    return running && !miniSimReleased && !settings.open && !transitionBusy && !externalPause &&
+      !race.active && !root.classList.contains("bcm-warp-open") &&
+      !document.getElementById("bcm-hull-dive") && !document.getElementById("bcm-ring-platformer") &&
+      !document.getElementById("bcm-ring-transition") && !!window.BCMSectorSpace?.tacticalSnapshot;
+  }
+  function tacticalSnapshotNow() {
+    return tacticalAvailable() ? window.BCMSectorSpace.tacticalSnapshot() : null;
+  }
+  function tacticalClose() {
+    if (!tactics.active) return;
+    tactics.active=false; tactics.target=null; tactics.waypoint=null; tactics.snapshot=null;
+    tactics.selected=null; tactics.padBlocked=true; clearStoredInputState();
+    if (tactics.panel) tactics.panel.hidden=true;
+    if (tactics.overlay) tactics.overlay.hidden=true;
+    if (tactics.button) tactics.button.textContent="СТРАТЕГИЯ · M";
+    root.classList.remove("bcm-tactical-active");
+  }
+  function tacticalToggle() {
+    if(tactics.active){tacticalClose();return true;}
+    const snap=tacticalSnapshotNow();
+    if(!snap || !ship.position || !snap.objects.some(o=>o.kind==="player")) return false;
+    clearStoredInputState(); disarmPointerFallback();
+    if(document.pointerLockElement===canvas && document.exitPointerLock) document.exitPointerLock();
+    tactics.active=true; tactics.snapshot=snap; tactics.sampled=performance.now();
+    tactics.focus=ship.position.clone(); tactics.selected=snap.objects.find(o=>o.kind==="player").id;
+    tactics.target=null; tactics.waypoint=null; tactics.state="Готов к приказу";
+    if(!tactics.camera) tactics.camera=new THREE.OrthographicCamera(-100,100,100,-100,0.1,2400);
+    tactics.camera.up.set(0,0,-1);
+    if(tactics.panel)tactics.panel.hidden=false;
+    if(tactics.overlay)tactics.overlay.hidden=false;
+    if(tactics.button)tactics.button.textContent="ПИЛОТ · M";
+    root.classList.add("bcm-tactical-active");
+    return true;
+  }
+  function tacticalPoint(x,z) {
+    if(!tactics.active || !Number.isFinite(x) || !Number.isFinite(z))return false;
+    const own=tactics.snapshot?.objects.find(o=>o.kind==="player");
+    if(!own || tactics.selected!==own.id)return false;
+    // Limit one order to the streamed local sector; do not jump beyond the loaded world.
+    if(Math.hypot(x-ship.position.x,z-ship.position.z)>650)return false;
+    tactics.target={x,y:ship.position.y,z}; tactics.waypoint=null;
+    tactics.progress=0;tactics.best=Infinity;tactics.state="Выполняю приказ";
+    return true;
+  }
+  // Planar segment/sphere clearance at the commanded flight altitude. A hidden
+  // Tufa is indistinguishable from a rock; collision geometry is authoritative.
+  function tacticalBlock(a,b,objects) {
+    let hit=null, first=Infinity;
+    const dx=b.x-a.x,dz=b.z-a.z, len=dx*dx+dz*dz;
+    if(len<1e-8)return null;
+    for(const o of objects){
+      if(!o.solid)continue;
+      const r=o.radius+5, h=a.y-o.y;
+      if(Math.abs(h)>=r)continue;
+      const rr=r*r-h*h, ox=a.x-o.x,oz=a.z-o.z;
+      const t=Math.max(0,Math.min(1,-(ox*dx+oz*dz)/len));
+      if((ox+dx*t)**2+(oz+dz*t)**2>=rr)continue;
+      // Allow an already-overlapping ship to move away from an obstacle.
+      if(ox*ox+oz*oz<rr && ox*dx+oz*dz>=0)continue;
+      if(t<first){first=t;hit=o;}
+    }
+    return hit;
+  }
+  function tacticalDetour(a,b,objects) {
+    const o=tacticalBlock(a,b,objects);
+    if(!o)return b;
+    const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1;
+    const radius=o.radius+12;
+    const candidates=[-1,1].map(sign=>({x:o.x-dz/len*radius*sign,y:a.y,z:o.z+dx/len*radius*sign}))
+      .filter(p=>!tacticalBlock(a,p,objects));
+    candidates.sort((p,q)=>(Math.hypot(p.x-a.x,p.z-a.z)+Math.hypot(p.x-b.x,p.z-b.z))-
+      (Math.hypot(q.x-a.x,q.z-a.z)+Math.hypot(q.x-b.x,q.z-b.z)));
+    return candidates[0]||null;
+  }
+  function tacticalDesired(p,v,target,limit,drag) {
+    const dx=target.x-p.x,dy=target.y-p.y,dz=target.z-p.z,d=Math.hypot(dx,dy,dz);
+    const speed=Math.min(limit*.8,d*1.4,Math.sqrt(12*d));
+    const k=d>0.3?speed/d:0;
+    return {x:(dx*k-v.x)*3+v.x*drag,y:(dy*k-v.y)*3+v.y*drag,z:(dz*k-v.z)*3+v.z*drag};
+  }
+  function tacticalAcceleration(dt) {
+    const p=ship.position,v=ship.velocity,target=tactics.target;
+    let goal=p;
+    if(target){
+      const distance=Math.hypot(target.x-p.x,target.y-p.y,target.z-p.z);
+      if(distance<1.2 && v.length()<.65){
+        tactics.target=null;tactics.waypoint=null;tactics.state="Прибыл";
+      }else{
+        if(distance<tactics.best-.4){tactics.best=distance;tactics.progress=0;}else tactics.progress+=dt;
+        if(tactics.progress>14){tactics.target=null;tactics.waypoint=null;tactics.state="Маршрут заблокирован";}
+        else {
+          const objects=tactics.snapshot?.objects||[];
+          if(tactics.waypoint && Math.hypot(tactics.waypoint.x-p.x,tactics.waypoint.z-p.z)<3)tactics.waypoint=null;
+          if(!tactics.waypoint){
+            const next=tacticalDetour(p,target,objects);
+            if(next && next!==target)tactics.waypoint=next;
+            if(!next){tactics.target=null;tactics.state="Нет свободного прохода";}
+          }
+          if(tactics.target)goal=tactics.waypoint||target;
+        }
+      }
+    }
+    const a=tacticalDesired(p,v,goal,ship.maxSpeed,ship.linearDrag);
+    const acc=new THREE.Vector3(a.x,a.y,a.z).applyQuaternion(ship.quaternion.clone().invert());
+    acc.x=Math.max(-ship.strafeThrust,Math.min(ship.strafeThrust,acc.x));
+    acc.y=Math.max(-ship.verticalThrust,Math.min(ship.verticalThrust,acc.y));
+    acc.z=Math.max(-ship.thrust,Math.min(ship.thrust,acc.z));
+    return acc.applyQuaternion(ship.quaternion);
+  }
+  function tacticalScreenPoint(cx,cy) {
+    const rect=canvas.getBoundingClientRect(),cam=tactics.camera;
+    if(!cam||!rect.width||!rect.height)return null;
+    const ndc=new THREE.Vector2((cx-rect.left)/rect.width*2-1,1-(cy-rect.top)/rect.height*2);
+    const ray=new THREE.Raycaster();ray.setFromCamera(ndc,cam);
+    const p=new THREE.Vector3();
+    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-ship.position.y),p);
+  }
+  function tacticalClick(cx,cy,forceMove=false) {
+    const p=tacticalScreenPoint(cx,cy);
+    if(!p)return;
+    const rect=canvas.getBoundingClientRect(),cam=tactics.camera;
+    let chosen=null,best=20;
+    if(!forceMove) for(const o of tactics.snapshot?.objects||[]){
+      const q=new THREE.Vector3(o.x,o.y,o.z).project(cam);
+      if(q.z<-1||q.z>1)continue;
+      const d=Math.hypot(cx-(rect.left+(q.x+1)*rect.width/2),cy-(rect.top+(1-q.y)*rect.height/2));
+      if(d<best){best=d;chosen=o;}
+    }
+    if(chosen){tactics.selected=chosen.id;return;}
+    tacticalPoint(p.x,p.z);
+  }
+  function tacticalPoll(dt,now) {
+    let gp=null;
+    try{gp=Array.from(navigator.getGamepads?.()||[]).find(g=>g&&g.connected);}catch(e){}
+    const on=n=>!!gp?.buttons?.[n]?.pressed, toggle=on(11), a=on(0), b=on(1);
+    if(toggle&&!tactics.padToggle)tacticalToggle();
+    tactics.padToggle=toggle;
+    if(tactics.padBlocked && !a&&!on(7))tactics.padBlocked=false;
+    if(tactics.active){
+      if(!tacticalAvailable()){tacticalClose();}
+      else if(now-tactics.sampled>120){
+        const snap=tacticalSnapshotNow();
+        if(!snap||snap.id!==tactics.snapshot.id||snap.objects.find(o=>o.kind==="player")?.id!==tactics.snapshot.objects.find(o=>o.kind==="player")?.id)tacticalClose();
+        else{tactics.snapshot=snap;tactics.sampled=now;}
+      }
+    }
+    if(tactics.button && !tactics.active && now-tactics.sampled>250){
+      tactics.button.hidden=!tacticalSnapshotNow();tactics.sampled=now;
+    }
+    if(tactics.active){
+      if(b&&!tactics.padB)tacticalClose();
+      else {
+        const ax=gp?.axes||[], dead=v=>Math.abs(v||0)>.18?v:0;
+        const panX=(keys.KeyD?1:0)-(keys.KeyA?1:0)+dead(ax[0]);
+        const panZ=(keys.KeyS?1:0)-(keys.KeyW?1:0)+dead(ax[1]);
+        tactics.focus.x+=panX*tactics.span*dt*.8;tactics.focus.z+=panZ*tactics.span*dt*.8;
+        const offX=tactics.focus.x-ship.position.x,offZ=tactics.focus.z-ship.position.z,off=Math.hypot(offX,offZ);
+        if(off>550){tactics.focus.x=ship.position.x+offX*550/off;tactics.focus.z=ship.position.z+offZ*550/off;}
+        const zoom=(on(5)?1:0)-(on(4)?1:0);
+        tactics.span=Math.max(35,Math.min(420,tactics.span*Math.exp(zoom*dt*1.8)));
+        if(a&&!tactics.padA){const r=canvas.getBoundingClientRect();tacticalClick(r.left+r.width/2,r.top+r.height/2);}
+      }
+    }
+    tactics.padA=a;tactics.padB=b;
+  }
+  function tacticalRender() {
+    const cam=tactics.camera,rect=canvas.getBoundingClientRect(), aspect=(rect.width||1)/(rect.height||1);
+    cam.left=-tactics.span*aspect/2;cam.right=-cam.left;cam.top=tactics.span/2;cam.bottom=-cam.top;
+    cam.position.set(tactics.focus.x,ship.position.y+800,tactics.focus.z);
+    cam.lookAt(tactics.focus.x,ship.position.y,tactics.focus.z);cam.updateProjectionMatrix();cam.updateMatrixWorld();
+    renderer.render(scene,cam);
+    const ctx=tactics.overlay.getContext("2d"),w=Math.round(rect.width),h=Math.round(rect.height);
+    if(!ctx||!w||!h)return;
+    if(tactics.overlay.width!==w)tactics.overlay.width=w;if(tactics.overlay.height!==h)tactics.overlay.height=h;
+    ctx.clearRect(0,0,w,h);
+    const project=o=>{const q=new THREE.Vector3(o.x,o.y,o.z).project(cam);return {x:(q.x+1)*w/2,y:(1-q.y)*h/2,visible:Math.abs(q.x)<=1&&Math.abs(q.y)<=1&&Math.abs(q.z)<=1};};
+    const own=tactics.snapshot?.objects.find(o=>o.kind==="player"), selected=tactics.snapshot?.objects.find(o=>o.id===tactics.selected);
+    ctx.font="12px system-ui";ctx.lineWidth=1.5;
+    for(const o of tactics.snapshot?.objects||[]){
+      const p=project(o);if(!p.visible)continue;
+      if(o.kind==="obstacle"&&o.id!==tactics.selected)continue;
+      const color=o.kind==="player"?"#8fffd2":o.kind==="pirate"||o.kind==="tufa"?"#ff856f":"#c8d8ff";
+      ctx.strokeStyle=color;ctx.fillStyle=color;
+      const radius=Math.max(7,Math.min(38,o.radius*h/tactics.span+3));
+      ctx.beginPath();ctx.arc(p.x,p.y,radius,0,Math.PI*2);ctx.stroke();
+      if(o.id===tactics.selected||o.kind==="player"){ctx.fillText(o.kind==="player"?"СВОЙ КОРАБЛЬ":o.kind.toUpperCase(),p.x+radius+3,p.y-3);}
+    }
+    if(tactics.target&&own){
+      const p=project(ship.position),q=project(tactics.target);
+      ctx.strokeStyle="#8fffd2";ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(p.x,p.y);
+      if(tactics.waypoint){const t=project(tactics.waypoint);ctx.lineTo(t.x,t.y);}
+      ctx.lineTo(q.x,q.y);ctx.stroke();ctx.setLineDash([]);ctx.strokeRect(q.x-5,q.y-5,10,10);
+    }
+    ctx.strokeStyle="#c8d8ff88";ctx.beginPath();ctx.moveTo(w/2-8,h/2);ctx.lineTo(w/2+8,h/2);ctx.moveTo(w/2,h/2-8);ctx.lineTo(w/2,h/2+8);ctx.stroke();
+    const label=(selected?.kind==="player"?"Свой корабль":selected?.kind||"Нет выбора")+
+      " · "+tactics.state+" · "+Math.round(ship.velocity.length())+" м/с"+
+      (tactics.target?" · "+Math.round(Math.hypot(ship.position.x-tactics.target.x,ship.position.z-tactics.target.z))+" м":"");
+    if(tactics.cursor.textContent!==label)tactics.cursor.textContent=label;
+  }
+  function bindTactics() {
+    const button=document.createElement("button"),panel=document.createElement("div"),overlay=document.createElement("canvas");
+    tactics.button=button;tactics.panel=panel;tactics.overlay=overlay;
+    button.type="button";button.textContent="СТРАТЕГИЯ · M";button.hidden=true;
+    button.style.cssText="position:absolute;top:12%;right:12px;z-index:24;padding:8px;color:#d9f7ff;background:#102333;border:1px solid #7bb8cd;border-radius:4px;cursor:pointer";
+    panel.hidden=true;panel.style.cssText="position:absolute;top:24%;right:12px;z-index:24;max-width:min(280px,45%);padding:9px;background:#0a1926e8;color:#def5ff;font:12px system-ui;border:1px solid #7bb8cd";
+    const info=document.createElement("div");tactics.cursor=info;panel.append(info);
+    const help=document.createElement("div");help.textContent="Клик — выбор / приказ в пустую точку. WASD — обзор, колесо — масштаб. R3 / M — пилот; A — курсор, LB/RB — масштаб.";panel.append(help);
+    const control=(label,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.style.margin="5px 4px 0 0";b.addEventListener("click",fn);panel.append(b);};
+    control("К кораблю",()=>{tactics.focus.copy(ship.position);tactics.selected=tactics.snapshot.objects.find(o=>o.kind==="player")?.id;});
+    control("Стоп",()=>{tactics.target=null;tactics.waypoint=null;tactics.state="Торможение";});
+    control("+",()=>{tactics.span=Math.max(35,tactics.span/1.3);});
+    control("−",()=>{tactics.span=Math.min(420,tactics.span*1.3);});
+    overlay.hidden=true;overlay.style.cssText="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:12";
+    root.append(overlay,button,panel);button.addEventListener("click",tacticalToggle);
+    canvas.addEventListener("click",e=>{if(tactics.active)tacticalClick(e.clientX,e.clientY);});
+    canvas.addEventListener("contextmenu",e=>{if(tactics.active){e.preventDefault();tacticalClick(e.clientX,e.clientY,true);}});
+    canvas.addEventListener("wheel",e=>{if(tactics.active){e.preventDefault();tactics.span=Math.max(35,Math.min(420,tactics.span*Math.exp(e.deltaY*.001)));}},{passive:false});
+  }
+
   function updatePhysics(dt) {
     if (transitionBusy || externalPause) return;
     updateDoor(dt);
     updateBacksideDoors(dt, performance.now());
-    const inn = input();
+    const inn = tactics.active ? {thrust:0,strafe:0,vertical:0,roll:0,pitch:0,lookYaw:0,yaw:0} : input();
     // While the hold is open, flight comes only from the crew at the helm.
     const hullHelm = document.getElementById("bcm-hull-dive") ? (window.BCMHullHelmState || null) : null;
     if (hullHelm) {
@@ -6085,7 +6314,7 @@
       inn.lookYaw = 0;
       inn.yaw = hullHelm.engaged ? Number(hullHelm.yaw) || 0 : 0;
     }
-    const localAcc = new THREE.Vector3(
+    const localAcc = tactics.active ? tacticalAcceleration(dt) : new THREE.Vector3(
       inn.strafe * ship.strafeThrust,
       inn.vertical * ship.verticalThrust,
       -inn.thrust * ship.thrust
@@ -6114,7 +6343,9 @@
 
     const focusedOrbit = orbitFocusedScreen(dt);
     const mobileTiltMode = mobileLandscape() && tilt.enabled;
-    if (hullHelm) {
+    if (tactics.active) {
+      ship.angularVelocity.set(0,0,0);
+    } else if (hullHelm) {
       // Keyboard yaw stays a steady rate. Mouse look is a separate impulse so
       // the helm does not wipe the right hand every frame.
       if (!hullHelm.engaged) {
@@ -6257,8 +6488,9 @@
     updateBacksideVisibility();
     updateBacksideCamouflage(now);
     pollGamepadMenu();
-    const dt = Math.min((now - last) / 1000, 0.033);
+    const dt = Math.max(0,Math.min((now - last) / 1000, 0.033));
     last = now;
+    tacticalPoll(dt,now);
     if (running && !settings.open) {
       try { updatePhysics(dt); } catch (err) {
         setStatus("LOOP ERR " + (err && err.message ? err.message : "pad"));
@@ -6362,7 +6594,8 @@
         camera.up.set(0, 1, 0);
         camera.lookAt(target);
       }
-      renderer.render(scene, camera);
+      if(tactics.active && tacticalAvailable()) tacticalRender();
+      else renderer.render(scene, camera);
     }
     requestAnimationFrame(render);
   }
@@ -6506,7 +6739,13 @@
   }
 
   function bind() {
+    bindTactics();
     window.addEventListener("keydown", (e) => {
+      if(e.code==="KeyM" && !e.repeat && !e.target?.matches?.("input,textarea,select,[contenteditable=true]") && tacticalToggle()){e.preventDefault();return;}
+      if(tactics.active){
+        if(e.code==="Escape"||e.code==="KeyV"||e.code==="KeyU"){tacticalClose();if(e.code==="Escape"){e.preventDefault();return;}}
+        else {if(["KeyW","KeyA","KeyS","KeyD"].includes(e.code))keys[e.code]=true;e.preventDefault();return;}
+      }
       // V is always Warp, even while the hold is open. Helm is X inside the hold.
       if (e.code === "KeyV" && !root.classList.contains("bcm-warp-open") &&
           !document.getElementById("bcm-ring-platformer") && !document.getElementById("bcm-ring-transition")) {
@@ -6617,7 +6856,7 @@
     });
     window.addEventListener("blur", disarmPointerFallback);
     document.addEventListener("mousemove", (e) => {
-      if (settings.open) return;
+      if (settings.open || tactics.active) return;
       const hullOpen = document.getElementById("bcm-hull-dive");
       const helmOn = hullOpen && window.BCMHullHelmState && window.BCMHullHelmState.engaged;
       if (helmOn) {
@@ -6678,6 +6917,7 @@
       const id = btn.dataset.control;
       const down = (ev) => {
         ev.preventDefault();
+        if(tactics.active)return;
         if (id === "tilt") { enableTilt(); return; }
         if (id === "focus") { toggleCinemaFocus(); return; }
         if (id === "portal") { tryPortal(); return; }
@@ -6700,7 +6940,7 @@
     let dragStartX = 0, dragStartY = 0;
     let dragMoved = false;
     canvas.addEventListener("pointerdown", (ev) => {
-      if (!running || ev.pointerType === "mouse") return;
+      if (tactics.active || !running || ev.pointerType === "mouse") return;
       dragPointerId = ev.pointerId;
       dragX = ev.clientX; dragY = ev.clientY;
       dragStartX = ev.clientX; dragStartY = ev.clientY;
@@ -6708,7 +6948,7 @@
       canvas.setPointerCapture?.(ev.pointerId);
     });
     canvas.addEventListener("pointermove", (ev) => {
-      if (!running || dragPointerId !== ev.pointerId || ev.pointerType === "mouse" || settings.open) return;
+      if (tactics.active || !running || dragPointerId !== ev.pointerId || ev.pointerType === "mouse" || settings.open) return;
       const prevX = dragX, prevY = dragY;
       const dx = ev.clientX - prevX, dy = ev.clientY - prevY;
       if (Math.hypot(ev.clientX - dragStartX, ev.clientY - dragStartY) > 9) dragMoved = true;
@@ -6799,6 +7039,7 @@
     window.BCMiniSimAPI.getSpeedMode = () => speedMode;
     window.BCMiniSimAPI.setSpeedMode = (mode) => setSpeedMode(mode);
     window.BCMiniSimAPI.pauseForWarp = (value) => {
+      if(value)tacticalClose();
       externalPause = !!value;
       if (externalPause) clearStoredInputState();
       if (externalPause && ship.velocity && ship.angularVelocity) {
@@ -6823,6 +7064,7 @@
       try { document.exitPointerLock(); return true; } catch (e) { return false; }
     };
     window.BCMiniSimAPI.teleport = (position, quaternion) => {
+      tacticalClose();
       if (!position || !ship.position || !ship.quaternion) return false;
       clearStoredInputState();
       ship.position.set(Number(position.x) || 0, Number(position.y) || 0, Number(position.z) || 0);
@@ -7895,7 +8137,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.167") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.168") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
