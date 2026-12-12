@@ -26,7 +26,7 @@ import { COLD, HEAT, LIVING, createBody, placeSpores, rulesFor, shoreFor, stepCo
 import { buyUpgrade, captureNode, createCarpet, nextUpgrade, stepCarpet, type CarpetState } from "./carpet";
 import { applyLayout } from "./layout";
 import { createEscort, escortNear, escortStatus, startEscort, stepEscort, ESCORT_REWARD, type Escort } from "./escort";
-import { CRAB_RULES, createCrabHerd } from "./crab";
+import { CRAB_RULES, createCrabHerd, type CrabSnapshot } from "./crab";
 import { planetContent, type PlanetContent, type QuestKind } from "./content";
 import { planetQuestCard } from "./quest-card";
 import { battleHud, createBattle, stepBattle, type Battle } from "../bboy/battle";
@@ -64,6 +64,7 @@ type Save = {
   /** relay quests whose item was handed over (IDEA-021). */
   relay?: Partial<Record<QuestId, boolean>>;
   escort?: Escort;
+  herd?: CrabSnapshot;
 };
 
 export type SurfaceSurvival = { read:()=>{health:number;incapacitated:boolean;airSeconds?:number}|null; surface:(ms:number,unsafe:boolean,recovery:boolean,airMode?:"vacuum"|"refill")=>boolean };
@@ -273,6 +274,7 @@ export function createSim(seed = 0, planet?: string) {
   const initialTape = TAPES.find((tape) => tape.id === save.selectedTape && ownedTapes.has(tape.id));
   const sim = {
     seed: locationSeed,
+    journeyKey: storageKey,
     daySeconds: 0,
     cargoEvent: createCargoEvents(locationSeed, planet ?? "first"),
     cargoRewardFor: 0,
@@ -295,7 +297,7 @@ export function createSim(seed = 0, planet?: string) {
     bikeYaw: BIKE_PARK.yaw,
     crystals: save.crystals.slice(),
     /** IDEA-006: the three crystal ridges are the homes of three crabs. */
-    herd: createCrabHerd(locationSeed, save.crystals),
+    herd: createCrabHerd(locationSeed, save.crystals, save.herd),
     key: save.key,
     fires: save.fires.slice(),
     quests: { ...save.quests },
@@ -401,6 +403,7 @@ export function createSim(seed = 0, planet?: string) {
         selectedTape: this.selectedTape,
         relay: this.relay,
         escort: this.escort??undefined,
+        herd: this.herd.snapshot(),
       };
       try {
         localStorage.setItem(storageKey, JSON.stringify(data));
@@ -532,7 +535,7 @@ export function createSim(seed = 0, planet?: string) {
         const crab = this.herd.crabs[i];
         if (crab.phase !== "exposed" || crab.sink > 0.05) continue;
         if (!hit(crab.x, crab.z, CRAB_RULES.catchRadius)) continue;
-        this.herd.take(i);
+        if(!this.herd.take(i))continue;
         this.crystals[i] = true;
         this.dirty = true;
         this.say(capital(this.content.residents[this.giverOf("collect") ?? "sera"].item), [

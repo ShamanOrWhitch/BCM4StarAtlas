@@ -473,3 +473,34 @@ test("the crab never gets the quest done on its own: the player has to catch it"
   assert.equal(sim.crystalCount(), 0, "a crab collected itself");
   assert.ok(sim.crystalCount() < 3, "the quest is ready without the player");
 });
+
+test("crab snapshot resumes the exact live phase and random stream after JSON roundtrip",()=>{
+ const a=createCrabHerd(93,[]);
+ const p={x:a.crabs[0].x+4,z:a.crabs[0].z};
+ for(let i=0;i<330;i++)a.step(1/60,p.x,p.z);
+ const snapshot=JSON.parse(JSON.stringify(a.snapshot()));
+ const b=createCrabHerd(93,[],snapshot);
+ assert.deepEqual(b.snapshot(),snapshot);
+ for(let i=0;i<60*90;i++){
+   a.step(1/60,p.x,p.z);b.step(1/60,p.x,p.z);
+ }
+ assert.deepEqual(b.snapshot(),a.snapshot());
+ const collected=createCrabHerd(93,[true,false,false],snapshot);
+ assert.equal(collected.crabs[0].phase,"caught");
+ const bad=JSON.parse(JSON.stringify(snapshot));bad.crabs[0].homeX+=10;
+ assert.equal(createCrabHerd(93,[],bad).crabs[0].phase,"home");
+});
+test("island save and race return preserve live crab state and reject a different planet with the same content",async()=>{
+ const {captureIslandReturn,restoreIslandReturn}=await import(SRC+"game/island/race-return.ts");
+ const a=freshSim(930,"first");
+ const crab=a.herd.crabs[0];
+ for(let i=0;i<330;i++)a.herd.step(1/60,crab.homeX+4,crab.homeZ);
+ a.escort.phase="escort";a.escort.distance=3;
+ const snapshot=captureIslandReturn(a);
+ const b=createSim(930,"first");
+ assert.deepEqual(b.herd.snapshot(),snapshot.herd);
+ assert.equal(restoreIslandReturn(b,snapshot),true);
+ assert.deepEqual(b.herd.snapshot(),snapshot.herd);
+ assert.equal(b.escort.distance,3);
+ assert.equal(restoreIslandReturn(createSim(930,"akenat"),snapshot),false);
+});

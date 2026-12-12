@@ -109,7 +109,10 @@ function walkable(x: number, z: number, fromX: number, fromZ: number) {
   return true;
 }
 
+export type CrabSnapshot = { v: 1; crabs: CrabAgent[]; draws: number[] };
+
 export type CrabHerd = {
+  snapshot(): CrabSnapshot;
   crabs: CrabAgent[];
   /** the state machine, one fixed step of the island */
   step(dt: number, playerX: number, playerZ: number): void;
@@ -128,7 +131,7 @@ export type CrabHerd = {
  * was already collected stays collected and the progress is never counted
  * twice.
  */
-export function createCrabHerd(seed: number, taken: boolean[] = []): CrabHerd {
+export function createCrabHerd(seed: number, taken: boolean[] = [], saved?: CrabSnapshot): CrabHerd {
   const crabs: CrabAgent[] = CRYSTALS.map((home, id) => ({
     id,
     phase: taken[id] ? "caught" : "home",
@@ -145,9 +148,31 @@ export function createCrabHerd(seed: number, taken: boolean[] = []): CrabHerd {
     spotted: false,
   }));
   const bag = crabs.map((crab) => crab.phase === "caught");
-
+  const draws=crabs.map(()=>0);
+  const phases: CrabPhase[]=["home","running","burrowing","buried","surfacing","exposed"];
+  // Collected flags remain authoritative for old saves and quest completion.
+  // Validate every live agent independently, never trust a moved home anchor.
+  if(saved?.v===1 && Array.isArray(saved.crabs) && Array.isArray(saved.draws)){
+    for(const crab of crabs){
+      const q=saved.crabs[crab.id],n=saved.draws[crab.id];
+      if(bag[crab.id]||!q||q.id!==crab.id||q.homeX!==crab.homeX||q.homeZ!==crab.homeZ||
+        !phases.includes(q.phase)||!Number.isInteger(n)||n<0||n>0xffffffff||
+        ![q.x,q.z,q.targetX,q.targetZ].every(v=>Number.isFinite(v)&&Math.abs(v)<=CRAB_RULES.worldLimit)||
+        !Number.isFinite(q.heading)||!Number.isFinite(q.timer)||q.timer<0||q.timer>CRAB_RULES.exposedSeconds||
+        !Number.isFinite(q.sink)||q.sink<0||q.sink>1)continue;
+      Object.assign(crab,{phase:q.phase,x:q.x,z:q.z,targetX:q.targetX,targetZ:q.targetZ,
+        heading:q.heading,timer:q.timer,sink:q.sink,awake:!!q.awake,spotted:!!q.spotted});
+      draws[crab.id]=n;
+    }
+  }
   /** One stream per crab, so one crab never moves another. */
-  const streams = crabs.map((crab) => createSeededRandom(seed, `crab-house-${crab.id}`));
+  const streams = crabs.map((crab) => {
+    const next=createSeededRandom(seed,`crab-house-${crab.id}`,draws[crab.id]);
+    return ()=>{draws[crab.id]=(draws[crab.id]+1)>>>0;return next();};
+  });
+  function snapshot():CrabSnapshot{
+    return {v:1,crabs:crabs.map(c=>({...c})),draws:draws.slice()};
+  }
 
   /** A spot the player can walk to, with the home anchor as the reserve. */
   function pickSpot(crab: CrabAgent, random: () => number, playerX: number, playerZ: number) {
@@ -290,11 +315,11 @@ export function createCrabHerd(seed: number, taken: boolean[] = []): CrabHerd {
 
   function take(index: number) {
     const crab = crabs[index];
-    if (!crab || crab.phase === "caught") return false;
+    if (!crab || crab.phase !== "exposed" || crab.sink > 0.05) return false;
     crab.phase = "caught";
     bag[index] = true;
     return true;
   }
 
-  return { crabs, step, catchable, take, taken: bag, aboveGround };
+  return { crabs, step, catchable, take, taken: bag, aboveGround, snapshot };
 }
