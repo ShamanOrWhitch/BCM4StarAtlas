@@ -503,3 +503,26 @@ test("Hull Dive evacuation chooses reachable safe compartments including fire an
  assert.equal(recoveryDestination(0,rooms,(_a,b)=>b<0?-1.78:1.78),null);
  assert.equal(recoveryDestination(0,[safe,{...safe,smoke:.9},{...safe,water:.8}],(_a,b)=>b).i,0);
 });
+
+test("Hull Dive unconscious rescue requires a nearby conscious moving helper and an open passage",async()=>{
+ const hull=await read("mini-sim/assets/js/hull-dive.js");
+ const source=hull.slice(hull.indexOf("  const rooms ="),hull.indexOf("  // Owner 30.11.2026"));
+ const {rescueTow,holdCrewStep}=new Function(source+";return {rescueTow,holdCrewStep}")();
+ const patient={x:0,y:-1.43},helper={x:.6,y:-1.43},safe={x:4.1},open=(_a,b)=>b;
+ const input={dx:1,dy:0};
+ const tow=rescueTow(patient,helper,input,safe,open);
+ assert.equal(tow.dx,.55);
+ assert.equal(rescueTow(patient,{...helper,x:2},input,safe,open),null);
+ assert.equal(rescueTow(patient,{...helper,y:0},input,safe,open),null);
+ assert.equal(rescueTow(patient,{...helper,recovering:true},input,safe,open),null);
+ assert.equal(rescueTow(patient,{...helper,survival:{read:()=>({incapacitated:true})}},input,safe,open),null);
+ assert.equal(rescueTow(patient,helper,{dx:-1},safe,open),null);
+ assert.equal(rescueTow(patient,helper,input,null,open),null);
+ assert.equal(rescueTow(patient,helper,input,safe,()=>0),null);
+ let a=patient,b=helper;
+ for(let i=0;i<40;i++){
+   const t=rescueTow(a,b,input,safe,open);assert.ok(t);
+   a=holdCrewStep(a,t,0,.05,open);b=holdCrewStep(b,t,0,.05,open);
+ }
+ assert.ok(a.x>2.5);assert.ok(Math.abs(b.x-a.x-.6)<1e-8);
+});

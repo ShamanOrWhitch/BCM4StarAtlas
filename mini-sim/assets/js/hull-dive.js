@@ -51,6 +51,18 @@
       .sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x))[0]??null;
   }
 
+  // A conscious crewmate can tow an unconscious pilot by walking/swimming
+  // beside them toward a reachable refuge. No remote rescue through a hatch.
+  function rescueTow(patient,helper,input,safe,constrain) {
+    if(!safe||!helper||!input||helper.recovering||helper.survival?.read()?.incapacitated)return null;
+    if(Math.abs(patient.x-helper.x)>1.15||Math.abs(patient.y-helper.y)>.85||
+       Math.abs(constrain(patient.x,helper.x)-helper.x)>.001)return null;
+    const direction=Math.sign(safe.x-patient.x);
+    const dx=Math.max(-1,Math.min(1,Number(input.dx)||0));
+    if(!direction||dx*direction<.15)return null;
+    return {dx:dx*.55,dy:Math.max(-1,Math.min(1,Number(input.dy)||0))*.55};
+  }
+
   // Owner 30.11.2026 (IDEA-045, mini-sim/SHIP_REPAIR.md): the hold works on the ship's own damage, one state for
   // every game (window.BCMShipDamage, ship-damage-core.js). BCMHullRepairState stays as a view of it by compartment,
   // so the Warp, the asteroid and the return snapshot that speak compartments keep working.
@@ -1222,16 +1234,31 @@
         if(!player.recovering)return;
         if(helmOwner===index){helmOwner=-1;pilotMode=false;}
         const held=postOf(index);if(held)postOwner[held]=-1;
-        // Assisted evacuation to the nearest breathable, unflooded compartment.
-        const safe=recoveryDestination(player.x,rooms.map((_,i)=>({air:air[i],water:water[i],fire:fire[i],smoke:smoke[i]})),(a,b)=>D.constrainCrewX(a,b));
-        if(safe){
-          const delta=safe.x-player.x;
-          // Evacuation uses the same swim/walk movement, including gravity,
-          // rather than a second horizontal displacement in addition to it.
-          inputRecovery[index]={dx:Math.sign(delta),dy:water[room]>.42?1:0};
-        }
         const input=inputs[index];
         Object.assign(input,{dx:0,dy:0,pump:false,shoot:false,reload:false,repair:false,helm:false});
+      });
+      // Resolve assistance only after every pilot's survival update. A helper
+      // must actually be present, free of a post and moving toward safety.
+      const conditions=rooms.map((_,i)=>({air:air[i],water:water[i],fire:fire[i],smoke:smoke[i]}));
+      const towing=new Set();
+      players.forEach((player,index)=>{
+        if(!player.recovering||!D)return;
+        const constrain=(a,b)=>D.constrainCrewX(a,b);
+        const safe=recoveryDestination(player.x,conditions,constrain);
+        if(!safe)return;
+        if(!player.survival?.read()?.incapacitated){
+          inputRecovery[index]={dx:Math.sign(safe.x-player.x)*.55,dy:water[roomAt(player.x)]>.42?1:0};
+          return;
+        }
+        for(let i=0;i<players.length;i++){
+          if(i===index||i===helmOwner||postOf(i)||towing.has(i))continue;
+          const tow=rescueTow(player,players[i],inputs[i],safe,constrain);
+          if(!tow)continue;
+          towing.add(i);
+          Object.assign(inputs[i],tow,{pump:false,shoot:false,reload:false,repair:false,helm:false});
+          inputRecovery[index]=tow;
+          break;
+        }
       });
       const toggleRequester = inputs.findIndex((input, index) => input.helm && !helmToggleWasDown[index]);
       if (toggleRequester >= 0) helmTogglePending = true;
@@ -1291,13 +1318,14 @@
           notifyStatus(say("Подойди к центральной стойке боезапаса и удерживай кнопку перезарядки", "Move to the central ammo rack and hold the reload control"), 2200);
         }
         reloadHeld[index] = input.reload;
-        if (input.dx) player.facing = input.dx < 0 ? -1 : 1;
+        const motionInput=inputRecovery[index]||input;
+        if (motionInput.dx) player.facing = motionInput.dx < 0 ? -1 : 1;
         if (player.sprite && window.BCMCrewCore) {
           window.BCMCrewCore.applyPlatformSprite(player.sprite, {
             facing: player.facing,
-            moving: Math.abs(input.dx) > 0.04 || Math.abs(input.dy) > 0.04,
+            moving: Math.abs(motionInput.dx) > 0.04 || Math.abs(motionInput.dy) > 0.04,
             grounded: !submergedRooms[index]&&!player.climbing&&player.y<=floor+.46,
-            vy: player.climbing?input.dy:player.vy||0,
+            vy: player.climbing?motionInput.dy:player.vy||0,
             crew: player.crew,
             index: index,
             y: player.y + 0.16
