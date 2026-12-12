@@ -157,3 +157,45 @@ test("critical crew can take turns if another working crew remains at the same p
  s.tick({...opt,encounterActive:true});
  assert.equal(s.job("gunner").task,"water");assert.equal(s.voyage().crew.quartermaster.at,"turret");
 });
+
+test("Voyager casualties cannot walk alone, rescuers must reach and carry them along open edges, saved rescue resumes",()=>{
+ const {C,F,s,storage}=fixture();
+ s.command("gunner","turret");s.command("quartermaster","cargo");s.setAuto("quartermaster",true);
+ for(let i=0;i<5;i++)s.tick({...opt,crewActive:false});
+ const rooms=[{id:"nose",air:1},{id:"hold",air:1},{id:"stern",air:1}],bulkheads=[{open:false},{open:true}];
+ const hp={gunner:0,engineer:100,quartermaster:100};
+ const D={ship:()=>({rooms,bulkheads}),effects:()=>({hull:100}),crewSurvival:id=>({health:hp[id],incapacitated:hp[id]===0,airSeconds:60}),
+   advanceCrewSurvival(id,ms,room,rest){if(rest&&id==="gunner"){hp[id]=Math.min(100,hp[id]+5);return true;}return false;},save(){}};
+ // A closed nose hatch prevents the medbay route, but an accessible safe
+ // local room can still be used as a refuge.
+ const opts={...opt,damage:D};
+ const at=s.voyage().crew.gunner.at;
+ s.setAuto("quartermaster",false);
+ for(let i=0;i<5;i++)s.tick(opts);
+ assert.equal(s.voyage().crew.gunner.at,at);assert.equal(hp.gunner,0);
+ s.setAuto("quartermaster",true);bulkheads[0].open=true;
+ s.tick(opts);assert.ok(s.rescue("gunner"));assert.equal(s.voyage().crew.gunner.at,at);
+ const restored=C.createSession(storage,"calico-evac",F);
+ assert.ok(restored.rescue("quartermaster"));
+ let carried=false,treated=false;
+ for(let i=0;i<40;i++){
+   restored.tick(opts);
+   const r=restored.rescue("gunner");
+   if(r?.phase==="carry"){carried=true;assert.equal(restored.voyage().crew.gunner.at,restored.voyage().crew.quartermaster.at);}
+   if(r?.phase==="aid")treated=true;
+   if(!r&&hp.gunner>=25)break;
+ }
+ assert.ok(carried);assert.ok(treated);assert.ok(hp.gunner>=25);assert.equal(restored.rescue("gunner"),null);
+ assert.equal(restored.job("quartermaster").duty,"cargo");
+ assert.equal(restored.job("gunner").duty,"turret");
+});
+test("Voyager rescue does not spend a helper's final suit air on an unsafe compartment",()=>{
+ const {s}=fixture();
+ s.command("gunner","turret");s.command("quartermaster","cargo");s.setAuto("quartermaster",true);
+ for(let i=0;i<5;i++)s.tick({...opt,crewActive:false});
+ const rooms=[{id:"nose",air:1},{id:"hold",air:0},{id:"stern",air:1}];
+ const D={ship:()=>({rooms}),effects:()=>({hull:100}),crewSurvival:id=>({health:id==="gunner"?0:100,incapacitated:id==="gunner",airSeconds:1})};
+ const at=s.voyage().crew.gunner.at;
+ for(let i=0;i<5;i++)s.tick({...opt,damage:D});
+ assert.equal(s.rescue("gunner"),null);assert.equal(s.voyage().crew.gunner.at,at);
+});

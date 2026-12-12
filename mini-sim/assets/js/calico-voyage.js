@@ -523,11 +523,19 @@
         const label=host.postLabel(post,hooks.english()) || l[id] || post;
         setText(name, label + (/-\d+$/.test(id) ? " " + id.split("-").pop() : ""));
         const assignment=session.job(id);
-        const emergency=session.emergency(id);
-        actor.dataset.emergency=String(!!emergency);
+        const emergency=session.emergency(id),rescue=session.rescue(id);
+        const incapacitated=!!D?.crewSurvival?.(id)?.incapacitated;
+        actor.dataset.emergency=String(!!emergency||!!rescue||incapacitated);
+        actor.dataset.rescue=rescue?.role||"";
+        actor.dataset.incapacitated=String(incapacitated);
         actor.setAttribute("aria-label",label);
         actor.setAttribute("aria-pressed",String(id===selected));
-        setText(job,(emergency?(hooks.english()?"Shelter · resume ":"Укрытие · вернуться: ")+(l[emergency.returnTarget]||emergency.returnTarget):blocked?(hooks.english()?"Hatch closed · waiting":"Переборка закрыта · ожидание"):maintenance?.id===id?(hooks.english()?"Repair":"Ремонт")+" · "+maintenance.progress+"/"+maintenance.total:(assignment?.auto||assignment?.manualNeed)?l.jobNames[assignment.task]:(walking?l.move:crew.at==="medbay"?l.rest:l.idle))+" · "+l[crew.target]);
+        const rescueLabel=rescue?(rescue.phase==="blocked"?(hooks.english()?"Rescue blocked":"Спасение заблокировано"):
+          rescue.phase==="aid"?(hooks.english()?"First aid":"Первая помощь"):
+          rescue.role==="patient"?(hooks.english()?"Being rescued":"Эвакуация пострадавшего"):
+          rescue.phase==="carry"?(hooks.english()?"Carrying patient":"Перенос пострадавшего"):(hooks.english()?"To casualty":"К пострадавшему")):
+          incapacitated?(hooks.english()?"Unconscious · awaiting rescue":"Без сознания · ждёт помощи"):null;
+        setText(job,(rescueLabel??(emergency?(hooks.english()?"Shelter · resume ":"Укрытие · вернуться: ")+(l[emergency.returnTarget]||emergency.returnTarget):blocked?(hooks.english()?"Hatch closed · waiting":"Переборка закрыта · ожидание"):maintenance?.id===id?(hooks.english()?"Repair":"Ремонт")+" · "+maintenance.progress+"/"+maintenance.total:(assignment?.auto||assignment?.manualNeed)?l.jobNames[assignment.task]:(walking?l.move:crew.at==="medbay"?l.rest:l.idle)))+" · "+(l[crew.target]||crew.target));
         const values=session.needs(id);
         if(values){
           needs.dataset.satiety=String(values.satiety);needs.dataset.water=String(values.water);needs.dataset.energy=String(values.energy);
