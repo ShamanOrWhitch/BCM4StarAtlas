@@ -113,6 +113,7 @@ export function SphereWorld({
     gameRef.current = game;
     try {
       if (arrivalShip && !game.enterAtmosphere(arrivalShip)) throw new Error("Неверный корабль для входа в атмосферу");
+      game.importColony(window.BCMMiniSimSession?.orbisColony);
       view = createOrbisScene(canvas, game);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось открыть Орбис");
@@ -320,6 +321,13 @@ export function SphereWorld({
   }, []);
 
   const take = (id: FleetId) => gameRef.current?.takeShip(id);
+  const takeoff = () => {
+    const g=gameRef.current;
+    if(!g||!liveRef.current||g.state.hack||g.state.orbit)return;
+    const session=window.BCMMiniSimSession;
+    if(session)session.orbisColony=g.exportColony();
+    onTakeoff?.();
+  };
   const touchSpell=(id?:SpellId)=>{
     const g=gameRef.current;
     if(!g || document.hidden || !orbisIntroContext(liveRef.current,g.state.phase,!!g.state.orbit,!!g.state.hack)) return;
@@ -423,7 +431,7 @@ export function SphereWorld({
             <div data-orbis-control-hint className="text-xs text-slate-400">{hints.flight}</div>
             <div className="text-xs text-slate-400">Выстрел мимо добычи помечает её — грузовик с базы заберёт</div>
             {onTakeoff ? (
-              <button type="button" data-orbis-takeoff onClick={() => onTakeoff?.()}
+              <button type="button" data-orbis-takeoff onClick={takeoff}
                 className="mt-2 rounded-lg bg-sky-700/80 px-3 py-2 text-xs font-semibold hover:bg-sky-600">
                 Взлёт в космос
               </button>

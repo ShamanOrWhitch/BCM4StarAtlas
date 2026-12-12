@@ -496,6 +496,28 @@
     state.lightning = null;
   }
 
+  // A north-pole colony attached to the actual rotating planet.
+  function attachOrbisColony(THREE,planet,radius) {
+    var save=root.BCMMiniSimSession&&root.BCMMiniSimSession.orbisColony;
+    if(!save||save.version!==1||!Number.isInteger(save.castle)||save.castle<1||save.castle>3)return;
+    var base=new THREE.Group();
+    base.name="orbis-owned-colony";
+    base.position.y=radius*1.006;
+    function block(x,y,z,w,h,d,color){
+      var mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:color,emissive:color,emissiveIntensity:.24,roughness:.65,fog:false}));
+      mesh.position.set(x,y+h/2,z);base.add(mesh);
+    }
+    block(0,0,0,6,.8,6,0x497e8e);
+    for(var i=0;i<4;i++){
+      var x=i%2?2.6:-2.6,z=i>1?2.6:-2.6;
+      block(x,.8,z,1.1,save.castle>=2?3.2:1.2,1.1,0x8ce9ff);
+    }
+    block(0,.8,0,2.6,save.castle>=3?5:1.6,2.6,0x56a6c7);
+    var ring=new THREE.Mesh(new THREE.RingGeometry(4,4.35,32),new THREE.MeshBasicMaterial({color:0x76ffc8,side:THREE.DoubleSide,transparent:true,opacity:.9,fog:false}));
+    ring.rotation.x=-Math.PI/2;ring.position.y=.5;base.add(ring);
+    planet.add(base);
+  }
+
   function apply(runtime, id) {
     if (state.id === id && state.group) return state.group;
     clear();
@@ -526,6 +548,7 @@
     planet.rotation.z = p.tilt;
     group.add(planet);
     state.planet = planet;
+    if(id==="orbis")attachOrbisColony(THREE,planet,p.radius);
 
     // A soft rim of the planet's own light (an atmosphere you can tell from far away).
     // Owner's pictures 29.11.2026: a thin blue rim of air. Additive, so it glows instead of darkening the edge.
@@ -926,6 +949,8 @@
           var p=state.gate.mesh.getWorldPosition(v);entry={x:p.x,y:p.y,z:p.z};
         }
         add(state.planet,"planet",state.look.title,state.look.planet.radius,{approachable:!!entry,entry:entry});
+        var colony=state.planet.getObjectByName("orbis-owned-colony");
+        if(colony)add(colony,"colony","Орбис · наша база",4,{approachable:!!entry,entry:entry});
       }
       state.moons.forEach(function(m,i){add(m,"moon","Moon "+(i+1),m.userData.orbit.radius);});
       state.group.children.forEach(function(obj){

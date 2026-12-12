@@ -90,7 +90,8 @@ test("no planet on screen: a stray space-return does nothing", () => {
 test("the Orbis screen has a takeoff button and a SupaFlex cancel button", () => {
   const sphere = read("mini-sim/first-planet/src/components/sphere-world.tsx");
   const embed = read("mini-sim/first-planet/src/first-planet-embed.tsx");
-  assert.match(sphere, /data-orbis-takeoff[^>]*onClick=\{\(\) => onTakeoff\?\.\(\)\}/, "no takeoff button calling onTakeoff");
+  assert.match(sphere, /data-orbis-takeoff[^>]*onClick=\{takeoff\}/, "no takeoff button");
+  assert.match(sphere, /session\.orbisColony=g\.exportColony\(\);\s*onTakeoff\?\.\(\)/, "colony must be saved before the return event");
   assert.match(sphere, /data-supaflex-leave[^>]*onClick=\{\(\) => gameRef\.current\?\.leaveHack\(\)\}/, "no SupaFlex cancel button calling leaveHack");
   assert.match(embed, /<SphereWorld[^>]*onTakeoff=\{takeOff\}/, "the embed does not hand Orbis a takeoff");
   assert.match(embed, /bcm:planet:space-return/, "the embed takeoff does not ask the loader for space");

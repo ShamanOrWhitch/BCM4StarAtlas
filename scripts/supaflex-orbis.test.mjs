@@ -339,3 +339,31 @@ test("SupaFlex board and controls have disjoint docked areas, one shared rendere
  assert.match(src,/h-\[60%\] w-full sm:h-full sm:w-\[64%\]/);assert.match(src,/h-\[40%\][^\n]*sm:left-\[64%\]/);
  assert.match(src,/createSupaflexView\(view.renderer\)/);
 });
+
+
+test("colony survives leaving to space: construction, loot and physical hauler reservations",()=>{
+ const g=createOrbis(42);g.takeShip("lancer");
+ const s=g.state;
+ byTower(g,0,60);
+ Object.assign(s.materials,{board:4,crate:2});
+ s.towers[0].captured=true;s.towers[0].level=2;s.towers[0].yieldCool=20;
+ s.towers[1].hp=0;s.hold=["backpack"];s.villages[0].rewarded=true;
+ g.step(1/60,{});
+ assert.equal(s.castle,1);assert.equal(s.haulers.filter(h=>!h.pirate).length,2);
+ assert.equal(s.materials.board,0);assert.equal(s.materials.crate,0);
+ const drop={kind:"barrel",at:s.ground(s.towers[0].n,.4),taken:false,ours:true};
+ s.drops.push(drop);
+ const hauler=s.haulers[0];hauler.task="out";hauler.target=drop;
+ const loaded=s.haulers[2];loaded.task="back";loaded.cargo="crate";
+ const saved=g.exportColony();
+ const fresh=createOrbis(42);assert.ok(fresh.importColony(saved));
+ assert.equal(fresh.state.castle,1);assert.equal(fresh.state.towers[0].captured,true);
+ assert.equal(fresh.state.towers[1].hp,0);assert.equal(fresh.state.villages[0].rewarded,true);
+ assert.equal(fresh.state.haulers[0].target,fresh.state.drops[0]);
+ assert.equal(fresh.state.haulers[2].cargo,"crate");
+ assert.deepEqual(fresh.state.hold,["backpack"]);
+ assert.deepEqual(fresh.exportColony(),saved);
+ fresh.takeShip("lancer");assert.deepEqual(fresh.state.hold,["backpack"]);
+ assert.equal(createOrbis(43).importColony(saved),false);
+ assert.equal(createOrbis(42).importColony({...saved,castle:99}),false);
+});

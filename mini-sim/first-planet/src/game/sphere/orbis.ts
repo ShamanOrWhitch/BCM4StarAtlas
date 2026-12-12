@@ -333,18 +333,18 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     state.ship.hold=ORBIT_LANDING_CLEARANCE;
     state.fleetId=make.id;
     state.hp=make.hp;
-    state.hold=[];
     return true;
   }
   /** The captain lets the hero take a ship (FLEET id). */
   function takeShip(id: FleetId) {
     if(state.orbit || state.arrivalShip)return;
     const make = FLEET.find((f) => f.id === id) ?? FLEET[0];
+    const returningCargo=state.ship?[]:state.hold;
     const start = ground(norm({ x: 0.06, y: 1, z: 0.1 }), 3.2);
     state.ship = core.create("hover", { position: start, forward: { x: 0, y: 0, z: 1 }, tune: { speed: make.speed } });
     state.fleetId = make.id;
     state.hp = make.hp;
-    state.hold = [];
+    state.hold = returningCargo;
     state.phase = "fly";
     say(`${make.name}: ${make.note}. Капитан машет с причала.`, 4);
   }
@@ -516,6 +516,54 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
       const jitter = norm({ x: n0.x + (rand() - 0.5) * 0.06, y: n0.y + (rand() - 0.5) * 0.06, z: n0.z + (rand() - 0.5) * 0.06 });
       state.drops.push({ kind: kinds[Math.floor(rand() * kinds.length)], at: ground(jitter, 0.4), taken: false, ours });
     }
+  }
+
+  /** Preserve physical colony state across the existing Mini-Sim return snapshot. */
+  function exportColony() {
+    const drops = state.drops.filter(d=>!d.taken);
+    return JSON.parse(JSON.stringify({
+      version:1, seed:worldSeed, castle:state.castle, materials:state.materials,
+      towers:state.towers.map(t=>({hp:t.hp,captured:!!t.captured,level:t.level??0,yieldCool:t.yieldCool??HACK.yieldEvery})),
+      fortress:state.fortress, villages:state.villages, stolen:state.stolen,
+      drops, hold:state.hold, orbs:state.orbs.filter(o=>!o.taken),spells:state.spells,downs:state.downs,random:rnd,
+      haulers:state.haulers.map(h=>({...h,target:h.target?drops.indexOf(h.target):-1}))
+    }));
+  }
+  function importColony(value: unknown): boolean {
+    if(!value||typeof value!=="object")return false;
+    const v=JSON.parse(JSON.stringify(value)) as {
+      version:number;seed:number;castle:number;materials:typeof state.materials;
+      towers:Array<Pick<Tower,"hp"|"captured"|"level"|"yieldCool">>;
+      fortress:typeof state.fortress;villages:typeof state.villages;stolen:number;
+      drops:Drop[];hold:LootKind[];orbs:Orb[];spells:typeof state.spells;downs:number;random:number;
+      haulers:Array<Omit<Hauler,"target">&{target:number}>;
+    };
+    const count=(n:unknown)=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=0;
+    const vec=(p:Vec)=>!!p&&[p.x,p.y,p.z].every(Number.isFinite);
+    const kinds=Object.keys(LOOT_NAMES) as LootKind[];
+    const loot=(k:unknown)=>kinds.includes(k as LootKind);
+    if(v.version!==1||v.seed!==worldSeed||!count(v.castle)||v.castle>CASTLE_TIERS.length||
+       !v.materials||!kinds.every(k=>count(v.materials[k]))||
+       !Array.isArray(v.towers)||v.towers.length!==state.towers.length||
+       !v.towers.every(t=>t&&count(t.hp)&&t.hp<=TOWER_HP&&count(t.level)&&(t.level??0)<=HACK.maxLevel&&Number.isFinite(t.yieldCool))||
+       !v.fortress||!count(v.fortress.hp)||v.fortress.hp>FORTRESS_HP||
+       !Array.isArray(v.villages)||v.villages.length!==state.villages.length||
+       !Array.isArray(v.drops)||!v.drops.every(d=>d&&loot(d.kind)&&vec(d.at)&&!d.taken)||
+       !Array.isArray(v.hold)||!v.hold.every(loot)||
+       !Array.isArray(v.orbs)||!v.orbs.every(o=>o&&SPELL_ORDER.includes(o.spell)&&vec(o.at))||
+       !v.spells||!SPELL_ORDER.every(k=>count(v.spells[k]))||!count(v.stolen)||!count(v.downs)||!count(v.random)||
+       !Array.isArray(v.haulers)||v.haulers.length!==2+v.castle||
+       !v.haulers.every(h=>h&&vec(h.n)&&vec(h.at)&&vec(h.fwd)&&Number.isFinite(h.hp)&&Number.isFinite(h.wait)&&
+         ["idle","out","back","down"].includes(h.task)&&(h.cargo===null||loot(h.cargo))&&
+         Number.isInteger(h.target)&&h.target>=-1&&h.target<v.drops.length))return false;
+    state.castle=v.castle;state.materials={...v.materials};
+    state.towers.forEach((t,i)=>Object.assign(t,v.towers[i]));
+    state.fortress.hp=v.fortress.hp;state.fortress.open=!!v.fortress.open;
+    state.villages=v.villages.map(x=>({rewarded:!!x?.rewarded}));
+    state.stolen=v.stolen;state.drops=v.drops;state.hold=v.hold;state.orbs=v.orbs;
+    state.spells=v.spells;state.downs=v.downs;rnd=v.random>>>0;
+    state.haulers=v.haulers.map(h=>({...h,target:v.drops[h.target]??null}));
+    return true;
   }
 
   function canBuild() {
@@ -690,7 +738,8 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
       state.hold = [];
       say("Трюм разгружен на базе.", 2);
     }
-    while (dist(ship.position, home) < ORBIS.homeRange && canBuild()) {
+    // Construction crews operate even while the pilot explores.
+    while (canBuild()) {
       const next = CASTLE_TIERS[state.castle];
       (Object.keys(next.cost) as LootKind[]).forEach((k) => { state.materials[k] -= next.cost[k] ?? 0; });
       state.castle += 1;
@@ -973,7 +1022,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     return null;
   }
 
-  return { state, step, takeShip, enterAtmosphere, activeMake, openOrbit, selectOrbitPoint, rotateOrbit, cancelOrbit, confirmOrbit, canBuild, villageNear, shieldUp, hackable, startHack, hackMove, hackRestart, hackResetBoard, leaveHack, setHackPaused, dismissHackWave, castSpell, chooseSpell };
+  return { state, step, exportColony, importColony, takeShip, enterAtmosphere, activeMake, openOrbit, selectOrbitPoint, rotateOrbit, cancelOrbit, confirmOrbit, canBuild, villageNear, shieldUp, hackable, startHack, hackMove, hackRestart, hackResetBoard, leaveHack, setHackPaused, dismissHackWave, castSpell, chooseSpell };
 }
 
 export type Orbis = ReturnType<typeof createOrbis>;
