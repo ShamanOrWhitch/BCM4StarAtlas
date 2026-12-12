@@ -38,12 +38,12 @@ try {
   assert.equal(await deck.locator('[data-voyage-crew="rig"]').getAttribute("data-voyage-at"),"power");
   assert.equal(await deck.locator('[data-voyage-crew="medical-1"]').getAttribute("data-voyage-at"),"medbay");
   await deck.locator("canvas.calico-spatial-deck").waitFor();
-  await deck.locator(\'[data-voyage-select="navigator"]\').click();
+  await deck.locator('[data-voyage-select="navigator"]').click();
   await deck.locator("[data-voyage-control]").click();
   await page.keyboard.press("s");
-  await deck.locator(\'[data-voyage-crew="navigator"][data-voyage-at="spine"]\').waitFor();
+  await deck.locator('[data-voyage-crew="navigator"][data-voyage-at="spine"]').waitFor();
   await deck.locator("[data-voyage-control]").click();
-  await deck.locator(\'[data-voyage-crew="navigator"][data-voyage-at="bridge"]\').waitFor();
+  await deck.locator('[data-voyage-crew="navigator"][data-voyage-at="bridge"]').waitFor();
   // Actual cargo duty: navigator is reassigned from the bridge.
   await deck.locator('[data-voyage-select="navigator"]').click();
   await deck.locator('[data-voyage-room="cargo"]').click();
