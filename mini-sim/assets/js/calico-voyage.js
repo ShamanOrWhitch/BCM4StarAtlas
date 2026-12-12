@@ -465,7 +465,8 @@
       actions.get("buy").hidden = !sector || status.port !== "oni";
       actions.get("sell").hidden = !sector || status.port !== "opus";
       actions.get("fire").hidden = !sector || !status.combat;
-      actions.get("repair").hidden = !sector || (D ? D.hp() >= D.maxHp() - 1e-6 : state.hull >= core.RULES.maxHull);
+      const maintenance=session.maintenance();
+      actions.get("repair").hidden = !maintenance&&(!sector || (D ? D.hp() >= D.maxHp() - 1e-6 : state.hull >= core.RULES.maxHull));
       actions.get("emergency").hidden = !sector || !!D || state.hull !== 0;
       actions.get("emergency").disabled = !sector || !status.canEmergencyRepair;
       actions.get("emergency").textContent = l.emergency + " · " + (2 - state.emergencyRepairs) + "/2";
@@ -473,7 +474,9 @@
       actions.get("buy").disabled = !sector || !status.canBuy;
       actions.get("sell").disabled = !sector || !status.canSell;
       actions.get("fire").disabled = !sector || !status.canFire;
-      actions.get("repair").disabled = !sector || !status.canRepair;
+      actions.get("repair").disabled = !maintenance&&(!onboard||!session.canOrderRepair(selected,configuration));
+      const repairLabel=maintenance?(hooks.english()?"Cancel repair":"Отменить ремонт")+" · "+(maintenance.phase==="work"?maintenance.progress+"/"+maintenance.total:maintenance.phase==="paused"?(hooks.english()?"paused":"пауза"):(hooks.english()?"en route":"в пути")):l.repair+" · "+core.RULES.repairCost;
+      setText(actions.get("repair"),repairLabel);
       actions.get("buy").textContent = l.buy + " · " + core.RULES.buyPrice;
       actions.get("sell").textContent = l.sell + " · +" + core.RULES.sellPrice;
       feedback.hidden = !message;
@@ -512,7 +515,7 @@
         const assignment=session.job(id);
         actor.setAttribute("aria-label",label);
         actor.setAttribute("aria-pressed",String(id===selected));
-        setText(job,(assignment?.auto?l.jobNames[assignment.task]:(walking?l.move:crew.at==="medbay"?l.rest:l.idle))+" · "+l[crew.target]);
+        setText(job,(maintenance?.id===id?(hooks.english()?"Repair":"Ремонт")+" · "+maintenance.progress+"/"+maintenance.total:assignment?.auto?l.jobNames[assignment.task]:(walking?l.move:crew.at==="medbay"?l.rest:l.idle))+" · "+l[crew.target]);
         const values=session.needs(id);
         if(values){
           needs.dataset.satiety=String(values.satiety);needs.dataset.water=String(values.water);needs.dataset.energy=String(values.energy);
@@ -540,6 +543,7 @@
     });
     for (const action of ["buy", "sell", "fire", "repair", "emergency"]) {
       actions.get(action).addEventListener("click", () => {
+        if(action==="repair"&&session.maintenance()){session.cancelRepair();state=session.voyage();render();return;}
         if (!refreshLocation()) return;
         const rules = { powered: hooks.powered(), damage: host.damage(session.shipId) };
         message="";
@@ -548,8 +552,8 @@
           if(shot.fired&&!shot.hit)message="fatigueMiss";
           render();return;
         }
-        const next = action === "repair" ? core.repair(state, rules) : action === "emergency" ? core.emergencyRepair(state, rules)
-          : core.trade(state, action, rules);
+        if(action==="repair"){session.orderRepair(selected,rules);state=session.voyage();render();return;}
+        const next = action === "emergency" ? core.emergencyRepair(state, rules) : core.trade(state, action, rules);
         update(next);
         render();
       });

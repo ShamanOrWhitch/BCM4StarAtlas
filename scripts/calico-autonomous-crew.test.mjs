@@ -39,3 +39,24 @@ test("direct control takes the same crew, walks only adjacent nodes and resumes 
  for(let i=0;i<15;i++)s.tick(opt);
  assert.equal(s.voyage().crew.gunner.at,"bridge");assert.equal(s.job("gunner").task,"duty");
 });
+
+
+test("repair order walks to workshop, saves progress, pauses under possession and charges once",()=>{
+ const {C,F,s,storage}=fixture();
+ s.setVoyage({...s.voyage(),hull:5});
+ const credits=s.voyage().credits;
+ assert.ok(s.orderRepair("gunner",opt));
+ assert.equal(s.voyage().crew.gunner.at,"bridge");
+ for(let i=0;i<3;i++)s.tick(opt);
+ assert.equal(s.voyage().crew.gunner.at,"workshop");assert.equal(s.maintenance().progress,0);
+ s.tick(opt);assert.equal(s.maintenance().progress,1);assert.equal(s.voyage().hull,5);
+ const restored=C.createSession(storage,"calico-evac",F);
+ assert.equal(restored.maintenance().progress,1);
+ assert.ok(restored.beginControl("gunner"));restored.tick(opt);assert.equal(restored.maintenance().progress,1);
+ restored.endControl();for(let i=0;i<4;i++)restored.tick(opt);
+ assert.equal(restored.maintenance(),null);assert.equal(restored.voyage().hull,7);
+ assert.equal(restored.voyage().credits,credits-2);
+ assert.equal(restored.voyage().crew.gunner.target,"bridge");
+ for(let i=0;i<6;i++)restored.tick(opt);
+ assert.equal(restored.voyage().credits,credits-2);
+});

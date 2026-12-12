@@ -376,7 +376,37 @@
       debt[id]=restoreDebt(debt[id],period);
       supplies[kind]--;return true;
     }
+    const REPAIR_TICKS=5;
+    let maintenance=saved?.maintenance&&Object.hasOwn(jobs,saved.maintenance.id)&&isRoom(saved.maintenance.returnTarget)?
+      {id:saved.maintenance.id,returnTarget:saved.maintenance.returnTarget,progress:bounded(saved.maintenance.progress,REPAIR_TICKS-1,0),phase:"travel"}:null;
     let controlled=null;
+    function canOrderRepair(id,options){
+      const D=options?.damage;
+      return started&&!maintenance&&Object.hasOwn(jobs,id)&&voyage.hull>0&&voyage.credits>=RULES.repairCost&&
+        !D?.isCrewSurvivalClaimed?.(id)&&!D?.crewSurvival?.(id)?.incapacitated&&
+        (D?D.hp()>0&&D.hp()<D.maxHp()-1e-6:voyage.hull<RULES.maxHull);
+    }
+    function finishMaintenance(){
+      if(!maintenance)return false;
+      const {id,returnTarget}=maintenance;maintenance=null;
+      if(controlled?.id===id)controlled.target=returnTarget;
+      else voyage=order(voyage,id,returnTarget);
+      return true;
+    }
+    function workMaintenance(options,wasAtWork){
+      if(!maintenance)return;
+      const {id}=maintenance,D=options?.damage,m=voyage.crew[id];
+      if(!m||voyage.hull<=0||voyage.credits<RULES.repairCost||
+         (D?D.hp()>=D.maxHp()-1e-6:voyage.hull>=RULES.maxHull)){finishMaintenance();return;}
+      if(controlled?.id===id||D?.isCrewSurvivalClaimed?.(id)||D?.crewSurvival?.(id)?.incapacitated){maintenance.phase="paused";return;}
+      if(m.at!=="workshop"||m.target!=="workshop"||!wasAtWork){maintenance.phase="travel";return;}
+      if(!safeRoom("workshop",D)||!status(voyage,options).canRepair){maintenance.phase="paused";return;}
+      maintenance.phase="work";maintenance.progress++;
+      if(maintenance.progress<REPAIR_TICKS)return;
+      // The existing repair applies one completed workshop interval to BCMShipDamage.
+      // Credit is debited only if the physical repair succeeds.
+      voyage=repair(voyage,options);finishMaintenance();
+    }
     function releaseControl(){
       if(!controlled)return false;
       const {id,target}=controlled;controlled=null;
@@ -386,7 +416,7 @@
     function planJobs(options){
       const damage=options?.damage;
       for(const [id,job] of Object.entries(jobs)){
-        if(controlled?.id===id||!job.auto||damage?.isCrewSurvivalClaimed?.(id)||damage?.crewSurvival?.(id)?.incapacitated)continue;
+        if(controlled?.id===id||maintenance?.id===id||!job.auto||damage?.isCrewSurvivalClaimed?.(id)||damage?.crewSurvival?.(id)?.incapacitated)continue;
         const member=voyage.crew[id], values=needs(id);
         if(job.task==="food"||job.task==="water"){
           const kind=job.task;
@@ -444,6 +474,8 @@
         if(physicalChanged)options.damage.save();
         planJobs(options);
       }
+      const worker=maintenance&&voyage.crew[maintenance.id];
+      const wasAtWork=worker?.at==="workshop"&&worker?.target==="workshop";
       ticks++;
       if(options?.crewActive===true){
         for(const [id,member] of Object.entries(voyage.crew)){
@@ -457,11 +489,12 @@
           moveProgress[id]-=EXHAUSTION.moveDenominator;return true;
         }});
       }else voyage=step(voyage,options);
+      if(options?.crewActive===true)workMaintenance(options,wasAtWork);
     }
     function save() {
       const { hull, ...trip } = voyage;
       if(controlled&&trip.crew[controlled.id])trip.crew={...trip.crew,[controlled.id]:{...trip.crew[controlled.id],target:controlled.target}};
-      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, workshopStock, moveProgress, fatigueShots, jobs })); } catch {}
+      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, workshopStock, moveProgress, fatigueShots, jobs, maintenance })); } catch {}
     }
     if (saved?.version !== 2 && (saved || trip)) save();
     return {
@@ -469,6 +502,15 @@
       start(options) { if (!started) { started=true;if(options?.auto===true)for(const job of Object.values(jobs))job.auto=true;save(); } },
       job(id){return Object.hasOwn(jobs,id)?{...jobs[id]}:null;},
       controlled:()=>controlled?.id??null,
+      maintenance:()=>maintenance?{...maintenance,total:REPAIR_TICKS}:null,
+      canOrderRepair,
+      orderRepair(id,options){
+        if(!canOrderRepair(id,options))return false;
+        if(controlled?.id===id)releaseControl();
+        maintenance={id,returnTarget:isRoom(voyage.crew[id].target)?voyage.crew[id].target:jobs[id].duty,progress:0,phase:"travel"};
+        voyage=order(voyage,id,"workshop");save();return true;
+      },
+      cancelRepair(){if(!finishMaintenance())return false;save();return true;},
       beginControl(id,damage){
         if(!started||voyage.hull<=0||!voyage.crew[id]||damage?.isCrewSurvivalClaimed?.(id)||damage?.crewSurvival?.(id)?.incapacitated)return false;
         if(controlled?.id===id)return true;
@@ -490,12 +532,14 @@
       setAuto(id,on){
         if(!Object.hasOwn(jobs,id))return false;
         if(controlled?.id===id)releaseControl();
+        if(maintenance?.id===id)finishMaintenance();
         const job=jobs[id];job.auto=on===true;job.task="duty";
         job.duty=voyage.crew[id].target;save();return true;
       },
       command(id,room){
         if(!Object.hasOwn(jobs,id)||!isRoom(room))return false;
         if(controlled?.id===id)releaseControl();
+        if(maintenance?.id===id)finishMaintenance();
         jobs[id]={auto:false,duty:room,task:"duty"};
         voyage=order(voyage,id,room);save();return true;
       },
