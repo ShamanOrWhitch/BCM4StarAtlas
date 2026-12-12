@@ -109,6 +109,55 @@
     return {value:from+delta,blocked:false};
   }
 
+  // A conservative geometric witness with the tallest supported Crew body.
+  // This is not a browser playthrough. It rejects nominal graph jumps whose
+  // actual arc intersects a solid tile, and checks both travel directions.
+  function physicalPanelRoute(grid,opts={}){
+    const width=grid[0].length,rows=grid.length,body={halfWidth:.36,height:1.91};
+    const g=opts.dense?27:21,v=opts.dense?8.2:8.8;
+    const tile=(x,y)=>grid[rows-1-y]?.[x]||".";
+    const stand=(c,h)=>c>=0&&c<width&&h>=0&&h<rows&&
+      (h===0||SOLID[tile(c,h-1)])&&
+      !(h===0&&"ST".includes(tile(c,0)))&&!panelBodyBlocked(grid,0,c+.5,h,body);
+    const clear=(x,y)=>!panelBodyBlocked(grid,0,x,y,body);
+    const jump=(c,h,nc,nh)=>{
+      const disc=v*v-2*g*(nh-h);
+      if(disc<0)return false;
+      const duration=(v+Math.sqrt(disc))/g,dx=nc-c;
+      for(const delay of [0,.12,.24]){
+        if(duration-delay<.12||Math.abs(dx)/(duration-delay)>7.2)continue;
+        let ok=true;
+        const steps=Math.max(2,Math.ceil(duration*40));
+        for(let k=1;k<steps;k++){
+          const t=duration*k/steps,x=c+.5+dx*Math.max(0,(t-delay)/(duration-delay));
+          const y=h+v*t-g*t*t*.5;
+          if(!clear(x,y)){ok=false;break;}
+        }
+        if(ok)return true;
+      }
+      return false;
+    };
+    const targets=opts.hatch?[0,Math.floor(width/2),width-1]:[0,width-1];
+    const graph=new Map(),stands=[];
+    for(let c=0;c<width;c++)for(let h=0;h<rows;h++)if(stand(c,h))stands.push([c,h]);
+    for(const [c,h] of stands){
+      const edges=[];graph.set(c+","+h,edges);
+      for(const [nc,nh] of stands){
+        if(nc===c||Math.abs(nc-c)>4)continue;
+        const walk=nh===h&&Math.abs(nc-c)===1&&clear((c+nc)/2+.5,h);
+        if(walk||jump(c,h,nc,nh))edges.push(nc+","+nh);
+      }
+    }
+    for(const start of targets){
+      const key=start+",0";if(!graph.has(key))return false;
+      const seen=new Set([key]),queue=[key];
+      for(let i=0;i<queue.length;i++)for(const next of graph.get(queue[i])||[])
+        if(!seen.has(next)){seen.add(next);queue.push(next);}
+      if(!targets.every(c=>seen.has(c+",0")))return false;
+    }
+    return true;
+  }
+
   function crossable(grid) {
     var at = makeAt(grid);
     var solid = function (c, r) { return r < 0 ? true : !!SOLID[at(c, r)]; };
@@ -266,14 +315,20 @@
     var half = COLS / 2;
     var rand = seeded(cellSeed(seed, cell, o.run));
     var built = null;
-    for (var attempt = 0; attempt < 12; attempt += 1) {
+    const routeOpts={dense:cell?.astralMode==='dense',hatch:!!(cell?.open?.yp||cell?.open?.yn)};
+    for (var attempt = 0; attempt < 24; attempt += 1) {
       var tryIt = assemble(rand);
       if(cell&&cell.open&&(cell.open.yp||cell.open.yn))tryIt.grid=tryIt.grid.map(row=>row.slice(0,8)+".."+row.slice(10));
-      if (crossable(tryIt.grid)) { built = tryIt; built.carved = false; break; }
+      if (crossable(tryIt.grid)&&physicalPanelRoute(tryIt.grid,routeOpts)) { built = tryIt; built.carved = false; break; }
       built = tryIt;
       built.carved = true;
     }
-    if (built.carved) built.grid = carve(built.grid);
+    if (built.carved) {
+      built.grid=carve(built.grid);
+      // Retain overhead scenery where possible; last resort must have a
+      // verified continuous ground route, including the central hatch.
+      if(!physicalPanelRoute(built.grid,routeOpts))built.grid=built.grid.map(row=>row.replace(/[BMCR]/g,'.'));
+    }
     var surf = surfaces(built.grid, half);
     return {
       cols: COLS, rows: ROWS, grid: built.grid, chunks: built.chunks,
@@ -466,7 +521,7 @@
 
   root.BCMRingPanels = {
     buildPanel: buildPanel, cellSeed: cellSeed, crossable: crossable, CHUNKS: CHUNKS,
-    panelBodyBlocked: panelBodyBlocked, sweepPanelBody: sweepPanelBody,
+    panelBodyBlocked: panelBodyBlocked, sweepPanelBody: sweepPanelBody, physicalPanelRoute:physicalPanelRoute,
     panelDoors,cyclePanelDoor,doorContact,hatchContact,panelHatch,
     slicerClosedAt: slicerClosedAt,
     buildFlightPanel: buildFlightPanel, flightGapAt: flightGapAt, flightPitAt: flightPitAt, flightCrossable: flightCrossable, flightVelocity: flightVelocity, flightGateHit: flightGateHit, FLIGHT: FLIGHT
