@@ -513,9 +513,11 @@
         const label=host.postLabel(post,hooks.english()) || l[id] || post;
         setText(name, label + (/-\d+$/.test(id) ? " " + id.split("-").pop() : ""));
         const assignment=session.job(id);
+        const emergency=session.emergency(id);
+        actor.dataset.emergency=String(!!emergency);
         actor.setAttribute("aria-label",label);
         actor.setAttribute("aria-pressed",String(id===selected));
-        setText(job,(maintenance?.id===id?(hooks.english()?"Repair":"Ремонт")+" · "+maintenance.progress+"/"+maintenance.total:assignment?.auto?l.jobNames[assignment.task]:(walking?l.move:crew.at==="medbay"?l.rest:l.idle))+" · "+l[crew.target]);
+        setText(job,(emergency?(hooks.english()?"Shelter · resume ":"Укрытие · вернуться: ")+(l[emergency.returnTarget]||emergency.returnTarget):maintenance?.id===id?(hooks.english()?"Repair":"Ремонт")+" · "+maintenance.progress+"/"+maintenance.total:assignment?.auto?l.jobNames[assignment.task]:(walking?l.move:crew.at==="medbay"?l.rest:l.idle))+" · "+l[crew.target]);
         const values=session.needs(id);
         if(values){
           needs.dataset.satiety=String(values.satiety);needs.dataset.water=String(values.water);needs.dataset.energy=String(values.energy);

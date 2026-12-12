@@ -60,3 +60,45 @@ test("repair order walks to workshop, saves progress, pauses under possession an
  for(let i=0;i<6;i++)restored.tick(opt);
  assert.equal(restored.voyage().credits,credits-2);
 });
+
+
+test("crew evacuates an unsafe compartment, preserves the actual assignment and returns after stable air",()=>{
+ const {C,F,s,storage}=fixture();
+ s.command("gunner","turret");
+ const rooms=[{id:"nose",air:1},{id:"hold",air:0},{id:"stern",air:1}];
+ const damage={ship:()=>({rooms}),effects:()=>({hull:100}),crewSurvival:()=>({incapacitated:false})};
+ const opts={...opt,damage};
+ s.tick(opts);
+ assert.equal(s.voyage().crew.gunner.at,"bridge");
+ assert.equal(s.emergency("gunner").returnTarget,"turret");
+ assert.ok(s.emergency("quartermaster"));
+ assert.equal(s.voyage().crew.quartermaster.at,"aft");
+ assert.equal(C.staffed(s.voyage().crew,"cargo",damage),false);
+ const fresh=C.createSession(storage,"calico-evac",F);
+ assert.equal(fresh.emergency("gunner").returnTarget,"turret");
+ for(let i=0;i<5;i++)fresh.tick(opts);
+ assert.equal(fresh.voyage().crew.quartermaster.at,"power");
+ rooms[1].air=1;
+ fresh.tick(opts);fresh.tick(opts);assert.ok(fresh.emergency("gunner"));
+ rooms[1].air=0;fresh.tick(opts);assert.equal(fresh.emergency("gunner").stable,0);
+ rooms[1].air=1;
+ for(let i=0;i<10;i++)fresh.tick(opts);
+ assert.equal(fresh.emergency("gunner"),null);assert.equal(fresh.voyage().crew.gunner.at,"turret");
+ assert.equal(fresh.voyage().crew.quartermaster.at,"cargo");
+});
+test("hazard pauses repair without charging, manual reassignment changes return order without sending crew into fire",()=>{
+ const {s}=fixture();s.setVoyage({...s.voyage(),hull:5});
+ const rooms=[{id:"nose",air:1},{id:"hold",air:1,fire:0},{id:"stern",air:1}];
+ const damage={ship:()=>({rooms}),effects:()=>({hull:60}),hp:()=>60,maxHp:()=>100,crewSurvival:()=>({incapacitated:false})};
+ const opts={...opt,damage};const credits=s.voyage().credits;
+ assert.ok(s.orderRepair("gunner",opts));for(let i=0;i<4;i++)s.tick(opts);
+ assert.equal(s.maintenance().progress,1);
+ rooms[1].fire=.9;s.tick(opts);
+ assert.equal(s.maintenance().phase,"paused");assert.equal(s.maintenance().progress,1);
+ assert.ok(s.emergency("gunner"));assert.equal(s.voyage().credits,credits);
+ s.command("gunner","turret");assert.equal(s.maintenance(),null);
+ assert.equal(s.emergency("gunner").returnTarget,"turret");
+ for(let i=0;i<5;i++)s.tick(opts);
+ assert.notEqual(s.voyage().crew.gunner.at,"turret");
+ assert.equal(s.voyage().credits,credits);
+});

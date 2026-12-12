@@ -362,9 +362,53 @@
       return [id,{auto:job?.auto===true,duty:isRoom(job?.duty)?job.duty:(voyage.crew[id]?.target||room),
         task:job?.auto===true&&["food","water","rest","return"].includes(job.task)?job.task:"duty"}];
     }));
+    // Temporary safety orders are saved separately from regular duty, repair
+    // and direct-control orders. The only atmosphere owner is ShipDamage.
+    const emergencies=Object.fromEntries(Object.entries(saved?.emergencies??{}).filter(([id,e])=>
+      Object.hasOwn(jobs,id)&&isRoom(e?.returnTarget)&&isRoom(e?.shelter)).map(([id,e])=>[id,{
+      returnTarget:e.returnTarget,shelter:e.shelter,stable:bounded(e.stable,3,0)}]));
     function safeRoom(room,damage){
       const condition=compartmentConditions(room,damage);
       return !condition||(condition.air>=MIN_BREATHABLE_AIR&&condition.smoke<=.65&&condition.fire<=.2&&condition.water<=.6);
+    }
+    function nearestShelter(at,damage) {
+      let best=null,score=Infinity;
+      for(const room of Object.keys(NODES)){
+        if(!isRoom(room)||!safeRoom(room,damage))continue;
+        let node=at,cost=0;
+        for(let i=0;i<Object.keys(NODES).length&&node!==room;i++){
+          const next=nextNode(node,room,damage);
+          if(next===node){cost=Infinity;break;}
+          node=next;
+          cost+=safeRoom(node,damage)?1:9;
+        }
+        if(node===room&&cost<score){score=cost;best=room;}
+      }
+      return best;
+    }
+    function planEmergencies(damage){
+      if(!damage)return;
+      for(const [id,member] of Object.entries(voyage.crew)){
+        if(controlled?.id===id||damage.isCrewSurvivalClaimed?.(id)||damage.crewSurvival?.(id)?.incapacitated)continue;
+        let e=emergencies[id];
+        if(!e&&(!safeRoom(member.at,damage)||!safeRoom(member.target,damage))){
+          const shelter=nearestShelter(member.at,damage);
+          if(!shelter)continue;
+          e=emergencies[id]={returnTarget:isRoom(member.target)?member.target:jobs[id].duty,shelter,stable:0};
+        }
+        if(!e)continue;
+        // A second breach can invalidate a refuge before the crew gets there.
+        if(!safeRoom(e.shelter,damage)){
+          const shelter=nearestShelter(member.at,damage);
+          if(shelter)e.shelter=shelter;
+          e.stable=0;
+        }
+        if(safeRoom(e.returnTarget,damage)&&safeRoom(member.at,damage))e.stable=Math.min(3,e.stable+1);
+        else e.stable=0;
+        if(e.stable>=3){
+          delete emergencies[id];voyage=order(voyage,id,e.returnTarget);
+        }else voyage=order(voyage,id,e.shelter);
+      }
     }
     const validSupply=kind=>kind==="food"||kind==="water";
     const canUseSupply=(id,kind)=>started&&voyage.hull>0&&validSupply(kind)&&supplies[kind]>0&&!!needs(id)&&
@@ -382,14 +426,15 @@
     let controlled=null;
     function canOrderRepair(id,options){
       const D=options?.damage;
-      return started&&!maintenance&&Object.hasOwn(jobs,id)&&voyage.hull>0&&voyage.credits>=RULES.repairCost&&
+      return started&&!maintenance&&!emergencies[id]&&Object.hasOwn(jobs,id)&&voyage.hull>0&&voyage.credits>=RULES.repairCost&&
         !D?.isCrewSurvivalClaimed?.(id)&&!D?.crewSurvival?.(id)?.incapacitated&&
         (D?D.hp()>0&&D.hp()<D.maxHp()-1e-6:voyage.hull<RULES.maxHull);
     }
     function finishMaintenance(){
       if(!maintenance)return false;
       const {id,returnTarget}=maintenance;maintenance=null;
-      if(controlled?.id===id)controlled.target=returnTarget;
+      if(emergencies[id])emergencies[id].returnTarget=returnTarget;
+      else if(controlled?.id===id)controlled.target=returnTarget;
       else voyage=order(voyage,id,returnTarget);
       return true;
     }
@@ -398,7 +443,7 @@
       const {id}=maintenance,D=options?.damage,m=voyage.crew[id];
       if(!m||voyage.hull<=0||voyage.credits<RULES.repairCost||
          (D?D.hp()>=D.maxHp()-1e-6:voyage.hull>=RULES.maxHull)){finishMaintenance();return;}
-      if(controlled?.id===id||D?.isCrewSurvivalClaimed?.(id)||D?.crewSurvival?.(id)?.incapacitated){maintenance.phase="paused";return;}
+      if(emergencies[id]||controlled?.id===id||D?.isCrewSurvivalClaimed?.(id)||D?.crewSurvival?.(id)?.incapacitated){maintenance.phase="paused";return;}
       if(m.at!=="workshop"||m.target!=="workshop"||!wasAtWork){maintenance.phase="travel";return;}
       if(!safeRoom("workshop",D)||!status(voyage,options).canRepair){maintenance.phase="paused";return;}
       maintenance.phase="work";maintenance.progress++;
@@ -416,7 +461,7 @@
     function planJobs(options){
       const damage=options?.damage;
       for(const [id,job] of Object.entries(jobs)){
-        if(controlled?.id===id||maintenance?.id===id||!job.auto||damage?.isCrewSurvivalClaimed?.(id)||damage?.crewSurvival?.(id)?.incapacitated)continue;
+        if(emergencies[id]||controlled?.id===id||maintenance?.id===id||!job.auto||damage?.isCrewSurvivalClaimed?.(id)||damage?.crewSurvival?.(id)?.incapacitated)continue;
         const member=voyage.crew[id], values=needs(id);
         if(job.task==="food"||job.task==="water"){
           const kind=job.task;
@@ -472,6 +517,7 @@
           workTicks[id]=Math.max(0,Math.min(debtCap(NEED_PERIOD_SECONDS.energy),workTicks[id]+(resting?-1:1)));
         }
         if(physicalChanged)options.damage.save();
+        planEmergencies(options.damage);
         planJobs(options);
       }
       const worker=maintenance&&voyage.crew[maintenance.id];
@@ -494,7 +540,7 @@
     function save() {
       const { hull, ...trip } = voyage;
       if(controlled&&trip.crew[controlled.id])trip.crew={...trip.crew,[controlled.id]:{...trip.crew[controlled.id],target:controlled.target}};
-      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, workshopStock, moveProgress, fatigueShots, jobs, maintenance })); } catch {}
+      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, workshopStock, moveProgress, fatigueShots, jobs, maintenance, emergencies })); } catch {}
     }
     if (saved?.version !== 2 && (saved || trip)) save();
     return {
@@ -502,6 +548,7 @@
       start(options) { if (!started) { started=true;if(options?.auto===true)for(const job of Object.values(jobs))job.auto=true;save(); } },
       job(id){return Object.hasOwn(jobs,id)?{...jobs[id]}:null;},
       controlled:()=>controlled?.id??null,
+      emergency:id=>emergencies[id]?{...emergencies[id]}:null,
       maintenance:()=>maintenance?{...maintenance,total:REPAIR_TICKS}:null,
       canOrderRepair,
       orderRepair(id,options){
@@ -516,7 +563,7 @@
         if(controlled?.id===id)return true;
         releaseControl();
         const member=voyage.crew[id];
-        controlled={id,target:isRoom(member.target)?member.target:jobs[id].duty};
+        controlled={id,target:emergencies[id]?.returnTarget??(isRoom(member.target)?member.target:jobs[id].duty)};
         voyage={...voyage,crew:{...voyage.crew,[id]:{...member,target:member.at}}};
         save();return true;
       },
@@ -534,14 +581,15 @@
         if(controlled?.id===id)releaseControl();
         if(maintenance?.id===id)finishMaintenance();
         const job=jobs[id];job.auto=on===true;job.task="duty";
-        job.duty=voyage.crew[id].target;save();return true;
+        job.duty=emergencies[id]?.returnTarget??voyage.crew[id].target;save();return true;
       },
       command(id,room){
         if(!Object.hasOwn(jobs,id)||!isRoom(room))return false;
         if(controlled?.id===id)releaseControl();
         if(maintenance?.id===id)finishMaintenance();
         jobs[id]={auto:false,duty:room,task:"duty"};
-        voyage=order(voyage,id,room);save();return true;
+        if(emergencies[id])emergencies[id].returnTarget=room;
+        else voyage=order(voyage,id,room);save();return true;
       },
       setFit(next) { if (next !== fit) { fit=next; save(); } },
       setVoyage(next) { if (next !== voyage) { voyage=next; save(); } },
