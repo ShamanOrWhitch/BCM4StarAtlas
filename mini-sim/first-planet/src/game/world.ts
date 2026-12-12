@@ -1429,6 +1429,35 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   mapGroup.name = "planet-map";
   scene.add(mapGroup);
   const oldLap = [water, shoal, island, grass, tower, goldSun, roseSun];
+  const deckGroup=new THREE.Group();deckGroup.name="race-viaducts";scene.add(deckGroup);
+  let deckFor:Race["openWorld"]|undefined;
+  function showViaducts(open:Race["openWorld"]){
+    if(deckFor===open)return;deckFor=open;
+    retireMany([...deckGroup.children]);
+    if(!open||!open.viaducts.length)return;
+    const road=new THREE.MeshStandardMaterial({color:0x596777,roughness:.82,side:THREE.DoubleSide});
+    const trim=new THREE.MeshStandardMaterial({color:0xd2ad71,roughness:.8});
+    let columns=0;
+    for(const deck of open.viaducts){
+      const positions:number[]=[],indices:number[]=[];
+      for(let i=0;i<deck.points.length;i++){
+        const p=deck.points[i],a=deck.points[Math.max(0,i-1)],b=deck.points[Math.min(deck.points.length-1,i+1)];
+        const dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;
+        for(const side of [-1,1])positions.push(p.x-dz/l*deck.half*side,ROAD_Y+p.y+.025,p.z+dx/l*deck.half*side);
+        if(i){const k=(i-1)*2;indices.push(k,k+2,k+1,k+1,k+2,k+3);}
+        if(i%4===0){
+          const base=open.height(p.x,p.z),h=p.y-base;
+          if(h>1){
+            const column=new THREE.Mesh(new THREE.BoxGeometry(1.8,h,1.8),trim);
+            column.position.set(p.x,ROAD_Y+base+h/2,p.z);deckGroup.add(column);columns++;
+          }
+        }
+      }
+      const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();
+      const mesh=new THREE.Mesh(g,road);mesh.name="viaduct-"+deck.id;deckGroup.add(mesh);
+    }
+    if(!columns)trim.dispose();
+  }
   function showMap(map: PlanetMap | null) {
     if (map === mapShown) return;
     mapShown = map;
@@ -1787,10 +1816,12 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       ensureScenery(race);
       ensureTrack(race.track);
       showMap(race.map);
+      showViaducts(race.openWorld);
       ensureMapStock(race);
       ensureLandmark();
       ensureGates(race);
       const driveY=(x:number,z:number)=>race.openWorld?ROAD_Y+race.openWorld.height(x,z):gy(x,z);
+      const playerY=()=>race.openWorld&&race.cars[0].altitude!==null?ROAD_Y+race.cars[0].altitude!:driveY(race.cars[0].x,race.cars[0].z)+(race.cars[0].y||0);
       // BUG-068: only construct visible karts after the fleet has settled.
       // The real loading gate is exercised by scripts/first-planet-race-load-probe.mjs.
       if (fleetSettled) {
@@ -1810,7 +1841,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       race.cars.forEach((car, i) => {
         const kart = karts[i];
         if (!kart) return;
-        kart.group.position.set(car.x, driveY(car.x, car.z) + (car.y || 0), car.z);
+        kart.group.position.set(car.x, race.openWorld&&car.altitude!==null?ROAD_Y+car.altitude:driveY(car.x, car.z) + (car.y || 0), car.z);
         kart.group.rotation.y = car.yaw;
         const spin = car.speed * dt * 3.2;
         for (const wheel of kart.wheels) wheel.rotation.x += spin;
@@ -2021,15 +2052,15 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         }
         lookS.copy(camera.position);
       } else if (phase === "finish") {
-        desired.set(you.x - fx * 16 + 8, driveY(you.x, you.z)+18, you.z - fz * 16);
+        desired.set(you.x - fx * 16 + 8, playerY()+18, you.z - fz * 16);
         camera.position.lerp(desired, 1 - Math.exp(-2.2 * dt));
-        camera.lookAt(you.x, driveY(you.x,you.z)+1.5, you.z);
+        camera.lookAt(you.x, playerY()+1.5, you.z);
       } else {
         const dist = view === 1 ? 8.2 : view === 2 ? 18 : 11.5;
         const height = view === 1 ? 2.4 : 5.6;
-        desired.set(you.x - fx * dist, driveY(you.x - fx * dist, you.z - fz * dist) + height, you.z - fz * dist);
+        desired.set(you.x - fx * dist, playerY() + height, you.z - fz * dist);
         camera.position.lerp(desired, 1 - Math.exp(-4.2 * dt));
-        look.set(you.x + fx * 7, driveY(you.x + fx * 7, you.z + fz * 7) + 1.4, you.z + fz * 7);
+        look.set(you.x + fx * 7, playerY() + 1.4, you.z + fz * 7);
         lookS.lerp(look, 1 - Math.exp(-6 * dt));
         camera.lookAt(lookS);
         const kick = you.boost > 0 ? 8 : 0;

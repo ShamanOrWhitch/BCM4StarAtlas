@@ -1,5 +1,6 @@
 import type { PlanetMap, MapHouse } from "./world-map";
 import type { Sample } from "./track";
+import {createViaducts,deckAt,type Surface} from "./race-elevation";
 type Point={x:number;z:number};
 type Segment={a:Point;b:Point};
 const CELL=48;
@@ -15,7 +16,8 @@ export function gateCrossing(a:Point,b:Point,gate:Sample,half:number){
   const f=-u/(v-u);
   return Math.abs((ax+(bx-ax)*f)*gate.nx+(az+(bz-az)*f)*gate.nz)<=half;
 }
-export function createOpenRoadWorld(map:PlanetMap){
+export function createOpenRoadWorld(map:PlanetMap,seed=1){
+  const viaducts=createViaducts(map,seed);
   const roads=new Map<string,Segment[]>(),houses=new Map<string,MapHouse[]>();
   for(const road of [...map.roads,...map.streets])for(let i=1;i<road.points.length;i++){
     const a=road.points[i-1],b=road.points[i],seg={a,b};
@@ -41,5 +43,10 @@ export function createOpenRoadWorld(map:PlanetMap){
     const road=onRoad(x,z),height=road?map.roadHeight(x,z):map.height(x,z);
     return{road,height,water:!road&&height<map.sea+.15};
   }
-  return{surface,onRoad,nearbyHouses,height(x:number,z:number){return surface(x,z).height;}};
+  function surfaces(x:number,z:number):Surface[]{
+    const out:Surface[]=[{...surface(x,z),deck:null}];
+    for(const d of viaducts){const height=deckAt(d,x,z);if(height!==null)out.push({height,road:true,water:false,deck:d.id});}
+    return out;
+  }
+  return{surface,surfaces,viaducts,onRoad,nearbyHouses,height(x:number,z:number){return surface(x,z).height;}};
 }

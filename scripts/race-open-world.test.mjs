@@ -21,3 +21,26 @@ test("Twinsun world derby is not a road corridor, classic remains available",()=
  Object.assign(you,candidate,{speed:0,lat:0});r.step(1/60,{throttle:0,brake:0,steer:0,drift:false,handbrake:false,use:false},true);
  assert.ok(Math.hypot(you.x-candidate.x,you.z-candidate.z)<1);
 });
+
+
+test("Twinsun bypasses: reproducible, separate surfaces, gravity and landing",async()=>{
+ const {stepElevation,sameElevation}=await import("../mini-sim/first-planet/src/game/race-elevation.ts");
+ const r=createRace(7,"first",1,"derby","world"),w=r.openWorld;
+ assert.ok(w.viaducts.length>=1);
+ assert.deepEqual(w.viaducts,createRace(7,"first",1,"derby","world").openWorld.viaducts);
+ assert.notDeepEqual(w.viaducts,createRace(8,"first",1,"derby","world").openWorld.viaducts);
+ const deck=w.viaducts[0],middle=deck.points[Math.floor(deck.points.length/2)],surfaces=w.surfaces(middle.x,middle.z);
+ assert.ok(surfaces.some(s=>s.deck===deck.id&&s.height-surfaces[0].height>6));
+ const c={altitude:surfaces[0].height,verticalSpeed:0,deck:null,airT:0};
+ stepElevation(c,surfaces,1/60);assert.equal(c.deck,null);
+ const ground={height:0,road:true,water:false,deck:null},upper={...ground,height:10,deck:1};
+ const a={altitude:10,verticalSpeed:0,deck:1,airT:0};
+ stepElevation(a,[ground],1/60);assert.ok(a.airT>0&&a.altitude<10);
+ let hit=0;for(let i=0;i<180;i++)hit=Math.max(hit,stepElevation(a,[ground],1/60));
+ assert.equal(a.altitude,0);assert.equal(a.airT,0);assert.ok(hit>10);
+ assert.equal(sameElevation(0,10),false);
+ const jump={altitude:0,verticalSpeed:0,deck:null,airT:0};
+ stepElevation(jump,[ground,upper],1/60,8);assert.ok(jump.altitude>0&&jump.airT>0);
+ for(let i=0;i<180;i++)stepElevation(jump,[ground,upper],1/60);
+ assert.equal(jump.altitude,0);assert.equal(jump.deck,null);
+});

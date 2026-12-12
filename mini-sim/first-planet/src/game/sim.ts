@@ -2,6 +2,7 @@ import { createSeededRandom } from "./seed";
 import {createLapGhost,ghostTrackKey} from "./race-ghost";
 import {velocity,pairImpulse,wallImpulse,damageSystems} from "./race-contact";
 import {createOpenRoadWorld,gateCrossing} from "./race-open-world";
+import {stepElevation,sameElevation} from "./race-elevation";
 import { loadRaceKind, loadRaceLevel, raceModeFor, type RaceKind, type RaceMode } from "./race-modes";
 import { createPlanetMap, pickRoute, type PlanetMap, type Route } from "./world-map";
 import {
@@ -100,6 +101,7 @@ export type Car = {
   airT: number;
   airDur: number;
   rampCd: number;
+  altitude:number|null;verticalSpeed:number;deck:number|null;
 };
 
 /** A world direction (dx, dz) from a car's centre, as a unit direction in the car's own frame. */
@@ -283,6 +285,7 @@ function makeCar(
     airT: 0,
     airDur: 0,
     rampCd: 0,
+    altitude:null,verticalSpeed:0,deck:null,
     engine: 100,left:100,right:100,brake:100,
     engineTick: 0,
     misfire: 0,
@@ -565,6 +568,7 @@ function respawnCar(car: Car, track: Track) {
   car.drifting = false;
   car.drift = 0;
   car.gateNext = -1;
+  car.altitude=null;car.verticalSpeed=0;car.deck=null;car.airT=0;car.y=0;
 }
 
 function progress(car: Car, length: number) {
@@ -654,7 +658,7 @@ function derbyHunt(car: Car, race: Race, dodging: boolean): DriveInput | null {
     if (d < hunterD) { hunterD = d; hunter = c; }
   }
   for (const other of race.cars) {
-    if (other === car || other.wrecked || other.finished) continue;
+    if (other === car || other.wrecked || other.finished || (race.openWorld&&!sameElevation(car.altitude,other.altitude,5))) continue;
     if (other === you && car !== hunter) continue;
     const d = Math.hypot(other.x - car.x, other.z - car.z) * (other === you ? 0.6 : 1);
     if (d < best) { best = d; prey = other; }
@@ -819,6 +823,8 @@ function aiDrive(car: Car, race: Race): DriveInput {
 
 function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
   const track = race.track;
+  if(race.openWorld&&car.altitude===null)car.altitude=race.openWorld.height(car.x,car.z);
+  const grip=race.openWorld&&car.airT>0?.08:1;
   if (car.finished) {
     car.speed *= Math.exp(-1.4 * dt);
     car.lat *= Math.exp(-6 * dt);
@@ -836,7 +842,7 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
     // Verified by the complete-lap controller in scripts/race-balance.test.mjs.
     const derby = race.mode.kind === "derby";
     const drive = derby ? 0.2 + 0.8 * (car.engine / 100) : 0.55 + 0.45 * (car.engine / 100);
-    car.speed += (input.throttle * (derby ? 26 : 34) * drive - input.brake * 48 * (.38+.62*car.brake/100)) * dt;
+    car.speed += (input.throttle * (derby ? 26 : 34) * drive - input.brake * 48 * (.38+.62*car.brake/100)) * dt * grip;
     const coast = input.throttle < 0.05 && input.brake < 0.05;
     car.speed *= Math.exp(-(coast ? 0.42 : 0.18) * dt);
     const cap =
@@ -871,9 +877,10 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
   const wantDrift = !handbrake && input.drift && sp > 9 && Math.abs(input.steer) > 0.15 && !car.finished;
   const stabilizers=(car.left+car.right)/200;
   const pull=sp>5?(car.right-car.left)/100*.22:0;
-  car.yaw += (input.steer * (handbrake ? 3.6 : wantDrift ? 2.45 : 2.05) * (.5+.5*stabilizers)+pull) * speedFactor * reverse * dt;
+  car.yaw += (input.steer * (handbrake ? 3.6 : wantDrift ? 2.45 : 2.05) * (.5+.5*stabilizers)+pull) * speedFactor * reverse * dt * grip;
 
-  if (handbrake) {
+  if(grip<1){car.drifting=false;car.drift=0;}
+  else if (handbrake) {
     // A handbrake turns the nose and dumps speed. It does not store a drift boost.
     car.drifting = false;
     car.drift = 0;
@@ -908,8 +915,9 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
       car.speed*=.3;car.lat*=.3;
     }
     const ground=open.surface(car.x,car.z);
-    if(car.airT<=0){
-      if(ground.water){car.x=oldX;car.z=oldZ;car.speed*=-.18;car.lat*=.2;}
+    const surfaces=open.surfaces(car.x,car.z);
+    if(car.airT<=0&&car.deck===null){
+      if(ground.water&&!surfaces.some(s=>s.deck!==null&&sameElevation(s.height,car.altitude,.9))){car.x=oldX;car.z=oldZ;car.speed*=-.18;car.lat*=.2;}
       else if(!ground.road){car.speed*=Math.exp(-.48*dt);car.lat*=Math.exp(-1.2*dt);}
       for(const h of open.nearbyHouses(car.x,car.z)){
         const dx=car.x-h.x,dz=car.z-h.z,dist=Math.hypot(dx,dz),reach=h.r+1.3;
@@ -922,6 +930,25 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
           const dir=localDir(car,-nx,-nz);hurt(car,{...dir,power:damage});car.wreckCd=.6;car.hit="ram";car.hazardCd=.6;
         }
       }
+    }
+    let launch=0;
+    if(car.airT<=0&&car.deck===null&&car.rampCd<=0&&car.speed>15){
+      for(const r of race.ramps){
+        const fx=-Math.sin(r.yaw),fz=-Math.cos(r.yaw),dx=car.x-r.x,dz=car.z-r.z;
+        const before=(oldX-r.x)*fx+(oldZ-r.z)*fz,after=dx*fx+dz*fz;
+        if(before<r.len*.5&&after>=r.len*.5&&Math.abs(dx*fz-dz*fx)<r.half){
+          launch=Math.min(14,car.speed*1.1/r.len);car.rampCd=2;break;
+        }
+      }
+    }
+    const hit=stepElevation(car,open.surfaces(car.x,car.z),dt,launch);
+    if(hit>7){
+      const damage=(hit-7)*2;
+      car.hull=Math.max(0,car.hull-damage);hurt(car,{x:0,z:-.2,power:damage});car.speed*=.78;
+      car.hazardCd=.5;car.hit="ram";
+    }
+    if(car.altitude!==null&&car.altitude<race.map.sea-2){
+      car.hull=Math.max(0,car.hull-12);respawnCar(car,track);
     }
   }
   const proj = project(track, car.x, car.z, car.hint);
@@ -1051,6 +1078,7 @@ function derbyStep(race: Race, dt: number) {
     car.ramBoost = Math.max(0, car.ramBoost - dt);
     car.rampCd = Math.max(0, car.rampCd - dt);
     // Ramps: a fast car crossing one leaves the ground on an arc as high as its speed allows.
+    if(race.openWorld)continue;
     if (car.airT > 0) {
       car.airT += dt;
       const t = car.airT / car.airDur;
@@ -1075,7 +1103,7 @@ function derbyStep(race: Race, dt: number) {
     if(b.broken)continue;
     for (const car of cars) {
       if(b.broken)break;
-      if (car.wrecked || car.airT > 0) continue;
+      if (car.wrecked || (!race.openWorld&&car.airT > 0) || (race.openWorld&&!sameElevation(car.altitude,race.openWorld.height(b.x,b.z)))) continue;
       const dx = car.x - b.x, dz = car.z - b.z;
       const d = Math.hypot(dx, dz);
       const reach = b.r + 1.3;
@@ -1108,7 +1136,7 @@ function derbyStep(race: Race, dt: number) {
     for (let j = i + 1; j < cars.length; j += 1) {
       const a = cars[i], b = cars[j];
       if (a.wrecked || b.wrecked || (a.finished && !a.you) || (b.finished && !b.you)) continue;
-      if (a.airT > 0 || b.airT > 0) continue; // one of them is over the other, in the air
+      if (race.openWorld?!sameElevation(a.altitude,b.altitude):a.airT>0||b.airT>0)continue;
       const dx = b.x - a.x, dz = b.z - a.z;
       const d = Math.hypot(dx, dz);
       if (d >= 3 || d < 1e-6) continue;
@@ -1145,7 +1173,7 @@ function derbyStep(race: Race, dt: number) {
   // Wrecks are in the way: a bump, a little damage, pushed out.
   for (const w of race.wrecks) {
     for (const car of cars) {
-      if (car.wrecked || cars.indexOf(car) === w.car) continue;
+      if (car.wrecked || cars.indexOf(car) === w.car || (race.openWorld&&!sameElevation(car.altitude,cars[w.car]?.altitude??null))) continue;
       const dx = car.x - w.x, dz = car.z - w.z;
       const d = Math.hypot(dx, dz);
       if (d >= 3.2 || d < 1e-6) continue;
@@ -1201,7 +1229,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
   const race: Race = {
     seed: locationSeed,
     course,
-    openWorld:map&&course==="world"&&mode.kind==="derby"?createOpenRoadWorld(map):null,
+    openWorld:map&&course==="world"&&mode.kind==="derby"?createOpenRoadWorld(map,locationSeed):null,
     planet,
     mode,
     level: mode.level,
@@ -1240,7 +1268,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
           continue;
         }
         for (const car of this.cars) {
-          if (car.item || car.finished) continue;
+          if (car.item || car.finished || (this.openWorld&&!sameElevation(car.altitude,this.openWorld.height(box.x,box.z)))) continue;
           const dx = car.x - box.x;
           const dz = car.z - box.z;
           if (dx * dx + dz * dz < 9.6) {
@@ -1265,16 +1293,16 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
         for (const trap of this.traps) {
           const dx = car.x - trap.x;
           const dz = car.z - trap.z;
-          if (dx * dx + dz * dz < 7.2) strike(car, "trap");
+          if (dx * dx + dz * dz < 7.2 && (!this.openWorld||sameElevation(car.altitude,this.openWorld.height(trap.x,trap.z)))) strike(car, "trap");
         }
         for (const mob of this.mobs) {
           const dx = car.x - mob.x;
           const dz = car.z - mob.z;
-          if (dx * dx + dz * dz < 5.8) strike(car, "mob");
+          if (dx * dx + dz * dz < 5.8 && (!this.openWorld||sameElevation(car.altitude,this.openWorld.height(mob.x,mob.z)))) strike(car, "mob");
         }
       }
       const you = this.cars[0];
-      const inside = carInPit(you, this.track, this.pit);
+      const inside = carInPit(you, this.track, this.pit)&&(!this.openWorld||sameElevation(you.altitude,this.openWorld.height(you.x,you.z),1));
       const hurt = you.hull < 98 || you.engine < 98||Math.min(you.left,you.right,you.brake)<98;
       if (!this.pitting && hurt && you.speed < 26 && inside) this.pitting = true;
       if (this.pitting && !inside && you.speed > 10) this.pitting = false;
