@@ -177,6 +177,7 @@ export function restartRoom(b: Board): boolean {
   b.moved = [];
   b.ticks += 1;
   b.phase = b.ticks;
+  b.ballMoved=false;
   return true;
 }
 
@@ -229,6 +230,7 @@ export const bombAt = (b: Board, s: number, x: number, y: number) => b.bombs.fin
 
 /** Where a rock may go: empty, an empty plate, an open door; never where the ball or a diskette is. */
 function freeForRock(b: Board, s: number, x: number, y: number): boolean {
+  if(!inRect(roomRect(b),x,y))return false;
   const c = at(b, s, x, y);
   if (b.player.side === s && b.player.x === x && b.player.y === y) return false;
   if (bombAt(b, s, x, y)) return false;
@@ -248,9 +250,9 @@ export function move(b: Board, dir: Dir): Board {
   } else if (dx || dy) {
     const s = b.player.side;
     const x = b.player.x + dx, y = b.player.y + dy;
-    const c = at(b, s, x, y);
+    const c = inRect(roomRect(b),x,y)?at(b, s, x, y):"#";
     const go = () => { b.player.x = x; b.player.y = y; };
-    const mob = mobAt(b, s, x, y);
+    const mob = inRect(roomRect(b),x,y)?mobAt(b, s, x, y):undefined;
     if (mob && b.power > 0) {
       // A powered ball eats the mob.
       mob.alive = false;
@@ -281,8 +283,18 @@ export function move(b: Board, dir: Dir): Board {
     } else if (c === "E") {
       if (b.cores >= b.need) { go(); b.state = "won"; }
     } else if (c === "O") {
-      go();
-      b.player.side = (1 - s) as 0 | 1;
+      // A hole is a physical connection, not permission to enter solid
+      // hardware or to materialize inside an armed diskette on the far face.
+      const other=(1-s) as 0|1;
+      const dest=at(b,other,x,y);
+      const enemy=mobAt(b,other,x,y);
+      if((dest==="O"||dest===" "||dest==="_")&&!bombAt(b,other,x,y)){
+        go();b.player.side=other;
+        if(enemy){
+          if(b.power>0)enemy.alive=false;
+          else {b.state="crushed";b.cause="mob";return b;}
+        }
+      }
     } else if (c === "G") {
       const r = b.rooms;
       const gate = r && r.gates[r.at];
@@ -296,6 +308,7 @@ export function move(b: Board, dir: Dir): Board {
         b.power = 0;
         b.ticks += 1;
         b.phase = b.ticks;
+        b.ballMoved=false;
         r.save = snapshot(b);
         return b;
       }
@@ -304,7 +317,7 @@ export function move(b: Board, dir: Dir): Board {
     } else if (c === "o" && dy === 0 && !b.falling.has(key(s, x, y))) {
       const bx = x + dx;
       const beyond = at(b, s, bx, y);
-      if ((beyond === " " || beyond === "_" || (beyond === "D" && doorsOpen(b, s, bx, y))) && !mobAt(b, s, bx, y) && !bombAt(b, s, bx, y)) {
+      if (inRect(roomRect(b),bx,y) && (beyond === " " || beyond === "_" || (beyond === "D" && doorsOpen(b, s, bx, y))) && !mobAt(b, s, bx, y) && !bombAt(b, s, bx, y)) {
         b.sides[s].cells[y][bx] = "o";
         b.sides[s].cells[y][x] = emptyOf(b, s, x, y);
         b.moved.push([s, x, y, bx, y]);
@@ -363,12 +376,13 @@ export function tick(b: Board): Board {
 /** Diskettes count down; one at zero blows its 3×3 (and sets off any diskette in it). */
 function fuse(b: Board) {
   for (const k of b.bombs) k.t -= 1;
+  const q=roomRect(b);
   const queue = b.bombs.filter((k) => k.t <= 0);
   b.bombs = b.bombs.filter((k) => k.t > 0);
   while (queue.length) {
     const k = queue.shift()!;
     for (let y = k.y - 1; y <= k.y + 1; y += 1) for (let x = k.x - 1; x <= k.x + 1; x += 1) {
-      if (x < 0 || y < 0 || x >= b.w || y >= b.h) continue;
+      if (x < 0 || y < 0 || x >= b.w || y >= b.h || !inRect(q,x,y)) continue;
       const c = b.sides[k.s].cells[y][x];
       if (c === "#" || c === "*" || c === "E" || c === "O" || c === "G" || c === "D") continue;
       if (c === "." || c === "o" || c === "%" || c === "p" || c === "f") b.sides[k.s].cells[y][x] = emptyOf(b, k.s, x, y);
@@ -469,7 +483,7 @@ function moveMobs(b: Board, q: [number, number, number, number]) {
     if (!m.alive || m.x < q[0] || m.x > q[2] || m.y < q[1] || m.y > q[3]) continue;
     const tryDir = (d: number) => {
       const [dx, dy] = DIRS[d];
-      if (!mobFree(b, m.side, m.x + dx, m.y + dy)) return false;
+      if (!inRect(q,m.x+dx,m.y+dy)||!mobFree(b, m.side, m.x + dx, m.y + dy)) return false;
       m.dir = d;
       m.x += dx;
       m.y += dy;

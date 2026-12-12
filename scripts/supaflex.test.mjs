@@ -506,3 +506,26 @@ test("a counterweight can pass an open door without destroying its ability to cl
  assert.deepEqual(b.player,{x:5,y:2,side:0},"closed gate cannot be crossed");
  assert.equal(b.sides[0].cells[3][5],"D");
 });
+
+
+test("SupaFlex holes reject a solid or armed destination, and resolve far-face enemies immediately",()=>{
+ const fixture=(dest)=>board(["#######","#@O  E#","#######"],["#######","# "+dest+"   #","#######"]);
+ for(const dest of ["#","o","%","D"]){
+   const b=fixture(dest);core.move(b,"R");assert.deepEqual(b.player,{x:1,y:1,side:0});assert.equal(b.state,"play");
+ }
+ const armed=fixture("O");armed.bombs=[{s:1,x:2,y:1,t:3}];core.move(armed,"R");
+ assert.equal(armed.player.side,0);assert.equal(armed.player.x,1);
+ const enemy=fixture("O");enemy.mobs.push({kind:"d",x:2,y:1,side:1,dir:1,alive:true,mirror:false});
+ core.move(enemy,"R");assert.equal(enemy.state,"crushed");assert.equal(enemy.cause,"mob");
+ const powered=fixture("O");powered.power=2;powered.mobs.push({kind:"d",x:2,y:1,side:1,dir:1,alive:true,mirror:false});
+ core.move(powered,"R");assert.equal(powered.player.side,1);assert.equal(powered.state,"play");assert.equal(powered.mobs[0].alive,false);
+});
+test("room walls are an actual simulation boundary even with an open edge",()=>{
+ const b=core.createBoard({sides:[["########","#@   o #","#     %#","########"],null],rooms:{rw:4,rh:4,cols:2,order:[0,1],gates:[[3,1,0],[6,1,0]],starts:[[1,1,0],[4,1,0]],need:[0,0],roll:[false,false]}});
+ core.move(b,"R");core.move(b,"R");core.move(b,"R");
+ assert.equal(b.player.x,3);assert.equal(b.rooms.at,0);
+ assert.equal(b.sides[0].cells[1][5],"o","inactive rock must not fall");
+ b.disks=1;core.move(b,"B");core.move(b,"L");core.move(b,"L");
+ assert.ok(b.blasts.every(([side,x,y])=>x<=3),"blast crossed room boundary");
+ assert.equal(b.sides[0].cells[2][6],"%");
+});
