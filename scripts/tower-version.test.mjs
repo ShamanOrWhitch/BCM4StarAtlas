@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readFile, mkdtemp, writeFile, utimes, rm} from "node:fs/promises";
+import {readFile, mkdir, mkdtemp, writeFile, utimes, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
@@ -22,19 +22,35 @@ function add_shortcode(...$args){}
 require $argv[3];
 echo bcm_tower_file_version($argv[4]);
 `,base,release,phpFile,relative],{encoding:"utf8"});
-test("Tower cache follows content even when size and timestamp do not change",async()=>{
-  const dir=await mkdtemp(join(tmpdir(),"bcm-tower-version-"));
-  const file=join(dir,"tower.js"),stamp=new Date(1000000000000);
-  try{
-    await writeFile(file,"abc");await utimes(file,stamp,stamp);
-    const a=run(dir,"0.17.170","tower.js");
-    assert.equal(a,version+"-0.17.170-"+createHash("sha256").update("abc").digest("hex").slice(0,16));
-    await writeFile(file,"xyz");await utimes(file,stamp,stamp);
-    const b=run(dir,"0.17.170","tower.js");
-    assert.notEqual(a,b);
-    assert.equal(b,run(dir,"0.17.170","tower.js"));
-    assert.notEqual(b,run(dir,"0.17.171","tower.js"));
-  }finally{await rm(dir,{recursive:true,force:true});}
+const versionedAssets = [
+  "tower/assets/js/tower.js",
+  "first-planet/wp-dist/first-planet.js",
+  "first-planet/wp-dist/first-planet.css",
+  "first-planet/loader.js",
+];
+
+test("Tower and First Planet cache keys follow each file's content at the same size and timestamp", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "bcm-tower-version-"));
+  const stamp = new Date(1000000000000);
+  try {
+    for (const asset of versionedAssets) {
+      const file = join(dir, asset);
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, "abc");
+      await utimes(file, stamp, stamp);
+      const before = run(dir, "0.17.170", asset);
+      const digest = createHash("sha256").update("abc").digest("hex").slice(0, 16);
+      assert.equal(before, version + "-0.17.170-" + digest, asset);
+      await writeFile(file, "xyz");
+      await utimes(file, stamp, stamp);
+      const after = run(dir, "0.17.170", asset);
+      assert.notEqual(after, before, asset);
+      assert.equal(after, run(dir, "0.17.170", asset), asset);
+      assert.notEqual(after, run(dir, "0.17.171", asset), asset);
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 test("Tower eager and lazy URLs share the cache-key producer",async()=>{
   const mini=await read("mini-sim/bcm-mini-sim.php");

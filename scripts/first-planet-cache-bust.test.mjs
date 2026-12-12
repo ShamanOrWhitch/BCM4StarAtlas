@@ -12,7 +12,6 @@ test("the First Planet bundle, style and loader URLs change with the built files
   assert.doesNotMatch(php, /first-planet\.js\?ver=' \. BCM_TOWER_VERSION/, "the bundle is versioned by the Tower only: caches keep the old bundle");
   assert.doesNotMatch(php, /first-planet\.css\?ver=' \. BCM_TOWER_VERSION/, "the style is versioned by the Tower only");
   assert.match(php, /function bcm_tower_file_version\(/, "no per-file version");
-  assert.match(php, /filemtime\(/, "the version does not follow the file");
   assert.match(php, /'bundleUrl' => [^\n]*bcm_tower_file_version\('first-planet\/wp-dist\/first-planet\.js'\)/);
   assert.match(php, /'styleUrl' => [^\n]*bcm_tower_file_version\('first-planet\/wp-dist\/first-planet\.css'\)/);
   assert.match(php, /first-planet\/loader\.js',\s*array\('bcm-tower'\),\s*bcm_tower_file_version\('first-planet\/loader\.js'\)/);
