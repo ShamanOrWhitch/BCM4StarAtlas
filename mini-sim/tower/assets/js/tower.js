@@ -775,7 +775,7 @@
     const firstJumpCut = 0.92;
     const doubleJumpVelocity = 11.25;
     const ascentDoubleJumpVelocity = 13.6;
-    const fallResetSpeed = 23.0;
+    const fallResetLevels = 5;
     const baseTurnSpeed = 2.2;
     const trimPower = 10.5;
     const sectorWidth = () => tower ? Math.PI * 2 / tower.sectors : Math.PI / 9;
@@ -1745,7 +1745,7 @@
           p.liftRide = null;
           p.currentCell = null;
 
-          p.fallStartY = p.y;
+          if(p.fallStartY===null) p.fallStartY=p.y;
           p.y -= 0.9;
           p.vy = -5.2;
           p.angle += bird.dir * sectorWidth() * 0.28;
@@ -2162,7 +2162,19 @@
       return landingContact(surfaceCandidates(player,previousY),previousY,player.y,player.grounded,player.currentCell);
     }
 
+    // Owner 12.12.2026: an accepted second jump brakes the fall and
+    // starts a NEW five-floor budget at that exact world height. Neither
+    // holding the button nor an attempted third jump refreshes it.
+    function beginFallBudget(player) {
+      player.fallStartY=player.y;
+      player.maxFallSpeed=0;
+    }
+    function fallBudgetExceeded(player,footY,stepY) {
+      return Number.isFinite(player.fallStartY)&&player.fallStartY-footY>=fallResetLevels*stepY;
+    }
+
     function triggerDoubleJump(player) {
+      beginFallBudget(player);
       const powered = Number(player.jetCharges || 0) > 0;
       if (powered) player.jetCharges -= 1;
       const base = ascentMode ? ascentDoubleJumpVelocity : doubleJumpVelocity;
@@ -2184,8 +2196,7 @@
         if (springBoosted) status.textContent = "SPRING BOOST · УСИЛЕННЫЙ ПРЫЖОК";
         p.grounded = false;
 
-        p.fallStartY = null;
-        p.maxFallSpeed = 0;
+        beginFallBudget(p);
         return true;
       }
 
@@ -2487,6 +2498,7 @@
       p.angle += (p.parkour?.horizontalVelocity || 0) * dt;
       if (!p.grounded) p.vy += verticalInput * trimPower * dt;
       if (!p.grounded && p.vy < 0) {
+        if(p.fallStartY===null)beginFallBudget(p);
         p.maxFallSpeed = Math.max(p.maxFallSpeed, -p.vy);
       }
       const previousY = p.y;
@@ -2516,23 +2528,12 @@
           p.radial = landing.radial;
         }
 
-        if (!wasGrounded && p.fallStartY !== null) {
-          const fallenLevels = Math.floor(
-            Math.max(0, p.fallStartY - landing.y) / tower.stepY
-          );
-          const impactSpeed = Math.max(0, p.maxFallSpeed);
-          p.fallStartY = null;
-          p.maxFallSpeed = 0;
-          if (fallenLevels >= 5 || impactSpeed >= fallResetSpeed) {
-            resetAfterHazard(
-              index,
-              impactSpeed >= fallResetSpeed
-                ? "СИЛЬНОЕ ПАДЕНИЕ: СКОРОСТЬ УДАРА " + impactSpeed.toFixed(1)
-                : "ОСТОРОЖНО: ПАДЕНИЕ НА 5 ПРОЛЁТОВ — ВОЗВРАТ В НАЧАЛО"
-            );
-            return;
-          }
+        if (!wasGrounded && fallBudgetExceeded(p,landing.y+.72,tower.stepY)) {
+          resetAfterHazard(index,"ОСТОРОЖНО: ПАДЕНИЕ НА 5 ПРОЛЁТОВ — ВОЗВРАТ В НАЧАЛО");
+          return;
         }
+        p.fallStartY=null;
+        p.maxFallSpeed=0;
 
         if (landing.cell.object === "dangerbox") {
           resetAfterHazard(index, "DANGERBOX: ВОЗВРАТ В НАЧАЛО");
@@ -2573,13 +2574,8 @@
       }
 
       if (!p.grounded) {
-        if (p.fallStartY !== null) {
-          const fallenNow = Math.floor(
-            Math.max(0, p.fallStartY - p.y) / tower.stepY
-          );
-          if (fallenNow >= 5) {
-            resetAfterHazard(index, "ОСТОРОЖНО: ПАДЕНИЕ НА 5 ПРОЛЁТОВ — ВОЗВРАТ В НАЧАЛО");
-          }
+        if (fallBudgetExceeded(p,p.y,tower.stepY)) {
+          resetAfterHazard(index,"ОСТОРОЖНО: ПАДЕНИЕ НА 5 ПРОЛЁТОВ — ВОЗВРАТ В НАЧАЛО");
         }
         return;
       }

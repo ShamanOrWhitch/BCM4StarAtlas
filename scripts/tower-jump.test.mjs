@@ -186,3 +186,18 @@ test("Tower success requires the grounded endpoint, while missing the bottom res
  simulate({y:-179.28,grounded:false,currentCell:{level:0,object:"landing"}});assert.equal(wins,1);
  simulate({y:.72,grounded:true,currentCell:{level:45,object:"landing"}},true);assert.equal(wins,2);
 });
+
+test("accepted second jump rebases five-floor fall budget; third jump cannot refresh it",()=>{
+ const source=towerSection("    function beginFallBudget(","    function resetAfterHazard(");
+ const window={},performance={now:()=>0},status={};
+ const players=[{y:100,vy:-23,grounded:false,fallStartY:116,maxFallSpeed:23,jetCharges:0,parkour:{airJumpsUsed:1}}];
+ window.BCMCrewCore={motion:{airJump:(state,max)=>state.airJumpsUsed<max?++state.airJumpsUsed:0}};
+ const {doJump,fallBudgetExceeded}=new Function("players","doorTransit","window","performance","status","ascentMode","fallResetLevels","doubleJumpVelocity","ascentDoubleJumpVelocity",source+";return {doJump,fallBudgetExceeded}")(
+ players,[null],window,performance,status,false,5,11.25,13.6);
+ const p=players[0];
+ assert.equal(doJump(0),true);assert.equal(p.fallStartY,100);assert.equal(p.maxFallSpeed,0);assert.ok(p.vy>0);
+ p.y=82;p.vy=-23;p.maxFallSpeed=23;
+ assert.equal(fallBudgetExceeded(p,p.y,4),false);assert.equal(doJump(0),false);assert.equal(p.fallStartY,100);
+ assert.equal(fallBudgetExceeded(p,80.001,4),false);assert.equal(fallBudgetExceeded(p,80,4),true);
+ assert.equal(fallBudgetExceeded(p,79.9,4),true);
+});
