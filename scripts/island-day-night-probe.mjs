@@ -62,7 +62,7 @@ try{
   assert.ok(report.dusk.dayOpacity>.4&&report.dusk.dayOpacity<.45);
   assert.ok(report.dusk.nightOpacity>.48&&report.dusk.nightOpacity<.52);
   const desertResponses=new Set(),jetjetResponses=new Set(),berthResponses=new Set();
-  page.on("response",r=>{const m=new URL(r.url()).pathname.match(/\/(ships\/(?:xxsmall|xsmall)\/[^/]+\/[^/]+\.glb)$/);if(r.ok()&&m)berthResponses.add(m[1]);});
+  page.on("response",r=>{const m=decodeURI(new URL(r.url()).pathname).match(/\/(ships\/(?:xxsmall|xsmall|small)\/[^/]+\/[^/]+\.glb)$/);if(r.ok()&&m)berthResponses.add(m[1]);});
   page.on("response",r=>{const m=new URL(r.url()).pathname.match(/\/(ships\/xsmall\/jetjet\/jetjet_[^/]+\.glb)$/);if(r.ok()&&m)jetjetResponses.add(m[1]);});
   page.on("response",r=>{const p=new URL(r.url()).pathname;const m=p.match(/\/(desert_(?:settle|details)\/[^/]+\.glb|desert_oasis_pack\/desert_oasis_pack\/[^/]+\.glb)$/);if(r.ok()&&m)desertResponses.add(m[1]);});
   // A new page lifecycle exercises actual planet selection, not a mutated Fable.
@@ -85,7 +85,8 @@ try{
   const settlement=report.twinsun.planetProps.filter(p=>p.file.startsWith("desert_settle/"));
   assert.equal(settlement.length,5);
   const roles=["tall","rock","small","shrub"];
-  const variants=["desert_details/cactus_cluster_spires.glb","desert_details/rocks_sandstone.glb","desert_details/cactus_barrel_round.glb","desert_details/shrub_sage.glb"];
+  // Seed 7 selects its authored wide cairn and green shrub variants.
+  const variants=["desert_details/cactus_cluster_spires.glb","desert_details/cairn_wide.glb","desert_details/cactus_barrel_round.glb","desert_details/shrub_green.glb"];
   for(const [i,file] of variants.entries()){
     const v=report.twinsun.planetProps.find(p=>p.file===file);
     const main=report.twinsun.planetProps.find(p=>p.file==="planet_first/"+roles[i]+".glb");
@@ -97,8 +98,46 @@ try{
   const berth=report.twinsun.berthVariants;
   assert.ok(berth.length>0,"no variant berth rendered");
   const expected={"busan-pulse":[{"file":"ships/xxsmall/busan_pulse/busan_pulse_graphite_folded.glb","flightFile":"ships/xxsmall/busan_pulse/busan_pulse_graphite_flight.glb"},{"file":"ships/xxsmall/busan_pulse/busan_pulse_silver_folded.glb","flightFile":"ships/xxsmall/busan_pulse/busan_pulse_silver_flight.glb"}],"ruch":[{"file":"ships/xxsmall/ruch/ruch_white_off.glb","flightFile":"ships/xxsmall/ruch/ruch_white_flight.glb"}],"opal":[{"file":"ships/xxsmall/opal_jet/opal_jet_white_off.glb","flightFile":"ships/xxsmall/opal_jet/opal_jet_white_flight.glb"},{"file":"ships/xxsmall/opal_jet/opal_jet_yellow_off.glb","flightFile":"ships/xxsmall/opal_jet/opal_jet_yellow_flight.glb"}],"solos":[{"file":"ships/xxsmall/solos/solos_red_off.glb","flightFile":"ships/xxsmall/solos/solos_red_flight.glb"},{"file":"ships/xxsmall/solos/solos_silver_off.glb","flightFile":"ships/xxsmall/solos/solos_silver_flight.glb"}],"niruch":[{"file":"ships/xsmall/niruch/niruch_gold_off.glb","flightFile":"ships/xsmall/niruch/niruch_gold_flight.glb"},{"file":"ships/xsmall/niruch/niruch_silver_off.glb","flightFile":"ships/xsmall/niruch/niruch_silver_flight.glb"}]};
+  Object.assign(expected,{
+    "lowbie": [
+      {
+        "file": "ships/xsmall/Fimbul Lowbie/hovercar_red_off.glb",
+        "flightFile": "ships/xsmall/Fimbul Lowbie/hovercar_red_orange.glb"
+      }
+    ],
+    "pearce-x5": [
+      {
+        "file": "ships/xsmall/pearce_x5/x5_white_compact_off.glb",
+        "flightFile": "ships/xsmall/pearce_x5/x5_white_compact_flight.glb"
+      }
+    ],
+    "scud": [
+      {
+        "file": "ships/xsmall/scud/scud_teal_off.glb",
+        "flightFile": "ships/xsmall/scud/scud_teal_flight.glb"
+      }
+    ],
+    "shipit": [
+      {
+        "file": "ships/small/calico_shipit/shipit_white_off.glb",
+        "flightFile": "ships/small/calico_shipit/shipit_white_flight.glb"
+      }
+    ],
+    "earp": [
+      {
+        "file": "ships/small/earp/earp_white_off.glb",
+        "flightFile": "ships/small/earp/earp_white_flight.glb"
+      }
+    ],
+    "imp-tip": [
+      {
+        "file": "ships/small/imp_tip_wings/imp_white_mech.glb",
+        "flightFile": "ships/small/imp_tip_wings/imp_white_flight.glb"
+      }
+    ]
+  });
   for(const v of berth){
-    assert.ok(expected[v.id].some(p=>p.file===v.parkedFile&&p.flightFile===v.flightFile));
+    assert.ok(expected[v.id]?.some(p=>p.file===v.parkedFile&&p.flightFile===v.flightFile),"unexpected Twinsun ship pair "+v.id);
     assert.ok(berthResponses.has(v.parkedFile));
   }
   const daylight=[];

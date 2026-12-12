@@ -1411,7 +1411,7 @@ export function createIsland(
     ];
     for (const [index,[propPath, originalHeight, wantX, wantZ, yaw]] of landmarks.entries()) {
       const stock=planetStock?.landmarks.find(p=>p.slot===index) ?? desertStock.find(p=>p.slot===index);
-      if (!alive || !fits(wantX, wantZ, 3.2)) continue;
+      if (!alive || (!stock && !fits(wantX, wantZ, 3.2))) continue;
       try {
         let mesh:THREE.Object3D|null=null, height=originalHeight, usedStock=false;
         if(stock){
@@ -1434,6 +1434,11 @@ export function createIsland(
         const foot = new THREE.Box3().setFromObject(mesh);
         const half = Math.min(9, Math.max(foot.max.x - foot.min.x, foot.max.z - foot.min.z) / 2);
         const spot = levelSpot(wantX, wantZ, half, Math.max(0.6, height * 0.22), 14, (px, pz) => fits(px, pz, 3.2));
+        if (!spot) {
+          scene.remove(mesh);
+          retireRejectedLandmark(mesh, geos);
+          continue;
+        }
         const x = spot.x;
         const z = spot.z;
         sit(mesh, x, z);

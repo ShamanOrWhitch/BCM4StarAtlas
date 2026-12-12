@@ -77,3 +77,13 @@ test("BUG-013: lowestGround finds the low side of a slope", async () => {
   // Flat ground: nothing changes.
   assert.ok(Math.abs(terrain.lowestGround(-1, 1, 37, 39) - terrain.surfaceY(0, 38)) < 0.05);
 });
+
+test("island landmark searches past a protected anchor and returns null when all sites are blocked", async () => {
+  const { levelSpot } = await import("../mini-sim/first-planet/src/game/island/terrain.ts");
+  const x = 0.4, z = 38;
+  const permitted = (px, pz) => Math.hypot(px - x, pz - z) >= 2.5;
+  const relocated = levelSpot(x, z, 1, Infinity, 8, permitted);
+  assert.ok(relocated && permitted(relocated.x, relocated.z), "protected anchor returned as a valid site");
+  assert.ok(Math.hypot(relocated.x - x, relocated.z - z) <= 8);
+  assert.equal(levelSpot(x, z, 1, Infinity, 8, () => false), null);
+});
