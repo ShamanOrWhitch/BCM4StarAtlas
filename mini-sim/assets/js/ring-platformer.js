@@ -787,6 +787,7 @@
       let mode = "single";
       let players = [];
       let splitActive = false;
+      let comicPage = null, comicEmphasis = 0;
       let frameStamp = 0;
       let lastHudCount = -1;
       const crewControls = [0, 1].map((playerIndex) => window.BCMCrewCore?.createCrewControls
@@ -5189,12 +5190,7 @@
           if (!splitActive && (dx > 20 || dy > 7)) splitActive = true;
           else if (splitActive && dx < 14 && dy < 4.5) splitActive = false;
         }
-        splitDivider.hidden = !splitActive;
-        splitDivider.style.border = "0";
-        splitDivider.style.borderLeft = "0";
-        splitDivider.style.background = splitActive
-          ? "linear-gradient(to bottom, transparent calc(50% - 1px), rgba(115,203,225,.82) calc(50% - 1px), rgba(115,203,225,.82) calc(50% + 1px), transparent calc(50% + 1px))"
-          : "transparent";
+        // The render pass owns the comic frame, not the physics/update loop.
       }
 
       function configureCamera(camera, viewport, center) {
@@ -5238,6 +5234,95 @@
           flight: Math.max(Number(player.flightFrame) || 0, boss), zoom: 1 + 0.18 * boss };
       }
 
+      function comicPageLayout(w,h,emphasis=0){
+        w=Math.max(1,Math.floor(w));h=Math.max(1,Math.floor(h));
+        const slope=Math.min(.115, .075*w/h);
+        const center=.5+Math.max(-1,Math.min(1,Number(emphasis)||0))*.075;
+        const gutter=Math.min(.045,Math.max(.012,12/h));
+        const overlap=slope*.5+gutter*.5+2/h;
+        const lowerEnd=Math.max(1,Math.min(h,Math.ceil((center+overlap)*h)));
+        const upperStart=Math.min(h-1,Math.max(0,Math.floor((center-overlap)*h)));
+        return {w,h,center,slope,gutter,upper:{x:0,y:upperStart,w,h:h-upperStart},lower:{x:0,y:0,w,h:lowerEnd}};
+      }
+
+      function disposeComicPage() {
+        if (!comicPage) return;
+        comicPage.targets.forEach(target => target.dispose());
+        comicPage.mesh.geometry.dispose();
+        comicPage.mesh.material.dispose();
+        comicPage = null;
+      }
+
+      function ensureComicPage(renderer, layout) {
+        if (!THREE.WebGLRenderTarget || !THREE.ShaderMaterial || !renderer.setRenderTarget || !renderer.getRenderTarget) return null;
+        if (!comicPage) {
+          const targets = [0,1].map(() => new THREE.WebGLRenderTarget(1,1,{
+            minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+            depthBuffer:true, stencilBuffer:false
+          }));
+          const material = new THREE.ShaderMaterial({
+            depthTest:false, depthWrite:false, toneMapped:false,
+            uniforms:{
+              upperMap:{value:targets[0].texture}, lowerMap:{value:targets[1].texture},
+              center:{value:.5}, slope:{value:.1}, gutter:{value:.02},
+              upperStart:{value:0}, lowerEnd:{value:1}, pixel:{value:.001}
+            },
+            vertexShader:`
+              varying vec2 vUv;
+              void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}
+            `,
+            fragmentShader:`
+              varying vec2 vUv;
+              uniform sampler2D upperMap,lowerMap;
+              uniform float center,slope,gutter,upperStart,lowerEnd,pixel;
+              void main(){
+                float seam=center+slope*(vUv.x-.5);
+                float d=vUv.y-seam;
+                float edge=gutter*.5;
+                vec3 paper=vec3(.72,.65,.53);
+                float grain=fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453);
+                paper+=(grain-.5)*.035;
+                vec4 ink=vec4(.018,.015,.012,1.);
+                vec4 page=vec4(paper,1.);
+                if(abs(d)<edge+pixel*2.){
+                  gl_FragColor=mix(page,ink,smoothstep(edge-pixel,edge+pixel,abs(d)));
+                }else if(d>0.){
+                  gl_FragColor=texture2D(upperMap,vec2(vUv.x,(vUv.y-upperStart)/max(.0001,1.-upperStart)));
+                }else{
+                  gl_FragColor=texture2D(lowerMap,vec2(vUv.x,vUv.y/max(.0001,lowerEnd)));
+                }
+                #include <encodings_fragment>
+              }
+            `
+          });
+          const mesh=new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);
+          mesh.frustumCulled=false;
+          const pageScene=new THREE.Scene();pageScene.add(mesh);
+          comicPage={targets,mesh,scene:pageScene,camera:new THREE.Camera()};
+        }
+        // Two overlapping partial-height targets, not two full-screen renders.
+        // Limit extra GPU memory on high-DPI/mobile devices.
+        const scale=Math.min(1.25,Math.max(.5,Number(renderer.getPixelRatio?.())||1),1600/layout.w,1200/layout.h);
+        [layout.upper,layout.lower].forEach((view,index)=>{
+          comicPage.targets[index].setSize(Math.max(1,Math.round(view.w*scale)),Math.max(1,Math.round(view.h*scale)));
+        });
+        const u=comicPage.mesh.material.uniforms;
+        u.center.value=layout.center;u.slope.value=layout.slope;u.gutter.value=layout.gutter;
+        u.upperStart.value=layout.upper.y/layout.h;u.lowerEnd.value=layout.lower.h/layout.h;
+        u.pixel.value=1/layout.h;
+        return comicPage;
+      }
+
+      function setComicFrame(active,fallbackSplit=false) {
+        splitDivider.hidden=!active;
+        splitDivider.style.boxSizing="border-box";
+        splitDivider.style.border=active?"6px solid #e2d4b9":"0";
+        splitDivider.style.boxShadow=active?"inset 0 0 0 2px #17130f":"none";
+        splitDivider.style.background=fallbackSplit
+          ?"linear-gradient(to bottom,transparent calc(50% - 8px),#17130f calc(50% - 8px),#17130f calc(50% - 6px),#e2d4b9 calc(50% - 6px),#e2d4b9 calc(50% + 6px),#17130f calc(50% + 6px),#17130f calc(50% + 8px),transparent calc(50% + 8px))"
+          :"transparent";
+      }
+
       function renderRingViews(frameContext) {
         if (!state.ringPlatformer || !state.ringRenderState || done) return false;
         const renderer = frameContext && frameContext.renderer;
@@ -5249,6 +5334,7 @@
         renderer.setScissorTest(false);
         renderer.setViewport(0, 0, viewW, viewH);
         if (worldState.chase && worldState.chase.camera) {
+          setComicFrame(false);
           const chaseCamera = worldState.chase.camera;
           chaseCamera.aspect = viewW / viewH;
           chaseCamera.updateProjectionMatrix();
@@ -5256,22 +5342,27 @@
           return true;
         }
         if (!players.length) {
+          setComicFrame(false);
           configureCamera(cameraOne, { w: viewW, h: viewH }, cameraFocus);
           renderer.render(activeScene, cameraOne);
           return true;
         }
         const oldAutoClear = renderer.autoClear;
         renderer.autoClear = false;
-        renderer.setScissorTest(true);
-        const landscape = viewW >= viewH;
-        let views;
+        let views, page=null;
+        const previousTarget=renderer.getRenderTarget?.()||null;
         if (splitActive && mode === "multi" && players.length > 1) {
-          // P1/pilot always owns the upper horizontal half; P2's lower view is
-          // independent so players can explore different zones comfortably.
-          const half = Math.floor(viewH / 2);
+          // P1 owns the upper panel. Give the boss/flight encounter a little
+          // extra space, but keep the second player fully playable.
+          const importance=p=>Math.max(Number(p.bossFrame)||0,(Number(p.flightFrame)||0)*.65);
+          const goal=importance(players[1])-importance(players[0]);
+          comicEmphasis+=(goal-comicEmphasis)*.1;
+          const layout=comicPageLayout(viewW,viewH,comicEmphasis);
+          if (!previousTarget) page=ensureComicPage(renderer,layout);
+          const half=Math.max(1,Math.floor(viewH/2));
           views = [
-            { x: 0, y: half, w: viewW, h: viewH - half, player: players[0], camera: cameraOne },
-            { x: 0, y: 0, w: viewW, h: half, player: players[1], camera: cameraTwo }
+            { ...(page?layout.upper:{x:0,y:half,w:viewW,h:Math.max(1,viewH-half)}), player: players[0], camera: cameraOne },
+            { ...(page?layout.lower:{x:0,y:0,w:viewW,h:half}), player: players[1], camera: cameraTwo }
           ];
         } else {
           let target = cameraTargetFor(players[0]);
@@ -5288,7 +5379,10 @@
           views = [{ x: 0, y: 0, w: viewW, h: viewH, player: players[0], camera: cameraOne, target }];
         }
 
-        for (const view of views) {
+        setComicFrame(true,views.length>1&&!page);
+        renderer.setScissorTest(!page);
+        try {
+        for (const [index,view] of views.entries()) {
           const target = view.target || cameraTargetFor(view.player);
           const visibleParts=players.map(player=>[player.sprite,...(player.legs||[]),player.heldWeapon,player.jetFlame].filter(Boolean));
           const previousSpriteVisibility=visibleParts.map(parts=>parts.map(part=>part.visible));
@@ -5300,15 +5394,30 @@
           }
           weaponShots.forEach(shot=>{shot.mesh.visible=shot.glow.visible=!shot.node||shot.node===view.player?.ringCurrent;});
           configureCamera(view.camera, view, target);
-          renderer.setViewport(view.x, view.y, view.w, view.h);
-          renderer.setScissor(view.x, view.y, view.w, view.h);
-          renderer.clear(true, true, true);
-          renderer.render(activeScene, view.camera);
-          visibleParts.forEach((parts,index)=>parts.forEach((part,k)=>part.visible=previousSpriteVisibility[index][k]));
+          try {
+            if(page) renderer.setRenderTarget(page.targets[index]);
+            else {
+              renderer.setViewport(view.x, view.y, view.w, view.h);
+              renderer.setScissor(view.x, view.y, view.w, view.h);
+            }
+            renderer.clear(true, true, true);
+            renderer.render(activeScene, view.camera);
+          } finally {
+            visibleParts.forEach((parts,index)=>parts.forEach((part,k)=>part.visible=previousSpriteVisibility[index][k]));
+          }
         }
-        renderer.setScissorTest(false);
-        renderer.setViewport(0, 0, viewW, viewH);
-        renderer.autoClear = oldAutoClear;
+        if(page){
+          renderer.setRenderTarget(previousTarget);
+          renderer.setScissorTest(false);
+          renderer.setViewport(0,0,viewW,viewH);
+          renderer.render(page.scene,page.camera);
+        }
+        } finally {
+          if(page)renderer.setRenderTarget(previousTarget);
+          renderer.setScissorTest(false);
+          renderer.setViewport(0, 0, viewW, viewH);
+          renderer.autoClear = oldAutoClear;
+        }
         return true;
       }
 
@@ -5621,6 +5730,7 @@
         scene.background = oldBackground;
         state.ringRenderState = null;
         window.BCMDeepSpaceWarpRender = null;
+        disposeComicPage();
         splitDivider.remove();
         root2d.remove();
         syncHullButtonVisibility();

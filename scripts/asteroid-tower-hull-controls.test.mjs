@@ -541,3 +541,29 @@ test("Hull Dive unconscious rescue requires a nearby conscious moving helper and
  }
  assert.ok(a.x>2.5);assert.ok(Math.abs(b.x-a.x-.6)<1e-8);
 });
+
+
+test("Ring comic page covers its diagonal seam with two bounded live camera targets", async () => {
+  const ring=await read("mini-sim/assets/js/ring-platformer.js");
+  const begin=ring.indexOf("function comicPageLayout(");
+  const end=ring.indexOf("function disposeComicPage(",begin);
+  assert.ok(begin>=0&&end>begin);
+  const layout=Function(ring.slice(begin,end)+";return comicPageLayout;")();
+  for(const [w,h] of [[1920,1080],[375,812],[320,180],[1,1]]) {
+    for(const emphasis of [-1,0,1]){
+      const p=layout(w,h,emphasis);
+      assert.ok(p.upper.h>=1&&p.lower.h>=1);
+      assert.equal(p.upper.y+p.upper.h,h);
+      assert.ok(p.slope>0&&p.slope<=.115);
+      for(const x of [0,.25,.5,.75,1]){
+        const seam=p.center+p.slope*(x-.5);
+        assert.ok(p.upper.y/h<=seam+p.gutter/2);
+        assert.ok(p.lower.h/h>=seam-p.gutter/2);
+      }
+    }
+    assert.ok(layout(w,h,-1).upper.h>=layout(w,h,1).upper.h);
+  }
+  assert.match(ring,/renderer\.setRenderTarget\(page\.targets\[index\]\)/);
+  assert.match(ring,/renderer\.render\(page\.scene,page\.camera\)/);
+  assert.match(ring,/disposeComicPage\(\);\s*splitDivider\.remove/);
+});
