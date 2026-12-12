@@ -34,6 +34,8 @@ type Hud = {
   /** Own Maxhog haulers: how many, how many on a run; loot the pirates took. */
   haulers: { all: number; out: number; down: number };
   stolen: number;
+  rivalStock: number;
+  rivalFleet: number;
   note: string;
   village: { name: string; ask: string } | null;
   patrolThreat: boolean;
@@ -310,6 +312,8 @@ export function SphereWorld({
             down: s.haulers.filter((h) => !h.pirate && h.task === "down").length,
           },
           stolen: s.stolen,
+          rivalStock: Object.values(s.rival.stock).reduce((a,b)=>a+b,0),
+          rivalFleet: s.haulers.filter(h=>h.pirate).length,
           note: s.noteFor > 0 ? s.note : "",
           village: game.villageNear(),
         patrolThreat:s.patrols.some(p=>p.mode==="warn"||p.mode==="chase"),
@@ -441,6 +445,9 @@ export function SphereWorld({
             <div data-orbis-haulers>
               Грузовики: {hud.haulers.all}{hud.haulers.out ? ` · в пути ${hud.haulers.out}` : ""}{hud.haulers.down ? ` · сбито ${hud.haulers.down}` : ""}
               {hud.stolen ? ` · пираты увезли ${hud.stolen}` : ""}
+            </div>
+            <div data-orbis-rival className="text-xs text-slate-400">
+              Пираты: грузовики {hud.rivalFleet} · склад {hud.rivalStock}
             </div>
             <div data-orbis-control-hint className="text-xs text-slate-400">{hints.flight}</div>
             <div className="text-xs text-slate-400">Выстрел мимо добычи помечает её — грузовик с базы заберёт</div>

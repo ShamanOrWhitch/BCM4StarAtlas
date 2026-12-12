@@ -250,3 +250,36 @@ test("a village accepts hacked OR destroyed towers and grants real marked cargo 
   const drops=game.state.drops.filter(d=>d.ours);assert.equal(drops.length,v.reward.length);
   for(let i=0;i<20;i++)game.step(.05,{});assert.equal(game.state.drops.filter(d=>d.ours).length,drops.length);
 });
+
+
+test("Orbis rival pays for repairs and freight from physically delivered cargo, survives colony return",()=>{
+  const g=createOrbis(42);g.takeShip("lancer");const s=g.state;
+  const pirate=s.haulers.find(h=>h.pirate);
+  const deliver=kind=>{
+    pirate.n={...orbisMod.FORTRESS};pirate.at=s.ground(pirate.n,orbisMod.HAULER.lift);
+    pirate.task="back";pirate.cargo=kind;
+    g.step(.05,{});
+  };
+  s.towers[0].hp=2;s.towers[1].hp=0;s.towers[2].captured=true;s.towers[2].hp=1;
+  deliver("board");deliver("crate");assert.equal(s.stolen,2);
+  assert.equal(s.rival.stock.board+s.rival.stock.crate,2);
+  s.rival.cool=0;g.step(.05,{});
+  assert.equal(s.towers[0].hp,3);assert.equal(s.towers[1].hp,0);assert.equal(s.towers[2].hp,1);
+  assert.equal(s.rival.stock.board+s.rival.stock.crate,0);
+  g.step(.05,{});assert.equal(s.towers[0].hp,3);
+  for(let i=0;i<5;i++)deliver("barrel");
+  s.rival.cool=0;g.step(.05,{});
+  assert.equal(s.rival.tier,1);assert.equal(s.haulers.filter(h=>h.pirate).length,2);
+  assert.equal(s.rival.stock.barrel,0);assert.equal(s.stolen,7);
+  const save=g.exportColony(),fresh=createOrbis(42);
+  assert.ok(fresh.importColony(save));assert.deepEqual(fresh.exportColony(),save);
+  for(const tower of s.towers)tower.captured=true;
+  for(let i=0;i<5;i++)deliver("backpack");
+  s.rival.cool=0;g.step(.05,{});assert.equal(s.rival.tier,1);
+  assert.equal(g.shieldUp(),false);
+});
+test("Orbis legacy colony import does not turn historic theft into new cargo",()=>{
+  const g=createOrbis(43),save=g.exportColony();save.stolen=99;delete save.rival;
+  assert.ok(g.importColony(save));assert.equal(g.state.stolen,99);
+  assert.equal(Object.values(g.state.rival.stock).reduce((a,b)=>a+b,0),0);
+});

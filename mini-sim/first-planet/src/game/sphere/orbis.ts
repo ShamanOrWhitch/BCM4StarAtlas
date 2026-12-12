@@ -173,6 +173,9 @@ export type Drop = { kind: LootKind; at: Vec; taken: boolean; ours?: boolean };
  */
 export const HAULER = { speed: 11, lift: 10, hp: 2, hit: 2.6, claim: 4.5, back: 20, base: 1, model: "maxhog", length: 10 };
 export const THIEF = { speed: 10, hp: 3, back: 25 };
+/** Rival workshops use only physically delivered cargo; each decision is
+ * spaced out so a wounded tower cannot heal on every hit. */
+export const RIVAL = { interval: 18, maxTier: 2, fleetCost: 5, repairCost: 2 };
 export type Hauler = {
   pirate: boolean; n: Vec; at: Vec; fwd: Vec; hp: number;
   task: "idle" | "out" | "back" | "down"; target: Drop | null; cargo: LootKind | null; wait: number;
@@ -251,6 +254,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     villages: VILLAGES.map(()=>({rewarded:false})),
     /** Loot the pirates carried to the fortress. */
     stolen: 0,
+    rival: { stock: { board: 0, crate: 0, barrel: 0, backpack: 0 } as Record<LootKind, number>, tier: 0, cool: RIVAL.interval },
     ground,
   };
   const newHauler = (pirate: boolean): Hauler => {
@@ -524,7 +528,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     return JSON.parse(JSON.stringify({
       version:1, seed:worldSeed, castle:state.castle, materials:state.materials,
       towers:state.towers.map(t=>({hp:t.hp,captured:!!t.captured,level:t.level??0,yieldCool:t.yieldCool??HACK.yieldEvery})),
-      fortress:state.fortress, villages:state.villages, stolen:state.stolen,
+      fortress:state.fortress, villages:state.villages, stolen:state.stolen,rival:state.rival,
       drops, hold:state.hold, orbs:state.orbs.filter(o=>!o.taken),spells:state.spells,downs:state.downs,random:rnd,
       haulers:state.haulers.map(h=>({...h,target:h.target?drops.indexOf(h.target):-1}))
     }));
@@ -534,7 +538,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     const v=JSON.parse(JSON.stringify(value)) as {
       version:number;seed:number;castle:number;materials:typeof state.materials;
       towers:Array<Pick<Tower,"hp"|"captured"|"level"|"yieldCool">>;
-      fortress:typeof state.fortress;villages:typeof state.villages;stolen:number;
+      fortress:typeof state.fortress;villages:typeof state.villages;stolen:number;rival?:typeof state.rival;
       drops:Drop[];hold:LootKind[];orbs:Orb[];spells:typeof state.spells;downs:number;random:number;
       haulers:Array<Omit<Hauler,"target">&{target:number}>;
     };
@@ -542,6 +546,12 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     const vec=(p:Vec)=>!!p&&[p.x,p.y,p.z].every(Number.isFinite);
     const kinds=Object.keys(LOOT_NAMES) as LootKind[];
     const loot=(k:unknown)=>kinds.includes(k as LootKind);
+    // Older colony snapshots tracked stolen cargo only as a lifetime statistic;
+    // never mint a new stockpile from that historic count.
+    const rival=v.rival??{stock:{board:0,crate:0,barrel:0,backpack:0},tier:0,cool:RIVAL.interval};
+    if(!rival.stock||!kinds.every(k=>count(rival.stock[k]))||!count(rival.tier)||rival.tier>RIVAL.maxTier||
+       !Number.isFinite(rival.cool)||rival.cool<0||rival.cool>RIVAL.interval||
+       kinds.reduce((n,k)=>n+rival.stock[k],0)>v.stolen)return false;
     if(v.version!==1||v.seed!==worldSeed||!count(v.castle)||v.castle>CASTLE_TIERS.length||
        !v.materials||!kinds.every(k=>count(v.materials[k]))||
        !Array.isArray(v.towers)||v.towers.length!==state.towers.length||
@@ -552,7 +562,9 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
        !Array.isArray(v.hold)||!v.hold.every(loot)||
        !Array.isArray(v.orbs)||!v.orbs.every(o=>o&&SPELL_ORDER.includes(o.spell)&&vec(o.at))||
        !v.spells||!SPELL_ORDER.every(k=>count(v.spells[k]))||!count(v.stolen)||!count(v.downs)||!count(v.random)||
-       !Array.isArray(v.haulers)||v.haulers.length!==2+v.castle||
+       !Array.isArray(v.haulers)||v.haulers.length!==2+v.castle+rival.tier||
+       v.haulers.filter(h=>h?.pirate===true).length!==1+rival.tier||
+       v.haulers.filter(h=>h?.pirate===false).length!==1+v.castle||
        !v.haulers.every(h=>h&&vec(h.n)&&vec(h.at)&&vec(h.fwd)&&Number.isFinite(h.hp)&&Number.isFinite(h.wait)&&
          ["idle","out","back","down"].includes(h.task)&&(h.cargo===null||loot(h.cargo))&&
          Number.isInteger(h.target)&&h.target>=-1&&h.target<v.drops.length))return false;
@@ -560,7 +572,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     state.towers.forEach((t,i)=>Object.assign(t,v.towers[i]));
     state.fortress.hp=v.fortress.hp;state.fortress.open=!!v.fortress.open;
     state.villages=v.villages.map(x=>({rewarded:!!x?.rewarded}));
-    state.stolen=v.stolen;state.drops=v.drops;state.hold=v.hold;state.orbs=v.orbs;
+    state.stolen=v.stolen;state.rival=rival;state.drops=v.drops;state.hold=v.hold;state.orbs=v.orbs;
     state.spells=v.spells;state.downs=v.downs;rnd=v.random>>>0;
     state.haulers=v.haulers.map(h=>({...h,target:v.drops[h.target]??null}));
     return true;
@@ -706,6 +718,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     });
 
     haul(d);
+    updateRival(d);
 
     // Spells: the shield's time, blasts fading, orbs taken flying over.
     state.shieldFor = Math.max(0, state.shieldFor - d);
@@ -919,7 +932,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
       }
       if (h.task === "back" && glide(h, base, speed)) {
         if (h.cargo) {
-          if (h.pirate) { state.stolen += 1; say(`Пираты увезли в крепость: ${LOOT_NAMES[h.cargo]}.`, 3); }
+          if (h.pirate) { state.stolen += 1; state.rival.stock[h.cargo] += 1; say(`Пираты увезли в крепость: ${LOOT_NAMES[h.cargo]}.`, 3); }
           else { state.materials[h.cargo] += 1; say(`Грузовик привёз на базу: ${LOOT_NAMES[h.cargo]}.`, 2); }
         }
         h.cargo = null;
@@ -927,6 +940,40 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
         h.hp = h.pirate ? THIEF.hp : HAULER.hp; // repaired at its base
       }
     }
+  }
+
+  /** The rival's workshop is supplied by the actual pirate haulers. Repair
+   * only surviving hostile towers and expand freight capacity at a finite
+   * resource cost. No magical respawn or return of the fortress shield. */
+  function updateRival(d: number) {
+    if (state.fortress.open || !shieldUp()) return;
+    const rival = state.rival;
+    rival.cool = Math.max(0, rival.cool - d);
+    if (rival.cool > 0) return;
+    rival.cool = RIVAL.interval;
+    const stock = rival.stock;
+    const damaged = state.towers.filter(t => !t.captured && t.hp > 0 && t.hp < TOWER_HP)
+      .sort((a,b)=>a.hp-b.hp)[0];
+    // A repair requires structural cargo, not arbitrary ammunition or loot.
+    if (damaged && stock.board + stock.crate >= RIVAL.repairCost) {
+      const boards = Math.min(stock.board, RIVAL.repairCost);
+      stock.board -= boards;
+      stock.crate -= RIVAL.repairCost - boards;
+      damaged.hp += 1;
+      say("Пираты потратили припасы на ремонт башни.", 3);
+      return;
+    }
+    const total = stock.board + stock.crate + stock.barrel + stock.backpack;
+    if (rival.tier >= RIVAL.maxTier || total < RIVAL.fleetCost) return;
+    let left = RIVAL.fleetCost;
+    for (const kind of ["board","crate","barrel","backpack"] as LootKind[]) {
+      const used = Math.min(stock[kind], left);
+      stock[kind] -= used;
+      left -= used;
+    }
+    rival.tier += 1;
+    state.haulers.push(newHauler(true));
+    say("Пираты построили новый грузовик из доставленных припасов.", 4);
   }
 
   function hurtPatrol(mob: Patrol, damage: number) {
