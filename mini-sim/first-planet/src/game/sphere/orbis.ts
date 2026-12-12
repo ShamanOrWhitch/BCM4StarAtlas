@@ -127,6 +127,13 @@ export function orbisVisible(eye: Vec, at: Vec, padding=0) {
   return Math.acos(cosine)<=horizon;
 }
 
+/** The same atmospheric terrain used by the flight world also stops
+ * projectiles. An endpoint on or slightly above the surface remains valid. */
+export function orbisProjectileClear(p:Vec){
+  const r=Math.hypot(p.x,p.y,p.z);
+  return r>=ORBIS.radius+orbisHeight(norm(p))-.15;
+}
+
 /** Test the interior of a line, not its endpoints (which may be placed on the terrain). */
 export function orbisLineClear(from: Vec, to: Vec) {
   const length=dist(from,to), count=Math.max(2,Math.min(28,Math.ceil(length/4)));
@@ -527,8 +534,9 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     const drops = state.drops.filter(d=>!d.taken);
     return JSON.parse(JSON.stringify({
       version:1, seed:worldSeed, castle:state.castle, materials:state.materials,
-      towers:state.towers.map(t=>({hp:t.hp,captured:!!t.captured,level:t.level??0,yieldCool:t.yieldCool??HACK.yieldEvery})),
+      towers:state.towers.map(t=>({hp:t.hp,cool:Math.max(0,t.cool),captured:!!t.captured,level:t.level??0,yieldCool:t.yieldCool??HACK.yieldEvery})),
       fortress:state.fortress, villages:state.villages, stolen:state.stolen,rival:state.rival,
+      patrols:state.patrols,
       drops, hold:state.hold, orbs:state.orbs.filter(o=>!o.taken),spells:state.spells,downs:state.downs,random:rnd,
       haulers:state.haulers.map(h=>({...h,target:h.target?drops.indexOf(h.target):-1}))
     }));
@@ -537,7 +545,8 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     if(!value||typeof value!=="object")return false;
     const v=JSON.parse(JSON.stringify(value)) as {
       version:number;seed:number;castle:number;materials:typeof state.materials;
-      towers:Array<Pick<Tower,"hp"|"captured"|"level"|"yieldCool">>;
+      towers:Array<Pick<Tower,"hp"|"captured"|"level"|"yieldCool">&{cool?:number}>;
+      patrols?:Patrol[];
       fortress:typeof state.fortress;villages:typeof state.villages;stolen:number;rival?:typeof state.rival;
       drops:Drop[];hold:LootKind[];orbs:Orb[];spells:typeof state.spells;downs:number;random:number;
       haulers:Array<Omit<Hauler,"target">&{target:number}>;
@@ -546,6 +555,15 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     const vec=(p:Vec)=>!!p&&[p.x,p.y,p.z].every(Number.isFinite);
     const kinds=Object.keys(LOOT_NAMES) as LootKind[];
     const loot=(k:unknown)=>kinds.includes(k as LootKind);
+    // Older saves omit patrols. A new snapshot must retain the exact guard
+    // identities, including destroyed guards, and cannot invent a new base.
+    if(v.patrols!==undefined&&(!Array.isArray(v.patrols)||v.patrols.length!==state.patrols.length||
+      !v.patrols.every((p,i)=>p&&vec(p.home)&&dist(p.home,state.patrols[i].home)<1e-6&&vec(p.n)&&
+        Math.abs(Math.hypot(p.n.x,p.n.y,p.n.z)-1)<1e-5&&vec(p.at)&&
+        dist(p.at,ground(p.n,PATROL.altitude))<1e-4&&vec(p.fwd)&&
+        count(p.hp)&&p.hp<=PATROL.hp&&["patrol","warn","chase","return","down"].includes(p.mode)&&
+        (p.hp===0)===(p.mode==="down")&&Number.isFinite(p.timer)&&p.timer>=0&&
+        Number.isFinite(p.cool)&&p.cool>=0&&Number.isFinite(p.phase))))return false;
     // Older colony snapshots tracked stolen cargo only as a lifetime statistic;
     // never mint a new stockpile from that historic count.
     const rival=v.rival??{stock:{board:0,crate:0,barrel:0,backpack:0},tier:0,cool:RIVAL.interval};
@@ -555,7 +573,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     if(v.version!==1||v.seed!==worldSeed||!count(v.castle)||v.castle>CASTLE_TIERS.length||
        !v.materials||!kinds.every(k=>count(v.materials[k]))||
        !Array.isArray(v.towers)||v.towers.length!==state.towers.length||
-       !v.towers.every(t=>t&&count(t.hp)&&t.hp<=TOWER_HP&&count(t.level)&&(t.level??0)<=HACK.maxLevel&&Number.isFinite(t.yieldCool))||
+       !v.towers.every(t=>t&&count(t.hp)&&t.hp<=TOWER_HP&&count(t.level)&&(t.level??0)<=HACK.maxLevel&&Number.isFinite(t.yieldCool)&&(t.cool===undefined||(Number.isFinite(t.cool)&&t.cool>=0)))||
        !v.fortress||!count(v.fortress.hp)||v.fortress.hp>FORTRESS_HP||
        !Array.isArray(v.villages)||v.villages.length!==state.villages.length||
        !Array.isArray(v.drops)||!v.drops.every(d=>d&&loot(d.kind)&&vec(d.at)&&!d.taken)||
@@ -570,6 +588,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
          Number.isInteger(h.target)&&h.target>=-1&&h.target<v.drops.length))return false;
     state.castle=v.castle;state.materials={...v.materials};
     state.towers.forEach((t,i)=>Object.assign(t,v.towers[i]));
+    if(v.patrols)state.patrols=v.patrols;
     state.fortress.hp=v.fortress.hp;state.fortress.open=!!v.fortress.open;
     state.villages=v.villages.map(x=>({rewarded:!!x?.rewarded}));
     state.stolen=v.stolen;state.rival=rival;state.drops=v.drops;state.hold=v.hold;state.orbs=v.orbs;
@@ -585,7 +604,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
   }
 
   function step(dt: number, intent: Intent) {
-    const d = Math.max(0, Math.min(0.1, dt));
+    const d = Math.max(0, Math.min(0.1, Number.isFinite(dt)?dt:0));
     state.noteFor = Math.max(0, state.noteFor - d);
     if (state.orbit) {
       const o=state.orbit;
@@ -633,14 +652,15 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
       if (t.cool > 0) continue;
       // The ship first; else an own hauler within reach (it flies into the tower's fire for loot).
       // A hauler flies a steady line, so the tower leads it (where it will be when the bolt arrives).
-      const mark = state.haulers.find((h) => !h.pirate && h.task !== "down" && dist(t.at, h.at) < ORBIS.towerRange);
+      const marks=state.haulers.filter(h=>!h.pirate&&h.task!=="down"&&dist(t.at,h.at)<ORBIS.towerRange).sort((a,b)=>dist(t.at,a.at)-dist(t.at,b.at));
       const lead = (h: Hauler) => {
         const v = h.task === "out" || h.task === "back" ? HAULER.speed : 0;
         const k = (dist(t.at, h.at) / 20) * v;
         return { x: h.at.x + h.fwd.x * k, y: h.at.y + h.fwd.y * k, z: h.at.z + h.fwd.z * k };
       };
-      const prey = dist(t.at, ship.position) < ORBIS.towerRange ? ship.position : mark ? lead(mark) : undefined;
-      if (prey && orbisLineClear(t.at,prey)) {
+      const prey=dist(t.at,ship.position)<ORBIS.towerRange&&orbisLineClear(t.at,ship.position)?ship.position:
+        marks.map(lead).find(p=>orbisLineClear(t.at,p));
+      if (prey) {
         t.cool = 2.2;
         const aim = norm({ x: prey.x - t.at.x, y: prey.y - t.at.y, z: prey.z - t.at.z });
         state.bolts.push({ at: { ...t.at }, vel: { x: aim.x * 20, y: aim.y * 20, z: aim.z * 20 }, life: 3, enemy: true });
@@ -657,6 +677,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
         b.at = { x: b.at.x + b.vel.x * dd, y: b.at.y + b.vel.y * dd, z: b.at.z + b.vel.z * dd };
         b.life -= dd;
         if (b.life <= 0) break;
+        if(!orbisProjectileClear(b.at)){b.life=0;break;}
         if (b.enemy) {
           if (dist(b.at, ship.position) < 2.2 && state.shieldFor > 0) {
             b.life = 0;
@@ -792,7 +813,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
   /** A missile turns toward the nearest standing tower, the pirate hauler or the fortress within reach. */
   function seek(b: Bolt, d: number) {
     let best: Vec | null = null, bd = SPELL.seek;
-    const look = (at: Vec) => { const dd = dist(at, b.at); if (dd < bd) { bd = dd; best = at; } };
+    const look = (at: Vec) => { const dd = dist(at, b.at); if (dd < bd && orbisLineClear(b.at,at)) { bd = dd; best = at; } };
     for (const t of state.towers) if (t.hp > 0 && !t.captured) look(ground(t.n, 7));
     for (const h of state.haulers) if (h.pirate && h.task !== "down") look(h.at);
     for(const mob of state.patrols)if(mob.hp>0)look(mob.at);
@@ -896,6 +917,9 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
 
   /** Haulers: fetch marked loot home, the pirate one steals unmarked loot to the fortress. */
   function haul(d: number) {
+    // Release stale reservations before dispatching any idle ship. A player
+    // claim can transfer a drop from the pirate queue to the own fleet now.
+    for(const h of state.haulers)if(h.task==="out"&&(!h.target||h.target.taken||!!h.target.ours===h.pirate||(h.pirate&&!shieldUp()))){h.target=null;h.task="back";}
     const taken = new Set(state.haulers.map((h) => h.target).filter(Boolean));
     for (const h of state.haulers) {
       const base = h.pirate ? FORTRESS : HOME;

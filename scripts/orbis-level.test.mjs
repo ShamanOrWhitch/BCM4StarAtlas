@@ -283,3 +283,41 @@ test("Orbis legacy colony import does not turn historic theft into new cargo",()
   assert.ok(g.importColony(save));assert.equal(g.state.stolen,99);
   assert.equal(Object.values(g.state.rival.stock).reduce((a,b)=>a+b,0),0);
 });
+
+
+test("Orbis terrain stops shots before they enter the globe",()=>{
+ const g=createOrbis(51);g.takeShip("lancer");const s=g.state;
+ const n=orbisMod.HOME,p=s.ground(n,.4);
+ assert.equal(orbisMod.orbisProjectileClear(p),true);
+ assert.equal(orbisMod.orbisProjectileClear(s.ground(n,-.5)),false);
+ for(const enemy of [false,true]){
+   s.bolts=[{at:{...p},vel:{x:0,y:-46,z:0},life:1,enemy}];
+   g.step(.1,{});
+   assert.equal(s.bolts.length,0);
+ }
+});
+test("destroyed patrols and tower cooldowns remain in the colony after a new landing",()=>{
+ const g=createOrbis(52),s=g.state;
+ Object.assign(s.patrols[0],{hp:0,mode:"down"});
+ Object.assign(s.patrols[1],{hp:1,mode:"return",timer:2,cool:1.1});
+ s.towers[0].cool=.35;
+ const save=g.exportColony(),fresh=createOrbis(52);
+ assert.ok(fresh.importColony(save));
+ assert.deepEqual(fresh.state.patrols,s.patrols);
+ assert.equal(fresh.state.towers[0].cool,.35);
+ assert.deepEqual(fresh.exportColony(),save);
+ const bad=JSON.parse(JSON.stringify(save));bad.patrols[0].hp=3;
+ assert.equal(fresh.importColony(bad),false);
+ assert.equal(fresh.state.patrols[0].hp,0);
+ delete save.patrols;assert.ok(createOrbis(52).importColony(save));
+});
+test("a newly marked drop is released by the pirate and reserved by the own fleet in one tick",()=>{
+ const g=createOrbis(53);g.takeShip("lancer");const s=g.state;
+ const own=s.haulers.find(h=>!h.pirate),pirate=s.haulers.find(h=>h.pirate);
+ const drop={kind:"crate",at:s.ground({x:1,y:0,z:0},.4),taken:false,ours:false};
+ s.drops.push(drop);g.step(.05,{});
+ assert.equal(pirate.target,drop);assert.equal(own.target,null);
+ drop.ours=true;g.step(.05,{});
+ assert.equal(pirate.target,null);assert.equal(own.target,drop);
+ assert.equal(own.task,"out");
+});
