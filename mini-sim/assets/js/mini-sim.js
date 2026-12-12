@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.206",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.207",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.206",
+      title: "SPACE LABYRINTH — 0.17.207",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -6080,7 +6080,8 @@
   // Tactical sector view: one scene, one ship and the existing flight integrator.
   // The cockpit camera remains the reference for streaming and physical triggers.
   const tactics = { active:false, camera:null, focus:null, span:150, selected:null, target:null,
-    waypoint:null, route:[], orders:[], appendOrder:false, approachId:null, snapshot:null, sampled:0, button:null, panel:null, overlay:null, cursor:null,
+    waypoint:null, route:[], orders:[], appendOrder:false, approachId:null, followId:null,
+    waiting:false, snapshot:null, sampled:0, button:null, panel:null, overlay:null, cursor:null,
     padA:false, padB:false, padX:false, padL3:false, padRT:false, padBlocked:false, cameraReady:false, state:"", progress:0, best:Infinity, planAfter:0, drag:null, suppressClick:false };
   function tacticalAvailable() {
     return running && !miniSimReleased && !settings.open && !transitionBusy && !externalPause &&
@@ -6151,22 +6152,23 @@
   }
   function tacticalClearOrders() {
     tactics.target=null;tactics.waypoint=null;tactics.route=[];tactics.orders=[];
-    tactics.appendOrder=false;tactics.approachId=null;tactics.planAfter=0;
+    tactics.appendOrder=false;tactics.approachId=null;tactics.followId=null;tactics.waiting=false;tactics.planAfter=0;
     tactics.progress=0;tactics.best=Infinity;
   }
   function tacticalStartOrder(order) {
     tactics.target={x:order.x,y:order.y,z:order.z};
     tactics.approachId=order.approachId||null;
+    tactics.followId=order.followId||null;tactics.waiting=false;
     tactics.waypoint=null;tactics.route=[];tactics.planAfter=0;
     tactics.progress=0;tactics.best=Infinity;tactics.state="Выполняю приказ";
   }
-  function tacticalPoint(x,z,y=ship.position.y,contextOrder=false,append=false,approachId=null) {
+  function tacticalPoint(x,z,y=ship.position.y,contextOrder=false,append=false,approachId=null,followId=null) {
     if(!tactics.active || ![x,y,z].every(Number.isFinite))return false;
     const own=tactics.snapshot?.objects.find(o=>o.kind==="player");
     if(!own || (!contextOrder&&tactics.selected!==own.id))return false;
     // Limit one order to the streamed local sector; do not jump beyond the loaded world.
     if(Math.hypot(x-ship.position.x,y-ship.position.y,z-ship.position.z)>650){tactics.state="Цель за пределами участка";return false;}
-    const order={x,y,z,approachId};
+    const order={x,y,z,approachId,followId};
     if((append||tactics.appendOrder)&&tactics.target){
       if(tactics.orders.length>=8){tactics.state="Очередь заполнена";return false;}
       tactics.orders.push(order);tactics.state="Приказ добавлен · "+tactics.orders.length;
@@ -6175,6 +6177,16 @@
     }
     tactics.appendOrder=false;
     return true;
+  }
+  function tacticalAdvanceOrder(message) {
+    if(tactics.orders.length){tacticalStartOrder(tactics.orders.shift());return true;}
+    tacticalClearOrders();tactics.state=message;return false;
+  }
+  function tacticalWait(message,now) {
+    // The queue belongs to the player, not to a temporary obstruction.
+    tactics.waiting=true;tactics.route=[];tactics.waypoint=null;
+    tactics.best=Infinity;tactics.progress=0;tactics.planAfter=now+900;
+    tactics.state=message;
   }
   // Segment/sphere clearance in real XYZ. Hidden Tufa remain anonymous rocks.
   function tacticalBlock(a,b,objects) {
@@ -6243,56 +6255,112 @@
     const k=d>0.3?speed/d:0;
     return {x:(dx*k-v.x)*3+v.x*drag,y:(dy*k-v.y)*3+v.y*drag,z:(dz*k-v.z)*3+v.z*drag};
   }
+  function tacticalFollowable(o) {
+    return !!o&&["traffic","pirate","tufa"].includes(o.kind);
+  }
+  function tacticalTrackMotion(previous,next,seconds) {
+    if(!previous||previous.id!==next.id||!Number.isFinite(seconds)||seconds<=0||seconds>1)return next;
+    const old=new Map(previous.objects.map(o=>[o.id,o]));
+    for(const o of next.objects){
+      if(!tacticalFollowable(o))continue;
+      const p=old.get(o.id);
+      if(!p)continue;
+      const vx=(o.x-p.x)/seconds,vy=(o.y-p.y)/seconds,vz=(o.z-p.z)/seconds;
+      if(![vx,vy,vz].every(Number.isFinite)||Math.hypot(vx,vy,vz)>160)continue;
+      const prior=p.motion;
+      o.motion=prior?{x:prior.x*.35+vx*.65,y:prior.y*.35+vy*.65,z:prior.z*.35+vz*.65}:{x:vx,y:vy,z:vz};
+    }
+    return next;
+  }
+  function tacticalFollowGoal(p,target,limit) {
+    const velocity=target.motion||{x:0,y:0,z:0};
+    const speed=Math.hypot(velocity.x,velocity.y,velocity.z);
+    const clearance=Math.max(24,(target.radius||0)+18);
+    let dx=p.x-target.x,dy=p.y-target.y,dz=p.z-target.z;
+    if(speed>1){dx=-velocity.x;dy=-velocity.y;dz=-velocity.z;}
+    let d=Math.hypot(dx,dy,dz);
+    if(d<1e-6){dx=1;dy=0;dz=0;d=1;}
+    const k=clearance/d;
+    const scale=speed>0?Math.min(1,Math.max(0,limit)*.7/speed):0;
+    return {point:{x:target.x+dx*k,y:target.y+dy*k,z:target.z+dz*k},
+      velocity:{x:velocity.x*scale,y:velocity.y*scale,z:velocity.z*scale},clearance};
+  }
+  function tacticalFollowDesired(p,v,goal,limit,drag) {
+    const relative={x:v.x-goal.velocity.x,y:v.y-goal.velocity.y,z:v.z-goal.velocity.z};
+    const acc=tacticalDesired(p,relative,goal.point,limit,drag);
+    return {x:acc.x+goal.velocity.x*drag,y:acc.y+goal.velocity.y*drag,z:acc.z+goal.velocity.z*drag};
+  }
   function tacticalAcceleration(dt) {
-    const p=ship.position,v=ship.velocity;
-    let goal=p;
-    if(tactics.target&&tactics.approachId){
+    const p=ship.position,v=ship.velocity,now=performance.now();
+    let goal=p,follow=null,followTarget=null;
+    // On a disappeared target, finish this frame by braking. The next
+    // queued order is resolved against its own live target on the next tick.
+    let advanced=false;
+    if(tactics.target&&tactics.followId){
+      const selected=tactics.snapshot?.objects.find(o=>o.id===tactics.followId);
+      if(!tacticalFollowable(selected)){tacticalAdvanceOrder("Сопровождаемый корабль потерян");advanced=true;}
+      else {
+        followTarget=selected;
+        follow=tacticalFollowGoal(p,selected,ship.maxSpeed);
+        tactics.target=follow.point;
+      }
+    }else if(tactics.target&&tactics.approachId){
       const selected=tactics.snapshot?.objects.find(o=>o.id===tactics.approachId&&o.approachable);
-      if(!selected){tacticalClearOrders();tactics.state="Цель больше недоступна";}
+      if(!selected){tacticalAdvanceOrder("Цель больше недоступна");advanced=true;}
       else {
         const next=tacticalApproachPoint(p,selected);
         if(Math.hypot(next.x-tactics.target.x,next.y-tactics.target.y,next.z-tactics.target.z)>4){
-          tactics.target=next;tactics.route=[];tactics.waypoint=null;tactics.planAfter=0;tactics.best=Infinity;tactics.progress=0;
+          tactics.target=next;tactics.route=[];tactics.waypoint=null;
+          if(!tactics.waiting)tactics.planAfter=0;
+          tactics.best=Infinity;tactics.progress=0;
         }
       }
     }
-    const target=tactics.target;
+    const target=advanced?null:tactics.target;
+    const snapshot=tactics.snapshot?.objects||[];
+    const objects=followTarget?[...snapshot.filter(o=>o.id!==followTarget.id),{...followTarget,solid:true}]:snapshot;
     if(target){
       const distance=Math.hypot(target.x-p.x,target.y-p.y,target.z-p.z);
-      if(distance<1.2 && v.length()<.65){
-        if(tactics.orders.length){
-          const next=tactics.orders.shift();tacticalStartOrder(next);
-        }else{tacticalClearOrders();tactics.state="Прибыл";}
+      if(!follow&&distance<1.2&&v.length()<.65){
+        tacticalAdvanceOrder("Прибыл");
       }else{
-        const objects=tactics.snapshot?.objects||[];
-        if(tactics.waypoint && Math.hypot(tactics.waypoint.x-p.x,tactics.waypoint.y-p.y,tactics.waypoint.z-p.z)<3){
+        if(tactics.waypoint&&Math.hypot(tactics.waypoint.x-p.x,tactics.waypoint.y-p.y,tactics.waypoint.z-p.z)<2){
           tactics.route.shift();tactics.waypoint=tactics.route[0]||null;
           tactics.best=Infinity;tactics.progress=0;tactics.planAfter=0;
         }
-        // Revalidate remaining legs on refreshed geometry. Keep the existing
-        // route unless it is obstructed; this avoids oscillation at corners.
-        const now=performance.now();
         if(now>=tactics.planAfter){
           tactics.planAfter=now+200;
           const legs=[p,...tactics.route,target];
           const blocked=legs.slice(1).some((q,i)=>tacticalBlock(legs[i],q,objects));
-          if(blocked||(!tactics.route.length&&tacticalBlock(p,target,objects))){
+          if(blocked||tactics.waiting){
             const route=tacticalRoute(p,target,objects);
-            if(!route){tacticalClearOrders();tactics.state="Нет свободного прохода";}
-            else {tactics.route=route.slice(0,-1);tactics.waypoint=tactics.route[0]||null;tactics.best=Infinity;tactics.progress=0;}
+            if(!route)tacticalWait("Ожидаю свободный проход",now);
+            else {
+              tactics.route=route.slice(0,-1);tactics.waypoint=tactics.route[0]||null;
+              tactics.best=Infinity;tactics.progress=0;tactics.waiting=false;
+              tactics.state=follow?"Сопровождение":"Выполняю приказ";
+            }
           }else if(objects.some(o=>o.solid&&Math.hypot(target.x-o.x,target.y-o.y,target.z-o.z)<o.radius+5)){
-            tacticalClearOrders();tactics.state="Цель внутри препятствия";
+            tacticalWait("Цель внутри препятствия · ожидание",now);
           }
         }
-        if(tactics.target){
+        if(!tactics.waiting){
           goal=tactics.waypoint||target;
-          const remaining=Math.hypot(goal.x-p.x,goal.y-p.y,goal.z-p.z);
-          if(remaining<tactics.best-.35){tactics.best=remaining;tactics.progress=0;}else tactics.progress+=dt;
-          if(tactics.progress>14){tacticalClearOrders();tactics.state="Маршрут заблокирован";goal=p;}
+          if(tacticalBlock(p,goal,objects)){
+            tacticalWait("Торможение перед препятствием",now);goal=p;
+          }else{
+            const remaining=Math.hypot(goal.x-p.x,goal.y-p.y,goal.z-p.z);
+            if(remaining<tactics.best-.35){tactics.best=remaining;tactics.progress=0;}
+            else if(!follow||tactics.waypoint)tactics.progress+=dt;
+            if(tactics.progress>14){tacticalWait("Перестраиваю заблокированный маршрут",now);goal=p;}
+            else if(follow&&!tactics.waypoint)tactics.state=remaining<4?"Держу дистанцию":"Сопровождение";
+          }
         }
       }
     }
-    const a=tacticalDesired(p,v,goal,ship.maxSpeed,ship.linearDrag);
+    const a=follow&&!tactics.waiting&&!tactics.waypoint&&goal===target
+      ?tacticalFollowDesired(p,v,follow,ship.maxSpeed,ship.linearDrag)
+      :tacticalDesired(p,v,goal,ship.maxSpeed,ship.linearDrag);
     const acc=new THREE.Vector3(a.x,a.y,a.z).applyQuaternion(ship.quaternion.clone().invert());
     acc.x=Math.max(-ship.strafeThrust,Math.min(ship.strafeThrust,acc.x));
     acc.y=Math.max(-ship.verticalThrust,Math.min(ship.verticalThrust,acc.y));
@@ -6314,8 +6382,15 @@
     if(!dockInReach(dock)){tactics.state="Выбери корабль в радиусе пересадки";return false;}
     return tryTransferDock(dock);
   }
+  function tacticalFollow() {
+    const selected=tactics.snapshot?.objects.find(o=>o.id===tactics.selected);
+    if(!tacticalFollowable(selected)){tactics.state="Выбери движущийся корабль";return false;}
+    const goal=tacticalFollowGoal(ship.position,selected,ship.maxSpeed).point;
+    return tacticalPoint(goal.x,goal.z,goal.y,true,false,null,selected.id);
+  }
   function tacticalContextAction() {
     const selected=tactics.snapshot?.objects.find(o=>o.id===tactics.selected);
+    if(tacticalFollowable(selected))return tacticalFollow();
     if(selected?.dock&&dockInReach(dockedShips.find(d=>d.pivot?.uuid===selected.id)))return tacticalBoard();
     return tacticalApproach();
   }
@@ -6362,7 +6437,7 @@
       else if(now-tactics.sampled>120){
         const snap=tacticalSnapshotNow();
         if(!snap||snap.id!==tactics.snapshot.id||snap.objects.find(o=>o.kind==="player")?.id!==tactics.snapshot.objects.find(o=>o.kind==="player")?.id)tacticalClose();
-        else{tactics.snapshot=snap;tactics.sampled=now;}
+        else{tactics.snapshot=tacticalTrackMotion(tactics.snapshot,snap,(now-tactics.sampled)/1000);tactics.sampled=now;}
       }
     }
     if(tactics.button && !tactics.active && now-tactics.sampled>250){
@@ -6446,10 +6521,12 @@
     button.style.cssText="position:absolute;top:12%;right:12px;z-index:24;padding:8px;color:#d9f7ff;background:#102333;border:1px solid #7bb8cd;border-radius:4px;cursor:pointer";
     panel.dataset.tacticalPanel="";panel.hidden=true;panel.style.cssText="position:absolute;top:24%;right:12px;z-index:24;max-width:min(280px,45%);padding:9px;background:#0a1926e8;color:#def5ff;font:12px system-ui;border:1px solid #7bb8cd";
     const info=document.createElement("div");tactics.cursor=info;panel.append(info);
-    const help=document.createElement("div");help.textContent="Клик / A — выбор. WASD / стик — обзор; X / К цели — подход или пересадка; L3 — свой корабль; RT — стоп; LB/RB — масштаб; B / M — пилот. R3 — трюм.";panel.append(help);
+    const help=document.createElement("div");help.textContent="Клик / A — выбор. WASD / стик — обзор; X / К цели — подход, пересадка или сопровождение; L3 — свой корабль; RT — стоп; LB/RB — масштаб; B / M — пилот. R3 — трюм.";panel.append(help);
     const control=(label,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.style.margin="5px 4px 0 0";b.addEventListener("click",fn);panel.append(b);};
     control("К кораблю",tacticalFocusShip);
-    control("К цели",tacticalApproach);control("Пересесть",tacticalBoard);
+    control("К цели",tacticalContextAction);control("Пересесть",tacticalBoard);
+    control("Сопровождать",tacticalFollow);
+    control("След. приказ",()=>tacticalAdvanceOrder("Очередь завершена"));
     control("Стоп",tacticalStop);
     control("+ приказ",()=>{tactics.appendOrder=!tactics.appendOrder;});
     control("+",()=>{tactics.span=Math.max(35,tactics.span/1.3);});
@@ -8318,7 +8395,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.206") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.207") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

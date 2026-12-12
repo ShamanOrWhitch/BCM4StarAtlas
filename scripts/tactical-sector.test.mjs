@@ -56,3 +56,26 @@ assert.equal(state.target.x,20);assert.equal(state.orders[0].x,40);
 api.tacticalStartOrder(state.orders.shift());assert.equal(state.target.x,40);
 api.tacticalClearOrders();assert.equal(state.target,null);assert.equal(state.orders.length,0);
 console.log("multi-obstacle routes and order queue pass");
+
+const {tacticalTrackMotion,tacticalFollowGoal,tacticalFollowDesired}=new Function(pure+";return {tacticalTrackMotion,tacticalFollowGoal,tacticalFollowDesired}")();
+const old={id:"sector",objects:[{id:"t",kind:"traffic",x:0,y:0,z:0,radius:5}]};
+const fresh={id:"sector",objects:[{id:"t",kind:"traffic",x:1,y:0,z:0,radius:5}]};
+tacticalTrackMotion(old,fresh,.2);assert.equal(fresh.objects[0].motion.x,5);
+const follow=tacticalFollowGoal({x:50,y:0,z:0},fresh.objects[0],22);
+assert.equal(follow.point.x,-23);assert.equal(follow.velocity.x,5);
+assert.ok(Math.abs(tacticalFollowGoal(a,{...fresh.objects[0],motion:{x:200,y:0,z:0}},20).velocity.x-14)<1e-8);
+const moving={...fresh.objects[0],x:50};
+let escort={x:0,y:0,z:0},ev={x:0,y:0,z:0};
+for(let i=0;i<2400;i++){
+ moving.x+=5*dt;
+ const g=tacticalFollowGoal(escort,moving,22),acc=tacticalFollowDesired(escort,ev,g,22,.1);
+ const decay=Math.exp(-.1*dt),impulse=(1-decay)/.1,distance=(dt-impulse)/.1;
+ for(const k of ["x","y","z"]){const c=Math.max(-12,Math.min(12,acc[k]));escort[k]+=c*distance+ev[k]*impulse;ev[k]=ev[k]*decay+c*impulse;}
+}
+assert.ok(Math.abs(moving.x-escort.x-24)<1);assert.ok(Math.abs(ev.x-5)<.1);
+const waitApi=new Function("tactics","ship",orderCode+";return {tacticalPoint,tacticalWait,tacticalAdvanceOrder}")(state,{position:a});
+waitApi.tacticalPoint(20,0);waitApi.tacticalPoint(40,0,0,false,true);waitApi.tacticalWait("blocked",1000);
+assert.equal(state.target.x,20);assert.equal(state.orders.length,1);assert.equal(state.waiting,true);assert.equal(state.planAfter,1900);
+assert.ok(waitApi.tacticalAdvanceOrder("done"));assert.equal(state.target.x,40);assert.equal(state.waiting,false);
+waitApi.tacticalPoint(50,0,0,true,false,null,"t");assert.equal(state.followId,"t");
+console.log("moving escort and blocked-order preservation pass");
