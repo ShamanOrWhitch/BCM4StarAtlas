@@ -64,12 +64,15 @@ function exitOpen(b, s, x, y, c) {
   const r = b.rooms, g = r && r.gates[r.at];
   return !!g && g[0] === x && g[1] === y && g[2] === s && r.got[r.at] >= r.need[r.at];
 }
+function openCircuitDoor(b, s, x, y, c) {
+  return c === "D" ? core.doorsOpen(b, s, x, y) : c === "Q" && core.relayOpen(b, s, x, y);
+}
 /** What the ball can step on (rocks it may push are not a way: a person plans a walk first). */
 function walkable(b, s, x, y) {
   const c = cellAt(b, s, x, y);
-  if (c === " " || c === "." || c === "_" || c === "*" || c === "p" || c === "f" || c === "O") return c;
+  if (c === " " || c === "." || c === "_" || c === "j" || c === "*" || c === "p" || c === "f" || c === "O") return c;
   if ((c === "E" || c === "G") && exitOpen(b, s, x, y, c)) return c;
-  if (c === "D" && core.doorsOpen(b, s, x, y)) return c;
+  if (openCircuitDoor(b, s, x, y, c)) return c;
   return null;
 }
 /** Steps from the ball to every cell it can walk to in its room (a hole leads to the other side). */
@@ -101,7 +104,7 @@ export function features(b) {
   roomCells(b, (s, x, y, c) => {
     if (c === "o") rocks[s].push([x, y]);
     if (c === "%") fragile += 1;
-    if (b.sides[s].plates[y][x]) { plates += 1; if (c === "o") platesOn += 1; else empty.push([s, x, y]); }
+    if (b.sides[s].plates[y][x] || b.sides[s].relayPlates?.[y]?.[x]) { plates += 1; if (c === "o") platesOn += 1; else empty.push([s, x, y]); }
   });
   for (const [s, x, y] of empty) rockPlate += rocks[s].length ? Math.min(...rocks[s].map(([rx, ry]) => Math.abs(rx - x) + Math.abs(ry - y))) : 20;
   return { chips: chipsGot(b), plates, platesOn, fragile, rockPlate };
@@ -117,7 +120,7 @@ function goalDistance(b) {
     if (c === "%" && b.disks > 0) for (let dx=-1;dx<=1;dx++) for(let dy=-1;dy<=1;dy++) {
       const dd=dist.get(key(s,x+dx,y+dy));if(dd!=null)wall=Math.min(wall,dd);
     }
-    if (b.sides[s].plates[y][x] && c !== "o") plates[s].push([x,y]);
+    if ((b.sides[s].plates[y][x] || b.sides[s].relayPlates?.[y]?.[x]) && c !== "o") plates[s].push([x,y]);
     if (c === "o") rocks[s].push([x,y]);
   });
   if (best < Infinity) return best;
@@ -126,7 +129,7 @@ function goalDistance(b) {
   // spatial reasoning from the visible board, not a stored solution.
   for(let s=0;s<2;s++)for(const [x,y] of rocks[s])for(const dx of [-1,1]){
     const stand=dist.get(key(s,x-dx,y)), c=cellAt(b,s,x+dx,y);
-    if(stand==null || !(" _".includes(c)||(c==="D"&&core.doorsOpen(b,s,x+dx,y))) ||
+    if(stand==null || !(" _j".includes(c)||openCircuitDoor(b,s,x+dx,y,c)) ||
       b.falling.has(key(s,x,y))||mobOn(b,s,x+dx,y)||b.bombs.some(k=>k.s===s&&k.x===x+dx&&k.y===y))continue;
     for(const [px,py] of plates[s]){
       const before=Math.abs(px-x)+Math.abs(py-y), after=Math.abs(px-x-dx)+Math.abs(py-y);

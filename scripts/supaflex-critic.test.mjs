@@ -258,3 +258,14 @@ test("the independent solver can power both cross-face relay rooms", async () =>
     assert.equal(board.state, "won", id);
   }
 });
+
+test("the medium critic powers both cross-face relay rooms by play", () => {
+  const rooms = boardRooms(1);
+  for (const id of ["relay-reciprocal", "relay-gravity"]) {
+    const room = rooms.find(room => room.id === id);
+    assert.ok(room, id);
+    const result = playRoom(room, PROFILES.medium, rng(7919 + 104729));
+    assert.equal(result.won, true, id);
+    assert.equal(result.silentDeadEnds, 0, id);
+  }
+});
