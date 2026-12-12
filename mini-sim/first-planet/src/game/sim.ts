@@ -1133,6 +1133,7 @@ function derbyStep(race: Race, dt: number, previous: ContactPoint[]) {
     car.out = true;
     car.finishTime = race.time;
     car.speed = 0;car.lat=0;car.boost=0;car.drift=0;car.drifting=false;
+    if(car.you)race.pitting=false;
     race.wrecks.push({ x: car.x, z: car.z, yaw: car.yaw, car: cars.indexOf(car) });
     if (by && by.you && !car.you) race.timeLeft += 15;
   };
@@ -1486,6 +1487,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
       this.ghost=next.ghost;
     },
     respawnYou() {
+      if(this.cars[0].wrecked)return;
       respawnCar(this.cars[0], this.track);
     },
     patch() {
@@ -1500,6 +1502,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
     leavePit() {
       this.pitting = false;
       const you = this.cars[0];
+      if(you.wrecked)return;
       you.speed = Math.max(you.speed, 16);
       you.boost = Math.max(you.boost, 0.45);
     },

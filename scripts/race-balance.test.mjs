@@ -193,5 +193,9 @@ test("derby wreck cannot drift, boost, be repaired in place or be moved by the p
  assert.deepEqual({x:r.x,z:r.z,yaw:r.yaw,altitude:r.altitude},pose);
  assert.equal(r.speed,0);assert.equal(r.lat,0);
  you.hull=0;race.step(1/60,IDLE,true);assert.ok(you.wrecked);
+ const dead={x:you.x,z:you.z,yaw:you.yaw};
  race.pitting=true;race.patch();assert.equal(you.hull,0);
+ race.respawnYou();race.leavePit();
+ assert.deepEqual({x:you.x,z:you.z,yaw:you.yaw},dead);
+ assert.equal(you.speed,0);assert.equal(you.boost,0);assert.equal(race.pitting,false);
 });
