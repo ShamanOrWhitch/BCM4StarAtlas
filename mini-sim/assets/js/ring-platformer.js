@@ -3768,7 +3768,11 @@
             // The art faces left: it turns to where it goes. A hit flashes it, it does not shake.
             mob.mesh.scale.set(out.width * (out.facing > 0 ? -1 : 1), out.height, 1);
             mob.mesh.position.set(path.homeX + out.offset, out.y + out.height / 2, 0.45);
-            mob.mesh.material.color.setScalar(out.flash > 0 ? 3 : 1);
+            // A warm warning pulse before a committed attack; recovery is visibly dimmer.
+            if(out.flash>0)mob.mesh.material.color.setScalar(3);
+            else if(out.tell)mob.mesh.material.color.setRGB(1.6, .78+.22*Math.sin(now*.022), .42);
+            else if(out.recovering||out.stagger>0)mob.mesh.material.color.setRGB(.65,.8,1);
+            else mob.mesh.material.color.setScalar(1);
             mob.mesh.visible = true;
             if (mob.thread) {
               const top = path.cellHeight - 0.1, from = out.y + out.height * 0.8;
@@ -3778,12 +3782,13 @@
             }
             // The mob's attacks (owner 25.11.2026 "Атаки мобов"): poison puddles and tank shells.
             drawMobHazards(mob, out, path, now);
-            const touches = (z) => here.find((player) => player.worldX + 0.35 > path.homeX + z.x0 && player.worldX - 0.35 < path.homeX + z.x1 &&
+            const touches = (z) => here.filter((player) => player.worldX + 0.35 > path.homeX + z.x0 && player.worldX - 0.35 < path.homeX + z.x1 &&
               player.worldY + 1.7 > z.y0 && player.worldY < z.y1);
-            (out.hazards || []).forEach((z) => { const victim = touches(z); if (victim) damagePlayer(victim, now); });
+            // Each co-op player gets their own damage/immunity check. Player 1
+            // cannot accidentally shield player 2 just by occurring first in the array.
+            (out.hazards || []).forEach((z) => touches(z).forEach(victim=>damagePlayer(victim, now)));
             if (!out.hurts) return;
-            const hit = touches(out.box);
-            if (hit) damagePlayer(hit, now);
+            touches(out.box).forEach(victim=>damagePlayer(victim, now));
           });
           if (node.gate && !(node.mobs || []).some((mob) => mob.alive)) node.gateCleared = true;
         });

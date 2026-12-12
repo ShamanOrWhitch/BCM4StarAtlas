@@ -72,7 +72,7 @@
       kind: kind, hp: spec.hp, state: kind === "spider" ? "hang" : kind === "angel" ? "fly" : "walk",
       offset: Number(o.offset) || 0, dir: Number(o.dir) < 0 ? -1 : 1, v: 0,
       y: kind === "spider" ? spec.hang : 0, t: 0, clock: 0, flash: 0, phase: (Number(o.phase) || 0),
-      puddles: [], shells: [], nextPuddle: 1.0, cooldown: 1.0, glance: 0
+      puddles: [], shells: [], nextPuddle: 1.0, cooldown: 1.0, glance: 0, stagger: 0
     };
     var height = spec.height;
     var width = height * ASPECT[KINDS.indexOf(kind)];
@@ -95,8 +95,10 @@
       s.flash = Math.max(0, s.flash - d);
       s.glance = Math.max(0, s.glance - d);
       s.cooldown = Math.max(0, s.cooldown - d);
+      s.stagger = Math.max(0, s.stagger - d);
       var hurts = true;
-      if (kind === "ice") {
+      if (s.stagger > 0) { s.t = Math.max(0, s.t-d); hurts=false; }
+      else if (kind === "ice") {
         // Slides: speeds up and glides a little past the turn.
         s.v += (s.dir * spec.speed - s.v) * Math.min(1, d * 1.4);
         s.offset += s.v * d;
@@ -125,7 +127,9 @@
           patrol(spec.speed, d, limit);
           s.y = top;
           hurts = false;
-          if (near && Math.abs(tx - s.offset) < 1.0 && ty < 1.5) go("drop");
+          if (near && !s.cooldown && Math.abs(tx - s.offset) < 1.0 && ty < 1.5) go("drop-tell");
+        } else if (s.state === "drop-tell") {
+          if (s.t >= .38) go("drop");
         } else if (s.state === "drop") {
           s.y = Math.max(0, s.y - 9 * d);
           if (s.y <= 0) go("ground");
@@ -133,7 +137,7 @@
           if (s.t >= 1.2) go("climb");
         } else if (s.state === "climb") {
           s.y = Math.min(top, s.y + 2.2 * d);
-          if (s.y >= top) go("hang");
+          if (s.y >= top) {s.cooldown=1.25;go("hang");}
         }
       } else if (kind === "angel") {
         var wave = 1.25 + Math.sin(s.clock * 1.7 + s.phase) * 0.9;
@@ -180,6 +184,10 @@
         patrol(spec.speed, d, limit);
         s.y = 0;
       }
+      // Telegraphs and recovery windows are real opportunities, not contact damage.
+      var tell = s.state === "rev" || s.state === "aim" || s.state === "swoop-tell" || s.state === "drop-tell";
+      var recovering = s.state === "stuck" || s.state === "recoil" || s.state === "climb" || s.state === "rise";
+      if (tell || recovering || s.stagger>0 || s.hp<=0) hurts=false;
       // A purple (astral) cell lifts the walkers a little; the lift is drawn, never added to s.y
       // (a revving drill keeps s.y and would climb away frame by frame).
       var lift = astral && kind !== "spider" && kind !== "angel" ? 0.65 + Math.sin(s.clock * 1.3 + s.phase) * 0.12 : 0;
@@ -194,7 +202,7 @@
       s.shells = s.shells.filter(function (sh) { sh.x += sh.dir * 5.5 * d; return Math.abs(sh.x) < chargeLimit + 1.5; });
       s.shells.forEach(function (sh) { hazards.push({ kind: "shell", x0: sh.x - 0.25, x1: sh.x + 0.25, y0: lift + 0.15, y1: lift + 0.7, dir: sh.dir }); });
       return {
-        hazards: hazards, glance: s.glance,
+        hazards: hazards, glance: s.glance, tell:tell, recovering:recovering, stagger:s.stagger,
         kind: kind, state: s.state, offset: s.offset, y: s.y + lift + bob, facing: facing, flash: s.flash, hp: s.hp,
         width: width, height: height, hurts: hurts,
         box: { x0: s.offset - half, x1: s.offset + half, y0: s.y + lift, y1: s.y + lift + height * 0.85 }
@@ -207,8 +215,12 @@
         s.glance = 0.3;
         return false;
       }
+      if(s.hp<=0)return true;
       s.hp -= 1;
       s.flash = 0.16;
+      // Heavy committed attacks cannot be stun-locked. Ordinary patrols and
+      // recovery windows give the player a short opening after a successful hit.
+      if(s.state!=="charge"&&s.state!=="drop"&&s.state!=="swoop")s.stagger=.24;
       if (kind === "spider" && s.state === "hang") go("drop");
       return s.hp <= 0;
     }

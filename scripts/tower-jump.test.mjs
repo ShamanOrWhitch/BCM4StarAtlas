@@ -109,3 +109,14 @@ for (const species of ["Profound Punaab", "High Punaab", "Human"]) {
     }
   }
 }
+
+test("swept Tower contact catches a fast fall without snapping through a platform underside",()=>{
+  const source=towerSection("    function landingContact(","    function findLanding(");
+  const land=new Function(source+";return landingContact")();
+  const low={y:0,cell:{id:"low"}}, high={y:4,cell:{id:"high"}};
+  assert.equal(land([low,high],6,-1,false,null),high);
+  assert.equal(land([high],4.5,4.1,false,null),null);
+  assert.equal(land([low],1.0,.5,false,null),low);
+  assert.equal(land([low],.9,.9,true,low.cell),low);
+  assert.equal(land([],2,-3,false,null),null);
+});

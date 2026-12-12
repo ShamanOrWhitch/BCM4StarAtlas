@@ -2063,13 +2063,14 @@
       p.visualAngle = p.angle;
     }
 
-    function surfaceCandidates(player) {
+    function surfaceCandidates(player, previousY = player.y) {
       const approximate = Math.round(
         (player.y + ((tower.levels - 1) * tower.stepY)) / tower.stepY
       );
       const candidates = [];
 
-      for (let level = approximate - 2; level <= approximate + 2; level++) {
+      const previousLevel = Math.round((previousY + ((tower.levels - 1) * tower.stepY)) / tower.stepY);
+      for (let level = Math.min(approximate,previousLevel) - 2; level <= Math.max(approximate,previousLevel) + 2; level++) {
         if (level < 0 || level >= tower.levels) continue;
 
         const centerSector = wrapSector(
@@ -2124,14 +2125,25 @@
       return candidates;
     }
 
-    function findLanding(player) {
-      if (player.knockUntil && performance.now() < player.knockUntil) return null;
-      const candidates = surfaceCandidates(player);
-      for (const candidate of candidates) {
-        if (player.vy > 0) continue;
-        if (candidate.dy <= 1.15 && candidate.dy >= -1.2) return candidate;
+    function landingContact(candidates, previousY, currentY, grounded, currentCell) {
+      // Stay attached to a surface only while the horizontal footprint is valid.
+      if(grounded){
+        const support=candidates.find(c=>c.cell===currentCell && Math.abs(currentY-(c.y+.72))<=.35);
+        if(support)return support;
       }
-      return null;
+      // Resolve the first contact from above. Never pull a descending character
+      // upward through the underside of a higher platform.
+      let hit=null;
+      for(const c of candidates){
+        const plane=c.y+.72;
+        if(previousY>=plane-.035 && currentY<=plane+.035 && (!hit||c.y>hit.y))hit=c;
+      }
+      return hit;
+    }
+    function findLanding(player, previousY = player.y) {
+      if (player.knockUntil && performance.now() < player.knockUntil) return null;
+      if (player.vy > 0) return null;
+      return landingContact(surfaceCandidates(player,previousY),previousY,player.y,player.grounded,player.currentCell);
     }
 
     function triggerDoubleJump(player) {
@@ -2412,8 +2424,7 @@
       }
 
       const onIce = p.currentCell?.surface === "ice" || p.currentCell?.liftHazard === "ice";
-      const onHot = p.currentCell?.surface === "hot" || p.currentCell?.liftHazard === "hot";
-      const onLava = p.currentCell?.surface === "lava" || p.currentCell?.liftHazard === "lava";
+
       let turn = Number(c.moveX) || 0;
       if (index === 0) {
         const tiltTurn = towerTiltTurn();
@@ -2457,6 +2468,7 @@
       if (!p.grounded && p.vy < 0) {
         p.maxFallSpeed = Math.max(p.maxFallSpeed, -p.vy);
       }
+      const previousY = p.y;
       p.y += p.vy * dt;
 
       const bottomY = -((tower.levels - 1) * tower.stepY);
@@ -2479,7 +2491,7 @@
 
       const wasGrounded = p.grounded;
       const previousCell = p.currentCell;
-      const landing = findLanding(p);
+      const landing = findLanding(p, previousY);
 
       if (landing) {
         p.y = landing.y + 0.72;
@@ -2562,6 +2574,8 @@
       }
 
       const surface = p.currentCell?.surface;
+      const onLava = surface === "lava" || p.currentCell?.liftHazard === "lava";
+      const onHot = surface === "hot" || p.currentCell?.liftHazard === "hot";
       if (onLava) {
         if (shieldActive(p)) {
           breakShield(p);

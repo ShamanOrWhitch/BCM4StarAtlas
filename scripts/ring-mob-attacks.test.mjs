@@ -81,3 +81,18 @@ test("the Ring draws and applies the mob attacks", () => {
   assert.match(src, /damageCellMob\(mob, player\.worldX, shot\.damage, now\)/, "weapon damage is not sent through the mob hit helper");
   assert.match(src, /\(out\.hazards \|\| \[\]\)\.forEach/, "the mob attacks do not hurt the pilot");
 });
+
+test("committed attacks have a harmless warning, dangerous active interval and harmless recovery",()=>{
+  const M=mobs();
+  for(const [kind,tell,attack,recovery] of [["drill","rev","charge","stuck"],["tank","aim",null,"recoil"],["angel","swoop-tell","swoop","rise"],["spider","drop-tell","drop","climb"]]){
+    const {frames}=play(M,kind,{near:true,targetOffset:kind==="drill"||kind==="tank"?3:0,targetY:0},12);
+    assert.ok(frames.some(f=>f.state===tell&&f.tell&&!f.hurts),kind+" no warning");
+    if(attack)assert.ok(frames.some(f=>f.state===attack&&f.hurts),kind+" no active attack");
+    assert.ok(frames.some(f=>f.state===recovery&&f.recovering&&!f.hurts),kind+" no recovery");
+  }
+  const mob=M.create("tank",{offset:0});
+  mob.hit(3);const first=mob.step(.05,{near:false});
+  assert.ok(first.stagger>0&&!first.hurts);
+  for(let i=0;i<8;i++)mob.step(.05,{near:false});
+  assert.equal(mob.step(.05,{near:false}).stagger,0);
+});
