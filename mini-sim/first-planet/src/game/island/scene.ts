@@ -968,7 +968,7 @@ export function createIsland(
     }
   }
   /** Pose one dancer for this frame: `active` dances the battle's move, otherwise it stands and breathes. */
-  function poseDancer(d: Dancer, active: boolean, move: string, clipT: number, dt: number) {
+  function poseDancer(d: Dancer, active: boolean, move: string, clipT: number, dt: number, tut?: import("../bboy/tutting").TutFlow) {
     if (!d.turned) {
       // Face the camera (the pilot's back is to it); bind the mocap facing that way.
       d.body.rotation.y = 0;
@@ -989,6 +989,7 @@ export function createIsland(
     } else {
       d.dance?.stop();
       d.rig.update(active && move === "toprock" ? 1.4 : 0, dt);
+      if(active&&move==="tutting"&&tut)d.rig.setTutting(tut);
     }
     const blend = d.blend;
     if (blend) {
@@ -2118,7 +2119,7 @@ export function createIsland(
         if (!ownDancer || ownDancer.body !== crewBody) ownDancer = { body: crewBody, rig: crewRig, dance: null, turned: false };
         if (phase === "play") {
           ownDancer.rig.setBow(0);
-          poseDancer(ownDancer, !swap && hall.player === 0, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt);
+          poseDancer(ownDancer, !swap && hall.player === 0, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt,hall.tut);
           if (hall.bow === "opening" || (hall.bow === "final" && (hall.winner === 0 || hall.winner === -1))) ownDancer.rig.setBow(flex);
         }
       }
@@ -2129,7 +2130,7 @@ export function createIsland(
         rivalSpot.rotation.y = hall.bow === "opening" ? -Math.PI / 2 : 0;
         if (rival && phase === "play") {
           rival.rig.setBow(0);
-          poseDancer(rival, !swap && hall.player === 1, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt);
+          poseDancer(rival, !swap && hall.player === 1, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt,hall.tut);
           if (hall.bow === "opening" || (hall.bow === "final" && (hall.winner === 1 || hall.winner === -1))) rival.rig.setBow(flex);
         }
       }

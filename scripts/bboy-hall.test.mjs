@@ -324,3 +324,22 @@ test("JahMan lesson clips have finite duration and freeze includes entry, hold a
  assert.match(scene,/restoreJahman\(\);/);
  assert.match(scene,/модель JahMan пока без скелета/);
 });
+
+
+test("tutting: orthogonal arm figures and actual capture timing, no hold farming",async()=>{
+ const {FIGURES,TUT_PREP,createTut,requestTut,tickTut,tutPose}=await import("../mini-sim/first-planet/src/game/bboy/tutting.ts");
+ for(const f of FIGURES)for(const a of [f.left,f.right])assert.equal(a.upper.reduce((sum,v,i)=>sum+v*a.fore[i],0),0);
+ const f=createTut();requestTut(f,1);
+ assert.equal(tickTut(f,.1,.32),0);assert.ok(tutPose(f).mix>0);
+ assert.ok(tickTut(f,.081,.42)>1);assert.equal(f.hits,1);assert.ok(Math.abs(f.last)<1e-6);
+ assert.equal(tickTut(f,.1,.501),0);assert.equal(f.attempts,1);
+ requestTut(f,-1);requestTut(f,1);
+ tickTut(f,.18,.7);assert.equal(f.attempts,2);assert.equal(f.settled,false,"queued next figure should begin only after capture");
+});
+test("hall keys A/D drive tutting; score follows completed transitions, not held key",async()=>{
+ const s=sim("first");walkIn(s);tap(s,"Digit1");
+ run(s,["KeyD"],1);
+ assert.equal(s.dance.tut.attempts,1);assert.ok(s.dance.scores[0]>0);
+ run(s,[],.1);run(s,["KeyA"],.5);
+ assert.equal(s.dance.tut.attempts,2);
+});

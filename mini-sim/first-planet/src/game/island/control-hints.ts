@@ -25,9 +25,9 @@ export function islandCameraText(kind: IslandInputKind): string {
 export function islandDanceText(controls: "keyboard" | "pad1" | "pad2", kind: IslandInputKind, over: boolean): string {
   // The battle's player-specific controller takes precedence over the shared
   // last-input signal: player 2 may be on keyboard while player 1 has a pad.
-  if (controls !== "keyboard") return over ? "X — выйти из зала" : "Стик вверх — топрок · A — 99 · LB — фриз · X — передать ход · B — выйти";
-  if (kind === "touch") return over ? "Готово — выйти из зала" : "Топрок · 99 · Фриз · Ход — передать ход · Выход";
-  return over ? "E — выйти из зала" : "W — топрок · Space — 99 · Q — фриз · E — передать ход · R — выйти";
+  if (controls !== "keyboard") return over ? "X — выйти из зала" : "Стик вверх — топрок · влево/вправо — tutting · A — 99 · LB — фриз · X — передать ход · B — выйти";
+  if (kind === "touch") return over ? "Готово — выйти из зала" : "Топрок · Tutting ←/→ · 99 · Фриз · Ход — передать ход · Выход";
+  return over ? "E — выйти из зала" : "W — топрок · A/D — tutting · Space — 99 · Q — фриз · E — передать ход · R — выйти";
 }
 
 

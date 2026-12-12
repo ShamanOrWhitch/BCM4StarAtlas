@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import {FIGURES,type TutFlow,tutPose} from "../bboy/tutting";
 
 /**
  * Walking rig for the 3D crew on First Planet (BUG-005).
@@ -19,6 +20,7 @@ export type CrewRig = {
   /** Procedural waist flex for the hall; reset before walking or mocap. */
   setBow: (angle: number) => void;
   bowAngle: () => number;
+  setTutting:(flow:TutFlow)=>boolean;
 };
 
 export type RigJoint = { pivot: THREE.Group; rest: THREE.Euler; side: number; kind: "hip" | "knee" | "foot" | "arm" | "elbow" | "wrist" };
@@ -269,8 +271,44 @@ export function bindCrewRig(root: THREE.Object3D, species = "", sex = ""): CrewR
     arms.forEach(j => bowPivot!.attach(j.pivot));
   }
 
+  // Measure the actual arm segment directions in the model's body frame.
+  // Rotating an upper arm and then compensating for its turn at the elbow
+  // gives the requested right angle even on differently proportioned Crew.
+  let tutArms: {side:number;arm:RigJoint;elbow:RigJoint;upper:THREE.Vector3;fore:THREE.Vector3}[]|null=null;
+  function prepareTut(){
+    for(const j of joints)j.pivot.rotation.copy(j.rest);
+    root.updateMatrixWorld(true);
+    const inverse=root.matrixWorld.clone().invert();
+    const point=(j:RigJoint)=>j.pivot.getWorldPosition(new THREE.Vector3()).applyMatrix4(inverse);
+    tutArms=[];
+    for(const side of [1,-1]){
+      const arm=joints.find(j=>j.kind==="arm"&&j.side===side),elbow=joints.find(j=>j.kind==="elbow"&&j.side===side),wrist=joints.find(j=>j.kind==="wrist"&&j.side===side);
+      if(!arm||!elbow||!wrist)continue;
+      const upper=point(elbow).sub(point(arm)),fore=point(wrist).sub(point(elbow));
+      if(upper.lengthSq()<1e-6||fore.lengthSq()<1e-6)continue;
+      tutArms.push({side,arm,elbow,upper:upper.normalize(),fore:fore.normalize()});
+    }
+  }
+  const tutDir=(a:number[],b:number[],mix:number)=>{
+    const av=new THREE.Vector3(...a as [number,number,number]),bv=new THREE.Vector3(...b as [number,number,number]);
+    // Spherical interpolation also handles a 180 degree reversal without a zero vector.
+    return av.applyQuaternion(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(av,bv),mix));
+  };
   return {
     joints,
+    setTutting(flow) {
+      if(tutArms===null)prepareTut();
+      if(tutArms!.length!==2)return false;
+      const {from,to,mix}=tutPose(flow);
+      for(const l of tutArms!){
+        const a=FIGURES[from][l.side>0?"left":"right"],b=FIGURES[to][l.side>0?"left":"right"];
+        const upper=new THREE.Quaternion().setFromUnitVectors(l.upper,tutDir(a.upper,b.upper,mix));
+        const fore=new THREE.Quaternion().setFromUnitVectors(l.fore,tutDir(a.fore,b.fore,mix));
+        l.arm.pivot.quaternion.setFromEuler(l.arm.rest).premultiply(upper);
+        l.elbow.pivot.quaternion.setFromEuler(l.elbow.rest).premultiply(upper.clone().invert().multiply(fore));
+      }
+      return true;
+    },
     setBow(angle) {
       if (angle !== 0) prepareBow();
       if (bowPivot) bowPivot.rotation.x = angle;

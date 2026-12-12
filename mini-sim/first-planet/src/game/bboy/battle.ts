@@ -15,9 +15,10 @@
  */
 
 import { dampedImpulse } from "../spring";
+import {createTut,requestTut,tickTut,cancelTut,TUT_BEAT,TUT_PREP,type TutFlow} from "./tutting";
 
 export type DanceMode = "solo" | "battle";
-export type DanceMove = "idle" | "toprock" | "99" | "freeze";
+export type DanceMove = "idle" | "toprock" | "99" | "freeze" | "tutting";
 
 export const SOLO_TURN = 30;
 export const BATTLE_TURN = 20;
@@ -35,7 +36,7 @@ export function bowFlex(elapsed: number): number {
 export const POWER = { from: 0.4, to: 9.6, plantedAt: 3.2, freezeAt: 5.7, landsAfter: 9.2 } as const;
 export const SCORE = { toprockPerSecond: 1, power: 6, freezePerSecond: 2, freezeMax: 3, variety: 2 } as const;
 
-export type TeacherMove = Exclude<DanceMove, "idle">;
+export type TeacherMove = "toprock" | "99" | "freeze";
 /** A lesson plays the existing take without awarding points or consuming a turn. */
 export function teacherLessonPose(move: TeacherMove, elapsed: number) {
   const t = Math.max(0, Number.isFinite(elapsed) ? elapsed : 0);
@@ -49,7 +50,7 @@ export function teacherLessonPose(move: TeacherMove, elapsed: number) {
 }
 
 
-export type DanceInput = { toprock?: boolean; power?: boolean; freeze?: boolean; pass?: boolean; skipBow?: boolean };
+export type DanceInput = { toprock?: boolean; power?: boolean; freeze?: boolean; pass?: boolean; skipBow?: boolean; tutLeft?:boolean;tutRight?:boolean };
 
 export type Battle = {
   mode: DanceMode;
@@ -81,6 +82,7 @@ export type Battle = {
   freezePrev: boolean;
   powerPending: boolean;
   freezePending: boolean;
+  tut:TutFlow;tutLeftPrev:boolean;tutRightPrev:boolean;
 };
 
 export function createBattle(mode: DanceMode): Battle {
@@ -108,6 +110,7 @@ export function createBattle(mode: DanceMode): Battle {
     freezePrev: false,
     powerPending: false,
     freezePending: false,
+    tut:createTut(),tutLeftPrev:false,tutRightPrev:false,
   };
 }
 
@@ -129,6 +132,7 @@ function endTurn(b: Battle) {
   b.done = [];
   b.powerPending = false;
   b.freezePending = false;
+  b.tut=createTut();
   if (b.mode === "solo") {
     b.over = true;
     b.winner = 0;
@@ -160,6 +164,9 @@ export function stepBattle(b: Battle, dt: number, input: DanceInput) {
   const powerEdge = power && !b.powerPrev;
   const passEdge = pass && !b.passPrev;
   const freezeEdge = !!input.freeze && !b.freezePrev;
+  const left=!!input.tutLeft&&!b.tutLeftPrev,right=!!input.tutRight&&!b.tutRightPrev;
+  const tutIntent=(right?1:0)-(left?1:0);
+  b.tutLeftPrev=!!input.tutLeft;b.tutRightPrev=!!input.tutRight;
   b.freezePrev = !!input.freeze;
   b.powerPrev = power;
   b.passPrev = pass;
@@ -218,9 +225,21 @@ export function stepBattle(b: Battle, dt: number, input: DanceInput) {
       }
     }
   } else if (powerEdge) {
+    cancelTut(b.tut);
     b.move = "99";
     b.clipT = POWER.from;
     b.freezeHeld = 0;
+  } else if(tutIntent||b.tut.active){
+    if(tutIntent)requestTut(b.tut,tutIntent);
+    b.move="tutting";
+    const points=tickTut(b.tut,dt,b.turnLength-b.timeLeft);
+    if(points){
+      // Repeated shapes need correct timing, not a held key; no frame-based award.
+      b.scores[b.player]+=points;
+      if(!b.done.includes("tutting")){if(b.done.length)b.scores[b.player]+=SCORE.variety;b.done.push("tutting");}
+      b.note=Math.abs(b.tut.last??1)<=.105?"Tutting · точная фиксация":"Tutting · вне сетки";
+    }
+    if(!b.tut.active)b.move=input.toprock?"toprock":"idle";
   } else if (input.toprock) {
     b.move = "toprock";
     award(b, "toprock", dt * SCORE.toprockPerSecond);
@@ -243,6 +262,7 @@ export function battleHud(b: Battle) {
     bow: b.bow,
     scores: [Math.round(b.scores[0]), Math.round(b.scores[1])] as [number, number],
     move: b.move,
+    tut:{hits:b.tut.hits,attempts:b.tut.attempts,combo:b.tut.combo,error:b.tut.last,until:(TUT_BEAT-(b.turnLength-b.timeLeft)%TUT_BEAT)%TUT_BEAT,prepare:TUT_PREP},
     note: b.note,
     over: b.over,
     winner: b.over ? b.winner : null,

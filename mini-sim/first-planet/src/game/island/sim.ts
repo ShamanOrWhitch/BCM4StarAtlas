@@ -725,7 +725,7 @@ export function createSim(seed = 0, planet?: string) {
           this.vy = 0;
         }
       }
-      else stepBattle(game, dt, { toprock: keys.has("KeyW") || keys.has("ArrowUp"), power: keys.has("Space"), freeze: keys.has("KeyQ"), pass: end });
+      else stepBattle(game, dt, { toprock: keys.has("KeyW") || keys.has("ArrowUp"), power: keys.has("Space"), freeze: keys.has("KeyQ"), pass: end,tutLeft:keys.has("KeyA")||keys.has("ArrowLeft"),tutRight:keys.has("KeyD")||keys.has("ArrowRight") });
       this.dancePrev.leave = leave;
       this.dancePrev.end = end;
       // The pilot stays on the floor while the game runs; E and R are the game's, not the island's.
@@ -758,6 +758,7 @@ export function createSim(seed = 0, planet?: string) {
       game.powerPrev = keys.has("Space");
       game.passPrev = keys.has("KeyE");
       game.freezePrev = keys.has("KeyQ");
+      game.tutLeftPrev=keys.has("KeyA")||keys.has("ArrowLeft");game.tutRightPrev=keys.has("KeyD")||keys.has("ArrowRight");
       this.stepDance(0, keys);
       return true;
     },
