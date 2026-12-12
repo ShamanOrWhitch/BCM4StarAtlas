@@ -105,3 +105,28 @@ test("Hull Dive wall paint retains its 4:1 layout at one-quarter pixel budget",(
   assert.ok(calls.some(v=>v[0]==="fill"&&v[1]===1518&&v[2]===370));
   assert.equal(texture.generateMipmaps,false);assert.equal(texture.minFilter,THREE.LinearFilter);
 });
+
+test("Hull Dive suppressant is finite, shared, persistent by ship and recharged only in safe powered rooms",()=>{
+ const store=new Map(),D=core(store);D.setShip({id:"fire-a",size:"small"});
+ const r=D.ship().rooms[0];r.fire=1;
+ D.douse(0,1);assert.ok(Math.abs(r.fire-.7)<1e-9);assert.ok(Math.abs(r.suppressant-1.05)<1e-9);
+ for(let i=0;i<4;i++){r.fire=1;D.douse(0,1);}
+ assert.equal(r.suppressant,0);assert.ok(r.fire>0);
+ const before=r.fire;D.douse(0,1);assert.equal(r.fire,before);
+ D.save();const restored=core(store);assert.equal(restored.ship().rooms[0].suppressant,0);
+ D.setShip({id:"fire-b",size:"small"});assert.equal(D.ship().rooms[0].suppressant,D.SUPPRESSION_CAP);
+ D.setShip({id:"fire-a",size:"small"});assert.equal(D.ship().rooms[0].suppressant,0);
+ const room=D.ship().rooms[0];room.fire=0;D.part("engine").condition=0;D.step(10,"space");assert.equal(room.suppressant,0);
+ D.part("engine").condition=100;room.air=1;room.water=.6;D.setBulkhead(0,false);D.step(10,"space");assert.equal(room.suppressant,0);
+ room.water=0;D.step(10,"space");assert.ok(room.suppressant>.44&&room.suppressant<.46);
+});
+test("Hull Dive emergency work chooses one physical task, fire first and water after depletion",()=>{
+ const D=core(),r=D.ship().rooms[0];
+ const hull=read("hull-dive.js");
+ const code=hull.slice(hull.indexOf("    function emergencyWork("),hull.indexOf("    const repairTargets"));
+ const work=new Function(code+";return emergencyWork")();
+ r.fire=.8;r.water=.5;assert.equal(work(D,0,1),"suppress");assert.equal(r.water,.5);
+ r.suppressant=0;assert.equal(work(D,0,1),"pump");assert.ok(r.water<.5);
+ r.water=0;assert.equal(work(D,0,1),"depleted");
+ r.fire=0;assert.equal(work(D,0,1),"idle");
+});

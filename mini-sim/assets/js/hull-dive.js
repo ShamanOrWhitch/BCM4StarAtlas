@@ -1106,8 +1106,8 @@
         } else {
           if(!target&&point.y<.4&&players.some((player,index)=>localControl(player,index,point.x))){event.preventDefault();return;}
           const surface = floor + Math.max(0.04, water[roomIndex] * 3.15);
-          if (water[roomIndex] > 0.015 &&
-              point.y >= floor - 0.08 && point.y <= surface + 0.24) {
+          if ((water[roomIndex] > 0.015 && point.y >= floor - 0.08 && point.y <= surface + 0.24) ||
+              (fire[roomIndex]>.015&&point.y>=floor&&point.y<=ceil)) {
             action = "pump";
           } else if (target) {
             notifyStatus(say("Подведи свободного члена Crew к этой детали", "Bring a free Crew member to this part"), 1800);
@@ -1136,7 +1136,8 @@
         } else if (pointerInteraction.action === "pump") {
           const roomIndex = roomAt(point.x);
           const surface = floor + Math.max(0.04, water[roomIndex] * 3.15);
-          if (point.y >= floor - 0.08 && point.y <= surface + 0.24) pointerInteraction.roomIndex = roomIndex;
+          if ((water[roomIndex]>.015&&point.y >= floor - 0.08 && point.y <= surface + 0.24) ||
+              (fire[roomIndex]>.015&&point.y>=floor&&point.y<=ceil)) pointerInteraction.roomIndex = roomIndex;
         }
       });
       ["pointerup", "pointercancel", "lostpointercapture"].forEach((name) => {
@@ -1179,6 +1180,15 @@
     }
 
     function roomAt(x) { return x < -2 ? 0 : x < 2 ? 1 : 2; }
+    // One manual work action per crew member. Fire is the immediate threat;
+    // when the local extinguisher is empty, pumping remains available.
+    function emergencyWork(D,room,dt){
+      const r=D.ship().rooms[room];
+      if(!r)return "idle";
+      if(r.fire>.015&&(r.suppressant??1)>1e-6){D.douse(room, dt);return "suppress";}
+      if(r.water>.015){D.handPump(room,dt);return "pump";}
+      return r.fire>.015?"depleted":"idle";
+    }
 
     const repairTargets = players.map(() => null);
     function tick(now) {
@@ -1260,6 +1270,16 @@
           break;
         }
       });
+      const emergencyWorkers=new Set();
+      const emergencyActions=[];
+      // Pointer and held controls use the same work scheduler. A helper
+      // towing a casualty cannot also operate emergency tools.
+      if(pointerInteraction?.action==="pump"&&D){
+        const roomIndex=pointerInteraction.roomIndex;
+        const worker=players.findIndex((p,i)=>roomAt(p.x)===roomIndex&&i!==helmOwner&&!postOf(i)&&
+          !towing.has(i)&&!p.recovering&&!p.survival?.read()?.incapacitated);
+        if(worker>=0)inputs[worker].pump=true;
+      }
       const toggleRequester = inputs.findIndex((input, index) => input.helm && !helmToggleWasDown[index]);
       if (toggleRequester >= 0) helmTogglePending = true;
       if (helmTogglePending) {
@@ -1292,11 +1312,13 @@
         }
         player.x = Math.max(-6, Math.min(6, player.x));
         player.y = Math.max(floor + 0.3, Math.min(ceil - 0.2, player.y));
-        if (input.pump && D && !usingHelm && !atPost) {
-          // E: the hand pump and the extinguisher of the compartment the crew member is in.
-          const room = roomAt(player.x);
-          D.handPump(room,dt);
-          D.douse(room, dt);
+        if (input.pump && D && !usingHelm && !atPost&&!towing.has(index)&&!player.recovering) {
+          const room = roomAt(player.x),action=emergencyWork(D,room,dt);
+          if(action!=="idle"&&action!=="depleted"){
+            emergencyWorkers.add(index);
+            input.shoot=false;input.reload=false;input.repair=false;
+          }
+          if(action!=="idle")emergencyActions.push({index,room,action});
         }
         if (input.shoot && shotCooldown <= 0) fireWeapon(player);
         if (input.reload && Math.abs(player.x) < 1.35) {
@@ -1380,17 +1402,11 @@
         const r = D.repair(target.id, dt);
         if (r) mending.push({ part: target, r });
       });
-      if (pointerInteraction && pointerInteraction.action === "pump") {
-        const roomIndex = pointerInteraction.roomIndex;
-        if (D && Number.isInteger(roomIndex) && roomIndex >= 0 && roomIndex < water.length) {
-          const worker=players.find((p,i)=>roomAt(p.x)===roomIndex&&i!==helmOwner&&!postOf(i)&&!p.recovering&&!p.survival?.read()?.incapacitated&&!inputs[i].pump);
-          if(worker){D.handPump(roomIndex,dt);D.douse(roomIndex,dt);}
-        }
-      }
+      // Pointer emergency work has already been applied by the shared scheduler.
       if (pointerInteraction && pointerInteraction.action === "repair" && D && pointerInteraction.partId) {
         const target = D.part(pointerInteraction.partId);
         const index = pointerInteraction.playerIndex, player = players[index];
-        const r = target && player && !player.recovering && !player.survival?.read()?.incapacitated && index !== helmOwner && !postOf(index) && D.canReach(target, player.x, player.y) && !worked.has(target.id)
+        const r = target && player && !player.recovering && !player.survival?.read()?.incapacitated && index !== helmOwner && !postOf(index) && !emergencyWorkers.has(index)&&!towing.has(index)&& D.canReach(target, player.x, player.y) && !worked.has(target.id)
           ? D.repair(target.id, dt) : null;
         if (r) { worked.add(target.id); mending.push({ part: target, r }); }
       }
@@ -1419,6 +1435,12 @@
           + (helmOwner >= 0 && players.length < 2 ? say(" Сначала отпусти штурвал (X).", " Release the helm first (X).") : "");
       } else {
         status.textContent = say("Корабль цел. Toolkits: ", "The ship is whole. Toolkits: ") + kits;
+      }
+      if(!mending.length&&emergencyActions.length){
+        const work=emergencyActions[0],r=D.ship().rooms[work.room];
+        status.textContent=work.action==="suppress"?say("Тушение · запас ","Fire suppression · charge ")+Math.round(100*r.suppressant/D.SUPPRESSION_CAP)+"%":
+          work.action==="pump"?say("Ручная откачка воды","Manual pumping"):
+          say("Огнетушитель пуст · изолируй отсек, пока огонь не погаснет","Suppressant depleted · isolate compartment until fire dies");
       }
       won = !broken.length;
       const survival=players.map(player=>player.survival?.read());
@@ -1511,7 +1533,7 @@
       if (hazardsEl) {
         const room=roomAt(players[0].x);
         const detail=say("ВОДА ","WATER ")+Math.round(water[room]*100)+"% · "+say("ДЫМ ","SMOKE ")+Math.round(smoke[room]*100)+"% · "+say("ОГОНЬ ","FIRE ")+Math.round(fire[room]*100)+"%";
-        hazardsEl.textContent=detail+(D?" · "+say("ШИНА ","BUS ")+Math.round(D.electricalPower()*100)+"% · "+say("ПЕРЕБОРКИ ","HATCHES ")+D.ship().bulkheads.map(b=>b.open?"○":"■").join("/"):"");
+        hazardsEl.textContent=detail+(D?" · "+say("ШИНА ","BUS ")+Math.round(D.electricalPower()*100)+"% · "+say("ОГНЕТУШИТЕЛЬ ","SUPPRESSANT ")+Math.round(100*D.ship().rooms[room].suppressant/D.SUPPRESSION_CAP)+"% · "+say("ПЕРЕБОРКИ ","HATCHES ")+D.ship().bulkheads.map(b=>b.open?"○":"■").join("/"):"");
         hazardsEl.style.color = fire[room] > 0.45 || smoke[room] > 0.65 ? "#ffad83" : "#c4d2d9";
       }
       // The old training seam in the middle is gone (IDEA-045): breaches are on the plates now.

@@ -48,6 +48,9 @@
     { id: "life", kind: "system", room: 2, x: 2.9, y: -0.9, name: "жизнеобеспечение" },
     { id: "engine", kind: "system", room: 2, x: 4.45, y: -0.85, name: "двигатель" }
   ];
+  // Suppressant charge is a physical inventory in each compartment,
+  // not oxygen and not water. A full station can extinguish a full fire.
+  const SUPPRESSION_CAP=1.35, SUPPRESSION_RATE=.30, SUPPRESSION_REFILL=.045;
   var START_TOOLKITS = 3;
   var BREACH_AT = 35;          // a plate under this condition is breached
   var PATCH_TO = 30;           // a patch without toolkits brings a plate back to this
@@ -64,7 +67,7 @@
   function fresh() {
     return {
       version: 1,
-      rooms: ROOMS.map(function (r) { return { id: r.id, name: r.name, x0: r.x0, x1: r.x1, air: 1, water: 0, fire: 0, smoke: 0 }; }),
+      rooms: ROOMS.map(function (r) { return { id: r.id, name: r.name, x0: r.x0, x1: r.x1, air: 1, water: 0, fire: 0, smoke: 0, suppressant:SUPPRESSION_CAP }; }),
       parts: PARTS.map(function (p) {
         return { id: p.id, kind: p.kind, room: p.room, x: p.x, y: p.y, name: p.name, condition: 100, breach: 0, patched: false, work: 0, owed: 0 };
       }),
@@ -84,7 +87,7 @@
       if (!raw) return fresh();
       var saved = JSON.parse(raw);
       var s = fresh();
-      if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].air = clamp(num(r.air, 1), 0, 1); s.rooms[i].water = clamp(num(r.water, 0), 0, 1); s.rooms[i].fire = clamp(num(r.fire, 0), 0, 1); s.rooms[i].smoke = clamp(num(r.smoke, 0), 0, 1); } });
+      if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].air = clamp(num(r.air, 1), 0, 1); s.rooms[i].water = clamp(num(r.water, 0), 0, 1); s.rooms[i].fire = clamp(num(r.fire, 0), 0, 1); s.rooms[i].smoke = clamp(num(r.smoke, 0), 0, 1); s.rooms[i].suppressant=clamp(num(r.suppressant,SUPPRESSION_CAP),0,SUPPRESSION_CAP); } });
       if (Array.isArray(saved?.bulkheads)) s.bulkheads.forEach((door,i)=>{door.open=saved.bulkheads[i]?.open!==false;});
       if (saved?.equipment) {s.equipment.life=saved.equipment.life!==false;s.equipment.pump=saved.equipment.pump!==false;}
       if (saved && Array.isArray(saved.parts)) saved.parts.forEach(function (p) {
@@ -327,6 +330,12 @@
         }
         r.air=clamp(r.air+life*(.04*elapsed+.02*boosted/n),0,1);
         r.smoke=clamp(r.smoke-(.012+.06*life)*elapsed,0,1);
+        // Local extinguishing stations recharge from existing powered
+        // life-support machinery only after the room is secure.
+        if(r.fire<=.01&&r.water<.35&&r.air>=.4&&life>0&&r.suppressant<SUPPRESSION_CAP){
+          r.suppressant=Math.min(SUPPRESSION_CAP,r.suppressant+SUPPRESSION_REFILL*life*elapsed);
+          changed=true;
+        }
       });
       rooms[1].water=clamp(rooms[1].water-.12*pump*elapsed,0,1);
     }
@@ -339,8 +348,8 @@
   function douse(room, dt) {
     var r = state.rooms[room];
     if (!r) return 0;
-    r.fire = clamp(r.fire - 0.3 * num(dt, 0), 0, 1);
-    dirty = true;
+    const amount=Math.min(r.fire,r.suppressant,SUPPRESSION_RATE*clamp(num(dt,0),0,10));
+    if(amount>0){r.fire=Math.max(0,r.fire-amount);r.suppressant=Math.max(0,r.suppressant-amount);dirty=true;}
     return r.fire;
   }
 
@@ -537,6 +546,7 @@
     step: step,
     setBulkhead,toggleBulkhead,constrainCrewX,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
     douse: douse,
+    SUPPRESSION_CAP:SUPPRESSION_CAP,
     repair: repair,
     partAt: partAt,
     canReach: canReach,
