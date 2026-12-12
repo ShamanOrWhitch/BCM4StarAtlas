@@ -321,3 +321,33 @@ test("a newly marked drop is released by the pirate and reserved by the own flee
  assert.equal(pirate.target,null);assert.equal(own.target,drop);
  assert.equal(own.task,"out");
 });
+
+test("Orbis allied villages produce real freight, pause in danger or with a full depot, preserve clocks across landing",()=>{
+ const g=createOrbis(81);g.takeShip("lancer");const s=g.state,v=orbisMod.VILLAGES[0],e=s.villages[0];
+ s.hp=999;v.threats.forEach(i=>{s.towers[i].captured=true;});
+ s.patrols.forEach(m=>{m.hp=0;m.mode="down";});
+ e.rewarded=true;e.production=.04;
+ g.step(.05,{});
+ assert.equal(e.cycle,1);assert.equal(g.villagePending(0),1);
+ assert.ok(s.drops.some(d=>d.village===0&&d.ours&&d.kind===v.reward[0]));
+ for(let i=0;i<2;i++){e.production=.01;g.step(.05,{});}
+ assert.equal(g.villagePending(0),3);
+ e.production=.01;g.step(.05,{});assert.equal(e.cycle,3);assert.equal(e.production,.01);
+ s.drops.find(d=>d.village===0).taken=true;
+ const guard=s.patrols[0];Object.assign(guard,{hp:1,mode:"patrol",n:v.n,at:s.ground(v.n,orbisMod.PATROL.altitude),home:v.n});
+ g.step(.05,{});assert.equal(e.cycle,3);
+ guard.hp=0;guard.mode="down";guard.home=orbisMod.createOrbis(81).state.patrols[0].home;
+ g.step(.05,{});assert.equal(e.cycle,4);
+ const save=g.exportColony(),fresh=createOrbis(81);
+ assert.ok(fresh.importColony(save));assert.deepEqual(fresh.exportColony(),save);
+ const legacy=JSON.parse(JSON.stringify(save));legacy.villages=legacy.villages.map(x=>({rewarded:x.rewarded}));
+ assert.ok(createOrbis(81).importColony(legacy));
+});
+test("Orbis village production uses an elapsed active clock, no overflow on full depots",()=>{
+ const e={rewarded:true,production:1,cycle:0};
+ const step=orbisMod.villageProductionStep;
+ assert.equal(step(e,.4,false,0),false);assert.equal(e.production,1);
+ assert.equal(step(e,.4,true,3),false);assert.equal(e.production,1);
+ assert.equal(step(e,.4,true,0),false);assert.ok(Math.abs(e.production-.6)<1e-8);
+ assert.equal(step(e,.6,true,0),true);assert.equal(e.production,orbisMod.VILLAGE_ECONOMY.period);
+});

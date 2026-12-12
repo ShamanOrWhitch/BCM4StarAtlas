@@ -171,7 +171,18 @@ export const TOWER_HP = 4;
 export const FORTRESS_HP = 12;
 
 /** ours: marked by the pilot's bolt (or spilled by an own tower) — a hauler from the base fetches it, a pirate does not. */
-export type Drop = { kind: LootKind; at: Vec; taken: boolean; ours?: boolean };
+export type Drop = { kind: LootKind; at: Vec; taken: boolean; ours?: boolean; village?: number };
+export const VILLAGE_ECONOMY = { period: 40, capacity: 3, threatRange: 38 };
+export type VillageEconomy = { rewarded: boolean; production: number; cycle: number };
+/** Production advances only in a secure, commissioned village with depot space.
+ * The clock is retained while a convoy is blocked or a village is besieged. */
+export function villageProductionStep(e: VillageEconomy, dt: number, secure: boolean, pending: number) {
+  if(!e.rewarded||!secure||pending>=VILLAGE_ECONOMY.capacity)return false;
+  e.production=Math.max(0,e.production-dt);
+  if(e.production>1e-8)return false;
+  e.production=VILLAGE_ECONOMY.period;
+  return true;
+}
 /**
  * Haulers (owner 04.12.2026: "magic carpet — это механики Орбиса … нужны доработки оттуда"; genre only). The Maxhog is
  * the planet's cargo transport (owner 03.12.2026). Own haulers fetch marked loot to the home base, one more for each
@@ -258,7 +269,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     /** Own Maxhog haulers and the pirates' one. */
     haulers: [] as Hauler[],
     patrols: [] as Patrol[],
-    villages: VILLAGES.map(()=>({rewarded:false})),
+    villages: VILLAGES.map(()=>({rewarded:false,production:VILLAGE_ECONOMY.period,cycle:0})) as VillageEconomy[],
     /** Loot the pirates carried to the fortress. */
     stolen: 0,
     rival: { stock: { board: 0, crate: 0, barrel: 0, backpack: 0 } as Record<LootKind, number>, tier: 0, cool: RIVAL.interval },
@@ -576,7 +587,11 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
        !v.towers.every(t=>t&&count(t.hp)&&t.hp<=TOWER_HP&&count(t.level)&&(t.level??0)<=HACK.maxLevel&&Number.isFinite(t.yieldCool)&&(t.cool===undefined||(Number.isFinite(t.cool)&&t.cool>=0)))||
        !v.fortress||!count(v.fortress.hp)||v.fortress.hp>FORTRESS_HP||
        !Array.isArray(v.villages)||v.villages.length!==state.villages.length||
-       !Array.isArray(v.drops)||!v.drops.every(d=>d&&loot(d.kind)&&vec(d.at)&&!d.taken)||
+       !v.villages.every(x=>x&&typeof x.rewarded==="boolean"&&
+          (x.production===undefined||(Number.isFinite(x.production)&&x.production>=0&&x.production<=VILLAGE_ECONOMY.period))&&
+          (x.cycle===undefined||count(x.cycle)))||
+       !Array.isArray(v.drops)||!v.drops.every(d=>d&&loot(d.kind)&&vec(d.at)&&!d.taken&&
+          (d.village===undefined||(count(d.village)&&d.village<VILLAGES.length&&!!v.villages[d.village].rewarded)))||
        !Array.isArray(v.hold)||!v.hold.every(loot)||
        !Array.isArray(v.orbs)||!v.orbs.every(o=>o&&SPELL_ORDER.includes(o.spell)&&vec(o.at))||
        !v.spells||!SPELL_ORDER.every(k=>count(v.spells[k]))||!count(v.stolen)||!count(v.downs)||!count(v.random)||
@@ -590,7 +605,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     state.towers.forEach((t,i)=>Object.assign(t,v.towers[i]));
     if(v.patrols)state.patrols=v.patrols;
     state.fortress.hp=v.fortress.hp;state.fortress.open=!!v.fortress.open;
-    state.villages=v.villages.map(x=>({rewarded:!!x?.rewarded}));
+    state.villages=v.villages.map(x=>({rewarded:x.rewarded,production:x.production??VILLAGE_ECONOMY.period,cycle:x.cycle??0}));
     state.stolen=v.stolen;state.rival=rival;state.drops=v.drops;state.hold=v.hold;state.orbs=v.orbs;
     state.spells=v.spells;state.downs=v.downs;rnd=v.random>>>0;
     state.haulers=v.haulers.map(h=>({...h,target:v.drops[h.target]??null}));
@@ -720,7 +735,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
 
     // Own towers: loot brought to one raises it; a raised one yields loot by itself.
     state.towers.forEach((t) => {
-      if (!t.captured) return;
+      if (!t.captured || t.hp<=0) return;
       const lvl = t.level ?? 1;
       if (lvl < HACK.maxLevel && state.hold.length >= HACK.raiseCost && dist(ground(t.n, 0), ship.position) < HACK.reach &&
           core.clearance(ship, world) < HACK.clear) {
@@ -729,7 +744,22 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
         t.yieldCool = HACK.yieldEvery / (t.level - 1);
         say(`Башня улучшена до уровня ${t.level}: сама даёт ресурсы.`, 4);
       }
+      // Upgraded captured towers protect the local airspace and freight.
+      // Real projectiles obey the same terrain, range and damage pipeline.
       if ((t.level ?? 1) >= 2) {
+        t.cool=Math.max(0,t.cool-d);
+        if(t.cool<=0){
+          const targets=[...state.patrols.filter(m=>m.hp>0),...state.haulers.filter(h=>h.pirate&&h.task!=="down")]
+            .filter(m=>dist(t.at,m.at)<ORBIS.towerRange&&orbisLineClear(t.at,m.at))
+            .sort((a,b)=>dist(t.at,a.at)-dist(t.at,b.at));
+          const target=targets[0];
+          if(target){
+            const aim=norm({x:target.at.x-t.at.x,y:target.at.y-t.at.y,z:target.at.z-t.at.z});
+            state.bolts.push({at:{...t.at},vel:{x:aim.x*ORBIS.boltSpeed,y:aim.y*ORBIS.boltSpeed,z:aim.z*ORBIS.boltSpeed},
+              life:ORBIS.boltLife,enemy:false});
+            t.cool=3.2/(t.level??2);
+          }
+        }
         t.yieldCool = (t.yieldCool ?? HACK.yieldEvery) - d;
         if (t.yieldCool <= 0) {
           t.yieldCool = HACK.yieldEvery / ((t.level ?? 2) - 1);
@@ -738,6 +768,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
       }
     });
 
+    updateVillageEconomy(d);
     haul(d);
     updateRival(d);
 
@@ -1056,6 +1087,19 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
 
   function shotDown() {
     state.downs += 1;
+    // The lost cargo stays physically in the world. It is unclaimed and
+    // either side can salvage it, rather than deleting it on respawn.
+    const wreck=state.ship;
+    if(wreck&&state.hold.length){
+      const n=norm(wreck.position),axis=tangent(n);
+      const side={x:n.y*axis.z-n.z*axis.y,y:n.z*axis.x-n.x*axis.z,z:n.x*axis.y-n.y*axis.x};
+      state.hold.forEach((kind,i)=>{
+        const a=i*2*Math.PI/state.hold.length;
+        const at=ground({x:n.x+.025*(axis.x*Math.cos(a)+side.x*Math.sin(a)),
+          y:n.y+.025*(axis.y*Math.cos(a)+side.y*Math.sin(a)),z:n.z+.025*(axis.z*Math.cos(a)+side.z*Math.sin(a))},.4);
+        state.drops.push({kind,at,taken:false,ours:false});
+      });
+    }
     state.hold = [];
     if (state.arrivalShip) {
       enterAtmosphere(state.arrivalShip);
@@ -1069,6 +1113,27 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
 
   function villageSecure(index: number) {
     return VILLAGES[index].threats.every(i=>state.towers[i].hp<=0||state.towers[i].captured);
+  }
+  function villageOperational(index: number) {
+    const at=ground(VILLAGES[index].n,4);
+    return villageSecure(index)&&!state.patrols.some(p=>p.hp>0&&dist(p.at,at)<VILLAGE_ECONOMY.threatRange);
+  }
+  function villagePending(index: number) {
+    return state.drops.filter(d=>!d.taken&&d.village===index).length;
+  }
+  function updateVillageEconomy(d: number) {
+    VILLAGES.forEach((v,i)=>{
+      const e=state.villages[i];
+      if(!villageProductionStep(e,d,villageOperational(i),villagePending(i)))return;
+      const k=e.cycle%v.reward.length;
+      e.cycle+=1;
+      const axis=tangent(v.n),side={x:v.n.y*axis.z-v.n.z*axis.y,y:v.n.z*axis.x-v.n.x*axis.z,z:v.n.x*axis.y-v.n.y*axis.x};
+      const a=k*2*Math.PI/v.reward.length;
+      const at=ground({x:v.n.x+.055*(axis.x*Math.cos(a)+side.x*Math.sin(a)),
+        y:v.n.y+.055*(axis.y*Math.cos(a)+side.y*Math.sin(a)),z:v.n.z+.055*(axis.z*Math.cos(a)+side.z*Math.sin(a))},.4);
+      state.drops.push({kind:v.reward[k],at,taken:false,ours:true,village:i});
+      say(v.name+": новый груз готов к отправке.",3);
+    });
   }
   function updateVillages(ship: Ship) {
     VILLAGES.forEach((v,i)=>{
@@ -1088,12 +1153,16 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
   function villageNear() {
     if (!state.ship) return null;
     for (const [i,v] of VILLAGES.entries()) if (dist(ground(v.n, 0), state.ship.position) < 26) {
-      return {...v,ask:state.villages[i].rewarded?"Путь свободен. Припасы переданы вашему флоту.":villageSecure(i)?"Путь свободен! Подлети низко к посёлку, чтобы забрать припасы.":v.ask};
+      const e=state.villages[i],pending=villagePending(i);
+      const ask=e.rewarded?(!villageOperational(i)?"Тревога: производство остановлено из-за противника.":
+        pending>=VILLAGE_ECONOMY.capacity?"Склад заполнен. Заберите грузы.":"Союзный посёлок · грузов на складе "+pending+" · следующий через "+Math.ceil(e.production)+" с"):
+        villageSecure(i)?"Путь свободен! Подлети низко к посёлку, чтобы забрать припасы.":v.ask;
+      return {...v,ask};
     }
     return null;
   }
 
-  return { state, step, exportColony, importColony, takeShip, enterAtmosphere, activeMake, openOrbit, selectOrbitPoint, rotateOrbit, cancelOrbit, confirmOrbit, canBuild, villageNear, shieldUp, hackable, startHack, hackMove, hackRestart, hackResetBoard, leaveHack, setHackPaused, dismissHackWave, castSpell, chooseSpell };
+  return { state, step, exportColony, importColony, takeShip, enterAtmosphere, activeMake, openOrbit, selectOrbitPoint, rotateOrbit, cancelOrbit, confirmOrbit, canBuild, villageNear, villageOperational, villagePending, shieldUp, hackable, startHack, hackMove, hackRestart, hackResetBoard, leaveHack, setHackPaused, dismissHackWave, castSpell, chooseSpell };
 }
 
 export type Orbis = ReturnType<typeof createOrbis>;

@@ -197,6 +197,12 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
 
   // Villages: a few houses around a well.
   const villageMeshes: THREE.Group[]=[];
+  const villageBeacons: THREE.Mesh[]=[];
+  const villageStockMeshes: THREE.Mesh[][]=[];
+  const villageGreen=mat(0x54d69a,{emissive:0x1c7446});
+  const villageRed=mat(0xe77956,{emissive:0x692810});
+  const villageNeutral=mat(0xe3bd66,{emissive:0x61451c});
+  const villageCargo=mat(0xb6a078);
   for (const v of VILLAGES) {
     const g = new THREE.Group();
     for (let k = 0; k < 5; k += 1) {
@@ -205,6 +211,11 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       g.add(part(cone, mat(0x9a4f35), Math.cos(a) * 7, 3, Math.sin(a) * 7, 4.4, 1.6, 4.4));
     }
     g.add(part(cyl, dark, 0, 0.5, 0, 1.6, 1, 1.6));
+    const beacon=part(box,villageNeutral,0,4.1,0,.55,.65,.55);
+    g.add(part(box,dark,0,2.2,0,.18,3.5,.18),beacon);
+    villageBeacons.push(beacon);
+    const stock=[0,1,2].map(i=>part(box,villageCargo,-2+i*1.3,.5,2.5,1.1,1,1.1));
+    stock.forEach(m=>{m.visible=false;g.add(m);});villageStockMeshes.push(stock);
     stand(g, v.n, 0);
     scene.add(g);villageMeshes.push(g);
   }
@@ -393,6 +404,11 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       tw.rubble.visible = t.hp <= 0;
       tw.crown.material = t.captured ? ownMat : crownMat;
       tw.lamps.forEach((l, k) => { l.visible = !!t.captured && k < (t.level ?? 1); });
+    });
+    villageBeacons.forEach((beacon,i)=>{
+      beacon.material=!s.villages[i].rewarded?villageNeutral:game.villageOperational(i)?villageGreen:villageRed;
+      const pending=game.villagePending(i);
+      villageStockMeshes[i].forEach((m,k)=>{m.visible=k<pending;});
     });
     shield.visible = game.shieldUp();
     hatch.visible = s.fortress.open;
