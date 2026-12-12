@@ -158,3 +158,31 @@ test("lift meshes and attached objects share rotation and preserve last contact 
   assert.ok(Math.abs(object.position.y-y-.5)<1e-8);
   update(1100);assert.equal(mesh.userData.liftPreviousY,y);
 });
+
+test("Tower generated route has safe reciprocal door pairs and physical landing endpoints",()=>{
+ const generate=new Function("CONFIG",towerSection("  function mulberry32(","  function configAssets(")+towerSection("  function generateTower(","  function boot(")+";return generateTower")({});
+ for(let seed=0;seed<192;seed++){
+   const tower=generate(seed);
+   const route=tower.path.map((sector,i)=>tower.cells.get((tower.levels-1-i)+":"+sector));
+   assert.equal(route.length,tower.levels);assert.equal(route[0].object,"landing");assert.equal(route.at(-1).object,"landing");
+   for(const cell of route){assert.ok(cell.route);assert.ok(["upper","platform","ice","lift"].includes(cell.surface));assert.notEqual(cell.object,"dangerbox");}
+   for(const cell of tower.cells.values())if(cell.object==="door"){
+     assert.ok(tower.doors.includes(cell));assert.equal(cell.surface,"platform");
+     assert.equal(cell.doorPair?.doorPair,cell);assert.equal(cell.doorPair.level,cell.level);
+     assert.equal((cell.doorPair.sector-cell.sector+tower.sectors)%tower.sectors,tower.sectors/2);
+   }
+ }
+});
+test("Tower success requires the grounded endpoint, while missing the bottom resets",()=>{
+ const source=towerSection("    function updatePlayer(","    function updatePlayerVisual(");
+ const boundary=source.slice(source.indexOf("      const bottomY ="),source.indexOf("      const wasGrounded ="));
+ const exit=source.slice(source.indexOf("      const reachedExit ="),source.indexOf("      const surface ="));
+ let resets=0,wins=0;
+ const run=new Function("p","tower","ascentMode","resetAfterHazard","showEndLevelMarker","status","players","mode","index",boundary+exit);
+ const tower={levels:46,stepY:4};
+ const simulate=(p,ascent=false)=>run(p,tower,ascent,()=>resets++,()=>wins++,{},[p],"single",0);
+ simulate({y:-185,grounded:false,currentCell:null});assert.equal(resets,1);assert.equal(wins,0);
+ simulate({y:-179.28,grounded:true,currentCell:{level:0,object:"landing"}});assert.equal(wins,1);
+ simulate({y:-179.28,grounded:false,currentCell:{level:0,object:"landing"}});assert.equal(wins,1);
+ simulate({y:.72,grounded:true,currentCell:{level:45,object:"landing"}},true);assert.equal(wins,2);
+});

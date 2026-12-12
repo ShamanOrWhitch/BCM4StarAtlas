@@ -343,6 +343,7 @@
     path.push(sector);
     setCell(levels - 1, sector, {
       surface: "upper",
+      route: true,
       object: "landing"
     });
 
@@ -374,10 +375,12 @@
       else if (surfaceRoll < routeIceChance + 0.10) routeSurface = "lift";
       setCell(level, sector, {
         surface: routeSurface,
+        route: true,
         object: level === 0 ? "landing" : null
       });
     }
 
+    const forcedDoorLevels = [8, 18, 28, 38].filter(level=>level>4&&level<levels-3);
     for (let level = 0; level < levels; level++) {
       const routeSector = path[levels - 1 - level];
       const sideCount = 1 + Math.floor(rand() * 2);
@@ -412,7 +415,7 @@
         }
       }
 
-      if (level > 4 && level < levels - 6 && rand() < 0.055) {
+      if (level > 4 && level < levels - 6 && rand() < 0.055 && !forcedDoorLevels.includes(level)) {
         // Each door is paired with a real door on the opposite side of the
         // tower at the same level, creating a passage through the cylinder.
         const doorSector = wrapSector(
@@ -429,8 +432,10 @@
           opposite = setCell(level, oppositeSector, { surface: "platform" });
         }
         if (target && !target.object && opposite && !opposite.object) {
-          target.object = "door";
-          opposite.object = "door";
+          target.surface = opposite.surface = "platform";
+          target.object = opposite.object = "door";
+          target.doorPair = opposite;
+          opposite.doorPair = target;
           doors.push(target, opposite);
         }
       }
@@ -445,7 +450,7 @@
     // Guarantee visible, reachable opposite doors at several depths.
     // They sit on the generated safe path, so the player can actually discover
     // the passage instead of waiting for a rare side-cell roll.
-    for (const forcedLevel of [8, 18, 28, 38]) {
+    for (const forcedLevel of forcedDoorLevels) {
       if (forcedLevel <= 4 || forcedLevel >= levels - 3) continue;
 
       const routeSector = path[levels - 1 - forcedLevel];
@@ -453,7 +458,7 @@
 
       const oppositeSector = wrapSector(routeSector + Math.floor(sectors / 2), sectors);
       const from = setCell(forcedLevel, routeSector, {
-        surface: cells.get(key(forcedLevel, routeSector))?.surface || "platform",
+        surface: "platform",
         object: "door"
       });
       const to = setCell(forcedLevel, oppositeSector, {
@@ -467,12 +472,7 @@
       if (!doors.includes(to)) doors.push(to);
     }
 
-    if (doors.length >= 2) {
-      for (let i = 0; i + 1 < doors.length; i += 2) {
-        if (!doors[i].doorPair) doors[i].doorPair = doors[i + 1];
-        if (!doors[i + 1].doorPair) doors[i + 1].doorPair = doors[i];
-      }
-    }
+    // Every pair is established atomically at placement; no later pairing by array order.
 
     // Optional boost crates appear on nearby side platforms while the guaranteed route stays intact.
     const boostTypes = ["jet", "shield", "spring"];
@@ -1294,7 +1294,7 @@
       }
 
       if (cell.surface === "lift") {
-        cell.motion = ["vertical", "radial", "orbit", "retract"][cell.sector % 4];
+        cell.motion = cell.route ? (cell.sector % 2 ? "orbit" : "vertical") : ["vertical", "radial", "orbit", "retract"][cell.sector % 4];
         cell.motionSpeed = 0.55 + ((cell.level + cell.sector) % 3) * 0.15;
         cell.motionAmp = 0.8 + ((cell.level + cell.sector) % 2) * 0.7;
         cell.carryPlayer = cell.motion !== "retract";
@@ -1594,6 +1594,7 @@
 
     function buildBirds() {
       birds = [];
+      nextBirdPassAt=0;
       const rand = mulberry32(seed ^ 0xB17D5EED);
       const count = 38;
       const colors = [0xe6d7a8, 0xf2f2f2, 0x8fd0ff, 0xffb0c8, 0xb7f0a8, 0xffd27a];
@@ -1666,18 +1667,21 @@
 
     let nextBirdPassAt = 0;
 
-    function updateBirds(time) {
+    function updateBirds(time,dt) {
       if (!birds.length) return;
       const t = time * 0.001;
       const now = performance.now();
-
-      for (let i = 0; i < players.length; i++) {
+      const activeCount=mode==="multi"?2:1;
+      const alive=players.slice(0,activeCount).filter((p,i)=>!p.finished&&!doorTransit[i]);
+      const blend=rate=>1-Math.pow(1-rate,dt*60);
+      for (let i = 0; i < activeCount; i++) {
         const p = players[i];
-        p.birdHitCooldown = Math.max(0, (p.birdHitCooldown || 0) - 0.016);
+        p.birdHitCooldown = Math.max(0, (p.birdHitCooldown || 0) - dt);
       }
-
-      const alive = players.filter((candidate) => !candidate.finished);
       if (!nextBirdPassAt) nextBirdPassAt = now + 8000;
+      for(const bird of birds)if(bird.passing&&(!alive.includes(bird.passTarget)||now>=bird.passUntil)){
+        bird.passing=false;bird.passTarget=null;nextBirdPassAt=now+8000;
+      }
       const passer = birds.find((bird) => bird.passing);
       if (!passer && alive.length && now >= nextBirdPassAt) {
         const choice = birds.find((bird) => !bird.aimed && !bird.passing) || null;
@@ -1696,16 +1700,16 @@
             bird.aimSwitchAt = now + 6500;
           }
           const target = alive[(bird.aimIndex || 0) % alive.length];
-          bird.baseY += ((target.y + 0.9) - bird.baseY) * 0.035;
+          bird.baseY += ((target.y + 0.9) - bird.baseY) * blend(.035);
           a = bird.angle + t * bird.speed;
         } else if (bird.passing && bird.passTarget && !bird.passTarget.finished) {
-          bird.baseY += ((bird.passTarget.y + 0.85) - bird.baseY) * 0.18;
+          bird.baseY += ((bird.passTarget.y + 0.85) - bird.baseY) * blend(.18);
           if (now >= bird.passUntil) {
             bird.passing = false;
             nextBirdPassAt = now + 8000;
           }
         } else {
-          bird.baseY += ((bird.homeY || bird.baseY) - bird.baseY) * 0.06;
+          bird.baseY += ((bird.homeY || bird.baseY) - bird.baseY) * blend(.06);
         }
         const y = bird.baseY + Math.sin(t * 1.4 + bird.phase) * 0.22;
         const r = bird.radius;
@@ -1720,9 +1724,9 @@
         bird.leftWing.rotation.z = flap;
         bird.rightWing.rotation.z = -flap;
 
-        for (let i = 0; i < players.length; i++) {
+        for (let i = 0; i < activeCount; i++) {
           const p = players[i];
-          if (p.finished || p.birdHitCooldown > 0) continue;
+          if (p.finished || doorTransit[i] || p.birdHitCooldown > 0) continue;
           if (Math.abs(angleDelta(p.angle, a)) > 0.38) continue;
           if (Math.abs((p.y + 0.45) - y) > 1.25) continue;
 
@@ -2208,6 +2212,7 @@
       cell.collected = true;
       if (objectMesh) objectMesh.visible = false;
 
+      if(player)player.collected=(Number(player.collected)||0)+1;
       if (player && cell.boostType) {
         if (cell.boostType === "jet") {
           player.jetCharges = Math.min(2, Number(player.jetCharges || 0) + 1);
@@ -2263,7 +2268,6 @@
       if (cell.object === "safebox" || cell.object === "box") {
         const collectedNow = collectObject(cell, findObjectMesh(cell), p, index);
         if (collectedNow) {
-          p.collected += 1;
           if (!cell.boostType) status.textContent = "ЯЩИК ОТКРЫТ";
         }
       }
@@ -2423,8 +2427,8 @@
       if (!p.parkour && motion) p.parkour = motion.state();
       if (p.grounded) p.maxFallSpeed = 0;
 
-      if (c.restartEdge) startNewTower();
-      if (c.activate) interact(index);
+      if (c.restartEdge) {startNewTower();return;}
+      if (c.activate) {interact(index);if(doorTransit[index])return;}
 
       if (motion && p.parkour) {
         if (jumpEdge) {
@@ -2475,8 +2479,9 @@
           cut: p.parkour.airJumpsUsed === 1 ? firstJumpCut : undefined
         });
       } else {
+        p.parkour ||= {horizontalVelocity:0};
         p.parkour.horizontalVelocity = turn * turnSpeed;
-        p.vy -= gravity * dt;
+        if(p.grounded)p.vy=0;else p.vy -= gravity * dt;
       }
 
       p.angle += (p.parkour?.horizontalVelocity || 0) * dt;
@@ -2488,23 +2493,12 @@
       p.y += p.vy * dt;
 
       const bottomY = -((tower.levels - 1) * tower.stepY);
-      const onSpaceExit = ascentMode && p.grounded && p.currentCell
-        && p.currentCell.level === tower.levels - 1
-        && p.currentCell.object === "landing";
-      const reachedExit = ascentMode ? onSpaceExit : p.y < bottomY - 4.2;
-      if (reachedExit) {
-        p.finished = true;
-        p.vy = 0;
-        p.grounded = false;
-        status.textContent = ascentMode
-          ? (mode === "multi" ? "ИГРОК ДОСТИГ ВЕРХНЕЙ ДВЕРИ" : "ВОСХОЖДЕНИЕ ЗАВЕРШЕНО")
-          : (mode === "multi" ? "ИГРОК ДОШЁЛ ДО ОСНОВАНИЯ" : "СПУСК ЗАВЕРШЁН");
-        if (mode !== "multi" || players.slice(0, 2).every((candidate) => candidate.finished)) {
-          showEndLevelMarker();
-        }
+      // The exit is a real landing platform, not empty space below the tower.
+      // Missing it is a fall in either direction, never a successful descent.
+      if(p.y<bottomY-4.2){
+        resetAfterHazard(index,"ПРОМАХ МИМО ОСНОВАНИЯ · ВОЗВРАТ");
         return;
       }
-
       const wasGrounded = p.grounded;
       const previousCell = p.currentCell;
       const landing = findLanding(p, previousY);
@@ -2586,6 +2580,21 @@
           if (fallenNow >= 5) {
             resetAfterHazard(index, "ОСТОРОЖНО: ПАДЕНИЕ НА 5 ПРОЛЁТОВ — ВОЗВРАТ В НАЧАЛО");
           }
+        }
+        return;
+      }
+
+      const reachedExit = p.grounded && p.currentCell?.object==="landing"
+        && p.currentCell.level === (ascentMode ? tower.levels-1 : 0);
+      if (reachedExit) {
+        p.finished = true;
+        p.vy = 0;
+        p.grounded = false;
+        status.textContent = ascentMode
+          ? (mode === "multi" ? "ИГРОК ДОСТИГ ВЕРХНЕЙ ДВЕРИ" : "ВОСХОЖДЕНИЕ ЗАВЕРШЕНО")
+          : (mode === "multi" ? "ИГРОК ДОШЁЛ ДО ОСНОВАНИЯ" : "СПУСК ЗАВЕРШЁН");
+        if (mode !== "multi" || players.slice(0, 2).every((candidate) => candidate.finished)) {
+          showEndLevelMarker();
         }
         return;
       }
@@ -3862,7 +3871,7 @@
         if (gameStarted) {
           liftClock += dt * 1000;
           updateLiftMotion(liftClock);
-          updateBirds(now);
+          updateBirds(liftClock,dt);
 
           for (let i = 0; i < (mode === "multi" ? 2 : 1); i++) {
             updatePlayer(i, dt);
