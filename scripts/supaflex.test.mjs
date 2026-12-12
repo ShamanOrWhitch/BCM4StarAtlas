@@ -529,3 +529,36 @@ test("room walls are an actual simulation boundary even with an open edge",()=>{
  assert.ok(b.blasts.every(([side,x,y])=>x<=3),"blast crossed room boundary");
  assert.equal(b.sides[0].cells[2][6],"%");
 });
+
+test("cross-face relay circuits physically depend on the opposite face, in all orientations",()=>{
+ for(const template of levels.RELAY_ROOMS)for(const mirror of [false,true])for(const swap of [false,true]){
+  const lv=levels.variant(template,mirror,swap),b=core.createBoard(lv);
+  let flips=0,falls=0;
+  for(const d of lv.solution){const side=b.player.side;core.move(b,d);assert.notEqual(b.state,"crushed");if(side!==b.player.side)flips++;falls+=b.moved.filter(m=>m[4]>m[2]).length;}
+  assert.equal(b.state,"won",lv.id);assert.ok(flips>=2);
+  assert.ok(core.relayOpen(b,swap?1:0));assert.equal(core.doorsOpen(b,swap?1:0),false);
+  if(template.id==="relay-gravity")assert.ok(falls>=4);
+ }
+});
+test("relay requires all remote pads, never a pad in another room; moving weights preserves the pad",()=>{
+ const b=board(["########","#@ Q E##","########"],["########","#  j j##","########"]);
+ assert.equal(core.relayOpen(b,0),false);
+ b.sides[1].cells[1][3]="o";assert.equal(core.relayOpen(b,0),false);
+ b.sides[1].cells[1][5]="o";assert.equal(core.relayOpen(b,0),true);
+ b.player={side:1,x:2,y:1};core.move(b,"R");
+ assert.equal(b.sides[1].cells[1][3],"j");assert.equal(core.relayOpen(b,0),false);
+ const lv=levels.variant(levels.RELAY_ROOMS[0],false,false);
+ const big=core.createBoard(levels.compose([lv,lv],"relay-local","relay-local"));
+ assert.equal(core.relayOpen(big,0),false);
+ const q=core.roomRect(big,1);big.sides[1].cells[q[1]+2][q[0]+6]="o";
+ assert.equal(core.relayOpen(big,0),false);assert.equal(core.relayOpen(big,0,q[0]+7,q[1]+2),true);
+ big.sides[1].cells[q[1]+2][q[0]+6]="j";
+ play(big,lv.solution);assert.equal(big.rooms.at,1);
+ core.restartRoom(big);assert.equal(big.rooms.at,1);
+});
+test("relay deadlock scanner preserves the opposite-face masks on a cropped room",()=>{
+ const lv=levels.variant(levels.RELAY_ROOMS[1],false,false),b=core.createBoard(levels.compose([lv,lv],"relay-scan","relay-scan"));
+ const scanner=core.createDeadlockScan(b,12000);let r;
+ for(let i=0;i<200;i++){r=scanner.advance(128);if(r.status!=="searching")break;}
+ assert.equal(r.status,"winnable");assert.equal(b.cores,0);
+});

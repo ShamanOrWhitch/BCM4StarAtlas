@@ -37,6 +37,8 @@
  *       board, rocks, fragile chips '%', pills and diskettes are gone, mobs die, the ball in it is caught ("blast");
  *       hardware, chips, plates, holes, doors and gates stand. Another diskette in the blast goes off with it;
  *   '%' fragile chip — a wall that only a blast breaks.
+ *   'j' violet relay pad — every pad on a face must bear a rock to power
+ *   'Q' shutters on the opposite face of this room. Local red circuits are independent.
  */
 export type Dir = "U" | "D" | "L" | "R" | "W" | "B";
 /** Ticks a pill powers the ball; ticks from leaving a diskette to its blast. */
@@ -50,7 +52,7 @@ export type Mob = {
   /** кусач: wander | hunt; шар-бот: check | roll; червь: down | warn | up. */
   mode?: string; rng?: number; timer?: number; acc?: number; calm?: number;
 };
-export type Side = { cells: string[][]; plates: boolean[][]; doors?: boolean[][] };
+export type Side = { cells: string[][]; plates: boolean[][]; doors?: boolean[][];relayPlates?:boolean[][];relayDoors?:boolean[][] };
 export type Board = {
   w: number;
   h: number;
@@ -102,22 +104,24 @@ export function createBoard(level: LevelSpec): Board {
   const mobs: Mob[] = [];
   const side = (rows: string[], s: 0 | 1): Side => {
     const cells: string[][] = [], plates: boolean[][] = [], doors: boolean[][] = [];
+    const relayPlates:boolean[][]=[],relayDoors:boolean[][]=[];
     for (let y = 0; y < h; y += 1) {
       const row: string[] = [], prow: boolean[] = [], drow: boolean[] = [];
+      const rp:boolean[]=[],rd:boolean[]=[];
       for (let x = 0; x < w; x += 1) {
         let c = (rows[y] ?? "")[x] ?? "#";
         if (c === "@") { player = { x, y, side: s }; c = " "; }
         if (c === "*") chips += 1;
         if (c === "b" || c === "d" || c === "s" || c === "k" || c === "r" || c === "w") { mobs.push({ kind: c, x, y, side: s, dir: 3, alive: true, mirror: false }); c = " "; }
         prow.push(c === "_");
-        drow.push(c === "D");
+        drow.push(c === "D");rp.push(c==="j");rd.push(c==="Q");
         row.push(c);
       }
       cells.push(row);
       plates.push(prow);
-      doors.push(drow);
+      doors.push(drow);relayPlates.push(rp);relayDoors.push(rd);
     }
-    return { cells, plates, doors };
+    return { cells, plates, doors,relayPlates,relayDoors };
   };
   const sides: [Side, Side] = [side(rows0, 0), side(rows1, 1)];
   const need = level.need && level.need > 0 ? level.need : chips;
@@ -185,11 +189,21 @@ const at = (b: Board, s: number, x: number, y: number) =>
   x < 0 || y < 0 || x >= b.w || y >= b.h ? "#" : b.sides[s].cells[y][x];
 // A rock can cross an open door, but cannot erase the underlying circuit.
 const emptyOf = (b: Board, s: number, x: number, y: number) =>
-  b.sides[s].plates[y][x] ? "_" : b.sides[s].doors?.[y]?.[x] ? "D" : " ";
+  b.sides[s].plates[y][x] ? "_" : b.sides[s].relayPlates?.[y]?.[x]?"j":
+  b.sides[s].doors?.[y]?.[x] ? "D" : b.sides[s].relayDoors?.[y]?.[x]?"Q":" ";
 
 /** Every plate of a side bears a rock (a side with no plate keeps its doors shut). On a big board: the plates of the
  *  room of (x, y), or of the ball's room. */
 export function doorsOpen(b: Board, s: number, x?: number, y?: number): boolean {
+  return circuitPowered(b,s,x,y,false);
+}
+/** All violet pads on the opposite face of this room must carry a rock. */
+export function relayOpen(b:Board,s:number,x?:number,y?:number):boolean{
+  return circuitPowered(b,1-s,x,y,true);
+}
+function circuitPowered(b:Board,s:number,x:number|undefined,y:number|undefined,relay:boolean):boolean{
+  const mask=relay?b.sides[s].relayPlates:b.sides[s].plates;
+  if(!mask)return false;
   let plates = 0;
   let q: [number, number, number, number] = [0, 0, b.w - 1, b.h - 1];
   if (b.rooms) {
@@ -203,13 +217,14 @@ export function doorsOpen(b: Board, s: number, x?: number, y?: number): boolean 
     }
   }
   for (let y = q[1]; y <= q[3]; y += 1) for (let x = q[0]; x <= q[2]; x += 1) {
-    if (!b.sides[s].plates[y][x]) continue;
+    if (!mask[y][x]) continue;
     plates += 1;
     if (b.sides[s].cells[y][x] !== "o") return false;
   }
   return plates > 0;
 }
 
+const doorPassable=(b:Board,s:number,x:number,y:number,c:string)=>c==="D"?doorsOpen(b,s,x,y):c==="Q"?relayOpen(b,s,x,y):false;
 const DIRS: Array<[number, number]> = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 /** The live mob in a cell, or undefined (a worm counts only while it is up). */
 export const mobAt = (b: Board, s: number, x: number, y: number) =>
@@ -234,7 +249,7 @@ function freeForRock(b: Board, s: number, x: number, y: number): boolean {
   const c = at(b, s, x, y);
   if (b.player.side === s && b.player.x === x && b.player.y === y) return false;
   if (bombAt(b, s, x, y)) return false;
-  return c === " " || c === "_" || (c === "D" && doorsOpen(b, s, x, y));
+  return c === " " || c === "_" || c==="j" || doorPassable(b,s,x,y,c);
 }
 
 export function move(b: Board, dir: Dir): Board {
@@ -272,7 +287,7 @@ export function move(b: Board, dir: Dir): Board {
       b.disks += 1;
       b.sides[s].cells[y][x] = " ";
       go();
-    } else if (c === " " || c === "_" || c === ".") {
+    } else if (c === " " || c === "_" || c==="j" || c === ".") {
       if (c === ".") b.sides[s].cells[y][x] = " ";
       go();
     } else if (c === "*") {
@@ -288,7 +303,7 @@ export function move(b: Board, dir: Dir): Board {
       const other=(1-s) as 0|1;
       const dest=at(b,other,x,y);
       const enemy=mobAt(b,other,x,y);
-      if((dest==="O"||dest===" "||dest==="_")&&!bombAt(b,other,x,y)){
+      if((dest==="O"||dest===" "||dest==="_"||dest==="j")&&!bombAt(b,other,x,y)){
         go();b.player.side=other;
         if(enemy){
           if(b.power>0)enemy.alive=false;
@@ -312,12 +327,12 @@ export function move(b: Board, dir: Dir): Board {
         r.save = snapshot(b);
         return b;
       }
-    } else if (c === "D") {
-      if (doorsOpen(b, s, x, y)) go();
+    } else if (c === "D"||c==="Q") {
+      if (doorPassable(b,s,x,y,c)) go();
     } else if (c === "o" && dy === 0 && !b.falling.has(key(s, x, y))) {
       const bx = x + dx;
       const beyond = at(b, s, bx, y);
-      if (inRect(roomRect(b),bx,y) && (beyond === " " || beyond === "_" || (beyond === "D" && doorsOpen(b, s, bx, y))) && !mobAt(b, s, bx, y) && !bombAt(b, s, bx, y)) {
+      if (inRect(roomRect(b),bx,y) && (beyond === " " || beyond === "_" || beyond==="j" || doorPassable(b,s,bx,y,beyond)) && !mobAt(b, s, bx, y) && !bombAt(b, s, bx, y)) {
         b.sides[s].cells[y][bx] = "o";
         b.sides[s].cells[y][x] = emptyOf(b, s, x, y);
         b.moved.push([s, x, y, bx, y]);
@@ -384,7 +399,7 @@ function fuse(b: Board) {
     for (let y = k.y - 1; y <= k.y + 1; y += 1) for (let x = k.x - 1; x <= k.x + 1; x += 1) {
       if (x < 0 || y < 0 || x >= b.w || y >= b.h || !inRect(q,x,y)) continue;
       const c = b.sides[k.s].cells[y][x];
-      if (c === "#" || c === "*" || c === "E" || c === "O" || c === "G" || c === "D") continue;
+      if (c === "#" || c === "*" || c === "E" || c === "O" || c === "G" || c === "D"||c==="Q") continue;
       if (c === "." || c === "o" || c === "%" || c === "p" || c === "f") b.sides[k.s].cells[y][x] = emptyOf(b, k.s, x, y);
       b.blasts.push([k.s, x, y]);
       for (const m of b.mobs) if (m.alive && m.side === k.s && m.x === x && m.y === y) m.alive = false;
@@ -401,7 +416,7 @@ function towardBall(b: Board, m: Mob) {
   const h = dx > 0 ? 1 : dx < 0 ? 3 : -1, v = dy > 0 ? 2 : dy < 0 ? 0 : -1;
   return Math.abs(dx) >= Math.abs(dy) ? [h, v] : [v, h];
 }
-const clear = (b: Board, s: number, x: number, y: number) => { const c = at(b, s, x, y); return c === " " || c === "_"; };
+const clear = (b: Board, s: number, x: number, y: number) => { const c = at(b, s, x, y); return c === " " || c === "_"||c==="j"; };
 
 /** кусач: sight ahead, hunt a moving ball, else wander. */
 function biter(b: Board, m: Mob, tryDir: (d: number) => boolean) {
@@ -474,7 +489,7 @@ function worm(b: Board, m: Mob, q: [number, number, number, number]) {
 /** A mob may step into an empty cell or plate (the ball's cell too: it catches it), never into another mob. */
 function mobFree(b: Board, s: number, x: number, y: number) {
   const c = at(b, s, x, y);
-  return (c === " " || c === "_") && !mobAt(b, s, x, y) && !bombAt(b, s, x, y);
+  return (c === " " || c === "_"||c==="j") && !mobAt(b, s, x, y) && !bombAt(b, s, x, y);
 }
 
 /** One step of every live mob in the ball's room, each by its habit. */
@@ -523,7 +538,9 @@ function moveMobs(b: Board, q: [number, number, number, number]) {
 export type DeadlockResult = { status: "searching" | "winnable" | "deadlock" | "unknown"; states: number };
 function scanSnapshot(b: Board): Board {
   const q=roomRect(b), [x0,y0,x1,y1]=q;
-  const side=(s:Side):Side=>({cells:s.cells.slice(y0,y1+1).map(row=>row.slice(x0,x1+1).map(c=>c==="G"?"E":c)),plates:s.plates.slice(y0,y1+1).map(row=>row.slice(x0,x1+1)),doors:s.doors?.slice(y0,y1+1).map(row=>row.slice(x0,x1+1))});
+  const side=(s:Side):Side=>({cells:s.cells.slice(y0,y1+1).map(row=>row.slice(x0,x1+1).map(c=>c==="G"?"E":c)),plates:s.plates.slice(y0,y1+1).map(row=>row.slice(x0,x1+1)),doors:s.doors?.slice(y0,y1+1).map(row=>row.slice(x0,x1+1)),
+    relayPlates:s.relayPlates?.slice(y0,y1+1).map(row=>row.slice(x0,x1+1)),
+    relayDoors:s.relayDoors?.slice(y0,y1+1).map(row=>row.slice(x0,x1+1))});
   return {...b,w:x1-x0+1,h:y1-y0+1,sides:[side(b.sides[0]),side(b.sides[1])],
     player:{...b.player,x:b.player.x-x0,y:b.player.y-y0},
     cores:b.rooms?b.rooms.got[b.rooms.at]:b.cores,need:b.rooms?b.rooms.need[b.rooms.at]:b.need,
@@ -534,7 +551,7 @@ function scanSnapshot(b: Board): Board {
     moved:[],blasts:[]};
 }
 function scanClone(b:Board):Board {
-  return {...b,sides:b.sides.map(s=>({cells:s.cells.map(row=>row.slice()),plates:s.plates,doors:s.doors})) as [Side,Side],
+  return {...b,sides:b.sides.map(s=>({cells:s.cells.map(row=>row.slice()),plates:s.plates,doors:s.doors,relayPlates:s.relayPlates,relayDoors:s.relayDoors})) as [Side,Side],
     player:{...b.player},falling:new Set(b.falling),moved:[],blasts:[],
     mobs:b.mobs.map(m=>({...m})),bombs:b.bombs.map(k=>({...k}))};
 }

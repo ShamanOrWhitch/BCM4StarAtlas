@@ -11,7 +11,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { libraryUrl } from "../mesh-url";
 import { bake } from "../island/bake";
 import { createMobImpactTracker } from "../spring";
-import { doorsOpen, roomRect, FUSE, type Board } from "./core";
+import { doorsOpen, relayOpen, roomRect, FUSE, type Board } from "./core";
 
 /** Mob models made by tools/supaflex/generate-mobs.mjs (Dr Arena, 08.12.2026) into mesh/library/supaflex/. */
 const MOB_KINDS = ["b", "d", "s", "k", "r", "w"] as const;
@@ -256,6 +256,10 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     plate: m(new THREE.MeshStandardMaterial({ color: 0x8a1818, emissive: 0x400808, emissiveIntensity: 0.5 })),
     plateOn: m(new THREE.MeshStandardMaterial({ color: 0xff3030, emissive: 0xff2020, emissiveIntensity: 1 })),
     door: m(new THREE.MeshStandardMaterial({ color: 0xc08a30, metalness: 0.7, roughness: 0.35 })),
+    relayPad:m(new THREE.MeshStandardMaterial({color:0x782cc7,emissive:0x461080,emissiveIntensity:.7,metalness:.4})),
+    relayWeight:m(new THREE.MeshStandardMaterial({color:0xd5aaff,emissive:0x9a4cff,emissiveIntensity:.8,metalness:.65,roughness:.28})),
+    relayDoor:m(new THREE.MeshStandardMaterial({color:0x723ba0,emissive:0x2d084c,emissiveIntensity:.7,metalness:.65})),
+    relayLive:m(new THREE.MeshStandardMaterial({color:0xd49cff,emissive:0x9a4cff,emissiveIntensity:1.2,metalness:.35})),
     ball: m(new THREE.MeshStandardMaterial({ color: 0xffd84a, roughness: 0.4, emissive: 0x402a00, emissiveIntensity: 0.4 })),
     eye: m(new THREE.MeshBasicMaterial({ color: 0x101010 })),
     gateShut: m(new THREE.MeshStandardMaterial({ color: 0x1a3a48, emissive: 0x081820, emissiveIntensity: 0.4 })),
@@ -598,6 +602,12 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       }
       case "O": mesh.geometry = GEO.hole; mesh.material = MAT.hole; mesh.rotation.x = Math.PI / 2; mesh.position.z = 0.02; break;
       case "_": mesh.geometry = GEO.plate; mesh.material = MAT.plate; mesh.position.z = 0.03; break;
+      case "j": mesh.geometry=GEO.plate;mesh.material=MAT.relayPad;mesh.position.z=.03;break;
+      case "Q": {
+        const powered=relayOpen(b,s,mesh.userData.x,mesh.userData.y);
+        mesh.geometry=powered?GEO.plate:GEO.door;mesh.material=powered?MAT.relayLive:MAT.relayDoor;
+        mesh.position.z=powered?.03:.35;break;
+      }
       case "%": mesh.geometry = GEO.fragile; mesh.material = MAT.fragile; mesh.position.z = 0.24; break;
       case "p": mesh.geometry = GEO.pill; mesh.material = MAT.pill; mesh.position.z = 0.32; mesh.rotation.set(0, 0, now * 0.003); mesh.rotation.x = Math.PI / 2 - 0.5; break;
       case "f": mesh.geometry = GEO.disk; mesh.material = MAT.disk; mesh.position.z = 0.12 + Math.sin(now * 0.004 + mesh.userData.x) * 0.04; break;
@@ -741,7 +751,9 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
           mesh.rotation.set(0,0,0);
         }
       }
-      const itemKey = stockItemKey(c, b.cores >= b.need);
+      const relayWeight=c==="o"&&!!cellsOf.relayPlates?.[y]?.[x];
+      if(relayWeight){mesh.material=MAT.relayWeight;mesh.position.z+=.06;}
+      const itemKey = relayWeight?null:stockItemKey(c, b.cores >= b.need);
       const item = itemKey && itemModels[itemKey];
       if (mesh.visible && item && itemKey) {
         const previousTriangles = (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3;

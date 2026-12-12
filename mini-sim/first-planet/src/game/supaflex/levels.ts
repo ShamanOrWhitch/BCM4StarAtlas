@@ -127,10 +127,65 @@ const HAND: Template[] = [
   },
 ];
 
+/** Cross-face circuits: both faces share power, not just a portal. */
+export const RELAY_ROOMS:Template[]=[
+  {
+    "id": "relay-reciprocal",
+    "stage": 2,
+    "title": "Двусторонняя блокировка",
+    "sides": [
+      [
+        "#############",
+        "#####   #####",
+        "#@ O ojQ*O###",
+        "#############",
+        "#############",
+        "#############",
+        "#############"
+      ],
+      [
+        "#############",
+        "#############",
+        "###O oj##OQE#",
+        "#############",
+        "#############",
+        "#############",
+        "#############"
+      ]
+    ],
+    "solution": "RRRRLLRRURRDRRRR"
+  },
+  {
+    "id": "relay-gravity",
+    "stage": 2,
+    "title": "Гравитационная линия питания",
+    "sides": [
+      [
+        "#############",
+        "#############",
+        "#@ OQ*E######",
+        "#############",
+        "#############",
+        "#############",
+        "#############"
+      ],
+      [
+        "#############",
+        "######o#o####",
+        "###O  . .####",
+        "######j#j####",
+        "#############",
+        "#############",
+        "#############"
+      ]
+    ],
+    "solution": "RRRRRRRLLLLLRRR"
+  }
+];
 /** Rooms without mobs (tools/supaflex/mobs.mjs adds mobs to these). */
 export const HAND_AND_GENERATED: Template[] = [...HAND, ...GENERATED];
 /** Every proven room: hand-made, generated, and the same with a mob (owner 04.12.2026: "мобов с разными повадками"). */
-export const TEMPLATES: Template[] = [...HAND, ...GENERATED, ...MOB_ROOMS, ...BUFF_ROOMS, ...AUTHORED_ROOMS];
+export const TEMPLATES: Template[] = [...HAND, ...GENERATED, ...MOB_ROOMS, ...BUFF_ROOMS, ...AUTHORED_ROOMS,...RELAY_ROOMS];
 
 const MIRROR: Record<string, Dir> = { L: "R", R: "L", U: "U", D: "D", W: "W", B: "B" };
 
@@ -151,12 +206,13 @@ export function levelFor(seed: number, stage: number): Level {
   const rand = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const bags: Template[][] = [[], [], [], []];
   const pick = (st: number) => {
-    if (!bags[st].length) { bags[st] = TEMPLATES.filter((t) => t.stage === st && !AUTHORED_ROOMS.includes(t)); for (let i = bags[st].length - 1; i > 0; i -= 1) { const j = Math.floor(rand() * (i + 1)); [bags[st][i], bags[st][j]] = [bags[st][j], bags[st][i]]; } }
+    if (!bags[st].length) { bags[st] = TEMPLATES.filter((t) => t.stage === st && !AUTHORED_ROOMS.includes(t)&&!RELAY_ROOMS.includes(t)); for (let i = bags[st].length - 1; i > 0; i -= 1) { const j = Math.floor(rand() * (i + 1)); [bags[st][i], bags[st][j]] = [bags[st][j], bags[st][i]]; } }
     return bags[st].pop()!;
   };
   const rooms: Level[] = [];
   const authoredSlots = [4, 5, 8, 9, 14, 20, 21, 15];
   const reserved = new Map(authoredSlots.map((slot, i) => [slot, AUTHORED_ROOMS[i]]));
+  reserved.set(16,RELAY_ROOMS[0]);reserved.set(17,RELAY_ROOMS[1]);
   for (let k = 0; k < GRID * GRID; k += 1) { let t = pick(roomStage(stage, k));
     // First two rooms teach the board without mobs; the later seeded bag is unchanged.
     if (k < 2) {
