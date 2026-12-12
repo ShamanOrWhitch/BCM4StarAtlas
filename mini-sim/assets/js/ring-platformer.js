@@ -3725,10 +3725,11 @@
         }
       }
 
-      function damagePlayer(player, now) {
+      function damagePlayer(player, now, sourceX) {
         const combat = player && player.combat;
         if (!combat || !window.BCMCrewCore?.crewTakeDamage) return false;
-        const knockback = player.facing * -3.6;
+        const knockback = Number.isFinite(sourceX)&&Math.abs(player.worldX-sourceX)>.03
+          ? Math.sign(player.worldX-sourceX)*3.6 : player.facing * -3.6;
         if (!window.BCMCrewCore.crewTakeDamage(combat, 1, knockback, 2.2, 1.0)) return false;
         player.vx = combat.vx;
         player.vy = combat.vy;
@@ -3787,7 +3788,7 @@
             if (mesh) mesh.parent?.remove(mesh);
             mesh = mob.hazardMeshes[i] = mobHazardMesh(z.kind, mob.mesh.parent || worldState.group);
           }
-          const cx = path.homeX + (z.x0 + z.x1) / 2;
+          const cx = path.homeX + (Number.isFinite(z.x)?z.x:(z.x0 + z.x1) / 2);
           if (z.kind === "puddle") {
             mesh.position.set(cx, 0.12, 0.7);
             mesh.material.opacity = 0.8 * Math.min(1, (3.2 - (z.age || 0)) / 0.8);
@@ -3813,6 +3814,8 @@
         const activeNodes = new Set(players.map((player) => player.ringCurrent || path.current).filter((node) => node && !node.large));
         if (!activeNodes.size && path.current && !path.current.large) activeNodes.add(path.current);
         activeNodes.forEach((node) => {
+          buildCellPanel(worldState,path,node);
+          const solidAt=(x,y0,y1)=>path.solidAt(path.homeX+x,y0,y1);
           if (node.astral) {
             const tex = path.textures[Math.abs(node.wallAsset || 0) % path.textures.length];
             if (tex) tex.rotation = (node.wallTurn || 0) * (Math.PI / 2) + now * 0.0004;
@@ -3835,11 +3838,16 @@
                 : null;
               if (!mob.ai) return;
             }
-            const target = here.reduce((best, player) => !best || Math.abs(player.worldX - path.homeX - mob.offset) <
-              Math.abs(best.worldX - path.homeX - mob.offset) ? player : best, null);
+            const eye=mob.out?.y??(mob.kind==="spider"?3.6:mob.kind==="angel"?1.25:0);
+            const score=player=>{
+              const x=player.worldX-path.homeX;
+              const visible=window.BCMRingMobs.lineClear(solidAt,mob.offset,eye+.5,x,player.worldY+.65);
+              return Math.hypot(x-mob.offset,(player.worldY-eye)*1.4)+(visible?0:100);
+            };
+            const target = here.reduce((best, player) => !best || score(player)<score(best) ? player : best, null);
             const out = mob.ai.step(dt, target
-              ? { near: true, targetOffset: target.worldX - path.homeX, targetY: target.worldY }
-              : { near: false });
+              ? { near: true, targetOffset: target.worldX - path.homeX, targetY: target.worldY,solidAt }
+              : { near: false,solidAt });
             mob.offset = out.offset;
             mob.out = out;
             // The art faces left: it turns to where it goes. A hit flashes it, it does not shake.
@@ -3863,9 +3871,15 @@
               player.worldY + 1.7 > z.y0 && player.worldY < z.y1);
             // Each co-op player gets their own damage/immunity check. Player 1
             // cannot accidentally shield player 2 just by occurring first in the array.
-            (out.hazards || []).forEach((z) => touches(z).forEach(victim=>damagePlayer(victim, now)));
+            (out.hazards || []).forEach((z) => {
+              const victims=touches(z),source=path.homeX+(Number.isFinite(z.x)?z.x:(z.x0+z.x1)/2);
+              if(z.kind==="shell"){
+                victims.sort((a,b)=>(a.worldX-b.worldX)*z.dir);
+                if(victims.length){damagePlayer(victims[0],now,source);mob.ai.consumeShell(z.id);}
+              }else victims.forEach(victim=>damagePlayer(victim,now,source));
+            });
             if (!out.hurts) return;
-            touches(out.box).forEach(victim=>damagePlayer(victim, now));
+            touches(out.box).forEach(victim=>damagePlayer(victim, now,path.homeX+out.offset));
           });
           if (node.gate && !(node.mobs || []).some((mob) => mob.alive)) node.gateCleared = true;
         });

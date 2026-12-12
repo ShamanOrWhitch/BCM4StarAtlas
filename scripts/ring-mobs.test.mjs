@@ -120,3 +120,50 @@ test("all nine pigs share one bounded atlas with exact per-kind UV windows",()=>
   assert.match(block,/finally\{loaded\.dispose\(\);\}/);
   assert.match(src,/new THREE\.Mesh\(mobGeometry\(kindIndex\), material\)/);
 });
+
+test("Ring mob bodies and fast drill charges respect the actual panel walls",()=>{
+ const M=mobs(),wall=(x,y0,y1)=>x>=0&&x<1&&y0<2&&y1>0;
+ const drill=M.create("drill",{offset:-2,dir:1,limit:2.15,chargeLimit:6.5});
+ let charged=false,stuck=false;
+ for(let i=0;i<180;i++){
+   const f=drill.step(1/60,{near:true,targetOffset:-.15,targetY:0,solidAt:wall});
+   charged||=f.state==="charge";stuck||=f.state==="stuck";
+   assert.ok(f.box.x1<=.00001,"drill body crossed a solid wall");
+ }
+ assert.ok(charged&&stuck);
+ const swept=M.sweepBody(wall,-2,0,3,0,.35,1);
+ assert.ok(swept.blocked);assert.ok(swept.x<-.34);
+});
+test("Ring tank shells are swept, stop at cover and can be consumed once",()=>{
+ const M=mobs(),tank=M.create("tank",{offset:-2,dir:1,limit:2.15});
+ let wall=false,seen=false;
+ for(let i=0;i<240;i++){
+   const f=tank.step(1/60,{near:true,targetOffset:3,targetY:0,solidAt:(x,y0,y1)=>wall&&x>=0&&x<1&&y0<2&&y1>0});
+   if(f.state==="aim")wall=true;
+   for(const h of f.hazards){
+     if(h.kind!=="shell")continue;
+     seen=true;assert.ok(h.x1<=.00001);
+     if(h.x>-.9)tank.consumeShell(h.id);
+   }
+ }
+ assert.ok(seen);
+ const t=M.create("tank",{offset:0,dir:1});let id=null;
+ for(let i=0;i<180;i++){
+   const f=t.step(1/60,{near:true,targetOffset:4,targetY:0,solidAt:()=>false});
+   const sh=f.hazards.find(h=>h.kind==="shell");
+   if(sh){id=sh.id;t.consumeShell(id);break;}
+ }
+ assert.ok(id!==null);
+ assert.ok(!t.step(.05,{near:false,solidAt:()=>false}).hazards.some(h=>h.id===id));
+});
+test("Ring infantry has finite pursuit and returns even when the player stays visible",()=>{
+ const M=mobs(),m=M.create("base",{offset:-2,dir:1,limit:2.15,chargeLimit:6.5});
+ let pursued=false,returned=false,peak=-Infinity;
+ for(let i=0;i<900;i++){
+   const f=m.step(1/60,{near:true,targetOffset:2,targetY:0,solidAt:()=>false});
+   pursued||=f.state==="pursue";returned||=f.state==="return";peak=Math.max(peak,f.offset);
+ }
+ assert.ok(pursued&&returned,"pursuit must expire");assert.ok(peak<3,"pursuit leash");
+ const blocked=M.create("base",{offset:-1,dir:1});
+ for(let i=0;i<180;i++){const f=blocked.step(1/60,{near:true,targetOffset:2,targetY:0,solidAt:(x,y0,y1)=>x>=0&&x<1&&y0<2&&y1>0});assert.notEqual(f.state,"pursue");}
+});

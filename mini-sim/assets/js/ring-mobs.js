@@ -61,6 +61,24 @@
     return KINDS[n];
   }
 
+  // Swept local body/line tests shared by all creatures and shells.
+  function clearBody(solid,x,y,half,height){
+    if(typeof solid!=="function")return true;
+    for(var i=-1;i<=1;i++)if(solid(x+i*half,y+.04,y+height*.85-.02))return false;
+    return true;
+  }
+  function sweepBody(solid,x0,y0,x1,y1,half,height){
+    var steps=Math.max(1,Math.ceil(Math.hypot(x1-x0,y1-y0)/.12)),x=x0,y=y0;
+    for(var i=1;i<=steps;i++){
+      var nx=x0+(x1-x0)*i/steps,ny=y0+(y1-y0)*i/steps;
+      if(!clearBody(solid,nx,ny,half,height))return {x:x,y:y,blocked:true};
+      x=nx;y=ny;
+    }
+    return {x:x,y:y,blocked:false};
+  }
+  function lineClear(solid,x0,y0,x1,y1){
+    return !sweepBody(solid,x0,y0-.04,x1,y1-.04,.03,.1).blocked;
+  }
   function create(kind, opts) {
     if (KINDS.indexOf(kind) < 0) kind = "base";
     var o = opts || {};
@@ -72,16 +90,18 @@
       kind: kind, hp: spec.hp, state: kind === "spider" ? "hang" : kind === "angel" ? "fly" : "walk",
       offset: Number(o.offset) || 0, dir: Number(o.dir) < 0 ? -1 : 1, v: 0,
       y: kind === "spider" ? spec.hang : 0, t: 0, clock: 0, flash: 0, phase: (Number(o.phase) || 0),
-      puddles: [], shells: [], nextPuddle: 1.0, cooldown: 1.0, glance: 0, stagger: 0
+      puddles: [], shells: [], nextPuddle: 1.0, cooldown: 1.0, glance: 0, stagger: 0,
+      home: Number(o.offset)||0, alert:0, rest:0, shellId:0, placed:false
     };
     var height = spec.height;
     var width = height * ASPECT[KINDS.indexOf(kind)];
 
     function go(state) { s.state = state; s.t = 0; }
     function patrol(speed, d, lim) {
+      var before=s.offset;
       s.offset += s.dir * speed * d;
-      if (s.offset > lim) { s.offset = lim; s.dir = -1; }
-      if (s.offset < -lim) { s.offset = -lim; s.dir = 1; }
+      if (s.offset > lim && s.dir>0) { s.offset = Math.max(lim,before); s.dir = -1; }
+      if (s.offset < -lim && s.dir<0) { s.offset = Math.min(-lim,before); s.dir = 1; }
     }
 
     function step(dt, input) {
@@ -90,6 +110,25 @@
       var near = !!inp.near && Number.isFinite(inp.targetOffset);
       var tx = Number(inp.targetOffset) || 0;
       var ty = Number(inp.targetY) || 0;
+      var solid=inp.solidAt,half=width*.4;
+      var lift=astral&&kind!=="spider"&&kind!=="angel"?.65+Math.sin(s.clock*1.3+s.phase)*.12:0;
+      // Correct embedded spawns once before the first active frame.
+      if(!s.placed&&typeof solid==="function"){
+        s.placed=true;
+        if(!clearBody(solid,s.offset,s.y+lift,half,height)){
+          var found=false;
+          for(var radius=.25;radius<=chargeLimit*2&&!found;radius+=.25){
+            for(var sign of [-1,1]){
+              var x=s.offset+radius*sign;
+              if(Math.abs(x)>chargeLimit||!clearBody(solid,x,s.y+lift,half,height))continue;
+              s.offset=x;s.home=x;found=true;break;
+            }
+          }
+        }
+      }
+      var oldX=s.offset,oldY=s.y;
+      var sight=near&&lineClear(solid,s.offset,s.y+lift+height*.5,tx,ty+.65);
+      s.rest=Math.max(0,s.rest-d);
       s.t += d;
       s.clock += d;
       s.flash = Math.max(0, s.flash - d);
@@ -111,7 +150,7 @@
           patrol(spec.speed, d, limit);
           s.y = 0;
           var ahead = (tx - s.offset) * s.dir;
-          if (near && ahead > 0.6 && ahead < 6 && Math.abs(ty) < 1.2) go("rev");
+          if (sight && ahead > 0.6 && ahead < 6 && Math.abs(ty) < 1.2 && !s.cooldown) go("rev");
         } else if (s.state === "rev") {
           // The tell: it stops and revs before it goes.
           if (s.t >= 0.55) go("charge");
@@ -119,7 +158,7 @@
           s.offset += s.dir * spec.charge * d;
           if (Math.abs(s.offset) >= chargeLimit) { s.offset = Math.sign(s.offset) * chargeLimit; go("stuck"); }
         } else if (s.state === "stuck") {
-          if (s.t >= 0.9) { s.dir *= -1; go("walk"); }
+          if (s.t >= 0.9) { s.dir *= -1; s.cooldown=1.2;go("walk"); }
         }
       } else if (kind === "spider") {
         var top = spec.hang;
@@ -127,7 +166,7 @@
           patrol(spec.speed, d, limit);
           s.y = top;
           hurts = false;
-          if (near && !s.cooldown && Math.abs(tx - s.offset) < 1.0 && ty < 1.5) go("drop-tell");
+          if (sight && !s.cooldown && Math.abs(tx - s.offset) < 1.0 && ty < 1.5) go("drop-tell");
         } else if (s.state === "drop-tell") {
           if (s.t >= .38) go("drop");
         } else if (s.state === "drop") {
@@ -144,7 +183,7 @@
         if (s.state === "fly") {
           patrol(spec.speed, d, limit + 1.2);
           s.y = wave;
-          if (near && !s.cooldown && Math.abs(tx - s.offset) < 1.2 && ty < 1) go("swoop-tell");
+          if (sight && !s.cooldown && Math.abs(tx - s.offset) < 1.2 && ty < 1) go("swoop-tell");
         } else if (s.state === "swoop-tell") {
           // The tell: it stops over the pilot and hangs there half a second.
           if (s.t >= 0.5) go("swoop");
@@ -169,11 +208,11 @@
         if (s.state === "walk") {
           patrol(spec.speed, d, limit);
           var ahead2 = (tx - s.offset) * (tx < s.offset ? -1 : 1);
-          if (near && !s.cooldown && ahead2 > 1 && ahead2 < 7.5 && Math.abs(ty) < 1.2) { s.dir = tx < s.offset ? -1 : 1; go("aim"); }
+          if (sight && !s.cooldown && ahead2 > 1 && ahead2 < 7.5 && Math.abs(ty) < 1.2) { s.dir = tx < s.offset ? -1 : 1; go("aim"); }
         } else if (s.state === "aim") {
           // The tell: it stops, turret on the pilot, for 0.6 s.
           if (s.t >= 0.6) {
-            s.shells.push({ x: s.offset + s.dir * width * 0.5, dir: s.dir });
+            s.shells.push({ x: s.offset + s.dir * width * 0.5, dir: s.dir,id:++s.shellId });
             s.cooldown = 2.6;
             go("recoil");
           }
@@ -181,8 +220,37 @@
           if (s.t >= 0.3) go("walk");
         }
       } else {
-        patrol(spec.speed, d, limit);
+        if(typeof solid==="function"){
+          var delta=tx-s.offset;
+          if(sight&&Math.abs(delta)<4.2&&Math.abs(ty-s.y)<1.4&&!s.rest&&Math.abs(s.offset-s.home)<4.5)s.alert=1.5;
+          else s.alert=Math.max(0,s.alert-d);
+          if(s.state==="pursue"&&(s.t>=3.5||s.alert<=0||Math.abs(s.offset-s.home)>=4.5)){
+            go("return");s.rest=2;s.alert=0;
+          }
+          if(s.state==="walk"&&s.alert>0&&!s.rest)go("pursue");
+          if(s.state==="pursue"){
+            if(sight&&Math.abs(delta)>.3)s.dir=delta<0?-1:1;
+            if(!sight||Math.abs(delta)>.55)s.offset+=s.dir*spec.speed*1.18*d;
+            s.offset=Math.max(-chargeLimit,Math.min(chargeLimit,s.offset));
+          }else if(s.state==="return"){
+            var back=s.home-s.offset;
+            if(Math.abs(back)<.15){go("walk");s.alert=0;s.rest=2;}
+            else {s.dir=back<0?-1:1;s.offset+=s.dir*Math.min(Math.abs(back),spec.speed*d);}
+          }else patrol(spec.speed, d, limit);
+        }else patrol(spec.speed, d, limit);
         s.y = 0;
+      }
+      if(typeof solid==="function"){
+        var travel=sweepBody(solid,oldX,oldY+lift,s.offset,s.y+lift,half,height);
+        s.offset=travel.x;s.y=travel.y-lift;
+        if(travel.blocked){
+          if(s.state==="charge"){go("stuck");}
+          else if(s.state==="drop"||s.state==="swoop"){
+            go(kind==="spider"?"climb":"rise");s.cooldown=1.5;
+          }else if(s.state==="pursue"){go("return");s.alert=0;s.rest=2;s.dir*=-1;}
+          else if(s.state==="return"){go("walk");s.alert=0;s.rest=2;s.dir*=-1;}
+          else if(s.state==="walk"||s.state==="fly"||s.state==="hang"||kind==="ice"){s.dir*=-1;s.v=0;}
+        }
       }
       // Telegraphs and recovery windows are real opportunities, not contact damage.
       var tell = s.state === "rev" || s.state === "aim" || s.state === "swoop-tell" || s.state === "drop-tell";
@@ -190,17 +258,22 @@
       if (tell || recovering || s.stagger>0 || s.hp<=0) hurts=false;
       // A purple (astral) cell lifts the walkers a little; the lift is drawn, never added to s.y
       // (a revving drill keeps s.y and would climb away frame by frame).
-      var lift = astral && kind !== "spider" && kind !== "angel" ? 0.65 + Math.sin(s.clock * 1.3 + s.phase) * 0.12 : 0;
-      var moving = s.state === "walk" || s.state === "fly" || s.state === "charge" || s.state === "hang" || kind === "ice";
+      var moving = s.state === "walk" || s.state === "pursue" || s.state === "return" || s.state === "fly" || s.state === "charge" || s.state === "hang" || kind === "ice";
       var facing = kind === "ice" ? (s.v < 0 ? -1 : 1) : s.dir;
       // A small step hop while it walks on the floor; nothing in the air.
       var bob = moving && s.y < 0.05 && kind !== "ice" && kind !== "tank" ? Math.abs(Math.sin(s.clock * spec.speed * 4)) * 0.05 : 0;
-      var half = width * 0.4;
       var hazards = [];
       s.puddles = s.puddles.filter(function (p) { p.age += d; return p.age < 3.2; });
       s.puddles.forEach(function (p) { hazards.push({ kind: "puddle", x0: p.x - 0.5, x1: p.x + 0.5, y0: 0, y1: 0.3, age: p.age }); });
-      s.shells = s.shells.filter(function (sh) { sh.x += sh.dir * 5.5 * d; return Math.abs(sh.x) < chargeLimit + 1.5; });
-      s.shells.forEach(function (sh) { hazards.push({ kind: "shell", x0: sh.x - 0.25, x1: sh.x + 0.25, y0: lift + 0.15, y1: lift + 0.7, dir: sh.dir }); });
+      s.shells = s.shells.filter(function (sh) {
+        var from=sh.x,to=sh.x+sh.dir*5.5*d;
+        if(!clearBody(solid,from,lift+.15,.25,.65))return false;
+        var path=sweepBody(solid,from,lift+.15,to,lift+.15,.25,.65);
+        sh.x=path.x;
+        hazards.push({kind:"shell",id:sh.id,x:sh.x,x0:Math.min(from,sh.x)-.25,x1:Math.max(from,sh.x)+.25,
+          y0:lift+.15,y1:lift+.7,dir:sh.dir});
+        return !path.blocked&&Math.abs(sh.x)<chargeLimit+1.5;
+      });
       return {
         hazards: hazards, glance: s.glance, tell:tell, recovering:recovering, stagger:s.stagger,
         kind: kind, state: s.state, offset: s.offset, y: s.y + lift + bob, facing: facing, flash: s.flash, hp: s.hp,
@@ -225,7 +298,9 @@
       return s.hp <= 0;
     }
 
-    return { kind: kind, step: step, hit: hit, get hp() { return s.hp; }, width: width, height: height };
+    return { kind: kind, step: step, hit: hit,
+      consumeShell(id){s.shells=s.shells.filter(sh=>sh.id!==id);},
+      get hp() { return s.hp; }, width: width, height: height };
   }
 
   function artUV(kindIndex,u,v) {
@@ -237,7 +312,7 @@
     var scale=Math.min(1,512/w,512/h);
     return [Math.max(1,Math.floor(w*scale)),Math.max(1,Math.floor(h*scale))];
   }
-  var api = { KINDS: KINDS, SPEC: SPEC, ART: ART, ASPECT: ASPECT, create: create, kindAt: kindAt, artUV:artUV, artSize:artSize };
+  var api = { KINDS: KINDS, SPEC: SPEC, ART: ART, ASPECT: ASPECT, create: create, kindAt: kindAt, artUV:artUV, artSize:artSize,clearBody:clearBody,sweepBody:sweepBody,lineClear:lineClear };
   root.BCMRingMobs = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
