@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import {checkWarpCourse} from "./warp-course-contract.mjs";
 // 0.16.x: the Ring runtime moved out of deep-space-warp.js into ring-platformer.js (Dr Arena); read both.
 
 const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
@@ -94,27 +95,27 @@ test("Tower seed generation is gentler; keyboard/touch slow down without slowing
   assert.match(tower, /\/ 11, -1, 1\)/);
 });
 
-test("Warp Tube speed multiplier climbs from 1x to 12x with shared scene and soundtrack state", async () => {
+test("Warp Tube speed multiplier climbs from 4x to 24x with shared scene and soundtrack state", async () => {
   const warp = (await read("mini-sim/assets/js/deep-space-warp.js")) + "\n" + (await read("mini-sim/assets/js/ring-platformer.js"));
   const location = await read("mini-sim/assets/js/asteroid-maze-location.js");
   assert.match(warp, /const WARP_DURATION = 42/);
   assert.match(warp, /function warpSpeedMultiplier\(elapsed\)/);
   assert.match(warp, /const t = Math\.pow\(warpNormalizedTime\(elapsed\), 0\.60\)/);
-  assert.match(warp, /return Math\.pow\(12, t\)/);
-  assert.match(warp, /return \(warpSpeedMultiplier\(elapsed\) - 1\) \/ 11/);
+  checkWarpCourse(warp);
+  assert.match(warp, /return \(warpSpeedMultiplier\(elapsed\) - 4\) \/ 20/);
   assert.match(warp, /function warpCourseProgress\(elapsed\)/);
   assert.match(warp, /function warpObstacleProgress\(elapsed\)/);
   assert.match(warp, /state\.tubeTravel \+= dt \* speed \* 1\.48/);
-  assert.match(warp, /state\.tubeShimmerTime = Number\(state\.tubeShimmerTime \|\| 0\) \+ dt \* speed/);
-  assert.match(warp, /const courseLayerCount = 24/);
-  assert.match(warp, /const typeRoll = rng\(\)/);
+  assert.match(warp, /state\.tubeShimmerTime = Number\(state\.tubeShimmerTime \|\| 0\) \+ dt \* Math\.min\(12, speed\)/);
+  assert.match(warp, /state\.layers = buildWarpCourse\(randomFrom\(warpRunSeed\)\)/);
+  assert.match(warp, /function buildWarpCourse\(rng\)/);
   assert.match(warp, /const warpRun = Number\(runCounters\.warp \|\| 0\) \+ 1/);
   assert.match(warp, /const warpBaseSeed = Number\.isSafeInteger\(Number\(locationSeeds\.warp\)\)/);
   assert.match(warp, /const warpRunSeed = hashSeed\(warpBaseSeed \+/);
   assert.match(warp, /localSession\.activeSeeds\.warp = warpRunSeed/);
-  assert.match(warp, /const rampMultiplier = warpSpeedMultiplier\(state\.elapsed\)/);
-  assert.match(warp, /Math\.max\(1, Math\.min\(12,/);
-  assert.match(warp, /layer\.sweepAngle \+ state\.elapsed \* layer\.sweepSpeed/);
+  assert.match(warp, /const speed = warpPilotSpeed\(state\.elapsed, boosted,/);
+  assert.match(warp, /Math\.max\(4, Math\.min\(24,/);
+  assert.match(warp, /layer\.sweepAngle \+ layer\.at \* layer\.sweepSpeed/);
   assert.match(location, /const runtime = engine\.getRuntime\(\)/);
   assert.match(location, /if \(engine\.setSpeedMode\) engine\.setSpeedMode\(2\)/);
 });

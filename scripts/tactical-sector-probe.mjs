@@ -47,7 +47,6 @@ try{
   await page.waitForFunction(()=>window.BCMiniSimAPI?.getRuntime?.().running&&document.querySelector(".bcm-mini-sim")?.classList.contains("game-active"),null,{timeout:45000});
   await page.evaluate(()=>{
     const api=window.BCMiniSimAPI,r=api.getRuntime();
-    api.teleport({x:70,y:25,z:-155});
     const original=r.renderer.render;
     window.qaTactical={renderer:r.renderer,scene:r.scene,camera:r.camera,ship:r.ship,renderCamera:""};
     r.renderer.render=function(scene,camera){
@@ -55,15 +54,22 @@ try{
       return original.call(this,scene,camera);
     };
   });
+  await page.keyboard.press("M");
+  await page.waitForFunction(()=>window.BCMiniSimAPI.getTacticalState().objects.some(o=>o.kind==="station"&&o.name==="ONI CSS")&&window.qaTactical.renderCamera==="orthographic");
+  await check("ONI CSS is visible in strategy from the initial flight zone",s=>s.active&&s.station&&s.sameShip);
+  await page.screenshot({path:resolve(out,"00-oni-home.png")});
+  await page.keyboard.press("Escape");
+  await page.evaluate(()=>window.BCMiniSimAPI.teleport({x:70,y:25,z:-155}));
   await page.waitForTimeout(500);
   await page.keyboard.press("M");
   await page.waitForFunction(()=>window.BCMiniSimAPI.getTacticalState().active&&window.qaTactical.renderCamera==="orthographic",null,{timeout:10000});
   await check("ONI CSS uses actual scene/ship and a separate render camera",s=>s.active&&s.station&&s.sameRenderer&&s.sameScene&&s.sameCamera&&s.sameShip);
   await page.screenshot({path:resolve(out,"01-oni-tactical.png")});
+  for(let i=0;i<3;i++)await page.locator("[data-tactical-panel] button").filter({hasText:/^\+$/}).click();
   const before=await state(),canvas=page.locator(".bcm-mini-sim-canvas"),box=await canvas.boundingBox();
   assert.ok(box&&box.height>100,"flight canvas visible");
-  // At the default span of 150 metres, 30 metres corresponds to 20% of the height.
-  await canvas.click({button:"right",position:{x:box.width/2+box.height*.2,y:box.height/2}});
+  // Issue a real point order after zooming in from the initial station overview.
+  await canvas.click({button:"right",position:{x:box.width/2+box.height*.3,y:box.height/2}});
   await page.waitForFunction(()=>!!window.BCMiniSimAPI.getTacticalState().target,null,{timeout:5000});
   const issued=await state();assert.ok(Math.abs(issued.target.x-before.pos[0])>20,"order must target real space");
   await page.waitForFunction(()=>window.BCMiniSimAPI.getTacticalState().state==="Прибыл",null,{timeout:25000});

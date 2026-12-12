@@ -1,4 +1,5 @@
 import test from "node:test";
+import {checkWarpCourse} from "./warp-course-contract.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const repoRoot=new URL("../",import.meta.url);
@@ -43,9 +44,9 @@ test("Warp uses a rolling circular wall and angular obstacle course",async()=>{
   assert.match(body,/warpSpace\.warpSpaceShipRollFor\(craftRing, Number\(state\.warpShipRoll\) \|\| 0\)/);
   assert.match(body,/\(state\.steerBank \|\| 0\) \* 1\.4/);
   assert.match(update,/state\.playerAngle = Number\(state\.playerAngle \|\| 0\) - steer \* dt \* 2\.2/);
-  assert.match(update,/angleDifference\(playerAngle, layer\.safeAngle\)/);
+  assert.match(update,/angleDifference\(crossingAngle, layer\.safeAngle\)/);
   assert.match(update,/layer\.blockedAngles\.some/);
-  assert.match(update,/layer\.sweepAngle \+ state\.elapsed \* layer\.sweepSpeed/);
+  assert.match(update,/layer\.sweepAngle \+ layer\.at \* layer\.sweepSpeed/);
   assert.doesNotMatch(update,/state\.playerX = nextX \/ radial \* 0\.78/);
   assert.doesNotMatch(body,/const roadY=d=>|const half=d=>|Continuous floor panels and centre dashes/);
 });
@@ -198,19 +199,19 @@ test("Playwright runner overrides plugin files from local checkout",async()=>{
 });
 
 
-test("Warp hazards preserve depth separation, accelerate to 12x, and keep actual speed telemetry", async () => {
+test("Warp hazards preserve depth separation, accelerate to 24x, and keep actual speed telemetry", async () => {
   const warp = await read("mini-sim/assets/js/deep-space-warp.js");
   assert.match(warp, /const t = Math\.pow\(warpNormalizedTime\(elapsed\), 0\.60\)/);
-  assert.match(warp, /return Math\.pow\(12, t\)/);
-  assert.match(warp, /return \(warpSpeedMultiplier\(elapsed\) - 1\) \/ 11/);
-  assert.match(warp, /Math\.max\(1, Math\.min\(12,/);
+  checkWarpCourse(warp);
+  assert.match(warp, /return \(warpSpeedMultiplier\(elapsed\) - 4\) \/ 20/);
+  assert.match(warp, /Math\.max\(4, Math\.min\(24,/);
   assert.match(warp, /if \(distance > 0\.36 \|\| distance <= 0\) return null/);
   assert.match(warp, /return Math\.min\(1, 0\.055 \/ \(distance \+ 0\.05\)\)/);
   assert.doesNotMatch(warp, /if \(distance > 0\.68 \|\| distance <= 0\) return null/);
-  assert.match(warp, /layer\.sweepAngle \+ state\.elapsed \* layer\.sweepSpeed/);
+  assert.match(warp, /layer\.sweepAngle \+ layer\.at \* layer\.sweepSpeed/);
   assert.match(warp, /state\.tubeTravel \+= dt \* speed \* 1\.48/);
-  assert.match(warp, /state\.tubeShimmerTime = Number\(state\.tubeShimmerTime \|\| 0\) \+ dt \* speed/);
-  assert.match(warp, /const courseLayerCount = 24/);
+  assert.match(warp, /state\.tubeShimmerTime = Number\(state\.tubeShimmerTime \|\| 0\) \+ dt \* Math\.min\(12, speed\)/);
+  assert.match(warp, /state\.layers = buildWarpCourse\(randomFrom\(warpRunSeed\)\)/);
   assert.match(warp, /tubeMeta\.textContent[\s\S]{0,180}"SPEED " \+ speed\.toFixed\(1\)/);
 });
 
@@ -275,7 +276,7 @@ test("Asteroid collision keeps the 0.11.2 baseline and visible core shards on a 
 test("Warp travel motion increases while shimmer rate stays on its own previous clock", async () => {
   const warp = await read("mini-sim/assets/js/deep-space-warp.js");
   assert.match(warp, /state\.tubeTravel \+= dt \* speed \* 1\.48/);
-  assert.match(warp, /state\.tubeShimmerTime = Number\(state\.tubeShimmerTime \|\| 0\) \+ dt \* speed/);
+  assert.match(warp, /state\.tubeShimmerTime = Number\(state\.tubeShimmerTime \|\| 0\) \+ dt \* Math\.min\(12, speed\)/);
   // 17.11.2026: the wall shimmer is drawn by warp-bridge.js (owner upload c757459).
   const bridgeSource = await read("mini-sim/assets/js/warp-bridge.js");
   assert.match(bridgeSource, /Math\.sin\(shimmerTime \* 1\.05/); // Dr Arena rev. 37-38: the wall shimmer on the shimmer clock
@@ -283,7 +284,7 @@ test("Warp travel motion increases while shimmer rate stays on its own previous 
   assert.match(bridgeSource, /Math\.sin\(shimmerTime \* 1\.25/);
   assert.match(bridgeSource, /shimmerTime \* \(0\.055 \+ spiralRate/);
   assert.match(warp, /Math\.pow\(warpCourseProgress\(elapsed\), 0\.86\)/);
-  assert.match(warp, /const courseLayerCount = 24/);
+  assert.match(warp, /state\.layers = buildWarpCourse\(randomFrom\(warpRunSeed\)\)/);
 });
 
 

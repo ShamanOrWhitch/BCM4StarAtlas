@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.170",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.171",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.170",
+      title: "SPACE LABYRINTH — 0.17.171",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -6080,7 +6080,7 @@
   // The cockpit camera remains the reference for streaming and physical triggers.
   const tactics = { active:false, camera:null, focus:null, span:150, selected:null, target:null,
     waypoint:null, snapshot:null, sampled:0, button:null, panel:null, overlay:null, cursor:null,
-    padA:false, padB:false, padBlocked:false, cameraReady:false, state:"", progress:0, best:Infinity, planAfter:0, drag:null, suppressClick:false };
+    padA:false, padB:false, padX:false, padL3:false, padRT:false, padBlocked:false, cameraReady:false, state:"", progress:0, best:Infinity, planAfter:0, drag:null, suppressClick:false };
   function tacticalAvailable() {
     return running && !miniSimReleased && !settings.open && !transitionBusy && !externalPause &&
       !race.active && !root.classList.contains("bcm-warp-open") &&
@@ -6096,17 +6096,17 @@
     const ownId="player:"+chosenFlight.id;
     objects.unshift({id:ownId,kind:"player",name:chosenFlight.name,x:ship.position.x,y:ship.position.y,z:ship.position.z,radius:3});
     const scratch=new THREE.Vector3();
-    function append(obj,kind,name,radius,extras={}){
+    function append(obj,kind,name,radius,extras={},viewOverride=null){
       if(!obj?.parent)return;
       // Honour ancestor visibility as well as the object's own flag.
-      for(let node=obj;node;node=node.parent)if(node.visible===false||node.userData?.bcmSectorHidden)return;
+      for(let node=obj;node;node=node.parent)if(node.userData?.bcmSectorHidden||(node.visible===false&&node!==viewOverride))return;
       const p=obj.getWorldPosition(scratch);
       objects.push({id:obj.uuid,kind,name,x:p.x,y:p.y,z:p.z,radius,...extras});
     }
     const home=lookId==="oni-home"||lookId==="akenat";
     if(home){
-      append(spaceSatellite.stationMesh,"station","ONI CSS",10,{approachable:true});
-      append(spacePlanet.mesh,"planet","ONICSS",3.15);
+      append(spaceSatellite.stationMesh,"station","ONI CSS",10,{approachable:true},spaceSatellite.group);
+      append(spacePlanet.mesh,"planet","ONICSS",3.15,{},spacePlanet.mesh);
       const gate=getTowerGateZone();
       // The existing approach trigger is also the strategic arrival point.
       if(gate?.mesh)append(gate.mesh,"landing","ONICSS · посадка",8,{approachable:true});
@@ -6134,6 +6134,11 @@
     if(document.pointerLockElement===canvas && document.exitPointerLock) document.exitPointerLock();
     tactics.active=true; tactics.snapshot=snap; tactics.sampled=performance.now();
     tactics.focus=ship.position.clone(); tactics.selected=snap.objects.find(o=>o.kind==="player").id;
+    const station=snap.objects.find(o=>o.kind==="station"&&o.name==="ONI CSS");
+    if(station&&ship.position.z>-84.5){
+      tactics.span=Math.max(tactics.span,Math.min(420,Math.hypot(station.x-ship.position.x,station.z-ship.position.z)*1.35+40));
+      tactics.focus.x=(ship.position.x+station.x)/2;tactics.focus.z=(ship.position.z+station.z)/2;
+    }
     tactics.target=null; tactics.waypoint=null; tactics.cameraReady=false; tactics.state="Готов к приказу";
     if(!tactics.camera) tactics.camera=new THREE.OrthographicCamera(-100,100,100,-100,0.1,2400);
     tactics.camera.up.set(0,0,-1);
@@ -6143,10 +6148,10 @@
     root.classList.add("bcm-tactical-active");
     return true;
   }
-  function tacticalPoint(x,z,y=ship.position.y) {
+  function tacticalPoint(x,z,y=ship.position.y,contextOrder=false) {
     if(!tactics.active || ![x,y,z].every(Number.isFinite))return false;
     const own=tactics.snapshot?.objects.find(o=>o.kind==="player");
-    if(!own || tactics.selected!==own.id)return false;
+    if(!own || (!contextOrder&&tactics.selected!==own.id))return false;
     // Limit one order to the streamed local sector; do not jump beyond the loaded world.
     if(Math.hypot(x-ship.position.x,y-ship.position.y,z-ship.position.z)>650){tactics.state="Цель за пределами участка";return false;}
     tactics.target={x,y,z}; tactics.waypoint=null;tactics.planAfter=0;
@@ -6192,6 +6197,16 @@
     return clear.find(p=>!tacticalBlock(p,b,objects))||
       clear.find(p=>tacticalBlock(p,b,[o])===null)||null;
   }
+  function tacticalApproachPoint(p,target) {
+    if(target.entry)return {...target.entry};
+    const dx=p.x-target.x,dy=p.y-target.y,dz=p.z-target.z;
+    const d=Math.hypot(dx,dy,dz);
+    const radius=target.dock?Math.min(18,Math.max(8,target.radius+4)):
+      target.kind==="station"?target.radius+10:0;
+    if(!radius)return {x:target.x,y:target.y,z:target.z};
+    if(d<=radius)return {x:p.x,y:p.y,z:p.z};
+    return {x:target.x+dx/d*radius,y:target.y+dy/d*radius,z:target.z+dz/d*radius};
+  }
   function tacticalDesired(p,v,target,limit,drag) {
     const dx=target.x-p.x,dy=target.y-p.y,dz=target.z-p.z,d=Math.hypot(dx,dy,dz);
     const speed=Math.min(limit*.8,d*1.4,Math.sqrt(12*d));
@@ -6236,25 +6251,30 @@
   function tacticalApproach() {
     const selected=tactics.snapshot?.objects.find(o=>o.id===tactics.selected);
     if(!selected||!selected.approachable){tactics.state="Выбери станцию, посадку или корабль";return false;}
-    const own=tactics.snapshot.objects.find(o=>o.kind==="player");
-    if(!own)return false;
-    let p=selected.entry||selected;
-    // A parked hull is approached from outside its bounds. Boarding uses the
-    // existing nearby transfer action, not a copied ship or a second inventory.
-    if(selected.dock){
-      const dx=ship.position.x-p.x,dy=ship.position.y-p.y,dz=ship.position.z-p.z;
-      const d=Math.hypot(dx,dy,dz),r=Math.min(18,Math.max(8,selected.radius+4));
-      if(d<r){tactics.state="Корабль рядом · можно пересесть";return true;}
-      p={x:p.x+dx/d*r,y:p.y+dy/d*r,z:p.z+dz/d*r};
+    const p=tacticalApproachPoint(ship.position,selected);
+    if(selected.dock&&dockInReach(dockedShips.find(d=>d.pivot?.uuid===selected.id))){
+      tactics.target=null;tactics.waypoint=null;tactics.state="Корабль рядом · можно пересесть";return true;
     }
-    tactics.selected=own.id;
-    return tacticalPoint(p.x,p.z,p.y);
+    return tacticalPoint(p.x,p.z,p.y,true);
   }
   function tacticalBoard() {
     const selected=tactics.snapshot?.objects.find(o=>o.id===tactics.selected);
-    const dock=nearestDock();
-    if(!dock||!selected?.dock||dock.pivot.uuid!==selected.id){tactics.state="Выбери ближайший корабль для пересадки";return false;}
-    tacticalClose();return tryTransferDock();
+    const dock=selected?.dock?dockedShips.find(d=>d.pivot?.uuid===selected.id):null;
+    if(!dockInReach(dock)){tactics.state="Выбери корабль в радиусе пересадки";return false;}
+    return tryTransferDock(dock);
+  }
+  function tacticalContextAction() {
+    const selected=tactics.snapshot?.objects.find(o=>o.id===tactics.selected);
+    if(selected?.dock&&dockInReach(dockedShips.find(d=>d.pivot?.uuid===selected.id)))return tacticalBoard();
+    return tacticalApproach();
+  }
+  function tacticalFocusShip() {
+    if(!tactics.active)return;
+    tactics.focus.copy(ship.position);
+    tactics.selected=tactics.snapshot.objects.find(o=>o.kind==="player")?.id;
+  }
+  function tacticalStop() {
+    tactics.target=null;tactics.waypoint=null;tactics.state="Торможение";
   }
   function tacticalScreenPoint(cx,cy) {
     const rect=canvas.getBoundingClientRect(),cam=tactics.camera;
@@ -6281,7 +6301,7 @@
   function tacticalPoll(dt,now) {
     let gp=null;
     try{gp=Array.from(navigator.getGamepads?.()||[]).find(g=>g&&g.connected);}catch(e){}
-    const on=n=>!!gp?.buttons?.[n]?.pressed, a=on(0), b=on(1);
+    const on=n=>!!gp?.buttons?.[n]?.pressed, a=on(0), b=on(1), x=on(2), l3=on(10), rt=on(7);
     // R3 is already reserved by Hull Dive. B toggles strategy only in the flight context.
     if(b&&!tactics.padB)tacticalToggle();
     if(tactics.active && gp)for(let i=0;i<gp.buttons.length;i++)pad.prev[i]=on(i);
@@ -6308,9 +6328,12 @@
         const zoom=(on(5)?1:0)-(on(4)?1:0);
         tactics.span=Math.max(35,Math.min(420,tactics.span*Math.exp(zoom*dt*1.8)));
         if(a&&!tactics.padA){const r=canvas.getBoundingClientRect();tacticalClick(r.left+r.width/2,r.top+r.height/2);}
+        if(l3&&!tactics.padL3)tacticalFocusShip();
+        if(rt&&!tactics.padRT)tacticalStop();
+        if(x&&!tactics.padX)tacticalContextAction();
       }
     }
-    tactics.padA=a;tactics.padB=b;
+    tactics.padA=a;tactics.padB=b;tactics.padX=x;tactics.padL3=l3;tactics.padRT=rt;
   }
   function tacticalRender() {
     const cam=tactics.camera,rect=canvas.getBoundingClientRect(), aspect=(rect.width||1)/(rect.height||1);
@@ -6319,8 +6342,19 @@
     cam.lookAt(tactics.focus.x,ship.position.y,tactics.focus.z);cam.updateProjectionMatrix();cam.updateMatrixWorld();tactics.cameraReady=true;
     // Render the existing scene. Distant neighbour markers are camera-relative sky decorations, not selectable places.
     const neighbours=scene.getObjectByName("sector-neighbours");const wasVisible=neighbours?.visible;
+    const lookId=window.BCMSectorLook?.current?.()||"oni-home";
+    const temporary=[];
+    // The pilot's zone culling must not hide ONI CSS in the overhead view.
+    if(lookId==="oni-home"||lookId==="akenat"){
+      for(const obj of [spaceSatellite.group,spacePlanet.mesh]){
+        if(obj&&!obj.visible&&!obj.userData?.bcmSectorHidden){obj.visible=true;temporary.push(obj);}
+      }
+    }
     if(neighbours)neighbours.visible=false;
-    try{renderer.render(scene,cam);}finally{if(neighbours)neighbours.visible=wasVisible;}
+    try{renderer.render(scene,cam);}finally{
+      if(neighbours)neighbours.visible=wasVisible;
+      for(const obj of temporary)obj.visible=false;
+    }
     const ctx=tactics.overlay.getContext("2d"),w=Math.round(rect.width),h=Math.round(rect.height);
     if(!ctx||!w||!h)return;
     const rr=root.getBoundingClientRect();
@@ -6359,11 +6393,11 @@
     button.style.cssText="position:absolute;top:12%;right:12px;z-index:24;padding:8px;color:#d9f7ff;background:#102333;border:1px solid #7bb8cd;border-radius:4px;cursor:pointer";
     panel.dataset.tacticalPanel="";panel.hidden=true;panel.style.cssText="position:absolute;top:24%;right:12px;z-index:24;max-width:min(280px,45%);padding:9px;background:#0a1926e8;color:#def5ff;font:12px system-ui;border:1px solid #7bb8cd";
     const info=document.createElement("div");tactics.cursor=info;panel.append(info);
-    const help=document.createElement("div");help.textContent="Клик — выбор / приказ в пустую точку. WASD — обзор, колесо — масштаб. B / M — пилот; A — курсор, LB/RB — масштаб. R3 — трюм.";panel.append(help);
+    const help=document.createElement("div");help.textContent="Клик / A — выбор. WASD / стик — обзор; X / К цели — подход или пересадка; L3 — свой корабль; RT — стоп; LB/RB — масштаб; B / M — пилот. R3 — трюм.";panel.append(help);
     const control=(label,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.style.margin="5px 4px 0 0";b.addEventListener("click",fn);panel.append(b);};
-    control("К кораблю",()=>{tactics.focus.copy(ship.position);tactics.selected=tactics.snapshot.objects.find(o=>o.kind==="player")?.id;});
+    control("К кораблю",tacticalFocusShip);
     control("К цели",tacticalApproach);control("Пересесть",tacticalBoard);
-    control("Стоп",()=>{tactics.target=null;tactics.waypoint=null;tactics.state="Торможение";});
+    control("Стоп",tacticalStop);
     control("+",()=>{tactics.span=Math.max(35,tactics.span/1.3);});
     control("−",()=>{tactics.span=Math.min(420,tactics.span*1.3);});
     overlay.hidden=true;overlay.style.cssText="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:12";
@@ -7825,15 +7859,19 @@
     });
   }
 
+  function dockInReach(dock) {
+    if(!ship?.position||!dock?.pivot||dock.pivot.visible===false)return false;
+    return dock.pivot.position.distanceTo(ship.position)<Math.max(22,(dock.length||12)*0.7+14);
+  }
+
   function nearestDock() {
     if (!ship || !ship.position) return null;
     let best = null;
     let bestD = Infinity;
     dockedShips.forEach((dock) => {
-      if (!dock.pivot || dock.pivot.visible === false) return;
+      if (!dockInReach(dock)) return;
       const distance = dock.pivot.position.distanceTo(ship.position);
-      const reach = Math.max(22, (dock.length || 12) * 0.7 + 14);
-      if (distance < reach && distance < bestD) {
+      if (distance < bestD) {
         best = dock;
         bestD = distance;
       }
@@ -7871,9 +7909,9 @@
     ship.visual = null;
   }
 
-  function tryTransferDock() {
+  function tryTransferDock(dock = nearestDock()) {
+    if(!dockInReach(dock))return false;
     tacticalClose();
-    const dock = nearestDock();
     if (!dock || !running) return false;
     const transfer = {
       id: dock.id,
@@ -8226,7 +8264,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.170") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.171") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const source=readFileSync(new URL("../mini-sim/assets/js/mini-sim.js",import.meta.url),"utf8");
 const pure=source.slice(source.indexOf("  function tacticalBlock"),source.indexOf("  function tacticalAcceleration"));
-const {tacticalBlock,tacticalDetour,tacticalDesired}=new Function(pure+";return {tacticalBlock,tacticalDetour,tacticalDesired}")();
+const {tacticalBlock,tacticalDetour,tacticalDesired,tacticalApproachPoint}=new Function(pure+";return {tacticalBlock,tacticalDetour,tacticalDesired,tacticalApproachPoint}")();
 const a={x:0,y:0,z:0}, b={x:100,y:0,z:0}, rock={x:50,y:0,z:0,radius:8,solid:true};
 assert.equal(tacticalBlock(a,b,[]),null);
 assert.equal(tacticalBlock(a,b,[rock]),rock);
@@ -27,4 +27,9 @@ for(let i=0;i<1800;i++){
   for(const k of ["x","y","z"]){p[k]+=clamp(acc[k])*distance+v[k]*impulse;v[k]=v[k]*decay+clamp(acc[k])*impulse;}
 }
 assert.ok(Math.abs(p.x-100)<1 && Math.abs(v.x)<.65,JSON.stringify({p,v}));
-console.log("tactical routing / braking: 14 checks passed");
+const dock={x:100,y:0,z:0,radius:8,dock:true};
+assert.equal(tacticalApproachPoint(a,dock).x,88);
+assert.equal(tacticalApproachPoint({x:95,y:0,z:0},dock).x,95);
+assert.equal(tacticalApproachPoint(a,{x:100,y:0,z:0,kind:"station",radius:10}).x,80);
+assert.equal(tacticalApproachPoint(a,{...dock,entry:{x:14,y:2,z:1}}).y,2);
+console.log("tactical routing / braking / approach: 18 checks passed");
