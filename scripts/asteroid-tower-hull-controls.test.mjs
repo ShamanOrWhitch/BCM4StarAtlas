@@ -199,7 +199,7 @@ test("Hull Dive uses crew-core Crew cut-outs and supplies working pilot, weapon,
   assert.match(hull, /submergedRooms/);
   // 30.11.2026 (IDEA-045): the old centre-seam drill is gone; repair works at the part the crew stands at.
   // BUG-071: keep the reachable selected plate for the duration of F/A; scripts/hold-repair-state.test.mjs.
-  const repair = hull.match(/const mending = \[\];[\s\S]*?(?=      // Pointer emergency work)/)?.[0];
+  const repair = hull.match(/const mending = \[\];[\s\S]*?(?=      \/\/ Pointer emergency work)/)?.[0];
   assert.ok(repair, "missing crew repair loop");
   assert.match(repair, /if \(!inputs\[index\]\.repair \|\| index === helmOwner \|\| postOf\(index\) \|\| !D\) \{ repairTargets\[index\] = null; return; \}/);
   assert.match(repair, /let target = repairTargets\[index\] && D\.part\(repairTargets\[index\]\)/);

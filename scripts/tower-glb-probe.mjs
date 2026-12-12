@@ -99,7 +99,7 @@ try{
   console.log("[tower-glb] GREEN",after.models,"GLB platforms; calls",before.calls,"->",after.calls,"triangles",before.triangles,"->",after.triangles);
   mark("same-session-rebuild");
   await page.evaluate(()=>{if(!window.BCMTowerAPI.beginAscent({seed:12345,mode:"single"}))throw Error("Tower rebuild failed");});
-  await page.waitForFunction(()=>window.BCMTowerAPI.glbEvidence().models===119,null,{timeout:15000});
+  await page.waitForFunction(count=>window.BCMTowerAPI.glbEvidence().models===count,after.models,{timeout:15000});
   const rebuilt=await snapshot(page,"rebuilt");
   assert.equal(rebuilt.models,after.models);assert.equal(rebuilt.wallModules,after.wallModules);
   assert.equal(report.requests.length,22,"same-session rebuild reloaded GLBs");
