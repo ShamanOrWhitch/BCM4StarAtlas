@@ -50,7 +50,7 @@ for(const obstacles of [
 assert.equal(tacticalRoute(a,{x:50,y:0,z:0},[rock]),null);
 const orderCode=source.slice(source.indexOf("  function tacticalClearOrders("),source.indexOf("  // Segment/sphere clearance"));
 const state={active:true,snapshot:{objects:[{kind:"player",id:"own"}]},selected:"own",orders:[],route:[],appendOrder:false};
-const api=new Function("tactics","ship",orderCode+";return {tacticalPoint,tacticalClearOrders,tacticalStartOrder}")(state,{position:a});
+const api=new Function("tactics","ship","tacticalFleetSelection",orderCode+";return {tacticalPoint,tacticalClearOrders,tacticalStartOrder}")(state,{position:a},()=>null);
 assert.ok(api.tacticalPoint(20,0));assert.ok(api.tacticalPoint(40,0,0,false,true));
 assert.equal(state.target.x,20);assert.equal(state.orders[0].x,40);
 api.tacticalStartOrder(state.orders.shift());assert.equal(state.target.x,40);
@@ -73,9 +73,32 @@ for(let i=0;i<2400;i++){
  for(const k of ["x","y","z"]){const c=Math.max(-12,Math.min(12,acc[k]));escort[k]+=c*distance+ev[k]*impulse;ev[k]=ev[k]*decay+c*impulse;}
 }
 assert.ok(Math.abs(moving.x-escort.x-24)<1);assert.ok(Math.abs(ev.x-5)<.1);
-const waitApi=new Function("tactics","ship",orderCode+";return {tacticalPoint,tacticalWait,tacticalAdvanceOrder}")(state,{position:a});
+const waitApi=new Function("tactics","ship","tacticalFleetSelection",orderCode+";return {tacticalPoint,tacticalWait,tacticalAdvanceOrder}")(state,{position:a},()=>null);
 waitApi.tacticalPoint(20,0);waitApi.tacticalPoint(40,0,0,false,true);waitApi.tacticalWait("blocked",1000);
 assert.equal(state.target.x,20);assert.equal(state.orders.length,1);assert.equal(state.waiting,true);assert.equal(state.planAfter,1900);
 assert.ok(waitApi.tacticalAdvanceOrder("done"));assert.equal(state.target.x,40);assert.equal(state.waiting,false);
 waitApi.tacticalPoint(50,0,0,true,false,null,"t");assert.equal(state.followId,"t");
 console.log("moving escort and blocked-order preservation pass");
+
+const fleetPure=source.slice(source.indexOf("  function tacticalFleetStep("),source.indexOf("  function updateTacticalFleet("));
+const flightPure=source.slice(source.indexOf("  function flightCoefficients("),source.indexOf("  // Tactical sector view"));
+const {tacticalFleetStep}=new Function(pure.slice(0,pure.indexOf("  function tacticalFleetStep("))+flightPure+fleetPure+";return {tacticalFleetStep}")();
+const unit={velocity:{x:0,y:0,z:0},target:{x:90,y:0,z:0},queue:[{x:110,y:0,z:0}],route:[],retry:0,state:""};
+let unitPos={x:0,y:0,z:0};const cover={x:45,y:0,z:0,radius:8,solid:true};
+for(let i=0;i<4200;i++){
+ unitPos=tacticalFleetStep(unit,unitPos,[cover],1/60,5);
+ assert.ok(Math.hypot(unitPos.x-cover.x,unitPos.y-cover.y,unitPos.z-cover.z)>=13-1e-6);
+}
+assert.ok(Math.hypot(unitPos.x-110,unitPos.y,unitPos.z)<1.3,JSON.stringify({unit,unitPos}));
+assert.equal(unit.target,null);assert.equal(unit.queue.length,0);
+const blocked={velocity:{x:0,y:0,z:0},target:{x:45,y:0,z:0},queue:[{x:90,y:0,z:0}],route:[],retry:0};
+let stopped={x:0,y:0,z:0};
+for(let i=0;i<120;i++)stopped=tacticalFleetStep(blocked,stopped,[cover],1/60,5);
+assert.equal(blocked.target.x,45);assert.equal(blocked.queue.length,1);assert.equal(blocked.waiting,true);
+const eligibility=source.slice(source.indexOf("  function tacticalFleetEligible("),source.indexOf("  function tacticalFleetSelection("));
+const eligible=new Function("shipKey",eligibility+";return tacticalFleetEligible")(v=>String(v||"").toLowerCase());
+const makeDock=(id,parked=false)=>({id,name:id,pivot:{visible:true,userData:{playerParked:parked}}});
+const a1=makeDock("opal"),a2=makeDock("opal"),b1=makeDock("solos"),parked=makeDock("opal",true);
+const allowed=eligible([a1,a2,b1,parked],[{name:"opal",quantity:3},{name:"solos",quantity:0}],{id:"opal",name:"opal"});
+assert.equal(allowed.size,2);assert.ok(allowed.has(parked)&&allowed.has(a1));assert.ok(!allowed.has(b1)&&!allowed.has(a2));
+console.log("physical fleet orders, obstacle clearance, queue preservation and fleet allocation pass");
