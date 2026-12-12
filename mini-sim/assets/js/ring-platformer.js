@@ -2774,7 +2774,8 @@
           : !!path.visitedLarge;
         // A home revisit is not a win by itself: only finish after collecting the
         // active route's crystals, or after the no-Hydrogen route visited the large area.
-        if(world.defeatedBosses>=3&&path.departed&&home&&node===home&&objectiveReached&&!pending)path.pendingReturn=true;
+        // Exploration and boss victories are separate objectives: returning to the landing is valid.
+        if(path.departed&&home&&node===home&&objectiveReached&&!pending)path.pendingReturn=true;
       }
 
       function enterRingCell(world, node, fromSide, player) {

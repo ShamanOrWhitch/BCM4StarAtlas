@@ -107,3 +107,19 @@ test("Ring exits retain the real entrance and require physical contact",()=>{
   assert.ok(M.crossable(panel.grid));
  }
 });
+
+test("return from Ring exploration does not require defeating the bosses",()=>{
+ const code=RING_SRC.slice(RING_SRC.indexOf("      function faceAsteroidRoute("),RING_SRC.indexOf("      function enterRingCell("));
+ const home={x:0,y:1,z:0},other={x:1,y:1,z:0},maze={startCell:home};
+ const path={nodes:new Map([["home",home]]),keyOf:()=>"home",objectiveNode:()=>null,nextDirectionToward:()=>null,visitedLarge:true,departed:true,routeCrystals:[]};
+ const world={cellPath:path,defeatedBosses:0},window={};
+ const face=new Function("maze","window",code+";return faceAsteroidRoute")(maze,window);
+ face(world,other,{});assert.ok(!path.pendingReturn);
+ face(world,home,{});assert.equal(path.pendingReturn,true);
+ path.pendingReturn=false;path.visitedLarge=false;
+ face(world,home,{});assert.equal(path.pendingReturn,false);
+ window.BCMWorldMission={hydrogenUnlocked:true,hydrogenCount:1};path.routeCrystals=[{taken:false}];
+ face(world,home,{});assert.equal(path.pendingReturn,false);
+ path.routeCrystals[0].taken=true;
+ face(world,home,{});assert.equal(path.pendingReturn,true);
+});
