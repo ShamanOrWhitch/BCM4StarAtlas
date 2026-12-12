@@ -324,9 +324,8 @@
       clearHeldKeys();
       players.forEach((player) => {
         if (!player.sprite) return;
-        const parts=player.texture?.userData?.bcmLegParts;
-        const maps=new Set([player.texture,parts?.bodyTexture,...(parts?.shinTextures||[]),...(parts?.arms||[]).map(a=>a?.texture)]);
-        maps.forEach(t=>{try{t?.dispose?.();}catch(e){}});
+        const release=window.BCMCrewCore?.disposeCrewFigureTexture||((t)=>t?.dispose?.());
+        release(player.texture);player.texture=null;
         for(const limb of player.legs||[]){
           try{limb.material.dispose?.();}catch(e){}
           scene?.remove(limb);

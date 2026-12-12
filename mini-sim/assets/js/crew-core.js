@@ -520,6 +520,25 @@
      place(along, y) → {x, y, z} (along = metres to the screen right of the figure centre),
      pose (an already computed crewSpritePose, so a level does not step twice),
      rotationScale (Tower rolls less), minWidth, maxWidth }. Returns the pose. */
+  // Sprite rotation is around its feet. Articulated limb anchors must use
+  // exactly the same transform or the knees/elbows detach during recoil.
+  function crewFigureJointPoint(x,y,angle) {
+    const c=Math.cos(angle),s=Math.sin(angle);
+    return {x:x*c-y*s,y:x*s+y*c};
+  }
+  // The full cutout and its derived segments belong to one view's texture.
+  // The shared source canvas stays cached; only the GPU wrappers are released.
+  function disposeCrewFigureTexture(texture) {
+    if(!texture)return;
+    const data=texture.userData||(texture.userData={});
+    if(data.bcmFigureDisposed)return;
+    data.bcmFigureDisposed=true;
+    const parts=data.bcmLegParts;
+    const maps=new Set([texture,parts?.bodyTexture,...(parts?.shinTextures||[]),...(parts?.arms||[]).map(a=>a?.texture)]);
+    for(const map of maps){try{map?.dispose?.();}catch(e){}}
+    delete data.bcmLegParts;
+  }
+
   function applyCrewFigure(THREE, sprite, legs, actor, dt, opts) {
     if (!sprite || !actor) return null;
     const o = opts || {};
@@ -548,9 +567,8 @@
     sprite.position.set(at.x, at.y, at.z);
     sprite.scale.set(width * pose.scaleX, height * pose.scaleY, 1);
     // Side views roll with the pose; Tower passes a smaller roll that follows the mirror.
-    if (sprite.material) {
-      sprite.material.rotation = o.rotationScale === undefined ? pose.rotation : pose.rotation * pose.face * o.rotationScale;
-    }
+    const bodyRotation=(Number(pose.rotation)||0)*(o.rotationScale===undefined?1:pose.face*o.rotationScale);
+    if (sprite.material) sprite.material.rotation=bodyRotation;
     const layout = crewFigureLayout(parts, pose);
     // Forearms join the figure's limb list as [2] and [3], so a level that hides or
     // disposes "the legs" handles them too. They draw over the body.
@@ -579,16 +597,16 @@
       }
       mirrorMap(limb.material.map, layout.mirror);
       const along = part.x * width * pose.scaleX;
-      const elbowY = feetY + part.top * height * pose.scaleY;
-      const p = place(along, elbowY);
+      const joint=crewFigureJointPoint(along,part.top*height*pose.scaleY,bodyRotation);
+      const p = place(joint.x,feetY+joint.y);
       limb.position.set(p.x, p.y, p.z);
       const limbHeight = part.height * height * pose.scaleY;
       const grip = pose.grip;
       // Only the leading hand reaches the edge. The other arm keeps its normal pose.
       const contact = isArm && grip && (!grip.pulling || grip.progress < 0.47) &&
-        along * grip.dir >= 0 ? crewGripPose(grip.edgeX-p.x, grip.top-elbowY, limbHeight) : null;
+        along * grip.dir >= 0 ? crewGripPose(grip.edgeX-p.x, grip.top-p.y, limbHeight) : null;
       limb.scale.set(part.width * width * pose.scaleX, contact ? contact.length : limbHeight, 1);
-      limb.material.rotation = contact ? contact.angle : part.rotation;
+      limb.material.rotation = contact ? contact.angle : part.rotation+bodyRotation;
       if (isArm && limb.center) limb.center.set(part.pivotX, 1);
     });
     return pose;
@@ -2344,6 +2362,8 @@
     padButtonDown: padButtonDown,
     nextMenuFocus: nextMenuFocus,
     applyCrewFigure: applyCrewFigure,
+    crewFigureJointPoint: crewFigureJointPoint,
+    disposeCrewFigureTexture: disposeCrewFigureTexture,
     officialCrewCutoutUrl: officialCrewCutoutUrl,
     crewCutout: crewCutout,
     requestCrewTexture: requestCrewTexture,

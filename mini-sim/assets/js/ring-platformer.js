@@ -2938,12 +2938,20 @@
         // until it is ready. Tower does not have to be loaded (BUG-002).
         if (imageUrl && window.BCMCrewCore?.requestCrewTexture) {
           const pending = window.BCMCrewCore.requestCrewTexture(THREE, imageUrl);
+          player.pendingCrewTexture=pending;
           if (pending) pending.bcmCrewReady.then((cut) => {
-            if (!cut || !player.spriteMaterial || player.crewTexture === cut) return;
+            player.pendingCrewTexture=null;
+            if (!cut) return;
+            if(done||!player.spriteMaterial){window.BCMCrewCore.disposeCrewFigureTexture(cut);return;}
+            if(player.crewTexture===cut)return;
+            window.BCMCrewCore.disposeCrewFigureTexture(player.crewTexture);
             player.crewTexture = cut;
             player.spriteMaterial.map = cut;
             player.spriteMaterial.needsUpdate = true;
-          }).catch(() => {});
+          }).catch(() => {
+            player.pendingCrewTexture=null;
+            window.BCMCrewCore.disposeCrewFigureTexture(pending);
+          });
         }
       }
 
@@ -5722,7 +5730,11 @@
         worldState.materials.forEach((material) => { try { material.dispose(); } catch (e) {} });
         players.forEach((player) => {
           if (player.sprite) scene.remove(player.sprite);
+          const release=window.BCMCrewCore?.disposeCrewFigureTexture||((t)=>t?.dispose?.());
+          release(player.crewTexture);release(player.pendingCrewTexture);
+          player.crewTexture=null;player.pendingCrewTexture=null;
           if (player.spriteMaterial) player.spriteMaterial.dispose();
+          player.spriteMaterial=null;
           (player.legs||[]).forEach(limb=>{limb.parent?.remove(limb);limb.material?.dispose();});
           if(player.heldWeapon){scene.remove(player.heldWeapon);player.heldWeapon.material.dispose();}
         });
