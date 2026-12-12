@@ -201,3 +201,37 @@ test("accepted second jump rebases five-floor fall budget; third jump cannot ref
  assert.equal(fallBudgetExceeded(p,80.001,4),false);assert.equal(fallBudgetExceeded(p,80,4),true);
  assert.equal(fallBudgetExceeded(p,79.9,4),true);
 });
+
+test("real Tower update loop survives four floors after braking, resets at five even without landing",()=>{
+ const fixture=`
+  const CONFIG={},status={},doorTransit=[null,null],platformMeshes=[];
+  const towerTiltTurn=()=>0;
+  ${towerSection("  function mulberry32(", "  function configAssets(")}
+  ${towerSection("  function angleDelta(", "  // Crew background cutout")}
+  ${towerSection("  function generateTower(", "  function boot(")}
+  ${towerSection("    const radius =", "    const cameras =")}
+  ${towerSection("    function cellBaseY(", "    function cellWorldPosition(")}
+  ${towerSection("    function surfaceCandidates(", "    function resetAfterHazard(")}
+  function resetAfterHazard(index,message){resets++;players[index].finished=true;}
+  ${towerSection("    function syncLiftRide(", "    function updatePlayerVisual(")}
+  const tower=generateTower(1);let resets=0;
+  const cell={level,sector:0,surface:"platform"};
+  tower.cells=new Map([[level+":0",cell]]);
+  const p=players[0];Object.assign(p,{y:cellWorldY({level:20})+.72,vy:-23,grounded:false,angle:0,radial:playerWallRadius,fallStartY:cellWorldY({level:24})+.72,maxFallSpeed:23});
+  p.parkour.airJumpsUsed=1;p.parkour.sinceGround=1;
+  const control=controls[0];
+  control.key("Space",true);updatePlayer(0,dt);control.key("Space",false);
+  const anchor=p.fallStartY;
+  for(let i=0;i<500&&!p.grounded&&!p.finished;i++)updatePlayer(0,dt);
+  ({resets,grounded:p.grounded,anchor,landed:p.currentCell?.level,y:p.y});
+ `;
+ for(const dt of [1/60,.034])for(const level of [16,14]){
+  const context=vm.createContext({window:{},performance,dt,level,ascentMode:false});
+  vm.runInContext(coreSource,context);
+  const result=vm.runInContext(fixture,context);
+  assert.ok(Math.abs(result.anchor-(-99.28))<1e-8);
+  assert.equal(result.resets,level===16?0:1);
+  if(level===16)assert.equal(result.landed,16);
+  else assert.ok(result.anchor-result.y>=20&&result.anchor-result.y<21);
+ }
+});
