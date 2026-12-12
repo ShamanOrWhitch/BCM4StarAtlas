@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { bake, releaseBakedSource, createIslandHullLifetime, loadIslandPropWithFallback, settleNose, fitHeight, fitLength, fitCrabHouse, islandPropFallback, type CrabHouse } from "./bake";
+import { bake, releaseBakedSource, createIslandHullLifetime, loadIslandPropWithFallback, retireRejectedLandmark, settleNose, fitHeight, fitLength, fitCrabHouse, islandPropFallback, type CrabHouse } from "./bake";
 import { bindCrewRig, type CrewRig } from "./rig";
 import { attachCrewPortrait, type CrewPerson } from "./crew-portrait";
-import { bowFlex } from "../bboy/battle";
+import { bowFlex, teacherLessonPose, type TeacherMove } from "../bboy/battle";
 import { bindCrewDance, type CrewDance, type DanceClip } from "../bboy/mocap";
 // The owner's 99, from DeepMotion, as the compact clip of bboy/mocap.ts (56 KB, made by tools/breakdance-lab).
 import CLIP_99 from "../../../../assets/breakdance/moves/99.clip.json";
@@ -14,6 +14,7 @@ import { libraryUrl, meshUrl, propUrl } from "../mesh-url";
 import { activeKeys } from "../input";
 import { createDanceRoom, type DanceRoom } from "../bboy/room";
 import { createSim, type Sim, type SurfaceSurvival } from "./sim";
+import { escortPosition } from "./escort";
 import { CRAB_RULES } from "./crab";
 import { animateCrabHouse, crabAlert } from "./crab-rig";
 import { createCargoPresentation, cargoLandingBounce, cargoPickupPose } from "./events";
@@ -66,6 +67,8 @@ export type IslandWorld = {
   dispose: () => void;
   applyShip: (id?: string) => void;
   toggleTapeScreen: () => void;
+  requestTeacherDemo: (move: TeacherMove) => string;
+  stopTeacherDemo: () => void;
 };
 
 function makeLabel(text: string) {
@@ -967,7 +970,7 @@ export function createIsland(
     }
   }
   /** Pose one dancer for this frame: `active` dances the battle's move, otherwise it stands and breathes. */
-  function poseDancer(d: Dancer, active: boolean, move: string, clipT: number, dt: number) {
+  function poseDancer(d: Dancer, active: boolean, move: string, clipT: number, dt: number, tut?: import("../bboy/tutting").TutFlow) {
     if (!d.turned) {
       // Face the camera (the pilot's back is to it); bind the mocap facing that way.
       d.body.rotation.y = 0;
@@ -988,6 +991,7 @@ export function createIsland(
     } else {
       d.dance?.stop();
       d.rig.update(active && move === "toprock" ? 1.4 : 0, dt);
+      if(active&&move==="tutting"&&tut)d.rig.setTutting(tut);
     }
     const blend = d.blend;
     if (blend) {
@@ -1021,6 +1025,71 @@ export function createIsland(
   }
   let wasDancing = false;
   let danceRoom: DanceRoom | null = null;
+  let jahmanPivot: THREE.Group | null = null;
+  let jahmanModel: THREE.Object3D | null = null;
+  let jahmanHome: { position: THREE.Vector3; quaternion: THREE.Quaternion } | null = null;
+  let jahmanDancer: Dancer | null = null;
+  let teacherDemo: { move: TeacherMove; dancer: Dancer; teacher: boolean; elapsed: number } | null = null;
+
+  function hasTeachingRig(rig: CrewRig) {
+    return [-1,1].every(side => rig.joints.some(j => j.side === side && j.kind === "hip") &&
+      rig.joints.some(j => j.side === side && j.kind === "arm") &&
+      rig.joints.some(j => j.side === side && (j.kind === "knee" || j.kind === "foot")));
+  }
+  function moveJahmanToHall() {
+    if (!jahmanPivot || !danceRoom || jahmanHome) return;
+    jahmanHome = { position: jahmanPivot.position.clone(), quaternion: jahmanPivot.quaternion.clone() };
+    danceRoom.scene.add(jahmanPivot);
+    // Teacher on the dance mat's edge, not a permanently stationary DJ.
+    jahmanPivot.position.set(-2.45, .035, -2.2);
+    jahmanPivot.rotation.set(0, 0, 0);
+  }
+  function stopTeacherDemo() {
+    if (!teacherDemo) return;
+    const d = teacherDemo.dancer;
+    d.dance?.stop();
+    d.rig.update(false, .05);
+    d.poseKey = undefined;
+    d.poseClipT = undefined;
+    d.blend = undefined;
+    teacherDemo = null;
+    if (jahmanPivot && jahmanHome) jahmanPivot.position.set(-2.45, .035, -2.2);
+    acc = 0;
+  }
+  function restoreJahman() {
+    stopTeacherDemo();
+    if (!jahmanPivot || !jahmanHome) return;
+    scene.add(jahmanPivot);
+    jahmanPivot.position.copy(jahmanHome.position);
+    jahmanPivot.quaternion.copy(jahmanHome.quaternion);
+    jahmanHome = null;
+  }
+  function requestTeacherDemo(move: TeacherMove) {
+    if (sim.dance?.mode !== "solo" || sim.dance.bow || sim.dance.over || !danceRoom || !jahmanHome || !jahmanModel)
+      return "JahMan: начни сольную тренировку и дождись учителя.";
+    stopTeacherDemo();
+    // The current JahMan GLB is a static mesh. Only use a future articulated
+    // model with the existing named-joint contract; never rotate a whole statue
+    // and call that a dance. The learner rig is an explicitly labelled fallback.
+    if (!jahmanDancer && [-1,1].every(side => {
+      const suffix = side > 0 ? "L" : "R";
+      const thigh = jahmanModel!.children.find(n => n.name === "thigh_" + suffix);
+      const arm = jahmanModel!.children.find(n => n.name === "upper_arm_" + suffix);
+      return thigh?.children.some(n => n.name === "shin_" + suffix) &&
+        arm?.children.some(n => n.name === "forearm_" + suffix);
+    })) {
+      const rig = bindCrewRig(jahmanModel, "human");
+      if (hasTeachingRig(rig)) jahmanDancer = { body: jahmanModel, rig, dance: null, turned: true };
+    }
+    if (jahmanDancer) {
+      teacherDemo = { move, dancer: jahmanDancer, teacher: true, elapsed: 0 };
+      return "JahMan показывает элемент. Время тренировки остановлено.";
+    }
+    if (!crewBody || !crewRig || !hasTeachingRig(crewRig)) return "Для показа нужен подвижный скелет. Пока он не готов.";
+    if (!ownDancer || ownDancer.body !== crewBody) ownDancer = { body: crewBody, rig: crewRig, dance: null, turned: false };
+    teacherDemo = { move, dancer: ownDancer, teacher: false, elapsed: 0 };
+    return "Учебный показ на риге экипажа: модель JahMan пока без скелета. Очки и время не расходуются.";
+  }
   let islandFrames = 0, roomFrames = 0;
 
   const bike = new THREE.Group();
@@ -1048,6 +1117,8 @@ export function createIsland(
   const fireLights: THREE.PointLight[] = [];
   let coinPivot: THREE.Object3D | null = null;
   const npcPivots: THREE.Object3D[] = [];
+  let escortPivot: THREE.Object3D|null=null;
+  let escortGroundOffset=0,escortDistance=0,escortStride=0;
 
   const markerMat = new THREE.MeshStandardMaterial({
     color: 0xe4a322,
@@ -1287,7 +1358,7 @@ export function createIsland(
       const mesh = islandPropFallback(file, target, "y");
       track(mesh);
       return {
-        root: mesh, shellOnly: () => mesh, house: null, rig: null, body: null,
+        root: mesh, shellOnly: () => mesh.clone(true), house: null, rig: null, body: null,
         bodyBase: 0, legs: [], eyes: [], arms: [], claws: [], depth: target,
       };
     }
@@ -1361,26 +1432,31 @@ export function createIsland(
         console.warn("BCM lighthouse kept the built beacon", err);
       }
     }
-    const landmarks: Array<[string, string, number, number, number, number]> = [
-      ["desert_next_stage/models/mesa_tall.glb", "desert/mesa_tall.glb", 16, 48, 6, 0.35],
-      ["desert_next_stage/models/mesa_wide.glb", "desert/mesa_wide.glb", 7.2, 46, -16, 1.1],
-      ["desert_next_stage/models/red_rock_spires.glb", "desert/spires.glb", 12, -58, 14, 0.4],
-      ["desert_next_stage/models/red_boulder_cluster.glb", "desert/boulders.glb", 3.1, -40, 28, 0.7],
-      ["desert_next_stage/models/desert_flat_canopy_tree.glb", "desert/canopy.glb", 6.4, -28, 36, 0.25],
-      ["desert_next_stage/models/desert_dome_house.glb", "desert/dome_house.glb", 5.4, 32, 28, 0.6],
-      ["desert_next_stage/models/ruined_wall.glb", "desert/ruined_wall.glb", 3.3, -32, -22, 0.45],
-      ["desert_next_stage/models/ruined_watchtower.glb", "desert/watchtower.glb", 8.2, 40, -30, 0.9],
+    const landmarks: Array<[string, number, number, number, number]> = [
+      ["desert_next_stage/models/mesa_tall.glb", 16, 48, 6, 0.35],
+      ["desert_next_stage/models/mesa_wide.glb", 7.2, 46, -16, 1.1],
+      ["desert_next_stage/models/red_rock_spires.glb", 12, -58, 14, 0.4],
+      ["desert_next_stage/models/red_boulder_cluster.glb", 3.1, -40, 28, 0.7],
+      ["desert_next_stage/models/desert_flat_canopy_tree.glb", 6.4, -28, 36, 0.25],
+      ["desert_next_stage/models/desert_dome_house.glb", 5.4, 32, 28, 0.6],
+      ["desert_next_stage/models/ruined_wall.glb", 3.3, -32, -22, 0.45],
+      ["desert_next_stage/models/ruined_watchtower.glb", 8.2, 40, -30, 0.9],
     ];
-    for (const [index,[propPath, previewFile, originalHeight, wantX, wantZ, yaw]] of landmarks.entries()) {
+    for (const [index,[propPath, originalHeight, wantX, wantZ, yaw]] of landmarks.entries()) {
       const stock=planetStock?.landmarks.find(p=>p.slot===index) ?? desertStock.find(p=>p.slot===index);
-      if (!alive || !fits(wantX, wantZ, 3.2)) continue;
+      if (!alive || (!stock && !fits(wantX, wantZ, 3.2))) continue;
       try {
         let mesh:THREE.Object3D|null=null, height=originalHeight, usedStock=false;
         if(stock){
           try {mesh=stock.file==="desert_settle/glow_obelisk.glb"?await loadGlowingObelisk(stock.file,stock.height):await loadStockMesh(stock.file,stock.height);height=stock.height;usedStock=true;}
           catch(err){if(!alive)return;console.warn("BCM stock landmark fallback",stock.file,err);}
         }
-        if(!mesh)mesh=await loadMesh(libraryUrl(propPath) || meshUrl(previewFile),height,"y");
+        if(!mesh){
+          height=originalHeight;
+          mesh=await loadIslandPropWithFallback(propPath,height,"y",
+            ()=>loadMesh(libraryUrl(propPath),height,"y"),()=>alive,track,
+            (missing,error)=>console.warn("BCM original landmark missing",missing,error));
+        }
         if (!alive) return;
         mesh.position.set(wantX, surfaceY(wantX, wantZ), wantZ);
         mesh.rotation.y = yaw;
@@ -1391,6 +1467,11 @@ export function createIsland(
         const foot = new THREE.Box3().setFromObject(mesh);
         const half = Math.min(9, Math.max(foot.max.x - foot.min.x, foot.max.z - foot.min.z) / 2);
         const spot = levelSpot(wantX, wantZ, half, Math.max(0.6, height * 0.22), 14, (px, pz) => fits(px, pz, 3.2));
+        if (!spot) {
+          scene.remove(mesh);
+          retireRejectedLandmark(mesh, geos);
+          continue;
+        }
         const x = spot.x;
         const z = spot.z;
         sit(mesh, x, z);
@@ -1398,6 +1479,9 @@ export function createIsland(
         const bounds = new THREE.Box3().setFromObject(mesh);
         if(!fits(x,z,3.2)||!placementAudit.reserve((usedStock&&stock?stock.file:propPath)+"@"+x+","+z,bounds)){
           scene.remove(mesh);
+          // The baked geometry is private to this placement. Its material
+          // may be shared by every baked prop, so leave materials to scene disposal.
+          retireRejectedLandmark(mesh,geos);
           continue;
         }
         occupied.push([x,z,Math.max(.3,(bounds.max.x-bounds.min.x)/2,(bounds.max.z-bounds.min.z)/2)]);
@@ -1622,13 +1706,20 @@ export function createIsland(
     lampNpc.add(makeLabel(sim.content.residents.bulb.name));
     solidify(lampNpc);
     npcPivots.push(sera, orr, lampNpc);
+    if(sim.escort){
+      const p=escortPosition(sim.escort);
+      escortPivot=drop(hooded,p.x,p.z,p.yaw,surfaceY(p.x,p.z));
+      escortGroundOffset=escortPivot.position.y-surfaceY(p.x,p.z);
+      escortPivot.add(makeLabel("Геодезист"));
+      escortDistance=sim.escort.distance;
+    }
 
     try {
       // The shared model lives in mini-sim/assets/mesh/jahman_optimized/ - the
       // fallback has to point there too, otherwise the dev preview 404s.
       const jahUrl = propUrl("jahman_optimized/jahman_mobile.glb") || meshUrl("jahman_optimized/jahman_mobile.glb");
       const gltf = await loader.loadAsync(jahUrl);
-      if (!alive) return;
+      if (!alive) { releaseBakedSource(gltf.scene); return; }
       const man = fitHeight(gltf.scene, 1.72);
       solidify(man);
       const pivot = new THREE.Group();
@@ -1645,6 +1736,8 @@ export function createIsland(
       pivot.add(makeLabel(JAHMAN.name));
       scene.add(pivot);
       npcPivots.push(pivot);
+      jahmanPivot = pivot;
+      jahmanModel = man;
     } catch (err) {
       console.warn("BCM JahMan skipped", err);
     }
@@ -2029,7 +2122,9 @@ export function createIsland(
       // The hall step returns before island physics (sim.step -> stepDance).
       // Preserve wall time for the fixed scoring ticks and their render remainder.
       const dancing = !!sim.dance;
-      acc += dancing ? realDt : dt;
+      const demonstrating = !!teacherDemo && dancing;
+      if (demonstrating) acc = 0;
+      else acc += dancing ? realDt : dt;
       if (!dancing && acc > 0.2) acc = 0.2;
       const step = 1 / 60;
       while (acc + 1e-10 >= step) {
@@ -2055,10 +2150,33 @@ export function createIsland(
         danceRoom.scene.add(pilot, rivalSpot);
         wasDancing = true;
       }
+      moveJahmanToHall();
       pilot.visible = true;
       pilot.position.set(hall.mode === "battle" ? -1.6 : 0, .035, 0);
       pilot.rotation.y = 0;
       pilot.scale.setScalar(1);
+      if (teacherDemo) {
+        const demo = teacherDemo;
+        if (demo.teacher && jahmanPivot) {
+          jahmanPivot.position.set(0, .035, 0);
+          pilot.position.set(2.2, .035, -1.1);
+        }
+        rivalSpot.visible = false;
+        if (phase === "play" && !document.hidden) {
+          const keys = activeKeys();
+          if (keys.has("KeyX") || keys.has("KeyR") || keys.has("Escape")) stopTeacherDemo();
+          else {
+            const pose = teacherLessonPose(demo.move, demo.elapsed);
+            poseDancer(demo.dancer, true, pose.move, pose.clipT, dt);
+            demo.elapsed += dt;
+            if (pose.done) stopTeacherDemo();
+          }
+        }
+        danceRoom.update(dt, activeKeys().has("KeyC"));
+        renderer.render(danceRoom.scene, danceRoom.camera);
+        roomFrames++;
+        return;
+      }
       const swap = hall.swap > 0 || hall.over || !!hall.bow;
       const flex = hall.bow ? bowFlex(hall.bowElapsed) : 0;
       // During greetings the two existing characters face one another.
@@ -2067,7 +2185,7 @@ export function createIsland(
         if (!ownDancer || ownDancer.body !== crewBody) ownDancer = { body: crewBody, rig: crewRig, dance: null, turned: false };
         if (phase === "play") {
           ownDancer.rig.setBow(0);
-          poseDancer(ownDancer, !swap && hall.player === 0, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt);
+          poseDancer(ownDancer, !swap && hall.player === 0, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt,hall.tut);
           if (hall.bow === "opening" || (hall.bow === "final" && (hall.winner === 0 || hall.winner === -1))) ownDancer.rig.setBow(flex);
         }
       }
@@ -2078,7 +2196,7 @@ export function createIsland(
         rivalSpot.rotation.y = hall.bow === "opening" ? -Math.PI / 2 : 0;
         if (rival && phase === "play") {
           rival.rig.setBow(0);
-          poseDancer(rival, !swap && hall.player === 1, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt);
+          poseDancer(rival, !swap && hall.player === 1, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt,hall.tut);
           if (hall.bow === "opening" || (hall.bow === "final" && (hall.winner === 1 || hall.winner === -1))) rival.rig.setBow(flex);
         }
       }
@@ -2089,7 +2207,9 @@ export function createIsland(
     }
     const snapping = wasDancing || (prevPhase !== "play" && phase === "play");
     if (wasDancing) {
+      stopTeacherDemo();
       endDance();
+      restoreJahman();
       danceRoom?.leave();
       scene.add(pilot, rivalSpot);
       wasDancing = false;
@@ -2327,6 +2447,12 @@ export function createIsland(
       if (data.baseY === undefined) data.baseY = pivot.position.y;
       pivot.position.y = data.baseY + Math.sin(elapsed * 1.6 + i) * 0.03;
     });
+    if(escortPivot&&sim.escort){
+      const e=sim.escort,p=escortPosition(e),travel=Math.abs(e.distance-escortDistance);
+      escortStride+=travel*8;escortDistance=e.distance;
+      escortPivot.position.set(p.x,surfaceY(p.x,p.z)+escortGroundOffset+(travel>0?Math.abs(Math.sin(escortStride))*.045:0),p.z);
+      escortPivot.rotation.y=p.yaw;
+    }
     if (coinPivot?.visible) coinPivot.rotation.y += dt;
 
     const fx = -Math.sin(sim.yaw);
@@ -2464,7 +2590,10 @@ export function createIsland(
     releaseSurface();
     ownPortrait?.(); rivalPortrait?.();
     observer.disconnect();
+    stopTeacherDemo();
     if (wasDancing) { endDance(); scene.add(pilot, rivalSpot); }
+    restoreJahman();
+    if (jahmanModel) { releaseBakedSource(jahmanModel); jahmanModel.removeFromParent(); jahmanModel = null; }
     danceRoom?.dispose();
     opusLook?.dispose();
     document.removeEventListener("fullscreenchange", handleTapeFullscreenChange);
@@ -2798,6 +2927,8 @@ export function createIsland(
       camera: danceRoom?.camera.position.toArray(), distance: danceRoom?.distance(), roomActive: wasDancing,
       retroProps: danceRoom?.retroStats() ?? [], theme: danceRoom?.themeStats(), pilotInRoom: pilot.parent === danceRoom?.scene,
       rivalReady: !!rival, bow: sim.dance?.bow ?? null,
+      teacherInRoom: !!jahmanPivot && jahmanPivot.parent === danceRoom?.scene,
+      teacherDemo: teacherDemo ? { move: teacherDemo.move, teacher: teacherDemo.teacher, elapsed: teacherDemo.elapsed } : null,
       bowAngles: [ownDancer?.rig.bowAngle() ?? 0, rival?.rig.bowAngle() ?? 0],
       bowFacing: [pilot.rotation.y,rivalSpot.rotation.y] }), storyStats: () => ({
       terminal: terminalModel?.name ?? null, cassette: cassetteModel?.name ?? null,
@@ -2888,5 +3019,5 @@ export function createIsland(
   pilot.position.set(SPAWN.x, footY(SPAWN.x, SPAWN.z, 0), SPAWN.z);
   applyShip(crewSelection()?.shipId);
 
-  return { sim, frame, paintMap, resize, dispose, applyShip, toggleTapeScreen };
+  return { sim, frame, paintMap, resize, dispose, applyShip, toggleTapeScreen, requestTeacherDemo, stopTeacherDemo };
 }

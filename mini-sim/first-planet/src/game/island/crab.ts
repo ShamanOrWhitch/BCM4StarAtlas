@@ -235,12 +235,14 @@ export function createCrabHerd(seed: number, taken: boolean[] = []): CrabHerd {
           const dz = crab.targetZ - crab.z;
           const length = Math.hypot(dx, dz);
           if (length > 0.05) {
-            const speed = Math.max(1, length / (CRAB_RULES.buriedSeconds * 0.75));
+            const speed = Math.max(1, length / Math.max(dt, crab.timer + dt));
             const step = Math.min(length, speed * dt);
             crab.x += (dx / length) * step;
             crab.z += (dz / length) * step;
           }
           if (crab.timer <= 0) {
+            crab.x = crab.targetX;
+            crab.z = crab.targetZ;
             crab.phase = "surfacing";
             crab.timer = CRAB_RULES.surfaceSeconds;
           }
@@ -248,7 +250,7 @@ export function createCrabHerd(seed: number, taken: boolean[] = []): CrabHerd {
         }
         case "surfacing": {
           crab.timer -= dt;
-          crab.sink = 1 - Math.max(0, crab.timer) / CRAB_RULES.surfaceSeconds;
+          crab.sink = Math.max(0, crab.timer) / CRAB_RULES.surfaceSeconds;
           if (crab.timer <= 0) {
             crab.sink = 0;
             crab.phase = "exposed";

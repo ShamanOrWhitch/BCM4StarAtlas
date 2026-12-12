@@ -113,6 +113,16 @@ export function islandPropFallback(file:string,target:number,axis:"y"|"xz") {
     geo=new THREE.OctahedronGeometry(h*.5);color=file.includes("amber")?0xffbc53:file.includes("violet")?0xb58eff:0x79e0f2;
   }else if(file==="hooded.glb"||file==="one_eye.glb"){
     geo=new THREE.CylinderGeometry(w*.42,w*.55,h,8);color=file==="hooded.glb"?0x786494:0x7c9cb1;
+  }else if(file.startsWith("desert_next_stage/models/")){
+    // Emergency silhouette only; no extra textures. It uses the original
+    // requested height, and the placement audit still governs its footprint.
+    if(/mesa_|boulder|spires/.test(file)){
+      geo=new THREE.CylinderGeometry(h*.23,h*.35,h,7);color=0xb47c59;
+    }else if(/canopy_tree/.test(file)){
+      geo=new THREE.CylinderGeometry(h*.30,h*.12,h,7);color=0x7d8461;
+    }else{
+      geo=new THREE.BoxGeometry(w,h,w*.7);color=0xb19b79;
+    }
   }else if(file==="key.glb"||file==="coin.glb"){
     geo=new THREE.BoxGeometry(w,h*.4,w*.38);color=0xffd65d;
   }else{
@@ -298,6 +308,17 @@ export function fitCrabHouse(root: THREE.Object3D, target: number): CrabHouse {
   const depth = houseBox.max.y - houseBox.min.y;
   const bodyBase = body ? body.position.y : 0;
   return { root, shellOnly, house, rig, body, bodyBase, legs, eyes, arms, claws, depth };
+}
+
+/** The rejected placement's unique geometries no longer need GPU/CPU storage. */
+export function retireRejectedLandmark(root: THREE.Object3D, tracked: Set<THREE.BufferGeometry>) {
+  const seen = new Set<THREE.BufferGeometry>();
+  root.traverse(obj => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.geometry || seen.has(mesh.geometry)) return;
+    seen.add(mesh.geometry);
+    if (tracked.delete(mesh.geometry)) mesh.geometry.dispose();
+  });
 }
 
 /** Keep a GLB's own materials. Used for textured characters, not vertex-color props. */
