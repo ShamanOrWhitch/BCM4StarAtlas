@@ -2304,6 +2304,8 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     }
 
     function closeOverlay(restoreMain) {
+      state.arrivalPending=null;
+      state.tubeSucceeded=false;
       const keepAsteroid = !!(state.maze && state.maze.active);
       if (!keepAsteroid) stopWarpAudio();
       overlay.hidden = true;
@@ -2366,7 +2368,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     }
 
     function showTube() {
-      if (!state.target) return;
+      if (!state.target || state.mode === "tube" || state.arrivalPending) return;
       // Ревизия 35: мост — это переход на топливе, а не отдельный уровень.
       const fuelCost = warpFuelCost(state.target);
       if (!warpFuelEnough(state.target)) {
@@ -2377,8 +2379,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         try { console.warn("deep-space-warp: не хватает топлива", fuelCost, warpFuelNow()); } catch (e) {}
         return;
       }
-      warpSpendFuel(fuelCost);
-      state.warpLoading = { target: String(state.target.id || ""), at: 0, ready: false, elapsed: 0, mode: "" };
+
       // Класс корабля задаёт уровень эффектов: medium+ — радуга,
       // small — только фиолетовый проход (дешевле и делит нагрузку).
       warpApplyEffectLevel();
@@ -2387,6 +2388,9 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const startRuntime = engine.getRuntime();
       if (!startRuntime || !startRuntime.scene || !startRuntime.ship ||
           !startRuntime.ship.position || !startRuntime.ship.quaternion) return;
+      warpSpendFuel(fuelCost);
+      state.warpLoading = { target: String(state.target.id || ""), at: 0, ready: false, elapsed: 0, mode: "" };
+      state.tubeSucceeded=false;
       // Each new Tube launch snapshots its own origin sector and ship pose.
       // A previous asteroid comeback must not bleed into this Warp attempt.
       state.savedPosition = startRuntime.ship.position.clone();
@@ -2400,6 +2404,8 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       state.tubeTravel = 0;
       state.tubeShimmerTime = 0;
       state.startedAt = performance.now();
+      state.keys = {};
+      state.arrivalPending=null;
       state.shields = 100;
       // X/Y are the pilot's position on the tube cross-section, held at a
       // stable radius so input moves around the wall, sides and ceiling.
@@ -2508,6 +2514,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       stopWarpBackgroundCycle();
       // Keep the same Warp OST running through retries, arrival and the asteroid maze.
       state.mode = "result";
+      state.tubeSucceeded=!!success;
       touchControls.hidden = true;
       tubeResult.hidden = false;
       overlay.classList.remove("is-tubing");
@@ -2521,8 +2528,9 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       if (success) {
         // Give the arrival status one short beat, then enter the selected sector.
         // Cancel changes the mode first, so this callback cannot override the pilot.
+        const ticket=state.arrivalPending={target:state.target,run:state.warpLoading};
         window.setTimeout(() => {
-          if (state.mode === "result") confirmTubeArrival();
+          if (canConfirmWarpArrival(state,ticket)) confirmTubeArrival();
         }, 700);
       }
     }
@@ -2567,7 +2575,9 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     }
 
     function confirmTubeArrival() {
-      if (state.mode !== "result") return;
+      if (state.mode !== "result" || !state.tubeSucceeded) return;
+      state.arrivalPending=null;
+      state.tubeSucceeded=false;
       // Фиксируем выбранную цель в мосте прямо перед прилётом: мост должен
       // знать, куда именно прилетели, а не помнить прошлый переход.
       if (warpBridge && state.target) {
@@ -3074,12 +3084,46 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       }
     }
 
-    function startBackdropLoop() {
-      if (state.animationRunning || overlay.hidden || !ctx) return;
-      state.animationRunning = true;
-      requestAnimationFrame(drawBackdrop);
+    let backdropFrameId=null;
+    function queueBackdropFrame() {
+      if(backdropFrameId!==null||overlay.hidden||document.hidden)return;
+      backdropFrameId=requestAnimationFrame(now=>{
+        backdropFrameId=null;
+        drawBackdrop(now);
+      });
     }
+    function startBackdropLoop() {
+      if (overlay.hidden || !ctx || document.hidden) return;
+      state.animationRunning = true;
+      queueBackdropFrame();
+    }
+    document.addEventListener("visibilitychange",()=>{
+      state.lastFrame=0;
+      if(document.hidden){
+        if(backdropFrameId!==null)cancelAnimationFrame(backdropFrameId);
+        backdropFrameId=null;
+        state.animationRunning=false;
+        state.keys={};
+        state.touch.left=state.touch.right=false;
+      }else startBackdropLoop();
+    });
+    window.addEventListener("blur",()=>{
+      state.keys={};
+      state.touch.left=state.touch.right=false;
+    });
 
+    // The course, steering and collisions run on the same active clock.
+    // Ordinary slow frames advance their full interval; long suspensions
+    // are capped so an inactive pilot cannot cross a series of obstacles.
+    function warpActiveStep(last,now,hidden=false) {
+      if(hidden)return 0;
+      if(!last)return 0;
+      return Math.max(0,Math.min(.12,(now-last)/1000));
+    }
+    function canConfirmWarpArrival(state,ticket){
+      return !!ticket&&state.mode==="result"&&state.tubeSucceeded===true&&
+        state.arrivalPending===ticket&&state.target===ticket.target&&state.warpLoading===ticket.run;
+    }
     function warpNormalizedTime(elapsed) {
       return Math.max(0, Math.min(1, Number(elapsed || 0) / WARP_DURATION));
     }
@@ -6583,18 +6627,21 @@ return axialRoll + swayRoll + ahead * 0.12 +
     }
 
     function drawBackdropFrame(now) {
-      if (overlay.hidden || !ctx) {
+      if (overlay.hidden || !ctx || document.hidden) {
         state.animationRunning = false;
         return;
       }
       if (state.lastFrame && now - state.lastFrame < warpFrameInterval) {
-        requestAnimationFrame(drawBackdrop);
+        queueBackdropFrame();
         return;
       }
       const w = backdrop.clientWidth || root.clientWidth || 800;
       const h = backdrop.clientHeight || root.clientHeight || 500;
-      const dt = state.lastFrame ? Math.min((now - state.lastFrame) / 1000, 0.04) : 0.016;
+      const dt = warpActiveStep(state.lastFrame,now);
       state.lastFrame = now;
+      // Gameplay is advanced before any Canvas work. A failed draw cannot
+      // skip the collision checks or grant an automatic arrival.
+      if(state.mode==="tube"&&dt>0) updateTube(dt,now);
       ctx.fillStyle = "#02050b";
       ctx.fillRect(0, 0, w, h);
       const cx = w / 2, cy = h / 2;
@@ -6613,11 +6660,10 @@ return axialRoll + swayRoll + ahead * 0.12 +
         // Keep this full-screen backdrop purely atmospheric so it cannot imply a second,
         // radial or fabricated sector layout behind the actual map.
       } else if (state.mode === "tube" || state.mode === "result") {
-        if (state.mode === "tube") updateTube(dt, now);
         drawTubeTunnel(ctx, w, h, now);
       }
 
-      if (!overlay.hidden) requestAnimationFrame(drawBackdrop);
+      if (!overlay.hidden) queueBackdropFrame();
       else state.animationRunning = false;
     }
 
@@ -6636,14 +6682,9 @@ return axialRoll + swayRoll + ahead * 0.12 +
           try { console.error("deep-space-warp: кадр варпа упал, цикл продолжается —", message); } catch (e) {}
         }
         state.lastFrame = now;
-        // Полёт идёт по часам, а не по числу удачных кадров: прилёт обязан
-        // наступить даже если отрисовка сломалась.
-        if (state.mode === "tube") {
-          const flown = Math.max(0, (Number(now) - Number(state.startedAt || now)) / 1000);
-          state.elapsed = flown;
-          if (flown >= WARP_DURATION) finishTube(true);
-        }
-        if (!overlay.hidden) requestAnimationFrame(drawBackdrop);
+        // Never advance game time or grant success from the render exception
+        // handler. The next frame resumes the same active course.
+        if (!overlay.hidden) queueBackdropFrame();
         else state.animationRunning = false;
       }
     }
@@ -6651,11 +6692,13 @@ return axialRoll + swayRoll + ahead * 0.12 +
     // Сторож: если цикл встал, а флаг «анимация запущена» остался true,
     // поднимаем его сами, а не ждём перезагрузки.
     function warpFrameWatchdog() {
-      if (overlay.hidden || state.mode !== "tube") return;
+      if (overlay.hidden || document.hidden || state.mode !== "tube") return;
       const nowMs = performance.now();
       const last = Number(state.lastFrame || 0);
-      if (state.animationRunning && (!last || nowMs - last > 1200)) {
+      if (!state.animationRunning || !last || nowMs - last > 1200) {
         state.animationRunning = false;
+        if(backdropFrameId!==null)cancelAnimationFrame(backdropFrameId);
+        backdropFrameId=null;
         state.lastFrame = 0;
         state.warpStallGuard = Number(state.warpStallGuard || 0) + 1;
         try { console.warn("deep-space-warp: цикл кадров встал, перезапускаю"); } catch (e) {}
@@ -6702,7 +6745,7 @@ return axialRoll + swayRoll + ahead * 0.12 +
       }
       const previousElapsed = state.elapsed;
       const previousAngle = state.playerAngle;
-      state.elapsed = Math.max(0, (now - state.startedAt) / 1000);
+      state.elapsed = Math.min(WARP_DURATION,previousElapsed+Math.max(0,dt));
       // Ревизия 35: пока идёт миниигра, следующая локация уже готовится.
       warpPrepareNextLocation(state.elapsed);
       const speedBySection = [0.76, 1.24, 0.84, 1.34, 0.68, 1.14];
@@ -6793,7 +6836,7 @@ return axialRoll + swayRoll + ahead * 0.12 +
         }
       }
 
-      if (state.elapsed >= WARP_DURATION) finishTube(state.shields > 0);
+      if (state.elapsed >= WARP_DURATION && state.layers.every(layer=>layer.resolved)) finishTube(state.shields > 0);
       tubeMeta.textContent = Math.ceil(Math.max(0, WARP_DURATION - state.elapsed)) + "s · " +
         "SPEED " + speed.toFixed(1) + "× · " +
         "PASS " + state.warpCleanPasses + " · BONUS " + state.warpPickups + " · " +
@@ -6924,6 +6967,7 @@ return axialRoll + swayRoll + ahead * 0.12 +
       // маршрут снимаем ДО прилёта: возврат домой очищает цель
       const route = warpRouteLabel();
       state.mode = "result";
+      state.tubeSucceeded=true;
       confirmTubeArrival();
       return { mode: String(state.mode || ""), route: route };
     };
