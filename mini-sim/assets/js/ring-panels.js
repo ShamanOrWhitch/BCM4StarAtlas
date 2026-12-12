@@ -234,6 +234,35 @@
   // per second (a full tank ≈ 5 s of thrust). Holding about half the time hovers.
   var FLIGHT = { gravity: 3.0, thrust: 6.2, burn: 20, maxRise: 2.4, impulse: 3.0, cost: 12, bubble: 34, airSpeed: 3.0 };
 
+  // Shared by live controls and the crossing search.
+  function flightVelocity(v, input, dt, F) {
+    var cap = F.airSpeed, target = Math.max(-1, Math.min(1, Number(input) || 0)) * cap;
+    v = Math.max(-cap, Math.min(cap, Number(v) || 0));
+    var delta = (Math.abs(target) < Math.abs(v) ? 7 : 9) * Math.max(0, dt);
+    return v + Math.max(-delta, Math.min(delta, target - v));
+  }
+
+  // Sweep the body over the overlapping interval of a moving gate.
+  function flightGateHit(gate, x0, y0, x1, y1, t0, t1, margin) {
+    var half = (gate.width + 0.7) / 2, dx = x1 - x0, lo = 0, hi = 1;
+    if (Math.abs(dx) < 1e-9) {
+      if (Math.abs(x0 - gate.x) > half) return false;
+    } else {
+      var a = (gate.x - half - x0) / dx, b = (gate.x + half - x0) / dx;
+      lo = Math.max(0, Math.min(a,b)); hi = Math.min(1, Math.max(a,b));
+      if (lo > hi) return false;
+    }
+    var m = margin || 0;
+    // Short physics steps need only endpoints and midpoint; subdivide long sweeps.
+    var n = Math.max(2, Math.ceil(Math.abs(t1-t0)*32));
+    for (var i=0;i<=n;i++) {
+      var f=lo+(hi-lo)*i/n, y=y0+(y1-y0)*f;
+      var gap=flightGapAt(gate,t0+(t1-t0)*f);
+      if (y < gap.y0+m || y+1.7 > gap.y1-m) return true;
+    }
+    return false;
+  }
+
   function makeFlight(rand, half, height, calm) {
     var pit = { minX: -half + 2.5, maxX: half - 2.5 };
     var ceilingY = height - 0.6;
@@ -273,7 +302,8 @@
     var o = opts || {};
     var F = panel.flight, half = panel.half;
     var W = 0.7, H = 1.7, M = 0.15, DT = 0.25, SUB = 4, h = DT / SUB;
-    var frontier = [{ x: -half + 1, y: 0, vy: 0, fuel: o.fuel === undefined ? 100 : o.fuel, taken: 0, presses: 0 }];
+    var dir = o.direction < 0 ? -1 : 1;
+    var frontier = [{ x: dir * (-half + 1), y: 0, vx: 0, vy: 0, fuel: o.fuel === undefined ? 100 : o.fuel, taken: 0, presses: 0 }];
     var speeds = [0, 1.5, F.airSpeed];
     for (var step = 0; step < 64; step += 1) {
       var next = {};
@@ -281,7 +311,7 @@
         var s0 = frontier[si];
         for (var press = 0; press < (o.noJet ? 1 : 2); press += 1) {
           for (var sp = 0; sp < speeds.length; sp += 1) {
-            var s = { x: s0.x, y: s0.y, vy: s0.vy, fuel: s0.fuel, taken: s0.taken, presses: s0.presses };
+            var s = { x: s0.x, y: s0.y, vx: s0.vx, vy: s0.vy, fuel: s0.fuel, taken: s0.taken, presses: s0.presses };
             // press = the jet held through this 0.25 s step (thrust and burn per substep).
             if (press) {
               if (s.fuel <= 0) continue;
@@ -290,8 +320,9 @@
             var dead = false;
             for (var k = 0; k < SUB && !dead; k += 1) {
               var t = (Number(t0) || 0) + step * DT + (k + 1) * h;
-              s.x += speeds[sp] * h;
-              var py = s.y;
+              var px = s.x, py = s.y;
+              s.vx = flightVelocity(s.vx, dir * speeds[sp] / F.airSpeed, h, F);
+              s.x += s.vx * h;
               if (press && s.fuel > 0) {
                 s.vy = Math.min(F.maxRise, s.vy + F.thrust * h);
                 s.fuel = Math.max(0, s.fuel - F.burn * h);
@@ -307,9 +338,7 @@
               if (s.y < -0.5 || s.y + H > F.ceilingY - 0.05) { dead = true; break; }
               for (var gi = 0; gi < F.gates.length; gi += 1) {
                 var g = F.gates[gi];
-                if (Math.abs(s.x - g.x) > (g.width + W) / 2) continue;
-                var gp = flightGapAt(g, t);
-                if (s.y < gp.y0 + M || s.y + H > gp.y1 - M) { dead = true; break; }
+                if (flightGateHit(g, px, py, s.x, s.y, t-h, t, M)) { dead = true; break; }
               }
               for (var bi = 0; bi < F.bubbles.length; bi += 1) {
                 var b = F.bubbles[bi];
@@ -319,8 +348,8 @@
               }
             }
             if (dead) continue;
-            if (s.x >= half - 1) return { ok: true, presses: s.presses };
-            var key = Math.round(s.x / 0.4) + "," + Math.round(s.y / 0.2) + "," + Math.round(s.vy / 0.4) + "," + s.taken;
+            if (dir * s.x >= half - 1) return { ok: true, presses: s.presses };
+            var key = Math.round(s.x / 0.4) + "," + Math.round(s.y / 0.2) + "," + Math.round(s.vy / 0.4) + "," + Math.round(s.vx / 0.75) + "," + s.taken;
             if (!next[key] || next[key].fuel < s.fuel) next[key] = s;
           }
         }
@@ -328,7 +357,7 @@
       frontier = Object.keys(next).map(function (key) { return next[key]; });
       if (!frontier.length) return { ok: false, presses: 0 };
       if (frontier.length > 150) {
-        frontier.sort(function (a, b) { return (b.x - a.x) || (b.fuel - a.fuel); });
+        frontier.sort(function (a, b) { return dir * (b.x - a.x) || (b.fuel - a.fuel); });
         frontier.length = 150;
       }
     }
@@ -343,11 +372,11 @@
     var height = Number(o.height) || ROWS;
     var rand = seeded(cellSeed(seed, cell, o.run) ^ 0x2f1e33);
     var panel = null;
-    // Like the block panels: reroll until it can be crossed from any entry moment; the
+    // Like the block panels: reroll against sampled entry moments in both directions; the
     // last resort is a calm panel (gates that do not move).
     for (var attempt = 0; attempt < 6 && !panel; attempt += 1) {
       var tryIt = { half: half, flight: makeFlight(rand, half, height, attempt === 5) };
-      if (FLIGHT_ENTRIES.every(function (t0) { return flightCrossable(tryIt, t0).ok; })) panel = tryIt;
+      if (FLIGHT_ENTRIES.every(function (t0) { return flightCrossable(tryIt, t0, {direction:t0 < 2 ? 1 : -1}).ok; })) panel = tryIt;
     }
     if (!panel) panel = { half: half, flight: makeFlight(rand, half, height, true) };
     var F = panel.flight;
@@ -376,6 +405,6 @@
   root.BCMRingPanels = {
     buildPanel: buildPanel, cellSeed: cellSeed, crossable: crossable, CHUNKS: CHUNKS,
     slicerClosedAt: slicerClosedAt,
-    buildFlightPanel: buildFlightPanel, flightGapAt: flightGapAt, flightPitAt: flightPitAt, flightCrossable: flightCrossable, FLIGHT: FLIGHT
+    buildFlightPanel: buildFlightPanel, flightGapAt: flightGapAt, flightPitAt: flightPitAt, flightCrossable: flightCrossable, flightVelocity: flightVelocity, flightGateHit: flightGateHit, FLIGHT: FLIGHT
   };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -2649,6 +2649,8 @@
           mate.worldX = x + (!player && index ? -0.9 : 0);
           mate.worldY = 0;
           mate.vy = 0;
+          mate.vx = 0;
+          mate.flightPadX = mate.worldX;
           mate.hang = null;
           mate.ledgeRegrab = 0;
           mate.grounded = true;
@@ -2986,7 +2988,7 @@
           const anomalyLabel = astralNode?.astral
             ? ({ drift: "ФИОЛЕТОВОЕ · НИЗКАЯ G", flux: "ФИОЛЕТОВОЕ · НИЗКАЯ G", dense: "СИНЕЕ · ВЫСОКАЯ G" }[astralNode.astralMode] || "ASTRAL")
             : "";
-          const flightLabel = p1.bossFlight || astralNode && (astralNode.astralMode === "drift" || astralNode.astralMode === "flux")
+          const flightLabel = p1.flightPanel || p1.bossFlight || astralNode && (astralNode.astralMode === "drift" || astralNode.astralMode === "flux")
             ? " · JET " + Math.ceil(p1.jetFuel) + " · O₂ " + Math.ceil(p1.breathReserve)
             : "";
           const p1Hp = p1.combat ? p1.combat.hp : 0;
@@ -4686,7 +4688,7 @@
           if (direction && !player.hang) { player.facing = direction; player.moves += motionDt; }
           if (playerInput.activate) triggerAction(player.index, "activate");
           if (playerInput.floor) triggerAction(player.index, "floor");
-          const dashing = !combatFrozen && !!(player.combat && player.combat.dodgeRemaining > 0), previousX = player.worldX;
+          const dashing = !combatFrozen && !!(player.combat && player.combat.dodgeRemaining > 0), previousX = player.worldX, previousVX = player.vx;
           // Run-up and stop (ring-feel.js, owner 04.12.2026 "что по движениям … PoP classic намного лучше"): the pilot
           // speeds up and slows down over a few frames and keeps its run in the air, so a running jump goes further.
           const Feel = window.BCMCrewCore && window.BCMCrewCore.motion;
@@ -4702,10 +4704,11 @@
           const playerNode = player.ringCurrent || path?.current;
           const playerInLarge = playerNode ? !!playerNode.large : worldState.inLargeCell;
           const flightPanel = !!(path && path.flight && !playerInLarge && playerNode === path.panelNode);
-          // In a flight panel the air speed is the panel's (Balloon pace): 0..airSpeed.
-          if (flightPanel && !dashing && !player.grounded) {
-            const reach = path.flight.F.airSpeed * motionDt;
-            player.worldX = previousX + Math.max(-reach, Math.min(reach, player.worldX - previousX));
+          // Inertia and braking are identical for keyboard, pad and touch.
+          // Combat dashes cannot bypass the jet corridor's speed limit.
+          if (flightPanel) {
+            player.vx = window.BCMRingPanels.flightVelocity(previousVX, locomotionInputX, motionDt, path.flight.F);
+            player.worldX = previousX + player.vx * motionDt;
           }
           player.flightPanel = flightPanel;
           if (playerInLarge) {
@@ -4824,7 +4827,10 @@
           else if (highGravity) { gravity = 27.0; jumpVelocity = 8.2; }
           if (flightPanel) gravity = path.flight.F.gravity;
           const hangJump = playerInput.jumpEdge;
-          if (flightPanel && player.index === 0) updateFlightPanel(path, now);
+          if (flightPanel && path.flight.lastUpdated !== now) {
+            path.flight.lastUpdated = now;
+            updateFlightPanel(path, now);
+          }
           // Traps of the panel: plates crumble after a touch, timed spikes rise and sink.
           if (path && !playerInLarge) {
             (path.crumbles || []).forEach((pl) => {
@@ -4962,9 +4968,10 @@
             player.vy = 7.2; player.grounded = false; player.supportPlatform = null;
           }
           // In the Orbiter pit the fall ends once the pilot leaves the arena frame (−0.6 m).
-          if (flightPanel && player.grounded && player.worldY < 0.01) player.flightPadX = player.worldX;
+          if (flightPanel && player.grounded && player.worldY < 0.01 &&
+              (player.worldX <= path.flight.pitMinX || player.worldX >= path.flight.pitMaxX)) player.flightPadX = player.worldX;
           if (flightPanel && player.worldY < -1.5) {
-            player.worldY = 0; player.vy = 0; player.grounded = true; player.supportPlatform = null;
+            player.worldY = 0; player.vy = 0; player.vx = 0; player.grounded = true; player.supportPlatform = null;
             if (Feel && feel) Feel.land(feel);
             const fl = path.flight;
             const pad = Number.isFinite(player.flightPadX) ? player.flightPadX
@@ -4997,12 +5004,12 @@
             const t = (now - fl.startedAt) / 1000;
             fl.gates.forEach(({ gate }) => {
               const gx = fl.hx + gate.x;
-              if (Math.abs(player.worldX - gx) > (gate.width + 0.7) / 2) return;
-              const gp = window.BCMRingPanels.flightGapAt(gate, t);
-              if (player.worldY < gp.y0 || player.worldY + 1.7 > gp.y1) {
+              if (window.BCMRingPanels.flightGateHit(gate, previousX-fl.hx, previousY,
+                  player.worldX-fl.hx, player.worldY, t-motionDt, t, 0)) {
                 if (!player.combat || player.combat.invulnerableRemaining <= 0) comicPop(window.BCMDialogue?.language === "en" ? "ZZAP!" : "ВЖЖ!", gx, player.worldY + 1.4);
                 damagePlayer(player, now);
-                player.worldX = gx - Math.sign(player.worldX - previousX || player.facing || 1) * ((gate.width + 0.7) / 2 + 0.15);
+                player.worldX = gx + Math.sign(previousX-gx || -player.vx || -player.facing || -1) * ((gate.width + 0.7) / 2 + 0.15);
+                player.vx = 0;
               }
             });
             if (player.worldY + 1.7 > fl.F.ceilingY) {
