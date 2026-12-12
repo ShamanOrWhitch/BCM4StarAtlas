@@ -567,3 +567,53 @@ test("Ring comic page covers its diagonal seam with two bounded live camera targ
   assert.match(ring,/renderer\.render\(page\.scene,page\.camera\)/);
   assert.match(ring,/disposeComicPage\(\);\s*splitDivider\.remove/);
 });
+
+function exerciseComicRenderer(ring, assert) {
+  const begin=ring.indexOf("function comicPageLayout(");
+  const end=ring.indexOf("function drawMiniMap()",begin);
+  const calls=[], targets=[];
+  class Target {
+    constructor(w,h){this.width=w;this.height=h;this.texture={};this.resizes=0;targets.push(this);}
+    setSize(w,h){this.width=w;this.height=h;this.resizes++;}
+    dispose(){this.disposed=true;}
+  }
+  class Material {constructor(opts){Object.assign(this,opts);}dispose(){this.disposed=true;}}
+  class Geometry {dispose(){this.disposed=true;}}
+  class Mesh {constructor(geometry,material){Object.assign(this,{geometry,material});}}
+  class Scene {add(mesh){this.mesh=mesh;}}
+  const THREE={WebGLRenderTarget:Target,ShaderMaterial:Material,PlaneGeometry:Geometry,Mesh,Scene,Camera:class{}};
+  const activeScene={}, cameras=[{},{}], players=[{sprite:{visible:true},ringCurrent:{}},{sprite:{visible:true},ringCurrent:{}}];
+  const weaponShots=[{node:players[0].ringCurrent,mesh:{visible:true},glow:{visible:false}}];
+  const divider={style:{},dataset:{}};
+  const renderer={
+    domElement:{clientWidth:1280,clientHeight:720},autoClear:true,target:null,
+    getPixelRatio:()=>1,getRenderTarget(){return this.target;},setRenderTarget(t){this.target=t;},
+    setScissorTest(){},setViewport(){},setScissor(){},clear(){},
+    render(scene,camera){calls.push({scene,camera,target:this.target,visible:players.map(p=>p.sprite.visible)});}
+  };
+  const api=Function("THREE","players","weaponShots","splitDivider","root","cameraOne","cameraTwo",
+    "configureCamera","cameraTargetFor","applyRingCellLook",
+    "let comicPage=null,comicEmphasis=0,splitActive=true,mode='multi',done=false;"+
+    "const state={ringPlatformer:true,ringRenderState:{}},worldState={cellPath:{}};"+
+    ring.slice(begin,end)+
+    ";return {renderRingViews,disposeComicPage,join:()=>{splitActive=false;}};"
+  )(THREE,players,weaponShots,divider,renderer.domElement,...cameras,()=>{},()=>({}),()=>{});
+  assert.ok(api.renderRingViews({renderer,scene:activeScene}));
+  assert.equal(calls.length,3);
+  assert.equal(calls[0].target,targets[0]);assert.equal(calls[1].target,targets[1]);
+  assert.equal(calls[2].target,null);
+  assert.deepEqual(calls[0].visible,[true,false]);assert.deepEqual(calls[1].visible,[false,true]);
+  assert.deepEqual(players.map(p=>p.sprite.visible),[true,true]);
+  assert.equal(weaponShots[0].mesh.visible,true);assert.equal(weaponShots[0].glow.visible,false);
+  players[1].bossFrame=1;
+  for(let n=0;n<30;n++)api.renderRingViews({renderer,scene:activeScene});
+  assert.deepEqual(targets.map(t=>t.resizes),[1,1]);
+  assert.equal(renderer.autoClear,true);assert.equal(renderer.target,null);
+  api.join();const prev=calls.length;api.renderRingViews({renderer,scene:activeScene});
+  assert.equal(calls.length,prev+1);assert.equal(calls.at(-1).target,null);
+  api.disposeComicPage();assert.ok(targets.every(t=>t.disposed));
+}
+
+test("Ring compositor restores scene visibility and keeps its render targets stable during focus changes",async()=>{
+  exerciseComicRenderer(await read("mini-sim/assets/js/ring-platformer.js"),assert);
+});

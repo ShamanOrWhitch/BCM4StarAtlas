@@ -5175,7 +5175,6 @@
         }
         if (mode !== "multi" || players.length < 2) {
           splitActive = false;
-          splitDivider.hidden = true;
           return;
         }
         const p1 = players[0], p2 = players[1];
@@ -5303,8 +5302,13 @@
         // Two overlapping partial-height targets, not two full-screen renders.
         // Limit extra GPU memory on high-DPI/mobile devices.
         const scale=Math.min(1.25,Math.max(.5,Number(renderer.getPixelRatio?.())||1),1600/layout.w,1200/layout.h);
-        [layout.upper,layout.lower].forEach((view,index)=>{
-          comicPage.targets[index].setSize(Math.max(1,Math.round(view.w*scale)),Math.max(1,Math.round(view.h*scale)));
+        // Use a stable maximum panel-height envelope. The camera aspect
+        // still follows the logical panel; only raster sampling density varies.
+        // Avoid reallocating GPU textures every frame during boss emphasis.
+        const targetW=Math.max(1,Math.round(layout.w*scale));
+        const targetH=Math.max(1,Math.round(Math.min(layout.h,Math.ceil(layout.h*.66)+4)*scale));
+        comicPage.targets.forEach(target=>{
+          if(target.width!==targetW||target.height!==targetH)target.setSize(targetW,targetH);
         });
         const u=comicPage.mesh.material.uniforms;
         u.center.value=layout.center;u.slope.value=layout.slope;u.gutter.value=layout.gutter;
@@ -5314,6 +5318,9 @@
       }
 
       function setComicFrame(active,fallbackSplit=false) {
+        const frameMode=active?(fallbackSplit?"fallback":"page"):"off";
+        if(splitDivider.dataset.comicFrame===frameMode)return;
+        splitDivider.dataset.comicFrame=frameMode;
         splitDivider.hidden=!active;
         splitDivider.style.boxSizing="border-box";
         splitDivider.style.border=active?"6px solid #e2d4b9":"0";
@@ -5358,7 +5365,10 @@
           const goal=importance(players[1])-importance(players[0]);
           comicEmphasis+=(goal-comicEmphasis)*.1;
           const layout=comicPageLayout(viewW,viewH,comicEmphasis);
-          if (!previousTarget) page=ensureComicPage(renderer,layout);
+          if (!previousTarget) {
+            try { page=ensureComicPage(renderer,layout); }
+            catch(error){disposeComicPage();page=null;}
+          }
           const half=Math.max(1,Math.floor(viewH/2));
           views = [
             { ...(page?layout.upper:{x:0,y:half,w:viewW,h:Math.max(1,viewH-half)}), player: players[0], camera: cameraOne },
@@ -5381,6 +5391,7 @@
 
         setComicFrame(true,views.length>1&&!page);
         renderer.setScissorTest(!page);
+        const shotVisibility=weaponShots.map(shot=>[shot.mesh.visible,shot.glow.visible]);
         try {
         for (const [index,view] of views.entries()) {
           const target = view.target || cameraTargetFor(view.player);
@@ -5414,6 +5425,7 @@
         }
         } finally {
           if(page)renderer.setRenderTarget(previousTarget);
+          weaponShots.forEach((shot,index)=>{shot.mesh.visible=shotVisibility[index][0];shot.glow.visible=shotVisibility[index][1];});
           renderer.setScissorTest(false);
           renderer.setViewport(0, 0, viewW, viewH);
           renderer.autoClear = oldAutoClear;
