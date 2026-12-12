@@ -1,6 +1,6 @@
 import { createSeededRandom } from "./seed";
 import {createLapGhost,ghostTrackKey} from "./race-ghost";
-import {velocity,pairImpulse,wallImpulse,damageSystems} from "./race-contact";
+import {velocity,pairImpulse,wallImpulse,damageSystems,sweptContact,ramContactScale,restoreSystems,type ContactPoint} from "./race-contact";
 import {createOpenRoadWorld,gateCrossing} from "./race-open-world";
 import {stepElevation,sameElevation,guideViaduct,rampHeight,type DeckGoal} from "./race-elevation";
 import { loadRaceKind, loadRaceLevel, raceModeFor, type RaceKind, type RaceMode } from "./race-modes";
@@ -612,7 +612,8 @@ function applyItem(race: Race, index: number) {
   car.item = null;
   if (kind === "repair") {
     car.hull = Math.min(100, car.hull + 35);
-    car.engine = Math.min(100, car.engine + 35);
+    restoreSystems(car,35);
+    car.misfire=0;car.engineTick=0;
     return;
   }
   if (kind === "armour") { car.armour = 10; return; }
@@ -783,6 +784,14 @@ function aiDrive(car: Car, race: Race, dt: number): DriveInput {
         steer:Math.max(-1,Math.min(1,err/.38)),drift:false,handbrake:false,use:false};
     }
   }
+  // Damaged derby pilots value a real supply box over another ram.
+  // They do not receive the road-race automatic repair.
+  const service=race.mode.kind==="derby"&&(car.hull<48||Math.min(car.engine,car.left,car.right,car.brake)<42);
+  const repairNow=car.item==="repair"&&service&&!car.useHeld;
+  const supply=service&&!car.item?race.boxes.filter(b=>b.alive&&
+      (!race.openWorld||sameElevation(car.altitude,race.openWorld.height(b.x,b.z),1.5))&&
+      forwardDelta(car.s,b.s,track.length)>0&&forwardDelta(car.s,b.s,track.length)<95)
+    .sort((a,b)=>forwardDelta(car.s,a.s,track.length)-forwardDelta(car.s,b.s,track.length))[0]:null;
   const look = 12 + Math.min(14, Math.max(0, car.speed) * 0.32);
   let ahead = sampleAt(track, car.s + look);
   // Slalom: steer straight for the centre of the next gate.
@@ -797,6 +806,10 @@ function aiDrive(car: Car, race: Race, dt: number): DriveInput {
       ahead = sampleAt(track, car.s + Math.min(look, Math.max(4, next.d - 2)));
     }
     gateClose = Boolean(next && next.d < 34);
+  }
+  if(supply){
+    const d=forwardDelta(car.s,supply.s,track.length);
+    line=supply.lat;ahead=sampleAt(track,car.s+Math.min(look,Math.max(2,d)));
   }
   // Traps lie still, mobs walk across: a rival takes the nearest one ahead by its side and aims
   // past it, so the gate line does not drag it through. Its path to the aim is a straight line
@@ -831,9 +844,9 @@ function aiDrive(car: Car, race: Race, dt: number): DriveInput {
     ahead = sampleAt(track, car.s + d + 3);
   }
   // Derby: hunt (derbyHunt). An obstacle ahead with the prey ahead comes first: the dodge above.
-  if (race.mode.kind === "derby") {
+  if (race.mode.kind === "derby"&&!supply) {
     const hunt = derbyHunt(car, race, Boolean(dodge),dt);
-    if (hunt) return hunt;
+    if (hunt) return {...hunt,use:repairNow||hunt.use};
   }
   const desired = Math.atan2(
     -(ahead.x + ahead.nx * line - car.x),
@@ -852,8 +865,9 @@ function aiDrive(car: Car, race: Race, dt: number): DriveInput {
   if (gap > 70) target += 4.5;
   if (gap < -90) target -= 3;
   if (car.slick > 0) target -= 8;
+  if(supply)target=Math.min(target,22);
   car.aiClock += dt;
-  const use = Boolean(car.item) && car.aiClock > 4.2 && Math.abs(err) < 0.4;
+  const use = repairNow||(Boolean(car.item) && car.aiClock > 4.2 && Math.abs(err) < 0.4);
   if (use) car.aiClock = 0;
   return {
     throttle: car.speed < target ? 1 : 0.2,
@@ -867,6 +881,8 @@ function aiDrive(car: Car, race: Race, dt: number): DriveInput {
 }
 
 function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
+  // The wreck mesh, collision obstacle and car must share exactly one pose.
+  if(car.wrecked){car.speed=0;car.lat=0;car.boost=0;return;}
   const track = race.track;
   if(race.openWorld&&car.altitude===null)car.altitude=race.openWorld.height(car.x,car.z);
   const grip=race.openWorld&&car.airT>0?.08:1;
@@ -1066,8 +1082,10 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
 
   if (sp < 2.5 && !car.finished && (car.ai || input.throttle > 0.2)) car.stuck += dt;
   else car.stuck = 0;
-  if (!open&&car.ai && car.stuck > 3.2) respawnCar(car, track);
-  if (!open&&car.you && car.stuck > 2.4) respawnCar(car, track);
+  if (!open&&race.mode.kind!=="derby"&&car.ai && car.stuck > 3.2) respawnCar(car, track);
+  if (!open&&race.mode.kind!=="derby"&&car.you && car.stuck > 2.4) respawnCar(car, track);
+  // A stuck derby rival reverses to escape; no free teleport to a checkpoint.
+  if(!open&&race.mode.kind==="derby"&&car.ai&&car.stuck>2.4){car.aiBack=Math.max(car.aiBack,1.4);car.stuck=0;}
   if (car.you && car.wrongT > 1.7 && race.mode.kind !== "derby") respawnCar(car, track);
 
   const pressed = input.use && !car.useHeld;
@@ -1104,7 +1122,7 @@ function eliminate(race: Race) {
  * its wreck, which hurts whoever runs into it. The player's clock runs down; a solid hit gives 4 s, a wreck 15 s.
  * Outcomes: every rival wrecked (win), the laps done (finish order), the player wrecked or out of time (lose).
  */
-function derbyStep(race: Race, dt: number) {
+function derbyStep(race: Race, dt: number, previous: ContactPoint[]) {
   const cars = race.cars;
   const you = cars[0];
   const k = race.mode.ramDamage || 1;
@@ -1114,7 +1132,7 @@ function derbyStep(race: Race, dt: number) {
     car.finished = true;
     car.out = true;
     car.finishTime = race.time;
-    car.speed = 0;
+    car.speed = 0;car.lat=0;car.boost=0;car.drift=0;car.drifting=false;
     race.wrecks.push({ x: car.x, z: car.z, yaw: car.yaw, car: cars.indexOf(car) });
     if (by && by.you && !car.you) race.timeLeft += 15;
   };
@@ -1125,7 +1143,7 @@ function derbyStep(race: Race, dt: number) {
     car.ramBoost = Math.max(0, car.ramBoost - dt);
     car.rampCd = Math.max(0, car.rampCd - dt);
     // Ramps: a fast car crossing one leaves the ground on an arc as high as its speed allows.
-    if(race.openWorld)continue;
+    if(race.openWorld||car.wrecked)continue;
     if (car.airT > 0) {
       car.airT += dt;
       const t = car.airT / car.airDur;
@@ -1184,15 +1202,19 @@ function derbyStep(race: Race, dt: number) {
       const a = cars[i], b = cars[j];
       if (a.wrecked || b.wrecked || (a.finished && !a.you) || (b.finished && !b.you)) continue;
       if (race.openWorld?!sameElevation(a.altitude,b.altitude):a.airT>0||b.airT>0)continue;
-      const dx = b.x - a.x, dz = b.z - a.z;
-      const d = Math.hypot(dx, dz);
-      if (d >= 3 || d < 1e-6) continue;
-      const nx = dx / d, nz = dz / d;
+      const contact=sweptContact(previous[i],a,previous[j],b,3);
+      if(!contact)continue;
+      const {nx,nz,t,depth}=contact;
+      if(t<1){
+        // Move both to the instant of impact before resolving velocity.
+        a.x=previous[i].x+(a.x-previous[i].x)*t;a.z=previous[i].z+(a.z-previous[i].z)*t;
+        b.x=previous[j].x+(b.x-previous[j].x)*t;b.z=previous[j].z+(b.z-previous[j].z)*t;
+      }
       const av=velocity(a),bv=velocity(b);
       const avx=av.x,avz=av.z,bvx=bv.x,bvz=bv.z;
       const closing = pairImpulse(a,b,nx,nz);
       // Pushed apart either way, so cars never sit inside each other.
-      const push = (3 - d) / 2;
+      const push = (depth+.002) / 2;
       a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
       if (closing < 2.5 || a.ramCd > 0 || b.ramCd > 0) continue;
       // Whose nose went in: the one moving harder toward the other.
@@ -1200,13 +1222,14 @@ function derbyStep(race: Race, dt: number) {
       const hitter = aIn >= bIn ? a : b, hit = hitter === a ? b : a;
       // Owner 30.11.2026: "кораблик в гонках слишком слабый, а у ПК-персонажей слишком силён": the player's rams count
       // half again, a rival's on the player 60%.
-      const dmg = closing * 1.7 * k * (hitter.ramBoost > 0 ? 1.8 : 1) * (hit.armour > 0 ? 0.5 : 1)
+      const onHitter=localDir(hitter,hitter===a?nx:-nx,hitter===a?nz:-nz);
+      const dmg = closing * 1.7 * k * ramContactScale(onHitter.z) * (hitter.ramBoost > 0 ? 1.8 : 1) * (hit.armour > 0 ? 0.5 : 1)
         * (hitter.you ? 1.5 : 1) * (hit.you ? 0.6 : 1);
       // Where it landed: on the rammed car, the side the other came from; on the rammer, its nose.
       const towardHitter = hit === b ? { x: -nx, z: -nz } : { x: nx, z: nz };
       const onHit = localDir(hit, towardHitter.x, towardHitter.z);
       hurt(hit, { x: onHit.x, z: onHit.z, power: dmg });
-      hurt(hitter, { x: 0, z: -1, power: dmg * 0.3 });
+      hurt(hitter, { ...onHitter, power: dmg * 0.3 });
       hit.hull = Math.max(0, hit.hull - dmg);
       hitter.hull = Math.max(0, hitter.hull - dmg * 0.3);
       // Velocity was resolved by the contact impulse; do not overwrite it with arcade speed multipliers.
@@ -1221,16 +1244,16 @@ function derbyStep(race: Race, dt: number) {
   for (const w of race.wrecks) {
     for (const car of cars) {
       if (car.wrecked || car.airT>0 || cars.indexOf(car) === w.car || (race.openWorld&&!sameElevation(car.altitude,cars[w.car]?.altitude??null))) continue;
-      const dx = car.x - w.x, dz = car.z - w.z;
-      const d = Math.hypot(dx, dz);
-      if (d >= 3.2 || d < 1e-6) continue;
-      car.x = w.x + (dx / d) * 3.2;
-      car.z = w.z + (dz / d) * 3.2;
-      if (car.wreckCd === 0) {
-        car.speed *= 0.55;
-        car.hull = Math.max(0, car.hull - 3);
-        car.wreckCd = 0.8;
-        if (car.hull <= 0) wreck(car, null);
+      const contact=sweptContact(w,w,previous[cars.indexOf(car)],car,3.2);
+      if(!contact)continue;
+      const {nx,nz}=contact;
+      car.x=w.x+nx*3.202;car.z=w.z+nz*3.202;
+      const closing=wallImpulse(car,nx,nz);
+      if(car.wreckCd===0&&closing>4){
+        const damage=Math.min(28,(closing-4)*.65)*(car.armour>0?.5:1);
+        car.hull=Math.max(0,car.hull-damage);hurt(car,{...localDir(car,-nx,-nz),power:damage});
+        car.wreckCd=.8;car.hit="ram";car.hazardCd=.6;
+        if(car.hull<=0)wreck(car,null);
       }
     }
   }
@@ -1310,7 +1333,8 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
       this.time += dt;
       this.go = Math.max(0, this.go - dt);
       if(this.mode.kind==="derby")updateDerbyHunter(this,dt);
-      const intents=this.cars.map(car=>car.you?input:aiDrive(car,this,dt));
+      const previous=this.cars.map(car=>({x:car.x,z:car.z}));
+      const intents=this.cars.map(car=>car.you?input:car.wrecked?{throttle:0,brake:0,steer:0,drift:false,use:false}:aiDrive(car,this,dt));
       for(let i=0;i<this.cars.length;i++)stepCar(this.cars[i],intents[i],dt,this);
       for (const box of this.boxes) {
         if (!box.alive) {
@@ -1355,7 +1379,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
       const you = this.cars[0];
       const inside = carInPit(you, this.track, this.pit)&&(!this.openWorld||sameElevation(you.altitude,this.openWorld.height(you.x,you.z),1));
       const hurt = you.hull < 98 || you.engine < 98||Math.min(you.left,you.right,you.brake)<98;
-      if (!this.pitting && hurt && you.speed < 26 && inside) this.pitting = true;
+      if (!this.pitting && hurt && !you.wrecked && Math.abs(you.speed) < 26 && inside) this.pitting = true;
       if (this.pitting && !inside && you.speed > 10) this.pitting = false;
       this.slicks = this.slicks.filter((slick) => {
         slick.life -= dt;
@@ -1369,7 +1393,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
         });
         return true;
       });
-      if (this.mode.kind === "derby") derbyStep(this, dt);
+      if (this.mode.kind === "derby") derbyStep(this, dt, previous);
       rank(this.cars, this.track.length);
       eliminate(this);
       if(you.lapInvalid)this.ghost.invalidate();
@@ -1466,7 +1490,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
     },
     patch() {
       const you = this.cars[0];
-      if (!this.pitting) return you.hull;
+      if (!this.pitting||you.wrecked) return you.hull;
       you.hull = Math.min(100, you.hull + 34);
       you.engine = Math.min(100, you.engine + 34);
       you.left=Math.min(100,you.left+34);you.right=Math.min(100,you.right+34);you.brake=Math.min(100,you.brake+34);

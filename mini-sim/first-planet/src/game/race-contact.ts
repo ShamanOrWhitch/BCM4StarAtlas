@@ -35,3 +35,30 @@ export function damageSystems(c:DriveSystems,localX:number,localZ:number,power:n
   if(localX<-.25)c.left=Math.max(0,c.left-dmg*.56);
   if(localX>.25)c.right=Math.max(0,c.right-dmg*.56);
 }
+
+/** Continuous circle contact in the relative frame. Returns the first
+ * entry, even if the two endpoints have already passed one another.
+ * A pair starting overlapped and moving apart is not rewound. */
+export type ContactPoint={x:number;z:number};
+export function sweptContact(a0:ContactPoint,a1:ContactPoint,b0:ContactPoint,b1:ContactPoint,r:number){
+  const x=b0.x-a0.x,z=b0.z-a0.z,dx=b1.x-a1.x-x,dz=b1.z-a1.z-z;
+  const endX=x+dx,endZ=z+dz,end=Math.hypot(endX,endZ);
+  const c=x*x+z*z-r*r,A=dx*dx+dz*dz,B=x*dx+z*dz;
+  let t=1;
+  if(c>=0&&A>1e-10&&B<0){
+    const disc=B*B-A*c;
+    if(disc>=0){const entry=(-B-Math.sqrt(disc))/A;if(entry>=0&&entry<=1)t=entry;}
+  }
+  if(t===1&&end>=r)return null;
+  let nx=x+dx*t,nz=z+dz*t;
+  const len=Math.hypot(nx,nz);
+  if(len<1e-8){const original=Math.hypot(x,z);nx=original>1e-8?x/original:1;nz=original>1e-8?z/original:0;}
+  else{nx/=len;nz/=len;}
+  return {t,nx,nz,depth:t<1?0:Math.max(0,r-end)};
+}
+/** Angle of the actual impact, not the assumed nose of the faster car. */
+export function ramContactScale(localZ:number){return .58+.42*Math.max(0,Math.min(1,-localZ));}
+export function restoreSystems(c:DriveSystems,amount:number){
+  c.engine=Math.min(100,c.engine+amount);c.left=Math.min(100,c.left+amount);
+  c.right=Math.min(100,c.right+amount);c.brake=Math.min(100,c.brake+amount);
+}
