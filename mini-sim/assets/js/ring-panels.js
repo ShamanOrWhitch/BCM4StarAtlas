@@ -79,6 +79,36 @@
     };
   }
 
+  // Body collision against solid tiles; touching an edge is not penetration.
+  // Crumbling plates remain one-way surfaces, owned by the live platform list.
+  function panelBodyBlocked(grid,left,x,y,body) {
+    if(!grid?.length)return false;
+    const eps=.00001,w=body.halfWidth,h=body.height;
+    const c0=Math.max(0,Math.floor(x-left-w+eps)),c1=Math.min(grid[0].length-1,Math.floor(x-left+w-eps));
+    const r0=Math.max(0,Math.floor(y+eps)),r1=Math.min(grid.length-1,Math.floor(y+h-eps));
+    for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)
+      if(SOLID[grid[grid.length-1-r][c]])return true;
+    return false;
+  }
+  // Axis-separated sweep, refined at first contact. No tunnelling through a
+  // one-tile wall on a slow frame, and no full-frame rollback at the edge.
+  function sweepPanelBody(grid,left,x,y,delta,axis,body) {
+    if(!Number.isFinite(delta)||!delta)return {value:axis==="x"?x:y,blocked:false};
+    const from=axis==="x"?x:y;
+    const blockedAt=v=>panelBodyBlocked(grid,left,axis==="x"?v:x,axis==="y"?v:y,body);
+    if(blockedAt(from))return {value:from,blocked:true};
+    const steps=Math.max(1,Math.ceil(Math.abs(delta)/.08));
+    let last=from;
+    for(let n=1;n<=steps;n++){
+      const next=from+delta*n/steps;
+      if(!blockedAt(next)){last=next;continue;}
+      let lo=last,hi=next;
+      for(let i=0;i<12;i++){const mid=(lo+hi)*.5;if(blockedAt(mid))hi=mid;else lo=mid;}
+      return {value:lo,blocked:true};
+    }
+    return {value:from+delta,blocked:false};
+  }
+
   function crossable(grid) {
     var at = makeAt(grid);
     var solid = function (c, r) { return r < 0 ? true : !!SOLID[at(c, r)]; };
@@ -436,6 +466,7 @@
 
   root.BCMRingPanels = {
     buildPanel: buildPanel, cellSeed: cellSeed, crossable: crossable, CHUNKS: CHUNKS,
+    panelBodyBlocked: panelBodyBlocked, sweepPanelBody: sweepPanelBody,
     panelDoors,cyclePanelDoor,doorContact,hatchContact,panelHatch,
     slicerClosedAt: slicerClosedAt,
     buildFlightPanel: buildFlightPanel, flightGapAt: flightGapAt, flightPitAt: flightPitAt, flightCrossable: flightCrossable, flightVelocity: flightVelocity, flightGateHit: flightGateHit, FLIGHT: FLIGHT

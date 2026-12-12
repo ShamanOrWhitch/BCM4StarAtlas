@@ -4843,11 +4843,11 @@
             }
             if(side)player.vx=0;
             player.worldX=Math.max(path.homeX-path.half+.35,Math.min(path.homeX+path.half-.35,player.worldX));
-            if(path.solidAt){
+            if(path.panelGrid&&!player.hang){
               const body=window.BCMCrewCore?.crewBodyDimensions(player.bodyScale)||{halfWidth:.32,height:1.7};
-              const lead=player.worldX+(player.worldX>=previousX?body.halfWidth:-body.halfWidth);
-              const stuck=path.solidAt(previousX,player.worldY+.06,player.worldY+body.height);
-              if(!stuck&&player.worldX!==previousX&&path.solidAt(lead,player.worldY+.06,player.worldY+body.height)){player.worldX=previousX;player.vx=0;}
+              const hit=window.BCMRingPanels.sweepPanelBody(path.panelGrid,path.homeX-path.half,
+                previousX,player.worldY,player.worldX-previousX,"x",body);
+              player.worldX=hit.value;if(hit.blocked)player.vx=0;
             }
           } else player.worldX = Math.max(-49, Math.min(worldState.exitX + 1.5, player.worldX));
           worldState.barriers.forEach((barrier) => {
@@ -4966,6 +4966,12 @@
           // Below the floor line of a flight panel the abyss pulls harder: the fall reads at once.
           if (flightPanel && player.worldY < 0) player.vy -= gravity * 2 * motionDt;
           player.worldY += player.vy * motionDt;
+          if(path?.panelGrid&&!playerInLarge&&!flightPanel&&player.vy>0){
+            const body=window.BCMCrewCore?.crewBodyDimensions(player.bodyScale)||{halfWidth:.32,height:1.7};
+            const hit=window.BCMRingPanels.sweepPanelBody(path.panelGrid,path.homeX-path.half,
+              player.worldX,previousY,player.worldY-previousY,"y",body);
+            player.worldY=hit.value;if(hit.blocked)player.vy=0;
+          }
           if (player.qaTrack) { player.qaTrack.peak = Math.max(player.qaTrack.peak, player.worldY); player.qaTrack.frames += 1; if (player.vx > 0 && player.qaTrack.vx.length < 40) player.qaTrack.vx.push(+player.vx.toFixed(2)); if (player.qaTrack.ys.length < 40) player.qaTrack.ys.push([+player.worldY.toFixed(2), +player.vy.toFixed(2), +dt.toFixed(3), playerInput.jump ? 1 : 0]); }
           if (bossFlight && player.worldY > flightBoss.moves.ceiling) {
             player.worldY = flightBoss.moves.ceiling; player.vy = Math.min(0, player.vy);
@@ -4975,7 +4981,7 @@
             const overPit = (bossFlight && flightBoss.moves.pitAt(player.worldX)) ||
               (flightPanel && player.worldX > path.flight.pitMinX && player.worldX < path.flight.pitMaxX);
             const landing = worldState.platforms.filter((platform) =>
-              player.worldX >= platform.minX && player.worldX <= platform.maxX &&
+              !platform.gone && player.worldX >= platform.minX && player.worldX <= platform.maxX &&
               previousY >= platform.y && player.worldY <= platform.y &&
               !(overPit && platform.y <= 0.01)
             ).sort((a,b)=>b.y-a.y)[0];
@@ -4998,8 +5004,7 @@
           // Grip only a real platform with room to stand; flight panels keep their own physics.
           if (path && !playerInLarge && !flightPanel && !lowGravity && path.ledgeAt && window.BCMCrewCore && window.BCMCrewCore.crewLedgeStep) {
             const body=window.BCMCrewCore.crewBodyDimensions(player.bodyScale);
-            const clear=(x,y,d=body)=>[-d.halfWidth,0,d.halfWidth].every(dx=>
-              !path.solidAt(x+dx,y+.06,y+d.height));
+            const clear=(x,y,d=body)=>!window.BCMRingPanels.panelBodyBlocked(path.panelGrid,path.homeX-path.half,x,y,d);
             const support = h => worldState.platforms.find(p => p.cellPanel && !p.gone && Math.abs(p.y-h.top)<0.02 &&
               h.edgeX+h.dir*body.standOffset >= p.minX && h.edgeX+h.dir*body.standOffset <= p.maxX);
             const valid = h => !!support(h) && clear(h.edgeX+h.dir*body.standOffset,h.top);

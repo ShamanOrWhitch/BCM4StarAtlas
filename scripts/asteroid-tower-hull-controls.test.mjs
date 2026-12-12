@@ -647,3 +647,24 @@ test("Crew mantle respects species reach, exposed supports, swept obstruction an
  const C=Function(c.slice(c.indexOf("  const HANG_DROP ="),c.indexOf("  // A cut-out's forearm"))+";return {crewBodyDimensions,crewFindLedge,crewLedgeStep};")();
  exerciseMantle(C,assert);
 });
+
+function exercisePanelSweep(P,assert){
+  const grid=["......","..B...","......","...M.."];
+  const large={halfWidth:.32,height:1.7},small={halfWidth:.16,height:.82};
+  const near=(a,b)=>assert.ok(Math.abs(a-b)<.001);
+  let hit=P.sweepPanelBody(grid,0,1,0,4,"x",large);
+  assert.ok(hit.blocked);near(hit.value,2.68);
+  hit=P.sweepPanelBody(grid,0,5,0,-4,"x",large);assert.ok(hit.blocked);near(hit.value,4.32);
+  hit=P.sweepPanelBody(grid,0,2.5,0,3,"y",large);assert.ok(hit.blocked);near(hit.value,.3);
+  hit=P.sweepPanelBody(grid,0,2.5,0,3,"y",small);assert.ok(hit.blocked);near(hit.value,1.18);
+  assert.equal(P.panelBodyBlocked(grid,0,3.5,1,large),false);
+  assert.equal(P.sweepPanelBody(["......","..K...","......"],0,2.5,0,2,"y",small).blocked,false);
+  assert.equal(P.sweepPanelBody(grid,100,101,0,0,"x",large).value,101);
+  const translated=P.sweepPanelBody(grid,100,101,0,4,"x",large);
+  near(translated.value,102.68);
+}
+
+test("Ring tile sweep stops fast movement and head impacts without blocking one-way plates",async()=>{
+ const source=await read("mini-sim/assets/js/ring-panels.js");const root={};Function("window","globalThis",source)(root,root);exercisePanelSweep(root.BCMRingPanels,assert);
+ const ring=await read("mini-sim/assets/js/ring-platformer.js");assert.match(ring,/sweepPanelBody\(path\.panelGrid,path\.homeX-path\.half/);
+});
