@@ -312,6 +312,43 @@
     return texture;
   }
   function generateTower(seed, options = {}) {
+    // A second, static maintenance route links the opposite sides of the
+    // real door pairs. Search in floor order; each edge is an ordinary jump
+    // or walk-off. The route is deterministic and does not need a new seed.
+    function buildServiceRoute(cells,path,levels,sectors,doorLevels) {
+      if(sectors<12||sectors%2||doorLevels.length<2)return [];
+      const key=(l,s)=>l+":"+wrapSector(s,sectors);
+      const primary=l=>path[levels-1-l];
+      const opposite=l=>wrapSector(primary(l)+sectors/2,sectors);
+      const distance=(a,b)=>Math.min(wrapSector(a-b,sectors),wrapSector(b-a,sectors));
+      const result=[];
+      for(let i=1;i<doorLevels.length;i++){
+        const start=doorLevels[i-1],end=doorLevels[i];
+        let previous=new Map([[opposite(start),{cost:0,trail:[opposite(start)]}]]);
+        for(let level=start+1;level<=end;level++){
+          const next=new Map();
+          for(let s=0;s<sectors;s++){
+            const endpoint=level===end;
+            if(endpoint?s!==opposite(level):distance(s,primary(level))<4)continue;
+            const cell=cells.get(key(level,s));
+            if(!endpoint&&(cell?.object==="door"||cell?.object==="landing"))continue;
+            for(const [from,record] of previous){
+              const delta=distance(from,s);
+              if(delta<1||delta>2)continue;
+              const cost=record.cost+distance(s,opposite(level))*3+(delta===2?2:0)+(cell?.object?1:0);
+              if(cost>=(next.get(s)?.cost??Infinity))continue;
+              next.set(s,{cost,trail:[...record.trail,s]});
+            }
+          }
+          previous=next;
+        }
+        const found=previous.get(opposite(end));
+        if(!found)return [];
+        for(let j=i===1?0:1;j<found.trail.length;j++)result.push({level:start+j,sector:found.trail[j]});
+      }
+      return result;
+    }
+
     const rand = mulberry32(seed);
     const sectors = options.sectors || 18;
     const levels = options.levels || 46;
@@ -354,7 +391,7 @@
       const wide = temperament > 0.62;
       // Shorter route jumps and fewer sharp switches make random seeds fairer
       // without changing the tower's dimensions or its guaranteed landing path.
-      const maxDelta = wide ? 1 + Math.floor(rand() * 3) : (level % 4 === 0 ? 2 : 1);
+      const maxDelta = wide ? Math.min(2, 1 + Math.floor(rand() * 3)) : (level % 4 === 0 ? 2 : 1);
       let delta = 0;
       if (rand() < (temperament < 0.28 ? 0.87 : 0.78)) {
         if (biasLeft <= 0) {
@@ -364,6 +401,9 @@
         biasLeft -= 1;
         delta = turnBias * (1 + Math.floor(rand() * maxDelta));
       }
+      // The two-floor approaches to the service doors must have a real
+      // edge to walk off on descent (a same-column platform would block it).
+      if(!delta&&(level<=1||level>=levels-3))delta=turnBias;
       sector = wrapSector(sector + delta, sectors);
       path.push(sector);
 
@@ -380,7 +420,8 @@
       });
     }
 
-    const forcedDoorLevels = [8, 18, 28, 38].filter(level=>level>4&&level<levels-3);
+    const forcedDoorLevels = [...new Set([2,8,18,28,38,levels-3])]
+      .filter(level=>level>0&&level<levels-1).sort((a,b)=>a-b);
     for (let level = 0; level < levels; level++) {
       const routeSector = path[levels - 1 - level];
       const sideCount = 1 + Math.floor(rand() * 2);
@@ -451,7 +492,7 @@
     // They sit on the generated safe path, so the player can actually discover
     // the passage instead of waiting for a rare side-cell roll.
     for (const forcedLevel of forcedDoorLevels) {
-      if (forcedLevel <= 4 || forcedLevel >= levels - 3) continue;
+      if (forcedLevel <= 0 || forcedLevel >= levels - 1) continue;
 
       const routeSector = path[levels - 1 - forcedLevel];
       if (routeSector == null) continue;
@@ -511,6 +552,33 @@
       ? CONFIG.planetMaps[Math.floor(rand() * CONFIG.planetMaps.length)]
       : "";
 
+    // Endpoints and their approach floors stay stable for both directions.
+    // The intermediate main route retains ice, lifts and optional hazards.
+    for(const level of [1,levels-2])if(level>0&&level<levels-1){
+      const cell=cells.get(key(level,path[levels-1-level]));
+      if(cell&&["lift","ice"].includes(cell.surface))cell.surface="platform";
+    }
+    const servicePath=buildServiceRoute(cells,path,levels,sectors,forcedDoorLevels);
+    for(const {level,sector} of servicePath){
+      const old=cells.get(key(level,sector));
+      const door=old?.object==="door";
+      setCell(level,sector,{surface:"platform",serviceRoute:true,
+        object:door?"door":old?.object==="safebox"?"safebox":null});
+    }
+
+    // Keep the short entry/exit paths physically open. Side scaffolding
+    // next to a departure floor must not bridge the intended drop.
+    if(servicePath.length)for(const level of [1,2,levels-2,levels-1]){
+      if(level<=0||level>=levels)continue;
+      const from=path[levels-1-level],to=path[levels-level];
+      const positive=wrapSector(to-from,sectors),negative=wrapSector(from-to,sectors);
+      const direction=positive<=negative?1:-1;
+      for(let d=1;d<=Math.min(positive,negative);d++){
+        const k=key(level,from+d*direction),cell=cells.get(k);
+        if(cell&&!cell.route&&!cell.serviceRoute&&cell.object!=="door")cells.delete(k);
+      }
+    }
+
     return {
       seed,
       sectors,
@@ -519,6 +587,7 @@
       cells,
       path,
       doors,
+      servicePath,
       planetMap
     };
   }
@@ -1302,6 +1371,7 @@
 
       towerRoot.add(mesh);
       platformMeshes.push(mesh);
+      (tower.meshByCell ||= new Map()).set(cell,mesh);
       return mesh;
     }
 
@@ -1842,6 +1912,20 @@
         makeSurface(cell);
         makeObject(cell);
       }
+      // One instanced draw call marks the alternate route independently of
+      // the GLB platform atlas. No per-floor texture or material allocation.
+      if(tower.servicePath.length){
+        const marker=new THREE.InstancedMesh(new THREE.BoxGeometry(2.45,.055,.12),
+          new THREE.MeshBasicMaterial({color:0x42d6c2}),tower.servicePath.length);
+        marker.name="tower-service-route-treads";
+        const dummy=new THREE.Object3D();
+        tower.servicePath.forEach(({level,sector},i)=>{
+          const angle=sector*sectorWidth(),r=radius+1.73;
+          dummy.position.set(Math.sin(angle)*r,cellBaseY({level})+.265,Math.cos(angle)*r);
+          dummy.rotation.y=angle;dummy.updateMatrix();marker.setMatrixAt(i,dummy.matrix);
+        });
+        marker.instanceMatrix.needsUpdate=true;marker.frustumCulled=false;towerRoot.add(marker);
+      }
       updateLiftMotion(liftClock);
       ensureTowerKit();
 
@@ -2021,7 +2105,7 @@
       }
 
       for (let i = 0; i < 2; i++) {
-        resetPlayer(i, i === 0 ? 0 : 0.85);
+        resetPlayer(i, i === 0 ? -0.075 : 0.075);
         doorTransit[i] = null;
         if (doorTransitLayers[i]) doorTransitLayers[i].hidden = true;
       }
@@ -2040,7 +2124,7 @@
       const startLevel = ascentMode ? 0 : tower.levels - 1;
       const topSector = ascentMode ? tower.path[tower.path.length - 1] : tower.path[0];
       const cell = tower.cells.get(startLevel + ":" + topSector);
-      const startY = cell ? cellWorldY(cell) + 0.9 : 0;
+      const startY = cell ? cellWorldY(cell) + 0.72 : 0;
       p.y = startY;
       p.vy = 0;
       p.parkour = window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : null;
@@ -2070,7 +2154,7 @@
       p.visualAngle = p.angle;
     }
 
-    function surfaceCandidates(player, previousY = player.y) {
+    function surfaceCandidates(player, previousY = player.y, previousPose = null) {
       const approximate = Math.round(
         (player.y + ((tower.levels - 1) * tower.stepY)) / tower.stepY
       );
@@ -2090,7 +2174,7 @@
           const cell = tower.cells.get(level + ":" + sector);
           if (!cell) continue;
 
-          const mesh = platformMeshes.find(m => m.userData.cell === cell);
+          const mesh = tower.meshByCell?.get(cell) || platformMeshes.find(m => m.userData.cell === cell);
           const meshX = mesh ? mesh.position.x : Math.sin(sector * sectorWidth()) * (radius + 1.2);
           const meshZ = mesh ? mesh.position.z : Math.cos(sector * sectorWidth()) * (radius + 1.2);
           const surfaceAngle = Math.atan2(meshX, meshZ);
@@ -2110,10 +2194,12 @@
           const da = Math.abs(angleDelta(player.angle, surfaceAngle));
           const platformHalfWidth = (cell.surface === "rock" ? rockPlatformWidth : platformWidth) / 2;
           const angularReach = Math.atan2(platformHalfWidth + footContactReach, Math.max(1, surfaceRadius));
-          if (da > angularReach) continue;
-
+          const priorX=mesh?.userData.liftPreviousX??meshX,priorZ=mesh?.userData.liftPreviousZ??meshZ;
+          const priorAngle=Math.atan2(priorX,priorZ),priorRadial=Math.hypot(priorX,priorZ)+.65;
           const targetRadial = surfaceRadius + 0.65;
-          if (Math.abs(player.radial - targetRadial) > 0.88) continue;
+          const travelAngle=previousPose?Math.abs(angleDelta(player.angle,previousPose.angle))+Math.abs(angleDelta(surfaceAngle,priorAngle)):0;
+          const travelRadial=previousPose?Math.abs(player.radial-previousPose.radial)+Math.abs(targetRadial-priorRadial):0;
+          if(da>angularReach+travelAngle||Math.abs(player.radial-targetRadial)>.88+travelRadial)continue;
 
           const y = mesh ? mesh.position.y : cellWorldY(cell);
           const priorY = mesh?.userData.liftPreviousY ?? y;
@@ -2125,7 +2211,8 @@
             dy,
             da,
             angle: surfaceAngle,
-            radial: targetRadial
+            radial: targetRadial,
+            priorAngle,priorRadial,angularReach
           });
         }
       }
@@ -2134,32 +2221,45 @@
       return candidates;
     }
 
-    function landingContact(candidates, previousY, currentY, grounded, currentCell) {
+    function landingContact(candidates, previousY, currentY, grounded, currentCell, sweep) {
+      // Evaluate the relative horizontal footprint at the actual crossing,
+      // not at the final rendered position of a moving lift or fast pilot.
+      const footprint=(c,t)=>{
+        if(!sweep||!Number.isFinite(c.angularReach))return true;
+        const angle=sweep.from.angle+angleDelta(sweep.to.angle,sweep.from.angle)*t;
+        const surface=(c.priorAngle??c.angle)+angleDelta(c.angle,c.priorAngle??c.angle)*t;
+        const radial=sweep.from.radial+(sweep.to.radial-sweep.from.radial)*t;
+        const support=(c.priorRadial??c.radial)+(c.radial-(c.priorRadial??c.radial))*t;
+        return Math.abs(angleDelta(angle,surface))<=c.angularReach&&Math.abs(radial-support)<=.88;
+      };
       // Stay attached to a surface only while the horizontal footprint is valid.
       if(grounded){
-        const support=candidates.find(c=>c.cell===currentCell && Math.abs(currentY-(c.y+.72))<=.35);
+        const support=candidates.find(c=>c.cell===currentCell && Math.abs(currentY-(c.y+.72))<=.35&&footprint(c,1));
         if(support)return support;
       }
       // Resolve the first contact from above. Never pull a descending character
       // upward through the underside of a higher platform.
       let hit=null, first=Infinity;
       for(const c of candidates){
+        if(grounded&&c.cell===currentCell)continue;
         const before=previousY-((c.priorY ?? c.y)+.72);
         const after=currentY-(c.y+.72);
         // Relative motion matters: a rising lift can catch a descending or
         // slower ascending pilot, while a retreating floor cannot pull one down.
         if(before<-.035 || after>.035 || after>before+1e-7)continue;
         const closing=before-after;
-        const t=closing>1e-7?Math.max(0,Math.min(1,before/closing)):0;
+        const t=closing>1e-7?Math.max(0,Math.min(1,before/closing)):1;
+        if(!footprint(c,t))continue;
         if(t<first-1e-7 || (Math.abs(t-first)<=1e-7&&(!hit||c.y>hit.y))){
           first=t;hit=c;
         }
       }
       return hit;
     }
-    function findLanding(player, previousY = player.y) {
+    function findLanding(player, previousY = player.y, previousPose = null) {
       if (player.knockUntil && performance.now() < player.knockUntil) return null;
-      return landingContact(surfaceCandidates(player,previousY),previousY,player.y,player.grounded,player.currentCell);
+      const sweep=previousPose?{from:previousPose,to:player}:null;
+      return landingContact(surfaceCandidates(player,previousY,previousPose),previousY,player.y,player.grounded,player.currentCell,sweep);
     }
 
     // Owner 12.12.2026: an accepted second jump brakes the fall and
@@ -2214,7 +2314,7 @@
     }
 
     function resetAfterHazard(index, message) {
-      resetPlayer(index, index === 0 ? 0 : 0.85);
+      resetPlayer(index, index === 0 ? -0.075 : 0.075);
       status.textContent = message;
     }
 
@@ -2302,6 +2402,8 @@
         const cell = mesh.userData.cell;
         if (cell.surface !== "lift") continue;
         mesh.userData.liftPreviousY = mesh.position.y;
+        mesh.userData.liftPreviousX = mesh.position.x;
+        mesh.userData.liftPreviousZ = mesh.position.z;
         const t = time * 0.001 * cell.motionSpeed + cell.phase;
         const base = cellBaseY(cell);
 
@@ -2367,7 +2469,7 @@
         return;
       }
 
-      const mesh = platformMeshes.find(m => m.userData.cell === p.currentCell);
+      const mesh = (typeof tower!=="undefined"&&tower.meshByCell?.get(p.currentCell)) || platformMeshes.find(m => m.userData.cell === p.currentCell);
       if (!mesh) {
         p.liftRide = null;
         return;
@@ -2408,7 +2510,7 @@
         doorTransit[index] = null;
         if (doorTransitLayers[index]) doorTransitLayers[index].hidden = true;
 
-        p.y = cellWorldY(destination) + 0.9;
+        p.y = cellWorldY(destination) + 0.72;
         p.vy = 0;
         p.grounded = true;
         p.parkour = window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : p.parkour;
@@ -2418,7 +2520,9 @@
         p.currentCell = destination;
         p.radial = playerWallRadius;
         p.angle = destination.sector * sectorWidth();
-        status.textContent = "ДВЕРЬ: ВЫХОД НА ПРОТИВОПОЛОЖНОЙ СТОРОНЕ";
+        status.textContent = destination.serviceRoute
+          ? "ДВЕРЬ: БИРЮЗОВЫЙ СЕРВИСНЫЙ МАРШРУТ"
+          : "ДВЕРЬ: ВЫХОД НА ОСНОВНОЙ МАРШРУТ";
         return;
       }
 
@@ -2495,6 +2599,7 @@
         if(p.grounded)p.vy=0;else p.vy -= gravity * dt;
       }
 
+      const previousPose={angle:p.angle,radial:p.radial};
       p.angle += (p.parkour?.horizontalVelocity || 0) * dt;
       if (!p.grounded) p.vy += verticalInput * trimPower * dt;
       if (!p.grounded && p.vy < 0) {
@@ -2513,7 +2618,7 @@
       }
       const wasGrounded = p.grounded;
       const previousCell = p.currentCell;
-      const landing = findLanding(p, previousY);
+      const landing = findLanding(p, previousY, previousPose);
 
       if (landing) {
         p.y = landing.y + 0.72;
@@ -3017,9 +3122,14 @@
           " · SECTOR " + wrapSector(Math.round(players[0].angle / sectorWidth()), tower.sectors) +
           " · SEED " + tower.seed;
         if (modeEl) {
-          modeEl.textContent = ascentMode
-            ? (mode === "multi" ? "КОМАНДА ВОЗВРАЩАЕТСЯ К H1" : "ВСТАНЬ НА H1 · ВЫХОД В КОСМОС")
-            : (mode === "multi" ? "КТО ПЕРВЫМ СПУСТИТСЯ ВНИЗ?" : "ПОРА СПУСТИТЬСЯ ВНИЗ");
+          const cell=players[0].currentCell;
+          modeEl.textContent = cell?.object==="door"&&cell.doorPair?.serviceRoute
+            ? "ДВЕРЬ · БИРЮЗОВЫЙ СЕРВИСНЫЙ МАРШРУТ"
+            : cell?.object==="door"&&cell.serviceRoute
+              ? "ДВЕРЬ · ВОЗВРАТ НА ОСНОВНОЙ МАРШРУТ"
+              : cell?.serviceRoute
+                ? "СЕРВИСНЫЙ МАРШРУТ · БИРЮЗОВЫЕ ПЛОЩАДКИ"
+                : ascentMode ? "ВСТАНЬ НА H1 · ВЫХОД В КОСМОС" : "ПОРА СПУСТИТЬСЯ ВНИЗ";
         }
       } else {
         levelEl.textContent =
@@ -3991,7 +4101,7 @@
           clearControls(i);
           doorTransit[i] = null;
           if (doorTransitLayers[i]) doorTransitLayers[i].hidden = true;
-          if (i < (mode === "multi" ? 2 : 1)) resetPlayer(i, i === 0 ? 0 : 0.85);
+          if (i < (mode === "multi" ? 2 : 1)) resetPlayer(i, i === 0 ? -0.075 : 0.075);
           else players[i].finished = true;
         }
         gameStarted = true;
