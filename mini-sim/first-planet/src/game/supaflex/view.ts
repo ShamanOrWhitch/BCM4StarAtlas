@@ -562,7 +562,10 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       return;
     }
     const q = roomRect(b), rw = q[2]-q[0]+1, rh=q[3]-q[1]+1;
-    const span = Math.max((rw + 5) * 0.62, rh + 5, (rw + 2) * 0.85 / Math.max(.35,camera.aspect));
+    const wide = rw > 21 || rh > 11;
+    const visibleW = wide ? Math.min(rw,21) : rw;
+    const visibleH = wide ? Math.min(rh,11) : rh;
+    const span = Math.max((visibleW + 5) * 0.62, visibleH + 5, (visibleW + 2) * 0.85 / Math.max(.35,camera.aspect));
     camera.position.set(look.x, look.y - span * 0.55, span * 1.55);
     camera.lookAt(look.x, look.y - 0.3, 0);
   }
@@ -695,7 +698,9 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       const e = 1 - Math.exp(-dt * 5);
       // The whole room in view, leaning toward the ball.
       const q = roomRect(b);
-      const tx = toX(b, (q[0] + q[2]) / 2) * 0.6 + toX(b, b.player.x) * 0.4, ty = toY(b, (q[1] + q[3]) / 2) * 0.6 + toY(b, b.player.y) * 0.4;
+      const wide=q[2]-q[0]+1>21||q[3]-q[1]+1>11;
+      const follow=wide ? .9 : .4;
+      const tx = toX(b, (q[0] + q[2]) / 2) * (1-follow) + toX(b, b.player.x) * follow, ty = toY(b, (q[1] + q[3]) / 2) * (1-follow) + toY(b, b.player.y) * follow;
       look.x += (tx - look.x) * e;
       look.y += (ty - look.y) * e;
       frame(b);

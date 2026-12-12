@@ -155,7 +155,7 @@ export function levelFor(seed: number, stage: number): Level {
     return bags[st].pop()!;
   };
   const rooms: Level[] = [];
-  const authoredSlots = [4, 5, 8, 9, 14, 20, 21];
+  const authoredSlots = [4, 5, 8, 9, 14, 20, 21, 15];
   const reserved = new Map(authoredSlots.map((slot, i) => [slot, AUTHORED_ROOMS[i]]));
   for (let k = 0; k < GRID * GRID; k += 1) { let t = pick(roomStage(stage, k));
     // First two rooms teach the board without mobs; the later seeded bag is unchanged.

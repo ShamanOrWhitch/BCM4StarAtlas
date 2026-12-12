@@ -455,8 +455,8 @@ test("authored puzzle families actually occur in tower and mixed sizes preserve 
  const {AUTHORED_ROOMS}=await import("../mini-sim/first-planet/src/game/supaflex/levels-authored.ts");
  for(const seed of [1,7,2026]){
   const lv=levels.levelFor(seed,0), b=core.createBoard(lv);
-  assert.equal(b.w,105); assert.equal(b.h,55);
-  assert.equal(AUTHORED_ROOMS.length,7);
+  assert.equal(b.w,145); assert.equal(b.h,75);
+  assert.equal(AUTHORED_ROOMS.length,8);
   const seen=new Set();
   for(let i=0;i<lv.rooms.solutions.length;i++){
    assert.equal(b.rooms.at,i);
@@ -465,6 +465,27 @@ test("authored puzzle families actually occur in tower and mixed sizes preserve 
    play(b,lv.rooms.solutions[i]);
    assert.notEqual(b.state,"crushed",`seed ${seed}, room ${i}`);
   }
-  assert.deepEqual([...seen].sort(),["13x7","21x11"]);assert.equal(b.state,"won");
+  assert.deepEqual([...seen].sort(),["13x7","21x11","29x15"]);assert.equal(b.state,"won");
+ }
+});
+
+
+test("connected junction: two routes, real gravity, diskette and counterweight on all orientations",async()=>{
+ const {AUTHORED_ROOMS}=await import("../mini-sim/first-planet/src/game/supaflex/levels-authored.ts");
+ const t=AUTHORED_ROOMS.find(t=>t.id==="auth-09");
+ assert.ok(t);
+ for(const route of [t.solution,"DDDDDDDDRRRLLLUUUUUUUURRRRRRRRDDDDLLLLUUUURRRRRRRRDDDDRUURRRLLLDDRRBLLRRRRRRRDDDDRRRLLUUUUUURRRR"])for(const mirror of [false,true])for(const swap of [false,true]){
+  const lv=levels.variant({...t,solution:route},mirror,swap),b=core.createBoard(lv);
+  let blast=false,fall=false;const sides=new Set();
+  for(const d of lv.solution){core.move(b,d);assert.notEqual(b.state,"crushed");sides.add(b.player.side);blast ||= b.blasts.length>0;fall ||= b.moved.some(m=>m[4]>m[2]);}
+  assert.equal(b.state,"won");assert.equal(b.cores,6);assert.equal(sides.size,2);assert.ok(blast&&fall);
+  assert.ok(core.doorsOpen(b,swap?1:0));
+ }
+ for(const [s,x,y] of [[1,15,7],[0,25,11]]){
+  const sides=t.sides.map(rows=>rows.slice());
+  sides[s][y]=sides[s][y].slice(0,x)+" "+sides[s][y].slice(x+1);
+  const b=core.createBoard({...t,sides});
+  for(const d of t.solution)core.move(b,d);
+  assert.notEqual(b.state,"won","required tool removed");
  }
 });
