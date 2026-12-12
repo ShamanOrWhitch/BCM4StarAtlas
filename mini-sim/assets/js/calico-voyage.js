@@ -13,7 +13,7 @@
     helm: "Взять штурвал", warp: "Открыть Warp", buy: "Купить руду", sell: "Продать руду",
     fire: "Залп по перехватчику", repair: "Ремонт корпуса", emergency: "Аварийное восстановление",
     credits: "Кредиты", ore: "Руда", hull: "Корпус", charge: "Заряд турели",
-    food:"Еда", water:"Питьевая вода", scrap:"Лом", filter:"Фильтры", buyScrap:"Купить лом", craftFilter:"Фильтр: лом + вода", installFilter:"Установить фильтр", filterActive:"Активен", eat:"Поесть", drink:"Выпить", buyFood:"Купить еду", buyWater:"Купить воду", rest:"Отдыхает", fatigue:"Истощение: скорость −30%, меткость −50%",fatigueMiss:"Промах: стрелки истощены.",
+    food:"Еда", water:"Питьевая вода", scrap:"Лом", filter:"Фильтры", buyScrap:"Купить лом", craftFilter:"Фильтр: лом + вода", installFilter:"Установить фильтр", filterActive:"Активен", eat:"За едой", drink:"За водой", buyFood:"Купить еду", buyWater:"Купить воду", rest:"Отдыхает", fatigue:"Истощение: скорость −30%, меткость −50%",fatigueMiss:"Промах: стрелки истощены.",
     home: "ONI CSS", opus: "Орбита Opus", flight: "Сектор", dock: "Перед вылетом",
     buying: "Купи руду у ONI CSS по 3 кредита. Затем проложи Warp к Opus (−41, 30).",
     homeBound: "Рейс завершён. Вернись к ONI CSS за следующей партией.",
@@ -38,7 +38,7 @@
     helm: "Take the helm", warp: "Open Warp", buy: "Buy ore", sell: "Sell ore",
     fire: "Fire on interceptor", repair: "Repair hull", emergency: "Emergency recovery",
     credits: "Credits", ore: "Ore", hull: "Hull", charge: "Turret charge",
-    food:"Food", water:"Drinking water", scrap:"Scrap", filter:"Filters", buyScrap:"Buy scrap", craftFilter:"Filter: scrap + water", installFilter:"Install filter", filterActive:"Active", eat:"Eat", drink:"Drink", buyFood:"Buy food", buyWater:"Buy water", rest:"Resting", fatigue:"Exhausted: speed −30%, accuracy −50%",fatigueMiss:"Miss: turret crew exhausted.",
+    food:"Food", water:"Drinking water", scrap:"Scrap", filter:"Filters", buyScrap:"Buy scrap", craftFilter:"Filter: scrap + water", installFilter:"Install filter", filterActive:"Active", eat:"Fetch food", drink:"Fetch water", buyFood:"Buy food", buyWater:"Buy water", rest:"Resting", fatigue:"Exhausted: speed −30%, accuracy −50%",fatigueMiss:"Miss: turret crew exhausted.",
     home: "ONI CSS", opus: "Opus orbit", flight: "Sector", dock: "Before departure",
     buying: "Buy ore at ONI CSS for 3 credits. Plot a Warp jump to Opus (−41, 30).",
     homeBound: "Delivery complete. Return to ONI CSS for another shipment.",
@@ -459,7 +459,7 @@
       setText(actions.get("buyScrap"),l.buyScrap+" · "+core.SUPPLY_RULES.price);
       actions.get("craftFilter").disabled=!onboard||!session.canCraftFilter(configuration);
       for(const [action,kind] of [["eat","food"],["drink","water"]]){
-        actions.get(action).disabled=!onboard||!session.canUseSupply(selected,kind);
+        actions.get(action).disabled=!onboard||!session.canUseSupply(selected,kind,D);
       }
       for(const [action,kind] of [["buyFood","food"],["buyWater","water"]]){
         const button=actions.get(action);
@@ -527,7 +527,7 @@
         actor.dataset.emergency=String(!!emergency);
         actor.setAttribute("aria-label",label);
         actor.setAttribute("aria-pressed",String(id===selected));
-        setText(job,(emergency?(hooks.english()?"Shelter · resume ":"Укрытие · вернуться: ")+(l[emergency.returnTarget]||emergency.returnTarget):blocked?(hooks.english()?"Hatch closed · waiting":"Переборка закрыта · ожидание"):maintenance?.id===id?(hooks.english()?"Repair":"Ремонт")+" · "+maintenance.progress+"/"+maintenance.total:assignment?.auto?l.jobNames[assignment.task]:(walking?l.move:crew.at==="medbay"?l.rest:l.idle))+" · "+l[crew.target]);
+        setText(job,(emergency?(hooks.english()?"Shelter · resume ":"Укрытие · вернуться: ")+(l[emergency.returnTarget]||emergency.returnTarget):blocked?(hooks.english()?"Hatch closed · waiting":"Переборка закрыта · ожидание"):maintenance?.id===id?(hooks.english()?"Repair":"Ремонт")+" · "+maintenance.progress+"/"+maintenance.total:(assignment?.auto||assignment?.manualNeed)?l.jobNames[assignment.task]:(walking?l.move:crew.at==="medbay"?l.rest:l.idle))+" · "+l[crew.target]);
         const values=session.needs(id);
         if(values){
           needs.dataset.satiety=String(values.satiety);needs.dataset.water=String(values.water);needs.dataset.energy=String(values.energy);
@@ -575,7 +575,7 @@
       actions.get(action).addEventListener("click",()=>{
         if(!host.running()||host.selectedShip()?.id!==session.shipId)return;
         const sector=refreshLocation();
-        if(action==="eat"||action==="drink")session.useSupply(selected,kind);
+        if(action==="eat"||action==="drink")session.useSupply(selected,kind,host.damage(session.shipId));
         else if(sector)session.buySupply(kind,{powered:hooks.powered(),damage:host.damage(session.shipId)});
         state=session.voyage();render(sector);
       });

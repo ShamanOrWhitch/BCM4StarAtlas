@@ -123,3 +123,37 @@ test("Voyager shares physical sealed bulkheads with Hull Dive, waits and resumes
  assert.equal(C.staffed(s.voyage().crew,"turret",damage),false);
  s.tick(opts);assert.ok(s.emergency("gunner"));
 });
+
+
+test("manual ration order travels, survives reload, consumes once and returns to the original duty",()=>{
+ const {C,F,s,storage}=fixture();s.command("gunner","bridge");
+ const before=s.supplies().water;
+ assert.ok(s.useSupply("gunner","water"));assert.equal(s.supplies().water,before);
+ assert.equal(s.job("gunner").manualNeed,true);assert.equal(s.useSupply("gunner","water"),false);
+ s.tick(opt);const restored=C.createSession(storage,"calico-evac",F);
+ assert.equal(restored.job("gunner").manualNeed,true);
+ for(let i=0;i<15;i++)restored.tick(opt);
+ assert.equal(restored.supplies().water,before-1);
+ assert.equal(restored.voyage().crew.gunner.at,"bridge");assert.equal(restored.job("gunner").auto,false);
+ assert.equal(restored.job("gunner").manualNeed,false);
+});
+test("sealed hold rejects a manual ration order and automated needs do not abandon duty for an unreachable room",()=>{
+ const {s}=fixture();
+ const damage={ship:()=>({rooms:[{id:"nose",air:1},{id:"hold",air:1},{id:"stern",air:1}],bulkheads:[{open:false},{open:true}]}),effects:()=>({hull:100}),crewSurvival:()=>({incapacitated:false})};
+ const before=s.supplies().water;
+ assert.equal(s.useSupply("gunner","water",damage),false);
+ for(let i=0;i<5;i++)s.tick({...opt,damage});
+ assert.equal(s.voyage().crew.gunner.at,"bridge");assert.equal(s.job("gunner").task,"duty");assert.equal(s.supplies().water,before);
+});
+test("switching auto off during a ration task restores the real duty, not the temporary cargo target",()=>{
+ const {s}=fixture();s.tick(opt);assert.equal(s.job("gunner").task,"water");
+ assert.ok(s.setAuto("gunner",false));assert.equal(s.job("gunner").duty,"bridge");assert.equal(s.voyage().crew.gunner.target,"bridge");
+});
+test("critical crew can take turns if another working crew remains at the same post",()=>{
+ const {C,s}=fixture();
+ s.command("gunner","turret");s.command("quartermaster","turret");s.setAuto("gunner",true);
+ for(let i=0;i<4;i++)s.tick({...opt,crewActive:false});
+ const v=s.voyage();s.setVoyage({...v,sector:C.PORTS.opus,pirate:{hp:4,turn:0},ore:1});
+ s.tick({...opt,encounterActive:true});
+ assert.equal(s.job("gunner").task,"water");assert.equal(s.voyage().crew.quartermaster.at,"turret");
+});
