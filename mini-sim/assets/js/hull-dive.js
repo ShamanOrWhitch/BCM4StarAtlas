@@ -504,6 +504,14 @@
         notifyStatus(closing?say("Переборка герметизирована","Bulkhead sealed"):say("Переборка открыта","Bulkhead open"),1800);
         return true;
       }
+      for(const p of D.ship().parts){
+        if(p.kind!=="system"||!D.breakerStatus?.(p.id)?.tripped)continue;
+        if(Math.abs(p.x-player.x)>=.4||(pointX!==null&&Math.abs(pointX-p.x)>=.38)||!D.canReach(p,player.x,player.y))continue;
+        const ok=D.resetBreaker(p.id);
+        notifyStatus(ok?say("Автомат включён: ","Breaker reset: ")+p.name:
+          say("Автомат заблокирован — осуши отсек и почини систему","Breaker locked — drain compartment and repair system"),2400);
+        return true;
+      }
       for(const id of ["pump","life"]){
         const part=D.part(id);
         if(Math.abs(part.x-player.x)<.4&&(pointX===null||Math.abs(pointX-part.x)<.38)){
@@ -1473,9 +1481,9 @@
             mesh.material.color.setHex(p.patched ? 0xffb347 : p.breach > 0 ? 0xff6555 : 0xe7bd65);
             mesh.scale.setScalar((0.5 + p.breach * 1.4) * (0.9 + Math.sin(now * 0.008 + p.x) * 0.08));
           } else {
-            const k = p.condition / 100;
-            mesh.material.color.setRGB(1 - k * 0.6, 0.25 + k * 0.6, 0.25);
-            mesh.material.emissive.setRGB((1 - k) * 0.6, k * 0.35, 0.05);
+            const k=p.condition/100,tripped=!!D.breakerStatus?.(p.id)?.tripped;
+            mesh.material.color.setRGB(tripped?1:1-k*.6,tripped?.62:.25+k*.6,.25);
+            mesh.material.emissive.setRGB(tripped?.55:(1-k)*.6,tripped?.18:k*.35,.05);
           }
         });
         airShades.forEach((shade, i) => { shade.material.opacity = Math.max(0, 0.24 - air[i] * 0.24); });
@@ -1484,8 +1492,9 @@
           const sprite = kitSprites[p.id];
           if(p.kind==="system"&&partMeshes[p.id])partMeshes[p.id].visible=!sprite;
           if (!sprite || p.kind !== "system") return;
-          const k = Math.max(0, Math.min(1, p.condition / 100));
-          sprite.material.color.setRGB(0.45 + k * 0.55, 0.3 + k * 0.7, 0.3 + k * 0.7);
+          const k=Math.max(0,Math.min(1,p.condition/100));
+          const tripped=!!D.breakerStatus?.(p.id)?.tripped;
+          sprite.material.color.setRGB(tripped?1:.45+k*.55,tripped?.62:.3+k*.7,tripped?.20:.3+k*.7);
           if (partMeshes[p.id]) partMeshes[p.id].visible = false;
         });
       }
@@ -1534,7 +1543,9 @@
         const room=roomAt(players[0].x);
         const detail=say("ВОДА ","WATER ")+Math.round(water[room]*100)+"% · "+say("ДЫМ ","SMOKE ")+Math.round(smoke[room]*100)+"% · "+say("ОГОНЬ ","FIRE ")+Math.round(fire[room]*100)+"%";
         hazardsEl.textContent=detail+(D?" · "+say("ШИНА ","BUS ")+Math.round(D.electricalPower()*100)+"% · "+say("ОГНЕТУШИТЕЛЬ ","SUPPRESSANT ")+Math.round(100*D.ship().rooms[room].suppressant/D.SUPPRESSION_CAP)+"% · "+say("ПЕРЕБОРКИ ","HATCHES ")+D.ship().bulkheads.map(b=>b.open?"○":"■").join("/"):"");
-        hazardsEl.style.color = fire[room] > 0.45 || smoke[room] > 0.65 ? "#ffad83" : "#c4d2d9";
+        const isolated=D?D.ship().parts.filter(p=>p.kind==="system"&&p.room===room&&D.breakerStatus?.(p.id)?.tripped):[];
+        if(isolated.length)hazardsEl.textContent+=" · "+say("АВТОМАТЫ ВЫКЛ: ","BREAKERS OFF: ")+isolated.map(p=>p.id).join(", ")+" · X";
+        hazardsEl.style.color=fire[room]>.45||smoke[room]>.65||isolated.length?"#ffad83":"#c4d2d9";
       }
       // The old training seam in the middle is gone (IDEA-045): breaches are on the plates now.
       if (breach) breach.visible = false;

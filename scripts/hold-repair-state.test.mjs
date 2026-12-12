@@ -130,3 +130,47 @@ test("Hull Dive emergency work chooses one physical task, fire first and water a
  r.water=0;assert.equal(work(D,0,1),"depleted");
  r.fire=0;assert.equal(work(D,0,1),"idle");
 });
+
+test("flooded branch breakers isolate systems and persist through hull changes",()=>{
+ const store=new Map(),D=core(store);D.setShip({id:"wet-a",size:"small"});
+ D.setBulkhead(0,false);D.setBulkhead(1,false);
+ D.ship().rooms[1].water=.52;D.setEquipment("pump",false);D.step(.1,"space");
+ assert.equal(D.breakerStatus("gun").tripped,true);
+ assert.equal(D.breakerStatus("shields").tripped,true);
+ assert.equal(D.breakerStatus("pump").tripped,false);
+ assert.equal(D.effects().guns,0);assert.equal(D.effects().shields,0);
+ assert.ok(D.effects().thrust>.99);assert.equal(D.resetBreaker("gun"),false);
+ D.save();assert.equal(core(store).breakerStatus("gun").tripped,true);
+ D.setShip({id:"wet-b",size:"small"});assert.equal(D.breakerStatus("gun").tripped,false);
+ D.setShip({id:"wet-a",size:"small"});assert.equal(D.breakerStatus("gun").tripped,true);
+ for(let i=0;i<10;i++)D.handPump(1,.5);
+ assert.equal(D.ship().rooms[1].water,0);assert.equal(D.effects().guns,0);
+ assert.equal(D.resetBreaker("gun"),true);assert.ok(D.effects().guns>.99);
+ assert.equal(D.effects().shields,0);assert.equal(D.resetBreaker("shields"),true);
+});
+test("flooded engine trips the bus; engine restart does not reset life support",()=>{
+ const D=core();D.setShip({id:"wet-engine",size:"small"});
+ D.setBulkhead(0,false);D.setBulkhead(1,false);D.ship().rooms[2].water=.76;
+ D.step(.1,"space");
+ assert.equal(D.breakerStatus("engine").tripped,true);assert.equal(D.breakerStatus("life").tripped,true);
+ assert.equal(D.electricalPower(),0);assert.equal(D.effects().thrust,0);assert.equal(D.equipmentPower("pump"),0);
+ for(let i=0;i<10;i++)D.handPump(2,.5);
+ assert.equal(D.electricalPower(),0);assert.equal(D.resetBreaker("engine"),true);
+ assert.ok(D.electricalPower()>.99);assert.equal(D.equipmentPower("life"),0);
+ assert.equal(D.resetBreaker("life"),true);assert.ok(D.equipmentPower("life")>.99);
+});
+test("breaker restart requires real Hull Dive local console contact",()=>{
+ const D=core();D.setShip({id:"wet-ui",size:"small"});
+ D.setBulkhead(0,false);D.setBulkhead(1,false);
+ D.ship().rooms[1].water=.6;D.step(.1,"space");
+ const src=read("hull-dive.js"),code=src.slice(src.indexOf("    function localControl("),src.indexOf("    function takePost("));
+ const calls=[],players=[{x:.15,y:-1.43,recovering:false}];
+ const control=new Function("core","players","helmOwner","postOf","notifyStatus","say",code+";return localControl")(()=>D,players,-1,()=>null,m=>calls.push(m),(ru,en)=>en);
+ assert.equal(control(players[0],0),true);assert.equal(D.breakerStatus("gun").tripped,true);
+ for(let i=0;i<10;i++)D.handPump(1,.5);
+ players[0].x=-4.1;assert.equal(control(players[0],0),false);
+ assert.equal(D.breakerStatus("gun").tripped,true);
+ players[0].x=.15;assert.equal(control(players[0],0),true);
+ assert.equal(D.breakerStatus("gun").tripped,false);
+ assert.ok(calls.some(x=>x.includes("Breaker reset")));
+});
