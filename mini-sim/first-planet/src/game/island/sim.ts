@@ -25,9 +25,9 @@ import {
 import { COLD, HEAT, LIVING, createBody, placeSpores, rulesFor, shoreFor, stepCold, stepHeat, stepLiving, stepWater, opusAirMode, type PlanetBody } from "./planet-rules";
 import { buyUpgrade, captureNode, createCarpet, nextUpgrade, stepCarpet, type CarpetState } from "./carpet";
 import { applyLayout } from "./layout";
+import { CRAB_RULES, createCrabHerd } from "./crab";
 import { planetContent, type PlanetContent, type QuestKind } from "./content";
 import { planetQuestCard } from "./quest-card";
-import { createEscort, escortNear, escortStatus, startEscort, stepEscort, ESCORT_REWARD, type Escort } from "./escort";
 import { battleHud, createBattle, stepBattle, type Battle } from "../bboy/battle";
 import { createCargoEvents } from "./events";
 import { pearceSolarSample } from "./planet";
@@ -62,7 +62,6 @@ type Save = {
   selectedTape: string;
   /** relay quests whose item was handed over (IDEA-021). */
   relay?: Partial<Record<QuestId, boolean>>;
-  escort?: Escort;
 };
 
 export type SurfaceSurvival = { read:()=>{health:number;incapacitated:boolean;airSeconds?:number}|null; surface:(ms:number,unsafe:boolean,recovery:boolean,airMode?:"vacuum"|"refill")=>boolean };
@@ -77,7 +76,6 @@ export type IslandHud = {
   dialogue: Dialogue | null;
   quests: { id: QuestId; title: string; status: string }[];
   questCard: ReturnType<typeof planetQuestCard>;
-  escort: {status:string;phase:Escort["phase"]}|null;
   crewHealth: number | null;
   crewAir: number | null;
   airMode: "vacuum" | "refill" | null;
@@ -197,8 +195,7 @@ function collide(x: number, z: number, y: number, walls: Aabb[]) {
 }
 
 const JAHMAN_LINES = [
-  "Я Джаман. Учу йоге, брейкингу и другим танцам. В тренировочном зале спрашивай об элементах и выбирай музыку.",
-  "Ящик — видеомагнитофон. Сказка живёт на кассете, не в эфире.",
+  "Я Джаман. Ящик — видеомагнитофон. Сказка живёт на кассете, не в эфире.",
   "Найденные и добытые кассеты хранятся в инвентаре. Подойди к ящику, выбери ленту и нажми E. E ставит на паузу, G открывает на весь экран. Музыка острова возле экрана почти затихает.",
 ];
 
@@ -293,12 +290,13 @@ export function createSim(seed = 0, planet?: string) {
     bikeZ: BIKE_PARK.z,
     bikeYaw: BIKE_PARK.yaw,
     crystals: save.crystals.slice(),
+    /** IDEA-006: the three crystal ridges are the homes of three crabs. */
+    herd: createCrabHerd(locationSeed, save.crystals),
     key: save.key,
     fires: save.fires.slice(),
     quests: { ...save.quests },
     relay: { ...(save.relay || {}) } as Partial<Record<QuestId, boolean>>,
     content,
-    escort: (!planet||planet==="first")?createEscort(save.escort):null,
     /** Opus: the ship flies as a carpet over the ground (IDEA-026 step 1). Other planets: null. */
     carpet: (planet === "opus" ? createCarpet(surfaceY) : null) as CarpetState | null,
     /** Owner 24.11.2026: each planet plays differently on foot (planet-rules.ts). */
@@ -397,7 +395,6 @@ export function createSim(seed = 0, planet?: string) {
         tapes: this.tapes,
         selectedTape: this.selectedTape,
         relay: this.relay,
-        escort: this.escort??undefined,
       };
       try {
         localStorage.setItem(storageKey, JSON.stringify(data));
@@ -477,13 +474,6 @@ export function createSim(seed = 0, planet?: string) {
         const dz = z - pz;
         return dx * dx + dz * dz < r * r;
       };
-      if(this.escort&&escortNear(this.escort,this,surfaceY)){
-        if(startEscort(this.escort,this,surfaceY)){
-          this.persist();
-          return this.say("Геодезист",["Мой транспорт сломан. До посёлка доберусь пешком, если покажешь дорогу.","Иди впереди по дороге на юг, не оставляй меня одного."]);
-        }
-        if(this.escort.phase==="escort")return this.say("Геодезист",["Я рядом. Веди к посадочной, не уезжай на байке."]);
-      }
       const people = this.content.residents;
       if (this.cargoRewardFor > 0) this.prompt = "Груз найден · +5 монет";
       else if (this.cargoEvent.active && hit(this.cargoEvent.active.x, this.cargoEvent.active.z, 5)) this.prompt = this.daySeconds < this.cargoEvent.active.lands ? "Груз падает — дождись посадки" : "Подойди пешком к грузу";
@@ -524,14 +514,19 @@ export function createSim(seed = 0, planet?: string) {
       }
       for (let i = 0; i < CRYSTALS.length; i++) {
         if (this.crystals[i]) continue;
-        if (hit(CRYSTALS[i].x, CRYSTALS[i].z, 2)) {
-          this.crystals[i] = true;
-          this.dirty = true;
-          this.say(capital(this.content.residents[this.giverOf("collect") ?? "sera"].item), [
-            this.content.pickup(this.crystalCount(), this.giverName("collect")),
-          ]);
-          return;
-        }
+        // IDEA-006: the crystal is the home of a crab. It can only be taken
+        // while the crab is above the sand and settled - the catch window.
+        const crab = this.herd.crabs[i];
+        if (crab.phase !== "exposed" || crab.sink > 0.05) continue;
+        if (!hit(crab.x, crab.z, CRAB_RULES.catchRadius)) continue;
+        this.herd.take(i);
+        this.crystals[i] = true;
+        this.dirty = true;
+        this.say(capital(this.content.residents[this.giverOf("collect") ?? "sera"].item), [
+          "Краб отпустил добычу и ушёл под песок.",
+          this.content.pickup(this.crystalCount(), this.giverName("collect")),
+        ]);
+        return;
       }
       if (!this.key && hit(KEY_SPOT.x, KEY_SPOT.z, 1.8)) {
         this.key = true;
@@ -647,6 +642,27 @@ export function createSim(seed = 0, planet?: string) {
       this.bikeYaw = BIKE_PARK.yaw;
       this.dialogue = null;
     },
+    /**
+     * IDEA-006: the prompt of a crab that is already in front of the player.
+     * It is called a crab only then - everywhere else the names stay resource
+     * names.  The catch is possible only while the crab sits above the sand,
+     * so the prompt and the key always agree.
+     */
+    crabPrompt() {
+      let line = "";
+      for (const crab of this.herd.crabs) {
+        if (crab.phase === "caught") continue;
+        const near = (this.x - crab.x) ** 2 + (this.z - crab.z) ** 2 < CRAB_RULES.talkRadius ** 2;
+        if (!near) continue;
+        if (crab.phase === "exposed" && crab.sink <= 0.05) return "E — поймать краба";
+        if (crab.phase === "home") return "E — поднять кристалл";
+        if (crab.phase === "running") line = "Краб уползает — он уйдёт под песок";
+        else if (crab.phase === "burrowing") line = "Краб вкручивается в песок";
+        else if (crab.phase === "buried") line = "Под песком — он вылезет рядом";
+        else if (crab.phase === "surfacing") line = "Краб вылезает из песка";
+      }
+      return line;
+    },
     refreshPrompt() {
       if (this.dialogue) {
         this.prompt = "";
@@ -655,8 +671,8 @@ export function createSim(seed = 0, planet?: string) {
       const x = this.x;
       const z = this.z;
       const hit = (px: number, pz: number, r: number) => (x - px) ** 2 + (z - pz) ** 2 < r * r;
-      if(this.escort&&this.escort.phase!=="safe"&&escortNear(this.escort,this,surfaceY))this.prompt="E — геодезист";
-      else if (hit(NPC.sera.x, NPC.sera.z, 2.3)) this.prompt = "E — " + this.content.residents.sera.name;
+      const crabLine = this.crabPrompt();
+      if (hit(NPC.sera.x, NPC.sera.z, 2.3)) this.prompt = "E — " + this.content.residents.sera.name;
       else if (hit(NPC.orr.x, NPC.orr.z, 2.3)) this.prompt = "E — " + this.content.residents.orr.name;
       else if (hit(NPC.bulb.x, NPC.bulb.z, 2.3)) this.prompt = "E — " + this.content.residents.bulb.name;
       else if (hit(JAHMAN.x, JAHMAN.z, 1.45)) this.prompt = "E — Джаман";
@@ -669,7 +685,7 @@ export function createSim(seed = 0, planet?: string) {
           : this.tapes.length ? "Выбери кассету в инвентаре"
           : "E — ящик пуст";
       }
-      else if (CRYSTALS.some((c, i) => !this.crystals[i] && hit(c.x, c.z, 2))) this.prompt = "E — поднять кристалл";
+      else if (crabLine) this.prompt = crabLine;
       else if (!this.key && hit(KEY_SPOT.x, KEY_SPOT.z, 1.8)) this.prompt = "E — поднять ключ";
       else if (BRAZIERS.some((b, i) => !this.fires[i] && hit(b.x, b.z, 1.8))) this.prompt = "E — зажечь жаровню";
       else if (hit(CHEST.x, CHEST.z, 1.8)) this.prompt = "E — сундук";
@@ -725,7 +741,7 @@ export function createSim(seed = 0, planet?: string) {
           this.vy = 0;
         }
       }
-      else stepBattle(game, dt, { toprock: keys.has("KeyW") || keys.has("ArrowUp"), power: keys.has("Space"), freeze: keys.has("KeyQ"), pass: end,tutLeft:keys.has("KeyA")||keys.has("ArrowLeft"),tutRight:keys.has("KeyD")||keys.has("ArrowRight") });
+      else stepBattle(game, dt, { toprock: keys.has("KeyW") || keys.has("ArrowUp"), power: keys.has("Space"), freeze: keys.has("KeyQ"), pass: end });
       this.dancePrev.leave = leave;
       this.dancePrev.end = end;
       // The pilot stays on the floor while the game runs; E and R are the game's, not the island's.
@@ -758,7 +774,6 @@ export function createSim(seed = 0, planet?: string) {
       game.powerPrev = keys.has("Space");
       game.passPrev = keys.has("KeyE");
       game.freezePrev = keys.has("KeyQ");
-      game.tutLeftPrev=keys.has("KeyA")||keys.has("ArrowLeft");game.tutRightPrev=keys.has("KeyD")||keys.has("ArrowRight");
       this.stepDance(0, keys);
       return true;
     },
@@ -996,18 +1011,6 @@ export function createSim(seed = 0, planet?: string) {
         this.vy = 0;
         this.speed = 0;
       }
-      if(this.escort&&this.escort.phase==="escort"&&!this.dialogue){
-        const before=this.escort.distance;
-        const finished=stepEscort(this.escort,this,dt,surfaceY,(x,z,y)=>{
-          const p=collide(x,z,y,this.walls);
-          return Math.hypot(p.x-x,p.z-z)<.08;
-        });
-        if(this.escort.distance!==before)this.dirty=true;
-        if(finished){
-          this.coins+=ESCORT_REWARD;this.persist();
-          this.say("Геодезист",["Мы дошли. Спасибо, что не оставил меня в дороге.",`За помощь: ${ESCORT_REWARD} монет.`]);
-        }
-      }
       this.cargoRewardFor = Math.max(0, this.cargoRewardFor - dt);
       const cargoReward = this.cargoEvent.step(this.daySeconds, this, (x, z) => {
         const y = surfaceY(x, z);
@@ -1019,6 +1022,8 @@ export function createSim(seed = 0, planet?: string) {
       if (cargoReward) { this.coins += cargoReward; this.cargoRewardFor = 5; this.persist(); }
       this.body.noteFor = Math.max(0, this.body.noteFor - dt);
       this.jumpPrev = keys.has("Space");
+      // IDEA-006: the crabs walk their own way while the player walks theirs.
+      this.herd.step(dt, this.x, this.z);
       this.refreshPrompt();
       this.saveAt += dt;
       if (this.dirty && this.saveAt > 0.4) {
@@ -1052,7 +1057,6 @@ export function createSim(seed = 0, planet?: string) {
           : null,
         quests,
         questCard: planetQuestCard(planet,{quests:this.quests,ready:slot=>this.ready(slot),tapes:this.tapes}),
-        escort:this.escort?{status:escortStatus(this.escort),phase:this.escort.phase}:null,
         crewHealth:this.survival?.read()?.health??null,
         crewAir:this.rules.id==="opus"?this.survival?.read()?.airSeconds??null:null,
         airMode:this.rules.id==="opus"?(this.crewRecovering?"refill":opusAirMode(this.x,this.y,this.z,this.mode==="foot")??null):null,

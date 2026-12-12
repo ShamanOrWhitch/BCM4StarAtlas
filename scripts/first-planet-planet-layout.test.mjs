@@ -100,22 +100,10 @@ test("Twinsun pack02/03: 19 exact GLB aliases and three genuinely new scenery va
   assert.match(src,/planet\.id !== "first" \|\| !alive/);
   assert.match(src,/drop\(violetShroom \?\? shroom, 16, -28, 1\.1\)/);
   assert.match(src,/drop\(fanShell \?\? coral, -0\.6, -19\.2, 1\.2, -0\.35\)/);
-  assert.match(src,/drop\(crystalPedestal \?\? violet, 27, 12, 1\.2\)/);
-  assert.match(src,/const crystals = \[amber, cyan, violet\]/);
-});
-
-
-test("Dec09 missing original landmark has a real bounded fallback, rejected geometry is retired",async()=>{
- const {loadIslandPropWithFallback,retireRejectedLandmark}=await import(ISLAND+"bake.ts");
- const tracked=new Set();
- let reports=0,loads=0;
- const mesh=await loadIslandPropWithFallback("desert_next_stage/models/mesa_tall.glb",16,"y",async()=>{loads++;throw Error("missing")},()=>true,m=>tracked.add(m.geometry),()=>reports++);
- assert.equal(loads,1);assert.equal(reports,1);assert.ok(mesh.geometry.boundingBox);assert.ok(Math.abs(mesh.geometry.boundingBox.max.y-16)<.001);
- let disposed=0;mesh.geometry.addEventListener("dispose",()=>disposed++);
- retireRejectedLandmark(mesh,tracked);retireRejectedLandmark(mesh,tracked);
- assert.equal(disposed,1);assert.equal(tracked.size,0);
- await assert.rejects(loadIslandPropWithFallback("desert_next_stage/models/mesa_tall.glb",16,"y",async()=>{throw Error("closed")},()=>false,()=>assert.fail("retired scene adopted mesh"),()=>assert.fail("retired scene reported fallback")),/closed/);
- const scene=readFileSync(new URL("../mini-sim/first-planet/src/game/island/scene.ts",import.meta.url),"utf8");
- assert.match(scene,/height=originalHeight;\s*mesh=await loadIslandPropWithFallback/);
- assert.doesNotMatch(scene,/libraryUrl\(propPath\) \|\| meshUrl\(previewFile\)/);
+  assert.match(src,/drop\(crystalPedestal \?\? crabHouses\[2\]\.shellOnly\(\), 27, 12, 1\.2\)/);
+  // IDEA-006: the three quest crystals are crab houses now.
+  assert.match(src,/const crabHouses = await Promise\.all/);
+  assert.match(src,/loadCrabHouseProp\("crystal_amber\.glb", 1\.7\)/);
+  assert.match(src,/loadCrabHouseProp\("crystal_cyan\.glb", 1\.85\)/);
+  assert.match(src,/loadCrabHouseProp\("crystal_violet\.glb", 1\.55\)/);
 });

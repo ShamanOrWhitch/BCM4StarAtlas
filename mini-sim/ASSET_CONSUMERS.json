@@ -1036,11 +1036,106 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
+        "mini-sim/assets/OniStation.png",
+        "mini-sim/assets/asterwall.jpg",
+        "mini-sim/assets/asterwall.png",
+        "mini-sim/assets/asterwall1.JPG",
+        "mini-sim/assets/asterwall10.jpg",
+        "mini-sim/assets/asterwall11.jpg",
+        "mini-sim/assets/asterwall12.jpg",
+        "mini-sim/assets/asterwall13.jpg",
+        "mini-sim/assets/asterwall14.jpg",
+        "mini-sim/assets/asterwall15.jpg",
+        "mini-sim/assets/asterwall16.jpg",
+        "mini-sim/assets/asterwall2.JPG",
+        "mini-sim/assets/asterwall3.jpg",
+        "mini-sim/assets/asterwall4.jpg",
+        "mini-sim/assets/asterwall5.jpg",
+        "mini-sim/assets/asterwall6.jpg",
+        "mini-sim/assets/asterwall7.jpg",
+        "mini-sim/assets/asterwall8.jpg",
+        "mini-sim/assets/asterwall9.jpg",
+        "mini-sim/assets/backrside.png",
+        "mini-sim/assets/backsade1.png",
+        "mini-sim/assets/backside2.png",
+        "mini-sim/assets/backside3.png",
+        "mini-sim/assets/backside4.png",
+        "mini-sim/assets/backside5.png",
+        "mini-sim/assets/backside6.png",
+        "mini-sim/assets/backside7.png",
+        "mini-sim/assets/backside8.png",
+        "mini-sim/assets/backside9.png",
+        "mini-sim/assets/backsidea.png",
+        "mini-sim/assets/backsidea1.png",
         "mini-sim/assets/door.png",
         "mini-sim/assets/door1.png",
+        "mini-sim/assets/door2.png",
+        "mini-sim/assets/door3.png",
         "mini-sim/assets/door4.png",
         "mini-sim/assets/door5.png",
-        "mini-sim/assets/portal3.png"
+        "mini-sim/assets/perference bg.png",
+        "mini-sim/assets/portal.png",
+        "mini-sim/assets/portal2.png",
+        "mini-sim/assets/portal3.png",
+        "mini-sim/assets/roof.png",
+        "mini-sim/assets/roof1.png",
+        "mini-sim/assets/roof3.png",
+        "mini-sim/assets/roofa.png",
+        "mini-sim/assets/roofa1.png",
+        "mini-sim/assets/roofa2.png",
+        "mini-sim/assets/wall1.png",
+        "mini-sim/assets/wall2.png",
+        "mini-sim/assets/wall3.png",
+        "mini-sim/assets/wall4.png",
+        "mini-sim/assets/wall5.png"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_clusters_v2",
+      "status": "stock",
+      "reason": "Reviewed #319: preview JPEG is authoring reference, 3D models separately tracked as existing consumer.",
+      "files": [
+        "mini-sim/assets/mesh/asteroid_clusters_v2/preview.jpg"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_giants",
+      "status": "stock",
+      "reason": "Reviewed #319: preview JPEG is authoring reference, 3D models separately tracked as existing consumer.",
+      "files": [
+        "mini-sim/assets/mesh/asteroid_giants/preview.jpg"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_strange_shapes",
+      "status": "stock",
+      "reason": "Reviewed #319: preview JPEG is authoring reference, 3D models separately tracked as existing consumer.",
+      "files": [
+        "mini-sim/assets/mesh/asteroid_strange_shapes/preview.jpg"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_strange_shapes_2",
+      "status": "stock",
+      "reason": "Reviewed #319: preview JPEG is authoring reference, 3D models separately tracked as existing consumer.",
+      "files": [
+        "mini-sim/assets/mesh/asteroid_strange_shapes_2/preview.jpg"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_variety",
+      "status": "stock",
+      "reason": "Reviewed #315: eight existing GLBs already selected by sector-kinds ROCKS.variety; preview.jpg reference. No duplicate loads or new work claimed.",
+      "files": [
+        "mini-sim/assets/mesh/asteroid_variety/large_01.glb",
+        "mini-sim/assets/mesh/asteroid_variety/large_02.glb",
+        "mini-sim/assets/mesh/asteroid_variety/medium_01.glb",
+        "mini-sim/assets/mesh/asteroid_variety/medium_02.glb",
+        "mini-sim/assets/mesh/asteroid_variety/medium_03.glb",
+        "mini-sim/assets/mesh/asteroid_variety/preview.jpg",
+        "mini-sim/assets/mesh/asteroid_variety/small_01.glb",
+        "mini-sim/assets/mesh/asteroid_variety/small_02.glb",
+        "mini-sim/assets/mesh/asteroid_variety/small_03.glb"
       ]
     },
     {
@@ -1054,11 +1149,15 @@
         "mini-sim/assets/mesh/characters 3d/high/high_prototype (4).glb",
         "mini-sim/assets/mesh/characters 3d/high/high_prototype (5).glb",
         "mini-sim/assets/mesh/characters 3d/high/high_prototype (6).glb",
+        "mini-sim/assets/mesh/characters 3d/high/high_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/human/campōss_prototype.glb",
+        "mini-sim/assets/mesh/characters 3d/human/hahnemann_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/human/ja_victorn_dreads.glb",
+        "mini-sim/assets/mesh/characters 3d/human/ja_victorn_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/human/vondell_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/mierese/marhx_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/mierese/mierese bocoqebu_face_test.glb",
+        "mini-sim/assets/mesh/characters 3d/mierese/mierese_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/profound/arlinasija_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/profound/arpaikva_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/profound/arpaikva_silhouette_test.glb",
@@ -1069,13 +1168,16 @@
         "mini-sim/assets/mesh/characters 3d/profound/profound_prototype (3).glb",
         "mini-sim/assets/mesh/characters 3d/profound/profound_prototype (4).glb",
         "mini-sim/assets/mesh/characters 3d/profound/profound_prototype (5).glb",
+        "mini-sim/assets/mesh/characters 3d/profound/profound_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/sogmian/crew_alien_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/sogmian/trandor_prosthesis_device.glb",
+        "mini-sim/assets/mesh/characters 3d/sogmian/trandor_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/sogmian/yuma_face_test.glb",
         "mini-sim/assets/mesh/characters 3d/ustur/coven_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/ustur/pricer_prototype.glb",
         "mini-sim/assets/mesh/characters 3d/ustur/shoaix_prototype.glb",
-        "mini-sim/assets/mesh/characters 3d/ustur/unkiai_prototype.glb"
+        "mini-sim/assets/mesh/characters 3d/ustur/unkiai_prototype.glb",
+        "mini-sim/assets/mesh/characters 3d/ustur/ustur_prototype.glb"
       ]
     },
     {
@@ -1163,7 +1265,8 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
-        "mini-sim/assets/mesh/jahman_optimized/jahman_balanced.glb"
+        "mini-sim/assets/mesh/jahman_optimized/jahman_balanced.glb",
+        "mini-sim/assets/mesh/jahman_optimized/jahman_mobile.glb"
       ]
     },
     {
@@ -1206,12 +1309,15 @@
         "mini-sim/assets/mesh/ships/small/arma/arma_silver_flight.glb",
         "mini-sim/assets/mesh/ships/small/arma/arma_silver_landed.glb",
         "mini-sim/assets/mesh/ships/small/arma/arma_silver_off.glb",
+        "mini-sim/assets/mesh/ships/small/arma/arma_teal_flight.glb",
+        "mini-sim/assets/mesh/ships/small/arma/arma_teal_landed.glb",
         "mini-sim/assets/mesh/ships/small/arma/arma_teal_off.glb",
         "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_black_cargo_open.glb",
         "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_blue_cargo_open.glb",
         "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_red_cargo_open.glb",
         "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_white_cargo_open.glb",
         "mini-sim/assets/mesh/ships/small/feist_darker_gray/feist_gray_asteroid.glb",
+        "mini-sim/assets/mesh/ships/small/feist_darker_gray/feist_gray_parked.glb",
         "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_orange_rig.glb",
         "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_white_rig.glb",
         "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_yellow_rig.glb",
@@ -1219,6 +1325,14 @@
         "mini-sim/assets/mesh/ships/small/mik/mik_garnet_off.glb",
         "mini-sim/assets/mesh/ships/small/mik/mik_indigo_flight.glb",
         "mini-sim/assets/mesh/ships/small/mik/mik_indigo_off.glb",
+        "mini-sim/assets/mesh/ships/small/mik/mik_pearl_flight.glb",
+        "mini-sim/assets/mesh/ships/small/mik/mik_pearl_off.glb",
+        "mini-sim/assets/mesh/ships/wrecks/calico-hero.glb",
+        "mini-sim/assets/mesh/ships/wrecks/imp-tip.glb",
+        "mini-sim/assets/mesh/ships/wrecks/mamba-ex.glb",
+        "mini-sim/assets/mesh/ships/wrecks/pearce-x4.glb",
+        "mini-sim/assets/mesh/ships/wrecks/rainbow-phi.glb",
+        "mini-sim/assets/mesh/ships/wrecks/unibomba.glb",
         "mini-sim/assets/mesh/ships/xsmall/maxhog/maxhog_blue_rig.glb",
         "mini-sim/assets/mesh/ships/xsmall/maxhog/maxhog_red_rig.glb",
         "mini-sim/assets/mesh/ships/xsmall/maxhog/maxhog_white_rig.glb",
@@ -1263,11 +1377,14 @@
     {
       "id": "AUDIT-LOSS#287:assets/mesh/twinsun_characters_test",
       "status": "stock",
-      "reason": "Reviewed #352 and #397: three blockout GLBs byte-identical to loaded island aliases; PNGs reconciled separately as active Calico portraits. Retain original GLBs, no duplicate runtime load.",
+      "reason": "Reviewed #352: three blockout GLBs are byte-identical to the loaded first-planet/mesh/{hooded,one_eye,sphere_bot}.glb. The PNGs are authoring references, GLBs have no embedded images; retain sources without a second runtime load.",
       "files": [
         "mini-sim/assets/mesh/twinsun_characters_test/hooded_traveller_blockout.glb",
+        "mini-sim/assets/mesh/twinsun_characters_test/hooded_traveller_blockout.png",
         "mini-sim/assets/mesh/twinsun_characters_test/one_eye_robot_blockout.glb",
-        "mini-sim/assets/mesh/twinsun_characters_test/spherical_robot_blockout.glb"
+        "mini-sim/assets/mesh/twinsun_characters_test/one_eye_robot_blockout.png",
+        "mini-sim/assets/mesh/twinsun_characters_test/spherical_robot_blockout.glb",
+        "mini-sim/assets/mesh/twinsun_characters_test/spherical_robot_blockout.png"
       ]
     },
     {
@@ -1309,6 +1426,18 @@
         "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/parts/rock_front.glb",
         "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/parts/rock_left.glb",
         "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/parts/rock_right.glb"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:assets/oni-asteroids",
+      "status": "stock",
+      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "files": [
+        "mini-sim/assets/oni-asteroids/boulders-bare.webp",
+        "mini-sim/assets/oni-asteroids/boulders-graffiti.webp",
+        "mini-sim/assets/oni-asteroids/boulders-growth.webp",
+        "mini-sim/assets/oni-asteroids/boulders-stone.webp",
+        "mini-sim/assets/oni-asteroids/oni-zone.webp"
       ]
     },
     {
@@ -1409,6 +1538,12 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
+        "mini-sim/assets/scetchs/01-star-tunnel.svg",
+        "mini-sim/assets/scetchs/02-particle-seed.svg",
+        "mini-sim/assets/scetchs/03-energy-waves.svg",
+        "mini-sim/assets/scetchs/04-scan-transition.svg",
+        "mini-sim/assets/scetchs/05-deep-parallax.svg",
+        "mini-sim/assets/scetchs/06-portal-shift.svg",
         "mini-sim/assets/scetchs/4RQ09E3FUrbVJnW4EGW4h4yS7LvDrxSFdieKKS04WGL6ezp5_5FqFScDYJzQK0vmn3uM244APh9tprZYmxDRJxH07ye46kmfpLftSqkNoGRmdGD7Y8JkQSsZXP1fT4Id.jpg",
         "mini-sim/assets/scetchs/4RQ09E3FUrbVJnW4EGW4h4yS7LvDrxSFdieKKS04WGL6ezp5_5FqFScDYJzQK0vmn3uM244APh9tprZYmxDRJxH07ye46kmfpLftSqkNoGRmdGD7Y8JkQSsZXP1fT4IdXuqhqdlW6V6vrT0NAEr2gwy6Uv9qnH5lJ7sYsIjWHEmpOFku36d-UVdUZZZol3ZY.jpg",
         "mini-sim/assets/scetchs/K43F6cYnUF8gT7DLkpgTtaRbiAyEZe2dX9k9ZcLCuV8TWHztSFZ0bvWEohG1anT6cmA_jmOW4K5EZ_9AKD5FBbGFyPNZt6FXf3eOxLpgh4qH5-KT41mHzhtwtznpDb2D.jpg",
@@ -1444,7 +1579,11 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/preview.jpg"
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/lighthouse_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/navigation_buoy_red_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/palm_tree_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/preview.jpg",
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/race_finish_gate_depth.png"
       ]
     },
     {
@@ -1453,13 +1592,27 @@
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/barrier_redwhite.glb",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/barrier_redwhite_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/barrier_sandstone.glb",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/barrier_sandstone_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/bridge_support.glb",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/bridge_support_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_green_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_yellow_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/dock_platform_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/dock_straight_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/driftwood.glb",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/driftwood_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/life_ring.glb",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/life_ring_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/preview.jpg",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/rock_cluster_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/sea_rock_arch.glb",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/small_sand_islet.glb"
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/sea_rock_arch_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/shore_rocks_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/small_sand_islet.glb",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/small_sand_islet_depth.png",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/wooden_boat_depth.png"
       ]
     },
     {
@@ -1467,7 +1620,43 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
-        "mini-sim/first-planet/mesh/library/desert_details/preview.jpg"
+        "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_round_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_tall_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/cactus_branching_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/cactus_cluster_spires_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/cairn_low_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/cairn_tall_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/cairn_wide_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/preview.jpg",
+        "mini-sim/first-planet/mesh/library/desert_details/rocks_gray_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/rocks_sandstone_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/shrub_dry_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/shrub_green_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_details/shrub_sage_depth.png"
+      ]
+    },
+    {
+      "id": "AUDIT-LOSS#287:library/desert_next_stage",
+      "status": "stock",
+      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_next_stage/desert_dome_house_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/desert_flat_canopy_tree_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/mesa_tall_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/mesa_wide_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/models/desert_dome_house.glb",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/models/desert_flat_canopy_tree.glb",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/models/mesa_tall.glb",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/models/mesa_wide.glb",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/models/red_boulder_cluster.glb",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/models/red_rock_spires.glb",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/models/ruined_wall.glb",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/models/ruined_watchtower.glb",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/preview.jpg",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/red_boulder_cluster_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/red_rock_spires_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/ruined_wall_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_next_stage/ruined_watchtower_depth.png"
       ]
     },
     {
@@ -1476,10 +1665,18 @@
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_crystal_spring.glb",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_crystal_spring_depth.png",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_flower_garden.glb",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_flower_garden_depth.png",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_orchid_palms.glb",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_orchid_palms_depth.png",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_rare_bloom.glb",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/preview.jpg"
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_rare_bloom_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_pink_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_purple_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_white_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/preview.jpg",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/rare_turquoise_bloom_depth.png"
       ]
     },
     {
@@ -1487,10 +1684,22 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
+        "mini-sim/first-planet/mesh/library/desert_pack01/barrel_cactus_flower_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/cactus_cluster_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/cactus_tall_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/dead_desert_tree_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_market_awning.glb",
+        "mini-sim/first-planet/mesh/library/desert_pack01/desert_market_awning_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/desert_pyramid_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_race_banner.glb",
+        "mini-sim/first-planet/mesh/library/desert_pack01/desert_race_banner_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/preview.jpg",
-        "mini-sim/first-planet/mesh/library/desert_pack01/small_oasis.glb"
+        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_arch_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_boulders_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_column_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/small_oasis.glb",
+        "mini-sim/first-planet/mesh/library/desert_pack01/small_oasis_depth.png",
+        "mini-sim/first-planet/mesh/library/desert_pack01/stepped_desert_temple_depth.png"
       ]
     },
     {
@@ -1548,7 +1757,7 @@
           "loadTwinsunVariant(\"twinsun_pack02/crystal_pedestal.glb\"",
           "drop(violetShroom ?? shroom",
           "drop(fanShell ?? coral",
-          "drop(crystalPedestal ?? violet"
+          "drop(crystalPedestal ?? crabHouses[2].shellOnly()"
         ]
       },
       "files": [
@@ -2169,7 +2378,7 @@
         "anchors": [
           "const greenFile=twinsunDecorCrystal(planet.id,context.planetSeed);",
           "greenFile?loadTwinsunVariant(greenFile,1.7,786)",
-          "const decorCrystal=drop(greenCrystal??amber, -20, 24, 0.4);"
+          "const decorCrystal=drop(greenCrystal??crabHouses[0].shellOnly(), -20, 24, 0.4);"
         ]
       }
     },
@@ -2229,603 +2438,6 @@
           "batchOf(variant,placed.slice(primaryCount),primaryCount,variantFile)"
         ]
       }
-    },
-    {
-      "id": "DEC09-STATION-SURFACE-EXISTING",
-      "status": "consumer",
-      "reason": "Existing actual station room/portal and exterior map calls; #396 bounds decoded textures and retires late callbacks, no new art.",
-      "consumer": {
-        "source": "mini-sim/assets/js/mini-sim.js",
-        "anchors": [
-          "textured(\"OniStation.png\",",
-          "floorVariants: [\"wall1.png\", \"wall2.png\"]",
-          "ceilingVariants: [\"roof.png\", \"roof1.png\", \"roof3.png\"]",
-          "cornerVariants: [\"roofa.png\", \"roofa1.png\", \"roofa2.png\"]",
-          "textured(\"door2.png\",",
-          "textured(\"door3.png\",",
-          "textured(\"portal.png\",",
-          "textured(\"portal2.png\",",
-          "const maxSize = isMobileTextureMode() ? 640 : 1024;"
-        ]
-      },
-      "files": [
-        "mini-sim/assets/OniStation.png",
-        "mini-sim/assets/door2.png",
-        "mini-sim/assets/door3.png",
-        "mini-sim/assets/portal.png",
-        "mini-sim/assets/portal2.png",
-        "mini-sim/assets/roof.png",
-        "mini-sim/assets/roof1.png",
-        "mini-sim/assets/roof3.png",
-        "mini-sim/assets/roofa.png",
-        "mini-sim/assets/roofa1.png",
-        "mini-sim/assets/roofa2.png",
-        "mini-sim/assets/wall1.png",
-        "mini-sim/assets/wall2.png",
-        "mini-sim/assets/wall3.png",
-        "mini-sim/assets/wall4.png",
-        "mini-sim/assets/wall5.png"
-      ]
-    },
-    {
-      "id": "DEC09-STATION-BACKSIDE-EXISTING",
-      "status": "consumer",
-      "reason": "Existing PHP-selected back*.png exterior pool, actual buildStarbaseExterior loader; desktop full pool, mobile first four, #396 bounded decode.",
-      "consumer": {
-        "source": "mini-sim/assets/js/mini-sim.js",
-        "anchors": [
-          "urls: Array.isArray(config.backsideTextures)",
-          "const urls = isMobileTextureMode() ? allUrls.slice(0, 4) : allUrls;",
-          "const materials = urls.map(makeBackMaterial);",
-          "queueLowPriorityImage(url, finish,"
-        ]
-      },
-      "files": [
-        "mini-sim/assets/backrside.png",
-        "mini-sim/assets/backsade1.png",
-        "mini-sim/assets/backside2.png",
-        "mini-sim/assets/backside3.png",
-        "mini-sim/assets/backside4.png",
-        "mini-sim/assets/backside5.png",
-        "mini-sim/assets/backside6.png",
-        "mini-sim/assets/backside7.png",
-        "mini-sim/assets/backside8.png",
-        "mini-sim/assets/backside9.png",
-        "mini-sim/assets/backsidea.png",
-        "mini-sim/assets/backsidea1.png"
-      ]
-    },
-    {
-      "id": "DEC09-WARP-CANONICAL-SKETCH",
-      "status": "consumer",
-      "reason": "Six existing selectable Warp backgrounds; #397 corrects duplicate path resolution, no new art.",
-      "consumer": {
-        "source": "mini-sim/assets/js/deep-space-warp.js",
-        "anchors": [
-          "var WARP_SPACE_SKETCHES = [",
-          "path === \"scetchs/\" + wanted",
-          "path.endsWith(\"/assets/scetchs/\" + wanted)",
-          "img.src = warpSketchUrl(name);"
-        ]
-      },
-      "files": [
-        "mini-sim/assets/scetchs/01-star-tunnel.svg",
-        "mini-sim/assets/scetchs/02-particle-seed.svg",
-        "mini-sim/assets/scetchs/03-energy-waves.svg",
-        "mini-sim/assets/scetchs/04-scan-transition.svg",
-        "mini-sim/assets/scetchs/05-deep-parallax.svg",
-        "mini-sim/assets/scetchs/06-portal-shift.svg"
-      ]
-    },
-    {
-      "id": "DEC09-ONI-ATLAS-EXISTING",
-      "status": "consumer",
-      "reason": "Existing four boulder atlases and zone atlas verified against generated file records and actual sector loaders; no new load.",
-      "consumer": {
-        "source": "mini-sim/assets/js/sector-space.js",
-        "anchors": [
-          "var A = root.BCMOniBoulderAtlas && root.BCMOniBoulderAtlas[set];",
-          "var A = root.BCMOniZoneAtlas;",
-          "new THREE.TextureLoader().load(fileUrl(\"oni-asteroids/\" + file)",
-          "loadBoulderTex(THREE, r.boulder.set).then",
-          "loadZoneAtlas(THREE).then"
-        ]
-      },
-      "files": [
-        "mini-sim/assets/oni-asteroids/boulders-bare.webp",
-        "mini-sim/assets/oni-asteroids/boulders-graffiti.webp",
-        "mini-sim/assets/oni-asteroids/boulders-growth.webp",
-        "mini-sim/assets/oni-asteroids/boulders-stone.webp",
-        "mini-sim/assets/oni-asteroids/oni-zone.webp"
-      ]
-    },
-    {
-      "id": "DEC09-CALICO-PORTRAITS-EXISTING",
-      "status": "consumer",
-      "reason": "Existing real Calico roster portraits and actor image, not authoring-only; remaining GLB aliases not loaded again.",
-      "consumer": {
-        "source": "mini-sim/assets/js/calico-voyage.js",
-        "anchors": [
-          "const crewArt = [\"one_eye_robot\", \"spherical_robot\", \"hooded_traveller\"].map",
-          "\"../mesh/twinsun_characters_test/\" + name + \"_blockout.png\"",
-          "figure.src = crewArt[index % crewArt.length];",
-          "const portraitImage = figure.cloneNode();"
-        ]
-      },
-      "files": [
-        "mini-sim/assets/mesh/twinsun_characters_test/hooded_traveller_blockout.png",
-        "mini-sim/assets/mesh/twinsun_characters_test/one_eye_robot_blockout.png",
-        "mini-sim/assets/mesh/twinsun_characters_test/spherical_robot_blockout.png"
-      ]
-    },
-    {
-      "id": "DEC09-ASTEROID-WALL-TEXTURES",
-      "status": "consumer",
-      "reason": "Existing full seeded wall family, shared by maze/Ring; #398 caps decoded source and prevents retired callbacks. No new art.",
-      "consumer": {
-        "source": "mini-sim/assets/js/asteroid-maze-location.js",
-        "anchors": [
-          "function asteroidWallAssetPool()",
-          "const availableWallAssets = asteroidWallAssetPool();",
-          "const chosenWallAssets = availableWallAssets;",
-          "chosenWallAssets.forEach((asset, index) => {",
-          "loadedTexture.image = boundedWallImage(loadedTexture.image);"
-        ]
-      },
-      "files": [
-        "mini-sim/assets/asterwall.jpg",
-        "mini-sim/assets/asterwall.png",
-        "mini-sim/assets/asterwall1.JPG",
-        "mini-sim/assets/asterwall10.jpg",
-        "mini-sim/assets/asterwall11.jpg",
-        "mini-sim/assets/asterwall12.jpg",
-        "mini-sim/assets/asterwall13.jpg",
-        "mini-sim/assets/asterwall14.jpg",
-        "mini-sim/assets/asterwall15.jpg",
-        "mini-sim/assets/asterwall16.jpg",
-        "mini-sim/assets/asterwall2.JPG",
-        "mini-sim/assets/asterwall3.jpg",
-        "mini-sim/assets/asterwall4.jpg",
-        "mini-sim/assets/asterwall5.jpg",
-        "mini-sim/assets/asterwall6.jpg",
-        "mini-sim/assets/asterwall7.jpg",
-        "mini-sim/assets/asterwall8.jpg",
-        "mini-sim/assets/asterwall9.jpg"
-      ]
-    },
-    {
-      "id": "DEC09-ROCK-VARIETY-EXISTING",
-      "status": "consumer",
-      "reason": "Eight previously selected existing rock paths verified; not a new asset integration.",
-      "consumer": {
-        "source": "mini-sim/assets/js/sector-kinds.js",
-        "anchors": [
-          "var ROCKS = {",
-          "variety: [\"asteroid_variety/large_01.glb\"",
-          "models: ROCKS.variety",
-          "ROCKS.clusters.concat(ROCKS.variety)"
-        ]
-      },
-      "files": [
-        "mini-sim/assets/mesh/asteroid_variety/large_01.glb",
-        "mini-sim/assets/mesh/asteroid_variety/large_02.glb",
-        "mini-sim/assets/mesh/asteroid_variety/medium_01.glb",
-        "mini-sim/assets/mesh/asteroid_variety/medium_02.glb",
-        "mini-sim/assets/mesh/asteroid_variety/medium_03.glb",
-        "mini-sim/assets/mesh/asteroid_variety/small_01.glb",
-        "mini-sim/assets/mesh/asteroid_variety/small_02.glb",
-        "mini-sim/assets/mesh/asteroid_variety/small_03.glb"
-      ]
-    },
-    {
-      "id": "DEC09-MENU-BACKDROP-EXISTING",
-      "status": "consumer",
-      "reason": "Existing PHP-selected menu background applied to actual menu backdrop. #399 verifies explicit path and runtime evidence; no new artwork.",
-      "consumer": {
-        "source": "mini-sim/bcm-mini-sim.php",
-        "anchors": [
-          "'menuBackgroundUrl' => bcm_mini_sim_pick_asset($assets, array('perference bg.png'), 'image')"
-        ]
-      },
-      "files": [
-        "mini-sim/assets/perference bg.png"
-      ]
-    },
-    {
-      "id": "DEC09-CREW-FALLBACK-EXISTING",
-      "status": "consumer",
-      "reason": "Seven actual species-specific legacy fallbacks (island loadIslandCrew uses jointed first, then the exact legacy path). No new model selection; fallback only.",
-      "consumer": {
-        "source": "mini-sim/first-planet/src/game/ships.ts",
-        "anchors": [
-          "export function characterPath(species: string)",
-          "\"characters 3d/high/high_prototype.glb\"",
-          "\"characters 3d/human/hahnemann_prototype.glb\"",
-          "\"characters 3d/human/ja_victorn_prototype.glb\"",
-          "\"characters 3d/mierese/mierese_prototype.glb\"",
-          "\"characters 3d/profound/profound_prototype.glb\"",
-          "\"characters 3d/sogmian/trandor_prototype.glb\"",
-          "\"characters 3d/ustur/ustur_prototype.glb\""
-        ]
-      },
-      "files": [
-        "mini-sim/assets/mesh/characters 3d/high/high_prototype.glb",
-        "mini-sim/assets/mesh/characters 3d/human/hahnemann_prototype.glb",
-        "mini-sim/assets/mesh/characters 3d/human/ja_victorn_prototype.glb",
-        "mini-sim/assets/mesh/characters 3d/mierese/mierese_prototype.glb",
-        "mini-sim/assets/mesh/characters 3d/profound/profound_prototype.glb",
-        "mini-sim/assets/mesh/characters 3d/sogmian/trandor_prototype.glb",
-        "mini-sim/assets/mesh/characters 3d/ustur/ustur_prototype.glb"
-      ]
-    },
-    {
-      "id": "DEC09-CATALOG-WRECK-EXISTING",
-      "status": "consumer",
-      "reason": "Six catalogue wreck paths checked exactly; existing sector and battle loaders select these forms. No new hull.",
-      "consumer": {
-        "source": "mini-sim/first-planet/src/game/sector/sector-scene.ts",
-        "anchors": [
-          "const ships = [...PILOT_SHIPS, ...ASTEROID_SHOW].filter((s) => s.wreckFile);",
-          "place(shipUrl(s.wreckFile)"
-        ]
-      },
-      "files": [
-        "mini-sim/assets/mesh/ships/wrecks/calico-hero.glb",
-        "mini-sim/assets/mesh/ships/wrecks/imp-tip.glb",
-        "mini-sim/assets/mesh/ships/wrecks/mamba-ex.glb",
-        "mini-sim/assets/mesh/ships/wrecks/pearce-x4.glb",
-        "mini-sim/assets/mesh/ships/wrecks/rainbow-phi.glb",
-        "mini-sim/assets/mesh/ships/wrecks/unibomba.glb"
-      ]
-    },
-    {
-      "id": "DEC09-JAHMAN-MOBILE-EXISTING",
-      "status": "consumer",
-      "reason": "Existing island JahMan mobile model, already selected by loader; balanced and original remain for owner review.",
-      "consumer": {
-        "source": "mini-sim/first-planet/src/game/island/scene.ts",
-        "anchors": [
-          "propUrl(\"jahman_optimized/jahman_mobile.glb\")",
-          "await loader.loadAsync(jahUrl)"
-        ]
-      },
-      "files": [
-        "mini-sim/assets/mesh/jahman_optimized/jahman_mobile.glb"
-      ]
-    },
-    {
-      "id": "DEC09-ORIGINAL-LANDMARKS-FALLBACK",
-      "status": "consumer",
-      "reason": "Eight existing landmark source paths retained as genuine default/fallback consumers; #402 removes nonexistent preview alternative and supplies bounded emergency silhouette. No new models.",
-      "consumer": {
-        "source": "mini-sim/first-planet/src/game/island/scene.ts",
-        "anchors": [
-          "for (const [index,[propPath, originalHeight, wantX, wantZ, yaw]] of landmarks.entries())",
-          "()=>loadMesh(libraryUrl(propPath),height,\"y\")",
-          "\"desert_next_stage/models/mesa_tall.glb\"",
-          "\"desert_next_stage/models/mesa_wide.glb\"",
-          "\"desert_next_stage/models/red_rock_spires.glb\"",
-          "\"desert_next_stage/models/red_boulder_cluster.glb\"",
-          "\"desert_next_stage/models/desert_flat_canopy_tree.glb\"",
-          "\"desert_next_stage/models/desert_dome_house.glb\"",
-          "\"desert_next_stage/models/ruined_wall.glb\"",
-          "\"desert_next_stage/models/ruined_watchtower.glb\""
-        ]
-      },
-      "files": [
-        "mini-sim/first-planet/mesh/library/desert_next_stage/models/mesa_tall.glb",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/models/mesa_wide.glb",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/models/red_rock_spires.glb",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/models/red_boulder_cluster.glb",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/models/desert_flat_canopy_tree.glb",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/models/desert_dome_house.glb",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/models/ruined_wall.glb",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/models/ruined_watchtower.glb"
-      ]
-    },
-    {
-      "id": "DEC09-LEGACY-FLIGHT-FALLBACK",
-      "status": "consumer",
-      "reason": "Five existing explicit legacy catalogue fallback paths. Not new playable hulls; used when configured catalogue is empty.",
-      "consumer": {
-        "source": "mini-sim/assets/js/mini-sim.js",
-        "anchors": [
-          "const legacyFlightShips = [",
-          ": legacyFlightShips;",
-          "\"mesh/ships/small/arma/arma_teal_flight.glb\"",
-          "\"mesh/ships/small/arma/arma_teal_landed.glb\"",
-          "\"mesh/ships/small/feist_darker_gray/feist_gray_parked.glb\"",
-          "\"mesh/ships/small/mik/mik_pearl_flight.glb\"",
-          "\"mesh/ships/small/mik/mik_pearl_off.glb\""
-        ]
-      },
-      "files": [
-        "mini-sim/assets/mesh/ships/small/arma/arma_teal_flight.glb",
-        "mini-sim/assets/mesh/ships/small/arma/arma_teal_landed.glb",
-        "mini-sim/assets/mesh/ships/small/feist_darker_gray/feist_gray_parked.glb",
-        "mini-sim/assets/mesh/ships/small/mik/mik_pearl_flight.glb",
-        "mini-sim/assets/mesh/ships/small/mik/mik_pearl_off.glb"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:library/coastal_environment:AUTHORING-PREVIEW",
-      "status": "reference",
-      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
-      "reference": {
-        "kind": "authoring-preview",
-        "source": "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/README.txt",
-        "anchors": [
-          "*_depth.png — программное превью"
-        ]
-      },
-      "files": [
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/lighthouse_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/navigation_buoy_red_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/palm_tree_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/race_finish_gate_depth.png"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:library/coastal_pack02:AUTHORING-PREVIEW",
-      "status": "reference",
-      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
-      "reference": {
-        "kind": "authoring-preview",
-        "source": "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/README.txt",
-        "anchors": [
-          "Файлы *_depth.png — программный рендер"
-        ]
-      },
-      "files": [
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/barrier_redwhite_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/barrier_sandstone_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/bridge_support_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_green_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_yellow_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/dock_platform_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/dock_straight_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/driftwood_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/life_ring_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/rock_cluster_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/sea_rock_arch_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/shore_rocks_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/small_sand_islet_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/wooden_boat_depth.png"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:library/desert_details:AUTHORING-PREVIEW",
-      "status": "reference",
-      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
-      "reference": {
-        "kind": "authoring-preview",
-        "source": "mini-sim/first-planet/mesh/library/desert_details/README.txt",
-        "anchors": [
-          "PNG — программный рендер с буфером глубины"
-        ]
-      },
-      "files": [
-        "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_round_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_tall_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cactus_branching_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cactus_cluster_spires_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cairn_low_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cairn_tall_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cairn_wide_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/rocks_gray_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/rocks_sandstone_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/shrub_dry_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/shrub_green_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/shrub_sage_depth.png"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:library/desert_next_stage:AUTHORING-PREVIEW",
-      "status": "reference",
-      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
-      "reference": {
-        "kind": "authoring-preview",
-        "source": "mini-sim/first-planet/mesh/library/desert_next_stage/README.txt",
-        "anchors": [
-          "preview.jpg и *_depth.png — программные изображения"
-        ]
-      },
-      "files": [
-        "mini-sim/first-planet/mesh/library/desert_next_stage/desert_dome_house_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/desert_flat_canopy_tree_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/mesa_tall_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/mesa_wide_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/preview.jpg",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/red_boulder_cluster_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/red_rock_spires_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/ruined_wall_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_next_stage/ruined_watchtower_depth.png"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:library/desert_oasis_pack:AUTHORING-PREVIEW",
-      "status": "reference",
-      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
-      "reference": {
-        "kind": "authoring-preview",
-        "source": "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/README.txt",
-        "anchors": [
-          "PNG — программный рендер с буфером глубины"
-        ]
-      },
-      "files": [
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_crystal_spring_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_flower_garden_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_orchid_palms_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_rare_bloom_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_pink_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_purple_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_white_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/rare_turquoise_bloom_depth.png"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:library/desert_pack01:AUTHORING-PREVIEW",
-      "status": "reference",
-      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
-      "reference": {
-        "kind": "authoring-preview",
-        "source": "mini-sim/first-planet/mesh/library/desert_pack01/README.txt",
-        "anchors": [
-          "PNG depth — программное превью"
-        ]
-      },
-      "files": [
-        "mini-sim/first-planet/mesh/library/desert_pack01/barrel_cactus_flower_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/cactus_cluster_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/cactus_tall_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/dead_desert_tree_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/desert_market_awning_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/desert_pyramid_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/desert_race_banner_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_arch_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_boulders_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_column_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/small_oasis_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/stepped_desert_temple_depth.png"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_clusters_v2:AUTHORING-PREVIEW",
-      "status": "reference",
-      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
-      "reference": {
-        "kind": "authoring-preview",
-        "source": "mini-sim/assets/mesh/asteroid_clusters_v2/README.txt",
-        "anchors": [
-          "На превью"
-        ]
-      },
-      "files": [
-        "mini-sim/assets/mesh/asteroid_clusters_v2/preview.jpg"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_giants:AUTHORING-PREVIEW",
-      "status": "reference",
-      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
-      "reference": {
-        "kind": "authoring-preview",
-        "source": "mini-sim/assets/mesh/asteroid_giants/README.txt",
-        "anchors": [
-          "Превью масштабирует каждый объект"
-        ]
-      },
-      "files": [
-        "mini-sim/assets/mesh/asteroid_giants/preview.jpg"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_strange_shapes:AUTHORING-PREVIEW",
-      "status": "reference",
-      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
-      "reference": {
-        "kind": "authoring-preview",
-        "source": "mini-sim/assets/mesh/asteroid_strange_shapes/README.txt",
-        "anchors": [
-          "Превью масштабирует каждый отдельно"
-        ]
-      },
-      "files": [
-        "mini-sim/assets/mesh/asteroid_strange_shapes/preview.jpg"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_strange_shapes_2:AUTHORING-PREVIEW",
-      "status": "reference",
-      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
-      "reference": {
-        "kind": "authoring-preview",
-        "source": "mini-sim/assets/mesh/asteroid_strange_shapes_2/README.txt",
-        "anchors": [
-          "В превью формы масштабированы отдельно"
-        ]
-      },
-      "files": [
-        "mini-sim/assets/mesh/asteroid_strange_shapes_2/preview.jpg"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:assets/mesh/asteroid_variety:AUTHORING-PREVIEW",
-      "status": "reference",
-      "reason": "Documented offline authoring preview, not a runtime texture or model. Preserve source files; separate from actual integrations. #405.",
-      "reference": {
-        "kind": "authoring-preview",
-        "source": "mini-sim/assets/mesh/asteroid_variety/README.txt",
-        "anchors": [
-          "На превью все объекты увеличены по отдельности"
-        ]
-      },
-      "files": [
-        "mini-sim/assets/mesh/asteroid_variety/preview.jpg"
-      ]
-    }
-  ],
-  "aliases": [
-    {
-      "path": "mini-sim/assets/js/asteroids_src/large_01.glb",
-      "canonical": "mini-sim/assets/mesh/asteroid_variety/large_01.glb"
-    },
-    {
-      "path": "mini-sim/assets/js/asteroids_src/large_02.glb",
-      "canonical": "mini-sim/assets/mesh/asteroid_variety/large_02.glb"
-    },
-    {
-      "path": "mini-sim/assets/js/asteroids_src/medium_01.glb",
-      "canonical": "mini-sim/assets/mesh/asteroid_variety/medium_01.glb"
-    },
-    {
-      "path": "mini-sim/assets/js/asteroids_src/medium_02.glb",
-      "canonical": "mini-sim/assets/mesh/asteroid_variety/medium_02.glb"
-    },
-    {
-      "path": "mini-sim/assets/js/asteroids_src/small_01.glb",
-      "canonical": "mini-sim/assets/mesh/asteroid_variety/small_01.glb"
-    },
-    {
-      "path": "mini-sim/assets/js/asteroids_src/small_02.glb",
-      "canonical": "mini-sim/assets/mesh/asteroid_variety/small_02.glb"
-    },
-    {
-      "path": "mini-sim/assets/js/scetchs/01-star-tunnel.svg",
-      "canonical": "mini-sim/assets/scetchs/01-star-tunnel.svg"
-    },
-    {
-      "path": "mini-sim/assets/js/scetchs/02-particle-seed.svg",
-      "canonical": "mini-sim/assets/scetchs/02-particle-seed.svg"
-    },
-    {
-      "path": "mini-sim/assets/js/scetchs/03-energy-waves.svg",
-      "canonical": "mini-sim/assets/scetchs/03-energy-waves.svg"
-    },
-    {
-      "path": "mini-sim/assets/js/scetchs/04-scan-transition.svg",
-      "canonical": "mini-sim/assets/scetchs/04-scan-transition.svg"
-    },
-    {
-      "path": "mini-sim/assets/js/scetchs/05-deep-parallax.svg",
-      "canonical": "mini-sim/assets/scetchs/05-deep-parallax.svg"
-    },
-    {
-      "path": "mini-sim/assets/js/scetchs/06-portal-shift.svg",
-      "canonical": "mini-sim/assets/scetchs/06-portal-shift.svg"
-    },
-    {
-      "path": "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_orange_rig.glb",
-      "canonical": "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_orange_mech.glb"
-    },
-    {
-      "path": "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_white_rig.glb",
-      "canonical": "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_white_mech.glb"
-    },
-    {
-      "path": "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_yellow_rig.glb",
-      "canonical": "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_yellow_mech.glb"
     }
   ]
 }

@@ -29,7 +29,10 @@ test("stock NPC aliases remain byte-identical to actual island models; no duplic
   }
   const scene=read(root+"first-planet/src/game/island/scene.ts");
   const entries=scene.slice(scene.indexOf("const entries = await Promise.all(["),scene.indexOf("const [violetShroom"));
-  assert.equal((entries.match(/loadIslandProp\(/g)||[]).length,25);
+  assert.equal((entries.match(/loadIslandProp\(/g)||[]).length,22);
+  // IDEA-006: the three crystal props are crab houses and keep their hierarchy,
+  // so they are not baked props.
+  assert.equal((entries.match(/loadCrabHouseProp\(/g)||[]).length,3);
   for(const file of ["airbike_off","airbike_full","hovercar","spacebike"])assert.ok(!entries.includes(file+".glb"));
   const load=scene.slice(scene.indexOf("const loadMesh ="),scene.indexOf("// These GLBs have vertex colours"));
   assert.match(load,/if\(!alive\)throw Error/);

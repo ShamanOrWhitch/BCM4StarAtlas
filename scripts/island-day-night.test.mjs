@@ -380,13 +380,24 @@ test("X5 compact, Lowbie and Imp berth colors retain original parked/flight budg
 
 
 const {twinsunDecorCrystal}=await import("../mini-sim/first-planet/src/game/island/planet-props.ts");
-test("Twinsun green crystal replaces only an existing decorative slot; assembled aliases stay unused",()=>{
+test("Twinsun green crystal replaces only an existing decorative slot; the stock rock stays the rock of the island",()=>{
  const path="twinsun_pack01/twinsun_pack01/assembled/crystal_rock_green.glb";
  for(const id of ["first","akenat","ioki","pearce","fable","opus","orbis"])for(const seed of [0,1,2,3,4294967295])assert.equal(twinsunDecorCrystal(id,seed),id==="first"&&seed%2===1?path:undefined);
  const readShared=p=>readFileSync(new URL("../mini-sim/assets/mesh/"+p,import.meta.url));
  const budget=b=>{assert.equal(b.readUInt32LE(0),0x46546c67);const d=JSON.parse(b.subarray(20,20+b.readUInt32LE(12)).toString());const p=d.meshes.flatMap(m=>m.primitives);return [p.reduce((n,x)=>n+d.accessors[x.indices??x.attributes.POSITION].count/3,0),p.length,d.images?.length??0];};
  const green=readShared(path);assert.ok(green.length<=51000);assert.deepEqual(budget(green),[786,9,0]);
- for(const c of ["amber","cyan","violet"]){const preview=readFileSync(new URL("../mini-sim/first-planet/mesh/crystal_"+c+".glb",import.meta.url));assert.deepEqual(readShared("twinsun_pack01/twinsun_pack01/assembled/crystal_rock_"+c+".glb"),preview);assert.deepEqual(budget(preview),budget(green));}
+ // IDEA-006: the island's crystal props are crab houses now. The rock inside
+ // them is still the stock rock, node for node and vertex for vertex; only the
+ // crab was added under it.
+ const SHELL=["Crystal_small","Crystal_side","Crystal_main","Pebble_right","Pebble_left","Rock_front","Rock_right","Rock_left","Main_rock"];
+ const rockOf=buf=>{const d=JSON.parse(buf.subarray(20,20+buf.readUInt32LE(12)).toString());const out={};for(const node of d.nodes){if(!SHELL.includes(node.name))continue;const prim=d.meshes[node.mesh].primitives[0];out[node.name]={position:d.accessors[prim.attributes.POSITION],color:d.accessors[prim.attributes.COLOR_0],rotation:(node.matrix??[]).slice(0,12)};}return out;};
+ for(const c of ["amber","cyan","violet"]){
+  const preview=readFileSync(new URL("../mini-sim/first-planet/mesh/crystal_"+c+".glb",import.meta.url));
+  const stock=readShared("twinsun_pack01/twinsun_pack01/assembled/crystal_rock_"+c+".glb");
+  assert.notDeepEqual(preview,stock,"the island's crystal is still a copy of the stock file");
+  assert.deepEqual(rockOf(preview),rockOf(stock),"the rock of the crab house is not the stock rock");
+  assert.deepEqual(budget(preview),[1420,32,0]);
+ }
 });
 
 

@@ -23,6 +23,29 @@ function talkThrough(sim, hold, tap) {
   for (let i = 0; i < 8 && sim.dialogue; i += 1) tap("KeyE");
 }
 
+/**
+ * IDEA-006: the crystal of a quest is the home of a crab, so it can only be
+ * taken while the crab sits above the sand. The test stands next to the crab,
+ * waits for it to come up and takes it then.
+ */
+function catchCrab(sim, tap, index) {
+  const crab = sim.herd.crabs[index];
+  at(sim, { x: crab.x, z: crab.z });
+  for (let i = 0; i < 60 * 90; i += 1) {
+    sim.step(1 / 60);
+    if (crab.phase !== "exposed") continue;
+    at(sim, { x: crab.x, z: crab.z });
+    sim.step(1 / 60);
+    tap("KeyE");
+    if (sim.crystals[index]) {
+      // the catch opens its own dialogue; close it before the next catch
+      for (let i = 0; i < 8 && sim.dialogue; i += 1) tap("KeyE");
+      return true;
+    }
+  }
+  return false;
+}
+
 test("finishing planet quests earns distinct stories that play at the TV on another planet", () => {
   const quests = [
     { planet: "fable", title: "НЛО4-2", file: "НЛО4-2.mp4" },
@@ -38,9 +61,15 @@ test("finishing planet quests earns distinct stories that play at the TV on anot
     assert.equal(sim.quests.orr, "go");
     const spots = quest.kind === "relay" ? [terrain.NPC[quest.to]]
       : quest.kind === "collect" ? terrain.CRYSTALS : [terrain.KEY_SPOT];
-    for (const spot of spots) {
-      at(sim, spot);
-      talkThrough(sim, hold, tap);
+    if (quest.kind === "collect") {
+      for (let i = 0; i < terrain.CRYSTALS.length; i += 1) {
+        assert.ok(catchCrab(sim, tap, i), `${planet}: the crab of the crystal ${i} was not caught`);
+      }
+    } else {
+      for (const spot of spots) {
+        at(sim, spot);
+        talkThrough(sim, hold, tap);
+      }
     }
     assert.ok(sim.ready("orr"));
     assert.ok(!sim.hud().tapes.some((tape) => tape.title === title), `${title} was given before turn-in`);
@@ -213,31 +242,4 @@ test("island placement audit rejects penetration across batches, accepts surface
  assert.equal(overlapVolume(box(0,0,0),box(0,2,0)),0);
  const report=audit.report();assert.equal(report.placed.length,3);assert.equal(report.rejected[0].against,"landmark");assert.equal(report.rejected[0].name,"tree");assert.equal(report.rejected[0].overlap,2);
  report.placed[0].bounds.min.x=100;assert.equal(audit.report().placed[0].bounds.min.x,0);
-});
-
-
-test("Twinsun escort: proximity, walking, separation, safe arrival, reward once and save",async()=>{
- const {ESCORT_ROUTE,escortPosition,ESCORT_REWARD}=await import(SRC+"game/island/escort.ts");
- const {sim,tap}=playIsland(782,"first");
- at(sim,ESCORT_ROUTE[0]);talkThrough(sim,null,tap);
- assert.equal(sim.escort.phase,"escort");
- const before=sim.coins;
- const p=escortPosition(sim.escort);
- at(sim,{x:p.x,z:p.z+15});
- for(let i=0;i<60;i++)sim.step(1/60);
- assert.equal(sim.escort.distance,0);
- for(let i=0;i<2400&&sim.escort.phase==="escort";i++){
-   const q=escortPosition(sim.escort);
-   at(sim,{x:q.x,z:Math.min(24,q.z+2)});
-   sim.step(1/60);
- }
- assert.equal(sim.escort.phase,"safe");
- assert.equal(sim.coins,before+ESCORT_REWARD);
- sim.persist();
- const again=playIsland(782,"first",{keepSave:true}).sim;
- assert.equal(again.escort.phase,"safe");
- assert.equal(again.coins,before+ESCORT_REWARD);
- for(let i=0;i<60;i++)again.step(1/60);
- assert.equal(again.coins,before+ESCORT_REWARD);
- assert.equal(playIsland(783,"pearce").sim.escort,null);
 });
