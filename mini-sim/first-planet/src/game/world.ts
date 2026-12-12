@@ -2058,9 +2058,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       } else {
         const dist = view === 1 ? 8.2 : view === 2 ? 18 : 11.5;
         const height = view === 1 ? 2.4 : 5.6;
-        desired.set(you.x - fx * dist, playerY() + height, you.z - fz * dist);
+        desired.set(you.x - fx * dist, (race.openWorld?playerY():driveY(you.x-fx*dist,you.z-fz*dist)) + height, you.z - fz * dist);
         camera.position.lerp(desired, 1 - Math.exp(-4.2 * dt));
-        look.set(you.x + fx * 7, playerY() + 1.4, you.z + fz * 7);
+        look.set(you.x + fx * 7, (race.openWorld?playerY():driveY(you.x+fx*7,you.z+fz*7)) + 1.4, you.z + fz * 7);
         lookS.lerp(look, 1 - Math.exp(-6 * dt));
         camera.lookAt(lookS);
         const kick = you.boost > 0 ? 8 : 0;
@@ -2114,6 +2114,14 @@ export function paintMap(board: HTMLCanvasElement, race: Race) {
     race.track.samples.forEach((p, i) => (i ? ctx.lineTo(PX(p.x), PY(p.z)) : ctx.moveTo(PX(p.x), PY(p.z))));
     ctx.closePath();
     ctx.stroke();
+    // The upper network is drawn after the lap, with entrance dots.
+    ctx.strokeStyle="#68e4ff";ctx.lineWidth=2;ctx.setLineDash([4,2]);
+    for(const deck of race.openWorld?.viaducts??[]){
+      ctx.beginPath();deck.points.forEach((p,i)=>i?ctx.lineTo(PX(p.x),PY(p.z)):ctx.moveTo(PX(p.x),PY(p.z)));ctx.stroke();
+      ctx.fillStyle="#68e4ff";
+      for(const p of [deck.points[0],deck.points[deck.points.length-1]]){ctx.beginPath();ctx.arc(PX(p.x),PY(p.z),2,0,Math.PI*2);ctx.fill();}
+    }
+    ctx.setLineDash([]);
     ctx.fillStyle = "#e4a322";
     for (const t of race.map.towns) { ctx.beginPath(); ctx.arc(PX(t.x), PY(t.z), 2.5, 0, Math.PI * 2); ctx.fill(); }
     for (const car of race.cars) {
@@ -2121,6 +2129,7 @@ export function paintMap(board: HTMLCanvasElement, race: Race) {
       ctx.beginPath();
       ctx.arc(PX(car.x), PY(car.z), car.you ? 4.5 : 3.2, 0, Math.PI * 2);
       ctx.fill();
+      if(car.deck!==null){ctx.strokeStyle="#68e4ff";ctx.lineWidth=1.4;ctx.stroke();}
     }
     return;
   }

@@ -2,7 +2,7 @@ import { createSeededRandom } from "./seed";
 import {createLapGhost,ghostTrackKey} from "./race-ghost";
 import {velocity,pairImpulse,wallImpulse,damageSystems} from "./race-contact";
 import {createOpenRoadWorld,gateCrossing} from "./race-open-world";
-import {stepElevation,sameElevation} from "./race-elevation";
+import {stepElevation,sameElevation,guideViaduct,rampHeight,type DeckGoal} from "./race-elevation";
 import { loadRaceKind, loadRaceLevel, raceModeFor, type RaceKind, type RaceMode } from "./race-modes";
 import { createPlanetMap, pickRoute, type PlanetMap, type Route } from "./world-map";
 import {
@@ -101,7 +101,7 @@ export type Car = {
   airT: number;
   airDur: number;
   rampCd: number;
-  altitude:number|null;verticalSpeed:number;deck:number|null;
+  altitude:number|null;verticalSpeed:number;deck:number|null;deckGoal:DeckGoal|null;
 };
 
 /** A world direction (dx, dz) from a car's centre, as a unit direction in the car's own frame. */
@@ -179,6 +179,7 @@ export type Hud = {
   ghostBest?: number;
   systems?:{left:number;right:number;brake:number};
   smashed?:number;
+  elevation?:{height:number;deck:number|null;airborne:boolean};
   speed: number;
   place: number;
   total: number;
@@ -285,7 +286,7 @@ function makeCar(
     airT: 0,
     airDur: 0,
     rampCd: 0,
-    altitude:null,verticalSpeed:0,deck:null,
+    altitude:null,verticalSpeed:0,deck:null,deckGoal:null,
     engine: 100,left:100,right:100,brake:100,
     engineTick: 0,
     misfire: 0,
@@ -568,7 +569,7 @@ function respawnCar(car: Car, track: Track) {
   car.drifting = false;
   car.drift = 0;
   car.gateNext = -1;
-  car.altitude=null;car.verticalSpeed=0;car.deck=null;car.airT=0;car.y=0;
+  car.altitude=null;car.verticalSpeed=0;car.deck=null;car.deckGoal=null;car.airT=0;car.y=0;
 }
 
 function progress(car: Car, length: number) {
@@ -748,6 +749,16 @@ function hurt(car: Car, hit: { x: number; z: number; power: number }) {
 
 function aiDrive(car: Car, race: Race): DriveInput {
   const track = race.track;
+  if(race.openWorld){
+    const guide=guideViaduct(car,race.openWorld.viaducts,Math.abs(car.aiOffset)%3<1.5);
+    if(guide){
+      let err=Math.atan2(car.x-guide.x,car.z-guide.z)-car.yaw;
+      err=Math.atan2(Math.sin(err),Math.cos(err));
+      const target=18-Math.min(9,Math.abs(err)*10);
+      return {throttle:car.speed<target?.9:.15,brake:car.speed>target+4?.7:0,
+        steer:Math.max(-1,Math.min(1,err/.38)),drift:false,handbrake:false,use:false};
+    }
+  }
   const look = 12 + Math.min(14, Math.max(0, car.speed) * 0.32);
   let ahead = sampleAt(track, car.s + look);
   // Slalom: steer straight for the centre of the next gate.
@@ -941,7 +952,9 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
         }
       }
     }
-    const hit=stepElevation(car,open.surfaces(car.x,car.z),dt,launch);
+    const contact=open.surfaces(car.x,car.z);
+    contact[0].height+=rampHeight(car.x,car.z,race.ramps);
+    const hit=stepElevation(car,contact,dt,launch);
     if(hit>7){
       const damage=(hit-7)*2;
       car.hull=Math.max(0,car.hull-damage);hurt(car,{x:0,z:-.2,power:damage});car.speed*=.78;
@@ -1347,6 +1360,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
         storedBest: this.storedBest,
         ghostDelta:this.ghost.delta(),ghostBest:this.ghost.best(),
         systems:{left:you.left,right:you.right,brake:you.brake},smashed:this.blocks.filter(b=>b.broken).length,
+        elevation:this.openWorld&&you.altitude!==null?{height:you.altitude,deck:you.deck,airborne:you.airT>0}:undefined,
         speed: Math.abs(you.speed),
         place: you.place,
         total: this.cars.length,

@@ -512,6 +512,7 @@ export function ShoalRace({
                 Скорость
               </p>
               <p className="font-display text-3xl leading-none">{Math.round(hud.speed * 3.2)}</p>
+              {hud.elevation&&<p data-race-elevation className="text-xs text-cyan-300">{Math.round(hud.elevation.height)} м · {hud.elevation.airborne?"в воздухе":hud.elevation.deck!==null?"эстакада "+hud.elevation.deck:"земля"}</p>}
               <p className="mt-2 text-xs text-muted">Корпус {Math.round(hud.hull)}</p>
               <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-bg">
                 <div

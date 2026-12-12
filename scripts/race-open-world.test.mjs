@@ -44,3 +44,22 @@ test("Twinsun bypasses: reproducible, separate surfaces, gravity and landing",as
  for(let i=0;i<180;i++)stepElevation(jump,[ground,upper],1/60);
  assert.equal(jump.altitude,0);assert.equal(jump.deck,null);
 });
+
+
+test("viaduct guide follows entrance, deck and exit; physical wedge has matching elevation",async()=>{
+ const {guideViaduct,rampHeight}=await import("../mini-sim/first-planet/src/game/race-elevation.ts");
+ const d={id:1,half:5.5,points:Array.from({length:12},(_,i)=>({x:i*8,y:Math.min(i,11-i)*2,z:0}))};
+ const c={x:-12,z:0,yaw:-Math.PI/2,deck:null,airT:0,deckGoal:null};
+ assert.deepEqual(guideViaduct(c,[d],true),{x:0,z:0});
+ assert.equal(c.deckGoal.direction,1);
+ Object.assign(c,{x:32,deck:1});
+ assert.deepEqual(guideViaduct(c,[d],true),{x:48,z:0});
+ Object.assign(c,{x:92,deck:null});
+ assert.equal(guideViaduct(c,[d],true),null);
+ assert.equal(c.deckGoal,null);
+ const ramp={x:0,z:0,yaw:0,half:3,len:4};
+ assert.equal(rampHeight(0,2,[ramp]),0);
+ assert.equal(rampHeight(0,0,[ramp]),.55);
+ assert.equal(rampHeight(0,-2,[ramp]),1.1);
+ assert.equal(rampHeight(4,0,[ramp]),0);
+});

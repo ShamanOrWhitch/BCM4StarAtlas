@@ -64,3 +64,54 @@ export function stepElevation(c:Elevation,surfaces:Surface[],dt:number,launch=0)
   c.altitude=next;c.deck=null;return 0;
 }
 export function sameElevation(a:number|null,b:number|null,tolerance=2.4){return a===null||b===null||Math.abs(a-b)<tolerance;}
+
+// Follow the actual deck centerline, with a persistent direction. An approaching
+// driver may choose an entrance but never steer straight up to the upper level.
+export type DeckGoal={id:number;direction:1|-1};
+export type DeckDriver={x:number;z:number;yaw:number;deck:number|null;airT:number;deckGoal:DeckGoal|null};
+export function guideViaduct(c:DeckDriver,decks:Viaduct[],seek:boolean){
+  if(c.airT>0){c.deckGoal=null;return null;}
+  const fx=-Math.sin(c.yaw),fz=-Math.cos(c.yaw);
+  if(!c.deckGoal){
+    let best=Infinity;
+    for(const d of decks){
+      const last=d.points.length-1;
+      if(c.deck===d.id){
+        let index=0,near=Infinity;
+        d.points.forEach((p,i)=>{const dist=Math.hypot(p.x-c.x,p.z-c.z);if(dist<near){near=dist;index=i;}});
+        const a=d.points[Math.max(0,index-1)],b=d.points[Math.min(last,index+1)];
+        c.deckGoal={id:d.id,direction:fx*(b.x-a.x)+fz*(b.z-a.z)>=0?1:-1};break;
+      }
+      if(c.deck!==null||!seek)continue;
+      for(const direction of [1,-1] as const){
+        const p=d.points[direction===1?0:last],q=d.points[direction===1?1:last-1];
+        const dx=p.x-c.x,dz=p.z-c.z,dist=Math.hypot(dx,dz),length=Math.hypot(q.x-p.x,q.z-p.z)||1;
+        if(dist>24||dist>=best||(fx*dx+fz*dz)<-2||(fx*(q.x-p.x)+fz*(q.z-p.z))/length<.65)continue;
+        c.deckGoal={id:d.id,direction};best=dist;
+      }
+    }
+  }
+  const goal=c.deckGoal,d=decks.find(d=>d.id===goal?.id);
+  if(!goal||!d)return null;
+  const last=d.points.length-1,entry=goal.direction===1?0:last,exit=goal.direction===1?last:0;
+  let index=entry,near=Infinity;
+  d.points.forEach((p,i)=>{const dist=Math.hypot(p.x-c.x,p.z-c.z);if(dist<near){near=dist;index=i;}});
+  const end=d.points[exit],prev=d.points[exit-goal.direction];
+  const dx=end.x-prev.x,dz=end.z-prev.z,len=Math.hypot(dx,dz)||1;
+  const beyond=((c.x-end.x)*dx+(c.z-end.z)*dz)/len;
+  if(c.deck===null&&((index===exit&&beyond>2)||near>30)){c.deckGoal=null;return null;}
+  if(index===exit)return {x:end.x+dx/len*12,z:end.z+dz/len*12};
+  // Before reaching the ramp, aim for its mouth; on the deck look 1–2 samples ahead.
+  const offset=c.deck===d.id?2:near<6?1:0;
+  const target=d.points[Math.max(0,Math.min(last,index+goal.direction*offset))];
+  return {x:target.x,z:target.z};
+}
+export function rampHeight(x:number,z:number,ramps:readonly {x:number;z:number;yaw:number;half:number;len:number}[]){
+  let rise=0;
+  for(const r of ramps){
+    const fx=-Math.sin(r.yaw),fz=-Math.cos(r.yaw),dx=x-r.x,dz=z-r.z;
+    const along=dx*fx+dz*fz,lateral=dx*fz-dz*fx;
+    if(Math.abs(lateral)<=r.half&&along>=-r.len/2&&along<=r.len/2)rise=Math.max(rise,1.1*(along/r.len+.5));
+  }
+  return rise;
+}
