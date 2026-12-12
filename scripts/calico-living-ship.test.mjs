@@ -198,3 +198,30 @@ test("IDEA-077-2: exhausted crew moves seven tenths of normal speed and turret a
   for(let i=0;i<3;i++)resumed.tick(active);
   assert.deepEqual(resumed.fire(active),{fired:true,hit:true});assert.equal(resumed.voyage().pirate,null);
 });
+
+
+test("Voyager renders authored GLB Crew by ship seat, species and path direction",()=>{
+  const source=readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8");
+  const begin=source.indexOf("  function voyageCrewModel("),end=source.indexOf("  function createVoyageCrewModels(",begin);
+  const {voyageCrewModel, voyageCrewProfile,voyageCrewYaw,voyagePoseJoints}=Function(source.slice(begin,end)+";return {voyageCrewModel,voyageCrewProfile,voyageCrewYaw,voyagePoseJoints};")();
+  for(const species of ["High Punaab","Profound Punaab","Human","Mierese","Sogmian","Ustur","Victorn"]){
+    const model=voyageCrewModel(species);
+    const bytes=readFileSync(new URL("../mini-sim/assets/mesh/characters 3d/"+model.file,import.meta.url));
+    const data=JSON.parse(bytes.subarray(20,20+bytes.readUInt32LE(12)).toString("utf8"));
+    for(const name of ["thigh_L","shin_L","foot_L","upper_arm_R","forearm_R","hand_R"])
+      assert.ok(data.nodes.some(n=>n.name===name),species+" missing "+name);
+  }
+  assert.equal(voyageCrewModel("High Punaab").height,.95);
+  assert.ok(voyageCrewModel("Sogmian").height>voyageCrewModel("Human").height);
+  const p={shipSeat:3,species:"Ustur"},selection={shipId:"calico",players:[p]};
+  assert.equal(voyageCrewProfile("calico",3,selection),p);
+  assert.equal(voyageCrewProfile("calico",0,selection),null);
+  assert.equal(voyageCrewProfile("other",3,selection),null);
+  assert.notEqual(voyageCrewYaw(1,0),voyageCrewYaw(-1,0));
+  assert.equal(voyageCrewYaw(0,0,.8),.8);
+  const node={rotation:{x:.2}};
+  voyagePoseJoints([{node,rest:.2,kind:"shin",side:"L"}],{kneeL:-.6},.5);
+  assert.ok(Math.abs(node.rotation.x-.5)<1e-9);
+  assert.match(source,/renderer\.render\(scene,camera\);ctx\.drawImage\(renderer\.domElement/);
+  assert.match(source,/crewModels\.dispose\(\)/);
+});

@@ -58,6 +58,162 @@
     phaseNames:{docked:"Docked",voyage:"Voyage",encounter:"Encounter",disabled:"Disabled"},activeTime:"Active time",airLabel:"Compartment air",fireLabel:"Fire",smokeLabel:"Smoke",waterLabel:"Flooding",vacuum:"Unsafe air",suitLabel:"Air reserve",healthLabel:"Health",evacuation:"Medbay evacuation",needsNames:["Satiety","Water","Energy"]
   };
 
+
+  // A visual adapter only: seat identity and positions still belong to the
+  // actual voyage session. All clones share their species' GLB buffers.
+  const voyageScriptURL = document.currentScript.src;
+  function voyageCrewModel(species) {
+    const key=String(species||"").toLowerCase();
+    if(key.includes("high"))return {file:"high/high_prototype_jointed.glb",height:.95};
+    if(key.includes("punaab")||key.includes("profound"))return {file:"profound/profound_prototype_jointed.glb",height:.95};
+    if(key.includes("ustur"))return {file:"ustur/ustur_prototype_jointed.glb",height:1.7};
+    if(key.includes("mierese"))return {file:"mierese/mierese_prototype_jointed.glb",height:1.66};
+    if(key.includes("sogmian"))return {file:"sogmian/trandor_prototype_jointed.glb",height:2.05};
+    if(key.includes("victorn")||key.includes("dread"))return {file:"human/ja_victorn_prototype_jointed.glb",height:1.84};
+    return {file:"human/hahnemann_prototype_jointed.glb",height:1.78};
+  }
+  function voyageCrewProfile(shipId,index,selection) {
+    if(selection?.shipId!==shipId||!Array.isArray(selection.players))return null;
+    return selection.players.find(p=>p&&p.shipSeat===index)||null;
+  }
+  function voyageCrewYaw(dx,dy,previous=0) {
+    return Math.hypot(dx,dy)>.001?Math.atan2(dx-dy*.67,dx*.40+dy*.60):previous;
+  }
+  function voyagePoseJoints(joints,pose,stride) {
+    for(const j of joints){
+      const left=j.side==="L", p=pose||{};
+      const a=j.kind==="thigh"?(left?p.hipL:p.hipR):
+        j.kind==="shin"?(left?p.kneeL:p.kneeR):
+        j.kind==="foot"?-(left?p.footL:p.footR):
+        j.kind==="upper_arm"?(left?p.armL:p.armR):
+        j.kind==="forearm"?-Math.abs(left?p.armL||0:p.armR||0)*.65:0;
+      j.node.rotation.x=j.rest-(Number(a)||0)*stride;
+    }
+  }
+
+  function createVoyageCrewModels() {
+    let renderer=null,scene=null,camera=null,THREE=null,loaderPromise=null,failed=false,disposed=false;
+    let rw=0,rh=0,last=0;
+    const assets=new Map(),models=new Map();
+    const MAX_LIVE=24;
+    function disposeAsset(root) {
+      const geometries=new Set(),materials=new Set(),textures=new Set();
+      root?.traverse(o=>{
+        if(o.geometry)geometries.add(o.geometry);
+        for(const m of (Array.isArray(o.material)?o.material:[o.material])){
+          if(!m)continue;materials.add(m);
+          for(const v of Object.values(m))if(v?.isTexture)textures.add(v);
+        }
+      });
+      textures.forEach(t=>t.dispose());materials.forEach(m=>m.dispose());geometries.forEach(g=>g.dispose());
+    }
+    function ensure() {
+      if(failed||disposed)return false;
+      if(renderer)return true;
+      THREE=window.THREE;
+      if(!THREE?.WebGLRenderer)return false;
+      try{
+        renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:"low-power"});
+        renderer.setPixelRatio(1);renderer.setClearColor(0x000000,0);
+        if(THREE.sRGBEncoding!==undefined)renderer.outputEncoding=THREE.sRGBEncoding;
+        scene=new THREE.Scene();camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,4000);
+        camera.position.z=2000;
+        scene.add(new THREE.HemisphereLight(0xf5faff,0x495963,1.15));
+        const key=new THREE.DirectionalLight(0xfff1db,1.15);key.position.set(-2,5,6);scene.add(key);
+        renderer.domElement.addEventListener("webglcontextlost",e=>{e.preventDefault();failed=true;});
+        return true;
+      }catch(e){failed=true;return false;}
+    }
+    function loader() {
+      if(loaderPromise)return loaderPromise;
+      loaderPromise=new Promise((resolve,reject)=>{
+        if(THREE.GLTFLoader){resolve(new THREE.GLTFLoader());return;}
+        const script=document.createElement("script");
+        script.src=window.BCMMiniSimConfig?.gltfLoaderUrl||new URL("GLTFLoader.js",voyageScriptURL).href;
+        script.onload=()=>THREE.GLTFLoader?resolve(new THREE.GLTFLoader()):reject(Error("GLTFLoader"));
+        script.onerror=()=>reject(Error("GLTFLoader"));document.head.appendChild(script);
+      });
+      return loaderPromise;
+    }
+    function asset(spec) {
+      if(assets.has(spec.file))return assets.get(spec.file);
+      const entry={root:null,failed:false};assets.set(spec.file,entry);
+      loader().then(l=>new Promise((resolve,reject)=>l.load(
+        new URL("../mesh/characters 3d/"+spec.file,voyageScriptURL).href,resolve,undefined,reject
+      ))).then(gltf=>{
+        if(disposed||failed){disposeAsset(gltf.scene);return;}
+        const root=gltf.scene;
+        root.updateMatrixWorld(true);
+        const box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3());
+        if(!(size.y>.001)){disposeAsset(root);entry.failed=true;return;}
+        entry.root=root;entry.minY=box.min.y;entry.cx=(box.min.x+box.max.x)*.5;
+        entry.cz=(box.min.z+box.max.z)*.5;entry.height=size.y;
+      }).catch(()=>{entry.failed=true;});
+      return entry;
+    }
+    function remove(id) {
+      const old=models.get(id);if(!old)return;
+      scene.remove(old.anchor);models.delete(id);
+    }
+    function actor(id,spec) {
+      let model=models.get(id);
+      if(model&&model.file!==spec.file){remove(id);model=null;}
+      if(model)return model;
+      const entry=asset(spec);if(!entry.root)return null;
+      const anchor=new THREE.Group(),tilt=new THREE.Group(),turn=new THREE.Group();
+      const mesh=entry.root.clone(true),joints=[];
+      for(const side of ["L","R"])for(const kind of ["thigh","shin","foot","upper_arm","forearm","hand"]){
+        const node=mesh.getObjectByName(kind+"_"+side);
+        if(node)joints.push({node,kind,side,rest:node.rotation.x});
+      }
+      mesh.position.set(-entry.cx,-entry.minY,-entry.cz);
+      turn.add(mesh);tilt.add(turn);anchor.add(tilt);scene.add(anchor);
+      tilt.rotation.x=.56;
+      model={anchor,tilt,turn,joints,file:spec.file,baseHeight:entry.height,phase:0,stride:0,yaw:0};
+      models.set(id,model);return model;
+    }
+    function paint(ctx,people,w,h,scale,now,selected,shipId,damage,project) {
+      const drawn=new Set();if(!people.length||!ensure())return drawn;
+      try{
+        const width=Math.max(1,Math.min(1600,Math.round(w))),height=Math.max(1,Math.min(1200,Math.round(h)));
+        if(rw!==width||rh!==height){rw=width;rh=height;renderer.setSize(rw,rh,false);}
+        camera.left=-w/2;camera.right=w/2;camera.top=h/2;camera.bottom=-h/2;camera.updateProjectionMatrix();
+        const dt=last?Math.min(.1,Math.max(0,(now-last)/1000)):1/30;last=now;
+        const ranked=people.slice().sort((a,b)=>Number(b.id===selected)-Number(a.id===selected)).slice(0,MAX_LIVE);
+        const chosen=new Set(ranked.map(p=>p.id));
+        for(const id of models.keys())if(!chosen.has(id))remove(id);
+        const selection=window.BCMMiniCrewSelection;
+        const rig=window.BCMCrewRig;
+        for(let rank=0;rank<people.length;rank++){
+          const p=people[rank];if(!chosen.has(p.id))continue;
+          const profile=voyageCrewProfile(shipId,p.index,selection),species=profile?.species||profile?.spec||"human";
+          const spec=voyageCrewModel(species),m=actor(p.id,spec);if(!m)continue;
+          const q=project(p.x,p.y);
+          m.yaw=voyageCrewYaw(p.dx,p.dy,m.yaw);
+          const desired=p.moving?1:0;
+          m.stride+=(desired-m.stride)*(1-Math.exp(-dt*12));
+          const rp=rig?.rigProfile(species,profile?.sex);
+          m.phase=rig?.stepPhase(m.phase,dt,rp,p.moving?1:0)||0;
+          voyagePoseJoints(m.joints,rig?.walkPose(m.phase,rp),m.stride);
+          m.turn.rotation.y=m.yaw;
+          m.anchor.position.set(q.x-w/2,h/2-q.y,rank*24);
+          const factor=Math.max(8,scale*5.2)*spec.height/1.78/m.baseHeight;
+          m.anchor.scale.setScalar(factor);
+          const down=!!damage?.crewSurvival?.(p.id)?.incapacitated;
+          m.tilt.rotation.z=down?Math.PI*.43:0;
+          drawn.add(p.id);
+        }
+        if(drawn.size){renderer.render(scene,camera);ctx.drawImage(renderer.domElement,0,0,w,h);}
+        return drawn;
+      }catch(e){failed=true;return new Set();}
+    }
+    return {paint,dispose(){
+      disposed=true;models.clear();
+      assets.forEach(a=>disposeAsset(a.root));assets.clear();
+      renderer?.dispose();renderer?.forceContextLoss?.();renderer=null;
+    }};
+  }
+
   // Canvas deck: the existing navigable nodes and edges are the source of
   // floor geometry, door openings, room selection and Crew paths.
   function createDeckView(map,session,onPick,onSelect,language){
@@ -72,6 +228,7 @@
     const colors={bridge:"#437683",medbay:"#5e778b",turret:"#785c50",power:"#75684b",workshop:"#56716d",cargo:"#656c78"};
     let w=0,h=0,scale=1,ox=0,oy=0,dpr=1,selected=null,damage=null,raf=0,visible=false,last=0;
     const actors=new Map(),floor=document.createElement("canvas"),bg=floor.getContext("2d");
+    const crewModels=createVoyageCrewModels();
     const project=(x,y,z=0)=>({x:ox+(x-50-(y-50)*.67)*scale,y:oy+((x-50)*.40+(y-50)*.60-z)*scale});
     const pct=(p)=>({x:p.x/w*100,y:p.y/h*100});
     function poly(c,points,fill,stroke){
@@ -147,11 +304,12 @@
     function position(id,now){
       const a=actors.get(id);if(!a)return null;
       const f=Math.min(1,Math.max(0,(now-a.since)/620));
-      return {x:a.from.x+(a.to.x-a.from.x)*f,y:a.from.y+(a.to.y-a.from.y)*f,moving:f<1&&Math.hypot(a.to.x-a.from.x,a.to.y-a.from.y)>.2};
+      return {x:a.from.x+(a.to.x-a.from.x)*f,y:a.from.y+(a.to.y-a.from.y)*f,dx:a.to.x-a.from.x,dy:a.to.y-a.from.y,moving:f<1&&Math.hypot(a.to.x-a.from.x,a.to.y-a.from.y)>.2};
     }
     function update(state,sel,D){
       selected=sel;damage=D;
       const now=performance.now(),groups=new Map();
+      for(const id of actors.keys())if(!state.crew[id])actors.delete(id);
       for(const [id,m] of Object.entries(state.crew)){const g=groups.get(m.at)||[];g.push(id);groups.set(m.at,g);}
       for(const [id,m] of Object.entries(state.crew)){
         const g=groups.get(m.at),i=g.indexOf(id),a=2*Math.PI*i/g.length,r=g.length>1?Math.min(3.5,1+g.length*.35):0,n=core.NODES[m.at];
@@ -189,11 +347,19 @@
       if(session.controlled()){
         for(const id of session.neighbours(session.controlled(),damage)){const n=core.NODES[id],p=project(n.x,n.y);ctx.strokeStyle="#75ebff";ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x,p.y,Math.max(5,scale*2),0,Math.PI*2);ctx.stroke();}
       }
-      const people=[...actors.keys()].map(id=>({id,...position(id,now)})).sort((a,b)=>project(a.x,a.y).y-project(b.x,b.y).y);
+      const seats=new Map(session.roster().map((crew,index)=>[crew.id,index]));
+      const people=[...actors.keys()].map(id=>({id,index:seats.get(id),...position(id,now)})).sort((a,b)=>project(a.x,a.y).y-project(b.x,b.y).y);
       for(const p of people){
         const q=project(p.x,p.y),size=Math.max(3.7,scale*1.2),idx=[...actors.keys()].indexOf(p.id);
         ctx.fillStyle="#07131bb0";ctx.beginPath();ctx.ellipse(q.x,q.y,size*1.45,size*.7,0,0,Math.PI*2);ctx.fill();
         if(p.id===selected){ctx.strokeStyle=session.controlled()===p.id?"#75ebff":"#e3f7c6";ctx.lineWidth=1.6;ctx.beginPath();ctx.ellipse(q.x,q.y,size*2,size,0,0,Math.PI*2);ctx.stroke();}
+      }
+      const rendered=crewModels.paint(ctx,people,w,h,scale,now,selected,session.shipId,damage,project);
+      canvas.dataset.crewModels=String(rendered.size);
+      // Keep a visible fallback for an unavailable asset/context, not an invisible Crew.
+      for(const p of people){
+        if(rendered.has(p.id))continue;
+        const q=project(p.x,p.y),size=Math.max(3.7,scale*1.2),idx=p.index||0;
         const step=p.moving?Math.sin(now*.019)*size*.45:0;
         ctx.strokeStyle="#253741";ctx.lineWidth=size*.65;ctx.beginPath();ctx.moveTo(q.x-size*.4,q.y-size*.4);ctx.lineTo(q.x-size*.55,q.y+step);ctx.moveTo(q.x+size*.4,q.y-size*.4);ctx.lineTo(q.x+size*.55,q.y-step);ctx.stroke();
         ctx.fillStyle=["#77b8b5","#d3ab7a","#b5acd8","#7b9ec5"][idx%4];ctx.beginPath();ctx.ellipse(q.x,q.y-size*1.2,size,size*.85,0,0,Math.PI*2);ctx.fill();
@@ -213,7 +379,7 @@
     canvas.addEventListener("click",click);
     return {update,position(id){const p=position(id,performance.now());return p&&pct(project(p.x,p.y,1.5));},node(id){const n=core.NODES[id];return pct(project(n.x,n.y));},
       show(on){visible=on;cancelAnimationFrame(raf);if(on){resize();raf=requestAnimationFrame(paint);}},
-      focus(){canvas.focus();},dispose(){visible=false;cancelAnimationFrame(raf);canvas.remove();}};
+      focus(){canvas.focus();},dispose(){visible=false;cancelAnimationFrame(raf);crewModels.dispose();canvas.remove();}};
   }
 
   function mount(container, hooks) {
@@ -348,6 +514,8 @@
       portrait.className = "calico-voyage-portrait";
       portrait.setAttribute("aria-hidden", "true");
       const portraitImage = figure.cloneNode();
+      const profile=voyageCrewProfile(session.shipId,index,window.BCMMiniCrewSelection);
+      if(profile?.image){figure.src=profile.image;portraitImage.src=profile.image;}
       portrait.append(portraitImage);
       const copy = document.createElement("span");
       const name = document.createElement("strong");
@@ -526,7 +694,9 @@
         row.setAttribute("aria-pressed", String(id === selected));
         const post=crew.post || id;
         const label=host.postLabel(post,hooks.english()) || l[id] || post;
-        setText(name, label + (/-\d+$/.test(id) ? " " + id.split("-").pop() : ""));
+        const profile=voyageCrewProfile(session.shipId,Number(actor.dataset.crewIndex),window.BCMMiniCrewSelection);
+        const person=profile?.displayName||profile?.name;
+        setText(name, (person?person+" · ":"")+label + (/-\d+$/.test(id) ? " " + id.split("-").pop() : ""));
         const assignment=session.job(id);
         const emergency=session.emergency(id),rescue=session.rescue(id);
         const incapacitated=!!D?.crewSurvival?.(id)?.incapacitated;
