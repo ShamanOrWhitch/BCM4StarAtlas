@@ -1,24 +1,28 @@
 #!/usr/bin/env node
-// Runs exactly what CI "Mini-Sim regression checks" runs, read from the
-// workflow file, so the local count matches CI (139 on 737ac88), not the
-// narrower `npm run test:minisim` subset (62).
+// Run every JavaScript syntax check and Node test group from the Mini-Sim CI workflow.
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
 const wf = readFileSync(".github/workflows/minisim-regression.yml", "utf8");
 const checks = [...wf.matchAll(/^\s*node --check (\S+)\s*$/gm)].map((m) => m[1]);
-const testLine = (wf.match(/^\s*run: node --test (.+)$/m) || [])[1];
-if (!testLine) {
-  console.error("Could not find the `node --test` line in minisim-regression.yml");
+const testGroups = [...wf.matchAll(/^[ \t]*(?:-[ \t]+)?run:[ \t]+node --test[ \t]+(.+)$/gm)]
+  .map(([, files]) => files.trim().split(/\s+/));
+if (!testGroups.length) {
+  console.error("Could not find a node --test step in minisim-regression.yml");
   process.exit(2);
 }
 
-let failed = 0;
-for (const f of checks) {
-  const r = spawnSync(process.execPath, ["--check", f], { stdio: "inherit" });
-  if (r.status !== 0) failed++;
+let failedChecks = 0;
+for (const file of checks) {
+  const result = spawnSync(process.execPath, ["--check", file], { stdio: "inherit" });
+  if (result.status !== 0) failedChecks++;
 }
-console.log(`syntax: ${checks.length - failed}/${checks.length} ok`);
+console.log(`syntax: ${checks.length - failedChecks}/${checks.length} ok`);
 
-const r = spawnSync(process.execPath, ["--test", ...testLine.trim().split(/\s+/)], { stdio: "inherit" });
-process.exit(failed ? 1 : (r.status ?? 1));
+let failedGroups = 0;
+for (const files of testGroups) {
+  const result = spawnSync(process.execPath, ["--test", ...files], { stdio: "inherit" });
+  if (result.status !== 0) failedGroups++;
+}
+console.log(`test groups: ${testGroups.length - failedGroups}/${testGroups.length} ok`);
+process.exit(failedChecks || failedGroups ? 1 : 0);
