@@ -385,7 +385,7 @@
       Object.hasOwn(jobs,savedRescue.patient)&&Object.hasOwn(jobs,savedRescue.helper)&&
       isRoom(savedRescue.helperDuty)&&isRoom(savedRescue.patientDuty)?
       {patient:savedRescue.patient,helper:savedRescue.helper,helperDuty:savedRescue.helperDuty,
-        patientDuty:savedRescue.patientDuty,phase:"approach",carry:bounded(savedRescue.carry,RESCUE.carryTicks-1,0)}:null;
+        patientDuty:savedRescue.patientDuty,destination:isRoom(savedRescue.destination)?savedRescue.destination:null,phase:["approach","carry","aid","blocked"].includes(savedRescue.phase)?savedRescue.phase:"approach",carry:bounded(savedRescue.carry,RESCUE.carryTicks-1,0)}:null;
     const involved=id=>!!rescue&&(rescue.patient===id||rescue.helper===id);
     function safeRoom(room,damage){
       const condition=compartmentConditions(room,damage);
@@ -415,19 +415,30 @@
       }
       return from===to?route:null;
     }
-    function rescuePlan(helper,patient,damage){
+    function rescuePlan(helper,patient,damage,airSeconds,carryProgress=0,preferred=null){
       const approach=routeNodes(helper.at,patient.at,damage);
       if(!approach)return null;
-      const destinations=["medbay",nearestShelter(patient.at,damage)].filter(Boolean);
-      for(const destination of new Set(destinations)){
-        if(!safeRoom(destination,damage))continue;
+      const available=Math.max(0,(Number(airSeconds)||0)-RESCUE.airMargin);
+      const approachTicks=[helper.at,...approach].slice(0,-1).filter(n=>!safeRoom(n,damage)).length;
+      const options=[];
+      for(const destination of Object.keys(NODES)){
+        if(!isRoom(destination)||!safeRoom(destination,damage))continue;
         const carry=routeNodes(patient.at,destination,damage);
         if(!carry)continue;
-        const exposure=([helper.at,...approach].filter(n=>!safeRoom(n,damage)).length+
-          carry.filter(n=>!safeRoom(n,damage)).length*RESCUE.carryTicks)*VOYAGE_TICK_MS/1000;
-        return {approach,carry,destination,exposure};
+        // Survival advances before movement; count unsafe origins, including
+        // the patient's room where the rescuer waits during the carry.
+        const origins=[patient.at,...carry].slice(0,-1);
+        let carryTicks=origins.filter(n=>!safeRoom(n,damage)).length*RESCUE.carryTicks;
+        if(!approach.length&&origins.length&&!safeRoom(patient.at,damage))
+          carryTicks-=Math.min(RESCUE.carryTicks-1,Math.max(0,carryProgress));
+        const exposure=(approachTicks+carryTicks)*VOYAGE_TICK_MS/1000;
+        if(exposure>available+1e-9)continue;
+        options.push({approach,carry,destination,exposure});
       }
-      return null;
+      // Keep the assigned refuge unless it becomes unsafe or inaccessible.
+      // Prefer medical care when initially feasible, otherwise stabilize locally.
+      return options.find(p=>p.destination===preferred)||options.find(p=>p.destination==="medbay")||
+        options.sort((a,b)=>(a.exposure*8+a.carry.length)-(b.exposure*8+b.carry.length))[0]||null;
     }
     function setCrewTarget(id,node){
       const m=voyage.crew[id];
@@ -470,24 +481,28 @@
           if(options.encounterActive&&voyage.pirate&&["power","turret"].includes(jobs[helper].duty)&&
              !Object.entries(voyage.crew).some(([id,m])=>id!==helper&&m.at===hm.at&&m.target===hm.at&&
               !unavailable(id)&&!health(id)?.incapacitated))continue;
-          const route=rescuePlan(hm,pm,D);
-          if(!route||(h.airSeconds??0)<route.exposure+RESCUE.airMargin)continue;
+          const route=rescuePlan(hm,pm,D,h.airSeconds);
+          if(!route)continue;
           const score=route.approach.length+route.carry.length*RESCUE.carryTicks+route.exposure;
-          if(!best||score<best.score)best={patient,helper,score};
+          if(!best||score<best.score)best={patient,helper,score,destination:route.destination};
         }
         if(!best)return;
         rescue={patient:best.patient,helper:best.helper,helperDuty:jobs[best.helper].duty,
-          patientDuty:jobs[best.patient].duty,phase:"approach",carry:0};
+          patientDuty:jobs[best.patient].duty,destination:best.destination,phase:"approach",carry:0};
       }
       const h=voyage.crew[rescue.helper],p=voyage.crew[rescue.patient];
-      const plan=rescuePlan(h,p,D);
-      if(!plan||(health(rescue.helper)?.airSeconds??0)<plan.exposure+RESCUE.airMargin){
+      if(rescue.phase==="aid"&&h.at===p.at&&safeRoom(p.at,D)){
+        setCrewTarget(rescue.helper,h.at);setCrewTarget(rescue.patient,p.at);return;
+      }
+      const plan=rescuePlan(h,p,D,health(rescue.helper)?.airSeconds,rescue.phase==="carry"?rescue.carry:0,rescue.destination);
+      if(!plan){
         // Never force a path through a closed bulkhead or spend the last suit air.
         rescue.phase="blocked";rescue.carry=0;
         setCrewTarget(rescue.helper,h.at);setCrewTarget(rescue.patient,p.at);
         if(!safeRoom(h.at,D))finishRescue();
         return;
       }
+      rescue.destination=plan.destination;
       if(h.at!==p.at){
         rescue.phase="approach";rescue.carry=0;
         setCrewTarget(rescue.helper,p.at);setCrewTarget(rescue.patient,p.at);return;

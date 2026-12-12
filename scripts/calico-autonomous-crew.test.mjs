@@ -231,3 +231,21 @@ test("cancelling a loaded production order returns actual ingredients to the car
  assert.equal(s.production(),null);assert.equal(s.supplies().water,before);assert.equal(s.workshopStock().scrap,1);
  assert.equal(s.workshopStock().filter,0);assert.equal(s.voyage().crew.gunner.at,"bridge");
 });
+
+function exerciseLocalRescue(C,F,assert){
+ const s=C.createSession(null,"calico-evac",F);s.start();s.setAuto("engineer",true);
+ const hp={engineer:100,quartermaster:0,gunner:100};
+ const rooms=[{id:"nose",air:1},{id:"hold",air:0},{id:"stern",air:1}];
+ const D={ship:()=>({rooms}),effects:()=>({hull:100}),crewSurvival:id=>({health:hp[id],incapacitated:hp[id]===0,airSeconds:id==="engineer"?4.5:60}),
+ advanceCrewSurvival(id,ms,room,rest){if(rest&&id==="quartermaster"){hp[id]=Math.min(100,hp[id]+5);return true;}return false;},save(){}};
+ const opts={crewActive:true,powered:true,damage:D};let aid=false,carried=false;
+ for(let i=0;i<25;i++){
+   s.tick(opts);const r=s.rescue("quartermaster"),crew=s.voyage().crew;
+   if(r?.phase==="carry"){carried=true;assert.equal(crew.engineer.at,crew.quartermaster.at);}
+   if(r?.phase==="aid"){aid=true;assert.equal(crew.quartermaster.at,"power");rooms[1].air=1;}
+   if(aid&&!r)break;
+ }
+ assert.ok(carried);assert.ok(aid);assert.ok(hp.quartermaster>=25);
+}
+
+test("Rescue selects a reachable refuge within remaining air and finishes first aid there",()=>{const {C,F}=fixture();exerciseLocalRescue(C,F,assert);});
