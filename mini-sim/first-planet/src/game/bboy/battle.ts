@@ -36,6 +36,23 @@ export function bowFlex(elapsed: number): number {
 export const POWER = { from: 0.4, to: 9.6, plantedAt: 3.2, freezeAt: 5.7, landsAfter: 9.2 } as const;
 export const SCORE = { toprockPerSecond: 1, power: 6, freezePerSecond: 2, freezeMax: 3, variety: 2 } as const;
 
+export const TOPROCK_PREP = .12;
+export type ToprockTiming={hits:number;attempts:number;combo:number;last:number|null;beat:number;pending:number|null};
+function createToprockTiming():ToprockTiming{return {hits:0,attempts:0,combo:0,last:null,beat:-1,pending:null};}
+// A tap prepares the step, then scores once at its actual contact. Holding W
+// still practices the basic movement but cannot farm accent bonuses.
+function scoreToprockAccent(b:Battle,clock:number,dt:number,edge:boolean){
+  const f=b.toprockTiming;
+  if(edge&&f.pending===null)f.pending=clock+TOPROCK_PREP;
+  if(f.pending===null||f.pending>clock+dt+1e-9)return;
+  const beat=Math.round(f.pending/TUT_BEAT),error=f.pending-beat*TUT_BEAT;
+  f.pending=null;
+  if(beat===f.beat)return;
+  f.beat=beat;f.last=error;f.attempts++;b.toprockTotals[b.player].attempts++;
+  if(Math.abs(error)<=.09){f.hits++;f.combo++;b.toprockTotals[b.player].hits++;b.scores[b.player]+=.75+Math.min(4,f.combo-1)*.125;}
+  else f.combo=0;
+}
+
 export type TeacherMove = "toprock" | "99" | "freeze";
 /** A lesson plays the existing take without awarding points or consuming a turn. */
 export function teacherLessonPose(move: TeacherMove, elapsed: number) {
@@ -85,6 +102,8 @@ export type Battle = {
   tut:TutFlow;tutLeftPrev:boolean;tutRightPrev:boolean;
   tutPending:number; tutPowerPending:boolean;
   tutTotals:[{hits:number;attempts:number},{hits:number;attempts:number}];
+  toprockPrev:boolean;toprockTiming:ToprockTiming;
+  toprockTotals:[{hits:number;attempts:number},{hits:number;attempts:number}];
 };
 
 export function createBattle(mode: DanceMode): Battle {
@@ -114,6 +133,7 @@ export function createBattle(mode: DanceMode): Battle {
     freezePending: false,
     tut:createTut(),tutLeftPrev:false,tutRightPrev:false,
     tutPending:0,tutPowerPending:false,tutTotals:[{hits:0,attempts:0},{hits:0,attempts:0}],
+    toprockPrev:false,toprockTiming:createToprockTiming(),toprockTotals:[{hits:0,attempts:0},{hits:0,attempts:0}],
   };
 }
 
@@ -136,6 +156,7 @@ function endTurn(b: Battle) {
   b.powerPending = false;
   b.freezePending = false;
   b.tut=createTut();b.tutPending=0;b.tutPowerPending=false;
+  b.toprockTiming=createToprockTiming();
   if (b.mode === "solo") {
     b.over = true;
     b.winner = 0;
@@ -162,6 +183,8 @@ function endTurn(b: Battle) {
 }
 
 export function stepBattle(b: Battle, dt: number, input: DanceInput) {
+  const topEdge=!!input.toprock&&!b.toprockPrev;
+  b.toprockPrev=!!input.toprock;
   const power = !!input.power;
   const pass = !!input.pass;
   const powerEdge = power && !b.powerPrev;
@@ -193,6 +216,9 @@ export function stepBattle(b: Battle, dt: number, input: DanceInput) {
   }
 
   dt = Math.min(dt, b.timeLeft);
+  const clock=b.turnLength-b.timeLeft;
+  if(b.move==="99"||b.move==="freeze"||b.tut.active||tutIntent||powerEdge)b.toprockTiming.pending=null;
+  else scoreToprockAccent(b,clock,dt,topEdge);
   if (b.move === "99" || b.move === "freeze") {
     // Queue the intent, then advance to the authored contact event in real
     // clip time. A late request must never rewind the dancer to a handstand.
@@ -213,7 +239,11 @@ export function stepBattle(b: Battle, dt: number, input: DanceInput) {
       }
       const before = b.freezeHeld;
       b.freezeHeld = Math.min(SCORE.freezeMax, b.freezeHeld + holdDt);
-      award(b, "freeze", (b.freezeHeld - before) * SCORE.freezePerSecond);
+      const spent=b.freezeHeld-before;
+      if(spent>0)award(b, "freeze", spent * SCORE.freezePerSecond);
+      // On the step crossing the hold cap, use the remaining time for
+      // the dismount instead of lengthening the authored take.
+      if(holdDt>spent+1e-9){b.move="99";b.clipT=POWER.freezeAt+holdDt-spent;}
     } else {
       b.move = "99";
       b.clipT += dt;
@@ -274,6 +304,8 @@ export function battleHud(b: Battle) {
     scores: [Math.round(b.scores[0]), Math.round(b.scores[1])] as [number, number],
     move: b.move,
     tutTotals:b.tutTotals.map(s=>({...s})),
+    toprockTotals:b.toprockTotals.map(s=>({...s})),
+    toprock:{...b.toprockTiming,prepare:TOPROCK_PREP},
     tut:{hits:b.tut.hits,attempts:b.tut.attempts,combo:b.tut.combo,error:b.tut.last,until:(TUT_BEAT-(b.turnLength-b.timeLeft)%TUT_BEAT)%TUT_BEAT,prepare:TUT_PREP},
     note: b.note,
     over: b.over,

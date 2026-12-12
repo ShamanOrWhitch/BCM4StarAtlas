@@ -34,7 +34,7 @@ export function tickTut(f:TutFlow,dt:number,clock:number){
     const good=Math.abs(error)<=.105;
     f.combo=good?f.combo+1:0;if(good)f.hits++;
     points=good?1.5+Math.min(5,f.combo-1)*.15:.25;
-    if(f.queued){const d=f.queued;requestTut(f,d);}
+    if(f.queued){const d=f.queued,rest=f.elapsed-TUT_PREP;requestTut(f,d);return points+tickTut(f,rest,actual); }
   }
   if(f.settled&&f.elapsed>=TUT_PREP+.38){f.active=false;}
   return points;

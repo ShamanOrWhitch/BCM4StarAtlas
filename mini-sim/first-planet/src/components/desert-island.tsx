@@ -551,14 +551,16 @@ export function DesertIsland({
                   {hud.dance.mode === "solo" ? `Очки ${hud.dance.scores[0]}` : `Игрок 1 — ${hud.dance.scores[0]} · Игрок 2 — ${hud.dance.scores[1]}`}
                 </p>
                 <p className="text-muted">{hud.dance.swap ? "Смена танцора…" : hud.dance.note}</p>
-                {hud.dance.over&&<p className="text-xs" data-tutting-result>{hud.dance.tutTotals.map((s,i)=>i===1&&hud.dance?.mode==="solo"?null:`Игрок ${i+1}: Tutting ${s.hits}/${s.attempts}`).filter(Boolean).join(" · ")}</p>}
+                {hud.dance.over&&<p className="text-xs" data-tutting-result>{hud.dance.tutTotals.map((s,i)=>i===1&&hud.dance?.mode==="solo"?null:`Игрок ${i+1}: Tutting ${s.hits}/${s.attempts} · Toprock ${hud.dance!.toprockTotals[i].hits}/${hud.dance!.toprockTotals[i].attempts}`).filter(Boolean).join(" · ")}</p>}
                 {!hud.dance.over&&!hud.dance.swap&&!hud.dance.bow&&<div data-tutting-grid className="mt-1 text-xs">
                   <p>Учебная сетка 120 BPM · Tutting {hud.dance.tut.hits}/{hud.dance.tut.attempts} · серия {hud.dance.tut.combo}</p>
+                  <p data-toprock-timing>Toprock: {hud.dance.toprock.hits}/{hud.dance.toprock.attempts} · серия {hud.dance.toprock.combo}{hud.dance.toprock.last===null?"":` · ${Math.round(hud.dance.toprock.last*1000)} мс`}</p>
                   <div className="relative mx-auto my-1 h-2 w-40 rounded bg-bg">
+                    <span title="Toprock" className="absolute inset-y-0 w-1 bg-amber-400" style={{left:`${100*(1-hud.dance.toprock.prepare/.5)}%`}}/>
                     <span className="absolute inset-y-0 w-1 bg-cyan-400" style={{left:`${100*(1-hud.dance.tut.prepare/.5)}%`}}/>
                     <span className="absolute -top-0.5 h-3 w-2 rounded bg-primary" style={{left:`${Math.min(95,100*(1-hud.dance.tut.until/.5))}%`}}/>
                   </div>
-                  <p>{hud.dance.tut.error===null?"Ввод перед фиксацией · голубая метка":`Фиксация: ${Math.round(hud.dance.tut.error*1000)} мс`}</p>
+                  <p>{hud.dance.tut.error===null?"Голубая — руки, жёлтая — шаг":`Фиксация: ${Math.round(hud.dance.tut.error*1000)} мс`}</p>
                 </div>}
                 {hud.dance.bow ? (
                   <button type="button" className="pointer-events-auto rounded-full border border-line px-3 py-1 text-xs" onClick={()=>{

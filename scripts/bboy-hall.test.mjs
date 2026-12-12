@@ -358,3 +358,22 @@ test("Flow: early tutting during 99 survives landing; power waits for tutting ca
  assert.equal(b.move,"99");
  step({pass:true});assert.equal(b.over,true);assert.equal(b.tutTotals[0].attempts,1);
 });
+
+test("Toprock preparation scores the contact on the beat once, not held input",()=>{
+ const b=createBattle("solo");
+ stepBattle(b,.38,{});
+ stepBattle(b,.06,{toprock:true});assert.equal(b.toprockTiming.attempts,0);
+ stepBattle(b,.06,{toprock:true});assert.equal(b.toprockTiming.hits,1);
+ for(let i=0;i<60;i++)stepBattle(b,1/60,{toprock:true});
+ assert.equal(b.toprockTiming.attempts,1);
+ stepBattle(b,.12,{});stepBattle(b,.12,{toprock:true});
+ assert.equal(b.toprockTiming.attempts,2);assert.equal(b.toprockTiming.hits,1);
+ stepBattle(b,0,{pass:true});assert.equal(b.toprockTotals[0].attempts,2);
+ assert.equal(b.toprockTotals[0].hits,1);
+});
+test("queued tutting consumes remaining contact time rather than dropping it",async()=>{
+ const {createTut,requestTut,tickTut}=await import("../mini-sim/first-planet/src/game/bboy/tutting.ts");
+ const f=createTut();requestTut(f,1);requestTut(f,-1);
+ tickTut(f,.2,.32);assert.equal(f.attempts,1);assert.ok(Math.abs(f.elapsed-.02)<1e-9);
+ tickTut(f,.16,.52);assert.equal(f.attempts,2);
+});
