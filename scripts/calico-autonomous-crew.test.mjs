@@ -102,3 +102,24 @@ test("hazard pauses repair without charging, manual reassignment changes return 
  assert.notEqual(s.voyage().crew.gunner.at,"turret");
  assert.equal(s.voyage().credits,credits);
 });
+
+test("Voyager shares physical sealed bulkheads with Hull Dive, waits and resumes orders",()=>{
+ const {C,s}=fixture();
+ const rooms=[{id:"nose",air:1},{id:"hold",air:1},{id:"stern",air:1}];
+ const bulkheads=[{open:false},{open:true}];
+ const damage={ship:()=>({rooms,bulkheads}),effects:()=>({hull:100}),crewSurvival:()=>({incapacitated:false})};
+ const opts={...opt,damage};
+ s.command("gunner","turret");
+ for(let i=0;i<5;i++)s.tick(opts);
+ assert.equal(s.voyage().crew.gunner.at,"bridge");
+ assert.equal(C.nextNode("bridge","turret",damage),"bridge");
+ assert.ok(s.beginControl("gunner",damage));assert.ok(s.moveControlled("spine",damage));s.tick(opts);
+ assert.equal(s.moveControlled("starboard",damage),false);
+ assert.equal(s.neighbours("gunner",damage).includes("starboard"),false);
+ s.endControl();bulkheads[0].open=true;
+ for(let i=0;i<4;i++)s.tick(opts);
+ assert.equal(s.voyage().crew.gunner.at,"turret");
+ rooms[1].water=.8;
+ assert.equal(C.staffed(s.voyage().crew,"turret",damage),false);
+ s.tick(opts);assert.ok(s.emergency("gunner"));
+});

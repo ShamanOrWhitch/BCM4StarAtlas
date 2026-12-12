@@ -490,3 +490,16 @@ test("Hull Dive handrails, falling and waterline are physical rather than pointe
   assert.equal(holdHeadSubmerged(swimmer.y,.8),false);
   assert.ok(swimmer.y<=1.35);
 });
+
+test("Hull Dive evacuation chooses reachable safe compartments including fire and smoke hazards",async()=>{
+ const hull=await read("mini-sim/assets/js/hull-dive.js");
+ const source=hull.slice(hull.indexOf("  const rooms ="),hull.indexOf("  // Owner 30.11.2026"));
+ const {recoveryDestination}=new Function(source+";return {recoveryDestination}")();
+ const safe={air:1,water:0,fire:0,smoke:0};
+ const rooms=[safe,{...safe,fire:.8},safe];
+ assert.equal(recoveryDestination(-4,rooms,(_a,b)=>b),null);
+ assert.equal(recoveryDestination(0,rooms,(_a,b)=>b).i,0);
+ assert.equal(recoveryDestination(0,rooms,(_a,b)=>b<0?-1.78:b).i,2);
+ assert.equal(recoveryDestination(0,rooms,(_a,b)=>b<0?-1.78:1.78),null);
+ assert.equal(recoveryDestination(0,[safe,{...safe,smoke:.9},{...safe,water:.8}],(_a,b)=>b).i,0);
+});

@@ -156,9 +156,9 @@
       pending.delete(id); settled.add(id);
       if(id===target)return firstSteps.get(id);
       for(const neighbour of ADJACENCY.get(id)||[]) {
-        if(settled.has(neighbour))continue;
+        if(settled.has(neighbour)||!passageOpen(id,neighbour,damage))continue;
         const room=hazard.get(neighbour);
-        const exposure=room ? (room.air<MIN_BREATHABLE_AIR?8:0)+(room.smoke>.65?6:0)+room.fire*12 : 0;
+        const exposure=room ? (room.air<MIN_BREATHABLE_AIR?8:0)+(room.smoke>.65?6:0)+room.fire*12+room.water*8 : 0;
         const cost=costs.get(id)+1+exposure;
         if(cost >= (costs.get(neighbour)??Infinity))continue;
         costs.set(neighbour,cost);
@@ -175,6 +175,16 @@
     bridge:"nose", spine:"nose", medbay:"nose", port:"hold", starboard:"hold",
     turret:"hold", central:"hold", workshop:"hold", power:"stern", aft:"stern", cargo:"hold"
   });
+  // Both representations use the same physical bulkheads; schematic edges
+  // between different compartments must cross every intervening hatch.
+  const COMPARTMENT_ORDER=["nose","hold","stern"];
+  function passageOpen(from,to,damage){
+    const a=COMPARTMENT_ORDER.indexOf(DECK_COMPARTMENTS[from]),b=COMPARTMENT_ORDER.indexOf(DECK_COMPARTMENTS[to]);
+    const doors=damage?.ship?.()?.bulkheads;
+    if(a<0||b<0||!doors)return true;
+    for(let i=Math.min(a,b);i<Math.max(a,b);i++)if(doors[i]?.open===false)return false;
+    return true;
+  }
   const MIN_BREATHABLE_AIR = 0.3; // same threshold as BCMShipDamage.postPower
   function compartmentConditions(node, damage) {
     if (!Object.hasOwn(DECK_COMPARTMENTS,node)) return null;
@@ -188,7 +198,7 @@
   }
   function staffed(crew, room, damage = null) {
     const condition = compartmentConditions(room, damage);
-    return (!condition || (condition.air >= MIN_BREATHABLE_AIR && condition.smoke <= .65 && condition.fire <= .2)) &&
+    return (!condition || (condition.air >= MIN_BREATHABLE_AIR && condition.smoke <= .65 && condition.fire <= .2 && condition.water <= .6)) &&
       Object.entries(crew).some(([id,{ at, target }]) => at === room && target === room && !damage?.isCrewSurvivalClaimed?.(id) && !damage?.crewSurvival?.(id)?.incapacitated);
   }
 
@@ -398,12 +408,12 @@
         }
         if(!e)continue;
         // A second breach can invalidate a refuge before the crew gets there.
-        if(!safeRoom(e.shelter,damage)){
+        if(!safeRoom(e.shelter,damage)||(member.at!==e.shelter&&nextNode(member.at,e.shelter,damage)===member.at)){
           const shelter=nearestShelter(member.at,damage);
           if(shelter)e.shelter=shelter;
           e.stable=0;
         }
-        if(safeRoom(e.returnTarget,damage)&&safeRoom(member.at,damage))e.stable=Math.min(3,e.stable+1);
+        if(safeRoom(e.returnTarget,damage)&&safeRoom(member.at,damage)&&(member.at===e.returnTarget||nextNode(member.at,e.returnTarget,damage)!==member.at))e.stable=Math.min(3,e.stable+1);
         else e.stable=0;
         if(e.stable>=3){
           delete emergencies[id];voyage=order(voyage,id,e.returnTarget);
@@ -509,9 +519,9 @@
           waterTicks[id]=Math.min(debtCap(NEED_PERIOD_SECONDS.water),waterTicks[id]+1);
           // Stationary medbay rest restores work debt at the same active-time rate.
           const condition=compartmentConditions(member.at,options.damage);
-          const resting=member.at==="medbay"&&member.target==="medbay"&&(!condition||(condition.air>=MIN_BREATHABLE_AIR&&condition.smoke<=.65&&condition.fire<=.2));
+          const resting=member.at==="medbay"&&member.target==="medbay"&&(!condition||(condition.air>=MIN_BREATHABLE_AIR&&condition.smoke<=.65&&condition.fire<=.2&&condition.water<=.6));
           if(!options.damage?.isCrewSurvivalClaimed?.(id)){
-            physicalChanged=!!options.damage?.advanceCrewSurvival?.(id,VOYAGE_TICK_MS,DECK_COMPARTMENTS[member.at],resting)||physicalChanged;
+            physicalChanged=!!options.damage?.advanceCrewSurvival?.(id,VOYAGE_TICK_MS,DECK_COMPARTMENTS[member.at],resting,undefined,(condition?.water??0)>.6)||physicalChanged;
             if(options.damage?.crewSurvival?.(id)?.incapacitated)voyage=order(voyage,id,"medbay");
           }
           workTicks[id]=Math.max(0,Math.min(debtCap(NEED_PERIOD_SECONDS.energy),workTicks[id]+(resting?-1:1)));
@@ -570,12 +580,12 @@
       moveControlled(node,damage){
         if(!controlled)return false;
         const id=controlled.id,m=voyage.crew[id];
-        if(!m||m.at!==m.target||!ADJACENCY.get(m.at)?.includes(node)||damage?.isCrewSurvivalClaimed?.(id)||damage?.crewSurvival?.(id)?.incapacitated)return false;
+        if(!m||m.at!==m.target||!ADJACENCY.get(m.at)?.includes(node)||!passageOpen(m.at,node,damage)||damage?.isCrewSurvivalClaimed?.(id)||damage?.crewSurvival?.(id)?.incapacitated)return false;
         voyage={...voyage,crew:{...voyage.crew,[id]:{...m,target:node}}};
         save();return true;
       },
       endControl:releaseControl,
-      neighbours(id){return [...(ADJACENCY.get(voyage.crew[id]?.at)||[])];},
+      neighbours(id,damage){const at=voyage.crew[id]?.at;return [...(ADJACENCY.get(at)||[])].filter(node=>passageOpen(at,node,damage));},
       setAuto(id,on){
         if(!Object.hasOwn(jobs,id))return false;
         if(controlled?.id===id)releaseControl();
@@ -655,6 +665,6 @@
 
   root.BCMCalicoVoyageCore = Object.freeze({
     NODES, LINKS, CREW, PORTS, RULES, PHASES, nextNode, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, SUPPLY_RULES, EXHAUSTION, AUTO_NEEDS, crewNeeds,
-    DECK_COMPARTMENTS, MIN_BREATHABLE_AIR, compartmentAir, compartmentConditions, staffed, createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, crewSeatId, emergencyRepair
+    DECK_COMPARTMENTS, MIN_BREATHABLE_AIR, passageOpen, compartmentAir, compartmentConditions, staffed, createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, crewSeatId, emergencyRepair
   });
 })(typeof window !== "undefined" ? window : globalThis);

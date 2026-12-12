@@ -41,6 +41,16 @@
     return water>.015 && floor+water*3.15 > y+.16+Math.max(.2,height*.36);
   }
 
+  function recoveryDestination(x, conditions, constrain) {
+    const safe=r=>r.air>=.3&&r.water<=.42&&r.fire<=.2&&r.smoke<=.65;
+    const room=x < -2 ? 0 : x < 2 ? 1 : 2;
+    if(safe(conditions[room]))return null;
+    // Only a physically reachable safe compartment is a refuge. In a
+    // sealed ship the crew must wait for rescue, not pass through a hatch.
+    return rooms.map((r,i)=>({i,x:(r.x0+r.x1)/2})).filter(r=>safe(conditions[r.i])&&Math.abs(constrain(x,r.x)-r.x)<.001)
+      .sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x))[0]??null;
+  }
+
   // Owner 30.11.2026 (IDEA-045, mini-sim/SHIP_REPAIR.md): the hold works on the ship's own damage, one state for
   // every game (window.BCMShipDamage, ship-damage-core.js). BCMHullRepairState stays as a view of it by compartment,
   // so the Warp, the asteroid and the return snapshot that speak compartments keep working.
@@ -1193,6 +1203,7 @@
           inputs[i].dy=axis(pointerInteraction.targetY-p.y);
         }
       }
+      const inputRecovery=players.map(()=>null);
       const submergedRooms = players.map((player) => water[roomAt(player.x)] > 0.42);
       survivalCarry+=dt*1000;
       const survivalMs=Math.floor(survivalCarry+1e-6);
@@ -1212,15 +1223,12 @@
         if(helmOwner===index){helmOwner=-1;pilotMode=false;}
         const held=postOf(index);if(held)postOwner[held]=-1;
         // Assisted evacuation to the nearest breathable, unflooded compartment.
-        if(air[room]<.3||submergedRooms[index]){
-          const safe=rooms.map((r,i)=>({i,x:(r.x0+r.x1)/2})).filter(r=>air[r.i]>=.3&&water[r.i]<=.42)
-            .sort((a,b)=>Math.abs(a.x-player.x)-Math.abs(b.x-player.x))[0];
-          if(safe){
-            const delta=safe.x-player.x;
-            const nextX=player.x+Math.sign(delta)*Math.min(Math.abs(delta),2.5*dt);
-            player.x=D.constrainCrewX(player.x,nextX);
-            if(player.sprite)player.sprite.position.x=player.x;
-          }
+        const safe=recoveryDestination(player.x,rooms.map((_,i)=>({air:air[i],water:water[i],fire:fire[i],smoke:smoke[i]})),(a,b)=>D.constrainCrewX(a,b));
+        if(safe){
+          const delta=safe.x-player.x;
+          // Evacuation uses the same swim/walk movement, including gravity,
+          // rather than a second horizontal displacement in addition to it.
+          inputRecovery[index]={dx:Math.sign(delta),dy:water[room]>.42?1:0};
         }
         const input=inputs[index];
         Object.assign(input,{dx:0,dy:0,pump:false,shoot:false,reload:false,repair:false,helm:false});
@@ -1252,7 +1260,7 @@
           enginePower = Math.max(0, Math.min(1, enginePower + input.dy * dt * 0.7));
           flightHeading = Math.max(-1, Math.min(1, flightHeading + input.dx * dt * 0.75));
         } else {
-          const next=holdCrewStep(player,input,water[roomAt(player.x)],dt,(from,to)=>D?D.constrainCrewX(from,to):to);
+          const next=holdCrewStep(player,inputRecovery[index]||input,water[roomAt(player.x)],dt,(from,to)=>D?D.constrainCrewX(from,to):to);
           Object.assign(player,next);
         }
         player.x = Math.max(-6, Math.min(6, player.x));

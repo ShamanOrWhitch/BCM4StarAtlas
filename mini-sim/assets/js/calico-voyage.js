@@ -172,6 +172,14 @@
         }
         if(state.crew[selected]?.target===id)poly(ctx,rect(n.x,n.y,...sizes[id],.07),null,"#e1f7c0");
       }
+      // Draw sealed physical hatches at the midpoint of each blocked
+      // schematic crossing; the floor remains a cached static layer.
+      for(const [a,b] of core.LINKS){
+        if(core.passageOpen(a,b,damage))continue;
+        const p=project(core.NODES[a].x,core.NODES[a].y,.5),q=project(core.NODES[b].x,core.NODES[b].y,.5);
+        const dx=q.x-p.x,dy=q.y-p.y,len=Math.hypot(dx,dy)||1,x=(p.x+q.x)/2,y=(p.y+q.y)/2,k=Math.max(5,scale*2);
+        ctx.strokeStyle="#ee8872";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x-dy/len*k,y+dx/len*k);ctx.lineTo(x+dy/len*k,y-dx/len*k);ctx.stroke();
+      }
       const m=state.crew[selected];
       if(m&&m.at!==m.target){
         let node=m.at;ctx.beginPath();const p=project(core.NODES[node].x,core.NODES[node].y,.15);ctx.moveTo(p.x,p.y);
@@ -179,7 +187,7 @@
         ctx.strokeStyle="#d6efb1";ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([]);
       }
       if(session.controlled()){
-        for(const id of session.neighbours(session.controlled())){const n=core.NODES[id],p=project(n.x,n.y);ctx.strokeStyle="#75ebff";ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x,p.y,Math.max(5,scale*2),0,Math.PI*2);ctx.stroke();}
+        for(const id of session.neighbours(session.controlled(),damage)){const n=core.NODES[id],p=project(n.x,n.y);ctx.strokeStyle="#75ebff";ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x,p.y,Math.max(5,scale*2),0,Math.PI*2);ctx.stroke();}
       }
       const people=[...actors.keys()].map(id=>({id,...position(id,now)})).sort((a,b)=>project(a.x,a.y).y-project(b.x,b.y).y);
       for(const p of people){
@@ -198,7 +206,7 @@
       if(!session.controlled())for(const id of actors.keys()){const a=position(id,performance.now()),p=project(a.x,a.y,2);const d=Math.hypot(x-p.x,y-p.y);if(d<best){nearest=id;best=d;}}
       if(nearest){onSelect(nearest);return;}
       best=Infinity;let node=null;
-      const candidates=session.controlled()?session.neighbours(session.controlled()):Object.keys(sizes);
+      const candidates=session.controlled()?session.neighbours(session.controlled(),damage):Object.keys(sizes);
       for(const id of candidates){const n=core.NODES[id],p=project(n.x,n.y),d=Math.hypot(x-p.x,y-p.y);if(d<best){best=d;node=id;}}
       if(node&&best<Math.max(20,scale*8))onPick(node);
     }
@@ -373,7 +381,7 @@
       e.preventDefault();e.stopImmediatePropagation();
       const m=state.crew[session.controlled()],p=deckView?.node(m.at)??core.NODES[m.at];
       let best=.2,target=null;
-      for(const id of session.neighbours(session.controlled())){
+      for(const id of session.neighbours(session.controlled(),host.damage(session.shipId))){
         const q=deckView?.node(id)??core.NODES[id],dx=q.x-p.x,dy=q.y-p.y,score=(dx*dir[0]+dy*dir[1])/(Math.hypot(dx,dy)||1);
         if(score>best){best=score;target=id;}
       }
@@ -508,6 +516,8 @@
         actor.dataset.voyageAt=crew.at;
         actor.dataset.selected = String(id === selected);
         actor.dataset.walking = String(walking);
+        const blocked=walking&&core.nextNode(crew.at,crew.target,D)===crew.at;
+        actor.dataset.blocked=String(blocked);
         row.setAttribute("aria-pressed", String(id === selected));
         const post=crew.post || id;
         const label=host.postLabel(post,hooks.english()) || l[id] || post;
@@ -517,7 +527,7 @@
         actor.dataset.emergency=String(!!emergency);
         actor.setAttribute("aria-label",label);
         actor.setAttribute("aria-pressed",String(id===selected));
-        setText(job,(emergency?(hooks.english()?"Shelter · resume ":"Укрытие · вернуться: ")+(l[emergency.returnTarget]||emergency.returnTarget):maintenance?.id===id?(hooks.english()?"Repair":"Ремонт")+" · "+maintenance.progress+"/"+maintenance.total:assignment?.auto?l.jobNames[assignment.task]:(walking?l.move:crew.at==="medbay"?l.rest:l.idle))+" · "+l[crew.target]);
+        setText(job,(emergency?(hooks.english()?"Shelter · resume ":"Укрытие · вернуться: ")+(l[emergency.returnTarget]||emergency.returnTarget):blocked?(hooks.english()?"Hatch closed · waiting":"Переборка закрыта · ожидание"):maintenance?.id===id?(hooks.english()?"Repair":"Ремонт")+" · "+maintenance.progress+"/"+maintenance.total:assignment?.auto?l.jobNames[assignment.task]:(walking?l.move:crew.at==="medbay"?l.rest:l.idle))+" · "+l[crew.target]);
         const values=session.needs(id);
         if(values){
           needs.dataset.satiety=String(values.satiety);needs.dataset.water=String(values.water);needs.dataset.energy=String(values.energy);
