@@ -88,7 +88,7 @@ test("levels only pass direction and dt; crew-rig loads before crew-core everywh
   // 24.11.2026: the Ring draws through crew-core.applyCrewFigure (body + stepping shins).
   assert.match(warp, /applyCrewFigure\(THREE, player\.sprite, player\.legs, \{[\s\S]{0,900}combatState: player\.combat \? player\.combat\.state : "idle"[\s\S]{0,500}\}, dt, \{/);
   const hull = await read("mini-sim/assets/js/hull-dive.js");
-  assert.match(hull, /applyPlatformSprite\(player\.sprite, \{[\s\S]{0,400}\}, dt\)/);
+  assert.match(hull, /crewCore\.applyCrewFigure\(THREE,player\.sprite,player\.legs,/);
   const core = await read("mini-sim/assets/js/crew-core.js");
   assert.doesNotMatch(core, /performance\.now\(\)/, "crew-core still reads the wall clock");
 
@@ -225,4 +225,27 @@ test("Crew gait has planted support, matched knee/lift, gradual stop and no walk
  const {core:C}=await loadCore();
  const ctx=vm.createContext({});vm.runInContext(await read("mini-sim/assets/js/crew-rig.js"),ctx);
  exerciseGait(ctx.BCMCrewRig,C,assert);
+});
+
+function exerciseHoldVisual(H,C,assert){
+ const p={x:2,y:-1.43,facing:1,vy:0,climbing:false};
+ assert.equal(H(p,p,.05,0).moving,false);
+ assert.equal(H(p,{x:1.9,y:p.y},.05,0).moving,true);
+ assert.equal(H(p,p,.05,0,"repair").action,"repair");
+ assert.equal(H(p,p,.05,0,"pump").action,"pump");
+ assert.equal(H(p,{x:2,y:-1.5},.05,.8).action,"swim");
+ assert.equal(H(p,p,.05,0,undefined,true).action,"carry");
+ let state={},pose=C.crewSpritePose({...H(p,p,.05,0,"repair"),crew:{species:"Human"}},.05,state);
+ assert.equal(pose.state,"repair");assert.ok(pose.actionPhase>0);
+ const phase=pose.actionPhase;
+ pose=C.crewSpritePose({...H(p,p,.05,0,"repair"),crew:{species:"Human"}},0,state);
+ assert.equal(pose.actionPhase,phase);
+ pose=C.crewSpritePose({...H(p,p,.05,0),crew:{species:"Human"}},.05,state);
+ assert.equal(pose.state,"idle");assert.equal(pose.actionPhase,0);
+}
+
+test("Hull Dive uses achieved motion and actual work for its shared rig",async()=>{
+ const {core:C}=await loadCore();const hull=await read("mini-sim/assets/js/hull-dive.js");
+ const H=Function("const floor=-1.85;"+hull.slice(hull.indexOf("  function holdCrewVisualState("),hull.indexOf("  function holdHeadSubmerged("))+";return holdCrewVisualState;")();
+ exerciseHoldVisual(H,C,assert);
 });

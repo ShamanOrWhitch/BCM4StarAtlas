@@ -293,7 +293,11 @@
     else if (state === "fall") a = 0.75 * out;
     else if (state === "jump-rise") a = -0.5 * mirror + 0.15 * out;
     else if (state === "land") a = 0.3 * out;
-    else if (state === "climb") a = swing * 1.6 + 0.6 * out;
+    else if (state === "climb") a = (1.3+.35*Math.sin(pose.actionPhase*2*Math.PI+out*Math.PI*.5))*out;
+    else if (state === "swim") a = Math.sin(pose.actionPhase*2*Math.PI+(out<0?Math.PI:0))*1.25;
+    else if (state === "repair") a = mirror*(1.02+.20*Math.sin(pose.actionPhase*2*Math.PI))+.14*out;
+    else if (state === "pump") a = mirror*(.72+.45*Math.sin(pose.actionPhase*2*Math.PI))+.12*out;
+    else if (state === "suppress" || state === "carry") a = mirror*.92+.12*out;
     else if (state === "melee-startup") a = -1.05 * mirror + 0.18 * out;
     else if (state === "melee-active" || state === "downward-active") a = 1.25 * mirror + 0.16 * out;
     else if (state === "melee-recovery") a = -0.42 * mirror + 0.1 * out;
@@ -333,14 +337,16 @@
     const layout = { shins: null, arms: parts.arms ? [forearm(parts.arms[0]), forearm(parts.arms[1])] : null, mirror: mirror };
     if (!parts.splittable) return layout;
     const side = (i) => {
-      const lift = i ? p.liftR : p.liftL;
+      const stroke=Math.sin((pose.actionPhase||0)*Math.PI*2+i*Math.PI);
+      const swim=pose.state==="swim",climb=pose.state==="climb"&&!pose.grip;
+      const lift = swim||climb ? Math.max(0,stroke)*.035 : (i ? p.liftR : p.liftL);
       return {
         x: parts.shinCenters[i] * mirror,
         top: 1 - parts.shinTop + lift,
         width: parts.shinWidths[i],
         height: parts.shinHeight * (i ? p.scaleR : p.scaleL),
         // Shin swings from the knee: forward through the stride, back on push-off.
-        rotation: -(i ? p.hipR : p.hipL) * 0.45 * mirror
+        rotation: swim||climb ? stroke*.28*mirror : -(i ? p.hipR : p.hipL) * 0.45 * mirror
       };
     };
     layout.shins = [side(0), side(1)];
@@ -427,15 +433,21 @@
       "hitstop", "hitstun", "dodge", "melee-startup", "melee-active",
       "downward-active", "melee-recovery", "weapon-fire", "weapon-reload"
     ]);
-    const motionState = climbing ? "climb" : hanging ? "hang" : combatPoseStates.has(combatState) ? combatState
+    const activity = ["swim","repair","pump","suppress","carry"].includes(actor.action)?actor.action:"";
+    const motionState = climbing ? "climb" : hanging ? "hang" : activity || (combatPoseStates.has(combatState) ? combatState
       : rising ? "jump-rise" : falling ? "fall"
-      : landingRemaining > 0 ? "land" : moving ? (Number(actor.speed) >= 8 ? "run" : "walk") : "idle";
+      : landingRemaining > 0 ? "land" : moving ? (Number(actor.speed) >= 8 ? "run" : "walk") : "idle");
+    const actionRate={climb:1.15,swim:.9,repair:2.4,pump:1.3,suppress:.5,carry:.6}[motionState]||0;
+    const actionPhase=store.bcmActionState===motionState?Number(store.bcmActionPhase)||0:0;
+    store.bcmActionState=motionState;
+    store.bcmActionPhase=(actionPhase+seconds*actionRate)%1;
     const squash = 1 + bounce * motion.squash * amp*.55;
     const direction = actor.direction !== undefined ? actor.direction : actor.facing;
     return {
       face: crewFace(direction, profile.species),
       phase: phase,
       pose: pose,
+      actionPhase:store.bcmActionPhase,
       state: motionState,
       bob: hanging ? 0 : (grounded ? (pose?.bob||0)*.45 + Math.sin(turn)*.004*(1-amp) : 0) + (falling ? -0.025 : rising ? 0.012 : 0),
       scaleX: hanging ? 0.9 : falling ? 0.92 : rising ? 0.96 : motionState === "land" ? 1.06 : squash,
@@ -549,6 +561,7 @@
         arm.visible = false;
         arm.center.set(0.5, 1);
         arm.renderOrder = Math.max(Number(sprite.renderOrder) || 0, Number(legs[0].renderOrder) || 0) + 1;
+        if(sprite.material?.depthTest===false)arm.material.depthTest=false;
         if (parent && parent.add) parent.add(arm);
         legs.push(arm);
       });

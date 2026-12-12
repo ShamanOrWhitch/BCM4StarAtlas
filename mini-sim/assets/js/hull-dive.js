@@ -37,6 +37,18 @@
     }
     return next;
   }
+  // The hold's animation describes achieved motion and completed work,
+  // not buttons pressed while blocked by a wall or occupied at a post.
+  function holdCrewVisualState(player,before,dt,water,activity,carrying) {
+    const dx=player.x-before.x,dy=player.y-before.y;
+    const speed=dt>0?Math.abs(dx)/dt:0;
+    const grounded=water<=.42&&!player.climbing&&player.y<=floor+.46;
+    const action=carrying?"carry":activity||((water>.42&&(Math.abs(dx)+Math.abs(dy)>.001))?"swim":"");
+    return {facing:Math.abs(dx)>.001?Math.sign(dx):player.facing,
+      moving:grounded&&speed>.025&&!activity,speed,grounded,
+      climbing:!!player.climbing,action,vy:player.vy||0};
+  }
+
   function holdHeadSubmerged(y,water,height=1.42) {
     return water>.015 && floor+water*3.15 > y+.16+Math.max(.2,height*.36);
   }
@@ -273,6 +285,8 @@
         ?voyageCore?.crewSeatId?.(survivalShip,player.crew.shipSeat,player.crew.shipDuty):null;
       player.survival=id?core()?.claimCrewSurvival?.(id):null;
       player.recovering=false;player.climbing=false;player.vy=0;
+      const crewCore=window.BCMCrewCore;
+      player.bodyHeight=1.42*(crewCore?.crewSize(crewCore.readCrewProfile(player.crew).species)||1);
     }
     if (crewEl) {
       crewEl.textContent = "P" + players.map((_, index) => index + 1).join(" / P");
@@ -310,7 +324,14 @@
       clearHeldKeys();
       players.forEach((player) => {
         if (!player.sprite) return;
-        try { player.texture?.dispose?.(); } catch (e) {}
+        const parts=player.texture?.userData?.bcmLegParts;
+        const maps=new Set([player.texture,parts?.bodyTexture,...(parts?.shinTextures||[]),...(parts?.arms||[]).map(a=>a?.texture)]);
+        maps.forEach(t=>{try{t?.dispose?.();}catch(e){}});
+        for(const limb of player.legs||[]){
+          try{limb.material.dispose?.();}catch(e){}
+          scene?.remove(limb);
+        }
+        player.legs=null;
         try { player.sprite.material.dispose?.(); } catch (e) {}
         if (scene) scene.remove(player.sprite);
         player.sprite = null;
@@ -1043,6 +1064,8 @@
         player.sprite = sprite;
         player.texture = texture;
         scene.add(sprite);
+        player.legs=window.BCMCrewCore?.createCrewLegs?.(THREE,scene,22+index)||null;
+        for(const limb of player.legs||[])limb.material.depthTest=false;
       };
       players.forEach((player, index) => {
         if (player.crew && player.crew.image) {
@@ -1244,7 +1267,7 @@
         if(!before)return;
         const room=roomAt(player.x);
         if(before.incapacitated)player.recovering=true;
-        const headUnder=holdHeadSubmerged(player.y,water[room],player.sprite?.scale.y||1.42);
+        const headUnder=holdHeadSubmerged(player.y,water[room],player.bodyHeight);
         if(survivalMs>0)lease.advance(survivalMs,D.ROOMS[room].id,player.recovering,headUnder);
         const after=lease.read();
         if(after?.incapacitated)player.recovering=true;
@@ -1297,6 +1320,7 @@
         helmToggleRequestedBy = -1;
       }
       inputs.forEach((input, index) => { helmToggleWasDown[index] = !!input.helm; });
+      const visualBefore=players.map(p=>({x:p.x,y:p.y}));
       players.forEach((player, index) => {
         const input = inputs[index];
         const atHelm = Math.abs(player.x + 4.75) < 0.8;
@@ -1348,23 +1372,6 @@
           notifyStatus(say("Подойди к центральной стойке боезапаса и удерживай кнопку перезарядки", "Move to the central ammo rack and hold the reload control"), 2200);
         }
         reloadHeld[index] = input.reload;
-        const motionInput=inputRecovery[index]||input;
-        if (motionInput.dx) player.facing = motionInput.dx < 0 ? -1 : 1;
-        if (player.sprite && window.BCMCrewCore) {
-          window.BCMCrewCore.applyPlatformSprite(player.sprite, {
-            facing: player.facing,
-            moving: Math.abs(motionInput.dx) > 0.04 || Math.abs(motionInput.dy) > 0.04,
-            grounded: !submergedRooms[index]&&!player.climbing&&player.y<=floor+.46,
-            vy: player.climbing?motionInput.dy:player.vy||0,
-            crew: player.crew,
-            index: index,
-            y: player.y + 0.16
-          }, dt);
-          player.sprite.position.x = player.x;
-          player.sprite.position.z = 0.82 + index * 0.015;
-        } else if (player.sprite) {
-          player.sprite.position.set(player.x, player.y + 0.16, 0.82 + index * 0.015);
-        }
       });
       // Posts (IDEA-032): a crew member on the floor within reach of a post's place works it; the helm is the helm owner.
       if (D) {
@@ -1408,7 +1415,7 @@
         if (worked.has(target.id)) return;
         worked.add(target.id);
         const r = D.repair(target.id, dt);
-        if (r) mending.push({ part: target, r });
+        if (r) mending.push({ part: target, r, index });
       });
       // Pointer emergency work has already been applied by the shared scheduler.
       if (pointerInteraction && pointerInteraction.action === "repair" && D && pointerInteraction.partId) {
@@ -1416,8 +1423,25 @@
         const index = pointerInteraction.playerIndex, player = players[index];
         const r = target && player && !player.recovering && !player.survival?.read()?.incapacitated && index !== helmOwner && !postOf(index) && !emergencyWorkers.has(index)&&!towing.has(index)&& D.canReach(target, player.x, player.y) && !worked.has(target.id)
           ? D.repair(target.id, dt) : null;
-        if (r) { worked.add(target.id); mending.push({ part: target, r }); }
+        if (r) { worked.add(target.id); mending.push({ part: target, r, index }); }
       }
+      const activities=new Map(emergencyActions.filter(a=>a.action==="pump"||a.action==="suppress").map(a=>[a.index,a.action]));
+      for(const m of mending)if(m.r.stage!=="needs-toolkit"&&m.r.stage!=="done")activities.set(m.index,"repair");
+      players.forEach((player,index)=>{
+        const visual=holdCrewVisualState(player,visualBefore[index],dt,water[roomAt(player.x)],activities.get(index),towing.has(index));
+        player.facing=visual.facing;
+        const crewCore=window.BCMCrewCore;
+        if(!player.sprite)return;
+        if(crewCore?.applyCrewFigure){
+          crewCore.applyCrewFigure(THREE,player.sprite,player.legs,{...visual,crew:player.crew,index},dt,{
+            texture:player.texture,height:1.42,feetY:player.y-.34,
+            place:(along,y)=>({x:player.x+along,y,z:.82+index*.015})
+          });
+        }else if(crewCore?.applyPlatformSprite){
+          crewCore.applyPlatformSprite(player.sprite,{...visual,crew:player.crew,index,y:player.y+.16},dt);
+          player.sprite.position.x=player.x;player.sprite.position.z=.82+index*.015;
+        }else player.sprite.position.set(player.x,player.y+.16,.82+index*.015);
+      });
       // The status line: what is being worked on, else what is broken worst, else the ship is whole.
       const fx = D ? D.effects() : null;
       const kits = D ? D.cargo().toolkits : 0;
