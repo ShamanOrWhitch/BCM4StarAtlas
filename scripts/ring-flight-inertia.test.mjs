@@ -75,3 +75,35 @@ test("evicted Ring rooms retain physical clocks without retaining GPU objects",(
  const changed=make();changed.flightCell=false;restoreRingPanel(changed,saved,2000);
  assert.equal(changed.crumbles[0].gone,undefined);
 });
+
+test("Ring exits retain the real entrance and require physical contact",()=>{
+ const dirs=["xp","xn","zp","zn"];
+ for(let mask=1;mask<16;mask++){
+  const open=Object.fromEntries(dirs.map((d,i)=>[d,!!(mask&(1<<i))]));
+  const enabled=dirs.filter(d=>open[d]);
+  for(const incoming of enabled)for(const route of enabled)for(const side of ["left","right"]){
+   const doors=M.panelDoors(open,route,incoming,side),other=side==="left"?"right":"left";
+   assert.equal(doors[side],incoming);
+   if(route!==incoming)assert.equal(doors[other],route);
+   assert.notEqual(doors.left,doors.right);
+   let next=doors;const reached=new Set([doors[other]]);
+   for(let i=0;i<4;i++){next=M.cyclePanelDoor(open,next,other);assert.equal(next[side],incoming);reached.add(next[other]);}
+   for(const d of enabled.filter(d=>d!==incoming))assert.ok(reached.has(d));
+  }
+ }
+ for(const side of ["left","right"]){
+  const sign=side==="left"?-1:1;
+  assert.equal(M.doorContact(sign*8.7,0,9,side),true);
+  assert.equal(M.doorContact(sign*8.7,1,9,side),false);
+  assert.equal(M.doorContact(0,0,9,side),false);
+ }
+ const h=M.panelHatch({flight:{islands:[{minX:1,maxX:3,y:1.2}]}});
+ assert.equal(M.hatchContact(2,1.2,h,true),true);
+ assert.equal(M.hatchContact(2,0,h,true),false);
+ assert.equal(M.hatchContact(2,1.2,h,false),false);
+ for(let seed=1;seed<=512;seed++){
+  const panel=M.buildPanel(seed,{x:1,y:1,z:2,open:{yp:true}},{run:3});
+  assert.ok(panel.grid.every(row=>row.slice(8,10)===".."));
+  assert.ok(M.crossable(panel.grid));
+ }
+});

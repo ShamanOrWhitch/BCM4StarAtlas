@@ -286,7 +286,7 @@ test("Astral Y-cells are seed-deterministic and alter movement without rebuildin
   assert.match(warp, /player\.ringTurnQueued = true/);
   assert.match(warp, /const haveSeparateCells = !!\(p1\.ringCurrent && p2\.ringCurrent && p1\.ringCurrent !== p2\.ringCurrent\)/);
   assert.match(warp, /function nextDirectionTowardLarge\(startNode\)/);
-  assert.match(warp, /routeDirection = path\.nextDirectionTowardLarge\(node\)/);
+  assert.match(warp, /BCMRingPanels\.doorContact\(player\.worldX-path\.homeX/);
   assert.match(location, /asteroid-crystal-pickup-impact/);
   assert.match(location, /bcm:mission:hydrogen-shard-collected/);
   assert.doesNotMatch(warp, /nextDirection = path\.nextDirectionTowardLarge\(node\) \|\|/);
@@ -298,7 +298,7 @@ test("Astral Y-cells are seed-deterministic and alter movement without rebuildin
   assert.doesNotMatch(warp, /const verticalDirection = input\.down \? "yn" : "yp"/);
   assert.match(warp, /sealedWallRight\.visible = !node\.large && !rightDoor/);
   assert.match(warp, /ring-cell-vertical-portal/);
-  assert.match(warp, /placeParty\(enterRingCell\(worldState, nextNode,[\s\S]*?player\), player\)/);
+  assert.match(warp, /const arrival=enterRingCell\(worldState,nextNode[\s\S]*?placeParty\(arrival,player\)/);
   assert.match(warp, /warpBlockedSpans\(geometry\.gaps\)/);
   assert.match(warp, /geometry\.blocked\.forEach\(\(\{angle,half\}/);
   checkWarpCourse(warp);

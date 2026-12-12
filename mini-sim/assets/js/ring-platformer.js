@@ -2612,7 +2612,15 @@
         });
       }
 
-      function applyRingCellLook(world, nodeOverride, headingOverride) {
+      function ringPanelDoors(path,node,player){
+        const heading=player?.ringHeading||path.heading;
+        return player?.ringDoors||node.ringDoors||{left:path.opposite[heading],right:heading};
+      }
+      function ringHatch(path){
+        const h=window.BCMRingPanels?.panelHatch(path.flight?{flight:path.flight.F}:null)||{x:0,y:0};
+        return {x:path.homeX+h.x,y:h.y};
+      }
+      function applyRingCellLook(world, nodeOverride, headingOverride, doorOverride) {
         const path = world.cellPath;
         if (!path || !(nodeOverride || path.current)) return;
         const node = nodeOverride || path.current;
@@ -2676,8 +2684,9 @@
           path.floorMaterial.emissiveIntensity = node.astral ? 0.16 : 0;
           path.wallMaterial.emissiveIntensity = node.astral ? 0.16 : 0;
         }
-        const rightNeighbor = path.neighbor(node, heading);
-        const leftNeighbor = path.neighbor(node, path.opposite[heading]);
+        const doors=doorOverride||node.ringDoors||{left:path.opposite[heading],right:heading};
+        const rightNeighbor=path.neighbor(node,doors.right);
+        const leftNeighbor=path.neighbor(node,doors.left);
         const rightDoor = !node.large && !!rightNeighbor && !maze.rockPlugBetween?.(node, rightNeighbor);
         const leftDoor = !node.large && !!leftNeighbor && !maze.rockPlugBetween?.(node, leftNeighbor);
         path.doorRight.visible = rightDoor;
@@ -2687,6 +2696,9 @@
         const verticalExit = !node.large && !!(path.neighbor(node, "yp") || path.neighbor(node, "yn"));
         path.hatch.visible = verticalExit;
         path.portalRing.visible = verticalExit;
+        const hatchAt=ringHatch(path);
+        path.hatch.position.set(hatchAt.x,hatchAt.y+.08,.2);
+        path.portalRing.position.set(hatchAt.x,hatchAt.y+1.42,.62);
         const up = path.neighbor(node, "yp"), down = path.neighbor(node, "yn");
         const verticalBlocked = !!(maze.rockPlugBetween?.(node, up) || maze.rockPlugBetween?.(node, down));
         path.portalMaterial.color.setHex(verticalBlocked ? 0xe8a14b : up ? 0x7ef4e6 : 0xb99aff);
@@ -2722,7 +2734,8 @@
         const targets = player ? [player] : players;
         targets.forEach((mate, index) => {
           mate.worldX = x + (!player && index ? -0.9 : 0);
-          mate.worldY = 0;
+          mate.worldY=Number(mate.ringArrivalY)||0;
+          mate.ringArrivalY=0;
           mate.vy = 0;
           mate.vx = 0;
           mate.flightPadX = mate.worldX;
@@ -2731,7 +2744,9 @@
           mate.grounded = true;
           mate.supportPlatform = null;
           const node = mate.ringCurrent || worldState.cellPath?.current;
-          mate.checkpointX = node?.large ? worldState.spawnX : worldState.cellPath.homeX;
+          mate.checkpointX=node?.large?worldState.spawnX:mate.worldX;
+          mate.checkpointY=mate.worldY;
+          mate.ringTurnQueued=false;
           // Teleport, not a step: pose without advancing the walk.
           updatePlayerSprite(mate, 0);
         });
@@ -2744,19 +2759,7 @@
         const step = goal ? path.nextDirectionToward(node, goal) : null;
         path.routeStep = step;
         if (node.large) return;
-        const horizontal = ["xp", "xn", "zp", "zn"];
-        let heading = player ? (player.ringHeading || path.heading) : path.heading;
-        if (step && horizontal.includes(step) && path.neighbor(node, step)) heading = step;
-        else if (step === "yp" || step === "yn") {
-          const closed = horizontal.find((dir) => !path.neighbor(node, dir));
-          if (closed) heading = closed;
-        }
-        if (player) {
-          player.ringHeading = heading;
-          if (player.index === 0) path.heading = heading;
-        } else {
-          path.heading = heading;
-        }
+        if(player)player.ringRouteStep=step;
         const home = maze.startCell
           ? path.nodes.get(path.keyOf(maze.startCell.x, maze.startCell.y, maze.startCell.z))
           : null;
@@ -2771,7 +2774,7 @@
           : !!path.visitedLarge;
         // A home revisit is not a win by itself: only finish after collecting the
         // active route's crystals, or after the no-Hydrogen route visited the large area.
-        if (path.departed && home && node === home && objectiveReached && !pending) path.pendingReturn = true;
+        if(world.defeatedBosses>=3&&path.departed&&home&&node===home&&objectiveReached&&!pending)path.pendingReturn=true;
       }
 
       function enterRingCell(world, node, fromSide, player) {
@@ -2802,12 +2805,21 @@
         } else if (node.large && previous && !previous.large) {
           path.returnNode = previous;
         }
-        faceAsteroidRoute(world, node, player);
-        applyRingCellLook(world, player ? node : null, player ? (player.ringHeading || path.heading) : path.heading);
-        if (node.large) return world.spawnX;
-        if (fromSide === "right") return path.homeX + path.half - 1.6;
-        if (fromSide === "left") return path.homeX - path.half + 1.6;
-        return path.homeX;
+        faceAsteroidRoute(world,node,player);
+        if(!node.large){
+          const incoming=["xp","xn","zp","zn"].find(dir=>path.neighbor(node,dir)===previous);
+          const doors=window.BCMRingPanels.panelDoors(node.open,player?player.ringRouteStep:path.routeStep,incoming,fromSide);
+          if(player){player.ringDoors=doors;player.ringHeading=doors.right||path.opposite[doors.left]||path.heading;}
+          node.ringDoors=doors;
+          if(!player||player.index===0)path.heading=doors.right||path.opposite[doors.left]||path.heading;
+        }
+        applyRingCellLook(world,player?node:null,player?.ringHeading||path.heading,player?.ringDoors);
+        if(node.large)return world.spawnX;
+        if(fromSide==="right")return path.homeX+path.half-1.6;
+        if(fromSide==="left")return path.homeX-path.half+1.6;
+        const hatch=ringHatch(path);
+        if(player)player.ringArrivalY=hatch.y;
+        return hatch.x;
       }
 
       const oldBackground = scene.background;
@@ -3009,13 +3021,15 @@
 
           jetFuel: 100, breathReserve: 100, jetFlameRemaining: 0, jetFlamePhase: 0,
           checkpointX: Number(spawn.x) || -45,
+          checkpointY: Number(spawn.y)||0,
           image: crewImages[index] || null, tint: playerColors[index], moves: 0,
           sprite: null, spriteMaterial: null,
           ringCurrent: worldState.cellPath ? worldState.cellPath.current : null,
           ringPrevious: null,
           ringHeading: worldState.cellPath ? worldState.cellPath.heading : "xp",
           ringReturnNode: worldState.cellPath ? worldState.cellPath.returnNode : null,
-          ringTurnQueued: false
+          ringTurnQueued: false,
+          ringDoors:worldState.cellPath?.current?.ringDoors||null
         };
         if (player.combat && window.BCMCrewCore?.crewSetBeamWeapon) {
           window.BCMCrewCore.crewSetBeamWeapon(player.combat, weaponProgress.type || "pointer", weaponProgress.tier || 1);
@@ -3092,8 +3106,10 @@
           statusEl.textContent = activeBoss.name + " · " + activeBoss.hp + "/" + activeBoss.maxHp;
         } else if (worldState.cellPath && worldState.cellPath.current && !worldState.cellPath.current.large) {
           const en = window.BCMDialogue?.language === "en";
-          const step = worldState.cellPath.routeStep;
-          const here = worldState.cellPath.current;
+          const step=p1?.ringRouteStep||worldState.cellPath.routeStep;
+          const here=p1?.ringCurrent||worldState.cellPath.current;
+          const doors=ringPanelDoors(worldState.cellPath,here,p1);
+          const hint=step==="yp"?" ↑":step==="yn"?" ↓":doors.left===step?" ←":doors.right===step?" →":step?(en?" · E AT DOOR":" · E У ДВЕРИ"):"";
           const gateLocked = !!(here.gate && !here.gateCleared && (here.mobs || []).some((mob) => mob.alive));
           if (step && maze.rockPlugBetween?.(here, worldState.cellPath.neighbor(here, step))) {
             statusEl.textContent = en
@@ -3105,9 +3121,9 @@
               : "ПРОХОД ЭТОЙ КЛЕТКИ СТЕРЕЖЁТ БОСС · ЛАЗЕР · ПОТОМ ОТКРЫТАЯ ДВЕРЬ";
           } else if (step === "yp" || step === "yn") {
             statusEl.textContent = en
-              ? "ASTEROID CELL · JUMP OR E AT THE GLOW · OTHER FLOOR"
-              : "ЯЧЕЙКА АСТЕРОИДА · ПРЫЖОК ИЛИ E У СВЕЧЕНИЯ · ДРУГОЙ ЭТАЖ";
-          } else if (worldState.cellPath.departed &&
+              ? "REACH GLOWING HATCH · E / FLOOR"
+              : "ДОЙДИ ДО ЛЮКА · E / СМЕНА ЭТАЖА";
+          } else if (worldState.defeatedBosses>=3 && worldState.cellPath.departed &&
               (!window.BCMWorldMission?.hydrogenUnlocked ||
                Number(window.BCMWorldMission?.hydrogenCount || 0) >= 3 ||
                !(worldState.cellPath.routeCrystals || []).some((crystal) => crystal && !crystal.taken))) {
@@ -3117,8 +3133,9 @@
           } else {
             statusEl.textContent = worldState.cellPath.current.astral
               ? (en ? "ASTRAL LAYER · JUMP AT THE GLOW" : "АСТРАЛЬНЫЙ СЛОЙ · ПРЫЖОК У СВЕЧЕНИЯ")
-              : (en ? "CELL · WALK THROUGH THE OPEN DOOR · E TURNS" : "ЯЧЕЙКА · ИДИ В ОТКРЫТУЮ ДВЕРЬ · E ПОВОРОТ");
+              : (en ? "WALK THROUGH DOOR · E AT DOOR TURNS" : "ИДИ В ДВЕРЬ · E У ДВЕРИ — ПОВОРОТ");
           }
+          statusEl.textContent+=hint;
         } else {
           statusEl.textContent = "ЗОНА " + (p1 ? (p1.worldX < -2 ? 1 : p1.worldX < 36 ? 2 : 3) : 1) +
             " · НАЙДИ АРЕНУ БОССА";
@@ -3447,19 +3464,22 @@
         if (!path || !node || node.large) return null;
         const heading = player.ringHeading || path.heading;
         const side = player.facing > 0 ? 1 : -1;
-        const dir = side > 0 ? heading : path.opposite[heading];
+        const doors=player.ringDoors||node.ringDoors||{right:heading,left:path.opposite[heading]};
+        const dir=side>0?doors.right:doors.left;
         const edgeX = path.homeX + side * (path.half - 0.12);
         const plug = maze.rockPlugBetween?.(node, path.neighbor(node, dir));
         const distance = (edgeX - player.worldX) * side;
         if (plug && distance >= 0 && distance <= range) return { plug, x: edgeX, vertical: false };
         // A vertical plug is targeted at the hatch, not through another room.
-        if (Math.abs(player.worldX - path.homeX) > 1.6) return null;
+        const h=path.flight?window.BCMRingPanels.panelHatch({flight:path.flight.F}):{x:0,y:0};
+        const hatch={x:path.homeX+h.x,y:h.y};
+        if(Math.abs(player.worldX-hatch.x)>1.6||Math.abs((player.worldY||0)-hatch.y)>1)return null;
         const goal = path.objectiveNode?.(node);
         const route = goal ? path.nextDirectionToward?.(node, goal) : null;
         const dirs = route === "yp" || route === "yn" ? [route, path.opposite[route]] : ["yp", "yn"];
         for (const d of dirs) {
           const vertical = maze.rockPlugBetween?.(node, path.neighbor(node, d));
-          if (vertical) return { plug: vertical, x: path.homeX, vertical: true };
+          if(vertical)return {plug:vertical,x:hatch.x,vertical:true};
         }
         return null;
       }
@@ -3619,50 +3639,29 @@
         const now = performance.now();
         
         if (action === "floor") {
-          const path = worldState.cellPath;
-          const node = player.ringCurrent || path?.current;
-          if (!path || !node || node.large) return false;
-          const routeStep = path.routeStep;
-          const preferred = player.ringFloorDirection ||
-            ((routeStep === "yp" || routeStep === "yn") ? routeStep : "yp");
-          const nextDir = [preferred, path.opposite[preferred]].find((dir) => path.neighbor(node, dir));
-          if (!nextDir) {
-            updateHud(window.BCMDialogue?.language === "en"
-              ? "NO FLOOR CONNECTION HERE · FIND A GLOWING HATCH"
-              : "ЗДЕСЬ НЕТ ПЕРЕХОДА МЕЖДУ ЭТАЖАМИ · ИЩИ СВЕТЯЩИЙСЯ ЛЮК");
+          const path=worldState.cellPath,node=player.ringCurrent||path?.current;
+          if(!path||!node||node.large)return false;
+          buildCellPanel(worldState,path,node);
+          if(!window.BCMRingPanels.hatchContact(player.worldX,player.worldY,ringHatch(path),player.grounded)){
+            updateHud(window.BCMDialogue?.language==="en"?"REACH THE GLOWING HATCH":"ДОЙДИ ДО СВЕТЯЩЕГОСЯ ЛЮКА");
             return true;
           }
-          const nextNode = path.neighbor(node, nextDir);
-          player.ringFloorDirection = path.opposite[nextDir] || "yp";
-          placeParty(enterRingCell(worldState, nextNode, null, player), player);
+          if(node.gate&&!node.gateCleared&&(node.mobs||[]).some(m=>m.alive))return true;
+          const route=player.ringRouteStep||path.routeStep;
+          const preferred=route==="yp"||route==="yn"?route:(player.ringFloorDirection||"yp");
+          const dir=[preferred,path.opposite[preferred]].find(d=>path.neighbor(node,d));
+          if(!dir){updateHud(window.BCMDialogue?.language==="en"?"NO FLOOR CONNECTION":"ЗДЕСЬ НЕТ ПЕРЕХОДА МЕЖДУ ЭТАЖАМИ");return true;}
+          const nextNode=path.neighbor(node,dir);
+          const arrival=enterRingCell(worldState,nextNode,null,player);
+          if(Number.isFinite(arrival)){player.ringFloorDirection=path.opposite[dir];placeParty(arrival,player);}
           return true;
         }
         if (action === "activate") {
-          const path = worldState.cellPath;
-          const node = player.ringCurrent || path?.current;
-          if (node && node.large && path) {
-            const dirs = ["xp", "xn", "zp", "zn", "yp", "yn"].filter((dir) => path.neighbor(node, dir));
-            const other = dirs.map((dir) => path.neighbor(node, dir)).find((next) => next && next !== player.ringReturnNode);
-            const leave = other || (dirs[0] ? path.neighbor(node, dirs[0]) : null);
-            if (leave) {
-              placeParty(enterRingCell(worldState, leave, "right", player), player);
-              return true;
-            }
-          }
-          if (node && !node.large) {
-            const step = path && path.routeStep;
-            const gateLocked = !!(node.gate && !node.gateCleared && (node.mobs || []).some((mob) => mob.alive));
-            if (path && step && path.neighbor(node, step) && !gateLocked) {
-              const fromRight = step === "xn" || step === "zn";
-              placeParty(enterRingCell(worldState, path.neighbor(node, step), fromRight ? "right" : "left", player), player);
-              return true;
-            }
-            if (gateLocked) {
-              updateHud(window.BCMDialogue?.language === "en"
-                ? "A BOSS GUARDS THIS PASSAGE · FIRE THE LASER"
-                : "БОСС СТЕРЕЖЁТ ПРОХОД · СТРЕЛЯЙ ЛАЗЕРОМ");
-              return true;
-            }
+          const path=worldState.cellPath,node=player.ringCurrent||path?.current;
+          if(node&&!node.large){
+            buildCellPanel(worldState,path,node);
+            if((path.neighbor(node,"yp")||path.neighbor(node,"yn"))&&window.BCMRingPanels.hatchContact(player.worldX,player.worldY,ringHatch(path),player.grounded))
+              return triggerAction(index,"floor");
             player.ringTurnQueued = true;
             return true;
           }
@@ -3745,12 +3744,12 @@
             player.worldX = pad < fl.hx ? Math.min(pad, fl.pitMinX - 0.5) : Math.max(pad, fl.pitMaxX + 0.5);
             player.jetFuel = 100; player.breathReserve = 100;
           }
-          player.worldY = 0;
-          player.vy = 0;
-          player.grounded = true;
-          player.supportPlatform = null;
-          if (combat && window.BCMCrewCore?.crewRespawnPlayer) {
-            window.BCMCrewCore.crewRespawnPlayer(combat, player.worldX, 0, 1.5);
+          player.worldY=fl?0:(Number(player.checkpointY)||0);
+          player.vy=0;
+          player.grounded=true;
+          player.supportPlatform=null;
+          if(combat&&window.BCMCrewCore?.crewRespawnPlayer){
+            window.BCMCrewCore.crewRespawnPlayer(combat,player.worldX,player.worldY,1.5);
           }
           updateHud(player.name + " · ВОЗВРАТ НА КОНТРОЛЬНУЮ ТОЧКУ");
         } else {
@@ -4767,6 +4766,7 @@
             buildCellPanel(worldState,activePath,activeNode);
             const goal=activePath.objectiveNode?.(activeNode);
             activePath.routeStep=goal?activePath.nextDirectionToward?.(activeNode,goal):null;
+            player.ringRouteStep=activePath.routeStep;
           }
           const input = getInput(player);
           const combatFrozen = Number(player.combatHitstop) > 0;
@@ -4782,8 +4782,10 @@
           const direction = Math.sign(moveX);
           player.ledgeRegrab = Math.max(0,(Number(player.ledgeRegrab)||0)-motionDt);
           if (direction && !player.hang) { player.facing = direction; player.moves += motionDt; }
-          if (playerInput.activate) triggerAction(player.index, "activate");
-          if (playerInput.floor) triggerAction(player.index, "floor");
+          const beforeActionNode=player.ringCurrent;
+          if(playerInput.activate)triggerAction(player.index,"activate");
+          if(playerInput.floor&&beforeActionNode===player.ringCurrent)triggerAction(player.index,"floor");
+          if(beforeActionNode!==player.ringCurrent)continue;
           if(activePath&&player.ringCurrent&&activePath.panelNode!==player.ringCurrent)
             buildCellPanel(worldState,activePath,player.ringCurrent);
           const dashing = !combatFrozen && !!(player.combat && player.combat.dodgeRemaining > 0), previousX = player.worldX, previousVX = player.vx;
@@ -4817,76 +4819,34 @@
             player.worldX = Math.max(-49, Math.min(worldState.exitX + 1.5, player.worldX));
           } else if (path && playerNode) {
             const node = playerNode;
-            const horizontalDirs = ["xp", "xn", "zp", "zn"];
-            const step = path.routeStep;
-            const progressDir = (step && horizontalDirs.includes(step) && path.neighbor(node, step))
-              ? step
-              : (player.ringHeading || path.heading);
-            if (progressDir !== (player.ringHeading || path.heading) && step && horizontalDirs.includes(step)) {
-              player.ringHeading = progressDir;
-              if (player.index === 0) path.heading = progressDir;
-            }
-            const heading = player.ringHeading || path.heading;
-            const gateLocked = !!(node.gate && !node.gateCleared && (node.mobs || []).some((mob) => mob.alive));
-            if (player.worldX > path.homeX + path.half - 0.4) {
-              const forward = (step && horizontalDirs.includes(step)) ? step : heading;
-              const nextNode = !gateLocked || forward !== step ? path.neighbor(node, forward) : null;
-              if (gateLocked && forward === step) {
-                player.worldX = path.homeX + path.half - 0.55;
-                updateHud(window.BCMDialogue?.language === "en"
-                  ? "A BOSS GUARDS THIS PASSAGE · FIRE THE LASER"
-                  : "БОСС СТЕРЕЖЁТ ПРОХОД · СТРЕЛЯЙ ЛАЗЕРОМ");
-              } else if (nextNode) {
-                placeParty(enterRingCell(worldState, nextNode, "left", player), player);
-                continue;
+            const step=player.ringRouteStep;
+            let doors=ringPanelDoors(path,node,player);
+            const gateLocked=!!(node.gate&&!node.gateCleared&&(node.mobs||[]).some(m=>m.alive));
+            if(player.ringTurnQueued){
+              player.ringTurnQueued=false;
+              const local=player.worldX-path.homeX,side=local<0?"left":"right";
+              if(Math.abs(local)>=path.half-2.1&&player.worldY<=.55&&player.grounded){
+                doors=window.BCMRingPanels.cyclePanelDoor(node.open,doors,side);
+                player.ringDoors=doors;
+                player.ringHeading=doors.right||path.opposite[doors.left]||path.heading;
+                if(player.index===0)node.ringDoors=doors;
+                applyRingCellLook(worldState,node,player.ringHeading,doors);
               }
             }
-            if (player.worldX < path.homeX - path.half + 0.4) {
-              const nextNode = path.neighbor(node, path.opposite[heading]);
-              if (nextNode) {
-                placeParty(enterRingCell(worldState, nextNode, "right", player), player);
-                continue;
+            const side=player.worldX>path.homeX+path.half-.4?"right":player.worldX<path.homeX-path.half+.4?"left":null;
+            if(side&&window.BCMRingPanels.doorContact(player.worldX-path.homeX,player.worldY,path.half,side)){
+              const nextNode=path.neighbor(node,doors[side]);
+              if(nextNode&&!(gateLocked&&doors[side]===step)){
+                const arrival=enterRingCell(worldState,nextNode,side==="right"?"left":"right",player);
+                if(Number.isFinite(arrival)){placeParty(arrival,player);continue;}
               }
             }
-            player.worldX = Math.max(path.homeX - path.half + 0.35, Math.min(path.homeX + path.half - 0.35, player.worldX));
-            // Blocks of the panel are walls from the side (they hold from above as platforms).
-            if (path.solidAt) {
-              const lead = player.worldX + (player.worldX >= previousX ? 0.32 : -0.32);
-              const stuck = path.solidAt(previousX, player.worldY + 0.12, player.worldY + 1.7);
-              if (!stuck && player.worldX !== previousX && path.solidAt(lead, player.worldY + 0.12, player.worldY + 1.7)) { player.worldX = previousX; player.vx = 0; }
-            }
-            if (player.ringTurnQueued) {
-              player.ringTurnQueued = false;
-              const activeHeading = player.ringHeading || path.heading;
-              if ((step === "yp" || step === "yn") && path.neighbor(node, step) && !gateLocked) {
-                placeParty(enterRingCell(worldState, path.neighbor(node, step), null, player), player);
-                continue;
-              }
-              if (step && horizontalDirs.includes(step) && path.neighbor(node, step) && !gateLocked) {
-                const fromRight = step === "xn" || step === "zn";
-                placeParty(enterRingCell(worldState, path.neighbor(node, step), fromRight ? "right" : "left", player), player);
-                continue;
-              }
-              const routeDirection = path.nextDirectionTowardLarge(node);
-              const pendingCrystals = (maze.crystals || []).some((crystal) => crystal && !crystal.taken);
-              if (!pendingCrystals && routeDirection && horizontalDirs.includes(routeDirection) && path.neighbor(node, routeDirection)) {
-                const fromRight = routeDirection === "xn" || routeDirection === "zn";
-                placeParty(enterRingCell(worldState, path.neighbor(node, routeDirection), fromRight ? "right" : "left", player), player);
-                continue;
-              }
-              const openH = horizontalDirs.filter((dir) => path.neighbor(node, dir));
-              const idx = Math.max(0, openH.indexOf(activeHeading));
-              const turn = openH.length > 1 ? openH[(idx + 1) % openH.length] : null;
-              if (turn && turn !== activeHeading) {
-                player.ringHeading = turn;
-                if (player.index === 0) path.heading = turn;
-                const goal = typeof path.objectiveNode === "function" ? path.objectiveNode(node) : null;
-                path.routeStep = goal && typeof path.nextDirectionToward === "function"
-                  ? path.nextDirectionToward(node, goal) : path.routeStep;
-                applyRingCellLook(worldState, node, player.ringHeading || path.heading);
-              } else {
-                updateHud("ТУТ НЕТ БОКОВОГО ПРОХОДА · ИЩИ СВЕЧЕНИЕ ПОРТАЛА");
-              }
+            if(side)player.vx=0;
+            player.worldX=Math.max(path.homeX-path.half+.35,Math.min(path.homeX+path.half-.35,player.worldX));
+            if(path.solidAt){
+              const lead=player.worldX+(player.worldX>=previousX?.32:-.32);
+              const stuck=path.solidAt(previousX,player.worldY+.12,player.worldY+1.7);
+              if(!stuck&&player.worldX!==previousX&&path.solidAt(lead,player.worldY+.12,player.worldY+1.7)){player.worldX=previousX;player.vx=0;}
             }
           } else player.worldX = Math.max(-49, Math.min(worldState.exitX + 1.5, player.worldX));
           worldState.barriers.forEach((barrier) => {
@@ -5030,7 +4990,7 @@
                 if (Feel && feel) Feel.land(feel);
               }
               if (landing.crumble && !landing.crumbleAt) landing.crumbleAt = now;
-              if (landing.y === 0) player.checkpointX = playerInLarge ? worldState.spawnX : (path ? path.homeX : (player.worldX < -2 ? -43 : (player.worldX < 36 ? 3 : 40)));
+              if(landing.y===0&&playerInLarge){player.checkpointX=worldState.spawnX;player.checkpointY=0;}
             } else player.grounded = false;
           }
           }
@@ -5219,7 +5179,8 @@
         const p1 = players[0], p2 = players[1];
         const dx = Math.abs(p1.worldX - p2.worldX), dy = Math.abs(p1.worldY - p2.worldY);
         const haveSeparateCells = !!(p1.ringCurrent && p2.ringCurrent && p1.ringCurrent !== p2.ringCurrent);
-        if (haveSeparateCells) splitActive = true;
+        const differentDoors=p1.ringCurrent&&!p1.ringCurrent.large&&p1.ringDoors&&p2.ringDoors&&(p1.ringDoors.left!==p2.ringDoors.left||p1.ringDoors.right!==p2.ringDoors.right);
+        if (haveSeparateCells||differentDoors) splitActive = true;
         else if (p1.ringCurrent && p2.ringCurrent && !p1.ringCurrent.large && !p2.ringCurrent.large) {
           if (!splitActive && (dx > 4 || dy > 3)) splitActive = true;
           else if (splitActive && dx < 2.5 && dy < 1.5) splitActive = false;
@@ -5331,7 +5292,7 @@
           const visibleParts=players.map(player=>[player.sprite,...(player.legs||[]),player.heldWeapon,player.jetFlame].filter(Boolean));
           const previousSpriteVisibility=visibleParts.map(parts=>parts.map(part=>part.visible));
           if (worldState.cellPath && view.player?.ringCurrent) {
-            applyRingCellLook(worldState, view.player.ringCurrent, view.player.ringHeading);
+            applyRingCellLook(worldState,view.player.ringCurrent,view.player.ringHeading,view.player.ringDoors);
             players.forEach((player,index) => {
               if(player.ringCurrent!==view.player.ringCurrent)visibleParts[index].forEach(part=>part.visible=false);
             });
@@ -5472,8 +5433,9 @@
         const home = worldState.cellPath
           ? enterRingCell(worldState, worldState.cellPath.current, null)
           : worldState.spawnX;
-        const spawn1 = { x: home, y: 0 };
-        const spawn2 = mode === "multi" ? { x: home - 1.4, y: 0 } : null;
+        const spawnY=worldState.cellPath?.flight?ringHatch(worldState.cellPath).y:0;
+        const spawn1={x:home,y:spawnY};
+        const spawn2=mode==="multi"?{x:home-(spawnY?.55:1.4),y:spawnY}:null;
         players = [createPlayer(0, spawn1)];
         if (spawn2) players.push(createPlayer(1, spawn2));
         updateSplitState();

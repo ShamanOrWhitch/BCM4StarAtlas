@@ -200,6 +200,37 @@
     return p < trap.closed;
   }
 
+  var horizontal=["xp","xn","zp","zn"];
+  var opposite={xp:"xn",xn:"xp",zp:"zn",zn:"zp"};
+  function panelDoors(open,route,incoming,side){
+    var dirs=horizontal.filter(d=>open&&open[d]);
+    var wanted=dirs.includes(route)?route:null, back=dirs.includes(incoming)?incoming:null;
+    var other=d=>dirs.find(x=>x!==d)||null;
+    if(back){
+      var next=wanted&&wanted!==back?wanted:other(back);
+      return side==="right"?{left:next,right:back}:{left:back,right:next};
+    }
+    var right=wanted||dirs[0]||null;
+    return {left:dirs.includes(opposite[right])?opposite[right]:other(right),right:right};
+  }
+  function cyclePanelDoor(open,doors,side){
+    var choices=horizontal.filter(d=>open[d]&&d!==doors[side==="left"?"right":"left"]);
+    if(!choices.length)return doors;
+    return Object.assign({},doors,{[side]:choices[(choices.indexOf(doors[side])+1)%choices.length]});
+  }
+  function doorContact(x,y,half,side){
+    return (side==="left"?-x:x)>=half-.4&&y>=-.08&&y<=.55;
+  }
+  function hatchContact(x,y,hatch,grounded){
+    return !!hatch&&!!grounded&&Math.abs(x-hatch.x)<=.85&&Math.abs(y-hatch.y)<=.18;
+  }
+  function panelHatch(panel){
+    if(panel&&panel.flight){
+      var i=panel.flight.islands[0];
+      return {x:(i.minX+i.maxX)/2,y:i.y};
+    }
+    return {x:0,y:0};
+  }
   function buildPanel(seed, cell, opts) {
     var o = opts || {};
     var half = COLS / 2;
@@ -207,6 +238,7 @@
     var built = null;
     for (var attempt = 0; attempt < 12; attempt += 1) {
       var tryIt = assemble(rand);
+      if(cell&&cell.open&&(cell.open.yp||cell.open.yn))tryIt.grid=tryIt.grid.map(row=>row.slice(0,8)+".."+row.slice(10));
       if (crossable(tryIt.grid)) { built = tryIt; built.carved = false; break; }
       built = tryIt;
       built.carved = true;
@@ -404,6 +436,7 @@
 
   root.BCMRingPanels = {
     buildPanel: buildPanel, cellSeed: cellSeed, crossable: crossable, CHUNKS: CHUNKS,
+    panelDoors,cyclePanelDoor,doorContact,hatchContact,panelHatch,
     slicerClosedAt: slicerClosedAt,
     buildFlightPanel: buildFlightPanel, flightGapAt: flightGapAt, flightPitAt: flightPitAt, flightCrossable: flightCrossable, flightVelocity: flightVelocity, flightGateHit: flightGateHit, FLIGHT: FLIGHT
   };
