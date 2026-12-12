@@ -184,8 +184,9 @@
         for(const id of models.keys())if(!chosen.has(id))remove(id);
         const selection=window.BCMMiniCrewSelection;
         const rig=window.BCMCrewRig;
-        for(let rank=0;rank<people.length;rank++){
-          const p=people[rank];if(!chosen.has(p.id))continue;
+        let depthRank=0;
+        for(const p of people){
+          if(!chosen.has(p.id))continue;
           const profile=voyageCrewProfile(shipId,p.index,selection),species=profile?.species||profile?.spec||"human";
           const spec=voyageCrewModel(species),m=actor(p.id,spec);if(!m)continue;
           const q=project(p.x,p.y);
@@ -196,7 +197,8 @@
           m.phase=rig?.stepPhase(m.phase,dt,rp,p.moving?1:0)||0;
           voyagePoseJoints(m.joints,rig?.walkPose(m.phase,rp),m.stride);
           m.turn.rotation.y=m.yaw;
-          m.anchor.position.set(q.x-w/2,h/2-q.y,rank*24);
+          // Depth ranks belong to rendered models, not the unbounded roster.
+          m.anchor.position.set(q.x-w/2,h/2-q.y,depthRank++*48);
           const factor=Math.max(8,scale*5.2)*spec.height/1.78/m.baseHeight;
           m.anchor.scale.setScalar(factor);
           const down=!!damage?.crewSurvival?.(p.id)?.incapacitated;
@@ -319,7 +321,7 @@
     }
     function paint(now){
       if(!visible)return;raf=requestAnimationFrame(paint);
-      if(now-last<32||!resize())return;last=now;
+      if(document.hidden||now-last<32||!resize())return;last=now;
       ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.drawImage(floor,0,0,w,h);
       const state=session.voyage();
       for(const [id,n] of Object.entries(core.NODES)){
@@ -368,8 +370,8 @@
     }
     function click(e){
       const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
-      let nearest=null,best=17;
-      if(!session.controlled())for(const id of actors.keys()){const a=position(id,performance.now()),p=project(a.x,a.y,2);const d=Math.hypot(x-p.x,y-p.y);if(d<best){nearest=id;best=d;}}
+      let nearest=null,best=Math.max(17,scale*3.6);
+      if(!session.controlled())for(const id of actors.keys()){const a=position(id,performance.now()),p=project(a.x,a.y,2.1);const d=Math.hypot(x-p.x,y-p.y);if(d<best){nearest=id;best=d;}}
       if(nearest){onSelect(nearest);return;}
       best=Infinity;let node=null;
       const candidates=session.controlled()?session.neighbours(session.controlled(),damage):Object.keys(sizes);
@@ -529,7 +531,7 @@
         render();
       });
       crewList.append(row);
-      crewNodes.set(crew.id, { actor, row, name, job, needs });
+      crewNodes.set(crew.id, { actor, row, name, job, needs, figure, portraitImage });
     }
 
     deckView=createDeckView(map,session,id=>{
@@ -679,7 +681,7 @@
       }
       const grouped = new Map();
       for (const [id, member] of Object.entries(state.crew)) { const group=grouped.get(member.at)||[]; group.push(id); grouped.set(member.at,group); }
-      for (const [id, { actor, row, name, job, needs }] of crewNodes) {
+      for (const [id, { actor, row, name, job, needs, figure, portraitImage }] of crewNodes) {
         const crew = state.crew[id];
         const walking = crew.at !== crew.target;
         const group=grouped.get(crew.at), index=group.indexOf(id), node=core.NODES[crew.at];
@@ -696,6 +698,8 @@
         const label=host.postLabel(post,hooks.english()) || l[id] || post;
         const profile=voyageCrewProfile(session.shipId,Number(actor.dataset.crewIndex),window.BCMMiniCrewSelection);
         const person=profile?.displayName||profile?.name;
+        const photo=profile?.image||crewArt[Number(actor.dataset.crewIndex)%crewArt.length];
+        for(const img of [figure,portraitImage])if(img.getAttribute("src")!==photo)img.src=photo;
         setText(name, (person?person+" · ":"")+label + (/-\d+$/.test(id) ? " " + id.split("-").pop() : ""));
         const assignment=session.job(id);
         const emergency=session.emergency(id),rescue=session.rescue(id);

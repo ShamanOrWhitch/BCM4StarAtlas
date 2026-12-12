@@ -225,3 +225,12 @@ test("Voyager renders authored GLB Crew by ship seat, species and path direction
   assert.match(source,/renderer\.render\(scene,camera\);ctx\.drawImage\(renderer\.domElement/);
   assert.match(source,/crewModels\.dispose\(\)/);
 });
+
+test("Voyager keeps large rosters within the live camera depth and refreshes assigned portraits",()=>{
+  const source=readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8");
+  assert.match(source,/let depthRank=0/);
+  assert.match(source,/depthRank\+\+\*48/);
+  assert.match(source,/if\(!chosen\.has\(p\.id\)\)continue/);
+  assert.match(source,/profile\?\.image\|\|crewArt/);
+  assert.match(source,/document\.hidden\|\|now-last<32/);
+});
