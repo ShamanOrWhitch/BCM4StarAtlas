@@ -155,3 +155,20 @@ test("direct race resolves mount on its first rendered frame even while GLBs are
   assert.equal(actual.later.renderedFrames,1,"rendering must stop after runtime failure");
   assert.equal(actual.laterReadyCount,1,"onReady must fire once for the failing mount");
 });
+
+test("derby hunter holds a fair assignment, switches on invalid elevation and excludes wrecks",()=>{
+ const race=stage(),you=race.cars[0];
+ const source=readFileSync(new URL("mini-sim/first-planet/src/game/sim.ts",ROOT),"utf8");
+ const code=source.slice(source.indexOf("function updateDerbyHunter("),source.indexOf("function derbyHunt("))
+   .replace("race: Race","race").replace("dt: number","dt").replace("c:Car","c");
+ const update=new Function("sameElevation",code+";return updateDerbyHunter")((a,b,t)=>a===null||b===null||Math.abs(a-b)<t);
+ Object.assign(you,{x:0,z:0,altitude:0});
+ for(let i=1;i<4;i++)Object.assign(race.cars[i],{x:i*10,z:0,altitude:0});
+ update(race,1/60);assert.equal(race.hunter,1);
+ race.cars[2].x=2;
+ update(race,1);assert.equal(race.hunter,1);
+ update(race,1.5);assert.equal(race.hunter,2);
+ race.cars[2].wrecked=true;update(race,.01);assert.equal(race.hunter,1);
+ race.openWorld={};race.cars[1].altitude=20;update(race,.01);assert.equal(race.hunter,3);
+ you.finished=true;update(race,.01);assert.equal(race.hunter,-1);
+});
