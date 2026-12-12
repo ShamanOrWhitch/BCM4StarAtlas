@@ -911,6 +911,28 @@
     clear: clear,
     update: update,
     current: function () { return state.id; },
+    // Positions of actual sector geometry, excluding the camera-relative neighbouring sky.
+    tacticalObjects: function () {
+      if(!state.group||!state.runtime||!state.look)return [];
+      var THREE=state.runtime.THREE,out=[],v=new THREE.Vector3();
+      function add(obj,kind,name,radius,extra){
+        if(!obj||!obj.visible)return;
+        var p=obj.getWorldPosition(v);
+        out.push(Object.assign({id:obj.uuid,kind:kind,name:name,x:p.x,y:p.y,z:p.z,radius:radius},extra||{}));
+      }
+      if(state.planet&&state.look.planet){
+        var entry=null;
+        if(state.entry&&state.gate&&state.gate.mesh){
+          var p=state.gate.mesh.getWorldPosition(v);entry={x:p.x,y:p.y,z:p.z};
+        }
+        add(state.planet,"planet",state.look.title,state.look.planet.radius,{approachable:!!entry,entry:entry});
+      }
+      state.moons.forEach(function(m,i){add(m,"moon","Moon "+(i+1),m.userData.orbit.radius);});
+      state.group.children.forEach(function(obj){
+        if(obj.name==="star-base")add(obj,"station","Star base",16,{approachable:true});
+      });
+      return out;
+    },
     /**
      * BUG-055: a piece of ONI CSS's home made after the arrival (a parked ship loads late) is hidden the moment it
      * appears when this sky is not ONI CSS's, and comes back with everything else at home.
