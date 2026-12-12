@@ -376,10 +376,17 @@
       debt[id]=restoreDebt(debt[id],period);
       supplies[kind]--;return true;
     }
+    let controlled=null;
+    function releaseControl(){
+      if(!controlled)return false;
+      const {id,target}=controlled;controlled=null;
+      if(voyage.crew[id])voyage=order(voyage,id,target);
+      save();return true;
+    }
     function planJobs(options){
       const damage=options?.damage;
       for(const [id,job] of Object.entries(jobs)){
-        if(!job.auto||damage?.isCrewSurvivalClaimed?.(id)||damage?.crewSurvival?.(id)?.incapacitated)continue;
+        if(controlled?.id===id||!job.auto||damage?.isCrewSurvivalClaimed?.(id)||damage?.crewSurvival?.(id)?.incapacitated)continue;
         const member=voyage.crew[id], values=needs(id);
         if(job.task==="food"||job.task==="water"){
           const kind=job.task;
@@ -418,6 +425,7 @@
       options?.damage?.shipInfo?.().id===shipId&&options.damage.canInstallFilter?.()===true&&
       status(voyage,options).online&&staffed(voyage.crew,"workshop",options.damage);
     function advanceTick(options){
+      if(controlled&&(voyage.hull<=0||options?.damage?.isCrewSurvivalClaimed?.(controlled.id)||options?.damage?.crewSurvival?.(controlled.id)?.incapacitated))releaseControl();
       if(options?.crewActive===true&&voyage.hull>0){
         needsTicks++;
         let physicalChanged=false;
@@ -452,6 +460,7 @@
     }
     function save() {
       const { hull, ...trip } = voyage;
+      if(controlled&&trip.crew[controlled.id])trip.crew={...trip.crew,[controlled.id]:{...trip.crew[controlled.id],target:controlled.target}};
       try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, workshopStock, moveProgress, fatigueShots, jobs })); } catch {}
     }
     if (saved?.version !== 2 && (saved || trip)) save();
@@ -459,13 +468,34 @@
       key, shipId, roster: () => roster, fit: () => fit, voyage: () => voyage, started: () => started, ticks: () => ticks,
       start(options) { if (!started) { started=true;if(options?.auto===true)for(const job of Object.values(jobs))job.auto=true;save(); } },
       job(id){return Object.hasOwn(jobs,id)?{...jobs[id]}:null;},
+      controlled:()=>controlled?.id??null,
+      beginControl(id,damage){
+        if(!started||voyage.hull<=0||!voyage.crew[id]||damage?.isCrewSurvivalClaimed?.(id)||damage?.crewSurvival?.(id)?.incapacitated)return false;
+        if(controlled?.id===id)return true;
+        releaseControl();
+        const member=voyage.crew[id];
+        controlled={id,target:isRoom(member.target)?member.target:jobs[id].duty};
+        voyage={...voyage,crew:{...voyage.crew,[id]:{...member,target:member.at}}};
+        save();return true;
+      },
+      moveControlled(node,damage){
+        if(!controlled)return false;
+        const id=controlled.id,m=voyage.crew[id];
+        if(!m||m.at!==m.target||!ADJACENCY.get(m.at)?.includes(node)||damage?.isCrewSurvivalClaimed?.(id)||damage?.crewSurvival?.(id)?.incapacitated)return false;
+        voyage={...voyage,crew:{...voyage.crew,[id]:{...m,target:node}}};
+        save();return true;
+      },
+      endControl:releaseControl,
+      neighbours(id){return [...(ADJACENCY.get(voyage.crew[id]?.at)||[])];},
       setAuto(id,on){
         if(!Object.hasOwn(jobs,id))return false;
+        if(controlled?.id===id)releaseControl();
         const job=jobs[id];job.auto=on===true;job.task="duty";
         job.duty=voyage.crew[id].target;save();return true;
       },
       command(id,room){
         if(!Object.hasOwn(jobs,id)||!isRoom(room))return false;
+        if(controlled?.id===id)releaseControl();
         jobs[id]={auto:false,duty:room,task:"duty"};
         voyage=order(voyage,id,room);save();return true;
       },
@@ -532,7 +562,7 @@
   }
 
   root.BCMCalicoVoyageCore = Object.freeze({
-    NODES, LINKS, CREW, PORTS, RULES, PHASES, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, SUPPLY_RULES, EXHAUSTION, AUTO_NEEDS, crewNeeds,
+    NODES, LINKS, CREW, PORTS, RULES, PHASES, nextNode, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, SUPPLY_RULES, EXHAUSTION, AUTO_NEEDS, crewNeeds,
     DECK_COMPARTMENTS, MIN_BREATHABLE_AIR, compartmentAir, compartmentConditions, staffed, createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, crewSeatId, emergencyRepair
   });
 })(typeof window !== "undefined" ? window : globalThis);

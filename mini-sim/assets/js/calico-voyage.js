@@ -58,6 +58,156 @@
     phaseNames:{docked:"Docked",voyage:"Voyage",encounter:"Encounter",disabled:"Disabled"},activeTime:"Active time",airLabel:"Compartment air",fireLabel:"Fire",smokeLabel:"Smoke",waterLabel:"Flooding",vacuum:"Unsafe air",suitLabel:"Air reserve",healthLabel:"Health",evacuation:"Medbay evacuation",needsNames:["Satiety","Water","Energy"]
   };
 
+  // Canvas deck: the existing navigable nodes and edges are the source of
+  // floor geometry, door openings, room selection and Crew paths.
+  function createDeckView(map,session,onPick,onSelect,language){
+    const canvas=document.createElement("canvas");
+    canvas.className="calico-spatial-deck";canvas.tabIndex=0;
+    canvas.setAttribute("aria-label","Voyager deck");
+    map.prepend(canvas);
+    const ctx=canvas.getContext("2d");
+    if(!ctx){canvas.remove();return null;}
+    map.classList.add("has-spatial-deck");
+    const sizes={bridge:[18,13],medbay:[17,15],turret:[17,15],power:[17,16],workshop:[17,16],cargo:[25,13]};
+    const colors={bridge:"#437683",medbay:"#5e778b",turret:"#785c50",power:"#75684b",workshop:"#56716d",cargo:"#656c78"};
+    let w=0,h=0,scale=1,ox=0,oy=0,dpr=1,selected=null,damage=null,raf=0,visible=false,last=0;
+    const actors=new Map(),floor=document.createElement("canvas"),bg=floor.getContext("2d");
+    const project=(x,y,z=0)=>({x:ox+(x-50-(y-50)*.67)*scale,y:oy+((x-50)*.40+(y-50)*.60-z)*scale});
+    const pct=(p)=>({x:p.x/w*100,y:p.y/h*100});
+    function poly(c,points,fill,stroke){
+      c.beginPath();points.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));c.closePath();
+      if(fill){c.fillStyle=fill;c.fill();}if(stroke){c.strokeStyle=stroke;c.lineWidth=.8;c.stroke();}
+    }
+    const rect=(x,y,a,b,z=0)=>[[x-a/2,y-b/2],[x+a/2,y-b/2],[x+a/2,y+b/2],[x-a/2,y+b/2]].map(p=>project(...p,z));
+    function box(c,x,y,a,b,z,color){
+      const p=rect(x,y,a,b),q=rect(x,y,a,b,z);
+      poly(c,[p[1],p[2],q[2],q[1]],"#26333b","#18242c");
+      poly(c,[p[2],p[3],q[3],q[2]],"#1c2a32","#18242c");
+      poly(c,q,color,"#91a4a2");
+    }
+    function corridor(c,a,b){
+      const dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1,nx=-dy/l*3.2,ny=dx/l*3.2;
+      const p=[[a.x+nx,a.y+ny],[b.x+nx,b.y+ny],[b.x-nx,b.y-ny],[a.x-nx,a.y-ny]];
+      poly(c,p.map(q=>project(...q,-1.5)),"#162b35","#18303b");
+      poly(c,p.map(q=>project(...q)),"#3c5359","#779095");
+      for(let i=3;i<l;i+=4){const t=i/l,x=a.x+dx*t,y=a.y+dy*t;poly(c,[[x+nx,y+ny],[x-nx,y-ny],[x-nx+dx/l*.4,y-ny+dy/l*.4],[x+nx+dx/l*.4,y+ny+dy/l*.4]].map(q=>project(...q)),"#68777b");}
+    }
+    function wall(c,x1,y1,x2,y2,doors){
+      const dx=x2-x1,dy=y2-y1,l=Math.hypot(dx,dy)||1;
+      let start=0;
+      const slab=(a,b)=>{
+        if(b-a<.1)return;
+        const p=project(x1+dx*a,y1+dy*a),q=project(x1+dx*b,y1+dy*b);
+        const u=project(x1+dx*a,y1+dy*a,3),v=project(x1+dx*b,y1+dy*b,3);
+        poly(c,[p,q,v,u],"#617881","#99adb1");
+      };
+      for(const t of doors.sort((a,b)=>a-b)){const lo=Math.max(0,t-3.6/l),hi=Math.min(1,t+3.6/l);slab(start,lo);start=Math.max(start,hi);}
+      slab(start,1);
+    }
+    function room(c,id,n){
+      const [a,b]=sizes[id],x=n.x,y=n.y;
+      poly(c,rect(x,y,a+1,b+1,-1.5),"#192b35","#53717a");
+      poly(c,rect(x,y,a,b),colors[id],"#9aadb0");
+      for(let i=-a/2+2;i<a/2;i+=3){const p=project(x+i,y-b/2),q=project(x+i,y+b/2);c.strokeStyle="#afc5c322";c.beginPath();c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);c.stroke();}
+      for(let j=-b/2+2;j<b/2;j+=3){const p=project(x-a/2,y+j),q=project(x+a/2,y+j);c.strokeStyle="#afc5c322";c.beginPath();c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);c.stroke();}
+      // Back cutaway bulkheads with apertures at each actual corridor intersection.
+      const neighbours=core.LINKS.filter(e=>e.includes(id)).map(e=>core.NODES[e[0]===id?e[1]:e[0]]);
+      const north=[],west=[];
+      for(const m of neighbours){
+        const dx=m.x-x,dy=m.y-y;
+        if(dy<0){const t=(-b/2)/dy,u=(dx*t+a/2)/a;if(u>=0&&u<=1)north.push(u);}
+        if(dx<0){const t=(-a/2)/dx,u=(dy*t+b/2)/b;if(u>=0&&u<=1)west.push(u);}
+      }
+      wall(c,x-a/2,y-b/2,x+a/2,y-b/2,north);
+      wall(c,x-a/2,y-b/2,x-a/2,y+b/2,west);
+      // Equipment sits off the center walking lane.
+      const side=x+a/2-3,back=y-b/2+3;
+      if(id==="bridge"){box(c,side,back,4,4,2,"#63bbbe");box(c,x-a/2+3,back,4,4,2,"#63bbbe");}
+      if(id==="power"){box(c,side,back,4,5,4,"#e5ba65");box(c,x-a/2+3,y+3,4,4,3,"#9c815b");}
+      if(id==="medbay"){box(c,side,y+1,4,7,1.5,"#a3c8dc");box(c,x-a/2+3,back,4,4,2,"#83a5ad");}
+      if(id==="turret"){box(c,side,back,4,4,3,"#b38a6e");box(c,x-a/2+3,y+3,4,4,2,"#9c8373");}
+      if(id==="workshop"){box(c,side,y+1,4,8,2,"#9ab7ab");box(c,x-a/2+3,back,4,4,2,"#8a9891");}
+      if(id==="cargo"){for(let i=0;i<3;i++)box(c,x-a/2+3+i*4,back,3.4,3.4,2+i%2,"#ac9365");box(c,side,y+2,4,4,2,"#879caf");}
+    }
+    function resize(){
+      const nw=map.clientWidth,nh=map.clientHeight;
+      if(!nw||!nh)return false;
+      if(w===nw&&h===nh)return true;
+      w=nw;h=nh;dpr=Math.min(1.5,window.devicePixelRatio||1);
+      canvas.width=floor.width=Math.round(w*dpr);canvas.height=floor.height=Math.round(h*dpr);
+      scale=Math.min(w/115,h/83);ox=w*.5;oy=h*.49;
+      bg.setTransform(dpr,0,0,dpr,0,0);bg.clearRect(0,0,w,h);
+      bg.fillStyle="#07131b";bg.fillRect(0,0,w,h);
+      for(let i=0;i<70;i++){bg.fillStyle=i%7?"#708c9b55":"#cfdee3";bg.fillRect((i*97.37)%w,(i*57.13)%h,i%7?1:1.6,1);}
+      for(const [a,b] of core.LINKS)corridor(bg,core.NODES[a],core.NODES[b]);
+      const nodes=Object.entries(core.NODES).filter(([id])=>sizes[id]).sort((a,b)=>project(a[1].x,a[1].y).y-project(b[1].x,b[1].y).y);
+      for(const [id,n] of nodes)room(bg,id,n);
+      return true;
+    }
+    function position(id,now){
+      const a=actors.get(id);if(!a)return null;
+      const f=Math.min(1,Math.max(0,(now-a.since)/620));
+      return {x:a.from.x+(a.to.x-a.from.x)*f,y:a.from.y+(a.to.y-a.from.y)*f,moving:f<1&&Math.hypot(a.to.x-a.from.x,a.to.y-a.from.y)>.2};
+    }
+    function update(state,sel,D){
+      selected=sel;damage=D;
+      const now=performance.now(),groups=new Map();
+      for(const [id,m] of Object.entries(state.crew)){const g=groups.get(m.at)||[];g.push(id);groups.set(m.at,g);}
+      for(const [id,m] of Object.entries(state.crew)){
+        const g=groups.get(m.at),i=g.indexOf(id),a=2*Math.PI*i/g.length,r=g.length>1?Math.min(3.5,1+g.length*.35):0,n=core.NODES[m.at];
+        const to={x:n.x+Math.cos(a)*r,y:n.y+Math.sin(a)*r},old=actors.get(id);
+        if(!old||old.to.x!==to.x||old.to.y!==to.y)actors.set(id,{from:old?position(id,now):to,to,since:now});
+      }
+    }
+    function paint(now){
+      if(!visible)return;raf=requestAnimationFrame(paint);
+      if(now-last<32||!resize())return;last=now;
+      ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.drawImage(floor,0,0,w,h);
+      const state=session.voyage();
+      for(const [id,n] of Object.entries(core.NODES)){
+        if(!sizes[id])continue;
+        const cond=core.compartmentConditions(id,damage);
+        if(cond){const tint=cond.fire>.2?"#dc623955":cond.air<core.MIN_BREATHABLE_AIR||cond.smoke>.65?"#edbd4655":cond.water>.6?"#388ad477":null;
+          if(tint)poly(ctx,rect(n.x,n.y,...sizes[id],.04),tint);
+        }
+        if(state.crew[selected]?.target===id)poly(ctx,rect(n.x,n.y,...sizes[id],.07),null,"#e1f7c0");
+      }
+      const m=state.crew[selected];
+      if(m&&m.at!==m.target){
+        let node=m.at;ctx.beginPath();const p=project(core.NODES[node].x,core.NODES[node].y,.15);ctx.moveTo(p.x,p.y);
+        for(let i=0;i<20&&node!==m.target;i++){const next=core.nextNode(node,m.target,damage);if(next===node)break;node=next;const q=project(core.NODES[node].x,core.NODES[node].y,.15);ctx.lineTo(q.x,q.y);}
+        ctx.strokeStyle="#d6efb1";ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([]);
+      }
+      if(session.controlled()){
+        for(const id of session.neighbours(session.controlled())){const n=core.NODES[id],p=project(n.x,n.y);ctx.strokeStyle="#75ebff";ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x,p.y,Math.max(5,scale*2),0,Math.PI*2);ctx.stroke();}
+      }
+      const people=[...actors.keys()].map(id=>({id,...position(id,now)})).sort((a,b)=>project(a.x,a.y).y-project(b.x,b.y).y);
+      for(const p of people){
+        const q=project(p.x,p.y),size=Math.max(3.7,scale*1.2),idx=[...actors.keys()].indexOf(p.id);
+        ctx.fillStyle="#07131bb0";ctx.beginPath();ctx.ellipse(q.x,q.y,size*1.45,size*.7,0,0,Math.PI*2);ctx.fill();
+        if(p.id===selected){ctx.strokeStyle=session.controlled()===p.id?"#75ebff":"#e3f7c6";ctx.lineWidth=1.6;ctx.beginPath();ctx.ellipse(q.x,q.y,size*2,size,0,0,Math.PI*2);ctx.stroke();}
+        const step=p.moving?Math.sin(now*.019)*size*.45:0;
+        ctx.strokeStyle="#253741";ctx.lineWidth=size*.65;ctx.beginPath();ctx.moveTo(q.x-size*.4,q.y-size*.4);ctx.lineTo(q.x-size*.55,q.y+step);ctx.moveTo(q.x+size*.4,q.y-size*.4);ctx.lineTo(q.x+size*.55,q.y-step);ctx.stroke();
+        ctx.fillStyle=["#77b8b5","#d3ab7a","#b5acd8","#7b9ec5"][idx%4];ctx.beginPath();ctx.ellipse(q.x,q.y-size*1.2,size,size*.85,0,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle="#dfd6bd";ctx.beginPath();ctx.arc(q.x,q.y-size*2.15,size*.65,0,Math.PI*2);ctx.fill();
+      }
+    }
+    function click(e){
+      const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+      let nearest=null,best=17;
+      if(!session.controlled())for(const id of actors.keys()){const a=position(id,performance.now()),p=project(a.x,a.y,2);const d=Math.hypot(x-p.x,y-p.y);if(d<best){nearest=id;best=d;}}
+      if(nearest){onSelect(nearest);return;}
+      best=Infinity;let node=null;
+      const candidates=session.controlled()?session.neighbours(session.controlled()):Object.keys(sizes);
+      for(const id of candidates){const n=core.NODES[id],p=project(n.x,n.y),d=Math.hypot(x-p.x,y-p.y);if(d<best){best=d;node=id;}}
+      if(node&&best<Math.max(20,scale*8))onPick(node);
+    }
+    canvas.addEventListener("click",click);
+    return {update,position(id){const p=position(id,performance.now());return p&&pct(project(p.x,p.y,1.5));},node(id){const n=core.NODES[id];return pct(project(n.x,n.y));},
+      show(on){visible=on;cancelAnimationFrame(raf);if(on){resize();raf=requestAnimationFrame(paint);}},
+      focus(){canvas.focus();},dispose(){visible=false;cancelAnimationFrame(raf);canvas.remove();}};
+  }
+
   function mount(container, hooks) {
     const session = hooks.session;
     if (!session) return null;
@@ -74,7 +224,7 @@
       '<div class="calico-voyage-main"><section class="calico-voyage-deck">' +
       '<div class="calico-voyage-map" role="group" aria-label="Calico Evac">' +
       '<div class="calico-voyage-paths" aria-hidden="true"></div></div>' +
-      '<p class="calico-voyage-crew-help" data-voyage-label="crew"></p>' +
+      '<p class="calico-voyage-crew-help" data-voyage-label="crew"></p><div class="calico-direct-controls"><button type="button" data-voyage-control></button><span data-voyage-control-hint></span></div>' +
       '<div class="calico-voyage-crew"></div></section>' +
       '<aside class="calico-voyage-ops"><div class="calico-voyage-stats">' +
       ["credits", "ore", "hull", "charge", "food", "water", "scrap", "filter"].map(key =>
@@ -94,6 +244,8 @@
     const feedback = container.querySelector("[data-voyage-message]");
     const paths = container.querySelector(".calico-voyage-paths");
     const crewList = container.querySelector(".calico-voyage-crew");
+    const controlButton=container.querySelector('[data-voyage-control]'),controlHint=container.querySelector('[data-voyage-control-hint]');
+    let deckView=null;
     const crewNodes = new Map();
     const rooms = new Map();
     const statNodes = new Map([...container.querySelectorAll("[data-voyage-stat]")]
@@ -103,7 +255,7 @@
     const labelNodes = [...container.querySelectorAll("[data-voyage-label]")];
 
     function drawPaths() {
-      if (!map.clientWidth) return;
+      if (deckView||!map.clientWidth) return;
       for (const [from, to] of core.LINKS) {
         const a = core.NODES[from], b = core.NODES[to];
         const dx = (b.x - a.x) * map.clientWidth / 100;
@@ -157,7 +309,7 @@
       setPosition(room, node);
       room.addEventListener("click", () => {
         message = "";
-        session.command(selected,id);state=session.voyage();
+        if(session.controlled())session.moveControlled(id,host.damage(session.shipId));else session.command(selected,id);state=session.voyage();
         render();
       });
       rooms.set(id, { room, label });
@@ -176,7 +328,7 @@
       actor.dataset.voyageAt = state.crew[crew.id].at;
       figure.alt = "";
       actor.append(figure);
-      actor.addEventListener("click",()=>{selected=crew.id;render();});
+      actor.addEventListener("click",()=>{session.endControl();selected=crew.id;state=session.voyage();render();});
       map.append(actor);
 
       const row = document.createElement("button");
@@ -197,13 +349,38 @@
       copy.append(name, job, needs);
       row.append(portrait, copy);
       row.addEventListener("click", () => {
-        selected = crew.id;
+        session.endControl();selected = crew.id;state=session.voyage();
         render();
       });
       crewList.append(row);
       crewNodes.set(crew.id, { actor, row, name, job, needs });
     }
 
+    deckView=createDeckView(map,session,id=>{
+      const D=host.damage(session.shipId);
+      if(session.controlled())session.moveControlled(id,D);else session.command(selected,id);
+      state=session.voyage();render();
+    },id=>{session.endControl();selected=id;state=session.voyage();render();},hooks.english);
+    controlButton.addEventListener("click",()=>{
+      if(session.controlled())session.endControl();else session.beginControl(selected,host.damage(session.shipId));
+      state=session.voyage();render();deckView?.focus();
+    });
+    function directKey(e){
+      if(!active||!session.controlled()||e.repeat)return;
+      const dirs={KeyW:[0,-1],ArrowUp:[0,-1],KeyS:[0,1],ArrowDown:[0,1],KeyA:[-1,0],ArrowLeft:[-1,0],KeyD:[1,0],ArrowRight:[1,0]};
+      if(e.code==="Escape"){session.endControl();state=session.voyage();render();e.preventDefault();e.stopImmediatePropagation();return;}
+      const dir=dirs[e.code];if(!dir)return;
+      e.preventDefault();e.stopImmediatePropagation();
+      const m=state.crew[session.controlled()],p=deckView?.node(m.at)??core.NODES[m.at];
+      let best=.2,target=null;
+      for(const id of session.neighbours(session.controlled())){
+        const q=deckView?.node(id)??core.NODES[id],dx=q.x-p.x,dy=q.y-p.y,score=(dx*dir[0]+dy*dir[1])/(Math.hypot(dx,dy)||1);
+        if(score>best){best=score;target=id;}
+      }
+      if(target)session.moveControlled(target,host.damage(session.shipId));
+      state=session.voyage();render();
+    }
+    map.addEventListener("keydown",directKey,true);
     function update(next) {
       if (next === state) return;
       state = next;
@@ -232,6 +409,11 @@
       const autoButton=actions.get("autoCrew");
       for (const element of labelNodes) setText(element, l[element.dataset.voyageLabel]);
       const selectedJob=session.job(selected);
+      const controlled=session.controlled();
+      controlButton.disabled=!selected||state.hull<=0;
+      controlButton.textContent=controlled?(hooks.english()?"Release crew":"Вернуть автоматике"):(hooks.english()?"Control crew":"Управлять Crew");
+      controlHint.textContent=controlled?(hooks.english()?"WASD / arrows or select a highlighted passage":"WASD / стрелки или касание подсвеченного прохода"):(hooks.english()?"Select a crew member and a room":"Выбери Crew и помещение");
+      deckView?.update(state,selected,D);
       autoButton.disabled=!selectedJob;
       autoButton.setAttribute("aria-pressed",String(!!selectedJob?.auto));
       setText(autoButton,selectedJob?.auto?l.autoCrew:l.manualCrew);
@@ -299,6 +481,7 @@
 
       for (const [id, { room, label }] of rooms) {
         setText(label, l[id]);
+        const projected=deckView?.node(id);if(projected&&Number.isFinite(projected.x))setPosition(room,projected);
         room.dataset.staffed = String(core.staffed(state.crew,id,D));
         const condition=core.compartmentConditions(id,D);
         if(!condition){
@@ -317,7 +500,8 @@
         const walking = crew.at !== crew.target;
         const group=grouped.get(crew.at), index=group.indexOf(id), node=core.NODES[crew.at];
         const angle=index * 2*Math.PI/group.length, radius=group.length>1?Math.min(6, 2.2+group.length*.35):0;
-        setPosition(actor, {x:node.x+Math.cos(angle)*radius,y:node.y+Math.sin(angle)*radius});
+        const projected=deckView?.position(id);
+        setPosition(actor, projected&&Number.isFinite(projected.x)?projected:{x:node.x+Math.cos(angle)*radius,y:node.y+Math.sin(angle)*radius});
         actor.dataset.voyageAt=crew.at;
         actor.dataset.selected = String(id === selected);
         actor.dataset.walking = String(walking);
@@ -405,6 +589,8 @@
     return {
       show(value) {
         active = value;
+        if(!active){session.endControl();state=session.voyage();}
+        deckView?.show(active);
         if (active) {
           session.start({auto:true});
           render(refreshLocation());
@@ -413,7 +599,7 @@
         }
       },
       unavailable() { message = "blocked"; if (active) render(); },
-      dispose() { clearInterval(timer); document.removeEventListener("visibilitychange",suspendClock);session.suspend();resize.disconnect(); }
+      dispose() { session.endControl();deckView?.dispose();map.removeEventListener("keydown",directKey,true);clearInterval(timer); document.removeEventListener("visibilitychange",suspendClock);session.suspend();resize.disconnect(); }
     };
   }
 

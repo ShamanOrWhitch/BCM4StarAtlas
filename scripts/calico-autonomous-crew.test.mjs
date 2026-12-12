@@ -20,3 +20,22 @@ test("manual orders interrupt autonomous tasks and survive reload",()=>{
  const restored=C.createSession(storage,"calico-evac",F);
  assert.equal(restored.voyage().crew.gunner.at,"turret");assert.equal(restored.job("gunner").auto,false);assert.equal(restored.job("gunner").duty,"turret");
 });
+
+
+test("direct control takes the same crew, walks only adjacent nodes and resumes autonomous work",()=>{
+ const {C,F,s,storage}=fixture();
+ s.tick(opt);const original=s.voyage().crew.gunner.target;
+ assert.ok(s.beginControl("gunner"));const at=s.voyage().crew.gunner.at;
+ assert.equal(s.moveControlled("turret"),false);
+ const neighbour=s.neighbours("gunner")[0];assert.ok(s.moveControlled(neighbour));
+ assert.equal(s.voyage().crew.gunner.at,at);
+ s.tick(opt);assert.equal(s.voyage().crew.gunner.at,neighbour);
+ assert.equal(s.controlled(),"gunner");assert.ok(s.job("gunner").auto);
+ const restored=C.createSession(storage,"calico-evac",F);
+ assert.equal(restored.voyage().crew.gunner.at,neighbour);
+ assert.equal(restored.voyage().crew.gunner.target,original);
+ assert.equal(restored.controlled(),null);
+ assert.ok(s.endControl());assert.equal(s.voyage().crew.gunner.target,original);
+ for(let i=0;i<15;i++)s.tick(opt);
+ assert.equal(s.voyage().crew.gunner.at,"bridge");assert.equal(s.job("gunner").task,"duty");
+});

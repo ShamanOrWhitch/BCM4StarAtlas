@@ -455,3 +455,16 @@
 /* Tactical crew selection is possible directly on the deck. */
 .bcm-calico-deck .calico-voyage-agent { pointer-events:auto; cursor:pointer; min-width:0; }
 .bcm-calico-deck .calico-voyage-agent:focus-visible { outline:2px solid #baf4d0; }
+
+/* The canvas is the actual cutaway deck; the DOM retains accessible room
+   labels and action controls, rather than drawing the rooms. */
+.bcm-calico-deck .calico-voyage-map.has-spatial-deck{aspect-ratio:1.55;min-height:290px;overflow:hidden;background:#07131b;}
+.bcm-calico-deck .has-spatial-deck::before,.bcm-calico-deck .has-spatial-deck::after,.bcm-calico-deck .has-spatial-deck .calico-voyage-paths{display:none;}
+.bcm-calico-deck .calico-spatial-deck{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation;outline:none;}
+.bcm-calico-deck .has-spatial-deck .calico-voyage-room{width:auto;height:auto;min-height:0;max-width:25%;padding:1px 3px;transform:translate(-50%,8px);border:0;border-radius:2px;background:#0b1b24c9;box-shadow:none;font-size:clamp(.56rem,.9vw,.74rem);z-index:2;}
+.bcm-calico-deck .has-spatial-deck .calico-voyage-room::before,.bcm-calico-deck .has-spatial-deck .calico-voyage-room::after{display:none;}
+.bcm-calico-deck .has-spatial-deck .calico-voyage-room:hover{outline:1px solid #e1f7c0;}
+.bcm-calico-deck .has-spatial-deck .calico-voyage-agent{opacity:0;pointer-events:none;transition:none;}
+.bcm-calico-deck .has-spatial-deck .calico-voyage-agent:focus-visible{opacity:1;}
+.bcm-calico-deck .calico-direct-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8rem;margin:6px 0;}
+.bcm-calico-deck .calico-direct-controls button{min-height:36px;}
