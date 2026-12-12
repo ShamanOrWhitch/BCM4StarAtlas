@@ -249,3 +249,32 @@ function exerciseLocalRescue(C,F,assert){
 }
 
 test("Rescue selects a reachable refuge within remaining air and finishes first aid there",()=>{const {C,F}=fixture();exerciseLocalRescue(C,F,assert);});
+
+function exerciseWorkshopResume(C,F,assert){
+ const opt={crewActive:true,powered:true,encounterActive:false};
+ const s=C.createSession(null,"calico-evac",F);s.start();s.command("gunner","bridge");s.setVoyage({...s.voyage(),hull:5});
+ assert.ok(s.orderRepair("gunner",opt));
+ for(let i=0;i<10&&s.maintenance().progress<1;i++)s.tick(opt);
+ const progress=s.maintenance().progress,credits=s.voyage().credits;assert.ok(progress>0);
+ assert.ok(s.beginControl("gunner"));
+ const next=s.neighbours("gunner").find(x=>x!=="workshop");assert.ok(next);
+ assert.ok(s.moveControlled(next));s.tick(opt);
+ assert.notEqual(s.voyage().crew.gunner.at,"workshop");assert.equal(s.maintenance().progress,progress);
+ s.endControl();
+ for(let i=0;i<20&&s.maintenance();i++)s.tick(opt);
+ assert.equal(s.maintenance(),null);assert.equal(s.voyage().hull,7);assert.ok(s.voyage().credits<credits);
+ for(let i=0;i<8;i++)s.tick(opt);
+ assert.equal(s.voyage().crew.gunner.at,"bridge");
+ const p=C.createSession(null,"calico-evac",F);p.start();p.command("gunner","bridge");p.setVoyage(C.locate(p.voyage(),C.PORTS.oni));
+ assert.ok(p.buyScrap(opt));assert.ok(p.craftFilter(opt,"gunner"));
+ const water=p.supplies().water;
+ for(let i=0;i<12&&!p.production().loaded;i++)p.tick(opt);
+ assert.ok(p.production().loaded);assert.equal(p.supplies().water,water-1);
+ assert.ok(p.command("gunner","turret"));
+ assert.equal(p.voyage().crew.gunner.target,"workshop");
+ for(let i=0;i<20&&p.production();i++)p.tick(opt);
+ assert.equal(p.production(),null);assert.equal(p.supplies().water,water);assert.equal(p.workshopStock().scrap,1);
+ for(let i=0;i<8;i++)p.tick(opt);assert.equal(p.voyage().crew.gunner.at,"turret");
+}
+
+test("Workshop repair resumes after direct movement and canceled production returns ingredients before new duty",()=>{const {C,F}=fixture();exerciseWorkshopResume(C,F,assert);});

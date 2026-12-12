@@ -608,7 +608,7 @@
       const {id}=production,D=options?.damage;
       if(voyage.hull<=0||involved(id)||emergencies[id]||controlled?.id===id||D?.isCrewSurvivalClaimed?.(id)||D?.crewSurvival?.(id)?.incapacitated){production.phase="paused";return;}
       const room=productionDestination(),m=voyage.crew[id];
-      if(!safeRoom(room,D)||!reachable(m.at,room,D)){production.phase="blocked";return;}
+      if(!safeRoom(room,D)||!reachable(m.at,room,D)){production.phase="blocked";setCrewTarget(id,m.at);return;}
       voyage=order(voyage,id,room);production.phase=production.cancel?"return":production.loaded?"travel":"fetch";
     }
     function workProduction(options,wasAtWork){
@@ -646,12 +646,27 @@
       else voyage=order(voyage,id,returnTarget);
       return true;
     }
+    // Resume the physical journey after evacuation or direct control.
+    function planMaintenance(options){
+      if(!maintenance)return;
+      const {id}=maintenance,D=options?.damage,m=voyage.crew[id];
+      if(!m||voyage.hull<=0||involved(id)||emergencies[id]||controlled?.id===id||
+         D?.isCrewSurvivalClaimed?.(id)||D?.crewSurvival?.(id)?.incapacitated){
+        maintenance.phase="paused";return;
+      }
+      if(!safeRoom("workshop",D)||!reachable(m.at,"workshop",D)){
+        maintenance.phase="blocked";setCrewTarget(id,m.at);return;
+      }
+      voyage=order(voyage,id,"workshop");
+      if(maintenance.phase==="blocked")maintenance.phase="travel";
+    }
     function workMaintenance(options,wasAtWork){
       if(!maintenance)return;
       const {id}=maintenance,D=options?.damage,m=voyage.crew[id];
       if(!m||voyage.hull<=0||voyage.credits<RULES.repairCost||
          (D?D.hp()>=D.maxHp()-1e-6:voyage.hull>=RULES.maxHull)){finishMaintenance();return;}
       if(involved(id)||emergencies[id]||controlled?.id===id||D?.isCrewSurvivalClaimed?.(id)||D?.crewSurvival?.(id)?.incapacitated){maintenance.phase="paused";return;}
+      if(maintenance.phase==="blocked")return;
       if(m.at!=="workshop"||m.target!=="workshop"||!wasAtWork){maintenance.phase="travel";return;}
       if(!safeRoom("workshop",D)||!status(voyage,options).canRepair){maintenance.phase="paused";return;}
       maintenance.phase="work";maintenance.progress++;
@@ -738,6 +753,7 @@
         planRescue(options);
         planEmergencies(options.damage);
         planJobs(options);
+        planMaintenance(options);
         planProduction(options);
       }
       const producer=production&&voyage.crew[production.id],destination=productionDestination();
@@ -790,7 +806,7 @@
         if(involved(id))finishRescue();
         releaseControl();
         const member=voyage.crew[id];
-        controlled={id,target:emergencies[id]?.returnTarget??(isRoom(member.target)?member.target:jobs[id].duty)};
+        controlled={id,target:emergencies[id]?.returnTarget??(maintenance?.id===id?maintenance.returnTarget:production?.id===id?production.returnTarget:(isRoom(member.target)?member.target:jobs[id].duty))};
         voyage={...voyage,crew:{...voyage.crew,[id]:{...member,target:member.at}}};
         save();return true;
       },
@@ -811,7 +827,7 @@
         if(production?.id===id)cancelProduction();
         const job=jobs[id];job.auto=on===true;job.task="duty";job.manualNeed=false;
         if(emergencies[id])emergencies[id].returnTarget=job.duty;
-        else voyage=order(voyage,id,job.duty);
+        else if(production?.id!==id)voyage=order(voyage,id,job.duty);
         save();return true;
       },
       command(id,room){
@@ -822,7 +838,7 @@
         if(production?.id===id){production.returnTarget=room;cancelProduction();}
         jobs[id]={auto:false,duty:room,task:"duty"};
         if(emergencies[id])emergencies[id].returnTarget=room;
-        else voyage=order(voyage,id,room);save();return true;
+        else if(production?.id!==id)voyage=order(voyage,id,room);save();return true;
       },
       setFit(next) { if (next !== fit) { fit=next; save(); } },
       setVoyage(next) { if (next !== voyage) { voyage=next; save(); } },
