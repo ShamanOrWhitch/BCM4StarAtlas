@@ -617,3 +617,33 @@ function exerciseComicRenderer(ring, assert) {
 test("Ring compositor restores scene visibility and keeps its render targets stable during focus changes",async()=>{
   exerciseComicRenderer(await read("mini-sim/assets/js/ring-platformer.js"),assert);
 });
+
+function exerciseMantle(C,assert){
+  for(const scale of [.48,1,1.12])for(const dir of [-1,1]){
+    const d=C.crewBodyDimensions(scale),top=2,edge=0;
+    const surfaces=[{minX:dir===1?0:-2,maxX:dir===1?2:0,y:top}];
+    const actor={x:-dir*d.hangOffset,y:top-d.hangDrop,vy:-1,facing:dir,grounded:false,bodyScale:scale};
+    const lookup=(x,y,side,s)=>C.crewFindLedge(surfaces,x-side*.5*s,y,side,s);
+    const clear=(x,y,body)=>!(x*dir+body.halfWidth>.00001&&y+.06<top);
+    let a=C.crewLedgeStep(actor,{dir},lookup,1/60,()=>true,clear);
+    assert.ok(a?.grabbed);assert.equal(a.hang.scale,scale);
+    assert.ok(C.crewLedgeStep(a,{dir,drop:true},lookup).dropped);
+    let n=0;
+    while(a.hang&&n++<60)a=C.crewLedgeStep(a,{dir,climb:true},lookup,1/60,()=>true,clear);
+    assert.ok(a.climbed);assert.equal(a.y,top);
+    assert.ok(Math.abs(a.x-dir*d.standOffset)<1e-9);
+    const small=C.crewLedgeStep(actor,{dir},lookup);
+    const blocked=C.crewLedgeStep(small,{dir,climb:true},lookup,.1,()=>true,()=>false);
+    assert.ok(blocked.dropped);
+    surfaces[0].gone=true;
+    assert.equal(C.crewFindLedge(surfaces,actor.x,actor.y,dir,scale),null);
+  }
+  const d=C.crewBodyDimensions(1);
+  assert.equal(C.crewFindLedge([{minX:-2,maxX:0,y:2},{minX:0,maxX:2,y:2}],-.34,2-d.hangDrop,1),null);
+}
+
+test("Crew mantle respects species reach, exposed supports, swept obstruction and explicit release",async()=>{
+ const c=await read("mini-sim/assets/js/crew-core.js");
+ const C=Function(c.slice(c.indexOf("  const HANG_DROP ="),c.indexOf("  // A cut-out's forearm"))+";return {crewBodyDimensions,crewFindLedge,crewLedgeStep};")();
+ exerciseMantle(C,assert);
+});

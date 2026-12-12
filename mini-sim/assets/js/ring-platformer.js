@@ -2182,20 +2182,9 @@
           // Every Ring entry is a new run: the panels are rebuilt (owner 20.11: replayability).
           panelRun: (window.__bcmRingRuns = (Number(window.__bcmRingRuns) || 0) + 1), panelGrid: null,
           // A block top the hands can reach (crew-core crewLedgeStep asks this).
-          ledgeAt(x, footY, dir) {
-            const grid = this.panelGrid;
-            if (!grid) return null;
-            const left = this.homeX - this.half;
-            const col = Math.floor(x - left);
-            const rows = grid.length;
-            if (col < 0 || col >= grid[0].length) return null;
-            const solid = (r) => r >= 0 && r < rows && "BMCR".indexOf(grid[rows - 1 - r][col]) >= 0;
-            for (let r = rows - 1; r >= 0; r -= 1) {
-              if (!solid(r) || solid(r + 1) || solid(r + 2)) continue;
-              const top = r + 1;
-              if (top >= footY + 0.9 && top <= footY + 2.2 && top + 1.8 <= rows) return { top, edgeX: left + col + (dir > 0 ? 0 : 1) };
-            }
-            return null;
+          ledgeAt(x, footY, dir, scale=1) {
+            const candidates=world.platforms.filter(p=>p.cellPanel&&!p.gone&&p.y>.01);
+            return window.BCMCrewCore?.crewFindLedge(candidates,x-dir*.5*scale,footY,dir,scale)||null;
           },
           solidAt(x, y0, y1) {
             const grid = this.panelGrid;
@@ -3019,6 +3008,7 @@
           x: Number(spawn.x) || 0, y: Number(spawn.y) || 0, z: 0,
           localX: 0, jumpHeight: 0, vy: 0, grounded: true, supportPlatform: null,
           facing: 1, lastActionAt: 0,
+          bodyScale: window.BCMCrewCore?.crewSize(window.BCMCrewCore.readCrewProfile(crew).species)||1,
           combat: window.BCMCrewCore?.createCrewPlayer ? window.BCMCrewCore.createCrewPlayer({ x: spawn.x, y: spawn.y }) : null,
 
           jetFuel: 100, breathReserve: 100, jetFlameRemaining: 0, jetFlamePhase: 0,
@@ -4846,9 +4836,10 @@
             if(side)player.vx=0;
             player.worldX=Math.max(path.homeX-path.half+.35,Math.min(path.homeX+path.half-.35,player.worldX));
             if(path.solidAt){
-              const lead=player.worldX+(player.worldX>=previousX?.32:-.32);
-              const stuck=path.solidAt(previousX,player.worldY+.12,player.worldY+1.7);
-              if(!stuck&&player.worldX!==previousX&&path.solidAt(lead,player.worldY+.12,player.worldY+1.7)){player.worldX=previousX;player.vx=0;}
+              const body=window.BCMCrewCore?.crewBodyDimensions(player.bodyScale)||{halfWidth:.32,height:1.7};
+              const lead=player.worldX+(player.worldX>=previousX?body.halfWidth:-body.halfWidth);
+              const stuck=path.solidAt(previousX,player.worldY+.06,player.worldY+body.height);
+              if(!stuck&&player.worldX!==previousX&&path.solidAt(lead,player.worldY+.06,player.worldY+body.height)){player.worldX=previousX;player.vx=0;}
             }
           } else player.worldX = Math.max(-49, Math.min(worldState.exitX + 1.5, player.worldX));
           worldState.barriers.forEach((barrier) => {
@@ -4998,13 +4989,20 @@
           }
           // Grip only a real platform with room to stand; flight panels keep their own physics.
           if (path && !playerInLarge && !flightPanel && !lowGravity && path.ledgeAt && window.BCMCrewCore && window.BCMCrewCore.crewLedgeStep) {
+            const body=window.BCMCrewCore.crewBodyDimensions(player.bodyScale);
+            const clear=(x,y,d=body)=>[-d.halfWidth,0,d.halfWidth].every(dx=>
+              !path.solidAt(x+dx,y+.06,y+d.height));
             const support = h => worldState.platforms.find(p => p.cellPanel && !p.gone && Math.abs(p.y-h.top)<0.02 &&
-              h.edgeX+h.dir*0.45 >= p.minX && h.edgeX+h.dir*0.45 <= p.maxX);
-            const valid = h => !!support(h) && !path.solidAt(h.edgeX+h.dir*0.45,h.top+0.06,h.top+1.7);
+              h.edgeX+h.dir*body.standOffset >= p.minX && h.edgeX+h.dir*body.standOffset <= p.maxX);
+            const valid = h => !!support(h) && clear(h.edgeX+h.dir*body.standOffset,h.top);
+            if(player.hang){
+              const platform=support(player.hang);
+              if(platform?.crumble&&!platform.crumbleAt)platform.crumbleAt=now;
+            }
             const step = window.BCMCrewCore.crewLedgeStep(
-              { x: player.worldX, y: player.worldY, vy: player.vy, facing: player.facing, grounded: player.grounded, hang: player.hang || null, regrab:player.ledgeRegrab },
-              { jumpEdge: hangJump, dir: direction },
-              (x, footY, dir) => path.ledgeAt(x, footY, dir), motionDt, valid
+              { x: player.worldX, y: player.worldY, vy: player.vy, facing: player.facing, grounded: player.grounded, hang: player.hang || null, regrab:player.ledgeRegrab, bodyScale:player.bodyScale },
+              { jumpEdge: hangJump, dir: direction, climb:playerInput.moveY<-.5, drop:playerInput.moveY>.5 },
+              (x, footY, dir, scale) => path.ledgeAt(x, footY, dir, scale), motionDt, valid, clear
             );
             if (step) {
               player.hang = step.hang;

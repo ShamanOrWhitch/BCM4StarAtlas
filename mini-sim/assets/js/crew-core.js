@@ -1227,37 +1227,78 @@
   const HANG_DROP = 1.24;
   const PULL_SECONDS = 0.72;
   const smoothLedge = t => t * t * (3 - 2 * t);
-  // Side-view mantle: keep the body outside the solid block until its feet clear
-  // the top. The hand contact is a world coordinate, not an animation clock.
-  function crewLedgeStep(actor, input, ledgeAt, dt = 1 / 60, valid = () => true) {
+  function crewBodyDimensions(scale=1) {
+    const s=Math.max(.45,Math.min(1.2,Number(scale)||1));
+    return {scale:s,height:1.7*s,halfWidth:.32*s,hangDrop:HANG_DROP*s,
+      hangOffset:.34*s,standOffset:.45*s,reach:.72*s,tolerance:.48*s};
+  }
+  // Find the nearest *exposed edge* of a real load-bearing surface.
+  // Adjacent tiles on a continuous platform are not separate ledges.
+  function crewFindLedge(platforms,x,y,dir,scale=1) {
+    const d=crewBodyDimensions(scale);
+    let best=null,score=Infinity;
+    for(const p of platforms||[]){
+      if(p.gone||!Number.isFinite(p.y)||p.maxX-p.minX<d.standOffset+.04)continue;
+      const edgeX=dir>0?p.minX:p.maxX,dx=(edgeX-x)*dir;
+      const dy=p.y-d.hangDrop-y;
+      if(dx<d.halfWidth*.4||dx>d.reach||Math.abs(dy)>d.tolerance)continue;
+      if(platforms.some(other=>other!==p&&!other.gone&&Math.abs(other.y-p.y)<.02&&
+        edgeX-dir*.06>other.minX&&edgeX-dir*.06<other.maxX))continue;
+      const cost=Math.hypot(dx,dy);
+      if(cost<score){score=cost;best={top:p.y,edgeX};}
+    }
+    return best;
+  }
+  // Sample the swept body, not just the destination, with a bounded step.
+  function crewLedgeClear(x,y,toX,toY,dimensions,clear) {
+    if(typeof clear!=="function")return true;
+    const steps=Math.max(1,Math.ceil(Math.hypot(toX-x,toY-y)/.08));
+    for(let n=1;n<=steps;n++){
+      const f=n/steps;
+      if(!clear(x+(toX-x)*f,y+(toY-y)*f,dimensions))return false;
+    }
+    return true;
+  }
+  // Side-view mantle: feet clear the lip before the whole body crosses it.
+  // Scale reach and body clearance with the actual Crew proportions.
+  function crewLedgeStep(actor, input, ledgeAt, dt = 1 / 60, valid = () => true, clear) {
     const a = actor || {}, i = input || {};
     const stepDt = Math.max(0, Math.min(0.1, Number(dt) || 0));
+    const d=crewBodyDimensions(a.hang?.scale??a.bodyScale);
     if (a.hang) {
       const h = a.hang;
       const dir = h.dir, top = h.top, edge = h.edgeX;
-      const drop = () => ({hang:null, x:edge-dir*0.45, y:Math.min(Number(a.y),top-0.05), vy:-1.2, grounded:false, dropped:true});
-      if (!valid(h) || Number(i.dir) === -dir) return drop();
+      const drop = () => {
+        const x=edge-dir*d.standOffset,y=Math.min(Number(a.y),top-.05);
+        const safe=!clear||clear(x,y,d);
+        return {hang:null,x:safe?x:a.x,y:safe?y:a.y,vy:-1.2,grounded:false,dropped:true};
+      };
+      if (!valid(h) || Number(i.dir) === -dir || i.drop) return drop();
       let elapsed = Math.max(0, Number(h.elapsed) || 0);
-      if (!h.pulling && !i.jumpEdge) return {hang:h,x:edge-dir*0.34,y:top-HANG_DROP,vy:0,grounded:false};
+      if (!h.pulling && !i.jumpEdge && !i.climb) {
+        const x=edge-dir*d.hangOffset,y=top-d.hangDrop;
+        return crewLedgeClear(a.x,a.y,x,y,d,clear)?{hang:h,x,y,vy:0,grounded:false}:drop();
+      }
       elapsed = Math.min(PULL_SECONDS, elapsed + stepDt);
       const t = elapsed / PULL_SECONDS;
-      // Pull vertically first, then transfer weight across the lip.
       const rise = smoothLedge(Math.min(1,t/0.76));
       const over = smoothLedge(Math.max(0,(t-0.76)/0.24));
-      const x = edge + dir*(-0.34+0.79*over);
-      const y = top-HANG_DROP+(HANG_DROP+0.055)*rise-0.055*over;
-      if (t >= 1) return {hang:null,x:edge+dir*0.45,y:top,vy:0,grounded:true,climbed:true};
+      const x = edge + dir*(-d.hangOffset+(d.hangOffset+d.standOffset)*over);
+      const y = top-d.hangDrop+(d.hangDrop+0.055)*rise-0.055*over;
+      if(!crewLedgeClear(a.x,a.y,x,y,d,clear))return drop();
+      if (t >= 1) return {hang:null,x:edge+dir*d.standOffset,y:top,vy:0,grounded:true,climbed:true};
       return {hang:{...h,pulling:true,elapsed,progress:t},x,y,vy:0,grounded:false};
     }
-    if (a.grounded || Number(a.vy)>2.5 || Number(a.regrab)>0 || typeof ledgeAt!=="function") return null;
+    if (a.grounded || Number(a.vy)>2.5 || Number(a.regrab)>0 || typeof ledgeAt!=="function" || i.drop) return null;
     const dir = Number(a.facing)<0?-1:1;
     if (Number(i.dir)!==dir) return null;
-    const ledge = ledgeAt(Number(a.x)+dir*0.5,Number(a.y),dir);
-    if (!ledge || Math.abs(ledge.edgeX-Number(a.x))>0.72 ||
-        Math.abs(ledge.top-HANG_DROP-Number(a.y))>0.48) return null;
-    const hang = {top:ledge.top,edgeX:ledge.edgeX,dir,elapsed:0,pulling:false,progress:0};
-    if (!valid(hang)) return null;
-    return {hang,x:ledge.edgeX-dir*0.34,y:ledge.top-HANG_DROP,vy:0,grounded:false,grabbed:true};
+    const ledge = ledgeAt(Number(a.x)+dir*.5*d.scale,Number(a.y),dir,d.scale);
+    if (!ledge || Math.abs(ledge.edgeX-Number(a.x))>d.reach ||
+        Math.abs(ledge.top-d.hangDrop-Number(a.y))>d.tolerance) return null;
+    const hang = {top:ledge.top,edgeX:ledge.edgeX,dir,scale:d.scale,elapsed:0,pulling:false,progress:0};
+    const x=ledge.edgeX-dir*d.hangOffset,y=ledge.top-d.hangDrop;
+    if (!valid(hang)||!crewLedgeClear(a.x,a.y,x,y,d,clear)) return null;
+    return {hang,x,y,vy:0,grounded:false,grabbed:true};
   }
 
   // A cut-out's forearm rotates about the elbow. Target the physical lip in
@@ -2257,6 +2298,8 @@
     CREW_COMBAT_WEAPONS: WEAPONS,
     createCrewControls: createCrewControls,
     crewLedgeStep: crewLedgeStep,
+    crewBodyDimensions: crewBodyDimensions,
+    crewFindLedge: crewFindLedge,
     crewGripPose: crewGripPose,
     crewWorldHitbox: crewWorldHitbox,
     crewTraceHorizontal: crewTraceHorizontal,
