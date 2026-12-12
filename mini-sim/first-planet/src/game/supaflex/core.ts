@@ -50,7 +50,7 @@ export type Mob = {
   /** кусач: wander | hunt; шар-бот: check | roll; червь: down | warn | up. */
   mode?: string; rng?: number; timer?: number; acc?: number; calm?: number;
 };
-export type Side = { cells: string[][]; plates: boolean[][] };
+export type Side = { cells: string[][]; plates: boolean[][]; doors?: boolean[][] };
 export type Board = {
   w: number;
   h: number;
@@ -101,21 +101,23 @@ export function createBoard(level: LevelSpec): Board {
   let chips = 0;
   const mobs: Mob[] = [];
   const side = (rows: string[], s: 0 | 1): Side => {
-    const cells: string[][] = [], plates: boolean[][] = [];
+    const cells: string[][] = [], plates: boolean[][] = [], doors: boolean[][] = [];
     for (let y = 0; y < h; y += 1) {
-      const row: string[] = [], prow: boolean[] = [];
+      const row: string[] = [], prow: boolean[] = [], drow: boolean[] = [];
       for (let x = 0; x < w; x += 1) {
         let c = (rows[y] ?? "")[x] ?? "#";
         if (c === "@") { player = { x, y, side: s }; c = " "; }
         if (c === "*") chips += 1;
         if (c === "b" || c === "d" || c === "s" || c === "k" || c === "r" || c === "w") { mobs.push({ kind: c, x, y, side: s, dir: 3, alive: true, mirror: false }); c = " "; }
         prow.push(c === "_");
+        drow.push(c === "D");
         row.push(c);
       }
       cells.push(row);
       plates.push(prow);
+      doors.push(drow);
     }
-    return { cells, plates };
+    return { cells, plates, doors };
   };
   const sides: [Side, Side] = [side(rows0, 0), side(rows1, 1)];
   const need = level.need && level.need > 0 ? level.need : chips;
@@ -180,7 +182,9 @@ export function restartRoom(b: Board): boolean {
 
 const at = (b: Board, s: number, x: number, y: number) =>
   x < 0 || y < 0 || x >= b.w || y >= b.h ? "#" : b.sides[s].cells[y][x];
-const emptyOf = (b: Board, s: number, x: number, y: number) => (b.sides[s].plates[y][x] ? "_" : " ");
+// A rock can cross an open door, but cannot erase the underlying circuit.
+const emptyOf = (b: Board, s: number, x: number, y: number) =>
+  b.sides[s].plates[y][x] ? "_" : b.sides[s].doors?.[y]?.[x] ? "D" : " ";
 
 /** Every plate of a side bears a rock (a side with no plate keeps its doors shut). On a big board: the plates of the
  *  room of (x, y), or of the ball's room. */
@@ -505,7 +509,7 @@ function moveMobs(b: Board, q: [number, number, number, number]) {
 export type DeadlockResult = { status: "searching" | "winnable" | "deadlock" | "unknown"; states: number };
 function scanSnapshot(b: Board): Board {
   const q=roomRect(b), [x0,y0,x1,y1]=q;
-  const side=(s:Side):Side=>({cells:s.cells.slice(y0,y1+1).map(row=>row.slice(x0,x1+1).map(c=>c==="G"?"E":c)),plates:s.plates.slice(y0,y1+1).map(row=>row.slice(x0,x1+1))});
+  const side=(s:Side):Side=>({cells:s.cells.slice(y0,y1+1).map(row=>row.slice(x0,x1+1).map(c=>c==="G"?"E":c)),plates:s.plates.slice(y0,y1+1).map(row=>row.slice(x0,x1+1)),doors:s.doors?.slice(y0,y1+1).map(row=>row.slice(x0,x1+1))});
   return {...b,w:x1-x0+1,h:y1-y0+1,sides:[side(b.sides[0]),side(b.sides[1])],
     player:{...b.player,x:b.player.x-x0,y:b.player.y-y0},
     cores:b.rooms?b.rooms.got[b.rooms.at]:b.cores,need:b.rooms?b.rooms.need[b.rooms.at]:b.need,
@@ -516,7 +520,7 @@ function scanSnapshot(b: Board): Board {
     moved:[],blasts:[]};
 }
 function scanClone(b:Board):Board {
-  return {...b,sides:b.sides.map(s=>({cells:s.cells.map(row=>row.slice()),plates:s.plates})) as [Side,Side],
+  return {...b,sides:b.sides.map(s=>({cells:s.cells.map(row=>row.slice()),plates:s.plates,doors:s.doors})) as [Side,Side],
     player:{...b.player},falling:new Set(b.falling),moved:[],blasts:[],
     mobs:b.mobs.map(m=>({...m})),bombs:b.bombs.map(k=>({...k}))};
 }

@@ -489,3 +489,20 @@ test("connected junction: two routes, real gravity, diskette and counterweight o
   assert.notEqual(b.state,"won","required tool removed");
  }
 });
+
+
+test("a counterweight can pass an open door without destroying its ability to close",()=>{
+ const b=board(["###########","#@ o_     #","#.###.#####","#..o D   E#","###########"]);
+ play(b,"RRLLDDRRR");
+ assert.equal(b.sides[0].cells[3][5],"o");
+ assert.ok(core.doorsOpen(b,0));
+ core.move(b,"R");
+ assert.equal(b.sides[0].cells[3][5],"D","the vacated gate must remain a gate");
+ assert.equal(b.sides[0].cells[3][6],"o");
+ play(b,"UUL");
+ assert.equal(b.sides[0].cells[1][4],"_");
+ assert.equal(core.doorsOpen(b,0),false);
+ play(b,"RDD");
+ assert.deepEqual(b.player,{x:5,y:2,side:0},"closed gate cannot be crossed");
+ assert.equal(b.sides[0].cells[3][5],"D");
+});

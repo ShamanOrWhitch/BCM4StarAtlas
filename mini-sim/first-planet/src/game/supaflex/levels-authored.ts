@@ -154,8 +154,8 @@ export const AUTHORED_ROOMS: Template[] = [
       null
     ],
     "solution": "RRUUUDDDRRBLLRRRRRRRDDDRRRLLLUUURRRBLLRRRRRUUUDDDRRR"
-  }
-  ,{
+  },
+  {
   "id": "auth-09",
   "stage": 2,
   "title": "Разветвлённая магистраль",
