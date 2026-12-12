@@ -2809,18 +2809,16 @@
       if (turnInput !== 0) p.walkDirection = turnInput > 0 ? 1 : -1;
       else if (Math.abs(delta) > 0.001) p.walkDirection = delta > 0 ? 1 : -1;
       p.visualAngle = a;
-      const moving = !p.finished && (
-        Math.abs(p.vy) > 0.4 ||
-        Math.abs(delta) > 0.01 ||
-        turnInput !== 0 ||
-        !p.grounded
-      );
+      // Drive the gait by displacement, not by holding a stick against a wall.
+      const walkSpeed=dt>0?Math.abs(delta)*r/dt:0;
+      const moving = !p.finished && p.grounded && walkSpeed>.025;
       const crewPose = window.BCMCrewCore && window.BCMCrewCore.crewSpritePose
         ? window.BCMCrewCore.crewSpritePose({
             profile: playerCrewProfiles[index] || undefined,
             crew: {},
             direction: p.walkDirection || 1,
             moving,
+            speed:walkSpeed,
             grounded: p.grounded,
             vy: p.vy,
             index

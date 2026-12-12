@@ -196,3 +196,33 @@ test("IDEA-079 shared damped impulse preserves the Ring formula and settles exac
   assert.equal(core.dampedImpulse(NaN,20,5,9,.26), 0);
   assert.equal(core.dampedImpulse(.1,20,0,9,.26), 0);
 });
+
+function exerciseGait(R,C,assert){
+  for(const species of ["Human","High Punaab","Ustur","Mierese","Sogmian"]){
+    const rp=R.rigProfile(species);let double=0;
+    for(let i=0;i<200;i++){
+      const p=R.walkPose(i/200,rp);
+      assert.ok(p.plantedL||p.plantedR);
+      if(p.plantedL&&p.plantedR)double++;
+      if(p.plantedL){assert.equal(p.liftL,0);assert.equal(Math.abs(p.kneeL),0);}
+      if(p.plantedR){assert.equal(p.liftR,0);assert.equal(Math.abs(p.kneeR),0);}
+      const rest=R.walkPose(i/200,rp,0);
+      assert.equal(Math.abs(rest.hipL)+Math.abs(rest.hipR)+rest.liftL+rest.liftR,0);
+    }
+    assert.ok(double>30&&double<50);
+    const actor={crew:{species},facing:1,grounded:true,moving:true,speed:3.2};
+    const state={};let pose=C.crewSpritePose(actor,1/60,state);
+    actor.moving=false;actor.speed=0;
+    C.crewSpritePose(actor,1/60,state);assert.ok(state.bcmStride>.5);
+    for(let i=0;i<60;i++)pose=C.crewSpritePose(actor,1/60,state);
+    assert.equal(state.bcmStride,0);assert.equal(Math.abs(pose.pose.hipL)+pose.pose.liftR,0);
+    actor.moving=true;actor.speed=3.2;actor.grounded=false;
+    pose=C.crewSpritePose(actor,1/60,state);assert.equal(pose.pose.liftL+pose.pose.liftR,0);
+  }
+}
+
+test("Crew gait has planted support, matched knee/lift, gradual stop and no walking in air",async()=>{
+ const {core:C}=await loadCore();
+ const ctx=vm.createContext({});vm.runInContext(await read("mini-sim/assets/js/crew-rig.js"),ctx);
+ exerciseGait(ctx.BCMCrewRig,C,assert);
+});

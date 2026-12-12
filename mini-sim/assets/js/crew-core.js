@@ -387,21 +387,32 @@
     const rig = window.BCMCrewRig || null;
     const store = state || actor;
     const moving = !!actor.moving;
+    const grounded = actor.grounded !== false;
+    const seconds = Math.max(0,Number(dt)||0);
+    const walking = moving && grounded && !actor.hanging && !actor.climbing;
+    const speed = Number(actor.speed);
+    const speedKnown = Number.isFinite(speed);
+    const cadence = walking ? (speedKnown ? Math.max(.35,Math.min(2,speed/3.2)) : 1) : 0;
+    const targetStride = walking ? (speedKnown ? Math.max(.2,Math.min(1,speed/1.7)) : 1) : 0;
+    let stride=Number(store.bcmStride);
+    if(!Number.isFinite(stride))stride=targetStride;
+    stride+=(targetStride-stride)*(1-Math.exp(-seconds*(walking?14:12)));
+    if(!walking&&stride<.005)stride=0;
+    store.bcmStride=stride;
     const rigProfile = rig ? rig.rigProfile(profile.species, profile.sex) : null;
     let phase = Number(store.bcmWalkPhase);
     // Two Crew of the same race should not march in lockstep.
     if (!Number.isFinite(phase)) phase = ((Number(actor.index) || 0) * 0.37) % 1;
     phase = rig
-      ? rig.stepPhase(phase, dt, rigProfile, moving)
-      : (phase + Math.max(0, Number(dt) || 0) * (moving ? 1 : 0.2)) % 1;
+      ? rig.stepPhase(phase, dt, rigProfile, cadence || (stride>.02?.5:0))
+      : (phase + seconds * (cadence || .2)) % 1;
     store.bcmWalkPhase = phase;
-    const pose = rig ? rig.walkPose(phase, rigProfile) : null;
+    const pose = rig ? rig.walkPose(phase, rigProfile, grounded?stride:0) : null;
     const turn = phase * Math.PI * 2;
     const sway = Math.sin(turn);        // one shoulder roll per stride
     const bounce = Math.sin(turn * 2);  // the body rises at each footfall
-    const amp = moving ? 1 : 0.35;
+    const amp = grounded?stride:0;
     const hanging = !!actor.hanging;
-    const grounded = actor.grounded !== false;
     const velocityY = Number(actor.vy) || 0;
     const rising = !grounded && !hanging && velocityY > 0.35;
     const falling = !grounded && !hanging && velocityY < -0.35;
@@ -419,17 +430,17 @@
     const motionState = climbing ? "climb" : hanging ? "hang" : combatPoseStates.has(combatState) ? combatState
       : rising ? "jump-rise" : falling ? "fall"
       : landingRemaining > 0 ? "land" : moving ? (Number(actor.speed) >= 8 ? "run" : "walk") : "idle";
-    const squash = moving ? 1 + bounce * motion.squash : 1;
+    const squash = 1 + bounce * motion.squash * amp*.55;
     const direction = actor.direction !== undefined ? actor.direction : actor.facing;
     return {
       face: crewFace(direction, profile.species),
       phase: phase,
       pose: pose,
       state: motionState,
-      bob: hanging ? 0 : bounce * motion.bob * amp + (falling ? -0.06 : rising ? 0.025 : 0),
+      bob: hanging ? 0 : (grounded ? (pose?.bob||0)*.45 + Math.sin(turn)*.004*(1-amp) : 0) + (falling ? -0.025 : rising ? 0.012 : 0),
       scaleX: hanging ? 0.9 : falling ? 0.92 : rising ? 0.96 : motionState === "land" ? 1.06 : squash,
       scaleY: hanging ? 1.14 : falling ? 1.12 : rising ? 1.06 : motionState === "land" ? 0.92 : 1 / Math.max(0.82, squash),
-      rotation: hanging || climbing ? 0 : sway * motion.sway * amp + crewBeamRecoilRoll(actor.beamCombat),
+      rotation: hanging || climbing ? 0 : sway * motion.sway * amp*.65 + crewBeamRecoilRoll(actor.beamCombat),
       rising: rising,
       falling: falling,
       landing: motionState === "land",
