@@ -83,7 +83,7 @@ test("A selects the focused ship in the captain briefing", () => {
   const descriptors = Object.fromEntries(["document", "navigator"].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
   let chosen = null, frame, unbind;
   const button = { offsetParent: {}, setAttribute() {}, removeAttribute() {}, focus() {}, click() { chosen = "captain-ship"; } };
-  const menu = { offsetParent: {}, querySelectorAll: () => [button] };
+  const menu = { offsetParent: {}, closest:()=>null, querySelectorAll: () => [button] };
   const doc = { querySelectorAll: (selector) => selector === "[data-gamepad-menu]" && /\bdata-gamepad-menu\b/.test(opening) ? [menu] : [], createElement: () => ({}), head: { appendChild() {} } };
   try {
     Object.defineProperty(globalThis, "document", { configurable: true, value: doc });

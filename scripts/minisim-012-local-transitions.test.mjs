@@ -24,7 +24,8 @@ test("Mini-Sim and Tower versions stay synchronized", async () => {
   assert.equal(runtimeVersion({ version: towerVersion }, {}), towerVersion);
   assert.equal(runtimeVersion({}, { BCMMiniSimConfig: { towerVersion } }), towerVersion);
   assert.match(towerJs, /function makeSpaceExit\(cell\)/);
-  assert.match(towerJs, /const reachedExit = ascentMode \? onSpaceExit : p\.y < bottomY - 4\.2/);
+  // The live exit must be a landed physical endpoint, not falling below the map.
+  assert.match(towerJs, /const reachedExit = p\.grounded && p\.currentCell\?\.object==="landing"\s*&& p\.currentCell\.level === \(ascentMode \? tower\.levels-1 : 0\)/);
   assert.doesNotMatch(towerJs, /p\.y > topY \+ 4\.2/);
 });
 

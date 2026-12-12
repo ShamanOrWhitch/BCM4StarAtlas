@@ -79,7 +79,7 @@ test("BUG-017: without pointer lock the mouse still turns the ship while the but
   // Execute the production listener, not a second implementation of steering.
   const drive = ({ locked = false, blocked = false, armed = false, buttons = 0,
     overGame = true, running = true, settingsOpen = false, warpOpen = false,
-    externalPause = false, transitionBusy = false, overlay = "", dx = 40, dy = 20 } = {}) => {
+    externalPause = false, transitionBusy = false, tactical = false, overlay = "", dx = 40, dy = 20 } = {}) => {
     const canvas = {}, ship = { angularVelocity: { x: 0, y: 0 } };
     let listener;
     const document = {
@@ -88,7 +88,7 @@ test("BUG-017: without pointer lock the mouse still turns the ship while the but
     };
     vm.runInContext(handler, vm.createContext({
       canvas, ship, document, window: {}, running, externalPause, transitionBusy,
-      settings: { open: settingsOpen }, pointerLocked: locked,
+      settings: { open: settingsOpen }, tactics:{active:tactical}, pointerLocked: locked,
       pointerLockBlocked: blocked, pointerFallbackArmed: armed,
       root: { classList: { contains: id => warpOpen && id === "bcm-warp-open" } },
       mouseSteers: cut(mini, "mouseSteers"),
@@ -115,7 +115,7 @@ test("BUG-017: without pointer lock the mouse still turns the ship while the but
   assert.deepEqual(drive({ blocked: false, armed: true }), still, "arming alone does not enable hover steering");
   for (const options of [
     { overGame: false }, { running: false }, { settingsOpen: true }, { warpOpen: true },
-    { externalPause: true }, { transitionBusy: true }, { overlay: "bcm-hull-dive" },
+    { externalPause: true }, { transitionBusy: true }, { tactical: true }, { overlay: "bcm-hull-dive" },
     { overlay: "bcm-ring-platformer" }, { overlay: "bcm-ring-transition" },
   ]) assert.deepEqual(drive({ blocked: true, armed: true, ...options }), still,
     "fallback cannot steer in inactive flight/UI: " + JSON.stringify(options));

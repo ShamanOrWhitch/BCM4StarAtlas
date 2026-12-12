@@ -214,7 +214,7 @@ function frameClock(s) {
   const end = src.indexOf("// Same renderer, separate scene", start);
   assert.ok(start >= 0 && end > start);
   const clock = src.slice(start, end).replace("function frame(now: number, phase: Phase)", "function frame(now, phase)");
-  const sample = src.match(/poseDancer\(ownDancer, !swap && hall\.player === 0, hall\.move, (.*), \w+\);/)?.[1];
+  const sample = src.match(/poseDancer\(ownDancer, !swap && hall\.player === 0, hall\.move, (.*?),\s*realDt\s*,\s*hall\.tut\);/)?.[1];
   assert.ok(sample, "actual dancer time expression missing");
   const visibility={hidden:false};
   // The real frame clock now also owns the surface-survival lease. Supply only its host boundary,
