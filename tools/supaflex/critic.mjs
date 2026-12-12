@@ -25,7 +25,7 @@ export function timedChoice(b, dir, clock, paceMs=250) {
   const frames=Math.ceil(paceMs/(1000/60));
   for(let i=0;i<frames&&b.state==="play";i++){
     clock.now+=1000/60;
-    if(dir==="B"&&i===0)core.move(b,"B");
+    if(dir==="B"&&i===0){core.move(b,"B");input.rebaseStepper(clock.stepper,clock.now);}
     else {
       const held=dir!=="B"&&i*1000/60<35?dir:"W";
       if(input.step(clock.stepper,held,clock.now))core.move(b,held);
@@ -108,16 +108,32 @@ export function features(b) {
 }
 function goalDistance(b) {
   const dist = distances(b), left = chipsLeft(b);
-  let best = Infinity, pickup = Infinity, wall = Infinity;
+  let best = Infinity, pickup = Infinity, wall = Infinity, push = Infinity;
+  const plates = [[], []], rocks = [[], []];
   roomCells(b, (s, x, y, c) => {
     const d = dist.get(key(s, x, y));
     if (left > 0 ? c === "*" : (c === "E" || c === "G") && exitOpen(b, s, x, y, c)) { if (d != null) best = Math.min(best, d); }
     if ((c === "f" || c === "p") && d != null) pickup = Math.min(pickup, d);
-    if (c === "%" && b.disks > 0) for (const [dx, dy] of DIRS) { const dd = dist.get(key(s, x + dx, y + dy)); if (dd != null) wall = Math.min(wall, dd); }
+    if (c === "%" && b.disks > 0) for (let dx=-1;dx<=1;dx++) for(let dy=-1;dy<=1;dy++) {
+      const dd=dist.get(key(s,x+dx,y+dy));if(dd!=null)wall=Math.min(wall,dd);
+    }
+    if (b.sides[s].plates[y][x] && c !== "o") plates[s].push([x,y]);
+    if (c === "o") rocks[s].push([x,y]);
   });
   if (best < Infinity) return best;
-  // Nothing to walk to: a person looks for a way through — a diskette to blow a fragile chip, a pill.
-  return Math.min(40, 20 + Math.min(pickup, wall));
+  // When the target is behind a circuit, approach the reachable side of a
+  // rock that can actually be pushed toward an unoccupied plate. This is
+  // spatial reasoning from the visible board, not a stored solution.
+  for(let s=0;s<2;s++)for(const [x,y] of rocks[s])for(const dx of [-1,1]){
+    const stand=dist.get(key(s,x-dx,y)), c=cellAt(b,s,x+dx,y);
+    if(stand==null || !(" _".includes(c)||(c==="D"&&core.doorsOpen(b,s,x+dx,y))) ||
+      b.falling.has(key(s,x,y))||mobOn(b,s,x+dx,y)||b.bombs.some(k=>k.s===s&&k.x===x+dx&&k.y===y))continue;
+    for(const [px,py] of plates[s]){
+      const before=Math.abs(px-x)+Math.abs(py-y), after=Math.abs(px-x-dx)+Math.abs(py-y);
+      if(after<before)push=Math.min(push,stand+after);
+    }
+  }
+  return Math.min(40, 20 + Math.min(pickup, wall, push));
 }
 /** How good a position looks to a person who sees the room. */
 export function score(b, base, visits) {
@@ -163,7 +179,10 @@ export function choose(b, prof, mem, rand) {
   return { dir: pick[Math.floor(rand() * pick.length)], idle: false };
 }
 // Plate-only progress is real progress even before a chip is collected.
-export const browserProgress = (b) => b.cores * 10 + b.disks + 3 * features(b).platesOn;
+export const browserProgress = (b) => {
+  const f=features(b);
+  return b.cores*10+b.disks+3*f.platesOn-2*f.fragile;
+};
 const progressOf = (b) => { const f = features(b); return 10 * f.chips + 3 * f.platesOn - 2 * f.fragile + b.disks + (chipsLeft(b) <= 0 ? 5 : 0); };
 
 /** One room played until it is won or the bot gives up. */

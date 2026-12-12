@@ -11,7 +11,7 @@ import { createSupaflexView } from "@/game/supaflex/view";
 import { TOWER_LEVELS } from "@/game/supaflex/levels";
 import type { Dir } from "@/game/supaflex/core";
 import { formatWaveTime, type WaveState } from "@/game/supaflex/wave";
-import { createDeadlockMonitor, createStepper, padDir, hackPadEdges, step as stepHack } from "@/game/supaflex/input";
+import { createDeadlockMonitor, createStepper, rebaseStepper, padDir, hackPadEdges, step as stepHack } from "@/game/supaflex/input";
 
 /**
  * Orbis — the sphere planet (IDEA-033). The captain's briefing, then the flight over the whole
@@ -129,6 +129,8 @@ export function SphereWorld({
     // The hack's stepper (owner 04.12.2026: "управление на джойстике какое-то тугое"): a new direction at once, a held one
     // repeats after a short delay; the pad's stick by its dominant axis.
     const stepper = createStepper();
+    let stepBoard: NonNullable<typeof game.state.hack>["board"] | null = null;
+    let stepPhase = -1, stepRoom = -1, stepActive = false;
     const deadlockMonitor = createDeadlockMonitor();
     let hackTime=0;
     let warning={warning:false,deadlock:false};
@@ -176,6 +178,16 @@ export function SphereWorld({
       if(!sameContext)fireBlocked=physical.down[0];
       if(!physical.down[0])fireBlocked=false;
       previousContext=context;
+      const dir: Dir = padDir(wavePad) ?? (has("ArrowUp", "KeyW") ? "U" : has("ArrowDown", "KeyS") ? "D" : has("ArrowLeft", "KeyA") ? "L" : has("ArrowRight", "KeyD") ? "R" : "W");
+      const currentRoom = hack?.board.rooms?.at ?? 0;
+      const canStep = !!hack && clockActive && hack.board.state === "play";
+      if (hack && (stepBoard !== hack.board || stepPhase !== hack.board.phase || stepRoom !== currentRoom || !stepActive)) {
+        rebaseStepper(stepper, now, dir);
+      }
+      stepBoard = hack?.board ?? null;
+      stepPhase = hack?.board.phase ?? -1;
+      stepRoom = currentRoom;
+      stepActive = canStep;
       const hackStartEdge=physical.start;
       const wavePadEdge=physical.start||physical.confirm;
       // Track spell edges in every context so a held menu/hack direction is not a new flight command.
@@ -236,9 +248,11 @@ export function SphereWorld({
         else if (hack.waveEnabled && pressed("KeyP")) game.setHackPaused(true);
         else if (physical.reset || pressed("Backspace")) game.hackResetBoard();
         else if (physical.restart || pressed("KeyR")) game.hackRestart();
-        else if (hack.board.state === "play" && hack.board.disks>0 && (physical.disk || touchDiskEdge || pressed("Space"))) game.hackMove("B");
+        else if (hack.board.state === "play" && hack.board.disks>0 && (physical.disk || touchDiskEdge || pressed("Space"))) {
+          game.hackMove("B");
+          rebaseStepper(stepper, now, dir);
+        }
         else if (hack.board.state === "play" && !warning.deadlock) {
-          const dir: Dir = padDir(wavePad) ?? (has("ArrowUp", "KeyW") ? "U" : has("ArrowDown", "KeyS") ? "D" : has("ArrowLeft", "KeyA") ? "L" : has("ArrowRight", "KeyD") ? "R" : "W");
           if (stepHack(stepper, dir, now)) game.hackMove(dir);
         }
         }

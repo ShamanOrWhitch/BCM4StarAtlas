@@ -76,6 +76,7 @@ try {
     const sides = b.sides.map((s) => ({
       cells: s.cells.slice(y0, y0 + height).map((row) => row.slice(x0, x0 + width).map((c) => (c === "G" ? "E" : c))),
       plates: s.plates.slice(y0, y0 + height).map((row) => row.slice(x0, x0 + width)),
+      doors: s.doors?.slice(y0, y0 + height).map((row) => row.slice(x0, x0 + width)),
     }));
     const falling = [...b.falling].map((k) => k.split(":").map(Number)).filter(([, x, y]) => inRoom(x, y)).map(([s, x, y]) => s + ":" + (x - x0) + ":" + (y - y0));
     return {

@@ -29,6 +29,15 @@ export function padDir(pad: PadLike | null | undefined): Dir | null {
 export type Stepper = { dir: Dir; since: number; last: number; repeats: number };
 export const createStepper = (): Stepper => ({ dir: "W", since: 0, last: -Infinity, repeats: 0 });
 
+/** A room entry, resume or explicit disk move starts a fresh input interval.
+ * Keep a held direction held, rather than generating a second press. */
+export function rebaseStepper(st: Stepper, now: number, held: Dir = "W"): void {
+  st.dir = held;
+  st.since = now;
+  st.last = now;
+  st.repeats = 0;
+}
+
 /** Whether the ball moves now for direction `dir` ("W" = nothing held: gravity still ticks every REPEAT.wait). */
 export function step(st: Stepper, dir: Dir, now: number): boolean {
   if (dir !== st.dir) {

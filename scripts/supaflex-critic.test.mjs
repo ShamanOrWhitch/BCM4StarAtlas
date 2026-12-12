@@ -204,3 +204,43 @@ test("BUG-070 search keeps slime phase and next move's biter reaction while drop
    assert.equal(a.status,"winnable");assert.deepEqual(other,a);
  }
 });
+
+
+test("SupaFlex disk and context rebase provide a full idle interval without swallowing new directions",async()=>{
+  const {createStepper,rebaseStepper,step}=await import("../mini-sim/first-planet/src/game/supaflex/input.ts");
+  const st=createStepper();
+  rebaseStepper(st,1000);
+  assert.equal(step(st,"W",1479),false);
+  assert.equal(step(st,"W",1480),true);
+  rebaseStepper(st,2000,"R");
+  assert.equal(step(st,"R",2001),false);
+  assert.equal(step(st,"R",2170),true);
+  assert.equal(step(st,"L",2171),true);
+  rebaseStepper(st,4000);
+  assert.equal(step(st,"W",4001),false);
+  assert.equal(step(st,"U",4002),true);
+});
+test("a disk edge gets a complete fuse interval even if the idle tick was about to fire",async()=>{
+  const {timedChoice}=await import("../tools/supaflex/critic.mjs");
+  const {createStepper}=await import("../mini-sim/first-planet/src/game/supaflex/input.ts");
+  const b=core.createBoard({sides:[["#########","#@f  % E#","#########"],null]});
+  core.move(b,"R");
+  const clock={now:479,stepper:createStepper()};
+  clock.stepper.last=0;
+  timedChoice(b,"B",clock,250);
+  assert.equal(b.bombs.length,1);
+  assert.equal(b.bombs[0].t,2,"no extra idle tick after disk input");
+});
+test("critic clone preserves hidden door circuit and real blast progress",async()=>{
+  const {clone}=await import("../tools/supaflex/solve.mjs");
+  const {browserProgress}=await import("../tools/supaflex/critic.mjs");
+  const b=core.createBoard({sides:[["###########","#@ o_     #","#.###.#####","#..o D   E#","###########"],null]});
+  for(const d of "RRLLDDRRR")core.move(b,d);
+  const copied=clone(b);core.move(copied,"R");
+  assert.equal(copied.sides[0].cells[3][5],"D");
+  assert.equal(b.sides[0].cells[3][5],"o");
+  const c=core.createBoard({sides:[["#########","#@f %  E#","#########"],null]});
+  const prior=browserProgress(c);
+  c.sides[0].cells[1][4]=" ";
+  assert.ok(browserProgress(c)>prior);
+});
