@@ -12,7 +12,8 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_TOWER_VERSION', '0.2.97');
+// Tower keeps a separate release number; this is its sole semantic version source.
+define('BCM_TOWER_VERSION', '0.2.98');
 define('BCM_TOWER_PATH', __DIR__ . '/');
 define('BCM_TOWER_URL', trailingslashit(plugin_dir_url(__FILE__)));
 
@@ -20,16 +21,21 @@ define('BCM_TOWER_URL', trailingslashit(plugin_dir_url(__FILE__)));
  * Cache version of a Mini-Sim file (owner 23.11.2026: the island did not change on the site).
  * The First Planet bundle used to carry only BCM_TOWER_VERSION, unchanged since 0.15.36, so
  * browsers and WordPress caches kept the old bundle after every rebuild. The version now also
- * follows the Mini-Sim release and the file's own time and size.
+ * follows the Mini-Sim release and a digest of the actual file content.
  */
 function bcm_tower_file_version($relative) {
     $base = defined('BCM_MINI_SIM_PATH') ? BCM_MINI_SIM_PATH : dirname(BCM_TOWER_PATH) . '/';
     $path = $base . ltrim($relative, '/');
+    static $versions = array();
+    if (isset($versions[$path])) return $versions[$path];
     $version = BCM_TOWER_VERSION . (defined('BCM_MINI_SIM_VERSION') ? '-' . BCM_MINI_SIM_VERSION : '');
-    if (is_readable($path)) {
-        $version .= '-' . filemtime($path) . '-' . filesize($path);
+    // Content, not timestamp: reproducible ZIPs and same-size edits can share an mtime.
+    // Cache once per PHP request; only the explicitly enqueued source files are hashed.
+    if (is_file($path) && is_readable($path)) {
+        $digest = hash_file('sha256', $path);
+        if ($digest !== false) $version .= '-' . substr($digest, 0, 16);
     }
-    return $version;
+    return $versions[$path] = $version;
 }
 
 function bcm_tower_pick_asset($assets, $names, $type = 'image') {
@@ -243,14 +249,14 @@ function bcm_tower_enqueue_assets() {
         'bcm-tower',
         BCM_TOWER_URL . 'assets/css/tower.css',
         array(),
-        BCM_TOWER_VERSION
+        bcm_tower_file_version('tower/assets/css/tower.css')
     );
 
     wp_enqueue_script(
         'bcm-crew-rig',
         plugins_url('assets/js/crew-rig.js', dirname(__DIR__) . '/bcm-mini-sim.php'),
         array(),
-        BCM_TOWER_VERSION,
+        bcm_tower_file_version('assets/js/crew-rig.js'),
         false
     );
 
@@ -258,7 +264,7 @@ function bcm_tower_enqueue_assets() {
         'bcm-crew-core',
         plugins_url('assets/js/crew-core.js', dirname(__DIR__) . '/bcm-mini-sim.php'),
         array('bcm-crew-rig'),
-        BCM_TOWER_VERSION . '-crew-core-player-3',
+        bcm_tower_file_version('assets/js/crew-core.js') . '-crew-core-player-3',
         false
     );
 
@@ -267,7 +273,7 @@ function bcm_tower_enqueue_assets() {
         'bcm-planet-ids',
         plugins_url('assets/js/planet-ids.js', dirname(__DIR__) . '/bcm-mini-sim.php'),
         array(),
-        BCM_TOWER_VERSION,
+        bcm_tower_file_version('assets/js/planet-ids.js'),
         false
     );
 
@@ -275,7 +281,7 @@ function bcm_tower_enqueue_assets() {
         'bcm-planet-landing',
         plugins_url('assets/js/planet-landing.js', dirname(__DIR__) . '/bcm-mini-sim.php'),
         array('bcm-planet-ids'),
-        BCM_TOWER_VERSION,
+        bcm_tower_file_version('assets/js/planet-landing.js'),
         false
     );
 
@@ -283,14 +289,14 @@ function bcm_tower_enqueue_assets() {
         'bcm-input-device',
         plugins_url('assets/js/input-device.js', dirname(__DIR__) . '/bcm-mini-sim.php'),
         array(),
-        defined('BCM_MINI_SIM_VERSION') ? BCM_MINI_SIM_VERSION : BCM_TOWER_VERSION,
+        bcm_tower_file_version('assets/js/input-device.js'),
         false
     );
     wp_enqueue_script(
         'bcm-tower',
         BCM_TOWER_URL . 'assets/js/tower.js',
         array('bcm-crew-core', 'bcm-planet-landing', 'bcm-input-device'),
-        BCM_TOWER_VERSION,
+        bcm_tower_file_version('tower/assets/js/tower.js'),
         false
     );
 
@@ -428,13 +434,13 @@ function bcm_tower_texture_slicer_shortcode() {
         'bcm-tower-texture-slicer',
         BCM_TOWER_URL . 'assets/css/texture-slicer.css',
         array(),
-        BCM_TOWER_VERSION
+        bcm_tower_file_version('tower/assets/css/texture-slicer.css')
     );
     wp_enqueue_script(
         'bcm-tower-texture-slicer',
         BCM_TOWER_URL . 'assets/js/texture-slicer.js',
         array(),
-        BCM_TOWER_VERSION,
+        bcm_tower_file_version('tower/assets/js/texture-slicer.js'),
         true
     );
 

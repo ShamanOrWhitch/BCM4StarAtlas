@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
 import { readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { extname, resolve, sep, dirname } from "node:path";
 import { spawn, execFileSync } from "node:child_process";
@@ -78,6 +79,13 @@ async function serveFixture(req, res) {
       const pick = (names, type, assets = miniAssets) => pickAsset(assets, names, type);
       const backsideTextures = miniAssets.filter((a) => a.type === "image" && /^back.*\.png$/i.test(a.name.split("/").pop())).map((a) => a.url);
 
+      const towerAssetVersion = async relative => {
+        const bytes = await readFile(resolve(root, "mini-sim", relative));
+        return towerVersion + "-" + miniVersion + "-" + createHash("sha256").update(bytes).digest("hex").slice(0,16);
+      };
+      const towerAssetUrl = async relative => assetUrl(relative) + "?ver=" + encodeURIComponent(await towerAssetVersion(relative));
+      const towerJsUrl = await towerAssetUrl("tower/assets/js/tower.js");
+      const towerCssUrl = await towerAssetUrl("tower/assets/css/tower.css");
       const miniConfig = {
         // The ship catalogue, as bcm-mini-sim.php passes it (the crew menu and its previews).
         shipCatalog: JSON.parse(await readFile(resolve(root, "mini-sim/assets/mesh/ships/catalog.json"), "utf8")).families,
@@ -87,8 +95,7 @@ async function serveFixture(req, res) {
         gltfLoaderUrl: assetUrl("assets/js/GLTFLoader.js") + "?ver=" + encodeURIComponent(miniVersion),
         warpSectorAssetBase: assetUrl("assets/mesh/"),
         towerApproach: { x: 0, y: -2, z: -260, preloadRadius: 150, coverageThreshold: 0.69, uiRadius: 200, gateAutoProgress: 0.85, portalCoverageThreshold: 0.60, backPortalDistance: 8.5 },
-        towerJsUrl: assetUrl("tower/assets/js/tower.js") + "?ver=" + encodeURIComponent(towerVersion),
-        towerCssUrl: assetUrl("tower/assets/css/tower.css") + "?ver=" + encodeURIComponent(towerVersion),
+        towerVersion, towerJsUrl, towerCssUrl,
         towerLandingUrl: pick(["tower.mp4"], "video"),
         towerFallbackUrl: "",
         doorTexture: pick(["door1.png", "door.png"], "image"),
@@ -155,8 +162,8 @@ async function serveFixture(req, res) {
         version: towerVersion
       };
       const firstPlanetConfig = {
-        bundleUrl: assetUrl("first-planet/wp-dist/first-planet.js") + "?ver=" + encodeURIComponent(towerVersion),
-        styleUrl: assetUrl("first-planet/wp-dist/first-planet.css") + "?ver=" + encodeURIComponent(towerVersion),
+        bundleUrl: await towerAssetUrl("first-planet/wp-dist/first-planet.js"),
+        styleUrl: await towerAssetUrl("first-planet/wp-dist/first-planet.css"),
         meshBase: base + "/first-planet/mesh/",
         meshLibraryBase: base + "/first-planet/mesh/library/",
         propBase: base + "/assets/mesh/",
@@ -165,6 +172,8 @@ async function serveFixture(req, res) {
       };
       let html = await readFile(resolve(root, "tools/minisim-qa/standalone-shell.html"), "utf8");
       html = html.replace("__BCM_MINI_SIM_CONFIG__", encodeConfig(miniConfig))
+        .replace("__BCM_TOWER_JS_URL__", towerJsUrl)
+        .replace("__BCM_TOWER_CSS_URL__", towerCssUrl)
         .replace("__BCM_TOWER_CONFIG__", encodeConfig(towerConfig))
         .replace("__BCM_FIRST_PLANET_CONFIG__", encodeConfig(firstPlanetConfig));
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });

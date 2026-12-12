@@ -316,7 +316,12 @@ test("Tower handoff preserves the arrival ship snapshot and active Tower seed fo
   assert.match(tower, /originShipSnapshot\.towerSeed = seed/);
   const towerVersion = towerPhp.match(/define\('BCM_TOWER_VERSION', '([^']+)'\)/)?.[1];
   assert.ok(towerVersion, "Tower PHP exposes its version");
-  assert.ok(tower.includes(`const TOWER_VERSION = "${towerVersion}"`), "Tower JS and PHP versions stay synchronized");
+  const expression = tower.match(/const TOWER_VERSION = ([^;]+);/)?.[1];
+  assert.ok(expression, "Tower runtime has a version resolver");
+  const resolveVersion = new Function("CONFIG", "window", "return (" + expression + ")");
+  assert.equal(resolveVersion({version:towerVersion},{}),towerVersion);
+  assert.equal(resolveVersion({}, {BCMMiniSimConfig:{towerVersion}}),towerVersion);
+  assert.equal(resolveVersion({version:"99.1.2"},{}),"99.1.2","future Tower release needs no JS rewrite");
 });
 
 test("Tower shows short controls for the active device and a clear descent/fall objective", async () => {

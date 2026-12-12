@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BCM Mini Space Simulation
  * Description: Self-contained 6DOF space-labyrinth test for WordPress.
- * Version: 0.17.169
+ * Version: 0.17.170
  * Author: ShamanOrWitch
  * License: GPL-2.0-or-later
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_MINI_SIM_VERSION', '0.17.169');
+define('BCM_MINI_SIM_VERSION', '0.17.170');
 define('BCM_MINI_SIM_URL', plugin_dir_url(__FILE__));
 define('BCM_MINI_SIM_PATH', plugin_dir_path(__FILE__));
 define('BCM_MINI_SIM_BACKEND', 'https://bcm4staratlas.onrender.com/api/wallet-scan');
@@ -916,8 +916,9 @@ function bcm_mini_sim_enqueue_assets()
             'portalCoverageThreshold' => 0.60,
             'backPortalDistance' => 8.5,
         ),
-        'towerJsUrl' => BCM_MINI_SIM_URL . 'tower/assets/js/tower.js?ver=' . (defined('BCM_TOWER_VERSION') ? BCM_TOWER_VERSION : BCM_MINI_SIM_VERSION),
-        'towerCssUrl' => BCM_MINI_SIM_URL . 'tower/assets/css/tower.css?ver=' . (defined('BCM_TOWER_VERSION') ? BCM_TOWER_VERSION : BCM_MINI_SIM_VERSION),
+        'towerVersion' => defined('BCM_TOWER_VERSION') ? BCM_TOWER_VERSION : null,
+        'towerJsUrl' => BCM_MINI_SIM_URL . 'tower/assets/js/tower.js?ver=' . rawurlencode(function_exists('bcm_tower_file_version') ? bcm_tower_file_version('tower/assets/js/tower.js') : BCM_MINI_SIM_VERSION),
+        'towerCssUrl' => BCM_MINI_SIM_URL . 'tower/assets/css/tower.css?ver=' . rawurlencode(function_exists('bcm_tower_file_version') ? bcm_tower_file_version('tower/assets/css/tower.css') : BCM_MINI_SIM_VERSION),
         // Prefer the real tower.mp4 from plugin assets; otherwise resolve
         // the exact filename from the WordPress Media Library.
         'towerLandingUrl' => bcm_mini_sim_pick_asset($assets, array('tower.mp4'), 'video')
@@ -984,7 +985,7 @@ function bcm_mini_sim_shortcode($atts = array())
         <div class="bcm-mini-sim-landscape-warning">ПОВЕРНИТЕ УСТРОЙСТВО ГОРИЗОНТАЛЬНО</div>
         <div class="bcm-mini-sim-hud">
             <div class="bcm-mini-sim-brand">BCM 4 STAR ATLAS</div>
-            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.169</div>
+            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.170</div>
             <div class="bcm-mini-sim-mission">МИССИЯ: ПРОВЕРИТЬ ЭКРАНЫ И ПРИЗЕМЛИТЬСЯ НА ONICSS</div>
             <div class="bcm-mini-sim-attract-marquee" role="img" aria-label="Inspired by Star Atlas. Powered for all creatures. BCM4SA. Read-only Crew and ship console.">
                 <span class="bcm-mini-sim-attract-prefix" aria-hidden="true">BCM4SA //</span>

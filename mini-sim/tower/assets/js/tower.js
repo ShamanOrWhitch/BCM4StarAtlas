@@ -3,7 +3,7 @@
 
   const CONFIG = window.BCMTowerConfig || {};
   if (!Array.isArray(CONFIG.assets) && Array.isArray(window.BCMMiniSimConfig?.assets)) CONFIG.assets = window.BCMMiniSimConfig.assets;
-  const TOWER_VERSION = "0.2.98";
+  const TOWER_VERSION = CONFIG.version || window.BCMMiniSimConfig?.towerVersion || "unknown";
   // The owner rejected the Arena replacement in the live playtest. Keep it
   // available for isolated comparison, never silently replace the playable art.
   const towerKitPreview = new URLSearchParams(location.search).get("bcm_tower_kit_preview") === "1";
