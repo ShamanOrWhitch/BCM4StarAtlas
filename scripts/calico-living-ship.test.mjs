@@ -234,3 +234,19 @@ test("Voyager keeps large rosters within the live camera depth and refreshes ass
   assert.match(source,/profile\?\.image\|\|crewArt/);
   assert.match(source,/document\.hidden\|\|now-last<32/);
 });
+
+test("Voyager defaults to classic figures and opt-in 3D is reversible without allocating models in classic mode",()=>{
+  const source=readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8");
+  const a=source.indexOf("  function createVoyagePresentation("),b=source.indexOf("  // Canvas deck:",a);
+  const create=Function(source.slice(a,b)+";return createVoyagePresentation;")();
+  let created=0,disposed=0;
+  const view=create(()=>{created++;return {paint:()=>new Set(["crew"]),dispose(){disposed++;}};});
+  assert.equal(view.enabled(),false);assert.equal(view.paint().size,0);assert.equal(created,0);
+  view.set(true);assert.equal(view.paint().size,1);assert.equal(created,1);
+  view.set(false);assert.equal(disposed,1);assert.equal(view.paint().size,0);
+  view.set(true);view.paint();view.release();view.paint();view.dispose();
+  assert.equal(created,3);assert.equal(disposed,3);assert.equal(view.enabled(),false);
+  assert.match(source,/if\(!crewModels\.enabled\(\)\)/);
+  assert.match(source,/data-voyage-model-view/);
+  assert.match(source,/deckView\.setModelView\(modelView\)/);
+});

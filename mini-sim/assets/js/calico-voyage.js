@@ -216,6 +216,21 @@
     }};
   }
 
+  // Comparison is local presentation only, never a session command.
+  // Default to the previously shipped 2D figures; don't even allocate WebGL
+  // unless the user explicitly chooses the experimental view.
+  function createVoyagePresentation(factory) {
+    let enabled=false,crewModels=null;
+    function release(){if(crewModels){crewModels.dispose();crewModels=null;}}
+    return {
+      enabled:()=>enabled,
+      set(value){enabled=value===true;if(!enabled)release();},
+      paint(...args){if(!enabled)return new Set();if(!crewModels)crewModels=factory();return crewModels.paint(...args);},
+      release,
+      dispose(){enabled=false;release();}
+    };
+  }
+
   // Canvas deck: the existing navigable nodes and edges are the source of
   // floor geometry, door openings, room selection and Crew paths.
   function createDeckView(map,session,onPick,onSelect,language){
@@ -230,7 +245,9 @@
     const colors={bridge:"#437683",medbay:"#5e778b",turret:"#785c50",power:"#75684b",workshop:"#56716d",cargo:"#656c78"};
     let w=0,h=0,scale=1,ox=0,oy=0,dpr=1,selected=null,damage=null,raf=0,visible=false,last=0;
     const actors=new Map(),floor=document.createElement("canvas"),bg=floor.getContext("2d");
-    const crewModels=createVoyageCrewModels();
+    const crewModels=createVoyagePresentation(createVoyageCrewModels);
+    canvas.dataset.crewView="2d";
+    canvas.dataset.crewModels="0";
     const project=(x,y,z=0)=>({x:ox+(x-50-(y-50)*.67)*scale,y:oy+((x-50)*.40+(y-50)*.60-z)*scale});
     const pct=(p)=>({x:p.x/w*100,y:p.y/h*100});
     function poly(c,points,fill,stroke){
@@ -351,21 +368,27 @@
       }
       const seats=new Map(session.roster().map((crew,index)=>[crew.id,index]));
       const people=[...actors.keys()].map(id=>({id,index:seats.get(id),...position(id,now)})).sort((a,b)=>project(a.x,a.y).y-project(b.x,b.y).y);
-      for(const p of people){
-        const q=project(p.x,p.y),size=Math.max(3.7,scale*1.2),idx=[...actors.keys()].indexOf(p.id);
+      function shadow(p){
+        const q=project(p.x,p.y),size=Math.max(3.7,scale*1.2);
         ctx.fillStyle="#07131bb0";ctx.beginPath();ctx.ellipse(q.x,q.y,size*1.45,size*.7,0,0,Math.PI*2);ctx.fill();
         if(p.id===selected){ctx.strokeStyle=session.controlled()===p.id?"#75ebff":"#e3f7c6";ctx.lineWidth=1.6;ctx.beginPath();ctx.ellipse(q.x,q.y,size*2,size,0,0,Math.PI*2);ctx.stroke();}
       }
-      const rendered=crewModels.paint(ctx,people,w,h,scale,now,selected,session.shipId,damage,project);
-      canvas.dataset.crewModels=String(rendered.size);
-      // Keep a visible fallback for an unavailable asset/context, not an invisible Crew.
-      for(const p of people){
-        if(rendered.has(p.id))continue;
+      function legacyFigure(p){
         const q=project(p.x,p.y),size=Math.max(3.7,scale*1.2),idx=p.index||0;
         const step=p.moving?Math.sin(now*.019)*size*.45:0;
         ctx.strokeStyle="#253741";ctx.lineWidth=size*.65;ctx.beginPath();ctx.moveTo(q.x-size*.4,q.y-size*.4);ctx.lineTo(q.x-size*.55,q.y+step);ctx.moveTo(q.x+size*.4,q.y-size*.4);ctx.lineTo(q.x+size*.55,q.y-step);ctx.stroke();
         ctx.fillStyle=["#77b8b5","#d3ab7a","#b5acd8","#7b9ec5"][idx%4];ctx.beginPath();ctx.ellipse(q.x,q.y-size*1.2,size,size*.85,0,0,Math.PI*2);ctx.fill();
         ctx.fillStyle="#dfd6bd";ctx.beginPath();ctx.arc(q.x,q.y-size*2.15,size*.65,0,Math.PI*2);ctx.fill();
+      }
+      // Restore the old painter's order when comparing the previous figures.
+      if(!crewModels.enabled()){
+        for(const p of people){shadow(p);legacyFigure(p);}
+        canvas.dataset.crewModels="0";
+      }else{
+        for(const p of people)shadow(p);
+        const rendered=crewModels.paint(ctx,people,w,h,scale,now,selected,session.shipId,damage,project);
+        canvas.dataset.crewModels=String(rendered.size);
+        for(const p of people)if(!rendered.has(p.id))legacyFigure(p);
       }
     }
     function click(e){
@@ -380,7 +403,8 @@
     }
     canvas.addEventListener("click",click);
     return {update,position(id){const p=position(id,performance.now());return p&&pct(project(p.x,p.y,1.5));},node(id){const n=core.NODES[id];return pct(project(n.x,n.y));},
-      show(on){visible=on;cancelAnimationFrame(raf);if(on){resize();raf=requestAnimationFrame(paint);}},
+      setModelView(on){crewModels.set(on);canvas.dataset.crewView=on?"3d":"2d";if(!on)canvas.dataset.crewModels="0";last=0;},
+      show(on){visible=on;cancelAnimationFrame(raf);if(on){resize();raf=requestAnimationFrame(paint);}else crewModels.release();},
       focus(){canvas.focus();},dispose(){visible=false;cancelAnimationFrame(raf);crewModels.dispose();canvas.remove();}};
   }
 
@@ -391,6 +415,7 @@
     const roster = session.roster();
     let selected = roster.find(c=>c.post==="weapons")?.id ?? roster[2]?.id ?? roster[0]?.id;
     let active = false;
+    let modelView = false;
     let message = "";
 
     container.className = "bcm-calico-voyage";
@@ -400,7 +425,7 @@
       '<div class="calico-voyage-main"><section class="calico-voyage-deck">' +
       '<div class="calico-voyage-map" role="group" aria-label="Calico Evac">' +
       '<div class="calico-voyage-paths" aria-hidden="true"></div></div>' +
-      '<p class="calico-voyage-crew-help" data-voyage-label="crew"></p><div class="calico-direct-controls"><button type="button" data-voyage-control></button><span data-voyage-control-hint></span></div>' +
+      '<p class="calico-voyage-crew-help" data-voyage-label="crew"></p><div class="calico-direct-controls"><button type="button" data-voyage-control></button><span data-voyage-control-hint></span><button type="button" data-voyage-model-view aria-pressed="false"></button></div>' +
       '<div class="calico-voyage-crew"></div></section>' +
       '<aside class="calico-voyage-ops"><div class="calico-voyage-stats">' +
       ["credits", "ore", "hull", "charge", "food", "water", "scrap", "filter"].map(key =>
@@ -421,6 +446,7 @@
     const paths = container.querySelector(".calico-voyage-paths");
     const crewList = container.querySelector(".calico-voyage-crew");
     const controlButton=container.querySelector('[data-voyage-control]'),controlHint=container.querySelector('[data-voyage-control-hint]');
+    const modelButton=container.querySelector('[data-voyage-model-view]');
     let deckView=null;
     const crewNodes = new Map();
     const rooms = new Map();
@@ -516,8 +542,6 @@
       portrait.className = "calico-voyage-portrait";
       portrait.setAttribute("aria-hidden", "true");
       const portraitImage = figure.cloneNode();
-      const profile=voyageCrewProfile(session.shipId,index,window.BCMMiniCrewSelection);
-      if(profile?.image){figure.src=profile.image;portraitImage.src=profile.image;}
       portrait.append(portraitImage);
       const copy = document.createElement("span");
       const name = document.createElement("strong");
@@ -539,6 +563,12 @@
       if(session.controlled())session.moveControlled(id,D);else session.command(selected,id);
       state=session.voyage();render();
     },id=>{session.endControl();selected=id;state=session.voyage();render();},hooks.english);
+    modelButton.addEventListener("click",()=>{
+      if(!deckView)return;
+      modelView=!modelView;
+      deckView.setModelView(modelView);
+      render();
+    });
     controlButton.addEventListener("click",()=>{
       if(session.controlled())session.endControl();else session.beginControl(selected,host.damage(session.shipId));
       state=session.voyage();render();deckView?.focus();
@@ -588,6 +618,9 @@
       for (const element of labelNodes) setText(element, l[element.dataset.voyageLabel]);
       const selectedJob=session.job(selected);
       const controlled=session.controlled();
+      modelButton.disabled=!deckView;
+      modelButton.setAttribute("aria-pressed",String(modelView));
+      modelButton.textContent=hooks.english()?(modelView?"Crew: 3D · switch to classic":"Crew: classic · try 3D"):(modelView?"Crew: 3D · вернуть фигурки":"Crew: фигурки · попробовать 3D");
       controlButton.disabled=!selected||state.hull<=0;
       controlButton.textContent=controlled?(hooks.english()?"Release crew":"Вернуть автоматике"):(hooks.english()?"Control crew":"Управлять Crew");
       controlHint.textContent=controlled?(hooks.english()?"WASD / arrows or select a highlighted passage":"WASD / стрелки или касание подсвеченного прохода"):(hooks.english()?"Select a crew member and a room":"Выбери Crew и помещение");
@@ -697,9 +730,10 @@
         const post=crew.post || id;
         const label=host.postLabel(post,hooks.english()) || l[id] || post;
         const profile=voyageCrewProfile(session.shipId,Number(actor.dataset.crewIndex),window.BCMMiniCrewSelection);
-        const person=profile?.displayName||profile?.name;
+        const person=modelView?(profile?.displayName||profile?.name):null;
         const photo=profile?.image||crewArt[Number(actor.dataset.crewIndex)%crewArt.length];
-        for(const img of [figure,portraitImage])if(img.getAttribute("src")!==photo)img.src=photo;
+        const shownPhoto=modelView?photo:crewArt[Number(actor.dataset.crewIndex)%crewArt.length];
+        for(const img of [figure,portraitImage])if(img.getAttribute("src")!==shownPhoto)img.src=shownPhoto;
         setText(name, (person?person+" · ":"")+label + (/-\d+$/.test(id) ? " " + id.split("-").pop() : ""));
         const assignment=session.job(id);
         const emergency=session.emergency(id),rescue=session.rescue(id);
