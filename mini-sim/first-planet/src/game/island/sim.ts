@@ -1033,12 +1033,12 @@ export function createSim(seed = 0, planet?: string) {
         this.speed = 0;
       }
       if(this.escort&&this.escort.phase==="escort"&&!this.dialogue){
-        const before=this.escort.distance;
+        const before=JSON.stringify(this.escort);
         const finished=stepEscort(this.escort,this,dt,surfaceY,(x,z,y)=>{
           const p=collide(x,z,y,this.walls);
           return Math.hypot(p.x-x,p.z-z)<.08;
         });
-        if(this.escort.distance!==before)this.dirty=true;
+        if(JSON.stringify(this.escort)!==before)this.dirty=true;
         if(finished){
           this.coins+=ESCORT_REWARD;this.persist();
           this.say("Геодезист",["Мы дошли. Спасибо, что не оставил меня в дороге.",`За помощь: ${ESCORT_REWARD} монет.`]);

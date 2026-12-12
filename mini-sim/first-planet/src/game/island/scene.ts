@@ -1118,7 +1118,7 @@ export function createIsland(
   let coinPivot: THREE.Object3D | null = null;
   const npcPivots: THREE.Object3D[] = [];
   let escortPivot: THREE.Object3D|null=null;
-  let escortGroundOffset=0,escortDistance=0,escortStride=0;
+  let escortGroundOffset=0,escortStride=0;
 
   const markerMat = new THREE.MeshStandardMaterial({
     color: 0xe4a322,
@@ -1711,7 +1711,7 @@ export function createIsland(
       escortPivot=drop(hooded,p.x,p.z,p.yaw,surfaceY(p.x,p.z));
       escortGroundOffset=escortPivot.position.y-surfaceY(p.x,p.z);
       escortPivot.add(makeLabel("Геодезист"));
-      escortDistance=sim.escort.distance;
+      escortStride=0;
     }
 
     try {
@@ -2448,8 +2448,8 @@ export function createIsland(
       pivot.position.y = data.baseY + Math.sin(elapsed * 1.6 + i) * 0.03;
     });
     if(escortPivot&&sim.escort){
-      const e=sim.escort,p=escortPosition(e),travel=Math.abs(e.distance-escortDistance);
-      escortStride+=travel*8;escortDistance=e.distance;
+      const e=sim.escort,p=escortPosition(e),travel=Math.hypot(p.x-escortPivot.position.x,p.z-escortPivot.position.z);
+      escortStride+=travel*8;
       escortPivot.position.set(p.x,surfaceY(p.x,p.z)+escortGroundOffset+(travel>0?Math.abs(Math.sin(escortStride))*.045:0),p.z);
       escortPivot.rotation.y=p.yaw;
     }

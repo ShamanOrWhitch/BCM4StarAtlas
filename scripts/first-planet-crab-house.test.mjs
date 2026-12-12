@@ -504,3 +504,34 @@ test("island save and race return preserve live crab state and reject a differen
  assert.equal(b.escort.distance,3);
  assert.equal(restoreIslandReturn(createSim(930,"akenat"),snapshot),false);
 });
+
+test("First Planet surveyor takes a physical detour, waits for the pilot and persists mid-detour",async()=>{
+ const {createEscort,escortPosition,stepEscort,ESCORT_LENGTH}=await import(SRC+"game/island/escort.ts");
+ const ground=()=>1;
+ const clear=(x,z)=>!(x>-3&&x<-.6&&z>-.5&&z<2);
+ let e=createEscort({phase:"escort",distance:3});
+ const leader=()=>{const q=escortPosition(e);return {x:q.x,z:q.z+2,y:1,mode:"foot"};};
+ let detour=false,reloaded=false,complete=false;
+ for(let i=0;i<600;i++){
+   const prev=escortPosition(e);
+   complete=stepEscort(e,leader(),.05,ground,clear);
+   const q=escortPosition(e);
+   assert.ok(clear(q.x,q.z));assert.ok(Math.hypot(q.x-prev.x,q.z-prev.z)<.09);
+   if(e.detour){detour=true;if(!reloaded){e=createEscort(JSON.parse(JSON.stringify(e)));reloaded=true;}}
+   if(complete)break;
+ }
+ assert.ok(detour&&reloaded&&complete);assert.equal(e.distance,ESCORT_LENGTH);
+ assert.equal(stepEscort(e,leader(),.05,ground,clear),false);
+});
+test("First Planet escort cannot walk through an impassable wall or over a cliff, cannot follow a bike",async()=>{
+ const {createEscort,escortPosition,stepEscort,escortWalkClear}=await import(SRC+"game/island/escort.ts");
+ const e=createEscort({phase:"escort",distance:0}),p=escortPosition(e);
+ const ground=()=>1,clear=()=>true;
+ assert.equal(escortWalkClear(p,{x:p.x,z:p.z+2},(x,z)=>z>p.z+1?-1:1,clear),false);
+ const bike={x:p.x,z:p.z+2,y:1,mode:"bike"};
+ for(let i=0;i<20;i++)stepEscort(e,bike,.1,ground,clear);
+ assert.equal(e.distance,0);
+ const foot={...bike,mode:"foot"};
+ for(let i=0;i<50;i++)stepEscort(e,foot,.1,ground,(x,z)=>z<p.z+.1);
+ assert.ok(e.distance<.11);assert.equal(e.detour,undefined);
+});
