@@ -581,3 +581,7 @@ Original HANDOFF §2: cactus_tall 404 tris/27508 bytes, cactus_cluster 888/57140
 ### 0.17.143 / #413 — Tower visual owner rejection supersedes kit default
 
 Arena TOWER-GLB resources retained in library and diagnostic preview, not deleted. Default surfaces use original geometry/side artwork, distinct 128px tread textures cached per surface kind and underside material. Default GLB wall module and platform loads disabled. Existing kit preview measurements remain historical; they do not prove visual acceptance. Browser probe separates default and preview. User visual confirmation pending.
+
+### Ring Maze, фоны из референсов владельца (12.12.2026)
+
+Шесть листов Comic Space Background из локальной папки art/Ring Maze задают визуальный ряд Ring: астероидные пещеры, кристаллы, порталы, прыжки между платформами и космические пролёты. Сжатые копии лежат в [assets/textures/ring-maze](assets/textures/ring-maze). Всего 618 224 байта вместо 21 188 239, размеры 1024 × 580. Ring выбирает три листа по seed, использует их за стенами ячеек и на параллаксных панелях арен. Исходная графика хранится у владельца.
