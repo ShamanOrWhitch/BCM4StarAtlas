@@ -741,6 +741,7 @@
 
     let wallMesh = null;
     let platformMeshes = [];
+    let liftClock = 0;
     let objectMeshes = [];
     let wallCapMeshes = [];
     // TOWER-GLB: session-owned templates/atlas; static visuals are batched, physics
@@ -1752,6 +1753,7 @@
     function buildTower(nextSeed) {
       seed = nextSeed >>> 0;
       tower = generateTower(seed);
+      liftClock = 0;
       // Keep the exact geometry seed in the session so a future city exit can
       // rebuild this same tower rather than silently creating a new route.
       if (window.BCMMiniSimSession) {
@@ -1836,6 +1838,7 @@
         makeSurface(cell);
         makeObject(cell);
       }
+      updateLiftMotion(liftClock);
       ensureTowerKit();
 
       buildBirds();
@@ -2109,10 +2112,12 @@
           if (Math.abs(player.radial - targetRadial) > 0.88) continue;
 
           const y = mesh ? mesh.position.y : cellWorldY(cell);
+          const priorY = mesh?.userData.liftPreviousY ?? y;
           const dy = player.y - (y + 0.72);
           candidates.push({
             cell,
             y,
+            priorY,
             dy,
             da,
             angle: surfaceAngle,
@@ -2133,16 +2138,23 @@
       }
       // Resolve the first contact from above. Never pull a descending character
       // upward through the underside of a higher platform.
-      let hit=null;
+      let hit=null, first=Infinity;
       for(const c of candidates){
-        const plane=c.y+.72;
-        if(previousY>=plane-.035 && currentY<=plane+.035 && (!hit||c.y>hit.y))hit=c;
+        const before=previousY-((c.priorY ?? c.y)+.72);
+        const after=currentY-(c.y+.72);
+        // Relative motion matters: a rising lift can catch a descending or
+        // slower ascending pilot, while a retreating floor cannot pull one down.
+        if(before<-.035 || after>.035 || after>before+1e-7)continue;
+        const closing=before-after;
+        const t=closing>1e-7?Math.max(0,Math.min(1,before/closing)):0;
+        if(t<first-1e-7 || (Math.abs(t-first)<=1e-7&&(!hit||c.y>hit.y))){
+          first=t;hit=c;
+        }
       }
       return hit;
     }
     function findLanding(player, previousY = player.y) {
       if (player.knockUntil && performance.now() < player.knockUntil) return null;
-      if (player.vy > 0) return null;
       return landingContact(surfaceCandidates(player,previousY),previousY,player.y,player.grounded,player.currentCell);
     }
 
@@ -2218,7 +2230,7 @@
 
     function interact(index) {
       const p = players[index];
-      if (!p.currentCell || p.doorCooldown > 0) return;
+      if (!p.grounded || !p.currentCell || p.doorCooldown > 0) return;
       const cell = p.currentCell;
 
       if (cell.object === "door" && cell.doorPair) {
@@ -2262,11 +2274,19 @@
     }
 
     function updateLiftMotion(time) {
-      for (const cell of tower.cells.values()) {
+      // Walk the physical meshes once, rather than scanning all meshes for
+      // every lift and all objects for every moving platform.
+      const boundObjects = new Map();
+      for (const objectMesh of objectMeshes) {
+        const cell = objectMesh.userData.cell;
+        if (cell?.surface !== "lift" || !objectMesh.userData.liftBound) continue;
+        if (!boundObjects.has(cell)) boundObjects.set(cell, []);
+        boundObjects.get(cell).push(objectMesh);
+      }
+      for (const mesh of platformMeshes) {
+        const cell = mesh.userData.cell;
         if (cell.surface !== "lift") continue;
-        const mesh = platformMeshes.find(m => m.userData.cell === cell);
-        if (!mesh) continue;
-
+        mesh.userData.liftPreviousY = mesh.position.y;
         const t = time * 0.001 * cell.motionSpeed + cell.phase;
         const base = cellBaseY(cell);
 
@@ -2305,10 +2325,8 @@
         // of leaving the object suspended in world space.
         const liftR = Math.hypot(mesh.position.x, mesh.position.z);
         const liftA = Math.atan2(mesh.position.x, mesh.position.z);
-        objectMeshes.forEach((objectMesh) => {
-          const objectCell = objectMesh.userData.cell;
-          if (!objectCell || objectCell.surface !== "lift" || !objectMesh.userData.liftBound) return;
-          if (objectCell !== cell) return;
+        mesh.rotation.y = liftA;
+        (boundObjects.get(cell) || []).forEach((objectMesh) => {
           const objectType = objectMesh.userData.objectType;
           const radialOffset = objectType === "dangerbox" || objectType === "safebox" || objectType === "box"
             ? 0.55
@@ -2351,11 +2369,9 @@
         p.y += state.y - p.liftRide.y;
         p.radial += state.radial - p.liftRide.radial;
         p.angle += angleDelta(state.angle, p.liftRide.angle);
-      } else {
-        p.radial = state.radial;
-        p.angle = state.angle;
       }
-
+      // First contact records the reference without teleporting a player who
+      // landed on the edge. The next tick carries the original local offset.
       p.liftRide = state;
     }
 
@@ -2464,7 +2480,7 @@
       }
 
       p.angle += (p.parkour?.horizontalVelocity || 0) * dt;
-      p.vy += verticalInput * trimPower * dt;
+      if (!p.grounded) p.vy += verticalInput * trimPower * dt;
       if (!p.grounded && p.vy < 0) {
         p.maxFallSpeed = Math.max(p.maxFallSpeed, -p.vy);
       }
@@ -2559,6 +2575,7 @@
         }
         p.grounded = false;
         p.liftRide = null;
+        p.currentCell = null;
       }
 
       if (!p.grounded) {
@@ -3843,7 +3860,8 @@
 
       if (tower && !root.hidden) {
         if (gameStarted) {
-          updateLiftMotion(now);
+          liftClock += dt * 1000;
+          updateLiftMotion(liftClock);
           updateBirds(now);
 
           for (let i = 0; i < (mode === "multi" ? 2 : 1); i++) {

@@ -120,3 +120,41 @@ test("swept Tower contact catches a fast fall without snapping through a platfor
   assert.equal(land([low],.9,.9,true,low.cell),low);
   assert.equal(land([],2,-3,false,null),null);
 });
+
+test("moving floors resolve relative crossings instead of a final-height teleport",()=>{
+  const land=new Function(towerSection("    function landingContact(","    function findLanding(")+";return landingContact")();
+  const rising={y:2,priorY:0,cell:{}};
+  assert.equal(land([rising],1.5,1.7,false,null),rising);
+  const retreat={y:0,priorY:2,cell:{}};
+  assert.equal(land([retreat],3,2,false,null),null);
+  assert.equal(land([rising],.2,.4,false,null),null);
+  const early={y:1,priorY:4,cell:{}},late={y:2,priorY:1,cell:{}};
+  assert.equal(land([early,late],6,0,false,null),early);
+});
+test("riders retain their own offset and follow the same platform transform",()=>{
+  const sync=new Function("platformMeshes","angleDelta",
+    towerSection("    function syncLiftRide(","    function updatePlayer(")+";return syncLiftRide");
+  const cell={surface:"lift",motion:"orbit"},mesh={userData:{cell},position:{x:0,y:4,z:10}};
+  const ride=sync([mesh],(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+  const p={grounded:true,currentCell:cell,y:4.72,radial:10.4,angle:.12,liftRide:null};
+  ride(p);
+  assert.equal(p.angle,.12);assert.equal(p.radial,10.4);
+  mesh.position={x:Math.sin(.2)*11,y:5,z:Math.cos(.2)*11};ride(p);
+  assert.ok(Math.abs(p.angle-.32)<1e-8);assert.ok(Math.abs(p.radial-11.4)<1e-8);
+  assert.ok(Math.abs(p.y-5.72)<1e-8);
+  p.grounded=false;ride(p);assert.equal(p.liftRide,null);
+  cell.motion="retract";p.grounded=true;ride(p);assert.equal(p.liftRide,null);
+});
+test("lift meshes and attached objects share rotation and preserve last contact height",()=>{
+  const cell={surface:"lift",motion:"orbit",motionSpeed:1,phase:0,sector:0};
+  const mesh={userData:{cell},position:{x:0,y:0,z:8.8},rotation:{y:0}};
+  const object={userData:{cell,liftBound:true,objectType:"box"},geometry:{parameters:{height:1}},
+    position:{set(x,y,z){Object.assign(this,{x,y,z})}},rotation:{y:0}};
+  const update=new Function("platformMeshes","objectMeshes","radius","sectorWidth","cellBaseY",
+    towerSection("    function updateLiftMotion(","    function syncLiftRide(")+";return updateLiftMotion")([mesh],[object],8.4,()=>1,()=>0);
+  update(1000);const y=mesh.position.y;
+  assert.ok(Math.abs(mesh.rotation.y-.22*Math.sin(1))<1e-8);
+  assert.equal(object.rotation.y,mesh.rotation.y);
+  assert.ok(Math.abs(object.position.y-y-.5)<1e-8);
+  update(1100);assert.equal(mesh.userData.liftPreviousY,y);
+});
