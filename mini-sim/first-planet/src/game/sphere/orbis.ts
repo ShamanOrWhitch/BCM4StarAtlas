@@ -194,9 +194,62 @@ export const THIEF = { speed: 10, hp: 3, back: 25 };
 /** Rival workshops use only physically delivered cargo; each decision is
  * spaced out so a wounded tower cannot heal on every hit. */
 export const RIVAL = { interval: 18, maxTier: 2, fleetCost: 5, repairCost: 2 };
+/** Real great-circle legs, with a bounded detour when it reduces exposure. */
+export type FreightThreat={n:Vec;range:number};
+export const FREIGHT={repairCost:2,emergencyWait:45,exposureWeight:4};
+function arcLength(a:Vec,b:Vec){
+  return Math.acos(Math.max(-1,Math.min(1,dot(a,b))))*ORBIS.radius;
+}
+export function freightLegCost(a:Vec,b:Vec,threats:FreightThreat[]){
+  const length=arcLength(a,b);
+  if(length<1e-7||!threats.length)return length;
+  const c=Math.max(-1,Math.min(1,dot(a,b)));
+  const v={x:b.x-a.x*c,y:b.y-a.y*c,z:b.z-a.z*c};
+  const dir=Math.hypot(v.x,v.y,v.z)<1e-8?tangent(a):norm(v);
+  const count=Math.max(1,Math.ceil(length/6));
+  let risk=0;
+  for(let i=0;i<count;i++){
+    const angle=length/ORBIS.radius*(i+.5)/count;
+    const q={x:a.x*Math.cos(angle)+dir.x*Math.sin(angle),y:a.y*Math.cos(angle)+dir.y*Math.sin(angle),z:a.z*Math.cos(angle)+dir.z*Math.sin(angle)};
+    for(const t of threats){
+      const d=arcLength(q,t.n);
+      if(d<t.range)risk+=1-d/t.range;
+    }
+  }
+  return length*(1+FREIGHT.exposureWeight*risk/count);
+}
+export function freightDetour(from:Vec,to:Vec,threats:FreightThreat[]):Vec|null{
+  const a=norm(from),b=norm(to);
+  let best=freightLegCost(a,b,threats),via:Vec|null=null;
+  // Fixed work per dispatch, no per-frame route search.
+  for(const t of threats){
+    const u=tangent(t.n),v={x:t.n.y*u.z-t.n.z*u.y,y:t.n.z*u.x-t.n.x*u.z,z:t.n.x*u.y-t.n.y*u.x};
+    const angle=(t.range+14)/ORBIS.radius;
+    for(let i=0;i<8;i++){
+      const phase=i*Math.PI/4;
+      const q=norm({x:t.n.x*Math.cos(angle)+(u.x*Math.cos(phase)+v.x*Math.sin(phase))*Math.sin(angle),
+        y:t.n.y*Math.cos(angle)+(u.y*Math.cos(phase)+v.y*Math.sin(phase))*Math.sin(angle),
+        z:t.n.z*Math.cos(angle)+(u.z*Math.cos(phase)+v.z*Math.sin(phase))*Math.sin(angle)});
+      if(arcLength(a,q)<5||arcLength(q,b)<5)continue;
+      const cost=freightLegCost(a,q,threats)+freightLegCost(q,b,threats);
+      if(cost+2<best){best=cost;via=q;}
+    }
+  }
+  return via;
+}
+/** Materials pay for replacements; the last transport has a slow reserve. */
+export function freightReplacement(stock:Record<LootKind,number>,wait:number,last:boolean){
+  if(wait>0)return false;
+  if(stock.board+stock.crate>=FREIGHT.repairCost){
+    const boards=Math.min(stock.board,FREIGHT.repairCost);
+    stock.board-=boards;stock.crate-=FREIGHT.repairCost-boards;
+    return true;
+  }
+  return last&&wait<=-FREIGHT.emergencyWait;
+}
 export type Hauler = {
   pirate: boolean; n: Vec; at: Vec; fwd: Vec; hp: number;
-  task: "idle" | "out" | "back" | "down"; target: Drop | null; cargo: LootKind | null; wait: number;
+  task: "idle" | "out" | "back" | "down"; target: Drop | null; cargo: LootKind | null; wait: number; via?:Vec|null;
 };
 /** captured: hacked with SupaFlex (owner 03.12.2026), ours now; level 1–3 raised with loot, yields loot from level 2. */
 export type Patrol = { home: Vec; n: Vec; at: Vec; fwd: Vec; hp: number; mode: "patrol"|"warn"|"chase"|"return"|"down"; timer: number; cool: number; phase: number };
@@ -277,7 +330,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
   };
   const newHauler = (pirate: boolean): Hauler => {
     const n = pirate ? FORTRESS : HOME;
-    return { pirate, n, at: ground(n, HAULER.lift), fwd: { x: 0, y: 0, z: 1 }, hp: pirate ? THIEF.hp : HAULER.hp, task: "idle", target: null, cargo: null, wait: 0 };
+    return { pirate, n, at: ground(n, HAULER.lift), fwd: { x: 0, y: 0, z: 1 }, hp: pirate ? THIEF.hp : HAULER.hp, task: "idle", target: null, cargo: null, wait: 0, via:null };
   };
   state.haulers.push(newHauler(false), newHauler(true));
   // Guard routes are away from the home landing corridor and distinct from fixed tower turrets.
@@ -600,7 +653,8 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
        v.haulers.filter(h=>h?.pirate===false).length!==1+v.castle||
        !v.haulers.every(h=>h&&vec(h.n)&&vec(h.at)&&vec(h.fwd)&&Number.isFinite(h.hp)&&Number.isFinite(h.wait)&&
          ["idle","out","back","down"].includes(h.task)&&(h.cargo===null||loot(h.cargo))&&
-         Number.isInteger(h.target)&&h.target>=-1&&h.target<v.drops.length))return false;
+         Number.isInteger(h.target)&&h.target>=-1&&h.target<v.drops.length&&
+         (h.via==null||(vec(h.via)&&Math.abs(Math.hypot(h.via.x,h.via.y,h.via.z)-1)<1e-5))))return false;
     state.castle=v.castle;state.materials={...v.materials};
     state.towers.forEach((t,i)=>Object.assign(t,v.towers[i]));
     if(v.patrols)state.patrols=v.patrols;
@@ -912,9 +966,9 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     if (h.target && !h.target.taken) h.target = null;
     h.cargo = null;
     h.target = null;
-    h.task = "down";
+    h.task = "down";h.via=null;
     h.wait = h.pirate ? THIEF.back : HAULER.back;
-    say(h.pirate ? "Пиратский грузовик сбит! Его груз на земле." : "Наш грузовик сбит башней. Груз на земле, новый — через 20 с.", 3);
+    say(h.pirate ? "Пиратский грузовик сбит! Его груз на земле." : "Грузовик сбит. Груз на земле. Восстановление требует досок или ящиков.", 4);
   }
 
   /** Move a hauler along the sphere toward n by step metres; true when there. */
@@ -946,29 +1000,57 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     return false;
   }
 
+  function freightThreats(h:Hauler):FreightThreat[]{
+    return state.towers.filter(t=>t.hp>0&&(h.pirate?!!t.captured&&(t.level??1)>=2:!t.captured))
+      .map(t=>({n:t.n,range:ORBIS.towerRange+6}));
+  }
+  function freightPlan(h:Hauler,destination:Vec){
+    h.via=freightDetour(h.n,norm(destination),freightThreats(h));
+  }
+  function freightReturn(h:Hauler){
+    h.target=null;h.task="back";freightPlan(h,h.pirate?FORTRESS:HOME);
+  }
+  function freightMove(h:Hauler,destination:Vec,speed:number){
+    if(h.via){
+      if(glide(h,h.via,speed))h.via=null;
+      return false;
+    }
+    return glide(h,destination,speed);
+  }
   /** Haulers: fetch marked loot home, the pirate one steals unmarked loot to the fortress. */
   function haul(d: number) {
     // Release stale reservations before dispatching any idle ship. A player
     // claim can transfer a drop from the pirate queue to the own fleet now.
-    for(const h of state.haulers)if(h.task==="out"&&(!h.target||h.target.taken||!!h.target.ours===h.pirate||(h.pirate&&!shieldUp()))){h.target=null;h.task="back";}
+    for(const h of state.haulers)if(h.task==="out"&&(!h.target||h.target.taken||!!h.target.ours===h.pirate||(h.pirate&&!shieldUp()))){freightReturn(h);}
     const taken = new Set(state.haulers.map((h) => h.target).filter(Boolean));
     for (const h of state.haulers) {
       const base = h.pirate ? FORTRESS : HOME;
       if (h.task === "down") {
-        h.wait -= d;
-        if (h.wait <= 0) Object.assign(h, newHauler(h.pirate));
+        h.wait=Math.max(-FREIGHT.emergencyWait,h.wait-d);
+        if(h.pirate&&(!shieldUp()||state.fortress.open))continue;
+        const stock=h.pirate?state.rival.stock:state.materials;
+        const ownFleet=state.haulers.filter(m=>m.pirate===h.pirate);
+        const last=ownFleet.every(m=>m.task==="down")&&ownFleet.find(m=>m.wait<=-FREIGHT.emergencyWait)===h;
+        if(freightReplacement(stock,h.wait,last)){
+          Object.assign(h,newHauler(h.pirate));
+          if(!h.pirate)say("Транспорт восстановлен на базе.",3);
+        }
         continue;
       }
       const wants = (x: Drop) => !x.taken && (h.pirate ? !x.ours : !!x.ours);
       if (h.task === "idle") {
         if (h.pirate && !shieldUp()) continue;
         let best: Drop | null = null, bd = Infinity;
-        for (const x of state.drops) {
-          if (!wants(x) || taken.has(x)) continue;
-          const dd = dist(x.at, h.at);
-          if (dd < bd) { bd = dd; best = x; }
+        const candidates=state.drops.filter(x=>wants(x)&&!taken.has(x))
+          .sort((a,b)=>dist(a.at,h.at)-dist(b.at,h.at)).slice(0,5);
+        const threats=freightThreats(h);
+        let via:Vec|null=null;
+        for(const x of candidates){
+          const n=norm(x.at),q=freightDetour(h.n,n,threats);
+          const dd=q?freightLegCost(h.n,q,threats)+freightLegCost(q,n,threats):freightLegCost(h.n,n,threats);
+          if(dd<bd){bd=dd;best=x;via=q;}
         }
-        if (best) { h.target = best; h.task = "out"; taken.add(best); }
+        if (best) { h.target = best; h.task = "out";h.via=via; taken.add(best); }
         continue;
       }
       const speed = (h.pirate ? THIEF.speed : HAULER.speed) * d;
@@ -976,22 +1058,21 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
         const x = h.target;
         // Losing the final hostile tower ends new pirate pickups, even mid-dispatch.
         // A pirate already carrying cargo can still return to its base.
-        if (!x || !wants(x) || (h.pirate && !shieldUp())) { h.target = null; h.task = "back"; continue; }
-        if (glide(h, x.at, speed)) {
+        if (!x || !wants(x) || (h.pirate && !shieldUp())) { freightReturn(h); continue; }
+        if (freightMove(h, x.at, speed)) {
           x.taken = true;
           h.cargo = x.kind;
-          h.target = null;
-          h.task = "back";
+          freightReturn(h);
         }
         continue;
       }
-      if (h.task === "back" && glide(h, base, speed)) {
+      if (h.task === "back" && freightMove(h, base, speed)) {
         if (h.cargo) {
           if (h.pirate) { state.stolen += 1; state.rival.stock[h.cargo] += 1; say(`Пираты увезли в крепость: ${LOOT_NAMES[h.cargo]}.`, 3); }
           else { state.materials[h.cargo] += 1; say(`Грузовик привёз на базу: ${LOOT_NAMES[h.cargo]}.`, 2); }
         }
         h.cargo = null;
-        h.task = "idle";
+        h.task = "idle";h.via=null;
         h.hp = h.pirate ? THIEF.hp : HAULER.hp; // repaired at its base
       }
     }
@@ -1119,7 +1200,8 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     return villageSecure(index)&&!state.patrols.some(p=>p.hp>0&&dist(p.at,at)<VILLAGE_ECONOMY.threatRange);
   }
   function villagePending(index: number) {
-    return state.drops.filter(d=>!d.taken&&d.village===index).length;
+    let count=0;for(const d of state.drops)if(!d.taken&&d.village===index)count++;
+    return count;
   }
   function updateVillageEconomy(d: number) {
     VILLAGES.forEach((v,i)=>{

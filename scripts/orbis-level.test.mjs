@@ -351,3 +351,36 @@ test("Orbis village production uses an elapsed active clock, no overflow on full
  assert.equal(step(e,.4,true,0),false);assert.ok(Math.abs(e.production-.6)<1e-8);
  assert.equal(step(e,.6,true,0),true);assert.equal(e.production,orbisMod.VILLAGE_ECONOMY.period);
 });
+
+test("Orbis freight chooses a safer spherical route without inventing a blockade",()=>{
+ const {freightDetour,freightLegCost}=orbisMod;
+ const n=a=>({x:Math.sin(a),y:0,z:Math.cos(a)});
+ const a=n(-.7),b=n(.7),threats=[{n:n(0),range:54}];
+ const via=freightDetour(a,b,threats);assert.ok(via);
+ assert.ok(Math.abs(len(via)-1)<1e-9);
+ assert.ok(freightLegCost(a,via,threats)+freightLegCost(via,b,threats)<freightLegCost(a,b,threats));
+ assert.equal(freightDetour(a,b,[]),null);
+ assert.ok(Number.isFinite(freightLegCost(a,{x:-a.x,y:-a.y,z:-a.z},threats)));
+});
+test("Orbis transport replacement costs structural cargo; a sole emergency reserve cannot deadlock the colony",()=>{
+ const {freightReplacement,FREIGHT}=orbisMod;
+ const stock={board:1,crate:1,barrel:8,backpack:4};
+ assert.equal(freightReplacement(stock,1,false),false);
+ assert.equal(freightReplacement(stock,0,false),true);
+ assert.deepEqual(stock,{board:0,crate:0,barrel:8,backpack:4});
+ assert.equal(freightReplacement(stock,-100,false),false);
+ assert.equal(freightReplacement(stock,-FREIGHT.emergencyWait+1,true),false);
+ assert.equal(freightReplacement(stock,-FREIGHT.emergencyWait,true),true);
+});
+test("Orbis wrecked freight uses delivered materials before construction and persists its waypoint",()=>{
+ const g=createOrbis(93);g.takeShip("lancer");const s=g.state;
+ s.towers.forEach(t=>t.hp=0);s.patrols.forEach(m=>{m.hp=0;m.mode="down";});
+ const h=s.haulers.find(h=>!h.pirate);
+ Object.assign(h,{hp:0,task:"down",wait:0,via:null});
+ s.materials.board=1;s.materials.crate=1;
+ g.step(.05,{});
+ assert.equal(h.task,"idle");assert.equal(s.materials.board,0);assert.equal(s.materials.crate,0);
+ h.via={x:1,y:0,z:0};h.task="back";
+ const save=g.exportColony(),fresh=createOrbis(93);
+ assert.ok(fresh.importColony(save));assert.deepEqual(fresh.exportColony(),save);
+});
