@@ -2260,22 +2260,50 @@
 
       // The cell's comic panel (ring-panels.js): platforms, spikes and a caption,
       // rebuilt when the pilot enters another cell. The boss arena keeps its own layout.
-      function buildCellPanel(world, path, node) {
-        if (!path || !node || path.panelNode === node) return;
-        path.panelNode = node;
-        if (path.panelGroup) {
-          path.room.remove(path.panelGroup);
-          path.panelGroup.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-          path.panelGroup = null;
+      // Keep two occupied rooms and one transition panel alive. Switching
+      // camera views must not rebuild physical traps or reset their clocks.
+      const RING_PANEL_CACHE_LIMIT = 3;
+      function disposeRingPanel(entry) {
+        if (!entry?.group) return;
+        entry.group.parent?.remove(entry.group);
+        const geometries = new Set();
+        entry.group.traverse(o => { if (o.geometry) geometries.add(o.geometry); });
+        geometries.forEach(g => g.dispose());
+      }
+      function detachRingPanel(world,path) {
+        if(path.panelGroup)path.room.remove(path.panelGroup);
+        for(let i=world.platforms.length-1;i>=0;i--)if(world.platforms[i].cellPanel)world.platforms.splice(i,1);
+        Object.assign(path,{panelGroup:null,panelGrid:null,spikes:[],crumbles:[],slicers:[],timedSpikes:[],flight:null});
+      }
+      function activateCachedRingPanel(world,path,entry) {
+        Object.assign(path,{panelGroup:entry.group,panelGrid:entry.grid,spikes:entry.spikes,
+          crumbles:entry.crumbles,slicers:entry.slicers,timedSpikes:entry.timedSpikes,flight:entry.flight});
+        world.platforms.push(...entry.platforms);
+        path.room.add(entry.group);
+      }
+      function rememberRingPanel(cache,node,entry) {
+        cache.delete(node);cache.set(node,entry);
+        while(cache.size>RING_PANEL_CACHE_LIMIT){
+          const key=cache.keys().next().value;
+          disposeRingPanel(cache.get(key));cache.delete(key);
         }
-        for (let i = world.platforms.length - 1; i >= 0; i -= 1) if (world.platforms[i].cellPanel) world.platforms.splice(i, 1);
-        path.spikes = [];
-        path.flight = null;
-        if (node.large || !window.BCMRingPanels) return;
+      }
+      function buildCellPanel(world,path,node) {
+        if(!path||!node||path.panelNode===node)return;
+        detachRingPanel(world,path);
+        path.panelNode=node;
+        if(node.large||!window.BCMRingPanels)return;
+        const cache=path.panelCache||(path.panelCache=new Map());
         // Owner 23.11.2026: a purple (low-gravity) cell is crossed on the jet — a flight panel
         // (ring-panels.js): pit, drifting energy gates, ceiling spikes, a rest island, bubbles.
         const flightCell = !!(node.astral && (node.astralMode === "drift" || node.astralMode === "flux") &&
           window.BCMRingPanels.buildFlightPanel);
+        const cached=cache.get(node);
+        if(cached&&cached.flightCell===flightCell){
+          activateCachedRingPanel(world,path,cached);rememberRingPanel(cache,node,cached);
+          drawRingPanelCaption(path,cached.panel);return;
+        }
+        if(cached){disposeRingPanel(cached);cache.delete(node);}
         const panel = flightCell
           ? window.BCMRingPanels.buildFlightPanel(path.panelSeed, node, { half: path.half, height: path.cellHeight, run: path.panelRun })
           : window.BCMRingPanels.buildPanel(path.panelSeed, node, { half: path.half, height: path.cellHeight, run: path.panelRun });
@@ -2306,7 +2334,7 @@
           });
           const dummy = new THREE.Object3D();
           Object.keys(cells).forEach((k) => {
-            if (!cells[k].length) return;
+            if (!cells[k].length) {kinds[k].geo.dispose();return;}
             const mesh = new THREE.InstancedMesh(kinds[k].geo, kinds[k].mat, cells[k].length);
             mesh.name = "ring-cell-blocks-" + k;
             cells[k].forEach(([c, r], n) => {
@@ -2336,6 +2364,7 @@
           }
           world.platforms.push(platform);
         });
+        if(!path.crumbles.length)plateGeo.dispose();
         path.slicers = [];
         const jawGeo = new THREE.BoxGeometry(0.9, 0.12, 1.5);
         const jawMat = path.jawMaterial || (path.jawMaterial = new THREE.MeshStandardMaterial({ color: 0xd9dee3, metalness: 0.85, roughness: 0.25, emissive: 0x330000, emissiveIntensity: 0.35 }));
@@ -2349,6 +2378,7 @@
           group.add(jaws);
           path.slicers.push({ trap: t, low, high, x: path.homeX + (t.minX + t.maxX) / 2, wasShut: false });
         });
+        if(!path.slicers.length)jawGeo.dispose();
         (panel.traps || []).filter((t) => t.kind === "timed").forEach((t, n) => {
           const row = new THREE.Group();
           row.name = "ring-cell-timed-spikes";
@@ -2377,9 +2407,16 @@
           group.add(row);
           path.spikes.push({ minX: path.homeX + s.minX, maxX: path.homeX + s.maxX });
         });
+        if(!path.spikes.length)spikeGeo.dispose();
         if (panel.flight) buildFlightPanelLook(path, group, panel, node);
         path.room.add(group);
         path.panelGroup = group;
+        rememberRingPanel(cache,node,{group,panel,flightCell,grid:path.panelGrid,spikes:path.spikes,
+          crumbles:path.crumbles,slicers:path.slicers,timedSpikes:path.timedSpikes,flight:path.flight,
+          platforms:world.platforms.filter(p=>p.cellPanel)});
+        drawRingPanelCaption(path,panel);
+      }
+      function drawRingPanelCaption(path,panel) {
         // Comic caption: the panel's name, like a narration box.
         const names = { steps: "СТУПЕНИ", bridge: "МОСТ НАД ШИПАМИ", tower: "БАШНЯ", gallery: "ГАЛЕРЕЯ" };
         const ctx = path.captionCanvas && path.captionCanvas.getContext("2d");
@@ -3448,7 +3485,7 @@
         glow.quaternion.copy(beamRotation);
         glow.renderOrder = 998;
         scene.add(glow);
-        weaponShots.push({ mesh: beam, life: 0.105, geometry, material, glow, glowGeometry, glowMaterial });
+        weaponShots.push({ mesh: beam, life: 0.105, geometry, material, glow, glowGeometry, glowMaterial, node:playerNode });
 
         if (target && target.activated) {
           damageBoss(target, shot.damage, now, Math.max(110, shot.cooldown * 0.7), player.worldX);
@@ -4672,6 +4709,13 @@
         const now = performance.now();
         if (worldState.chase) { updateRunnerChase(dt, now); return; }
         for (const player of players) {
+          const activePath=worldState.cellPath;
+          const activeNode=player.ringCurrent||activePath?.current;
+          if(activePath&&activeNode){
+            buildCellPanel(worldState,activePath,activeNode);
+            const goal=activePath.objectiveNode?.(activeNode);
+            activePath.routeStep=goal?activePath.nextDirectionToward?.(activeNode,goal):null;
+          }
           const input = getInput(player);
           const combatFrozen = Number(player.combatHitstop) > 0;
           const combatStunned = !!(player.combat && player.combat.hitstunRemaining > 0);
@@ -4688,6 +4732,8 @@
           if (direction && !player.hang) { player.facing = direction; player.moves += motionDt; }
           if (playerInput.activate) triggerAction(player.index, "activate");
           if (playerInput.floor) triggerAction(player.index, "floor");
+          if(activePath&&player.ringCurrent&&activePath.panelNode!==player.ringCurrent)
+            buildCellPanel(worldState,activePath,player.ringCurrent);
           const dashing = !combatFrozen && !!(player.combat && player.combat.dodgeRemaining > 0), previousX = player.worldX, previousVX = player.vx;
           // Run-up and stop (ring-feel.js, owner 04.12.2026 "что по движениям … PoP classic намного лучше"): the pilot
           // speeds up and slows down over a few frames and keeps its run in the air, so a running jump goes further.
@@ -5109,6 +5155,8 @@
           path.current = players[0].ringCurrent;
           path.heading = players[0].ringHeading || path.heading;
           path.returnNode = players[0].ringReturnNode || null;
+          const goal=path.objectiveNode?.(path.current);
+          path.routeStep=goal?path.nextDirectionToward?.(path.current,goal):null;
           worldState.inLargeCell = !!players[0].ringCurrent.large;
         }
         if (mode !== "multi" || players.length < 2) {
@@ -5236,6 +5284,7 @@
               if(player.ringCurrent!==view.player.ringCurrent)visibleParts[index].forEach(part=>part.visible=false);
             });
           }
+          weaponShots.forEach(shot=>{shot.mesh.visible=shot.glow.visible=!shot.node||shot.node===view.player?.ringCurrent;});
           configureCamera(view.camera, view, target);
           renderer.setViewport(view.x, view.y, view.w, view.h);
           renderer.setScissor(view.x, view.y, view.w, view.h);
@@ -5518,7 +5567,13 @@
         window.removeEventListener("keydown", keyboardMove, true);
         window.removeEventListener("keyup", keyboardMove, true);
         window.removeEventListener("resize", resize2d);
-        if (worldState.cellPath && worldState.cellPath.room) worldState.cellPath.room.parent?.remove(worldState.cellPath.room);
+        if (worldState.cellPath && worldState.cellPath.room) {
+          const path=worldState.cellPath;
+          path.panelCache?.forEach(disposeRingPanel);path.panelCache?.clear();
+          for(const key of ["metalMaterial","crateMaterial","barrelMaterial","plateMaterial","jawMaterial","spikeMaterial","flightGateMat","flightAbyssMat","flightEdgeMat","flightBubbleMat"])
+            path[key]?.dispose?.();
+          path.room.parent?.remove(path.room);
+        }
         if(worldState.chase)endRunnerChase();
         worldState.group.parent?.remove(worldState.group);
         disposeRingBossModels(worldState);

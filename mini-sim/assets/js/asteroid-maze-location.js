@@ -1045,6 +1045,29 @@
       }
       return near;
     }
+    // Continuous collision against the inflated rubble volume. The two
+    // sides of an edge use the same object, including its destroyed state.
+    function sweepRockPlugs(maze,from,to,radius) {
+      if(!from||!to)return null;
+      const delta={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z};
+      const length=Math.hypot(delta.x,delta.y,delta.z);
+      if(length<1e-8)return null;
+      let hit=null;
+      for(const plug of maze.rockPlugs||[]){
+        if(plug.broken)continue;
+        const b=plug.box;
+        const box={...b,sx:b.sx+2*radius,sy:b.sy+2*radius,sz:b.sz+2*radius};
+        if(["x","y","z"].every(k=>Math.abs(from[k]-box[k])<box["s"+k]/2))continue;
+        const t=rayBox(from,delta,box,1);
+        if(t===null||t<0||t>1||(hit&&hit.t<=t))continue;
+        const p={x:from.x+delta.x*t,y:from.y+delta.y*t,z:from.z+delta.z*t};
+        const axis=["x","y","z"].sort((u,v)=>Math.abs(Math.abs(p[u]-box[u])-box["s"+u]/2)-Math.abs(Math.abs(p[v]-box[v])-box["s"+v]/2))[0];
+        if(t<1e-8&&(p[axis]-box[axis])*delta[axis]>=0)continue;
+        const safe=Math.max(0,t-.015/length);
+        hit={plug,t,axis,x:from.x+delta.x*safe,y:from.y+delta.y*safe,z:from.z+delta.z*safe};
+      }
+      return hit;
+    }
     function mazeShotTell(maze, text) {
       setMazeStatus(text);
       maze.sinceStatus = performance.now() + 1500; // the word stays a moment before the run's line returns
@@ -1180,6 +1203,11 @@
       }
 
       // A rock heap in a passage (IDEA-068) stops the ship like a wall until the laser breaks it.
+      const sweptPlug=sweepRockPlugs(maze,maze.lastPosition,pos,radius);
+      if(sweptPlug){
+        pos.set(sweptPlug.x,sweptPlug.y,sweptPlug.z);
+        ship.velocity[sweptPlug.axis]*=.15;
+      }
       (maze.rockPlugs || []).forEach((plug) => {
         if (plug.broken) return;
         const w = plug.box;

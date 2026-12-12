@@ -154,3 +154,18 @@ return {success,failure,wallTextures,fallbackTexture};`);
  const dead=fixture(false);assert.equal(dead.first,null);assert.equal(dead.changed,false);assert.equal(dead.loaded.image,null);
  const active=fixture(true);assert.equal(active.first.width,512);assert.equal(active.first.height,256);assert.equal(active.changed,true);
 });
+
+test("intact rubble sweeps whole ship movement in both directions and breaks cleanly",()=>{
+ const code=warp.slice(warp.indexOf("    function rayBox("),warp.indexOf("    function mazeShotTell("));
+ const {sweepRockPlugs}=new Function(code+";return {sweepRockPlugs}")();
+ const plug={box:{x:0,y:0,z:0,sx:1.6,sy:8,sz:8},hp:2,broken:false};
+ const maze={rockPlugs:[plug]};
+ for(const side of [-1,1]){
+   const hit=sweepRockPlugs(maze,{x:side*8,y:0,z:0},{x:-side*8,y:0,z:0},.7);
+   assert.equal(hit.plug,plug);assert.equal(hit.axis,"x");assert.ok(Math.abs(hit.x-side*1.515)<1e-6);
+ }
+ assert.equal(sweepRockPlugs(maze,{x:-8,y:6,z:0},{x:8,y:6,z:0},.7),null);
+ assert.equal(sweepRockPlugs(maze,{x:1.5,y:0,z:0},{x:4,y:0,z:0},.7),null);
+ plug.broken=true;
+ assert.equal(sweepRockPlugs(maze,{x:-8,y:0,z:0},{x:8,y:0,z:0},.7),null);
+});
