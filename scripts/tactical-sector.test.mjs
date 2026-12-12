@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const source=readFileSync(new URL("../mini-sim/assets/js/mini-sim.js",import.meta.url),"utf8");
 const pure=source.slice(source.indexOf("  function tacticalBlock"),source.indexOf("  function tacticalAcceleration"));
-const {tacticalBlock,tacticalDetour,tacticalDesired,tacticalApproachPoint}=new Function(pure+";return {tacticalBlock,tacticalDetour,tacticalDesired,tacticalApproachPoint}")();
+const {tacticalBlock,tacticalDetour,tacticalRoute,tacticalDesired,tacticalApproachPoint}=new Function(pure+";return {tacticalBlock,tacticalDetour,tacticalRoute,tacticalDesired,tacticalApproachPoint}")();
 const a={x:0,y:0,z:0}, b={x:100,y:0,z:0}, rock={x:50,y:0,z:0,radius:8,solid:true};
 assert.equal(tacticalBlock(a,b,[]),null);
 assert.equal(tacticalBlock(a,b,[rock]),rock);
@@ -33,3 +33,26 @@ assert.equal(tacticalApproachPoint({x:95,y:0,z:0},dock).x,95);
 assert.equal(tacticalApproachPoint(a,{x:100,y:0,z:0,kind:"station",radius:10}).x,80);
 assert.equal(tacticalApproachPoint(a,{...dock,entry:{x:14,y:2,z:1}}).y,2);
 console.log("tactical routing / braking / approach: 18 checks passed");
+
+const larger={x:65,y:0,z:0,radius:30,solid:true};
+assert.equal(tacticalBlock(a,b,[rock,larger]),larger,"first contact, not closest center");
+for(const obstacles of [
+ [rock,{x:76,y:0,z:0,radius:8,solid:true}],
+ [{x:28,y:0,z:0,radius:9,solid:true},{x:55,y:0,z:0,radius:12,solid:true},{x:77,y:0,z:0,radius:8,solid:true}],
+ [{x:35,y:0,z:0,radius:13,solid:true},{x:65,y:0,z:0,radius:12,solid:true},{x:50,y:20,z:0,radius:9,solid:true}]
+]){
+ const route=tacticalRoute(a,b,obstacles);
+ assert.ok(route&&route.length>=2);
+ assert.equal(route.at(-1),b);
+ let p=a;
+ for(const q of route){assert.equal(tacticalBlock(p,q,obstacles),null);p=q;}
+}
+assert.equal(tacticalRoute(a,{x:50,y:0,z:0},[rock]),null);
+const orderCode=source.slice(source.indexOf("  function tacticalClearOrders("),source.indexOf("  // Segment/sphere clearance"));
+const state={active:true,snapshot:{objects:[{kind:"player",id:"own"}]},selected:"own",orders:[],route:[],appendOrder:false};
+const api=new Function("tactics","ship",orderCode+";return {tacticalPoint,tacticalClearOrders,tacticalStartOrder}")(state,{position:a});
+assert.ok(api.tacticalPoint(20,0));assert.ok(api.tacticalPoint(40,0,0,false,true));
+assert.equal(state.target.x,20);assert.equal(state.orders[0].x,40);
+api.tacticalStartOrder(state.orders.shift());assert.equal(state.target.x,40);
+api.tacticalClearOrders();assert.equal(state.target,null);assert.equal(state.orders.length,0);
+console.log("multi-obstacle routes and order queue pass");
