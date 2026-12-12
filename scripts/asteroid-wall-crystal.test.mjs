@@ -126,7 +126,17 @@ test("BUG-075: same temporary rubble edge and HP in flight and Ring; two hits re
   assert.equal(enterCell(world,b,"left",player),null);assert.equal(player.ringCurrent,a);assert.equal(path.current,a);
   assert.equal(player.vx,0);assert.equal(player.worldX,428.45);
   assert.match(ring,/if \(!Number\.isFinite\(x\)\) return;/);
-  assert.match(ring,/maze\.damageRockPlug\?\.\(rubble\.plug\)/);
+  // Test the current Ring targeting path against a real shared rubble edge.
+  const beamSource=ring.slice(ring.indexOf("      function ringBeamRubbleTarget("),ring.indexOf("      function renderCrewBeamShot("));
+  const getTarget=Function("maze",beamSource+";return ringBeamRubbleTarget;")({rockPlugBetween:(from,to)=>made.rockPlugBetween(maze,from,to)});
+  const facingPath={homeX:420,half:9,heading:"xp",opposite:{xp:"xn",xn:"xp",yp:"yn",yn:"yp"},neighbor:(node,dir)=>node===a&&dir==="xp"?b:node===b&&dir==="xn"?a:null};
+  plug.broken=false;plug.hp=2;
+  assert.equal(getTarget(facingPath,a,{worldX:425,facing:1},8).plug,plug);
+  assert.equal(getTarget(facingPath,b,{worldX:415,facing:-1},8).plug,plug);
+  assert.equal(getTarget(facingPath,a,{worldX:425,facing:-1},8),null);
+  plug.broken=true;
+  assert.equal(getTarget(facingPath,a,{worldX:425,facing:1},8),null);
+  assert.match(ring,/maze\.damageRockPlug\?\.\(plug\.plug\)/);
   assert.match(ring,/rightNeighbor && !maze\.rockPlugBetween/);
 });
 
