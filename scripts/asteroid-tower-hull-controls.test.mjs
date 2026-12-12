@@ -468,3 +468,25 @@ test("Mamba and Mamba EX cloak follows current engine and light output in both r
     api.dispose();
   }
 });
+
+test("Hull Dive handrails, falling and waterline are physical rather than pointer teleportation",async()=>{
+  const hull=await read("mini-sim/assets/js/hull-dive.js");
+  const start=hull.indexOf("  const floor =");
+  const end=hull.indexOf("  // Owner 30.11.2026",start);
+  const {holdCrewStep,holdHeadSubmerged}=new Function(hull.slice(start,end)+";return {holdCrewStep,holdHeadSubmerged}")();
+  const step=(p,input,water,dt=.05,wall=(_from,to)=>to)=>holdCrewStep(p,input,water,dt,wall);
+  let p={x:-4.1,y:-1.43,vy:0};
+  for(let i=0;i<25;i++)p=step(p,{dx:0,dy:1},0);
+  assert.ok(p.y>.35&&p.climbing,"climbs the physical handrail");
+  const at=p.y;p=step(p,{dx:0,dy:0},0);assert.equal(p.y,at);
+  p=step(p,{dx:1,dy:0},0);assert.ok(!p.climbing&&p.vy<0&&p.y<at);
+  for(let i=0;i<35;i++)p=step(p,{dx:0,dy:0},0);
+  assert.ok(Math.abs(p.y+1.43)<1e-6,"falls back to floor");
+  const flat=step({x:1,y:-1.43},{dx:0,dy:1},0);assert.equal(flat.y,-1.43);
+  const wall=step({x:-2.3,y:-1.43},{dx:1,dy:0},0,.05,(from,to)=>Math.min(to,-2.3));assert.equal(wall.x,-2.3);
+  let swimmer={x:0,y:-1.43};
+  assert.equal(holdHeadSubmerged(swimmer.y,.8),true);
+  for(let i=0;i<32;i++)swimmer=step(swimmer,{dx:0,dy:1},.8);
+  assert.equal(holdHeadSubmerged(swimmer.y,.8),false);
+  assert.ok(swimmer.y<=1.35);
+});

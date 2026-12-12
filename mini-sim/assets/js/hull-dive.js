@@ -8,6 +8,38 @@
   ];
   const floor = -1.85;
   const ceil = 1.55;
+  const CLIMB_RAILS = [-4.1, 0, 4.1];
+  // Real water depth and handrails share the same movement for pad, keys and touch.
+  function holdCrewStep(player,input,water,dt,constrain) {
+    const ground=floor+.42, top=ceil-.2;
+    const wet=water>.42;
+    const rail=CLIMB_RAILS.find(x=>Math.abs(x-player.x)<.42);
+    const next={x:player.x,y:player.y,vy:player.vy||0,climbing:false};
+    const dx=Math.max(-1,Math.min(1,Number(input.dx)||0)),dy=Math.max(-1,Math.min(1,Number(input.dy)||0));
+    const moveX=x=>Math.max(-6,Math.min(6,constrain(player.x,x)));
+    if(!wet && rail!==undefined && Math.abs(dx)<.35 && (Math.abs(dy)>.08||player.climbing)){
+      next.x=moveX(player.x+(rail-player.x)*Math.min(1,dt*14));
+      next.y=Math.max(ground,Math.min(top,player.y+dy*1.55*dt));
+      next.vy=0;next.climbing=next.y>ground+.04||dy>0;
+    }else{
+      next.x=moveX(player.x+dx*(wet?1.7:2.5)*dt);
+      if(wet){
+        const surface=floor+water*3.15;
+        // Swim deliberately to the air above the water, then float at its surface.
+        const rest=Math.max(ground,Math.min(top,surface-.38));
+        next.vy=Math.abs(dy)>.08?dy*1.7:Math.max(-.7,Math.min(.7,(rest-player.y)*2));
+        next.y=Math.max(ground,Math.min(top,player.y+next.vy*dt));
+      }else{
+        next.vy=Math.max(-5,next.vy-9.8*dt);
+        next.y=Math.max(ground,player.y+next.vy*dt);
+        if(next.y<=ground)next.vy=0;
+      }
+    }
+    return next;
+  }
+  function holdHeadSubmerged(y,water,height=1.42) {
+    return water>.015 && floor+water*3.15 > y+.16+Math.max(.2,height*.36);
+  }
 
   // Owner 30.11.2026 (IDEA-045, mini-sim/SHIP_REPAIR.md): the hold works on the ship's own damage, one state for
   // every game (window.BCMShipDamage, ship-damage-core.js). BCMHullRepairState stays as a view of it by compartment,
@@ -152,7 +184,7 @@
       '<div style="display:flex;gap:5px;pointer-events:auto;flex-wrap:wrap;max-width:min(64vw,520px)">' +
       '<button type="button" data-hull-control="left" aria-label="' + say("Идти влево", "Move left") + '">◀</button>' +
       '<button type="button" data-hull-control="right" aria-label="' + say("Идти вправо", "Move right") + '">▶</button>' +
-      '<button type="button" data-hull-control="up" aria-label="' + say("Плыть вверх", "Move up") + '">▲</button>' +
+      '<button type="button" data-hull-control="up" aria-label="' + say("Плыть / взобраться вверх", "Swim / climb up") + '">▲</button>' +
       '<button type="button" data-hull-control="down" aria-label="' + say("Плыть вниз", "Move down") + '">▼</button></div>' +
       '<div style="display:flex;gap:5px;pointer-events:auto;flex-wrap:wrap;max-width:min(72vw,560px);justify-content:flex-end">' +
       '<button type="button" data-hull-control="helm" aria-label="' + say("Штурвал", "Helm") + '">⌖</button>' +
@@ -218,7 +250,7 @@
       const id=survivalShip&&survivalShip===selectionShip&&player.crew
         ?voyageCore?.crewSeatId?.(survivalShip,player.crew.shipSeat,player.crew.shipDuty):null;
       player.survival=id?core()?.claimCrewSurvival?.(id):null;
-      player.recovering=false;
+      player.recovering=false;player.climbing=false;player.vy=0;
     }
     if (crewEl) {
       crewEl.textContent = "P" + players.map((_, index) => index + 1).join(" / P");
@@ -432,7 +464,7 @@
     window.BCMHullDive.kit = () => ({ name: kitName, sprites: Object.keys(kitSprites), hiddenBoxes: stationProps.filter((m) => !m.visible).length, plates: plateDressing ? plateDressing.current() : {} });
     // Read only, for QA and the HUD: where each crew member stands and what they hold.
     window.BCMHullDive.crew = () => players.map((player, index) => ({
-      x: +player.x.toFixed(2), station: stationAt(player),
+      x: +player.x.toFixed(2), y:+player.y.toFixed(2), climbing:!!player.climbing, station: stationAt(player),
       holds: helmOwner === index ? "helm" : postOf(index),
     }));
     /** X: leave the station held, or take the free station of the zone stood in. True when something happened. */
@@ -853,6 +885,11 @@
 
       stationFallbacks.engine=scene.children.slice(enginePropsFrom);
       stationProps.push(...scene.children.slice(propsFrom));
+      // Access rails are part of the compartment, not a station kit decoration.
+      for(const x of CLIMB_RAILS){
+        for(const side of [-1,1])addHullPart(new THREE.BoxGeometry(.045,2.8,.09),hullMetal,x+side*.18,floor+1.4,.38);
+        for(let rung=0;rung<9;rung++)addHullPart(new THREE.BoxGeometry(.4,.045,.11),hullMetal,x,floor+.25+rung*.3,.41);
+      }
       // Sliding bulkheads with reinforced guide rails and visible sealing status.
       [-2,2].forEach((x,index)=>{
         const frameMat=new THREE.MeshStandardMaterial({color:0x506678,metalness:.75,roughness:.38});
@@ -1062,14 +1099,10 @@
           playerIndex: action === "repair" ? repairer : crewIndex,
           roomIndex,
           partId: action === "repair" ? target.id : "",
-          blockedNotice: false
+          blockedNotice: false, targetX:point.x,targetY:point.y
         };
         try { canvas.setPointerCapture(event.pointerId); } catch (e) {}
-        if (action === "drag") {
-          const mover=players[crewIndex];
-          mover.x = D?D.constrainCrewX(mover.x,Math.max(-6,Math.min(6,point.x))):Math.max(-6,Math.min(6,point.x));
-          players[crewIndex].y = Math.max(floor + 0.3, Math.min(ceil - 0.2, point.y));
-        }
+        // Drag is an input order, not a teleport through the compartment.
       });
       canvas.addEventListener("pointermove", (event) => {
         if (!pointerInteraction || event.pointerId !== pointerInteraction.pointerId) return;
@@ -1077,10 +1110,7 @@
         if (pointerInteraction.action === "drag") {
           const player = players[pointerInteraction.playerIndex];
           if (!player) return;
-          const D=core();
-          player.x = D?D.constrainCrewX(player.x,Math.max(-6,Math.min(6,point.x))):Math.max(-6,Math.min(6,point.x));
-          player.y = Math.max(floor + 0.3, Math.min(ceil - 0.2, point.y));
-          if (player.sprite) player.sprite.position.set(player.x, player.y + 0.16, 0.82 + pointerInteraction.playerIndex * 0.015);
+          pointerInteraction.targetX=point.x;pointerInteraction.targetY=point.y;
         } else if (pointerInteraction.action === "pump") {
           const roomIndex = roomAt(point.x);
           const surface = floor + Math.max(0.04, water[roomIndex] * 3.15);
@@ -1155,6 +1185,14 @@
       if (!r3Down) padExitArmed = true;
       else if (padExitArmed) { padClosedAt = performance.now(); finish(); return; }
       const inputs = players.map((player, index) => playerInput(index, assignedPads[index]));
+      if(pointerInteraction?.action==="drag"){
+        const i=pointerInteraction.playerIndex,p=players[i];
+        if(p&&i!==helmOwner&&!postOf(i)&&!p.recovering){
+          const axis=d=>Math.max(-1,Math.min(1,d*3));
+          inputs[i].dx=axis(pointerInteraction.targetX-p.x);
+          inputs[i].dy=axis(pointerInteraction.targetY-p.y);
+        }
+      }
       const submergedRooms = players.map((player) => water[roomAt(player.x)] > 0.42);
       survivalCarry+=dt*1000;
       const survivalMs=Math.floor(survivalCarry+1e-6);
@@ -1165,7 +1203,8 @@
         if(!before)return;
         const room=roomAt(player.x);
         if(before.incapacitated)player.recovering=true;
-        if(survivalMs>0)lease.advance(survivalMs,D.ROOMS[room].id,player.recovering,submergedRooms[index]);
+        const headUnder=holdHeadSubmerged(player.y,water[room],player.sprite?.scale.y||1.42);
+        if(survivalMs>0)lease.advance(survivalMs,D.ROOMS[room].id,player.recovering,headUnder);
         const after=lease.read();
         if(after?.incapacitated)player.recovering=true;
         if(player.recovering&&after?.health>=25)player.recovering=false;
@@ -1213,14 +1252,8 @@
           enginePower = Math.max(0, Math.min(1, enginePower + input.dy * dt * 0.7));
           flightHeading = Math.max(-1, Math.min(1, flightHeading + input.dx * dt * 0.75));
         } else {
-          const speed = submergedRooms[index] ? 1.7 : 2.5;
-          const nextX=player.x+input.dx*speed*dt;
-          player.x=D?D.constrainCrewX(player.x,nextX):nextX;
-          if (submergedRooms[index]) {
-            player.y += input.dy * speed * dt;
-          } else {
-            player.y += (floor + 0.42 - player.y) * Math.min(1, dt * 8);
-          }
+          const next=holdCrewStep(player,input,water[roomAt(player.x)],dt,(from,to)=>D?D.constrainCrewX(from,to):to);
+          Object.assign(player,next);
         }
         player.x = Math.max(-6, Math.min(6, player.x));
         player.y = Math.max(floor + 0.3, Math.min(ceil - 0.2, player.y));
@@ -1255,8 +1288,8 @@
           window.BCMCrewCore.applyPlatformSprite(player.sprite, {
             facing: player.facing,
             moving: Math.abs(input.dx) > 0.04 || Math.abs(input.dy) > 0.04,
-            grounded: !submergedRooms[index],
-            vy: input.dy,
+            grounded: !submergedRooms[index]&&!player.climbing&&player.y<=floor+.46,
+            vy: player.climbing?input.dy:player.vy||0,
             crew: player.crew,
             index: index,
             y: player.y + 0.16
