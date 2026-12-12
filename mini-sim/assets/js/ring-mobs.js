@@ -91,7 +91,7 @@
       offset: Number(o.offset) || 0, dir: Number(o.dir) < 0 ? -1 : 1, v: 0,
       y: kind === "spider" ? spec.hang : 0, t: 0, clock: 0, flash: 0, phase: (Number(o.phase) || 0),
       puddles: [], shells: [], nextPuddle: 1.0, cooldown: 1.0, glance: 0, stagger: 0,
-      home: Number(o.offset)||0, alert:0, rest:0, shellId:0, placed:false
+      home: Number(o.offset)||0, alert:0, rest:0, lastSeen:null, pursuitAge:0, shellId:0, placed:false
     };
     var height = spec.height;
     var width = height * ASPECT[KINDS.indexOf(kind)];
@@ -221,20 +221,36 @@
         }
       } else {
         if(typeof solid==="function"){
-          var delta=tx-s.offset;
-          if(sight&&Math.abs(delta)<4.2&&Math.abs(ty-s.y)<1.4&&!s.rest&&Math.abs(s.offset-s.home)<4.5)s.alert=1.5;
-          else s.alert=Math.max(0,s.alert-d);
-          if(s.state==="pursue"&&(s.t>=3.5||s.alert<=0||Math.abs(s.offset-s.home)>=4.5)){
-            go("return");s.rest=2;s.alert=0;
+          // Infantry only reacts to observed positions within perception range.
+          // A hidden pilot never updates the remembered location.
+          var observed=sight&&Math.abs(tx-s.offset)<4.2&&Math.abs(ty-s.y)<1.4;
+          var chasing=s.state==="pursue"||s.state==="search";
+          var low=Math.max(-chargeLimit,s.home-4.5),high=Math.min(chargeLimit,s.home+4.5);
+          if(chasing)s.pursuitAge+=d;
+          if(observed&&!s.rest&&(chasing||s.state==="walk")&&Math.abs(s.offset-s.home)<4.5){
+            s.lastSeen=Math.max(low,Math.min(high,tx));s.alert=1.5;
+            if(s.state==="walk"){s.pursuitAge=0;go("pursue");}
+            else if(s.state==="search")go("pursue");
+          }else s.alert=Math.max(0,s.alert-d);
+          chasing=s.state==="pursue"||s.state==="search";
+          if(chasing&&(s.pursuitAge>=3.5||s.alert<=0||Math.abs(s.offset-s.home)>=4.5-.001)){
+            go("return");s.rest=2;s.alert=0;s.lastSeen=null;
           }
-          if(s.state==="walk"&&s.alert>0&&!s.rest)go("pursue");
           if(s.state==="pursue"){
-            if(sight&&Math.abs(delta)>.3)s.dir=delta<0?-1:1;
-            if(!sight||Math.abs(delta)>.55)s.offset+=s.dir*spec.speed*1.18*d;
-            s.offset=Math.max(-chargeLimit,Math.min(chargeLimit,s.offset));
+            var delta=s.lastSeen===null?0:s.lastSeen-s.offset;
+            if(Math.abs(delta)>.55){
+              s.dir=delta<0?-1:1;
+              s.offset+=s.dir*Math.min(Math.abs(delta)-.5,spec.speed*1.18*d);
+              s.offset=Math.max(low,Math.min(high,s.offset));
+            }else if(!observed)go("search");
+          }else if(s.state==="search"){
+            // Stop at the last sighting and look around; do not follow the
+            // hidden target's coordinates or restart the pursuit deadline.
+            if(s.t>=.25&&Math.floor((s.t-d)/.25)!==Math.floor(s.t/.25))s.dir*=-1;
+            if(s.t>=.65){go("return");s.alert=0;s.lastSeen=null;s.rest=2;}
           }else if(s.state==="return"){
             var back=s.home-s.offset;
-            if(Math.abs(back)<.15){go("walk");s.alert=0;s.rest=2;}
+            if(Math.abs(back)<.15){go("walk");s.alert=0;s.lastSeen=null;s.rest=2;s.pursuitAge=0;}
             else {s.dir=back<0?-1:1;s.offset+=s.dir*Math.min(Math.abs(back),spec.speed*d);}
           }else patrol(spec.speed, d, limit);
         }else patrol(spec.speed, d, limit);
@@ -247,8 +263,8 @@
           if(s.state==="charge"){go("stuck");}
           else if(s.state==="drop"||s.state==="swoop"){
             go(kind==="spider"?"climb":"rise");s.cooldown=1.5;
-          }else if(s.state==="pursue"){go("return");s.alert=0;s.rest=2;s.dir*=-1;}
-          else if(s.state==="return"){go("walk");s.alert=0;s.rest=2;s.dir*=-1;}
+          }else if(s.state==="pursue"){go("search");s.dir*=-1;}
+          else if(s.state==="return"){go("walk");s.alert=0;s.lastSeen=null;s.pursuitAge=0;s.rest=2;s.dir*=-1;}
           else if(s.state==="walk"||s.state==="fly"||s.state==="hang"||kind==="ice"){s.dir*=-1;s.v=0;}
         }
       }

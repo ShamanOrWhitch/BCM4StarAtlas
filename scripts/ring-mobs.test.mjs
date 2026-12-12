@@ -167,3 +167,30 @@ test("Ring infantry has finite pursuit and returns even when the player stays vi
  const blocked=M.create("base",{offset:-1,dir:1});
  for(let i=0;i<180;i++){const f=blocked.step(1/60,{near:true,targetOffset:2,targetY:0,solidAt:(x,y0,y1)=>x>=0&&x<1&&y0<2&&y1>0});assert.notEqual(f.state,"pursue");}
 });
+
+function exerciseLastSighting(M,assert){
+ const make=()=>M.create("base",{offset:-2,dir:1,limit:2.15,chargeLimit:6.5});
+ const left=make(),right=make(),solidAt=()=>false;
+ for(let n=0;n<10;n++){
+   const f=left.step(.05,{near:true,targetOffset:-.4,targetY:0,solidAt});
+   right.step(.05,{near:true,targetOffset:-.4,targetY:0,solidAt});
+   assert.equal(f.state,"pursue");
+ }
+ let searched=false,returned=false,peak=-Infinity;
+ for(let n=0;n<80;n++){
+   const a=left.step(.05,{near:false,targetOffset:-8,targetY:0,solidAt});
+   const b=right.step(.05,{near:false,targetOffset:8,targetY:0,solidAt});
+   assert.equal(a.offset,b.offset);assert.equal(a.state,b.state);
+   if(a.state==="pursue"||a.state==="search")peak=Math.max(peak,a.offset);
+   searched||=a.state==="search";returned||=a.state==="return";
+ }
+ assert.ok(searched&&returned);assert.ok(peak<-.39);
+ const m=make();let returning=false;
+ for(let n=0;n<100;n++){
+   const f=m.step(.05,{near:n%8!==0,targetOffset:1.5,targetY:0,solidAt});
+   returning||=f.state==="return";
+ }
+ assert.ok(returning);
+}
+
+test("Ring infantry searches its last sighting, ignores hidden coordinates and cannot renew a pursuit forever",()=>exerciseLastSighting(mobs(),assert));
