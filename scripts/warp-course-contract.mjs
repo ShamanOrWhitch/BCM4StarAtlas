@@ -8,7 +8,7 @@ export function checkWarpCourse(source) {
   assert.ok(start>=0&&end>start&&angle,"production course functions");
   const duration=Number(source.match(/const WARP_DURATION = (\d+)/)?.[1]);
   assert.equal(duration,42);
-  const f=new Function("WARP_DURATION",source.slice(start,end)+"\n"+angle+"\nreturn {warpSpeedMultiplier,warpCourseProgress,warpPilotSpeed,warpObstacleProgress,buildWarpCourse,warpLayerCrossing,angleDifference}")(duration);
+  const f=new Function("WARP_DURATION",source.slice(start,end)+"\n"+angle+"\nreturn {warpSpeedMultiplier,warpCourseProgress,warpPilotSpeed,warpObstacleProgress,buildWarpCourse,warpLayerCrossing,angleDifference,warpLayerGeometry,warpHazardHit}")(duration);
   assert.equal(f.warpSpeedMultiplier(0),4);
   assert.equal(f.warpSpeedMultiplier(42),24);
   assert.equal(f.warpPilotSpeed(42,true,1),30);
@@ -24,7 +24,7 @@ export function checkWarpCourse(source) {
     const layers=f.buildWarpCourse(rng(seed));
     assert.equal(layers.length,24);
     assert.deepEqual(layers,f.buildWarpCourse(rng(seed)));
-    assert.equal(new Set(layers.map(l=>l.type)).size,5);
+    assert.equal(new Set(layers.map(l=>l.type)).size,8);
     let prior={at:0,safeAngle:Math.PI/2,progress:0};
     for(const layer of layers){
       assert.ok(layer.at>prior.at&&layer.at<42&&layer.progress>prior.progress);
@@ -33,7 +33,12 @@ export function checkWarpCourse(source) {
         const sweep=layer.sweepAngle+layer.at*layer.sweepSpeed;
         assert.ok(Math.min(Math.abs(f.angleDifference(layer.safeAngle,sweep)),Math.abs(f.angleDifference(layer.safeAngle,sweep+Math.PI)))>layer.obstacleWidth);
       }
-      if(layer.type==="spikes")assert.ok(layer.blockedAngles.every(a=>Math.abs(f.angleDifference(a,layer.safeAngle))>layer.obstacleWidth));
+      if(layer.type==="spikes"||layer.type==="driftSpikes")assert.ok(layer.blockedAngles.every(a=>Math.abs(f.angleDifference(a,layer.safeAngle))>layer.obstacleWidth));
+      if(layer.type!=="boost"&&layer.type!=="launcher")for(let k=0;k<=8;k++){
+        const t=layer.at-layer.halfWindow+2*layer.halfWindow*k/8;
+        assert.equal(f.warpHazardHit(layer,layer.safeAngle,t),false,"reachable throughout obstacle depth");
+      }
+      if(layer.type==="splitGate")assert.equal(f.warpHazardHit(layer,layer.alternateAngle,layer.at),false);
       prior=layer;
     }
   }

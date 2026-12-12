@@ -68,7 +68,15 @@ test("Room 0 uses speed level 3 temporarily and restores its previous setting", 
 
 test("Tower seed generation is gentler; keyboard/touch slow down without slowing gamepad", async () => {
   const tower = await read("mini-sim/tower/assets/js/tower.js");
-  assert.match(tower, /const maxDelta = wide \? 1 \+ Math\.floor\(rand\(\) \* 3\) : \(level % 4 === 0 \? 2 : 1\)/);
+  // Geometry, not a historical random-expression spelling, is the contract.
+  const section=(a,b)=>tower.slice(tower.indexOf(a),tower.indexOf(b,tower.indexOf(a)+a.length));
+  const generate=new Function("CONFIG",section("  function mulberry32(","  function configAssets(")+
+    section("  function generateTower(","  function boot(")+";return generateTower")({});
+  for(let seed=0;seed<128;seed++){
+    const t=generate(seed);
+    for(let i=1;i<t.path.length;i++){const d=(t.path[i]-t.path[i-1]+t.sectors)%t.sectors;assert.ok(Math.min(d,t.sectors-d)<=2);}
+    assert.equal(t.servicePath.length,t.levels-4);
+  }
   assert.match(tower, /temperament < 0\.28 \? 0\.87 : 0\.78/);
   assert.match(tower, /const sideCount = 1 \+ Math\.floor\(rand\(\) \* 2\)/);
   assert.match(tower, /objectRoll < 0\.22/);
@@ -80,7 +88,12 @@ test("Tower seed generation is gentler; keyboard/touch slow down without slowing
   assert.match(tower, /let width = platformWidth;/);
   assert.match(tower, /let depth = 1\.9;/);
   assert.match(tower, /const angularReach = Math\.atan2\(platformHalfWidth \+ footContactReach, Math\.max\(1, surfaceRadius\)\)/);
-  assert.match(tower, /Math\.abs\(player\.radial - targetRadial\) > 0\.88/);
+  const contact=new Function(section("  function angleDelta(","  // Crew background cutout")+
+    section("    function landingContact(","    function findLanding(")+";return landingContact")();
+  const platform={y:0,priorY:0,cell:{},angle:0,priorAngle:0,radial:10,priorRadial:10,angularReach:.2};
+  const pose=radial=>({angle:0,radial});
+  assert.equal(contact([platform],1.72,-.28,false,null,{from:pose(10.87),to:pose(10.87)}),platform);
+  assert.equal(contact([platform],1.72,-.28,false,null,{from:pose(10.89),to:pose(10.89)}),null);
   assert.match(tower, /function makeJetFlameTexture\(color\)/);
   assert.match(tower, /function makeBoostCrateLidTexture\(boostType\)/);
   assert.match(tower, /for \(let level = 4; level < levels - 4; level \+= 5\)/);
@@ -115,7 +128,8 @@ test("Warp Tube speed multiplier climbs from 4x to 24x with shared scene and sou
   assert.match(warp, /localSession\.activeSeeds\.warp = warpRunSeed/);
   assert.match(warp, /const speed = warpPilotSpeed\(state\.elapsed, boosted,/);
   assert.match(warp, /Math\.max\(4, Math\.min\(24,/);
-  assert.match(warp, /layer\.sweepAngle \+ layer\.at \* layer\.sweepSpeed/);
+  assert.match(warp, /warpLayerGeometry\(layer,state\.elapsed\)/);
+  // checkWarpCourse above validates the actual moving sweeper at contact.
   assert.match(location, /const runtime = engine\.getRuntime\(\)/);
   assert.match(location, /if \(engine\.setSpeedMode\) engine\.setSpeedMode\(2\)/);
 });

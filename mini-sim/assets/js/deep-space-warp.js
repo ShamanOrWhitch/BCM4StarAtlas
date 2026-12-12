@@ -2412,6 +2412,9 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       state.playerX = 0;
       state.playerY = 0;
       state.playerAngle = Math.PI / 2;
+      state.steerVelocity = 0;
+      state.pointerTarget = null;
+      state.pointerDown = false;
       state.steerBank = 0;
       state.tubeRoll = 0;
       state.tilt.value = 0;
@@ -2449,6 +2452,8 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       warpAsteroidShieldAt = -1e9;
       state.warpCleanPasses = 0;
       state.warpPickups = 0;
+      state.warpCombo = 0;
+      state.warpBestCombo = 0;
       tubeTitle.textContent = "WARP IN PROGRESS";
       state.warpPreviewClass = null;
       updateWarpTierPreviewButtons();
@@ -2490,6 +2495,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       warpAsteroidShieldAt = now;
       state.shields = Math.max(0, Number(state.shields || 0) - 25);
       state.warpAsteroidShieldHits = Number(state.warpAsteroidShieldHits || 0) + 1;
+      state.warpCombo = 0;
       tubeShield.style.width = state.shields + "%";
       tubeMeta.textContent = "SHIELDS " + state.shields + "% · HULL HITS " +
         Number(state.warpCollisionCount || 0) + " · АСТЕРОИД";
@@ -2521,7 +2527,9 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       tubeTitle.textContent = success ? "WARP STABLE" : "WARP DISTURBED";
       tubeResultTitle.textContent = success ? "Переход завершён" : "Защита туннеля перегружена";
       tubeResultText.textContent = success
-        ? "Координаты " + sectorText(state.target) + " подтверждены. Автоматический вход в сектор…"
+        ? "Координаты " + sectorText(state.target) + " подтверждены. Чистых проходов: " +
+          (state.warpCleanPasses||0) + " · бонусы: " + (state.warpPickups||0) +
+          " · серия: " + (state.warpBestCombo||0) + ". Автоматический вход в сектор…"
         : "Пилот получил слишком много попаданий. Повторите короткий участок или отмените переход — корабль останется на прежнем месте.";
       tubeRetry.hidden = success;
       tubeAbort.textContent = "ОТМЕНА";
@@ -3110,6 +3118,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     window.addEventListener("blur",()=>{
       state.keys={};
       state.touch.left=state.touch.right=false;
+      state.pointerDown=false;state.pointerTarget=null;
     });
 
     // The course, steering and collisions run on the same active clock.
@@ -3157,12 +3166,12 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     // tunnel distance. No late-game compression of the steering windows.
     function buildWarpCourse(rng) {
       const phrases = [
-        ["gate", "spikes", "gate", "boost"],
-        ["sweeper", "gate", "spikes", "launcher"],
-        ["gate", "gate", "sweeper", "boost"],
-        ["spikes", "sweeper", "gate", "launcher"],
-        ["gate", "spikes", "sweeper", "boost"],
-        ["sweeper", "gate", "gate", "launcher"]
+        ["gate", "driftSpikes", "splitGate", "boost"],
+        ["sweeper", "iris", "spikes", "launcher"],
+        ["splitGate", "gate", "sweeper", "boost"],
+        ["spikes", "driftSpikes", "iris", "launcher"],
+        ["gate", "iris", "sweeper", "boost"],
+        ["sweeper", "splitGate", "driftSpikes", "launcher"]
       ];
       const startPhrase = Math.floor(rng()*phrases.length);
       const layers = [];
@@ -3180,9 +3189,14 @@ function warpSectorPlanetCard(core, x, y, jumps) {
           // The sweep is safely perpendicular to the suggested lane at
           // contact; spikes leave that same lane clear. No forced collision.
           const sweepAngle=wrap(safeAngle+Math.PI/2-at*sweepSpeed);
-          const blockedAngles=type==="spikes" ? [-1.4,1.4,Math.PI].map(a=>wrap(safeAngle+a+(rng()-0.5)*0.18)) : [];
+          const blockedAngles=["spikes","driftSpikes"].includes(type)
+            ? [-1.4,1.4,Math.PI].map(a=>wrap(safeAngle+a+(rng()-0.5)*0.18)) : [];
+          const motionSpeed=0.85+rng()*.65;
           layers.push({progress:warpObstacleProgress(at),at,type,safeAngle,
             gapHalf:section===0?1.05:0.94,blockedAngles,sweepAngle,sweepSpeed,
+            alternateAngle:wrap(safeAngle+direction*2.15),
+            motionAmp:type==="iris"?.42:.34,motionSpeed,
+            halfWindow:type==="sweeper"?.15:type==="iris"?.14:.10,
             obstacleWidth:type==="sweeper"?0.20:0.15,resolved:false});
         }
       }
@@ -3193,6 +3207,96 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       if(layer.resolved || elapsed < layer.at) return null;
       const ratio=elapsed>previousElapsed ? Math.max(0,Math.min(1,(layer.at-previousElapsed)/(elapsed-previousElapsed))) : 1;
       return previousAngle+angleDifference(angle,previousAngle)*ratio;
+    }
+
+    // A bounded angular motor shared by every input source. Integrate the
+    // acceleration ramp analytically so 10 and 60 FPS cover the same arc.
+    function warpSteerStep(angle,velocity,steer,dt) {
+      const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+      const v=clamp(Number(velocity)||0,-2.2,2.2);
+      const target=-clamp(Number(steer)||0,-1,1)*2.2;
+      const duration=Math.max(0,Number(dt)||0);
+      const rate=Math.abs(target)<Math.abs(v)||target*v<0?14:10;
+      const sign=Math.sign(target-v),ramp=Math.min(duration,Math.abs(target-v)/rate);
+      const delta=v*ramp+sign*rate*ramp*ramp*.5+target*(duration-ramp);
+      const next=v+sign*rate*ramp;
+      return {angle:Math.atan2(Math.sin(angle+delta),Math.cos(angle+delta)),velocity:next};
+    }
+
+    // Drawing and collision use these same moving gaps and hazard edges.
+    function warpLayerGeometry(layer,time) {
+      const phase=(time-layer.at)*(layer.motionSpeed||1);
+      const move=Math.sin(phase)*(layer.motionAmp||0);
+      if(layer.type==="gate")return {gaps:[{angle:layer.safeAngle,half:layer.gapHalf}]};
+      if(layer.type==="splitGate")return {gaps:[
+        {angle:layer.safeAngle,half:layer.gapHalf*.88},
+        {angle:layer.alternateAngle,half:.61}]};
+      if(layer.type==="iris")return {gaps:[
+        {angle:layer.safeAngle+move,half:layer.gapHalf-.18*Math.abs(Math.sin(phase))}]};
+      if(layer.type==="sweeper"){
+        const angle=layer.sweepAngle+time*layer.sweepSpeed;
+        return {blocked:[{angle,half:layer.obstacleWidth},{angle:angle+Math.PI,half:layer.obstacleWidth}]};
+      }
+      if(layer.type==="spikes"||layer.type==="driftSpikes")return {blocked:layer.blockedAngles.map(angle=>({
+        angle:angle+(layer.type==="driftSpikes"?move:0),half:layer.obstacleWidth}))};
+      return {pickup:{angle:layer.safeAngle,half:layer.type==="launcher"?.68:.72}};
+    }
+
+    function warpBlockedSpans(gaps) {
+      const tau=Math.PI*2,arcs=[];
+      for(const gap of gaps){
+        const angle=((gap.angle%tau)+tau)%tau,lo=angle-gap.half,hi=angle+gap.half;
+        if(lo<0)arcs.push([lo+tau,tau],[0,hi]);
+        else if(hi>tau)arcs.push([lo,tau],[0,hi-tau]);
+        else arcs.push([lo,hi]);
+      }
+      arcs.sort((a,b)=>a[0]-b[0]);
+      const result=[];let cursor=0;
+      for(const [lo,hi] of arcs){if(lo>cursor)result.push([cursor,lo]);cursor=Math.max(cursor,hi);}
+      if(cursor<tau)result.push([cursor,tau]);
+      return result;
+    }
+
+    function warpHazardHit(layer,angle,time,shipHalf=.085) {
+      const geometry=warpLayerGeometry(layer,time);
+      if(geometry.gaps)return !geometry.gaps.some(g=>Math.abs(angleDifference(angle,g.angle))<=g.half-shipHalf);
+      return (geometry.blocked||[]).some(g=>Math.abs(angleDifference(angle,g.angle))<g.half+shipHalf);
+    }
+
+    // A finite depth obstacle contacts the ship before and after its centre.
+    // Fixed sample positions (60 Hz along the obstacle, not render frames)
+    // prevent a slow frame or a late dodge from skipping an occupied interval.
+    function advanceWarpLayer(layer,previousElapsed,elapsed,previousAngle,angle,angleAt) {
+      if(layer.resolved)return null;
+      const sample=typeof angleAt==="function"?angleAt:t=>{
+        const f=elapsed>previousElapsed?Math.max(0,Math.min(1,(t-previousElapsed)/(elapsed-previousElapsed))):1;
+        return previousAngle+angleDifference(angle,previousAngle)*f;
+      };
+      if(layer.type==="boost"||layer.type==="launcher"){
+        if(warpLayerCrossing(layer,elapsed,previousElapsed,previousAngle,angle)===null)return null;
+        const at=sample(layer.at),pad=warpLayerGeometry(layer,layer.at).pickup;
+        layer.resolved=true;
+        return {hit:false,collected:Math.abs(angleDifference(at,pad.angle))<=pad.half,angle:at};
+      }
+      const half=Number(layer.halfWindow)||.10,start=layer.at-half,end=layer.at+half;
+      if(elapsed<start)return null;
+      const intervals=Math.max(1,Math.ceil((end-start)*60));
+      let index=Number(layer.sampleIndex)||0;
+      while(index<=intervals){
+        const t=start+(end-start)*index/intervals;
+        if(t>elapsed+1e-9)break;
+        const at=sample(t);
+        index++;layer.sampleIndex=index;
+        if(warpHazardHit(layer,at,t)){
+          layer.resolved=true;
+          return {hit:true,collected:false,angle:at};
+        }
+      }
+      if(index>intervals){
+        layer.resolved=true;
+        return {hit:false,collected:false,angle:sample(end)};
+      }
+      return null;
     }
 
     function tubeSectionBlend(values, elapsed) {
@@ -6443,25 +6547,33 @@ return axialRoll + swayRoll + ahead * 0.12 +
         return Math.min(1, 0.055 / (distance + 0.05));
       };
       state.layers.forEach((layer) => {
+        if(layer.resolved)return;
         const distance = layer.progress - routeProgress;
-        const d = obstacleDepth(distance);
+        const d = state.elapsed>=layer.at&&state.elapsed<=layer.at+(layer.halfWindow||.1)
+          ? 1 : obstacleDepth(distance);
         if (d == null) return;
         const rx = radiusX(d);
         const strokeWidth = Math.max(5, rx * 0.065);
-        if (layer.type === "gate") {
-          // Show a broken segmented barrier and leave the exact collision-safe gap open.
-          // Small breaks between segments keep it from reading as a solid decorative hoop.
-          const pieces = 32;
-          for (let i = 0; i < pieces; i += 1) {
-            const from = i * Math.PI * 2 / pieces;
-            const to = (i + 1) * Math.PI * 2 / pieces;
-            if (Math.abs(angleDifference((from + to) * 0.5, layer.safeAngle)) <= layer.gapHalf) continue;
-            drawArc(d, from + 0.012, to - 0.012,
-              i % 4 === 0 ? "rgba(255,191,119,0.98)" : "rgba(117,204,222,0.92)",
-              strokeWidth);
+        const geometry=warpLayerGeometry(layer,state.elapsed);
+        if (geometry.gaps) {
+          // Segment the exact complement of the physical safe openings.
+          // Iris: animated aperture. Split gate: two genuinely usable lanes.
+          const iris=layer.type==="iris";
+          for(const [lo,hi] of warpBlockedSpans(geometry.gaps)){
+            const pieces=Math.max(1,Math.ceil((hi-lo)*32/(Math.PI*2)));
+            for(let i=0;i<pieces;i++){
+              const from=lo+(hi-lo)*i/pieces,to=lo+(hi-lo)*(i+1)/pieces;
+              const trim=Math.min(.012,(to-from)*.15);
+              drawArc(d,from+trim,to-trim,
+                iris?"rgba(231,160,255,0.96)":i%4===0?"rgba(255,191,119,0.98)":"rgba(117,204,222,0.92)",strokeWidth);
+            }
+          }
+          if(layer.type==="iris"){
+            const next=warpLayerGeometry(layer,layer.at).gaps[0];
+            drawArc(d,next.angle-.16,next.angle+.16,"rgba(130,255,216,0.86)",Math.max(2,rx*.022));
           }
         } else if (layer.type === "sweeper") {
-          const angle = layer.sweepAngle + state.elapsed * layer.sweepSpeed;
+          const angle = geometry.blocked[0].angle;
           const p0 = point(d, angle, -rx * 0.02);
           const p1 = point(d, angle + Math.PI, -rx * 0.02);
           g.beginPath();
@@ -6475,12 +6587,14 @@ return axialRoll + swayRoll + ahead * 0.12 +
           g.strokeStyle = "rgba(255,231,200,0.96)";
           g.lineWidth = Math.max(1.6, rx * 0.025);
           g.stroke();
-        } else if (layer.type === "spikes") {
-          // Bright inward-pointing hazard teeth; no full ring and no checkmark glyphs.
-          layer.blockedAngles.forEach((angle, index) => {
+          for(const hazard of geometry.blocked)drawArc(d,hazard.angle-hazard.half,hazard.angle+hazard.half,
+            "rgba(255,112,86,0.98)",Math.max(3,rx*.045));
+        } else if (layer.type === "spikes" || layer.type === "driftSpikes") {
+          // Moving teeth share the exact positions and widths of their collision volumes.
+          geometry.blocked.forEach(({angle,half}, index) => {
             const tip = point(d, angle, -rx * 0.28);
-            const sideA = point(d, angle - 0.11, -rx * 0.035);
-            const sideB = point(d, angle + 0.11, -rx * 0.035);
+            const sideA = point(d, angle - half, -rx * 0.035);
+            const sideB = point(d, angle + half, -rx * 0.035);
             g.beginPath();
             g.moveTo(sideA.x, sideA.y);
             g.lineTo(tip.x, tip.y);
@@ -6496,8 +6610,9 @@ return axialRoll + swayRoll + ahead * 0.12 +
         else if (layer.type === "boost" || layer.type === "launcher") {
           // A luminous short pad on the wall, not an obstructing hoop/checkmark.
           const color=layer.type==="launcher"?"rgba(255,206,112,0.9)":"rgba(95,240,185,0.9)";
-          drawArc(d,layer.safeAngle-0.34,layer.safeAngle+0.34,color,Math.max(3,rx*0.075));
-          const marker=point(d,layer.safeAngle,-rx*0.11);
+          const pad=geometry.pickup;
+          drawArc(d,pad.angle-pad.half,pad.angle+pad.half,color,Math.max(3,rx*0.075));
+          const marker=point(d,pad.angle,-rx*0.11);
           g.fillStyle=color; g.beginPath(); g.arc(marker.x,marker.y,Math.max(2,rx*0.025),0,Math.PI*2); g.fill();
         }
       });
@@ -6745,6 +6860,7 @@ return axialRoll + swayRoll + ahead * 0.12 +
       }
       const previousElapsed = state.elapsed;
       const previousAngle = state.playerAngle;
+      const previousVelocity=Number(state.steerVelocity)||0;
       state.elapsed = Math.min(WARP_DURATION,previousElapsed+Math.max(0,dt));
       // Ревизия 35: пока идёт миниигра, следующая локация уже готовится.
       warpPrepareNextLocation(state.elapsed);
@@ -6778,44 +6894,40 @@ return axialRoll + swayRoll + ahead * 0.12 +
       // Left/right is the only steering axis and always changes the same angle.
       // Adding up/down into X/Y made "up" continue a right turn after the ship
       // left the bottom of the circle.
-      const steer = Math.max(-1, Math.min(1,
+      let steer = Math.max(-1, Math.min(1,
         ((state.keys.ArrowRight || state.keys.KeyD || state.touch.right ? 1 : 0) -
          (state.keys.ArrowLeft || state.keys.KeyA || state.touch.left ? 1 : 0)) + padX + (state.tilt.enabled ? state.tilt.value * 0.9 : 0)));
-      state.playerAngle = Number(state.playerAngle || 0) - steer * dt * 2.2;
-      state.playerAngle = Math.atan2(Math.sin(state.playerAngle), Math.cos(state.playerAngle));
-      const bankTarget = -steer * 0.42;
+      if(Math.abs(steer)>.025)state.pointerTarget=null;
+      else if(Number.isFinite(state.pointerTarget)){
+        const error=angleDifference(state.pointerTarget,previousAngle);
+        if(Math.abs(error)<.012&&Math.abs(previousVelocity)<.035)state.pointerTarget=null;
+        else steer=Math.max(-1,Math.min(1,-error*3));
+      }
+      const steerDuration=state.elapsed-previousElapsed;
+      const next=warpSteerStep(previousAngle,previousVelocity,steer,steerDuration);
+      state.playerAngle=next.angle;
+      state.steerVelocity=next.velocity;
+      const angleAt=t=>warpSteerStep(previousAngle,previousVelocity,steer,
+        Math.max(0,Math.min(steerDuration,t-previousElapsed))).angle;
+      const bankTarget = state.steerVelocity / 2.2 * 0.42;
       state.steerBank = Number(state.steerBank || 0) + (bankTarget - Number(state.steerBank || 0)) * Math.min(1, dt * 10);
       const playerAngle = state.playerAngle;
 
       for (const layer of state.layers) {
-        const crossingAngle = warpLayerCrossing(layer, state.elapsed, previousElapsed, previousAngle, playerAngle);
-        if (crossingAngle === null) continue;
-        layer.resolved = true;
-        let hit = false;
-
-        if (layer.type === "gate") {
-          hit = Math.abs(angleDifference(crossingAngle, layer.safeAngle)) > layer.gapHalf;
-        } else if (layer.type === "sweeper") {
-          const sweep = layer.sweepAngle + layer.at * layer.sweepSpeed;
-          const first = Math.abs(angleDifference(crossingAngle, sweep));
-          const opposite = Math.abs(angleDifference(crossingAngle, sweep + Math.PI));
-          hit = Math.min(first, opposite) < layer.obstacleWidth;
-        } else if (layer.type === "spikes") {
-          hit = layer.blockedAngles.some((angle) =>
-            Math.abs(angleDifference(crossingAngle, angle)) < layer.obstacleWidth
-          );
-        } else if (layer.type === "boost" || layer.type === "launcher") {
-          if (Math.abs(angleDifference(crossingAngle, layer.safeAngle)) < (layer.type === "launcher" ? 0.68 : 0.72)) {
-            state.warpPickups += 1;
-            state.tubeBoostUntil = state.elapsed + (layer.type === "launcher" ? 4.2 : 3.5);
-            state.shields = Math.min(100, state.shields + (layer.type === "launcher" ? 4 : 8));
-          }
+        const outcome=advanceWarpLayer(layer,previousElapsed,state.elapsed,previousAngle,playerAngle,angleAt);
+        if(!outcome)continue;
+        let hit=outcome.hit;
+        if(outcome.collected){
+          state.warpPickups += 1;
+          state.tubeBoostUntil = state.elapsed + (layer.type === "launcher" ? 4.2 : 3.5);
+          state.shields = Math.min(100, state.shields + (layer.type === "launcher" ? 4 : 8));
         }
 
         // QA only (browser probes cannot steer): ?bcm_qa_warp_nodamage=1 lets a jump finish.
         if (hit && qaNoDamage()) hit = false;
         if (hit) {
           state.shields = Math.max(0, state.shields - 25);
+          state.warpCombo=0;
           // Each obstacle is resolved exactly once; repeated hits progressively
           // damage a different compartment and can open an external breach.
           state.warpCollisionCount = Math.min(99, Number(state.warpCollisionCount || 0) + 1);
@@ -6833,14 +6945,20 @@ return axialRoll + swayRoll + ahead * 0.12 +
           }
         } else if (layer.type !== "boost" && layer.type !== "launcher") {
           state.warpCleanPasses += 1;
+          state.warpCombo=(state.warpCombo||0)+1;
+          state.warpBestCombo=Math.max(state.warpBestCombo||0,state.warpCombo);
         }
       }
 
       if (state.elapsed >= WARP_DURATION && state.layers.every(layer=>layer.resolved)) finishTube(state.shields > 0);
+      const nextLayer=state.layers.find(layer=>!layer.resolved);
+      const labels={gate:"GATE",splitGate:"SPLIT",iris:"IRIS",sweeper:"SWEEP",spikes:"SPIKES",driftSpikes:"DRIFT",boost:"BOOST",launcher:"LAUNCH"};
       tubeMeta.textContent = Math.ceil(Math.max(0, WARP_DURATION - state.elapsed)) + "s · " +
         "SPEED " + speed.toFixed(1) + "× · " +
-        "PASS " + state.warpCleanPasses + " · BONUS " + state.warpPickups + " · " +
+        "PASS " + state.warpCleanPasses + " · BONUS " + state.warpPickups +
+        " · ×" + (state.warpCombo||0) + " · " +
         Math.round(playerAngle * 180 / Math.PI) + "°" +
+        (nextLayer?" · "+labels[nextLayer.type]+" "+Math.max(0,nextLayer.at-state.elapsed).toFixed(1)+"s":"") +
         (warpRouteLabel() ? " · КУРС → " + warpRouteLabel() : "") +
         (state.warpDrawError ? " · ⚠ " + String(state.warpDrawError).slice(0, 48) : "");
       tubeShield.style.width = state.shields + "%";
@@ -7057,6 +7175,7 @@ return axialRoll + swayRoll + ahead * 0.12 +
         if (state.mode !== "tube") return;
         if (event.target.closest(".bcm-warp-touch-controls,button,input,label")) return;
         state.pointerDown = true;
+        state.pointerTarget=state.playerAngle;
         state.pointerX = event.clientX;
         state.pointerY = event.clientY;
         if (overlay.setPointerCapture) {
@@ -7067,8 +7186,9 @@ return axialRoll + swayRoll + ahead * 0.12 +
         if (!state.pointerDown || state.mode !== "tube") return;
         const rect = backdrop.getBoundingClientRect();
         const dx = event.clientX - state.pointerX;
-        state.playerAngle = Number(state.playerAngle || 0) - dx / Math.max(1, rect.width) * Math.PI * 1.25;
-        state.playerAngle = Math.atan2(Math.sin(state.playerAngle), Math.cos(state.playerAngle));
+        const target=(Number.isFinite(state.pointerTarget)?state.pointerTarget:state.playerAngle)-
+          dx / Math.max(1, rect.width) * Math.PI * 1.25;
+        state.pointerTarget=Math.atan2(Math.sin(target),Math.cos(target));
         state.pointerX = event.clientX;
         state.pointerY = event.clientY;
       });
