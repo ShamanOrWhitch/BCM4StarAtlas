@@ -48,6 +48,7 @@ on:
       - "scripts/oni-zones-probe.mjs"
       - "scripts/minisim-transition-cycle.test.mjs"
       - "scripts/minisim-standalone-qa.mjs"
+      - "scripts/tactical-sector-probe.mjs"
       - "scripts/calico-deck-probe.mjs"
       - "scripts/calico-deck-network-probe.mjs"
       - "scripts/net-two-pilots-probe.mjs"
@@ -79,6 +80,7 @@ on:
       - "scripts/active-input-hints-probe.mjs"
       - "scripts/operator-dialog-probe.mjs"
       - "scripts/embedded-pointer-probe.mjs"
+      - "scripts/tactical-sector-probe.mjs"
       - "scripts/calico-deck-probe.mjs"
       - "scripts/calico-deck-network-probe.mjs"
       - "scripts/net-two-pilots-probe.mjs"
@@ -132,6 +134,11 @@ jobs:
         id: browser
         run: npx playwright install --with-deps chromium
         working-directory: tools/minisim-qa
+      - name: Play ONI CSS tactical sector and return to the same cockpit
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/tactical-sector-probe.mjs
       - name: Run Calico physical damage parity
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs
