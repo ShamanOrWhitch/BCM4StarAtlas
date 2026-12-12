@@ -2281,11 +2281,43 @@
         world.platforms.push(...entry.platforms);
         path.room.add(entry.group);
       }
-      function rememberRingPanel(cache,node,entry) {
+      // Physical room state outlives its bounded GPU cache. Store only scalar
+      // clocks, never meshes/materials or platform references.
+      function snapshotRingPanel(entry) {
+        return {flightCell:entry.flightCell,
+          crumbles:(entry.crumbles||[]).map(p=>Number(p.crumbleAt)||0),
+          flight:entry.flight?{startedAt:entry.flight.startedAt,
+            bubbles:entry.flight.bubbles.map(b=>({taken:!!b.taken,respawnAt:b.respawnAt}))}:null};
+      }
+      function restoreRingPanel(entry,saved,now) {
+        if(!saved||saved.flightCell!==entry.flightCell)return;
+        (entry.crumbles||[]).forEach((p,i)=>{
+          const at=saved.crumbles[i];
+          if(!at||now-at>5500)return;
+          p.crumbleAt=at;
+          if(now-at>550){
+            p.gone=true;p.homeMinX=p.minX;p.homeMaxX=p.maxX;p.minX=p.maxX=-9999;
+            if(p.mesh)p.mesh.visible=false;
+          }
+        });
+        if(entry.flight&&saved.flight){
+          entry.flight.startedAt=saved.flight.startedAt;
+          entry.flight.bubbles.forEach((b,i)=>{
+            const old=saved.flight.bubbles[i];
+            if(!old)return;
+            b.respawnAt=old.respawnAt;
+            b.taken=old.taken&&now<old.respawnAt;
+            if(b.mesh)b.mesh.visible=!b.taken;
+          });
+        }
+      }
+      function rememberRingPanel(cache,node,entry,states) {
         cache.delete(node);cache.set(node,entry);
         while(cache.size>RING_PANEL_CACHE_LIMIT){
           const key=cache.keys().next().value;
-          disposeRingPanel(cache.get(key));cache.delete(key);
+          const retired=cache.get(key);
+          if(states)states.set(key,snapshotRingPanel(retired));
+          disposeRingPanel(retired);cache.delete(key);
         }
       }
       function buildCellPanel(world,path,node) {
@@ -2294,16 +2326,17 @@
         path.panelNode=node;
         if(node.large||!window.BCMRingPanels)return;
         const cache=path.panelCache||(path.panelCache=new Map());
+        const states=path.panelStates||(path.panelStates=new Map());
         // Owner 23.11.2026: a purple (low-gravity) cell is crossed on the jet — a flight panel
         // (ring-panels.js): pit, drifting energy gates, ceiling spikes, a rest island, bubbles.
         const flightCell = !!(node.astral && (node.astralMode === "drift" || node.astralMode === "flux") &&
           window.BCMRingPanels.buildFlightPanel);
         const cached=cache.get(node);
         if(cached&&cached.flightCell===flightCell){
-          activateCachedRingPanel(world,path,cached);rememberRingPanel(cache,node,cached);
+          activateCachedRingPanel(world,path,cached);rememberRingPanel(cache,node,cached,states);
           drawRingPanelCaption(path,cached.panel);return;
         }
-        if(cached){disposeRingPanel(cached);cache.delete(node);}
+        if(cached){disposeRingPanel(cached);cache.delete(node);states.delete(node);}
         const panel = flightCell
           ? window.BCMRingPanels.buildFlightPanel(path.panelSeed, node, { half: path.half, height: path.cellHeight, run: path.panelRun })
           : window.BCMRingPanels.buildPanel(path.panelSeed, node, { half: path.half, height: path.cellHeight, run: path.panelRun });
@@ -2411,9 +2444,14 @@
         if (panel.flight) buildFlightPanelLook(path, group, panel, node);
         path.room.add(group);
         path.panelGroup = group;
-        rememberRingPanel(cache,node,{group,panel,flightCell,grid:path.panelGrid,spikes:path.spikes,
+        const entry={group,panel,flightCell,grid:path.panelGrid,spikes:path.spikes,
           crumbles:path.crumbles,slicers:path.slicers,timedSpikes:path.timedSpikes,flight:path.flight,
-          platforms:world.platforms.filter(p=>p.cellPanel)});
+          platforms:world.platforms.filter(p=>p.cellPanel)};
+        const now=performance.now();
+        restoreRingPanel(entry,states.get(node),now);
+        states.delete(node);
+        if(entry.flight)updateFlightPanel(path,now);
+        rememberRingPanel(cache,node,entry,states);
         drawRingPanelCaption(path,panel);
       }
       function drawRingPanelCaption(path,panel) {
@@ -5569,7 +5607,7 @@
         window.removeEventListener("resize", resize2d);
         if (worldState.cellPath && worldState.cellPath.room) {
           const path=worldState.cellPath;
-          path.panelCache?.forEach(disposeRingPanel);path.panelCache?.clear();
+          path.panelCache?.forEach(disposeRingPanel);path.panelCache?.clear();path.panelStates?.clear();
           for(const key of ["metalMaterial","crateMaterial","barrelMaterial","plateMaterial","jawMaterial","spikeMaterial","flightGateMat","flightAbyssMat","flightEdgeMat","flightBubbleMat"])
             path[key]?.dispose?.();
           path.room.parent?.remove(path.room);

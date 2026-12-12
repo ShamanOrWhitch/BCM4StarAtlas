@@ -50,3 +50,28 @@ test("Ring bounded room cache preserves both active pilots' physics and disposes
  assert.equal(cache.size,3);assert.equal(cache.has("b"),false);assert.equal(cache.has("a"),true);assert.equal(disposed,1);
  detachRingPanel(world,path);assert.equal(world.platforms.length,1);assert.equal(path.panelGrid,null);assert.equal(path.flight,null);
 });
+
+test("evicted Ring rooms retain physical clocks without retaining GPU objects",()=>{
+ const code=RING_SRC.slice(RING_SRC.indexOf("      const RING_PANEL_CACHE_LIMIT"),RING_SRC.indexOf("      function buildCellPanel("));
+ const {rememberRingPanel,restoreRingPanel}=new Function(code+";return {rememberRingPanel,restoreRingPanel}")();
+ const make=()=>({flightCell:true,group:{traverse(){}},crumbles:[{minX:1,maxX:3,mesh:{visible:true}}],
+   flight:{startedAt:100,bubbles:[{taken:false,respawnAt:0,mesh:{visible:true}}]}});
+ const cache=new Map(),states=new Map(),a=make();
+ a.crumbles[0].crumbleAt=1000;
+ a.flight.bubbles[0].taken=true;a.flight.bubbles[0].respawnAt=7000;
+ rememberRingPanel(cache,"a",a,states);
+ for(const k of ["b","c","d"])rememberRingPanel(cache,k,make(),states);
+ assert.equal(cache.has("a"),false);assert.equal(cache.size,3);
+ const saved=states.get("a");assert.equal(saved.group,undefined);assert.equal(saved.flight.bubbles[0].mesh,undefined);
+ const rebuilt=make();restoreRingPanel(rebuilt,saved,2000);
+ assert.equal(rebuilt.flight.startedAt,100);
+ assert.equal(rebuilt.flight.bubbles[0].mesh.visible,false);
+ assert.equal(rebuilt.crumbles[0].gone,true);assert.equal(rebuilt.crumbles[0].minX,-9999);
+ assert.equal(rebuilt.crumbles[0].homeMinX,1);
+ const early=make();restoreRingPanel(early,saved,1200);
+ assert.equal(early.crumbles[0].crumbleAt,1000);assert.equal(early.crumbles[0].mesh.visible,true);
+ const late=make();restoreRingPanel(late,saved,8000);
+ assert.equal(late.crumbles[0].minX,1);assert.equal(late.flight.bubbles[0].taken,false);
+ const changed=make();changed.flightCell=false;restoreRingPanel(changed,saved,2000);
+ assert.equal(changed.crumbles[0].gone,undefined);
+});
