@@ -457,7 +457,12 @@
       actions.get("buyScrap").hidden=!sector||status.port!=="oni";
       actions.get("buyScrap").disabled=!onboard||!session.canBuyScrap(configuration);
       setText(actions.get("buyScrap"),l.buyScrap+" · "+core.SUPPLY_RULES.price);
-      actions.get("craftFilter").disabled=!onboard||!session.canCraftFilter(configuration);
+      const production=session.production();
+      actions.get("craftFilter").disabled=!onboard||(production?production.cancel:!session.canCraftFilter(configuration,selected));
+      const productionPhase=production?.phase==="work"?production.progress+"/"+production.total:
+        production?.phase==="paused"?(hooks.english()?"paused":"пауза"):production?.phase==="blocked"?(hooks.english()?"blocked":"проход закрыт"):
+        production?.cancel?(hooks.english()?"return cargo":"возврат сырья"):production?.loaded?(hooks.english()?"to workshop":"в мастерскую"):(hooks.english()?"fetch materials":"за сырьём");
+      setText(actions.get("craftFilter"),production?(hooks.english()?"Cancel filter":"Отменить фильтр")+" · "+productionPhase:l.craftFilter);
       for(const [action,kind] of [["eat","food"],["drink","water"]]){
         actions.get(action).disabled=!onboard||!session.canUseSupply(selected,kind,D);
       }
@@ -535,7 +540,7 @@
           rescue.role==="patient"?(hooks.english()?"Being rescued":"Эвакуация пострадавшего"):
           rescue.phase==="carry"?(hooks.english()?"Carrying patient":"Перенос пострадавшего"):(hooks.english()?"To casualty":"К пострадавшему")):
           incapacitated?(hooks.english()?"Unconscious · awaiting rescue":"Без сознания · ждёт помощи"):null;
-        setText(job,(rescueLabel??(emergency?(hooks.english()?"Shelter · resume ":"Укрытие · вернуться: ")+(l[emergency.returnTarget]||emergency.returnTarget):blocked?(hooks.english()?"Hatch closed · waiting":"Переборка закрыта · ожидание"):maintenance?.id===id?(hooks.english()?"Repair":"Ремонт")+" · "+maintenance.progress+"/"+maintenance.total:(assignment?.auto||assignment?.manualNeed)?l.jobNames[assignment.task]:(walking?l.move:crew.at==="medbay"?l.rest:l.idle)))+" · "+(l[crew.target]||crew.target));
+        setText(job,(rescueLabel??(emergency?(hooks.english()?"Shelter · resume ":"Укрытие · вернуться: ")+(l[emergency.returnTarget]||emergency.returnTarget):blocked?(hooks.english()?"Hatch closed · waiting":"Переборка закрыта · ожидание"):production?.id===id?(hooks.english()?"Filter":"Фильтр")+" · "+productionPhase:maintenance?.id===id?(hooks.english()?"Repair":"Ремонт")+" · "+maintenance.progress+"/"+maintenance.total:(assignment?.auto||assignment?.manualNeed)?l.jobNames[assignment.task]:(walking?l.move:crew.at==="medbay"?l.rest:l.idle)))+" · "+(l[crew.target]||crew.target));
         const values=session.needs(id);
         if(values){
           needs.dataset.satiety=String(values.satiety);needs.dataset.water=String(values.water);needs.dataset.energy=String(values.energy);
@@ -593,7 +598,8 @@
       actions.get(action).addEventListener("click",()=>{
         if(!host.running()||host.selectedShip()?.id!==session.shipId)return;
         refreshLocation();
-        session[method]({powered:hooks.powered(),damage:host.damage(session.shipId)});
+        if(action==="craftFilter"&&session.production())session.cancelProduction();
+        else session[method]({powered:hooks.powered(),damage:host.damage(session.shipId)},selected);
         state=session.voyage();render();
       });
     }

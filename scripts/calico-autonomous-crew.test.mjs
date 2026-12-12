@@ -199,3 +199,35 @@ test("Voyager rescue does not spend a helper's final suit air on an unsafe compa
  for(let i=0;i<5;i++)s.tick({...opt,damage:D});
  assert.equal(s.rescue("gunner"),null);assert.equal(s.voyage().crew.gunner.at,at);
 });
+
+test("filter production physically collects supplies, pauses without power, resumes after reload, and returns to duty",()=>{
+ const {C,F,s,storage}=fixture();
+ s.command("gunner","bridge");s.setVoyage(C.locate(s.voyage(),C.PORTS.oni));
+ assert.ok(s.buyScrap(opt));const before=s.supplies().water;
+ assert.ok(s.craftFilter(opt,"gunner"));assert.equal(s.workshopStock().filter,0);assert.equal(s.supplies().water,before);
+ assert.equal(s.craftFilter(opt,"gunner"),false);assert.equal(s.canOrderRepair("gunner",opt),false);
+ for(let i=0;i<12&&!s.production().loaded;i++)s.tick(opt);
+ assert.equal(s.voyage().crew.gunner.at,"cargo");assert.equal(s.supplies().water,before-1);assert.equal(s.workshopStock().scrap,0);
+ for(let i=0;i<12&&s.production().progress<2;i++)s.tick(opt);
+ assert.equal(s.voyage().crew.gunner.at,"workshop");assert.equal(s.production().progress,2);
+ const resumed=C.createSession(storage,"calico-evac",F);
+ assert.equal(resumed.production().progress,2);
+ for(let i=0;i<20;i++)resumed.tick({...opt,powered:false});
+ assert.equal(resumed.production().progress,2);assert.equal(resumed.workshopStock().filter,0);
+ for(let i=0;i<20;i++)resumed.tick(opt);
+ assert.equal(resumed.production(),null);assert.equal(resumed.workshopStock().filter,1);
+ assert.equal(resumed.supplies().water,before-1);assert.equal(resumed.voyage().crew.gunner.at,"bridge");
+});
+test("cancelling a loaded production order returns actual ingredients to the cargo room once",()=>{
+ const {s}=fixture();s.command("gunner","bridge");s.setVoyage({ ...s.voyage(),sector:{x:-40,y:30} });
+ assert.ok(s.buyScrap(opt));const before=s.supplies().water;
+ assert.ok(s.craftFilter(opt,"gunner"));
+ for(let i=0;i<12&&!s.production().loaded;i++)s.tick(opt);
+ for(let i=0;i<4;i++)s.tick(opt);
+ assert.equal(s.voyage().crew.gunner.at,"workshop");
+ assert.ok(s.cancelProduction());assert.equal(s.supplies().water,before-1);
+ assert.equal(s.workshopStock().scrap,0);
+ for(let i=0;i<20;i++)s.tick(opt);
+ assert.equal(s.production(),null);assert.equal(s.supplies().water,before);assert.equal(s.workshopStock().scrap,1);
+ assert.equal(s.workshopStock().filter,0);assert.equal(s.voyage().crew.gunner.at,"bridge");
+});
