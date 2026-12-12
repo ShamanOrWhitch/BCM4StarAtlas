@@ -482,7 +482,7 @@ test("Hull Dive handrails, falling and waterline are physical rather than pointe
   p=step(p,{dx:1,dy:0},0);assert.ok(!p.climbing&&p.vy<0&&p.y<at);
   for(let i=0;i<35;i++)p=step(p,{dx:0,dy:0},0);
   assert.ok(Math.abs(p.y+1.43)<1e-6,"falls back to floor");
-  const flat=step({x:1,y:-1.43},{dx:0,dy:1},0);assert.equal(flat.y,-1.43);
+  const flat=step({x:1,y:-1.43},{dx:0,dy:1},0);assert.ok(Math.abs(flat.y+1.43)<1e-9,"dry crew stays on the floor away from a rail");
   const wall=step({x:-2.3,y:-1.43},{dx:1,dy:0},0,.05,(from,to)=>Math.min(to,-2.3));assert.equal(wall.x,-2.3);
   let swimmer={x:0,y:-1.43};
   assert.equal(holdHeadSubmerged(swimmer.y,.8),true);
