@@ -30,6 +30,7 @@ import { CRAB_RULES, createCrabHerd, type CrabSnapshot } from "./crab";
 import { planetContent, type PlanetContent, type QuestKind } from "./content";
 import { planetQuestCard } from "./quest-card";
 import { battleHud, createBattle, stepBattle, type Battle } from "../bboy/battle";
+import type {RhythmChart} from "../bboy/rhythm";
 import { createCargoEvents } from "./events";
 import { pearceSolarSample } from "./planet";
 
@@ -777,9 +778,10 @@ export function createSim(seed = 0, planet?: string) {
       stepBattle(this.dance, 0, {skipBow:true, power:danceKeys(this.dance.player).has("Space")});
     },
     /** Keyboard, pad and touch buttons enter through the same guarded path. */
+    rhythmChart:null as RhythmChart|null,
     startDance(mode: "solo" | "battle") {
       if (this.dance || this.dialogue || !this.onHallFloor()) return false;
-      const game = this.dance = createBattle(mode);
+      const game = this.dance = createBattle(mode,this.rhythmChart);
       // The dancer's spot: east of the middle, facing the far wall, so the camera behind has the room to see
       // both dancers (player 2 stands 3.2 m to the side, scene.ts).
       const hall = HOUSES.find((h) => h.id === "hall")!;

@@ -6,6 +6,7 @@ import { createIsland, type IslandWorld, type Phase } from "@/game/island/scene"
 import { planetContent } from "@/game/island/content";
 import { planetLook } from "@/game/island/planet";
 import type { IslandHud } from "@/game/island/sim";
+import {analyzeRhythm,type RhythmChart} from "@/game/bboy/rhythm";
 import {captureIslandReturn,restoreIslandReturn,type IslandRaceReturn} from "@/game/island/race-return";
 import { TouchPad, useTouchDevice } from "./touch-pad";
 import { islandControlText, islandPromptText, islandHallLabel, islandCameraText, islandDanceText, requestPandaControls, islandIntroContext, type IslandInputKind } from "@/game/island/control-hints";
@@ -121,6 +122,24 @@ export function DesertIsland({
   const trainingInHall = !!hud.dance && phase === "play";
   useEffect(() => { onTrainingActiveRef.current?.(trainingInHall); }, [trainingInHall]);
   const [lessonStatus, setLessonStatus] = useState("");
+  const [chart,setChart]=useState<RhythmChart|null>(null);
+  const [chartNote,setChartNote]=useState("");
+  const chartRef=useRef<RhythmChart|null>(null);
+  async function analyzeFile(file:File){
+    if(file.size>40*1024*1024){setChartNote("Файл больше 40 МБ");return;}
+    setChartNote("Анализ первых 180 секунд…");
+    let decoder:AudioContext|null=null;
+    try{
+      decoder=new AudioContext();
+      const audio=await decoder.decodeAudioData(await file.arrayBuffer());
+      const result=analyzeRhythm(audio.getChannelData(0),audio.sampleRate,file.name);
+      if(!result||(!result.lanes.kick.length&&!result.lanes.melody.length)){setChartNote("Выраженные акценты не найдены");return;}
+      chartRef.current=result;setChart(result);
+      if(worldRef.current)worldRef.current.sim.rhythmChart=result;
+      setChartNote("Карта готова для нового подхода · синхронизация с проигрывателем пока ручная");
+    }catch{setChartNote("Не удалось прочитать аудиофайл");}
+    finally{void decoder?.close().catch(()=>{});}
+  }
   const lessonIndex = useRef(-1);
   const lessonMoves = ["toprock", "99", "freeze"] as const;
   const requestLesson = (move: typeof lessonMoves[number]) => {
@@ -162,6 +181,7 @@ export function DesertIsland({
       return;
     }
     worldRef.current = world;
+    world.sim.rhythmChart=chartRef.current;
     if(returnPoint&&!restoreIslandReturn(world.sim,returnPoint)){phaseRef.current="gate";setPhase("gate");}
     const probe = {
       getYaw: () => world.sim.yaw,
@@ -539,6 +559,12 @@ export function DesertIsland({
                   {hud.dance ? <button type="button" aria-label="Воспроизвести трек" data-training-play className="rounded border border-line px-2 py-1" onClick={onTrainingPlay}>▶</button> : null}
                 </div>
                 {inputKind === "pad" ? <p>L3 · следующий трек</p> : null}
+                <label className="block mt-1">Анализ своего трека
+                  <input className="block max-w-[220px] text-xs" type="file" accept="audio/*" onChange={e=>{const f=e.target.files?.[0];if(f)void analyzeFile(f);}}/>
+                </label>
+                {chart&&<p>{chart.name} · низ {chart.lanes.kick.length} · перкуссия {chart.lanes.percussion.length} · средние атаки {chart.lanes.melody.length}</p>}
+                {chartNote&&<p>{chartNote}</p>}
+                {chart&&<button type="button" onClick={()=>{chartRef.current=null;setChart(null);if(worldRef.current)worldRef.current.sim.rhythmChart=null;setChartNote("Учебная сетка со следующего подхода");}}>Учебный режим</button>}
               </div>
             ) : null}
             {hud.dance && phase === "play" ? (
@@ -553,13 +579,13 @@ export function DesertIsland({
                 <p className="text-muted">{hud.dance.swap ? "Смена танцора…" : hud.dance.note}</p>
                 {hud.dance.over&&<p className="text-xs" data-tutting-result>{hud.dance.tutTotals.map((s,i)=>i===1&&hud.dance?.mode==="solo"?null:`Игрок ${i+1}: Tutting ${s.hits}/${s.attempts} · Toprock ${hud.dance!.toprockTotals[i].hits}/${hud.dance!.toprockTotals[i].attempts}`).filter(Boolean).join(" · ")}</p>}
                 {!hud.dance.over&&!hud.dance.swap&&!hud.dance.bow&&<div data-tutting-grid className="mt-1 text-xs">
-                  <p>Учебная сетка 120 BPM · Tutting {hud.dance.tut.hits}/{hud.dance.tut.attempts} · серия {hud.dance.tut.combo}</p>
+                  <p>{hud.dance.chart?"Карта акцентов · часы подхода":"Учебная сетка 120 BPM"} · Tutting {hud.dance.tut.hits}/{hud.dance.tut.attempts} · серия {hud.dance.tut.combo}</p>
                   <p data-toprock-timing>Toprock: {hud.dance.toprock.hits}/{hud.dance.toprock.attempts} · серия {hud.dance.toprock.combo}{hud.dance.toprock.last===null?"":` · ${Math.round(hud.dance.toprock.last*1000)} мс`}</p>
-                  <div className="relative mx-auto my-1 h-2 w-40 rounded bg-bg">
+                  {hud.dance.chart?<p>Шаг: {hud.dance.toprock.until===null?"—":Math.round(hud.dance.toprock.until*1000)+" мс"} · Руки: {hud.dance.tut.until===null?"—":Math.round(hud.dance.tut.until*1000)+" мс"} · Перкуссия: {hud.dance.percussionUntil===null?"—":Math.round(hud.dance.percussionUntil*1000)+" мс"} · Срывы {hud.dance.stumbles[hud.dance.player-1]}</p>:<div className="relative mx-auto my-1 h-2 w-40 rounded bg-bg">
                     <span title="Toprock" className="absolute inset-y-0 w-1 bg-amber-400" style={{left:`${100*(1-hud.dance.toprock.prepare/.5)}%`}}/>
                     <span className="absolute inset-y-0 w-1 bg-cyan-400" style={{left:`${100*(1-hud.dance.tut.prepare/.5)}%`}}/>
-                    <span className="absolute -top-0.5 h-3 w-2 rounded bg-primary" style={{left:`${Math.min(95,100*(1-hud.dance.tut.until/.5))}%`}}/>
-                  </div>
+                    <span className="absolute -top-0.5 h-3 w-2 rounded bg-primary" style={{left:`${Math.min(95,100*(1-(hud.dance.tut.until??.5)/.5))}%`}}/>
+                  </div>}
                   <p>{hud.dance.tut.error===null?"Голубая — руки, жёлтая — шаг":`Фиксация: ${Math.round(hud.dance.tut.error*1000)} мс`}</p>
                 </div>}
                 {hud.dance.bow ? (

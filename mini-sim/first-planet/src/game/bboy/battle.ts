@@ -15,7 +15,8 @@
  */
 
 import { dampedImpulse } from "../spring";
-import {createTut,requestTut,tickTut,cancelTut,TUT_BEAT,TUT_PREP,type TutFlow} from "./tutting";
+import {nearestAccent,upcomingAccent,type RhythmChart} from "./rhythm";
+import {createTut,requestTut,tickTut,cancelTut,TUT_PREP,type TutFlow} from "./tutting";
 
 export type DanceMode = "solo" | "battle";
 export type DanceMove = "idle" | "toprock" | "99" | "freeze" | "tutting";
@@ -45,12 +46,14 @@ function scoreToprockAccent(b:Battle,clock:number,dt:number,edge:boolean){
   const f=b.toprockTiming;
   if(edge&&f.pending===null)f.pending=clock+TOPROCK_PREP;
   if(f.pending===null||f.pending>clock+dt+1e-9)return;
-  const beat=Math.round(f.pending/TUT_BEAT),error=f.pending-beat*TUT_BEAT;
+  const accent=nearestAccent(b.chart,"kick",f.pending),beat=accent.index,error=accent.error;
   f.pending=null;
-  if(beat===f.beat)return;
-  f.beat=beat;f.last=error;f.attempts++;b.toprockTotals[b.player].attempts++;
-  if(Math.abs(error)<=.09){f.hits++;f.combo++;b.toprockTotals[b.player].hits++;b.scores[b.player]+=.75+Math.min(4,f.combo-1)*.125;}
-  else f.combo=0;
+  if(!b.chart&&beat===f.beat)return;
+  f.last=Number.isFinite(error)?error:null;f.attempts++;b.toprockTotals[b.player].attempts++;
+  const good=beat!==f.beat&&Math.abs(error)<=.09;
+  if(!b.chart||good)f.beat=beat;
+  if(good){f.hits++;f.combo++;b.toprockTotals[b.player].hits++;b.scores[b.player]+=(.75+Math.min(4,f.combo-1)*.125)*(.75+.25*accent.strength);}
+  else {f.combo=0;if(b.chart){b.stumbles[b.player]++;b.recovery=Math.abs(error)>.2?.35:.15;b.note="Toprock · сбился шаг";}}
 }
 
 export type TeacherMove = "toprock" | "99" | "freeze";
@@ -102,11 +105,12 @@ export type Battle = {
   tut:TutFlow;tutLeftPrev:boolean;tutRightPrev:boolean;
   tutPending:number; tutPowerPending:boolean;
   tutTotals:[{hits:number;attempts:number},{hits:number;attempts:number}];
+  chart:RhythmChart|null;recovery:number;stumbles:[number,number];
   toprockPrev:boolean;toprockTiming:ToprockTiming;
   toprockTotals:[{hits:number;attempts:number},{hits:number;attempts:number}];
 };
 
-export function createBattle(mode: DanceMode): Battle {
+export function createBattle(mode: DanceMode,chart:RhythmChart|null=null): Battle {
   const turnLength = mode === "solo" ? SOLO_TURN : BATTLE_TURN;
   return {
     mode,
@@ -133,6 +137,7 @@ export function createBattle(mode: DanceMode): Battle {
     freezePending: false,
     tut:createTut(),tutLeftPrev:false,tutRightPrev:false,
     tutPending:0,tutPowerPending:false,tutTotals:[{hits:0,attempts:0},{hits:0,attempts:0}],
+    chart,recovery:0,stumbles:[0,0],
     toprockPrev:false,toprockTiming:createToprockTiming(),toprockTotals:[{hits:0,attempts:0},{hits:0,attempts:0}],
   };
 }
@@ -156,7 +161,7 @@ function endTurn(b: Battle) {
   b.powerPending = false;
   b.freezePending = false;
   b.tut=createTut();b.tutPending=0;b.tutPowerPending=false;
-  b.toprockTiming=createToprockTiming();
+  b.toprockTiming=createToprockTiming();b.recovery=0;
   if (b.mode === "solo") {
     b.over = true;
     b.winner = 0;
@@ -217,7 +222,8 @@ export function stepBattle(b: Battle, dt: number, input: DanceInput) {
 
   dt = Math.min(dt, b.timeLeft);
   const clock=b.turnLength-b.timeLeft;
-  if(b.move==="99"||b.move==="freeze"||b.tut.active||tutIntent||powerEdge)b.toprockTiming.pending=null;
+  b.recovery=Math.max(0,b.recovery-dt);
+  if(b.move==="99"||b.move==="freeze"||b.tut.active||tutIntent||powerEdge||b.recovery>0)b.toprockTiming.pending=null;
   else scoreToprockAccent(b,clock,dt,topEdge);
   if (b.move === "99" || b.move === "freeze") {
     // Queue the intent, then advance to the authored contact event in real
@@ -259,6 +265,8 @@ export function stepBattle(b: Battle, dt: number, input: DanceInput) {
         b.freezeHeld = 0;
       }
     }
+  } else if(b.recovery>0){
+    b.move="idle";
   } else if ((powerEdge||b.tutPowerPending)&&(!b.tut.active||b.tut.settled)) {
     cancelTut(b.tut);b.tutPowerPending=false;
     b.move = "99";
@@ -269,9 +277,10 @@ export function stepBattle(b: Battle, dt: number, input: DanceInput) {
     if(tutIntent){b.tutPowerPending=false;requestTut(b.tut,tutIntent);}
     b.move="tutting";
     const before=b.tut.attempts,hits=b.tut.hits;
-    const points=tickTut(b.tut,dt,b.turnLength-b.timeLeft);
+    const points=tickTut(b.tut,dt,b.turnLength-b.timeLeft,b.chart);
     b.tutTotals[b.player].attempts+=b.tut.attempts-before;
     b.tutTotals[b.player].hits+=b.tut.hits-hits;
+    if(b.chart&&b.tut.attempts>before&&b.tut.hits===hits)b.note="Tutting · фигура сорвана";
     if(points){
       // Repeated shapes need correct timing, not a held key; no frame-based award.
       b.scores[b.player]+=points;
@@ -305,8 +314,11 @@ export function battleHud(b: Battle) {
     move: b.move,
     tutTotals:b.tutTotals.map(s=>({...s})),
     toprockTotals:b.toprockTotals.map(s=>({...s})),
-    toprock:{...b.toprockTiming,prepare:TOPROCK_PREP},
-    tut:{hits:b.tut.hits,attempts:b.tut.attempts,combo:b.tut.combo,error:b.tut.last,until:(TUT_BEAT-(b.turnLength-b.timeLeft)%TUT_BEAT)%TUT_BEAT,prepare:TUT_PREP},
+    chart:b.chart?{name:b.chart.name,duration:b.chart.duration}:null,
+    stumbles:[...b.stumbles],recovery:b.recovery,
+    toprock:{...b.toprockTiming,prepare:TOPROCK_PREP,until:upcomingAccent(b.chart,"kick",b.turnLength-b.timeLeft)},
+    tut:{hits:b.tut.hits,attempts:b.tut.attempts,combo:b.tut.combo,error:b.tut.last,until:upcomingAccent(b.chart,"melody",b.turnLength-b.timeLeft),prepare:TUT_PREP},
+    percussionUntil:upcomingAccent(b.chart,"percussion",b.turnLength-b.timeLeft),
     note: b.note,
     over: b.over,
     winner: b.over ? b.winner : null,

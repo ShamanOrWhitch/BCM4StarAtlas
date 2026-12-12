@@ -377,3 +377,26 @@ test("queued tutting consumes remaining contact time rather than dropping it",as
  tickTut(f,.2,.32);assert.equal(f.attempts,1);assert.ok(Math.abs(f.elapsed-.02)<1e-9);
  tickTut(f,.16,.52);assert.equal(f.attempts,2);
 });
+
+test("breakbeat chart scores independent off-grid accents and misses",async()=>{
+ const {nearestAccent,upcomingAccent}=await import("../mini-sim/first-planet/src/game/bboy/rhythm.ts");
+ const chart={name:"irregular fixture",duration:4,lanes:{kick:[{time:.32,strength:1},{time:1.13,strength:1}],percussion:[{time:.48,strength:.8}],melody:[{time:.71,strength:1}]}};
+ assert.ok(Math.abs(nearestAccent(chart,"kick",.5).error-.18)<1e-8);
+ assert.ok(Math.abs(upcomingAccent(chart,"melody",.5)-.21)<1e-8);
+ assert.equal(upcomingAccent(chart,"kick",2),null);
+ const {createBattle,stepBattle}=await import("../mini-sim/first-planet/src/game/bboy/battle.ts");
+ const b=createBattle("solo",chart);
+ stepBattle(b,.2,{});stepBattle(b,.12,{toprock:true});
+ assert.equal(b.toprockTiming.hits,1);
+ stepBattle(b,.25,{});stepBattle(b,.12,{toprock:true});
+ assert.equal(b.toprockTiming.hits,1);assert.equal(b.stumbles[0],1);assert.ok(b.recovery>0);
+});
+test("PCM analysis detects irregular bass attacks without generating quarter notes",async()=>{
+ const {analyzeRhythm}=await import("../mini-sim/first-planet/src/game/bboy/rhythm.ts");
+ const rate=8000,pcm=new Float32Array(rate*4),attacks=[.23,.94,2.1,2.79];
+ for(const t of attacks)for(let i=0;i<rate*.1;i++)pcm[Math.round(t*rate)+i]+=.8*Math.sin(i/rate*2*Math.PI*65)*Math.exp(-i/(rate*.03));
+ const chart=analyzeRhythm(pcm,rate,"synthetic breakbeat");
+ assert.equal(chart.lanes.kick.length,attacks.length);
+ for(let i=0;i<attacks.length;i++)assert.ok(Math.abs(chart.lanes.kick[i].time-attacks[i])<.08);
+ assert.equal(analyzeRhythm(new Float32Array(rate*2),rate,"silence").lanes.kick.length,0);
+});
