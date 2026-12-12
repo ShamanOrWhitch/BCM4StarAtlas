@@ -343,3 +343,18 @@ test("hall keys A/D drive tutting; score follows completed transitions, not held
  run(s,[],.1);run(s,["KeyA"],.5);
  assert.equal(s.dance.tut.attempts,2);
 });
+
+
+test("Flow: early tutting during 99 survives landing; power waits for tutting capture; totals survive turn",async()=>{
+ const {createBattle,stepBattle,POWER}=await import("../mini-sim/first-planet/src/game/bboy/battle.ts");
+ const b=createBattle("solo");
+ const step=(input={},n=1)=>{for(let i=0;i<n;i++)stepBattle(b,1/60,input);};
+ step({power:true});step({},30);step({tutRight:true});step({},1);
+ assert.equal(b.move,"99");assert.equal(b.tutPending,1);
+ while(b.move==="99")step();
+ assert.equal(b.move,"tutting");assert.ok(b.tut.active);
+ step({power:true});assert.equal(b.move,"tutting");
+ step({},12);assert.equal(b.tutTotals[0].attempts,1);
+ assert.equal(b.move,"99");
+ step({pass:true});assert.equal(b.over,true);assert.equal(b.tutTotals[0].attempts,1);
+});

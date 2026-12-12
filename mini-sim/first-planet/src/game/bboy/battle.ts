@@ -83,6 +83,8 @@ export type Battle = {
   powerPending: boolean;
   freezePending: boolean;
   tut:TutFlow;tutLeftPrev:boolean;tutRightPrev:boolean;
+  tutPending:number; tutPowerPending:boolean;
+  tutTotals:[{hits:number;attempts:number},{hits:number;attempts:number}];
 };
 
 export function createBattle(mode: DanceMode): Battle {
@@ -111,6 +113,7 @@ export function createBattle(mode: DanceMode): Battle {
     powerPending: false,
     freezePending: false,
     tut:createTut(),tutLeftPrev:false,tutRightPrev:false,
+    tutPending:0,tutPowerPending:false,tutTotals:[{hits:0,attempts:0},{hits:0,attempts:0}],
   };
 }
 
@@ -132,7 +135,7 @@ function endTurn(b: Battle) {
   b.done = [];
   b.powerPending = false;
   b.freezePending = false;
-  b.tut=createTut();
+  b.tut=createTut();b.tutPending=0;b.tutPowerPending=false;
   if (b.mode === "solo") {
     b.over = true;
     b.winner = 0;
@@ -193,7 +196,8 @@ export function stepBattle(b: Battle, dt: number, input: DanceInput) {
   if (b.move === "99" || b.move === "freeze") {
     // Queue the intent, then advance to the authored contact event in real
     // clip time. A late request must never rewind the dancer to a handstand.
-    if (powerEdge) b.powerPending = true;
+    if (powerEdge){b.powerPending=true;b.tutPending=0;}
+    if(tutIntent){b.tutPending=tutIntent;b.powerPending=false;}
     if (freezeEdge && b.move === "99" && b.clipT <= POWER.freezeAt && b.freezeHeld === 0) b.freezePending = true;
     const minFreeze = b.move === "freeze" && b.freezeHeld < 0.25;
     const sustain = b.move === "freeze" && (input.freeze || minFreeze) && b.freezeHeld < SCORE.freezeMax;
@@ -217,28 +221,35 @@ export function stepBattle(b: Battle, dt: number, input: DanceInput) {
       if (b.clipT >= POWER.to) {
         award(b, "99", SCORE.power);
         b.note = "99 приземлено";
-        b.move = b.powerPending ? "99" : input.toprock ? "toprock" : "idle";
+        b.move = b.powerPending ? "99" : b.tutPending ? "tutting" : input.toprock ? "toprock" : "idle";
         b.clipT = b.powerPending ? POWER.from : 0;
+        if(b.tutPending){requestTut(b.tut,b.tutPending);b.tutPending=0;}
         b.powerPending = false;
         b.freezePending = false;
         b.freezeHeld = 0;
       }
     }
-  } else if (powerEdge) {
-    cancelTut(b.tut);
+  } else if ((powerEdge||b.tutPowerPending)&&(!b.tut.active||b.tut.settled)) {
+    cancelTut(b.tut);b.tutPowerPending=false;
     b.move = "99";
     b.clipT = POWER.from;
     b.freezeHeld = 0;
   } else if(tutIntent||b.tut.active){
-    if(tutIntent)requestTut(b.tut,tutIntent);
+    if(powerEdge){b.tutPowerPending=true;b.tut.queued=0;}
+    if(tutIntent){b.tutPowerPending=false;requestTut(b.tut,tutIntent);}
     b.move="tutting";
+    const before=b.tut.attempts,hits=b.tut.hits;
     const points=tickTut(b.tut,dt,b.turnLength-b.timeLeft);
+    b.tutTotals[b.player].attempts+=b.tut.attempts-before;
+    b.tutTotals[b.player].hits+=b.tut.hits-hits;
     if(points){
       // Repeated shapes need correct timing, not a held key; no frame-based award.
       b.scores[b.player]+=points;
       if(!b.done.includes("tutting")){if(b.done.length)b.scores[b.player]+=SCORE.variety;b.done.push("tutting");}
       b.note=Math.abs(b.tut.last??1)<=.105?"Tutting · точная фиксация":"Tutting · вне сетки";
     }
+    // Show the completed figure for at least one scoring tick; the queued
+    // power entry begins on the next step, not on an unlanded pose.
     if(!b.tut.active)b.move=input.toprock?"toprock":"idle";
   } else if (input.toprock) {
     b.move = "toprock";
@@ -262,6 +273,7 @@ export function battleHud(b: Battle) {
     bow: b.bow,
     scores: [Math.round(b.scores[0]), Math.round(b.scores[1])] as [number, number],
     move: b.move,
+    tutTotals:b.tutTotals.map(s=>({...s})),
     tut:{hits:b.tut.hits,attempts:b.tut.attempts,combo:b.tut.combo,error:b.tut.last,until:(TUT_BEAT-(b.turnLength-b.timeLeft)%TUT_BEAT)%TUT_BEAT,prepare:TUT_PREP},
     note: b.note,
     over: b.over,

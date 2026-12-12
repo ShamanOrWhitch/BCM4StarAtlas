@@ -551,6 +551,7 @@ export function DesertIsland({
                   {hud.dance.mode === "solo" ? `Очки ${hud.dance.scores[0]}` : `Игрок 1 — ${hud.dance.scores[0]} · Игрок 2 — ${hud.dance.scores[1]}`}
                 </p>
                 <p className="text-muted">{hud.dance.swap ? "Смена танцора…" : hud.dance.note}</p>
+                {hud.dance.over&&<p className="text-xs" data-tutting-result>{hud.dance.tutTotals.map((s,i)=>i===1&&hud.dance?.mode==="solo"?null:`Игрок ${i+1}: Tutting ${s.hits}/${s.attempts}`).filter(Boolean).join(" · ")}</p>}
                 {!hud.dance.over&&!hud.dance.swap&&!hud.dance.bow&&<div data-tutting-grid className="mt-1 text-xs">
                   <p>Учебная сетка 120 BPM · Tutting {hud.dance.tut.hits}/{hud.dance.tut.attempts} · серия {hud.dance.tut.combo}</p>
                   <div className="relative mx-auto my-1 h-2 w-40 rounded bg-bg">
