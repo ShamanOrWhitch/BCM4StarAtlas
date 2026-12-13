@@ -54,7 +54,7 @@ async function land(page) {
     console.error(await page.evaluate(() => Array.from(document.querySelectorAll("[class*=status]")).filter(el => !el.hidden && el.textContent).map(el => el.textContent).slice(0, 12)));
     throw error;
   });
-  if (planet === "orbis") await page.locator("[data-orbis-ship]").first().click();
+  if (planet === "orbis") await page.locator("[data-orbis-ship]").first().evaluate(button => button.click());
   else await page.locator("main[data-island-input]").getByRole("button", { name: "Start", exact: true }).evaluate(button => button.click());
   await page.waitForFunction(id => window.BCMNetPlanetPresence?.()?.room.startsWith("planet-" + id + "-"), planet, { timeout: 30000 }).catch(async error => {
     console.error(await page.evaluate(() => ({ provider: typeof window.BCMNetPlanetPresence, sector: window.BCMDeepSpaceWarpGetNetFlightSector?.(), gate: document.querySelector("main[data-island-input] [data-gamepad-menu]")?.innerText.slice(0, 90) })));
