@@ -1,0 +1,33 @@
+diff --git a/mini-sim/assets/js/hull-dive.js b/mini-sim/assets/js/hull-dive.js
+index 45e26e40..46d146b9 100644
+--- a/mini-sim/assets/js/hull-dive.js
++++ b/mini-sim/assets/js/hull-dive.js
+@@ -598,9 +598,10 @@
+         const connected = navigator.getGamepads
+           ? [...navigator.getGamepads()].filter((pad) => pad && pad.connected).sort((a, b) => a.index - b.index)
+           : [];
+-        // On a one-seat ship the only pad belongs to the only live avatar.
+-        // On two-seat ships preserve keyboard P1 + pad P2, or two independent pads.
+-        if (players.length === 1) return [connected[0] || null, null];
++        // A solo pilot keeps the flight controller even when the ship has a second berth.
++        // Local multiplayer keeps its existing keyboard + pad or two-pad pairing.
++        const soloPad = connected.length === 1 && window.BCMMiniSimSession?.mode === "single";
++        if (players.length === 1 || soloPad) return [connected[0] || null, null];
+         if (connected.length === 1) return [null, connected[0]];
+         return [connected[0] || null, connected[1] || null];
+       } catch (e) {
+diff --git a/mini-sim/assets/js/mini-sim.js b/mini-sim/assets/js/mini-sim.js
+index ec4f5457..8f231176 100644
+--- a/mini-sim/assets/js/mini-sim.js
++++ b/mini-sim/assets/js/mini-sim.js
+@@ -348,8 +348,8 @@
+         en: {controlsKeyboard:"Ring: A/D move; Up/Down steer in astral fields; Space/W jumps and pulses the jetpack in purple fields; E uses the door; R changes floor; Q fires; Shift/C dashes.",controlsTouch:"Ring: ◀ ▶ move, ↑ ↓ steer; JUMP jumps/pulses; FLOOR changes levels; DOOR enters; LASER fires; DASH dodges.",controlsGamepad:"Ring: stick moves/steers; A jumps/pulses; X door; LB floor; Y fire; B dash."}
+       },
+       hull: {
+-        ru: {controlsKeyboard:"Трюм: A/D — идти, X — занять или отпустить пост (штурвал, радар, орудие, щиты), F у детали — чинить (тратит toolkits), E — насос и огнетушитель, Space у орудия — огонь, R у стойки — боезапас.",controlsTouch:"Трюм: ◀ ▶ — идти, ⌖ — занять пост, ✚ у детали — чинить, ◐ — насос, ● — огонь. Тащи Crew пальцем.",controlsGamepad:"Трюм: стик — идти, LB — занять пост, A — ремонт, B — насос, X / RT — огонь, Y — перезарядка, R3 — вернуться в полёт."},
+-        en: {controlsKeyboard:"Hold: A/D walk, X takes or leaves a post (helm, radar, gun, shields), F at a part repairs (spends toolkits), E pumps and puts out fire, Space at the gun fires, R at the rack reloads.",controlsTouch:"Hold: ◀ ▶ walk, ⌖ takes a post, ✚ at a part repairs, ◐ pumps, ● fires. Drag Crew with a finger.",controlsGamepad:"Hold: stick walks; LB takes a post; A repairs; B pumps; X / RT fires; Y reloads; R3 returns to flight."}
++        ru: {controlsKeyboard:"Трюм: A/D — идти, X — занять или отпустить пост (штурвал, радар, орудие, щиты), F у детали — чинить (тратит toolkits), E — насос и огнетушитель, Space у орудия — огонь, R у стойки — боезапас.",controlsTouch:"Трюм: ◀ ▶ — идти, ⌖ — занять пост, ✚ у детали — чинить, ◐ — насос, ● — огонь. Тащи Crew пальцем.",controlsGamepad:"Трюм: P1 у штурвала. LB — отпустить или занять пост. Стик — курс у штурвала, ходьба вне поста. A — ремонт, B — насос, X / RT — огонь, Y — перезарядка, R3 — вернуться в полёт."},
++        en: {controlsKeyboard:"Hold: A/D walk, X takes or leaves a post (helm, radar, gun, shields), F at a part repairs (spends toolkits), E pumps and puts out fire, Space at the gun fires, R at the rack reloads.",controlsTouch:"Hold: ◀ ▶ walk, ⌖ takes a post, ✚ at a part repairs, ◐ pumps, ● fires. Drag Crew with a finger.",controlsGamepad:"Hold: P1 starts at the helm. LB leaves or takes a post. Stick steers at the helm and walks away from posts. A repairs; B pumps; X / RT fires; Y reloads; R3 returns to flight."}
+       },
+       tower: {
+         ru: {
