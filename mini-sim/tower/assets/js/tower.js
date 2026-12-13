@@ -3141,8 +3141,7 @@
       if (planetPreloadQueued || ascentMode) return;
       planetPreloadQueued = true;
       const generation = planetPreloadGeneration;
-      // Tower stays responsive. The planet bundle and meshes start a moment
-      // after the descent begins, so the landing does not wait on a cold load.
+      // Fetch the code during play. Create the surface renderer at the landing cover.
       window.setTimeout(() => {
         if (generation !== planetPreloadGeneration) return;
         if (!gameStarted || ascentMode || planetHandoffStarted) {
@@ -3150,7 +3149,7 @@
           return;
         }
         root.dispatchEvent(new CustomEvent("bcm:tower:planet-preload", {
-          detail: currentPlanetDetail(true)
+          detail: { ...currentPlanetDetail(true), assetsOnly: true }
         }));
       }, 700);
     }

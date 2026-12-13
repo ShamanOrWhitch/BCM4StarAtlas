@@ -61,6 +61,26 @@ function fakePage() {
   return { window, document, CustomEvent, root, host, log };
 }
 
+test("Tower fetches First Planet during descent and mounts it once at landing", async () => {
+  const page = fakePage();
+  vm.runInNewContext(read("mini-sim/first-planet/loader.js"), {
+    window: page.window, document: page.document, CustomEvent: page.CustomEvent, console, Promise, setTimeout,
+  });
+  const detail = { planet: "first", entryMode: "tower", seed: 7 };
+  const dispatch = (type, detail) => page.root.dispatchEvent(new page.CustomEvent(type, { detail }));
+  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+  dispatch("bcm:tower:planet-preload", { ...detail, preload: true, assetsOnly: true });
+  await settle();
+  assert.deepEqual(page.log.mounted, []);
+  assert.equal(page.host.hidden, true);
+
+  dispatch("bcm:tower:planet-preload", detail);
+  dispatch("bcm:tower:planet-ready", detail);
+  await settle();
+  assert.deepEqual(page.log.mounted, ["first"]);
+  assert.equal(page.host.hidden, false);
+  assert.equal(page.root.hidden, true);
+});
 test("Orbis takes off into space: the planet's space-return takes the Tower's upper-exit road", async () => {
   const page = fakePage();
   vm.runInNewContext(read("mini-sim/first-planet/loader.js"), {

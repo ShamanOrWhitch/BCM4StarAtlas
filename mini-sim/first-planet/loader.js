@@ -132,7 +132,12 @@
     };
 
     root.addEventListener("bcm:tower:planet-preload", (event) => {
-      prepare(event.detail || {});
+      const detail = event.detail || {};
+      if (detail.assetsOnly) {
+        loadBundle().catch(() => { /* A failed warmup is retried at landing. */ });
+        return;
+      }
+      prepare(detail);
     });
 
     root.addEventListener("bcm:tower:planet-ready", async (event) => {

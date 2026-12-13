@@ -8,7 +8,7 @@ test("route generation prevents stale preloads and duplicate timers",()=>{
  const timers=[],events=[];
  const run=new Function("timers","events",`let planetPreloadQueued=false,planetPreloadGeneration=0,gameStarted=true,ascentMode=false,planetHandoffStarted=false,seed=1;const window={setTimeout:fn=>timers.push(fn)};const root={dispatchEvent:e=>events.push(e.detail)};const CustomEvent=class{constructor(type,opts){this.detail=opts.detail;}};const currentPlanetDetail=()=>({seed});${reset}\n${extract("queuePlanetPreload","beginFirstPlanetHandoff")}\nreturn {queuePlanetPreload,resetPlanetPreload,seed:n=>{seed=n}};`)(timers,events);
  run.queuePlanetPreload();run.resetPlanetPreload();run.seed(2);run.queuePlanetPreload();
- timers.shift()();assert.deepEqual(events,[]);timers.shift()();assert.deepEqual(events,[{seed:2}]);run.queuePlanetPreload();assert.equal(timers.length,0);
+ timers.shift()();assert.deepEqual(events,[]);timers.shift()();assert.deepEqual(events,[{seed:2,assetsOnly:true}]);run.queuePlanetPreload();assert.equal(timers.length,0);
 });
 test("retry keeps completed route",()=>{
  const calls=[];
