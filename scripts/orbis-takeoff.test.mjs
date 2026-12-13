@@ -228,3 +228,24 @@ async function arrivalReturnRegression(sources, page, assert) {
 test("arrival takeoff callback returns the same hull even with a stale surface selection",async()=>{
   await arrivalReturnRegression({sphere:read("mini-sim/first-planet/src/components/sphere-world.tsx"),embed:read("mini-sim/first-planet/src/first-planet-embed.tsx"),loader:read("mini-sim/first-planet/loader.js"),main:read("mini-sim/assets/js/mini-sim.js")},fakePage(),assert);
 });
+
+
+function takeoffMinimum(source, rootPx) {
+  // Read the live JSX button sizing. Tailwind spacing is .25rem; the host
+  // sets html font-size 14px, so min-h-11 is only 38.5 CSS px.
+  const button=source.match(/<button\b[^>]*data-orbis-takeoff[^>]*>/)?.[0];
+  if(!button)throw Error("takeoff button missing");
+  const explicit=button.match(/minHeight:\s*(\d+)/);
+  const spacing=button.match(/\bmin-h-(\d+)\b/);
+  const minimum=explicit?Number(explicit[1]):spacing?Number(spacing[1])*rootPx/4:0;
+  return {minimum,explicit:!!explicit};
+}
+
+test("Orbis takeoff keeps a 44 CSS pixel minimum under the phone host root font",()=>{
+  const source=read("mini-sim/first-planet/src/components/sphere-world.tsx");
+  for(const rootPx of [12,14,16]){
+    const size=takeoffMinimum(source,rootPx);
+    assert.ok(size.minimum>=44, `takeoff minimum ${size.minimum}px at root ${rootPx}px`);
+    assert.equal(size.explicit,true,"minimum must not depend on rem");
+  }
+});

@@ -64,7 +64,11 @@ try {
   report.spaceReturn = await page.evaluate(() => window.__spaceReturn);
   report.checks.takeoffAsksForSpace = report.spaceReturn.length === 1 && report.spaceReturn[0]?.planet === "orbis";
   // Atmospheric mount, phone and physical pad edges.
-  const arrival={id:"calico-evac",name:"Calico Evac",file:"mesh/ships/calico/flight.glb",length:18,nose:"+z"};
+  const catalog=JSON.parse(await readFile(resolve(root,"mini-sim/assets/mesh/ships/catalog.json"),"utf8"));
+  const calico=catalog.families.find(s=>s.id==="calico-evac");
+  if(!calico?.flight)throw Error("Calico Evac missing from catalog");
+  const arrival={id:calico.id,name:calico.name,file:"mesh/ships/"+calico.flight,length:calico.seatLength,nose:calico.nose||""};
+  await readFile(resolve(root,"mini-sim/assets",arrival.file));
   for(const device of ["phone","pad"]){
     const p=await browser.newPage(device==="phone"?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:720}});
     try{
@@ -79,15 +83,24 @@ try {
       });
       await p.goto(`${base}?planet=orbis`);
       await p.waitForFunction(()=>window.__planetLab.ready,null,{timeout:60000});
+      const modelResponse=p.waitForResponse(r=>new URL(r.url()).pathname.endsWith("/"+arrival.file),{timeout:60000});
       await p.evaluate(async arrivalShip=>{
         const mount=document.getElementById("planet"),api=window.BCMFirstPlanet;
         api.unmount(mount);window.BCMMiniSimSession={};
         await api.mount(mount,{planet:"orbis",entryMode:"atmosphere",arrivalShip,planetSeed:7,live:true});
       },arrival);
       const button=p.locator("[data-orbis-takeoff]");await button.waitFor();
+      const model=await modelResponse;
+      report.checks[device+"ArrivalGLBResponse"]=model.ok();
+      report[device+"ArrivalGLBStatus"]=model.status();
       if(device==="phone"){
         const rect=await button.boundingBox();
-        report.checks.phoneTakeoffVisible=!!rect&&rect.x>=0&&rect.y>=0&&rect.x+rect.width<=375&&rect.y+rect.height<=812&&rect.height>=40;
+        report.phoneTakeoffRect=rect;
+        report.phoneRootFont=await p.evaluate(()=>getComputedStyle(document.documentElement).fontSize);
+        report.checks.phoneTakeoffVisible=!!rect&&rect.x>=0&&rect.y>=0&&rect.x+rect.width<=375&&rect.y+rect.height<=812&&rect.height>=44;
+        const controls=p.locator("[data-orbis-touch-flight]");
+        const lower=await controls.count()?await controls.boundingBox():null;
+        report.checks.phoneTakeoffClearOfFlightControls=!!rect&&!!lower&&rect.y+rect.height<=lower.y;
         await button.tap();
       }else{
         const press=async i=>{await p.evaluate(i=>window.__qaPress(i,true),i);await p.waitForTimeout(120);await p.evaluate(i=>window.__qaPress(i,false),i);await p.waitForTimeout(120);};

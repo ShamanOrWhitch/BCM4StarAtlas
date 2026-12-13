@@ -470,7 +470,8 @@ export function SphereWorld({
           <div className={`${panel} ${touchFlight?"min-w-0 flex-1 !px-2 !py-2 text-xs":"absolute left-4 top-4 text-sm"}`} data-orbis-hud>
             {onTakeoff ? (
               <button type="button" ref={takeoffRef} data-orbis-takeoff onClick={takeoff}
-                className="mb-2 min-h-11 w-full rounded-lg bg-sky-700/80 px-3 py-2 text-xs font-semibold hover:bg-sky-600 focus:outline focus:outline-2 focus:outline-amber-300">
+                style={{ minHeight: 44, fontSize: 12 }}
+                className="mb-2 w-full rounded-lg bg-sky-700/80 px-3 py-2 font-semibold hover:bg-sky-600 focus:outline focus:outline-2 focus:outline-amber-300">
                 Взлёт в космос{inputKind==="gamepad" ? " · Start, A" : ""}
               </button>
             ) : null}
