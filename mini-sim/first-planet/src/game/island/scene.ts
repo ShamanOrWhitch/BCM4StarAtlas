@@ -1757,6 +1757,7 @@ export function createIsland(
       y: number;
       crew: string;
     }[] = [];
+    (scene.userData as { parked?: typeof parked }).parked = parked;
     const pads: Array<[number, number]> = [
       [-18, 41], [16, 44], [-28, 30], [22, 42], [30, -12], [-44, -28],
       [14, -40], [-16, -40], [54, 26], [-52, 30], [38, 42], [-36, -34],
@@ -1861,7 +1862,6 @@ export function createIsland(
         console.warn("BCM asteroid ship skipped", spec.file, err);
       }
     }
-    (scene.userData as { parked?: typeof parked }).parked = parked;
 
     // IDEA-006: every crystal ridge is the house of a crab. The house follows
     // its crab, so the pivot is placed by the sim and not by the layout.
@@ -2981,10 +2981,14 @@ export function createIsland(
     }
     if (!near) return false;
     boarded = near;
-    sim.flightMode = false;
+    sim.flightMode = near.y > 8;
+    sim.shipTouchdown = null;
     sim.engineForward = 0;
     sim.engineVertical = 0;
+    sim.vx = 0;
     sim.vy = 0;
+    sim.vz = 0;
+    sim.speed = 0;
     near.pivot.remove(near.hull);
     near.hull.visible = true;
     bike.add(near.hull);
