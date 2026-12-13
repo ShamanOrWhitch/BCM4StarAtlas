@@ -28,3 +28,27 @@ test("cancel keeps a carried stack; blocked drop fails; competing orders cannot 
   assert.equal(a.carrying,item);assert.equal(item.carriedBy,a.id);assert.deepEqual(t.stock(),before);
   const restored=C.createTransport(actors,JSON.parse(JSON.stringify(items)));assert.equal(a.carrying.id,item.id);assert.deepEqual(restored.stock(),before);
 });
+
+test("selected carrier receives floor orders despite an overlapping Crew frame; occupied goal redirects inside room",()=>{
+  const actors=D.createWalkCrew([{id:"pilot",room:"bridge"},{id:"medical",room:"medbay"}]);
+  const [a,b]=actors,items=C.initialItems(),t=C.createTransport(actors,items),item=items[0],stock=t.stock(),selected=[a.id,null];
+  assert.equal(t.orderPickup(a,item),true);finish(t,a);assert.equal(selected[0],a.id);assert.equal(a.carrying,item);
+  const goal=D.roomCell("medbay");assert.equal(b.cell,goal);
+  const pick=t.handlePick(selected,0,{cell:goal,crewHit:b,crewDirect:true,cellIntent:true});
+  assert.equal(pick.kind,"walk");assert.equal(selected[0],a.id);
+  assert.deepEqual({x:pick.target.x,y:pick.target.y},{x:2,y:5});assert.equal(pick.target.room,"medbay");
+  finish(t,a);assert.equal(item.carriedBy,null);assert.deepEqual(item.cell,{x:2,y:5});assert.deepEqual(t.stock(),stock);
+  assert.equal(t.orderPickup(a,item),true);finish(t,a);assert.equal(selected[0],a.id);
+  const free=D.roomCell("power");
+  assert.equal(t.handlePick(selected,0,{cell:free,crewHit:b,crewDirect:false}).kind,"walk");
+  finish(t,a);assert.deepEqual(item.cell,{x:free.x,y:free.y});assert.equal(item.carriedBy,null);assert.deepEqual(t.stock(),stock);assert.equal(selected[0],a.id);
+});
+test("precise Crew figure can change selection; late occupancy reroutes delivery without losing cargo",()=>{
+  const actors=D.createWalkCrew([{id:"pilot",room:"bridge"},{id:"medical",room:"medbay"}]);
+  const [a,b]=actors,items=C.initialItems(),t=C.createTransport(actors,items),item=items[0],stock=t.stock(),selected=[a.id,null];
+  assert.equal(t.orderPickup(a,item),true);finish(t,a);
+  assert.equal(t.handlePick(selected,0,{cell:b.cell,crewHit:b,crewDirect:true,cellIntent:false}).kind,"select");assert.equal(selected[0],b.id);assert.equal(a.carrying,item);
+  selected[0]=a.id;const goal=D.roomCell("power");assert.equal(t.handlePick(selected,0,{cell:goal}).kind,"walk");
+  b.cell=goal;b.x=goal.x;b.y=goal.y;finish(t,a);
+  assert.equal(item.carriedBy,null);assert.notDeepEqual(item.cell,{x:goal.x,y:goal.y});assert.equal(D.walkCell(item.cell.x,item.cell.y).room,"power");assert.deepEqual(t.stock(),stock);
+});

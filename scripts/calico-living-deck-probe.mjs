@@ -53,11 +53,23 @@ try{
     await page.waitForFunction(({id,crew})=>window.BCMCalicoLivingQA()?.items.some(i=>i.id===id&&i.carriedBy===crew&&i.cell===null&&i.attachedTo==="physical-cargo:"+crew),{id:item.id,crew:a.id});
     const carrying=await page.evaluate(()=>window.BCMCalicoLivingQA());
     assert.deepEqual(carrying.stock,before.stock);
+    assert.equal(carrying.selected[0],a.id,"pickup must retain carrier selection");
     await page.screenshot({path:(process.env.CALICO_QA_PREVIEW||".qa-artifacts/calico-living-deck/deck")+"-"+(phone?"phone":"desktop")+"-carrying.png"});
     const goal=carrying.cells.find(c=>c.room==="medbay"&&c.x===2&&c.y===6);
+    // Preserve exact-cell delivery when free. If the original target is
+    // occupied, independently compute the nearest free cell in that room.
+    const same=(p,q)=>p&&q&&p.x===q.x&&p.y===q.y;
+    const busy=c=>carrying.actors.some(p=>p.id!==a.id&&same(p.cell,c))||
+      carrying.props.some(p=>same(p,c))||carrying.items.some(p=>p.carriedBy===null&&same(p.cell,c));
+    const expected=carrying.cells.filter(c=>c.room===goal.room&&!c.door&&!busy(c))
+      .sort((p,q)=>Math.abs(p.x-goal.x)+Math.abs(p.y-goal.y)-Math.abs(q.x-goal.x)-Math.abs(q.y-goal.y)||p.y-q.y||p.x-q.x)[0];
+    assert.ok(expected,"medbay must have a free delivery cell");
+    if(!busy(goal))assert.ok(same(expected,goal),"free requested cell must be used");
     await tap(goal.screen);
-    await page.waitForFunction(({id,x,y})=>window.BCMCalicoLivingQA()?.items.some(i=>i.id===id&&i.carriedBy===null&&i.cell?.x===x&&i.cell?.y===y&&i.attachedTo===null),{id:item.id,x:goal.x,y:goal.y});
+    await page.waitForFunction(({id,x,y})=>window.BCMCalicoLivingQA()?.items.some(i=>i.id===id&&i.carriedBy===null&&i.cell?.x===x&&i.cell?.y===y&&i.attachedTo===null),{id:item.id,x:expected.x,y:expected.y});
     const delivered=await page.evaluate(()=>window.BCMCalicoLivingQA());
+    assert.equal(delivered.selected[0],a.id,"delivery must retain carrier selection");
+    console.log("delivery",phone?"phone":"desktop",goal.x,goal.y,"→",expected.x,expected.y);
     assert.deepEqual(delivered.stock,before.stock);
     assert.notDeepEqual(delivered.items.find(i=>i.id===item.id).cell,item.cell);
     assert.deepEqual(errors,[]);

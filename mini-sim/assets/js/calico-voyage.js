@@ -1186,25 +1186,29 @@
           const hits=ray.intersectObject(p.pivot,true);
           if(hits.length&&hits[0].distance<cargoDistance){cargoDistance=hits[0].distance;cargoHit=p;}
         }
-        let hit=null,best=Infinity;
+        let hit=null,best=Infinity,crewDirect=false;
         for(const a of actors){
           if(selected[1-slot]===a.id)continue;
           const hits=ray.intersectObject(models.get(a.id).mesh,true);
-          if(hits.length&&hits[0].distance<best){best=hits[0].distance;hit=a;}
-          else if(!hit){const b=screenFrame(models.get(a.id).mesh);if(px>=b.x&&px<=b.x+b.width&&py>=b.y&&py<=b.y+b.height)hit=a;}
+          if(hits.length&&hits[0].distance<best){best=hits[0].distance;hit=a;crewDirect=true;}
+          else if(!hit&&!actor?.carrying){const b=screenFrame(models.get(a.id).mesh);if(px>=b.x&&px<=b.x+b.width&&py>=b.y&&py<=b.y+b.height)hit=a;}
         }
         const p=ray.ray.intersectPlane(plane,new T.Vector3());
         const cell=p&&deck.walkCell(Math.round((p.x-originX)/cellX+5),Math.round((p.z-originZ)/cellZ+9));
         if(actor&&!actor.carrying&&!cargoHit&&!hit&&cell)cargoHit=props.find(q=>q.item?.carriedBy===null&&q.item.cell.x===cell.x&&q.item.cell.y===cell.y);
-        if(cargoHit&&(!hit||cargoDistance<best)&&transport.orderPickup(actor,cargoHit.item)){
-          status.textContent=actor.id+" → взять "+names[cargoHit.item.type];return;
-        }
-        if(hit){selected[slot]=hit.id;status.textContent="P"+(slot+1)+" · "+hit.id;return;}
-        if(!actor||!cell||!transport.orderCell(actor,cell))return;
-        // Also send the room order to the legacy voyage simulation. The
-        // physical cell clock is intentionally not its economic tick clock.
-        if(cell.room)session.command(actor.id,cell.room);
-        status.textContent="P"+(slot+1)+" · "+actor.id+" → "+(cell.room||"коридор");
+        // Cell-centre taps explicitly address the floor, even when a Crew
+        // silhouette is projected across it. A direct figure hit elsewhere
+        // still allows a deliberate change of selection.
+        const centre=cell&&screen(pos(cell.x,cell.y),r);
+        const cellIntent=!!centre&&Math.hypot(px-centre.x,py-centre.y)<=Math.max(4,Math.min(12,Math.abs(screen(pos(cell.x+.5,cell.y),r).x-centre.x)*.65));
+        const order=transport.handlePick(selected,slot,{cell,crewHit:hit,crewDirect,cellIntent,itemHit:cargoHit&&(!hit||cargoDistance<best)?cargoHit.item:null});
+        if(!order)return;
+        if(order.kind==="pickup"){status.textContent=order.actor.id+" → взять "+names[order.item.type];return;}
+        if(order.kind==="select"){status.textContent="P"+(slot+1)+" · "+order.actor.id;return;}
+        // The actual resolved cell is authoritative, including busy-cell
+        // fallback. Do not send the originally rejected cell as a goal.
+        if(order.target.room)session.command(order.actor.id,order.target.room);
+        status.textContent="P"+(slot+1)+" · "+order.actor.id+" → "+(order.target.room||"коридор");
       }
       canvas.addEventListener("click",e=>pick(e.clientX,e.clientY,0));
       let cx=.5,cy=.5,pressed=false,backPressed=false,startPressed=false,last=0,sw=0,sh=0;

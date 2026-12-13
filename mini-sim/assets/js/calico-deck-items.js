@@ -26,7 +26,12 @@
       a.carrying=item;
     }
     function groundAt(cell,except){return items.some(i=>i!==except&&i.carriedBy===null&&same(i.cell,cell));}
-    function canDrop(cell,item){const c=cell&&D.walkCell(cell.x,cell.y);return !!c&&!c.door&&!fixedBlocked(c)&&!groundAt(c,item);}
+    function canDrop(cell,item){
+      const c=cell&&D.walkCell(cell.x,cell.y);
+      return !!c&&!c.door&&!fixedBlocked(c)&&!groundAt(c,item)&&
+        !actors.some(a=>a.id!==item?.carriedBy&&(same(a.cell,c)||a.moving&&same(a.path[0],c)))&&
+        ![...tasks].some(([id,t])=>id!==item?.carriedBy&&t.kind==="drop"&&same(t.target,c));
+    }
     function orderPickup(a,item){
       if(!actors.includes(a)||!items.includes(item)||a.carrying||item.carriedBy!==null)return false;
       const target=D.walkCell(item.cell.x,item.cell.y);
@@ -37,6 +42,37 @@
       if(!actors.includes(a)||!cell||a.carrying&&!canDrop(cell,a.carrying)||!D.orderWalk(a,cell,fixedBlocked))return false;
       if(a.carrying)tasks.set(a.id,{kind:"drop",item:a.carrying,target:cell});else tasks.delete(a.id);
       return true;
+    }
+    // UI delivery requests may resolve a busy cell within its own room.
+    // Keep orderCell strict for callers that require the exact cell.
+    function orderDelivery(a,requested){
+      if(!actors.includes(a)||!a.carrying||!requested)return false;
+      const cell=D.walkCell(requested.x,requested.y);
+      if(!cell||cell.door)return false;
+      const candidates=[cell,...D.WALK_CELLS.filter(c=>cell.room&&c.room===cell.room&&!same(c,cell))];
+      candidates.sort((p,q)=>Math.abs(p.x-cell.x)+Math.abs(p.y-cell.y)-Math.abs(q.x-cell.x)-Math.abs(q.y-cell.y)||p.y-q.y||p.x-q.x);
+      for(const target of candidates){
+        if(!canDrop(target,a.carrying)||!orderCell(a,target))continue;
+        tasks.get(a.id).requested=cell;
+        return true;
+      }
+      return false;
+    }
+    function handlePick(selected,slot,{cell,crewHit,crewDirect=false,cellIntent=false,itemHit}={}){
+      const actor=actors.find(a=>a.id===selected[slot]);
+      const selectable=crewHit&&actors.includes(crewHit)&&selected[1-slot]!==crewHit.id;
+      // A floor order wins over an expanded picking frame when carrying.
+      // A deliberate direct mesh hit away from the floor target may select
+      // another crew member. A blocked delivery never steals selection.
+      if(actor?.carrying&&cell&&(!selectable||!crewDirect||cellIntent||crewHit===actor)){
+        return orderDelivery(actor,cell)?{kind:"walk",actor,target:tasks.get(actor.id).target}:null;
+      }
+      if(actor&&!actor.carrying&&itemHit&&orderPickup(actor,itemHit))return {kind:"pickup",actor,item:itemHit};
+      if(selectable&&(!actor?.carrying||crewDirect)){
+        selected[slot]=crewHit.id;return {kind:"select",actor:crewHit};
+      }
+      if(actor&&cell&&orderCell(actor,cell))return {kind:"walk",actor,target:cell};
+      return null;
     }
     function cancel(a){
       if(!actors.includes(a))return false;
@@ -52,10 +88,13 @@
       if(!same(a.cell,task.target))return false;
       let changed=false;
       if(task.kind==="pickup"&&same(task.item.cell,task.target))changed=I.pickUp(a,task.item);
-      if(task.kind==="drop"&&a.carrying===task.item)changed=I.drop(a,task.target,canDrop);
+      if(task.kind==="drop"&&a.carrying===task.item){
+        changed=I.drop(a,task.target,canDrop);
+        if(!changed&&task.requested)orderDelivery(a,task.requested);
+      }
       if(changed)onChange(items);return changed;
     }
-    return Object.freeze({items,orderPickup,orderCell,cancel,tick,canDrop,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
+    return Object.freeze({items,orderPickup,orderCell,orderDelivery,handlePick,cancel,tick,canDrop,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
   }
   root.BCMCalicoDeckItems=Object.freeze({initialItems,createTransport,fixedProps,fixedBlocked});
 })(typeof window!=="undefined"?window:globalThis);
