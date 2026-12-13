@@ -895,9 +895,10 @@ function bcm_mini_sim_enqueue_assets()
     wp_enqueue_script('bcm-ship-deck-builds', BCM_MINI_SIM_URL . 'assets/js/ship-deck-builds.js', array('bcm-ship-deck-items'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-calico-deck-core', BCM_MINI_SIM_URL . 'assets/js/calico-deck-core.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-calico-deck-items', BCM_MINI_SIM_URL . 'assets/js/calico-deck-items.js', array('bcm-calico-deck-core', 'bcm-ship-deck-items'), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-calico-deck-builds-live', BCM_MINI_SIM_URL . 'assets/js/calico-deck-builds-live.js', array('bcm-calico-deck-items', 'bcm-ship-deck-builds'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-calico-voyage-core', BCM_MINI_SIM_URL . 'assets/js/calico-voyage-core.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-calico-voyage-host', BCM_MINI_SIM_URL . 'assets/js/calico-voyage-host.js', array('bcm-deep-space-warp'), BCM_MINI_SIM_VERSION, true);
-    wp_enqueue_script('bcm-calico-voyage', BCM_MINI_SIM_URL . 'assets/js/calico-voyage.js', array('bcm-calico-voyage-core', 'bcm-calico-voyage-host', 'bcm-hold-kits', 'bcm-calico-deck-items', 'bcm-ship-deck-builds'), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-calico-voyage', BCM_MINI_SIM_URL . 'assets/js/calico-voyage.js', array('bcm-calico-voyage-core', 'bcm-calico-voyage-host', 'bcm-hold-kits', 'bcm-calico-deck-items', 'bcm-ship-deck-builds', 'bcm-calico-deck-builds-live'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-calico-deck', BCM_MINI_SIM_URL . 'assets/js/calico-deck.js', array('bcm-calico-deck-core', 'bcm-calico-voyage', 'bcm-crew-core'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-ui-layer-audit', BCM_MINI_SIM_URL . 'assets/js/ui-layer-audit.js', array('bcm-deep-space-warp'), BCM_MINI_SIM_VERSION, true);
     wp_localize_script('bcm-mini-sim', 'BCMMiniSimConfig', array(

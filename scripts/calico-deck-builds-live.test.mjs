@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import vm from "node:vm";
+const scope={};
+for(const file of ["ship-deck-items.js","ship-deck-builds.js","calico-deck-core.js","calico-deck-items.js","calico-deck-builds-live.js"]){
+  const source=readFileSync(new URL("../mini-sim/assets/js/"+file,import.meta.url),"utf8");
+  vm.runInThisContext("(function(window){\n"+source+"\n})",{filename:file})(scope);
+}
+const {BCMCalicoDeckCore:D,BCMCalicoDeckItems:C,BCMShipDeckBuilds:B,BCMShipDeckItems:I,BCMCalicoDeckBuildsLive:L}=scope;
+function fixture(saved){
+  const actors=D.createWalkCrew([{id:"pilot",room:"bridge"},{id:"medic",room:"medbay"}]),a=actors[0];
+  const items=saved?.items??C.initialItems(),grid=L.createGrid(actors);
+  if(saved)B.restoreSites(grid,items,saved.sites);
+  const t=C.createTransport(actors,items,()=>{}, {blocked:c=>B.isOccupied(grid,c)}),l=L.createConstruction(grid,items,t);
+  const step=()=>{for(const p of actors){t.tick(p,1/30);l.tick(p,1/30);}l.advance(1/30);};
+  function until(done,observe=()=>{}){for(let i=0;i<3600&&!done();i++){step();observe();}assert.ok(done(),"order failed: "+JSON.stringify(l.job(a)));}
+  return {a,actors,items,grid,t,l,step,until};
+}
+test("live blueprint, physical scrap haul, work, irrigation and food delivered to storage",()=>{
+  const f=fixture(),{a,items,t,l,grid}=f,before=t.stock(),cell=D.walkCell(7,11);
+  const s=l.place(a,"hydro_bed",cell);assert.ok(s);assert.equal(s.status,"blueprint");assert.equal(s.progress,0);assert.deepEqual(t.stock(),before);
+  assert.equal(B.isOccupied(grid,cell),false);
+  let carried=false,delivered=false,working=false;
+  f.until(()=>s.status==="built",()=>{carried||=a.carrying?.type==="scrap";delivered||=items.some(i=>i.type==="scrap"&&i.cell?.x===cell.x&&i.cell?.y===cell.y);working||=s.progress>0&&s.status==="building";});
+  assert.ok(carried&&delivered&&working);assert.equal(B.isOccupied(grid,cell),true);assert.equal(t.stock().scrap,before.scrap-B.CATALOG.hydro_bed.scrap);
+  assert.ok(l.activate(a,s));let waterHand=false,dry=false,foodHand=false,stages=new Set();
+  f.until(()=>!l.job(a),()=>{waterHand||=a.carrying?.type==="water";foodHand||=a.carrying?.type==="food";if(s.crop){if(!s.crop.watered){dry=true;assert.equal(s.crop.elapsed,0);}stages.add(Math.min(3,1+Math.floor(s.crop.elapsed/10)));}});
+  assert.ok(waterHand&&dry&&foodHand);assert.deepEqual([...stages],[1,2,3]);
+  const food=items.find(i=>i.id.startsWith(s.id+":food:"));assert.ok(food);assert.equal(food.carriedBy,null);assert.equal(D.walkCell(food.cell.x,food.cell.y).room,"cargo");
+  assert.deepEqual(t.stock(),{...before,scrap:before.scrap-3,water:before.water-1,food:before.food+1});
+  const saved=JSON.parse(JSON.stringify({items,sites:grid.sites})),r=fixture(saved);
+  assert.equal(r.grid.sites[0].status,"built");assert.deepEqual(r.t.stock(),t.stock());assert.ok(B.isOccupied(r.grid,cell));
+});
+test("live construction waits without delivered scrap; cancel preserves stack and blueprint",()=>{
+  const f=fixture();f.items.splice(f.items.findIndex(i=>i.type==="scrap"),1);
+  const s=f.l.place(f.a,"hydro_bed",D.walkCell(7,11));assert.ok(s);for(let i=0;i<300;i++)f.step();assert.equal(s.progress,0);assert.equal(s.status,"blueprint");
+  const item=I.createItem({id:"delivery",type:"scrap",quantity:3,cell:{x:3,y:17}});f.items.push(item);
+  f.until(()=>f.a.carrying===item);assert.ok(f.l.cancel(f.a));for(let i=0;i<60;i++)f.step();assert.equal(f.a.carrying,item);assert.equal(s.progress,0);assert.equal(f.t.stock().scrap,3);
+});

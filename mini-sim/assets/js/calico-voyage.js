@@ -976,19 +976,19 @@
   // Actual hull and Crew GLBs in one WebGL world. Legacy voyage remains
   // available as a separate tab; this scene owns its renderer only while open.
   function mountLivingDeck(panel,session,hooks){
-    const deck=window.BCMCalicoDeckCore, cargo=window.BCMCalicoDeckItems;
+    const deck=window.BCMCalicoDeckCore, cargo=window.BCMCalicoDeckItems, builds=window.BCMShipDeckBuilds, live=window.BCMCalicoDeckBuildsLive;
     const names={crate:"Груз",scrap:"Лом",ore:"Руда",food:"Еда",water:"Вода"};
     const colors={scrap:0xb47c43,ore:0x805fa4,food:0x80ad70,water:0x58a8cd};
     const saveKey=session.key+":physical-deck-v1";
-    let items=null,actors=null,transport=null;
+    let items=null,actors=null,transport=null,grid=null,construction=null,savedSites=[];
     function saveItems(){
-      try{hooks.storage?.setItem(saveKey,JSON.stringify(items));}
+      try{hooks.storage?.setItem(saveKey,JSON.stringify({items,sites:grid?.sites??savedSites}));}
       catch(error){console.warn("Physical cargo save unavailable",error);}
     }
     function loadItems(){
       if(items)return items;
       const raw=hooks.storage?.getItem(saveKey);
-      if(raw){items=JSON.parse(raw);window.BCMShipDeckItems.stockFromItems(items);return items;}
+      if(raw){const saved=JSON.parse(raw);items=Array.isArray(saved)?saved:saved.items;savedSites=Array.isArray(saved)?[]:saved.sites;window.BCMShipDeckItems.stockFromItems(items);return items;}
       const supplies=session.supplies?.()||{},workshop=session.workshopStock?.()||{};
       items=cargo.initialItems({food:supplies.food,water:supplies.water,scrap:Math.max(3,workshop.scrap||0),ore:session.voyage().ore});
       saveItems();return items;
@@ -998,9 +998,12 @@
     const hint=document.createElement("p");hint.className="calico-living-hint";
     const menu=document.createElement("button");menu.type="button";menu.dataset.calicoLivingMenu="";menu.textContent="Рейс / меню";menu.addEventListener("click",hooks.menu);
     const inventory=document.createElement("p");inventory.className="calico-living-stock";inventory.dataset.calicoLivingStock="";
-    panel.replaceChildren(status,viewport,hint,menu,inventory);
+    const buildNames={hydro_bed:"Грядка",water_filter:"Фильтр воды",workbench:"Верстак",bunk:"Койка",rack:"Стеллаж",turret_post:"Турельный пост"};
+    const buildButton=document.createElement("button");buildButton.type="button";buildButton.dataset.calicoBuildToggle="";buildButton.textContent="Строить · Y";
+    const buildMenu=document.createElement("div");buildMenu.className="calico-build-menu";buildMenu.hidden=true;
+    panel.replaceChildren(status,viewport,hint,menu,inventory,buildButton,buildMenu);
     let visible=false,generation=0,raf=0,release=null,debug=null;
-    function dispose(){generation++;cancelAnimationFrame(raf);raf=0;release?.();release=null;viewport.replaceChildren();debug=null;}
+    function dispose(){generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();buildMenu.hidden=true;buildButton.onclick=null;buildMenu.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
     function show(on){
       if(visible===on)return;visible=on;
       if(!on){dispose();return;}
@@ -1120,25 +1123,27 @@
         const floor=new T.Mesh(g,material);scene.add(floor);return floor;
       }
       const floor=makeFloor(floorVerts,floorMat);makeFloor(doorVerts,doorMat);
-      if(!cargo||!window.BCMShipDeckBuilds)throw Error("Deck item/build modules not loaded");
+      if(!cargo||!builds||!live)throw Error("Deck item/build modules not loaded");
       loadItems();
       const roster=session.roster(),crew=session.voyage().crew;
       if(!actors)actors=deck.createWalkCrew(roster.slice(0,3).map(p=>({...p,room:crew[p.id]?.at||p.room})));
-      if(!transport)transport=cargo.createTransport(actors,items,saveItems);
+      if(!grid){
+        grid=live.createGrid(actors);builds.restoreSites(grid,items,savedSites);
+        for(const a of actors)if(builds.isOccupied(grid,a.cell)){
+          const cell=deck.WALK_CELLS.find(c=>c.room===a.cell.room&&!c.door&&!cargo.fixedBlocked(c)&&!builds.isOccupied(grid,c)&&!actors.some(other=>other!==a&&other.cell===c));
+          if(cell){a.cell=cell;a.x=cell.x;a.y=cell.y;}
+        }
+      }
+      if(!transport)transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c)});
+      if(!construction)construction=live.createConstruction(grid,items,transport,saveItems);
       function showStock(){
         inventory.textContent=Object.entries(transport.stock()).map(([k,n])=>names[k]+": "+n).join(" · ");
       }
       showStock();
       const props=[],propAssets=new Map();
-      const physical=items.map(item=>({item,room:item.cell?deck.walkCell(item.cell.x,item.cell.y)?.room:null,x:item.cell?.x??5,y:item.cell?.y??16,kind:"crate",file:deck.DECK_PROP_FILES.crate}));
-      for(const prop of [...cargo.fixedProps,...physical]){
-        let asset=propAssets.get(prop.file);
-        if(!asset){
-          asset=(await load(new URL("../../"+prop.file,voyageScriptURL).href)).scene;
-          if(!valid()){free(asset);flush();return;}
-          // Attach original immediately so disposal covers shared buffers.
-          propAssets.set(prop.file,asset);
-        }
+      const physicalProp=item=>({item,room:item.cell?deck.walkCell(item.cell.x,item.cell.y)?.room:null,x:item.cell?.x??5,y:item.cell?.y??16,kind:"crate",file:deck.DECK_PROP_FILES.crate});
+      const physical=items.map(physicalProp);
+      function addProp(prop,asset){
         const body=asset.clone(true),pivot=new T.Group();pivot.add(body);scene.add(pivot);
         if(prop.item&&colors[prop.item.type])body.traverse(o=>{
           if(!o.isMesh||!o.material)return;
@@ -1153,6 +1158,16 @@
         let itemLabel=null;
         if(prop.item){itemLabel=document.createElement("span");itemLabel.className="calico-item-label";itemLabel.textContent=names[prop.item.type]+" ×"+prop.item.quantity;viewport.append(itemLabel);}
         props.push({...prop,pivot,shadow,itemLabel,baseScale:k,modelSize:Math.max(s.x,s.y,s.z)});
+        return props[props.length-1];
+      }
+      for(const prop of [...cargo.fixedProps,...physical]){
+        let asset=propAssets.get(prop.file);
+        if(!asset){
+          asset=(await load(new URL("../../"+prop.file,voyageScriptURL).href)).scene;
+          if(!valid()){free(asset);flush();return;}
+          propAssets.set(prop.file,asset);
+        }
+        addProp(prop,asset);
       }
       const models=new Map(),selected=[null,null];
       for(const actor of actors){
@@ -1173,6 +1188,79 @@
         models.set(actor.id,{pivot,mesh,carrySocket,bodyHeight:1.55*spec.height/1.78,label,baseScale:mesh.scale.x,joints,phase:0,stride:0,profile:window.BCMCrewRig?.rigProfile(species,profile?.sex)});
       }
       canvas.dataset.crewModels=String(models.size);
+      let buildType=null,buildIndex=0;
+      const buildOptions=Object.entries(builds.CATALOG).map(([type,def])=>{
+        const b=document.createElement("button");b.type="button";b.dataset.calicoBuildType=type;
+        b.textContent=buildNames[type]+" · "+def.scrap+" лом";
+        b.onclick=()=>{buildType=type;buildMenu.hidden=true;canvas.focus({preventScroll:true});status.textContent=buildNames[type]+" · укажи клетку";};
+        buildMenu.append(b);return b;
+      });
+      function toggleBuild(){
+        if(!buildMenu.hidden){buildMenu.hidden=true;buildType=null;canvas.focus({preventScroll:true});return;}
+        buildType=null;buildMenu.hidden=false;buildIndex=0;buildOptions[0].focus({preventScroll:true});
+      }
+      buildButton.onclick=toggleBuild;
+      const siteViews=new Map();
+      function siteView(s){
+        const def=builds.CATALOG[s.type],group=new T.Group(),ghost=new T.Group(),solid=new T.Group(),sprouts=[];
+        const w=cellX*def.width*.92,d=cellZ*def.height*.92,h=Math.min(.7,Math.max(.19,cellX*.75));
+        const center=pos(s.cell.x+(def.width-1)/2,s.cell.y+(def.height-1)/2);
+        group.position.copy(center);group.add(ghost,solid);scene.add(group);
+        function block(parent,x,y,z,sx,sy,sz,color,opacity=1){
+          const m=new T.Mesh(new T.BoxGeometry(sx,sy,sz),new T.MeshStandardMaterial({color,roughness:.78,transparent:opacity<1,opacity,depthWrite:opacity===1}));
+          m.position.set(x,y,z);parent.add(m);return m;
+        }
+        block(ghost,0,.045,0,w,.09,d,0x58bbd2,.42);
+        block(ghost,0,h*.32,0,w*.95,h*.55,d*.95,0x4599b9,.25);
+        block(solid,0,h*.10,0,w,h*.2,d,0x435a60);
+        if(s.type==="hydro_bed"){
+          block(solid,0,h*.20,0,w*.82,h*.18,d*.82,0x514135);
+          for(const x of [-w*.45,w*.45])block(solid,x,h*.27,0,w*.10,h*.4,d,0x546f73);
+          for(const z of [-d*.45,d*.45])block(solid,0,h*.27,z,w,h*.4,d*.10,0x546f73);
+          for(let stage=1;stage<=3;stage++){
+            const g=new T.Group();solid.add(g);sprouts.push(g);
+            for(const x of [-w*.26,0,w*.26])for(const z of [-d*.20,d*.20]){
+              const stem=h*(.18+stage*.24);
+              block(g,x,h*.29+stem*.5,z,w*.035,stem,w*.035,0x528748);
+              const leaf=new T.Mesh(new T.SphereGeometry(Math.max(.025,w*.045*stage),7,5),new T.MeshStandardMaterial({color:stage===3?0x91c756:0x469a55}));
+              leaf.position.set(x,h*.29+stem,z);leaf.scale.set(1.35,.65,1);g.add(leaf);
+            }
+          }
+        }else if(s.type==="water_filter"){
+          for(const x of [-w*.23,w*.23]){
+            const m=new T.Mesh(new T.CylinderGeometry(w*.18,w*.18,h*.85,10),new T.MeshStandardMaterial({color:0x467f9f,roughness:.4}));m.position.set(x,h*.65,0);solid.add(m);
+          }
+        }else if(s.type==="workbench"){
+          block(solid,0,h*.55,0,w,h*.18,d,0x8a7457);
+          for(const x of [-w*.35,w*.35])block(solid,x,h*.28,0,w*.12,h*.4,d*.75,0x3c5054);
+          block(solid,w*.25,h*.74,0,w*.2,h*.16,d*.30,0xa9a36d);
+        }else if(s.type==="bunk"){
+          block(solid,0,h*.36,0,w*.8,h*.32,d*.8,0x657d87);block(solid,0,h*.55,-d*.28,w*.68,h*.16,d*.20,0xb7c9b4);
+        }else if(s.type==="rack"){
+          for(const x of [-w*.4,w*.4])block(solid,x,h*.55,0,w*.10,h,d,0x526269);
+          for(const y of [.25,.65,1])block(solid,0,h*y,0,w,h*.08,d,0x826c48);
+        }else{
+          block(solid,0,h*.5,0,w*.65,h*.6,d*.6,0x465860);block(solid,0,h*.9,d*.15,w*.16,h*.15,d*.8,0x884b49);
+        }
+        const label=document.createElement("div");label.className="calico-site-label";
+        const caption=document.createElement("span"),bar=document.createElement("progress");bar.max=1;bar.value=0;label.append(caption,bar);viewport.append(label);
+        const v={s,group,ghost,solid,sprouts,label,caption,bar};siteViews.set(s.id,v);return v;
+      }
+      function cropStage(s){return !s.crop?0:Math.min(3,1+Math.floor(s.crop.elapsed/10));}
+      function syncSites(){
+        const rect=canvas.getBoundingClientRect();
+        for(const s of grid.sites){
+          const v=siteViews.get(s.id)||siteView(s),built=s.status==="built",stage=cropStage(s),def=builds.CATALOG[s.type];
+          v.ghost.visible=!built;v.solid.visible=built;
+          v.sprouts.forEach((g,i)=>{g.visible=stage===i+1;});
+          const text=!built?buildNames[s.type]+" · "+Math.floor(s.progress/def.seconds*100)+"%":
+            s.type==="hydro_bed"?(s.crop?(s.crop.watered?"Рост "+stage+"/3":"Нужна вода"):"Грядка · посадить") :buildNames[s.type];
+          if(v.caption.textContent!==text)v.caption.textContent=text;
+          v.bar.hidden=built&&!s.crop;v.bar.value=built?(s.crop?.elapsed||0)/(def.growSeconds||1):s.progress/def.seconds;
+          const p=screen(pos(s.cell.x+(def.width-1)/2,s.cell.y+(def.height-1)/2));
+          v.label.style.left=(p.x-rect.left)+"px";v.label.style.top=(p.y-rect.top)+"px";
+        }
+      }
       const ring=(color)=>{const m=new T.Mesh(new T.RingGeometry(.30,.39,32),new T.MeshBasicMaterial({color,side:T.DoubleSide}));m.rotation.x=-Math.PI/2;m.visible=false;scene.add(m);return m;};
       const rings=[ring(0xffe0a1),ring(0x72e7ff)],cursor=ring(0x80ddff);
       const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),-deckY);
@@ -1199,8 +1287,21 @@
         // Cell-centre taps explicitly address the floor, even when a Crew
         // silhouette is projected across it. A direct figure hit elsewhere
         // still allows a deliberate change of selection.
+        if(buildType&&cell){
+          if(!actor){status.textContent="Выбери свободного Crew";return;}
+          const site=construction.place(actor,buildType,cell);
+          if(site){buildType=null;status.textContent="Чертёж · доставка лома";}
+          else status.textContent="Нельзя строить здесь / Crew занят";
+          return;
+        }
+        const site=cell&&grid.sites.find(s=>s.cells.some(c=>c.x===cell.x&&c.y===cell.y));
+        if(actor&&site&&!actor.carrying){
+          if(construction.activate(actor,site))status.textContent=site.status==="built"?"Посадка и полив":"Продолжить стройку";
+          return;
+        }
         const centre=cell&&screen(pos(cell.x,cell.y),r);
         const cellIntent=!!centre&&Math.hypot(px-centre.x,py-centre.y)<=Math.max(4,Math.min(12,Math.abs(screen(pos(cell.x+.5,cell.y),r).x-centre.x)*.65));
+        if(actor&&construction.job(actor)&&(!hit||cellIntent||cargoHit))construction.cancel(actor);
         const order=transport.handlePick(selected,slot,{cell,crewHit:hit,crewDirect,cellIntent,itemHit:cargoHit&&(!hit||cargoDistance<best)?cargoHit.item:null});
         if(!order)return;
         if(order.kind==="pickup"){status.textContent=order.actor.id+" → взять "+names[order.item.type];return;}
@@ -1211,7 +1312,7 @@
         status.textContent="P"+(slot+1)+" · "+order.actor.id+" → "+(order.target.room||"коридор");
       }
       canvas.addEventListener("click",e=>pick(e.clientX,e.clientY,0));
-      let cx=.5,cy=.5,pressed=false,backPressed=false,startPressed=false,last=0,sw=0,sh=0;
+      let cx=.5,cy=.5,pressed=false,backPressed=false,startPressed=false,yPressed=false,navPressed=false,last=0,sw=0,sh=0;
       function screen(p,rect=canvas.getBoundingClientRect()){
         const v=p.clone().project(camera);return {x:rect.left+(v.x+1)*rect.width/2,y:rect.top+(1-v.y)*rect.height/2};
       }
@@ -1228,9 +1329,18 @@
         }
       }
       function syncCargo(force=false){
+        for(let i=props.length-1;i>=0;i--){
+          const p=props[i];if(!p.item||items.includes(p.item))continue;
+          free(p.pivot);free(p.shadow);p.pivot.removeFromParent();p.shadow.removeFromParent();p.itemLabel?.remove();props.splice(i,1);
+        }
+        for(const item of items)if(!props.some(p=>p.item===item)){
+          const p=addProp(physicalProp(item),propAssets.get(deck.DECK_PROP_FILES.crate));if(item.cell)fitProp(p);
+        }
+        showStock();
         for(const p of props){
           if(!p.item)continue;
           const item=p.item,m=item.carriedBy&&models.get(item.carriedBy);
+          if(p.itemLabel){const label=names[item.type]+" ×"+item.quantity;if(p.itemLabel.textContent!==label)p.itemLabel.textContent=label;}
           if(m){
             const height=m.bodyHeight*m.mesh.scale.x/m.baseScale;
             m.carrySocket.position.set(0,height*.58,height*.24);
@@ -1254,6 +1364,8 @@
         const rect=canvas.getBoundingClientRect();
         return {actors:actors.map(a=>{const frame=screenFrame(models.get(a.id).mesh);return {id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,carrying:a.carrying?.id??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],cells:deck.WALK_CELLS.map(c=>({...c,screen:screen(pos(c.x,c.y))})),props:props.map(({room,file,x,y,pivot})=>({room,file,x,y,frame:screenFrame(pivot)})),
           items:props.filter(p=>p.item).map(p=>{const b=screenFrame(p.pivot);return {...p.item,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
+          buildType,buildMenuOpen:!buildMenu.hidden,sites:grid.sites.map(s=>({...s,stage:cropStage(s),ghost:siteViews.get(s.id)?.ghost.visible??true,screen:screen(pos(s.cell.x,s.cell.y))})),
+          jobs:actors.map(a=>({id:a.id,phase:construction.job(a)?.phase??null})),
           gridVisible:gridLines.visible, floorBrightness:deck.deckMaterialBrightness(floor.material.color.getHex()),
           floorClipClearance:deckY-clip.constant,
           bodyFrame:screenFrame(bodyBox), rooms:Object.keys(deck.WALK_ROOMS).map(room=>{
@@ -1289,14 +1401,17 @@
         for(const actor of actors){
           const x=actor.x,y=actor.y;
           if(transport.tick(actor,dt)){showStock();status.textContent=actor.id+(actor.carrying?" · несёт "+names[actor.carrying.type]:" · груз доставлен");}
+          construction.tick(actor,dt);
           const m=models.get(actor.id);m.pivot.position.copy(pos(actor.x,actor.y));
           if(Math.hypot(actor.x-x,actor.y-y)>1e-5)m.pivot.rotation.y=Math.atan2((actor.x-x)*cellX,(actor.y-y)*cellZ);
           const rig=window.BCMCrewRig;m.stride+=(Number(actor.moving)-m.stride)*Math.min(1,dt*12);
           if(rig){m.phase=rig.stepPhase(m.phase,dt,m.profile,Number(actor.moving));voyagePoseJoints(m.joints,rig.walkPose(m.phase,m.profile),m.stride);}
           if(actor.carrying)for(const j of m.joints){if(j.kind==="upper_arm")j.node.rotation.x=j.rest-.55;if(j.kind==="forearm")j.node.rotation.x=j.rest-.75;}
+          else if(construction.job(actor)?.phase==="build"&&!actor.moving)for(const j of m.joints){if(j.kind==="upper_arm"||j.kind==="forearm")j.node.rotation.x=j.rest-.6+Math.sin(now*.012)*.28;}
         }
         for(const [i,r] of rings.entries()){const a=actors.find(a=>a.id===selected[i]);r.visible=!!a;if(a){r.position.copy(pos(a.x,a.y));r.position.y+=.04;}}
-        gridLines.visible=selected.some(Boolean);
+        construction.advance(dt);syncSites();
+        gridLines.visible=!!buildType||selected.some(Boolean);
         scene.updateMatrixWorld(true);syncCargo();scene.updateMatrixWorld(true);
         const rect=canvas.getBoundingClientRect();
         for(const a of actors){const m=models.get(a.id),b=screenFrame(m.mesh);m.label.style.left=(b.x+b.width/2-rect.left)+"px";m.label.style.top=(b.y-rect.top-2)+"px";m.label.classList.toggle("is-selected",selected.includes(a.id));}
@@ -1308,15 +1423,22 @@
           ray.setFromCamera(new T.Vector2(cx*2-1,1-cy*2),camera);
           const at=ray.ray.intersectPlane(plane,new T.Vector3());cursor.visible=!!at;if(at){cursor.position.copy(at);cursor.position.y+=.06;}
           const start=!!pad.buttons[9]?.pressed;if(start&&!startPressed)menu.focus({preventScroll:true});startPressed=start;
+          const y=!!pad.buttons[3]?.pressed;if(y&&!yPressed)toggleBuild();yPressed=y;
+          const nav=(pad.buttons[15]?.pressed||pad.buttons[13]?.pressed||axis(1)>.5)?1:(pad.buttons[14]?.pressed||pad.buttons[12]?.pressed||axis(1)<-.5)?-1:0;
+          if(!buildMenu.hidden&&nav&&!navPressed){buildIndex=(buildIndex+nav+buildOptions.length)%buildOptions.length;buildOptions[buildIndex].focus({preventScroll:true});}
+          navPressed=!!nav;
           const back=!!pad.buttons[1]?.pressed;if(back&&!backPressed){
-            const a=actors.find(a=>a.id===selected[slot]);if(a)transport.cancel(a);
-            selected[slot]=null;menu.blur();status.textContent="Приказ отменён";
+            if(buildType||!buildMenu.hidden){buildType=null;buildMenu.hidden=true;canvas.focus({preventScroll:true});}
+            else {const a=actors.find(a=>a.id===selected[slot]);if(a){construction.cancel(a);transport.cancel(a);}selected[slot]=null;menu.blur();}
+            status.textContent="Приказ отменён";
           }backPressed=back;
           const down=!!pad.buttons[0]?.pressed;if(down&&!pressed){
             if(document.activeElement===menu){menu.click();return;}
-            const r=canvas.getBoundingClientRect();pick(r.left+cx*r.width,r.top+cy*r.height,slot);
+            if(!buildMenu.hidden){buildOptions[buildIndex].click();}
+            else if(document.activeElement===buildButton){toggleBuild();}
+            else {const r=canvas.getBoundingClientRect();pick(r.left+cx*r.width,r.top+cy*r.height,slot);}
           }pressed=down;
-        }else{pressed=false;backPressed=false;startPressed=false;cursor.visible=false;}
+        }else{pressed=false;backPressed=false;startPressed=false;yPressed=false;navPressed=false;cursor.visible=false;}
         renderer.render(scene,camera);debug=snapshot;
       }
       status.textContent="Палуба · "+models.size+" Crew";raf=requestAnimationFrame(frame);

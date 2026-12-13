@@ -75,6 +75,39 @@ try{
     assert.deepEqual(errors,[]);
     await mkdir(".qa-artifacts/calico-living-deck",{recursive:true});
     await page.screenshot({path:(process.env.CALICO_QA_PREVIEW||".qa-artifacts/calico-living-deck/deck")+"-"+(phone?"phone":"desktop")+".png"});
+    // Physical construction and one complete crop cycle, after the existing
+    // cargo acceptance. No QA state mutation and no clock acceleration.
+    const buildButton=page.locator("[data-calico-build-toggle]");
+    assert.ok((await buildButton.boundingBox()).height>=44,"build touch target");
+    if(phone){await buildButton.tap();await page.locator('[data-calico-build-type="hydro_bed"]').tap();}
+    else{
+      await page.evaluate(()=>window.__deckPad(3,true));
+      await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.buildMenuOpen);
+      await page.evaluate(()=>{window.__deckPad(3,false);window.__deckPad(0,true);});
+      await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.buildType==="hydro_bed");
+      await page.evaluate(()=>window.__deckPad(0,false));
+    }
+    const place=delivered.cells.find(c=>c.x===7&&c.y===11);
+    await tap(place.screen);
+    await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.sites.some(s=>s.type==="hydro_bed"&&s.status==="blueprint"&&s.ghost));
+    const site=(await page.evaluate(()=>window.BCMCalicoLivingQA())).sites.find(s=>s.type==="hydro_bed");
+    await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.items.some(i=>i.type==="scrap"&&i.carriedBy&&i.attachedTo==="physical-cargo:"+i.carriedBy));
+    await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.status==="building"&&s.progress>0),site.id);
+    await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.status==="built"&&!s.ghost),site.id);
+    const built=await page.evaluate(()=>window.BCMCalicoLivingQA());
+    assert.equal(built.stock.scrap,before.stock.scrap-3);
+    assert.equal(built.stock.water,before.stock.water);assert.equal(built.stock.food,before.stock.food);
+    await tap(built.sites.find(s=>s.id===site.id).screen);
+    await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.crop&&!s.crop.watered&&s.crop.elapsed===0),site.id);
+    await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.crop?.watered&&s.stage===1),site.id);
+    await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.stage===2),site.id);
+    await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.stage===3),site.id);
+    await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.items.some(i=>i.id.startsWith(id+":food:")&&i.carriedBy&&i.attachedTo==="physical-cargo:"+i.carriedBy),site.id);
+    await page.waitForFunction(id=>{const s=window.BCMCalicoLivingQA?.();return s?.items.some(i=>i.id.startsWith(id+":food:")&&i.carriedBy===null&&s.cells.some(c=>c.room==="cargo"&&c.x===i.cell.x&&c.y===i.cell.y));},site.id);
+    const farm=await page.evaluate(()=>window.BCMCalicoLivingQA());
+    assert.deepEqual(farm.stock,{...before.stock,scrap:before.stock.scrap-3,water:before.stock.water-1,food:before.stock.food+1});
+    assert.deepEqual(errors,[]);
+    await page.screenshot({path:(process.env.CALICO_QA_PREVIEW||".qa-artifacts/calico-living-deck/deck")+"-"+(phone?"phone":"desktop")+"-farm.png"});
     if(phone)await page.locator("[data-calico-living-menu]").tap();
     else {
       await page.evaluate(()=>window.__deckPad(9,true));

@@ -124,3 +124,12 @@ dialog.bcm-calico-deck.bcm-calico-living-open {
 
 .calico-item-label {position:absolute;pointer-events:none;z-index:1;transform:translate(-50%,0);font:600 10px/1.1 system-ui,sans-serif;color:#d5dfc3;background:#0a151dcc;padding:2px;border-radius:2px;white-space:nowrap;}
 .bcm-calico-living-open .calico-living-stock {position:absolute;z-index:2;top:54px;left:10px;margin:0;max-width:calc(100% - 20px);font:600 12px/1.25 system-ui,sans-serif;color:#d5dfc3;background:#0a151ddd;padding:5px 8px;pointer-events:none;}
+
+.bcm-calico-living-open [data-calico-build-toggle] {position:absolute;z-index:3;right:12px;bottom:64px;min-height:44px;padding:8px 12px;background:#10202bed;border:1px solid #5d9caf;color:#e3f4f5;}
+.calico-build-menu {position:absolute;z-index:4;right:12px;bottom:116px;max-width:calc(100% - 24px);width:300px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px;background:#10202bf5;border:1px solid #52717c;border-radius:6px;}
+.calico-build-menu[hidden] {display:none!important;}
+.calico-build-menu button {min-height:44px;padding:5px;color:#e2eef0;background:#243944;border:1px solid #57747d;font-size:12px;}
+.calico-build-menu button:focus-visible,[data-calico-build-toggle]:focus-visible {outline:3px solid #ffe09a;outline-offset:2px;}
+.calico-site-label {position:absolute;pointer-events:none;z-index:1;transform:translate(-50%,-115%);color:#d8f3d9;background:#09171ddc;border-radius:3px;padding:3px;font:600 10px/1.15 system-ui,sans-serif;white-space:nowrap;text-align:center;}
+.calico-site-label progress {display:block;width:100%;min-width:48px;height:5px;accent-color:#73c68c;}
+.calico-site-label progress[hidden] {display:none;}
