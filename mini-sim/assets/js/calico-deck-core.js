@@ -224,7 +224,49 @@
     return Math.max(deckDepth*.58,deckWidth*.53/aspect);
   }
   function crewScreenScale(heightPx){return Math.max(1,30/Math.max(1,heightPx));}
+
+  // Fit the actual occupied grid to the central hull's horizontal section.
+  // sample(z) returns the unobstructed section's lateral bounds at deckY.
+  // Wing/drone bounding boxes are deliberately not used as interior space.
+  const DECK_FINISH=Object.freeze({floor:0x18242b,door:0x303a3d,wall:0x26343b,trim:0x8b3437});
+  function fitDeckSection(bounds,sample){
+    const midX=(bounds.minX+bounds.maxX)/2,depth=bounds.maxZ-bounds.minZ;
+    let best=null;
+    for(const fraction of [.80,.74,.68,.62,.56,.50]){
+      const cellZ=depth*fraction/17;
+      for(const shift of [.05,.02,0,-.03]){
+        const originZ=(bounds.minZ+bounds.maxZ)/2+depth*shift;
+        let cellX=Infinity,valid=true;
+        for(const c of WALK_CELLS){
+          // Include the complete cell and the outer wall margin; sample the
+          // whole longitudinal edge, not merely the room's centre.
+          const extent=Math.abs(c.x-5)+.62;
+          for(let k=0;k<=4;k++){
+            const z=originZ+(c.y-9-.58+1.16*k/4)*cellZ;
+            const section=sample(z);
+            if(!section||section.minX>=midX||section.maxX<=midX){valid=false;break;}
+            cellX=Math.min(cellX,Math.min(midX-section.minX,section.maxX-midX)/extent);
+          }
+          if(!valid)break;
+        }
+        if(!valid||!(cellX>0))continue;
+        cellX*=.90;
+        const area=cellX*cellZ;
+        if(!best||area>best.area)best={cellX,cellZ,originX:midX,originZ,area};
+      }
+    }
+    return best;
+  }
+  function deckCellBounds(fit,c){
+    const x=fit.originX+(c.x-5)*fit.cellX,z=fit.originZ+(c.y-9)*fit.cellZ;
+    return {minX:x-fit.cellX*.5,maxX:x+fit.cellX*.5,minZ:z-fit.cellZ*.5,maxZ:z+fit.cellZ*.5};
+  }
+  function deckMaterialBrightness(hex){
+    return (.2126*((hex>>16)&255)+.7152*((hex>>8)&255)+.0722*(hex&255))/255;
+  }
+  function propScreenScale(height){return Math.max(1,22/Math.max(1,height));}
   root.BCMCalicoDeckCore = Object.freeze({
+    DECK_FINISH,fitDeckSection,deckCellBounds,deckMaterialBrightness,propScreenScale,
     DECK_PROPS,DECK_PROP_FILES,propBlocked,livingCameraSpan,crewScreenScale,
     WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,walkPath,createWalkCrew,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare

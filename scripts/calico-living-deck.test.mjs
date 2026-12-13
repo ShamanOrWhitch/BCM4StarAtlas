@@ -49,3 +49,24 @@ function livingLayout(core,assert){
 }
 
 test("living deck furnishings leave every room connected and crew scale readable",()=>{const scope={};vm.runInNewContext(src,scope);livingLayout(scope.BCMCalicoDeckCore,assert);});
+
+
+function checkHullFit(core,assert){
+  assert.equal(typeof core.fitDeckSection,"function","missing actual hull section fit");
+  // Calico central body is tapered at the bow and widens toward the stern;
+  // lateral drone/wing bounds are much larger than the actual hull.
+  const bounds={minX:-7.6,maxX:7.6,minZ:-26.5,maxZ:25.18};
+  const sample=z=>{if(z<-24||z>24)return null;const half=z< -16?2.5+(z+24)*.13:4.1+(z+16)*.065;return {minX:-half,maxX:half};};
+  const fit=core.fitDeckSection(bounds,sample);assert.ok(fit&&fit.cellX>0);
+  for(const c of core.WALK_CELLS){
+    const b=core.deckCellBounds(fit,c);
+    for(let k=0;k<=4;k++){const z=b.minZ+(b.maxZ-b.minZ)*k/4,s=sample(z);assert.ok(s&&b.minX>s.minX&&b.maxX<s.maxX,"cell outside section "+c.x+","+c.y);}
+  }
+  assert.ok(core.deckMaterialBrightness(core.DECK_FINISH.floor)<.35);
+  assert.ok(core.propScreenScale(10)*10>=22);
+  assert.equal(core.propScreenScale(26),1);
+  assert.equal(core.fitDeckSection(bounds,()=>null),null);
+  return {cellX:fit.cellX,cellZ:fit.cellZ,brightness:core.deckMaterialBrightness(core.DECK_FINISH.floor)};
+}
+
+test("Calico deck fits the central hull cross-section and dark finish",()=>{const scope={};vm.runInNewContext(src,scope);checkHullFit(scope.BCMCalicoDeckCore,assert);});

@@ -1031,35 +1031,78 @@
       let bounds=new T.Box3().setFromObject(hullPivot),size=bounds.getSize(new T.Vector3());
       if(size.y>size.x&&size.y>size.z)hull.rotation.x=Math.PI/2;
       hullPivot.updateMatrixWorld(true);bounds=new T.Box3().setFromObject(hullPivot);size=bounds.getSize(new T.Vector3());
-      if(size.x>size.z)hullPivot.rotation.y=Math.PI/2;
+      if(size.x>size.z)hullPivot.rotation.y=session.shipId==="calico-evac"?-Math.PI/2:Math.PI/2;
       hullPivot.updateMatrixWorld(true);bounds=new T.Box3().setFromObject(hullPivot);size=bounds.getSize(new T.Vector3());
       if(!(size.x>0&&size.z>0))throw Error("Некорректные размеры корпуса");
       const factor=22/size.z,center=bounds.getCenter(new T.Vector3());
       // Center the measured world-space bounds without losing their rotation.
       const shell=new T.Group();scene.add(shell);shell.add(hullPivot);
       shell.scale.setScalar(factor);shell.position.set(-center.x*factor,-center.y*factor,-center.z*factor);
-      const width=size.x*factor,cellX=width/17,cellZ=22/21,deckY=-size.y*factor*.12;
-      const clip=new T.Plane(new T.Vector3(0,-1,0),deckY+.18);
-      hull.traverse(o=>{if(o.isMesh&&o.material)for(const m of Array.isArray(o.material)?o.material:[o.material]){m.clippingPlanes=[clip];m.side=T.DoubleSide;}});
+      shell.updateMatrixWorld(true);
+      // Calico GLB separates its fuselage, wing arms, landing skids and drones.
+      // Only the actual fuselage may define rooms. Other ships retain their
+      // own meshes as the section source rather than substituting a box.
+      const bodyParts=["hull_mid","hull_fwd","hull_rear"].map(n=>hull.getObjectByName(n)).filter(Boolean);
+      const sectionParts=bodyParts.length===3?bodyParts:[hull];
+      const bodyBox=new T.Box3();
+      for(const part of sectionParts)bodyBox.union(new T.Box3().setFromObject(part));
+      const bodySize=bodyBox.getSize(new T.Vector3());
+      const bounds2={minX:bodyBox.min.x,maxX:bodyBox.max.x,minZ:bodyBox.min.z,maxZ:bodyBox.max.z};
+      hull.traverse(o=>{if(o.isMesh&&o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])m.side=T.DoubleSide;});
+      const sectionRay=new T.Raycaster(),direction=new T.Vector3(1,0,0);
+      const samples=new Map();
+      function sectionAt(y,z){
+        const k=y.toFixed(6)+":"+z.toFixed(6);
+        if(samples.has(k))return samples.get(k);
+        sectionRay.set(new T.Vector3(bodyBox.min.x-1,y,z),direction);
+        const hits=sectionRay.intersectObjects(sectionParts,true);
+        const section=hits.length>=2?{minX:hits[0].point.x,maxX:hits[hits.length-1].point.x}:null;
+        samples.set(k,section);return section;
+      }
+      let fit=null,deckY=0;
+      for(const height of [.36,.43,.50]){
+        const y=bodyBox.min.y+bodySize.y*height;
+        const candidate=deck.fitDeckSection(bounds2,z=>sectionAt(y,z));
+        if(candidate&&(!fit||candidate.area>fit.area)){fit=candidate;deckY=y;}
+      }
+      if(!fit)throw Error("Не удалось вписать палубу в сечение корпуса");
+      const {cellX,cellZ,originX,originZ}=fit;
+      // All hull geometry above the floor is cut away, including greebles
+      // and structural bars. No coplanar hull/metal surfaces at deck height.
+      const clip=new T.Plane(new T.Vector3(0,-1,0),deckY-.055);
+      hull.traverse(o=>{if(o.isMesh&&o.material)for(const m of Array.isArray(o.material)?o.material:[o.material]){m.clippingPlanes=[clip];m.needsUpdate=true;}});
       canvas.dataset.hullFile=file;
-      const pos=(x,y)=>new T.Vector3((x-5)*cellX,deckY,(y-9)*cellZ);
-      const floorMat=new T.MeshStandardMaterial({color:0x1d2a32,roughness:.72,metalness:.25}),doorMat=new T.MeshStandardMaterial({color:0x59605b,roughness:.75,metalness:.35}),wallMat=new T.MeshStandardMaterial({color:0x394b54,roughness:.72,metalness:.2}),wallEdge=new T.MeshStandardMaterial({color:0x73848a,roughness:.8});
+      const pos=(x,y)=>new T.Vector3(originX+(x-5)*cellX,deckY,originZ+(y-9)*cellZ);
+      // Flat continuous metal, single non-overlapping triangle surface.
+      // MeshBasicMaterial keeps the specified dark finish independent of
+      // exposure and avoids the previous white blown-out bulkheads.
+      const finish=deck.DECK_FINISH;
+      const floorMat=new T.MeshBasicMaterial({color:finish.floor,side:T.DoubleSide}),doorMat=new T.MeshBasicMaterial({color:finish.door,side:T.DoubleSide});
+      const wallMat=new T.MeshBasicMaterial({color:finish.wall}),wallEdge=new T.MeshBasicMaterial({color:finish.trim});
       const gridLines=new T.Group();gridLines.visible=false;scene.add(gridLines);
       const gridMaterial=new T.LineBasicMaterial({color:0x7395a6,transparent:true,opacity:.35});
       const box=(sx,sy,sz,mat,x,y,z)=>{const m=new T.Mesh(new T.BoxGeometry(sx,sy,sz),mat);m.position.set(x,y,z);scene.add(m);return m;};
+      const floorVerts=[],doorVerts=[],roomMeshes=new Map();
+      const wallThickness=Math.min(.08,cellX*.18),wallHeight=Math.min(.35,cellX*.65);
       for(const c of deck.WALK_CELLS){
-        const p=pos(c.x,c.y);
-        // No visible seams until an order is being issued.
-        box(cellX+.002,.10,cellZ+.002,c.door?doorMat:floorMat,p.x,p.y-.05,p.z);
+        const p=pos(c.x,c.y),q=deck.deckCellBounds(fit,c),v=c.door?doorVerts:floorVerts;
+        // Adjacent quads share an exact edge, not overlapping box surfaces.
+        v.push(q.minX,deckY,q.minZ,q.maxX,deckY,q.minZ,q.maxX,deckY,q.maxZ,q.minX,deckY,q.minZ,q.maxX,deckY,q.maxZ,q.minX,deckY,q.maxZ);
         const geo=new T.BufferGeometry().setFromPoints([[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([x,z])=>new T.Vector3(p.x+x*cellX/2,p.y+.014,p.z+z*cellZ/2)));
         gridLines.add(new T.Line(geo,gridMaterial));
         for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
           if(deck.walkCell(c.x+dx,c.y+dy))continue;
-          const sx=dx ? .16 : cellX,sz=dy ? .16 : cellZ;
-          box(sx,.42,sz,wallMat,p.x+dx*cellX/2,p.y+.21,p.z+dy*cellZ/2);
-          box(sx,.07,sz,wallEdge,p.x+dx*cellX/2,p.y+.455,p.z+dy*cellZ/2);
+          const sx=dx?wallThickness:cellX,sz=dy?wallThickness:cellZ;
+          const wall=box(sx,wallHeight,sz,wallMat,p.x+dx*cellX/2,p.y+wallHeight/2,p.z+dy*cellZ/2);
+          const edge=box(sx,.035,sz,wallEdge,wall.position.x,p.y+wallHeight+.0175,wall.position.z);
+          if(c.room){if(!roomMeshes.has(c.room))roomMeshes.set(c.room,[]);roomMeshes.get(c.room).push(wall,edge);}
         }
       }
+      function makeFloor(vertices,material){
+        const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(vertices,3));g.computeVertexNormals();
+        const floor=new T.Mesh(g,material);scene.add(floor);return floor;
+      }
+      const floor=makeFloor(floorVerts,floorMat);makeFloor(doorVerts,doorMat);
       const props=[],propAssets=new Map();
       for(const prop of deck.DECK_PROPS){
         let asset=propAssets.get(prop.file);
@@ -1071,9 +1114,11 @@
         }
         const body=asset.clone(true),pivot=new T.Group();pivot.add(body);scene.add(pivot);
         const b=new T.Box3().setFromObject(body),s=b.getSize(new T.Vector3()),c=b.getCenter(new T.Vector3());
-        const k=Math.min(cellX*.76/Math.max(.001,s.x),cellZ*.76/Math.max(.001,s.z),.95/Math.max(.001,s.y));
+        const k=Math.min(cellX*.88/Math.max(.001,s.x),cellZ*.88/Math.max(.001,s.z),1.2/Math.max(.001,s.y));
         body.position.sub(new T.Vector3(c.x,b.min.y,c.z));pivot.scale.setScalar(k);pivot.position.copy(pos(prop.x,prop.y));
-        props.push({...prop,pivot});
+        const shadow=new T.Mesh(new T.CircleGeometry(1,24),new T.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.4,depthWrite:false}));
+        shadow.rotation.x=-Math.PI/2;shadow.scale.set(cellX*.46,cellZ*.43,1);shadow.position.copy(pivot.position);shadow.position.y+=.007;scene.add(shadow);
+        props.push({...prop,pivot,baseScale:k});
       }
       const roster=session.roster(),crew=session.voyage().crew;
       const actors=deck.createWalkCrew(roster.slice(0,3).map(p=>({...p,room:crew[p.id]?.at||p.room})));
@@ -1110,7 +1155,7 @@
         }
         if(hit){selected[slot]=hit.id;status.textContent="P"+(slot+1)+" · "+hit.id;return;}
         const p=ray.ray.intersectPlane(plane,new T.Vector3());if(!p)return;
-        const cell=deck.walkCell(Math.round(p.x/cellX+5),Math.round(p.z/cellZ+9)),actor=actors.find(a=>a.id===selected[slot]);
+        const cell=deck.walkCell(Math.round((p.x-originX)/cellX+5),Math.round((p.z-originZ)/cellZ+9)),actor=actors.find(a=>a.id===selected[slot]);
         if(!actor||!cell||!deck.orderWalk(actor,cell,deck.propBlocked))return;
         // Also send the room order to the legacy voyage simulation. The
         // physical cell clock is intentionally not its economic tick clock.
@@ -1123,14 +1168,25 @@
         const v=p.clone().project(camera);return {x:rect.left+(v.x+1)*rect.width/2,y:rect.top+(1-v.y)*rect.height/2};
       }
       function screenFrame(pivot){
-        const b=new T.Box3().setFromObject(pivot),points=[];
+        const b=pivot.isBox3?pivot:new T.Box3().setFromObject(pivot),points=[];
         for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z])points.push(screen(new T.Vector3(x,y,z)));
         const x=Math.min(...points.map(p=>p.x)),y=Math.min(...points.map(p=>p.y));
         return {x,y,width:Math.max(...points.map(p=>p.x))-x,height:Math.max(...points.map(p=>p.y))-y};
       }
       function snapshot(){
         const rect=canvas.getBoundingClientRect();
-        return {actors:actors.map(a=>{const frame=screenFrame(models.get(a.id).pivot);return {id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],cells:deck.WALK_CELLS.map(c=>({...c,screen:screen(pos(c.x,c.y))})),props:props.map(({room,file,x,y})=>({room,file,x,y})),cursor:{x:rect.left+cx*rect.width,y:rect.top+cy*rect.height}};
+        return {actors:actors.map(a=>{const frame=screenFrame(models.get(a.id).pivot);return {id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],cells:deck.WALK_CELLS.map(c=>({...c,screen:screen(pos(c.x,c.y))})),props:props.map(({room,file,x,y,pivot})=>({room,file,x,y,frame:screenFrame(pivot)})),
+          gridVisible:gridLines.visible, floorBrightness:deck.deckMaterialBrightness(floor.material.color.getHex()),
+          floorClipClearance:deckY-clip.constant,
+          bodyFrame:screenFrame(bodyBox), rooms:Object.keys(deck.WALK_ROOMS).map(room=>{
+            const cells=deck.WALK_CELLS.filter(c=>c.room===room),points=[];
+            for(const c of cells){const q=deck.deckCellBounds(fit,c);for(const x of [q.minX,q.maxX])for(const z of [q.minZ,q.maxZ])points.push(screen(new T.Vector3(x,deckY,z)));}
+            for(const m of roomMeshes.get(room)||[]){const r=screenFrame(m);points.push({x:r.x,y:r.y},{x:r.x+r.width,y:r.y+r.height});}
+            const x=Math.min(...points.map(p=>p.x)),y=Math.min(...points.map(p=>p.y));
+            const frame={x,y,width:Math.max(...points.map(p=>p.x))-x,height:Math.max(...points.map(p=>p.y))-y};
+            const insideSection=cells.every(c=>{const q=deck.deckCellBounds(fit,c);return Array.from({length:5},(_,i)=>sectionAt(deckY,q.minZ+(q.maxZ-q.minZ)*i/4)).every(s=>s&&q.minX>=s.minX&&q.maxX<=s.maxX);});
+            return {room,frame,insideSection};
+          }),cursor:{x:rect.left+cx*rect.width,y:rect.top+cy*rect.height}};
       }
       function frame(now){
         if(!valid())return;raf=requestAnimationFrame(frame);
@@ -1141,7 +1197,17 @@
           sw=w;sh=h;renderer.setSize(w,h,false);
           const aspect=w/h,span=deck.livingCameraSpan(w,h,cellX*10,cellZ*19);
           camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
-          camera.position.set(0,26,22);camera.lookAt(0,deckY,0);camera.updateProjectionMatrix();camera.updateMatrixWorld();
+          camera.position.set(originX,deckY+32,originZ+16);camera.lookAt(originX,deckY,originZ);camera.updateProjectionMatrix();camera.updateMatrixWorld();
+          // Keep the actual ground footprint out of walking lanes. If a
+          // low prop reads too small on a narrow display, increase height,
+          // rather than widening it into a door or another cell.
+          for(const p of props){
+            p.pivot.scale.setScalar(p.baseScale);p.pivot.updateMatrixWorld(true);
+            for(let i=0;i<5&&screenFrame(p.pivot).height<22;i++){
+              p.pivot.scale.y*=deck.propScreenScale(screenFrame(p.pivot).height);
+              p.pivot.updateMatrixWorld(true);
+            }
+          }
           for(const a of actors){
             const m=models.get(a.id);m.pivot.position.copy(pos(a.x,a.y));m.mesh.scale.setScalar(m.baseScale);
             m.pivot.updateMatrixWorld(true);m.mesh.scale.multiplyScalar(deck.crewScreenScale(screenFrame(m.pivot).height));
