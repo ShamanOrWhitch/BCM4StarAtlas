@@ -4248,6 +4248,23 @@
       else ensureTowerKit();
     }).observe(root,{attributes:true,attributeFilter:["hidden"]});
 
+    if (new URLSearchParams(location.search).get("bcm_qa_tower_final_drop") === "1") {
+      window.BCMTowerAPI.stageFinalDrop = () => {
+        if (!gameStarted || ascentMode || towerInputSuppressed() || mode !== "single") return false;
+        const landing = [...tower.cells.values()].find(cell => cell.level === 0 && cell.object === "landing");
+        if (!landing) return false;
+        const player = players[0];
+        player.angle = landing.sector * sectorWidth();
+        player.radial = playerWallRadius;
+        player.y = cellWorldY(landing) + 1.4;
+        player.vy = 0;
+        player.currentCell = null;
+        player.liftRide = null;
+        player.grounded = false;
+        player.fallStartY = player.y;
+        return true;
+      };
+    }
     // Read-only QA snapshot and same-renderer PNG, enabled only for the probe.
     if(new URLSearchParams(location.search).get("bcm_qa_tower_glb")==="1"){
       // QA-only atlas contact sheet: one renderer, no cloned textures or geometry.

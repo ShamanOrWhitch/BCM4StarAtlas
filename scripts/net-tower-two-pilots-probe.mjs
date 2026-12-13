@@ -12,6 +12,11 @@ url.searchParams.set("bcm_net", "ws://127.0.0.1:" + relay.address().port);
 
 const surfaceOnly = process.env.BCM_NET_QA_SURFACE_ONLY === "1";
 const planet = process.env.BCM_NET_QA_PLANET === "orbis" ? "orbis" : "first";
+const finalDrop = !surfaceOnly && planet === "first";
+if (finalDrop) {
+  url.searchParams.set("bcm_qa_tower_final_drop", "1");
+  url.searchParams.set("bcm_planet", "twinsun");
+}
 let browser;
 const errors = [];
 const read = () => {
@@ -30,21 +35,44 @@ async function open() {
   await page.addInitScript(() => localStorage.setItem("bcm-mini-sim-safe-mode", "1"));
   await page.goto(url.href, { waitUntil: "domcontentloaded" });
   await page.locator(".bcm-mini-sim-start").first().click();
-  await page.locator("[data-crew-start]").first().click();
+  const crewStart = page.locator("[data-crew-start]:visible").first();
+  const running = () => window.BCMiniSimAPI?.getRuntime().running;
+  await Promise.race([crewStart.waitFor(), page.waitForFunction(running)]);
+  if (!await page.evaluate(running)) await crewStart.click();
   await page.waitForFunction(() => window.BCMiniSimAPI?.getRuntime().running && window.BCMTowerAPI?.beginAscent);
   return page;
 }
 
 async function enter(page) {
   await page.bringToFront();
-  assert.equal(await page.evaluate(() => window.BCMTowerAPI.beginAscent({seed: 12345, mode: "single"})), true);
+  if (finalDrop) {
+    assert.equal(await page.evaluate(() => {
+      window.BCMWorldMission.towerSeed = 12345;
+      window.BCMiniSimAPI.releaseFlightPointerLock();
+      window.__qaFinishDetails = [];
+      document.querySelector(".bcm-tower").addEventListener("bcm:tower:planet-ready", event => {
+        window.__qaFinishDetails.push(event.detail);
+      });
+      return window.BCMTowerAPI.enter({});
+    }), true);
+    await page.locator('.bcm-tower [data-tower-mode="single"]').click();
+  } else {
+    assert.equal(await page.evaluate(() => window.BCMTowerAPI.beginAscent({ seed: 12345, mode: "single" })), true);
+  }
   await page.waitForFunction(read);
   console.log("[net-tower] pilot reached Tower");
 }
 
 async function land(page) {
   await page.bringToFront();
-  await page.evaluate((planet) => {
+  if (finalDrop) {
+    assert.equal(await page.evaluate(() => window.BCMTowerAPI.stageFinalDrop()), true);
+    await page.waitForFunction(() => window.__qaFinishDetails.length === 1, null, { timeout: 20000 });
+    const [detail] = await page.evaluate(() => window.__qaFinishDetails);
+    assert.equal(detail.entryMode, "tower");
+    assert.ok(detail.players[0].finished);
+    console.log("[net-tower] floor collision emitted the live landing event");
+  } else await page.evaluate((planet) => {
     // A real cockpit handoff releases its pointer lock with the flight renderer.
     window.BCMiniSimAPI.releaseFlightPointerLock();
     if (planet === "orbis" && !window.BCMWorldMission.originShipSnapshot) {
