@@ -4290,13 +4290,19 @@
     return snapshot;
   }
 
-  window.BCMPrepareMiniSimReturn = () => {
+  window.BCMPrepareMiniSimReturn = (arrivalShip) => {
     try {
       const selection = { ...window.BCMMiniCrewSelection };
-      if (surfaceFlight) Object.assign(selection, {
-        shipId: surfaceFlight.id,
-        shipFile: surfaceFlight.file,
-        shipParkedFile: surfaceFlight.parkedFile
+      // Direct Orbis visits cannot change hull; ignore stale solid-planet selections.
+      if (arrivalShip && (arrivalShip.id !== chosenFlight.id || arrivalShip.file !== chosenFlight.file)) return false;
+      const returnFlight = arrivalShip ? chosenFlight : surfaceFlight;
+      if (returnFlight) Object.assign(selection, {
+        shipId: returnFlight.id,
+        shipFile: returnFlight.file,
+        shipParkedFile: returnFlight.parkedFile,
+        shipName: returnFlight.name,
+        shipLength: returnFlight.length,
+        shipCategory: returnFlight.category
       });
       const payload = {
         version: 1,

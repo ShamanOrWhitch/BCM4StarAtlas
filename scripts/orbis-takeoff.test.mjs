@@ -111,7 +111,7 @@ test("the Orbis screen has a takeoff button and a SupaFlex cancel button", () =>
   const sphere = read("mini-sim/first-planet/src/components/sphere-world.tsx");
   const embed = read("mini-sim/first-planet/src/first-planet-embed.tsx");
   assert.match(sphere, /data-orbis-takeoff[^>]*onClick=\{takeoff\}/, "no takeoff button");
-  assert.match(sphere, /session\.orbisColony=g\.exportColony\(\);\s*onTakeoff\?\.\(\)/, "colony must be saved before the return event");
+  assert.match(sphere, /session\.orbisColony=g\.exportColony\(\);\s*onTakeoff\?\.\(g\.state\.arrivalShip \?\? undefined\)/, "colony must be saved before the return event");
   assert.match(sphere, /data-supaflex-leave[^>]*onClick=\{\(\) => gameRef\.current\?\.leaveHack\(\)\}/, "no SupaFlex cancel button calling leaveHack");
   assert.match(embed, /<SphereWorld[^>]*onTakeoff=\{takeOff\}/, "the embed does not hand Orbis a takeoff");
   assert.match(embed, /bcm:planet:space-return/, "the embed takeoff does not ask the loader for space");
@@ -184,4 +184,47 @@ function arrivalHullRegression(source) {
 
 test("direct Orbis arrival normalizes a vertical GLB before fitting and attaching it",()=>{
   arrivalHullRegression(read("mini-sim/first-planet/src/game/sphere/sphere-scene.ts"));
+});
+
+
+async function arrivalReturnRegression(sources, page, assert) {
+  const arrival={id:"calico-evac",name:"Calico Evac",file:"mesh/ships/calico/variant.glb",length:18,nose:"+z"};
+  const chosenFlight={...arrival,parkedFile:"mesh/ships/calico/parked.glb",category:"Transport"};
+  const surfaceFlight={id:"skiff",file:"mesh/ships/skiff/flight.glb",parkedFile:"mesh/ships/skiff/off.glb"};
+  let payload;
+  const storage={setItem(_key,value){payload=JSON.parse(value)}};
+  const w=page.window;
+  w.BCMMiniCrewSelection={shipId:"skiff",players:[{id:"pilot"}]};
+  const start=sources.main.indexOf("  window.BCMPrepareMiniSimReturn =");
+  const end=sources.main.indexOf("  function restoreShipFromLocalReturn",start);
+  new Function("window","surfaceFlight","chosenFlight","labyrinthSeed","worldMission","sessionStorage","LOCAL_RETURN_STORAGE_KEY",sources.main.slice(start,end))(w,surfaceFlight,chosenFlight,7,{},storage,"return");
+  const save=w.BCMPrepareMiniSimReturn;
+  w.BCMPrepareMiniSimReturn=(hull)=>{page.log.saved++;return save(hull)};
+  new Function("window","document","CustomEvent","console","Promise","setTimeout",sources.loader)(w,page.document,page.CustomEvent,{error(){}},Promise,()=>{});
+  assert.equal(await w.BCMEnterPlanetDirect({planet:"orbis",entryMode:"atmosphere",arrivalShip:arrival},()=>true),true);
+  const es=sources.embed.indexOf("    const takeOff =");
+  const ee=sources.embed.indexOf("    return <SphereWorld",es);
+  const embed=sources.embed.slice(es,ee).replace(/const takeOff = \([^\n]*\) => \{/,"const takeOff = (arrivalShip) => {");
+  const onTakeoff=new Function("window","CustomEvent","planetMusicRef","hackMusicRef",embed+"\nreturn takeOff;")(w,page.CustomEvent,{current:null},{current:null});
+  const ss=sources.sphere.indexOf("  const takeoff =");
+  const se=sources.sphere.indexOf("  const touchSpell",ss);
+  assert.match(sources.sphere,/data-orbis-takeoff[^>]*onClick=\{takeoff\}/);
+  assert.match(sources.embed,/<SphereWorld[^>]*onTakeoff=\{takeOff\}/);
+  const game={state:{phase:"fly",ship:{},arrivalShip:arrival,hack:null,orbit:null},exportColony:()=>({seed:7})};
+  const takeoff=new Function("window","gameRef","liveRef","onTakeoff","takeoffArmed","takeoffRef",sources.sphere.slice(ss,se)+"\nreturn takeoff;")(w,{current:game},{current:true},onTakeoff,{current:false},{current:null});
+  takeoff();
+  assert.equal(page.log.saved,1);
+  assert.equal(page.log.reloads,1);
+  assert.equal(payload.crewSelection.shipId,arrival.id,"return must keep actual arrival hull, not stale surface hull");
+  assert.equal(payload.crewSelection.shipFile,arrival.file);
+  assert.equal(payload.crewSelection.shipParkedFile,chosenFlight.parkedFile);
+  assert.equal(payload.session.currentLocation,"space-labyrinth");
+  assert.deepEqual(payload.session.orbisColony,{seed:7});
+  assert.equal(payload.crewSelection.players[0].id,"pilot");
+  takeoff();
+  assert.equal(page.log.reloads,1,"duplicate click must not reload twice");
+}
+
+test("arrival takeoff callback returns the same hull even with a stale surface selection",async()=>{
+  await arrivalReturnRegression({sphere:read("mini-sim/first-planet/src/components/sphere-world.tsx"),embed:read("mini-sim/first-planet/src/first-planet-embed.tsx"),loader:read("mini-sim/first-planet/loader.js"),main:read("mini-sim/assets/js/mini-sim.js")},fakePage(),assert);
 });

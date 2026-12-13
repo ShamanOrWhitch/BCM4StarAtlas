@@ -66,7 +66,7 @@ export function SphereWorld({
   arrivalShip?: import("@/game/sphere/orbis").ArrivalShip;
   planetSeed?: number;
   /** Owner 09.12.2026: "нужна кнопка взлёта с Orbis в космос иначе мы там застряваем". Leaves the planet for space. */
-  onTakeoff?: () => void;
+  onTakeoff?: (arrivalShip?: import("@/game/sphere/orbis").ArrivalShip) => void;
   onReady?: () => void;
   onLoadError?: (error: unknown) => void;
   onStartAudio?: () => void;
@@ -77,6 +77,8 @@ export function SphereWorld({
   const gameRef = useRef<ReturnType<typeof createOrbis> | null>(null);
   const orbitViewRef = useRef<ReturnType<typeof createOrbisScene> | null>(null);
   const landRef = useRef<HTMLButtonElement | null>(null);
+  const takeoffRef = useRef<HTMLButtonElement | null>(null);
+  const takeoffArmed = useRef(false);
   const orbitShip = useRef<FleetId>("lancer");
   const [chosenShip,setChosenShip]=useState<FleetId>("lancer");
   const liveRef = useRef(live);
@@ -274,7 +276,24 @@ export function SphereWorld({
       const flightKeys=new Set(k);
       if(wavePad)padKeys(wavePad,"orbis").forEach(key=>flightKeys.add(key));
       const flyHas=(...codes:string[])=>codes.some(code=>flightKeys.has(code));
-      if (context==="fly" && liveRef.current && !document.hidden) {
+      let takeoffInput = false;
+      if (context==="fly" && liveRef.current && !document.hidden && onTakeoff && takeoffRef.current) {
+        if (takeoffArmed.current) {
+          takeoffInput = true;
+          if (physical.confirm || physical.start) {
+            fireBlocked = physical.down[0];
+            takeoffRef.current.click();
+          } else if (physical.back || pressed("Escape")) {
+            takeoffArmed.current = false;
+            takeoffRef.current.blur();
+          }
+        } else if (physical.start) {
+          takeoffArmed.current = true;
+          takeoffInput = true;
+          takeoffRef.current.focus({preventScroll:true});
+        }
+      }
+      if (context==="fly" && liveRef.current && !document.hidden && !takeoffInput && !takeoffArmed.current) {
       if ((physical.back || pressed("KeyH", "KeyX")) && game.hackable() != null) game.startHack();
       // Spells (IDEA-057 step 4): G or the pad's D-pad up casts; Z / C or D-pad left / right choose; 1–4 choose at once.
       if (pressed("KeyG") || dpadEdges[0]) game.castSpell();
@@ -283,7 +302,7 @@ export function SphereWorld({
       SPELL_ORDER.forEach((id, i) => { if (pressed(`Digit${i + 1}`)) game.chooseSpell(id); });
       }
       wasDown = new Set(k);
-      if (context==="fly" && !game.state.hack && liveRef.current && !document.hidden) game.step(dt, {
+      if (context==="fly" && !game.state.hack && liveRef.current && !document.hidden && !takeoffInput && !takeoffArmed.current) game.step(dt, {
         thrust: flyHas("KeyW", "ArrowUp") ? 1 : flyHas("KeyS", "ArrowDown") ? -0.6 : 0,
         yaw: (flyHas("KeyD", "ArrowRight") ? 1 : 0) - (flyHas("KeyA", "ArrowLeft") ? 1 : 0),
         lift: (flyHas("KeyR") ? 1 : 0) - (flyHas("KeyF") ? 1 : 0),
@@ -348,10 +367,12 @@ export function SphereWorld({
   const take = (id: FleetId) => gameRef.current?.takeShip(id);
   const takeoff = () => {
     const g=gameRef.current;
-    if(!g||!liveRef.current||g.state.hack||g.state.orbit)return;
+    if(!g||!liveRef.current||g.state.phase!=="fly"||!g.state.ship||g.state.hack||g.state.orbit)return;
+    takeoffArmed.current=false;
+    takeoffRef.current?.blur();
     const session=window.BCMMiniSimSession;
     if(session)session.orbisColony=g.exportColony();
-    onTakeoff?.();
+    onTakeoff?.(g.state.arrivalShip ?? undefined);
   };
   const touchSpell=(id?:SpellId)=>{
     const g=gameRef.current;
@@ -447,6 +468,12 @@ export function SphereWorld({
         <>
           <div className={touchFlight?"absolute inset-x-2 top-2 flex gap-2 max-h-[40%] overflow-y-auto":"contents"}>
           <div className={`${panel} ${touchFlight?"min-w-0 flex-1 !px-2 !py-2 text-xs":"absolute left-4 top-4 text-sm"}`} data-orbis-hud>
+            {onTakeoff ? (
+              <button type="button" ref={takeoffRef} data-orbis-takeoff onClick={takeoff}
+                className="mb-2 min-h-11 w-full rounded-lg bg-sky-700/80 px-3 py-2 text-xs font-semibold hover:bg-sky-600 focus:outline focus:outline-2 focus:outline-amber-300">
+                Взлёт в космос{inputKind==="gamepad" ? " · Start, A" : ""}
+              </button>
+            ) : null}
             <div className="font-semibold">{hud.ship} · корпус {hud.hp}/{hud.hpMax}</div>
             <div>Трюм {hud.hold.length}/{hud.cap}{hud.hold.length ? ": " + hud.hold.map((k) => LOOT_NAMES[k]).join(", ") : ""}</div>
             <div data-orbis-haulers>
@@ -458,12 +485,6 @@ export function SphereWorld({
             </div>
             <div data-orbis-control-hint className="text-xs text-slate-400">{hints.flight}</div>
             <div className="text-xs text-slate-400">Выстрел мимо добычи помечает её — грузовик с базы заберёт</div>
-            {onTakeoff ? (
-              <button type="button" data-orbis-takeoff onClick={takeoff}
-                className="mt-2 rounded-lg bg-sky-700/80 px-3 py-2 text-xs font-semibold hover:bg-sky-600">
-                Взлёт в космос
-              </button>
-            ) : null}
             <div>Пиратских башен: {hud.towers}{hud.own ? ` · наших ${hud.own}` : ""} · крепость {hud.fortressOpen ? "пала" : hud.shield ? "под щитом" : "без щита"}</div>
           </div>
           <div className={`${panel} ${touchFlight?"min-w-0 flex-1 !px-2 !py-2 text-xs":"absolute right-4 top-4 text-sm"}`}>

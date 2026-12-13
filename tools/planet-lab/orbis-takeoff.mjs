@@ -63,6 +63,40 @@ try {
   await page.waitForTimeout(300);
   report.spaceReturn = await page.evaluate(() => window.__spaceReturn);
   report.checks.takeoffAsksForSpace = report.spaceReturn.length === 1 && report.spaceReturn[0]?.planet === "orbis";
+  // Atmospheric mount, phone and physical pad edges.
+  const arrival={id:"calico-evac",name:"Calico Evac",file:"mesh/ships/calico/flight.glb",length:18,nose:"+z"};
+  for(const device of ["phone","pad"]){
+    const p=await browser.newPage(device==="phone"?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:720}});
+    try{
+      p.on("pageerror",e=>report.pageErrors.push(e.message));
+      await p.addInitScript(()=>{
+        window.__spaceReturn=[];
+        window.addEventListener("bcm:planet:space-return",e=>window.__spaceReturn.push(e.detail));
+        const buttons=Array.from({length:17},()=>({pressed:false,value:0}));
+        const pad={id:"qa",index:0,connected:true,mapping:"standard",axes:[0,0,0,0],buttons};
+        window.__qaPress=(i,on)=>{buttons[i].pressed=on;buttons[i].value=on?1:0;};
+        navigator.getGamepads=()=>[pad];
+      });
+      await p.goto(`${base}?planet=orbis`);
+      await p.waitForFunction(()=>window.__planetLab.ready,null,{timeout:60000});
+      await p.evaluate(async arrivalShip=>{
+        const mount=document.getElementById("planet"),api=window.BCMFirstPlanet;
+        api.unmount(mount);window.BCMMiniSimSession={};
+        await api.mount(mount,{planet:"orbis",entryMode:"atmosphere",arrivalShip,planetSeed:7,live:true});
+      },arrival);
+      const button=p.locator("[data-orbis-takeoff]");await button.waitFor();
+      if(device==="phone"){
+        const rect=await button.boundingBox();
+        report.checks.phoneTakeoffVisible=!!rect&&rect.x>=0&&rect.y>=0&&rect.x+rect.width<=375&&rect.y+rect.height<=812&&rect.height>=40;
+        await button.tap();
+      }else{
+        const press=async i=>{await p.evaluate(i=>window.__qaPress(i,true),i);await p.waitForTimeout(120);await p.evaluate(i=>window.__qaPress(i,false),i);await p.waitForTimeout(120);};
+        await press(9);report.checks.padTakeoffFocus=await button.evaluate(b=>document.activeElement===b);
+        await press(0);
+      }
+      report.checks[device+"ArrivalReturn"]=await p.evaluate(a=>window.__spaceReturn.length===1&&window.__spaceReturn[0].arrivalShip?.id===a.id&&window.__spaceReturn[0].arrivalShip?.file===a.file,arrival);
+    }finally{await p.close();}
+  }
   report.checks.noPageErrors = report.pageErrors.length === 0;
 } finally {
   await browser.close();

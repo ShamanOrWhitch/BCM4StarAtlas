@@ -204,20 +204,33 @@
 
     window.addEventListener("bcm:planet:tower-enter", enterTowerFromPlanet);
 
-    window.addEventListener("bcm:planet:space-return", () => {
+    window.addEventListener("bcm:planet:space-return", (event) => {
       if (!mounted || host.hidden) return;
-      root.dispatchEvent(new CustomEvent("bcm:tower:space-return", { detail: { from: "planet" } }));
+      const arrivalShip = planetContext?.entryMode === "atmosphere" ? planetContext.arrivalShip : undefined;
+      const reported = event.detail?.arrivalShip;
+      if (arrivalShip && reported && (reported.id !== arrivalShip.id || reported.file !== arrivalShip.file)) {
+        status.hidden = false;
+        status.textContent = "Корабль возвращения не совпадает с кораблём прибытия.";
+        return;
+      }
+      root.dispatchEvent(new CustomEvent("bcm:tower:space-return", { detail: { from: "planet", arrivalShip } }));
     });
-    root.addEventListener("bcm:tower:space-return", () => {
+    let returning = false;
+    root.addEventListener("bcm:tower:space-return", (event) => {
+      if (returning) return;
+      const session = window.BCMMiniSimSession;
+      const previousLocation = session?.currentLocation;
+      if (session) session.currentLocation = "space-labyrinth";
       const saved = typeof window.BCMPrepareMiniSimReturn === "function"
-        ? window.BCMPrepareMiniSimReturn()
+        ? window.BCMPrepareMiniSimReturn(event.detail?.arrivalShip)
         : false;
       if (!saved) {
+        if (session) session.currentLocation = previousLocation;
         status.hidden = false;
         status.textContent = "Не удалось сохранить корабль для возвращения. Повтори переход.";
         return;
       }
-      if (window.BCMMiniSimSession) window.BCMMiniSimSession.currentLocation = "space-labyrinth";
+      returning = true;
       // The original Mini-Sim WebGL scene was intentionally released at Tower entry.
       // Rebuild it from the compact saved session snapshot instead of keeping two renderers alive.
       window.location.reload();

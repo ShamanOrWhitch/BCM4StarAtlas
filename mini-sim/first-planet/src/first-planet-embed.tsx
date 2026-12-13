@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { DesertIsland, type IslandRaceReturn } from "@/components/desert-island";
 import { ShoalRace, type RaceFailure } from "@/components/shoal-race";
@@ -93,7 +93,8 @@ function FirstPlanetApp({
     training.pause();
   }, [live]);
 
-  useEffect(() => {
+  // Activate safely even when mount resolves on the first frame.
+  useLayoutEffect(() => {
     registerLive(setLive);
   }, [registerLive]);
 
@@ -258,10 +259,10 @@ function FirstPlanetApp({
   if (context.planet === "orbis") {
     // Owner 09.12.2026: "нужна кнопка взлёта с Orbis в космос иначе мы там застряваем". Orbis has no Tower door; the
     // loader (mini-sim/assets/loader.js) takes the Tower's upper-exit road back to Space Labyrinth.
-    const takeOff = () => {
+    const takeOff = (arrivalShip?: import("@/game/sphere/orbis").ArrivalShip) => {
       planetMusicRef.current?.pause();
       hackMusicRef.current?.pause();
-      window.dispatchEvent(new CustomEvent("bcm:planet:space-return", { detail: { planet: "orbis" } }));
+      window.dispatchEvent(new CustomEvent("bcm:planet:space-return", { detail: { planet: "orbis", arrivalShip } }));
     };
     return <SphereWorld live={live} mode={context.mode ?? "single"} planetSeed={context.planetSeed} arrivalShip={context.entryMode === "atmosphere" ? context.arrivalShip : undefined} onReady={onReady} onLoadError={onLoadError} onStartAudio={startPlanetMusic} onHackAudio={hackMusic} onTakeoff={takeOff} />;
   }
