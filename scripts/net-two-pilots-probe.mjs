@@ -31,7 +31,7 @@ function check(name, ok, actual) {
 
 async function open(name, target) {
   const observed = report.pages[name] = { sockets: [], adapterRequests: [], errors: [] };
-  const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+  const page = await browser.newPage({ viewport: orbisRoute ? { width: 800, height: 480 } : { width: 640, height: 360 } });
   pages.set(name, page);
   await page.addInitScript(() => localStorage.setItem("bcm-mini-sim-safe-mode", "1"));
   // Keep the fixture independent of remote media and WordPress endpoints.
@@ -223,12 +223,37 @@ try {
     await arrive(a);
     stage("A pilots to the real Orbis landing gate");
     await approachOrbis(a);
-    await a.locator("[data-orbis-takeoff]").press("Enter");
+    const parked = await observe(b, "B");
+    check("B remained alone at the station while A landed on Orbis",
+      parked.wire?.room === inside && parked.peers.length === 0, parked);
+
+    stage("B flies independently from ONI CSS to the Orbis surface");
+    await focusPilot(b, a);
+    await flyForwardTo(b, -87, 180000);
+    await jump(b);
+    await arrive(b);
+    await approachOrbis(b);
+    const surface = () => {
+      const current = window.BCMNetPlanetPresence?.();
+      if (!current) return null;
+      return { room: current.room, peers: current.scene.children
+        .filter(node => node.name === "bcm-net-pilot")
+        .map(node => node.userData.bcmNetPilot) };
+    };
+    const surfacePair = () => Promise.all([a.evaluate(surface), b.evaluate(surface)]);
+    const shareSurface = ([first, second]) => first?.room === second?.room &&
+      first?.peers.length === 1 && second?.peers.length === 1 && first.peers[0] !== second.peers[0];
+    const arrived = await eventually(surfacePair, shareSurface);
+    check("Both independently landed pilots see each other over Orbis", shareSurface(arrived), arrived);
+
+    stage("A takes off while B remains on Orbis");
+    await focusPilot(a, b);
+    await a.locator("[data-orbis-takeoff]").click();
     await a.waitForFunction(() => !window.BCMNetPlanetPresence?.() &&
       !!window.BCMiniSimAPI?.getNetFlightMode?.(), null, { timeout: 60000 });
-    const remained = await observe(b, "B");
-    check("B remained in the station while A landed on Orbis and took off",
-      remained.wire?.room === inside && remained.peers.length === 0, remained);
+    const stayed = pilot => pilot?.room === arrived[1].room && pilot.peers.length === 0;
+    const remained = await eventually(() => b.evaluate(surface), stayed);
+    check("A taking off removes its marker without moving B off Orbis", stayed(remained), remained);
   } else {
     stage("A jumps to Opus");
     await jump(a);
