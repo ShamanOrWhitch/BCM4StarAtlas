@@ -30,6 +30,21 @@ try {
   }
   assert.equal(distinctTops.size, Object.keys(evidence.surfaces).length);
   await page.screenshot({ path: fileURLToPath(new URL("tower.png", out)) });
+  assert.equal(evidence.wall.caps, 2, "Twinsun retains both Tower caps");
+  for (const planet of ["opus", "fable"]) {
+    const mountain = await page.evaluate(planet => {
+      window.BCMPlanetLanding.planetId = () => planet;
+      window.BCMTowerAPI.beginAscent({ seed: 12345, mode: "single" });
+      return window.BCMTowerAPI.surfaceEvidence();
+    }, planet);
+    assert.equal(mountain.surfaces.platform.side, mountain.surfaces.platform.name, planet + " ledges use stone on the sides");
+    delete mountain.surfaces;
+    await writeFile(new URL(planet + ".json", out), JSON.stringify(mountain, null, 2));
+    assert.equal(mountain.wall.name, "tower-cliff-" + planet, planet + " still shows the ordinary cylindrical Tower");
+    assert.ok(mountain.wall.maxRadius - mountain.wall.minRadius > 2, planet + " needs a varying cliff silhouette");
+    assert.equal(mountain.wall.caps, 0);
+    await page.screenshot({ path: fileURLToPath(new URL(planet + ".png", out)) });
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

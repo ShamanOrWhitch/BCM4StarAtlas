@@ -1368,7 +1368,9 @@
         }
       }
 
-      const tex = assetTexture(texUrl, renderer, {
+      const topTexture = cell.surface === "rock" ? null : platformTop(cell.surface);
+      const cliffLedge = tower.mountain && topTexture && cell.surface !== "lift";
+      const tex = cliffLedge ? topTexture : assetTexture(texUrl, renderer, {
         removeWhite: rasterUrl(texUrl),
         repeat: cell.surface === "platform" || cell.surface === "ice" || cell.surface === "lava",
         repeatX: 1,
@@ -1376,11 +1378,10 @@
       });
 
       const transparentSurface =
-        cell.surface === "lift" ||
-        /\\.png(?:[?#].*)?$/i.test(String(texUrl));
+        !cliffLedge && (cell.surface === "lift" || /\.png(?:[?#].*)?$/i.test(String(texUrl)));
       const sideMaterial=makeMaterial(tex,color,transparentSurface,transparentSurface?0.04:0);
       // BoxGeometry groups: +X,-X,+Y,-Y,+Z,-Z. Only +Y is the tread.
-      const topMaterial=cell.surface==="rock"?null:makeMaterial(platformTop(cell.surface),color);
+      const topMaterial = topTexture ? makeMaterial(topTexture, color) : null;
       const bottomMaterial=cell.surface==="rock"?null:makeMaterial(null,0x35434c);
       const mesh = new THREE.Mesh(geometry,topMaterial?
         [sideMaterial,sideMaterial,topMaterial,bottomMaterial,sideMaterial,sideMaterial]:sideMaterial);
@@ -1856,9 +1857,71 @@
       }
     }
 
+    function makeMountainCliff(planet, height) {
+      // Keep rock inside the original wall radius so it cannot cover ledges.
+      const foothillDepth = 38;
+      const cliffHeight = height + foothillDepth;
+      const geometry = new THREE.CylinderGeometry(radius, radius, cliffHeight, 24, 20);
+      const vertices = geometry.attributes.position;
+      const colors = new Float32Array(vertices.count * 3);
+      const snowy = planet === "opus";
+      const shadow = new THREE.Color(snowy ? 0x404f62 : 0x1d2824);
+      const ridge = new THREE.Color(snowy ? 0xe1ecf4 : 0x626552);
+      const color = new THREE.Color();
+      for (let i = 0; i < vertices.count; i++) {
+        const x = vertices.getX(i), z = vertices.getZ(i);
+        const groundOffset = vertices.getY(i) + cliffHeight * 0.5 - foothillDepth;
+        const altitude = clamp(groundOffset / height, 0, 1);
+        const foothill = clamp((-groundOffset - 5) / (foothillDepth - 5), 0, 1);
+        const angle = Math.atan2(x, z);
+        const ledge = 0.5 + 0.5 * Math.sin(angle * 5 + altitude * 24);
+        const seam = 0.5 + 0.5 * Math.cos(angle * 9 - altitude * 43);
+        const inset = altitude * 0.12 + ledge * 0.17 + seam * 0.12;
+        const breadth = 1 - inset + foothill * (1.6 + 0.6 * ledge);
+        vertices.setX(i, x * breadth);
+        vertices.setZ(i, z * breadth);
+        const tone = snowy ? clamp(altitude * 0.38 + ledge * 0.52 + seam * 0.19, 0, 1) : ledge * 0.55 + seam * 0.3;
+        color.copy(shadow).lerp(ridge, tone).toArray(colors, i * 3);
+      }
+      geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      geometry.computeVertexNormals();
+      const map = cachedTowerTexture("cliff-strata", () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 128;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return null;
+        const pixels = ctx.createImageData(128, 128);
+        const random = mulberry32(0x517a7a);
+        for (let y = 0; y < 128; y++) {
+          for (let x = 0; x < 128; x++) {
+            const bend = Math.sin(x * Math.PI / 32) + Math.sin(x * Math.PI / 16) * 0.45;
+            const band = Math.sin(y * Math.PI / 8 + bend);
+            const shade = 222 + band * 17 - Math.max(0, band - 0.74) * 150 - random() * 28;
+            const pixel = (y * 128 + x) * 4;
+            pixels.data[pixel] = pixels.data[pixel + 1] = pixels.data[pixel + 2] = shade;
+            pixels.data[pixel + 3] = 255;
+          }
+        }
+        ctx.putImageData(pixels, 0, 0);
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.repeat.set(5, 24);
+        return texture;
+      });
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+        map, vertexColors: true, flatShading: true, roughness: 1
+      }));
+      mesh.position.y = -foothillDepth / 2;
+      mesh.name = "tower-cliff-" + planet;
+      return mesh;
+    }
+
     function buildTower(nextSeed) {
       seed = nextSeed >>> 0;
       tower = generateTower(seed);
+      tower.sceneryPlanet = landingPlanet();
+      const mountain = tower.sceneryPlanet === "opus" || tower.sceneryPlanet === "fable";
+      tower.mountain = mountain;
       liftClock = 0;
       // Keep the exact geometry seed in the session so a future city exit can
       // rebuild this same tower rather than silently creating a new route.
@@ -1875,14 +1938,14 @@
       }
       replaceTowerRoot();
 
-      const wallUrl = pick(assetPool("towerWallJpgPool"), mulberry32(seed ^ 0x7891));
+      const wallUrl = mountain ? "" : pick(assetPool("towerWallJpgPool"), mulberry32(seed ^ 0x7891));
       const wallTex = assetTexture(wallUrl, renderer, {
         repeat: true,
         repeatX: 6,
         repeatY: Math.max(5, towerHeight() / 10)
       });
 
-      wallMesh = new THREE.Mesh(
+      wallMesh = mountain ? makeMountainCliff(tower.sceneryPlanet, towerHeight()) : new THREE.Mesh(
         new THREE.CylinderGeometry(radius, radius, towerHeight(), 48, 1, true),
         new THREE.MeshStandardMaterial({
           map: wallTex || null,
@@ -1896,7 +1959,7 @@
       // complete playable shaft instead of leaving its lower half outside it.
       const towerBottomY = -((tower.levels - 1) * tower.stepY);
       const towerTopY = 6;
-      wallMesh.position.y = (towerBottomY + towerTopY) * 0.5;
+      wallMesh.position.y = (towerBottomY + towerTopY) * 0.5 + (mountain ? wallMesh.position.y : 0);
       towerRoot.add(wallMesh);
 
       // H1 is the original Tower top/bottom cylinder texture. Keep its
@@ -1905,7 +1968,7 @@
       const h1Url = assetPool("landingPool").find((url) => /(?:^|\/)H1\.png(?:[?#].*)?$/i.test(String(url || "")))
         || assetPool("landingPool").find((url) => /(?:^|\/)H1/i.test(String(url || "")))
         || "";
-      if (h1Url) {
+      if (h1Url && !mountain) {
         const h1Tex = assetTexture(h1Url, renderer, { removeWhite: true });
         if (h1Tex) {
           const capMaterial = new THREE.MeshStandardMaterial({
@@ -4055,6 +4118,7 @@
       // A hold left open on the flight would keep Tower's controls dead (towerInputSuppressed): close it first.
       try { if (window.BCMHullDive && typeof window.BCMHullDive.close === "function") window.BCMHullDive.close(); } catch (e) {}
       const deferHandoff = !!(options && options.deferHandoff);
+      landedPlanet = null;
       applyPlanetBackground();
       root.hidden = false;
       root.style.zIndex = "1000001";
@@ -4077,7 +4141,7 @@
       menu.hidden = true;
       status.textContent = "LANDING VIDEO · PREPARING TOWER...";
       try {
-        if (!tower) buildTower(getSessionTowerSeed());
+        if (!tower || tower.sceneryPlanet !== landingPlanet()) buildTower(getSessionTowerSeed());
         else ensureTowerKit();
       } catch (error) {
         gameStarted = false;
@@ -4219,11 +4283,19 @@
           const kind = mesh.userData.cell.surface;
           const top = mesh.material?.[2]?.map;
           if (!top || surfaces[kind]) continue;
-          surfaces[kind] = { name: top.name, width: top.image?.width, height: top.image?.height,
+          surfaces[kind] = { name: top.name, side: mesh.material?.[0]?.map?.name, width: top.image?.width, height: top.image?.height,
             png: top.image?.toDataURL?.("image/png") };
         }
         const { calls, triangles, textureMemory } = window.BCMTowerAPI.glbEvidence();
-        return { surfaces, calls, triangles, textureMemory };
+        const vertices = wallMesh.geometry.attributes.position;
+        const ridgeRadii = [];
+        for (let i = 0; i < vertices.count; i++) {
+          const distance = Math.hypot(vertices.getX(i), vertices.getZ(i));
+          if (distance > 0.01) ridgeRadii.push(distance);
+        }
+        return { surfaces, calls, triangles, textureMemory,
+          wall: { name: wallMesh.name, minRadius: Math.min(...ridgeRadii), maxRadius: Math.max(...ridgeRadii),
+            caps: wallCapMeshes.length } };
       };
       window.BCMTowerAPI.glbEvidence = (capture=false) => {
         renderViews();
