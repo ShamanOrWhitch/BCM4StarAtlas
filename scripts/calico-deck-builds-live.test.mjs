@@ -38,3 +38,27 @@ test("live construction waits without delivered scrap; cancel preserves stack an
   const item=I.createItem({id:"delivery",type:"scrap",quantity:3,cell:{x:3,y:17}});f.items.push(item);
   f.until(()=>f.a.carrying===item);assert.ok(f.l.cancel(f.a));for(let i=0;i<60;i++)f.step();assert.equal(f.a.carrying,item);assert.equal(s.progress,0);assert.equal(f.t.stock().scrap,3);
 });
+
+test("harvest produces exactly one stack and reuses the retired cargo view across ticks",()=>{
+  const f=fixture(),{a,items,t,l}=f;
+  let made=0,attached=0,detached=0,destroyed=0;
+  const views=L.createItemViews({
+    create(item){made++;return {item};},
+    attach(view,item){view.item=item;attached++;},
+    detach(view){assert.ok(view.item);detached++;},
+    destroy(){destroyed++;}
+  });
+  views.sync(items);const initial=views.stats();assert.equal(initial.live,items.length);
+  const before=t.stock(),s=l.place(a,"hydro_bed",D.walkCell(7,11));assert.ok(s);
+  f.until(()=>s.status==="built",()=>views.sync(items));
+  assert.equal(views.stats().pooled,1);assert.equal(views.stats().created,initial.created);
+  assert.ok(l.activate(a,s));let sawFood=false;
+  f.until(()=>!l.job(a),()=>{views.sync(items);const harvested=items.filter(i=>i.id.startsWith(s.id+":food:"));assert.ok(harvested.length<=1);if(harvested.length)sawFood=true;});
+  assert.ok(sawFood);assert.equal(s.harvestCount,1);assert.equal(views.stats().reused,1);
+  const stable=views.stats(),stock=t.stock();
+  for(let i=0;i<1800;i++){f.step();views.sync(items);}
+  assert.equal(items.filter(i=>i.id.startsWith(s.id+":food:")).length,1);
+  assert.equal(s.harvestCount,1);assert.deepEqual(t.stock(),stock);assert.deepEqual(stock,{...before,scrap:before.scrap-3,water:before.water-1,food:before.food+1});
+  assert.deepEqual(views.stats(),stable);assert.equal(made,initial.created);assert.equal(attached,made+1);assert.equal(detached,1);assert.equal(destroyed,0);
+  views.clear();assert.equal(destroyed,made);assert.equal(views.stats().live,0);assert.equal(views.stats().pooled,0);
+});

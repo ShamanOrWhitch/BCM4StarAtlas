@@ -80,5 +80,30 @@
     }
     return Object.freeze({grid,place,activate,cancel,tick,advance,job:a=>jobs.get(a.id)||null});
   }
-  root.BCMCalicoDeckBuildsLive=Object.freeze({createGrid,createConstruction});
+  // One render view per item id. Keep at most one reusable retired view
+  // (e.g. the spent scrap crate becomes the harvested food crate).
+  // The adapter owns shared asset resources; destroy only private resources.
+  function createItemViews(adapter){
+    const active=new Map(),pool=[];
+    let created=0,reused=0,retired=0,destroyed=0;
+    function destroy(view){adapter.destroy(view);destroyed++;}
+    function sync(items){
+      const wanted=new Map(items.map(item=>[item.id,item]));
+      if(wanted.size!==items.length)throw Error("Duplicate physical cargo view id");
+      for(const [id,entry] of active)if(!wanted.has(id)){
+        active.delete(id);adapter.detach(entry.view);retired++;
+        if(pool.length<1)pool.push(entry.view);else destroy(entry.view);
+      }
+      for(const [id,item] of wanted){
+        const old=active.get(id);
+        if(old){if(old.item!==item){adapter.attach(old.view,item);old.item=item;}continue;}
+        let view;
+        if(pool.length){view=pool.pop();reused++;}else{view=adapter.create(item);created++;}
+        adapter.attach(view,item);active.set(id,{item,view});
+      }
+    }
+    function clear(){for(const {view} of active.values()){adapter.detach(view);destroy(view);}active.clear();for(const view of pool)destroy(view);pool.length=0;}
+    return Object.freeze({sync,clear,stats:()=>({created,reused,retired,destroyed,live:active.size,pooled:pool.length})});
+  }
+  root.BCMCalicoDeckBuildsLive=Object.freeze({createGrid,createConstruction,createItemViews});
 })(typeof window!=="undefined"?window:globalThis);

@@ -1024,7 +1024,8 @@
         script.onerror=()=>reject(Error("GLTFLoader"));document.head.appendChild(script);
       });
       if(!valid())return;
-      const loader=new T.GLTFLoader(),load=url=>new Promise((resolve,reject)=>loader.load(url,resolve,undefined,reject));
+      let glbLoads=0;
+      const loader=new T.GLTFLoader(),load=url=>{glbLoads++;return new Promise((resolve,reject)=>loader.load(url,resolve,undefined,reject));};
       const renderer=new T.WebGLRenderer({antialias:true,powerPreference:"low-power"});
       renderer.setPixelRatio(Math.min(1.5,window.devicePixelRatio||1));renderer.localClippingEnabled=true;
       if(T.sRGBEncoding!==undefined)renderer.outputEncoding=T.sRGBEncoding;
@@ -1034,12 +1035,12 @@
       const key=new T.DirectionalLight(0xffedcf,1.35);key.position.set(-6,15,8);scene.add(key);
       const canvas=renderer.domElement;canvas.tabIndex=0;canvas.dataset.calicoLivingCanvas="";
       canvas.setAttribute("aria-label","Палуба корабля: выбрать экипаж, затем клетку");viewport.append(canvas);
-      const resources=new Set();
+      const resources=new Set();let releaseCargo=null;
       function free(root){
         root.traverse(o=>{if(o.geometry)resources.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(m){resources.add(m);for(const v of Object.values(m))if(v?.isTexture)resources.add(v);}});
       }
       function flush(){for(const r of resources)r.dispose?.();resources.clear();}
-      release=()=>{free(scene);flush();renderer.dispose();renderer.forceContextLoss?.();};
+      release=()=>{releaseCargo?.();free(scene);flush();renderer.dispose();renderer.forceContextLoss?.();};
       const cfg=window.BCMMiniSimConfig||{},catalog=Array.isArray(cfg.shipCatalog)?cfg.shipCatalog:[];
       const ship=catalog.find(s=>s.id===session.shipId),selection=window.BCMMiniCrewSelection;
       const raw=selection?.shipId===session.shipId&&selection.shipFile?.startsWith("mesh/ships/")?selection.shipFile.slice(5):ship?.flight;
@@ -1137,19 +1138,23 @@
       if(!transport)transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c)});
       if(!construction)construction=live.createConstruction(grid,items,transport,saveItems);
       function showStock(){
-        inventory.textContent=Object.entries(transport.stock()).map(([k,n])=>names[k]+": "+n).join(" · ");
+        const text=Object.entries(transport.stock()).map(([k,n])=>names[k]+": "+n).join(" · ");if(inventory.textContent!==text)inventory.textContent=text;
       }
       showStock();
-      const props=[],propAssets=new Map();
+      const props=[],propAssets=new Map(),tintCache=new Map();
+      // GLB owns shared geometry/textures; material variants are cached by type.
+      function tintFor(material,type){
+        if(!colors[type])return material;
+        let variants=tintCache.get(material);if(!variants){variants=new Map();tintCache.set(material,variants);}
+        if(!variants.has(type)){const m=material.clone();m.color?.setHex(colors[type]);variants.set(type,m);}
+        return variants.get(type);
+      }
+      function colorProp(p,type){for(const [mesh,base] of p.baseMaterials)mesh.material=Array.isArray(base)?base.map(m=>tintFor(m,type)):tintFor(base,type);}
       const physicalProp=item=>({item,room:item.cell?deck.walkCell(item.cell.x,item.cell.y)?.room:null,x:item.cell?.x??5,y:item.cell?.y??16,kind:"crate",file:deck.DECK_PROP_FILES.crate});
-      const physical=items.map(physicalProp);
       function addProp(prop,asset){
         const body=asset.clone(true),pivot=new T.Group();pivot.add(body);scene.add(pivot);
-        if(prop.item&&colors[prop.item.type])body.traverse(o=>{
-          if(!o.isMesh||!o.material)return;
-          const tint=m=>{const copy=m.clone();copy.color?.setHex(colors[prop.item.type]);return copy;};
-          o.material=Array.isArray(o.material)?o.material.map(tint):tint(o.material);
-        });
+        const baseMaterials=[];
+        if(prop.item)body.traverse(o=>{if(o.isMesh&&o.material)baseMaterials.push([o,o.material]);});
         const b=new T.Box3().setFromObject(body),s=b.getSize(new T.Vector3()),c=b.getCenter(new T.Vector3());
         const k=Math.min(cellX*.88/Math.max(.001,s.x),cellZ*.88/Math.max(.001,s.z),1.2/Math.max(.001,s.y));
         body.position.sub(new T.Vector3(c.x,b.min.y,c.z));pivot.scale.setScalar(k);pivot.position.copy(pos(prop.x,prop.y));
@@ -1157,18 +1162,45 @@
         shadow.rotation.x=-Math.PI/2;shadow.scale.set(cellX*.46,cellZ*.43,1);shadow.position.copy(pivot.position);shadow.position.y+=.007;scene.add(shadow);
         let itemLabel=null;
         if(prop.item){itemLabel=document.createElement("span");itemLabel.className="calico-item-label";itemLabel.textContent=names[prop.item.type]+" ×"+prop.item.quantity;viewport.append(itemLabel);}
-        props.push({...prop,pivot,shadow,itemLabel,baseScale:k,modelSize:Math.max(s.x,s.y,s.z)});
+        props.push({...prop,pivot,shadow,itemLabel,baseMaterials,baseScale:k,modelSize:Math.max(s.x,s.y,s.z)});
         return props[props.length-1];
       }
-      for(const prop of [...cargo.fixedProps,...physical]){
+      for(const prop of [...cargo.fixedProps,{file:deck.DECK_PROP_FILES.crate,templateOnly:true}]){
         let asset=propAssets.get(prop.file);
         if(!asset){
           asset=(await load(new URL("../../"+prop.file,voyageScriptURL).href)).scene;
           if(!valid()){free(asset);flush();return;}
           propAssets.set(prop.file,asset);
         }
-        addProp(prop,asset);
+        if(!prop.templateOnly)addProp(prop,asset);
       }
+      const cargoViews=live.createItemViews({
+        create(item){return addProp(physicalProp(item),propAssets.get(deck.DECK_PROP_FILES.crate));},
+        attach(p,item){
+          Object.assign(p,physicalProp(item));colorProp(p,item.type);
+          if(!props.includes(p))props.push(p);
+          scene.add(p.pivot,p.shadow);p.pivot.rotation.set(0,0,0);
+          p.pivot.scale.setScalar(p.baseScale);p.pivot.position.copy(pos(p.x,p.y));
+          p.shadow.visible=true;p.shadow.position.copy(p.pivot.position);p.shadow.position.y+=.007;
+          if(p.itemLabel){p.itemLabel.textContent=names[item.type]+" ×"+item.quantity;viewport.append(p.itemLabel);}
+          p.needsFit=true;
+        },
+        detach(p){
+          const index=props.indexOf(p);if(index>=0)props.splice(index,1);
+          p.pivot.removeFromParent();p.shadow.removeFromParent();p.itemLabel?.remove();
+        },
+        destroy(p){
+          // Only the shadow is private. Shared GLB resources stay alive.
+          p.shadow.geometry.dispose();p.shadow.material.dispose();p.baseMaterials.length=0;
+        }
+      });
+      releaseCargo=()=>{
+        cargoViews.clear();
+        for(const asset of propAssets.values())free(asset);
+        for(const variants of tintCache.values())for(const m of variants.values())resources.add(m);
+        propAssets.clear();tintCache.clear();
+      };
+      cargoViews.sync(items);
       const models=new Map(),selected=[null,null];
       for(const actor of actors){
         const profile=voyageCrewProfile(session.shipId,actor.index,selection),species=profile?.species||profile?.spec||"human",spec=voyageCrewModel(species);
@@ -1329,13 +1361,7 @@
         }
       }
       function syncCargo(force=false){
-        for(let i=props.length-1;i>=0;i--){
-          const p=props[i];if(!p.item||items.includes(p.item))continue;
-          free(p.pivot);free(p.shadow);p.pivot.removeFromParent();p.shadow.removeFromParent();p.itemLabel?.remove();props.splice(i,1);
-        }
-        for(const item of items)if(!props.some(p=>p.item===item)){
-          const p=addProp(physicalProp(item),propAssets.get(deck.DECK_PROP_FILES.crate));if(item.cell)fitProp(p);
-        }
+        cargoViews.sync(items);
         showStock();
         for(const p of props){
           if(!p.item)continue;
@@ -1344,30 +1370,40 @@
           if(m){
             const height=m.bodyHeight*m.mesh.scale.x/m.baseScale;
             m.carrySocket.position.set(0,height*.58,height*.24);
-            if(p.pivot.parent!==m.carrySocket||force){
+            if(p.pivot.parent!==m.carrySocket||force||p.needsFit){
               m.carrySocket.add(p.pivot);p.pivot.position.set(0,-height*.12,0);
               p.pivot.rotation.set(0,0,0);p.pivot.scale.setScalar(height*.43/Math.max(.001,p.modelSize));
             }
             p.shadow.visible=false;
           }else if(item.cell){
             const changed=p.pivot.parent!==scene||p.x!==item.cell.x||p.y!==item.cell.y;
-            if(changed||force){
+            if(changed||force||p.needsFit){
               scene.add(p.pivot);p.pivot.rotation.set(0,0,0);p.pivot.position.copy(pos(item.cell.x,item.cell.y));
               p.x=item.cell.x;p.y=item.cell.y;p.room=deck.walkCell(p.x,p.y)?.room;fitProp(p);
             }
             p.shadow.position.copy(p.pivot.position);p.shadow.position.y+=.007;p.shadow.visible=true;
           }
-          p.pivot.updateMatrixWorld(true);
+          p.needsFit=false;p.pivot.updateMatrixWorld(true);
         }
       }
+      let staticQA=null,lastSnapshot=null;const projectedFrames=new Map();
+      function projectedFrame(pivot){if(!projectedFrames.has(pivot))projectedFrames.set(pivot,screenFrame(pivot));return projectedFrames.get(pivot);}
       function snapshot(){
+        if(lastSnapshot)return lastSnapshot;
         const rect=canvas.getBoundingClientRect();
-        return {actors:actors.map(a=>{const frame=screenFrame(models.get(a.id).mesh);return {id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,carrying:a.carrying?.id??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],cells:deck.WALK_CELLS.map(c=>({...c,screen:screen(pos(c.x,c.y))})),props:props.map(({room,file,x,y,pivot})=>({room,file,x,y,frame:screenFrame(pivot)})),
-          items:props.filter(p=>p.item).map(p=>{const b=screenFrame(p.pivot);return {...p.item,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
+        if(!staticQA)staticQA=computeStaticQA();
+        let liveMeshes=0;scene.traverse(o=>{if(o.isMesh)liveMeshes++;});
+        lastSnapshot={actors:actors.map(a=>{const frame=projectedFrame(models.get(a.id).mesh);return {id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,carrying:a.carrying?.id??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot})=>({room,file,x,y,frame:projectedFrame(pivot)})),
+          items:props.filter(p=>p.item).map(p=>{const b=projectedFrame(p.pivot);return {...p.item,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
           buildType,buildMenuOpen:!buildMenu.hidden,sites:grid.sites.map(s=>({...s,stage:cropStage(s),ghost:siteViews.get(s.id)?.ghost.visible??true,screen:screen(pos(s.cell.x,s.cell.y))})),
           jobs:actors.map(a=>({id:a.id,phase:construction.job(a)?.phase??null})),
+          resources:{glbLoads,liveMeshes,cargoViews:cargoViews.stats(),geometry:renderer.info.memory.geometries,textures:renderer.info.memory.textures},
           gridVisible:gridLines.visible, floorBrightness:deck.deckMaterialBrightness(floor.material.color.getHex()),
           floorClipClearance:deckY-clip.constant,
+          ...staticQA,cursor:{x:rect.left+cx*rect.width,y:rect.top+cy*rect.height}};return lastSnapshot;
+      }
+      function computeStaticQA(){
+        return {cells:deck.WALK_CELLS.map(c=>({...c,screen:screen(pos(c.x,c.y))})),
           bodyFrame:screenFrame(bodyBox), rooms:Object.keys(deck.WALK_ROOMS).map(room=>{
             const cells=deck.WALK_CELLS.filter(c=>c.room===room),points=[];
             for(const c of cells){const q=deck.deckCellBounds(fit,c);for(const x of [q.minX,q.maxX])for(const z of [q.minZ,q.maxZ])points.push(screen(new T.Vector3(x,deckY,z)));}
@@ -1376,7 +1412,7 @@
             const frame={x,y,width:Math.max(...points.map(p=>p.x))-x,height:Math.max(...points.map(p=>p.y))-y};
             const insideSection=cells.every(c=>{const q=deck.deckCellBounds(fit,c);return Array.from({length:5},(_,i)=>sectionAt(deckY,q.minZ+(q.maxZ-q.minZ)*i/4)).every(s=>s&&q.minX>=s.minX&&q.maxX<=s.maxX);});
             return {room,frame,insideSection};
-          }),cursor:{x:rect.left+cx*rect.width,y:rect.top+cy*rect.height}};
+          })};
       }
       function frame(now){
         if(!valid())return;raf=requestAnimationFrame(frame);
@@ -1384,7 +1420,7 @@
         if(document.hidden)return;
         const w=viewport.clientWidth,h=viewport.clientHeight;if(!w||!h)return;
         if(w!==sw||h!==sh){
-          sw=w;sh=h;renderer.setSize(w,h,false);
+          sw=w;sh=h;staticQA=null;renderer.setSize(w,h,false);
           const aspect=w/h,span=deck.livingCameraSpan(w,h,cellX*10,cellZ*19);
           camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
           camera.position.set(originX,deckY+32,originZ+16);camera.lookAt(originX,deckY,originZ);camera.updateProjectionMatrix();camera.updateMatrixWorld();
@@ -1413,9 +1449,10 @@
         construction.advance(dt);syncSites();
         gridLines.visible=!!buildType||selected.some(Boolean);
         scene.updateMatrixWorld(true);syncCargo();scene.updateMatrixWorld(true);
+        projectedFrames.clear();lastSnapshot=null;
         const rect=canvas.getBoundingClientRect();
-        for(const a of actors){const m=models.get(a.id),b=screenFrame(m.mesh);m.label.style.left=(b.x+b.width/2-rect.left)+"px";m.label.style.top=(b.y-rect.top-2)+"px";m.label.classList.toggle("is-selected",selected.includes(a.id));}
-        for(const p of props)if(p.itemLabel){const b=screenFrame(p.pivot);p.itemLabel.style.left=(b.x+b.width/2-rect.left)+"px";p.itemLabel.style.top=(b.y+b.height-rect.top)+"px";}
+        for(const a of actors){const m=models.get(a.id),b=projectedFrame(m.mesh);m.label.style.left=(b.x+b.width/2-rect.left)+"px";m.label.style.top=(b.y-rect.top-2)+"px";m.label.classList.toggle("is-selected",selected.includes(a.id));}
+        for(const p of props)if(p.itemLabel){const b=projectedFrame(p.pivot);p.itemLabel.style.left=(b.x+b.width/2-rect.left)+"px";p.itemLabel.style.top=(b.y+b.height-rect.top)+"px";}
         const pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected),slot=window.BCMMiniSimSession?.mode==="multi"?1:0;
         if(pad){
           const axis=n=>Math.abs(Number(pad.axes[n])||0)>.18?Number(pad.axes[n]):0;

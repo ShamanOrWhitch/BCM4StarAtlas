@@ -8,7 +8,7 @@ const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL|
 try{
   for(const phone of [false,true]){
     const page=await browser.newPage(phone?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:820}});
-    const errors=[];page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(60000);
+    const errors=[];let lastMetrics=null;page.on("pageerror",e=>errors.push(e.message));page.on("crash",()=>console.error("Calico renderer crashed",phone?"phone":"desktop",lastMetrics));page.setDefaultTimeout(60000);
     await page.addInitScript(()=>{
       const pad={index:0,connected:false,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
       navigator.getGamepads=()=>pad.connected?[pad]:[];
@@ -102,10 +102,25 @@ try{
     await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.crop?.watered&&s.stage===1),site.id);
     await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.stage===2),site.id);
     await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.stage===3),site.id);
+    const ripe=await page.evaluate(()=>window.BCMCalicoLivingQA());lastMetrics=ripe.resources;console.log("ripe resources",phone?"phone":"desktop",lastMetrics);
     await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.items.some(i=>i.id.startsWith(id+":food:")&&i.carriedBy&&i.attachedTo==="physical-cargo:"+i.carriedBy),site.id);
+    const harvest=await page.evaluate(()=>window.BCMCalicoLivingQA());lastMetrics=harvest.resources;console.log("harvest resources",phone?"phone":"desktop",lastMetrics);
+    assert.equal(harvest.items.filter(i=>i.id.startsWith(site.id+":food:")).length,1);
+    assert.equal(harvest.resources.glbLoads,ripe.resources.glbLoads);
+    assert.equal(harvest.resources.cargoViews.created,ripe.resources.cargoViews.created,"reuse the consumed scrap crate");
+    assert.equal(harvest.resources.cargoViews.reused,ripe.resources.cargoViews.reused+1);
+    assert.equal(harvest.resources.cargoViews.live,harvest.items.length);
     await page.waitForFunction(id=>{const s=window.BCMCalicoLivingQA?.();return s?.items.some(i=>i.id.startsWith(id+":food:")&&i.carriedBy===null&&s.cells.some(c=>c.room==="cargo"&&c.x===i.cell.x&&c.y===i.cell.y));},site.id);
     const farm=await page.evaluate(()=>window.BCMCalicoLivingQA());
     assert.deepEqual(farm.stock,{...before.stock,scrap:before.stock.scrap-3,water:before.stock.water-1,food:before.stock.food+1});
+    assert.equal(farm.items.filter(i=>i.id.startsWith(site.id+":food:")).length,1);
+    assert.equal(farm.sites.find(s=>s.id===site.id).harvestCount,1);
+    assert.deepEqual(farm.resources,harvest.resources,"no new GLB, mesh or GPU resource during delivery");
+    await page.evaluate(()=>new Promise(resolve=>{let frames=0;function tick(){if(++frames>=120)resolve();else requestAnimationFrame(tick);}requestAnimationFrame(tick);}));
+    const settled=await page.evaluate(()=>window.BCMCalicoLivingQA());lastMetrics=settled.resources;
+    assert.deepEqual(settled.resources,farm.resources,"stable render resources after harvest");
+    assert.equal(settled.items.filter(i=>i.id.startsWith(site.id+":food:")).length,1);
+    assert.deepEqual(settled.stock,farm.stock);console.log("settled resources",phone?"phone":"desktop",lastMetrics);
     assert.deepEqual(errors,[]);
     await page.screenshot({path:(process.env.CALICO_QA_PREVIEW||".qa-artifacts/calico-living-deck/deck")+"-"+(phone?"phone":"desktop")+"-farm.png"});
     if(phone)await page.locator("[data-calico-living-menu]").tap();
