@@ -28,13 +28,33 @@ try{
     void window.BCMFirstPlanet.mount(host,{planet,planetSeed:7,raceSeed:7,mode:"single",startMode:"race"});
    },planet);
    await page.waitForFunction(()=>window.__controlsTest?.getFleet()?.ready,null,{timeout:60000});
-   await page.waitForFunction(()=>{const q=window.__controlsTest;return q?.raceDecorStatus?.().models.length===4&&q?.raceShoreStatus?.().models.length===4;},null,{timeout:45000});
+   if(planet==="first"){
+    const expedition=page.locator('[data-twinsun-course="world"]');
+    assert.equal(await expedition.getAttribute("aria-checked"),"true");
+    const classic=page.locator('[data-twinsun-course="classic"]');
+    await classic.click();
+    assert.equal(await classic.getAttribute("aria-checked"),"true");
+   }
+   await page.waitForFunction(()=>{
+    const q=window.__controlsTest,decor=q?.raceDecorStatus?.();
+    return decor && decor.models.length+Number(Boolean(decor.gateFallback))===4 && q?.raceShoreStatus?.().models.length===4;
+   },null,{timeout:45000});
    const flat=planet==="first"||planet==="ioki";
    if(flat)await page.waitForFunction(()=>{const d=window.__controlsTest.raceDecorStatus();return d.variantPlanned.length>0&&d.variants.length===d.variantPlanned.length;},null,{timeout:45000});
    r.decor=await page.evaluate(()=>window.__controlsTest.raceDecorStatus());
    r.shore=await page.evaluate(()=>window.__controlsTest.raceShoreStatus());
+   const fallback=r.decor.gateFallback;
+   if(planet==="akenat"){
+    assert.ok(fallback,"seed 7 must retain the procedural start arch on Akenat");
+    assert.equal(fallback.file,"race_deco/akenat/lap_gate.glb");
+    assert.ok(r.responses.includes(fallback.file));
+    assert.ok(fallback.delta.some(height=>height < -8 || height > 2));
+    assert.equal(fallback.visible,true);
+    assert.equal(fallback.boxes.length,3);
+    assert.ok(fallback.boxes.every(count=>count>0));
+   }else assert.equal(fallback,null);
    for(const group of [r.decor,r.shore]){
-    assert.deepEqual(group.models.map(m=>m.file).sort(),[...group.planned].sort());
+    assert.deepEqual(group.models.map(m=>m.file).sort(),group.planned.filter(file=>file!==fallback?.file).sort());
     for(const m of group.models){assert.ok(m.file.includes("/"+planet+"/"));assert.ok(r.responses.includes(m.file));assert.ok(m.triangles<=1200);assert.ok(m.at.every(Number.isFinite));}
    }
    assert.deepEqual(r.decor.variants.map(m=>m.file).sort(),[...r.decor.variantPlanned].sort());

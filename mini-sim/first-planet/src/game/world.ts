@@ -83,7 +83,7 @@ export type World = {
   gateStatus: () => GateStatus;
   auditGates: () => HazardAudit;
   landmarkStatus: () => {loaded:boolean;failed:boolean;settled:boolean;visible:boolean;fallback:boolean;anchor:number[]};
-  raceDecorStatus: () => {planned:string[]; models:{file:string;triangles:number;at:number[]}[]; variantPlanned:string[]; variants:{file:string;triangles:number;at:number[]}[]};
+  raceDecorStatus: () => {planned:string[]; models:{file:string;triangles:number;at:number[]}[]; variantPlanned:string[]; variants:{file:string;triangles:number;at:number[]}[]; gateFallback: {file:string; delta:number[]; visible:boolean; boxes:number[]}|null};
   raceShoreStatus: () => {planned:string[]; models:{file:string;triangles:number;at:number[]}[]};
   auditLandmark: () => HazardAudit;
   hazardStatus: () => HazardStatus;
@@ -665,7 +665,17 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     decor?.traverse(o=>{const m=o as THREE.Mesh;if(m.isMesh&&m.userData.raceDecorFile)models.push({file:m.userData.raceDecorFile,triangles:m.geometry.getAttribute("position").count/3,at:m.position.toArray()});});
     const variants:{file:string;triangles:number;at:number[]}[]=[];
     decor?.traverse(o=>{const m=o as THREE.Mesh;if(m.isMesh&&m.userData.raceVariantFile)variants.push({file:m.userData.raceVariantFile,triangles:m.geometry.getAttribute("position").count/3,at:m.position.toArray()});});
-    return {planned:decorPlanFiles.slice(),models,variantPlanned:variantPlanFiles.slice(),variants};
+    const gate = decor?.children.find(child => child.userData.steepGateFallback);
+    const gateFallback = gate ? {
+      ...gate.userData.steepGateFallback,
+      visible: !!decor?.visible && gate.visible,
+      boxes: gate.children.flatMap(child => {
+        const mesh = child as THREE.Mesh;
+        return mesh.isMesh && mesh.visible && mesh.geometry.type === "BoxGeometry"
+          ? [mesh.geometry.getAttribute("position").count] : [];
+      }),
+    } : null;
+    return {planned:decorPlanFiles.slice(),models,variantPlanned:variantPlanFiles.slice(),variants,gateFallback};
   }
   const roadMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84 });
   let road: THREE.Mesh | null = null;
@@ -1642,7 +1652,11 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         return Math.max(ground(px,pz),sea)-base-.03;
       });
       // Keep a playable procedural gate when the grade is extreme.
-      if(delta.some(d=>d < -8 || d > 2)){retire(mesh);return;}
+      if(delta.some(d=>d < -8 || d > 2)){
+        gantry.userData.steepGateFallback = { file: gateFile, delta };
+        retire(mesh);
+        return;
+      }
       const pos=mesh.geometry.getAttribute("position");
       for(let i=0;i<pos.count;i++){
         const y=pos.getY(i);

@@ -342,6 +342,7 @@ export type Race = {
   wrecks: Wreck[];
   hunter: number;
   hunterHold: number;
+  nextPlayerHunt: number;
   timeLeft: number;
   result: DerbyResult;
   time: number;
@@ -657,6 +658,11 @@ function passBeside(lat: number, line: number, half: number, gap: number) {
 // commitment prevents alternating hunters at equal distances every frame.
 function updateDerbyHunter(race: Race, dt: number) {
   const you=race.cars[0];
+  if (race.time < race.nextPlayerHunt) {
+    race.hunter = -1;
+    race.hunterHold = 0;
+    return;
+  }
   const eligible=(c:Car)=>!you.finished&&!you.wrecked&&!c.you&&!c.finished&&!c.wrecked&&
     (!race.openWorld||sameElevation(c.altitude,you.altitude,5))&&Math.hypot(c.x-you.x,c.z-you.z)<=110;
   race.hunterHold=Math.max(0,race.hunterHold-dt);
@@ -1236,6 +1242,8 @@ function derbyStep(race: Race, dt: number, previous: ContactPoint[]) {
       // Velocity was resolved by the contact impulse; do not overwrite it with arcade speed multipliers.
       hit.hit = "ram"; hit.hazardCd = Math.max(hit.hazardCd, 0.6);
       a.ramCd = b.ramCd = 0.5;
+      // A beginner has time to recover from a rival ram even if the pursuer changes.
+      if (race.level === 1 && hit.you && dmg >= 8) race.nextPlayerHunt = race.time + 4;
       if (hitter.you && dmg >= 8) race.timeLeft += 4;
       if (hit.hull <= 0) wreck(hit, hitter);
       if (hitter.hull <= 0) wreck(hitter, hit);
@@ -1323,6 +1331,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
     wrecks: [],
     hunter: -1,
     hunterHold: 0,
+    nextPlayerHunt: 0,
     timeLeft: mode.kind === "derby" ? timeLimit : 0,
     result: null,
     time: 0,
@@ -1479,6 +1488,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
       this.route = next.route;
       this.wrecks = [];
       this.hunter=-1;this.hunterHold=0;
+      this.nextPlayerHunt = 0;
       this.timeLeft = next.timeLeft;
       this.result = null;
       this.time = 0;
