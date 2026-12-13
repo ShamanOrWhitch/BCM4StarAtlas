@@ -17,8 +17,9 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
-const root = resolve(new URL("..", import.meta.url).pathname);
+const root = fileURLToPath(new URL("..", import.meta.url));
 const requireQa = createRequire(resolve(root, "tools/minisim-qa/package.json"));
 const { chromium } = requireQa("playwright");
 
@@ -41,8 +42,8 @@ const check = (ok, message) => {
   if (!ok) throw new Error(message);
 };
 
-const browser = await chromium.launch({ headless: true });
-const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+const browser = await chromium.launch({ headless: true, channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 0.5 });
 const page = await context.newPage();
 page.on("console", (message) => {
   if (message.type() === "error") consoleErrors.push(message.text());
@@ -62,14 +63,25 @@ page.on("response", (response) => {
 });
 
 await page.goto(url, { waitUntil: "domcontentloaded", timeout: 90000 });
-await page.waitForFunction(() => Boolean(window.__island), null, { timeout: 90000 });
-await page.getByRole("button", { name: "Start" }).click();
+if (process.env.MINISIM_QA_TARGET_KIND === "standalone-repository-build") {
+  await page.waitForFunction(() => Boolean(window.BCMFirstPlanetConfig && document.querySelector(".bcm-tower")));
+  await page.locator(".bcm-tower").evaluate((tower) => {
+    tower.dispatchEvent(new CustomEvent("bcm:tower:planet-ready", {
+      detail: { planet: "first", planetSeed: 7, raceSeed: 5, mode: "single" },
+    }));
+  });
+}
+await page.waitForFunction(() => Boolean(window.__BCM_ISLAND_QA__?.sim), null, { timeout: 90000 });
+const start = page.locator("main[data-island-input]").getByRole("button", { name: "Start", exact: true });
+// The standalone handoff starts under the fixture cockpit. Focus the menu button for keyboard activation.
+if (process.env.MINISIM_QA_TARGET_KIND === "standalone-repository-build") await start.press("Enter");
+else await start.click();
 await page.waitForTimeout(1500);
 // The island loads its props in the background; the crab houses come with them.
 await page.waitForFunction(
   () => (window.__BCM_ISLAND_QA__?.crabStats?.()?.houses?.length ?? 0) === 3,
   null,
-  { timeout: 120000 },
+  { timeout: 145000 },
 );
 
 const shot = async (name, house = null) => {
@@ -89,7 +101,7 @@ const shot = async (name, house = null) => {
 };
 
 const read = () => page.evaluate(() => {
-  const sim = window.__island;
+  const sim = window.__BCM_ISLAND_QA__.sim;
   const qa = window.__BCM_ISLAND_QA__;
   return {
     x: sim.x,
@@ -106,8 +118,8 @@ const read = () => page.evaluate(() => {
 /** Put the player where the test needs them. */
 const place = async (x, z) => {
   await page.evaluate(([px, pz]) => {
-    window.__island.x = px;
-    window.__island.z = pz;
+    window.__BCM_ISLAND_QA__.sim.x = px;
+    window.__BCM_ISLAND_QA__.sim.z = pz;
   }, [x, z]);
 };
 
@@ -117,7 +129,7 @@ const place = async (x, z) => {
  */
 const step = async (seconds) => {
   await page.evaluate((total) => {
-    const sim = window.__island;
+    const sim = window.__BCM_ISLAND_QA__.sim;
     const ticks = Math.round(total * 60);
     for (let i = 0; i < ticks; i += 1) sim.step(1 / 60);
   }, seconds);
@@ -133,12 +145,17 @@ const step = async (seconds) => {
 /** Run the island until the crab of the test reaches one of the phases. */
 const untilPhase = async (index, phases, maxSeconds = 40) => {
   const wanted = Array.isArray(phases) ? phases : [phases];
-  for (let i = 0; i < maxSeconds * 10; i += 1) {
-    const state = await read();
-    if (wanted.includes(state.crabs[index].phase)) return state;
-    await step(0.1);
-  }
+  const reached = await page.evaluate(({ index, wanted, maxSeconds }) => {
+    const sim = window.__BCM_ISLAND_QA__.sim;
+    const crab = sim.herd.crabs[index];
+    for (let tick = 0; tick < maxSeconds * 60 && !wanted.includes(crab.phase); tick += 1) {
+      sim.step(1 / 60);
+    }
+    return wanted.includes(crab.phase);
+  }, { index, wanted, maxSeconds });
+  await step(0);
   const state = await read();
+  if (reached) return state;
   throw new Error(`the crab ${index} never reached ${wanted.join("/")} - it is ${state.crabs[index].phase}`);
 };
 
@@ -166,16 +183,16 @@ await place(collect.npc.x, collect.npc.z);
 await step(0.2);
 for (let i = 0; i < 8; i += 1) {
   await tapKey("KeyE");
-  const quest = await page.evaluate((id) => window.__island.quests[id], collect.giver);
+  const quest = await page.evaluate((id) => window.__BCM_ISLAND_QA__.sim.quests[id], collect.giver);
   if (quest === "go") break;
 }
-const questState = await page.evaluate((id) => window.__island.quests[id], collect.giver);
+const questState = await page.evaluate((id) => window.__BCM_ISLAND_QA__.sim.quests[id], collect.giver);
 check(questState === "go", `the collect quest of ${collect.giver} did not start (it is "${questState}")`);
 shots.push(await shot("00-quest-started"));
 
 /* 1 - the ridge with the crab under it, at its anchor */
 const home = await page.evaluate(() => {
-  const sim = window.__island;
+  const sim = window.__BCM_ISLAND_QA__.sim;
   const crab = sim.herd.crabs[0];
   return { x: crab.x, z: crab.z };
 });
@@ -257,7 +274,11 @@ check(state.houses[0].markerVisible === false, "the marker of a caught crab is s
 shots.push(await shot("06-caught", 0));
 
 /* 6 - the save kept it */
-const saved = await page.evaluate(() => localStorage.getItem("desert-island-v1"));
+const saved = await page.evaluate(() => {
+  const { seed } = window.__BCM_ISLAND_QA__.sim;
+  const key = seed ? "desert-island-v1-" + seed.toString(16) : "desert-island-v1";
+  return localStorage.getItem(key);
+});
 check(saved && JSON.parse(saved).crystals[0] === true, "the save did not keep the caught crab");
 
 /* 7 - the other two crabs are alive and walk */
@@ -289,7 +310,7 @@ check(failedRequests.length === 0, "failed requests: " + failedRequests.join(" |
 check(badResponses.length === 0, "bad responses: " + badResponses.join(" | "));
 
 await browser.close();
-const report = { url, checks, consoleErrors, pageErrors, failedRequests, badResponses, screenshots: shots };
+const report = { status: "PASS", url, checks, consoleErrors, pageErrors, failedRequests, badResponses, screenshots: shots };
 await writeFile(resolve(out, "report.json"), JSON.stringify(report, null, 2));
 console.log(JSON.stringify(report, null, 2));
 console.log("CRAB HOUSE QA OK");

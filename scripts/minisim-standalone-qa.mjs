@@ -252,13 +252,19 @@ const childCode = await new Promise((resolveExit) => {
   child.once("error", (error) => { console.error(error); resolveExit(2); });
   child.once("exit", (code, signal) => resolveExit(signal ? 1 : (code ?? 1)));
 });
-if (!calicoNetwork) {
+const childReports = new Map([
+  ["scripts/net-two-pilots-probe.mjs", ".qa-artifacts/net-two-pilots/report.json"],
+  ["scripts/first-planet-crab-house.qa.mjs", ".qa-artifacts/crab-house/report.json"],
+]);
+const reportRelativePath = process.env.MINISIM_QA_CHILD
+  ? childReports.get(childScript)
+  : warpRoundTripOnly
+    ? ".qa-artifacts/warp-round-trip/report.json"
+    : transitionsOnly
+      ? ".qa-artifacts/minisim-transition-cycle-report.json"
+      : ".qa-artifacts/minisim-qa-report.json";
+if (!calicoNetwork && reportRelativePath) {
   try {
-    const reportRelativePath = warpRoundTripOnly
-      ? ".qa-artifacts/warp-round-trip/report.json"
-      : transitionsOnly
-        ? ".qa-artifacts/minisim-transition-cycle-report.json"
-        : ".qa-artifacts/minisim-qa-report.json";
     const reportPath = resolve(root, reportRelativePath);
     const report = JSON.parse(await readFile(reportPath, "utf8"));
     report.targetType = "standalone repository build (not live WordPress integration)";
@@ -275,7 +281,7 @@ if (!calicoNetwork) {
       report: reportRelativePath
     }, null, 2));
   } catch (error) {
-    console.error("[standalone-qa] Could not annotate the QA report:", error);
+    if (error.code !== "ENOENT" || childCode === 0) console.error("[standalone-qa] Could not annotate the QA report:", error);
   }
 }
 server.closeWebSockets?.();
