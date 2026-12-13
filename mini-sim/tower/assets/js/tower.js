@@ -1342,6 +1342,45 @@
       });
     }
 
+    // Owner 14.12: lifts are GLB models (T37) with a real top and their own sides.
+    // The old lift wrapped the whole isometric sprite around all six faces.
+    const LIFT_MODELS = { ice: ["lift_ice_1", "lift_ice_2", "lift_ice_3"], lava: ["lift_lava_1", "lift_lava_2", "lift_lava_3"], plain: ["lift_wood_1"] };
+    const liftModelCache = new Map();
+    function liftHazardFor(cell) {
+      // A tower has only a few lifts: alternate so ice, lava and plain all appear.
+      const index = platformMeshes.filter((m) => m.userData.cell?.surface === "lift").length;
+      const turn = (index + (seed >>> 0)) % 3;
+      return turn === 0 ? "ice" : turn === 1 ? "lava" : null;
+    }
+    function liftModelName(cell) {
+      const list = LIFT_MODELS[cell.liftHazard || "plain"];
+      return list[(cell.level * 7 + cell.sector) % list.length];
+    }
+    function loadLiftModel(name) {
+      if (liftModelCache.has(name)) return liftModelCache.get(name);
+      const base = String(CONFIG.towerMeshBase || "").replace(/\/?$/, "/");
+      const promise = !THREE.GLTFLoader || !CONFIG.towerMeshBase ? Promise.resolve(null)
+        : new Promise((resolve) => new THREE.GLTFLoader().load(base + "lifts/" + name + ".glb", (g) => resolve(g.scene), undefined, () => resolve(null)));
+      liftModelCache.set(name, promise);
+      return promise;
+    }
+    function attachLiftModel(mesh, cell, width, height) {
+      const name = liftModelName(cell);
+      mesh.userData.liftModel = name;
+      loadLiftModel(name).then((scene) => {
+        if (!scene || !mesh.parent) return; // keep the box if the model failed
+        const model = scene.clone(true);
+        // T37 pivot: centre of the deck bottom, deck 2.4 x 0.46 x 1.9 m.
+        model.scale.set(width / 2.4, height / 0.46, 1);
+        model.position.y = -height / 2;
+        model.traverse((o) => { if (o.isMesh) o.raycast = () => {}; });
+        const hidden = new THREE.MeshBasicMaterial({ visible: false });
+        mesh.material = hidden; // the box stays the collider
+        mesh.add(model);
+        mesh.userData.liftModelLoaded = true;
+      });
+    }
+
     function makeSurface(cell) {
       const p = cellWorldPosition(cell, 0.85);
       let geometry;
@@ -1414,6 +1453,8 @@
         cell.motionSpeed = 0.55 + ((cell.level + cell.sector) % 3) * 0.15;
         cell.motionAmp = 0.8 + ((cell.level + cell.sector) % 2) * 0.7;
         cell.carryPlayer = cell.motion !== "retract";
+        cell.liftHazard = liftHazardFor(cell);
+        attachLiftModel(mesh, cell, width, height);
       }
 
       towerRoot.add(mesh);
@@ -4307,6 +4348,13 @@
           renderer.clear(true,true,true);renderer.render(review,camera);
           return {paths,png:renderer.domElement.toDataURL("image/png")};
         }finally{renderViews();}
+      };
+      window.BCMTowerAPI.liftEvidence = () => {
+        const lifts = platformMeshes.filter((m) => m.userData.cell?.surface === "lift");
+        const hazards = { ice: 0, lava: 0, plain: 0 };
+        for (const m of lifts) hazards[m.userData.cell.liftHazard || "plain"]++;
+        return { total: lifts.length, loaded: lifts.filter((m) => m.userData.liftModelLoaded).length, hazards,
+          models: [...new Set(lifts.map((m) => m.userData.liftModel))].sort() };
       };
       window.BCMTowerAPI.surfaceEvidence = () => {
         const surfaces = {};
