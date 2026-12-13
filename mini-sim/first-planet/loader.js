@@ -199,6 +199,10 @@
 
     window.addEventListener("bcm:planet:tower-enter", enterTowerFromPlanet);
 
+    window.addEventListener("bcm:planet:space-return", () => {
+      if (!mounted || host.hidden) return;
+      root.dispatchEvent(new CustomEvent("bcm:tower:space-return", { detail: { from: "planet" } }));
+    });
     root.addEventListener("bcm:tower:space-return", () => {
       const saved = typeof window.BCMPrepareMiniSimReturn === "function"
         ? window.BCMPrepareMiniSimReturn()
