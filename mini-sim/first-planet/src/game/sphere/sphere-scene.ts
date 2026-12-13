@@ -13,7 +13,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { meshUrl, propUrl } from "@/game/mesh-url";
 import { pilotShip, shipUrl } from "@/game/ships";
-import { aimNose, releaseBakedSource } from "@/game/island/bake";
+import { aimNose, settleNose, releaseBakedSource } from "@/game/island/bake";
 import { createOrbisModelLifetime } from "./model-lifetime";
 import {
   CAPTAIN_MODEL,
@@ -118,14 +118,19 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
     holder.children.forEach(retireTree);
     holder.clear();
   }
-  function dressWith(holder: THREE.Group, url: string, fit: { length?: number; height?: number }, nose = "") {
+  function dressWith(holder: THREE.Group, url: string, fit: { length?: number; height?: number; arrival?: boolean }, nose = "") {
     if (!url) return;
     loader.load(url, (gltf) => {
       const model = gltf.scene;
       lifetime.attach(holder, model, () => {
       // A hull's nose is found as the island finds it (bake.ts aimNose: the catalogue axis, else the
       // part names) and then turned to +Z, the way the Orbis ship flies.
-      if (fit.length) { aimNose(model, nose); model.rotation.y += Math.PI; }
+      if (fit.length) {
+        // Incoming space hulls may be stored nose-up; normalize pitch before the Orbis +Z turn.
+        if (fit.arrival) settleNose(model, nose);
+        else aimNose(model, nose);
+        model.rotation.y += Math.PI;
+      }
       model.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(model);
       const size = box.getSize(new THREE.Vector3());
@@ -520,7 +525,7 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       if (s.arrivalShip) {
         const holder = new THREE.Group();
         holder.add(makeShip());
-        dressWith(holder, shipUrl(s.arrivalShip.file.replace(/^mesh\//,"")), { length: make.length }, s.arrivalShip.nose ?? "");
+        dressWith(holder, shipUrl(s.arrivalShip.file.replace(/^mesh\//,"")), { length: make.length, arrival: true }, s.arrivalShip.nose ?? "");
         shipMesh.add(holder);
       } else shipMesh.add(shipModel(make.model, make.length));
       // The ship taken leaves its berth.

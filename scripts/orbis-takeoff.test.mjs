@@ -145,3 +145,43 @@ test("planet route distinguishes Orbis aliases from solid ports",()=>{
   assert.equal(mode("orbis"),"atmosphere");assert.equal(mode("sphere"),"atmosphere");
   for(const id of ["first","akenat","fable","pearce","ioki","opus"])assert.equal(mode(id),"tower");
 });
+
+
+function arrivalHullRegression(source) {
+  // Execute the real dressWith callback and incoming-hull branch. The
+  // normalizers are contract spies: yaw-only aimNose cannot lay a vertical GLB flat.
+  const start=source.indexOf("  function dressWith(");
+  const end=source.indexOf("  const shipModel",start);
+  const a=source.indexOf("      if (s.arrivalShip) {");
+  const b=source.indexOf(" else shipMesh.add(shipModel",a);
+  if(start<0||end<0||a<0||b<0)throw Error("Orbis hull branches missing");
+  const dress=source.slice(start,end).replace(/function dressWith\([^\n]+/,"function dressWith(holder, url, fit, nose = \"\") {");
+  class V {constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z})}}
+  class Group {
+    constructor(){this.children=[];this.scale={setScalar(){}}}
+    add(v){this.children.push(v)}
+    clear(){this.children=[]}
+  }
+  class Box3 {
+    setFromObject(m){this.m=m;return this}
+    getSize(){return this.m.vertical?new V(2,12,2):new V(2,2,12)}
+    getCenter(){return new V()}
+  }
+  const model={vertical:true,rotation:{y:0},position:{sub(){}},updateMatrixWorld(){}};
+  const calls=[],shipMesh=new Group();
+  const aimNose=(m,n)=>{calls.push(["aim",n]);m.rotation.y=0;};
+  const settleNose=(m,n)=>{calls.push(["settle",n]);m.vertical=false;m.rotation.y=0;};
+  const loader={load(_url,ready){ready({scene:model})}};
+  const lifetime={attach(_holder,_model,apply){apply()}};
+  const THREE={Group,Box3,Vector3:V};
+  const run=new Function("loader","lifetime","THREE","aimNose","settleNose","shipMesh","makeShip","shipUrl","s","make",dress+"\n"+source.slice(a,b));
+  run(loader,lifetime,THREE,aimNose,settleNose,shipMesh,()=>new Group(),x=>x,{arrivalShip:{file:"mesh/ships/vertical.glb",nose:"+z"}},{length:18});
+  if(model.vertical)throw Error("arriving GLB remains vertical");
+  if(JSON.stringify(calls)!==JSON.stringify([["settle","+z"]]))throw Error("arrival normalizer not called exactly once");
+  if(Math.abs(model.rotation.y-Math.PI)>1e-9)throw Error("wrong Orbis forward axis");
+  if(shipMesh.children.length!==1||shipMesh.children[0].children[0].children[0]!==model)throw Error("normalized model not attached");
+}
+
+test("direct Orbis arrival normalizes a vertical GLB before fitting and attaching it",()=>{
+  arrivalHullRegression(read("mini-sim/first-planet/src/game/sphere/sphere-scene.ts"));
+});

@@ -169,6 +169,11 @@ test("direct atmospheric arrival preserves the incoming hull, without captain or
   assert.ok(Math.hypot(...Object.values(game.state.ship.position))-game.state.world.radius>50);
   game.takeShip("lancer");assert.equal(game.state.arrivalShip.id,"calico-evac");
   assert.equal(game.hackable(),null);
+  const start={...game.state.ship.position};
+  assert.ok(Math.abs(dot(game.state.ship.forward,game.state.ship.up))<1e-8,"arrival heading must be tangent");
+  for(let i=0;i<60;i++)game.step(1/60,{thrust:1});
+  assert.ok(game.state.ship.speed>1,"arrival ship does not respond to thrust");
+  assert.ok(len(sub(game.state.ship.position,start))>1,"arrival ship did not move");
 });
 
 
