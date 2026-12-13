@@ -3121,6 +3121,7 @@
       return {
         mode: mode || "single",
         planet: landingPlanet(),
+        entryMode: "tower",
         seed: tower ? tower.seed : null,
         sessionSeed,
         planetSeed: Number(window.BCMMiniSimSession?.locationSeeds?.firstPlanet) >>> 0,

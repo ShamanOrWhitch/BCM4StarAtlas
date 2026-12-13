@@ -76,7 +76,7 @@ export function DesertIsland({
   onReady,
   onLoadError,
 }: {
-  context: { planetSeed?: number; sessionSeed?: number; planet?: string; players?: Array<{ species?: string; name?: string }> };
+  context: { planetSeed?: number; sessionSeed?: number; planet?: string; entryMode?: "atmosphere" | "tower"; players?: Array<{ species?: string; name?: string }> };
   live?: boolean;
   onRace: (point?:IslandRaceReturn)=>void;
   returnPoint?:IslandRaceReturn|null;
@@ -95,8 +95,9 @@ export function DesertIsland({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mapRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<IslandWorld | null>(null);
-  const phaseRef = useRef<Phase>(returnPoint?"play":"gate");
-  const [phase, setPhase] = useState<Phase>(returnPoint?"play":"gate");
+  const initialPhase = returnPoint || context.entryMode === "tower" ? "play" : "gate";
+  const phaseRef = useRef<Phase>(initialPhase);
+  const [phase, setPhase] = useState<Phase>(initialPhase);
   const [hud, setHud] = useState<IslandHud>(EMPTY);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
@@ -244,7 +245,7 @@ export function DesertIsland({
     });
     const unbind = () => { unbindKeys(); unbindPad(); };
     const onKey = (event: KeyboardEvent) => {
-      if (event.code !== "Escape" || event.repeat) return;
+      if (!liveRef.current || event.code !== "Escape" || event.repeat) return;
       if (world.sim.dance) {
         world.sim.stepDance(0, new Set(["Escape"]));
         setHud(world.sim.hud());

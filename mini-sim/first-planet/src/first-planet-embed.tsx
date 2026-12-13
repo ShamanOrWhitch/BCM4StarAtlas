@@ -14,7 +14,7 @@ type PlanetContext = {
   sessionSeed?: number;
   seed?: number;
   planetSeed?: number;
-  entryMode?: "atmosphere";
+  entryMode?: "atmosphere" | "tower";
   arrivalShip?: import("@/game/sphere/orbis").ArrivalShip;
   /** Optional: first | pearce (MUD) | ioki (Ustur). Otherwise from the Warp sector. */
   planet?: string;

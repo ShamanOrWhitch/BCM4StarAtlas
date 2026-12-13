@@ -58,7 +58,7 @@ async function land(page) {
     }
     const tower = document.querySelector(".bcm-tower");
     tower.dispatchEvent(new CustomEvent("bcm:tower:planet-ready", {
-      detail: { planet, planetSeed: 7, raceSeed: 5, mode: "single" },
+      detail: { planet, planetSeed: 7, raceSeed: 5, mode: "single", entryMode: "tower" },
     }));
   }, planet);
   await page.waitForFunction(() => document.querySelector(".bcm-tower").hidden, null, { timeout: 145000 }).catch(async error => {
@@ -66,7 +66,10 @@ async function land(page) {
     throw error;
   });
   if (planet === "orbis") await page.locator("[data-orbis-ship]").first().click();
-  else await page.locator("main[data-island-input]").getByRole("button", { name: "Start", exact: true }).evaluate(button => button.click());
+  else {
+    const start = page.locator("main[data-island-input] [data-gamepad-menu] button").filter({ hasText: /^Start$/ });
+    assert.equal(await start.count(), 0, "Tower arrival must hand over input without a second Start");
+  }
   await page.waitForFunction(id => window.BCMNetPlanetPresence?.()?.room.startsWith("planet-" + id + "-"), planet, { timeout: 30000 }).catch(async error => {
     console.error(await page.evaluate(() => ({ provider: typeof window.BCMNetPlanetPresence, sector: window.BCMDeepSpaceWarpGetNetFlightSector?.(), gate: document.querySelector("main[data-island-input] [data-gamepad-menu]")?.innerText.slice(0, 90) })));
     throw error;
@@ -116,6 +119,24 @@ try {
   await b.waitForFunction(hasPeer);
   const landed = await b.evaluate(read);
   assert.equal((await a.evaluate(read)).room, landed.room);
+  if (planet === "first") {
+    const origin = (await a.evaluate(read)).position;
+    const peerOrigin = landed.peers[0];
+    await a.bringToFront();
+    await a.keyboard.down("KeyW");
+    try {
+      await a.waitForFunction(origin => {
+        const position = window.BCMNetPlanetPresence?.()?.position;
+        return position && Math.hypot(...position.map((value, index) => value - origin[index])) > 0.25;
+      }, origin, { timeout: 10000 });
+      await b.waitForFunction(origin => {
+        const marker = window.BCMNetPlanetPresence?.()?.scene.children.find(node => node.name === "bcm-net-pilot");
+        return marker && Math.hypot(...marker.position.toArray().map((value, index) => value - origin[index])) > 0.25;
+      }, peerOrigin, { timeout: 10000 });
+    } finally {
+      await a.keyboard.up("KeyW");
+    }
+  }
   if (planet === "orbis") {
     await a.bringToFront();
     await a.locator("[data-orbis-takeoff]").click();
