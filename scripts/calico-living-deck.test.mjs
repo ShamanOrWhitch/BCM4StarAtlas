@@ -31,3 +31,21 @@ function check(core,assert){
 }
 
 test("Calico deck: BFS through real door cells, tick movement and independent crew",()=>{const scope={};vm.runInNewContext(src,scope);check(scope.BCMCalicoDeckCore,assert);});
+
+
+function livingLayout(core,assert){
+  assert.ok(Array.isArray(core.DECK_PROPS),"missing actual deck furnishings");
+  for(const room of Object.keys(core.WALK_ROOMS)){
+    const props=core.DECK_PROPS.filter(p=>p.room===room);
+    assert.ok(props.length>=2,room);
+    for(const p of props){const cell=core.walkCell(p.x,p.y);assert.equal(cell.room,room);assert.equal(cell.door,false);assert.ok(p.file.endsWith(".glb"));assert.equal(core.propBlocked(cell),true);}
+    const start=core.roomCell(room),finish=core.roomCell("bridge");
+    assert.ok(core.walkPath(start,finish,core.propBlocked)!==null,"door path "+room);
+  }
+  assert.ok(core.crewScreenScale(8)*8>=30);
+  assert.equal(core.crewScreenScale(36),1);
+  assert.ok(core.livingCameraSpan(375,812,10,18)<18);
+  return core.DECK_PROPS.length;
+}
+
+test("living deck furnishings leave every room connected and crew scale readable",()=>{const scope={};vm.runInNewContext(src,scope);livingLayout(scope.BCMCalicoDeckCore,assert);});

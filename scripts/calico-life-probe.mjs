@@ -13,10 +13,11 @@ try{
  await page.goto(url.href,{waitUntil:"domcontentloaded"});
  const deck=page.locator("dialog[data-calico-deck]");
  await page.locator('[data-calico-entry="start"]').click();
+  await page.locator("[data-calico-living-menu]").click();
  await deck.locator('[data-voyage-action="helm"]').click();
  await page.locator("[data-crew-start]").first().click();
  await page.waitForFunction(()=>window.BCMiniSimAPI?.getRuntime().running && window.BCMShipDamage?.shipInfo().id==="calico-evac");
- await page.keyboard.press("k");await deck.locator("[data-voyage-sector]").filter({hasText:/ONI CSS/}).waitFor();
+ await page.keyboard.press("k");await page.locator("[data-calico-living-menu]").click();await deck.locator("[data-voyage-sector]").filter({hasText:/ONI CSS/}).waitFor();
  await deck.locator('[data-voyage-select="weapons-1"]').click();await deck.locator('[data-voyage-room="bridge"]').click();
  await deck.locator('[data-voyage-crew="weapons-1"][data-voyage-at="bridge"]').waitFor();
  await deck.locator('[data-voyage-room="turret"]').click();
@@ -26,7 +27,7 @@ try{
  await page.waitForFunction(k=>{const s=JSON.parse(localStorage.getItem(k));return s?.voyage.crew["weapons-1"].at==="turret"&&s.voyage.charge===3;},key);
  const after=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
  assert.ok(after.ticks>before.ticks,"clock stopped with closed panel");assert.equal(after.voyage.hull,undefined);
- await page.keyboard.press("k");await deck.locator('[data-voyage-stat="charge"]').filter({hasText:"3 / 3"}).waitFor();
+ await page.keyboard.press("k");await page.locator("[data-calico-living-menu]").click();await deck.locator('[data-voyage-stat="charge"]').filter({hasText:"3 / 3"}).waitFor();
  const phase=deck.locator('[data-voyage-phase="voyage"]');
  await phase.waitFor();
  assert.ok(Number(await phase.getAttribute("data-active-seconds"))>=after.ticks*.85-1e-8);

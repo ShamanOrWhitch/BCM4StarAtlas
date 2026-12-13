@@ -202,7 +202,30 @@
     return actor;
   }
 
+
+  // Real models, located on perimeter cells so the central door lanes stay open.
+  const DECK_PROP_FILES=Object.freeze({
+    terminal:"first-planet/mesh/library/story_box/terminal.glb",
+    bench:"assets/mesh/twinsun_pack03/bench_teal.glb",
+    crate:"first-planet/mesh/library/supply_drop/crate_closed.glb"
+  });
+  const DECK_PROPS=Object.freeze([
+    ["bridge",3,1,"terminal"],["bridge",7,1,"terminal"],
+    ["medbay",1,5,"bench"],["medbay",1,8,"bench"],
+    ["turret",9,5,"terminal"],["turret",9,8,"crate"],
+    ["power",1,11,"terminal"],["power",1,14,"crate"],
+    ["workshop",9,11,"terminal"],["workshop",9,14,"bench"],
+    ["cargo",3,16,"crate"],["cargo",7,17,"crate"]
+  ].map(([room,x,y,kind])=>Object.freeze({room,x,y,kind,file:DECK_PROP_FILES[kind]})));
+  function propBlocked(cell){return DECK_PROPS.some(p=>p.x===cell.x&&p.y===cell.y);}
+  function livingCameraSpan(width,height,deckWidth,deckDepth){
+    const aspect=Math.max(.1,width/Math.max(1,height));
+    // Keep the usable interior in frame, not the full extent of wings.
+    return Math.max(deckDepth*.58,deckWidth*.53/aspect);
+  }
+  function crewScreenScale(heightPx){return Math.max(1,30/Math.max(1,heightPx));}
   root.BCMCalicoDeckCore = Object.freeze({
+    DECK_PROPS,DECK_PROP_FILES,propBlocked,livingCameraSpan,crewScreenScale,
     WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,walkPath,createWalkCrew,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare
   });

@@ -57,6 +57,8 @@ on:
       - "scripts/calico-local-coop-probe.mjs"
       - "scripts/calico-damage-parity-probe.mjs"
       - "scripts/calico-life-probe.mjs"
+      - "scripts/calico-living-deck-probe.mjs"
+      - "scripts/calico-living-deck.test.mjs"
       - "scripts/ship-crew-probe.mjs"
       - "scripts/story-tape-probe.mjs"
       - "tools/minisim-network/**"
@@ -91,6 +93,8 @@ on:
       - "scripts/calico-local-coop-probe.mjs"
       - "scripts/calico-damage-parity-probe.mjs"
       - "scripts/calico-life-probe.mjs"
+      - "scripts/calico-living-deck-probe.mjs"
+      - "scripts/calico-living-deck.test.mjs"
       - "scripts/ship-crew-probe.mjs"
       - "scripts/story-tape-probe.mjs"
       - "tools/minisim-network/**"
@@ -187,6 +191,12 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/calico-life-probe.mjs
+      - name: Run living Calico deck full-screen, mouse, touch and pad
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        timeout-minutes: 5
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/calico-living-deck-probe.mjs
       - name: Run real browser smoke against standalone fixture
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: npm run qa:minisim:standalone

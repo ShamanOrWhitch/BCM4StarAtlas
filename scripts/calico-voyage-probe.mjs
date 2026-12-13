@@ -21,6 +21,7 @@ try {
   const metric = key => deck.locator('[data-voyage-stat="' + key + '"]');
   const entry = page.locator('[data-calico-entry="start"]');
   await entry.click();
+  await page.locator("[data-calico-living-menu]").click();
   await deck.locator("[data-calico-voyage-panel]").waitFor();
   if (process.env.CALICO_QA_PREVIEW) await page.screenshot({ path: process.env.CALICO_QA_PREVIEW });
 
@@ -28,7 +29,7 @@ try {
   await action("helm").click();
   await page.locator("[data-crew-start]").first().click();
   await page.waitForFunction(() => window.BCMiniSimAPI?.getRuntime().running === true);
-  await page.keyboard.press("k");
+  await page.keyboard.press("k");await page.locator("[data-calico-living-menu]").click();
   await deck.locator("[data-voyage-sector]").filter({ hasText: /ONI CSS/ }).waitFor();
   await page.evaluate(() => { window.__calicoQaShip = window.BCMiniSimAPI.getRuntime().ship; });
   const crewRows=deck.locator("[data-voyage-select]");
@@ -82,7 +83,7 @@ try {
     const p = window.BCMDeepSpaceWarpGetReturnSnapshot?.()?.current;
     return p?.x === -41 && p?.y === 30 && document.querySelector(".bcm-warp-overlay")?.hidden;
   }, null, { timeout: 145_000 });
-  await page.keyboard.press("k");
+  await page.keyboard.press("k");await page.locator("[data-calico-living-menu]").click();
   await deck.locator("[data-voyage-contact]").waitFor();
   assert.equal(await metric("ore").textContent(), "2 / 4");
   assert.ok(await action("sell").isDisabled());
@@ -111,7 +112,7 @@ try {
   await action("helm").click();
   await deck.waitFor({ state: "hidden" });
   assert.ok(await page.evaluate(() => window.BCMiniSimAPI.getRuntime().ship === window.__calicoQaShip));
-  await page.keyboard.press("k");
+  await page.keyboard.press("k");await page.locator("[data-calico-living-menu]").click();
   await deck.locator("[data-voyage-sector]").filter({ hasText: /Opus/ }).waitFor();
   assert.equal(await metric("credits").textContent(), "20");
   assert.match(await metric("filter").textContent(), /^1\s*\//);

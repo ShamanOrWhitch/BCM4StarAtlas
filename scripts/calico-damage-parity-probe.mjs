@@ -13,10 +13,11 @@ try{
  await page.goto(url.href,{waitUntil:"domcontentloaded"});
  const deck=page.locator("dialog[data-calico-deck]");
  await page.locator('[data-calico-entry="start"]').click();
+  await page.locator("[data-calico-living-menu]").click();
  await deck.locator('[data-voyage-action="helm"]').click();
  await page.locator("[data-crew-start]").first().click();
  await page.waitForFunction(()=>window.BCMiniSimAPI?.getRuntime().running && window.BCMShipDamage?.shipInfo().id==="calico-evac");
- await page.keyboard.press("k");await deck.locator("[data-voyage-sector]").filter({hasText:/ONI CSS/}).waitFor();
+ await page.keyboard.press("k");await page.locator("[data-calico-living-menu]").click();await deck.locator("[data-voyage-sector]").filter({hasText:/ONI CSS/}).waitFor();
  const key="bcm-calico-ship-1:calico-evac";
  const snapshot=()=>page.evaluate(k=>{
    const d=document.querySelector("dialog[data-calico-deck]");
@@ -36,6 +37,7 @@ try{
    document.querySelector('[data-calico-entry="flight"]').click();
  });
  await page.waitForFunction(()=>document.querySelector("dialog[data-calico-deck]")?.open);
+ await page.locator("[data-calico-living-menu]").click();
  const reopen=await snapshot();
  await page.waitForFunction(({k,t})=>JSON.parse(localStorage.getItem(k))?.ticks>t,{k:key,t:reopen.ticks});
  const reopened=await snapshot();
@@ -47,7 +49,7 @@ try{
  const before=await hp();
  await page.evaluate(()=>window.BCMShipDamage.hit({z:-1,power:40,side:"high"}));
  const damaged=await hp();assert.ok(damaged.hp<before.hp);
- await page.keyboard.press("k");await metric.filter({hasText:damaged.hp+" / "+damaged.max}).waitFor();
+ await page.keyboard.press("k");await page.locator("[data-calico-living-menu]").click();await metric.filter({hasText:damaged.hp+" / "+damaged.max}).waitFor();
  const gunner=deck.locator('[data-voyage-select="weapons-1"]');
  await gunner.click();assert.equal(await gunner.getAttribute("aria-pressed"),"true");
  await deck.locator('[data-voyage-room="workshop"]').click();

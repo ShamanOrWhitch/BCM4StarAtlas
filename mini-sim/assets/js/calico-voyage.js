@@ -980,7 +980,7 @@
     const status=document.createElement("p");status.setAttribute("role","status");
     const viewport=document.createElement("div");viewport.className="calico-living-viewport";
     const hint=document.createElement("p");hint.className="calico-living-hint";
-    const menu=document.createElement("button");menu.type="button";menu.textContent="Рейс / меню";menu.addEventListener("click",hooks.menu);
+    const menu=document.createElement("button");menu.type="button";menu.dataset.calicoLivingMenu="";menu.textContent="Рейс / меню";menu.addEventListener("click",hooks.menu);
     panel.replaceChildren(status,viewport,hint,menu);
     let visible=false,generation=0,raf=0,release=null,debug=null;
     function dispose(){generation++;cancelAnimationFrame(raf);raf=0;release?.();release=null;viewport.replaceChildren();debug=null;}
@@ -1038,21 +1038,42 @@
       // Center the measured world-space bounds without losing their rotation.
       const shell=new T.Group();scene.add(shell);shell.add(hullPivot);
       shell.scale.setScalar(factor);shell.position.set(-center.x*factor,-center.y*factor,-center.z*factor);
-      const width=size.x*factor,cellX=width/13,cellZ=22/21;
-      const clip=new T.Plane(new T.Vector3(0,-1,0),.48);
+      const width=size.x*factor,cellX=width/17,cellZ=22/21,deckY=-size.y*factor*.12;
+      const clip=new T.Plane(new T.Vector3(0,-1,0),deckY+.18);
       hull.traverse(o=>{if(o.isMesh&&o.material)for(const m of Array.isArray(o.material)?o.material:[o.material]){m.clippingPlanes=[clip];m.side=T.DoubleSide;}});
       canvas.dataset.hullFile=file;
-      const pos=(x,y)=>new T.Vector3((x-5)*cellX,.56,(y-9)*cellZ);
-      const floorMat=new T.MeshStandardMaterial({color:0x506570,roughness:.9}),doorMat=new T.MeshStandardMaterial({color:0x9cae88,roughness:.75}),wallMat=new T.MeshStandardMaterial({color:0x9aabb0,roughness:.8}),wallEdge=new T.MeshStandardMaterial({color:0x334953,roughness:.8});
+      const pos=(x,y)=>new T.Vector3((x-5)*cellX,deckY,(y-9)*cellZ);
+      const floorMat=new T.MeshStandardMaterial({color:0x1d2a32,roughness:.72,metalness:.25}),doorMat=new T.MeshStandardMaterial({color:0x59605b,roughness:.75,metalness:.35}),wallMat=new T.MeshStandardMaterial({color:0x394b54,roughness:.72,metalness:.2}),wallEdge=new T.MeshStandardMaterial({color:0x73848a,roughness:.8});
+      const gridLines=new T.Group();gridLines.visible=false;scene.add(gridLines);
+      const gridMaterial=new T.LineBasicMaterial({color:0x7395a6,transparent:true,opacity:.35});
       const box=(sx,sy,sz,mat,x,y,z)=>{const m=new T.Mesh(new T.BoxGeometry(sx,sy,sz),mat);m.position.set(x,y,z);scene.add(m);return m;};
       for(const c of deck.WALK_CELLS){
-        const p=pos(c.x,c.y);box(cellX*.985,.10,cellZ*.985,c.door?doorMat:floorMat,p.x,p.y-.05,p.z);
+        const p=pos(c.x,c.y);
+        // No visible seams until an order is being issued.
+        box(cellX+.002,.10,cellZ+.002,c.door?doorMat:floorMat,p.x,p.y-.05,p.z);
+        const geo=new T.BufferGeometry().setFromPoints([[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([x,z])=>new T.Vector3(p.x+x*cellX/2,p.y+.014,p.z+z*cellZ/2)));
+        gridLines.add(new T.Line(geo,gridMaterial));
         for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
           if(deck.walkCell(c.x+dx,c.y+dy))continue;
-          const sx=dx ? .11 : cellX,sz=dy ? .11 : cellZ;
-          box(sx,.76,sz,wallMat,p.x+dx*cellX/2,p.y+.38,p.z+dy*cellZ/2);
-          box(sx,.10,sz,wallEdge,p.x+dx*cellX/2,p.y+.81,p.z+dy*cellZ/2);
+          const sx=dx ? .16 : cellX,sz=dy ? .16 : cellZ;
+          box(sx,.42,sz,wallMat,p.x+dx*cellX/2,p.y+.21,p.z+dy*cellZ/2);
+          box(sx,.07,sz,wallEdge,p.x+dx*cellX/2,p.y+.455,p.z+dy*cellZ/2);
         }
+      }
+      const props=[],propAssets=new Map();
+      for(const prop of deck.DECK_PROPS){
+        let asset=propAssets.get(prop.file);
+        if(!asset){
+          asset=(await load(new URL("../../"+prop.file,voyageScriptURL).href)).scene;
+          if(!valid()){free(asset);flush();return;}
+          // Attach original immediately so disposal covers shared buffers.
+          propAssets.set(prop.file,asset);
+        }
+        const body=asset.clone(true),pivot=new T.Group();pivot.add(body);scene.add(pivot);
+        const b=new T.Box3().setFromObject(body),s=b.getSize(new T.Vector3()),c=b.getCenter(new T.Vector3());
+        const k=Math.min(cellX*.76/Math.max(.001,s.x),cellZ*.76/Math.max(.001,s.z),.95/Math.max(.001,s.y));
+        body.position.sub(new T.Vector3(c.x,b.min.y,c.z));pivot.scale.setScalar(k);pivot.position.copy(pos(prop.x,prop.y));
+        props.push({...prop,pivot});
       }
       const roster=session.roster(),crew=session.voyage().crew;
       const actors=deck.createWalkCrew(roster.slice(0,3).map(p=>({...p,room:crew[p.id]?.at||p.room})));
@@ -1065,17 +1086,18 @@
         body.updateMatrixWorld(true);
         const b=new T.Box3().setFromObject(body),s=b.getSize(new T.Vector3()),c=b.getCenter(new T.Vector3());
         if(!(s.y>0))throw Error("Crew GLB invalid");
-        body.position.sub(new T.Vector3(c.x,b.min.y,c.z));mesh.scale.setScalar(Math.min(.9,cellX*.9)*spec.height/1.78/s.y);
+        body.position.sub(new T.Vector3(c.x,b.min.y,c.z));mesh.scale.setScalar(1.55*spec.height/1.78/s.y);
+        const label=document.createElement("span");label.className="calico-crew-label";label.textContent=profile?.name||roster[actor.index]?.post||actor.id;viewport.append(label);
         const joints=[];
         for(const side of ["L","R"])for(const kind of ["thigh","shin","foot","upper_arm","forearm","hand"]){
           const node=body.getObjectByName(kind+"_"+side);if(node)joints.push({node,kind,side,rest:node.rotation.x});
         }
-        models.set(actor.id,{pivot,joints,phase:0,stride:0,profile:window.BCMCrewRig?.rigProfile(species,profile?.sex)});
+        models.set(actor.id,{pivot,mesh,label,baseScale:mesh.scale.x,joints,phase:0,stride:0,profile:window.BCMCrewRig?.rigProfile(species,profile?.sex)});
       }
       canvas.dataset.crewModels=String(models.size);
-      const ring=(color)=>{const m=new T.Mesh(new T.RingGeometry(.19,.27,24),new T.MeshBasicMaterial({color,side:T.DoubleSide}));m.rotation.x=-Math.PI/2;m.visible=false;scene.add(m);return m;};
+      const ring=(color)=>{const m=new T.Mesh(new T.RingGeometry(.30,.39,32),new T.MeshBasicMaterial({color,side:T.DoubleSide}));m.rotation.x=-Math.PI/2;m.visible=false;scene.add(m);return m;};
       const rings=[ring(0xffe0a1),ring(0x72e7ff)],cursor=ring(0x80ddff);
-      const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),-.56);
+      const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),-deckY);
       function pick(px,py,slot){
         const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;
         ray.setFromCamera(new T.Vector2((px-r.left)/r.width*2-1,1-(py-r.top)/r.height*2),camera);
@@ -1084,22 +1106,31 @@
           if(selected[1-slot]===a.id)continue;
           const hits=ray.intersectObject(models.get(a.id).pivot,true);
           if(hits.length&&hits[0].distance<best){best=hits[0].distance;hit=a;}
+          else if(!hit){const b=screenFrame(models.get(a.id).pivot);if(px>=b.x&&px<=b.x+b.width&&py>=b.y&&py<=b.y+b.height)hit=a;}
         }
         if(hit){selected[slot]=hit.id;status.textContent="P"+(slot+1)+" · "+hit.id;return;}
         const p=ray.ray.intersectPlane(plane,new T.Vector3());if(!p)return;
         const cell=deck.walkCell(Math.round(p.x/cellX+5),Math.round(p.z/cellZ+9)),actor=actors.find(a=>a.id===selected[slot]);
-        if(!actor||!cell||!deck.orderWalk(actor,cell))return;
+        if(!actor||!cell||!deck.orderWalk(actor,cell,deck.propBlocked))return;
         // Also send the room order to the legacy voyage simulation. The
         // physical cell clock is intentionally not its economic tick clock.
         if(cell.room)session.command(actor.id,cell.room);
         status.textContent="P"+(slot+1)+" · "+actor.id+" → "+(cell.room||"коридор");
       }
       canvas.addEventListener("click",e=>pick(e.clientX,e.clientY,0));
-      let cx=.5,cy=.5,pressed=false,last=0,sw=0,sh=0;
+      let cx=.5,cy=.5,pressed=false,startPressed=false,last=0,sw=0,sh=0;
+      function screen(p,rect=canvas.getBoundingClientRect()){
+        const v=p.clone().project(camera);return {x:rect.left+(v.x+1)*rect.width/2,y:rect.top+(1-v.y)*rect.height/2};
+      }
+      function screenFrame(pivot){
+        const b=new T.Box3().setFromObject(pivot),points=[];
+        for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z])points.push(screen(new T.Vector3(x,y,z)));
+        const x=Math.min(...points.map(p=>p.x)),y=Math.min(...points.map(p=>p.y));
+        return {x,y,width:Math.max(...points.map(p=>p.x))-x,height:Math.max(...points.map(p=>p.y))-y};
+      }
       function snapshot(){
         const rect=canvas.getBoundingClientRect();
-        const screen=p=>{const v=p.clone().project(camera);return {x:rect.left+(v.x+1)*rect.width/2,y:rect.top+(1-v.y)*rect.height/2};};
-        return {actors:actors.map(a=>({id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,screen:screen(pos(a.x,a.y).add(new T.Vector3(0,.35,0)))})),selected:[...selected],cells:deck.WALK_CELLS.map(c=>({...c,screen:screen(pos(c.x,c.y))})),cursor:{x:rect.left+cx*rect.width,y:rect.top+cy*rect.height}};
+        return {actors:actors.map(a=>{const frame=screenFrame(models.get(a.id).pivot);return {id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],cells:deck.WALK_CELLS.map(c=>({...c,screen:screen(pos(c.x,c.y))})),props:props.map(({room,file,x,y})=>({room,file,x,y})),cursor:{x:rect.left+cx*rect.width,y:rect.top+cy*rect.height}};
       }
       function frame(now){
         if(!valid())return;raf=requestAnimationFrame(frame);
@@ -1108,27 +1139,38 @@
         const w=viewport.clientWidth,h=viewport.clientHeight;if(!w||!h)return;
         if(w!==sw||h!==sh){
           sw=w;sh=h;renderer.setSize(w,h,false);
-          const aspect=w/h,span=Math.max(13,width*.67/aspect);
+          const aspect=w/h,span=deck.livingCameraSpan(w,h,cellX*10,cellZ*19);
           camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
-          camera.position.set(0,30,14);camera.lookAt(0,0,0);camera.updateProjectionMatrix();camera.updateMatrixWorld();
+          camera.position.set(0,26,22);camera.lookAt(0,deckY,0);camera.updateProjectionMatrix();camera.updateMatrixWorld();
+          for(const a of actors){
+            const m=models.get(a.id);m.pivot.position.copy(pos(a.x,a.y));m.mesh.scale.setScalar(m.baseScale);
+            m.pivot.updateMatrixWorld(true);m.mesh.scale.multiplyScalar(deck.crewScreenScale(screenFrame(m.pivot).height));
+          }
         }
         for(const actor of actors){
-          const x=actor.x,y=actor.y;deck.stepWalk(actor,dt);
+          const x=actor.x,y=actor.y;deck.stepWalk(actor,dt,deck.propBlocked);
           const m=models.get(actor.id);m.pivot.position.copy(pos(actor.x,actor.y));
           if(Math.hypot(actor.x-x,actor.y-y)>1e-5)m.pivot.rotation.y=Math.atan2((actor.x-x)*cellX,(actor.y-y)*cellZ);
           const rig=window.BCMCrewRig;m.stride+=(Number(actor.moving)-m.stride)*Math.min(1,dt*12);
           if(rig){m.phase=rig.stepPhase(m.phase,dt,m.profile,Number(actor.moving));voyagePoseJoints(m.joints,rig.walkPose(m.phase,m.profile),m.stride);}
         }
         for(const [i,r] of rings.entries()){const a=actors.find(a=>a.id===selected[i]);r.visible=!!a;if(a){r.position.copy(pos(a.x,a.y));r.position.y+=.04;}}
+        gridLines.visible=selected.some(Boolean);
         scene.updateMatrixWorld(true);
+        const rect=canvas.getBoundingClientRect();
+        for(const a of actors){const m=models.get(a.id),b=screenFrame(m.pivot);m.label.style.left=(b.x+b.width/2-rect.left)+"px";m.label.style.top=(b.y-rect.top-2)+"px";m.label.classList.toggle("is-selected",selected.includes(a.id));}
         const pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected),slot=window.BCMMiniSimSession?.mode==="multi"?1:0;
         if(pad){
           const axis=n=>Math.abs(Number(pad.axes[n])||0)>.18?Number(pad.axes[n]):0;
           cx=Math.max(.02,Math.min(.98,cx+axis(0)*dt*.65));cy=Math.max(.02,Math.min(.98,cy+axis(1)*dt*.65));
           ray.setFromCamera(new T.Vector2(cx*2-1,1-cy*2),camera);
           const at=ray.ray.intersectPlane(plane,new T.Vector3());cursor.visible=!!at;if(at){cursor.position.copy(at);cursor.position.y+=.06;}
-          const down=!!pad.buttons[0]?.pressed;if(down&&!pressed){const r=canvas.getBoundingClientRect();pick(r.left+cx*r.width,r.top+cy*r.height,slot);}pressed=down;
-        }else{pressed=false;cursor.visible=false;}
+          const start=!!pad.buttons[9]?.pressed;if(start&&!startPressed)menu.focus({preventScroll:true});startPressed=start;
+          const down=!!pad.buttons[0]?.pressed;if(down&&!pressed){
+            if(document.activeElement===menu){menu.click();return;}
+            const r=canvas.getBoundingClientRect();pick(r.left+cx*r.width,r.top+cy*r.height,slot);
+          }pressed=down;
+        }else{pressed=false;startPressed=false;cursor.visible=false;}
         renderer.render(scene,camera);debug=snapshot;
       }
       status.textContent="Палуба · "+models.size+" Crew";raf=requestAnimationFrame(frame);

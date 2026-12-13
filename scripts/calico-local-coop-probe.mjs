@@ -29,6 +29,7 @@ try {
   const metric = key => deck.locator('[data-voyage-stat="' + key + '"]');
   const entry = page.locator('[data-calico-entry="start"]');
   await entry.click();
+  await page.locator("[data-calico-living-menu]").click();
   await deck.locator("[data-calico-voyage-panel]").waitFor();
   if (process.env.CALICO_QA_PREVIEW) await page.screenshot({ path: process.env.CALICO_QA_PREVIEW });
 
@@ -36,7 +37,7 @@ try {
   await action("helm").click();
   await page.locator("[data-crew-start]").first().click();
   await page.waitForFunction(() => window.BCMiniSimAPI?.getRuntime().running === true);
-  await page.keyboard.press("k");
+  await page.keyboard.press("k");await page.locator("[data-calico-living-menu]").click();
   await deck.locator("[data-voyage-sector]").filter({ hasText: /ONI CSS/ }).waitFor();
   await page.evaluate(() => { window.__calicoQaShip = window.BCMiniSimAPI.getRuntime().ship; });
   const select = id => deck.locator('[data-voyage-select="' + id + '"]');

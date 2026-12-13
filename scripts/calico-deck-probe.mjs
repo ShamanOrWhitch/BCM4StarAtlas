@@ -31,6 +31,7 @@ try {
     await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.locator('[data-calico-entry="start"]').click();
     await page.locator("dialog[data-calico-deck]").waitFor();
+    await page.locator("[data-calico-living-menu]").click();
     await page.locator('[data-calico-tab="fit"]').click();
   };
   const deck = page.locator("dialog[data-calico-deck]");

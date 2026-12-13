@@ -160,11 +160,17 @@
     const showVoyage = !network && !!voyage && tab === "voyage";
     const showLiving = !network && !!living && tab === "living";
     const changed = voyagePanel.hidden === showVoyage || livingPanel.hidden === showLiving;
+    // Main view is not a modal. Only the legacy menu uses the top layer.
+    if(dialog.open && dialog.matches(":modal")===showLiving){
+      dialog.close();
+      if(showLiving)dialog.show();else dialog.showModal();
+    }
+    dialog.classList.toggle("bcm-calico-living-open",showLiving);
     if (changed) cancelPanelSpring();
     fitPanel.hidden = showVoyage || showLiving;
     livingPanel.hidden = !showLiving;
     voyagePanel.hidden = !showVoyage;
-    tabs.hidden = network || !voyage;
+    tabs.hidden = network || !voyage || showLiving;
     dialog.classList.toggle("bcm-calico-voyage-open", showVoyage || showLiving);
     for (const item of tabs.querySelectorAll("[data-calico-tab]")) {
       item.setAttribute("aria-pressed", String(item.dataset.calicoTab === (showLiving ? "living" : showVoyage ? "voyage" : "fit")));
@@ -172,7 +178,7 @@
     voyage?.show(showVoyage && dialog.open);
     living?.show(showLiving && dialog.open);
     if(showLiving && dialog.open) session?.start({auto:true});
-    if (animate && changed && dialog.open) playPanelSpring(showLiving ? livingPanel : showVoyage ? voyagePanel : fitPanel);
+    if (animate && changed && dialog.open && !showLiving) playPanelSpring(showVoyage ? voyagePanel : fitPanel);
   }
   tabs.addEventListener("click", (event) => {
     const tab = event.target.closest("[data-calico-tab]");
@@ -335,7 +341,7 @@
     launchAfterClose = false;
     warpAfterClose = false;
     render();
-    dialog.showModal();
+    if(!network&&living)dialog.show();else dialog.showModal();
     showTab(network ? "fit" : (living ? "living" : "voyage"));
     if (network) connect();
   }
@@ -384,6 +390,11 @@
 
   window.addEventListener("keydown", (event) => {
     // Hull Dive handles U in the capture phase even while flight is paused.
+    if(dialog.open && dialog.classList.contains("bcm-calico-living-open")){
+      if(event.code==="Escape"){event.preventDefault();event.stopImmediatePropagation();dialog.close();return;}
+      // Flight must not receive keys while this non-modal scene owns input.
+      if(!["Tab","Enter","Space"].includes(event.code)){event.preventDefault();event.stopImmediatePropagation();return;}
+    }
     if (dialog.open && event.code === "KeyU") {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -411,6 +422,7 @@
     // own a new pause and visible voyage by the time the old event arrives.
     if (dialog.open) return;
     cancelPanelSpring();
+    dialog.classList.remove("bcm-calico-living-open");
     pausedApi?.pauseForWarp(false);
     pausedApi = null;
     voyage?.show(false);
