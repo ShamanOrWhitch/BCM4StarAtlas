@@ -228,6 +228,11 @@ check(
   "a crab house does not stand on the sand",
 );
 
+check(
+  state.houses.some(house => house.groundUp && Math.hypot(house.groundUp[0], house.groundUp[2]) > 0.12),
+  "crab houses stay vertical on sloped terrain",
+);
+
 /* 2 - the player comes close: the crab bolts */
 await place(home.x + 10, home.z);
 await step(0.2);

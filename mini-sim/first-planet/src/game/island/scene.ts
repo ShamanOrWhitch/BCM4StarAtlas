@@ -2049,6 +2049,10 @@ export function createIsland(
   let shipChain: Promise<void> = Promise.resolve();
   let crewBody: THREE.Object3D | null = null;
   let seenPlay = 0;
+  const crabUp = new THREE.Vector3(0, 1, 0);
+  const crabGroundNormal = new THREE.Vector3();
+  const crabHeading = new THREE.Quaternion();
+  const crabSlope = new THREE.Vector2();
   let lastTapePhase = sim.tapePhase;
   let eject = 0;
   const ejectFrom = new THREE.Vector3();
@@ -2367,7 +2371,15 @@ export function createIsland(
       pivot.position.x = crab.x;
       pivot.position.z = crab.z;
       pivot.position.y = ground - crab.sink * house.depth;
-      pivot.rotation.y = crab.heading;
+      // Fit the house and the leg rig to the local slope before applying the gait.
+      const reachAcross = 0.8;
+      crabSlope.set(
+        (surfaceY(crab.x + reachAcross, crab.z) - surfaceY(crab.x - reachAcross, crab.z)) / (2 * reachAcross),
+        (surfaceY(crab.x, crab.z + reachAcross) - surfaceY(crab.x, crab.z - reachAcross)) / (2 * reachAcross),
+      ).clampLength(0, 0.8);
+      crabGroundNormal.set(-crabSlope.x, 1, -crabSlope.y).normalize();
+      crabHeading.setFromAxisAngle(crabUp, crab.heading);
+      pivot.quaternion.setFromUnitVectors(crabUp, crabGroundNormal).multiply(crabHeading);
       // the gait: the legs of the rig turn about their hips and knees, the
       // pincers snap and the rock swings on the back of the crab
       const reach = Math.hypot(sim.x - crab.x, sim.z - crab.z);
@@ -2768,6 +2780,7 @@ export function createIsland(
           heading: crab?.heading ?? 0,
           pivot: pivot ? pivot.position.toArray() : null,
           pivotYaw: pivot ? pivot.rotation.y : null,
+          groundUp: pivot ? crabUp.clone().applyQuaternion(pivot.quaternion).toArray() : null,
           ground: crab ? surfaceY(crab.x, crab.z) : null,
           pivotVisible: pivot ? pivot.visible : false,
           legs: house.legs.map((leg) => ({
