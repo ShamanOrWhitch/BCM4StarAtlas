@@ -184,10 +184,10 @@ test("installed filter boosts only physical atmosphere and persists remaining op
   D.ship().rooms.forEach(r=>r.air=.1);
   assert.equal(D.installFilter(),true);assert.equal(D.installFilter(),false);
   D.step(1,"space");assert.ok(Math.abs(D.ship().rooms[0].air-.16)<1e-9);
-  assert.equal(D.filterRemaining(),59);
-  D.part("life").condition=0;D.step(1,"space");assert.equal(D.filterRemaining(),59);
+  assert.ok(Math.abs(D.filterRemaining()-59)<1e-9);
+  D.part("life").condition=0;D.step(1,"space");assert.ok(Math.abs(D.filterRemaining()-59)<1e-9);
   D.part("life").condition=100;D.save();D.setShip({id:"other"});
-  assert.equal(D.filterRemaining(),0);D.setShip({id:"s"});assert.equal(D.filterRemaining(),59);
+  assert.equal(D.filterRemaining(),0);D.setShip({id:"s"});assert.ok(Math.abs(D.filterRemaining()-59)<1e-9);
   for(let i=0;i<59;i++)D.step(1,"space");assert.equal(D.filterRemaining(),0);
   D.ship().rooms.forEach(r=>r.air=.1);D.step(1,"space");assert.ok(Math.abs(D.ship().rooms[0].air-.14)<1e-9);
 });
