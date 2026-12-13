@@ -1276,6 +1276,16 @@
       hot: { seam: "#c76231", edge: "#894b30", faces: ["#493832", "#634b3d", "#523f38"] }
     };
 
+    function iceFaces() {
+      const all = assetPool("platformIcePool");
+      const byNumber = (numbers) => all.filter((url) => {
+        const m = /platformice(\d*)\.[a-z]+(?:[?#].*)?$/i.exec(String(url));
+        return m && numbers.includes(m[1]);
+      });
+      const side = byNumber(["4", "6", "7", "8", "11", "12"]), top = byNumber(["", "1", "3", "9", "10"]);
+      return { side: side.length ? side : all, top: top.length ? top : all };
+    }
+
     function lavaFaces() {
       const all = assetPool("platformLavaPool");
       const byNumber = (numbers) => all.filter((url) => {
@@ -1406,7 +1416,10 @@
           lavaTopUrl = pick(lavaSet.top, mulberry32(seed ^ 0x5522 ^ cell.level ^ cell.sector));
           color = cell.surface === "lava" ? 0xd63b27 : 0xb54628;
         } else if (cell.surface === "ice") {
-          texUrl = pick(assetPool("platformIcePool"), mulberry32(seed ^ 0x9922 ^ cell.level));
+          // Owner 14.12: the cracked overlay hid the ice. Top = ice slabs, sides = icicles.
+          const iceSet = iceFaces();
+          texUrl = pick(iceSet.side, mulberry32(seed ^ 0x9922 ^ cell.level ^ cell.sector));
+          lavaTopUrl = pick(iceSet.top, mulberry32(seed ^ 0x9933 ^ cell.level ^ cell.sector));
           color = 0x9ddcff;
         } else if (cell.surface === "lift") {
           texUrl = pick(assetPool("liftPool"), mulberry32(seed ^ 0x7744 ^ cell.sector));
@@ -1606,10 +1619,8 @@
       const pad = new THREE.Mesh(new THREE.CircleGeometry(1.55, 28), material);
       pad.rotation.x = -Math.PI / 2;
       pad.position.set(Math.sin(sectorAngle) * radial, y + 0.34, Math.cos(sectorAngle) * radial);
-      const card = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 2.5), material);
-      card.position.set(Math.sin(sectorAngle) * radial, y + 1.7, Math.cos(sectorAngle) * radial);
-      card.rotation.y = sectorAngle;
-      for (const mesh of [pad, card]) {
+      // Owner 14.12: the upright marker card read as a door. The exit is the pad on the floor.
+      for (const mesh of [pad]) {
         mesh.userData.cell = cell;
         mesh.userData.objectType = "landing";
         mesh.userData.assetUrl = url || "";
@@ -1703,6 +1714,23 @@
         towerRoot.add(mesh);
         objectMeshes.push(mesh);
         return mesh;
+      }
+
+      if (cell.object === "landing") {
+        // Owner 14.12: an upright H card read as a door. The landing is a pad lying on the floor.
+        const pad = new THREE.Mesh(new THREE.CircleGeometry(1.0, 28), new THREE.MeshBasicMaterial({
+          map: tex, transparent: true, alphaTest: 0.04, depthWrite: false, side: THREE.DoubleSide
+        }));
+        const radial = radius + 0.85;
+        pad.rotation.x = -Math.PI / 2;
+        pad.position.set(Math.sin(sectorAngle) * radial, cellWorldY(cell) + 0.34, Math.cos(sectorAngle) * radial);
+        pad.userData.cell = cell;
+        pad.userData.objectType = cell.object;
+        pad.userData.assetUrl = url;
+        pad.userData.liftBound = cell.surface === "lift";
+        towerRoot.add(pad);
+        objectMeshes.push(pad);
+        return pad;
       }
 
       const extraRadius =

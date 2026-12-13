@@ -17,9 +17,10 @@ try {
   await page.goto(target.href, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => typeof window.BCMTowerAPI?.beginAscent === "function");
   assert.equal(await page.evaluate(() => window.BCMTowerAPI.beginAscent({ seed: 12345, mode: "single" })), true);
-  await page.waitForTimeout(6000);
+  await page.waitForFunction(() => { const l = window.BCMTowerAPI.liftEvidence?.(); return l && l.total > 0 && l.loaded === l.total; }, null, { timeout: 20000 }).catch(() => {});
+  await page.waitForTimeout(1500);
   const lifts = await page.evaluate(() => window.BCMTowerAPI.liftEvidence?.());
-  console.log(JSON.stringify(lifts));
+  console.log(JSON.stringify(lifts), JSON.stringify(errors).slice(0, 400));
   await page.screenshot({ path: fileURLToPath(new URL("tower.png", out)) });
   assert.ok(lifts && lifts.total > 0, "the tower has lifts");
   assert.equal(lifts.loaded, lifts.total, "every lift shows its GLB model");
