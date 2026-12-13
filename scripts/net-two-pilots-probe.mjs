@@ -119,7 +119,8 @@ async function flyForwardTo(page, z, timeout) {
   }
 }
 
-const destination = { id: "coord--41-30", x: -41, y: 30 };
+const orbisRoute = process.env.BCM_NET_QA_ORBIS_ROUTE === "1";
+const destination = orbisRoute ? { id: "coord--39-29", x: -39, y: 29 } : { id: "coord--41-30", x: -41, y: 30 };
 
 async function jump(page) {
   await page.keyboard.press("KeyV");
@@ -141,7 +142,43 @@ async function arrive(page) {
       tube: document.querySelector('[data-warp-view="tube"]')?.innerText.slice(0, 450),
       hud: document.querySelector(".bcm-mini-sim-status")?.textContent
     }));
-    check("The real Warp run commits its Opus arrival", false, actual);
+    check("The real Warp run commits its destination", false, actual);
+  }
+}
+
+async function approachOrbis(page) {
+  const held = new Set();
+  let range = Infinity;
+  try {
+    const deadline = Date.now() + 105000;
+    while (Date.now() < deadline) {
+      if (await page.evaluate(() => window.BCMNetPlanetPresence?.()?.room.startsWith("planet-orbis-"))) return;
+      const current = await page.evaluate(() => {
+        const runtime = window.BCMiniSimAPI.getRuntime();
+        const gate = runtime.scene?.getObjectByName("space-video-zone-0");
+        if (!gate) return null;
+        const { ship } = runtime;
+        const delta = gate.getWorldPosition(ship.position.clone()).sub(ship.position);
+        const localRotation = ship.quaternion.clone().invert();
+        const aim = delta.clone().multiplyScalar(0.6).clampLength(0, 13)
+          .sub(ship.velocity).applyQuaternion(localRotation);
+        return { range: delta.length(), aim: aim.toArray() };
+      });
+      range = current?.range ?? range;
+      const keys = [];
+      if (current) {
+        const [x, y, z] = current.aim;
+        if (Math.abs(x) > 1.2) keys.push(x < 0 ? "KeyA" : "KeyD");
+        if (Math.abs(y) > 1.2) keys.push(y < 0 ? "KeyC" : "Space");
+        if (Math.abs(z) > 1.2) keys.push(z < 0 ? "KeyW" : "KeyS");
+      }
+      for (const key of held) if (!keys.includes(key)) { await page.keyboard.up(key); held.delete(key); }
+      for (const key of keys) if (!held.has(key)) { await page.keyboard.down(key); held.add(key); }
+      await page.waitForTimeout(200);
+    }
+    assert.fail("Orbis approach did not enter the planet; last gate range " + range.toFixed(1) + " m");
+  } finally {
+    for (const key of held) await page.keyboard.up(key);
   }
 }
 
@@ -180,61 +217,75 @@ try {
     distance(pilots[1].at, station[1].at) < 0.1;
   const exit = await eventually(both, (pilots) => separateRooms(pilots, outside));
   check("A leaving the station removes the markers on both sides while B stays inside", separateRooms(exit, outside), exit);
-  stage("A jumps to Opus");
-  await jump(a);
-  const transit = await eventually(both, (pilots) => separateRooms(pilots, "flight-idle"));
-  check("A starting Warp leaves B in place without A's marker", separateRooms(transit, "flight-idle"), transit);
-  await arrive(a);
-  const different = await eventually(both, (pilots) => separateRooms(pilots, opus));
-  check("A arriving in Opus still leaves B in the station without a remote marker", separateRooms(different, opus), different);
+  if (orbisRoute) {
+    stage("A jumps to Orbis");
+    await jump(a);
+    await arrive(a);
+    stage("A pilots to the real Orbis landing gate");
+    await approachOrbis(a);
+    await a.locator("[data-orbis-takeoff]").press("Enter");
+    await a.waitForFunction(() => !window.BCMNetPlanetPresence?.() &&
+      !!window.BCMiniSimAPI?.getNetFlightMode?.(), null, { timeout: 60000 });
+    const remained = await observe(b, "B");
+    check("B remained in the station while A landed on Orbis and took off",
+      remained.wire?.room === inside && remained.peers.length === 0, remained);
+  } else {
+    stage("A jumps to Opus");
+    await jump(a);
+    const transit = await eventually(both, (pilots) => separateRooms(pilots, "flight-idle"));
+    check("A starting Warp leaves B in place without A's marker", separateRooms(transit, "flight-idle"), transit);
+    await arrive(a);
+    const different = await eventually(both, (pilots) => separateRooms(pilots, opus));
+    check("A arriving in Opus still leaves B in the station without a remote marker", separateRooms(different, opus), different);
 
-  stage("B departs ONI CSS");
-  await focusPilot(b, a);
-  await flyForwardTo(b, -87, 180000);
-  stage("B jumps to Opus");
-  await jump(b);
-  await arrive(b);
-  const arrived = await eventually(both, mutual);
-  check("After B arrives in the same Warp sector both pilots see each other", mutual(arrived), arrived);
+    stage("B departs ONI CSS");
+    await focusPilot(b, a);
+    await flyForwardTo(b, -87, 180000);
+    stage("B jumps to Opus");
+    await jump(b);
+    await arrive(b);
+    const arrived = await eventually(both, mutual);
+    check("After B arrives in the same Warp sector both pilots see each other", mutual(arrived), arrived);
 
-  stage("A flies forward in Opus");
-  await focusPilot(a, b);
-  await flyForwardTo(a, arrived[0].at[2] - 5, 60000);
-  stage("B receives A's updated pose");
-  const follows = ([a, b]) => a.peers.length === 1 && b.peers.length === 1 &&
-    distance(a.at, arrived[0].at) >= 4 && distance(a.at, b.peers[0].at) < 3 &&
-    distance(b.peers[0].at, arrived[1].peers[0].at) >= 4;
-  const moved = await eventually(both, follows);
-  check("B's remote ship marker follows A's real flight movement in 3D", follows(moved), moved);
+    stage("A flies forward in Opus");
+    await focusPilot(a, b);
+    await flyForwardTo(a, arrived[0].at[2] - 5, 60000);
+    stage("B receives A's updated pose");
+    const follows = ([a, b]) => a.peers.length === 1 && b.peers.length === 1 &&
+      distance(a.at, arrived[0].at) >= 4 && distance(a.at, b.peers[0].at) < 3 &&
+      distance(b.peers[0].at, arrived[1].peers[0].at) >= 4;
+    const moved = await eventually(both, follows);
+    check("B's remote ship marker follows A's real flight movement in 3D", follows(moved), moved);
 
-  stage("A disconnects in Opus");
-  await a.close();
-  await b.bringToFront();
-  const remained = (pilot) => !pilot.peers.length && pilot.status === "connected" && pilot.wire?.room === opus &&
-    pilot.wire.ids.join() === report.pages.B.pilotId && pilot.sector?.join() === "-41,30";
-  const stillHere = await eventually(() => observe(b, "B"), remained);
-  check("Closing A removes its marker while B stays connected in Opus", remained(stillHere), stillHere);
-  const errors = [...report.pages.A.errors, ...report.pages.B.errors];
-  check("Flagged games have no browser errors", errors.length === 0, errors);
-  stage("B reconnects after the relay drops");
-  const pilotBeforeDrop = report.pages.B.pilotId;
-  await b.evaluate(() => {
-    const status = document.querySelector("[data-bcm-net-status]");
-    const checkStatus = () => {
-      if (status.dataset.bcmNetStatus === "reconnecting") window.__netSawReconnect = true;
-    };
-    new MutationObserver(checkStatus).observe(status, { attributes: true });
-  });
-  server.closeWebSockets();
-  const sawReconnect = await eventually(() => b.evaluate(() => Boolean(window.__netSawReconnect)), Boolean, 5000);
-  check("Dropping the relay shows reconnecting", sawReconnect, sawReconnect);
-  const backOnline = (pilot) => pilot.status === "connected" && pilot.wire?.room === opus && /\d+ ms/.test(pilot.text) &&
-    report.pages.B.pilotId !== pilotBeforeDrop && pilot.wire.ids.join() === report.pages.B.pilotId;
-  const reconnected = await eventually(() => observe(b, "B"), backOnline);
-  check("B reconnects and announces its current flight location", backOnline(reconnected), reconnected);
-  await b.context().setOffline(true);
-  const lost = await eventually(() => b.evaluate(snapshot), (pilot) => pilot.status === "offline", 5000);
-  check("An offline browser shows offline without remote markers", lost.status === "offline" && !lost.peers.length, lost);
+    stage("A disconnects in Opus");
+    await a.close();
+    await b.bringToFront();
+    const remained = (pilot) => !pilot.peers.length && pilot.status === "connected" && pilot.wire?.room === opus &&
+      pilot.wire.ids.join() === report.pages.B.pilotId && pilot.sector?.join() === "-41,30";
+    const stillHere = await eventually(() => observe(b, "B"), remained);
+    check("Closing A removes its marker while B stays connected in Opus", remained(stillHere), stillHere);
+    const errors = [...report.pages.A.errors, ...report.pages.B.errors];
+    check("Flagged games have no browser errors", errors.length === 0, errors);
+    stage("B reconnects after the relay drops");
+    const pilotBeforeDrop = report.pages.B.pilotId;
+    await b.evaluate(() => {
+      const status = document.querySelector("[data-bcm-net-status]");
+      const checkStatus = () => {
+        if (status.dataset.bcmNetStatus === "reconnecting") window.__netSawReconnect = true;
+      };
+      new MutationObserver(checkStatus).observe(status, { attributes: true });
+    });
+    server.closeWebSockets();
+    const sawReconnect = await eventually(() => b.evaluate(() => Boolean(window.__netSawReconnect)), Boolean, 5000);
+    check("Dropping the relay shows reconnecting", sawReconnect, sawReconnect);
+    const backOnline = (pilot) => pilot.status === "connected" && pilot.wire?.room === opus && /\d+ ms/.test(pilot.text) &&
+      report.pages.B.pilotId !== pilotBeforeDrop && pilot.wire.ids.join() === report.pages.B.pilotId;
+    const reconnected = await eventually(() => observe(b, "B"), backOnline);
+    check("B reconnects and announces its current flight location", backOnline(reconnected), reconnected);
+    await b.context().setOffline(true);
+    const lost = await eventually(() => b.evaluate(snapshot), (pilot) => pilot.status === "offline", 5000);
+    check("An offline browser shows offline without remote markers", lost.status === "offline" && !lost.peers.length, lost);
+  }
   report.status = "PASS";
 } catch (error) {
   report.failure = error.message.split("\n")[0];
