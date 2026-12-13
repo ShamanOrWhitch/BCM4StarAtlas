@@ -25,6 +25,18 @@ try {
   assert.ok(lifts && lifts.total > 0, "the tower has lifts");
   assert.equal(lifts.loaded, lifts.total, "every lift shows its GLB model");
   assert.ok(lifts.hazards.ice > 0 && lifts.hazards.lava > 0, "ice and lava lifts both appear");
+  // Owner 14.12: a jet barrel adds two flame jumps after the normal double jump.
+  await page.evaluate(() => window.BCMTowerAPI.jetEvidence(2));
+  const jumps = [];
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.down("Space"); await page.waitForTimeout(60); await page.keyboard.up("Space");
+    await page.waitForTimeout(260);
+    jumps.push(await page.evaluate(() => window.BCMTowerAPI.jetEvidence()));
+  }
+  console.log("jet", JSON.stringify(jumps.map((j) => [j.airJumpsUsed, j.jetCharges])));
+  assert.equal(jumps.at(-1).jetCharges, 0, "both flame jumps were spent in the air");
+  assert.ok(Math.max(...jumps.map((j) => j.airJumpsUsed)) >= 4, "ground jump, double jump and two flame jumps");
+  await page.screenshot({ path: fileURLToPath(new URL("tower-jet.png", out)) });
   assert.deepEqual(errors, []);
   console.log("PASS Tower lifts are GLB models");
 } finally { await browser.close(); }

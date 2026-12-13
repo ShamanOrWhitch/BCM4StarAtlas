@@ -1722,7 +1722,10 @@
           map: tex, transparent: true, alphaTest: 0.04, depthWrite: false, side: THREE.DoubleSide
         }));
         const radial = radius + 0.85;
-        pad.rotation.x = -Math.PI / 2;
+        // Lay the star along the platform: rotate with the sector so it follows the
+        // tower's curve, slightly wider along the wall than outward.
+        pad.rotation.set(-Math.PI / 2, sectorAngle, 0, "YXZ");
+        pad.scale.set(1.12, 0.86, 1);
         pad.position.set(Math.sin(sectorAngle) * radial, cellWorldY(cell) + 0.34, Math.cos(sectorAngle) * radial);
         pad.userData.cell = cell;
         pad.userData.objectType = cell.object;
@@ -2451,10 +2454,9 @@
       return Number.isFinite(player.fallStartY)&&player.fallStartY-footY>=fallResetLevels*stepY;
     }
 
-    function triggerDoubleJump(player) {
+    function triggerDoubleJump(player, powered = false) {
       beginFallBudget(player);
-      const powered = Number(player.jetCharges || 0) > 0;
-      if (powered) player.jetCharges -= 1;
+      if (powered) player.jetCharges = Math.max(0, Number(player.jetCharges || 0) - 1);
       const base = ascentMode ? ascentDoubleJumpVelocity : doubleJumpVelocity;
       player.vy = base * (powered ? 1.42 : 1);
       player.jetFxUntil = performance.now() + (powered ? 650 : 390);
@@ -2480,11 +2482,15 @@
 
       // Crew Core owns the air-jump count and transition. Tower supplies only
       // its powered launch impulse and visual effect.
+      // Owner 14.12: a jet barrel adds extra flame jumps in the air on top of the
+      // normal double jump (jump, double jump, then one flame jump per charge).
+      const jetJumps = Math.max(0, Math.floor(Number(p.jetCharges || 0)));
       const nextJump = window.BCMCrewCore?.motion?.airJump
-        ? window.BCMCrewCore.motion.airJump(motionState, 2)
+        ? window.BCMCrewCore.motion.airJump(motionState,
+          Math.max(2, Number(motionState?.airJumpsUsed) || 0) + (jetJumps > 0 ? 1 : 0))
         : 0;
       if (nextJump) {
-        triggerDoubleJump(p);
+        triggerDoubleJump(p, nextJump > 2);
 
         return true;
       }
@@ -2504,8 +2510,8 @@
       if(player)player.collected=(Number(player.collected)||0)+1;
       if (player && cell.boostType) {
         if (cell.boostType === "jet") {
-          player.jetCharges = Math.min(2, Number(player.jetCharges || 0) + 1);
-          status.textContent = "JET BOOST · УСИЛЕННЫЙ ВТОРОЙ ПРЫЖОК" + (index === 1 ? " · P2" : " · P1");
+          player.jetCharges = Math.min(2, Number(player.jetCharges || 0) + 2);
+          status.textContent = "JET · +2 ПРЫЖКА С ОГНЁМ В ВОЗДУХЕ" + (index === 1 ? " · P2" : " · P1");
         } else if (cell.boostType === "shield") {
           player.shieldDownUntil = 0;
           player.shieldBlinkUntil = performance.now() + 1800;
@@ -4376,6 +4382,11 @@
           renderer.clear(true,true,true);renderer.render(review,camera);
           return {paths,png:renderer.domElement.toDataURL("image/png")};
         }finally{renderViews();}
+      };
+      window.BCMTowerAPI.jetEvidence = (give = 0) => {
+        const p = players[0];
+        if (give) p.jetCharges = give;
+        return { jetCharges: p.jetCharges, airJumpsUsed: p.parkour?.airJumpsUsed || 0, vy: p.vy, grounded: p.grounded };
       };
       window.BCMTowerAPI.liftEvidence = () => {
         const lifts = platformMeshes.filter((m) => m.userData.cell?.surface === "lift");
