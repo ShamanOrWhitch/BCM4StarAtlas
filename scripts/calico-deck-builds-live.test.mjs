@@ -62,3 +62,32 @@ test("harvest produces exactly one stack and reuses the retired cargo view acros
   assert.deepEqual(views.stats(),stable);assert.equal(made,initial.created);assert.equal(attached,made+1);assert.equal(detached,1);assert.equal(destroyed,0);
   views.clear();assert.equal(destroyed,made);assert.equal(views.stats().live,0);assert.equal(views.stats().pooled,0);
 });
+
+test("building completes with pooled views when a third crew stops on the footprint late",()=>{
+  const f=fixture(),{a,actors,items,t,l,grid}=f;
+  const before=t.stock(),third=D.createWalkCrew([{id:"engineer",room:"workshop"}])[0];actors.push(third);
+  const views=L.createItemViews({create:item=>({item}),attach(v,i){v.item=i;},detach(){},destroy(){}});
+  views.sync(items);const initial=views.stats(),s=l.place(a,"hydro_bed",D.walkCell(7,11));assert.ok(s);
+  let hauled=false;f.until(()=>s.status==="building"&&s.progress>=1,()=>{views.sync(items);hauled||=a.carrying?.type==="scrap";});
+  assert.ok(hauled);assert.equal(t.stock().scrap,before.scrap);
+  // Another crew walks to the second footprint cell after construction starts.
+  assert.equal(t.orderCell(third,D.walkCell(8,11)),true);
+  let entered=false;for(let i=0;i<1800&&s.status!=="built";i++){f.step();views.sync(items);entered||=third.cell.x===8&&third.cell.y===11;}
+  assert.ok(entered,"third crew reached the footprint");
+  assert.equal(s.status,"built",JSON.stringify({progress:s.progress,crew:actors.map(p=>({id:p.id,cell:p.cell})),job:l.job(a)}));
+  assert.equal(t.stock().scrap,before.scrap-3);assert.equal(B.isOccupied(grid,s.cell),true);
+  assert.ok(!s.cells.some(c=>actors.some(p=>p.cell.x===c.x&&p.cell.y===c.y)));
+  assert.equal(views.stats().pooled,1);assert.equal(views.stats().created,initial.created);assert.equal(views.stats().live,items.length);
+  views.clear();
+});
+
+test("active deck clock advances real elapsed time in bounded simulation steps on slow frames",()=>{
+  const f=fixture(),{a,items,t,l}=f,views=L.createItemViews({create:item=>({item}),attach(v,i){v.item=i;},detach(){},destroy(){}});
+  const s=l.place(a,"hydro_bed",D.walkCell(7,11));assert.ok(s);const initial=t.stock();let elapsed=0;
+  for(let i=0;i<100&&s.status!=="built";i++){l.advanceFrame(.5);views.sync(items);elapsed+=.5;}
+  assert.equal(s.status,"built");assert.ok(elapsed<25,"construction should not take 5x longer at 2 FPS: "+elapsed);
+  assert.equal(t.stock().scrap,initial.scrap-3);assert.equal(views.stats().live,items.length);
+  // A suspended tab does not accumulate hours of work on the first frame.
+  assert.ok(l.activate(a,s));const clock=l.clock();l.advanceFrame(120);assert.ok(l.clock()-clock<=1.000001);
+  views.clear();
+});

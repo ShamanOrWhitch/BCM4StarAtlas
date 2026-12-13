@@ -1345,6 +1345,9 @@
       }
       canvas.addEventListener("click",e=>pick(e.clientX,e.clientY,0));
       let cx=.5,cy=.5,pressed=false,backPressed=false,startPressed=false,yPressed=false,navPressed=false,last=0,sw=0,sh=0;
+      const resetClock=()=>{last=0;};
+      document.addEventListener("visibilitychange",resetClock);
+      const releaseScene=release;release=()=>{document.removeEventListener("visibilitychange",resetClock);releaseScene?.();};
       function screen(p,rect=canvas.getBoundingClientRect()){
         const v=p.clone().project(camera);return {x:rect.left+(v.x+1)*rect.width/2,y:rect.top+(1-v.y)*rect.height/2};
       }
@@ -1397,6 +1400,7 @@
           items:props.filter(p=>p.item).map(p=>{const b=projectedFrame(p.pivot);return {...p.item,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
           buildType,buildMenuOpen:!buildMenu.hidden,sites:grid.sites.map(s=>({...s,stage:cropStage(s),ghost:siteViews.get(s.id)?.ghost.visible??true,screen:screen(pos(s.cell.x,s.cell.y))})),
           jobs:actors.map(a=>({id:a.id,phase:construction.job(a)?.phase??null})),
+          simulationSeconds:construction.clock(),buildDiagnostics:grid.sites.map(s=>({id:s.id,...construction.diagnostics(s)})),
           resources:{glbLoads,liveMeshes,cargoViews:cargoViews.stats(),geometry:renderer.info.memory.geometries,textures:renderer.info.memory.textures},
           gridVisible:gridLines.visible, floorBrightness:deck.deckMaterialBrightness(floor.material.color.getHex()),
           floorClipClearance:deckY-clip.constant,
@@ -1416,8 +1420,8 @@
       }
       function frame(now){
         if(!valid())return;raf=requestAnimationFrame(frame);
-        const dt=last?Math.min(.1,(now-last)/1000):0;last=now;
-        if(document.hidden)return;
+        if(document.hidden){last=0;return;}
+        const elapsed=last?Math.max(0,(now-last)/1000):0,dt=Math.min(.1,elapsed);last=now;
         const w=viewport.clientWidth,h=viewport.clientHeight;if(!w||!h)return;
         if(w!==sw||h!==sh){
           sw=w;sh=h;staticQA=null;renderer.setSize(w,h,false);
@@ -1434,10 +1438,12 @@
           }
           syncCargo(true);
         }
-        for(const actor of actors){
-          const x=actor.x,y=actor.y;
-          if(transport.tick(actor,dt)){showStock();status.textContent=actor.id+(actor.carrying?" · несёт "+names[actor.carrying.type]:" · груз доставлен");}
-          construction.tick(actor,dt);
+        const previous=actors.map(a=>({x:a.x,y:a.y}));
+        for(const actor of construction.advanceFrame(elapsed)){
+          showStock();status.textContent=actor.id+(actor.carrying?" · несёт "+names[actor.carrying.type]:" · груз доставлен");
+        }
+        for(const [i,actor] of actors.entries()){
+          const {x,y}=previous[i];
           const m=models.get(actor.id);m.pivot.position.copy(pos(actor.x,actor.y));
           if(Math.hypot(actor.x-x,actor.y-y)>1e-5)m.pivot.rotation.y=Math.atan2((actor.x-x)*cellX,(actor.y-y)*cellZ);
           const rig=window.BCMCrewRig;m.stride+=(Number(actor.moving)-m.stride)*Math.min(1,dt*12);
@@ -1446,7 +1452,7 @@
           else if(construction.job(actor)?.phase==="build"&&!actor.moving)for(const j of m.joints){if(j.kind==="upper_arm"||j.kind==="forearm")j.node.rotation.x=j.rest-.6+Math.sin(now*.012)*.28;}
         }
         for(const [i,r] of rings.entries()){const a=actors.find(a=>a.id===selected[i]);r.visible=!!a;if(a){r.position.copy(pos(a.x,a.y));r.position.y+=.04;}}
-        construction.advance(dt);syncSites();
+        syncSites();
         gridLines.visible=!!buildType||selected.some(Boolean);
         scene.updateMatrixWorld(true);syncCargo();scene.updateMatrixWorld(true);
         projectedFrames.clear();lastSnapshot=null;

@@ -93,7 +93,18 @@ try{
     const site=(await page.evaluate(()=>window.BCMCalicoLivingQA())).sites.find(s=>s.type==="hydro_bed");
     await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.items.some(i=>i.type==="scrap"&&i.carriedBy&&i.attachedTo==="physical-cargo:"+i.carriedBy));
     await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.status==="building"&&s.progress>0),site.id);
-    await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.status==="built"&&!s.ghost),site.id);
+    const building=await page.evaluate(()=>window.BCMCalicoLivingQA());lastMetrics={resources:building.resources,simulationSeconds:building.simulationSeconds,build:building.buildDiagnostics,sites:building.sites};
+    console.log("building diagnostics",phone?"phone":"desktop",JSON.stringify(lastMetrics));
+    try {
+      await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.status==="built"&&!s.ghost),site.id);
+    } catch(error) {
+      // Diagnostic only: preserve the original timeout/error as a failure.
+      if(!page.isClosed()&&error.name==="TimeoutError"){
+        const stalled=await page.evaluate(()=>window.BCMCalicoLivingQA());
+        console.error("build stalled",JSON.stringify({simulationSeconds:stalled?.simulationSeconds,build:stalled?.buildDiagnostics,sites:stalled?.sites,actors:stalled?.actors,stock:stalled?.stock,resources:stalled?.resources,errors}));
+      }
+      throw error;
+    }
     const built=await page.evaluate(()=>window.BCMCalicoLivingQA());
     assert.equal(built.stock.scrap,before.stock.scrap-3);
     assert.equal(built.stock.water,before.stock.water);assert.equal(built.stock.food,before.stock.food);

@@ -13,6 +13,28 @@
     const workCells=s=>grid.cells.filter(c=>!blocked(c)&&!c.door&&!s.cells.some(p=>same(p,c))&&s.cells.some(p=>adjacent(p,c)));
     function sorted(a,cells){return cells.map(c=>({c,n:D.walkPath(a.cell,c,blocked)?.length??Infinity})).filter(x=>Number.isFinite(x.n)).sort((p,q)=>p.n-q.n||p.c.y-q.c.y||p.c.x-q.c.x).map(x=>x.c);}
     function approach(a,s){if(workCells(s).some(c=>same(c,a.cell)))return true;for(const c of sorted(a,workCells(s)))if(D.orderWalk(a,c,blocked))break;return false;}
+    function inFootprint(s,cell){return s.cells.some(c=>same(c,cell));}
+    function occupants(s){return grid.crew.filter(a=>inFootprint(s,a.cell));}
+    // A blueprint must not solidify around a crew member. Idle crew who
+    // have wandered onto the footprint walk to a free nearby cell; active
+    // orders and carried goods are never silently reassigned.
+    function clearFootprint(s,worker){
+      for(const a of occupants(s)){
+        if(a===worker||a.moving||a.carrying||transport.task(a)||jobs.has(a.id))continue;
+        const reserved=c=>grid.sites.some(site=>inFootprint(site,c));
+        const busy=c=>grid.crew.some(b=>b!==a&&(same(b.cell,c)||b.path.some(p=>same(p,c))));
+        const room=D.walkCell(a.cell.x,a.cell.y)?.room;
+        const candidates=grid.cells.filter(c=>c.room===room&&!c.door&&!blocked(c)&&!reserved(c)&&!busy(c)&&!items.some(i=>i.carriedBy===null&&same(i.cell,c)));
+        for(const target of sorted(a,candidates))if(D.orderWalk(a,target,blocked))break;
+      }
+      return occupants(s);
+    }
+    function diagnostics(s){
+      const worker=grid.crew.find(a=>jobs.get(a.id)?.site===s);
+      return {delivered:floor("scrap").filter(i=>atSite(i,s)).reduce((n,i)=>n+i.quantity,0),
+        occupants:occupants(s).map(a=>({id:a.id,cell:{x:a.cell.x,y:a.cell.y},moving:a.moving,carrying:a.carrying?.id??null})),
+        worker:worker?{id:worker.id,cell:{x:worker.cell.x,y:worker.cell.y},phase:jobs.get(worker.id).phase}:null};
+    }
     function start(a,s,kind){
       if(!grid.crew.includes(a)||a.carrying||a.moving||transport.task(a)||jobs.has(a.id)||!grid.sites.includes(s)||[...jobs.values()].some(j=>j.site===s))return false;
       jobs.set(a.id,{site:s,kind,phase:"queued",harvestId:null,waterId:null});return true;
@@ -42,6 +64,8 @@
         if(a.carrying){j.phase="deliver-scrap";transport.orderSupply(a,D.walkCell(s.cell.x,s.cell.y));return;}
         if(delivered<def.scrap){j.phase="fetch-scrap";source(a,"scrap",s);return;}
         j.phase="build";if(!approach(a,s))return;
+        const occupied=clearFootprint(s,a);
+        if(occupied.length&&s.progress+dt>=def.seconds){j.phase="clear-site";return;}
         if(B.workOn(a,s,dt)){if(s.status==="built"){jobs.delete(a.id);onChange();}}return;
       }
       // A single ordered crop cycle: plant, haul water, grow, harvest, haul food.
@@ -78,7 +102,20 @@
       for(const s of grid.sites)if(B.grow(s,dt)){changed=true;}
       if(changed){saveClock+=dt;if(saveClock>=1){saveClock=0;onChange();}}
     }
-    return Object.freeze({grid,place,activate,cancel,tick,advance,job:a=>jobs.get(a.id)||null});
+    // Render rate is not the simulation rate. Consume up to one second of
+    // active elapsed time in <=100 ms steps; never catch up a suspended tab
+    // for an unbounded interval or teleport through a door.
+    let simulated=0;
+    function advanceFrame(elapsed){
+      if(!Number.isFinite(elapsed)||elapsed<=0)return [];
+      const budget=Math.min(1,elapsed),steps=Math.ceil(budget/.1),dt=budget/steps,changed=new Set();
+      for(let i=0;i<steps;i++){
+        for(const a of grid.crew){if(transport.tick(a,dt))changed.add(a);tick(a,dt);}
+        advance(dt);simulated+=dt;
+      }
+      return [...changed];
+    }
+    return Object.freeze({grid,place,activate,cancel,tick,advance,advanceFrame,clock:()=>simulated,diagnostics,job:a=>jobs.get(a.id)||null});
   }
   // One render view per item id. Keep at most one reusable retired view
   // (e.g. the spent scrap crate becomes the harvested food crate).
