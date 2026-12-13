@@ -2033,8 +2033,6 @@
         const backWall = new THREE.Mesh(backGeo, backMaterial);
         backWall.name = "ring-cell-asteroid-face";
         backWall.position.set(RING_CELL_HOME, CELL_HEIGHT / 2, -1.5);
-        const comicMaterial = new THREE.MeshBasicMaterial({ color: 0xb3bdc7, fog: false });
-        world.materials.push(comicMaterial);
         const ceilingGeo = new THREE.BoxGeometry(ROOM_HALF * 2, 0.28, 3.6);
         const ceiling = new THREE.Mesh(ceilingGeo, floorMaterial);
         ceiling.name = "ring-cell-asteroid-ceiling";
@@ -2222,7 +2220,7 @@
             return false;
           },
           captionCanvas, captionTexture, frameMat,
-          room, floorMaterial, wallMaterial, backMaterial, backWall, comicMaterial, doorMaterial, trimMaterial, roomLight, ringTiles, RING_CELL_THEMES,
+          room, floorMaterial, wallMaterial, backMaterial, doorMaterial, trimMaterial, roomLight, ringTiles, RING_CELL_THEMES,
           RING_TILE_DOOR, RING_TILE_HAZARD, RING_TILE_HATCH, doorLeft, doorRight, sealedWallLeft, sealedWallRight,
           hatch, portalRing, portalMaterial, textures,
           hydrogenNode: start,
@@ -2628,24 +2626,12 @@
         const h=window.BCMRingPanels?.panelHatch(path.flight?{flight:path.flight.F}:null)||{x:0,y:0};
         return {x:path.homeX+h.x,y:h.y};
       }
-      function applyRingCellBackdrop(world, node) {
-        const path = world.cellPath;
-        if (!path || !node) return;
-        const index = ((Number(node.y) || 0) % ringComicBackdrops.length + ringComicBackdrops.length) % ringComicBackdrops.length;
-        const texture = world.comicBackdrops[index];
-        const material = texture ? path.comicMaterial : path.backMaterial;
-        if (path.backWall.material === material && (!texture || material.map === texture)) return;
-        path.backWall.material = material;
-        coverRingBackdrop(path.backWall, texture);
-      }
-
       function applyRingCellLook(world, nodeOverride, headingOverride, doorOverride) {
         const path = world.cellPath;
         if (!path || !(nodeOverride || path.current)) return;
         const node = nodeOverride || path.current;
         const heading = headingOverride || path.heading;
         buildCellPanel(world, path, node);
-        applyRingCellBackdrop(world, node);
         // Theme by the cell's floor (brick / ice / lava); the cell's wallAsset picks the tile.
         const themeCount = (path.RING_CELL_THEMES || []).length;
         const theme = themeCount ? path.RING_CELL_THEMES[((Number(node.y) || 0) % themeCount + themeCount) % themeCount] : null;
@@ -2852,7 +2838,6 @@
       // Without this call the menu is already on screen when spawn setup throws,
       // so SINGLE/MULTI look clickable and the level never starts.
       const worldState = buildRingWorld();
-      worldState.comicBackdrops = [];
       attachAsteroidCellPath(worldState);
       const backdropLoader = new THREE.TextureLoader();
       ringComicBackdrops.forEach((pair, index) => {
@@ -2861,12 +2846,10 @@
         if (!url) return;
         const texture = backdropLoader.load(url, (loaded) => {
           if (worldState.disposed) { loaded.dispose(); return; }
-          worldState.comicBackdrops[index] = loaded;
           const panel = worldState.parallaxPanels[index].mesh;
           panel.material.color.setHex(0xb3bdc7);
           coverRingBackdrop(panel, loaded);
-          applyRingCellBackdrop(worldState, worldState.cellPath?.current);
-        }, undefined, () => { /* Keep the procedural panel or asteroid wall. */ });
+        }, undefined, () => { /* Keep the procedural arena panel. */ });
         texture.name = file;
         texture.generateMipmaps = false;
         texture.minFilter = THREE.LinearFilter;
