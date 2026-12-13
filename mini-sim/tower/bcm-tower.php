@@ -13,7 +13,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Tower keeps a separate release number; this is its sole semantic version source.
-define('BCM_TOWER_VERSION', '0.2.98');
+define('BCM_TOWER_VERSION', '0.2.99');
 define('BCM_TOWER_PATH', __DIR__ . '/');
 define('BCM_TOWER_URL', trailingslashit(plugin_dir_url(__FILE__)));
 

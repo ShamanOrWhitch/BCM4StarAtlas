@@ -1276,6 +1276,16 @@
       hot: { seam: "#c76231", edge: "#894b30", faces: ["#493832", "#634b3d", "#523f38"] }
     };
 
+    function lavaFaces() {
+      const all = assetPool("platformLavaPool");
+      const byNumber = (numbers) => all.filter((url) => {
+        const m = /paltformlava(\d*)\.[a-z]+(?:[?#].*)?$/i.exec(String(url));
+        return m && numbers.includes(m[1]);
+      });
+      const side = byNumber(["1", "4", "5", "7"]), top = byNumber(["2", "3", "12"]);
+      return { side: side.length ? side : all, top: top.length ? top : all };
+    }
+
     function platformTop(surface) {
       return cachedTowerTexture("walkable-top:" + surface, () => {
         const canvas = document.createElement("canvas");
@@ -1340,6 +1350,7 @@
       let height = 0.46;
       let depth = 1.9;
       let width = platformWidth;
+      let lavaTopUrl = null;
 
       if (cell.surface === "rock") {
         geometry = new THREE.DodecahedronGeometry(1.0, 0);
@@ -1348,12 +1359,13 @@
         height = 1.1;
       } else {
         geometry = new THREE.BoxGeometry(width, height, depth);
-        if (cell.surface === "lava") {
-          texUrl = pick(assetPool("lavaPool").concat(assetPool("platformLavaPool")), mulberry32(seed ^ 0x5511 ^ cell.level));
-          color = 0xd63b27;
-        } else if (cell.surface === "hot") {
-          texUrl = pick(assetPool("platformLavaPool"), mulberry32(seed ^ 0x5522 ^ cell.level));
-          color = 0xb54628;
+        if (cell.surface === "lava" || cell.surface === "hot") {
+          // Owner 13.12: the paltformlava set has wide strips for the sides (1,4,5,7) and
+          // square slabs seen from above (2,3,12). Narrow tall ones are pillars, not faces.
+          const lavaSet = lavaFaces();
+          texUrl = pick(lavaSet.side, mulberry32(seed ^ 0x5511 ^ cell.level ^ cell.sector));
+          lavaTopUrl = pick(lavaSet.top, mulberry32(seed ^ 0x5522 ^ cell.level ^ cell.sector));
+          color = cell.surface === "lava" ? 0xd63b27 : 0xb54628;
         } else if (cell.surface === "ice") {
           texUrl = pick(assetPool("platformIcePool"), mulberry32(seed ^ 0x9922 ^ cell.level));
           color = 0x9ddcff;
@@ -1368,7 +1380,9 @@
         }
       }
 
-      const topTexture = cell.surface === "rock" ? null : platformTop(cell.surface);
+      const topTexture = cell.surface === "rock" ? null : lavaTopUrl
+        ? assetTexture(lavaTopUrl, renderer, { removeWhite: false, repeat: true, repeatX: 1, repeatY: 1 })
+        : platformTop(cell.surface);
       const cliffLedge = tower.mountain && topTexture && cell.surface !== "lift";
       const tex = cliffLedge ? topTexture : assetTexture(texUrl, renderer, {
         removeWhite: rasterUrl(texUrl),
