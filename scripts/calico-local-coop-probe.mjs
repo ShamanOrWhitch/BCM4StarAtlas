@@ -18,7 +18,10 @@ try {
   await page.addInitScript(() => {
     const pads = [0,1].map(index => ({index, connected:false, axes:[0,0,0,0], buttons:Array.from({length:17},()=>({pressed:false,value:0}))}));
     navigator.getGamepads = () => pads.map(pad => pad.connected ? pad : null);
-    window.__voyagePad = (index, connected, x=0, y=0) => Object.assign(pads[index], {connected, axes:[x,y,0,0]});
+    window.__voyagePad = (index, connected, x=0, y=0, rx=0, ry=0, confirm=false) => {
+      Object.assign(pads[index], {connected, axes:[x,y,rx,ry]});
+      pads[index].buttons[0] = {pressed:confirm, value:Number(confirm)};
+    };
   });
   await page.goto(url.href, { waitUntil: "domcontentloaded" });
   const deck = page.locator("dialog[data-calico-deck]");
@@ -74,8 +77,32 @@ try {
   await page.evaluate(() => window.__voyagePad(1, false));
   await at("pilot", "bridge").waitFor({timeout:12000});
   assert.equal(await actor("navigator").getAttribute("data-local-pilot"), "P1");
+  await page.evaluate(() => {
+    window.__voyagePad(0, true);
+    window.__voyagePad(1, true, 0, 0, 0.5, 0);
+  });
+  const cursor = deck.locator("[data-voyage-partner-cursor]");
+  await cursor.waitFor({timeout:5000});
+  for (let step = 0; step < 30 && await cursor.getAttribute("data-room") !== "cargo"; step++) {
+    await page.evaluate(() => {
+      const cursor = document.querySelector("[data-voyage-partner-cursor]");
+      const cargo = document.querySelector('[data-voyage-room="cargo"]');
+      const axis = (target, current) => Math.max(-1, Math.min(1, (parseFloat(target) - parseFloat(current)) / 6));
+      window.__voyagePad(1, true, 0, 0, axis(cargo.style.left,cursor.style.left), axis(cargo.style.top,cursor.style.top));
+    });
+    await page.waitForTimeout(115);
+  }
+  assert.equal(await cursor.getAttribute("data-room"), "cargo", JSON.stringify(await cursor.evaluate(node => ({x:node.style.left,y:node.style.top,cargo:document.querySelector('[data-voyage-room="cargo"]').getAttribute("style")}))));
+  await page.evaluate(() => window.__voyagePad(1, true, 0, 0, 0, 0, true));
+  assert.equal(await actor("navigator").getAttribute("data-local-pilot"), "P1");
+  await deck.locator("[data-voyage-control]").click();
+  await deck.locator('[data-voyage-room="medbay"]').click();
+  await at("pilot", "cargo").waitFor({timeout:12000});
+  await at("navigator", "medbay").waitFor({timeout:12000});
+  await page.evaluate(() => window.__voyagePad(1, false));
+  await cursor.waitFor({state:"hidden"});
   assert.deepEqual(errors, []);
-  console.log("PASS Calico local input: solo gamepad, P1 keyboard and P2 controller at the same time, independent release");
+  console.log("PASS Calico local controls and independent mouse / gamepad room orders");
 } finally {
   await browser.close();
 }

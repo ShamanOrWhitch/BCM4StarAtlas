@@ -437,6 +437,15 @@
       ).join("") + '</div><p data-voyage-message hidden role="status"></p></aside></div>';
     const map = container.querySelector(".calico-voyage-map");
     map.setAttribute("aria-label", hooks.shipName || session.shipId);
+    const partnerCursor = document.createElement("span");
+    partnerCursor.dataset.voyagePartnerCursor = "";
+    partnerCursor.setAttribute("aria-hidden", "true");
+    partnerCursor.textContent = "P2";
+    partnerCursor.hidden = true;
+    map.append(partnerCursor);
+    let partnerOrder = null;
+    let partnerConfirm = false;
+    const partnerOwns = id => session.controlled(1) === id || partnerOrder?.id === id;
     const brief = container.querySelector("[data-voyage-sector]");
     if (/^[a-z0-9-]+$/.test(session.shipId)) brief.parentElement.parentElement.style.setProperty("--voyage-ship-preview", `url("../mesh/ships/previews/${session.shipId}.webp")`);
     const phaseNode=container.querySelector("[data-voyage-phase]");
@@ -530,7 +539,7 @@
       actor.dataset.voyageAt = state.crew[crew.id].at;
       figure.alt = "";
       actor.append(figure);
-      actor.addEventListener("click",()=>{if(session.controlled(1)===crew.id)return;session.endControl();selected=crew.id;state=session.voyage();render();});
+      actor.addEventListener("click",()=>{if(partnerOwns(crew.id))return;session.endControl();selected=crew.id;state=session.voyage();render();});
       map.append(actor);
 
       const row = document.createElement("button");
@@ -551,7 +560,7 @@
       copy.append(name, job, needs);
       row.append(portrait, copy);
       row.addEventListener("click", () => {
-        if(session.controlled(1)===crew.id)return;
+        if(partnerOwns(crew.id))return;
         session.endControl();selected = crew.id;state=session.voyage();
         render();
       });
@@ -563,7 +572,7 @@
       const D=host.damage(session.shipId);
       if(session.controlled())session.moveControlled(id,D);else session.command(selected,id);
       state=session.voyage();render();
-    },id=>{if(session.controlled(1)===id)return;session.endControl();selected=id;state=session.voyage();render();},hooks.english);
+    },id=>{if(partnerOwns(id))return;session.endControl();selected=id;state=session.voyage();render();},hooks.english);
     modelButton.addEventListener("click",()=>{
       if(!deckView)return;
       modelView=!modelView;
@@ -584,6 +593,7 @@
       session.endControl(1);
       padSlots.fill(null);
       connectedSlots.fill(false);
+      clearPartnerCursor();
       state = session.voyage();
       render();
       deckView?.focus();
@@ -592,8 +602,7 @@
       const damage = host.damage(session.shipId);
       let id = session.controlled(slot);
       if (!id) {
-        id = slot === 0 ? selected : (roster.find(member => member.post === "navigator" && member.id !== selected)
-          || roster.find(member => member.id !== selected))?.id;
+        id = slot === 0 ? selected : partnerCrew();
         if (!id || !session.beginControl(id, damage, slot)) return false;
       }
       const member = session.voyage().crew[id];
@@ -631,6 +640,50 @@
     let controllerTimer = null;
     const padSlots = [null, null];
     const connectedSlots = [false, false];
+    function partnerCrew() {
+      return session.controlled(1) ?? partnerOrder?.id ??
+        (roster.find(member => member.post === "navigator" && member.id !== selected) ||
+         roster.find(member => member.id !== selected))?.id;
+    }
+
+    function clearPartnerCursor() {
+      partnerCursor.hidden = true;
+      delete partnerCursor.dataset.room;
+      partnerOrder = null;
+      partnerConfirm = false;
+    }
+
+    function pointPartner(pad) {
+      const x = pad.axes?.[2] || 0, y = pad.axes?.[3] || 0;
+      const confirm = !!pad.buttons?.[0]?.pressed;
+      const pressed = confirm && !partnerConfirm;
+      partnerConfirm = confirm;
+      if (Math.max(Math.abs(x), Math.abs(y)) >= 0.2) {
+        if (!partnerOrder) {
+          const id = partnerCrew();
+          const at = state.crew[id]?.at;
+          if (!at) return false;
+          const origin = deckView?.node(at) ?? core.NODES[at];
+          partnerOrder = {id, x:origin.x, y:origin.y};
+        }
+        partnerOrder.x = Math.max(0, Math.min(100, partnerOrder.x + x * 4));
+        partnerOrder.y = Math.max(0, Math.min(100, partnerOrder.y + y * 4));
+        setPosition(partnerCursor, partnerOrder);
+        partnerCursor.hidden = false;
+      }
+      if (!partnerOrder) return false;
+      let nearest = 7, roomId = "";
+      for (const id of rooms.keys()) {
+        const node = deckView?.node(id) ?? core.NODES[id];
+        const distance = Math.hypot(partnerOrder.x - node.x, partnerOrder.y - node.y);
+        if (distance < nearest) { nearest = distance; roomId = id; }
+      }
+      partnerCursor.dataset.room = roomId;
+      if (!pressed || !roomId || !session.command(partnerOrder.id, roomId)) return false;
+      state = session.voyage();
+      return true;
+    }
+
     function pollControllers() {
       if (document.hidden) return;
       const pads = Array.from(navigator.getGamepads?.() || []).filter(pad => pad?.connected);
@@ -644,11 +697,13 @@
         const pad = pads.find(candidate => candidate.index === index);
         if (connectedSlots[slot] && !pad) {
           session.endControl(slot);
+          if (slot === 1) clearPartnerCursor();
           state = session.voyage();
           changed = true;
         }
         connectedSlots[slot] = Boolean(pad);
         if (!pad) return;
+        if (slot === 1) changed = pointPartner(pad) || changed;
         const x = (pad.buttons?.[15]?.pressed ? 1 : 0) - (pad.buttons?.[14]?.pressed ? 1 : 0) || pad.axes?.[0] || 0;
         const y = (pad.buttons?.[13]?.pressed ? 1 : 0) - (pad.buttons?.[12]?.pressed ? 1 : 0) || pad.axes?.[1] || 0;
         if (Math.max(Math.abs(x), Math.abs(y)) >= 0.4) changed = steer(slot, x, y) || changed;
@@ -693,7 +748,7 @@
       setText(localModeButton, localMulti() ? (hooks.english() ? "Local: 2 players" : "Локально: 2 игрока") : (hooks.english() ? "Local: 1 player" : "Локально: 1 игрок"));
       controlButton.disabled=!selected||state.hull<=0;
       controlButton.textContent=controlled?(hooks.english()?"Release crew":"Вернуть автоматике"):(hooks.english()?"Control crew":"Управлять Crew");
-      controlHint.textContent=localMulti()?(hooks.english()?"P1 WASD · P2 arrows or controller":"P1 WASD · P2 стрелки или геймпад"):controlled?(hooks.english()?"WASD / arrows or select a highlighted passage":"WASD / стрелки или касание подсвеченного прохода"):(hooks.english()?"Select a crew member and a room":"Выбери Crew и помещение");
+      controlHint.textContent=localMulti()?(hooks.english()?"P1 WASD · P2 right stick + A orders":"P1 WASD · P2 правый стик + A для приказа"):controlled?(hooks.english()?"WASD / arrows or select a highlighted passage":"WASD / стрелки или касание подсвеченного прохода"):(hooks.english()?"Select a crew member and a room":"Выбери Crew и помещение");
       deckView?.update(state,selected,D);
       autoButton.disabled=!selectedJob;
       autoButton.setAttribute("aria-pressed",String(!!selectedJob?.auto));
@@ -793,7 +848,7 @@
         setPosition(actor, projected&&Number.isFinite(projected.x)?projected:{x:node.x+Math.cos(angle)*radius,y:node.y+Math.sin(angle)*radius});
         actor.dataset.voyageAt=crew.at;
         actor.dataset.selected = String(id === selected);
-        actor.dataset.localPilot = session.controlled(0) === id ? "P1" : session.controlled(1) === id ? "P2" : "";
+        actor.dataset.localPilot = session.controlled(0) === id ? "P1" : partnerOwns(id) ? "P2" : "";
         actor.dataset.walking = String(walking);
         const blocked=walking&&core.nextNode(crew.at,crew.target,D)===crew.at;
         actor.dataset.blocked=String(blocked);
@@ -902,6 +957,7 @@
         controllerTimer = active ? setInterval(pollControllers, 100) : null;
         padSlots.fill(null);
         connectedSlots.fill(false);
+        clearPartnerCursor();
         if(!active){session.endControl(0);session.endControl(1);state=session.voyage();}
         deckView?.show(active);
         if (active) {

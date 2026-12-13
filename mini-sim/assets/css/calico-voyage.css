@@ -480,3 +480,20 @@
   border-radius: 4px;
   font-size: 11px;
 }
+
+.calico-voyage-map [data-voyage-partner-cursor]:not([hidden]) {
+  position: absolute;
+  z-index: 20;
+  transform: translate(-50%, -50%);
+  border: 2px solid #ffd388;
+  border-radius: 50%;
+  padding: 5px;
+  background: #261d11;
+  color: #fff2c8;
+  font-size: 11px;
+  pointer-events: none;
+}
+.calico-voyage-map [data-voyage-partner-cursor][data-room]:not([data-room=""]) {
+  background: #ffd388;
+  color: #261d11;
+}
