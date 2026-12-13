@@ -600,7 +600,7 @@
           : [];
         // A solo pilot keeps the flight controller even when the ship has a second berth.
         // Local multiplayer keeps its existing keyboard + pad or two-pad pairing.
-        const soloPad = connected.length === 1 && window.BCMMiniSimSession?.mode === "single";
+        const soloPad = connected.length === 1 && typeof window !== "undefined" && window.BCMMiniSimSession?.mode === "single";
         if (players.length === 1 || soloPad) return [connected[0] || null, null];
         if (connected.length === 1) return [null, connected[0]];
         return [connected[0] || null, connected[1] || null];
