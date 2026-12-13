@@ -15,7 +15,7 @@
   const text = {
     ru: {
       entry: "Рейс Calico Evac", onlineEntry: "Войти в сетевую палубу", title: "Calico Evac", close: "Закрыть",
-      voyageTab: "Рейс", fitTab: "Оснащение", networkIntro: "Две независимые палубы. Готовность каждого корабля видна другим пилотам в комнате.",
+      livingTab: "Палуба", voyageTab: "Рейс", fitTab: "Оснащение", networkIntro: "Две независимые палубы. Готовность каждого корабля видна другим пилотам в комнате.",
       instruction: "Назначь экипаж на генератор и подай питание на склад. Соседние отсеки соединяются через общую стенку. Для длинного маршрута используй до двух реле.",
       power: "Питание", storage: "Склад", crew: "Экипаж", remove: "Снять модуль",
       rotate: "Повернуть на 90°", prepare: "Подготовить к вылету", fly: "К вылету",
@@ -29,7 +29,7 @@
     },
     en: {
       entry: "Calico Evac voyage", onlineEntry: "Join the network deck", title: "Calico Evac", close: "Close",
-      voyageTab: "Voyage", fitTab: "Outfitting", networkIntro: "Two independent decks. Other pilots in the room can see each ship’s readiness.",
+      livingTab: "Deck", voyageTab: "Voyage", fitTab: "Outfitting", networkIntro: "Two independent decks. Other pilots in the room can see each ship’s readiness.",
       instruction: "Assign crew to the generator and power the storage bay. Bays connect along shared walls. Use up to two relays to extend a circuit.",
       power: "Power", storage: "Storage", crew: "Crew", remove: "Remove module",
       rotate: "Rotate 90°", prepare: "Prepare for launch", fly: "Continue to launch",
@@ -51,9 +51,10 @@
     '<div class="bcm-calico-header"><h2 id="bcm-calico-deck-title" data-label="title"></h2>' +
       '<button type="button" data-calico-close data-label="close"></button></div>' +
     '<nav class="calico-voyage-tabs" data-calico-tabs>' +
+      '<button type="button" data-calico-tab="living" data-label="livingTab"></button>' +
       '<button type="button" data-calico-tab="voyage" data-label="voyageTab"></button>' +
       '<button type="button" data-calico-tab="fit" data-label="fitTab"></button></nav>' +
-    '<div data-calico-voyage-panel hidden></div><section data-calico-fit-panel>' +
+    '<section data-calico-living-panel hidden></section><div data-calico-voyage-panel hidden></div><section data-calico-fit-panel>' +
     '<p class="bcm-calico-intro" data-label="instruction"></p>' +
     '<p class="bcm-calico-link" data-calico-link role="status" hidden></p>' +
     '<p class="bcm-calico-peers" data-calico-peers aria-live="polite" hidden></p>' +
@@ -93,6 +94,7 @@
   const solo = root.querySelector(".bcm-mini-sim-start");
   const fitPanel = dialog.querySelector("[data-calico-fit-panel]");
   const voyagePanel = dialog.querySelector("[data-calico-voyage-panel]");
+  const livingPanel = dialog.querySelector("[data-calico-living-panel]");
   const tabs = dialog.querySelector("[data-calico-tabs]");
   const networkDescription = root.querySelector(".bcm-mini-sim-network-status");
   let soloState = session?.fit() ?? core.normalizeState({ layout: { r1c1: "power", r1c2: "storage" }, crewCell: "r1c1" });
@@ -120,14 +122,19 @@
     warp: () => { warpAfterClose = true; dialog.close(); }
   });
 
+  const mountLiving = () => session && window.BCMCalicoVoyage?.mountLivingDeck(livingPanel,session,{menu:()=>showTab("voyage")});
   let voyage = mountVoyage();
+  let living = mountLiving();
+  window.BCMCalicoLivingQA = () => living?.snapshot();
   function syncShip() {
     const ship=shipForVoyage();
     if (!voyageCore || session?.shipId===ship.id) return;
     voyage?.dispose();
+    living?.dispose();
     session=voyageCore.createSession(storage,ship.id,core);
     soloState=session.fit();
     voyage=mountVoyage();
+    living=mountLiving();
   }
 
   let panelSpring = null;
@@ -151,17 +158,21 @@
 
   function showTab(tab, animate = false) {
     const showVoyage = !network && !!voyage && tab === "voyage";
-    const changed = voyagePanel.hidden === showVoyage;
+    const showLiving = !network && !!living && tab === "living";
+    const changed = voyagePanel.hidden === showVoyage || livingPanel.hidden === showLiving;
     if (changed) cancelPanelSpring();
-    fitPanel.hidden = showVoyage;
+    fitPanel.hidden = showVoyage || showLiving;
+    livingPanel.hidden = !showLiving;
     voyagePanel.hidden = !showVoyage;
     tabs.hidden = network || !voyage;
-    dialog.classList.toggle("bcm-calico-voyage-open", showVoyage);
+    dialog.classList.toggle("bcm-calico-voyage-open", showVoyage || showLiving);
     for (const item of tabs.querySelectorAll("[data-calico-tab]")) {
-      item.setAttribute("aria-pressed", String((item.dataset.calicoTab === "voyage") === showVoyage));
+      item.setAttribute("aria-pressed", String(item.dataset.calicoTab === (showLiving ? "living" : showVoyage ? "voyage" : "fit")));
     }
     voyage?.show(showVoyage && dialog.open);
-    if (animate && changed && dialog.open) playPanelSpring(showVoyage ? voyagePanel : fitPanel);
+    living?.show(showLiving && dialog.open);
+    if(showLiving && dialog.open) session?.start({auto:true});
+    if (animate && changed && dialog.open) playPanelSpring(showLiving ? livingPanel : showVoyage ? voyagePanel : fitPanel);
   }
   tabs.addEventListener("click", (event) => {
     const tab = event.target.closest("[data-calico-tab]");
@@ -325,7 +336,7 @@
     warpAfterClose = false;
     render();
     dialog.showModal();
-    showTab(network ? "fit" : "voyage");
+    showTab(network ? "fit" : (living ? "living" : "voyage"));
     if (network) connect();
   }
 
@@ -403,6 +414,7 @@
     pausedApi?.pauseForWarp(false);
     pausedApi = null;
     voyage?.show(false);
+    living?.show(false);
     const previousEntry = openedBy;
     openedBy = null;
     if (warpAfterClose) {

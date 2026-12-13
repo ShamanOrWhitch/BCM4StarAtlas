@@ -129,7 +129,81 @@
     return stateWith(state.layout, state.crewCell, state.rotation, true);
   }
 
+
+  // A door is a real walkable cell between a room and the central spine.
+  // Rendering and BFS share these cells; no diagonal moves across walls.
+  const WALK_W=11,WALK_H=19;
+  const WALK_ROOMS=Object.freeze({
+    bridge:[3,1,7,3],medbay:[1,5,3,8],turret:[7,5,9,8],
+    power:[1,11,3,14],workshop:[7,11,9,14],cargo:[3,16,7,17]
+  });
+  const WALK_DOORS=Object.freeze([[5,4],[4,7],[6,7],[4,12],[6,12],[5,15]].map(Object.freeze));
+  const walkKey=(x,y)=>x+","+y;
+  const walkCells=new Map();
+  function addWalk(x,y,room,door=false){walkCells.set(walkKey(x,y),Object.freeze({x,y,room,door}));}
+  for(let y=5;y<=14;y++)addWalk(5,y,null);
+  for(const [room,[x0,y0,x1,y1]] of Object.entries(WALK_ROOMS))
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)addWalk(x,y,room);
+  for(const [x,y] of WALK_DOORS)addWalk(x,y,null,true);
+  const WALK_CELLS=Object.freeze([...walkCells.values()]);
+  function walkCell(x,y){return walkCells.get(walkKey(x,y))??null;}
+  function roomCell(room){const r=WALK_ROOMS[room];return r?walkCell(Math.floor((r[0]+r[2])/2),Math.floor((r[1]+r[3])/2)):walkCell(5,9);}
+  function walkPath(from,to,blocked=()=>false){
+    const a=from&&walkCell(from.x,from.y),b=to&&walkCell(to.x,to.y);
+    if(!a||!b||blocked(b))return null;
+    const queue=[a],prev=new Map([[walkKey(a.x,a.y),null]]);
+    for(let i=0;i<queue.length;i++){
+      const c=queue[i],key=walkKey(c.x,c.y);
+      if(c===b){
+        const path=[];let k=key;
+        while(prev.get(k)!==null){path.push(walkCells.get(k));k=prev.get(k);}
+        return path.reverse();
+      }
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const n=walkCell(c.x+dx,c.y+dy);
+        if(!n||blocked(n)||prev.has(walkKey(n.x,n.y)))continue;
+        prev.set(walkKey(n.x,n.y),key);queue.push(n);
+      }
+    }
+    return null;
+  }
+  function createWalkCrew(roster){
+    const used=new Set();
+    return roster.map((p,index)=>{
+      const start=roomCell(p.room),candidates=WALK_CELLS.filter(c=>c.room===start.room);
+      const cell=[start,...candidates,...WALK_CELLS].find(c=>!used.has(walkKey(c.x,c.y)));
+      if(!cell)return null;
+      used.add(walkKey(cell.x,cell.y));
+      return {id:p.id,index,cell,x:cell.x,y:cell.y,path:[],moving:false};
+    }).filter(Boolean);
+  }
+  function orderWalk(actor,to,blocked){
+    const path=walkPath(actor.cell,to,blocked);
+    if(path===null)return false;
+    // If the current edge has been entered, finish that edge before turning.
+    // Reversing along it is also safe; never jump across a room boundary.
+    if(actor.path.length&&(actor.x!==actor.cell.x||actor.y!==actor.cell.y)){
+      const edge=actor.path[0],next=walkPath(edge,to,blocked);
+      if(next!==null){actor.path=[edge,...next];actor.moving=true;return true;}
+    }
+    actor.path=path;actor.x=actor.cell.x;actor.y=actor.cell.y;actor.moving=path.length>0;
+    return true;
+  }
+  function stepWalk(actor,dt,blocked=()=>false){
+    let budget=Math.max(0,Math.min(.25,Number(dt)||0))*3;
+    while(budget>0&&actor.path.length){
+      const next=actor.path[0];
+      if(blocked(next)){actor.path=[];actor.x=actor.cell.x;actor.y=actor.cell.y;break;}
+      const dx=next.x-actor.x,dy=next.y-actor.y,d=Math.hypot(dx,dy);
+      if(d<=budget+1e-9){actor.x=next.x;actor.y=next.y;actor.cell=next;actor.path.shift();budget-=d;}
+      else{actor.x+=dx/d*budget;actor.y+=dy/d*budget;budget=0;}
+    }
+    actor.moving=actor.path.length>0;
+    return actor;
+  }
+
   root.BCMCalicoDeckCore = Object.freeze({
+    WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,walkPath,createWalkCrew,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare
   });
 })(typeof window !== "undefined" ? window : globalThis);

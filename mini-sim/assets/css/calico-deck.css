@@ -98,3 +98,9 @@
   .bcm-calico-grid { width: min(100%, 300px); box-sizing: border-box; margin-inline: auto; }
   .bcm-mini-sim [data-calico-entry="flight"] { right: 8px; top: 108px; font-size: .78rem; }
 }
+
+[data-calico-living-panel] { min-width:0; }
+.calico-living-viewport { width:100%;height:min(58dvh,560px);min-height:240px;overflow:hidden;background:#101b25;border:1px solid #52717c;border-radius:6px; }
+.calico-living-viewport canvas { display:block;width:100%;height:100%;touch-action:manipulation; }
+.calico-living-hint { font-size:12px;margin:8px 0; }
+[data-calico-living-panel] > button { min-height:44px; }

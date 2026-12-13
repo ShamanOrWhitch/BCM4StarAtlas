@@ -972,5 +972,169 @@
     };
   }
 
-  window.BCMCalicoVoyage = Object.freeze({ mount });
+
+  // Actual hull and Crew GLBs in one WebGL world. Legacy voyage remains
+  // available as a separate tab; this scene owns its renderer only while open.
+  function mountLivingDeck(panel,session,hooks){
+    const deck=window.BCMCalicoDeckCore;
+    const status=document.createElement("p");status.setAttribute("role","status");
+    const viewport=document.createElement("div");viewport.className="calico-living-viewport";
+    const hint=document.createElement("p");hint.className="calico-living-hint";
+    const menu=document.createElement("button");menu.type="button";menu.textContent="Рейс / меню";menu.addEventListener("click",hooks.menu);
+    panel.replaceChildren(status,viewport,hint,menu);
+    let visible=false,generation=0,raf=0,release=null,debug=null;
+    function dispose(){generation++;cancelAnimationFrame(raf);raf=0;release?.();release=null;viewport.replaceChildren();debug=null;}
+    function show(on){
+      if(visible===on)return;visible=on;
+      if(!on){dispose();return;}
+      const token=++generation;
+      status.textContent="Загрузка корпуса и экипажа…";
+      hint.textContent="Выбери экипаж → укажи клетку. Стик — курсор, A — приказ.";
+      void build(token).catch(error=>{
+        if(token!==generation)return;
+        status.textContent="Палуба недоступна: "+String(error.message||error);dispose();
+      });
+    }
+    async function build(token){
+      const valid=()=>visible&&token===generation;
+      const T=window.THREE;if(!T?.WebGLRenderer)throw Error("Three.js ещё не готов");
+      if(!T.GLTFLoader)await new Promise((resolve,reject)=>{
+        const script=document.createElement("script");script.src=window.BCMMiniSimConfig?.gltfLoaderUrl||new URL("GLTFLoader.js",voyageScriptURL).href;
+        script.onload=()=>T.GLTFLoader?resolve():reject(Error("GLTFLoader"));
+        script.onerror=()=>reject(Error("GLTFLoader"));document.head.appendChild(script);
+      });
+      if(!valid())return;
+      const loader=new T.GLTFLoader(),load=url=>new Promise((resolve,reject)=>loader.load(url,resolve,undefined,reject));
+      const renderer=new T.WebGLRenderer({antialias:true,powerPreference:"low-power"});
+      renderer.setPixelRatio(Math.min(1.5,window.devicePixelRatio||1));renderer.localClippingEnabled=true;
+      if(T.sRGBEncoding!==undefined)renderer.outputEncoding=T.sRGBEncoding;
+      const scene=new T.Scene();scene.background=new T.Color(0x101b25);
+      const camera=new T.OrthographicCamera(-10,10,10,-10,.1,150);
+      scene.add(new T.HemisphereLight(0xe8f5ff,0x405261,1.5));
+      const key=new T.DirectionalLight(0xffedcf,1.35);key.position.set(-6,15,8);scene.add(key);
+      const canvas=renderer.domElement;canvas.tabIndex=0;canvas.dataset.calicoLivingCanvas="";
+      canvas.setAttribute("aria-label","Палуба корабля: выбрать экипаж, затем клетку");viewport.append(canvas);
+      const resources=new Set();
+      function free(root){
+        root.traverse(o=>{if(o.geometry)resources.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(m){resources.add(m);for(const v of Object.values(m))if(v?.isTexture)resources.add(v);}});
+      }
+      function flush(){for(const r of resources)r.dispose?.();resources.clear();}
+      release=()=>{free(scene);flush();renderer.dispose();renderer.forceContextLoss?.();};
+      const cfg=window.BCMMiniSimConfig||{},catalog=Array.isArray(cfg.shipCatalog)?cfg.shipCatalog:[];
+      const ship=catalog.find(s=>s.id===session.shipId),selection=window.BCMMiniCrewSelection;
+      const raw=selection?.shipId===session.shipId&&selection.shipFile?.startsWith("mesh/ships/")?selection.shipFile.slice(5):ship?.flight;
+      const file=raw?(raw.startsWith("ships/")?raw:"ships/"+raw):session.shipId==="calico-evac"?"ships/medium/calico_evac_v1/calico_evac.glb":null;
+      if(!file)throw Error("Корпус не найден в каталоге: "+session.shipId);
+      const hull=(await load(new URL("../mesh/"+file,voyageScriptURL).href)).scene;
+      if(!valid()){free(hull);flush();return;}
+      const hullPivot=new T.Group();hullPivot.add(hull);scene.add(hullPivot);
+      let bounds=new T.Box3().setFromObject(hullPivot),size=bounds.getSize(new T.Vector3());
+      if(size.y>size.x&&size.y>size.z)hull.rotation.x=Math.PI/2;
+      hullPivot.updateMatrixWorld(true);bounds=new T.Box3().setFromObject(hullPivot);size=bounds.getSize(new T.Vector3());
+      if(size.x>size.z)hullPivot.rotation.y=Math.PI/2;
+      hullPivot.updateMatrixWorld(true);bounds=new T.Box3().setFromObject(hullPivot);size=bounds.getSize(new T.Vector3());
+      if(!(size.x>0&&size.z>0))throw Error("Некорректные размеры корпуса");
+      const factor=22/size.z,center=bounds.getCenter(new T.Vector3());
+      // Center the measured world-space bounds without losing their rotation.
+      const shell=new T.Group();scene.add(shell);shell.add(hullPivot);
+      shell.scale.setScalar(factor);shell.position.set(-center.x*factor,-center.y*factor,-center.z*factor);
+      const width=size.x*factor,cellX=width/13,cellZ=22/21;
+      const clip=new T.Plane(new T.Vector3(0,-1,0),.48);
+      hull.traverse(o=>{if(o.isMesh&&o.material)for(const m of Array.isArray(o.material)?o.material:[o.material]){m.clippingPlanes=[clip];m.side=T.DoubleSide;}});
+      canvas.dataset.hullFile=file;
+      const pos=(x,y)=>new T.Vector3((x-5)*cellX,.56,(y-9)*cellZ);
+      const floorMat=new T.MeshStandardMaterial({color:0x506570,roughness:.9}),doorMat=new T.MeshStandardMaterial({color:0x9cae88,roughness:.75}),wallMat=new T.MeshStandardMaterial({color:0x9aabb0,roughness:.8}),wallEdge=new T.MeshStandardMaterial({color:0x334953,roughness:.8});
+      const box=(sx,sy,sz,mat,x,y,z)=>{const m=new T.Mesh(new T.BoxGeometry(sx,sy,sz),mat);m.position.set(x,y,z);scene.add(m);return m;};
+      for(const c of deck.WALK_CELLS){
+        const p=pos(c.x,c.y);box(cellX*.985,.10,cellZ*.985,c.door?doorMat:floorMat,p.x,p.y-.05,p.z);
+        for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+          if(deck.walkCell(c.x+dx,c.y+dy))continue;
+          const sx=dx ? .11 : cellX,sz=dy ? .11 : cellZ;
+          box(sx,.76,sz,wallMat,p.x+dx*cellX/2,p.y+.38,p.z+dy*cellZ/2);
+          box(sx,.10,sz,wallEdge,p.x+dx*cellX/2,p.y+.81,p.z+dy*cellZ/2);
+        }
+      }
+      const roster=session.roster(),crew=session.voyage().crew;
+      const actors=deck.createWalkCrew(roster.slice(0,3).map(p=>({...p,room:crew[p.id]?.at||p.room})));
+      const models=new Map(),selected=[null,null];
+      for(const actor of actors){
+        const profile=voyageCrewProfile(session.shipId,actor.index,selection),species=profile?.species||profile?.spec||"human",spec=voyageCrewModel(species);
+        const body=(await load(new URL("../mesh/characters 3d/"+spec.file,voyageScriptURL).href)).scene;
+        if(!valid()){free(body);flush();return;}
+        const pivot=new T.Group(),mesh=new T.Group();scene.add(pivot);pivot.add(mesh);mesh.add(body);
+        body.updateMatrixWorld(true);
+        const b=new T.Box3().setFromObject(body),s=b.getSize(new T.Vector3()),c=b.getCenter(new T.Vector3());
+        if(!(s.y>0))throw Error("Crew GLB invalid");
+        body.position.sub(new T.Vector3(c.x,b.min.y,c.z));mesh.scale.setScalar(Math.min(.9,cellX*.9)*spec.height/1.78/s.y);
+        const joints=[];
+        for(const side of ["L","R"])for(const kind of ["thigh","shin","foot","upper_arm","forearm","hand"]){
+          const node=body.getObjectByName(kind+"_"+side);if(node)joints.push({node,kind,side,rest:node.rotation.x});
+        }
+        models.set(actor.id,{pivot,joints,phase:0,stride:0,profile:window.BCMCrewRig?.rigProfile(species,profile?.sex)});
+      }
+      canvas.dataset.crewModels=String(models.size);
+      const ring=(color)=>{const m=new T.Mesh(new T.RingGeometry(.19,.27,24),new T.MeshBasicMaterial({color,side:T.DoubleSide}));m.rotation.x=-Math.PI/2;m.visible=false;scene.add(m);return m;};
+      const rings=[ring(0xffe0a1),ring(0x72e7ff)],cursor=ring(0x80ddff);
+      const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),-.56);
+      function pick(px,py,slot){
+        const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;
+        ray.setFromCamera(new T.Vector2((px-r.left)/r.width*2-1,1-(py-r.top)/r.height*2),camera);
+        let hit=null,best=Infinity;
+        for(const a of actors){
+          if(selected[1-slot]===a.id)continue;
+          const hits=ray.intersectObject(models.get(a.id).pivot,true);
+          if(hits.length&&hits[0].distance<best){best=hits[0].distance;hit=a;}
+        }
+        if(hit){selected[slot]=hit.id;status.textContent="P"+(slot+1)+" · "+hit.id;return;}
+        const p=ray.ray.intersectPlane(plane,new T.Vector3());if(!p)return;
+        const cell=deck.walkCell(Math.round(p.x/cellX+5),Math.round(p.z/cellZ+9)),actor=actors.find(a=>a.id===selected[slot]);
+        if(!actor||!cell||!deck.orderWalk(actor,cell))return;
+        // Also send the room order to the legacy voyage simulation. The
+        // physical cell clock is intentionally not its economic tick clock.
+        if(cell.room)session.command(actor.id,cell.room);
+        status.textContent="P"+(slot+1)+" · "+actor.id+" → "+(cell.room||"коридор");
+      }
+      canvas.addEventListener("click",e=>pick(e.clientX,e.clientY,0));
+      let cx=.5,cy=.5,pressed=false,last=0,sw=0,sh=0;
+      function snapshot(){
+        const rect=canvas.getBoundingClientRect();
+        const screen=p=>{const v=p.clone().project(camera);return {x:rect.left+(v.x+1)*rect.width/2,y:rect.top+(1-v.y)*rect.height/2};};
+        return {actors:actors.map(a=>({id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,screen:screen(pos(a.x,a.y).add(new T.Vector3(0,.35,0)))})),selected:[...selected],cells:deck.WALK_CELLS.map(c=>({...c,screen:screen(pos(c.x,c.y))})),cursor:{x:rect.left+cx*rect.width,y:rect.top+cy*rect.height}};
+      }
+      function frame(now){
+        if(!valid())return;raf=requestAnimationFrame(frame);
+        const dt=last?Math.min(.1,(now-last)/1000):0;last=now;
+        if(document.hidden)return;
+        const w=viewport.clientWidth,h=viewport.clientHeight;if(!w||!h)return;
+        if(w!==sw||h!==sh){
+          sw=w;sh=h;renderer.setSize(w,h,false);
+          const aspect=w/h,span=Math.max(13,width*.67/aspect);
+          camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
+          camera.position.set(0,30,14);camera.lookAt(0,0,0);camera.updateProjectionMatrix();camera.updateMatrixWorld();
+        }
+        for(const actor of actors){
+          const x=actor.x,y=actor.y;deck.stepWalk(actor,dt);
+          const m=models.get(actor.id);m.pivot.position.copy(pos(actor.x,actor.y));
+          if(Math.hypot(actor.x-x,actor.y-y)>1e-5)m.pivot.rotation.y=Math.atan2((actor.x-x)*cellX,(actor.y-y)*cellZ);
+          const rig=window.BCMCrewRig;m.stride+=(Number(actor.moving)-m.stride)*Math.min(1,dt*12);
+          if(rig){m.phase=rig.stepPhase(m.phase,dt,m.profile,Number(actor.moving));voyagePoseJoints(m.joints,rig.walkPose(m.phase,m.profile),m.stride);}
+        }
+        for(const [i,r] of rings.entries()){const a=actors.find(a=>a.id===selected[i]);r.visible=!!a;if(a){r.position.copy(pos(a.x,a.y));r.position.y+=.04;}}
+        scene.updateMatrixWorld(true);
+        const pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected),slot=window.BCMMiniSimSession?.mode==="multi"?1:0;
+        if(pad){
+          const axis=n=>Math.abs(Number(pad.axes[n])||0)>.18?Number(pad.axes[n]):0;
+          cx=Math.max(.02,Math.min(.98,cx+axis(0)*dt*.65));cy=Math.max(.02,Math.min(.98,cy+axis(1)*dt*.65));
+          ray.setFromCamera(new T.Vector2(cx*2-1,1-cy*2),camera);
+          const at=ray.ray.intersectPlane(plane,new T.Vector3());cursor.visible=!!at;if(at){cursor.position.copy(at);cursor.position.y+=.06;}
+          const down=!!pad.buttons[0]?.pressed;if(down&&!pressed){const r=canvas.getBoundingClientRect();pick(r.left+cx*r.width,r.top+cy*r.height,slot);}pressed=down;
+        }else{pressed=false;cursor.visible=false;}
+        renderer.render(scene,camera);debug=snapshot;
+      }
+      status.textContent="Палуба · "+models.size+" Crew";raf=requestAnimationFrame(frame);
+    }
+    return {show,dispose(){visible=false;dispose();},snapshot:()=>debug?.()};
+  }
+
+  window.BCMCalicoVoyage = Object.freeze({ mount, mountLivingDeck });
 })();
