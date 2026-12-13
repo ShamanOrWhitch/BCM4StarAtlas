@@ -17,6 +17,13 @@ const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHAN
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const report = { minutes, errors: [], sectors: [] };
 page.on("pageerror", (e) => report.errors.push(e.message));
+// The bots' emulated gamepad: a standard pad injected as navigator.getGamepads.
+await page.addInitScript(() => {
+  const pad = { id: "QA pad", index: 0, connected: true, mapping: "standard", timestamp: 0,
+    axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+  window.__soakPad = (lx, ly, rx = 0, ry = 0) => { pad.axes = [lx, ly, rx, ry]; pad.timestamp++; };
+  navigator.getGamepads = () => [pad, null, null, null];
+});
 const save = () => writeFile(resolve(out, "report.json"), JSON.stringify(report, null, 2));
 const sample = () => page.evaluate(async () => {
   const rt = window.BCMiniSimAPI.getRuntime(), sp = window.BCMSectorSpace.current();
@@ -56,8 +63,14 @@ try {
       if (m < minutes) await page.waitForTimeout(58000);
     }
     await page.screenshot({ path: resolve(out, pick.name + "-after-idle.png") });
-    await page.keyboard.down("KeyW"); await page.waitForTimeout(10000);
-    sector.flight = await sample(); await page.keyboard.up("KeyW");
+    // A real minute of flight on the emulated pad: stick forward, weaving left and right.
+    const from = (await sample()).ship;
+    for (let t = 0; t < 60; t++) {
+      await page.evaluate((x) => window.__soakPad(x, -1), Math.sin(t / 4) * 0.8);
+      await page.waitForTimeout(1000);
+    }
+    sector.flight = await sample(); await page.evaluate(() => window.__soakPad(0, 0));
+    sector.flight.distance = from && sector.flight.ship ? Math.round(Math.hypot(...sector.flight.ship.map((v, i) => v - from[i]))) : null;
     console.log(`[soak ${pick.name}] flight: ` + JSON.stringify(sector.flight));
     await page.screenshot({ path: resolve(out, pick.name + "-after-flight.png") }); await save();
   }
