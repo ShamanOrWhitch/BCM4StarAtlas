@@ -45,6 +45,8 @@ async function enter(page) {
 async function land(page) {
   await page.bringToFront();
   await page.evaluate((planet) => {
+    // A real cockpit handoff releases its pointer lock with the flight renderer.
+    window.BCMiniSimAPI.releaseFlightPointerLock();
     if (planet === "orbis" && !window.BCMWorldMission.originShipSnapshot) {
       // This fixture dispatches the landing event without the real atmosphere approach.
       // Carry the active cockpit pose that approach would have saved for takeoff.
@@ -63,7 +65,7 @@ async function land(page) {
     console.error(await page.evaluate(() => Array.from(document.querySelectorAll("[class*=status]")).filter(el => !el.hidden && el.textContent).map(el => el.textContent).slice(0, 12)));
     throw error;
   });
-  if (planet === "orbis") await page.locator("[data-orbis-ship]").first().press("Enter");
+  if (planet === "orbis") await page.locator("[data-orbis-ship]").first().click();
   else await page.locator("main[data-island-input]").getByRole("button", { name: "Start", exact: true }).evaluate(button => button.click());
   await page.waitForFunction(id => window.BCMNetPlanetPresence?.()?.room.startsWith("planet-" + id + "-"), planet, { timeout: 30000 }).catch(async error => {
     console.error(await page.evaluate(() => ({ provider: typeof window.BCMNetPlanetPresence, sector: window.BCMDeepSpaceWarpGetNetFlightSector?.(), gate: document.querySelector("main[data-island-input] [data-gamepad-menu]")?.innerText.slice(0, 90) })));
@@ -116,7 +118,7 @@ try {
   assert.equal((await a.evaluate(read)).room, landed.room);
   if (planet === "orbis") {
     await a.bringToFront();
-    await a.locator("[data-orbis-takeoff]").press("Enter");
+    await a.locator("[data-orbis-takeoff]").click();
     await a.waitForFunction(() => !window.BCMNetPlanetPresence?.() && !!window.BCMiniSimAPI?.getNetFlightMode?.());
     await b.bringToFront();
     await b.waitForFunction(() => {
