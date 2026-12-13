@@ -2046,6 +2046,8 @@ export function createIsland(
   let gPrev = false;
   let wantedShip = context.shipId || PILOT_SHIPS[0].id;
   let baseShip = pilotShip(wantedShip);
+  // Once the pilot boards a different hull, stale menu loads must never restore the starter.
+  let playerHullClaimed = false;
   let shipChain: Promise<void> = Promise.resolve();
   let crewBody: THREE.Object3D | null = null;
   let seenPlay = 0;
@@ -2292,23 +2294,30 @@ export function createIsland(
     const keys = activeKeys();
     const pressedG = keys.has("KeyG");
     if (boarded && sim.mode === "foot") {
-      boarded.driveController?.setMode("pad");
-      boarded.driveController?.setThrust(0);
-      boarded.driveController?.setGroundSpeed(0);
-      bike.remove(boarded.hull);
-      boarded.hull.visible = true;
-      boarded.pivot.add(boarded.hull);
-      if (boarded.flightHull) {
-        bike.remove(boarded.flightHull);
-        boarded.flightHull.visible = false;
-        boarded.pivot.add(boarded.flightHull);
+      // The craft that actually landed becomes the player hull. Returning it
+      // to a separate berth would reveal the old starter at sim.bikeX/Z.
+      const landed = boarded;
+      landed.driveController?.setMode("pad");
+      landed.driveController?.setThrust(0);
+      landed.driveController?.setGroundSpeed(0);
+      if (bikeDriveController && bikeDriveController !== landed.driveController) {
+        hullControllers.delete(bikeDriveController);
+        bikeDriveController.dispose();
       }
-      const py = onSky(sim.x, sim.z) && sim.y > SKY.y - 2 ? SKY.y : undefined;
-      boarded.x = sim.bikeX;
-      boarded.z = sim.bikeZ;
-      // The ship stays facing the way it was flown, not the way it was first parked.
-      boarded.pivot.rotation.y = sim.bikeYaw - boarded.hull.rotation.y;
-      boarded.y = sit(boarded.pivot, sim.bikeX, sim.bikeZ, py);
+      if (bikeOff && bikeOff !== landed.hull) hullLifetime.release(bikeOff);
+      if (bikeFull && bikeFull !== landed.flightHull) hullLifetime.release(bikeFull);
+      bikeOff = landed.hull;
+      bikeFull = landed.flightHull ?? null;
+      bikeDriveController = landed.driveController ?? null;
+      baseShip = { ...pilotShip(landed.id), file: landed.parkedFile, flightFile: landed.flightFile };
+      wantedShip = landed.id;
+      playerHullClaimed = true;
+      bikeOff.visible = true;
+      if (bikeFull) bikeFull.visible = false;
+      const berths = scene.userData.parked as Array<typeof landed> | undefined;
+      const berthIndex = berths?.indexOf(landed) ?? -1;
+      if (berthIndex >= 0) berths?.splice(berthIndex, 1);
+      landed.pivot.removeFromParent();
       boarded = null;
     }
     if (pressedG && !gPrev && tapeOn) toggleTapeScreen();
@@ -2639,6 +2648,7 @@ export function createIsland(
   }
 
   function applyShip(id?: string) {
+    if (playerHullClaimed) return;
     if (id) wantedShip = id;
     const selected = crewSelection();
     const base = pilotShip(wantedShip);
@@ -2647,7 +2657,7 @@ export function createIsland(
       : base;
     shipChain = shipChain
       .then(async () => {
-        if (!alive) return;
+        if (!alive || playerHullClaimed) return;
         let parkedHull: THREE.Object3D | null = null;
         let flightHull: THREE.Object3D | null = null;
         let controller: MaxhogController | null = null;
@@ -2670,7 +2680,7 @@ export function createIsland(
           controller = spec.id === "maxhog"
             ? await createMaxhogController(parkedHull, "pad").catch((err) => { console.warn("Max Hog pilot controller unavailable", err); return null; })
             : null;
-          if(!alive)return;
+          if(!alive || playerHullClaimed)return;
           if(bikeDriveController){
             hullControllers.delete(bikeDriveController);
             bikeDriveController.dispose();
@@ -2763,7 +2773,7 @@ export function createIsland(
 
   // QA handle for browser probes (read-only use: position, mode, walls, carpet state).
   // QA only: the sim and the planet layout (tools/planet-lab/places.mjs looks at each place).
-  if (typeof window !== "undefined") (window as unknown as { __BCM_ISLAND_QA__?: unknown }).__BCM_ISLAND_QA__ = { sim, reloadBaseShip: async () => { applyShip(); await shipChain; }, boardedShip: () => ({ file: boarded?.parkedFile ?? null, visibleHulls: bike.children.filter(hull => hull.visible).length }), layout: currentLayout(),
+  if (typeof window !== "undefined") (window as unknown as { __BCM_ISLAND_QA__?: unknown }).__BCM_ISLAND_QA__ = { sim, reloadBaseShip: async () => { applyShip(); await shipChain; }, boardedShip: () => ({ file: boarded?.parkedFile ?? null, visibleHulls: bike.children.filter(hull => hull.visible).length }), playerHull: () => ({ id: boarded?.id ?? baseShip.id, parkedFile: boarded?.parkedFile ?? baseShip.file, flightFile: boarded?.flightFile ?? baseShip.flightFile, visibleHulls: bike.children.filter(hull => hull.visible).length }), layout: currentLayout(),
     // IDEA-006: what the renderer really does with the crab houses - the
     // pivot follows the crab, the house sinks, the legs walk and the marker
     // shows only a crab that waits above the sand.
@@ -2967,6 +2977,7 @@ export function createIsland(
     }
     if (!near) return false;
     boarded = near;
+    playerHullClaimed = true;
     if (bikeOff) bikeOff.visible = false;
     if (bikeFull) bikeFull.visible = false;
     sim.flightMode = near.y > 8;
@@ -2994,7 +3005,9 @@ export function createIsland(
         flightHull.visible = false;
         near.flightHull = flightHull;
         if (boarded === near && sim.mode === "bike") bike.add(flightHull);
-        else near.pivot.add(flightHull);
+        else if (bikeOff === near.hull) { bike.add(flightHull); bikeFull = flightHull; }
+        else if (parked.includes(near)) near.pivot.add(flightHull);
+        else hullLifetime.release(flightHull);
       }).catch((err) => {
         console.warn("BCM ship flight form skipped", near.flightFile, err);
       }).finally(() => {
