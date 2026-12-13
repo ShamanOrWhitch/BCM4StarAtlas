@@ -113,7 +113,7 @@ test("Warp directional flow animates the original longitudinal frame lines witho
   assert.ok(tunnel.includes("const t = Number(state.tubeTravel || 0) * flowDirection"));
   assert.ok(tunnel.includes("const shimmerTime = Number(state.tubeShimmerTime || 0) * flowDirection"));
   assert.ok(tunnel.includes("const flowPhase = ((t * 0.052 + 0.12) % 1 + 1) % 1"));
-  assert.ok(tunnel.includes("Number(state.tubeRoll || 0) * flowDirection"));
+  assert.ok(tunnel.includes("const axialRoll = Number(state.tubeRoll || 0) + Math.sin(state.elapsed * 0.8) * 0.20")); // axial and longitudinal flow are independent
   assert.ok(tunnel.includes("const flowPulsePosition = 1 - flowPhase"));
   assert.ok(tunnel.includes("for (let seam = 0; seam < 12; seam += 1)"));
   assert.ok(tunnel.includes("const flowGradient = g.createLinearGradient(frameStart.x, frameStart.y, frameEnd.x, frameEnd.y)"));
@@ -242,4 +242,73 @@ test("successive Warp launches reverse axial roll without reversing forward trav
   assert.equal(run(2), -run(1));
   assert.equal(run(3), run(1));
   assert.match(warp, /state\.tubeTravel \+= dt \* speed \* 1\.48/);
+});
+
+// Full launch and actual update/render geometry, with unrelated engine services stubbed.
+function sampleWarpRoll(source, classes, profiles, hasSession=true) {
+  const part=(a,b)=>{
+    const start=source.indexOf(a),end=source.indexOf(b,start+a.length);
+    if(start<0||end<0)throw Error("missing "+a+" / "+b);
+    return source.slice(start,end);
+  };
+  const launch=part("    function showTube() {","    // ---- щит от камней");
+  const tick=part("    function updateTube(dt, now) {","      const routeProgress = warpObstacleProgress(state.elapsed);")+"\n}";
+  const render=part("    function drawTubeTunnel(g, w, h, now) {","      const drawArc =")+
+    "\nreturn {axialRoll,twist:twistAt(0.92),point:point(0.92,0,0),center:{x:centerX(0.92),y:centerY(0.92)},rx:radiusX(0.92),ry:radiusY(0.92),flowDirection};\n}";
+  const math=part("    function warpNormalizedTime(","    function warpObstacleProgress(")+
+    part("    function tubeSectionBlend(","    function angleDifference(")+
+    part("  function warpSpaceDirectionFor(","  /* Тир качества.")+
+    part("    function warpTubeTurn(","    // Плотность поля:");
+  const pre=`
+    const WARP_DURATION=42;
+    const window=hasSession?{BCMMiniSimSession:{locationSeeds:{warp:123},runCounters:{}}}:{};
+    const performance={now:()=>0}, state={mode:"map",nav:{current:{id:"origin"}},target:{id:"next",x:1,y:2},tilt:{},touch:{}};
+    let visualClass=1,profile={},warpAsteroidShieldAt;
+    let fuelSpent=0;
+    const noop=()=>{}, el={classList:{add:noop,remove:noop}};
+    const root={querySelector:()=>null}, selectedElement=null,startButton={},tiltButton=el,tubeTitle={},tubeResult={},tubeView={},mapView={},overlay=el,mobileRenderTarget=false;
+    const runtime={scene:{},ship:{position:{clone:()=>({})},quaternion:{clone:()=>({})}}};
+    const api=()=>({getRuntime:()=>runtime}),warpFuelCost=()=>1,warpFuelEnough=()=>true,warpFuelNow=()=>100,warpSpendFuel=n=>fuelSpent+=n;
+    const warpApplyEffectLevel=noop,hashSeed=s=>String(s).length,randomFrom=()=>()=>.5,buildWarpCourse=()=>[],updateWarpTierPreviewButtons=noop,syncWarpTouchControls=noop,warpSubscribeAsteroidShield=noop,enableWarpTilt=noop,resizeBackdrop=noop,startBackdropLoop=noop,warpPrepareNextLocation=noop,warpGuardShapes=noop;
+    const activeWarpVisualClass=()=>visualClass,warpSpaceProfile=()=>profile;
+    const warpSpace={warpSpaceDirectionFor,warpSpaceDirectionRamp:(_old,target)=>target};
+  `;
+  const post=`
+    const results=[];
+    for(let run=0;run<classes.length;run++){
+      state.mode="map";state.arrivalPending=null;state.target={id:"next"+run,x:run+1,y:2};
+      visualClass=classes[run];profile={reverseMotion:profiles[run]};
+      showTube();
+      if(state.mode!=="tube")throw Error("launch failed");
+      const initial=drawTubeTunnel({},375,812,0);
+      let last=initial,wrongFrames=0;
+      for(let frame=1;frame<=60;frame++){
+        updateTube(1/60,frame*1000/60);
+        const next=drawTubeTunnel({},375,812,frame*1000/60);
+        const direction=state.tubeRollDirection;
+        if((next.twist-last.twist)*direction<=0)wrongFrames++;
+        last=next;
+      }
+      const geometryAngle=Math.atan2((last.point.y-last.center.y)/last.ry,(last.point.x-last.center.x)/last.rx);
+      const initialAngle=Math.atan2((initial.point.y-initial.center.y)/initial.ry,(initial.point.x-initial.center.x)/initial.rx);
+      results.push({direction:state.tubeRollDirection,flow:last.flowDirection,axial:last.axialRoll-initial.axialRoll,geometry:geometryAngle-initialAngle,wrongFrames,travel:state.tubeTravel,counter:window.BCMMiniSimSession?.runCounters.warp??state.localRunCounters?.warp??null,fuelSpent});
+    }
+    return results;
+  `;
+  return new Function("classes","profiles","hasSession",pre+"\n"+math+"\n"+launch+"\n"+tick+"\n"+render+"\n"+post)(classes,profiles,hasSession);
+}
+test("successive real launches reverse the rendered tube seam even when class/profile flow reverses",()=>{
+  for(const [classes,profiles,session] of [[[1,2,3],[false,false,true],true],[[2,2],[true,false],true],[[1,1],[false,false],false]]){
+    const runs=sampleWarpRoll(warp,classes,profiles,session);
+    for(const [i,run] of runs.entries()){
+      const direction=i%2?-1:1;
+      assert.equal(run.counter,i+1);
+      assert.equal(run.fuelSpent,i+1);
+      assert.equal(run.direction,direction);
+      assert.equal(Math.sign(run.axial),direction);
+      assert.equal(Math.sign(run.geometry),direction,"visible geometry must alternate");
+      assert.equal(run.wrongFrames,0,"wobble must not reverse visible rotation in the first second");
+      assert.ok(run.travel>0,"forward travel must stay positive");
+    }
+  }
 });

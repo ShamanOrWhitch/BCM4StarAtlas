@@ -2433,7 +2433,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         : {};
       const runCounters = localSession
         ? (localSession.runCounters || (localSession.runCounters = {}))
-        : {};
+        : (state.localRunCounters || (state.localRunCounters = {}));
       const warpRun = Number(runCounters.warp || 0) + 1;
       runCounters.warp = warpRun;
       state.tubeRollDirection = warpRun % 2 === 1 ? 1 : -1;
@@ -6323,7 +6323,9 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const flowPhase = ((t * 0.052 + 0.12) % 1 + 1) % 1;
       const flowPulsePosition = 1 - flowPhase;
       // Restore a clear but controlled roll so the pilot can feel the corridor moving.
-      const axialRoll = Number(state.tubeRoll || 0) * flowDirection + Math.sin(t * 0.13) * 0.20;
+      // Material flow may reverse by class/profile; axial roll belongs to the jump.
+      // Clock-based wobble peaks at 0.16 rad/s, below the slowest roll (0.2232).
+      const axialRoll = Number(state.tubeRoll || 0) + Math.sin(state.elapsed * 0.8) * 0.20;
       const mid = w * 0.5;
       const minDim = Math.min(w, h);
       const maxRadius = minDim * 0.435;
