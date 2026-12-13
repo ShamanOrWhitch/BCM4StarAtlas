@@ -245,9 +245,9 @@ jobs:
           include-hidden-files: true
 
   standalone-net:
-    name: standalone-net (two pilots in flight and Warp)
+    name: standalone-net (flight, Warp, Tower and Twinsun)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -273,11 +273,10 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/net-two-pilots-probe.mjs
-      - name: Check two independent arrivals on Twinsun (NET-2)
+      - name: Check two pilots across Tower and Twinsun (NET-2)
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/net-tower-two-pilots-probe.mjs
-          BCM_NET_QA_SURFACE_ONLY: "1"
       - name: Upload two-pilot evidence
         if: always()
         uses: actions/upload-artifact@v4
