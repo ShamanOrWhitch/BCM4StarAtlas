@@ -2345,7 +2345,7 @@
         if(cached){disposeRingPanel(cached);cache.delete(node);states.delete(node);}
         const panel = flightCell
           ? window.BCMRingPanels.buildFlightPanel(path.panelSeed, node, { half: path.half, height: path.cellHeight, run: path.panelRun })
-          : window.BCMRingPanels.buildPanel(path.panelSeed, node, { half: path.half, height: path.cellHeight, run: path.panelRun });
+          : window.BCMRingPanels.buildPanel(path.panelSeed, node, { half: path.half, height: path.cellHeight, run: path.panelRun, entry: node === path.hydrogenNode });
         path.panelGrid = panel.grid || null;
         const group = new THREE.Group();
         group.name = "ring-cell-panel-" + panel.kind;

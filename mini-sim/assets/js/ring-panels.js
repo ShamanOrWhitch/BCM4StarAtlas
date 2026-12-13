@@ -315,10 +315,15 @@
     var half = COLS / 2;
     var rand = seeded(cellSeed(seed, cell, o.run));
     var built = null;
-    const routeOpts={dense:cell?.astralMode==='dense',hatch:!!(cell?.open?.yp||cell?.open?.yn)};
+    const centerArrival = Boolean(o.entry || cell?.open?.yp || cell?.open?.yn);
+    const routeOpts = { dense: cell?.astralMode === 'dense', hatch: centerArrival };
     for (var attempt = 0; attempt < 24; attempt += 1) {
       var tryIt = assemble(rand);
-      if(cell&&cell.open&&(cell.open.yp||cell.open.yn))tryIt.grid=tryIt.grid.map(row=>row.slice(0,8)+".."+row.slice(10));
+      if (centerArrival) {
+        // P1 starts at the hatch center and P2 starts 1.4 m to the left.
+        tryIt.grid = tryIt.grid.map((row, index) =>
+          index < ROWS - 2 ? row : row.slice(0, half - 2) + "..." + row.slice(half + 1));
+      }
       if (crossable(tryIt.grid)&&physicalPanelRoute(tryIt.grid,routeOpts)) { built = tryIt; built.carved = false; break; }
       built = tryIt;
       built.carved = true;
