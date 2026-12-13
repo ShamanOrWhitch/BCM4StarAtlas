@@ -34,6 +34,13 @@ export const LOCATION_IDS = Object.freeze(Object.keys(LOCATIONS));
 export function isFlightLocation(id) {
   if (id === "flight-station" || id === "flight-idle") return true;
   if (typeof id !== "string") return false;
+  const surface = /^(tower|planet-(?:first|akenat|fable|opus|orbis|pearce|ioki))-(-?\d{1,2})-(-?\d{1,2})-(0|[1-9]\d{0,9})$/.exec(id);
+  if (surface) {
+    const [, name, sx, sy, layout] = surface;
+    const x = Number(sx), y = Number(sy), seed = Number(layout);
+    return Math.abs(x) <= 50 && Math.abs(y) <= 50 && seed <= 0xffffffff &&
+      id === `${name}-${x}-${y}-${seed}`;
+  }
   const coordinate = /^flight-(-?\d{1,2})-(-?\d{1,2})$/.exec(id);
   if (!coordinate) return false;
   const x = Number(coordinate[1]), y = Number(coordinate[2]);

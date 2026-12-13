@@ -9,6 +9,7 @@ on:
       - "scripts/orbis-orbit-probe.mjs"
       - "scripts/race-hazard-glb-probe.mjs"
       - "scripts/race-gate-glb-probe.mjs"
+      - "scripts/race-landmark-glb-probe.mjs"
       - "scripts/minisim-local-transitions-playwright.mjs"
       - "scripts/warp-round-trip-probe.mjs"
       - "scripts/warp-map-gamepad-probe.mjs"
@@ -47,9 +48,11 @@ on:
       - "scripts/oni-zones-probe.mjs"
       - "scripts/minisim-transition-cycle.test.mjs"
       - "scripts/minisim-standalone-qa.mjs"
+      - "scripts/tactical-sector-probe.mjs"
       - "scripts/calico-deck-probe.mjs"
       - "scripts/calico-deck-network-probe.mjs"
       - "scripts/net-two-pilots-probe.mjs"
+      - "scripts/net-tower-two-pilots-probe.mjs"
       - "scripts/calico-voyage-probe.mjs"
       - "scripts/calico-damage-parity-probe.mjs"
       - "scripts/calico-life-probe.mjs"
@@ -67,6 +70,7 @@ on:
       - "scripts/orbis-orbit-probe.mjs"
       - "scripts/race-hazard-glb-probe.mjs"
       - "scripts/race-gate-glb-probe.mjs"
+      - "scripts/race-landmark-glb-probe.mjs"
       - "scripts/minisim-local-qa.mjs"
       - "scripts/minisim-standalone-qa.mjs"
       - "scripts/supaflex-wave-timer-probe.mjs"
@@ -77,9 +81,11 @@ on:
       - "scripts/active-input-hints-probe.mjs"
       - "scripts/operator-dialog-probe.mjs"
       - "scripts/embedded-pointer-probe.mjs"
+      - "scripts/tactical-sector-probe.mjs"
       - "scripts/calico-deck-probe.mjs"
       - "scripts/calico-deck-network-probe.mjs"
       - "scripts/net-two-pilots-probe.mjs"
+      - "scripts/net-tower-two-pilots-probe.mjs"
       - "scripts/calico-voyage-probe.mjs"
       - "scripts/calico-damage-parity-probe.mjs"
       - "scripts/calico-life-probe.mjs"
@@ -130,6 +136,11 @@ jobs:
         id: browser
         run: npx playwright install --with-deps chromium
         working-directory: tools/minisim-qa
+      - name: Play ONI CSS tactical sector and return to the same cockpit
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/tactical-sector-probe.mjs
       - name: Run Calico physical damage parity
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs
@@ -234,9 +245,9 @@ jobs:
           include-hidden-files: true
 
   standalone-net:
-    name: standalone-net (two pilots in flight and Warp)
+    name: standalone-net (flight, Warp, Tower and Twinsun)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -262,6 +273,10 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/net-two-pilots-probe.mjs
+      - name: Check two pilots across Tower and Twinsun (NET-2)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/net-tower-two-pilots-probe.mjs
       - name: Upload two-pilot evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -502,6 +517,53 @@ jobs:
           path: .qa-artifacts/
           if-no-files-found: warn
           retention-days: 14
+          include-hidden-files: true
+
+  standalone-race-landmark:
+    name: standalone-race-landmark (T27 actual scene, T14/T18 map consumers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            .github/workflows
+            mini-sim
+            scripts
+            tools/minisim-qa
+            tools/minisim-network
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build First Planet from this SHA (runner only)
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:wordpress
+        working-directory: mini-sim/first-planet
+      - name: Install Chromium
+        run: |
+          npm install
+          for attempt in 1 2 3; do npx playwright install --with-deps chromium && exit 0; sleep 5; done
+          exit 1
+        working-directory: tools/minisim-qa
+      - name: Run T27 landmark GLB parity
+        timeout-minutes: 4
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/race-landmark-glb-probe.mjs
+      - name: Run T14/T18 actual map race stock on Fable and Akenat
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+        env:
+          MINISIM_QA_CHILD: scripts/race-map-stock-probe.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: minisim-standalone-race-landmark
+          path: .qa-artifacts/
           include-hidden-files: true
 
   standalone-race-kits:

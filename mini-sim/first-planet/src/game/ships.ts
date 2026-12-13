@@ -86,6 +86,262 @@ export function pilotShip(id: string) {
   return [...PILOT_SHIPS, ...ASTEROID_SHOW].find((ship) => ship.id === normalized) ?? PILOT_SHIPS[0];
 }
 
+// The asteroid showroom is not the pilot's selected ship. Use one paired,
+ // texture-free Jetjet paint scheme per location seed; no extra hulls.
+const JETJET_SHOWCASE_COLORS = ["blue","gold","ivory","red","silver"] as const;
+export function showcaseShip(id:string,seed:number):PilotShip {
+  const base=pilotShip(id);
+  if(base.id!=="jetjet")return base;
+  const index=(Number(seed)>>>0)%(JETJET_SHOWCASE_COLORS.length+1);
+  if(index===0)return base;
+  const stem="ships/xsmall/jetjet/jetjet_"+JETJET_SHOWCASE_COLORS[index-1];
+  return {...base,file:stem+"_parked.glb",flightFile:stem+"_flight.glb"};
+}
+
+// Explicit verified pairs: never infer a flight mode from an arbitrary color file.
+const BERTH_PAIRS:Record<string,Array<Pick<PilotShip,"file"|"flightFile">>> = {
+  "pearce-x5": [
+    {
+      "file": "ships/xsmall/pearce_x5/x5_neon_compact_off.glb",
+      "flightFile": "ships/xsmall/pearce_x5/x5_neon_compact_flight.glb"
+    },
+    {
+      "file": "ships/xsmall/pearce_x5/x5_red_compact_off.glb",
+      "flightFile": "ships/xsmall/pearce_x5/x5_red_compact_flight.glb"
+    },
+    {
+      "file": "ships/xsmall/pearce_x5/x5_white_compact_off.glb",
+      "flightFile": "ships/xsmall/pearce_x5/x5_white_compact_flight.glb"
+    }
+  ],
+  "lowbie": [
+    {
+      "file": "ships/xsmall/Fimbul Lowbie/hovercar_red_off.glb",
+      "flightFile": "ships/xsmall/Fimbul Lowbie/hovercar_red_orange.glb"
+    },
+    {
+      "file": "ships/xsmall/Fimbul Lowbie/hovercar_red_off.glb",
+      "flightFile": "ships/xsmall/Fimbul Lowbie/hovercar_red_violet.glb"
+    }
+  ],
+  "imp-tip": [
+    {
+      "file": "ships/small/imp_tip_wings/imp_white_mech.glb",
+      "flightFile": "ships/small/imp_tip_wings/imp_white_flight.glb"
+    },
+    {
+      "file": "ships/small/imp_tip_wings/imp_yellow_mech.glb",
+      "flightFile": "ships/small/imp_tip_wings/imp_yellow_flight.glb"
+    }
+  ],
+  "earp": [
+    {
+      "file": "ships/small/earp/earp_red_off.glb",
+      "flightFile": "ships/small/earp/earp_red_flight.glb"
+    },
+    {
+      "file": "ships/small/earp/earp_silver_off.glb",
+      "flightFile": "ships/small/earp/earp_silver_flight.glb"
+    },
+    {
+      "file": "ships/small/earp/earp_white_off.glb",
+      "flightFile": "ships/small/earp/earp_white_flight.glb"
+    }
+  ],
+  "meditech": [
+    {
+      "file": "ships/small/meditech/medtech_red_off.glb",
+      "flightFile": "ships/small/meditech/medtech_red_flight.glb"
+    },
+    {
+      "file": "ships/small/meditech/medtech_turquoise_off.glb",
+      "flightFile": "ships/small/meditech/medtech_turquoise_flight.glb"
+    },
+    {
+      "file": "ships/small/meditech/medtech_white_off.glb",
+      "flightFile": "ships/small/meditech/medtech_white_flight.glb"
+    }
+  ],
+  "pearce-x6": [
+    {
+      "file": "ships/small/pearce_x6/x6_graphite_off.glb",
+      "flightFile": "ships/small/pearce_x6/x6_graphite_flight.glb"
+    },
+    {
+      "file": "ships/small/pearce_x6/x6_red_off.glb",
+      "flightFile": "ships/small/pearce_x6/x6_red_flight.glb"
+    },
+    {
+      "file": "ships/small/pearce_x6/x6_white_off.glb",
+      "flightFile": "ships/small/pearce_x6/x6_white_flight.glb"
+    }
+  ],
+  "rayfam": [
+    {
+      "file": "ships/small/rayfam/rayfam_purple_off.glb",
+      "flightFile": "ships/small/rayfam/rayfam_purple_flight.glb"
+    },
+    {
+      "file": "ships/small/rayfam/rayfam_teal_off.glb",
+      "flightFile": "ships/small/rayfam/rayfam_teal_flight.glb"
+    },
+    {
+      "file": "ships/small/rayfam/rayfam_yellow_off.glb",
+      "flightFile": "ships/small/rayfam/rayfam_yellow_flight.glb"
+    }
+  ],
+  "shipit": [
+    {
+      "file": "ships/small/calico_shipit/shipit_blue_off.glb",
+      "flightFile": "ships/small/calico_shipit/shipit_blue_flight.glb"
+    },
+    {
+      "file": "ships/small/calico_shipit/shipit_red_off.glb",
+      "flightFile": "ships/small/calico_shipit/shipit_red_flight.glb"
+    },
+    {
+      "file": "ships/small/calico_shipit/shipit_white_off.glb",
+      "flightFile": "ships/small/calico_shipit/shipit_white_flight.glb"
+    }
+  ],
+  "ruch-prototype": [
+    {
+      "file": "ships/xxsmall/ruch_prototype/ruch_white_off.glb",
+      "flightFile": "ships/xxsmall/ruch_prototype/ruch_white_flight.glb"
+    }
+  ],
+  "jetjet": [
+    {
+      "file": "ships/xsmall/jetjet/jetjet_teal_parked.glb",
+      "flightFile": "ships/xsmall/jetjet/jetjet_teal_flight.glb"
+    }
+  ],
+  "busan-thrill": [
+    {
+      "file": "ships/small/busan_thrill/thrill_obsidian_off.glb",
+      "flightFile": "ships/small/busan_thrill/thrill_obsidian_flight.glb"
+    },
+    {
+      "file": "ships/small/busan_thrill/thrill_red_off.glb",
+      "flightFile": "ships/small/busan_thrill/thrill_red_flight.glb"
+    },
+    {
+      "file": "ships/small/busan_thrill/thrill_silver_off.glb",
+      "flightFile": "ships/small/busan_thrill/thrill_silver_flight.glb"
+    }
+  ],
+  "pearce-x4": [
+    {
+      "file": "ships/xxsmall/pearce x 4/spacebike_blue_off.glb",
+      "flightFile": "ships/xxsmall/pearce x 4/spacebike_blue_on.glb"
+    },
+    {
+      "file": "ships/xxsmall/pearce x 4/spacebike_red_off.glb",
+      "flightFile": "ships/xxsmall/pearce x 4/spacebike_red_on.glb"
+    },
+    {
+      "file": "ships/xxsmall/pearce x 4/spacebike_white_off.glb",
+      "flightFile": "ships/xxsmall/pearce x 4/spacebike_white_on.glb"
+    },
+    {
+      "file": "ships/xxsmall/pearce x 4/spacebike_yellow_off.glb",
+      "flightFile": "ships/xxsmall/pearce x 4/spacebike_yellow_on.glb"
+    }
+  ],
+  "scud": [
+    {
+      "file": "ships/xsmall/scud/scud_orange_off.glb",
+      "flightFile": "ships/xsmall/scud/scud_orange_flight.glb"
+    },
+    {
+      "file": "ships/xsmall/scud/scud_silver_off.glb",
+      "flightFile": "ships/xsmall/scud/scud_silver_flight.glb"
+    },
+    {
+      "file": "ships/xsmall/scud/scud_teal_off.glb",
+      "flightFile": "ships/xsmall/scud/scud_teal_flight.glb"
+    }
+  ],
+  "airbike": [
+    {
+      "file": "ships/xxsmall/fimbul Airbike/airbike_blue_off.glb",
+      "flightFile": "ships/xxsmall/fimbul Airbike/airbike_blue_full.glb"
+    },
+    {
+      "file": "ships/xxsmall/fimbul Airbike/airbike_gray_off.glb",
+      "flightFile": "ships/xxsmall/fimbul Airbike/airbike_gray_full.glb"
+    },
+    {
+      "file": "ships/xxsmall/fimbul Airbike/airbike_orange_off.glb",
+      "flightFile": "ships/xxsmall/fimbul Airbike/airbike_orange_full.glb"
+    },
+    {
+      "file": "ships/xxsmall/fimbul Airbike/airbike_red_off.glb",
+      "flightFile": "ships/xxsmall/fimbul Airbike/airbike_red_full.glb"
+    },
+    {
+      "file": "ships/xxsmall/fimbul Airbike/airbike_white_off.glb",
+      "flightFile": "ships/xxsmall/fimbul Airbike/airbike_white_full.glb"
+    },
+    {
+      "file": "ships/xxsmall/fimbul Airbike/airbike_yellow_off.glb",
+      "flightFile": "ships/xxsmall/fimbul Airbike/airbike_yellow_full.glb"
+    }
+  ],
+  "busan-pulse": [
+    {
+      "file": "ships/xxsmall/busan_pulse/busan_pulse_graphite_folded.glb",
+      "flightFile": "ships/xxsmall/busan_pulse/busan_pulse_graphite_flight.glb"
+    },
+    {
+      "file": "ships/xxsmall/busan_pulse/busan_pulse_silver_folded.glb",
+      "flightFile": "ships/xxsmall/busan_pulse/busan_pulse_silver_flight.glb"
+    }
+  ],
+  "ruch": [
+    {
+      "file": "ships/xxsmall/ruch/ruch_white_off.glb",
+      "flightFile": "ships/xxsmall/ruch/ruch_white_flight.glb"
+    }
+  ],
+  "opal": [
+    {
+      "file": "ships/xxsmall/opal_jet/opal_jet_white_off.glb",
+      "flightFile": "ships/xxsmall/opal_jet/opal_jet_white_flight.glb"
+    },
+    {
+      "file": "ships/xxsmall/opal_jet/opal_jet_yellow_off.glb",
+      "flightFile": "ships/xxsmall/opal_jet/opal_jet_yellow_flight.glb"
+    }
+  ],
+  "solos": [
+    {
+      "file": "ships/xxsmall/solos/solos_red_off.glb",
+      "flightFile": "ships/xxsmall/solos/solos_red_flight.glb"
+    },
+    {
+      "file": "ships/xxsmall/solos/solos_silver_off.glb",
+      "flightFile": "ships/xxsmall/solos/solos_silver_flight.glb"
+    }
+  ],
+  "niruch": [
+    {
+      "file": "ships/xsmall/niruch/niruch_gold_off.glb",
+      "flightFile": "ships/xsmall/niruch/niruch_gold_flight.glb"
+    },
+    {
+      "file": "ships/xsmall/niruch/niruch_silver_off.glb",
+      "flightFile": "ships/xsmall/niruch/niruch_silver_flight.glb"
+    }
+  ]
+};
+export function islandBerthShip(base:PilotShip,planet:string,seed:number):PilotShip {
+  if(!["first","akenat","ioki","pearce","fable","opus"].includes(planet))return base;
+  const pairs=BERTH_PAIRS[base.id];
+  if(!pairs?.length)return base;
+  const index=(Number(seed)>>>0)%(pairs.length+1);
+  return index===0?base:{...base,...pairs[index-1]};
+}
 export const ISLAND_SHIPS = PILOT_SHIPS.map((ship) => ship.file);
 
 /** Only road-safe racers are used in Shoal Race. Combat and cargo hulls stay on the island/showcase. */
@@ -107,7 +363,16 @@ export const RACE_SHIP_FORMS = PILOT_SHIPS.filter((ship) => ship.planetRace).map
 }));
 
 export function shipNose(file: string) {
-  return [...PILOT_SHIPS, ...ASTEROID_SHOW].find((ship) => ship.flightFile === file || ship.file === file)?.nose ?? "";
+  const base=[...PILOT_SHIPS, ...ASTEROID_SHOW].find((ship) => ship.flightFile === file || ship.file === file);
+  if(base)return base.nose;
+  for(let i=1;i<=JETJET_SHOWCASE_COLORS.length;i++){
+    const variant=showcaseShip("jetjet",i);
+    if(variant.file===file||variant.flightFile===file)return variant.nose;
+  }
+  for(const [id,pairs] of Object.entries(BERTH_PAIRS)){
+    if(pairs.some(p=>p.file===file||p.flightFile===file))return pilotShip(id).nose;
+  }
+  return "";
 }
 
 export function raceLength(file: string) {

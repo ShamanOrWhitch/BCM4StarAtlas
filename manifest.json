@@ -1,0 +1,91 @@
+{
+  "task": "IDEA-006-crab-houses",
+  "seed": "20261116",
+  "source": "the accepted island crystals of the first planet (mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/assembled/crystal_rock_*.glb)",
+  "generator": {
+    "path": "tools/crab-crystal/generate.mjs",
+    "bytes": 30859,
+    "sha256": "fbb59e00df715cdca69e8d66d6f99e33299a5addb40c47459d7b401f5c9ffb48"
+  },
+  "coordinateSystem": "Y-up, meters; the house stands on y=0, the rock rides on the back of the crab",
+  "shell": "the stock crystal, node for node and vertex for vertex (786 triangles, 9 nodes); only a crab was added under it. The nine rock nodes keep the accepted rotation and scale and are shifted by the seating offset (0; 0.0065; -0.0796) so the rock rests on the carapace",
+  "nodes": {
+    "Crab_house": "the house node, the parent of the nine stock rock nodes; it carries the whole prop",
+    "Crab_root": "the root of the crab rig, the parent of the body",
+    "Crab_body": "the carapace with the eye stalks",
+    "Crab_eye_L, Crab_eye_R": "the eyes, the pivot is the stalk tip",
+    "Crab_arm_L, Crab_arm_R": "the upper arms, the pivot is the shoulder joint",
+    "Crab_pincer_L, Crab_pincer_R": "the pincers, the pivot is the elbow joint",
+    "Crab_leg_1_L .. Crab_leg_4_R": "the upper legs, the pivot is the hip joint",
+    "Crab_leg_*_lower": "the lower legs, the pivot is the knee joint"
+  },
+  "roles": "node.extras.role (house, root, carapace, eye, arm, claw, leg) and node.extras.joint (eye, shoulder, elbow, hip, knee)",
+  "runtime": {
+    "walk": "the legs swing in an alternating gait, the knees bend, the carapace bobs, the eyes follow the player",
+    "burrow": "the crab sinks into the sand and the house sinks with it; only the rock is left on the sand",
+    "surface": "the crab comes out next to the house and waits - this is the catch window",
+    "catch": "possible only while the crab sits above the sand (phase \"exposed\") and the player is within 2.6 m"
+  },
+  "budget": {
+    "triangles": 1420,
+    "primitives": 32,
+    "images": 0,
+    "joints": 24,
+    "nodes": 34,
+    "limit": 1500
+  },
+  "files": [
+    {
+      "file": "mini-sim/first-planet/mesh/crystal_amber.glb",
+      "triangles": 1420,
+      "bytes": 126524,
+      "sha256": "26d320ed009bc424700cfbeb0d743eb17ee21f9549e2fa3d17bb6f4efe1c87dc",
+      "shellTriangles": 786,
+      "crabTriangles": 634,
+      "bounds": {
+        "min": [-1.8355, 0, -1.6246],
+        "max": [1.8225, 1.8008, 1.9464]
+      }
+    },
+    {
+      "file": "mini-sim/first-planet/mesh/crystal_cyan.glb",
+      "triangles": 1420,
+      "bytes": 126528,
+      "sha256": "2a24dd44219fc030dcd40c35d781389375e4aeff654fdda2562e54599788065b",
+      "shellTriangles": 786,
+      "crabTriangles": 634,
+      "bounds": {
+        "min": [-1.8355, 0, -1.6246],
+        "max": [1.8225, 1.8008, 1.9464]
+      }
+    },
+    {
+      "file": "mini-sim/first-planet/mesh/crystal_violet.glb",
+      "triangles": 1420,
+      "bytes": 126528,
+      "sha256": "05607b9b2e7a2b0e41f38eb51eea402d2e746311c9861df4aa5521a6beb1430a",
+      "shellTriangles": 786,
+      "crabTriangles": 634,
+      "bounds": {
+        "min": [-1.8355, 0, -1.6246],
+        "max": [1.8225, 1.8008, 1.9464]
+      }
+    }
+  ],
+  "code": {
+    "crab.ts": "the deterministic state machine of the herd (home, running, burrowing, buried, surfacing, exposed, caught)",
+    "crab-rig.ts": "the procedural animation of the rig: gait, knees, bob, eyes, pincers, sway, sink",
+    "bake.ts": "fitCrabHouse(): the role and joint discovery of a loaded house",
+    "scene.ts": "loadCrabHouseProp(), animateCrabHouse(), crabAlert(), crabStats(), crabView()",
+    "sim.ts": "the herd in the save, the prompt of a crab and the catch of a crystal",
+    "vite.config.ts": "the mesh middleware of the island: own mesh first, the shared library as the fallback"
+  },
+  "tests": {
+    "scripts/first-planet-crab-house.test.mjs": "11/11 - the hierarchy, the budget and the rig of the three houses, plus the vertex for vertex identity of the rock with the accepted crystal_rock_*.glb",
+    "scripts/first-planet-crab-house.qa.mjs": "browser QA: the quest, the walk, the sand, the prompt, the catch and the save",
+    "scripts/island-day-night.test.mjs": "21/21 - the rock of the house is still the stock rock",
+    "scripts/first-planet-planet-layout.test.mjs": "5/5",
+    "scripts/first-planet-scene-imports.test.mjs": "4/4",
+    "scripts/planet-content.test.mjs": "11/11 - the collect quest is played through the crabs"
+  }
+}

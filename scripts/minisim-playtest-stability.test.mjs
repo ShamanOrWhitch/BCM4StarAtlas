@@ -132,3 +132,65 @@ test("Mini-Sim 0.11.23 and Tower 0.2.67 versions agree across PHP and UI", () =>
   assert.match(towerPhp, /define\('BCM_TOWER_VERSION', '0\.2\.69'\)/);
   assert.match(tower, /const TOWER_VERSION = "0\.2\.69"/);
 });
+
+
+test("Dec09 station texture loader bounds desktop/mobile and closes late owned bitmaps", async () => {
+ const start=mini.indexOf("  const ownedTextureBitmaps = new WeakSet();");
+ const end=mini.indexOf("  function textured(",start);
+ assert.ok(start>=0&&end>start);
+ const source=mini.slice(start,end);
+ const img={naturalWidth:2048,naturalHeight:1024};
+ const document={createElement:()=>({getContext:()=>({drawImage(){}})})};
+ const load=(mobile,window,released=false)=>new Script(source+"\n({makeTextureSource,acceptTextureSource,retiredTextureMaterials})").runInNewContext({window,document,isMobileTextureMode:()=>mobile,miniSimReleased:released});
+ for(const [mobile,window,cap] of [[false,{},1024],[true,{},640],[false,{createImageBitmap:()=>Promise.reject(Error("decode"))},1024]]){
+  const api=load(mobile,window);
+  const out=await new Promise(resolve=>api.makeTextureSource(img,resolve));
+  assert.equal(out.width,cap);assert.equal(out.height,cap/2);
+ }
+ const bitmap={closed:0,close(){this.closed++;}};
+ const api=load(false,{createImageBitmap:(_img,opts)=>{assert.equal(opts.imageOrientation,"flipY");return Promise.resolve(bitmap);}});
+ const decoded=await new Promise(resolve=>api.makeTextureSource(img,resolve));
+ const material={};api.retiredTextureMaterials.add(material);
+ assert.equal(api.acceptTextureSource(material,decoded),false);
+ assert.equal(api.acceptTextureSource(material,decoded),false);
+ assert.equal(bitmap.closed,1);
+ const small={naturalWidth:256,naturalHeight:128};
+ assert.equal(await new Promise(resolve=>api.makeTextureSource(small,resolve)),small);
+ const course=mini.slice(mini.indexOf("function buildRoom0Labyrinth("),mini.indexOf("const parentNode = race.parent;"));
+ assert.match(course,/releaseRoom0Racers\(\);[\s\S]*disposeFlightVisual\(race\.group\)/);
+});
+
+
+test("Dec09 Mini-Sim exact asset paths fail closed and unique aliases are order-independent",()=>{
+ const a=mini.indexOf("  const byName = Object.create(null);"),b=mini.indexOf("  function parseLabyrinthSeed(",a);
+ assert.ok(a>=0&&b>a);
+ const assets=[{name:"mesh/ships/alpha/flight.glb",url:"/alpha"},{name:"mesh/ships/beta/flight.glb",url:"/beta"},{name:"wall1.png",url:"/root-wall"},{name:"other/wall1.png",url:"/other-wall"},{name:"music/only.mp3",url:"/only"},{name:"legacy\\folder\\one.png",url:"/one"}];
+ for(const list of [assets,[...assets].reverse()]){
+  const lookup=new Script(mini.slice(a,b)+"\nassetUrl").runInNewContext({assets:list});
+  for(const [name,expected] of [["mesh/ships/missing/flight.glb",""],["flight.glb",""],["mesh/ships/BETA/flight.glb","/beta"],["wall1.png","/root-wall"],["only.mp3","/only"],["./legacy/folder/one.png","/one"],["missing/only.mp3",""],["absent.png",""]]) assert.equal(lookup(name),expected,name);
+ }
+});
+
+
+test("Dec09 backside doors use real hysteresis and reverse without snapping",()=>{
+ const a=mini.indexOf("  function updateBacksideDoors("),z=mini.indexOf("  function updateBacksideCamouflage(",a);
+ assert.ok(a>=0&&z>a);
+ const ship={position:{x:13,y:0,z:0}},panel={doorEligible:true,normalAxis:"x",normalSign:1,tangentA:"y",tangentB:"z",halfA:3,halfB:3,base:{x:0,y:0,z:0},doorState:"OPEN",doorProgress:1,doorStyle:"slide"};
+ const fn=Function("ship","backside","applyBacksideDoorPose",mini.slice(a,z)+";return updateBacksideDoors")(ship,{panels:[panel]},()=>{});
+ fn(.1,0);assert.equal(panel.doorState,"OPEN");assert.equal(panel.doorProgress,1);
+ ship.position.x=15;fn(.1,0);assert.equal(panel.doorState,"CLOSING");const partial=panel.doorProgress;
+ ship.position.x=11;fn(.02,0);assert.equal(panel.doorState,"OPENING");assert.ok(panel.doorProgress>partial&&panel.doorProgress<1);assert.equal(panel.doorStyle,"slide");
+ ship.position.y=10;fn(.1,0);assert.equal(panel.doorState,"CLOSING");
+});
+test("Dec09 station gate reverses on approach and stays open while approaching",()=>{
+ const a=mini.indexOf("  function updateDoorUnit("),z=mini.indexOf("  function updateDoor(dt)",a);
+ assert.ok(a>=0&&z>a);
+ let distance=7;
+ const unit={mesh:{position:{distanceTo:()=>distance,clone:()=>({sub(){return this},length:()=>distance,normalize(){return this}})}},state:"CLOSING",style:"wipe",progress:.5,speed:1,away:3};
+ const THREE={Vector3:class{applyQuaternion(){return this}dot(){return 1}}};
+ const fn=Function("THREE","ship","returnDoor","applyDoorUnit","setStatus",mini.slice(a,z)+";return updateDoorUnit")(THREE,{position:{z:0},quaternion:{}},{},()=>{},()=>{});
+ fn(unit,.1,"door");assert.equal(unit.state,"OPENING");assert.equal(unit.progress,.6);assert.equal(unit.style,"wipe");
+ fn(unit,1,"door");assert.equal(unit.state,"OPEN");
+ fn(unit,5,"door");assert.equal(unit.state,"OPEN");
+ distance=9;fn(unit,4,"door");assert.equal(unit.state,"CLOSED");
+});

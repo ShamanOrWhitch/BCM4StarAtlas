@@ -87,3 +87,24 @@ test("the page loads the boulder atlas before the open space", () => {
   assert.match(read("mini-sim/bcm-mini-sim.php"), /'bcm-oni-boulders-atlas', BCM_MINI_SIM_URL \. 'assets\/js\/oni-boulders-atlas\.js'/);
   assert.match(read("tools/minisim-qa/standalone-shell.html"), /oni-boulders-atlas\.js/);
 });
+
+test("T05: all nine library variants appear in real ONI maze seeds, but most original boulders remain", () => {
+  const w=page(), K=w.BCMSectorKinds, S=w.BCMSectorSpace;
+  const seen=new Set();
+  for(let x=-3;x<=3;x++) for(let y=-3;y<=3;y++){
+    const info=K.at(K.START.x+x,K.START.y+y);
+    if(!info.maze)continue;
+    const near=S.nearLayout(info), variants=near.filter(b=>b.libraryModel);
+    assert.equal(variants.length,3);
+    assert.ok(near.length-variants.length>=7);
+    assert.equal(JSON.stringify(near),JSON.stringify(S.nearLayout(info)));
+    for(const b of variants){
+      assert.ok(b.libraryModel.startsWith("oni_asteroids/"));
+      assert.equal(b.libraryModel.includes("boulder_"), b.boulder.set==="graffiti");
+      seen.add(b.libraryModel);
+      assert.ok(readFileSync(new URL("mini-sim/assets/mesh/"+b.libraryModel,ROOT)).length>0);
+    }
+  }
+  assert.equal(seen.size,9);
+  for(const r of S.layout(K.at(25,25)).rocks) assert.equal(r.libraryModel,undefined);
+});

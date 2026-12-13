@@ -113,3 +113,28 @@ test("рев. 39: стрелок ◀ ▶ в разметке руления не
   // Панель управления остаётся: виджет в разметке и подписка на кнопки живы.
   assert.match(src, /overlay\.querySelector\("\.bcm-warp-touch-controls"\)/);
 });
+
+// #406: restore the owner's D-135 visual acceptance, without changing steering or collisions.
+test("owner D-135: rejected decorative stripe modes cannot be activated", () => {
+  const { h } = startWarp();
+  const bridge = h.sandbox.BCMWarpBridge.flight;
+  assert.equal(bridge.defaults.stripes, "off");
+  for (const mode of ["wave", "braid", "ring", "auto"]) {
+    assert.equal(bridge.setStripes(mode), "off");
+    assert.equal(bridge.stripes().mode, "off");
+  }
+});
+
+test("owner 0.17.138: touch arrows only for the active touch device", () => {
+  const { h } = startWarp();
+  const overlay = h.root.children.find(el => el.className === "bcm-warp-overlay");
+  assert.ok(overlay);
+  const panel = overlay.querySelector(".bcm-warp-touch-controls");
+  assert.equal(panel.hidden, true, "desktop must not see touch arrows");
+  h.sandbox.BCMInputDevice = { kind: "touch" };
+  h.pump(0.1);
+  assert.equal(panel.hidden, false, "touch controls must remain usable");
+  h.sandbox.BCMInputDevice.kind = "pad";
+  h.pump(0.1);
+  assert.equal(panel.hidden, true, "gamepad must not see touch arrows");
+});

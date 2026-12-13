@@ -52,3 +52,26 @@ test("a Ring cell takes its walls, floor and door from the tiles, by the cell's 
   assert.match(look, /node\.y/, "the theme does not follow the cell's floor");
   assert.match(look, /node\.wallAsset/, "the cell's wallAsset no longer picks the variant");
 });
+
+test("actual Ring atlas callback cuts 64px tiles, keeps role repeats and ignores disposed or malformed worlds",()=>{
+  const src=read("mini-sim/assets/js/ring-platformer.js");
+  const a=src.indexOf("        const ringTiles = { ready:"),b=src.indexOf("        const room = new THREE.Group();",a);
+  assert.ok(a>=0&&b>a);
+  function setup(width=512,disposed=false){
+    let image,applied=0,draws=[];
+    const world={disposed,cellPath:{},textures:[]};
+    const config={assets:[{name:"ring-tiles.webp",url:"fixture"}]};
+    const THREE={RepeatWrapping:1,CanvasTexture:class{constructor(image){this.image=image;this.repeat={set:(...v)=>this.repeats=v};}}};
+    const document={createElement:()=>({getContext:()=>({drawImage:(...args)=>draws.push(args.slice(1))})})};
+    class Image{constructor(){image=this;this.width=width;this.height=512;}}
+    const tiles=new Function("world","config","THREE","document","Image","applyRingCellLook",src.slice(a,b)+";return ringTiles;")(world,config,THREE,document,Image,()=>applied++);
+    return {tiles,world,draws,finish:()=>image.onload(),applied:()=>applied};
+  }
+  const a1=setup();a1.finish();assert.equal(a1.tiles.ready,true);assert.equal(a1.applied(),1);
+  assert.equal(a1.draws.length,16);assert.deepEqual(a1.draws[15],[384,384,128,128,0,0,64,64]);
+  const tex=a1.tiles.get(3,"floor");assert.deepEqual(tex.repeats,[6,2]);assert.equal(tex.image.width,64);
+  assert.equal(a1.tiles.get(3,"floor"),tex);assert.equal(a1.world.textures.length,1);
+  a1.world.disposed=true;assert.equal(a1.tiles.get(4,"wall"),null);
+  const late=setup();late.world.disposed=true;late.finish();assert.equal(late.draws.length,0);assert.equal(late.applied(),0);
+  const bad=setup(256);bad.finish();assert.equal(bad.tiles.ready,false);assert.equal(bad.tiles.get(0,"wall"),null);
+});

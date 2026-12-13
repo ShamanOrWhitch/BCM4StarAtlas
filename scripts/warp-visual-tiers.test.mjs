@@ -77,22 +77,25 @@ test("Warp keeps uncluttered longitudinal strips and clearly visible collision h
   assert.match(warp, /window\.BCMDeepSpaceWarpSetDriveSlot = \(slotSize\) =>/);
 });
 
-test("Warp multiplier and displayed speed ramp faster from 1x to 12x", () => {
+test("Warp starts at 4x, reaches 24x, boosts up to 30x and keeps the 42-second course", () => {
   const start = warp.indexOf("function warpNormalizedTime");
   const end = warp.indexOf("function tubeSectionBlend", start);
   assert.ok(start >= 0 && end > start, "Warp speed helpers should exist");
-  const speed = new Script(warp.slice(start, end) + "\n({ warpSpeedMultiplier, warpCourseProgress });")
+  const speed = new Script(warp.slice(start, end) + "\n({ warpSpeedMultiplier, warpCourseProgress, warpPilotSpeed, buildWarpCourse });")
     .runInNewContext({ WARP_DURATION: 42 });
-  assert.equal(speed.warpSpeedMultiplier(0), 1);
-  assert.equal(speed.warpSpeedMultiplier(42), 12);
+  assert.equal(speed.warpSpeedMultiplier(0), 4);
+  assert.equal(speed.warpSpeedMultiplier(42), 24);
+  assert.equal(speed.warpPilotSpeed(0, false, 0.76), 4);
+  assert.equal(speed.warpPilotSpeed(42, false, 1.14), 24);
+  assert.equal(speed.warpPilotSpeed(42, true, 1.14), 30);
   assert.equal(speed.warpCourseProgress(0), 0);
   assert.equal(speed.warpCourseProgress(42), 1);
-  assert.match(warp, /const t = Math\.pow\(warpNormalizedTime\(elapsed\), 0\.60\)/);
-  assert.match(warp, /return Math\.pow\(12, t\)/);
-  assert.match(warp, /return \(warpSpeedMultiplier\(elapsed\) - 1\) \/ 11/);
-  assert.match(warp, /const courseLayerCount = 24/);
-  assert.match(warp, /const typeRoll = rng\(\)/);
-  assert.match(warp, /Math\.max\(1, Math\.min\(12,/);
+  assert.match(warp, /const WARP_DURATION = 42;/);
+  for(let i=1;i<=42;i++) assert.ok(speed.warpSpeedMultiplier(i)>speed.warpSpeedMultiplier(i-1));
+  const layers=speed.buildWarpCourse(()=>0.5);
+  assert.equal(layers.length,24);
+  assert.ok(layers.every((l,i)=>i===0 || l.at-layers[i-1].at>1.4));
+  assert.match(warp, /const speed = warpPilotSpeed\(state.elapsed, boosted,/);
   assert.match(warp, /tubeMeta\.textContent[\s\S]{0,180}"SPEED " \+ speed\.toFixed\(1\)/);
   assert.match(warp, /if \(distance > 0\.36 \|\| distance <= 0\) return null/);
   assert.match(warp, /return Math\.min\(1, 0\.055 \/ \(distance \+ 0\.05\)\)/);
@@ -210,4 +213,33 @@ test("Mini-Sim cache/version contracts are synchronized", () => {
   assert.ok(plugin.includes(`BCM_MINI_SIM_VERSION', '${miniVersion}'`));
   assert.ok(plugin.includes(`SPACE LABYRINTH — ${miniVersion}`));
   assert.ok(qa.includes("const miniVersion = miniPhp.match"));
+});
+
+
+test("Dec09 Warp sketch resolver chooses canonical directory over duplicate basenames", () => {
+ const source=section(warp,"    function warpSketchUrl(","    function warpSketchName(");
+ const run=config=>new Script(source+"\nwarpSketchUrl('01-star-tunnel.svg')").runInNewContext({config,warpSketchBaseUrl:()=>config.warpSketchBaseUrl||"/canonical/"});
+ const duplicate={name:"js/scetchs/01-star-tunnel.svg",url:"/wrong/"},canonical={name:"scetchs/01-star-tunnel.svg",url:"/right/"};
+ assert.equal(run({assets:[duplicate,canonical]}),"/right/");
+ assert.equal(run({assets:[canonical,duplicate]}),"/right/");
+ assert.equal(run({assets:[duplicate]}),"/canonical/01-star-tunnel.svg");
+ assert.equal(run({assets:[canonical],warpSketchBaseUrl:"/custom/"}),"/custom/01-star-tunnel.svg");
+ assert.equal(run({assets:[{url:"https://example.test/plugin/assets/scetchs/01-star-tunnel.svg?cache=1"}]}),"https://example.test/plugin/assets/scetchs/01-star-tunnel.svg?cache=1");
+});
+
+test("successive Warp launches reverse axial roll without reversing forward travel", () => {
+  const launchRoll = warp.match(/^\s*state\.tubeRollDirection = .*;$/m)?.[0] || "";
+  const tickRoll = warp.match(/^\s*state\.tubeRoll = Number\(state\.tubeRoll.*;$/m)?.[0];
+  assert.ok(tickRoll);
+  const run = new Script(`((warpRun) => {
+    const state = { tubeRoll: 0, elapsed: 0 };
+    const dt = 1, rollRates = [1], tubeSectionBlend = () => ({ value: 1 });
+    ${launchRoll}
+    ${tickRoll}
+    return state.tubeRoll;
+  })`).runInNewContext();
+  assert.ok(run(1) > 0);
+  assert.equal(run(2), -run(1));
+  assert.equal(run(3), run(1));
+  assert.match(warp, /state\.tubeTravel \+= dt \* speed \* 1\.48/);
 });

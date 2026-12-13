@@ -83,6 +83,8 @@ test("BUG-070 g3-26036: a reachable proven deadlock has a restart signal", async
   const scan=core.createDeadlockScan?.(b,30000);
   const verdict=scan?.advance(30000);
   assert.equal(verdict?.status ?? "unreported","deadlock","proof exhausted "+proof.states+" states, game still reports "+b.state);
+  assert.ok(verdict.states < proof.states, "runtime search must not explore redundant time/motion variants: "+verdict.states+" vs "+proof.states);
+  console.log("[SUPAFLEX-PROOF-STATES]",JSON.stringify({room:room.id,independent:proof.states,runtime:verdict.states}));
 });
 test("BUG-070 critic reports wins, not rooms abandoned",async()=>{
   const {critique}=await import("../tools/supaflex/critic.mjs");
@@ -187,4 +189,83 @@ test("BUG-070 live medium: actual door rooms must count legal plate progress wit
    assert.ok(plateOnly>0,id+" has real plate-only progress");
    assert.equal(unrecognized,0,id+" plate-only progress wrongly consumes live bot patience");
  }
+});
+
+
+test("BUG-070 search keeps slime phase and next move's biter reaction while dropping old ballMoved",async()=>{
+ const {solve}=await import("../tools/supaflex/solve.mjs");
+ const fixtures=[{sides:[["########","#@  * E#","#  s   #","########"],null]},{sides:[["########","#@  * E#","#  k   #","########"],null]}];
+ for(const f of fixtures)for(const parity of [0,1]){
+   const b=core.createBoard(f);b.ticks=parity;
+   const expected=solve(null,30000,b);assert.ok(expected.path!==null,"fixture must be solvable");
+   const a=core.createDeadlockScan(b,30000).advance(30000);
+   b.ballMoved=!b.ballMoved;
+   const other=core.createDeadlockScan(b,30000).advance(30000);
+   assert.equal(a.status,"winnable");assert.deepEqual(other,a);
+ }
+});
+
+
+test("SupaFlex disk and context rebase provide a full idle interval without swallowing new directions",async()=>{
+  const {createStepper,rebaseStepper,step}=await import("../mini-sim/first-planet/src/game/supaflex/input.ts");
+  const st=createStepper();
+  rebaseStepper(st,1000);
+  assert.equal(step(st,"W",1479),false);
+  assert.equal(step(st,"W",1480),true);
+  rebaseStepper(st,2000,"R");
+  assert.equal(step(st,"R",2001),false);
+  assert.equal(step(st,"R",2170),true);
+  assert.equal(step(st,"L",2171),true);
+  rebaseStepper(st,4000);
+  assert.equal(step(st,"W",4001),false);
+  assert.equal(step(st,"U",4002),true);
+});
+test("a disk edge gets a complete fuse interval even if the idle tick was about to fire",async()=>{
+  const {timedChoice}=await import("../tools/supaflex/critic.mjs");
+  const {createStepper}=await import("../mini-sim/first-planet/src/game/supaflex/input.ts");
+  const b=core.createBoard({sides:[["#########","#@f  % E#","#########"],null]});
+  core.move(b,"R");
+  const clock={now:479,stepper:createStepper()};
+  clock.stepper.last=0;
+  timedChoice(b,"B",clock,250);
+  assert.equal(b.bombs.length,1);
+  assert.equal(b.bombs[0].t,2,"no extra idle tick after disk input");
+});
+test("critic clone preserves hidden door circuit and real blast progress",async()=>{
+  const {clone}=await import("../tools/supaflex/solve.mjs");
+  const {browserProgress}=await import("../tools/supaflex/critic.mjs");
+  const b=core.createBoard({sides:[["###########","#@ o_     #","#.###.#####","#..o D   E#","###########"],null]});
+  for(const d of "RRLLDDRRR")core.move(b,d);
+  const copied=clone(b);core.move(copied,"R");
+  assert.equal(copied.sides[0].cells[3][5],"D");
+  assert.equal(b.sides[0].cells[3][5],"o");
+  const c=core.createBoard({sides:[["#########","#@f %  E#","#########"],null]});
+  const prior=browserProgress(c);
+  c.sides[0].cells[1][4]=" ";
+  assert.ok(browserProgress(c)>prior);
+});
+
+test("the independent solver can power both cross-face relay rooms", async () => {
+  const { solve } = await import("../tools/supaflex/solve.mjs");
+  const rooms = boardRooms(1);
+  for (const id of ["relay-reciprocal", "relay-gravity"]) {
+    const room = rooms.find(room => room.id === id);
+    assert.ok(room, id);
+    const { path } = solve(room, 60_001);
+    assert.ok(path, id + " has no route in the solver");
+    const board = core.createBoard(room);
+    for (const direction of path) core.move(board, direction);
+    assert.equal(board.state, "won", id);
+  }
+});
+
+test("the medium critic powers both cross-face relay rooms by play", () => {
+  const rooms = boardRooms(1);
+  for (const id of ["relay-reciprocal", "relay-gravity"]) {
+    const room = rooms.find(room => room.id === id);
+    assert.ok(room, id);
+    const result = playRoom(room, PROFILES.medium, rng(7919 + 104729));
+    assert.equal(result.won, true, id);
+    assert.equal(result.silentDeadEnds, 0, id);
+  }
 });

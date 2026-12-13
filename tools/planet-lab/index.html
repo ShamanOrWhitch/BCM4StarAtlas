@@ -44,7 +44,7 @@
         planet: q.get("planet") || undefined,
         sector: q.get("sx") != null ? { x: Number(q.get("sx")), y: Number(q.get("sy")) } : undefined,
         startMode: q.get("mode") === "race" ? "race" : undefined,
-        planetSeed: 7,
+        planetSeed: Number(q.get("planetSeed") || 7) >>> 0,
         raceSeed: 7,
         players: [{ species: q.get("species") || "Human", name: "Lab" }],
         // &planetAudio= / &supaflexAudio= (repository paths): the music the Tower config hands the planet.

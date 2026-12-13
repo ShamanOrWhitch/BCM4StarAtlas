@@ -98,3 +98,84 @@ test("standalone QA serves the GLB and exercises the actual asteroid scene with 
   assert.match(localQa, /07-asteroid-wall-crystal-closeup\.png/);
   assert.match(localQa, /inspection camera can render a mounted crystal without moving the ship/);
 });
+
+
+test("BUG-075: same temporary rubble edge and HP in flight and Ring; two hits reopen both directions", async()=>{
+  const ring=await read("mini-sim/assets/js/ring-platformer.js");
+  const same=warp.slice(warp.indexOf("    function rockPlugBetween("),warp.indexOf("    function publishAsteroidChart("));
+  const damage=warp.slice(warp.indexOf("    function damageRockPlug("),warp.indexOf('    window.addEventListener("bcm:ship-shot"'));
+  const chart=warp.slice(warp.indexOf("    function publishAsteroidChart("),warp.indexOf("    function enterAsteroidMaze("));
+  const state={},window={},notices=[];
+  const made=Function("state","window","mazeShotTell","hashSeed","spawnRockPlugDebris",same+chart+damage+";return {rockPlugBetween,damageRockPlug,publishAsteroidChart}")(state,window,(_m,t)=>notices.push(t),()=>0,()=>{});
+  const a={x:1,y:1,z:1},b={x:2,y:1,z:1},other={x:1,y:2,z:1};
+  let removed=0;
+  const plug={a,b,hp:2,broken:false,rocks:[{}],holder:{position:{clone:()=>({})},parent:{remove(){removed++}}}};
+  const maze=state.maze={active:true,seed:7,cells:[],rockPlugs:[plug]};
+  made.publishAsteroidChart(maze);assert.equal(window.BCMAsteroidChart.rockPlugs[0].hp,2);
+  assert.equal(made.rockPlugBetween(maze,a,b),plug);assert.equal(made.rockPlugBetween(maze,b,a),plug);
+  assert.equal(made.rockPlugBetween(maze,a,other),null);
+  assert.equal(made.damageRockPlug(maze,plug),true);assert.equal(window.BCMAsteroidChart.rockPlugs[0].hp,1);
+  assert.equal(made.rockPlugBetween(maze,a,b),plug);
+  assert.equal(made.damageRockPlug(maze,plug),true);assert.equal(removed,1);assert.equal(maze.rockPlugsBroken,1);
+  assert.equal(made.rockPlugBetween(maze,b,a),null);assert.equal(window.BCMAsteroidChart.rockPlugs.length,0);
+  assert.equal(made.damageRockPlug(maze,plug),false);
+  const enter=ring.slice(ring.indexOf("      function enterRingCell("),ring.indexOf("      const oldBackground"));
+  const player={ringCurrent:a,worldX:430,vx:4},path={current:a,homeX:420,half:9};
+  const world={cellPath:path,spawnX:-49};
+  const enterCell=Function("maze","window","updateHud","faceAsteroidRoute","applyRingCellLook",enter+";return enterRingCell")({rockPlugBetween:()=>plug},{},()=>{},()=>{},()=>{});
+  assert.equal(enterCell(world,b,"left",player),null);assert.equal(player.ringCurrent,a);assert.equal(path.current,a);
+  assert.equal(player.vx,0);assert.equal(player.worldX,428.45);
+  assert.match(ring,/if \(!Number\.isFinite\(x\)\) return;/);
+  // Test the current Ring targeting path against a real shared rubble edge.
+  const beamSource=ring.slice(ring.indexOf("      function ringBeamRubbleTarget("),ring.indexOf("      function renderCrewBeamShot("));
+  const getTarget=Function("maze",beamSource+";return ringBeamRubbleTarget;")({rockPlugBetween:(from,to)=>made.rockPlugBetween(maze,from,to)});
+  const facingPath={homeX:420,half:9,heading:"xp",opposite:{xp:"xn",xn:"xp",yp:"yn",yn:"yp"},neighbor:(node,dir)=>node===a&&dir==="xp"?b:node===b&&dir==="xn"?a:null};
+  plug.broken=false;plug.hp=2;
+  assert.equal(getTarget(facingPath,a,{worldX:425,facing:1},8).plug,plug);
+  assert.equal(getTarget(facingPath,b,{worldX:415,facing:-1},8).plug,plug);
+  assert.equal(getTarget(facingPath,a,{worldX:425,facing:-1},8),null);
+  plug.broken=true;
+  assert.equal(getTarget(facingPath,a,{worldX:425,facing:1},8),null);
+  assert.match(ring,/maze\.damageRockPlug\?\.\(plug\.plug\)/);
+  assert.match(ring,/rightNeighbor && !maze\.rockPlugBetween/);
+});
+
+
+test("Dec09 wall decode shares bounded image and never mutates a retired maze",()=>{
+ const start=warp.indexOf("    function boundedWallImage("),end=warp.indexOf("    function asteroidWallAssetPool(",start);
+ assert.ok(start>=0&&end>start);
+ const helper=warp.slice(start,end);
+ const a=warp.indexOf("          const texture = loader.load(asset.url, (loadedTexture) => {"),b=warp.indexOf("          texture.generateMipmaps = false;",a);
+ assert.ok(a>=0&&b>a);
+ const handler=warp.slice(a,b);
+ function fixture(live){
+  const image={naturalWidth:2048,naturalHeight:1024},loaded={image,needsUpdate:false},copy={image:null},maze={active:live},state={maze:live?maze:null};
+  const document={createElement:()=>({getContext:()=>({drawImage(){}})})};
+  const build=Function("maze","state","document","loaded","copy",helper+`
+const wallVariantsByAsset=[[]],wallTextureCopiesByAsset=[[copy]],wallTextures=[loaded],wallMaterials=[],fallbackTexture={image:{}},wallVariantTextures=[],asset={url:"a"},index=0;
+let success,failure;
+const loader={load(_url,on,_,off){success=on;failure=off;return loaded;}};
+`+handler+`
+return {success,failure,wallTextures,fallbackTexture};`);
+  const result=build(maze,state,document,loaded,copy);
+  result.success(loaded);const first=copy.image;result.failure();
+  return {first,loaded,changed:result.wallTextures[0]===result.fallbackTexture};
+ }
+ const dead=fixture(false);assert.equal(dead.first,null);assert.equal(dead.changed,false);assert.equal(dead.loaded.image,null);
+ const active=fixture(true);assert.equal(active.first.width,512);assert.equal(active.first.height,256);assert.equal(active.changed,true);
+});
+
+test("intact rubble sweeps whole ship movement in both directions and breaks cleanly",()=>{
+ const code=warp.slice(warp.indexOf("    function rayBox("),warp.indexOf("    function mazeShotTell("));
+ const {sweepRockPlugs}=new Function(code+";return {sweepRockPlugs}")();
+ const plug={box:{x:0,y:0,z:0,sx:1.6,sy:8,sz:8},hp:2,broken:false};
+ const maze={rockPlugs:[plug]};
+ for(const side of [-1,1]){
+   const hit=sweepRockPlugs(maze,{x:side*8,y:0,z:0},{x:-side*8,y:0,z:0},.7);
+   assert.equal(hit.plug,plug);assert.equal(hit.axis,"x");assert.ok(Math.abs(hit.x-side*1.515)<1e-6);
+ }
+ assert.equal(sweepRockPlugs(maze,{x:-8,y:6,z:0},{x:8,y:6,z:0},.7),null);
+ assert.equal(sweepRockPlugs(maze,{x:1.5,y:0,z:0},{x:4,y:0,z:0},.7),null);
+ plug.broken=true;
+ assert.equal(sweepRockPlugs(maze,{x:-8,y:0,z:0},{x:8,y:0,z:0},.7),null);
+});

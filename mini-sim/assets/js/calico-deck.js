@@ -130,8 +130,29 @@
     voyage=mountVoyage();
   }
 
-  function showTab(tab) {
+  let panelSpring = null;
+  function cancelPanelSpring() {
+    panelSpring?.cancel();
+    panelSpring = null;
+  }
+  // IDEA-079: a compositor-only impulse, never a delay or a new UI state.
+  function playPanelSpring(panel) {
+    const impulse = window.BCMCrewCore?.dampedImpulse;
+    if (!impulse || !panel.animate || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const duration = .32;
+    const frames = Array.from({length: 21}, (_, i) => {
+      const y = Math.max(-4, Math.min(4, -impulse(duration*i/20, 120, 5, 8, duration)));
+      return {transform: "translateY(" + y + "px)"};
+    });
+    panelSpring = panel.animate(frames, {duration: duration*1000, easing: "linear", id: "bcm-calico-panel-spring"});
+    const animation = panelSpring;
+    animation.onfinish = () => { if (panelSpring === animation) panelSpring = null; };
+  }
+
+  function showTab(tab, animate = false) {
     const showVoyage = !network && !!voyage && tab === "voyage";
+    const changed = voyagePanel.hidden === showVoyage;
+    if (changed) cancelPanelSpring();
     fitPanel.hidden = showVoyage;
     voyagePanel.hidden = !showVoyage;
     tabs.hidden = network || !voyage;
@@ -140,10 +161,11 @@
       item.setAttribute("aria-pressed", String((item.dataset.calicoTab === "voyage") === showVoyage));
     }
     voyage?.show(showVoyage && dialog.open);
+    if (animate && changed && dialog.open) playPanelSpring(showVoyage ? voyagePanel : fitPanel);
   }
   tabs.addEventListener("click", (event) => {
     const tab = event.target.closest("[data-calico-tab]");
-    if (tab) showTab(tab.dataset.calicoTab);
+    if (tab) showTab(tab.dataset.calicoTab, true);
   });
 
   for (const cell of core.CELLS) {
@@ -276,6 +298,7 @@
 
   function open(entry) {
     if (dialog.open) return;
+    cancelPanelSpring();
     source = entry.dataset.calicoEntry;
     network = source === "online";
     const warp = entry.closest(".bcm-warp-overlay");
@@ -376,6 +399,7 @@
     // Native dialog.close() queues its close event. A quick reopen may already
     // own a new pause and visible voyage by the time the old event arrives.
     if (dialog.open) return;
+    cancelPanelSpring();
     pausedApi?.pauseForWarp(false);
     pausedApi = null;
     voyage?.show(false);

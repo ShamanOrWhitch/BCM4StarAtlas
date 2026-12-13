@@ -1,20 +1,28 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { bake, settleNose, fitHeight, fitLength } from "./bake";
+import { bake, releaseBakedSource, createIslandHullLifetime, loadIslandPropWithFallback, retireRejectedLandmark, settleNose, fitHeight, fitLength, fitCrabHouse, islandPropFallback, type CrabHouse } from "./bake";
 import { bindCrewRig, type CrewRig } from "./rig";
+import { attachCrewPortrait, type CrewPerson } from "./crew-portrait";
+import { bowFlex, teacherLessonPose, type TeacherMove } from "../bboy/battle";
 import { bindCrewDance, type CrewDance, type DanceClip } from "../bboy/mocap";
 // The owner's 99, from DeepMotion, as the compact clip of bboy/mocap.ts (56 KB, made by tools/breakdance-lab).
 import CLIP_99 from "../../../../assets/breakdance/moves/99.clip.json";
-import { islandNightAmount, islandNightPalette, planetLook } from "./planet";
+import { pearceSolarSample, islandNightAmount, islandNightPalette, islandSkyFiles, islandLandingPadFile, islandGroundFiles, islandGroundWeights, planetLook } from "./planet";
 import { createSeededRandom } from "../seed";
-import { ASTEROID_SHOW, characterHeight, characterPath, PILOT_SHIPS, pilotShip, shipUrl, shipNose } from "@/game/ships";
+import { ASTEROID_SHOW, characterHeight, characterPath, PILOT_SHIPS, pilotShip, shipUrl, shipNose, showcaseShip, islandBerthShip } from "@/game/ships";
 import { libraryUrl, meshUrl, propUrl } from "../mesh-url";
 import { activeKeys } from "../input";
 import { createDanceRoom, type DanceRoom } from "../bboy/room";
-import { createSim, type Sim } from "./sim";
-import { cargoHeight } from "./events";
+import { createSim, type Sim, type SurfaceSurvival } from "./sim";
+import { escortPosition } from "./escort";
+import { CRAB_RULES } from "./crab";
+import { animateCrabHouse, crabAlert } from "./crab-rig";
+import { createCargoPresentation, cargoLandingBounce, cargoPickupPose } from "./events";
+import { shipLandingBounce } from "../spring";
 import { createOpusLook } from "./opus-look";
 import { applyLayout, currentLayout } from "./layout";
+import { planetPropPlan, desertSettlementPlan, desertScatterVariant, scatterVariantFits, oasisFlowerPlan, twinsunDecorCrystal } from "./planet-props";
+import { createPlacementAudit } from "./placement-audit";
 import { createFableLook } from "./fable-look";
 import {
   BIKE_PARK,
@@ -53,12 +61,15 @@ export type Phase = "gate" | "play" | "pause";
 
 export type IslandWorld = {
   sim: Sim;
+  netScene: THREE.Scene;
   frame: (now: number, phase: Phase) => void;
   paintMap: (canvas: HTMLCanvasElement) => void;
   resize: () => void;
   dispose: () => void;
   applyShip: (id?: string) => void;
   toggleTapeScreen: () => void;
+  requestTeacherDemo: (move: TeacherMove) => string;
+  stopTeacherDemo: () => void;
 };
 
 function makeLabel(text: string) {
@@ -193,7 +204,7 @@ export function createIsland(
   canvas: HTMLCanvasElement,
   onProps?: () => void,
   onLoadError?: (error: unknown) => void,
-  context: { planetSeed?: number; players?: Array<{ species?: string; name?: string }>; shipId?: string; planet?: string } = {},
+  context: { planetSeed?: number; players?: CrewPerson[]; shipId?: string; planet?: string } = {},
 ): IslandWorld {
   // The relief must be chosen before the sim reads the ground under the spawn; then the planet's
   // own layout moves the houses, residents and quest places (layout.ts).
@@ -277,23 +288,78 @@ export function createIsland(
   const dayFog = new THREE.Color(planet.fog.color), dayBackground = new THREE.Color(planet.background);
   const skyMaterial = sky.material as THREE.MeshBasicMaterial;
   const fog = scene.fog as THREE.Fog;
+  // T10/T23: use the original gradient underneath two optional library maps.
+  // Same sphere geometry, no new light, no extra draw when a layer is invisible.
+  const skyFiles = islandSkyFiles(planet.id);
+  const skyLayers = {
+    day: new THREE.MeshBasicMaterial({ side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false, fog: false }),
+    night: new THREE.MeshBasicMaterial({ side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false, fog: false }),
+  };
+  const skyOverlays = {
+    day: new THREE.Mesh(skyGeo, skyLayers.day),
+    night: new THREE.Mesh(skyGeo, skyLayers.night),
+  };
+  skyOverlays.day.renderOrder = -20;
+  skyOverlays.night.renderOrder = -19;
+  skyOverlays.day.visible = skyOverlays.night.visible = false;
+  sky.add(skyOverlays.day, skyOverlays.night);
+  // Sample only the Pearce reference sky; keep all other existing planet looks.
+  let pearceSolarBucket = NaN;
+  let pearceSolar = pearceSolarSample(0);
   function updateDayNight() {
-    const n = islandNightAmount(sim.daySeconds);
+    const n = islandNightAmount(sim.daySeconds,planet.id);
     skyMaterial.color.setRGB(1, 1, 1).lerp(nightTint, n);
+    skyLayers.day.opacity = .85 * (1 - n);
+    skyLayers.night.opacity = n;
+    skyOverlays.day.visible = !!skyLayers.day.map && skyLayers.day.opacity > .002;
+    skyOverlays.night.visible = !!skyLayers.night.map && skyLayers.night.opacity > .002;
     fog.color.copy(dayFog).lerp(nightFog, n);
     (scene.background as THREE.Color).copy(dayBackground).lerp(nightFog, n);
     sun.intensity = planet.sun.intensity * (1 - n * (1 - night.sun));
     hemi.intensity = planet.hemi.intensity * (1 - n * (1 - night.hemi));
     gold.material.opacity = 1 - n * 0.88;
+    if (planet.id === "pearce") {
+      const bucket = Math.floor(sim.daySeconds * 10);
+      if (bucket !== pearceSolarBucket) {
+        pearceSolarBucket = bucket;
+        pearceSolar = pearceSolarSample(sim.daySeconds);
+        gold.position.set(100 * pearceSolar.east, 100 * pearceSolar.up, -100 * pearceSolar.north);
+        sun.position.copy(gold.position);
+      }
+      gold.visible = pearceSolar.up > 0.00001;
+      // The direct light follows the visible disk, never lights from below ground.
+      // Ambient/moon and existing authored twilight palette remain independent.
+      sun.intensity = planet.sun.intensity * pearceSolar.daylight;
+    }
   }
 
   const geos = new Set<THREE.BufferGeometry>();
   const mats = new Set<THREE.Material>();
-  // A single reusable crate, only visible while a supply event is active.
+  geos.add(skyGeo); mats.add(skyMaterial); mats.add(skyLayers.day); mats.add(skyLayers.night);
+  // T24: one reusable anchor, three authored visual states; no new collision.
+  const cargoRoot = new THREE.Group(); cargoRoot.visible = false;
+  scene.add(cargoRoot);
   const cargoGeo = new THREE.BoxGeometry(1.15, 1.15, 1.15);
   const cargoMat = new THREE.MeshStandardMaterial({ color: 0xffb52f, emissive: 0xa85b05, emissiveIntensity: .38, roughness: .65 });
-  const cargoMesh = new THREE.Mesh(cargoGeo, cargoMat); cargoMesh.visible = false;
-  geos.add(cargoGeo); mats.add(cargoMat); scene.add(cargoMesh);
+  const cargoMesh = new THREE.Mesh(cargoGeo, cargoMat); cargoMesh.position.y = .6;
+  cargoRoot.add(cargoMesh);
+  geos.add(cargoGeo); mats.add(cargoMat);
+  const cargoModels = new Map<string, THREE.Object3D>();
+  const presentCargo = createCargoPresentation();
+  let cargoPhase: "falling" | "closed" | "open" | null = null;
+  let cargoOpenAt=0;
+  let cargoOpenModel:THREE.Object3D|undefined;
+  function trackLibraryResources(model: THREE.Object3D, dispose: boolean) {
+    const gs = new Set<THREE.BufferGeometry>(), ms = new Set<THREE.Material>();
+    model.traverse(obj => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      gs.add(mesh.geometry);
+      (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(m => ms.add(m));
+    });
+    gs.forEach(g => dispose ? g.dispose() : geos.add(g));
+    ms.forEach(m => dispose ? m.dispose() : mats.add(m));
+  }
   // Planet Opus: the spark store, sparks, wardens and bolts of the carpet loop (IDEA-026 step 1).
   const loader = new GLTFLoader();
   const opusLook = sim.carpet ? createOpusLook(scene, sim.carpet, surfaceY, { geos, mats }, loader) : null;
@@ -529,6 +595,7 @@ export function createIsland(
   const groundGeo = new THREE.BufferGeometry();
   const gPos = new Float32Array((n + 1) * (n + 1) * 3);
   const gCol = new Float32Array((n + 1) * (n + 1) * 3);
+  const gWeights = new Float32Array((n + 1) * (n + 1) * 4);
   const sand = new THREE.Color(planet.ground.sand);
   const wet = new THREE.Color(planet.ground.wet);
   const rock = new THREE.Color(planet.ground.rock);
@@ -546,13 +613,13 @@ export function createIsland(
       gPos[o + 2] = z;
       const slope = Math.abs(y - groundY(x + 1.2, z)) + Math.abs(y - groundY(x, z + 1.2));
       c.copy(sand);
-      if (y < -0.15) c.lerp(wet, Math.min(1, (-0.15 - y) / 1.2));
-      if (slope > 0.45) c.lerp(rock, Math.min(1, (slope - 0.45) / 0.8));
-      if (Math.hypot(x - 2.4, z + 17) < 8 && y > -0.2 && y < 0.9) c.lerp(grass, 0.55);
-      // A green planet grows grass inland, above the beach and off the cliffs.
-      if (planet.ground.greenery > 0 && y > 0.35 && slope < 0.6) {
-        c.lerp(grass, planet.ground.greenery * Math.min(1, (y - 0.35) / 0.9) * (1 - slope / 0.6));
-      }
+      const wetMix = y < -.15 ? Math.min(1,(-.15-y)/1.2) : 0;
+      const rockMix = slope > .45 ? Math.min(1,(slope-.45)/.8) : 0;
+      const pondMix = Math.hypot(x-2.4,z+17)<8 && y>-.2 && y<.9 ? .55 : 0;
+      const greenMix = planet.ground.greenery>0 && y>.35 && slope<.6
+        ? planet.ground.greenery*Math.min(1,(y-.35)/.9)*(1-slope/.6) : 0;
+      c.lerp(wet,wetMix).lerp(rock,rockMix).lerp(grass,pondMix).lerp(grass,greenMix);
+      gWeights.set(islandGroundWeights(wetMix,rockMix,1-(1-pondMix)*(1-greenMix)), (iz*(n+1)+ix)*4);
       // Luminous veins wander across the moss; they stop at the waterline.
       if (planet.extras?.veins != null && y > -0.1) {
         const v = Math.sin(x * 0.19 + Math.sin(z * 0.11) * 2.4) * Math.sin(z * 0.17 + Math.cos(x * 0.09) * 2.1);
@@ -572,12 +639,13 @@ export function createIsland(
   }
   groundGeo.setAttribute("position", new THREE.BufferAttribute(gPos, 3));
   groundGeo.setAttribute("color", new THREE.BufferAttribute(gCol, 3));
+  groundGeo.setAttribute("bcmGroundWeights", new THREE.BufferAttribute(gWeights, 4));
   groundGeo.setIndex(index);
   groundGeo.computeVertexNormals();
-  const ground = new THREE.Mesh(
-    groundGeo,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }),
-  );
+  const groundMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  const ground = new THREE.Mesh(groundGeo, groundMaterial);
+  const groundTextures: THREE.Texture[] = [];
+  let terrainShaderReady = false;
   ground.receiveShadow = true;
   track(ground);
   scene.add(ground);
@@ -609,6 +677,7 @@ export function createIsland(
   padRing.position.set(0.4, groundY(0.4, 38) + 0.12, 38);
   track(padRing);
   scene.add(padRing);
+  let landingPadModel: THREE.Object3D | null = null;
 
   // The return to Tower is a lighthouse with a door, not a floating ring.
   // The door faces +Z, toward the landing pad the player walks in from.
@@ -786,6 +855,9 @@ export function createIsland(
   tapeTex.colorSpace = THREE.SRGBColorSpace;
   let cassetteHome = new THREE.Vector3();
   let cassette: THREE.Group | null = null;
+  let terminalModel: THREE.Object3D | null = null;
+  let terminalScreen: THREE.Mesh | null = null;
+  let cassetteModel: THREE.Object3D | null = null;
 
   TAPES.forEach((tape) => {
     if (tape.x === null || tape.z === null) return;
@@ -800,6 +872,7 @@ export function createIsland(
     label.position.z = -0.03;
     cassette = new THREE.Group();
     cassette.add(shell, label);
+    track(shell); track(label);
     cassette.position.set(tape.x, groundY(tape.x, tape.z) + 0.1, tape.z);
     cassette.rotation.y = 0.4;
     cassetteHome = cassette.position.clone();
@@ -843,6 +916,8 @@ export function createIsland(
   scene.add(pilot);
   let crewRig: CrewRig | null = null;
   let crewSpecies = "";
+  let ownPortrait: (() => void) | undefined;
+  let rivalPortrait: (() => void) | undefined;
 
   /*
    * The B-boy training hall (owner 07.12.2026, bboy/battle.ts in the sim). The pilot's own body dances for player 1;
@@ -855,6 +930,7 @@ export function createIsland(
     blend?: { elapsed: number; pos: THREE.Vector3; quat: THREE.Quaternion; joints: THREE.Quaternion[] };
   };
   const rivalSpot = new THREE.Group();
+  rivalSpot.visible = false;
   scene.add(rivalSpot);
   let rival: Dancer | null = null;
   let rivalLoading = false;
@@ -883,6 +959,8 @@ export function createIsland(
       const body = gltf.scene;
       fitHeight(body, characterHeight(species));
       solidify(body);
+      const people = crewSelection()?.players || context.players;
+      rivalPortrait = attachCrewPortrait(body,people?.filter(person => person.species)[1]);
       body.rotation.y = 0;
       rivalSpot.add(body);
       rival = { body, rig: bindCrewRig(body, species), dance: null, turned: true };
@@ -893,7 +971,7 @@ export function createIsland(
     }
   }
   /** Pose one dancer for this frame: `active` dances the battle's move, otherwise it stands and breathes. */
-  function poseDancer(d: Dancer, active: boolean, move: string, clipT: number, dt: number) {
+  function poseDancer(d: Dancer, active: boolean, move: string, clipT: number, dt: number, tut?: import("../bboy/tutting").TutFlow) {
     if (!d.turned) {
       // Face the camera (the pilot's back is to it); bind the mocap facing that way.
       d.body.rotation.y = 0;
@@ -914,6 +992,7 @@ export function createIsland(
     } else {
       d.dance?.stop();
       d.rig.update(active && move === "toprock" ? 1.4 : 0, dt);
+      if(active&&move==="tutting"&&tut)d.rig.setTutting(tut);
     }
     const blend = d.blend;
     if (blend) {
@@ -928,6 +1007,7 @@ export function createIsland(
   }
   function endDance() {
     if (ownDancer) {
+      ownDancer.rig.setBow(0);
       ownDancer.dance?.stop();
       ownDancer.body.rotation.y = Math.PI;
       ownDancer.turned = false;
@@ -936,6 +1016,7 @@ export function createIsland(
       ownDancer.blend = undefined;
     }
     if (rival) {
+      rival.rig.setBow(0);
       rival.dance?.stop();
       rival.poseKey = undefined;
       rival.poseClipT = undefined;
@@ -945,6 +1026,71 @@ export function createIsland(
   }
   let wasDancing = false;
   let danceRoom: DanceRoom | null = null;
+  let jahmanPivot: THREE.Group | null = null;
+  let jahmanModel: THREE.Object3D | null = null;
+  let jahmanHome: { position: THREE.Vector3; quaternion: THREE.Quaternion } | null = null;
+  let jahmanDancer: Dancer | null = null;
+  let teacherDemo: { move: TeacherMove; dancer: Dancer; teacher: boolean; elapsed: number } | null = null;
+
+  function hasTeachingRig(rig: CrewRig) {
+    return [-1,1].every(side => rig.joints.some(j => j.side === side && j.kind === "hip") &&
+      rig.joints.some(j => j.side === side && j.kind === "arm") &&
+      rig.joints.some(j => j.side === side && (j.kind === "knee" || j.kind === "foot")));
+  }
+  function moveJahmanToHall() {
+    if (!jahmanPivot || !danceRoom || jahmanHome) return;
+    jahmanHome = { position: jahmanPivot.position.clone(), quaternion: jahmanPivot.quaternion.clone() };
+    danceRoom.scene.add(jahmanPivot);
+    // Teacher on the dance mat's edge, not a permanently stationary DJ.
+    jahmanPivot.position.set(-2.45, .035, -2.2);
+    jahmanPivot.rotation.set(0, 0, 0);
+  }
+  function stopTeacherDemo() {
+    if (!teacherDemo) return;
+    const d = teacherDemo.dancer;
+    d.dance?.stop();
+    d.rig.update(false, .05);
+    d.poseKey = undefined;
+    d.poseClipT = undefined;
+    d.blend = undefined;
+    teacherDemo = null;
+    if (jahmanPivot && jahmanHome) jahmanPivot.position.set(-2.45, .035, -2.2);
+    acc = 0;
+  }
+  function restoreJahman() {
+    stopTeacherDemo();
+    if (!jahmanPivot || !jahmanHome) return;
+    scene.add(jahmanPivot);
+    jahmanPivot.position.copy(jahmanHome.position);
+    jahmanPivot.quaternion.copy(jahmanHome.quaternion);
+    jahmanHome = null;
+  }
+  function requestTeacherDemo(move: TeacherMove) {
+    if (sim.dance?.mode !== "solo" || sim.dance.bow || sim.dance.over || !danceRoom || !jahmanHome || !jahmanModel)
+      return "JahMan: начни сольную тренировку и дождись учителя.";
+    stopTeacherDemo();
+    // The current JahMan GLB is a static mesh. Only use a future articulated
+    // model with the existing named-joint contract; never rotate a whole statue
+    // and call that a dance. The learner rig is an explicitly labelled fallback.
+    if (!jahmanDancer && [-1,1].every(side => {
+      const suffix = side > 0 ? "L" : "R";
+      const thigh = jahmanModel!.children.find(n => n.name === "thigh_" + suffix);
+      const arm = jahmanModel!.children.find(n => n.name === "upper_arm_" + suffix);
+      return thigh?.children.some(n => n.name === "shin_" + suffix) &&
+        arm?.children.some(n => n.name === "forearm_" + suffix);
+    })) {
+      const rig = bindCrewRig(jahmanModel, "human");
+      if (hasTeachingRig(rig)) jahmanDancer = { body: jahmanModel, rig, dance: null, turned: true };
+    }
+    if (jahmanDancer) {
+      teacherDemo = { move, dancer: jahmanDancer, teacher: true, elapsed: 0 };
+      return "JahMan показывает элемент. Время тренировки остановлено.";
+    }
+    if (!crewBody || !crewRig || !hasTeachingRig(crewRig)) return "Для показа нужен подвижный скелет. Пока он не готов.";
+    if (!ownDancer || ownDancer.body !== crewBody) ownDancer = { body: crewBody, rig: crewRig, dance: null, turned: false };
+    teacherDemo = { move, dancer: ownDancer, teacher: false, elapsed: 0 };
+    return "Учебный показ на риге экипажа: модель JahMan пока без скелета. Очки и время не расходуются.";
+  }
   let islandFrames = 0, roomFrames = 0;
 
   const bike = new THREE.Group();
@@ -953,9 +1099,18 @@ export function createIsland(
   let bikeOff: THREE.Object3D | null = null;
   let bikeFull: THREE.Object3D | null = null;
   let bikeDriveController: MaxhogController | null = null;
+  const hullLifetime = createIslandHullLifetime();
+  const hullControllers = new Set<MaxhogController>();
 
   const crystalPivots: THREE.Object3D[] = [];
   const crystalMarkers: THREE.Object3D[] = [];
+  /** IDEA-006: the loaded crab houses behind the crystal pivots. */
+  const crabHousesInScene: CrabHouse[] = [];
+  /** the sand ring that shows where a crab comes up, and its life */
+  const crabPuffs: THREE.Mesh[] = [];
+  const puffT: number[] = [];
+  /** the phase of a crab in the last frame, to see the change */
+  const lastCrabPhase: string[] = [];
   let keyPivot: THREE.Object3D | null = null;
   let keyMarker: THREE.Object3D | null = null;
   const fireSprites: THREE.Object3D[] = [];
@@ -963,6 +1118,8 @@ export function createIsland(
   const fireLights: THREE.PointLight[] = [];
   let coinPivot: THREE.Object3D | null = null;
   const npcPivots: THREE.Object3D[] = [];
+  let escortPivot: THREE.Object3D|null=null;
+  let escortGroundOffset=0,escortStride=0;
 
   const markerMat = new THREE.MeshStandardMaterial({
     color: 0xe4a322,
@@ -979,6 +1136,134 @@ export function createIsland(
   }
 
   let alive = true;
+  // T08: a single existing terrain mesh, four 256px samplers, no additional draw.
+  // Preserve the original color classification, including luminous veins, by
+  // multiplying only the relative surface detail into the vertex color.
+  const groundFiles = islandGroundFiles(planet.id);
+  if (groundFiles.length === 4) {
+    const tl = new THREE.TextureLoader();
+    void Promise.allSettled(groundFiles.map(file=>tl.loadAsync(libraryUrl(file)))).then(results=>{
+      const loaded = results.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
+      if (!alive || loaded.length!==4 || loaded.some(tex=>tex.image.width>256||tex.image.height>256)) {
+        loaded.forEach(tex=>tex.dispose());
+        return;
+      }
+      loaded.forEach((tex,i)=>{
+        tex.name=groundFiles[i];tex.colorSpace=THREE.SRGBColorSpace;
+        tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.needsUpdate=true;
+        groundTextures.push(tex);
+      });
+      groundMaterial.onBeforeCompile = shader => {
+        groundTextures.forEach((tex,i)=>{shader.uniforms["bcmGround"+i]={value:tex};});
+        [sand,wet,rock,grass].forEach((color,i)=>{shader.uniforms["bcmBase"+i]={value:color};});
+        shader.vertexShader=shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 bcmGroundWeights;\nvarying vec4 vBcmGroundWeights;\nvarying vec2 vBcmGroundUV;")
+          .replace("#include <begin_vertex>","#include <begin_vertex>\nvBcmGroundWeights=bcmGroundWeights;\nvBcmGroundUV=position.xz*0.2;");
+        shader.fragmentShader=shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec4 vBcmGroundWeights;\nvarying vec2 vBcmGroundUV;\nuniform sampler2D bcmGround0,bcmGround1,bcmGround2,bcmGround3;\nuniform vec3 bcmBase0,bcmBase1,bcmBase2,bcmBase3;")
+          .replace("#include <color_fragment>", `#include <color_fragment>
+            vec4 gw=vBcmGroundWeights;
+            vec3 detail=texture2D(bcmGround0,vBcmGroundUV).rgb*gw.x+
+              texture2D(bcmGround1,vBcmGroundUV).rgb*gw.y+
+              texture2D(bcmGround2,vBcmGroundUV).rgb*gw.z+
+              texture2D(bcmGround3,vBcmGroundUV).rgb*gw.w;
+            vec3 base=bcmBase0*gw.x+bcmBase1*gw.y+bcmBase2*gw.z+bcmBase3*gw.w;
+            diffuseColor.rgb*=mix(vec3(1.0),clamp(detail/max(base,vec3(0.035)),vec3(0.55),vec3(1.45)),0.75);
+          `);
+        terrainShaderReady=true;
+      };
+      groundMaterial.customProgramCacheKey=()=> "bcm-ground-detail-v1";
+      groundMaterial.needsUpdate=true;
+    });
+  }
+  // T22: replace only the original visual pad; same anchor and top height.
+  const landingPadFile = islandLandingPadFile(planet.id);
+  if (landingPadFile) void loader.loadAsync(libraryUrl(landingPadFile)).then(gltf => {
+    const model = gltf.scene;
+    if (!alive) { trackLibraryResources(model, true); return; }
+    // Original pad is 15.2m across. Keep the 24m authored slab inside it.
+    const scale = .55;
+    model.scale.setScalar(scale);
+    model.position.set(pad.position.x, pad.position.y + .05 - .3 * scale, pad.position.z);
+    model.name = landingPadFile;
+    model.traverse(obj => {
+      // Nine authored punctual lights would relight the whole island. The
+      // emissive bulbs and beacon stay visible without additional light cost.
+      if ((obj as THREE.Light).isLight) obj.visible = false;
+    });
+    trackLibraryResources(model, false);
+    scene.add(model);
+    landingPadModel = model;
+    pad.visible = padRing.visible = false;
+  }).catch(() => { /* keep original landing pad */ });
+  if (skyFiles) {
+    const skyLoader = new THREE.TextureLoader();
+    for (const phase of ["day", "night"] as const) {
+      void skyLoader.loadAsync(libraryUrl(skyFiles[phase])).then(tex => {
+        if (!alive) { tex.dispose(); return; }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.name = skyFiles[phase];
+        skyLayers[phase].map = tex;
+        skyLayers[phase].needsUpdate = true;
+      }).catch(() => { /* original gradient remains */ });
+    }
+  }
+  // T25: preserve the same anchor and material that drives the actual TV.
+  // The authored screen has its own UVs; no extra video element or playback.
+  void loader.loadAsync(libraryUrl("story_box/terminal.glb")).then(gltf => {
+    const model = gltf.scene;
+    const panel = model.getObjectByName("screen") as THREE.Mesh | undefined;
+    if (!alive || !panel?.isMesh || !panel.geometry.getAttribute("uv")) {
+      trackLibraryResources(model, true);
+      return;
+    }
+    trackLibraryResources(model, false);
+    panel.material = screenMat;
+    model.name = "story_box/terminal.glb";
+    [stand, cabinet, screen, antenna].forEach(part => { part.visible = false; });
+    story.add(model);
+    terminalModel = model;
+    terminalScreen = panel;
+  }).catch(() => { /* keep the working procedural TV */ });
+  function loadStoryCassette(target: THREE.Group | null) {
+    if (!target) return;
+    const fallback = [...target.children];
+    void loader.loadAsync(libraryUrl("story_box/cassette.glb")).then(gltf => {
+      const model = gltf.scene;
+      if (!alive) { trackLibraryResources(model, true); return; }
+      trackLibraryResources(model, false);
+      // The procedural cassette is centered; authored model has y=0 at base.
+      model.position.y = -.08;
+      model.name = "story_box/cassette.glb";
+      fallback.forEach(part => { part.visible = false; });
+      target.add(model);
+      cassetteModel = model;
+    }).catch(() => { /* retain the old cassette and all quest behavior */ });
+  }
+  loadStoryCassette(cassette);
+  const cargoFiles = {
+    falling: "supply_drop/crate_falling.glb",
+    closed: "supply_drop/crate_closed.glb",
+    open: "supply_drop/crate_open.glb",
+  } as const;
+  for (const [phase, file] of Object.entries(cargoFiles)) {
+    void loader.loadAsync(libraryUrl(file)).then(gltf => {
+      const model = gltf.scene;
+      if (!alive) { trackLibraryResources(model, true); return; }
+      trackLibraryResources(model, false);
+      model.name = file;
+      model.visible = false;
+      cargoRoot.add(model);
+      cargoModels.set(phase, model);
+    }).catch(() => { /* the original cube remains for active cargo */ });
+  }
+  const planetStock = planetPropPlan(planet.id);
+  const desertStock = desertSettlementPlan(planet.id);
+  const planetProps: Array<{file:string;kind:"scatter"|"landmark";count:number;triangles:number}> = [];
+  const placementAudit=createPlacementAudit();
+  let fableDeadTree=false;
+  const berthVariants:Array<{id:string;parkedFile:string;flightFile:string;x:number;y:number;z:number}>=[];
+  let showcaseJetjet:{x:number;z:number;y:number;parkedFile:string;flightFile:string;flightHull?:THREE.Object3D|null}|null=null;
   const occupied: Array<[number, number, number]> = [
     [48, 6, 14],
     [46, -16, 12],
@@ -1043,12 +1328,71 @@ export function createIsland(
     });
   }
   const loadMesh = async (url: string, target: number, axis: "y" | "xz") => {
-    const gltf = await loader.loadAsync(url);
-    const mesh = bake(gltf.scene, target, axis);
-    track(mesh);
-    return mesh;
+    const source=(await loader.loadAsync(url)).scene;
+    try {
+      if(!alive)throw Error("island closed");
+      const mesh=bake(source,target,axis);
+      track(mesh);
+      return mesh;
+    }finally{releaseBakedSource(source);}
   };
 
+  const loadIslandProp=(file:string,target:number,axis:"y"|"xz")=>
+    loadIslandPropWithFallback(file,target,axis,()=>loadMesh(meshUrl(file),target,axis),
+      ()=>alive,track,(missing,error)=>console.warn("BCM island missing prop",missing,error));
+
+  /**
+   * IDEA-006: the three crystal props carry a crab, so their node hierarchy
+   * has to survive the load - the legs are animated about their hips.  They
+   * are therefore not baked into one mesh like the other island props.
+   */
+  async function loadCrabHouseProp(file: string, target: number): Promise<CrabHouse> {
+    try {
+      const source = (await loader.loadAsync(meshUrl(file))).scene;
+      if (!alive) { trackLibraryResources(source, true); throw Error("island closed"); }
+      const house = fitCrabHouse(source, target);
+      trackLibraryResources(source, false);
+      return house;
+    } catch (error) {
+      if (!alive) throw error;
+      console.warn("BCM island missing prop", file, error);
+      const mesh = islandPropFallback(file, target, "y");
+      track(mesh);
+      return {
+        root: mesh, shellOnly: () => mesh.clone(true), house: null, rig: null, body: null,
+        bodyBase: 0, legs: [], eyes: [], arms: [], claws: [], depth: target,
+      };
+    }
+  }
+
+  // These GLBs have vertex colours, not embedded textures. Keep only the
+  // baked geometry; release raw buffers/materials even if a planet was closed.
+  async function loadStockMesh(file: string, height: number) {
+    const source=(await loader.loadAsync(libraryUrl(file))).scene;
+    try {
+      if (!alive) throw Error("island closed");
+      const mesh=bake(source,height,"y");
+      const triangles=mesh.geometry.getAttribute("position").count/3;
+      if(triangles>1500){mesh.geometry.dispose();throw Error("stock triangle budget "+file);}
+      track(mesh);
+      return mesh;
+    } finally {releaseBakedSource(source);}
+  }
+  function propTriangles(root: THREE.Object3D) {
+    let triangles=0;
+    root.traverse(obj=>{const m=obj as THREE.Mesh;if(m.isMesh)triangles+=(m.geometry.index?.count??m.geometry.getAttribute("position").count)/3;});
+    return triangles;
+  }
+  // Keep the obelisk's authored emissive core instead of baking it into a
+  // non-emissive shared material. This is the only exception in this pack.
+  async function loadGlowingObelisk(file:string,height:number) {
+    const source=(await loader.loadAsync(libraryUrl(file))).scene;
+    if(!alive||propTriangles(source)>1500){trackLibraryResources(source,true);throw Error("stock obelisk rejected");}
+    source.traverse(obj=>{if((obj as THREE.Light).isLight)obj.visible=false;});
+    fitHeight(source,height);
+    trackLibraryResources(source,false);
+    return source;
+  }
   function fits(x: number, z: number, pad: number) {
     for (const house of HOUSES) {
       if (Math.abs(x - house.x) < house.w / 2 + pad && Math.abs(z - house.z) < house.d / 2 + pad) return false;
@@ -1058,6 +1402,10 @@ export function createIsland(
     if (Math.abs(x - BRIDGE.x) < BRIDGE.half + pad && z > BRIDGE.z0 - 1.5 && z < BRIDGE.z1 + 1.5) return false;
     for (const person of Object.values(NPC)) {
       if (Math.hypot(x - person.x, z - person.z) < pad + 1.2) return false;
+    }
+    // Story and collectible anchors must not disappear inside a prop.
+    for(const point of [...CRYSTALS,KEY_SPOT,CHEST,STORY_BOX,BIKE_PARK,RING,...BRAZIERS]){
+      if(Math.hypot(x-point.x,z-point.z)<pad+1.0)return false;
     }
     return true;
   }
@@ -1085,55 +1433,31 @@ export function createIsland(
         console.warn("BCM lighthouse kept the built beacon", err);
       }
     }
-    const scatter: Array<[string, number, Array<[number, number]>]> = [
-      ["desert_pack01/cactus_tall.glb", 2.6, [[-18, 29], [22, 26], [-24, 12], [26, -6], [-10, -26], [16, -24], [-28, -4], [8, -30]]],
-      ["desert_details/rocks_gray.glb", 1.5, [[-12, 34], [14, 35], [-26, 20], [28, 10], [4, -32], [-18, -14]]],
-      // Small branching cactus — the twigs that used to be strewn over the dunes.
-      ["desert_details/cactus_branching.glb", 1.15, [[-16, 22], [19, 14], [-9, 27], [27, 4], [-22, -6], [11, -16], [-4, -27], [31, -12], [-31, 18], [7, 11], [15, -8], [-14, 8]]],
-      ["desert_details/shrub_dry.glb", 0.85, [[-7, 24], [17, 22], [-19, 4], [23, -14], [-12, -22], [5, -26], [28, 16], [-25, 24]]],
+    const landmarks: Array<[string, number, number, number, number]> = [
+      ["desert_next_stage/models/mesa_tall.glb", 16, 48, 6, 0.35],
+      ["desert_next_stage/models/mesa_wide.glb", 7.2, 46, -16, 1.1],
+      ["desert_next_stage/models/red_rock_spires.glb", 12, -58, 14, 0.4],
+      ["desert_next_stage/models/red_boulder_cluster.glb", 3.1, -40, 28, 0.7],
+      ["desert_next_stage/models/desert_flat_canopy_tree.glb", 6.4, -28, 36, 0.25],
+      ["desert_next_stage/models/desert_dome_house.glb", 5.4, 32, 28, 0.6],
+      ["desert_next_stage/models/ruined_wall.glb", 3.3, -32, -22, 0.45],
+      ["desert_next_stage/models/ruined_watchtower.glb", 8.2, 40, -30, 0.9],
     ];
-    const dummy = new THREE.Object3D();
-    for (const [file, height, spots] of scatter) {
-      const name = file.slice(file.lastIndexOf("/") + 1);
-      const previewHas = name === "cactus_branching.glb" || name === "shrub_dry.glb";
-      const url = libraryUrl(file) || (previewHas ? meshUrl(name) : "");
-      if (!url || !alive) continue;
+    for (const [index,[propPath, originalHeight, wantX, wantZ, yaw]] of landmarks.entries()) {
+      const stock=planetStock?.landmarks.find(p=>p.slot===index) ?? desertStock.find(p=>p.slot===index);
+      if (!alive || (!stock && !fits(wantX, wantZ, 3.2))) continue;
       try {
-        const mesh = await loadMesh(url, height, "y");
-        if (!alive) return;
-        const placed = spots.filter(([x, z]) => fits(x, z, height > 2 ? 2.8 : 1.6));
-        if (!placed.length) continue;
-        const batch = new THREE.InstancedMesh(mesh.geometry, mesh.material, placed.length);
-        batch.castShadow = false;
-        batch.receiveShadow = false;
-        placed.forEach(([x, z], i) => {
-          const reach = Math.max(0.3, height * 0.3);
-          dummy.position.set(x, Math.max(lowestGround(x - reach, x + reach, z - reach, z + reach), groundY(x, z) - height * 0.34), z);
-          dummy.rotation.set(0, i * 0.7, 0);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          batch.setMatrixAt(i, dummy.matrix);
-        });
-        batch.instanceMatrix.needsUpdate = true;
-        scene.add(batch);
-      } catch (err) {
-        console.warn("BCM prop skipped", file, err);
-      }
-    }
-    const landmarks: Array<[string, string, number, number, number, number]> = [
-      ["desert_next_stage/models/mesa_tall.glb", "desert/mesa_tall.glb", 16, 48, 6, 0.35],
-      ["desert_next_stage/models/mesa_wide.glb", "desert/mesa_wide.glb", 7.2, 46, -16, 1.1],
-      ["desert_next_stage/models/red_rock_spires.glb", "desert/spires.glb", 12, -58, 14, 0.4],
-      ["desert_next_stage/models/red_boulder_cluster.glb", "desert/boulders.glb", 3.1, -40, 28, 0.7],
-      ["desert_next_stage/models/desert_flat_canopy_tree.glb", "desert/canopy.glb", 6.4, -28, 36, 0.25],
-      ["desert_next_stage/models/desert_dome_house.glb", "desert/dome_house.glb", 5.4, 32, 28, 0.6],
-      ["desert_next_stage/models/ruined_wall.glb", "desert/ruined_wall.glb", 3.3, -32, -22, 0.45],
-      ["desert_next_stage/models/ruined_watchtower.glb", "desert/watchtower.glb", 8.2, 40, -30, 0.9],
-    ];
-    for (const [propPath, previewFile, height, wantX, wantZ, yaw] of landmarks) {
-      if (!alive || !fits(wantX, wantZ, 3.2)) continue;
-      try {
-        const mesh = await loadMesh(libraryUrl(propPath) || meshUrl(previewFile), height, "y");
+        let mesh:THREE.Object3D|null=null, height=originalHeight, usedStock=false;
+        if(stock){
+          try {mesh=stock.file==="desert_settle/glow_obelisk.glb"?await loadGlowingObelisk(stock.file,stock.height):await loadStockMesh(stock.file,stock.height);height=stock.height;usedStock=true;}
+          catch(err){if(!alive)return;console.warn("BCM stock landmark fallback",stock.file,err);}
+        }
+        if(!mesh){
+          height=originalHeight;
+          mesh=await loadIslandPropWithFallback(propPath,height,"y",
+            ()=>loadMesh(libraryUrl(propPath),height,"y"),()=>alive,track,
+            (missing,error)=>console.warn("BCM original landmark missing",missing,error));
+        }
         if (!alive) return;
         mesh.position.set(wantX, surfaceY(wantX, wantZ), wantZ);
         mesh.rotation.y = yaw;
@@ -1144,13 +1468,30 @@ export function createIsland(
         const foot = new THREE.Box3().setFromObject(mesh);
         const half = Math.min(9, Math.max(foot.max.x - foot.min.x, foot.max.z - foot.min.z) / 2);
         const spot = levelSpot(wantX, wantZ, half, Math.max(0.6, height * 0.22), 14, (px, pz) => fits(px, pz, 3.2));
+        if (!spot) {
+          scene.remove(mesh);
+          retireRejectedLandmark(mesh, geos);
+          continue;
+        }
         const x = spot.x;
         const z = spot.z;
         sit(mesh, x, z);
         mesh.updateWorldMatrix(true, true);
         const bounds = new THREE.Box3().setFromObject(mesh);
+        if(!fits(x,z,3.2)||!placementAudit.reserve((usedStock&&stock?stock.file:propPath)+"@"+x+","+z,bounds)){
+          scene.remove(mesh);
+          // The baked geometry is private to this placement. Its material
+          // may be shared by every baked prop, so leave materials to scene disposal.
+          retireRejectedLandmark(mesh,geos);
+          continue;
+        }
+        occupied.push([x,z,Math.max(.3,(bounds.max.x-bounds.min.x)/2,(bounds.max.z-bounds.min.z)/2)]);
         const sx = bounds.max.x - bounds.min.x;
         const sz = bounds.max.z - bounds.min.z;
+        if(usedStock&&stock){
+          mesh.name=stock.file;
+          planetProps.push({file:stock.file,kind:"landmark",count:1,triangles:propTriangles(mesh)});
+        }
         if (sx > 1.2 && sz > 1.2 && sx < 28 && sz < 28) {
           sim.addProp({
             minX: bounds.min.x + 0.3,
@@ -1167,52 +1508,165 @@ export function createIsland(
         console.warn("BCM landmark skipped", propPath, err);
       }
     }
+    const scatter: Array<[string, number, Array<[number, number]>]> = [
+      ["desert_pack01/cactus_tall.glb", 2.6, [[-18, 29], [22, 26], [-24, 12], [26, -6], [-10, -26], [16, -24], [-28, -4], [8, -30]]],
+      ["desert_details/rocks_gray.glb", 1.5, [[-12, 34], [14, 35], [-26, 20], [28, 10], [4, -32], [-18, -14]]],
+      // Small branching cactus — the twigs that used to be strewn over the dunes.
+      ["desert_details/cactus_branching.glb", 1.15, [[-16, 22], [19, 14], [-9, 27], [27, 4], [-22, -6], [11, -16], [-4, -27], [31, -12], [-31, 18], [7, 11], [15, -8], [-14, 8]]],
+      ["desert_details/shrub_dry.glb", 0.85, [[-7, 24], [17, 22], [-19, 4], [23, -14], [-12, -22], [5, -26], [28, 16], [-25, 24]]],
+    ];
+    const dummy = new THREE.Object3D();
+    for (const [index, [file, height, spots]] of scatter.entries()) {
+      const name = file.slice(file.lastIndexOf("/") + 1);
+      const previewHas = name === "cactus_branching.glb" || name === "shrub_dry.glb";
+      const url = libraryUrl(file) || (previewHas ? meshUrl(name) : "");
+      const stockFile = planetStock?.scatter[index];
+      if ((!url && !stockFile) || !alive) continue;
+      try {
+        let mesh:THREE.Mesh | null = null, usedStock = false;
+        if(stockFile) {
+          try { mesh=await loadStockMesh(stockFile,height);usedStock=true; }
+          catch (err) {if(!alive)return;console.warn("BCM stock scatter fallback",stockFile,err);}
+        }
+        if(!mesh) {if(!url)continue;mesh=await loadMesh(url,height,"y");}
+        if (!alive) return;
+        const triangles=mesh.geometry.getAttribute("position").count/3;
+        const limit=usedStock?Math.max(1,Math.floor(4500/Math.max(1,triangles))):spots.length;
+        const placed = spots.filter(([x, z]) => fits(x, z, height > 2 ? 2.8 : 1.6)).slice(0,limit);
+        if (!placed.length) continue;
+        // Replace the last existing spot, only if the combined original
+        // role budget still fits. Keep the full primary batch on any failure.
+        const variantFile=usedStock?desertScatterVariant(planet.id,index,context.planetSeed):undefined;
+        let variant:THREE.Mesh|null=null;
+        if(variantFile&&scatterVariantFits(placed.length,triangles,1)){
+          try{
+            const candidate=await loadStockMesh(variantFile,height);
+            if(scatterVariantFits(placed.length,triangles,propTriangles(candidate)))variant=candidate;
+          }catch(err){if(!alive)return;console.warn("BCM desert scatter variant fallback",variantFile,err);}
+        }
+        if(!alive)return;
+        const batchOf=(model:THREE.Mesh,points:Array<[number,number]>,offset:number,modelFile?:string)=>{
+          const matrices:THREE.Matrix4[]=[];
+          model.geometry.computeBoundingBox();
+          const local=model.geometry.boundingBox;
+          if(!local)return false;
+          points.forEach(([x,z],i)=>{
+            const reach=Math.max(0.3,height*0.3);
+            dummy.position.set(x,Math.max(lowestGround(x-reach,x+reach,z-reach,z+reach),groundY(x,z)-height*0.34),z);
+            dummy.rotation.set(0,(i+offset)*0.7,0);
+            dummy.scale.set(1,1,1);
+            dummy.updateMatrix();
+            const bounds=local.clone().applyMatrix4(dummy.matrix);
+            const name=(modelFile??file)+"@"+x+","+z;
+            if(!placementAudit.reserve(name,bounds))return;
+            matrices.push(dummy.matrix.clone());
+            // Later decorative claims also see the actual accepted position.
+            occupied.push([x,z,Math.max(.3,(bounds.max.x-bounds.min.x)/2,(bounds.max.z-bounds.min.z)/2)]);
+          });
+          if(!matrices.length)return false;
+          const batch=new THREE.InstancedMesh(model.geometry,model.material,matrices.length);
+          batch.castShadow=false;
+          batch.receiveShadow=false;
+          matrices.forEach((matrix,i)=>batch.setMatrixAt(i,matrix));
+          batch.instanceMatrix.needsUpdate=true;
+          if(modelFile){batch.name=modelFile;planetProps.push({file:modelFile,kind:"scatter",count:matrices.length,triangles:propTriangles(model)*matrices.length});}
+          scene.add(batch);
+          return true;
+        };
+        const primaryCount=placed.length-(variant?1:0);
+        batchOf(mesh,placed.slice(0,primaryCount),0,usedStock?stockFile:undefined);
+        if(variant&&variantFile&&!batchOf(variant,placed.slice(primaryCount),primaryCount,variantFile)) {
+          // A wider alternate may fail the placement audit: retain the original
+          // model at this existing spot, without a new site or duplicate claim.
+          batchOf(mesh,placed.slice(primaryCount),primaryCount,usedStock?stockFile:undefined);
+        }
+      } catch (err) {
+        console.warn("BCM prop skipped", file, err);
+      }
+    }
   })();
 
+  // The original Twinsun packs contain 19 exact copies of the existing
+  // preview aliases. Only the three genuinely different decorative meshes
+  // are loaded here; the original quest objects and collision anchors stay.
+  async function loadTwinsunVariant(file:string,height:number,limit:number):Promise<THREE.Mesh|null> {
+    if (planet.id !== "first" || !alive) return null;
+    const url=propUrl(file);
+    if(!url)return null;
+    let source:THREE.Object3D|null=null;
+    try {
+      source=(await loader.loadAsync(url)).scene;
+      if(!alive||propTriangles(source)>limit)return null;
+      const mesh=bake(source,height,"y");
+      const triangles=mesh.geometry.getAttribute("position").count/3;
+      if(triangles<=0||triangles>limit){mesh.geometry.dispose();return null;}
+      mesh.name=file;
+      track(mesh);
+      return mesh;
+    } catch(error){console.warn("BCM Twinsun variant fallback",file,error);return null;}
+    finally {if(source)releaseBakedSource(source);}
+  }
+
   const props = (async () => {
-    const entries = await Promise.all([
-      loadMesh(meshUrl("airbike_off.glb"), 1.15, "y"),
-      loadMesh(meshUrl("airbike_full.glb"), 1.15, "y"),
-      loadMesh(meshUrl("hovercar.glb"), 4.3, "xz"),
-      loadMesh(meshUrl("spacebike.glb"), 3.5, "xz"),
-      loadMesh(meshUrl("hooded.glb"), 1.74, "y"),
-      loadMesh(meshUrl("one_eye.glb"), 1.7, "y"),
-      loadMesh(meshUrl("sphere_bot.glb"), 1.55, "y"),
-      loadMesh(meshUrl("crystal_amber.glb"), 1.7, "y"),
-      loadMesh(meshUrl("crystal_cyan.glb"), 1.85, "y"),
-      loadMesh(meshUrl("crystal_violet.glb"), 1.55, "y"),
-      loadMesh(meshUrl("tree.glb"), 4.8, "y"),
-      loadMesh(meshUrl("fence.glb"), 1.15, "y"),
-      loadMesh(meshUrl("bridge.glb"), 1.05, "y"),
-      loadMesh(meshUrl("lamp.glb"), 2.45, "y"),
-      loadMesh(meshUrl("bench.glb"), 1.55, "xz"),
-      loadMesh(meshUrl("brazier.glb"), 1.05, "y"),
-      loadMesh(meshUrl("chest.glb"), 0.78, "y"),
-      loadMesh(meshUrl("pot.glb"), 0.82, "y"),
-      loadMesh(meshUrl("fern.glb"), 1.25, "y"),
-      loadMesh(meshUrl("coral.glb"), 1.15, "y"),
-      loadMesh(meshUrl("lily.glb"), 1.7, "xz"),
-      loadMesh(meshUrl("key.glb"), 0.48, "xz"),
-      loadMesh(meshUrl("coin.glb"), 0.32, "xz"),
-      loadMesh(meshUrl("potion.glb"), 0.42, "y"),
-      loadMesh(meshUrl("rune.glb"), 1.2, "y"),
-      loadMesh(meshUrl("mushrooms.glb"), 1.25, "y"),
-      loadMesh(meshUrl("orb.glb"), 0.7, "y"),
-      loadMesh(meshUrl("bud.glb"), 1.15, "y"),
-      loadMesh(meshUrl("float_isle.glb"), 13, "xz"),
+    // Fable races on map roads now, so its former flat-lap dead tree
+    // belongs on the playable island instead, replacing an existing tree.
+    const deadTreeFile="desert_pack01/dead_desert_tree.glb";
+    const deadTreeModel=planet.id==="fable"?loadStockMesh(deadTreeFile,4.8).catch(error=>{
+      if(alive)console.warn("BCM Fable tree fallback",error);
+      return null;
+    }):Promise.resolve(null);
+    const flowers=oasisFlowerPlan(planet.id);
+    const flowerModels=Promise.all(flowers.map(async spec=>{
+      try{
+        const model=await loadStockMesh(spec.file,spec.height);
+        return propTriangles(model)<=500?model:null;
+      }catch(error){if(alive)console.warn("BCM oasis flower fallback",spec.file,error);return null;}
+    }));
+    const greenFile=twinsunDecorCrystal(planet.id,context.planetSeed);
+    const variants = Promise.all([
+      loadTwinsunVariant("twinsun_pack02/mushrooms_violet.glb",1.25,1968),
+      loadTwinsunVariant("twinsun_pack03/fan_shell.glb",1.15,560),
+      loadTwinsunVariant("twinsun_pack02/crystal_pedestal.glb",1.55,90),
+      greenFile?loadTwinsunVariant(greenFile,1.7,786):Promise.resolve(null),
     ]);
+    const entries = await Promise.all([
+      loadIslandProp("hooded.glb", 1.74, "y"),
+      loadIslandProp("one_eye.glb", 1.7, "y"),
+      loadIslandProp("sphere_bot.glb", 1.55, "y"),
+      loadIslandProp("tree.glb", 4.8, "y"),
+      loadIslandProp("fence.glb", 1.15, "y"),
+      loadIslandProp("bridge.glb", 1.05, "y"),
+      loadIslandProp("lamp.glb", 2.45, "y"),
+      loadIslandProp("bench.glb", 1.55, "xz"),
+      loadIslandProp("brazier.glb", 1.05, "y"),
+      loadIslandProp("chest.glb", 0.78, "y"),
+      loadIslandProp("pot.glb", 0.82, "y"),
+      loadIslandProp("fern.glb", 1.25, "y"),
+      loadIslandProp("coral.glb", 1.15, "y"),
+      loadIslandProp("lily.glb", 1.7, "xz"),
+      loadIslandProp("key.glb", 0.48, "xz"),
+      loadIslandProp("coin.glb", 0.32, "xz"),
+      loadIslandProp("potion.glb", 0.42, "y"),
+      loadIslandProp("rune.glb", 1.2, "y"),
+      loadIslandProp("mushrooms.glb", 1.25, "y"),
+      loadIslandProp("orb.glb", 0.7, "y"),
+      loadIslandProp("bud.glb", 1.15, "y"),
+      loadIslandProp("float_isle.glb", 13, "xz"),
+    ]);
+    // IDEA-006: the three crystal props are crab houses now.
+    const crabHouses = await Promise.all([
+      loadCrabHouseProp("crystal_amber.glb", 1.7),
+      loadCrabHouseProp("crystal_cyan.glb", 1.85),
+      loadCrabHouseProp("crystal_violet.glb", 1.55),
+    ]);
+    const [violetShroom,fanShell,crystalPedestal,greenCrystal]=await variants;
+    const flowersReady=await flowerModels;
+    const deadTree=await deadTreeModel;
     if (!alive) return;
     const [
-      airOff,
-      airFull,
-      hover,
-      space,
       hooded,
       eye,
       bulb,
-      amber,
-      cyan,
-      violet,
       tree,
       fence,
       bridge,
@@ -1233,10 +1687,6 @@ export function createIsland(
       bud,
       isle,
     ] = entries;
-    void hover;
-    void space;
-    void airOff;
-    void airFull;
 
     const drop = (mesh: THREE.Object3D, x: number, z: number, yaw = 0, y?: number) => {
       const pivot = new THREE.Group();
@@ -1257,11 +1707,20 @@ export function createIsland(
     lampNpc.add(makeLabel(sim.content.residents.bulb.name));
     solidify(lampNpc);
     npcPivots.push(sera, orr, lampNpc);
+    if(sim.escort){
+      const p=escortPosition(sim.escort);
+      escortPivot=drop(hooded,p.x,p.z,p.yaw,surfaceY(p.x,p.z));
+      escortGroundOffset=escortPivot.position.y-surfaceY(p.x,p.z);
+      escortPivot.add(makeLabel("Геодезист"));
+      escortStride=0;
+    }
 
     try {
-      const jahUrl = propUrl("jahman_optimized/jahman_mobile.glb") || meshUrl("desert/jahman_mobile.glb");
+      // The shared model lives in mini-sim/assets/mesh/jahman_optimized/ - the
+      // fallback has to point there too, otherwise the dev preview 404s.
+      const jahUrl = propUrl("jahman_optimized/jahman_mobile.glb") || meshUrl("jahman_optimized/jahman_mobile.glb");
       const gltf = await loader.loadAsync(jahUrl);
-      if (!alive) return;
+      if (!alive) { releaseBakedSource(gltf.scene); return; }
       const man = fitHeight(gltf.scene, 1.72);
       solidify(man);
       const pivot = new THREE.Group();
@@ -1278,6 +1737,8 @@ export function createIsland(
       pivot.add(makeLabel(JAHMAN.name));
       scene.add(pivot);
       npcPivots.push(pivot);
+      jahmanPivot = pivot;
+      jahmanModel = man;
     } catch (err) {
       console.warn("BCM JahMan skipped", err);
     }
@@ -1285,6 +1746,7 @@ export function createIsland(
     const parked: {
       pivot: THREE.Group;
       hull: THREE.Object3D;
+      id: string;
       parkedFile: string;
       flightFile: string;
       fitLength: number;
@@ -1296,6 +1758,7 @@ export function createIsland(
       y: number;
       crew: string;
     }[] = [];
+    (scene.userData as { parked?: typeof parked }).parked = parked;
     const pads: Array<[number, number]> = [
       [-18, 41], [16, 44], [-28, 30], [22, 42], [30, -12], [-44, -28],
       [14, -40], [-16, -40], [54, 26], [-52, 30], [38, 42], [-36, -34],
@@ -1314,19 +1777,29 @@ export function createIsland(
     };
     for (let i = 0; i < PILOT_SHIPS.length; i++) {
       const spot = pads[i];
-      const spec = PILOT_SHIPS[i];
-      if (!spot || !spec) continue;
+      const base = PILOT_SHIPS[i];
+      if (!spot || !base) continue;
+      let spec=islandBerthShip(base,planet.id,context.planetSeed??0);
       const [x, z] = spot;
       if (!fits(x, z, 3.4) || slope(x, z) > 0.55 || !claim(x, z, 4.2)) continue;
       try {
-        const gltf = await loader.loadAsync(shipUrl(spec.file));
-        if (!alive) return;
+        let gltf;
+        try{gltf=await loader.loadAsync(shipUrl(spec.file));}
+        catch(error){
+          if(!alive||spec.file===base.file)throw error;
+          spec=base;
+          gltf=await loader.loadAsync(shipUrl(spec.file));
+        }
+        const variant=spec.file!==base.file || spec.flightFile!==base.flightFile;
         const hull = gltf.scene;
+        if (!hullLifetime.adopt(hull)) return;
         settleNose(hull, spec.nose);
-        if (!fitLength(hull, spec.island)) continue;
+        if (!fitLength(hull, spec.island)){hullLifetime.release(hull);continue;}
         const driveController = spec.id === "maxhog"
           ? await createMaxhogController(hull, "pad").catch((err) => { console.warn("Max Hog island controller unavailable", err); return undefined; })
           : undefined;
+        if(!alive){driveController?.dispose();return;}
+        if(driveController)hullControllers.add(driveController);
         const pivot = new THREE.Group();
         pivot.add(hull);
         pivot.rotation.y = i * 0.55;
@@ -1334,15 +1807,16 @@ export function createIsland(
         const y = sit(pivot, x, z);
         block(x, z, 1.5, 1.5);
         parked.push({
-          pivot, hull, parkedFile: spec.file, flightFile: spec.flightFile,
+          pivot, hull, id: spec.id, parkedFile: spec.file, flightFile: spec.flightFile,
           fitLength: spec.island, x, z, y, crew: spec.crew, driveController,
         });
+        if(variant)berthVariants.push({id:spec.id,parkedFile:spec.file,flightFile:spec.flightFile,x,y,z});
       } catch (err) {
         console.warn("BCM island ship skipped", spec.file, err);
       }
     }
     const show = [
-      { spec: pilotShip("jetjet"), x: SKY.x + 11, z: SKY.z + 2 },
+      { spec: ["first","akenat","ioki","pearce","fable","opus"].includes(planet.id)?showcaseShip("jetjet",context.planetSeed??0):pilotShip("jetjet"), x: SKY.x + 11, z: SKY.z + 2 },
       { spec: pilotShip("scud"), x: SKY.x - 12, z: SKY.z + 8 },
       { spec: pilotShip("maxhog"), x: SKY.x + 2, z: SKY.z - 14 },
       ...ASTEROID_SHOW.map((spec, index) => {
@@ -1356,39 +1830,75 @@ export function createIsland(
       }),
     ];
     for (const entry of show) {
+      let spec=entry.spec;
       try {
-        const gltf = await loader.loadAsync(shipUrl(entry.spec.file));
-        if (!alive) return;
+        const fallback=pilotShip(spec.id);
+        let gltf;
+        try{gltf=await loader.loadAsync(shipUrl(spec.file));}
+        catch(error){
+          if(!alive||spec.file===fallback.file)throw error;
+          spec=fallback;
+          gltf=await loader.loadAsync(shipUrl(spec.file));
+        }
         const hull = gltf.scene;
-        settleNose(hull, entry.spec.nose);
-        if (!fitLength(hull, entry.spec.show)) continue;
-        const driveController = entry.spec.id === "maxhog"
+        if (!hullLifetime.adopt(hull)) return;
+        settleNose(hull, spec.nose);
+        if (!fitLength(hull, spec.show)){hullLifetime.release(hull);continue;}
+        const driveController = spec.id === "maxhog"
           ? await createMaxhogController(hull, "pad").catch((err) => { console.warn("Max Hog showcase controller unavailable", err); return undefined; })
           : undefined;
+        if(!alive){driveController?.dispose();return;}
+        if(driveController)hullControllers.add(driveController);
         const pivot = new THREE.Group();
         pivot.add(hull);
         pivot.rotation.y = 0.4;
         scene.add(pivot);
         const y = sit(pivot, entry.x, entry.z, SKY.y);
         parked.push({
-          pivot, hull, parkedFile: entry.spec.file, flightFile: entry.spec.flightFile,
-          fitLength: entry.spec.show, x: entry.x, z: entry.z, y, crew: entry.spec.crew, driveController,
+          pivot, hull, id: spec.id, parkedFile: spec.file, flightFile: spec.flightFile,
+          fitLength: spec.show, x: entry.x, z: entry.z, y, crew: spec.crew, driveController,
         });
+        if(spec.id==="jetjet")showcaseJetjet=parked[parked.length-1];
       } catch (err) {
-        console.warn("BCM asteroid ship skipped", entry.spec.file, err);
+        console.warn("BCM asteroid ship skipped", spec.file, err);
       }
     }
-    (scene.userData as { parked?: typeof parked }).parked = parked;
 
-    const crystals = [amber, cyan, violet];
+    // IDEA-006: every crystal ridge is the house of a crab. The house follows
+    // its crab, so the pivot is placed by the sim and not by the layout.
     CRYSTALS.forEach((spot, i) => {
-      const pivot = drop(crystals[i % crystals.length], spot.x, spot.z, 0.4 + i * 0.2);
+      const house = crabHouses[i % crabHouses.length];
+      const pivot = new THREE.Group();
+      pivot.add(house.root);
+      scene.add(pivot);
+      pivot.position.set(spot.x, surfaceY(spot.x, spot.z), spot.z);
+      pivot.rotation.y = 0.4 + i * 0.2;
       crystalPivots.push(pivot);
+      crabHousesInScene.push(house);
       crystalMarkers.push(marker(spot.x, groundY(spot.x, spot.z) + 2.4, spot.z));
     });
-    drop(amber, -20, 24, 0.4).scale.setScalar(0.55);
-    drop(violet, 27, 12, 1.2).scale.setScalar(0.5);
-    drop(cyan, -18, -30, 0.8).scale.setScalar(0.62);
+    // the sand ring: it shows where a crab comes up, so the surfacing is
+    // readable from a distance
+    const puffGeo = new THREE.RingGeometry(0.45, 0.74, 18);
+    geos.add(puffGeo);
+    for (let i = 0; i < CRYSTALS.length; i += 1) {
+      const puffMat = new THREE.MeshBasicMaterial({
+        color: 0xd9c69f, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide,
+      });
+      mats.add(puffMat);
+      const puff = new THREE.Mesh(puffGeo, puffMat);
+      puff.rotation.x = -Math.PI / 2;
+      puff.visible = false;
+      scene.add(puff);
+      crabPuffs.push(puff);
+      puffT.push(0);
+      lastCrabPhase.push("home");
+    }
+    const decorCrystal=drop(greenCrystal??crabHouses[0].shellOnly(), -20, 24, 0.4);
+    decorCrystal.scale.setScalar(0.55);
+    if(greenCrystal&&greenFile){decorCrystal.name=greenFile;planetProps.push({file:greenFile,kind:"scatter",count:1,triangles:propTriangles(greenCrystal)});}
+    drop(crystalPedestal ?? crabHouses[2].shellOnly(), 27, 12, 1.2).scale.setScalar(0.5);
+    drop(crabHouses[1].shellOnly(), -18, -30, 0.8).scale.setScalar(0.62);
 
     keyPivot = drop(key, KEY_SPOT.x, KEY_SPOT.z, 0.6);
     keyMarker = marker(KEY_SPOT.x, groundY(KEY_SPOT.x, KEY_SPOT.z) + 1.4, KEY_SPOT.z);
@@ -1409,7 +1919,9 @@ export function createIsland(
     ];
     trees.forEach(([x, z], i) => {
       if (!fits(x, z, 2.8) || !claim(x, z, 3.4)) return;
-      drop(tree, x, z, i * 0.8);
+      const useDeadTree=!!deadTree&&!fableDeadTree;
+      const pivot=drop(useDeadTree?deadTree!:tree, x, z, i * 0.8);
+      if(useDeadTree){pivot.name=deadTreeFile;fableDeadTree=true;}
     });
 
     for (let z = 24; z <= 32; z += 2.4) {
@@ -1462,7 +1974,8 @@ export function createIsland(
     drop(potion, -12.4, 16.6, 0.2);
     drop(rune, -8.2, -3.4, 0.5);
     drop(shroom, -22, -8, 0.4);
-    drop(shroom, 16, -28, 1.1);
+    drop(violetShroom ?? shroom, 16, -28, 1.1);
+    let flowerSlot=0;
     for (const [x, z, yaw] of [
       [-6.4, -20.6, 0.4],
       [7.4, -21.4, 1.1],
@@ -1477,10 +1990,16 @@ export function createIsland(
       [-8.4, -12.6, 1.6],
     ] as const) {
       if (!fits(x, z, 1.2)) continue;
-      drop(fern, x, z, yaw);
+      const index=flowerSlot++;
+      const flower=flowersReady[index], spec=flowers[index];
+      const pivot=drop(flower??fern, x, z, yaw);
+      if(flower&&spec){
+        pivot.name=spec.file;
+        planetProps.push({file:spec.file,kind:"scatter",count:1,triangles:propTriangles(flower)});
+      }
     }
     drop(coral, 6.2, -15.4, 0.5, -0.25);
-    drop(coral, -0.6, -19.2, 1.2, -0.35);
+    drop(fanShell ?? coral, -0.6, -19.2, 1.2, -0.35);
     drop(lily, 3.6, -16.8, 0.4, -0.32);
     drop(lily, 1.1, -18.6, 1.5, -0.32);
 
@@ -1499,6 +2018,7 @@ export function createIsland(
     scene.add(skyLight);
     onProps?.();
   })().catch((err) => {
+    if(!alive)return;
     console.error(err);
     onLoadError?.(err);
   });
@@ -1507,9 +2027,12 @@ export function createIsland(
   const desired = new THREE.Vector3();
   const look = new THREE.Vector3();
   const lookSmoothed = new THREE.Vector3(1, 1.4, 34);
+  /* IDEA-006 (QA): the camera of a test can be held on a crab house */
+  const crabCamera: { current: { position: THREE.Vector3; look: THREE.Vector3 } | null } = { current: null };
   let boarded: {
     pivot: THREE.Group;
     hull: THREE.Object3D;
+    id: string;
     parkedFile: string;
     flightFile: string;
     fitLength: number;
@@ -1522,9 +2045,14 @@ export function createIsland(
   } | null = null;
   let gPrev = false;
   let wantedShip = context.shipId || PILOT_SHIPS[0].id;
+  let baseShip = pilotShip(wantedShip);
   let shipChain: Promise<void> = Promise.resolve();
   let crewBody: THREE.Object3D | null = null;
   let seenPlay = 0;
+  const crabUp = new THREE.Vector3(0, 1, 0);
+  const crabGroundNormal = new THREE.Vector3();
+  const crabHeading = new THREE.Quaternion();
+  const crabSlope = new THREE.Vector2();
   let lastTapePhase = sim.tapePhase;
   let eject = 0;
   const ejectFrom = new THREE.Vector3();
@@ -1571,15 +2099,40 @@ export function createIsland(
     cam.z = pz + dz * scale;
   }
 
+  type SurfaceLease = SurfaceSurvival & {release:()=>void};
+  let surfaceLease:SurfaceLease|null=null;
+  let surfaceSaveAt=0;
+  const survivalHost=window as Window & {
+    BCMShipDamage?:{shipInfo:()=>{id:string};claimCrewSurvival:(id:string)=>SurfaceLease|null;save:()=>void};
+    BCMCalicoVoyageCore?:{crewSeatId:(ship:string,seat:number,post?:string)=>string|null};
+  };
+  function releaseSurface(){
+    if(!surfaceLease)return;
+    surfaceLease.release();survivalHost.BCMShipDamage?.save();surfaceLease=null;sim.setSurvival(null);
+  }
+  function syncSurface(){
+    if(surfaceLease?.read())return;
+    if(surfaceLease)releaseSurface();
+    const selection=crewSelection();
+    const ship=survivalHost.BCMShipDamage?.shipInfo().id;
+    const person=(selection?.players||context.players)?.find(p=>p.species);
+    if(!ship||ship!==(selection?.shipId||context.shipId)||!person||typeof person.shipSeat!=="number")return;
+    const id=survivalHost.BCMCalicoVoyageCore?.crewSeatId(ship,person.shipSeat,person.shipDuty);
+    if(id){surfaceLease=survivalHost.BCMShipDamage?.claimCrewSurvival(id)??null;sim.setSurvival(surfaceLease);}
+  }
   function frame(now: number, phase: Phase) {
     const realDt = Math.max(0, (now - last) / 1000);
     const dt = Math.min(0.05, realDt);
     last = now;
-    if (phase === "play") {
+    if (phase === "play" && !document.hidden) {
+      syncSurface();
+      if(surfaceLease){surfaceSaveAt+=dt;if(surfaceSaveAt>=2){survivalHost.BCMShipDamage?.save();surfaceSaveAt=0;}}
       // The hall step returns before island physics (sim.step -> stepDance).
       // Preserve wall time for the fixed scoring ticks and their render remainder.
       const dancing = !!sim.dance;
-      acc += dancing ? realDt : dt;
+      const demonstrating = !!teacherDemo && dancing;
+      if (demonstrating) acc = 0;
+      else acc += dancing ? realDt : dt;
       if (!dancing && acc > 0.2) acc = 0.2;
       const step = 1 / 60;
       while (acc + 1e-10 >= step) {
@@ -1590,7 +2143,7 @@ export function createIsland(
         // a completed match needs at most one input tick, not unbounded catch-up.
         if (hallBefore && (!sim.dance || sim.dance.over)) { acc = 0; break; }
       }
-    } else if (!sim.dance) acc = 0;
+    } else { acc = 0; if(phase!=="play")releaseSurface(); }
 
     // Same renderer, separate scene, return before any island animation or draw.
     // State: scripts/bboy-hall.test.mjs; real render/camera: scripts/bboy-room-probe.mjs.
@@ -1605,21 +2158,55 @@ export function createIsland(
         danceRoom.scene.add(pilot, rivalSpot);
         wasDancing = true;
       }
+      moveJahmanToHall();
       pilot.visible = true;
       pilot.position.set(hall.mode === "battle" ? -1.6 : 0, .035, 0);
       pilot.rotation.y = 0;
       pilot.scale.setScalar(1);
-      const swap = hall.swap > 0 || hall.over;
+      if (teacherDemo) {
+        const demo = teacherDemo;
+        if (demo.teacher && jahmanPivot) {
+          jahmanPivot.position.set(0, .035, 0);
+          pilot.position.set(2.2, .035, -1.1);
+        }
+        rivalSpot.visible = false;
+        if (phase === "play" && !document.hidden) {
+          const keys = activeKeys();
+          if (keys.has("KeyX") || keys.has("KeyR") || keys.has("Escape")) stopTeacherDemo();
+          else {
+            const pose = teacherLessonPose(demo.move, demo.elapsed);
+            poseDancer(demo.dancer, true, pose.move, pose.clipT, dt);
+            demo.elapsed += dt;
+            if (pose.done) stopTeacherDemo();
+          }
+        }
+        danceRoom.update(dt, activeKeys().has("KeyC"));
+        renderer.render(danceRoom.scene, danceRoom.camera);
+        roomFrames++;
+        return;
+      }
+      const swap = hall.swap > 0 || hall.over || !!hall.bow;
+      const flex = hall.bow ? bowFlex(hall.bowElapsed) : 0;
+      // During greetings the two existing characters face one another.
+      if (hall.bow === "opening") pilot.rotation.y = Math.PI / 2;
       if (crewBody && crewRig) {
         if (!ownDancer || ownDancer.body !== crewBody) ownDancer = { body: crewBody, rig: crewRig, dance: null, turned: false };
-        if (phase === "play") poseDancer(ownDancer, !swap && hall.player === 0, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt);
+        if (phase === "play") {
+          ownDancer.rig.setBow(0);
+          poseDancer(ownDancer, !swap && hall.player === 0, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt,hall.tut);
+          if (hall.bow === "opening" || (hall.bow === "final" && (hall.winner === 0 || hall.winner === -1))) ownDancer.rig.setBow(flex);
+        }
       }
       rivalSpot.visible = hall.mode === "battle";
       if (rivalSpot.visible) {
         void loadRival();
         rivalSpot.position.set(1.6, .035, 0);
-        rivalSpot.rotation.y = 0;
-        if (rival && phase === "play") poseDancer(rival, !swap && hall.player === 1, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt);
+        rivalSpot.rotation.y = hall.bow === "opening" ? -Math.PI / 2 : 0;
+        if (rival && phase === "play") {
+          rival.rig.setBow(0);
+          poseDancer(rival, !swap && hall.player === 1, hall.move, hall.move === "99" ? hall.clipT + acc : hall.clipT, realDt,hall.tut);
+          if (hall.bow === "opening" || (hall.bow === "final" && (hall.winner === 1 || hall.winner === -1))) rival.rig.setBow(flex);
+        }
       }
       danceRoom.update(dt, activeKeys().has("KeyC"));
       renderer.render(danceRoom.scene, danceRoom.camera);
@@ -1628,11 +2215,15 @@ export function createIsland(
     }
     const snapping = wasDancing || (prevPhase !== "play" && phase === "play");
     if (wasDancing) {
+      stopTeacherDemo();
       endDance();
+      restoreJahman();
       danceRoom?.leave();
       scene.add(pilot, rivalSpot);
       wasDancing = false;
     }
+    // Prefetch only at the hall, so the opening ceremony normally has both bodies.
+    if (phase === "play" && sim.onHallFloor()) void loadRival();
     prevPhase = phase;
     elapsed += dt;
 
@@ -1700,25 +2291,6 @@ export function createIsland(
     }
     const keys = activeKeys();
     const pressedG = keys.has("KeyG");
-    type Parked = {
-      pivot: THREE.Group;
-      hull: THREE.Object3D;
-      parkedFile: string;
-      flightFile: string;
-      fitLength: number;
-      flightHull?: THREE.Object3D | null;
-      flightLoading?: boolean;
-      driveController?: MaxhogController;
-      x: number;
-      z: number;
-      y: number;
-      crew: string;
-    };
-    const parked = ((scene.userData as { parked?: Parked[] }).parked) ?? [];
-    const nearShip = (spot: Parked) => {
-      const reach = spot.y > 8 ? Math.max(54, spot.fitLength * 0.65) : 8;
-      return (spot.x - sim.x) ** 2 + (spot.z - sim.z) ** 2 < reach * reach;
-    };
     if (boarded && sim.mode === "foot") {
       boarded.driveController?.setMode("pad");
       boarded.driveController?.setThrust(0);
@@ -1741,12 +2313,10 @@ export function createIsland(
     }
     if (pressedG && !gPrev && tapeOn) toggleTapeScreen();
     gPrev = pressedG;
-    if (sim.mode === "foot" && !sim.prompt && parked.some(nearShip)) {
-      sim.prompt = "F — пересесть";
-    }
 
     if (sim.mode === "bike") {
       bike.position.set(sim.x, sim.y, sim.z);
+      if (!sim.flightMode && !sim.carpet) bike.position.y += shipLandingBounce(sim.shipTouchdown, sim.daySeconds);
       bike.rotation.y = sim.yaw;
       bike.rotation.z = -sim.steer * 0.18;
     } else {
@@ -1788,12 +2358,65 @@ export function createIsland(
       if (boarded.flightHull) boarded.flightHull.visible = blazing;
     }
 
+    // IDEA-006: the crystal ridges are crab houses. Every house follows its
+    // crab, the legs walk while it runs and the whole house screws itself
+    // into the sand when it hides.
+    const collectGiver = sim.giverOf("collect") ?? "sera";
     crystalPivots.forEach((pivot, i) => {
+      const crab = sim.herd.crabs[i];
+      const house = crabHousesInScene[i];
       pivot.visible = !sim.crystals[i];
-      pivot.rotation.y += dt * (0.85 + i * 0.18);
+      if (!crab || !house) return;
+      const ground = surfaceY(crab.x, crab.z);
+      pivot.position.x = crab.x;
+      pivot.position.z = crab.z;
+      pivot.position.y = ground - crab.sink * house.depth;
+      // Fit the house and the leg rig to the local slope before applying the gait.
+      const reachAcross = 0.8;
+      crabSlope.set(
+        (surfaceY(crab.x + reachAcross, crab.z) - surfaceY(crab.x - reachAcross, crab.z)) / (2 * reachAcross),
+        (surfaceY(crab.x, crab.z + reachAcross) - surfaceY(crab.x, crab.z - reachAcross)) / (2 * reachAcross),
+      ).clampLength(0, 0.8);
+      crabGroundNormal.set(-crabSlope.x, 1, -crabSlope.y).normalize();
+      crabHeading.setFromAxisAngle(crabUp, crab.heading);
+      pivot.quaternion.setFromUnitVectors(crabUp, crabGroundNormal).multiply(crabHeading);
+      // the gait: the legs of the rig turn about their hips and knees, the
+      // pincers snap and the rock swings on the back of the crab
+      const reach = Math.hypot(sim.x - crab.x, sim.z - crab.z);
+      animateCrabHouse(house, {
+        phase: crab.phase,
+        time: elapsed + i * 1.7,
+        sink: crab.sink,
+        alert: crabAlert(reach, CRAB_RULES.catchRadius, CRAB_RULES.spotRadius),
+      });
+      // the sand ring that shows where the crab comes up
+      const puff = crabPuffs[i];
+      if (puff) {
+        if (crab.phase === "surfacing" && lastCrabPhase[i] !== "surfacing") {
+          puff.position.set(crab.x, ground + 0.05, crab.z);
+          puff.visible = true;
+          puffT[i] = 1;
+        }
+        lastCrabPhase[i] = crab.phase;
+      }
       const mark = crystalMarkers[i];
-      if (mark) mark.visible = sim.quests.sera === "go" && !sim.crystals[i];
-      if (mark?.visible) mark.position.y = groundY(CRYSTALS[i].x, CRYSTALS[i].z) + 2.35 + bob * 0.12;
+      if (mark) {
+        // the marker shows the ridge while it is above the sand; a crab under
+        // the sand has to be found by looking at the ground
+        mark.visible = sim.quests[collectGiver] === "go" && !sim.crystals[i] && sim.herd.aboveGround(crab);
+        if (mark.visible) {
+          mark.position.x = crab.x;
+          mark.position.z = crab.z;
+          mark.position.y = ground + 2.35 + bob * 0.12;
+        }
+      }
+    });
+    crabPuffs.forEach((puff, i) => {
+      if (!puff.visible) return;
+      puffT[i] = Math.max(0, puffT[i] - dt / 1.6);
+      (puff.material as THREE.MeshBasicMaterial).opacity = puffT[i] * 0.8;
+      puff.scale.setScalar(1 + (1 - puffT[i]) * 2.4);
+      if (puffT[i] <= 0) puff.visible = false;
     });
     if (keyPivot) {
       keyPivot.visible = !sim.key;
@@ -1818,11 +2441,22 @@ export function createIsland(
       if (data.baseY === undefined) data.baseY = pivot.position.y;
       pivot.position.y = data.baseY + Math.sin(elapsed * 1.6 + i) * 0.03;
     });
+    if(escortPivot&&sim.escort){
+      const e=sim.escort,p=escortPosition(e),travel=Math.hypot(p.x-escortPivot.position.x,p.z-escortPivot.position.z);
+      escortStride+=travel*8;
+      escortPivot.position.set(p.x,surfaceY(p.x,p.z)+escortGroundOffset+(travel>0?Math.abs(Math.sin(escortStride))*.045:0),p.z);
+      escortPivot.rotation.y=p.yaw;
+    }
     if (coinPivot?.visible) coinPivot.rotation.y += dt;
 
     const fx = -Math.sin(sim.yaw);
     const fz = -Math.cos(sim.yaw);
-    if (phase !== "play") {
+    if (crabCamera.current) {
+      // IDEA-006 (QA): a test can hold the camera on a crab house, so the
+      // screenshot really shows the crab and not the view of the player.
+      desired.copy(crabCamera.current.position);
+      look.copy(crabCamera.current.look);
+    } else if (phase !== "play") {
       desired.set(14, 7.6, 56);
       look.set(BIKE_PARK.x, 1.3, BIKE_PARK.z - 2);
     } else {
@@ -1868,8 +2502,26 @@ export function createIsland(
     planetFx?.(elapsed);
     updateDayNight();
     const cargo = sim.cargoEvent.active;
-    cargoMesh.visible = !!cargo;
-    if (cargo) { cargoMesh.position.set(cargo.x, cargoHeight(cargo, sim.daySeconds), cargo.z); cargoMesh.rotation.y = elapsed * .45; }
+    const visual = presentCargo(cargo, sim.cargoEvent.collected, sim.daySeconds);
+    const nextCargoPhase=visual?.phase ?? null;
+    if(nextCargoPhase==="open"&&cargoPhase!=="open"){
+      cargoOpenAt=sim.daySeconds;
+      // Pick the model once per collected event. A late GLB must not replay
+      // the spent crate after its fallback has already disappeared.
+      cargoOpenModel=cargoModels.get("open");
+    }else if(nextCargoPhase!=="open")cargoOpenModel=undefined;
+    cargoPhase = nextCargoPhase;
+    const model = cargoPhase==="open"?cargoOpenModel:cargoPhase?cargoModels.get(cargoPhase):undefined;
+    const pickup=cargoPhase==="open"?cargoPickupPose(sim.daySeconds-cargoOpenAt,!!model):null;
+    cargoRoot.visible = !!visual && (pickup?.visible ?? true);
+    cargoMesh.visible = cargoRoot.visible && !model;
+    cargoModels.forEach(m => { m.visible = cargoRoot.visible && m === model; });
+    cargoRoot.scale.setScalar(pickup?.scale ?? 1);
+    if (visual) {
+      const bounce=visual.phase==="closed"?cargoLandingBounce(cargo,sim.daySeconds):pickup?.offset??0;
+      cargoRoot.position.set(visual.x, visual.y+bounce, visual.z);
+      cargoRoot.rotation.y = elapsed * .45;
+    }
 
     renderer.render(scene, camera);
     islandFrames++;
@@ -1924,9 +2576,18 @@ export function createIsland(
   }
 
   function dispose() {
+    if(!alive)return;
     alive = false;
+    for(const controller of hullControllers)controller.dispose();
+    hullControllers.clear();
+    hullLifetime.dispose();
+    releaseSurface();
+    ownPortrait?.(); rivalPortrait?.();
     observer.disconnect();
+    stopTeacherDemo();
     if (wasDancing) { endDance(); scene.add(pilot, rivalSpot); }
+    restoreJahman();
+    if (jahmanModel) { releaseBakedSource(jahmanModel); jahmanModel.removeFromParent(); jahmanModel = null; }
     danceRoom?.dispose();
     opusLook?.dispose();
     document.removeEventListener("fullscreenchange", handleTapeFullscreenChange);
@@ -1935,6 +2596,8 @@ export function createIsland(
     tapeVideo.pause();
     tapeVideo.removeAttribute("src");
     tapeTex.dispose();
+    skyLayers.day.map?.dispose(); skyLayers.night.map?.dispose();
+    groundTextures.forEach(tex=>tex.dispose());
     renderer.dispose();
     geos.forEach((geo) => geo.dispose());
     mats.forEach((mat) => mat.dispose());
@@ -1957,6 +2620,9 @@ export function createIsland(
       const body = gltf.scene;
       fitHeight(body, characterHeight(species));
       solidify(body);
+      ownPortrait?.();
+      const people = crewSelection()?.players || context.players;
+      ownPortrait = attachCrewPortrait(body,people?.find(person => person.species));
       body.rotation.y = Math.PI;
       if (crewBody) pilot.remove(crewBody);
       pilot.children.forEach((child) => {
@@ -1974,48 +2640,60 @@ export function createIsland(
 
   function applyShip(id?: string) {
     if (id) wantedShip = id;
-    const spec = pilotShip(wantedShip);
+    const selected = crewSelection();
+    const base = pilotShip(wantedShip);
+    const spec = selected?.shipId === base.id && selected.shipFile?.startsWith("mesh/ships/") && selected.shipParkedFile?.startsWith("mesh/ships/")
+      ? { ...base, file: selected.shipParkedFile.slice(5), flightFile: selected.shipFile.slice(5) }
+      : base;
     shipChain = shipChain
       .then(async () => {
         if (!alive) return;
-        if (boarded) {
-          boarded.driveController?.setMode("pad");
-          boarded.driveController?.setThrust(0);
-          boarded.driveController?.setGroundSpeed(0);
-          bike.remove(boarded.hull);
-          boarded.hull.visible = true;
-          boarded.pivot.add(boarded.hull);
-          if (boarded.flightHull) {
-            bike.remove(boarded.flightHull);
-            boarded.flightHull.visible = false;
-            boarded.pivot.add(boarded.flightHull);
-          }
-          boarded = null;
-          sim.mode = "foot";
-        }
-        const parkedGltf = await loader.loadAsync(shipUrl(spec.file));
-        if (!alive) return;
-        const parkedHull = parkedGltf.scene;
-        settleNose(parkedHull, spec.nose);
-        if (!fitLength(parkedHull, spec.island)) return;
+        let parkedHull: THREE.Object3D | null = null;
         let flightHull: THREE.Object3D | null = null;
-        if (spec.flightFile && spec.flightFile !== spec.file) {
-          const flightGltf = await loader.loadAsync(shipUrl(spec.flightFile));
-          if (!alive) return;
-          flightHull = flightGltf.scene;
-          settleNose(flightHull, spec.nose);
-          if (!fitLength(flightHull, spec.island)) flightHull = null;
-          if (flightHull) flightHull.visible = false;
+        let controller: MaxhogController | null = null;
+        let committed = false;
+        try {
+          parkedHull = (await loader.loadAsync(shipUrl(spec.file))).scene;
+          if (!hullLifetime.adopt(parkedHull)) return;
+          settleNose(parkedHull, spec.nose);
+          if (!fitLength(parkedHull, spec.island)) return;
+          if (spec.flightFile && spec.flightFile !== spec.file) {
+            flightHull = (await loader.loadAsync(shipUrl(spec.flightFile))).scene;
+            if (!hullLifetime.adopt(flightHull)) return;
+            settleNose(flightHull, spec.nose);
+            if (!fitLength(flightHull, spec.island)) {
+              hullLifetime.release(flightHull);
+              flightHull = null;
+            }
+            if (flightHull) flightHull.visible = false;
+          }
+          controller = spec.id === "maxhog"
+            ? await createMaxhogController(parkedHull, "pad").catch((err) => { console.warn("Max Hog pilot controller unavailable", err); return null; })
+            : null;
+          if(!alive)return;
+          if(bikeDriveController){
+            hullControllers.delete(bikeDriveController);
+            bikeDriveController.dispose();
+          }
+          if(bikeOff)hullLifetime.release(bikeOff);
+          if(bikeFull)hullLifetime.release(bikeFull);
+          // Replace only the starter models. Boarded hulls keep their parent and controls.
+          parkedHull.visible = !boarded;
+          bike.add(parkedHull);
+          if (flightHull) bike.add(flightHull);
+          bikeOff = parkedHull;
+          bikeFull = flightHull;
+          bikeDriveController = controller;
+          baseShip = spec;
+          if(controller)hullControllers.add(controller);
+          committed=true;
+        } finally {
+          if(!committed){
+            controller?.dispose();
+            if(parkedHull)hullLifetime.release(parkedHull);
+            if(flightHull)hullLifetime.release(flightHull);
+          }
         }
-        bike.clear();
-        bike.add(parkedHull);
-        if (flightHull) bike.add(flightHull);
-        bikeDriveController?.dispose();
-        bikeOff = parkedHull;
-        bikeFull = flightHull;
-        bikeDriveController = spec.id === "maxhog"
-          ? await createMaxhogController(parkedHull, "pad").catch((err) => { console.warn("Max Hog pilot controller unavailable", err); return null; })
-          : null;
         await wearCrew(pilotSpecies(spec.crew));
       })
       .catch((err) => console.warn("BCM pilot ship skipped", spec.id, err));
@@ -2023,7 +2701,7 @@ export function createIsland(
 
   function crewSelection() {
     if (typeof window === "undefined") return undefined;
-    return (window as Window & { BCMMiniCrewSelection?: { shipId?: string; players?: Array<{ species?: string }> } }).BCMMiniCrewSelection;
+    return (window as Window & { BCMMiniCrewSelection?: { shipId?: string; shipFile?: string; shipParkedFile?: string; players?: CrewPerson[] } }).BCMMiniCrewSelection;
   }
   function pilotSpecies(fallback: string) {
     const people = crewSelection()?.players || context.players;
@@ -2085,7 +2763,130 @@ export function createIsland(
 
   // QA handle for browser probes (read-only use: position, mode, walls, carpet state).
   // QA only: the sim and the planet layout (tools/planet-lab/places.mjs looks at each place).
-  if (typeof window !== "undefined") (window as unknown as { __BCM_ISLAND_QA__?: unknown }).__BCM_ISLAND_QA__ = { sim, layout: currentLayout(), opusStats: () => opusLook?.evidence(), opusCompare: () => {
+  if (typeof window !== "undefined") (window as unknown as { __BCM_ISLAND_QA__?: unknown }).__BCM_ISLAND_QA__ = { sim, reloadBaseShip: async () => { applyShip(); await shipChain; }, boardedShip: () => ({ file: boarded?.parkedFile ?? null, visibleHulls: bike.children.filter(hull => hull.visible).length }), layout: currentLayout(),
+    // IDEA-006: what the renderer really does with the crab houses - the
+    // pivot follows the crab, the house sinks, the legs walk and the marker
+    // shows only a crab that waits above the sand.
+    crabStats: () => ({
+      houses: crabHousesInScene.map((house, i) => {
+        const pivot = crystalPivots[i];
+        const crab = sim.herd.crabs[i];
+        const mark = crystalMarkers[i];
+        const puff = crabPuffs[i];
+        return {
+          id: i,
+          phase: crab?.phase ?? "missing",
+          sink: crab?.sink ?? 0,
+          heading: crab?.heading ?? 0,
+          pivot: pivot ? pivot.position.toArray() : null,
+          pivotYaw: pivot ? pivot.rotation.y : null,
+          groundUp: pivot ? crabUp.clone().applyQuaternion(pivot.quaternion).toArray() : null,
+          ground: crab ? surfaceY(crab.x, crab.z) : null,
+          pivotVisible: pivot ? pivot.visible : false,
+          legs: house.legs.map((leg) => ({
+            y: leg.hip.rotation.y,
+            x: leg.hip.rotation.z,
+            knee: leg.knee ? leg.knee.rotation.y : null,
+            side: leg.side,
+            row: leg.row,
+          })),
+          eyes: house.eyes.map((eye) => ({ y: eye.rotation.y, x: eye.rotation.x })),
+          claws: house.claws.map((claw) => ({ y: claw.rotation.y })),
+          sway: house.house ? house.house.rotation.z : null,
+          bodyY: house.body ? house.body.position.y : null,
+          bodyBase: house.bodyBase,
+          depth: house.depth,
+          markerVisible: mark ? mark.visible : false,
+          markerAt: mark ? mark.position.toArray() : null,
+          puffVisible: puff ? puff.visible : false,
+          triangles: (() => {
+            let sum = 0;
+            house.root.traverse((obj) => {
+              const mesh = obj as THREE.Mesh;
+              if (!mesh.isMesh) return;
+              sum += (mesh.geometry.getAttribute("position")?.count ?? 0) / 3;
+            });
+            return sum;
+          })(),
+        };
+      }),
+    }),
+    // IDEA-006 (QA): the camera of the island follows the player with a
+    // smoothing, so a test that puts the player next to a crab house would
+    // photograph the old view. This puts the camera right in front of a
+    // house, so the shot shows the crab.
+    crabView: (index: number, distance = 5.4, height = 2.0, side = 0.35, turn = 0) => {
+      const house = crabHousesInScene[index];
+      const pivot = crystalPivots[index];
+      if (!house || !pivot) return null;
+      const at = pivot.position;
+      /* the camera goes in front of the crab, where the eyes and the pincers
+         are.  The direction is taken from the rig itself, so the shot is
+         right whatever the heading convention is. */
+      pivot.updateMatrixWorld(true);
+      const body = house.body;
+      const forward = new THREE.Vector3(0, 0, 1);
+      const look = new THREE.Vector3(at.x, at.y + 0.95, at.z);
+      let bodyAt = at.clone();
+      const eyeAt = new THREE.Vector3();
+      if (house.eyes.length && body) {
+        bodyAt = body.getWorldPosition(new THREE.Vector3());
+        /* the two eye stalks stand on the front of the carapace, so the mean
+           of their bases points at the head */
+        let ax = 0, az = 0;
+        for (const stalk of house.eyes) {
+          const stalkAt = stalk.getWorldPosition(new THREE.Vector3());
+          ax += stalkAt.x;
+          az += stalkAt.z;
+        }
+        ax /= house.eyes.length;
+        az /= house.eyes.length;
+        forward.set(ax - bodyAt.x, 0, az - bodyAt.z);
+        if (forward.lengthSq() > 1e-6) forward.normalize();
+        eyeAt.set(ax, bodyAt.y + 0.55, az);
+        look.copy(eyeAt);
+      }
+      /* the turn lets a test walk around the crab */
+      if (turn) {
+        const c = Math.cos(turn), s = Math.sin(turn);
+        forward.set(forward.x * c + forward.z * s, 0, -forward.x * s + forward.z * c);
+      }
+      /* the right of the crab: the camera stands off to the side, so the
+         head is seen in three quarters and not from the front */
+      const right = new THREE.Vector3(-forward.z, 0, forward.x);
+      const position = new THREE.Vector3(
+        look.x + forward.x * distance + right.x * side * distance,
+        at.y + height,
+        look.z + forward.z * distance + right.z * side * distance,
+      );
+      crabCamera.current = { position, look };
+      camera.position.copy(position);
+      lookSmoothed.copy(look);
+      camera.lookAt(look);
+      camera.updateMatrixWorld(true);
+      renderer.render(scene, camera);
+      const mean = (list: THREE.Object3D[]) => {
+        const sum = new THREE.Vector3();
+        for (const item of list) sum.add(item.getWorldPosition(new THREE.Vector3()));
+        return list.length ? sum.multiplyScalar(1 / list.length).toArray() : null;
+      };
+      return {
+        position: position.toArray(),
+        at: at.toArray(),
+        look: look.toArray(),
+        forward: forward.toArray(),
+        body: bodyAt.toArray(),
+        eyes: mean(house.eyes),
+        claws: mean(house.claws),
+        rock: house.house ? house.house.getWorldPosition(new THREE.Vector3()).toArray() : null,
+        yaw: pivot.rotation.y,
+      };
+    },
+    crabViewRelease: () => {
+      crabCamera.current = null;
+      return true;
+    },
+    opusStats: () => opusLook?.evidence(), opusCompare: () => {
       if (!opusLook) return;
       const draw = (view: THREE.PerspectiveCamera) => {
         renderer.render(scene, view);
@@ -2099,8 +2900,36 @@ export function createIsland(
     }, roomStats: () => ({ islandFrames, roomFrames,
       calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, elapsed,
       camera: danceRoom?.camera.position.toArray(), distance: danceRoom?.distance(), roomActive: wasDancing,
-      pilotInRoom: pilot.parent === danceRoom?.scene }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: cargoMesh.visible, marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls }) };
+      retroProps: danceRoom?.retroStats() ?? [], theme: danceRoom?.themeStats(), pilotInRoom: pilot.parent === danceRoom?.scene,
+      rivalReady: !!rival, bow: sim.dance?.bow ?? null,
+      teacherInRoom: !!jahmanPivot && jahmanPivot.parent === danceRoom?.scene,
+      teacherDemo: teacherDemo ? { move: teacherDemo.move, teacher: teacherDemo.teacher, elapsed: teacherDemo.elapsed } : null,
+      bowAngles: [ownDancer?.rig.bowAngle() ?? 0, rival?.rig.bowAngle() ?? 0],
+      bowFacing: [pilot.rotation.y,rivalSpot.rotation.y] }), storyStats: () => ({
+      terminal: terminalModel?.name ?? null, cassette: cassetteModel?.name ?? null,
+      screenBound: terminalScreen?.material === screenMat,
+      videoBound: !!terminalScreen && terminalScreen.material === screenMat && screenMat.map === tapeTex && screenMat.emissiveMap === tapeTex,
+    }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, feedbackVisible:cargoPhase==='open'&&cargoRoot.visible,visualScale:cargoRoot.scale.x,visualY:cargoRoot.position.y, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls,
+      landingPad: landingPadModel?.name ?? null, landingPadAt: landingPadModel?.position.toArray() ?? null, landingPadFallback: pad.visible,
+      groundMaps: groundTextures.map(t=>({name:t.name,width:t.image.width,height:t.image.height})), terrainShaderReady,
+      planetProps: planetProps.slice(), placementAudit: placementAudit.report(), placementSeed: Number(context.planetSeed)>>>0, fableDeadTree, berthVariants:berthVariants.map(v=>({...v})),
+      showcaseJetjet:showcaseJetjet?{x:showcaseJetjet.x,z:showcaseJetjet.z,y:showcaseJetjet.y,parkedFile:showcaseJetjet.parkedFile,flightFile:showcaseJetjet.flightFile,flightReady:!!showcaseJetjet.flightHull}:null,
+      dayMap: skyLayers.day.map?.name ?? null, nightMap: skyLayers.night.map?.name ?? null,
+      dayOpacity: skyLayers.day.opacity, nightOpacity: skyLayers.night.opacity,
+      dayVisible: skyOverlays.day.visible, nightVisible: skyOverlays.night.visible,
+      solar: planet.id === "pearce" ? { ...pearceSolar, disk: gold.position.toArray(), light: sun.position.toArray(), visible: gold.visible } : null }) };
 
+  sim.hasNearbyParkedShip = () => {
+    const parked = scene.userData.parked as Array<{ x: number; y: number; z: number; fitLength: number }> | undefined;
+    return parked?.some(spot => {
+      const reach = spot.y > 8 ? Math.max(48, spot.fitLength * 0.65) : 8;
+      return Math.hypot(spot.x - sim.x, spot.z - sim.z) < reach;
+    }) ?? false;
+  };
+  function rememberShip(id: string, flightFile: string, parkedFile: string) {
+    (window as Window & { BCMRecordSurfaceFlight?: (id: string, flightFile: string, parkedFile: string) => boolean })
+      .BCMRecordSurfaceFlight?.(id, flightFile, parkedFile);
+  }
   sim.board = () => {
     if (sim.mode !== "foot" || boarded) return false;
     const baseBikeDistance = Math.hypot(sim.x - sim.bikeX, sim.z - sim.bikeZ);
@@ -2117,10 +2946,11 @@ export function createIsland(
       sim.z = sim.bikeZ;
       sim.yaw = sim.bikeYaw;
       sim.y = hoverFloor(sim.x, sim.z, sim.y);
+      rememberShip(baseShip.id, baseShip.flightFile, baseShip.file);
       return true;
     }
     const parked = ((scene.userData as { parked?: Array<{
-      pivot: THREE.Group; hull: THREE.Object3D; parkedFile: string; flightFile: string;
+      pivot: THREE.Group; hull: THREE.Object3D; id: string; parkedFile: string; flightFile: string;
       fitLength: number; flightHull?: THREE.Object3D | null; flightLoading?: boolean;
       driveController?: MaxhogController;
       x: number; z: number; y: number;
@@ -2137,10 +2967,16 @@ export function createIsland(
     }
     if (!near) return false;
     boarded = near;
-    sim.flightMode = false;
+    if (bikeOff) bikeOff.visible = false;
+    if (bikeFull) bikeFull.visible = false;
+    sim.flightMode = near.y > 8;
+    sim.shipTouchdown = null;
     sim.engineForward = 0;
     sim.engineVertical = 0;
+    sim.vx = 0;
     sim.vy = 0;
+    sim.vz = 0;
+    sim.speed = 0;
     near.pivot.remove(near.hull);
     near.hull.visible = true;
     bike.add(near.hull);
@@ -2151,10 +2987,10 @@ export function createIsland(
     } else if (near.flightFile && near.flightFile !== near.parkedFile && !near.flightLoading) {
       near.flightLoading = true;
       void loader.loadAsync(shipUrl(near.flightFile)).then((gltf) => {
-        if (!alive) return;
         const flightHull = gltf.scene;
+        if (!hullLifetime.adopt(flightHull)) return;
         settleNose(flightHull, shipNose(near.flightFile));
-        if (!fitLength(flightHull, near.fitLength)) return;
+        if (!fitLength(flightHull, near.fitLength)){hullLifetime.release(flightHull);return;}
         flightHull.visible = false;
         near.flightHull = flightHull;
         if (boarded === near && sim.mode === "bike") bike.add(flightHull);
@@ -2170,11 +3006,12 @@ export function createIsland(
     sim.z = near.z;
     sim.y = near.y + 0.6;
     sim.yaw = near.pivot.rotation.y + near.hull.rotation.y;
+    rememberShip(near.id, near.flightFile, near.parkedFile);
     return true;
   };
 
   pilot.position.set(SPAWN.x, footY(SPAWN.x, SPAWN.z, 0), SPAWN.z);
   applyShip(crewSelection()?.shipId);
 
-  return { sim, frame, paintMap, resize, dispose, applyShip, toggleTapeScreen };
+  return { sim, netScene: scene, frame, paintMap, resize, dispose, applyShip, toggleTapeScreen, requestTeacherDemo, stopTeacherDemo };
 }

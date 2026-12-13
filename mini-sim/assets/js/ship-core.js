@@ -32,6 +32,11 @@
       maxSpeed: 16, accel: 11, drag: 1.6, turnRate: 1.5, turnLag: 4.5, strafe: 0.5, hover: true, pitch: false, boost: 1.5,
       hold: 3.2, minClear: 1.4, maxClear: 16, climbRate: 5, liftLag: 7, sinkLag: 2.4, bankMax: 0.55
     },
+    // Assisted atmospheric transit, not the low hover/ground profile.
+    atmosphere: {
+      maxSpeed: 30, accel: 16, drag: 0.65, turnRate: 1.5, turnLag: 4.5, strafe: 0.5, hover: true, pitch: false, boost: 1.8,
+      hold: 60, minClear: 1.4, maxClear: 120, climbRate: 18, liftLag: 5, sinkLag: 3, bankMax: 0.55
+    },
     race: {
       maxSpeed: 34, accel: 18, drag: 0.9, turnRate: 2.0, turnLag: 6, strafe: 0.3, hover: true, pitch: false, boost: 1.3,
       hold: 1.2, minClear: 0.8, maxClear: 2.5, climbRate: 2, liftLag: 10, sinkLag: 6, bankMax: 0.4

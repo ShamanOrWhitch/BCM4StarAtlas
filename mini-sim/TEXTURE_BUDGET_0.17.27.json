@@ -1,0 +1,344 @@
+{
+  "version": "0.17.27",
+  "before": 1057426,
+  "after": 615094,
+  "method": "2x2 box downsample, indexed palette preserved, both-axis wrap, CRC/Adler32/pixel roundtrip",
+  "files": [
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/akenat/grass.png",
+      "sha": "e9d4ad55ad1bba5849db91863db6f6170bad4fb2",
+      "before": [
+        512,
+        512,
+        49749
+      ],
+      "after": [
+        256,
+        256,
+        31916
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/akenat/rock.png",
+      "sha": "698ac45ff1973826ce6dec80e2cb0d5905cdffd4",
+      "before": [
+        512,
+        512,
+        35971
+      ],
+      "after": [
+        256,
+        256,
+        19445
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/akenat/sand.png",
+      "sha": "8c1b0efdd23957f428d8fab7ea2d5ff9c603a11f",
+      "before": [
+        512,
+        512,
+        42427
+      ],
+      "after": [
+        256,
+        256,
+        23321
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/akenat/wet.png",
+      "sha": "783e0665e194c8837460d2902527060920055743",
+      "before": [
+        512,
+        512,
+        47983
+      ],
+      "after": [
+        256,
+        256,
+        26555
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/fable/grass.png",
+      "sha": "4f0062deee5bcf7674962df4cfd4bbadc9e4a3ef",
+      "before": [
+        512,
+        512,
+        49199
+      ],
+      "after": [
+        256,
+        256,
+        31580
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/fable/rock.png",
+      "sha": "32b81ab42098afcfc08ffb5e57d54d9253df474a",
+      "before": [
+        512,
+        512,
+        36824
+      ],
+      "after": [
+        256,
+        256,
+        19342
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/fable/sand.png",
+      "sha": "812d15cf67dd4cc5f6dbfd0419d131fc61763cca",
+      "before": [
+        512,
+        512,
+        41587
+      ],
+      "after": [
+        256,
+        256,
+        23143
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/fable/wet.png",
+      "sha": "76e06df4a65789dba0e281f2d4f9ab08d348361b",
+      "before": [
+        512,
+        512,
+        48385
+      ],
+      "after": [
+        256,
+        256,
+        26030
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/first/grass.png",
+      "sha": "eb754f7330e25d5e6f2563c99710aad1316f0c99",
+      "before": [
+        512,
+        512,
+        49199
+      ],
+      "after": [
+        256,
+        256,
+        32038
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/first/rock.png",
+      "sha": "bd9bb1576a6f55a06dc3a46cadd7f7830e3bf0d2",
+      "before": [
+        512,
+        512,
+        36824
+      ],
+      "after": [
+        256,
+        256,
+        20000
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/first/sand.png",
+      "sha": "7e84ff8a3d3e2823f6b23abc7abce5f99337438f",
+      "before": [
+        512,
+        512,
+        41587
+      ],
+      "after": [
+        256,
+        256,
+        23312
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/first/wet.png",
+      "sha": "ad861519a4792a6c444362d9c02a334a88629439",
+      "before": [
+        512,
+        512,
+        48385
+      ],
+      "after": [
+        256,
+        256,
+        26214
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/ioki/grass.png",
+      "sha": "fd511f3c6581451b851a37f197b5fcdc51a4402f",
+      "before": [
+        512,
+        512,
+        49939
+      ],
+      "after": [
+        256,
+        256,
+        33695
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/ioki/rock.png",
+      "sha": "54fd0794c67174a4989f58863dfb33ac5fe75d4f",
+      "before": [
+        512,
+        512,
+        36686
+      ],
+      "after": [
+        256,
+        256,
+        20001
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/ioki/sand.png",
+      "sha": "87e01373fffa698390af431e981218f807383fca",
+      "before": [
+        512,
+        512,
+        42067
+      ],
+      "after": [
+        256,
+        256,
+        23198
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/ioki/wet.png",
+      "sha": "0c96b3f7a68a700b4e9328295093a0a37fcdb5ac",
+      "before": [
+        512,
+        512,
+        48106
+      ],
+      "after": [
+        256,
+        256,
+        29561
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/opus/grass.png",
+      "sha": "9600949cf7b5f4ea4067c497bca87b34846f6ab7",
+      "before": [
+        512,
+        512,
+        49237
+      ],
+      "after": [
+        256,
+        256,
+        34525
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/opus/rock.png",
+      "sha": "a83f36ede52dc5bfc35b450a5fd7e37e7c3c16bc",
+      "before": [
+        512,
+        512,
+        36756
+      ],
+      "after": [
+        256,
+        256,
+        20051
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/opus/sand.png",
+      "sha": "b5270312464136e86159f3d06c60c25abe788b20",
+      "before": [
+        512,
+        512,
+        42056
+      ],
+      "after": [
+        256,
+        256,
+        23020
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/opus/wet.png",
+      "sha": "a5d20659dc6e805ae2797dfc4df0593b7ed82dc3",
+      "before": [
+        512,
+        512,
+        48226
+      ],
+      "after": [
+        256,
+        256,
+        26639
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/pearce/grass.png",
+      "sha": "98b27cf4717bc423ea820fbdf4530621bafe1e64",
+      "before": [
+        512,
+        512,
+        49499
+      ],
+      "after": [
+        256,
+        256,
+        31954
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/pearce/rock.png",
+      "sha": "0abb7216efa5338692dee807408a11fa76131f14",
+      "before": [
+        512,
+        512,
+        36722
+      ],
+      "after": [
+        256,
+        256,
+        19918
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/pearce/sand.png",
+      "sha": "ef3518d81c394664a1f8bbcce1c5796a468c522c",
+      "before": [
+        512,
+        512,
+        42167
+      ],
+      "after": [
+        256,
+        256,
+        23231
+      ]
+    },
+    {
+      "path": "mini-sim/first-planet/mesh/library/ground/pearce/wet.png",
+      "sha": "2a54e0c74c144120a2c1b0774e75e13ab83e442c",
+      "before": [
+        512,
+        512,
+        47845
+      ],
+      "after": [
+        256,
+        256,
+        26405
+      ]
+    }
+  ]
+}

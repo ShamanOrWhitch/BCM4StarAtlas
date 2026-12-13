@@ -79,6 +79,85 @@
     };
   }
 
+  // Body collision against solid tiles; touching an edge is not penetration.
+  // Crumbling plates remain one-way surfaces, owned by the live platform list.
+  function panelBodyBlocked(grid,left,x,y,body) {
+    if(!grid?.length)return false;
+    const eps=.00001,w=body.halfWidth,h=body.height;
+    const c0=Math.max(0,Math.floor(x-left-w+eps)),c1=Math.min(grid[0].length-1,Math.floor(x-left+w-eps));
+    const r0=Math.max(0,Math.floor(y+eps)),r1=Math.min(grid.length-1,Math.floor(y+h-eps));
+    for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)
+      if(SOLID[grid[grid.length-1-r][c]])return true;
+    return false;
+  }
+  // Axis-separated sweep, refined at first contact. No tunnelling through a
+  // one-tile wall on a slow frame, and no full-frame rollback at the edge.
+  function sweepPanelBody(grid,left,x,y,delta,axis,body) {
+    if(!Number.isFinite(delta)||!delta)return {value:axis==="x"?x:y,blocked:false};
+    const from=axis==="x"?x:y;
+    const blockedAt=v=>panelBodyBlocked(grid,left,axis==="x"?v:x,axis==="y"?v:y,body);
+    if(blockedAt(from))return {value:from,blocked:true};
+    const steps=Math.max(1,Math.ceil(Math.abs(delta)/.08));
+    let last=from;
+    for(let n=1;n<=steps;n++){
+      const next=from+delta*n/steps;
+      if(!blockedAt(next)){last=next;continue;}
+      let lo=last,hi=next;
+      for(let i=0;i<12;i++){const mid=(lo+hi)*.5;if(blockedAt(mid))hi=mid;else lo=mid;}
+      return {value:lo,blocked:true};
+    }
+    return {value:from+delta,blocked:false};
+  }
+
+  // A conservative geometric witness with the tallest supported Crew body.
+  // This is not a browser playthrough. It rejects nominal graph jumps whose
+  // actual arc intersects a solid tile, and checks both travel directions.
+  function physicalPanelRoute(grid,opts={}){
+    const width=grid[0].length,rows=grid.length,body={halfWidth:.36,height:1.91};
+    const g=opts.dense?27:21,v=opts.dense?8.2:8.8;
+    const tile=(x,y)=>grid[rows-1-y]?.[x]||".";
+    const stand=(c,h)=>c>=0&&c<width&&h>=0&&h<rows&&
+      (h===0||SOLID[tile(c,h-1)])&&
+      !(h===0&&"ST".includes(tile(c,0)))&&!panelBodyBlocked(grid,0,c+.5,h,body);
+    const clear=(x,y)=>!panelBodyBlocked(grid,0,x,y,body);
+    const jump=(c,h,nc,nh)=>{
+      const disc=v*v-2*g*(nh-h);
+      if(disc<0)return false;
+      const duration=(v+Math.sqrt(disc))/g,dx=nc-c;
+      for(const delay of [0,.12,.24]){
+        if(duration-delay<.12||Math.abs(dx)/(duration-delay)>7.2)continue;
+        let ok=true;
+        const steps=Math.max(2,Math.ceil(duration*40));
+        for(let k=1;k<steps;k++){
+          const t=duration*k/steps,x=c+.5+dx*Math.max(0,(t-delay)/(duration-delay));
+          const y=h+v*t-g*t*t*.5;
+          if(!clear(x,y)){ok=false;break;}
+        }
+        if(ok)return true;
+      }
+      return false;
+    };
+    const targets=opts.hatch?[0,Math.floor(width/2),width-1]:[0,width-1];
+    const graph=new Map(),stands=[];
+    for(let c=0;c<width;c++)for(let h=0;h<rows;h++)if(stand(c,h))stands.push([c,h]);
+    for(const [c,h] of stands){
+      const edges=[];graph.set(c+","+h,edges);
+      for(const [nc,nh] of stands){
+        if(nc===c||Math.abs(nc-c)>4)continue;
+        const walk=nh===h&&Math.abs(nc-c)===1&&clear((c+nc)/2+.5,h);
+        if(walk||jump(c,h,nc,nh))edges.push(nc+","+nh);
+      }
+    }
+    for(const start of targets){
+      const key=start+",0";if(!graph.has(key))return false;
+      const seen=new Set([key]),queue=[key];
+      for(let i=0;i<queue.length;i++)for(const next of graph.get(queue[i])||[])
+        if(!seen.has(next)){seen.add(next);queue.push(next);}
+      if(!targets.every(c=>seen.has(c+",0")))return false;
+    }
+    return true;
+  }
+
   function crossable(grid) {
     var at = makeAt(grid);
     var solid = function (c, r) { return r < 0 ? true : !!SOLID[at(c, r)]; };
@@ -200,18 +279,61 @@
     return p < trap.closed;
   }
 
+  var horizontal=["xp","xn","zp","zn"];
+  var opposite={xp:"xn",xn:"xp",zp:"zn",zn:"zp"};
+  function panelDoors(open,route,incoming,side){
+    var dirs=horizontal.filter(d=>open&&open[d]);
+    var wanted=dirs.includes(route)?route:null, back=dirs.includes(incoming)?incoming:null;
+    var other=d=>dirs.find(x=>x!==d)||null;
+    if(back){
+      var next=wanted&&wanted!==back?wanted:other(back);
+      return side==="right"?{left:next,right:back}:{left:back,right:next};
+    }
+    var right=wanted||dirs[0]||null;
+    return {left:dirs.includes(opposite[right])?opposite[right]:other(right),right:right};
+  }
+  function cyclePanelDoor(open,doors,side){
+    var choices=horizontal.filter(d=>open[d]&&d!==doors[side==="left"?"right":"left"]);
+    if(!choices.length)return doors;
+    return Object.assign({},doors,{[side]:choices[(choices.indexOf(doors[side])+1)%choices.length]});
+  }
+  function doorContact(x,y,half,side){
+    return (side==="left"?-x:x)>=half-.4&&y>=-.08&&y<=.55;
+  }
+  function hatchContact(x,y,hatch,grounded){
+    return !!hatch&&!!grounded&&Math.abs(x-hatch.x)<=.85&&Math.abs(y-hatch.y)<=.18;
+  }
+  function panelHatch(panel){
+    if(panel&&panel.flight){
+      var i=panel.flight.islands[0];
+      return {x:(i.minX+i.maxX)/2,y:i.y};
+    }
+    return {x:0,y:0};
+  }
   function buildPanel(seed, cell, opts) {
     var o = opts || {};
     var half = COLS / 2;
     var rand = seeded(cellSeed(seed, cell, o.run));
     var built = null;
-    for (var attempt = 0; attempt < 12; attempt += 1) {
+    const centerArrival = Boolean(o.entry || cell?.open?.yp || cell?.open?.yn);
+    const routeOpts = { dense: cell?.astralMode === 'dense', hatch: centerArrival };
+    for (var attempt = 0; attempt < 24; attempt += 1) {
       var tryIt = assemble(rand);
-      if (crossable(tryIt.grid)) { built = tryIt; built.carved = false; break; }
+      if (centerArrival) {
+        // P1 starts at the hatch center and P2 starts 1.4 m to the left.
+        tryIt.grid = tryIt.grid.map((row, index) =>
+          index < ROWS - 2 ? row : row.slice(0, half - 2) + "..." + row.slice(half + 1));
+      }
+      if (crossable(tryIt.grid)&&physicalPanelRoute(tryIt.grid,routeOpts)) { built = tryIt; built.carved = false; break; }
       built = tryIt;
       built.carved = true;
     }
-    if (built.carved) built.grid = carve(built.grid);
+    if (built.carved) {
+      built.grid=carve(built.grid);
+      // Retain overhead scenery where possible; last resort must have a
+      // verified continuous ground route, including the central hatch.
+      if(!physicalPanelRoute(built.grid,routeOpts))built.grid=built.grid.map(row=>row.replace(/[BMCR]/g,'.'));
+    }
     var surf = surfaces(built.grid, half);
     return {
       cols: COLS, rows: ROWS, grid: built.grid, chunks: built.chunks,
@@ -233,6 +355,35 @@
   // Owner 24.11.2026: the jet is held, not tapped — thrust while the button is down, fuel burns
   // per second (a full tank ≈ 5 s of thrust). Holding about half the time hovers.
   var FLIGHT = { gravity: 3.0, thrust: 6.2, burn: 20, maxRise: 2.4, impulse: 3.0, cost: 12, bubble: 34, airSpeed: 3.0 };
+
+  // Shared by live controls and the crossing search.
+  function flightVelocity(v, input, dt, F) {
+    var cap = F.airSpeed, target = Math.max(-1, Math.min(1, Number(input) || 0)) * cap;
+    v = Math.max(-cap, Math.min(cap, Number(v) || 0));
+    var delta = (Math.abs(target) < Math.abs(v) ? 7 : 9) * Math.max(0, dt);
+    return v + Math.max(-delta, Math.min(delta, target - v));
+  }
+
+  // Sweep the body over the overlapping interval of a moving gate.
+  function flightGateHit(gate, x0, y0, x1, y1, t0, t1, margin) {
+    var half = (gate.width + 0.7) / 2, dx = x1 - x0, lo = 0, hi = 1;
+    if (Math.abs(dx) < 1e-9) {
+      if (Math.abs(x0 - gate.x) > half) return false;
+    } else {
+      var a = (gate.x - half - x0) / dx, b = (gate.x + half - x0) / dx;
+      lo = Math.max(0, Math.min(a,b)); hi = Math.min(1, Math.max(a,b));
+      if (lo > hi) return false;
+    }
+    var m = margin || 0;
+    // Short physics steps need only endpoints and midpoint; subdivide long sweeps.
+    var n = Math.max(2, Math.ceil(Math.abs(t1-t0)*32));
+    for (var i=0;i<=n;i++) {
+      var f=lo+(hi-lo)*i/n, y=y0+(y1-y0)*f;
+      var gap=flightGapAt(gate,t0+(t1-t0)*f);
+      if (y < gap.y0+m || y+1.7 > gap.y1-m) return true;
+    }
+    return false;
+  }
 
   function makeFlight(rand, half, height, calm) {
     var pit = { minX: -half + 2.5, maxX: half - 2.5 };
@@ -273,7 +424,8 @@
     var o = opts || {};
     var F = panel.flight, half = panel.half;
     var W = 0.7, H = 1.7, M = 0.15, DT = 0.25, SUB = 4, h = DT / SUB;
-    var frontier = [{ x: -half + 1, y: 0, vy: 0, fuel: o.fuel === undefined ? 100 : o.fuel, taken: 0, presses: 0 }];
+    var dir = o.direction < 0 ? -1 : 1;
+    var frontier = [{ x: dir * (-half + 1), y: 0, vx: 0, vy: 0, fuel: o.fuel === undefined ? 100 : o.fuel, taken: 0, presses: 0 }];
     var speeds = [0, 1.5, F.airSpeed];
     for (var step = 0; step < 64; step += 1) {
       var next = {};
@@ -281,7 +433,7 @@
         var s0 = frontier[si];
         for (var press = 0; press < (o.noJet ? 1 : 2); press += 1) {
           for (var sp = 0; sp < speeds.length; sp += 1) {
-            var s = { x: s0.x, y: s0.y, vy: s0.vy, fuel: s0.fuel, taken: s0.taken, presses: s0.presses };
+            var s = { x: s0.x, y: s0.y, vx: s0.vx, vy: s0.vy, fuel: s0.fuel, taken: s0.taken, presses: s0.presses };
             // press = the jet held through this 0.25 s step (thrust and burn per substep).
             if (press) {
               if (s.fuel <= 0) continue;
@@ -290,8 +442,9 @@
             var dead = false;
             for (var k = 0; k < SUB && !dead; k += 1) {
               var t = (Number(t0) || 0) + step * DT + (k + 1) * h;
-              s.x += speeds[sp] * h;
-              var py = s.y;
+              var px = s.x, py = s.y;
+              s.vx = flightVelocity(s.vx, dir * speeds[sp] / F.airSpeed, h, F);
+              s.x += s.vx * h;
               if (press && s.fuel > 0) {
                 s.vy = Math.min(F.maxRise, s.vy + F.thrust * h);
                 s.fuel = Math.max(0, s.fuel - F.burn * h);
@@ -307,9 +460,7 @@
               if (s.y < -0.5 || s.y + H > F.ceilingY - 0.05) { dead = true; break; }
               for (var gi = 0; gi < F.gates.length; gi += 1) {
                 var g = F.gates[gi];
-                if (Math.abs(s.x - g.x) > (g.width + W) / 2) continue;
-                var gp = flightGapAt(g, t);
-                if (s.y < gp.y0 + M || s.y + H > gp.y1 - M) { dead = true; break; }
+                if (flightGateHit(g, px, py, s.x, s.y, t-h, t, M)) { dead = true; break; }
               }
               for (var bi = 0; bi < F.bubbles.length; bi += 1) {
                 var b = F.bubbles[bi];
@@ -319,8 +470,8 @@
               }
             }
             if (dead) continue;
-            if (s.x >= half - 1) return { ok: true, presses: s.presses };
-            var key = Math.round(s.x / 0.4) + "," + Math.round(s.y / 0.2) + "," + Math.round(s.vy / 0.4) + "," + s.taken;
+            if (dir * s.x >= half - 1) return { ok: true, presses: s.presses };
+            var key = Math.round(s.x / 0.4) + "," + Math.round(s.y / 0.2) + "," + Math.round(s.vy / 0.4) + "," + Math.round(s.vx / 0.75) + "," + s.taken;
             if (!next[key] || next[key].fuel < s.fuel) next[key] = s;
           }
         }
@@ -328,7 +479,7 @@
       frontier = Object.keys(next).map(function (key) { return next[key]; });
       if (!frontier.length) return { ok: false, presses: 0 };
       if (frontier.length > 150) {
-        frontier.sort(function (a, b) { return (b.x - a.x) || (b.fuel - a.fuel); });
+        frontier.sort(function (a, b) { return dir * (b.x - a.x) || (b.fuel - a.fuel); });
         frontier.length = 150;
       }
     }
@@ -343,11 +494,11 @@
     var height = Number(o.height) || ROWS;
     var rand = seeded(cellSeed(seed, cell, o.run) ^ 0x2f1e33);
     var panel = null;
-    // Like the block panels: reroll until it can be crossed from any entry moment; the
+    // Like the block panels: reroll against sampled entry moments in both directions; the
     // last resort is a calm panel (gates that do not move).
     for (var attempt = 0; attempt < 6 && !panel; attempt += 1) {
       var tryIt = { half: half, flight: makeFlight(rand, half, height, attempt === 5) };
-      if (FLIGHT_ENTRIES.every(function (t0) { return flightCrossable(tryIt, t0).ok; })) panel = tryIt;
+      if (FLIGHT_ENTRIES.every(function (t0) { return flightCrossable(tryIt, t0, {direction:t0 < 2 ? 1 : -1}).ok; })) panel = tryIt;
     }
     if (!panel) panel = { half: half, flight: makeFlight(rand, half, height, true) };
     var F = panel.flight;
@@ -375,7 +526,9 @@
 
   root.BCMRingPanels = {
     buildPanel: buildPanel, cellSeed: cellSeed, crossable: crossable, CHUNKS: CHUNKS,
+    panelBodyBlocked: panelBodyBlocked, sweepPanelBody: sweepPanelBody, physicalPanelRoute:physicalPanelRoute,
+    panelDoors,cyclePanelDoor,doorContact,hatchContact,panelHatch,
     slicerClosedAt: slicerClosedAt,
-    buildFlightPanel: buildFlightPanel, flightGapAt: flightGapAt, flightPitAt: flightPitAt, flightCrossable: flightCrossable, FLIGHT: FLIGHT
+    buildFlightPanel: buildFlightPanel, flightGapAt: flightGapAt, flightPitAt: flightPitAt, flightCrossable: flightCrossable, flightVelocity: flightVelocity, flightGateHit: flightGateHit, FLIGHT: FLIGHT
   };
 })(typeof window !== "undefined" ? window : globalThis);

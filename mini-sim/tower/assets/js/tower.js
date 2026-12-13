@@ -3,7 +3,10 @@
 
   const CONFIG = window.BCMTowerConfig || {};
   if (!Array.isArray(CONFIG.assets) && Array.isArray(window.BCMMiniSimConfig?.assets)) CONFIG.assets = window.BCMMiniSimConfig.assets;
-  const TOWER_VERSION = "0.2.95";
+  const TOWER_VERSION = CONFIG.version || window.BCMMiniSimConfig?.towerVersion || "unknown";
+  // The owner rejected the Arena replacement in the live playtest. Keep it
+  // available for isolated comparison, never silently replace the playable art.
+  const towerKitPreview = new URLSearchParams(location.search).get("bcm_tower_kit_preview") === "1";
   const THREE_URL = CONFIG.threeUrl || "";
 
   function loadScript(src, ready = () => !!window.THREE) {
@@ -309,6 +312,43 @@
     return texture;
   }
   function generateTower(seed, options = {}) {
+    // A second, static maintenance route links the opposite sides of the
+    // real door pairs. Search in floor order; each edge is an ordinary jump
+    // or walk-off. The route is deterministic and does not need a new seed.
+    function buildServiceRoute(cells,path,levels,sectors,doorLevels) {
+      if(sectors<12||sectors%2||doorLevels.length<2)return [];
+      const key=(l,s)=>l+":"+wrapSector(s,sectors);
+      const primary=l=>path[levels-1-l];
+      const opposite=l=>wrapSector(primary(l)+sectors/2,sectors);
+      const distance=(a,b)=>Math.min(wrapSector(a-b,sectors),wrapSector(b-a,sectors));
+      const result=[];
+      for(let i=1;i<doorLevels.length;i++){
+        const start=doorLevels[i-1],end=doorLevels[i];
+        let previous=new Map([[opposite(start),{cost:0,trail:[opposite(start)]}]]);
+        for(let level=start+1;level<=end;level++){
+          const next=new Map();
+          for(let s=0;s<sectors;s++){
+            const endpoint=level===end;
+            if(endpoint?s!==opposite(level):distance(s,primary(level))<4)continue;
+            const cell=cells.get(key(level,s));
+            if(!endpoint&&(cell?.object==="door"||cell?.object==="landing"))continue;
+            for(const [from,record] of previous){
+              const delta=distance(from,s);
+              if(delta<1||delta>2)continue;
+              const cost=record.cost+distance(s,opposite(level))*3+(delta===2?2:0)+(cell?.object?1:0);
+              if(cost>=(next.get(s)?.cost??Infinity))continue;
+              next.set(s,{cost,trail:[...record.trail,s]});
+            }
+          }
+          previous=next;
+        }
+        const found=previous.get(opposite(end));
+        if(!found)return [];
+        for(let j=i===1?0:1;j<found.trail.length;j++)result.push({level:start+j,sector:found.trail[j]});
+      }
+      return result;
+    }
+
     const rand = mulberry32(seed);
     const sectors = options.sectors || 18;
     const levels = options.levels || 46;
@@ -340,6 +380,7 @@
     path.push(sector);
     setCell(levels - 1, sector, {
       surface: "upper",
+      route: true,
       object: "landing"
     });
 
@@ -350,7 +391,7 @@
       const wide = temperament > 0.62;
       // Shorter route jumps and fewer sharp switches make random seeds fairer
       // without changing the tower's dimensions or its guaranteed landing path.
-      const maxDelta = wide ? 1 + Math.floor(rand() * 3) : (level % 4 === 0 ? 2 : 1);
+      const maxDelta = wide ? Math.min(2, 1 + Math.floor(rand() * 3)) : (level % 4 === 0 ? 2 : 1);
       let delta = 0;
       if (rand() < (temperament < 0.28 ? 0.87 : 0.78)) {
         if (biasLeft <= 0) {
@@ -360,6 +401,9 @@
         biasLeft -= 1;
         delta = turnBias * (1 + Math.floor(rand() * maxDelta));
       }
+      // The two-floor approaches to the service doors must have a real
+      // edge to walk off on descent (a same-column platform would block it).
+      if(!delta&&(level<=1||level>=levels-3))delta=turnBias;
       sector = wrapSector(sector + delta, sectors);
       path.push(sector);
 
@@ -371,10 +415,13 @@
       else if (surfaceRoll < routeIceChance + 0.10) routeSurface = "lift";
       setCell(level, sector, {
         surface: routeSurface,
+        route: true,
         object: level === 0 ? "landing" : null
       });
     }
 
+    const forcedDoorLevels = [...new Set([2,8,18,28,38,levels-3])]
+      .filter(level=>level>0&&level<levels-1).sort((a,b)=>a-b);
     for (let level = 0; level < levels; level++) {
       const routeSector = path[levels - 1 - level];
       const sideCount = 1 + Math.floor(rand() * 2);
@@ -409,7 +456,7 @@
         }
       }
 
-      if (level > 4 && level < levels - 6 && rand() < 0.055) {
+      if (level > 4 && level < levels - 6 && rand() < 0.055 && !forcedDoorLevels.includes(level)) {
         // Each door is paired with a real door on the opposite side of the
         // tower at the same level, creating a passage through the cylinder.
         const doorSector = wrapSector(
@@ -426,8 +473,10 @@
           opposite = setCell(level, oppositeSector, { surface: "platform" });
         }
         if (target && !target.object && opposite && !opposite.object) {
-          target.object = "door";
-          opposite.object = "door";
+          target.surface = opposite.surface = "platform";
+          target.object = opposite.object = "door";
+          target.doorPair = opposite;
+          opposite.doorPair = target;
           doors.push(target, opposite);
         }
       }
@@ -442,15 +491,15 @@
     // Guarantee visible, reachable opposite doors at several depths.
     // They sit on the generated safe path, so the player can actually discover
     // the passage instead of waiting for a rare side-cell roll.
-    for (const forcedLevel of [8, 18, 28, 38]) {
-      if (forcedLevel <= 4 || forcedLevel >= levels - 3) continue;
+    for (const forcedLevel of forcedDoorLevels) {
+      if (forcedLevel <= 0 || forcedLevel >= levels - 1) continue;
 
       const routeSector = path[levels - 1 - forcedLevel];
       if (routeSector == null) continue;
 
       const oppositeSector = wrapSector(routeSector + Math.floor(sectors / 2), sectors);
       const from = setCell(forcedLevel, routeSector, {
-        surface: cells.get(key(forcedLevel, routeSector))?.surface || "platform",
+        surface: "platform",
         object: "door"
       });
       const to = setCell(forcedLevel, oppositeSector, {
@@ -464,12 +513,7 @@
       if (!doors.includes(to)) doors.push(to);
     }
 
-    if (doors.length >= 2) {
-      for (let i = 0; i + 1 < doors.length; i += 2) {
-        if (!doors[i].doorPair) doors[i].doorPair = doors[i + 1];
-        if (!doors[i + 1].doorPair) doors[i + 1].doorPair = doors[i];
-      }
-    }
+    // Every pair is established atomically at placement; no later pairing by array order.
 
     // Optional boost crates appear on nearby side platforms while the guaranteed route stays intact.
     const boostTypes = ["jet", "shield", "spring"];
@@ -508,6 +552,33 @@
       ? CONFIG.planetMaps[Math.floor(rand() * CONFIG.planetMaps.length)]
       : "";
 
+    // Endpoints and their approach floors stay stable for both directions.
+    // The intermediate main route retains ice, lifts and optional hazards.
+    for(const level of [1,levels-2])if(level>0&&level<levels-1){
+      const cell=cells.get(key(level,path[levels-1-level]));
+      if(cell&&["lift","ice"].includes(cell.surface))cell.surface="platform";
+    }
+    const servicePath=buildServiceRoute(cells,path,levels,sectors,forcedDoorLevels);
+    for(const {level,sector} of servicePath){
+      const old=cells.get(key(level,sector));
+      const door=old?.object==="door";
+      setCell(level,sector,{surface:"platform",serviceRoute:true,
+        object:door?"door":old?.object==="safebox"?"safebox":null});
+    }
+
+    // Keep the short entry/exit paths physically open. Side scaffolding
+    // next to a departure floor must not bridge the intended drop.
+    if(servicePath.length)for(const level of [1,2,levels-2,levels-1]){
+      if(level<=0||level>=levels)continue;
+      const from=path[levels-1-level],to=path[levels-level];
+      const positive=wrapSector(to-from,sectors),negative=wrapSector(from-to,sectors);
+      const direction=positive<=negative?1:-1;
+      for(let d=1;d<=Math.min(positive,negative);d++){
+        const k=key(level,from+d*direction),cell=cells.get(k);
+        if(cell&&!cell.route&&!cell.serviceRoute&&cell.object!=="door")cells.delete(k);
+      }
+    }
+
     return {
       seed,
       sectors,
@@ -516,6 +587,7 @@
       cells,
       path,
       doors,
+      servicePath,
       planetMap
     };
   }
@@ -722,6 +794,13 @@
       return String((CONFIG.planetTransitions && CONFIG.planetTransitions[id]) || CONFIG.planetTransition || "");
     }
     let planetPreloadQueued = false;
+    let planetPreloadGeneration = 0;
+    let planetHandoffFailed = false;
+
+    function resetPlanetPreload() {
+      planetPreloadGeneration += 1;
+      planetPreloadQueued = false;
+    }
     let ascentMode = false;
     let frameHandle = 0;
     let towerAudio = null;
@@ -731,6 +810,7 @@
 
     let wallMesh = null;
     let platformMeshes = [];
+    let liftClock = 0;
     let objectMeshes = [];
     let wallCapMeshes = [];
     // TOWER-GLB: session-owned templates/atlas; static visuals are batched, physics
@@ -764,7 +844,7 @@
     const firstJumpCut = 0.92;
     const doubleJumpVelocity = 11.25;
     const ascentDoubleJumpVelocity = 13.6;
-    const fallResetSpeed = 23.0;
+    const fallResetLevels = 5;
     const baseTurnSpeed = 2.2;
     const trimPower = 10.5;
     const sectorWidth = () => tower ? Math.PI * 2 / tower.sectors : Math.PI / 9;
@@ -1005,6 +1085,7 @@
     }
 
     function applyTowerKit() {
+      if(!towerKitPreview)return;
       if(kitApplied||!kitSettled||!kitMaterial||!tower||root.hidden)return;
       if(kitSuspended){kitAtlas.needsUpdate=true;kitSuspended=false;}
       const chunks=new Map();
@@ -1079,6 +1160,7 @@
     }
 
     function ensureTowerKit() {
+      if(!towerKitPreview){kitSettled=true;return;}
       if(root.hidden||!tower)return;
       if(kitSettled){applyTowerKit();return;}
       if(kitPromise)return;
@@ -1186,6 +1268,70 @@
       return new THREE.Vector3(Math.sin(angle) * r, cellWorldY(cell), Math.cos(angle) * r);
     }
 
+    const stonePalettes = {
+      platform: { seam: "#252b26", edge: "#565d4e", faces: ["#74796a", "#626759", "#848776"] },
+      upper: { seam: "#332d24", edge: "#756652", faces: ["#9f9278", "#84755e", "#91836b"] },
+      ice: { seam: "#d2f1fb", edge: "#a3dce9", faces: ["#6c9fb9", "#8fc4d4", "#a1cedd"] },
+      lava: { seam: "#ff8c19", edge: "#9d3919", faces: ["#302524", "#47332c", "#56403a"] },
+      hot: { seam: "#c76231", edge: "#894b30", faces: ["#493832", "#634b3d", "#523f38"] }
+    };
+
+    function platformTop(surface) {
+      return cachedTowerTexture("walkable-top:" + surface, () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 128;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return null;
+        const palette = stonePalettes[surface];
+        if (!palette) {
+          // The moving lift keeps a manufactured deck.
+          ctx.fillStyle = "#575a53";
+          ctx.fillRect(0, 0, 128, 128);
+          ctx.fillStyle = "#82857b";
+          for (let y = 6; y < 128; y += 9) ctx.fillRect(4, y, 120, 2);
+        } else {
+          const random = mulberry32(0x56e341);
+          const grid = Array.from({ length: 6 }, (_, row) =>
+            Array.from({ length: 7 }, (_, column) => [
+              (column - 1) * 26 + (row % 2) * 12 + (random() - 0.5) * 17,
+              (row - 1) * 33 + (random() - 0.5) * 23
+            ]));
+          ctx.fillStyle = palette.seam;
+          ctx.fillRect(0, 0, 128, 128);
+          ctx.lineJoin = "round";
+          for (let row = 0; row < grid.length - 1; row++) {
+            for (let column = 0; column < grid[row].length - 1; column++) {
+              const corners = [grid[row][column], grid[row][column + 1], grid[row + 1][column + 1], grid[row + 1][column]];
+              ctx.beginPath();
+              ctx.moveTo(...corners[0]);
+              corners.slice(1).forEach(point => ctx.lineTo(...point));
+              ctx.closePath();
+              ctx.fillStyle = pick(palette.faces, random);
+              ctx.fill();
+              ctx.lineWidth = 4;
+              ctx.strokeStyle = palette.edge;
+              ctx.stroke();
+              ctx.lineWidth = surface === "ice" ? 0.8 : 1.7;
+              ctx.strokeStyle = palette.seam;
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.moveTo(...corners[0]);
+              ctx.lineTo((corners[0][0] + corners[2][0]) / 2, (corners[0][1] + corners[2][1]) / 2);
+              ctx.lineTo(...corners[3]);
+              ctx.closePath();
+              ctx.fillStyle = surface === "ice" ? "rgba(236,252,255,.24)" : "rgba(0,0,0,.14)";
+              ctx.fill();
+            }
+          }
+        }
+        const texture = new THREE.CanvasTexture(canvas);
+        if (THREE.SRGBColorSpace !== undefined) texture.colorSpace = THREE.SRGBColorSpace;
+        else if (THREE.sRGBEncoding !== undefined) texture.encoding = THREE.sRGBEncoding;
+        texture.name = palette ? "tower-stone-" + surface : "tower-tread-lift";
+        return texture;
+      });
+    }
+
     function makeSurface(cell) {
       const p = cellWorldPosition(cell, 0.85);
       let geometry;
@@ -1222,7 +1368,9 @@
         }
       }
 
-      const tex = assetTexture(texUrl, renderer, {
+      const topTexture = cell.surface === "rock" ? null : platformTop(cell.surface);
+      const cliffLedge = tower.mountain && topTexture && cell.surface !== "lift";
+      const tex = cliffLedge ? topTexture : assetTexture(texUrl, renderer, {
         removeWhite: rasterUrl(texUrl),
         repeat: cell.surface === "platform" || cell.surface === "ice" || cell.surface === "lava",
         repeatX: 1,
@@ -1230,12 +1378,13 @@
       });
 
       const transparentSurface =
-        cell.surface === "lift" ||
-        /\\.png(?:[?#].*)?$/i.test(String(texUrl));
-      const mesh = new THREE.Mesh(
-        geometry,
-        makeMaterial(tex, color, transparentSurface, transparentSurface ? 0.04 : 0)
-      );
+        !cliffLedge && (cell.surface === "lift" || /\.png(?:[?#].*)?$/i.test(String(texUrl)));
+      const sideMaterial=makeMaterial(tex,color,transparentSurface,transparentSurface?0.04:0);
+      // BoxGeometry groups: +X,-X,+Y,-Y,+Z,-Z. Only +Y is the tread.
+      const topMaterial = topTexture ? makeMaterial(topTexture, color) : null;
+      const bottomMaterial=cell.surface==="rock"?null:makeMaterial(null,0x35434c);
+      const mesh = new THREE.Mesh(geometry,topMaterial?
+        [sideMaterial,sideMaterial,topMaterial,bottomMaterial,sideMaterial,sideMaterial]:sideMaterial);
       mesh.position.copy(p);
       mesh.rotation.y = (cell.sector / tower.sectors) * Math.PI * 2;
       mesh.userData.cell = cell;
@@ -1247,7 +1396,7 @@
       }
 
       if (cell.surface === "lift") {
-        cell.motion = ["vertical", "radial", "orbit", "retract"][cell.sector % 4];
+        cell.motion = cell.route ? (cell.sector % 2 ? "orbit" : "vertical") : ["vertical", "radial", "orbit", "retract"][cell.sector % 4];
         cell.motionSpeed = 0.55 + ((cell.level + cell.sector) % 3) * 0.15;
         cell.motionAmp = 0.8 + ((cell.level + cell.sector) % 2) * 0.7;
         cell.carryPlayer = cell.motion !== "retract";
@@ -1255,6 +1404,7 @@
 
       towerRoot.add(mesh);
       platformMeshes.push(mesh);
+      (tower.meshByCell ||= new Map()).set(cell,mesh);
       return mesh;
     }
 
@@ -1547,6 +1697,7 @@
 
     function buildBirds() {
       birds = [];
+      nextBirdPassAt=0;
       const rand = mulberry32(seed ^ 0xB17D5EED);
       const count = 38;
       const colors = [0xe6d7a8, 0xf2f2f2, 0x8fd0ff, 0xffb0c8, 0xb7f0a8, 0xffd27a];
@@ -1619,18 +1770,21 @@
 
     let nextBirdPassAt = 0;
 
-    function updateBirds(time) {
+    function updateBirds(time,dt) {
       if (!birds.length) return;
       const t = time * 0.001;
       const now = performance.now();
-
-      for (let i = 0; i < players.length; i++) {
+      const activeCount=mode==="multi"?2:1;
+      const alive=players.slice(0,activeCount).filter((p,i)=>!p.finished&&!doorTransit[i]);
+      const blend=rate=>1-Math.pow(1-rate,dt*60);
+      for (let i = 0; i < activeCount; i++) {
         const p = players[i];
-        p.birdHitCooldown = Math.max(0, (p.birdHitCooldown || 0) - 0.016);
+        p.birdHitCooldown = Math.max(0, (p.birdHitCooldown || 0) - dt);
       }
-
-      const alive = players.filter((candidate) => !candidate.finished);
       if (!nextBirdPassAt) nextBirdPassAt = now + 8000;
+      for(const bird of birds)if(bird.passing&&(!alive.includes(bird.passTarget)||now>=bird.passUntil)){
+        bird.passing=false;bird.passTarget=null;nextBirdPassAt=now+8000;
+      }
       const passer = birds.find((bird) => bird.passing);
       if (!passer && alive.length && now >= nextBirdPassAt) {
         const choice = birds.find((bird) => !bird.aimed && !bird.passing) || null;
@@ -1649,16 +1803,16 @@
             bird.aimSwitchAt = now + 6500;
           }
           const target = alive[(bird.aimIndex || 0) % alive.length];
-          bird.baseY += ((target.y + 0.9) - bird.baseY) * 0.035;
+          bird.baseY += ((target.y + 0.9) - bird.baseY) * blend(.035);
           a = bird.angle + t * bird.speed;
         } else if (bird.passing && bird.passTarget && !bird.passTarget.finished) {
-          bird.baseY += ((bird.passTarget.y + 0.85) - bird.baseY) * 0.18;
+          bird.baseY += ((bird.passTarget.y + 0.85) - bird.baseY) * blend(.18);
           if (now >= bird.passUntil) {
             bird.passing = false;
             nextBirdPassAt = now + 8000;
           }
         } else {
-          bird.baseY += ((bird.homeY || bird.baseY) - bird.baseY) * 0.06;
+          bird.baseY += ((bird.homeY || bird.baseY) - bird.baseY) * blend(.06);
         }
         const y = bird.baseY + Math.sin(t * 1.4 + bird.phase) * 0.22;
         const r = bird.radius;
@@ -1673,9 +1827,9 @@
         bird.leftWing.rotation.z = flap;
         bird.rightWing.rotation.z = -flap;
 
-        for (let i = 0; i < players.length; i++) {
+        for (let i = 0; i < activeCount; i++) {
           const p = players[i];
-          if (p.finished || p.birdHitCooldown > 0) continue;
+          if (p.finished || doorTransit[i] || p.birdHitCooldown > 0) continue;
           if (Math.abs(angleDelta(p.angle, a)) > 0.38) continue;
           if (Math.abs((p.y + 0.45) - y) > 1.25) continue;
 
@@ -1694,7 +1848,7 @@
           p.liftRide = null;
           p.currentCell = null;
 
-          p.fallStartY = p.y;
+          if(p.fallStartY===null) p.fallStartY=p.y;
           p.y -= 0.9;
           p.vy = -5.2;
           p.angle += bird.dir * sectorWidth() * 0.28;
@@ -1703,9 +1857,72 @@
       }
     }
 
+    function makeMountainCliff(planet, height) {
+      // Keep rock inside the original wall radius so it cannot cover ledges.
+      const foothillDepth = 38;
+      const cliffHeight = height + foothillDepth;
+      const geometry = new THREE.CylinderGeometry(radius, radius, cliffHeight, 24, 20);
+      const vertices = geometry.attributes.position;
+      const colors = new Float32Array(vertices.count * 3);
+      const snowy = planet === "opus";
+      const shadow = new THREE.Color(snowy ? 0x404f62 : 0x1d2824);
+      const ridge = new THREE.Color(snowy ? 0xe1ecf4 : 0x626552);
+      const color = new THREE.Color();
+      for (let i = 0; i < vertices.count; i++) {
+        const x = vertices.getX(i), z = vertices.getZ(i);
+        const groundOffset = vertices.getY(i) + cliffHeight * 0.5 - foothillDepth;
+        const altitude = clamp(groundOffset / height, 0, 1);
+        const foothill = clamp((-groundOffset - 5) / (foothillDepth - 5), 0, 1);
+        const angle = Math.atan2(x, z);
+        const ledge = 0.5 + 0.5 * Math.sin(angle * 5 + altitude * 24);
+        const seam = 0.5 + 0.5 * Math.cos(angle * 9 - altitude * 43);
+        const inset = altitude * 0.12 + ledge * 0.17 + seam * 0.12;
+        const breadth = 1 - inset + foothill * (1.6 + 0.6 * ledge);
+        vertices.setX(i, x * breadth);
+        vertices.setZ(i, z * breadth);
+        const tone = snowy ? clamp(altitude * 0.38 + ledge * 0.52 + seam * 0.19, 0, 1) : ledge * 0.55 + seam * 0.3;
+        color.copy(shadow).lerp(ridge, tone).toArray(colors, i * 3);
+      }
+      geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      geometry.computeVertexNormals();
+      const map = cachedTowerTexture("cliff-strata", () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 128;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return null;
+        const pixels = ctx.createImageData(128, 128);
+        const random = mulberry32(0x517a7a);
+        for (let y = 0; y < 128; y++) {
+          for (let x = 0; x < 128; x++) {
+            const bend = Math.sin(x * Math.PI / 32) + Math.sin(x * Math.PI / 16) * 0.45;
+            const band = Math.sin(y * Math.PI / 8 + bend);
+            const shade = 222 + band * 17 - Math.max(0, band - 0.74) * 150 - random() * 28;
+            const pixel = (y * 128 + x) * 4;
+            pixels.data[pixel] = pixels.data[pixel + 1] = pixels.data[pixel + 2] = shade;
+            pixels.data[pixel + 3] = 255;
+          }
+        }
+        ctx.putImageData(pixels, 0, 0);
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.repeat.set(5, 24);
+        return texture;
+      });
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+        map, vertexColors: true, flatShading: true, roughness: 1
+      }));
+      mesh.position.y = -foothillDepth / 2;
+      mesh.name = "tower-cliff-" + planet;
+      return mesh;
+    }
+
     function buildTower(nextSeed) {
       seed = nextSeed >>> 0;
       tower = generateTower(seed);
+      tower.sceneryPlanet = landingPlanet();
+      const mountain = tower.sceneryPlanet === "opus" || tower.sceneryPlanet === "fable";
+      tower.mountain = mountain;
+      liftClock = 0;
       // Keep the exact geometry seed in the session so a future city exit can
       // rebuild this same tower rather than silently creating a new route.
       if (window.BCMMiniSimSession) {
@@ -1721,14 +1938,14 @@
       }
       replaceTowerRoot();
 
-      const wallUrl = pick(assetPool("towerWallJpgPool"), mulberry32(seed ^ 0x7891));
+      const wallUrl = mountain ? "" : pick(assetPool("towerWallJpgPool"), mulberry32(seed ^ 0x7891));
       const wallTex = assetTexture(wallUrl, renderer, {
         repeat: true,
         repeatX: 6,
         repeatY: Math.max(5, towerHeight() / 10)
       });
 
-      wallMesh = new THREE.Mesh(
+      wallMesh = mountain ? makeMountainCliff(tower.sceneryPlanet, towerHeight()) : new THREE.Mesh(
         new THREE.CylinderGeometry(radius, radius, towerHeight(), 48, 1, true),
         new THREE.MeshStandardMaterial({
           map: wallTex || null,
@@ -1742,7 +1959,7 @@
       // complete playable shaft instead of leaving its lower half outside it.
       const towerBottomY = -((tower.levels - 1) * tower.stepY);
       const towerTopY = 6;
-      wallMesh.position.y = (towerBottomY + towerTopY) * 0.5;
+      wallMesh.position.y = (towerBottomY + towerTopY) * 0.5 + (mountain ? wallMesh.position.y : 0);
       towerRoot.add(wallMesh);
 
       // H1 is the original Tower top/bottom cylinder texture. Keep its
@@ -1751,7 +1968,7 @@
       const h1Url = assetPool("landingPool").find((url) => /(?:^|\/)H1\.png(?:[?#].*)?$/i.test(String(url || "")))
         || assetPool("landingPool").find((url) => /(?:^|\/)H1/i.test(String(url || "")))
         || "";
-      if (h1Url) {
+      if (h1Url && !mountain) {
         const h1Tex = assetTexture(h1Url, renderer, { removeWhite: true });
         if (h1Tex) {
           const capMaterial = new THREE.MeshStandardMaterial({
@@ -1790,6 +2007,21 @@
         makeSurface(cell);
         makeObject(cell);
       }
+      // One instanced draw call marks the alternate route independently of
+      // the GLB platform atlas. No per-floor texture or material allocation.
+      if(tower.servicePath.length){
+        const marker=new THREE.InstancedMesh(new THREE.BoxGeometry(2.45,.055,.12),
+          new THREE.MeshBasicMaterial({color:0x42d6c2}),tower.servicePath.length);
+        marker.name="tower-service-route-treads";
+        const dummy=new THREE.Object3D();
+        tower.servicePath.forEach(({level,sector},i)=>{
+          const angle=sector*sectorWidth(),r=radius+1.73;
+          dummy.position.set(Math.sin(angle)*r,cellBaseY({level})+.265,Math.cos(angle)*r);
+          dummy.rotation.y=angle;dummy.updateMatrix();marker.setMatrixAt(i,dummy.matrix);
+        });
+        marker.instanceMatrix.needsUpdate=true;marker.frustumCulled=false;towerRoot.add(marker);
+      }
+      updateLiftMotion(liftClock);
       ensureTowerKit();
 
       buildBirds();
@@ -1968,7 +2200,7 @@
       }
 
       for (let i = 0; i < 2; i++) {
-        resetPlayer(i, i === 0 ? 0 : 0.85);
+        resetPlayer(i, i === 0 ? -0.075 : 0.075);
         doorTransit[i] = null;
         if (doorTransitLayers[i]) doorTransitLayers[i].hidden = true;
       }
@@ -1987,7 +2219,7 @@
       const startLevel = ascentMode ? 0 : tower.levels - 1;
       const topSector = ascentMode ? tower.path[tower.path.length - 1] : tower.path[0];
       const cell = tower.cells.get(startLevel + ":" + topSector);
-      const startY = cell ? cellWorldY(cell) + 0.9 : 0;
+      const startY = cell ? cellWorldY(cell) + 0.72 : 0;
       p.y = startY;
       p.vy = 0;
       p.parkour = window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : null;
@@ -2017,13 +2249,14 @@
       p.visualAngle = p.angle;
     }
 
-    function surfaceCandidates(player) {
+    function surfaceCandidates(player, previousY = player.y, previousPose = null) {
       const approximate = Math.round(
         (player.y + ((tower.levels - 1) * tower.stepY)) / tower.stepY
       );
       const candidates = [];
 
-      for (let level = approximate - 2; level <= approximate + 2; level++) {
+      const previousLevel = Math.round((previousY + ((tower.levels - 1) * tower.stepY)) / tower.stepY);
+      for (let level = Math.min(approximate,previousLevel) - 2; level <= Math.max(approximate,previousLevel) + 2; level++) {
         if (level < 0 || level >= tower.levels) continue;
 
         const centerSector = wrapSector(
@@ -2036,7 +2269,7 @@
           const cell = tower.cells.get(level + ":" + sector);
           if (!cell) continue;
 
-          const mesh = platformMeshes.find(m => m.userData.cell === cell);
+          const mesh = tower.meshByCell?.get(cell) || platformMeshes.find(m => m.userData.cell === cell);
           const meshX = mesh ? mesh.position.x : Math.sin(sector * sectorWidth()) * (radius + 1.2);
           const meshZ = mesh ? mesh.position.z : Math.cos(sector * sectorWidth()) * (radius + 1.2);
           const surfaceAngle = Math.atan2(meshX, meshZ);
@@ -2056,20 +2289,25 @@
           const da = Math.abs(angleDelta(player.angle, surfaceAngle));
           const platformHalfWidth = (cell.surface === "rock" ? rockPlatformWidth : platformWidth) / 2;
           const angularReach = Math.atan2(platformHalfWidth + footContactReach, Math.max(1, surfaceRadius));
-          if (da > angularReach) continue;
-
+          const priorX=mesh?.userData.liftPreviousX??meshX,priorZ=mesh?.userData.liftPreviousZ??meshZ;
+          const priorAngle=Math.atan2(priorX,priorZ),priorRadial=Math.hypot(priorX,priorZ)+.65;
           const targetRadial = surfaceRadius + 0.65;
-          if (Math.abs(player.radial - targetRadial) > 0.88) continue;
+          const travelAngle=previousPose?Math.abs(angleDelta(player.angle,previousPose.angle))+Math.abs(angleDelta(surfaceAngle,priorAngle)):0;
+          const travelRadial=previousPose?Math.abs(player.radial-previousPose.radial)+Math.abs(targetRadial-priorRadial):0;
+          if(da>angularReach+travelAngle||Math.abs(player.radial-targetRadial)>.88+travelRadial)continue;
 
           const y = mesh ? mesh.position.y : cellWorldY(cell);
+          const priorY = mesh?.userData.liftPreviousY ?? y;
           const dy = player.y - (y + 0.72);
           candidates.push({
             cell,
             y,
+            priorY,
             dy,
             da,
             angle: surfaceAngle,
-            radial: targetRadial
+            radial: targetRadial,
+            priorAngle,priorRadial,angularReach
           });
         }
       }
@@ -2078,17 +2316,60 @@
       return candidates;
     }
 
-    function findLanding(player) {
-      if (player.knockUntil && performance.now() < player.knockUntil) return null;
-      const candidates = surfaceCandidates(player);
-      for (const candidate of candidates) {
-        if (player.vy > 0) continue;
-        if (candidate.dy <= 1.15 && candidate.dy >= -1.2) return candidate;
+    function landingContact(candidates, previousY, currentY, grounded, currentCell, sweep) {
+      // Evaluate the relative horizontal footprint at the actual crossing,
+      // not at the final rendered position of a moving lift or fast pilot.
+      const footprint=(c,t)=>{
+        if(!sweep||!Number.isFinite(c.angularReach))return true;
+        const angle=sweep.from.angle+angleDelta(sweep.to.angle,sweep.from.angle)*t;
+        const surface=(c.priorAngle??c.angle)+angleDelta(c.angle,c.priorAngle??c.angle)*t;
+        const radial=sweep.from.radial+(sweep.to.radial-sweep.from.radial)*t;
+        const support=(c.priorRadial??c.radial)+(c.radial-(c.priorRadial??c.radial))*t;
+        return Math.abs(angleDelta(angle,surface))<=c.angularReach&&Math.abs(radial-support)<=.88;
+      };
+      // Stay attached to a surface only while the horizontal footprint is valid.
+      if(grounded){
+        const support=candidates.find(c=>c.cell===currentCell && Math.abs(currentY-(c.y+.72))<=.35&&footprint(c,1));
+        if(support)return support;
       }
-      return null;
+      // Resolve the first contact from above. Never pull a descending character
+      // upward through the underside of a higher platform.
+      let hit=null, first=Infinity;
+      for(const c of candidates){
+        if(grounded&&c.cell===currentCell)continue;
+        const before=previousY-((c.priorY ?? c.y)+.72);
+        const after=currentY-(c.y+.72);
+        // Relative motion matters: a rising lift can catch a descending or
+        // slower ascending pilot, while a retreating floor cannot pull one down.
+        if(before<-.035 || after>.035 || after>before+1e-7)continue;
+        const closing=before-after;
+        const t=closing>1e-7?Math.max(0,Math.min(1,before/closing)):1;
+        if(!footprint(c,t))continue;
+        if(t<first-1e-7 || (Math.abs(t-first)<=1e-7&&(!hit||c.y>hit.y))){
+          first=t;hit=c;
+        }
+      }
+      return hit;
+    }
+    function findLanding(player, previousY = player.y, previousPose = null) {
+      if (player.knockUntil && performance.now() < player.knockUntil) return null;
+      const sweep=previousPose?{from:previousPose,to:player}:null;
+      return landingContact(surfaceCandidates(player,previousY,previousPose),previousY,player.y,player.grounded,player.currentCell,sweep);
+    }
+
+    // Owner 12.12.2026: an accepted second jump brakes the fall and
+    // starts a NEW five-floor budget at that exact world height. Neither
+    // holding the button nor an attempted third jump refreshes it.
+    function beginFallBudget(player) {
+      player.fallStartY=player.y;
+      player.maxFallSpeed=0;
+    }
+    function fallBudgetExceeded(player,footY,stepY) {
+      return Number.isFinite(player.fallStartY)&&player.fallStartY-footY>=fallResetLevels*stepY;
     }
 
     function triggerDoubleJump(player) {
+      beginFallBudget(player);
       const powered = Number(player.jetCharges || 0) > 0;
       if (powered) player.jetCharges -= 1;
       const base = ascentMode ? ascentDoubleJumpVelocity : doubleJumpVelocity;
@@ -2110,8 +2391,7 @@
         if (springBoosted) status.textContent = "SPRING BOOST · УСИЛЕННЫЙ ПРЫЖОК";
         p.grounded = false;
 
-        p.fallStartY = null;
-        p.maxFallSpeed = 0;
+        beginFallBudget(p);
         return true;
       }
 
@@ -2129,7 +2409,7 @@
     }
 
     function resetAfterHazard(index, message) {
-      resetPlayer(index, index === 0 ? 0 : 0.85);
+      resetPlayer(index, index === 0 ? -0.075 : 0.075);
       status.textContent = message;
     }
 
@@ -2138,6 +2418,7 @@
       cell.collected = true;
       if (objectMesh) objectMesh.visible = false;
 
+      if(player)player.collected=(Number(player.collected)||0)+1;
       if (player && cell.boostType) {
         if (cell.boostType === "jet") {
           player.jetCharges = Math.min(2, Number(player.jetCharges || 0) + 1);
@@ -2160,7 +2441,7 @@
 
     function interact(index) {
       const p = players[index];
-      if (!p.currentCell || p.doorCooldown > 0) return;
+      if (!p.grounded || !p.currentCell || p.doorCooldown > 0) return;
       const cell = p.currentCell;
 
       if (cell.object === "door" && cell.doorPair) {
@@ -2193,7 +2474,6 @@
       if (cell.object === "safebox" || cell.object === "box") {
         const collectedNow = collectObject(cell, findObjectMesh(cell), p, index);
         if (collectedNow) {
-          p.collected += 1;
           if (!cell.boostType) status.textContent = "ЯЩИК ОТКРЫТ";
         }
       }
@@ -2204,11 +2484,21 @@
     }
 
     function updateLiftMotion(time) {
-      for (const cell of tower.cells.values()) {
+      // Walk the physical meshes once, rather than scanning all meshes for
+      // every lift and all objects for every moving platform.
+      const boundObjects = new Map();
+      for (const objectMesh of objectMeshes) {
+        const cell = objectMesh.userData.cell;
+        if (cell?.surface !== "lift" || !objectMesh.userData.liftBound) continue;
+        if (!boundObjects.has(cell)) boundObjects.set(cell, []);
+        boundObjects.get(cell).push(objectMesh);
+      }
+      for (const mesh of platformMeshes) {
+        const cell = mesh.userData.cell;
         if (cell.surface !== "lift") continue;
-        const mesh = platformMeshes.find(m => m.userData.cell === cell);
-        if (!mesh) continue;
-
+        mesh.userData.liftPreviousY = mesh.position.y;
+        mesh.userData.liftPreviousX = mesh.position.x;
+        mesh.userData.liftPreviousZ = mesh.position.z;
         const t = time * 0.001 * cell.motionSpeed + cell.phase;
         const base = cellBaseY(cell);
 
@@ -2247,10 +2537,8 @@
         // of leaving the object suspended in world space.
         const liftR = Math.hypot(mesh.position.x, mesh.position.z);
         const liftA = Math.atan2(mesh.position.x, mesh.position.z);
-        objectMeshes.forEach((objectMesh) => {
-          const objectCell = objectMesh.userData.cell;
-          if (!objectCell || objectCell.surface !== "lift" || !objectMesh.userData.liftBound) return;
-          if (objectCell !== cell) return;
+        mesh.rotation.y = liftA;
+        (boundObjects.get(cell) || []).forEach((objectMesh) => {
           const objectType = objectMesh.userData.objectType;
           const radialOffset = objectType === "dangerbox" || objectType === "safebox" || objectType === "box"
             ? 0.55
@@ -2276,7 +2564,7 @@
         return;
       }
 
-      const mesh = platformMeshes.find(m => m.userData.cell === p.currentCell);
+      const mesh = (typeof tower!=="undefined"&&tower.meshByCell?.get(p.currentCell)) || platformMeshes.find(m => m.userData.cell === p.currentCell);
       if (!mesh) {
         p.liftRide = null;
         return;
@@ -2293,11 +2581,9 @@
         p.y += state.y - p.liftRide.y;
         p.radial += state.radial - p.liftRide.radial;
         p.angle += angleDelta(state.angle, p.liftRide.angle);
-      } else {
-        p.radial = state.radial;
-        p.angle = state.angle;
       }
-
+      // First contact records the reference without teleporting a player who
+      // landed on the edge. The next tick carries the original local offset.
       p.liftRide = state;
     }
 
@@ -2319,7 +2605,7 @@
         doorTransit[index] = null;
         if (doorTransitLayers[index]) doorTransitLayers[index].hidden = true;
 
-        p.y = cellWorldY(destination) + 0.9;
+        p.y = cellWorldY(destination) + 0.72;
         p.vy = 0;
         p.grounded = true;
         p.parkour = window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : p.parkour;
@@ -2329,7 +2615,9 @@
         p.currentCell = destination;
         p.radial = playerWallRadius;
         p.angle = destination.sector * sectorWidth();
-        status.textContent = "ДВЕРЬ: ВЫХОД НА ПРОТИВОПОЛОЖНОЙ СТОРОНЕ";
+        status.textContent = destination.serviceRoute
+          ? "ДВЕРЬ: БИРЮЗОВЫЙ СЕРВИСНЫЙ МАРШРУТ"
+          : "ДВЕРЬ: ВЫХОД НА ОСНОВНОЙ МАРШРУТ";
         return;
       }
 
@@ -2349,8 +2637,8 @@
       if (!p.parkour && motion) p.parkour = motion.state();
       if (p.grounded) p.maxFallSpeed = 0;
 
-      if (c.restartEdge) startNewTower();
-      if (c.activate) interact(index);
+      if (c.restartEdge) {startNewTower();return;}
+      if (c.activate) {interact(index);if(doorTransit[index])return;}
 
       if (motion && p.parkour) {
         if (jumpEdge) {
@@ -2366,8 +2654,7 @@
       }
 
       const onIce = p.currentCell?.surface === "ice" || p.currentCell?.liftHazard === "ice";
-      const onHot = p.currentCell?.surface === "hot" || p.currentCell?.liftHazard === "hot";
-      const onLava = p.currentCell?.surface === "lava" || p.currentCell?.liftHazard === "lava";
+
       let turn = Number(c.moveX) || 0;
       if (index === 0) {
         const tiltTurn = towerTiltTurn();
@@ -2402,38 +2689,31 @@
           cut: p.parkour.airJumpsUsed === 1 ? firstJumpCut : undefined
         });
       } else {
+        p.parkour ||= {horizontalVelocity:0};
         p.parkour.horizontalVelocity = turn * turnSpeed;
-        p.vy -= gravity * dt;
+        if(p.grounded)p.vy=0;else p.vy -= gravity * dt;
       }
 
+      const previousPose={angle:p.angle,radial:p.radial};
       p.angle += (p.parkour?.horizontalVelocity || 0) * dt;
-      p.vy += verticalInput * trimPower * dt;
+      if (!p.grounded) p.vy += verticalInput * trimPower * dt;
       if (!p.grounded && p.vy < 0) {
+        if(p.fallStartY===null)beginFallBudget(p);
         p.maxFallSpeed = Math.max(p.maxFallSpeed, -p.vy);
       }
+      const previousY = p.y;
       p.y += p.vy * dt;
 
       const bottomY = -((tower.levels - 1) * tower.stepY);
-      const onSpaceExit = ascentMode && p.grounded && p.currentCell
-        && p.currentCell.level === tower.levels - 1
-        && p.currentCell.object === "landing";
-      const reachedExit = ascentMode ? onSpaceExit : p.y < bottomY - 4.2;
-      if (reachedExit) {
-        p.finished = true;
-        p.vy = 0;
-        p.grounded = false;
-        status.textContent = ascentMode
-          ? (mode === "multi" ? "ИГРОК ДОСТИГ ВЕРХНЕЙ ДВЕРИ" : "ВОСХОЖДЕНИЕ ЗАВЕРШЕНО")
-          : (mode === "multi" ? "ИГРОК ДОШЁЛ ДО ОСНОВАНИЯ" : "СПУСК ЗАВЕРШЁН");
-        if (mode !== "multi" || players.slice(0, 2).every((candidate) => candidate.finished)) {
-          showEndLevelMarker();
-        }
+      // The exit is a real landing platform, not empty space below the tower.
+      // Missing it is a fall in either direction, never a successful descent.
+      if(p.y<bottomY-4.2){
+        resetAfterHazard(index,"ПРОМАХ МИМО ОСНОВАНИЯ · ВОЗВРАТ");
         return;
       }
-
       const wasGrounded = p.grounded;
       const previousCell = p.currentCell;
-      const landing = findLanding(p);
+      const landing = findLanding(p, previousY, previousPose);
 
       if (landing) {
         p.y = landing.y + 0.72;
@@ -2448,23 +2728,12 @@
           p.radial = landing.radial;
         }
 
-        if (!wasGrounded && p.fallStartY !== null) {
-          const fallenLevels = Math.floor(
-            Math.max(0, p.fallStartY - landing.y) / tower.stepY
-          );
-          const impactSpeed = Math.max(0, p.maxFallSpeed);
-          p.fallStartY = null;
-          p.maxFallSpeed = 0;
-          if (fallenLevels >= 5 || impactSpeed >= fallResetSpeed) {
-            resetAfterHazard(
-              index,
-              impactSpeed >= fallResetSpeed
-                ? "СИЛЬНОЕ ПАДЕНИЕ: СКОРОСТЬ УДАРА " + impactSpeed.toFixed(1)
-                : "ОСТОРОЖНО: ПАДЕНИЕ НА 5 ПРОЛЁТОВ — ВОЗВРАТ В НАЧАЛО"
-            );
-            return;
-          }
+        if (!wasGrounded && fallBudgetExceeded(p,landing.y+.72,tower.stepY)) {
+          resetAfterHazard(index,"ОСТОРОЖНО: ПАДЕНИЕ НА 5 ПРОЛЁТОВ — ВОЗВРАТ В НАЧАЛО");
+          return;
         }
+        p.fallStartY=null;
+        p.maxFallSpeed=0;
 
         if (landing.cell.object === "dangerbox") {
           resetAfterHazard(index, "DANGERBOX: ВОЗВРАТ В НАЧАЛО");
@@ -2501,21 +2770,34 @@
         }
         p.grounded = false;
         p.liftRide = null;
+        p.currentCell = null;
       }
 
       if (!p.grounded) {
-        if (p.fallStartY !== null) {
-          const fallenNow = Math.floor(
-            Math.max(0, p.fallStartY - p.y) / tower.stepY
-          );
-          if (fallenNow >= 5) {
-            resetAfterHazard(index, "ОСТОРОЖНО: ПАДЕНИЕ НА 5 ПРОЛЁТОВ — ВОЗВРАТ В НАЧАЛО");
-          }
+        if (fallBudgetExceeded(p,p.y,tower.stepY)) {
+          resetAfterHazard(index,"ОСТОРОЖНО: ПАДЕНИЕ НА 5 ПРОЛЁТОВ — ВОЗВРАТ В НАЧАЛО");
+        }
+        return;
+      }
+
+      const reachedExit = p.grounded && p.currentCell?.object==="landing"
+        && p.currentCell.level === (ascentMode ? tower.levels-1 : 0);
+      if (reachedExit) {
+        p.finished = true;
+        p.vy = 0;
+        p.grounded = false;
+        status.textContent = ascentMode
+          ? (mode === "multi" ? "ИГРОК ДОСТИГ ВЕРХНЕЙ ДВЕРИ" : "ВОСХОЖДЕНИЕ ЗАВЕРШЕНО")
+          : (mode === "multi" ? "ИГРОК ДОШЁЛ ДО ОСНОВАНИЯ" : "СПУСК ЗАВЕРШЁН");
+        if (mode !== "multi" || players.slice(0, 2).every((candidate) => candidate.finished)) {
+          showEndLevelMarker();
         }
         return;
       }
 
       const surface = p.currentCell?.surface;
+      const onLava = surface === "lava" || p.currentCell?.liftHazard === "lava";
+      const onHot = surface === "hot" || p.currentCell?.liftHazard === "hot";
       if (onLava) {
         if (shieldActive(p)) {
           breakShield(p);
@@ -2622,18 +2904,16 @@
       if (turnInput !== 0) p.walkDirection = turnInput > 0 ? 1 : -1;
       else if (Math.abs(delta) > 0.001) p.walkDirection = delta > 0 ? 1 : -1;
       p.visualAngle = a;
-      const moving = !p.finished && (
-        Math.abs(p.vy) > 0.4 ||
-        Math.abs(delta) > 0.01 ||
-        turnInput !== 0 ||
-        !p.grounded
-      );
+      // Drive the gait by displacement, not by holding a stick against a wall.
+      const walkSpeed=dt>0?Math.abs(delta)*r/dt:0;
+      const moving = !p.finished && p.grounded && walkSpeed>.025;
       const crewPose = window.BCMCrewCore && window.BCMCrewCore.crewSpritePose
         ? window.BCMCrewCore.crewSpritePose({
             profile: playerCrewProfiles[index] || undefined,
             crew: {},
             direction: p.walkDirection || 1,
             moving,
+            speed:walkSpeed,
             grounded: p.grounded,
             vy: p.vy,
             index
@@ -2841,6 +3121,7 @@
       return {
         mode: mode || "single",
         planet: landingPlanet(),
+        entryMode: "tower",
         seed: tower ? tower.seed : null,
         sessionSeed,
         planetSeed: Number(window.BCMMiniSimSession?.locationSeeds?.firstPlanet) >>> 0,
@@ -2859,15 +3140,16 @@
     function queuePlanetPreload() {
       if (planetPreloadQueued || ascentMode) return;
       planetPreloadQueued = true;
-      // Tower stays responsive. The planet bundle and meshes start a moment
-      // after the descent begins, so the landing does not wait on a cold load.
+      const generation = planetPreloadGeneration;
+      // Fetch the code during play. Create the surface renderer at the landing cover.
       window.setTimeout(() => {
+        if (generation !== planetPreloadGeneration) return;
         if (!gameStarted || ascentMode || planetHandoffStarted) {
           planetPreloadQueued = false;
           return;
         }
         root.dispatchEvent(new CustomEvent("bcm:tower:planet-preload", {
-          detail: currentPlanetDetail(true)
+          detail: { ...currentPlanetDetail(true), assetsOnly: true }
         }));
       }, 700);
     }
@@ -2933,9 +3215,14 @@
           " · SECTOR " + wrapSector(Math.round(players[0].angle / sectorWidth()), tower.sectors) +
           " · SEED " + tower.seed;
         if (modeEl) {
-          modeEl.textContent = ascentMode
-            ? (mode === "multi" ? "КОМАНДА ВОЗВРАЩАЕТСЯ К H1" : "ВСТАНЬ НА H1 · ВЫХОД В КОСМОС")
-            : (mode === "multi" ? "КТО ПЕРВЫМ СПУСТИТСЯ ВНИЗ?" : "ПОРА СПУСТИТЬСЯ ВНИЗ");
+          const cell=players[0].currentCell;
+          modeEl.textContent = cell?.object==="door"&&cell.doorPair?.serviceRoute
+            ? "ДВЕРЬ · БИРЮЗОВЫЙ СЕРВИСНЫЙ МАРШРУТ"
+            : cell?.object==="door"&&cell.serviceRoute
+              ? "ДВЕРЬ · ВОЗВРАТ НА ОСНОВНОЙ МАРШРУТ"
+              : cell?.serviceRoute
+                ? "СЕРВИСНЫЙ МАРШРУТ · БИРЮЗОВЫЕ ПЛОЩАДКИ"
+                : ascentMode ? "ВСТАНЬ НА H1 · ВЫХОД В КОСМОС" : "ПОРА СПУСТИТЬСЯ ВНИЗ";
         }
       } else {
         levelEl.textContent =
@@ -3086,6 +3373,10 @@
     }
 
     function startMode(nextMode) {
+      resetPlanetPreload();
+      planetHandoffStarted = false;
+      planetHandoffFailed = false;
+      if (!frameHandle) frameHandle = requestAnimationFrame(frame);
       mode = nextMode === "multi" ? "multi" : "single";
       enableTowerTilt();
       // The OST normally started on tower.mp4's first actual playback frame.
@@ -3325,10 +3616,18 @@
 
     function startNewTower() {
       if (!gameStarted) return;
+      if (planetHandoffFailed && !ascentMode) {
+        planetHandoffFailed = false;
+        planetHandoffStarted = false;
+        beginFirstPlanetHandoff();
+        return;
+      }
+      resetPlanetPreload();
       ascentMode = false;
       planetHandoffStarted = false;
       if (transitionClose) transitionClose.hidden = false;
       buildTower(makeSeed());
+      queuePlanetPreload();
       status.textContent = mode === "multi" ? "НОВАЯ ОБЩАЯ БАШНЯ" : "НОВЫЙ SEED";
       if (!frameHandle) frameHandle = requestAnimationFrame(frame);
     }
@@ -3640,11 +3939,14 @@
     let lastInputHelpSignature = "";
 
     function syncTowerInputHelp(padCount) {
-      const count = padCount == null
-        ? (navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean).length : 0)
-        : Math.max(0, Number(padCount) || 0);
-      root.classList.toggle("has-gamepad", count > 0);
-      const signature = (mode || "menu") + ":" + count;
+      let count=Math.max(0,Number(padCount)||0);
+      if(padCount==null){try{count=[...(navigator.getGamepads?.()||[])].filter(p=>p&&p.connected).length;}catch(e){count=0;}}
+      const coarse=!!window.matchMedia?.("(pointer: coarse)").matches;
+      const kind=inputDevice?.now?.()?.kind ?? (count>0?"pad":coarse?"touch":"pointer");
+      const activeKind=kind==="touch"&&!coarse?"pointer":kind;
+      root.classList.toggle("has-gamepad", activeKind==="pad");
+      root.dataset.towerHintKind=activeKind;
+      const signature = (mode || "menu") + ":" + count + ":" + activeKind;
       if (signature === lastInputHelpSignature) return;
       lastInputHelpSignature = signature;
 
@@ -3666,14 +3968,15 @@
       }
       if (gamepadHelp) {
         gamepadHelp.textContent = gamepadLine;
-        flashControlHelp(gamepadHelp);
+        if(activeKind==="pad")flashControlHelp(gamepadHelp);
       }
 
+      if(activeKind==="pointer")flashControlHelp(root.querySelector(mode==="multi"?".bcm-tower-help-multi":".bcm-tower-help-single"));
       if (menuGamepadHelp) {
         menuGamepadHelp.textContent = "Геймпад: левый стик — поворот/высота · A — прыжок · X — действие · Y — новый спуск. В MULTI: один геймпад — P2, два — P1/P2.";
       }
       if (touchHelp) {
-        flashControlHelp(touchHelp);
+        if(activeKind==="touch")flashControlHelp(touchHelp);
         touchHelp.textContent = mode === "multi"
           ? "Управление · P1: наклон + ПРЫЖОК · P2: ◀ / ▶ + JET. Кто первым спустится вниз?"
           : "Управление · наклон телефона — поворот башни · ПРЫЖОК — джетпак";
@@ -3713,7 +4016,7 @@
         return;
       }
 
-      const pads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
+      let pads=[];try{pads=[...(navigator.getGamepads?.()||[])];}catch(e){}
       const connectedPads = pads.filter((pad) => pad && pad.connected);
       syncTowerInputHelp(connectedPads.length);
 
@@ -3765,8 +4068,9 @@
 
       if (tower && !root.hidden) {
         if (gameStarted) {
-          updateLiftMotion(now);
-          updateBirds(now);
+          liftClock += dt * 1000;
+          updateLiftMotion(liftClock);
+          updateBirds(liftClock,dt);
 
           for (let i = 0; i < (mode === "multi" ? 2 : 1); i++) {
             updatePlayer(i, dt);
@@ -3783,6 +4087,18 @@
     }
 
     window.BCMTowerAPI = window.BCMTowerAPI || {};
+    window.BCMTowerAPI.getNetPresence = () => {
+      if (!gameStarted || !tower || towerInputSuppressed()) return null;
+      const { x, y } = window.BCMDeepSpaceWarpGetNetFlightSector?.() || {};
+      if (!Number.isInteger(x) || !Number.isInteger(y)) return null;
+      const player = players[0];
+      const radial = player.radial || playerWallRadius;
+      return {
+        room: `tower-${x}-${y}-${tower.seed}`, scene, THREE,
+        position: [Math.sin(player.angle) * radial, player.y + 1.2, Math.cos(player.angle) * radial],
+        quaternion: [0, Math.sin(player.angle / 2), 0, Math.cos(player.angle / 2)]
+      };
+    };
     window.BCMTowerAPI.getCrewMatrix = () => window.BCMTowerCrewMatrix || null;
     window.BCMTowerAPI.getWallet = () => window.BCMiniCrewWallet || null;
     window.BCMTowerAPI.stopAudio = () => stopTowerAudio();
@@ -3793,10 +4109,16 @@
     // Called by Mini-Sim only when the ship approaches ONICSS. Do not fetch
     // tower.mp4 during the initial Starbase load.
     window.BCMTowerAPI.preloadLanding = () => primeTransitionVideo();
+    window.BCMTowerAPI.planetLoadFailed = () => {
+      if (!planetHandoffStarted || ascentMode) return false;
+      planetHandoffFailed = true;
+      return true;
+    };
     window.BCMTowerAPI.enter = (options) => {
       // A hold left open on the flight would keep Tower's controls dead (towerInputSuppressed): close it first.
       try { if (window.BCMHullDive && typeof window.BCMHullDive.close === "function") window.BCMHullDive.close(); } catch (e) {}
       const deferHandoff = !!(options && options.deferHandoff);
+      landedPlanet = null;
       applyPlanetBackground();
       root.hidden = false;
       root.style.zIndex = "1000001";
@@ -3819,7 +4141,7 @@
       menu.hidden = true;
       status.textContent = "LANDING VIDEO · PREPARING TOWER...";
       try {
-        if (!tower) buildTower(getSessionTowerSeed());
+        if (!tower || tower.sceneryPlanet !== landingPlanet()) buildTower(getSessionTowerSeed());
         else ensureTowerKit();
       } catch (error) {
         gameStarted = false;
@@ -3856,6 +4178,8 @@
       const requestedMode = options.mode || window.BCMWorldMission?.towerMode || window.BCMMiniSimSession?.mode;
       mode = requestedMode === "multi" ? "multi" : "single";
       ascentMode = true;
+      resetPlanetPreload();
+      planetHandoffFailed = false;
       planetHandoffStarted = false;
       transitionStarted = false;
       root.hidden = false;
@@ -3883,7 +4207,7 @@
           clearControls(i);
           doorTransit[i] = null;
           if (doorTransitLayers[i]) doorTransitLayers[i].hidden = true;
-          if (i < (mode === "multi" ? 2 : 1)) resetPlayer(i, i === 0 ? 0 : 0.85);
+          if (i < (mode === "multi" ? 2 : 1)) resetPlayer(i, i === 0 ? -0.075 : 0.075);
           else players[i].finished = true;
         }
         gameStarted = true;
@@ -3924,6 +4248,23 @@
       else ensureTowerKit();
     }).observe(root,{attributes:true,attributeFilter:["hidden"]});
 
+    if (new URLSearchParams(location.search).get("bcm_qa_tower_final_drop") === "1") {
+      window.BCMTowerAPI.stageFinalDrop = () => {
+        if (!gameStarted || ascentMode || towerInputSuppressed() || mode !== "single") return false;
+        const landing = [...tower.cells.values()].find(cell => cell.level === 0 && cell.object === "landing");
+        if (!landing) return false;
+        const player = players[0];
+        player.angle = landing.sector * sectorWidth();
+        player.radial = playerWallRadius;
+        player.y = cellWorldY(landing) + 1.4;
+        player.vy = 0;
+        player.currentCell = null;
+        player.liftRide = null;
+        player.grounded = false;
+        player.fallStartY = player.y;
+        return true;
+      };
+    }
     // Read-only QA snapshot and same-renderer PNG, enabled only for the probe.
     if(new URLSearchParams(location.search).get("bcm_qa_tower_glb")==="1"){
       // QA-only atlas contact sheet: one renderer, no cloned textures or geometry.
@@ -3953,6 +4294,26 @@
           return {paths,png:renderer.domElement.toDataURL("image/png")};
         }finally{renderViews();}
       };
+      window.BCMTowerAPI.surfaceEvidence = () => {
+        const surfaces = {};
+        for (const mesh of platformMeshes) {
+          const kind = mesh.userData.cell.surface;
+          const top = mesh.material?.[2]?.map;
+          if (!top || surfaces[kind]) continue;
+          surfaces[kind] = { name: top.name, side: mesh.material?.[0]?.map?.name, width: top.image?.width, height: top.image?.height,
+            png: top.image?.toDataURL?.("image/png") };
+        }
+        const { calls, triangles, textureMemory } = window.BCMTowerAPI.glbEvidence();
+        const vertices = wallMesh.geometry.attributes.position;
+        const ridgeRadii = [];
+        for (let i = 0; i < vertices.count; i++) {
+          const distance = Math.hypot(vertices.getX(i), vertices.getZ(i));
+          if (distance > 0.01) ridgeRadii.push(distance);
+        }
+        return { surfaces, calls, triangles, textureMemory,
+          wall: { name: wallMesh.name, minRadius: Math.min(...ridgeRadii), maxRadius: Math.max(...ridgeRadii),
+            caps: wallCapMeshes.length } };
+      };
       window.BCMTowerAPI.glbEvidence = (capture=false) => {
         renderViews();
         const p=players[0], m=platformMeshes.find(m=>m.userData.cell===p.currentCell);
@@ -3961,7 +4322,8 @@
         const staticModels=models.filter(m=>m.userData.cell.surface!=="lift");
         const noRaycast=staticModels.every(m=>{const hits=[];m.raycast({},hits);return hits.length===0;});
         const bytes=[...kitTemplates.values()].reduce((sum,g)=>sum+Object.values(g.attributes).reduce((n,a)=>n+a.array.byteLength,0),0);
-        return {seed,settled:kitSettled,templates:kitTemplates.size,models:models.length,
+        return {seed,settled:kitSettled,kitPreview:towerKitPreview,templates:kitTemplates.size,models:models.length,
+          distinctTreads:platformMeshes.filter(m=>Array.isArray(m.material)&&m.material[2]?.map!==m.material[0]?.map&&m.material[2]!==m.material[3]).length,
           boxes:platformMeshes.filter(m=>!m.geometry.userData.towerGLB).length,
           hidden:root.hidden,kitSuspended,templateBytes:bytes,proceduralTextures:towerCanvasTextures.size,
           atlasSource:[...kitSourceAudit.entries()].map(([path,a])=>({path,...a})),

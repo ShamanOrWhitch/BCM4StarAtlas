@@ -96,3 +96,21 @@ test("SupaFlex v2 mobs and floor tiles rebuild byte for byte", () => {
     rmSync(out, { recursive: true, force: true });
   }
 });
+
+test("SupaFlex uses all six 128px stock floor maps without new board meshes", async () => {
+  const {inflateSync}=await import("node:zlib");
+  const src=readFileSync(join(root,"mini-sim/first-planet/src/game/supaflex/view.ts"),"utf8");
+  for(const name of ["grass","blue_glass","gray_masonry","ice_cracks","cracked_stone","riveted_metal"]){
+    const b=readFileSync(join(root,"mini-sim/first-planet/mesh/library/supaflex/tiles/supaflex_tile_"+name+".png"));
+    assert.equal(b.readUInt32BE(16),128); assert.equal(b.readUInt32BE(20),128);
+    assert.ok(b.length<40*1024); assert.ok(src.includes('"'+name+'"'));
+    const compressed=[];
+    for(let offset=8;offset<b.length;){const n=b.readUInt32BE(offset);if(b.toString("ascii",offset+4,offset+8)==="IDAT")compressed.push(b.subarray(offset+8,offset+8+n));offset+=n+12;}
+    const raw=inflateSync(Buffer.concat(compressed)),stride=513;
+    assert.equal(raw.length,128*stride);
+    for(let y=0;y<128;y++){assert.equal(raw[y*stride],0);assert.deepEqual(raw.subarray(y*stride+1,y*stride+5),raw.subarray(y*stride+509,y*stride+513));}
+    assert.deepEqual(raw.subarray(1,stride),raw.subarray(127*stride+1,128*stride));
+  }
+  assert.match(src,/mat\.map = replacement/);assert.match(src,/mat\.emissiveMap = replacement/);
+  assert.match(src,/g\.drawImage\(surface,0,0,64,64\)/);
+});

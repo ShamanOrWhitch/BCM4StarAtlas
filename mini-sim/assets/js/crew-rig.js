@@ -146,67 +146,46 @@
     return frac((Number(phase) || 0) + seconds * rate);
   }
 
-  /* One pose for every renderer.
-     Angles are radians for the 3D skeleton; the spread/lift/scale values are
-     normalised to cut-out height for the 2D cut-out rig. */
-  function walkPose(phase, profile) {
+  // A gait has a support interval and a swing interval. One foot is always
+  // on the ground at walking pace; the knee folds only with the lifted foot.
+  // The two legs use the same curve half a cycle apart.
+  function footCycle(phase) {
+    const t=frac(phase+.20);
+    if(t<.40){
+      const u=t/.40;
+      return {planted:false,travel:-1+2*u*u*(3-2*u),lift:Math.sin(Math.PI*u)**2};
+    }
+    const u=(t-.40)/.60;
+    return {planted:true,travel:1-2*u,lift:0};
+  }
+
+  /* One pose for every renderer. The optional stride blends the gait
+     towards a stable rest pose without changing its timing. */
+  function walkPose(phase, profile, stride=1) {
     const p = profile && profile.cut ? profile : rigProfile("");
-    const ph = frac(phase);
-    const t = ph * TAU;
-    const swing = Math.sin(t);
-
-    const legAmp = 0.50 * p.leg;
-
-    // Hip: forward through the stance, backward through the push-off.
-    const hipL = clamp(swing * legAmp, -LIMITS.hip, LIMITS.hip);
-    const hipR = clamp(-swing * legAmp, -LIMITS.hip, LIMITS.hip);
-
-    // Knee: folds hardest as that leg finishes its backswing and lifts off.
-    // The sign is forced negative so the joint can never bend forwards.
-    const kneeL = -Math.max(0, -swing) * 0.90 * p.leg;
-    const kneeR = -Math.max(0, swing) * 0.90 * p.leg;
-
-    const footL = clamp(Math.max(0, -swing) * 0.35, 0, LIMITS.foot);
-    const footR = clamp(Math.max(0, swing) * 0.35, 0, LIMITS.foot);
-
-    // Arms counter-swing against the legs.
-    const armL = clamp(-swing * 0.38 * p.arm, -LIMITS.arm, LIMITS.arm);
-    const armR = clamp(swing * 0.38 * p.arm, -LIMITS.arm, LIMITS.arm);
-
-    // Two beats per cycle: the body rises at each mid-stance.
-    const spine = clamp(Math.sin(t * 2) * 0.03 * p.sway + p.lean, -LIMITS.spine, LIMITS.spine);
-    const head = clamp(-Math.sin(t * 2) * 0.02, -LIMITS.head, LIMITS.head);
-
-    const bob = Math.abs(Math.cos(t)) * 0.045 * p.bob;
-    const sway = Math.sin(t) * p.sway * 0.02;
-
-    // 2D cut-out values, as fractions of body height.
-    // The lifted foot swings through the air when cos(t) is positive.
-    const liftL = Math.max(0, Math.cos(t)) * 0.050 * p.leg;
-    const liftR = Math.max(0, -Math.cos(t)) * 0.050 * p.leg;
-
-    // Feet never cross: the base separation is constant and each side opens a
-    // little when that leg is the active one.
-    const spreadL = p.stance * (0.5 + Math.max(0, swing) * 0.12);
-    const spreadR = -p.stance * (0.5 + Math.max(0, -swing) * 0.12);
-
-    // A bent leg is visually shorter, which sells the step without extra art.
-    const scaleL = 1 - (Math.max(0, -kneeL) / LIMITS.knee) * 0.18;
-    const scaleR = 1 - (Math.max(0, -kneeR) / LIMITS.knee) * 0.18;
-
-    return {
-      phase: ph,
-      family: p.family,
-      hipL: hipL, hipR: hipR,
-      kneeL: kneeL, kneeR: kneeR,
-      footL: footL, footR: footR,
-      armL: armL, armR: armR,
-      spine: spine, head: head,
-      bob: bob, sway: sway,
-      spreadL: spreadL, spreadR: spreadR,
-      liftL: liftL, liftR: liftR,
-      scaleL: scaleL, scaleR: scaleR
-    };
+    const ph = frac(phase), t=ph*TAU;
+    const weight=clamp(stride,0,1);
+    const L=footCycle(ph),R=footCycle(ph+.5);
+    const legAmp=.50*p.leg*weight;
+    const hipL=clamp(L.travel*legAmp,-LIMITS.hip,LIMITS.hip);
+    const hipR=clamp(R.travel*legAmp,-LIMITS.hip,LIMITS.hip);
+    const kneeL=-Math.min(LIMITS.knee,L.lift*.98*p.leg*weight);
+    const kneeR=-Math.min(LIMITS.knee,R.lift*.98*p.leg*weight);
+    const footL=clamp(L.lift*.32*weight,0,LIMITS.foot);
+    const footR=clamp(R.lift*.32*weight,0,LIMITS.foot);
+    const armL=clamp(-L.travel*.38*p.arm*weight,-LIMITS.arm,LIMITS.arm);
+    const armR=clamp(-R.travel*.38*p.arm*weight,-LIMITS.arm,LIMITS.arm);
+    const spine=clamp((Math.sin(t*2)*.03*p.sway+p.lean)*weight,-LIMITS.spine,LIMITS.spine);
+    const head=clamp(-Math.sin(t*2)*.02*weight,-LIMITS.head,LIMITS.head);
+    const bob=Math.abs(Math.cos(t))*.025*p.bob*weight;
+    const sway=Math.sin(t)*p.sway*.018*weight;
+    const liftL=L.lift*.064*p.leg*weight,liftR=R.lift*.064*p.leg*weight;
+    const spreadL=p.stance*(.5+Math.max(0,L.travel)*.12*weight);
+    const spreadR=-p.stance*(.5+Math.max(0,R.travel)*.12*weight);
+    const scaleL=1-(-kneeL/LIMITS.knee)*.16,scaleR=1-(-kneeR/LIMITS.knee)*.16;
+    return {phase:ph,family:p.family,hipL,hipR,kneeL,kneeR,footL,footR,armL,armR,
+      spine,head,bob,sway,spreadL,spreadR,liftL,liftR,scaleL,scaleR,
+      plantedL:weight===0||L.planted,plantedR:weight===0||R.planted};
   }
 
   /* Bands for cutting a transparent cut-out into riggable parts.

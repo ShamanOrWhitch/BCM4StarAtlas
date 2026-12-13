@@ -28,8 +28,6 @@
       "Bash(git blame:*)"
     ],
     "deny": [
-      "Edit(/wordpress/galia-desk/**)",
-      "Write(/wordpress/galia-desk/**)",
       "Edit(**/*.mp3)",
       "Write(**/*.mp3)",
       "Edit(**/*.ogg)",
@@ -57,17 +55,6 @@
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.mjs\"",
             "timeout": 60
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-journal-check.mjs\"",
-            "timeout": 20
           }
         ]
       }

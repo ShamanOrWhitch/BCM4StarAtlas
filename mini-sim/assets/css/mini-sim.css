@@ -2004,3 +2004,63 @@
   font: 10px/1.35 "IBM Plex Mono", Consolas, monospace;
   opacity: .82;
 }
+
+/* Compatibility for the already committed First Planet bundle; keep in sync with first-planet/src/styles.css. */
+
+/* BUG-070b: the board and its controls are siblings, never layers. */
+[data-bcm-planet="orbis"]:has(> [data-supaflex-hud]) {
+  display: flex;
+  flex-direction: column;
+}
+[data-bcm-planet="orbis"]:has(> [data-supaflex-hud]) > canvas {
+  position: relative;
+  inset: auto;
+  display: block;
+  flex: 1 1 0;
+  width: 100%;
+  height: 0;
+  min-width: 0;
+  min-height: 0;
+}
+[data-bcm-planet="orbis"] > [data-supaflex-hud] {
+  position: relative;
+  inset: auto;
+  flex: 0 1 auto;
+  width: 100%;
+  max-width: none;
+  max-height: 46%;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.25;
+}
+[data-bcm-planet="orbis"] > [data-supaflex-hud] button {
+  min-height: 44px;
+  padding: 4px 8px;
+  white-space: normal;
+}
+@media (min-aspect-ratio: 4/3) and (min-width: 600px) {
+  [data-bcm-planet="orbis"]:has(> [data-supaflex-hud]) { flex-direction: row; }
+  [data-bcm-planet="orbis"]:has(> [data-supaflex-hud]) > canvas { width: 0; height: 100%; }
+  [data-bcm-planet="orbis"] > [data-supaflex-hud] {
+    flex: 0 0 auto;
+    width: clamp(220px, 30%, 360px);
+    max-width: 40%;
+    max-height: 100%;
+  }
+}
+
+/* Hull Dive: reclaim the physical cabin view. #409 */
+#bcm-hull-dive [data-hull-header]{top:4px!important;left:6px!important;right:6px!important;gap:5px!important;align-items:flex-start}
+#bcm-hull-dive [data-hull-header]>div{min-width:0;flex:1}
+#bcm-hull-dive [data-hull-header]>div>div:first-child{display:none}
+#bcm-hull-dive [data-hull-status]{font-size:11px!important;margin:0!important;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bcm-hull-dive [data-hull-exit]{height:26px!important;padding:0 6px!important;font-size:10px;white-space:nowrap}
+#bcm-hull-dive [data-hull-footer]{left:6px!important;right:6px!important;bottom:4px!important;flex-wrap:nowrap!important;gap:6px!important;font-size:10px!important;white-space:nowrap;overflow-x:auto;scrollbar-width:thin}
+#bcm-hull-dive [data-hull-controls]{bottom:24px!important}
+#bcm-hull-dive:not([data-hull-input="touch"]) [data-hull-controls]{display:none!important}
+body:has(#bcm-hull-dive) .bcm-comic-dialog-operator{top:8px;bottom:auto;left:8px;right:auto;max-height:calc(44vh - 20px);overflow:auto;pointer-events:auto}

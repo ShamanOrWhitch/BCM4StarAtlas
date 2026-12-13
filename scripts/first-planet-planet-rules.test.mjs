@@ -130,3 +130,84 @@ test("Fable: a stealth step calms the planet, spores calm it and are gathered; o
   run(t, ["KeyW"], 3);
   assert.equal(t.body.attention, 0, "Twinsun watches the pilot too");
 });
+
+test("Pearce night cold follows the existing solar clock; warmth returns in a house or daylight",()=>{
+  const s=sim("pearce");
+  const rules= s.rules;
+  assert.equal(rules.cold,true);
+  // Find dry open ground so swimming and shelter cannot hide the result.
+  const point=[[-30,5],[30,5],[-25,24],[25,24],[0,-35]].find(([x,z])=>terrain.footY(x,z,0)>-.4&&!terrain.HOUSES.some(h=>Math.abs(x-h.x)<h.w/2&&Math.abs(z-h.z)<h.d/2));
+  assert.ok(point);
+  [s.x,s.z]=point;s.y=terrain.footY(s.x,s.z,0);
+  run(s,[],5);assert.equal(s.body.warmth,100);
+  s.daySeconds=360;
+  run(s,[],21);assert.ok(s.body.warmth<25);
+  assert.equal(s.hud().rules.warmth,s.body.warmth);
+  s.daySeconds=0;
+  run(s,[],10);assert.equal(s.body.warmth,100);
+  assert.equal(sim("first").hud().rules.warmth,null);
+});
+test("Cold exposure uses finite active time, wets faster and recovers under shelter",async()=>{
+  const {createBody,stepCold,inWarmShelter}=await import("../mini-sim/first-planet/src/game/island/planet-rules.ts");
+  const dry=createBody(0,0),wet=createBody(0,0);wet.swimming=true;
+  stepCold(dry,100,100,true,-1,10);stepCold(wet,100,100,true,-1,10);
+  assert.equal(dry.warmth,60);assert.equal(wet.warmth,30);
+  stepCold(dry,100,100,true,-1,NaN);assert.equal(dry.warmth,60);
+  const house=terrain.HOUSES[0];assert.ok(inWarmShelter(house.x,house.z));
+  stepCold(dry,house.x,house.z,true,-1,4);assert.equal(dry.warmth,100);
+  stepCold(wet,100,100,false,-1,7);assert.equal(wet.warmth,100);
+});
+
+test("Pearce thermal damage uses the injected shared health and recovers at the pad without resetting HP",()=>{
+  const s=sim("pearce");
+  let health=2,unsafeMs=0;
+  s.setSurvival({read:()=>({health,incapacitated:health===0}),surface:(ms,unsafe,recovery)=>{
+    if(unsafe){unsafeMs+=ms;health=Math.max(0,health-ms*.002);}
+    else if(recovery)health=Math.min(25,health+ms*.005);
+    return true;
+  }});
+  s.x=30;s.z=4;s.y=terrain.footY(s.x,s.z,0);s.body.warmth=0;s.daySeconds=360;
+  run(s,[],1.2);assert.ok(unsafeMs>=1000);
+  assert.ok(s.hud().crewRecovering);assert.equal(s.x,terrain.SPAWN.x);
+  run(s,[],5.2);assert.ok(!s.hud().crewRecovering);
+  assert.ok(health>=24&&health<=25);s.setSurvival(null);assert.equal(s.hud().crewHealth,null);
+});
+
+
+test("Dec09 IDEA-077: real Opus canyon and base feed the existing crew lease",async()=>{
+ const {opusAirMode}=await import("../mini-sim/first-planet/src/game/island/planet-rules.ts");
+ const s=sim("opus"),z=-15,x=terrain.OPUS_CANYON.x(z),y=terrain.surfaceY(x,z);
+ assert.equal(opusAirMode(x,y,z,true),"vacuum");assert.equal(opusAirMode(x,y,z,false),undefined);
+ assert.equal(opusAirMode(x,y+3,z,true),undefined);assert.equal(opusAirMode(x+10,y,z,true),undefined);
+ let air=60,ms=0,refill=0;
+ s.setSurvival({read:()=>({health:100,incapacitated:false,airSeconds:air}),surface:(n,unsafe,recovery,mode)=>{
+  if(mode==="vacuum"){ms+=n;air-=n/1000;}
+  if(mode==="refill"){refill+=n;air=Math.min(60,air+n/1000);}
+  return true;
+ }});
+ Object.assign(s,{mode:"foot",x,y:terrain.footY(x,z,0),z,vx:0,vy:0,vz:0});run(s,[],1);
+ assert.ok(ms>=999&&ms<=1001);assert.ok(s.hud().crewAir<60);assert.equal(s.hud().airMode,"vacuum");
+ Object.assign(s,{x:terrain.OPUS_BASE.x,z:terrain.OPUS_BASE.z,y:terrain.footY(terrain.OPUS_BASE.x,terrain.OPUS_BASE.z,0),vx:0,vy:0,vz:0});run(s,[],.5);
+ assert.ok(refill>=499);assert.equal(s.hud().airMode,"refill");assert.equal(sim("pearce").hud().crewAir,null);
+});
+
+test("Twinsun cockpit stops heat injury immediately while the pilot is still hot", () => {
+  const s = sim("first");
+  let unsafeMs = 0;
+  s.setSurvival({
+    read: () => ({ health: 100, incapacitated: false }),
+    surface: (ms, unsafe) => { if (unsafe) unsafeMs += ms; return true; },
+  });
+  s.x = 30;
+  s.z = 4;
+  s.y = terrain.footY(s.x, s.z, 0);
+  s.body.heat = 100;
+  run(s, [], 0.5);
+  assert.ok(unsafeMs >= 499, "a pilot in the open still takes heat damage");
+  s.mode = "bike";
+  s.flightMode = true;
+  unsafeMs = 0;
+  run(s, [], 0.5);
+  assert.ok(s.body.heat > 75 && s.body.heat < 100, "stored heat decays in the cockpit");
+  assert.equal(unsafeMs, 0, "boarding must stop shared health damage without waiting for cooldown");
+});

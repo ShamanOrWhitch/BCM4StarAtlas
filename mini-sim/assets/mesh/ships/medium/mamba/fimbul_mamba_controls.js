@@ -123,12 +123,33 @@
     var tSpots = 0.45, cSpots = 0.45;
     var enginesOn = true;
     var shader = false;
+    var cloak = 0;
     var t0 = 0;
     var DEG = Math.PI / 180;
 
     function lerp(a, b, k) { return a + (b - a) * k; }
     function clamp01(v) { return Math.max(0, Math.min(1, +v)); }
 
+    function glowPart(mesh) {
+      for(var node=mesh;node&&node!==root;node=node.parent)
+        if(node===thrusters||node===lights||node===beacon)return node;
+      return null;
+    }
+    function cloakPose(time) {
+      var ph=(time*1.6)%1.0;
+      var flash=(ph<.08||(ph>.14&&ph<.22))?1:0;
+      var thrustAlpha=Math.min(1,cThrust*1.25)*(.90+.10*Math.sin(time*17));
+      var beaconAlpha=Math.max(.05,cStrobe*(.20+.80*flash));
+      for(var k=0;k<mats.length;k++){
+        var rec=mats[k],mat=rec.mesh.material,glow=glowPart(rec.mesh);
+        var base=glow===thrusters?thrustAlpha:glow===lights?cSpots:glow===beacon?beaconAlpha:1;
+        var transparent=!!glow||cloak>0,depthWrite=!transparent;
+        if(mat.transparent!==transparent||mat.depthWrite!==depthWrite){
+          mat.transparent=transparent;mat.depthWrite=depthWrite;mat.needsUpdate=true;
+        }
+        mat.opacity=base*(1-cloak);mat.visible=cloak<1;
+      }
+    }
     function applyPose(time) {
       var i;
       // стойки: уборка в опорные подушки клыков
@@ -165,6 +186,7 @@
       var flash = (ph < 0.08 || (ph > 0.14 && ph < 0.22)) ? 1.0 : 0.0;
       beacon.material.opacity = Math.max(0.05, cStrobe * (0.20 + 0.80 * flash));
       beacon.visible = cStrobe > 0.02;
+      cloakPose(time);
     }
 
     var api = {
@@ -210,19 +232,22 @@
         return api;
       },
       getEngines: function () { return enginesOn; },
+      setCloak: function(v) { cloak=clamp01(v); return api; },
+      getCloak: function() { return cloak; },
 
       /* ---- путь отрисовки ---- */
       setShaderMode: function (on) {
         shader = !!on;
         for (var k = 0; k < mats.length; k++) {
           var rec = mats[k];
-          var glow = [thrusters, lights, beacon].indexOf(rec.mesh.parent) >= 0;
+          var glow = glowPart(rec.mesh);
           rec.mesh.material = shader ? rec.gpu : rec.cpu;
           if (glow) {
             rec.mesh.material.transparent = true;
             rec.mesh.material.depthWrite = false;
           }
         }
+        cloakPose(t0);
         return api;
       },
       getShaderMode: function () { return shader; },
@@ -250,7 +275,7 @@
           turret: +cTurret.toFixed(3), bay: +cBay.toFixed(3), ramp: +cRamp.toFixed(3),
           thrust: +cThrust.toFixed(3),
           strobe: +cStrobe.toFixed(3), spots: +cSpots.toFixed(3),
-          engines: enginesOn, shader: shader
+          engines: enginesOn, shader: shader, cloak: cloak
         };
       },
       constants: {

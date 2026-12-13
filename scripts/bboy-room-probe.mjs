@@ -13,6 +13,12 @@ const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL|
 const page=await browser.newPage({viewport:{width:800,height:450}});
 const report={errors:[],status:"FAIL"};page.on("pageerror",e=>report.errors.push(e.message));
 try{
+  const retroResponses=new Set();
+  page.on("response",r=>{const p=new URL(r.url()).pathname;if(r.ok()&&p.includes("/retro_props/"))retroResponses.add("retro_props/"+p.split("/retro_props/")[1]);});
+  await page.addInitScript(()=>{
+    const state={connected:false,button:-1};window.qaIslandPad=state;
+    Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>state.connected?[{index:0,id:"island hint QA",connected:true,mapping:"standard",axes:[0,0,0,0],buttons:Array.from({length:17},(_,i)=>({pressed:i===state.button,value:Number(i===state.button)}))}]:[]});
+  });
   await page.goto(url,{waitUntil:"domcontentloaded",timeout:60000});
   await page.waitForFunction(()=>!!window.BCMFirstPlanetConfig);
   await page.evaluate(async()=>{
@@ -21,14 +27,40 @@ try{
     const host=document.createElement("div");host.id="fp-room-host";host.style.cssText="position:fixed;inset:0;z-index:99999;background:#000";document.body.appendChild(host);
     await window.BCMFirstPlanet.mount(host,{planet:"fable",planetSeed:7,raceSeed:5,mode:"single"});
   });
+  const gate=page.locator("#fp-room-host [data-island-control-hint]");
+  await gate.waitFor({timeout:30000});
+  assert.match(await gate.innerText(),/W A S D/);
+  await page.evaluate(()=>{window.qaIslandPad.connected=true;});
+  await page.waitForTimeout(350);
+  await page.evaluate(()=>{window.qaIslandPad.button=16;});
+  await page.waitForFunction(()=>document.querySelector("#fp-room-host [data-island-input]")?.getAttribute("data-island-input")==="pad",null,{timeout:10000});
+  report.padHint=await gate.innerText();assert.match(report.padHint,/Y — сесть/);assert.doesNotMatch(report.padHint,/W A S D/);
+  await page.evaluate(()=>{window.qaIslandPad.button=-1;window.qaIslandPad.connected=false;});
+  await page.keyboard.press("j");
+  await page.waitForFunction(()=>document.querySelector("#fp-room-host [data-island-input]")?.getAttribute("data-island-input")==="pointer",null,{timeout:10000});
+  report.keyboardHint=await gate.innerText();assert.match(report.keyboardHint,/W A S D/);
   await page.locator("#fp-room-host button",{hasText:"Start"}).first().click({timeout:30000});
   await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__?.sim);
   await page.evaluate(()=>{const {sim,layout}=window.__BCM_ISLAND_QA__;const h=layout.houses.find(h=>h.id==="hall");sim.x=h.x;sim.z=h.z;sim.vx=sim.vz=sim.vy=0;});
   await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.sim.onHallFloor());await page.waitForTimeout(1000);
   const stats=()=>page.evaluate(()=>window.__BCM_ISLAND_QA__.roomStats?.()??null);
+  const hallButton=page.locator("#fp-room-host [data-bcm-hall-mode=solo]");
+  await hallButton.waitFor({timeout:10000});assert.equal(await hallButton.innerText(),"Соло");
   report.before=await stats();await page.keyboard.press("1",{delay:150});
   await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__.sim.dance);await page.waitForTimeout(700);
+  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.roomStats().retroProps.length===5,null,{timeout:20000});
+  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.roomStats().theme?.maps.length===4,null,{timeout:20000});
   report.enter=await stats();assert.ok(report.enter?.roomActive&&report.enter.pilotInRoom,"dance still renders the island");
+  assert.equal(report.enter.theme.theme,"fable");assert.equal(report.enter.theme.authored,true);
+  for(const map of report.enter.theme.maps){
+    assert.deepEqual([map.width,map.height],map.name==="stickers"?[512,256]:[256,256]);
+    if(map.name==="floor"||map.name==="wall")assert.equal(map.repeat,true);
+    if(map.name==="stickers")assert.equal(map.alpha,true);
+  }
+  assert.equal(retroResponses.size,5);
+  for(const prop of report.enter.retroProps){
+    assert.ok(retroResponses.has(prop.file));assert.equal(prop.meshes,1);assert.equal(Math.abs(prop.at[0]),5);
+  }
   const c=await page.locator("#fp-room-host canvas").first().boundingBox();
   for(let i=0;i<12;i++){await page.mouse.move(c.x+c.width*.2,c.y+c.height*.65);await page.mouse.down();await page.mouse.move(c.x+c.width*.8,c.y+c.height*.65,{steps:3});await page.mouse.up();}
   await page.mouse.wheel(0,10000);await page.waitForTimeout(500);report.far=await stats();
@@ -42,6 +74,18 @@ try{
   await page.keyboard.press("r",{delay:150});await page.waitForFunction(()=>!window.__BCM_ISLAND_QA__.sim.dance);await page.waitForTimeout(400);
   report.exit=await stats();report.door=await page.evaluate(()=>{const {sim,layout}=window.__BCM_ISLAND_QA__;const h=layout.houses.find(h=>h.id==="hall");return Math.hypot(sim.x-(h.x+(h.door==="w"?-1:1)*(h.w/2+1.3)),sim.z-h.z);});
   assert.ok(report.door<.1,"pilot did not return to door");assert.ok(!report.exit.roomActive&&report.exit.islandFrames>report.enter.islandFrames,"island did not resume");assert.deepEqual(report.errors,[]);
+  // A new battle exercises actual torso flex in both loaded Crew, not just a HUD label.
+  await page.evaluate(()=>{const {sim,layout}=window.__BCM_ISLAND_QA__;const h=layout.houses.find(h=>h.id==="hall");sim.x=h.x;sim.z=h.z;sim.vx=sim.vz=sim.vy=0;});
+  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.sim.onHallFloor()&&window.__BCM_ISLAND_QA__.roomStats().rivalReady,null,{timeout:20000});
+  await page.locator("[data-bcm-hall-mode=battle]").click();
+  await page.waitForFunction(()=>{const s=window.__BCM_ISLAND_QA__.roomStats();return s.bow==="opening"&&s.bowAngles.every(a=>a>.12);},null,{timeout:5000});
+  report.bow=await stats();
+  assert.ok(report.bow.bowFacing[0]>1&&report.bow.bowFacing[1]<-1);
+  assert.equal(await page.evaluate(()=>window.__BCM_ISLAND_QA__.sim.dance.timeLeft),20);
+  await page.locator("[data-bcm-bow=opening] button").click();
+  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.sim.dance?.bow===null);
+  assert.ok(await page.evaluate(()=>window.__BCM_ISLAND_QA__.sim.dance.timeLeft>19));
+  assert.deepEqual(report.errors,[]);
   report.status="PASS";
 }catch(e){report.failure=String(e.stack||e);}
 finally{await browser.close();await writeFile(resolve(out,"report.json"),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}

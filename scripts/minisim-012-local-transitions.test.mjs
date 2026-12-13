@@ -16,9 +16,16 @@ test("Mini-Sim and Tower versions stay synchronized", async () => {
   assert.ok(miniJs.includes(`SPACE LABYRINTH — ${miniVersion}`));
   const towerVersion = towerPhp.match(/BCM_TOWER_VERSION', '([0-9.]+)'/)?.[1];
   assert.ok(towerVersion, "Tower PHP exposes a version");
-  assert.ok(towerJs.includes(`const TOWER_VERSION = "${towerVersion}"`), "Tower JS and PHP versions differ");
+  assert.match(miniPhp, /'towerVersion' => defined\('BCM_TOWER_VERSION'\) \? BCM_TOWER_VERSION : null/);
+  assert.match(towerPhp, /'version' => BCM_TOWER_VERSION/);
+  const resolveVersion = towerJs.match(/const TOWER_VERSION = ([^;]+);/)?.[1];
+  assert.ok(resolveVersion, "Tower JS exposes the runtime version resolver");
+  const runtimeVersion = new Function("CONFIG", "window", `return (${resolveVersion})`);
+  assert.equal(runtimeVersion({ version: towerVersion }, {}), towerVersion);
+  assert.equal(runtimeVersion({}, { BCMMiniSimConfig: { towerVersion } }), towerVersion);
   assert.match(towerJs, /function makeSpaceExit\(cell\)/);
-  assert.match(towerJs, /const reachedExit = ascentMode \? onSpaceExit : p\.y < bottomY - 4\.2/);
+  // The live exit must be a landed physical endpoint, not falling below the map.
+  assert.match(towerJs, /const reachedExit = p\.grounded && p\.currentCell\?\.object==="landing"\s*&& p\.currentCell\.level === \(ascentMode \? tower\.levels-1 : 0\)/);
   assert.doesNotMatch(towerJs, /p\.y > topY \+ 4\.2/);
 });
 

@@ -12,7 +12,8 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_TOWER_VERSION', '0.2.95');
+// Tower keeps a separate release number; this is its sole semantic version source.
+define('BCM_TOWER_VERSION', '0.2.98');
 define('BCM_TOWER_PATH', __DIR__ . '/');
 define('BCM_TOWER_URL', trailingslashit(plugin_dir_url(__FILE__)));
 
@@ -20,16 +21,21 @@ define('BCM_TOWER_URL', trailingslashit(plugin_dir_url(__FILE__)));
  * Cache version of a Mini-Sim file (owner 23.11.2026: the island did not change on the site).
  * The First Planet bundle used to carry only BCM_TOWER_VERSION, unchanged since 0.15.36, so
  * browsers and WordPress caches kept the old bundle after every rebuild. The version now also
- * follows the Mini-Sim release and the file's own time and size.
+ * follows the Mini-Sim release and a digest of the actual file content.
  */
 function bcm_tower_file_version($relative) {
     $base = defined('BCM_MINI_SIM_PATH') ? BCM_MINI_SIM_PATH : dirname(BCM_TOWER_PATH) . '/';
     $path = $base . ltrim($relative, '/');
+    static $versions = array();
+    if (isset($versions[$path])) return $versions[$path];
     $version = BCM_TOWER_VERSION . (defined('BCM_MINI_SIM_VERSION') ? '-' . BCM_MINI_SIM_VERSION : '');
-    if (is_readable($path)) {
-        $version .= '-' . filemtime($path) . '-' . filesize($path);
+    // Content, not timestamp: reproducible ZIPs and same-size edits can share an mtime.
+    // Cache once per PHP request; only the explicitly enqueued source files are hashed.
+    if (is_file($path) && is_readable($path)) {
+        $digest = hash_file('sha256', $path);
+        if ($digest !== false) $version .= '-' . substr($digest, 0, 16);
     }
-    return $version;
+    return $versions[$path] = $version;
 }
 
 function bcm_tower_pick_asset($assets, $names, $type = 'image') {
@@ -70,6 +76,10 @@ function bcm_tower_asset_urls($assets, $pattern, $type = 'image') {
 }
 
 function bcm_tower_scan_local_assets() {
+    // Only cache this request, never persist a stale deployment inventory.
+    static $cached = null;
+    if ($cached !== null) return $cached;
+    $complete = true;
     $assets = array();
     $base_path = BCM_TOWER_PATH . 'assets/';
     $allowed = array('png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'webm', 'ogg', 'mp3', 'm4a', 'wav');
@@ -105,12 +115,14 @@ function bcm_tower_scan_local_assets() {
             );
         }
     } catch (Exception $e) {
+        $complete = false;
     }
 
     usort($assets, function ($a, $b) {
         return strcasecmp($a['name'], $b['name']);
     });
 
+    if ($complete) $cached = $assets;
     return $assets;
 }
 
@@ -126,6 +138,23 @@ function bcm_tower_get_assets() {
     $tower_assets = bcm_tower_scan_local_assets();
 
     return array_merge($assets, $tower_assets);
+}
+
+// IDEA-064: existing Mini-Sim/Tower assets and First Planet's own audio.
+function bcm_tower_training_tracks($assets) {
+    $tracks = array();
+    foreach ($assets as $asset) {
+        if (empty($asset['url']) || strtolower(pathinfo($asset['name'] ?? '', PATHINFO_EXTENSION)) !== 'mp3') continue;
+        $tracks[$asset['url']] = array('name' => pathinfo($asset['name'], PATHINFO_FILENAME), 'url' => $asset['url']);
+    }
+    foreach (glob(BCM_MINI_SIM_PATH . 'first-planet/audio/*') ?: array() as $file) {
+        if (!is_file($file) || strtolower(pathinfo($file, PATHINFO_EXTENSION)) !== 'mp3') continue;
+        $url = BCM_MINI_SIM_URL . 'first-planet/audio/' . rawurlencode(basename($file));
+        $tracks[$url] = array('name' => pathinfo($file, PATHINFO_FILENAME), 'url' => $url);
+    }
+    $tracks = array_values($tracks);
+    usort($tracks, static function($a, $b) { return strcasecmp($a['name'], $b['name']) ?: strcmp($a['url'], $b['url']); });
+    return $tracks;
 }
 
 function bcm_tower_get_client_config($assets = null) {
@@ -220,14 +249,14 @@ function bcm_tower_enqueue_assets() {
         'bcm-tower',
         BCM_TOWER_URL . 'assets/css/tower.css',
         array(),
-        BCM_TOWER_VERSION
+        bcm_tower_file_version('tower/assets/css/tower.css')
     );
 
     wp_enqueue_script(
         'bcm-crew-rig',
         plugins_url('assets/js/crew-rig.js', dirname(__DIR__) . '/bcm-mini-sim.php'),
         array(),
-        BCM_TOWER_VERSION,
+        bcm_tower_file_version('assets/js/crew-rig.js'),
         false
     );
 
@@ -235,7 +264,7 @@ function bcm_tower_enqueue_assets() {
         'bcm-crew-core',
         plugins_url('assets/js/crew-core.js', dirname(__DIR__) . '/bcm-mini-sim.php'),
         array('bcm-crew-rig'),
-        BCM_TOWER_VERSION . '-crew-core-player-3',
+        bcm_tower_file_version('assets/js/crew-core.js') . '-crew-core-player-3',
         false
     );
 
@@ -244,7 +273,7 @@ function bcm_tower_enqueue_assets() {
         'bcm-planet-ids',
         plugins_url('assets/js/planet-ids.js', dirname(__DIR__) . '/bcm-mini-sim.php'),
         array(),
-        BCM_TOWER_VERSION,
+        bcm_tower_file_version('assets/js/planet-ids.js'),
         false
     );
 
@@ -252,15 +281,22 @@ function bcm_tower_enqueue_assets() {
         'bcm-planet-landing',
         plugins_url('assets/js/planet-landing.js', dirname(__DIR__) . '/bcm-mini-sim.php'),
         array('bcm-planet-ids'),
-        BCM_TOWER_VERSION,
+        bcm_tower_file_version('assets/js/planet-landing.js'),
         false
     );
 
     wp_enqueue_script(
+        'bcm-input-device',
+        plugins_url('assets/js/input-device.js', dirname(__DIR__) . '/bcm-mini-sim.php'),
+        array(),
+        bcm_tower_file_version('assets/js/input-device.js'),
+        false
+    );
+    wp_enqueue_script(
         'bcm-tower',
         BCM_TOWER_URL . 'assets/js/tower.js',
-        array('bcm-crew-core', 'bcm-planet-landing'),
-        BCM_TOWER_VERSION,
+        array('bcm-crew-core', 'bcm-planet-landing', 'bcm-input-device'),
+        bcm_tower_file_version('tower/assets/js/tower.js'),
         false
     );
 
@@ -278,6 +314,7 @@ function bcm_tower_enqueue_assets() {
         'meshBase' => BCM_MINI_SIM_URL . 'first-planet/mesh/',
         'meshLibraryBase' => BCM_MINI_SIM_URL . 'first-planet/mesh/library/',
         'propBase' => BCM_MINI_SIM_URL . 'assets/mesh/',
+        'trainingTracks' => bcm_tower_training_tracks($assets),
         'audioUrl' => bcm_tower_pick_asset($assets, array('FP.mp3'), 'audio') ?: BCM_MINI_SIM_URL . 'first-planet/audio/FP.mp3',
         'raceAudioUrl' => bcm_tower_pick_asset($assets, array('desertrace.mp3'), 'audio') ?: BCM_MINI_SIM_URL . 'first-planet/audio/desertrace.mp3',
         // SupaFlex, the tower hack on Orbis (owner 03.12.2026: "я добавил музыку для SupaFlex" — "Yes, connect it").
@@ -397,13 +434,13 @@ function bcm_tower_texture_slicer_shortcode() {
         'bcm-tower-texture-slicer',
         BCM_TOWER_URL . 'assets/css/texture-slicer.css',
         array(),
-        BCM_TOWER_VERSION
+        bcm_tower_file_version('tower/assets/css/texture-slicer.css')
     );
     wp_enqueue_script(
         'bcm-tower-texture-slicer',
         BCM_TOWER_URL . 'assets/js/texture-slicer.js',
         array(),
-        BCM_TOWER_VERSION,
+        bcm_tower_file_version('tower/assets/js/texture-slicer.js'),
         true
     );
 

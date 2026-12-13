@@ -27,5 +27,22 @@ try{
  const after=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
  assert.ok(after.ticks>before.ticks,"clock stopped with closed panel");assert.equal(after.voyage.hull,undefined);
  await page.keyboard.press("k");await deck.locator('[data-voyage-stat="charge"]').filter({hasText:"3 / 3"}).waitFor();
+ const phase=deck.locator('[data-voyage-phase="voyage"]');
+ await phase.waitFor();
+ assert.ok(Number(await phase.getAttribute("data-active-seconds"))>=after.ticks*.85-1e-8);
+ const needs=deck.locator('[data-voyage-needs="weapons-1"]');
+ await needs.waitFor();
+ for(const key of ["satiety","water","energy"])assert.ok(Number(await needs.getAttribute("data-"+key))>=0);
+ assert.ok(after.needsTicks>before.needsTicks,"crew needs clock stopped while deck closed");
  assert.deepEqual(errors,[]);console.log("PASS Calico background clock",before.ticks,after.ticks);
+ const suppliesBefore=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+ assert.ok(suppliesBefore.supplies.food>0&&suppliesBefore.supplies.water>0);
+ assert.equal(await deck.locator('[data-voyage-action="eat"]').isDisabled(),true,"full crew wasted ration");
+ await deck.locator('[data-voyage-select="weapons-2"]').click();await deck.locator('[data-voyage-room="cargo"]').click();
+ await deck.locator('[data-voyage-room="cargo"][data-staffed="true"]').waitFor();
+ await deck.locator('[data-voyage-action="buyFood"]').click();
+ const supplied=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+ assert.equal(supplied.supplies.food,suppliesBefore.supplies.food+1);
+ assert.equal(supplied.voyage.credits,suppliesBefore.voyage.credits-1);
+ assert.deepEqual(errors,[]);console.log("PASS Calico provisions",supplied.supplies);
 }finally{await browser.close();}

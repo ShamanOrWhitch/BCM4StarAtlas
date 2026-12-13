@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BCM Mini Space Simulation
  * Description: Self-contained 6DOF space-labyrinth test for WordPress.
- * Version: 0.17.21
+ * Version: 0.17.261
  * Author: ShamanOrWitch
  * License: GPL-2.0-or-later
  */
@@ -11,13 +11,17 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_MINI_SIM_VERSION', '0.17.21');
+define('BCM_MINI_SIM_VERSION', '0.17.261');
 define('BCM_MINI_SIM_URL', plugin_dir_url(__FILE__));
 define('BCM_MINI_SIM_PATH', plugin_dir_path(__FILE__));
 define('BCM_MINI_SIM_BACKEND', 'https://bcm4staratlas.onrender.com/api/wallet-scan');
 
 function bcm_mini_sim_get_assets()
 {
+    // Only cache this request, never persist a stale deployment inventory.
+    static $cached = null;
+    if ($cached !== null) return $cached;
+    $complete = true;
     $assets = array();
     $base_path = BCM_MINI_SIM_PATH . 'assets/';
     $allowed = array('png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'webm', 'ogg', 'mp3', 'm4a', 'wav', 'glb');
@@ -56,11 +60,13 @@ function bcm_mini_sim_get_assets()
             );
         }
     } catch (Exception $e) {
+        $complete = false;
     }
 
     usort($assets, function ($a, $b) {
         return strcasecmp($a['name'], $b['name']);
     });
+    if ($complete) $cached = $assets;
     return $assets;
 }
 
@@ -889,7 +895,7 @@ function bcm_mini_sim_enqueue_assets()
     wp_enqueue_script('bcm-calico-voyage-core', BCM_MINI_SIM_URL . 'assets/js/calico-voyage-core.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-calico-voyage-host', BCM_MINI_SIM_URL . 'assets/js/calico-voyage-host.js', array('bcm-deep-space-warp'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-calico-voyage', BCM_MINI_SIM_URL . 'assets/js/calico-voyage.js', array('bcm-calico-voyage-core', 'bcm-calico-voyage-host', 'bcm-hold-kits'), BCM_MINI_SIM_VERSION, true);
-    wp_enqueue_script('bcm-calico-deck', BCM_MINI_SIM_URL . 'assets/js/calico-deck.js', array('bcm-calico-deck-core', 'bcm-calico-voyage'), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-calico-deck', BCM_MINI_SIM_URL . 'assets/js/calico-deck.js', array('bcm-calico-deck-core', 'bcm-calico-voyage', 'bcm-crew-core'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-ui-layer-audit', BCM_MINI_SIM_URL . 'assets/js/ui-layer-audit.js', array('bcm-deep-space-warp'), BCM_MINI_SIM_VERSION, true);
     wp_localize_script('bcm-mini-sim', 'BCMMiniSimConfig', array(
         'crewServerAjax' => admin_url('admin-ajax.php'),
@@ -910,8 +916,9 @@ function bcm_mini_sim_enqueue_assets()
             'portalCoverageThreshold' => 0.60,
             'backPortalDistance' => 8.5,
         ),
-        'towerJsUrl' => BCM_MINI_SIM_URL . 'tower/assets/js/tower.js?ver=' . (defined('BCM_TOWER_VERSION') ? BCM_TOWER_VERSION : BCM_MINI_SIM_VERSION),
-        'towerCssUrl' => BCM_MINI_SIM_URL . 'tower/assets/css/tower.css?ver=' . (defined('BCM_TOWER_VERSION') ? BCM_TOWER_VERSION : BCM_MINI_SIM_VERSION),
+        'towerVersion' => defined('BCM_TOWER_VERSION') ? BCM_TOWER_VERSION : null,
+        'towerJsUrl' => BCM_MINI_SIM_URL . 'tower/assets/js/tower.js?ver=' . rawurlencode(function_exists('bcm_tower_file_version') ? bcm_tower_file_version('tower/assets/js/tower.js') : BCM_MINI_SIM_VERSION),
+        'towerCssUrl' => BCM_MINI_SIM_URL . 'tower/assets/css/tower.css?ver=' . rawurlencode(function_exists('bcm_tower_file_version') ? bcm_tower_file_version('tower/assets/css/tower.css') : BCM_MINI_SIM_VERSION),
         // Prefer the real tower.mp4 from plugin assets; otherwise resolve
         // the exact filename from the WordPress Media Library.
         'towerLandingUrl' => bcm_mini_sim_pick_asset($assets, array('tower.mp4'), 'video')
@@ -978,7 +985,7 @@ function bcm_mini_sim_shortcode($atts = array())
         <div class="bcm-mini-sim-landscape-warning">ПОВЕРНИТЕ УСТРОЙСТВО ГОРИЗОНТАЛЬНО</div>
         <div class="bcm-mini-sim-hud">
             <div class="bcm-mini-sim-brand">BCM 4 STAR ATLAS</div>
-            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.21</div>
+            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.261</div>
             <div class="bcm-mini-sim-mission">МИССИЯ: ПРОВЕРИТЬ ЭКРАНЫ И ПРИЗЕМЛИТЬСЯ НА ONICSS</div>
             <div class="bcm-mini-sim-attract-marquee" role="img" aria-label="Inspired by Star Atlas. Powered for all creatures. BCM4SA. Read-only Crew and ship console.">
                 <span class="bcm-mini-sim-attract-prefix" aria-hidden="true">BCM4SA //</span>
@@ -1064,10 +1071,7 @@ function bcm_mini_sim_shortcode($atts = array())
                 <label><input type="checkbox" data-setting="invertPitch" checked> Инверсия вертикального наклона</label>
                 <label><input type="checkbox" data-setting="invertYaw"> Реверс лево/право</label>
                 <label><input type="checkbox" data-setting="safeMode"> SafeMode · минимум нагрузки / low-load mode</label>
-                <p>Клавиатура: W/S — тяга, A/D — влево/вправо, Space — вверх, C — вниз, G — портал, F — фиксация экрана, H — домой, R — дверь.</p>
-                <p>Gamepad: левый стик — движение, правый — взгляд; A — дверь, B — домой, X — фиксация экрана, Y — портал; LB/RB — крен, LT/RT — вверх/вниз, Start/Select — меню.</p>
-                <p>Миссия: проверить внешние экраны и все видеозоны. Подлетайте к каждому экрану снаружи, дождитесь его запуска и нажмите центр экрана для той же фиксации ролика, что и клавиша F. На телефоне ▲/▼ — тяга вперёд/назад; ↟/↡ — вертикаль вверх/вниз; ◀/▶ — поворот; ↶/↷ — крен. Свайп — ручной обзор, наклон — обзор.</p>
-                <p>Музыка только после «Играть». Esc отпускает мышь. G или L3/69% портала запускает видео перехода, затем перенос в Room 2.</p>
+                <p>Миссия: проверить внешние экраны и все видеозоны. Музыка только после «Играть».</p>
                 <button type="button" data-setting="checkVideos">Проверить все видео</button>
                 <div class="bcm-mini-sim-video-check-status" data-setting="videoCheckStatus">Видео: ещё не проверялись.</div>
                 <button type="button" data-setting="close">Закрыть</button>

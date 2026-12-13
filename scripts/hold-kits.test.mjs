@@ -80,3 +80,90 @@ test("the atlas address comes from the plugin's asset list, whatever the page do
   vm.runInContext(read("mini-sim/assets/js/hold-kits.js"), ctx2);
   assert.equal(ctx2.BCMHoldKits.url("cargo"), "https://site/wp-content/plugins/mini-sim/assets/hold-kits/cargo.webp");
 });
+
+
+test("T03: exact plate URLs, active kit only, real material binding and stale texture disposal", () => {
+  const K = kits();
+  const base = "https://x/wp-content/plugins/mini-sim/assets/hold-kits/plates/";
+  for (const kit of Object.keys(K.atlas)) {
+    for (const role of ["floor", "wall", "trim"]) {
+      const dir = kit === "general" ? "common" : kit;
+      assert.equal(K.plateUrl(kit, role), base + dir + "/" + role + ".png");
+      assert.ok(existsSync(new URL("mini-sim/assets/hold-kits/plates/" + dir + "/" + role + ".png", ROOT)));
+    }
+  }
+  assert.equal(K.plateUrl("invalid", "floor"), "");
+  assert.equal(K.plateUrl("alien", "../wall"), "");
+  const requests = [];
+  const fallback = {};
+  const materials = Object.fromEntries(["floor", "wall", "trim"].map(r => [r, {map: fallback}]));
+  class Loader { load(url, ok, progress, fail) { requests.push({url, ok, fail}); } }
+  const makeTexture = () => ({disposed: 0, repeat: {set() {}}, dispose() { this.disposed++; }});
+  const d = K.createPlateDressing({TextureLoader: Loader, RepeatWrapping: 1000, sRGBEncoding: 3001}, materials);
+  d.set("general");
+  d.set("general");
+  assert.equal(requests.length, 3);
+  const old = makeTexture(); requests[0].ok(old);
+  assert.equal(materials.floor.map, old);
+  assert.equal(old.encoding, 3001);
+  d.set("alien");
+  assert.equal(requests.length, 6);
+  assert.equal(old.disposed, 1);
+  assert.equal(materials.floor.map, fallback);
+  const stale = makeTexture(); requests[1].ok(stale);
+  assert.equal(stale.disposed, 1);
+  requests[3].fail();
+  assert.equal(materials.floor.map, fallback);
+  const wall = makeTexture(); requests[4].ok(wall);
+  assert.equal(materials.wall.map, wall);
+  assert.equal(d.current().wall, "hold-plate:alien/wall");
+  d.dispose(); d.dispose();
+  assert.equal(wall.disposed, 1);
+  assert.equal(materials.wall.map, fallback);
+  const late = makeTexture(); requests[5].ok(late);
+  assert.equal(late.disposed, 1);
+});
+
+test("T03: manifest URLs distinguish identical filenames in different kits", () => {
+  const ctx = vm.createContext({ console, Math, Number, String, Array, Object, JSON });
+  ctx.window = ctx;
+  ctx.document = { currentScript: { src: "https://cdn.example/combined.js" }, querySelectorAll: () => [] };
+  ctx.BCMMiniSimConfig = { assets: [
+    {name: "hold-kits/plates/alien/floor.png", url: "https://cdn.example/alien-floor"},
+    {name: "hold-kits/plates/cargo/floor.png", url: "https://cdn.example/cargo-floor"}
+  ] };
+  vm.runInContext(read("mini-sim/assets/js/hold-kits.js"), ctx);
+  assert.equal(ctx.BCMHoldKits.plateUrl("cargo", "floor"), "https://cdn.example/cargo-floor");
+});
+
+
+test("T03 actual plate PNGs obey low-resolution budget",()=>{
+  for(const id of ["alien","cargo","common","fighter","science","stealth"]){
+    for(const role of ["floor","wall","trim"]){
+      const png=readFileSync(new URL("../mini-sim/assets/hold-kits/plates/"+id+"/"+role+".png",import.meta.url));
+      assert.equal(png.readUInt32BE(0),0x89504e47);
+      assert.ok(png.readUInt32BE(16)<=256&&png.readUInt32BE(20)<=(role==="trim"?32:256));
+      assert.ok(png.length<=(role==="trim"?13000:110000));
+    }
+  }
+});
+
+test("six hold atlases share a bounded 512px GPU map and preserve atlas UVs",()=>{
+  const K=kits();
+  assert.equal(K.kitFor({id:"feist",category:"Fighter"}),"alien");
+  assert.equal(K.kitFor({id:"feist",holdKit:"fighter"}),"fighter");
+  for(const a of Object.values(K.atlas)){
+    assert.deepEqual(Array.from(K.atlasSize(...a.size)),[512,512]);
+    for(const r of a.items){
+      assert.deepEqual(Array.from(K.spriteUV(r,0,0)),[r[0],1-r[3]]);
+      const uv=K.spriteUV(r,1,1);assert.ok(Math.abs(uv[0]-r[2])<1e-9&&Math.abs(uv[1]-(1-r[1]))<1e-9);
+    }
+  }
+  assert.equal(K.atlasSize(2048,512),null);
+  const src=read("mini-sim/assets/js/hull-dive.js");
+  assert.doesNotMatch(src.slice(src.indexOf("function kitSprite"),src.indexOf("function dressHold")),/tex\.clone/);
+  assert.match(src,/kitMaps\.forEach\(map=>map\.dispose\(\)\)/);
+  assert.match(src,/generation===kitGeneration/);
+  assert.match(src,/\(stationFallbacks\[key\]\|\|\[\]\)\.forEach/);
+  assert.match(src,/finally\{source\.dispose\(\);\}/);
+});

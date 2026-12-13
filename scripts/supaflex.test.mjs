@@ -142,10 +142,12 @@ test("a gate stays shut until its room's chips are in; rooms wait until the ball
   const lv = levels.levelFor(3, 0);
   const b = core.createBoard(lv);
   // Room 2's rocks have not moved while the ball works room 1.
-  const before = JSON.stringify(b.sides[0].cells.map((r) => r.slice(13, 26)));
+  const [nx,ny,nX,nY] = core.roomRect(b,1);
+  const nextRoom = () => JSON.stringify(b.sides[0].cells.slice(ny,nY+1).map(r=>r.slice(nx,nX+1)));
+  const before = nextRoom();
   const firstRoom = lv.rooms.solutions[0];
   play(b, firstRoom.slice(0, -1));
-  assert.equal(JSON.stringify(b.sides[0].cells.map((r) => r.slice(13, 26))), before, "the next room's rocks moved before the ball came in");
+  assert.equal(nextRoom(), before, "the next room's rocks moved before the ball came in");
   core.move(b, firstRoom[firstRoom.length - 1]);
   assert.equal(b.rooms.at, 1, "the gate does not lead into the next room");
   // A gate with a chip left in its room does not open.
@@ -269,13 +271,13 @@ test("кусач: wanders, a still ball is not noticed, a ball moving in its sig
   assert.ok(cells.size >= 6, `the кусач does not wander (${cells.size} cells)`);
 });
 
-test("шар-бот: checks the way, rolls straight to the wall, stands a tick, 3% faster than the ball", () => {
+test("шар-бот: checks the way, rolls straight to the wall, never gets an extra step", () => {
   const b = board(["##########################################", "#r                                       #", "#.......................................@#", "##########################################"]);
   assert.equal(b.mobs[0].kind, "r", "there is no шар-бот");
   for (let i = 0; i < 34; i += 1) core.move(b, "W");
-  assert.equal(b.mobs[0].x, 1 + 34 + 1, `after 34 ticks the шар-бот is at x=${b.mobs[0].x}: one cell a tick and one more per 33`);
+  assert.equal(b.mobs[0].x, 35, "34 ticks permit only 34 cells");
   // It rolls into the far wall, stands one tick checking, then goes on.
-  for (let i = 0; i < 5; i += 1) core.move(b, "W");
+  for (let i = 0; i < 6; i += 1) core.move(b, "W");
   assert.equal(b.mobs[0].x, 40);
   const r = b.mobs[0];
   assert.equal(r.mode, "check", "the шар-бот does not stop to check the way at the wall");
@@ -400,4 +402,163 @@ test("mob glides from its old cell without a first-frame jump or rebound", async
   assert.deepEqual(at(1410), [4, 1]);
   mb.x = 9;
   assert.deepEqual(at(1500), [9, 1], "nonadjacent relocation must snap");
+});
+
+
+test("early stocked diskette puzzle is visible and solvable in the third room for seeds 1–10",()=>{
+ for(let seed=1;seed<=10;seed++){
+   const lv=levels.levelFor(seed,0),b=core.createBoard(lv);
+   for(let i=0;i<2;i++)for(const d of lv.rooms.solutions[i])core.move(b,d);
+   assert.equal(b.rooms.at,2,lv.id);
+   const [x0,y0,x1,y1]=core.roomRect(b);
+   assert.ok(b.sides.some(s=>s.cells.slice(y0,y1+1).some(row=>row.slice(x0,x1+1).includes("f"))),lv.id+" disk absent");
+   assert.ok(lv.rooms.solutions[2].includes("B"),lv.id+" no arming move");
+   let armed=false;
+   for(const d of lv.rooms.solutions[2]){core.move(b,d);armed ||= b.bombs.length>0;}
+   assert.ok(armed,lv.id+" disk not armed");assert.equal(b.rooms.at,3,lv.id+" third room not solved");
+ }
+});
+
+
+test("Dec09 IDEA-079: real powered-ball hit triggers one short visual impact, with no solver state change",async()=>{
+ const {createMobImpactTracker}=await import("../mini-sim/first-planet/src/game/spring.ts");
+ const tracker=createMobImpactTracker();
+ const b=board(["##########","#@p  d   #","##########"]);
+ const mob=b.mobs[0];
+ assert.equal(tracker.sample(mob,mob.alive,true,0),0);
+ play(b,["R","R","R"]);assert.equal(mob.alive,false);assert.equal(b.state,"play");
+ const snapshot=JSON.stringify(b);
+ assert.ok(tracker.sample(mob,mob.alive,true,100)>.8);
+ for(let t=101;t<340;t++){const scale=tracker.sample(mob,mob.alive,true,t);assert.ok(scale>=0&&scale<=.9);}
+ assert.equal(tracker.sample(mob,false,true,340),0);
+ assert.equal(tracker.sample(mob,false,true,900),0);
+ assert.equal(JSON.stringify(b),snapshot);
+ tracker.reset();assert.equal(tracker.sample(mob,false,true,901),0);
+ const unseen={};tracker.sample(unseen,true,false,1000);assert.equal(tracker.sample(unseen,false,true,1010),0);
+ const off={};tracker.sample(off,true,true,1000);assert.ok(tracker.sample(off,false,true,1010)>0);assert.equal(tracker.sample(off,false,false,1020),0);assert.equal(tracker.sample(off,false,true,1030),0);
+ const {readFileSync}=await import("node:fs");
+ const view=readFileSync(new URL("../mini-sim/first-planet/src/game/supaflex/view.ts",import.meta.url),"utf8");
+ assert.match(view,/mobImpact\.sample\(mb,mb\.alive,impactVisible,now\)/);
+ assert.match(view,/grp\.scale\.setScalar\(impact\)/);
+});
+
+
+test("BUG-070: biter gives up after three unseen moving ticks, including across a wall",()=>{
+ const b=board(["#############","#k    #@    #","#     #     #","#     #     #","#############"]);
+ const m=b.mobs[0];m.mode="hunt";m.calm=0;m.dir=1;
+ for(const d of ["R","R"]){core.move(b,d);assert.equal(b.ballMoved,true);assert.equal(m.mode,"hunt");}
+ core.move(b,"R");assert.equal(b.ballMoved,true);assert.equal(m.mode,"wander");assert.equal(b.state,"play");
+});
+
+
+test("authored puzzle families actually occur in tower and mixed sizes preserve exact room bounds",async()=>{
+ const {AUTHORED_ROOMS}=await import("../mini-sim/first-planet/src/game/supaflex/levels-authored.ts");
+ for(const seed of [1,7,2026]){
+  const lv=levels.levelFor(seed,0), b=core.createBoard(lv);
+  assert.equal(b.w,145); assert.equal(b.h,75);
+  assert.equal(AUTHORED_ROOMS.length,8);
+  const seen=new Set();
+  for(let i=0;i<lv.rooms.solutions.length;i++){
+   assert.equal(b.rooms.at,i);
+   const q=core.roomRect(b); assert.deepEqual([q[2]-q[0]+1,q[3]-q[1]+1],lv.rooms.sizes[i]);
+   seen.add(lv.rooms.sizes[i].join("x"));
+   play(b,lv.rooms.solutions[i]);
+   assert.notEqual(b.state,"crushed",`seed ${seed}, room ${i}`);
+  }
+  assert.deepEqual([...seen].sort(),["13x7","21x11","29x15"]);assert.equal(b.state,"won");
+ }
+});
+
+
+test("connected junction: two routes, real gravity, diskette and counterweight on all orientations",async()=>{
+ const {AUTHORED_ROOMS}=await import("../mini-sim/first-planet/src/game/supaflex/levels-authored.ts");
+ const t=AUTHORED_ROOMS.find(t=>t.id==="auth-09");
+ assert.ok(t);
+ for(const route of [t.solution,"DDDDDDDDRRRLLLUUUUUUUURRRRRRRRDDDDLLLLUUUURRRRRRRRDDDDRUURRRLLLDDRRBLLRRRRRRRDDDDRRRLLUUUUUURRRR"])for(const mirror of [false,true])for(const swap of [false,true]){
+  const lv=levels.variant({...t,solution:route},mirror,swap),b=core.createBoard(lv);
+  let blast=false,fall=false;const sides=new Set();
+  for(const d of lv.solution){core.move(b,d);assert.notEqual(b.state,"crushed");sides.add(b.player.side);blast ||= b.blasts.length>0;fall ||= b.moved.some(m=>m[4]>m[2]);}
+  assert.equal(b.state,"won");assert.equal(b.cores,6);assert.equal(sides.size,2);assert.ok(blast&&fall);
+  assert.ok(core.doorsOpen(b,swap?1:0));
+ }
+ for(const [s,x,y] of [[1,15,7],[0,25,11]]){
+  const sides=t.sides.map(rows=>rows.slice());
+  sides[s][y]=sides[s][y].slice(0,x)+" "+sides[s][y].slice(x+1);
+  const b=core.createBoard({...t,sides});
+  for(const d of t.solution)core.move(b,d);
+  assert.notEqual(b.state,"won","required tool removed");
+ }
+});
+
+
+test("a counterweight can pass an open door without destroying its ability to close",()=>{
+ const b=board(["###########","#@ o_     #","#.###.#####","#..o D   E#","###########"]);
+ play(b,"RRLLDDRRR");
+ assert.equal(b.sides[0].cells[3][5],"o");
+ assert.ok(core.doorsOpen(b,0));
+ core.move(b,"R");
+ assert.equal(b.sides[0].cells[3][5],"D","the vacated gate must remain a gate");
+ assert.equal(b.sides[0].cells[3][6],"o");
+ play(b,"UUL");
+ assert.equal(b.sides[0].cells[1][4],"_");
+ assert.equal(core.doorsOpen(b,0),false);
+ play(b,"RDD");
+ assert.deepEqual(b.player,{x:5,y:2,side:0},"closed gate cannot be crossed");
+ assert.equal(b.sides[0].cells[3][5],"D");
+});
+
+
+test("SupaFlex holes reject a solid or armed destination, and resolve far-face enemies immediately",()=>{
+ const fixture=(dest)=>board(["#######","#@O  E#","#######"],["#######","# "+dest+"   #","#######"]);
+ for(const dest of ["#","o","%","D"]){
+   const b=fixture(dest);core.move(b,"R");assert.deepEqual(b.player,{x:1,y:1,side:0});assert.equal(b.state,"play");
+ }
+ const armed=fixture("O");armed.bombs=[{s:1,x:2,y:1,t:3}];core.move(armed,"R");
+ assert.equal(armed.player.side,0);assert.equal(armed.player.x,1);
+ const enemy=fixture("O");enemy.mobs.push({kind:"d",x:2,y:1,side:1,dir:1,alive:true,mirror:false});
+ core.move(enemy,"R");assert.equal(enemy.state,"crushed");assert.equal(enemy.cause,"mob");
+ const powered=fixture("O");powered.power=2;powered.mobs.push({kind:"d",x:2,y:1,side:1,dir:1,alive:true,mirror:false});
+ core.move(powered,"R");assert.equal(powered.player.side,1);assert.equal(powered.state,"play");assert.equal(powered.mobs[0].alive,false);
+});
+test("room walls are an actual simulation boundary even with an open edge",()=>{
+ const b=core.createBoard({sides:[["########","#@   o #","#     %#","########"],null],rooms:{rw:4,rh:4,cols:2,order:[0,1],gates:[[3,1,0],[6,1,0]],starts:[[1,1,0],[4,1,0]],need:[0,0],roll:[false,false]}});
+ core.move(b,"R");core.move(b,"R");core.move(b,"R");
+ assert.equal(b.player.x,3);assert.equal(b.rooms.at,0);
+ assert.equal(b.sides[0].cells[1][5],"o","inactive rock must not fall");
+ b.disks=1;core.move(b,"B");core.move(b,"L");core.move(b,"L");
+ assert.ok(b.blasts.every(([side,x,y])=>x<=3),"blast crossed room boundary");
+ assert.equal(b.sides[0].cells[2][6],"%");
+});
+
+test("cross-face relay circuits physically depend on the opposite face, in all orientations",()=>{
+ for(const template of levels.RELAY_ROOMS)for(const mirror of [false,true])for(const swap of [false,true]){
+  const lv=levels.variant(template,mirror,swap),b=core.createBoard(lv);
+  let flips=0,falls=0;
+  for(const d of lv.solution){const side=b.player.side;core.move(b,d);assert.notEqual(b.state,"crushed");if(side!==b.player.side)flips++;falls+=b.moved.filter(m=>m[4]>m[2]).length;}
+  assert.equal(b.state,"won",lv.id);assert.ok(flips>=2);
+  assert.ok(core.relayOpen(b,swap?1:0));assert.equal(core.doorsOpen(b,swap?1:0),false);
+  if(template.id==="relay-gravity")assert.ok(falls>=4);
+ }
+});
+test("relay requires all remote pads, never a pad in another room; moving weights preserves the pad",()=>{
+ const b=board(["########","#@ Q E##","########"],["########","#  j j##","########"]);
+ assert.equal(core.relayOpen(b,0),false);
+ b.sides[1].cells[1][3]="o";assert.equal(core.relayOpen(b,0),false);
+ b.sides[1].cells[1][5]="o";assert.equal(core.relayOpen(b,0),true);
+ b.player={side:1,x:2,y:1};core.move(b,"R");
+ assert.equal(b.sides[1].cells[1][3],"j");assert.equal(core.relayOpen(b,0),false);
+ const lv=levels.variant(levels.RELAY_ROOMS[0],false,false);
+ const big=core.createBoard(levels.compose([lv,lv],"relay-local","relay-local"));
+ assert.equal(core.relayOpen(big,0),false);
+ const q=core.roomRect(big,1);big.sides[1].cells[q[1]+2][q[0]+6]="o";
+ assert.equal(core.relayOpen(big,0),false);assert.equal(core.relayOpen(big,0,q[0]+7,q[1]+2),true);
+ big.sides[1].cells[q[1]+2][q[0]+6]="j";
+ play(big,lv.solution);assert.equal(big.rooms.at,1);
+ core.restartRoom(big);assert.equal(big.rooms.at,1);
+});
+test("relay deadlock scanner preserves the opposite-face masks on a cropped room",()=>{
+ const lv=levels.variant(levels.RELAY_ROOMS[1],false,false),b=core.createBoard(levels.compose([lv,lv],"relay-scan","relay-scan"));
+ const scanner=core.createDeadlockScan(b,12000);let r;
+ for(let i=0;i<200;i++){r=scanner.advance(128);if(r.status!=="searching")break;}
+ assert.equal(r.status,"winnable");assert.equal(b.cores,0);
 });

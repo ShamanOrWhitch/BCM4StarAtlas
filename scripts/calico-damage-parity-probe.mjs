@@ -63,6 +63,8 @@ try{
  console.log("[calico-parity] staffed",staffed);
  await page.evaluate(()=>window.BCMShipDamage.cargo().toolkits=100);
  await deck.locator('[data-voyage-action="repair"]').click();
+ assert.deepEqual(await hp(),damaged,"work must not complete on click");
+ await page.waitForFunction(({key,credits})=>JSON.parse(localStorage.getItem(key))?.voyage.credits===credits-2,{key,credits:staffed.credits},{timeout:15000});
  const repaired=await hp();assert.ok(repaired.hp>damaged.hp,"workshop did not repair real hull");
  assert.equal((await snapshot()).credits,staffed.credits-2,"workshop credit charge must occur once");
  await metric.filter({hasText:repaired.hp+" / "+repaired.max}).waitFor();

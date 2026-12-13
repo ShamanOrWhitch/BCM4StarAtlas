@@ -1,29 +1,14 @@
 # Журнал комплектации мини-игр BCM4SA
 
-Рабочая инвентаризация: что уже лежит в игре, что надо проверить вживую, чего нет для полноценной игры.
-«Не хватает» — не программная ошибка. Баги только в `JOURNAL_BUGS.md`. Желания без дыры в текущей игре — в `JOURNAL_IDEAS.md`.
+> **Последнее уточнение FLOW 11.12.2026:** никаких закреплённых или рекомендованных назначений игр по моделям. Владелец сам запускает инженеров; обычная работа последовательно в main, следующий продолжает фактический результат. Отдельные лаборатории, исследования и тесты по поручению владельца. Fable сейчас отсутствует как инженер, прежние записи о нём — история. Любая запись ниже о назначении, разрешении, очереди, запрете редактировать категории или обязательной перечитке журналов не является действующим ограничением. [FLOW](WORK_COORDINATION.md), [AGENTS](AGENTS.md), [приёмка](OWNER_ACCEPTANCE_2026-12-11.md). Продолжать полноценную разработку игры; проверять реальную играбельность, внешний вид и производительность, не подменять их зелёным CI. AUDIO FREEZE.
 
-Каждая строка привязана к мини-игре, версии и одной категории.
-Категории, другие не заводить без прямой просьбы владельца:
+> **FLOW, 11.12.2026:** редактируемая память и исторические свидетельства, не действующая система ограничений. Владелец разрешил полную переработку всех игровых исходников, сцен, моделей, текстур, объектов, тестов и записей. Старые статусы, роли, очереди, блокировки и требования разрешения не действуют как запреты. Актуальная инструкция: [AGENTS.md](AGENTS.md). AUDIO FREEZE сохраняется. Цитаты, SHA и факты прошлого сохраняются.
 
-1. модели
-2. текстуры
-3. эффекты
-4. звук
-5. локации
-6. мосты
-7. управление
-8. физика
-9. интерфейс
-10. производительность
-11. зависимости — какая мини-игра от какой зависит и что происходит, если зависимость не загружена. Это не мост (мост — переход, которым игрок пользуется) и не пустой ресурс.
+Рабочая библиотека ресурсов и сведений о комплектности. Допускается добавлять категории, заменять ассеты, модели, текстуры, уровни и архитектуру без отдельного разрешения. Не требуется перечитывать все строки при bump версии. Использовать актуальный код и нужные ресурсы; склад не очередь и не мера готовности. Ассет считается применённым только если действительно используется в игре; художественное качество отдельно. AUDIO FREEZE: не генерировать, заменять и изменять аудио. Исторические срезы ниже сохраняются.
 
-Звук: действует AUDIO FREEZE. В таблице можно писать, какой файл уже есть и какого нет. Новую музыку, голоса и эффекты не заказывать и не записывать как баг.
+Текущая пользовательская приёмка: [OWNER_ACCEPTANCE_2026-12-11.md](OWNER_ACCEPTANCE_2026-12-11.md). Рабочие направления: [WORK_COORDINATION.md](WORK_COORDINATION.md). Эти записи не требуют отдельного разрешения, назначения, отчёта или завершения других работ; использовать их для разработки целых игр, не упрощать поставленную цель. Исторические правила ниже не имеют нормативной силы.
 
-При подъёме версии мини-игры все строки «требует проверки» по затронутым играм либо перечитываются на новой версии, либо помечаются `stale` со старым номером. `stale` — не очередь работ и не список желаний.
-
-Срез: `main`, Mini-Sim `0.15.37` (контрольный version/cache refresh от базы `e2ff80c9e00133de6f1aa5bd5cdc6e3a06ea980b`), Tower `0.2.90`. 21 ноября 2026.
-Это обновлённая инвентаризация файлов и манифестов. Версия `0.15.37` меняет только версию/cache key пакета; игровой runtime и механики этим выпуском не менялись. Это не ручной игровой прогон и не live QA.
+**Комплектность не равна качеству:** подключённая модель/текстура не считается улучшением, пока не проверены её форма, верх/боковины, материалы, масштаб и вид в игре. Tower — открытая визуальная регрессия по приёмке 11.12; см. JOURNAL_BUGS.md. Сохранить хорошие исходные элементы, улучшить их художественно и технически, не заменять примитивами ради формального закрытия.
 
 ## Warp Tube
 
@@ -402,3 +387,201 @@
 
 На релизе 9cd3710a исправлен повторный colors. 48410445840/job/148684248344: touch и mouse PASS, 0 м ошибки, 3 draw calls/33620 tris, один существующий контекст, 0 новых текстур. Touch baseline 165 calls/96390 tris, landed 169/96986; mouse baseline 120/58136, landed 170/97006. Gamepad B: timeout ожидания брифинга (orbis-orbit-probe.mjs:57), A/Start до завершения не проверены; #282 не закрывать. Не выдавать это за полный GREEN.
 
+
+
+### 10.12.2026 — 0.17.23, ревизия склада Dr GPT (main)
+
+| Мини-игра | Категория | Есть в коде | Приёмка |
+|---|---|---|---|
+| Трюм | текстуры | T03, 18 карт, ce350b09 | Package PASS; браузерная перепроверка b18ea2f6 |
+| First Planet | модели | T24, 3 контейнера, 6b5e3a07 | Regression/Package PASS, перепроверка браузера |
+| First Planet | модели | T25, терминал/кассета, f5ec3fab | Regression/Package PASS, browser pending |
+| Космос | модели | T05, девять ONI GLB, f213826d | 49 seed, regression PASS, browser pending |
+| First Planet | текстуры | T10/T23, 12 карт неба, b1958a33 | CI pending |
+| First Planet | модели | T22, шесть посадочных площадок, #299 | CI pending; прежняя геометрия fallback |
+
+Не считать запись о потребителе доказательством live; остаток не пересчитывать до ревизии всех записей.
+
+### 0.17.24 — T07, зал брейкданса
+
+Модели: пять GLB `retro_props` размещены по стенам, центральный мат свободен; один baked mesh на модель. Звук не меняется. Приёмка #300: фактические HTTP, привязка и прежний лимит 160 draw calls, CI pending.
+
+### 0.17.25 — облегчение T10/T23
+
+12 панорам 1024×512 → 512×256, 297198 → 209269 байт. Палитры/alpha сохранены, горизонтальный шов совпадает, CRC/Adler32 и декодирование пикселей проверены. T03 и T08 следующие на облегчение; T08 не подключать до оптимизации. Browser parity pending.
+
+### 0.17.26 — T03 облегчение текстур трюма
+
+18 PNG, пол/стены 256×256, trim 256×32, 3399994 → 1088776 байт. PNG CRC, Adler32 и обратное декодирование пикселей проверены; игровой parity pending. Не менять пути или материал.
+
+### 0.17.27 — T08 оптимизированный грунт
+
+24 PNG 512×512 → 256×256, 1057426 → 615094 байт. Бесшовность по обеим осям, PNG CRC/Adler32 и roundtrip проверены. Подключены четыре карты текущей планеты к существующему единственному мешу. Старые цвета/физика и fallback сохранены; shader/browser parity pending #301.
+
+### 0.17.28 — T15, открытый космос
+
+6 GLB: 3 маяка, спутник и 2 обломка; 144–624 треугольника, 15–52 КБ, без встроенных текстур. Один маяк на подходящий сектор вне безопасной зоны, три существующих wreck-слота заменены с сохранением коллизий; исходные модели fallback. #302, browser/CI pending.
+
+### 0.17.29 — разные модели окружения шести планет
+
+37 GLB из PLANET-PROPS-* на четырёх существующих scatter-ролях и 1–3 landmark-слотах каждой планеты. Не добавляется новый слой геометрии: instancing по роли, максимум 4500 треугольников на batch, 1500 на landmark. Старые модели fallback, основные скалы сохраняются. #303, browser/CI pending.
+
+### 0.17.30 — T20, поселение Twinsun
+
+5 GLB 37–1024 треугольника, 7–85 КБ, без текстур: остов корабля, лагерь, руины арки, обелиск, скелет песчаного зверя. Заменяют пять прежних landmark-слотов только на Twinsun, исходная большая mesa остаётся. Авторская высота, посадка на рельеф, старый fallback; obelisk сохраняет emissive без дополнительных lights. #304, CI/browser pending.
+
+### 0.17.31 — T16, дальний космический фон
+
+Четыре GLB, 896–1280 треугольников, 69–99 КБ, 3–7 примитивов, без изображений. Максимум один дальний объект на подходящий открытый сектор; не является посадочной планетой или препятствием. Отдельный atlas 256×256 проверен: генератор не задаёт UV/ссылку в GLB; сохранён как явный авторский reference (T16-ATLAS-REF), не выдаётся за runtime. #305, browser/CI pending.
+
+### 0.17.32 — T17, атмосферные карты
+
+6 PNG 512×512 → 256×256, 135871 → 81009 байт, палитра/alpha и нулевой периметр проверены. Одна карта на подходящий сектор заменяет существующий cloud sprite; остальные облака и BUG-072 сохранены. #306, CI/browser pending.
+
+### 0.17.33 — T14, гоночные декорации
+
+24 GLB проверены фактически: 80–352 треугольника, 11–31 КБ, без встроенных изображений. На flat lap загружаются только 4 модели своей планеты: арка и 3 замены старых off-road props. Сохранены checker, ширина проезда, трасса и fallback. Один baked mesh на объект, generation guard. #307, CI/browser pending.
+
+### 0.17.34 — T18, береговые мастерские гонок
+
+24 GLB проверены по фактическим заголовкам: 179–760 треугольников, 19–60 КБ, без изображений. Только один комплект на flat lap, четыре baked mesh (пристань/лодка на воде, палатка/башня на суше), не на дороге; без lights, guard/cleanup. #308, browser/CI pending.
+
+### 0.17.35 — T14/T18 настоящий map-потребитель Fable/Akenat
+
+16 ранее недостижимых GLB: 3 off-road маркера, арка с посадкой опор и 4 береговых объекта на каждой карте. Проверка helper на исходных генераторах карт/маршрутов, 4 seed на планету, реконструированная высотная сетка: 3+4 позиции на всех 8 маршрутах. Это проверка плана, не WebGL и не полный sim. На Akenat seed 11 перепад слишком велик для арки — остаётся старый fallback. #309; CI/browser pending.
+
+### 0.17.36 — T19/T21, облегчение стоянки кораблей
+
+14 GLB семи существующих семейств (LOD1 2982–3000, LOD2 790–800 треугольников, без встроенных текстур), точное соответствие исходному parkedFile. Дальность с гистерезисом, один асинхронный запрос, замена только при меньшем числе треугольников и не большем числе draw calls; исходная модель и посадка сохраняются. Enforcer (2 GLB) отдельно stock: нет семейства в каталоге. #310, CI/browser pending; фактический FPS ещё не измерен.
+
+### 0.17.37 — SupaFlex, шесть предметов со склада
+
+6 GLB (96–764 треугольников, 12–68 КБ, без карт) подключены к существующим cell mesh: камень, чип, дискета, таблетка, кнопка, выход (отдельные закрытое/открытое состояния из GLB). Одна baked геометрия на вид, число draw calls не увеличивается; прирост треугольников ограничен 8000 на кадр. Прежние ворота комнат, взведённая дискета, правила, ввод и fallback сохранены. #311; source only до Package CI, браузерная приёмка pending.
+
+### 0.17.38 — SupaFlex V2
+
+Шесть существующих мобов получают модели V2 (480–1236 треугольников, 5–25 примитивов, как в V1), новые имена суставов жука и подъём червя адаптированы. Два цветных кольца отверстия по сторонам поля, тёмный центр, одна baked mesh на клетку, общий бюджет кадра. V1 и примитивы fallback. Ghost/tank остаются stock: нет игрового MobKind. #312, CI/browser pending.
+
+### 0.17.39 — облегчённые поверхности SupaFlex
+
+Шесть PNG 512×512 → 128×128 (в 16 раз меньше пикселей), 161096 → 113151 байт. Проверены CRC/Adler, декодирование каждого результата и совпадение противоположных кромок. Три карты на зелёную и три на синюю сторону, под прежним рисунком дорожек (64px canvas, без новой GPU-текстуры/меша). Генератор и тест пересборки обновлены; #313, CI/browser pending.
+
+### 0.17.40 — Twinsun pack02/03: реальные отличия от существующих копий
+
+Сверены 25 GLB: 19 совпадают побайтно с уже загружаемыми alias в first-planet/mesh; не считаем их новой работой. Три новых GLB без изображений (фиолетовые грибы 1968 tris, веерная раковина 560, декоративный кристалл на пьедестале 90) заменяют три старых декоративных экземпляра только на Twinsun. Геометрия/высота и исходные позиции, fallback и квестовые кристаллы сохранены. Кнопка/рычаг/нажимная плита — отдельные интерактивные механики, пока stock. PNG не являются встроенными текстурами этих GLB. #314; browser/CI pending.
+
+### 0.17.41 — дополнительные формы астероидов
+
+4 GLB large_03/04, medium_04, small_04: 5120 tris, 1 primitive, PNG 256px, тот же бюджет что у старых. До двух визуальных замен в секторе (отдельный seed); исходный план, размеры, коллизии, ONI и void неизменны. Fallback на прежний GLB. 8 остальных уже имели потребителя, preview — референс. #315; CI/browser pending.
+
+### 0.17.42 — IDEA-075 зал и карты семи планет
+
+29 существующих ресурсов (2534 tris room + 28 PNG) не дублируем. Реальный consumer теперь уменьшает карты перед GPU: floor/wall/mat 256×256, stickers 512×256 (в 4 раза меньше пикселей); repeat wrapping пола/стен, alphaTest стикеров, палитра света из manifest. Оригиналы сохранены для авторов. Тест GPU-size всех семи тем + browser probe проверяет реально загруженные карты Fable. #316; CI/browser pending.
+
+### 0.17.43 — T06 Warp Gate
+
+Реальный GLB 2048 tris/18 primitives без карт используется как статическое заброшенное реле только в части derelict секторов. Один baked vertex-color mesh (позиции/нормали в мировой системе), прежний слот навигационного маяка, коллизии, размер 9 и fallback на прежний маяк. Не добавляет телепорт/вход на планету и не меняет Warp. #317; CI/browser pending.
+
+### 0.17.44 — шесть атласов трюма: реальные потребители и оптимизация
+
+Существующие 6 WebP 1024² теперь в Hull Dive дают одну общую GPU-карту 512² на комплект, UV записываются в геометрию. 75% меньше пикселей на карту, нет копий текстур на каждом приборе. Generation guard, disposal при смене/выходе; резервные приборы скрываются только после загрузки соответствующей картинки. Feist Tufa получает alien kit, явная настройка приоритетна. Исходные атласы и Calico DOM оставлены. #318; browser/CI pending.
+
+### 0.17.45 — 19 существующих моделей астероидов: исправление жизненного цикла
+
+Комплекты clusters/giants/strange/strange2 уже имели потребителей. Все 19 проверяются на достижимость в seeded layout, 4 preview JPEG остаются справочными. GLB cache теперь на сектор, shared source geometry освобождается один раз после клонов, stale GLB уничтожается, разбитые камни/пираты/Tufa и фон/debris освобождаются; не меняем число/позиции/коллизии. #319; CI/browser pending.
+
+### 0.17.46 — Ring: общий атлас девяти мобов
+
+mobs.webp уже использовался (1024²). Один GPU canvas 512² вместо девяти отдельных UV texture-копий, 9 общих plane geometry с точными окнами, все материалы получают одну карту, dispose при выходе/late load. Исходная картинка, AI, facing, урон и размеры не изменены. #320; CI/browser pending.
+
+### 0.17.47 — исправление PROCESS-A1 и позднего GLB Tufa
+
+CI RED 0.17.44/45: consumer evidence missing T15 (две устаревшие привязки к загрузчику после T06). Привязки обновлены к фактическому loadGlb(THREE,f.model) и o.userData.warpProp=loaded.file, gate не ослаблен, состав файлов не изменён. Уничтоженный или отсоединённый Tufa больше не принимает поздние GLB. #321; CI pending.
+
+### 0.17.77 — T03 процедурная стенка Hull Dive
+Живой CanvasTexture стены 1536×384 → 768×192, логическая раскладка и UV сохранены, mipmaps отключены. 589824 → 147456 пикселей, RGBA8 2359296 → 589824 байт без mipmaps (−75%). Новых ассетов и draw calls нет. #345, behavioral canvas probe; визуальное сравнение/CI pending.
+
+### 0.17.81 — Ring, облегчение плиток комнат (#350)
+Складской ring-tiles.webp уже имел фактический consumer, не дублируем. 16 вырезок 128² → 64², −75% base pixels (262144 → 65536), role repeat/темы/исходный атлас и mipmaps сохранены. Поздний callback не создаёт ресурсы после выхода; неверный размер/ошибка canvas оставляют старый rock fallback. Реестр переведён в consumer на точные anchors. Behavioral test, browser parity pending.
+
+### 0.17.82 — NPC Twinsun и освобождение сырой геометрии острова (#352)
+Проверены фактические GLB и SHA: hooded/one_eye/sphere_bot — те же 1036/512/1360 tris, 65376/36604/83028 байт, без embedded images; исходные три blockout GLB равны действующим копиям. Не повторяем загрузку. Удалены 4 неиспользовавшихся baked-загрузки airbike_off/full, hovercar, spacebike; 29→25 запросов в пакете, действующие пилот/стоянка сохранены. После bake исходные geometry/material/texture освобождаются один раз, включая late load; baked shared material сохранён. Focused tests, CI pending.
+
+### 0.17.83 — защита 25 базовых моделей острова от единичного 404 (#353)
+Каждый prop загружается независимо. При ошибке активная сцена получает простую диагностическую модель только вместо отсутствующего GLB, остальные настоящие NPC, ключи, кристаллы и декор продолжают загружаться. Bridge fallback держит существующую плоскость настила, floating isle — физическую площадку. После закрытия fallback не создаётся. Нет новых сетевых запросов, предупреждение содержит имя потерянного файла. Аварийные формы приблизительные; не считать замену успешной загрузкой оригинала. Focused test, CI pending.
+
+### 0.17.84 — шесть действующих форм Ring, жизненный цикл GLTF (#354)
+Шесть файлов ringBossModelPaths подтверждены в настоящем загрузчике и отдельно перенесены в consumer, остальные 46 записей группы не объявлены подключёнными. Кэш теперь отдельный на мир Ring, shared geometry/material/maps исходных GLTF освобождаются один раз, фазовые mixer остановлены, материалы клонов учтены, активная погоня очищается перед выходом. Поздняя загрузка после закрытия освобождает собственный результат, не попадает в новую сцену. Модели, боевые фазы и звук не изменены. Focused tests, CI/browser pending.
+
+
+### 0.17.89 — четыре складских варианта Twinsun (#357)
+Проверены фактические GLB: cairn_low 240 tris/14960 B, cairn_tall 400/24048, cairn_wide 320/19504, shrub_green 360/37200, embedded images 0. Детерминированный выбор по planetSeed вместо последнего существующего rock/shrub варианта, seed 0 сохраняет старый вид. Не увеличиваем количество экземпляров/батчей; проверяем реальный бюджет 4500 tris/роль, а не отбрасываем лёгкий вариант по условным 1500. Реестр 651 stock, 434 consumer; статические anchors, браузер pending.
+
+
+### 0.17.92 — Room 0 actual racers (#359)
+Opal Jet 21636 B/900 tris, Jetjet 26552 B/1024 tris, Solos 48780 B/2256 tris; total 96968 B, 4180 tris, 0 embedded images, 41 source primitives. Catalogue eligibility, deterministic order, no cargo Maxhog. Lazy race entry, fit into previous 3.4 m envelope, correct nose, remove placeholder only after valid GLB, dispose on return/rebuild and stale callback. Source draw calls may rise vs cones; real performance must be measured. No new assets, no changes to race mechanics. Browser proof pending.
+
+
+### 0.17.93 — stock coastal finish gate (#360)
+Original coastal_environment/race_finish_gate.glb: 35080 B, 388 triangles, zero embedded images, authored checker. Replaces old procedural arch only in unassigned flat coast race; preserves map and six T14 planet gates, actual start/finish and physics, scales clear road width from feet x±1.725 and height 3.36. Retire old arch children only after successful bake. CI/browser pending.
+
+
+### 0.17.97 — stock coastal lighthouse and road-only refresh (#363)
+Existing coastal lighthouse GLB: 59188 bytes, 864 triangles, zero embedded images. One baked landmark on dry shore of unassigned flat lap, safe lane clearance and no new light/collision. Late coast road skin refresh retains decor generation instead of retiring and requesting all props again. Two already-existing consumers coast_straight and sandstone_arch reconciled separately (not new models). Focused tests, CI/browser pending.
+
+
+### 0.17.98 — ship menu previews (#364)
+33 existing WebP catalogue consumers reconciled, exact indexed path only; missing/failed image gets localized text, stale error cannot replace new selection, asynchronous decoding. No new assets or WebGL. Focused behavior test added.
+
+
+### 0.17.100 — catalogue wreck lifetime (#365)
+31 existing reachable wreck GLBs reconciled (23 race/arena, 8 additional faction fighters). Six catalogue wrecks still stock pending actual consumer. Battle frees view-owned flash/spark resources and faded materials on removal/exit; shared geometry/materials retained until cache eviction, deduplicated disposal, stale callbacks guarded. No physics or new assets. Focused test and CI pending.
+
+
+### 0.17.101 — Airbike stock berth colors (#367)
+Six additional Airbike color pairs, 12 existing GLBs, replace the existing parked/full hull on seeded island berth. Parsed actual binaries: 110496–110504 B parked, 115836–115844 B full, 1536/1680 tris and 46/50 primitives exactly matching black defaults, no images. No additional hulls, no new physics, unchanged seed0 and pilot/race defaults. Unibomba olive/red variants inspected at 28874/30218 triangles, not integrated; require budget review. Focused tests added; browser proof pending.
+
+
+### 0.17.102 — Pearce X4 and Scud stock berth colors (#368)
+Seven paired colorways, 14 existing GLBs, replace existing island berth slots. Parsed all binaries and originals: X4 504/528 triangles, 24/26 primitives, 44–47 KB; Scud 3856/3920 triangles, 15/16 primitives, 63–66 KB. No embedded images, no extra hulls, unchanged original defaults. Focused tests added; CI/browser pending.
+
+
+### 0.17.104 — Ruch prototype, Jetjet teal and Busan Thrill berth stock (#370)
+10 existing GLBs wired as five matched pairs in original berth slots. Actual binary budgets equal originals: Ruch 2472/2512 triangles, 14/15 primitives, Jetjet 960/1024, 9/11, Thrill 5040/5080, 15/16; zero images, maximum 106740 bytes. No new hulls or altered default flight/race choice, Jetjet showroom unchanged. Ambwe alternatives measured 16468/16508 tris and deferred for performance review. Browser proof pending.
+
+
+### 0.17.106 — desert/ice authored road tiles (#372)
+Two existing straight GLBs integrated through numeric palette/kerb reader, 1860 and 1856 B, 36 triangles each, one primitive, no images. Flat desert and ice use authored colors and no coast center dashes; mapped roads neutral, lava remains recolored coast. On demand one request per selected tile, raw GLB disposed immediately; stale result never replaces active road, late refresh retains scenery. Turn tiles/PNG references still stock; no forced duplicate geometry. CI/browser pending.
+
+
+### 0.17.110 — Earp, Meditech, X6, Rayfam and Shipit stock berth pairs (#376)
+30 actual GLBs in 15 matched colorways, verified against original forms. All zero images, 1144–4252 triangles, 6–20 primitives, max 92540 bytes. Existing berth safety/claim/pilot/race defaults unchanged, no extra hulls. Mik colorways measured 27208/27224 triangles, ~585 KB; deferred for optimization. Shipit cargo-open remains stock awaiting its actual cargo mechanic. Focused selector test passed; browser proof pending.
+
+
+### 0.17.112 — X5 compact, Lowbie and Imp berth stock (#378)
+12 previously stock GLBs wired in existing island berths. X5 compact neon/red/white: 4344/4392 triangles, 19/20 primitives, <=90032 B; Lowbie orange/violet: 3916 triangles, 22 primitives, 211300 B, reuse shared off form; Imp white/yellow: 2992 triangles and 73 primitives (unchanged from orange), <=61284 B. Zero images, unchanged pilot/race defaults, seed0 and hull count. Arma variants inspected at 16956/17436 triangles, deferred for optimization; X5 attack/ground and rig mechanics not forced. Extracted actual selector RED 0/42, GREEN 42/42; full CI/browser pending. Local clone blocked by DNS, package build via CI not yet confirmed.
+
+
+### 0.17.114 — Twinsun assembled crystal stock (#380)
+Green (50140 bytes, 786 triangles, nine raw primitives, no images) replaces one existing decorative amber on odd Twinsun seeds using the existing baked mesh loader and original fallback. No new draw call or quest change. Amber/cyan/violet byte-identical to the loaded preview GLBs, remain documented aliases; 23 assembly parts remain authoring stock, not forced into gameplay. Selector 35/35; binary inspection passed, browser/package pending.
+
+
+### 0.17.121 — Dec09 Twinsun original desert details (#387)
+AUTOPILOT_REPORT_2026-12-09 §4 planet props / AUDIT-LOSS: original cactus_branching (412 triangles / 27888 B), rocks_gray (400 / 25888 B), shrub_dry (360 / 37236 B), zero embedded images. Now selected by actual seed-driven existing scatter loader on alternating 32-seed blocks (seeds 0–31 unchanged); no new sites. If alternate placement rejected, attempt original at same slot. Existing ≤4500 triangles/role, ≤1500/variant, original collision/quest anchors retained. Three new normal consumers, not mere fallback registration. 499 stock / 586 consumer. Extracted selector and raw GLB metadata verified; CI/build/browser pending.
+
+
+### 0.17.123 — Dec09 coastal dock stock (#389)
+HANDOFF §2 / T18 original coastal pack: 3 authored models connected to existing flat coast shore generation with lighthouse preserved. Dock, platform and boat 492 triangles / 48344 bytes combined, zero embedded images; node matrices already convert Z-up to Y-up. Four shore meshes total, existing loader, deterministic shore/road clearance; no map, collision, physics or audio changes. New tests and extracted plan checks; browser/CI pending. 496 stock / 589 consumer.
+
+
+### 0.17.125 — Dec09 original desert_pack01 scatter (#391)
+Original HANDOFF §2: cactus_tall 404 tris/27508 bytes, cactus_cluster 888/57140, sandstone_boulders 240/14944, no embedded images. Three models now normal seed-selected replacements in existing Twinsun scatter slots; higher 128-seed blocks with bit32 clear, no change to earlier low-seed rotation, no extra positions, batch or collision logic. Existing 4500 tris per role and 1500 per variant plus placement fallback. Actual GLB metadata checked, selector test added; CI/browser pending. Registry 493 stock / 592 consumer.
+
+
+### 0.17.143 / #413 — Tower visual owner rejection supersedes kit default
+
+Arena TOWER-GLB resources retained in library and diagnostic preview, not deleted. Default surfaces use original geometry/side artwork, distinct 128px tread textures cached per surface kind and underside material. Default GLB wall module and platform loads disabled. Existing kit preview measurements remain historical; they do not prove visual acceptance. Browser probe separates default and preview. User visual confirmation pending.
+
+### Ring Maze, фоны из референсов владельца (12.12.2026)
+
+Шесть листов Comic Space Background из локальной папки art/Ring Maze задают визуальный ряд Ring: астероидные пещеры, кристаллы, порталы, прыжки между платформами и космические пролёты. Сжатые копии лежат в [assets/textures/ring-maze](assets/textures/ring-maze). Всего 618 224 байта вместо 21 188 239, размеры 1024 × 580. Ring выбирает три листа по seed, использует их за стенами ячеек и на параллаксных панелях арен. Исходная графика хранится у владельца.

@@ -103,7 +103,7 @@
      *   ring  — круговые перевязи, бегут навстречу и поворачиваются;
      *   auto  — вид выбирается от seed заезда (стабилен весь заезд);
      *   off   — выключено, остаётся ровно вид ревизии 37. */
-    stripes: "wave",
+    stripes: "off", // Owner D-135: decorative wall bands are not gameplay.
     stripeCount: 10,        // сколько полос (на слабом режиме урезается)
     stripeAmp: 1,           // размах «танца», 0…2
     stripeSpeed: 1          // скорость танца, 0…3
@@ -156,9 +156,8 @@
         var sr = Number(opts.colorSpiralRate);
         flightState.colorSpiralRate = isFinite(sr) ? Math.max(0, Math.min(0.5, sr)) : FLIGHT_DEFAULTS.colorSpiralRate;
       } else if (key === "stripes") {
-        var mode = String(opts.stripes == null ? "" : opts.stripes).toLowerCase();
-        // Мусор не должен ломать вид: неизвестное имя откатывается к дефолту.
-        flightState.stripes = STRIPE_MODES.indexOf(mode) >= 0 ? mode : FLIGHT_DEFAULTS.stripes;
+        // Keep the legacy hook callable without reviving the rejected decoration.
+        flightState.stripes = "off";
       } else if (key === "stripeCount") {
         var sc = Math.trunc(Number(opts.stripeCount));
         flightState.stripeCount = isFinite(sc) ? Math.max(3, Math.min(24, sc)) : FLIGHT_DEFAULTS.stripeCount;
@@ -590,8 +589,7 @@
 
     // 2б. Танцующие полосочки: поверх стенки, под аномалией и камнями.
     // Отдельная стадия — если полосы упадут, кадр останется целым (как у слоёв).
-    if (flightState.stripes && flightState.stripes !== "off")
-      safeStage("stripes", stats, function () { drawStripes(g, o, api, stats, elapsed); });
+    // D-135 / #406: the decorative stripe stage must not render in the flight.
 
     // 3. Аномалия-«полувраг» перед камнями (её видно сквозь них как ленту).
     if (flightState.anomalies) safeStage("anomaly", stats, function () {

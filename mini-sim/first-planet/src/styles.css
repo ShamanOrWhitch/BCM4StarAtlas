@@ -38,3 +38,50 @@
     min-height: 100%;
   }
 }
+
+/* BUG-070b: the board and its controls are siblings, never layers. */
+[data-bcm-planet="orbis"]:has(> [data-supaflex-hud]) {
+  display: flex;
+  flex-direction: column;
+}
+[data-bcm-planet="orbis"]:has(> [data-supaflex-hud]) > canvas {
+  position: relative;
+  inset: auto;
+  display: block;
+  flex: 1 1 0;
+  width: 100%;
+  height: 0;
+  min-width: 0;
+  min-height: 0;
+}
+[data-bcm-planet="orbis"] > [data-supaflex-hud] {
+  position: relative;
+  inset: auto;
+  flex: 0 1 auto;
+  width: 100%;
+  max-width: none;
+  max-height: 46%;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.25;
+}
+[data-bcm-planet="orbis"] > [data-supaflex-hud] button {
+  min-height: 44px;
+  padding: 4px 8px;
+  white-space: normal;
+}
+@media (min-aspect-ratio: 4/3) and (min-width: 600px) {
+  [data-bcm-planet="orbis"]:has(> [data-supaflex-hud]) { flex-direction: row; }
+  [data-bcm-planet="orbis"]:has(> [data-supaflex-hud]) > canvas { width: 0; height: 100%; }
+  [data-bcm-planet="orbis"] > [data-supaflex-hud] {
+    flex: 0 0 auto;
+    width: clamp(220px, 30%, 360px);
+    max-width: 40%;
+    max-height: 100%;
+  }
+}

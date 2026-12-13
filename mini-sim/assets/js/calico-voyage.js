@@ -13,6 +13,7 @@
     helm: "Взять штурвал", warp: "Открыть Warp", buy: "Купить руду", sell: "Продать руду",
     fire: "Залп по перехватчику", repair: "Ремонт корпуса", emergency: "Аварийное восстановление",
     credits: "Кредиты", ore: "Руда", hull: "Корпус", charge: "Заряд турели",
+    food:"Еда", water:"Питьевая вода", scrap:"Лом", filter:"Фильтры", buyScrap:"Купить лом", craftFilter:"Фильтр: лом + вода", installFilter:"Установить фильтр", filterActive:"Активен", eat:"За едой", drink:"За водой", buyFood:"Купить еду", buyWater:"Купить воду", rest:"Отдыхает", fatigue:"Истощение: скорость −30%, меткость −50%",fatigueMiss:"Промах: стрелки истощены.",
     home: "ONI CSS", opus: "Орбита Opus", flight: "Сектор", dock: "Перед вылетом",
     buying: "Купи руду у ONI CSS по 3 кредита. Затем проложи Warp к Opus (−41, 30).",
     homeBound: "Рейс завершён. Вернись к ONI CSS за следующей партией.",
@@ -27,7 +28,9 @@
     offRoute: "Найди на карте Warp ONI CSS или Opus. Торговые операции доступны в этих секторах.",
     crew: "Выбери члена экипажа, затем укажи отсек на палубе.",
     blocked: "Переход пока недоступен. Закончи текущий манёвр.",
-    move: "Идёт", idle: "На посту", threat: "Перехватчик"
+    autoCrew:"Автономный режим", manualCrew:"Ручные команды", jobNames:{food:"За едой",water:"За водой",rest:"Восстановление",return:"Возврат на пост",duty:"Рабочий пост"},
+    move: "Идёт", idle: "На посту", threat: "Перехватчик",
+    phaseNames:{docked:"Стоянка",voyage:"Рейс",encounter:"Бой",disabled:"Недоступен"},activeTime:"Активное время",airLabel:"Воздух отсека",fireLabel:"Огонь",smokeLabel:"Дым",waterLabel:"Затопление",vacuum:"Недостаточно воздуха",suitLabel:"Резерв воздуха",healthLabel:"Здоровье",evacuation:"Эвакуация в лазарет",needsNames:["Сытость","Вода","Бодрость"]
   };
   const en = {
     bridge: "Bridge", power: "Reactor", cargo: "Cargo hold", turret: "Turret", workshop: "Workshop", medbay: "Medbay",
@@ -35,6 +38,7 @@
     helm: "Take the helm", warp: "Open Warp", buy: "Buy ore", sell: "Sell ore",
     fire: "Fire on interceptor", repair: "Repair hull", emergency: "Emergency recovery",
     credits: "Credits", ore: "Ore", hull: "Hull", charge: "Turret charge",
+    food:"Food", water:"Drinking water", scrap:"Scrap", filter:"Filters", buyScrap:"Buy scrap", craftFilter:"Filter: scrap + water", installFilter:"Install filter", filterActive:"Active", eat:"Fetch food", drink:"Fetch water", buyFood:"Buy food", buyWater:"Buy water", rest:"Resting", fatigue:"Exhausted: speed −30%, accuracy −50%",fatigueMiss:"Miss: turret crew exhausted.",
     home: "ONI CSS", opus: "Opus orbit", flight: "Sector", dock: "Before departure",
     buying: "Buy ore at ONI CSS for 3 credits. Plot a Warp jump to Opus (−41, 30).",
     homeBound: "Delivery complete. Return to ONI CSS for another shipment.",
@@ -49,8 +53,360 @@
     offRoute: "Find ONI CSS or Opus on the Warp chart. Trade is available in those sectors.",
     crew: "Select a crew member, then select a room on the deck.",
     blocked: "Finish the current maneuver before leaving this view.",
-    move: "En route", idle: "On station", threat: "Interceptor"
+    autoCrew:"Autonomous crew", manualCrew:"Manual orders", jobNames:{food:"Fetching food",water:"Fetching water",rest:"Resting",return:"Returning to duty",duty:"Duty"},
+    move: "En route", idle: "On station", threat: "Interceptor",
+    phaseNames:{docked:"Docked",voyage:"Voyage",encounter:"Encounter",disabled:"Disabled"},activeTime:"Active time",airLabel:"Compartment air",fireLabel:"Fire",smokeLabel:"Smoke",waterLabel:"Flooding",vacuum:"Unsafe air",suitLabel:"Air reserve",healthLabel:"Health",evacuation:"Medbay evacuation",needsNames:["Satiety","Water","Energy"]
   };
+
+
+  // A visual adapter only: seat identity and positions still belong to the
+  // actual voyage session. All clones share their species' GLB buffers.
+  const voyageScriptURL = document.currentScript.src;
+  function voyageCrewModel(species) {
+    const key=String(species||"").toLowerCase();
+    if(key.includes("high"))return {file:"high/high_prototype_jointed.glb",height:.95};
+    if(key.includes("punaab")||key.includes("profound"))return {file:"profound/profound_prototype_jointed.glb",height:.95};
+    if(key.includes("ustur"))return {file:"ustur/ustur_prototype_jointed.glb",height:1.7};
+    if(key.includes("mierese"))return {file:"mierese/mierese_prototype_jointed.glb",height:1.66};
+    if(key.includes("sogmian"))return {file:"sogmian/trandor_prototype_jointed.glb",height:2.05};
+    if(key.includes("victorn")||key.includes("dread"))return {file:"human/ja_victorn_prototype_jointed.glb",height:1.84};
+    return {file:"human/hahnemann_prototype_jointed.glb",height:1.78};
+  }
+  function voyageCrewProfile(shipId,index,selection) {
+    if(selection?.shipId!==shipId||!Array.isArray(selection.players))return null;
+    return selection.players.find(p=>p&&p.shipSeat===index)||null;
+  }
+  function voyageCrewYaw(dx,dy,previous=0) {
+    return Math.hypot(dx,dy)>.001?Math.atan2(dx-dy*.67,dx*.40+dy*.60):previous;
+  }
+  function voyagePoseJoints(joints,pose,stride) {
+    for(const j of joints){
+      const left=j.side==="L", p=pose||{};
+      const a=j.kind==="thigh"?(left?p.hipL:p.hipR):
+        j.kind==="shin"?(left?p.kneeL:p.kneeR):
+        j.kind==="foot"?-(left?p.footL:p.footR):
+        j.kind==="upper_arm"?(left?p.armL:p.armR):
+        j.kind==="forearm"?-Math.abs(left?p.armL||0:p.armR||0)*.65:0;
+      j.node.rotation.x=j.rest-(Number(a)||0)*stride;
+    }
+  }
+
+  function createVoyageCrewModels() {
+    let renderer=null,scene=null,camera=null,THREE=null,loaderPromise=null,failed=false,disposed=false;
+    let rw=0,rh=0,last=0;
+    const assets=new Map(),models=new Map();
+    const MAX_LIVE=24;
+    function disposeAsset(root) {
+      const geometries=new Set(),materials=new Set(),textures=new Set();
+      root?.traverse(o=>{
+        if(o.geometry)geometries.add(o.geometry);
+        for(const m of (Array.isArray(o.material)?o.material:[o.material])){
+          if(!m)continue;materials.add(m);
+          for(const v of Object.values(m))if(v?.isTexture)textures.add(v);
+        }
+      });
+      textures.forEach(t=>t.dispose());materials.forEach(m=>m.dispose());geometries.forEach(g=>g.dispose());
+    }
+    function ensure() {
+      if(failed||disposed)return false;
+      if(renderer)return true;
+      THREE=window.THREE;
+      if(!THREE?.WebGLRenderer)return false;
+      try{
+        renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:"low-power"});
+        renderer.setPixelRatio(1);renderer.setClearColor(0x000000,0);
+        if(THREE.sRGBEncoding!==undefined)renderer.outputEncoding=THREE.sRGBEncoding;
+        scene=new THREE.Scene();camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,4000);
+        camera.position.z=2000;
+        scene.add(new THREE.HemisphereLight(0xf5faff,0x495963,1.15));
+        const key=new THREE.DirectionalLight(0xfff1db,1.15);key.position.set(-2,5,6);scene.add(key);
+        renderer.domElement.addEventListener("webglcontextlost",e=>{e.preventDefault();failed=true;});
+        return true;
+      }catch(e){failed=true;return false;}
+    }
+    function loader() {
+      if(loaderPromise)return loaderPromise;
+      loaderPromise=new Promise((resolve,reject)=>{
+        if(THREE.GLTFLoader){resolve(new THREE.GLTFLoader());return;}
+        const script=document.createElement("script");
+        script.src=window.BCMMiniSimConfig?.gltfLoaderUrl||new URL("GLTFLoader.js",voyageScriptURL).href;
+        script.onload=()=>THREE.GLTFLoader?resolve(new THREE.GLTFLoader()):reject(Error("GLTFLoader"));
+        script.onerror=()=>reject(Error("GLTFLoader"));document.head.appendChild(script);
+      });
+      return loaderPromise;
+    }
+    function asset(spec) {
+      if(assets.has(spec.file))return assets.get(spec.file);
+      const entry={root:null,failed:false};assets.set(spec.file,entry);
+      loader().then(l=>new Promise((resolve,reject)=>l.load(
+        new URL("../mesh/characters 3d/"+spec.file,voyageScriptURL).href,resolve,undefined,reject
+      ))).then(gltf=>{
+        if(disposed||failed){disposeAsset(gltf.scene);return;}
+        const root=gltf.scene;
+        root.updateMatrixWorld(true);
+        const box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3());
+        if(!(size.y>.001)){disposeAsset(root);entry.failed=true;return;}
+        entry.root=root;entry.minY=box.min.y;entry.cx=(box.min.x+box.max.x)*.5;
+        entry.cz=(box.min.z+box.max.z)*.5;entry.height=size.y;
+      }).catch(()=>{entry.failed=true;});
+      return entry;
+    }
+    function remove(id) {
+      const old=models.get(id);if(!old)return;
+      scene.remove(old.anchor);models.delete(id);
+    }
+    function actor(id,spec) {
+      let model=models.get(id);
+      if(model&&model.file!==spec.file){remove(id);model=null;}
+      if(model)return model;
+      const entry=asset(spec);if(!entry.root)return null;
+      const anchor=new THREE.Group(),tilt=new THREE.Group(),turn=new THREE.Group();
+      const mesh=entry.root.clone(true),joints=[];
+      for(const side of ["L","R"])for(const kind of ["thigh","shin","foot","upper_arm","forearm","hand"]){
+        const node=mesh.getObjectByName(kind+"_"+side);
+        if(node)joints.push({node,kind,side,rest:node.rotation.x});
+      }
+      mesh.position.set(-entry.cx,-entry.minY,-entry.cz);
+      turn.add(mesh);tilt.add(turn);anchor.add(tilt);scene.add(anchor);
+      tilt.rotation.x=.56;
+      model={anchor,tilt,turn,joints,file:spec.file,baseHeight:entry.height,phase:0,stride:0,yaw:0};
+      models.set(id,model);return model;
+    }
+    function paint(ctx,people,w,h,scale,now,selected,shipId,damage,project) {
+      const drawn=new Set();if(!people.length||!ensure())return drawn;
+      try{
+        const width=Math.max(1,Math.min(1600,Math.round(w))),height=Math.max(1,Math.min(1200,Math.round(h)));
+        if(rw!==width||rh!==height){rw=width;rh=height;renderer.setSize(rw,rh,false);}
+        camera.left=-w/2;camera.right=w/2;camera.top=h/2;camera.bottom=-h/2;camera.updateProjectionMatrix();
+        const dt=last?Math.min(.1,Math.max(0,(now-last)/1000)):1/30;last=now;
+        const ranked=people.slice().sort((a,b)=>Number(b.id===selected)-Number(a.id===selected)).slice(0,MAX_LIVE);
+        const chosen=new Set(ranked.map(p=>p.id));
+        for(const id of models.keys())if(!chosen.has(id))remove(id);
+        const selection=window.BCMMiniCrewSelection;
+        const rig=window.BCMCrewRig;
+        let depthRank=0;
+        for(const p of people){
+          if(!chosen.has(p.id))continue;
+          const profile=voyageCrewProfile(shipId,p.index,selection),species=profile?.species||profile?.spec||"human";
+          const spec=voyageCrewModel(species),m=actor(p.id,spec);if(!m)continue;
+          const q=project(p.x,p.y);
+          m.yaw=voyageCrewYaw(p.dx,p.dy,m.yaw);
+          const desired=p.moving?1:0;
+          m.stride+=(desired-m.stride)*(1-Math.exp(-dt*12));
+          const rp=rig?.rigProfile(species,profile?.sex);
+          m.phase=rig?.stepPhase(m.phase,dt,rp,p.moving?1:0)||0;
+          voyagePoseJoints(m.joints,rig?.walkPose(m.phase,rp),m.stride);
+          m.turn.rotation.y=m.yaw;
+          // Depth ranks belong to rendered models, not the unbounded roster.
+          m.anchor.position.set(q.x-w/2,h/2-q.y,depthRank++*48);
+          const factor=Math.max(8,scale*5.2)*spec.height/1.78/m.baseHeight;
+          m.anchor.scale.setScalar(factor);
+          const down=!!damage?.crewSurvival?.(p.id)?.incapacitated;
+          m.tilt.rotation.z=down?Math.PI*.43:0;
+          drawn.add(p.id);
+        }
+        if(drawn.size){renderer.render(scene,camera);ctx.drawImage(renderer.domElement,0,0,w,h);}
+        return drawn;
+      }catch(e){failed=true;return new Set();}
+    }
+    return {paint,dispose(){
+      disposed=true;models.clear();
+      assets.forEach(a=>disposeAsset(a.root));assets.clear();
+      renderer?.dispose();renderer?.forceContextLoss?.();renderer=null;
+    }};
+  }
+
+  // Comparison is local presentation only, never a session command.
+  // Default to the previously shipped 2D figures; don't even allocate WebGL
+  // unless the user explicitly chooses the experimental view.
+  function createVoyagePresentation(factory) {
+    let enabled=false,crewModels=null;
+    function release(){if(crewModels){crewModels.dispose();crewModels=null;}}
+    return {
+      enabled:()=>enabled,
+      set(value){enabled=value===true;if(!enabled)release();},
+      paint(...args){if(!enabled)return new Set();if(!crewModels)crewModels=factory();return crewModels.paint(...args);},
+      release,
+      dispose(){enabled=false;release();}
+    };
+  }
+
+  // Canvas deck: the existing navigable nodes and edges are the source of
+  // floor geometry, door openings, room selection and Crew paths.
+  function createDeckView(map,session,onPick,onSelect,language){
+    const canvas=document.createElement("canvas");
+    canvas.className="calico-spatial-deck";canvas.tabIndex=0;
+    canvas.setAttribute("aria-label","Voyager deck");
+    map.prepend(canvas);
+    const ctx=canvas.getContext("2d");
+    if(!ctx){canvas.remove();return null;}
+    map.classList.add("has-spatial-deck");
+    const sizes={bridge:[18,13],medbay:[17,15],turret:[17,15],power:[17,16],workshop:[17,16],cargo:[25,13]};
+    const colors={bridge:"#437683",medbay:"#5e778b",turret:"#785c50",power:"#75684b",workshop:"#56716d",cargo:"#656c78"};
+    let w=0,h=0,scale=1,ox=0,oy=0,dpr=1,selected=null,damage=null,raf=0,visible=false,last=0;
+    const actors=new Map(),floor=document.createElement("canvas"),bg=floor.getContext("2d");
+    const crewModels=createVoyagePresentation(createVoyageCrewModels);
+    canvas.dataset.crewView="2d";
+    canvas.dataset.crewModels="0";
+    const project=(x,y,z=0)=>({x:ox+(x-50-(y-50)*.67)*scale,y:oy+((x-50)*.40+(y-50)*.60-z)*scale});
+    const pct=(p)=>({x:p.x/w*100,y:p.y/h*100});
+    function poly(c,points,fill,stroke){
+      c.beginPath();points.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));c.closePath();
+      if(fill){c.fillStyle=fill;c.fill();}if(stroke){c.strokeStyle=stroke;c.lineWidth=.8;c.stroke();}
+    }
+    const rect=(x,y,a,b,z=0)=>[[x-a/2,y-b/2],[x+a/2,y-b/2],[x+a/2,y+b/2],[x-a/2,y+b/2]].map(p=>project(...p,z));
+    function box(c,x,y,a,b,z,color){
+      const p=rect(x,y,a,b),q=rect(x,y,a,b,z);
+      poly(c,[p[1],p[2],q[2],q[1]],"#26333b","#18242c");
+      poly(c,[p[2],p[3],q[3],q[2]],"#1c2a32","#18242c");
+      poly(c,q,color,"#91a4a2");
+    }
+    function corridor(c,a,b){
+      const dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1,nx=-dy/l*3.2,ny=dx/l*3.2;
+      const p=[[a.x+nx,a.y+ny],[b.x+nx,b.y+ny],[b.x-nx,b.y-ny],[a.x-nx,a.y-ny]];
+      poly(c,p.map(q=>project(...q,-1.5)),"#162b35","#18303b");
+      poly(c,p.map(q=>project(...q)),"#3c5359","#779095");
+      for(let i=3;i<l;i+=4){const t=i/l,x=a.x+dx*t,y=a.y+dy*t;poly(c,[[x+nx,y+ny],[x-nx,y-ny],[x-nx+dx/l*.4,y-ny+dy/l*.4],[x+nx+dx/l*.4,y+ny+dy/l*.4]].map(q=>project(...q)),"#68777b");}
+    }
+    function wall(c,x1,y1,x2,y2,doors){
+      const dx=x2-x1,dy=y2-y1,l=Math.hypot(dx,dy)||1;
+      let start=0;
+      const slab=(a,b)=>{
+        if(b-a<.1)return;
+        const p=project(x1+dx*a,y1+dy*a),q=project(x1+dx*b,y1+dy*b);
+        const u=project(x1+dx*a,y1+dy*a,3),v=project(x1+dx*b,y1+dy*b,3);
+        poly(c,[p,q,v,u],"#617881","#99adb1");
+      };
+      for(const t of doors.sort((a,b)=>a-b)){const lo=Math.max(0,t-3.6/l),hi=Math.min(1,t+3.6/l);slab(start,lo);start=Math.max(start,hi);}
+      slab(start,1);
+    }
+    function room(c,id,n){
+      const [a,b]=sizes[id],x=n.x,y=n.y;
+      poly(c,rect(x,y,a+1,b+1,-1.5),"#192b35","#53717a");
+      poly(c,rect(x,y,a,b),colors[id],"#9aadb0");
+      for(let i=-a/2+2;i<a/2;i+=3){const p=project(x+i,y-b/2),q=project(x+i,y+b/2);c.strokeStyle="#afc5c322";c.beginPath();c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);c.stroke();}
+      for(let j=-b/2+2;j<b/2;j+=3){const p=project(x-a/2,y+j),q=project(x+a/2,y+j);c.strokeStyle="#afc5c322";c.beginPath();c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);c.stroke();}
+      // Back cutaway bulkheads with apertures at each actual corridor intersection.
+      const neighbours=core.LINKS.filter(e=>e.includes(id)).map(e=>core.NODES[e[0]===id?e[1]:e[0]]);
+      const north=[],west=[];
+      for(const m of neighbours){
+        const dx=m.x-x,dy=m.y-y;
+        if(dy<0){const t=(-b/2)/dy,u=(dx*t+a/2)/a;if(u>=0&&u<=1)north.push(u);}
+        if(dx<0){const t=(-a/2)/dx,u=(dy*t+b/2)/b;if(u>=0&&u<=1)west.push(u);}
+      }
+      wall(c,x-a/2,y-b/2,x+a/2,y-b/2,north);
+      wall(c,x-a/2,y-b/2,x-a/2,y+b/2,west);
+      // Equipment sits off the center walking lane.
+      const side=x+a/2-3,back=y-b/2+3;
+      if(id==="bridge"){box(c,side,back,4,4,2,"#63bbbe");box(c,x-a/2+3,back,4,4,2,"#63bbbe");}
+      if(id==="power"){box(c,side,back,4,5,4,"#e5ba65");box(c,x-a/2+3,y+3,4,4,3,"#9c815b");}
+      if(id==="medbay"){box(c,side,y+1,4,7,1.5,"#a3c8dc");box(c,x-a/2+3,back,4,4,2,"#83a5ad");}
+      if(id==="turret"){box(c,side,back,4,4,3,"#b38a6e");box(c,x-a/2+3,y+3,4,4,2,"#9c8373");}
+      if(id==="workshop"){box(c,side,y+1,4,8,2,"#9ab7ab");box(c,x-a/2+3,back,4,4,2,"#8a9891");}
+      if(id==="cargo"){for(let i=0;i<3;i++)box(c,x-a/2+3+i*4,back,3.4,3.4,2+i%2,"#ac9365");box(c,side,y+2,4,4,2,"#879caf");}
+    }
+    function resize(){
+      const nw=map.clientWidth,nh=map.clientHeight;
+      if(!nw||!nh)return false;
+      if(w===nw&&h===nh)return true;
+      w=nw;h=nh;dpr=Math.min(1.5,window.devicePixelRatio||1);
+      canvas.width=floor.width=Math.round(w*dpr);canvas.height=floor.height=Math.round(h*dpr);
+      scale=Math.min(w/115,h/83);ox=w*.5;oy=h*.49;
+      bg.setTransform(dpr,0,0,dpr,0,0);bg.clearRect(0,0,w,h);
+      bg.fillStyle="#07131b";bg.fillRect(0,0,w,h);
+      for(let i=0;i<70;i++){bg.fillStyle=i%7?"#708c9b55":"#cfdee3";bg.fillRect((i*97.37)%w,(i*57.13)%h,i%7?1:1.6,1);}
+      for(const [a,b] of core.LINKS)corridor(bg,core.NODES[a],core.NODES[b]);
+      const nodes=Object.entries(core.NODES).filter(([id])=>sizes[id]).sort((a,b)=>project(a[1].x,a[1].y).y-project(b[1].x,b[1].y).y);
+      for(const [id,n] of nodes)room(bg,id,n);
+      return true;
+    }
+    function position(id,now){
+      const a=actors.get(id);if(!a)return null;
+      const f=Math.min(1,Math.max(0,(now-a.since)/620));
+      return {x:a.from.x+(a.to.x-a.from.x)*f,y:a.from.y+(a.to.y-a.from.y)*f,dx:a.to.x-a.from.x,dy:a.to.y-a.from.y,moving:f<1&&Math.hypot(a.to.x-a.from.x,a.to.y-a.from.y)>.2};
+    }
+    function update(state,sel,D){
+      selected=sel;damage=D;
+      const now=performance.now(),groups=new Map();
+      for(const id of actors.keys())if(!state.crew[id])actors.delete(id);
+      for(const [id,m] of Object.entries(state.crew)){const g=groups.get(m.at)||[];g.push(id);groups.set(m.at,g);}
+      for(const [id,m] of Object.entries(state.crew)){
+        const g=groups.get(m.at),i=g.indexOf(id),a=2*Math.PI*i/g.length,r=g.length>1?Math.min(3.5,1+g.length*.35):0,n=core.NODES[m.at];
+        const to={x:n.x+Math.cos(a)*r,y:n.y+Math.sin(a)*r},old=actors.get(id);
+        if(!old||old.to.x!==to.x||old.to.y!==to.y)actors.set(id,{from:old?position(id,now):to,to,since:now});
+      }
+    }
+    function paint(now){
+      if(!visible)return;raf=requestAnimationFrame(paint);
+      if(document.hidden||now-last<32||!resize())return;last=now;
+      ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.drawImage(floor,0,0,w,h);
+      const state=session.voyage();
+      for(const [id,n] of Object.entries(core.NODES)){
+        if(!sizes[id])continue;
+        const cond=core.compartmentConditions(id,damage);
+        if(cond){const tint=cond.fire>.2?"#dc623955":cond.air<core.MIN_BREATHABLE_AIR||cond.smoke>.65?"#edbd4655":cond.water>.6?"#388ad477":null;
+          if(tint)poly(ctx,rect(n.x,n.y,...sizes[id],.04),tint);
+        }
+        if(state.crew[selected]?.target===id)poly(ctx,rect(n.x,n.y,...sizes[id],.07),null,"#e1f7c0");
+      }
+      // Draw sealed physical hatches at the midpoint of each blocked
+      // schematic crossing; the floor remains a cached static layer.
+      for(const [a,b] of core.LINKS){
+        if(core.passageOpen(a,b,damage))continue;
+        const p=project(core.NODES[a].x,core.NODES[a].y,.5),q=project(core.NODES[b].x,core.NODES[b].y,.5);
+        const dx=q.x-p.x,dy=q.y-p.y,len=Math.hypot(dx,dy)||1,x=(p.x+q.x)/2,y=(p.y+q.y)/2,k=Math.max(5,scale*2);
+        ctx.strokeStyle="#ee8872";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x-dy/len*k,y+dx/len*k);ctx.lineTo(x+dy/len*k,y-dx/len*k);ctx.stroke();
+      }
+      const m=state.crew[selected];
+      if(m&&m.at!==m.target){
+        let node=m.at;ctx.beginPath();const p=project(core.NODES[node].x,core.NODES[node].y,.15);ctx.moveTo(p.x,p.y);
+        for(let i=0;i<20&&node!==m.target;i++){const next=core.nextNode(node,m.target,damage);if(next===node)break;node=next;const q=project(core.NODES[node].x,core.NODES[node].y,.15);ctx.lineTo(q.x,q.y);}
+        ctx.strokeStyle="#d6efb1";ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([]);
+      }
+      if(session.controlled()){
+        for(const id of session.neighbours(session.controlled(),damage)){const n=core.NODES[id],p=project(n.x,n.y);ctx.strokeStyle="#75ebff";ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x,p.y,Math.max(5,scale*2),0,Math.PI*2);ctx.stroke();}
+      }
+      const seats=new Map(session.roster().map((crew,index)=>[crew.id,index]));
+      const people=[...actors.keys()].map(id=>({id,index:seats.get(id),...position(id,now)})).sort((a,b)=>project(a.x,a.y).y-project(b.x,b.y).y);
+      function shadow(p){
+        const q=project(p.x,p.y),size=Math.max(3.7,scale*1.2);
+        ctx.fillStyle="#07131bb0";ctx.beginPath();ctx.ellipse(q.x,q.y,size*1.45,size*.7,0,0,Math.PI*2);ctx.fill();
+        if(p.id===selected){ctx.strokeStyle=session.controlled()===p.id?"#75ebff":"#e3f7c6";ctx.lineWidth=1.6;ctx.beginPath();ctx.ellipse(q.x,q.y,size*2,size,0,0,Math.PI*2);ctx.stroke();}
+      }
+      function legacyFigure(p){
+        const q=project(p.x,p.y),size=Math.max(3.7,scale*1.2),idx=p.index||0;
+        const step=p.moving?Math.sin(now*.019)*size*.45:0;
+        ctx.strokeStyle="#253741";ctx.lineWidth=size*.65;ctx.beginPath();ctx.moveTo(q.x-size*.4,q.y-size*.4);ctx.lineTo(q.x-size*.55,q.y+step);ctx.moveTo(q.x+size*.4,q.y-size*.4);ctx.lineTo(q.x+size*.55,q.y-step);ctx.stroke();
+        ctx.fillStyle=["#77b8b5","#d3ab7a","#b5acd8","#7b9ec5"][idx%4];ctx.beginPath();ctx.ellipse(q.x,q.y-size*1.2,size,size*.85,0,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle="#dfd6bd";ctx.beginPath();ctx.arc(q.x,q.y-size*2.15,size*.65,0,Math.PI*2);ctx.fill();
+      }
+      // Restore the old painter's order when comparing the previous figures.
+      if(!crewModels.enabled()){
+        for(const p of people){shadow(p);legacyFigure(p);}
+        canvas.dataset.crewModels="0";
+      }else{
+        for(const p of people)shadow(p);
+        const rendered=crewModels.paint(ctx,people,w,h,scale,now,selected,session.shipId,damage,project);
+        canvas.dataset.crewModels=String(rendered.size);
+        for(const p of people)if(!rendered.has(p.id))legacyFigure(p);
+      }
+    }
+    function click(e){
+      const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+      let nearest=null,best=Math.max(17,scale*3.6);
+      if(!session.controlled())for(const id of actors.keys()){const a=position(id,performance.now()),p=project(a.x,a.y,2.1);const d=Math.hypot(x-p.x,y-p.y);if(d<best){nearest=id;best=d;}}
+      if(nearest){onSelect(nearest);return;}
+      best=Infinity;let node=null;
+      const candidates=session.controlled()?session.neighbours(session.controlled(),damage):Object.keys(sizes);
+      for(const id of candidates){const n=core.NODES[id],p=project(n.x,n.y),d=Math.hypot(x-p.x,y-p.y);if(d<best){best=d;node=id;}}
+      if(node&&best<Math.max(20,scale*8))onPick(node);
+    }
+    canvas.addEventListener("click",click);
+    return {update,position(id){const p=position(id,performance.now());return p&&pct(project(p.x,p.y,1.5));},node(id){const n=core.NODES[id];return pct(project(n.x,n.y));},
+      setModelView(on){crewModels.set(on);canvas.dataset.crewView=on?"3d":"2d";if(!on)canvas.dataset.crewModels="0";last=0;},
+      show(on){visible=on;cancelAnimationFrame(raf);if(on){resize();raf=requestAnimationFrame(paint);}else crewModels.release();},
+      focus(){canvas.focus();},dispose(){visible=false;cancelAnimationFrame(raf);crewModels.dispose();canvas.remove();}};
+  }
 
   function mount(container, hooks) {
     const session = hooks.session;
@@ -59,34 +415,39 @@
     const roster = session.roster();
     let selected = roster.find(c=>c.post==="weapons")?.id ?? roster[2]?.id ?? roster[0]?.id;
     let active = false;
+    let modelView = false;
     let message = "";
 
     container.className = "bcm-calico-voyage";
     container.innerHTML =
       '<header class="calico-voyage-brief"><div><strong data-voyage-sector></strong>' +
-      '<p data-voyage-intent aria-live="polite"></p></div></header>' +
+      '<p data-voyage-phase></p><p data-voyage-intent aria-live="polite"></p></div></header>' +
       '<div class="calico-voyage-main"><section class="calico-voyage-deck">' +
       '<div class="calico-voyage-map" role="group" aria-label="Calico Evac">' +
       '<div class="calico-voyage-paths" aria-hidden="true"></div></div>' +
-      '<p class="calico-voyage-crew-help" data-voyage-label="crew"></p>' +
+      '<p class="calico-voyage-crew-help" data-voyage-label="crew"></p><div class="calico-direct-controls"><button type="button" data-voyage-control></button><span data-voyage-control-hint></span><button type="button" data-voyage-model-view aria-pressed="false"></button></div>' +
       '<div class="calico-voyage-crew"></div></section>' +
       '<aside class="calico-voyage-ops"><div class="calico-voyage-stats">' +
-      ["credits", "ore", "hull", "charge"].map(key =>
+      ["credits", "ore", "hull", "charge", "food", "water", "scrap", "filter"].map(key =>
         '<div><span data-voyage-label="' + key + '"></span><strong data-voyage-stat="' + key + '"></strong></div>'
       ).join("") + '</div><div class="calico-voyage-contact" data-voyage-contact hidden></div>' +
       '<div class="calico-voyage-actions">' +
-      ["helm", "warp", "buy", "sell", "fire", "repair", "emergency"].map(action =>
+      ["helm", "warp", "autoCrew", "buy", "sell", "fire", "repair", "emergency", "eat", "drink", "buyFood", "buyWater", "buyScrap", "craftFilter", "installFilter"].map(action =>
         '<button type="button" data-voyage-action="' + action + '" data-voyage-label="' + action + '"></button>'
       ).join("") + '</div><p data-voyage-message hidden role="status"></p></aside></div>';
     const map = container.querySelector(".calico-voyage-map");
     map.setAttribute("aria-label", hooks.shipName || session.shipId);
     const brief = container.querySelector("[data-voyage-sector]");
     if (/^[a-z0-9-]+$/.test(session.shipId)) brief.parentElement.parentElement.style.setProperty("--voyage-ship-preview", `url("../mesh/ships/previews/${session.shipId}.webp")`);
+    const phaseNode=container.querySelector("[data-voyage-phase]");
     const intent = container.querySelector("[data-voyage-intent]");
     const contact = container.querySelector("[data-voyage-contact]");
     const feedback = container.querySelector("[data-voyage-message]");
     const paths = container.querySelector(".calico-voyage-paths");
     const crewList = container.querySelector(".calico-voyage-crew");
+    const controlButton=container.querySelector('[data-voyage-control]'),controlHint=container.querySelector('[data-voyage-control-hint]');
+    const modelButton=container.querySelector('[data-voyage-model-view]');
+    let deckView=null;
     const crewNodes = new Map();
     const rooms = new Map();
     const statNodes = new Map([...container.querySelectorAll("[data-voyage-stat]")]
@@ -96,7 +457,7 @@
     const labelNodes = [...container.querySelectorAll("[data-voyage-label]")];
 
     function drawPaths() {
-      if (!map.clientWidth) return;
+      if (deckView||!map.clientWidth) return;
       for (const [from, to] of core.LINKS) {
         const a = core.NODES[from], b = core.NODES[to];
         const dx = (b.x - a.x) * map.clientWidth / 100;
@@ -150,7 +511,7 @@
       setPosition(room, node);
       room.addEventListener("click", () => {
         message = "";
-        update(core.order(state, selected, id));
+        if(session.controlled())session.moveControlled(id,host.damage(session.shipId));else session.command(selected,id);state=session.voyage();
         render();
       });
       rooms.set(id, { room, label });
@@ -158,7 +519,8 @@
     }
 
     for (const [index, crew] of roster.entries()) {
-      const actor = document.createElement("span");
+      const actor = document.createElement("button");
+      actor.type="button";
       actor.className = "calico-voyage-agent";
       actor.dataset.voyageCrew = crew.id;
       actor.dataset.crewIndex = String(index);
@@ -168,7 +530,7 @@
       actor.dataset.voyageAt = state.crew[crew.id].at;
       figure.alt = "";
       actor.append(figure);
-      actor.setAttribute("aria-hidden", "true");
+      actor.addEventListener("click",()=>{session.endControl();selected=crew.id;state=session.voyage();render();});
       map.append(actor);
 
       const row = document.createElement("button");
@@ -184,16 +546,49 @@
       const copy = document.createElement("span");
       const name = document.createElement("strong");
       const job = document.createElement("small");
-      copy.append(name, job);
+      const needs=document.createElement("small");
+      needs.dataset.voyageNeeds=crew.id;
+      copy.append(name, job, needs);
       row.append(portrait, copy);
       row.addEventListener("click", () => {
-        selected = crew.id;
+        session.endControl();selected = crew.id;state=session.voyage();
         render();
       });
       crewList.append(row);
-      crewNodes.set(crew.id, { actor, row, name, job });
+      crewNodes.set(crew.id, { actor, row, name, job, needs, figure, portraitImage });
     }
 
+    deckView=createDeckView(map,session,id=>{
+      const D=host.damage(session.shipId);
+      if(session.controlled())session.moveControlled(id,D);else session.command(selected,id);
+      state=session.voyage();render();
+    },id=>{session.endControl();selected=id;state=session.voyage();render();},hooks.english);
+    modelButton.addEventListener("click",()=>{
+      if(!deckView)return;
+      modelView=!modelView;
+      deckView.setModelView(modelView);
+      render();
+    });
+    controlButton.addEventListener("click",()=>{
+      if(session.controlled())session.endControl();else session.beginControl(selected,host.damage(session.shipId));
+      state=session.voyage();render();deckView?.focus();
+    });
+    function directKey(e){
+      if(!active||!session.controlled()||e.repeat)return;
+      const dirs={KeyW:[0,-1],ArrowUp:[0,-1],KeyS:[0,1],ArrowDown:[0,1],KeyA:[-1,0],ArrowLeft:[-1,0],KeyD:[1,0],ArrowRight:[1,0]};
+      if(e.code==="Escape"){session.endControl();state=session.voyage();render();e.preventDefault();e.stopImmediatePropagation();return;}
+      const dir=dirs[e.code];if(!dir)return;
+      e.preventDefault();e.stopImmediatePropagation();
+      const m=state.crew[session.controlled()],p=deckView?.node(m.at)??core.NODES[m.at];
+      let best=.2,target=null;
+      for(const id of session.neighbours(session.controlled(),host.damage(session.shipId))){
+        const q=deckView?.node(id)??core.NODES[id],dx=q.x-p.x,dy=q.y-p.y,score=(dx*dir[0]+dy*dir[1])/(Math.hypot(dx,dy)||1);
+        if(score>best){best=score;target=id;}
+      }
+      if(target)session.moveControlled(target,host.damage(session.shipId));
+      state=session.voyage();render();
+    }
+    map.addEventListener("keydown",directKey,true);
     function update(next) {
       if (next === state) return;
       state = next;
@@ -219,9 +614,26 @@
       const configuration = { powered: hooks.powered(), damage: D };
       if (D) update(core.projectDamage(state,D));
       const status = core.status(state, configuration);
+      const autoButton=actions.get("autoCrew");
       for (const element of labelNodes) setText(element, l[element.dataset.voyageLabel]);
+      const selectedJob=session.job(selected);
+      const controlled=session.controlled();
+      modelButton.disabled=!deckView;
+      modelButton.setAttribute("aria-pressed",String(modelView));
+      modelButton.textContent=hooks.english()?(modelView?"Crew: 3D · switch to classic":"Crew: classic · try 3D"):(modelView?"Crew: 3D · вернуть фигурки":"Crew: фигурки · попробовать 3D");
+      controlButton.disabled=!selected||state.hull<=0;
+      controlButton.textContent=controlled?(hooks.english()?"Release crew":"Вернуть автоматике"):(hooks.english()?"Control crew":"Управлять Crew");
+      controlHint.textContent=controlled?(hooks.english()?"WASD / arrows or select a highlighted passage":"WASD / стрелки или касание подсвеченного прохода"):(hooks.english()?"Select a crew member and a room":"Выбери Crew и помещение");
+      deckView?.update(state,selected,D);
+      autoButton.disabled=!selectedJob;
+      autoButton.setAttribute("aria-pressed",String(!!selectedJob?.auto));
+      setText(autoButton,selectedJob?.auto?l.autoCrew:l.manualCrew);
       brief.textContent = !sector ? l.dock : status.port === "oni" ? l.home : status.port === "opus"
         ? l.opus : l.flight + " " + sector.x + ", " + sector.y;
+      const phase=session.phase({running:host.selectedShip()?.id===session.shipId&&host.running(),sector});
+      phaseNode.dataset.voyagePhase=phase;
+      phaseNode.dataset.activeSeconds=String(session.activeSeconds());
+      setText(phaseNode,(l.phaseNames[phase]||phase)+" · "+l.activeTime+": "+Math.floor(session.activeSeconds())+" s");
       let instruction = "offRoute";
       if (!sector) instruction = "pilot";
       else if (state.hull <= 0) instruction = "wreck";
@@ -236,13 +648,41 @@
       setText(statNodes.get("ore"), state.ore + " / " + core.RULES.maxOre);
       setText(statNodes.get("hull"), D ? Math.round(D.hp()) + " / " + D.maxHp() : state.hull + " / " + core.RULES.maxHull);
       setText(statNodes.get("charge"), state.charge + " / " + core.RULES.maxCharge);
+      const supplies=session.supplies();
+      setText(statNodes.get("food"),supplies.food+" / "+supplies.capacity);
+      setText(statNodes.get("water"),supplies.water+" / "+supplies.capacity);
+      const onboard=host.running()&&host.selectedShip()?.id===session.shipId;
+      const stock=session.workshopStock();
+      setText(statNodes.get("scrap"),stock.scrap+" / "+stock.capacity);
+      const filterLeft=D?.filterRemaining?.()??0;
+      setText(statNodes.get("filter"),stock.filter+" / "+stock.capacity+(filterLeft>0?" · "+l.filterActive+" "+Math.ceil(filterLeft)+"s":""));
+      actions.get("installFilter").disabled=!onboard||!session.canInstallFilter(configuration);
+      actions.get("buyScrap").hidden=!sector||status.port!=="oni";
+      actions.get("buyScrap").disabled=!onboard||!session.canBuyScrap(configuration);
+      setText(actions.get("buyScrap"),l.buyScrap+" · "+core.SUPPLY_RULES.price);
+      const production=session.production();
+      actions.get("craftFilter").disabled=!onboard||(production?production.cancel:!session.canCraftFilter(configuration,selected));
+      const productionPhase=production?.phase==="work"?production.progress+"/"+production.total:
+        production?.phase==="paused"?(hooks.english()?"paused":"пауза"):production?.phase==="blocked"?(hooks.english()?"blocked":"проход закрыт"):
+        production?.cancel?(hooks.english()?"return cargo":"возврат сырья"):production?.loaded?(hooks.english()?"to workshop":"в мастерскую"):(hooks.english()?"fetch materials":"за сырьём");
+      setText(actions.get("craftFilter"),production?(hooks.english()?"Cancel filter":"Отменить фильтр")+" · "+productionPhase:l.craftFilter);
+      for(const [action,kind] of [["eat","food"],["drink","water"]]){
+        actions.get(action).disabled=!onboard||!session.canUseSupply(selected,kind,D);
+      }
+      for(const [action,kind] of [["buyFood","food"],["buyWater","water"]]){
+        const button=actions.get(action);
+        button.hidden=!sector||status.port!=="oni";
+        button.disabled=!onboard||!sector||!session.canBuySupply(kind,configuration);
+        setText(button,l[action]+" · "+core.SUPPLY_RULES.price);
+      }
       contact.hidden = !status.combat;
       if (status.combat) contact.textContent = l.threat + " · " + status.combat.hp;
       actions.get("warp").hidden = !sector;
       actions.get("buy").hidden = !sector || status.port !== "oni";
       actions.get("sell").hidden = !sector || status.port !== "opus";
       actions.get("fire").hidden = !sector || !status.combat;
-      actions.get("repair").hidden = !sector || (D ? D.hp() >= D.maxHp() - 1e-6 : state.hull >= core.RULES.maxHull);
+      const maintenance=session.maintenance();
+      actions.get("repair").hidden = !maintenance&&(!sector || (D ? D.hp() >= D.maxHp() - 1e-6 : state.hull >= core.RULES.maxHull));
       actions.get("emergency").hidden = !sector || !!D || state.hull !== 0;
       actions.get("emergency").disabled = !sector || !status.canEmergencyRepair;
       actions.get("emergency").textContent = l.emergency + " · " + (2 - state.emergencyRepairs) + "/2";
@@ -250,7 +690,9 @@
       actions.get("buy").disabled = !sector || !status.canBuy;
       actions.get("sell").disabled = !sector || !status.canSell;
       actions.get("fire").disabled = !sector || !status.canFire;
-      actions.get("repair").disabled = !sector || !status.canRepair;
+      actions.get("repair").disabled = !maintenance&&(!onboard||!session.canOrderRepair(selected,configuration));
+      const repairLabel=maintenance?(hooks.english()?"Cancel repair":"Отменить ремонт")+" · "+(maintenance.phase==="work"?maintenance.progress+"/"+maintenance.total:maintenance.phase==="paused"?(hooks.english()?"paused":"пауза"):(hooks.english()?"en route":"в пути")):l.repair+" · "+core.RULES.repairCost;
+      setText(actions.get("repair"),repairLabel);
       actions.get("buy").textContent = l.buy + " · " + core.RULES.buyPrice;
       actions.get("sell").textContent = l.sell + " · +" + core.RULES.sellPrice;
       feedback.hidden = !message;
@@ -258,62 +700,144 @@
 
       for (const [id, { room, label }] of rooms) {
         setText(label, l[id]);
-        room.dataset.staffed = String(Object.values(state.crew).some(member => member.at === id && member.target === id));
+        const projected=deckView?.node(id);if(projected&&Number.isFinite(projected.x))setPosition(room,projected);
+        room.dataset.staffed = String(core.staffed(state.crew,id,D));
+        const condition=core.compartmentConditions(id,D);
+        if(!condition){
+          for(const key of ["air","fire","smoke","water","hazard"])delete room.dataset[key];
+          room.removeAttribute("title");
+        }else{
+          for(const key of ["air","fire","smoke","water"])room.dataset[key]=String(Math.round(condition[key]*100));
+          room.dataset.hazard=condition.fire>.2?"fire":condition.air<core.MIN_BREATHABLE_AIR||condition.smoke>.65?"air":condition.water>.6?"water":"none";
+          room.title=l.airLabel+" "+room.dataset.air+"% · "+l.fireLabel+" "+room.dataset.fire+"% · "+l.smokeLabel+" "+room.dataset.smoke+"% · "+l.waterLabel+" "+room.dataset.water+"%"+(condition.air<core.MIN_BREATHABLE_AIR?" · "+l.vacuum:"");
+        }
       }
       const grouped = new Map();
       for (const [id, member] of Object.entries(state.crew)) { const group=grouped.get(member.at)||[]; group.push(id); grouped.set(member.at,group); }
-      for (const [id, { actor, row, name, job }] of crewNodes) {
+      for (const [id, { actor, row, name, job, needs, figure, portraitImage }] of crewNodes) {
         const crew = state.crew[id];
         const walking = crew.at !== crew.target;
         const group=grouped.get(crew.at), index=group.indexOf(id), node=core.NODES[crew.at];
         const angle=index * 2*Math.PI/group.length, radius=group.length>1?Math.min(6, 2.2+group.length*.35):0;
-        setPosition(actor, {x:node.x+Math.cos(angle)*radius,y:node.y+Math.sin(angle)*radius});
+        const projected=deckView?.position(id);
+        setPosition(actor, projected&&Number.isFinite(projected.x)?projected:{x:node.x+Math.cos(angle)*radius,y:node.y+Math.sin(angle)*radius});
         actor.dataset.voyageAt=crew.at;
         actor.dataset.selected = String(id === selected);
         actor.dataset.walking = String(walking);
+        const blocked=walking&&core.nextNode(crew.at,crew.target,D)===crew.at;
+        actor.dataset.blocked=String(blocked);
         row.setAttribute("aria-pressed", String(id === selected));
         const post=crew.post || id;
         const label=host.postLabel(post,hooks.english()) || l[id] || post;
-        setText(name, label + (/-\d+$/.test(id) ? " " + id.split("-").pop() : ""));
-        setText(job, (walking ? l.move : l.idle) + " · " + l[crew.target]);
+        const profile=voyageCrewProfile(session.shipId,Number(actor.dataset.crewIndex),window.BCMMiniCrewSelection);
+        const person=modelView?(profile?.displayName||profile?.name):null;
+        const photo=profile?.image||crewArt[Number(actor.dataset.crewIndex)%crewArt.length];
+        const shownPhoto=modelView?photo:crewArt[Number(actor.dataset.crewIndex)%crewArt.length];
+        for(const img of [figure,portraitImage])if(img.getAttribute("src")!==shownPhoto)img.src=shownPhoto;
+        setText(name, (person?person+" · ":"")+label + (/-\d+$/.test(id) ? " " + id.split("-").pop() : ""));
+        const assignment=session.job(id);
+        const emergency=session.emergency(id),rescue=session.rescue(id);
+        const incapacitated=!!D?.crewSurvival?.(id)?.incapacitated;
+        actor.dataset.emergency=String(!!emergency||!!rescue||incapacitated);
+        actor.dataset.rescue=rescue?.role||"";
+        actor.dataset.incapacitated=String(incapacitated);
+        actor.setAttribute("aria-label",label);
+        actor.setAttribute("aria-pressed",String(id===selected));
+        const rescueLabel=rescue?(rescue.phase==="blocked"?(hooks.english()?"Rescue blocked":"Спасение заблокировано"):
+          rescue.phase==="aid"?(hooks.english()?"First aid":"Первая помощь"):
+          rescue.role==="patient"?(hooks.english()?"Being rescued":"Эвакуация пострадавшего"):
+          rescue.phase==="carry"?(hooks.english()?"Carrying patient":"Перенос пострадавшего"):(hooks.english()?"To casualty":"К пострадавшему")):
+          incapacitated?(hooks.english()?"Unconscious · awaiting rescue":"Без сознания · ждёт помощи"):null;
+        setText(job,(rescueLabel??(emergency?(hooks.english()?"Shelter · resume ":"Укрытие · вернуться: ")+(l[emergency.returnTarget]||emergency.returnTarget):blocked?(hooks.english()?"Hatch closed · waiting":"Переборка закрыта · ожидание"):production?.id===id?(hooks.english()?"Filter":"Фильтр")+" · "+productionPhase:maintenance?.id===id?(hooks.english()?"Repair":"Ремонт")+" · "+maintenance.progress+"/"+maintenance.total:(assignment?.auto||assignment?.manualNeed)?l.jobNames[assignment.task]:(walking?l.move:crew.at==="medbay"?l.rest:l.idle)))+" · "+(l[crew.target]||crew.target));
+        const values=session.needs(id);
+        if(values){
+          needs.dataset.satiety=String(values.satiety);needs.dataset.water=String(values.water);needs.dataset.energy=String(values.energy);
+          const exhausted=values.energy<core.EXHAUSTION.threshold;
+          needs.dataset.exhausted=String(exhausted);
+          const air=core.compartmentAir(crew.at,D);
+          if(air===null)delete needs.dataset.air;
+          else needs.dataset.air=String(Math.round(air*100));
+          const survival=D?.crewSurvival?.(id);
+          if(survival){needs.dataset.suitSeconds=String(Math.ceil(survival.airSeconds));needs.dataset.health=String(Math.ceil(survival.health));}
+          else {delete needs.dataset.suitSeconds;delete needs.dataset.health;}
+          setText(needs,[values.satiety,values.water,values.energy].map((v,i)=>l.needsNames[i]+" "+v+"%").join(" · ")+(exhausted?" · "+l.fatigue:"")+
+            (air===null?"":" · "+l.airLabel+" "+needs.dataset.air+"%"+(air<core.MIN_BREATHABLE_AIR?" · "+l.vacuum:""))+
+            (survival?" · "+l.suitLabel+" "+needs.dataset.suitSeconds+" s · "+l.healthLabel+" "+needs.dataset.health+"%"+(survival.incapacitated?" · "+l.evacuation:""):""));
+        }
       }
     }
 
     actions.get("helm").addEventListener("click", hooks.helm);
     actions.get("warp").addEventListener("click", hooks.warp);
+    actions.get("autoCrew").addEventListener("click",()=>{
+      const job=session.job(selected);
+      if(job)session.setAuto(selected,!job.auto);
+      state=session.voyage();render();
+    });
     for (const action of ["buy", "sell", "fire", "repair", "emergency"]) {
       actions.get(action).addEventListener("click", () => {
+        if(action==="repair"&&session.maintenance()){session.cancelRepair();state=session.voyage();render();return;}
         if (!refreshLocation()) return;
         const rules = { powered: hooks.powered(), damage: host.damage(session.shipId) };
-        const next = action === "fire" ? core.fire(state, rules) : action === "repair" ? core.repair(state, rules) : action === "emergency" ? core.emergencyRepair(state, rules)
-          : core.trade(state, action, rules);
+        message="";
+        if(action==="fire"){
+          const shot=session.fire(rules);state=session.voyage();
+          if(shot.fired&&!shot.hit)message="fatigueMiss";
+          render();return;
+        }
+        if(action==="repair"){session.orderRepair(selected,rules);state=session.voyage();render();return;}
+        const next = action === "emergency" ? core.emergencyRepair(state, rules) : core.trade(state, action, rules);
         update(next);
         render();
       });
     }
 
+    for(const [action,kind] of [["eat","food"],["drink","water"],["buyFood","food"],["buyWater","water"]]){
+      actions.get(action).addEventListener("click",()=>{
+        if(!host.running()||host.selectedShip()?.id!==session.shipId)return;
+        const sector=refreshLocation();
+        if(action==="eat"||action==="drink")session.useSupply(selected,kind,host.damage(session.shipId));
+        else if(sector)session.buySupply(kind,{powered:hooks.powered(),damage:host.damage(session.shipId)});
+        state=session.voyage();render(sector);
+      });
+    }
+
+    for(const [action,method] of [["buyScrap","buyScrap"],["craftFilter","craftFilter"],["installFilter","installFilter"]]){
+      actions.get(action).addEventListener("click",()=>{
+        if(!host.running()||host.selectedShip()?.id!==session.shipId)return;
+        refreshLocation();
+        if(action==="craftFilter"&&session.production())session.cancelProduction();
+        else session[method]({powered:hooks.powered(),damage:host.damage(session.shipId)},selected);
+        state=session.voyage();render();
+      });
+    }
+
     function cycle() {
-      if (!session.started() || host.selectedShip()?.id !== session.shipId) return;
+      if (!session.started() || document.hidden || host.selectedShip()?.id !== session.shipId) {session.suspend();return;}
       const sector = refreshLocation(), D = host.damage(session.shipId);
       // Only bridge an idle host: flight/Hull Dive already step physical damage when active.
-      if (D && host.damageIdle()) for (let i=0; i<17; i++) D.step(.05,"space");
-      state = session.tick({ powered: hooks.powered(), damage: D, encounterActive: !!sector });
+      state = session.advanceTo(performance.now(),{ powered: hooks.powered(), damage: D, encounterActive: !!sector, crewActive:host.running(),
+        beforeTick(){if(D&&host.damageIdle())for(let i=0;i<17;i++)D.step(.05,"space");} });
       if (active) render(sector);
     }
     // A single timer lives with the mounted session, not the dialog. scripts/calico-life-probe.mjs.
-    const timer = setInterval(cycle, 850);
+    const timer = setInterval(cycle, core.VOYAGE_TICK_MS);
+    const suspendClock=()=>session.suspend();
+    document.addEventListener("visibilitychange",suspendClock);
     return {
       show(value) {
         active = value;
+        if(!active){session.endControl();state=session.voyage();}
+        deckView?.show(active);
         if (active) {
-          session.start();
+          session.start({auto:true});
           render(refreshLocation());
           paths.replaceChildren();
           drawPaths();
         }
       },
       unavailable() { message = "blocked"; if (active) render(); },
-      dispose() { clearInterval(timer); resize.disconnect(); }
+      dispose() { session.endControl();deckView?.dispose();map.removeEventListener("keydown",directKey,true);clearInterval(timer); document.removeEventListener("visibilitychange",suspendClock);session.suspend();resize.disconnect(); }
     };
   }
 

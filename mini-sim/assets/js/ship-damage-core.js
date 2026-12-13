@@ -1,7 +1,7 @@
 /* Ship damage core: the ship's own damage and repair, one state for every game (IDEA-045, mini-sim/SHIP_REPAIR.md).
    Owner 30.11.2026: "работаем над нормальной механикой урона и починки внутри корабля … разработка общей механики
    ремонта и фиксирования урона, включая ремонтные материалы toolkits, которые можно раздобыть на некоторых рынках в
-   планетах, за квесты или собрать с разбитых кораблей". Barotrauma as a genre only: no code, art or text from it.
+   планетах, за квесты или собрать с разбитых кораблей". Independent spacecraft simulation; no Barotrauma code, art or text imported.
 
    Pure logic: no DOM, no THREE (node tests run it in a vm). Saved in localStorage so the damage outlives a jump,
    a landing and a reload.
@@ -48,6 +48,12 @@
     { id: "life", kind: "system", room: 2, x: 2.9, y: -0.9, name: "жизнеобеспечение" },
     { id: "engine", kind: "system", room: 2, x: 4.45, y: -0.85, name: "двигатель" }
   ];
+  // Suppressant charge is a physical inventory in each compartment,
+  // not oxygen and not water. A full station can extinguish a full fire.
+  const SUPPRESSION_CAP=1.35, SUPPRESSION_RATE=.30, SUPPRESSION_REFILL=.045;
+  // Sealed bilge pumps can work deeper than exposed consoles.
+  const BREAKER_WATER={helm:.46,radar:.72,pump:.84,gun:.48,shields:.48,life:.68,engine:.70};
+  const RESET_MARGIN=.15;
   var START_TOOLKITS = 3;
   var BREACH_AT = 35;          // a plate under this condition is breached
   var PATCH_TO = 30;           // a patch without toolkits brings a plate back to this
@@ -64,11 +70,15 @@
   function fresh() {
     return {
       version: 1,
-      rooms: ROOMS.map(function (r) { return { id: r.id, name: r.name, x0: r.x0, x1: r.x1, air: 1, water: 0, fire: 0 }; }),
+      rooms: ROOMS.map(function (r) { return { id: r.id, name: r.name, x0: r.x0, x1: r.x1, air: 1, water: 0, fire: 0, smoke: 0, suppressant:SUPPRESSION_CAP }; }),
       parts: PARTS.map(function (p) {
-        return { id: p.id, kind: p.kind, room: p.room, x: p.x, y: p.y, name: p.name, condition: 100, breach: 0, patched: false, work: 0, owed: 0 };
+        return { id: p.id, kind: p.kind, room: p.room, x: p.x, y: p.y, name: p.name, condition: 100, breach: 0, patched: false, work: 0, owed: 0, breakerTripped:false };
       }),
       cargo: { toolkits: START_TOOLKITS, wallet: 0, walletSpent: 0, log: [] },
+      bulkheads: [{open:true},{open:true}],
+      equipment: {life:true,pump:true},
+      crewSurvival: Object.create(null),
+      filterSeconds:0,
       hits: 0
     };
   }
@@ -80,17 +90,25 @@
       if (!raw) return fresh();
       var saved = JSON.parse(raw);
       var s = fresh();
-      if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].air = clamp(num(r.air, 1), 0, 1); s.rooms[i].water = clamp(num(r.water, 0), 0, 1); s.rooms[i].fire = clamp(num(r.fire, 0), 0, 1); } });
+      if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].air = clamp(num(r.air, 1), 0, 1); s.rooms[i].water = clamp(num(r.water, 0), 0, 1); s.rooms[i].fire = clamp(num(r.fire, 0), 0, 1); s.rooms[i].smoke = clamp(num(r.smoke, 0), 0, 1); s.rooms[i].suppressant=clamp(num(r.suppressant,SUPPRESSION_CAP),0,SUPPRESSION_CAP); } });
+      if (Array.isArray(saved?.bulkheads)) s.bulkheads.forEach((door,i)=>{door.open=saved.bulkheads[i]?.open!==false;});
+      if (saved?.equipment) {s.equipment.life=saved.equipment.life!==false;s.equipment.pump=saved.equipment.pump!==false;}
       if (saved && Array.isArray(saved.parts)) saved.parts.forEach(function (p) {
         var own = s.parts.find(function (q) { return q.id === p.id; });
         if (!own) return;
-        own.condition = clamp(num(p.condition, 100), 0, 100); own.patched = !!p.patched; own.work = clamp(num(p.work, 0), 0, 1); own.owed = Math.max(0, num(p.owed, 0));
+        own.condition = clamp(num(p.condition, 100), 0, 100); own.patched = !!p.patched; own.work = clamp(num(p.work, 0), 0, 1); own.owed = Math.max(0, num(p.owed, 0)); own.breakerTripped=own.kind==="system"&&p.breakerTripped===true;
       });
       if (saved && saved.cargo) {
         s.cargo.toolkits = Math.max(0, Math.floor(num(saved.cargo.toolkits, START_TOOLKITS)));
         s.cargo.wallet = Math.max(0, Math.floor(num(saved.cargo.wallet, 0)));
         s.cargo.walletSpent = Math.max(0, Math.floor(num(saved.cargo.walletSpent, 0)));
       }
+      if (saved?.crewSurvival && typeof saved.crewSurvival === "object") {
+        Object.entries(saved.crewSurvival).slice(0,512).forEach(function ([id,v]) {
+          if (validCrewId(id)) s.crewSurvival[id] = normalizeSurvival(v);
+        });
+      }
+      s.filterSeconds=clamp(num(saved?.filterSeconds,0),0,60);
       s.hits = num(saved && saved.hits, 0);
       s.shipId = typeof saved?.shipId === "string" ? saved.shipId : "";
       s.parts.forEach(settle);
@@ -101,6 +119,69 @@
   }
   function num(v, d) { var n = Number(v); return v != null && v !== "" && isFinite(n) ? n : d; }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  // Calico's personal reserve is physical state, keyed by ship and roster slot.
+  // Provisional capacity; integer milliseconds/milli-HP avoid tick rounding drift.
+  const SUIT_MS = 60000, CREW_HP_MILLI = 100000;
+  function validCrewId(id) { return typeof id === "string" && /^[a-z][a-z0-9-]{0,63}$/.test(id); }
+  function normalizeSurvival(v) {
+    return { reserveMs:Math.round(clamp(num(v?.reserveMs,60000),0,60000)),
+      hpMilli:Math.round(clamp(num(v?.hpMilli,100000),0,100000)) };
+  }
+  function crewSurvival(id) {
+    if (!validCrewId(id)) return null;
+    const v = state.crewSurvival[id] || {reserveMs:SUIT_MS,hpMilli:CREW_HP_MILLI};
+    return {airSeconds:v.reserveMs/1000,health:v.hpMilli/1000,incapacitated:v.hpMilli===0};
+  }
+  // A live manual avatar may take temporary ownership of its existing roster slot.
+  // The lease is not saved and cannot cross ship changes.
+  const survivalClaims = new Map();
+  function isCrewSurvivalClaimed(id) { return survivalClaims.has(id); }
+  function claimCrewSurvival(id) {
+    if(!state.shipId || !validCrewId(id) || survivalClaims.has(id))return null;
+    const token={}, shipId=state.shipId;
+    survivalClaims.set(id,token);
+    const valid=()=>state.shipId===shipId&&survivalClaims.get(id)===token;
+    return {
+      read:()=>valid()?crewSurvival(id):null,
+      advance:(ms,room,resting,submerged)=>valid()&&advanceCrewSurvival(id,ms,room,resting,token,submerged),
+      surface:(ms,unsafe,recovery,airMode)=>valid()&&advanceSurfaceSurvival(id,ms,unsafe,recovery,token,airMode),
+      release:()=>{if(valid())survivalClaims.delete(id);}
+    };
+  }
+  function advanceCrewSurvival(id, elapsedMs, roomId, resting, token, submerged=false) {
+    if(survivalClaims.has(id)&&survivalClaims.get(id)!==token)return false;
+    if (!validCrewId(id) || !Number.isSafeInteger(elapsedMs) || elapsedMs<=0 || elapsedMs>1000) return false;
+    const room=state.rooms.find(r=>r.id===roomId);
+    if (!room) return false;
+    const old=state.crewSurvival[id] || {reserveMs:SUIT_MS,hpMilli:CREW_HP_MILLI};
+    const next={...old};
+    const heat=room.fire>.2?Math.round(8*room.fire*elapsedMs):0;
+    if(room.air<0.3||room.smoke>.65||submerged===true){
+      next.reserveMs=Math.max(0,old.reserveMs-elapsedMs);
+      next.hpMilli=Math.max(0,old.hpMilli-5*Math.max(0,elapsedMs-old.reserveMs));
+    }else{
+      next.reserveMs=Math.min(SUIT_MS,old.reserveMs+elapsedMs);
+      if(resting&&!heat)next.hpMilli=Math.min(CREW_HP_MILLI,old.hpMilli+5*elapsedMs);
+    }
+    if(heat)next.hpMilli=Math.max(0,next.hpMilli-heat);
+    if(next.reserveMs===old.reserveMs&&next.hpMilli===old.hpMilli)return false;
+    state.crewSurvival[id]=next;dirty=true;return true;
+  }
+  // The surface lease owns the same reserve and HP as the manual avatar
+  // aboard the ship. Ordinary breathable terrain never refills the suit.
+  function advanceSurfaceSurvival(id,ms,unsafe,recovery,token,airMode){
+    if(!validCrewId(id)||survivalClaims.get(id)!==token||!token||!Number.isSafeInteger(ms)||ms<=0||ms>1000)return false;
+    if(airMode!==undefined&&airMode!=="vacuum"&&airMode!=="refill")return false;
+    const old=state.crewSurvival[id]||{reserveMs:SUIT_MS,hpMilli:CREW_HP_MILLI};
+    const reserveMs=airMode==="vacuum"?Math.max(0,old.reserveMs-ms):
+      airMode==="refill"?Math.min(SUIT_MS,old.reserveMs+ms):old.reserveMs;
+    const asphyxia=airMode==="vacuum"?5*Math.max(0,ms-old.reserveMs):0;
+    const thermal=unsafe===true?2*ms:0;
+    const hp=asphyxia+thermal>0?Math.max(0,old.hpMilli-asphyxia-thermal):
+      airMode!=="vacuum"&&recovery===true&&old.hpMilli<25000?Math.min(25000,old.hpMilli+5*ms):old.hpMilli;
+    if(hp===old.hpMilli&&reserveMs===old.reserveMs)return false;
+    state.crewSurvival[id]={reserveMs,hpMilli:hp};dirty=true;return true;
+  }
   function hash(n) {
     var h = (n | 0) ^ 0x9e3779b9;
     h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
@@ -156,46 +237,155 @@
     return { room: room, plate: plate.id };
   }
 
-  function step(dt, medium) {
-    dt = Math.max(0, num(dt, 0));
-    if (!dt) return;
-    var water = medium === "water";
-    var rooms = state.rooms;
-    var life = part("life"), pump = part("pump");
-    rooms.forEach(function (r, i) {
-      var leak = partsIn(i).reduce(function (sum, p) { return sum + (p.kind === "plate" ? p.breach : 0); }, 0);
-      if (leak > 0) {
-        if (water) r.water = clamp(r.water + leak * 0.5 * dt, 0, 1);
-        else r.air = clamp(r.air - leak * 0.6 * dt, 0, 1);
-      }
+  // A consumable cartridge improves existing life support, not a second air store.
+  const FILTER_SECONDS=60;
+  function filterRemaining(){return state.filterSeconds;}
+  function canInstallFilter(){return !!state.shipId&&state.filterSeconds<=0&&part("life").condition>25;}
+  function installFilter(){
+    if(!canInstallFilter())return false;
+    state.filterSeconds=FILTER_SECONDS;dirty=true;save();return true;
+  }
+  // Actual compartments share gas and liquid inventories only through open doors.
+  const DOOR_X=[-2,2];
+  const VOLUMES=ROOMS.map(r=>r.x1-r.x0);
+  function setBulkhead(index,open){
+    const door=state.bulkheads[index];
+    if(!door||typeof open!=="boolean")return false;
+    door.open=open;dirty=true;save();return true;
+  }
+  function toggleBulkhead(index){
+    const door=state.bulkheads[index];return door?setBulkhead(index,!door.open):false;
+  }
+  function constrainCrewX(from,to,radius=.22){
+    if(!Number.isFinite(from)||!Number.isFinite(to))return from;
+    let result=to;
+    state.bulkheads.forEach((door,i)=>{
+      if(door.open)return;
+      const x=DOOR_X[i];
+      if(from<=x&&result>x-radius)result=Math.min(result,x-radius);
+      else if(from>x&&result<x+radius)result=Math.max(result,x+radius);
     });
-    // Open bulkheads: air and water level out between neighbours.
-    for (var i = 0; i + 1 < rooms.length; i += 1) {
-      var a = rooms[i], b = rooms[i + 1];
-      var fa = (a.air - b.air) * 0.4 * dt; a.air -= fa; b.air += fa;
-      var fw = (a.water - b.water) * 0.35 * dt; a.water -= fw; b.water += fw;
+    return result;
+  }
+  function setEquipment(id,on){
+    if(!Object.prototype.hasOwnProperty.call(state.equipment,id)||typeof on!=="boolean")return false;
+    state.equipment[id]=on;dirty=true;save();return true;
+  }
+  // Draining a flooded compartment does not automatically restart a circuit.
+  function breakerStatus(id){
+    const p=part(id),limit=BREAKER_WATER[id];
+    if(!p||limit===undefined)return null;
+    const water=state.rooms[p.room].water;
+    return {tripped:p.breakerTripped===true,water,limit,flooded:water>=limit,
+      resettable:p.breakerTripped===true&&water<=limit-RESET_MARGIN&&p.condition>25};
+  }
+  function wetFactor(id){
+    const b=breakerStatus(id);
+    if(!b)return 1;
+    if(b.tripped||b.flooded)return 0;
+    return clamp((b.limit-b.water)/RESET_MARGIN,.20,1);
+  }
+  function refreshBreakers(){
+    let changed=false;
+    for(const p of state.parts){
+      if(p.kind!=="system"||p.breakerTripped||state.rooms[p.room].water<BREAKER_WATER[p.id])continue;
+      p.breakerTripped=true;changed=true;
     }
-    // Life support refills the air, the pump drains the water of its compartment; both work as well as they are.
-    if (life.condition > 25) rooms.forEach(function (r) { r.air = clamp(r.air + 0.04 * dt * life.condition / 100, 0, 1); });
-    if (pump.condition > 25) rooms[pump.room].water = clamp(rooms[pump.room].water - 0.12 * dt * pump.condition / 100, 0, 1);
-    // Fire: only inside and only where there is air (owner 28.11.2026: no fire in open space). It eats the air and
-    // burns the systems of its compartment.
-    rooms.forEach(function (r, i) {
-      if (r.air < 0.15 || r.water > 0.6) { r.fire = 0; return; }
-      if (r.fire <= 0) return;
-      r.fire = clamp(r.fire + 0.04 * dt * r.air, 0, 1);
-      r.air = clamp(r.air - 0.05 * r.fire * dt, 0, 1);
-      partsIn(i).forEach(function (p) { if (p.kind === "system") p.condition = clamp(p.condition - 6 * r.fire * dt, 0, 100); });
-    });
-    saveClock += dt;
-    if (dirty && saveClock > 2) save();
+    if(changed)dirty=true;
+    return changed;
+  }
+  function resetBreaker(id){
+    if(!breakerStatus(id)?.resettable)return false;
+    part(id).breakerTripped=false;
+    dirty=true;save();return true;
+  }
+  function electricalPower(){return clamp(part("engine").condition/30,0,1)*wetFactor("engine");}
+  function systemPower(id){
+    const p=part(id);
+    if(!p||p.kind!=="system")return 0;
+    return clamp(p.condition/100,0,1)*wetFactor(id)*(id==="engine"?1:electricalPower());
+  }
+  function equipmentPower(id){
+    const device=part(id);
+    if(!device||!state.equipment[id]||device.condition<=25)return 0;
+    return systemPower(id);
+  }
+  function handPump(room,dt){
+    const r=state.rooms[room];if(!r)return false;
+    const before=r.water;r.water=Math.max(0,r.water-.16*clamp(num(dt,0),0,1));
+    if(r.water!==before)dirty=true;
+    return true;
+  }
+  // Conservative exchange in concentration units, weighted by compartment volume.
+  function exchange(a,b,field,rate,dt,va,vb){
+    const amount=(a[field]-b[field])*(-Math.expm1(-rate*dt))*va*vb/(va+vb);
+    a[field]-=amount/va;b[field]+=amount/vb;
+  }
+  function step(dt, medium) {
+    dt=clamp(num(dt,0),0,10);
+    if(!dt)return;
+    const water=medium==="water",rooms=state.rooms;
+    const leaks=[0,0,0];
+    state.parts.forEach(p=>{if(p.kind==="plate")leaks[p.room]+=p.breach;});
+    const n=Math.ceil(dt/.1),elapsed=dt/n;
+    let changed=false;
+    for(let i=0;i<n;i++){
+      rooms.forEach((r,j)=>{
+        if(leaks[j]>0){
+          changed=true;
+          if(water)r.water=clamp(r.water+leaks[j]*.5*elapsed,0,1);
+          else{r.air=clamp(r.air-leaks[j]*.6*elapsed,0,1);r.smoke*=Math.exp(-leaks[j]*elapsed);}
+        }
+      });
+      // A vacuum/fire-suppressed compartment cannot ignite a neighbour before its own fire is extinguished.
+      rooms.forEach(r=>{if(r.air<.15||r.water>.6){if(r.fire>0)changed=true;r.fire=0;}});
+      state.bulkheads.forEach((door,j)=>{
+        if(!door.open)return;
+        const a=rooms[j],b=rooms[j+1],va=VOLUMES[j],vb=VOLUMES[j+1];
+        exchange(a,b,"water",.75,elapsed,va,vb);
+        if(Math.max(a.water,b.water)<.95){
+          exchange(a,b,"air",.85,elapsed,va,vb);
+          exchange(a,b,"smoke",.8,elapsed,va,vb);
+        }
+        const heat=(a.fire-b.fire)*.045*elapsed;
+        if(heat>0&&a.fire>.55&&a.air>=.15&&a.water<=.6&&b.air>.3&&b.water<.5)b.fire=clamp(b.fire+heat,0,1);
+        if(heat<0&&b.fire>.55&&b.air>=.15&&b.water<=.6&&a.air>.3&&a.water<.5)a.fire=clamp(a.fire-heat,0,1);
+      });
+      if(refreshBreakers())changed=true;
+      const life=equipmentPower("life"),pump=equipmentPower("pump");
+      const boosted=life>0?Math.min(elapsed,state.filterSeconds):0;
+      if(boosted){state.filterSeconds=Math.max(0,state.filterSeconds-boosted);if(state.filterSeconds<1e-8)state.filterSeconds=0;dirty=true;}
+      rooms.forEach((r,j)=>{
+        if(r.air<1||r.water>0||r.fire>0||r.smoke>0)changed=true;
+        if(r.air<.15||r.water>.6)r.fire=0;
+        else if(r.fire>0){
+          r.fire=clamp(r.fire+.04*elapsed*r.air,0,1);
+          r.air=clamp(r.air-.05*r.fire*elapsed,0,1);
+          r.smoke=clamp(r.smoke+.2*r.fire*elapsed,0,1);
+          partsIn(j).forEach(p=>{if(p.kind==="system")p.condition=clamp(p.condition-6*r.fire*elapsed,0,100);});
+        }
+        r.air=clamp(r.air+life*(.04*elapsed+.02*boosted),0,1);
+        r.smoke=clamp(r.smoke-(.012+.06*life)*elapsed,0,1);
+        // Local extinguishing stations recharge from existing powered
+        // life-support machinery only after the room is secure.
+        if(r.fire<=.01&&r.water<.35&&r.air>=.4&&life>0&&r.suppressant<SUPPRESSION_CAP){
+          r.suppressant=Math.min(SUPPRESSION_CAP,r.suppressant+SUPPRESSION_REFILL*life*elapsed);
+          changed=true;
+        }
+      });
+      rooms[1].water=clamp(rooms[1].water-.12*pump*elapsed,0,1);
+    }
+    if(changed)dirty=true;
+    saveClock+=dt;
+    if(dirty&&saveClock>2)save();
   }
 
   /** Puts out fire in a compartment (a crew member with the extinguisher / pump control there). */
   function douse(room, dt) {
     var r = state.rooms[room];
     if (!r) return 0;
-    r.fire = clamp(r.fire - 0.3 * num(dt, 0), 0, 1);
+    const amount=Math.min(r.fire,r.suppressant,SUPPRESSION_RATE*clamp(num(dt,0),0,10));
+    if(amount>0){r.fire=Math.max(0,r.fire-amount);r.suppressant=Math.max(0,r.suppressant-amount);dirty=true;}
     return r.fire;
   }
 
@@ -276,6 +466,7 @@
   /** The part a crew member standing at (x, y) in the hold can work on: the nearest within reach. */
   function canReach(p, x, y) {
     if (!p || Math.abs(x - p.x) >= 1.1) return false;
+    if (Math.abs(constrainCrewX(x,p.x,0)-p.x)>1e-6) return false;
     // An upper plate can be welded from the dry floor using an extended repair tool.
     if (p.kind === "plate" && p.y > 0 && y < -0.8) return true;
     return Math.abs(y - p.y) <= (p.kind === "plate" ? 1.3 : 1.6);
@@ -308,7 +499,7 @@
     if (!p) return 0;
     var r = state.rooms[p.room];
     if (r.air < 0.3 || r.water >= 0.5) return 0;
-    return clamp(p.condition / 100, 0, 1);
+    return systemPower(id);
   }
 
   function setShieldFocus(room) { shieldFocus = clamp(Math.round(num(room, 1)), 0, 2); return shieldFocus; }
@@ -316,6 +507,7 @@
   function setShip(info) {
     var size = String(info && info.size || "").toLowerCase().replace(/\s+/g, "-").replace(/^xxsmall$/, "xx-small").replace(/^xsmall$/, "x-small");
     const id = String(info && info.id || "");
+    if(id!==state.shipId)survivalClaims.clear();
     // Migrate the unbound legacy hull once; preserve existing shared cargo accounting.
     // Keyed records contain only physical damage, not cargo or wallet data.
     if (id && state.shipId && state.shipId !== id) {
@@ -345,7 +537,10 @@
     return available();
   }
 
-  function factor(id) { var p = part(id); return 0.35 + 0.65 * (p ? p.condition : 100) / 100; }
+  function factor(id) {
+    var p=part(id);
+    return (.35+.65*(p?p.condition:100)/100)*wetFactor(id)*(id==="engine"?1:electricalPower());
+  }
   function effects() {
     var plates = state.parts.filter(function (p) { return p.kind === "plate"; });
     return {
@@ -374,7 +569,7 @@
     dirty = false;
     try {
       if (root.localStorage) {
-        const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, hits: state.hits };
+        const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, bulkheads: state.bulkheads, equipment: state.equipment, hits: state.hits, crewSurvival: state.crewSurvival, filterSeconds:state.filterSeconds };
         root.localStorage.setItem(KEY, JSON.stringify({ ...physical, cargo: { toolkits: state.cargo.toolkits, wallet: state.cargo.wallet, walletSpent: state.cargo.walletSpent } }));
         if (physical.shipId) root.localStorage.setItem(damageKey(physical.shipId), JSON.stringify(physical));
       }
@@ -388,7 +583,10 @@
     ship: function () { return state; },
     hit: hit,
     step: step,
+    setBulkhead,toggleBulkhead,constrainCrewX,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
+    breakerStatus,resetBreaker,systemPower,
     douse: douse,
+    SUPPRESSION_CAP:SUPPRESSION_CAP,
     repair: repair,
     partAt: partAt,
     canReach: canReach,
@@ -410,6 +608,11 @@
     setWalletToolkits: setWalletToolkits,
     TOOLKIT_MINT: TOOLKIT_MINT,
     postPower: postPower,
+    crewSurvival: crewSurvival,
+    filterRemaining,canInstallFilter,installFilter,
+    claimCrewSurvival: claimCrewSurvival,
+    isCrewSurvivalClaimed: isCrewSurvivalClaimed,
+    advanceCrewSurvival: advanceCrewSurvival,
     posts: function () { return posts; },
     POSTS: POSTS,
     save: save,

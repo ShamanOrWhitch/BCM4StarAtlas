@@ -63,7 +63,7 @@ test("a successful Warp automatically enters the selected destination without a 
   const finish = section(warp, "function finishTube(success)", "function isOniCssDestination");
   assert.doesNotMatch(warp, /data-tube-continue|tubeContinue/);
   assert.match(finish, /Автоматический вход в сектор/);
-  assert.match(finish, /window\.setTimeout\(\(\) => \{[\s\S]{0,110}if \(state\.mode === "result"\) confirmTubeArrival\(\)/);
+  assert.match(finish, /window\.setTimeout\(\(\) => \{[\s\S]{0,110}if \(canConfirmWarpArrival\(state,ticket\)\) confirmTubeArrival\(\)/);
   assert.doesNotMatch(finish, /returnToOniCss\(\)/);
   const confirm = section(warp, "function confirmTubeArrival()", "function returnToOniCss()");
   assert.match(confirm, /isOniCssDestination\(state\.target\)/);

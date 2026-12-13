@@ -9,10 +9,16 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { libraryUrl } from "../mesh-url";
-import { doorsOpen, roomRect, FUSE, type Board } from "./core";
+import { bake } from "../island/bake";
+import { createMobImpactTracker } from "../spring";
+import { doorsOpen, relayOpen, roomRect, FUSE, type Board } from "./core";
 
 /** Mob models made by tools/supaflex/generate-mobs.mjs (Dr Arena, 08.12.2026) into mesh/library/supaflex/. */
 const MOB_KINDS = ["b", "d", "s", "k", "r", "w"] as const;
+const V2_BEETLE_LEGS: Array<[string, number]> = [
+  ["leg_L1",0],["leg_L2",1],["leg_L3",0],
+  ["leg_R1",1],["leg_R2",0],["leg_R3",1],
+];
 /** Walking legs of a model and their gait phase (0 / 1): a tripod for the bug, diagonal pairs for the кусач. */
 const MOB_LEGS: Record<string, Array<[string, number]>> = {
   b: [["leg_FL", 0], ["leg_FM", 1], ["leg_FR", 0], ["leg_BL", 1], ["leg_BM", 0], ["leg_BR", 1]],
@@ -37,13 +43,19 @@ const TRACES = [
 ];
 const PADS = [[[30, 22], [58, 44], [20, 52], [50, 30]], [[26, 40], [44, 24], [34, 46]], [[32, 32], [22, 22], [42, 42]], [[50, 50], [36, 36]]];
 
-function circuit(trace: string, base: string, kind = 0) {
+function circuit(trace: string, base: string, kind = 0, surface?: CanvasImageSource) {
   const c = document.createElement("canvas");
   c.width = 64;
   c.height = 64;
   const g = c.getContext("2d")!;
   g.fillStyle = base;
   g.fillRect(0, 0, 64, 64);
+  if (surface) {
+    // A subtle authored pattern, with the side colour and circuit traces kept.
+    g.globalAlpha = .30;
+    g.drawImage(surface,0,0,64,64);
+    g.globalAlpha = 1;
+  }
   g.strokeStyle = trace;
   g.globalAlpha = 0.55;
   g.lineWidth = 2;
@@ -155,6 +167,28 @@ function diskette() {
   });
 }
 
+// Arena item stock: one cell still means one mesh/draw. Room gates (G) and armed
+// diskettes deliberately retain their different puzzle-warning visuals.
+const ITEM_FILES = ["rock", "chip", "exit", "pill", "diskette", "button"] as const;
+type ItemFile = typeof ITEM_FILES[number];
+type ItemKey = Exclude<ItemFile, "exit"> | "exitOpen" | "exitShut";
+export function stockItemKey(cell: string, exitOpen: boolean): ItemKey | null {
+  switch (cell) {
+    case "o": return "rock";
+    case "*": return "chip";
+    case "E": return exitOpen ? "exitOpen" : "exitShut";
+    case "p": return "pill";
+    case "f": return "diskette";
+    case "_": return "button";
+    default: return null;
+  }
+}
+const ITEM_WIDTH: Record<ItemKey, number> = {
+  rock: .86, chip: .56, exitOpen: .82, exitShut: .82,
+  pill: .56, diskette: .62, button: .82,
+};
+const ITEM_EXTRA_TRIANGLE_BUDGET = 8000;
+
 export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x070a10);
@@ -222,6 +256,10 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     plate: m(new THREE.MeshStandardMaterial({ color: 0x8a1818, emissive: 0x400808, emissiveIntensity: 0.5 })),
     plateOn: m(new THREE.MeshStandardMaterial({ color: 0xff3030, emissive: 0xff2020, emissiveIntensity: 1 })),
     door: m(new THREE.MeshStandardMaterial({ color: 0xc08a30, metalness: 0.7, roughness: 0.35 })),
+    relayPad:m(new THREE.MeshStandardMaterial({color:0x782cc7,emissive:0x461080,emissiveIntensity:.7,metalness:.4})),
+    relayWeight:m(new THREE.MeshStandardMaterial({color:0xd5aaff,emissive:0x9a4cff,emissiveIntensity:.8,metalness:.65,roughness:.28})),
+    relayDoor:m(new THREE.MeshStandardMaterial({color:0x723ba0,emissive:0x2d084c,emissiveIntensity:.7,metalness:.65})),
+    relayLive:m(new THREE.MeshStandardMaterial({color:0xd49cff,emissive:0x9a4cff,emissiveIntensity:1.2,metalness:.35})),
     ball: m(new THREE.MeshStandardMaterial({ color: 0xffd84a, roughness: 0.4, emissive: 0x402a00, emissiveIntensity: 0.4 })),
     eye: m(new THREE.MeshBasicMaterial({ color: 0x101010 })),
     gateShut: m(new THREE.MeshStandardMaterial({ color: 0x1a3a48, emissive: 0x081820, emissiveIntensity: 0.4 })),
@@ -234,7 +272,7 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   scene.add(root);
   let builtFor: Board | null = null;
   let base: THREE.Mesh | null = null;
-  let cells: THREE.Mesh[][] = [];
+  let cells: (THREE.Mesh | null)[][] = [];
   // The ball (owner 04.12.2026: "колобку анимацию при движении — движение нижней челюсти, типа жуёт"): a head with its
   // eyes on the face toward the camera and a lower jaw hinged under them; the mouth shows dark when the jaw drops.
   // The sphere is cut across its front (toward the camera, -y): the chin cap is the jaw. It swings down round the
@@ -275,10 +313,125 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   // load — its mob keeps the simple shape below, so the board never waits for the network.
   const mobModels: Partial<Record<string, THREE.Object3D>> = {};
   let disposed = false;
+  const TILE_SURFACES = [
+    ["grass","cracked_stone","gray_masonry"],
+    ["blue_glass","ice_cracks","riveted_metal"],
+  ] as const;
+  const tileLoader = new THREE.TextureLoader();
+  TILE_SURFACES.forEach((names, side) => names.forEach((name, kind) => {
+    void tileLoader.loadAsync(libraryUrl("supaflex/tiles/supaflex_tile_" + name + ".png")).then(tex => {
+      try {
+        if (disposed || tex.image.width !== 128 || tex.image.height !== 128) return;
+        const mat = MAT.kinds[side][kind];
+        const tone = SIDE_TONE[side];
+        const replacement = circuit(tone.trace, "#" + tone.board.toString(16).padStart(6,"0"),kind,tex.image);
+        const previous = mat.map;
+        mat.map = replacement;
+        mat.emissiveMap = replacement;
+        mat.needsUpdate = true;
+        previous?.dispose();
+      } finally { tex.dispose(); }
+    }).catch(() => { /* fallback is the existing circuit material */ });
+  }));
   const modelLoader = new GLTFLoader();
+  const itemModels: Partial<Record<ItemKey, { geometry: THREE.BufferGeometry; triangles: number; halfHeight: number }>> = {};
+  const itemMat = m(new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: .58, metalness: .18, side: THREE.DoubleSide,
+  }));
+  const itemExitOpenMat = m(new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: .52, metalness: .15, side: THREE.DoubleSide,
+    emissive: 0xff5410, emissiveIntensity: .18,
+  }));
+  function releaseItemSource(source: THREE.Object3D) {
+    const geometry = new Set<THREE.BufferGeometry>(), material = new Set<THREE.Material>();
+    const textures = new Set<THREE.Texture>();
+    source.traverse(o => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      geometry.add(mesh.geometry);
+      for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) material.add(mat);
+    });
+    geometry.forEach(x => x.dispose());
+    material.forEach(x => {
+      for (const value of Object.values(x)) if (value instanceof THREE.Texture) textures.add(value);
+      x.dispose();
+    });
+    textures.forEach(x => x.dispose());
+  }
+  function bakeItem(source: THREE.Object3D, item: ItemKey) {
+    const exit = item === "exitOpen" || item === "exitShut";
+    const mesh = bake(source, ITEM_WIDTH[item], exit ? "y" : "xz");
+    const geometry = mesh.geometry;
+    try {
+      // Models are Y-up. The board lies in XY with Z up. Exit faces the camera
+      // like the original torus; other items lie on the board.
+      if (!exit) geometry.rotateX(Math.PI / 2);
+      geometry.computeBoundingBox();
+      const bounds = geometry.boundingBox!;
+      const size = bounds.getSize(new THREE.Vector3());
+      const center = bounds.getCenter(new THREE.Vector3());
+      const factor = Math.min(1, ITEM_WIDTH[item] / Math.max(.001, size.x, size.y), .86 / Math.max(.001, size.z));
+      geometry.translate(-center.x, -center.y, -center.z);
+      geometry.scale(factor, factor, factor);
+      geometry.computeBoundingSphere();
+      const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
+      if (!Number.isFinite(triangles) || triangles < 1 || triangles > 1500) throw new Error("item triangle budget");
+      geos.push(geometry);
+      itemModels[item] = { geometry, triangles, halfHeight: size.z * factor / 2 };
+    } catch (error) {
+      geometry.dispose();
+      throw error;
+    }
+  }
+  for (const file of ITEM_FILES) {
+    void modelLoader.loadAsync(libraryUrl("supaflex/supaflex_item_" + file + ".glb")).then(gltf => {
+      const source = gltf.scene;
+      try {
+        if (disposed) return;
+        if (file === "exit") {
+          // The GLB supplies mutually exclusive state subtrees; never bake both.
+          for (const state of ["exitOpen", "exitShut"] as const) {
+            const variant = source.clone(true);
+            const hidden = variant.getObjectByName(state === "exitOpen" ? "closed_state" : "open_state");
+            const shown = variant.getObjectByName(state === "exitOpen" ? "open_state" : "closed_state");
+            if (!hidden?.parent || !shown) continue;
+            hidden.parent.remove(hidden);
+            bakeItem(variant, state);
+          }
+        } else bakeItem(source, file);
+      } finally { releaseItemSource(source); }
+    }).catch(() => { /* primitive cell remains playable */ });
+  }
+  const holeModels: Array<THREE.BufferGeometry | undefined> = [];
+  for (const [side, color] of ["green", "yellow"].entries()) {
+    void modelLoader.loadAsync(libraryUrl("supaflex/mobs-v2/supaflex_hole_" + color + ".glb")).then(gltf => {
+      const source = gltf.scene;
+      try {
+        if (disposed) return;
+        // Retain the dark center, not an invisible gap revealing the board.
+        const center = new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,.04,24),
+          new THREE.MeshStandardMaterial({color:0x020305,roughness:1}));
+        source.add(center);
+        const mesh = bake(source,.76,"xz");
+        const geometry = mesh.geometry;
+        geometry.rotateX(Math.PI / 2);
+        geometry.computeBoundingSphere();
+        const count = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
+        if (count > 500 || count <= 0) { geometry.dispose(); return; }
+        geos.push(geometry);
+        holeModels[side] = geometry;
+      } finally { releaseItemSource(source); }
+    }).catch(() => { /* original dark hole remains */ });
+  }
+  // V2 models have the same triangle/primitive budgets as the playable v1 mobs.
+  // Keep the old source as a network fallback; do not introduce unsupported g/t AI.
   for (const kind of MOB_KINDS) {
-    modelLoader.loadAsync(libraryUrl(`supaflex/supaflex_mob_${kind}.glb`)).then((gltf) => {
-      if (disposed) return;
+    modelLoader.loadAsync(libraryUrl(`supaflex/mobs-v2/supaflex_mob_${kind}.glb`))
+      .catch(error => {
+        if (disposed) throw error;
+        return modelLoader.loadAsync(libraryUrl(`supaflex/supaflex_mob_${kind}.glb`));
+      }).then((gltf) => {
+      if (disposed) { releaseItemSource(gltf.scene); return; }
       gltf.scene.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
@@ -347,6 +500,9 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     return grp;
   }
   /** One mesh per mob of the board, gliding from its last cell. */
+  const mobImpact=createMobImpactTracker();
+  let mobImpactPhase=-1;
+  let mobImpactSide=-1;
   let mobMeshes: THREE.Group[] = [];
   let mobFrom: Array<{ x: number; y: number; t0: number }> = [];
 
@@ -361,6 +517,7 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   const toY = (b: Board, y: number) => (b.h - 1) / 2 - y;
 
   function build(b: Board) {
+    mobImpact.reset();mobImpactPhase=b.phase;mobImpactSide=b.player.side;
     root.clear();
     root.add(ball);
     base = new THREE.Mesh(g(new THREE.BoxGeometry(b.w + 0.4, b.h + 0.4, 0.3)), MAT.base[0]);
@@ -368,8 +525,14 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     root.add(base);
     cells = [];
     for (let y = 0; y < b.h; y += 1) {
-      const row: THREE.Mesh[] = [];
+      const row: (THREE.Mesh | null)[] = [];
       for (let x = 0; x < b.w; x += 1) {
+        const r = b.rooms;
+        if (r?.sizes) {
+          const index = r.order.indexOf(Math.floor(y/r.rh)*r.cols+Math.floor(x/r.rw));
+          const size = r.sizes[index];
+          if (!size || x%r.rw>=size[0] || y%r.rh>=size[1]) { row.push(null); continue; }
+        }
         const mesh = new THREE.Mesh(GEO.board, MAT.board[0]);
         mesh.userData = { x, y };
         mesh.position.set(toX(b, x), toY(b, y), 0);
@@ -397,12 +560,16 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   let lastNow = 0;
   function frame(b: Board) {
     if (!b.rooms) {
-      const span = Math.max(b.w * 0.62, b.h);
+      const span = Math.max(b.w * 0.62, b.h, b.w*.85/Math.max(.35,camera.aspect));
       camera.position.set(0, -span * 0.55, span * 1.55);
       camera.lookAt(0, -0.3, 0);
       return;
     }
-    const span = Math.max((b.rooms.rw + 5) * 0.62, b.rooms.rh + 5);
+    const q = roomRect(b), rw = q[2]-q[0]+1, rh=q[3]-q[1]+1;
+    const wide = rw > 21 || rh > 11;
+    const visibleW = wide ? Math.min(rw,21) : rw;
+    const visibleH = wide ? Math.min(rh,11) : rh;
+    const span = Math.max((visibleW + 5) * 0.62, visibleH + 5, (visibleW + 2) * 0.85 / Math.max(.35,camera.aspect));
     camera.position.set(look.x, look.y - span * 0.55, span * 1.55);
     camera.lookAt(look.x, look.y - 0.3, 0);
   }
@@ -418,7 +585,8 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       case "#": {
         // A room's frame is plain dark steel, set lower; the hardware modules with hazard stripes stand inside.
         const r = b.rooms, x = mesh.userData.x, y = mesh.userData.y;
-        const rim = r ? x % r.rw === 0 || x % r.rw === r.rw - 1 || y % r.rh === 0 || y % r.rh === r.rh - 1 : x === 0 || y === 0 || x === b.w - 1 || y === b.h - 1;
+        const size = r?.sizes?.[r.order.indexOf(Math.floor(y/r.rh)*r.cols+Math.floor(x/r.rw))];
+        const rim = r ? x % r.rw === 0 || x % r.rw === (size?.[0]??r.rw) - 1 || y % r.rh === 0 || y % r.rh === (size?.[1]??r.rh) - 1 : x === 0 || y === 0 || x === b.w - 1 || y === b.h - 1;
         mesh.geometry = GEO.wall; mesh.material = rim ? MAT.frame : MAT.wall; mesh.position.z = rim ? 0.12 : 0.33;
         break;
       }
@@ -434,6 +602,12 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       }
       case "O": mesh.geometry = GEO.hole; mesh.material = MAT.hole; mesh.rotation.x = Math.PI / 2; mesh.position.z = 0.02; break;
       case "_": mesh.geometry = GEO.plate; mesh.material = MAT.plate; mesh.position.z = 0.03; break;
+      case "j": mesh.geometry=GEO.plate;mesh.material=MAT.relayPad;mesh.position.z=.03;break;
+      case "Q": {
+        const powered=relayOpen(b,s,mesh.userData.x,mesh.userData.y);
+        mesh.geometry=powered?GEO.plate:GEO.door;mesh.material=powered?MAT.relayLive:MAT.relayDoor;
+        mesh.position.z=powered?.03:.35;break;
+      }
       case "%": mesh.geometry = GEO.fragile; mesh.material = MAT.fragile; mesh.position.z = 0.24; break;
       case "p": mesh.geometry = GEO.pill; mesh.material = MAT.pill; mesh.position.z = 0.32; mesh.rotation.set(0, 0, now * 0.003); mesh.rotation.x = Math.PI / 2 - 0.5; break;
       case "f": mesh.geometry = GEO.disk; mesh.material = MAT.disk; mesh.position.z = 0.12 + Math.sin(now * 0.004 + mesh.userData.x) * 0.04; break;
@@ -446,7 +620,7 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   function animateModel(mb: Board["mobs"][number], grp: THREE.Group, parts: Record<string, THREE.Object3D>, i: number, now: number, glideK: number) {
     const hunting = mb.mode === "hunt";
     grp.position.z = MOB_FLOOR;
-    const legs = MOB_LEGS[mb.kind];
+    const legs = mb.kind === "b" && parts.leg_L1 ? V2_BEETLE_LEGS : MOB_LEGS[mb.kind];
     if (legs) {
       const gait = glideK < 1 ? 0.5 : 0.08, pace = hunting ? 0.05 : 0.03;
       for (const [name, phase] of legs) { const leg = parts[name]; if (leg) leg.rotation.y = Math.sin(now * pace + phase * Math.PI + i) * gait; }
@@ -455,6 +629,11 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       grp.position.z = MOB_FLOOR + 0.2 + Math.sin(now * 0.006 + i) * 0.05;
       if (parts.rotor_L) parts.rotor_L.rotation.y = now * 0.03;
       if (parts.rotor_R) parts.rotor_R.rotation.y = -now * 0.03;
+      else if (parts.rotor_blades_R && parts.rotor_arm_R) {
+        // Some V2 exports flatten the right rotor. Reparenting would change
+        // its authored origin; the blade mesh itself still spins around Y.
+        parts.rotor_blades_R.rotation.y = -now * 0.03;
+      }
     } else if (mb.kind === "s") {
       const w = 1 + Math.sin(now * 0.008 + i) * 0.08;
       grp.scale.set(w, w, 2 - w);
@@ -472,17 +651,24 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       grp.visible = grp.visible && (mb.mode === "warn" || mb.mode === "up");
       if (parts.mound) parts.mound.visible = mb.mode === "warn" || mb.mode === "up";
       if (parts.body) parts.body.visible = mb.mode === "up";
+      if (parts.body_rise) {
+        parts.body_rise.visible = mb.mode === "up";
+        parts.body_rise.position.y = .15 + (mb.mode === "up" ? Math.sin(now * .01 + i) * .025 : 0);
+      }
       if (mb.mode === "up") grp.position.z = MOB_FLOOR + Math.sin(now * 0.01 + i) * 0.03 - 0.03;
       grp.rotation.z += Math.sin(now * 0.005 + i) * 0.25;
     }
   }
 
   let w = 0, h = 0;
+  const renderSize=new THREE.Vector2();
   function resize() {
     const canvas = renderer.domElement;
     const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
-    if (cw === w && ch === h) return;
+    renderer.getSize(renderSize);
+    if (cw === w && ch === h && renderSize.x===cw && renderSize.y===ch) return;
     w = cw; h = ch;
+    renderer.setSize(w,h,false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
@@ -490,6 +676,7 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
   function render(b: Board, now: number) {
     resize();
     if (b !== builtFor) build(b);
+    else if(!b.rooms)frame(b);
     const s = b.player.side;
     // A new tick: note where each moved rock came from, and where the ball was.
     if (b.ticks !== lastTicks) {
@@ -521,7 +708,9 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       const e = 1 - Math.exp(-dt * 5);
       // The whole room in view, leaning toward the ball.
       const q = roomRect(b);
-      const tx = toX(b, (q[0] + q[2]) / 2) * 0.6 + toX(b, b.player.x) * 0.4, ty = toY(b, (q[1] + q[3]) / 2) * 0.6 + toY(b, b.player.y) * 0.4;
+      const wide=q[2]-q[0]+1>21||q[3]-q[1]+1>11;
+      const follow=wide ? .9 : .4;
+      const tx = toX(b, (q[0] + q[2]) / 2) * (1-follow) + toX(b, b.player.x) * follow, ty = toY(b, (q[1] + q[3]) / 2) * (1-follow) + toY(b, b.player.y) * follow;
       look.x += (tx - look.x) * e;
       look.y += (ty - look.y) * e;
       frame(b);
@@ -530,8 +719,10 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
     const r = b.rooms;
     const doneUpTo = r ? r.at : 0;
     const roomOf = (x: number, y: number) => (r ? r.order.indexOf(Math.floor(y / r.rh) * r.cols + Math.floor(x / r.rw)) : 0);
+    let itemExtraTriangles = 0;
     for (let y = 0; y < b.h; y += 1) for (let x = 0; x < b.w; x += 1) {
       const mesh = cells[y][x];
+      if (!mesh) continue;
       if (r && (Math.abs(x - cx) > VIEW.x || Math.abs(y - cy) > VIEW.y)) { mesh.visible = false; continue; }
       const c = cellsOf.cells[y][x];
       dress(mesh, c, b, s, cellsOf.plates[y][x], now);
@@ -548,6 +739,32 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
         mesh.position.y -= gl.dy * (1 - k);
         mesh.rotation.z = -gl.dx * (1 - k) * 1.2;
         if (k >= 1) glide.delete(x + ":" + y);
+      }
+      const hole = c === "O" ? holeModels[s] : undefined;
+      if (mesh.visible && hole) {
+        const extra = Math.max(0, (hole.index?.count ?? hole.attributes.position.count) / 3 -
+          (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3);
+        if (itemExtraTriangles + extra <= ITEM_EXTRA_TRIANGLE_BUDGET) {
+          itemExtraTriangles += extra;
+          mesh.geometry = hole;
+          mesh.material = itemMat;
+          mesh.rotation.set(0,0,0);
+        }
+      }
+      const relayWeight=c==="o"&&!!cellsOf.relayPlates?.[y]?.[x];
+      if(relayWeight){mesh.material=MAT.relayWeight;mesh.position.z+=.06;}
+      const itemKey = relayWeight?null:stockItemKey(c, b.cores >= b.need);
+      const item = itemKey && itemModels[itemKey];
+      if (mesh.visible && item && itemKey) {
+        const previousTriangles = (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3;
+        const extra = Math.max(0, item.triangles - previousTriangles);
+        if (itemExtraTriangles + extra <= ITEM_EXTRA_TRIANGLE_BUDGET) {
+          itemExtraTriangles += extra;
+          mesh.geometry = item.geometry;
+          mesh.material = itemKey === "exitOpen" ? itemExitOpenMat : itemMat;
+          mesh.position.z = Math.max(mesh.position.z, .07 + item.halfHeight);
+          if (itemKey === "pill") mesh.rotation.x = 0;
+        }
       }
     }
     // The ball rolls from its last cell into its new one.
@@ -581,6 +798,8 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       fx.mesh.scale.setScalar(0.4 + k3 * 1.1);
       (fx.mesh.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - k3);
     }
+    if(mobImpactPhase!==b.phase||mobImpactSide!==s){mobImpact.reset();mobImpactPhase=b.phase;mobImpactSide=s;}
+    const impactRoom=roomRect(b);
     // Mobs: on the side shown, alive, gliding to their new cell.
     b.mobs.forEach((mb, i) => {
       const grp = mobMeshes[i];
@@ -602,6 +821,17 @@ export function createSupaflexView(renderer: THREE.WebGLRenderer) {
       grp.visible = mb.alive && mb.side === s;
       grp.position.set(toX(b, mx), toY(b, my), mb.kind === "d" ? 0.5 + Math.sin(now * 0.006 + i) * 0.05 : 0.3);
       grp.rotation.z = [0, -Math.PI / 2, Math.PI, Math.PI / 2][mb.dir] ?? 0;
+      const impactVisible=mb.side===s&&mb.x>=impactRoom[0]&&mb.x<=impactRoom[2]&&mb.y>=impactRoom[1]&&mb.y<=impactRoom[3]&&
+        (mb.kind!=="w"||mb.mode==="up");
+      const impact=mobImpact.sample(mb,mb.alive,impactVisible,now);
+      if(!mb.alive){
+        // Reuse the existing group for a short shrink/impact; core already killed it.
+        grp.visible=impact>0;
+        grp.scale.setScalar(impact);
+        if(grp.visible)grp.position.set(toX(b,mb.x),toY(b,mb.y),MOB_FLOOR+.16*impact);
+        return;
+      }
+      grp.scale.setScalar(1);
       const parts = grp.userData.parts as Record<string, THREE.Object3D> | undefined;
       if (parts) { animateModel(mb, grp, parts, i, now, k); return; }
       if (mb.kind === "s") { const w = 1 + Math.sin(now * 0.008 + i) * 0.08; grp.scale.set(w, 2 - w, 1); }

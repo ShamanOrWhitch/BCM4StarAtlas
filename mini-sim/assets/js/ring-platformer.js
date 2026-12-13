@@ -86,7 +86,6 @@
       "ring-bosses/mesh/phase-forms/phase-5-runner.glb",
       "ring-bosses/mesh/phase-forms/phase-6-stalker.glb"
     ];
-    const ringBossGltfCache = new Map();
     let ringBossLoaderPromise = null;
 
     function ringBossAssetUrl(relativePath) {
@@ -131,18 +130,58 @@
       return ringBossLoaderPromise;
     }
 
-    function loadRingBossGltf(relativePath) {
+    // Raw GLTFs own the geometry/maps shared by their clones. Keep them only
+    // for this Ring world, and release once after the last clone leaves it.
+    function disposeRingBossGltf(gltf) {
+      const geos=new Set(),mats=new Set(),textures=new Set();
+      gltf?.scene?.traverse(node=>{
+        if(!node.isMesh)return;
+        if(node.geometry)geos.add(node.geometry);
+        for(const mat of Array.isArray(node.material)?node.material:[node.material]){
+          if(!mat||mats.has(mat))continue;
+          mats.add(mat);
+          for(const value of Object.values(mat))if(value?.isTexture)textures.add(value);
+        }
+      });
+      for(const resource of [...textures,...mats,...geos])resource.dispose?.();
+    }
+
+    function disposeRingBossModels(world) {
+      if(!world)return;
+      world.disposed=true;
+      for(const boss of world.bosses||[]){
+        for(const record of boss.phaseModels||[]){
+          if(!record)continue;
+          record.mixer?.stopAllAction();
+          record.mixer?.uncacheRoot?.(record.model);
+        }
+        boss.phaseModels=[];
+      }
+      for(const gltf of world.bossGltfAssets||[])disposeRingBossGltf(gltf);
+      world.bossGltfAssets?.clear();
+      world.bossGltfCache?.clear();
+    }
+
+    function loadRingBossGltf(world,relativePath) {
+      if(!world||world.disposed)return Promise.reject(new Error("Ring world closed"));
+      const cache=world.bossGltfCache||(world.bossGltfCache=new Map());
+      const assets=world.bossGltfAssets||(world.bossGltfAssets=new Set());
       const key = String(relativePath || "");
-      if (ringBossGltfCache.has(key)) return ringBossGltfCache.get(key);
+      if (cache.has(key)) return cache.get(key);
       const url = ringBossAssetUrl(key);
       if (!url) return Promise.reject(new Error("Ring boss asset is not registered: " + key));
       const pending = ensureRingBossLoader().then((Loader) => new Promise((resolve, reject) => {
+        if(world.disposed){reject(new Error("Ring world closed"));return;}
         new Loader().load(url, resolve, undefined, reject);
-      })).catch((error) => {
-        ringBossGltfCache.delete(key);
+      })).then(gltf=>{
+        if(world.disposed){disposeRingBossGltf(gltf);throw new Error("Ring world closed");}
+        assets.add(gltf);
+        return gltf;
+      }).catch((error) => {
+        cache.delete(key);
         throw error;
       });
-      ringBossGltfCache.set(key, pending);
+      cache.set(key, pending);
       return pending;
     }
 
@@ -169,6 +208,8 @@
     function setRingBossGroupOpacity(group, opacity) {
       if (!group) return;
       const alpha = Math.max(0, Math.min(1, opacity));
+      group.userData = group.userData || {};
+      group.userData.bcmRingOpacity = alpha;
       group.traverse((node) => {
         if (!node.isMesh || !node.material) return;
         const materials = Array.isArray(node.material) ? node.material : [node.material];
@@ -423,21 +464,39 @@
       phaseGroup.scale.x = base * shown;
     }
 
+    // Keep the six agreed forms and prefetch order, but never decode all
+    // six GLBs at once. A retired Ring world must not start another request.
+    async function runRingBossJobs(world, jobs) {
+      let next = 0;
+      const worker = async () => {
+        while (!world.disposed && next < jobs.length) {
+          const job = jobs[next++];
+          try { await job(); } catch (e) { /* each form reports its own fallback */ }
+        }
+      };
+      await Promise.all([worker(), worker()]);
+    }
+
     function loadRingBossPhaseModels(world) {
-      if (!world || !Array.isArray(world.bosses)) return;
+      if (!world || !Array.isArray(world.bosses) || world.disposed) return;
+      const jobs = [];
       world.bosses.forEach((boss) => {
         boss.phaseModels = new Array(ringBossModelPaths.length).fill(null);
         if (!boss.hasPhases) return;
         ringBossModelPaths.forEach((path, phaseOffset) => {
-          loadRingBossGltf(path).then((gltf) => {
+          jobs.push(() => loadRingBossGltf(world,path).then((gltf) => {
             if (world.disposed || !boss.group || !world.group.parent) return;
             const phaseGroup = boss.phaseGroups[phaseOffset];
             if (!phaseGroup) return;
             const model = gltf.scene.clone(true);
             // The painted art of a form shows as drawn (owner: the forms read too dark under
             // the arena lights): the art map also drives the emissive channel.
+            const phaseMaterials = new Map();
             const brighten = (source) => {
+              if (phaseMaterials.has(source)) return phaseMaterials.get(source);
               const material = source.clone();
+              phaseMaterials.set(source,material);
+              world.materials.push(material);
               // The form GLBs carry v growing upwards while GLTFLoader keeps flipY off: the
               // art came out upside down (owner's screenshot of the Brawler). Flip it back once.
               // (flipY does not apply to the ImageBitmaps GLTFLoader makes, so the uv transform does it.)
@@ -466,6 +525,9 @@
             phaseGroup.clear();
             phaseGroup.add(pivot);
             pivot.add(model);
+            // If decoding completed during a cross-fade, inherit its current
+            // alpha rather than flashing a fully opaque new form for one frame.
+            setRingBossGroupOpacity(phaseGroup, phaseGroup.userData.bcmRingOpacity ?? 1);
             // Owner 23.11.2026: the Brawler pig is 2.2 times bigger. Every form now stands on
             // the floor: its group is raised by half its (scaled) height, not a fixed 2.1 m.
             const formScale = RING_BOSS_FORM_SCALE[phaseOffset] || 1;
@@ -487,10 +549,11 @@
               playRingBossAnimation(boss, phaseOffset, "idle", false);
             }
           }).catch((error) => {
-            try { console.warn("Ring boss GLB unavailable; procedural fallback retained:", path, error); } catch (e) {}
-          });
+            if (!world.disposed) try { console.warn("Ring boss GLB unavailable; procedural fallback retained:", path, error); } catch (e) {}
+          }));
         });
       });
+      return runRingBossJobs(world,jobs);
     }
 
     function playRingTransition(maze, source, engine) {
@@ -724,6 +787,7 @@
       let mode = "single";
       let players = [];
       let splitActive = false;
+      let comicPage = null, comicEmphasis = 0;
       let frameStamp = 0;
       let lastHudCount = -1;
       const crewControls = [0, 1].map((playerIndex) => window.BCMCrewCore?.createCrewControls
@@ -1842,6 +1906,7 @@
         const trimMaterial = new THREE.MeshStandardMaterial({ color: 0xd8b03a, roughness: 0.7, metalness: 0.2 });
         const ringTiles = { ready: false, canvases: [], cache: new Map() };
         ringTiles.get = (index, role) => {
+          if(world.disposed)return null;
           const key = index + ":" + role;
           if (ringTiles.cache.has(key)) return ringTiles.cache.get(key);
           const source = ringTiles.canvases[index];
@@ -1872,13 +1937,22 @@
           const img = new Image();
           img.crossOrigin = "anonymous";
           img.onload = () => {
-            for (let i = 0; i < 16; i += 1) {
-              const c = document.createElement("canvas");
-              c.width = 128;
-              c.height = 128;
-              c.getContext("2d").drawImage(img, (i % 4) * 128, Math.floor(i / 4) * 128, 128, 128, 0, 0, 128, 128);
-              ringTiles.canvases.push(c);
-            }
+            if(world.disposed||img.width!==512||img.height!==512)return;
+            const cutouts=[];
+            try {
+              for (let i = 0; i < 16; i += 1) {
+                const c = document.createElement("canvas");
+                c.width = 64;
+                c.height = 64;
+                const ctx=c.getContext("2d");
+                if(!ctx)return;
+                ctx.imageSmoothingEnabled=true;
+                ctx.imageSmoothingQuality="high";
+                ctx.drawImage(img, (i % 4) * 128, Math.floor(i / 4) * 128, 128, 128, 0, 0, 64, 64);
+                cutouts.push(c);
+              }
+            }catch(e){return;}
+            ringTiles.canvases=cutouts;
             ringTiles.ready = true;
             try { if (world.cellPath) applyRingCellLook(world); } catch (e) {}
           };
@@ -1985,29 +2059,44 @@
         // walked alike; now the owner's pig mobs (ring-mobs.js; art: assets/ring-bosses/mobs.webp),
         // each kind with its own gait and toughness, drawn flat and unlit like the art.
         const mobGeo = new THREE.PlaneGeometry(1, 1);
-        const mobArt = { texture: null, byKind: {} };
+        const mobArt = { texture: null, geometries: new Map(), materials: [] };
+        const mobGeometry = (kindIndex) => {
+          const M=window.BCMRingMobs;
+          if(!M?.artUV)return mobGeo;
+          if(mobArt.geometries.has(kindIndex))return mobArt.geometries.get(kindIndex);
+          const geometry=mobGeo.clone(),uv=geometry.attributes.uv;
+          for(let i=0;i<uv.count;i++){
+            const [u,v]=M.artUV(kindIndex,uv.getX(i),uv.getY(i));
+            uv.setXY(i,u,v);
+          }
+          mobArt.geometries.set(kindIndex,geometry);
+          world.specialGeometry.push(geometry);
+          return geometry;
+        };
         (function loadMobArt() {
           const url = ringBossAssetUrl("ring-bosses/mobs.webp");
           if (!url || !THREE.TextureLoader) return;
-          // Each kind is a copy of the atlas with its own window; a copy made before the atlas
-          // arrived has no picture, so the picture is handed to every copy once it loads.
-          mobArt.texture = new THREE.TextureLoader().load(url, (loaded) => {
-            Object.keys(mobArt.byKind).forEach((key) => { mobArt.byKind[key].image = loaded.image; mobArt.byKind[key].needsUpdate = true; });
-          });
-          world.textures.push(mobArt.texture);
+          new THREE.TextureLoader().load(url, (loaded) => {
+            try{
+              if(world.disposed)return;
+              const size=window.BCMRingMobs?.artSize(loaded.image?.width,loaded.image?.height);
+              if(!size)return;
+              const canvas=document.createElement("canvas");
+              [canvas.width,canvas.height]=size;
+              const ctx=canvas.getContext("2d");
+              if(!ctx)return;
+              ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+              ctx.drawImage(loaded.image,0,0,...size);
+              const tex=new THREE.CanvasTexture(canvas);
+              tex.name="ring-mobs-shared-atlas";
+              if(THREE.SRGBColorSpace!==undefined)tex.colorSpace=THREE.SRGBColorSpace;
+              else if(THREE.sRGBEncoding!==undefined)tex.encoding=THREE.sRGBEncoding;
+              tex.generateMipmaps=false;tex.minFilter=THREE.LinearFilter;
+              mobArt.texture=tex;world.textures.push(tex);
+              for(const material of mobArt.materials){material.map=tex;material.needsUpdate=true;}
+            }finally{loaded.dispose();}
+          },undefined,()=>{/* retain existing primitive fallback */});
         })();
-        const mobTexture = (kindIndex) => {
-          if (!mobArt.texture) return null;
-          if (mobArt.byKind[kindIndex]) return mobArt.byKind[kindIndex];
-          const r = window.BCMRingMobs.ART[kindIndex];
-          const tex = mobArt.texture.clone();
-          tex.repeat.set(r[2] - r[0], r[3] - r[1]);
-          tex.offset.set(r[0], 1 - r[3]);
-          tex.needsUpdate = true;
-          mobArt.byKind[kindIndex] = tex;
-          world.textures.push(tex);
-          return tex;
-        };
         const mobThreadGeo = new THREE.BoxGeometry(0.03, 1, 0.03);
         const mobThreadMat = new THREE.MeshBasicMaterial({ color: 0xc8d2e0, transparent: true, opacity: 0.7 });
         world.materials.push(mobThreadMat);
@@ -2020,11 +2109,12 @@
             const kindIndex = hashSeed(String(maze.seed) + "|mob|" + node.x + "|" + node.y + "|" + node.z + "|" + i) % 9;
             const kind = window.BCMRingMobs ? window.BCMRingMobs.KINDS[kindIndex] : "base";
             const material = new THREE.MeshBasicMaterial({
-              map: window.BCMRingMobs ? mobTexture(kindIndex) : null, color: 0xffffff,
+              map: mobArt.texture, color: 0xffffff,
               transparent: true, alphaTest: 0.35, side: THREE.DoubleSide
             });
             world.materials.push(material);
-            const mesh = new THREE.Mesh(mobGeo, material);
+            mobArt.materials.push(material);
+            const mesh = new THREE.Mesh(mobGeometry(kindIndex), material);
             mesh.visible = false;
             mesh.name = "ring-cell-mob";
             mesh.userData.bcmMobKind = kind;
@@ -2092,20 +2182,9 @@
           // Every Ring entry is a new run: the panels are rebuilt (owner 20.11: replayability).
           panelRun: (window.__bcmRingRuns = (Number(window.__bcmRingRuns) || 0) + 1), panelGrid: null,
           // A block top the hands can reach (crew-core crewLedgeStep asks this).
-          ledgeAt(x, footY, dir) {
-            const grid = this.panelGrid;
-            if (!grid) return null;
-            const left = this.homeX - this.half;
-            const col = Math.floor(x - left);
-            const rows = grid.length;
-            if (col < 0 || col >= grid[0].length) return null;
-            const solid = (r) => r >= 0 && r < rows && "BMCR".indexOf(grid[rows - 1 - r][col]) >= 0;
-            for (let r = rows - 1; r >= 0; r -= 1) {
-              if (!solid(r) || solid(r + 1) || solid(r + 2)) continue;
-              const top = r + 1;
-              if (top >= footY + 0.9 && top <= footY + 2.2 && top + 1.8 <= rows) return { top, edgeX: left + col + (dir > 0 ? 0 : 1) };
-            }
-            return null;
+          ledgeAt(x, footY, dir, scale=1) {
+            const candidates=world.platforms.filter(p=>p.cellPanel&&!p.gone&&p.y>.01);
+            return window.BCMCrewCore?.crewFindLedge(candidates,x-dir*.5*scale,footY,dir,scale)||null;
           },
           solidAt(x, y0, y1) {
             const grid = this.panelGrid;
@@ -2134,13 +2213,6 @@
         world.group.visible = false;
         room.visible = true;
         const skinList = textures.filter(Boolean);
-        (world.parallaxPanels || []).forEach((panel, index) => {
-          const material = panel.mesh && panel.mesh.material;
-          if (!material || !skinList.length) return;
-          material.map = skinList[index % skinList.length];
-          if (material.color) material.color.setHex(0xffffff);
-          material.needsUpdate = true;
-        });
         (world.materials || []).slice(0, 4).forEach((material, index) => {
           if (!material || !skinList.length) return;
           material.map = skinList[index % skinList.length];
@@ -2171,25 +2243,86 @@
 
       // The cell's comic panel (ring-panels.js): platforms, spikes and a caption,
       // rebuilt when the pilot enters another cell. The boss arena keeps its own layout.
-      function buildCellPanel(world, path, node) {
-        if (!path || !node || path.panelNode === node) return;
-        path.panelNode = node;
-        if (path.panelGroup) {
-          path.room.remove(path.panelGroup);
-          path.panelGroup.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-          path.panelGroup = null;
+      // Keep two occupied rooms and one transition panel alive. Switching
+      // camera views must not rebuild physical traps or reset their clocks.
+      const RING_PANEL_CACHE_LIMIT = 3;
+      function disposeRingPanel(entry) {
+        if (!entry?.group) return;
+        entry.group.parent?.remove(entry.group);
+        const geometries = new Set();
+        entry.group.traverse(o => { if (o.geometry) geometries.add(o.geometry); });
+        geometries.forEach(g => g.dispose());
+      }
+      function detachRingPanel(world,path) {
+        if(path.panelGroup)path.room.remove(path.panelGroup);
+        for(let i=world.platforms.length-1;i>=0;i--)if(world.platforms[i].cellPanel)world.platforms.splice(i,1);
+        Object.assign(path,{panelGroup:null,panelGrid:null,spikes:[],crumbles:[],slicers:[],timedSpikes:[],flight:null});
+      }
+      function activateCachedRingPanel(world,path,entry) {
+        Object.assign(path,{panelGroup:entry.group,panelGrid:entry.grid,spikes:entry.spikes,
+          crumbles:entry.crumbles,slicers:entry.slicers,timedSpikes:entry.timedSpikes,flight:entry.flight});
+        world.platforms.push(...entry.platforms);
+        path.room.add(entry.group);
+      }
+      // Physical room state outlives its bounded GPU cache. Store only scalar
+      // clocks, never meshes/materials or platform references.
+      function snapshotRingPanel(entry) {
+        return {flightCell:entry.flightCell,
+          crumbles:(entry.crumbles||[]).map(p=>Number(p.crumbleAt)||0),
+          flight:entry.flight?{startedAt:entry.flight.startedAt,
+            bubbles:entry.flight.bubbles.map(b=>({taken:!!b.taken,respawnAt:b.respawnAt}))}:null};
+      }
+      function restoreRingPanel(entry,saved,now) {
+        if(!saved||saved.flightCell!==entry.flightCell)return;
+        (entry.crumbles||[]).forEach((p,i)=>{
+          const at=saved.crumbles[i];
+          if(!at||now-at>5500)return;
+          p.crumbleAt=at;
+          if(now-at>550){
+            p.gone=true;p.homeMinX=p.minX;p.homeMaxX=p.maxX;p.minX=p.maxX=-9999;
+            if(p.mesh)p.mesh.visible=false;
+          }
+        });
+        if(entry.flight&&saved.flight){
+          entry.flight.startedAt=saved.flight.startedAt;
+          entry.flight.bubbles.forEach((b,i)=>{
+            const old=saved.flight.bubbles[i];
+            if(!old)return;
+            b.respawnAt=old.respawnAt;
+            b.taken=old.taken&&now<old.respawnAt;
+            if(b.mesh)b.mesh.visible=!b.taken;
+          });
         }
-        for (let i = world.platforms.length - 1; i >= 0; i -= 1) if (world.platforms[i].cellPanel) world.platforms.splice(i, 1);
-        path.spikes = [];
-        path.flight = null;
-        if (node.large || !window.BCMRingPanels) return;
+      }
+      function rememberRingPanel(cache,node,entry,states) {
+        cache.delete(node);cache.set(node,entry);
+        while(cache.size>RING_PANEL_CACHE_LIMIT){
+          const key=cache.keys().next().value;
+          const retired=cache.get(key);
+          if(states)states.set(key,snapshotRingPanel(retired));
+          disposeRingPanel(retired);cache.delete(key);
+        }
+      }
+      function buildCellPanel(world,path,node) {
+        if(!path||!node||path.panelNode===node)return;
+        detachRingPanel(world,path);
+        path.panelNode=node;
+        if(node.large||!window.BCMRingPanels)return;
+        const cache=path.panelCache||(path.panelCache=new Map());
+        const states=path.panelStates||(path.panelStates=new Map());
         // Owner 23.11.2026: a purple (low-gravity) cell is crossed on the jet — a flight panel
         // (ring-panels.js): pit, drifting energy gates, ceiling spikes, a rest island, bubbles.
         const flightCell = !!(node.astral && (node.astralMode === "drift" || node.astralMode === "flux") &&
           window.BCMRingPanels.buildFlightPanel);
+        const cached=cache.get(node);
+        if(cached&&cached.flightCell===flightCell){
+          activateCachedRingPanel(world,path,cached);rememberRingPanel(cache,node,cached,states);
+          drawRingPanelCaption(path,cached.panel);return;
+        }
+        if(cached){disposeRingPanel(cached);cache.delete(node);states.delete(node);}
         const panel = flightCell
           ? window.BCMRingPanels.buildFlightPanel(path.panelSeed, node, { half: path.half, height: path.cellHeight, run: path.panelRun })
-          : window.BCMRingPanels.buildPanel(path.panelSeed, node, { half: path.half, height: path.cellHeight, run: path.panelRun });
+          : window.BCMRingPanels.buildPanel(path.panelSeed, node, { half: path.half, height: path.cellHeight, run: path.panelRun, entry: node === path.hydrogenNode });
         path.panelGrid = panel.grid || null;
         const group = new THREE.Group();
         group.name = "ring-cell-panel-" + panel.kind;
@@ -2217,7 +2350,7 @@
           });
           const dummy = new THREE.Object3D();
           Object.keys(cells).forEach((k) => {
-            if (!cells[k].length) return;
+            if (!cells[k].length) {kinds[k].geo.dispose();return;}
             const mesh = new THREE.InstancedMesh(kinds[k].geo, kinds[k].mat, cells[k].length);
             mesh.name = "ring-cell-blocks-" + k;
             cells[k].forEach(([c, r], n) => {
@@ -2247,6 +2380,7 @@
           }
           world.platforms.push(platform);
         });
+        if(!path.crumbles.length)plateGeo.dispose();
         path.slicers = [];
         const jawGeo = new THREE.BoxGeometry(0.9, 0.12, 1.5);
         const jawMat = path.jawMaterial || (path.jawMaterial = new THREE.MeshStandardMaterial({ color: 0xd9dee3, metalness: 0.85, roughness: 0.25, emissive: 0x330000, emissiveIntensity: 0.35 }));
@@ -2260,6 +2394,7 @@
           group.add(jaws);
           path.slicers.push({ trap: t, low, high, x: path.homeX + (t.minX + t.maxX) / 2, wasShut: false });
         });
+        if(!path.slicers.length)jawGeo.dispose();
         (panel.traps || []).filter((t) => t.kind === "timed").forEach((t, n) => {
           const row = new THREE.Group();
           row.name = "ring-cell-timed-spikes";
@@ -2288,9 +2423,21 @@
           group.add(row);
           path.spikes.push({ minX: path.homeX + s.minX, maxX: path.homeX + s.maxX });
         });
+        if(!path.spikes.length)spikeGeo.dispose();
         if (panel.flight) buildFlightPanelLook(path, group, panel, node);
         path.room.add(group);
         path.panelGroup = group;
+        const entry={group,panel,flightCell,grid:path.panelGrid,spikes:path.spikes,
+          crumbles:path.crumbles,slicers:path.slicers,timedSpikes:path.timedSpikes,flight:path.flight,
+          platforms:world.platforms.filter(p=>p.cellPanel)};
+        const now=performance.now();
+        restoreRingPanel(entry,states.get(node),now);
+        states.delete(node);
+        if(entry.flight)updateFlightPanel(path,now);
+        rememberRingPanel(cache,node,entry,states);
+        drawRingPanelCaption(path,panel);
+      }
+      function drawRingPanelCaption(path,panel) {
         // Comic caption: the panel's name, like a narration box.
         const names = { steps: "СТУПЕНИ", bridge: "МОСТ НАД ШИПАМИ", tower: "БАШНЯ", gallery: "ГАЛЕРЕЯ" };
         const ctx = path.captionCanvas && path.captionCanvas.getContext("2d");
@@ -2448,7 +2595,15 @@
         });
       }
 
-      function applyRingCellLook(world, nodeOverride, headingOverride) {
+      function ringPanelDoors(path,node,player){
+        const heading=player?.ringHeading||path.heading;
+        return player?.ringDoors||node.ringDoors||{left:path.opposite[heading],right:heading};
+      }
+      function ringHatch(path){
+        const h=window.BCMRingPanels?.panelHatch(path.flight?{flight:path.flight.F}:null)||{x:0,y:0};
+        return {x:path.homeX+h.x,y:h.y};
+      }
+      function applyRingCellLook(world, nodeOverride, headingOverride, doorOverride) {
         const path = world.cellPath;
         if (!path || !(nodeOverride || path.current)) return;
         const node = nodeOverride || path.current;
@@ -2512,8 +2667,11 @@
           path.floorMaterial.emissiveIntensity = node.astral ? 0.16 : 0;
           path.wallMaterial.emissiveIntensity = node.astral ? 0.16 : 0;
         }
-        const rightDoor = !node.large && !!path.neighbor(node, heading);
-        const leftDoor = !node.large && !!path.neighbor(node, path.opposite[heading]);
+        const doors=doorOverride||node.ringDoors||{left:path.opposite[heading],right:heading};
+        const rightNeighbor=path.neighbor(node,doors.right);
+        const leftNeighbor=path.neighbor(node,doors.left);
+        const rightDoor = !node.large && !!rightNeighbor && !maze.rockPlugBetween?.(node, rightNeighbor);
+        const leftDoor = !node.large && !!leftNeighbor && !maze.rockPlugBetween?.(node, leftNeighbor);
         path.doorRight.visible = rightDoor;
         path.doorLeft.visible = leftDoor;
         path.sealedWallRight.visible = !node.large && !rightDoor;
@@ -2521,7 +2679,12 @@
         const verticalExit = !node.large && !!(path.neighbor(node, "yp") || path.neighbor(node, "yn"));
         path.hatch.visible = verticalExit;
         path.portalRing.visible = verticalExit;
-        path.portalMaterial.color.setHex(path.neighbor(node, "yp") ? 0x7ef4e6 : 0xb99aff);
+        const hatchAt=ringHatch(path);
+        path.hatch.position.set(hatchAt.x,hatchAt.y+.08,.2);
+        path.portalRing.position.set(hatchAt.x,hatchAt.y+1.42,.62);
+        const up = path.neighbor(node, "yp"), down = path.neighbor(node, "yn");
+        const verticalBlocked = !!(maze.rockPlugBetween?.(node, up) || maze.rockPlugBetween?.(node, down));
+        path.portalMaterial.color.setHex(verticalBlocked ? 0xe8a14b : up ? 0x7ef4e6 : 0xb99aff);
         // MeshBasicMaterial has no emissive. Calling setHex there aborted the level
         // and restored the asteroid, so the Ring maze never stayed open.
         if (path.portalMaterial.emissive && path.portalMaterial.emissive.setHex) {
@@ -2550,15 +2713,23 @@
       }
 
       function placeParty(x, player) {
+        if (!Number.isFinite(x)) return;
         const targets = player ? [player] : players;
         targets.forEach((mate, index) => {
           mate.worldX = x + (!player && index ? -0.9 : 0);
-          mate.worldY = 0;
+          mate.worldY=Number(mate.ringArrivalY)||0;
+          mate.ringArrivalY=0;
           mate.vy = 0;
+          mate.vx = 0;
+          mate.flightPadX = mate.worldX;
+          mate.hang = null;
+          mate.ledgeRegrab = 0;
           mate.grounded = true;
           mate.supportPlatform = null;
           const node = mate.ringCurrent || worldState.cellPath?.current;
-          mate.checkpointX = node?.large ? worldState.spawnX : worldState.cellPath.homeX;
+          mate.checkpointX=node?.large?worldState.spawnX:mate.worldX;
+          mate.checkpointY=mate.worldY;
+          mate.ringTurnQueued=false;
           // Teleport, not a step: pose without advancing the walk.
           updatePlayerSprite(mate, 0);
         });
@@ -2571,19 +2742,7 @@
         const step = goal ? path.nextDirectionToward(node, goal) : null;
         path.routeStep = step;
         if (node.large) return;
-        const horizontal = ["xp", "xn", "zp", "zn"];
-        let heading = player ? (player.ringHeading || path.heading) : path.heading;
-        if (step && horizontal.includes(step) && path.neighbor(node, step)) heading = step;
-        else if (step === "yp" || step === "yn") {
-          const closed = horizontal.find((dir) => !path.neighbor(node, dir));
-          if (closed) heading = closed;
-        }
-        if (player) {
-          player.ringHeading = heading;
-          if (player.index === 0) path.heading = heading;
-        } else {
-          path.heading = heading;
-        }
+        if(player)player.ringRouteStep=step;
         const home = maze.startCell
           ? path.nodes.get(path.keyOf(maze.startCell.x, maze.startCell.y, maze.startCell.z))
           : null;
@@ -2598,13 +2757,22 @@
           : !!path.visitedLarge;
         // A home revisit is not a win by itself: only finish after collecting the
         // active route's crystals, or after the no-Hydrogen route visited the large area.
-        if (path.departed && home && node === home && objectiveReached && !pending) path.pendingReturn = true;
+        // Exploration and boss victories are separate objectives: returning to the landing is valid.
+        if(path.departed&&home&&node===home&&objectiveReached&&!pending)path.pendingReturn=true;
       }
 
       function enterRingCell(world, node, fromSide, player) {
         const path = world.cellPath;
         if (!path || !node) return world.spawnX;
         const previous = player ? (player.ringCurrent || path.current) : path.current;
+        if (player && maze.rockPlugBetween?.(previous, node)) {
+          if (!previous.large) player.worldX = Math.max(path.homeX - path.half + 0.55,
+            Math.min(path.homeX + path.half - 0.55, player.worldX));
+          player.vx = 0;
+          updateHud(window.BCMDialogue?.language === "en"
+            ? "RUBBLE BLOCKS PASSAGE · CLEAR WITH LASER" : "ЗАВАЛ · РАЗБЕЙ ЛАЗЕРОМ");
+          return null;
+        }
         path.previous = previous;
         path.current = node;
         if (node.large) path.visitedLarge = true;
@@ -2621,12 +2789,21 @@
         } else if (node.large && previous && !previous.large) {
           path.returnNode = previous;
         }
-        faceAsteroidRoute(world, node, player);
-        applyRingCellLook(world, player ? node : null, player ? (player.ringHeading || path.heading) : path.heading);
-        if (node.large) return world.spawnX;
-        if (fromSide === "right") return path.homeX + path.half - 1.6;
-        if (fromSide === "left") return path.homeX - path.half + 1.6;
-        return path.homeX;
+        faceAsteroidRoute(world,node,player);
+        if(!node.large){
+          const incoming=["xp","xn","zp","zn"].find(dir=>path.neighbor(node,dir)===previous);
+          const doors=window.BCMRingPanels.panelDoors(node.open,player?player.ringRouteStep:path.routeStep,incoming,fromSide);
+          if(player){player.ringDoors=doors;player.ringHeading=doors.right||path.opposite[doors.left]||path.heading;}
+          node.ringDoors=doors;
+          if(!player||player.index===0)path.heading=doors.right||path.opposite[doors.left]||path.heading;
+        }
+        applyRingCellLook(world,player?node:null,player?.ringHeading||path.heading,player?.ringDoors);
+        if(node.large)return world.spawnX;
+        if(fromSide==="right")return path.homeX+path.half-1.6;
+        if(fromSide==="left")return path.homeX-path.half+1.6;
+        const hatch=ringHatch(path);
+        if(player)player.ringArrivalY=hatch.y;
+        return hatch.x;
       }
 
       const oldBackground = scene.background;
@@ -2665,6 +2842,53 @@
         return new THREE.CanvasTexture(portrait);
       }
 
+      // Original compact weapon art; two mirrored textures per weapon type
+      // are shared by both pilots and owned by the current Ring world.
+      const ringWeaponArt=new Map();
+      function heldWeaponTexture(type,face) {
+        const key=type+":"+face;
+        if(ringWeaponArt.has(key))return ringWeaponArt.get(key);
+        const canvas=document.createElement("canvas");canvas.width=128;canvas.height=64;
+        const ctx=canvas.getContext("2d");
+        if(face<0){ctx.translate(128,0);ctx.scale(-1,1);}
+        const palette=type==="pulse"?["#cba36a","#ffbd63"]:type==="spectrum"?["#99a2c7","#d2a0fa"]:["#829aa9","#79e5ee"];
+        const shape=(points,fill)=>{ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle="#0c1620";ctx.lineWidth=2;ctx.stroke();};
+        // Stock, receiver, grip, trigger guard and barrel are distinct.
+        shape([[4,20],[22,15],[31,22],[29,36],[7,41]],"#354653");
+        shape([[27,13],[80,13],[92,21],[92,35],[74,41],[28,39]],palette[0]);
+        shape([[38,35],[54,36],[49,58],[37,58]],"#263440");
+        shape([[54,36],[68,37],[65,49],[52,49]],"#435664");
+        ctx.clearRect(55,40,8,5);
+        const long=type==="pulse"?104:117;
+        shape([[81,22],[long,22],[long,31],[81,31]],"#475d6c");
+        shape([[long-3,17],[124,17],[124,36],[long-3,36]],"#233b48");
+        ctx.fillStyle=palette[1];ctx.fillRect(118,22,5,9);ctx.fillRect(36,19,40,4);
+        ctx.fillStyle="#e0e9eb";ctx.fillRect(33,14,43,2);
+        ctx.fillStyle="#243440";for(let x=57;x<81;x+=5)ctx.fillRect(x,27,3,8);
+        ctx.fillStyle="#151f2a";ctx.fillRect(53,8,16,5);
+        const tex=new THREE.CanvasTexture(canvas);tex.name="ring-held-"+key;
+        if(THREE.SRGBColorSpace!==undefined)tex.colorSpace=THREE.SRGBColorSpace;
+        else if(THREE.sRGBEncoding!==undefined)tex.encoding=THREE.sRGBEncoding;
+        worldState.textures.push(tex);ringWeaponArt.set(key,tex);return tex;
+      }
+      function updateHeldWeapon(player) {
+        const gun=player.heldWeapon;
+        if(!gun)return;
+        const profile=window.BCMCrewCore?.crewBeamWeaponProfile?.(player.combat);
+        const visible=!!profile&&!player.hang&&player.sprite?.visible!==false;
+        gun.visible=visible;
+        if(!visible)return;
+        const facing=player.facing<0?-1:1;
+        const tex=heldWeaponTexture(profile.id,facing);
+        if(gun.material.map!==tex){gun.material.map=tex;gun.material.needsUpdate=true;}
+        const grip=playerWeaponGrip(player);
+        const length=Math.max(.24,Math.min(.95,Math.abs(player.sprite.scale.y)*.48));
+        gun.center.set(facing>0?.34:.66,.36);
+        gun.position.copy(grip);gun.scale.set(length,length*.5,1);
+        gun.material.rotation=0;
+        player.weaponMuzzle=grip.clone().add(new THREE.Vector3(facing*length*.625,length*.095,0));
+      }
+
       function makePlayerSprite(player) {
         let texture = null;
         const imageUrl = String(crewSelection[player.index]?.image || "");
@@ -2683,6 +2907,9 @@
         scene.add(sprite);
         player.sprite = sprite;
         player.spriteMaterial = material;
+        const held=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthWrite:false,alphaTest:.035}));
+        held.name="ring-held-weapon-"+(player.index+1);held.renderOrder=11;held.visible=false;
+        scene.add(held);player.heldWeapon=held;
         // The full cutout stays here; crew-core draws the body without shins and two shins.
         player.crewTexture = texture;
         player.legs = window.BCMCrewCore && window.BCMCrewCore.createCrewLegs
@@ -2704,12 +2931,20 @@
         // until it is ready. Tower does not have to be loaded (BUG-002).
         if (imageUrl && window.BCMCrewCore?.requestCrewTexture) {
           const pending = window.BCMCrewCore.requestCrewTexture(THREE, imageUrl);
+          player.pendingCrewTexture=pending;
           if (pending) pending.bcmCrewReady.then((cut) => {
-            if (!cut || !player.spriteMaterial || player.crewTexture === cut) return;
+            player.pendingCrewTexture=null;
+            if (!cut) return;
+            if(done||!player.spriteMaterial){window.BCMCrewCore.disposeCrewFigureTexture(cut);return;}
+            if(player.crewTexture===cut)return;
+            window.BCMCrewCore.disposeCrewFigureTexture(player.crewTexture);
             player.crewTexture = cut;
             player.spriteMaterial.map = cut;
             player.spriteMaterial.needsUpdate = true;
-          }).catch(() => {});
+          }).catch(() => {
+            player.pendingCrewTexture=null;
+            window.BCMCrewCore.disposeCrewFigureTexture(pending);
+          });
         }
       }
 
@@ -2728,12 +2963,14 @@
           window.BCMCrewCore.applyCrewFigure(THREE, player.sprite, player.legs, {
             facing: player.facing,
             hanging: !!player.hang,
-            climbing: !!(player.combat && player.combat.feel && player.combat.feel.climbingRemaining > 0),
+            grip: player.hang || null,
+            climbing: !!player.hang?.pulling || !!(player.combat && player.combat.feel && player.combat.feel.climbingRemaining > 0),
             moving: moved && player.grounded && !player.hang,
             speed,
             grounded: player.grounded,
             vy: player.vy,
             combatState: player.combat ? player.combat.state : "idle",
+            beamCombat: player.combat,
             combatKind: player.combat && player.combat.attack ? player.combat.attack.kind : null,
             combatStage: player.combat && player.combat.attack ? player.combat.attack.stage : 0,
             crew: crewSelection[player.index],
@@ -2750,8 +2987,8 @@
           player.sprite.position.set(p.x, p.y, p.z);
           player.sprite.scale.x = player.facing < 0 ? -1.45 : 1.45;
         }
-        player.sprite.visible = true;
         if (player.legs) player.legs.forEach((shin) => { if (!player.sprite.visible) shin.visible = false; });
+        updateHeldWeapon(player);
         if (player.jetFlame) {
           const flameOn = Number(player.jetFlameRemaining) > 0;
           player.jetFlameRemaining = Math.max(0, (Number(player.jetFlameRemaining) || 0) - dt);
@@ -2772,17 +3009,20 @@
           x: Number(spawn.x) || 0, y: Number(spawn.y) || 0, z: 0,
           localX: 0, jumpHeight: 0, vy: 0, grounded: true, supportPlatform: null,
           facing: 1, lastActionAt: 0,
+          bodyScale: window.BCMCrewCore?.crewSize(window.BCMCrewCore.readCrewProfile(crew).species)||1,
           combat: window.BCMCrewCore?.createCrewPlayer ? window.BCMCrewCore.createCrewPlayer({ x: spawn.x, y: spawn.y }) : null,
 
           jetFuel: 100, breathReserve: 100, jetFlameRemaining: 0, jetFlamePhase: 0,
           checkpointX: Number(spawn.x) || -45,
+          checkpointY: Number(spawn.y)||0,
           image: crewImages[index] || null, tint: playerColors[index], moves: 0,
           sprite: null, spriteMaterial: null,
           ringCurrent: worldState.cellPath ? worldState.cellPath.current : null,
           ringPrevious: null,
           ringHeading: worldState.cellPath ? worldState.cellPath.heading : "xp",
           ringReturnNode: worldState.cellPath ? worldState.cellPath.returnNode : null,
-          ringTurnQueued: false
+          ringTurnQueued: false,
+          ringDoors:worldState.cellPath?.current?.ringDoors||null
         };
         if (player.combat && window.BCMCrewCore?.crewSetBeamWeapon) {
           window.BCMCrewCore.crewSetBeamWeapon(player.combat, weaponProgress.type || "pointer", weaponProgress.tier || 1);
@@ -2830,7 +3070,7 @@
           const anomalyLabel = astralNode?.astral
             ? ({ drift: "ФИОЛЕТОВОЕ · НИЗКАЯ G", flux: "ФИОЛЕТОВОЕ · НИЗКАЯ G", dense: "СИНЕЕ · ВЫСОКАЯ G" }[astralNode.astralMode] || "ASTRAL")
             : "";
-          const flightLabel = p1.bossFlight || astralNode && (astralNode.astralMode === "drift" || astralNode.astralMode === "flux")
+          const flightLabel = p1.flightPanel || p1.bossFlight || astralNode && (astralNode.astralMode === "drift" || astralNode.astralMode === "flux")
             ? " · JET " + Math.ceil(p1.jetFuel) + " · O₂ " + Math.ceil(p1.breathReserve)
             : "";
           const p1Hp = p1.combat ? p1.combat.hp : 0;
@@ -2859,18 +3099,24 @@
           statusEl.textContent = activeBoss.name + " · " + activeBoss.hp + "/" + activeBoss.maxHp;
         } else if (worldState.cellPath && worldState.cellPath.current && !worldState.cellPath.current.large) {
           const en = window.BCMDialogue?.language === "en";
-          const step = worldState.cellPath.routeStep;
-          const here = worldState.cellPath.current;
+          const step=p1?.ringRouteStep||worldState.cellPath.routeStep;
+          const here=p1?.ringCurrent||worldState.cellPath.current;
+          const doors=ringPanelDoors(worldState.cellPath,here,p1);
+          const hint=step==="yp"?" ↑":step==="yn"?" ↓":doors.left===step?" ←":doors.right===step?" →":step?(en?" · E AT DOOR":" · E У ДВЕРИ"):"";
           const gateLocked = !!(here.gate && !here.gateCleared && (here.mobs || []).some((mob) => mob.alive));
-          if (gateLocked) {
+          if (step && maze.rockPlugBetween?.(here, worldState.cellPath.neighbor(here, step))) {
+            statusEl.textContent = en
+              ? "RUBBLE · CLEAR WITH LASER (AT HATCH FOR VERTICAL)"
+              : "ЗАВАЛ · РАЗБЕЙ ЛАЗЕРОМ (ДЛЯ ЭТАЖА — У ЛЮКА)";
+          } else if (gateLocked) {
             statusEl.textContent = en
               ? "THIS CELL'S PASSAGE IS GUARDED · FIRE THE LASER · THEN THE OPEN DOOR"
               : "ПРОХОД ЭТОЙ КЛЕТКИ СТЕРЕЖЁТ БОСС · ЛАЗЕР · ПОТОМ ОТКРЫТАЯ ДВЕРЬ";
           } else if (step === "yp" || step === "yn") {
             statusEl.textContent = en
-              ? "ASTEROID CELL · JUMP OR E AT THE GLOW · OTHER FLOOR"
-              : "ЯЧЕЙКА АСТЕРОИДА · ПРЫЖОК ИЛИ E У СВЕЧЕНИЯ · ДРУГОЙ ЭТАЖ";
-          } else if (worldState.cellPath.departed &&
+              ? "REACH GLOWING HATCH · E / FLOOR"
+              : "ДОЙДИ ДО ЛЮКА · E / СМЕНА ЭТАЖА";
+          } else if (worldState.defeatedBosses>=3 && worldState.cellPath.departed &&
               (!window.BCMWorldMission?.hydrogenUnlocked ||
                Number(window.BCMWorldMission?.hydrogenCount || 0) >= 3 ||
                !(worldState.cellPath.routeCrystals || []).some((crystal) => crystal && !crystal.taken))) {
@@ -2880,8 +3126,9 @@
           } else {
             statusEl.textContent = worldState.cellPath.current.astral
               ? (en ? "ASTRAL LAYER · JUMP AT THE GLOW" : "АСТРАЛЬНЫЙ СЛОЙ · ПРЫЖОК У СВЕЧЕНИЯ")
-              : (en ? "CELL · WALK THROUGH THE OPEN DOOR · E TURNS" : "ЯЧЕЙКА · ИДИ В ОТКРЫТУЮ ДВЕРЬ · E ПОВОРОТ");
+              : (en ? "WALK THROUGH DOOR · E AT DOOR TURNS" : "ИДИ В ДВЕРЬ · E У ДВЕРИ — ПОВОРОТ");
           }
+          statusEl.textContent+=hint;
         } else {
           statusEl.textContent = "ЗОНА " + (p1 ? (p1.worldX < -2 ? 1 : p1.worldX < 36 ? 2 : 3) : 1) +
             " · НАЙДИ АРЕНУ БОССА";
@@ -2968,7 +3215,7 @@
       }
 
 
-      function playerWeaponMuzzle(player) {
+      function playerWeaponGrip(player) {
         const facing = Number(player && player.facing) < 0 ? -1 : 1;
         // Forearm sprites (Crew limbs 2 and 3) are anchored at the elbow; the
         // lower end is the hand. Prefer the hand on the facing side.
@@ -2997,6 +3244,15 @@
           baseY + height * 0.54, 0.92);
       }
 
+      function playerWeaponMuzzle(player) {
+        return player.weaponMuzzle?.clone() || playerWeaponGrip(player);
+      }
+      function mobWorldBox(mob) {
+        const b=mob.out?.box;
+        return b?window.BCMCrewCore.crewWorldHitbox(b,worldState.cellPath.homeX):{
+          x0:mob.mesh.position.x-.45,x1:mob.mesh.position.x+.45,
+          y0:mob.mesh.position.y-.45,y1:mob.mesh.position.y+.75};
+      }
       function damageCellMob(mob, fromX, damage, now) {
         const path = worldState.cellPath;
         if (!mob || !mob.alive || !mob.ai || !path) return false;
@@ -3030,14 +3286,16 @@
 
         if (node && !node.large) (node.mobs || []).forEach((mob) => {
           if (!mob.alive || !mob.mesh) return;
-          const box = mob.out && mob.out.box;
-          const x0 = box ? box.x0 : mob.mesh.position.x - 0.45;
-          const x1 = box ? box.x1 : mob.mesh.position.x + 0.45;
-          const y0 = box ? box.y0 : mob.mesh.position.y - 0.45;
-          const y1 = box ? box.y1 : mob.mesh.position.y + 0.75;
+          const {x0,x1,y0,y1}=mobWorldBox(mob);
           const overlaps = hitbox.x < x1 && hitbox.x + hitbox.w > x0 &&
             hitbox.y < y1 && hitbox.y + hitbox.h > y0;
           if (!overlaps) return;
+          const path=worldState.cellPath;
+          const middleY=Math.max(hitbox.y,y0)+Math.min(hitbox.y+hitbox.h,y1);
+          const cover=window.BCMCrewCore.crewTraceHorizontal({x:player.worldX,y:middleY/2},
+            mob.mesh.position.x>=player.worldX?1:-1,Math.abs(mob.mesh.position.x-player.worldX),[],
+            (x,y)=>path.solidAt(x,y,y));
+          if(cover.blocked)return;
           const targetId = "mob:" + String(mob.id || mob.key || mob.mesh.uuid || mob.mesh.position.x);
           if (!window.BCMCrewCore.crewCanHitTarget(combat, targetId)) return;
           const damaged = damageCellMob(mob, player.worldX, hitbox.damage, now);
@@ -3048,7 +3306,7 @@
           }
         });
 
-        worldState.bosses.forEach((boss) => {
+        if (!node || node.large) worldState.bosses.forEach((boss) => {
           if (!boss.alive || !boss.activated) return;
           const radiusX = boss.phaseIndex > 0 ? 1.35 : 1.05;
           const radiusY = boss.phaseIndex > 0 ? 2.2 : 1.65;
@@ -3087,7 +3345,7 @@
           if (Math.abs(player.worldX - mob.mesh.position.x) <= radius &&
               damageCellMob(mob, player.worldX, 3, now)) hits += 1;
         });
-        worldState.bosses.forEach((boss) => {
+        if (!node || node.large) worldState.bosses.forEach((boss) => {
           if (!boss.alive || !boss.activated || Math.abs(boss.x - player.worldX) > 2.7 ||
               Math.abs(boss.y - landingY) > 2.8) return;
           const before = boss.hp;
@@ -3193,31 +3451,65 @@
         return true;
       }
 
+      // The route still knows about a breakable edge; the actual transition
+      // waits until the shared asteroid state says it is clear.
+      function ringBeamRubbleTarget(path, node, player, range) {
+        if (!path || !node || node.large) return null;
+        const heading = player.ringHeading || path.heading;
+        const side = player.facing > 0 ? 1 : -1;
+        const doors=player.ringDoors||node.ringDoors||{right:heading,left:path.opposite[heading]};
+        const dir=side>0?doors.right:doors.left;
+        const edgeX = path.homeX + side * (path.half - 0.12);
+        const plug = maze.rockPlugBetween?.(node, path.neighbor(node, dir));
+        const distance = (edgeX - player.worldX) * side;
+        if (plug && distance >= 0 && distance <= range) return { plug, x: edgeX, vertical: false };
+        // A vertical plug is targeted at the hatch, not through another room.
+        const h=path.flight?window.BCMRingPanels.panelHatch({flight:path.flight.F}):{x:0,y:0};
+        const hatch={x:path.homeX+h.x,y:h.y};
+        if(Math.abs(player.worldX-hatch.x)>1.6||Math.abs((player.worldY||0)-hatch.y)>1)return null;
+        const goal = path.objectiveNode?.(node);
+        const route = goal ? path.nextDirectionToward?.(node, goal) : null;
+        const dirs = route === "yp" || route === "yn" ? [route, path.opposite[route]] : ["yp", "yn"];
+        for (const d of dirs) {
+          const vertical = maze.rockPlugBetween?.(node, path.neighbor(node, d));
+          if(vertical)return {plug:vertical,x:hatch.x,vertical:true};
+        }
+        return null;
+      }
+
       function renderCrewBeamShot(player, shot, now) {
         if (!player || !shot || !gameStarted || done) return false;
         const start = playerWeaponMuzzle(player);
         const end = start.clone().add(new THREE.Vector3(player.facing * shot.range, 0, 0));
         let target = null;
-        let nearest = Infinity;
-        const playerNode = player.ringCurrent || worldState.cellPath?.current;
-        if (playerNode && !playerNode.large) {
-          (playerNode.mobs || []).forEach((mob) => {
-            if (!mob.alive || !mob.mesh) return;
-            const forwardDistance = (mob.mesh.position.x - player.worldX) * player.facing;
-            if (forwardDistance <= 0.2 || forwardDistance > shot.range) return;
-            const box = mob.out && mob.out.box;
-            if (box && (start.y < box.y0 - 0.45 || start.y > box.y1 + 0.45)) return;
-            damageCellMob(mob, player.worldX, shot.damage, now);
-          });
+        const path=worldState.cellPath;
+        const playerNode=player.ringCurrent || path?.current;
+        const rubble=ringBeamRubbleTarget(path,playerNode,player,shot.range);
+        if(playerNode&&!playerNode.large) {
+          const candidates=(playerNode.mobs||[]).filter(m=>m.alive&&m.mesh&&m.ai)
+            .map(mob=>({mob,box:mobWorldBox(mob)}));
+          if(rubble&&!rubble.vertical)candidates.push({rubble,box:{x0:rubble.x-.12,x1:rubble.x+.12,y0:0,y1:6}});
+          const trace=window.BCMCrewCore.crewTraceHorizontal(start,player.facing,shot.range,candidates,
+            (x,y)=>path.solidAt(x,y,y));
+          end.set(trace.x,trace.y,start.z);
+          const hit=trace.target;
+          const plug=hit?.rubble || (!hit&&!trace.blocked&&rubble?.vertical?rubble:null);
+          if(plug) {
+            end.set(plug.x,plug.vertical?1.42:start.y,plug.vertical?.62:start.z);
+            if(maze.damageRockPlug?.(plug.plug))updateHud(plug.plug.broken?"PASSAGE OPEN · ПРОХОД ОТКРЫТ":"RUBBLE · ЗАВАЛ "+(2-plug.plug.hp)+"/2");
+          } else if(hit?.mob) {
+            if(damageCellMob(hit.mob,player.worldX,shot.damage,now))comicPop("✦",end.x,end.y+.2);
+          }
+        } else {
+          let nearest=Infinity;
+          for(const boss of worldState.bosses) {
+            if(!boss.alive)continue;
+            const d=(boss.x-start.x)*player.facing;
+            if(d<=0||d>shot.range||Math.abs(player.worldY-boss.y)>4.4)continue;
+            if(d<nearest){target=boss;nearest=d;}
+          }
+          if(target)end.set(target.x,target.y+(target.phaseIndex>0?2.1:2.78),.94);
         }
-        for (const boss of worldState.bosses) {
-          if (!boss.alive) continue;
-          const forwardDistance = (boss.x - player.worldX) * player.facing;
-          if (forwardDistance <= 0 || forwardDistance > shot.range) continue;
-          if (Math.abs(player.worldY - boss.y) > 4.4) continue;
-          if (forwardDistance < nearest) { target = boss; nearest = forwardDistance; }
-        }
-        if (target) end.set(target.x, target.y + (target.phaseIndex > 0 ? 2.1 : 2.78), 0.94);
         const beamDirection = end.clone().sub(start);
         const beamLength = Math.max(0.01, beamDirection.length());
         const beamRotation = new THREE.Quaternion().setFromUnitVectors(
@@ -3244,7 +3536,7 @@
         glow.quaternion.copy(beamRotation);
         glow.renderOrder = 998;
         scene.add(glow);
-        weaponShots.push({ mesh: beam, life: 0.105, geometry, material, glow, glowGeometry, glowMaterial });
+        weaponShots.push({ mesh: beam, life: 0.105, geometry, material, glow, glowGeometry, glowMaterial, node:playerNode });
 
         if (target && target.activated) {
           damageBoss(target, shot.damage, now, Math.max(110, shot.cooldown * 0.7), player.worldX);
@@ -3340,50 +3632,29 @@
         const now = performance.now();
         
         if (action === "floor") {
-          const path = worldState.cellPath;
-          const node = player.ringCurrent || path?.current;
-          if (!path || !node || node.large) return false;
-          const routeStep = path.routeStep;
-          const preferred = player.ringFloorDirection ||
-            ((routeStep === "yp" || routeStep === "yn") ? routeStep : "yp");
-          const nextDir = [preferred, path.opposite[preferred]].find((dir) => path.neighbor(node, dir));
-          if (!nextDir) {
-            updateHud(window.BCMDialogue?.language === "en"
-              ? "NO FLOOR CONNECTION HERE · FIND A GLOWING HATCH"
-              : "ЗДЕСЬ НЕТ ПЕРЕХОДА МЕЖДУ ЭТАЖАМИ · ИЩИ СВЕТЯЩИЙСЯ ЛЮК");
+          const path=worldState.cellPath,node=player.ringCurrent||path?.current;
+          if(!path||!node||node.large)return false;
+          buildCellPanel(worldState,path,node);
+          if(!window.BCMRingPanels.hatchContact(player.worldX,player.worldY,ringHatch(path),player.grounded)){
+            updateHud(window.BCMDialogue?.language==="en"?"REACH THE GLOWING HATCH":"ДОЙДИ ДО СВЕТЯЩЕГОСЯ ЛЮКА");
             return true;
           }
-          const nextNode = path.neighbor(node, nextDir);
-          player.ringFloorDirection = path.opposite[nextDir] || "yp";
-          placeParty(enterRingCell(worldState, nextNode, null, player), player);
+          if(node.gate&&!node.gateCleared&&(node.mobs||[]).some(m=>m.alive))return true;
+          const route=player.ringRouteStep||path.routeStep;
+          const preferred=route==="yp"||route==="yn"?route:(player.ringFloorDirection||"yp");
+          const dir=[preferred,path.opposite[preferred]].find(d=>path.neighbor(node,d));
+          if(!dir){updateHud(window.BCMDialogue?.language==="en"?"NO FLOOR CONNECTION":"ЗДЕСЬ НЕТ ПЕРЕХОДА МЕЖДУ ЭТАЖАМИ");return true;}
+          const nextNode=path.neighbor(node,dir);
+          const arrival=enterRingCell(worldState,nextNode,null,player);
+          if(Number.isFinite(arrival)){player.ringFloorDirection=path.opposite[dir];placeParty(arrival,player);}
           return true;
         }
         if (action === "activate") {
-          const path = worldState.cellPath;
-          const node = player.ringCurrent || path?.current;
-          if (node && node.large && path) {
-            const dirs = ["xp", "xn", "zp", "zn", "yp", "yn"].filter((dir) => path.neighbor(node, dir));
-            const other = dirs.map((dir) => path.neighbor(node, dir)).find((next) => next && next !== player.ringReturnNode);
-            const leave = other || (dirs[0] ? path.neighbor(node, dirs[0]) : null);
-            if (leave) {
-              placeParty(enterRingCell(worldState, leave, "right", player), player);
-              return true;
-            }
-          }
-          if (node && !node.large) {
-            const step = path && path.routeStep;
-            const gateLocked = !!(node.gate && !node.gateCleared && (node.mobs || []).some((mob) => mob.alive));
-            if (path && step && path.neighbor(node, step) && !gateLocked) {
-              const fromRight = step === "xn" || step === "zn";
-              placeParty(enterRingCell(worldState, path.neighbor(node, step), fromRight ? "right" : "left", player), player);
-              return true;
-            }
-            if (gateLocked) {
-              updateHud(window.BCMDialogue?.language === "en"
-                ? "A BOSS GUARDS THIS PASSAGE · FIRE THE LASER"
-                : "БОСС СТЕРЕЖЁТ ПРОХОД · СТРЕЛЯЙ ЛАЗЕРОМ");
-              return true;
-            }
+          const path=worldState.cellPath,node=player.ringCurrent||path?.current;
+          if(node&&!node.large){
+            buildCellPanel(worldState,path,node);
+            if((path.neighbor(node,"yp")||path.neighbor(node,"yn"))&&window.BCMRingPanels.hatchContact(player.worldX,player.worldY,ringHatch(path),player.grounded))
+              return triggerAction(index,"floor");
             player.ringTurnQueued = true;
             return true;
           }
@@ -3446,13 +3717,16 @@
         }
       }
 
-      function damagePlayer(player, now) {
+      function damagePlayer(player, now, sourceX) {
         const combat = player && player.combat;
         if (!combat || !window.BCMCrewCore?.crewTakeDamage) return false;
-        const knockback = player.facing * -3.6;
+        const knockback = Number.isFinite(sourceX)&&Math.abs(player.worldX-sourceX)>.03
+          ? Math.sign(player.worldX-sourceX)*3.6 : player.facing * -3.6;
         if (!window.BCMCrewCore.crewTakeDamage(combat, 1, knockback, 2.2, 1.0)) return false;
         player.vx = combat.vx;
         player.vy = combat.vy;
+        player.hang = null;
+        player.ledgeRegrab = 0.3;
         player.grounded = false;
         if (combat.hp <= 0) {
           player.worldX = player.checkpointX;
@@ -3463,12 +3737,12 @@
             player.worldX = pad < fl.hx ? Math.min(pad, fl.pitMinX - 0.5) : Math.max(pad, fl.pitMaxX + 0.5);
             player.jetFuel = 100; player.breathReserve = 100;
           }
-          player.worldY = 0;
-          player.vy = 0;
-          player.grounded = true;
-          player.supportPlatform = null;
-          if (combat && window.BCMCrewCore?.crewRespawnPlayer) {
-            window.BCMCrewCore.crewRespawnPlayer(combat, player.worldX, 0, 1.5);
+          player.worldY=fl?0:(Number(player.checkpointY)||0);
+          player.vy=0;
+          player.grounded=true;
+          player.supportPlatform=null;
+          if(combat&&window.BCMCrewCore?.crewRespawnPlayer){
+            window.BCMCrewCore.crewRespawnPlayer(combat,player.worldX,player.worldY,1.5);
           }
           updateHud(player.name + " · ВОЗВРАТ НА КОНТРОЛЬНУЮ ТОЧКУ");
         } else {
@@ -3506,7 +3780,7 @@
             if (mesh) mesh.parent?.remove(mesh);
             mesh = mob.hazardMeshes[i] = mobHazardMesh(z.kind, mob.mesh.parent || worldState.group);
           }
-          const cx = path.homeX + (z.x0 + z.x1) / 2;
+          const cx = path.homeX + (Number.isFinite(z.x)?z.x:(z.x0 + z.x1) / 2);
           if (z.kind === "puddle") {
             mesh.position.set(cx, 0.12, 0.7);
             mesh.material.opacity = 0.8 * Math.min(1, (3.2 - (z.age || 0)) / 0.8);
@@ -3532,6 +3806,8 @@
         const activeNodes = new Set(players.map((player) => player.ringCurrent || path.current).filter((node) => node && !node.large));
         if (!activeNodes.size && path.current && !path.current.large) activeNodes.add(path.current);
         activeNodes.forEach((node) => {
+          buildCellPanel(worldState,path,node);
+          const solidAt=(x,y0,y1)=>path.solidAt(path.homeX+x,y0,y1);
           if (node.astral) {
             const tex = path.textures[Math.abs(node.wallAsset || 0) % path.textures.length];
             if (tex) tex.rotation = (node.wallTurn || 0) * (Math.PI / 2) + now * 0.0004;
@@ -3554,17 +3830,26 @@
                 : null;
               if (!mob.ai) return;
             }
-            const target = here.reduce((best, player) => !best || Math.abs(player.worldX - path.homeX - mob.offset) <
-              Math.abs(best.worldX - path.homeX - mob.offset) ? player : best, null);
+            const eye=mob.out?.y??(mob.kind==="spider"?3.6:mob.kind==="angel"?1.25:0);
+            const score=player=>{
+              const x=player.worldX-path.homeX;
+              const visible=window.BCMRingMobs.lineClear(solidAt,mob.offset,eye+.5,x,player.worldY+.65);
+              return Math.hypot(x-mob.offset,(player.worldY-eye)*1.4)+(visible?0:100);
+            };
+            const target = here.reduce((best, player) => !best || score(player)<score(best) ? player : best, null);
             const out = mob.ai.step(dt, target
-              ? { near: true, targetOffset: target.worldX - path.homeX, targetY: target.worldY }
-              : { near: false });
+              ? { near: true, targetOffset: target.worldX - path.homeX, targetY: target.worldY,solidAt }
+              : { near: false,solidAt });
             mob.offset = out.offset;
             mob.out = out;
             // The art faces left: it turns to where it goes. A hit flashes it, it does not shake.
             mob.mesh.scale.set(out.width * (out.facing > 0 ? -1 : 1), out.height, 1);
             mob.mesh.position.set(path.homeX + out.offset, out.y + out.height / 2, 0.45);
-            mob.mesh.material.color.setScalar(out.flash > 0 ? 3 : 1);
+            // A warm warning pulse before a committed attack; recovery is visibly dimmer.
+            if(out.flash>0)mob.mesh.material.color.setScalar(3);
+            else if(out.tell)mob.mesh.material.color.setRGB(1.6, .78+.22*Math.sin(now*.022), .42);
+            else if(out.recovering||out.stagger>0)mob.mesh.material.color.setRGB(.65,.8,1);
+            else mob.mesh.material.color.setScalar(1);
             mob.mesh.visible = true;
             if (mob.thread) {
               const top = path.cellHeight - 0.1, from = out.y + out.height * 0.8;
@@ -3574,12 +3859,19 @@
             }
             // The mob's attacks (owner 25.11.2026 "Атаки мобов"): poison puddles and tank shells.
             drawMobHazards(mob, out, path, now);
-            const touches = (z) => here.find((player) => player.worldX + 0.35 > path.homeX + z.x0 && player.worldX - 0.35 < path.homeX + z.x1 &&
+            const touches = (z) => here.filter((player) => player.worldX + 0.35 > path.homeX + z.x0 && player.worldX - 0.35 < path.homeX + z.x1 &&
               player.worldY + 1.7 > z.y0 && player.worldY < z.y1);
-            (out.hazards || []).forEach((z) => { const victim = touches(z); if (victim) damagePlayer(victim, now); });
+            // Each co-op player gets their own damage/immunity check. Player 1
+            // cannot accidentally shield player 2 just by occurring first in the array.
+            (out.hazards || []).forEach((z) => {
+              const victims=touches(z),source=path.homeX+(Number.isFinite(z.x)?z.x:(z.x0+z.x1)/2);
+              if(z.kind==="shell"){
+                victims.sort((a,b)=>(a.worldX-b.worldX)*z.dir);
+                if(victims.length){damagePlayer(victims[0],now,source);mob.ai.consumeShell(z.id);}
+              }else victims.forEach(victim=>damagePlayer(victim,now,source));
+            });
             if (!out.hurts) return;
-            const hit = touches(out.box);
-            if (hit) damagePlayer(hit, now);
+            touches(out.box).forEach(victim=>damagePlayer(victim, now,path.homeX+out.offset));
           });
           if (node.gate && !(node.mobs || []).some((mob) => mob.alive)) node.gateCleared = true;
         });
@@ -3697,8 +3989,8 @@
           object.position.x -= center.x; object.position.z -= center.z; object.position.y -= box2.min.y;
           return object;
         };
-        const place = (key, path, parent, proxy, build) => loadRingBossGltf(path).then((gltf) => {
-          if (worldState.chase !== chase) return;
+        const place = (key, path, parent, proxy, build) => loadRingBossGltf(worldState,path).then((gltf) => {
+          if (worldState.disposed || worldState.chase !== chase) return;
           const holder = new THREE.Group();
           const model = gltf.scene.clone(true);
           // The Jetjet GLBs carry vertex colours and no normals: lit materials draw them
@@ -4461,6 +4753,14 @@
         const now = performance.now();
         if (worldState.chase) { updateRunnerChase(dt, now); return; }
         for (const player of players) {
+          const activePath=worldState.cellPath;
+          const activeNode=player.ringCurrent||activePath?.current;
+          if(activePath&&activeNode){
+            buildCellPanel(worldState,activePath,activeNode);
+            const goal=activePath.objectiveNode?.(activeNode);
+            activePath.routeStep=goal?activePath.nextDirectionToward?.(activeNode,goal):null;
+            player.ringRouteStep=activePath.routeStep;
+          }
           const input = getInput(player);
           const combatFrozen = Number(player.combatHitstop) > 0;
           const combatStunned = !!(player.combat && player.combat.hitstunRemaining > 0);
@@ -4473,14 +4773,20 @@
           const attackMoveScale = player.combat ? Number(player.combat.attackMoveScale) || 1 : 1;
           const locomotionInputX = moveX * attackMoveScale;
           const direction = Math.sign(moveX);
-          if (direction) { player.facing = direction; player.moves += motionDt; }
-          if (playerInput.activate) triggerAction(player.index, "activate");
-          if (playerInput.floor) triggerAction(player.index, "floor");
-          const dashing = !combatFrozen && !!(player.combat && player.combat.dodgeRemaining > 0), previousX = player.worldX;
+          player.ledgeRegrab = Math.max(0,(Number(player.ledgeRegrab)||0)-motionDt);
+          if (direction && !player.hang) { player.facing = direction; player.moves += motionDt; }
+          const beforeActionNode=player.ringCurrent;
+          if(playerInput.activate)triggerAction(player.index,"activate");
+          if(playerInput.floor&&beforeActionNode===player.ringCurrent)triggerAction(player.index,"floor");
+          if(beforeActionNode!==player.ringCurrent)continue;
+          if(activePath&&player.ringCurrent&&activePath.panelNode!==player.ringCurrent)
+            buildCellPanel(worldState,activePath,player.ringCurrent);
+          const dashing = !combatFrozen && !!(player.combat && player.combat.dodgeRemaining > 0), previousX = player.worldX, previousVX = player.vx;
           // Run-up and stop (ring-feel.js, owner 04.12.2026 "что по движениям … PoP classic намного лучше"): the pilot
           // speeds up and slows down over a few frames and keeps its run in the air, so a running jump goes further.
           const Feel = window.BCMCrewCore && window.BCMCrewCore.motion;
-          if (dashing) {
+          if (player.hang) player.vx = 0;
+          else if (dashing) {
             const dashSpeed = Number(window.BCMCrewCore?.CREW_COMBAT_MOVE?.dodgeSpeed) || 11.5;
             player.vx = player.facing * dashSpeed;
             player.worldX += player.vx * motionDt;
@@ -4491,10 +4797,11 @@
           const playerNode = player.ringCurrent || path?.current;
           const playerInLarge = playerNode ? !!playerNode.large : worldState.inLargeCell;
           const flightPanel = !!(path && path.flight && !playerInLarge && playerNode === path.panelNode);
-          // In a flight panel the air speed is the panel's (Balloon pace): 0..airSpeed.
-          if (flightPanel && !dashing && !player.grounded) {
-            const reach = path.flight.F.airSpeed * motionDt;
-            player.worldX = previousX + Math.max(-reach, Math.min(reach, player.worldX - previousX));
+          // Inertia and braking are identical for keyboard, pad and touch.
+          // Combat dashes cannot bypass the jet corridor's speed limit.
+          if (flightPanel) {
+            player.vx = window.BCMRingPanels.flightVelocity(previousVX, locomotionInputX, motionDt, path.flight.F);
+            player.worldX = previousX + player.vx * motionDt;
           }
           player.flightPanel = flightPanel;
           if (playerInLarge) {
@@ -4505,76 +4812,35 @@
             player.worldX = Math.max(-49, Math.min(worldState.exitX + 1.5, player.worldX));
           } else if (path && playerNode) {
             const node = playerNode;
-            const horizontalDirs = ["xp", "xn", "zp", "zn"];
-            const step = path.routeStep;
-            const progressDir = (step && horizontalDirs.includes(step) && path.neighbor(node, step))
-              ? step
-              : (player.ringHeading || path.heading);
-            if (progressDir !== (player.ringHeading || path.heading) && step && horizontalDirs.includes(step)) {
-              player.ringHeading = progressDir;
-              if (player.index === 0) path.heading = progressDir;
-            }
-            const heading = player.ringHeading || path.heading;
-            const gateLocked = !!(node.gate && !node.gateCleared && (node.mobs || []).some((mob) => mob.alive));
-            if (player.worldX > path.homeX + path.half - 0.4) {
-              const forward = (step && horizontalDirs.includes(step)) ? step : heading;
-              const nextNode = !gateLocked || forward !== step ? path.neighbor(node, forward) : null;
-              if (gateLocked && forward === step) {
-                player.worldX = path.homeX + path.half - 0.55;
-                updateHud(window.BCMDialogue?.language === "en"
-                  ? "A BOSS GUARDS THIS PASSAGE · FIRE THE LASER"
-                  : "БОСС СТЕРЕЖЁТ ПРОХОД · СТРЕЛЯЙ ЛАЗЕРОМ");
-              } else if (nextNode) {
-                placeParty(enterRingCell(worldState, nextNode, "left", player), player);
-                continue;
+            const step=player.ringRouteStep;
+            let doors=ringPanelDoors(path,node,player);
+            const gateLocked=!!(node.gate&&!node.gateCleared&&(node.mobs||[]).some(m=>m.alive));
+            if(player.ringTurnQueued){
+              player.ringTurnQueued=false;
+              const local=player.worldX-path.homeX,side=local<0?"left":"right";
+              if(Math.abs(local)>=path.half-2.1&&player.worldY<=.55&&player.grounded){
+                doors=window.BCMRingPanels.cyclePanelDoor(node.open,doors,side);
+                player.ringDoors=doors;
+                player.ringHeading=doors.right||path.opposite[doors.left]||path.heading;
+                if(player.index===0)node.ringDoors=doors;
+                applyRingCellLook(worldState,node,player.ringHeading,doors);
               }
             }
-            if (player.worldX < path.homeX - path.half + 0.4) {
-              const nextNode = path.neighbor(node, path.opposite[heading]);
-              if (nextNode) {
-                placeParty(enterRingCell(worldState, nextNode, "right", player), player);
-                continue;
+            const side=player.worldX>path.homeX+path.half-.4?"right":player.worldX<path.homeX-path.half+.4?"left":null;
+            if(side&&window.BCMRingPanels.doorContact(player.worldX-path.homeX,player.worldY,path.half,side)){
+              const nextNode=path.neighbor(node,doors[side]);
+              if(nextNode&&!(gateLocked&&doors[side]===step)){
+                const arrival=enterRingCell(worldState,nextNode,side==="right"?"left":"right",player);
+                if(Number.isFinite(arrival)){placeParty(arrival,player);continue;}
               }
             }
-            player.worldX = Math.max(path.homeX - path.half + 0.35, Math.min(path.homeX + path.half - 0.35, player.worldX));
-            // Blocks of the panel are walls from the side (they hold from above as platforms).
-            if (path.solidAt) {
-              const lead = player.worldX + (player.worldX >= previousX ? 0.32 : -0.32);
-              const stuck = path.solidAt(previousX, player.worldY + 0.12, player.worldY + 1.7);
-              if (!stuck && player.worldX !== previousX && path.solidAt(lead, player.worldY + 0.12, player.worldY + 1.7)) { player.worldX = previousX; player.vx = 0; }
-            }
-            if (player.ringTurnQueued) {
-              player.ringTurnQueued = false;
-              const activeHeading = player.ringHeading || path.heading;
-              if ((step === "yp" || step === "yn") && path.neighbor(node, step) && !gateLocked) {
-                placeParty(enterRingCell(worldState, path.neighbor(node, step), null, player), player);
-                continue;
-              }
-              if (step && horizontalDirs.includes(step) && path.neighbor(node, step) && !gateLocked) {
-                const fromRight = step === "xn" || step === "zn";
-                placeParty(enterRingCell(worldState, path.neighbor(node, step), fromRight ? "right" : "left", player), player);
-                continue;
-              }
-              const routeDirection = path.nextDirectionTowardLarge(node);
-              const pendingCrystals = (maze.crystals || []).some((crystal) => crystal && !crystal.taken);
-              if (!pendingCrystals && routeDirection && horizontalDirs.includes(routeDirection) && path.neighbor(node, routeDirection)) {
-                const fromRight = routeDirection === "xn" || routeDirection === "zn";
-                placeParty(enterRingCell(worldState, path.neighbor(node, routeDirection), fromRight ? "right" : "left", player), player);
-                continue;
-              }
-              const openH = horizontalDirs.filter((dir) => path.neighbor(node, dir));
-              const idx = Math.max(0, openH.indexOf(activeHeading));
-              const turn = openH.length > 1 ? openH[(idx + 1) % openH.length] : null;
-              if (turn && turn !== activeHeading) {
-                player.ringHeading = turn;
-                if (player.index === 0) path.heading = turn;
-                const goal = typeof path.objectiveNode === "function" ? path.objectiveNode(node) : null;
-                path.routeStep = goal && typeof path.nextDirectionToward === "function"
-                  ? path.nextDirectionToward(node, goal) : path.routeStep;
-                applyRingCellLook(worldState, node, player.ringHeading || path.heading);
-              } else {
-                updateHud("ТУТ НЕТ БОКОВОГО ПРОХОДА · ИЩИ СВЕЧЕНИЕ ПОРТАЛА");
-              }
+            if(side)player.vx=0;
+            player.worldX=Math.max(path.homeX-path.half+.35,Math.min(path.homeX+path.half-.35,player.worldX));
+            if(path.panelGrid&&!player.hang){
+              const body=window.BCMCrewCore?.crewBodyDimensions(player.bodyScale)||{halfWidth:.32,height:1.7};
+              const hit=window.BCMRingPanels.sweepPanelBody(path.panelGrid,path.homeX-path.half,
+                previousX,player.worldY,player.worldX-previousX,"x",body);
+              player.worldX=hit.value;if(hit.blocked)player.vx=0;
             }
           } else player.worldX = Math.max(-49, Math.min(worldState.exitX + 1.5, player.worldX));
           worldState.barriers.forEach((barrier) => {
@@ -4613,7 +4879,10 @@
           else if (highGravity) { gravity = 27.0; jumpVelocity = 8.2; }
           if (flightPanel) gravity = path.flight.F.gravity;
           const hangJump = playerInput.jumpEdge;
-          if (flightPanel && player.index === 0) updateFlightPanel(path, now);
+          if (flightPanel && path.flight.lastUpdated !== now) {
+            path.flight.lastUpdated = now;
+            updateFlightPanel(path, now);
+          }
           // Traps of the panel: plates crumble after a touch, timed spikes rise and sink.
           if (path && !playerInLarge) {
             (path.crumbles || []).forEach((pl) => {
@@ -4661,6 +4930,7 @@
             : playerInput.jumpEdge && player.grounded;
           // Owner 24.11.2026: the jet is held — it thrusts while the jump is down and burns fuel
           // (and breath) per second; no fixed number of hops. A grounded tap still jumps.
+          if (!player.hang) {
           if (jumpPressed && !flightPanel) {
             player.vy = jumpVelocity;
             player.grounded = false;
@@ -4689,6 +4959,12 @@
           // Below the floor line of a flight panel the abyss pulls harder: the fall reads at once.
           if (flightPanel && player.worldY < 0) player.vy -= gravity * 2 * motionDt;
           player.worldY += player.vy * motionDt;
+          if(path?.panelGrid&&!playerInLarge&&!flightPanel&&player.vy>0){
+            const body=window.BCMCrewCore?.crewBodyDimensions(player.bodyScale)||{halfWidth:.32,height:1.7};
+            const hit=window.BCMRingPanels.sweepPanelBody(path.panelGrid,path.homeX-path.half,
+              player.worldX,previousY,player.worldY-previousY,"y",body);
+            player.worldY=hit.value;if(hit.blocked)player.vy=0;
+          }
           if (player.qaTrack) { player.qaTrack.peak = Math.max(player.qaTrack.peak, player.worldY); player.qaTrack.frames += 1; if (player.vx > 0 && player.qaTrack.vx.length < 40) player.qaTrack.vx.push(+player.vx.toFixed(2)); if (player.qaTrack.ys.length < 40) player.qaTrack.ys.push([+player.worldY.toFixed(2), +player.vy.toFixed(2), +dt.toFixed(3), playerInput.jump ? 1 : 0]); }
           if (bossFlight && player.worldY > flightBoss.moves.ceiling) {
             player.worldY = flightBoss.moves.ceiling; player.vy = Math.min(0, player.vy);
@@ -4698,7 +4974,7 @@
             const overPit = (bossFlight && flightBoss.moves.pitAt(player.worldX)) ||
               (flightPanel && player.worldX > path.flight.pitMinX && player.worldX < path.flight.pitMaxX);
             const landing = worldState.platforms.filter((platform) =>
-              player.worldX >= platform.minX && player.worldX <= platform.maxX &&
+              !platform.gone && player.worldX >= platform.minX && player.worldX <= platform.maxX &&
               previousY >= platform.y && player.worldY <= platform.y &&
               !(overPit && platform.y <= 0.01)
             ).sort((a,b)=>b.y-a.y)[0];
@@ -4714,27 +4990,39 @@
                 if (Feel && feel) Feel.land(feel);
               }
               if (landing.crumble && !landing.crumbleAt) landing.crumbleAt = now;
-              if (landing.y === 0) player.checkpointX = playerInLarge ? worldState.spawnX : (path ? path.homeX : (player.worldX < -2 ? -43 : (player.worldX < 36 ? 3 : 40)));
+              if(landing.y===0&&playerInLarge){player.checkpointX=worldState.spawnX;player.checkpointY=0;}
             } else player.grounded = false;
           }
-          // Ledge grab: the motion lives in crew-core (owner 20.11.2026); the Ring
-          // only answers where a reachable block top is.
-          if (path && !playerInLarge && path.ledgeAt && window.BCMCrewCore && window.BCMCrewCore.crewLedgeStep) {
+          }
+          // Grip only a real platform with room to stand; flight panels keep their own physics.
+          if (path && !playerInLarge && !flightPanel && !lowGravity && path.ledgeAt && window.BCMCrewCore && window.BCMCrewCore.crewLedgeStep) {
+            const body=window.BCMCrewCore.crewBodyDimensions(player.bodyScale);
+            const clear=(x,y,d=body)=>!window.BCMRingPanels.panelBodyBlocked(path.panelGrid,path.homeX-path.half,x,y,d);
+            const support = h => worldState.platforms.find(p => p.cellPanel && !p.gone && Math.abs(p.y-h.top)<0.02 &&
+              h.edgeX+h.dir*body.standOffset >= p.minX && h.edgeX+h.dir*body.standOffset <= p.maxX);
+            const valid = h => !!support(h) && clear(h.edgeX+h.dir*body.standOffset,h.top);
+            if(player.hang){
+              const platform=support(player.hang);
+              if(platform?.crumble&&!platform.crumbleAt)platform.crumbleAt=now;
+            }
             const step = window.BCMCrewCore.crewLedgeStep(
-              { x: player.worldX, y: player.worldY, vy: player.vy, facing: player.facing, grounded: player.grounded, hang: player.hang || null },
-              { jumpEdge: hangJump, dir: direction },
-              (x, footY, dir) => path.ledgeAt(x, footY, dir)
+              { x: player.worldX, y: player.worldY, vy: player.vy, facing: player.facing, grounded: player.grounded, hang: player.hang || null, regrab:player.ledgeRegrab, bodyScale:player.bodyScale },
+              { jumpEdge: hangJump, dir: direction, climb:playerInput.moveY<-.5, drop:playerInput.moveY>.5 },
+              (x, footY, dir, scale) => path.ledgeAt(x, footY, dir, scale), motionDt, valid, clear
             );
             if (step) {
               player.hang = step.hang;
               player.worldX = step.x; player.worldY = step.y; player.vy = step.vy; player.grounded = step.grounded;
+              player.vx = 0;
+              if (step.hang) { player.facing=step.hang.dir; player.supportPlatform=null; }
+              if (step.dropped) { player.ledgeRegrab=0.3; player.supportPlatform=null; }
               if (step.climbed) {
                 if (Feel && feel) Feel.land(feel);
-                if (Feel && feel) Feel.climb(feel, 0.24);
-                player.supportPlatform = worldState.platforms.find((p) => p.y === step.y && player.worldX >= p.minX && player.worldX <= p.maxX) || null;
+                player.supportPlatform = worldState.platforms.find((p) => !p.gone && p.y === step.y && player.worldX >= p.minX && player.worldX <= p.maxX) || null;
+                if (player.supportPlatform?.crumble && !player.supportPlatform.crumbleAt) player.supportPlatform.crumbleAt=now;
               }
             }
-          } else if (player.hang) player.hang = null;
+          } else if (player.hang) { player.hang = null; player.ledgeRegrab = 0.3; }
           // Panel spikes (ring-panels.js) hurt and throw the pilot up; timed spikes only when up.
           const onSpikes = !!(path && !playerInLarge && player.grounded && player.worldY < 0.05 &&
             ((path.spikes || []).some((s) => player.worldX > s.minX && player.worldX < s.maxX) ||
@@ -4744,9 +5032,10 @@
             player.vy = 7.2; player.grounded = false; player.supportPlatform = null;
           }
           // In the Orbiter pit the fall ends once the pilot leaves the arena frame (−0.6 m).
-          if (flightPanel && player.grounded && player.worldY < 0.01) player.flightPadX = player.worldX;
+          if (flightPanel && player.grounded && player.worldY < 0.01 &&
+              (player.worldX <= path.flight.pitMinX || player.worldX >= path.flight.pitMaxX)) player.flightPadX = player.worldX;
           if (flightPanel && player.worldY < -1.5) {
-            player.worldY = 0; player.vy = 0; player.grounded = true; player.supportPlatform = null;
+            player.worldY = 0; player.vy = 0; player.vx = 0; player.grounded = true; player.supportPlatform = null;
             if (Feel && feel) Feel.land(feel);
             const fl = path.flight;
             const pad = Number.isFinite(player.flightPadX) ? player.flightPadX
@@ -4779,12 +5068,12 @@
             const t = (now - fl.startedAt) / 1000;
             fl.gates.forEach(({ gate }) => {
               const gx = fl.hx + gate.x;
-              if (Math.abs(player.worldX - gx) > (gate.width + 0.7) / 2) return;
-              const gp = window.BCMRingPanels.flightGapAt(gate, t);
-              if (player.worldY < gp.y0 || player.worldY + 1.7 > gp.y1) {
+              if (window.BCMRingPanels.flightGateHit(gate, previousX-fl.hx, previousY,
+                  player.worldX-fl.hx, player.worldY, t-motionDt, t, 0)) {
                 if (!player.combat || player.combat.invulnerableRemaining <= 0) comicPop(window.BCMDialogue?.language === "en" ? "ZZAP!" : "ВЖЖ!", gx, player.worldY + 1.4);
                 damagePlayer(player, now);
-                player.worldX = gx - Math.sign(player.worldX - previousX || player.facing || 1) * ((gate.width + 0.7) / 2 + 0.15);
+                player.worldX = gx + Math.sign(previousX-gx || -player.vx || -player.facing || -1) * ((gate.width + 0.7) / 2 + 0.15);
+                player.vx = 0;
               }
             });
             if (player.worldY + 1.7 > fl.F.ceilingY) {
@@ -4826,10 +5115,10 @@
             window.BCMCrewCore.crewStepCombat(combat, {
               moveX: playerInput.moveX,
               moveY: flightPanel ? 0 : playerInput.moveY,
-              meleeEdge: playerInput.meleeEdge,
-              dodgeEdge: playerInput.dash,
-              fire: playerInput.fire,
-              reloadEdge: playerInput.reloadEdge
+              meleeEdge: !player.hang && playerInput.meleeEdge,
+              dodgeEdge: !player.hang && playerInput.dash,
+              fire: !player.hang && playerInput.fire,
+              reloadEdge: !player.hang && playerInput.reloadEdge
             }, dt, {
               bodyScale: Math.max(0.5, Math.min(1.5,
                 Number(window.BCMCrewCore.crewSize?.(window.BCMCrewCore.readCrewProfile?.(crewSelection[player.index] || {})?.species || "")) || 1))
@@ -4845,11 +5134,11 @@
             // into this level's world-space locomotion on the next frame.
             player.vx = combat.vx;
             resolveCrewMeleeHitbox(player, now);
-            combat.events.filter((event) => event.type === "beam-fired")
-              .forEach((event) => renderCrewBeamShot(player, event, now));
             player.combatHitstop = combat.hitstopRemaining;
           }
           updatePlayerSprite(player, motionDt);
+          if(player.combat)player.combat.events.filter(event=>event.type==="beam-fired")
+            .forEach(event=>renderCrewBeamShot(player,event,now));
         }
         updateComicPops(dt);
         const bubblePath = worldState.cellPath;
@@ -4884,17 +5173,19 @@
           path.current = players[0].ringCurrent;
           path.heading = players[0].ringHeading || path.heading;
           path.returnNode = players[0].ringReturnNode || null;
+          const goal=path.objectiveNode?.(path.current);
+          path.routeStep=goal?path.nextDirectionToward?.(path.current,goal):null;
           worldState.inLargeCell = !!players[0].ringCurrent.large;
         }
         if (mode !== "multi" || players.length < 2) {
           splitActive = false;
-          splitDivider.hidden = true;
           return;
         }
         const p1 = players[0], p2 = players[1];
         const dx = Math.abs(p1.worldX - p2.worldX), dy = Math.abs(p1.worldY - p2.worldY);
         const haveSeparateCells = !!(p1.ringCurrent && p2.ringCurrent && p1.ringCurrent !== p2.ringCurrent);
-        if (haveSeparateCells) splitActive = true;
+        const differentDoors=p1.ringCurrent&&!p1.ringCurrent.large&&p1.ringDoors&&p2.ringDoors&&(p1.ringDoors.left!==p2.ringDoors.left||p1.ringDoors.right!==p2.ringDoors.right);
+        if (haveSeparateCells||differentDoors) splitActive = true;
         else if (p1.ringCurrent && p2.ringCurrent && !p1.ringCurrent.large && !p2.ringCurrent.large) {
           if (!splitActive && (dx > 4 || dy > 3)) splitActive = true;
           else if (splitActive && dx < 2.5 && dy < 1.5) splitActive = false;
@@ -4902,17 +5193,12 @@
           if (!splitActive && (dx > 20 || dy > 7)) splitActive = true;
           else if (splitActive && dx < 14 && dy < 4.5) splitActive = false;
         }
-        splitDivider.hidden = !splitActive;
-        splitDivider.style.border = "0";
-        splitDivider.style.borderLeft = "0";
-        splitDivider.style.background = splitActive
-          ? "linear-gradient(to bottom, transparent calc(50% - 1px), rgba(115,203,225,.82) calc(50% - 1px), rgba(115,203,225,.82) calc(50% + 1px), transparent calc(50% + 1px))"
-          : "transparent";
+        // The render pass owns the comic frame, not the physics/update loop.
       }
 
       function configureCamera(camera, viewport, center) {
-        const aspect = Math.max(0.3, viewport.w / Math.max(1, viewport.h));
-        const halfHeight = (viewport.h > viewport.w ? 7.1 : 5.4) * (Number(center.zoom) || 1);
+        const projection=comicCameraProjection(viewport,center);
+        const {aspect,halfHeight}=projection;
         // The painted zone backgrounds drift more slowly than the action plane.
         // Apply per view so local split-screen cameras each get the same parallax illusion.
         const worldState = state.ringRenderState && state.ringRenderState.worldState;
@@ -4931,7 +5217,7 @@
         camera.up.set(0, 1, 0);
         // In the Orbiter flight the view stands on the arena floor, so the floor tells,
         // the Orbiter and a pilot at the ceiling (8 m) all stay in the frame.
-        const followY = center.y + 0.65;
+        const followY = center.y + 0.65 - projection.followOffset;
         const arenaY = -0.6 + halfHeight;
         const flight = Math.max(0, Math.min(1, Number(center.flight) || 0));
         const viewY = followY + (arenaY - followY) * flight;
@@ -4951,6 +5237,124 @@
           flight: Math.max(Number(player.flightFrame) || 0, boss), zoom: 1 + 0.18 * boss };
       }
 
+      function comicPageLayout(w,h,emphasis=0){
+        w=Math.max(1,Math.floor(w));h=Math.max(1,Math.floor(h));
+        const slope=Math.min(.115, .075*w/h);
+        const center=.5+Math.max(-1,Math.min(1,Number(emphasis)||0))*.075;
+        const gutter=Math.min(.045,Math.max(.012,12/h));
+        const overlap=slope*.5+gutter*.5+2/h;
+        const lowerEnd=Math.max(1,Math.min(h,Math.ceil((center+overlap)*h)));
+        const upperStart=Math.min(h-1,Math.max(0,Math.floor((center-overlap)*h)));
+        return {w,h,center,slope,gutter,upper:{x:0,y:upperStart,w,h:h-upperStart},lower:{x:0,y:0,w,h:lowerEnd}};
+      }
+
+      // The wide split should not shrink a Crew to half its former size.
+      // Scale ordinary views with their panel height; keep full arena height
+      // for flight/boss encounters and a continuous landscape/portrait curve.
+      function comicCameraProjection(view,center={}) {
+        const w=Math.max(1,Number(view.w)||1),h=Math.max(1,Number(view.h)||1);
+        const aspect=Math.max(.3,w/h);
+        const fullH=Math.max(h,Number(view.fullH)||h);
+        const fullAspect=Math.max(.3,w/fullH);
+        const portrait=Math.max(0,Math.min(1,(1.15-fullAspect)/.45));
+        const base=5.4+1.7*portrait;
+        const fraction=h/fullH;
+        const flight=Math.max(0,Math.min(1,Number(center.flight)||0));
+        const normal=Math.max(3.4,base*Math.min(1,fraction*1.18));
+        const height=normal+(base-normal)*flight;
+        const zoom=Math.max(.5,Math.min(3,Number(center.zoom)||1));
+        // Reduce headroom in the short frame so the feet and ground hazards
+        // survive the angled gutter. No change to the world coordinates.
+        const followOffset=(1-flight)*Math.max(0,base-normal)*.6;
+        return {aspect,halfHeight:height*zoom,followOffset};
+      }
+
+      function disposeComicPage() {
+        if (!comicPage) return;
+        comicPage.targets.forEach(target => target.dispose());
+        comicPage.mesh.geometry.dispose();
+        comicPage.mesh.material.dispose();
+        comicPage = null;
+      }
+
+      function ensureComicPage(renderer, layout) {
+        if (!THREE.WebGLRenderTarget || !THREE.ShaderMaterial || !renderer.setRenderTarget || !renderer.getRenderTarget) return null;
+        if (!comicPage) {
+          const targets = [0,1].map(() => new THREE.WebGLRenderTarget(1,1,{
+            minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+            depthBuffer:true, stencilBuffer:false
+          }));
+          const material = new THREE.ShaderMaterial({
+            depthTest:false, depthWrite:false, toneMapped:false,
+            uniforms:{
+              upperMap:{value:targets[0].texture}, lowerMap:{value:targets[1].texture},
+              center:{value:.5}, slope:{value:.1}, gutter:{value:.02},
+              upperStart:{value:0}, lowerEnd:{value:1}, pixel:{value:.001}
+            },
+            vertexShader:`
+              varying vec2 vUv;
+              void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}
+            `,
+            fragmentShader:`
+              varying vec2 vUv;
+              uniform sampler2D upperMap,lowerMap;
+              uniform float center,slope,gutter,upperStart,lowerEnd,pixel;
+              void main(){
+                float seam=center+slope*(vUv.x-.5);
+                float d=vUv.y-seam;
+                float edge=gutter*.5;
+                vec3 paper=vec3(.72,.65,.53);
+                float grain=fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453);
+                paper+=(grain-.5)*.035;
+                vec4 ink=vec4(.018,.015,.012,1.);
+                vec4 page=vec4(paper,1.);
+                if(abs(d)<edge+pixel*2.){
+                  gl_FragColor=mix(page,ink,smoothstep(edge-pixel,edge+pixel,abs(d)));
+                }else if(d>0.){
+                  gl_FragColor=texture2D(upperMap,vec2(vUv.x,(vUv.y-upperStart)/max(.0001,1.-upperStart)));
+                }else{
+                  gl_FragColor=texture2D(lowerMap,vec2(vUv.x,vUv.y/max(.0001,lowerEnd)));
+                }
+                #include <encodings_fragment>
+              }
+            `
+          });
+          const mesh=new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);
+          mesh.frustumCulled=false;
+          const pageScene=new THREE.Scene();pageScene.add(mesh);
+          comicPage={targets,mesh,scene:pageScene,camera:new THREE.Camera()};
+        }
+        // Two overlapping partial-height targets, not two full-screen renders.
+        // Limit extra GPU memory on high-DPI/mobile devices.
+        const scale=Math.min(1.25,Math.max(.5,Number(renderer.getPixelRatio?.())||1),1600/layout.w,1200/layout.h);
+        // Use a stable maximum panel-height envelope. The camera aspect
+        // still follows the logical panel; only raster sampling density varies.
+        // Avoid reallocating GPU textures every frame during boss emphasis.
+        const targetW=Math.max(1,Math.round(layout.w*scale));
+        const targetH=Math.max(1,Math.round(Math.min(layout.h,Math.ceil(layout.h*.66)+4)*scale));
+        comicPage.targets.forEach(target=>{
+          if(target.width!==targetW||target.height!==targetH)target.setSize(targetW,targetH);
+        });
+        const u=comicPage.mesh.material.uniforms;
+        u.center.value=layout.center;u.slope.value=layout.slope;u.gutter.value=layout.gutter;
+        u.upperStart.value=layout.upper.y/layout.h;u.lowerEnd.value=layout.lower.h/layout.h;
+        u.pixel.value=1/layout.h;
+        return comicPage;
+      }
+
+      function setComicFrame(active,fallbackSplit=false) {
+        const frameMode=active?(fallbackSplit?"fallback":"page"):"off";
+        if(splitDivider.dataset.comicFrame===frameMode)return;
+        splitDivider.dataset.comicFrame=frameMode;
+        splitDivider.hidden=!active;
+        splitDivider.style.boxSizing="border-box";
+        splitDivider.style.border=active?"6px solid #e2d4b9":"0";
+        splitDivider.style.boxShadow=active?"inset 0 0 0 2px #17130f":"none";
+        splitDivider.style.background=fallbackSplit
+          ?"linear-gradient(to bottom,transparent calc(50% - 8px),#17130f calc(50% - 8px),#17130f calc(50% - 6px),#e2d4b9 calc(50% - 6px),#e2d4b9 calc(50% + 6px),#17130f calc(50% + 6px),#17130f calc(50% + 8px),transparent calc(50% + 8px))"
+          :"transparent";
+      }
+
       function renderRingViews(frameContext) {
         if (!state.ringPlatformer || !state.ringRenderState || done) return false;
         const renderer = frameContext && frameContext.renderer;
@@ -4962,6 +5366,7 @@
         renderer.setScissorTest(false);
         renderer.setViewport(0, 0, viewW, viewH);
         if (worldState.chase && worldState.chase.camera) {
+          setComicFrame(false);
           const chaseCamera = worldState.chase.camera;
           chaseCamera.aspect = viewW / viewH;
           chaseCamera.updateProjectionMatrix();
@@ -4969,22 +5374,32 @@
           return true;
         }
         if (!players.length) {
+          setComicFrame(false);
           configureCamera(cameraOne, { w: viewW, h: viewH }, cameraFocus);
           renderer.render(activeScene, cameraOne);
           return true;
         }
         const oldAutoClear = renderer.autoClear;
         renderer.autoClear = false;
-        renderer.setScissorTest(true);
-        const landscape = viewW >= viewH;
-        let views;
+        let views, page=null;
+        const previousTarget=renderer.getRenderTarget?.()||null;
         if (splitActive && mode === "multi" && players.length > 1) {
-          // P1/pilot always owns the upper horizontal half; P2's lower view is
-          // independent so players can explore different zones comfortably.
-          const half = Math.floor(viewH / 2);
+          // P1 owns the upper panel. Give the boss/flight encounter a little
+          // extra space, but keep the second player fully playable.
+          const importance=p=>Math.max(Number(p.bossFrame)||0,(Number(p.flightFrame)||0)*.65);
+          const goal=importance(players[1])-importance(players[0]);
+          comicEmphasis+=(goal-comicEmphasis)*.1;
+          const layout=comicPageLayout(viewW,viewH,comicEmphasis);
+          if (!previousTarget) {
+            if(ensureComicPage.failedRenderer!==renderer){
+              try { page=ensureComicPage(renderer,layout); }
+              catch(error){disposeComicPage();ensureComicPage.failedRenderer=renderer;page=null;}
+            }
+          }
+          const half=Math.max(1,Math.floor(viewH/2));
           views = [
-            { x: 0, y: half, w: viewW, h: viewH - half, player: players[0], camera: cameraOne },
-            { x: 0, y: 0, w: viewW, h: half, player: players[1], camera: cameraTwo }
+            { ...(page?layout.upper:{x:0,y:half,w:viewW,h:Math.max(1,viewH-half)}), fullH:viewH, player: players[0], camera: cameraOne },
+            { ...(page?layout.lower:{x:0,y:0,w:viewW,h:half}), fullH:viewH, player: players[1], camera: cameraTwo }
           ];
         } else {
           let target = cameraTargetFor(players[0]);
@@ -5001,27 +5416,51 @@
           views = [{ x: 0, y: 0, w: viewW, h: viewH, player: players[0], camera: cameraOne, target }];
         }
 
-        for (const view of views) {
+        setComicFrame(true,views.length>1&&!page);
+        renderer.setScissorTest(!page);
+        const shotVisibility=weaponShots.map(shot=>[shot.mesh.visible,shot.glow.visible]);
+        try {
+        for (const [index,view] of views.entries()) {
           const target = view.target || cameraTargetFor(view.player);
-          const previousSpriteVisibility = players.map((player) => player.sprite ? player.sprite.visible : null);
+          const visibleParts=players.map(player=>[player.sprite,...(player.legs||[]),player.heldWeapon,player.jetFlame].filter(Boolean));
+          const previousSpriteVisibility=visibleParts.map(parts=>parts.map(part=>part.visible));
           if (worldState.cellPath && view.player?.ringCurrent) {
-            applyRingCellLook(worldState, view.player.ringCurrent, view.player.ringHeading);
-            players.forEach((player) => {
-              if (player.sprite && player.ringCurrent !== view.player.ringCurrent) player.sprite.visible = false;
+            applyRingCellLook(worldState,view.player.ringCurrent,view.player.ringHeading,view.player.ringDoors);
+            players.forEach((player,index) => {
+              if(player.ringCurrent!==view.player.ringCurrent)visibleParts[index].forEach(part=>part.visible=false);
             });
           }
-          configureCamera(view.camera, view, target);
-          renderer.setViewport(view.x, view.y, view.w, view.h);
-          renderer.setScissor(view.x, view.y, view.w, view.h);
-          renderer.clear(true, true, true);
-          renderer.render(activeScene, view.camera);
-          players.forEach((player, index) => {
-            if (player.sprite && previousSpriteVisibility[index] !== null) player.sprite.visible = previousSpriteVisibility[index];
+          weaponShots.forEach((shot,i)=>{
+            const inRoom=!shot.node||shot.node===view.player?.ringCurrent;
+            shot.mesh.visible=inRoom&&shotVisibility[i][0];
+            shot.glow.visible=inRoom&&shotVisibility[i][1];
           });
+          configureCamera(view.camera, view, target);
+          try {
+            if(page) renderer.setRenderTarget(page.targets[index]);
+            else {
+              renderer.setViewport(view.x, view.y, view.w, view.h);
+              renderer.setScissor(view.x, view.y, view.w, view.h);
+            }
+            renderer.clear(true, true, true);
+            renderer.render(activeScene, view.camera);
+          } finally {
+            visibleParts.forEach((parts,index)=>parts.forEach((part,k)=>part.visible=previousSpriteVisibility[index][k]));
+          }
         }
-        renderer.setScissorTest(false);
-        renderer.setViewport(0, 0, viewW, viewH);
-        renderer.autoClear = oldAutoClear;
+        if(page){
+          renderer.setRenderTarget(previousTarget);
+          renderer.setScissorTest(false);
+          renderer.setViewport(0,0,viewW,viewH);
+          renderer.render(page.scene,page.camera);
+        }
+        } finally {
+          if(page)renderer.setRenderTarget(previousTarget);
+          weaponShots.forEach((shot,index)=>{shot.mesh.visible=shotVisibility[index][0];shot.glow.visible=shotVisibility[index][1];});
+          renderer.setScissorTest(false);
+          renderer.setViewport(0, 0, viewW, viewH);
+          renderer.autoClear = oldAutoClear;
+        }
         return true;
       }
 
@@ -5061,6 +5500,14 @@
                 g.textAlign = "center";
                 g.textBaseline = "middle";
                 g.fillText(glyph, px + cellW * 0.5, py + cellH * 0.5);
+              }
+              // Orange bars show actual blocked edges, including both sides.
+              g.fillStyle = "#e8a14b";
+              for (const dir of ["xp", "xn", "zp", "zn", "yp", "yn"]) {
+                if (!maze.rockPlugBetween?.(node, path.neighbor(node, dir))) continue;
+                if (dir === "xp" || dir === "xn") g.fillRect(px + (dir === "xp" ? cellW - 2 : 0), py + cellH * .2, 2, cellH * .6);
+                else if (dir === "zp" || dir === "zn") g.fillRect(px + cellW * .2, py + (dir === "zp" ? cellH - 2 : 0), cellW * .6, 2);
+                else g.fillRect(px + cellW * (dir === "yp" ? .65 : .2), py + cellH * .65, 3, 3);
               }
               if (node === path.current) {
                 g.strokeStyle = "#f4fbff";
@@ -5139,8 +5586,9 @@
         const home = worldState.cellPath
           ? enterRingCell(worldState, worldState.cellPath.current, null)
           : worldState.spawnX;
-        const spawn1 = { x: home, y: 0 };
-        const spawn2 = mode === "multi" ? { x: home - 1.4, y: 0 } : null;
+        const spawnY=worldState.cellPath?.flight?ringHatch(worldState.cellPath).y:0;
+        const spawn1={x:home,y:spawnY};
+        const spawn2=mode==="multi"?{x:home-(spawnY?.55:1.4),y:spawnY}:null;
         players = [createPlayer(0, spawn1)];
         if (spawn2) players.push(createPlayer(1, spawn2));
         updateSplitState();
@@ -5286,8 +5734,16 @@
         window.removeEventListener("keydown", keyboardMove, true);
         window.removeEventListener("keyup", keyboardMove, true);
         window.removeEventListener("resize", resize2d);
-        if (worldState.cellPath && worldState.cellPath.room) worldState.cellPath.room.parent?.remove(worldState.cellPath.room);
+        if (worldState.cellPath && worldState.cellPath.room) {
+          const path=worldState.cellPath;
+          path.panelCache?.forEach(disposeRingPanel);path.panelCache?.clear();path.panelStates?.clear();
+          for(const key of ["metalMaterial","crateMaterial","barrelMaterial","plateMaterial","jawMaterial","spikeMaterial","flightGateMat","flightAbyssMat","flightEdgeMat","flightBubbleMat"])
+            path[key]?.dispose?.();
+          path.room.parent?.remove(path.room);
+        }
+        if(worldState.chase)endRunnerChase();
         worldState.group.parent?.remove(worldState.group);
+        disposeRingBossModels(worldState);
         worldState.group.traverse((object) => {
           if (object.geometry && object.geometry !== worldState.boxGeometry) {
             // Meshes share a small set of geometries; special crystal geometries are disposed below.
@@ -5299,7 +5755,13 @@
         worldState.materials.forEach((material) => { try { material.dispose(); } catch (e) {} });
         players.forEach((player) => {
           if (player.sprite) scene.remove(player.sprite);
+          const release=window.BCMCrewCore?.disposeCrewFigureTexture||((t)=>t?.dispose?.());
+          release(player.crewTexture);release(player.pendingCrewTexture);
+          player.crewTexture=null;player.pendingCrewTexture=null;
           if (player.spriteMaterial) player.spriteMaterial.dispose();
+          player.spriteMaterial=null;
+          (player.legs||[]).forEach(limb=>{limb.parent?.remove(limb);limb.material?.dispose();});
+          if(player.heldWeapon){scene.remove(player.heldWeapon);player.heldWeapon.material.dispose();}
         });
         weaponShots.forEach((shot) => {
           scene.remove(shot.mesh);
@@ -5315,6 +5777,7 @@
         scene.background = oldBackground;
         state.ringRenderState = null;
         window.BCMDeepSpaceWarpRender = null;
+        disposeComicPage();
         splitDivider.remove();
         root2d.remove();
         syncHullButtonVisibility();

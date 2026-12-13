@@ -3,13 +3,14 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Race } from "./sim";
 import { RACE_SHIP_FORMS, pilotShip, shipUrl } from "./ships";
 import type { PlanetMap } from "./world-map";
+import { mapMeshGroundAt, mapRaceStockPlan } from "./race-map-stock";
 import { dent, scorch, tearOff } from "./damage";
-import { faceUp, readTrackSkin, skinnedRoad, type Rgb, type TrackSkin } from "./track-skin";
+import { faceUp, readTrackSkin, skinnedRoad, trackSkinFile, type Rgb, type TrackSkin } from "./track-skin";
 import { createSeededRandom, seededShuffle } from "./seed";
 import { ROAD_Y, sampleAt, type Track } from "./track";
 import { aimNose, bake } from "./island/bake";
 import { libraryUrl, propUrl } from "./mesh-url";
-import { raceSceneryFor, sceneryProps, type RaceScenery, type SceneryProp } from "./race-scenery";
+import { raceSceneryFor, sceneryProps, raceDecorPlan, raceLegacyPropPlan, raceShorePlan, coastFinishPlan, LAP_SHORE, type RaceScenery, type SceneryProp } from "./race-scenery";
 
 export type Phase = "gate" | "race" | "pause" | "finish";
 
@@ -81,6 +82,10 @@ type GateStatus = { loaded: number; failed: number; settled: number; poses: Gate
 export type World = {
   gateStatus: () => GateStatus;
   auditGates: () => HazardAudit;
+  landmarkStatus: () => {loaded:boolean;failed:boolean;settled:boolean;visible:boolean;fallback:boolean;anchor:number[]};
+  raceDecorStatus: () => {planned:string[]; models:{file:string;triangles:number;at:number[]}[]; variantPlanned:string[]; variants:{file:string;triangles:number;at:number[]}[]; gateFallback: {file:string; delta:number[]; visible:boolean; boxes:number[]}|null};
+  raceShoreStatus: () => {planned:string[]; models:{file:string;triangles:number;at:number[]}[]};
+  auditLandmark: () => HazardAudit;
   hazardStatus: () => HazardStatus;
   auditHazards: () => HazardAudit[];
   fleetStatus: () => FleetStatus;
@@ -328,16 +333,16 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     new THREE.MeshStandardMaterial({ color: 0x14748c, roughness: 0.48, metalness: 0.08 }),
   );
   water.rotation.x = -Math.PI / 2;
-  water.position.y = 0.2;
+  water.position.y = LAP_SHORE.water;
   water.receiveShadow = true;
   scene.add(water);
 
   const shoal = new THREE.Mesh(
-    new THREE.RingGeometry(48, 136, 80),
+    new THREE.RingGeometry(48, LAP_SHORE.radius, 80),
     new THREE.MeshStandardMaterial({ color: 0xe6d3a3, roughness: 0.92 }),
   );
   shoal.rotation.x = -Math.PI / 2;
-  shoal.position.y = 1.05;
+  shoal.position.y = LAP_SHORE.ground;
   shoal.receiveShadow = true;
   scene.add(shoal);
 
@@ -383,11 +388,110 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   }
   scene.add(tower);
 
+  // T27 — replace the visible legacy lap landmark, not a second object
+  // stacked on top of it. The mapped planet courses keep their own scenery.
+  const landmarkFallback=[...tower.children];
+  let landmarkModel:THREE.Mesh|null=null;
+  let landmarkStarted=false,landmarkFailed=false;
+  let landmarkTints:Uint8Array|null=null;
+  const landmarkPalette=new Map<string,number>([["stone",1],["stone_dark",2],["roof",3],["glass",4],["beacon",5]]);
+  const landmarkLoader=new GLTFLoader();
+  function applyLandmark(fallback=false){
+    for(const part of landmarkFallback)part.visible=fallback||!landmarkModel;
+    if(landmarkModel)landmarkModel.visible=!fallback;
+  }
+  function tintLandmark(look:RaceScenery){
+    if(!landmarkModel||!landmarkTints)return;
+    const colors=landmarkModel.geometry.getAttribute("color");
+    const palette=[new THREE.Color(0xffffff),new THREE.Color(look.tower[0]),new THREE.Color(look.tower[0]).multiplyScalar(.72),
+      new THREE.Color(look.tower[1]),new THREE.Color(0xe4a322),new THREE.Color(0xffe9b0)];
+    for(let i=0;i<landmarkTints.length;i++){
+      const kind=landmarkTints[i];if(!kind)continue;
+      const c=palette[kind];colors.setXYZ(i,c.r,c.g,c.b);
+    }
+    colors.needsUpdate=true;
+  }
+  function ensureLandmark(){
+    if(landmarkStarted||!tower.visible||disposed)return;
+    landmarkStarted=true;
+    void landmarkLoader.loadAsync(libraryUrl("race_landmark/island_keep.glb")).then(gltf=>{
+      if(disposed){disposeRaw(gltf.scene);return;}
+      const sourceColors=new Map<string,THREE.Color>();
+      gltf.scene.traverse(obj=>{
+        const part=obj as THREE.Mesh;
+        if(!part.isMesh)return;
+        for(const m of Array.isArray(part.material)?part.material:[part.material]){
+          const standard=m as THREE.MeshStandardMaterial;
+          if(landmarkPalette.has(m.name)&&standard.color)sourceColors.set(m.name,standard.color.clone());
+        }
+      });
+      const model:THREE.Mesh=bakeOwned(gltf.scene,23.3,"y");
+      // Vertex colours keep all stone/roof detail in a single lit draw.
+      // Group the original emissive windows and beacon into one more draw.
+      const g=model.geometry,color=g.getAttribute("color");
+      const kinds=new Uint8Array(color.count);
+      const lit:number[]=[],glow:number[]=[];
+      for(let i=0;i<color.count;i++){
+        for(const [name,c] of sourceColors){
+          if(Math.abs(color.getX(i)-c.r)<1e-5&&Math.abs(color.getY(i)-c.g)<1e-5&&Math.abs(color.getZ(i)-c.b)<1e-5){
+            kinds[i]=landmarkPalette.get(name)!;break;
+          }
+        }
+      }
+      for(let i=0;i<color.count;i+=3)(kinds[i]>=4?glow:lit).push(i,i+1,i+2);
+      if(glow.length){
+        const luminous=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
+        const base=model.material as THREE.Material;
+        model.material=[base,luminous];
+        g.setIndex([...lit,...glow]);g.clearGroups();
+        if(lit.length)g.addGroup(0,lit.length,0);
+        g.addGroup(lit.length,glow.length,1);
+      }
+      model.position.y=4;
+      model.name="T27-island-keep";
+      permanent.collect(model);
+      tower.add(model);
+      landmarkModel=model;landmarkTints=kinds;
+      tintLandmark(scenery);applyLandmark();
+    }).catch(()=>{if(!disposed){landmarkFailed=true;applyLandmark(true);}});
+  }
+  function landmarkStatus(){
+    return {loaded:!!landmarkModel,failed:landmarkFailed,settled:!!landmarkModel||landmarkFailed,
+      visible:tower.visible,fallback:landmarkFallback.every(p=>p.visible),anchor:tower.position.toArray()};
+  }
+  function auditLandmark():HazardAudit{
+    if(disposed||!landmarkModel||!tower.visible)throw Error("T27 landmark not visible");
+    const savedPos=camera.position.clone(),savedQuat=camera.quaternion.clone();
+    const savedSky=raceSky.position.clone(),savedGold=goldSun.position.clone(),savedRose=roseSun.position.clone();
+    const capture=()=>{
+      renderer.render(scene,camera);
+      return {image:canvas.toDataURL("image/png"),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+    };
+    try{
+      camera.position.set(31,19,40);camera.lookAt(0,15,0);
+      raceSky.position.copy(camera.position);
+      goldSun.position.copy(skySunAt(camera.position,"gold"));roseSun.position.copy(skySunAt(camera.position,"rose"));
+      applyLandmark(true);const before=capture();
+      applyLandmark();const after=capture();
+      camera.updateMatrixWorld(true);
+      const frustum=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      const visible=landmarkModel.visible&&frustum.intersectsObject(landmarkModel)?1:0;
+      return {kind:"landmark",visible,before:before.image,after:after.image,beforeCalls:before.calls,afterCalls:after.calls,
+        beforeTriangles:before.triangles,afterTriangles:after.triangles};
+    }finally{
+      applyLandmark();camera.position.copy(savedPos);camera.quaternion.copy(savedQuat);
+      raceSky.position.copy(savedSky);goldSun.position.copy(savedGold);roseSun.position.copy(savedRose);
+      renderer.render(scene,camera);
+    }
+  }
+
+
   // Race scenery per planet (race-scenery.ts, sheets in art/race-kits): sky, light,
   // the plane round the island, the island and tower, the road, the props.
   let scenery: RaceScenery = raceSceneryFor(undefined);
   let lookKey: string | null = null;
   let sceneSeed = 0;
+  let sceneryPlanet: string | undefined;
   const material = (m: THREE.Material) => m as THREE.MeshStandardMaterial;
   function applyScenery(next: RaceScenery) {
     scenery = next;
@@ -406,6 +510,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     material(grass.material as THREE.Material).color.set(next.grass);
     stone.color.set(next.tower[0]);
     roofMat.color.set(next.tower[1]);
+    tintLandmark(next);
     const lava = next.id === "lava";
     goldSun.visible = !lava;
     roseSun.material.color.set(lava ? 0xff5a2a : 0xffffff);
@@ -415,6 +520,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     if (key === lookKey) return;
     lookKey = key;
     sceneSeed = race.seed;
+    sceneryPlanet = race.planet;
     applyScenery(raceSceneryFor(race.planet));
     trackRef.current = null; // rebuild road and props in the planet's look
   }
@@ -546,6 +652,31 @@ export function createWorld(canvas: HTMLCanvasElement): World {
 
   const trackRef = { current: null as Track | null };
   let decor: THREE.Group | null = null;
+  let decorPlanFiles: string[] = [];
+  let variantPlanFiles: string[] = [];
+  let shorePlanFiles: string[] = [];
+  function raceShoreStatus() {
+    const models:{file:string;triangles:number;at:number[]}[]=[];
+    decor?.traverse(o=>{const m=o as THREE.Mesh;if(m.isMesh&&m.userData.raceShoreFile)models.push({file:m.userData.raceShoreFile,triangles:m.geometry.getAttribute("position").count/3,at:m.position.toArray()});});
+    return {planned:shorePlanFiles.slice(),models};
+  }
+  function raceDecorStatus() {
+    const models:{file:string;triangles:number;at:number[]}[]=[];
+    decor?.traverse(o=>{const m=o as THREE.Mesh;if(m.isMesh&&m.userData.raceDecorFile)models.push({file:m.userData.raceDecorFile,triangles:m.geometry.getAttribute("position").count/3,at:m.position.toArray()});});
+    const variants:{file:string;triangles:number;at:number[]}[]=[];
+    decor?.traverse(o=>{const m=o as THREE.Mesh;if(m.isMesh&&m.userData.raceVariantFile)variants.push({file:m.userData.raceVariantFile,triangles:m.geometry.getAttribute("position").count/3,at:m.position.toArray()});});
+    const gate = decor?.children.find(child => child.userData.steepGateFallback);
+    const gateFallback = gate ? {
+      ...gate.userData.steepGateFallback,
+      visible: !!decor?.visible && gate.visible,
+      boxes: gate.children.flatMap(child => {
+        const mesh = child as THREE.Mesh;
+        return mesh.isMesh && mesh.visible && mesh.geometry.type === "BoxGeometry"
+          ? [mesh.geometry.getAttribute("position").count] : [];
+      }),
+    } : null;
+    return {planned:decorPlanFiles.slice(),models,variantPlanned:variantPlanFiles.slice(),variants,gateFallback};
+  }
   const roadMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84 });
   let road: THREE.Mesh | null = null;
   let curb: THREE.Mesh | null = null;
@@ -554,11 +685,21 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const sand = new THREE.Color(0xe6d3a3);
   const curbCoral = new THREE.Color(0xe25b3a);
 
-  // The road takes its look from the coast track piece in assets/mesh: asphalt,
-  // kerbs and the dashed centre line, in the piece's own colours and proportions.
-  let trackSkin: TrackSkin | null = null;
-  const trackPieceUrl = propUrl("coast_straight.glb");
-  if (trackPieceUrl) {
+  // Decode only the active tile; its raw GLB is retired immediately.
+  // The cache contains small numeric palettes/proportions, not scene meshes.
+  const trackSkins = new Map<string, TrackSkin>();
+  const trackSkinRequests = new Set<string>();
+  let activeTrackSkinFile = "";
+  let trackSkinDirty = false;
+  function requestTrackSkin(file: string) {
+    if (file !== activeTrackSkinFile) {
+      activeTrackSkinFile = file;
+      trackSkinDirty = true;
+    }
+    if (trackSkinRequests.has(file) || disposed) return;
+    trackSkinRequests.add(file);
+    const trackPieceUrl = propUrl(file);
+    if (!trackPieceUrl) return;
     void new GLTFLoader().loadAsync(trackPieceUrl).then((gltf) => {
       try {
       if (disposed) return;
@@ -587,8 +728,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         const out = new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
         return [out.r, out.g, out.b];
       };
-      trackSkin = { ...read, surface: linear(read.surface), kerb: linear(read.kerb), line: read.line ? linear(read.line) : null };
-      trackRef.current = null; // rebuild the road in the new look
+      trackSkins.set(file, { ...read, surface: linear(read.surface), kerb: linear(read.kerb), line: read.line ? linear(read.line) : null });
+      if (activeTrackSkinFile === file) trackSkinDirty = true; // only the road geometry needs the new skin
       } finally { disposeRaw(gltf.scene); }
     }).catch((err) => console.warn("BCM track piece skipped", trackPieceUrl, err));
   }
@@ -767,6 +908,10 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     }
     return { group, wheels: [], shell, running, rest, engineHold: 0, wreck, meshes, seen: 0, torn: 0 };
   }
+  // Ghost shares the baked ship geometry and uses a single translucent material.
+  let ghostGroup:THREE.Object3D|null=null;
+  const ghostMaterial=new THREE.MeshBasicMaterial({color:0x69d9ee,transparent:true,opacity:.32,depthWrite:false});
+  permanent.material(ghostMaterial);
   const boxMesh = new THREE.Mesh(
     new THREE.BoxGeometry(1.15, 1.15, 1.15),
     new THREE.MeshStandardMaterial({
@@ -1029,33 +1174,31 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   }
 
   function ensureTrack(track: Track) {
-    if (trackRef.current === track && road) return;
+    const file = trackSkinFile(scenery.id, !!track.heightAt);
+    requestTrackSkin(file);
+    const trackSkin = trackSkins.get(file) ?? null;
+    const roadOnly = trackRef.current === track && !!road && !!decor;
+    if (roadOnly && !trackSkinDirty) return;
+    trackSkinDirty = false;
     trackRef.current = track;
     landAt = track.heightAt || ((_x: number, _z: number) => 0);
     if (road) retire(road);
     if (curb) retire(curb);
     curb = null;
-    // Everything placed along the road lives in one group, so a rebuild (track
-    // piece loaded, other planet) replaces it instead of adding a second set.
-    if (decor) retire(decor);
-    decor = new THREE.Group();
-    decor.name = "race-decor-" + scenery.id;
-    const here = decor;
-    scene.add(decor);
     const lin = (c: [number, number, number]): Rgb => {
       const out = new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
       return [out.r, out.g, out.b];
     };
-    // The coast keeps the track piece's own colours; other planets repaint it.
-    // On a planet map: a plain grey road with white kerbs and lines (the lap scenery's colours belong to the lap).
+    // The coast, desert and ice keep the authored tile colours and markings.
+    // On maps keep a neutral grey road; lava has no own authored tile yet.
     const roadLook = track.heightAt
       ? { surface: [0.2, 0.21, 0.23] as [number, number, number], kerb: [0.5, 0.49, 0.46] as [number, number, number], line: [0.95, 0.94, 0.88] as [number, number, number] }
       : scenery.road;
-    const skin = trackSkin && (scenery.id !== "coast" || track.heightAt)
-      ? { ...trackSkin, surface: lin(roadLook.surface), kerb: lin(roadLook.kerb), line: lin(roadLook.line) }
+    const skin = trackSkin && (scenery.id === "lava" || track.heightAt)
+      ? { ...trackSkin, surface: lin(roadLook.surface), kerb: lin(roadLook.kerb), line: trackSkin.line ? lin(roadLook.line) : null }
       : trackSkin;
-    asphalt.setRGB(...scenery.road.surface, THREE.SRGBColorSpace);
-    curbCoral.setRGB(...scenery.road.kerb, THREE.SRGBColorSpace);
+    asphalt.setRGB(...roadLook.surface, THREE.SRGBColorSpace);
+    curbCoral.setRGB(...roadLook.kerb, THREE.SRGBColorSpace);
     sand.set(scenery.ground);
     const startStripe = (s: number) => {
       const nearLine = s < 5 || s > track.length - 5;
@@ -1086,6 +1229,16 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       );
       scene.add(road, curb);
     }
+
+    // Late road palette arrival must not destroy/reload the already mounted
+    // props, arches, shoreline or map-stock generation.
+    if (roadOnly) return;
+    if (decor) retire(decor);
+    decor = new THREE.Group();
+    decor.name = "race-decor-" + scenery.id;
+    const here = decor;
+    decorPlanFiles=[];shorePlanFiles=[];variantPlanFiles=[];
+    scene.add(decor);
 
     const start = track.samples[0];
     const gantry = new THREE.Group();
@@ -1124,6 +1277,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       );
       banner.position.set(start.x, gy(start.x, start.z) + 4.05, start.z);
       banner.rotation.y = archBannerYaw(start);
+      banner.name="race-checker-banner";
       gantry.add(banner);
     }
     here.add(gantry);
@@ -1201,22 +1355,126 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     }
 
     // On a planet map the land, its towns and roads are the scenery (drawn by showMap); no lap props.
-    if (!track.heightAt) for (const prop of sceneryProps(track, scenery, sceneSeed)) here.add(buildProp(prop));
+    if (!track.heightAt) {
+      const shore=raceShorePlan(sceneryPlanet,track);
+      shorePlanFiles=shore.map(p=>p.file);
+      const shoreLoader=new GLTFLoader();
+      for(const spec of shore){
+        void shoreLoader.loadAsync(libraryUrl(spec.file)).then(gltf=>{
+          if(disposed||decor!==here){disposeRaw(gltf.scene);return;}
+          // Bake only mesh geometry; punctual lights are not copied.
+          const mesh=bakeOwned(gltf.scene,spec.size,spec.axis);
+          if(mesh.geometry.getAttribute("position").count/3>1200){retire(mesh);return;}
+          mesh.position.set(spec.x,spec.y,spec.z);
+          mesh.rotation.y=spec.yaw;
+          mesh.name=spec.file;mesh.userData.raceShoreFile=spec.file;
+          here.add(mesh);
+        }).catch(()=>{/* optional shore scenery, no race blockage */});
+      }
+      const props=sceneryProps(track,scenery,sceneSeed);
+      const planned=raceDecorPlan(sceneryPlanet,track,props);
+      const propGroups=props.map(prop=>{const g=buildProp(prop);here.add(g);return g;});
+      const variants=raceLegacyPropPlan(sceneryPlanet,track,props);
+      variantPlanFiles=variants.map(p=>p.file);
+      const coastGate=coastFinishPlan(sceneryPlanet,track);
+      if(planned||variants.length||coastGate){
+        decorPlanFiles=planned?[planned.gate,...planned.props.map(p=>p.file)]:coastGate?[coastGate.file]:[];
+        const loader=new GLTFLoader();
+        const attach=async(file:string,height:number,place:(mesh:THREE.Mesh)=>void,variant=false)=>{
+          try{
+            const gltf=await loader.loadAsync(libraryUrl(file));
+            if(disposed||decor!==here){disposeRaw(gltf.scene);return;}
+            const mesh=bakeOwned(gltf.scene,height,"y");
+            if(mesh.geometry.getAttribute("position").count/3>800){retire(mesh);return;}
+            mesh.name=file;
+            if(variant)mesh.userData.raceVariantFile=file;
+            else mesh.userData.raceDecorFile=file;
+            place(mesh);
+          }catch{/* original procedural object remains */}
+        };
+        if(planned)void attach(planned.gate,6.7,mesh=>{
+          // Authored posts have a clear half-width of 6m. Keep the actual
+          // track clear even when the race mode changes its width.
+          mesh.scale.x=(track.halfWidth+.5)/6;
+          mesh.position.set(start.x,gy(start.x,start.z),start.z);
+          mesh.rotation.y=archBannerYaw(start);
+          const old=gantry.children.filter(o=>o.name!=="race-checker-banner");
+          gantry.add(mesh);
+          retireMany(old);
+        });
+        if(coastGate)void attach(coastGate.file,coastGate.height,mesh=>{
+          mesh.scale.x=coastGate.scaleX;
+          mesh.position.set(start.x,gy(start.x,start.z),start.z);
+          mesh.rotation.y=archBannerYaw(start);
+          // Authored checker is part of the baked mesh. Retire every old
+          // arch child, not just its posts, to prevent coincident panels.
+          const old=gantry.children.slice();
+          gantry.add(mesh);
+          retireMany(old);
+        });
+        for(const spec of [...(planned?.props??[]),...variants]){
+          const fallback=propGroups[spec.slot],prop=props[spec.slot];
+          void attach(spec.file,spec.height,mesh=>{
+            mesh.geometry.computeBoundingBox();
+            const size=mesh.geometry.boundingBox!.getSize(new THREE.Vector3());
+            const scale=Math.min(prop.scale,2.2/Math.max(.001,size.x,size.z));
+            mesh.scale.setScalar(scale);
+            mesh.position.copy(fallback.position);
+            mesh.rotation.copy(fallback.rotation);
+            here.add(mesh);
+            retire(fallback);
+          },variants.includes(spec));
+        }
+      }
+    }
   }
 
   // Owner 30.11.2026: "я не чувствую себя маленьким в большом мире". On a planet map the race runs through kilometres
   // of the planet's own land: its relief and colours, the sea, every road of its network, its towns' houses (the mesh
   // library, instanced), under the planet's own sky. The old lap's island, tower and props are hidden.
   let mapShown: PlanetMap | null = null;
+  let mapStockGround: ((x:number,z:number)=>number)|null=null;
+  let mapStockFor: THREE.Group|null=null;
   const mapGroup = new THREE.Group();
   mapGroup.name = "planet-map";
   scene.add(mapGroup);
   const oldLap = [water, shoal, island, grass, tower, goldSun, roseSun];
+  const deckGroup=new THREE.Group();deckGroup.name="race-viaducts";scene.add(deckGroup);
+  let deckFor:Race["openWorld"]|undefined;
+  function showViaducts(open:Race["openWorld"]){
+    if(deckFor===open)return;deckFor=open;
+    retireMany([...deckGroup.children]);
+    if(!open||!open.viaducts.length)return;
+    const road=new THREE.MeshStandardMaterial({color:0x596777,roughness:.82,side:THREE.DoubleSide});
+    const trim=new THREE.MeshStandardMaterial({color:0xd2ad71,roughness:.8});
+    let columns=0;
+    for(const deck of open.viaducts){
+      const positions:number[]=[],indices:number[]=[];
+      for(let i=0;i<deck.points.length;i++){
+        const p=deck.points[i],a=deck.points[Math.max(0,i-1)],b=deck.points[Math.min(deck.points.length-1,i+1)];
+        const dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;
+        for(const side of [-1,1])positions.push(p.x-dz/l*deck.half*side,ROAD_Y+p.y+.025,p.z+dx/l*deck.half*side);
+        if(i){const k=(i-1)*2;indices.push(k,k+2,k+1,k+1,k+2,k+3);}
+        if(i%4===0){
+          const base=open.height(p.x,p.z),h=p.y-base;
+          if(h>1){
+            const column=new THREE.Mesh(new THREE.BoxGeometry(1.8,h,1.8),trim);
+            column.position.set(p.x,ROAD_Y+base+h/2,p.z);deckGroup.add(column);columns++;
+          }
+        }
+      }
+      const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();
+      const mesh=new THREE.Mesh(g,road);mesh.name="viaduct-"+deck.id;deckGroup.add(mesh);
+    }
+    if(!columns)trim.dispose();
+  }
   function showMap(map: PlanetMap | null) {
     if (map === mapShown) return;
     mapShown = map;
+    mapStockGround=null;mapStockFor=null;
     retireMany([...mapGroup.children]);
     for (const o of oldLap) o.visible = !map;
+    if(map?.planet==="first"){goldSun.visible=true;roseSun.visible=true;}
     camera.far = map ? 4200 : 700;
     camera.updateProjectionMatrix();
     if (!map) {
@@ -1277,7 +1535,30 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    mapGroup.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: false })));
+    const actualPositions=geo.getAttribute("position").array;
+    mapStockGround=(x,z)=>mapMeshGroundAt(actualPositions,map.size,N,x,z);
+    const terrainMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,flatShading:false});
+    if(map.planet!=="first")mapGroup.add(new THREE.Mesh(geo,terrainMat));
+    else{
+      // Spatial chunks use the global heightfield normals and duplicate only border vertices.
+      // Frustum rejection happens per chunk; no terrain noise is recomputed.
+      const chunk=40;
+      const normal=geo.getAttribute("normal");
+      for(let z0=0;z0<N;z0+=chunk)for(let x0=0;x0<N;x0+=chunk){
+        const g=new THREE.BufferGeometry(),indices:number[]=[],positions:number[]=[],colors:number[]=[],normals:number[]=[];
+        const width=Math.min(chunk,N-x0),height=Math.min(chunk,N-z0);
+        for(let z=0;z<=height;z++)for(let x=0;x<=width;x++){
+          const i=(z0+z)*(N+1)+x0+x;
+          positions.push(pos[i*3],pos[i*3+1],pos[i*3+2]);colors.push(col[i*3],col[i*3+1],col[i*3+2]);normals.push(normal.getX(i),normal.getY(i),normal.getZ(i));
+        }
+        for(let z=0;z<height;z++)for(let x=0;x<width;x++){
+          const a=z*(width+1)+x,b=a+1,c=a+width+1,d=c+1;indices.push(a,c,b,b,c,d);
+        }
+        g.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));g.setAttribute("normal",new THREE.Float32BufferAttribute(normals,3));g.setIndex(indices);g.computeBoundingSphere();
+        mapGroup.add(new THREE.Mesh(g,terrainMat));
+      }
+      geo.dispose();
+    }
     // The sea.
     const seaMesh = new THREE.Mesh(new THREE.PlaneGeometry(map.size * 1.6, map.size * 1.6),
       new THREE.MeshStandardMaterial({ color: map.sky.sea, emissive: map.sky.seaGlow, emissiveIntensity: 0.6, roughness: 0.85, metalness: 0 }));
@@ -1331,6 +1612,62 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         mapGroup.add(inst);
       }).catch(() => { /* a missing model leaves its plots empty */ });
     }
+  }
+
+  // T14/T18 on Fable and Akenat: their actual routes are map roads, not flat laps.
+  function ensureMapStock(race:Race){
+    const map=race.map,here=decor,ground=mapStockGround;
+    if(!map||!here||!ground||mapShown!==map||mapStockFor===here)return;
+    mapStockFor=here;
+    const plan=mapRaceStockPlan(map,race.track,ground);
+    const track=race.track,start=track.samples[0];
+    const gateFile="race_deco/"+map.planet+"/lap_gate.glb";
+    decorPlanFiles=[gateFile,...plan.markers.map(p=>p.file)];
+    shorePlanFiles=plan.shore.map(p=>p.file);
+    const loader=new GLTFLoader();
+    const valid=()=>!disposed&&decor===here&&mapShown===map;
+    for(const spec of [...plan.markers,...plan.shore]){
+      void loader.loadAsync(libraryUrl(spec.file)).then(gltf=>{
+        if(!valid()){disposeRaw(gltf.scene);return;}
+        const mesh=bakeOwned(gltf.scene,spec.size,spec.axis);
+        const isShore=spec.file.startsWith("race_shore/");
+        if(mesh.geometry.getAttribute("position").count/3>(isShore?1200:800)){retire(mesh);return;}
+        mesh.position.set(spec.x,spec.y,spec.z);mesh.rotation.y=spec.yaw;mesh.name=spec.file;
+        if(isShore)mesh.userData.raceShoreFile=spec.file;else mesh.userData.raceDecorFile=spec.file;
+        here.add(mesh);
+      }).catch(()=>{/* missing scenery does not stop race */});
+    }
+    const gantry=here.children.find(o=>o.name.startsWith("race-arch-"));
+    if(!gantry)return;
+    void loader.loadAsync(libraryUrl(gateFile)).then(gltf=>{
+      if(!valid()){disposeRaw(gltf.scene);return;}
+      const mesh=bakeOwned(gltf.scene,6.7,"y");
+      if(mesh.geometry.getAttribute("position").count/3>800){retire(mesh);return;}
+      // Ground two posts independently, without moving the top beam or finish line.
+      const scaleX=(track.halfWidth+.5)/6,base=gy(start.x,start.z),yaw=archBannerYaw(start);
+      const sea=ROAD_Y+map.sea-.2;
+      const delta=[-1,1].map(side=>{
+        const px=start.x+Math.cos(yaw)*side*6.4*scaleX;
+        const pz=start.z-Math.sin(yaw)*side*6.4*scaleX;
+        return Math.max(ground(px,pz),sea)-base-.03;
+      });
+      // Keep a playable procedural gate when the grade is extreme.
+      if(delta.some(d=>d < -8 || d > 2)){
+        gantry.userData.steepGateFallback = { file: gateFile, delta };
+        retire(mesh);
+        return;
+      }
+      const pos=mesh.geometry.getAttribute("position");
+      for(let i=0;i<pos.count;i++){
+        const y=pos.getY(i);
+        if(y<3)pos.setY(i,y+(1-y/3)*delta[pos.getX(i)<0?0:1]);
+      }
+      pos.needsUpdate=true;mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere();
+      mesh.scale.x=scaleX;mesh.position.set(start.x,base,start.z);mesh.rotation.y=yaw;
+      mesh.name=gateFile;mesh.userData.raceDecorFile=gateFile;
+      const old=gantry.children.filter(o=>o.name!=="race-checker-banner");
+      gantry.add(mesh);retireMany(old);
+    }).catch(()=>{/* procedural finish line remains */});
   }
 
   function resize() {
@@ -1442,6 +1779,10 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     auditHazards,
     gateStatus,
     auditGates,
+    landmarkStatus,
+    raceDecorStatus,
+    raceShoreStatus,
+    auditLandmark,
     auditPrograms() {
       if(disposed)throw Error("race world disposed");
       const source=karts.find(k=>k.running);
@@ -1489,7 +1830,12 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       ensureScenery(race);
       ensureTrack(race.track);
       showMap(race.map);
+      showViaducts(race.openWorld);
+      ensureMapStock(race);
+      ensureLandmark();
       ensureGates(race);
+      const driveY=(x:number,z:number)=>race.openWorld?ROAD_Y+race.openWorld.height(x,z):gy(x,z);
+      const playerY=()=>race.openWorld&&race.cars[0].altitude!==null?ROAD_Y+race.cars[0].altitude!:driveY(race.cars[0].x,race.cars[0].z)+(race.cars[0].y||0);
       // BUG-068: only construct visible karts after the fleet has settled.
       // The real loading gate is exercised by scripts/first-planet-race-load-probe.mjs.
       if (fleetSettled) {
@@ -1509,7 +1855,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       race.cars.forEach((car, i) => {
         const kart = karts[i];
         if (!kart) return;
-        kart.group.position.set(car.x, gy(car.x, car.z) + (car.y || 0), car.z);
+        kart.group.position.set(car.x, race.openWorld&&car.altitude!==null?ROAD_Y+car.altitude:driveY(car.x, car.z) + (car.y || 0), car.z);
         kart.group.rotation.y = car.yaw;
         const spin = car.speed * dt * 3.2;
         for (const wheel of kart.wheels) wheel.rotation.x += spin;
@@ -1552,6 +1898,13 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         kart.shell.emissiveIntensity = cough ? 0.9 : hot;
       });
 
+      const ghostPose=phase==="race"&&race.ghost?.pose(race.time-race.cars[0].lapStart);
+      if(ghostPose&&fleetSettled&&!ghostGroup&&fleetOrder.length){
+        const template=vehicleTemplates[fleetOrder[0]];
+        if(template){ghostGroup=template.running.clone(true);ghostGroup.traverse(node=>{const mesh=node as THREE.Mesh;if(mesh.isMesh)mesh.material=ghostMaterial;});scene.add(ghostGroup);}
+      }
+      if(ghostGroup){ghostGroup.visible=!!ghostPose;if(ghostPose){ghostGroup.position.set(ghostPose.x,gy(ghostPose.x,ghostPose.z)+ghostPose.y+.08,ghostPose.z);ghostGroup.rotation.y=ghostPose.yaw;}}
+
       // Derby arena (owner 29.11.2026): the junkyard's hulks — big ships' baked wrecks at their size — and the ramps.
       if (race.blocks !== arenaFor) {
         arenaFor = race.blocks;
@@ -1561,11 +1914,12 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           const holder = new THREE.Group();
           holder.position.set(b.x, gy(b.x, b.z), b.z);
           holder.rotation.y = b.yaw;
+          holder.userData.raceBlock=b;
           const stand = new THREE.Mesh(hulkStandIn, hulkMat);
           stand.scale.set(b.r * 2, b.r * 0.9, b.r * 1.4);
           stand.position.y = b.r * 0.45;
           holder.add(stand);
-          if (b.kind === "house" || b.kind === "column") {
+          if (b.kind === "house" || b.kind === "column" || b.kind === "crate") {
             // The city (owner 30.11.2026): buildings and arch columns from the repository's mesh library.
             const tall = b.kind === "column";
             stand.scale.set(b.r * 2, tall ? 7 : b.r * 1.4, b.r * 2);
@@ -1618,6 +1972,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           arenaObjects.push(ramp);
         }
       }
+      for(const object of arenaObjects){const block=object.userData.raceBlock;if(block)object.visible=!block.broken;}
       // Torn pieces fly, tumble, fall to the road and lie there.
       for (const p of pieces) {
         if (p.resting) continue;
@@ -1711,15 +2066,15 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         }
         lookS.copy(camera.position);
       } else if (phase === "finish") {
-        desired.set(you.x - fx * 16 + 8, 18, you.z - fz * 16);
+        desired.set(you.x - fx * 16 + 8, playerY()+18, you.z - fz * 16);
         camera.position.lerp(desired, 1 - Math.exp(-2.2 * dt));
-        camera.lookAt(you.x, 3, you.z);
+        camera.lookAt(you.x, playerY()+1.5, you.z);
       } else {
         const dist = view === 1 ? 8.2 : view === 2 ? 18 : 11.5;
         const height = view === 1 ? 2.4 : 5.6;
-        desired.set(you.x - fx * dist, gy(you.x - fx * dist, you.z - fz * dist) + height, you.z - fz * dist);
+        desired.set(you.x - fx * dist, (race.openWorld?playerY():driveY(you.x-fx*dist,you.z-fz*dist)) + height, you.z - fz * dist);
         camera.position.lerp(desired, 1 - Math.exp(-4.2 * dt));
-        look.set(you.x + fx * 7, gy(you.x + fx * 7, you.z + fz * 7) + 1.4, you.z + fz * 7);
+        look.set(you.x + fx * 7, (race.openWorld?playerY():driveY(you.x+fx*7,you.z+fz*7)) + 1.4, you.z + fz * 7);
         lookS.lerp(look, 1 - Math.exp(-6 * dt));
         camera.lookAt(lookS);
         const kick = you.boost > 0 ? 8 : 0;
@@ -1773,6 +2128,14 @@ export function paintMap(board: HTMLCanvasElement, race: Race) {
     race.track.samples.forEach((p, i) => (i ? ctx.lineTo(PX(p.x), PY(p.z)) : ctx.moveTo(PX(p.x), PY(p.z))));
     ctx.closePath();
     ctx.stroke();
+    // The upper network is drawn after the lap, with entrance dots.
+    ctx.strokeStyle="#68e4ff";ctx.lineWidth=2;ctx.setLineDash([4,2]);
+    for(const deck of race.openWorld?.viaducts??[]){
+      ctx.beginPath();deck.points.forEach((p,i)=>i?ctx.lineTo(PX(p.x),PY(p.z)):ctx.moveTo(PX(p.x),PY(p.z)));ctx.stroke();
+      ctx.fillStyle="#68e4ff";
+      for(const p of [deck.points[0],deck.points[deck.points.length-1]]){ctx.beginPath();ctx.arc(PX(p.x),PY(p.z),2,0,Math.PI*2);ctx.fill();}
+    }
+    ctx.setLineDash([]);
     ctx.fillStyle = "#e4a322";
     for (const t of race.map.towns) { ctx.beginPath(); ctx.arc(PX(t.x), PY(t.z), 2.5, 0, Math.PI * 2); ctx.fill(); }
     for (const car of race.cars) {
@@ -1780,6 +2143,7 @@ export function paintMap(board: HTMLCanvasElement, race: Race) {
       ctx.beginPath();
       ctx.arc(PX(car.x), PY(car.z), car.you ? 4.5 : 3.2, 0, Math.PI * 2);
       ctx.fill();
+      if(car.deck!==null){ctx.strokeStyle="#68e4ff";ctx.lineWidth=1.4;ctx.stroke();}
     }
     return;
   }

@@ -37,6 +37,13 @@ try {
   assert.equal(await deck.locator("[data-voyage-crew]").count(),7);
   assert.equal(await deck.locator('[data-voyage-crew="rig"]').getAttribute("data-voyage-at"),"power");
   assert.equal(await deck.locator('[data-voyage-crew="medical-1"]').getAttribute("data-voyage-at"),"medbay");
+  await deck.locator("canvas.calico-spatial-deck").waitFor();
+  await deck.locator('[data-voyage-select="navigator"]').click();
+  await deck.locator("[data-voyage-control]").click();
+  await page.keyboard.press("s");
+  await deck.locator('[data-voyage-crew="navigator"][data-voyage-at="spine"]').waitFor();
+  await deck.locator("[data-voyage-control]").click();
+  await deck.locator('[data-voyage-crew="navigator"][data-voyage-at="bridge"]').waitFor();
   // Actual cargo duty: navigator is reassigned from the bridge.
   await deck.locator('[data-voyage-select="navigator"]').click();
   await deck.locator('[data-voyage-room="cargo"]').click();
@@ -88,6 +95,18 @@ try {
   assert.equal(await metric("ore").textContent(), "0 / 4");
   assert.equal(await metric("credits").textContent(), "20");
 
+  console.log("[calico-voyage] Turn salvaged scrap into a filter through crew work");
+  assert.match(await metric("scrap").textContent(), /^1\s*\//);
+  const medic = deck.locator('[data-voyage-crew="medical-1"]');
+  await deck.locator('[data-voyage-select="medical-1"]').click();
+  assert.equal(await medic.getAttribute("data-voyage-at"), "medbay");
+  await action("craftFilter").click();
+  await deck.locator('[data-voyage-crew="medical-1"][data-voyage-at="cargo"]').waitFor();
+  await metric("scrap").filter({ hasText: /^0\s*\// }).waitFor();
+  await deck.locator('[data-voyage-crew="medical-1"][data-voyage-at="workshop"]').waitFor();
+  await metric("filter").filter({ hasText: /^1\s*\// }).waitFor();
+  await deck.locator('[data-voyage-crew="medical-1"][data-voyage-at="medbay"]').waitFor();
+
   console.log("[calico-voyage] Resume the same physical 3D ship and reopen the same voyage");
   await action("helm").click();
   await deck.waitFor({ state: "hidden" });
@@ -95,8 +114,9 @@ try {
   await page.keyboard.press("k");
   await deck.locator("[data-voyage-sector]").filter({ hasText: /Opus/ }).waitFor();
   assert.equal(await metric("credits").textContent(), "20");
+  assert.match(await metric("filter").textContent(), /^1\s*\//);
   assert.deepEqual(errors, []);
-  console.log("PASS Calico voyage: crew movement, trade, real Warp, combat and cockpit continuity");
+  console.log("PASS Calico voyage: crew movement, trade, real Warp, combat, workshop and cockpit continuity");
 } finally {
   await browser.close();
 }

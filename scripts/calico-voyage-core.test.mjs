@@ -148,3 +148,188 @@ test("saved crew positions, active battle and resources normalize without replay
   assert.equal(corrupted.sector, null);
   assert.equal(corrupted.pirate, null);
 });
+
+
+test("Calico projects live compartment air and stops unsafe staffed posts without a separate air store", () => {
+  const rooms=[{id:"nose",air:1},{id:"hold",air:1},{id:"stern",air:1}];
+  const damage={ship:()=>({rooms}),effects:()=>({hull:100}),hp:()=>100,maxHp:()=>100};
+  const options={powered:true,damage};
+  let state=voyage.locate(voyage.createState(),voyage.PORTS.oni);
+  assert.equal(voyage.status(state,options).canBuy,true);
+  rooms[1].air=.29;
+  assert.equal(voyage.compartmentAir("cargo",damage),.29);
+  assert.equal(voyage.status(state,options).canBuy,false);
+  assert.equal(voyage.status(state,options).cargoStaffed,false);
+  assert.equal(voyage.compartmentAir("bridge",damage),1);
+  assert.equal(voyage.compartmentAir("unknown",damage),null);
+  assert.equal(voyage.compartmentAir("cargo",null),null);
+  state=steps(voyage.order(state,"gunner","turret"),4,options);
+  assert.equal(state.crew.gunner.at,"turret");
+  assert.equal(state.charge,0);
+  rooms[1].air=.3;
+  state=steps(state,1,options);
+  assert.equal(state.charge,1);
+  rooms[2].air=0;
+  assert.equal(voyage.status(state,options).online,false);
+  assert.equal(rooms[1].air,.3,"the physical source must not be mutated");
+  assert.equal(voyage.status(state,powered).online,true,"legacy no-damage fallback");
+});
+
+
+test("active Calico tick advances physical survival once and evacuates incapacitated crew along graph",()=>{
+  const calls=[];let saves=0;
+  const damage={ship:()=>({rooms:[{id:"nose",air:1},{id:"hold",air:0},{id:"stern",air:1}]}),effects:()=>({hull:100}),
+    crewSurvival:id=>({airSeconds:30,health:id==="quartermaster"?0:100,incapacitated:id==="quartermaster"}),
+    advanceCrewSurvival:(id,ms,room,rest)=>{calls.push({id,ms,room,rest});return id==="quartermaster";},save:()=>saves++};
+  const session=voyage.createSession(null,"calico-evac",{normalizeState:s=>s});
+  session.start({auto:true});session.tick({powered:true,damage,crewActive:false});assert.equal(calls.length,0);
+  session.tick({powered:true,damage,crewActive:true});
+  assert.equal(calls.length,3);assert.equal(saves,1);
+  assert.equal(calls.find(x=>x.id==="quartermaster").room,"hold");
+  assert.equal(calls[0].ms,850);
+  assert.equal(session.rescue("quartermaster")?.destination,"medbay");
+  assert.equal(session.voyage().crew.quartermaster.at,"cargo","wait for the rescuer");
+  assert.equal(session.voyage().crew.engineer.at,"aft");
+  session.tick({powered:true,damage,crewActive:true});
+  assert.equal(session.voyage().crew.engineer.at,"cargo");
+  session.tick({powered:true,damage,crewActive:true});
+  assert.equal(session.voyage().crew.quartermaster.at,"cargo","carrying takes two active ticks per edge");
+  session.tick({powered:true,damage,crewActive:true});
+  assert.equal(session.voyage().crew.quartermaster.at,"aft","the stretcher moves along one graph edge");
+});
+
+test("manual avatar slot follows catalog seat including repeated posts and blocks strategic duplicate work",()=>{
+  const catalog=[{id:"s",crewPosts:["pilot","weapons","weapons"]}];
+  assert.equal(voyage.crewSeatId("s",2,"weapons",catalog),"weapons-2");
+  assert.equal(voyage.crewSeatId("s",1,"weapons",catalog),"weapons-1");
+  assert.equal(voyage.crewSeatId("s",0,"weapons",catalog),null);
+  assert.equal(voyage.crewSeatId("unknown",0,"pilot",catalog),null);
+  const calls=[];
+  const damage={ship:()=>({rooms:[{id:"nose",air:1},{id:"hold",air:1},{id:"stern",air:1}]}),effects:()=>({hull:100}),
+    isCrewSurvivalClaimed:id=>id==="gunner",crewSurvival:()=>({incapacitated:false}),
+    advanceCrewSurvival:id=>{calls.push(id);return false;}};
+  const session=voyage.createSession(null,"calico-evac",{normalizeState:s=>s});
+  session.start();
+  session.setVoyage(voyage.order(session.voyage(),"gunner","turret"));
+  session.tick({powered:true,damage,crewActive:true});
+  assert.equal(calls.includes("gunner"),false);
+  assert.equal(session.voyage().crew.gunner.at,"bridge");
+  assert.equal(voyage.staffed(session.voyage().crew,"bridge",damage),false);
+});
+
+test("crew hauls one ration and scrap before producing and saving one filter",()=>{
+  const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+  const deck={normalizeState:s=>s};
+  const s=voyage.createSession(storage,"calico-evac",deck);s.start();
+  s.setVoyage(voyage.locate(s.voyage(),voyage.PORTS.oni));
+  assert.equal(s.craftFilter(powered),false);
+  assert.equal(s.buyScrap(powered),true);
+  assert.equal(s.voyage().credits,11);assert.equal(s.workshopStock().scrap,1);
+  const water=s.supplies().water;
+  assert.equal(s.craftFilter({powered:false},"gunner"),false);
+  assert.equal(s.craftFilter(powered,"gunner"),true);
+  assert.equal(s.craftFilter(powered,"gunner"),false);
+  assert.equal(s.supplies().water,water);
+  assert.equal(s.workshopStock().scrap,1);
+  assert.equal(s.workshopStock().filter,0);
+  for(let tick=0;tick<24&&s.production();tick++)s.tick({...powered,crewActive:true});
+  assert.equal(s.production(),null);
+  assert.equal(s.supplies().water,water-1);assert.equal(s.workshopStock().scrap,0);
+  assert.equal(s.workshopStock().filter,1);assert.equal(s.craftFilter(powered),false);
+  const reload=voyage.createSession(storage,"calico-evac",deck);
+  assert.equal(reload.workshopStock().filter,1);assert.equal(reload.supplies().water,water-1);
+  assert.equal(voyage.createSession(storage,"other",deck).workshopStock().filter,0);
+});
+
+test("installing a cartridge debits the existing workshop inventory once and rejects another ship",()=>{
+  const s=voyage.createSession(null,"calico-evac",{normalizeState:s=>s});s.start();
+  s.setVoyage(voyage.locate(s.voyage(),voyage.PORTS.oni));s.buyScrap(powered);
+  assert.equal(s.command("gunner","workshop"),true);
+  assert.equal(s.craftFilter(powered,"gunner"),true);
+  for(let tick=0;tick<24&&s.production();tick++)s.tick({...powered,crewActive:true});
+  assert.equal(s.production(),null);
+  assert.equal(s.voyage().crew.gunner.at,"workshop");
+  let active=false,ship="other";
+  const damage={shipInfo:()=>({id:ship}),canInstallFilter:()=>!active,installFilter:()=>{active=true;return true;},
+    effects:()=>({hull:100}),ship:()=>({rooms:[{id:"nose",air:1},{id:"hold",air:1},{id:"stern",air:1}]}),hp:()=>100,maxHp:()=>100};
+  const options={powered:true,damage};
+  assert.equal(s.installFilter(options),false);ship="calico-evac";
+  assert.equal(s.installFilter(options),true);assert.equal(s.workshopStock().filter,0);
+  assert.equal(s.installFilter(options),false);
+});
+
+test("a sealed hatch hands a rescue to the crew member who still has a route", () => {
+  const bulkheads = [{ open: true }, { open: true }];
+  const ship = {
+    rooms: [{ id: "nose", air: 1 }, { id: "hold", air: 0 }, { id: "stern", air: 1 }],
+    bulkheads,
+  };
+  let recovery = 0;
+  const damage = {
+    ship: () => ship,
+    effects: () => ({ hull: 100 }),
+    crewSurvival: (id) => id === "quartermaster"
+      ? { health: recovery, incapacitated: recovery === 0, airSeconds: 0 }
+      : { health: 100, incapacitated: false, airSeconds: 30 },
+    advanceCrewSurvival(id, ms, room, resting) {
+      if (id !== "quartermaster" || !resting || room !== "nose") return false;
+      recovery += ms * 0.005;
+      return true;
+    },
+    save() {},
+  };
+  const session = voyage.createSession(null, "calico-evac", { normalizeState: (state) => state });
+  session.start({ auto: true });
+  const initial = session.voyage();
+  session.setVoyage({
+    ...initial,
+    crew: { ...initial.crew, quartermaster: { at: "workshop", target: "workshop" } },
+  });
+  const options = { powered: true, crewActive: true, damage };
+  session.tick(options);
+  assert.equal(session.rescue("quartermaster")?.helper, "engineer");
+  assert.equal(session.voyage().crew.engineer.at, "aft");
+
+  bulkheads[0].open = false;
+  bulkheads[1].open = false;
+  session.tick(options);
+  assert.equal(session.rescue("quartermaster")?.phase, "blocked");
+  assert.equal(session.voyage().crew.quartermaster.at, "workshop");
+  assert.equal(session.voyage().crew.gunner.at, "bridge");
+
+  bulkheads[0].open = true;
+  for (let tick = 0; tick < 3; tick++) session.tick(options);
+  assert.equal(session.rescue("quartermaster")?.helper, "gunner", "a crew member on the open side must take over");
+  assert.equal(session.voyage().crew.quartermaster.at, "workshop");
+  assert.equal(session.voyage().crew.engineer.at, "power");
+  for (let tick = 0; tick < 32 && recovery < voyage.RESCUE.recoveryHealth; tick++) session.tick(options);
+  assert.equal(session.voyage().crew.quartermaster.at, "medbay");
+  assert.ok(recovery >= voyage.RESCUE.recoveryHealth, "the replacement must complete first aid");
+});
+
+test("a turret operator pauses fabrication for combat and finishes the same order afterwards", () => {
+  const session = voyage.createSession(null, "calico-evac", { normalizeState: state => state });
+  const active = { powered: true, crewActive: true, encounterActive: true };
+  session.start();
+  session.setVoyage(voyage.locate(session.voyage(), voyage.PORTS.oni));
+  assert.equal(session.buyScrap(active), true);
+  assert.equal(session.command("gunner", "turret"), true);
+  assert.equal(session.craftFilter(active, "gunner"), true);
+  for (let tick = 0; tick < 12 && !session.production()?.loaded; tick++) session.tick(active);
+  assert.equal(session.production()?.loaded, true);
+  const water = session.supplies().water;
+  session.setVoyage(voyage.locate({ ...session.voyage(), ore: 1 }, voyage.PORTS.opus));
+  session.tick(active);
+  assert.equal(session.voyage().crew.gunner.target, "turret");
+  assert.equal(session.production()?.phase, "paused");
+  for (let shot = 0; shot < 2; shot++) {
+    for (let tick = 0; tick < 10 && !voyage.status(session.voyage(), active).canFire; tick++) session.tick(active);
+    assert.equal(session.fire(active).hit, true);
+  }
+  assert.equal(session.voyage().pirate, null);
+  const recoveredScrap = session.workshopStock().scrap;
+  for (let tick = 0; tick < 24 && session.production(); tick++) session.tick(active);
+  assert.equal(session.workshopStock().filter, 1);
+  assert.equal(session.workshopStock().scrap, recoveredScrap);
+  assert.equal(session.supplies().water, water);
+});

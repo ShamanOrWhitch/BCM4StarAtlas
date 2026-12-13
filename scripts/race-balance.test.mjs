@@ -155,3 +155,47 @@ test("direct race resolves mount on its first rendered frame even while GLBs are
   assert.equal(actual.later.renderedFrames,1,"rendering must stop after runtime failure");
   assert.equal(actual.laterReadyCount,1,"onReady must fire once for the failing mount");
 });
+
+test("derby hunter holds a fair assignment, switches on invalid elevation and excludes wrecks",()=>{
+ const race=stage(),you=race.cars[0];
+ const source=readFileSync(new URL("mini-sim/first-planet/src/game/sim.ts",ROOT),"utf8");
+ const code=source.slice(source.indexOf("function updateDerbyHunter("),source.indexOf("function derbyHunt("))
+   .replace("race: Race","race").replace("dt: number","dt").replace("c:Car","c");
+ const update=new Function("sameElevation",code+";return updateDerbyHunter")((a,b,t)=>a===null||b===null||Math.abs(a-b)<t);
+ Object.assign(you,{x:0,z:0,altitude:0});
+ for(let i=1;i<4;i++)Object.assign(race.cars[i],{x:i*10,z:0,altitude:0});
+ update(race,1/60);assert.equal(race.hunter,1);
+ race.cars[2].x=2;
+ update(race,1);assert.equal(race.hunter,1);
+ update(race,1.5);assert.equal(race.hunter,2);
+ race.cars[2].wrecked=true;update(race,.01);assert.equal(race.hunter,1);
+ race.openWorld={};race.cars[1].altitude=20;update(race,.01);assert.equal(race.hunter,3);
+ you.finished=true;update(race,.01);assert.equal(race.hunter,-1);
+});
+
+test("derby continuous contacts catch pass-through, separating overlaps and head-on vs side rams",async()=>{
+ const {sweptContact,ramContactScale,restoreSystems}=await import("../mini-sim/first-planet/src/game/race-contact.ts");
+ const a={x:-5,z:0},b={x:5,z:0};
+ const hit=sweptContact(a,b,b,a,3);
+ assert.ok(hit);assert.ok(Math.abs(hit.t-.35)<1e-8);assert.equal(hit.nx,1);
+ assert.equal(sweptContact({x:0,z:0},{x:-4,z:0},{x:1,z:0},{x:5,z:0},3),null);
+ assert.equal(sweptContact(a,{x:5,z:0},{x:0,z:4},{x:0,z:4},3),null);
+ assert.ok(ramContactScale(-1)>ramContactScale(0));assert.equal(ramContactScale(-1),1);
+ const systems={engine:8,left:22,right:95,brake:0};restoreSystems(systems,35);
+ assert.deepEqual(systems,{engine:43,left:57,right:100,brake:35});
+});
+test("derby wreck cannot drift, boost, be repaired in place or be moved by the pilot",()=>{
+ const race=stage(),you=race.cars[0],r=race.cars[1];r.hull=0;
+ race.step(1/60,IDLE,true);assert.ok(r.wrecked);
+ const pose={x:r.x,z:r.z,yaw:r.yaw,altitude:r.altitude};
+ Object.assign(r,{speed:40,lat:15,boost:2});
+ for(let i=0;i<180;i++)race.step(1/60,IDLE,true);
+ assert.deepEqual({x:r.x,z:r.z,yaw:r.yaw,altitude:r.altitude},pose);
+ assert.equal(r.speed,0);assert.equal(r.lat,0);
+ you.hull=0;race.step(1/60,IDLE,true);assert.ok(you.wrecked);
+ const dead={x:you.x,z:you.z,yaw:you.yaw};
+ race.pitting=true;race.patch();assert.equal(you.hull,0);
+ race.respawnYou();race.leavePit();
+ assert.deepEqual({x:you.x,z:you.z,yaw:you.yaw},dead);
+ assert.equal(you.speed,0);assert.equal(you.boost,0);assert.equal(race.pitting,false);
+});

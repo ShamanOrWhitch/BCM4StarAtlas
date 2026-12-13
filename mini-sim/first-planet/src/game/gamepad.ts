@@ -13,7 +13,7 @@ import { padKeysHeld, setDancePads } from "./input";
 
 export const padHeld = padKeysHeld;
 
-export type GameForm = "island" | "race";
+export type GameForm = "island" | "race" | "orbis";
 type PadLike = { axes: readonly number[]; buttons: readonly { pressed: boolean; value: number }[] };
 type Rect = { x: number; y: number; w: number; h: number };
 export type Dir = "up" | "down" | "left" | "right";
@@ -46,6 +46,7 @@ function visibleMenu(): HTMLElement | null {
   const menus = Array.from(document.querySelectorAll<HTMLElement>("[data-gamepad-menu]"));
   for (let i = menus.length - 1; i >= 0; i -= 1) {
     const m = menus[i];
+    if (m.closest(".is-preloading, [hidden]")) continue;
     if (m.offsetParent !== null || m.getClientRects().length) return m;
   }
   return null;
@@ -56,9 +57,15 @@ function menuButtons(menu: HTMLElement) {
     .filter((b) => b.offsetParent !== null || b.getClientRects().length);
 }
 
+function notePadAction(win: Window) {
+  (win as Window & { BCMInputDevice?: { noteGamepadAction?: () => void } }).BCMInputDevice?.noteGamepadAction?.();
+}
 function pressKey(code: string) {
-  window.dispatchEvent(new KeyboardEvent("keydown", { code, key: code }));
-  window.dispatchEvent(new KeyboardEvent("keyup", { code, key: code }));
+  for (const type of ["keydown", "keyup"]) {
+    const event = new KeyboardEvent(type, { code, key: code });
+    Object.defineProperty(event, "bcmInputSource", { value: "gamepad" });
+    window.dispatchEvent(event);
+  }
 }
 
 let styled = false;
@@ -71,7 +78,7 @@ function ensureStyle() {
 }
 
 /** Read the first pad for movement/menus and the second separately for the hall. Returns the unbind. */
-export function bindGamepad(win: Window, form: GameForm = "island", danceRoomActive: () => boolean = () => false) {
+export function bindGamepad(win: Window, form: GameForm | (() => GameForm) = "island", danceRoomActive: () => boolean = () => false, cycleTrainingTrack?: () => void, requestTrainingLesson?: () => void) {
   if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") return () => {};
   let frame = 0;
   let prev = new Set<string>();
@@ -91,7 +98,8 @@ export function bindGamepad(win: Window, form: GameForm = "island", danceRoomAct
       return;
     }
     const p2 = pads[1] as PadLike | undefined;
-    const keys = c.padKeysFor(form, p);
+    const currentForm = typeof form === "function" ? form() : form;
+    const keys = c.padKeysFor(currentForm, p);
     const start = c.padButtonDown(p, 9);
     const startEdge = start && !prevStart;
     const pressedA = c.padButtonDown(p, 0) && !prev.has("pad:A");
@@ -106,6 +114,7 @@ export function bindGamepad(win: Window, form: GameForm = "island", danceRoomAct
       if (!focused && buttons.length) focused = buttons[0];
       const dir: Dir | null = keys.has("KeyW") ? "up" : keys.has("KeyS") ? "down" : keys.has("KeyA") ? "left" : keys.has("KeyD") ? "right" : null;
       if (dir && focused && now > navHold) {
+        notePadAction(win);
         const rects = buttons.map((b) => {
           const r = b.getBoundingClientRect();
           return { x: r.left, y: r.top, w: r.width, h: r.height };
@@ -116,21 +125,26 @@ export function bindGamepad(win: Window, form: GameForm = "island", danceRoomAct
       if (!dir) navHold = 0;
       buttons.forEach((b) => (b === focused ? b.setAttribute("data-gp-focus", "") : b.removeAttribute("data-gp-focus")));
       if (focused && document.activeElement !== focused) focused.focus({ preventScroll: false });
-      if (pressedA && focused) focused.click();
-      if (pressedB || startEdge) pressKey("Escape");
+      if (pressedA && focused) { notePadAction(win); focused.click(); }
+      if (pressedB || startEdge) { notePadAction(win); pressKey("Escape"); }
     } else {
       if (focused) focused.removeAttribute("data-gp-focus");
       focused = null;
       padHeld.clear();
       keys.forEach((k) => padHeld.add(k));
       // Triggers zoom in the room, not the dancer. Flight/race mappings are unchanged.
-      const dancePad = (pad: PadLike) => c.padKeysFor(form, { axes: pad.axes,
+      const dancePad = (pad: PadLike) => c.padKeysFor(currentForm, { axes: pad.axes,
         buttons: pad.buttons.map((b, i) => i === 6 || i === 7 ? { pressed: false, value: 0 } : b) });
       const inRoom = danceRoomActive();
-      setDancePads(true, p2 ? (inRoom ? dancePad(p2) : c.padKeysFor(form, p2)) : null, inRoom ? dancePad(p) : null);
-      if (startEdge) pressKey("Escape");
+      setDancePads(true, p2 ? (inRoom ? dancePad(p2) : c.padKeysFor(currentForm, p2)) : null, inRoom ? dancePad(p) : null);
+      if (startEdge) { notePadAction(win); pressKey("Escape"); }
+      // Hall-only callbacks: L3 is free, R3 has no action in dance.
+      if (c.padButtonDown(p, 10) && !prev.has("pad:L3")) cycleTrainingTrack?.();
+      if (inRoom && c.padButtonDown(p, 11) && !prev.has("pad:R3")) requestTrainingLesson?.();
     }
     prev = new Set(keys);
+    if (c.padButtonDown(p, 10)) prev.add("pad:L3");
+    if (c.padButtonDown(p, 11)) prev.add("pad:R3");
     if (c.padButtonDown(p, 0)) prev.add("pad:A");
     if (c.padButtonDown(p, 1)) prev.add("pad:B");
     prevStart = start;

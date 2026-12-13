@@ -23,7 +23,7 @@
     for (var i = 0; i < list.length; i += 1) {
       var a = list[i] || {};
       var key = String(a.relative || a.name || a.url || "").replace(/\\/g, "/");
-      if (/hold-kits\//.test(key) && key.split("/").pop().split("?")[0] === file && a.url) return String(a.url);
+      if (a.url && ("/" + key.split("?")[0]).endsWith("/hold-kits/" + file)) return String(a.url);
     }
     if (BASE) return BASE + file;
     var doc = root.document;
@@ -69,6 +69,7 @@
   function kitFor(ship) {
     var own = ship && String(ship.holdKit || "").toLowerCase();
     if (own && ROLES[own]) return own;
+    if (ship && String(ship.id || "").toLowerCase() === "feist") return "alien";
     var c = String(ship && ship.category || "").toLowerCase();
     if (/bounty/.test(c)) return "stealth";
     if (/fighter|bomber|combat/.test(c) && !/cargo/.test(c)) return "fighter";
@@ -85,7 +86,81 @@
     return typeof v === "object" && !Array.isArray(v) ? { kit: v.kit, i: v.i } : { kit: kit in ROLES ? kit : "general", i: v };
   }
 
+
+  // T03: use the authored cabin plates on the existing meshes, not extra geometry.
+  var PLATE_ROLES = ["floor", "wall", "trim"];
+  function plateUrl(kit, role) {
+    if (!Object.prototype.hasOwnProperty.call(ROLES, kit) || PLATE_ROLES.indexOf(role) < 0) return "";
+    return atlasUrl("plates/" + (kit === "general" ? "common" : kit) + "/" + role + ".png");
+  }
+
+  function createPlateDressing(THREE, materials) {
+    var loader = new THREE.TextureLoader();
+    var fallback = {}, owned = {}, generation = 0, name = "", closed = false;
+    PLATE_ROLES.forEach(function (role) { fallback[role] = materials[role].map; });
+    function clear() {
+      PLATE_ROLES.forEach(function (role) {
+        materials[role].map = fallback[role];
+        materials[role].needsUpdate = true;
+        if (owned[role]) owned[role].dispose();
+        delete owned[role];
+      });
+    }
+    return {
+      set: function (kit) {
+        if (closed || kit === name || !plateUrl(kit, "floor")) return;
+        name = kit;
+        var token = ++generation;
+        clear();
+        PLATE_ROLES.forEach(function (role) {
+          var url = plateUrl(kit, role);
+          loader.load(url, function (texture) {
+            if (closed || token !== generation) { texture.dispose(); return; }
+            if (THREE.SRGBColorSpace !== undefined) texture.colorSpace = THREE.SRGBColorSpace;
+            else if (THREE.sRGBEncoding !== undefined) texture.encoding = THREE.sRGBEncoding;
+            texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+            texture.repeat.set(role === "floor" ? 4 : role === "wall" ? 2 : 1, 1);
+            texture.needsUpdate = true;
+            texture.name = "hold-plate:" + kit + "/" + role;
+            owned[role] = texture;
+            materials[role].map = texture;
+            materials[role].needsUpdate = true;
+          }, undefined, function () {
+            // The original procedural material stays in place for missing textures.
+          });
+        });
+      },
+      current: function () {
+        var result = {};
+        PLATE_ROLES.forEach(function (role) {
+          if (owned[role] && materials[role].map === owned[role]) result[role] = owned[role].name;
+        });
+        return result;
+      },
+      dispose: function () {
+        if (closed) return;
+        closed = true;
+        generation++;
+        clear();
+      }
+    };
+  }
+
+  // A normalized atlas rectangle can be applied to geometry UVs; all sprites
+  // of a kit then share one texture instead of uploading cloned textures.
+  function spriteUV(rect,u,v) {
+    return [rect[0]+u*(rect[2]-rect[0]),1-rect[3]+v*(rect[3]-rect[1])];
+  }
+  function atlasSize(w,h) {
+    if(!Number.isFinite(w)||!Number.isFinite(h)||w<1||h<1||w>1024||h>1024)return null;
+    var ratio=Math.min(1,512/w,512/h);
+    return [Math.max(1,Math.floor(w*ratio)),Math.max(1,Math.floor(h*ratio))];
+  }
   root.BCMHoldKits = {
+    spriteUV:spriteUV,
+    atlasSize:atlasSize,
+    plateUrl: plateUrl,
+    createPlateDressing: createPlateDressing,
     ROLES: ROLES,
     kitFor: kitFor,
     pick: pick,

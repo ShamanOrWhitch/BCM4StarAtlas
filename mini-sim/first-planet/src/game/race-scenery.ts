@@ -180,3 +180,92 @@ export function sceneryProps(track: Track, look: RaceScenery, seed = 0): Scenery
   }
   return out;
 }
+
+// T14: use three existing scenery slots plus the original lap gate.
+// No new prop location or collision, and no old-lap props on map roads.
+export function raceDecorPlan(planet: string | undefined, track: Track, props: SceneryProp[]) {
+  if (!planet || !["first","akenat","ioki","pearce","fable","opus"].includes(planet) || track.heightAt || props.length<3) return null;
+  const prefix="race_deco/"+planet+"/";
+  return {
+    gate:prefix+"lap_gate.glb",
+    props:[
+      {slot:0,file:prefix+"buoy.glb",height:2.94},
+      {slot:Math.floor(props.length/3),file:prefix+"divider_pylon.glb",height:1.76},
+      {slot:Math.floor(props.length*2/3),file:prefix+"flag_banner.glb",height:4.35},
+    ]
+  };
+}
+
+// T18: the existing lap shoal is a ring at 48..136m, top y=1.05;
+// the surrounding water is y=.2. Keep the 8m pier across that edge.
+export const LAP_SHORE = { radius:136, ground:1.05, water:.2 };
+export function raceShorePlan(planet: string | undefined, track: Track) {
+  if (track.heightAt || !track.samples.length) return [];
+  const start=track.samples[0],heading=Math.atan2(start.x,start.z);
+  // Original coastal pack: lighthouse on dry land and a small connected
+  // dock on the existing shoal edge, with the boat beside it in the water.
+  // The GLBs already contain the authored Z-to-Y up-axis conversion.
+  if (!planet) {
+    const prefix="coastal_pack02/coastal_pack02/";
+    const point=(file:string,r:number,a:number,y:number,yaw:number,size:number,axis:"y"|"xz",clearance:number)=>({
+      file,x:Math.sin(a)*r,z:Math.cos(a)*r,y,yaw,size,axis,clearance
+    });
+    for(let i=0;i<24;i++){
+      const a=heading+(i===0?0:Math.ceil(i/2)*(i%2?1:-1)*Math.PI/12);
+      const items=[
+        point("coastal_environment/coastal_environment/lighthouse.glb",128,a,LAP_SHORE.ground,a,12,"y",3),
+        point(prefix+"dock_straight.glb",LAP_SHORE.radius,a,LAP_SHORE.water,a-Math.PI/2,2.2,"xz",1.4),
+        point(prefix+"dock_platform.glb",LAP_SHORE.radius+2.1,a,LAP_SHORE.water,a-Math.PI/2,2,"xz",1.5),
+        point(prefix+"wooden_boat.glb",LAP_SHORE.radius+3.7,a+.025,LAP_SHORE.water,a,2.8,"xz",1.5),
+      ];
+      if(items.every(p=>track.samples.every(s=>Math.hypot(s.x-p.x,s.z-p.z)>track.halfWidth+4+p.clearance)))return items;
+    }
+    return [];
+  }
+  if (!["first","akenat","ioki","pearce","fable","opus"].includes(planet)) return [];
+  const prefix="race_shore/"+planet+"/";
+  const point=(file:string,r:number,a:number,y:number,yaw:number,size:number,axis:"y"|"xz",clearance:number)=>({
+    file:prefix+file+".glb",x:Math.sin(a)*r,z:Math.cos(a)*r,y,yaw,size,axis,clearance
+  });
+  // Closest safe angular position to the start/finish line first.
+  for(let i=0;i<24;i++){
+    const offset=i===0?0:Math.ceil(i/2)*(i%2?1:-1)*Math.PI/12;
+    const a=heading+offset;
+    const items=[
+      point("pier_walkway_8m",LAP_SHORE.radius,a,LAP_SHORE.water,a,8,"xz",4.5),
+      point("mechanics_boat",144,a+.045,LAP_SHORE.water,a+Math.PI/2,3.65,"xz",2.6),
+      point("mechanics_tent_crates",128,a+.075,LAP_SHORE.ground,a,5.4,"xz",3.5),
+      point("signal_tower",128,a-.075,LAP_SHORE.ground,a,5.07,"y",1.8),
+    ];
+    if(items.every(p=>track.samples.every(s=>Math.hypot(s.x-p.x,s.z-p.z)>track.halfWidth+4+p.clearance)))return items;
+  }
+  return [];
+}
+
+
+// Stock: replace at most six existing primitives with compatible models. The
+// planet-specific T14 slots stay reserved; no new placements or map-road props.
+const LEGACY_RACE_PROPS: Partial<Record<SceneryId, Array<{kind:PropKind;file:string;height:number}>>> = {
+  coast: [{kind:"palm",file:"coastal_environment/coastal_environment/palm_tree.glb",height:3.6},{kind:"buoy",file:"coastal_environment/coastal_environment/navigation_buoy_red.glb",height:2.45},{kind:"rock",file:"coastal_pack02/coastal_pack02/rock_cluster.glb",height:1.3},{kind:"buoy",file:"coastal_pack02/coastal_pack02/buoy_green.glb",height:2.45},{kind:"buoy",file:"coastal_pack02/coastal_pack02/buoy_yellow.glb",height:2.45},{kind:"rock",file:"coastal_pack02/coastal_pack02/shore_rocks.glb",height:1.3}],
+  desert: [{kind:"cactus",file:"desert_details/cactus_barrel_tall.glb",height:3.2},{kind:"pyramid",file:"desert_pack01/desert_pyramid.glb",height:5},{kind:"cactus",file:"desert_pack01/barrel_cactus_flower.glb",height:2},{kind:"pyramid",file:"desert_pack01/stepped_desert_temple.glb",height:5},{kind:"obelisk",file:"desert_pack01/sandstone_column.glb",height:4.2}],
+};
+export function raceLegacyPropPlan(planet:string|undefined,track:Track,props:SceneryProp[]) {
+  if(track.heightAt) return [];
+  const reserved=new Set(raceDecorPlan(planet,track,props)?.props.map(p=>p.slot)??[]);
+  const result:Array<{slot:number;file:string;height:number}>=[];
+  for(const spec of LEGACY_RACE_PROPS[raceSceneryFor(planet).id]??[]){
+    const slot=props.findIndex((p,i)=>p.kind===spec.kind&&!reserved.has(i));
+    if(slot<0)continue;
+    reserved.add(slot);
+    result.push({slot,file:spec.file,height:spec.height});
+  }
+  return result;
+}
+
+// Original coastal finish gate has its own checkerboard. The authored feet
+// reach x=±1.725 inward, total height 3.36; preserve clear road width after fit.
+export function coastFinishPlan(planet:string|undefined,track:Track) {
+  if(planet || track.heightAt || !track.samples.length)return null;
+  const height=6.7, clearHalf=1.725*height/3.36;
+  return {file:"coastal_environment/coastal_environment/race_finish_gate.glb",height,scaleX:(track.halfWidth+.5)/clearHalf};
+}

@@ -60,8 +60,193 @@ test("queued Calico close cannot hide or unpause a newly opened deck",()=>{
   const end=src.indexOf("\n  });",start)+6;
   const calls=[];let handler;
   const dialog={open:true,addEventListener:(name,fn)=>{assert.equal(name,"close");handler=fn;}};
-  new Function("dialog","pausedApi","voyage","openedBy","warpAfterClose","launchAfterClose",src.slice(start,end))(
-    dialog,{pauseForWarp:v=>calls.push(["pause",v])},{show:v=>calls.push(["show",v])},null,false,false);
+  const springStart=src.indexOf("  function cancelPanelSpring()");
+  const springEnd=src.indexOf("\n  // IDEA-079:",springStart);
+  assert.ok(springStart>=0&&springEnd>springStart);
+  new Function("dialog","pausedApi","voyage","openedBy","warpAfterClose","launchAfterClose","spring", 
+    "let panelSpring=spring;"+src.slice(springStart,springEnd)+src.slice(start,end))(
+    dialog,{pauseForWarp:v=>calls.push(["pause",v])},{show:v=>calls.push(["show",v])},null,false,false,{cancel:()=>calls.push(["cancel"])});
   handler();assert.deepEqual(calls,[],"late close disabled the reopened voyage");
-  dialog.open=false;handler();assert.deepEqual(calls,[["pause",false],["show",false]],"real close did not release the pause");
+  dialog.open=false;handler();assert.deepEqual(calls,[["cancel"],["pause",false],["show",false]],"real close did not cancel spring and release the pause");
+});
+
+test("IDEA-077-1 active clock advances once, caps delays and never catches up offline",()=>{
+  const {C,F,window,store}=fixture();
+  const s=C.createSession(window.localStorage,"calico-evac",F);
+  let beforeTicks=0;const opt={powered:true,encounterActive:false,beforeTick(){beforeTicks++;}};
+  s.advanceTo(1,opt);assert.equal(s.ticks(),0);
+  s.start();s.advanceTo(100,opt);s.advanceTo(949,opt);assert.equal(s.ticks(),0);
+  s.advanceTo(950,opt);assert.equal(s.ticks(),1);
+  s.advanceTo(950,opt);s.advanceTo(800,opt);assert.equal(s.ticks(),1);
+  s.advanceTo(2650,opt);assert.equal(s.ticks(),3);assert.equal(beforeTicks,3);
+  s.suspend();s.advanceTo(1000000,opt);assert.equal(s.ticks(),3);
+  s.advanceTo(1000850,opt);assert.equal(s.ticks(),4);
+  const resumed=C.createSession(window.localStorage,"calico-evac",F);
+  resumed.advanceTo(999999999,opt);assert.equal(resumed.ticks(),4);
+  resumed.advanceTo(999999999+900000,opt);
+  assert.equal(resumed.ticks(),4+Math.floor(C.MAX_ADVANCE_MS/C.VOYAGE_TICK_MS));
+  assert.ok(Math.abs(resumed.activeSeconds()-resumed.ticks()*.85)<1e-8);
+  assert.equal(JSON.parse(store.get(s.key)).voyage.hull,undefined);
+});
+test("IDEA-077-1 phases reflect actual host and encounter state, not a stale location",()=>{
+  const {C}=fixture();let s=C.createState();
+  assert.equal(C.voyagePhase(s,{}),"docked");
+  assert.equal(C.voyagePhase(s,{running:true}),"voyage");
+  s=C.trade(C.locate(s,C.PORTS.oni),"buy",{powered:true});
+  s=C.locate(s,C.PORTS.opus);
+  assert.ok(s.pirate);
+  assert.equal(C.voyagePhase(s,{running:true,sector:C.PORTS.opus}),"encounter");
+  assert.equal(C.voyagePhase(s,{running:true,sector:null}),"voyage");
+  assert.equal(C.voyagePhase({...s,hull:0},{running:true,sector:C.PORTS.opus}),"disabled");
+});
+
+test("IDEA-077-2 needs follow active ship time, separate work, and never offline",()=>{
+  const {C,F,window,store}=fixture();
+  const s=C.createSession(window.localStorage,"calico-evac",F);
+  s.start();const active={powered:true,encounterActive:false,crewActive:true};
+  assert.deepEqual(s.needs("gunner"),{satiety:100,water:100,energy:100});
+  s.setVoyage(C.order(s.voyage(),"gunner","medbay"));
+  for(let i=0;i<10;i++)s.tick(active);
+  assert.equal(s.voyage().crew.gunner.at,"medbay");
+  for(let i=0;i<100;i++)s.tick(active);
+  assert.deepEqual(s.needs("engineer"),{satiety:99,water:99,energy:98});
+  assert.deepEqual(s.needs("gunner"),{satiety:99,water:99,energy:100});
+  const snapshot=s.needs("engineer");
+  for(let i=0;i<200;i++)s.tick({crewActive:false});
+  assert.deepEqual(s.needs("engineer"),snapshot);
+  s.suspend();s.advanceTo(90000000,active);assert.deepEqual(s.needs("engineer"),snapshot);
+  const restored=C.createSession(window.localStorage,"calico-evac",F);
+  assert.deepEqual(restored.needs("engineer"),snapshot);
+  const saved=JSON.parse(store.get(s.key));assert.equal(saved.needsTicks,110);
+  assert.equal(saved.voyage.crew.engineer.satiety,undefined);
+  delete saved.needsTicks;delete saved.workTicks;delete saved.foodTicks;delete saved.waterTicks;delete saved.supplies;store.set(s.key,JSON.stringify(saved));
+  assert.deepEqual(C.createSession(window.localStorage,"calico-evac",F).needs("engineer"),{satiety:100,water:100,energy:100});
+  assert.equal(restored.needs("unknown"),null);
+  assert.deepEqual(C.crewNeeds(1000000,1000000),{satiety:0,water:0,energy:0});
+});
+
+test("IDEA-077-2: food and water restore only chosen crew, consume real ship-local stock, rest restores work debt",()=>{
+  const {C,F,window,store}=fixture();
+  const s=C.createSession(window.localStorage,"calico-evac",F);
+  s.start();
+  assert.deepEqual(s.supplies(),{food:3,water:3,capacity:6});
+  assert.equal(s.useSupply("engineer","food"),false);
+  const active={powered:true,encounterActive:false,crewActive:true};
+  for(let i=0;i<12000;i++)s.tick(active);
+  assert.deepEqual(s.needs("engineer"),{satiety:0,water:0,energy:0});
+  assert.equal(s.useSupply("engineer","food"),true);
+  assert.equal(s.needs("engineer").satiety,0,"ration cannot be consumed remotely");
+  assert.equal(s.supplies().food,3);
+  for(let i=0;i<20&&s.supplies().food===3;i++)s.tick(active);
+  assert.equal(s.voyage().crew.engineer.at,"cargo");
+  assert.equal(s.needs("engineer").satiety,25);
+  assert.equal(s.needs("gunner").satiety,0);
+  assert.equal(s.needs("engineer").water,0);
+  for(let i=0;i<20&&s.job("engineer").task!=="duty";i++)s.tick(active);
+  assert.equal(s.voyage().crew.engineer.at,"power");
+  assert.equal(s.useSupply("engineer","water"),true);
+  assert.equal(s.needs("engineer").water,0);
+  for(let i=0;i<20&&s.supplies().water===3;i++)s.tick(active);
+  assert.equal(s.needs("engineer").water,25);
+  assert.deepEqual(s.supplies(),{food:2,water:2,capacity:6});
+  for(let i=0;i<20&&s.job("engineer").task!=="duty";i++)s.tick(active);
+  assert.equal(s.buySupply("food",active),false,"bought off port");
+  s.setVoyage(C.locate(s.voyage(),C.PORTS.oni));
+  const credits=s.voyage().credits;
+  assert.equal(s.buySupply("food",{powered:false}),false);
+  assert.equal(s.buySupply("food",active),true);
+  assert.equal(s.voyage().credits,credits-C.SUPPLY_RULES.price);
+  assert.equal(s.supplies().food,3);
+  s.setVoyage(C.order(s.voyage(),"engineer","medbay"));
+  for(let i=0;i<10;i++)s.tick(active);
+  assert.equal(s.voyage().crew.engineer.at,"medbay");
+  for(let i=0;i<106;i++)s.tick(active);
+  assert.ok(s.needs("engineer").energy>=2);
+  assert.equal(s.needs("gunner").energy,0);
+  const restored=C.createSession(window.localStorage,"calico-evac",F);
+  assert.deepEqual(restored.needs("engineer"),s.needs("engineer"));
+  assert.deepEqual(restored.supplies(),s.supplies());
+  const other=C.createSession(window.localStorage,"other",F);
+  assert.deepEqual(other.supplies(),{food:3,water:3,capacity:6});
+  const before=restored.needs("engineer");restored.suspend();restored.advanceTo(1e9,active);
+  assert.deepEqual(restored.needs("engineer"),before);
+});
+
+test("IDEA-077-2: exhausted crew moves seven tenths of normal speed and turret accuracy halves",()=>{
+  const {C,F,window}=fixture();
+  const s=C.createSession(window.localStorage,"calico-evac",F);
+  s.start();const active={powered:true,encounterActive:false,crewActive:true};
+  for(let i=0;i<5400;i++)s.tick(active);
+  assert.equal(s.needs("gunner").energy,0);
+  s.setVoyage(C.order(s.voyage(),"gunner","cargo"));
+  s.tick(active);assert.equal(s.voyage().crew.gunner.at,"bridge");
+  for(let i=0;i<4;i++)s.tick(active);
+  assert.notEqual(s.voyage().crew.gunner.at,"cargo","exhausted crew moved at full speed");
+  s.tick(active);assert.equal(s.voyage().crew.gunner.at,"cargo");
+  s.setVoyage(C.order(s.voyage(),"gunner","turret"));
+  for(let i=0;i<15;i++)s.tick(active);
+  assert.equal(s.voyage().crew.gunner.at,"turret");assert.equal(s.voyage().charge,3);
+  s.setVoyage(C.trade(C.locate(s.voyage(),C.PORTS.oni),"buy",active));
+  s.setVoyage(C.locate(s.voyage(),C.PORTS.opus));
+  assert.equal(s.voyage().pirate.hp,4);
+  assert.deepEqual(s.fire(active),{fired:true,hit:true});assert.equal(s.voyage().pirate.hp,2);
+  for(let i=0;i<3;i++)s.tick(active);
+  const resumed=C.createSession(window.localStorage,"calico-evac",F);
+  assert.deepEqual(resumed.fire(active),{fired:true,hit:false});assert.equal(resumed.voyage().pirate.hp,2);
+  assert.equal(resumed.voyage().charge,0);
+  assert.deepEqual(resumed.fire(active),{fired:false,hit:false});
+  for(let i=0;i<3;i++)resumed.tick(active);
+  assert.deepEqual(resumed.fire(active),{fired:true,hit:true});assert.equal(resumed.voyage().pirate,null);
+});
+
+
+test("Voyager renders authored GLB Crew by ship seat, species and path direction",()=>{
+  const source=readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8");
+  const begin=source.indexOf("  function voyageCrewModel("),end=source.indexOf("  function createVoyageCrewModels(",begin);
+  const {voyageCrewModel, voyageCrewProfile,voyageCrewYaw,voyagePoseJoints}=Function(source.slice(begin,end)+";return {voyageCrewModel,voyageCrewProfile,voyageCrewYaw,voyagePoseJoints};")();
+  for(const species of ["High Punaab","Profound Punaab","Human","Mierese","Sogmian","Ustur","Victorn"]){
+    const model=voyageCrewModel(species);
+    const bytes=readFileSync(new URL("../mini-sim/assets/mesh/characters 3d/"+model.file,import.meta.url));
+    const data=JSON.parse(bytes.subarray(20,20+bytes.readUInt32LE(12)).toString("utf8"));
+    for(const name of ["thigh_L","shin_L","foot_L","upper_arm_R","forearm_R","hand_R"])
+      assert.ok(data.nodes.some(n=>n.name===name),species+" missing "+name);
+  }
+  assert.equal(voyageCrewModel("High Punaab").height,.95);
+  assert.ok(voyageCrewModel("Sogmian").height>voyageCrewModel("Human").height);
+  const p={shipSeat:3,species:"Ustur"},selection={shipId:"calico",players:[p]};
+  assert.equal(voyageCrewProfile("calico",3,selection),p);
+  assert.equal(voyageCrewProfile("calico",0,selection),null);
+  assert.equal(voyageCrewProfile("other",3,selection),null);
+  assert.notEqual(voyageCrewYaw(1,0),voyageCrewYaw(-1,0));
+  assert.equal(voyageCrewYaw(0,0,.8),.8);
+  const node={rotation:{x:.2}};
+  voyagePoseJoints([{node,rest:.2,kind:"shin",side:"L"}],{kneeL:-.6},.5);
+  assert.ok(Math.abs(node.rotation.x-.5)<1e-9);
+  assert.match(source,/renderer\.render\(scene,camera\);ctx\.drawImage\(renderer\.domElement/);
+  assert.match(source,/crewModels\.dispose\(\)/);
+});
+
+test("Voyager keeps large rosters within the live camera depth and refreshes assigned portraits",()=>{
+  const source=readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8");
+  assert.match(source,/let depthRank=0/);
+  assert.match(source,/depthRank\+\+\*48/);
+  assert.match(source,/if\(!chosen\.has\(p\.id\)\)continue/);
+  assert.match(source,/profile\?\.image\|\|crewArt/);
+  assert.match(source,/document\.hidden\|\|now-last<32/);
+});
+
+test("Voyager defaults to classic figures and opt-in 3D is reversible without allocating models in classic mode",()=>{
+  const source=readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8");
+  const a=source.indexOf("  function createVoyagePresentation("),b=source.indexOf("  // Canvas deck:",a);
+  const create=Function(source.slice(a,b)+";return createVoyagePresentation;")();
+  let created=0,disposed=0;
+  const view=create(()=>{created++;return {paint:()=>new Set(["crew"]),dispose(){disposed++;}};});
+  assert.equal(view.enabled(),false);assert.equal(view.paint().size,0);assert.equal(created,0);
+  view.set(true);assert.equal(view.paint().size,1);assert.equal(created,1);
+  view.set(false);assert.equal(disposed,1);assert.equal(view.paint().size,0);
+  view.set(true);view.paint();view.release();view.paint();view.dispose();
+  assert.equal(created,3);assert.equal(disposed,3);assert.equal(view.enabled(),false);
+  assert.match(source,/if\(!crewModels\.enabled\(\)\)/);
+  assert.match(source,/data-voyage-model-view/);
+  assert.match(source,/deckView\.setModelView\(modelView\)/);
 });

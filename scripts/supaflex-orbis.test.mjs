@@ -166,15 +166,24 @@ test("a gamepad can start the hack and work it: B starts, Y room again, Back the
   const pad = (i) => ({ axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, k) => ({ pressed: k === i, value: k === i ? 1 : 0 })) });
   const keyOf = (i) => [...cc.padKeysFor("island", pad(i))];
   const src = readFileSync(new URL("../mini-sim/first-planet/src/components/sphere-world.tsx", import.meta.url), "utf8");
-  const start = src.match(/if \(pressed\(([^)]*)\) && game\.hackable\(\) != null\) game\.startHack\(\)/);
-  assert.ok(start, "no key starts the hack");
-  for (const k of keyOf(1)) assert.ok(start[1].includes('"' + k + '"'), "the pad's B (" + k + ") does not start the hack: " + start[1]);
-  const restart = src.match(/else if \(pressed\(([^)]*)\)\) game\.hackRestart\(\)/);
-  assert.ok(restart && keyOf(3).every((k) => restart[1].includes('"' + k + '"')), "the pad's Y does not restart the room");
-  const reset = src.match(/else if \(pressed\(([^)]*)\)\) game\.hackResetBoard\(\)/);
-  assert.ok(reset && keyOf(8).every((k) => reset[1].includes('"' + k + '"')), "the pad's Back does not reset the level");
-  const leave = src.match(/if \(pressed\(([^)]*)\)\) game\.leaveHack\(\)/);
-  assert.ok(leave && keyOf(4).every((k) => !leave[1].includes('"' + k + '"')), "the pad's LB throws the pilot out of the hack");
+  assert.match(src,/physical\.back \|\| pressed\("KeyH", "KeyX"\)/);
+  const {hackPadEdges}=await import("../mini-sim/first-planet/src/game/supaflex/input.ts");
+  const none=Array(17).fill(false);
+  for(const [i,key] of [[0,"confirm"],[1,"back"],[3,"restart"],[5,"disk"],[8,"reset"],[9,"start"],[11,"rules"]]){
+    const a=hackPadEdges(pad(i),none,true);assert.equal(a[key],true);
+    assert.equal(hackPadEdges(pad(i),a.down,true)[key],false);
+    assert.equal(hackPadEdges(pad(i),none,false)[key],false);
+  }
+  for(const i of [4,6,7,10,12,13,14,15]){
+    const a=hackPadEdges(pad(i),none,true);
+    assert.ok(Object.entries(a).filter(([k])=>k!=="down").every(([,v])=>!v));
+  }
+  assert.match(src,/if \(hackStartEdge \|\| pressed\("Escape"\)\) game\.leaveHack\(\)/);
+  assert.match(src,/physical\.restart \|\| pressed\("KeyR"\)/);
+  assert.match(src,/physical\.reset \|\| pressed\("Backspace"\)/);
+  assert.match(src,/activeKeys\(false\)/);
+  assert.deepEqual([...cc.padKeysFor("orbis",pad(0))],["Space"],"A fires without lift in flight");
+  assert.deepEqual([...cc.padKeysFor("orbis",pad(1))],keyOf(1),"B still starts the hack");
 });
 
 // Owner 03.12.2026: "убери Maxhog с крыши башни — это грузовой транспорт, по планете грузы возить".
@@ -199,7 +208,7 @@ test("SupaFlex music: configured, handed to the planet, played while the hack la
 
 // Owner 04.12.2026: "стены сейчас на кассеты похожи (хочется их видеть больше похожими на чипы), и надо колобку анимацию
 // при движении — движение нижней челюсти, типа жуёт".
-test("SupaFlex look: walls are chips with pins, the ball chews as it moves; a diskette is left with Space or A", async () => {
+test("SupaFlex look: walls are chips with pins, the ball chews as it moves; a diskette is left with Space or RB", async () => {
   const { readFileSync } = await import("node:fs");
   const view = readFileSync(new URL("../mini-sim/first-planet/src/game/supaflex/view.ts", import.meta.url), "utf8");
   assert.doesNotMatch(view, /hazard stripes at its rim/, "the walls still wear the cassette's hazard stripes");
@@ -211,7 +220,7 @@ test("SupaFlex look: walls are chips with pins, the ball chews as it moves; a di
   assert.match(view, /case "f":/, "the diskette is not drawn");
   assert.match(view, /case "%":/, "the fragile chip wall is not drawn");
   const world = readFileSync(new URL("../mini-sim/first-planet/src/components/sphere-world.tsx", import.meta.url), "utf8");
-  assert.match(world, /pressed\("Space"[^)]*\)\) game\.hackMove\("B"\)/, "Space (A on the pad) does not leave a diskette");
+  assert.match(world, /physical\.disk \|\| pressed\("Space"\)/, "Space or RB must leave a diskette");
   assert.match(world, /data-supaflex-buffs/, "the HUD does not show the diskettes and the pill");
 });
 
@@ -313,4 +322,48 @@ test("IDEA-054a: multiplayer terminal keeps the legacy board without a wave", ()
   for (const d of levelFor(h.seed, 0).solution) game.hackMove(d);
   assert.equal(game.state.hack, null);
   assert.equal(game.state.towers[0].captured, true);
+});
+
+
+test("BUG-065 Orbis hints distinguish actual input and do not invent touch steering",async()=>{
+ const {orbisHints,hintSuffix}=await import("../mini-sim/first-planet/src/game/sphere/control-hints.ts");
+ const pad=orbisHints("pad"),key=orbisHints("pointer"),touch=orbisHints("touch");
+ assert.match(pad.flight,/A — огонь/);assert.match(pad.flight,/B — взлом/);assert.doesNotMatch(pad.flight,/W\/S|Пробел/);
+ assert.match(key.flight,/Пробел — огонь/);assert.equal(key.hack,"H");assert.equal(pad.disk,"RB");assert.equal(pad.leave,"Start");assert.equal(touch.hack,"");assert.equal(hintSuffix(touch.hack),"");
+ assert.match(touch.flight,/нужен геймпад или клавиатура/);
+});
+
+
+test("SupaFlex board and controls have disjoint docked areas, one shared renderer",()=>{
+ const src=readFileSync(new URL("../mini-sim/first-planet/src/components/sphere-world.tsx",import.meta.url),"utf8");
+ assert.match(src,/h-\[60%\] w-full sm:h-full sm:w-\[64%\]/);assert.match(src,/h-\[40%\][^\n]*sm:left-\[64%\]/);
+ assert.match(src,/createSupaflexView\(view.renderer\)/);
+});
+
+
+test("colony survives leaving to space: construction, loot and physical hauler reservations",()=>{
+ const g=createOrbis(42);g.takeShip("lancer");
+ const s=g.state;
+ byTower(g,0,60);
+ Object.assign(s.materials,{board:4,crate:2});
+ s.towers[0].captured=true;s.towers[0].level=2;s.towers[0].yieldCool=20;
+ s.towers[1].hp=0;s.hold=["backpack"];s.villages[0].rewarded=true;
+ g.step(1/60,{});
+ assert.equal(s.castle,1);assert.equal(s.haulers.filter(h=>!h.pirate).length,2);
+ assert.equal(s.materials.board,0);assert.equal(s.materials.crate,0);
+ const drop={kind:"barrel",at:s.ground(s.towers[0].n,.4),taken:false,ours:true};
+ s.drops.push(drop);
+ const hauler=s.haulers[0];hauler.task="out";hauler.target=drop;
+ const loaded=s.haulers[2];loaded.task="back";loaded.cargo="crate";
+ const saved=g.exportColony();
+ const fresh=createOrbis(42);assert.ok(fresh.importColony(saved));
+ assert.equal(fresh.state.castle,1);assert.equal(fresh.state.towers[0].captured,true);
+ assert.equal(fresh.state.towers[1].hp,0);assert.equal(fresh.state.villages[0].rewarded,true);
+ assert.equal(fresh.state.haulers[0].target,fresh.state.drops[0]);
+ assert.equal(fresh.state.haulers[2].cargo,"crate");
+ assert.deepEqual(fresh.state.hold,["backpack"]);
+ assert.deepEqual(fresh.exportColony(),saved);
+ fresh.takeShip("lancer");assert.deepEqual(fresh.state.hold,["backpack"]);
+ assert.equal(createOrbis(43).importColony(saved),false);
+ assert.equal(createOrbis(42).importColony({...saved,castle:99}),false);
 });

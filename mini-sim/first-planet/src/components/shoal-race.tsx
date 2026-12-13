@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Flag, Gauge, Pause, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { activeKeys, bindKeyboard, readDrive, setForced, tiltEnabled, toggleTilt } from "@/game/input";
 import { bindGamepad } from "@/game/gamepad";
-import { createRace, type Hud, type ItemKind, type Race } from "@/game/sim";
+import { createRace, type Hud, type ItemKind, type Race, type RaceCourse } from "@/game/sim";
 import { KIND_NAMES, MAX_RACE_LEVEL, RACE_KINDS, loadRaceKind, loadRaceLevel, raceModeFor, recordRaceWin, saveRaceKind, type RaceKind } from "@/game/race-modes";
 import { createWorld, paintMap, type Phase, type FleetStatus } from "@/game/world";
 import { TouchPad, useTouchDevice } from "./touch-pad";
+import { useInputKind } from "./use-input-kind";
+import { raceControlText, raceItemControlText, requestPandaControls } from "@/game/island/control-hints";
 
 const ITEM_CARD: { id: ItemKind; name: string; use: string; mark: string }[] = [
   { id: "solar", name: "Солнце", use: "рывок", mark: "●" },
@@ -84,6 +86,7 @@ export function ShoalRace({
   const [unlocked, setUnlocked] = useState(0);
   // Owner 20.11.2026 (#143): any mode on any planet, picked before the start; 29.11.2026: Fable's default is the derby.
   const [kind, setKind] = useState<RaceKind>(() => loadRaceKind(planet));
+  const [course,setCourse]=useState<RaceCourse>(planet==="first"?"world":"classic");
   const look = raceModeFor(planet, level, kind);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mapRef = useRef<HTMLCanvasElement>(null);
@@ -112,6 +115,7 @@ export function ShoalRace({
   const [tilt, setTilt] = useState(false);
   // Touch controls are shown by the device, not by a CSS class (owner 23.11.2026).
   const touchDevice = useTouchDevice();
+  const inputKind = useInputKind(true);
   const mutedRef = useRef(false);
 
   useEffect(() => {
@@ -124,7 +128,7 @@ export function ShoalRace({
     setRuntimeError(null);
     let race: Race, world: ReturnType<typeof createWorld>;
     try {
-      race = createRace(raceSeed, planet, undefined, kind);
+      race = createRace(raceSeed, planet, undefined, kind,course);
       world = createWorld(canvas);
     } catch (error) {
       const detail = raceFailure(phaseRef.current, 0);
@@ -156,6 +160,10 @@ export function ShoalRace({
       auditHazards: () => world.auditHazards(),
       gateStatus: () => world.gateStatus(),
       auditGates: () => world.auditGates(),
+      landmarkStatus: () => world.landmarkStatus(),
+      raceDecorStatus: () => world.raceDecorStatus(),
+      raceShoreStatus: () => world.raceShoreStatus(),
+      auditLandmark: () => world.auditLandmark(),
       auditPrograms: () => world.auditPrograms(),
       rebuildForProbe: () => world.rebuildForProbe(race),
       disposeForProbe: (failed = false) => { cleanup(failed); world.dispose(failed); return world.fleetStatus(); },
@@ -304,10 +312,11 @@ export function ShoalRace({
     onStartAudio?.();
     const race = raceRef.current;
     if (!race) return;
-    race.reset(kind);
+    race.reset(kind,course);
     viewRef.current = 0;
     setHud(race.hud());
     setPhaseBoth("race");
+    requestPandaControls("race");
   }
 
   function resume() {
@@ -346,13 +355,17 @@ export function ShoalRace({
                 role="radio"
                 aria-checked={k === kind}
                 data-race-kind={k}
-                onClick={() => { setKind(k); saveRaceKind(planet, k); }}
+                onClick={() => { setKind(k); saveRaceKind(planet, k); if(planet==="first")raceRef.current?.reset(k,course); }}
                 className={`h-9 rounded-lg border text-xs ${k === kind ? "border-primary bg-primary/20 text-fg" : "border-line text-muted"}`}
               >
                 {KIND_NAMES[k]}
               </button>
             ))}
           </div>
+          {planet==="first"&&<div className="mt-3 grid grid-cols-2 gap-1" role="radiogroup" aria-label="Трасса Twinsun">
+            <button type="button" role="radio" aria-checked={course==="world"} data-twinsun-course="world" onClick={()=>{setCourse("world");raceRef.current?.reset(kind,"world");}} className={`min-h-11 rounded-lg border px-2 text-xs ${course==="world"?"border-primary bg-primary/20":"border-line"}`}>{kind==="derby"?"Открытое дерби · весь регион":"Экспедиция · города и каньоны"}</button>
+            <button type="button" role="radio" aria-checked={course==="classic"} data-twinsun-course="classic" onClick={()=>{setCourse("classic");raceRef.current?.reset(kind,"classic");}} className={`min-h-11 rounded-lg border px-2 text-xs ${course==="classic"?"border-primary bg-primary/20":"border-line"}`}>Короткая трасса</button>
+          </div>}
           <p className="mt-2 text-xs text-muted">{look.rules}</p>
           <button
             type="button"
@@ -390,7 +403,7 @@ export function ShoalRace({
             <div className="rounded-xl border border-line bg-bg/50 p-3">
               <dt className="text-muted">Круги</dt>
               <dd className="font-medium text-fg">
-                {look.laps} · {look.rules}
+                {planet==="first"&&course==="world"?Math.min(look.laps,2):look.laps} · {look.rules}
               </dd>
             </div>
             <div className="rounded-xl border border-line bg-bg/50 p-3">
@@ -400,9 +413,9 @@ export function ShoalRace({
           </dl>
           <p className="mt-4 text-sm text-muted">
             Экипаж Kestrel, Brine и Halo. Победа открывает следующий уровень: соперники быстрее
-            {look.kind === "slalom" ? ", ворота уже" : ""}. A влево, D вправо, Shift дрифт, Z ручник
-            {look.items ? ", Ctrl предмет" : ""}. Если упёрся и держишь газ, машина возвращается на дорогу. На дороге ловушки и мобы — их объезжай.
+            {look.kind === "slalom" ? ", ворота уже" : ""}. Если упёрся и держишь газ, машина возвращается на дорогу. На дороге ловушки и мобы — их объезжай.
           </p>
+          <p data-race-control-hint className="mt-2 text-sm text-muted">{raceControlText(inputKind)}</p>
         </section>
       ) : null}
 
@@ -423,7 +436,7 @@ export function ShoalRace({
               ) : null}
               {hud.mode === "derby" ? (
                 <p className="mt-1 text-sm text-fg" data-race-clock>
-                  Часы {Math.ceil(hud.timeLeft)} с · разбито {hud.wrecked}/{hud.total - 1}
+                  Часы {Math.ceil(hud.timeLeft)} с · разбито {hud.wrecked}/{hud.total - 1} · груз {hud.smashed??0}
                 </p>
               ) : null}
               {hud.mode === "elimination" ? (
@@ -499,6 +512,7 @@ export function ShoalRace({
                 Скорость
               </p>
               <p className="font-display text-3xl leading-none">{Math.round(hud.speed * 3.2)}</p>
+              {hud.elevation&&<p data-race-elevation className="text-xs text-cyan-300">{Math.round(hud.elevation.height)} м · {hud.elevation.airborne?"в воздухе":hud.elevation.deck!==null?"эстакада "+hud.elevation.deck:"земля"}</p>}
               <p className="mt-2 text-xs text-muted">Корпус {Math.round(hud.hull)}</p>
               <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-bg">
                 <div
@@ -506,6 +520,7 @@ export function ShoalRace({
                   style={{ width: `${Math.round(hud.hull)}%` }}
                 />
               </div>
+              {hud.systems&&look.kind==="derby"&&<p className="mt-2 text-xs text-muted" data-race-systems>Стабилизаторы Л {Math.round(hud.systems.left)} · П {Math.round(hud.systems.right)} · тормоз {Math.round(hud.systems.brake)}</p>}
               <p className="mt-2 text-xs text-muted">Двигатель {Math.round(hud.engine)}</p>
               <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-bg">
                 <div
@@ -527,6 +542,8 @@ export function ShoalRace({
               <p className="mt-1 text-xs text-muted">
                 Лучший {best > 0 ? formatTime(best) : "—"}
               </p>
+              {Boolean(hud.ghostBest)&&<p data-race-ghost-time className="mt-1 text-xs text-cyan-300">Призрак {formatTime(hud.ghostBest||0)}</p>}
+              {hud.ghostDelta!=null&&<p data-race-ghost-delta className={`text-xs ${hud.ghostDelta<=0?"text-emerald-300":"text-red-300"}`}>{hud.ghostDelta>0?"+":""}{hud.ghostDelta.toFixed(2)} с · контрольная точка</p>}
               <div className="mt-2 grid gap-1 text-left">
                 {(look.kind === "derby" ? [...DERBY_CARD, ...ITEM_CARD] : ITEM_CARD).map((card) => {
                   const held = look.items && hud.item === card.id;
@@ -548,7 +565,7 @@ export function ShoalRace({
                 })}
               </div>
               <p className="mt-1 text-xs text-muted">
-                {look.items ? "Ctrl или X — использовать" : "На этой трассе ящиков нет"}
+                {look.items ? raceItemControlText(inputKind) : "На этой трассе ящиков нет"}
               </p>
             </div>
           </div>
@@ -774,6 +791,10 @@ declare global {
       auditHazards?: ReturnType<typeof createWorld>["auditHazards"];
       gateStatus?: ReturnType<typeof createWorld>["gateStatus"];
       auditGates?: ReturnType<typeof createWorld>["auditGates"];
+      landmarkStatus?: ReturnType<typeof createWorld>["landmarkStatus"];
+      raceDecorStatus?: ReturnType<typeof createWorld>["raceDecorStatus"];
+      raceShoreStatus?: ReturnType<typeof createWorld>["raceShoreStatus"];
+      auditLandmark?: ReturnType<typeof createWorld>["auditLandmark"];
       auditPrograms?: ReturnType<typeof createWorld>["auditPrograms"];
       rebuildForProbe?: () => void;
       disposeForProbe?: (failed?: boolean) => FleetStatus;

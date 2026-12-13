@@ -1,4 +1,5 @@
 import test from "node:test";
+import {checkWarpCourse} from "./warp-course-contract.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const repoRoot=new URL("../",import.meta.url);
@@ -31,21 +32,16 @@ test("Warp uses a rolling circular wall and angular obstacle course",async()=>{
   assert.doesNotMatch(body,/railCount|railSpin|pulseDepth/);
   assert.match(body,/distance > 0\.36/);
   assert.match(body,/return Math\.min\(1, 0\.055 \/ \(distance \+ 0\.05\)\)/);
-  assert.match(body,/const pieces = 32/);
-  assert.match(body,/angleDifference\(\(from \+ to\) \* 0\.5, layer\.safeAngle\)/);
+  assert.match(body,/warpBlockedSpans\(geometry\.gaps\)/);
+  assert.match(body,/Math\.ceil\(\(hi-lo\)\*32\/\(Math\.PI\*2\)\)/);
   assert.match(body,/rgba\(255,112,86,0\.98\)/);
-  assert.match(body,/Bright inward-pointing hazard teeth/);
-  assert.match(update,/layer\.type === "gate"/);
-  assert.match(update,/layer\.type === "sweeper"/);
-  assert.match(update,/layer\.type === "spikes"/);
-  assert.match(update,/layer\.type === "boost"/);
-  assert.match(update,/layer\.type === "launcher"/);
+  assert.match(body,/geometry\.blocked\.forEach\(\(\{angle,half\}/);
+  assert.match(body,/warpLayerGeometry\(layer,state\.elapsed\)/);
   assert.match(body,/warpSpace\.warpSpaceShipRollFor\(craftRing, Number\(state\.warpShipRoll\) \|\| 0\)/);
   assert.match(body,/\(state\.steerBank \|\| 0\) \* 1\.4/);
-  assert.match(update,/state\.playerAngle = Number\(state\.playerAngle \|\| 0\) - steer \* dt \* 2\.2/);
-  assert.match(update,/angleDifference\(playerAngle, layer\.safeAngle\)/);
-  assert.match(update,/layer\.blockedAngles\.some/);
-  assert.match(update,/layer\.sweepAngle \+ state\.elapsed \* layer\.sweepSpeed/);
+  assert.match(update,/warpSteerStep\(previousAngle,previousVelocity,steer,steerDuration\)/);
+  assert.match(update,/advanceWarpLayer\(layer,previousElapsed,state\.elapsed,previousAngle,playerAngle,angleAt\)/);
+  checkWarpCourse(s);
   assert.doesNotMatch(update,/state\.playerX = nextX \/ radial \* 0\.78/);
   assert.doesNotMatch(body,/const roadY=d=>|const half=d=>|Continuous floor panels and centre dashes/);
 });
@@ -198,26 +194,28 @@ test("Playwright runner overrides plugin files from local checkout",async()=>{
 });
 
 
-test("Warp hazards preserve depth separation, accelerate to 12x, and keep actual speed telemetry", async () => {
+test("Warp hazards preserve depth separation, accelerate to 24x, and keep actual speed telemetry", async () => {
   const warp = await read("mini-sim/assets/js/deep-space-warp.js");
   assert.match(warp, /const t = Math\.pow\(warpNormalizedTime\(elapsed\), 0\.60\)/);
-  assert.match(warp, /return Math\.pow\(12, t\)/);
-  assert.match(warp, /return \(warpSpeedMultiplier\(elapsed\) - 1\) \/ 11/);
-  assert.match(warp, /Math\.max\(1, Math\.min\(12,/);
+  checkWarpCourse(warp);
+  assert.match(warp, /return \(warpSpeedMultiplier\(elapsed\) - 4\) \/ 20/);
+  assert.match(warp, /Math\.max\(4, Math\.min\(24,/);
   assert.match(warp, /if \(distance > 0\.36 \|\| distance <= 0\) return null/);
   assert.match(warp, /return Math\.min\(1, 0\.055 \/ \(distance \+ 0\.05\)\)/);
   assert.doesNotMatch(warp, /if \(distance > 0\.68 \|\| distance <= 0\) return null/);
-  assert.match(warp, /layer\.sweepAngle \+ state\.elapsed \* layer\.sweepSpeed/);
+  assert.match(warp, /layer\.sweepAngle\+time\*layer\.sweepSpeed/);
   assert.match(warp, /state\.tubeTravel \+= dt \* speed \* 1\.48/);
-  assert.match(warp, /state\.tubeShimmerTime = Number\(state\.tubeShimmerTime \|\| 0\) \+ dt \* speed/);
-  assert.match(warp, /const courseLayerCount = 24/);
+  assert.match(warp, /state\.tubeShimmerTime = Number\(state\.tubeShimmerTime \|\| 0\) \+ dt \* Math\.min\(12, speed\)/);
+  assert.match(warp, /state\.layers = buildWarpCourse\(randomFrom\(warpRunSeed\)\)/);
   assert.match(warp, /tubeMeta\.textContent[\s\S]{0,180}"SPEED " \+ speed\.toFixed\(1\)/);
 });
 
 test("Room 1 and Room 2 wall collisions use the true pre-movement position", async () => {
   const sim = await read("mini-sim/assets/js/mini-sim.js");
   const physics = sim.slice(sim.indexOf("function updatePhysics(dt)"), sim.indexOf("function render(now)"));
-  assert.match(physics, /const collisionStart = ship\.position\.clone\(\);[\s\S]{0,160}ship\.position\.addScaledVector\(ship\.velocity, dt\);[\s\S]{0,100}collide\(collisionStart\);/);
+  assert.match(physics, /const collisionStart = ship\.position\.clone\(\);[\s\S]*?const displacement = localAcc\.clone\(\)\.multiplyScalar\(motion\.distance\)\.addScaledVector\(ship\.velocity, motion\.impulse\);[\s\S]*?ship\.position\.add\(displacement\);[\s\S]{0,100}collide\(collisionStart\);/);
+  assert.ok(physics.indexOf("const collisionStart = ship.position.clone();") < physics.indexOf("ship.position.add(displacement);"));
+  assert.ok(physics.indexOf("ship.position.add(displacement);") < physics.indexOf("collide(collisionStart);"));
   const collision = sim.slice(sim.indexOf("function collide(previousPosition)"), sim.indexOf("function updatePhysics(dt)"));
   assert.match(collision, /const before = previousPosition[\s\S]{0,130}ship\.position\.clone\(\)/);
   assert.match(collision, /const attempted = ship\.position\.clone\(\)/);
@@ -243,8 +241,14 @@ test("Mini-Sim and Tower displayed versions match their PHP asset-cache versions
   assert.ok(miniVersion, "Mini-Sim PHP header exposes a version");
   assert.ok(miniPhp.includes(`BCM_MINI_SIM_VERSION', '${miniVersion}'`));
   assert.ok(miniPhp.includes(`SPACE LABYRINTH — ${miniVersion}`));
-  assert.ok(towerPhp.includes("BCM_TOWER_VERSION', '0.2.95'"));
-  assert.ok(tower.includes('const TOWER_VERSION = "0.2.95"'));
+  const towerVersion=towerPhp.match(/define\('BCM_TOWER_VERSION', '([0-9]+\.[0-9]+\.[0-9]+)'\)/)?.[1];
+  assert.ok(towerVersion,"Tower PHP exposes a semantic version");
+  const expression = tower.match(/const TOWER_VERSION = ([^;]+);/)?.[1];
+  assert.ok(expression, "Tower runtime has a version resolver");
+  const resolveVersion = new Function("CONFIG", "window", "return (" + expression + ")");
+  assert.equal(resolveVersion({version:towerVersion},{}),towerVersion);
+  assert.equal(resolveVersion({}, {BCMMiniSimConfig:{towerVersion}}),towerVersion);
+  assert.equal(resolveVersion({version:"99.1.2"},{}),"99.1.2","future Tower release needs no JS rewrite");
 });
 
 
@@ -267,7 +271,7 @@ test("Asteroid collision keeps the 0.11.2 baseline and visible core shards on a 
 test("Warp travel motion increases while shimmer rate stays on its own previous clock", async () => {
   const warp = await read("mini-sim/assets/js/deep-space-warp.js");
   assert.match(warp, /state\.tubeTravel \+= dt \* speed \* 1\.48/);
-  assert.match(warp, /state\.tubeShimmerTime = Number\(state\.tubeShimmerTime \|\| 0\) \+ dt \* speed/);
+  assert.match(warp, /state\.tubeShimmerTime = Number\(state\.tubeShimmerTime \|\| 0\) \+ dt \* Math\.min\(12, speed\)/);
   // 17.11.2026: the wall shimmer is drawn by warp-bridge.js (owner upload c757459).
   const bridgeSource = await read("mini-sim/assets/js/warp-bridge.js");
   assert.match(bridgeSource, /Math\.sin\(shimmerTime \* 1\.05/); // Dr Arena rev. 37-38: the wall shimmer on the shimmer clock
@@ -275,7 +279,7 @@ test("Warp travel motion increases while shimmer rate stays on its own previous 
   assert.match(bridgeSource, /Math\.sin\(shimmerTime \* 1\.25/);
   assert.match(bridgeSource, /shimmerTime \* \(0\.055 \+ spiralRate/);
   assert.match(warp, /Math\.pow\(warpCourseProgress\(elapsed\), 0\.86\)/);
-  assert.match(warp, /const courseLayerCount = 24/);
+  assert.match(warp, /state\.layers = buildWarpCourse\(randomFrom\(warpRunSeed\)\)/);
 });
 
 

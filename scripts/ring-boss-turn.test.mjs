@@ -47,3 +47,28 @@ test("the arena turns each form by where it really goes, or toward the pilot whe
   assert.match(src, /turnRingBossForm\(boss, phaseGroup, boss\.phaseIndex, look, dt\);/);
   assert.match(src, /phaseGroup\.userData\.bcmBaseScale = formScale;/);
 });
+
+
+test("Dec09 boss GLBs prefetch in order, max two and no requests after world retirement",async()=>{
+ const start=src.indexOf("    async function runRingBossJobs("),end=src.indexOf("    function loadRingBossPhaseModels(",start);
+ assert.ok(start>=0&&end>start);
+ const run=Function(src.slice(start,end)+";return runRingBossJobs")();
+ const world={disposed:false},started=[],finish=[];let active=0,peak=0;
+ const jobs=Array.from({length:6},(_,i)=>()=>new Promise(ok=>{started.push(i);active++;peak=Math.max(peak,active);finish.push(()=>{active--;ok();});}));
+ const done=run(world,jobs);assert.deepEqual(started,[0,1]);
+ finish[0]();await Promise.resolve();assert.deepEqual(started,[0,1,2]);
+ world.disposed=true;finish[1]();finish[2]();await done;
+ assert.deepEqual(started,[0,1,2]);assert.equal(peak,2);
+ const full=[];await run({disposed:false},Array.from({length:6},(_,i)=>async()=>{full.push(i);await Promise.resolve();if(i===1)throw Error("missing");}));
+ assert.deepEqual(full,[0,1,2,3,4,5]);
+});
+test("Dec09 a late form inherits crossfade alpha and material state is restored",()=>{
+ const a=src.indexOf("    function setRingBossGroupOpacity("),b=src.indexOf("\n    function ",a+10);
+ assert.ok(a>=0&&b>a);
+ const opacity=Function(src.slice(a,b)+";return setRingBossGroupOpacity")();
+ const mat={opacity:.8,transparent:false,depthWrite:true},group={userData:{},traverse(fn){fn({isMesh:true,material:mat});}};
+ opacity(group,.25);assert.equal(mat.opacity,.2);assert.equal(group.userData.bcmRingOpacity,.25);assert.equal(mat.depthWrite,false);
+ opacity(group,1);assert.equal(mat.opacity,.8);assert.equal(mat.transparent,false);assert.equal(mat.depthWrite,true);
+ assert.match(src,/setRingBossGroupOpacity\(phaseGroup, phaseGroup\.userData\.bcmRingOpacity \?\? 1\)/);
+ assert.match(src,/if \(phaseMaterials\.has\(source\)\) return phaseMaterials\.get\(source\)/);
+});

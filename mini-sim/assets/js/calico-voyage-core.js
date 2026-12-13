@@ -57,6 +57,12 @@
       return Object.freeze({ id: totals[post]>1 ? post+"-"+n : post, post, room:POST_ROOMS[post] });
     });
   }
+  function crewSeatId(shipId,seat,post,catalog=root.BCMMiniSimConfig?.shipCatalog){
+    if(!Number.isInteger(seat)||seat<0||!Array.isArray(catalog))return null;
+    const posts=catalog.find(s=>s.id===shipId)?.crewPosts;
+    if(!Array.isArray(posts)||!posts.length||!posts.every(p=>Object.hasOwn(POST_ROOMS,p))||!posts[seat]||(post&&post!==posts[seat]))return null;
+    return rosterFor(shipId,catalog)[seat]?.id??null;
+  }
   const LEGACY_IDS = Object.freeze({ rig:"engineer", navigator:"quartermaster", "weapons-1":"gunner" });
 
   function isRoom(id) {
@@ -137,22 +143,63 @@
     };
   }
 
-  function nextNode(start, target) {
-    const queue = [{ id: start, first: start }];
-    const visited = new Set([start]);
-    for (const { id, first } of queue) {
-      if (id === target) return first;
-      for (const neighbour of ADJACENCY.get(id)) {
-        if (visited.has(neighbour)) continue;
-        visited.add(neighbour);
-        queue.push({ id: neighbour, first: id === start ? neighbour : first });
+  // Travel cost includes live exposure, not just the number of corridor edges.
+  // There is no second air/fire model and no teleport when the route changes.
+  function nextNode(start, target, damage = null) {
+    const costs = new Map([[start,0]]);
+    const firstSteps = new Map([[start,start]]);
+    const pending = new Set([start]);
+    const settled = new Set();
+    const hazard = new Map(Object.keys(NODES).map(id=>[id,compartmentConditions(id,damage)]));
+    while(pending.size) {
+      const id=[...pending].reduce((a,b)=>costs.get(a)<=costs.get(b)?a:b);
+      pending.delete(id); settled.add(id);
+      if(id===target)return firstSteps.get(id);
+      for(const neighbour of ADJACENCY.get(id)||[]) {
+        if(settled.has(neighbour)||!passageOpen(id,neighbour,damage))continue;
+        const room=hazard.get(neighbour);
+        const exposure=room ? (room.air<MIN_BREATHABLE_AIR?8:0)+(room.smoke>.65?6:0)+room.fire*12+room.water*8 : 0;
+        const cost=costs.get(id)+1+exposure;
+        if(cost >= (costs.get(neighbour)??Infinity))continue;
+        costs.set(neighbour,cost);
+        firstSteps.set(neighbour,id===start?neighbour:firstSteps.get(id));
+        pending.add(neighbour);
       }
     }
     return start;
   }
 
-  function staffed(crew, room) {
-    return Object.values(crew).some(({ at, target }) => at === room && target === room);
+  // Project the schematic onto the existing three physical Hull Dive compartments.
+  // Turret follows the physical gun in hold, power follows engine in stern.
+  const DECK_COMPARTMENTS = Object.freeze({
+    bridge:"nose", spine:"nose", medbay:"nose", port:"hold", starboard:"hold",
+    turret:"hold", central:"hold", workshop:"hold", power:"stern", aft:"stern", cargo:"hold"
+  });
+  // Both representations use the same physical bulkheads; schematic edges
+  // between different compartments must cross every intervening hatch.
+  const COMPARTMENT_ORDER=["nose","hold","stern"];
+  function passageOpen(from,to,damage){
+    const a=COMPARTMENT_ORDER.indexOf(DECK_COMPARTMENTS[from]),b=COMPARTMENT_ORDER.indexOf(DECK_COMPARTMENTS[to]);
+    const doors=damage?.ship?.()?.bulkheads;
+    if(a<0||b<0||!doors)return true;
+    for(let i=Math.min(a,b);i<Math.max(a,b);i++)if(doors[i]?.open===false)return false;
+    return true;
+  }
+  const MIN_BREATHABLE_AIR = 0.3; // same threshold as BCMShipDamage.postPower
+  function compartmentConditions(node, damage) {
+    if (!Object.hasOwn(DECK_COMPARTMENTS,node)) return null;
+    const room=damage?.ship?.()?.rooms?.find(r=>r.id===DECK_COMPARTMENTS[node]);
+    if(!room||!Number.isFinite(room.air))return null;
+    const ratio=(n,fallback=0)=>Number.isFinite(n)?Math.min(1,Math.max(0,n)):fallback;
+    return {air:ratio(room.air),fire:ratio(room.fire),smoke:ratio(room.smoke),water:ratio(room.water)};
+  }
+  function compartmentAir(node, damage) {
+    return compartmentConditions(node,damage)?.air??null;
+  }
+  function staffed(crew, room, damage = null) {
+    const condition = compartmentConditions(room, damage);
+    return (!condition || (condition.air >= MIN_BREATHABLE_AIR && condition.smoke <= .65 && condition.fire <= .2 && condition.water <= .6)) &&
+      Object.entries(crew).some(([id,{ at, target }]) => at === room && target === room && !damage?.isCrewSurvivalClaimed?.(id) && !damage?.crewSurvival?.(id)?.incapacitated);
   }
 
   // The eight-unit hull is a compatibility projection; actual HP is owned by BCMShipDamage.
@@ -165,11 +212,11 @@
     state = projectDamage(state, damage);
     const port = portOf(state.sector);
     const combat = port === "opus" ? state.pirate : null;
-    const powerStaffed = staffed(state.crew, "power");
+    const powerStaffed = staffed(state.crew, "power", damage);
     const online = powered && powerStaffed;
-    const cargoStaffed = staffed(state.crew, "cargo");
-    const turretStaffed = staffed(state.crew, "turret");
-    const workshopStaffed = staffed(state.crew, "workshop");
+    const cargoStaffed = staffed(state.crew, "cargo", damage);
+    const turretStaffed = staffed(state.crew, "turret", damage);
+    const workshopStaffed = staffed(state.crew, "workshop", damage);
     const readyToTrade = online && cargoStaffed && !combat && state.hull > 0;
     return {
       port, combat, online, powerStaffed, cargoStaffed, turretStaffed, workshopStaffed,
@@ -183,16 +230,16 @@
     };
   }
 
-  function step(state, { powered = false, damage = null, encounterActive = true } = {}) {
+  function step(state, { powered = false, damage = null, encounterActive = true, canMove = () => true } = {}) {
     state = projectDamage(state, damage);
-    const movements = Object.keys(state.crew).filter(id => state.crew[id].at !== state.crew[id].target);
+    const movements = Object.keys(state.crew).filter(id => state.crew[id].at !== state.crew[id].target && !damage?.isCrewSurvivalClaimed?.(id) && canMove(id));
     const crew = movements.length ? { ...state.crew } : state.crew;
     for (const id of movements) {
       const { at, target } = crew[id];
-      crew[id] = { ...crew[id], at: nextNode(at, target), target };
+      crew[id] = { ...crew[id], at: nextNode(at, target, damage), target };
     }
 
-    const charge = powered && state.hull > 0 && staffed(crew, "power") && staffed(crew, "turret")
+    const charge = powered && state.hull > 0 && staffed(crew, "power", damage) && staffed(crew, "turret", damage)
       ? Math.min(RULES.maxCharge, state.charge + 1) : state.charge;
     let { hull, ore, pirate, convoy } = state;
     if (pirate && encounterActive && portOf(state.sector) === "opus") {
@@ -230,6 +277,7 @@
 
   function fire(state, options) {
     if (!status(state, options).canFire) return state;
+    if (options?.hit === false) return { ...state, charge:0 };
     const hp = state.pirate.hp - RULES.shotDamage;
     return hp > 0
       ? { ...state, charge: 0, pirate: { ...state.pirate, hp } }
@@ -263,6 +311,29 @@
     return { ...state, hull: 2, emergencyRepairs: (state.emergencyRepairs || 0) + 1 };
   }
 
+  const VOYAGE_TICK_MS=850, MAX_ADVANCE_MS=300000;
+  const NEED_PERIOD_SECONDS=Object.freeze({satiety:90,water:60,energy:45});
+  // Provisional, tunable ship-local ration balance; no real wallet or new damage owner.
+  const SUPPLY_RULES=Object.freeze({restorePoints:25,price:1,initialPerCrew:1,capacityPerCrew:2});
+  const debtCap=period=>Math.ceil(100*period*1000/VOYAGE_TICK_MS);
+  const EXHAUSTION=Object.freeze({threshold:10,moveNumerator:7,moveDenominator:10,hitEvery:2});
+  const lossPoints=(ticks,period)=>Math.min(100,Math.floor(Math.max(0,ticks)*VOYAGE_TICK_MS/(period*1000)));
+  const restoreDebt=(ticks,period)=>Math.ceil(Math.max(0,lossPoints(ticks,period)-SUPPLY_RULES.restorePoints)*period*1000/VOYAGE_TICK_MS);
+  function crewNeeds(foodTicks,workTicks,waterTicks=foodTicks){
+    const points=(ticks,period)=>100-lossPoints(ticks,period);
+    return {satiety:points(foodTicks,NEED_PERIOD_SECONDS.satiety),
+      water:points(waterTicks,NEED_PERIOD_SECONDS.water),
+      energy:points(workTicks,NEED_PERIOD_SECONDS.energy)};
+  }
+  const AUTO_NEEDS=Object.freeze({rationAt:75,restAt:65,restUntil:80});
+  const RESCUE=Object.freeze({recoveryHealth:25,carryTicks:2,airMargin:2});
+  const PHASES=Object.freeze(["docked","voyage","encounter","planet","suit","disabled"]);
+  function voyagePhase(state,{running=false,sector=null}={}){
+    if(state.hull<=0)return "disabled";
+    if(running&&sector&&portOf(sector)==="opus"&&state.pirate)return "encounter";
+    return running?"voyage":"docked";
+  }
+
   // One session owns fitting and voyage independently of dialog visibility.
   function createSession(storage, shipId, deckCore) {
     const key = "bcm-calico-ship-1:" + encodeURIComponent(shipId);
@@ -274,22 +345,586 @@
     const trip = saved?.voyage ?? (migrate && !saved ? read("bcm-mini-sim-calico-voyage-1") : null);
     let voyage = normalizeState({ ...trip, hull: saved ? (saved.version === 2 ? saved.lastKnownHull : saved.fallbackHull ?? trip?.hull) : trip?.hull }, roster);
     let ticks = bounded(saved?.ticks, Number.MAX_SAFE_INTEGER, 0), started = saved?.started === true;
+    // Monotonic browser time is never persisted as a wall-clock timestamp.
+    // Only completed active ticks survive reload, with no offline catch-up.
+    let anchor=null,carry=0;
+    // Persist elapsed exposure, never a second mutable set of need values.
+    // Older saves begin at full needs: no retroactive hunger or offline catch-up.
+    let needsTicks=bounded(saved?.needsTicks,ticks,0);
+    const debts=(key,period,fallback)=>Object.fromEntries(roster.map(({id})=>{
+      const max=Math.min(needsTicks,debtCap(period));
+      return [id,bounded(saved?.[key]?.[id],max,Math.min(max,fallback))];
+    }));
+    const workTicks=debts("workTicks",NEED_PERIOD_SECONDS.energy,0);
+    const foodTicks=debts("foodTicks",NEED_PERIOD_SECONDS.satiety,needsTicks);
+    const waterTicks=debts("waterTicks",NEED_PERIOD_SECONDS.water,needsTicks);
+    const moveProgress=Object.fromEntries(roster.map(({id})=>[id,bounded(saved?.moveProgress?.[id],EXHAUSTION.moveDenominator-1,0)]));
+    let fatigueShots=bounded(saved?.fatigueShots,EXHAUSTION.hitEvery-1,0);
+    const supplyCapacity=roster.length*SUPPLY_RULES.capacityPerCrew;
+    const initialSupplies=roster.length*SUPPLY_RULES.initialPerCrew;
+    const supplies={food:bounded(saved?.supplies?.food,supplyCapacity,initialSupplies),
+      water:bounded(saved?.supplies?.water,supplyCapacity,initialSupplies)};
+    const workshopStock={scrap:bounded(saved?.workshopStock?.scrap,supplyCapacity,0),filter:bounded(saved?.workshopStock?.filter,supplyCapacity,0)};
+    const needs=id=>Object.hasOwn(workTicks,id)?crewNeeds(foodTicks[id],workTicks[id],waterTicks[id]):null;
+    // One persistent assignment per actual crew slot, independent of panel visibility.
+    // Older saves keep their manual orders; the UI opts new expeditions into auto.
+    const jobs=Object.fromEntries(roster.map(({id,room})=>{
+      const job=saved?.jobs?.[id];
+      return [id,{auto:job?.auto===true,duty:isRoom(job?.duty)?job.duty:(voyage.crew[id]?.target||room),
+        task:(job?.auto===true||job?.manualNeed===true)&&["food","water","rest","return"].includes(job.task)?job.task:"duty",
+        manualNeed:job?.manualNeed===true&&["food","water","rest","return"].includes(job.task)}];
+    }));
+    // Temporary safety orders are saved separately from regular duty, repair
+    // and direct-control orders. The only atmosphere owner is ShipDamage.
+    const emergencies=Object.fromEntries(Object.entries(saved?.emergencies??{}).filter(([id,e])=>
+      Object.hasOwn(jobs,id)&&isRoom(e?.returnTarget)&&isRoom(e?.shelter)).map(([id,e])=>[id,{
+      returnTarget:e.returnTarget,shelter:e.shelter,stable:bounded(e.stable,3,0)}]));
+    // Rescue assignments belong to the same roster and survive a reload.
+    const savedRescue=saved?.rescue;
+    let rescue=savedRescue&&savedRescue.patient!==savedRescue.helper&&
+      Object.hasOwn(jobs,savedRescue.patient)&&Object.hasOwn(jobs,savedRescue.helper)&&
+      isRoom(savedRescue.helperDuty)&&isRoom(savedRescue.patientDuty)?
+      {patient:savedRescue.patient,helper:savedRescue.helper,helperDuty:savedRescue.helperDuty,
+        patientDuty:savedRescue.patientDuty,destination:isRoom(savedRescue.destination)?savedRescue.destination:null,phase:["approach","carry","aid","blocked"].includes(savedRescue.phase)?savedRescue.phase:"approach",carry:bounded(savedRescue.carry,RESCUE.carryTicks-1,0)}:null;
+    const involved=id=>!!rescue&&(rescue.patient===id||rescue.helper===id);
+    function safeRoom(room,damage){
+      const condition=compartmentConditions(room,damage);
+      return !condition||(condition.air>=MIN_BREATHABLE_AIR&&condition.smoke<=.65&&condition.fire<=.2&&condition.water<=.6);
+    }
+    function nearestShelter(at,damage) {
+      let best=null,score=Infinity;
+      for(const room of Object.keys(NODES)){
+        if(!isRoom(room)||!safeRoom(room,damage))continue;
+        let node=at,cost=0;
+        for(let i=0;i<Object.keys(NODES).length&&node!==room;i++){
+          const next=nextNode(node,room,damage);
+          if(next===node){cost=Infinity;break;}
+          node=next;
+          cost+=safeRoom(node,damage)?1:9;
+        }
+        if(node===room&&cost<score){score=cost;best=room;}
+      }
+      return best;
+    }
+    function routeNodes(from,to,damage){
+      const route=[];
+      for(let i=0;i<Object.keys(NODES).length&&from!==to;i++){
+        const next=nextNode(from,to,damage);
+        if(next===from)return null;
+        route.push(next);from=next;
+      }
+      return from===to?route:null;
+    }
+    function rescuePlan(helper,patient,damage,airSeconds,carryProgress=0,preferred=null){
+      const approach=routeNodes(helper.at,patient.at,damage);
+      if(!approach)return null;
+      const available=Math.max(0,(Number(airSeconds)||0)-RESCUE.airMargin);
+      const approachTicks=[helper.at,...approach].slice(0,-1).filter(n=>!safeRoom(n,damage)).length;
+      const options=[];
+      for(const destination of Object.keys(NODES)){
+        if(!isRoom(destination)||!safeRoom(destination,damage))continue;
+        const carry=routeNodes(patient.at,destination,damage);
+        if(!carry)continue;
+        // Survival advances before movement; count unsafe origins, including
+        // the patient's room where the rescuer waits during the carry.
+        const origins=[patient.at,...carry].slice(0,-1);
+        let carryTicks=origins.filter(n=>!safeRoom(n,damage)).length*RESCUE.carryTicks;
+        if(!approach.length&&origins.length&&!safeRoom(patient.at,damage))
+          carryTicks-=Math.min(RESCUE.carryTicks-1,Math.max(0,carryProgress));
+        const exposure=(approachTicks+carryTicks)*VOYAGE_TICK_MS/1000;
+        if(exposure>available+1e-9)continue;
+        options.push({approach,carry,destination,exposure});
+      }
+      // Keep the assigned refuge unless it becomes unsafe or inaccessible.
+      // Prefer medical care when initially feasible, otherwise stabilize locally.
+      return options.find(p=>p.destination===preferred)||options.find(p=>p.destination==="medbay")||
+        options.sort((a,b)=>(a.exposure*8+a.carry.length)-(b.exposure*8+b.carry.length))[0]||null;
+    }
+    function setCrewTarget(id,node){
+      const m=voyage.crew[id];
+      if(!m||!ADJACENCY.has(node)||m.target===node)return;
+      voyage={...voyage,crew:{...voyage.crew,[id]:{...m,target:node}}};
+    }
+    function moveCrewNode(id,node){
+      const m=voyage.crew[id];
+      if(!m||!ADJACENCY.get(m.at)?.includes(node))return;
+      voyage={...voyage,crew:{...voyage.crew,[id]:{...m,at:node,target:node}}};
+    }
+    function finishRescue(){
+      if(!rescue)return;
+      const {helper,patient,helperDuty,patientDuty}=rescue;rescue=null;
+      for(const [id,duty] of [[helper,helperDuty],[patient,patientDuty]]){
+        if(emergencies[id])emergencies[id].returnTarget=duty;
+        else voyage=order(voyage,id,duty);
+      }
+    }
+    function planRescue(options){
+      const D=options?.damage;
+      if(!D?.crewSurvival)return;
+      const health=id=>D.crewSurvival(id);
+      const unavailable=id=>controlled?.id===id||D.isCrewSurvivalClaimed?.(id);
+      function findRescue(patientId) {
+        const patients=Object.entries(voyage.crew).filter(([id,m])=>{
+          const condition=health(id);
+          return (patientId?id===patientId&&condition?.health<RESCUE.recoveryHealth:condition?.incapacitated)&&
+            !unavailable(id)&&!(m.at==="medbay"&&safeRoom(m.at,D));
+        });
+        let best=null;
+        for(const [patient,pm] of patients)for(const [helper,hm] of Object.entries(voyage.crew)){
+          const h=health(helper);
+          if(helper===patient||helper===rescue?.helper||!jobs[helper].auto||jobs[helper].task!=="duty"||
+            maintenance?.id===helper||emergencies[helper]||unavailable(helper)||
+            !h||h.incapacitated||needs(helper).energy<EXHAUSTION.threshold)continue;
+          // A lone reactor/turret operator is not reassigned during combat.
+          if(options.encounterActive&&voyage.pirate&&["power","turret"].includes(jobs[helper].duty)&&
+             !Object.entries(voyage.crew).some(([id,m])=>id!==helper&&m.at===hm.at&&m.target===hm.at&&
+              !unavailable(id)&&!health(id)?.incapacitated))continue;
+          const route=rescuePlan(hm,pm,D,h.airSeconds);
+          if(!route)continue;
+          const score=route.approach.length+route.carry.length*RESCUE.carryTicks+route.exposure;
+          if(!best||score<best.score)best={patient,helper,score,destination:route.destination};
+        }
+        return best?{patient:best.patient,helper:best.helper,helperDuty:jobs[best.helper].duty,
+          patientDuty:jobs[best.patient].duty,destination:best.destination,phase:"approach",carry:0}:null;
+      }
+      if(rescue){
+        const h=health(rescue.helper),p=health(rescue.patient);
+        if(!h||h.incapacitated||unavailable(rescue.helper)||unavailable(rescue.patient)||
+          !p||p.health>=RESCUE.recoveryHealth){finishRescue();}
+      }
+      if(!rescue)rescue=findRescue();
+      if(!rescue)return;
+      const h=voyage.crew[rescue.helper],p=voyage.crew[rescue.patient];
+      if(rescue.phase==="aid"&&h.at===p.at&&safeRoom(p.at,D)){
+        setCrewTarget(rescue.helper,h.at);setCrewTarget(rescue.patient,p.at);return;
+      }
+      const plan=rescuePlan(h,p,D,health(rescue.helper)?.airSeconds,rescue.phase==="carry"?rescue.carry:0,rescue.destination);
+      if(!plan){
+        // The original rescuer can be cut off while another still has a safe route.
+        const replacement=findRescue(rescue.patient);
+        if(replacement||!safeRoom(h.at,D)){
+          finishRescue();
+          rescue=replacement;
+          return;
+        }
+        rescue.phase="blocked";rescue.carry=0;
+        setCrewTarget(rescue.helper,h.at);setCrewTarget(rescue.patient,p.at);
+        return;
+      }
+      rescue.destination=plan.destination;
+      if(h.at!==p.at){
+        rescue.phase="approach";rescue.carry=0;
+        setCrewTarget(rescue.helper,p.at);setCrewTarget(rescue.patient,p.at);return;
+      }
+      if(p.at===plan.destination){
+        rescue.phase="aid";rescue.carry=0;
+        setCrewTarget(rescue.helper,p.at);setCrewTarget(rescue.patient,p.at);return;
+      }
+      rescue.phase="carry";
+      setCrewTarget(rescue.helper,plan.destination);setCrewTarget(rescue.patient,plan.destination);
+    }
+    function performRescue(options){
+      if(!rescue||!options.damage)return;
+      const D=options.damage,h=voyage.crew[rescue.helper],p=voyage.crew[rescue.patient];
+      if(rescue.phase==="approach"){
+        const next=nextNode(h.at,p.at,D);
+        if(next!==h.at&&passageOpen(h.at,next,D))moveCrewNode(rescue.helper,next);
+      }else if(rescue.phase==="carry"&&h.at===p.at){
+        if(++rescue.carry<RESCUE.carryTicks)return;
+        rescue.carry=0;
+        const next=nextNode(p.at,p.target,D);
+        if(next!==p.at&&passageOpen(p.at,next,D)){
+          moveCrewNode(rescue.helper,next);moveCrewNode(rescue.patient,next);
+        }
+      }
+    }
+    function planEmergencies(damage){
+      if(!damage)return;
+      for(const [id,member] of Object.entries(voyage.crew)){
+        if(involved(id)||controlled?.id===id||damage.isCrewSurvivalClaimed?.(id)||damage.crewSurvival?.(id)?.incapacitated)continue;
+        let e=emergencies[id];
+        if(!e&&(!safeRoom(member.at,damage)||!safeRoom(member.target,damage))){
+          const shelter=nearestShelter(member.at,damage);
+          if(!shelter)continue;
+          e=emergencies[id]={returnTarget:isRoom(member.target)?member.target:jobs[id].duty,shelter,stable:0};
+        }
+        if(!e)continue;
+        // A second breach can invalidate a refuge before the crew gets there.
+        if(!safeRoom(e.shelter,damage)||(member.at!==e.shelter&&nextNode(member.at,e.shelter,damage)===member.at)){
+          const shelter=nearestShelter(member.at,damage);
+          if(shelter)e.shelter=shelter;
+          e.stable=0;
+        }
+        if(safeRoom(e.returnTarget,damage)&&safeRoom(member.at,damage)&&(member.at===e.returnTarget||nextNode(member.at,e.returnTarget,damage)!==member.at))e.stable=Math.min(3,e.stable+1);
+        else e.stable=0;
+        if(e.stable>=3){
+          delete emergencies[id];voyage=order(voyage,id,e.returnTarget);
+        }else voyage=order(voyage,id,e.shelter);
+      }
+    }
+    const validSupply=kind=>kind==="food"||kind==="water";
+    const hasSupplyNeed=(id,kind)=>started&&voyage.hull>0&&validSupply(kind)&&supplies[kind]>0&&!!needs(id)&&
+      needs(id)[kind==="food"?"satiety":"water"]<100;
+    const reachable=(at,to,damage)=>at===to||nextNode(at,to,damage)!==at;
+    const freeRations=(kind,except)=>supplies[kind]-Object.entries(jobs).filter(([id,j])=>id!==except&&j.task===kind).length-(kind==="water"&&production&&!production.loaded?1:0);
+    function canUseSupply(id,kind,damage){
+      const m=voyage.crew[id],job=jobs[id];
+      return hasSupplyNeed(id,kind)&&!!m&&job.task==="duty"&&freeRations(kind,id)>0&&
+        !involved(id)&&!emergencies[id]&&maintenance?.id!==id&&production?.id!==id&&controlled?.id!==id&&
+        !damage?.isCrewSurvivalClaimed?.(id)&&!damage?.crewSurvival?.(id)?.incapacitated&&
+        safeRoom("cargo",damage)&&reachable(m.at,"cargo",damage);
+    }
+    function consumeSupply(id,kind,damage){
+      if(!hasSupplyNeed(id,kind)||voyage.crew[id]?.at!=="cargo"||!safeRoom("cargo",damage))return false;
+      if(kind==="water"&&production&&!production.loaded&&supplies.water<=1)return false;
+      const debt=kind==="food"?foodTicks:waterTicks;
+      const period=kind==="food"?NEED_PERIOD_SECONDS.satiety:NEED_PERIOD_SECONDS.water;
+      debt[id]=restoreDebt(debt[id],period);
+      supplies[kind]--;return true;
+    }
+    const REPAIR_TICKS=5, PRODUCTION_TICKS=8;
+    const savedProduction=saved?.production;
+    let production=savedProduction&&Object.hasOwn(jobs,savedProduction.id)&&isRoom(savedProduction.returnTarget)?
+      {id:savedProduction.id,returnTarget:savedProduction.returnTarget,loaded:savedProduction.loaded===true,
+        cancel:savedProduction.cancel===true,progress:bounded(savedProduction.progress,PRODUCTION_TICKS-1,0),phase:"travel"}:null;
+    function productionWorker(id,options){
+      const D=options?.damage,m=voyage.crew[id];
+      if(!m||involved(id)||emergencies[id]||controlled?.id===id||maintenance?.id===id||
+         jobs[id].task!=="duty"||D?.isCrewSurvivalClaimed?.(id)||D?.crewSurvival?.(id)?.incapacitated)return false;
+      // Production must not shut down the only reactor operator.
+      if(jobs[id].duty==="power"&&!Object.entries(voyage.crew).some(([other,c])=>other!==id&&
+        c.at==="power"&&c.target==="power"&&!involved(other)&&!emergencies[other]&&!D?.crewSurvival?.(other)?.incapacitated&&!D?.isCrewSurvivalClaimed?.(other)))return false;
+      if(options?.encounterActive&&voyage.pirate&&jobs[id].duty==="turret")return false;
+      return safeRoom("cargo",D)&&safeRoom("workshop",D)&&reachable(m.at,"cargo",D)&&reachable("cargo","workshop",D);
+    }
+    function finishProduction(){
+      if(!production)return false;
+      const {id,returnTarget}=production;production=null;
+      if(emergencies[id])emergencies[id].returnTarget=returnTarget;
+      else if(controlled?.id===id)controlled.target=returnTarget;
+      else if(involved(id)){if(rescue.helper===id)rescue.helperDuty=returnTarget;else rescue.patientDuty=returnTarget;}
+      else voyage=order(voyage,id,returnTarget);
+      return true;
+    }
+    function cancelProduction(){
+      if(!production||production.cancel)return false;
+      if(!production.loaded)return finishProduction();
+      production.cancel=true;production.phase="return";return true;
+    }
+    function productionDestination(){return production?.cancel||!production?.loaded?"cargo":"workshop";}
+    function planProduction(options){
+      if(!production)return;
+      const {id}=production,D=options?.damage;
+      if(voyage.hull<=0||involved(id)||emergencies[id]||controlled?.id===id||D?.isCrewSurvivalClaimed?.(id)||D?.crewSurvival?.(id)?.incapacitated){production.phase="paused";return;}
+      if(options?.encounterActive&&voyage.pirate&&jobs[id].duty==="turret"){
+        voyage=order(voyage,id,"turret");
+        production.phase="paused";
+        return;
+      }
+      const room=productionDestination(),m=voyage.crew[id];
+      if(!safeRoom(room,D)||!reachable(m.at,room,D)){production.phase="blocked";setCrewTarget(id,m.at);return;}
+      voyage=order(voyage,id,room);production.phase=production.cancel?"return":production.loaded?"travel":"fetch";
+    }
+    function workProduction(options,wasAtWork){
+      if(!production||!wasAtWork||["paused","blocked"].includes(production.phase))return;
+      const {id}=production,D=options?.damage,room=productionDestination(),m=voyage.crew[id];
+      if(m.at!==room||m.target!==room||!safeRoom(room,D)||involved(id)||emergencies[id]||controlled?.id===id||D?.crewSurvival?.(id)?.incapacitated||D?.isCrewSurvivalClaimed?.(id))return;
+      if(production.cancel){
+        if(workshopStock.scrap>=supplyCapacity||supplies.water>=supplyCapacity){production.phase="blocked";return;}
+        workshopStock.scrap++;supplies.water++;finishProduction();return;
+      }
+      if(!production.loaded){
+        if(workshopStock.scrap<1||supplies.water<1){finishProduction();return;}
+        workshopStock.scrap--;supplies.water--;production.loaded=true;production.phase="travel";
+        voyage=order(voyage,id,"workshop");return;
+      }
+      if(!status(voyage,options).online||workshopStock.filter>=supplyCapacity){production.phase="paused";return;}
+      production.phase="work";
+      if(++production.progress<PRODUCTION_TICKS)return;
+      workshopStock.filter++;finishProduction();
+    }
+    let maintenance=saved?.maintenance&&Object.hasOwn(jobs,saved.maintenance.id)&&isRoom(saved.maintenance.returnTarget)?
+      {id:saved.maintenance.id,returnTarget:saved.maintenance.returnTarget,progress:bounded(saved.maintenance.progress,REPAIR_TICKS-1,0),phase:"travel"}:null;
+    let controlled=null;
+    function canOrderRepair(id,options){
+      const D=options?.damage;
+      return started&&!maintenance&&production?.id!==id&&!involved(id)&&!emergencies[id]&&Object.hasOwn(jobs,id)&&voyage.hull>0&&voyage.credits>=RULES.repairCost&&
+        !D?.isCrewSurvivalClaimed?.(id)&&!D?.crewSurvival?.(id)?.incapacitated&&
+        (D?D.hp()>0&&D.hp()<D.maxHp()-1e-6:voyage.hull<RULES.maxHull);
+    }
+    function finishMaintenance(){
+      if(!maintenance)return false;
+      const {id,returnTarget}=maintenance;maintenance=null;
+      if(emergencies[id])emergencies[id].returnTarget=returnTarget;
+      else if(controlled?.id===id)controlled.target=returnTarget;
+      else voyage=order(voyage,id,returnTarget);
+      return true;
+    }
+    // Resume the physical journey after evacuation or direct control.
+    function planMaintenance(options){
+      if(!maintenance)return;
+      const {id}=maintenance,D=options?.damage,m=voyage.crew[id];
+      if(!m||voyage.hull<=0||involved(id)||emergencies[id]||controlled?.id===id||
+         D?.isCrewSurvivalClaimed?.(id)||D?.crewSurvival?.(id)?.incapacitated){
+        maintenance.phase="paused";return;
+      }
+      if(!safeRoom("workshop",D)||!reachable(m.at,"workshop",D)){
+        maintenance.phase="blocked";setCrewTarget(id,m.at);return;
+      }
+      voyage=order(voyage,id,"workshop");
+      if(maintenance.phase==="blocked")maintenance.phase="travel";
+    }
+    function workMaintenance(options,wasAtWork){
+      if(!maintenance)return;
+      const {id}=maintenance,D=options?.damage,m=voyage.crew[id];
+      if(!m||voyage.hull<=0||voyage.credits<RULES.repairCost||
+         (D?D.hp()>=D.maxHp()-1e-6:voyage.hull>=RULES.maxHull)){finishMaintenance();return;}
+      if(involved(id)||emergencies[id]||controlled?.id===id||D?.isCrewSurvivalClaimed?.(id)||D?.crewSurvival?.(id)?.incapacitated){maintenance.phase="paused";return;}
+      if(maintenance.phase==="blocked")return;
+      if(m.at!=="workshop"||m.target!=="workshop"||!wasAtWork){maintenance.phase="travel";return;}
+      if(!safeRoom("workshop",D)||!status(voyage,options).canRepair){maintenance.phase="paused";return;}
+      maintenance.phase="work";maintenance.progress++;
+      if(maintenance.progress<REPAIR_TICKS)return;
+      // The existing repair applies one completed workshop interval to BCMShipDamage.
+      // Credit is debited only if the physical repair succeeds.
+      voyage=repair(voyage,options);finishMaintenance();
+    }
+    function releaseControl(){
+      if(!controlled)return false;
+      const {id,target}=controlled;controlled=null;
+      if(voyage.crew[id])voyage=order(voyage,id,target);
+      save();return true;
+    }
+    function planJobs(options){
+      const damage=options?.damage;
+      for(const [id,job] of Object.entries(jobs)){
+        if(involved(id)||emergencies[id]||controlled?.id===id||maintenance?.id===id||production?.id===id||(!job.auto&&!job.manualNeed)||damage?.isCrewSurvivalClaimed?.(id)||damage?.crewSurvival?.(id)?.incapacitated)continue;
+        const member=voyage.crew[id], values=needs(id);
+        if(job.task==="food"||job.task==="water"){
+          const kind=job.task;
+          if(supplies[kind]<=0||!safeRoom("cargo",damage)||!reachable(member.at,"cargo",damage))job.task="return";
+          else if(member.at==="cargo"){
+            consumeSupply(id,kind,damage);job.task="return";
+          }else {voyage=order(voyage,id,"cargo");continue;}
+        }
+        if(job.task==="rest"){
+          if(values.energy>=AUTO_NEEDS.restUntil||!safeRoom("medbay",damage)||!reachable(member.at,"medbay",damage))job.task="return";
+          else {voyage=order(voyage,id,"medbay");continue;}
+        }
+        // Do not abandon the only reactor or turret operator for ordinary
+        // needs in the middle of an encounter, unless severely depleted.
+        const relief=Object.entries(voyage.crew).some(([other,m])=>other!==id&&
+          m.at===job.duty&&m.target===job.duty&&!emergencies[other]&&
+          controlled?.id!==other&&maintenance?.id!==other&&
+          !damage?.isCrewSurvivalClaimed?.(other)&&!damage?.crewSurvival?.(other)?.incapacitated&&
+          needs(other).energy>=EXHAUSTION.threshold);
+        const critical=options?.encounterActive&&voyage.pirate&&
+          ["power","turret"].includes(job.duty)&&!relief&&values.energy>10&&values.satiety>10&&values.water>10;
+        if(job.auto&&job.task==="duty"&&!critical){
+          if(values.water<=AUTO_NEEDS.rationAt&&freeRations("water",id)>0&&safeRoom("cargo",damage)&&reachable(member.at,"cargo",damage))job.task="water";
+          else if(values.satiety<=AUTO_NEEDS.rationAt&&freeRations("food",id)>0&&safeRoom("cargo",damage)&&reachable(member.at,"cargo",damage))job.task="food";
+          else if(values.energy<=AUTO_NEEDS.restAt&&safeRoom("medbay",damage)&&reachable(member.at,"medbay",damage))job.task="rest";
+        }
+        if(job.task==="return"&&member.at===job.duty){job.task="duty";job.manualNeed=false;}
+        const target=job.task==="food"||job.task==="water"?"cargo":job.task==="rest"?"medbay":job.duty;
+        voyage=order(voyage,id,target);
+      }
+    }
+    const canBuySupply=(kind,options)=>started&&validSupply(kind)&&supplies[kind]<supplyCapacity-(kind==="water"&&production?.loaded?1:0)&&
+      voyage.credits>=SUPPLY_RULES.price&&voyage.hull>0&&portOf(voyage.sector)==="oni"&&
+      status(voyage,options).online&&staffed(voyage.crew,"cargo",options?.damage)&&!voyage.pirate;
+    const canBuyScrap=options=>started&&voyage.hull>0&&portOf(voyage.sector)==="oni"&&
+      workshopStock.scrap<supplyCapacity-(production?.loaded?1:0)&&voyage.credits>=SUPPLY_RULES.price&&
+      status(voyage,options).online&&staffed(voyage.crew,"cargo",options?.damage)&&!voyage.pirate;
+    const chooseProducer=(options,id)=>id!==undefined?(productionWorker(id,options)?id:null):
+      Object.keys(jobs).filter(id=>productionWorker(id,options)).sort((a,b)=>(voyage.crew[a].at==="workshop"?0:1)-(voyage.crew[b].at==="workshop"?0:1))[0]??null;
+    const canCraftFilter=(options,id)=>started&&!production&&voyage.hull>0&&workshopStock.scrap>0&&freeRations("water",null)>0&&
+      workshopStock.filter<supplyCapacity&&status(voyage,options).online&&!!chooseProducer(options,id);
+    const canInstallFilter=options=>started&&voyage.hull>0&&workshopStock.filter>0&&
+      options?.damage?.shipInfo?.().id===shipId&&options.damage.canInstallFilter?.()===true&&
+      status(voyage,options).online&&staffed(Object.fromEntries(Object.entries(voyage.crew).filter(([id])=>production?.id!==id&&maintenance?.id!==id&&!involved(id))),"workshop",options.damage);
+    function advanceTick(options){
+      if(controlled&&(voyage.hull<=0||options?.damage?.isCrewSurvivalClaimed?.(controlled.id)||options?.damage?.crewSurvival?.(controlled.id)?.incapacitated))releaseControl();
+      if(options?.crewActive===true&&voyage.hull>0){
+        needsTicks++;
+        let physicalChanged=false;
+        for(const [id,member] of Object.entries(voyage.crew)){
+          foodTicks[id]=Math.min(debtCap(NEED_PERIOD_SECONDS.satiety),foodTicks[id]+1);
+          waterTicks[id]=Math.min(debtCap(NEED_PERIOD_SECONDS.water),waterTicks[id]+1);
+          // Stationary medbay rest restores work debt at the same active-time rate.
+          const condition=compartmentConditions(member.at,options.damage);
+          const firstAid=rescue?.patient===id&&rescue.phase==="aid"&&
+            voyage.crew[rescue.helper]?.at===member.at&&!options.damage?.isCrewSurvivalClaimed?.(rescue.helper)&&
+            !options.damage?.crewSurvival?.(rescue.helper)?.incapacitated;
+          const resting=(firstAid||(member.at==="medbay"&&member.target==="medbay"))&&safeRoom(member.at,options.damage);
+          if(!options.damage?.isCrewSurvivalClaimed?.(id)){
+            physicalChanged=!!options.damage?.advanceCrewSurvival?.(id,VOYAGE_TICK_MS,DECK_COMPARTMENTS[member.at],resting,undefined,(condition?.water??0)>.6)||physicalChanged;
+            if(options.damage?.crewSurvival?.(id)?.incapacitated&&!involved(id))setCrewTarget(id,member.at);
+          }
+          workTicks[id]=Math.max(0,Math.min(debtCap(NEED_PERIOD_SECONDS.energy),workTicks[id]+(resting?-1:1)));
+        }
+        if(physicalChanged)options.damage.save();
+        planRescue(options);
+        planEmergencies(options.damage);
+        planJobs(options);
+        planMaintenance(options);
+        planProduction(options);
+      }
+      const producer=production&&voyage.crew[production.id],destination=productionDestination();
+      const wasAtProduction=producer?.at===destination&&producer?.target===destination;
+      const worker=maintenance&&voyage.crew[maintenance.id];
+      const wasAtWork=worker?.at==="workshop"&&worker?.target==="workshop";
+      ticks++;
+      if(options?.crewActive===true){
+        for(const [id,member] of Object.entries(voyage.crew)){
+          if(member.at===member.target||needs(id).energy>=EXHAUSTION.threshold)moveProgress[id]=0;
+        }
+        voyage=step(voyage,{...options,canMove(id){
+          if(involved(id)||options.damage?.crewSurvival?.(id)?.incapacitated)return false;
+          if(needs(id).energy>=EXHAUSTION.threshold)return true;
+          moveProgress[id]+=EXHAUSTION.moveNumerator;
+          if(moveProgress[id]<EXHAUSTION.moveDenominator)return false;
+          moveProgress[id]-=EXHAUSTION.moveDenominator;return true;
+        }});
+        performRescue(options);
+      }else voyage=step(voyage,{...options,canMove:id=>!involved(id)&&!options?.damage?.crewSurvival?.(id)?.incapacitated});
+      if(options?.crewActive===true){workMaintenance(options,wasAtWork);workProduction(options,wasAtProduction);}
+    }
     function save() {
       const { hull, ...trip } = voyage;
-      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started })); } catch {}
+      if(controlled&&trip.crew[controlled.id])trip.crew={...trip.crew,[controlled.id]:{...trip.crew[controlled.id],target:controlled.target}};
+      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, workshopStock, moveProgress, fatigueShots, jobs, maintenance, emergencies, rescue, production })); } catch {}
     }
     if (saved?.version !== 2 && (saved || trip)) save();
     return {
       key, shipId, roster: () => roster, fit: () => fit, voyage: () => voyage, started: () => started, ticks: () => ticks,
-      start() { if (!started) { started=true; save(); } },
+      start(options) { if (!started) { started=true;if(options?.auto===true)for(const job of Object.values(jobs))job.auto=true;save(); } },
+      job(id){return Object.hasOwn(jobs,id)?{...jobs[id]}:null;},
+      controlled:()=>controlled?.id??null,
+      emergency:id=>emergencies[id]?{...emergencies[id]}:null,
+      rescue:id=>involved(id)?{...rescue,role:rescue.patient===id?"patient":"helper"}:null,
+      maintenance:()=>maintenance?{...maintenance,total:REPAIR_TICKS}:null,
+      production:()=>production?{...production,total:PRODUCTION_TICKS}:null,
+      cancelProduction(){if(!cancelProduction())return false;save();return true;},
+      canOrderRepair,
+      orderRepair(id,options){
+        if(!canOrderRepair(id,options))return false;
+        if(controlled?.id===id)releaseControl();
+        maintenance={id,returnTarget:isRoom(voyage.crew[id].target)?voyage.crew[id].target:jobs[id].duty,progress:0,phase:"travel"};
+        voyage=order(voyage,id,"workshop");save();return true;
+      },
+      cancelRepair(){if(!finishMaintenance())return false;save();return true;},
+      beginControl(id,damage){
+        if(!started||voyage.hull<=0||!voyage.crew[id]||damage?.isCrewSurvivalClaimed?.(id)||damage?.crewSurvival?.(id)?.incapacitated)return false;
+        if(controlled?.id===id)return true;
+        if(involved(id))finishRescue();
+        releaseControl();
+        const member=voyage.crew[id];
+        controlled={id,target:emergencies[id]?.returnTarget??(maintenance?.id===id?maintenance.returnTarget:production?.id===id?production.returnTarget:(isRoom(member.target)?member.target:jobs[id].duty))};
+        voyage={...voyage,crew:{...voyage.crew,[id]:{...member,target:member.at}}};
+        save();return true;
+      },
+      moveControlled(node,damage){
+        if(!controlled)return false;
+        const id=controlled.id,m=voyage.crew[id];
+        if(!m||m.at!==m.target||!ADJACENCY.get(m.at)?.includes(node)||!passageOpen(m.at,node,damage)||damage?.isCrewSurvivalClaimed?.(id)||damage?.crewSurvival?.(id)?.incapacitated)return false;
+        voyage={...voyage,crew:{...voyage.crew,[id]:{...m,target:node}}};
+        save();return true;
+      },
+      endControl:releaseControl,
+      neighbours(id,damage){const at=voyage.crew[id]?.at;return [...(ADJACENCY.get(at)||[])].filter(node=>passageOpen(at,node,damage));},
+      setAuto(id,on){
+        if(!Object.hasOwn(jobs,id))return false;
+        if(involved(id))finishRescue();
+        if(controlled?.id===id)releaseControl();
+        if(maintenance?.id===id)finishMaintenance();
+        if(production?.id===id)cancelProduction();
+        const job=jobs[id];job.auto=on===true;job.task="duty";job.manualNeed=false;
+        if(emergencies[id])emergencies[id].returnTarget=job.duty;
+        else if(production?.id!==id)voyage=order(voyage,id,job.duty);
+        save();return true;
+      },
+      command(id,room){
+        if(!Object.hasOwn(jobs,id)||!isRoom(room))return false;
+        if(involved(id))finishRescue();
+        if(controlled?.id===id)releaseControl();
+        if(maintenance?.id===id)finishMaintenance();
+        if(production?.id===id){production.returnTarget=room;cancelProduction();}
+        jobs[id]={auto:false,duty:room,task:"duty"};
+        if(emergencies[id])emergencies[id].returnTarget=room;
+        else if(production?.id!==id)voyage=order(voyage,id,room);save();return true;
+      },
       setFit(next) { if (next !== fit) { fit=next; save(); } },
       setVoyage(next) { if (next !== voyage) { voyage=next; save(); } },
-      tick(options) { if (!started) return voyage; ticks++; voyage=step(voyage,options); save(); return voyage; }
+      tick(options) { if (!started) return voyage; advanceTick(options); save(); return voyage; },
+      needs,
+      supplies:()=>({...supplies,capacity:supplyCapacity}),
+      canUseSupply,canBuySupply,
+      workshopStock:()=>({...workshopStock,capacity:supplyCapacity}),
+      canBuyScrap,canCraftFilter,canInstallFilter,
+      installFilter(options){
+        if(!canInstallFilter(options))return false;
+        // Debit before installing: a reload cannot reuse a successfully installed cartridge.
+        workshopStock.filter--;save();
+        if(!options.damage.installFilter()){workshopStock.filter++;save();return false;}
+        return true;
+      },
+      buyScrap(options){if(!canBuyScrap(options))return false;workshopStock.scrap++;voyage={...voyage,credits:voyage.credits-SUPPLY_RULES.price};save();return true;},
+      craftFilter(options,id){
+        if(!canCraftFilter(options,id))return false;
+        id=chooseProducer(options,id);
+        production={id,returnTarget:jobs[id].duty,loaded:false,cancel:false,progress:0,phase:"fetch"};
+        voyage=order(voyage,id,"cargo");save();return true;
+      },
+      useSupply(id,kind,damage){
+        if(!canUseSupply(id,kind,damage))return false;
+        const job=jobs[id];job.manualNeed=true;job.task=kind;
+        voyage=order(voyage,id,"cargo");
+        save();return true;
+      },
+      buySupply(kind,options){
+        if(!canBuySupply(kind,options))return false;
+        supplies[kind]++;
+        voyage={...voyage,credits:voyage.credits-SUPPLY_RULES.price};save();return true;
+      },
+      fire(options){
+        if(!started||!status(voyage,options).canFire)return {fired:false,hit:false};
+        const turret=Object.entries(voyage.crew).filter(([id,member])=>member.at==="turret"&&member.target==="turret"&&!options?.damage?.isCrewSurvivalClaimed?.(id)&&!options?.damage?.crewSurvival?.(id)?.incapacitated);
+        const exhausted=turret.length>0&&turret.every(([id])=>needs(id).energy<EXHAUSTION.threshold);
+        let hit=true;
+        if(exhausted){
+          // The turn-based turret has no aiming simulation; alternate hits
+          // and misses to implement 50% accuracy without random test outcomes.
+          hit=fatigueShots===0;
+          fatigueShots=(fatigueShots+1)%EXHAUSTION.hitEvery;
+        }
+        const previous=voyage.convoy;
+        voyage=fire(voyage,{...options,hit});
+        if(previous!=="repelled"&&voyage.convoy==="repelled")workshopStock.scrap=Math.min(supplyCapacity,workshopStock.scrap+1);
+        save();return {fired:true,hit};
+      },
+      activeSeconds:()=>ticks*VOYAGE_TICK_MS/1000,
+      phase:(context)=>voyagePhase(voyage,context),
+      suspend(){anchor=null;},
+      advanceTo(now,options){
+        if(!started||!Number.isFinite(now))return voyage;
+        if(anchor===null){anchor=now;return voyage;}
+        if(now<anchor)return voyage;
+        carry+=Math.min(MAX_ADVANCE_MS,now-anchor);anchor=now;
+        const count=Math.floor(carry/VOYAGE_TICK_MS);
+        carry-=count*VOYAGE_TICK_MS;
+        for(let i=0;i<count;i++){
+          options?.beforeTick?.();
+          advanceTick(options);
+        }
+        if(count)save();
+        return voyage;
+      }
     };
   }
 
   root.BCMCalicoVoyageCore = Object.freeze({
-    NODES, LINKS, CREW, PORTS, RULES,
-    createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, emergencyRepair
+    NODES, LINKS, CREW, PORTS, RULES, PHASES, nextNode, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, SUPPLY_RULES, EXHAUSTION, AUTO_NEEDS, RESCUE, crewNeeds,
+    DECK_COMPARTMENTS, MIN_BREATHABLE_AIR, passageOpen, compartmentAir, compartmentConditions, staffed, createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, crewSeatId, emergencyRepair
   });
 })(typeof window !== "undefined" ? window : globalThis);

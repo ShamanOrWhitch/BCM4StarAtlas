@@ -18,6 +18,11 @@ const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHAN
   args: ["--autoplay-policy=no-user-gesture-required"] });
 const page = await browser.newPage({ viewport: { width: 800, height: 450 } });
 page.on("pageerror", (error) => report.errors.push(error.message));
+const modelResponses = new Set();
+page.on("response", response => {
+  const path = new URL(response.url()).pathname;
+  if (response.ok() && path.includes("/story_box/")) modelResponses.add(path.split("/story_box/")[1]);
+});
 
 function check(name, ok, actual) {
   report.checks.push({ name, ok: Boolean(ok), actual });
@@ -95,6 +100,14 @@ try {
   await host.getByRole("button", { name: /Start/ }).first().click({ timeout: 30000 });
   await page.waitForFunction(() => Boolean(window.__BCM_ISLAND_QA__?.sim), null, { timeout: 45000 });
 
+  await page.waitForFunction(() => {
+    const s = window.__BCM_ISLAND_QA__?.storyStats?.();
+    return s?.terminal && s.cassette && s.screenBound;
+  }, null, { timeout: 20000 });
+  const models = await page.evaluate(() => window.__BCM_ISLAND_QA__.storyStats());
+  check("Authored terminal and cassette are attached to the scene", models.terminal === "story_box/terminal.glb" &&
+    models.cassette === "story_box/cassette.glb" && models.screenBound &&
+    modelResponses.has("terminal.glb") && modelResponses.has("cassette.glb"), models);
   await stand(-6.4, -1.2);
   await talk();
   await stand(4.6, 9.4);
@@ -116,6 +129,8 @@ try {
     time: window.__questTapeVideo.currentTime, phase: window.__BCM_ISLAND_QA__.sim.tapePhase }));
   check("The TV requests the selected story and plays it", playback.src === clip.href && playback.phase === "playing" &&
     report.videoRequests > 0, playback);
+  const videoBinding = await page.evaluate(() => window.__BCM_ISLAND_QA__.storyStats());
+  check("The authored screen uses the active video texture", videoBinding.videoBound, videoBinding);
   check("No page errors", report.errors.length === 0, report.errors);
   report.status = "PASS";
 } catch (error) {

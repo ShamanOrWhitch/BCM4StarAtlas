@@ -14,6 +14,14 @@
  */
 export type Rgb = [number, number, number];
 
+// Map roads keep the neutral geometry and markings; the flat lap uses
+// its authored tile. Lava has no authored straight tile and keeps coast geometry.
+export function trackSkinFile(look: string, mapped: boolean) {
+  if (!mapped && look === "desert") return "desert_straight.glb";
+  if (!mapped && look === "ice") return "ice_straight.glb";
+  return "coast_straight.glb";
+}
+
 export type TrackSkin = {
   surface: Rgb;
   kerb: Rgb;

@@ -56,6 +56,8 @@ test("a battle: two players take turns, the moves score, the clock passes the tu
   const s = sim("fable");
   walkIn(s);
   tap(s, "Digit2");
+  assert.equal(dance(s)?.bow,"opening");
+  run(s, [], 2);
   const start = dance(s);
   assert.ok(start, "pressing 2 on the hall floor starts no battle");
   assert.equal(start.mode, "battle");
@@ -72,7 +74,7 @@ test("a battle: two players take turns, the moves score, the clock passes the tu
   tap(s, "Space");
   assert.equal(dance(s).move, "99", "Space does not start the 99");
   run(s, [], 3.5);
-  run(s, ["KeyQ"], 1.5);
+  run(s, ["KeyQ"], 2.5);
   assert.equal(dance(s).move, "freeze", "Q in the handstand does not freeze");
   run(s, [], 7);
   const p1 = dance(s).scores[0];
@@ -86,6 +88,8 @@ test("a battle: two players take turns, the moves score, the clock passes the tu
   assert.equal(dance(s).round, 2);
   // Round 2: both pass at once.
   run(s, [], 2.2); tap(s, "KeyE"); run(s, [], 2.2); tap(s, "KeyE");
+  assert.equal(dance(s)?.bow,"final");
+  run(s,[],2);
   const end = dance(s);
   assert.equal(end.over, true, "the battle does not end after two rounds");
   assert.equal(end.winner, 0, `player 1 (${end.scores[0]}) should beat player 2 (${end.scores[1]})`);
@@ -150,7 +154,7 @@ test("P1 pad does not drive P2; P2 uses keyboard without a second pad", () => {
     walkIn(s);
     input.setDancePads?.(true, null);
     input.held.add("Digit2"); tickHall(s);
-    input.held.clear(); tickHall(s);
+    input.held.clear(); tickHall(s,120);
     input.padKeysHeld.add("KeyE"); tickHall(s);
     input.padKeysHeld.clear(); tickHall(s, 150);
     assert.equal(dance(s).player, 2);
@@ -186,11 +190,17 @@ test("a queued power press continues the combo at the first landing", () => {
   frames(b, {}, Math.ceil((POWER.to - b.clipT) / DT) + 2);
   assert.equal(b.move, "idle", "one buffered press must not repeat forever");
 });
-test("an early freeze tap is carried to the planted-hand phase", () => {
+test("an early freeze tap reaches the actual authored capture phase without skipping the entry", () => {
   const b = createBattle("solo");
   frames(b, {power:true}, 1); frames(b, {}, 10); frames(b, {freeze:true}, 1);
-  frames(b, {}, Math.ceil((POWER.plantedAt - b.clipT) / DT) + 2);
-  assert.equal(b.move, "freeze", "freeze request was lost before the hand planted");
+  while (b.clipT + DT < POWER.freezeAt) {
+    const before=b.clipT; frames(b, {}, 1);
+    assert.equal(b.move,"99");
+    assert.ok(Math.abs(b.clipT-before-DT)<1e-8,"queued freeze skipped clip time");
+  }
+  frames(b, {}, 1);
+  assert.equal(b.move, "freeze", "freeze request was lost before the authored capture");
+  assert.equal(b.clipT,POWER.freezeAt);
   frames(b, {}, 60);
   assert.equal(b.move, "99", "released freeze must resume the take");
 });
@@ -204,9 +214,14 @@ function frameClock(s) {
   const end = src.indexOf("// Same renderer, separate scene", start);
   assert.ok(start >= 0 && end > start);
   const clock = src.slice(start, end).replace("function frame(now: number, phase: Phase)", "function frame(now, phase)");
-  const sample = src.match(/poseDancer\(ownDancer, !swap && hall\.player === 0, hall\.move, (.*), \w+\);/)?.[1];
+  const sample = src.match(/poseDancer\(ownDancer, !swap && hall\.player === 0, hall\.move, (.*?),\s*realDt\s*,\s*hall\.tut\);/)?.[1];
   assert.ok(sample, "actual dancer time expression missing");
-  return new Function("sim", "POWER", "let last = 0, acc = 0; " + clock + " const hall = sim.dance; return " + sample + "; } return frame;")(s, POWER);
+  const visibility={hidden:false};
+  // The real frame clock now also owns the surface-survival lease. Supply only its host boundary,
+  // not a substitute clock or dance scoring implementation.
+  const frame=new Function("sim","POWER","document","syncSurface","releaseSurface",
+    "let last=0, acc=0, surfaceLease=null, surfaceSaveAt=0, teacherDemo=null; "+clock+" const hall=sim.dance; return "+sample+"; } return {frame, setDemo: value => {teacherDemo=value;}};")(s,POWER,visibility,()=>{},()=>{});
+  return Object.assign(frame.frame,{visibility,setDemo:frame.setDemo});
 }
 for (const fps of [45, 144, 15]) {
   test("BUG-082: displayed 99 time follows real " + fps + " fps, fixed-step scoring", () => {
@@ -228,5 +243,160 @@ for (const fps of [45, 144, 15]) {
     const before = s.dance.clipT;
     clock(5000, "gate");
     assert.equal(s.dance.clipT, before, "paused frame spent clip time");
+    clock.visibility.hidden=true;
+    clock(6000,"play");
+    assert.equal(s.dance.clipT,before,"hidden tab spent clip time");
+    clock.visibility.hidden=false;
+    clock.setDemo({move:"99"});
+    clock(7000,"play");
+    assert.equal(s.dance.clipT,before,"lesson spent training clip time");
+    clock.setDemo(null);
+    clock(7000+1000/fps,"play");
+    assert.ok(s.dance.clipT>=before,"normal scoring clock failed to resume");
   });
 }
+
+
+test("BUG-065: island hint copy follows real input kind without changing battle controller ownership",async()=>{
+  const {islandInputKind,islandControlText,islandPromptText,islandHallLabel,islandCameraText,islandDanceText}=await import("../mini-sim/first-planet/src/game/island/control-hints.ts");
+  // 0.17.107 / f4cede08: real touch on a hybrid screen is touch even
+  // when the primary pointer is fine. Do not infer mouse from coarse=false.
+  assert.equal(islandInputKind("touch",false),"touch");
+  assert.equal(islandInputKind("pointer",true),"pointer");
+  assert.equal(islandInputKind("touch",true),"touch");
+  assert.equal(islandInputKind("pad",true),"pad");
+  assert.match(islandControlText("pad"),/Y — сесть/);
+  assert.doesNotMatch(islandControlText("pad"),/W A S D|пробел/);
+  assert.match(islandControlText("pointer"),/W A S D/);
+  assert.match(islandControlText("touch"),/экранный стик/);
+  assert.equal(islandPromptText("E — Сера","pad"),"X — Сера");
+  assert.equal(islandPromptText("F — сесть на байк","pad"),"Y — сесть на байк");
+  assert.equal(islandPromptText("Space — выше · Q — ниже · X — огонь","pad"),"A — выше · LB — ниже · B — огонь");
+  assert.equal(islandPromptText("E — Сера","touch"),"Взять — Сера");
+  assert.equal(islandPromptText("E — Сера","pointer"),"E — Сера");
+  assert.equal(islandPromptText("Груз найден · +5 монет","pad"),"Груз найден · +5 монет");
+  assert.equal(islandHallLabel("battle","pad"),"Баттл (Y)");
+  assert.equal(islandHallLabel("battle","pointer"),"Баттл");
+  assert.match(islandCameraText("pad"),/правый стик/);
+  assert.doesNotMatch(islandCameraText("pad"),/мышь/);
+  assert.match(islandDanceText("pad2","pointer",false),/LB — фриз/);
+  assert.match(islandDanceText("keyboard","pad",false),/Space — 99/);
+  assert.doesNotMatch(islandDanceText("keyboard","touch",false),/Space/);
+});
+
+test("IDEA-080: bow pauses the turn and scoring, skip consumes the power edge, final hides winner until ceremony",()=>{
+  const b=createBattle("battle");
+  frames(b,{toprock:true},60);
+  assert.equal(b.bow,"opening");assert.equal(b.timeLeft,20);assert.deepEqual(b.scores,[0,0]);
+  frames(b,{power:true},1);assert.equal(b.bow,null);assert.equal(b.move,"idle");
+  frames(b,{power:true},1);assert.equal(b.move,"idle");
+  frames(b,{},1);frames(b,{power:true},1);assert.equal(b.move,"99");
+  frames(b,{pass:true},1);frames(b,{},121);frames(b,{pass:true},1);frames(b,{},121);
+  frames(b,{pass:true},1);frames(b,{},121);frames(b,{pass:true},1);
+  assert.equal(b.bow,"final");assert.equal(b.over,false);
+  const scores=b.scores.slice();const remaining=b.timeLeft;
+  frames(b,{toprock:true},120);assert.equal(b.over,true);assert.equal(b.winner,-1);
+  assert.deepEqual(b.scores,scores);assert.equal(b.timeLeft,remaining);
+});
+test("IDEA-080: Escape and tap skip only the ceremony, not the battle",()=>{
+  const s=sim("fable");walkIn(s);s.startDance("battle");
+  assert.equal(s.dance.bow,"opening");
+  s.stepDance(0,new Set(["Escape"]));assert.ok(s.dance);assert.equal(s.dance.bow,null);
+  s.stepDance(0,new Set(["Escape"]));assert.ok(s.dance);
+  s.stepDance(0,new Set());s.stepDance(0,new Set(["Escape"]));assert.equal(s.dance,null);
+  walkIn(s);s.startDance("battle");s.skipDanceBow();assert.equal(s.dance.bow,null);
+});
+
+
+test("JahMan lesson clips have finite duration and freeze includes entry, hold and landing",async()=>{
+ const {teacherLessonPose,POWER}=await import("../mini-sim/first-planet/src/game/bboy/battle.ts");
+ assert.equal(teacherLessonPose("toprock",0).done,false);
+ assert.equal(teacherLessonPose("toprock",4).done,true);
+ assert.equal(teacherLessonPose("99",0).clipT,POWER.from);
+ assert.equal(teacherLessonPose("99",10).done,true);
+ assert.equal(teacherLessonPose("freeze",6).move,"freeze");
+ assert.equal(teacherLessonPose("freeze",6).clipT,POWER.freezeAt);
+ assert.equal(teacherLessonPose("freeze",8).move,"99");
+ assert.equal(teacherLessonPose("freeze",12).done,true);
+ const scene=readFileSync(new URL("../mini-sim/first-planet/src/game/island/scene.ts",import.meta.url),"utf8");
+ assert.match(scene,/if \(demonstrating\) acc = 0;/);
+ assert.match(scene,/moveJahmanToHall\(\);/);
+ assert.match(scene,/restoreJahman\(\);/);
+ assert.match(scene,/модель JahMan пока без скелета/);
+});
+
+
+test("tutting: orthogonal arm figures and actual capture timing, no hold farming",async()=>{
+ const {FIGURES,TUT_PREP,createTut,requestTut,tickTut,tutPose}=await import("../mini-sim/first-planet/src/game/bboy/tutting.ts");
+ for(const f of FIGURES)for(const a of [f.left,f.right])assert.equal(a.upper.reduce((sum,v,i)=>sum+v*a.fore[i],0),0);
+ const f=createTut();requestTut(f,1);
+ assert.equal(tickTut(f,.1,.32),0);assert.ok(tutPose(f).mix>0);
+ assert.ok(tickTut(f,.081,.42)>1);assert.equal(f.hits,1);assert.ok(Math.abs(f.last)<1e-6);
+ assert.equal(tickTut(f,.1,.501),0);assert.equal(f.attempts,1);
+ requestTut(f,-1);requestTut(f,1);
+ tickTut(f,.18,.7);assert.equal(f.attempts,2);assert.equal(f.settled,false,"queued next figure should begin only after capture");
+});
+test("hall keys A/D drive tutting; score follows completed transitions, not held key",async()=>{
+ const s=sim("first");walkIn(s);tap(s,"Digit1");
+ run(s,["KeyD"],1);
+ assert.equal(s.dance.tut.attempts,1);assert.ok(s.dance.scores[0]>0);
+ run(s,[],.1);run(s,["KeyA"],.5);
+ assert.equal(s.dance.tut.attempts,2);
+});
+
+
+test("Flow: early tutting during 99 survives landing; power waits for tutting capture; totals survive turn",async()=>{
+ const {createBattle,stepBattle,POWER}=await import("../mini-sim/first-planet/src/game/bboy/battle.ts");
+ const b=createBattle("solo");
+ const step=(input={},n=1)=>{for(let i=0;i<n;i++)stepBattle(b,1/60,input);};
+ step({power:true});step({},30);step({tutRight:true});step({},1);
+ assert.equal(b.move,"99");assert.equal(b.tutPending,1);
+ while(b.move==="99")step();
+ assert.equal(b.move,"tutting");assert.ok(b.tut.active);
+ step({power:true});assert.equal(b.move,"tutting");
+ step({},12);assert.equal(b.tutTotals[0].attempts,1);
+ assert.equal(b.move,"99");
+ step({pass:true});assert.equal(b.over,true);assert.equal(b.tutTotals[0].attempts,1);
+});
+
+test("Toprock preparation scores the contact on the beat once, not held input",()=>{
+ const b=createBattle("solo");
+ stepBattle(b,.38,{});
+ stepBattle(b,.06,{toprock:true});assert.equal(b.toprockTiming.attempts,0);
+ stepBattle(b,.06,{toprock:true});assert.equal(b.toprockTiming.hits,1);
+ for(let i=0;i<60;i++)stepBattle(b,1/60,{toprock:true});
+ assert.equal(b.toprockTiming.attempts,1);
+ stepBattle(b,.12,{});stepBattle(b,.12,{toprock:true});
+ assert.equal(b.toprockTiming.attempts,2);assert.equal(b.toprockTiming.hits,1);
+ stepBattle(b,0,{pass:true});assert.equal(b.toprockTotals[0].attempts,2);
+ assert.equal(b.toprockTotals[0].hits,1);
+});
+test("queued tutting consumes remaining contact time rather than dropping it",async()=>{
+ const {createTut,requestTut,tickTut}=await import("../mini-sim/first-planet/src/game/bboy/tutting.ts");
+ const f=createTut();requestTut(f,1);requestTut(f,-1);
+ tickTut(f,.2,.32);assert.equal(f.attempts,1);assert.ok(Math.abs(f.elapsed-.02)<1e-9);
+ tickTut(f,.16,.52);assert.equal(f.attempts,2);
+});
+
+test("breakbeat chart scores independent off-grid accents and misses",async()=>{
+ const {nearestAccent,upcomingAccent}=await import("../mini-sim/first-planet/src/game/bboy/rhythm.ts");
+ const chart={name:"irregular fixture",duration:4,lanes:{kick:[{time:.32,strength:1},{time:1.13,strength:1}],percussion:[{time:.48,strength:.8}],melody:[{time:.71,strength:1}]}};
+ assert.ok(Math.abs(nearestAccent(chart,"kick",.5).error-.18)<1e-8);
+ assert.ok(Math.abs(upcomingAccent(chart,"melody",.5)-.21)<1e-8);
+ assert.equal(upcomingAccent(chart,"kick",2),null);
+ const {createBattle,stepBattle}=await import("../mini-sim/first-planet/src/game/bboy/battle.ts");
+ const b=createBattle("solo",chart);
+ stepBattle(b,.2,{});stepBattle(b,.12,{toprock:true});
+ assert.equal(b.toprockTiming.hits,1);
+ stepBattle(b,.25,{});stepBattle(b,.12,{toprock:true});
+ assert.equal(b.toprockTiming.hits,1);assert.equal(b.stumbles[0],1);assert.ok(b.recovery>0);
+});
+test("PCM analysis detects irregular bass attacks without generating quarter notes",async()=>{
+ const {analyzeRhythm}=await import("../mini-sim/first-planet/src/game/bboy/rhythm.ts");
+ const rate=8000,pcm=new Float32Array(rate*4),attacks=[.23,.94,2.1,2.79];
+ for(const t of attacks)for(let i=0;i<rate*.1;i++)pcm[Math.round(t*rate)+i]+=.8*Math.sin(i/rate*2*Math.PI*65)*Math.exp(-i/(rate*.03));
+ const chart=analyzeRhythm(pcm,rate,"synthetic breakbeat");
+ assert.equal(chart.lanes.kick.length,attacks.length);
+ for(let i=0;i<attacks.length;i++)assert.ok(Math.abs(chart.lanes.kick[i].time-attacks[i])<.08);
+ assert.equal(analyzeRhythm(new Float32Array(rate*2),rate,"silence").lanes.kick.length,0);
+});

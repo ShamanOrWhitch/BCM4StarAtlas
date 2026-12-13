@@ -73,6 +73,20 @@ function noise2(seed: number) {
 
 /** Town names and house models per planet (models: the repository's mesh library). */
 const LOOKS: Record<string, { names: string[]; houses: Array<{ model: string; r: number }>; palette: Record<string, [number, number, number]>; sky: MapSky }> = {
+  first: {
+    names:["Цитадель","Оазис двух солнц","Красные Мезы","Порт Дюн","Караванная гавань","Песчаный перевал","Рынок обелисков","Плато Пирамид","Солнечная верфь","Золотой каньон","Медный берег","Ветровая станция"],
+    houses:[
+      {model:"desert_next_stage/models/desert_dome_house.glb",r:4.1},
+      {model:"desert_pack01/desert_market_awning.glb",r:3.1},
+      {model:"desert_next_stage/models/ruined_watchtower.glb",r:3.4},
+      {model:"desert_pack01/stepped_desert_temple.glb",r:5.2},
+    ],
+    palette:{
+      deep:[.10,.25,.35],shallow:[.31,.55,.54],sand:[.89,.68,.38],grass:[.76,.51,.28],
+      forest:[.58,.34,.19],rock:[.55,.27,.16],snow:[.87,.63,.40],
+    },
+    sky:{top:0x436b9c,mid:0xc89f7e,low:0xf5d1a4,fog:0xc7a084,hemi:0xffe4bc,ground:0x8b4928,sun:0xffe4ab,sea:0x416f75,seaGlow:0x153b49},
+  },
   fable: {
     names: ["Буревая Гавань", "Синие Отмели", "Око Циклона", "Перевал Ветров", "Лагуна Мира", "Тёплый Мыс", "Зелёный Склон", "Каменный Брод", "Дождевой Порт", "Башни Штиля", "Полынья", "Старый Маяк"],
     houses: [
@@ -113,7 +127,7 @@ export function createPlanetMap(planet: string, seed = 1): PlanetMap {
   if (cached) return cached;
   const look = LOOKS[planet] || LOOKS.fable;
   // Each planet its own land (Fable keeps the map the owner has seen; Akenat gets its own country).
-  const land = planet === "fable" ? seed : seed + 7919;
+  const land = planet === "fable" ? seed : seed + (planet==="first"?1729:7919);
   const size = 3200;
   const half = size / 2;
   const roadHalf = 9;
@@ -131,6 +145,12 @@ export function createPlanetMap(planet: string, seed = 1): PlanetMap {
       h += (hills(x / 320, z / 320, 3) * 0.5 + 0.5) * 16 * Math.min(1, h / 8);
       const rg = 1 - Math.abs(ridge(x / 700, z / 700, 3)) * 3;
       if (rg > 0) h += rg * rg * 48 * Math.min(1, h / 20);
+    }
+    if(planet==="first"&&h>0){
+      // Dune ridges and rounded mesa plateaus at country scale.
+      const dune=.5+.5*Math.sin(x*.011+z*.006+hills(x/500,z/500,2)*2.8);
+      const mesa=Math.max(0,Math.min(1,(ridge(x/400,z/400,2)-.05)*3.8));
+      h+=Math.min(1,h/12)*(dune*dune*5+mesa*mesa*(3-2*mesa)*18);
     }
     return Math.max(-18, h);
   };
@@ -291,7 +311,7 @@ export function pickRoute(map: PlanetMap, seed: number, level = 1): Route {
     for (const { to, road } of adj.get(at) || []) {
       if (roads.includes(road)) continue;
       if (to === start && nodes.length >= 3) {
-        const key = [...nodes].sort((a, b) => a - b).join(",") + "|" + roads.length;
+        const key = [...roads,road].map(r=>Math.min(r.a,r.b)+":"+Math.max(r.a,r.b)).sort().join("|");
         if (!seen.has(key)) { seen.add(key); cycles.push({ nodes: [...nodes], roads: [...roads, road], length: length + road.length }); }
         continue;
       }

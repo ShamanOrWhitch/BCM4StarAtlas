@@ -182,8 +182,8 @@
     },
     {
       "id": "T03",
-      "status": "stock",
-      "reason": "New hold plates await hold-kits material wiring.",
+      "status": "consumer",
+      "reason": "Runtime wiring #294: six hold kits select three authored maps on existing cabin materials; browser acceptance pending.",
       "files": [
         "mini-sim/assets/hold-kits/plates/alien/floor.png",
         "mini-sim/assets/hold-kits/plates/alien/trim.png",
@@ -203,12 +203,20 @@
         "mini-sim/assets/hold-kits/plates/stealth/floor.png",
         "mini-sim/assets/hold-kits/plates/stealth/trim.png",
         "mini-sim/assets/hold-kits/plates/stealth/wall.png"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/hull-dive.js",
+        "anchors": [
+          "window.BCMHoldKits.createPlateDressing(THREE, plateMaterials)",
+          "plateDressing.set(name)",
+          "plateMaterials[piece.y < -1 ? \"floor\" : piece.y > 1 ? \"trim\" : \"wall\"]"
+        ]
+      }
     },
     {
       "id": "T05",
-      "status": "stock",
-      "reason": "New Oni asteroids await sector loader.",
+      "status": "consumer",
+      "reason": "T05 #297: near-zone GLB alternatives on existing rock slots; atlas retained for majority and fallback. Browser acceptance pending.",
       "files": [
         "mini-sim/assets/mesh/oni_asteroids/boulder_bear.glb",
         "mini-sim/assets/mesh/oni_asteroids/boulder_bear2.glb",
@@ -219,32 +227,59 @@
         "mini-sim/assets/mesh/oni_asteroids/crystal_violet.glb",
         "mini-sim/assets/mesh/oni_asteroids/glowing_mushroom_a.glb",
         "mini-sim/assets/mesh/oni_asteroids/glowing_mushroom_b.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/sector-space.js",
+        "anchors": [
+          "var ONI_MODELS =",
+          "b.libraryModel = models[b.boulder.seed % models.length]",
+          "loadGlb(THREE, r.libraryModel)",
+          "mine.group.add(o)"
+        ]
+      }
     },
     {
       "id": "T06",
-      "status": "stock",
-      "reason": "Warp gate GLB awaits visual integration.",
+      "status": "consumer",
+      "reason": "0.17.43 #317: static authored Warp gate becomes a derelict navigation relay, existing nav collision/position, 2048 tris baked into one mesh, no texture/light cost. No teleport or planet landing mechanic. Browser pending.",
       "files": [
         "mini-sim/assets/mesh/warp_gate/warp_gate.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/sector-space.js",
+        "anchors": [
+          "var ABANDONED_RELAY =",
+          "p.relayModel=ABANDONED_RELAY",
+          "bakeAbandonedRelay(THREE,src)",
+          "o.userData.warpProp=loaded.file"
+        ]
+      }
     },
     {
       "id": "T07",
-      "status": "stock",
-      "reason": "Retro prop pack awaits scene integration.",
+      "status": "consumer",
+      "reason": "T07 #300: five silent retro props along dance room walls, single baked mesh per prop. Browser budget/acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/retro_props/arcade_machine.glb",
         "mini-sim/first-planet/mesh/library/retro_props/cassette_kiosk.glb",
         "mini-sim/first-planet/mesh/library/retro_props/retro_figurine.glb",
         "mini-sim/first-planet/mesh/library/retro_props/silent_jukebox.glb",
         "mini-sim/first-planet/mesh/library/retro_props/video_rental_stand.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/bboy/room.ts",
+        "anchors": [
+          "export const RETRO_ROOM_PROPS",
+          "loader.loadAsync(libraryUrl(spec.file))",
+          "mesh=bake(source,spec.height,\"y\")",
+          "retro.add(mesh)"
+        ]
+      }
     },
     {
       "id": "T08",
-      "status": "stock",
-      "reason": "Ground maps await per-planet materials.",
+      "status": "consumer",
+      "reason": "T08 #301: all 24 optimized 256px maps wired to existing island terrain via four current-planet samplers, original vertex weights and fallback. Browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/ground/akenat/grass.png",
         "mini-sim/first-planet/mesh/library/ground/akenat/rock.png",
@@ -270,12 +305,21 @@
         "mini-sim/first-planet/mesh/library/ground/pearce/rock.png",
         "mini-sim/first-planet/mesh/library/ground/pearce/sand.png",
         "mini-sim/first-planet/mesh/library/ground/pearce/wet.png"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "islandGroundFiles(planet.id)",
+          "tl.loadAsync(libraryUrl(file))",
+          "groundMaterial.onBeforeCompile = shader",
+          "groundTextures.push(tex)"
+        ]
+      }
     },
     {
       "id": "T10",
-      "status": "stock",
-      "reason": "Day sky textures await planet material integration.",
+      "status": "consumer",
+      "reason": "T10/T23 #298: six planet-specific day/night maps on existing sky sphere and smooth day-night state. Browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/sky/akenat.png",
         "mini-sim/first-planet/mesh/library/sky/fable.png",
@@ -283,12 +327,21 @@
         "mini-sim/first-planet/mesh/library/sky/ioki.png",
         "mini-sim/first-planet/mesh/library/sky/opus.png",
         "mini-sim/first-planet/mesh/library/sky/pearce.png"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "islandSkyFiles(planet.id)",
+          "skyLoader.loadAsync(libraryUrl(skyFiles[phase]))",
+          "skyLayers[phase].map = tex",
+          "skyOverlays.day.visible"
+        ]
+      }
     },
     {
       "id": "T14",
-      "status": "stock",
-      "reason": "Race decor awaits buildProp integration.",
+      "status": "consumer",
+      "reason": "T14 #307: four planet-specific lap props per supported planet replace existing finish arch and three off-road slots, fallback and generation cleanup. Browser acceptance pending. Follow-up #309: Fable/Akenat use mapRaceStockPlan and actual rendered terrain; runtime fallback and browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/race_deco/akenat/buoy.glb",
         "mini-sim/first-planet/mesh/library/race_deco/akenat/divider_pylon.glb",
@@ -314,12 +367,25 @@
         "mini-sim/first-planet/mesh/library/race_deco/pearce/divider_pylon.glb",
         "mini-sim/first-planet/mesh/library/race_deco/pearce/flag_banner.glb",
         "mini-sim/first-planet/mesh/library/race_deco/pearce/lap_gate.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "raceDecorPlan(sceneryPlanet,track,props)",
+          "loader.loadAsync(libraryUrl(file))",
+          "void attach(planned.gate,6.7",
+          "gantry.add(mesh)",
+          "here.add(mesh)",
+          "retire(fallback)",
+          "mapRaceStockPlan(map,race.track,ground)",
+          "ensureMapStock(race)"
+        ]
+      }
     },
     {
       "id": "T15",
-      "status": "stock",
-      "reason": "Warp props await sector visual integration.",
+      "status": "consumer",
+      "reason": "T15 #302: navigation beacon in clear open-sector space and three authored replacements for existing wreck slots; actual browser acceptance pending.",
       "files": [
         "mini-sim/assets/mesh/warp_props/abandoned_satellite.glb",
         "mini-sim/assets/mesh/warp_props/navigation_beacon_01.glb",
@@ -327,24 +393,43 @@
         "mini-sim/assets/mesh/warp_props/navigation_beacon_03.glb",
         "mini-sim/assets/mesh/warp_props/ship_debris_01.glb",
         "mini-sim/assets/mesh/warp_props/ship_debris_02.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/sector-space.js",
+        "anchors": [
+          "var NAV_MODELS =",
+          "var WRECK_MODELS =",
+          "loadGlb(THREE, requested)",
+          "loadGlb(THREE,f.model)",
+          "holder.userData.warpProp=loaded.requested",
+          "o.userData.warpProp=loaded.file"
+        ]
+      }
     },
     {
       "id": "T16",
-      "status": "stock",
-      "reason": "Warp bodies await sector visual integration.",
+      "status": "consumer",
+      "reason": "T16 #305: four low-poly bodies selected as distant camera-centered background in open sectors. Browser acceptance pending.",
       "files": [
         "mini-sim/assets/mesh/warp_bodies/gas_giant_with_rings.glb",
         "mini-sim/assets/mesh/warp_bodies/icy_planetoid.glb",
         "mini-sim/assets/mesh/warp_bodies/moon_cratered_01.glb",
-        "mini-sim/assets/mesh/warp_bodies/moon_cratered_02.glb",
-        "mini-sim/assets/mesh/warp_bodies/warp-bodies-atlas.png"
-      ]
+        "mini-sim/assets/mesh/warp_bodies/moon_cratered_02.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/sector-space.js",
+        "anchors": [
+          "var SKY_BODY_MODELS =",
+          "skyBody: planSkyBody(info)",
+          "loadGlb(THREE,body.model)",
+          "sky.add(pivot)"
+        ]
+      }
     },
     {
       "id": "T17",
-      "status": "stock",
-      "reason": "Atmosphere maps await existing visual layer.",
+      "status": "consumer",
+      "reason": "T17 #306: six physically optimized 256px atmosphere maps replace one existing cloud sprite in matching sectors; fallback and cleanup. Browser pending.",
       "files": [
         "mini-sim/assets/textures/warp_atmo/debris_sparks.png",
         "mini-sim/assets/textures/warp_atmo/dust_plume_ice.png",
@@ -352,12 +437,21 @@
         "mini-sim/assets/textures/warp_atmo/ion_mist.png",
         "mini-sim/assets/textures/warp_atmo/nebula_ribbon.png",
         "mini-sim/assets/textures/warp_atmo/star_glint.png"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/sector-space.js",
+        "anchors": [
+          "var ATMOSPHERE_MAPS=",
+          "atmosphere: atmosphereMap(info)",
+          "applyAtmosphere(THREE,mine)",
+          "sprite.material.map=tex"
+        ]
+      }
     },
     {
       "id": "T18",
-      "status": "stock",
-      "reason": "Race shore awaits buildProp integration.",
+      "status": "consumer",
+      "reason": "T18 #308: one planet-specific outpost on existing flat lap shoreline, pier/boat at waterline and tent/tower on shoal, off track, generation guard. Browser pending. Follow-up #309: Fable/Akenat use mapRaceStockPlan and actual rendered terrain; runtime fallback and browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/race_shore/akenat/mechanics_boat.glb",
         "mini-sim/first-planet/mesh/library/race_shore/akenat/mechanics_tent_crates.glb",
@@ -383,17 +477,27 @@
         "mini-sim/first-planet/mesh/library/race_shore/pearce/mechanics_tent_crates.glb",
         "mini-sim/first-planet/mesh/library/race_shore/pearce/pier_walkway_8m.glb",
         "mini-sim/first-planet/mesh/library/race_shore/pearce/signal_tower.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "raceShorePlan(sceneryPlanet,track)",
+          "shoreLoader.loadAsync(libraryUrl(spec.file))",
+          "bakeOwned(gltf.scene,spec.size,spec.axis)",
+          "mesh.userData.raceShoreFile=spec.file",
+          "here.add(mesh)",
+          "mapRaceStockPlan(map,race.track,ground)",
+          "ensureMapStock(race)"
+        ]
+      }
     },
     {
       "id": "T19-T21",
-      "status": "stock",
-      "reason": "LOD geometry awaits distance switching, retain originals.",
+      "status": "consumer",
+      "reason": "0.17.36 #310: seven exact parked catalogue hulls have lazy LOD1/LOD2 consumers; lower triangles and no extra draw calls required at runtime. Browser evidence pending; original flight model remains authoritative.",
       "files": [
         "mini-sim/assets/mesh/ships/lod/armstrong_imp_lod1.glb",
         "mini-sim/assets/mesh/ships/lod/armstrong_imp_lod2.glb",
-        "mini-sim/assets/mesh/ships/lod/calico_enforcer_lod1.glb",
-        "mini-sim/assets/mesh/ships/lod/calico_enforcer_lod2.glb",
         "mini-sim/assets/mesh/ships/lod/calico_evac_lod1.glb",
         "mini-sim/assets/mesh/ships/lod/calico_evac_lod2.glb",
         "mini-sim/assets/mesh/ships/lod/calico_hero_lod1.glb",
@@ -406,24 +510,43 @@
         "mini-sim/assets/mesh/ships/lod/imp_tap_lod2.glb",
         "mini-sim/assets/mesh/ships/lod/pearce_f4_lod1.glb",
         "mini-sim/assets/mesh/ships/lod/pearce_f4_lod2.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/mini-sim.js",
+        "anchors": [
+          "const YARD_LOD_MODELS = Object.freeze({",
+          "updateYardLods(dt);",
+          "assetUrl(\"mesh/ships/lod/\" + entry.stem + \"_lod\" + level + \".glb\")",
+          "entry.pivot.add(model)"
+        ]
+      }
     },
     {
       "id": "T20",
-      "status": "stock",
-      "reason": "Desert settlement props await island landmarks.",
+      "status": "consumer",
+      "reason": "T20 #304: five Twinsun-only models replace remaining old landmark slots; authored heights, obelisk emissive material, fallback. Browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/desert_settle/glow_obelisk.glb",
         "mini-sim/first-planet/mesh/library/desert_settle/nomad_camp.glb",
         "mini-sim/first-planet/mesh/library/desert_settle/ruin_arch.glb",
         "mini-sim/first-planet/mesh/library/desert_settle/sand_beast_skeleton.glb",
         "mini-sim/first-planet/mesh/library/desert_settle/shipwreck_hull.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "desertSettlementPlan(planet.id)",
+          "desertStock.find(p=>p.slot===index)",
+          "await loadGlowingObelisk(stock.file,stock.height)",
+          "await loadStockMesh(stock.file,stock.height)",
+          "scene.add(mesh)"
+        ]
+      }
     },
     {
       "id": "T22",
-      "status": "stock",
-      "reason": "Six landing pads await existing spawn anchor.",
+      "status": "consumer",
+      "reason": "T22 #299: six authored landing pads replace existing visual pad, fitted to old footprint and surface, with emissive details and fallback. Browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/landing_pad/akenat/landing_pad.glb",
         "mini-sim/first-planet/mesh/library/landing_pad/fable/landing_pad.glb",
@@ -431,12 +554,21 @@
         "mini-sim/first-planet/mesh/library/landing_pad/ioki/landing_pad.glb",
         "mini-sim/first-planet/mesh/library/landing_pad/opus/landing_pad.glb",
         "mini-sim/first-planet/mesh/library/landing_pad/pearce/landing_pad.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "islandLandingPadFile(planet.id)",
+          "loader.loadAsync(libraryUrl(landingPadFile))",
+          "scene.add(model)",
+          "pad.visible = padRing.visible = false"
+        ]
+      }
     },
     {
       "id": "T23",
-      "status": "stock",
-      "reason": "Night sky maps await day/night material.",
+      "status": "consumer",
+      "reason": "T10/T23 #298: six planet-specific day/night maps on existing sky sphere and smooth day-night state. Browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/sky_night/akenat.png",
         "mini-sim/first-planet/mesh/library/sky_night/fable.png",
@@ -444,56 +576,104 @@
         "mini-sim/first-planet/mesh/library/sky_night/ioki.png",
         "mini-sim/first-planet/mesh/library/sky_night/opus.png",
         "mini-sim/first-planet/mesh/library/sky_night/pearce.png"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "islandSkyFiles(planet.id)",
+          "skyLoader.loadAsync(libraryUrl(skyFiles[phase]))",
+          "skyLayers[phase].map = tex",
+          "skyOverlays.night.visible"
+        ]
+      }
     },
     {
       "id": "T24",
-      "status": "stock",
-      "reason": "Supply drop meshes await existing crate states.",
+      "status": "consumer",
+      "reason": "T24 #295: runtime supply-drop phases falling, landed and collected on a single anchor; browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/supply_drop/crate_closed.glb",
         "mini-sim/first-planet/mesh/library/supply_drop/crate_falling.glb",
         "mini-sim/first-planet/mesh/library/supply_drop/crate_open.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "falling: \"supply_drop/crate_falling.glb\"",
+          "closed: \"supply_drop/crate_closed.glb\"",
+          "open: \"supply_drop/crate_open.glb\"",
+          "loader.loadAsync(libraryUrl(file))",
+          "cargoRoot.add(model)",
+          "cargoOpenModel=cargoModels.get(\"open\")",
+          "cargoModels.set(phase, model)",
+          "cargoRoot.visible = !!visual && (pickup?.visible ?? true)",
+          "cargoModels.forEach(m => { m.visible = cargoRoot.visible && m === model; })"
+        ]
+      }
     },
     {
       "id": "T25",
-      "status": "stock",
-      "reason": "Story terminal/cassette GLBs await existing story positions.",
+      "status": "consumer",
+      "reason": "T25 #296: terminal and cassette attached to existing story anchors; authored UV screen shares the existing live video material. Browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/story_box/cassette.glb",
         "mini-sim/first-planet/mesh/library/story_box/terminal.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "loader.loadAsync(libraryUrl(\"story_box/terminal.glb\"))",
+          "loader.loadAsync(libraryUrl(\"story_box/cassette.glb\"))",
+          "panel.material = screenMat",
+          "story.add(model)",
+          "target.add(model)"
+        ]
+      }
     },
     {
       "id": "T27",
-      "status": "stock",
-      "reason": "Island keep awaits replacement of landmark visual.",
+      "status": "consumer",
+      "reason": "T27 old-lap Shoal race landmark replaces primitive tower at existing anchor; actual loader and fallback, verified by dedicated browser probe when GREEN.",
       "files": [
         "mini-sim/first-planet/mesh/library/race_landmark/island_keep.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "function ensureLandmark()",
+          "landmarkLoader.loadAsync(libraryUrl(\"race_landmark/island_keep.glb\"))",
+          "tower.add(model)"
+        ]
+      }
     },
     {
       "id": "SUPAFLEX-V2",
-      "status": "stock",
-      "reason": "v2 mobs/hole models await view integration.",
+      "status": "consumer",
+      "reason": "0.17.38 #312: six playable V2 mobs and two hole rings wired into existing board; v1 fallback, revised leg/worm animation adapters, one baked hole mesh. Browser pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_hole_green.glb",
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_hole_yellow.glb",
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_b.glb",
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_d.glb",
-        "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_g.glb",
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_k.glb",
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_r.glb",
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_s.glb",
-        "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_t.glb",
         "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_w.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/supaflex/view.ts",
+        "anchors": [
+          "supaflex/mobs-v2/supaflex_mob_",
+          "supaflex/mobs-v2/supaflex_hole_",
+          "V2_BEETLE_LEGS",
+          "mesh.geometry = hole"
+        ]
+      }
     },
     {
       "id": "SUPAFLEX-TILES",
-      "status": "stock",
-      "reason": "Tile maps await board view integration.",
+      "status": "consumer",
+      "reason": "0.17.39 #313: six actual maps downsampled to 128px and blended into existing 64px board canvas textures (3 each side), no extra mesh/material or GPU source texture. Browser pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/supaflex/tiles/supaflex_tile_blue_glass.png",
         "mini-sim/first-planet/mesh/library/supaflex/tiles/supaflex_tile_cracked_stone.png",
@@ -501,12 +681,21 @@
         "mini-sim/first-planet/mesh/library/supaflex/tiles/supaflex_tile_gray_masonry.png",
         "mini-sim/first-planet/mesh/library/supaflex/tiles/supaflex_tile_ice_cracks.png",
         "mini-sim/first-planet/mesh/library/supaflex/tiles/supaflex_tile_riveted_metal.png"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/supaflex/view.ts",
+        "anchors": [
+          "const TILE_SURFACES =",
+          "supaflex/tiles/supaflex_tile_",
+          "g.drawImage(surface,0,0,64,64)",
+          "mat.map = replacement"
+        ]
+      }
     },
     {
       "id": "SUPAFLEX-ITEMS",
-      "status": "stock",
-      "reason": "Item model consumer audit; verify exact GLB and board fallback before changing.",
+      "status": "consumer",
+      "reason": "0.17.37 #311: six authored item GLBs baked into one existing board cell mesh, seven visual states (exit open/closed); no additional draw calls, capped extra triangles; browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/supaflex/supaflex_item_button.glb",
         "mini-sim/first-planet/mesh/library/supaflex/supaflex_item_chip.glb",
@@ -514,12 +703,21 @@
         "mini-sim/first-planet/mesh/library/supaflex/supaflex_item_exit.glb",
         "mini-sim/first-planet/mesh/library/supaflex/supaflex_item_pill.glb",
         "mini-sim/first-planet/mesh/library/supaflex/supaflex_item_rock.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/supaflex/view.ts",
+        "anchors": [
+          "const ITEM_FILES =",
+          "libraryUrl(\"supaflex/supaflex_item_\" + file + \".glb\")",
+          "mesh.geometry = item.geometry",
+          "hidden.parent.remove(hidden)"
+        ]
+      }
     },
     {
       "id": "IDEA-075-HALL",
-      "status": "stock",
-      "reason": "Existing room implementation; full pack consumption unverified.",
+      "status": "consumer",
+      "reason": "0.17.42 #316: existing room + 28 theme maps now have explicit bounded GPU consumer (256px surfaces, 512x256 atlas); proper repeat/alpha and authored lighting; seven themes tested, browser proof pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/bboy_hall/bboy_room.glb",
         "mini-sim/first-planet/mesh/library/bboy_hall/themes/akenat/floor.png",
@@ -550,7 +748,17 @@
         "mini-sim/first-planet/mesh/library/bboy_hall/themes/pearce/mat.png",
         "mini-sim/first-planet/mesh/library/bboy_hall/themes/pearce/stickers.png",
         "mini-sim/first-planet/mesh/library/bboy_hall/themes/pearce/wall.png"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/bboy/room.ts",
+        "anchors": [
+          "bboy_hall/bboy_room.glb",
+          "bboy_hall/themes/",
+          "function roomTextureSize",
+          "standard.map=tex",
+          "appliedMaps.set(name"
+        ]
+      }
     },
     {
       "id": "IDEA-080-BOW",
@@ -570,17 +778,15 @@
     {
       "id": "TWINSUN-PACK02",
       "status": "stock",
-      "reason": "Twinsun pack02 scene wiring audit.",
+      "reason": "Reviewed #314: five GLBs equal existing coin/potion/rune/chest/mushrooms aliases byte-for-byte; floor_button needs interaction rules. PNG counterparts are not referenced by the vertex-color GLBs. No duplicate runtime load.",
       "files": [
         "mini-sim/assets/mesh/twinsun_pack02/coin_gold.glb",
         "mini-sim/assets/mesh/twinsun_pack02/coin_gold.png",
-        "mini-sim/assets/mesh/twinsun_pack02/crystal_pedestal.glb",
         "mini-sim/assets/mesh/twinsun_pack02/crystal_pedestal.png",
         "mini-sim/assets/mesh/twinsun_pack02/floor_button.glb",
         "mini-sim/assets/mesh/twinsun_pack02/floor_button.png",
         "mini-sim/assets/mesh/twinsun_pack02/mushrooms_teal.glb",
         "mini-sim/assets/mesh/twinsun_pack02/mushrooms_teal.png",
-        "mini-sim/assets/mesh/twinsun_pack02/mushrooms_violet.glb",
         "mini-sim/assets/mesh/twinsun_pack02/mushrooms_violet.png",
         "mini-sim/assets/mesh/twinsun_pack02/potion_blue.glb",
         "mini-sim/assets/mesh/twinsun_pack02/potion_blue.png",
@@ -593,7 +799,7 @@
     {
       "id": "TWINSUN-PACK03",
       "status": "stock",
-      "reason": "Twinsun pack03 scene wiring audit.",
+      "reason": "Reviewed #314: 14 GLBs equal existing preview aliases byte-for-byte; lever_stone and pressure_plate need interaction rules. PNG counterparts are not referenced by the vertex-color GLBs. No duplicate runtime load.",
       "files": [
         "mini-sim/assets/mesh/twinsun_pack03/bench_teal.glb",
         "mini-sim/assets/mesh/twinsun_pack03/bench_teal.png",
@@ -601,7 +807,6 @@
         "mini-sim/assets/mesh/twinsun_pack03/brazier_fire.png",
         "mini-sim/assets/mesh/twinsun_pack03/coral_blue.glb",
         "mini-sim/assets/mesh/twinsun_pack03/coral_blue.png",
-        "mini-sim/assets/mesh/twinsun_pack03/fan_shell.glb",
         "mini-sim/assets/mesh/twinsun_pack03/fan_shell.png",
         "mini-sim/assets/mesh/twinsun_pack03/floating_grass_island.glb",
         "mini-sim/assets/mesh/twinsun_pack03/floating_grass_island.png",
@@ -641,8 +846,8 @@
     },
     {
       "id": "PLANET-PROPS-FIRST",
-      "status": "stock",
-      "reason": "AUDIT-LOSS: per-planet props await verified scene consumer.",
+      "status": "consumer",
+      "reason": "0.17.29 #303: per-planet vertex-colour GLBs replace existing scatter batches and selected landmark slots; low budget, fallback and mounted browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/planet_first/landmark_desert_water_tower.glb",
         "mini-sim/first-planet/mesh/library/planet_first/landmark_sun_obelisk.glb",
@@ -650,12 +855,22 @@
         "mini-sim/first-planet/mesh/library/planet_first/shrub.glb",
         "mini-sim/first-planet/mesh/library/planet_first/small.glb",
         "mini-sim/first-planet/mesh/library/planet_first/tall.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "planetPropPlan(planet.id)",
+          "loadStockMesh(stockFile,height)",
+          "loadStockMesh(stock.file,stock.height)",
+          "scene.add(batch)",
+          "scene.add(mesh)"
+        ]
+      }
     },
     {
       "id": "PLANET-PROPS-AKENAT",
-      "status": "stock",
-      "reason": "AUDIT-LOSS: per-planet props await verified scene consumer.",
+      "status": "consumer",
+      "reason": "0.17.29 #303: per-planet vertex-colour GLBs replace existing scatter batches and selected landmark slots; low budget, fallback and mounted browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/planet_akenat/landmark_crystal_arch.glb",
         "mini-sim/first-planet/mesh/library/planet_akenat/landmark_mushroom_tree.glb",
@@ -663,12 +878,22 @@
         "mini-sim/first-planet/mesh/library/planet_akenat/shrub.glb",
         "mini-sim/first-planet/mesh/library/planet_akenat/small.glb",
         "mini-sim/first-planet/mesh/library/planet_akenat/tall.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "planetPropPlan(planet.id)",
+          "loadStockMesh(stockFile,height)",
+          "loadStockMesh(stock.file,stock.height)",
+          "scene.add(batch)",
+          "scene.add(mesh)"
+        ]
+      }
     },
     {
       "id": "PLANET-PROPS-IOKI",
-      "status": "stock",
-      "reason": "AUDIT-LOSS: per-planet props await verified scene consumer.",
+      "status": "consumer",
+      "reason": "0.17.29 #303: per-planet vertex-colour GLBs replace existing scatter batches and selected landmark slots; low budget, fallback and mounted browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/planet_ioki/landmark_dormant_pylon.glb",
         "mini-sim/first-planet/mesh/library/planet_ioki/landmark_tufa_drop_pod.glb",
@@ -677,12 +902,22 @@
         "mini-sim/first-planet/mesh/library/planet_ioki/shrub.glb",
         "mini-sim/first-planet/mesh/library/planet_ioki/small.glb",
         "mini-sim/first-planet/mesh/library/planet_ioki/tall.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "planetPropPlan(planet.id)",
+          "loadStockMesh(stockFile,height)",
+          "loadStockMesh(stock.file,stock.height)",
+          "scene.add(batch)",
+          "scene.add(mesh)"
+        ]
+      }
     },
     {
       "id": "PLANET-PROPS-PEARCE",
-      "status": "stock",
-      "reason": "AUDIT-LOSS: per-planet props await verified scene consumer.",
+      "status": "consumer",
+      "reason": "0.17.29 #303: per-planet vertex-colour GLBs replace existing scatter batches and selected landmark slots; low budget, fallback and mounted browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/planet_pearce/landmark_old_oak.glb",
         "mini-sim/first-planet/mesh/library/planet_pearce/landmark_stone_well.glb",
@@ -691,12 +926,22 @@
         "mini-sim/first-planet/mesh/library/planet_pearce/shrub.glb",
         "mini-sim/first-planet/mesh/library/planet_pearce/small.glb",
         "mini-sim/first-planet/mesh/library/planet_pearce/tall.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "planetPropPlan(planet.id)",
+          "loadStockMesh(stockFile,height)",
+          "loadStockMesh(stock.file,stock.height)",
+          "scene.add(batch)",
+          "scene.add(mesh)"
+        ]
+      }
     },
     {
       "id": "PLANET-PROPS-FABLE",
-      "status": "stock",
-      "reason": "AUDIT-LOSS: per-planet props await verified scene consumer.",
+      "status": "consumer",
+      "reason": "0.17.29 #303: per-planet vertex-colour GLBs replace existing scatter batches and selected landmark slots; low budget, fallback and mounted browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/planet_fable/landmark_fork_signpost.glb",
         "mini-sim/first-planet/mesh/library/planet_fable/landmark_tower_cottage.glb",
@@ -704,24 +949,44 @@
         "mini-sim/first-planet/mesh/library/planet_fable/shrub.glb",
         "mini-sim/first-planet/mesh/library/planet_fable/small.glb",
         "mini-sim/first-planet/mesh/library/planet_fable/tall.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "planetPropPlan(planet.id)",
+          "loadStockMesh(stockFile,height)",
+          "loadStockMesh(stock.file,stock.height)",
+          "scene.add(batch)",
+          "scene.add(mesh)"
+        ]
+      }
     },
     {
       "id": "PLANET-PROPS-OPUS",
-      "status": "stock",
-      "reason": "AUDIT-LOSS: per-planet props await verified scene consumer.",
+      "status": "consumer",
+      "reason": "0.17.29 #303: per-planet vertex-colour GLBs replace existing scatter batches and selected landmark slots; low budget, fallback and mounted browser acceptance pending.",
       "files": [
         "mini-sim/first-planet/mesh/library/planet_opus/landmark_broken_limestone_column.glb",
         "mini-sim/first-planet/mesh/library/planet_opus/rock.glb",
         "mini-sim/first-planet/mesh/library/planet_opus/shrub.glb",
         "mini-sim/first-planet/mesh/library/planet_opus/small.glb",
         "mini-sim/first-planet/mesh/library/planet_opus/tall.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "planetPropPlan(planet.id)",
+          "loadStockMesh(stockFile,height)",
+          "loadStockMesh(stock.file,stock.height)",
+          "scene.add(batch)",
+          "scene.add(mesh)"
+        ]
+      }
     },
     {
       "id": "AUDIT-LOSS#287:assets/hold-kits",
-      "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "status": "consumer",
+      "reason": "0.17.44 #318: existing six atlas consumers optimized in Hull Dive; 512px shared GPU map, UV geometry, stale load disposal, per-station fallback. Feist selects alien by default; Calico DOM atlas retained. Browser pending.",
       "files": [
         "mini-sim/assets/hold-kits/alien.webp",
         "mini-sim/assets/hold-kits/cargo.webp",
@@ -729,7 +994,16 @@
         "mini-sim/assets/hold-kits/general.webp",
         "mini-sim/assets/hold-kits/science.webp",
         "mini-sim/assets/hold-kits/stealth.webp"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/hull-dive.js",
+        "anchors": [
+          "window.BCMHoldKits.spriteUV",
+          "K.atlasSize(source.image",
+          "kitMaps.add(map)",
+          "stationFallbacks[key]"
+        ]
+      }
     },
     {
       "id": "AUDIT-LOSS#287:assets/js",
@@ -819,72 +1093,49 @@
     {
       "id": "AUDIT-LOSS#287:assets/mesh/asteroid_clusters_v2",
       "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "reason": "Reviewed #319: preview JPEG is authoring reference, 3D models separately tracked as existing consumer.",
       "files": [
-        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_01.glb",
-        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_02.glb",
-        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_03.glb",
-        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_04.glb",
-        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_05.glb",
-        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_06.glb",
         "mini-sim/assets/mesh/asteroid_clusters_v2/preview.jpg"
       ]
     },
     {
       "id": "AUDIT-LOSS#287:assets/mesh/asteroid_giants",
       "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "reason": "Reviewed #319: preview JPEG is authoring reference, 3D models separately tracked as existing consumer.",
       "files": [
-        "mini-sim/assets/mesh/asteroid_giants/giant_01.glb",
-        "mini-sim/assets/mesh/asteroid_giants/giant_02.glb",
-        "mini-sim/assets/mesh/asteroid_giants/giant_03.glb",
-        "mini-sim/assets/mesh/asteroid_giants/giant_04.glb",
         "mini-sim/assets/mesh/asteroid_giants/preview.jpg"
       ]
     },
     {
       "id": "AUDIT-LOSS#287:assets/mesh/asteroid_strange_shapes",
       "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "reason": "Reviewed #319: preview JPEG is authoring reference, 3D models separately tracked as existing consumer.",
       "files": [
-        "mini-sim/assets/mesh/asteroid_strange_shapes/bent.glb",
-        "mini-sim/assets/mesh/asteroid_strange_shapes/bilobed.glb",
-        "mini-sim/assets/mesh/asteroid_strange_shapes/crater.glb",
-        "mini-sim/assets/mesh/asteroid_strange_shapes/preview.jpg",
-        "mini-sim/assets/mesh/asteroid_strange_shapes/shard.glb"
+        "mini-sim/assets/mesh/asteroid_strange_shapes/preview.jpg"
       ]
     },
     {
       "id": "AUDIT-LOSS#287:assets/mesh/asteroid_strange_shapes_2",
       "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "reason": "Reviewed #319: preview JPEG is authoring reference, 3D models separately tracked as existing consumer.",
       "files": [
-        "mini-sim/assets/mesh/asteroid_strange_shapes_2/bitten.glb",
-        "mini-sim/assets/mesh/asteroid_strange_shapes_2/broken_plate.glb",
-        "mini-sim/assets/mesh/asteroid_strange_shapes_2/crooked.glb",
-        "mini-sim/assets/mesh/asteroid_strange_shapes_2/pitted.glb",
-        "mini-sim/assets/mesh/asteroid_strange_shapes_2/preview.jpg",
-        "mini-sim/assets/mesh/asteroid_strange_shapes_2/saddle.glb"
+        "mini-sim/assets/mesh/asteroid_strange_shapes_2/preview.jpg"
       ]
     },
     {
       "id": "AUDIT-LOSS#287:assets/mesh/asteroid_variety",
       "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "reason": "Reviewed #315: eight existing GLBs already selected by sector-kinds ROCKS.variety; preview.jpg reference. No duplicate loads or new work claimed.",
       "files": [
         "mini-sim/assets/mesh/asteroid_variety/large_01.glb",
         "mini-sim/assets/mesh/asteroid_variety/large_02.glb",
-        "mini-sim/assets/mesh/asteroid_variety/large_03.glb",
-        "mini-sim/assets/mesh/asteroid_variety/large_04.glb",
         "mini-sim/assets/mesh/asteroid_variety/medium_01.glb",
         "mini-sim/assets/mesh/asteroid_variety/medium_02.glb",
         "mini-sim/assets/mesh/asteroid_variety/medium_03.glb",
-        "mini-sim/assets/mesh/asteroid_variety/medium_04.glb",
         "mini-sim/assets/mesh/asteroid_variety/preview.jpg",
         "mini-sim/assets/mesh/asteroid_variety/small_01.glb",
         "mini-sim/assets/mesh/asteroid_variety/small_02.glb",
-        "mini-sim/assets/mesh/asteroid_variety/small_03.glb",
-        "mini-sim/assets/mesh/asteroid_variety/small_04.glb"
+        "mini-sim/assets/mesh/asteroid_variety/small_03.glb"
       ]
     },
     {
@@ -930,14 +1181,6 @@
       ]
     },
     {
-      "id": "AUDIT-LOSS#287:assets/mesh/coast_straight.glb",
-      "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
-      "files": [
-        "mini-sim/assets/mesh/coast_straight.glb"
-      ]
-    },
-    {
       "id": "AUDIT-LOSS#287:assets/mesh/coast_straight.png",
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
@@ -962,14 +1205,6 @@
       ]
     },
     {
-      "id": "AUDIT-LOSS#287:assets/mesh/desert_straight.glb",
-      "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
-      "files": [
-        "mini-sim/assets/mesh/desert_straight.glb"
-      ]
-    },
-    {
       "id": "AUDIT-LOSS#287:assets/mesh/desert_straight.png",
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
@@ -991,14 +1226,6 @@
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
         "mini-sim/assets/mesh/desert_turn_90.png"
-      ]
-    },
-    {
-      "id": "AUDIT-LOSS#287:assets/mesh/ice_straight.glb",
-      "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
-      "files": [
-        "mini-sim/assets/mesh/ice_straight.glb"
       ]
     },
     {
@@ -1066,39 +1293,6 @@
         "mini-sim/assets/mesh/ships/medium/mamba_ex/preview.jpg",
         "mini-sim/assets/mesh/ships/medium/pearce_f4/hero.jpg",
         "mini-sim/assets/mesh/ships/medium/pearce_f4/preview.jpg",
-        "mini-sim/assets/mesh/ships/previews/airbike.webp",
-        "mini-sim/assets/mesh/ships/previews/ambwe.webp",
-        "mini-sim/assets/mesh/ships/previews/arma.webp",
-        "mini-sim/assets/mesh/ships/previews/armstrong.webp",
-        "mini-sim/assets/mesh/ships/previews/busan-pulse.webp",
-        "mini-sim/assets/mesh/ships/previews/busan-thrill.webp",
-        "mini-sim/assets/mesh/ships/previews/calico-evac.webp",
-        "mini-sim/assets/mesh/ships/previews/calico-hero.webp",
-        "mini-sim/assets/mesh/ships/previews/earp.webp",
-        "mini-sim/assets/mesh/ships/previews/feist.webp",
-        "mini-sim/assets/mesh/ships/previews/imp-tap.webp",
-        "mini-sim/assets/mesh/ships/previews/imp-tip.webp",
-        "mini-sim/assets/mesh/ships/previews/lowbie.webp",
-        "mini-sim/assets/mesh/ships/previews/mamba-ex.webp",
-        "mini-sim/assets/mesh/ships/previews/mamba.webp",
-        "mini-sim/assets/mesh/ships/previews/maxhog.webp",
-        "mini-sim/assets/mesh/ships/previews/meditech.webp",
-        "mini-sim/assets/mesh/ships/previews/mik.webp",
-        "mini-sim/assets/mesh/ships/previews/packlite.webp",
-        "mini-sim/assets/mesh/ships/previews/pearce-f4.webp",
-        "mini-sim/assets/mesh/ships/previews/pearce-x5.webp",
-        "mini-sim/assets/mesh/ships/previews/pearce-x6.webp",
-        "mini-sim/assets/mesh/ships/previews/rainbow-arc.webp",
-        "mini-sim/assets/mesh/ships/previews/rainbow-chi.webp",
-        "mini-sim/assets/mesh/ships/previews/rainbow-om.webp",
-        "mini-sim/assets/mesh/ships/previews/rainbow-phi.webp",
-        "mini-sim/assets/mesh/ships/previews/rayfam.webp",
-        "mini-sim/assets/mesh/ships/previews/ruch-prototype.webp",
-        "mini-sim/assets/mesh/ships/previews/ruch.webp",
-        "mini-sim/assets/mesh/ships/previews/scud.webp",
-        "mini-sim/assets/mesh/ships/previews/shipit.webp",
-        "mini-sim/assets/mesh/ships/previews/solos.webp",
-        "mini-sim/assets/mesh/ships/previews/unibomba.webp",
         "mini-sim/assets/mesh/ships/small/ambwe/ambwe_blue_flight.glb",
         "mini-sim/assets/mesh/ships/small/ambwe/ambwe_blue_off.glb",
         "mini-sim/assets/mesh/ships/small/ambwe/ambwe_silver_flight.glb",
@@ -1118,119 +1312,30 @@
         "mini-sim/assets/mesh/ships/small/arma/arma_teal_flight.glb",
         "mini-sim/assets/mesh/ships/small/arma/arma_teal_landed.glb",
         "mini-sim/assets/mesh/ships/small/arma/arma_teal_off.glb",
-        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_obsidian_flight.glb",
-        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_obsidian_off.glb",
-        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_red_flight.glb",
-        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_red_off.glb",
-        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_silver_flight.glb",
-        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_silver_off.glb",
         "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_black_cargo_open.glb",
         "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_blue_cargo_open.glb",
-        "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_blue_flight.glb",
-        "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_blue_off.glb",
         "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_red_cargo_open.glb",
-        "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_red_flight.glb",
-        "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_red_off.glb",
         "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_white_cargo_open.glb",
-        "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_white_flight.glb",
-        "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_white_off.glb",
-        "mini-sim/assets/mesh/ships/small/earp/earp_red_flight.glb",
-        "mini-sim/assets/mesh/ships/small/earp/earp_red_off.glb",
-        "mini-sim/assets/mesh/ships/small/earp/earp_silver_flight.glb",
-        "mini-sim/assets/mesh/ships/small/earp/earp_silver_off.glb",
-        "mini-sim/assets/mesh/ships/small/earp/earp_white_flight.glb",
-        "mini-sim/assets/mesh/ships/small/earp/earp_white_off.glb",
         "mini-sim/assets/mesh/ships/small/feist_darker_gray/feist_gray_asteroid.glb",
         "mini-sim/assets/mesh/ships/small/feist_darker_gray/feist_gray_parked.glb",
         "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_orange_rig.glb",
-        "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_white_flight.glb",
-        "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_white_mech.glb",
         "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_white_rig.glb",
-        "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_yellow_flight.glb",
-        "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_yellow_mech.glb",
         "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_yellow_rig.glb",
-        "mini-sim/assets/mesh/ships/small/meditech/medtech_red_flight.glb",
-        "mini-sim/assets/mesh/ships/small/meditech/medtech_red_off.glb",
-        "mini-sim/assets/mesh/ships/small/meditech/medtech_turquoise_flight.glb",
-        "mini-sim/assets/mesh/ships/small/meditech/medtech_turquoise_off.glb",
-        "mini-sim/assets/mesh/ships/small/meditech/medtech_white_flight.glb",
-        "mini-sim/assets/mesh/ships/small/meditech/medtech_white_off.glb",
         "mini-sim/assets/mesh/ships/small/mik/mik_garnet_flight.glb",
         "mini-sim/assets/mesh/ships/small/mik/mik_garnet_off.glb",
         "mini-sim/assets/mesh/ships/small/mik/mik_indigo_flight.glb",
         "mini-sim/assets/mesh/ships/small/mik/mik_indigo_off.glb",
         "mini-sim/assets/mesh/ships/small/mik/mik_pearl_flight.glb",
         "mini-sim/assets/mesh/ships/small/mik/mik_pearl_off.glb",
-        "mini-sim/assets/mesh/ships/small/pearce_x6/x6_graphite_flight.glb",
-        "mini-sim/assets/mesh/ships/small/pearce_x6/x6_graphite_off.glb",
-        "mini-sim/assets/mesh/ships/small/pearce_x6/x6_red_flight.glb",
-        "mini-sim/assets/mesh/ships/small/pearce_x6/x6_red_off.glb",
-        "mini-sim/assets/mesh/ships/small/pearce_x6/x6_white_flight.glb",
-        "mini-sim/assets/mesh/ships/small/pearce_x6/x6_white_off.glb",
-        "mini-sim/assets/mesh/ships/small/rayfam/rayfam_purple_flight.glb",
-        "mini-sim/assets/mesh/ships/small/rayfam/rayfam_purple_off.glb",
-        "mini-sim/assets/mesh/ships/small/rayfam/rayfam_teal_flight.glb",
-        "mini-sim/assets/mesh/ships/small/rayfam/rayfam_teal_off.glb",
-        "mini-sim/assets/mesh/ships/small/rayfam/rayfam_yellow_flight.glb",
-        "mini-sim/assets/mesh/ships/small/rayfam/rayfam_yellow_off.glb",
-        "mini-sim/assets/mesh/ships/wrecks/airbike.glb",
-        "mini-sim/assets/mesh/ships/wrecks/ambwe.glb",
-        "mini-sim/assets/mesh/ships/wrecks/arma.glb",
-        "mini-sim/assets/mesh/ships/wrecks/armstrong.glb",
-        "mini-sim/assets/mesh/ships/wrecks/busan-pulse.glb",
-        "mini-sim/assets/mesh/ships/wrecks/busan-thrill.glb",
-        "mini-sim/assets/mesh/ships/wrecks/calico-evac.glb",
         "mini-sim/assets/mesh/ships/wrecks/calico-hero.glb",
-        "mini-sim/assets/mesh/ships/wrecks/earp.glb",
-        "mini-sim/assets/mesh/ships/wrecks/feist.glb",
-        "mini-sim/assets/mesh/ships/wrecks/imp-tap.glb",
         "mini-sim/assets/mesh/ships/wrecks/imp-tip.glb",
-        "mini-sim/assets/mesh/ships/wrecks/jetjet.glb",
-        "mini-sim/assets/mesh/ships/wrecks/lowbie.glb",
         "mini-sim/assets/mesh/ships/wrecks/mamba-ex.glb",
-        "mini-sim/assets/mesh/ships/wrecks/mamba.glb",
-        "mini-sim/assets/mesh/ships/wrecks/maxhog.glb",
-        "mini-sim/assets/mesh/ships/wrecks/meditech.glb",
-        "mini-sim/assets/mesh/ships/wrecks/mik.glb",
-        "mini-sim/assets/mesh/ships/wrecks/niruch.glb",
-        "mini-sim/assets/mesh/ships/wrecks/opal.glb",
-        "mini-sim/assets/mesh/ships/wrecks/packlite.glb",
-        "mini-sim/assets/mesh/ships/wrecks/pearce-f4.glb",
         "mini-sim/assets/mesh/ships/wrecks/pearce-x4.glb",
-        "mini-sim/assets/mesh/ships/wrecks/pearce-x5.glb",
-        "mini-sim/assets/mesh/ships/wrecks/pearce-x6.glb",
-        "mini-sim/assets/mesh/ships/wrecks/rainbow-arc.glb",
-        "mini-sim/assets/mesh/ships/wrecks/rainbow-chi.glb",
-        "mini-sim/assets/mesh/ships/wrecks/rainbow-om.glb",
         "mini-sim/assets/mesh/ships/wrecks/rainbow-phi.glb",
-        "mini-sim/assets/mesh/ships/wrecks/rayfam.glb",
-        "mini-sim/assets/mesh/ships/wrecks/ruch-prototype.glb",
-        "mini-sim/assets/mesh/ships/wrecks/ruch.glb",
-        "mini-sim/assets/mesh/ships/wrecks/scud.glb",
-        "mini-sim/assets/mesh/ships/wrecks/shipit.glb",
-        "mini-sim/assets/mesh/ships/wrecks/solos.glb",
         "mini-sim/assets/mesh/ships/wrecks/unibomba.glb",
-        "mini-sim/assets/mesh/ships/xsmall/Fimbul Lowbie/hovercar_red_orange.glb",
-        "mini-sim/assets/mesh/ships/xsmall/Fimbul Lowbie/hovercar_red_violet.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_blue_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_blue_parked.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_gold_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_gold_parked.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_ivory_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_ivory_parked.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_red_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_red_parked.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_silver_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_silver_parked.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_teal_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_teal_parked.glb",
         "mini-sim/assets/mesh/ships/xsmall/maxhog/maxhog_blue_rig.glb",
         "mini-sim/assets/mesh/ships/xsmall/maxhog/maxhog_red_rig.glb",
         "mini-sim/assets/mesh/ships/xsmall/maxhog/maxhog_white_rig.glb",
-        "mini-sim/assets/mesh/ships/xsmall/niruch/niruch_gold_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/niruch/niruch_gold_off.glb",
-        "mini-sim/assets/mesh/ships/xsmall/niruch/niruch_silver_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/niruch/niruch_silver_off.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_blue_attack_flight.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_blue_attack_off.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_blue_ground_flight.glb",
@@ -1238,77 +1343,29 @@
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_blue_rig.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_neon_attack_flight.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_neon_attack_off.glb",
-        "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_neon_compact_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_neon_compact_off.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_neon_ground_flight.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_neon_ground_off.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_neon_rig.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_red_attack_flight.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_red_attack_off.glb",
-        "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_red_compact_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_red_compact_off.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_red_ground_flight.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_red_ground_off.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_red_rig.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_white_attack_flight.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_white_attack_off.glb",
-        "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_white_compact_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_white_compact_off.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_white_ground_flight.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_white_ground_off.glb",
         "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_white_rig.glb",
-        "mini-sim/assets/mesh/ships/xsmall/scud/scud_orange_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/scud/scud_orange_off.glb",
-        "mini-sim/assets/mesh/ships/xsmall/scud/scud_silver_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/scud/scud_silver_off.glb",
-        "mini-sim/assets/mesh/ships/xsmall/scud/scud_teal_flight.glb",
-        "mini-sim/assets/mesh/ships/xsmall/scud/scud_teal_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/busan_pulse/busan_pulse_blue_active.glb",
         "mini-sim/assets/mesh/ships/xxsmall/busan_pulse/busan_pulse_graphite_active.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/busan_pulse/busan_pulse_graphite_flight.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/busan_pulse/busan_pulse_graphite_folded.glb",
         "mini-sim/assets/mesh/ships/xxsmall/busan_pulse/busan_pulse_silver_active.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/busan_pulse/busan_pulse_silver_flight.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/busan_pulse/busan_pulse_silver_folded.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_black_start.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_blue_full.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_blue_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_blue_start.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_gray_full.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_gray_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_gray_start.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_orange_full.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_orange_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_orange_start.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_red_full.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_red_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_red_start.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_white_full.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_white_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_white_start.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_yellow_full.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_yellow_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_yellow_start.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/opal_jet/opal_jet_white_flight.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/opal_jet/opal_jet_white_off.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/opal_jet/opal_jet_yellow_flight.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/opal_jet/opal_jet_yellow_off.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_blue_off.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_blue_on.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_red_off.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_red_on.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_white_off.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_white_on.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_yellow_off.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_yellow_on.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/ruch/ruch_white_flight.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/ruch/ruch_white_off.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/ruch_prototype/ruch_white_flight.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/ruch_prototype/ruch_white_off.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/solos/solos_red_flight.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/solos/solos_red_off.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/solos/solos_silver_flight.glb",
-        "mini-sim/assets/mesh/ships/xxsmall/solos/solos_silver_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/unibomba/unibomba_olive_flight.glb",
         "mini-sim/assets/mesh/ships/xxsmall/unibomba/unibomba_olive_off.glb",
         "mini-sim/assets/mesh/ships/xxsmall/unibomba/unibomba_red_flight.glb",
@@ -1320,7 +1377,7 @@
     {
       "id": "AUDIT-LOSS#287:assets/mesh/twinsun_characters_test",
       "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "reason": "Reviewed #352: three blockout GLBs are byte-identical to the loaded first-planet/mesh/{hooded,one_eye,sphere_bot}.glb. The PNGs are authoring references, GLBs have no embedded images; retain sources without a second runtime load.",
       "files": [
         "mini-sim/assets/mesh/twinsun_characters_test/hooded_traveller_blockout.glb",
         "mini-sim/assets/mesh/twinsun_characters_test/hooded_traveller_blockout.png",
@@ -1341,11 +1398,10 @@
     {
       "id": "AUDIT-LOSS#287:assets/mesh/twinsun_pack01",
       "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "reason": "Reviewed #380: three assembled amber/cyan/violet GLBs byte-identical to actual preview consumers, no duplicate loads. 23 individual assembly components retained as authoring parts, not new scene props. Green integrated separately.",
       "files": [
         "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/assembled/crystal_rock_amber.glb",
         "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/assembled/crystal_rock_cyan.glb",
-        "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/assembled/crystal_rock_green.glb",
         "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/assembled/crystal_rock_violet.glb",
         "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/parts/crystal_main_amber.glb",
         "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/parts/crystal_main_cyan.glb",
@@ -1396,7 +1452,7 @@
     {
       "id": "AUDIT-LOSS#287:assets/ring-bosses",
       "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "reason": "Remaining stock: six active phase GLBs reconciled separately in RING-BOSS-PHASES (#354). Other source art/rear forms/old models still require individual consumer verification.",
       "files": [
         "mini-sim/assets/ring-bosses/boss-1-roller@1024.webp",
         "mini-sim/assets/ring-bosses/boss-1-roller@512.png",
@@ -1410,18 +1466,12 @@
         "mini-sim/assets/ring-bosses/boss-5-runner@512.png",
         "mini-sim/assets/ring-bosses/boss-6-stalker@1024.webp",
         "mini-sim/assets/ring-bosses/boss-6-stalker@512.png",
-        "mini-sim/assets/ring-bosses/mesh/boss-1-roller.glb",
         "mini-sim/assets/ring-bosses/mesh/boss-2-walker.glb",
         "mini-sim/assets/ring-bosses/mesh/boss-3-orbiter.glb",
         "mini-sim/assets/ring-bosses/mesh/boss-4-brawler.glb",
         "mini-sim/assets/ring-bosses/mesh/boss-5-runner.glb",
         "mini-sim/assets/ring-bosses/mesh/boss-6-stalker.glb",
         "mini-sim/assets/ring-bosses/mesh/maze/maze-shadow-minion.glb",
-        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-2-walker.glb",
-        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-3-orbiter.glb",
-        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-4-brawler.glb",
-        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-5-runner.glb",
-        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-6-stalker.glb",
         "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-form-sheet.png",
         "mini-sim/assets/ring-bosses/mesh/rear-forms/phase-2-roller-rear.glb",
         "mini-sim/assets/ring-bosses/mesh/rear-forms/phase-2-walker-rear.glb",
@@ -1434,7 +1484,6 @@
         "mini-sim/assets/ring-bosses/mesh/rear-forms/rear-mech-study.glb",
         "mini-sim/assets/ring-bosses/mesh/ring-bosses-mesh-sheet.png",
         "mini-sim/assets/ring-bosses/mesh/transform.gif",
-        "mini-sim/assets/ring-bosses/mobs.webp",
         "mini-sim/assets/ring-bosses/phase-art-rear/phase-2-roller-rear@1024.webp",
         "mini-sim/assets/ring-bosses/phase-art-rear/phase-2-walker-rear@1024.webp",
         "mini-sim/assets/ring-bosses/phase-art-rear/phase-3-orbiter-rear@1024.webp",
@@ -1451,6 +1500,27 @@
         "mini-sim/assets/ring-bosses/phase-art/phase-5-runner@1024.webp",
         "mini-sim/assets/ring-bosses/phase-art/phase-6-stalker@1024.webp",
         "mini-sim/assets/ring-bosses/video/brawler-poses.jpg"
+      ]
+    },
+    {
+      "id": "RING-BOSS-PHASES",
+      "status": "consumer",
+      "reason": "Six existing Ring boss phase GLBs selected by ringBossModelPaths; #354 scopes cache and raw GLTF cleanup to a Ring world. Live/browser parity pending.",
+      "consumer": {
+        "source": "mini-sim/assets/js/ring-platformer.js",
+        "anchors": [
+          "const ringBossModelPaths = [",
+          "loadRingBossGltf(world,path)",
+          "disposeRingBossModels(worldState)"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/ring-bosses/mesh/boss-1-roller.glb",
+        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-2-walker.glb",
+        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-3-orbiter.glb",
+        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-4-brawler.glb",
+        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-5-runner.glb",
+        "mini-sim/assets/ring-bosses/mesh/phase-forms/phase-6-stalker.glb"
       ]
     },
     {
@@ -1490,25 +1560,29 @@
     },
     {
       "id": "AUDIT-LOSS#287:assets/textures",
-      "status": "stock",
-      "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
+      "status": "consumer",
+      "reason": "0.17.81 #350: verified existing Ring cell atlas loader; cutouts reduced to 64px, role repeats preserved, disposed-world guard. Browser parity pending.",
       "files": [
         "mini-sim/assets/textures/ring-tiles.webp"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/ring-platformer.js",
+        "anchors": [
+          "function loadRingTiles()",
+          "ringTiles.canvases=cutouts",
+          "tiles.get(wallTile, \"wall\")"
+        ]
+      }
     },
     {
       "id": "AUDIT-LOSS#287:library/coastal_environment",
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/lighthouse.glb",
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/lighthouse_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/navigation_buoy_red.glb",
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/navigation_buoy_red_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/palm_tree.glb",
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/palm_tree_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/preview.jpg",
-        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/race_finish_gate.glb",
         "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/race_finish_gate_depth.png"
       ]
     },
@@ -1523,28 +1597,21 @@
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/barrier_sandstone_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/bridge_support.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/bridge_support_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_green.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_green_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_yellow.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_yellow_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/dock_platform.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/dock_platform_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/dock_straight.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/dock_straight_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/driftwood.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/driftwood_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/life_ring.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/life_ring_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/preview.jpg",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/rock_cluster.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/rock_cluster_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/sea_rock_arch.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/sea_rock_arch_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/shore_rocks.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/shore_rocks_depth.png",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/small_sand_islet.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/small_sand_islet_depth.png",
-        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/wooden_boat.glb",
         "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/wooden_boat_depth.png"
       ]
     },
@@ -1553,30 +1620,18 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
-        "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_round.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_round_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_tall.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_tall_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cactus_branching.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_branching_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cactus_cluster_spires.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cactus_cluster_spires_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cairn_low.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cairn_low_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cairn_tall.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cairn_tall_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/cairn_wide.glb",
         "mini-sim/first-planet/mesh/library/desert_details/cairn_wide_depth.png",
         "mini-sim/first-planet/mesh/library/desert_details/preview.jpg",
-        "mini-sim/first-planet/mesh/library/desert_details/rocks_gray.glb",
         "mini-sim/first-planet/mesh/library/desert_details/rocks_gray_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/rocks_sandstone.glb",
         "mini-sim/first-planet/mesh/library/desert_details/rocks_sandstone_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/shrub_dry.glb",
         "mini-sim/first-planet/mesh/library/desert_details/shrub_dry_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/shrub_green.glb",
         "mini-sim/first-planet/mesh/library/desert_details/shrub_green_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_details/shrub_sage.glb",
         "mini-sim/first-planet/mesh/library/desert_details/shrub_sage_depth.png"
       ]
     },
@@ -1617,14 +1672,10 @@
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_orchid_palms_depth.png",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_rare_bloom.glb",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/oasis_rare_bloom_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_pink.glb",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_pink_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_purple.glb",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_purple_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_white.glb",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_white_depth.png",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/preview.jpg",
-        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/rare_turquoise_bloom.glb",
         "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/rare_turquoise_bloom_depth.png"
       ]
     },
@@ -1633,30 +1684,21 @@
       "status": "stock",
       "reason": "Existing baseline, exact file list. Consumer not yet established by this audit; some may be loaded dynamically or be intentional reference material. Review actual scene/catalog/loader; do not delete or count as unused merely from this status.",
       "files": [
-        "mini-sim/first-planet/mesh/library/desert_pack01/barrel_cactus_flower.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/barrel_cactus_flower_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/cactus_cluster.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/cactus_cluster_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/cactus_tall.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/cactus_tall_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/dead_desert_tree.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/dead_desert_tree_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_market_awning.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_market_awning_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/desert_pyramid.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_pyramid_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_race_banner.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/desert_race_banner_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/preview.jpg",
-        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_arch.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_arch_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_boulders.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_boulders_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_column.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_column_depth.png",
         "mini-sim/first-planet/mesh/library/desert_pack01/small_oasis.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/small_oasis_depth.png",
-        "mini-sim/first-planet/mesh/library/desert_pack01/stepped_desert_temple.glb",
         "mini-sim/first-planet/mesh/library/desert_pack01/stepped_desert_temple_depth.png"
       ]
     },
@@ -1676,6 +1718,726 @@
         "mini-sim/first-planet/public/og.jpg",
         "mini-sim/first-planet/public/x-banner.jpg"
       ]
+    },
+    {
+      "id": "T16-ATLAS-REF",
+      "status": "stock",
+      "reason": "Reviewed #305: 256x256 authoring palette only. Actual four GLBs have no UVs or image references; forcing this PNG onto them would add texture cost without intended visual effect. Retain explicit reference; no runtime consumer claimed.",
+      "files": [
+        "mini-sim/assets/mesh/warp_bodies/warp-bodies-atlas.png"
+      ]
+    },
+    {
+      "id": "T19-T21-ENFORCER",
+      "status": "stock",
+      "reason": "Reviewed #310: Calico Enforcer has no current ship catalogue family. Keep both lightweight variants until an authorized playable/parked consumer exists; no invented catalogue entry.",
+      "files": [
+        "mini-sim/assets/mesh/ships/lod/calico_enforcer_lod1.glb",
+        "mini-sim/assets/mesh/ships/lod/calico_enforcer_lod2.glb"
+      ]
+    },
+    {
+      "id": "SUPAFLEX-V2-FUTURE-MOBS",
+      "status": "stock",
+      "reason": "Reviewed #312: ghost g/tank t lack MobKind/core rules. Retain models, do not introduce enemies without gameplay design.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_g.glb",
+        "mini-sim/first-planet/mesh/library/supaflex/mobs-v2/supaflex_mob_t.glb"
+      ]
+    },
+    {
+      "id": "TWINSUN-SCENERY-VARIANTS",
+      "status": "consumer",
+      "reason": "0.17.40 #314: three genuinely different vertex-color GLBs replace three decorative Twinsun placements; original aliases and quest items retained; browser pending.",
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "loadTwinsunVariant(\"twinsun_pack02/mushrooms_violet.glb\"",
+          "loadTwinsunVariant(\"twinsun_pack03/fan_shell.glb\"",
+          "loadTwinsunVariant(\"twinsun_pack02/crystal_pedestal.glb\"",
+          "drop(violetShroom ?? shroom",
+          "drop(fanShell ?? coral",
+          "drop(crystalPedestal ?? crabHouses[2].shellOnly()"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/twinsun_pack02/mushrooms_violet.glb",
+        "mini-sim/assets/mesh/twinsun_pack03/fan_shell.glb",
+        "mini-sim/assets/mesh/twinsun_pack02/crystal_pedestal.glb"
+      ]
+    },
+    {
+      "id": "ASTEROID-VARIETY-EXTRA",
+      "status": "consumer",
+      "reason": "0.17.41 #315: four previously absent 5120-triangle, one-primitive 256px silhouettes, max two replacements per open sector, original physical slots/fallback intact.",
+      "consumer": {
+        "source": "mini-sim/assets/js/sector-space.js",
+        "anchors": [
+          "var STOCK_ROCK_VARIANTS =",
+          "dressStockRocks(info, rocks);",
+          "var requested=r.stockModel||r.model"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/asteroid_variety/large_03.glb",
+        "mini-sim/assets/mesh/asteroid_variety/large_04.glb",
+        "mini-sim/assets/mesh/asteroid_variety/medium_04.glb",
+        "mini-sim/assets/mesh/asteroid_variety/small_04.glb"
+      ]
+    },
+    {
+      "id": "ASTEROID-EXISTING-SECTOR-SETS",
+      "status": "consumer",
+      "reason": "0.17.45 #319: 19 existing model consumers verified in seeded plans; actual resource lifecycle optimized (per-sector cache, source vs instance disposal, stale-load guard). Not new visual integrations. Browser pending.",
+      "consumer": {
+        "source": "mini-sim/assets/js/sector-space.js",
+        "anchors": [
+          "loadGlb(THREE, requested)",
+          "mine.glbCache",
+          "releaseSectorTree(source,true,seen)"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_01.glb",
+        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_02.glb",
+        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_03.glb",
+        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_04.glb",
+        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_05.glb",
+        "mini-sim/assets/mesh/asteroid_clusters_v2/cluster_06.glb",
+        "mini-sim/assets/mesh/asteroid_giants/giant_01.glb",
+        "mini-sim/assets/mesh/asteroid_giants/giant_02.glb",
+        "mini-sim/assets/mesh/asteroid_giants/giant_03.glb",
+        "mini-sim/assets/mesh/asteroid_giants/giant_04.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes/bent.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes/bilobed.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes/crater.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes/shard.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes_2/bitten.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes_2/broken_plate.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes_2/crooked.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes_2/pitted.glb",
+        "mini-sim/assets/mesh/asteroid_strange_shapes_2/saddle.glb"
+      ]
+    },
+    {
+      "id": "RING-MOB-ATLAS",
+      "status": "consumer",
+      "reason": "0.17.46 #320: existing Ring pig art now one shared 512px GPU atlas + nine UV geometries. No AI/facing/hitbox changes. Browser pending.",
+      "consumer": {
+        "source": "mini-sim/assets/js/ring-platformer.js",
+        "anchors": [
+          "ringBossAssetUrl(\"ring-bosses/mobs.webp\")",
+          "mobArt.geometries.get(kindIndex)",
+          "material.map=tex",
+          "new THREE.Mesh(mobGeometry(kindIndex), material)"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/ring-bosses/mobs.webp"
+      ]
+    },
+    {
+      "id": "STOCK-RACE-LEGACY-PROPS",
+      "status": "consumer",
+      "reason": "0.17.48: five texture-free authored GLBs replace existing compatible flat-lap primitives; Fable dead tree migrated to island in 0.17.53.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/palm_tree.glb",
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/navigation_buoy_red.glb",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/rock_cluster.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_tall.glb",
+        "mini-sim/first-planet/mesh/library/desert_pack01/desert_pyramid.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "raceLegacyPropPlan(sceneryPlanet,track,props)",
+          "variantPlanFiles=variants.map(p=>p.file)",
+          "variants.includes(spec)",
+          "retire(fallback)"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-TWINSUN-SCATTER-VARIANTS",
+      "status": "consumer",
+      "reason": "0.17.49: four authored models replace one existing scatter instance each on Twinsun, no new sites, <=4500 triangles combined per role, browser acceptance pending.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_details/cactus_cluster_spires.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/rocks_sandstone.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/cactus_barrel_round.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/shrub_sage.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "desertScatterVariant(planet.id,index,context.planetSeed)",
+          "loadStockMesh(variantFile,height)",
+          "scatterVariantFits(placed.length,triangles,propTriangles(candidate))",
+          "batchOf(variant,placed.slice(primaryCount),primaryCount,variantFile)"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-TWINSUN-OASIS-FLOWERS",
+      "status": "consumer",
+      "reason": "0.17.50: four small texture-free ornamental flowers replace existing fern spots on Twinsun. No quest plant or extra placement. Browser acceptance pending.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_pink.glb",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_purple.glb",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/orchid_white.glb",
+        "mini-sim/first-planet/mesh/library/desert_oasis_pack/desert_oasis_pack/rare_turquoise_bloom.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "oasisFlowerPlan(planet.id)",
+          "loadStockMesh(spec.file,spec.height)",
+          "drop(flower??fern, x, z, yaw)",
+          "pivot.name=spec.file"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-RACE-COAST-DESERT-PROPS",
+      "status": "consumer",
+      "reason": "0.17.51: six additional lightweight authored models replace compatible existing lap scenery slots; map-road scenes unchanged; actual Twinsun/Ioki browser assertions added.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_green.glb",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/buoy_yellow.glb",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/shore_rocks.glb",
+        "mini-sim/first-planet/mesh/library/desert_pack01/barrel_cactus_flower.glb",
+        "mini-sim/first-planet/mesh/library/desert_pack01/stepped_desert_temple.glb",
+        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_column.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/race-scenery.ts",
+        "anchors": [
+          "raceLegacyPropPlan(planet:string|undefined,track:Track,props:SceneryProp[])",
+          "buoy_green.glb",
+          "barrel_cactus_flower.glb",
+          "reserved.add(slot)"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-JETJET-SHOWCASE-COLOR-PAIRS",
+      "status": "consumer",
+      "reason": "0.17.52: seeded existing asteroid showroom Jetjet uses one of five additional paired parked/flight colorways. Default pilot and race selection unchanged; no added hull count, texture-free, browser acceptance pending.",
+      "files": [
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_blue_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_blue_parked.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_gold_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_gold_parked.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_ivory_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_ivory_parked.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_red_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_red_parked.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_silver_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_silver_parked.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "showcaseShip(\"jetjet\",context.planetSeed??0)",
+          "parkedFile: spec.file, flightFile: spec.flightFile",
+          "showcaseJetjet=parked[parked.length-1]",
+          "loader.loadAsync(shipUrl(near.flightFile))"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-FABLE-DEAD-TREE",
+      "status": "consumer",
+      "reason": "0.17.53: dead tree moved from unreachable Fable flat lap into an existing tree spot in the playable Fable island. No extra site; browser acceptance pending.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_pack01/dead_desert_tree.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "deadTreeFile=\"desert_pack01/dead_desert_tree.glb\"",
+          "planet.id===\"fable\"?loadStockMesh(deadTreeFile,4.8)",
+          "pivot.name=deadTreeFile;fableDeadTree=true"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-ISLAND-BERTH-COLOR-PAIRS",
+      "status": "consumer",
+      "reason": "0.17.54 #322: 18 texture-free GLBs, paired seeded variants of existing five berth families, no extra hulls, pilot defaults unchanged, browser proof pending.",
+      "files": [
+        "mini-sim/assets/mesh/ships/xxsmall/busan_pulse/busan_pulse_graphite_folded.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/busan_pulse/busan_pulse_graphite_flight.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/busan_pulse/busan_pulse_silver_folded.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/busan_pulse/busan_pulse_silver_flight.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/ruch/ruch_white_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/ruch/ruch_white_flight.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/opal_jet/opal_jet_white_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/opal_jet/opal_jet_white_flight.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/opal_jet/opal_jet_yellow_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/opal_jet/opal_jet_yellow_flight.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/solos/solos_red_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/solos/solos_red_flight.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/solos/solos_silver_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/solos/solos_silver_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/niruch/niruch_gold_off.glb",
+        "mini-sim/assets/mesh/ships/xsmall/niruch/niruch_gold_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/niruch/niruch_silver_off.glb",
+        "mini-sim/assets/mesh/ships/xsmall/niruch/niruch_silver_flight.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "islandBerthShip(base,planet.id,context.planetSeed??0)",
+          "parkedFile: spec.file, flightFile: spec.flightFile",
+          "berthVariants.push",
+          "loader.loadAsync(shipUrl(near.flightFile))"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-TWINSUN-CAIRN-SHRUB",
+      "status": "consumer",
+      "reason": "0.17.89 #357: four texture-free seed-selected variants replace one existing rock or shrub instance; same positions and actual triangle cap, browser pending.",
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "desertScatterVariant(planet.id,index,context.planetSeed)",
+          "loadStockMesh(variantFile,height)",
+          "scatterVariantFits(placed.length,triangles,propTriangles(candidate))",
+          "batchOf(variant,placed.slice(primaryCount),primaryCount,variantFile)"
+        ]
+      },
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_details/cairn_low.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/cairn_tall.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/cairn_wide.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/shrub_green.glb"
+      ]
+    },
+    {
+      "id": "STOCK-COAST-FINISH",
+      "status": "consumer",
+      "reason": "0.17.93 #360: replaces flat unassigned coast finish arch; own checker; stale load guard and existing baked mesh retirement.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/race_finish_gate.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "coastFinishPlan(sceneryPlanet,track)",
+          "if(coastGate)void attach(coastGate.file",
+          "const old=gantry.children.slice();",
+          "retireMany(old)"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-COAST-LIGHTHOUSE",
+      "status": "consumer",
+      "reason": "0.17.97 #363: one actual coastal shore model in existing shore pipeline; 864 triangles, no embedded images; browser pending.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/coastal_environment/coastal_environment/lighthouse.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "const shore=raceShorePlan(sceneryPlanet,track);",
+          "shoreLoader.loadAsync(libraryUrl(spec.file))",
+          "mesh.userData.raceShoreFile=spec.file"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-COAST-ROAD-SKIN",
+      "status": "consumer",
+      "reason": "Existing GLB palette/geometry reader confirmed, 0.17.97 isolates late refresh from decor. Not a new model.",
+      "files": [
+        "mini-sim/assets/mesh/coast_straight.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "const trackPieceUrl = propUrl(file);",
+          "trackSkins.set(file, { ...read",
+          "skinnedRoad(track, skin"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-CITY-ARCH",
+      "status": "consumer",
+      "reason": "Existing city arch model consumer confirmed; no duplicate new model.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_arch.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "vehicleLoader.loadAsync(libraryUrl(\"desert_pack01/sandstone_arch.glb\"))",
+          "const mesh = bakeOwned(gltf.scene, a.span + 2, \"xz\");",
+          "holder.add(mesh);"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-SHIP-MENU-PREVIEWS",
+      "status": "consumer",
+      "reason": "33 existing catalogue previews, exact asset index lookup and active selected hull renderer 0.17.98; no extra WebGL. Not new assets.",
+      "files": [
+        "mini-sim/assets/mesh/ships/previews/airbike.webp",
+        "mini-sim/assets/mesh/ships/previews/ambwe.webp",
+        "mini-sim/assets/mesh/ships/previews/arma.webp",
+        "mini-sim/assets/mesh/ships/previews/armstrong.webp",
+        "mini-sim/assets/mesh/ships/previews/busan-pulse.webp",
+        "mini-sim/assets/mesh/ships/previews/busan-thrill.webp",
+        "mini-sim/assets/mesh/ships/previews/calico-evac.webp",
+        "mini-sim/assets/mesh/ships/previews/calico-hero.webp",
+        "mini-sim/assets/mesh/ships/previews/earp.webp",
+        "mini-sim/assets/mesh/ships/previews/feist.webp",
+        "mini-sim/assets/mesh/ships/previews/imp-tap.webp",
+        "mini-sim/assets/mesh/ships/previews/imp-tip.webp",
+        "mini-sim/assets/mesh/ships/previews/lowbie.webp",
+        "mini-sim/assets/mesh/ships/previews/mamba-ex.webp",
+        "mini-sim/assets/mesh/ships/previews/mamba.webp",
+        "mini-sim/assets/mesh/ships/previews/maxhog.webp",
+        "mini-sim/assets/mesh/ships/previews/meditech.webp",
+        "mini-sim/assets/mesh/ships/previews/mik.webp",
+        "mini-sim/assets/mesh/ships/previews/packlite.webp",
+        "mini-sim/assets/mesh/ships/previews/pearce-f4.webp",
+        "mini-sim/assets/mesh/ships/previews/pearce-x5.webp",
+        "mini-sim/assets/mesh/ships/previews/pearce-x6.webp",
+        "mini-sim/assets/mesh/ships/previews/rainbow-arc.webp",
+        "mini-sim/assets/mesh/ships/previews/rainbow-chi.webp",
+        "mini-sim/assets/mesh/ships/previews/rainbow-om.webp",
+        "mini-sim/assets/mesh/ships/previews/rainbow-phi.webp",
+        "mini-sim/assets/mesh/ships/previews/rayfam.webp",
+        "mini-sim/assets/mesh/ships/previews/ruch-prototype.webp",
+        "mini-sim/assets/mesh/ships/previews/ruch.webp",
+        "mini-sim/assets/mesh/ships/previews/scud.webp",
+        "mini-sim/assets/mesh/ships/previews/shipit.webp",
+        "mini-sim/assets/mesh/ships/previews/solos.webp",
+        "mini-sim/assets/mesh/ships/previews/unibomba.webp"
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/mini-sim.js",
+        "anchors": [
+          "const url = byName[(\"mesh/ships/previews/\" + ship.id + \".webp\").toLowerCase()];",
+          "const showPreview = () => renderShipPreview(preview, chosenFlight, english);",
+          "preview.appendChild(img);"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-RACE-WRECKS",
+      "status": "consumer",
+      "reason": "Existing reachable catalogue wrecks; race eligible families/HULKS or faction fighters, exact loader. #365 lifecycle repair; not new assets or browser verification.",
+      "files": [
+        "mini-sim/assets/mesh/ships/wrecks/busan-pulse.glb",
+        "mini-sim/assets/mesh/ships/wrecks/airbike.glb",
+        "mini-sim/assets/mesh/ships/wrecks/ruch.glb",
+        "mini-sim/assets/mesh/ships/wrecks/opal.glb",
+        "mini-sim/assets/mesh/ships/wrecks/ruch-prototype.glb",
+        "mini-sim/assets/mesh/ships/wrecks/solos.glb",
+        "mini-sim/assets/mesh/ships/wrecks/lowbie.glb",
+        "mini-sim/assets/mesh/ships/wrecks/maxhog.glb",
+        "mini-sim/assets/mesh/ships/wrecks/niruch.glb",
+        "mini-sim/assets/mesh/ships/wrecks/jetjet.glb",
+        "mini-sim/assets/mesh/ships/wrecks/pearce-x5.glb",
+        "mini-sim/assets/mesh/ships/wrecks/scud.glb",
+        "mini-sim/assets/mesh/ships/wrecks/busan-thrill.glb",
+        "mini-sim/assets/mesh/ships/wrecks/shipit.glb",
+        "mini-sim/assets/mesh/ships/wrecks/meditech.glb",
+        "mini-sim/assets/mesh/ships/wrecks/calico-evac.glb",
+        "mini-sim/assets/mesh/ships/wrecks/mamba.glb",
+        "mini-sim/assets/mesh/ships/wrecks/packlite.glb",
+        "mini-sim/assets/mesh/ships/wrecks/imp-tap.glb",
+        "mini-sim/assets/mesh/ships/wrecks/pearce-f4.glb",
+        "mini-sim/assets/mesh/ships/wrecks/rainbow-om.glb",
+        "mini-sim/assets/mesh/ships/wrecks/armstrong.glb",
+        "mini-sim/assets/mesh/ships/wrecks/rainbow-arc.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "for (const form of RACE_SHIP_FORMS)",
+          "await shape(form.wreckFile, form.nose, form.length)",
+          "vehicleLoader.loadAsync(shipUrl(ship.wreckFile))"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-BATTLE-WRECKS",
+      "status": "consumer",
+      "reason": "Existing reachable catalogue wrecks; race eligible families/HULKS or faction fighters, exact loader. #365 lifecycle repair; not new assets or browser verification.",
+      "files": [
+        "mini-sim/assets/mesh/ships/wrecks/pearce-x6.glb",
+        "mini-sim/assets/mesh/ships/wrecks/earp.glb",
+        "mini-sim/assets/mesh/ships/wrecks/rainbow-chi.glb",
+        "mini-sim/assets/mesh/ships/wrecks/rayfam.glb",
+        "mini-sim/assets/mesh/ships/wrecks/feist.glb",
+        "mini-sim/assets/mesh/ships/wrecks/mik.glb",
+        "mini-sim/assets/mesh/ships/wrecks/ambwe.glb",
+        "mini-sim/assets/mesh/ships/wrecks/arma.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/battle/battle-scene.ts",
+        "anchors": [
+          "loader.load(shipUrl(ship.wreckFile)",
+          "wreckTemplate(model).then((tpl)",
+          "root.add(copy)"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-AIRBIKE-BERTH-COLOR-PAIRS",
+      "status": "consumer",
+      "reason": "0.17.101 #367: six additional paired Airbike colors replace the existing island berth only. Actual GLB budget equal to black originals: 1536/1680 tris, 46/50 primitives, zero embedded images. Seed0 and pilot/race defaults unchanged. Browser evidence pending.",
+      "files": [
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_blue_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_blue_full.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_gray_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_gray_full.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_orange_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_orange_full.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_red_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_red_full.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_white_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_white_full.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_yellow_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/fimbul Airbike/airbike_yellow_full.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "let spec=islandBerthShip(base,planet.id,context.planetSeed??0);",
+          "gltf=await loader.loadAsync(shipUrl(spec.file));",
+          "parkedFile: spec.file, flightFile: spec.flightFile",
+          "loader.loadAsync(shipUrl(near.flightFile))"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-X4-SCUD-BERTH-COLOR-PAIRS",
+      "status": "consumer",
+      "reason": "0.17.102 #368: seven additional paired colorways replace existing island berths only. Actual GLB geometry budgets equal to default models, zero embedded images. Browser evidence pending.",
+      "files": [
+        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_blue_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_blue_on.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_red_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_red_on.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_white_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_white_on.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_yellow_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/pearce x 4/spacebike_yellow_on.glb",
+        "mini-sim/assets/mesh/ships/xsmall/scud/scud_orange_off.glb",
+        "mini-sim/assets/mesh/ships/xsmall/scud/scud_orange_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/scud/scud_silver_off.glb",
+        "mini-sim/assets/mesh/ships/xsmall/scud/scud_silver_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/scud/scud_teal_off.glb",
+        "mini-sim/assets/mesh/ships/xsmall/scud/scud_teal_flight.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "let spec=islandBerthShip(base,planet.id,context.planetSeed??0);",
+          "gltf=await loader.loadAsync(shipUrl(spec.file));",
+          "parkedFile: spec.file, flightFile: spec.flightFile",
+          "loader.loadAsync(shipUrl(near.flightFile))"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-RUCH-JETJET-THRILL-BERTH-PAIRS",
+      "status": "consumer",
+      "reason": "0.17.104 #370: five additional paired colorways replace existing island berths only. Actual GLB geometry budgets equal to default models, zero embedded images. Jetjet showroom sequence unchanged. Browser evidence pending.",
+      "files": [
+        "mini-sim/assets/mesh/ships/xxsmall/ruch_prototype/ruch_white_off.glb",
+        "mini-sim/assets/mesh/ships/xxsmall/ruch_prototype/ruch_white_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_teal_parked.glb",
+        "mini-sim/assets/mesh/ships/xsmall/jetjet/jetjet_teal_flight.glb",
+        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_obsidian_off.glb",
+        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_obsidian_flight.glb",
+        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_red_off.glb",
+        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_red_flight.glb",
+        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_silver_off.glb",
+        "mini-sim/assets/mesh/ships/small/busan_thrill/thrill_silver_flight.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "let spec=islandBerthShip(base,planet.id,context.planetSeed??0);",
+          "gltf=await loader.loadAsync(shipUrl(spec.file));",
+          "parkedFile: spec.file, flightFile: spec.flightFile",
+          "loader.loadAsync(shipUrl(near.flightFile))"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-DESERT-ICE-ROAD-SKINS",
+      "status": "consumer",
+      "reason": "0.17.106 #372: actual authored flat-lap skins, GLB 1860/1856 B, 36 triangles each, no images; selected lazily, numeric palette only, map road neutral. Browser acceptance pending.",
+      "files": [
+        "mini-sim/assets/mesh/desert_straight.glb",
+        "mini-sim/assets/mesh/ice_straight.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "const file = trackSkinFile(scenery.id, !!track.heightAt);",
+          "requestTrackSkin(file);",
+          "const trackPieceUrl = propUrl(file);",
+          "trackSkins.set(file, { ...read",
+          "skinnedRoad(track, skin"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-EARP-MEDITECH-X6-RAYFAM-SHIPIT-BERTH-PAIRS",
+      "status": "consumer",
+      "reason": "0.17.110 #376: 15 matched colorways replace existing island berths only, same GLB geometry and primitive budgets, zero images. Existing pad safety/claim checks and original default/race choice retained. Browser evidence pending.",
+      "files": [
+        "mini-sim/assets/mesh/ships/small/earp/earp_red_off.glb",
+        "mini-sim/assets/mesh/ships/small/earp/earp_red_flight.glb",
+        "mini-sim/assets/mesh/ships/small/earp/earp_silver_off.glb",
+        "mini-sim/assets/mesh/ships/small/earp/earp_silver_flight.glb",
+        "mini-sim/assets/mesh/ships/small/earp/earp_white_off.glb",
+        "mini-sim/assets/mesh/ships/small/earp/earp_white_flight.glb",
+        "mini-sim/assets/mesh/ships/small/meditech/medtech_red_off.glb",
+        "mini-sim/assets/mesh/ships/small/meditech/medtech_red_flight.glb",
+        "mini-sim/assets/mesh/ships/small/meditech/medtech_turquoise_off.glb",
+        "mini-sim/assets/mesh/ships/small/meditech/medtech_turquoise_flight.glb",
+        "mini-sim/assets/mesh/ships/small/meditech/medtech_white_off.glb",
+        "mini-sim/assets/mesh/ships/small/meditech/medtech_white_flight.glb",
+        "mini-sim/assets/mesh/ships/small/pearce_x6/x6_graphite_off.glb",
+        "mini-sim/assets/mesh/ships/small/pearce_x6/x6_graphite_flight.glb",
+        "mini-sim/assets/mesh/ships/small/pearce_x6/x6_red_off.glb",
+        "mini-sim/assets/mesh/ships/small/pearce_x6/x6_red_flight.glb",
+        "mini-sim/assets/mesh/ships/small/pearce_x6/x6_white_off.glb",
+        "mini-sim/assets/mesh/ships/small/pearce_x6/x6_white_flight.glb",
+        "mini-sim/assets/mesh/ships/small/rayfam/rayfam_purple_off.glb",
+        "mini-sim/assets/mesh/ships/small/rayfam/rayfam_purple_flight.glb",
+        "mini-sim/assets/mesh/ships/small/rayfam/rayfam_teal_off.glb",
+        "mini-sim/assets/mesh/ships/small/rayfam/rayfam_teal_flight.glb",
+        "mini-sim/assets/mesh/ships/small/rayfam/rayfam_yellow_off.glb",
+        "mini-sim/assets/mesh/ships/small/rayfam/rayfam_yellow_flight.glb",
+        "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_blue_off.glb",
+        "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_blue_flight.glb",
+        "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_red_off.glb",
+        "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_red_flight.glb",
+        "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_white_off.glb",
+        "mini-sim/assets/mesh/ships/small/calico_shipit/shipit_white_flight.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "let spec=islandBerthShip(base,planet.id,context.planetSeed??0);",
+          "gltf=await loader.loadAsync(shipUrl(spec.file));",
+          "parkedFile: spec.file, flightFile: spec.flightFile",
+          "loader.loadAsync(shipUrl(near.flightFile))"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-X5-LOWBIE-IMP-BERTH-VARIANTS",
+      "status": "consumer",
+      "reason": "0.17.112 #378: existing berth only, X5 compact and Imp paired variants; Lowbie reuses original off form. Same geometry/primitive budgets as originals, no embedded images. Browser proof pending.",
+      "files": [
+        "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_neon_compact_off.glb",
+        "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_neon_compact_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_red_compact_off.glb",
+        "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_red_compact_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_white_compact_off.glb",
+        "mini-sim/assets/mesh/ships/xsmall/pearce_x5/x5_white_compact_flight.glb",
+        "mini-sim/assets/mesh/ships/xsmall/Fimbul Lowbie/hovercar_red_orange.glb",
+        "mini-sim/assets/mesh/ships/xsmall/Fimbul Lowbie/hovercar_red_violet.glb",
+        "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_white_mech.glb",
+        "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_white_flight.glb",
+        "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_yellow_mech.glb",
+        "mini-sim/assets/mesh/ships/small/imp_tip_wings/imp_yellow_flight.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "let spec=islandBerthShip(base,planet.id,context.planetSeed??0);",
+          "gltf=await loader.loadAsync(shipUrl(spec.file));",
+          "parkedFile: spec.file, flightFile: spec.flightFile",
+          "loader.loadAsync(shipUrl(near.flightFile))"
+        ]
+      }
+    },
+    {
+      "id": "TWINSUN-PACK01-GREEN-CRYSTAL",
+      "status": "consumer",
+      "reason": "0.17.114 #380: odd Twinsun seed replaces existing decorative amber; baked 786 tris, zero images, same original budget; no quest or new slot. Browser evidence pending.",
+      "files": [
+        "mini-sim/assets/mesh/twinsun_pack01/twinsun_pack01/assembled/crystal_rock_green.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "const greenFile=twinsunDecorCrystal(planet.id,context.planetSeed);",
+          "greenFile?loadTwinsunVariant(greenFile,1.7,786)",
+          "const decorCrystal=drop(greenCrystal??crabHouses[0].shellOnly(), -20, 24, 0.4);"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-TWINSUN-ORIGINAL-DETAILS",
+      "status": "consumer",
+      "reason": "Dec09 original details become normal seed-selected alternatives instead of error-only fallback; exact GLB budget checked. Browser evidence pending.",
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "desertScatterVariant(planet.id,index,context.planetSeed)",
+          "loadStockMesh(variantFile,height)",
+          "scatterVariantFits(placed.length,triangles,propTriangles(candidate))",
+          "batchOf(variant,placed.slice(primaryCount),primaryCount,variantFile)"
+        ]
+      },
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_details/rocks_gray.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/cactus_branching.glb",
+        "mini-sim/first-planet/mesh/library/desert_details/shrub_dry.glb"
+      ]
+    },
+    {
+      "id": "STOCK-COAST-DOCK",
+      "status": "consumer",
+      "reason": "Dec09 original coastal pack, actual flat lap shore plan and existing loader, 492 triangles and zero images; visual confirmation pending.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/dock_straight.glb",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/dock_platform.glb",
+        "mini-sim/first-planet/mesh/library/coastal_pack02/coastal_pack02/wooden_boat.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/world.ts",
+        "anchors": [
+          "const shore=raceShorePlan(sceneryPlanet,track);",
+          "shoreLoader.loadAsync(libraryUrl(spec.file))",
+          "mesh.userData.raceShoreFile=spec.file;",
+          "here.add(mesh);"
+        ]
+      }
+    },
+    {
+      "id": "STOCK-DESERT-PACK01-SCATTER",
+      "status": "consumer",
+      "reason": "0.17.125 #391: original stock now selected in the normal existing Twinsun scatter roles, bounded by placement and triangle checks; no new sites.",
+      "files": [
+        "mini-sim/first-planet/mesh/library/desert_pack01/cactus_tall.glb",
+        "mini-sim/first-planet/mesh/library/desert_pack01/cactus_cluster.glb",
+        "mini-sim/first-planet/mesh/library/desert_pack01/sandstone_boulders.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/first-planet/src/game/island/scene.ts",
+        "anchors": [
+          "const variantFile=usedStock?desertScatterVariant(planet.id,index,context.planetSeed):undefined;",
+          "const candidate=await loadStockMesh(variantFile,height);",
+          "scatterVariantFits(placed.length,triangles,propTriangles(candidate))",
+          "batchOf(variant,placed.slice(primaryCount),primaryCount,variantFile)"
+        ]
+      }
     }
   ]
 }

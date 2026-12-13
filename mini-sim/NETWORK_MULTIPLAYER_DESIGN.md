@@ -79,3 +79,8 @@ The current `render.yaml` defines one Frankfurt **Free** Node web service. Curre
 - Add bounded JSON state size, per-room and global client caps, idle cleanup and metrics (active rooms, clients, tick duration, state bytes, outbound bytes).
 - Tests must cover separate locations ticking simultaneously, sequence replay, clamping, seed mismatch, caps, inactive retention, oversized state and reconnect semantics.
 - On the game server, validate each pilot's route and membership before recording their arrival. Authentication, persistence and synchronization of Mini-Sim scenes remain future work.
+
+
+## Owner 10.12 — spatial interest and observable neighbor events
+- Current/adjacent sector subscriptions based on stable sector IDs; proposed 1-cell neighboring radius, exact metric/visibility TBD by existing map. Server authoritative on arrivals, ships, base changes; send snapshot + ordered deltas and events with stable IDs, deduplicate/expire, interpolate actual peer positions; distant sectors outside interest do not stream full object/physics lists to client. Neighbor visuals derive from actual event (e.g. warp arrival) and observer visibility, not random decorative warp. Do not imply distant sector literally renders full scene.
+- Client streams current full scene, neighbors compact low-detail proxies; server or single-player local persistent world state owns base construction and logistics. Reentry resync authoritative state. Station portal epoch is authoritative active clock in shared mode, transit locks epoch/destination. Existing local NET-1 not production, no Galia/wallet/SAGE writes; scope #48/IDEA-090, DESIGN.

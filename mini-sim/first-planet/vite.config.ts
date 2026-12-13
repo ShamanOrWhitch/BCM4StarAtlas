@@ -149,13 +149,25 @@ function authPopupPlugin(): Plugin {
  * The same recursive asset paths are served by the preview and emitted by the WP build.
  */
 function firstPlanetMeshPlugin(): Plugin {
-  const meshRoot = resolve(fileURLToPath(new URL(".", import.meta.url)), "mesh");
+  const moduleRoot = resolve(fileURLToPath(new URL(".", import.meta.url)));
+  const meshRoot = resolve(moduleRoot, "mesh");
+  // The shared Mini-Sim models live next door. The WordPress build and the
+  // hosted preview serve them from their own host, so the standalone dev
+  // server has to answer for them too - otherwise every ship 404s here.
+  const sharedMeshRoot = resolve(moduleRoot, "../assets/mesh");
 
   return {
     name: "bcm-first-planet-owned-mesh",
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const rawPath = (req.url ?? "").split("?", 1)[0] ?? "";
+        // Vite serves files outside the app root as /@fs/... . Those are the
+        // shared Mini-Sim assets, not the island's own mesh, and they contain
+        // "/mesh/" in their path - so they must not be answered here.
+        if (rawPath.startsWith("/@")) {
+          next();
+          return;
+        }
         const match = rawPath.match(/(?:^|\/)mesh\/(.+)$/);
         if (!match) {
           next();
@@ -171,8 +183,12 @@ function firstPlanetMeshPlugin(): Plugin {
           return;
         }
         if (
-          !/^[a-z0-9_.-]+(?:\/[a-z0-9_.-]+)*\.glb$/i.test(name) ||
-          name.split("/").some((part) => part === "." || part === "..") ||
+          // The shared library has folders with spaces ("characters 3d"), so a
+          // segment may hold them - but never a path traversal. The ship
+          // controllers are plain scripts next to their models, so .js is
+          // served here as well.
+          !/^[^\\/]+(?:\/[^\\/]+)*\.(?:glb|png|jpg|jpeg|webp|js)$/i.test(name) ||
+          name.split("/").some((part) => part === "." || part === ".." || part === "") ||
           name.includes("\\")
         ) {
           res.statusCode = 404;
@@ -180,15 +196,33 @@ function firstPlanetMeshPlugin(): Plugin {
           return;
         }
 
-        const file = resolve(meshRoot, name);
+        // The island's own mesh wins; the shared library is the fallback.
+        const file = [meshRoot, sharedMeshRoot]
+          .map((root) => resolve(root, name))
+          .find((candidate) => {
+            try {
+              return statSync(candidate).isFile();
+            } catch {
+              return false;
+            }
+          });
+        if (!file) {
+          next();
+          return;
+        }
         try {
           const stat = statSync(file);
-          if (!stat.isFile()) {
-            next();
-            return;
-          }
+          const type = name.toLowerCase().endsWith(".glb")
+            ? "model/gltf-binary"
+            : name.toLowerCase().endsWith(".png")
+              ? "image/png"
+              : name.toLowerCase().endsWith(".webp")
+                ? "image/webp"
+                : name.toLowerCase().endsWith(".js")
+                  ? "text/javascript"
+                  : "image/jpeg";
           res.statusCode = 200;
-          res.setHeader("Content-Type", "model/gltf-binary");
+          res.setHeader("Content-Type", type);
           res.setHeader("Content-Length", String(stat.size));
           res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
           createReadStream(file).pipe(res);

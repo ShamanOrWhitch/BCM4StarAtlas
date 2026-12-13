@@ -178,3 +178,33 @@ test("crew-core owns the ledge grab: grab in the air, hang, climb with a jump, d
   const warp = read("mini-sim/assets/js/deep-space-warp.js") + "\n" + read("mini-sim/assets/js/ring-platformer.js");
   assert.match(warp, /BCMCrewCore\.crewLedgeStep\(/, "the Ring keeps its own ledge code instead of crew-core");
 });
+
+function exercisePhysicalRoutes(P,assert){
+ const wall=["..................","..................","........M.........","........M.........","........M.........","........M........."];
+ assert.equal(P.physicalPanelRoute(wall),false);
+ const open=Array(6).fill("..................");assert.equal(P.physicalPanelRoute(open,{dense:true,hatch:true}),true);
+ let total=0,carved=0,types=new Set();
+ for(let seed=1;seed<=15;seed++)for(let i=0;i<12;i++)for(let run=0;run<2;run++){
+   const cell={x:i,y:i%3,z:seed%5,open:{xn:true,xp:true,yp:i%3===0},astralMode:i%4===0?"dense":"normal"};
+   const p=P.buildPanel(seed*7919,cell,{run});
+   total++;carved+=Number(p.carved);p.chunks.forEach(x=>types.add(x));
+   assert.ok(P.physicalPanelRoute(p.grid,{dense:cell.astralMode==="dense",hatch:!!cell.open.yp}));
+ }
+ assert.ok(carved/total<.1,"fallback "+carved+"/"+total);assert.ok(types.size>=12);
+ return {total,carved,types:types.size};
+}
+
+test("Physical panel witness checks bidirectional doors, central hatch and dense gravity without flattening ordinary rooms",()=>exercisePhysicalRoutes(api(),assert));
+
+test("Ring entry and hatch keep both pilot arrival positions clear", () => {
+  const panels = api();
+  const body = { halfWidth: 0.36, height: 1.91 };
+  const entry = panels.buildPanel(4, { x: 0, y: 0, z: 0, open: { xp: true } }, { run: 1, entry: true });
+  const hatch = panels.buildPanel(11, { x: 0, y: 1, z: 0, open: { xp: true, yp: true } }, { run: 1 });
+  for (const [name, panel] of [["Ring entry", entry], ["floor hatch", hatch]]) {
+    for (const x of [9, 7.6]) {
+      assert.equal(panels.panelBodyBlocked(panel.grid, 0, x, 0, body), false, name + " overlaps a solid tile at " + x);
+      assert.equal(panels.sweepPanelBody(panel.grid, 0, x, 0, 0.12, "y", body).blocked, false);
+    }
+  }
+});

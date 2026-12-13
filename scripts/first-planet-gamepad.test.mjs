@@ -70,7 +70,7 @@ test("menu focus moves to the nearest button in the pushed direction (crew-core'
 });
 
 test("the island and the race bind the pad by their form; menus are marked; no per-game key table", () => {
-  assert.match(read("mini-sim/first-planet/src/components/desert-island.tsx"), /bindGamepad\(window, "island", \(\) => !!world\.sim\.dance\)/);
+  assert.match(read("mini-sim/first-planet/src/components/desert-island.tsx"), /bindGamepad\(window, "island", \(\) => !!world\.sim\.dance, /);
   assert.match(read("mini-sim/first-planet/src/components/shoal-race.tsx"), /bindGamepad\(window, "race"\)/);
   for (const file of ["desert-island.tsx", "shoal-race.tsx"]) assert.match(read("mini-sim/first-planet/src/components/" + file), /data-gamepad-menu/);
   const own = read("mini-sim/first-planet/src/game/gamepad.ts");
@@ -83,7 +83,7 @@ test("A selects the focused ship in the captain briefing", () => {
   const descriptors = Object.fromEntries(["document", "navigator"].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
   let chosen = null, frame, unbind;
   const button = { offsetParent: {}, setAttribute() {}, removeAttribute() {}, focus() {}, click() { chosen = "captain-ship"; } };
-  const menu = { offsetParent: {}, querySelectorAll: () => [button] };
+  const menu = { offsetParent: {}, closest:()=>null, querySelectorAll: () => [button] };
   const doc = { querySelectorAll: (selector) => selector === "[data-gamepad-menu]" && /\bdata-gamepad-menu\b/.test(opening) ? [menu] : [], createElement: () => ({}), head: { appendChild() {} } };
   try {
     Object.defineProperty(globalThis, "document", { configurable: true, value: doc });
@@ -118,4 +118,68 @@ test("two pads route to separate dancers and disconnect clears P2", () => {
     unbind?.();
     for (const [k, d] of Object.entries(descriptors)) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k];
   }
+});
+
+
+test("Orbis flight reserves the d-pad for spells, not thrust or yaw; A fires without lift", () => {
+  for (const i of [12,13,14,15]) assert.equal(pad.padKeys(gp({pressed:[i]}),"orbis").size,0,"spell direction must not produce flight movement");
+  assert.deepEqual([...pad.padKeys(gp({pressed:[0]}),"orbis")],["Space"]);
+  assert.deepEqual([...pad.padKeys(gp({axes:[0,0,0,-.8]}),"orbis")],["KeyR"]);
+  assert.deepEqual([...pad.padKeys(gp({axes:[0,0,0,.8]}),"orbis")],["KeyF"]);
+  assert.deepEqual([...pad.padKeys(gp({pressed:[8]}),"orbis")],[],"Back must not select a spell");
+  assert.ok(pad.padKeys(gp({pressed:[14]}),"island").has("KeyA"),"briefing/hack d-pad remains");
+  assert.ok(pad.padKeys(gp({pressed:[14]}),"race").has("KeyA"),"race unchanged");
+});
+
+test("actual poller switches flight and hack pad schemes without leaking d-pad movement", () => {
+  const descriptors=Object.fromEntries(["document","navigator"].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
+  let frame,unbind,form="orbis";
+  try {
+    Object.defineProperty(globalThis,"document",{configurable:true,value:{querySelectorAll:()=>[]}});
+    Object.defineProperty(globalThis,"navigator",{configurable:true,value:{getGamepads:()=>[gp({pressed:[12]})]}});
+    unbind=pad.bindGamepad({requestAnimationFrame(fn){frame=fn;return 1},cancelAnimationFrame(){}},()=>form);
+    frame(1000);assert.equal(pad.padHeld.size,0);
+    form="island";frame(1020);assert.ok(pad.padHeld.has("KeyW"));
+    form="orbis";frame(1040);assert.equal(pad.padHeld.size,0);
+  }finally{unbind?.();for(const [k,d] of Object.entries(descriptors))if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k]}
+});
+
+
+test("touch release preserves physical key and other touch owners; forced and dancer routing stay separate",()=>{
+ const a={},b={};
+ input.held.clear();input.clearTouchInput();input.padKeysHeld.clear();input.setDancePads(false,null);
+ try{
+  input.held.add("KeyW");input.pressTouch("KeyW",a);input.releaseTouch("KeyW",a);
+  assert.ok(input.activeKeys(false).has("KeyW"));
+  input.held.clear();
+  input.pressTouch("Space",a);input.pressTouch("Space",b);input.pressTouch("Space",a);
+  input.releaseTouch("Space",a);assert.ok(input.activeKeys(false).has("Space"));
+  input.releaseTouch("Space",a);assert.ok(input.activeKeys(false).has("Space"));
+  input.releaseTouch("Space",b);assert.ok(!input.activeKeys(false).has("Space"));
+  input.pressTouch("KeyE",a);input.padKeysHeld.add("KeyW");
+  assert.ok(input.activeKeys().has("KeyE")&&input.activeKeys().has("KeyW"));
+  assert.deepEqual([...input.activeKeys(false)],["KeyE"]);
+  input.setDancePads(true,new Set(["KeyQ"]));
+  assert.deepEqual([...input.danceKeys(0)],["KeyW"]);
+  assert.deepEqual([...input.danceKeys(1)],["KeyQ"]);
+  input.setDancePads(false,null);input.padKeysHeld.clear();
+  assert.deepEqual([...input.danceKeys(0)],["KeyE"]);
+  input.setForced(["KeyR"]);assert.deepEqual([...input.activeKeys()],["KeyR"]);input.setForced(null);
+  input.clearTouchInput();input.pressTouch("KeyE",b);input.releaseTouch("KeyE",a);
+  assert.ok(input.activeKeys().has("KeyE"),"stale owner cannot release a new gesture");
+  input.clearTouchInput();assert.equal(input.activeKeys().size,0);
+ }finally{input.held.clear();input.clearTouchInput();input.padKeysHeld.clear();input.setDancePads(false,null);input.setForced(null)}
+ const touch=read("mini-sim/first-planet/src/components/touch-pad.tsx");
+ assert.match(touch,/releaseTouch\(code, mine.current\)/);
+ assert.doesNotMatch(touch,/held\.(?:add|delete)\(/);
+});
+
+
+test("IDEA-064 lesson and music stick-clicks are edge-triggered, scoped to hall",()=>{
+ const gamepad=read("mini-sim/first-planet/src/game/gamepad.ts");
+ const island=read("mini-sim/first-planet/src/components/desert-island.tsx");
+ assert.match(gamepad,/c\.padButtonDown\(p, 10\) && !prev\.has\("pad:L3"\)/);
+ assert.match(gamepad,/inRoom && c\.padButtonDown\(p, 11\) && !prev\.has\("pad:R3"\)/);
+ assert.match(island,/world\.sim\.dance \|\| world\.sim\.onHallFloor\(\)/);
+ assert.match(island,/world\.sim\.dance\?\.mode !== "solo"/);
 });

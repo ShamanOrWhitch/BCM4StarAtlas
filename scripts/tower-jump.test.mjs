@@ -109,3 +109,187 @@ for (const species of ["Profound Punaab", "High Punaab", "Human"]) {
     }
   }
 }
+
+test("swept Tower contact catches a fast fall without snapping through a platform underside",()=>{
+  const source=towerSection("    function landingContact(","    function findLanding(");
+  const land=new Function(source+";return landingContact")();
+  const low={y:0,cell:{id:"low"}}, high={y:4,cell:{id:"high"}};
+  assert.equal(land([low,high],6,-1,false,null),high);
+  assert.equal(land([high],4.5,4.1,false,null),null);
+  assert.equal(land([low],1.0,.5,false,null),low);
+  assert.equal(land([low],.9,.9,true,low.cell),low);
+  assert.equal(land([],2,-3,false,null),null);
+});
+
+test("moving floors resolve relative crossings instead of a final-height teleport",()=>{
+  const land=new Function(towerSection("    function landingContact(","    function findLanding(")+";return landingContact")();
+  const rising={y:2,priorY:0,cell:{}};
+  assert.equal(land([rising],1.5,1.7,false,null),rising);
+  const retreat={y:0,priorY:2,cell:{}};
+  assert.equal(land([retreat],3,2,false,null),null);
+  assert.equal(land([rising],.2,.4,false,null),null);
+  const early={y:1,priorY:4,cell:{}},late={y:2,priorY:1,cell:{}};
+  assert.equal(land([early,late],6,0,false,null),early);
+});
+test("riders retain their own offset and follow the same platform transform",()=>{
+  const sync=new Function("platformMeshes","angleDelta",
+    towerSection("    function syncLiftRide(","    function updatePlayer(")+";return syncLiftRide");
+  const cell={surface:"lift",motion:"orbit"},mesh={userData:{cell},position:{x:0,y:4,z:10}};
+  const ride=sync([mesh],(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+  const p={grounded:true,currentCell:cell,y:4.72,radial:10.4,angle:.12,liftRide:null};
+  ride(p);
+  assert.equal(p.angle,.12);assert.equal(p.radial,10.4);
+  mesh.position={x:Math.sin(.2)*11,y:5,z:Math.cos(.2)*11};ride(p);
+  assert.ok(Math.abs(p.angle-.32)<1e-8);assert.ok(Math.abs(p.radial-11.4)<1e-8);
+  assert.ok(Math.abs(p.y-5.72)<1e-8);
+  p.grounded=false;ride(p);assert.equal(p.liftRide,null);
+  cell.motion="retract";p.grounded=true;ride(p);assert.equal(p.liftRide,null);
+});
+test("lift meshes and attached objects share rotation and preserve last contact height",()=>{
+  const cell={surface:"lift",motion:"orbit",motionSpeed:1,phase:0,sector:0};
+  const mesh={userData:{cell},position:{x:0,y:0,z:8.8},rotation:{y:0}};
+  const object={userData:{cell,liftBound:true,objectType:"box"},geometry:{parameters:{height:1}},
+    position:{set(x,y,z){Object.assign(this,{x,y,z})}},rotation:{y:0}};
+  const update=new Function("platformMeshes","objectMeshes","radius","sectorWidth","cellBaseY",
+    towerSection("    function updateLiftMotion(","    function syncLiftRide(")+";return updateLiftMotion")([mesh],[object],8.4,()=>1,()=>0);
+  update(1000);const y=mesh.position.y;
+  assert.ok(Math.abs(mesh.rotation.y-.22*Math.sin(1))<1e-8);
+  assert.equal(object.rotation.y,mesh.rotation.y);
+  assert.ok(Math.abs(object.position.y-y-.5)<1e-8);
+  update(1100);assert.equal(mesh.userData.liftPreviousY,y);
+});
+
+test("Tower generated route has safe reciprocal door pairs and physical landing endpoints",()=>{
+ const generate=new Function("CONFIG",towerSection("  function mulberry32(","  function configAssets(")+towerSection("  function generateTower(","  function boot(")+";return generateTower")({});
+ for(let seed=0;seed<192;seed++){
+   const tower=generate(seed);
+   const route=tower.path.map((sector,i)=>tower.cells.get((tower.levels-1-i)+":"+sector));
+   assert.equal(route.length,tower.levels);assert.equal(route[0].object,"landing");assert.equal(route.at(-1).object,"landing");
+   for(const cell of route){assert.ok(cell.route);assert.ok(["upper","platform","ice","lift"].includes(cell.surface));assert.notEqual(cell.object,"dangerbox");}
+   for(const cell of tower.cells.values())if(cell.object==="door"){
+     assert.ok(tower.doors.includes(cell));assert.equal(cell.surface,"platform");
+     assert.equal(cell.doorPair?.doorPair,cell);assert.equal(cell.doorPair.level,cell.level);
+     assert.equal((cell.doorPair.sector-cell.sector+tower.sectors)%tower.sectors,tower.sectors/2);
+   }
+ }
+});
+test("Tower success requires the grounded endpoint, while missing the bottom resets",()=>{
+ const source=towerSection("    function updatePlayer(","    function updatePlayerVisual(");
+ const boundary=source.slice(source.indexOf("      const bottomY ="),source.indexOf("      const wasGrounded ="));
+ const exit=source.slice(source.indexOf("      const reachedExit ="),source.indexOf("      const surface ="));
+ let resets=0,wins=0;
+ const run=new Function("p","tower","ascentMode","resetAfterHazard","showEndLevelMarker","status","players","mode","index",boundary+exit);
+ const tower={levels:46,stepY:4};
+ const simulate=(p,ascent=false)=>run(p,tower,ascent,()=>resets++,()=>wins++,{},[p],"single",0);
+ simulate({y:-185,grounded:false,currentCell:null});assert.equal(resets,1);assert.equal(wins,0);
+ simulate({y:-179.28,grounded:true,currentCell:{level:0,object:"landing"}});assert.equal(wins,1);
+ simulate({y:-179.28,grounded:false,currentCell:{level:0,object:"landing"}});assert.equal(wins,1);
+ simulate({y:.72,grounded:true,currentCell:{level:45,object:"landing"}},true);assert.equal(wins,2);
+});
+
+test("accepted second jump rebases five-floor fall budget; third jump cannot refresh it",()=>{
+ const source=towerSection("    function beginFallBudget(","    function resetAfterHazard(");
+ const window={},performance={now:()=>0},status={};
+ const players=[{y:100,vy:-23,grounded:false,fallStartY:116,maxFallSpeed:23,jetCharges:0,parkour:{airJumpsUsed:1}}];
+ window.BCMCrewCore={motion:{airJump:(state,max)=>state.airJumpsUsed<max?++state.airJumpsUsed:0}};
+ const {doJump,fallBudgetExceeded}=new Function("players","doorTransit","window","performance","status","ascentMode","fallResetLevels","doubleJumpVelocity","ascentDoubleJumpVelocity",source+";return {doJump,fallBudgetExceeded}")(
+ players,[null],window,performance,status,false,5,11.25,13.6);
+ const p=players[0];
+ assert.equal(doJump(0),true);assert.equal(p.fallStartY,100);assert.equal(p.maxFallSpeed,0);assert.ok(p.vy>0);
+ p.y=82;p.vy=-23;p.maxFallSpeed=23;
+ assert.equal(fallBudgetExceeded(p,p.y,4),false);assert.equal(doJump(0),false);assert.equal(p.fallStartY,100);
+ assert.equal(fallBudgetExceeded(p,80.001,4),false);assert.equal(fallBudgetExceeded(p,80,4),true);
+ assert.equal(fallBudgetExceeded(p,79.9,4),true);
+});
+
+test("real Tower update loop survives four floors after braking, resets at five even without landing",()=>{
+ const fixture=`
+  const CONFIG={},status={},doorTransit=[null,null],platformMeshes=[];
+  const towerTiltTurn=()=>0;
+  ${towerSection("  function mulberry32(", "  function configAssets(")}
+  ${towerSection("  function angleDelta(", "  // Crew background cutout")}
+  ${towerSection("  function generateTower(", "  function boot(")}
+  ${towerSection("    const radius =", "    const cameras =")}
+  ${towerSection("    function cellBaseY(", "    function cellWorldPosition(")}
+  ${towerSection("    function surfaceCandidates(", "    function resetAfterHazard(")}
+  function resetAfterHazard(index,message){resets++;players[index].finished=true;}
+  ${towerSection("    function syncLiftRide(", "    function updatePlayerVisual(")}
+  const tower=generateTower(1);let resets=0;
+  const cell={level,sector:0,surface:"platform"};
+  tower.cells=new Map([[level+":0",cell]]);
+  const p=players[0];Object.assign(p,{y:cellWorldY({level:20})+.72,vy:-23,grounded:false,angle:0,radial:playerWallRadius,fallStartY:cellWorldY({level:24})+.72,maxFallSpeed:23});
+  p.parkour.airJumpsUsed=1;p.parkour.sinceGround=1;
+  const control=controls[0];
+  control.key("Space",true);updatePlayer(0,dt);control.key("Space",false);
+  const anchor=p.fallStartY;
+  for(let i=0;i<500&&!p.grounded&&!p.finished;i++)updatePlayer(0,dt);
+  ({resets,grounded:p.grounded,anchor,landed:p.currentCell?.level,y:p.y});
+ `;
+ for(const dt of [1/60,.034])for(const level of [16,14]){
+  const context=vm.createContext({window:{},performance,dt,level,ascentMode:false});
+  vm.runInContext(coreSource,context);
+  const result=vm.runInContext(fixture,context);
+  assert.ok(Math.abs(result.anchor-(-99.28))<1e-8);
+  assert.equal(result.resets,level===16?0:1);
+  if(level===16)assert.equal(result.landed,16);
+  else assert.ok(result.anchor-result.y>=20&&result.anchor-result.y<21);
+ }
+});
+
+test("Tower service route links real doors across all floors with bidirectional adjacent jumps",()=>{
+ const generate=new Function("CONFIG",towerSection("  function mulberry32(","  function configAssets(")+towerSection("  function generateTower(","  function boot(")+";return generateTower")({});
+ for(let seed=0;seed<1024;seed++){
+   const tower=generate(seed),path=tower.servicePath;
+   assert.equal(path.length,tower.levels-4,"route length: "+seed);
+   assert.equal(path[0].level,2);assert.equal(path.at(-1).level,tower.levels-3);
+   for(let i=0;i<path.length;i++){
+     const node=path[i],cell=tower.cells.get(node.level+":"+node.sector);
+     assert.ok(cell.serviceRoute);assert.equal(cell.surface,"platform");
+     assert.ok([null,"door","safebox"].includes(cell.object));
+     if(cell.object==="door"){assert.ok(cell.doorPair.route);assert.equal(cell.doorPair.doorPair,cell);}
+     if(i){const d=(node.sector-path[i-1].sector+tower.sectors)%tower.sectors;
+       assert.equal(node.level,path[i-1].level+1);
+       assert.ok(Math.min(d,tower.sectors-d)>=1&&Math.min(d,tower.sectors-d)<=2);}
+   }
+ }
+});
+test("Tower contact tests the horizontal footprint at the actual relative crossing",()=>{
+ const land=new Function(towerSection("  function angleDelta(","  // Crew background cutout")+towerSection("    function landingContact(","    function findLanding(")+";return landingContact")();
+ const cell={},c={y:0,priorY:0,cell,angle:0,priorAngle:0,radial:10,priorRadial:10,angularReach:.2};
+ const pose=(angle,radial=10)=>({angle,radial});
+ assert.equal(land([c],1.72,-.28,false,null,{from:pose(-.4),to:pose(.4)}),c);
+ assert.equal(land([c],1.72,-.28,false,null,{from:pose(.4),to:pose(.1)}),null);
+ assert.equal(land([c],.72,.72,true,cell,{from:pose(.1),to:pose(.3)}),null);
+ assert.equal(land([c],1.72,-.28,false,null,{from:pose(0,8),to:pose(0,12)}),c);
+ assert.equal(land([c],1.72,-.28,false,null,{from:pose(0,8),to:pose(0,9.2)}),null);
+ const moving={...c,priorAngle:-.4,angle:.4};
+ assert.equal(land([moving],1.72,-.28,false,null,{from:pose(0),to:pose(0)}),moving);
+});
+
+// Drive the real Crew Core input adapter and Tower update loop; no per-leg pose writes.
+const towerJourneyFixture = [
+"const CONFIG={},status={},doorTransit=[null,null],doorTransitLayers=[null,null],platformMeshes=[],objectMeshes=[],towerTiltTurn=()=>0;\nlet resets=0,won=0,mode=\"single\",clock=0;\nconst performance={now:()=>clock};",
+towerSection("  function mulberry32(","  function configAssets("),
+towerSection("  function angleDelta(","  // Crew background cutout"),
+towerSection("  function generateTower(","  function boot("),
+towerSection("    const radius =","    const cameras ="),
+towerSection("    function cellBaseY(","    function cellWorldPosition("),
+towerSection("    function resetPlayer(","    function surfaceCandidates("),
+towerSection("    function surfaceCandidates(","    function resetAfterHazard("),
+"function resetAfterHazard(index,msg){resets++;players[index].finished=true;}\nfunction showEndLevelMarker(){won++}\nfunction shieldActive(){return false}\nfunction breakShield(){}\nfunction collectObject(c){c.collected=true}\nfunction findObjectMesh(){return null}\nfunction clearControls(index){controls[index].clear()}",
+towerSection("    function interact(","    function updateLiftMotion("),
+towerSection("    function updateLiftMotion(","    function updatePlayerVisual("),
+"const tower=generateTower(seed);\nfor(const cell of tower.cells.values()){\n const a=cell.sector*sectorWidth(),r=radius+.85;\n const mesh={userData:{cell},position:{x:Math.sin(a)*r,y:cellWorldY(cell),z:Math.cos(a)*r},rotation:{y:a}};\n if(cell.surface===\"lift\"){\n   cell.motion=cell.route?(cell.sector%2?\"orbit\":\"vertical\"):[\"vertical\",\"radial\",\"orbit\",\"retract\"][cell.sector%4];\n   cell.motionSpeed=.55+((cell.level+cell.sector)%3)*.15;\n   cell.motionAmp=.8+((cell.level+cell.sector)%2)*.7;\n   cell.carryPlayer=cell.motion!==\"retract\";\n }\n platformMeshes.push(mesh);\n (tower.meshByCell ||=new Map()).set(cell,mesh);\n}\nconst player=players[0],control=controls[0];\nconst primary=level=>tower.cells.get(level+\":\"+tower.path[tower.levels-1-level]);\nconst secondary=node=>tower.cells.get(node.level+\":\"+node.sector);\nconst branch=ascentMode?tower.servicePath:[...tower.servicePath].reverse();\nconst approach=ascentMode?[1,2]:[tower.levels-2,tower.levels-3];\nconst departure=ascentMode?[tower.levels-2,tower.levels-1]:[1,0];\nconst start=primary(ascentMode?0:tower.levels-1);\nconst apply=(dir,jump=false,activate=false)=>{\n if(device===\"pad\"){\n   const buttons=Array.from({length:16},()=>({pressed:false}));\n   buttons[0].pressed=jump;buttons[2].pressed=activate;\n   control.gamepad({connected:true,axes:[dir,0],buttons});\n }else{\n   control.key(\"KeyA\",dir<0);control.key(\"KeyD\",dir>0);\n   control.key(\"Space\",jump);control.key(\"KeyE\",activate);\n }\n};\nlet frames=0;\nfunction tick(index=0){\n clock+=dt*1000;\n updateLiftMotion(clock);\n updatePlayer(index,dt);\n frames++;\n}\nresetPlayer(0,-.075);resetPlayer(1,.075);\napply(0);tick(0);tick(1);\nconst spawnOk=players.every(p=>p.grounded&&p.currentCell===start);\nlet failure=null,reached=0,doors=0;\nfunction walk(target){\n const angle=target.sector*sectorWidth();\n for(let i=0;i<Math.ceil(4/dt);i++){\n  const error=angleDelta(angle,player.angle),v=player.parkour.horizontalVelocity||0;\n  const signal=error-v*(player.grounded?.025:.10);\n  const command=Math.abs(signal)<.035?0:Math.sign(signal);\n  apply(command,ascentMode&&i*dt<.65);\n  tick();\n  if(resets)break;\n  if(player.finished&&player.currentCell===target&&won===1){reached++;return true;}\n  if(player.grounded&&player.currentCell===target&&Math.abs(angleDelta(angle,player.angle))<.10&&Math.abs(player.parkour.horizontalVelocity)<.45){\n    apply(0);tick();reached++;return true;\n  }\n }\n failure={step:\"walk\",target:{level:target.level,sector:target.sector},at:player.currentCell?.level,sector:player.currentCell?.sector,y:player.y,angle:player.angle,vy:player.vy,grounded:player.grounded,resets};\n return false;\n}\nfunction door(target){\n for(let i=0;i<100&&player.doorCooldown>0;i++){apply(0);tick();}\n apply(0,false,true);tick();apply(0);\n if(doorTransit[0]?.destination!==target){failure={step:\"door-order\",level:player.currentCell?.level,target:target.level};return false;}\n for(let i=0;i<Math.ceil(2/dt);i++){\n   tick();\n   if(!doorTransit[0]&&player.currentCell===target&&player.grounded){doors++;return true;}\n }\n failure={step:\"door-arrival\",target:target.level};return false;\n}\nif(!spawnOk)failure={step:\"spawn\"};\nif(!failure)for(const level of approach){if(!walk(primary(level)))break;}\nif(!failure)door(secondary(branch[0]));\nif(!failure)for(const node of branch.slice(1)){if(!walk(secondary(node)))break;}\nif(!failure)door(primary(branch.at(-1).level));\nif(!failure)for(const level of departure){if(!walk(primary(level)))break;}\n({spawnOk,reached,doors,won,resets,frames,failure});"
+].join("\n");
+
+test("Tower full alternate route: both pilots spawn on support, both doors work and ordinary input reaches the exit",()=>{
+ for(let seed=0;seed<8;seed++)for(const ascentMode of [false,true])for(const dt of [1/60,.034])for(const device of ["keys","pad"]){
+   const context=vm.createContext({window:{},seed,ascentMode,dt,device});
+   vm.runInContext(coreSource,context);
+   const r=vm.runInContext(towerJourneyFixture,context);
+   const scenario=JSON.stringify({seed,ascentMode,dt,device,result:r});
+   assert.equal(r.failure,null,scenario);assert.equal(r.spawnOk,true,scenario);
+   assert.equal(r.reached,45,scenario);assert.equal(r.doors,2,scenario);
+   assert.equal(r.won,1,scenario);assert.equal(r.resets,0,scenario);
+ }
+});

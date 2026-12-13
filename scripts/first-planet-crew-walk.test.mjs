@@ -186,3 +186,90 @@ test("the island rig is paced by dt and shares the Crew pose generator", () => {
   const scene = readFileSync(new URL("mini-sim/first-planet/src/game/island/scene.ts", ROOT), "utf8");
   assert.match(scene, /crewRig\?\.update\([^;]*,\s*dt\);/, "scene does not pass dt to the rig");
 });
+
+const { attachCrewPortrait, portraitRegion } = await import("../mini-sim/first-planet/src/game/island/crew-portrait.ts");
+test("NFT portrait uses shared cutout, one front-facing plane, and cancels stale work", async () => {
+  const body = new THREE.Group();
+  const head = new THREE.Mesh(new THREE.BoxGeometry(.4,.5,.3),new THREE.MeshBasicMaterial());
+  head.name = "head_016"; head.position.y=1.4; body.add(head);
+  body.scale.setScalar(2);
+  const canvas = {width:256,height:512};
+  let requests=0;
+  const cleanup=attachCrewPortrait(body,{image:"nft-a"},async image=>{requests++;assert.equal(image,"nft-a");return {canvas};});
+  await new Promise(resolve=>setImmediate(resolve));
+  const mesh=body.getObjectByName("bcm_nft_portrait");
+  assert.ok(mesh?.isMesh);
+  assert.equal(requests,1);
+  assert.equal(mesh.material.map.image,canvas);
+  assert.equal(mesh.material.side,THREE.FrontSide);
+  assert.equal(mesh.material.map.generateMipmaps,false);
+  assert.equal(mesh.parent.parent,head);
+  assert.ok(mesh.getWorldPosition(new THREE.Vector3()).z>.3);
+  assert.equal(portraitRegion(1024,512),null);
+  assert.ok(portraitRegion(256,512).h<512);
+  cleanup();
+  assert.equal(body.getObjectByName("bcm_nft_portrait"),undefined);
+  let resolveCut;
+  const stop=attachCrewPortrait(body,{image:"nft-b"},()=>new Promise(resolve=>{resolveCut=resolve;}));
+  await Promise.resolve(); stop(); resolveCut({canvas});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(body.getObjectByName("bcm_nft_portrait"),undefined);
+  attachCrewPortrait(body,{},()=>{throw Error("must not fetch");});
+  const fallback=attachCrewPortrait(body,{image:"offline"},async()=>{throw Error("offline");});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(body.getObjectByName("bcm_nft_portrait"),undefined);
+  fallback();
+});
+
+const { crewPalette, crewPaletteRole, applyCrewPalette } = await import("../mini-sim/first-planet/src/game/island/crew-portrait.ts");
+test("NFT regional palette ignores transparent pixels, caches once, and changes actual garment vertex colors",()=>{
+  function card(upper){
+    const w=100,h=200,pixels=new Uint8ClampedArray(w*h*4);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=(y*w+x)*4;
+      const c=y<50?[210,150,100]:y<105?upper:y<160?[20,100,220]:[200,180,40];
+      pixels.set([...c,x<30||x>70?0:255],i);
+    }
+    let reads=0;
+    return {width:w,height:h,getContext:()=>({getImageData:()=>{reads++;return {data:pixels};}}),reads:()=>reads};
+  }
+  const a=card([200,20,40]),b=card([20,200,40]);
+  const pa=crewPalette(a),pb=crewPalette(b);
+  assert.equal(pa.body,0xd29664);assert.equal(pa.upper,0xc81428);
+  assert.equal(pa.lower,0x1464dc);assert.equal(pa.accent,0xc8b428);
+  assert.notEqual(pa.upper,pb.upper);
+  assert.equal(crewPalette(a),pa);assert.equal(a.reads(),1);
+  assert.equal(crewPaletteRole("upper_arm_R"),"upper");
+  assert.equal(crewPaletteRole("eye_iris_1"),null);
+  const root=new THREE.Group(),geo=new THREE.BoxGeometry(1,1,1);
+  geo.setAttribute("color",new THREE.BufferAttribute(new Float32Array(geo.getAttribute("position").count*3).fill(.4),3));
+  const mat=new THREE.MeshStandardMaterial({vertexColors:true});
+  const torso=new THREE.Mesh(geo,mat),eye=new THREE.Mesh(geo,mat);
+  torso.name="torso_suit";eye.name="eye_dark_1";root.add(torso,eye);
+  const undo=applyCrewPalette(root,pa);
+  assert.notEqual(torso.geometry,geo);assert.equal(eye.geometry,geo);
+  assert.ok(torso.geometry.getAttribute("color").getX(0)>torso.geometry.getAttribute("color").getY(0));
+  assert.equal(root.children.length,2);assert.equal(geo.getAttribute("color").getX(0),Math.fround(.4));
+  undo();assert.equal(torso.geometry,geo);
+  const again=applyCrewPalette(root,pb);
+  assert.ok(torso.geometry.getAttribute("color").getY(0)>torso.geometry.getAttribute("color").getX(0));again();
+});
+
+
+const {createIslandHullLifetime}=await import("../mini-sim/first-planet/src/game/island/bake.ts");
+test("island hull lifetime releases every owned root exactly once, including rejected and late loads",()=>{
+ const make=()=>{
+  const root=new THREE.Group(),geo=new THREE.BoxGeometry(),mat=new THREE.MeshBasicMaterial(),tex=new THREE.Texture();mat.map=tex;
+  root.add(new THREE.Mesh(geo,mat),new THREE.Mesh(geo,mat));
+  const calls=[0,0,0];geo.addEventListener("dispose",()=>calls[0]++);mat.addEventListener("dispose",()=>calls[1]++);tex.addEventListener("dispose",()=>calls[2]++);
+  return {root,calls};
+ };
+ const life=createIslandHullLifetime(),old=make(),active=make(),bad=make(),late=make();
+ const berth=new THREE.Group(),bike=new THREE.Group();berth.add(active.root);
+ assert.equal(life.adopt(old.root),true);assert.equal(life.adopt(active.root),true);assert.equal(life.adopt(bad.root),true);
+ bike.add(active.root);assert.deepEqual(active.calls,[0,0,0]);
+ life.release(old.root);life.release(old.root);life.release(bad.root);
+ assert.deepEqual(old.calls,[1,1,1]);assert.deepEqual(bad.calls,[1,1,1]);assert.deepEqual(active.calls,[0,0,0]);
+ life.dispose();life.dispose();assert.equal(life.adopt(late.root),false);assert.equal(life.adopt(old.root),false);
+ assert.deepEqual(active.calls,[1,1,1]);assert.deepEqual(late.calls,[1,1,1]);assert.equal(bike.children.length,0);
+});

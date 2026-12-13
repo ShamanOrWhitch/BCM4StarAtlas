@@ -16,10 +16,11 @@ export function deriveLocationSeed(sessionSeed: number, locationId: string): num
 }
 
 /** Mulberry32: small, deterministic and independent of Math.random(). */
-export function createSeededRandom(seed: number, salt = ""): () => number {
-  let state = (Number(seed) >>> 0) ^ deriveLocationSeed(Number(seed) >>> 0, salt);
+export function createSeededRandom(seed: number, salt = "", draws = 0): () => number {
+  // Mulberry32 advances by a constant; resume its stream in O(1).
+  let state = ((Number(seed) >>> 0) ^ deriveLocationSeed(Number(seed) >>> 0, salt)) + Math.imul(draws >>> 0, 0x6d2b79f5);
   return () => {
-    let value = (state += 0x6d2b79f5);
+    let value = (state = (state + 0x6d2b79f5) | 0);
     value = Math.imul(value ^ (value >>> 15), value | 1);
     value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
     return ((value ^ (value >>> 14)) >>> 0) / 4294967296;

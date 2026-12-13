@@ -95,9 +95,102 @@ test("the Ring draws the mobs from the atlas, not boxes, and the beam and contac
   assert.match(src, /function damageCellMob\(mob, fromX, damage, now\)/, "the mob damage helper is missing");
   assert.match(src, /mob\.ai\.hit\(fromX - path\.homeX\)/, "the shot no longer tells the mob where it came from");
   assert.match(src, /damageCellMob\(mob, player\.worldX, shot\.damage, now\)/, "weapon damage is not applied through the mob hit helper");
-  assert.match(src, /mobArt\.byKind\[key\]\.image = loaded\.image;/, "the kinds made before the atlas arrived stay without a picture");
+  assert.match(src, /for\(const material of mobArt\.materials\)\{material\.map=tex;material\.needsUpdate=true;\}/, "all existing materials must receive the same loaded atlas");
   const php = read("mini-sim/bcm-mini-sim.php");
   assert.match(php, /wp_enqueue_script\('bcm-ring-mobs'/);
   assert.match(php, /'bcm-ring-platformer'[^;]*'bcm-ring-mobs'/, "ring-platformer.js does not wait for ring-mobs.js");
   assert.match(read("tools/minisim-qa/standalone-shell.html"), /ring-mobs\.js/);
 });
+
+test("all nine pigs share one bounded atlas with exact per-kind UV windows",()=>{
+  const M=mobs();
+  assert.deepEqual(Array.from(M.artSize(1024,1024)),[512,512]);
+  assert.deepEqual(Array.from(M.artSize(256,128)),[256,128]);
+  assert.equal(M.artSize(2048,1024),null);
+  for(let i=0;i<M.ART.length;i++){
+    const r=M.ART[i],a=M.artUV(i,0,0),b=M.artUV(i,1,1);
+    assert.ok(Math.abs(a[0]-r[0])<1e-9&&Math.abs(a[1]-(1-r[3]))<1e-9);
+    assert.ok(Math.abs(b[0]-r[2])<1e-9&&Math.abs(b[1]-(1-r[1]))<1e-9);
+  }
+  const src=read("mini-sim/assets/js/ring-platformer.js");
+  const block=src.slice(src.indexOf("const mobArt ="),src.indexOf("const mobThreadGeo"));
+  assert.doesNotMatch(block,/texture\.clone\(|loaded\.clone\(/);
+  assert.match(block,/mobArt\.geometries\.get\(kindIndex\)/);
+  assert.match(block,/if\(world\.disposed\)return/);
+  assert.match(block,/finally\{loaded\.dispose\(\);\}/);
+  assert.match(src,/new THREE\.Mesh\(mobGeometry\(kindIndex\), material\)/);
+});
+
+test("Ring mob bodies and fast drill charges respect the actual panel walls",()=>{
+ const M=mobs(),wall=(x,y0,y1)=>x>=0&&x<1&&y0<2&&y1>0;
+ const drill=M.create("drill",{offset:-2,dir:1,limit:2.15,chargeLimit:6.5});
+ let charged=false,stuck=false;
+ for(let i=0;i<180;i++){
+   const f=drill.step(1/60,{near:true,targetOffset:-.15,targetY:0,solidAt:wall});
+   charged||=f.state==="charge";stuck||=f.state==="stuck";
+   assert.ok(f.box.x1<=.00001,"drill body crossed a solid wall");
+ }
+ assert.ok(charged&&stuck);
+ const swept=M.sweepBody(wall,-2,0,3,0,.35,1);
+ assert.ok(swept.blocked);assert.ok(swept.x<-.34);
+});
+test("Ring tank shells are swept, stop at cover and can be consumed once",()=>{
+ const M=mobs(),tank=M.create("tank",{offset:-2,dir:1,limit:2.15});
+ let wall=false,seen=false;
+ for(let i=0;i<240;i++){
+   const f=tank.step(1/60,{near:true,targetOffset:3,targetY:0,solidAt:(x,y0,y1)=>wall&&x>=0&&x<1&&y0<2&&y1>0});
+   if(f.state==="aim")wall=true;
+   for(const h of f.hazards){
+     if(h.kind!=="shell")continue;
+     seen=true;assert.ok(h.x1<=.00001);
+     if(h.x>-.9)tank.consumeShell(h.id);
+   }
+ }
+ assert.ok(seen);
+ const t=M.create("tank",{offset:0,dir:1});let id=null;
+ for(let i=0;i<180;i++){
+   const f=t.step(1/60,{near:true,targetOffset:4,targetY:0,solidAt:()=>false});
+   const sh=f.hazards.find(h=>h.kind==="shell");
+   if(sh){id=sh.id;t.consumeShell(id);break;}
+ }
+ assert.ok(id!==null);
+ assert.ok(!t.step(.05,{near:false,solidAt:()=>false}).hazards.some(h=>h.id===id));
+});
+test("Ring infantry has finite pursuit and returns even when the player stays visible",()=>{
+ const M=mobs(),m=M.create("base",{offset:-2,dir:1,limit:2.15,chargeLimit:6.5});
+ let pursued=false,returned=false,peak=-Infinity;
+ for(let i=0;i<900;i++){
+   const f=m.step(1/60,{near:true,targetOffset:2,targetY:0,solidAt:()=>false});
+   pursued||=f.state==="pursue";returned||=f.state==="return";peak=Math.max(peak,f.offset);
+ }
+ assert.ok(pursued&&returned,"pursuit must expire");assert.ok(peak<3,"pursuit leash");
+ const blocked=M.create("base",{offset:-1,dir:1});
+ for(let i=0;i<180;i++){const f=blocked.step(1/60,{near:true,targetOffset:2,targetY:0,solidAt:(x,y0,y1)=>x>=0&&x<1&&y0<2&&y1>0});assert.notEqual(f.state,"pursue");}
+});
+
+function exerciseLastSighting(M,assert){
+ const make=()=>M.create("base",{offset:-2,dir:1,limit:2.15,chargeLimit:6.5});
+ const left=make(),right=make(),solidAt=()=>false;
+ for(let n=0;n<10;n++){
+   const f=left.step(.05,{near:true,targetOffset:-.4,targetY:0,solidAt});
+   right.step(.05,{near:true,targetOffset:-.4,targetY:0,solidAt});
+   assert.equal(f.state,"pursue");
+ }
+ let searched=false,returned=false,peak=-Infinity;
+ for(let n=0;n<80;n++){
+   const a=left.step(.05,{near:false,targetOffset:-8,targetY:0,solidAt});
+   const b=right.step(.05,{near:false,targetOffset:8,targetY:0,solidAt});
+   assert.equal(a.offset,b.offset);assert.equal(a.state,b.state);
+   if(a.state==="pursue"||a.state==="search")peak=Math.max(peak,a.offset);
+   searched||=a.state==="search";returned||=a.state==="return";
+ }
+ assert.ok(searched&&returned);assert.ok(peak<-.39);
+ const m=make();let returning=false;
+ for(let n=0;n<100;n++){
+   const f=m.step(.05,{near:n%8!==0,targetOffset:1.5,targetY:0,solidAt});
+   returning||=f.state==="return";
+ }
+ assert.ok(returning);
+}
+
+test("Ring infantry searches its last sighting, ignores hidden coordinates and cannot renew a pursuit forever",()=>exerciseLastSighting(mobs(),assert));

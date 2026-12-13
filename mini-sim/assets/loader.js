@@ -45,6 +45,7 @@
       document.head.appendChild(script);
     });
 
+    bundlePromise = bundlePromise.catch(error => { bundlePromise = null; throw error; });
     return bundlePromise;
   }
 
@@ -58,10 +59,23 @@
     let preparePromise = null;
     let mounted = false;
     let planetContext = null;
+    let preparedKey = null;
+    const contextKey = c => JSON.stringify([c?.planet, c?.seed, c?.sessionId, c?.planetSeed, c?.raceSeed, c?.mode]);
 
     function prepare(context) {
+      const key = contextKey(context);
+      if (preparePromise) {
+        if (key === preparedKey) return preparePromise;
+        const pending = preparePromise;
+        return pending.then(() => {
+          if (preparePromise && preparePromise !== pending) return prepare(context);
+          if (mounted) { window.BCMFirstPlanet?.unmount(mount); mounted = false; }
+          preparePromise = null;
+          return prepare(context);
+        }).catch(error => { status.hidden = false; status.textContent = String(error?.message || error); return false; });
+      }
       if (context && typeof context === "object") planetContext = context;
-      if (preparePromise) return preparePromise;
+      preparedKey = key;
       const live = !(context && context.preload === true);
       host.hidden = false;
       host.classList.add("is-preloading");
@@ -69,7 +83,7 @@
       preparePromise = loadBundle().then(async (api) => {
         if (!mounted) {
           try {
-            await api.mount(mount, Object.assign({}, planetContext || {}, { audioUrl: config.audioUrl || "", raceAudioUrl: config.raceAudioUrl || "", supaflexAudioUrl: config.supaflexAudioUrl || "", live: live }));
+            await api.mount(mount, Object.assign({}, planetContext || {}, { audioUrl: config.audioUrl || "", raceAudioUrl: config.raceAudioUrl || "", supaflexAudioUrl: config.supaflexAudioUrl || "", trainingTracks: config.trainingTracks || [], live: live }));
             mounted = true;
           } catch (error) {
             try { api.unmount(mount); } catch (ignore) { /* already torn down */ }
@@ -89,6 +103,34 @@
       return preparePromise;
     }
 
+    // Tower DOM is a host anchor only; do not start Tower gameplay.
+    window.BCMEnterPlanetDirect = async (context, commitArrival) => {
+      if (context?.planet !== "orbis" || context.entryMode !== "atmosphere" ||
+          !context.arrivalShip || typeof commitArrival !== "function" || mounted || preparePromise) return false;
+      const session = window.BCMMiniSimSession;
+      const previousLocation = session?.currentLocation;
+      const ok = await prepare({ ...context, preload: true });
+      const api = window.BCMFirstPlanet;
+      let committed = false;
+      try { committed = ok && commitArrival() === true; } catch (e) { /* preserve the prior flight if handoff rejected */ }
+      if (!committed) {
+        if (mounted) { try { api?.unmount(mount); } catch (e) {} }
+        mounted = false;
+        preparePromise = null;
+        host.hidden = true;
+        host.classList.remove("is-preloading");
+        if (session) session.currentLocation = previousLocation;
+        return false;
+      }
+      api?.setLive?.(mount, true);
+      root.hidden = true;
+      host.classList.remove("is-preloading");
+      host.hidden = false;
+      if (session) session.currentLocation = "first-planet";
+      document.querySelectorAll(".bcm-mini-sim").forEach(element => { element.style.pointerEvents = "none"; });
+      return true;
+    };
+
     root.addEventListener("bcm:tower:planet-preload", (event) => {
       prepare(event.detail || {});
     });
@@ -102,6 +144,7 @@
         if (towerStatus) towerStatus.textContent = status.textContent;
         const restart = root.querySelector(".bcm-tower-restart");
         if (restart) restart.hidden = false;
+        window.BCMTowerAPI?.planetLoadFailed?.();
         return;
       }
       if (window.BCMFirstPlanet && typeof window.BCMFirstPlanet.setLive === "function") {

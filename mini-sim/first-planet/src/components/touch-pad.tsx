@@ -4,10 +4,10 @@
  *
  * Shown by code on a touch device (not by a CSS class a WordPress theme can override): a
  * stick on the left that holds the movement keys, a few round action buttons on the right,
- * rare actions as small pills. Everything presses the same keys as the keyboard (`held`).
+ * rare actions as small pills. Touch owns its own codes, merged at the input boundary.
  */
 import { useEffect, useRef, useState } from "react";
-import { held } from "@/game/input";
+import { pressTouch, releaseTouch } from "@/game/input";
 
 export function isTouchDevice() {
   if (typeof window === "undefined") return false;
@@ -20,7 +20,7 @@ export function useTouchDevice() {
   return touch;
 }
 
-export type TouchButton = { code: string; label: string; primary?: boolean };
+export type TouchButton = { code: string; label: string; primary?: boolean; onTap?: () => void };
 export type TouchStick = { up?: string; down?: string; left: string; right: string };
 
 const STICK_R = 56; // px, knob travel
@@ -29,10 +29,10 @@ const STICK_ON = 0.35; // share of the travel that presses a direction
 function useHeldCodes() {
   // Codes this pad pressed, released on unmount so nothing stays stuck.
   const mine = useRef(new Set<string>());
-  useEffect(() => () => { mine.current.forEach((code) => held.delete(code)); mine.current.clear(); }, []);
+  useEffect(() => () => { mine.current.forEach((code) => releaseTouch(code, mine.current)); mine.current.clear(); }, []);
   return {
-    press(code: string) { held.add(code); mine.current.add(code); },
-    release(code: string) { held.delete(code); mine.current.delete(code); },
+    press(code: string) { pressTouch(code, mine.current); mine.current.add(code); },
+    release(code: string) { releaseTouch(code, mine.current); mine.current.delete(code); },
   };
 }
 
@@ -93,7 +93,8 @@ function RoundButton({ button, size }: { button: TouchButton; size: number }) {
       data-bcm-touch-button={button.code}
       className={`pointer-events-auto rounded-full border border-line text-xs font-semibold shadow-lg backdrop-blur-sm ${button.primary ? "bg-primary text-bg" : "bg-surface/70 text-fg"}`}
       style={{ width: size, height: size, touchAction: "none" }}
-      onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); press(button.code); }}
+      onClick={button.onTap}
+      onPointerDown={(event) => { if (!button.onTap) { event.currentTarget.setPointerCapture(event.pointerId); press(button.code); } }}
       onPointerUp={() => release(button.code)}
       onPointerCancel={() => release(button.code)}
       onLostPointerCapture={() => release(button.code)}
@@ -111,6 +112,7 @@ export function TouchPad({
   onTilt,
   lift = 0,
   row = false,
+  inline = false,
 }: {
   stick: TouchStick;
   /** First is the big one (bottom right), the rest sit around it. */
@@ -122,13 +124,15 @@ export function TouchPad({
   lift?: number;
   /** Side buttons in a row left of the big one (lower pad, for the race HUD). */
   row?: boolean;
+  /** In-flow control dock (SupaFlex), not an overlay on the board. */
+  inline?: boolean;
 }) {
   const [main, ...rest] = buttons;
   return (
     <div
       data-bcm-touch-pad=""
-      className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-end justify-between px-4"
-      style={{ paddingBottom: "calc(max(14px, env(safe-area-inset-bottom)) + " + lift + "px)" }}
+      className={inline?"pointer-events-none relative flex items-end justify-between gap-2":"pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-end justify-between px-4"}
+      style={inline?undefined:{ paddingBottom: "calc(max(14px, env(safe-area-inset-bottom)) + " + lift + "px)" }}
     >
       <Stick keys={stick} />
       <div className="flex flex-col items-end gap-2">
@@ -169,7 +173,8 @@ function ExtraPill({ button }: { button: TouchButton }) {
       data-bcm-touch-button={button.code}
       className="pointer-events-auto h-8 rounded-full border border-line bg-surface/70 px-3 text-xs font-medium"
       style={{ touchAction: "none" }}
-      onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); press(button.code); }}
+      onClick={button.onTap}
+      onPointerDown={(event) => { if (!button.onTap) { event.currentTarget.setPointerCapture(event.pointerId); press(button.code); } }}
       onPointerUp={() => release(button.code)}
       onPointerCancel={() => release(button.code)}
       onLostPointerCapture={() => release(button.code)}

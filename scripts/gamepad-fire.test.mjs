@@ -9,11 +9,13 @@ test("RT fires at the pilot cooldown, releases, and leaves other controls intact
   const run = new Function(poll + gun + `
     return (function() {
       let shots = 0, opened = 0, settings = 0, hold = false;
-      const pad = {index:-1, prev:[]}, running = true;
+      const pad = {index:-1, prev:[]}, running = true, tactics={active:false,padBlocked:false};
       const buttons = Array.from({length:17},()=>({pressed:false,value:0}));
       const navigator = {getGamepads:()=>[{axes:[0,0,0,0],buttons}]};
       const window = {BCMDeepSpaceWarpToggle:()=>opened++};
       const document = {getElementById:()=>hold?{}:null};
+      const root={classList:{contains:()=>false}};
+      const tryTransferDock=()=>false;
       const dz = x=>x, openDoor=()=>{},returnToStart=()=>{},toggleCinemaFocus=()=>{},tryPortal=()=>{},toggleSettings=()=>settings++,resetCurrentRoom=()=>{};
       const shipBolt=()=>{shots++; return true;};
       // Rebind the extracted functions inside the harness' lexical scope.
@@ -41,7 +43,7 @@ test("A fires, B stays, Back restarts, L3 swaps craft before the portal", () => 
   const gun = src.slice(src.indexOf("  let pilotShotCd = 0;"), src.indexOf("  window.BCMiniSimPilotShot = pilotShot;"));
   const run = new Function(`
     let shots = 0, homes = 0, resets = 0, doors = 0, portals = 0, swaps = 0, dockNear = false, warpOpen = false;
-    const pad = {index:-1, prev:[]}, running = true;
+    const pad = {index:-1, prev:[]}, running = true, tactics={active:false,padBlocked:false};
     const buttons = Array.from({length:17},()=>({pressed:false,value:0}));
     const navigator = {getGamepads:()=>[{axes:[0,0,0,0],buttons}]};
     const window = {BCMDeepSpaceWarpToggle:()=>{}};
@@ -64,4 +66,24 @@ test("A fires, B stays, Back restarts, L3 swaps craft before the portal", () => 
     return {aShot, aOnMap, bHome, bReset, backReset, l3Far, l3Near, dpadDoor};
   `);
   assert.deepEqual(run(), {aShot:1, aOnMap:0, bHome:0, bReset:0, backReset:1, l3Far:{portals:1, swaps:0}, l3Near:{portals:1, swaps:1}, dpadDoor:1});
+});
+
+test("strategy owns A/RT and a held trigger after returning to pilot is consumed",()=>{
+ const poll=src.slice(src.indexOf("  function readPad() {"),src.indexOf("  function tiltLook()"));
+ const gun=src.slice(src.indexOf("  let pilotShotCd = 0;"),src.indexOf("  window.BCMiniSimPilotShot = pilotShot;"));
+ const run=new Function(`
+  let shots=0,portals=0;
+  const running=true,tactics={active:true,padBlocked:false},pad={index:-1,prev:[]};
+  const buttons=Array.from({length:17},()=>({pressed:false,value:0}));
+  const navigator={getGamepads:()=>[{axes:[0,0,0,0],buttons}]},window={},document={getElementById:()=>null};
+  const root={classList:{contains:()=>false}},dz=x=>x,shipBolt=()=>{shots++;return true;};
+  const openDoor=()=>{},toggleCinemaFocus=()=>{},tryPortal=()=>portals++,tryTransferDock=()=>false,toggleSettings=()=>{},resetCurrentRoom=()=>{};
+  `+poll+gun+`
+  buttons[0].pressed=true;buttons[7].value=.8;buttons[10].pressed=true;readPad();
+  const strategy=shots,portal=portals;
+  tactics.active=false;tactics.padBlocked=true;readPad();const held=shots;
+  buttons[0].pressed=false;buttons[7].value=0;buttons[10].pressed=false;tactics.padBlocked=false;readPad();
+  buttons[7].value=.8;readPad();return {strategy,portal,held,resumed:shots};
+ `);
+ assert.deepEqual(run(),{strategy:0,portal:0,held:0,resumed:1});
 });

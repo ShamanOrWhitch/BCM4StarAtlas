@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.21",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.261",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.21",
+      title: "SPACE LABYRINTH — 0.17.261",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -159,6 +159,8 @@
   let operatorDialogTimer = 0;
   let stopWatchingControls = null;
   let updateControlsCopy = null;
+  let refreshSettingsControls = null;
+  let stopSettingsControls = null;
 
   function textForLanguage(key) {
     return uiText[interfaceLanguage]?.[key] || uiText.ru[key] || key;
@@ -196,6 +198,7 @@
     if (settingsTitle) settingsTitle.textContent = interfaceLanguage === "ru" ? "НАСТРОЙКИ" : "SETTINGS";
     const settingsClose = settingsRoot?.querySelector('[data-setting="close"]');
     if (settingsClose) settingsClose.textContent = textForLanguage("close");
+    refreshSettingsControls?.();
     languageBox.querySelector("[data-language-label]").textContent = textForLanguage("language");
     languageBox.querySelector("[data-language-hint]").textContent = textForLanguage("languageHint");
     languageBox.querySelectorAll("[data-language-option]").forEach((button) => {
@@ -315,7 +318,7 @@
   }
 
   function phonePrimaryControls() {
-    return !!window.matchMedia?.("(pointer: coarse)").matches && (window.BCMInputDevice?.kind ?? "touch") === "touch";
+    return (window.BCMInputDevice?.kind ?? (window.matchMedia?.("(pointer: coarse)").matches ? "touch" : "pointer")) === "touch";
   }
 
   function warpControlChoice(label) {
@@ -328,19 +331,25 @@
     };
   }
 
-  function controlsCopy(level) {
-    const phone = phonePrimaryControls();
-    const pad = window.BCMInputDevice?.kind === "pad";
+  function controlsCopy(level, assignedKind) {
+    const phone = assignedKind ? assignedKind === "touch" : phonePrimaryControls();
+    const pad = assignedKind ? assignedKind === "pad" : window.BCMInputDevice?.kind === "pad";
     const key = phone ? "controlsTouch" : pad ? "controlsGamepad" : "controlsKeyboard";
     const normalizedLevel = String(level || "").toLowerCase();
     const levelText = {
+      orbis: {"ru":{"controlsKeyboard":"Орбис: WASD — тяга и поворот, R/F — высота, пробел — огонь, Shift — форсаж, H — взлом, G — заклинание, Z/C — выбор.","controlsGamepad":"Орбис: левый стик — полёт, правый ↑/↓ — высота, A — огонь, B — взлом, RB — форсаж, крестовина — заклинания.","controlsTouch":"Орбис: экранный стик — полёт, «Вверх»/«Вниз» — высота, «Огонь», «Форсаж», «Взломать терминал», выбери и примени заклинание."},"en":{"controlsKeyboard":"Orbis: WASD thrust and turn, R/F altitude, Space fire, Shift boost, H hack, G cast, Z/C select.","controlsGamepad":"Orbis: left stick flies, right stick up/down altitude, A fire, B hack, RB boost, D-pad spells.","controlsTouch":"Orbis: onscreen stick flies, Up/Down altitude, Fire, Boost, Hack Terminal, select and cast spells."}},
+      supaflex: {"ru":{"controlsKeyboard":"SupaFlex: WASD — ход, пробел — дискета, R — комната заново, Backspace — плата сначала, Esc — выйти.","controlsGamepad":"SupaFlex: стик или крестовина — ход, RB — дискета, Y — комната заново, Back — плата сначала, Start — выйти, R3 — правила.","controlsTouch":"SupaFlex: экранный стик — ход, «Дискета» — установить, «Комната заново» — рестарт, «Отменить взлом» — выход."},"en":{"controlsKeyboard":"SupaFlex: WASD moves, Space drops disk, R retries room, Backspace resets board, Esc exits.","controlsGamepad":"SupaFlex: stick or D-pad moves, RB disk, Y retries room, Back resets board, Start exits, R3 rules.","controlsTouch":"SupaFlex: onscreen stick moves, Disk places disk, Retry Room restarts, Cancel Hack exits."}},
+      island: {"ru":{"controlsKeyboard":"Остров: WASD — ходьба, пробел — прыжок, C — настроение, E — взаимодействие, F — сесть в корабль.","controlsGamepad":"Остров: стик — ходьба, A — прыжок, Back — настроение, X — взаимодействие, Y — сесть в корабль.","controlsTouch":"Остров: экранный стик — ходьба, «Прыжок», «Настроение», «Взять», «Сесть»."},"en":{"controlsKeyboard":"Island: WASD walk, Space jump, C mood, E interact, F board.","controlsGamepad":"Island: stick walks, A jumps, Back mood, X interacts, Y boards.","controlsTouch":"Island: onscreen stick walks; Jump, Mood, Take, Board."}},
+      bike: {"ru":{"controlsKeyboard":"Байк: WASD — движение, T — полёт/земля, пробел — вверх, Q — вниз, F — спешиться.","controlsGamepad":"Байк: стик — движение, R3 — полёт/земля, A — вверх, LB — вниз, RB — форсаж, Y — спешиться.","controlsTouch":"Байк: экранный стик, «Полёт»/«Земля», «Прыжок» — вверх, «Вниз», «Форсаж», «Сесть» — спешиться."},"en":{"controlsKeyboard":"Bike: WASD drive, T flight/ground, Space rise, Q descend, F dismount.","controlsGamepad":"Bike: stick drives, R3 flight/ground, A rises, LB descends, RB boosts, Y dismounts.","controlsTouch":"Bike: onscreen stick, Flight/Ground, Jump rises, Down, Boost, Board to dismount."}},
+      dance: {"ru":{"controlsKeyboard":"Танец: W — топрок, пробел — 99, Q — фриз, E — передать ход, R — выход.","controlsGamepad":"Танец: стик вверх — топрок, A — 99, LB — фриз, X — передать ход, B — выход.","controlsTouch":"Танец: «Топрок», «99», «Фриз», «Ход» — передать ход, «Выход»."},"en":{"controlsKeyboard":"Dance: W toprock, Space 99, Q freeze, E pass turn, R exit.","controlsGamepad":"Dance: stick up toprock, A 99, LB freeze, X pass turn, B exit.","controlsTouch":"Dance: Toprock, 99, Freeze, Turn passes, Exit."}},
+      race: {"ru":{"controlsKeyboard":"Гонка: WASD — газ, тормоз и руль, Shift — дрифт, Z — ручник, E — предмет, V — камера, Esc — пауза.","controlsGamepad":"Гонка: стик — руль, RT — газ, LT — тормоз, A/RB — дрифт, B — ручник, X — предмет, Y — камера, Start — пауза.","controlsTouch":"Гонка: экранный стик — руль, «Газ», «Тормоз», «Дрифт», «Предмет». TILT — наклоны."},"en":{"controlsKeyboard":"Race: WASD throttle, brake and steer; Shift drift, Z handbrake, E item, V camera, Esc pause.","controlsGamepad":"Race: stick steers, RT throttle, LT brake, A/RB drift, B handbrake, X item, Y camera, Start pause.","controlsTouch":"Race: onscreen stick steers; Gas, Brake, Drift, Item. TILT enables tilt steering."}},
       ring: {
         ru: {controlsKeyboard:"Ring: A/D — бег; ↑/↓ — вертикаль в астральных полях; Space/W — прыжок; в фиолетовом поле держи — джетпак летит, пока жмёшь, и тратит топливо; E — дверь; R — этаж; Q — лазер; Shift/C — рывок.",controlsTouch:"Ring: ◀ ▶ — бег, ↑ ↓ — вертикаль; ПРЫЖОК — прыжок, держи — джетпак; ЭТАЖ — сменить этаж; ДВЕРЬ — пройти; ЛАЗЕР — выстрел; РЫВОК — ускорение.",controlsGamepad:"Ring: стик — бег/вертикаль; A — прыжок, держи — джетпак; X — дверь; LB — этаж; Y — лазер; B — рывок."},
         en: {controlsKeyboard:"Ring: A/D move; Up/Down steer in astral fields; Space/W jumps and pulses the jetpack in purple fields; E uses the door; R changes floor; Q fires; Shift/C dashes.",controlsTouch:"Ring: ◀ ▶ move, ↑ ↓ steer; JUMP jumps/pulses; FLOOR changes levels; DOOR enters; LASER fires; DASH dodges.",controlsGamepad:"Ring: stick moves/steers; A jumps/pulses; X door; LB floor; Y fire; B dash."}
       },
       hull: {
-        ru: {controlsKeyboard:"Трюм: A/D — идти, X — занять или отпустить пост (штурвал, радар, орудие, щиты), F у детали — чинить (тратит toolkits), E — насос и огнетушитель, Space у орудия — огонь, R у стойки — боезапас.",controlsTouch:"Трюм: ◀ ▶ — идти, ⌖ — занять пост, ✚ у детали — чинить, ◐ — насос, ● — огонь. Тащи Crew пальцем.",controlsGamepad:"Трюм: стик — идти, LB/X — занять пост, A — ремонт, B — насос, X у орудия — огонь, R3 — вернуться в полёт."},
-        en: {controlsKeyboard:"Hold: A/D walk, X takes or leaves a post (helm, radar, gun, shields), F at a part repairs (spends toolkits), E pumps and puts out fire, Space at the gun fires, R at the rack reloads.",controlsTouch:"Hold: ◀ ▶ walk, ⌖ takes a post, ✚ at a part repairs, ◐ pumps, ● fires. Drag Crew with a finger.",controlsGamepad:"Hold: stick walks; LB/X takes a post; A repairs; B pumps; X at the gun fires; R3 returns to flight."}
+        ru: {controlsKeyboard:"Трюм: A/D — идти, X — занять или отпустить пост (штурвал, радар, орудие, щиты), F у детали — чинить (тратит toolkits), E — насос и огнетушитель, Space у орудия — огонь, R у стойки — боезапас.",controlsTouch:"Трюм: ◀ ▶ — идти, ⌖ — занять пост, ✚ у детали — чинить, ◐ — насос, ● — огонь. Тащи Crew пальцем.",controlsGamepad:"Трюм: стик — идти, LB — занять пост, A — ремонт, B — насос, X / RT — огонь, Y — перезарядка, R3 — вернуться в полёт."},
+        en: {controlsKeyboard:"Hold: A/D walk, X takes or leaves a post (helm, radar, gun, shields), F at a part repairs (spends toolkits), E pumps and puts out fire, Space at the gun fires, R at the rack reloads.",controlsTouch:"Hold: ◀ ▶ walk, ⌖ takes a post, ✚ at a part repairs, ◐ pumps, ● fires. Drag Crew with a finger.",controlsGamepad:"Hold: stick walks; LB takes a post; A repairs; B pumps; X / RT fires; Y reloads; R3 returns to flight."}
       },
       tower: {
         ru: {
@@ -374,15 +383,15 @@
           : "Геймпад: левый стик — полёт, правый — обзор, A / RT — лазер, R3 — трюм, Y — Warp, Back — заново, Start — меню.";
       } else {
         message = interfaceLanguage === "en"
-          ? "Welcome, pilot. WASD flies the ship; U opens the hold. Mouse looks around; press the mouse wheel (middle-click) to release the cursor. If capture is denied, click the flight view, then move the mouse over it without holding a button; Esc releases look. On a gamepad, the left stick flies and the right stick looks. Screens turn on when you fly up to them — not with a key."
-          : "Привет, пилот! WASD — полёт; U — трюм. Мышь — обзор; нажми колёсико (среднюю кнопку), чтобы освободить курсор. Если захват запрещён, кликни по полю полёта и двигай мышью без ЛКМ; Esc отключает обзор. На геймпаде: левый стик — полёт, правый — обзор. Экраны включаются подлётом к ним — не клавишей.";
+          ? "Welcome, pilot. WASD flies the ship; U opens the hold. Mouse looks around; press the mouse wheel (middle-click) to release the cursor. If capture is denied, click the flight view, then move the mouse over it without holding a button; Esc releases look. Screens turn on when you fly up to them — not with a key."
+          : "Привет, пилот! WASD — полёт; U — трюм. Мышь — обзор; нажми колёсико (среднюю кнопку), чтобы освободить курсор. Если захват запрещён, кликни по полю полёта и двигай мышью без ЛКМ; Esc отключает обзор. Экраны включаются подлётом к ним — не клавишей.";
         choices = null;
       }
     } else if (normalizedLevel === "warp") {
       if (phone) {
         message = interfaceLanguage === "en"
-          ? "Phone Warp has its own button, not the V key. Tap WARP, choose a sector, then START WARP. In the tunnel, tilt steers; tap TILT again to reset calibration."
-          : "Warp на телефоне — своя кнопка, не клавиша V. Нажми WARP, выбери сектор и START WARP. В тоннеле рулит наклон; TILT ещё раз сбрасывает калибровку.";
+          ? "Tap WARP, choose a sector, then START WARP. In the tunnel, tilt steers; tap TILT again to reset calibration."
+          : "Нажми WARP, выбери сектор и START WARP. В тоннеле рулит наклон; TILT ещё раз сбрасывает калибровку.";
         choices = [warpControlChoice("WARP")];
       } else if (pad) {
         message = interfaceLanguage === "en"
@@ -391,8 +400,8 @@
         choices = [warpControlChoice("Y")];
       } else {
         message = interfaceLanguage === "en"
-          ? "Warp: press V to open the map; press Y on a gamepad. Choose a sector and press START WARP. In the tunnel, hold and move the mouse or steer with A/D / ← →; use the left stick on a gamepad."
-          : "Warp: V — открыть карту; на геймпаде — Y. Выбери сектор и нажми START WARP. В тоннеле удерживай и веди мышь или управляй A/D / ← →; на геймпаде — левый стик.";
+          ? "Warp: press V to open the map. Choose a sector and press START WARP. In the tunnel, hold and move the mouse or steer with A/D / ← →."
+          : "Warp: V — открыть карту. Выбери сектор и нажми START WARP. В тоннеле удерживай и веди мышь или управляй A/D / ← →.";
         choices = [warpControlChoice("V")];
       }
     } else {
@@ -401,14 +410,40 @@
     return { message, choices };
   }
 
-  function showControlsDialog(level) {
+  const CONTROL_INTRO_LEVELS = ["flight", "warp", "hull", "ring", "tower", "island", "bike", "dance", "race", "supaflex", "orbis"];
+  function createControlIntroGate(storage) {
+    const seen = new Set();
+    const key = "bcm-mini-sim-control-intros-v1";
+    return level => {
+      if (!CONTROL_INTRO_LEVELS.includes(level)) return false;
+      try {
+        const saved = JSON.parse(storage?.getItem(key) || "[]");
+        if (Array.isArray(saved)) saved.forEach(id => seen.add(id));
+      } catch (_) {}
+      if (seen.has(level)) return false;
+      seen.add(level);
+      try { storage?.setItem(key, JSON.stringify([...seen])); } catch (_) {}
+      return true;
+    };
+  }
+  let controlIntroStorage;
+  try { controlIntroStorage = window.localStorage; } catch (_) {}
+  const claimControlIntro = createControlIntroGate(controlIntroStorage);
+  function controlIntroDuration(message) {
+    const n = String(message || "").trim().split(/\s+/).length;
+    return n <= 10 ? 3000 : n <= 24 ? 5000 : 8000;
+  }
+
+  function showControlsDialog(level, assignedKind) {
+    level = String(level || "").toLowerCase();
+    if (!operatorDialog || !claimControlIntro(level)) return false;
     const device = window.BCMInputDevice;
     device?.now();
-    const { message, choices } = controlsCopy(level);
+    const { message, choices } = controlsCopy(level, assignedKind);
     // Keep all control prompts next to Panda's face. Never open a second panel on the right.
-    showOperatorDialog("ПАНДА", message, choices, "panda.mp4");
+    showOperatorDialog("ПАНДА", message, choices, "panda.mp4", controlIntroDuration(message));
     updateControlsCopy = () => {
-      const next = controlsCopy(level);
+      const next = controlsCopy(level, assignedKind);
       if (operatorMessage.textContent === next.message) return;
       const choice = operatorChoices.firstElementChild;
       if (choice && next.choices?.length === 1) {
@@ -420,6 +455,7 @@
       }
     };
     stopWatchingControls = device?.onChange(updateControlsCopy) || null;
+    return true;
   }
   dialogueRoot.querySelectorAll("[data-dialog-close]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -993,6 +1029,7 @@
       fleet: fleetCapacityData,
       shipId: chosenFlight.id,
       shipFile: chosenFlight.file,
+      shipParkedFile: chosenFlight.parkedFile || chosenFlight.file,
       shipName: chosenFlight.name,
       shipLength: chosenFlight.length,
       shipCategory: chosenFlight.category,
@@ -1140,18 +1177,27 @@
   }
 
   const byName = Object.create(null);
+  const byBasename = Object.create(null);
+  function normalizedAssetName(name) {
+    return String(name || "").replace(/\\/g, "/").replace(/^\.\//, "").toLowerCase();
+  }
   assets.forEach((a) => {
-    if (a && a.name && a.url) byName[String(a.name).toLowerCase()] = a.url;
+    if (!a || !a.name || !a.url) return;
+    const key = normalizedAssetName(a.name);
+    byName[key] = a.url;
+    const base = key.split("/").pop();
+    if (!Object.hasOwn(byBasename, base)) byBasename[base] = key;
+    else if (byBasename[base] !== key) byBasename[base] = null;
   });
 
   function assetUrl(name) {
-    const wanted = String(name || "").toLowerCase();
+    const wanted = normalizedAssetName(name);
     if (byName[wanted]) return byName[wanted];
-    const base = wanted.split("/").pop();
-    if (byName[base]) return byName[base];
-    const keys = Object.keys(byName);
-    const hit = keys.find((k) => k.split("/").pop() === base);
-    return hit ? byName[hit] : "";
+    // Explicit paths are authoritative. A missing hull must not become a
+    // similarly named hull in a different family; let the caller fall back.
+    if (wanted.includes("/")) return "";
+    const key = byBasename[wanted];
+    return key ? byName[key] : "";
   }
   function parseLabyrinthSeed(value) {
     const textValue = String(value ?? "").trim();
@@ -1190,6 +1236,8 @@
 
     const fromConfig = parseLabyrinthSeed(config.labyrinthSeed);
     if (fromConfig) return fromConfig;
+    // Opt-in peers use the same layout unless the caller supplies a world seed.
+    if (query.get("bcm_net")) return 1;
 
     const a = new Uint32Array(2);
     if (window.crypto?.getRandomValues) {
@@ -1263,6 +1311,7 @@
     sessionSeed: labyrinthSeed,
     mode: restoredLocalSession.mode || worldMission.towerMode || "single",
     currentLocation: "space-labyrinth",
+    orbisColony: restoredLocalSession.orbisColony || null,
     locationSeeds
   };
 
@@ -1749,7 +1798,7 @@
   // A denied sandbox/API is a capability result, not a reason to retry on
   // every key or mouse event. Explicit canvas focus arms hover flight.
   function requestPointerFlight(arm = false, explicitHandoff = false) {
-    if (!running || settings.open || root.classList.contains("bcm-warp-open") ||
+    if (tactics.active || !running || settings.open || root.classList.contains("bcm-warp-open") ||
         (!explicitHandoff && (externalPause || transitionBusy || document.getElementById("bcm-hull-dive") ||
           document.getElementById("bcm-ring-platformer") || document.getElementById("bcm-ring-transition"))) ||
         ("ontouchstart" in window) || navigator.maxTouchPoints > 0) return false;
@@ -2015,34 +2064,58 @@
     return !!(window.matchMedia && window.matchMedia("(pointer: coarse) and (orientation: landscape)").matches);
   }
 
-  function makeTextureSource(img, callback) {
-    if (!img || !isMobileTextureMode() || !window.createImageBitmap) {
-      callback(img);
-      return;
+  // Own only bitmaps created by this surface loader, not shared GLTF images.
+  const ownedTextureBitmaps = new WeakSet();
+  const retiredTextureMaterials = new WeakSet();
+  function closeOwnedTextureBitmap(source) {
+    if (source && ownedTextureBitmaps.has(source)) {
+      ownedTextureBitmaps.delete(source);
+      source.close();
     }
+  }
 
-    const maxSize = 640;
+  function makeTextureSource(img, callback) {
+    if (!img) { callback(img); return; }
+    const maxSize = isMobileTextureMode() ? 640 : 1024;
     const width = Number(img.naturalWidth || img.width || 0);
     const height = Number(img.naturalHeight || img.height || 0);
     if (!width || !height || Math.max(width, height) <= maxSize) {
       callback(img);
       return;
     }
-
     const scale = maxSize / Math.max(width, height);
     const resizeWidth = Math.max(1, Math.round(width * scale));
     const resizeHeight = Math.max(1, Math.round(height * scale));
+    // Older browsers and rejected bitmap decodes still receive a bounded,
+    // normally oriented canvas (Three flips this, unlike ImageBitmap).
+    const fallback = () => {
+      let source = img;
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = resizeWidth;
+        canvas.height = resizeHeight;
+        const ctx = canvas.getContext("2d");
+        if (ctx) { ctx.drawImage(img, 0, 0, resizeWidth, resizeHeight); source = canvas; }
+      } catch (e) {}
+      callback(source);
+    };
+    if (!window.createImageBitmap) { fallback(); return; }
+    try {
+      window.createImageBitmap(img, {
+        imageOrientation: "flipY", resizeWidth, resizeHeight, resizeQuality: "low"
+      }).then(bitmap => {
+        ownedTextureBitmaps.add(bitmap);
+        callback(bitmap);
+      }, fallback);
+    } catch (e) { fallback(); }
+  }
 
-    window.createImageBitmap(img, {
-      imageOrientation: "flipY",
-      resizeWidth,
-      resizeHeight,
-      resizeQuality: "low"
-    }).then((bitmap) => {
-      callback(bitmap);
-    }).catch(() => {
-      callback(img);
-    });
+  function acceptTextureSource(material, source) {
+    if (miniSimReleased || retiredTextureMaterials.has(material)) {
+      closeOwnedTextureBitmap(source);
+      return false;
+    }
+    return true;
   }
 
 
@@ -2072,7 +2145,7 @@
       if (miniSimReleased) return;
       try {
         makeTextureSource(img, (source) => {
-          if (miniSimReleased) return;
+          if (!acceptTextureSource(mat, source)) return;
           const tex = textureFromSource(source);
           applyTex(tex);
           mat.map = tex;
@@ -2117,8 +2190,10 @@
     }
 
     queueLowPriorityImage(url, (img) => {
+      if (miniSimReleased || retiredTextureMaterials.has(mat)) return;
       try {
         makeTextureSource(img, (source) => {
+          if (!acceptTextureSource(mat, source)) return;
           const tex = textureFromSource(source);
           applyTex(tex);
           mat.map = tex;
@@ -2341,8 +2416,10 @@
       });
 
       const finish = (img) => {
+        if (miniSimReleased || retiredTextureMaterials.has(material)) return;
         try {
           makeTextureSource(img, (source) => {
+            if (!acceptTextureSource(material, source)) return;
             const tex = textureFromSource(source);
             applyTex(tex);
             material.map = tex;
@@ -2540,10 +2617,10 @@
   function buildRoom0Labyrinth(parent, seed) {
     race.parent = parent || race.parent;
     if (race.group) {
-      if (race.group.parent) race.group.parent.remove(race.group);
-      race.group.traverse((obj) => {
-        if (obj.geometry) obj.geometry.dispose();
-      });
+      releaseRoom0Racers();
+      // Rivals were detached above; remaining track surfaces and shared
+      // pylon material belong to this retired course generation.
+      disposeFlightVisual(race.group);
       race.group = null;
     }
     const parentNode = race.parent;
@@ -2557,6 +2634,7 @@
     // ships, from room0-race.js. The old five-corridor loop stays as a fallback.
     const course = window.BCMRoom0Race ? window.BCMRoom0Race.buildCourse(useSeed) : null;
     race.course = course;
+    race.seed = useSeed;
     const kind = Math.floor(rand() * 4);
     const z0 = 24;
     const point = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -2676,6 +2754,61 @@
     parent.add(group);
     race.group = group;
     room0Labyrinth.group = group;
+  }
+
+  // These models belong only to this race generation. Do not retain retired
+  // hulls or instantiate them while the starting station is merely loading.
+  function releaseRoom0Racers() {
+    (race.rivalMeshes || []).forEach(craft => disposeFlightVisual(craft));
+    race.rivalMeshes = [];
+  }
+
+  function loadRoom0Racers() {
+    const group = race.group;
+    const api = window.BCMRoom0Race;
+    const Loader = window.THREE && window.THREE.GLTFLoader;
+    if (!group || !race.active || !api?.racerFleet || !Loader || group.userData.racersRequested) return;
+    group.userData.racersRequested = true;
+    const fleet = api.racerFleet(config.shipCatalog, race.seed);
+    race.rivalMeshes.forEach((craft, i) => {
+      const spec = fleet[i];
+      if (!spec) return;
+      craft.userData.racerId = spec.id;
+      const url = assetUrl("mesh/ships/" + spec.flight);
+      if (!url) return;
+      new Loader().load(url, gltf => {
+        const hull = gltf?.scene || gltf?.scenes?.[0];
+        if (!hull) return;
+        if (miniSimReleased || !race.active || race.group !== group || craft.parent !== group) {
+          disposeFlightVisual(hull);
+          return;
+        }
+        let triangles=0;
+        hull.traverse(o => {
+          if (o.isMesh && o.geometry) triangles += (o.geometry.index?.count ?? o.geometry.getAttribute("position")?.count ?? 0)/3;
+        });
+        // Bound the initial pool while preserving the old race envelope.
+        if (!Number.isFinite(triangles) || triangles <= 0 || triangles > 2500) { disposeFlightVisual(hull); return; }
+        aimFlightNose(hull, spec.nose || "");
+        hull.updateMatrixWorld(true);
+        const box=new THREE.Box3().setFromObject(hull);
+        const size=box.getSize(new THREE.Vector3());
+        const span=Math.max(size.x,size.y,size.z);
+        if (!Number.isFinite(span) || span <= .001) { disposeFlightVisual(hull); return; }
+        hull.scale.multiplyScalar(3.4/span);
+        hull.updateMatrixWorld(true);
+        const center=new THREE.Box3().setFromObject(hull).getCenter(new THREE.Vector3());
+        hull.position.sub(center);
+        // positionOf yaw follows +Z, while the shared nose helper aims -Z.
+        const facing=new THREE.Group();
+        facing.rotation.y=Math.PI;
+        facing.add(hull);
+        [...craft.children].forEach(child => disposeFlightVisual(child));
+        craft.add(facing);
+        craft.userData.racerModel = spec.flight;
+        craft.userData.racerTriangles = triangles;
+      }, undefined, () => { /* retain emergency silhouette on a failed load */ });
+    });
   }
 
   function placeRivals() {
@@ -2808,6 +2941,7 @@
     camera.position.copy(ship.position);
     camera.quaternion.copy(ship.quaternion);
     if (race.group) race.group.visible = true;
+    loadRoom0Racers();
     showMission("МИССИЯ: 2 КРУГА ПО ТРАССЕ, НИ РАЗУ НЕ ВЫЛЕТАЯ В КОСМОС");
     setStatus("ROOM 0 · SPEED 3 · " + (race.kindLabel || "ТРАССА") + " · КРУГ 1/2");
   }
@@ -2819,6 +2953,7 @@
     race.laps = 0;
     race.nextGate = 1;
     if (race.group) race.group.visible = false;
+    releaseRoom0Racers();
     exteriorFlight = false;
     ship.position.set(0, 0, 2);
     ship.velocity.set(0, 0, 0);
@@ -2987,7 +3122,10 @@
       const footprint =
         Math.abs(position[tangentA] - panel.base[tangentA]) <= panel.halfA + footprintPadding &&
         Math.abs(position[tangentB] - panel.base[tangentB]) <= panel.halfB + footprintPadding;
-      const wantsOpen = distance <= openRange && footprint;
+      // Hysteresis: an open leaf stays open through the wider exit band.
+      // A closing leaf still reverses immediately at the entry threshold.
+      const heldOpen = panel.doorState === "OPEN" || panel.doorState === "OPENING";
+      const wantsOpen = distance <= (heldOpen ? closeRange : openRange) && footprint;
 
       if (wantsOpen && panel.doorState === "CLOSED") {
         panel.doorStyle = styles[Math.floor(Math.random() * styles.length)];
@@ -3869,8 +4007,8 @@
   }
 
   function openDoor(reason) {
-    if (door.state !== "CLOSED") return;
-    door.style = ["slide", "wipe", "iris"][Math.floor(Math.random() * 3)];
+    if (door.state !== "CLOSED" && door.state !== "CLOSING") return;
+    if (door.state === "CLOSED") door.style = ["slide", "wipe", "iris"][Math.floor(Math.random() * 3)];
     door.state = "OPENING";
     door.away = 0;
     setStatus((reason === "REMOTE" ? "DOOR REMOTE · " : "DOOR OPEN · ") + door.style);
@@ -3900,6 +4038,12 @@
       setStatus(label + " · " + unit.style);
     }
 
+    if (unit.state === "CLOSING" && (shouldOpen || dist <= 5)) {
+      // Preserve the current style and progress; do not snap or close on a ship.
+      unit.state = "OPENING";
+      unit.away = 0;
+    }
+
     if (unit.state === "OPENING") {
       unit.progress = Math.min(1, unit.progress + dt * unit.speed);
       applyDoorUnit(unit, unit.progress);
@@ -3907,7 +4051,7 @@
     }
 
     if (unit.state === "OPEN") {
-      if (dist > 5) {
+      if (!shouldOpen && dist > 5) {
         unit.away += dt;
         if (unit.away >= 4) unit.state = "CLOSING";
       } else {
@@ -4148,12 +4292,18 @@
 
   window.BCMPrepareMiniSimReturn = () => {
     try {
+      const selection = { ...window.BCMMiniCrewSelection };
+      if (surfaceFlight) Object.assign(selection, {
+        shipId: surfaceFlight.id,
+        shipFile: surfaceFlight.file,
+        shipParkedFile: surfaceFlight.parkedFile
+      });
       const payload = {
         version: 1,
         sessionSeed: labyrinthSeed,
         mission: JSON.parse(JSON.stringify(window.BCMWorldMission || worldMission)),
         session: JSON.parse(JSON.stringify(window.BCMMiniSimSession || {})),
-        crewSelection: JSON.parse(JSON.stringify(window.BCMMiniCrewSelection || {})),
+        crewSelection: JSON.parse(JSON.stringify(selection)),
         wallet: JSON.parse(JSON.stringify(window.BCMiniCrewWallet || {})),
         hullRepair: {
           compartments: Array.isArray(window.BCMHullRepairState?.compartments)
@@ -4339,9 +4489,51 @@
     });
   }
 
+  function handoffToAtmosphere(planet) {
+    const enter = window.BCMEnterPlanetDirect;
+    const recover = (message) => {
+      if (miniSimReleased) return;
+      returnGateGraceUntil = performance.now() + 2000;
+      resetPendingTowerHandoff(message);
+    };
+    if (typeof enter !== "function") {
+      recover("PLANET ENGINE NOT READY · FLIGHT CONTINUES");
+      return;
+    }
+    const session = window.BCMMiniSimSession || {};
+    const detail = {
+      planet, entryMode: "atmosphere",
+      sessionSeed: labyrinthSeed, sessionId: session.sessionId,
+      planetSeed: session.locationSeeds?.firstPlanet,
+      mode: session.mode || worldMission.towerMode || "single",
+      arrivalShip: { id: chosenFlight.id, name: chosenFlight.name, file: chosenFlight.file,
+        nose: chosenFlight.nose || "", length: chosenFlight.length }
+    };
+    transitionLoading = true;
+    Promise.resolve().then(() => enter(detail, () => {
+      if (miniSimReleased || !captureArrivalShipSnapshot()) return false;
+      transitionLoading = false;
+      transitionBusy = true;
+      ship.velocity.set(0, 0, 0);
+      ship.angularVelocity.set(0, 0, 0);
+      pauseAllCinemaVideos();
+      disposeMiniSimResources();
+      return true;
+    })).then(ok => {
+      if (!ok) recover("ATMOSPHERE NOT READY · FLIGHT CONTINUES");
+    }).catch(() => recover("ATMOSPHERE LOAD FAILED · FLIGHT CONTINUES"));
+  }
+
   function beginTowerLanding() {
     if (towerGateTriggered || transitionBusy) return;
     towerGateTriggered = true;
+    tacticalClose();
+    const picker = window.BCMPlanetLanding;
+    const planet = picker?.planetId?.();
+    if (picker?.entryMode?.(planet) === "atmosphere") {
+      handoffToAtmosphere(planet);
+      return;
+    }
     // Do not pause screens or dispose Mini-Sim while the transition is only
     // buffering. handoffToTower owns the first-frame takeover callback.
     handoffToTower();
@@ -4389,6 +4581,7 @@
   }
 
   function returnToStart() {
+    tacticalClose();
     if (!running || transitionBusy || !ship.position) return;
     pauseAllCinemaVideos();
     stopMiniSimAudio();
@@ -4431,6 +4624,7 @@
 
   // Back/Backspace restarts only the current area; loaded media and OST are preserved.
   function resetCurrentRoom() {
+    tacticalClose();
     if (!running || transitionBusy || !ship.position) return;
     keepLoadedMedia = true;
     const zone = getSpaceZone(ship.position.z);
@@ -4676,6 +4870,10 @@
     pad.rx = dz(ax[2] || 0, 0.14);
     pad.ry = dz(ax[3] || 0, 0.14);
     const btn = (n) => !!(gp.buttons && gp.buttons[n] && (gp.buttons[n].pressed || gp.buttons[n].value > 0.5));
+    if(tactics.padBlocked){pad.prev[0]=btn(0);pad.prev[7]=btn(7);}
+    // On exit from overhead control the held command buttons are consumed,
+    // including analog RT. Never let a strategy stop become a pilot shot.
+    if(tactics.active){for(let i=0;i<(gp.buttons?.length||0);i++)pad.prev[i]=btn(i);return;}
     pad.roll = (btn(5) ? 1 : 0) - (btn(4) ? 1 : 0);
     pad.vert = (btn(12) ? 1 : 0) - (btn(6) ? 1 : 0); // RT now fires; D-pad up takes its former vertical thrust.
     const edge = (n, fn) => {
@@ -4762,6 +4960,9 @@
   function disposeMiniSimResources() {
     if (miniSimReleased) return;
     miniSimReleased = true;
+    tacticalClose();
+    tactics.button?.remove();tactics.panel?.remove();tactics.overlay?.remove();
+    tactics.button=tactics.panel=tactics.overlay=null;
     hideControlsDialog();
 
     running = false;
@@ -4838,6 +5039,14 @@
       try { window.BCMWarpSectorSceneDestroy(); } catch (e) {}
     }
 
+    // SectorSpace owns shared GLB sources and ONI atlas maps; retire them
+    // before the generic scene traversal so they are not disposed twice.
+    if (window.BCMSectorSpace?.clear) {
+      try { window.BCMSectorSpace.clear(); } catch (e) {}
+    }
+
+    disposeAllGunFx();
+
     const seenTextures = new Set();
     const seenMaterials = new Set();
     const seenGeometries = new Set();
@@ -4846,6 +5055,7 @@
       if (!texture || !texture.dispose || seenTextures.has(texture)) return;
       seenTextures.add(texture);
       try { texture.dispose(); } catch (e) {}
+      closeOwnedTextureBitmap(texture.image);
     };
 
     const disposeMaterial = (material) => {
@@ -5306,6 +5516,57 @@
   // Posts in the hold (IDEA-032): manned shields show as a bubble round the ship; the hold's gun fires out of its nose.
   let shieldBubble = null;
   const gunBolts = [];
+  const gunFxFree = { tracer: [], flash: [] };
+  const gunFxLimit = 12;
+
+  function acquireGunFx(kind, color, opacity) {
+    const free = gunFxFree[kind];
+    let mesh = free.pop();
+    if (!mesh) {
+      const geometry = kind === "tracer"
+        ? new THREE.CylinderGeometry(0.20, 0.20, 14, 6, 1, true)
+        : new THREE.SphereGeometry(0.42, 8, 6);
+      mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+      if (kind === "tracer") {
+        // Narrow hot core inside a coloured halo; no extra dynamic light or postprocessing.
+        const halo = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+        }));
+        halo.scale.set(2.3, 1, 2.3);
+        mesh.add(halo);
+      }
+    }
+    mesh.material.color.setHex(color);
+    mesh.material.opacity = opacity;
+    if (kind === "tracer") {
+      mesh.children[0].material.color.setHex(color);
+      mesh.children[0].material.opacity = opacity * 0.18;
+      mesh.material.color.lerp(new THREE.Color(0xffffff), 0.65);
+    }
+    return mesh;
+  }
+  function disposeGunFx(mesh) {
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+    mesh.children.forEach(child => child.material.dispose()); // halo shares the core geometry
+  }
+  function retireGunFx(mesh, kind) {
+    scene.remove(mesh);
+    const free = gunFxFree[kind];
+    if (free.length < gunFxLimit) free.push(mesh);
+    else disposeGunFx(mesh);
+  }
+  function disposeAllGunFx() {
+    gunBolts.forEach(b => { scene.remove(b.mesh); disposeGunFx(b.mesh); });
+    gunBolts.length = 0;
+    Object.values(gunFxFree).forEach(free => {
+      free.forEach(disposeGunFx);
+      free.length = 0;
+    });
+  }
+
   /** A bolt out of the ship: straight ahead, or turned by an aim of -1..1 (±60° across and up). */
   // The hull's nose in the world: the front of the flown hull (ship.visual), at its middle height. Measured once per hull,
   // in its own frame, so a turned ship keeps its muzzle.
@@ -5341,21 +5602,18 @@
     const muzzle = shipMuzzle() || from.clone();
     const aimAt = ship.position.clone().addScaledVector(dir, 180);
     const way = aimAt.clone().sub(muzzle).normalize();
-    const tracer = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 14, 6, 1, true),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55 + Math.max(0.2, Math.min(1, power)) * 0.45,
-        blending: THREE.AdditiveBlending, depthWrite: false }));
+    const tracer = acquireGunFx("tracer", color, 0.55 + Math.max(0.2, Math.min(1, power)) * 0.45);
     tracer.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way);
     tracer.position.copy(muzzle).addScaledVector(way, 7);
     tracer.name = name;
     scene.add(tracer);
-    gunBolts.push({ mesh: tracer, life: 1.2, vel: way.clone().multiplyScalar(170) });
+    gunBolts.push({ mesh: tracer, kind: "tracer", life: 260 / 170, vel: way.clone().multiplyScalar(170) });
     // A flash at the nose: the player sees which ship fired.
-    const flash = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const flash = acquireGunFx("flash", color, 0.9);
     flash.position.copy(muzzle);
     flash.name = name + "-flash";
     scene.add(flash);
-    gunBolts.push({ mesh: flash, life: 0.1 });
+    gunBolts.push({ mesh: flash, kind: "flash", life: 0.1 });
     const bolt = tracer;
     // Whoever is out there (sector-space.js pirates) learns of the shot.
     window.dispatchEvent(new CustomEvent("bcm:ship-shot", { detail: { from: { x: from.x, y: from.y, z: from.z }, dir: { x: dir.x, y: dir.y, z: dir.z }, power } }));
@@ -5363,17 +5621,22 @@
   }
   // The gunner in the hold (IDEA-032): the shot goes where the gunner aims (owner 30.11.2026: "второй пилот, вставший
   // за пушки, чтобы имел возможность управлять прицельно, куда стрелять").
+  function gunnerShot(aim, power) {
+    if (!running || !(Number(power) > 0.15)) return false;
+    return !!shipBolt(aim, Math.max(0.2, Math.min(1, Number(power))), 0x74efff, "ship-gun-bolt");
+  }
+  window.BCMiniSimGunShot = gunnerShot;
   window.addEventListener("bcm:ship-gun", (event) => {
-    const power = Math.max(0.2, Math.min(1, Number(event.detail && event.detail.power) || 1));
-    shipBolt(event.detail && event.detail.aim, power, 0x74efff, "ship-gun-bolt");
+    gunnerShot(event.detail?.aim, event.detail?.power ?? 1);
   });
   // The pilot's own gun (owner 30.11.2026: "пилот корабля имеет простой выстрел перед собой по прямой"):
   // T, the left mouse button with the cursor captured, or held RT. As strong as the ship's gun system.
   let pilotShotCd = 0;
   function pilotShot() {
-    if (pilotShotCd > 0 || !running) return false;
+    if (tactics.active || tactics.padBlocked || pilotShotCd > 0 || !running) return false;
     const D = window.BCMShipDamage;
-    const guns = D && typeof D.effects === "function" ? D.effects().guns : 1;
+    const guns = D && typeof D.effects === "function" ? D.effects().guns * (D.electricalPower?.() ?? 1) : 1;
+    if(guns<=.15)return false;
     pilotShotCd = 0.35;
     return !!shipBolt({ yaw: 0, pitch: 0 }, guns, 0xffd27a, "ship-pilot-bolt");
   }
@@ -5406,11 +5669,9 @@
       const b = gunBolts[i];
       b.life -= dt;
       if (b.vel) b.mesh.position.addScaledVector(b.vel, dt);
-      else b.mesh.material.opacity *= 0.82;
+      else b.mesh.material.opacity *= Math.pow(0.82, dt * 60);
       if (b.life > 0) continue;
-      scene.remove(b.mesh);
-      b.mesh.geometry.dispose();
-      b.mesh.material.dispose();
+      retireGunFx(b.mesh, b.kind);
       gunBolts.splice(i, 1);
     }
   }
@@ -5817,11 +6078,622 @@
     }
   }
 
+  // Exact constant-acceleration / linear-damping coefficients (ordinary mechanics, independent JS implementation).
+  // Preserve 6DOF input and the existing per-ship speed cap. No extra physics substeps or allocations.
+  function flightCoefficients(drag, dt) {
+    const k = Math.max(0, drag);
+    const x = k * dt;
+    if (x < 1e-4) return { decay: 1 - x + x*x/2, impulse: dt*(1 - x/2 + x*x/6),
+      distance: dt*dt*(0.5 - x/6 + x*x/24) };
+    const impulse = -Math.expm1(-x) / k;
+    return { decay: Math.exp(-x), impulse, distance: (dt - impulse) / k };
+  }
+
+  // Tactical sector view: one scene, one ship and the existing flight integrator.
+  // The cockpit camera remains the reference for streaming and physical triggers.
+  const tactics = { active:false, camera:null, focus:null, span:150, selected:null, target:null,
+    waypoint:null, route:[], orders:[], appendOrder:false, approachId:null, followId:null,
+    waiting:false, snapshot:null, sampled:0, button:null, panel:null, overlay:null, cursor:null,
+    padA:false, padB:false, padX:false, padL3:false, padRT:false, padBlocked:false, cameraReady:false, state:"", progress:0, best:Infinity, planAfter:0, drag:null, suppressClick:false };
+  function tacticalAvailable() {
+    return running && !miniSimReleased && !settings.open && !transitionBusy && !externalPause &&
+      !race.active && !root.classList.contains("bcm-warp-open") &&
+      !document.getElementById("bcm-hull-dive") && !document.getElementById("bcm-ring-platformer") &&
+      !document.getElementById("bcm-ring-transition") && !root.classList.contains("bcm-warp-maze-active") && !!scene && !!ship.position;
+  }
+  // Allocate existing hulls, not invented copies or wallet entitlements.
+  function tacticalFleetEligible(docks,configured,current){
+    const remaining=new Map();
+    for(const item of configured||[]){
+      const key=shipKey(item?.name);
+      if(!key)continue;
+      const n=item.quantity==null?1:Math.max(0,Math.floor(Number(item.quantity)||0));
+      remaining.set(key,(remaining.get(key)||0)+n);
+    }
+    function take(unit){
+      const key=[shipKey(unit?.name),shipKey(unit?.id)].find(k=>(remaining.get(k)||0)>0);
+      if(!key)return false;
+      remaining.set(key,remaining.get(key)-1);return true;
+    }
+    take(current);
+    const result=new Set();
+    const visible=docks.filter(d=>d.pivot&&d.pivot.visible!==false&&!d.pivot.userData?.bcmSectorHidden);
+    for(const d of visible)if(d.pivot.userData?.playerParked){result.add(d);take(d);}
+    for(const d of visible)if(!result.has(d)&&take(d))result.add(d);
+    return result;
+  }
+  function tacticalFleetSelection(){
+    const id=tactics.selected;
+    if(!tactics.snapshot?.objects.some(o=>o.id===id&&o.commandable))return null;
+    return dockedShips.find(d=>d.pivot?.uuid===id)||null;
+  }
+  function tacticalFleetOrder(d,point,append=false){
+    if(!d||![point.x,point.y,point.z].every(Number.isFinite))return false;
+    const pos=d.pivot.position;
+    if(Math.hypot(point.x-pos.x,point.y-pos.y,point.z-pos.z)>450)return false;
+    const f=d.fleetOrder||(d.fleetOrder={velocity:{x:0,y:0,z:0},target:null,queue:[],route:[],retry:0,state:"Стоянка"});
+    if(append&&f.target){
+      if(f.queue.length>=8)return false;
+      f.queue.push({...point});
+    }else{f.target={...point};f.queue=[];f.route=[];f.retry=0;f.waiting=false;}
+    f.state="Выполняю приказ";return true;
+  }
+  function tacticalFleetStop(d){
+    if(!d?.fleetOrder)return false;
+    const f=d.fleetOrder;f.target=null;f.queue=[];f.route=[];f.retry=0;f.waiting=false;f.state="Торможение";return true;
+  }
+  function tacticalSnapshotNow() {
+    if(!tacticalAvailable())return null;
+    const open=window.BCMSectorSpace?.tacticalSnapshot?.();
+    const lookId=window.BCMSectorLook?.current?.()||"oni-home";
+    const at=window.BCMSectorLook?.neighboursAt?.()||[];
+    const objects=(open?.objects||[]).filter(o=>o.kind!=="player");
+    const ownId="player:"+chosenFlight.id;
+    objects.unshift({id:ownId,kind:"player",name:chosenFlight.name,x:ship.position.x,y:ship.position.y,z:ship.position.z,radius:3});
+    const scratch=new THREE.Vector3();
+    function append(obj,kind,name,radius,extras={},viewOverride=null){
+      if(!obj?.parent)return;
+      // Honour ancestor visibility as well as the object's own flag.
+      for(let node=obj;node;node=node.parent)if(node.userData?.bcmSectorHidden||(node.visible===false&&node!==viewOverride))return;
+      const p=obj.getWorldPosition(scratch);
+      objects.push({id:obj.uuid,kind,name,x:p.x,y:p.y,z:p.z,radius,...extras});
+    }
+    const home=lookId==="oni-home"||lookId==="akenat";
+    if(home){
+      append(spaceSatellite.stationMesh,"station","ONI CSS",10,{approachable:true},spaceSatellite.group);
+      append(spacePlanet.mesh,"planet","ONICSS",3.15,{},spacePlanet.mesh);
+      const gate=getTowerGateZone();
+      // The existing approach trigger is also the strategic arrival point.
+      if(gate?.mesh)append(gate.mesh,"landing","ONICSS · посадка",8,{approachable:true});
+      const eligible=tacticalFleetEligible(dockedShips,window.GALIA_FLEET?.ships,chosenFlight);
+      dockedShips.forEach(d=>append(d.pivot,"docked",d.name,Math.max(3,(d.length||12)*.5),
+        {approachable:true,dock:true,commandable:eligible.has(d)}));
+      spaceTraffic.pivots.forEach(p=>append(p,"traffic",p.name.replace("space-traffic-",""),5));
+    }
+    const extra=window.BCMSectorLook?.tacticalObjects?.()||[];
+    objects.push(...extra);
+    return {id:(open?.id||"sector")+":"+lookId+":"+at.join(","),kind:open?.kind||lookId,objects};
+  }
+  function tacticalClose() {
+    if (!tactics.active) return;
+    tactics.active=false; tacticalClearOrders(); tactics.snapshot=null;
+    tactics.selected=null; tactics.padBlocked=true; tactics.cameraReady=false; tactics.drag=null; clearStoredInputState();
+    if (tactics.panel) tactics.panel.hidden=true;
+    if (tactics.overlay) tactics.overlay.hidden=true;
+    if (tactics.button) tactics.button.textContent="СТРАТЕГИЯ · M";
+    root.classList.remove("bcm-tactical-active");
+  }
+  function tacticalToggle() {
+    if(tactics.active){tacticalClose();return true;}
+    const snap=tacticalSnapshotNow();
+    if(!snap || !ship.position || !snap.objects.some(o=>o.kind==="player")) return false;
+    clearStoredInputState(); disarmPointerFallback();
+    if(document.pointerLockElement===canvas && document.exitPointerLock) document.exitPointerLock();
+    tactics.active=true; tactics.snapshot=snap; tactics.sampled=performance.now();
+    tactics.focus=ship.position.clone(); tactics.selected=snap.objects.find(o=>o.kind==="player").id;
+    const station=snap.objects.find(o=>o.kind==="station"&&o.name==="ONI CSS");
+    if(station&&ship.position.z>-84.5){
+      tactics.span=Math.max(tactics.span,Math.min(420,Math.hypot(station.x-ship.position.x,station.z-ship.position.z)*1.35+40));
+      tactics.focus.x=(ship.position.x+station.x)/2;tactics.focus.z=(ship.position.z+station.z)/2;
+    }
+    tacticalClearOrders(); tactics.cameraReady=false; tactics.state="Готов к приказу";
+    if(!tactics.camera) tactics.camera=new THREE.OrthographicCamera(-100,100,100,-100,0.1,2400);
+    tactics.camera.up.set(0,0,-1);
+    if(tactics.panel)tactics.panel.hidden=false;
+    if(tactics.overlay)tactics.overlay.hidden=false;
+    if(tactics.button)tactics.button.textContent="ПИЛОТ · M";
+    root.classList.add("bcm-tactical-active");
+    return true;
+  }
+  function tacticalClearOrders() {
+    tactics.target=null;tactics.waypoint=null;tactics.route=[];tactics.orders=[];
+    tactics.appendOrder=false;tactics.approachId=null;tactics.followId=null;tactics.waiting=false;tactics.planAfter=0;
+    tactics.progress=0;tactics.best=Infinity;
+  }
+  function tacticalStartOrder(order) {
+    tactics.target={x:order.x,y:order.y,z:order.z};
+    tactics.approachId=order.approachId||null;
+    tactics.followId=order.followId||null;tactics.waiting=false;
+    tactics.waypoint=null;tactics.route=[];tactics.planAfter=0;
+    tactics.progress=0;tactics.best=Infinity;tactics.state="Выполняю приказ";
+  }
+  function tacticalPoint(x,z,y=ship.position.y,contextOrder=false,append=false,approachId=null,followId=null) {
+    if(!tactics.active || ![x,y,z].every(Number.isFinite))return false;
+    const own=tactics.snapshot?.objects.find(o=>o.kind==="player");
+    const fleet=!contextOrder&&tacticalFleetSelection();
+    if(fleet){
+      if(Math.hypot(x-ship.position.x,y-ship.position.y,z-ship.position.z)>550)return false;
+      const ok=tacticalFleetOrder(fleet,{x,y,z},append||tactics.appendOrder);
+      tactics.state=ok?"Приказ кораблю · "+fleet.name:"Приказ недоступен";tactics.appendOrder=false;return ok;
+    }
+    if(!own || (!contextOrder&&tactics.selected!==own.id))return false;
+    // Limit one order to the streamed local sector; do not jump beyond the loaded world.
+    if(Math.hypot(x-ship.position.x,y-ship.position.y,z-ship.position.z)>650){tactics.state="Цель за пределами участка";return false;}
+    const order={x,y,z,approachId,followId};
+    if((append||tactics.appendOrder)&&tactics.target){
+      if(tactics.orders.length>=8){tactics.state="Очередь заполнена";return false;}
+      tactics.orders.push(order);tactics.state="Приказ добавлен · "+tactics.orders.length;
+    }else{
+      tacticalClearOrders();tacticalStartOrder(order);
+    }
+    tactics.appendOrder=false;
+    return true;
+  }
+  function tacticalAdvanceOrder(message) {
+    if(tactics.orders.length){tacticalStartOrder(tactics.orders.shift());return true;}
+    tacticalClearOrders();tactics.state=message;return false;
+  }
+  function tacticalWait(message,now) {
+    // The queue belongs to the player, not to a temporary obstruction.
+    tactics.waiting=true;tactics.route=[];tactics.waypoint=null;
+    tactics.best=Infinity;tactics.progress=0;tactics.planAfter=now+900;
+    tactics.state=message;
+  }
+  // Segment/sphere clearance in real XYZ. Hidden Tufa remain anonymous rocks.
+  function tacticalBlock(a,b,objects) {
+    let hit=null, first=Infinity;
+    const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,len=dx*dx+dy*dy+dz*dz;
+    if(len<1e-8)return null;
+    for(const o of objects){
+      if(!o.solid||!Number.isFinite(o.radius))continue;
+      const r=o.radius+5,ox=a.x-o.x,oy=a.y-o.y,oz=a.z-o.z;
+      const c=ox*ox+oy*oy+oz*oz-r*r,dot=ox*dx+oy*dy+oz*dz;
+      // Already in the margin: allow an outward escape, never an inward leg.
+      if(c<0&&dot>=0)continue;
+      const disc=dot*dot-len*c;
+      if(disc<=0)continue;
+      const enter=(-dot-Math.sqrt(disc))/len,leave=(-dot+Math.sqrt(disc))/len;
+      if(leave<=0||enter>=1)continue;
+      const t=Math.max(0,enter);
+      if(t<first){first=t;hit=o;}
+    }
+    return hit;
+  }
+  function tacticalRoute(a,b,objects,budget=32) {
+    const dist=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z);
+    const solid=objects.filter(o=>o.solid&&Number.isFinite(o.radius));
+    if(solid.some(o=>dist(b,o)<o.radius+5))return null;
+    // A bounded best-first search, returning only a COMPLETE clear route.
+    // Expand the first obstruction from each candidate, not every rock in
+    // the sector. Never chase a partial route into a blind pocket.
+    const queue=[{p:a,path:[],cost:0,score:dist(a,b)}],seen=new Map();
+    for(let n=0;n<budget&&queue.length;n++){
+      queue.sort((x,y)=>x.score-y.score);
+      const node=queue.shift(),p=node.p,o=tacticalBlock(p,b,solid);
+      if(!o)return [...node.path,b];
+      if(node.path.length>=5)continue;
+      const dx=b.x-p.x,dz=b.z-p.z,len=Math.hypot(dx,dz);
+      const ux=len<1e-6?1:-dz/len,uz=len<1e-6?0:dx/len;
+      for(const factor of [1.35,1.8,2.5,3.4])for(const sign of [-1,1]){
+        const r=(o.radius+8)*factor;
+        for(const q of [{x:o.x+ux*r*sign,y:(p.y+b.y)*.5,z:o.z+uz*r*sign},{x:o.x,y:o.y+r*sign,z:o.z}]){
+          if(dist(p,q)<3||dist(a,q)>800||solid.some(ob=>dist(q,ob)<ob.radius+5)||tacticalBlock(p,q,solid))continue;
+          const cost=node.cost+dist(p,q),key=[q.x,q.y,q.z].map(v=>Math.round(v/2)).join(":");
+          if((seen.get(key)??Infinity)<=cost)continue;
+          seen.set(key,cost);
+          queue.push({p:q,path:[...node.path,q],cost,score:cost+dist(q,b)});
+        }
+      }
+    }
+    return null;
+  }
+  function tacticalDetour(a,b,objects) {
+    return tacticalRoute(a,b,objects)?.[0]||null;
+  }
+  function tacticalApproachPoint(p,target) {
+    if(target.entry)return {...target.entry};
+    const dx=p.x-target.x,dy=p.y-target.y,dz=p.z-target.z;
+    const d=Math.hypot(dx,dy,dz);
+    const radius=target.dock?Math.min(18,Math.max(8,target.radius+4)):
+      target.kind==="station"?target.radius+10:0;
+    if(!radius)return {x:target.x,y:target.y,z:target.z};
+    if(d<=radius)return {x:p.x,y:p.y,z:p.z};
+    return {x:target.x+dx/d*radius,y:target.y+dy/d*radius,z:target.z+dz/d*radius};
+  }
+  function tacticalDesired(p,v,target,limit,drag) {
+    const dx=target.x-p.x,dy=target.y-p.y,dz=target.z-p.z,d=Math.hypot(dx,dy,dz);
+    const speed=Math.min(limit*.8,d*1.4,Math.sqrt(12*d));
+    const k=d>0.3?speed/d:0;
+    return {x:(dx*k-v.x)*3+v.x*drag,y:(dy*k-v.y)*3+v.y*drag,z:(dz*k-v.z)*3+v.z*drag};
+  }
+  function tacticalFollowable(o) {
+    return !!o&&["traffic","pirate","tufa"].includes(o.kind);
+  }
+  function tacticalTrackMotion(previous,next,seconds) {
+    if(!previous||previous.id!==next.id||!Number.isFinite(seconds)||seconds<=0||seconds>1)return next;
+    const old=new Map(previous.objects.map(o=>[o.id,o]));
+    for(const o of next.objects){
+      if(!tacticalFollowable(o))continue;
+      const p=old.get(o.id);
+      if(!p)continue;
+      const vx=(o.x-p.x)/seconds,vy=(o.y-p.y)/seconds,vz=(o.z-p.z)/seconds;
+      if(![vx,vy,vz].every(Number.isFinite)||Math.hypot(vx,vy,vz)>160)continue;
+      const prior=p.motion;
+      o.motion=prior?{x:prior.x*.35+vx*.65,y:prior.y*.35+vy*.65,z:prior.z*.35+vz*.65}:{x:vx,y:vy,z:vz};
+    }
+    return next;
+  }
+  function tacticalFollowGoal(p,target,limit) {
+    const velocity=target.motion||{x:0,y:0,z:0};
+    const speed=Math.hypot(velocity.x,velocity.y,velocity.z);
+    const clearance=Math.max(24,(target.radius||0)+18);
+    let dx=p.x-target.x,dy=p.y-target.y,dz=p.z-target.z;
+    if(speed>1){dx=-velocity.x;dy=-velocity.y;dz=-velocity.z;}
+    let d=Math.hypot(dx,dy,dz);
+    if(d<1e-6){dx=1;dy=0;dz=0;d=1;}
+    const k=clearance/d;
+    const scale=speed>0?Math.min(1,Math.max(0,limit)*.7/speed):0;
+    return {point:{x:target.x+dx*k,y:target.y+dy*k,z:target.z+dz*k},
+      velocity:{x:velocity.x*scale,y:velocity.y*scale,z:velocity.z*scale},clearance};
+  }
+  function tacticalFollowDesired(p,v,goal,limit,drag) {
+    const relative={x:v.x-goal.velocity.x,y:v.y-goal.velocity.y,z:v.z-goal.velocity.z};
+    const acc=tacticalDesired(p,relative,goal.point,limit,drag);
+    return {x:acc.x+goal.velocity.x*drag,y:acc.y+goal.velocity.y*drag,z:acc.z+goal.velocity.z*drag};
+  }
+  // Same continuous drag and obstacle planner as the occupied hull.
+  function tacticalFleetStep(f,p,objects,dt,radius,limit=16){
+    const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+    const solids=objects.filter(o=>o.solid).map(o=>({...o,radius:o.radius+Math.max(0,radius-5)}));
+    f.retry=Math.max(0,f.retry-dt);
+    if(f.target&&distance(p,f.target)<1.2&&Math.hypot(f.velocity.x,f.velocity.y,f.velocity.z)<.65){
+      f.target=f.queue.shift()||null;f.route=[];f.retry=0;f.waiting=false;
+    }
+    if(f.route.length&&distance(p,f.route[0])<1.5)f.route.shift();
+    if(f.target&&f.retry<=0){
+      f.retry=.5;
+      const legs=[p,...f.route,f.target];
+      if(!f.route.length||legs.slice(1).some((q,i)=>tacticalBlock(legs[i],q,solids))){
+        const route=tacticalRoute(p,f.target,solids,24);
+        f.route=route?route.slice(0,-1):[];f.waiting=!route;
+      }
+    }
+    let goal=f.target&&!f.waiting?(f.route[0]||f.target):p;
+    if(tacticalBlock(p,goal,solids)){f.waiting=true;f.route=[];goal=p;}
+    if(!f.target)f.waiting=false;
+    const a=tacticalDesired(p,f.velocity,goal,limit,.4),m=flightCoefficients(.4,dt);
+    const next={},velocity={};
+    for(const k of ["x","y","z"]){
+      const acc=Math.max(-10,Math.min(10,a[k]));
+      next[k]=p[k]+f.velocity[k]*m.impulse+acc*m.distance;
+      velocity[k]=f.velocity[k]*m.decay+acc*m.impulse;
+    }
+    if(tacticalBlock(p,next,solids)){
+      f.velocity={x:0,y:0,z:0};f.waiting=true;f.route=[];f.retry=.25;f.state="Ожидаю проход";return {x:p.x,y:p.y,z:p.z};
+    }
+    f.velocity=velocity;
+    f.state=f.waiting?"Ожидаю проход":f.target?"Выполняю приказ":Math.hypot(velocity.x,velocity.y,velocity.z)>.65?"Торможение":"Стоянка";
+    return next;
+  }
+  function updateTacticalFleet(dt){
+    if(!dockedShips.some(d=>d.fleetOrder))return;
+    const look=window.BCMSectorLook?.current?.()||"oni-home";
+    if(look!=="oni-home"&&look!=="akenat")return;
+    const eligible=tacticalFleetEligible(dockedShips,window.GALIA_FLEET?.ships,chosenFlight);
+    const open=window.BCMSectorSpace?.tacticalSnapshot?.();
+    const solids=(open?.objects||[]).filter(o=>o.solid&&o.kind!=="player");
+    const station=spaceSatellite.stationMesh;
+    if(station?.parent){
+      const q=station.getWorldPosition(new THREE.Vector3());solids.push({x:q.x,y:q.y,z:q.z,radius:12,solid:true});
+    }
+    solids.push({x:ship.position.x,y:ship.position.y,z:ship.position.z,radius:4,solid:true});
+    for(const d of dockedShips){
+      if(!d.pivot||d.pivot.visible===false||d.pivot.userData?.bcmSectorHidden)continue;
+      const p=d.pivot.position;
+      solids.push({id:d.pivot.uuid,x:p.x,y:p.y,z:p.z,radius:Math.max(3,(d.length||12)*.5),solid:true});
+    }
+    for(const d of dockedShips){
+      const f=d.fleetOrder;if(!f||!d.pivot||d.pivot.visible===false||d.pivot.userData?.bcmSectorHidden)continue;
+      const p=d.pivot.position;
+      if(!eligible.has(d)||Math.hypot(p.x-ship.position.x,p.y-ship.position.y,p.z-ship.position.z)>600)tacticalFleetStop(d);
+      if(!f.target&&Math.hypot(f.velocity.x,f.velocity.y,f.velocity.z)<.03)continue;
+      const radius=Math.max(3,(d.length||12)*.5);
+      const next=tacticalFleetStep(f,p,solids.filter(o=>o.id!==d.pivot.uuid),dt,radius);
+      p.set(next.x,next.y,next.z);
+      const slot=solids.find(o=>o.id===d.pivot.uuid);if(slot)Object.assign(slot,next);
+      if(Math.hypot(f.velocity.x,f.velocity.z)>.3){
+        const yaw=Math.atan2(-f.velocity.x,-f.velocity.z);
+        const delta=Math.atan2(Math.sin(yaw-d.pivot.rotation.y),Math.cos(yaw-d.pivot.rotation.y));
+        d.pivot.rotation.y+=Math.max(-dt*1.5,Math.min(dt*1.5,delta));
+      }
+    }
+  }
+  function tacticalAcceleration(dt) {
+    const p=ship.position,v=ship.velocity,now=performance.now();
+    let goal=p,follow=null,followTarget=null;
+    // On a disappeared target, finish this frame by braking. The next
+    // queued order is resolved against its own live target on the next tick.
+    let advanced=false;
+    if(tactics.target&&tactics.followId){
+      const selected=tactics.snapshot?.objects.find(o=>o.id===tactics.followId);
+      if(!tacticalFollowable(selected)){tacticalAdvanceOrder("Сопровождаемый корабль потерян");advanced=true;}
+      else {
+        followTarget=selected;
+        follow=tacticalFollowGoal(p,selected,ship.maxSpeed);
+        tactics.target=follow.point;
+      }
+    }else if(tactics.target&&tactics.approachId){
+      const selected=tactics.snapshot?.objects.find(o=>o.id===tactics.approachId&&o.approachable);
+      if(!selected){tacticalAdvanceOrder("Цель больше недоступна");advanced=true;}
+      else {
+        const next=tacticalApproachPoint(p,selected);
+        if(Math.hypot(next.x-tactics.target.x,next.y-tactics.target.y,next.z-tactics.target.z)>4){
+          tactics.target=next;tactics.route=[];tactics.waypoint=null;
+          if(!tactics.waiting)tactics.planAfter=0;
+          tactics.best=Infinity;tactics.progress=0;
+        }
+      }
+    }
+    const target=advanced?null:tactics.target;
+    const snapshot=tactics.snapshot?.objects||[];
+    const objects=followTarget?[...snapshot.filter(o=>o.id!==followTarget.id),{...followTarget,solid:true}]:snapshot;
+    if(target){
+      const distance=Math.hypot(target.x-p.x,target.y-p.y,target.z-p.z);
+      if(!follow&&distance<1.2&&v.length()<.65){
+        tacticalAdvanceOrder("Прибыл");
+      }else{
+        if(tactics.waypoint&&Math.hypot(tactics.waypoint.x-p.x,tactics.waypoint.y-p.y,tactics.waypoint.z-p.z)<2){
+          tactics.route.shift();tactics.waypoint=tactics.route[0]||null;
+          tactics.best=Infinity;tactics.progress=0;tactics.planAfter=0;
+        }
+        if(now>=tactics.planAfter){
+          tactics.planAfter=now+200;
+          const legs=[p,...tactics.route,target];
+          const blocked=legs.slice(1).some((q,i)=>tacticalBlock(legs[i],q,objects));
+          if(blocked||tactics.waiting){
+            const route=tacticalRoute(p,target,objects);
+            if(!route)tacticalWait("Ожидаю свободный проход",now);
+            else {
+              tactics.route=route.slice(0,-1);tactics.waypoint=tactics.route[0]||null;
+              tactics.best=Infinity;tactics.progress=0;tactics.waiting=false;
+              tactics.state=follow?"Сопровождение":"Выполняю приказ";
+            }
+          }else if(objects.some(o=>o.solid&&Math.hypot(target.x-o.x,target.y-o.y,target.z-o.z)<o.radius+5)){
+            tacticalWait("Цель внутри препятствия · ожидание",now);
+          }
+        }
+        if(!tactics.waiting){
+          goal=tactics.waypoint||target;
+          if(tacticalBlock(p,goal,objects)){
+            tacticalWait("Торможение перед препятствием",now);goal=p;
+          }else{
+            const remaining=Math.hypot(goal.x-p.x,goal.y-p.y,goal.z-p.z);
+            if(remaining<tactics.best-.35){tactics.best=remaining;tactics.progress=0;}
+            else if(!follow||tactics.waypoint)tactics.progress+=dt;
+            if(tactics.progress>14){tacticalWait("Перестраиваю заблокированный маршрут",now);goal=p;}
+            else if(follow&&!tactics.waypoint)tactics.state=remaining<4?"Держу дистанцию":"Сопровождение";
+          }
+        }
+      }
+    }
+    const a=follow&&!tactics.waiting&&!tactics.waypoint&&goal===target
+      ?tacticalFollowDesired(p,v,follow,ship.maxSpeed,ship.linearDrag)
+      :tacticalDesired(p,v,goal,ship.maxSpeed,ship.linearDrag);
+    const acc=new THREE.Vector3(a.x,a.y,a.z).applyQuaternion(ship.quaternion.clone().invert());
+    acc.x=Math.max(-ship.strafeThrust,Math.min(ship.strafeThrust,acc.x));
+    acc.y=Math.max(-ship.verticalThrust,Math.min(ship.verticalThrust,acc.y));
+    acc.z=Math.max(-ship.thrust,Math.min(ship.thrust,acc.z));
+    return acc.applyQuaternion(ship.quaternion);
+  }
+  function tacticalApproach() {
+    const selected=tactics.snapshot?.objects.find(o=>o.id===tactics.selected);
+    if(!selected||!selected.approachable){tactics.state="Выбери станцию, посадку или корабль";return false;}
+    const p=tacticalApproachPoint(ship.position,selected);
+    if(selected.dock&&dockInReach(dockedShips.find(d=>d.pivot?.uuid===selected.id))){
+      tacticalClearOrders();tactics.state="Корабль рядом · можно пересесть";return true;
+    }
+    return tacticalPoint(p.x,p.z,p.y,true,false,selected.id);
+  }
+  function tacticalBoard() {
+    const selected=tactics.snapshot?.objects.find(o=>o.id===tactics.selected);
+    const dock=selected?.dock?dockedShips.find(d=>d.pivot?.uuid===selected.id):null;
+    if(!dockInReach(dock)){tactics.state="Выбери корабль в радиусе пересадки";return false;}
+    return tryTransferDock(dock);
+  }
+  function tacticalFollow() {
+    const selected=tactics.snapshot?.objects.find(o=>o.id===tactics.selected);
+    if(!tacticalFollowable(selected)){tactics.state="Выбери движущийся корабль";return false;}
+    const goal=tacticalFollowGoal(ship.position,selected,ship.maxSpeed).point;
+    return tacticalPoint(goal.x,goal.z,goal.y,true,false,null,selected.id);
+  }
+  function tacticalContextAction() {
+    const selected=tactics.snapshot?.objects.find(o=>o.id===tactics.selected);
+    if(tacticalFollowable(selected))return tacticalFollow();
+    if(selected?.dock&&dockInReach(dockedShips.find(d=>d.pivot?.uuid===selected.id)))return tacticalBoard();
+    return tacticalApproach();
+  }
+  function tacticalFocusShip() {
+    if(!tactics.active)return;
+    tactics.focus.copy(ship.position);
+    tactics.selected=tactics.snapshot.objects.find(o=>o.kind==="player")?.id;
+  }
+  function tacticalStop() {
+    const fleet=tacticalFleetSelection();if(fleet){tacticalFleetStop(fleet);tactics.state="Торможение · "+fleet.name;return;}
+    tacticalClearOrders();tactics.state="Торможение";
+  }
+  function tacticalScreenPoint(cx,cy) {
+    const rect=canvas.getBoundingClientRect(),cam=tactics.camera;
+    if(!cam||!tactics.cameraReady||!rect.width||!rect.height)return null;
+    const ndc=new THREE.Vector2((cx-rect.left)/rect.width*2-1,1-(cy-rect.top)/rect.height*2);
+    const ray=new THREE.Raycaster();ray.setFromCamera(ndc,cam);
+    const p=new THREE.Vector3();
+    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-ship.position.y),p);
+  }
+  function tacticalClick(cx,cy,forceMove=false,append=false) {
+    const p=tacticalScreenPoint(cx,cy);
+    if(!p)return;
+    const rect=canvas.getBoundingClientRect(),cam=tactics.camera;
+    let chosen=null,best=20;
+    if(!forceMove) for(const o of tactics.snapshot?.objects||[]){
+      const q=new THREE.Vector3(o.x,o.y,o.z).project(cam);
+      if(q.z<-1||q.z>1)continue;
+      const d=Math.hypot(cx-(rect.left+(q.x+1)*rect.width/2),cy-(rect.top+(1-q.y)*rect.height/2));
+      if(d<best){best=d;chosen=o;}
+    }
+    if(chosen){tactics.selected=chosen.id;return;}
+    const fleet=tacticalFleetSelection();
+    tacticalPoint(p.x,p.z,fleet?fleet.pivot.position.y:ship.position.y,false,append);
+  }
+  function tacticalPoll(dt,now) {
+    let gp=null;
+    try{gp=Array.from(navigator.getGamepads?.()||[]).find(g=>g&&g.connected);}catch(e){}
+    const on=n=>!!(gp?.buttons?.[n]?.pressed||gp?.buttons?.[n]?.value>.5), a=on(0), b=on(1), x=on(2), l3=on(10), rt=on(7);
+    // R3 is already reserved by Hull Dive. B toggles strategy only in the flight context.
+    if(b&&!tactics.padB)tacticalToggle();
+    if(tactics.active && gp)for(let i=0;i<gp.buttons.length;i++)pad.prev[i]=on(i);
+    if(tactics.padBlocked && !a&&!on(7))tactics.padBlocked=false;
+    if(tactics.active){
+      if(!tacticalAvailable()){tacticalClose();}
+      else if(now-tactics.sampled>120){
+        const snap=tacticalSnapshotNow();
+        if(!snap||snap.id!==tactics.snapshot.id||snap.objects.find(o=>o.kind==="player")?.id!==tactics.snapshot.objects.find(o=>o.kind==="player")?.id)tacticalClose();
+        else{tactics.snapshot=tacticalTrackMotion(tactics.snapshot,snap,(now-tactics.sampled)/1000);tactics.sampled=now;}
+      }
+    }
+    if(tactics.button && !tactics.active && now-tactics.sampled>250){
+      tactics.button.hidden=!tacticalAvailable();tactics.sampled=now;
+    }
+    if(tactics.active){
+      {
+        const ax=gp?.axes||[], dead=v=>Math.abs(v||0)>.18?v:0;
+        const panX=(keys.KeyD?1:0)-(keys.KeyA?1:0)+dead(ax[0]);
+        const panZ=(keys.KeyS?1:0)-(keys.KeyW?1:0)+dead(ax[1]);
+        tactics.focus.x+=panX*tactics.span*dt*.8;tactics.focus.z+=panZ*tactics.span*dt*.8;
+        const offX=tactics.focus.x-ship.position.x,offZ=tactics.focus.z-ship.position.z,off=Math.hypot(offX,offZ);
+        if(off>550){tactics.focus.x=ship.position.x+offX*550/off;tactics.focus.z=ship.position.z+offZ*550/off;}
+        const zoom=(on(5)?1:0)-(on(4)?1:0);
+        tactics.span=Math.max(35,Math.min(420,tactics.span*Math.exp(zoom*dt*1.8)));
+        if(a&&!tactics.padA){const r=canvas.getBoundingClientRect();tacticalClick(r.left+r.width/2,r.top+r.height/2,tactics.appendOrder);}
+        if(l3&&!tactics.padL3)tacticalFocusShip();
+        if(rt&&!tactics.padRT)tacticalStop();
+        if(x&&!tactics.padX)tacticalContextAction();
+      }
+    }
+    tactics.padA=a;tactics.padB=b;tactics.padX=x;tactics.padL3=l3;tactics.padRT=rt;
+  }
+  function tacticalRender() {
+    const cam=tactics.camera,rect=canvas.getBoundingClientRect(), aspect=(rect.width||1)/(rect.height||1);
+    cam.left=-tactics.span*aspect/2;cam.right=-cam.left;cam.top=tactics.span/2;cam.bottom=-cam.top;
+    cam.position.set(tactics.focus.x,ship.position.y+800,tactics.focus.z);
+    cam.lookAt(tactics.focus.x,ship.position.y,tactics.focus.z);cam.updateProjectionMatrix();cam.updateMatrixWorld();tactics.cameraReady=true;
+    // Render the existing scene. Distant neighbour markers are camera-relative sky decorations, not selectable places.
+    const neighbours=scene.getObjectByName("sector-neighbours");const wasVisible=neighbours?.visible;
+    const lookId=window.BCMSectorLook?.current?.()||"oni-home";
+    const temporary=[];
+    // The pilot's zone culling must not hide ONI CSS in the overhead view.
+    if(lookId==="oni-home"||lookId==="akenat"){
+      for(const obj of [spaceSatellite.group,spacePlanet.mesh]){
+        if(obj&&!obj.visible&&!obj.userData?.bcmSectorHidden){obj.visible=true;temporary.push(obj);}
+      }
+    }
+    if(neighbours)neighbours.visible=false;
+    try{renderer.render(scene,cam);}finally{
+      if(neighbours)neighbours.visible=wasVisible;
+      for(const obj of temporary)obj.visible=false;
+    }
+    const ctx=tactics.overlay.getContext("2d"),w=Math.round(rect.width),h=Math.round(rect.height);
+    if(!ctx||!w||!h)return;
+    const rr=root.getBoundingClientRect();
+    const css= tactics.overlay.style;
+    css.left=(rect.left-rr.left)+"px";css.top=(rect.top-rr.top)+"px";css.width=w+"px";css.height=h+"px";
+    if(tactics.overlay.width!==w)tactics.overlay.width=w;if(tactics.overlay.height!==h)tactics.overlay.height=h;
+    ctx.clearRect(0,0,w,h);
+    const project=o=>{const q=new THREE.Vector3(o.x,o.y,o.z).project(cam);return {x:(q.x+1)*w/2,y:(1-q.y)*h/2,visible:Math.abs(q.x)<=1&&Math.abs(q.y)<=1&&Math.abs(q.z)<=1};};
+    const own=tactics.snapshot?.objects.find(o=>o.kind==="player"), selected=tactics.snapshot?.objects.find(o=>o.id===tactics.selected);
+    ctx.font="12px system-ui";ctx.lineWidth=1.5;
+    for(const o of tactics.snapshot?.objects||[]){
+      const p=project(o);if(!p.visible)continue;
+      if(o.kind==="obstacle"&&o.id!==tactics.selected)continue;
+      const color=o.kind==="player"||o.commandable?"#8fffd2":o.kind==="pirate"||o.kind==="tufa"?"#ff856f":"#c8d8ff";
+      ctx.strokeStyle=color;ctx.fillStyle=color;
+      const radius=Math.max(7,Math.min(38,o.radius*h/tactics.span+3));
+      ctx.beginPath();ctx.arc(p.x,p.y,radius,0,Math.PI*2);ctx.stroke();
+      if(o.id===tactics.selected||o.kind==="player"||o.kind==="station"||o.kind==="landing"){ctx.fillText(o.kind==="player"?"СВОЙ КОРАБЛЬ":(o.name||o.kind.toUpperCase()),p.x+radius+3,p.y-3);}
+    }
+    if(tactics.target&&own){
+      const p=project(ship.position),q=project(tactics.target);
+      ctx.strokeStyle="#8fffd2";ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(p.x,p.y);
+      for(const waypoint of tactics.route){const t=project(waypoint);ctx.lineTo(t.x,t.y);}
+      ctx.lineTo(q.x,q.y);for(const order of tactics.orders){const t=project(order);ctx.lineTo(t.x,t.y);}ctx.stroke();ctx.setLineDash([]);ctx.strokeRect(q.x-5,q.y-5,10,10);
+      tactics.orders.forEach((order,i)=>{const t=project(order);if(t.visible){ctx.strokeRect(t.x-4,t.y-4,8,8);ctx.fillText(String(i+2),t.x+6,t.y-4);}});
+    }
+    for(const d of dockedShips){
+      const f=d.fleetOrder;if(!f?.target||!tactics.snapshot?.objects.some(o=>o.id===d.pivot.uuid&&o.commandable))continue;
+      const p=project(d.pivot.position);ctx.strokeStyle=d.pivot.uuid===tactics.selected?"#8fffd2":"#64b9d5";
+      ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(p.x,p.y);
+      for(const leg of [...f.route,f.target,...f.queue]){const q=project(leg);ctx.lineTo(q.x,q.y);}
+      ctx.stroke();ctx.setLineDash([]);
+    }
+    ctx.strokeStyle="#c8d8ff88";ctx.beginPath();ctx.moveTo(w/2-8,h/2);ctx.lineTo(w/2+8,h/2);ctx.moveTo(w/2,h/2-8);ctx.lineTo(w/2,h/2+8);ctx.stroke();
+    const label=(selected?.kind==="player"?"Свой корабль":selected?.name||selected?.kind||"Нет выбора")+
+      " · "+tactics.state+" · "+Math.round(ship.velocity.length())+" м/с"+
+      (tactics.target?" · "+Math.round(Math.hypot(ship.position.x-tactics.target.x,ship.position.y-tactics.target.y,ship.position.z-tactics.target.z))+" м":"")+
+      (tactics.orders.length?" · очередь "+tactics.orders.length:"")+(tactics.appendOrder?" · добавление точки":"");
+    const fleet=tacticalFleetSelection(),f=fleet?.fleetOrder;
+    const display=fleet?fleet.name+" · "+(f?.state||"Стоянка")+" · "+Math.round(Math.hypot(f?.velocity.x||0,f?.velocity.y||0,f?.velocity.z||0))+" м/с · очередь "+(f?.queue.length||0):label;
+    if(tactics.cursor.textContent!==display)tactics.cursor.textContent=display;
+  }
+  function bindTactics() {
+    const button=document.createElement("button"),panel=document.createElement("div"),overlay=document.createElement("canvas");
+    tactics.button=button;tactics.panel=panel;tactics.overlay=overlay;
+    button.type="button";button.dataset.tacticalToggle="";button.textContent="СТРАТЕГИЯ · M";button.hidden=true;
+    button.style.cssText="position:absolute;top:12%;right:12px;z-index:24;padding:8px;color:#d9f7ff;background:#102333;border:1px solid #7bb8cd;border-radius:4px;cursor:pointer";
+    panel.dataset.tacticalPanel="";panel.hidden=true;panel.style.cssText="position:absolute;top:24%;right:12px;z-index:24;max-width:min(280px,45%);padding:9px;background:#0a1926e8;color:#def5ff;font:12px system-ui;border:1px solid #7bb8cd";
+    const info=document.createElement("div");tactics.cursor=info;panel.append(info);
+    const help=document.createElement("div");help.textContent="Клик / A — выбор. WASD / стик — обзор; X / К цели — подход, пересадка или сопровождение; L3 — свой корабль; RT — стоп; LB/RB — масштаб; B / M — пилот. R3 — трюм.";panel.append(help);
+    const control=(label,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.style.margin="5px 4px 0 0";b.addEventListener("click",fn);panel.append(b);};
+    control("К кораблю",tacticalFocusShip);
+    control("К цели",tacticalContextAction);control("Пересесть",tacticalBoard);
+    control("Сопровождать",tacticalFollow);
+    control("След. приказ",()=>tacticalAdvanceOrder("Очередь завершена"));
+    control("Стоп",tacticalStop);
+    control("+ приказ",()=>{tactics.appendOrder=!tactics.appendOrder;});
+    control("+",()=>{tactics.span=Math.max(35,tactics.span/1.3);});
+    control("−",()=>{tactics.span=Math.min(420,tactics.span*1.3);});
+    overlay.hidden=true;overlay.style.cssText="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:12";
+    root.append(overlay,button,panel);button.addEventListener("click",tacticalToggle);
+    canvas.addEventListener("click",e=>{if(tactics.active&&!tactics.suppressClick)tacticalClick(e.clientX,e.clientY,tactics.appendOrder||e.shiftKey,e.shiftKey);tactics.suppressClick=false;});
+    canvas.addEventListener("pointerdown",e=>{
+      if(!tactics.active||e.button!==0)return;
+      tactics.suppressClick=false;tactics.drag={id:e.pointerId,x:e.clientX,y:e.clientY,total:0};
+      canvas.setPointerCapture?.(e.pointerId);
+    });
+    canvas.addEventListener("pointermove",e=>{
+      const d=tactics.drag;if(!tactics.active||!d||d.id!==e.pointerId)return;
+      const dx=e.clientX-d.x,dy=e.clientY-d.y;d.total+=Math.hypot(dx,dy);d.x=e.clientX;d.y=e.clientY;
+      if(d.total>7){const h=canvas.getBoundingClientRect().height||1;tactics.focus.x-=dx*tactics.span/h;tactics.focus.z-=dy*tactics.span/h;tactics.suppressClick=true;}
+    });
+    const end=e=>{if(tactics.drag?.id===e.pointerId)tactics.drag=null;};
+    canvas.addEventListener("pointerup",end);canvas.addEventListener("pointercancel",end);
+    canvas.addEventListener("contextmenu",e=>{if(tactics.active){e.preventDefault();tacticalClick(e.clientX,e.clientY,true,e.shiftKey);}});
+    canvas.addEventListener("wheel",e=>{if(tactics.active){e.preventDefault();tactics.span=Math.max(35,Math.min(420,tactics.span*Math.exp(e.deltaY*.001)));}},{passive:false});
+  }
+
   function updatePhysics(dt) {
     if (transitionBusy || externalPause) return;
     updateDoor(dt);
     updateBacksideDoors(dt, performance.now());
-    const inn = input();
+    const inn = tactics.active ? {thrust:0,strafe:0,vertical:0,roll:0,pitch:0,lookYaw:0,yaw:0} : input();
     // While the hold is open, flight comes only from the crew at the helm.
     const hullHelm = document.getElementById("bcm-hull-dive") ? (window.BCMHullHelmState || null) : null;
     if (hullHelm) {
@@ -5833,30 +6705,39 @@
       inn.lookYaw = 0;
       inn.yaw = hullHelm.engaged ? Number(hullHelm.yaw) || 0 : 0;
     }
-    const localAcc = new THREE.Vector3(
+    const localAcc = tactics.active ? tacticalAcceleration(dt) : new THREE.Vector3(
       inn.strafe * ship.strafeThrust,
       inn.vertical * ship.verticalThrust,
       -inn.thrust * ship.thrust
     ).applyQuaternion(ship.quaternion);
-    ship.velocity.addScaledVector(localAcc, dt);
-    ship.velocity.multiplyScalar(Math.max(0, 1 - ship.linearDrag * dt));
-    if (ship.velocity.length() > ship.maxSpeed) ship.velocity.setLength(ship.maxSpeed);
+    localAcc.multiplyScalar(window.BCMShipDamage?.effects?.().thrust ?? 1);
+    const motion = flightCoefficients(ship.linearDrag, dt);
     const collisionStart = ship.position.clone();
-    ship.position.addScaledVector(ship.velocity, dt);
+    // Integrate the displacement from the OLD velocity before updating it.
+    const displacement = localAcc.clone().multiplyScalar(motion.distance).addScaledVector(ship.velocity, motion.impulse);
+    ship.velocity.multiplyScalar(motion.decay).addScaledVector(localAcc, motion.impulse);
+    const speedLimit = ship.maxSpeed;
+    if (ship.velocity.lengthSq() > speedLimit * speedLimit) ship.velocity.setLength(speedLimit);
+    if (displacement.lengthSq() > speedLimit * speedLimit * dt * dt) displacement.setLength(speedLimit * dt);
+    ship.position.add(displacement);
     updateRoom0Labyrinth();
     updateRoom0Rivals(dt);
     collide(collisionStart);
     updateSpaceSatelliteVisibility();
     updateSpaceTraffic(dt);
+    updateTacticalFleet(dt);
+    updateYardLods(dt);
     if (window.BCMSectorLook) window.BCMSectorLook.update(dt);
-    if (window.BCMSectorSpace) window.BCMSectorSpace.update(dt);
+    if (window.BCMSectorSpace) window.BCMSectorSpace.update(dt, collisionStart, triggerCollisionImpact);
     updateShipPosts(dt);
     updateGaliaContracts();
     updateCollisionImpact(dt);
 
     const focusedOrbit = orbitFocusedScreen(dt);
     const mobileTiltMode = mobileLandscape() && tilt.enabled;
-    if (hullHelm) {
+    if (tactics.active) {
+      ship.angularVelocity.set(0,0,0);
+    } else if (hullHelm) {
       // Keyboard yaw stays a steady rate. Mouse look is a separate impulse so
       // the helm does not wipe the right hand every frame.
       if (!hullHelm.engaged) {
@@ -5882,7 +6763,7 @@
       ship.angularVelocity.y += pad.rx * (settings.invertYaw ? 1 : -1) * 4.4 * dt +
         ((mobileLandscape() && cinema.focus) ? 0 : ((touch.yawLeft ? 1 : 0) - (touch.yawRight ? 1 : 0) + inn.lookYaw)) * 2.2 * dt;
       ship.angularVelocity.z += inn.roll * 2.6 * dt;
-      ship.angularVelocity.multiplyScalar(Math.max(0, 1 - ship.angularDrag * dt));
+      ship.angularVelocity.multiplyScalar(Math.exp(-ship.angularDrag * dt));
     }
     if (ship.angularVelocity.lengthSq() > 1e-8) {
       const ang = ship.angularVelocity.length() * dt;
@@ -5999,8 +6880,9 @@
     updateBacksideVisibility();
     updateBacksideCamouflage(now);
     pollGamepadMenu();
-    const dt = Math.min((now - last) / 1000, 0.033);
+    const dt = Math.max(0,Math.min((now - last) / 1000, 0.033));
     last = now;
+    tacticalPoll(dt,now);
     if (running && !settings.open) {
       try { updatePhysics(dt); } catch (err) {
         setStatus("LOOP ERR " + (err && err.message ? err.message : "pad"));
@@ -6075,20 +6957,7 @@
     // the same renderer; all other states keep the ordinary single-camera render.
     const showUnderlyingScene = !externalPause || root.classList.contains("bcm-warp-maze-active") || root.classList.contains("bcm-hull-interior-active");
     if (!deepSpaceCustomRendered && renderer && scene && camera && showUnderlyingScene) {
-      rainbowHulls.forEach((hull) => {
-        const state = hull.userData && hull.userData.bcmCamo;
-        if (!state) return;
-        if (state.test || state.on) {
-          const hue = state.test
-            ? ((typeof now === "number" ? now : performance.now()) / 3200) % 1
-            : state.hue;
-          paintRainbow(hull, hue, state.glow);
-          state.dirty = true;
-        } else if (state.dirty) {
-          restoreRainbow(hull);
-          state.dirty = false;
-        }
-      });
+      rainbowHulls.forEach(hull=>updateHullCamo(hull,dt,now));
       if (shipRig && shipRig.api) {
         if (typeof shipRig.api.setThrust === "function") {
           const mode = typeof shipRig.api.getMode === "function" ? shipRig.api.getMode() : "flight";
@@ -6103,6 +6972,12 @@
         }
         if (shipRig.api.update) shipRig.api.update((typeof now === "number" ? now : performance.now()) / 1000, camera);
       }
+      if(activeCamoHull&&camoPanel&&!camoPanel.hidden){
+        const state=activeCamoHull.userData.bcmCamo;
+        const label=camoPanel.querySelector("[data-camo-level]");
+        const value=Math.round(state.level*100)+"%";
+        if(label.textContent!==value)label.textContent=value;
+      }
       if (testRearCamera && ship && ship.position && ship.quaternion) {
         const rearOffset = new THREE.Vector3(0, testRearHeight, testRearDistance).applyQuaternion(ship.quaternion);
         const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion);
@@ -6111,7 +6986,8 @@
         camera.up.set(0, 1, 0);
         camera.lookAt(target);
       }
-      renderer.render(scene, camera);
+      if(tactics.active && tacticalAvailable()) tacticalRender();
+      else renderer.render(scene, camera);
     }
     requestAnimationFrame(render);
   }
@@ -6121,6 +6997,8 @@
     if (settingsRoot) settingsRoot.hidden = !settings.open;
     root.classList.toggle("menu-open", settings.open);
     if (settings.open) {
+      refreshSettingsControls?.();
+      stopSettingsControls = window.BCMInputDevice?.onChange(() => refreshSettingsControls?.()) || null;
       if (document.exitPointerLock) document.exitPointerLock();
       if (liveWall.el) {
         liveWall.el.pause();
@@ -6128,6 +7006,8 @@
       }
       pauseInteriorVideos();
     } else {
+      stopSettingsControls?.();
+      stopSettingsControls = null;
       updateLiveWall();
       updateLiveInterior();
     }
@@ -6251,7 +7131,14 @@
   }
 
   function bind() {
+    bindTactics();
     window.addEventListener("keydown", (e) => {
+      if (window.BCMMiniSimSession?.currentLocation === "first-planet") return;
+      if(e.code==="KeyM" && !e.repeat && !e.target?.matches?.("input,textarea,select,[contenteditable=true]") && tacticalToggle()){e.preventDefault();return;}
+      if(tactics.active){
+        if(e.code==="Escape"||e.code==="KeyV"||e.code==="KeyU"){tacticalClose();if(e.code==="Escape"){e.preventDefault();return;}}
+        else {if(["KeyW","KeyA","KeyS","KeyD"].includes(e.code))keys[e.code]=true;e.preventDefault();return;}
+      }
       // V is always Warp, even while the hold is open. Helm is X inside the hold.
       if (e.code === "KeyV" && !root.classList.contains("bcm-warp-open") &&
           !document.getElementById("bcm-ring-platformer") && !document.getElementById("bcm-ring-transition")) {
@@ -6362,7 +7249,7 @@
     });
     window.addEventListener("blur", disarmPointerFallback);
     document.addEventListener("mousemove", (e) => {
-      if (settings.open) return;
+      if (settings.open || tactics.active) return;
       const hullOpen = document.getElementById("bcm-hull-dive");
       const helmOn = hullOpen && window.BCMHullHelmState && window.BCMHullHelmState.engaged;
       if (helmOn) {
@@ -6423,6 +7310,7 @@
       const id = btn.dataset.control;
       const down = (ev) => {
         ev.preventDefault();
+        if(tactics.active)return;
         if (id === "tilt") { enableTilt(); return; }
         if (id === "focus") { toggleCinemaFocus(); return; }
         if (id === "portal") { tryPortal(); return; }
@@ -6445,7 +7333,7 @@
     let dragStartX = 0, dragStartY = 0;
     let dragMoved = false;
     canvas.addEventListener("pointerdown", (ev) => {
-      if (!running || ev.pointerType === "mouse") return;
+      if (tactics.active || !running || ev.pointerType === "mouse") return;
       dragPointerId = ev.pointerId;
       dragX = ev.clientX; dragY = ev.clientY;
       dragStartX = ev.clientX; dragStartY = ev.clientY;
@@ -6453,7 +7341,7 @@
       canvas.setPointerCapture?.(ev.pointerId);
     });
     canvas.addEventListener("pointermove", (ev) => {
-      if (!running || dragPointerId !== ev.pointerId || ev.pointerType === "mouse" || settings.open) return;
+      if (tactics.active || !running || dragPointerId !== ev.pointerId || ev.pointerType === "mouse" || settings.open) return;
       const prevX = dragX, prevY = dragY;
       const dx = ev.clientX - prevX, dy = ev.clientY - prevY;
       if (Math.hypot(ev.clientX - dragStartX, ev.clientY - dragStartY) > 9) dragMoved = true;
@@ -6487,6 +7375,34 @@
       if (close) close.addEventListener("click", finishTeleport);
     }
     if (settingsRoot) {
+      // Reference only: opening or changing the list never runs a gameplay action.
+      const controls = document.createElement("div");
+      controls.setAttribute("data-setting", "controls");
+      const label = document.createElement("label");
+      const heading = document.createElement("span");
+      const select = document.createElement("select");
+      const copy = document.createElement("p");
+      copy.setAttribute("aria-live", "polite");
+      select.setAttribute("data-setting", "controlLevel");
+      for (const id of CONTROL_INTRO_LEVELS) {
+        const option = document.createElement("option");
+        option.value = id;
+        select.appendChild(option);
+      }
+      label.append(heading, select);
+      controls.append(label, copy);
+      const anchor = settingsRoot.querySelector('[data-setting="checkVideos"]');
+      if (anchor) anchor.before(controls);
+      else settingsRoot.querySelector(".bcm-mini-sim-settings-card")?.appendChild(controls);
+      refreshSettingsControls = () => {
+        const en = interfaceLanguage === "en";
+        heading.textContent = en ? "Controls · " : "Управление · ";
+        const names = en ? ["Flight", "Warp", "Hold", "Ring", "Tower", "Island", "Bike", "Dance", "Race", "SupaFlex", "Orbis"] : ["Полёт", "Warp", "Трюм", "Ring", "Башня", "Остров", "Байк", "Танец", "Гонка", "SupaFlex", "Орбис"];
+        Array.from(select.options).forEach((option, i) => { option.textContent = names[i]; });
+        copy.textContent = controlsCopy(select.value).message;
+      };
+      select.addEventListener("change", refreshSettingsControls);
+      refreshSettingsControls();
       const vol = settingsRoot.querySelector('[data-setting="volume"]');
       const ip = settingsRoot.querySelector('[data-setting="invertPitch"]');
       const iy = settingsRoot.querySelector('[data-setting="invertYaw"]');
@@ -6516,6 +7432,7 @@
     window.BCMiniSimAPI.getSpeedMode = () => speedMode;
     window.BCMiniSimAPI.setSpeedMode = (mode) => setSpeedMode(mode);
     window.BCMiniSimAPI.pauseForWarp = (value) => {
+      if(value)tacticalClose();
       externalPause = !!value;
       if (externalPause) clearStoredInputState();
       if (externalPause && ship.velocity && ship.angularVelocity) {
@@ -6525,6 +7442,7 @@
     };
     window.BCMiniSimAPI.getRuntime = () => ({ renderer, scene, camera, ship, THREE: window.THREE, root, running,
       damageClockActive: !!document.getElementById("bcm-hull-dive") || (running && !externalPause && !settings.open && !transitionBusy) });
+    window.BCMiniSimAPI.getTacticalState = () => ({active:tactics.active,selected:tactics.selected,target:tactics.target?{...tactics.target}:null,state:tactics.state,route:tactics.route.map(o=>({...o})),orders:tactics.orders.map(o=>({...o})),objects:tactics.snapshot?.objects.map(o=>({...o}))||[]});
     window.BCMiniSimAPI.getVoyageShip = () => ({ id: chosenFlight.id, name: chosenFlight.name });
     window.BCMiniSimAPI.getCrewPostLabel = (post, english) => CREW_POST_LABELS[post]?.[english ? 1 : 0];
     window.BCMiniSimAPI.getNetFlightMode = () => {
@@ -6540,6 +7458,7 @@
       try { document.exitPointerLock(); return true; } catch (e) { return false; }
     };
     window.BCMiniSimAPI.teleport = (position, quaternion) => {
+      tacticalClose();
       if (!position || !ship.position || !ship.quaternion) return false;
       clearStoredInputState();
       ship.position.set(Number(position.x) || 0, Number(position.y) || 0, Number(position.z) || 0);
@@ -6638,8 +7557,30 @@
         controlsFile: ship.id === "maxhog" ? "mesh/ships/xsmall/maxhog/maxhog_controls.js" : ""
       }))
     : legacyFlightShips;
-  let chosenFlight = FLIGHT_SHIPS.find((ship) => ship.id ===
-      (pendingLocalReturn?.crewSelection?.shipId || (window.BCMMiniCrewSelection && window.BCMMiniCrewSelection.shipId)))
+  function resolveFlightHull(selection) {
+    const base = FLIGHT_SHIPS.find(ship => ship.id === selection?.shipId);
+    if (!base) return null;
+    const family = catalogShips.find(ship => ship.id === base.id);
+    const knownFile = (file, fallback) => {
+      const files = family?.variants;
+      return Array.isArray(files) && files.some(path => "mesh/ships/" + path === file) ? file : fallback;
+    };
+    return {
+      ...base,
+      file: knownFile(selection.shipFile, base.file),
+      parkedFile: knownFile(selection.shipParkedFile, base.parkedFile)
+    };
+  }
+
+  let surfaceFlight = null;
+  window.BCMRecordSurfaceFlight = (shipId, flightFile, parkedFile) => {
+    const hull = resolveFlightHull({ shipId, shipFile: "mesh/" + flightFile, shipParkedFile: "mesh/" + parkedFile });
+    if (!hull) return false;
+    surfaceFlight = hull;
+    return true;
+  };
+
+  let chosenFlight = resolveFlightHull(pendingLocalReturn?.crewSelection || window.BCMMiniCrewSelection)
     // Owner 26.11.2026: "По Умолчанию дай нам Calico Evac" — the default ship of the flight and Warp.
     || FLIGHT_SHIPS.find((ship) => ship.id === "calico-evac")
     || FLIGHT_SHIPS.find((ship) => ship.id === "opal")
@@ -6716,14 +7657,87 @@
     root.rotation.y = Math.atan2(x, -z);
   }
 
+  // Camouflage changes the actual render materials, not the collision object.
+  // One snapshot per loaded hull, captured on activation, restored on release.
+  function camoAdvance(current, target, dt) {
+    const clamp = n => Math.max(0,Math.min(1,Number(n)||0));
+    const from=clamp(current), to=clamp(target);
+    const step=Math.max(0,Math.min(.1,Number(dt)||0))/0.85;
+    return from<to?Math.min(to,from+step):Math.max(to,from-step);
+  }
+  function camoCapture(hull) {
+    const snapshots=new Map();
+    hull.traverse(obj=>{
+      if(!obj.isMesh&&!obj.isSprite&&!obj.isLine&&!obj.isPoints)return;
+      for(const mat of Array.isArray(obj.material)?obj.material:[obj.material]){
+        if(!mat||snapshots.has(mat))continue;
+        snapshots.set(mat,{opacity:mat.opacity,transparent:mat.transparent,depthWrite:mat.depthWrite,
+          visible:mat.visible,emissive:mat.emissive?.clone(),emissiveIntensity:mat.emissiveIntensity});
+      }
+    });
+    return snapshots;
+  }
+  function camoMaterials(snapshots, level) {
+    const n=Math.max(0,Math.min(1,Number(level)||0));
+    for(const [mat,base] of snapshots){
+      const transparent=n>0?true:base.transparent;
+      const depthWrite=n>0?false:base.depthWrite;
+      if(mat.transparent!==transparent||mat.depthWrite!==depthWrite){
+        mat.transparent=transparent;mat.depthWrite=depthWrite;mat.needsUpdate=true;
+      }
+      mat.opacity=base.opacity*(1-n);
+      // Fully concealed materials do not render at all; collision and rig stay intact.
+      mat.visible=n<1&&base.visible!==false;
+      if(n===0)mat.visible=base.visible;
+    }
+  }
+  function camoRestore(snapshots) {
+    camoMaterials(snapshots,0);
+    for(const [mat,base] of snapshots){
+      if(base.emissive&&mat.emissive)mat.emissive.copy(base.emissive);
+      if(base.emissiveIntensity!==undefined)mat.emissiveIntensity=base.emissiveIntensity;
+    }
+  }
+  function updateHullCamo(hull,dt,now) {
+    const state=hull.userData.bcmCamo;
+    if(!state)return;
+    const target=state.on?state.strength:0;
+    const next=camoAdvance(state.level,target,dt);
+    if(!hull.userData.rainbow&&shipRig?.hull===hull&&typeof shipRig.api?.setCloak==="function"){
+      if(state.snapshot){camoRestore(state.snapshot);state.snapshot=null;}
+      shipRig.api.setCloak(next);state.level=next;return;
+    }
+    const coloring=state.test||state.on||next>0;
+    if(!state.snapshot&&(coloring||next>0))state.snapshot=camoCapture(hull);
+    if(state.snapshot){
+      // A static hue is uploaded only when it changes, not each animation frame.
+      const hue=state.test?(now/3200)%1:state.hue;
+      if(hull.userData.rainbow&&coloring&&
+          (state.lastHue!==hue||state.lastGlow!==state.glow)){
+        paintRainbow(hull,hue,state.glow);
+        state.lastHue=hue;state.lastGlow=state.glow;
+      }
+      camoMaterials(state.snapshot,next);
+      if(!coloring&&next===0){
+        restoreRainbow(hull);camoRestore(state.snapshot);
+        state.snapshot=null;state.lastHue=null;state.lastGlow=null;
+      }
+    }
+    state.level=next;
+  }
+
   function tagRainbow(root, file) {
-    if (!/rainbow/i.test(file || root.name || "")) return;
-    root.userData.rainbow = true;
+    const rainbow=/rainbow/i.test(file||root.name||"");
+    // Explicit catalogue hull paths, not a global Fimbul ability.
+    const bounty=/\/medium\/(?:mamba\/fimbul_mamba|mamba_ex\/fimbul_mamba_ex)\.glb(?:[?#].*)?$/i.test(String(file||""));
+    if(!rainbow&&!bounty)return;
+    root.userData.rainbow=rainbow;
     root.userData.bcmCamo = root.userData.bcmCamo || {
-      on: false, hue: 0.08, glow: 0.35, test: false, dirty: false
+      on: false, hue: 0.08, glow: 0.35, test: false,
+      strength: 1, level: 0, snapshot: null, lastHue: null, lastGlow: null
     };
     root.traverse((obj) => {
-      if (!obj.isMesh || !obj.geometry || !obj.geometry.getAttribute("color")) return;
+      if (!rainbow || !obj.isMesh || !obj.geometry || !obj.geometry.getAttribute("color")) return;
       if (obj.geometry.userData && obj.geometry.userData.baseColor) return;
       const geometry = obj.geometry.clone();
       const color = geometry.getAttribute("color");
@@ -6737,6 +7751,7 @@
     if (!root || !root.userData || !root.userData.rainbow) return;
     const shift = t % 1;
     const tint = new THREE.Color();
+    const hsl = { h: 0, s: 0, l: 0 };
     root.traverse((obj) => {
       if (!obj.isMesh) return;
       const base = obj.geometry && obj.geometry.userData && obj.geometry.userData.baseColor;
@@ -6745,7 +7760,6 @@
       const arr = attr.array;
       for (let i = 0; i < base.length; i += 3) {
         tint.setRGB(base[i], base[i + 1], base[i + 2]);
-        const hsl = { h: 0, s: 0, l: 0 };
         tint.getHSL(hsl);
         tint.setHSL((hsl.h + shift) % 1, Math.max(hsl.s, 0.35), hsl.l);
         arr[i] = tint.r;
@@ -6771,10 +7785,6 @@
       if (!base || !attr) return;
       attr.array.set(base);
       attr.needsUpdate = true;
-      const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
-      mats.forEach((mat) => {
-        if (mat && mat.emissive) mat.emissiveIntensity = 0;
-      });
     });
   }
 
@@ -7007,9 +8017,11 @@
         ? loadScript(panelUrl).catch(() => {})
         : undefined)
       .then(() => {
-        if (generation !== shipRigGeneration || !hull.parent || !ship.visual ||
+        if (miniSimReleased || generation !== shipRigGeneration || !hull.parent || !ship.visual ||
             ship.visual.getObjectById(hull.id) !== hull) return;
         const createControls = factories && window[factories.controls];
+        const camo=hull.userData.bcmCamo;
+        if(camo?.snapshot&&!hull.userData.rainbow){camoRestore(camo.snapshot);camo.snapshot=null;}
         const api = typeof createControls === "function"
           ? createControls(hull, { mode: "flight" })
           : createGenericShipControls(hull);
@@ -7017,7 +8029,7 @@
         const panel = minimizeShipPanel(typeof createPanel === "function"
           ? createPanel(api, { parent: root, position: "fixed", top: 68, left: 12 })
           : createGenericShipPanel(api));
-        if (generation !== shipRigGeneration || !hull.parent) {
+        if (miniSimReleased || generation !== shipRigGeneration || !hull.parent) {
           try { api.dispose && api.dispose(); } catch (e) {}
           if (panel && panel.destroy) panel.destroy();
           return;
@@ -7039,22 +8051,27 @@
     box.style.cssText = "position:fixed;top:68px;right:12px;z-index:40;width:240px;padding:10px 12px;border-radius:12px;background:rgba(8,14,20,.88);color:#f4efe4;border:1px solid rgba(228,163,34,.45);font:13px/1.4 sans-serif";
     box.innerHTML = '<div style="font-weight:600;margin-bottom:6px">Маскировка · этот корабль</div>' +
       '<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input data-camo-on type="checkbox"> Включить</label>' +
+      '<label style="display:block;margin:6px 0">Маскировка · <output data-camo-level>0%</output><input data-camo-strength type="range" min="0" max="100" value="100" style="width:100%"></label>' +
       '<label style="display:block;margin:6px 0">Оттенок <input data-camo-hue type="range" min="0" max="360" value="29" style="width:100%"></label>' +
       '<label style="display:block;margin:6px 0">Свечение <input data-camo-glow type="range" min="0" max="100" value="35" style="width:100%"></label>' +
       '<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input data-camo-test type="checkbox"> Тест перелива</label>';
     root.appendChild(box);
     const on = box.querySelector("[data-camo-on]");
+    const strength = box.querySelector("[data-camo-strength]");
     const hue = box.querySelector("[data-camo-hue]");
     const glow = box.querySelector("[data-camo-glow]");
     const test = box.querySelector("[data-camo-test]");
     const read = () => {
       const state = activeCamoHull && activeCamoHull.userData && activeCamoHull.userData.bcmCamo;
       if (!state) return;
+      // The activation switch always requests full concealment. The slider
+      // subsequently permits a deliberate partial setting.
+      if(on.checked&&!state.on)strength.value="100";
       state.on = on.checked;
+      state.strength=Number(strength.value)/100;
       state.test = test.checked;
       state.hue = Number(hue.value) / 360;
       state.glow = Number(glow.value) / 100;
-      state.dirty = true;
     };
     box.addEventListener("input", read);
     box.addEventListener("change", read);
@@ -7063,33 +8080,72 @@
   }
 
   function syncCamoPanel(hull) {
-    activeCamoHull = hull && hull.userData && hull.userData.rainbow ? hull : null;
+    activeCamoHull = hull?.userData?.bcmCamo ? hull : null;
     const box = ensureCamoPanel();
     box.hidden = !activeCamoHull;
     if (!activeCamoHull) return;
     const state = activeCamoHull.userData.bcmCamo;
     box.querySelector("[data-camo-on]").checked = !!state.on;
+    box.querySelector("[data-camo-strength]").value=String(Math.round(state.strength*100));
+    box.querySelector("[data-camo-level]").textContent=Math.round(state.level*100)+"%";
     box.querySelector("[data-camo-hue]").value = String(Math.round(state.hue * 360));
     box.querySelector("[data-camo-glow]").value = String(Math.round(state.glow * 100));
     box.querySelector("[data-camo-test]").checked = !!state.test;
+    for(const selector of ["[data-camo-hue]","[data-camo-glow]","[data-camo-test]"]){
+      const label=box.querySelector(selector).closest("label");
+      label.style.display=activeCamoHull.userData.rainbow?(selector==="[data-camo-test]"?"flex":"block"):"none";
+    }
+  }
+
+  // BUG-066: these are exclusively owned flight GLTFs (or the primitive
+  // placeholder), not parked/yard templates or shared sector assets.
+  function disposeFlightVisual(visual) {
+    if (!visual) return;
+    if (visual.parent) visual.parent.remove(visual);
+    const geometries = new Set(), materials = new Set(), textures = new Set(), nodes = new Set();
+    visual.traverse(obj => {
+      nodes.add(obj);
+      if (obj.geometry) geometries.add(obj.geometry);
+      if (obj.material) (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach(m => { if (m) materials.add(m); });
+    });
+    materials.forEach(m => {
+      Object.values(m).forEach(value => { if (value && value.isTexture) textures.add(value); });
+    });
+    textures.forEach(t => { t.dispose(); closeOwnedTextureBitmap(t.image); });
+    materials.forEach(m => { retiredTextureMaterials.add(m); m.dispose(); });
+    geometries.forEach(g => g.dispose());
+    for (let i = rainbowHulls.length - 1; i >= 0; i--) {
+      if (nodes.has(rainbowHulls[i])) rainbowHulls.splice(i, 1);
+    }
+    if (nodes.has(activeCamoHull)) activeCamoHull = null;
   }
 
   function mountFlightHull(spec) {
     const Loader = window.THREE && window.THREE.GLTFLoader;
     const url = spec && assetUrl(spec.file);
-    if (!Loader || !url || !scene) return;
+    if (!Loader || !url || !scene || miniSimReleased) return;
     clearShipRig();
+    const generation = shipRigGeneration;
+    const targetScene = scene;
     new Loader().load(url, (gltf) => {
       const hull = gltf && (gltf.scene || (gltf.scenes && gltf.scenes[0]));
-      if (!hull || !scene) return;
+      if (!hull) return;
+      if (miniSimReleased || scene !== targetScene || generation !== shipRigGeneration) {
+        disposeFlightVisual(hull);
+        return;
+      }
       hull.name = spec.name || spec.id || "hull";
       tagRainbow(hull, spec.file);
       seatCockpit(hull, spec.length || 12, spec.id);
       const rig = new THREE.Group();
       rig.name = "flight-hull";
+      rig.userData.flightShipId = spec.id;
       rig.add(hull);
-      if (ship.visual && ship.visual !== rig) scene.remove(ship.visual);
-      scene.add(rig);
+      rig.position.copy(ship.position);
+      rig.quaternion.copy(ship.quaternion);
+      // Transfer-to-dock clears ship.visual separately; never retire a parked ship here.
+      if (ship.visual && ship.visual !== rig) disposeFlightVisual(ship.visual);
+      targetScene.add(rig);
       ship.visual = rig;
       syncCamoPanel(hull);
       attachShipScripts(hull, spec.file, spec.controlsFile);
@@ -7097,15 +8153,21 @@
     });
   }
 
+  function dockInReach(dock) {
+    if(!ship?.position||!dock?.pivot||dock.pivot.visible===false)return false;
+    const v=dock.fleetOrder?.velocity;
+    if(v&&Math.hypot(v.x,v.y,v.z)>.65)return false;
+    return dock.pivot.position.distanceTo(ship.position)<Math.max(22,(dock.length||12)*0.7+14);
+  }
+
   function nearestDock() {
     if (!ship || !ship.position) return null;
     let best = null;
     let bestD = Infinity;
     dockedShips.forEach((dock) => {
-      if (!dock.pivot || dock.pivot.visible === false) return;
+      if (!dockInReach(dock)) return;
       const distance = dock.pivot.position.distanceTo(ship.position);
-      const reach = Math.max(22, (dock.length || 12) * 0.7 + 14);
-      if (distance < reach && distance < bestD) {
+      if (distance < bestD) {
         best = dock;
         bestD = distance;
       }
@@ -7116,6 +8178,15 @@
   function parkCurrentFlightHull() {
     const current = ship.visual;
     const currentSpec = chosenFlight;
+    // Disembarking releases cloak on the parked ship, so it remains findable.
+    if(activeCamoHull){
+      const state=activeCamoHull.userData.bcmCamo;
+      state.on=false;state.test=false;state.level=0;
+      if(shipRig?.hull===activeCamoHull)shipRig.api?.setCloak?.(0);
+      if(state.snapshot){restoreRainbow(activeCamoHull);camoRestore(state.snapshot);state.snapshot=null;}
+      state.lastHue=null;state.lastGlow=null;
+    }
+    syncCamoPanel(null);
     clearShipRig();
     if (!current) return;
     current.position.copy(ship.position);
@@ -7134,8 +8205,9 @@
     ship.visual = null;
   }
 
-  function tryTransferDock() {
-    const dock = nearestDock();
+  function tryTransferDock(dock = nearestDock()) {
+    if(!dockInReach(dock))return false;
+    tacticalClose();
     if (!dock || !running) return false;
     const transfer = {
       id: dock.id,
@@ -7148,6 +8220,7 @@
     };
     // Keep the active hull exactly where the player left it.
     parkCurrentFlightHull();
+    tacticalFleetStop(dock);dock.fleetOrder=null;
     dock.pivot.visible = false;
     ship.position.copy(transfer.position);
     ship.position.y += 2.2;
@@ -7166,6 +8239,26 @@
     if (window.BCMMiniCrewSelection) publishCrewSelection(window.BCMMiniCrewSelection.players || []);
     setStatus("ПЕРЕСЕЛ · " + transfer.name);
     return true;
+  }
+
+  // Only a catalogue preview may represent this hull; never borrow an
+  // unrelated basename from the general asset index.
+  function renderShipPreview(preview, ship, english) {
+    const url = byName[("mesh/ships/previews/" + ship.id + ".webp").toLowerCase()];
+    const fallback = ship.name + (english ? " · No preview" : " · нет превью");
+    preview.textContent = "";
+    if (!url) { preview.textContent = fallback; return; }
+    const img = document.createElement("img");
+    img.alt = ship.name;
+    img.width = 192;
+    img.height = 108;
+    img.decoding = "async";
+    img.style.cssText = "display:block;width:192px;height:108px;object-fit:cover";
+    img.addEventListener("error", () => {
+      if (img.parentNode === preview) preview.textContent = fallback;
+    }, { once: true });
+    preview.appendChild(img);
+    img.src = url;
   }
 
   function renderFlightPicker() {
@@ -7206,21 +8299,7 @@
     preview.style.cssText = "margin:0;flex:0 0 192px;width:192px;height:108px;border-radius:9px;overflow:hidden;" +
       "border:1px solid rgba(228,163,34,.35);background:#1c2633;display:flex;align-items:center;justify-content:center;" +
       "color:#9fb0c2;font:12px/1.3 sans-serif;text-align:center";
-    const showPreview = () => {
-      const url = assetUrl("mesh/ships/previews/" + chosenFlight.id + ".webp");
-      preview.innerHTML = "";
-      if (url) {
-        const img = document.createElement("img");
-        img.src = url;
-        img.alt = chosenFlight.name;
-        img.width = 192;
-        img.height = 108;
-        img.style.cssText = "display:block;width:192px;height:108px;object-fit:cover";
-        preview.appendChild(img);
-      } else {
-        preview.textContent = chosenFlight.name + " · нет превью";
-      }
-    };
+    const showPreview = () => renderShipPreview(preview, chosenFlight, english);
     showPreview();
     const briefing = document.createElement("p");
     briefing.setAttribute("data-flight-crew-briefing", "");
@@ -7244,6 +8323,97 @@
     row.append(select, preview);
     box.appendChild(row);
     box.appendChild(briefing);
+  }
+
+  // T19/T21: these authored LODs share the raw coordinates of their catalogue hulls.
+  // Only the static yard uses them; boarding still loads the original flight GLB.
+  const YARD_LOD_MODELS = Object.freeze({
+    armstrong: "armstrong_imp", "calico-evac": "calico_evac",
+    "calico-hero": "calico_hero", mamba: "fimbul_mamba",
+    "mamba-ex": "fimbul_mamba_ex", "imp-tap": "imp_tap", "pearce-f4": "pearce_f4"
+  });
+  let yardLodPending = false;
+  let yardLodClock = 0;
+  function yardLodTier(distance, previous, length) {
+    const near = Math.max(65, 2 * length);
+    const far = Math.max(150, 4 * length);
+    // Hysteresis avoids a pair of repeated swaps around either boundary.
+    if (previous === 2 && distance >= far - 12) return 2;
+    if (distance > far + 12) return 2;
+    if (previous >= 1 && distance >= near - 8) return 1;
+    return distance > near + 8 ? 1 : 0;
+  }
+  function yardModelCost(root) {
+    let triangles = 0, calls = 0;
+    root.traverse(obj => {
+      if (!obj.isMesh || !obj.geometry || !obj.material) return;
+      const g = obj.geometry;
+      const count = g.index ? g.index.count : (g.attributes.position ? g.attributes.position.count : 0);
+      triangles += count / 3;
+      calls += Array.isArray(obj.material) ? Math.max(1, g.groups.length) : 1;
+    });
+    return { triangles, calls };
+  }
+  function disposeYardLod(model) {
+    const geometries = new Set(), materials = new Set();
+    model.traverse(obj => {
+      if (obj.geometry) geometries.add(obj.geometry);
+      if (obj.material) (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach(m => materials.add(m));
+    });
+    geometries.forEach(g => g.dispose());
+    materials.forEach(m => m.dispose());
+  }
+  function showYardLod(entry) {
+    const preferred = entry.tier;
+    const chosen = preferred === 2 && entry.levels[2] ? 2 :
+      preferred >= 1 && entry.levels[1] ? 1 : 0;
+    entry.levels.forEach((model, level) => { if (model) model.visible = level === chosen; });
+    entry.pivot.userData.yardLod = chosen;
+  }
+  function updateYardLods(dt) {
+    yardLodClock += dt;
+    if (yardLodClock < 0.2 || miniSimReleased || !scene || !ship.position) return;
+    yardLodClock = 0;
+    const Loader = window.THREE && window.THREE.GLTFLoader;
+    for (const dock of dockedShips) {
+      const entry = dock.yardLod;
+      if (!entry || !entry.pivot.visible || entry.pivot.parent !== scene) continue;
+      const distance = entry.pivot.position.distanceTo(ship.position);
+      entry.tier = yardLodTier(distance, entry.tier, entry.length);
+      showYardLod(entry);
+      if (!Loader || yardLodPending || entry.tier === 0 || distance > 400 + entry.length) continue;
+      const level = entry.tier === 2 && entry.failed.has(2) ? 1 : entry.tier;
+      if (entry.levels[level] || entry.failed.has(level)) continue;
+      yardLodPending = true;
+      const release = () => { yardLodPending = false; };
+      const fail = () => { entry.failed.add(level); release(); };
+      const url = assetUrl("mesh/ships/lod/" + entry.stem + "_lod" + level + ".glb");
+      if (!url) { fail(); continue; }
+      try {
+        new Loader().load(url, gltf => {
+          const model = gltf && (gltf.scene || (gltf.scenes && gltf.scenes[0]));
+          if (!model) { fail(); return; }
+          if (miniSimReleased || entry.pivot.parent !== scene || !entry.pivot.visible) {
+            disposeYardLod(model); release(); return;
+          }
+          const cost = yardModelCost(model);
+          if (!cost.triangles || cost.triangles >= entry.cost.triangles || cost.calls > entry.cost.calls ||
+              cost.triangles > (level === 1 ? 3000 : 800)) {
+            disposeYardLod(model); fail(); return;
+          }
+          // Keep the exact full hull's berth transform, rather than normalising a simplified silhouette.
+          const original = entry.levels[0];
+          model.position.copy(original.position);
+          model.quaternion.copy(original.quaternion);
+          model.scale.copy(original.scale);
+          model.visible = false;
+          entry.pivot.add(model);
+          entry.levels[level] = model;
+          showYardLod(entry);
+          release();
+        }, undefined, fail);
+      } catch (error) { fail(); }
+    }
   }
 
   function parkDeepSpaceFleet() {
@@ -7319,13 +8489,20 @@
             asteroidBerths.push(pivot);
             scene.add(pivot);
             if (window.BCMSectorLook && window.BCMSectorLook.adoptHome) window.BCMSectorLook.adoptHome(pivot);
+            const stem = YARD_LOD_MODELS[spec.id];
+            // The source must be the corresponding default GLB, not a different colour/flight form.
+            const yardLod = stem && spec.parkedFile.endsWith("/" + stem + ".glb") ? {
+              stem, pivot, length: spec.displayLength, tier: 0, levels: [hull, null, null],
+              failed: new Set(), cost: yardModelCost(hull)
+            } : null;
             dockedShips.push({
               pivot,
               id: spec.id,
               file: spec.file,
               length: spec.length,
               name: spec.name,
-              controlsFile: spec.controlsFile || ""
+              controlsFile: spec.controlsFile || "",
+              yardLod
             });
           }
           window.setTimeout(next, 120);
@@ -7384,7 +8561,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.21") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.261") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

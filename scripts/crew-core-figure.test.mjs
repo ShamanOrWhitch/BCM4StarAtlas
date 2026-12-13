@@ -65,3 +65,29 @@ test("the Ring and Tower draw the Crew through crew-core's figure, not their own
   assert.match(tower, /BCMCrewCore\.applyCrewFigure\(/, "Tower keeps its own figure assembly");
   assert.doesNotMatch(tower, /crewFigureLayout\(legParts, crewPose\)/, "Tower still lays out the shins itself");
 });
+
+test("Crew limb anchors follow the body rotation and derived textures are released exactly once",()=>{
+  const C=core(),full=tex(200,400),body=tex(200,400),shins=[tex(100,120),tex(100,120)];
+  full.image.getContext=()=>null;
+  full.userData={bcmCutoutReady:true,bcmLegParts:{image:full.image,splittable:true,
+    shinCenters:[-.25,.25],shinWidths:[.5,.5],shinTop:.7,shinHeight:.3,shinTextures:shins,bodyTexture:body}};
+  const actor={crew:{species:"Human"},grounded:true,moving:false,facing:1};
+  const pose=C.crewSpritePose(actor,0,{});pose.rotation=.3;
+  const s=sprite(),legs=[sprite(),sprite()],opts={texture:full,pose,height:1.8,feetY:2};
+  C.applyCrewFigure(null,s,legs,actor,0,opts);
+  const layout=C.crewFigureLayout(full.userData.bcmLegParts,pose);
+  for(let i=0;i<2;i++){
+    const x=layout.shins[i].x*.9*pose.scaleX,y=layout.shins[i].top*1.8*pose.scaleY;
+    const joint=C.crewFigureJointPoint(x,y,.3);
+    assert.ok(Math.abs(legs[i].position.x-joint.x)<1e-9);
+    assert.ok(Math.abs(legs[i].position.y-s.position.y-joint.y)<1e-9);
+    assert.equal(legs[i].material.rotation,layout.shins[i].rotation+.3);
+  }
+  let disposed=0;
+  for(const texture of [full,body,...shins])texture.dispose=()=>disposed++;
+  C.disposeCrewFigureTexture(full);C.disposeCrewFigureTexture(full);
+  assert.equal(disposed,4);
+  const ring=read("mini-sim/assets/js/ring-platformer.js");
+  assert.match(ring,/if\(done\|\|!player\.spriteMaterial\)/);
+  assert.match(ring,/release\(player\.pendingCrewTexture\)/);
+});

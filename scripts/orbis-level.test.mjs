@@ -157,3 +157,230 @@ test("PLANET-CORE-1: an occupied or hostile candidate cannot commit, visible coo
   game.takeShip("lancer");
   assert.equal(game.state.phase,"fly","legacy captain route");
 });
+
+
+test("direct atmospheric arrival preserves the incoming hull, without captain or ground landing",()=>{
+  const game=createOrbis(7);
+  const arrival={id:"calico-evac",name:"Calico Evac",file:"mesh/ships/calico/flight.glb",length:18,nose:"+z"};
+  assert.equal(game.enterAtmosphere(arrival),true);
+  assert.equal(game.state.phase,"fly");assert.equal(game.state.orbit,null);assert.equal(game.state.landing,null);
+  assert.deepEqual(game.state.arrivalShip,arrival);assert.equal(game.activeMake().name,"Calico Evac");
+  assert.equal(game.state.ship.profile,"atmosphere");
+  assert.ok(Math.hypot(...Object.values(game.state.ship.position))-game.state.world.radius>50);
+  game.takeShip("lancer");assert.equal(game.state.arrivalShip.id,"calico-evac");
+  assert.equal(game.hackable(),null);
+});
+
+
+test("Orbis Maxhog completes a cargo round trip between opposite poles", () => {
+  const game = createOrbis(5);
+  game.takeShip("skiff");
+  for (const tower of game.state.towers) tower.hp = 0;
+  const hauler = game.state.haulers.find(h => !h.pirate);
+  const drop = { kind: "board", at: game.state.ground(orbisMod.FORTRESS, 0.4), taken: false, ours: true };
+  game.state.drops.push(drop);
+  const before = game.state.materials.board;
+  game.step(0.1, {});
+  for (let i = 0; i < 10; i++) game.step(0.1, {});
+  assert.ok(hauler.n.y < 0.999, "hauler stalled at north pole");
+  for (let i = 0; i < 850 && game.state.materials.board === before; i++) {
+    game.step(0.1, {});
+    assert.ok(Math.abs(len(hauler.n) - 1) < 1e-8);
+    assert.ok(Number.isFinite(len(hauler.fwd)));
+  }
+  assert.equal(drop.taken, true);
+  assert.equal(game.state.materials.board, before + 1);
+  assert.equal(hauler.task, "idle");
+  assert.equal(hauler.cargo, null);
+  assert.ok(hauler.n.y > 0.999999);
+});
+
+
+test("Orbis raw model lifetime retires cargo and hulls and releases late GLTF", async () => {
+  const { createOrbisModelLifetime } = await import("../mini-sim/first-planet/src/game/sphere/model-lifetime.ts");
+  const disposed = [], installed = [];
+  const lifetime = createOrbisModelLifetime(model => disposed.push(model));
+  const cargo = {}, hull = {}, invalid = {}, late = {};
+  assert.equal(lifetime.attach(cargo, "crate", () => installed.push("crate")), true);
+  lifetime.retire(cargo);
+  lifetime.retire(cargo);
+  assert.equal(lifetime.attach(cargo, "late crate", () => installed.push("bad")), false);
+  assert.equal(lifetime.attach(hull, "old hull", () => installed.push("old")), true);
+  assert.equal(lifetime.attach(hull, "new hull", () => installed.push("new")), true);
+  assert.equal(lifetime.attach(invalid, "invalid GLTF", () => { throw Error("fit"); }), false);
+  lifetime.close();
+  lifetime.close();
+  assert.equal(lifetime.attach(late, "late hull", () => installed.push("bad")), false);
+  assert.deepEqual(installed, ["crate", "old", "new"]);
+  assert.deepEqual(disposed, ["crate", "late crate", "old hull", "invalid GLTF", "new hull", "late hull"]);
+  assert.equal(lifetime.size(), 0);
+});
+
+test("Orbis geographic field, horizon and terrain line visibility stay coherent",()=>{
+  const {orbisHeight,orbisVisible,orbisLineClear}=orbisMod;
+  const samples=[];
+  for(let i=0;i<360;i++){const a=i*Math.PI/180;samples.push(orbisHeight({x:Math.sin(a),y:0,z:Math.cos(a)}));}
+  assert.ok(Math.min(...samples)>=0&&Math.max(...samples)-Math.min(...samples)>4);
+  assert.equal(orbisHeight(HOME),1.2);
+  assert.equal(orbisVisible({x:0,y:150,z:0},{x:0,y:-145,z:0},15),false);
+  assert.equal(orbisVisible({x:0,y:150,z:0},{x:0,y:145,z:0},15),true);
+  assert.equal(orbisLineClear({x:0,y:155,z:0},{x:0,y:-155,z:0}),false);
+  assert.equal(orbisLineClear({x:0,y:155,z:0},{x:0,y:165,z:0}),true);
+});
+test("patrols give a warning, pursue locally and return rather than chase across the planet",()=>{
+  const game=createOrbis(5);game.takeShip("lancer");game.state.hp=999;
+  const mob=game.state.patrols[0],ship=game.state.ship;
+  ship.position=game.state.ground(mob.n,12);ship.up=mob.n;ship.forward=mob.fwd;ship.hold=12;ship.velocity={x:0,y:0,z:0};
+  game.step(.05,{});assert.equal(mob.mode,"warn");
+  for(let i=0;i<27;i++)game.step(.05,{});
+  assert.equal(mob.mode,"chase");
+  ship.position=game.state.ground(HOME,12);ship.up=HOME;ship.forward={x:0,y:0,z:1};ship.velocity={x:0,y:0,z:0};
+  game.step(.05,{});assert.equal(mob.mode,"return");
+  assert.equal(game.state.towers.length,TOWERS.length);
+});
+
+test("a village accepts hacked OR destroyed towers and grants real marked cargo once, only on low arrival",()=>{
+  const game=createOrbis(8);game.takeShip("lancer");game.state.hp=999;
+  const v=orbisMod.VILLAGES[0],ship=game.state.ship;
+  const place=(height)=>{ship.position=game.state.ground(v.n,height);ship.up=v.n;ship.hold=height;ship.velocity={x:0,y:0,z:0};};
+  place(3.2);game.step(.05,{});assert.equal(game.state.villages[0].rewarded,false);
+  game.state.towers[v.threats[0]].captured=true;
+  place(14);game.step(.05,{});assert.equal(game.state.villages[0].rewarded,false);
+  place(3.2);game.step(.05,{});assert.equal(game.state.villages[0].rewarded,true);
+  const drops=game.state.drops.filter(d=>d.ours);assert.equal(drops.length,v.reward.length);
+  for(let i=0;i<20;i++)game.step(.05,{});assert.equal(game.state.drops.filter(d=>d.ours).length,drops.length);
+});
+
+
+test("Orbis rival pays for repairs and freight from physically delivered cargo, survives colony return",()=>{
+  const g=createOrbis(42);g.takeShip("lancer");const s=g.state;
+  const pirate=s.haulers.find(h=>h.pirate);
+  const deliver=kind=>{
+    pirate.n={...orbisMod.FORTRESS};pirate.at=s.ground(pirate.n,orbisMod.HAULER.lift);
+    pirate.task="back";pirate.cargo=kind;
+    g.step(.05,{});
+  };
+  s.towers[0].hp=2;s.towers[1].hp=0;s.towers[2].captured=true;s.towers[2].hp=1;
+  deliver("board");deliver("crate");assert.equal(s.stolen,2);
+  assert.equal(s.rival.stock.board+s.rival.stock.crate,2);
+  s.rival.cool=0;g.step(.05,{});
+  assert.equal(s.towers[0].hp,3);assert.equal(s.towers[1].hp,0);assert.equal(s.towers[2].hp,1);
+  assert.equal(s.rival.stock.board+s.rival.stock.crate,0);
+  g.step(.05,{});assert.equal(s.towers[0].hp,3);
+  for(let i=0;i<5;i++)deliver("barrel");
+  s.rival.cool=0;g.step(.05,{});
+  assert.equal(s.rival.tier,1);assert.equal(s.haulers.filter(h=>h.pirate).length,2);
+  assert.equal(s.rival.stock.barrel,0);assert.equal(s.stolen,7);
+  const save=g.exportColony(),fresh=createOrbis(42);
+  assert.ok(fresh.importColony(save));assert.deepEqual(fresh.exportColony(),save);
+  for(const tower of s.towers)tower.captured=true;
+  for(let i=0;i<5;i++)deliver("backpack");
+  s.rival.cool=0;g.step(.05,{});assert.equal(s.rival.tier,1);
+  assert.equal(g.shieldUp(),false);
+});
+test("Orbis legacy colony import does not turn historic theft into new cargo",()=>{
+  const g=createOrbis(43),save=g.exportColony();save.stolen=99;delete save.rival;
+  assert.ok(g.importColony(save));assert.equal(g.state.stolen,99);
+  assert.equal(Object.values(g.state.rival.stock).reduce((a,b)=>a+b,0),0);
+});
+
+
+test("Orbis terrain stops shots before they enter the globe",()=>{
+ const g=createOrbis(51);g.takeShip("lancer");const s=g.state;
+ const n=orbisMod.HOME,p=s.ground(n,.4);
+ assert.equal(orbisMod.orbisProjectileClear(p),true);
+ assert.equal(orbisMod.orbisProjectileClear(s.ground(n,-.5)),false);
+ for(const enemy of [false,true]){
+   s.bolts=[{at:{...p},vel:{x:0,y:-46,z:0},life:1,enemy}];
+   g.step(.1,{});
+   assert.equal(s.bolts.length,0);
+ }
+});
+test("destroyed patrols and tower cooldowns remain in the colony after a new landing",()=>{
+ const g=createOrbis(52),s=g.state;
+ Object.assign(s.patrols[0],{hp:0,mode:"down"});
+ Object.assign(s.patrols[1],{hp:1,mode:"return",timer:2,cool:1.1});
+ s.towers[0].cool=.35;
+ const save=g.exportColony(),fresh=createOrbis(52);
+ assert.ok(fresh.importColony(save));
+ assert.deepEqual(fresh.state.patrols,s.patrols);
+ assert.equal(fresh.state.towers[0].cool,.35);
+ assert.deepEqual(fresh.exportColony(),save);
+ const bad=JSON.parse(JSON.stringify(save));bad.patrols[0].hp=3;
+ assert.equal(fresh.importColony(bad),false);
+ assert.equal(fresh.state.patrols[0].hp,0);
+ delete save.patrols;assert.ok(createOrbis(52).importColony(save));
+});
+test("a newly marked drop is released by the pirate and reserved by the own fleet in one tick",()=>{
+ const g=createOrbis(53);g.takeShip("lancer");const s=g.state;
+ const own=s.haulers.find(h=>!h.pirate),pirate=s.haulers.find(h=>h.pirate);
+ const drop={kind:"crate",at:s.ground({x:1,y:0,z:0},.4),taken:false,ours:false};
+ s.drops.push(drop);g.step(.05,{});
+ assert.equal(pirate.target,drop);assert.equal(own.target,null);
+ drop.ours=true;g.step(.05,{});
+ assert.equal(pirate.target,null);assert.equal(own.target,drop);
+ assert.equal(own.task,"out");
+});
+
+test("Orbis allied villages produce real freight, pause in danger or with a full depot, preserve clocks across landing",()=>{
+ const g=createOrbis(81);g.takeShip("lancer");const s=g.state,v=orbisMod.VILLAGES[0],e=s.villages[0];
+ s.hp=999;v.threats.forEach(i=>{s.towers[i].captured=true;});
+ s.patrols.forEach(m=>{m.hp=0;m.mode="down";});
+ e.rewarded=true;e.production=.04;
+ g.step(.05,{});
+ assert.equal(e.cycle,1);assert.equal(g.villagePending(0),1);
+ assert.ok(s.drops.some(d=>d.village===0&&d.ours&&d.kind===v.reward[0]));
+ for(let i=0;i<2;i++){e.production=.01;g.step(.05,{});}
+ assert.equal(g.villagePending(0),3);
+ e.production=.01;g.step(.05,{});assert.equal(e.cycle,3);assert.equal(e.production,.01);
+ s.drops.find(d=>d.village===0).taken=true;
+ const guard=s.patrols[0];Object.assign(guard,{hp:1,mode:"patrol",n:v.n,at:s.ground(v.n,orbisMod.PATROL.altitude),home:v.n});
+ g.step(.05,{});assert.equal(e.cycle,3);
+ guard.hp=0;guard.mode="down";guard.home=orbisMod.createOrbis(81).state.patrols[0].home;
+ g.step(.05,{});assert.equal(e.cycle,4);
+ const save=g.exportColony(),fresh=createOrbis(81);
+ assert.ok(fresh.importColony(save));assert.deepEqual(fresh.exportColony(),save);
+ const legacy=JSON.parse(JSON.stringify(save));legacy.villages=legacy.villages.map(x=>({rewarded:x.rewarded}));
+ assert.ok(createOrbis(81).importColony(legacy));
+});
+test("Orbis village production uses an elapsed active clock, no overflow on full depots",()=>{
+ const e={rewarded:true,production:1,cycle:0};
+ const step=orbisMod.villageProductionStep;
+ assert.equal(step(e,.4,false,0),false);assert.equal(e.production,1);
+ assert.equal(step(e,.4,true,3),false);assert.equal(e.production,1);
+ assert.equal(step(e,.4,true,0),false);assert.ok(Math.abs(e.production-.6)<1e-8);
+ assert.equal(step(e,.6,true,0),true);assert.equal(e.production,orbisMod.VILLAGE_ECONOMY.period);
+});
+
+test("Orbis freight chooses a safer spherical route without inventing a blockade",()=>{
+ const {freightDetour,freightLegCost}=orbisMod;
+ const n=a=>({x:Math.sin(a),y:0,z:Math.cos(a)});
+ const a=n(-.7),b=n(.7),threats=[{n:n(0),range:54}];
+ const via=freightDetour(a,b,threats);assert.ok(via);
+ assert.ok(Math.abs(len(via)-1)<1e-9);
+ assert.ok(freightLegCost(a,via,threats)+freightLegCost(via,b,threats)<freightLegCost(a,b,threats));
+ assert.equal(freightDetour(a,b,[]),null);
+ assert.ok(Number.isFinite(freightLegCost(a,{x:-a.x,y:-a.y,z:-a.z},threats)));
+});
+test("Orbis transport replacement costs structural cargo; a sole emergency reserve cannot deadlock the colony",()=>{
+ const {freightReplacement,FREIGHT}=orbisMod;
+ const stock={board:1,crate:1,barrel:8,backpack:4};
+ assert.equal(freightReplacement(stock,1,false),false);
+ assert.equal(freightReplacement(stock,0,false),true);
+ assert.deepEqual(stock,{board:0,crate:0,barrel:8,backpack:4});
+ assert.equal(freightReplacement(stock,-100,false),false);
+ assert.equal(freightReplacement(stock,-FREIGHT.emergencyWait+1,true),false);
+ assert.equal(freightReplacement(stock,-FREIGHT.emergencyWait,true),true);
+});
+test("Orbis wrecked freight uses delivered materials before construction and persists its waypoint",()=>{
+ const g=createOrbis(93);g.takeShip("lancer");const s=g.state;
+ s.towers.forEach(t=>t.hp=0);s.patrols.forEach(m=>{m.hp=0;m.mode="down";});
+ const h=s.haulers.find(h=>!h.pirate);
+ Object.assign(h,{hp:0,task:"down",wait:0,via:null});
+ s.materials.board=1;s.materials.crate=1;
+ g.step(.05,{});
+ assert.equal(h.task,"idle");assert.equal(s.materials.board,0);assert.equal(s.materials.crate,0);
+ h.via={x:1,y:0,z:0};h.task="back";
+ const save=g.exportColony(),fresh=createOrbis(93);
+ assert.ok(fresh.importColony(save));assert.deepEqual(fresh.exportColony(),save);
+});

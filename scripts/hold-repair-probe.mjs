@@ -66,6 +66,20 @@ try {
   await page.waitForTimeout(1200);
   const panel = await page.locator("#bcm-hull-dive").boundingBox();
   report.panel = panel;
+  report.cabinLayout = await page.evaluate(() => {
+    const h = document.getElementById("bcm-hull-dive");
+    const rect = n => n.getBoundingClientRect();
+    const box = rect(h), header = rect(h.querySelector("[data-hull-header]")), footer = rect(h.querySelector("[data-hull-footer]"));
+    const controls = h.querySelector("[data-hull-controls]");
+    const panda = document.querySelector(".bcm-comic-dialog-operator:not([hidden])");
+    const p = panda && rect(panda);
+    return { kind: h.dataset.hullInput, controlsHidden: getComputedStyle(controls).display === "none",
+      reserved: header.bottom - box.top + box.bottom - footer.top, height: box.height,
+      pandaOverlaps: !!(p && p.left < box.right && p.right > box.left && p.top < box.bottom && p.bottom > box.top) };
+  });
+  if (!report.cabinLayout.controlsHidden || report.cabinLayout.pandaOverlaps ||
+      report.cabinLayout.reserved >= report.cabinLayout.height * 0.35)
+    throw new Error("Hull gameplay obstructed: " + JSON.stringify(report.cabinLayout));
   report.steps.push({ at: "open", ...(await state()) });
   await page.screenshot({ path: resolve(out, "01-breach.png") });
   await page.waitForTimeout(3000);

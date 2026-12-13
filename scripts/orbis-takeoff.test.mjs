@@ -61,9 +61,29 @@ function fakePage() {
   return { window, document, CustomEvent, root, host, log };
 }
 
+test("Tower fetches First Planet during descent and mounts it once at landing", async () => {
+  const page = fakePage();
+  vm.runInNewContext(read("mini-sim/first-planet/loader.js"), {
+    window: page.window, document: page.document, CustomEvent: page.CustomEvent, console, Promise, setTimeout,
+  });
+  const detail = { planet: "first", entryMode: "tower", seed: 7 };
+  const dispatch = (type, detail) => page.root.dispatchEvent(new page.CustomEvent(type, { detail }));
+  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+  dispatch("bcm:tower:planet-preload", { ...detail, preload: true, assetsOnly: true });
+  await settle();
+  assert.deepEqual(page.log.mounted, []);
+  assert.equal(page.host.hidden, true);
+
+  dispatch("bcm:tower:planet-preload", detail);
+  dispatch("bcm:tower:planet-ready", detail);
+  await settle();
+  assert.deepEqual(page.log.mounted, ["first"]);
+  assert.equal(page.host.hidden, false);
+  assert.equal(page.root.hidden, true);
+});
 test("Orbis takes off into space: the planet's space-return takes the Tower's upper-exit road", async () => {
   const page = fakePage();
-  vm.runInNewContext(read("mini-sim/assets/loader.js"), {
+  vm.runInNewContext(read("mini-sim/first-planet/loader.js"), {
     window: page.window, document: page.document, CustomEvent: page.CustomEvent, console, Promise, setTimeout,
   });
   page.root.dispatchEvent(new page.CustomEvent("bcm:tower:planet-ready", { detail: { planet: "orbis" } }));
@@ -80,7 +100,7 @@ test("Orbis takes off into space: the planet's space-return takes the Tower's up
 
 test("no planet on screen: a stray space-return does nothing", () => {
   const page = fakePage();
-  vm.runInNewContext(read("mini-sim/assets/loader.js"), {
+  vm.runInNewContext(read("mini-sim/first-planet/loader.js"), {
     window: page.window, document: page.document, CustomEvent: page.CustomEvent, console, Promise, setTimeout,
   });
   page.window.dispatchEvent(new page.CustomEvent("bcm:planet:space-return", {}));
@@ -90,8 +110,38 @@ test("no planet on screen: a stray space-return does nothing", () => {
 test("the Orbis screen has a takeoff button and a SupaFlex cancel button", () => {
   const sphere = read("mini-sim/first-planet/src/components/sphere-world.tsx");
   const embed = read("mini-sim/first-planet/src/first-planet-embed.tsx");
-  assert.match(sphere, /data-orbis-takeoff[^>]*onClick=\{\(\) => onTakeoff\?\.\(\)\}/, "no takeoff button calling onTakeoff");
+  assert.match(sphere, /data-orbis-takeoff[^>]*onClick=\{takeoff\}/, "no takeoff button");
+  assert.match(sphere, /session\.orbisColony=g\.exportColony\(\);\s*onTakeoff\?\.\(\)/, "colony must be saved before the return event");
   assert.match(sphere, /data-supaflex-leave[^>]*onClick=\{\(\) => gameRef\.current\?\.leaveHack\(\)\}/, "no SupaFlex cancel button calling leaveHack");
   assert.match(embed, /<SphereWorld[^>]*onTakeoff=\{takeOff\}/, "the embed does not hand Orbis a takeoff");
   assert.match(embed, /bcm:planet:space-return/, "the embed takeoff does not ask the loader for space");
+});
+
+
+test("Orbis atmosphere uses the planet host without Tower gameplay and commits only after mount", async () => {
+  const page = fakePage();
+  vm.runInNewContext(read("mini-sim/first-planet/loader.js"), {window:page.window,document:page.document,CustomEvent:page.CustomEvent,console,Promise,setTimeout});
+  let committed=0;
+  const detail={planet:"orbis",entryMode:"atmosphere",arrivalShip:{id:"calico-evac",file:"mesh/ships/example.glb"}};
+  assert.equal(await page.window.BCMEnterPlanetDirect(detail,()=>{assert.deepEqual(page.log.mounted,["orbis"]);committed++;return true}),true);
+  assert.equal(committed,1);assert.equal(page.root.hidden,true);assert.equal(page.host.hidden,false);
+  page.window.dispatchEvent(new page.CustomEvent("bcm:planet:space-return",{}));
+  assert.equal(page.log.saved,1);assert.equal(page.log.reloads,1);
+});
+
+test("failed atmosphere mount does not commit or leave a stale host", async () => {
+  const page=fakePage();page.window.BCMFirstPlanet.mount=async()=>{throw Error("missing bundle")};
+  vm.runInNewContext(read("mini-sim/first-planet/loader.js"), {window:page.window,document:page.document,CustomEvent:page.CustomEvent,console,Promise,setTimeout});
+  let committed=0;
+  assert.equal(await page.window.BCMEnterPlanetDirect({planet:"orbis",entryMode:"atmosphere",arrivalShip:{id:"calico-evac"}},()=>{committed++;return true}),false);
+  assert.equal(committed,0);assert.equal(page.host.hidden,true);assert.equal(page.root.hidden,false);
+});
+
+test("planet route distinguishes Orbis aliases from solid ports",()=>{
+  const window={};const ctx={window,console,URLSearchParams};
+  vm.runInNewContext(read("mini-sim/assets/js/planet-ids.js"),ctx);
+  vm.runInNewContext(read("mini-sim/assets/js/planet-landing.js"),ctx);
+  const mode=window.BCMPlanetLanding.entryMode;
+  assert.equal(mode("orbis"),"atmosphere");assert.equal(mode("sphere"),"atmosphere");
+  for(const id of ["first","akenat","fable","pearce","ioki","opus"])assert.equal(mode(id),"tower");
 });

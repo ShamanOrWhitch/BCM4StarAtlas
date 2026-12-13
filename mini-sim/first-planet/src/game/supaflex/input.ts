@@ -29,6 +29,15 @@ export function padDir(pad: PadLike | null | undefined): Dir | null {
 export type Stepper = { dir: Dir; since: number; last: number; repeats: number };
 export const createStepper = (): Stepper => ({ dir: "W", since: 0, last: -Infinity, repeats: 0 });
 
+/** A room entry, resume or explicit disk move starts a fresh input interval.
+ * Keep a held direction held, rather than generating a second press. */
+export function rebaseStepper(st: Stepper, now: number, held: Dir = "W"): void {
+  st.dir = held;
+  st.since = now;
+  st.last = now;
+  st.repeats = 0;
+}
+
 /** Whether the ball moves now for direction `dir` ("W" = nothing held: gravity still ticks every REPEAT.wait). */
 export function step(st: Stepper, dir: Dir, now: number): boolean {
   if (dir !== st.dir) {
@@ -101,4 +110,12 @@ export function createDeadlockMonitor() {
     }
     return {warning:warning||deadlock,deadlock};
   };
+}
+
+/** Physical puzzle actions never come from the island/ship key aliases. Track
+ * buttons in ALL contexts; a held button entering a new context is not an edge. */
+export function hackPadEdges(pad:PadLike|null|undefined,previous:readonly boolean[],sameContext:boolean) {
+  const down=Array.from({length:17},(_,i)=>!!pad?.buttons[i]&&(pad.buttons[i].pressed||pad.buttons[i].value>.5));
+  const edge=(i:number)=>sameContext&&down[i]&&!previous[i];
+  return {down,confirm:edge(0),back:edge(1),restart:edge(3),disk:edge(5),reset:edge(8),start:edge(9),rules:edge(11)};
 }

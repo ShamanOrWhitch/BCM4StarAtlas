@@ -1,26 +1,16 @@
 # Журнал багов BCM4SA
 
-Сюда попадает только фактическая неисправность: игра делает не то, что уже должна делать.
-Идея, будущая механика и отсутствующий ресурс сюда не пишутся. Для них есть `JOURNAL_IDEAS.md` и `JOURNAL_KIT.md`.
+> **Последнее уточнение FLOW 11.12.2026:** никаких закреплённых или рекомендованных назначений игр по моделям. Владелец сам запускает инженеров; обычная работа последовательно в main, следующий продолжает фактический результат. Отдельные лаборатории, исследования и тесты по поручению владельца. Fable сейчас отсутствует как инженер, прежние записи о нём — история. Любая запись ниже о назначении, разрешении, очереди, запрете редактировать категории или обязательной перечитке журналов не является действующим ограничением. [FLOW](WORK_COORDINATION.md), [AGENTS](AGENTS.md), [приёмка](OWNER_ACCEPTANCE_2026-12-11.md). Продолжать полноценную разработку игры; проверять реальную играбельность, внешний вид и производительность, не подменять их зелёным CI. AUDIO FREEZE.
 
-Обязательные поля:
+> **FLOW, 11.12.2026:** редактируемая память и исторические свидетельства, не действующая система ограничений. Владелец разрешил полную переработку всех игровых исходников, сцен, моделей, текстур, объектов, тестов и записей. Старые статусы, роли, очереди, блокировки и требования разрешения не действуют как запреты. Актуальная инструкция: [AGENTS.md](AGENTS.md). AUDIO FREEZE сохраняется. Цитаты, SHA и факты прошлого сохраняются.
 
-- мини-игра (несколько, если ломается стык);
-- версия, в которой это видно;
-- категория из списка в `JOURNAL_KIT.md`;
-- воспроизведение;
-- ожидаемое поведение;
-- фактическое поведение;
-- результат проверки и SHA;
-- статус исправления: `OPEN`, `FIXED` (есть коммит, живая игра не подтверждена), `CHECKED` (проверка на указанном SHA прошла), `USER-CONFIRMED`.
+Этот журнал хранит фактические неисправности, отклонения от цели и сведения о проверках. Не нужно предварительно классифицировать проблему, открывать BUG или обновлять все соседние журналы для начала работы. Переустройство целой игры разрешено. Полезные сведения: воспроизведение, желаемое и наблюдаемое поведение, ревизия, проверка и оставшиеся недостатки. FIXED/CHECKED относятся к конкретному поведению на конкретном SHA; не подтверждают качество игры. Исторические срезы не являются текущим состоянием. Не путать чтение исходников с браузерным прохождением. Отключённый live-QA не возобновлять без поручения.
 
-Не считать багом: красный live-QA walkingyog (его выключили специально), незавершённый CI сам по себе, «ещё не сделали».
+Текущая пользовательская приёмка: [OWNER_ACCEPTANCE_2026-12-11.md](OWNER_ACCEPTANCE_2026-12-11.md). Рабочие направления: [WORK_COORDINATION.md](WORK_COORDINATION.md). Эти записи не требуют отдельного разрешения, назначения, отчёта или завершения других работ; использовать их для разработки целых игр, не упрощать поставленную цель. Исторические правила ниже не имеют нормативной силы.
 
-Чтение кода — достаточная проверка, если ожидание и факт видны в исходнике. Это не замена ручному полёту и не повод писать `CHECKED` для глаза игрока.
+## Наблюдение владельца 11.12.2026 — Tower, визуальная регрессия летающей платформы
 
-При подъёме версии мини-игры запись `OPEN` не закрывается сама. Если код вокруг неё менялся и строки не перечитали — пометить `stale` и указать старую версию. `stale` не очередь работ.
-
-Срез чтения старых записей: `main` `ceafccd`, Mini-Sim `0.15.8`, Tower `0.2.88`. Этот срез 27.11.2026 заново не перечитывался. Текущий `main` — коммит D-126 поверх `8ff1680`, Mini-Sim `0.16.49`. Строки ниже остаются как были записаны, пока их не перечитали.
+**Открыто, не исправлено.** При приёмке 0.17.138 владелец сообщает: текстуры не подошли, прежняя узнаваемая форма платформы утрачена, верх и боковины были лучше в исходном варианте. Найти исходную версию по истории и сравнить кадры с текущими; восстановить и улучшить силуэт, поверхности, материалы, масштаб, движение и коллизии без неоправданного увеличения нагрузки. Проверить в живом игровом сценарии, с нескольких ракурсов; прохождение бота не является визуальным доказательством. Точная виновная ревизия и результат исправления ещё не установлены. Это не назначение конкретному агенту.
 
 ## BUG-001 — не-Mierese не отзеркаливаются
 
@@ -496,6 +486,7 @@
 - **Статус:** `OPEN`, правка ждёт разрешения владельца. Действует AUDIO FREEZE: аудиокод без прямого разрешения не трогаю.
 - **Повтор владельца 07.12.2026:** «на уровне Tower я попробовал несколько раз попрыгать на A — это включило саундтрек с First Planet, теперь играет сразу 2 трека». Правка — аудиокод, ждёт прямого разрешения владельца (AUDIO FREEZE).
 - **09.12.2026, 0.17.21 — `IMPLEMENTED` (прямое требование владельца исправить, снимает AUDIO FREEZE для этого бага):** Tower заранее грузит First Planet с `live=false`, и A попадал в скрытый Start острова. `first-planet-embed.tsx`: `playTrack` не играет, пока планета в фоне, при уходе в фон все треки на паузе. Тест `scripts/first-planet-background-music.test.mjs` (до правки 0/2, после 2/2). Живая проверка ждёт владельца.
+- **11.12.2026 — предзагрузка без меню.** Владелец: кнопку меню глушат, пока идёт Tower, иначе остров стартует рядом и звучат два трека поверх истории. Просил во время Tower только равномерно компилировать шейдеры и догружать уровень, не включать музыку и механики. Было: два кадра и стоп. Стало: кадр раз в 500 мс, `world.frame` с фазой `gate`, кнопки Start и «Сразу к гонке» `disabled` пока `!live`, геймпад не видит меню внутри `.is-preloading`. Тот же тест, 4/4. Сборку `wp-dist` не пересобирал, номер не поднимал, сайт не смотрел.
 
 ## BUG-039 — Меню варпа на геймпаде: не видно, какой пункт сейчас выбран
 
@@ -978,7 +969,11 @@
 - **CI `d20b033b`:** в standalone упала A1 по темпу: событие смены пришло, а снимок `seq` взят раньше ([run 48192618366](https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/48192618366)): `threshold {"current":"keyboard","seq":5}`, `event {"current":"gamepad","seq":6}`. Проба теперь ждёт смены до 4 с и проверяет ровно один фронт; локально в Edge 12/0, 2 skip. На `053de693` в CI (standalone-browser, [run 48196446443](https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/48196446443)) проба подсказок прошла 12/0; в том же задании упал только скриншот `hold-toggle-probe` (таймаут 30 с, проверки трюма прошли) — снимок сделан необязательным.
 - **CI `4c401b20`:** упала A8 по темпу ([run 48203677856](https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/48203677856)): кнопка выхода уже `BACK TO FLIGHT · R3`, а текст Panda ещё клавиатурный (`Hold: A/D walk, X takes…`) — текст перерисовывается своим тиком позже кнопки, 360 мс в CI не хватило. Проба теперь ждёт нужный текст до 4 с (`hintMatching`); локально в Edge 12/0, 2 skip. Задержка текста относительно кнопки — заметка для шагов 3–6, не отдельный баг.
 - **CI `a5d4eaa6`:** та же гонка темпа в R2 ([run 48232573744](https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/48232573744)) — текст трюма после оси 0.6 ещё клавиатурный; R2 теперь тоже ждёт текст (`hintMatching`). В том же прогоне `rock-laser-probe` в открытом секторе: камень на границе размера разбился с первого выстрела, проба по своей оценке стреляла второй раз и 40 с ждала второго сообщения — строка уже ушла. Проба останавливается на «КАМЕНЬ РАЗБИТ». Локально Edge: подсказки 12/0, лазер PASS.
-- **Статус:** `OPEN`: шаги 0–2 `IMPLEMENTED`, шаги 3–6 по проекту Dr Fable впереди (3 — First Planet, 4 — Tower #170, 5 — Crew Core #140, 6 — уборка).
+- **0.17.59 / #327 — IMPLEMENTED, частичная регрессия R2:** в CI на 0.17.53 R2 получил before/connected/after=null, exit R3 корректен. Сверены d20b033b (Sol, общий трекер) и 2e180342 (короткая Панда): показ подсказки трюма теперь после синхронного открытия и первого кадра кабинного рендера, с проверкой идентичности текущего DOM. Длительность 6500 мс и трекер сохранены. R2 ждёт именно реальный текст F до проверки отсутствия реакции на подключение и перехода к LB/X; поведенческий тест порядка и устаревшего callback. CI pending; гипотеза причины требует браузерного подтверждения.
+- **0.17.61 / #329 — IMPLEMENTED (часть шага 3, только остров):** React HUD подписывается на общий BCMInputDevice при live, использует реальное последнее устройство, не добавляет отдельный polling. Подсказка ворот, локальные действия, камера, кнопки зала и пауза показывают соответствующие надписи; управление танцором определяется его отдельным контроллером, не общим состоянием. Старые клавиши/ввод не менялись. Браузерная проба проверяет переключение pad→keyboard на открытом экране и реальные кнопки зала. Orbis/sphere-world исключён по указанию владельца, Tower/Crew Core и уборка отдельны. CI pending.
+- **0.17.79 / #347 — IMPLEMENTED шаг 4:** Tower 0.2.96 выбирает видимую подсказку по BCMInputDevice.kind, количество падов используется только для текста распределения P1/P2. Клавиатура после пада возвращает подсказку, touch только coarse; standalone enqueue общего трекера; нет нового interval, #170 dead zone не тронут. Поведенческий тест реальной функции, R2/A8 Hull copy синхронизированы с текущими LB/RT/Y. CI/browser pending.
+- **0.17.80 / #349 — шаг 5 (контракт Crew Core):** intent.hintKind читает общий сигнал, physical gamepad сохранён для кривой движения; удержание кнопки не генерирует повторные jump/dash/activate/floor edges при каждом опросе. RU Hull подсказка синхронизирована с реальными LB/RT/Y. Tower CI RED 48613379822: захардкоженная версия 0.2.95 заменена проверкой точного равенства JS/PHP. Тест фактической кривой стика использует существующую .22 dead zone (не меняли физику). CI pending.
+- **Статус:** `OPEN`: шаги 0–2 и 4 реализованы, островная часть шага 3 и общий hint contract шага 5 реализованы; оставшиеся потребители/сторож шага 6 и браузерная приёмка открыты.
 
 ## BUG-066 — Корабль рисуется два-три раза внутри себя, игра тормозит
 
@@ -989,7 +984,8 @@
 - **Ожидаемое:** в сцене один корабль игрока — выбранный сейчас.
 - **Фактическое:** внутри корпуса видны ещё один-два корпуса (стартовый и выбранный), кадр тормозит.
 - **Где / кто:** смена корабля и загрузка стартового — `mini-sim.js` / ship-core. Проверить, что старый корпус удаляется со сцены и освобождается.
-- **Статус:** `OPEN`.
+- **0.17.62 / #330 — IMPLEMENTED (часть причины):** существующий mountFlightHull теперь отвергает устаревший GLTF callback по поколению и lifetime сцены, освобождает собственные старые и устаревшие геометрии/материалы/текстуры по одному разу, исключает освобождённые Rainbow из списка обновлений и ставит позу до добавления. Настоящие припаркованные корабли не удаляются; проверка обратного порядка загрузки и реальная проба смены кораблей добавлены. Не доказано, что это единственный источник видимых дублей в старом отчёте. CI pending.
+- **Статус:** `OPEN` до браузерной проверки и проверки владельцем.
 
 ## BUG-067 — Зал B-boy: нет геймпада и телефона, переход обрывает связку, второй игрок без подсказки
 
@@ -1041,6 +1037,10 @@
 - **BOT-FINDING SUPAFLEX-SILENT-DEADLOCK** — BUG-070 acceptance category, #284: zero independently proved deadlocks without detector signal; cap=unknown is diagnostic, not proof. Actual failure retains seed/room and solver evidence.
 - **BOT-FINDING SUPAFLEX-BROWSER-THRESHOLD** — OPEN, #290/#284. Actual RED 3f050ae6, run 48422756975: world 1, board 2654463878, room 13 g3-26036m, 12/25 wins, 273167 ms, 573 inputs; world 2, board 1013869909, room 13 g3-26041m, 12/25, 200741 ms, 548 inputs; world 3, board 3668374308, room 14 g3-26036-wm, 13/25, 247572 ms, 597 inputs. All stop "stuck, exhausted attempts", 0 page errors. Expected >=15 independent wins on each of 3 runs. Template IDs reconstructed from exact seeded levelFor ordering; final reached positions were not persisted by that runner, so no proof of deadlock at stop. All are door/plate templates; browser progress ignored plates unlike critic. Repro: node tools/planet-lab/supaflex-bot.mjs --world-seed 1|2|3 --profile medium --minutes 8 --pace 250 --strict (one seed per invocation). No change of threshold, profile, room order or gameplay to manufacture PASS.
 
+- **0.17.127 / #394 — FIXED_SOURCE (first fairness pass):** 11.12 owner reports endless pursuit, extreme mob speed and one-frame finish traps. `biter` calm increments on ANY unseen tick, exits hunt at 3; roller no extra step per 33 ticks, max one cell/tick. 234/234 existing template variants replay on extracted actual rules; wall fixture confirms hunt ends despite moving player. Half-rate experiment failed old certificates in 7 templates, not published. Need re-prove actual cadence and timing tolerance, autonomous browser >=15/25, latency <=20s, no silent deadlocks. No simplification of chip/door/rock rules or reset scope.
+- **BOT-FINDING restart-failure-7d886955a5f2** — #394, run 48668344141 job 149587384966 expected seed 3041674257 got 1401212384. Explicit requested world seed now passed to mount; no clock mock. Browser pending.
+- **BOT-FINDING browser-bot-failure-e8946e81a5b8** — #394, same run jobs 149587385464/713/788 all used fixed world 7, reached 0 rooms. Planet Lab reads explicit query seed; strict seed and win assertions retained. Browser pending.
+
 ## BUG-071 — Трюм: панель занимает много пустого места, починка не даёт видимой реакции
 
 - **Мини-игры:** трюм (Hull Dive).
@@ -1051,6 +1051,8 @@
 - **Фактическое:** над палубой и под ней пустые поля (обведены на скриншоте); при починке реакции не видно.
 - **Где / кто:** `hull-dive.js`, `ship-damage-core`. Связано: BUG-035 — каюты и трюм на планетах есть («реализованы так себе»).
 - **Статус:** `OPEN`.
+
+- **0.17.76 / #344 — FIXED_SOURCE (input follow-up):** одиночный геймпад на одноместном корабле назначается P1, два персонажа сохраняют keyboard+P2 или два пада. Команды X/RT (огонь), Y (перезарядка) подключены к реальному playerInput, A/B удержание и LB/R3 не изменены. Behavioral extraction test; визуальный/CI pending.
 
 ## BUG-072 — Дальний сектор: графические накладки в туманности
 
@@ -1299,3 +1301,136 @@
 
 - Артефакт 16291908599, run 48319292614/job 148357097026, SHA 8c03e9cc: станция 12 обычных/12 профилированных кадров, 2,91/4,186 FPS; Room2 Z=-52,03; `open` position=[0,0,-246.7693982810225], velocity=[0,0,0], mode=null, grid=false, errors=[]; `only 0 rendered frames in 90s`. В fixture башня (0,-2,-260), расстояние 13,38 < 14. Исходник mini-sim.js:5932 (условие gateDistance<=14), 4295–4330 (штатный handoff при первом кадре видео, освобождение Mini-Sim), 5996 (выход из render при miniSimReleased). Нейтральный газ не тормозит: linearDrag=.1, при 18 ед/с выбег около 180 ед. Причина — проба уехала к посадке и измеряла уже не первый космос; старый артефакт не содержит счётчиков rAF/frame/longtask, поэтому не выдавать их за замер. Прямой связи с BUG-020 не установлено.
 - RED на фактическом архивном checkpoint: `sample must remain in first space, not a landing/paused scene` (mode null вместо exterior). Исправлена только проба: обратный газ стандартного геймпада при Z<-104 и exterior, нейтраль при vz>=-.25, без teleport/прямой правки позы. Перед/после каждого измерения проверяется exterior, ready, -200<Z<-94, отсутствие release/handoff. Добавлены независимый rAF, входы/выходы игрового цикла, успешные renderer.render, renderer.info.render.frame, причины пропуска, перехваченные ошибки, longtask и снимки до/после; промежуточный отчёт сохраняется до ожиданий. Условие 12 кадров/2,5 с за 90 с, exitCode 1 и gate 6 FPS не ослаблены. Синтаксис инструментации проверен на текущем исходнике, GREEN браузера ещё ожидается. Runtime/звук/версия не менялись.
+
+### 0.17.78 — восстановление проверок после этапов IDEA-077/080 (#346)
+Фактический RED 48612018580: clock extraction BUG-082 обращается к document и lease hooks; IDEA-080 bow test — extensionless spring import без Node resolver; Hull English — после удаления фиктивного сброса воздуха отсутствует предупреждение о нуле. В тестах сохранены настоящие frame clock, dt, scoring, реальные jointed rigs; добавлена проверка скрытой вкладки, подключён штатный Vite resolver. В реальном HUD восстановлено двуязычное предупреждение при нуле O2 без сброса резерва. CI pending; SIGKILL runner отдельно.
+
+
+## BUG-083 — Hull Dive перехватывает геймпад пилота при входе в трюм
+
+- **Источник:** живой отчёт владельца 10.12.2026 после 0.17.79, [#348](https://github.com/ShamanOrWhitch/BCM4StarAtlas/issues/348).
+- **Статус:** `OPEN / DEFERRED_AFTER_DEC09_STOCK`. Связано с IDEA-082; не закрывать предыдущим исправлением 0.17.76.
+- **Фактическое:** игрок летит с геймпада, открывает трюм, геймпад переключается на второго персонажа, штурвал передаётся клавиатуре; опасность столкновения. Текущий `hull-dive.js` после 0.17.76 поддерживает одиночный pad на одном аватаре, но для двух аватаров при одном pad сохраняет жёсткое правило `[null, connected[0]]`. Это не соответствует выбранному пользователем P1 pad.
+- **Ожидаемое:** выбор устройств в стартовом меню; постоянные P1/P2 через сцены; вход в Hull Dive сохраняет пилота; второй свободно ремонтирует; каждый может явно занять свободный штурвал. Никакой автоматической смены физического устройства из-за открытия интерфейса.
+- **Приёмка:** реальные комбинации pad+keyboard в обе стороны, два pad, SINGLE; полёт под угрозой одновременно с ремонтом, передача штурвала в обе стороны, возврат к полёту, переподключение. Детальный план в IDEA-082.
+
+### BUG-030 — дополнение владельца 10.12.2026: слои Tower и реальный бот
+Исторически на разных планетах башня/плиты становились невидимыми из-за разных уровней слоёв. Это не подтверждённая новая регрессия на 0.17.81; требуется воспроизведение. IDEA-084 / #351: геометрический валидатор всех генераций плюс реальное прохождение браузерным gamepad-ботом, лог нажатий, seed, видимые плиты, штатный выход. BUG-025 сохраняет USER-CONFIRMED для навигации Warp; IDEA-085 расширяет дизайн, не отменяет уже принятый fix. BUG-052 связан с IDEA-087 (единый реестр Galia/Warp).
+
+
+### PLANET-CORE-1 / #282 — 0.17.85: потерянный фронт орбитальных кнопок
+- RED в существующем реальном `scripts/orbis-orbit-probe.mjs`: B не возвращал к брифингу; A/Start не дошли до проверки. Причина в `sphere-world.tsx`: closure читала уже заменённый orbitButtons, поэтому все фронты false. Теперь массив фронтов вычисляется по старому состоянию перед записью; удержание не повторяет действие. A/Start посадка, B назад, LB/RB выбор корабля; мышь и touch не изменены. IMPLEMENTED, CI/browser pending. Не закрывать #282 до реального PASS.
+
+
+### Orbis / #355 — 0.17.86: крестовина одновременно управляла кораблём и заклинаниями
+- Причина: SphereWorld использовал island pad mapping (D-pad→WASD), а отдельно вызывал cast/choose. Back тоже циклил заклинания через KeyC, правый стик не давал высоту. В Crew Core отдельная форма orbis только для полёта, D-pad не даёт движения, A только огонь, B взлом, правый стик вверх/вниз высота, Y вниз как раньше; X/LB сдвиг, RT/LT тяга/назад, RB форсаж. В брифинге и SupaFlex прежняя island схема. Смена контекста не создаёт новый фронт заклинания из удержанной кнопки. Start во взломе читается по физическому фронту, а не синхронной паре keydown/keyup; A и Start независимы. Добавлены поведенческие тесты реальной таблицы и poller. IMPLEMENTED, CI/browser pending; не заявлять #348 решённым.
+
+
+### BUG-070 / #284 — 0.17.90: убрать лишние состояния доказательства тупика
+Реальный g3-26036 не содержит мобов, но runtime scan различал паритет каждого хода и прежний ballMoved. move() всегда перезаписывает ballMoved до tick; только живой слизень использует паритет. Убраны эти лишние измерения (паритет сохранён при живом слизне), остальные поля, правила, лимит 60000, 256 expansions/8ms и solver независимой проверки сохранены. Тест требует тот же доказанный тупик DDRRRURUUR при меньшем числе состояний, плюс winnable biter/slime для обеих фаз. CI pending; задержка ≤20s в браузере ещё не доказана, #284/#290 открыты.
+
+
+### GEOMETRY-OVERLAP / #358 — 0.17.91
+Владелец: наложения дерева/камня/куста/кристаллов, мерцание крыши и кораблей. 4500 tris — бюджет scatter, не validator. Существующий fits не сравнивал scatter/landmark с уже размещёнными моделями. Новый placement-audit принимает реальные world AABB после посадки/поворота, сначала landmark, затем scatter; не считать касание проникновением, защита квестовых точек, accepted instance count и bounds в dayNightStats вместе с seed/calls. Консервативный AABB может отвергнуть легитимное пересечение крон, поэтому это первый ограниченный пакет, не диагностика всех сцен или доказательство z-fighting. Не менять hull materials/depth globally. Отдельно нужны точные coplanar triangles, модель+mesh+XYZ, browser camera/frame delta и FPS evidence, ручная разметка намеренных контактов. Тест synthetic bounds; CI/browser pending.
+
+- #358 offline GLB diagnostic: `node tools/geometry-audit/glb.mjs mini-sim/assets/mesh/ships` gives JSONL file, node/mesh/primitive/material/triangle/XYZ for quantized identical world triangles. Skipped primitives are reported. This is a first static diagnostic, not a proof of screen flicker: nonidentical triangulation, nearly coplanar surfaces at different offsets, animation and procedural roofs need dedicated browser/geometry checks. No automatic removal. Actual three sample results: [{"path":"mini-sim/assets/mesh/ships/xxsmall/opal_jet/opal_jet_teal_flight.glb","triangles":900,"duplicates":0,"skipped":0,"first":null},{"path":"mini-sim/assets/mesh/ships/small/calico_shipit/shipit_black_flight.glb","triangles":1288,"duplicates":0,"skipped":0,"first":null},{"path":"mini-sim/first-planet/mesh/library/desert_details/cairn_low.glb","triangles":240,"duplicates":0,"skipped":0,"first":null}].
+
+
+- BUG-065 / #361 / 0.17.94: remaining Orbis/SupaFlex step 3 input hints use the same shared BCMInputDevice subscription as island. Actual A fire/B hack, A disk, Y restart, Back reset, Start leave; no keyboard labels on pad, touch limitations explicit, no fabricated mobile flight. No new mapping. Prevent spell/hack mutations during hidden/preloaded flight. Test source added, CI/browser pending; remaining step 6 not closed.
+
+
+- BUG-070b / BUG-065 #362 0.17.95: restore disjoint SupaFlex board/HUD dock (60% mobile, 64% desktop), shared renderer resizes across mode changes, aspect-aware framing. Puzzle actions physical edges rather than island aliases: RB disk, Y retry, Back reset, Start leave, R3 rules; B inert in puzzle, A confirms result/stuck; ship A fire/B hack unchanged, held A cannot fire immediately on mode transition. Existing wave/solver/25-room progression unchanged. Actual disk pickup/arming already in core, late-stage buff rooms. Existing browser dock probe retained; CI pending.
+
+- #362 follow-up 0.17.96: 10 authored diskette templates all have B in recorded solution and no mobs. Stage 0 previously allocated buff rooms at index 18+. Now third room uses existing short disk puzzle (swap if already present, fallback to g1-26024-f); no additional room. First two intro unchanged. Focused replay seeds 1–10 through pickup/arming/next gate; CI pending. Both shared render views now compare actual renderer size as well as cached dimensions, reuse scratch vector, so repeated entry/exit at same previous canvas sizes is safe.
+
+- BUG-065 / IDEA-091 #366 0.17.99: five existing Panda control entry calls now share persistent once-per-mechanic guard, active device only, 3/5/8s, settings reference. Removed stale static mixed device copy. Story/operator calls untouched; other scene entry hooks and real remapping open.
+
+- BUG-075 / #369 / 0.17.103: shared destructible edge state for asteroid and Ring. Chart exposes active plugs/HP, updates on hits; Ring blocks cell transitions and shows sealed horizontal doorway/orange map/hatch. Existing Crew laser clears actual 3D heap in two hits (vertical near hatch); graph/BFS preserved to prevent disconnected objectives. Source/behavior tests added; physical browser acceptance pending. New foot clearing interaction chosen to avoid permanent traps; not yet owner-confirmed.
+
+- BUG-065 / IDEA-091 #371 0.17.105: actual live island foot, bike, dance and race entry now use existing persistent Panda gate. Dance uses assigned player's input kind, race gate and item HUD use active device copy. No additional gameplay bindings, no auto-repeat; other entry hooks and actual remap remain open. Browser acceptance pending.
+
+- BUG-065 / #373 / 0.17.107: physical pad menu edges immediately notify shared input detector before clicking/dispatching Escape; tagged synthetic Escape is no longer mistaken for keyboard. Hybrid actual touch respected by First Planet and Crew Core. Existing bindings unchanged. Focused detector test PASS; physical browser pending.
+
+- 0.17.108 / #374: First Planet touch controls formerly mutated physical keyboard held Set; now per-component touch owners, merged at input boundary, clear on blur/hidden and owner unmount. Physical key and parallel touch owners cannot release each other. Dance P1/P2 and forced QA unchanged. Focused behavior PASS; browser pending.
+
+- #375 / 0.17.109: SupaFlex touch controls now use existing direction stepper and queued one-shot disk tap (same hack, active wave only); in-flow HUD dock, no overlay on board, clear touch holds on live context switch before reading keys. Panda first real hack and settings added. Source checks PASS; browser touch interaction/layout not yet verified.
+
+- 0.17.111 / #377: battle damage uses per-mesh working geometry, restores immutable original and releases scratch on respawn/replacement/dispose; expired debris geometry released, late loaded models freed, scene resources deduped including textures. No combat balance change. Targeted disposal tests passed, browser memory profile pending.
+
+
+### BUG-066 / #379 — 0.17.113 island hull ownership follow-up
+All independently loaded berth, showroom, pilot and flight hulls now use one scene lifetime. Late loads and invalid fits released; pilot replacement keeps old hull until new load succeeds, then releases old resources; boarding retains ownership. Maxhog controllers disposed on exit/replacement; Lowbie shared parked form no longer hides selected flight variant from evidence. Existing raw GLTF dedup release reused. Extracted lifetime behavior 8/8; real THREE test added, CI/browser pending. No stock change, no flight physics or audio changes.
+
+
+### Orbis / #381 — 0.17.115: Maxhog stalls on antipodal cargo routes
+The old great-circle tangent is zero at opposite poles, so a transport never leaves its starting point. Use atan2 arc distance and a stable tangent fallback, transport forward heading along the sphere. No change to cargo rules, travel speed, combat or controls. Extracted exact glide RED: did not arrive; GREEN: exact antipode, radial heading and near antipode all reached with finite unit tangent. Added actual game cargo round-trip test; full CI/browser pending.
+
+
+### Orbis / #382 — 0.17.116: raw GLTF scene resource lifetime
+Previously hull and cargo clearing detached models but kept their geometry/material references until scene exit, textures were not disposed, and late GLTF callbacks were dropped without release. Scene now retires collected drops, replaced cargo and pilot hulls, releases raw GLTF and skeleton resources, keeps fallback materials shared, rejects late attachment, and closes idempotently. Extracted actual new lifetime helper 9/9; existing Orbis suite receives integration-lifetime test. Full browser/GPU and CI pending; no claim of reduced measured memory yet.
+
+
+### 0.17.117 — Orbis: hostile tower count and pirate dispatch (#383)
+IDEA-057/083, parent `105068d4`: destroyed last hostile tower now announces shield collapse even if captured towers remain; outbound pirate hauler drops its pickup reservation and returns empty after last hostile tower falls/is captured. Cargo already aboard still delivered. No physics, input, asset or audio changes. Exact extracted `hurtTower`/`haul` with isolated fixtures: both checks RED before / GREEN after; full new behavior tests in `scripts/orbis-combat.test.mjs` and `scripts/orbis-haulers.test.mjs`, CI/browser/build pending; network DNS prevents local clone. No site deployment or stock-count reduction claimed.
+
+
+### 0.17.118 — Orbis phone flight and Panda (#384)
+BUG-065 / IDEA-091, parent `3782d176`: existing TouchPad now drives flight through the same real KeyW/S/A/D, R/F, Space, Shift and Q/E input boundary; spell select/cast taps check live, visibility and flight context. Phone HUD has separate bounded top/bottom flow groups; touch dock absent in orbit/briefing/hack; existing context change releases held touch. Panda and read-only settings include Orbis, one per actual live flight. No physical binding/tilt/multi/audio changes. Existing touch gap verified from source, new gate/copy/connection tests added; full CI/browser/mobile layout pending; no site deployment.
+
+
+### 0.17.139 — #406 Warp / D-135 visual regression
+
+Owner live 0.17.138, 11.12.2026: rejected non-colliding dancing stripes and arrows beside ship returned. Prior owner upload `8b0e932`, main `ef153e11` (0.16.58), D-135; Arena merge `405b784e` reintroduced stripes and chevrons. Default stripe mode off, legacy activation forced off and drawing stage disconnected; keep base tunnel/spiral, actual obstacles, shield hits and anomalies. Touch panel follows active input, hidden for pointer/pad/keyboard and clears held steering when hidden; touch retains functional controls. Focused harness tests added, execution and CI/browser acceptance pending. No production deployment or complete visual acceptance claimed. Older decorative rings in other profiles not changed without separate visual identification.
+
+
+### #409 / 0.17.140 — Hull Dive owner acceptance 11.12.2026
+
+Owner rejects cabin chrome, Panda overlap, disconnected damage/repair/gunner. Source: fixed 48+84px camera bands; synthetic three-hit asteroid rendered inside cabin, its visibility gated real gun event and reload resurrected it. Removed fake target and hit claims; gunner now calls actual exterior host and spends existing local ammo only when shot is created. Old external event remains compatible. Compact measured HUD, touch-only on-screen controls, Panda moved above cabin, browser layout assertion. Repair, true cargo ammunition, external hit coverage, physical cabinets/stealth and complete side-view redesign remain OPEN. Tests added/reconciled, not executed in this session; no deployment.
+
+
+### #411 / 0.17.141 — Ring physical ledge pull-up (11.12.2026)
+
+Reproduced old crewLedgeStep: jump while hanging immediately returned grounded at platform top. Replaced by 0.72s timed pull and weight transfer, grip contact pose for reachable leading cut-out forearm, real platform/clearance validation, release on invalid support or reverse input, damage/transition cleanup and regrab guard. Ring uses motionDt; flight panels unchanged. Pure motion behavior and JS parse verified in session; integrated browser/visual acceptance pending. Not a complete character rig, not a complete Ring game. No audio or deployment.
+
+
+### #412 / 0.17.142 — Ring connected combat implementation
+
+Corrected panel-local mob boxes in melee; added world-space nearest horizontal trace with physical wall blocking, actual held weapon art and muzzle, room-scoped boss damage, split-view visibility for limbs/weapons and exit disposal. Source evidence: old melee compared local box.x0 to world hitbox.x and beams iterated all mobs without solidAt. Six direct behavioral checks of extracted actual helpers and JS syntax passed; browser/CI/visual acceptance not yet verified. Original weapon art generated in runtime; not final visual approval. Scope Ring, not entire Crew system. No audio changes.
+
+
+### #413 / 0.17.143 (Tower 0.2.97) — restore visual baseline
+
+Owner explicitly rejected the default Arena GLB replacement and intrusive interior decoration. Default Tower now retains original platform geometry and side art, separate walkable top material (shared 128px original procedural texture by surface) and bottom material. Arena GLB kit remains diagnostic opt-in only, with no default model/atlas requests or wall modules. Collision, cell layout, lift motion and caps unchanged. Browser probe updated to verify ordinary scene first, then opt-in preview. JS syntax parsed; visual and browser acceptance pending. No site deployment or audio changes.
+
+
+### 0.17.144 — Rainbow actual visual camouflage (11.12.2026)
+
+Owner reports activating mask did not make hull invisible. Actual old render only recolored vertex RGB and emissive; no opacity control. Added strength slider, activation requests 100%, .85s reversible fade of actual hull materials, full non-rendering at max, exact material/vertex restoration, parked hull reveal and per-hull state. Static hue no longer recomputed every frame. Seven direct helper checks and JS parse passed; browser/visual acceptance pending. No sensor/AI concealment, automatic attention trigger or Bounty Hunter alias binding in this package. No audio changes or deployment.
+
+
+### 0.17.145 — Fimbul Mamba / Mamba EX visual camouflage
+
+Catalogue identifies these as bounty hunter variants; mapping owner's Bounty Hunter names to these exact two hulls is provisional. Added strength/activation without Rainbow recolor. Both actual controllers apply concealment after pose/light calculation, preserving dynamic engine output, shader mode and original opacity/depth behavior on release. Controller doubles ran through activation, full hide, shader switch, partial fade, reveal, engine off. Browser/visual and sensor effects remain unverified. No audio or deployment.
+
+## Открытая приёмка — 11.12.2026, после 0.17.149
+
+- [ ] Проверить отсутствие обычного огня в открытом космосе во всех сценах; внутри — только при наличии воздуха, изолированный вакуум гасит огонь. Визуальные эффекты не должны изображать горение там, где физика его не допускает.
+- [ ] 0.17.147/149: полная визуальная приёмка полёта/трюма, отказы питания, двери, ремонт удержанием, два игрока, FPS и память на слабой машине; не считать незавершённый/остановленный runner успешным тестом.
+- [ ] Orbis: текущий мир, мобы и взаимодействия не приняты владельцем; глубокая переработка по IDEA-033/057, Magic Carpet 2 HD как референс, взлом башен сохраняется. Проверить реальный игровой цикл и оптимизацию, а не только исходные контракты.
+
+### Приёмка владельца 13.12.2026 — снимок около 0.17.238
+
+Приоритет Sol — NET-2. Два независимых пилота в одном месте видят друг друга в Tower и на поверхности планет, включая Orbis. Переходы выполняются обычным управлением, без телепорта. Пилот, который остался на месте, сохраняет управление и локацию. Одинаковые координаты на разных планетах или в разных секторах не объединяют игроков. Проверять появление, движение, переход, исчезновение маркера и одиночный вход двумя браузерами. Публиковать каждый проверенный коммит в GitHub main сразу и записывать результат, ограничения и следующий шаг вместе с изменением.
+
+Открытые замечания по живому снимку, требующие воспроизведения на свежем main:
+
+- Tower: заменить вид сверху у платформ и материалы башни по месту действия. Восстановить лёд и лаву, убрать вид корабельного пола и башню там, где маршрут идёт с горы. Проверить лаги при спуске и обязательную передачу управления сразу при выходе внизу.
+- Warp: варьировать направление вращения трубы между прыжками, сохранить читаемость траектории.
+- Orbis: после прибытия виден неподвижный корабль носом вверх, кнопка вылета не работает. Проверить вход, игру, выход и ветку SupaFlex обычным управлением.
+- Twinsun: при посадке два корабля и сохраняется старый корабль из меню. После пересадки в полёте использовать фактический корабль. Посадка в воздушную машину должна включать режим полёта без падения. Урон от жары не должен действовать в защищённом транспорте. Воспроизвести необъяснимый откат назад. Убрать постоянно висящую подсказку посадки или приседания.
+- Поверхности планет: обновить общий меш и анимацию ходьбы с коленями и локтями. На Twinsun проверить полноценный цикл краба, движение к укрытию, закапывание, размещение ракушек и опор на реальном рельефе.
+- Voyager и трюм: вместо плоских портретов живой экипаж в игровой сцене. Нужны выход в космос, разбор обломков, строительство внутри корабля, реальные пожары и урон с сохранением состояния и связью с полётом. В трюме сбоку восстановить обычное управление и проверить его в игре.
+- Танцевальный зал: проверить ввод, реакцию поз и попадание в музыку. Проверенные наблюдения по King Tut и трекам не считать приёмкой механики.
+- Ring: комикс вынести на внешнее кольцо, внутреннюю игровую сцену оформить отдельно. Воспроизвести застревание у первой бочки и блокировку движения перед первой дверью. Проверить оружие и управление обычным вводом.
+
+Сайт и текущий игровой снимок владельца остаются отдельной выкладкой. Замечания описывают наблюдение владельца, а не статус исправлений в main.

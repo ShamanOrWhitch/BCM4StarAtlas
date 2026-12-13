@@ -2,11 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { Compass, Gauge, Pause, RotateCcw } from "lucide-react";
 import { bindKeyboard, setForced, tiltEnabled, toggleTilt } from "@/game/input";
 import { bindGamepad } from "@/game/gamepad";
+import { registerPlanetPresence } from "@/game/net-presence";
 import { createIsland, type IslandWorld, type Phase } from "@/game/island/scene";
 import { planetContent } from "@/game/island/content";
 import { planetLook } from "@/game/island/planet";
 import type { IslandHud } from "@/game/island/sim";
+import {analyzeRhythm,type RhythmChart} from "@/game/bboy/rhythm";
+import {captureIslandReturn,restoreIslandReturn,type IslandRaceReturn} from "@/game/island/race-return";
 import { TouchPad, useTouchDevice } from "./touch-pad";
+import { islandControlText, islandPromptText, islandHallLabel, islandCameraText, islandDanceText, requestPandaControls, islandIntroContext, type IslandInputKind } from "@/game/island/control-hints";
+
+import { useInputKind } from "./use-input-kind";
 
 const MOOD_NAME = {
   walk: "Пешком",
@@ -28,6 +34,12 @@ const EMPTY: IslandHud = {
   prompt: "",
   dialogue: null,
   quests: [],
+  questCard: null,
+  escort:null,
+  crewHealth:null,
+  crewAir:null,
+  airMode:null,
+  crewRecovering:false,
   coins: 0,
   crystals: 0,
   fires: 0,
@@ -45,23 +57,36 @@ const EMPTY: IslandHud = {
   carpet: null,
   dance: null,
   hallReady: false,
-  rules: { hint: "", heat: null, breath: null, overheated: false, swimming: false, lowGravity: false, attention: null, vines: false, spores: "" },
+  rules: { hint: "", heat: null, warmth: null, breath: null, overheated: false, swimming: false, lowGravity: false, attention: null, vines: false, spores: "" },
 };
 
+export type { IslandRaceReturn } from "@/game/island/race-return";
 export function DesertIsland({
   context,
   live = true,
   onRace,
+  returnPoint,
   onTowerEnter,
   onStartAudio,
+  trainingTracks = [],
+  selectedTrainingTrack = "",
+  onTrainingActive,
+  onTrainingCycle,
+  onTrainingPlay,
   onReady,
   onLoadError,
 }: {
-  context: { planetSeed?: number; sessionSeed?: number; planet?: string; players?: Array<{ species?: string; name?: string }> };
+  context: { planetSeed?: number; sessionSeed?: number; planet?: string; entryMode?: "atmosphere" | "tower"; players?: Array<{ species?: string; name?: string }> };
   live?: boolean;
-  onRace: () => void;
+  onRace: (point?:IslandRaceReturn)=>void;
+  returnPoint?:IslandRaceReturn|null;
   onTowerEnter: () => void;
   onStartAudio: () => void;
+  trainingTracks?: Array<{ name: string; url: string }>;
+  selectedTrainingTrack?: string;
+  onTrainingActive?: (on: boolean) => void;
+  onTrainingCycle?: (direction: number) => void;
+  onTrainingPlay?: () => void;
   onReady?: () => void;
   onLoadError?: (error: unknown) => void;
 }) {
@@ -70,14 +95,16 @@ export function DesertIsland({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mapRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<IslandWorld | null>(null);
-  const phaseRef = useRef<Phase>("gate");
-  const [phase, setPhase] = useState<Phase>("gate");
+  const initialPhase = returnPoint || context.entryMode === "tower" ? "play" : "gate";
+  const phaseRef = useRef<Phase>(initialPhase);
+  const [phase, setPhase] = useState<Phase>(initialPhase);
   const [hud, setHud] = useState<IslandHud>(EMPTY);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [tilt, setTilt] = useState(false);
   // Touch controls are shown by the device, not by a CSS class (owner 23.11.2026).
   const touchDevice = useTouchDevice();
+  const inputKind = useInputKind(live);
   const [inventoryOpen, setInventoryOpen] = useState(false);
   const left = useRef(false);
   const towerEntered = useRef(false);
@@ -90,6 +117,42 @@ export function DesertIsland({
   onTowerEnterRef.current = onTowerEnter;
   const onStartAudioRef = useRef(onStartAudio);
   onStartAudioRef.current = onStartAudio;
+  const onTrainingActiveRef = useRef(onTrainingActive);
+  onTrainingActiveRef.current = onTrainingActive;
+  const onTrainingCycleRef = useRef(onTrainingCycle);
+  onTrainingCycleRef.current = onTrainingCycle;
+  const trainingInHall = !!hud.dance && phase === "play";
+  useEffect(() => { onTrainingActiveRef.current?.(trainingInHall); }, [trainingInHall]);
+  const [lessonStatus, setLessonStatus] = useState("");
+  const [chart,setChart]=useState<RhythmChart|null>(null);
+  const [chartNote,setChartNote]=useState("");
+  const chartRef=useRef<RhythmChart|null>(null);
+  async function analyzeFile(file:File){
+    if(file.size>40*1024*1024){setChartNote("Файл больше 40 МБ");return;}
+    setChartNote("Анализ первых 180 секунд…");
+    let decoder:AudioContext|null=null;
+    try{
+      decoder=new AudioContext();
+      const audio=await decoder.decodeAudioData(await file.arrayBuffer());
+      const result=analyzeRhythm(audio.getChannelData(0),audio.sampleRate,file.name);
+      if(!result||(!result.lanes.kick.length&&!result.lanes.melody.length)){setChartNote("Выраженные акценты не найдены");return;}
+      chartRef.current=result;setChart(result);
+      if(worldRef.current)worldRef.current.sim.rhythmChart=result;
+      setChartNote("Карта готова для нового подхода · синхронизация с проигрывателем пока ручная");
+    }catch{setChartNote("Не удалось прочитать аудиофайл");}
+    finally{void decoder?.close().catch(()=>{});}
+  }
+  const lessonIndex = useRef(-1);
+  const lessonMoves = ["toprock", "99", "freeze"] as const;
+  const requestLesson = (move: typeof lessonMoves[number]) => {
+    const world = worldRef.current;
+    if (!world || !liveRef.current || phaseRef.current !== "play") return;
+    const result = world.requestTeacherDemo(move);
+    setLessonStatus(result);
+  };
+  const requestLessonRef = useRef(requestLesson);
+  requestLessonRef.current = requestLesson;
+  useEffect(() => { if (!trainingInHall) setLessonStatus(""); }, [trainingInHall]);
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
   const onLoadErrorRef = useRef(onLoadError);
@@ -119,7 +182,14 @@ export function DesertIsland({
       onLoadErrorRef.current?.(err);
       return;
     }
+    const releasePresence = registerPlanetPresence(look.id, world.sim.seed, world.netScene, () => {
+      if (!liveRef.current || phaseRef.current !== "play") return null;
+      const { x, y, z, yaw } = world.sim;
+      return { position: [x, y + 1, z], quaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] };
+    });
     worldRef.current = world;
+    world.sim.rhythmChart=chartRef.current;
+    if(returnPoint&&!restoreIslandReturn(world.sim,returnPoint)){phaseRef.current="gate";setPhase("gate");}
     const probe = {
       getYaw: () => world.sim.yaw,
       getSpeed: () => world.sim.speed,
@@ -135,14 +205,17 @@ export function DesertIsland({
 
     let frame = 0;
     let lastHud = 0;
-    let warmup = 0;
+    let lastWarm = 0;
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
-      // While Tower is still being played the planet stays mounted but does not
-      // render every frame. Two warmup frames upload shaders during the descent.
-      if (!liveRef.current && warmup >= 2) return;
-      if (!liveRef.current) warmup += 1;
-      world.frame(now, phaseRef.current);
+      // Tower is the game on screen. The island stays mounted so shaders and
+      // meshes upload about twice a second. Play, music and the gate menu stay off.
+      if (!liveRef.current) {
+        if (now - lastWarm < 500) return;
+        lastWarm = now;
+      }
+      world.frame(now, liveRef.current ? phaseRef.current : "gate");
+      if (!liveRef.current) return;
       if (now - lastHud > 90) {
         lastHud = now;
         const next = world.sim.hud();
@@ -155,16 +228,24 @@ export function DesertIsland({
         }
         if (next.depart && !left.current) {
           left.current = true;
-          onRaceRef.current();
+          onRaceRef.current(captureIslandReturn(world.sim));
         }
       }
     };
     frame = requestAnimationFrame(loop);
     const unbindKeys = bindKeyboard(window);
-    const unbindPad = bindGamepad(window, "island", () => !!world.sim.dance);
+    const unbindPad = bindGamepad(window, "island", () => !!world.sim.dance, () => {
+      if (liveRef.current && phaseRef.current === "play" && !world.sim.dialogue &&
+          (world.sim.dance || world.sim.onHallFloor())) onTrainingCycleRef.current?.(1);
+    }, () => {
+      if (!liveRef.current || phaseRef.current !== "play" || world.sim.dance?.mode !== "solo") return;
+      if (world.sim.dance.over || world.sim.dance.bow) return;
+      lessonIndex.current = (lessonIndex.current + 1) % lessonMoves.length;
+      requestLessonRef.current(lessonMoves[lessonIndex.current]);
+    });
     const unbind = () => { unbindKeys(); unbindPad(); };
     const onKey = (event: KeyboardEvent) => {
-      if (event.code !== "Escape" || event.repeat) return;
+      if (!liveRef.current || event.code !== "Escape" || event.repeat) return;
       if (world.sim.dance) {
         world.sim.stepDance(0, new Set(["Escape"]));
         setHud(world.sim.hud());
@@ -185,6 +266,7 @@ export function DesertIsland({
       window.removeEventListener("keydown", onKey);
       if (window.__controlsTest === probe) delete window.__controlsTest;
       if (window.__island === world.sim) delete window.__island;
+      releasePresence();
       world.dispose();
       worldRef.current = null;
     };
@@ -202,11 +284,18 @@ export function DesertIsland({
     setHud(world.sim.hud());
   }
 
+  const danceSource = hud.dance?.controls ?? null;
+  const onCarpet = !!hud.carpet;
+  useEffect(() => {
+    const intro = islandIntroContext(live, phase === "play", ready && !!worldRef.current, hud.mode, danceSource, onCarpet, inputKind);
+    if (intro) requestPandaControls(intro.level, intro.assignedKind);
+  }, [live, phase, ready, hud.mode, danceSource, onCarpet, inputKind]);
+
   const talk = hud.dialogue;
   const lastPage = talk ? talk.i >= talk.pages.length - 1 : false;
 
   return (
-    <main className="relative h-dvh w-full overflow-hidden bg-bg text-fg">
+    <main data-island-input={inputKind} className="relative h-dvh w-full overflow-hidden bg-bg text-fg">
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
       {error ? (
         <p className="absolute inset-x-4 top-6 z-20 rounded-xl bg-surface p-4 text-sm">{error}</p>
@@ -221,25 +310,29 @@ export function DesertIsland({
           {look.blurb ? <p className="mt-2 text-sm text-muted">{look.blurb}</p> : null}
           <p className="mt-3 text-sm text-muted">
             Корабль выбирается в меню экипажа до старта — в космосе на нём летишь из кабины.
-            Здесь камера сзади и корпус виден целиком. E — сесть в стоящий корабль. Персонаж идёт спиной, раса как у выбранного Crew.
+            Здесь камера сзади и корпус виден целиком. Персонаж идёт спиной, раса как у выбранного Crew.
           </p>
           <button
             type="button"
+            disabled={!live}
             onClick={() => {
+              if (!liveRef.current) return;
               onStartAudioRef.current();
               worldRef.current?.applyShip();
               setPhaseBoth("play");
             }}
-            className="mt-4 h-12 w-full rounded-xl bg-primary font-medium text-bg"
+            className="mt-4 h-12 w-full rounded-xl bg-primary font-medium text-bg disabled:opacity-50"
           >
             Start
           </button>
           <button
             type="button"
+            disabled={!live}
             onClick={() => {
+              if (!liveRef.current) return;
               onRaceRef.current();
             }}
-            className="mt-2 h-12 w-full rounded-xl border border-line text-fg"
+            className="mt-2 h-12 w-full rounded-xl border border-line text-fg disabled:opacity-50"
           >
             Сразу к гонке
           </button>
@@ -253,10 +346,7 @@ export function DesertIsland({
               <dd className="font-medium">{planetContent(context.planet).people}</dd>
             </div>
           </dl>
-          <p className="mt-4 text-sm text-muted">
-            Пешком: W A S D, пробел — прыжок, C — настроение (обычный, спорт, агрессия, стелс).
-            На байке: T или кнопка «Полёт» включает режим полёта; пробел — вверх, Q — вниз. «Земля» возвращает колёса на поверхность. E — говорить и взаимодействовать, F — сесть/спешиться, V — извлечь кассету, R — на плиту.
-          </p>
+          <p data-island-control-hint className="mt-4 text-sm text-muted">{islandControlText(inputKind)}</p>
           <p className="mt-2 text-xs text-muted">{ready ? "Меши на острове." : "Байк и жители ещё садятся…"}</p>
         </section>
       ) : null}
@@ -278,12 +368,24 @@ export function DesertIsland({
                 {hud.mode === "bike" ? ` · ${Math.round(hud.alt)} м` : ""}
               </p>
               <p className="mt-1 text-xs text-muted">Монеты {hud.coins}</p>
+              {hud.crewHealth !== null ? <p className="mt-1 text-xs text-muted" data-planet-crew-hp>HP {Math.ceil(hud.crewHealth)} / 100{hud.crewRecovering ? " · Медпункт" : ""}</p> : null}
+              {hud.crewAir !== null || hud.airMode === "vacuum" ? <p className="mt-1 text-xs text-muted" data-planet-suit-air>
+                O₂ {hud.crewAir === null ? "—" : Math.ceil(hud.crewAir) + " / 60 с"}{hud.airMode === "vacuum" ? " · В каньоне нет воздуха!" : hud.airMode === "refill" ? " · Пополнение" : ""}
+              </p> : null}
               {hud.rules.heat !== null ? (
                 <div className="mt-2 space-y-1 text-xs" data-planet-heat>
                   <div className="h-2 w-40 overflow-hidden rounded-full bg-bg/60">
                     <div className={hud.rules.overheated ? "h-full bg-red-500" : "h-full bg-orange-400"} style={{ width: `${Math.round(hud.rules.heat)}%` }} />
                   </div>
                   <p className="text-muted">{hud.rules.overheated ? "Перегрев — в тень!" : `Жара ${Math.round(hud.rules.heat)}`}</p>
+                </div>
+              ) : null}
+              {hud.rules.warmth !== null ? (
+                <div className="mt-2 space-y-1 text-xs" data-planet-warmth>
+                  <div className="h-2 w-40 overflow-hidden rounded-full bg-bg/60">
+                    <div className={hud.rules.warmth < 25 ? "h-full bg-blue-600" : "h-full bg-amber-400"} style={{ width: `${Math.round(hud.rules.warmth)}%` }} />
+                  </div>
+                  <p className="text-muted">{hud.rules.warmth < 25 ? "Переохлаждение — в укрытие!" : "Тепло " + Math.round(hud.rules.warmth)}</p>
                 </div>
               ) : null}
               {hud.rules.breath !== null && hud.rules.swimming ? (
@@ -452,26 +554,69 @@ export function DesertIsland({
                   if (sim?.ejectTape()) setHud(sim.hud());
                 }}
               >
-                V · Извлечь кассету
+                {inputKind === "pointer" ? "V · Извлечь кассету" : "Извлечь кассету"}
               </button>
             ) : null}
+            {live && phase === "play" && !talk && (hud.hallReady || hud.dance) && trainingTracks.length ? (
+              <div data-bcm-training-dj className="pointer-events-auto fixed bottom-24 left-1/2 z-20 w-max max-w-[90vw] -translate-x-1/2 rounded-lg bg-surface/90 px-3 py-2 text-center text-xs text-text">
+                <p className="font-medium">JahMan · {trainingTracks.find(track => track.url === selectedTrainingTrack)?.name || "MP3"}</p>
+                <div className="flex items-center justify-center gap-2">
+                  <button type="button" aria-label="Предыдущий трек" data-training-prev className="rounded border border-line px-3 py-1" onClick={() => onTrainingCycle?.(-1)}>‹</button>
+                  <span>{Math.max(1, trainingTracks.findIndex(track => track.url === selectedTrainingTrack) + 1)}/{trainingTracks.length}</span>
+                  <button type="button" aria-label="Следующий трек" data-training-next className="rounded border border-line px-3 py-1" onClick={() => onTrainingCycle?.(1)}>›</button>
+                  {hud.dance ? <button type="button" aria-label="Воспроизвести трек" data-training-play className="rounded border border-line px-2 py-1" onClick={onTrainingPlay}>▶</button> : null}
+                </div>
+                {inputKind === "pad" ? <p>L3 · следующий трек</p> : null}
+                <label className="block mt-1">Анализ своего трека
+                  <input className="block max-w-[220px] text-xs" type="file" accept="audio/*" onChange={e=>{const f=e.target.files?.[0];if(f)void analyzeFile(f);}}/>
+                </label>
+                {chart&&<p>{chart.name} · низ {chart.lanes.kick.length} · перкуссия {chart.lanes.percussion.length} · средние атаки {chart.lanes.melody.length}</p>}
+                {chartNote&&<p>{chartNote}</p>}
+                {chart&&<button type="button" onClick={()=>{chartRef.current=null;setChart(null);if(worldRef.current)worldRef.current.sim.rhythmChart=null;setChartNote("Учебная сетка со следующего подхода");}}>Учебный режим</button>}
+              </div>
+            ) : null}
             {hud.dance && phase === "play" ? (
-              <div data-bcm-bboy={hud.dance.mode} className="fixed left-1/2 top-3 z-20 -translate-x-1/2 rounded-xl bg-surface/90 px-4 py-2 text-center text-sm text-text">
+              <div data-bcm-bboy={hud.dance.mode} data-bcm-bow={hud.dance.bow ?? undefined} className="fixed left-1/2 top-3 z-20 -translate-x-1/2 rounded-xl bg-surface/90 px-4 py-2 text-center text-sm text-text">
                 <p className="font-medium text-primary">
                   {hud.dance.mode === "solo" ? "Соло" : `Баттл · раунд ${Math.min(hud.dance.round, hud.dance.rounds)}/${hud.dance.rounds} · ход игрока ${hud.dance.player}`}
-                  {hud.dance.over ? "" : ` · ${hud.dance.timeLeft} с`}
+                  {hud.dance.over || hud.dance.bow ? "" : ` · ${hud.dance.timeLeft} с`}
                 </p>
                 <p>
                   {hud.dance.mode === "solo" ? `Очки ${hud.dance.scores[0]}` : `Игрок 1 — ${hud.dance.scores[0]} · Игрок 2 — ${hud.dance.scores[1]}`}
                 </p>
                 <p className="text-muted">{hud.dance.swap ? "Смена танцора…" : hud.dance.note}</p>
-                <p className="text-xs text-muted">Камера: мышь / колесо · правый стик / LT RT · касание / щипок · C — ракурс</p>
+                {hud.dance.over&&<p className="text-xs" data-tutting-result>{hud.dance.tutTotals.map((s,i)=>i===1&&hud.dance?.mode==="solo"?null:`Игрок ${i+1}: Tutting ${s.hits}/${s.attempts} · Toprock ${hud.dance!.toprockTotals[i].hits}/${hud.dance!.toprockTotals[i].attempts}`).filter(Boolean).join(" · ")}</p>}
+                {!hud.dance.over&&!hud.dance.swap&&!hud.dance.bow&&<div data-tutting-grid className="mt-1 text-xs">
+                  <p>{hud.dance.chart?"Карта акцентов · часы подхода":"Учебная сетка 120 BPM"} · Tutting {hud.dance.tut.hits}/{hud.dance.tut.attempts} · серия {hud.dance.tut.combo}</p>
+                  <p data-toprock-timing>Toprock: {hud.dance.toprock.hits}/{hud.dance.toprock.attempts} · серия {hud.dance.toprock.combo}{hud.dance.toprock.last===null?"":` · ${Math.round(hud.dance.toprock.last*1000)} мс`}</p>
+                  {hud.dance.chart?<p>Шаг: {hud.dance.toprock.until===null?"—":Math.round(hud.dance.toprock.until*1000)+" мс"} · Руки: {hud.dance.tut.until===null?"—":Math.round(hud.dance.tut.until*1000)+" мс"} · Перкуссия: {hud.dance.percussionUntil===null?"—":Math.round(hud.dance.percussionUntil*1000)+" мс"} · Срывы {hud.dance.stumbles[hud.dance.player-1]}</p>:<div className="relative mx-auto my-1 h-2 w-40 rounded bg-bg">
+                    <span title="Toprock" className="absolute inset-y-0 w-1 bg-amber-400" style={{left:`${100*(1-hud.dance.toprock.prepare/.5)}%`}}/>
+                    <span className="absolute inset-y-0 w-1 bg-cyan-400" style={{left:`${100*(1-hud.dance.tut.prepare/.5)}%`}}/>
+                    <span className="absolute -top-0.5 h-3 w-2 rounded bg-primary" style={{left:`${Math.min(95,100*(1-(hud.dance.tut.until??.5)/.5))}%`}}/>
+                  </div>}
+                  <p>{hud.dance.tut.error===null?"Голубая — руки, жёлтая — шаг":`Фиксация: ${Math.round(hud.dance.tut.error*1000)} мс`}</p>
+                </div>}
+                {hud.dance.bow ? (
+                  <button type="button" className="pointer-events-auto rounded-full border border-line px-3 py-1 text-xs" onClick={()=>{
+                    const sim=worldRef.current?.sim; if(sim){sim.skipDanceBow();setHud(sim.hud());}
+                  }}>Пропустить поклон {inputKind === "pad" ? "(A / Start)" : inputKind === "pointer" ? "(Space / Esc)" : ""}</button>
+                ) : null}
+                {hud.dance.mode === "solo" && !hud.dance.over && !hud.dance.bow ? (
+                  <div data-bcm-teacher-lessons className="pointer-events-auto mt-2 text-xs">
+                    <p>JahMan · попросить показать элемент</p>
+                    <div className="flex flex-wrap justify-center gap-1">
+                      {lessonMoves.map(move => <button key={move} type="button" data-teacher-move={move} className="rounded border border-line px-2 py-1" onClick={() => requestLesson(move)}>{move === "freeze" ? "Freeze" : move === "toprock" ? "Toprock" : "99"}</button>)}
+                      <button type="button" className="rounded border border-line px-2 py-1" onClick={() => {worldRef.current?.stopTeacherDemo();setLessonStatus("");}}>Стоп</button>
+                    </div>
+                    {inputKind === "pad" ? <p>R3 · следующий учебный показ</p> : null}
+                    {lessonStatus ? <p data-teacher-status role="status">{lessonStatus}</p> : null}
+                  </div>
+                ) : null}
+                <p data-island-camera-hint className="text-xs text-muted">{islandCameraText(inputKind)}</p>
                 <p className="text-xs text-muted">
-                  {hud.dance.controls === "keyboard" ? (touchDevice ? "Касание / клавиатура" : "Клавиатура") : hud.dance.controls === "pad1" ? "Геймпад 1" : "Геймпад 2"}
+                  {hud.dance.controls === "keyboard" ? (inputKind === "touch" ? "Касание" : "Клавиатура") : hud.dance.controls === "pad1" ? "Геймпад 1" : "Геймпад 2"}
                   {" · Игрок " + hud.dance.player + ": "}
-                  {hud.dance.controls === "keyboard"
-                    ? (hud.dance.over ? "E — выйти из зала" : "W — топрок · Space — 99 · Q — фриз · E — передать ход · R — выйти")
-                    : (hud.dance.over ? "X — выйти из зала" : "Стик вверх — топрок · A — 99 · LB — фриз · X — передать ход · B — выйти")}
+                  {hud.dance.bow ? "Приветствие" : islandDanceText(hud.dance.controls, inputKind, hud.dance.over)}
                 </p>
               </div>
             ) : null}
@@ -484,19 +629,20 @@ export function DesertIsland({
                       const sim = worldRef.current?.sim;
                       if (sim?.startDance(mode)) setHud(sim.hud());
                     }}>
-                    {mode === "solo" ? "Соло (1 / A)" : "Баттл (2 / Y)"}
+                    {islandHallLabel(mode, inputKind)}
                   </button>
                 ))}
               </div>
             ) : null}
             {hud.prompt && phase === "play" && !talk && !hud.dance ? (
-              <p className="rounded-full bg-surface/90 px-4 py-1 text-sm font-medium text-primary">
-                {hud.prompt}
+              <p data-island-prompt className="rounded-full bg-surface/90 px-4 py-1 text-sm font-medium text-primary">
+                {islandPromptText(hud.prompt, inputKind)}
               </p>
             ) : null}
           </div>
 
           <ul className="pointer-events-none max-w-xs space-y-1 self-start">
+            {hud.escort&&hud.escort.phase!=="safe"&&<li data-island-escort={hud.escort.phase} className="rounded-xl border border-line bg-surface/88 px-3 py-1.5 text-sm"><span className="font-medium">Пропавший геодезист</span><span className="text-muted"> · {hud.escort.status}</span></li>}
             {hud.quests.map((quest) => (
               <li
                 key={quest.id}
@@ -504,6 +650,13 @@ export function DesertIsland({
               >
                 <span className="font-medium text-fg">{quest.title}</span>
                 <span className="text-muted"> · {quest.status}</span>
+                {hud.questCard?.slot === quest.id ? (
+                  <div className="mt-1 text-xs text-muted" data-planet-quest-card={hud.questCard.id} data-quest-completed={hud.questCard.completed}>
+                    <p>{hud.questCard.completed}/{hud.questCard.steps.length} · {hud.questCard.steps.find(step=>!step.done)?.label ?? "Завершено"}</p>
+                    <p>Награда: {hud.questCard.reward}</p>
+                    <p>{hud.questCard.hazard}</p>
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -560,8 +713,7 @@ export function DesertIsland({
           <div className="w-full max-w-sm rounded-2xl border border-line bg-surface p-5">
             <h2 className="font-display text-4xl leading-none">Пауза</h2>
             <p className="mt-2 text-sm text-muted">
-              Посадка на юге, архив на западе, кольцо гонки на севере. R или кнопка компаса
-              возвращает на плиту.
+              Посадка на юге, архив на западе, кольцо гонки на севере. {inputKind === "pointer" ? "R или кнопка компаса возвращает на плиту." : "Кнопка компаса возвращает на плиту."}
             </p>
             <button
               type="button"

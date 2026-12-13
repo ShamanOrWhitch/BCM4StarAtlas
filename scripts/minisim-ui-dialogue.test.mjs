@@ -39,7 +39,7 @@ test("Panda dialogue carries flight and Warp controls without a separate right-s
   assert.match(warp, /showControls\("warp"\)/);
   assert.match(mini, /WASD — полёт; U — трюм/);
   assert.match(mini, /колёсико \(среднюю кнопку\), чтобы освободить курсор/);
-  assert.match(mini, /V — открыть карту; на геймпаде — Y/);
+  assert.match(mini, /Warp: V — открыть карту\./);
   assert.match(mini, /V — карта Warp/);
   assert.match(mini, /START WARP/);
   assert.match(mini, /warpControlChoice\("V"\)/);
@@ -49,7 +49,7 @@ test("Panda dialogue carries flight and Warp controls without a separate right-s
   assert.match(mini, /чинится тапом/);
   assert.match(mini, /Phone: tilt the device to fly/);
   assert.match(mini, /function phonePrimaryControls\(\)/);
-  assert.match(mini, /showOperatorDialog\("ПАНДА", message, choices, "panda\.mp4"\)/);
+  assert.match(mini, /showOperatorDialog\("ПАНДА", message, choices, "panda\.mp4", controlIntroDuration\(message\)\)/);
   assert.match(css, /\.bcm-comic-dialog-operator/);
   assert.doesNotMatch(css, /\.bcm-comic-dialog-controls/);
   assert.match(css, /width:min\(450px,calc\(42vw - 9px\)\)/);
@@ -70,7 +70,7 @@ test("Hull Dive is an inset cabin, leaves pilot screen space, and keeps bounded 
   assert.match(hull, /width:min\(720px,58vw\)/);
   // BUG-071: preserve room for the pilot; live bounds checked in scripts/hold-repair-probe.mjs.
   assert.match(hull, /height:min\(365px,56vh\)/);
-  assert.match(hull, /const TOP_PX = 48, BOTTOM_PX = 84;/);
+  assert.match(hull, /const TOP_PX = Math\.max\(24, header\.bottom - bounds\.top \+ 4\)/);
   assert.match(hull, /new ResizeObserver\(resizeCabinView\)/);
   assert.match(hull, /if \(viewResizeObserver\)\s*\{\s*try \{ viewResizeObserver\.disconnect\(\)/);
   assert.match(hull, /const puffCount = 54/);
@@ -236,4 +236,162 @@ test("Ship systems panels stay out of the flight view until explicitly opened", 
   assert.match(mini, /data-ship-panel-toggle/);
   assert.match(mini, /aria-expanded/);
   assert.match(mini, /minimizeShipPanel\(typeof createPanel === "function"/);
+});
+
+// BUG-065 / BUG-021a: preserve the short Panda interval but start it after the mounted cabin's first frame.
+test("Hull control hint waits for actual cabin mount and rejects stale cabin callbacks", () => {
+  const begin=warp.indexOf("    function openHullInterior()");
+  const end=warp.indexOf("    const hullEntryPadWasDown",begin);
+  assert.ok(begin>=0 && end>begin);
+  const source=warp.slice(begin,end);
+  assert.ok(source.indexOf("window.BCMHullDive.open(")<source.indexOf('showControls("hull")'));
+  const node={}, state={hullOpen:false};let current=null, pending=[], shown=0;
+  const window={BCMHullDive:{open(){current=node;}},BCMDialogue:{showControls(level){assert.equal(level,"hull");shown++;}}};
+  const document={getElementById(){return current;}};
+  const root={classList:{contains:()=>true,add(){},remove(){}}};
+  window.dispatchEvent=()=>{};
+  const open=new Function("window","document","state","root","api","syncHullButtonVisibility","requestAnimationFrame",source+"\nreturn openHullInterior;")(window,document,state,root,()=>({getRuntime:()=>({ship:{}})}),()=>{},fn=>pending.push(fn));
+  assert.equal(open(),true);assert.equal(shown,0);
+  pending.shift()();assert.equal(shown,1);
+  state.hullOpen=false;assert.equal(open(),true);
+  current={};pending.shift()();assert.equal(shown,1,"stale cabin must not reopen Panda");
+});
+
+
+test("Panda control introduction is once per mechanic even after reload; timing is bounded",()=>{
+  const src=mini.slice(mini.indexOf("  const CONTROL_INTRO_LEVELS"),mini.indexOf("  function showControlsDialog("));
+  const build=Function("window",src+";return {createControlIntroGate,controlIntroDuration};")({});
+  const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+  let gate=build.createControlIntroGate(storage);
+  assert.equal(gate("flight"),true);assert.equal(gate("flight"),false);
+  assert.equal(gate("warp"),true);assert.equal(gate("unknown"),false);
+  gate=build.createControlIntroGate(storage);
+  assert.equal(gate("flight"),false);assert.equal(gate("warp"),false);assert.equal(gate("hull"),true);
+  assert.equal(build.controlIntroDuration("short"),3000);
+  assert.equal(build.controlIntroDuration("word ".repeat(15)),5000);
+  assert.equal(build.controlIntroDuration("word ".repeat(100)),8000);
+  const blocked=build.createControlIntroGate({getItem(){throw Error("blocked")},setItem(){throw Error("blocked")}});
+  assert.equal(blocked("ring"),true);assert.equal(blocked("ring"),false);
+});
+test("Panda controls and settings reference show only active input",()=>{
+  const src=mini.slice(mini.indexOf("  function phonePrimaryControls("),mini.indexOf("  const CONTROL_INTRO_LEVELS"));
+  const window={BCMInputDevice:{kind:"touch"},matchMedia:()=>({matches:false})};
+  const make=Function("window","interfaceLanguage",src+";return controlsCopy;");
+  for(const lang of ["ru","en"]){
+    const copy=make(window,lang);
+    for(const kind of ["touch","pad","pointer"]){
+      window.BCMInputDevice.kind=kind;
+      for(const level of ["flight","warp","hull","ring","tower","island","bike","dance","race","supaflex","orbis"]){
+        const m=copy(level).message;
+        if(kind==="touch")assert.doesNotMatch(m,/WASD|gamepad|геймпад|клавиш|keyboard|\bRT\b/i);
+        if(kind==="pointer")assert.doesNotMatch(m,/gamepad|геймпад/i);
+        if(kind==="pad")assert.doesNotMatch(m,/WASD|keyboard|клавиатур/i);
+      }
+    }
+  }
+  assert.match(mini,/copy\.textContent = controlsCopy\(select\.value\)\.message/);
+  assert.match(mini,/if \(!operatorDialog \|\| !claimControlIntro\(level\)\) return false/);
+});
+
+
+test("planet Panda entry routes to real live foot, bike, dance and race only; assigned dancer takes precedence",async()=>{
+  const hints=await read("mini-sim/first-planet/src/game/island/control-hints.ts");
+  const island=await read("mini-sim/first-planet/src/components/desert-island.tsx");
+  const race=await read("mini-sim/first-planet/src/components/shoal-race.tsx");
+  const helper=hints.slice(hints.indexOf("export function islandIntroContext"),hints.indexOf("export function raceControlText"));
+  const js=helper.replace("export function","function").replace("live: boolean, playing: boolean, ready: boolean","live, playing, ready").replace('mode: "foot" | "bike", dance: "keyboard" | "pad1" | "pad2" | null, carpet: boolean, input: IslandInputKind',"mode, dance, carpet, input").replaceAll(" as const","").replace(" as IslandInputKind","");
+  const context=Function(js+";return islandIntroContext;")();
+  for(const args of [[false,true,true],[true,false,true],[true,true,false]]) assert.equal(context(...args,"foot",null,false,"pad"),null);
+  assert.equal(context(true,true,true,"foot",null,false,"pad").level,"island");
+  assert.equal(context(true,true,true,"bike",null,false,"touch").level,"bike");
+  assert.equal(context(true,true,true,"bike",null,true,"pad"),null);
+  assert.deepEqual(context(true,true,true,"foot","pad2",false,"pointer"),{level:"dance",assignedKind:"pad"});
+  assert.deepEqual(context(true,true,true,"foot","keyboard",false,"pad"),{level:"dance",assignedKind:"pointer"});
+  assert.deepEqual(context(true,true,true,"foot","keyboard",false,"touch"),{level:"dance",assignedKind:"touch"});
+  assert.match(island,/if \(intro\) requestPandaControls\(intro\.level, intro\.assignedKind\)/);
+  const start=race.slice(race.indexOf("  function start()"),race.indexOf("  function resume()"));
+  assert.ok(start.indexOf("if (!fleetRef.current) return")<start.indexOf('requestPandaControls("race")'));
+  assert.match(race,/raceItemControlText\(inputKind\)/);
+  const src=mini.slice(mini.indexOf("  function phonePrimaryControls("),mini.indexOf("  const CONTROL_INTRO_LEVELS"));
+  const copy=Function("window","interfaceLanguage",src+";return controlsCopy;")({BCMInputDevice:{kind:"pad"}},"ru");
+  assert.match(copy("dance","pointer").message,/W — топрок/);
+  assert.doesNotMatch(copy("dance","touch").message,/\bW\b|\bLB\b/);
+});
+
+
+test("BUG-065 physical pad menu intent precedes its synthetic Escape and hybrid touch is retained",async()=>{
+  const input=await read("mini-sim/assets/js/input-device.js");
+  let now=0, id=0;
+  const events=new Map(),timers=new Map(),changes=[];
+  const window={
+    matchMedia:()=>({matches:false}),
+    addEventListener:(name,fn)=>{const list=events.get(name)||[];list.push(fn);events.set(name,list)},
+    dispatchEvent:e=>{for(const fn of events.get(e.type)||[])fn(e)},
+    clearTimeout:i=>timers.delete(i),
+    setTimeout:(fn,ms)=>{timers.set(++id,{fn,at:now+ms});return id}
+  };
+  const document={};const navigator={getGamepads:()=>[]};
+  Function("window","document","navigator","performance","CustomEvent",input)(window,document,navigator,{now:()=>now},class {constructor(type,opts){this.type=type;this.detail=opts.detail}});
+  window.addEventListener("bcm:input-device",e=>changes.push(e.detail.current));
+  const d=window.BCMInputDevice;
+  assert.equal(d.kind,"pointer");d.noteGamepadAction();assert.equal(d.kind,"pad");
+  window.dispatchEvent({type:"keydown",key:"Escape",bcmInputSource:"gamepad"});
+  now=300;
+  for(const [i,t] of [...timers])if(t.at<=now){timers.delete(i);t.fn()}
+  assert.equal(d.kind,"pad");assert.deepEqual(changes,["gamepad"]);
+  window.dispatchEvent({type:"keydown",key:"j"});assert.equal(d.kind,"pointer");
+  now=600;window.dispatchEvent({type:"pointerdown",pointerType:"touch"});assert.equal(d.kind,"touch");
+  d.noteGamepadAction();assert.equal(d.kind,"pad");
+  window.dispatchEvent({type:"blur"});d.noteGamepadAction();assert.equal(d.kind,"pad");
+  const hints=await read("mini-sim/first-planet/src/game/island/control-hints.ts");
+  const kind=Function(hints.slice(hints.indexOf("export function islandInputKind"),hints.indexOf("export function islandControlText")).replace("export function","function").replace("value: unknown, _coarse = false): IslandInputKind","value, _coarse = false)")+";return islandInputKind")();
+  assert.equal(kind("touch",false),"touch");
+  const pad=await read("mini-sim/first-planet/src/game/gamepad.ts");
+  assert.match(pad,/notePadAction\(win\); focused\.click\(\)/);
+  assert.match(pad,/Object\.defineProperty\(event, "bcmInputSource"/);
+});
+
+
+test("SupaFlex phone has actual in-flow touch input, a one-shot disk and a context-specific Panda",async()=>{
+ const sphere=await read("mini-sim/first-planet/src/components/sphere-world.tsx");
+ const touch=await read("mini-sim/first-planet/src/components/touch-pad.tsx");
+ const hints=await read("mini-sim/first-planet/src/game/sphere/control-hints.ts");
+ assert.match(sphere,/if \(live && hackActive\) requestPandaControls\("supaflex"\)/);
+ assert.match(sphere,/sameContext && context==="hack" && touchDiskPending.current/);
+ assert.match(sphere,/touchDiskPending.current=false;\s*if\(!sameContext && liveRef.current\) \{ clearTouchInput\(\); k=activeKeys\(false\); \}/);
+ assert.match(sphere,/physical.disk \|\| touchDiskEdge \|\| pressed\("Space"\)/);
+ assert.match(sphere,/data-supaflex-touch-controls[\s\S]*?<TouchPad inline stick=\{\{up:"KeyW",down:"KeyS",left:"KeyA",right:"KeyD"\}\}/);
+ assert.match(sphere,/!hud.hack.wavePending && !hud.hack.wavePaused && !hud.hack.deadlock/);
+ assert.match(touch,/onClick=\{button.onTap\}/);
+ assert.match(touch,/if \(!button.onTap\)/);
+ assert.match(hints,/move:"Экранный стик — ход",disk:"Дискета"/);
+});
+
+
+test("Orbis flight Panda and touch dock enter only a real flight, not briefing, orbit or hack",async()=>{
+ const sphere=await read("mini-sim/first-planet/src/components/sphere-world.tsx");
+ const hints=await read("mini-sim/first-planet/src/game/sphere/control-hints.ts");
+ const context=Function(hints.slice(hints.indexOf("export function orbisIntroContext")).replace("export function","function").replace("live:boolean,phase:string|undefined,orbit:boolean,hack:boolean","live,phase,orbit,hack")+";return orbisIntroContext;")();
+ assert.equal(context(true,"fly",false,false),true);
+ for(const args of [[false,"fly",false,false],[true,"briefing",false,false],[true,"fly",true,false],[true,"fly",false,true]]) assert.equal(context(...args),false);
+ assert.match(sphere,/if \(flightActive\) requestPandaControls\("orbis"\)/);
+ assert.match(sphere,/touchFlight && <div data-orbis-touch-flight/);
+ assert.match(sphere,/data-orbis-touch-flight[\s\S]*?<TouchPad inline stick=\{\{up:"KeyW",down:"KeyS",left:"KeyA",right:"KeyD"\}\}/);
+ for(const code of ["Space","KeyR","KeyF","ShiftLeft","KeyQ","KeyE"]) assert.ok(sphere.slice(sphere.indexOf("data-orbis-touch-flight")).includes('code:"'+code+'"'));
+ assert.match(sphere,/data-orbis-touch-cast[\s\S]*?onClick=\{\(\)=>touchSpell\(\)\}/);
+ assert.match(sphere,/if\(!g \|\| document.hidden \|\| !orbisIntroContext/);
+ assert.doesNotMatch(hints,/для полёта нужен геймпад/i);
+ const src=mini.slice(mini.indexOf("  const CONTROL_INTRO_LEVELS"),mini.indexOf("  function showControlsDialog("));
+ const build=Function("window",src+";return createControlIntroGate;")({});
+ const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+ assert.equal(build(storage)("orbis"),true);assert.equal(build(storage)("orbis"),false);
+});
+
+
+test("Hull gunner uses actual exterior simulation, never a synthetic target or fake hit", () => {
+  assert.doesNotMatch(hull, /gunTarget|targetArmor/);
+  assert.match(hull, /if \(!window\.BCMiniSimGunShot\?\.\(\{ yaw: gunAim\.yaw, pitch: gunAim\.pitch \}, gunPower\)\)/);
+  assert.match(mini, /function gunnerShot\(aim, power\)[\s\S]*?return !!shipBolt\(aim,/);
+  assert.match(mini, /window\.BCMiniSimGunShot = gunnerShot/);
+  assert.match(css, /#bcm-hull-dive:not\(\[data-hull-input="touch"\]\) \[data-hull-controls\]\{display:none!important\}/);
 });

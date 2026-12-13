@@ -61,6 +61,235 @@ test("the page loads the builder, runs it every frame, and the ship's shots reac
   assert.match(read("mini-sim/bcm-mini-sim.php"), /sector-space\.js/);
   assert.match(read("tools/minisim-qa/standalone-shell.html"), /sector-space\.js/);
   const sim = read("mini-sim/assets/js/mini-sim.js");
-  assert.match(sim, /BCMSectorSpace\.update\(dt\)/, "open space never moves (pirates, collisions)");
+  assert.match(sim, /BCMSectorSpace\.update\(dt, collisionStart, triggerCollisionImpact\)/, "open space never moves (pirates, collisions)");
   assert.match(sim, /bcm:ship-shot/, "the ship's shots never reach the pirates");
+});
+
+test("T15: all six low-poly warp props are selected, near mazes and void remain untouched",()=>{
+  const w=page(),K=w.BCMSectorKinds,S=w.BCMSectorSpace,seen=new Set();
+  for(let x=-50;x<=50;x+=2)for(let y=-50;y<=50;y+=2){
+    const info=K.at(x,y),p=S.layout(info);
+    const nav=p.features.filter(f=>f.kind==="navigation");
+    assert.ok(nav.length<=1);
+    if(info.maze||info.kind==="void"||info.kind==="tufa")assert.equal(nav.length,0);
+    for(const n of nav){
+      assert.ok(Math.hypot(n.x,n.y,n.z-S.ARRIVAL.z)>=140);
+      for(const o of [...p.rocks,...p.lurkers,...p.features.filter(f=>f!==n)])assert.ok(Math.hypot(o.x-n.x,o.y-n.y,o.z-n.z)>o.size*.5+18);
+      seen.add(n.model);
+    }
+    for(const f of p.features.filter(f=>f.libraryModel))seen.add(f.libraryModel);
+    assert.equal(JSON.stringify(p),JSON.stringify(S.layout(info)));
+  }
+  assert.equal(seen.size,6);
+  for(const f of seen){
+    const glb=readFileSync(new URL("mini-sim/assets/mesh/"+f,ROOT));
+    assert.equal(glb.readUInt32LE(0),0x46546c67);assert.ok(glb.length<80000);
+    const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+    assert.equal(d.images?.length??0,0);
+    const triangles=d.meshes.flatMap(m=>m.primitives).reduce((s,p)=>s+d.accessors[p.indices??p.attributes.POSITION].count/3,0);
+    assert.ok(triangles<=800,f);
+  }
+});
+
+test("T16: four bounded low-poly sky bodies are cosmetic only",()=>{
+  const w=page(),K=w.BCMSectorKinds,S=w.BCMSectorSpace,seen=new Set();
+  for(let x=-50;x<=50;x+=3)for(let y=-50;y<=50;y+=3){
+    const info=K.at(x,y),p=S.layout(info),b=p.skyBody;
+    if(info.maze||["void","tufa","asteroid-field"].includes(info.kind))assert.equal(b,null);
+    if(!b)continue;
+    assert.ok(b.size>=120&&b.size<=180);
+    assert.ok(Math.abs(Math.hypot(...b.dir)-1)<1e-8);
+    assert.ok(b.dir[2]<0);
+    assert.ok(!p.rocks.some(r=>r.model===b.model)&&!p.features.some(f=>f.model===b.model));
+    assert.equal(JSON.stringify(b),JSON.stringify(S.layout(info).skyBody));
+    seen.add(b.model);
+  }
+  assert.equal(seen.size,4);
+  for(const f of seen){
+    const glb=readFileSync(new URL("mini-sim/assets/mesh/"+f,ROOT));
+    assert.equal(glb.readUInt32LE(0),0x46546c67);assert.ok(glb.length<=100000);
+    const d=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
+    assert.equal(d.images?.length??0,0);
+    const prim=d.meshes.flatMap(m=>m.primitives);
+    assert.ok(prim.length<=7);
+    assert.ok(prim.reduce((s,p)=>s+d.accessors[p.indices??p.attributes.POSITION].count/3,0)<=1500);
+  }
+});
+
+test("T17: all six actual lightweight atmosphere PNGs are selected by sector",()=>{
+  const w=page(),K=w.BCMSectorKinds,S=w.BCMSectorSpace,seen=new Set();
+  for(let x=-50;x<=50;x+=3)for(let y=-50;y<=50;y+=3){
+    const info=K.at(x,y),p=S.layout(info);
+    if(info.maze||["void","tufa"].includes(info.kind))assert.equal(p.atmosphere,null);
+    if(p.atmosphere){seen.add(p.atmosphere);assert.equal(S.layout(info).atmosphere,p.atmosphere);}
+  }
+  assert.equal(seen.size,6);
+  for(const f of seen){const png=readFileSync(new URL("mini-sim/assets/"+f,ROOT));assert.equal(png.readUInt32BE(0),0x89504e47);assert.equal(png.readUInt32BE(16),256);assert.equal(png.readUInt32BE(20),256);assert.ok(png.length<=20000);}
+});
+
+test("four stock asteroid silhouettes replace at most two existing far-sector visual slots",()=>{
+  const w=page(),S=w.BCMSectorSpace,K=w.BCMSectorKinds,seen=new Set();
+  for(let x=-50;x<=50;x+=3)for(let y=-50;y<=50;y+=3){
+    const info=K.at(x,y),plan=S.layout(info),variants=plan.rocks.filter(r=>r.stockModel);
+    assert.ok(variants.length<=2);
+    if(info.maze||info.kind==="void")assert.equal(variants.length,0);
+    for(const r of variants){assert.match(r.model,/^asteroid_variety\//);assert.ok(!r.boulder);seen.add(r.stockModel);}
+    assert.equal(JSON.stringify(plan),JSON.stringify(S.layout(info)));
+  }
+  assert.equal(seen.size,4);
+  for(const path of seen){
+    const b=readFileSync(new URL("mini-sim/assets/mesh/"+path,ROOT));
+    const len=b.readUInt32LE(12),g=JSON.parse(b.toString("utf8",20,20+len));
+    const ps=g.meshes.flatMap(m=>m.primitives);
+    assert.equal(ps.length,1);assert.equal(g.accessors[ps[0].indices].count/3,5120);
+    const im=g.images[0],view=g.bufferViews[im.bufferView],offset=28+len+(view.byteOffset||0);
+    assert.equal(im.mimeType,"image/png");assert.equal(b.readUInt32BE(offset+16),256);assert.equal(b.readUInt32BE(offset+20),256);
+  }
+  const src=read("mini-sim/assets/js/sector-space.js");
+  assert.match(src,/var requested=r\.stockModel\|\|r\.model/);
+  assert.match(src,/r\.stockModel\?loadGlb\(THREE,r\.model\):null/);
+});
+
+test("T06: the static Warp gate replaces only selected derelict navigation beacons",()=>{
+  const w=page(),K=w.BCMSectorKinds,S=w.BCMSectorSpace;
+  let found=0;
+  for(let x=-50;x<=50;x+=3)for(let y=-50;y<=50;y+=3){
+    const info=K.at(x,y),plan=S.layout(info),relays=plan.features.filter(f=>f.relayModel);
+    assert.ok(relays.length<=1);
+    for(const f of relays){
+      found++;assert.equal(info.kind,"derelict");assert.equal(f.kind,"navigation");
+      assert.equal(info.seed%3,0);assert.equal(f.size,9);
+      assert.equal(f.relayModel,"warp_gate/warp_gate.glb");
+      assert.match(f.model,/^warp_props\/navigation_beacon_/);
+      assert.ok(Math.hypot(f.x,f.y,f.z-S.ARRIVAL.z)>=140);
+    }
+  }
+  assert.ok(found>0);
+  const b=readFileSync(new URL("mini-sim/assets/mesh/warp_gate/warp_gate.glb",ROOT));
+  const len=b.readUInt32LE(12),g=JSON.parse(b.toString("utf8",20,20+len));
+  assert.equal(g.images?.length||0,0);
+  const ps=g.meshes.flatMap(m=>m.primitives);
+  assert.equal(ps.length,18);
+  assert.equal(ps.reduce((n,p)=>n+g.accessors[p.indices??p.attributes.POSITION].count/3,0),2048);
+  const src=read("mini-sim/assets/js/sector-space.js");
+  assert.match(src,/bakeAbandonedRelay\(THREE,src\)/);
+  assert.match(src,/mesh\.userData\.own=true/);
+  assert.match(src,/if\(baked\)return \{obj:baked,file:relay,baked:true\}/);
+  assert.match(src,/loadGlb\(THREE,f\.model\)\.then\(function\(fallback\)/);
+});
+
+test("sector GLB resources dispose once, clone material is separate from shared source geometry",()=>{
+  const src=read("mini-sim/assets/js/sector-space.js");
+  const code=src.slice(src.indexOf("  function releaseSectorTree("),src.indexOf("  function fit("));
+  const api=Function("var live=null;var assetUrl=x=>x;"+code+";return {releaseSectorTree,loadGlb,setLive:x=>live=x}")();
+  const resource=(isTexture=false)=>({isTexture,n:0,dispose(){this.n++;}});
+  const geo=resource(),tex=resource(true),mat={...resource(),map:tex},clone={...resource(),map:tex};
+  const source={traverse(fn){fn({geometry:geo,material:mat,userData:{}});fn({geometry:geo,material:mat,userData:{}});}};
+  const instance={traverse(fn){fn({geometry:geo,material:clone,userData:{ownMaterial:true}});}};
+  const seen=api.releaseSectorTree(instance,false);assert.equal(clone.n,1);assert.equal(geo.n,0);assert.equal(tex.n,0);
+  api.releaseSectorTree(source,true,seen);assert.equal(geo.n,1);assert.equal(mat.n,1);assert.equal(tex.n,1);
+  api.releaseSectorTree(source,true,seen);assert.equal(geo.n,1);assert.equal(mat.n,1);assert.equal(tex.n,1);
+});
+test("sector source cache deduplicates loads only in its generation and releases late GLBs",async()=>{
+  const src=read("mini-sim/assets/js/sector-space.js");
+  const code=src.slice(src.indexOf("  function releaseSectorTree("),src.indexOf("  function fit("));
+  const api=Function("var live=null;var assetUrl=x=>x;"+code+";return {releaseSectorTree,loadGlb,setLive:x=>live=x}")();
+  const requests=[];class Loader{load(url,ok){requests.push({url,ok});}}
+  const THREE={GLTFLoader:Loader},a={},b={};api.setLive(a);
+  const first=api.loadGlb(THREE,"rock"),again=api.loadGlb(THREE,"rock");assert.equal(first,again);assert.equal(requests.length,1);
+  api.setLive(b);const next=api.loadGlb(THREE,"rock");assert.equal(requests.length,2);
+  let disposed=0;const stale={traverse(fn){fn({geometry:{dispose(){disposed++;}},userData:{}});}};
+  requests[0].ok({scene:stale});assert.equal(await first,null);assert.equal(disposed,1);
+  const fresh={traverse(){}};requests[1].ok({scene:fresh});assert.equal(await next,fresh);assert.equal(b.glbSources.size,1);
+});
+test("all 19 existing asteroid cluster/giant/strange GLBs are in actual seeded plans",()=>{
+  const w=page(),K=w.BCMSectorKinds,S=w.BCMSectorSpace,seen=new Set();
+  const all=["clusters","giants","strange","strange2"].flatMap(k=>Array.from(K.ROCKS[k]));
+  assert.equal(all.length,19);
+  for(let x=-50;x<=50;x+=3)for(let y=-50;y<=50;y+=3){
+    const plan=S.layout(K.at(x,y));
+    for(const r of [...plan.rocks,...plan.features])if(all.includes(r.model)&&!r.boulder)seen.add(r.model);
+  }
+  assert.equal(seen.size,19);
+  for(const file of all)assert.equal(readFileSync(new URL("mini-sim/assets/mesh/"+file,ROOT)).readUInt32LE(0),0x46546c67);
+});
+
+test("a destroyed or detached hidden Tufa cannot attach a late GLB",()=>{
+  const src=read("mini-sim/assets/js/sector-space.js");
+  const block=src.slice(src.indexOf("Promise.all([loadGlb(THREE, LURKER_ROCK)"),src.indexOf("function dressLurker("));
+  assert.match(block,/live !== mine \|\| lk\.hp <= 0 \|\| lk\.obj\.parent !== mine\.group/);
+  assert.match(block,/dressLurker\(THREE, lk, res\[0\], res\[1\], L\)/);
+});
+
+
+test("Dec09 ONI atlas ownership shares a source per sector and retires stale loads",async()=>{
+ const code=src.slice(src.indexOf("  function loadOniAtlas("),src.indexOf("  /** A boulder mesh:"));
+ const api=Function("var live=null;var fileUrl=x=>x;var root={BCMOniBoulderAtlas:{bare:{file:'bare.webp'}}};"+code+";return {loadBoulderTex,loadOniAtlas,releaseOniAtlases,setLive:x=>live=x}")();
+ let callbacks=[],count=0;
+ const THREE={TextureLoader:class{load(url,ok,_,bad){count++;callbacks.push({ok,bad});}},sRGBEncoding:3001};
+ const tex=()=>({closed:0,dispose(){this.closed++}});
+ const a={runtime:{renderer:{capabilities:{getMaxAnisotropy:()=>2}}}};api.setLive(a);
+ const one=api.loadBoulderTex(THREE,"bare"),two=api.loadBoulderTex(THREE,"bare");
+ assert.equal(one,two);assert.equal(count,1);
+ const t=tex();callbacks.shift().ok(t);assert.equal(await one,t);assert.equal(t.anisotropy,2);
+ const late=api.loadOniAtlas(THREE,"late.webp",0);api.setLive(null);api.releaseOniAtlases(a);
+ const l=tex();callbacks.shift().ok(l);assert.equal(await late,null);assert.equal(l.closed,1);assert.equal(t.closed,1);
+ api.setLive({});const fail=api.loadBoulderTex(THREE,"bare");callbacks.shift().bad();assert.equal(await fail,null);
+ api.setLive({});const retry=api.loadBoulderTex(THREE,"bare");const next=tex();callbacks.shift().ok(next);assert.equal(await retry,next);
+});
+
+test("space flight damping is independent of frame subdivision below speed cap", () => {
+  const sim=read("mini-sim/assets/js/mini-sim.js");
+  const begin=sim.indexOf("  function flightCoefficients(");
+  const end=sim.indexOf("  function updatePhysics(",begin);
+  const C=vm.runInNewContext(sim.slice(begin,end)+"\nflightCoefficients");
+  const advance=(v,x,dt,drag)=>{const c=C(drag,dt);return [v*c.decay+4*c.impulse,x+v*c.impulse+4*c.distance];};
+  for(const drag of [0,0.1,2]){
+    const one=advance(3,0,0.3,drag);
+    let many=[3,0];for(let i=0;i<30;i++)many=advance(...many,0.01,drag);
+    assert.ok(Math.abs(one[0]-many[0])<1e-8);
+    assert.ok(Math.abs(one[1]-many[1])<1e-8);
+  }
+});
+test("fast swept hull finds first rock, near misses stay clear and glancing blows preserve tangent",()=>{
+  const S=page().BCMSectorSpace;
+  const v={x:20,y:4,z:0}, from={x:-10,y:0,z:0}, to={x:10,y:0,z:0};
+  const rocks=[{x:5,y:0,z:0,r:1},{x:0,y:0,z:0,r:1}];
+  const hit=S.firstRockContact(from,to,rocks,1,v);
+  assert.equal(hit.rock,rocks[1]);assert.ok(Math.abs(hit.time-0.4)<1e-8);
+  const out=S.rockResponse(v,hit);
+  assert.ok(Math.abs(out.x+6)<1e-8);assert.equal(out.y,4);assert.equal(out.speed,20);
+  assert.equal(S.firstRockContact({x:-10,y:3,z:0},{x:10,y:3,z:0},rocks,1,v),null);
+  assert.equal(S.firstRockContact({x:-2,y:0,z:0},{x:-4,y:0,z:0},rocks,1,{x:-2,y:0,z:0}),null);
+  const embedded=S.firstRockContact({x:0,y:0,z:0},{x:0,y:0,z:0},rocks,1,{x:0,y:0,z:0});
+  assert.ok(Number.isFinite(embedded.x));assert.ok(Math.abs(embedded.x)>2);
+});
+
+test("rock burst uses real r128 instancing, moves/shrinks fragments and releases buffers",()=>{
+  const ctx=vm.createContext({console,Math});
+  vm.runInContext(read("mini-sim/assets/js/three.min.js"),ctx);
+  const T=ctx.THREE;
+  assert.equal(T.REVISION,"128");
+  const code=read("mini-sim/assets/js/sector-space.js");
+  const functions=code.slice(code.indexOf("  function createRockBurst("),code.indexOf("  function updateRockShots("));
+  const F=vm.runInContext(functions+"\n({createRockBurst,updateDebrisBurst,disposeRockBurst})",ctx);
+  const b=F.createRockBurst(T,{x:10,y:20,z:30,tint:"#656565"},8,9);
+  assert.equal(b.mesh.isInstancedMesh,true);
+  assert.equal(b.mesh.count,9);
+  assert.equal(b.mesh.children.length,0);
+  assert.equal(b.mesh.frustumCulled,true);
+  const before=new T.Matrix4(),after=new T.Matrix4();
+  b.mesh.getMatrixAt(0,before);
+  assert.equal(F.updateDebrisBurst(b,0.9),true);
+  b.mesh.getMatrixAt(0,after);
+  assert.notDeepEqual(before.elements,after.elements);
+  assert.ok(after.getMaxScaleOnAxis()<before.getMaxScaleOnAxis());
+  assert.ok(b.material.emissiveIntensity<0.35);
+  assert.equal(F.updateDebrisBurst(b,0.8),false);
+  let disposed=0;
+  [b.mesh,b.geometry,b.material].forEach(o=>o.addEventListener("dispose",()=>disposed++));
+  const group=new T.Group();group.add(b.mesh);
+  F.disposeRockBurst(b);
+  assert.equal(group.children.length,0);
+  assert.equal(disposed,3);
 });

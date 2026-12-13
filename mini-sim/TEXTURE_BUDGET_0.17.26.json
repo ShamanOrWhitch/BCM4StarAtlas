@@ -1,0 +1,260 @@
+{
+  "version": "0.17.26",
+  "before": 3399994,
+  "after": 1088776,
+  "method": "2x2 box downsample, PNG CRC/Adler32 and pixel roundtrip",
+  "files": [
+    {
+      "path": "mini-sim/assets/hold-kits/plates/alien/floor.png",
+      "sha": "b32c0cb3adda4a814bda9ccec02cb83953e6d833",
+      "before": [
+        512,
+        512,
+        268697
+      ],
+      "after": [
+        256,
+        256,
+        88415
+      ]
+    },
+    {
+      "path": "mini-sim/assets/hold-kits/plates/alien/trim.png",
+      "sha": "80394eeb5fa44471887b497a6bb7ca1dbfd4b2fd",
+      "before": [
+        512,
+        64,
+        29869
+      ],
+      "after": [
+        256,
+        32,
+        11686
+      ]
+    },
+    {
+      "path": "mini-sim/assets/hold-kits/plates/alien/wall.png",
+      "sha": "2429c1e7ad50e89c7ac893c7a6ede78d36177f6a",
+      "before": [
+        512,
+        512,
+        275993
+      ],
+      "after": [
+        256,
+        256,
+        83816
+      ]
+    },
+    {
+      "path": "mini-sim/assets/hold-kits/plates/cargo/floor.png",
+      "sha": "98eab7b5dbbe55214aafe39b99aaf0cbfaa63983",
+      "before": [
+        512,
+        512,
+        296502
+      ],
+      "after": [
+        256,
+        256,
+        106282
+      ]
+    },
+    {
+      "path": "mini-sim/assets/hold-kits/plates/cargo/trim.png",
+      "sha": "9a0e25336e5324c16e210423754bd5c8f6d52878",
+      "before": [
+        512,
+        64,
+        29947
+      ],
+      "after": [
+        256,
+        32,
+        11970
+      ]
+    },
+    {
+      "path": "mini-sim/assets/hold-kits/plates/cargo/wall.png",
+      "sha": "180022d820f756636357e5e0782670361dcb0984",
+      "before": [
+        512,
+        512,
+        277421
+      ],
+      "after": [
+        256,
+        256,
+        86288
+      ]
+    },
+    {
+      "path": "mini-sim/assets/hold-kits/plates/common/floor.png",
+      "sha": "ac71ee54125c7c83f4e8e9b9604f69508e7ccff5",
+      "before": [
+        512,
+        512,
+        245539
+      ],
+      "after": [
+        256,
+        256,
+        81592
+      ]
+    },
+    {
+      "path": "mini-sim/assets/hold-kits/plates/common/trim.png",
+      "sha": "30d53170215d355220af0b92d24fb41e92511de1",
+      "before": [
+        512,
+        64,
+        29683
+      ],
+      "after": [
+        256,
+        32,
+        11366
+      ]
+    },
+    {
+      "path": "mini-sim/assets/hold-kits/plates/common/wall.png",
+      "sha": "2e7a71079598d9d4cbf7d4d404e03256e637a911",
+      "before": [
+        512,
+        512,
+        256286
+      ],
+      "after": [
+        256,
+        256,
+        78372
+      ]
+    },
+    {
+      "path": "mini-sim/assets/hold-kits/plates/fighter/floor.png",
+      "sha": "471032db05028334cb00fc14960a37545181a495",
+      "before": [
+        512,
+        512,
+        259802
+      ],
+      "after": [
+        256,
+        256,
+        84612
+      ]
+    },
+    {
+      "path": "mini-sim/assets/hold-kits/plates/fighter/trim.png",
+      "sha": "5e61055a684a340be39e3889a2addd13016c92ea",
+      "before": [
+        512,
+        64,
+        30246
+      ],
+      "after": [
+        256,
+        32,
+        11956
+      ]
+    },
+    {
+      "path": "mini-sim/assets/hold-kits/plates/fighter/wall.png",
+      "sha": "d76d490a269ff83aeceb8a1ebdc97a9ae69086e5",
+      "before": [
+        512,
+        512,
+        279905
+      ],
+      "after": [
+        256,
+        256,
+        79879
+      ]
+    },
+    {
+      "path": "mini-sim/assets/hold-kits/plates/science/floor.png",
+      "sha": "c94b18182481071b4043623e1af51ea72014a225",
+      "before": [
+        512,
+        512,
+        269524
+      ],
+      "after": [
+        256,
+        256,
+        85290
+      ]
+    },
+    {
+      "path": "mini-sim/assets/hold-kits/plates/science/trim.png",
+      "sha": "07b9520bae16cc29d8e0f4a07907eec7e785b783",
+      "before": [
+        512,
+        64,
+        29886
+      ],
+      "after": [
+        256,
+        32,
+        11441
+      ]
+    },
+    {
+      "path": "mini-sim/assets/hold-kits/plates/science/wall.png",
+      "sha": "fafbd2ab6d307cd688bdec73094c0c5d2678c087",
+      "before": [
+        512,
+        512,
+        283771
+      ],
+      "after": [
+        256,
+        256,
+        82236
+      ]
+    },
+    {
+      "path": "mini-sim/assets/hold-kits/plates/stealth/floor.png",
+      "sha": "dd96fa373e7767a4fd43a1b032ca82431ca9e8d3",
+      "before": [
+        512,
+        512,
+        250368
+      ],
+      "after": [
+        256,
+        256,
+        80543
+      ]
+    },
+    {
+      "path": "mini-sim/assets/hold-kits/plates/stealth/trim.png",
+      "sha": "ed10e36934823bb85ee7fb7ffdf8f3648f9434b4",
+      "before": [
+        512,
+        64,
+        29758
+      ],
+      "after": [
+        256,
+        32,
+        11323
+      ]
+    },
+    {
+      "path": "mini-sim/assets/hold-kits/plates/stealth/wall.png",
+      "sha": "e52dd0d567c1a284f85c8c4f770ad1b5665f15b3",
+      "before": [
+        512,
+        512,
+        256797
+      ],
+      "after": [
+        256,
+        256,
+        81709
+      ]
+    }
+  ]
+}

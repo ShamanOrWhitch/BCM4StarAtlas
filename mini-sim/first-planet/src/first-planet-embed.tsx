@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { DesertIsland } from "@/components/desert-island";
+import { DesertIsland, type IslandRaceReturn } from "@/components/desert-island";
 import { ShoalRace, type RaceFailure } from "@/components/shoal-race";
 import { SphereWorld } from "@/components/sphere-world";
 import { BattleWorld } from "@/components/battle-world";
 import { SectorWorld } from "@/components/sector-world";
 import { resolvePlanetId } from "@/game/island/planet";
+import { createTrainingChannel, trainingTracks, type TrainingTrack } from "@/game/bboy/training-music";
 import "./styles.css";
 
 type PlanetContext = {
@@ -13,6 +14,8 @@ type PlanetContext = {
   sessionSeed?: number;
   seed?: number;
   planetSeed?: number;
+  entryMode?: "atmosphere" | "tower";
+  arrivalShip?: import("@/game/sphere/orbis").ArrivalShip;
   /** Optional: first | pearce (MUD) | ioki (Ustur). Otherwise from the Warp sector. */
   planet?: string;
   /** For planet "sector": which open space sector to show (sector-kinds.js); else the Warp's current one. */
@@ -26,6 +29,7 @@ type PlanetContext = {
   raceAudioUrl?: string;
   /** SupaFlex, the tower hack on Orbis: plays while the hack lasts. */
   supaflexAudioUrl?: string;
+  trainingTracks?: TrainingTrack[];
   live?: boolean;
 };
 
@@ -69,9 +73,15 @@ function FirstPlanetApp({
 }) {
   const [mode, setMode] = useState<"island" | "race">(context.startMode === "race" ? "race" : "island");
   const [live, setLive] = useState(context.live !== false);
+  const islandReturn=useRef<IslandRaceReturn|null>(null);
   const planetMusicRef = useRef<HTMLAudioElement | null>(null);
   const raceMusicRef = useRef<HTMLAudioElement | null>(null);
   const hackMusicRef = useRef<HTMLAudioElement | null>(null);
+  const [tracks] = useState(() => trainingTracks(context.trainingTracks));
+  const [selectedTrack, setSelectedTrack] = useState(tracks[0]?.url || "");
+  const selectedTrackRef = useRef(selectedTrack);
+  const trainingActiveRef = useRef(false);
+  const [training] = useState(() => createTrainingChannel(url => new Audio(url)));
   // BUG-038 (owner 07.12 and 09.12.2026: A in the Tower started the First Planet track): the Tower preloads the
   // planet with live=false, and A reached its hidden Start. A planet in the background plays no music.
   // Checked in scripts/first-planet-background-music.test.mjs.
@@ -80,6 +90,7 @@ function FirstPlanetApp({
   useEffect(() => {
     if (live) return;
     [planetMusicRef.current, raceMusicRef.current, hackMusicRef.current].forEach((audio) => audio?.pause());
+    training.pause();
   }, [live]);
 
   useEffect(() => {
@@ -110,6 +121,7 @@ function FirstPlanetApp({
       if (planetAudio) planetAudio.volume = level;
       if (raceAudio) raceAudio.volume = level;
       if (hackAudio) hackAudio.volume = level;
+      training.setVolume(level);
     };
     const duck = (event: Event) => {
       tapeNear = Math.max(0, Math.min(1, Number((event as CustomEvent<number>).detail) || 0));
@@ -121,10 +133,13 @@ function FirstPlanetApp({
     };
     window.addEventListener("bcm:tape-near", duck);
     window.addEventListener("bcm:tape-focus", focus);
+    const trainingMute = (event: Event) => training.setMuted(!!(event as CustomEvent<{muted?: boolean}>).detail?.muted);
+    window.addEventListener("bcm:game-music-mute", trainingMute);
     syncAmbience();
     return () => {
       window.removeEventListener("bcm:tape-near", duck);
       window.removeEventListener("bcm:tape-focus", focus);
+      window.removeEventListener("bcm:game-music-mute", trainingMute);
       [planetAudio, raceAudio, hackAudio].forEach((audio) => {
         if (!audio) return;
         audio.pause();
@@ -134,6 +149,7 @@ function FirstPlanetApp({
       planetMusicRef.current = null;
       raceMusicRef.current = null;
       hackMusicRef.current = null;
+      training.dispose();
     };
   }, [context.audioUrl, context.raceAudioUrl, context.supaflexAudioUrl]);
 
@@ -152,13 +168,44 @@ function FirstPlanetApp({
 
   const startPlanetMusic = () => {
     raceMusicRef.current?.pause();
+    if (trainingActiveRef.current && tracks.length) {
+      if (liveRef.current) training.play(playTrack);
+      return;
+    }
     playTrack(planetMusicRef.current);
+  };
+  const selectTrainingTrack = (url: string) => {
+    if (!tracks.some(track => track.url === url)) return;
+    selectedTrackRef.current = url;
+    setSelectedTrack(url);
+    training.select(url);
+    if (trainingActiveRef.current && liveRef.current) training.play(playTrack);
+  };
+  const cycleTrainingTrack = (direction: number) => {
+    if (!tracks.length) return;
+    const index = tracks.findIndex(track => track.url === selectedTrackRef.current);
+    selectTrainingTrack(tracks[(Math.max(0, index) + direction + tracks.length) % tracks.length].url);
+  };
+  const trainingActive = (on: boolean) => {
+    const was = trainingActiveRef.current;
+    trainingActiveRef.current = on;
+    if (on && tracks.length) {
+      planetMusicRef.current?.pause();
+      raceMusicRef.current?.pause();
+      hackMusicRef.current?.pause();
+      training.select(selectedTrackRef.current);
+      if (liveRef.current) training.play(playTrack);
+    } else {
+      training.pause();
+      if (was) startPlanetMusic();
+    }
   };
 
   /** The tower hack began (true) or ended (false): its own track, then the planet's again. */
   const hackMusic = (on: boolean) => {
     const hack = hackMusicRef.current;
     if (on) {
+      training.pause();
       planetMusicRef.current?.pause();
       raceMusicRef.current?.pause();
       if (hack) { try { hack.currentTime = 0; } catch { /* not loaded yet */ } }
@@ -171,6 +218,7 @@ function FirstPlanetApp({
   };
 
   const startRaceMusic = () => {
+    training.pause();
     planetMusicRef.current?.pause();
     playTrack(raceMusicRef.current);
   };
@@ -193,7 +241,7 @@ function FirstPlanetApp({
     }));
   };
 
-  if (window.BCMMiniSimSession) window.BCMMiniSimSession.currentLocation = "first-planet";
+  if (live && window.BCMMiniSimSession) window.BCMMiniSimSession.currentLocation = "first-planet";
 
   // Owner 26.11.2026 (IDEA-033): Orbis is a whole sphere planet to fly over, not an island.
   // Owner 29.11.2026: an open space sector of its own kind (sector-kinds.js) instead of the test asteroid.
@@ -215,7 +263,7 @@ function FirstPlanetApp({
       hackMusicRef.current?.pause();
       window.dispatchEvent(new CustomEvent("bcm:planet:space-return", { detail: { planet: "orbis" } }));
     };
-    return <SphereWorld live={live} mode={context.mode ?? "single"} onReady={onReady} onLoadError={onLoadError} onStartAudio={startPlanetMusic} onHackAudio={hackMusic} onTakeoff={takeOff} />;
+    return <SphereWorld live={live} mode={context.mode ?? "single"} planetSeed={context.planetSeed} arrivalShip={context.entryMode === "atmosphere" ? context.arrivalShip : undefined} onReady={onReady} onLoadError={onLoadError} onStartAudio={startPlanetMusic} onHackAudio={hackMusic} onTakeoff={takeOff} />;
   }
 
   return mode === "race"
@@ -223,12 +271,21 @@ function FirstPlanetApp({
     : <DesertIsland
         context={context}
         live={live}
-        onRace={() => {
+        returnPoint={islandReturn.current}
+        onRace={(point) => {
+          islandReturn.current=point??null;
+          trainingActiveRef.current = false;
+          training.pause();
           planetMusicRef.current?.pause();
           setMode("race");
         }}
         onTowerEnter={enterTower}
         onStartAudio={startPlanetMusic}
+        trainingTracks={tracks}
+        selectedTrainingTrack={selectedTrack}
+        onTrainingActive={trainingActive}
+        onTrainingCycle={cycleTrainingTrack}
+        onTrainingPlay={() => { if (trainingActiveRef.current && liveRef.current) training.play(playTrack); }}
         onReady={onReady}
         onLoadError={onLoadError}
       />;

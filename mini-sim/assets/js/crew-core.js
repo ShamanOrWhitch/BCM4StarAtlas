@@ -293,7 +293,11 @@
     else if (state === "fall") a = 0.75 * out;
     else if (state === "jump-rise") a = -0.5 * mirror + 0.15 * out;
     else if (state === "land") a = 0.3 * out;
-    else if (state === "climb") a = swing * 1.6 + 0.6 * out;
+    else if (state === "climb") a = (1.3+.35*Math.sin(pose.actionPhase*2*Math.PI+out*Math.PI*.5))*out;
+    else if (state === "swim") a = Math.sin(pose.actionPhase*2*Math.PI+(out<0?Math.PI:0))*1.25;
+    else if (state === "repair") a = mirror*(1.02+.20*Math.sin(pose.actionPhase*2*Math.PI))+.14*out;
+    else if (state === "pump") a = mirror*(.72+.45*Math.sin(pose.actionPhase*2*Math.PI))+.12*out;
+    else if (state === "suppress" || state === "carry") a = mirror*.92+.12*out;
     else if (state === "melee-startup") a = -1.05 * mirror + 0.18 * out;
     else if (state === "melee-active" || state === "downward-active") a = 1.25 * mirror + 0.16 * out;
     else if (state === "melee-recovery") a = -0.42 * mirror + 0.1 * out;
@@ -333,14 +337,16 @@
     const layout = { shins: null, arms: parts.arms ? [forearm(parts.arms[0]), forearm(parts.arms[1])] : null, mirror: mirror };
     if (!parts.splittable) return layout;
     const side = (i) => {
-      const lift = i ? p.liftR : p.liftL;
+      const stroke=Math.sin((pose.actionPhase||0)*Math.PI*2+i*Math.PI);
+      const swim=pose.state==="swim",climb=pose.state==="climb"&&!pose.grip;
+      const lift = swim||climb ? Math.max(0,stroke)*.035 : (i ? p.liftR : p.liftL);
       return {
         x: parts.shinCenters[i] * mirror,
         top: 1 - parts.shinTop + lift,
         width: parts.shinWidths[i],
         height: parts.shinHeight * (i ? p.scaleR : p.scaleL),
         // Shin swings from the knee: forward through the stride, back on push-off.
-        rotation: -(i ? p.hipR : p.hipL) * 0.45 * mirror
+        rotation: swim||climb ? stroke*.28*mirror : -(i ? p.hipR : p.hipL) * 0.45 * mirror
       };
     };
     layout.shins = [side(0), side(1)];
@@ -363,27 +369,56 @@
      pose and two calls in one frame do not walk twice as fast.
      actor: { crew | profile, direction | facing, moving, grounded, vy, index }.
      Returns numbers only; the level positions the sprite. */
+  // IDEA-079: same analytic impulse as first-planet/src/game/spring.ts.
+  // Seconds, no DOM, THREE, wall clock or accumulated integration.
+  function dampedImpulse(age, velocity, frequency, damping, duration) {
+    if(!Number.isFinite(age)||age<=0||age>=duration||frequency<=0||damping<0)return 0;
+    const w=2*Math.PI*frequency;
+    const tail=Math.min(1,(duration-age)/(duration*.2));
+    return velocity/w*Math.sin(w*age)*Math.exp(-damping*age)*tail;
+  }
+
+  // A successful beam shot is the sole source of visual recoil.
+  // The combat clock freezes in hitstop.
+  function crewBeamRecoilRoll(player) {
+    const shot=player?.beamVisualImpulse;
+    if(!shot)return 0;
+    const roll=dampedImpulse(player.time-shot.at, shot.strength*20, 5, 9, .26);
+    return roll === 0 ? 0 : -shot.facing*Math.max(-.16,Math.min(.16,roll));
+  }
+
   function crewSpritePose(actor, dt, state) {
     const profile = actor.profile || readCrewProfile(actor.crew || actor);
     const motion = profile.motion || speciesMotion("", "");
     const rig = window.BCMCrewRig || null;
     const store = state || actor;
     const moving = !!actor.moving;
+    const grounded = actor.grounded !== false;
+    const seconds = Math.max(0,Number(dt)||0);
+    const walking = moving && grounded && !actor.hanging && !actor.climbing;
+    const speed = Number(actor.speed);
+    const speedKnown = Number.isFinite(speed);
+    const cadence = walking ? (speedKnown ? Math.max(.35,Math.min(2,speed/3.2)) : 1) : 0;
+    const targetStride = walking ? (speedKnown ? Math.max(.2,Math.min(1,speed/1.7)) : 1) : 0;
+    let stride=Number(store.bcmStride);
+    if(!Number.isFinite(stride))stride=targetStride;
+    stride+=(targetStride-stride)*(1-Math.exp(-seconds*(walking?14:12)));
+    if(!walking&&stride<.005)stride=0;
+    store.bcmStride=stride;
     const rigProfile = rig ? rig.rigProfile(profile.species, profile.sex) : null;
     let phase = Number(store.bcmWalkPhase);
     // Two Crew of the same race should not march in lockstep.
     if (!Number.isFinite(phase)) phase = ((Number(actor.index) || 0) * 0.37) % 1;
     phase = rig
-      ? rig.stepPhase(phase, dt, rigProfile, moving)
-      : (phase + Math.max(0, Number(dt) || 0) * (moving ? 1 : 0.2)) % 1;
+      ? rig.stepPhase(phase, dt, rigProfile, cadence || (stride>.02?.5:0))
+      : (phase + seconds * (cadence || .2)) % 1;
     store.bcmWalkPhase = phase;
-    const pose = rig ? rig.walkPose(phase, rigProfile) : null;
+    const pose = rig ? rig.walkPose(phase, rigProfile, grounded?stride:0) : null;
     const turn = phase * Math.PI * 2;
     const sway = Math.sin(turn);        // one shoulder roll per stride
     const bounce = Math.sin(turn * 2);  // the body rises at each footfall
-    const amp = moving ? 1 : 0.35;
+    const amp = grounded?stride:0;
     const hanging = !!actor.hanging;
-    const grounded = actor.grounded !== false;
     const velocityY = Number(actor.vy) || 0;
     const rising = !grounded && !hanging && velocityY > 0.35;
     const falling = !grounded && !hanging && velocityY < -0.35;
@@ -398,25 +433,32 @@
       "hitstop", "hitstun", "dodge", "melee-startup", "melee-active",
       "downward-active", "melee-recovery", "weapon-fire", "weapon-reload"
     ]);
-    const motionState = hanging ? "hang" : climbing ? "climb" : combatPoseStates.has(combatState) ? combatState
+    const activity = ["swim","repair","pump","suppress","carry"].includes(actor.action)?actor.action:"";
+    const motionState = climbing ? "climb" : hanging ? "hang" : activity || (combatPoseStates.has(combatState) ? combatState
       : rising ? "jump-rise" : falling ? "fall"
-      : landingRemaining > 0 ? "land" : moving ? (Number(actor.speed) >= 8 ? "run" : "walk") : "idle";
-    const squash = moving ? 1 + bounce * motion.squash : 1;
+      : landingRemaining > 0 ? "land" : moving ? (Number(actor.speed) >= 8 ? "run" : "walk") : "idle");
+    const actionRate={climb:1.15,swim:.9,repair:2.4,pump:1.3,suppress:.5,carry:.6}[motionState]||0;
+    const actionPhase=store.bcmActionState===motionState?Number(store.bcmActionPhase)||0:0;
+    store.bcmActionState=motionState;
+    store.bcmActionPhase=(actionPhase+seconds*actionRate)%1;
+    const squash = 1 + bounce * motion.squash * amp*.55;
     const direction = actor.direction !== undefined ? actor.direction : actor.facing;
     return {
       face: crewFace(direction, profile.species),
       phase: phase,
       pose: pose,
+      actionPhase:store.bcmActionPhase,
       state: motionState,
-      bob: hanging ? 0 : bounce * motion.bob * amp + (falling ? -0.06 : rising ? 0.025 : 0),
+      bob: hanging ? 0 : (grounded ? (pose?.bob||0)*.45 + Math.sin(turn)*.004*(1-amp) : 0) + (falling ? -0.025 : rising ? 0.012 : 0),
       scaleX: hanging ? 0.9 : falling ? 0.92 : rising ? 0.96 : motionState === "land" ? 1.06 : squash,
       scaleY: hanging ? 1.14 : falling ? 1.12 : rising ? 1.06 : motionState === "land" ? 0.92 : 1 / Math.max(0.82, squash),
-      rotation: hanging || climbing ? 0 : sway * motion.sway * amp,
+      rotation: hanging || climbing ? 0 : sway * motion.sway * amp*.65 + crewBeamRecoilRoll(actor.beamCombat),
       rising: rising,
       falling: falling,
       landing: motionState === "land",
       // Hanging from a ledge: stretched, still, no walk sway.
-      hanging: hanging
+      hanging: hanging,
+      grip: actor.grip || null
     };
   }
 
@@ -478,6 +520,25 @@
      place(along, y) → {x, y, z} (along = metres to the screen right of the figure centre),
      pose (an already computed crewSpritePose, so a level does not step twice),
      rotationScale (Tower rolls less), minWidth, maxWidth }. Returns the pose. */
+  // Sprite rotation is around its feet. Articulated limb anchors must use
+  // exactly the same transform or the knees/elbows detach during recoil.
+  function crewFigureJointPoint(x,y,angle) {
+    const c=Math.cos(angle),s=Math.sin(angle);
+    return {x:x*c-y*s,y:x*s+y*c};
+  }
+  // The full cutout and its derived segments belong to one view's texture.
+  // The shared source canvas stays cached; only the GPU wrappers are released.
+  function disposeCrewFigureTexture(texture) {
+    if(!texture)return;
+    const data=texture.userData||(texture.userData={});
+    if(data.bcmFigureDisposed)return;
+    data.bcmFigureDisposed=true;
+    const parts=data.bcmLegParts;
+    const maps=new Set([texture,parts?.bodyTexture,...(parts?.shinTextures||[]),...(parts?.arms||[]).map(a=>a?.texture)]);
+    for(const map of maps){try{map?.dispose?.();}catch(e){}}
+    delete data.bcmLegParts;
+  }
+
   function applyCrewFigure(THREE, sprite, legs, actor, dt, opts) {
     if (!sprite || !actor) return null;
     const o = opts || {};
@@ -506,9 +567,8 @@
     sprite.position.set(at.x, at.y, at.z);
     sprite.scale.set(width * pose.scaleX, height * pose.scaleY, 1);
     // Side views roll with the pose; Tower passes a smaller roll that follows the mirror.
-    if (sprite.material) {
-      sprite.material.rotation = o.rotationScale === undefined ? pose.rotation : pose.rotation * pose.face * o.rotationScale;
-    }
+    const bodyRotation=(Number(pose.rotation)||0)*(o.rotationScale===undefined?1:pose.face*o.rotationScale);
+    if (sprite.material) sprite.material.rotation=bodyRotation;
     const layout = crewFigureLayout(parts, pose);
     // Forearms join the figure's limb list as [2] and [3], so a level that hides or
     // disposes "the legs" handles them too. They draw over the body.
@@ -519,6 +579,7 @@
         arm.visible = false;
         arm.center.set(0.5, 1);
         arm.renderOrder = Math.max(Number(sprite.renderOrder) || 0, Number(legs[0].renderOrder) || 0) + 1;
+        if(sprite.material?.depthTest===false)arm.material.depthTest=false;
         if (parent && parent.add) parent.add(arm);
         legs.push(arm);
       });
@@ -535,10 +596,17 @@
         limb.material.needsUpdate = true;
       }
       mirrorMap(limb.material.map, layout.mirror);
-      const p = place(part.x * width * pose.scaleX, feetY + part.top * height * pose.scaleY);
+      const along = part.x * width * pose.scaleX;
+      const joint=crewFigureJointPoint(along,part.top*height*pose.scaleY,bodyRotation);
+      const p = place(joint.x,feetY+joint.y);
       limb.position.set(p.x, p.y, p.z);
-      limb.scale.set(part.width * width * pose.scaleX, part.height * height * pose.scaleY, 1);
-      limb.material.rotation = part.rotation;
+      const limbHeight = part.height * height * pose.scaleY;
+      const grip = pose.grip;
+      // Only the leading hand reaches the edge. The other arm keeps its normal pose.
+      const contact = isArm && grip && (!grip.pulling || grip.progress < 0.47) &&
+        along * grip.dir >= 0 ? crewGripPose(grip.edgeX-p.x, grip.top-p.y, limbHeight) : null;
+      limb.scale.set(part.width * width * pose.scaleX, contact ? contact.length : limbHeight, 1);
+      limb.material.rotation = contact ? contact.angle : part.rotation+bodyRotation;
       if (isArm && limb.center) limb.center.set(part.pivotX, 1);
     });
     return pose;
@@ -948,13 +1016,20 @@
      One table per kind of game; a level asks for its form and gets the gamepad → key mapping.
        island — walking and riding on a planet (First Planet, any planet; Opus fire on B)
        race   — Shoal Race: RT throttle, LT brake, A drift, X item
-     Stick and d-pad give W A S D in every form; Start is always Escape (pause).
+     Stick gives W A S D; d-pad moves in island/race, but is reserved for spells in Orbis flight.
      ------------------------------------------------------------------------- */
   const CONTROL_SCHEMES = {
     island: {
       title: "Остров",
       buttons: [[0, "Space"], [2, "KeyE"], [3, "KeyF"], [1, "KeyX"], [5, "ShiftLeft"], [4, "KeyQ"], [8, "KeyC"], [11, "KeyT"], [7, "KeyW"], [6, "KeyS"]],
       hint: "Стик — ходьба · A — прыжок/вверх · X — говорить · Y — сесть · RB — форсаж · Start — пауза"
+    },
+    orbis: {
+      title: "Орбис · полёт",
+      dpadMove: false,
+      altitudeAxis: true,
+      buttons: [[0, "Space"], [2, "KeyE"], [3, "KeyF"], [1, "KeyX"], [5, "ShiftLeft"], [4, "KeyQ"], [7, "KeyW"], [6, "KeyS"]],
+      hint: "Левый стик — полёт · правый стик ↑/↓ — высота · A — огонь · B — взлом · X/LB — сдвиг · Y — вниз · RT/LT — тяга/назад · RB — форсаж · крестовина — заклинания"
     },
     race: {
       title: "Гонка",
@@ -980,11 +1055,18 @@
     if (!pad) return keys;
     const x = Number(pad.axes && pad.axes[0]) || 0;
     const y = Number(pad.axes && pad.axes[1]) || 0;
-    if (x < -PAD_DEAD || padButtonDown(pad, 14)) keys.add("KeyA");
-    if (x > PAD_DEAD || padButtonDown(pad, 15)) keys.add("KeyD");
-    if (y < -PAD_DEAD || padButtonDown(pad, 12)) keys.add("KeyW");
-    if (y > PAD_DEAD || padButtonDown(pad, 13)) keys.add("KeyS");
-    controlScheme(form).buttons.forEach(function (pair) { if (padButtonDown(pad, pair[0])) keys.add(pair[1]); });
+    const scheme = controlScheme(form);
+    const dpad = scheme.dpadMove !== false;
+    if (x < -PAD_DEAD || (dpad && padButtonDown(pad, 14))) keys.add("KeyA");
+    if (x > PAD_DEAD || (dpad && padButtonDown(pad, 15))) keys.add("KeyD");
+    if (y < -PAD_DEAD || (dpad && padButtonDown(pad, 12))) keys.add("KeyW");
+    if (y > PAD_DEAD || (dpad && padButtonDown(pad, 13))) keys.add("KeyS");
+    if (scheme.altitudeAxis) {
+      const height = Number(pad.axes && pad.axes[3]) || 0;
+      if (height < -PAD_DEAD) keys.add("KeyR");
+      if (height > PAD_DEAD) keys.add("KeyF");
+    }
+    scheme.buttons.forEach(function (pair) { if (padButtonDown(pad, pair[0])) keys.add(pair[1]); });
     return keys;
   }
 
@@ -1007,6 +1089,11 @@
       if (score < bestScore) { bestScore = score; best = i; }
     });
     return best;
+  }
+
+  function controlHintKind() {
+    const kind=window.BCMInputDevice?.kind;
+    return kind==="pad"?"pad":kind==="touch"?"touch":"pointer";
   }
 
   function createCrewControls(options) {
@@ -1120,8 +1207,8 @@
           if (button(index)) state[action] = true;
         });
       }
-      Object.keys(states.gamepad).forEach((action) => set("gamepad", action, false));
-      Object.keys(state).forEach((action) => set("gamepad", action, true));
+      // Compare successive samples; a held button is not a new press at every poll.
+      validActions.forEach(action => set("gamepad", action, !!state[action]));
     }
 
     function analog(moveX, moveY) {
@@ -1142,7 +1229,10 @@
         moveY: clamp((held("down") ? 1 : 0) - (held("up") ? 1 : 0) + (Number(states.gamepad.axisY) || 0) + (Number(states.touch.axisY) || 0)),
         stickX: clamp((Number(states.gamepad.axisX) || 0) + (Number(states.touch.axisX) || 0)),
         stickY: clamp(-((Number(states.gamepad.axisY) || 0) + (Number(states.touch.axisY) || 0))),
+        // Physical pad presence still drives the existing per-player analog movement profile.
+        // Hint selection must never redefine player ownership or motion physics.
         gamepad: gamepadConnected,
+        hintKind: controlHintKind(),
         jump,
         jumpEdge: !!edges.jump,
         fire: held("fire"),
@@ -1176,28 +1266,118 @@
      actor: { x, y (feet), vy, facing, grounded, hang }
      input: { jumpEdge (jump pressed this frame), dir (-1, 0, +1) }
      Returns null (nothing to do) or { hang, x, y, vy, grounded, grabbed?, climbed?, dropped? }. */
-  const HANG_DROP = 1.62; // feet below the ledge top while hanging
-  function crewLedgeStep(actor, input, ledgeAt) {
-    const a = actor || {};
-    const i = input || {};
+  const HANG_DROP = 1.24;
+  const PULL_SECONDS = 0.72;
+  const smoothLedge = t => t * t * (3 - 2 * t);
+  function crewBodyDimensions(scale=1) {
+    const s=Math.max(.45,Math.min(1.2,Number(scale)||1));
+    return {scale:s,height:1.7*s,halfWidth:.32*s,hangDrop:HANG_DROP*s,
+      hangOffset:.34*s,standOffset:.45*s,reach:.72*s,tolerance:.48*s};
+  }
+  // Find the nearest *exposed edge* of a real load-bearing surface.
+  // Adjacent tiles on a continuous platform are not separate ledges.
+  function crewFindLedge(platforms,x,y,dir,scale=1) {
+    const d=crewBodyDimensions(scale);
+    let best=null,score=Infinity;
+    for(const p of platforms||[]){
+      if(p.gone||!Number.isFinite(p.y)||p.maxX-p.minX<d.standOffset+.04)continue;
+      const edgeX=dir>0?p.minX:p.maxX,dx=(edgeX-x)*dir;
+      const dy=p.y-d.hangDrop-y;
+      if(dx<d.halfWidth*.4||dx>d.reach||Math.abs(dy)>d.tolerance)continue;
+      if(platforms.some(other=>other!==p&&!other.gone&&Math.abs(other.y-p.y)<.02&&
+        edgeX-dir*.06>other.minX&&edgeX-dir*.06<other.maxX))continue;
+      const cost=Math.hypot(dx,dy);
+      if(cost<score){score=cost;best={top:p.y,edgeX};}
+    }
+    return best;
+  }
+  // Sample the swept body, not just the destination, with a bounded step.
+  function crewLedgeClear(x,y,toX,toY,dimensions,clear) {
+    if(typeof clear!=="function")return true;
+    const steps=Math.max(1,Math.ceil(Math.hypot(toX-x,toY-y)/.08));
+    for(let n=1;n<=steps;n++){
+      const f=n/steps;
+      if(!clear(x+(toX-x)*f,y+(toY-y)*f,dimensions))return false;
+    }
+    return true;
+  }
+  // Side-view mantle: feet clear the lip before the whole body crosses it.
+  // Scale reach and body clearance with the actual Crew proportions.
+  function crewLedgeStep(actor, input, ledgeAt, dt = 1 / 60, valid = () => true, clear) {
+    const a = actor || {}, i = input || {};
+    const stepDt = Math.max(0, Math.min(0.1, Number(dt) || 0));
+    const d=crewBodyDimensions(a.hang?.scale??a.bodyScale);
     if (a.hang) {
       const h = a.hang;
-      if (i.jumpEdge) {
-        return { hang: null, x: h.edgeX + h.dir * 0.45, y: h.top, vy: 0, grounded: true, climbed: true };
+      const dir = h.dir, top = h.top, edge = h.edgeX;
+      const drop = () => {
+        const x=edge-dir*d.standOffset,y=Math.min(Number(a.y),top-.05);
+        const safe=!clear||clear(x,y,d);
+        return {hang:null,x:safe?x:a.x,y:safe?y:a.y,vy:-1.2,grounded:false,dropped:true};
+      };
+      if (!valid(h) || Number(i.dir) === -dir || i.drop) return drop();
+      let elapsed = Math.max(0, Number(h.elapsed) || 0);
+      if (!h.pulling && !i.jumpEdge && !i.climb) {
+        const x=edge-dir*d.hangOffset,y=top-d.hangDrop;
+        return crewLedgeClear(a.x,a.y,x,y,d,clear)?{hang:h,x,y,vy:0,grounded:false}:drop();
       }
-      if (Number(i.dir) === -h.dir) {
-        return { hang: null, x: h.edgeX - h.dir * 0.6, y: h.top - HANG_DROP, vy: -0.5, grounded: false, dropped: true };
-      }
-      return { hang: h, x: h.edgeX - h.dir * 0.34, y: h.top - HANG_DROP, vy: 0, grounded: false };
+      elapsed = Math.min(PULL_SECONDS, elapsed + stepDt);
+      const t = elapsed / PULL_SECONDS;
+      const rise = smoothLedge(Math.min(1,t/0.76));
+      const over = smoothLedge(Math.max(0,(t-0.76)/0.24));
+      const x = edge + dir*(-d.hangOffset+(d.hangOffset+d.standOffset)*over);
+      const y = top-d.hangDrop+(d.hangDrop+0.055)*rise-0.055*over;
+      if(!crewLedgeClear(a.x,a.y,x,y,d,clear))return drop();
+      if (t >= 1) return {hang:null,x:edge+dir*d.standOffset,y:top,vy:0,grounded:true,climbed:true};
+      return {hang:{...h,pulling:true,elapsed,progress:t},x,y,vy:0,grounded:false};
     }
-    if (a.grounded || Number(a.vy) > 2.5 || typeof ledgeAt !== "function") return null;
-    const dir = Number(a.facing) < 0 ? -1 : 1;
-    const ledge = ledgeAt(Number(a.x) + dir * 0.5, Number(a.y), dir);
-    if (!ledge) return null;
-    const hang = { top: ledge.top, edgeX: ledge.edgeX, dir: dir };
-    return { hang: hang, x: ledge.edgeX - dir * 0.34, y: ledge.top - HANG_DROP, vy: 0, grounded: false, grabbed: true };
+    if (a.grounded || Number(a.vy)>2.5 || Number(a.regrab)>0 || typeof ledgeAt!=="function" || i.drop) return null;
+    const dir = Number(a.facing)<0?-1:1;
+    if (Number(i.dir)!==dir) return null;
+    const ledge = ledgeAt(Number(a.x)+dir*.5*d.scale,Number(a.y),dir,d.scale);
+    if (!ledge || Math.abs(ledge.edgeX-Number(a.x))>d.reach ||
+        Math.abs(ledge.top-d.hangDrop-Number(a.y))>d.tolerance) return null;
+    const hang = {top:ledge.top,edgeX:ledge.edgeX,dir,scale:d.scale,elapsed:0,pulling:false,progress:0};
+    const x=ledge.edgeX-dir*d.hangOffset,y=ledge.top-d.hangDrop;
+    if (!valid(hang)||!crewLedgeClear(a.x,a.y,x,y,d,clear)) return null;
+    return {hang,x,y,vy:0,grounded:false,grabbed:true};
   }
 
+  // A cut-out's forearm rotates about the elbow. Target the physical lip in
+  // world coordinates; cap the stretch so a short limb cannot become a rope.
+  function crewGripPose(dx,dy,length) {
+    const reach=Math.hypot(dx,dy);
+    if (!Number.isFinite(reach)||reach<0.001||!(length>0)) return null;
+    return {angle:Math.atan2(dx,-dy), length:Math.max(length*0.65,Math.min(length*1.25,reach))};
+  }
+
+  // Convert a panel-local hitbox once, at the scene boundary.
+  function crewWorldHitbox(box, originX) {
+    return {x0:Number(box.x0)+originX,x1:Number(box.x1)+originX,y0:Number(box.y0),y1:Number(box.y1)};
+  }
+  // Hitscan for a side-view weapon. Cover and the first physical target stop
+  // the beam. Distance is measured from the muzzle, not the player centre.
+  function crewTraceHorizontal(start, facing, range, targets, solidAt) {
+    const dir=facing<0?-1:1;
+    const max=Math.max(0,Number(range)||0);
+    let distance=max, target=null, blocked=false;
+    if (typeof solidAt==="function") {
+      const stride=0.04;
+      for(let d=0;d<=max;d+=stride) {
+        if(solidAt(start.x+dir*d,start.y)) {distance=d;blocked=true;break;}
+      }
+    }
+    for(const item of targets||[]) {
+      const b=item.box;
+      if(!b||start.y<b.y0||start.y>b.y1)continue;
+      const near=(dir>0?b.x0-start.x:start.x-b.x1);
+      const far=(dir>0?b.x1-start.x:start.x-b.x0);
+      if(far<0)continue;
+      const d=Math.max(0,near);
+      if(d<distance || (!blocked&&!target&&d===distance)) {distance=d;target=item;blocked=false;}
+    }
+    return {distance,x:start.x+dir*distance,y:start.y,target,blocked};
+  }
 
   /* One locomotion model for every character-driven mode. Levels provide
      geometry and gravity overrides; acceleration, braking, jump buffering,
@@ -1442,6 +1622,7 @@
       state.reloadUntil = 0;
     }
     state.nextShotAt = 0;
+    player.beamVisualImpulse=null;
     return profile;
   }
 
@@ -1466,7 +1647,13 @@
     return true;
   }
 
+  // A physical reaction outranks weapon actions in both combat adapters.
+  function crewCanAct(player) {
+    return player.hp > 0 && player.hitstunRemaining <= 0 && player.dodgeRemaining <= 0;
+  }
+
   function crewFireBeamWeapon(player, input) {
+    if (!crewCanAct(player)) return false;
     const profile = crewBeamWeaponProfile(player);
     const state = crewBeamWeaponState(player);
     if (!input.fire || state.reloadUntil > player.time || player.time < state.nextShotAt) return false;
@@ -1478,6 +1665,7 @@
     state.ammo = Math.max(0, state.ammo - 1);
     state.shots += 1;
     state.nextShotAt = player.time + profile.cooldown / 1000;
+    player.beamVisualImpulse={at:player.time,strength:profile.recoil,facing:player.facing<0?-1:1};
     player.recoil = Math.min(2.2, player.recoil + profile.recoil);
     player.vx = crewCombatClamp(player.vx - player.facing * profile.recoil * 0.055, -12, 12);
     player.events.push({
@@ -1547,7 +1735,8 @@
       beamWeaponType: "pointer",
       beamWeaponTier: 1,
       beamWeaponState: null,
-      weaponPoseRemaining: 0
+      weaponPoseRemaining: 0,
+      beamVisualImpulse:null
     };
   }
 
@@ -1581,15 +1770,29 @@
     player.events.push({ type: "attack-start", kind: kind, stage: stage });
   }
 
+  // A press during hitstop belongs to the current swing, not the render
+  // frame. Buffer only a bounded interval before the combo window.
+  const COMBO_INPUT_BUFFER = 0.13;
+  function bufferComboInput(player) {
+    const attack = player.attack;
+    if (!crewCanAct(player) || !attack || attack.kind !== "combo" ||
+        attack.stage >= COMBO.length || attack.queued) return;
+    if (attack.elapsed >= attack.spec.comboOpen - COMBO_INPUT_BUFFER &&
+        attack.elapsed <= attack.spec.comboClose) attack.bufferedCombo = true;
+  }
+
   function handleMeleeInput(player, input) {
-    if (!input.meleeEdge) return;
+    if (!crewCanAct(player)) return;
     if (!player.attack) {
-      if (player.hitstunRemaining <= 0 && player.dodgeRemaining <= 0) beginAttack(player, input);
+      if (input.meleeEdge) beginAttack(player, input);
       return;
     }
+    if (input.meleeEdge) bufferComboInput(player);
     const attack = player.attack;
-    if (attack.kind !== "combo" || attack.stage >= 3 || attack.queued) return;
-    if (attack.elapsed >= attack.spec.comboOpen && attack.elapsed <= attack.spec.comboClose) {
+    if (attack.kind !== "combo" || attack.stage >= COMBO.length || attack.queued) return;
+    if (attack.elapsed > attack.spec.comboClose) attack.bufferedCombo = false;
+    if (attack.bufferedCombo && attack.elapsed >= attack.spec.comboOpen && attack.elapsed <= attack.spec.comboClose) {
+      attack.bufferedCombo = false;
       attack.queued = true;
       player.events.push({ type: "combo-queued", stage: attack.stage + 1 });
     }
@@ -1643,13 +1846,15 @@
     const reach = attack.spec.reach * scale;
     const height = attack.spec.height * scale;
     const face = attack.facing;
-    const boxX = face > 0 ? player.x + 0.22 * scale : player.x - reach - 0.22 * scale;
+    const inner = 0.22 * scale;
+    const width = reach + inner;
+    const boxX = face > 0 ? player.x + inner : player.x - inner - width;
     player.hitbox = {
       kind: attack.kind,
       stage: attack.stage,
       x: boxX,
       y: player.y + attack.spec.y * scale,
-      w: reach + 0.22 * scale,
+      w: width,
       h: height,
       damage: attack.spec.damage,
       knockback: attack.spec.knockback
@@ -1669,6 +1874,7 @@
     player.frame += 1;
 
     if (player.hitstopRemaining > 0) {
+      if (intent.meleeEdge) bufferComboInput(player);
       player.hitstopRemaining = Math.max(0, player.hitstopRemaining - delta);
       updateState(player, 0);
       return player;
@@ -1685,11 +1891,8 @@
     player.weaponPoseRemaining = Math.max(0, player.weaponPoseRemaining - delta);
     finishReload(player, player.time);
     crewFinishBeamReload(player);
-    if (intent.reloadEdge) crewStartBeamReload(player, true);
-    if (intent.fire && crewFireBeamWeapon(player, intent)) player.weaponPoseRemaining = 0.12;
-
-    if (intent.moveX) player.facing = Math.sign(intent.moveX);
-    if (intent.dodgeEdge && player.dodgeCooldown <= 0 && player.hitstunRemaining <= 0) {
+    if (intent.moveX && crewCanAct(player)) player.facing = Math.sign(intent.moveX);
+    if (intent.dodgeEdge && player.dodgeCooldown <= 0 && crewCanAct(player)) {
       const canCancel = !player.attack || player.attack.elapsed >= player.attack.spec.startup + player.attack.spec.active * 0.65;
       if (canCancel) {
         player.attack = null;
@@ -1706,8 +1909,12 @@
       player.vx = approach(player.vx, 0, 12 * delta);
     }
     player.aimY = crewCombatClamp(intent.moveY, -1, 1);
+    if (crewCanAct(player)) {
+      if (intent.reloadEdge) crewStartBeamReload(player, true);
+      if (intent.fire && crewFireBeamWeapon(player, intent)) player.weaponPoseRemaining = 0.12;
+    }
     if (!player.grounded && player.vy < -0.35 && player.aimY > 0.55 &&
-        !player.downwardActive && player.time >= player.downwardReadyAt) {
+        crewCanAct(player) && !player.downwardActive && player.time >= player.downwardReadyAt) {
       player.downwardActive = true;
       player.downwardReadyAt = player.time + 0.9;
       player.events.push({ type: "downward-start", cooldown: 0.9 });
@@ -1716,10 +1923,10 @@
     advanceAttack(player, delta);
     updateCrewMeleeHitbox(player, opts);
     updateState(player, delta);
-    if (crewBeamWeaponState(player).reloadUntil > player.time) {
+    if (crewCanAct(player) && !player.attack && !player.downwardActive && crewBeamWeaponState(player).reloadUntil > player.time) {
       player.previousState = player.state;
       player.state = "weapon-reload";
-    } else if (player.weaponPoseRemaining > 0) {
+    } else if (crewCanAct(player) && !player.attack && !player.downwardActive && player.weaponPoseRemaining > 0) {
       player.previousState = player.state;
       player.state = "weapon-fire";
     }
@@ -1748,6 +1955,7 @@
   }
 
   function fireWeapon(player, input, now) {
+    if (!crewCanAct(player)) return;
     const profile = crewWeaponProfile(player);
     const state = crewWeaponState(player);
     if (!input.fire || now < state.nextShotAt || state.reloadUntil > now) return;
@@ -1869,6 +2077,7 @@
     player.frame += 1;
 
     if (player.hitstopRemaining > 0) {
+      if (intent.meleeEdge) bufferComboInput(player);
       player.hitstopRemaining = Math.max(0, player.hitstopRemaining - delta);
       updateState(player, 0);
       return player;
@@ -1883,16 +2092,16 @@
     player.recoil = Math.max(0, player.recoil - delta * 5.5);
     finishReload(player, player.time);
 
-    if (intent.moveX) player.facing = Math.sign(intent.moveX);
+    if (intent.moveX && crewCanAct(player)) player.facing = Math.sign(intent.moveX);
     player.aimY = crewCombatClamp(intent.moveY, -1, 1);
 
-    if (intent.switchWeaponEdge) {
+    if (intent.switchWeaponEdge && crewCanAct(player)) {
       player.weaponIndex = (player.weaponIndex + 1) % WEAPONS.length;
       player.events.push({ type: "weapon-switch", weapon: crewWeaponProfile(player).id });
     }
-    if (intent.reloadEdge) startReload(player, player.time, true);
+    if (intent.reloadEdge && crewCanAct(player)) startReload(player, player.time, true);
 
-    if (intent.dodgeEdge && player.dodgeCooldown <= 0 && player.hitstunRemaining <= 0) {
+    if (intent.dodgeEdge && player.dodgeCooldown <= 0 && crewCanAct(player)) {
       const canCancel = !player.attack || player.attack.elapsed >= player.attack.spec.startup + player.attack.spec.active * 0.65;
       if (canCancel) {
         player.attack = null;
@@ -2029,6 +2238,7 @@
     player.attack = null;
     player.downwardActive = false;
     player.dodgeRemaining = 0;
+    player.weaponPoseRemaining = 0;
     player.events.push({ type: "player-hit", invulnerable: player.invulnerableRemaining });
     return true;
   }
@@ -2066,6 +2276,7 @@
     player.hp = player.maxHp;
     player.invulnerableRemaining = Math.max(0, Number(invulnerabilitySeconds) || 0);
     if (window.BCMCrewCore?.motion?.land) window.BCMCrewCore.motion.land(player.feel);
+    player.beamVisualImpulse=null;
     player.events = [{ type: "player-respawn" }];
     return true;
   }
@@ -2104,6 +2315,7 @@
   window.BCMCrewCore = {
 
     motion: CREW_MOTION_API,
+    dampedImpulse: dampedImpulse,
     createCrewPlayer: createCrewPlayer,
     stepCrewPlayer: stepCrewPlayer,
     crewStepCombat: crewStepCombat,
@@ -2128,6 +2340,11 @@
     CREW_COMBAT_WEAPONS: WEAPONS,
     createCrewControls: createCrewControls,
     crewLedgeStep: crewLedgeStep,
+    crewBodyDimensions: crewBodyDimensions,
+    crewFindLedge: crewFindLedge,
+    crewGripPose: crewGripPose,
+    crewWorldHitbox: crewWorldHitbox,
+    crewTraceHorizontal: crewTraceHorizontal,
     speciesMotion: speciesMotion,
     crewSize: crewSize,
     facingFactor: facingFactor,
@@ -2145,6 +2362,8 @@
     padButtonDown: padButtonDown,
     nextMenuFocus: nextMenuFocus,
     applyCrewFigure: applyCrewFigure,
+    crewFigureJointPoint: crewFigureJointPoint,
+    disposeCrewFigureTexture: disposeCrewFigureTexture,
     officialCrewCutoutUrl: officialCrewCutoutUrl,
     crewCutout: crewCutout,
     requestCrewTexture: requestCrewTexture,

@@ -410,17 +410,18 @@ export function levelSpot(
     const span = groundSpan(px - half, px + half, pz - half, pz + half);
     return span.high - Math.max(span.low, -0.45);
   };
-  let best = { x, z, range: rough(x, z) };
-  if (best.range <= maxRange) return best;
+  type Site = { x: number; z: number; range: number };
+  let best: Site | null = allowed(x, z) ? { x, z, range: rough(x, z) } : null;
+  if (best && best.range <= maxRange) return best;
   for (let ring = 2; ring <= reach; ring += 2) {
-    let found: typeof best | null = null;
+    let found: Site | null = null;
     for (let k = 0; k < 12; k += 1) {
       const a = (k / 12) * Math.PI * 2;
       const px = x + Math.cos(a) * ring;
       const pz = z + Math.sin(a) * ring;
       if (!allowed(px, pz) || surfaceY(px, pz) < -0.2) continue; // not into the sea
       const range = rough(px, pz);
-      if (range < best.range) best = { x: px, z: pz, range };
+      if (!best || range < best.range) best = { x: px, z: pz, range };
       if (range <= maxRange && (!found || range < found.range)) found = { x: px, z: pz, range };
     }
     if (found) return found;

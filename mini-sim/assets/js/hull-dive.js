@@ -8,6 +8,72 @@
   ];
   const floor = -1.85;
   const ceil = 1.55;
+  const CLIMB_RAILS = [-4.1, 0, 4.1];
+  // Real water depth and handrails share the same movement for pad, keys and touch.
+  function holdCrewStep(player,input,water,dt,constrain) {
+    const ground=floor+.42, top=ceil-.2;
+    const wet=water>.42;
+    const rail=CLIMB_RAILS.find(x=>Math.abs(x-player.x)<.42);
+    const next={x:player.x,y:player.y,vy:player.vy||0,climbing:false};
+    const dx=Math.max(-1,Math.min(1,Number(input.dx)||0)),dy=Math.max(-1,Math.min(1,Number(input.dy)||0));
+    const moveX=x=>Math.max(-6,Math.min(6,constrain(player.x,x)));
+    if(!wet && rail!==undefined && Math.abs(dx)<.35 && (Math.abs(dy)>.08||player.climbing)){
+      next.x=moveX(player.x+(rail-player.x)*Math.min(1,dt*14));
+      next.y=Math.max(ground,Math.min(top,player.y+dy*1.55*dt));
+      next.vy=0;next.climbing=next.y>ground+.04||dy>0;
+    }else{
+      next.x=moveX(player.x+dx*(wet?1.7:2.5)*dt);
+      if(wet){
+        const surface=floor+water*3.15;
+        // Swim deliberately to the air above the water, then float at its surface.
+        const rest=Math.max(ground,Math.min(top,surface-.38));
+        next.vy=Math.abs(dy)>.08?dy*1.7:Math.max(-.7,Math.min(.7,(rest-player.y)*2));
+        next.y=Math.max(ground,Math.min(top,player.y+next.vy*dt));
+      }else{
+        next.vy=Math.max(-5,next.vy-9.8*dt);
+        next.y=Math.max(ground,player.y+next.vy*dt);
+        if(next.y<=ground)next.vy=0;
+      }
+    }
+    return next;
+  }
+  // The hold's animation describes achieved motion and completed work,
+  // not buttons pressed while blocked by a wall or occupied at a post.
+  function holdCrewVisualState(player,before,dt,water,activity,carrying) {
+    const dx=player.x-before.x,dy=player.y-before.y;
+    const speed=dt>0?Math.abs(dx)/dt:0;
+    const grounded=water<=.42&&!player.climbing&&player.y<=floor+.46;
+    const action=carrying?"carry":activity||((water>.42&&(Math.abs(dx)+Math.abs(dy)>.001))?"swim":"");
+    return {facing:Math.abs(dx)>.001?Math.sign(dx):player.facing,
+      moving:grounded&&speed>.025&&!activity,speed,grounded,
+      climbing:!!player.climbing,action,vy:player.vy||0};
+  }
+
+  function holdHeadSubmerged(y,water,height=1.42) {
+    return water>.015 && floor+water*3.15 > y+.16+Math.max(.2,height*.36);
+  }
+
+  function recoveryDestination(x, conditions, constrain) {
+    const safe=r=>r.air>=.3&&r.water<=.42&&r.fire<=.2&&r.smoke<=.65;
+    const room=x < -2 ? 0 : x < 2 ? 1 : 2;
+    if(safe(conditions[room]))return null;
+    // Only a physically reachable safe compartment is a refuge. In a
+    // sealed ship the crew must wait for rescue, not pass through a hatch.
+    return rooms.map((r,i)=>({i,x:(r.x0+r.x1)/2})).filter(r=>safe(conditions[r.i])&&Math.abs(constrain(x,r.x)-r.x)<.001)
+      .sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x))[0]??null;
+  }
+
+  // A conscious crewmate can tow an unconscious pilot by walking/swimming
+  // beside them toward a reachable refuge. No remote rescue through a hatch.
+  function rescueTow(patient,helper,input,safe,constrain) {
+    if(!safe||!helper||!input||helper.recovering||helper.survival?.read()?.incapacitated)return null;
+    if(Math.abs(patient.x-helper.x)>1.15||Math.abs(patient.y-helper.y)>.85||
+       Math.abs(constrain(patient.x,helper.x)-helper.x)>.001)return null;
+    const direction=Math.sign(safe.x-patient.x);
+    const dx=Math.max(-1,Math.min(1,Number(input.dx)||0));
+    if(!direction||dx*direction<.15)return null;
+    return {dx:dx*.55,dy:Math.max(-1,Math.min(1,Number(input.dy)||0))*.55};
+  }
 
   // Owner 30.11.2026 (IDEA-045, mini-sim/SHIP_REPAIR.md): the hold works on the ship's own damage, one state for
   // every game (window.BCMShipDamage, ship-damage-core.js). BCMHullRepairState stays as a view of it by compartment,
@@ -27,6 +93,7 @@
       c.waterLevel = ship.rooms[index].water;
       c.fireLevel = ship.rooms[index].fire;
       c.airLevel = ship.rooms[index].air;
+      c.smokeLevel = ship.rooms[index].smoke;
     });
     return repairState.compartments;
   };
@@ -141,7 +208,7 @@
     root.id = "bcm-hull-dive";
     root.style.cssText = "position:fixed;left:auto;top:auto;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:min(720px,58vw);height:min(365px,56vh);min-width:min(280px,calc(100vw - 20px));min-height:min(235px,calc(100vh - 20px));z-index:1000850;background:#07131c;border:1px solid rgba(103,201,225,.62);border-radius:15px;box-shadow:0 10px 36px rgba(0,0,0,.5);color:#e7eef2;font-family:Rajdhani,sans-serif;overflow:hidden;";
     root.innerHTML =
-      '<div style="position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:12px;pointer-events:none;z-index:10">' +
+      '<div data-hull-header style="position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:12px;pointer-events:none;z-index:10">' +
       '<div><div style="letter-spacing:.14em;font-size:10px;color:#c4a35a">' + say("ОТСЕК · РЕМОНТ", "COMPARTMENT · REPAIR") + '</div>' +
       '<div data-hull-status style="font-size:13px;margin-top:3px">' + say("ПРОВЕРЬ ВОДУ И КОРПУС", "CHECK WATER AND HULL") + '</div>' +
        '<progress data-hull-repair-progress max="1" value="0" hidden style="width:min(210px,36vw);height:13px;accent-color:#7cecff"></progress></div>' +
@@ -151,7 +218,7 @@
       '<div style="display:flex;gap:5px;pointer-events:auto;flex-wrap:wrap;max-width:min(64vw,520px)">' +
       '<button type="button" data-hull-control="left" aria-label="' + say("Идти влево", "Move left") + '">◀</button>' +
       '<button type="button" data-hull-control="right" aria-label="' + say("Идти вправо", "Move right") + '">▶</button>' +
-      '<button type="button" data-hull-control="up" aria-label="' + say("Плыть вверх", "Move up") + '">▲</button>' +
+      '<button type="button" data-hull-control="up" aria-label="' + say("Плыть / взобраться вверх", "Swim / climb up") + '">▲</button>' +
       '<button type="button" data-hull-control="down" aria-label="' + say("Плыть вниз", "Move down") + '">▼</button></div>' +
       '<div style="display:flex;gap:5px;pointer-events:auto;flex-wrap:wrap;max-width:min(72vw,560px);justify-content:flex-end">' +
       '<button type="button" data-hull-control="helm" aria-label="' + say("Штурвал", "Helm") + '">⌖</button>' +
@@ -159,8 +226,8 @@
       '<button type="button" data-hull-control="reload" aria-label="' + say("Боезапас", "Ammo") + '">▣</button>' +
       '<button type="button" data-hull-control="repair" aria-label="' + say("Ремонт", "Repair") + '">✚</button>' +
       '<button type="button" data-hull-control="pump" aria-label="' + say("Насос", "Pump") + '">◐</button></div></div>' +
-      '<div style="position:absolute;left:12px;right:12px;bottom:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px">' +
-      '<span data-hull-ox style="font-variant-numeric:tabular-nums">O2 100</span>' +
+      '<div data-hull-footer style="position:absolute;left:12px;right:12px;bottom:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px">' +
+      '<span data-hull-ox style="font-variant-numeric:tabular-nums">O2 —</span>' +
       '<span data-hull-weld>TOOLKITS</span>' +
       '<span data-hull-hazards style="font-variant-numeric:tabular-nums"></span>' +
       '<span data-hull-posts style="font-variant-numeric:tabular-nums"></span>' +
@@ -181,9 +248,13 @@
     const hazardsEl = root.querySelector("[data-hull-hazards]");
     const exitButton = root.querySelector("[data-hull-exit]");
     const device = window.BCMInputDevice;
+    let resizeCabinView = null;
     function updateExitHint() {
       const prefix = say("НАЗАД В ПОЛЁТ", "BACK TO FLIGHT");
-      const kind = device.kind;
+      const kind = device?.kind ?? (window.matchMedia?.("(pointer: coarse)").matches ? "touch" : "pointer");
+      const changed = root.dataset.hullInput !== kind;
+      root.dataset.hullInput = kind;
+      if (changed) resizeCabinView?.();
       const shortcut = kind === "pad" ? " · R3" : (kind === "touch" && window.matchMedia?.("(pointer: coarse)").matches) ? "" : " · U";
       const text = prefix + shortcut;
       if (exitButton.textContent !== text) exitButton.textContent = text;
@@ -193,7 +264,7 @@
       device.now();
       updateExitHint();
       stopExitHint = device.onChange(updateExitHint);
-    }
+    } else updateExitHint();
     const crewSelection = Array.isArray(window.BCMMiniCrewSelection?.players)
       ? window.BCMMiniCrewSelection.players.slice(0, 2)
       : [];
@@ -205,10 +276,26 @@
       { x: -4.75, y: floor + 0.42, facing: 1, sprite: null, texture: null, crew: crewSelection[0] || null, name: crewName(crewSelection[0], 0) },
       { x: 4.75, y: floor + 0.42, facing: -1, sprite: null, texture: null, crew: crewSelection[1] || null, name: crewName(crewSelection[1], 1) }
     ].slice(0, window.BCMMiniCrewSelection?.maxPlayers === 1 ? 1 : 2);
-    if (crewEl) crewEl.textContent = "CREW: " + players.map((player) => player.name).join(" / ");
+    // Same physical ship/seat identity as the strategic deck; no inferred legacy slot.
+    const survivalShip=core()?.shipInfo?.().id;
+    const selectionShip=window.BCMMiniCrewSelection?.shipId;
+    const voyageCore=window.BCMCalicoVoyageCore;
+    for(const player of players){
+      const id=survivalShip&&survivalShip===selectionShip&&player.crew
+        ?voyageCore?.crewSeatId?.(survivalShip,player.crew.shipSeat,player.crew.shipDuty):null;
+      player.survival=id?core()?.claimCrewSurvival?.(id):null;
+      player.recovering=false;player.climbing=false;player.vy=0;
+      const crewCore=window.BCMCrewCore;
+      player.bodyHeight=1.42*(crewCore?.crewSize(crewCore.readCrewProfile(player.crew).species)||1);
+    }
+    if (crewEl) {
+      crewEl.textContent = "P" + players.map((_, index) => index + 1).join(" / P");
+      crewEl.title = players.map((player) => player.name).join(" / ");
+    }
     let closed = false;
     let renderer = null;
     let scene = null;
+    let plateDressing = null;
     let frame = 0;
     let pointerInteraction = null;
     let viewResizeObserver = null;
@@ -222,6 +309,7 @@
       if (closed) return;
       closed = true;
       stopExitHint?.();
+      players.forEach(player=>player.survival?.release());
       core()?.save?.();
       // The caller decides whether the ship resumes mouse lock when the hold closes.
       cancelAnimationFrame(frame);
@@ -236,11 +324,19 @@
       clearHeldKeys();
       players.forEach((player) => {
         if (!player.sprite) return;
-        try { player.texture?.dispose?.(); } catch (e) {}
+        const release=window.BCMCrewCore?.disposeCrewFigureTexture||((t)=>t?.dispose?.());
+        release(player.texture);player.texture=null;
+        for(const limb of player.legs||[]){
+          try{limb.material.dispose?.();}catch(e){}
+          scene?.remove(limb);
+        }
+        player.legs=null;
         try { player.sprite.material.dispose?.(); } catch (e) {}
         if (scene) scene.remove(player.sprite);
         player.sprite = null;
       });
+      if (plateDressing) plateDressing.dispose();
+      clearKitSprites();
       if (scene && scene.traverse) {
         scene.traverse((object) => {
           if (object.geometry && typeof object.geometry.dispose === "function") object.geometry.dispose();
@@ -355,24 +451,20 @@
 
     repairState.sync();
     const water = repairState.compartments.map((item) => Math.max(0, Math.min(1, Number(item.waterLevel) || 0)));
-    const smoke = repairState.compartments.map((item) => Math.max(0, Math.min(1, Number(item.fireLevel) || 0)));
+    const smoke = repairState.compartments.map((item) => Math.max(0, Math.min(1, Number(item.smokeLevel) || 0)));
     const fire = repairState.compartments.map((item) => Math.max(0, Math.min(0.95, Number(item.fireLevel) || 0)));
     const air = repairState.compartments.map((item) => Math.max(0, Math.min(1, Number(item.airLevel ?? 1))));
     // Where the ship is: a breach vents air in space and floods on water (a landing on the sea, later).
     const medium = "space";
-    let oxygen = 100;
-    let pressure = 1;
+    let survivalCarry = 0;
+    const pressure = 1; // actual simulation time, no pressure/time cheat
     let won = false;
     let last = performance.now();
     const maxAmmo = 6;
     let ammo = maxAmmo;
-    let targetArmor = 3;
     let shotCooldown = 0;
     const reloadProgress = [0, 0];
     const reloadHeld = [false, false];
-    const laserShots = [];
-    let gunTarget = null;
-    let gunTargetRing = null;
     let actionStatus = "";
     let actionStatusUntil = 0;
     // Crew 1 starts at the helm. Ownership can move to any Crew at the helm station.
@@ -411,16 +503,48 @@
       return Object.keys(postOwner).find((id) => postOwner[id] === index) || null;
     }
     // Read only, for QA: the hold kit dressing the hold and the pictures it put in.
-    window.BCMHullDive.kit = () => ({ name: kitName, sprites: Object.keys(kitSprites), hiddenBoxes: stationProps.filter((m) => !m.visible).length });
+    window.BCMHullDive.kit = () => ({ name: kitName, sprites: Object.keys(kitSprites), hiddenBoxes: stationProps.filter((m) => !m.visible).length, plates: plateDressing ? plateDressing.current() : {} });
     // Read only, for QA and the HUD: where each crew member stands and what they hold.
     window.BCMHullDive.crew = () => players.map((player, index) => ({
-      x: +player.x.toFixed(2), station: stationAt(player),
+      x: +player.x.toFixed(2), y:+player.y.toFixed(2), climbing:!!player.climbing, station: stationAt(player),
       holds: helmOwner === index ? "helm" : postOf(index),
     }));
     /** X: leave the station held, or take the free station of the zone stood in. True when something happened. */
+    function localControl(player,index,pointX=null) {
+      const D=core();
+      if(!D||!player||player.recovering||player.survival?.read()?.incapacitated||helmOwner===index||postOf(index))return false;
+      const nearDoor=D.DOOR_X.findIndex(x=>Math.abs(x-player.x)<.55&&(pointX===null||Math.abs(x-pointX)<.4));
+      if(nearDoor>=0){
+        const closing=D.ship().bulkheads[nearDoor].open;
+        const x=D.DOOR_X[nearDoor];
+        if(closing&&players.some(p=>Math.abs(p.x-x)<.24)){
+          notifyStatus(say("Освободи проём переборки","Clear the hatch opening"),1800);return true;
+        }
+        D.toggleBulkhead(nearDoor);
+        notifyStatus(closing?say("Переборка герметизирована","Bulkhead sealed"):say("Переборка открыта","Bulkhead open"),1800);
+        return true;
+      }
+      for(const p of D.ship().parts){
+        if(p.kind!=="system"||!D.breakerStatus?.(p.id)?.tripped)continue;
+        if(Math.abs(p.x-player.x)>=.4||(pointX!==null&&Math.abs(pointX-p.x)>=.38)||!D.canReach(p,player.x,player.y))continue;
+        const ok=D.resetBreaker(p.id);
+        notifyStatus(ok?say("Автомат включён: ","Breaker reset: ")+p.name:
+          say("Автомат заблокирован — осуши отсек и почини систему","Breaker locked — drain compartment and repair system"),2400);
+        return true;
+      }
+      for(const id of ["pump","life"]){
+        const part=D.part(id);
+        if(Math.abs(part.x-player.x)<.4&&(pointX===null||Math.abs(pointX-part.x)<.38)){
+          const on=!D.ship().equipment[id];D.setEquipment(id,on);
+          notifyStatus((id==="pump"?say("Насос","Pump"):say("Жизнеобеспечение","Life support"))+" · "+(on?say("ВКЛ","ON"):say("ВЫКЛ","OFF")),1800);
+          return true;
+        }
+      }
+      return false;
+    }
     function takePost(index) {
       const player = players[index];
-      if (!player) return false;
+      if (!player || player.recovering || player.survival?.read()?.incapacitated) return false;
       if (helmOwner === index) {
         helmOwner = -1;
         pilotMode = false;
@@ -433,9 +557,10 @@
         notifyStatus(say("Пост «", "Post ") + POST_NAMES[held] + say("» свободен.", " is free."), 1800);
         return true;
       }
+      if (localControl(player,index)) return true;
       const id = stationAt(player);
       if (!id) {
-        notifyStatus(say("Встань в зону поста (подсвечена на полу): штурвал, радар, орудие или щиты — и нажми X.", "Stand in a post's zone (lit on the floor): helm, radar, gun or shields — and press X."), 2400);
+        notifyStatus(say("Подойди к посту, переборке, насосу или жизнеобеспечению и нажми X.", "Approach a station, hatch, pump or life support and press X."), 2400);
         return false;
       }
       const station = STATIONS.find((st) => st.id === id);
@@ -462,7 +587,6 @@
     let helmToggleWasDown = [false, false];
     let enginePower = 0;
     let flightHeading = 0;
-    let flightTime = 0;
 
     function notifyStatus(message, duration) {
       actionStatus = String(message || "");
@@ -474,8 +598,9 @@
         const connected = navigator.getGamepads
           ? [...navigator.getGamepads()].filter((pad) => pad && pad.connected).sort((a, b) => a.index - b.index)
           : [];
-        // One pad is Player 2 so keyboard Player 1 remains independently usable.
-        // With two pads each Crew gets its own controller.
+        // On a one-seat ship the only pad belongs to the only live avatar.
+        // On two-seat ships preserve keyboard P1 + pad P2, or two independent pads.
+        if (players.length === 1) return [connected[0] || null, null];
         if (connected.length === 1) return [null, connected[0]];
         return [connected[0] || null, connected[1] || null];
       } catch (e) {
@@ -493,7 +618,7 @@
         y: Math.max(-1, Math.min(1, axis(axes[1] || 0) + (button(13) ? 1 : 0) - (button(12) ? 1 : 0))),
         repair: button(0),
         pump: button(1),
-        shoot: button(2),
+        shoot: button(2) || button(7),
         reload: button(3),
         helm: button(4)
       };
@@ -507,10 +632,8 @@
           dy: Math.max(-1, Math.min(1, (keys.w ? 1 : 0) - (keys.s ? 1 : 0) - pad.y)),
           repair: !!(keys.f || pad.repair),
           pump: !!(keys.e || pad.pump),
-          // Keep the existing keyboard-only weapon/reload mapping; pads are
-          // assigned to independent Crew movement and repair/pump actions.
-          shoot: !!keys.space,
-          reload: !!keys.r,
+          shoot: !!(keys.space || pad.shoot),
+          reload: !!(keys.r || pad.reload),
           helm: !!(keys.x || pad.helm)
         };
       }
@@ -519,31 +642,34 @@
         dy: Math.max(-1, Math.min(1, (keys.arrowup ? 1 : 0) - (keys.arrowdown ? 1 : 0) - pad.y)),
         repair: !!(keys.period || pad.repair),
         pump: !!(keys.shift || pad.pump),
-        shoot: !!keys.enter,
-        reload: !!keys.slash,
+        shoot: !!(keys.enter || pad.shoot),
+        reload: !!(keys.slash || pad.reload),
         helm: !!(keys.x || pad.helm)
       };
     }
 
     function makeHullSideTexture(THREE, english = false) {
       const canvas = document.createElement("canvas");
-      canvas.width = 1536;
-      canvas.height = 384;
+      const logicalWidth=1536,logicalHeight=384;
+      canvas.width=logicalWidth/2;
+      canvas.height=logicalHeight/2;
       const ctx = canvas.getContext("2d");
       if (!ctx) return null;
-      const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      // Preserve the authored wall layout in logical coordinates at half resolution.
+      ctx.scale(.5,.5);
+      const gradient = ctx.createLinearGradient(0, 0, 0, logicalHeight);
       gradient.addColorStop(0, "#567282");
       gradient.addColorStop(0.18, "#243f50");
       gradient.addColorStop(0.75, "#102534");
       gradient.addColorStop(1, "#07141e");
       ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = "#8ca7b2"; ctx.fillRect(0, 18, canvas.width, 10);
-      ctx.fillStyle = "#07131c"; ctx.fillRect(0, 34, canvas.width, 5);
-      ctx.fillRect(0, 336, canvas.width, 20);
-      ctx.fillStyle = "#537384"; ctx.fillRect(0, 359, canvas.width, 8);
+      ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+      ctx.fillStyle = "#8ca7b2"; ctx.fillRect(0, 18, logicalWidth, 10);
+      ctx.fillStyle = "#07131c"; ctx.fillRect(0, 34, logicalWidth, 5);
+      ctx.fillRect(0, 336, logicalWidth, 20);
+      ctx.fillStyle = "#537384"; ctx.fillRect(0, 359, logicalWidth, 8);
       ctx.fillStyle = "rgba(4,12,18,.62)";
-      ctx.fillRect(0, 42, canvas.width, 280);
+      ctx.fillRect(0, 42, logicalWidth, 280);
       for (let i = 0; i < 3; i += 1) {
         const x = i * 512;
         ctx.fillStyle = i === 1 ? "#182d3a" : "#1b3443";
@@ -578,16 +704,19 @@
       ctx.fillStyle = "#eab85c";
       for (let i = 0; i < 12; i += 1) {
         ctx.fillRect(i * 18, 0, 9, 14);
-        ctx.fillRect(canvas.width - 216 + i * 18, 370, 9, 14);
+        ctx.fillRect(logicalWidth - 216 + i * 18, 370, 9, 14);
       }
       const texture = new THREE.CanvasTexture(canvas);
+      texture.generateMipmaps=false;
+      texture.minFilter=THREE.LinearFilter;
+      texture.magFilter=THREE.LinearFilter;
       return setCrewTextureColorSpace(THREE, texture);
     }
 
     let waters = [];
     let smokeParticles = [];
     let waterBubbles = [];
-    let fireRing = null;
+    const flames = [], doorMeshes = [];
     let breach = null;
     let externalHoleMeshes = [];
     const partMeshes = {};
@@ -596,17 +725,32 @@
     const stationProps = [];
     const kitSprites = {};
     let kitName = "";
+    let kitGeneration = 0;
+    const kitMaps = new Set();
+    const stationFallbacks = {};
+    function clearKitSprites() {
+      kitGeneration++;
+      Object.keys(kitSprites).forEach(key => {
+        const mesh=kitSprites[key];
+        if(scene)scene.remove(mesh);
+        mesh.geometry.dispose();mesh.material.dispose();delete kitSprites[key];
+      });
+      kitMaps.forEach(map=>map.dispose());kitMaps.clear();
+      stationProps.forEach(m=>{m.visible=true;});
+    }
     function kitSprite(THREE, tex, atlas, item, width, maxH) {
       const r = atlas.items[item];
       if (!r) return null;
       let w = width, h = width * r[5] / Math.max(1, r[4]);
       if (h > maxH) { w *= maxH / h; h = maxH; }
-      const map = tex.clone();
-      map.needsUpdate = true;
-      map.offset.set(r[0], 1 - r[3]);
-      map.repeat.set(r[2] - r[0], r[3] - r[1]);
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
-        new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.04, depthWrite: false }));
+      const geometry = new THREE.PlaneGeometry(w, h);
+      const uv=geometry.attributes.uv;
+      for(let i=0;i<uv.count;i++){
+        const coords=window.BCMHoldKits.spriteUV(r,uv.getX(i),uv.getY(i));
+        uv.setXY(i,coords[0],coords[1]);
+      }
+      const mesh = new THREE.Mesh(geometry,
+        new THREE.MeshBasicMaterial({ map:tex, transparent: true, alphaTest: 0.04, depthWrite: false }));
       mesh.userData.size = [w, h];
       return mesh;
     }
@@ -619,15 +763,39 @@
       const name = K.kitFor(ship);
       if (name === kitName) return;
       kitName = name;
-      Object.keys(kitSprites).forEach((k) => { scene.remove(kitSprites[k]); delete kitSprites[k]; });
+      if (plateDressing) plateDressing.set(name);
+      clearKitSprites();
+      const generation=kitGeneration;
+      const current=()=>!closed&&scene&&generation===kitGeneration;
       const loader = new THREE.TextureLoader();
       const textures = {};
       // A copy of a texture made before its image loaded stays empty: the pictures are cut once the atlas is in.
-      const texFor = (kit) => textures[kit] || (textures[kit] = new Promise((done) => loader.load(K.url(kit), done, undefined, () => {
-        // Say so: without the atlas the hold keeps its box placeholders.
-        try { console.warn("BCM hold kit atlas did not load:", kit, K.url(kit)); } catch (e) {}
-        done(null);
-      })));
+      const texFor = (kit) => textures[kit] || (textures[kit] = new Promise((done) => {
+        const url=K.url(kit);
+        if(!url){done(null);return;}
+        loader.load(url, source=>{
+          try{
+            const size=K.atlasSize(source.image?.width,source.image?.height);
+            if(!current()||!size){done(null);return;}
+            const canvas=document.createElement("canvas");
+            [canvas.width,canvas.height]=size;
+            const ctx=canvas.getContext("2d");
+            if(!ctx){done(null);return;}
+            ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+            ctx.drawImage(source.image,0,0,...size);
+            const map=new THREE.CanvasTexture(canvas);
+            if(THREE.SRGBColorSpace!==undefined)map.colorSpace=THREE.SRGBColorSpace;
+            else if(THREE.sRGBEncoding!==undefined)map.encoding=THREE.sRGBEncoding;
+            // No mipmap bleed between the small packed pictures.
+            map.generateMipmaps=false;map.minFilter=THREE.LinearFilter;
+            map.name="hold-atlas:"+kit;kitMaps.add(map);done(map);
+          }catch(error){done(null);}
+          finally{source.dispose();}
+        },undefined,()=>{
+          try { console.warn("BCM hold kit atlas did not load:", kit, url); } catch (e) {}
+          done(null);
+        });
+      }));
       // Where each post and system stands (on the floor at its place), and the dressing.
       const PLACE = [
         { role: "helm", x: -4.75, w: 1.75 }, { role: "radar", x: -2.9, w: 0.95 }, { role: "pump", x: -1.3, w: 0.6 },
@@ -636,7 +804,7 @@
       ];
       const put = (key, kit, item, x, y, w, maxH, z, hang) => texFor(kit).then((tex) => {
         const atlas = K.atlas[kit];
-        if (!atlas || !tex || kitName !== name || !scene) return;
+        if (!atlas || !tex || !current()) return;
         const mesh = kitSprite(THREE, tex, atlas, item, w, maxH);
         if (!mesh) return;
         const h = mesh.userData.size[1];
@@ -645,7 +813,7 @@
         mesh.renderOrder = 2;
         scene.add(mesh);
         kitSprites[key] = mesh;
-        stationProps.forEach((m) => { m.visible = false; });
+        (stationFallbacks[key]||[]).forEach(m=>{m.visible=false;});
       });
       PLACE.forEach((p) => {
         const pick = K.pick(name, p.role);
@@ -656,7 +824,7 @@
       if (crates[1] !== undefined) put("crate-1", name, crates[1], -5.88, floor - 0.02, 0.46, 0.6, 0.5);
       K.list(name, "lamps").slice(0, 3).forEach((i, n) => put("lamp-" + n, name, i, [-4.1, 0, 4.1][n], ceil - 0.02, 0.32, 0.5, 0.45, true));
       K.list(name, "pipes").slice(0, 2).forEach((i, n) => put("pipe-" + n, name, i, [-0.35, 4.1][n], ceil - 0.25, 2.2, 0.45, 0.35, true));
-      stationProps.forEach((m) => { m.visible = false; });
+      // Each fallback stays visible until its corresponding sprite arrives.
     }
     let airShades = [];
     if (THREE && view) {
@@ -669,13 +837,20 @@
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setClearColor(0x07131c, 1);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-      const resizeCabinView = () => {
+      resizeCabinView = () => {
         const width = Math.max(1, view.clientWidth || 430);
         const height = Math.max(1, view.clientHeight || 330);
         // Compact inset: scripts/minisim-ui-layer-regression.mjs, scripts/hull-english-copy.test.mjs,
       // scripts/minisim-ui-dialogue.test.mjs and the actual bounds in scripts/hold-repair-probe.mjs.
-      const TOP_PX = 48, BOTTOM_PX = 84;          // the title above; the controls and status rows below
-        const Y0 = floor - 0.2, Y1 = 3.0, X = 6.45;    // the hold from its floor to the gun lane, wall to wall
+      // Reserve actual visible HUD bounds, not a permanent 132px of chrome.
+        const bounds = view.getBoundingClientRect();
+        const header = root.querySelector("[data-hull-header]").getBoundingClientRect();
+        const footer = root.querySelector("[data-hull-footer]").getBoundingClientRect();
+        const controls = root.querySelector("[data-hull-controls]").getBoundingClientRect();
+        const TOP_PX = Math.max(24, header.bottom - bounds.top + 4);
+        const BOTTOM_PX = Math.max(20, bounds.bottom - footer.top + 4,
+          root.dataset.hullInput === "touch" ? bounds.bottom - controls.top + 4 : 0);
+        const Y0 = floor - 0.2, Y1 = 2.1, X = 6.45;    // physical cabin, not a synthetic gun target lane
         const band = Math.max(60, height - TOP_PX - BOTTOM_PX);
         const upp = Math.max((Y1 - Y0) / band, (2 * X) / width);
         const mid = (Y0 + Y1) / 2;
@@ -690,11 +865,15 @@
       if (typeof ResizeObserver === "function") {
         viewResizeObserver = new ResizeObserver(resizeCabinView);
         viewResizeObserver.observe(view);
+        for (const selector of ["[data-hull-header]", "[data-hull-footer]", "[data-hull-controls]"])
+          viewResizeObserver.observe(root.querySelector(selector));
       }
       view.appendChild(renderer.domElement);
-      scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+      const cabinLight=new THREE.AmbientLight(0xffffff,0.85);scene.add(cabinLight);root._cabinLight=cabinLight;
       const hullTexture = makeHullSideTexture(THREE, en);
       const hullMaterial = new THREE.MeshStandardMaterial({ map: hullTexture, color: 0xffffff, metalness: 0.42, roughness: 0.5 });
+      const plateMaterials = { floor: hullMaterial.clone(), wall: hullMaterial, trim: hullMaterial.clone() };
+      if (window.BCMHoldKits?.createPlateDressing) plateDressing = window.BCMHoldKits.createPlateDressing(THREE, plateMaterials);
       // Solid cabin. The ship is not necessarily beside the Ring, so the hold
       // must not be a window onto it.
       [
@@ -704,7 +883,7 @@
         { w: 2.35, h: 1.38, x: 0, y: 0 },
         { w: 5.25, h: 1.38, x: 3.775, y: 0 }
       ].forEach((piece) => {
-        const panel = new THREE.Mesh(new THREE.BoxGeometry(piece.w, piece.h, 0.4), hullMaterial);
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(piece.w, piece.h, 0.4), plateMaterials[piece.y < -1 ? "floor" : piece.y > 1 ? "trim" : "wall"]);
         panel.position.set(piece.x, piece.y, 0);
         scene.add(panel);
       });
@@ -734,6 +913,8 @@
       addHullPart(new THREE.BoxGeometry(0.54, 0.1, 0.08), hullScreen, -4.5, -0.49, 0.69);
       addHullPart(new THREE.TorusGeometry(0.22, 0.045, 7, 20), hullMetal, -4.85, -0.08, 0.64);
 
+      stationFallbacks.helm=scene.children.slice(propsFrom);
+      const gunPropsFrom=scene.children.length;
       // Central gun mount and magazine: this is a playable station, not just decoration.
       addHullPart(new THREE.CylinderGeometry(0.34, 0.4, 0.18, 12), hullMetal, 0, 1.96, 0.45);
       addHullPart(new THREE.BoxGeometry(1.15, 0.15, 0.18), hullDark, -0.3, 2.11, 0.62);
@@ -743,6 +924,8 @@
       }
       addHullPart(new THREE.BoxGeometry(0.62, 0.09, 0.08), hullScreen, 0, -0.48, 0.68);
 
+      stationFallbacks.gun=scene.children.slice(gunPropsFrom);
+      const enginePropsFrom=scene.children.length;
       // Engineering panel and crossed repair tools.
       addHullPart(new THREE.BoxGeometry(1.1, 0.55, 0.2), hullMetal, 4.45, -0.85, 0.48);
       addHullPart(new THREE.BoxGeometry(0.74, 0.28, 0.12), hullDark, 4.45, -0.49, 0.61);
@@ -750,17 +933,28 @@
       addHullPart(new THREE.BoxGeometry(0.55, 0.07, 0.08), hullAmber, 4.45, -0.15, 0.64, 0.62);
       addHullPart(new THREE.BoxGeometry(0.55, 0.07, 0.08), hullMetal, 4.45, -0.15, 0.65, -0.62);
 
+      stationFallbacks.engine=scene.children.slice(enginePropsFrom);
       stationProps.push(...scene.children.slice(propsFrom));
-      // A visible asteroid marks the forward gun lane. No ring is drawn in the hold.
-      gunTarget = addHullPart(new THREE.DodecahedronGeometry(0.28, 0), hullMetal, 0.7, 2.62, 0.78);
-      rooms.forEach((room, index) => {
-        if (index === 0) return;
-        const wall = new THREE.Mesh(
-          new THREE.BoxGeometry(0.12, 2.2, 0.5),
-          new THREE.MeshStandardMaterial({ color: 0x8aa0b0 })
-        );
-        wall.position.set(room.x0, 0.55, 0.1);
-        scene.add(wall);
+      // Access rails are part of the compartment, not a station kit decoration.
+      for(const x of CLIMB_RAILS){
+        for(const side of [-1,1])addHullPart(new THREE.BoxGeometry(.045,2.8,.09),hullMetal,x+side*.18,floor+1.4,.38);
+        for(let rung=0;rung<9;rung++)addHullPart(new THREE.BoxGeometry(.4,.045,.11),hullMetal,x,floor+.25+rung*.3,.41);
+      }
+      // Sliding bulkheads with reinforced guide rails and visible sealing status.
+      [-2,2].forEach((x,index)=>{
+        const frameMat=new THREE.MeshStandardMaterial({color:0x506678,metalness:.75,roughness:.38});
+        addHullPart(new THREE.BoxGeometry(.23,3.4,.46),frameMat,x,(floor+ceil)/2,.24);
+        const panel=new THREE.Group();panel.position.set(x,floor,.52);
+        const shell=new THREE.Mesh(new THREE.BoxGeometry(.32,2.65,.22),new THREE.MeshStandardMaterial({color:0x273c4b,metalness:.65,roughness:.42}));
+        shell.position.y=1.325;panel.add(shell);
+        for(let j=0;j<5;j++){
+          const rib=new THREE.Mesh(new THREE.BoxGeometry(.36,.12,.27),frameMat);
+          rib.position.y=.28+j*.49;panel.add(rib);
+        }
+        const warning=new THREE.Mesh(new THREE.BoxGeometry(.35,.18,.28),new THREE.MeshBasicMaterial({color:0xd4aa4c}));
+        warning.position.y=.13;panel.add(warning);scene.add(panel);
+        const lamp=addHullPart(new THREE.BoxGeometry(.34,.13,.12),new THREE.MeshBasicMaterial({color:0x64dba0}),x,ceil-.12,.65);
+        doorMeshes.push({panel,lamp});
       });
       waters = rooms.map((room) => {
         const mesh = new THREE.Mesh(
@@ -803,13 +997,20 @@
         scene.add(mesh);
         return mesh;
       });
-      fireRing = new THREE.Mesh(
-        new THREE.TorusGeometry(0.34, 0.022, 6, 18),
-        new THREE.MeshBasicMaterial({ color: 0x7cecff, transparent: true, opacity: 0.18, depthWrite: false })
-      );
-      fireRing.position.set(0, floor + 0.15, 0.49);
-      fireRing.visible = true;
-      scene.add(fireRing);
+      // Local fires in every compartment: animated tongues of flame, not a cyan ring.
+      rooms.forEach((room,roomIndex)=>{
+        const group=new THREE.Group();group.position.set((room.x0+room.x1)/2,floor+.12,.67);
+        const shape=new THREE.Shape();shape.moveTo(-.16,0);shape.quadraticCurveTo(-.26,.30,.01,.72);shape.quadraticCurveTo(.04,.34,.18,.18);shape.quadraticCurveTo(.22,.04,-.16,0);
+        const geo=new THREE.ShapeGeometry(shape);
+        const tongues=[];
+        for(let i=0;i<5;i++){
+          const outer=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0xff6d24,transparent:true,opacity:.8,depthWrite:false}));
+          const inner=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0xffe4a0,transparent:true,opacity:.9,depthWrite:false}));
+          outer.position.set((i-2)*.26,0,0);inner.position.set(outer.position.x,0,.015);
+          group.add(outer,inner);tongues.push({outer,inner});
+        }
+        group.visible=false;scene.add(group);flames.push({group,tongues,roomIndex});
+      });
       // Dense but bounded smoke fields: particles are reused, not created during frames.
       rooms.forEach((room, roomIndex) => {
         const puffCount = 54;
@@ -862,6 +1063,8 @@
         player.sprite = sprite;
         player.texture = texture;
         scene.add(sprite);
+        player.legs=window.BCMCrewCore?.createCrewLegs?.(THREE,scene,22+index)||null;
+        for(const limb of player.legs||[])limb.material.depthTest=false;
       };
       players.forEach((player, index) => {
         if (player.crew && player.crew.image) {
@@ -918,19 +1121,23 @@
         let action = "";
         let roomIndex = roomAt(point.x);
         const D = core();
+        if(crewIndex<0&&D?.DOOR_X.some(x=>Math.abs(x-point.x)<.4)&&players.some((player,index)=>localControl(player,index,point.x))){
+          event.preventDefault();return;
+        }
         // Pick the drawn part itself, not a different damaged part in the same room.
         const target = D && D.ship().parts.filter(p => (p.condition < 100 || p.breach > 0) && partMeshes[p.id])
           .map(p => ({ p, d: Math.hypot(point.x - partMeshes[p.id].position.x, point.y - partMeshes[p.id].position.y) }))
           .filter(t => t.d < 0.48).sort((a,b) => a.d - b.d)[0]?.p;
-        const repairer = target ? players.findIndex((p,i) => i !== helmOwner && D.canReach(target, p.x, p.y)) : -1;
+        const repairer = target ? players.findIndex((p,i) => !p.recovering && !p.survival?.read()?.incapacitated && i !== helmOwner && !postOf(i) && D.canReach(target, p.x, p.y)) : -1;
         if (target && repairer >= 0) {
           action = "repair";
         } else if (crewIndex >= 0) {
           action = "drag";
         } else {
+          if(!target&&point.y<.4&&players.some((player,index)=>localControl(player,index,point.x))){event.preventDefault();return;}
           const surface = floor + Math.max(0.04, water[roomIndex] * 3.15);
-          if (water[roomIndex] > 0.015 &&
-              point.y >= floor - 0.08 && point.y <= surface + 0.24) {
+          if ((water[roomIndex] > 0.015 && point.y >= floor - 0.08 && point.y <= surface + 0.24) ||
+              (fire[roomIndex]>.015&&point.y>=floor&&point.y<=ceil)) {
             action = "pump";
           } else if (target) {
             notifyStatus(say("Подведи свободного члена Crew к этой детали", "Bring a free Crew member to this part"), 1800);
@@ -944,13 +1151,10 @@
           playerIndex: action === "repair" ? repairer : crewIndex,
           roomIndex,
           partId: action === "repair" ? target.id : "",
-          blockedNotice: false
+          blockedNotice: false, targetX:point.x,targetY:point.y
         };
         try { canvas.setPointerCapture(event.pointerId); } catch (e) {}
-        if (action === "drag") {
-          players[crewIndex].x = Math.max(-6, Math.min(6, point.x));
-          players[crewIndex].y = Math.max(floor + 0.3, Math.min(ceil - 0.2, point.y));
-        }
+        // Drag is an input order, not a teleport through the compartment.
       });
       canvas.addEventListener("pointermove", (event) => {
         if (!pointerInteraction || event.pointerId !== pointerInteraction.pointerId) return;
@@ -958,13 +1162,12 @@
         if (pointerInteraction.action === "drag") {
           const player = players[pointerInteraction.playerIndex];
           if (!player) return;
-          player.x = Math.max(-6, Math.min(6, point.x));
-          player.y = Math.max(floor + 0.3, Math.min(ceil - 0.2, point.y));
-          if (player.sprite) player.sprite.position.set(player.x, player.y + 0.16, 0.82 + pointerInteraction.playerIndex * 0.015);
+          pointerInteraction.targetX=point.x;pointerInteraction.targetY=point.y;
         } else if (pointerInteraction.action === "pump") {
           const roomIndex = roomAt(point.x);
           const surface = floor + Math.max(0.04, water[roomIndex] * 3.15);
-          if (point.y >= floor - 0.08 && point.y <= surface + 0.24) pointerInteraction.roomIndex = roomIndex;
+          if ((water[roomIndex]>.015&&point.y >= floor - 0.08 && point.y <= surface + 0.24) ||
+              (fire[roomIndex]>.015&&point.y>=floor&&point.y<=ceil)) pointerInteraction.roomIndex = roomIndex;
         }
       });
       ["pointerup", "pointercancel", "lostpointercapture"].forEach((name) => {
@@ -982,13 +1185,8 @@
         notifyStatus(say("Орудие и боезапас — в центральном отсеке", "The gun and ammo rack are in the central compartment"), 1800);
         return;
       }
-      if (!gunTarget) return;
       if (ammo <= 0) {
         notifyStatus(say("Боезапас пуст. У стойки удерживай кнопку боезапаса для зарядки", "Out of ammo. Hold the ammo control at the rack to reload"), 2300);
-        return;
-      }
-      if (!gunTarget.visible) {
-        notifyStatus(say("Цель уже уничтожена. Пополни боезапас для следующего астероида", "Target destroyed. Reload to engage the next asteroid"), 2200);
         return;
       }
       // The gun post: the shot leaves the ship outside too, as strong as the gun system is (IDEA-032).
@@ -1001,51 +1199,35 @@
         notifyStatus(say("Орудие не стреляет: почини его (F у орудия) или дай воздух отсеку", "The gun is out: repair it (F at the gun) or get air into the compartment"), 2200);
         return;
       }
-      window.dispatchEvent(new CustomEvent("bcm:ship-gun", { detail: { power: gunPower, aim: { yaw: gunAim.yaw, pitch: gunAim.pitch } } }));
+      // The exterior simulation owns hits; a missed shot never destroys a fake rock inside the hold.
+      if (!window.BCMiniSimGunShot?.({ yaw: gunAim.yaw, pitch: gunAim.pitch }, gunPower)) {
+        notifyStatus(say("Орудие пока недоступно", "Exterior gun unavailable"), 1500);
+        return;
+      }
       ammo -= 1;
       shotCooldown = 0.42;
-      const geometry = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(0, 2.06, 0.88),
-        new THREE.Vector3(gunTarget.position.x, gunTarget.position.y, gunTarget.position.z + 0.04)
-      ]);
-      const material = new THREE.LineBasicMaterial({ color: 0x74efff, transparent: true, opacity: 0.9 });
-      const laser = new THREE.Line(geometry, material);
-      scene.add(laser);
-      laserShots.push({ mesh: laser, life: 0.16 });
-      targetArmor = Math.max(0, targetArmor - 1);
-      if (targetArmor <= 0) {
-        gunTarget.visible = false;
-        if (gunTargetRing) gunTargetRing.visible = false;
-        notifyStatus(say("Астероид сбит! Перезарядись, чтобы продолжить", "Asteroid destroyed. Reload to continue"), 2500);
-      } else {
-        notifyStatus(say("Попадание · броня астероида ", "Hit · asteroid armor ") + targetArmor + "/3 · " + say("боезапас ", "ammo ") + ammo + "/" + maxAmmo, 1600);
-      }
+      notifyStatus(say("Выстрел · боезапас ", "Shot fired · ammo ") + ammo + "/" + maxAmmo, 900);
     }
 
-    function roomAt(x) {
-      for (let i = 0; i < rooms.length; i += 1) {
-        if (x >= rooms[i].x0 && x <= rooms[i].x1) return i;
-      }
-      return x < 0 ? 0 : 2;
+    function roomAt(x) { return x < -2 ? 0 : x < 2 ? 1 : 2; }
+    // One manual work action per crew member. Fire is the immediate threat;
+    // when the local extinguisher is empty, pumping remains available.
+    function emergencyWork(D,room,dt){
+      const r=D.ship().rooms[room];
+      if(!r)return "idle";
+      if(r.fire>.015&&(r.suppressant??1)>1e-6){D.douse(room, dt);return "suppress";}
+      if(r.water>.015){D.handPump(room,dt);return "pump";}
+      return r.fire>.015?"depleted":"idle";
     }
 
     const repairTargets = players.map(() => null);
     function tick(now) {
       if (closed) return;
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const dt = Math.max(0,Math.min(0.05, (now - last) / 1000));
       last = now;
+      if(document.hidden){frame=requestAnimationFrame(tick);return;}
       const D = core();
       shotCooldown = Math.max(0, shotCooldown - dt);
-      if (keys.q) pressure = Math.max(0.45, pressure - dt * 0.35);
-      if (keys.c) pressure = Math.min(1.7, pressure + dt * 0.35);
-      laserShots.forEach((shot) => { shot.life -= dt; });
-      for (let i = laserShots.length - 1; i >= 0; i -= 1) {
-        if (laserShots[i].life > 0) continue;
-        scene.remove(laserShots[i].mesh);
-        laserShots[i].mesh.geometry.dispose();
-        laserShots[i].mesh.material.dispose();
-        laserShots.splice(i, 1);
-      }
       // The ship core runs the damage: air out of the breaches (space) or water in (sea), the open bulkheads,
       // life support, the pump, fire that needs air. The hold draws it and lets the crew work on it.
       if (D) {
@@ -1054,7 +1236,7 @@
           water[i] = r.water;
           fire[i] = Math.min(0.95, r.fire);
           air[i] = r.air;
-          smoke[i] = Math.max(0, Math.min(1, smoke[i] + dt * (r.fire * 0.5 - 0.06)));
+          smoke[i] = r.smoke || 0;
         });
       }
       const assignedPads = readAssignedGamepads();
@@ -1065,8 +1247,69 @@
       if (!r3Down) padExitArmed = true;
       else if (padExitArmed) { padClosedAt = performance.now(); finish(); return; }
       const inputs = players.map((player, index) => playerInput(index, assignedPads[index]));
+      if(pointerInteraction?.action==="drag"){
+        const i=pointerInteraction.playerIndex,p=players[i];
+        if(p&&i!==helmOwner&&!postOf(i)&&!p.recovering){
+          const axis=d=>Math.max(-1,Math.min(1,d*3));
+          inputs[i].dx=axis(pointerInteraction.targetX-p.x);
+          inputs[i].dy=axis(pointerInteraction.targetY-p.y);
+        }
+      }
+      const inputRecovery=players.map(()=>null);
       const submergedRooms = players.map((player) => water[roomAt(player.x)] > 0.42);
-      const submergedCount = submergedRooms.filter(Boolean).length;
+      survivalCarry+=dt*1000;
+      const survivalMs=Math.floor(survivalCarry+1e-6);
+      survivalCarry-=survivalMs;
+      players.forEach((player,index)=>{
+        const lease=player.survival;
+        const before=lease?.read();
+        if(!before)return;
+        const room=roomAt(player.x);
+        if(before.incapacitated)player.recovering=true;
+        const headUnder=holdHeadSubmerged(player.y,water[room],player.bodyHeight);
+        if(survivalMs>0)lease.advance(survivalMs,D.ROOMS[room].id,player.recovering,headUnder);
+        const after=lease.read();
+        if(after?.incapacitated)player.recovering=true;
+        if(player.recovering&&after?.health>=25)player.recovering=false;
+        if(!player.recovering)return;
+        if(helmOwner===index){helmOwner=-1;pilotMode=false;}
+        const held=postOf(index);if(held)postOwner[held]=-1;
+        const input=inputs[index];
+        Object.assign(input,{dx:0,dy:0,pump:false,shoot:false,reload:false,repair:false,helm:false});
+      });
+      // Resolve assistance only after every pilot's survival update. A helper
+      // must actually be present, free of a post and moving toward safety.
+      const conditions=rooms.map((_,i)=>({air:air[i],water:water[i],fire:fire[i],smoke:smoke[i]}));
+      const towing=new Set();
+      players.forEach((player,index)=>{
+        if(!player.recovering||!D)return;
+        const constrain=(a,b)=>D.constrainCrewX(a,b);
+        const safe=recoveryDestination(player.x,conditions,constrain);
+        if(!safe)return;
+        if(!player.survival?.read()?.incapacitated){
+          inputRecovery[index]={dx:Math.sign(safe.x-player.x)*.55,dy:water[roomAt(player.x)]>.42?1:0};
+          return;
+        }
+        for(let i=0;i<players.length;i++){
+          if(i===index||i===helmOwner||postOf(i)||towing.has(i))continue;
+          const tow=rescueTow(player,players[i],inputs[i],safe,constrain);
+          if(!tow)continue;
+          towing.add(i);
+          Object.assign(inputs[i],tow,{pump:false,shoot:false,reload:false,repair:false,helm:false});
+          inputRecovery[index]=tow;
+          break;
+        }
+      });
+      const emergencyWorkers=new Set();
+      const emergencyActions=[];
+      // Pointer and held controls use the same work scheduler. A helper
+      // towing a casualty cannot also operate emergency tools.
+      if(pointerInteraction?.action==="pump"&&D){
+        const roomIndex=pointerInteraction.roomIndex;
+        const worker=players.findIndex((p,i)=>roomAt(p.x)===roomIndex&&i!==helmOwner&&!postOf(i)&&
+          !towing.has(i)&&!p.recovering&&!p.survival?.read()?.incapacitated);
+        if(worker>=0)inputs[worker].pump=true;
+      }
       const toggleRequester = inputs.findIndex((input, index) => input.helm && !helmToggleWasDown[index]);
       if (toggleRequester >= 0) helmTogglePending = true;
       if (helmTogglePending) {
@@ -1076,6 +1319,7 @@
         helmToggleRequestedBy = -1;
       }
       inputs.forEach((input, index) => { helmToggleWasDown[index] = !!input.helm; });
+      const visualBefore=players.map(p=>({x:p.x,y:p.y}));
       players.forEach((player, index) => {
         const input = inputs[index];
         const atHelm = Math.abs(player.x + 4.75) < 0.8;
@@ -1093,39 +1337,28 @@
         } else if (usingHelm) {
           enginePower = Math.max(0, Math.min(1, enginePower + input.dy * dt * 0.7));
           flightHeading = Math.max(-1, Math.min(1, flightHeading + input.dx * dt * 0.75));
-          flightTime += dt * (0.25 + enginePower * 1.8);
         } else {
-          const speed = submergedRooms[index] ? 1.7 : 2.5;
-          player.x += input.dx * speed * dt;
-          if (submergedRooms[index]) {
-            player.y += input.dy * speed * dt;
-          } else {
-            player.y += (floor + 0.42 - player.y) * Math.min(1, dt * 8);
-          }
+          const next=holdCrewStep(player,inputRecovery[index]||input,water[roomAt(player.x)],dt,(from,to)=>D?D.constrainCrewX(from,to):to);
+          Object.assign(player,next);
         }
         player.x = Math.max(-6, Math.min(6, player.x));
         player.y = Math.max(floor + 0.3, Math.min(ceil - 0.2, player.y));
-        if (input.pump && D) {
-          // E: the hand pump and the extinguisher of the compartment the crew member is in.
-          const room = roomAt(player.x);
-          const r = D.ship().rooms[room];
-          r.water = Math.max(0, r.water - 0.16 * dt);
-          D.douse(room, dt);
-          smoke[room] = Math.max(0, smoke[room] - 0.34 * dt);
+        if (input.pump && D && !usingHelm && !atPost&&!towing.has(index)&&!player.recovering) {
+          const room = roomAt(player.x),action=emergencyWork(D,room,dt);
+          if(action!=="idle"&&action!=="depleted"){
+            emergencyWorkers.add(index);
+            input.shoot=false;input.reload=false;input.repair=false;
+          }
+          if(action!=="idle")emergencyActions.push({index,room,action});
         }
         if (input.shoot && shotCooldown <= 0) fireWeapon(player);
         if (input.reload && Math.abs(player.x) < 1.35) {
-          if (ammo < maxAmmo || (gunTarget && !gunTarget.visible)) {
+          if (ammo < maxAmmo) {
             reloadProgress[index] += dt;
             if (reloadProgress[index] >= 1.05) {
               ammo = maxAmmo;
               reloadProgress[0] = 0;
               reloadProgress[1] = 0;
-              if (gunTarget && !gunTarget.visible) {
-                targetArmor = 3;
-                gunTarget.visible = true;
-                if (gunTargetRing) gunTargetRing.visible = true;
-              }
               notifyStatus(say("Боезапас пополнен ", "Ammo reloaded: ") + ammo + "/" + maxAmmo, 2000);
             }
           } else {
@@ -1138,22 +1371,6 @@
           notifyStatus(say("Подойди к центральной стойке боезапаса и удерживай кнопку перезарядки", "Move to the central ammo rack and hold the reload control"), 2200);
         }
         reloadHeld[index] = input.reload;
-        if (input.dx) player.facing = input.dx < 0 ? -1 : 1;
-        if (player.sprite && window.BCMCrewCore) {
-          window.BCMCrewCore.applyPlatformSprite(player.sprite, {
-            facing: player.facing,
-            moving: Math.abs(input.dx) > 0.04 || Math.abs(input.dy) > 0.04,
-            grounded: !submergedRooms[index],
-            vy: input.dy,
-            crew: player.crew,
-            index: index,
-            y: player.y + 0.16
-          }, dt);
-          player.sprite.position.x = player.x;
-          player.sprite.position.z = 0.82 + index * 0.015;
-        } else if (player.sprite) {
-          player.sprite.position.set(player.x, player.y + 0.16, 0.82 + index * 0.015);
-        }
       });
       // Posts (IDEA-032): a crew member on the floor within reach of a post's place works it; the helm is the helm owner.
       if (D) {
@@ -1184,7 +1401,7 @@
       const mending = [];
       const worked = new Set();
       players.forEach((player, index) => {
-        if (!inputs[index].repair || index === helmOwner || !D) { repairTargets[index] = null; return; }
+        if (!inputs[index].repair || index === helmOwner || postOf(index) || !D) { repairTargets[index] = null; return; }
         let target = repairTargets[index] && D.part(repairTargets[index]);
         if (!D.canReach(target, player.x, player.y)) {
           target = D.partAt(player.x, player.y);
@@ -1197,41 +1414,33 @@
         if (worked.has(target.id)) return;
         worked.add(target.id);
         const r = D.repair(target.id, dt);
-        if (r) mending.push({ part: target, r });
+        if (r) mending.push({ part: target, r, index });
       });
-      // Breathing: under water, or in a compartment whose air is going.
-      const choking = players.some((player) => air[roomAt(player.x)] < 0.3);
-      if (submergedCount || choking) oxygen = Math.max(0, oxygen - 9 * dt);
-      else oxygen = Math.min(100, oxygen + 7 * dt);
-      if (oxygen <= 0) {
-        oxygen = 100;
-        status.textContent = say("Воздух кончился. Уйди в отсек с воздухом и заделай пробоину.", "Oxygen depleted. Get to a compartment with air and close the breach.");
-      }
-      if (gunTarget && gunTarget.visible) {
-        const lateral = Math.sin(flightTime * 0.62 + flightHeading * 2.1) * (0.34 + enginePower * 1.25);
-        gunTarget.position.x = 0.7 + lateral;
-        gunTarget.position.y = 2.62 + Math.sin(flightTime * 0.83) * (0.08 + enginePower * 0.18);
-        if (gunTargetRing) {
-          gunTargetRing.position.x = gunTarget.position.x;
-          gunTargetRing.position.y = gunTarget.position.y;
-        }
-      }
-      if (pointerInteraction && pointerInteraction.action === "pump") {
-        const roomIndex = pointerInteraction.roomIndex;
-        if (D && Number.isInteger(roomIndex) && roomIndex >= 0 && roomIndex < water.length) {
-          const r = D.ship().rooms[roomIndex];
-          r.water = Math.max(0, r.water - 0.42 * dt);
-          D.douse(roomIndex, dt);
-          smoke[roomIndex] = Math.max(0, smoke[roomIndex] - 0.12 * dt);
-        }
-      }
+      // Pointer emergency work has already been applied by the shared scheduler.
       if (pointerInteraction && pointerInteraction.action === "repair" && D && pointerInteraction.partId) {
         const target = D.part(pointerInteraction.partId);
         const index = pointerInteraction.playerIndex, player = players[index];
-        const r = target && player && index !== helmOwner && D.canReach(target, player.x, player.y) && !worked.has(target.id)
+        const r = target && player && !player.recovering && !player.survival?.read()?.incapacitated && index !== helmOwner && !postOf(index) && !emergencyWorkers.has(index)&&!towing.has(index)&& D.canReach(target, player.x, player.y) && !worked.has(target.id)
           ? D.repair(target.id, dt) : null;
-        if (r) { worked.add(target.id); mending.push({ part: target, r }); }
+        if (r) { worked.add(target.id); mending.push({ part: target, r, index }); }
       }
+      const activities=new Map(emergencyActions.filter(a=>a.action==="pump"||a.action==="suppress").map(a=>[a.index,a.action]));
+      for(const m of mending)if(m.r.stage!=="needs-toolkit"&&m.r.stage!=="done")activities.set(m.index,"repair");
+      players.forEach((player,index)=>{
+        const visual=holdCrewVisualState(player,visualBefore[index],dt,water[roomAt(player.x)],activities.get(index),towing.has(index));
+        player.facing=visual.facing;
+        const crewCore=window.BCMCrewCore;
+        if(!player.sprite)return;
+        if(crewCore?.applyCrewFigure){
+          crewCore.applyCrewFigure(THREE,player.sprite,player.legs,{...visual,crew:player.crew,index},dt,{
+            texture:player.texture,height:1.42,feetY:player.y-.34,
+            place:(along,y)=>({x:player.x+along,y,z:.82+index*.015})
+          });
+        }else if(crewCore?.applyPlatformSprite){
+          crewCore.applyPlatformSprite(player.sprite,{...visual,crew:player.crew,index,y:player.y+.16},dt);
+          player.sprite.position.x=player.x;player.sprite.position.z=.82+index*.015;
+        }else player.sprite.position.set(player.x,player.y+.16,.82+index*.015);
+      });
       // The status line: what is being worked on, else what is broken worst, else the ship is whole.
       const fx = D ? D.effects() : null;
       const kits = D ? D.cargo().toolkits : 0;
@@ -1258,9 +1467,20 @@
       } else {
         status.textContent = say("Корабль цел. Toolkits: ", "The ship is whole. Toolkits: ") + kits;
       }
+      if(!mending.length&&emergencyActions.length){
+        const work=emergencyActions[0],r=D.ship().rooms[work.room];
+        status.textContent=work.action==="suppress"?say("Тушение · запас ","Fire suppression · charge ")+Math.round(100*r.suppressant/D.SUPPRESSION_CAP)+"%":
+          work.action==="pump"?say("Ручная откачка воды","Manual pumping"):
+          say("Огнетушитель пуст · изолируй отсек, пока огонь не погаснет","Suppressant depleted · isolate compartment until fire dies");
+      }
       won = !broken.length;
-      oxEl.textContent = "O2 " + Math.round(oxygen) + " · " + air.map(a => Math.round(a * 100)).join("/");
-      oxEl.style.color = air.some(a => a < 0.3) ? "#ffad83" : "#c4d2d9";
+      const survival=players.map(player=>player.survival?.read());
+      oxEl.textContent=survival.map((v,i)=>"P"+(i+1)+" O2 "+(v?Math.ceil(v.airSeconds)+"s · HP "+Math.ceil(v.health):"—")).join(" / ")+" · "+air.map(a=>Math.round(a*100)).join("/");
+      oxEl.style.color=survival.some(v=>v&&(v.airSeconds<10||v.incapacitated))||air.some(a=>a<.3)?"#ffad83":"#c4d2d9";
+      if(!mending.length){
+        if(players.some(p=>p.recovering))status.textContent=say("Эвакуация экипажа — нужен безопасный отсек","Crew evacuation — find a safe compartment");
+        else if(survival.some(v=>v&&v.airSeconds<=0))status.textContent=say("Воздух кончился. Уйди в отсек с воздухом и заделай пробоину.", "Oxygen depleted. Get to a compartment with air and close the breach.");
+      }
       const walletLeft = D ? Math.max(0, D.cargo().wallet - D.cargo().walletSpent) : 0;
       weldEl.textContent = "TOOLKITS " + kits + (walletLeft ? " +" + walletLeft + say(" кошелёк", " wallet") : "")
         + (fx ? " · HP " + Math.round(D.hp()) + "/" + Math.round(D.maxHp()) + " · " + say("КОРПУС ", "HULL ") + Math.round(fx.hull) + "%" : "");
@@ -1284,18 +1504,20 @@
             mesh.material.color.setHex(p.patched ? 0xffb347 : p.breach > 0 ? 0xff6555 : 0xe7bd65);
             mesh.scale.setScalar((0.5 + p.breach * 1.4) * (0.9 + Math.sin(now * 0.008 + p.x) * 0.08));
           } else {
-            const k = p.condition / 100;
-            mesh.material.color.setRGB(1 - k * 0.6, 0.25 + k * 0.6, 0.25);
-            mesh.material.emissive.setRGB((1 - k) * 0.6, k * 0.35, 0.05);
+            const k=p.condition/100,tripped=!!D.breakerStatus?.(p.id)?.tripped;
+            mesh.material.color.setRGB(tripped?1:1-k*.6,tripped?.62:.25+k*.6,.25);
+            mesh.material.emissive.setRGB(tripped?.55:(1-k)*.6,tripped?.18:k*.35,.05);
           }
         });
         airShades.forEach((shade, i) => { shade.material.opacity = Math.max(0, 0.24 - air[i] * 0.24); });
         dressHold(THREE);
         D.ship().parts.forEach((p) => {
           const sprite = kitSprites[p.id];
+          if(p.kind==="system"&&partMeshes[p.id])partMeshes[p.id].visible=!sprite;
           if (!sprite || p.kind !== "system") return;
-          const k = Math.max(0, Math.min(1, p.condition / 100));
-          sprite.material.color.setRGB(0.45 + k * 0.55, 0.3 + k * 0.7, 0.3 + k * 0.7);
+          const k=Math.max(0,Math.min(1,p.condition/100));
+          const tripped=!!D.breakerStatus?.(p.id)?.tripped;
+          sprite.material.color.setRGB(tripped?1:.45+k*.55,tripped?.62:.3+k*.7,tripped?.20:.3+k*.7);
           if (partMeshes[p.id]) partMeshes[p.id].visible = false;
         });
       }
@@ -1321,17 +1543,32 @@
         bubble.mesh.position.y = floor + 0.035 + cycle * height;
         bubble.mesh.scale.setScalar(0.5 + level * 1.8 + (bubble.bubbleIndex % 4) * 0.12);
       });
-      if (fireRing) {
-        fireRing.visible = fire[1] > 0.015;
-        fireRing.material.opacity = Math.min(0.72, 0.12 + fire[1] * 0.56);
-        fireRing.rotation.z += dt * (0.35 + fire[1] * 1.8);
-        fireRing.scale.setScalar(0.8 + fire[1] * 0.55);
+      flames.forEach(({group,tongues,roomIndex})=>{
+        const level=fire[roomIndex];group.visible=level>.015;
+        if(!group.visible)return;
+        tongues.forEach(({outer,inner},i)=>{
+          const flicker=.85+.15*Math.sin(now*.014+i*2.1);
+          outer.scale.set(.7+level*.5,(.2+level*1.5)*flicker,1);
+          inner.scale.set(outer.scale.x*.48,outer.scale.y*.65,1);
+          outer.material.opacity=.35+level*.55;inner.material.opacity=.4+level*.5;
+        });
+      });
+      if(D){
+        if(root._cabinLight)root._cabinLight.intensity=.35+.5*D.electricalPower();
+        doorMeshes.forEach(({panel,lamp},i)=>{
+          const open=D.ship().bulkheads[i].open;
+          panel.scale.y+=((open ? .06 : 1)-panel.scale.y)*Math.min(1,dt*10);
+          panel.position.y=floor+(2.65*(1-panel.scale.y));
+          lamp.material.color.setHex(open?0x64dba0:0xffa442);
+        });
       }
       if (hazardsEl) {
-        hazardsEl.textContent = (window.BCMDialogue?.language === "en" ? "WATER " : "ВОДА ") + Math.round(water[1] * 100) + "% · " +
-          (window.BCMDialogue?.language === "en" ? "SMOKE " : "ДЫМ ") + Math.round(smoke[1] * 100) + "% · " +
-          (window.BCMDialogue?.language === "en" ? "OVERHEAT " : "ПЕРЕГРЕВ ") + Math.round(fire[1] * 100) + "%";
-        hazardsEl.style.color = fire[1] > 0.45 || smoke[1] > 0.65 ? "#ffad83" : "#c4d2d9";
+        const room=roomAt(players[0].x);
+        const detail=say("ВОДА ","WATER ")+Math.round(water[room]*100)+"% · "+say("ДЫМ ","SMOKE ")+Math.round(smoke[room]*100)+"% · "+say("ОГОНЬ ","FIRE ")+Math.round(fire[room]*100)+"%";
+        hazardsEl.textContent=detail+(D?" · "+say("ШИНА ","BUS ")+Math.round(D.electricalPower()*100)+"% · "+say("ОГНЕТУШИТЕЛЬ ","SUPPRESSANT ")+Math.round(100*D.ship().rooms[room].suppressant/D.SUPPRESSION_CAP)+"% · "+say("ПЕРЕБОРКИ ","HATCHES ")+D.ship().bulkheads.map(b=>b.open?"○":"■").join("/"):"");
+        const isolated=D?D.ship().parts.filter(p=>p.kind==="system"&&p.room===room&&D.breakerStatus?.(p.id)?.tripped):[];
+        if(isolated.length)hazardsEl.textContent+=" · "+say("АВТОМАТЫ ВЫКЛ: ","BREAKERS OFF: ")+isolated.map(p=>p.id).join(", ")+" · X";
+        hazardsEl.style.color=fire[room]>.45||smoke[room]>.65||isolated.length?"#ffad83":"#c4d2d9";
       }
       // The old training seam in the middle is gone (IDEA-045): breaches are on the plates now.
       if (breach) breach.visible = false;

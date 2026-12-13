@@ -96,6 +96,14 @@
     return { ix: ix, iy: iy, z: pz, u: 0.5 + ix * 0.48, v: 0.5 + iy * 0.48 };
   }
   var BOULDER_GROWTH_KINDS = { crystal: 0.16, nebula: 0.12, tufa: 0.1 };
+  // T05: retain the owner's painted atlas in most slots.
+  var ONI_MODELS = {
+    graffiti: ["oni_asteroids/boulder_bear.glb", "oni_asteroids/boulder_bear2.glb",
+      "oni_asteroids/boulder_star.glb", "oni_asteroids/boulder_stripes.glb"],
+    growth: ["oni_asteroids/crystal_blue.glb", "oni_asteroids/crystal_teal.glb",
+      "oni_asteroids/crystal_violet.glb", "oni_asteroids/glowing_mushroom_a.glb",
+      "oni_asteroids/glowing_mushroom_b.glb"]
+  };
   /**
    * The near locations (the test asteroids within 3 sectors of ONI CSS): graffiti boulders, and a few growth ones, around
    * the maze. Each: a direction from the maze's centre and how far, in the maze's half-diagonals (r). Pure.
@@ -112,6 +120,15 @@
       if (!items) continue;
       out.push({ dir: [Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)], r: 1.2 + rand() * 0.9, size: 14 + rand() * 18,
         boulder: { set: set, i: Math.floor(rand() * items), seed: Math.floor(rand() * 1e9) }, rz: rand() * 6.28, spin: (rand() - 0.5) * 0.04 });
+    }
+    if (stencilChance(info.x, info.y) > 0) {
+      var graffiti = out.filter(function (b) { return b.boulder.set === "graffiti"; });
+      var growth = out.filter(function (b) { return b.boulder.set === "growth"; });
+      [graffiti[0], graffiti[3], growth[0]].forEach(function (b) {
+        if (!b) return;
+        var models = ONI_MODELS[b.boulder.set];
+        b.libraryModel = models[b.boulder.seed % models.length];
+      });
     }
     return out;
   }
@@ -179,6 +196,64 @@
   }
 
   /** Where everything of a sector stands: the same each visit (its seed). */
+  // T15: independent seed; never consume the rock/pirate RNG.
+  var NAV_MODELS = ["warp_props/navigation_beacon_01.glb", "warp_props/navigation_beacon_02.glb", "warp_props/navigation_beacon_03.glb"];
+  var ABANDONED_RELAY = "warp_gate/warp_gate.glb";
+  var WRECK_MODELS = ["warp_props/abandoned_satellite.glb", "warp_props/ship_debris_01.glb", "warp_props/ship_debris_02.glb"];
+  // T16: background only, not a second landable planet or a collision slot.
+  var SKY_BODY_MODELS = {
+    ice:"warp_bodies/icy_planetoid.glb",dust:"warp_bodies/moon_cratered_01.glb",
+    crystal:"warp_bodies/moon_cratered_02.glb",nebula:"warp_bodies/gas_giant_with_rings.glb",
+    graveyard:"warp_bodies/moon_cratered_01.glb",derelict:"warp_bodies/moon_cratered_02.glb"
+  };
+  // T17: replace only one existing sky sprite; no extra draw or light.
+  var ATMOSPHERE_MAPS={
+    ice:"dust_plume_ice.png",dust:"dust_plume_rust.png",nebula:"nebula_ribbon.png",
+    crystal:"ion_mist.png",graveyard:"debris_sparks.png",derelict:"debris_sparks.png",
+    "asteroid-field":"star_glint.png"
+  };
+  function atmosphereMap(info){
+    return !info.maze&&Object.prototype.hasOwnProperty.call(ATMOSPHERE_MAPS,info.kind)
+      ? "textures/warp_atmo/"+ATMOSPHERE_MAPS[info.kind]:null;
+  }
+  function planSkyBody(info){
+    if(info.maze||!Object.prototype.hasOwnProperty.call(SKY_BODY_MODELS,info.kind))return null;
+    var rand=seeded((info.seed^0x5bcd8ee3)>>>0);
+    var a=(rand()-.5)*1.2,el=.14+rand()*.2;
+    return {model:SKY_BODY_MODELS[info.kind],size:120+rand()*60,
+      dir:[Math.sin(a)*Math.cos(el),Math.sin(el),-Math.cos(a)*Math.cos(el)]};
+  }
+  function planNavigation(info, rocks, features, lurkers) {
+    if (info.maze || info.kind === "void" || info.kind === "tufa") return null;
+    var random = seeded((info.seed ^ 0x73a9f25d) >>> 0);
+    var occupied = rocks.concat(features, lurkers);
+    var model = NAV_MODELS[Math.floor(random() * NAV_MODELS.length)];
+    for (var i = 0; i < 32; i++) {
+      var a = random() * Math.PI * 2, d = 140 + 100 * random();
+      var p = { kind: "navigation", model: model, size: 9, x: Math.cos(a)*d, y: (random()-.5)*55, z: ARRIVAL.z+Math.sin(a)*d };
+      if (occupied.every(function(o){return Math.hypot(o.x-p.x,o.y-p.y,o.z-p.z) > o.size*.5+18;})) {
+        // A derelict relay is an inert landmark, not a planet entry or Warp trigger.
+        if(info.kind==="derelict"&&(info.seed>>>0)%3===0)p.relayModel=ABANDONED_RELAY;
+        return p;
+      }
+    }
+    return null;
+  }
+  // Four authored stock silhouettes were missing from the old variety set.
+  // A separate seed changes only the visual model, never the physical plan.
+  var STOCK_ROCK_VARIANTS = [
+    "asteroid_variety/large_03.glb", "asteroid_variety/large_04.glb",
+    "asteroid_variety/medium_04.glb", "asteroid_variety/small_04.glb"
+  ];
+  function dressStockRocks(info, rocks) {
+    if (info.maze || info.kind === "void") return;
+    var random=seeded((info.seed ^ 0x7b5d0c2f)>>>0);
+    var candidates=rocks.filter(function(r){return !r.boulder && /^asteroid_variety\//.test(r.model);});
+    for(var i=0;i<2&&candidates.length;i++){
+      var slot=candidates.splice(Math.floor(random()*candidates.length),1)[0];
+      slot.stockModel=STOCK_ROCK_VARIANTS[Math.floor(random()*STOCK_ROCK_VARIANTS.length)];
+    }
+  }
   function layout(info) {
     var rand = seeded((info && info.seed) || 1);
     var tilt = (info && info.twist && info.twist.tilt) || 0;
@@ -227,7 +302,15 @@
       lurkers.push({ x: pl.x, y: pl.y, z: pl.z, size: 26 + rand() * 14, tint: tintL, rx: rand() * 6.28, ry: rand() * 6.28, rz: rand() * 6.28 });
     }
     var clouds = dressPlan(info, rocks);
-    return { rocks: rocks, features: features, pirates: pirates, lurkers: lurkers, clouds: clouds };
+    dressStockRocks(info, rocks);
+    // At most three old wrecks acquire the lightweight variants; the rest
+    // keep the original wreck silhouettes and every old collision radius.
+    features.filter(function(f){return f.kind==="wreck";}).slice(0,3).forEach(function(f,i){
+      f.libraryModel=WRECK_MODELS[i];
+    });
+    var navigation=planNavigation(info,rocks,features,lurkers);
+    if(navigation) features.push(navigation);
+    return { rocks: rocks, features: features, pirates: pirates, lurkers: lurkers, clouds: clouds, skyBody: planSkyBody(info), atmosphere: atmosphereMap(info) };
   }
 
   /** IDEA-040: pirates attack only an armed ship weaker than them (unarmed haulers and rescuers they leave). */
@@ -242,7 +325,7 @@
 
   // ---- The live scene --------------------------------------------------------------------------------------------
   var live = null;      // { group, info, plan, rocks, pirates, prev, runtime }
-  var cache = {};       // GLB url -> Promise<scene>
+  // Each live sector owns its GLB source cache; no source survives a sector exit.
 
   function assetUrl(rel) {
     var cfg = root.BCMMiniSimConfig || {};
@@ -271,19 +354,34 @@
     var at = src.indexOf("mini-sim/assets/js/");
     return at >= 0 ? src.slice(0, at) + "mini-sim/assets/" + rel : "assets/" + rel;
   }
-  var boulderTex = {};
-  function loadBoulderTex(THREE, set) {
-    if (boulderTex[set]) return boulderTex[set];
-    var A = root.BCMOniBoulderAtlas && root.BCMOniBoulderAtlas[set];
-    boulderTex[set] = new Promise(function (done) {
-      if (!A || !THREE.TextureLoader) return done(null);
-      new THREE.TextureLoader().load(fileUrl("oni-asteroids/" + A.file), function (tex) {
-        if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
-        tex.anisotropy = 4;
-        done(tex);
-      }, undefined, function () { done(null); });
+  // The atlas belongs to the live sector, just like its GLB source cache.
+  // Rotated/growth texture copies are owned by their own sprite materials.
+  function loadOniAtlas(THREE, file, anisotropy) {
+    var mine = live;
+    if (!mine || !file || !THREE.TextureLoader) return Promise.resolve(null);
+    var cache = mine.oniAtlasCache || (mine.oniAtlasCache = Object.create(null));
+    if (cache[file]) return cache[file];
+    cache[file] = new Promise(function(done) {
+      try {
+        new THREE.TextureLoader().load(fileUrl("oni-asteroids/" + file), function(tex) {
+          if (live !== mine) { tex.dispose(); return done(null); }
+          if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
+          if (anisotropy) tex.anisotropy = Math.min(anisotropy, mine.runtime?.renderer?.capabilities?.getMaxAnisotropy?.() || 1);
+          (mine.oniAtlasTextures || (mine.oniAtlasTextures = new Set())).add(tex);
+          done(tex);
+        }, undefined, function() { done(null); });
+      } catch(e) { done(null); }
     });
-    return boulderTex[set];
+    return cache[file];
+  }
+  function releaseOniAtlases(mine) {
+    (mine.oniAtlasTextures || []).forEach(function(tex) { tex.dispose(); });
+    mine.oniAtlasTextures = null;
+    mine.oniAtlasCache = null;
+  }
+  function loadBoulderTex(THREE, set) {
+    var A = root.BCMOniBoulderAtlas && root.BCMOniBoulderAtlas[set];
+    return loadOniAtlas(THREE, A && A.file, 4);
   }
   /** A boulder mesh: an icosphere drawn to the picture's outline, flattened, roughened, smooth-shaded, the picture on it. */
   function boulderMesh(THREE, tex, atlasSet, item, r) {
@@ -350,6 +448,36 @@
     });
   }
   /** The near locations: a ring of graffiti boulders around the test asteroid's maze, once the maze stands. */
+  function buildNearLibraryRock(THREE, r, slot, mine) {
+    loadGlb(THREE, r.libraryModel).then(function (src) {
+      if (live !== mine) return;
+      if (!src) { buildBoulder(THREE, r, slot, mine.group, mine); return; }
+      var model = src.clone(true);
+      fit(THREE, model, r.size);
+      var bounds = new THREE.Box3().setFromObject(model);
+      if (bounds.isEmpty()) { buildBoulder(THREE, r, slot, mine.group, mine); return; }
+      model.position.sub(bounds.getCenter(new THREE.Vector3()));
+      model.traverse(function (m) {
+        if (!m.isMesh || !m.material) return;
+        // Geometry belongs to the loader cache, not to this fading instance.
+        m.material = m.material.clone();
+        m.userData.ownMaterial = true;
+      });
+      var o = new THREE.Group();
+      o.add(model);
+      o.position.set(r.x, r.y, r.z);
+      o.lookAt(ARRIVAL.x, ARRIVAL.y, ARRIVAL.z);
+      o.rotateZ((r.rz - 3.14) * 0.15);
+      o.name = "sector-rock";
+      o.userData.boulder = r.boulder.set;
+      o.userData.rockSize = r.size;
+      o.userData.oniLibraryModel = r.libraryModel;
+      mine.group.add(o);
+      slot.obj = o;
+      slot.spin = r.spin * 0.3;
+      addFade(THREE, o);
+    });
+  }
   function buildNear(runtime, info) {
     clear();
     var THREE = runtime && runtime.THREE;
@@ -372,31 +500,24 @@
     var mine = live;
     mine.nearPlaced = true;
     mine.near.forEach(function (b) {
-      var r = { x: c.x + b.dir[0] * b.r * h, y: c.y + b.dir[1] * b.r * h, z: c.z + b.dir[2] * b.r * h, size: b.size, boulder: b.boulder, rz: b.rz, spin: b.spin };
+      var r = { x: c.x + b.dir[0] * b.r * h, y: c.y + b.dir[1] * b.r * h, z: c.z + b.dir[2] * b.r * h, size: b.size, boulder: b.boulder, libraryModel: b.libraryModel, rz: b.rz, spin: b.spin };
       var slot = { x: r.x, y: r.y, z: r.z, r: r.size * 0.45, obj: null, spin: r.spin };
       mine.rocks.push(slot);
-      buildBoulder(THREE, r, slot, mine.group, mine);
+      if (r.libraryModel) buildNearLibraryRock(THREE, r, slot, mine);
+      else buildBoulder(THREE, r, slot, mine.group, mine);
     });
   }
-  var zoneAtlas = null;
   function loadZoneAtlas(THREE) {
-    if (zoneAtlas) return zoneAtlas;
     var A = root.BCMOniZoneAtlas;
-    zoneAtlas = new Promise(function (done) {
-      if (!A || !THREE.TextureLoader) return done(null);
-      new THREE.TextureLoader().load(fileUrl("oni-asteroids/" + A.file), function (tex) {
-        if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
-        done(tex);
-      }, undefined, function () { done(null); });
-    });
-    return zoneAtlas;
+    return loadOniAtlas(THREE, A && A.file, 0);
   }
   /** Stencils and growths on a loaded rock: a ray from outside finds its surface. */
   function dressRock(THREE, o, r) {
     if (r.paint == null && !r.growth) return;
     var A = root.BCMOniZoneAtlas;
+    var mine=live;
     loadZoneAtlas(THREE).then(function (tex) {
-      if (!tex || !A || !o.parent) return;
+      if (!tex || !A || !o.parent || live!==mine) return;
       o.updateMatrixWorld(true);
       var meshes = [];
       o.traverse(function (m) { if (m.isMesh) meshes.push(m); });
@@ -538,15 +659,93 @@
     });
     mine.group.add(sky);
     mine.sky = sky;
+    var body=mine.plan.skyBody;
+    if(body) loadGlb(THREE,body.model).then(function(src){
+      if(!src||live!==mine)return;
+      var obj=src.clone(true);
+      fit(THREE,obj,body.size);
+      var center=new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3());
+      obj.position.sub(center);
+      var pivot=new THREE.Group();
+      pivot.name="sector-distant-body";
+      pivot.position.set(body.dir[0]*860,body.dir[1]*860,body.dir[2]*860);
+      pivot.add(obj);
+      obj.traverse(function(n){
+        if(n.isLight){n.visible=false;return;}
+        if(!n.isMesh||!n.material)return;
+        n.material=n.material.clone();
+        n.material.fog=false;
+        n.userData.ownMaterial=true;
+        n.castShadow=n.receiveShadow=false;
+        n.renderOrder=-12;
+      });
+      sky.add(pivot);
+      mine.skyBody={file:body.model,obj:pivot};
+    });
   }
 
+  function applyAtmosphere(THREE,mine){
+    var rel=mine.plan.atmosphere;
+    var sprite=mine.sky&&mine.sky.children.find(function(o){return o.isSprite;});
+    if(!rel||!sprite||!THREE.TextureLoader)return;
+    new THREE.TextureLoader().load(fileUrl(rel),function(tex){
+      if(live!==mine||sprite.parent!==mine.sky||tex.image.width>256||tex.image.height>256){tex.dispose();return;}
+      var old=sprite.material.map;
+      tex.premultiplyAlpha=false;
+      tex.wrapS=tex.wrapT=THREE.ClampToEdgeWrapping;
+      tex.minFilter=THREE.LinearMipmapLinearFilter!==undefined?THREE.LinearMipmapLinearFilter:THREE.LinearMipMapLinearFilter;
+      tex.generateMipmaps=true;
+      if(THREE.sRGBEncoding!==undefined)tex.encoding=THREE.sRGBEncoding;
+      sprite.material.map=tex;
+      sprite.material.needsUpdate=true;
+      if(old)old.dispose();
+      // Small glints and sparks must not span the entire sky like a nebula.
+      if(/star_glint/.test(rel))sprite.scale.set(125,125,1);
+      else if(/debris_sparks/.test(rel))sprite.scale.set(270,270,1);
+      sprite.userData.atmosphereMap=rel;
+      mine.atmosphere={file:rel,sprite:sprite};
+    },undefined,function(){/* retain the original seamless procedural cloud */});
+  }
+
+  function releaseSectorTree(obj, source, seen) {
+    if(!obj)return;
+    seen=seen||{geos:new Set(),mats:new Set(),maps:new Set()};
+    function release(set,resource){
+      if(resource&&!set.has(resource)&&typeof resource.dispose==="function"){
+        set.add(resource);resource.dispose();
+      }
+    }
+    obj.traverse(function(o){
+      var flags=o.userData||{};
+      if(source||flags.own||flags.ownGeometry)release(seen.geos,o.geometry);
+      if(!o.material||!(source||flags.own||flags.ownMaterial))return;
+      (Array.isArray(o.material)?o.material:[o.material]).forEach(function(mat){
+        if(source)Object.values(mat).forEach(function(v){if(v&&v.isTexture)release(seen.maps,v);});
+        else if(o.isSprite)release(seen.maps,mat.map);
+        release(seen.mats,mat);
+      });
+    });
+    return seen;
+  }
   function loadGlb(THREE, rel) {
-    var url = assetUrl(rel);
-    if (cache[url]) return cache[url];
-    var Loader = THREE.GLTFLoader;
-    cache[url] = new Promise(function (done) {
-      if (!Loader) return done(null);
-      new Loader().load(url, function (g) { done(g.scene); }, undefined, function () { done(null); });
+    var mine=live;
+    if(!mine)return Promise.resolve(null);
+    var url=assetUrl(rel);
+    if(!url)return Promise.resolve(null);
+    var cache=mine.glbCache||(mine.glbCache=Object.create(null));
+    if(cache[url])return cache[url];
+    var Loader=THREE.GLTFLoader;
+    cache[url]=new Promise(function(done){
+      if(!Loader)return done(null);
+      try {
+        new Loader().load(url,function(g){
+          var scene=g&&g.scene;
+          if(!scene)return done(null);
+          if(live!==mine){releaseSectorTree(scene,true);return done(null);}
+          (mine.glbSources||(mine.glbSources=new Set())).add(scene);
+          done(scene);
+        },undefined,function(){done(null);});
+      }catch(e){done(null);}
     });
     return cache[url];
   }
@@ -556,13 +755,59 @@
     var max = Math.max(dims.x, dims.y, dims.z) || 1;
     obj.scale.multiplyScalar(size / max);
   }
+  // T06: flatten the static authored relay's 18 primitives into one draw.
+  // Material colour and emissive accents are baked into vertex colours;
+  // there are no texture fetches, extra lights, or moving door mechanisms.
+  function bakeAbandonedRelay(THREE, source) {
+    var positions=[],normals=[],colors=[],triangles=0;
+    var point=new THREE.Vector3(),normal=new THREE.Vector3(),normalMatrix=new THREE.Matrix3();
+    var color=new THREE.Color();
+    source.updateMatrixWorld(true);
+    var valid=true;
+    source.traverse(function(obj){
+      if(!obj.isMesh||!valid)return;
+      var g=obj.geometry,material=obj.material;
+      if(!g||!material||Array.isArray(material)||!g.attributes.position){valid=false;return;}
+      var pos=g.attributes.position,norm=g.attributes.normal,vc=g.attributes.color,index=g.index;
+      var count=index?index.count:pos.count;
+      if(count%3!==0||!norm||triangles+count/3>2048){valid=false;return;}
+      triangles+=count/3;
+      normalMatrix.getNormalMatrix(obj.matrixWorld);
+      for(var i=0;i<count;i++){
+        var n=index?index.getX(i):i;
+        point.fromBufferAttribute(pos,n).applyMatrix4(obj.matrixWorld);
+        normal.fromBufferAttribute(norm,n).applyMatrix3(normalMatrix).normalize();
+        color.copy(material.color||new THREE.Color(0xffffff));
+        if(vc){color.r*=vc.getX(n);color.g*=vc.getY(n);color.b*=vc.getZ(n);}
+        if(material.emissive){
+          color.r=Math.min(1,color.r+material.emissive.r*.35);
+          color.g=Math.min(1,color.g+material.emissive.g*.35);
+          color.b=Math.min(1,color.b+material.emissive.b*.35);
+        }
+        positions.push(point.x,point.y,point.z);
+        normals.push(normal.x,normal.y,normal.z);
+        colors.push(color.r,color.g,color.b);
+      }
+    });
+    if(!valid||!triangles)return null;
+    var geo=new THREE.BufferGeometry();
+    geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+    geo.setAttribute("normal",new THREE.Float32BufferAttribute(normals,3));
+    geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+    geo.computeBoundingSphere();
+    var mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.6,metalness:.2});
+    var mesh=new THREE.Mesh(geo,mat);
+    mesh.userData.own=true;
+    mesh.name="abandoned-warp-relay";
+    return mesh;
+  }
   function tinted(THREE, obj, hex) {
     var c = hex ? new THREE.Color(hex) : null;
     obj.traverse(function (m) {
       if (!m.isMesh || !m.material) return;
       // Its own copy: a rock fades on its own (owner 01.12.2026: "астероиды при смещении обзора исчезают и появляются").
       m.material = m.material.clone();
-      m.userData.own = true;
+      m.userData.ownMaterial = true;
       if (!c) return;
       // The kind's own colour (ice is pale, dust brown): mostly the tint, a little of the model's own shading.
       if (m.material.color) m.material.color.lerp(c, 0.75);
@@ -617,11 +862,14 @@
     }
     var cam = live.runtime && live.runtime.camera;
     if (cam && live.prev && live.prev.far && cam.far !== live.prev.far) { cam.far = live.prev.far; cam.updateProjectionMatrix(); }
-    live.group.traverse(function (o) {
-      if (o.geometry && o.userData.own) o.geometry.dispose();
-      if (o.material && o.userData.own) { if (o.isSprite && o.material.map) o.material.map.dispose(); o.material.dispose(); }
-    });
-    live = null;
+    var retiring=live;
+    live=null;
+    var seen=releaseSectorTree(retiring.group,false);
+    (retiring.glbSources||[]).forEach(function(source){releaseSectorTree(source,true,seen);});
+    (retiring.debris||[]).forEach(disposeRockBurst);
+    releaseOniAtlases(retiring);
+    if(retiring.skyMap)retiring.skyMap.dispose();
+    retiring.glbCache=null;retiring.glbSources=null;
   }
 
   function build(runtime, info) {
@@ -639,7 +887,7 @@
       prev: { background: scene.background, fog: scene.fog, far: cam ? cam.far : 0 }, hitCd: 0 };
     if (cam && cam.far < VIEW_FAR) { cam.far = VIEW_FAR; cam.updateProjectionMatrix(); }
     var P = info.palette || {};
-    if (P.sky) scene.background = skyTexture(THREE, P.sky[0], P.sky[1]);
+    if (P.sky) scene.background = live.skyMap = skyTexture(THREE, P.sky[0], P.sky[1]);
     scene.fog = P.fog && P.fog[1] > 0 ? new THREE.Fog(P.nebula || "#000000", P.fog[0], P.fog[1]) : null;
     var light = new THREE.HemisphereLight(P.light || "#ffffff", P.nebula || "#202030", 0.75);
     group.add(light);
@@ -652,7 +900,12 @@
         breakable: !r.boulder && r.size <= SMALL_ROCK, hits: 0 };
       mine.rocks.push(slot);
       if (r.boulder) { buildBoulder(THREE, r, slot, group, mine); return; }
-      loadGlb(THREE, r.model).then(function (src) {
+      var requested=r.stockModel||r.model;
+      loadGlb(THREE, requested).then(function(src){
+        if(live!==mine||slot.broken)return null;
+        if(src)return src;
+        return r.stockModel?loadGlb(THREE,r.model):null;
+      }).then(function (src) {
         if (!src || live !== mine || slot.broken) return;
         var o = src.clone(true);
         fit(THREE, o, r.size);
@@ -677,30 +930,61 @@
         holder.rotation.set(f.rx || 0.3, f.ry || 0.8, 0.2);
         holder.name = "sector-" + f.kind;
         group.add(holder);
-        loadGlb(THREE, model).then(function (src) {
-          if (!src || live !== mine) return;
-          var o = src.clone(true);
-          fit(THREE, o, f.size);
-          tinted(THREE, o, "#3a3634");
+        var requested=f.libraryModel||model;
+        loadGlb(THREE, requested).then(function(src){
+          if(live!==mine) return null;
+          if(src) return {src:src,requested:requested};
+          return loadGlb(THREE,model).then(function(fallback){return fallback?{src:fallback,requested:model}:null;});
+        }).then(function(loaded){
+          if(!loaded||live!==mine)return;
+          var o=loaded.src.clone(true);
+          fit(THREE,o,f.size);
+          if(f.libraryModel===loaded.requested){
+            o.position.sub(new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()));
+            holder.userData.warpProp=loaded.requested;
+          }
+          tinted(THREE,o,f.libraryModel===loaded.requested?null:"#3a3634");
           holder.add(o);
-          addFade(THREE, holder);
+          addFade(THREE,holder);
         });
-        mine.rocks.push({ x: f.x, y: f.y, z: f.z, r: f.size * 0.35, obj: holder, spin: 0 });
+        mine.rocks.push({ kind:f.kind, x: f.x, y: f.y, z: f.z, r: f.size * 0.35, obj: holder, spin: 0 });
         return;
       }
-      loadGlb(THREE, f.model).then(function (src) {
-        if (!src || live !== mine) return;
-        var o = src.clone(true);
+      var relay=f.kind==="navigation"&&f.relayModel;
+      var featureSource=relay?loadGlb(THREE,relay).then(function(src){
+        if(live!==mine)return null;
+        var baked=null;
+        try{if(src)baked=bakeAbandonedRelay(THREE,src);}catch(e){/* keep beacon */}
+        if(baked)return {obj:baked,file:relay,baked:true};
+        return loadGlb(THREE,f.model).then(function(fallback){return fallback?{obj:fallback,file:f.model}:null;});
+      }):loadGlb(THREE,f.model).then(function(src){return src?{obj:src,file:f.model}:null;});
+      featureSource.then(function (loaded) {
+        if (!loaded) return;
+        if(live!==mine){
+          if(loaded.baked){loaded.obj.geometry.dispose();loaded.obj.material.dispose();}
+          return;
+        }
+        var o = loaded.baked?loaded.obj:loaded.obj.clone(true);
         fit(THREE, o, f.size);
-        tinted(THREE, o, null);
+        if(!loaded.baked)tinted(THREE, o, null);
+        if(f.kind==="navigation"){
+          // No extra real-time lights: the beacon's emissive surfaces suffice.
+          o.traverse(function(n){if(n.isLight)n.visible=false;});
+          var centered=new THREE.Group();
+          o.position.sub(new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()));
+          centered.add(o);o=centered;
+          o.userData.warpProp=loaded.file;
+          mine.rocks.push({kind:f.kind,x:f.x,y:f.y,z:f.z,r:f.size*.45,obj:o,spin:0});
+        }
         o.position.set(f.x, f.y, f.z);
         o.name = "sector-" + f.kind;
         group.add(o);
         addFade(THREE, o);
       });
-      if (f.kind === "giant") mine.rocks.push({ x: f.x, y: f.y, z: f.z, r: f.size * 0.45, obj: null, spin: 0 });
+      if (f.kind === "giant") mine.rocks.push({ kind:f.kind, x: f.x, y: f.y, z: f.z, r: f.size * 0.45, obj: null, spin: 0 });
     });
     buildClouds(THREE, mine);
+    applyAtmosphere(THREE,mine);
     buildLurkers(THREE, mine, group);
     // Pirates «Жанжак».
     for (var i = 0; i < plan.pirates; i += 1) {
@@ -737,7 +1021,7 @@
       mine.rocks.push(lk.slot);
       mine.lurkers.push(lk);
       Promise.all([loadGlb(THREE, LURKER_ROCK), loadGlb(THREE, PIRATE_MODEL)]).then(function (res) {
-        if (!res[0] || !res[1] || live !== mine) return;
+        if (!res[0] || !res[1] || live !== mine || lk.hp <= 0 || lk.obj.parent !== mine.group) return;
         dressLurker(THREE, lk, res[0], res[1], L);
       });
     });
@@ -765,6 +1049,7 @@
           g.computeBoundingSphere();
         }
         m.geometry = g;
+        m.material.dispose();
         m.material = rockMesh.material.clone();
         if (L.tint && m.material.color) m.material.color.lerp(new THREE.Color(L.tint), 0.75);
         m.userData.own = true;
@@ -866,7 +1151,48 @@
     live.bolts.push({ line: line, life: 0.2 });
   }
 
-  function update(dt) {
+  // Continuous hull/rock contact: first entry along the actual movement segment, not an endpoint overlap.
+  // Scalar broad phase avoids square roots for almost every distant rock; no Three.js dependency.
+  function firstRockContact(from, to, rocks, hullRadius, velocity) {
+    var mx = to.x - from.x, my = to.y - from.y, mz = to.z - from.z;
+    var a = mx*mx + my*my + mz*mz, best = null;
+    for (var i = 0; i < rocks.length; i++) {
+      var r = rocks[i];
+      if (r.broken || !(r.r > 0)) continue;
+      var radius = r.r + hullRadius;
+      var x = from.x-r.x, y = from.y-r.y, z = from.z-r.z;
+      if (Math.abs(x) > radius + Math.abs(mx) || Math.abs(y) > radius + Math.abs(my) || Math.abs(z) > radius + Math.abs(mz)) continue;
+      var c = x*x+y*y+z*z-radius*radius, b = x*mx+y*my+z*mz, time;
+      if (c < 0) time = 0;
+      else {
+        if (a < 1e-12 || b >= 0) continue;
+        var disc = b*b-a*c;
+        if (disc < 0) continue;
+        time = (-b-Math.sqrt(disc))/a;
+        if (time < 0 || time > 1) continue;
+      }
+      if (best && time >= best.time) continue;
+      var nx=x+mx*time, ny=y+my*time, nz=z+mz*time;
+      var n=Math.hypot(nx,ny,nz);
+      if (n < 1e-9) {
+        nx=-(velocity ? velocity.x : mx); ny=-(velocity ? velocity.y : my); nz=-(velocity ? velocity.z : mz);
+        n=Math.hypot(nx,ny,nz);
+        if (n < 1e-9) { nx=1;ny=0;nz=0;n=1; }
+      }
+      nx/=n; ny/=n; nz/=n;
+      best={time:time, rock:r, nx:nx, ny:ny, nz:nz,
+        x:r.x+nx*(radius+0.001), y:r.y+ny*(radius+0.001), z:r.z+nz*(radius+0.001)};
+    }
+    return best;
+  }
+
+  // Only the inward normal component bounces; grazing contact retains tangential motion.
+  function rockResponse(v, hit) {
+    var inward = Math.min(0, v.x*hit.nx+v.y*hit.ny+v.z*hit.nz);
+    return {x:v.x-1.3*inward*hit.nx, y:v.y-1.3*inward*hit.ny, z:v.z-1.3*inward*hit.nz, speed:-inward};
+  }
+
+  function update(dt, previousPosition, onImpact) {
     if (!live || !live.runtime) return;
     live.frames = (live.frames || 0) + 1;
     var rt = live.runtime, THREE = rt.THREE, ship = rt.ship;
@@ -875,7 +1201,7 @@
     live.hitCd = Math.max(0, live.hitCd - dt);
     if (live.near && !live.nearPlaced) placeNear(THREE);
     // Distance and age fade (VIEW_FAR): measured from the camera, by the far side of each thing.
-    var eye = rt.camera ? rt.camera.getWorldPosition(new THREE.Vector3()) : ship.position;
+    var eye = rt.camera ? rt.camera.getWorldPosition(live.eye || (live.eye = new THREE.Vector3())) : ship.position;
     if (live.sky) live.sky.position.copy(eye);
     live.fades.forEach(function (f) {
       f.age += dt;
@@ -883,22 +1209,28 @@
       var far = p.distanceTo(eye) + f.r;
       setFade(f, (1 - smooth(live.fadeFrom || FADE_FROM, live.fadeTo || FADE_TO, far)) * smooth(0, BIRTH, f.age));
     });
-    // Rocks turn slowly; the ship bumps off them and the hit costs the ship (by speed).
-    live.rocks.forEach(function (r) {
-      if (r.obj && r.spin) r.obj.rotation.y += r.spin * dt;
-      var dx = ship.position.x - r.x, dy = ship.position.y - r.y, dz = ship.position.z - r.z;
-      var d = Math.hypot(dx, dy, dz);
-      var reach = r.r + 3;
-      if (d >= reach || d < 1e-3) return;
-      ship.position.set(r.x + dx / d * reach, r.y + dy / d * reach, r.z + dz / d * reach);
-      var speed = ship.velocity ? ship.velocity.length() : 0;
-      if (ship.velocity) ship.velocity.multiplyScalar(-0.3);
-      if (D && live.hitCd <= 0 && speed > 3) {
+    // Rotation is cosmetic, but contact and damage remain active even when an object is invisible.
+    for (var ri=0;ri<live.rocks.length;ri++) {
+      var rock=live.rocks[ri];
+      if (rock.obj && rock.spin) rock.obj.rotation.y += rock.spin * dt;
+    }
+    var contact = firstRockContact(previousPosition || ship.position, ship.position, live.rocks, 3, ship.velocity);
+    if (contact) {
+      ship.position.set(contact.x, contact.y, contact.z);
+      var response = ship.velocity ? rockResponse(ship.velocity, contact) : {speed:0};
+      if (ship.velocity) ship.velocity.set(response.x, response.y, response.z);
+      if (response.speed > 3 && live.hitCd <= 0) {
         live.hitCd = 0.8;
-        D.hit({ z: -1, x: 0, power: Math.min(40, speed * 1.6) });
-        say("УДАР О КАМЕНЬ · корпус " + Math.round(D.effects().hull) + "%");
+        if (typeof onImpact === "function") onImpact(Math.min(0.62,response.speed / Math.max(1,ship.maxSpeed || 22)));
+        if (D) {
+          var local = new THREE.Vector3(-contact.nx,-contact.ny,-contact.nz);
+          if (ship.quaternion) local.applyQuaternion(ship.quaternion.clone().invert());
+          D.hit({ z:local.z, x:local.x, side:local.y>0?"high":"low", power:Math.min(40,response.speed*1.6) });
+          root.BCMHullRepairState?.sync?.();
+          say("УДАР О КАМЕНЬ · корпус " + Math.round(D.effects().hull) + "%");
+        }
       }
-    });
+    }
     // Pirates: they circle; an armed ship weaker than them they close on and shoot.
     var alive = live.pirates.filter(function (p) { return p.hp > 0; });
     var attack = piratesAttack(shipInfo(), alive.length);
@@ -952,7 +1284,7 @@
       if (miss > 9) return;
       p.hp -= 1;
       if (p.hp > 0) { say("ПОПАДАНИЕ ПО ЖАНЖАК"); return; }
-      if (p.obj) live.group.remove(p.obj);
+      if (p.obj) {live.group.remove(p.obj);releaseSectorTree(p.obj,false);p.obj=null;}
       var D = root.BCMShipDamage;
       var kits = D && D.addToolkits ? D.addToolkits(1, "pirate") : null;
       say("ПИРАТ СБИТ" + (kits != null ? " · +1 toolkit (в грузе " + kits + ")" : ""));
@@ -972,6 +1304,8 @@
       lk.hp -= 1;
       if (lk.hp > 0) { say("ПОПАДАНИЕ ПО TUFA · " + lk.hp + "/" + LURKER.hp); return; }
       if (lk.obj.parent) lk.obj.parent.remove(lk.obj);
+      live.fades=live.fades.filter(function(f){return f.obj!==lk.obj;});
+      releaseSectorTree(lk.obj,false);
       lk.slot.r = 0;
       var D = root.BCMShipDamage;
       var kits = D && D.addToolkits ? D.addToolkits(1, "tufa") : null;
@@ -1016,27 +1350,72 @@
       var obj = r.obj;
       if (obj.parent) obj.parent.remove(obj);
       live.fades = live.fades.filter(function (f) { return f.obj !== obj; });
+      releaseSectorTree(obj,false);
     }
     live.broken = (live.broken || 0) + 1;
     if (THREE) rockBurst(THREE, r, r.size, 9);
     say("КАМЕНЬ РАЗБИТ");
   }
-  function rockBurst(THREE, r, size, pieces) {
+  // One dynamic instance batch per burst: preserve lit 3D fragments, avoid one draw per shard.
+  function createRockBurst(THREE, r, size, pieces) {
     var geometry = new THREE.IcosahedronGeometry(1, 0);
-    var material = new THREE.MeshStandardMaterial({ color: r.tint || "#6e655b", roughness: 1, metalness: 0, flatShading: true });
-    var burst = { geometry: geometry, material: material, life: 1.6, total: 1.6, pieces: [] };
+    geometry.computeBoundingSphere();
+    // r128 tests the geometry sphere: bound all instance translations over their whole lifetime.
+    geometry.boundingSphere.radius = size * 0.6 + 26;
+    var material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88,
+      metalness: 0, flatShading: true, emissive: 0xff8635, emissiveIntensity: 0.35 });
+    var mesh = new THREE.InstancedMesh(geometry, material, pieces);
+    mesh.name = "sector-rock-debris";
+    mesh.position.set(r.x,r.y,r.z);
+    mesh.frustumCulled = true;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    var burst = { mesh: mesh, geometry: geometry, material: material, life: 1.6, total: 1.6,
+      pieces: [], scratch: new THREE.Object3D() };
+    var rockColor = new THREE.Color(r.tint || "#6e655b");
     for (var i = 0; i < pieces; i += 1) {
-      var m = new THREE.Mesh(geometry, material);
-      m.name = "sector-rock-debris";
-      var away = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
-      m.position.set(r.x, r.y, r.z).addScaledVector(away, size * 0.25);
-      var scale = size * (0.1 + Math.random() * 0.14);
-      m.scale.setScalar(scale);
-      live.group.add(m);
-      burst.pieces.push({ mesh: m, scale: scale, vel: away.multiplyScalar(5 + Math.random() * 10),
-        spin: [Math.random() * 4 - 2, Math.random() * 4 - 2, Math.random() * 4 - 2] });
+      var away = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5);
+      if (away.lengthSq() < 1e-8) away.set(1,0,0);
+      away.normalize();
+      var scale = size * (0.08 + Math.random() * 0.16);
+      burst.pieces.push({ pos: away.clone().multiplyScalar(size * 0.25), scale: scale,
+        vel: away.multiplyScalar(5 + Math.random() * 10),
+        angle: [Math.random()*Math.PI,Math.random()*Math.PI,Math.random()*Math.PI],
+        spin: [Math.random()*4-2,Math.random()*4-2,Math.random()*4-2],
+        stretch: 0.65+Math.random()*0.65 });
+      mesh.setColorAt(i,rockColor.clone().multiplyScalar(0.72+Math.random()*0.5));
     }
-    (live.debris || (live.debris = [])).push(burst);
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    updateDebrisBurst(burst, 0);
+    return burst;
+  }
+  function updateDebrisBurst(b, dt) {
+    b.life -= dt;
+    if (b.life <= 0) return false;
+    var k = Math.min(1, b.life / (b.total * 0.5));
+    b.material.emissiveIntensity = 0.35 * Math.pow(b.life/b.total,4);
+    for (var i=0;i<b.pieces.length;i++) {
+      var p=b.pieces[i], o=b.scratch;
+      p.pos.addScaledVector(p.vel,dt);
+      p.angle[0]+=p.spin[0]*dt;p.angle[1]+=p.spin[1]*dt;p.angle[2]+=p.spin[2]*dt;
+      o.position.copy(p.pos);
+      o.rotation.set(p.angle[0],p.angle[1],p.angle[2]);
+      o.scale.set(p.scale*k,p.scale*k*p.stretch,p.scale*k);
+      o.updateMatrix();
+      b.mesh.setMatrixAt(i,o.matrix);
+    }
+    b.mesh.instanceMatrix.needsUpdate=true;
+    return true;
+  }
+  function disposeRockBurst(b) {
+    if (b.mesh.parent) b.mesh.parent.remove(b.mesh);
+    b.mesh.dispose(); // releases the instance matrix/colour buffers in r128
+    b.geometry.dispose();
+    b.material.dispose();
+  }
+  function rockBurst(THREE,r,size,pieces) {
+    var burst=createRockBurst(THREE,r,size,pieces);
+    live.group.add(burst.mesh);
+    (live.debris || (live.debris=[])).push(burst);
   }
   function updateRockShots(dt) {
     var shots = live.shots || [];
@@ -1051,26 +1430,43 @@
     var bursts = live.debris || [];
     for (var j = bursts.length - 1; j >= 0; j -= 1) {
       var b = bursts[j];
-      b.life -= dt;
-      if (b.life <= 0) {
-        b.pieces.forEach(function (p) { if (p.mesh.parent) p.mesh.parent.remove(p.mesh); });
-        b.geometry.dispose(); b.material.dispose();
-        bursts.splice(j, 1);
-        continue;
+      if (!updateDebrisBurst(b,dt)) {
+        disposeRockBurst(b);
+        bursts.splice(j,1);
       }
-      var k = Math.min(1, b.life / (b.total * 0.5));
-      b.pieces.forEach(function (p) {
-        p.mesh.position.addScaledVector(p.vel, dt);
-        p.mesh.rotation.x += p.spin[0] * dt; p.mesh.rotation.y += p.spin[1] * dt; p.mesh.rotation.z += p.spin[2] * dt;
-        p.mesh.scale.setScalar(p.scale * k);
-      });
     }
   }
   if (root.addEventListener) root.addEventListener("bcm:ship-shot", onShot);
   if (root.addEventListener) root.addEventListener("bcm:ship-shot", onShotRocks);
   if (root.addEventListener) root.addEventListener("bcm:ship-shot", onShotLurkers);
 
+  // Read-only tactical view of the actual simulation, not a second sector.
+  var tacticalIds = new WeakMap(), tacticalNextId = 0;
+  function tacticalId(entity, kind) {
+    if (!tacticalIds.has(entity)) tacticalIds.set(entity, kind + ":" + (++tacticalNextId));
+    return tacticalIds.get(entity);
+  }
+  function tacticalSnapshot() {
+    if (!live) return null;
+    var objects = [], ship = live.runtime && live.runtime.ship;
+    function add(entity, kind, position, radius, hp, solid) {
+      if (!position || ![position.x, position.y, position.z].every(Number.isFinite)) return;
+      objects.push({ id: tacticalId(entity, kind), kind: kind, x: position.x, y: position.y,
+        z: position.z, radius: radius || 0, hp: hp == null ? null : hp, solid: !!solid });
+    }
+    if (ship) add(ship, "player", ship.position, 3, null);
+    live.rocks.forEach(function (r) {
+      if (!r.broken && r.r > 0) add(r, r.kind || "obstacle", r, r.r, null, true);
+    });
+    live.pirates.forEach(function (p) { if (p.hp > 0) add(p, "pirate", p, 9, p.hp); });
+    (live.lurkers || []).forEach(function (p) {
+      if (p.hp > 0 && p.state === "awake") add(p, "tufa", p, p.size * 0.5, p.hp);
+    });
+    return { id: tacticalId(live, "sector"), kind: live.info.kind, objects: objects };
+  }
+
   root.BCMSectorSpace = {
+    tacticalSnapshot: tacticalSnapshot,
     ARRIVAL: ARRIVAL,
     layout: layout,
     piratesAttack: piratesAttack,
@@ -1082,6 +1478,8 @@
     unfoldAt: unfoldAt,
     lurkerWakes: lurkerWakes,
     rockHitsToBreak: rockHitsToBreak,
+    firstRockContact: firstRockContact,
+    rockResponse: rockResponse,
     SMALL_ROCK: SMALL_ROCK,
     build: build,
     clear: clear,
@@ -1094,6 +1492,14 @@
       return { kind: live.info.kind, rocks: live.rocks.length, placed: live.rocks.filter(function (r) { return r.obj; }).length, pirates: alive.length,
         frames: live.frames || 0, attack: piratesAttack(shipInfo(), alive.length), nearest: near === Infinity ? null : Math.round(near),
         near: !!live.near, nearPlaced: !!live.nearPlaced, broken: live.broken || 0,
+        oniPlanned: (live.near || []).map(function (b) { return b.libraryModel; }).filter(Boolean),
+        oniModels: live.rocks.map(function (r) { return r.obj && r.obj.userData.oniLibraryModel; }).filter(Boolean),
+        atmospherePlan: live.plan?.atmosphere || null,
+        atmosphere: live.atmosphere ? {file:live.atmosphere.file,attached:live.atmosphere.sprite.parent===live.sky,width:live.atmosphere.sprite.material.map.image.width,height:live.atmosphere.sprite.material.map.image.height} : null,
+        skyBodyPlan: live.plan?.skyBody?.model || null,
+        skyBody: live.skyBody ? {file:live.skyBody.file,attached:live.skyBody.obj.parent===live.sky,at:live.skyBody.obj.position.toArray()} : null,
+        warpPropPlan: live.plan ? live.plan.features.map(function(f){return f.libraryModel || (f.kind==="navigation"?(f.relayModel||f.model):null);}).filter(Boolean) : [],
+        warpProps: live.group.children.filter(function(o){return o.userData.warpProp;}).map(function(o){return {file:o.userData.warpProp,visible:o.visible,at:o.position.toArray()};}),
         lurkers: live.lurkers.map(function (lk) { return { state: lk.state, hp: lk.hp, t: +lk.t.toFixed(2), ready: lk.ready, x: Math.round(lk.x), y: Math.round(lk.y), z: Math.round(lk.z), size: Math.round(lk.size) }; }) };
     }
   };

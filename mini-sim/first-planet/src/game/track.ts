@@ -274,43 +274,29 @@ export type Projection = {
 };
 
 export function project(track: Track, x: number, z: number, hint: number): Projection {
-  const samples = track.samples;
-  const n = samples.length;
-  let best = ((hint % n) + n) % n;
-  let bestD = Infinity;
-  const span = 24;
-  for (let k = -span; k <= span; k++) {
-    const i = (best + k + n) % n;
-    const s = samples[i];
-    const d = (x - s.x) ** 2 + (z - s.z) ** 2;
-    if (d < bestD) {
-      bestD = d;
-      best = i;
-    }
+  const samples=track.samples,n=samples.length;
+  const origin=((hint%n)+n)%n;
+  let best=origin,bestD=Infinity,px=0,pz=0,fraction=0;
+  // Search segments, not vertices. The window is fixed around the previous segment,
+  // so a candidate cannot silently move the remainder of the search to another road.
+  function consider(i:number){
+    const a=samples[i],b=samples[(i+1)%n],vx=b.x-a.x,vz=b.z-a.z;
+    const f=Math.max(0,Math.min(1,((x-a.x)*vx+(z-a.z)*vz)/(vx*vx+vz*vz||1)));
+    const qx=a.x+vx*f,qz=a.z+vz*f,d=(x-qx)**2+(z-qz)**2;
+    if(d<bestD){bestD=d;best=i;px=qx;pz=qz;fraction=f;}
   }
-  if (bestD > 50 * 50) {
-    for (let i = 0; i < n; i++) {
-      const s = samples[i];
-      const d = (x - s.x) ** 2 + (z - s.z) ** 2;
-      if (d < bestD) {
-        bestD = d;
-        best = i;
-      }
-    }
-  }
-  const a = samples[best];
-  const b = samples[(best + 1) % n];
-  const abx = b.x - a.x;
-  const abz = b.z - a.z;
-  const ab2 = abx * abx + abz * abz || 1;
-  const t = Math.min(1, Math.max(0, ((x - a.x) * abx + (z - a.z) * abz) / ab2));
-  const px = a.x + abx * t;
-  const pz = a.z + abz * t;
-  const lat = (x - px) * a.nx + (z - pz) * a.nz;
-  const seg = Math.hypot(abx, abz);
-  let s = a.s + seg * t;
-  if (s >= track.length) s -= track.length;
-  return { s, lat, nx: a.nx, nz: a.nz, x: px, z: pz, index: best, tx: a.tx, tz: a.tz };
+  consider(origin);
+  const span=Math.min(24,n-1);
+  for(let k=1;k<=span;k++){consider((origin+k)%n);consider((origin-k+n)%n);}
+  if(bestD>50*50)for(let i=0;i<n;i++)consider(i);
+  const a=samples[best],b=samples[(best+1)%n];
+  const vx=b.x-a.x,vz=b.z-a.z,seg=Math.hypot(vx,vz);
+  const tx=seg?vx/seg:a.tx,tz=seg?vz/seg:a.tz;
+  // Keep the track's established lateral sign convention.
+  const sign=tx*a.nz-tz*a.nx>=0?1:-1;
+  const nx=-tz*sign,nz=tx*sign;
+  const s=(a.s+seg*fraction)%track.length;
+  return {s,lat:(x-px)*nx+(z-pz)*nz,nx,nz,x:px,z:pz,index:best,tx,tz};
 }
 
 export function yawFromTangent(tx: number, tz: number) {

@@ -13,7 +13,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { meshUrl, propUrl } from "@/game/mesh-url";
 import { pilotShip, shipUrl } from "@/game/ships";
-import { aimNose } from "@/game/island/bake";
+import { aimNose, releaseBakedSource } from "@/game/island/bake";
+import { createOrbisModelLifetime } from "./model-lifetime";
 import {
   CAPTAIN_MODEL,
   CASTLE_TIERS,
@@ -26,6 +27,7 @@ import {
   ORBIS,
   VILLAGES,
   orbisHeight,
+  orbisVisible,
   type LootKind,
   type Orbis,
 } from "./orbis";
@@ -61,24 +63,27 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   };
 
   // The planet: an icosphere displaced by the hills, coloured by height and latitude.
-  const planetGeo = keepG(new THREE.IcosahedronGeometry(R, 40));
+  const planetGeo = keepG(new THREE.SphereGeometry(R, 144, 88)); // indexed shared vertices, no duplicated triangle corners
   const pos = planetGeo.attributes.position as THREE.BufferAttribute;
   const colors: number[] = [];
-  const c = new THREE.Color();
+  const c = new THREE.Color(), low=new THREE.Color(0x344f59), high=new THREE.Color(0xbb9b71), bandColor=new THREE.Color(0x8d6850);
   for (let i = 0; i < pos.count; i += 1) {
     const n = new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).normalize();
     const h = orbisHeight(n);
     const r = R + h;
     pos.setXYZ(i, n.x * r, n.y * r, n.z * r);
+    // Atmospheric bands, ochre ridges and dark condensate basins; no additional texture fetch.
     if (Math.abs(n.y) > 0.93) c.setHex(0x9a958a);
-    else if (h < 2.2) c.setHex(0x3f7a4a);
-    else if (h < 4.4) c.setHex(0x6d8c45);
-    else c.setHex(0xb39a6a);
+    else {
+      const band=.5+.5*Math.sin(n.y*21+n.x*3+n.z*2);
+      c.copy(low).lerp(high,Math.max(0,Math.min(1,h/8)));
+      c.lerp(bandColor,band*.22);
+    }
     colors.push(c.r, c.g, c.b);
   }
   planetGeo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   planetGeo.computeVertexNormals();
-  const planet = new THREE.Mesh(planetGeo, keepM(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true })));
+  const planet = new THREE.Mesh(planetGeo, keepM(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: false })));
   scene.add(planet);
 
   const box = keepG(new THREE.BoxGeometry(1, 1, 1));
@@ -97,11 +102,27 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   // turned so its nose looks along +Z, the way the ship group flies.
   const loader = new GLTFLoader();
   let alive = true;
+  const lifetime = createOrbisModelLifetime<THREE.Object3D, THREE.Object3D>(model => {
+    const skeletons = new Set<THREE.Skeleton>();
+    model.traverse(node => {
+      const mesh = node as THREE.SkinnedMesh;
+      if (mesh.isSkinnedMesh && mesh.skeleton) skeletons.add(mesh.skeleton);
+    });
+    skeletons.forEach(skeleton => skeleton.dispose());
+    releaseBakedSource(model);
+  });
+  function retireTree(root: THREE.Object3D) {
+    root.traverse(node => lifetime.retire(node));
+  }
+  function clearOwned(holder: THREE.Group) {
+    holder.children.forEach(retireTree);
+    holder.clear();
+  }
   function dressWith(holder: THREE.Group, url: string, fit: { length?: number; height?: number }, nose = "") {
     if (!url) return;
     loader.load(url, (gltf) => {
-      if (!alive) return;
       const model = gltf.scene;
+      lifetime.attach(holder, model, () => {
       // A hull's nose is found as the island finds it (bake.ts aimNose: the catalogue axis, else the
       // part names) and then turned to +Z, the way the Orbis ship flies.
       if (fit.length) { aimNose(model, nose); model.rotation.y += Math.PI; }
@@ -114,18 +135,15 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       model.position.sub(new THREE.Vector3(centre.x, fit.height ? box.min.y : centre.y, centre.z));
       pivot.add(model);
       pivot.scale.setScalar(k);
-      model.traverse((node) => {
-        const mesh = node as THREE.Mesh;
-        if (mesh.isMesh) { geos.push(mesh.geometry); (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m) => mats.push(m)); }
-      });
       holder.clear();
       holder.add(pivot);
+      });
     }, undefined, () => { /* keep the stand-in shape */ });
   }
   const shipModel = (id: string, length: number) => {
     const ship = pilotShip(id);
     const holder = new THREE.Group();
-    holder.add(makeShip(0x9aa4b2));
+    holder.add(makeShip());
     dressWith(holder, shipUrl(ship.flightFile), { length }, ship.nose);
     return holder;
   };
@@ -141,11 +159,14 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   dressWith(captain, propUrl(CAPTAIN_MODEL), { height: 1.85 });
   home.add(captain);
   const fleetColors: Record<string, number> = { skiff: 0x3fb4ff, barge: 0xc7903a, lancer: 0xd84a4a };
-  const makeShip = (color: number) => {
+  const fallbackHullMat = mat(0x9aa4b2);
+  const fallbackWingMat = mat(0x2a2f38);
+  const fallbackEngineMat = mat(0xffd27a, { emissive: 0x553300 });
+  const makeShip = () => {
     const g = new THREE.Group();
-    g.add(part(box, mat(color), 0, 0, 0, 1.6, 0.6, 3.6));
-    g.add(part(box, mat(0x2a2f38), 0, 0, 0.4, 4.6, 0.18, 1.2));
-    g.add(part(cone, mat(0xffd27a, { emissive: 0x553300 }), 0, 0, 2.1, 0.5, 0.9, 0.5).rotateX(Math.PI / 2));
+    g.add(part(box, fallbackHullMat, 0, 0, 0, 1.6, 0.6, 3.6));
+    g.add(part(box, fallbackWingMat, 0, 0, 0.4, 4.6, 0.18, 1.2));
+    g.add(part(cone, fallbackEngineMat, 0, 0, 2.1, 0.5, 0.9, 0.5).rotateX(Math.PI / 2));
     return g;
   };
   const parked: THREE.Group[] = [];
@@ -175,6 +196,13 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   scene.add(home);
 
   // Villages: a few houses around a well.
+  const villageMeshes: THREE.Group[]=[];
+  const villageBeacons: THREE.Mesh[]=[];
+  const villageStockMeshes: THREE.Mesh[][]=[];
+  const villageGreen=mat(0x54d69a,{emissive:0x1c7446});
+  const villageRed=mat(0xe77956,{emissive:0x692810});
+  const villageNeutral=mat(0xe3bd66,{emissive:0x61451c});
+  const villageCargo=mat(0xb6a078);
   for (const v of VILLAGES) {
     const g = new THREE.Group();
     for (let k = 0; k < 5; k += 1) {
@@ -183,8 +211,13 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       g.add(part(cone, mat(0x9a4f35), Math.cos(a) * 7, 3, Math.sin(a) * 7, 4.4, 1.6, 4.4));
     }
     g.add(part(cyl, dark, 0, 0.5, 0, 1.6, 1, 1.6));
+    const beacon=part(box,villageNeutral,0,4.1,0,.55,.65,.55);
+    g.add(part(box,dark,0,2.2,0,.18,3.5,.18),beacon);
+    villageBeacons.push(beacon);
+    const stock=[0,1,2].map(i=>part(box,villageCargo,-2+i*1.3,.5,2.5,1.1,1,1.1));
+    stock.forEach(m=>{m.visible=false;g.add(m);});villageStockMeshes.push(stock);
     stand(g, v.n, 0);
-    scene.add(g);
+    scene.add(g);villageMeshes.push(g);
   }
 
   // Pirate towers: a dark shaft with a red crown; rubble when down.
@@ -206,7 +239,7 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
     g.add(up, rubble);
     stand(g, t.n, -0.2);
     scene.add(g);
-    return { up, rubble, crown, lamps };
+    return { g,up, rubble, crown, lamps };
   });
 
   // The fortress on the south pole and its shield.
@@ -223,13 +256,14 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   scene.add(fortress);
 
   // Loot on the ground: boards, crates, barrels, backpacks.
+  const lootMats = { board: mat(0xa0703c), crate: mat(0xc69a52), barrel: mat(0x6b4a2e), backpack: mat(0x5f7d3a) };
   const lootLook: Record<LootKind, () => THREE.Object3D> = {
-    board: () => { const g = new THREE.Group(); [0, 0.22, 0.44].forEach((y) => g.add(part(box, mat(0xa0703c), 0, y, 0, 2.4, 0.18, 0.5))); return g; },
-    crate: () => { const g = new THREE.Group(); g.add(part(box, mat(0xc69a52), 0, 0.5, 0, 1.1, 1.1, 1.1)); dressWith(g, meshUrl("chest.glb"), { height: 1.1 }); return g; },
-    barrel: () => part(cyl, mat(0x6b4a2e), 0, 0.65, 0, 1, 1.3, 1),
-    backpack: () => part(box, mat(0x5f7d3a), 0, 0.45, 0, 0.9, 1, 0.6),
+    board: () => { const g = new THREE.Group(); [0, 0.22, 0.44].forEach((y) => g.add(part(box, lootMats.board, 0, y, 0, 2.4, 0.18, 0.5))); return g; },
+    crate: () => { const g = new THREE.Group(); g.add(part(box, lootMats.crate, 0, 0.5, 0, 1.1, 1.1, 1.1)); dressWith(g, meshUrl("chest.glb"), { height: 1.1 }); return g; },
+    barrel: () => part(cyl, lootMats.barrel, 0, 0.65, 0, 1, 1.3, 1),
+    backpack: () => part(box, lootMats.backpack, 0, 0.45, 0, 0.9, 1, 0.6),
   };
-  const dropMeshes: THREE.Object3D[] = [];
+  const dropMeshes: Array<THREE.Object3D | null> = [];
   // Marked loot (ours, a hauler will fetch it): a blue ring over it.
   const markMat = mat(0x6fd8ff, { emissive: 0x2a7fbf });
   const markGeo = keepG(new THREE.TorusGeometry(1.3, 0.12, 6, 20));
@@ -260,9 +294,11 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   const orbMeshes: THREE.Mesh[] = [];
 
   let w = 1, h = 1;
+  const renderSize=new THREE.Vector2();
   function resize() {
     const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
-    if (cw === w && ch === h) return;
+    renderer.getSize(renderSize);
+    if (cw === w && ch === h && renderSize.x===cw && renderSize.y===ch) return;
     w = cw; h = ch;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -352,7 +388,10 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   }
 
   const basis = new THREE.Matrix4();
+  const patrolMeshes=game.state.patrols.map(()=>{const g=shipModel(FLEET[2].model,FLEET[2].length);scene.add(g);return g;});
+  const mobUp=new THREE.Vector3(),mobForward=new THREE.Vector3(),mobRight=new THREE.Vector3();
   function frame(time: number) {
+    if (!alive) return;
     resize();
     const s = game.state;
     if(s.orbit?.stage==="select"){drawOrbit();return;}
@@ -366,11 +405,17 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       tw.crown.material = t.captured ? ownMat : crownMat;
       tw.lamps.forEach((l, k) => { l.visible = !!t.captured && k < (t.level ?? 1); });
     });
+    villageBeacons.forEach((beacon,i)=>{
+      beacon.material=!s.villages[i].rewarded?villageNeutral:game.villageOperational(i)?villageGreen:villageRed;
+      const pending=game.villagePending(i);
+      villageStockMeshes[i].forEach((m,k)=>{m.visible=k<pending;});
+    });
     shield.visible = game.shieldUp();
     hatch.visible = s.fortress.open;
 
     while (dropMeshes.length < s.drops.length) {
       const d = s.drops[dropMeshes.length];
+      if (d.taken) { dropMeshes.push(null); continue; }
       const m = lootLook[d.kind]();
       const n = { x: d.at.x, y: d.at.y, z: d.at.z };
       stand(m, n, 0);
@@ -379,7 +424,13 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
     }
     s.drops.forEach((d, i) => {
       const m = dropMeshes[i];
-      m.visible = !d.taken;
+      if (!m) return;
+      if (d.taken) {
+        retireTree(m);
+        scene.remove(m);
+        dropMeshes[i] = null;
+        return;
+      }
       m.rotateY(0.01);
       if (d.ours && !m.userData.mark) {
         const ring = new THREE.Mesh(markGeo, markMat);
@@ -416,7 +467,7 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       const kind = h.cargo ?? "";
       if (kind !== hm.kind) {
         hm.kind = kind;
-        hm.cargo.clear();
+        clearOwned(hm.cargo);
         if (h.cargo) hm.cargo.add(lootLook[h.cargo]());
       }
     });
@@ -461,11 +512,17 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       shieldBubble.position.set(ship.position.x, ship.position.y, ship.position.z);
       shieldBubble.scale.setScalar(11 + 0.4 * Math.sin(time * 0.01));
     }
-    if (ship && s.fleetId !== shipMeshFor) {
-      shipMeshFor = s.fleetId ?? "";
-      const make = FLEET.find((m) => m.id === s.fleetId) ?? FLEET[0];
-      shipMesh.clear();
-      shipMesh.add(shipModel(make.model, make.length));
+    const hullKey = s.arrivalShip?.file ?? s.fleetId ?? "";
+    if (ship && hullKey !== shipMeshFor) {
+      shipMeshFor = hullKey;
+      const make = game.activeMake();
+      clearOwned(shipMesh);
+      if (s.arrivalShip) {
+        const holder = new THREE.Group();
+        holder.add(makeShip());
+        dressWith(holder, shipUrl(s.arrivalShip.file.replace(/^mesh\//,"")), { length: make.length }, s.arrivalShip.nose ?? "");
+        shipMesh.add(holder);
+      } else shipMesh.add(shipModel(make.model, make.length));
       // The ship taken leaves its berth.
       parked.forEach((p, i) => { p.visible = FLEET[i].id !== s.fleetId; });
     }
@@ -480,6 +537,10 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       shipMesh.position.set(ship.position.x, ship.position.y, ship.position.z);
       const p = new THREE.Vector3(ship.position.x, ship.position.y, ship.position.z);
       camera.position.copy(p).addScaledVector(f, -15).addScaledVector(u, 6);
+      // The chase camera must not dive below a newly introduced ridge.
+      const cameraNormal=mobUp.copy(camera.position).normalize();
+      const minCameraRadius=R+orbisHeight(cameraNormal)+2.5;
+      if(camera.position.length()<minCameraRadius)camera.position.copy(cameraNormal).multiplyScalar(minCameraRadius);
       camera.up.copy(u);
       camera.lookAt(p.clone().addScaledVector(f, 8));
       if(s.orbit?.stage==="descent"){
@@ -495,12 +556,31 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       camera.up.set(0, 1, 0);
       camera.lookAt(top.x, top.y, top.z);
     }
+    // Horizon rejection applies to whole object groups before Three traverses their children.
+    const eye=camera.position;
+    home.visible=orbisVisible(eye,home.position,28);
+    fortress.visible=orbisVisible(eye,fortress.position,24);
+    villageMeshes.forEach(g=>{g.visible=orbisVisible(eye,g.position,15);});
+    towers.forEach(t=>{t.g.visible=orbisVisible(eye,t.g.position,15);});
+    dropMeshes.forEach(g=>{if(g)g.visible=orbisVisible(eye,g.position,3);});
+    s.haulers.forEach((h,i)=>{haulerMeshes[i].g.visible=h.task!=="down"&&orbisVisible(eye,h.at,14);});
+    s.patrols.forEach((mob,i)=>{
+      const g=patrolMeshes[i];g.visible=mob.hp>0&&orbisVisible(eye,mob.at,9);
+      if(!g.visible)return;
+      g.position.set(mob.at.x,mob.at.y,mob.at.z);
+      mobUp.set(mob.n.x,mob.n.y,mob.n.z);mobForward.set(mob.fwd.x,mob.fwd.y,mob.fwd.z);
+      mobRight.crossVectors(mobUp,mobForward).normalize();
+      g.quaternion.setFromRotationMatrix(basis.makeBasis(mobRight,mobUp,mobForward));
+    });
     renderer.render(scene, camera);
     recordRender(s.orbit?.stage==="descent"?"descent":s.phase);
   }
 
   function dispose() {
+    if (!alive) return;
     alive = false;
+    lifetime.close();
+    scene.clear();
     geos.forEach((g) => g.dispose());
     mats.forEach((m) => m.dispose());
     renderer.dispose();
@@ -513,5 +593,5 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   }
 
   /** The renderer, for the SupaFlex board to draw with while a tower is hacked (one WebGL context). */
-  return { frame, dispose, nextTier, renderer, pickOrbit, orbitStats };
+  return { frame, dispose, nextTier, renderer, pickOrbit, orbitStats, netScene: scene, netShip: shipMesh };
 }

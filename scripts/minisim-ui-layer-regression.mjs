@@ -24,7 +24,7 @@ assert.match(hull, /\.sort\(\(a, b\) => a\.index - b\.index\)/);
 // BUG-071: keep the inset width, reduce its height and give more of the view to the actual deck.
 // Actual desktop bounds and the visible repair bar are checked in scripts/hold-repair-probe.mjs.
 assert.match(hull, /position:fixed;left:auto;top:auto;right:max\([^;]+\);bottom:max\([^;]+\);width:min\(720px,58vw\);height:min\(365px,56vh\)/);
-assert.match(hull, /const TOP_PX = 48, BOTTOM_PX = 84;/);
+assert.match(hull, /const TOP_PX = Math\.max\(24, header\.bottom - bounds\.top \+ 4\)/);
 assert.match(hull, /<progress data-hull-repair-progress max="1" value="0" hidden/);
 assert.match(hull, /progressEl\.hidden = !mending\.length/);
 assert.match(warp, /document\.body\.appendChild\(hullEnterButton\)/);

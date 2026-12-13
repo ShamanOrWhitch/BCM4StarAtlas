@@ -24,6 +24,14 @@ const cloudSource = section("  function seeded(", "  /** Where everything") + se
 const oldCloudSource = await readFile(resolve(root,"scripts/fixtures/cloud-texture-pre-072.js"),"utf8");
 const linearCloudSource = await readFile(resolve(root,"scripts/fixtures/cloud-texture-072-linear.js"),"utf8");
 page.on("pageerror", (e) => report.errors.push(e.message));
+const oniResponses=new Set(),warpPropResponses=new Set(),bodyResponses=new Set(),atmoResponses=new Set();
+page.on("response",r=>{
+  const p=new URL(r.url()).pathname;
+  if(r.ok()&&p.includes("/oni_asteroids/"))oniResponses.add("oni_asteroids/"+p.split("/oni_asteroids/")[1]);
+  if(r.ok()&&p.includes("/warp_props/"))warpPropResponses.add("warp_props/"+p.split("/warp_props/")[1]);
+  if(r.ok()&&p.includes("/warp_bodies/"))bodyResponses.add("warp_bodies/"+p.split("/warp_bodies/")[1]);
+  if(r.ok()&&p.includes("/warp_atmo/"))atmoResponses.add("textures/warp_atmo/"+p.split("/warp_atmo/")[1]);
+});
 const state = () => page.evaluate(() => ({
   space: window.BCMSectorSpace.current(),
   station: (() => { let v = false; window.BCMiniSimAPI.getRuntime().scene.traverse((n) => { if (n.name === "space-satellite" && n.visible) v = true; }); return v; })(),
@@ -222,7 +230,7 @@ try {
       const info = K.at(x, y);
       if (info.maze) continue;
       const n = S.layout(info).pirates;
-      if (!calm && !n && info.rocks.length) calm = { x, y, kind: info.kind };
+      if (!calm && !n && info.kind==="graveyard" && S.layout(info).features.some(f=>f.kind==="navigation")) calm = { x, y, kind: info.kind };
       if (!pirates && n) pirates = { x, y, kind: info.kind, n };
     }
     return { calm, pirates };
@@ -231,13 +239,29 @@ try {
   await arrive(picks.calm.x, picks.calm.y);
   // The rocks are GLBs: on a slow runner they are still loading after five seconds (CI 8e136246: placed 0).
   await page.waitForFunction(() => (window.BCMSectorSpace.current()?.placed || 0) > 0, null, { timeout: 90000 }).catch(() => {});
+  await page.waitForFunction(()=>{
+    const s=window.BCMSectorSpace.current();
+    return s?.warpPropPlan.length===4&&s.warpProps.length===4&&s.skyBody?.attached&&s.atmosphere?.attached;
+  },null,{timeout:90000});
   report.far = await state();
+  assert.deepEqual(report.far.space.warpProps.map(p=>p.file).sort(),[...report.far.space.warpPropPlan].sort());
+  assert.ok(report.far.space.warpProps.every(p=>warpPropResponses.has(p.file)));
+  assert.ok(report.far.space.warpProps.some(p=>p.visible),"no visible warp props");
+  assert.equal(report.far.space.skyBody.file,report.far.space.skyBodyPlan);
+  assert.ok(bodyResponses.has(report.far.space.skyBody.file));
+  assert.ok(Math.abs(Math.hypot(...report.far.space.skyBody.at)-860)<.1);
+  assert.equal(report.far.space.atmosphere.file,report.far.space.atmospherePlan);
+  assert.ok(atmoResponses.has(report.far.space.atmosphere.file));
+  assert.equal(report.far.space.atmosphere.width,256);assert.equal(report.far.space.atmosphere.height,256);
   // Also check the actual mounted flight scene, not only the isolated QA builds.
   report.liveClouds = await page.evaluate(() => {
     const rows=[];
     window.BCMiniSimAPI.getRuntime().scene.traverse(n=>{
       if(!/^sector-cloud-(puff|veil|filament|knot|wisp)$/.test(n.name))return;
-      const cv=n.material.map.image,w=cv.width,h=cv.height,a=cv.getContext('2d').getImageData(0,0,w,h).data;
+      const img=n.material.map.image,w=img.width,h=img.height;
+      const cv=img.getContext?img:document.createElement('canvas');
+      if(cv!==img){cv.width=w;cv.height=h;cv.getContext('2d').drawImage(img,0,0);}
+      const a=cv.getContext('2d').getImageData(0,0,w,h).data;
       let edge=0,inside=0;
       for(let y=0;y<h;y++)for(let x=0;x<w;x++){
         const v=a[(y*w+x)*4+3];
@@ -250,7 +274,14 @@ try {
   for(const c of report.liveClouds){assert.equal(c.edge,0,c.name+' live perimeter');assert.ok(c.inside>0,c.name+' live interior');assert.equal(c.depthWrite,false,c.name+' live depthWrite');assert.equal(c.premultiplyAlpha,false,c.name+' live premultiplyAlpha');}
   await page.screenshot({ path: resolve(out, "01-far-" + picks.calm.kind + ".png") });
   await arrive(-38, 28);
+  await page.waitForFunction(()=>{
+    const s=window.BCMSectorSpace.current();
+    return s?.nearPlaced && s.oniPlanned.length===3 && s.oniModels.length===3;
+  },null,{timeout:60000});
   report.near = await state();
+  assert.deepEqual([...report.near.space.oniModels].sort(),[...report.near.space.oniPlanned].sort());
+  assert.ok(report.near.space.oniModels.every(m=>oniResponses.has(m)),"near rock assets must really load");
+  assert.equal(report.far.space.oniModels.length,0,"no T05 graffiti in far sectors");
   // Pirates: a weak armed ship so they attack.
   await page.evaluate(() => window.BCMShipDamage.setShip({ id: "probe", size: "small", category: "Fighter" }));
   await arrive(picks.pirates.x, picks.pirates.y);

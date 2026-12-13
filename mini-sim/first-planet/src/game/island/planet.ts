@@ -339,6 +339,25 @@ export function planetLook(id: unknown): PlanetLook {
 
 /** One island day is twelve minutes of active island play. Noon at arrival, midnight halfway. */
 export const ISLAND_DAY_SECONDS = 720;
+/**
+ * IDEA-059b: Pearce's 24-hour local solar day, independent of the event clock.
+ * Equatorial equinox is an explicit preview reference, not a canonical landing
+ * coordinate or orbital model. Coordinates here are surface degrees, not sectors.
+ * Local axes: east +X, up +Y, north -Z. At 0 active seconds local noon.
+ */
+export function pearceSolarSample(seconds: number, latitude = 0, longitude = 0, declination = 0) {
+  const rad = Math.PI / 180;
+  const phase = (Number.isFinite(seconds) ? seconds : 0) / ISLAND_DAY_SECONDS + longitude / 360;
+  const localHour = ((12 + phase * 24) % 24 + 24) % 24;
+  const h = (localHour - 12) * Math.PI / 12;
+  const lat = Math.max(-90, Math.min(90, latitude)) * rad;
+  const dec = Math.max(-90, Math.min(90, declination)) * rad;
+  const east = -Math.cos(dec) * Math.sin(h);
+  const up = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(h);
+  const north = Math.cos(lat) * Math.sin(dec) - Math.sin(lat) * Math.cos(dec) * Math.cos(h);
+  return { localHour, east, up, north, altitude: Math.asin(Math.max(-1, Math.min(1, up))) / rad,
+    daylight: Math.max(0, up) };
+}
 const NIGHT = {
   first: { tint: 0x6978b5, fog: 0x242040, sun: 0.16, hemi: 0.44 },
   pearce: { tint: 0x586eac, fog: 0x18253e, sun: 0.14, hemi: 0.42 },
@@ -351,6 +370,30 @@ export function islandNightPalette(planet: PlanetId) {
   return NIGHT[planet as keyof typeof NIGHT] ?? NIGHT.first;
 }
 /** Smooth periodic blend; no discontinuity at the day boundary. */
-export function islandNightAmount(seconds: number): number {
+export function islandNightAmount(seconds: number, planet?: string): number {
+  // IDEA-059b: Twinsun's two suns keep the inhabited hemisphere in daylight.
+  // This is a visual clock policy, never a change to active/event seconds.
+  if(planet==="first"||planet==="twinsun")return 0;
   return (1 - Math.cos(seconds * Math.PI * 2 / ISLAND_DAY_SECONDS)) * 0.5;
+}
+
+// T10/T23: only the six authored island skies have a library pair.
+export function islandSkyFiles(id: string): { day: string; night: string } | null {
+  if (!["first", "akenat", "ioki", "pearce", "fable", "opus"].includes(id)) return null;
+  return { day: "sky/" + id + ".png", night: "sky_night/" + id + ".png" };
+}
+
+/** The six island landing pads use the same spawn anchor, with their own paint. */
+export function islandLandingPadFile(id: string): string | null {
+  return islandSkyFiles(id) ? "landing_pad/" + id + "/landing_pad.glb" : null;
+}
+
+// T08: four lightweight maps per island; unsupported scenes keep the old material.
+export const GROUND_ROLES = ["sand", "wet", "rock", "grass"] as const;
+export function islandGroundFiles(id: string): string[] {
+  return islandSkyFiles(id) ? GROUND_ROLES.map(role => "ground/" + id + "/" + role + ".png") : [];
+}
+/** Ordered lerps mirror the existing vertex-color terrain classification. */
+export function islandGroundWeights(wet: number, rock: number, grass: number): [number, number, number, number] {
+  return [(1-wet)*(1-rock)*(1-grass), wet*(1-rock)*(1-grass), rock*(1-grass), grass];
 }
