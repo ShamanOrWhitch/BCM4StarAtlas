@@ -593,5 +593,5 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   }
 
   /** The renderer, for the SupaFlex board to draw with while a tower is hacked (one WebGL context). */
-  return { frame, dispose, nextTier, renderer, pickOrbit, orbitStats };
+  return { frame, dispose, nextTier, renderer, pickOrbit, orbitStats, netScene: scene, netShip: shipMesh };
 }

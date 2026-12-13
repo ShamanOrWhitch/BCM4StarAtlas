@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Compass, Gauge, Pause, RotateCcw } from "lucide-react";
 import { bindKeyboard, setForced, tiltEnabled, toggleTilt } from "@/game/input";
 import { bindGamepad } from "@/game/gamepad";
+import { registerPlanetPresence } from "@/game/net-presence";
 import { createIsland, type IslandWorld, type Phase } from "@/game/island/scene";
 import { planetContent } from "@/game/island/content";
 import { planetLook } from "@/game/island/planet";
@@ -180,6 +181,11 @@ export function DesertIsland({
       onLoadErrorRef.current?.(err);
       return;
     }
+    const releasePresence = registerPlanetPresence(look.id, world.sim.seed, world.netScene, () => {
+      if (!liveRef.current || phaseRef.current !== "play") return null;
+      const { x, y, z, yaw } = world.sim;
+      return { position: [x, y + 1, z], quaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] };
+    });
     worldRef.current = world;
     world.sim.rhythmChart=chartRef.current;
     if(returnPoint&&!restoreIslandReturn(world.sim,returnPoint)){phaseRef.current="gate";setPhase("gate");}
@@ -259,6 +265,7 @@ export function DesertIsland({
       window.removeEventListener("keydown", onKey);
       if (window.__controlsTest === probe) delete window.__controlsTest;
       if (window.__island === world.sim) delete window.__island;
+      releasePresence();
       world.dispose();
       worldRef.current = null;
     };

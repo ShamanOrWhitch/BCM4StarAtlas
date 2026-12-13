@@ -61,6 +61,7 @@ export type Phase = "gate" | "play" | "pause";
 
 export type IslandWorld = {
   sim: Sim;
+  netScene: THREE.Scene;
   frame: (now: number, phase: Phase) => void;
   paintMap: (canvas: HTMLCanvasElement) => void;
   resize: () => void;
@@ -3019,5 +3020,5 @@ export function createIsland(
   pilot.position.set(SPAWN.x, footY(SPAWN.x, SPAWN.z, 0), SPAWN.z);
   applyShip(crewSelection()?.shipId);
 
-  return { sim, frame, paintMap, resize, dispose, applyShip, toggleTapeScreen, requestTeacherDemo, stopTeacherDemo };
+  return { sim, netScene: scene, frame, paintMap, resize, dispose, applyShip, toggleTapeScreen, requestTeacherDemo, stopTeacherDemo };
 }

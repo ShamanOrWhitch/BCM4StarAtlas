@@ -52,6 +52,7 @@ on:
       - "scripts/calico-deck-probe.mjs"
       - "scripts/calico-deck-network-probe.mjs"
       - "scripts/net-two-pilots-probe.mjs"
+      - "scripts/net-tower-two-pilots-probe.mjs"
       - "scripts/calico-voyage-probe.mjs"
       - "scripts/calico-damage-parity-probe.mjs"
       - "scripts/calico-life-probe.mjs"
@@ -84,6 +85,7 @@ on:
       - "scripts/calico-deck-probe.mjs"
       - "scripts/calico-deck-network-probe.mjs"
       - "scripts/net-two-pilots-probe.mjs"
+      - "scripts/net-tower-two-pilots-probe.mjs"
       - "scripts/calico-voyage-probe.mjs"
       - "scripts/calico-damage-parity-probe.mjs"
       - "scripts/calico-life-probe.mjs"
@@ -271,6 +273,11 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/net-two-pilots-probe.mjs
+      - name: Check two independent arrivals on Twinsun (NET-2)
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/net-tower-two-pilots-probe.mjs
+          BCM_NET_QA_SURFACE_ONLY: "1"
       - name: Upload two-pilot evidence
         if: always()
         uses: actions/upload-artifact@v4

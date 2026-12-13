@@ -6,6 +6,7 @@ import { TouchPad, useTouchDevice } from "./touch-pad";
 import { requestPandaControls } from "@/game/island/control-hints";
 import { orbisHints, hintSuffix, orbisIntroContext } from "@/game/sphere/control-hints";
 import { CAPTAIN, CASTLE_TIERS, FLEET, LOOT_NAMES, SPELLS, SPELL_ORDER, createOrbis, type FleetId, type LootKind, type SpellId, type OrbitState } from "@/game/sphere/orbis";
+import { registerPlanetPresence } from "@/game/net-presence";
 import { createOrbisScene } from "@/game/sphere/sphere-scene";
 import { createSupaflexView } from "@/game/supaflex/view";
 import { TOWER_LEVELS } from "@/game/supaflex/levels";
@@ -111,7 +112,8 @@ export function SphereWorld({
     const canvas = canvasRef.current;
     if (!canvas) return;
     let view: ReturnType<typeof createOrbisScene>;
-    const game = createOrbis((Number(planetSeed) >>> 0) || (Date.now() >>> 0), mode);
+    const worldSeed = (Number(planetSeed) >>> 0) || (Date.now() >>> 0);
+    const game = createOrbis(worldSeed, mode);
     gameRef.current = game;
     try {
       if (arrivalShip && !game.enterAtmosphere(arrivalShip)) throw new Error("Неверный корабль для входа в атмосферу");
@@ -122,6 +124,10 @@ export function SphereWorld({
       onLoadError?.(err);
       return;
     }
+    const releasePresence = registerPlanetPresence("orbis", worldSeed, view.netScene, () => {
+      if (!liveRef.current || game.state.phase !== "fly" || game.state.orbit || game.state.hack || !game.state.ship) return null;
+      return { position: view.netShip.position.toArray(), quaternion: view.netShip.quaternion.toArray() };
+    });
     orbitViewRef.current=view;
     (window as unknown as { __BCM_ORBIS_QA__?: unknown }).__BCM_ORBIS_QA__ = { game, orbitStats:view.orbitStats };
     const unbindKeys = bindKeyboard(window);
@@ -334,6 +340,7 @@ export function SphereWorld({
       unbindPad();
       board.dispose();
       orbitViewRef.current=null;
+      releasePresence();
       view.dispose();
     };
   }, []);
