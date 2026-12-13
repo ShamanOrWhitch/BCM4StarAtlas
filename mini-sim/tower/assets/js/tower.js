@@ -1268,35 +1268,67 @@
       return new THREE.Vector3(Math.sin(angle) * r, cellWorldY(cell), Math.cos(angle) * r);
     }
 
-    // One shared 128px tread atlas per surface family. The previous original
-    // side artwork stays intact; the walkable top has its own visual language.
-    function platformTread(surface) {
-      const kind=["ice","lava","hot","lift","upper"].includes(surface)?surface:"platform";
-      return cachedTowerTexture("walkable-top:"+kind,()=>{
-        const canvas=document.createElement("canvas");canvas.width=128;canvas.height=128;
-        const ctx=canvas.getContext("2d");
-        const palette={
-          platform:["#607c8b","#324751","#91a7b0"],ice:["#719eac","#426d85","#b3dce2"],
-          lava:["#723c30","#342a2a","#d27b45"],hot:["#825343","#412e29","#d59d59"],
-          lift:["#6f736e","#333d3b","#b4a671"],upper:["#88816d","#48463b","#c4b991"]
-        }[kind];
-        ctx.fillStyle=palette[0];ctx.fillRect(0,0,128,128);
-        ctx.fillStyle=palette[1];ctx.fillRect(0,0,128,5);ctx.fillRect(0,123,128,5);
-        ctx.fillRect(0,0,5,128);ctx.fillRect(123,0,5,128);
-        // Inset panels and alternating traction grooves, no side-face lettering.
-        for(let row=0;row<4;row++)for(let col=0;col<4;col++){
-          const x=8+col*28,y=8+row*28;
-          ctx.fillStyle=palette[1];ctx.fillRect(x,y,26,26);
-          ctx.fillStyle=palette[0];ctx.fillRect(x+2,y+2,22,22);
-          ctx.strokeStyle=palette[2];ctx.lineWidth=1.5;
-          for(let k=0;k<3;k++){ctx.beginPath();ctx.moveTo(x+5,y+6+k*5);ctx.lineTo(x+21,y+6+k*5);ctx.stroke();}
+    const stonePalettes = {
+      platform: { seam: "#252b26", edge: "#565d4e", faces: ["#74796a", "#626759", "#848776"] },
+      upper: { seam: "#332d24", edge: "#756652", faces: ["#9f9278", "#84755e", "#91836b"] },
+      ice: { seam: "#d2f1fb", edge: "#a3dce9", faces: ["#6c9fb9", "#8fc4d4", "#a1cedd"] },
+      lava: { seam: "#ff8c19", edge: "#9d3919", faces: ["#302524", "#47332c", "#56403a"] },
+      hot: { seam: "#c76231", edge: "#894b30", faces: ["#493832", "#634b3d", "#523f38"] }
+    };
+
+    function platformTop(surface) {
+      return cachedTowerTexture("walkable-top:" + surface, () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 128;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return null;
+        const palette = stonePalettes[surface];
+        if (!palette) {
+          // The moving lift keeps a manufactured deck.
+          ctx.fillStyle = "#575a53";
+          ctx.fillRect(0, 0, 128, 128);
+          ctx.fillStyle = "#82857b";
+          for (let y = 6; y < 128; y += 9) ctx.fillRect(4, y, 120, 2);
+        } else {
+          const random = mulberry32(0x56e341);
+          const grid = Array.from({ length: 6 }, (_, row) =>
+            Array.from({ length: 7 }, (_, column) => [
+              (column - 1) * 26 + (row % 2) * 12 + (random() - 0.5) * 17,
+              (row - 1) * 33 + (random() - 0.5) * 23
+            ]));
+          ctx.fillStyle = palette.seam;
+          ctx.fillRect(0, 0, 128, 128);
+          ctx.lineJoin = "round";
+          for (let row = 0; row < grid.length - 1; row++) {
+            for (let column = 0; column < grid[row].length - 1; column++) {
+              const corners = [grid[row][column], grid[row][column + 1], grid[row + 1][column + 1], grid[row + 1][column]];
+              ctx.beginPath();
+              ctx.moveTo(...corners[0]);
+              corners.slice(1).forEach(point => ctx.lineTo(...point));
+              ctx.closePath();
+              ctx.fillStyle = pick(palette.faces, random);
+              ctx.fill();
+              ctx.lineWidth = 4;
+              ctx.strokeStyle = palette.edge;
+              ctx.stroke();
+              ctx.lineWidth = surface === "ice" ? 0.8 : 1.7;
+              ctx.strokeStyle = palette.seam;
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.moveTo(...corners[0]);
+              ctx.lineTo((corners[0][0] + corners[2][0]) / 2, (corners[0][1] + corners[2][1]) / 2);
+              ctx.lineTo(...corners[3]);
+              ctx.closePath();
+              ctx.fillStyle = surface === "ice" ? "rgba(236,252,255,.24)" : "rgba(0,0,0,.14)";
+              ctx.fill();
+            }
+          }
         }
-        ctx.fillStyle=palette[2];
-        for(const x of [5,123])for(const y of [5,123]){ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fill();}
-        const texture=new THREE.CanvasTexture(canvas);
-        if(THREE.SRGBColorSpace!==undefined)texture.colorSpace=THREE.SRGBColorSpace;
-        else if(THREE.sRGBEncoding!==undefined)texture.encoding=THREE.sRGBEncoding;
-        texture.name="tower-tread-"+kind;return texture;
+        const texture = new THREE.CanvasTexture(canvas);
+        if (THREE.SRGBColorSpace !== undefined) texture.colorSpace = THREE.SRGBColorSpace;
+        else if (THREE.sRGBEncoding !== undefined) texture.encoding = THREE.sRGBEncoding;
+        texture.name = palette ? "tower-stone-" + surface : "tower-tread-lift";
+        return texture;
       });
     }
 
@@ -1348,7 +1380,7 @@
         /\\.png(?:[?#].*)?$/i.test(String(texUrl));
       const sideMaterial=makeMaterial(tex,color,transparentSurface,transparentSurface?0.04:0);
       // BoxGeometry groups: +X,-X,+Y,-Y,+Z,-Z. Only +Y is the tread.
-      const topMaterial=cell.surface==="rock"?null:makeMaterial(platformTread(cell.surface),color);
+      const topMaterial=cell.surface==="rock"?null:makeMaterial(platformTop(cell.surface),color);
       const bottomMaterial=cell.surface==="rock"?null:makeMaterial(null,0x35434c);
       const mesh = new THREE.Mesh(geometry,topMaterial?
         [sideMaterial,sideMaterial,topMaterial,bottomMaterial,sideMaterial,sideMaterial]:sideMaterial);
@@ -4180,6 +4212,18 @@
           renderer.clear(true,true,true);renderer.render(review,camera);
           return {paths,png:renderer.domElement.toDataURL("image/png")};
         }finally{renderViews();}
+      };
+      window.BCMTowerAPI.surfaceEvidence = () => {
+        const surfaces = {};
+        for (const mesh of platformMeshes) {
+          const kind = mesh.userData.cell.surface;
+          const top = mesh.material?.[2]?.map;
+          if (!top || surfaces[kind]) continue;
+          surfaces[kind] = { name: top.name, width: top.image?.width, height: top.image?.height,
+            png: top.image?.toDataURL?.("image/png") };
+        }
+        const { calls, triangles, textureMemory } = window.BCMTowerAPI.glbEvidence();
+        return { surfaces, calls, triangles, textureMemory };
       };
       window.BCMTowerAPI.glbEvidence = (capture=false) => {
         renderViews();
