@@ -35,13 +35,50 @@ try {
   await page.waitForFunction(()=>typeof window.BCMDeepSpaceWarpEnterAsteroid==="function");
   assert.equal(await page.evaluate(()=>window.BCMDeepSpaceWarpEnterAsteroid()),true);
   await page.waitForFunction(()=>window.BCMDeepSpaceWarpState().mazeActive);
+  const fallback = process.env.RING_QA_FALLBACK === "1";
+  if (!fallback) {
+    const exterior = await page.evaluate(() => {
+      const { scene } = window.BCMiniSimAPI.getRuntime();
+      return Boolean(scene.getObjectByName("ring-exterior-comic"));
+    });
+    assert.equal(exterior, true, "The cockpit scene must contain the outer Ring comic");
+    await page.waitForFunction(() => window.BCMiniSimAPI.getRuntime().scene.getObjectByName("ring-exterior-comic")?.material.map?.image?.width === 1024);
+    report.exterior = await page.evaluate(() => {
+      const { scene, camera, renderer } = window.BCMiniSimAPI.getRuntime();
+      const art = scene.getObjectByName("ring-exterior-comic");
+      const beacon = scene.getObjectByName("return-warp-beacon");
+      const previousPosition = camera.position.clone(), previousRotation = camera.quaternion.clone();
+      try {
+        camera.position.copy(art.position);
+        camera.position.z -= 13;
+        camera.position.y -= 2;
+        camera.lookAt(beacon.position);
+        renderer.render(scene, camera);
+        return {
+          file: art.material.map.name, width: art.material.map.image.width, height: art.material.map.image.height,
+          above: art.position.y - beacon.position.y, outside: beacon.position.z - art.position.z,
+          parent: art.parent.name, triangles: art.geometry.index.count / 3,
+          png: renderer.domElement.toDataURL("image/png")
+        };
+      } finally {
+        camera.position.copy(previousPosition);
+        camera.quaternion.copy(previousRotation);
+      }
+    });
+    assert.equal(report.exterior.parent, "bcm-procedural-asteroid-maze");
+    assert.equal(report.exterior.height, 580);
+    assert.ok(report.exterior.above > 3.4 && report.exterior.outside > 3.4);
+    assert.equal(report.exterior.triangles, 2);
+    await writeFile(resolve(out, "exterior.png"), Buffer.from(report.exterior.png.split(",")[1], "base64"));
+    delete report.exterior.png;
+  }
   const beaconFound = await page.evaluate(()=>{
     const runtime=window.BCMiniSimAPI.getRuntime();
     const beacon=runtime.scene.getObjectByName("return-warp-beacon");
     if(!beacon)return false;
     const position=new runtime.ship.position.constructor();
     beacon.getWorldPosition(position);
-    position.z+=7;
+    position.z-=7;
     runtime.ship.position.copy(position);
     runtime.ship.velocity?.set(0,0,0);
     return true;
@@ -76,14 +113,13 @@ try {
   report.sampled=sampled;
   report.comics=comics;
   assert.equal(sampled.panels.length,4);
-  assert.equal(comics.length,3);
-  const fallback=process.env.RING_QA_FALLBACK==="1";
+  assert.equal(comics.length, 1);
   assert.ok(comics.every(r=>r.status===(fallback?404:200)),JSON.stringify(comics));
   const interior = sampled.panels.find(panel => panel.name === "ring-cell-asteroid-face");
   assert.equal(interior.visible, true);
   assert.doesNotMatch(interior.file ?? "", /ring-comic-/, "The enclosed cell must use its own wall texture");
   const arenaPanels = sampled.panels.filter(panel => panel !== interior);
-  assert.ok(arenaPanels.every(panel => fallback ? !/ring-comic-/.test(panel.file) : /ring-comic-/.test(panel.file) && panel.width === 1024 && panel.height === 580), JSON.stringify(sampled));
+  assert.ok(arenaPanels.every(panel => !/ring-comic-/.test(panel.file) && panel.width > 0), JSON.stringify(sampled));
   assert.deepEqual(pageErrors,[]);
   await page.screenshot({path:resolve(out,fallback?"fallback.png":"comic.png")});
   const before=await page.evaluate(()=>window.__BCM_RING_BOSS_QA__.pilot(false).x);
@@ -97,22 +133,24 @@ try {
     assert.ok(await page.evaluate(()=>window.__BCM_RING_BOSS_QA__.fightPig()));
     await page.waitForFunction(()=>{
       const world=window.BCMiniSimAPI.getRuntime().scene.getObjectByName("bcm-ring-frontier-side-scroll");
-      return world?.visible && world.getObjectByName("ring-comic-zone-backdrop-1")?.material?.map?.name?.includes("ring-comic-");
+      return world?.visible && !!world.getObjectByName("ring-comic-zone-backdrop-1")?.material?.map;
     });
     await page.waitForTimeout(800);
     report.arena=await page.evaluate(()=>{
       const runtime=window.BCMiniSimAPI.getRuntime();
       const world=runtime.scene.getObjectByName("bcm-ring-frontier-side-scroll");
       const panels=[1,2,3].map(n=>world.getObjectByName("ring-comic-zone-backdrop-"+n));
-      return {active:world.visible,files:panels.map(p=>p.material.map.name),calls:runtime.renderer.info.render.calls,triangles:runtime.renderer.info.render.triangles};
+      return {active:world.visible,textures:panels.map(p=>p.material.map.uuid),calls:runtime.renderer.info.render.calls,triangles:runtime.renderer.info.render.triangles};
     });
     assert.equal(report.arena.active,true);
-    assert.equal(new Set(report.arena.files).size,3);
+    assert.equal(new Set(report.arena.textures).size,3);
     await page.screenshot({path:resolve(out,"arena.png")});
   }
 
   await page.locator("#bcm-ring-platformer [data-ring-exit]").evaluate(button=>button.click());
   await page.locator("#bcm-ring-platformer").waitFor({state:"detached"});
+  const exteriorVisible = await page.evaluate(() => window.BCMiniSimAPI.getRuntime().scene.getObjectByName("ring-exterior-comic")?.visible);
+  assert.equal(exteriorVisible, !fallback, "The exterior mural must disappear on an unavailable texture");
   report.status="PASS";
 } catch(error){report.failure=error.message;throw error;}
 finally {

@@ -614,6 +614,36 @@
       beacon.name = "return-warp-beacon";
       group.add(beacon);
 
+      // Mount the owner's comic on the outside rock face above the exit.
+      // The artwork never crosses the opening or becomes a collision surface.
+      const comicIndex = 1 + hashSeed(String(seed) + "|ring-exterior") % 6;
+      const comicFile = "textures/ring-maze/ring-comic-" + comicIndex + ".webp";
+      const comicAsset = (Array.isArray(config.assets) ? config.assets : [])
+        .find(asset => asset?.name === comicFile);
+      let exteriorComic = null;
+      if (comicAsset?.url) {
+        const geometry = new THREE.PlaneGeometry(5.8, 5.8 * 580 / 1024);
+        const material = new THREE.MeshBasicMaterial();
+        exteriorComic = new THREE.Mesh(geometry, material);
+        exteriorComic.name = "ring-exterior-comic";
+        exteriorComic.position.copy(beacon.position);
+        exteriorComic.position.y += CELL * 0.77;
+        exteriorComic.position.z -= (CELL + WALL) / 2 + 0.04;
+        exteriorComic.rotation.y = Math.PI;
+        exteriorComic.visible = false;
+        group.add(exteriorComic);
+        const texture = new THREE.TextureLoader().load(comicAsset.url, (loaded) => {
+          if (!wallDecodeIsLive(maze)) { loaded.dispose(); return; }
+          exteriorComic.visible = true;
+        });
+        texture.name = comicFile;
+        texture.generateMipmaps = false;
+        texture.minFilter = THREE.LinearFilter;
+        if (THREE.SRGBColorSpace !== undefined) texture.colorSpace = THREE.SRGBColorSpace;
+        else texture.encoding = THREE.sRGBEncoding;
+        material.map = texture;
+      }
+
       const satellites = [
         { offset: new THREE.Vector3(34, 3, 10), radius: 6.4 },
         { offset: new THREE.Vector3(-30, -7, 16), radius: 3.6 }
@@ -661,6 +691,7 @@
         crystalMaterial,
         beaconGeometry,
         beaconMaterial,
+        exteriorComic,
         satellites,
         // Wide enough to fly around the asteroid and its satellites.
         // Wall-contact damping stays the 0.11.2 baseline; only the envelope grew.
@@ -1340,6 +1371,12 @@
       try { maze.crystalMaterial.dispose(); } catch (e) {}
       try { maze.beaconGeometry.dispose(); } catch (e) {}
       try { maze.beaconMaterial.dispose(); } catch (e) {}
+      const comic = maze.exteriorComic;
+      if (comic) {
+        comic.material.map?.dispose();
+        comic.material.dispose();
+        comic.geometry.dispose();
+      }
       maze.rockPlugGeometry?.dispose?.();
       maze.rockPlugDebrisGeometry?.dispose?.();
       maze.rockPlugDebrisMaterial?.dispose?.();

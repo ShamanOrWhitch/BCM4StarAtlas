@@ -98,29 +98,6 @@
       return String(asset && (asset.url || asset.src || asset.path) || "");
     }
 
-    const ringComicBackdrops = [
-      ["textures/ring-maze/ring-comic-1.webp", "textures/ring-maze/ring-comic-2.webp"],
-      ["textures/ring-maze/ring-comic-3.webp", "textures/ring-maze/ring-comic-4.webp"],
-      ["textures/ring-maze/ring-comic-5.webp", "textures/ring-maze/ring-comic-6.webp"]
-    ];
-
-    function coverRingBackdrop(mesh, texture) {
-      const { width, height } = mesh.geometry.parameters;
-      const ratio = texture ? (width / height) / (texture.image.width / texture.image.height) : 1;
-      const uScale = Math.min(ratio, 1);
-      const vScale = Math.min(1 / ratio, 1);
-      const { position, uv } = mesh.geometry.attributes;
-      for (let index = 0; index < uv.count; index++) {
-        uv.setXY(index, 0.5 + position.getX(index) / width * uScale,
-          0.5 + position.getY(index) / height * vScale);
-      }
-      uv.needsUpdate = true;
-      if (texture && mesh.material.map !== texture) {
-        mesh.material.map = texture;
-        mesh.material.needsUpdate = true;
-      }
-    }
-
     function ensureRingBossLoader() {
       const THREE = window.THREE;
       if (!THREE) return Promise.reject(new Error("Ring boss model load: THREE is unavailable"));
@@ -2839,23 +2816,6 @@
       // so SINGLE/MULTI look clickable and the level never starts.
       const worldState = buildRingWorld();
       attachAsteroidCellPath(worldState);
-      const backdropLoader = new THREE.TextureLoader();
-      ringComicBackdrops.forEach((pair, index) => {
-        const file = pair[hashSeed(String(maze.seed) + "|comic-backdrop|" + index) % pair.length];
-        const url = ringBossAssetUrl(file);
-        if (!url) return;
-        const texture = backdropLoader.load(url, (loaded) => {
-          if (worldState.disposed) { loaded.dispose(); return; }
-          const panel = worldState.parallaxPanels[index].mesh;
-          panel.material.color.setHex(0xb3bdc7);
-          coverRingBackdrop(panel, loaded);
-        }, undefined, () => { /* Keep the procedural arena panel. */ });
-        texture.name = file;
-        texture.generateMipmaps = false;
-        texture.minFilter = THREE.LinearFilter;
-        texture.encoding = THREE.sRGBEncoding;
-        worldState.textures.push(texture);
-      });
       const mission = window.BCMWorldMission;
       if (mission?.hydrogenUnlocked && !mission.hydrogenCollected && !mission.ringHydrogenPromptShown) {
         mission.ringHydrogenPromptShown = true;
