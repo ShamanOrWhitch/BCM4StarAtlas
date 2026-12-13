@@ -2651,21 +2651,6 @@ export function createIsland(
     shipChain = shipChain
       .then(async () => {
         if (!alive) return;
-        if (boarded) {
-          boarded.driveController?.setMode("pad");
-          boarded.driveController?.setThrust(0);
-          boarded.driveController?.setGroundSpeed(0);
-          bike.remove(boarded.hull);
-          boarded.hull.visible = true;
-          boarded.pivot.add(boarded.hull);
-          if (boarded.flightHull) {
-            bike.remove(boarded.flightHull);
-            boarded.flightHull.visible = false;
-            boarded.pivot.add(boarded.flightHull);
-          }
-          boarded = null;
-          sim.mode = "foot";
-        }
         let parkedHull: THREE.Object3D | null = null;
         let flightHull: THREE.Object3D | null = null;
         let controller: MaxhogController | null = null;
@@ -2695,18 +2680,8 @@ export function createIsland(
           }
           if(bikeOff)hullLifetime.release(bikeOff);
           if(bikeFull)hullLifetime.release(bikeFull);
-          // Do not destroy an independently owned hull boarded during loading.
-          if(boarded){
-            boarded.driveController?.setMode("pad");
-            boarded.driveController?.setThrust(0);
-            boarded.driveController?.setGroundSpeed(0);
-            boarded.hull.visible=true;
-            boarded.pivot.add(boarded.hull);
-            if(boarded.flightHull){boarded.flightHull.visible=false;boarded.pivot.add(boarded.flightHull);}
-            boarded=null;
-            sim.mode="foot";
-          }
-          bike.clear();
+          // Replace only the starter models. Boarded hulls keep their parent and controls.
+          parkedHull.visible = !boarded;
           bike.add(parkedHull);
           if (flightHull) bike.add(flightHull);
           bikeOff = parkedHull;
@@ -2790,7 +2765,7 @@ export function createIsland(
 
   // QA handle for browser probes (read-only use: position, mode, walls, carpet state).
   // QA only: the sim and the planet layout (tools/planet-lab/places.mjs looks at each place).
-  if (typeof window !== "undefined") (window as unknown as { __BCM_ISLAND_QA__?: unknown }).__BCM_ISLAND_QA__ = { sim, layout: currentLayout(),
+  if (typeof window !== "undefined") (window as unknown as { __BCM_ISLAND_QA__?: unknown }).__BCM_ISLAND_QA__ = { sim, reloadBaseShip: async () => { applyShip(); await shipChain; }, boardedShip: () => ({ file: boarded?.parkedFile ?? null, visibleHulls: bike.children.filter(hull => hull.visible).length }), layout: currentLayout(),
     // IDEA-006: what the renderer really does with the crab houses - the
     // pivot follows the crab, the house sinks, the legs walk and the marker
     // shows only a crab that waits above the sand.
@@ -2981,6 +2956,8 @@ export function createIsland(
     }
     if (!near) return false;
     boarded = near;
+    if (bikeOff) bikeOff.visible = false;
+    if (bikeFull) bikeFull.visible = false;
     sim.flightMode = near.y > 8;
     sim.shipTouchdown = null;
     sim.engineForward = 0;
