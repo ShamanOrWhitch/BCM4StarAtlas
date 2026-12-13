@@ -616,6 +616,11 @@
       if(!production)return;
       const {id}=production,D=options?.damage;
       if(voyage.hull<=0||involved(id)||emergencies[id]||controlled?.id===id||D?.isCrewSurvivalClaimed?.(id)||D?.crewSurvival?.(id)?.incapacitated){production.phase="paused";return;}
+      if(options?.encounterActive&&voyage.pirate&&jobs[id].duty==="turret"){
+        voyage=order(voyage,id,"turret");
+        production.phase="paused";
+        return;
+      }
       const room=productionDestination(),m=voyage.crew[id];
       if(!safeRoom(room,D)||!reachable(m.at,room,D)){production.phase="blocked";setCrewTarget(id,m.at);return;}
       voyage=order(voyage,id,room);production.phase=production.cancel?"return":production.loaded?"travel":"fetch";
