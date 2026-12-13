@@ -87,3 +87,19 @@ test("island landmark searches past a protected anchor and returns null when all
   assert.ok(Math.hypot(relocated.x - x, relocated.z - z) <= 8);
   assert.equal(levelSpot(x, z, 1, Infinity, 8, () => false), null);
 });
+
+test("boarding prompt expires while standing by a bike and returns on approach", () => {
+  const { sim, hold } = playIsland();
+  sim.x = sim.bikeX;
+  sim.z = sim.bikeZ;
+  hold([], 0.2);
+  assert.match(sim.prompt, /F — сесть на байк/);
+  hold([], 6);
+  assert.doesNotMatch(sim.prompt, /F — сесть на байк/);
+  sim.x = sim.bikeX + 8;
+  hold([], 0.2);
+  sim.x = sim.bikeX;
+  sim.z = sim.bikeZ;
+  hold([], 0.2);
+  assert.match(sim.prompt, /F — сесть на байк/);
+});

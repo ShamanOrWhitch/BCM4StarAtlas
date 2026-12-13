@@ -2284,25 +2284,6 @@ export function createIsland(
     }
     const keys = activeKeys();
     const pressedG = keys.has("KeyG");
-    type Parked = {
-      pivot: THREE.Group;
-      hull: THREE.Object3D;
-      parkedFile: string;
-      flightFile: string;
-      fitLength: number;
-      flightHull?: THREE.Object3D | null;
-      flightLoading?: boolean;
-      driveController?: MaxhogController;
-      x: number;
-      z: number;
-      y: number;
-      crew: string;
-    };
-    const parked = ((scene.userData as { parked?: Parked[] }).parked) ?? [];
-    const nearShip = (spot: Parked) => {
-      const reach = spot.y > 8 ? Math.max(54, spot.fitLength * 0.65) : 8;
-      return (spot.x - sim.x) ** 2 + (spot.z - sim.z) ** 2 < reach * reach;
-    };
     if (boarded && sim.mode === "foot") {
       boarded.driveController?.setMode("pad");
       boarded.driveController?.setThrust(0);
@@ -2325,9 +2306,6 @@ export function createIsland(
     }
     if (pressedG && !gPrev && tapeOn) toggleTapeScreen();
     gPrev = pressedG;
-    if (sim.mode === "foot" && !sim.prompt && parked.some(nearShip)) {
-      sim.prompt = "F — пересесть";
-    }
 
     if (sim.mode === "bike") {
       bike.position.set(sim.x, sim.y, sim.z);
@@ -2920,6 +2898,13 @@ export function createIsland(
       dayVisible: skyOverlays.day.visible, nightVisible: skyOverlays.night.visible,
       solar: planet.id === "pearce" ? { ...pearceSolar, disk: gold.position.toArray(), light: sun.position.toArray(), visible: gold.visible } : null }) };
 
+  sim.hasNearbyParkedShip = () => {
+    const parked = scene.userData.parked as Array<{ x: number; y: number; z: number; fitLength: number }> | undefined;
+    return parked?.some(spot => {
+      const reach = spot.y > 8 ? Math.max(48, spot.fitLength * 0.65) : 8;
+      return Math.hypot(spot.x - sim.x, spot.z - sim.z) < reach;
+    }) ?? false;
+  };
   sim.board = () => {
     if (sim.mode !== "foot" || boarded) return false;
     const baseBikeDistance = Math.hypot(sim.x - sim.bikeX, sim.z - sim.bikeZ);
