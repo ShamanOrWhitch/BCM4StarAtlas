@@ -598,9 +598,10 @@
         const connected = navigator.getGamepads
           ? [...navigator.getGamepads()].filter((pad) => pad && pad.connected).sort((a, b) => a.index - b.index)
           : [];
-        // On a one-seat ship the only pad belongs to the only live avatar.
-        // On two-seat ships preserve keyboard P1 + pad P2, or two independent pads.
-        if (players.length === 1) return [connected[0] || null, null];
+        // A solo pilot keeps the flight controller even when the ship has a second berth.
+        // Local multiplayer keeps its existing keyboard + pad or two-pad pairing.
+        const soloPad = connected.length === 1 && window.BCMMiniSimSession?.mode === "single";
+        if (players.length === 1 || soloPad) return [connected[0] || null, null];
         if (connected.length === 1) return [null, connected[0]];
         return [connected[0] || null, connected[1] || null];
       } catch (e) {
