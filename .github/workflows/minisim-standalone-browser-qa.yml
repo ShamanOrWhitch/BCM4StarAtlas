@@ -54,6 +54,7 @@ on:
       - "scripts/net-two-pilots-probe.mjs"
       - "scripts/net-tower-two-pilots-probe.mjs"
       - "scripts/calico-voyage-probe.mjs"
+      - "scripts/calico-local-coop-probe.mjs"
       - "scripts/calico-damage-parity-probe.mjs"
       - "scripts/calico-life-probe.mjs"
       - "scripts/ship-crew-probe.mjs"
@@ -87,6 +88,7 @@ on:
       - "scripts/net-two-pilots-probe.mjs"
       - "scripts/net-tower-two-pilots-probe.mjs"
       - "scripts/calico-voyage-probe.mjs"
+      - "scripts/calico-local-coop-probe.mjs"
       - "scripts/calico-damage-parity-probe.mjs"
       - "scripts/calico-life-probe.mjs"
       - "scripts/ship-crew-probe.mjs"
@@ -175,6 +177,11 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/calico-voyage-probe.mjs
+      - name: Run Calico local co-op controls
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/calico-local-coop-probe.mjs
       - name: Run Calico clock with closed deck
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs

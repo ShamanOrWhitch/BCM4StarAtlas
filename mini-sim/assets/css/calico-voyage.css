@@ -468,3 +468,15 @@
 .bcm-calico-deck .has-spatial-deck .calico-voyage-agent:focus-visible{opacity:1;}
 .bcm-calico-deck .calico-direct-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8rem;margin:6px 0;}
 .bcm-calico-deck .calico-direct-controls button{min-height:36px;}
+
+.calico-voyage-agent[data-local-pilot]:not([data-local-pilot=''])::after {
+  content: attr(data-local-pilot);
+  position: absolute;
+  inset: -0.9em auto auto 50%;
+  transform: translateX(-50%);
+  color: #fff;
+  background: #213e56;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 11px;
+}

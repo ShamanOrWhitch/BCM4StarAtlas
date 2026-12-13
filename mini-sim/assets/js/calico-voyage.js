@@ -425,7 +425,7 @@
       '<div class="calico-voyage-main"><section class="calico-voyage-deck">' +
       '<div class="calico-voyage-map" role="group" aria-label="Calico Evac">' +
       '<div class="calico-voyage-paths" aria-hidden="true"></div></div>' +
-      '<p class="calico-voyage-crew-help" data-voyage-label="crew"></p><div class="calico-direct-controls"><button type="button" data-voyage-control></button><span data-voyage-control-hint></span><button type="button" data-voyage-model-view aria-pressed="false"></button></div>' +
+      '<p class="calico-voyage-crew-help" data-voyage-label="crew"></p><div class="calico-direct-controls"><button type="button" data-voyage-local-mode aria-pressed="false"></button><button type="button" data-voyage-control></button><span data-voyage-control-hint></span><button type="button" data-voyage-model-view aria-pressed="false"></button></div>' +
       '<div class="calico-voyage-crew"></div></section>' +
       '<aside class="calico-voyage-ops"><div class="calico-voyage-stats">' +
       ["credits", "ore", "hull", "charge", "food", "water", "scrap", "filter"].map(key =>
@@ -530,7 +530,7 @@
       actor.dataset.voyageAt = state.crew[crew.id].at;
       figure.alt = "";
       actor.append(figure);
-      actor.addEventListener("click",()=>{session.endControl();selected=crew.id;state=session.voyage();render();});
+      actor.addEventListener("click",()=>{if(session.controlled(1)===crew.id)return;session.endControl();selected=crew.id;state=session.voyage();render();});
       map.append(actor);
 
       const row = document.createElement("button");
@@ -551,6 +551,7 @@
       copy.append(name, job, needs);
       row.append(portrait, copy);
       row.addEventListener("click", () => {
+        if(session.controlled(1)===crew.id)return;
         session.endControl();selected = crew.id;state=session.voyage();
         render();
       });
@@ -562,7 +563,7 @@
       const D=host.damage(session.shipId);
       if(session.controlled())session.moveControlled(id,D);else session.command(selected,id);
       state=session.voyage();render();
-    },id=>{session.endControl();selected=id;state=session.voyage();render();},hooks.english);
+    },id=>{if(session.controlled(1)===id)return;session.endControl();selected=id;state=session.voyage();render();},hooks.english);
     modelButton.addEventListener("click",()=>{
       if(!deckView)return;
       modelView=!modelView;
@@ -573,20 +574,86 @@
       if(session.controlled())session.endControl();else session.beginControl(selected,host.damage(session.shipId));
       state=session.voyage();render();deckView?.focus();
     });
-    function directKey(e){
-      if(!active||!session.controlled()||e.repeat)return;
-      const dirs={KeyW:[0,-1],ArrowUp:[0,-1],KeyS:[0,1],ArrowDown:[0,1],KeyA:[-1,0],ArrowLeft:[-1,0],KeyD:[1,0],ArrowRight:[1,0]};
-      if(e.code==="Escape"){session.endControl();state=session.voyage();render();e.preventDefault();e.stopImmediatePropagation();return;}
-      const dir=dirs[e.code];if(!dir)return;
-      e.preventDefault();e.stopImmediatePropagation();
-      const m=state.crew[session.controlled()],p=deckView?.node(m.at)??core.NODES[m.at];
-      let best=.2,target=null;
-      for(const id of session.neighbours(session.controlled(),host.damage(session.shipId))){
-        const q=deckView?.node(id)??core.NODES[id],dx=q.x-p.x,dy=q.y-p.y,score=(dx*dir[0]+dy*dir[1])/(Math.hypot(dx,dy)||1);
-        if(score>best){best=score;target=id;}
+    const localMulti = () => window.BCMMiniSimSession?.mode === "multi";
+    const localModeButton = container.querySelector("[data-voyage-local-mode]");
+    localModeButton.addEventListener("click", () => {
+      const gameSession = window.BCMMiniSimSession;
+      if (!gameSession || roster.length < 2) return;
+      gameSession.mode = localMulti() ? "single" : "multi";
+      session.endControl(0);
+      session.endControl(1);
+      padSlots.fill(null);
+      connectedSlots.fill(false);
+      state = session.voyage();
+      render();
+      deckView?.focus();
+    });
+    function steer(slot, x, y) {
+      const damage = host.damage(session.shipId);
+      let id = session.controlled(slot);
+      if (!id) {
+        id = slot === 0 ? selected : (roster.find(member => member.post === "navigator" && member.id !== selected)
+          || roster.find(member => member.id !== selected))?.id;
+        if (!id || !session.beginControl(id, damage, slot)) return false;
       }
-      if(target)session.moveControlled(target,host.damage(session.shipId));
-      state=session.voyage();render();
+      const member = session.voyage().crew[id];
+      const from = deckView?.node(member.at) ?? core.NODES[member.at];
+      let best = 0.2, target = null;
+      for (const node of session.neighbours(id, damage)) {
+        const next = deckView?.node(node) ?? core.NODES[node];
+        const dx = next.x - from.x, dy = next.y - from.y;
+        const score = (dx * x + dy * y) / (Math.hypot(dx, dy) || 1);
+        if (score > best) { best = score; target = node; }
+      }
+      if (target) session.moveControlled(target, damage, slot);
+      state = session.voyage();
+      return true;
+    }
+
+    function directKey(event) {
+      if (!active || event.repeat) return;
+      const slot = localMulti() && event.code.startsWith("Arrow") ? 1 : 0;
+      if (event.code === "Escape" && (session.controlled(0) || session.controlled(1))) {
+        session.endControl(0);
+        session.endControl(1);
+        state = session.voyage();
+      } else {
+        const directions = {KeyW:[0,-1],ArrowUp:[0,-1],KeyS:[0,1],ArrowDown:[0,1],
+          KeyA:[-1,0],ArrowLeft:[-1,0],KeyD:[1,0],ArrowRight:[1,0]};
+        const direction = directions[event.code];
+        if (!direction || (!slot && !session.controlled(0)) || !steer(slot, ...direction)) return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      render();
+    }
+
+    let controllerTimer = null;
+    const padSlots = [null, null];
+    const connectedSlots = [false, false];
+    function pollControllers() {
+      if (document.hidden) return;
+      const pads = Array.from(navigator.getGamepads?.() || []).filter(pad => pad?.connected);
+      const multi = localMulti();
+      const slots = multi ? (pads.length === 1 ? [1, 0] : [0, 1]) : [0];
+      for (const slot of slots) {
+        if (padSlots[slot] == null) padSlots[slot] = pads.find(pad => !padSlots.includes(pad.index))?.index ?? null;
+      }
+      let changed = false;
+      padSlots.forEach((index,slot) => {
+        const pad = pads.find(candidate => candidate.index === index);
+        if (connectedSlots[slot] && !pad) {
+          session.endControl(slot);
+          state = session.voyage();
+          changed = true;
+        }
+        connectedSlots[slot] = Boolean(pad);
+        if (!pad) return;
+        const x = (pad.buttons?.[15]?.pressed ? 1 : 0) - (pad.buttons?.[14]?.pressed ? 1 : 0) || pad.axes?.[0] || 0;
+        const y = (pad.buttons?.[13]?.pressed ? 1 : 0) - (pad.buttons?.[12]?.pressed ? 1 : 0) || pad.axes?.[1] || 0;
+        if (Math.max(Math.abs(x), Math.abs(y)) >= 0.4) changed = steer(slot, x, y) || changed;
+      });
+      if (changed) render();
     }
     map.addEventListener("keydown",directKey,true);
     function update(next) {
@@ -621,9 +688,12 @@
       modelButton.disabled=!deckView;
       modelButton.setAttribute("aria-pressed",String(modelView));
       modelButton.textContent=hooks.english()?(modelView?"Crew: 3D · switch to classic":"Crew: classic · try 3D"):(modelView?"Crew: 3D · вернуть фигурки":"Crew: фигурки · попробовать 3D");
+      localModeButton.disabled = roster.length < 2 || !window.BCMMiniSimSession;
+      localModeButton.setAttribute("aria-pressed", String(localMulti()));
+      setText(localModeButton, localMulti() ? (hooks.english() ? "Local: 2 players" : "Локально: 2 игрока") : (hooks.english() ? "Local: 1 player" : "Локально: 1 игрок"));
       controlButton.disabled=!selected||state.hull<=0;
       controlButton.textContent=controlled?(hooks.english()?"Release crew":"Вернуть автоматике"):(hooks.english()?"Control crew":"Управлять Crew");
-      controlHint.textContent=controlled?(hooks.english()?"WASD / arrows or select a highlighted passage":"WASD / стрелки или касание подсвеченного прохода"):(hooks.english()?"Select a crew member and a room":"Выбери Crew и помещение");
+      controlHint.textContent=localMulti()?(hooks.english()?"P1 WASD · P2 arrows or controller":"P1 WASD · P2 стрелки или геймпад"):controlled?(hooks.english()?"WASD / arrows or select a highlighted passage":"WASD / стрелки или касание подсвеченного прохода"):(hooks.english()?"Select a crew member and a room":"Выбери Crew и помещение");
       deckView?.update(state,selected,D);
       autoButton.disabled=!selectedJob;
       autoButton.setAttribute("aria-pressed",String(!!selectedJob?.auto));
@@ -723,6 +793,7 @@
         setPosition(actor, projected&&Number.isFinite(projected.x)?projected:{x:node.x+Math.cos(angle)*radius,y:node.y+Math.sin(angle)*radius});
         actor.dataset.voyageAt=crew.at;
         actor.dataset.selected = String(id === selected);
+        actor.dataset.localPilot = session.controlled(0) === id ? "P1" : session.controlled(1) === id ? "P2" : "";
         actor.dataset.walking = String(walking);
         const blocked=walking&&core.nextNode(crew.at,crew.target,D)===crew.at;
         actor.dataset.blocked=String(blocked);
@@ -827,7 +898,11 @@
     return {
       show(value) {
         active = value;
-        if(!active){session.endControl();state=session.voyage();}
+        clearInterval(controllerTimer);
+        controllerTimer = active ? setInterval(pollControllers, 100) : null;
+        padSlots.fill(null);
+        connectedSlots.fill(false);
+        if(!active){session.endControl(0);session.endControl(1);state=session.voyage();}
         deckView?.show(active);
         if (active) {
           session.start({auto:true});
@@ -837,7 +912,7 @@
         }
       },
       unavailable() { message = "blocked"; if (active) render(); },
-      dispose() { session.endControl();deckView?.dispose();map.removeEventListener("keydown",directKey,true);clearInterval(timer); document.removeEventListener("visibilitychange",suspendClock);session.suspend();resize.disconnect(); }
+      dispose() { clearInterval(controllerTimer);session.endControl(0);session.endControl(1);deckView?.dispose();map.removeEventListener("keydown",directKey,true);clearInterval(timer); document.removeEventListener("visibilitychange",suspendClock);session.suspend();resize.disconnect(); }
     };
   }
 

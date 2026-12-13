@@ -333,3 +333,23 @@ test("a turret operator pauses fabrication for combat and finishes the same orde
   assert.equal(session.workshopStock().scrap, recoveredScrap);
   assert.equal(session.supplies().water, water);
 });
+
+test("Two local crew controls cannot claim the same actor and release independently", () => {
+  const session = voyage.createSession(null, "calico-evac", {normalizeState: state => state});
+  session.start();
+  const first = "gunner", second = "quartermaster";
+  assert.equal(session.beginControl(first, null, 0), true);
+  assert.equal(session.beginControl(first, null, 1), false);
+  assert.equal(session.beginControl(second, null, 1), true);
+  assert.equal(session.controlled(0), first);
+  assert.equal(session.controlled(1), second);
+  const firstStep = session.neighbours(first)[0], secondStep = session.neighbours(second)[0];
+  assert.equal(session.moveControlled(firstStep, null, 0), true);
+  assert.equal(session.moveControlled(secondStep, null, 1), true);
+  session.tick({powered:true,crewActive:true});
+  assert.equal(session.voyage().crew[first].at, firstStep);
+  assert.equal(session.voyage().crew[second].at, secondStep);
+  assert.equal(session.endControl(1), true);
+  assert.equal(session.controlled(0), first);
+  assert.equal(session.controlled(1), null);
+});
