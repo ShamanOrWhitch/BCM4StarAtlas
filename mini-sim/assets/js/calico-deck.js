@@ -122,7 +122,7 @@
     warp: () => { warpAfterClose = true; dialog.close(); }
   });
 
-  const mountLiving = () => session && window.BCMCalicoVoyage?.mountLivingDeck(livingPanel,session,{menu:()=>showTab("voyage")});
+  const mountLiving = () => session && window.BCMCalicoVoyage?.mountLivingDeck(livingPanel,session,{menu:()=>showTab("voyage"),storage});
   let voyage = mountVoyage();
   let living = mountLiving();
   window.BCMCalicoLivingQA = () => living?.snapshot();
