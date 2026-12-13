@@ -226,3 +226,20 @@ test("Dec09 Warp sketch resolver chooses canonical directory over duplicate base
  assert.equal(run({assets:[canonical],warpSketchBaseUrl:"/custom/"}),"/custom/01-star-tunnel.svg");
  assert.equal(run({assets:[{url:"https://example.test/plugin/assets/scetchs/01-star-tunnel.svg?cache=1"}]}),"https://example.test/plugin/assets/scetchs/01-star-tunnel.svg?cache=1");
 });
+
+test("successive Warp launches reverse axial roll without reversing forward travel", () => {
+  const launchRoll = warp.match(/^\s*state\.tubeRollDirection = .*;$/m)?.[0] || "";
+  const tickRoll = warp.match(/^\s*state\.tubeRoll = Number\(state\.tubeRoll.*;$/m)?.[0];
+  assert.ok(tickRoll);
+  const run = new Script(`((warpRun) => {
+    const state = { tubeRoll: 0, elapsed: 0 };
+    const dt = 1, rollRates = [1], tubeSectionBlend = () => ({ value: 1 });
+    ${launchRoll}
+    ${tickRoll}
+    return state.tubeRoll;
+  })`).runInNewContext();
+  assert.ok(run(1) > 0);
+  assert.equal(run(2), -run(1));
+  assert.equal(run(3), run(1));
+  assert.match(warp, /state\.tubeTravel \+= dt \* speed \* 1\.48/);
+});

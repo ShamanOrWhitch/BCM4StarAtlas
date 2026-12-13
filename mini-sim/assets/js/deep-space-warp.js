@@ -2436,6 +2436,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         : {};
       const warpRun = Number(runCounters.warp || 0) + 1;
       runCounters.warp = warpRun;
+      state.tubeRollDirection = warpRun % 2 === 1 ? 1 : -1;
       const warpBaseSeed = Number.isSafeInteger(Number(locationSeeds.warp))
         ? Number(locationSeeds.warp) >>> 0
         : hashSeed(String(state.nav.current.id) + "|warp");
@@ -6873,7 +6874,7 @@ return axialRoll + swayRoll + ahead * 0.12 +
       // while keeping its established material shimmer tempo independent.
       state.tubeTravel += dt * speed * 1.48;
       state.tubeShimmerTime = Number(state.tubeShimmerTime || 0) + dt * Math.min(12, speed);
-      state.tubeRoll = Number(state.tubeRoll || 0) + dt * tubeSectionBlend(rollRates, state.elapsed).value * 0.72;
+      state.tubeRoll = Number(state.tubeRoll || 0) + dt * tubeSectionBlend(rollRates, state.elapsed).value * 0.72 * (state.tubeRollDirection || 1);
       const routeProgress = warpObstacleProgress(state.elapsed);
 
       let padX = 0;
