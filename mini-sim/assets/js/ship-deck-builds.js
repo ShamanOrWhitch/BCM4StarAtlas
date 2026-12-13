@@ -91,6 +91,24 @@
     const site={id,type,cell:copy(cell),cells:footprint(type,cell),progress:0,status:"blueprint",crop:null,harvestCount:0};
     bindings.set(site,{grid,items});grid.sites.push(site);return site;
   }
+  // Restore only canonical, validated footprints. Inventory and buildings
+  // are saved together; never charge a completed blueprint a second time.
+  function restoreSites(grid,items,saved){
+    api().stockFromItems(items);
+    if(!Array.isArray(saved)||grid.sites.length)throw new TypeError("Invalid saved construction sites");
+    const staged={...grid,sites:[]};
+    for(const raw of saved){
+      const def=Object.hasOwn(CATALOG,raw?.type)&&CATALOG[raw.type];
+      if(!def||!validCell(raw.cell)||raw.id!=="build:"+raw.type+":"+key(raw.cell)||!canPlace(staged,[],raw.type,raw.cell)||
+        !["blueprint","building","built"].includes(raw.status)||!Number.isFinite(raw.progress)||raw.progress<0||raw.progress>def.seconds||
+        (raw.status==="built")!==(raw.progress===def.seconds)||!Number.isSafeInteger(raw.harvestCount)||raw.harvestCount<0)throw new TypeError("Invalid saved blueprint");
+      const crop=raw.crop;
+      if(crop!==null&&(raw.type!=="hydro_bed"||raw.status!=="built"||typeof crop?.seed!=="string"||!crop.seed.trim()||typeof crop.watered!=="boolean"||!Number.isFinite(crop.elapsed)||crop.elapsed<0||crop.elapsed>def.growSeconds||!crop.watered&&crop.elapsed!==0))throw new TypeError("Invalid saved crop");
+      staged.sites.push({id:raw.id,type:raw.type,cell:copy(raw.cell),cells:footprint(raw.type,raw.cell),progress:raw.progress,status:raw.status,crop:crop&&{...crop},harvestCount:raw.harvestCount});
+    }
+    for(const site of staged.sites){grid.sites.push(site);bindings.set(site,{grid,items});}
+    return grid.sites;
+  }
   function isOccupied(grid,cell){return grid.sites.some(s=>s.status==="built"&&s.cells.some(c=>same(c,cell)));}
   function deliveries(items,site,type){return items.filter(i=>i.type===type&&i.carriedBy===null&&same(i.cell,site.cell));}
   function enough(stacks,quantity){let left=quantity;for(const i of stacks){left-=Math.min(left,i.quantity);if(left===0)return true;}return false;}
@@ -147,5 +165,5 @@
     const food=api().createItem({id,type:"food",quantity:1,cell:site.cell});
     b.items.push(food);site.harvestCount=n;site.crop=null;return food;
   }
-  return Object.freeze({CATALOG,canPlace,placeBlueprint,isOccupied,workOn,plant,water,grow,harvest});
+  return Object.freeze({CATALOG,canPlace,placeBlueprint,restoreSites,isOccupied,workOn,plant,water,grow,harvest});
 });

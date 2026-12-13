@@ -14,7 +14,8 @@
     if(Number.isSafeInteger(stock.ore)&&stock.ore>0)items.push(I.createItem({id:"ore-1",type:"ore",quantity:stock.ore,cell:{x:6,y:17}}));
     return items;
   }
-  function createTransport(actors,items,onChange=()=>{}){
+  function createTransport(actors,items,onChange=()=>{},options={}){
+    const blocked=c=>fixedBlocked(c)||options.blocked?.(c)===true;
     I.stockFromItems(items);
     const tasks=new Map();
     // The same canonical objects are referenced by hands and inventory.
@@ -26,22 +27,32 @@
       a.carrying=item;
     }
     function groundAt(cell,except){return items.some(i=>i!==except&&i.carriedBy===null&&same(i.cell,cell));}
-    function canDrop(cell,item){
+    function canDrop(cell,item,stackScrap=false){
       const c=cell&&D.walkCell(cell.x,cell.y);
-      return !!c&&!c.door&&!fixedBlocked(c)&&!groundAt(c,item)&&
+      return !!c&&!c.door&&!blocked(c)&&(!groundAt(c,item)||stackScrap&&item?.type==="scrap"&&items.filter(i=>i!==item&&i.carriedBy===null&&same(i.cell,c)).every(i=>i.type==="scrap"))&&
         !actors.some(a=>a.id!==item?.carriedBy&&(same(a.cell,c)||a.moving&&same(a.path[0],c)))&&
         ![...tasks].some(([id,t])=>id!==item?.carriedBy&&t.kind==="drop"&&same(t.target,c));
     }
     function orderPickup(a,item){
       if(!actors.includes(a)||!items.includes(item)||a.carrying||item.carriedBy!==null)return false;
-      const target=D.walkCell(item.cell.x,item.cell.y);
-      if(!target||!D.orderWalk(a,target,fixedBlocked))return false;
-      tasks.set(a.id,{kind:"pickup",item,target});return true;
+      const source=D.walkCell(item.cell.x,item.cell.y);
+      if(!source)return false;
+      const targets=blocked(source)?D.WALK_CELLS.filter(c=>Math.abs(c.x-source.x)+Math.abs(c.y-source.y)===1&&!blocked(c)): [source];
+      targets.sort((p,q)=>(D.walkPath(a.cell,p,blocked)?.length??Infinity)-(D.walkPath(a.cell,q,blocked)?.length??Infinity));
+      for(const target of targets)if(D.orderWalk(a,target,blocked)){
+        tasks.set(a.id,{kind:"pickup",item,target,source});return true;
+      }
+      return false;
     }
     function orderCell(a,cell){
-      if(!actors.includes(a)||!cell||a.carrying&&!canDrop(cell,a.carrying)||!D.orderWalk(a,cell,fixedBlocked))return false;
+      if(!actors.includes(a)||!cell||a.carrying&&!canDrop(cell,a.carrying)||!D.orderWalk(a,cell,blocked))return false;
       if(a.carrying)tasks.set(a.id,{kind:"drop",item:a.carrying,target:cell});else tasks.delete(a.id);
       return true;
+    }
+    // Construction deliveries alone may stack scrap at a blueprint anchor.
+    function orderSupply(a,cell){
+      if(!actors.includes(a)||a.carrying?.type!=="scrap"||!canDrop(cell,a.carrying,true)||!D.orderWalk(a,cell,blocked))return false;
+      tasks.set(a.id,{kind:"drop",item:a.carrying,target:cell,stackScrap:true});return true;
     }
     // UI delivery requests may resolve a busy cell within its own room.
     // Keep orderCell strict for callers that require the exact cell.
@@ -82,19 +93,19 @@
       return true;
     }
     function tick(a,dt){
-      D.stepWalk(a,dt,fixedBlocked);
+      D.stepWalk(a,dt,blocked);
       const task=tasks.get(a.id);if(!task||a.moving)return false;
       tasks.delete(a.id);
       if(!same(a.cell,task.target))return false;
       let changed=false;
-      if(task.kind==="pickup"&&same(task.item.cell,task.target))changed=I.pickUp(a,task.item);
+      if(task.kind==="pickup"&&same(task.item.cell,task.source))changed=I.pickUp(a,task.item,(from,to)=>same(from,task.target)&&same(to,task.source)&&!blocked(from));
       if(task.kind==="drop"&&a.carrying===task.item){
-        changed=I.drop(a,task.target,canDrop);
+        changed=I.drop(a,task.target,(cell,item)=>canDrop(cell,item,task.stackScrap===true));
         if(!changed&&task.requested)orderDelivery(a,task.requested);
       }
       if(changed)onChange(items);return changed;
     }
-    return Object.freeze({items,orderPickup,orderCell,orderDelivery,handlePick,cancel,tick,canDrop,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
+    return Object.freeze({items,orderPickup,orderCell,orderSupply,orderDelivery,handlePick,cancel,tick,canDrop,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
   }
   root.BCMCalicoDeckItems=Object.freeze({initialItems,createTransport,fixedProps,fixedBlocked});
 })(typeof window!=="undefined"?window:globalThis);

@@ -1,0 +1,84 @@
+/* Physical construction orders; all resource transfers use the cargo controller. */
+(function(root){
+  "use strict";
+  const D=root.BCMCalicoDeckCore,C=root.BCMCalicoDeckItems,B=root.BCMShipDeckBuilds;
+  const same=(a,b)=>!!a&&!!b&&a.x===b.x&&a.y===b.y;
+  const adjacent=(a,b)=>!!a&&!!b&&Math.abs(a.x-b.x)+Math.abs(a.y-b.y)===1;
+  function createGrid(actors){return {cells:D.WALK_CELLS,sites:[],crew:actors,isBlocked:C.fixedBlocked};}
+  function createConstruction(grid,items,transport,onChange=()=>{}){
+    const jobs=new Map();
+    const blocked=c=>C.fixedBlocked(c)||B.isOccupied(grid,c);
+    const floor=(type)=>items.filter(i=>i.type===type&&i.carriedBy===null);
+    const atSite=(i,s)=>same(i.cell,s.cell);
+    const workCells=s=>grid.cells.filter(c=>!blocked(c)&&!c.door&&!s.cells.some(p=>same(p,c))&&s.cells.some(p=>adjacent(p,c)));
+    function sorted(a,cells){return cells.map(c=>({c,n:D.walkPath(a.cell,c,blocked)?.length??Infinity})).filter(x=>Number.isFinite(x.n)).sort((p,q)=>p.n-q.n||p.c.y-q.c.y||p.c.x-q.c.x).map(x=>x.c);}
+    function approach(a,s){if(workCells(s).some(c=>same(c,a.cell)))return true;for(const c of sorted(a,workCells(s)))if(D.orderWalk(a,c,blocked))break;return false;}
+    function start(a,s,kind){
+      if(!grid.crew.includes(a)||a.carrying||a.moving||transport.task(a)||jobs.has(a.id)||!grid.sites.includes(s)||[...jobs.values()].some(j=>j.site===s))return false;
+      jobs.set(a.id,{site:s,kind,phase:"queued",harvestId:null,waterId:null});return true;
+    }
+    function place(a,type,cell){
+      if(!grid.crew.includes(a)||a.carrying||a.moving||transport.task(a)||jobs.has(a.id))return null;
+      const site=B.placeBlueprint(grid,items,type,cell);if(!site)return null;
+      if(!start(a,site,"build")){grid.sites.pop();return null;}
+      onChange();return site;
+    }
+    function activate(a,s){
+      if(!s)return false;
+      if(s.status!=="built")return start(a,s,"build");
+      return s.type==="hydro_bed"&&start(a,s,"crop");
+    }
+    function cancel(a){if(!jobs.delete(a.id))return false;transport.cancel(a);return true;}
+    function source(a,type,site){
+      // Never steal material delivered to any blueprint or claimed by another worker.
+      return floor(type).filter(i=>!grid.sites.some(s=>s.status!=="built"&&atSite(i,s))&&!grid.crew.some(b=>b!==a&&transport.task(b)?.item===i))
+        .sort((p,q)=>Math.abs(p.cell.x-a.cell.x)+Math.abs(p.cell.y-a.cell.y)-Math.abs(q.cell.x-a.cell.x)-Math.abs(q.cell.y-a.cell.y)).find(i=>transport.orderPickup(a,i));
+    }
+    function tick(a,dt){
+      const j=jobs.get(a.id);if(!j||a.moving||transport.task(a))return;
+      const s=j.site,def=B.CATALOG[s.type];
+      if(j.kind==="build"){
+        const delivered=floor("scrap").filter(i=>atSite(i,s)).reduce((n,i)=>n+i.quantity,0);
+        if(a.carrying){j.phase="deliver-scrap";transport.orderSupply(a,D.walkCell(s.cell.x,s.cell.y));return;}
+        if(delivered<def.scrap){j.phase="fetch-scrap";source(a,"scrap",s);return;}
+        j.phase="build";if(!approach(a,s))return;
+        if(B.workOn(a,s,dt)){if(s.status==="built"){jobs.delete(a.id);onChange();}}return;
+      }
+      // A single ordered crop cycle: plant, haul water, grow, harvest, haul food.
+      if(j.harvestId){
+        const food=items.find(i=>i.id===j.harvestId);
+        if(!food){jobs.delete(a.id);return;}
+        if(a.carrying===food){j.phase="deliver-food";transport.orderDelivery(a,D.roomCell("cargo"));return;}
+        if(food.carriedBy===null&&D.walkCell(food.cell.x,food.cell.y)?.room==="cargo"&& !same(food.cell,s.cell)){jobs.delete(a.id);onChange();return;}
+        j.phase="fetch-food";transport.orderPickup(a,food);return;
+      }
+      if(!s.crop){j.phase="plant";if(approach(a,s)&&B.plant(s,"greens"))onChange();return;}
+      if(!s.crop.watered){
+        j.phase="water";
+        if(a.carrying?.type==="water"){
+          const water=a.carrying;
+          for(const cell of sorted(a,workCells(s)))if(transport.orderCell(a,cell)){j.waterId=water.id;break;}
+          return;
+        }
+        const delivered=floor("water").find(i=>workCells(s).some(c=>same(c,i.cell)));
+        if(delivered){
+          const target=D.walkCell(delivered.cell.x,delivered.cell.y);
+          if(!same(a.cell,target)){D.orderWalk(a,target,blocked);return;}
+          if(B.water(s,delivered)){onChange();return;}
+        }
+        source(a,"water",s);return;
+      }
+      j.phase="grow";if(s.crop.elapsed<def.growSeconds)return;
+      j.phase="harvest";if(!approach(a,s))return;
+      const food=B.harvest(s);if(food){j.harvestId=food.id;onChange();transport.orderPickup(a,food);}
+    }
+    let saveClock=0;
+    function advance(dt){
+      let changed=false;
+      for(const s of grid.sites)if(B.grow(s,dt)){changed=true;}
+      if(changed){saveClock+=dt;if(saveClock>=1){saveClock=0;onChange();}}
+    }
+    return Object.freeze({grid,place,activate,cancel,tick,advance,job:a=>jobs.get(a.id)||null});
+  }
+  root.BCMCalicoDeckBuildsLive=Object.freeze({createGrid,createConstruction});
+})(typeof window!=="undefined"?window:globalThis);
