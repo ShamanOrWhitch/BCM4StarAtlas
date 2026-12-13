@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.257",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.258",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.257",
+      title: "SPACE LABYRINTH — 0.17.258",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -1029,6 +1029,7 @@
       fleet: fleetCapacityData,
       shipId: chosenFlight.id,
       shipFile: chosenFlight.file,
+      shipParkedFile: chosenFlight.parkedFile || chosenFlight.file,
       shipName: chosenFlight.name,
       shipLength: chosenFlight.length,
       shipCategory: chosenFlight.category,
@@ -4291,12 +4292,18 @@
 
   window.BCMPrepareMiniSimReturn = () => {
     try {
+      const selection = { ...window.BCMMiniCrewSelection };
+      if (surfaceFlight) Object.assign(selection, {
+        shipId: surfaceFlight.id,
+        shipFile: surfaceFlight.file,
+        shipParkedFile: surfaceFlight.parkedFile
+      });
       const payload = {
         version: 1,
         sessionSeed: labyrinthSeed,
         mission: JSON.parse(JSON.stringify(window.BCMWorldMission || worldMission)),
         session: JSON.parse(JSON.stringify(window.BCMMiniSimSession || {})),
-        crewSelection: JSON.parse(JSON.stringify(window.BCMMiniCrewSelection || {})),
+        crewSelection: JSON.parse(JSON.stringify(selection)),
         wallet: JSON.parse(JSON.stringify(window.BCMiniCrewWallet || {})),
         hullRepair: {
           compartments: Array.isArray(window.BCMHullRepairState?.compartments)
@@ -7550,8 +7557,30 @@
         controlsFile: ship.id === "maxhog" ? "mesh/ships/xsmall/maxhog/maxhog_controls.js" : ""
       }))
     : legacyFlightShips;
-  let chosenFlight = FLIGHT_SHIPS.find((ship) => ship.id ===
-      (pendingLocalReturn?.crewSelection?.shipId || (window.BCMMiniCrewSelection && window.BCMMiniCrewSelection.shipId)))
+  function resolveFlightHull(selection) {
+    const base = FLIGHT_SHIPS.find(ship => ship.id === selection?.shipId);
+    if (!base) return null;
+    const family = catalogShips.find(ship => ship.id === base.id);
+    const knownFile = (file, fallback) => {
+      const files = family?.variants;
+      return Array.isArray(files) && files.some(path => "mesh/ships/" + path === file) ? file : fallback;
+    };
+    return {
+      ...base,
+      file: knownFile(selection.shipFile, base.file),
+      parkedFile: knownFile(selection.shipParkedFile, base.parkedFile)
+    };
+  }
+
+  let surfaceFlight = null;
+  window.BCMRecordSurfaceFlight = (shipId, flightFile, parkedFile) => {
+    const hull = resolveFlightHull({ shipId, shipFile: "mesh/" + flightFile, shipParkedFile: "mesh/" + parkedFile });
+    if (!hull) return false;
+    surfaceFlight = hull;
+    return true;
+  };
+
+  let chosenFlight = resolveFlightHull(pendingLocalReturn?.crewSelection || window.BCMMiniCrewSelection)
     // Owner 26.11.2026: "По Умолчанию дай нам Calico Evac" — the default ship of the flight and Warp.
     || FLIGHT_SHIPS.find((ship) => ship.id === "calico-evac")
     || FLIGHT_SHIPS.find((ship) => ship.id === "opal")
@@ -8532,7 +8561,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.257") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.258") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

@@ -1746,6 +1746,7 @@ export function createIsland(
     const parked: {
       pivot: THREE.Group;
       hull: THREE.Object3D;
+      id: string;
       parkedFile: string;
       flightFile: string;
       fitLength: number;
@@ -1806,7 +1807,7 @@ export function createIsland(
         const y = sit(pivot, x, z);
         block(x, z, 1.5, 1.5);
         parked.push({
-          pivot, hull, parkedFile: spec.file, flightFile: spec.flightFile,
+          pivot, hull, id: spec.id, parkedFile: spec.file, flightFile: spec.flightFile,
           fitLength: spec.island, x, z, y, crew: spec.crew, driveController,
         });
         if(variant)berthVariants.push({id:spec.id,parkedFile:spec.file,flightFile:spec.flightFile,x,y,z});
@@ -1854,7 +1855,7 @@ export function createIsland(
         scene.add(pivot);
         const y = sit(pivot, entry.x, entry.z, SKY.y);
         parked.push({
-          pivot, hull, parkedFile: spec.file, flightFile: spec.flightFile,
+          pivot, hull, id: spec.id, parkedFile: spec.file, flightFile: spec.flightFile,
           fitLength: spec.show, x: entry.x, z: entry.z, y, crew: spec.crew, driveController,
         });
         if(spec.id==="jetjet")showcaseJetjet=parked[parked.length-1];
@@ -2031,6 +2032,7 @@ export function createIsland(
   let boarded: {
     pivot: THREE.Group;
     hull: THREE.Object3D;
+    id: string;
     parkedFile: string;
     flightFile: string;
     fitLength: number;
@@ -2043,6 +2045,7 @@ export function createIsland(
   } | null = null;
   let gPrev = false;
   let wantedShip = context.shipId || PILOT_SHIPS[0].id;
+  let baseShip = pilotShip(wantedShip);
   let shipChain: Promise<void> = Promise.resolve();
   let crewBody: THREE.Object3D | null = null;
   let seenPlay = 0;
@@ -2625,7 +2628,11 @@ export function createIsland(
 
   function applyShip(id?: string) {
     if (id) wantedShip = id;
-    const spec = pilotShip(wantedShip);
+    const selected = crewSelection();
+    const base = pilotShip(wantedShip);
+    const spec = selected?.shipId === base.id && selected.shipFile?.startsWith("mesh/ships/") && selected.shipParkedFile?.startsWith("mesh/ships/")
+      ? { ...base, file: selected.shipParkedFile.slice(5), flightFile: selected.shipFile.slice(5) }
+      : base;
     shipChain = shipChain
       .then(async () => {
         if (!alive) return;
@@ -2665,6 +2672,7 @@ export function createIsland(
           bikeOff = parkedHull;
           bikeFull = flightHull;
           bikeDriveController = controller;
+          baseShip = spec;
           if(controller)hullControllers.add(controller);
           committed=true;
         } finally {
@@ -2681,7 +2689,7 @@ export function createIsland(
 
   function crewSelection() {
     if (typeof window === "undefined") return undefined;
-    return (window as Window & { BCMMiniCrewSelection?: { shipId?: string; players?: CrewPerson[] } }).BCMMiniCrewSelection;
+    return (window as Window & { BCMMiniCrewSelection?: { shipId?: string; shipFile?: string; shipParkedFile?: string; players?: CrewPerson[] } }).BCMMiniCrewSelection;
   }
   function pilotSpecies(fallback: string) {
     const people = crewSelection()?.players || context.players;
@@ -2905,6 +2913,10 @@ export function createIsland(
       return Math.hypot(spot.x - sim.x, spot.z - sim.z) < reach;
     }) ?? false;
   };
+  function rememberShip(id: string, flightFile: string, parkedFile: string) {
+    (window as Window & { BCMRecordSurfaceFlight?: (id: string, flightFile: string, parkedFile: string) => boolean })
+      .BCMRecordSurfaceFlight?.(id, flightFile, parkedFile);
+  }
   sim.board = () => {
     if (sim.mode !== "foot" || boarded) return false;
     const baseBikeDistance = Math.hypot(sim.x - sim.bikeX, sim.z - sim.bikeZ);
@@ -2921,10 +2933,11 @@ export function createIsland(
       sim.z = sim.bikeZ;
       sim.yaw = sim.bikeYaw;
       sim.y = hoverFloor(sim.x, sim.z, sim.y);
+      rememberShip(baseShip.id, baseShip.flightFile, baseShip.file);
       return true;
     }
     const parked = ((scene.userData as { parked?: Array<{
-      pivot: THREE.Group; hull: THREE.Object3D; parkedFile: string; flightFile: string;
+      pivot: THREE.Group; hull: THREE.Object3D; id: string; parkedFile: string; flightFile: string;
       fitLength: number; flightHull?: THREE.Object3D | null; flightLoading?: boolean;
       driveController?: MaxhogController;
       x: number; z: number; y: number;
@@ -2980,6 +2993,7 @@ export function createIsland(
     sim.z = near.z;
     sim.y = near.y + 0.6;
     sim.yaw = near.pivot.rotation.y + near.hull.rotation.y;
+    rememberShip(near.id, near.flightFile, near.parkedFile);
     return true;
   };
 
