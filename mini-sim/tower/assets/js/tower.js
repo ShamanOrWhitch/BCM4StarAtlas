@@ -3992,6 +3992,18 @@
     }
 
     window.BCMTowerAPI = window.BCMTowerAPI || {};
+    window.BCMTowerAPI.getNetPresence = () => {
+      if (!gameStarted || !tower || towerInputSuppressed()) return null;
+      const { x, y } = window.BCMDeepSpaceWarpGetNetFlightSector?.() || {};
+      if (!Number.isInteger(x) || !Number.isInteger(y)) return null;
+      const player = players[0];
+      const radial = player.radial || playerWallRadius;
+      return {
+        room: `tower-${x}-${y}-${tower.seed}`, scene, THREE,
+        position: [Math.sin(player.angle) * radial, player.y + 1.2, Math.cos(player.angle) * radial],
+        quaternion: [0, Math.sin(player.angle / 2), 0, Math.cos(player.angle / 2)]
+      };
+    };
     window.BCMTowerAPI.getCrewMatrix = () => window.BCMTowerCrewMatrix || null;
     window.BCMTowerAPI.getWallet = () => window.BCMiniCrewWallet || null;
     window.BCMTowerAPI.stopAudio = () => stopTowerAudio();

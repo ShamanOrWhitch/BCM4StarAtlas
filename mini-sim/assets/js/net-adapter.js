@@ -18,7 +18,7 @@
   const url = endpoint();
   const idle = "flight-idle";
   const peers = new Map();
-  let socket, pilotId, scene, geometry, material, badge;
+  let socket, pilotId, scene, geometry, material, badge, renderThree;
   let localRoom = idle, requestedRoom, sequence = 0;
   let status = "offline", rtt = null, nextPing = 0, pingSent = null, lastPong = 0;
   let retryAt = 0, retryDelay = 500, everConnected = false, suspended = false;
@@ -45,10 +45,16 @@
       let marker = peers.get(peer.id);
       if (!marker) {
         if (!geometry) {
-          geometry = new THREE.ConeGeometry(0.75, 2.3, 4);
-          geometry.rotateX(-Math.PI / 2);
-          // Keep the marker in sight when independent arrivals share the same spawn.
-          geometry.translate(0, 0.55, -2.6);
+          if (localRoom.startsWith("tower-")) {
+            geometry = new THREE.ConeGeometry(0.27, 0.65, 4);
+            geometry.rotateZ(Math.PI);
+            geometry.translate(0, 1, 0);
+          } else {
+            geometry = new THREE.ConeGeometry(0.75, 2.3, 4);
+            geometry.rotateX(-Math.PI / 2);
+            // Keep the marker in sight when independent arrivals share the same spawn.
+            geometry.translate(0, 0.55, -2.6);
+          }
           material = new THREE.MeshBasicMaterial({ color: 0x5ef0ff });
         }
         marker = new THREE.Mesh(geometry, material);
@@ -113,8 +119,8 @@
         rtt = Math.round(lastPong - pingSent);
         pingSent = null;
         updateBadge();
-      } else if (message?.type === "snapshot" && pilotId && Array.isArray(message.pilots) && window.THREE) {
-        applySnapshot(message, window.THREE);
+      } else if (message?.type === "snapshot" && pilotId && Array.isArray(message.pilots) && renderThree) {
+        applySnapshot(message, renderThree);
       }
     };
 
@@ -134,9 +140,15 @@
     if (suspended) return;
     const api = window.BCMiniSimAPI;
     const runtime = api?.getRuntime?.();
-    if (runtime?.scene !== scene) {
+    const surface = window.BCMNetPlanetPresence?.() || window.BCMTowerAPI?.getNetPresence?.();
+    const activeScene = surface?.scene || runtime?.scene;
+    if (activeScene !== scene) {
       clearPeers();
-      scene = runtime?.scene;
+      geometry?.dispose();
+      material?.dispose();
+      geometry = material = undefined;
+      scene = activeScene;
+      renderThree = surface?.THREE || window.THREE;
     }
     if (!badge && runtime?.root) {
       badge = document.createElement("output");
@@ -145,7 +157,7 @@
       runtime.root.querySelector(".bcm-mini-sim-status")?.after(badge);
       updateBadge();
     }
-    const current = runtime?.running && api.getNetFlightMode ? locationFor(api) : idle;
+    const current = surface?.room || (runtime?.running && api.getNetFlightMode ? locationFor(api) : idle);
     if (current !== localRoom) {
       localRoom = current;
       clearPeers();
@@ -153,7 +165,7 @@
     const now = performance.now();
     if (!url || !navigator.onLine) return;
     if (!socket) {
-      if (runtime?.running && now >= retryAt) connect(now);
+      if ((surface || runtime?.running) && now >= retryAt) connect(now);
       return;
     }
     if (now - lastPong > 15000) {
@@ -168,7 +180,8 @@
     }
     if (requestedRoom !== idle && localRoom === requestedRoom) {
       send({ type: "flight:pose", sequence: sequence++, locationId: localRoom,
-        position: runtime.ship.position.toArray(), quaternion: runtime.ship.quaternion.toArray() });
+        position: surface?.position || runtime.ship.position.toArray(),
+        quaternion: surface?.quaternion || runtime.ship.quaternion.toArray() });
     }
   }
 

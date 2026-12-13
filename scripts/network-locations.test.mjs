@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createContext, runInContext } from "node:vm";
-import { LOCATIONS, LOCATION_IDS } from "../mini-sim/network/locations.mjs";
+import { LOCATIONS, LOCATION_IDS, isFlightLocation } from "../mini-sim/network/locations.mjs";
 
 test("lab rooms use unique registry-safe IDs and distinguish orbit, surface and station", () => {
   assert.equal(new Set(LOCATION_IDS).size, LOCATION_IDS.length);
@@ -46,5 +46,14 @@ test("scene examples without canonical entrances are fixture-only", () => {
     assert.equal(LOCATIONS[id].kind, id);
     assert.equal(LOCATIONS[id].fixtureOnly, true);
     assert.equal(LOCATIONS[id].sector, undefined);
+  }
+});
+
+test("surface rooms include a bounded canonical sector and matching layout seed", () => {
+  for (const id of ["tower--40-30-7", "planet-first--40-30-4294967295", "planet-orbis--39-29-0"]) {
+    assert.equal(isFlightLocation(id), true, id);
+  }
+  for (const id of ["tower--51-30-7", "tower--40-30-07", "planet-first--40-30-4294967296", "planet-unknown--40-30-7"]) {
+    assert.equal(isFlightLocation(id), false, id);
   }
 });
