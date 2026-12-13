@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createRequire} from "node:module";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
-const require=createRequire(import.meta.url);
-const api=require("../mini-sim/assets/js/ship-deck-items.js");
+const src=readFileSync(new URL("../mini-sim/assets/js/ship-deck-items.js",import.meta.url),"utf8");
+const scope={};
+// Evaluate the browser script in the test realm: strict object/TypeError
+// assertions must not compare prototypes across VM realms.
+vm.runInThisContext("(function(window){\n"+src+"\n})",{filename:"ship-deck-items.js"})(scope);
+const api=scope.BCMShipDeckItems;
 const {TYPES,createItem,pickUp,drop,stockFromItems}=api;
 test("all five physical item types contribute their quantities",()=>{
   const items=TYPES.map((type,i)=>createItem({id:"item-"+i,type,quantity:i+1,cell:{x:i,y:2}}));
