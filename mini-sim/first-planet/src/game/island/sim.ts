@@ -1019,7 +1019,7 @@ export function createSim(seed = 0, planet?: string) {
       if (this.rules.cold) stepCold(this.body,this.x,this.z,this.mode === "foot",pearceSolarSample(this.daySeconds).up,dt);
       if(this.rules.heat||this.rules.cold){
         const warmth=this.rules.heat?100-this.body.heat:this.body.warmth;
-        this.thermalStep(dt,warmth<25);
+        this.thermalStep(dt,warmth<25 && (!this.rules.heat || this.mode==="foot"));
       }else if(this.rules.id==="opus"){
         this.thermalStep(dt,false,false,opusAirMode(this.x,this.y,this.z,this.mode==="foot"));
       }

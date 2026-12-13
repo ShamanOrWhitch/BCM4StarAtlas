@@ -190,3 +190,24 @@ test("Dec09 IDEA-077: real Opus canyon and base feed the existing crew lease",as
  Object.assign(s,{x:terrain.OPUS_BASE.x,z:terrain.OPUS_BASE.z,y:terrain.footY(terrain.OPUS_BASE.x,terrain.OPUS_BASE.z,0),vx:0,vy:0,vz:0});run(s,[],.5);
  assert.ok(refill>=499);assert.equal(s.hud().airMode,"refill");assert.equal(sim("pearce").hud().crewAir,null);
 });
+
+test("Twinsun cockpit stops heat injury immediately while the pilot is still hot", () => {
+  const s = sim("first");
+  let unsafeMs = 0;
+  s.setSurvival({
+    read: () => ({ health: 100, incapacitated: false }),
+    surface: (ms, unsafe) => { if (unsafe) unsafeMs += ms; return true; },
+  });
+  s.x = 30;
+  s.z = 4;
+  s.y = terrain.footY(s.x, s.z, 0);
+  s.body.heat = 100;
+  run(s, [], 0.5);
+  assert.ok(unsafeMs >= 499, "a pilot in the open still takes heat damage");
+  s.mode = "bike";
+  s.flightMode = true;
+  unsafeMs = 0;
+  run(s, [], 0.5);
+  assert.ok(s.body.heat > 75 && s.body.heat < 100, "stored heat decays in the cockpit");
+  assert.equal(unsafeMs, 0, "boarding must stop shared health damage without waiting for cooldown");
+});
