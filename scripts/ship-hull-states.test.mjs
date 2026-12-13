@@ -205,3 +205,26 @@ test("First Planet separates E/F/V, opens the chest after both fires, and tracks
   assert.match(scene, /distanceToTape - 2\) \/ 17\.5/);
   assert.match(scene, /lastTapePhase !== "spent"/);
 });
+
+test("Dock transfer publishes and mounts the exact boarded hull variant", async () => {
+  const mini = await read("mini-sim/assets/js/mini-sim.js");
+  const transferCode = mini.slice(mini.indexOf("  function tryTransferDock("), mini.indexOf("  function renderShipPreview("));
+  const run = new Function("flight", "dock", `
+    const FLIGHT_SHIPS = [flight], moved = [], selected = [];
+    let chosenFlight = flight;
+    const ship = { position: { copy() {} }, quaternion: { copy() {} }, velocity: { set() {} }, angularVelocity: { set() {} } };
+    const camera = null, running = true, window = { BCMMiniCrewSelection: { players: [] } };
+    const dockInReach = () => true, tacticalClose = () => {}, parkCurrentFlightHull = () => {}, tacticalFleetStop = () => {};
+    const mountFlightHull = spec => moved.push(spec.file);
+    const publishCrewSelection = () => selected.push([chosenFlight.file, chosenFlight.parkedFile, chosenFlight.crewPosts]);
+    const setStatus = () => {};
+    ${transferCode}
+    return { ok: tryTransferDock(dock), moved, selected };
+  `);
+  const flight = { id: "jetjet", file: "black-flight", parkedFile: "black-parked", crewPosts: ["pilot", "navigator"] };
+  const dock = { id: "jetjet", file: "blue-flight", parkedFile: "blue-parked",
+    pivot: { position: { clone() { return {}; } }, quaternion: { clone() { return {}; } } } };
+  assert.deepEqual(run(flight, dock), {
+    ok: true, moved: ["blue-flight"], selected: [["blue-flight", "blue-parked", ["pilot", "navigator"]]],
+  });
+});
