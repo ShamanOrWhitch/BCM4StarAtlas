@@ -45,6 +45,15 @@ async function enter(page) {
 async function land(page) {
   await page.bringToFront();
   await page.evaluate((planet) => {
+    if (planet === "orbis" && !window.BCMWorldMission.originShipSnapshot) {
+      // This fixture dispatches the landing event without the real atmosphere approach.
+      // Carry the active cockpit pose that approach would have saved for takeoff.
+      const ship = window.BCMiniSimAPI.getRuntime().ship;
+      window.BCMWorldMission.originShipSnapshot = {
+        ship: { position: ship.position.clone(), quaternion: { x: ship.quaternion.x, y: ship.quaternion.y, z: ship.quaternion.z, w: ship.quaternion.w } },
+        navigation: window.BCMDeepSpaceWarpGetReturnSnapshot?.(),
+      };
+    }
     const tower = document.querySelector(".bcm-tower");
     tower.dispatchEvent(new CustomEvent("bcm:tower:planet-ready", {
       detail: { planet, planetSeed: 7, raceSeed: 5, mode: "single" },
@@ -105,6 +114,17 @@ try {
   await b.waitForFunction(hasPeer);
   const landed = await b.evaluate(read);
   assert.equal((await a.evaluate(read)).room, landed.room);
+  if (planet === "orbis") {
+    await a.bringToFront();
+    await a.locator("[data-orbis-takeoff]").evaluate(button => button.click());
+    await a.waitForFunction(() => !window.BCMNetPlanetPresence?.() && !!window.BCMiniSimAPI?.getNetFlightMode?.());
+    await b.bringToFront();
+    await b.waitForFunction(() => {
+      const world = window.BCMNetPlanetPresence?.();
+      return world && !world.scene.children.some(node => node.name === "bcm-net-pilot");
+    });
+    console.log("[net-orbis] takeoff restored flight; remaining pilot stays on Orbis");
+  }
   await a.close();
   await b.bringToFront();
   await b.waitForFunction(() => {
