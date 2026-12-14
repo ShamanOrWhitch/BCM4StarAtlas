@@ -51,6 +51,8 @@
   // Suppressant charge is a physical inventory in each compartment,
   // not oxygen and not water. A full station can extinguish a full fire.
   const SUPPRESSION_CAP=1.35, SUPPRESSION_RATE=.30, SUPPRESSION_REFILL=.045;
+  // CO2 inventory per nominal compartment volume; legacy air is not a pressure solver.
+  const CO2_BASE=.0004, CO2_UNSAFE=.03, CO2_CAP=.30;
   // Sealed bilge pumps can work deeper than exposed consoles.
   const BREAKER_WATER={helm:.46,radar:.72,pump:.84,gun:.48,shields:.48,life:.68,engine:.70};
   const RESET_MARGIN=.15;
@@ -70,7 +72,7 @@
   function fresh() {
     return {
       version: 1,
-      rooms: ROOMS.map(function (r) { return { id: r.id, name: r.name, x0: r.x0, x1: r.x1, air: 1, water: 0, fire: 0, smoke: 0, temperatureC:22, suppressant:SUPPRESSION_CAP }; }),
+      rooms: ROOMS.map(function (r) { return { id: r.id, name: r.name, x0: r.x0, x1: r.x1, air: 1, water: 0, fire: 0, smoke: 0, temperatureC:22, co2:CO2_BASE, suppressant:SUPPRESSION_CAP }; }),
       parts: PARTS.map(function (p) {
         return { id: p.id, kind: p.kind, room: p.room, x: p.x, y: p.y, name: p.name, condition: 100, breach: 0, patched: false, work: 0, owed: 0, breakerTripped:false };
       }),
@@ -90,7 +92,7 @@
       if (!raw) return fresh();
       var saved = JSON.parse(raw);
       var s = fresh();
-      if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].air = clamp(num(r.air, 1), 0, 1); s.rooms[i].water = clamp(num(r.water, 0), 0, 1); s.rooms[i].fire = clamp(num(r.fire, 0), 0, 1); s.rooms[i].smoke = clamp(num(r.smoke, 0), 0, 1); s.rooms[i].temperatureC=clamp(num(r.temperatureC,22),-80,180); s.rooms[i].suppressant=clamp(num(r.suppressant,SUPPRESSION_CAP),0,SUPPRESSION_CAP); } });
+      if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].air = clamp(num(r.air, 1), 0, 1); s.rooms[i].water = clamp(num(r.water, 0), 0, 1); s.rooms[i].fire = clamp(num(r.fire, 0), 0, 1); s.rooms[i].smoke = clamp(num(r.smoke, 0), 0, 1); s.rooms[i].temperatureC=clamp(num(r.temperatureC,22),-80,180); s.rooms[i].co2=clamp(num(r.co2,CO2_BASE),0,CO2_CAP); s.rooms[i].suppressant=clamp(num(r.suppressant,SUPPRESSION_CAP),0,SUPPRESSION_CAP); } });
       if (Array.isArray(saved?.bulkheads)) s.bulkheads.forEach((door,i)=>{door.open=saved.bulkheads[i]?.open!==false;});
       if (saved?.equipment) {s.equipment.life=saved.equipment.life!==false;s.equipment.pump=saved.equipment.pump!==false;}
       if (saved && Array.isArray(saved.parts)) saved.parts.forEach(function (p) {
@@ -157,11 +159,14 @@
     const next={...old};
     const thermalRate=room.temperatureC>45?Math.min(8,(room.temperatureC-45)/10):room.temperatureC<5?Math.min(8,(5-room.temperatureC)/10):0;
     const heat=Math.round(Math.max(room.fire>.2?8*room.fire:0,thermalRate)*elapsedMs);
-    if(room.air<0.3||room.smoke>.65||submerged===true){
+    if(room.air<0.3||room.smoke>.65||room.co2>=CO2_UNSAFE||submerged===true){
       next.reserveMs=Math.max(0,old.reserveMs-elapsedMs);
       next.hpMilli=Math.max(0,old.hpMilli-5*Math.max(0,elapsedMs-old.reserveMs));
     }else{
       next.reserveMs=Math.min(SUIT_MS,old.reserveMs+elapsedMs);
+      // Only the owner of the crew survival tick exhales into the room, not a second view.
+      room.co2=Math.min(CO2_CAP,room.co2+.0004*(elapsedMs/1000)*4/VOLUMES[state.rooms.indexOf(room)]);
+      dirty=true;
       if(resting&&!heat)next.hpMilli=Math.min(CREW_HP_MILLI,old.hpMilli+5*elapsedMs);
     }
     if(heat)next.hpMilli=Math.max(0,next.hpMilli-heat);
@@ -335,7 +340,7 @@
         if(leaks[j]>0){
           changed=true;
           if(water)r.water=clamp(r.water+leaks[j]*.5*elapsed,0,1);
-          else{r.air=clamp(r.air-leaks[j]*.6*elapsed,0,1);r.smoke*=Math.exp(-leaks[j]*elapsed);}
+          else{const oldAir=r.air;r.air=clamp(r.air-leaks[j]*.6*elapsed,0,1);r.smoke*=Math.exp(-leaks[j]*elapsed);r.co2*=oldAir>0?r.air/oldAir:0;}
         }
       });
       // A vacuum/fire-suppressed compartment cannot ignite a neighbour before its own fire is extinguished.
@@ -347,6 +352,7 @@
         if(Math.max(a.water,b.water)<.95){
           exchange(a,b,"air",.85,elapsed,va,vb);
           exchange(a,b,"smoke",.8,elapsed,va,vb);
+          exchange(a,b,"co2",.85,elapsed,va,vb);
           // Shared room heat, no independent temperature store in either view.
           exchange(a,b,"temperatureC",.32,elapsed,va,vb);
         }
@@ -365,6 +371,7 @@
           r.fire=clamp(r.fire+.04*elapsed*r.air,0,1);
           r.air=clamp(r.air-.05*r.fire*elapsed,0,1);
           r.smoke=clamp(r.smoke+.2*r.fire*elapsed,0,1);
+          r.co2=Math.min(CO2_CAP,r.co2+.009*r.fire*elapsed);
           partsIn(j).forEach(p=>{if(p.kind==="system")p.condition=clamp(p.condition-6*r.fire*elapsed,0,100);});
         }
         // Thermal gameplay model: fire heats the room, powered climate control
@@ -378,6 +385,9 @@
         if(r.temperatureC!==temp||r.temperatureC!==22)changed=true;
         r.air=clamp(r.air+life*(.04*elapsed+.02*boosted),0,1);
         r.smoke=clamp(r.smoke-(.012+.06*life)*elapsed,0,1);
+        // A powered scrubber removes CO2; a disabled/broken one cannot clean a sealed room.
+        if(r.co2>CO2_BASE)r.co2=CO2_BASE+(r.co2-CO2_BASE)*Math.exp(-life*(.16*elapsed+.12*boosted));
+        if(r.co2!==CO2_BASE)changed=true;
         // Local extinguishing stations recharge from existing powered
         // life-support machinery only after the room is secure.
         if(r.fire<=.01&&r.water<.35&&r.air>=.4&&life>0&&r.suppressant<SUPPRESSION_CAP){
@@ -510,7 +520,7 @@
     var p = part(id);
     if (!p) return 0;
     var r = state.rooms[p.room];
-    if (r.air < 0.3 || r.water >= 0.5) return 0;
+    if (r.air < 0.3 || r.co2 >= CO2_UNSAFE || r.water >= 0.5) return 0;
     return systemPower(id);
   }
 
@@ -598,7 +608,7 @@
     setBulkhead,toggleBulkhead,constrainCrewX,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
     breakerStatus,resetBreaker,systemPower,
     douse: douse,
-    SUPPRESSION_CAP:SUPPRESSION_CAP,
+    SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE,
     repair: repair,
     partAt: partAt,
     canReach: canReach,

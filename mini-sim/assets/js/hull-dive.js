@@ -54,7 +54,7 @@
   }
 
   function recoveryDestination(x, conditions, constrain) {
-    const safe=r=>r.air>=.3&&r.water<=.42&&r.fire<=.2&&r.smoke<=.65&&(r.temperatureC===undefined||(r.temperatureC>=5&&r.temperatureC<=45));
+    const safe=r=>r.air>=.3&&r.water<=.42&&r.fire<=.2&&r.smoke<=.65&&(r.co2===undefined||r.co2<.03)&&(r.temperatureC===undefined||(r.temperatureC>=5&&r.temperatureC<=45));
     const room=x < -2 ? 0 : x < 2 ? 1 : 2;
     if(safe(conditions[room]))return null;
     // Only a physically reachable safe compartment is a refuge. In a
@@ -1280,7 +1280,7 @@
       });
       // Resolve assistance only after every pilot's survival update. A helper
       // must actually be present, free of a post and moving toward safety.
-      const conditions=rooms.map((_,i)=>({air:air[i],water:water[i],fire:fire[i],smoke:smoke[i],temperatureC:D?.ship().rooms[i].temperatureC}));
+      const conditions=rooms.map((_,i)=>({air:air[i],water:water[i],fire:fire[i],smoke:smoke[i],temperatureC:D?.ship().rooms[i].temperatureC,co2:D?.ship().rooms[i].co2}));
       const towing=new Set();
       players.forEach((player,index)=>{
         if(!player.recovering||!D)return;
@@ -1566,12 +1566,12 @@
       }
       if (hazardsEl) {
         const room=roomAt(players[0].x);
-        const temperature=D?.ship().rooms[room].temperatureC;
-        const detail=(Number.isFinite(temperature)?Math.round(temperature)+"°C · ":"")+say("ВОДА ","WATER ")+Math.round(water[room]*100)+"% · "+say("ДЫМ ","SMOKE ")+Math.round(smoke[room]*100)+"% · "+say("ОГОНЬ ","FIRE ")+Math.round(fire[room]*100)+"%";
+        const temperature=D?.ship().rooms[room].temperatureC,co2=D?.ship().rooms[room].co2;
+        const detail=(Number.isFinite(co2)?"CO₂ "+(co2*100).toFixed(1)+"% · ":"")+(Number.isFinite(temperature)?Math.round(temperature)+"°C · ":"")+say("ВОДА ","WATER ")+Math.round(water[room]*100)+"% · "+say("ДЫМ ","SMOKE ")+Math.round(smoke[room]*100)+"% · "+say("ОГОНЬ ","FIRE ")+Math.round(fire[room]*100)+"%";
         hazardsEl.textContent=detail+(D?" · "+say("ШИНА ","BUS ")+Math.round(D.electricalPower()*100)+"% · "+say("ОГНЕТУШИТЕЛЬ ","SUPPRESSANT ")+Math.round(100*D.ship().rooms[room].suppressant/D.SUPPRESSION_CAP)+"% · "+say("ПЕРЕБОРКИ ","HATCHES ")+D.ship().bulkheads.map(b=>b.open?"○":"■").join("/"):"");
         const isolated=D?D.ship().parts.filter(p=>p.kind==="system"&&p.room===room&&D.breakerStatus?.(p.id)?.tripped):[];
         if(isolated.length)hazardsEl.textContent+=" · "+say("АВТОМАТЫ ВЫКЛ: ","BREAKERS OFF: ")+isolated.map(p=>p.id).join(", ")+" · X";
-        hazardsEl.style.color=fire[room]>.45||smoke[room]>.65||temperature>45||temperature<5||isolated.length?"#ffad83":"#c4d2d9";
+        hazardsEl.style.color=fire[room]>.45||smoke[room]>.65||temperature>45||temperature<5||co2>=.03||isolated.length?"#ffad83":"#c4d2d9";
       }
       // The old training seam in the middle is gone (IDEA-045): breaches are on the plates now.
       if (breach) breach.visible = false;

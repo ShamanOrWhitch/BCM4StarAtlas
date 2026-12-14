@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 14.12 — 0.17.336: Hull Dive/Calico shared CO₂ inventory (crew breathing, fire, venting, conservative hatch exchange, powered scrubber/filter); unsafe CO₂ consumes suit reserve, blocks posts/refuge, displayed in both views. Old saves migrate to .04%. Isolated JS behavioral test PASS, syntax PASS, full native/browser pending. Nominal-volume gas tracer, not complete partial-pressure/duct solver; coefficients provisional. Next derby wheel: mass/ship classes, native rebuild and browser acceptance.
+
 - 14.12 — 0.17.334: T34 three authored Oni crystal-crab GLBs extracted from repository ZIP (CRC32 verified, 145472 bytes total, 658–686 triangles each), wired into non-astral Ring ground fauna with deterministic variation, existing movement/HP/collision state, uniform size fit inside actual hitbox and clearance for joint gait. Feet align to collision floor; only active-room clones, shared world GLTF cache, sprite fallback, cleanup. Added asset registry and tests for fit, variants, binary joints/triangle budgets. Initial isolated JS test RED→GREEN; browser and native full suite pending. No changes to sand crab resource collection or audio.
 
 - 14.12 — 0.17.333: SupaFlex live QA seed1 failed on 4579f7e (1 win, waitForFunction 1500ms, no page errors). Real sphere-world blocks input once deadlock proof finishes; observer now treats visible proved deadlock as interruption, never a successful move. Outer loop re-reads state and uses existing restart/attempt policy, no threshold or pace relaxation. Exact helper/test isolated JS RED 5/6 → GREEN 6/6; native/browser pending. Timeout cause plausible from source, not confirmed by failure artifact. No production puzzle or TS bundle changes.

@@ -158,7 +158,7 @@
       for(const neighbour of ADJACENCY.get(id)||[]) {
         if(settled.has(neighbour)||!passageOpen(id,neighbour,damage))continue;
         const room=hazard.get(neighbour);
-        const exposure=room ? (room.air<MIN_BREATHABLE_AIR?8:0)+(room.smoke>.65?6:0)+room.fire*12+room.water*8 : 0;
+        const exposure=room ? (room.air<MIN_BREATHABLE_AIR?8:0)+(room.smoke>.65||room.co2>=.03?6:0)+room.fire*12+room.water*8 : 0;
         const cost=costs.get(id)+1+exposure;
         if(cost >= (costs.get(neighbour)??Infinity))continue;
         costs.set(neighbour,cost);
@@ -191,14 +191,14 @@
     const room=damage?.ship?.()?.rooms?.find(r=>r.id===DECK_COMPARTMENTS[node]);
     if(!room||!Number.isFinite(room.air))return null;
     const ratio=(n,fallback=0)=>Number.isFinite(n)?Math.min(1,Math.max(0,n)):fallback;
-    return {air:ratio(room.air),fire:ratio(room.fire),smoke:ratio(room.smoke),water:ratio(room.water),...(Number.isFinite(room.temperatureC)?{temperatureC:room.temperatureC}:{})};
+    return {air:ratio(room.air),fire:ratio(room.fire),smoke:ratio(room.smoke),water:ratio(room.water),...(Number.isFinite(room.temperatureC)?{temperatureC:room.temperatureC}:{}),...(Number.isFinite(room.co2)?{co2:room.co2}:{})};
   }
   function compartmentAir(node, damage) {
     return compartmentConditions(node,damage)?.air??null;
   }
   function staffed(crew, room, damage = null) {
     const condition = compartmentConditions(room, damage);
-    return (!condition || (condition.air >= MIN_BREATHABLE_AIR && condition.smoke <= .65 && condition.fire <= .2 && condition.water <= .6 && (condition.temperatureC===undefined||(condition.temperatureC>=5&&condition.temperatureC<=45)))) &&
+    return (!condition || (condition.air >= MIN_BREATHABLE_AIR && condition.smoke <= .65 && !(condition.co2>=.03) && condition.fire <= .2 && condition.water <= .6 && (condition.temperatureC===undefined||(condition.temperatureC>=5&&condition.temperatureC<=45)))) &&
       Object.entries(crew).some(([id,{ at, target }]) => at === room && target === room && !damage?.isCrewSurvivalClaimed?.(id) && !damage?.crewSurvival?.(id)?.incapacitated);
   }
 
@@ -389,7 +389,7 @@
     const involved=id=>!!rescue&&(rescue.patient===id||rescue.helper===id);
     function safeRoom(room,damage){
       const condition=compartmentConditions(room,damage);
-      return !condition||(condition.air>=MIN_BREATHABLE_AIR&&condition.smoke<=.65&&condition.fire<=.2&&condition.water<=.6);
+      return !condition||(condition.air>=MIN_BREATHABLE_AIR&&condition.smoke<=.65&&!(condition.co2>=.03)&&condition.fire<=.2&&condition.water<=.6);
     }
     function nearestShelter(at,damage) {
       let best=null,score=Infinity;

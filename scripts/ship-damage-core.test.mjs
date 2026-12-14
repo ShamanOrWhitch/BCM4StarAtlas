@@ -279,3 +279,18 @@ test("legacy room save gets a safe initial temperature, flooded rooms cool",()=>
   R.setEquipment("life",false);R.setEquipment("pump",false);R.setBulkhead(0,false);
   R.ship().rooms[0].water=.8;R.step(5,"water");assert.ok(R.ship().rooms[0].temperatureC<22);
 });
+
+test("CO2: isolated breathing accumulates, open hatches mix, powered scrubber cleans, and reload preserves gas",()=>{
+  const {D,ctx}=page();D.setShip({id:"gas-test"});D.setEquipment("life",false);
+  D.setBulkhead(0,false);D.setBulkhead(1,false);
+  const rooms=D.ship().rooms;
+  for(let i=0;i<30;i++){D.advanceCrewSurvival("pilot",1000,"hold",false);D.step(1,"space");}
+  assert.ok(rooms[1].co2>.01);assert.equal(rooms[0].co2,.0004);
+  D.setBulkhead(0,true);const before=rooms[1].co2;D.step(5,"space");
+  assert.ok(rooms[0].co2>.0004&&rooms[1].co2<before);
+  D.setBulkhead(0,false);rooms[1].co2=.08;
+  D.advanceCrewSurvival("pilot",1000,"hold",false);assert.equal(D.crewSurvival("pilot").airSeconds,59);
+  D.save();vm.runInContext(read("mini-sim/assets/js/ship-damage-core.js"),ctx);
+  const next=ctx.BCMShipDamage;assert.equal(next.ship().rooms[1].co2,.08);
+  next.setEquipment("life",true);next.step(10,"space");assert.ok(next.ship().rooms[1].co2<.03);
+});

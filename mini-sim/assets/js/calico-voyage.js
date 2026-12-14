@@ -344,7 +344,7 @@
       for(const [id,n] of Object.entries(core.NODES)){
         if(!sizes[id])continue;
         const cond=core.compartmentConditions(id,damage);
-        if(cond){const tint=cond.fire>.2||cond.temperatureC>45?"#dc623955":cond.air<core.MIN_BREATHABLE_AIR||cond.smoke>.65||cond.temperatureC<5?"#edbd4655":cond.water>.6?"#388ad477":null;
+        if(cond){const tint=cond.fire>.2||cond.temperatureC>45?"#dc623955":cond.air<core.MIN_BREATHABLE_AIR||cond.smoke>.65||cond.co2>=.03||cond.temperatureC<5?"#edbd4655":cond.water>.6?"#388ad477":null;
           if(tint)poly(ctx,rect(n.x,n.y,...sizes[id],.04),tint);
         }
         if(state.crew[selected]?.target===id)poly(ctx,rect(n.x,n.y,...sizes[id],.07),null,"#e1f7c0");
@@ -829,13 +829,14 @@
         room.dataset.staffed = String(core.staffed(state.crew,id,D));
         const condition=core.compartmentConditions(id,D);
         if(!condition){
-          for(const key of ["air","fire","smoke","water","hazard","temperature"])delete room.dataset[key];
+          for(const key of ["air","fire","smoke","water","hazard","temperature","co2"])delete room.dataset[key];
           room.removeAttribute("title");
         }else{
           for(const key of ["air","fire","smoke","water"])room.dataset[key]=String(Math.round(condition[key]*100));
           if(Number.isFinite(condition.temperatureC))room.dataset.temperature=String(Math.round(condition.temperatureC));else delete room.dataset.temperature;
-          room.dataset.hazard=condition.fire>.2||condition.temperatureC>45?"fire":condition.air<core.MIN_BREATHABLE_AIR||condition.smoke>.65||condition.temperatureC<5?"air":condition.water>.6?"water":"none";
-          room.title=(room.dataset.temperature!==undefined?room.dataset.temperature+"°C · ":"")+l.airLabel+" "+room.dataset.air+"% · "+l.fireLabel+" "+room.dataset.fire+"% · "+l.smokeLabel+" "+room.dataset.smoke+"% · "+l.waterLabel+" "+room.dataset.water+"%"+(condition.air<core.MIN_BREATHABLE_AIR?" · "+l.vacuum:"");
+          if(Number.isFinite(condition.co2))room.dataset.co2=(condition.co2*100).toFixed(1);else delete room.dataset.co2;
+          room.dataset.hazard=condition.fire>.2||condition.temperatureC>45?"fire":condition.air<core.MIN_BREATHABLE_AIR||condition.smoke>.65||condition.co2>=.03||condition.temperatureC<5?"air":condition.water>.6?"water":"none";
+          room.title=(room.dataset.co2!==undefined?"CO₂ "+room.dataset.co2+"% · ":"")+(room.dataset.temperature!==undefined?room.dataset.temperature+"°C · ":"")+l.airLabel+" "+room.dataset.air+"% · "+l.fireLabel+" "+room.dataset.fire+"% · "+l.smokeLabel+" "+room.dataset.smoke+"% · "+l.waterLabel+" "+room.dataset.water+"%"+(condition.air<core.MIN_BREATHABLE_AIR?" · "+l.vacuum:"");
         }
       }
       const grouped = new Map();
