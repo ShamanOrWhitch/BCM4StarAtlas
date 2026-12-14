@@ -107,9 +107,28 @@ test("Ring beam profiles, cadence and visual rendering are owned by Crew Core", 
 });
 
 test("Ring two-player split is top/bottom; caption clutter is removed", () => {
-  assert.match(warp, /P1\/pilot always owns the upper horizontal half/);
-  assert.match(warp, /const half = Math\.floor\(viewH \/ 2\)/);
-  assert.match(warp, /splitDivider\.style\.background = splitActive[\s\S]*?linear-gradient\(to bottom/);
+  assert.match(warp, /views = \[\s*\{ \.\.\.\(page\?layout\.upper:[^\n]+player: players\[0\], camera: cameraOne \},\s*\{ \.\.\.\(page\?layout\.lower:[^\n]+player: players\[1\], camera: cameraTwo \}/);
+  assert.match(warp, /const half=Math\.max\(1,Math\.floor\(viewH\/2\)\)/);
+  assert.match(warp, /setComicFrame\(true,views\.length>1&&!page\)/);
+  const from=warp.indexOf("function comicPageLayout("),to=warp.indexOf("\n      function ",from+1);
+  assert.ok(from>=0&&to>from);
+  const layout=Function(warp.slice(from,to)+"\n;return comicPageLayout")();
+  for(const [w,h] of [[1280,720],[375,812],[641,481]]){
+    for(const emphasis of [-1,0,1]){
+      const p=layout(w,h,emphasis);
+      assert.equal(p.upper.y+p.upper.h,h);assert.equal(p.lower.y,0);
+      assert.equal(p.upper.w,w);assert.equal(p.lower.w,w);
+      assert.ok(p.upper.h>h*.35&&p.lower.h>h*.35,"both pilots retain playable height");
+      assert.ok(p.lower.h>=p.upper.y,"gutter must not expose unrendered world");
+    }
+    assert.ok(layout(w,h,-1).upper.h>layout(w,h,1).upper.h);
+  }
+  const s=warp.indexOf("function setComicFrame("),e=warp.indexOf("function renderRingViews(",s);
+  const divider={dataset:{},style:{}};
+  const frame=Function("splitDivider",warp.slice(s,e)+"\n;return setComicFrame")(divider);
+  frame(true,true);assert.match(divider.style.background,/linear-gradient\(to bottom/);
+  frame(true,false);assert.equal(divider.style.background,"transparent");
+  frame(false);assert.equal(divider.hidden,true);
   assert.doesNotMatch(warp, /fillText\("ПРОГРЕСС ПО ЗОНАМ"/);
 });
 

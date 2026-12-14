@@ -53,7 +53,18 @@ test("Ring maze does not finish after a short backtrack before reaching its obje
   assert.match(attach, /if \(!hydrogenRouteActive && !visitedLarge && large && large !== fromNode\) return large/);
   const route = section(warp, "function faceAsteroidRoute", "function enterRingCell");
   assert.match(route, /const objectiveReached = hydrogenRouteActive[\s\S]*?: !!path\.visitedLarge/);
-  assert.match(route, /node === home && objectiveReached && !pending/);
+  assert.match(route, /path\.departed&&home&&node===home&&objectiveReached&&!pending/);
+  const home={},away={},boss={large:true};
+  const path={nodes:new Map([["home",home]]),keyOf:()=>"home",objectiveNode:()=>away,nextDirectionToward:()=>1,visitedLarge:false,departed:false,pendingReturn:false};
+  const window={BCMWorldMission:{}},maze={startCell:{x:0,y:0,z:0}};
+  const face=Function("maze","window",route+"\n;return faceAsteroidRoute")(maze,window);
+  const world={cellPath:path};
+  face(world,home);assert.equal(path.pendingReturn,false);
+  face(world,away);face(world,home);assert.equal(path.pendingReturn,false);
+  path.visitedLarge=true;face(world,boss);face(world,home);assert.equal(path.pendingReturn,true);
+  path.pendingReturn=false;path.routeCrystals=[{taken:false},{taken:true}];window.BCMWorldMission={hydrogenUnlocked:true,hydrogenCount:1};
+  face(world,home);assert.equal(path.pendingReturn,false);
+  path.routeCrystals[0].taken=true;face(world,home);assert.equal(path.pendingReturn,true);
   const enter = section(warp, "function enterRingCell", "const oldBackground = scene.background");
   assert.match(enter, /if \(node\.large\) path\.visitedLarge = true/);
   assert.match(attach, /visitedLarge: !!start\?\.large, departed: false, pendingReturn: false/);
@@ -491,7 +502,7 @@ test("V opens the next-destination map from asteroid flight without resetting th
   assert.match(warp, /ENTER THE RING/);
   assert.match(warp, /BCMDialogue\?\.hideOperator/);
   assert.match(warp, /canvasEl\.clientWidth/);
-  assert.match(warp, /ЯЧЕЙКА · ИДИ В ОТКРЫТУЮ ДВЕРЬ/);
+  assert.match(warp, /ЯЧЕЙКА · ОТКРЫТАЯ ДВЕРЬ ВЕДЁТ К МЕСТУ ВЫСАДКИ/);
   assert.match(warp, /nextDirectionTowardLarge\(start\)/);
 });
 

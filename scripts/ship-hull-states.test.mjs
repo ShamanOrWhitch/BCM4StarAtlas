@@ -167,7 +167,19 @@ test("ship sidecars load, generic controls exist, and Rainbow settings are isola
   assert.match(mini, /dispose\(\)[\s\S]*effects\.forEach\(\(\{ node \}\) => \{ node\.visible = false; \}\)/);
   assert.match(mini, /syncCamoPanel\(hull\)/);
   assert.match(mini, /root\.userData\.bcmCamo/);
-  assert.match(mini, /state\.dirty = true/);
+  assert.match(mini, /state\.lastHue!==hue\|\|state\.lastGlow!==state\.glow/);
+  const begin=mini.indexOf("function updateHullCamo("),end=mini.indexOf("function tagRainbow(",begin);
+  assert.ok(begin>=0&&end>begin);
+  const paints=[],restores=[];
+  const update=Function("shipRig","camoAdvance","camoCapture","camoRestore","paintRainbow","camoMaterials","restoreRainbow",mini.slice(begin,end)+"\n;return updateHullCamo")(
+    null,(level,target)=>target,h=>({h}),s=>restores.push(s.h),(...args)=>paints.push(args),()=>{},()=>{});
+  const mk=hue=>({userData:{rainbow:true,bcmCamo:{on:true,test:false,hue,glow:.35,strength:1,level:0,snapshot:null,lastHue:null,lastGlow:null}}});
+  const a=mk(.1),b=mk(.8);
+  update(a,.1,0);update(a,.1,10);update(b,.1,10);
+  assert.equal(paints.length,2);assert.equal(paints[0][0],a);assert.equal(paints[1][0],b);
+  assert.equal(a.userData.bcmCamo.lastHue,.1);assert.equal(b.userData.bcmCamo.lastHue,.8);
+  a.userData.bcmCamo.hue=.2;update(a,.1,20);assert.equal(paints.length,3);
+  a.userData.bcmCamo.on=false;update(a,.1,30);assert.deepEqual(restores,[a]);assert.equal(b.userData.bcmCamo.level,1);
   assert.match(mini, /gameOstTracks\.forEach\(\(audio\) => \{[\s\S]*audio\.muted = silent/);
   assert.match(mini, /zone\.el\.muted = silent/);
   assert.doesNotMatch(mini, /const camo = \{/);
