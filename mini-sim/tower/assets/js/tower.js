@@ -558,6 +558,15 @@
       const cell=cells.get(key(level,path[levels-1-level]));
       if(cell&&["lift","ice"].includes(cell.surface))cell.surface="platform";
     }
+    // Rare seeds can lose every route ice slab to the stable door/landing approaches.
+    // Preserve the original layout and RNG; only replace an ordinary interior slab.
+    if (![...cells.values()].some(cell => cell.route && cell.surface === "ice")) {
+      const candidates = [...cells.values()].filter(cell => cell.route &&
+        cell.level > 2 && cell.level < levels - 2 &&
+        cell.surface === "platform" && !cell.object);
+      candidates.sort((a,b) => Math.abs(a.level - levels / 2) - Math.abs(b.level - levels / 2));
+      if (candidates.length) candidates[0].surface = "ice";
+    }
     const servicePath=buildServiceRoute(cells,path,levels,sectors,forcedDoorLevels);
     for(const {level,sector} of servicePath){
       const old=cells.get(key(level,sector));
