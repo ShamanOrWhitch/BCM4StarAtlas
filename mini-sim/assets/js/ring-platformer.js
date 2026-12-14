@@ -3811,7 +3811,8 @@
           const cx = path.homeX + (Number.isFinite(z.x)?z.x:(z.x0 + z.x1) / 2);
           if (z.kind === "puddle") {
             mesh.position.set(cx, 0.12, 0.7);
-            mesh.material.opacity = 0.8 * Math.min(1, (3.2 - (z.age || 0)) / 0.8);
+            mesh.scale.x=Math.max(.04,z.x1-z.x0);
+            mesh.material.opacity = z.armed===false?.28+.12*Math.sin(now*.018):0.8 * Math.min(1, (3.2 - (z.age || 0)) / 0.8);
           } else {
             mesh.position.set(cx, (z.y0 + z.y1) / 2, 0.62);
             mesh.rotation.z -= 0.2 * (z.dir || 1);
@@ -3943,7 +3944,7 @@
               if(z.kind==="shell"){
                 victims.sort((a,b)=>(a.worldX-b.worldX)*z.dir);
                 if(victims.length){damagePlayer(victims[0],now,source);mob.ai.consumeShell(z.id);}
-              }else victims.forEach(victim=>damagePlayer(victim,now,source));
+              }else if(z.armed!==false)victims.forEach(victim=>damagePlayer(victim,now,source));
             });
             if (!out.hurts) return;
             touches(out.box).forEach(victim=>damagePlayer(victim, now,path.homeX+out.offset));

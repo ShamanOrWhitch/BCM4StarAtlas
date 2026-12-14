@@ -217,3 +217,17 @@ test("T34 packaged GLBs retain their authored joint names, bytes and triangle bu
     assert.equal(j.meshes.flatMap(m=>m.primitives).reduce((sum,p)=>sum+j.accessors[p.indices].count/3,0),triangles);
   }
 });
+
+test("toxic puddles visibly arm before damage and cannot spread through solid bulkheads",()=>{
+ const M=mobs(),m=M.create("toxic",{offset:-1.3,dir:1,limit:2.15});
+ const solidAt=(x,y0,y1)=>x>=0&&x<.5&&y0<2&&y1>0;
+ let warning=false,armed=false,nearWall=false;
+ for(let i=0;i<600;i++){
+  const f=m.step(1/60,{near:false,solidAt});
+  for(const p of f.hazards.filter(h=>h.kind==="puddle")){
+   assert.ok(p.x1<=0&&p.x1>p.x0);assert.equal(p.armed,p.age>=.55);
+   warning||=!p.armed;armed||=p.armed;nearWall||=p.x1>-.3;
+  }
+ }
+ assert.ok(warning&&armed&&nearWall);
+});

@@ -135,7 +135,7 @@
       s.glance = Math.max(0, s.glance - d);
       s.cooldown = Math.max(0, s.cooldown - d);
       s.stagger = Math.max(0, s.stagger - d);
-      var hurts = true;
+      var hurts = true, dropPoison=false;
       if (s.stagger > 0) { s.t = Math.max(0, s.t-d); hurts=false; }
       else if (kind === "ice") {
         // Slides: speeds up and glides a little past the turn.
@@ -200,8 +200,7 @@
         s.nextPuddle -= d;
         if (s.nextPuddle <= 0) {
           s.nextPuddle = 1.6;
-          s.puddles.push({ x: s.offset, age: 0 });
-          if (s.puddles.length > 3) s.puddles.shift();
+          dropPoison=true;
         }
       } else if (kind === "tank") {
         s.y = 0;
@@ -300,8 +299,19 @@
       // A small step hop while it walks on the floor; nothing in the air.
       var bob = moving && s.y < 0.05 && kind !== "ice" && kind !== "tank" ? Math.abs(Math.sin(s.clock * spec.speed * 4)) * 0.05 : 0;
       var hazards = [];
-      s.puddles = s.puddles.filter(function (p) { p.age += d; return p.age < 3.2; });
-      s.puddles.forEach(function (p) { hazards.push({ kind: "puddle", x0: p.x - 0.5, x1: p.x + 0.5, y0: 0, y1: 0.3, age: p.age }); });
+      // Deposit on the resolved side of a wall. A puddle spreads only across
+      // clear ground, flashes harmlessly before activation and then evaporates.
+      if(dropPoison&&clearBody(solid,s.offset,0,.02,.3)){
+        s.puddles.push({x:s.offset,age:0});if(s.puddles.length>3)s.puddles.shift();
+      }
+      s.puddles=s.puddles.filter(function(p){p.age+=d;return p.age<3.2;});
+      s.puddles.forEach(function(p){
+        if(!clearBody(solid,p.x,0,.02,.3))return;
+        var radius=.18+.32*Math.min(1,p.age/.55);
+        var left=sweepBody(solid,p.x,0,p.x-radius,0,.02,.3).x;
+        var right=sweepBody(solid,p.x,0,p.x+radius,0,.02,.3).x;
+        if(right-left>.04)hazards.push({kind:"puddle",x0:left,x1:right,y0:0,y1:.3,age:p.age,armed:p.age>=.55});
+      });
       s.shells = s.shells.filter(function (sh) {
         var crystal=sh.style==="crystal";
         var from=sh.x,to=sh.x+sh.dir*(crystal?4.4:5.5)*d;

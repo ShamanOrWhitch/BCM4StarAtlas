@@ -593,3 +593,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 14.12 — 0.17.337: Hull Dive physical local vent wheels (X/touch at the valve, green/open amber/closed), each room independently isolates powered air, CO₂ scrubbing and climate flow, saved per ship; breathing-only ticks report state changes. Isolated exact JS test PASS, syntax PASS; full browser/Node pending. No duct network yet.
 
 14.12 — 0.17.338: Deep Space pirate hulls steer around solid asteroids using bounded look-ahead, bypass preference, speed cap and final swept contact; 600 actual JS movement ticks verify clearance and destination. Full browser/native suite pending; multi-ship avoidance not yet implemented.
+
+14.12 — 0.17.339: Ring toxic mobs deposit poison after resolved movement, puddles grow on their own side of walls, warn harmlessly for .55 s, then damage and evaporate. Rendered width follows collision extent, warning opacity and damage gate in live scene. 600 ticks exact JS regression PASS, syntax PASS; browser/full Node pending.
