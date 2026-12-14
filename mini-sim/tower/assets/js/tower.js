@@ -588,6 +588,34 @@
       }
     }
 
+    // Keep the level-indexed spine for endpoints and service doors. Add an
+    // occasional physical up/down detour after all legacy RNG consumers.
+    const route = path.map((sector,i)=>({level:levels-1-i,sector}));
+    if (seed % 4 === 0 && stepY <= 4 && sectors === 18) {
+      const distance=(a,b)=>Math.min(wrapSector(a-b,sectors),wrapSector(b-a,sectors));
+      for(let i=5;i<route.length-5;i++){
+        const a=route[i],b=route[i+1];
+        const from=cells.get(key(a.level,a.sector)),to=cells.get(key(b.level,b.sector));
+        if(from.surface!=="platform"||from.object||to.surface!=="platform"||to.object)continue;
+        let inserted=false;
+        for(const rise of [2,1]){
+          for(const direction of [-1,1]){
+            const nodes=[];
+            for(let j=1;j<=rise;j++)nodes.push({level:a.level+j,sector:wrapSector(a.sector+direction*j,sectors)});
+            for(let j=rise-1;j>=0;j--)nodes.push({level:a.level+j,sector:wrapSector(a.sector+direction*(2*rise-j),sectors)});
+            const last=nodes[nodes.length-1];
+            if(distance(last.sector,b.sector)!==1 || nodes.some(node=>cells.has(key(node.level,node.sector))))continue;
+            for(const node of nodes)cells.set(key(node.level,node.sector),{...node,surface:"platform",object:null,phase:0,route:true,stair:true});
+            route.splice(i+1,0,...nodes);
+            inserted=true;
+            break;
+          }
+          if(inserted)break;
+        }
+        if(inserted)break;
+      }
+    }
+
     return {
       seed,
       sectors,
@@ -595,6 +623,7 @@
       stepY,
       cells,
       path,
+      route,
       doors,
       servicePath,
       planetMap
