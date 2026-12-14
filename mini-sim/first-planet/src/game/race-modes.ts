@@ -129,7 +129,7 @@ export function raceModeFor(planet?: string, level?: number, kind?: RaceKind): R
       gatesPerLap: 0,
       gateHalf: 0,
       penalty: 0,
-      timeLimit: 75 - up * 10,
+      timeLimit: 300 - up * 30,
       ramDamage: 1 + up * 0.15,
     };
   }

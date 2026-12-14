@@ -993,7 +993,7 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
         car.x=h.x+nx*reach;car.z=h.z+nz*reach;
         const into=wallImpulse(car,nx,nz);
         if(into>6&&car.wreckCd<=0){
-          const damage=(into-6)*(car.armour>0?.5:1);car.hull=Math.max(0,car.hull-damage);
+          const damage=(race.mode.kind==="derby"?derbyImpactCost(into):into-6)*(car.armour>0?.5:1);car.hull=Math.max(0,car.hull-damage);
           const dir=localDir(car,-nx,-nz);hurt(car,{...dir,power:damage});car.wreckCd=.6;car.hit="ram";car.hazardCd=.6;
         }
       }
@@ -1012,7 +1012,7 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
     contact[0].height+=rampHeight(car.x,car.z,race.ramps);
     const hit=stepElevation(car,contact,dt,launch);
     if(hit>7){
-      const damage=(hit-7)*2;
+      const damage=race.mode.kind==="derby"?derbyImpactCost(hit)* (car.armour>0?.5:1):(hit-7)*2;
       car.hull=Math.max(0,car.hull-damage);hurt(car,{x:0,z:-.2,power:damage});car.speed*=.78;
       car.hazardCd=.5;car.hit="ram";
     }
@@ -1124,10 +1124,26 @@ function eliminate(race: Race) {
 
 /**
  * Derby (owner 29.11.2026, IDEA-044; Carmageddon 2 genre only). Cars ram each other: the closing speed makes the
- * damage, the one whose nose went in takes a third of it. A car out of hull is wrecked and stays on the road as
+ * damage, with independently calculated armoured recoil on the rammer. A car out of hull is wrecked and stays on the road as
  * its wreck, which hurts whoever runs into it. The player's clock runs down; a solid hit gives 4 s, a wreck 15 s.
  * Outcomes: every rival wrecked (win), the laps done (finish order), the player wrecked or out of time (lose).
  */
+function derbyImpactCost(closing: number) {
+  return closing < 2.5 ? 0 : Math.min(20, 0.5 + closing * closing / 150);
+}
+export function derbyRamCosts(closing: number, difficulty: number, nose: number, attacker: {you: boolean; armour: number; ramBoost: number}, target: {you: boolean; armour: number}) {
+  const base = derbyImpactCost(closing);
+  const angle = ramContactScale(nose);
+  const boost = attacker.ramBoost > 0 ? 1.8 : 1;
+  const targetArmour = target.armour > 0 ? 0.5 : 1;
+  const selfArmour = attacker.armour > 0 ? 0.5 : 1;
+  const damage = target.you
+    ? Math.min(20, base * difficulty * angle * boost) * targetArmour
+    : Math.min(45, closing * 1.7 * difficulty * angle * boost * (attacker.you ? 1.5 : 1)) * targetArmour;
+  const recoil = Math.min(20, base * (1.15 - 0.25 * Math.max(0, Math.min(1, -nose)))) * selfArmour;
+  return { damage, recoil };
+}
+
 function derbyStep(race: Race, dt: number, previous: ContactPoint[]) {
   const cars = race.cars;
   const you = cars[0];
@@ -1193,7 +1209,7 @@ function derbyStep(race: Race, dt: number, previous: ContactPoint[]) {
       }
       const into=wallImpulse(car,dx/d,dz/d);
       if (car.wreckCd > 0||into<=0) continue;
-      const dmg = Math.max(0, into - 6) * (car.armour > 0 ? 0.5 : 1);
+      const dmg = (into > 6 ? derbyImpactCost(into) : 0) * (car.armour > 0 ? 0.5 : 1);
       car.wreckCd = 0.6;
       if (dmg <= 0) continue;
       car.hull = Math.max(0, car.hull - dmg);
@@ -1227,18 +1243,16 @@ function derbyStep(race: Race, dt: number, previous: ContactPoint[]) {
       // Whose nose went in: the one moving harder toward the other.
       const aIn = avx * nx + avz * nz, bIn = -(bvx * nx + bvz * nz);
       const hitter = aIn >= bIn ? a : b, hit = hitter === a ? b : a;
-      // Owner 30.11.2026: "кораблик в гонках слишком слабый, а у ПК-персонажей слишком силён": the player's rams count
-      // half again, a rival's on the player 60%.
+      // Independent recoil: a ram pickup or the victim's armour cannot damage the attacker more.
       const onHitter=localDir(hitter,hitter===a?nx:-nx,hitter===a?nz:-nz);
-      const dmg = closing * 1.7 * k * ramContactScale(onHitter.z) * (hitter.ramBoost > 0 ? 1.8 : 1) * (hit.armour > 0 ? 0.5 : 1)
-        * (hitter.you ? 1.5 : 1) * (hit.you ? 0.6 : 1);
+      const {damage:dmg,recoil}=derbyRamCosts(closing,k,onHitter.z,hitter,hit);
       // Where it landed: on the rammed car, the side the other came from; on the rammer, its nose.
       const towardHitter = hit === b ? { x: -nx, z: -nz } : { x: nx, z: nz };
       const onHit = localDir(hit, towardHitter.x, towardHitter.z);
       hurt(hit, { x: onHit.x, z: onHit.z, power: dmg });
-      hurt(hitter, { ...onHitter, power: dmg * 0.3 });
+      hurt(hitter, { ...onHitter, power: recoil });
       hit.hull = Math.max(0, hit.hull - dmg);
-      hitter.hull = Math.max(0, hitter.hull - dmg * 0.3);
+      hitter.hull = Math.max(0, hitter.hull - recoil);
       // Velocity was resolved by the contact impulse; do not overwrite it with arcade speed multipliers.
       hit.hit = "ram"; hit.hazardCd = Math.max(hit.hazardCd, 0.6);
       a.ramCd = b.ramCd = 0.5;
@@ -1259,7 +1273,7 @@ function derbyStep(race: Race, dt: number, previous: ContactPoint[]) {
       car.x=w.x+nx*3.202;car.z=w.z+nz*3.202;
       const closing=wallImpulse(car,nx,nz);
       if(car.wreckCd===0&&closing>4){
-        const damage=Math.min(28,(closing-4)*.65)*(car.armour>0?.5:1);
+        const damage=derbyImpactCost(closing)*(car.armour>0?.5:1);
         car.hull=Math.max(0,car.hull-damage);hurt(car,{...localDir(car,-nx,-nz),power:damage});
         car.wreckCd=.8;car.hit="ram";car.hazardCd=.6;
         if(car.hull<=0)wreck(car,null);

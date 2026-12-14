@@ -199,3 +199,17 @@ test("derby wreck cannot drift, boost, be repaired in place or be moved by the p
  assert.deepEqual({x:you.x,z:you.z,yaw:you.yaw},dead);
  assert.equal(you.speed,0);assert.equal(you.boost,0);assert.equal(race.pitting,false);
 });
+
+// Owner 14.12: a full hull survives ~20–25 ordinary nose rams, and a boost never amplifies recoil.
+test("derby recoil budget and armour are independent of victim damage",()=>{
+  const pilot={you:true,armour:0,ramBoost:0}, rival={you:false,armour:0,ramBoost:0};
+  const ordinary=sim.derbyRamCosts(25,1,-1,pilot,rival);
+  assert.ok(Math.ceil(100/ordinary.recoil)>=20 && Math.ceil(100/ordinary.recoil)<=25);
+  assert.ok(ordinary.damage>=20);
+  assert.equal(sim.derbyRamCosts(25,1,-1,{...pilot,ramBoost:10},rival).recoil,ordinary.recoil);
+  assert.equal(sim.derbyRamCosts(25,1,-1,pilot,{...rival,armour:10}).recoil,ordinary.recoil);
+  assert.equal(sim.derbyRamCosts(25,1,-1,{...pilot,armour:10},rival).recoil,ordinary.recoil/2);
+  assert.ok(sim.derbyRamCosts(25,1,0,pilot,rival).recoil>ordinary.recoil);
+  assert.ok(sim.derbyRamCosts(80,1.3,-1,{...rival,ramBoost:10},pilot).damage<=20);
+  assert.ok(sim.derbyRamCosts(80,1.3,-1,pilot,rival).recoil<=20);
+});
