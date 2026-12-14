@@ -39,7 +39,9 @@
     locations:Object.freeze([
       {id:"sirius-arrival",name:"Прибытие на Сириус",detail:"Капитан Боб Марлей; двенадцать прибывших приматоподобных существ.",status:"reference"},
       {id:"sirius-school",name:"Школа магов",detail:"Планета мечты; ознакомительный тур, материализация шкафов и ключей, растворяющаяся комната.",status:"planned"},
-      {id:"sirius-study",name:"Правило обучения",detail:"Шесть лет; возврат выданного продлевает обучение ещё на шесть лет. Цикл может повторяться.",status:"planned"}
+      {id:"sirius-study",name:"Правило обучения",detail:"Шесть лет; возврат выданного продлевает обучение ещё на шесть лет. Цикл может повторяться.",status:"planned"},
+      {id:"sirius-children",name:"Мир детей и игр",detail:"Дети повсюду; через собственные игры управляют жизнью мира. Помощь детям через квесты.",status:"planned"},
+      {id:"sirius-sky-islands",name:"Небесные острова",detail:"Парящие острова и сказочные места, местами близкие по ощущению к Твинсену.",status:"planned"}
     ])
   });
   const siriusKey=sirius.x+","+sirius.y;
@@ -52,6 +54,7 @@
   }
   function discoverStory(x,y){
     const mark=storyAt(x,y);if(!mark)return false;
+    window.BCMPlanetPhases?.visit(mark.id);
     const found=storyDiscoveries();if(found[mark.id]===true)return false;
     found[mark.id]=true;try{window.localStorage?.setItem(STORY_KEY,JSON.stringify(found));}catch{return false;}return true;
   }

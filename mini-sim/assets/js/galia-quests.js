@@ -112,6 +112,8 @@
     if (!a || !a.ready || a.station !== station) return false;
     var c = contractFor(station);
     state.done.push(a.id);
+    const planet=root.BCMPlanetPhases?.idFor(station);
+    if(planet){root.BCMPlanetPhases.visit(planet);root.BCMPlanetPhases.signal(planet,"local-milestone",a.id);}
     state.active = null;
     state.seen = [];
     save();

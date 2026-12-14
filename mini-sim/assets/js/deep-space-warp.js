@@ -1737,6 +1737,9 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const core = window.BCMSageMapCore || null;
       const card = warpSectorPlanetCard(core, x, y, 2);
       state.warpSectorCard = card;
+      const phaseId=core?.storyAt?.(x,y)?.id||card.planet?.id;
+      const phase=window.BCMPlanetPhases?.read(phaseId);
+      if(phase)galaxyLocalLocations.appendChild(warpSectorRow("◇","Фаза мира · "+phase.label,"Фаза "+phase.phase+" · "+(phase.visited?"сектор посещён":"сектор ещё не посещён"),"reference"));
       if (card.planetLine) {
         galaxyLocalLocations.appendChild(warpSectorRow("\u25c9", card.planet.name,
           card.planetLine, card.planet.landing === "in-game" ? "in-game" : "planned"));
@@ -2605,11 +2608,13 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const contractCss = window.BCMSageMapCore && state.target
         ? window.BCMSageMapCore.cssAt(Number(state.target.x), Number(state.target.y)) : null;
       if (contractCss && window.BCMGaliaQuests) window.BCMGaliaQuests.arriveStation(contractCss.system);
+      const phaseTarget=state.target?{x:state.target.x,y:state.target.y}:null;
       try {
         if (isOniCssDestination(state.target)) returnToOniCss();
         else if (loreSectorFor(state.target)) arriveAtLoreSector(state.target);
         else if (planetLandmarkFor(state.target)) arriveAtPlanetSector(state.target);
         else enterOpenSector(state.target);
+        if(phaseTarget){const m=window.BCMSageMapCore;const id=m?.storyAt?.(phaseTarget.x,phaseTarget.y)?.id||m?.planetForSector?.(phaseTarget.x,phaseTarget.y)?.id;window.BCMPlanetPhases?.visit(id);}
       } catch (error) {
         // Возврат или вход упал: игрок не остаётся на экране результата.
         try { console.error("deep-space-warp: прилёт не обработан —", String((error && error.message) || error)); } catch (e) {}

@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 14.12 — 0.17.347: PLANET-CORE nonlinear persistent event graph for first/akenat/pearce/ioki/fable/opus/orbis/sirius; Warp phase card and actual arrival, station contract milestone; Sirius children/game governance/sky islands map cards, provisional graph 1→3→2→5 with optional later apocalypse. Isolated JS branching/reload PASS, syntax PASS; surface gameplay hooks and authored phase scenes not yet integrated, browser pending.
+
 - 14.12 — 0.17.346: Sirius School of Magicians TALE-008 from recovered 08.06.2023 chat summaries; separate story landmark at provisional empty [-39,34], selectable Warp route, actual void-sector arrival and persistent discovery, story location/rule cards, no fake planet landing, official SAGE untouched. Exact map data test and syntax PASS; browser and school gameplay pending; original full text missing.
 
 - 14.12 — 0.17.345: Hull Dive decompression draft from actual signed hatch gas flow, local bounded push on free crew, reduced by ladders/water, no movement through sealed doors, 16 reusable flow streaks and pressure-difference warning. 21 isolated JS ship tests PASS; async First Planet/browser pending. No loose cargo impulse or external breach suction yet.

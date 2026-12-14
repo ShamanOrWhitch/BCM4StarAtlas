@@ -66,3 +66,15 @@ test("Sirius tale is a separate navigable story overlay, never a Galia planet or
  assert.equal(core.planetForSector(-39,34),null);assert.match(core.sectorTitle(-39,34),/Сириус/);assert.match(mark.locations[2].detail,/Шесть лет/);
  const warp=await read("mini-sim/assets/js/deep-space-warp.js");assert.match(warp,/storyAt\?\.\(sector\?\.x,sector\?\.y\)/);assert.match(warp,/discoverStory\(sector.x,sector.y\)/);
 });
+
+test("planet phases branch, skip optional apocalypse, preserve independence and reload",async()=>{
+ const src=await read("mini-sim/assets/js/planet-phases.js"),ids=await read("mini-sim/assets/js/planet-ids.js"),store=new Map();
+ const context=vm.createContext({localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)}});context.window=context;
+ vm.runInContext(ids,context);vm.runInContext(src,context);let P=context.BCMPlanetPhases;
+ assert.equal(P.signal("sirius","story-outbreak"),false);P.visit("sirius");
+ assert.equal(P.signal("sirius","school-lesson","lesson-1"),true);assert.equal(P.signal("sirius","help-children","help-1"),true);assert.equal(P.signal("sirius","world-game-restored"),true);
+ assert.equal(JSON.stringify(P.read("sirius").history),"[1,3,2,5]");assert.equal(P.signal("sirius","story-outbreak"),false);
+ assert.equal(P.read("ioki").phase,1);P.visit("oni");assert.equal(P.signal("akenat","local-milestone","contract"),true);assert.equal(P.signal("akenat","surface-explored"),true);
+ assert.equal(JSON.stringify(P.read("akenat").history),"[1,3,2]");
+ vm.runInContext(src,context);P=context.BCMPlanetPhases;assert.equal(P.read("sirius").phase,5);assert.equal(P.read("akenat").phase,2);assert.equal(P.signal("sirius","school-lesson","lesson-1"),false);
+});
