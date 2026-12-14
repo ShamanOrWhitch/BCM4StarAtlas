@@ -133,7 +133,9 @@ try {
     await route.continue();
   });
 
-  await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
+  const fixtureUrl = new URL(targetUrl);
+  fixtureUrl.searchParams.set("bcm_qa_transition_cycle", "1");
+  await page.goto(fixtureUrl.href, { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.locator(".bcm-mini-sim-start").waitFor({ state: "visible", timeout: 30000 });
   check("local fixture has Mini-Sim start control", true);
   check("local fixture includes First Planet host and loader",
@@ -283,35 +285,40 @@ try {
     !!window.BCMFirstPlanet?.mount &&
     !!window.BCMFirstPlanetConfig?.bundleUrl,
   null, { timeout: 90000 });
-  const planetContext = await page.evaluate(() => ({
-    mode: window.BCMMiniSimSession.mode,
-    seed: Number(window.BCMWorldMission.towerSeed) >>> 0,
-    sessionSeed: Number(window.BCMMiniSimSession.sessionSeed) >>> 0,
-    planetSeed: Number(window.BCMMiniSimSession.locationSeeds.firstPlanet) >>> 0,
-    raceSeed: Number(window.BCMMiniSimSession.locationSeeds.shoalRace) >>> 0,
-    sessionId: String(window.BCMMiniSimSession.sessionId || ""),
-    players: (window.BCMMiniCrewSelection.players || []).map((row) => ({
-      id: String(row.id || row.mint || ""),
-      name: String(row.name || ""),
-      image: String(row.image || ""),
-      species: String(row.species || row.spec || "")
-    })),
-    preload: false
-  }));
+  const planetContext = await page.evaluate(() => window.BCMTowerAPI.getPlanetHandoffDetail?.());
+  check("actual Tower handoff context carries the original mode, seed, planet and Crew",
+    planetContext?.planet === "akenat" && planetContext?.entryMode === "tower" &&
+    planetContext.mode === "multi" && planetContext.seed === baseline.towerSeed &&
+    baseline.crewIds.every(id => planetContext.crew.some(row => String(row.id || row.mint || row.name) === id)),
+    JSON.stringify({planet:planetContext?.planet, mode:planetContext?.mode, seed:planetContext?.seed}));
   await page.evaluate((detail) => {
     const towerRoot = document.querySelector(".bcm-tower");
     if (!towerRoot) throw new Error("Embedded Tower root is missing.");
+    towerRoot.dispatchEvent(new CustomEvent("bcm:tower:planet-preload", { detail }));
     towerRoot.dispatchEvent(new CustomEvent("bcm:tower:planet-ready", { detail }));
   }, planetContext);
+  // A private steering probe is not the loader's readiness contract. Verify
+  // the actual loader completed and the real island is rendered and playable.
   await page.waitForFunction(() => {
     const towerRoot = document.querySelector(".bcm-tower");
     const host = document.querySelector(".bcm-first-planet-host");
+    const canvas = host?.querySelector("main[data-island-input] canvas");
+    const ready = host?.querySelector('[data-bcm-planet="akenat"]');
     return !!host && !host.hidden && !!towerRoot?.hidden &&
-      !!window.__controlsTest?.setKeys;
+      !host.classList.contains("is-preloading") &&
+      window.BCMMiniSimSession?.currentLocation === "first-planet" &&
+      !!ready && !!canvas && canvas.width > 0 && canvas.height > 0;
   }, null, { timeout: 90000 });
-  check("First Planet mounted using the local repository bundle", true);
+  const host = page.locator(".bcm-first-planet-host");
+  await host.getByText("Меши на острове.", { exact: true }).waitFor({state:"visible", timeout:20000});
+  await host.getByRole("button", {name:"Start", exact:true}).click();
+  await host.getByRole("button", {name:"Start", exact:true}).waitFor({state:"detached", timeout:20000});
+  await host.getByText(/Монеты \d+/).first().waitFor({state:"visible", timeout:20000});
+  check("First Planet mounted using the local repository bundle and entered playable HUD", true);
   check("First Planet received original Tower seed and local MULTI mode",
-    planetContext.seed === baseline.towerSeed && planetContext.mode === "multi");
+    await page.evaluate(({seed,mode}) => window.BCMMiniSimSession?.mode === mode &&
+      Number(window.BCMMiniSimSession?.locationSeeds?.tower) === seed,
+    planetContext));
   report.stages.push("First Planet bundle mounted after the Tower-bottom checkpoint event");
   await screenshot(page, "transition-04-first-planet.png");
 
@@ -487,6 +494,10 @@ try {
   report.error = String(error && error.stack ? error.stack : error);
   if (page) {
     try { await screenshot(page, "transition-cycle-failure.png"); } catch {}
+    report.failureState = await page.evaluate(() => {
+      const tower=document.querySelector(".bcm-tower"),host=document.querySelector(".bcm-first-planet-host");
+      return {location:window.BCMMiniSimSession?.currentLocation,towerHidden:tower?.hidden,hostHidden:host?.hidden,preloading:host?.classList.contains("is-preloading"),status:host?.querySelector(".bcm-first-planet-load-status")?.textContent,towerStatus:tower?.querySelector(".bcm-tower-status")?.textContent,planet:host?.querySelector("[data-bcm-planet]")?.getAttribute("data-bcm-planet"),controls:typeof window.__controlsTest?.setKeys};
+    }).catch(()=>null);
   }
 } finally {
   report.finishedAt = new Date().toISOString();
@@ -509,6 +520,8 @@ console.log(JSON.stringify({
   blockedExternalRequests: report.blockedExternalRequests,
   externalResponses: report.externalResponses,
   pageErrors: report.pageErrors,
+  consoleErrors: report.consoleErrors,
+  failureState: report.failureState,
   screenshots: report.screenshots,
   report: ".qa-artifacts/minisim-transition-cycle-report.json",
   error: report.error

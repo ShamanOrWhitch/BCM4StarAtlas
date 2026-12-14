@@ -4248,6 +4248,13 @@
       };
     };
     window.BCMTowerAPI.getCrewMatrix = () => window.BCMTowerCrewMatrix || null;
+    // A local transition probe reads the actual handoff contract, never
+    // invents the planet, seed or crew and never marks a player finished.
+    if (["127.0.0.1", "localhost"].includes(location.hostname) &&
+        new URLSearchParams(location.search).get("bcm_qa_transition_cycle") === "1") {
+      window.BCMTowerAPI.getPlanetHandoffDetail = () => gameStarted && !ascentMode
+        ? currentPlanetDetail(false) : null;
+    }
     window.BCMTowerAPI.getWallet = () => window.BCMiniCrewWallet || null;
     window.BCMTowerAPI.stopAudio = () => stopTowerAudio();
     // Ring reuses Tower's cached, alpha-cleaned Crew texture pipeline for its

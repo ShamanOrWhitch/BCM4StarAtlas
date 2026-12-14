@@ -38,12 +38,25 @@ test("transition-cycle browser check is wired to the real Tower, First Planet an
   assert.match(runner, /page\.waitForNavigation/);
   assert.match(runner, /restored\.savedNavigationId === baseline\.navigationId/);
   assert.match(mini, /function captureArrivalShipSnapshot\(\)/);
-  assert.match(mini, /window\.BCMPrepareMiniSimReturn = \(\) =>/);
+  assert.match(mini, /window\.BCMPrepareMiniSimReturn = \(arrivalShip\) =>/);
+  assert.match(mini, /if \(arrivalShip && \(arrivalShip\.id !== chosenFlight\.id \|\| arrivalShip\.file !== chosenFlight\.file\)\) return false/);
   assert.match(mini, /function restoreShipFromLocalReturn\(\)/);
   assert.match(mini, /function resumeLocalSessionAfterReturn\(\)/);
   assert.match(tower, /window\.BCMTowerAPI\.beginAscent = \(options = \{\}\) =>/);
   assert.match(tower, /buildTower\(wantedSeed >>> 0\)/);
-  assert.match(loader, /window\.BCMPrepareMiniSimReturn\(\)/);
+  assert.match(loader, /window\.BCMPrepareMiniSimReturn\(event\.detail\?\.arrivalShip\)/);
   assert.match(loader, /window\.location\.reload\(\)/);
   assert.match(warp, /window\.BCMDeepSpaceWarpRestoreReturnSnapshot = \(snapshot\) =>/);
+});
+test("transition probe reads actual Tower detail and verifies a live rendered island",async()=>{
+  const tower=await read("mini-sim/tower/assets/js/tower.js");
+  const runner=await read("scripts/minisim-local-transitions-playwright.mjs");
+  assert.match(tower,/getPlanetHandoffDetail = \(\) => gameStarted && !ascentMode\s*\? currentPlanetDetail\(false\)/);
+  assert.match(runner,/planetContext\?\.planet === "akenat"/);
+  assert.match(runner,/baseline\.crewIds\.every\(id => planetContext\.crew\.some/);
+  assert.match(runner,/!!towerRoot\?\.hidden/);
+  assert.match(runner,/canvas\.width > 0 && canvas\.height > 0/);
+  assert.match(runner,/getByText\("Меши на острове\."/);
+  assert.match(runner,/getByRole\("button", \{name:"Start", exact:true\}\)\.click/);
+  assert.match(runner,/getByText\(\/Монеты/);
 });

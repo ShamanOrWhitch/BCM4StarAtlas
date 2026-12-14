@@ -81,7 +81,13 @@
           return prepare(context);
         }).catch(error => { status.hidden = false; status.textContent = String(error?.message || error); return false; });
       }
-      if (context && typeof context === "object") planetContext = context;
+      if (context && typeof context === "object") {
+        // Tower supplies progress rows in players and actual identities in crew.
+        // Keep both so the surface receives the same selected pilots and species.
+        planetContext = context.entryMode === "tower" && Array.isArray(context.crew)
+          ? { ...context, players: context.crew.slice(0, context.mode === "multi" ? 2 : 1).map((member, index) => ({ ...context.players?.[index], ...member })) }
+          : context;
+      }
       preparedKey = key;
       const live = !(context && context.preload === true);
       host.hidden = false;
