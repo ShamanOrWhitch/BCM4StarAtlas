@@ -360,3 +360,16 @@ test("pirates physically route around asteroid cover instead of flying through t
  let maxSide=0;for(let i=0;i<600;i++){S.steerPirate(p,target,1/60,rocks);assert.ok(Math.hypot(p.x,p.y,p.z)>=22-1e-6);maxSide=Math.max(maxSide,Math.hypot(p.y,p.z));}
  assert.ok(maxSide>=15);assert.ok(Math.hypot(p.x-target.x,p.y-target.y,p.z-target.z)<3);
 });
+
+test("pirate squad avoids live allies and pilot hull, but ignores destroyed ships",()=>{
+ const S=page().BCMSectorSpace,a={x:-50,y:0,z:0,hp:3},b={x:50,y:0,z:0,hp:3};
+ const squad=[a,b],left={x:-50,y:0,z:0},right={x:50,y:0,z:0};
+ for(let i=0;i<600;i++){
+  S.steerPirateSquad(a,right,1/60,[],squad,null);S.steerPirateSquad(b,left,1/60,[],squad,null);
+  assert.ok(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)>=14-1e-6);
+ }
+ assert.ok(Math.hypot(a.x-right.x,a.y,a.z)<3&&Math.hypot(b.x-left.x,b.y,b.z)<3);
+ const p={x:-30,y:0,z:0,hp:3},dead={x:0,y:0,z:0,hp:0};
+ for(let i=0;i<240;i++){S.steerPirateSquad(p,{x:30,y:0,z:0},1/60,[],[p,dead],{x:0,y:0,z:0});assert.ok(Math.hypot(p.x,p.y,p.z)>=10-1e-6);}
+ assert.ok(p.x>28);
+});

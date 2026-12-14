@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 14.12 — 0.17.343: Deep Space pirate squad uses existing swept obstacle steering against nearby live allies and pilot, ignores defeated ships, no per-frame full rock copy unless local hulls nearby. Exact JS 600 crossing ticks and 240 pilot bypass ticks PASS; syntax PASS; native/browser pending.
+
 - 14.12 — 0.17.342: Calico unified habitable-room guard (temperature, gas, fire, water) for refuge/stations, weighted heat-aware route, rescue counts air exposure separately from thermal risk, shows same saved local vent state as Hull Dive. Isolated exact JS test/syntax PASS; full browser/Node pending. No change to physical hatch geometry.
 
 - 14.12 — 0.17.341: derby relative mass from actual loaded catalogue raceLength, bounded .65–1.8, inverse-mass impulse/separation and independent recoil. Equal mass retains 24-hit baseline; light vs heavy verified by exact runtime helper. Runtime bundle patched in sync, not native rebuild; full Node/TS/browser pending. Length is gameplay proxy, not published ship tonnage.

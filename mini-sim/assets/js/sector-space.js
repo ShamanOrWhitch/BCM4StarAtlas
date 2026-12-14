@@ -1304,6 +1304,19 @@
     if(hit){p.x=hit.x;p.y=hit.y;p.z=hit.z;}
     else {p.x=next.x;p.y=next.y;p.z=next.z;}
   }
+  // Treat active squadmates and the pilot as moving solid hulls. The
+  // squad is small (at most four), so avoid allocating a full rock copy
+  // unless a nearby hull actually needs to be considered.
+  function steerPirateSquad(p,target,dt,rocks,squad,pilot){
+    const nearby=[];
+    for(const q of squad){
+      if(q!==p&&q.hp>0&&Math.hypot(q.x-p.x,q.y-p.y,q.z-p.z)<65)
+        nearby.push({x:q.x,y:q.y,z:q.z,r:7});
+    }
+    if(pilot&&Math.hypot(pilot.x-p.x,pilot.y-p.y,pilot.z-p.z)<65)
+      nearby.push({x:pilot.x,y:pilot.y,z:pilot.z,r:3});
+    steerPirate(p,target,dt,nearby.length?rocks.concat(nearby):rocks);
+  }
   function pirateFire(THREE,from,target){
     var b=createPirateShot(from,target);
     if(!b)return;
@@ -1385,7 +1398,7 @@
       } else {
         tx = Math.cos(p.phase) * 340; ty = 30; tz = ARRIVAL.z - 300 + Math.sin(p.phase) * 220;
       }
-      steerPirate(p,{x:tx,y:ty,z:tz},dt,live.rocks);
+      steerPirateSquad(p,{x:tx,y:ty,z:tz},dt,live.rocks,alive,ship.position);
       if (p.obj) { p.obj.position.set(p.x, p.y, p.z); p.obj.lookAt(attack ? ship.position : new THREE.Vector3(tx, ty, tz)); }
       if (!attack) {p.aim=null;return;}
       p.cd -= dt;
@@ -1622,6 +1635,7 @@
     rockHitsToBreak: rockHitsToBreak,
     createPirateShot: createPirateShot,
     steerPirate: steerPirate,
+    steerPirateSquad: steerPirateSquad,
     advancePirateShot: advancePirateShot,
     planSalvage: planSalvage,
     salvageStep: salvageStep,
