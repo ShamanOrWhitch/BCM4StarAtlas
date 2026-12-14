@@ -61,6 +61,21 @@ jobs:
       - name: Install First Planet dependencies (three for the island rig test)
         run: npm ci --no-audit --no-fund
         working-directory: mini-sim/first-planet
+      - name: Verify complete top-level Node test inventory
+        run: |
+          node --input-type=module - <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFileSync,readdirSync} from 'node:fs';
+          const workflow=readFileSync('.github/workflows/minisim-regression.yml','utf8');
+          const split=new Set(['arena-kits.test.mjs','arena-library-kits.test.mjs']);
+          const files=readdirSync('scripts').filter(f=>f.endsWith('.test.mjs'));
+          for(const file of files){
+            const count=workflow.split('scripts/'+file).length-1;
+            if(split.has(file))assert.ok(count>1,file+' must retain its name shards');
+            else assert.equal(count,1,file+' must be assigned exactly once');
+          }
+          console.log('Assigned top-level Node test files:',files.length);
+          NODE
       - name: Asset consumer inventory gate
         run: node --test scripts/minisim-asset-consumers.test.mjs
       - name: Bot finding disposition gate
@@ -245,6 +260,41 @@ jobs:
               scripts/ship-posts.test.mjs
               scripts/race-contact.test.mjs
               scripts/oni-boulders.test.mjs
+          - group: runtime-8
+            files: >-
+              scripts/bboy-capture.test.mjs
+              scripts/calico-autonomous-crew.test.mjs
+              scripts/calico-hazard-routing.test.mjs
+              scripts/crew-combat-priority.test.mjs
+              scripts/crew-combo-buffer.test.mjs
+              scripts/crew-controls.test.mjs
+              scripts/first-planet-crab-house.test.mjs
+              scripts/geometry-audit.test.mjs
+              scripts/minisim-playtest-stability.test.mjs
+              scripts/minisim-standalone-qa.test.mjs
+          - group: runtime-9
+            files: >-
+              scripts/minisim-transition-cycle.test.mjs
+              scripts/network-locations.test.mjs
+              scripts/network-room-registry.test.mjs
+              scripts/ring-boss-arc.test.mjs
+              scripts/ring-boss-assets.test.mjs
+              scripts/ring-flight-inertia.test.mjs
+              scripts/ring-frontier-visuals.test.mjs
+              scripts/ring-menu-controls.test.mjs
+              scripts/ring-player-core.test.mjs
+              scripts/space-profile-anchor.test.mjs
+          - group: runtime-10
+            files: >-
+              scripts/station-portal-core.test.mjs
+              scripts/supaflex-connected-design.test.mjs
+              scripts/supaflex-live-input.test.mjs
+              scripts/tower-top-cap.test.mjs
+              scripts/tower-transition-preload.test.mjs
+              scripts/twinsun-player-hull.test.mjs
+              scripts/warp-course-design.test.mjs
+              scripts/warp-portal-first-frame.test.mjs
+              scripts/warp-visual-tiers.test.mjs
     name: Runtime ${{ matrix.group }}
     steps:
       - uses: actions/checkout@v4
@@ -300,9 +350,15 @@ jobs:
           - group: library-2
             file: scripts/arena-library-kits.test.mjs
             pattern: "^(Arena library kit oni-asteroids:|Arena library kit warp-gate:|Arena library kit retro-props:)"
-          - group: library-3
+          - group: library-3a
             file: scripts/arena-library-kits.test.mjs
-            pattern: "^(Arena library kit planet-ground:|Arena library kit ship-decals:|Arena library kit planet-sky:)"
+            pattern: "^Arena library kit planet-ground:"
+          - group: library-3b
+            file: scripts/arena-library-kits.test.mjs
+            pattern: "^Arena library kit ship-decals:"
+          - group: library-3c
+            file: scripts/arena-library-kits.test.mjs
+            pattern: "^Arena library kit planet-sky:"
           - group: library-4
             file: scripts/arena-library-kits.test.mjs
             pattern: "^(Arena library kit tower-city:|Arena library kit race-deco:|Arena library kit warp-props:)"
@@ -329,3 +385,26 @@ jobs:
           TEST_FILE: ${{ matrix.file }}
           TEST_PATTERN: ${{ matrix.pattern }}
         run: node --test --test-concurrency=1 --test-name-pattern="$TEST_PATTERN" "$TEST_FILE"
+
+  first-planet:
+    name: First Planet full TypeScript and package tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: mini-sim/first-planet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript typecheck
+        run: npm run typecheck
+      - name: Package Node and TypeScript tests
+        if: ${{ !cancelled() }}
+        run: npm test
+      - name: Build WordPress bundle from tested SHA
+        if: ${{ !cancelled() }}
+        run: npm run build:wordpress

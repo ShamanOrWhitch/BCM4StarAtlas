@@ -74,6 +74,8 @@
 
 ## Сейчас
 
+- 14.12 — 0.17.327: Library-3 old job runner shutdown; split ground/ship-decals/day sky into independent exact-name jobs. Local Node 22.16 regenerated ship-decals (24384 bytes, blob 066ccc34b5eef31ff20c607fc7ac63688af39f2d exact) plus prior 24 ground + 6 sky = 31/31 for Library-3. Add all 29 omitted top-level test files to runtime matrix, coverage gate verifies every file assigned once except arena name shards; explicit First Planet npm typecheck/test/build job. CI full results pending, no weakened assertions. AUDIO FREEZE.
+
 - 14.12 — 0.17.326: Tower→First Planet transition browser: downloaded failed report and screenshot; Akenat rendered and meshes ready, but private controls wait timed out. Probe now reads exact Tower context, checks live loader, actual island/canvas, Start→HUD and original seeds/crew; diagnostics on failure. Loader passes selected Crew identities instead of progress-only rows to island. Return contract source assertions follow actual arrivalShip guard and forwarding. Browser and full Node pending. AUDIO FREEZE.
 
 - 14.12 — 0.17.325: BUG-065: old browser probe repeated automatic once-only Panda, and exited modes left stale hints. Add explicit Settings Show hint action (automatic gate unchanged), close only matching Hull/Warp hint on exit; update probe to use real Settings and correct current LB wording, verify no auto repeat. Browser/Node full run pending. AUDIO FREEZE.
@@ -204,7 +206,7 @@
 
 - Asset gate: 6 ring-comic текстур явно зарегистрированы (RED 6 → GREEN 0 на целевом fixture); полный regression ожидает проверки CI.
 
-- `main`: Mini-Sim 0.17.326 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
+- `main`: Mini-Sim 0.17.327 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
 - Автопилот: связной Claude каждые 15 минут (двигает Dr GPT, пишет журнал, пушит). Dr Sol (Codex) — смены 06:02 и 18:02, около 2,5 ч.
 - Приоритет владельца: локальная игра вдвоём, включая стратегию Calico. На палубе Calico можно выбрать двух игроков, каждый ведёт своего члена экипажа. P1 отдаёт приказы мышью, P2 своим курсором на геймпаде. NET-2 остаётся отдельной проверкой.
 
