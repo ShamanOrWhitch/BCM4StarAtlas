@@ -137,7 +137,9 @@
         var p = course.pylons[k];
         if (p.segment !== now.index) continue;
         var ahead = p.t * cur.len - now.along;
-        if (ahead < -2 || ahead > 14) continue;
+        // Reserve time for the lateral steering response at high speeds.
+        var lookAhead = Math.max(14, top * r.pace * tight * 0.65);
+        if (ahead < -(p.radius + 2) || ahead > lookAhead) continue;
         var room = cur.halfW - 1.2;
         r.wantLane = p.offset > 0 ? -Math.min(room, Math.abs(p.offset) + p.radius + 1.6) : Math.min(room, Math.abs(p.offset) + p.radius + 1.6);
         break;

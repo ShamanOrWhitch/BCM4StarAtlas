@@ -99,3 +99,17 @@ test("Room 0 uses three distinct actual lightweight catalogue racers, never carg
  assert.equal(race.racerFleet([{id:"maxhog",category:"Racer",planetRace:true,flight:"fake.glb"}],0).length,0);
  const sim=read("mini-sim/assets/js/mini-sim.js");assert.match(sim,/loadRoom0Racers\(\);\s*showMission/);assert.match(sim,/race\.group !== group \|\| craft\.parent !== group/);
 });
+
+
+function highSpeedDodge(src) {
+ const w={};new Function("window",src)(w);const race=w.BCMRoom0Race;
+ const course=race.buildCourse(7),p=course.pylons[4],seg=course.segments[p.segment];
+ const r=race.createRivals(course,1,7)[0];
+ r.distance=seg.start+p.t*seg.len-17;r.lane=0;r.pace=.8;
+ race.stepRivals([r],course,1/60,75);
+ const early=r.wantLane*p.offset<0;
+ r.distance=seg.start+p.t*seg.len-17;r.lane=0;
+ race.stepRivals([r],course,1/60,24);
+ return [early,r.wantLane===0];
+}
+test("Fast rivals anticipate pylons further ahead than slow rivals",()=>{assert.deepEqual(highSpeedDodge(read(FILE)),[true,true]);});
