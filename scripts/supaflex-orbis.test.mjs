@@ -107,7 +107,7 @@ test("the hack starts on H only (E slides the ship); the aim does not pick an ow
   const { readFileSync } = await import("node:fs");
   const ui = readFileSync(new URL("../mini-sim/first-planet/src/components/sphere-world.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(ui, /pressed\("KeyH", "KeyE"\)/, "E (sideways) still starts the hack");
-  assert.match(ui, /pressed\("KeyH"(, "KeyX")?\) && game\.hackable/, "H does not start the hack");
+  assert.match(ui, /\(physical\.back \|\| pressed\("KeyH", "KeyX"\)\) && game\.hackable\(\) != null\) game\.startHack\(\)/, "H does not start the hack");
   assert.doesNotMatch(ui, /pressed\([^)]*"KeyE"[^)]*\) && game\.hackable/, "E (sideways) still starts the hack");
   const game = createOrbis(13);
   game.takeShip("lancer");
@@ -220,7 +220,7 @@ test("SupaFlex look: walls are chips with pins, the ball chews as it moves; a di
   assert.match(view, /case "f":/, "the diskette is not drawn");
   assert.match(view, /case "%":/, "the fragile chip wall is not drawn");
   const world = readFileSync(new URL("../mini-sim/first-planet/src/components/sphere-world.tsx", import.meta.url), "utf8");
-  assert.match(world, /physical\.disk \|\| pressed\("Space"\)/, "Space or RB must leave a diskette");
+  assert.match(world, /hack\.board\.state === "play" && hack\.board\.disks>0 && \(physical\.disk \|\| touchDiskEdge \|\| pressed\("Space"\)\)/, "Space or RB must leave a diskette");
   assert.match(world, /data-supaflex-buffs/, "the HUD does not show the diskettes and the pill");
 });
 
@@ -330,7 +330,12 @@ test("BUG-065 Orbis hints distinguish actual input and do not invent touch steer
  const pad=orbisHints("pad"),key=orbisHints("pointer"),touch=orbisHints("touch");
  assert.match(pad.flight,/A — огонь/);assert.match(pad.flight,/B — взлом/);assert.doesNotMatch(pad.flight,/W\/S|Пробел/);
  assert.match(key.flight,/Пробел — огонь/);assert.equal(key.hack,"H");assert.equal(pad.disk,"RB");assert.equal(pad.leave,"Start");assert.equal(touch.hack,"");assert.equal(hintSuffix(touch.hack),"");
- assert.match(touch.flight,/нужен геймпад или клавиатура/);
+ assert.match(touch.flight,/Стик — тяга\/поворот/);assert.match(touch.flight,/Огонь/);assert.equal(touch.disk,"Дискета");
+ assert.doesNotMatch(touch.flight,/нужен геймпад или клавиатура|W\/S|Пробел/);
+ const src=readFileSync(new URL("../mini-sim/first-planet/src/components/sphere-world.tsx",import.meta.url),"utf8");
+ assert.match(src,/data-orbis-touch-flight[\s\S]*?<TouchPad inline stick=\{\{up:"KeyW",down:"KeyS",left:"KeyA",right:"KeyD"\}\}/);
+ assert.match(src,/code:"Space",label:"Огонь"/);assert.match(src,/code:"KeyR",label:"Вверх"/);assert.match(src,/code:"KeyF",label:"Вниз"/);
+ assert.match(src,/code:"Space",label:"Дискета",primary:true,onTap:\(\)=>\{touchDiskPending\.current=true;\}/);
 });
 
 
@@ -366,4 +371,16 @@ test("colony survives leaving to space: construction, loot and physical hauler r
  fresh.takeShip("lancer");assert.deepEqual(fresh.state.hold,["backpack"]);
  assert.equal(createOrbis(43).importColony(saved),false);
  assert.equal(createOrbis(42).importColony({...saved,castle:99}),false);
+});
+
+test("SupaFlex RB disk and Orbis B hack are distinct physical edges, never inherited across contexts",async()=>{
+ const {hackPadEdges}=await import("../mini-sim/first-planet/src/game/supaflex/input.ts");
+ const pad=(...held)=>({buttons:Array.from({length:17},(_,i)=>({pressed:held.includes(i),value:held.includes(i)?1:0}))});
+ let f=hackPadEdges(pad(1,5),[],false);assert.equal(f.back,false);assert.equal(f.disk,false);
+ f=hackPadEdges(pad(1,5),f.down,true);assert.equal(f.back,false);assert.equal(f.disk,false);
+ f=hackPadEdges(pad(),f.down,true);
+ f=hackPadEdges(pad(1),f.down,true);assert.equal(f.back,true);assert.equal(f.disk,false);
+ f=hackPadEdges(pad(5),f.down,true);assert.equal(f.disk,true);assert.equal(f.back,false);assert.equal(f.start,false);
+ f=hackPadEdges(pad(5,7),f.down,true);assert.equal(f.disk,false);assert.equal(f.start,false);
+ f=hackPadEdges(pad(9),f.down,true);assert.equal(f.start,true);assert.equal(f.disk,false);
 });
