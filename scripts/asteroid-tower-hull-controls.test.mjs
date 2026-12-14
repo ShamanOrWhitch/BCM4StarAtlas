@@ -98,8 +98,8 @@ test("Tower seed generation is gentler; keyboard/touch slow down without slowing
   assert.match(tower, /function makeBoostCrateLidTexture\(boostType\)/);
   assert.match(tower, /for \(let level = 4; level < levels - 4; level \+= 5\)/);
   assert.match(tower, /boostTypes = \[\"jet\", \"shield\", \"spring\"\]/);
-  assert.match(tower, /function triggerDoubleJump\(player\)/);
-  assert.match(tower, /JET BOOST · УСИЛЕННЫЙ ВТОРОЙ ПРЫЖОК/);
+  assert.match(tower, /function triggerDoubleJump\(player(?:, powered = false)?\)/);
+  assert.match(tower, /JET · \+2 ПРЫЖКА С ОГНЁМ В ВОЗДУХЕ/);
   assert.match(tower, /playerJetEffects\[index\]/);
   assert.match(tower, /controls\[i\]\.gamepad\(assignedPads\[i\] \|\| null\)/);
   assert.match(tower, /controls\[mousePlayer\]\?\.analog/);
