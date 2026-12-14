@@ -187,18 +187,26 @@
       root.style.pointerEvents = "";
       if (window.BCMMiniSimSession) window.BCMMiniSimSession.currentLocation = "tower-ascent";
       const towerApi = window.BCMTowerAPI;
-      const ok = !!(towerApi && typeof towerApi.beginAscent === "function" &&
-        towerApi.beginAscent({
-          seed: Number(detail.seed ?? planetContext?.seed ?? window.BCMWorldMission?.towerSeed),
-          mode: detail.mode || planetContext?.mode || window.BCMWorldMission?.towerMode || "single"
-        }));
+      let ok = false;
+      try {
+        ok = !!(towerApi && typeof towerApi.beginAscent === "function" &&
+          towerApi.beginAscent({
+            seed: Number(detail.seed ?? planetContext?.seed ?? window.BCMWorldMission?.towerSeed),
+            mode: detail.mode || planetContext?.mode || window.BCMWorldMission?.towerMode || "single"
+          }));
+      } catch (error) { /* restore the planet when Tower cannot start */ }
       if (!ok) {
         root.hidden = true;
         host.hidden = false;
         status.hidden = false;
         status.textContent = "Не удалось открыть тот же seed Tower. Планета остаётся доступной.";
         const restored = await prepare(planetContext || detail);
-        if (restored) host.hidden = false;
+        if (restored) {
+          host.hidden = false;
+          host.classList.remove("is-preloading");
+          window.BCMFirstPlanet?.setLive?.(mount, true);
+          if (window.BCMMiniSimSession) window.BCMMiniSimSession.currentLocation = "first-planet";
+        }
       }
     };
 

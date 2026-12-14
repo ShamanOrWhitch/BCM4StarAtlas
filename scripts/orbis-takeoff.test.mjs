@@ -249,3 +249,17 @@ test("Orbis takeoff keeps a 44 CSS pixel minimum under the phone host root font"
     assert.equal(size.explicit,true,"minimum must not depend on rem");
   }
 });
+
+
+async function checkTowerRollback(source) {
+ const page=fakePage();
+ let live=0;page.window.BCMFirstPlanet.setLive=()=>live++;
+ page.window.BCMTowerAPI={beginAscent:()=>false};
+ new Function("window","document","CustomEvent",source)(page.window,page.document,page.CustomEvent);
+ page.root.dispatchEvent(new page.CustomEvent("bcm:tower:planet-ready",{detail:{planet:"first",seed:7}}));
+ for(let i=0;i<20;i++)await Promise.resolve();
+ page.window.dispatchEvent(new page.CustomEvent("bcm:planet:tower-enter",{detail:{planet:"first",seed:7}}));
+ for(let i=0;i<40;i++)await Promise.resolve();
+ return [page.log.mounted.length===2,page.root.hidden&&!page.host.hidden,page.window.BCMMiniSimSession.currentLocation==="first-planet",live>=2];
+}
+test("Failed Tower ascent restores the live planet and its session location",async()=>{assert.deepEqual(await checkTowerRollback(read("mini-sim/first-planet/loader.js")),[true,true,true,true]);});
