@@ -172,3 +172,14 @@ test("Mini-Sim samples the committed Warp sector after physics and preserves the
   assert.match(call, /applyTubeCollisionDamage\(contact, positionBeforeSectorCollision\)/);
   assert.match(nav, /BCMDeepSpaceWarpGetRockSector = \(\) => \{[\s\S]*?location\?\.galaxyNode[\s\S]*?\.current/);
 });
+
+
+function checkFirstContact(core) {
+ const a={x:0,y:0,z:-10},b={x:0,y:0,z:10},c={x:0,y:0,z:0};
+ const hit=core.sweepSphere(a,b,c,2);
+ const large=core.sweepSphere(a,b,{x:0,y:0,z:3},7);
+ const small=core.sweepSphere(a,b,{x:0,y:0,z:0},1);
+ const inside=core.sweepSphere(c,b,c,2);
+ return [Math.abs(hit.t-.4)<1e-9,hit.normal.z<-.99,large.t<small.t,inside.t===0&&inside.normal.z<-.99];
+}
+test("Swept rock collision selects first surface and rebounds head-on along the incoming axis",()=>{assert.deepEqual(checkFirstContact(Core),[true,true,true,true]);});

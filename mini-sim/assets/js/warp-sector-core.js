@@ -323,7 +323,21 @@
     var distanceSq = dot(delta, delta);
     var hit = distanceSq <= radius * radius;
     var distance = Math.sqrt(distanceSq);
-    var normal = distance > 1e-9 ? scale(delta, 1 / distance) : { x: 1, y: 0, z: 0 };
+    // Earliest contact, not closest approach: a central hit must rebound
+    // opposite the incoming velocity, and nearer surfaces must win.
+    var travel = subtract(b, a);
+    var travelSq = dot(travel, travel);
+    var startDelta = subtract(a, center);
+    if (hit && travelSq > 1e-12) {
+      var c = dot(startDelta, startDelta) - radius * radius;
+      var h = dot(startDelta, travel);
+      var t = c <= 0 ? 0 : clamp((-h - Math.sqrt(Math.max(0, h*h - travelSq*c))) / travelSq, 0, 1);
+      closest = { t: t, point: add(a, scale(travel, t)) };
+      delta = subtract(closest.point, center);
+    }
+    var contactDistance = length(delta);
+    var normal = contactDistance > 1e-9 ? scale(delta, 1 / contactDistance)
+      : travelSq > 1e-12 ? scale(travel, -1 / Math.sqrt(travelSq)) : { x: 1, y: 0, z: 0 };
     return {
       hit: hit,
       broadphase: true,
