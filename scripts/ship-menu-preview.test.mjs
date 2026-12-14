@@ -23,9 +23,22 @@ test("the IMP family of Armstrong is a mining family, not heavy combat", () => {
 
 test("the crew menu picks Calico Evac first and the choice stays", () => {
   const src = read("mini-sim/assets/js/mini-sim.js");
-  const pick = src.slice(src.indexOf("let chosenFlight = FLIGHT_SHIPS.find"), src.indexOf("chosenFlight = pickFleetFlight("));
-  assert.ok(pick.indexOf('"calico-evac"') > 0 && pick.indexOf('"calico-evac"') < pick.indexOf('"opal"'), "the menu does not start on Calico Evac");
-  assert.match(pick, /BCMMiniCrewSelection\.shipId/, "a chosen ship no longer wins over the default");
+  const take = (from,to) => {
+    const a=src.indexOf(from),b=src.indexOf(to,a+from.length);
+    assert.ok(a>=0&&b>a,from);return src.slice(a,b);
+  };
+  const pick = Function("window","pendingLocalReturn","FLIGHT_SHIPS","catalogShips",
+    take("function shipKey(","function applyFleetShip(") +
+    take("function resolveFlightHull(","let surfaceFlight =") +
+    take("let chosenFlight =","// BUG-015:") + ";return chosenFlight");
+  const flight=[{id:"opal",name:"Opal",file:"mesh/ships/opal.glb",parkedFile:"mesh/ships/opal.glb"},{id:"calico-evac",name:"Calico Evac",file:"mesh/ships/calico.glb"}];
+  const families=[{id:"opal",variants:["opal-variant.glb"]}];
+  assert.equal(pick({},null,flight,families).id,"calico-evac","the menu does not start on Calico Evac");
+  assert.equal(pick({BCMMiniCrewSelection:{shipId:"opal"}},null,flight,families).id,"opal","a chosen ship no longer wins over the default");
+  const saved={shipId:"opal",shipFile:"mesh/ships/opal-variant.glb",shipParkedFile:"invalid"};
+  const restored=pick({GALIA_FLEET:{ships:[{name:"Calico Evac",quantity:1}]}},{crewSelection:saved},flight,families);
+  assert.equal(restored.id,"opal");assert.equal(restored.file,saved.shipFile);assert.equal(restored.parkedFile,flight[0].parkedFile);
+  assert.equal(pick({GALIA_FLEET:{ships:[{name:"Opal",quantity:1}]}},null,flight,families).id,"opal");
   assert.ok(catalog.families.some((f) => f.id === "calico-evac"));
 });
 
@@ -92,6 +105,9 @@ test("BUG-066: actual flight loader callback rejects stale hulls, retires owned 
   const src=read("mini-sim/assets/js/mini-sim.js");
   const body=src.slice(src.indexOf("  function disposeFlightVisual("),src.indexOf("  function nearestDock("));
   assert.ok(body.includes("function mountFlightHull"));
+  const bitmapStart=src.indexOf("const ownedTextureBitmaps ="),bitmapEnd=src.indexOf("function makeTextureSource(",bitmapStart);
+  assert.ok(bitmapStart>=0&&bitmapEnd>bitmapStart);
+  const bitmapHelpers=src.slice(bitmapStart,bitmapEnd);
   const requests=new Map(),disposals=new Map();
   const resource=(id,texture=false)=>({isTexture:texture,dispose(){disposals.set(id,(disposals.get(id)||0)+1);}});
   class Node {
@@ -114,10 +130,15 @@ test("BUG-066: actual flight loader callback rejects stale hulls, retires owned 
     const window={THREE},assetUrl=v=>v,clearShipRig=()=>{shipRigGeneration++;};
     const tagRainbow=()=>{},seatCockpit=()=>{},syncCamoPanel=()=>{},setStatus=()=>{};
     const attachShipScripts=(hull)=>mounted.push(hull);
+    ${bitmapHelpers}
     ${body}
-    return {mountFlightHull,release(){miniSimReleased=true;},camo:()=>activeCamoHull};
+    return {mountFlightHull,release(){miniSimReleased=true;},camo:()=>activeCamoHull,own:source=>ownedTextureBitmaps.add(source)};
   `)(THREE,scene,ship,rainbowHulls,mounted);
   const mount=id=>input.mountFlightHull({id,file:id,name:id});
+  const bitmap={close(){disposals.set("owned-bitmap",(disposals.get("owned-bitmap")||0)+1);}};
+  const sharedBitmap={close(){disposals.set("shared-bitmap",1);}};
+  initial.children[0].material.map.image=bitmap;input.own(bitmap);
+  parked.children[0].material.map.image=sharedBitmap;
   mount("old");mount("new");
   const newest=model("new");requests.get("new")({scene:newest});
   assert.equal(ship.visual.userData.flightShipId,"new");assert.equal(ship.visual.at,ship.position);
@@ -127,6 +148,7 @@ test("BUG-066: actual flight loader callback rejects stale hulls, retires owned 
   assert.equal(ship.visual,current);assert.equal(stale.parent,null);assert.deepEqual(mounted,[newest]);
   for(const id of ["old","placeholder"])for(const kind of ["geo","mat","tex"])assert.equal(disposals.get(id+"-"+kind),1);
   assert.equal(disposals.has("parked-geo"),false);assert.equal(disposals.has("new-geo"),false);
+  assert.equal(disposals.get("owned-bitmap"),1);assert.equal(disposals.has("shared-bitmap"),false);
   mount("replacement");const replacement=model("replacement");requests.get("replacement")({scene:replacement});
   assert.equal(ship.visual.userData.flightShipId,"replacement");
   for(const kind of ["geo","mat","tex"])assert.equal(disposals.get("new-"+kind),1);
