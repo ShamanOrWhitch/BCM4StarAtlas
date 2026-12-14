@@ -40,7 +40,10 @@
     if (message.locationId !== localRoom || localRoom === idle || !scene) return;
     const present = new Set();
     for (const peer of message.pilots) {
-      if (peer.id === pilotId) continue;
+      if (!peer || typeof peer.id !== "string" || peer.id === pilotId ||
+          !Array.isArray(peer.position) || peer.position.length !== 3 || !peer.position.every(Number.isFinite) ||
+          !Array.isArray(peer.quaternion) || peer.quaternion.length !== 4 || !peer.quaternion.every(Number.isFinite) ||
+          Math.hypot(...peer.quaternion) < 1e-8) continue;
       present.add(peer.id);
       let marker = peers.get(peer.id);
       if (!marker) {

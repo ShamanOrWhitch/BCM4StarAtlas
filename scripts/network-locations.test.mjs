@@ -57,3 +57,20 @@ test("surface rooms include a bounded canonical sector and matching layout seed"
     assert.equal(isFlightLocation(id), false, id);
   }
 });
+
+
+function checkPeerSnapshot(src){
+ const a=src.indexOf("  function applySnapshot("),b=src.indexOf("  function locationFor(",a);
+ const run=new Function("THREE","scene",src.slice(a,b)+"; const peers=new Map(); let geometry,material; const pilotId='self',localRoom='flight-station',idle='flight-idle'; return {applySnapshot,peers};");
+ const G=class{rotateX(){}rotateZ(){}translate(){}};
+ const M=class{constructor(){this.userData={};this.position={fromArray(v){if(!v)throw Error('missing position');}};this.quaternion={fromArray(v){if(!v)throw Error('missing quaternion');}};}};
+ const scene={add(m){m.parent=this},remove(m){m.parent=null}};
+ const THREE={ConeGeometry:G,MeshBasicMaterial:G,Mesh:M};
+ const r=run(THREE,scene);
+ let failed=false;
+ try{r.applySnapshot({locationId:"flight-station",pilots:[{id:"bad",position:[1,2]},{id:"zero",position:[0,0,0],quaternion:[0,0,0,0]},{id:"good",position:[1,2,3],quaternion:[0,0,0,1]}]},THREE);}catch{failed=true;}
+ const valid=!failed&&r.peers.size===1&&r.peers.has("good");
+ r.applySnapshot({locationId:"flight-station",pilots:[]},THREE);
+ return [valid,r.peers.size===0];
+}
+test("Invalid peer poses cannot abort a valid room snapshot",()=>{assert.deepEqual(checkPeerSnapshot(readFileSync(new URL("../mini-sim/assets/js/net-adapter.js",import.meta.url),"utf8")),[true,true]);});
