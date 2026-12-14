@@ -66,7 +66,7 @@ for (const kit of KITS) {
     try {
       mkdirSync(dirname(join(tmp, gen)), { recursive: true });
       copyFileSync(join(root, gen), join(tmp, gen));
-      if (kit.tool === 'planet-sky' || kit.tool === 'planet-sky-night') {
+      if (['planet-sky', 'planet-sky-night', 'hold-plates'].includes(kit.tool)) {
         const helper = 'tools/stock-textures/resize-png.mjs';
         mkdirSync(dirname(join(tmp, helper)), { recursive: true });
         copyFileSync(join(root, helper), join(tmp, helper));

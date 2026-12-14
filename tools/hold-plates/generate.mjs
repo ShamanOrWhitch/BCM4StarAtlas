@@ -3,6 +3,8 @@
  * Usage: node generate.mjs [output-root] [seed]
  */
 import fs from 'node:fs';import path from 'node:path';import crypto from 'node:crypto';import zlib from 'node:zlib';import {fileURLToPath} from 'node:url';
+import {shrink} from '../stock-textures/resize-png.mjs';
+// Reproduce the shipped 0.17.26 cabin plates with the original stock optimizer.
 const HERE=path.dirname(fileURLToPath(import.meta.url)),ROOT=path.resolve(HERE,'../..'),OUT=path.resolve(process.argv[2]||path.join(ROOT,'output')),SEED=Number(process.argv[3]||20261116)>>>0;
 const kits={
  common:{base:'#59616b',mid:'#39424c',dark:'#202a34',light:'#89949d',accent:'#47c89a',accent2:'#70d8c4'},
@@ -74,5 +76,5 @@ function make(kit,type,seed){const W=512,H=type==='trim'?64:512,P=Buffer.alloc(W
  for(let y=0;y<H;y++)P.copy(P,(y*W+W-1)*4,(y*W)*4,(y*W+1)*4);
  for(let x=0;x<W;x++)P.copy(P,((H-1)*W+x)*4,x*4,(x+1)*4);
  return {width:W,height:H,pixels:P};}
-const rows=[];for(const kit of Object.keys(kits))for(const type of ['floor','wall','trim']){const img=make(kit,type,(SEED^fnv(kit+type))>>>0),bytes=png(img),file=`${type}.png`,dir=path.join(OUT,'mini-sim/assets/hold-kits/plates',kit);fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,file),bytes);rows.push({kit,file,width:img.width,height:img.height,bytes:bytes.length,sha256:crypto.createHash('sha256').update(bytes).digest('hex')});}
-const manifest={seed:SEED,format:'PNG RGBA; periodic 512x512 / trim 512x64; exact matching borders',files:rows};fs.writeFileSync(path.join(OUT,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');console.log(`T-03: ${rows.length} PNG, ${rows.reduce((s,r)=>s+r.bytes,0)} bytes`);
+const rows=[];for(const kit of Object.keys(kits))for(const type of ['floor','wall','trim']){const img=make(kit,type,(SEED^fnv(kit+type))>>>0),bytes=shrink(png(img),false).result,file=`${type}.png`,dir=path.join(OUT,'mini-sim/assets/hold-kits/plates',kit);fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,file),bytes);rows.push({kit,file,width:img.width/2,height:img.height/2,bytes:bytes.length,sha256:crypto.createHash('sha256').update(bytes).digest('hex')});}
+const manifest={seed:SEED,format:'PNG RGBA; 256x256 / trim 256x32; box-downsampled periodic source',files:rows};fs.writeFileSync(path.join(OUT,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');console.log(`T-03: ${rows.length} PNG, ${rows.reduce((s,r)=>s+r.bytes,0)} bytes`);
