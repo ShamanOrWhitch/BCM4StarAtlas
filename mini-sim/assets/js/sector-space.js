@@ -1253,6 +1253,58 @@
     return {x:v.x-1.3*inward*hit.nx, y:v.y-1.3*inward*hit.ny, z:v.z-1.3*inward*hit.nz, speed:-inward};
   }
 
+  // Fixed-direction bolts, swept against both moving ship and solid cover.
+  function createPirateShot(from,target){
+    var dx=target.x-from.x,dy=target.y-from.y,dz=target.z-from.z,n=Math.hypot(dx,dy,dz);
+    if(!Number.isFinite(n)||n<1e-6)return null;
+    return {x:from.x,y:from.y,z:from.z,dx:dx/n,dy:dy/n,dz:dz/n,range:300};
+  }
+  function advancePirateShot(b,dt,shipFrom,shipTo,rocks){
+    if(!Number.isFinite(dt)||dt<=0)return "flying";
+    var distance=Math.min(b.range,dt*100),from={x:b.x,y:b.y,z:b.z};
+    if(distance<=0)return "expired";
+    var fraction=distance/(dt*100);
+    var end={x:b.x+b.dx*distance,y:b.y+b.dy*distance,z:b.z+b.dz*distance};
+    var target={x:shipFrom.x+(shipTo.x-shipFrom.x)*fraction,y:shipFrom.y+(shipTo.y-shipFrom.y)*fraction,z:shipFrom.z+(shipTo.z-shipFrom.z)*fraction};
+    var relativeFrom={x:from.x-shipFrom.x,y:from.y-shipFrom.y,z:from.z-shipFrom.z};
+    var relativeTo={x:end.x-target.x,y:end.y-target.y,z:end.z-target.z};
+    var hull=firstRockContact(relativeFrom,relativeTo,[{x:0,y:0,z:0,r:3}],.35,null);
+    var cover=firstRockContact(from,end,rocks,.35,null);
+    if(cover&&(!hull||cover.time<=hull.time))return "cover";
+    if(hull)return "hit";
+    b.x=end.x;b.y=end.y;b.z=end.z;b.range-=distance;
+    return b.range>1e-6?"flying":"expired";
+  }
+  function pirateFire(THREE,from,target){
+    var b=createPirateShot(from,target);
+    if(!b)return;
+    var shots=live.pirateShots||(live.pirateShots=[]);
+    if(shots.length>=48)return;
+    var geo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(b.x,b.y,b.z),new THREE.Vector3(b.x,b.y,b.z)]);
+    var line=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0xff5a3a}));
+    line.frustumCulled=false;line.userData.own=true;line.name="sector-pirate-projectile";
+    live.group.add(line);b.obj=line;shots.push(b);
+  }
+  function updatePirateShots(dt,THREE,ship,previous,D){
+    if(!live.pirateShots)return;
+    live.pirateShots=live.pirateShots.filter(function(b){
+      var state=advancePirateShot(b,dt,previous||ship.position,ship.position,live.rocks);
+      if(state==="flying"){
+        var a=b.obj.geometry.attributes.position;
+        a.setXYZ(0,b.x-b.dx*6,b.y-b.dy*6,b.z-b.dz*6);a.setXYZ(1,b.x,b.y,b.z);a.needsUpdate=true;
+        return true;
+      }
+      live.group.remove(b.obj);releaseSectorTree(b.obj,false);
+      if(state==="hit"&&D){
+        var local=new THREE.Vector3(-b.dx,-b.dy,-b.dz);
+        if(ship.quaternion)local.applyQuaternion(ship.quaternion.clone().invert());
+        D.hit({z:local.z,x:local.x,side:local.y>0?"high":"low",power:9});
+        root.BCMHullRepairState?.sync?.();
+        say("ЖАНЖАК · ПОПАДАНИЕ · корпус "+Math.round(D.effects().hull)+"%");
+      }
+      return false;
+    });
+  }
   function update(dt, previousPosition, onImpact) {
     if (!live || !live.runtime) return;
     live.frames = (live.frames || 0) + 1;
@@ -1292,6 +1344,7 @@
         }
       }
     }
+    updatePirateShots(dt,THREE,ship,previousPosition,D);
     // Pirates: they circle; an armed ship weaker than them they close on and shoot.
     var alive = live.pirates.filter(function (p) { return p.hp > 0; });
     var attack = piratesAttack(shipInfo(), alive.length);
@@ -1306,16 +1359,16 @@
       var k = Math.min(1, dt * 0.6);
       p.x += (tx - p.x) * k; p.y += (ty - p.y) * k; p.z += (tz - p.z) * k;
       if (p.obj) { p.obj.position.set(p.x, p.y, p.z); p.obj.lookAt(attack ? ship.position : new THREE.Vector3(tx, ty, tz)); }
-      if (!attack) return;
+      if (!attack) {p.aim=null;return;}
       p.cd -= dt;
       var dist = Math.hypot(ship.position.x - p.x, ship.position.y - p.y, ship.position.z - p.z);
-      if (p.cd <= 0 && dist < 260) {
-        p.cd = 1.6 + Math.random() * 0.8;
-        bolt(THREE, new THREE.Vector3(p.x, p.y, p.z), ship.position.clone(), 0xff5a3a);
-        if (D && Math.random() < 0.55) {
-          D.hit({ z: Math.random() < 0.5 ? -1 : 1, x: 0, power: 9 });
-          say("ЖАНЖАК СТРЕЛЯЕТ · корпус " + Math.round(D.effects().hull) + "%");
-        }
+      if(p.aim){
+        p.aim.time-=dt;
+        if(p.aim.time<=0){pirateFire(THREE,p,p.aim);p.aim=null;p.cd=2.1+.25*Math.abs(Math.sin(p.phase));}
+      }else if(p.cd<=0&&dist<260&&!firstRockContact(p,ship.position,live.rocks,0,null)){
+        p.aim={x:ship.position.x,y:ship.position.y,z:ship.position.z,time:.6};
+        bolt(THREE,new THREE.Vector3(p.x,p.y,p.z),ship.position.clone(),0xffb44e);
+        say("ЖАНЖАК ЦЕЛИТСЯ · МАНЁВР!");
       }
     });
     updateLurkers(dt, THREE, ship, D);
@@ -1539,6 +1592,8 @@
     unfoldAt: unfoldAt,
     lurkerWakes: lurkerWakes,
     rockHitsToBreak: rockHitsToBreak,
+    createPirateShot: createPirateShot,
+    advancePirateShot: advancePirateShot,
     planSalvage: planSalvage,
     salvageStep: salvageStep,
     firstRockContact: firstRockContact,
@@ -1555,6 +1610,7 @@
       return { kind: live.info.kind, rocks: live.rocks.length, placed: live.rocks.filter(function (r) { return r.obj; }).length, pirates: alive.length,
         frames: live.frames || 0, attack: piratesAttack(shipInfo(), alive.length), nearest: near === Infinity ? null : Math.round(near),
         near: !!live.near, nearPlaced: !!live.nearPlaced, broken: live.broken || 0,
+        pirateProjectiles:(live.pirateShots||[]).length,
         salvage:(live.salvage||[]).map(function(c){return {id:c.id,x:c.x,y:c.y,z:c.z,progress:c.progress,quantity:c.quantity};}),
         oniPlanned: (live.near || []).map(function (b) { return b.libraryModel; }).filter(Boolean),
         oniModels: live.rocks.map(function (r) { return r.obj && r.obj.userData.oniLibraryModel; }).filter(Boolean),

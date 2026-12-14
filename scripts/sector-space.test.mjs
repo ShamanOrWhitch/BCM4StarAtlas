@@ -336,3 +336,21 @@ test("Wreck salvage requires slow physical approach, sustained pickup and does n
  assert.equal(ready,true);claimed[c.id]=true;assert.equal(S.planSalvage(info,plan,claimed).length,0);
  assert.equal(S.planSalvage({seed:82},plan,claimed).length,1);
 });
+
+test("Pirate bolts are dodgeable, swept against a moving hull, and stop at closer cover",()=>{
+ const S=page().BCMSectorSpace,from={x:0,y:0,z:0},target={x:100,y:0,z:0};
+ const shot=S.createPirateShot(from,target);assert.ok(shot);
+ assert.equal(S.advancePirateShot(shot,.5,target,target,[]),"flying");assert.equal(shot.x,50);
+ assert.equal(S.advancePirateShot(shot,.5,target,target,[]),"hit");
+ const dodge=S.createPirateShot(from,target),away={...target,y:12};
+ assert.equal(S.advancePirateShot(dodge,1,target,away,[]),"flying");
+ const crossing=S.createPirateShot(from,target);
+ assert.equal(S.advancePirateShot(crossing,1,{...target,y:20},{...target,y:-1},[]),"hit");
+ const blocked=S.createPirateShot(from,target);
+ assert.equal(S.advancePirateShot(blocked,1,target,target,[{x:60,y:0,z:0,r:5}]),"cover");
+ const behind=S.createPirateShot(from,target);
+ assert.equal(S.advancePirateShot(behind,1,target,target,[{x:130,y:0,z:0,r:5}]),"hit");
+ assert.equal(S.createPirateShot(from,from),null);
+ const expired=S.createPirateShot(from,target);
+ assert.equal(S.advancePirateShot(expired,4,away,away,[]),"expired");
+});
