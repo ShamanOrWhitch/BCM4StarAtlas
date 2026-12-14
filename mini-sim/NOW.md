@@ -74,6 +74,8 @@
 
 ## Сейчас
 
+- 14.12 — 0.17.317: T17 Warp Atmosphere: восстановлен исходный 2×2 downsample 512→256, adaptive PNG filters и deterministic fixed-Huffman LZ77; Node 22.16.0 пересборка 6/6 PNG совпала с committed blob SHA, debris_sparks дополнительно cmp PASS. 81 009 байт, игровые PNG и строгие проверки не изменены. Остальные asset kits / полный Node/TS / браузер pending. AUDIO FREEZE.
+
 - 14.12 — 0.17.316: отдельный standalone browser gate Ring/Warp: реальный 42-секундный цикл всех 24 слоёв (QA no-damage), две WebGL render targets и соответствие P1 верхней/P2 нижней панели на 1280×720 и 960×540; JSON и кадры в Actions. Node 22 `--check` нового probe PASS (точный blob); фактический браузер и полный Node/TS/asset rebuild ещё не подтверждены (checkout в контейнере недоступен, предыдущий CI queued). AUDIO FREEZE.
 
 - 14.12 — Runtime-3 Warp: replace obsolete 12x/random layers/RAF/roll expectations with 42s 4–24x course, actual 24-layer 64-seed collision-safe lane witness, single RAF, active clock roll and FPS-independent steering. JS fixture RED 0/5 → GREEN 5/5; native/browser pending. 0.17.315.
@@ -184,7 +186,7 @@
 
 - Asset gate: 6 ring-comic текстур явно зарегистрированы (RED 6 → GREEN 0 на целевом fixture); полный regression ожидает проверки CI.
 
-- `main`: Mini-Sim 0.17.316 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
+- `main`: Mini-Sim 0.17.317 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
 - Автопилот: связной Claude каждые 15 минут (двигает Dr GPT, пишет журнал, пушит). Dr Sol (Codex) — смены 06:02 и 18:02, около 2,5 ч.
 - Приоритет владельца: локальная игра вдвоём, включая стратегию Calico. На палубе Calico можно выбрать двух игроков, каждый ведёт своего члена экипажа. P1 отдаёт приказы мышью, P2 своим курсором на геймпаде. NET-2 остаётся отдельной проверкой.
 
