@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 14.12 — 0.17.344: shared ship gas inventories H2/He/CH4/H2O/N2/CO/O2/Ar/CO2, two vertical layers with mass-based buoyancy, temperature-dependent pressure, conservative bulk flow and diffusion through open hatches, vacuum leaks, breathing/fire consumption, powered purge, local height exposure. Legacy air/CO2 accessors and save migration. Hull kPa/composition/hatch flow arrows, Calico pressure/hazards. 20 isolated JS tests PASS (19 old+1 new), async First Planet integration/native/browser pending. Gameplay acceleration, not CFD; no external gas supply network, reactions/condensation, flood displacement or decompression force yet.
+
 - 14.12 — 0.17.343: Deep Space pirate squad uses existing swept obstacle steering against nearby live allies and pilot, ignores defeated ships, no per-frame full rock copy unless local hulls nearby. Exact JS 600 crossing ticks and 240 pilot bypass ticks PASS; syntax PASS; native/browser pending.
 
 - 14.12 — 0.17.342: Calico unified habitable-room guard (temperature, gas, fire, water) for refuge/stations, weighted heat-aware route, rescue counts air exposure separately from thermal risk, shows same saved local vent state as Hull Dive. Isolated exact JS test/syntax PASS; full browser/Node pending. No change to physical hatch geometry.

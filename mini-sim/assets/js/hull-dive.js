@@ -54,7 +54,7 @@
   }
 
   function recoveryDestination(x, conditions, constrain) {
-    const safe=r=>r.air>=.3&&r.water<=.42&&r.fire<=.2&&r.smoke<=.65&&(r.co2===undefined||r.co2<.03)&&(r.temperatureC===undefined||(r.temperatureC>=5&&r.temperatureC<=45));
+    const safe=r=>r.air>=.3&&r.water<=.42&&r.fire<=.2&&r.smoke<=.65&&r.gasUnsafe!==true&&(r.co2===undefined||r.co2<.03)&&(r.temperatureC===undefined||(r.temperatureC>=5&&r.temperatureC<=45));
     const room=x < -2 ? 0 : x < 2 ? 1 : 2;
     if(safe(conditions[room]))return null;
     // Only a physically reachable safe compartment is a refuge. In a
@@ -1280,7 +1280,7 @@
         const room=roomAt(player.x);
         if(before.incapacitated)player.recovering=true;
         const headUnder=holdHeadSubmerged(player.y,water[room],player.bodyHeight);
-        if(survivalMs>0)lease.advance(survivalMs,D.ROOMS[room].id,player.recovering,headUnder);
+        if(survivalMs>0)lease.advance(survivalMs,D.ROOMS[room].id,player.recovering,headUnder,Math.max(0,Math.min(1,(player.y+Math.max(.2,(player.bodyHeight||1.42)*.75)-floor)/(ceil-floor))));
         const after=lease.read();
         if(after?.incapacitated)player.recovering=true;
         if(player.recovering&&after?.health>=25)player.recovering=false;
@@ -1292,7 +1292,7 @@
       });
       // Resolve assistance only after every pilot's survival update. A helper
       // must actually be present, free of a post and moving toward safety.
-      const conditions=rooms.map((_,i)=>({air:air[i],water:water[i],fire:fire[i],smoke:smoke[i],temperatureC:D?.ship().rooms[i].temperatureC,co2:D?.ship().rooms[i].co2}));
+      const conditions=rooms.map((_,i)=>({air:air[i],water:water[i],fire:fire[i],smoke:smoke[i],temperatureC:D?.ship().rooms[i].temperatureC,co2:D?.ship().rooms[i].co2,gasUnsafe:D?.gasAt?.(i,.65)?.unsafe}));
       const towing=new Set();
       players.forEach((player,index)=>{
         if(!player.recovering||!D)return;
@@ -1574,17 +1574,20 @@
           const open=D.ship().bulkheads[i].open;
           panel.scale.y+=((open ? .06 : 1)-panel.scale.y)*Math.min(1,dt*10);
           panel.position.y=floor+(2.65*(1-panel.scale.y));
-          lamp.material.color.setHex(open?0x64dba0:0xffa442);
+          const flow=Math.abs(D.ship().bulkheads[i].flow||0);
+          lamp.material.color.setHex(open?(flow>.12?(Math.sin(now*.018)>0?0xeffaff:0x53aaff):0x64dba0):0xffa442);
         });
       }
       if (hazardsEl) {
         const room=roomAt(players[0].x);
         const temperature=D?.ship().rooms[room].temperatureC,co2=D?.ship().rooms[room].co2;
-        const detail=(D?say("ВЕНТ ","VENT ")+(D.ship().rooms[room].ventOpen?"○":"■")+" · ":"")+(Number.isFinite(co2)?"CO₂ "+(co2*100).toFixed(1)+"% · ":"")+(Number.isFinite(temperature)?Math.round(temperature)+"°C · ":"")+say("ВОДА ","WATER ")+Math.round(water[room]*100)+"% · "+say("ДЫМ ","SMOKE ")+Math.round(smoke[room]*100)+"% · "+say("ОГОНЬ ","FIRE ")+Math.round(fire[room]*100)+"%";
-        hazardsEl.textContent=detail+(D?" · "+say("ШИНА ","BUS ")+Math.round(D.electricalPower()*100)+"% · "+say("ОГНЕТУШИТЕЛЬ ","SUPPRESSANT ")+Math.round(100*D.ship().rooms[room].suppressant/D.SUPPRESSION_CAP)+"% · "+say("ПЕРЕБОРКИ ","HATCHES ")+D.ship().bulkheads.map(b=>b.open?"○":"■").join("/"):"");
+        const gas=D?.gasAt?.(room,.65);
+        const gasDetail=gas?Math.round(gas.pressureKPa)+" kPa · O₂ "+(gas.fractions.O2*100).toFixed(1)+"% · CO₂ "+(gas.fractions.CO2*100).toFixed(1)+"%"+Object.entries(gas.fractions).filter(([k,v])=>!["N2","O2","Ar","CO2"].includes(k)&&v>.0001).map(([k,v])=>" · "+k+" "+(v*100).toFixed(2)+"%").join("")+" · ":(Number.isFinite(co2)?"CO₂ "+(co2*100).toFixed(1)+"% · ":"");
+        const detail=(D?say("ВЕНТ ","VENT ")+(D.ship().rooms[room].ventOpen?"○":"■")+" · ":"")+gasDetail+(Number.isFinite(temperature)?Math.round(temperature)+"°C · ":"")+say("ВОДА ","WATER ")+Math.round(water[room]*100)+"% · "+say("ДЫМ ","SMOKE ")+Math.round(smoke[room]*100)+"% · "+say("ОГОНЬ ","FIRE ")+Math.round(fire[room]*100)+"%";
+        hazardsEl.textContent=detail+(D?" · "+say("ШИНА ","BUS ")+Math.round(D.electricalPower()*100)+"% · "+say("ОГНЕТУШИТЕЛЬ ","SUPPRESSANT ")+Math.round(100*D.ship().rooms[room].suppressant/D.SUPPRESSION_CAP)+"% · "+say("ПЕРЕБОРКИ ","HATCHES ")+D.ship().bulkheads.map(b=>b.open?(Math.abs(b.flow||0)>.12?(b.flow>0?"→":"←"):"○"):"■").join("/"):"");
         const isolated=D?D.ship().parts.filter(p=>p.kind==="system"&&p.room===room&&D.breakerStatus?.(p.id)?.tripped):[];
         if(isolated.length)hazardsEl.textContent+=" · "+say("АВТОМАТЫ ВЫКЛ: ","BREAKERS OFF: ")+isolated.map(p=>p.id).join(", ")+" · X";
-        hazardsEl.style.color=fire[room]>.45||smoke[room]>.65||temperature>45||temperature<5||co2>=.03||isolated.length?"#ffad83":"#c4d2d9";
+        hazardsEl.style.color=fire[room]>.45||smoke[room]>.65||temperature>45||temperature<5||gas?.unsafe||co2>=.03||isolated.length?"#ffad83":"#c4d2d9";
       }
       // The old training seam in the middle is gone (IDEA-045): breaches are on the plates now.
       if (breach) breach.visible = false;

@@ -51,8 +51,105 @@
   // Suppressant charge is a physical inventory in each compartment,
   // not oxygen and not water. A full station can extinguish a full fire.
   const SUPPRESSION_CAP=1.35, SUPPRESSION_RATE=.30, SUPPRESSION_REFILL=.045;
-  // CO2 inventory per nominal compartment volume; legacy air is not a pressure solver.
+  // Normalized molar inventories per nominal half-room volume at 22 C.
+  // Values are reference-atmosphere equivalents, not mass percentages.
   const CO2_BASE=.0004, CO2_UNSAFE=.03, CO2_CAP=.30;
+  const GAS_MASS=Object.freeze({H2:2.016,He:4.003,CH4:16.04,H2O:18.015,N2:28.014,CO:28.01,O2:31.998,Ar:39.948,CO2:44.01});
+  const GAS_KEYS=Object.keys(GAS_MASS), STANDARD_GAS=Object.freeze({H2:0,He:0,CH4:0,H2O:0,N2:.7808,CO:0,O2:.2095,Ar:.0093,CO2:CO2_BASE});
+  const REF_K=295.15, REF_KPA=101.325;
+  const gasRound=n=>Math.round(n*1e12)/1e12;
+  function totalGas(layer){return GAS_KEYS.reduce((n,k)=>n+layer[k],0);}
+  function roomGasMean(r,k){return (r.gasLayers[0][k]+r.gasLayers[1][k])*.5;}
+  function gasLayer(saved,air=1,co2=CO2_BASE){
+    return Object.fromEntries(GAS_KEYS.map(k=>[k,clamp(num(saved?.[k],k==="CO2"?co2:STANDARD_GAS[k]*air),0,20)]));
+  }
+  function initAtmosphere(r,saved){
+    const air=clamp(num(saved?.air,1),0,1),co2=clamp(num(saved?.co2,CO2_BASE),0,CO2_CAP);
+    r.gasLayers=[gasLayer(saved?.gasLayers?.[0],air,co2),gasLayer(saved?.gasLayers?.[1],air,co2)];
+    // Keep older scenes and save files compatible; new simulation never
+    // transfers gas by assigning these aggregate compatibility fields.
+    Object.defineProperties(r,{
+      air:{enumerable:true,get(){return gasRound(clamp(roomGasMean(r,"O2")/STANDARD_GAS.O2,0,1));},
+        set(v){v=clamp(num(v,0),0,1);for(const l of r.gasLayers)for(const k of ["O2","N2","Ar"])l[k]=STANDARD_GAS[k]*v;}},
+      co2:{enumerable:true,get(){return gasRound(roomGasMean(r,"CO2"));},
+        set(v){for(const l of r.gasLayers)l.CO2=clamp(num(v,0),0,CO2_CAP);}}
+    });return r;
+  }
+  function thermalFactor(r){return (r.temperatureC+273.15)/REF_K;}
+  function layerPressure(r,l){return totalGas(l)*thermalFactor(r);}
+  function roomPressure(r){return (layerPressure(r,r.gasLayers[0])+layerPressure(r,r.gasLayers[1]))*.5*REF_KPA;}
+  function gasAt(index,height){
+    const r=state.rooms[index];if(!r)return null;
+    const t=Number.isFinite(height)?clamp(height,0,1):.5;
+    const g=Object.fromEntries(GAS_KEYS.map(k=>[k,r.gasLayers[0][k]*(1-t)+r.gasLayers[1][k]*t]));
+    const total=totalGas(g),pressureKPa=roomPressure(r),partialO2=g.O2*thermalFactor(r)*REF_KPA;
+    const fractions=Object.fromEntries(GAS_KEYS.map(k=>[k,total>0?g[k]/total:0]));
+    // Game thresholds, not a real-world life support specification.
+    const unsafe=partialO2<.3*STANDARD_GAS.O2*REF_KPA||pressureKPa<25||pressureKPa>180||
+      g.CO2>=CO2_UNSAFE||g.CO>=.0005;
+    return {pressureKPa,partialO2,fractions,inventory:g,unsafe};
+  }
+  function setRoomGas(index,species,value,layer){
+    const r=state.rooms[index];if(!r||!GAS_KEYS.includes(species)||!Number.isFinite(value)||value<0||value>20||
+      (layer!==undefined&&layer!==0&&layer!==1))return false;
+    for(let i=0;i<2;i++)if(layer===undefined||i===layer)r.gasLayers[i][species]=value;
+    dirty=true;save();return true;
+  }
+  // Pressure-driven bulk flow carries every constituent in its source
+  // proportion; diffusion continues even at equal total pressure.
+  function gasExchange(a,b,dt,va,vb){
+    let flow=0;
+    for(let i=0;i<2;i++){
+      const x=a.gasLayers[i],y=b.gasLayers[i],av=va*.5,bv=vb*.5;
+      const ta=thermalFactor(a),tb=thermalFactor(b);
+      const delta=layerPressure(a,x)-layerPressure(b,y);
+      const amount=Math.abs(delta)*(-Math.expm1(-2.4*dt))/(ta/av+tb/bv);
+      const src=delta>=0?x:y,dst=delta>=0?y:x,sv=delta>=0?av:bv,dv=delta>=0?bv:av;
+      const total=totalGas(src),moved=Math.min(total*sv,amount);
+      if(total>0&&moved>0)for(const k of GAS_KEYS){
+        const n=moved*src[k]/total;src[k]-=n/sv;dst[k]+=n/dv;
+      }
+      flow+=Math.sign(delta)*moved;
+      for(const k of GAS_KEYS)exchange(x,y,k,.45,dt,av,bv);
+    }
+    return flow/Math.max(.001,dt);
+  }
+  // Two vertical zones with conserved inventories. Buoyancy bias is
+  // deliberately accelerated for readable gameplay, not atmospheric CFD.
+  function stratify(r,dt,mixing){
+    const low=r.gasLayers[0],high=r.gasLayers[1],mix=clamp(mixing,0,1);
+    let changed=false;
+    for(const k of GAS_KEYS){
+      const total=low[k]+high[k],bias=clamp((29-GAS_MASS[k])/29*.24,-.24,.24)*(1-.8*mix);
+      const target=total*(.5+bias);
+      const shift=(target-high[k])*(-Math.expm1(-(.25+mix)*dt));
+      if(Math.abs(shift)>1e-10)changed=true;
+      high[k]+=shift;low[k]-=shift;
+    }
+    return changed;
+  }
+  function addBreath(r,amount,height){
+    const t=clamp(num(height,.5),0,1);
+    for(let i=0;i<2;i++){const l=r.gasLayers[i],used=Math.min(l.O2,amount*2*(i?t:1-t));l.O2-=used;l.CO2+=used;}
+  }
+  function burnGas(r,amount){
+    for(const l of r.gasLayers){const used=Math.min(l.O2,amount*STANDARD_GAS.O2);l.O2-=used;l.CO2+=used;}
+  }
+  function ventilateGas(r,rate,filtered,dt){
+    if(!rate)return false;
+    const fill=Math.min(1-r.air,rate*(.04*dt+.02*filtered));
+    const keep=Math.exp(-rate*(.16*dt+.12*filtered));
+    let changed=fill>0;
+    for(const l of r.gasLayers){
+      for(const k of ["O2","N2","Ar"])l[k]+=Math.max(0,fill)*STANDARD_GAS[k];
+      for(const k of ["CO2","CO","CH4","H2","He","H2O"]){
+        const target=STANDARD_GAS[k],before=l[k];
+        if(before>target)l[k]=target+(before-target)*keep;
+        if(Math.abs(l[k]-before)>1e-12)changed=true;
+      }
+    }
+    return changed;
+  }
   // Sealed bilge pumps can work deeper than exposed consoles.
   const BREAKER_WATER={helm:.46,radar:.72,pump:.84,gun:.48,shields:.48,life:.68,engine:.70};
   const RESET_MARGIN=.15;
@@ -72,7 +169,7 @@
   function fresh() {
     return {
       version: 1,
-      rooms: ROOMS.map(function (r) { return { id: r.id, name: r.name, x0: r.x0, x1: r.x1, air: 1, water: 0, fire: 0, smoke: 0, temperatureC:22, co2:CO2_BASE, ventOpen:true, suppressant:SUPPRESSION_CAP }; }),
+      rooms: ROOMS.map(function (r) { return initAtmosphere({ id: r.id, name: r.name, x0: r.x0, x1: r.x1, water: 0, fire: 0, smoke: 0, temperatureC:22, ventOpen:true, suppressant:SUPPRESSION_CAP }); }),
       parts: PARTS.map(function (p) {
         return { id: p.id, kind: p.kind, room: p.room, x: p.x, y: p.y, name: p.name, condition: 100, breach: 0, patched: false, work: 0, owed: 0, breakerTripped:false };
       }),
@@ -92,7 +189,7 @@
       if (!raw) return fresh();
       var saved = JSON.parse(raw);
       var s = fresh();
-      if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].air = clamp(num(r.air, 1), 0, 1); s.rooms[i].water = clamp(num(r.water, 0), 0, 1); s.rooms[i].fire = clamp(num(r.fire, 0), 0, 1); s.rooms[i].smoke = clamp(num(r.smoke, 0), 0, 1); s.rooms[i].temperatureC=clamp(num(r.temperatureC,22),-80,180); s.rooms[i].co2=clamp(num(r.co2,CO2_BASE),0,CO2_CAP); s.rooms[i].ventOpen=r.ventOpen!==false; s.rooms[i].suppressant=clamp(num(r.suppressant,SUPPRESSION_CAP),0,SUPPRESSION_CAP); } });
+      if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].gasLayers=[gasLayer(r.gasLayers?.[0],clamp(num(r.air,1),0,1),clamp(num(r.co2,CO2_BASE),0,CO2_CAP)),gasLayer(r.gasLayers?.[1],clamp(num(r.air,1),0,1),clamp(num(r.co2,CO2_BASE),0,CO2_CAP))]; s.rooms[i].water = clamp(num(r.water, 0), 0, 1); s.rooms[i].fire = clamp(num(r.fire, 0), 0, 1); s.rooms[i].smoke = clamp(num(r.smoke, 0), 0, 1); s.rooms[i].temperatureC=clamp(num(r.temperatureC,22),-80,180); s.rooms[i].ventOpen=r.ventOpen!==false; s.rooms[i].suppressant=clamp(num(r.suppressant,SUPPRESSION_CAP),0,SUPPRESSION_CAP); } });
       if (Array.isArray(saved?.bulkheads)) s.bulkheads.forEach((door,i)=>{door.open=saved.bulkheads[i]?.open!==false;});
       if (saved?.equipment) {s.equipment.life=saved.equipment.life!==false;s.equipment.pump=saved.equipment.pump!==false;}
       if (saved && Array.isArray(saved.parts)) saved.parts.forEach(function (p) {
@@ -145,12 +242,12 @@
     const valid=()=>state.shipId===shipId&&survivalClaims.get(id)===token;
     return {
       read:()=>valid()?crewSurvival(id):null,
-      advance:(ms,room,resting,submerged)=>valid()&&advanceCrewSurvival(id,ms,room,resting,token,submerged),
+      advance:(ms,room,resting,submerged,height)=>valid()&&advanceCrewSurvival(id,ms,room,resting,token,submerged,height),
       surface:(ms,unsafe,recovery,airMode)=>valid()&&advanceSurfaceSurvival(id,ms,unsafe,recovery,token,airMode),
       release:()=>{if(valid())survivalClaims.delete(id);}
     };
   }
-  function advanceCrewSurvival(id, elapsedMs, roomId, resting, token, submerged=false) {
+  function advanceCrewSurvival(id, elapsedMs, roomId, resting, token, submerged=false,height=.5) {
     if(survivalClaims.has(id)&&survivalClaims.get(id)!==token)return false;
     if (!validCrewId(id) || !Number.isSafeInteger(elapsedMs) || elapsedMs<=0 || elapsedMs>1000) return false;
     const room=state.rooms.find(r=>r.id===roomId);
@@ -160,13 +257,13 @@
     const beforeCO2=room.co2;
     const thermalRate=room.temperatureC>45?Math.min(8,(room.temperatureC-45)/10):room.temperatureC<5?Math.min(8,(5-room.temperatureC)/10):0;
     const heat=Math.round(Math.max(room.fire>.2?8*room.fire:0,thermalRate)*elapsedMs);
-    if(room.air<0.3||room.smoke>.65||room.co2>=CO2_UNSAFE||submerged===true){
+    if(room.air<0.3||room.smoke>.65||gasAt(state.rooms.indexOf(room),height).unsafe||submerged===true){
       next.reserveMs=Math.max(0,old.reserveMs-elapsedMs);
       next.hpMilli=Math.max(0,old.hpMilli-5*Math.max(0,elapsedMs-old.reserveMs));
     }else{
       next.reserveMs=Math.min(SUIT_MS,old.reserveMs+elapsedMs);
       // Only the owner of the crew survival tick exhales into the room, not a second view.
-      room.co2=Math.min(CO2_CAP,room.co2+.0004*(elapsedMs/1000)*4/VOLUMES[state.rooms.indexOf(room)]);
+      addBreath(room,.0004*(elapsedMs/1000)*4/VOLUMES[state.rooms.indexOf(room)],height);
       dirty=true;
       if(resting&&!heat)next.hpMilli=Math.min(CREW_HP_MILLI,old.hpMilli+5*elapsedMs);
     }
@@ -258,7 +355,7 @@
   function setBulkhead(index,open){
     const door=state.bulkheads[index];
     if(!door||typeof open!=="boolean")return false;
-    door.open=open;dirty=true;save();return true;
+    door.open=open;if(!open)door.flow=0;dirty=true;save();return true;
   }
   function setVent(index,open){
     const room=state.rooms[index];
@@ -346,19 +443,19 @@
         if(leaks[j]>0){
           changed=true;
           if(water)r.water=clamp(r.water+leaks[j]*.5*elapsed,0,1);
-          else{const oldAir=r.air;r.air=clamp(r.air-leaks[j]*.6*elapsed,0,1);r.smoke*=Math.exp(-leaks[j]*elapsed);r.co2*=oldAir>0?r.air/oldAir:0;}
+          else{const keep=Math.exp(-1.5*leaks[j]*elapsed);for(const l of r.gasLayers)for(const k of GAS_KEYS)l[k]*=keep;r.smoke*=Math.exp(-leaks[j]*elapsed);}
         }
       });
       // A vacuum/fire-suppressed compartment cannot ignite a neighbour before its own fire is extinguished.
       rooms.forEach(r=>{if(r.air<.15||r.water>.6){if(r.fire>0)changed=true;r.fire=0;}});
       state.bulkheads.forEach((door,j)=>{
-        if(!door.open)return;
+        door.flow=0;if(!door.open)return;
         const a=rooms[j],b=rooms[j+1],va=VOLUMES[j],vb=VOLUMES[j+1];
         exchange(a,b,"water",.75,elapsed,va,vb);
         if(Math.max(a.water,b.water)<.95){
-          exchange(a,b,"air",.85,elapsed,va,vb);
+          door.flow=gasExchange(a,b,elapsed,va,vb);
+          if(Math.abs(door.flow)>1e-10||GAS_KEYS.some(k=>Math.abs(roomGasMean(a,k)-roomGasMean(b,k))>1e-10))changed=true;
           exchange(a,b,"smoke",.8,elapsed,va,vb);
-          exchange(a,b,"co2",.85,elapsed,va,vb);
           // Shared room heat, no independent temperature store in either view.
           exchange(a,b,"temperatureC",.32,elapsed,va,vb);
         }
@@ -376,25 +473,22 @@
         if(r.air<.15||r.water>.6)r.fire=0;
         else if(r.fire>0){
           r.fire=clamp(r.fire+.04*elapsed*r.air,0,1);
-          r.air=clamp(r.air-.05*r.fire*elapsed,0,1);
+          burnGas(r,.05*r.fire*elapsed);
           r.smoke=clamp(r.smoke+.2*r.fire*elapsed,0,1);
-          r.co2=Math.min(CO2_CAP,r.co2+.009*r.fire*elapsed);
           partsIn(j).forEach(p=>{if(p.kind==="system")p.condition=clamp(p.condition-6*r.fire*elapsed,0,100);});
         }
         // Thermal gameplay model: fire heats the room, powered climate control
         // pulls towards 22 C, flooded rooms exchange heat with cold water.
-        // No ideal-gas pressure claim: air is still the legacy breathable fraction.
+        // Gas pressure uses the temperature of this shared compartment.
         const temp=r.temperatureC;
         r.temperatureC=clamp(temp+18*r.fire*elapsed+
           (22-temp)*(-Math.expm1(-.12*ventilation*elapsed))+
           (8-temp)*(-Math.expm1(-.20*r.water*elapsed)), -80,180);
         if(Math.abs(r.temperatureC-22)<1e-7)r.temperatureC=22;
         if(r.temperatureC!==temp||r.temperatureC!==22)changed=true;
-        r.air=clamp(r.air+ventilation*(.04*elapsed+.02*filtered),0,1);
+        if(ventilateGas(r,ventilation,filtered,elapsed))changed=true;
         r.smoke=clamp(r.smoke-(.012+.06*ventilation)*elapsed,0,1);
-        // A powered scrubber removes CO2; a disabled/broken one cannot clean a sealed room.
-        if(r.co2>CO2_BASE)r.co2=CO2_BASE+(r.co2-CO2_BASE)*Math.exp(-ventilation*(.16*elapsed+.12*filtered));
-        if(r.co2!==CO2_BASE)changed=true;
+        if(stratify(r,elapsed,ventilation))changed=true;
         // Local extinguishing stations recharge from existing powered
         // life-support machinery only after the room is secure.
         if(r.fire<=.01&&r.water<.35&&r.air>=.4&&life>0&&r.suppressant<SUPPRESSION_CAP){
@@ -527,7 +621,7 @@
     var p = part(id);
     if (!p) return 0;
     var r = state.rooms[p.room];
-    if (r.air < 0.3 || r.co2 >= CO2_UNSAFE || r.water >= 0.5) return 0;
+    if (r.air < 0.3 || gasAt(p.room,.65).unsafe || r.water >= 0.5) return 0;
     return systemPower(id);
   }
 
@@ -615,7 +709,7 @@
     setBulkhead,toggleBulkhead,setVent,constrainCrewX,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
     breakerStatus,resetBreaker,systemPower,
     douse: douse,
-    SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE,
+    SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, setRoomGas,
     repair: repair,
     partAt: partAt,
     canReach: canReach,

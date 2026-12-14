@@ -305,3 +305,19 @@ test("local ventilation isolates a room from powered air and scrubbers without d
   const next=ctx.BCMShipDamage;assert.equal(next.ship().rooms[1].ventOpen,false);
   next.setVent(1,true);next.step(5,"space");assert.ok(next.ship().rooms[1].air>.4&&next.ship().rooms[1].co2<.08);
 });
+
+test("nine gases conserve molar inventories across pressure-driven hatches, stratify, persist, and vent into vacuum",()=>{
+ const {D,ctx}=page();D.setShip({id:"multi-gas"});D.setEquipment("life",false);D.setBulkhead(0,false);D.setBulkhead(1,false);
+ const rooms=D.ship().rooms;rooms[0].air=.2;D.setRoomGas(1,"H2",.1);D.setRoomGas(1,"CO2",.1);D.setRoomGas(1,"CH4",.02);
+ const inventory=k=>rooms.reduce((n,r,i)=>n+(r.x1-r.x0)*D.gasAt(i).inventory[k],0);
+ const totals=Object.fromEntries(Object.keys(D.GAS_MASS).map(k=>[k,inventory(k)]));const p0=D.gasAt(0).pressureKPa;
+ D.step(4,"space");assert.ok(Math.abs(D.gasAt(0).pressureKPa-p0)<1e-8);assert.equal(D.gasAt(0).inventory.H2,0);
+ assert.ok(D.gasAt(1,1).inventory.H2>D.gasAt(1,0).inventory.H2);assert.ok(D.gasAt(1,0).inventory.CO2>D.gasAt(1,1).inventory.CO2);
+ D.setBulkhead(0,true);D.step(.5,"space");assert.ok(D.gasAt(0).pressureKPa>p0+10);assert.ok(D.ship().bulkheads[0].flow<0);assert.ok(D.gasAt(0).inventory.CH4>0);
+ for(const k of Object.keys(totals))assert.ok(Math.abs(inventory(k)-totals[k])<1e-9,k+" not conserved");
+ D.step(8,"space");assert.ok(Math.abs(D.gasAt(0).pressureKPa-D.gasAt(1).pressureKPa)<1);
+ D.setBulkhead(0,false);const before=D.gasAt(0).pressureKPa;rooms[0].temperatureC+=30;assert.ok(D.gasAt(0).pressureKPa>before);
+ D.setRoomGas(2,"CO",.002);assert.equal(D.gasAt(2).unsafe,true);
+ D.save();const snapshot=D.gasAt(1,1).inventory;vm.runInContext(read("mini-sim/assets/js/ship-damage-core.js"),ctx);const R=ctx.BCMShipDamage;assert.deepEqual(R.gasAt(1,1).inventory,snapshot);
+ const old=R.gasAt(1).inventory.H2;R.hit({z:0,power:60,side:"low"});R.ship().rooms[1].fire=0;R.step(3,"space");assert.ok(R.gasAt(1).inventory.H2<old*.3);
+});

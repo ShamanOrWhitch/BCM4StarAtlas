@@ -158,7 +158,7 @@
       for(const neighbour of ADJACENCY.get(id)||[]) {
         if(settled.has(neighbour)||!passageOpen(id,neighbour,damage))continue;
         const room=hazard.get(neighbour);
-        const exposure=room ? (room.air<MIN_BREATHABLE_AIR?8:0)+(room.smoke>.65||room.co2>=.03?6:0)+room.fire*12+room.water*8+thermalExposure(room) : 0;
+        const exposure=room ? (room.air<MIN_BREATHABLE_AIR?8:0)+(room.smoke>.65||room.co2>=.03||room.gasUnsafe?6:0)+room.fire*12+room.water*8+thermalExposure(room) : 0;
         const cost=costs.get(id)+1+exposure;
         if(cost >= (costs.get(neighbour)??Infinity))continue;
         costs.set(neighbour,cost);
@@ -191,14 +191,15 @@
     const room=damage?.ship?.()?.rooms?.find(r=>r.id===DECK_COMPARTMENTS[node]);
     if(!room||!Number.isFinite(room.air))return null;
     const ratio=(n,fallback=0)=>Number.isFinite(n)?Math.min(1,Math.max(0,n)):fallback;
-    return {air:ratio(room.air),fire:ratio(room.fire),smoke:ratio(room.smoke),water:ratio(room.water),...(Number.isFinite(room.temperatureC)?{temperatureC:room.temperatureC}:{}),...(Number.isFinite(room.co2)?{co2:room.co2}:{}),...(typeof room.ventOpen==="boolean"?{ventOpen:room.ventOpen}:{})};
+    const gas=damage?.gasAt?.(COMPARTMENT_ORDER.indexOf(room.id),.65);
+    return {air:ratio(room.air),fire:ratio(room.fire),smoke:ratio(room.smoke),water:ratio(room.water),...(Number.isFinite(room.temperatureC)?{temperatureC:room.temperatureC}:{}),...(Number.isFinite(room.co2)?{co2:room.co2}:{}),...(typeof room.ventOpen==="boolean"?{ventOpen:room.ventOpen}:{}),...(gas?{pressureKPa:gas.pressureKPa,gasFractions:gas.fractions,gasUnsafe:gas.unsafe}:{})};
   }
   function thermalExposure(room){
     const t=room?.temperatureC;
     return Number.isFinite(t)?Math.min(20,Math.max(0,(t-45)/5,(5-t)/5)*3):0;
   }
   function breathableRoom(condition){
-    return !condition||(condition.air>=MIN_BREATHABLE_AIR&&condition.smoke<=.65&&!(condition.co2>=.03)&&condition.water<=.6);
+    return !condition||(condition.air>=MIN_BREATHABLE_AIR&&condition.smoke<=.65&&condition.gasUnsafe!==true&&!(condition.co2>=.03)&&condition.water<=.6);
   }
   function habitableRoom(condition){
     return breathableRoom(condition)&&(!condition||(condition.fire<=.2&&thermalExposure(condition)===0));
