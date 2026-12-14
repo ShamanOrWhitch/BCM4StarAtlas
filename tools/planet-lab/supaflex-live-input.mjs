@@ -53,7 +53,11 @@ export async function pressObserved(page, key, snapshot, dir) {
   try {
     await page.waitForFunction(({count, room, dir}) => {
       const h = window.__BCM_ORBIS_QA__?.game?.state?.hack;
-      return window.__BCM_QA_HACK_MOVES.counts[dir] > count || !h ||
+      // The real game stops stepHack once its deadlock monitor proves
+      // no continuation; this is a visible restart state, not a move.
+      const warning=window.document?.querySelector('[data-supaflex-stuck]');
+      const proved=warning?.textContent?.includes('Тупик:')&&warning.getClientRects().length>0;
+      return window.__BCM_QA_HACK_MOVES.counts[dir] > count || proved || !h ||
         h.board.rooms.at+1 !== room || h.board.state !== 'play' || !!h.wavePending || !!h.wavePaused;
     }, {count: fresh.count, room: snapshot.k, dir}, {timeout: 1500});
   } finally { if (key) await page.keyboard.up(key); }

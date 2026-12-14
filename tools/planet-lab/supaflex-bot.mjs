@@ -72,7 +72,7 @@ try {
   const read = () => page.evaluate(readLiveRoom);
   const press = async (d, snapshot) => {
     const key=d==="W"?null:KEY[d];assert.ok(d==="W"||key);
-    if (!await pressObserved(page,key,snapshot,d)) { report.replans++; return false; }
+    if (!await pressObserved(page,key,snapshot,d)) { report.replans++; await wait(Math.min(pace,60)); return false; }
     if (key) { report.inputEvents++; await wait(60); }
     return true;
   };

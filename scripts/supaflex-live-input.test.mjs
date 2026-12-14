@@ -44,3 +44,14 @@ test('wait action requires actual idle step without keyboard input',async()=>{
   const {game,run}=fixture();const page={evaluate:async(fn,arg)=>run(fn,arg),keyboard:{async down(){assert.fail('no key')},async up(){assert.fail('no key')}},async waitForFunction(fn,args){assert.equal(run(fn,args),false);game.hackMove('W');assert.equal(run(fn,args),true);}};
   assert.equal(await pressObserved(page,null,{k:2,board:{ticks:12}},'W'),true);
 });
+
+test('visible proved deadlock interrupts a held move without falsely acknowledging it',async()=>{
+  const {run,scope}=fixture(),events=[];
+  let message='Нет прогресса. Можно начать комнату заново.',visible=true;
+  scope.window.document={querySelector:()=>({textContent:message,getClientRects:()=>visible?[{}]:[]})};
+  const page={evaluate:async(fn,arg)=>run(fn,arg),keyboard:{async down(k){events.push('down:'+k)},async up(k){events.push('up:'+k)}},async waitForFunction(fn,args){
+    assert.equal(run(fn,args),false);message='Тупик: из этой позиции выхода нет.';visible=false;assert.equal(run(fn,args),false);visible=true;assert.equal(run(fn,args),true);
+  }};
+  assert.equal(await pressObserved(page,'ArrowRight',{k:2,board:{ticks:12}},'R'),false);
+  assert.deepEqual(events,['down:ArrowRight','up:ArrowRight']);
+});
