@@ -352,6 +352,22 @@
   // Actual compartments share gas and liquid inventories only through open doors.
   const DOOR_X=[-2,2];
   const VOLUMES=ROOMS.map(r=>r.x1-r.x0);
+  // Bounded gameplay velocity from a pressure-driven doorway jet.
+  function draftAt(x){
+    if(!Number.isFinite(x))return 0;
+    let speed=0;
+    state.bulkheads.forEach((door,i)=>{
+      if(!door.open)return;
+      const d=Math.abs(x-DOOR_X[i]),flow=num(door.flow,0);
+      speed+=Math.sign(flow)*Math.min(3.5,Math.max(0,Math.abs(flow)-.12)*2.1)*Math.max(0,1-d/2.2);
+    });
+    return clamp(speed,-3.5,3.5);
+  }
+  function driftCrewX(x,dt,braced=false){
+    const delta=draftAt(x)*clamp(num(dt,0),0,.1)*(braced?.15:1);
+    if(!delta)return x;
+    return clamp(constrainCrewX(x,x+delta),-6,6);
+  }
   function setBulkhead(index,open){
     const door=state.bulkheads[index];
     if(!door||typeof open!=="boolean")return false;
@@ -706,7 +722,7 @@
     ship: function () { return state; },
     hit: hit,
     step: step,
-    setBulkhead,toggleBulkhead,setVent,constrainCrewX,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
+    setBulkhead,toggleBulkhead,setVent,constrainCrewX,draftAt,driftCrewX,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
     breakerStatus,resetBreaker,systemPower,
     douse: douse,
     SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, setRoomGas,

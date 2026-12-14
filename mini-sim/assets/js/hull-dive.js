@@ -521,7 +521,9 @@
         if(closing&&players.some(p=>Math.abs(p.x-x)<.24)){
           notifyStatus(say("Освободи проём переборки","Clear the hatch opening"),1800);return true;
         }
+        const difference=Math.abs((D.gasAt?.(nearDoor)?.pressureKPa||0)-(D.gasAt?.(nearDoor+1)?.pressureKPa||0));
         D.toggleBulkhead(nearDoor);
+        if(!closing&&difference>25){notifyStatus(say("ДЕКОМПРЕССИЯ · ","DECOMPRESSION · ")+Math.round(difference)+" kPa",2600);return true;}
         notifyStatus(closing?say("Переборка герметизирована","Bulkhead sealed"):say("Переборка открыта","Bulkhead open"),1800);
         return true;
       }
@@ -967,7 +969,12 @@
         const warning=new THREE.Mesh(new THREE.BoxGeometry(.35,.18,.28),new THREE.MeshBasicMaterial({color:0xd4aa4c}));
         warning.position.y=.13;panel.add(warning);scene.add(panel);
         const lamp=addHullPart(new THREE.BoxGeometry(.34,.13,.12),new THREE.MeshBasicMaterial({color:0x64dba0}),x,ceil-.12,.65);
-        doorMeshes.push({panel,lamp});
+        const streakGeo=new THREE.BoxGeometry(.42,.025,.025);
+        const streakMat=new THREE.MeshBasicMaterial({color:0x9bdcff,transparent:true,opacity:0,depthWrite:false});
+        const streaks=Array.from({length:8},()=>{
+          const mesh=new THREE.Mesh(streakGeo,streakMat);mesh.visible=false;scene.add(mesh);return mesh;
+        });
+        doorMeshes.push({panel,lamp,streaks,streakMat});
       });
       waters = rooms.map((room) => {
         const mesh = new THREE.Mesh(
@@ -1353,6 +1360,7 @@
         } else {
           const next=holdCrewStep(player,inputRecovery[index]||input,water[roomAt(player.x)],dt,(from,to)=>D?D.constrainCrewX(from,to):to);
           Object.assign(player,next);
+          if(D?.driftCrewX)player.x=D.driftCrewX(player.x,dt,player.climbing||water[roomAt(player.x)]>.42);
         }
         player.x = Math.max(-6, Math.min(6, player.x));
         player.y = Math.max(floor + 0.3, Math.min(ceil - 0.2, player.y));
@@ -1570,12 +1578,20 @@
       });
       if(D){
         if(root._cabinLight)root._cabinLight.intensity=.35+.5*D.electricalPower();
-        doorMeshes.forEach(({panel,lamp},i)=>{
+        doorMeshes.forEach(({panel,lamp,streaks,streakMat},i)=>{
           const open=D.ship().bulkheads[i].open;
           panel.scale.y+=((open ? .06 : 1)-panel.scale.y)*Math.min(1,dt*10);
           panel.position.y=floor+(2.65*(1-panel.scale.y));
           const flow=Math.abs(D.ship().bulkheads[i].flow||0);
           lamp.material.color.setHex(open?(flow>.12?(Math.sin(now*.018)>0?0xeffaff:0x53aaff):0x64dba0):0xffa442);
+          const direction=Math.sign(D.ship().bulkheads[i].flow||0),active=open&&flow>.12;
+          streakMat.opacity=active?Math.min(.65,(flow-.12)*.36):0;
+          streaks.forEach((mesh,j)=>{
+            mesh.visible=active;if(!active)return;
+            const phase=((now*.001*(.6+Math.min(2,flow))+j*.137)%1);
+            mesh.position.set(D.DOOR_X[i]+direction*(phase*2.4-1.2),floor+.42+(j%4)*.49,.9+(j%2)*.08);
+            mesh.scale.x=.7+Math.min(2,flow)*.5;mesh.scale.y=.6+Math.sin(phase*Math.PI)*.4;
+          });
         });
       }
       if (hazardsEl) {

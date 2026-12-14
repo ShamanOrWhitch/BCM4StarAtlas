@@ -321,3 +321,13 @@ test("nine gases conserve molar inventories across pressure-driven hatches, stra
  D.save();const snapshot=D.gasAt(1,1).inventory;vm.runInContext(read("mini-sim/assets/js/ship-damage-core.js"),ctx);const R=ctx.BCMShipDamage;assert.deepEqual(R.gasAt(1,1).inventory,snapshot);
  const old=R.gasAt(1).inventory.H2;R.hit({z:0,power:60,side:"low"});R.ship().rooms[1].fire=0;R.step(3,"space");assert.ok(R.gasAt(1).inventory.H2<old*.3);
 });
+
+test("decompression drafts carry free crew toward low pressure and shut off at a sealed hatch",()=>{
+ const {D}=page();D.setEquipment("life",false);D.setBulkhead(0,false);D.setBulkhead(1,false);
+ D.ship().rooms[1].air=.1;D.step(.1,"space");assert.equal(D.draftAt(-2),0);
+ D.setBulkhead(0,true);D.step(.1,"space");assert.ok(D.draftAt(-2)>1);assert.equal(D.draftAt(-5),0);
+ const x=-2.2,free=D.driftCrewX(x,.1),braced=D.driftCrewX(x,.1,true);assert.ok(free>braced&&braced>x);
+ assert.ok(free-x<=.35+1e-9);D.setBulkhead(0,false);assert.equal(D.draftAt(-2),0);assert.equal(D.driftCrewX(x,.1),x);
+ D.ship().rooms[0].air=.1;D.ship().rooms[1].air=1;D.setBulkhead(0,true);D.step(.1,"space");assert.ok(D.draftAt(-2)<-1);
+ D.step(10,"space");assert.ok(Math.abs(D.draftAt(-2))<.1);
+});
