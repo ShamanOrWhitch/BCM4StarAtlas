@@ -229,3 +229,17 @@ test("BUILD-02 follow-up: construction waits for crew entering the footprint on 
 
 
 test("Missing construction material reports a waiting reason without spending stock",()=>{const f=fixture();f.items.splice(f.items.findIndex(i=>i.type==="scrap"),1);const site=f.l.place(f.a,"hydro_bed",D.walkCell(7,11));assert.ok(site);f.step();assert.equal(f.l.waitReason(site),"missing-scrap");assert.equal(site.progress,0);});
+
+test("Cancelled harvest resumes the same physical food crate before planting again",()=>{
+  const f=fixture(),{a,actors,items,t,l}=f,before=t.stock();
+  const s=l.place(a,"hydro_bed",D.walkCell(7,11));assert.ok(s);
+  f.until(()=>s.status==="built");assert.ok(l.activate(a,s));
+  f.until(()=>s.harvestCount===1);
+  const food=items.find(i=>i.id===s.id+":food:1");assert.ok(food);assert.equal(food.carriedBy,null);
+  assert.ok(l.cancel(a));f.until(()=>!a.moving);
+  const medic=actors[1];assert.ok(l.activate(medic,s));
+  f.until(()=>!l.job(medic));
+  assert.equal(s.harvestCount,1);assert.equal(s.crop,null);
+  assert.equal(food.carriedBy,null);assert.equal(D.walkCell(food.cell.x,food.cell.y).room,"cargo");
+  assert.deepEqual(t.stock(),{...before,scrap:before.scrap-3,water:before.water-1,food:before.food+1});
+});

@@ -49,7 +49,12 @@
     }
     function start(a,s,kind){
       if(!grid.crew.includes(a)||a.carrying||a.moving||transport.task(a)||jobs.has(a.id)||!grid.sites.includes(s)||[...jobs.values()].some(j=>j.site===s))return false;
-      jobs.set(a.id,{site:s,kind,phase:"queued",harvestId:null,waterId:null});return true;
+      // A cancelled or restored crop order can leave its harvested crate
+      // on deck. Finish that physical delivery before planting another crop.
+      const pending=kind==="crop"&&items.find(i=>i.type==="food"&&i.id.startsWith(s.id+":food:")&&
+        i.carriedBy===null&&D.walkCell(i.cell.x,i.cell.y)?.room!=="cargo"&&
+        !grid.crew.some(b=>b!==a&&transport.task(b)?.item===i));
+      jobs.set(a.id,{site:s,kind,phase:"queued",harvestId:pending?pending.id:null,waterId:null});return true;
     }
     function place(a,type,cell){
       if(!grid.crew.includes(a)||a.carrying||a.moving||transport.task(a)||jobs.has(a.id))return null;
