@@ -1324,16 +1324,12 @@
     if (!live) return;
     var d = event && event.detail;
     if (!d || !d.from || !d.dir) return;
-    var best = null;
-    live.rocks.forEach(function (r) {
-      if (r.lurker || r.broken || !(r.r > 0)) return;
-      var vx = r.x - d.from.x, vy = r.y - d.from.y, vz = r.z - d.from.z;
-      var t = vx * d.dir.x + vy * d.dir.y + vz * d.dir.z;
-      if (t < 0 || t > SHOT_REACH || (best && t >= best.t)) return;
-      if (Math.hypot(vx - d.dir.x * t, vy - d.dir.y * t, vz - d.dir.z * t) > r.r) return;
-      best = { t: t, rock: r };
-    });
-    if (best) (live.shots || (live.shots = [])).push({ rock: best.rock, wait: best.t / SHOT_SPEED });
+    var length = Math.hypot(d.dir.x,d.dir.y,d.dir.z);
+    if (!Number.isFinite(length) || length < 1e-9) return;
+    var end = {x:d.from.x+d.dir.x/length*SHOT_REACH,
+      y:d.from.y+d.dir.y/length*SHOT_REACH,z:d.from.z+d.dir.z/length*SHOT_REACH};
+    var hit = firstRockContact(d.from,end,live.rocks.filter(function(r){return !r.lurker;}),0,null);
+    if (hit) (live.shots || (live.shots = [])).push({ rock: hit.rock, wait: hit.time*SHOT_REACH/SHOT_SPEED });
   }
   function strikeRock(r) {
     if (!live || r.broken || live.rocks.indexOf(r) < 0) return;

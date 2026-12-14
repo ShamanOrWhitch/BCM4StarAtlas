@@ -307,3 +307,17 @@ function checkPirateCover(src){
  return [cover,open];
 }
 test("Solid asteroid shields a pirate from the ship beam",()=>{assert.deepEqual(checkPirateCover(readFileSync(new URL("../mini-sim/assets/js/sector-space.js",import.meta.url),"utf8")),[true,true]);});
+
+function checkRockShotSurface(src){
+ const sec=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+a.length));
+ const run=new Function("live","SHOT_REACH","SHOT_SPEED",sec("  function firstRockContact(","  // Only the inward")+sec("  function onShotRocks(event)","  function strikeRock(")+";return onShotRocks");
+ const small={x:20,y:0,z:0,r:1},large={x:25,y:0,z:0,r:10};
+ const live={rocks:[small,large,{x:5,y:0,z:0,r:2,lurker:true}],shots:[]};
+ const fire=run(live,260,170);
+ const event={detail:{from:{x:0,y:0,z:0},dir:{x:1,y:0,z:0}}};
+ fire(event);const first=live.shots[0];
+ live.shots=[];large.broken=true;fire(event);const second=live.shots[0];
+ live.shots=[];fire({detail:{from:event.detail.from,dir:{x:0,y:0,z:0}}});
+ return [first.rock===large,Math.abs(first.wait-15/170)<1e-9,second.rock===small,Math.abs(second.wait-19/170)<1e-9,live.shots.length===0];
+}
+test("Laser reaches the nearest rock surface first, not the nearest center",()=>{assert.deepEqual(checkRockShotSurface(readFileSync(new URL("../mini-sim/assets/js/sector-space.js",import.meta.url),"utf8")),[true,true,true,true,true]);});
