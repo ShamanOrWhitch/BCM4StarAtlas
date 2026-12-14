@@ -45,6 +45,9 @@ export function step(st: Stepper, dir: Dir, now: number): boolean {
     st.since = now;
     st.repeats = 0;
     if (dir !== "W") { st.last = now; return true; }
+    // Releasing a long-held direction starts an idle interval rather than
+    // immediately advancing gravity and enemies in the same input transition.
+    st.last = now;
   }
   if (dir === "W") {
     if (now - st.last >= REPEAT.wait) { st.last = now; return true; }

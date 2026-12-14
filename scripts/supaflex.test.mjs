@@ -562,3 +562,6 @@ test("relay deadlock scanner preserves the opposite-face masks on a cropped room
  for(let i=0;i<200;i++){r=scanner.advance(128);if(r.status!=="searching")break;}
  assert.equal(r.status,"winnable");assert.equal(b.cores,0);
 });
+
+
+test("SupaFlex releases a held direction into a full idle interval",async()=>{const {step}=await import("../mini-sim/first-planet/src/game/supaflex/input.ts");const st={dir:"R",since:0,last:0,repeats:2};assert.equal(step(st,"W",600),false);assert.equal(step(st,"W",1079),false);assert.equal(step(st,"W",1080),true);assert.equal(step(st,"L",1081),true);});
