@@ -17,12 +17,19 @@ type PadLike = { axes: readonly number[]; buttons: readonly { pressed: boolean; 
 export function padDir(pad: PadLike | null | undefined): Dir | null {
   if (!pad) return null;
   const btn = (i: number) => !!pad.buttons[i] && (pad.buttons[i].pressed || pad.buttons[i].value > 0.5);
-  if (btn(12)) return "U";
-  if (btn(13)) return "D";
-  if (btn(14)) return "L";
-  if (btn(15)) return "R";
-  const x = pad.axes[0] || 0, y = pad.axes[1] || 0;
-  if (Math.hypot(x, y) < DEAD) return null;
+  const up=btn(12),down=btn(13),left=btn(14),right=btn(15);
+  // Opposite buttons cancel rather than issuing an arbitrary move. A real
+  // D-pad press takes precedence over noisy analog input.
+  if(up||down||left||right){
+    if(up!==down)return up?"U":"D";
+    if(left!==right)return left?"L":"R";
+    return null;
+  }
+  const x = Number.isFinite(pad.axes[0]) ? pad.axes[0] : 0;
+  const y = Number.isFinite(pad.axes[1]) ? pad.axes[1] : 0;
+  // Require the dominant axis itself to cross the dead zone. Two weak
+  // diagonal components must not advance the puzzle or its hazards.
+  if (Math.max(Math.abs(x),Math.abs(y)) < DEAD) return null;
   return Math.abs(x) >= Math.abs(y) ? (x > 0 ? "R" : "L") : y > 0 ? "D" : "U";
 }
 
