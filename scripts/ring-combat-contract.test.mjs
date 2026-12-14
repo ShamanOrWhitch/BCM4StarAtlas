@@ -157,3 +157,19 @@ test("Ring muzzle tracks the actual barrel when turning and moving during invuln
   assert.ok(Math.abs(left.x-(gun.position.x+gun.scale.x*(4/128-gun.center.x)))<1e-9);
   p.hang={};updateHeldWeapon(p);assert.equal(p.weaponMuzzle,null);
 });
+
+
+function checkSlam(src) {
+ const start=src.indexOf("      function performDownwardSlam("),end=src.indexOf("      function finishBossArena(",start);
+ const run=new Function("worldState","window","damageCellMob","comicPop","updateHud",src.slice(start,end)+";return performDownwardSlam");
+ const mob={alive:true,mesh:{position:{x:.9,y:0}},out:{box:{x0:.3,x1:1.5,y0:0}}};
+ const player={worldX:0,ringCurrent:{mobs:[mob]}};
+ let hits=0;
+ const path={solidAt:(x,y)=>x>.35&&x<.65};
+ const slam=run({cellPath:path},{},()=>{hits++;return true},()=>{},()=>{});
+ const blocked=slam(player,{y:0},0);
+ path.solidAt=()=>false;
+ const open=slam(player,{y:0},0);
+ return [blocked,open,hits];
+}
+test("Ring: удар сверху не проходит через стены",()=>{assert.deepEqual(checkSlam(source),[false,true,1]);});

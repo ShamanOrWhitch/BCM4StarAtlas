@@ -3347,8 +3347,17 @@
           const floorY = box ? Number(box.y0) || 0 : Number(mob.mesh.position.y) || 0;
           if (Math.abs(floorY - landingY) > 1.55) return;
           const radius = box ? Math.max(0.78, (box.x1 - box.x0) * 0.5 + 0.42) : 1.0;
-          if (Math.abs(player.worldX - mob.mesh.position.x) <= radius &&
-              damageCellMob(mob, player.worldX, 3, now)) hits += 1;
+          if (Math.abs(player.worldX - mob.mesh.position.x) > radius) return;
+          const path = worldState.cellPath;
+          const targetY = floorY + 0.45;
+          const startY = landingY + 0.45;
+          const dx = mob.mesh.position.x - player.worldX, dy = targetY - startY;
+          const samples = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 0.04));
+          for (let i = 0; i <= samples; i++) {
+            const x = player.worldX + dx * i / samples, y = startY + dy * i / samples;
+            if (path.solidAt(x, y, y)) return;
+          }
+          if (damageCellMob(mob, player.worldX, 3, now)) hits += 1;
         });
         if (!node || node.large) worldState.bosses.forEach((boss) => {
           if (!boss.alive || !boss.activated || Math.abs(boss.x - player.worldX) > 2.7 ||
