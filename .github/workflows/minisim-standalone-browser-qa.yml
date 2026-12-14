@@ -784,6 +784,8 @@ jobs:
           npm install
           npx playwright install --with-deps chromium
         working-directory: tools/minisim-qa
+      - name: Verify ordinary draw instrumentation
+        run: node --test scripts/space-profile-anchor.test.mjs
       - name: Profile actual station departure (PERF-SPACE)
         timeout-minutes: 11
         run: node scripts/minisim-standalone-qa.mjs --transitions-only

@@ -2,6 +2,7 @@
 // PERF-SPACE: local fixture only. Actual portal and flight input, no teleport.
 // Instrumentation is injected into the served test copy, not production runtime.
 import assert from "node:assert/strict";
+import {instrumentOrdinaryDraw} from "./lib/space-profile-anchor.mjs";
 import {readFileSync} from "node:fs";
 import {mkdir,writeFile} from "node:fs/promises";
 import {createRequire} from "node:module";
@@ -46,9 +47,7 @@ const inject=function(s){
     assert.ok(s.includes(call),"callback catch missing "+label);
     s=s.replace(call,'__profile.caught('+JSON.stringify(label)+',err); '+call);
   }
-  const draw="      renderer.render(scene, camera);\n    }\n    requestAnimationFrame(render);";
-  if(s.split(draw).length!==2)throw Error("ordinary scene render anchor changed");
-  return s.replace(draw,"      __profile.draw();\n    } else { __profile.skip(deepSpaceCustomRendered ? 'custom-renderer' : 'underlying-hidden'); }\n    __profile.end();\n    requestAnimationFrame(render);");
+  return instrumentOrdinaryDraw(s);
 };
 
 const instrumented=inject(getSource("mini-sim.js"));
