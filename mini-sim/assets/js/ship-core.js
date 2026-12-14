@@ -144,7 +144,13 @@
       ship.forward = norm(rotate(ship.forward, right, ship.pitchRate * d));
       ship.up = norm(rotate(ship.up, right, ship.pitchRate * d));
     }
-    if (P.hover && w.up) ship.forward = norm(tangent(ship.forward, up), ship.forward);
+    if (P.hover && w.up) {
+      // An arrival hull may point exactly along the planet normal. Choose a
+      // stable tangent instead of keeping a radial nose and zero thrust.
+      var heading = tangent(ship.forward, up);
+      var reference = Math.abs(up.z) < 0.9 ? v(0, 0, -1) : v(1, 0, 0);
+      ship.forward = norm(heading, norm(tangent(reference, up)));
+    }
 
     // Push: thrust along the nose, strafe to the side; lift moves the held height over ground.
     var boost = (i.boost ? P.boost : 1) * ((ship.tune && ship.tune.speed) || 1);

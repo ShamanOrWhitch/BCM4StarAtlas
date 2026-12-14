@@ -111,3 +111,17 @@ test("atmospheric ship climbs beyond the old hover ceiling without changing hove
   assert.equal(S.PROFILES.hover.maxClear,16);
   assert.equal(S.PROFILES.race.maxClear,2.5);
 });
+
+
+function radialArrival(S) {
+ const results=[];
+ for(const position of [{x:0,y:200,z:0},{x:0,y:0,z:200},{x:200,y:0,z:0}]){
+  const world=S.sphereWorld({radius:140});
+  const ship=S.create("atmosphere",{position,forward:position});
+  for(let i=0;i<60;i++)S.step(ship,{thrust:1},1/60,world);
+  const up=world.up(ship.position);
+  results.push(Math.abs(S.vec.dot(ship.forward,up))<1e-8 && ship.speed>5);
+ }
+ return results;
+}
+test("Atmospheric arrivals with a radial nose recover a tangent heading and thrust",()=>{assert.deepEqual(radialArrival(core()),[true,true,true]);});
