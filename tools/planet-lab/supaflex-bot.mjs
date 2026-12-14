@@ -11,6 +11,7 @@ import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
+import {readLiveRoom,pressObserved} from "./supaflex-live-input.mjs";
 import { PROFILES, choose, rng, features, browserProgress } from "../supaflex/critic.mjs";
 
 const arg = (name, dflt) => { const i = process.argv.indexOf("--" + name); return i >= 0 ? process.argv[i + 1] : dflt; };
@@ -37,7 +38,7 @@ await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 const KEY = { U: "ArrowUp", D: "ArrowDown", L: "ArrowLeft", R: "ArrowRight", B: "Space" };
 const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
-const report = { profile: prof.name, minutes, worldSeed, paceMs:pace, input:"real keyboard and visible buttons", noPeek:true, pageErrors: [], rooms: [], captured: false, inputEvents:0, elapsedMs:0, completed:[] };
+const report = { profile: prof.name, minutes, worldSeed, paceMs:pace, input:"real keyboard and visible buttons", noPeek:true, pageErrors: [], rooms: [], captured: false, inputEvents:0, replans:0, elapsedMs:0, completed:[] };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -67,30 +68,16 @@ try {
   assert.equal(report.seed,((worldSeed*2654435761)^40503)>>>0,"actual board seed must match fixture");
   // The ball's room as a one-room board (only that room lives on the big board): its gate is the exit, its chips the
   // need. The bot thinks on it as a person looks at the room, fast enough to keep the game's pace.
-  const read = () => page.evaluate(() => {
-    const h = window.__BCM_ORBIS_QA__.game.state.hack;
-    if (!h) return null;
-    const b = h.board, r = b.rooms, g = r.order[r.at], x0 = (g % r.cols) * r.rw, y0 = Math.floor(g / r.cols) * r.rh;
-    const [width,height] = r.sizes?.[r.at] ?? [r.rw,r.rh];
-    const inRoom = (x, y) => x >= x0 && x < x0 + width && y >= y0 && y < y0 + height;
-    const sides = b.sides.map((s) => ({
-      cells: s.cells.slice(y0, y0 + height).map((row) => row.slice(x0, x0 + width).map((c) => (c === "G" ? "E" : c))),
-      plates: s.plates.slice(y0, y0 + height).map((row) => row.slice(x0, x0 + width)),
-      doors: s.doors?.slice(y0, y0 + height).map((row) => row.slice(x0, x0 + width)),
-    }));
-    const falling = [...b.falling].map((k) => k.split(":").map(Number)).filter(([, x, y]) => inRoom(x, y)).map(([s, x, y]) => s + ":" + (x - x0) + ":" + (y - y0));
-    return {
-      k: r.at + 1, wavePending:h.wavePending, wavePaused:h.wavePaused,
-      board: { w: width, h: height, sides, player: { ...b.player, x: b.player.x - x0, y: b.player.y - y0 }, cores: r.got[r.at], need: r.need[r.at],
-        state: b.state, cause: b.cause, falling, ticks: b.ticks, rollRight: r.roll[r.at], moved: [], rooms: null, theme: b.theme,
-        mobs: b.mobs.filter((m) => inRoom(m.x, m.y)).map((m) => ({ ...m, x: m.x - x0, y: m.y - y0 })), phase: b.phase, ballMoved: b.ballMoved,
-        power: b.power, disks: b.disks, bombs: b.bombs.filter((k) => inRoom(k.x, k.y)).map((k) => ({ ...k, x: k.x - x0, y: k.y - y0 })), blasts: [] },
-    };
-  });
-  const press = async (d) => { if (d === "W") { await wait(160); return; } const key=KEY[d];assert.ok(key); await page.keyboard.down(key); await wait(80); await page.keyboard.up(key); report.inputEvents++; await wait(60); };
+  const read = () => page.evaluate(readLiveRoom);
+  const press = async (d, snapshot) => {
+    if (d === "W") { await wait(160); return true; }
+    const key=KEY[d];assert.ok(key);
+    if (!await pressObserved(page,key,snapshot)) { report.replans++; return false; }
+    report.inputEvents++; await wait(60); return true;
+  };
   const rand = rng(report.seed >>> 0 || 1);
   const t0 = Date.now();
-  let room = null, mem = null, best = -1, since = 0;
+  let room = null, mem = null, best = -Infinity, since = 0;
   const progress = browserProgress;
   const enter = async (k, b) => {
     room = { k, tries: 1, catches: { rock: 0, mob: 0, blast: 0 }, stuck: 0, moves: 0, t0: Date.now() };
@@ -99,7 +86,7 @@ try {
     best = progress(b); since = 0;
     await page.screenshot({ path: resolve(out, `room-${String(room.k).padStart(2, "0")}.png`) });
   };
-  const again = async () => { await page.locator("[data-supaflex-restart-room]").click(); report.inputEvents++; await wait(200); room.tries += 1; mem.visits = new Map(); best=-1;since = 0; };
+  const again = async () => { await page.locator("[data-supaflex-restart-room]").click(); report.inputEvents++; await wait(200); room.tries += 1; mem.visits = new Map(); best=-Infinity;since = 0; };
   while (Date.now() - t0 < minutes * 60000) {
     const tMove = Date.now();
     const v = await read();
@@ -120,17 +107,18 @@ try {
       continue;
     }
     const pr = progress(b);
-    if (pr > best) { best = pr; since = 0; } else if ((since += 1) > 60) {
+    if (pr > best) { best = pr; since = 0; mem.visits.clear(); } else if (since > 60) {
       room.stuck += 1;
       if (room.tries >= prof.tries || room.stuck >= 3) { report.stopReason="stuck, exhausted attempts";break; } else await again();
       continue;
     }
     const c = choose(b, prof, mem, rand);
-    room.moves += 1;
+    const thinkMs=Date.now()-tMove;
+    if (!await press(c.dir, v)) continue;
+    room.moves += 1; since++;
     const k = b.player.side + ":" + b.player.x + ":" + b.player.y;
     mem.visits.set(k, (mem.visits.get(k) || 0) + 1);
-    room.thinkMs = (room.thinkMs || 0) + (Date.now() - tMove);
-    await press(c.dir);
+    room.thinkMs = (room.thinkMs || 0) + thinkMs;
     const left = pace - (Date.now() - tMove);
     if (left > 0) await wait(left);
   }
@@ -150,7 +138,7 @@ report.summary = {
   peeked: [],
   catches: report.rooms.reduce((a, r) => a + r.catches.rock + r.catches.mob + r.catches.blast, 0),
 };
-report.status = !report.failure && report.pageErrors.length === 0 ? "PASS" : "FAIL";
+report.status = !report.failure && report.pageErrors.length === 0 && (!strict || (own.length>=15 && report.inputEvents>0 && report.noPeek)) ? "PASS" : "FAIL";
 await writeFile(resolve(out, "report.json"), JSON.stringify(report, null, 1) + "\n");
 const {auditReport}=await import("../../scripts/minisim-bot-findings.mjs");
 auditReport("browser-bot",report,resolve(out,"findings.json"));

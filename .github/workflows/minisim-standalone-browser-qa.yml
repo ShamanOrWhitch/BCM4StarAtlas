@@ -443,6 +443,8 @@ jobs:
         run: |
           npm install
           npx playwright install --with-deps chromium
+      - name: Verify live room projection and keyboard acknowledgement
+        run: node --test scripts/supaflex-live-input.test.mjs
       - name: Play the real board without solution replay
         timeout-minutes: 10
         run: node tools/planet-lab/supaflex-bot.mjs --world-seed ${{ matrix.seed }} --profile medium --minutes 8 --pace 250 --strict

@@ -269,3 +269,10 @@ test("the medium critic powers both cross-face relay rooms by play", () => {
     assert.equal(result.silentDeadEnds, 0, id);
   }
 });
+test("live progress recognizes a useful push but not walking in an unchanged puzzle",async()=>{
+  const {browserProgress}=await import("../tools/supaflex/critic.mjs");
+  const b=core.createBoard({sides:[["###########","#@ o  _ E #","###########"],null]});
+  const before=browserProgress(b);
+  core.move(b,"R");assert.equal(browserProgress(b),before);
+  core.move(b,"R");assert.ok(browserProgress(b)>before,"rock moved toward the plate before powering it");
+});

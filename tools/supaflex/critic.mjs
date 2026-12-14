@@ -184,7 +184,8 @@ export function choose(b, prof, mem, rand) {
 // Plate-only progress is real progress even before a chip is collected.
 export const browserProgress = (b) => {
   const f=features(b);
-  return b.cores*10+b.disks+3*f.platesOn-2*f.fragile;
+  // Primary progress dominates; moving a rock closer to an empty plate is a useful tie-breaker.
+  return (b.cores*10+b.disks+3*f.platesOn-2*f.fragile)*10000-f.rockPlate;
 };
 const progressOf = (b) => { const f = features(b); return 10 * f.chips + 3 * f.platesOn - 2 * f.fragile + b.disks + (chipsLeft(b) <= 0 ? 5 : 0); };
 

@@ -74,6 +74,8 @@
 
 ## Сейчас
 
+- 14.12 — 0.17.324: SupaFlex real-input FAIL seeds 1/2/3 (12/13/13 own wins; all stuck before unchanged 15 threshold). Fix browser observer: preserve relay masks, acknowledge real keyboard by actual board tick, reject stale plan, release key on timeout. Count genuine progress toward plates and reset old visit penalties only on new best; report replan count. Native Node 22.16 helper tests 3/3; source-bound critic push test added. No gameplay/source bundle change, no certificate replay, medium profile and strict gate unchanged. Live pass pending. AUDIO FREEZE.
+
 - 14.12 — 0.17.323: PERF-SPACE browser failed before launch (ordinary scene render anchor changed). Instrument both historic ordinary draw and current tactical/ordinary branch; tactical/custom/hidden frames excluded without changing renderer or FPS thresholds, unknown/duplicate anchors fail. Native Node 22.16 helper tests 3/3 PASS; CI runs them before real flight profile. Actual browser FPS pending. AUDIO FREEZE.
 
 - 14.12 — 0.17.322: Calico browser FAIL (49324965379): cargo view retirement used removeFromParent unavailable in served Three.js; use actual parent.remove for carried pivot and shadow, idempotent cleanup. Native Node 22.16 isolated reproduction old throws / fixed passes (2/2); source-bound regression checks legacy adapter. Five pageerror gates and crate reuse need browser re-run. AUDIO FREEZE.
@@ -198,7 +200,7 @@
 
 - Asset gate: 6 ring-comic текстур явно зарегистрированы (RED 6 → GREEN 0 на целевом fixture); полный regression ожидает проверки CI.
 
-- `main`: Mini-Sim 0.17.323 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
+- `main`: Mini-Sim 0.17.324 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
 - Автопилот: связной Claude каждые 15 минут (двигает Dr GPT, пишет журнал, пушит). Dr Sol (Codex) — смены 06:02 и 18:02, около 2,5 ч.
 - Приоритет владельца: локальная игра вдвоём, включая стратегию Calico. На палубе Calico можно выбрать двух игроков, каждый ведёт своего члена экипажа. P1 отдаёт приказы мышью, P2 своим курсором на геймпаде. NET-2 остаётся отдельной проверкой.
 
