@@ -126,3 +126,33 @@ test("BUILD-01: occupied scrap delivery anchor clears before construction",()=>{
   assert.equal(views.stats().created,initial.created);assert.equal(views.stats().pooled,1);assert.equal(views.stats().live,items.length);
   views.clear();
 });
+
+test("BUILD-02: two crew clear a blueprint without sharing escape routes or endpoints",()=>{
+  const f=fixture(),{a,actors,t,l,grid}=f;
+  const b=actors[1],c=D.createWalkCrew([{id:"engineer",room:"workshop"}])[0];actors.push(c);
+  const before=t.stock(),s=l.place(a,"hydro_bed",D.walkCell(7,11));assert.ok(s);
+  f.until(()=>s.status==="building"&&s.progress>=1);
+  // Recreate an overlapping stop on the second cell, allowed by existing walking orders.
+  const cell=D.walkCell(8,11);
+  assert.ok(t.orderCell(b,cell));assert.ok(t.orderCell(c,cell));
+  // Freeze only the builder's work while both other orders finish; no teleport.
+  for(let i=0;i<1800&&(b.moving||c.moving);i++){t.tick(b,1/30);t.tick(c,1/30);}
+  assert.equal(b.cell,cell);assert.equal(c.cell,cell);assert.ok(!b.moving&&!c.moving);
+  const key=p=>p.x+","+p.y;
+  let sawEscape=false;
+  for(let i=0;i<1800&&s.status!=="built";i++){
+    f.step();
+    if(b.path.length&&c.path.length){
+      const reserved=new Set(b.path.map(key));
+      assert.ok(c.path.every(p=>!reserved.has(key(p))),"evacuation routes overlap");
+    }
+    if(b.cell!==cell&&c.cell!==cell){
+      sawEscape=true;assert.notEqual(key(b.cell),key(c.cell),"distinct evacuation cells");
+    }
+  }
+  assert.equal(s.status,"built",JSON.stringify(l.diagnostics(s)));
+  assert.ok(sawEscape,"both crew cleared");assert.equal(s.progress,B.CATALOG.hydro_bed.seconds);
+  assert.ok(!s.cells.some(p=>actors.some(q=>key(p)===key(q.cell))));
+  assert.ok(s.cells.every(p=>B.isOccupied(grid,p)));
+  assert.deepEqual(t.stock(),{...before,scrap:before.scrap-B.CATALOG.hydro_bed.scrap});
+});

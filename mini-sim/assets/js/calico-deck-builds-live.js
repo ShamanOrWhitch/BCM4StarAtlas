@@ -25,7 +25,17 @@
         const busy=c=>grid.crew.some(b=>b!==a&&(same(b.cell,c)||b.path.some(p=>same(p,c))));
         const room=D.walkCell(a.cell.x,a.cell.y)?.room;
         const candidates=grid.cells.filter(c=>c.room===room&&!c.door&&!blocked(c)&&!reserved(c)&&!busy(c)&&!items.some(i=>i.carriedBy===null&&same(i.cell,c)));
-        for(const target of sorted(a,candidates))if(D.orderWalk(a,target,blocked))break;
+        // Reserve whole escape routes. A waiting crew retries once the
+        // current evacuee clears the shared exit.
+        const escapeBlocked=c=>blocked(c)||busy(c);
+        // Do not park in the only exit available to another occupant.
+        const leavesExit=target=>occupants(s).filter(b=>b!==a&&b!==worker&&!b.moving).every(b=>{
+          const stops=c=>blocked(c)||same(c,target)||grid.crew.some(other=>other!==a&&other!==b&&!inFootprint(s,other.cell)&&same(other.cell,c));
+          return candidates.some(c=>!same(c,target)&&D.walkPath(b.cell,c,stops)!==null);
+        });
+        const routes=candidates.map(c=>({c,path:D.walkPath(a.cell,c,escapeBlocked)}))
+          .filter(r=>r.path!==null&&leavesExit(r.c)).sort((p,q)=>p.path.length-q.path.length||p.c.y-q.c.y||p.c.x-q.c.x);
+        for(const {c} of routes)if(D.orderWalk(a,c,escapeBlocked))break;
       }
       return occupants(s);
     }
