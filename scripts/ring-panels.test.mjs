@@ -165,11 +165,30 @@ test("crew-core owns the ledge grab: grab in the air, hang, climb with a jump, d
   const air = { x: 2.6, y: 0.6, vy: -0.4, facing: 1, grounded: false, hang: null };
   const grab = core.crewLedgeStep(air, { jumpEdge: false, dir: 1 }, ledgeAt);
   assert.ok(grab && grab.hang, "the pilot falls past the ledge instead of grabbing it");
-  assert.ok(Math.abs(grab.y - (2 - 1.62)) < 0.01 && grab.x < 3);
+  assert.ok(Math.abs(grab.y - (2 - 1.24)) < 0.01 && Math.abs(grab.x-(3-.34))<.01,"hands must stay on the physical lip");
   const hold = core.crewLedgeStep({ ...air, ...grab }, { jumpEdge: false, dir: 0 }, ledgeAt);
   assert.ok(hold.hang && hold.vy === 0, "the pilot does not hold on");
-  const climb = core.crewLedgeStep({ ...air, ...grab }, { jumpEdge: true, dir: 0 }, ledgeAt);
+  let climb = core.crewLedgeStep({ ...air, ...grab }, { jumpEdge: true, dir: 0 }, ledgeAt, .016);
+  assert.ok(climb.hang?.pulling && !climb.grounded && climb.x<3,"a jump must start a physical pull-up, not teleport");
+  let elapsed=.016;
+  while(climb.hang&&elapsed<1){
+    const previous=climb;
+    climb=core.crewLedgeStep({...air,...climb},{jumpEdge:false,dir:0},ledgeAt,.016);
+    elapsed+=.016;
+    assert.ok(Math.hypot(climb.x-previous.x,climb.y-previous.y)<.2,"pull-up teleported");
+    if(climb.x>=3)assert.ok(climb.y>=2,"feet cross the lip before clearing the top");
+  }
+  assert.ok(elapsed>=.72&&elapsed<.75,"pull-up should take about .72 s");
   assert.ok(!climb.hang && climb.grounded && climb.y === 2 && climb.x > 3, "a jump does not climb onto the ledge");
+  const invalid=core.crewLedgeStep({...air,...grab},{dir:0},ledgeAt,.016,()=>false);
+  assert.ok(invalid.dropped&&!invalid.grounded,"destroyed ledge must release the grip");
+  let blocked=grab;
+  for(let i=0;i<60&&blocked.hang;i++){
+    blocked=core.crewLedgeStep({...air,...blocked},{jumpEdge:i===0,dir:0},ledgeAt,.016,()=>true,(x,y)=>x<3||y<1.5);
+  }
+  assert.ok(blocked.dropped&&!blocked.grounded,"a blocked mantle must drop, not enter the solid");
+  const small=core.crewLedgeStep({...air,x:2.7,y:1.08,bodyScale:.7},{dir:1},ledgeAt);
+  assert.ok(small?.hang&&Math.abs(small.y-(2-1.24*.7))<.01,"scaled Crew must grab with its own reach");
   const drop = core.crewLedgeStep({ ...air, ...grab }, { jumpEdge: false, dir: -1 }, ledgeAt);
   assert.ok(!drop.hang && !drop.grounded, "stepping away does not let go");
   assert.equal(core.crewLedgeStep({ ...air, grounded: true }, { dir: 1 }, ledgeAt), null, "a grounded pilot grabs");
