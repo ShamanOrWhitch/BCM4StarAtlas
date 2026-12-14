@@ -1,0 +1,73 @@
+name: First Planet committed WordPress bundle
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/first-planet-wp-dist-sync.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: first-planet-wp-dist-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install locked dependencies
+        working-directory: mini-sim/first-planet
+        run: npm ci --no-audit --no-fund
+      - name: Targeted native regression (must pass before publishing)
+        run: node --test scripts/supaflex.test.mjs scripts/ring-mob-attacks.test.mjs
+      - name: Build actual WordPress bundle
+        working-directory: mini-sim/first-planet
+        run: npm run build:wordpress
+      - name: Commit generated files only, with shared version and journal
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s mini-sim/first-planet/wp-dist/first-planet.js
+          test -s mini-sim/first-planet/wp-dist/first-planet.css
+          git fetch origin main
+          # Abort if any intervening change touches the build inputs or version.
+          git diff --quiet HEAD origin/main -- mini-sim/first-planet mini-sim/bcm-mini-sim.php mini-sim/assets/js/mini-sim.js scripts/supaflex.test.mjs scripts/ring-mob-attacks.test.mjs mini-sim/assets/js/ring-platformer.js mini-sim/assets/js/ring-mobs.js
+          if git diff --quiet -- mini-sim/first-planet/wp-dist; then
+            echo "Committed bundle already matches this build"
+            exit 0
+          fi
+          tmp="$(mktemp -d)"
+          cp mini-sim/first-planet/wp-dist/first-planet.{js,css} "$tmp/"
+          git restore --worktree -- mini-sim/first-planet/wp-dist
+          git checkout --detach origin/main
+          cp "$tmp"/first-planet.{js,css} mini-sim/first-planet/wp-dist/
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const php='mini-sim/bcm-mini-sim.php', js='mini-sim/assets/js/mini-sim.js';
+          const p=fs.readFileSync(php,'utf8'), prev=p.match(/Version: ([0-9.]+)/)[1];
+          const next=prev.replace(/[0-9]+$/,n=>String(Number(n)+1));
+          for(const f of [php,js]){
+            const s=fs.readFileSync(f,'utf8');
+            if(s.split(prev).length!==4)throw Error('Version mismatch '+f);
+            fs.writeFileSync(f,s.replaceAll(prev,next));
+          }
+          const now='mini-sim/NOW.md',log='mini-sim/AUTOPILOT_LOG.md';
+          const line='14.12 — First Planet/SupaFlex: штатный build:wordpress, wp-dist синхронизирован с исходниками, целевые native Node тесты без падений; '+next+'.';
+          const n=fs.readFileSync(now,'utf8').replace('## Сейчас\n','## Сейчас\n\n- '+line+'\n').replace(/(`main`: Mini-Sim )[0-9.]+[^,\n]*/,'$1'+next+' (First Planet/SupaFlex)');
+          fs.writeFileSync(now,n);
+          fs.appendFileSync(log,'\n- '+new Date().toISOString()+' — '+line+' '+prev+' → '+next+'; AUDIO FREEZE.\n');
+          NODE
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- mini-sim/first-planet/wp-dist/first-planet.js mini-sim/first-planet/wp-dist/first-planet.css mini-sim/bcm-mini-sim.php mini-sim/assets/js/mini-sim.js mini-sim/NOW.md mini-sim/AUTOPILOT_LOG.md
+          git commit -m "build(first-planet): commit verified WordPress bundle"
+          git push origin HEAD:main
+          git rev-parse HEAD
