@@ -293,3 +293,29 @@ test("Tower full alternate route: both pilots spawn on support, both doors work 
    assert.equal(r.won,1,scenario);assert.equal(r.resets,0,scenario);
  }
 });
+
+test("Tower ice and ice lifts retain momentum after release, while dry surfaces and air use their own traction",()=>{
+  const traction=new Function(towerSection("    function towerTraction(","    function updatePlayer(")+";return towerTraction")();
+  const context=vm.createContext({window:{}});
+  vm.runInContext(coreSource,context);
+  const horizontal=context.window.BCMCrewCore.motion.horizontal;
+  const ice=traction({surface:"ice"},true,2.2),lift=traction({surface:"lift",liftHazard:"ice"},true,2.2);
+  const dry=traction({surface:"platform"},true,2.2),air=traction({surface:"ice"},false,2.2);
+  assert.equal(ice.decelGround,lift.decelGround);
+  assert.equal(air.run,dry.run);
+  for(const dt of [1/30,1/60]){
+    let v=0;
+    for(let i=0;i<Math.round(.5/dt);i++)v=horizontal(v,1,dt,true,ice);
+    assert.ok(v>2.2,"ice permits a controlled glide");
+    const initial=v;
+    let dryV=v,liftV=v;
+    for(let i=0;i<Math.round(.25/dt);i++){
+      v=horizontal(v,0,dt,true,ice);dryV=horizontal(dryV,0,dt,true,dry);liftV=horizontal(liftV,0,dt,true,lift);
+    }
+    assert.ok(v>initial*.6,"ice keeps momentum when input is released");
+    assert.equal(liftV,v);assert.equal(dryV,0);
+    for(let i=0;i<Math.round(.5/dt);i++)v=horizontal(v,-1,dt,true,ice);
+    assert.ok(v<0,"opposite input reverses the glide");
+  }
+  assert.match(towerSource,/motion\.horizontal\(p\.parkour\.horizontalVelocity \|\| 0, turn, dt, p\.grounded, traction\)/);
+});

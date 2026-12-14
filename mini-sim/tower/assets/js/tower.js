@@ -880,7 +880,7 @@
         y: 0, vy: 0, angle: 0, radial: 0, grounded: false,
         parkour: window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : null,
         lastInput: null,
-        currentCell: null, liftRide: null, hazard: 0, slide: 0, finished: false,
+        currentCell: null, liftRide: null, hazard: 0, finished: false,
         doorCooldown: 0, collected: 0, fallStartY: null,
         maxFallSpeed: 0, birdHitCooldown: 0, visualFacing: 1, visualAngle: 0,
         shieldDownUntil: 0, shieldBlinkUntil: 0, knockUntil: 0, lavaGrace: 0,
@@ -890,7 +890,7 @@
         y: 0, vy: 0, angle: 0, radial: 0, grounded: false,
         parkour: window.BCMCrewCore?.motion?.state ? window.BCMCrewCore.motion.state() : null,
         lastInput: null,
-        currentCell: null, liftRide: null, hazard: 0, slide: 0, finished: false,
+        currentCell: null, liftRide: null, hazard: 0, finished: false,
         doorCooldown: 0, collected: 0, fallStartY: null,
         maxFallSpeed: 0, birdHitCooldown: 0, visualFacing: 1, visualAngle: 0,
         shieldDownUntil: 0, shieldBlinkUntil: 0, knockUntil: 0, lavaGrace: 0,
@@ -2318,7 +2318,6 @@
       p.currentCell = cell || null;
       p.liftRide = null;
       p.hazard = 0;
-      p.slide = 0;
       p.finished = false;
       p.doorCooldown = 0;
 
@@ -2676,6 +2675,14 @@
       p.liftRide = state;
     }
 
+    // Ice is low traction, not an extra steering input. The same shared
+    // motion state carries momentum from the slab onto the next surface.
+    function towerTraction(cell, grounded, speed) {
+      const ice=grounded && (cell?.surface==="ice" || cell?.liftHazard==="ice");
+      return {run:speed*(ice?1.52:1),accelGround:ice?7:60,
+        decelGround:ice?2.8:75,accelAir:22,decelAir:10};
+    }
+
     function updatePlayer(index, dt) {
       const p = players[index];
       const adapter = controls[index];
@@ -2742,8 +2749,6 @@
         doJump(index);
       }
 
-      const onIce = p.currentCell?.surface === "ice" || p.currentCell?.liftHazard === "ice";
-
       let turn = Number(c.moveX) || 0;
       if (index === 0) {
         const tiltTurn = towerTiltTurn();
@@ -2754,24 +2759,10 @@
       const manualInputScale = c.gamepad ? 0.78 : 0.84;
       turn *= manualInputScale;
       const verticalInput = trim * manualInputScale;
-      const turnSpeed = baseTurnSpeed * (onIce ? 1.52 : 1);
-
-      if (onIce) {
-        if (turn !== 0) p.slide = clamp(p.slide + turn * dt * 2.4, -1.8, 1.8);
-        else p.slide *= Math.max(0, 1 - dt * 0.35);
-        turn = Math.max(-1, Math.min(1, turn + p.slide * 0.55));
-      } else {
-        p.slide *= Math.max(0, 1 - dt * 7);
-      }
+      const traction = towerTraction(p.currentCell,p.grounded,baseTurnSpeed);
 
       if (motion && p.parkour) {
-        p.parkour.horizontalVelocity = motion.horizontal(p.parkour.horizontalVelocity || 0, turn, dt, p.grounded, {
-          run: turnSpeed,
-          accelGround: 60,
-          decelGround: 75,
-          accelAir: 22,
-          decelAir: 10
-        });
+        p.parkour.horizontalVelocity = motion.horizontal(p.parkour.horizontalVelocity || 0, turn, dt, p.grounded, traction);
         if (p.grounded) p.vy = 0;
         else p.vy = motion.fall(p.parkour, p.vy, !!c.jump, gravity, dt, {
           fallMax: 23,
@@ -2779,7 +2770,7 @@
         });
       } else {
         p.parkour ||= {horizontalVelocity:0};
-        p.parkour.horizontalVelocity = turn * turnSpeed;
+        p.parkour.horizontalVelocity = turn * traction.run;
         if(p.grounded)p.vy=0;else p.vy -= gravity * dt;
       }
 
