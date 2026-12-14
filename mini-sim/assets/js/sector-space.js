@@ -1282,6 +1282,8 @@
       if (t < 0 || t > 260) return;
       var miss = Math.hypot(vx - d.dir.x * t, vy - d.dir.y * t, vz - d.dir.z * t);
       if (miss > 9) return;
+      var entry = Math.max(0,t-Math.sqrt(81-miss*miss));
+      if (firstRockContact(d.from, {x:d.from.x+d.dir.x*entry,y:d.from.y+d.dir.y*entry,z:d.from.z+d.dir.z*entry}, live.rocks || [],0,null)) return;
       p.hp -= 1;
       if (p.hp > 0) { say("ПОПАДАНИЕ ПО ЖАНЖАК"); return; }
       if (p.obj) {live.group.remove(p.obj);releaseSectorTree(p.obj,false);p.obj=null;}

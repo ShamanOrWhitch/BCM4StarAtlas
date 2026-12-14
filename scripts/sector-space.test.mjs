@@ -293,3 +293,17 @@ test("rock burst uses real r128 instancing, moves/shrinks fragments and releases
   assert.equal(group.children.length,0);
   assert.equal(disposed,3);
 });
+
+
+function checkPirateCover(src){
+ const sec=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+a.length));
+ const run=new Function("live","root","say",sec("  function firstRockContact(","  // Only the inward")+sec("  function onShot(event)","  function onShotLurkers(")+";return onShot");
+ const pirate={x:40,y:0,z:0,hp:3};
+ const live={pirates:[pirate],rocks:[{x:20,y:0,z:0,r:5}]};
+ const fire=run(live,{},()=>{});
+ const event={detail:{from:{x:0,y:0,z:0},dir:{x:1,y:0,z:0}}};
+ fire(event);const cover=pirate.hp===3;
+ live.rocks[0].broken=true;fire(event);const open=pirate.hp===2;
+ return [cover,open];
+}
+test("Solid asteroid shields a pirate from the ship beam",()=>{assert.deepEqual(checkPirateCover(readFileSync(new URL("../mini-sim/assets/js/sector-space.js",import.meta.url),"utf8")),[true,true]);});
