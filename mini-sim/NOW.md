@@ -74,6 +74,8 @@
 
 ## Сейчас
 
+- 14.12 — Runtime-6: Warp paints leading and trailing hazard contact at the ship rim, pickups retain center-only crossing; physical collision and rendering tested together with actual code, resolved layers cannot hit twice. JS fixture RED 1/2 → GREEN 2/2; native CI/browser pending. 0.17.306.
+
 - 14.12 — Runtime-4: ship selection test executes real resolver (Calico default, explicit and saved variant, fleet precedence); hull disposal fixture loads actual bitmap ownership helpers and checks owned bitmap closes once. JS fixture RED 0/2 → GREEN 2/2; native CI pending. 0.17.305.
 
 - 14.12 — Runtime-5: Tower tests exercise actual Crew Core air-jump + Tower jet charges, rejected jump/fall budget and 6s hint timer; obsolete signatures replaced with current strict contracts. JS fixture RED 1/4 → GREEN 6/6; native CI pending. 0.17.304.
@@ -162,7 +164,7 @@
 
 - Asset gate: 6 ring-comic текстур явно зарегистрированы (RED 6 → GREEN 0 на целевом fixture); полный regression ожидает проверки CI.
 
-- `main`: Mini-Sim 0.17.305 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
+- `main`: Mini-Sim 0.17.306 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
 - Автопилот: связной Claude каждые 15 минут (двигает Dr GPT, пишет журнал, пушит). Dr Sol (Codex) — смены 06:02 и 18:02, около 2,5 ч.
 - Приоритет владельца: локальная игра вдвоём, включая стратегию Calico. На палубе Calico можно выбрать двух игроков, каждый ведёт своего члена экипажа. P1 отдаёт приказы мышью, P2 своим курсором на геймпаде. NET-2 остаётся отдельной проверкой.
 

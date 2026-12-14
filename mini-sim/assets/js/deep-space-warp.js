@@ -6552,7 +6552,9 @@ return axialRoll + swayRoll + ahead * 0.12 +
       state.layers.forEach((layer) => {
         if(layer.resolved)return;
         const distance = layer.progress - routeProgress;
-        const d = state.elapsed>=layer.at&&state.elapsed<=layer.at+(layer.halfWindow||.1)
+        // Draw the entire physical contact interval at the ship rim, not just its trailing half.
+        const contactHalf = layer.type === "boost" || layer.type === "launcher" ? 0 : (Number(layer.halfWindow)||.1);
+        const d = state.elapsed>=layer.at-contactHalf&&state.elapsed<=layer.at+contactHalf
           ? 1 : obstacleDepth(distance);
         if (d == null) return;
         const rx = radiusX(d);
