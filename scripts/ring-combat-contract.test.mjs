@@ -32,12 +32,12 @@ test("Ring exposes a separate melee button without repurposing the door action",
 test("Ring beam rendering consumes Crew Core shot events and does not own cadence or ammo", () => {
   const core = readFileSync(new URL("../mini-sim/assets/js/crew-core.js", import.meta.url), "utf8");
   assert.match(source, /function renderCrewBeamShot\(player, shot, now\)/);
-  assert.match(source, /event\.type === "beam-fired"/);
+  assert.match(source, /events\.filter\(event=>event\.type\s*===\s*"beam-fired"\)\s*\.forEach\(event=>renderCrewBeamShot\(player,event,now\)\)/);
   assert.match(source, /crewStepCombat\(combat/);
   assert.match(source, /crewBeamWeaponState\(player\.combat\)/);
   assert.match(source, /crewSetBeamWeapon\(player\.combat/);
-  assert.match(source, /fire: playerInput\.fire/);
-  assert.match(source, /reloadEdge: playerInput\.reloadEdge/);
+  assert.match(source, /fire: !player\.hang && playerInput\.fire/);
+  assert.match(source, /reloadEdge: !player\.hang && playerInput\.reloadEdge/);
   assert.match(source, /crewControls\[index\]\.touch\(action, down\)/);
   assert.doesNotMatch(source, /WEAPON_MAGAZINE|WEAPON_RELOAD_MS|weaponAmmo|weaponReloadUntil|weaponReadyAt/);
   assert.doesNotMatch(source, /function firePlayerWeapon|function currentWeaponProfile/);
@@ -100,10 +100,10 @@ test("Ring uses Crew Core's existing input contract and leaves shared movement f
 
 test("Ring delegates dodge, player damage, invulnerability and respawn to Crew Core", () => {
   const core = readFileSync(new URL("../mini-sim/assets/js/crew-core.js", import.meta.url), "utf8");
-  assert.match(source, /dodgeEdge: playerInput\.dash/);
+  assert.match(source, /dodgeEdge: !player\.hang && playerInput\.dash/);
   assert.match(source, /player\.combat\.dodgeRemaining/);
   assert.match(functionSource("damagePlayer"), /crewTakeDamage\(combat, 1, knockback, 2\.2, 1\.0\)/);
-  assert.match(functionSource("damagePlayer"), /crewRespawnPlayer\(combat, player\.worldX, 0, 1\.5\)/);
+  assert.match(functionSource("damagePlayer"), /crewRespawnPlayer\(combat,\s*player\.worldX,\s*player\.worldY,\s*1\.5\)/);
   assert.match(source, /player\.combat\.invulnerableRemaining > 0/);
   assert.doesNotMatch(source, /dashReadyAt|dashUntil|invulnerableUntil/);
   assert.match(core, /function crewRespawnPlayer/);
@@ -119,7 +119,7 @@ test("Ring passes Crew combat state into the shared pose system", () => {
 test("Ring delegates health, damage and healing to Crew Core", () => {
   assert.doesNotMatch(source, /player\.hp|player\.maxHp/);
   assert.match(functionSource("damagePlayer"), /crewTakeDamage\(combat, 1, knockback, 2\.2, 1\.0\)/);
-  assert.match(functionSource("damagePlayer"), /crewRespawnPlayer\(combat, player\.worldX, 0, 1\.5\)/);
+  assert.match(functionSource("damagePlayer"), /crewRespawnPlayer\(combat,\s*player\.worldX,\s*player\.worldY,\s*1\.5\)/);
   assert.match(functionSource("collectAt"), /crewRestoreHealth\(player\.combat, 1\)/);
   assert.match(functionSource("updateHud"), /p1\.combat\.hp/);
 });
@@ -130,7 +130,7 @@ test("Ring feeds actual successful Crew beam recoil into the existing figure, no
  assert.doesNotMatch(functionSource("playerWeaponMuzzle"),/beamVisualImpulse|crewBeamRecoilRoll/);
  const core=readFileSync(new URL("../mini-sim/assets/js/crew-core.js",import.meta.url),"utf8");
  assert.match(core,/player\.beamVisualImpulse=\{at:player\.time,strength:profile\.recoil,facing:/);
- assert.match(core,/rotation: hanging \|\| climbing \? 0 : sway \* motion\.sway \* amp \+ crewBeamRecoilRoll\(actor\.beamCombat\)/);
+ assert.match(core,/rotation: hanging \|\| climbing \? 0 : sway \* motion\.sway \* amp\*\.65 \+ crewBeamRecoilRoll\(actor\.beamCombat\)/);
 });
 
 test("Ring muzzle tracks the actual barrel when turning and moving during invulnerability blink",()=>{
@@ -173,3 +173,19 @@ function checkSlam(src) {
  return [blocked,open,hits];
 }
 test("Ring: удар сверху не проходит через стены",()=>{assert.deepEqual(checkSlam(source),[false,true,1]);});
+
+test("Ring dispatches only beam events and respawns on the saved physical checkpoint",()=>{
+ const start=source.indexOf("if(player.combat)player.combat.events.filter"),end=source.indexOf(";",start);
+ assert.ok(start>=0&&end>start);
+ const player={combat:{events:[{type:"downward-start"},{type:"beam-fired",id:1},{type:"player-health"},{type:"beam-fired",id:2}]}};
+ const hits=[];Function("player","now","renderCrewBeamShot",source.slice(start,end+1))(player,17,(p,e,t)=>{assert.equal(p,player);assert.equal(t,17);hits.push(e.id);});
+ assert.deepEqual(hits,[1,2]);
+ const p={name:"P1",worldX:8,worldY:1,checkpointX:2,checkpointY:4,combat:{hp:1,maxHp:5},facing:1};
+ const core=readFileSync(new URL("../mini-sim/assets/js/crew-core.js",import.meta.url),"utf8");
+ const r0=core.indexOf("function crewRespawnPlayer("),r1=core.indexOf("function crewPlayerSnapshot(",r0);
+ assert.ok(r0>=0&&r1>r0);
+ const window={BCMCrewCore:{crewTakeDamage(c){c.hp--;return true;}}};
+ window.BCMCrewCore.crewRespawnPlayer=Function("window",core.slice(r0,r1)+";return crewRespawnPlayer")(window);
+ const damage=Function("window","worldState","updateHud",functionSource("damagePlayer")+";return damagePlayer")(window,{},()=>{});
+ assert.equal(damage(p,0,9),true);assert.equal(p.worldX,2);assert.equal(p.worldY,4);assert.equal(p.combat.y,4);assert.equal(p.combat.hp,5);assert.equal(p.combat.invulnerableRemaining,1.5);
+});

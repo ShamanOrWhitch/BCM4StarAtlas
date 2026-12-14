@@ -169,5 +169,16 @@ test("in a form fight the camera keeps the boss in the frame: toward the middle,
   // Edge probe 23.11.2026: the Brawler fired from the far wall 14 m away and was off screen.
   assert.match(ring, /player\.bossFrameX = \(player\.worldX \+ framedBoss\.x\) \/ 2/, "the camera stays on the pilot only");
   assert.match(ring, /zoom: 1 \+ 0\.18 \* boss/, "the camera does not pull back for a form fight");
-  assert.match(ring, /\* \(Number\(center\.zoom\) \|\| 1\)/, "the zoom never reaches the view size");
+  const start=ring.indexOf("function cameraTargetFor("),end=ring.indexOf("function comicCameraProjection(",start);
+  assert.ok(start>=0&&end>start);
+  const finish=ring.indexOf("\n      function ",end+1);
+  const {cameraTargetFor,comicCameraProjection}=Function(ring.slice(start,finish)+";return {cameraTargetFor,comicCameraProjection}")();
+  const idle=cameraTargetFor({worldX:0,worldY:0,bossFrame:0,bossFrameX:7});
+  const fight=cameraTargetFor({worldX:0,worldY:0,bossFrame:1,bossFrameX:7});
+  assert.equal(idle.x,0);assert.equal(fight.x,7);assert.equal(fight.zoom,1.18);
+  for(const view of [{w:1280,h:720,fullH:720},{w:375,h:420,fullH:812},{w:1280,h:380,fullH:720}]){
+    const normal=comicCameraProjection(view,idle),wide=comicCameraProjection(view,fight);
+    assert.ok(wide.halfHeight>normal.halfHeight,"boss fight must pull back");
+    assert.ok(wide.halfHeight*wide.aspect>normal.halfHeight*normal.aspect,"zoom must reach actual view size");
+  }
 });
