@@ -276,3 +276,45 @@ test("live progress recognizes a useful push but not walking in an unchanged puz
   core.move(b,"R");assert.equal(browserProgress(b),before);
   core.move(b,"R");assert.ok(browserProgress(b)>before,"rock moved toward the plate before powering it");
 });
+
+test("critic distinguishes permanently jammed plate rocks from movable rocks",async()=>{
+  const {circuitReserve,circuitPenalty}=await import("../tools/supaflex/circuit-reserve.mjs");
+  const make=(rows,filled=[],extra={})=>{
+    const h=rows.length,w=rows[0].length;
+    assert.ok(rows.every(row=>row.length===w));
+    const cells=rows.map(row=>[...row]);
+    const plates=cells.map(row=>row.map(c=>c==='_'));
+    for(const [x,y] of filled)plates[y][x]=true;
+    const walls=Array.from({length:h},()=>Array(w).fill('#'));
+    const falseMask=walls.map(row=>row.map(()=>false));
+    return [{sides:[{cells,plates},{cells:walls,plates:falseMask}],disks:0,bombs:[],...extra},[0,0,w-1,h-1]];
+  };
+  const jam=make(['#########','#@ D E  #','# oo _  #','#########']);
+  const free=make(['#########','#@ D E  #','# o  _o #','#########']);
+  assert.deepEqual(circuitReserve(...jam),{shortage:1,locked:2});
+  assert.deepEqual(circuitReserve(...free),{shortage:0,locked:0});
+  assert.ok(circuitPenalty(...jam)-circuitPenalty(...free)>1000);
+  const pair=make(['#############','#ED   #     #','###@        #','##   # ##   #','##   #  #   #','##oo_  oo.. #','#############'],[[7,5]]);
+  assert.deepEqual(circuitReserve(...pair),{shortage:1,locked:3});
+  pair[0].sides[0].cells[5][8]=' ';pair[0].sides[0].cells[5][10]='o';
+  assert.equal(circuitReserve(...pair).shortage,0);
+  const falling=make(['#########','# oo _ E#','#       #','#########']);
+  assert.deepEqual(circuitReserve(...falling),{shortage:0,locked:0});
+  const complete=make(['#########','#@ D E  #','# oo    #','#########'],[[2,2],[3,2]]);
+  assert.deepEqual(circuitReserve(...complete),{shortage:0,locked:0});
+  const disk=make(['#########','#@ D E f#','# oo _  #','#########']);
+  assert.equal(circuitPenalty(...disk),0);
+  disk[0].sides[0].cells[1][7]=' ';disk[0].disks=1;
+  assert.equal(circuitPenalty(...disk),0);
+  const wall=make(['#########','#@ D E  #','#o   _  #','#########']);
+  const side=wall[0].sides[0];side.relayPlates=side.plates;side.plates=side.plates.map(row=>row.map(()=>false));
+  assert.deepEqual(circuitReserve(...wall),{shortage:1,locked:1});
+});
+test("medium lookahead scores safe plate supply above a trapped extra chip",async()=>{
+  const {score}=await import("../tools/supaflex/critic.mjs");
+  const safe=core.createBoard({sides:[["#########","#@ *D E #","# o  _o #","#########"],null]});
+  const jam=core.createBoard({sides:[["#########","#@  D E #","# oo _  #","#########"],null],need:1});
+  jam.cores=1;
+  const base={at:0,fragile:0},mem=new Map();
+  assert.ok(score(safe,base,mem)>score(jam,base,mem),"collecting a chip must not outweigh losing the remaining rock supply");
+});

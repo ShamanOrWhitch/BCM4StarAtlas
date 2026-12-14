@@ -14,6 +14,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { solve, sig, clone as cloneFlat } from "./solve.mjs";
+import {circuitPenalty} from "./circuit-reserve.mjs";
 
 const core = await import("../../mini-sim/first-planet/src/game/supaflex/core.ts");
 const lv = await import("../../mini-sim/first-planet/src/game/supaflex/levels.ts");
@@ -145,6 +146,7 @@ export function score(b, base, visits) {
   const f = features(b), p = b.player;
   let v = 1000 * f.chips + 300 * f.platesOn + 150 * (base.fragile - f.fragile) - 8 * f.rockPlate;
   v -= 5 * Math.min(80, goalDistance(b));
+  v -= circuitPenalty(b, core.roomRect(b));
   v += 40 * b.disks + 3 * b.power;
   if (b.power === 0) for (const m of b.mobs) {
     if (!m.alive || m.side !== p.side || (m.kind === "w" && m.mode === "down")) continue;

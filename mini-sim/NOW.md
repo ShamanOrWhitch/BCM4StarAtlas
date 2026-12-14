@@ -74,6 +74,8 @@
 
 ## Сейчас
 
+- 14.12 — 0.17.330: SupaFlex seed3 at 0.17.324 actual FAIL: room14 13 wins, 2/2 chips, one empty plate and two floor-jammed rock pairs in downloaded end.png. Critic now scores visible permanent rock jams and shortage above chip gain; no solver, no increased depth/tries, no level or physics changes. Native isolated Node 22.16 helper 4/4 PASS exact blob; added source-bound score regression to existing critic suite, full Node/real-input pending. PERF-SPACE 0.17.323 actual Chromium PASS 15.276 FPS vs 6; Calico damage/outfit/net/voyage/coop/clock PASS. AUDIO FREEZE.
+
 - 14.12 — 0.17.329: First Planet handoff cache now keys the effective mounted party (including direct players), session and hull dimensions; Tower progress and unused reserves no longer invalidate the renderer, but changed active species/identity/mode do. Normalize Crew mint/displayName/spec aliases. Isolated native Node 22.16 regression on extracted exact helper and test body 1/1 PASS; full transition Chromium and Node matrix pending. No TS bundle edits. AUDIO FREEZE.
 
 - 14.12 — 0.17.328: SupaFlex real-input: a gravity tick could falsely acknowledge a key, and W counted without observing an actual idle step. Browser-only observer wraps actual game.hackMove transparently and counts requested direction; real keyboard only, stale snapshots and room changes do not count, key always released. Native Node 22.16 exact helper/test blobs 5/5 PASS. Prior 0.17.324 CI still queued, actual 15 wins / 8 min gate unchanged. No production JS/TS or audio changes except Mini-Sim version. AUDIO FREEZE.
@@ -210,7 +212,7 @@
 
 - Asset gate: 6 ring-comic текстур явно зарегистрированы (RED 6 → GREEN 0 на целевом fixture); полный regression ожидает проверки CI.
 
-- `main`: Mini-Sim 0.17.329 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
+- `main`: Mini-Sim 0.17.330 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
 - Автопилот: связной Claude каждые 15 минут (двигает Dr GPT, пишет журнал, пушит). Dr Sol (Codex) — смены 06:02 и 18:02, около 2,5 ч.
 - Приоритет владельца: локальная игра вдвоём, включая стратегию Calico. На палубе Calico можно выбрать двух игроков, каждый ведёт своего члена экипажа. P1 отдаёт приказы мышью, P2 своим курсором на геймпаде. NET-2 остаётся отдельной проверкой.
 
