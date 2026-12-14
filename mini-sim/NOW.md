@@ -174,3 +174,10 @@
 ## Архив и подробности
 
 [JOURNAL_BUGS.md](JOURNAL_BUGS.md) · [JOURNAL_IDEAS.md](JOURNAL_IDEAS.md) · [JOURNAL_KIT.md](JOURNAL_KIT.md) · [PROJECT_STATE.md](PROJECT_STATE.md) · [DECISIONS.md](DECISIONS.md) · [OWNER_ACCEPTANCE_2026-12-11.md](OWNER_ACCEPTANCE_2026-12-11.md) · [AUTOPILOT_LOG.md](AUTOPILOT_LOG.md)
+
+## Ассеты из art, ещё НЕ подключённые к игре (сверка Claude 14.12)
+- `art/T34-oni-crystal-crabs.zip` — crystal_crab_blue/teal/violet.glb: в игре нигде нет. Место: существа на астероиде Они / разные существа по планетам Tower.
+- `art/mesh2motion/` — 14 клипов не в игре: walk, jog, idle-a, kneel, sitting-idle, head-nod, cheer-two-arms, victory-fist-pump, moonwalk, dance-* (5). В игре только 7 (bow, clapping, greeting, rest-pose, salute, skeleton, victory) в `assets/breakdance/mesh2motion/`. Walk/jog/idle/sitting — для живой палубы (экипаж ходит, сидит на постах).
+- `art/space/kalpavriksha.jpg`, `art/creatures/*` (Don Zion и Шаман, свинья-воин, DJ-раса) — референсы владельца, только на диске владельца (тяжёлые); описание словами — по запросу.
+- Тайлы и текстуры Tower (`paltform*.jpg`, `lava*.jpg`, `ice.jpg`) грузятся из медиатеки сайта по regex-пулам `bcm-tower.php`, в репозитории их нет намеренно.
+- Ещё не скачано из Арены: T35 (материалы льда/лавы), T36 (предметы палубы).
