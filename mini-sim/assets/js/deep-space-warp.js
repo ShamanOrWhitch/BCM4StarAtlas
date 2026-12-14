@@ -7107,6 +7107,25 @@ return axialRoll + swayRoll + ahead * 0.12 +
       return !!(state.mode === "maze" && state.maze && state.maze.active);
     };
 
+    // Standalone QA can place the ship in the exit cell, but normal maze
+    // physics must still detect the beacon and open the actual Ring transition.
+    if (window.location?.hostname === "127.0.0.1" &&
+        new URLSearchParams(window.location.search).get("bcm_qa_ring_boss") === "1") {
+      window.BCMDeepSpaceWarpQAApproachRing = function () {
+        const maze = state.maze;
+        const engine = api();
+        const ship = engine?.getRuntime?.()?.ship;
+        if (state.mode !== "maze" || !maze?.active || !maze.beacon || !maze.lastPosition ||
+            !ship || !state.ringApproachArmed || state.ringPlatformer || state.ringTransitionActive || state.hullOpen) return null;
+        const destination = maze.beacon.getWorldPosition(ship.position.clone());
+        if (!engine.teleport(destination, ship.quaternion)) return null;
+        // This is a fixture relocation, not a flight across the intervening rock
+        // plugs. Start the next swept collision segment at the actual new position.
+        maze.lastPosition.copy(ship.position);
+        return { distance: ship.position.distanceTo(destination), armed: state.ringApproachArmed };
+      };
+    }
+
     function enableWarpTilt(recalibrate) {
       const orientation = window.DeviceOrientationEvent;
       if (!orientation) return;

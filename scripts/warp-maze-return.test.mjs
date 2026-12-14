@@ -678,3 +678,38 @@ test("Tower Player 2 jump uses Right Ctrl through Crew Core, not a private key m
   assert.match(tower, /P2: ←\/→ \+ ↑\/↓ \+ Right Ctrl \+ Shift/);
   assert.doesNotMatch(tower, /P2: ←\/→ \+ ↑\/↓ \+ X \+ Shift/);
 });
+
+test("Ring QA relocation resets swept collision origin without bypassing the normal entry guard", () => {
+  const source = section(warp, "    // Standalone QA can place the ship in the exit cell", "    function enableWarpTilt(recalibrate)");
+  const vector = (x, y, z) => ({x, y, z,
+    clone(){return vector(this.x, this.y, this.z);},
+    copy(v){this.x=v.x;this.y=v.y;this.z=v.z;return this;},
+    distanceTo(v){return Math.hypot(this.x-v.x,this.y-v.y,this.z-v.z);}
+  });
+  const ship = {position: vector(0, 0, 0), quaternion: {}};
+  const maze = {active:true, lastPosition:vector(0,0,0), beacon:{getWorldPosition(out){return out.copy(vector(7,8,9));}}};
+  const state = {mode:"maze", maze, ringApproachArmed:true};
+  let teleports=0;
+  const engine={getRuntime:()=>({ship}), teleport(pos,q){assert.equal(q,ship.quaternion);ship.position.copy(pos);teleports++;return true;}};
+  const install = (hostname, search) => {
+    const window = {location:{hostname,search}};
+    new Script(source).runInNewContext({window,URLSearchParams,state,api:()=>engine});
+    return window.BCMDeepSpaceWarpQAApproachRing;
+  };
+  assert.equal(install("walkingyog.com","?bcm_qa_ring_boss=1"),undefined);
+  assert.equal(install("127.0.0.1",""),undefined);
+  const approach=install("127.0.0.1","?bcm_qa_ring_boss=1");
+  state.hullOpen=true;
+  assert.equal(approach(),null);
+  state.hullOpen=false;state.ringApproachArmed=false;
+  assert.equal(approach(),null);
+  state.ringApproachArmed=true;
+  const result=approach();
+  assert.equal(teleports,1);
+  assert.equal(result.distance,0);
+  assert.equal(result.armed,true);
+  assert.equal(maze.lastPosition.distanceTo(ship.position),0);
+  assert.equal(state.ringPlatformer,undefined,"fixture must not open Ring itself");
+  assert.equal(state.ringTransitionActive,undefined);
+  assert.equal(state.mode,"maze");
+});

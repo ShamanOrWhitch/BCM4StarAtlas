@@ -47,13 +47,24 @@ try {
   check('Warp draw error absent', !report.courseEnd.drawError, report.courseEnd.drawError);
   await page.waitForFunction(() => window.BCMDeepSpaceWarpState()?.overlayHidden, null, { timeout: 30000 });
   check('asteroid entrance available', await page.evaluate(() => window.BCMDeepSpaceWarpEnterAsteroid()));
-  await page.evaluate(() => {
-    const runtime = window.BCMiniSimAPI.getRuntime();
-    const beacon = runtime.scene.getObjectByName('return-warp-beacon');
-    if (!beacon) throw new Error('Ring beacon missing');
-    runtime.ship.position.copy(beacon.getWorldPosition(new runtime.ship.position.constructor()));
-  });
-  await page.locator('#bcm-ring-platformer [data-ring-multi]').click({ timeout: 60000 });
+  const placement = await page.evaluate(() => window.BCMDeepSpaceWarpQAApproachRing?.());
+  check('fixture relocates to the actual beacon with a fresh swept segment', placement?.armed && placement.distance < 0.01, placement);
+  await page.waitForFunction(() => {
+    const s = window.BCMDeepSpaceWarpState();
+    return s.ringTransitionActive || s.ringPlatformer || s.ringEntryFailed;
+  }, null, { timeout: 15000 });
+  report.ringEntry = await page.evaluate(() => window.BCMDeepSpaceWarpState());
+  check('normal maze frame detects Ring entry without failure', !report.ringEntry.ringEntryFailed && (report.ringEntry.ringTransitionActive || report.ringEntry.ringPlatformer), report.ringEntry);
+  // The owner-facing transition button is the supported way to proceed early;
+  // this composition probe need not wait for the unrelated full intro video.
+  const skip = page.locator('#bcm-ring-transition button[aria-label="Start the Ring level"]');
+  const multi = page.locator('#bcm-ring-platformer [data-ring-multi]');
+  await skip.or(multi).first().waitFor({ state: 'visible', timeout: 30000 });
+  if (await skip.isVisible()) {
+    try { await skip.click({ timeout: 5000 }); }
+    catch (error) { if (!(await multi.isVisible())) throw error; }
+  }
+  await multi.click({ timeout: 30000 });
   await page.waitForFunction(() => window.__BCM_RING_BOSS_QA__?.splitSnapshot()?.players.length === 2);
   check('existing boss setup separates P1 from P2', !!await page.evaluate(() => window.__BCM_RING_BOSS_QA__.fightPig()));
   // Observe actual draw calls and shader input textures. Do not replace the
@@ -100,6 +111,7 @@ try {
   report.status = 'PASS';
 } catch (error) {
   report.failure = String(error.stack || error);
+  report.finalWarpState = await page?.evaluate(() => window.BCMDeepSpaceWarpState?.()).catch(() => null);
   await page?.screenshot({ path: resolve(out, 'failure.png') }).catch(() => {});
 } finally {
   await writeFile(resolve(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');

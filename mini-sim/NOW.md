@@ -74,6 +74,8 @@
 
 ## Сейчас
 
+- 14.12 — 0.17.320: Ring/Warp browser run 49324965379: actual 42s/24 layers PASS; Ring entrance timed out before MULTI. Probe now relocates using actual engine.teleport and fresh swept collision origin (loopback+QA flag only), waits for normal maze entry, uses visible intro skip, captures final state. Native isolated Node test of exact guard/relocation 1/1, probe syntax PASS. Re-run pending; no production entry/audio changes. AUDIO FREEZE.
+
 - 14.12 — 0.17.319: T10/T23 Sky day/night: original 0.17.25 shared stock-textures shrink with horizontal seam; Node 22.16 rebuild 12/12 PNG matches committed Git blob SHA, 209269 bytes; copy exact helper into isolated kit test. T17/T08/T10/T23 42/42 PNG, no asset or assertion weakened. AUDIO FREEZE.
 
 - 14.12 — 0.17.318: T08 Planet Ground: восстановлен 2×2 downsample 512→256 с исходной палитрой, бесшовными краями и точным LZ77 (hash251/16-bit/48 candidates). Реальный Node 22.16.0 rebuild: 24/24 PNG шести планет совпали с Git blob SHA бюджета 0.17.27, 615094 байт. T17+T08 30/30; PNG не менялись, проверки не ослаблены. Sky day/night, прочие kits, полный Node/TS и browser pending. AUDIO FREEZE.
@@ -190,7 +192,7 @@
 
 - Asset gate: 6 ring-comic текстур явно зарегистрированы (RED 6 → GREEN 0 на целевом fixture); полный regression ожидает проверки CI.
 
-- `main`: Mini-Sim 0.17.319 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
+- `main`: Mini-Sim 0.17.320 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
 - Автопилот: связной Claude каждые 15 минут (двигает Dr GPT, пишет журнал, пушит). Dr Sol (Codex) — смены 06:02 и 18:02, около 2,5 ч.
 - Приоритет владельца: локальная игра вдвоём, включая стратегию Calico. На палубе Calico можно выбрать двух игроков, каждый ведёт своего члена экипажа. P1 отдаёт приказы мышью, P2 своим курсором на геймпаде. NET-2 остаётся отдельной проверкой.
 
