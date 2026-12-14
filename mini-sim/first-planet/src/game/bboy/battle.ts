@@ -91,6 +91,7 @@ export type Battle = {
   clipT: number;
   /** Freeze seconds held in the current 99. */
   freezeHeld: number;
+  freezeRepeated: boolean;
   /** Moves already scored in this turn. */
   done: DanceMove[];
   note: string;
@@ -126,6 +127,7 @@ export function createBattle(mode: DanceMode,chart:RhythmChart|null=null): Battl
     move: "idle",
     clipT: 0,
     freezeHeld: 0,
+    freezeRepeated: false,
     done: [],
     note: mode === "solo" ? "Соло: W — топрок, Space — 99, Q — фриз в стойке" : "Приветствие — поклон",
     over: false,
@@ -241,12 +243,18 @@ export function stepBattle(b: Battle, dt: number, input: DanceInput) {
         holdDt = Math.max(0, dt - (POWER.freezeAt - b.clipT));
         b.clipT = POWER.freezeAt;
         b.move = "freeze";
+        b.freezeRepeated = b.done.includes("freeze");
         b.freezePending = false;
       }
       const before = b.freezeHeld;
       b.freezeHeld = Math.min(SCORE.freezeMax, b.freezeHeld + holdDt);
       const spent=b.freezeHeld-before;
-      if(spent>0)award(b, "freeze", spent * SCORE.freezePerSecond);
+      if(spent>0){
+        // Repetition is per completed move, not per simulation frame.
+        const points=spent*SCORE.freezePerSecond;
+        if(before===0)award(b,"freeze",points);
+        else b.scores[b.player]+=b.freezeRepeated?points/2:points;
+      }
       // On the step crossing the hold cap, use the remaining time for
       // the dismount instead of lengthening the authored take.
       if(holdDt>spent+1e-9){b.move="99";b.clipT=POWER.freezeAt+holdDt-spent;}

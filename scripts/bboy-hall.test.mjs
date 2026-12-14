@@ -400,3 +400,25 @@ test("PCM analysis detects irregular bass attacks without generating quarter not
  for(let i=0;i<attacks.length;i++)assert.ok(Math.abs(chart.lanes.kick[i].time-attacks[i])<.08);
  assert.equal(analyzeRhythm(new Float32Array(rate*2),rate,"silence").lanes.kick.length,0);
 });
+
+
+function freezeScoreAtRates(createBattle,stepBattle){
+ const result=[];
+ for(const fps of [30,60,120]){
+  const dt=1/fps,b=createBattle("solo");
+  const runFreeze=()=>{
+   const before=b.scores[0];
+   stepBattle(b,dt,{power:true});
+   for(let i=0;i<fps*12;i++){
+    stepBattle(b,dt,{freeze:true});
+    if(b.freezeHeld>=3-1e-9)break;
+   }
+   const earned=b.scores[0]-before;
+   for(let i=0;i<fps*8&&b.move!=="idle";i++)stepBattle(b,dt,{});
+   return earned;
+  };
+  result.push([runFreeze(),runFreeze()]);
+ }
+ return result;
+}
+test("Freeze scores full value on the first hold and half on a repeated hold, independent of FPS",()=>{for(const [first,repeat] of freezeScoreAtRates(createBattle,stepBattle)){assert.ok(Math.abs(first-6)<1e-7,"first hold "+first);assert.ok(Math.abs(repeat-3)<1e-7,"repeat hold "+repeat);}});
