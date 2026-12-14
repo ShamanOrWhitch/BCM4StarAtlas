@@ -183,8 +183,11 @@
     // If the current edge has been entered, finish that edge before turning.
     // Reversing along it is also safe; never jump across a room boundary.
     if(actor.path.length&&(actor.x!==actor.cell.x||actor.y!==actor.cell.y)){
-      const edge=actor.path[0],next=walkPath(edge,to,blocked);
+      const edge=actor.path[0],next=blocked?.(edge)?null:walkPath(edge,to,blocked);
       if(next!==null){actor.path=[edge,...next];actor.moving=true;return true;}
+    }
+    if(actor.x!==actor.cell.x||actor.y!==actor.cell.y){
+      actor.path=[actor.cell,...path];actor.moving=true;return true;
     }
     actor.path=path;actor.x=actor.cell.x;actor.y=actor.cell.y;actor.moving=path.length>0;
     return true;
@@ -193,7 +196,15 @@
     let budget=Math.max(0,Math.min(.25,Number(dt)||0))*3;
     while(budget>0&&actor.path.length){
       const next=actor.path[0];
-      if(blocked(next)){actor.path=[];actor.x=actor.cell.x;actor.y=actor.cell.y;break;}
+      if(blocked(next)){
+        // A new obstacle may appear while Crew is between cells. Retreat
+        // along the entered edge at walking speed, never teleport.
+        if(next!==actor.cell&&(actor.x!==actor.cell.x||actor.y!==actor.cell.y)&&!blocked(actor.cell)){
+          actor.path=[actor.cell];
+          continue;
+        }
+        actor.path=[];break;
+      }
       const dx=next.x-actor.x,dy=next.y-actor.y,d=Math.hypot(dx,dy);
       if(d<=budget+1e-9){actor.x=next.x;actor.y=next.y;actor.cell=next;actor.path.shift();budget-=d;}
       else{actor.x+=dx/d*budget;actor.y+=dy/d*budget;budget=0;}

@@ -70,3 +70,22 @@ function checkHullFit(core,assert){
 }
 
 test("Calico deck fits the central hull cross-section and dark finish",()=>{const scope={};vm.runInNewContext(src,scope);checkHullFit(scope.BCMCalicoDeckCore,assert);});
+
+
+function checkBlockedEdge(src) {
+ const scope={};new Function("window",src)(scope);
+ const core=scope.BCMCalicoDeckCore;
+ const make=()=>{const [actor]=core.createWalkCrew([{id:"p1",room:"medbay"}]);const start=actor.cell;core.orderWalk(actor,core.roomCell("cargo"));core.stepWalk(actor,.1);return {actor,start,edge:actor.path[0]};};
+ const a=make(),x=a.actor.x,y=a.actor.y,blocked=c=>c===a.edge;
+ core.stepWalk(a.actor,1/60,blocked);
+ const delta=Math.hypot(a.actor.x-x,a.actor.y-y);
+ const smooth=delta>0&&delta<=3/60+1e-9&&a.actor.moving;
+ for(let i=0;i<120&&a.actor.moving;i++)core.stepWalk(a.actor,1/60,blocked);
+ const back=a.actor.cell===a.start&&a.actor.x===a.start.x&&a.actor.y===a.start.y&&!a.actor.moving;
+ const b=make(),bx=b.actor.x,by=b.actor.y;
+ const ok=core.orderWalk(b.actor,b.start,c=>c===b.edge);
+ const redirect=ok&&b.actor.x===bx&&b.actor.y===by&&b.actor.path[0]===b.start;
+ for(let i=0;i<120&&b.actor.moving;i++)core.stepWalk(b.actor,1/60,c=>c===b.edge);
+ return [smooth,back,redirect,b.actor.cell===b.start&&!b.actor.moving];
+}
+test("Calico retreats at walking speed when a new obstacle blocks an entered edge",()=>{assert.deepEqual(checkBlockedEdge(src),[true,true,true,true]);});
