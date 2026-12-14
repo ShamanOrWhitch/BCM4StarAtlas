@@ -334,3 +334,15 @@ test("Tower planetary fauna has distinct flight cadence, silhouette and contact 
  assert.ok(towerFauna("opus").knock>towerFauna("first").knock);
  assert.ok(towerFauna("ioki").span<towerFauna("pearce").span);
 });
+
+test("Tower lift GLB textures are tracked once and included in GPU eviction",()=>{
+  const src=readFileSync(new URL("../mini-sim/tower/assets/js/tower.js",import.meta.url),"utf8");
+  const block=src.slice(src.indexOf("    function collectLiftTextures("),src.indexOf("    function cachedTowerTexture("));
+  const liftTextures=new Set(),towerCanvasTextures=new Map(),assetTexture={cache:new Map()};
+  const {collectLiftTextures,evictTowerTextures}=new Function("liftTextures","towerCanvasTextures","assetTexture",block+";return {collectLiftTextures,evictTowerTextures}")(liftTextures,towerCanvasTextures,assetTexture);
+  const tex=()=>({isTexture:true,disposed:0,dispose(){this.disposed++;}}),a=tex(),b=tex(),crew=tex();
+  assetTexture.cache.set("crew|cutout",crew);
+  collectLiftTextures({traverse(fn){fn({isMesh:true,material:[{map:a,normalMap:b},{map:a}]});}});
+  assert.equal(liftTextures.size,2);
+  evictTowerTextures();assert.equal(a.disposed,1);assert.equal(b.disposed,1);assert.equal(crew.disposed,0);
+});

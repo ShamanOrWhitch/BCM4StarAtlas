@@ -1102,8 +1102,19 @@
     // CPU template arrays and decoded atlas stay in this page session. dispose()
     // drops renderer buffers/textures; Three re-uploads the same JS objects on use.
     // Do not touch crew-core shared cutout textures.
+    // Lift GLB textures are owned by the Tower, not by assetTexture.cache.
+    // Collect them at load time so changing seeds cannot orphan a GPU upload.
+    const liftTextures=new Set();
+    function collectLiftTextures(scene,owned=liftTextures){
+      scene?.traverse(o=>{
+        if(!o.isMesh)return;
+        for(const m of (Array.isArray(o.material)?o.material:[o.material]))
+          for(const value of Object.values(m||{}))if(value?.isTexture)owned.add(value);
+      });
+      return owned;
+    }
     function evictTowerTextures() {
-      const owned=new Set(towerCanvasTextures.values());
+      const owned=new Set([...towerCanvasTextures.values(),...liftTextures]);
       for(const [key,tex] of assetTexture.cache || []) if(!key.endsWith("|cutout")) owned.add(tex);
       for(const tex of owned) tex?.dispose();
     }
@@ -1408,7 +1419,7 @@
       if (liftModelCache.has(name)) return liftModelCache.get(name);
       const base = String(CONFIG.towerMeshBase || "").replace(/\/?$/, "/");
       const promise = !THREE.GLTFLoader || !CONFIG.towerMeshBase ? Promise.resolve(null)
-        : new Promise((resolve) => new THREE.GLTFLoader().load(base + "lifts/" + name + ".glb", (g) => resolve(g.scene), undefined, () => resolve(null)));
+        : new Promise((resolve) => new THREE.GLTFLoader().load(base + "lifts/" + name + ".glb", (g) => {collectLiftTextures(g.scene);resolve(g.scene);}, undefined, () => resolve(null)));
       liftModelCache.set(name, promise);
       return promise;
     }
@@ -1416,7 +1427,7 @@
       const name = liftModelName(cell);
       mesh.userData.liftModel = name;
       loadLiftModel(name).then((scene) => {
-        if (!scene || !mesh.parent) return; // keep the box if the model failed
+        if (!scene || !mesh.parent || mesh.parent!==towerRoot) return; // no late attachment to a retired seed
         const model = scene.clone(true);
         // T37 pivot: centre of the deck bottom, deck 2.4 x 0.46 x 1.9 m.
         model.scale.set(width / 2.4, height / 0.46, 1);
@@ -4474,7 +4485,7 @@
         return {seed,settled:kitSettled,kitPreview:towerKitPreview,templates:kitTemplates.size,models:models.length,
           distinctTreads:platformMeshes.filter(m=>Array.isArray(m.material)&&m.material[2]?.map!==m.material[0]?.map&&m.material[2]!==m.material[3]).length,
           boxes:platformMeshes.filter(m=>!m.geometry.userData.towerGLB).length,
-          hidden:root.hidden,kitSuspended,templateBytes:bytes,proceduralTextures:towerCanvasTextures.size,
+          hidden:root.hidden,kitSuspended,templateBytes:bytes,proceduralTextures:towerCanvasTextures.size,liftTextures:liftTextures.size,
           atlasSource:[...kitSourceAudit.entries()].map(([path,a])=>({path,...a})),
           atlasFlags:kitAtlas?{flipY:kitAtlas.flipY,srgb:towerAtlasSRGB(kitAtlas),encoding:kitAtlas.encoding??null,colorSpace:kitAtlas.colorSpace??null,threeRevision:THREE.REVISION,sampler:towerAtlasSampler(kitAtlas),materialShared:kitMaterial?kitMaterial.map===kitAtlas:null,width:kitAtlas.image?.width,height:kitAtlas.image?.height}:null,
           staticCount:staticModels.length,staticHidden:staticModels.every(m=>!m.visible&&!m.matrixAutoUpdate),staticNoRaycast:noRaycast,
