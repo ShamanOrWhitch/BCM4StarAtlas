@@ -74,6 +74,8 @@
 
 ## Сейчас
 
+- 14.12 — 0.17.332: Calico physical deck binds existing authored T03 floor/wall/trim maps by ship kit (6 kits, 18 source PNGs). Continuous world UVs, three active textures, guarded disposal on close, procedural fallback on missing files; dark tint retained. Exact-source isolated UV test RED 0/1 → GREEN 1/1. Living deck browser probe now requires actual three bound textures on desktop/phone; browser/visual acceptance pending. No new assets or TS bundle changes.
+
 - 14.12 — 0.17.331: Hull Dive/Calico share saved compartment temperature in BCMShipDamage. Fire heats, open hatches exchange heat, powered life support regulates toward 22°C, flood cools; extreme heat/cold injures Crew and blocks safe recovery. Hull HUD and Calico room tooltip/tint read the same state. Owner's ONI: Spaced Out extension to Barotrauma: separate gas species, pressure, ducts/valves, coolant pipes, Cave 3D → Deep Cave 2D colony remain open. Gameplay coefficients provisional, not ideal-gas physics.
 
 - 14.12 — 0.17.330: SupaFlex seed3 at 0.17.324 actual FAIL: room14 13 wins, 2/2 chips, one empty plate and two floor-jammed rock pairs in downloaded end.png. Critic now scores visible permanent rock jams and shortage above chip gain; no solver, no increased depth/tries, no level or physics changes. Native isolated Node 22.16 helper 4/4 PASS exact blob; added source-bound score regression to existing critic suite, full Node/real-input pending. PERF-SPACE 0.17.323 actual Chromium PASS 15.276 FPS vs 6; Calico damage/outfit/net/voyage/coop/clock PASS. AUDIO FREEZE.

@@ -1036,12 +1036,12 @@
       const key=new T.DirectionalLight(0xffedcf,1.35);key.position.set(-6,15,8);scene.add(key);
       const canvas=renderer.domElement;canvas.tabIndex=0;canvas.dataset.calicoLivingCanvas="";
       canvas.setAttribute("aria-label","Палуба корабля: выбрать экипаж, затем клетку");viewport.append(canvas);
-      const resources=new Set();let releaseCargo=null;
+      const resources=new Set();let releaseCargo=null,plateDressing=null;
       function free(root){
         root.traverse(o=>{if(o.geometry)resources.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(m){resources.add(m);for(const v of Object.values(m))if(v?.isTexture)resources.add(v);}});
       }
       function flush(){for(const r of resources)r.dispose?.();resources.clear();}
-      release=()=>{releaseCargo?.();free(scene);flush();renderer.dispose();renderer.forceContextLoss?.();};
+      release=()=>{releaseCargo?.();plateDressing?.dispose();plateDressing=null;free(scene);flush();renderer.dispose();renderer.forceContextLoss?.();};
       const cfg=window.BCMMiniSimConfig||{},catalog=Array.isArray(cfg.shipCatalog)?cfg.shipCatalog:[];
       const ship=catalog.find(s=>s.id===session.shipId),selection=window.BCMMiniCrewSelection;
       const raw=selection?.shipId===session.shipId&&selection.shipFile?.startsWith("mesh/ships/")?selection.shipFile.slice(5):ship?.flight;
@@ -1101,6 +1101,13 @@
       const finish=deck.DECK_FINISH;
       const floorMat=new T.MeshBasicMaterial({color:finish.floor,side:T.DoubleSide}),doorMat=new T.MeshBasicMaterial({color:finish.door,side:T.DoubleSide});
       const wallMat=new T.MeshBasicMaterial({color:finish.wall}),wallEdge=new T.MeshBasicMaterial({color:finish.trim});
+      // Reuse the authored T03 kit already used in Hull Dive. The view owns
+      // exactly three maps, with guarded async load and disposal on close.
+      const kits=window.BCMHoldKits,plateKit=kits?.kitFor(ship||{id:session.shipId});
+      if(kits?.createPlateDressing&&T.TextureLoader){
+        plateDressing=kits.createPlateDressing(T,{floor:floorMat,wall:wallMat,trim:wallEdge});
+        plateDressing.set(plateKit);
+      }
       const gridLines=new T.Group();gridLines.visible=false;scene.add(gridLines);
       const gridMaterial=new T.LineBasicMaterial({color:0x7395a6,transparent:true,opacity:.35});
       const box=(sx,sy,sz,mat,x,y,z)=>{const m=new T.Mesh(new T.BoxGeometry(sx,sy,sz),mat);m.position.set(x,y,z);scene.add(m);return m;};
@@ -1121,7 +1128,7 @@
         }
       }
       function makeFloor(vertices,material){
-        const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(vertices,3));g.computeVertexNormals();
+        const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(vertices,3));g.setAttribute("uv",new T.Float32BufferAttribute(deck.deckPlateUV(vertices,fit),2));g.computeVertexNormals();
         const floor=new T.Mesh(g,material);scene.add(floor);return floor;
       }
       const floor=makeFloor(floorVerts,floorMat);makeFloor(doorVerts,doorMat);
@@ -1420,7 +1427,7 @@
           jobs:actors.map(a=>({id:a.id,phase:construction.job(a)?.phase??null})),
           simulationSeconds:construction.clock(),buildDiagnostics:grid.sites.map(s=>({id:s.id,...construction.diagnostics(s)})),
           resources:{glbLoads,liveMeshes,cargoViews:cargoViews.stats(),geometry:renderer.info.memory.geometries,textures:renderer.info.memory.textures},
-          gridVisible:gridLines.visible, floorBrightness:deck.deckMaterialBrightness(floor.material.color.getHex()),
+          plates:plateDressing?.current()||{},plateKit:plateKit||null,gridVisible:gridLines.visible, floorBrightness:deck.deckMaterialBrightness(floor.material.color.getHex()),
           floorClipClearance:deckY-clip.constant,
           ...staticQA,cursor:{x:rect.left+cx*rect.width,y:rect.top+cy*rect.height}};return lastSnapshot;
       }
@@ -1500,6 +1507,14 @@
             else {const r=canvas.getBoundingClientRect();pick(r.left+cx*r.width,r.top+cy*r.height,slot);}
           }pressed=down;
         }else{pressed=false;backPressed=false;startPressed=false;yPressed=false;navPressed=false;cursor.visible=false;}
+        // A neutral, still dark tint lets the authored plate pattern read
+        // instead of multiplying it by the near-black procedural fallback.
+        const floorTint=floorMat.map?0x50575c:finish.floor;
+        const wallTint=wallMat.map?0x667078:finish.wall;
+        const trimTint=wallEdge.map?0xb07878:finish.trim;
+        if(floorMat.color.getHex()!==floorTint)floorMat.color.setHex(floorTint);
+        if(wallMat.color.getHex()!==wallTint)wallMat.color.setHex(wallTint);
+        if(wallEdge.color.getHex()!==trimTint)wallEdge.color.setHex(trimTint);
         renderer.render(scene,camera);debug=snapshot;
       }
       status.textContent="Палуба · "+models.size+" Crew";raf=requestAnimationFrame(frame);

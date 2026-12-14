@@ -104,3 +104,13 @@ test("Calico cargo retirement supports legacy Three parent.remove and carried so
   assert.equal(props.length,0);assert.equal(socket.children.length,0);assert.equal(scene.children.length,0);assert.equal(p.itemLabel.removed,true);
   adapter.detach(p);
 });
+
+test("Calico deck plate UVs repeat per cell and join at shared edges",()=>{const scope={};vm.runInNewContext(src,scope);const core=scope.BCMCalicoDeckCore;
+  const fit={originX:10,originZ:-3,cellX:2,cellZ:4};
+  const a=core.deckPlateUV([8,0,-5,10,0,-5,10,0,-1],fit);
+  const b=core.deckPlateUV([10,0,-5,12,0,-5,10,0,-1],fit);
+  assert.equal(a.length,6);
+  assert.equal(a[2],b[0]);assert.equal(a[3],b[1]);
+  assert.equal(a[4],b[4]);assert.equal(a[5],b[5]);
+  assert.equal(b[2]-b[0],.25);assert.equal(a[5]-a[3],1);
+});

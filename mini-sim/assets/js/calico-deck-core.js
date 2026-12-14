@@ -272,12 +272,19 @@
     const x=fit.originX+(c.x-5)*fit.cellX,z=fit.originZ+(c.y-9)*fit.cellZ;
     return {minX:x-fit.cellX*.5,maxX:x+fit.cellX*.5,minZ:z-fit.cellZ*.5,maxZ:z+fit.cellZ*.5};
   }
+  // World-aligned UVs keep plate seams continuous across adjacent cells.
+  // Hold floor textures repeat four times in U and once in V.
+  function deckPlateUV(vertices,fit){
+    const uv=[];
+    for(let i=0;i<vertices.length;i+=3)uv.push((vertices[i]-fit.originX)/(4*fit.cellX),(vertices[i+2]-fit.originZ)/fit.cellZ);
+    return uv;
+  }
   function deckMaterialBrightness(hex){
     return (.2126*((hex>>16)&255)+.7152*((hex>>8)&255)+.0722*(hex&255))/255;
   }
   function propScreenScale(height){return Math.max(1,22/Math.max(1,height));}
   root.BCMCalicoDeckCore = Object.freeze({
-    DECK_FINISH,fitDeckSection,deckCellBounds,deckMaterialBrightness,propScreenScale,
+    DECK_FINISH,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,
     DECK_PROPS,DECK_PROP_FILES,propBlocked,livingCameraSpan,crewScreenScale,
     WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,walkPath,createWalkCrew,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare

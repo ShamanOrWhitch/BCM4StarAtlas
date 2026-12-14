@@ -18,6 +18,7 @@ try{
     await page.locator('[data-calico-entry="start"]').click();
     await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.actors.length>=2);
     const canvas=page.locator("[data-calico-living-canvas]");await canvas.waitFor();
+    await page.waitForFunction(()=>Object.keys(window.BCMCalicoLivingQA?.()?.plates||{}).length===3);
     const before=await page.evaluate(()=>window.BCMCalicoLivingQA()),a=before.actors[0];
     const box=await canvas.boundingBox(),vp=page.viewportSize();
     assert.ok(box.width>=vp.width*.9&&box.height>=vp.height*.9,"canvas occupies viewport");
@@ -26,6 +27,7 @@ try{
     for(const room of ["bridge","medbay","turret","power","workshop","cargo"])assert.ok(before.props.some(p=>p.room===room&&p.file.endsWith(".glb")),"missing prop "+room);
     assert.equal(before.gridVisible,false,"grid hidden before orders");
     assert.ok(before.floorBrightness<.35,"dark metal floor "+before.floorBrightness);
+    for(const role of ["floor","wall","trim"])assert.equal(before.plates[role],"hold-plate:"+before.plateKit+"/"+role);
     assert.ok(before.floorClipClearance>.05,"shell clipped below the walking surface");
     for(const room of before.rooms){
       const r=room.frame,h=before.bodyFrame;
