@@ -414,3 +414,16 @@ test("Hull gunner uses actual exterior simulation, never a synthetic target or f
   assert.match(mini, /window\.BCMiniSimGunShot = gunnerShot/);
   assert.match(css, /#bcm-hull-dive:not\(\[data-hull-input="touch"\]\) \[data-hull-controls\]\{display:none!important\}/);
 });
+test("manual Settings hint is explicit and automatic intros still use the once gate",()=>{
+  assert.match(mini,/if \(!operatorDialog \|\| !claimControlIntro\(level\)\) return false;\s*return presentControlsDialog\(level, assignedKind\)/);
+  assert.match(mini,/show\.setAttribute\("data-setting", "showControlHint"\)/);
+  assert.match(mini,/show\.addEventListener\("click", \(\) => \{[\s\S]*?presentControlsDialog\(level\)/);
+  const src=mini.slice(mini.indexOf("  function hideControlsFor("),mini.indexOf("  function renderOperatorCopy("));
+  let hidden=0;
+  const check=new Function("hideOperatorDialog",src+"\nlet activeControlsLevel='hull';return {hideControlsFor,set:v=>activeControlsLevel=v};")(()=>hidden++);
+  check.hideControlsFor("warp");assert.equal(hidden,0);
+  check.hideControlsFor("hull");assert.equal(hidden,1);
+  check.set(null);check.hideControlsFor("hull");assert.equal(hidden,1);
+  assert.match(warp,/function closeOverlay\(restoreMain\) \{\s*window\.BCMDialogue\?\.hideControlsFor\?\.\("warp"\)/);
+  assert.match(warp,/window\.BCMHullDive\.open\(\(\) => \{\s*window\.BCMDialogue\?\.hideControlsFor\?\.\("hull"\)/);
+});

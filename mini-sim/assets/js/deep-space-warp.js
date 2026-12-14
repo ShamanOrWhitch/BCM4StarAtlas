@@ -2304,6 +2304,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     }
 
     function closeOverlay(restoreMain) {
+      window.BCMDialogue?.hideControlsFor?.("warp");
       state.arrivalPending=null;
       state.tubeSucceeded=false;
       const keepAsteroid = !!(state.maze && state.maze.active);
@@ -2840,6 +2841,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       window.BCMiniSimAPI?.requestFlightPointerLock?.();
 
       window.BCMHullDive.open(() => {
+        window.BCMDialogue?.hideControlsFor?.("hull");
         state.hullOpen = false;
         root.classList.remove("bcm-hull-interior-active");
         window.dispatchEvent(new Event("resize"));

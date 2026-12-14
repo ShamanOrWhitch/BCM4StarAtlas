@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.324",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.325",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.324",
+      title: "SPACE LABYRINTH — 0.17.325",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -159,6 +159,7 @@
   let operatorDialogTimer = 0;
   let stopWatchingControls = null;
   let updateControlsCopy = null;
+  let activeControlsLevel = null;
   let refreshSettingsControls = null;
   let stopSettingsControls = null;
 
@@ -279,6 +280,11 @@
     stopWatchingControls?.();
     stopWatchingControls = null;
     updateControlsCopy = null;
+    activeControlsLevel = null;
+  }
+
+  function hideControlsFor(level) {
+    if (activeControlsLevel === level) hideOperatorDialog();
   }
 
   function renderOperatorCopy(message, choices) {
@@ -437,11 +443,18 @@
   function showControlsDialog(level, assignedKind) {
     level = String(level || "").toLowerCase();
     if (!operatorDialog || !claimControlIntro(level)) return false;
+    return presentControlsDialog(level, assignedKind);
+  }
+
+  // Manual reference from Settings is deliberate, not a repeat automatic intro.
+  function presentControlsDialog(level, assignedKind) {
+    if (!operatorDialog || !CONTROL_INTRO_LEVELS.includes(level)) return false;
     const device = window.BCMInputDevice;
     device?.now();
     const { message, choices } = controlsCopy(level, assignedKind);
     // Keep all control prompts next to Panda's face. Never open a second panel on the right.
     showOperatorDialog("ПАНДА", message, choices, "panda.mp4", controlIntroDuration(message));
+    activeControlsLevel = level;
     updateControlsCopy = () => {
       const next = controlsCopy(level, assignedKind);
       if (operatorMessage.textContent === next.message) return;
@@ -473,7 +486,8 @@
     showOperator: showOperatorDialog,
     hideOperator: hideOperatorDialog,
     showControls: showControlsDialog,
-    hideControls: hideControlsDialog
+    hideControls: hideControlsDialog,
+    hideControlsFor
   };
   applyLanguage();
 
@@ -7397,13 +7411,22 @@
         select.appendChild(option);
       }
       label.append(heading, select);
-      controls.append(label, copy);
+      const show = document.createElement("button");
+      show.type = "button";
+      show.setAttribute("data-setting", "showControlHint");
+      show.addEventListener("click", () => {
+        const level = select.value;
+        if (settings.open) toggleSettings();
+        presentControlsDialog(level);
+      });
+      controls.append(label, copy, show);
       const anchor = settingsRoot.querySelector('[data-setting="checkVideos"]');
       if (anchor) anchor.before(controls);
       else settingsRoot.querySelector(".bcm-mini-sim-settings-card")?.appendChild(controls);
       refreshSettingsControls = () => {
         const en = interfaceLanguage === "en";
         heading.textContent = en ? "Controls · " : "Управление · ";
+        show.textContent = en ? "Show hint" : "Показать подсказку";
         const names = en ? ["Flight", "Warp", "Hold", "Ring", "Tower", "Island", "Bike", "Dance", "Race", "SupaFlex", "Orbis"] : ["Полёт", "Warp", "Трюм", "Ring", "Башня", "Остров", "Байк", "Танец", "Гонка", "SupaFlex", "Орбис"];
         Array.from(select.options).forEach((option, i) => { option.textContent = names[i]; });
         copy.textContent = controlsCopy(select.value).message;
@@ -8574,7 +8597,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.324") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.325") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

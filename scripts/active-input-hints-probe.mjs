@@ -74,7 +74,16 @@ const pad = (page, values) => page.evaluate((values) => Object.assign(window.qaP
 const key = (page, code = "KeyJ") => page.evaluate((code) => {
   window.dispatchEvent(new KeyboardEvent("keydown", { code, key: code.slice(3).toLowerCase(), bubbles: true }));
 }, code);
-const help = (page, scene) => page.evaluate((scene) => window.BCMDialogue.showControls(scene), scene);
+const autoHelp = (page, scene) => page.evaluate((scene) => window.BCMDialogue.showControls(scene), scene);
+async function help(page, scene) {
+  // Manual help is the real Settings action; auto Panda remains once per mechanic.
+  await page.keyboard.press("Enter");
+  const settings = page.locator(".bcm-mini-sim-settings");
+  await settings.waitFor({state:"visible"});
+  await settings.locator('[data-setting="controlLevel"]').selectOption(scene);
+  await settings.locator('[data-setting="showControlHint"]').click();
+  await settings.waitFor({state:"hidden"});
+}
 const touch = (page) => page.evaluate(() => {
   window.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", bubbles: true, cancelable: true }));
 });
@@ -143,17 +152,19 @@ async function redCases(page) {
   const connected = await hint(page);
   await pad(page, { axis: 0.6 });
   await settle();
-  const afterHold = await hintMatching(page, /LB takes/);
+  const afterHold = await hintMatching(page, /LB leaves or takes a post/);
   const holdButton = (await hold.locator("[data-hull-exit]").innerText()).trim();
   check("R2", "open Hull Dive changes from F to gamepad and labels the R3 exit",
-    /F at a part/.test(beforeHold) && beforeHold === connected && /LB takes/.test(afterHold) && /· R3$/.test(holdButton),
+    /F at a part/.test(beforeHold) && beforeHold === connected && /LB leaves or takes a post/.test(afterHold) && /· R3$/.test(holdButton),
     { before: beforeHold, connected, after: afterHold, exit: holdButton });
 
   await pad(page, { axis: 0 });
   await page.keyboard.press("u");
   await hold.waitFor({ state: "detached" });
+  check("R2b", "closing Hold dismisses only its own Panda hint", !/Hold:/.test(await hint(page) || ""), await hint(page));
   await key(page);
   await settle();
+  check("R3a", "automatic flight introduction does not repeat", await autoHelp(page, "flight") === false, await hint(page));
   await help(page, "flight");
   const first = await hint(page);
   await pad(page, { axis: 0.6 });
@@ -274,19 +285,20 @@ async function desktopChecks(page) {
     idle === 0 && overlap === 1 && afterClose === 0 && r3Opened && r3Closed && startOpened && yOpened && rtFired && prevented === 0,
     { uRoundTrip: overlap === 1 && afterClose === 0, r3Opened, r3Closed, startOpened, yOpened, shots, prevented });
 
+  await help(page, "hull");
   await page.keyboard.press("u");
   await hold.waitFor();
   await settle();
   await pad(page, { axis: 0.6 });
   await settle();
-  const padText = await hintMatching(page, /LB takes/);
+  const padText = await hintMatching(page, /LB leaves or takes a post/);
   const padExit = await button.innerText();
   await page.keyboard.press("a");
   await settle();
   const keyText = await hintMatching(page, /F at a part/);
   const keyExit = await button.innerText();
   check("A8", "the live hold changes its Panda hint and exit label back on a real movement key",
-    /LB takes/.test(padText) && /· R3$/.test(padExit) && /F at a part/.test(keyText) && /· U$/.test(keyExit),
+    /LB leaves or takes a post/.test(padText) && /· R3$/.test(padExit) && /F at a part/.test(keyText) && /· U$/.test(keyExit),
     { padText, padExit, keyText, keyExit });
   skip("A8 remaining consumers", "First Planet, Orbis, Tower and Crew Core are scoped to steps 3–5");
   await pad(page, { axis: 0 });
@@ -315,7 +327,7 @@ async function desktopChecks(page) {
 async function startupAndTouchChecks() {
   const held = await newPage({ held: true });
   try {
-    await help(held, "flight");
+    await autoHelp(held, "flight");
     await settle();
     const initial = await signal(held);
     const count = await held.evaluate(() => window.qaDeviceEvents.length);
@@ -337,7 +349,7 @@ async function startupAndTouchChecks() {
   try {
     await key(mobile);
     await settle();
-    await help(mobile, "flight");
+    await autoHelp(mobile, "flight");
     const first = await hint(mobile);
     await touch(mobile);
     await settle();
