@@ -60,3 +60,22 @@ test("transition probe reads actual Tower detail and verifies a live rendered is
   assert.match(runner,/getByRole\("button", \{name:"Start", exact:true\}\)\.click/);
   assert.match(runner,/getByText\(\/Монеты/);
 });
+
+test("surface cache follows effective Crew identities, not Tower progress or unused reserves", async () => {
+  const loader=await read("mini-sim/first-planet/loader.js");
+  const a=loader.indexOf("    function surfaceContext(context) {"),b=loader.indexOf("    function prepare(context) {",a);
+  assert.ok(a>=0&&b>a);
+  const {surfaceContext,contextKey}=new Function(loader.slice(a,b)+"\nreturn {surfaceContext,contextKey};")();
+  const source={entryMode:"tower",mode:"multi",seed:7,sessionId:"s",sessionSeed:9,planet:"akenat",players:[{player:1,finished:true},{player:2,finished:true}],crew:[{mint:"a",displayName:"A",spec:"MUD"},{id:"b",name:"B",species:"Ustur"},{id:"reserve"}]};
+  const c=surfaceContext(source);
+  assert.deepEqual(c.players.map(p=>[p.id,p.name,p.species,p.finished]),[["a","A","MUD",true],["b","B","Ustur",true]]);
+  assert.equal(source.players[0].id,undefined,"input context remains unchanged");
+  assert.equal(contextKey(c),contextKey(surfaceContext({...source,preload:true,players:[{player:1,finished:false},{player:2}],crew:[...source.crew.slice(0,2),{id:"different-reserve"}]})));
+  assert.notEqual(contextKey(c),contextKey(surfaceContext({...source,crew:[{...source.crew[0],spec:"Punaab"},source.crew[1]]})));
+  assert.notEqual(contextKey(c),contextKey(surfaceContext({...source,mode:"single"})));
+  const direct={entryMode:"atmosphere",planet:"orbis",sessionId:"s",players:[{id:"a",name:"A",species:"Human"}],arrivalShip:{id:"ship",file:"ship.glb",length:10}};
+  assert.notEqual(contextKey(surfaceContext(direct)),contextKey(surfaceContext({...direct,players:[{id:"b",name:"B",species:"Ustur"}]})));
+  assert.notEqual(contextKey(direct),contextKey({...direct,arrivalShip:{...direct.arrivalShip,length:20}}));
+  assert.match(loader,/const nextContext = surfaceContext\(context\);\s*const key = contextKey\(nextContext\);/);
+  assert.match(loader,/if \(nextContext && typeof nextContext === "object"\) planetContext = nextContext;/);
+});

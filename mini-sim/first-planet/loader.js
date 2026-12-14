@@ -60,17 +60,30 @@
     let mounted = false;
     let planetContext = null;
     let preparedKey = null;
-    // A cached surface renderer is bound to its actual party and incoming
-    // hull, not just its terrain seed. A revised landing must remount it.
+    // A cached surface renderer is bound to the effective party and incoming
+    // hull, not just its terrain seed. Compare the same data that mount reads.
+    function surfaceContext(context) {
+      if (!context || typeof context !== "object") return context;
+      if (context.entryMode !== "tower" || !Array.isArray(context.crew) || !context.crew.length) return context;
+      const players = context.crew.slice(0, context.mode === "multi" ? 2 : 1).map((member, index) => ({
+        ...context.players?.[index], ...member,
+        id: member.id || member.mint,
+        name: member.name || member.displayName || member.crewName,
+        species: member.species || member.spec
+      }));
+      return { ...context, players };
+    }
     const contextKey = c => JSON.stringify([
-      c?.planet, c?.seed, c?.sessionId, c?.planetSeed, c?.raceSeed, c?.mode,
-      c?.entryMode, c?.arrivalShip?.id, c?.arrivalShip?.file,
+      c?.planet, c?.seed, c?.sessionId, c?.sessionSeed, c?.planetSeed, c?.raceSeed, c?.mode,
+      c?.entryMode, c?.startMode, c?.sector?.x, c?.sector?.y,
+      c?.arrivalShip?.id, c?.arrivalShip?.file, c?.arrivalShip?.name, c?.arrivalShip?.length, c?.arrivalShip?.nose,
       c?.arrivalShip?.parkedFile, c?.arrivalShip?.flightFile,
-      (Array.isArray(c?.crew) ? c.crew : []).map(p => [p?.id, p?.mint, p?.image, p?.species])
+      (Array.isArray(c?.players) ? c.players : []).map(p => [p?.id, p?.mint, p?.name, p?.image, p?.species, p?.spec])
     ]);
 
     function prepare(context) {
-      const key = contextKey(context);
+      const nextContext = surfaceContext(context);
+      const key = contextKey(nextContext);
       if (preparePromise) {
         if (key === preparedKey) return preparePromise;
         const pending = preparePromise;
@@ -81,13 +94,7 @@
           return prepare(context);
         }).catch(error => { status.hidden = false; status.textContent = String(error?.message || error); return false; });
       }
-      if (context && typeof context === "object") {
-        // Tower supplies progress rows in players and actual identities in crew.
-        // Keep both so the surface receives the same selected pilots and species.
-        planetContext = context.entryMode === "tower" && Array.isArray(context.crew)
-          ? { ...context, players: context.crew.slice(0, context.mode === "multi" ? 2 : 1).map((member, index) => ({ ...context.players?.[index], ...member })) }
-          : context;
-      }
+      if (nextContext && typeof nextContext === "object") planetContext = nextContext;
       preparedKey = key;
       const live = !(context && context.preload === true);
       host.hidden = false;
