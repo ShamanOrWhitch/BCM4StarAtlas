@@ -853,6 +853,66 @@
     return new THREE.CanvasTexture(cv);
   }
 
+  // Wrecks contain one physically reachable salvage capsule each. Select
+  // a free approach outside the wreck hull and other seeded obstacles.
+  function planSalvage(info,plan,claimed) {
+    var obstacles=plan.rocks.concat(plan.features,plan.lurkers||[]), result=[];
+    plan.features.forEach(function(f,i){
+      if(f.kind!=="wreck"&&f.kind!=="hulk")return;
+      var id=String(info.seed>>>0)+":"+i;
+      if(claimed[id]===true)return;
+      var offset=f.size*.35+14;
+      for(var axis of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){
+        var x=f.x+axis[0]*offset,y=f.y+axis[1]*offset,z=f.z+axis[2]*offset;
+        if(obstacles.some(function(o){return Math.hypot(o.x-x,o.y-y,o.z-z)<o.size*.45+8;}))continue;
+        if(result.some(function(o){return Math.hypot(o.x-x,o.y-y,o.z-z)<12;}))continue;
+        result.push({id:id,x:x,y:y,z:z,quantity:f.kind==="hulk"?2:1,progress:0});
+        break;
+      }
+    });
+    return result;
+  }
+  function salvageStep(c,ship,dt) {
+    var p=ship.position,v=ship.velocity;
+    var distance=Math.hypot(c.x-p.x,c.y-p.y,c.z-p.z);
+    var speed=v?Math.hypot(v.x,v.y,v.z):Infinity;
+    if(distance>6||speed>4.5||!Number.isFinite(speed)||!Number.isFinite(dt)||dt<=0){
+      c.progress=0;return false;
+    }
+    c.progress=Math.min(1.5,c.progress+Math.min(dt,.1));
+    return c.progress>=1.5;
+  }
+  function buildSalvage(THREE,mine) {
+    var session=root.BCMMiniSimSession;
+    var claims=session?(session.sectorSalvage||(session.sectorSalvage={})):mine.salvageClaims||{};
+    mine.salvageClaims=claims;
+    mine.salvage=planSalvage(mine.info,mine.plan,claims);
+    mine.salvage.forEach(function(c){
+      var mesh=new THREE.Mesh(new THREE.BoxGeometry(2.4,1.8,2.4),
+        new THREE.MeshStandardMaterial({color:0x77e4d0,emissive:0x246e65,roughness:.45,metalness:.5}));
+      mesh.userData.own=true;mesh.name="sector-salvage-capsule";mesh.position.set(c.x,c.y,c.z);
+      mine.group.add(mesh);c.obj=mesh;
+    });
+  }
+  function updateSalvage(dt,ship,D) {
+    if(!live.salvage)return;
+    live.salvage=live.salvage.filter(function(c){
+      if(c.obj)c.obj.rotation.y+=dt*.8;
+      var distance=Math.hypot(c.x-ship.position.x,c.y-ship.position.y,c.z-ship.position.z);
+      var ready=salvageStep(c,ship,dt);
+      if(distance<28&&!c.near){say("КАПСУЛА · ПОДОЙДИТЕ МЕДЛЕННО И УДЕРЖИВАЙТЕ ПОЗИЦИЮ");c.near=true;}
+      if(distance>32)c.near=false;
+      if(!ready||!D||typeof D.addToolkits!=="function")return true;
+      if(live.salvageClaims[c.id]!==true){
+        D.addToolkits(c.quantity,"wreck-salvage");
+        live.salvageClaims[c.id]=true;
+        say("ГРУЗ ПОДНЯТ · +"+c.quantity+" TOOLKIT");
+      }
+      if(c.obj){live.group.remove(c.obj);releaseSectorTree(c.obj,false);}
+      return false;
+    });
+  }
+
   function clear() {
     if (!live) return;
     var scene = live.runtime && live.runtime.scene;
@@ -983,6 +1043,7 @@
       });
       if (f.kind === "giant") mine.rocks.push({ kind:f.kind, x: f.x, y: f.y, z: f.z, r: f.size * 0.45, obj: null, spin: 0 });
     });
+    buildSalvage(THREE,mine);
     buildClouds(THREE, mine);
     applyAtmosphere(THREE,mine);
     buildLurkers(THREE, mine, group);
@@ -1259,6 +1320,7 @@
     });
     updateLurkers(dt, THREE, ship, D);
     updateRockShots(dt);
+    updateSalvage(dt,ship,D);
     if (!live) return;
     for (var i = live.bolts.length - 1; i >= 0; i -= 1) {
       var b = live.bolts[i];
@@ -1453,6 +1515,7 @@
         z: position.z, radius: radius || 0, hp: hp == null ? null : hp, solid: !!solid });
     }
     if (ship) add(ship, "player", ship.position, 3, null);
+    (live.salvage||[]).forEach(function(c){add(c,"salvage",c,2,null,false);});
     live.rocks.forEach(function (r) {
       if (!r.broken && r.r > 0) add(r, r.kind || "obstacle", r, r.r, null, true);
     });
@@ -1476,6 +1539,8 @@
     unfoldAt: unfoldAt,
     lurkerWakes: lurkerWakes,
     rockHitsToBreak: rockHitsToBreak,
+    planSalvage: planSalvage,
+    salvageStep: salvageStep,
     firstRockContact: firstRockContact,
     rockResponse: rockResponse,
     SMALL_ROCK: SMALL_ROCK,
@@ -1490,6 +1555,7 @@
       return { kind: live.info.kind, rocks: live.rocks.length, placed: live.rocks.filter(function (r) { return r.obj; }).length, pirates: alive.length,
         frames: live.frames || 0, attack: piratesAttack(shipInfo(), alive.length), nearest: near === Infinity ? null : Math.round(near),
         near: !!live.near, nearPlaced: !!live.nearPlaced, broken: live.broken || 0,
+        salvage:(live.salvage||[]).map(function(c){return {id:c.id,x:c.x,y:c.y,z:c.z,progress:c.progress,quantity:c.quantity};}),
         oniPlanned: (live.near || []).map(function (b) { return b.libraryModel; }).filter(Boolean),
         oniModels: live.rocks.map(function (r) { return r.obj && r.obj.userData.oniLibraryModel; }).filter(Boolean),
         atmospherePlan: live.plan?.atmosphere || null,

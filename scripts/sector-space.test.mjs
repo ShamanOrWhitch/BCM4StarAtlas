@@ -321,3 +321,17 @@ function checkRockShotSurface(src){
  return [first.rock===large,Math.abs(first.wait-15/170)<1e-9,second.rock===small,Math.abs(second.wait-19/170)<1e-9,live.shots.length===0];
 }
 test("Laser reaches the nearest rock surface first, not the nearest center",()=>{assert.deepEqual(checkRockShotSurface(readFileSync(new URL("../mini-sim/assets/js/sector-space.js",import.meta.url),"utf8")),[true,true,true,true,true]);});
+
+test("Wreck salvage requires slow physical approach, sustained pickup and does not respawn on sector return",()=>{
+ const S=page().BCMSectorSpace,info={seed:81};
+ const wreck={kind:"wreck",x:0,y:0,z:0,size:30},blocker={x:24.5,y:0,z:0,size:8};
+ const plan={rocks:[blocker],features:[wreck],lurkers:[]},claimed={};
+ const [c]=S.planSalvage(info,plan,claimed);assert.ok(c);assert.ok(c.x<0);
+ const ship={position:{x:c.x,y:c.y,z:c.z},velocity:{x:8,y:0,z:0}};
+ for(let i=0;i<20;i++)assert.equal(S.salvageStep(c,ship,.1),false);
+ ship.velocity.x=0;for(let i=0;i<10;i++)assert.equal(S.salvageStep(c,ship,.1),false);
+ ship.position.x+=20;assert.equal(S.salvageStep(c,ship,.1),false);assert.equal(c.progress,0);
+ ship.position.x=c.x;let ready=false;for(let i=0;i<16;i++)ready=S.salvageStep(c,ship,.1);
+ assert.equal(ready,true);claimed[c.id]=true;assert.equal(S.planSalvage(info,plan,claimed).length,0);
+ assert.equal(S.planSalvage({seed:82},plan,claimed).length,1);
+});
