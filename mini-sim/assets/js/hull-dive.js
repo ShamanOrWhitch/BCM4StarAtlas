@@ -1401,6 +1401,7 @@
       // toolkit per 50; without toolkits only a temporary patch). The pilot at the helm cannot.
       const mending = [];
       const worked = new Set();
+      const repairWorkers = new Set();
       players.forEach((player, index) => {
         if (!inputs[index].repair || index === helmOwner || postOf(index) || !D) { repairTargets[index] = null; return; }
         let target = repairTargets[index] && D.part(repairTargets[index]);
@@ -1415,13 +1416,13 @@
         if (worked.has(target.id)) return;
         worked.add(target.id);
         const r = D.repair(target.id, dt);
-        if (r) mending.push({ part: target, r, index });
+        if (r) { repairWorkers.add(index); mending.push({ part: target, r, index }); }
       });
       // Pointer emergency work has already been applied by the shared scheduler.
       if (pointerInteraction && pointerInteraction.action === "repair" && D && pointerInteraction.partId) {
         const target = D.part(pointerInteraction.partId);
         const index = pointerInteraction.playerIndex, player = players[index];
-        const r = target && player && !player.recovering && !player.survival?.read()?.incapacitated && index !== helmOwner && !postOf(index) && !emergencyWorkers.has(index)&&!towing.has(index)&& D.canReach(target, player.x, player.y) && !worked.has(target.id)
+        const r = target && player && !player.recovering && !player.survival?.read()?.incapacitated && index !== helmOwner && !postOf(index) && !emergencyWorkers.has(index)&&!towing.has(index)&&!repairWorkers.has(index)&& D.canReach(target, player.x, player.y) && !worked.has(target.id)
           ? D.repair(target.id, dt) : null;
         if (r) { worked.add(target.id); mending.push({ part: target, r, index }); }
       }
