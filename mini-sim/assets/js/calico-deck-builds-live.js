@@ -82,7 +82,7 @@
           }
           return;
         }
-        if(delivered<def.scrap){j.phase="fetch-scrap";source(a,"scrap",s);return;}
+        if(delivered<def.scrap){j.phase="fetch-scrap";if(!source(a,"scrap",s))j.reason="missing-scrap";return;}
         j.phase="build";if(!approach(a,s))return;
         const occupied=clearFootprint(s,a);
         // Do not solidify across a previously issued walking route. Let that

@@ -226,3 +226,6 @@ test("BUILD-02 follow-up: construction waits for crew entering the footprint on 
   assert.equal(s.status,"built");assert.ok(!s.cells.some(c=>c.x===b.cell.x&&c.y===b.cell.y));
   assert.deepEqual(t.stock(),{...before,scrap:before.scrap-def.scrap});
 });
+
+
+test("Missing construction material reports a waiting reason without spending stock",()=>{const f=fixture();f.items.splice(f.items.findIndex(i=>i.type==="scrap"),1);const site=f.l.place(f.a,"hydro_bed",D.walkCell(7,11));assert.ok(site);f.step();assert.equal(f.l.waitReason(site),"missing-scrap");assert.equal(site.progress,0);});
