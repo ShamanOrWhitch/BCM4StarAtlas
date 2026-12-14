@@ -86,7 +86,22 @@ test("posts are taken with X, not stood near; the gunner aims, the pilot fires s
   assert.match(hold, /D\.setShieldFocus\(/, "the shields crew cannot choose a compartment");
   const sim = read("mini-sim/assets/js/mini-sim.js");
   assert.match(sim, /function pilotShot\(/, "the pilot has no shot of his own");
-  assert.match(sim, /detail\.aim/, "the gunner's shot ignores the aim");
+  assert.match(sim, /gunnerShot\(event\.detail\?\.aim, event\.detail\?\.power \?\? 1\)/, "legacy gunner event must pass the aim");
+  assert.match(hold, /BCMiniSimGunShot\?\.\(\{ yaw: gunAim\.yaw, pitch: gunAim\.pitch \}, gunPower\)/);
+  const from=sim.indexOf("function gunnerShot("),to=sim.indexOf("let shipClassShared",from);
+  assert.ok(from>=0&&to>from);
+  const calls=[],events={},window={addEventListener:(name,fn)=>{events[name]=fn;},BCMShipDamage:{effects:()=>({guns:.8}),electricalPower:()=>.5}};
+  const api=Function("window","shipBolt","tactics","let running=true;"+sim.slice(from,to)+";return {gunnerShot,pilotShot,stop(){running=false;}}")(window,(...args)=>{calls.push(args);return {};},{});
+  const aim={yaw:.4,pitch:-.3};
+  assert.equal(api.gunnerShot(aim,.6),true);
+  assert.deepEqual(calls[0],[aim,.6,0x74efff,"ship-gun-bolt"]);
+  events["bcm:ship-gun"]({detail:{aim,power:.7}});
+  assert.deepEqual(calls[1],[aim,.7,0x74efff,"ship-gun-bolt"]);
+  assert.equal(api.pilotShot(),true);
+  assert.deepEqual(calls[2],[{yaw:0,pitch:0},.4,0xffd27a,"ship-pilot-bolt"]);
+  assert.equal(api.pilotShot(),false);
+  assert.equal(api.gunnerShot(aim,.1),false);
+  api.stop();assert.equal(api.gunnerShot(aim,.8),false);assert.equal(calls.length,3);
 });
 
 // Owner 30.11.2026: "в трюме кораблём управляет тот, кто за штурвалом … отключается управление, если он отходит от
@@ -115,4 +130,19 @@ test("repair at a spot takes the broken part within reach before a whole one, a 
   assert.equal(D.partAt(-4.75, -1.43).id, "nose-low", "by the whole helm, repair does not reach the breach");
   D.part("nose-low").condition = 100; D.part("nose-low").breach = 0;
   assert.equal(D.partAt(-4.75, -1.43).id, "helm", "with nothing broken, the nearest part is not taken");
+});
+
+test("hold gun spends ammunition only after the exterior accepts the aimed shot",()=>{
+  const hold=read("mini-sim/assets/js/hull-dive.js");
+  const from=hold.indexOf("function fireWeapon("),to=hold.indexOf("function roomAt(",from);
+  assert.ok(from>=0&&to>from);
+  const p={x:0},calls=[];
+  const window={BCMShipDamage:{postPower:()=>.7},BCMiniSimGunShot:(aim,power)=>{calls.push([aim,power]);return false;}};
+  const gun=Function("window","players","notifyStatus","say","postOf",
+    "let ammo=3,maxAmmo=3,shotCooldown=0,helmOwner=-1;const gunAim={yaw:.5,pitch:-.25};"+hold.slice(from,to)+";return {fireWeapon,ammo:()=>ammo,cooldown:()=>shotCooldown}")(
+    window,[p],()=>{},(a,b)=>b,()=>"gun");
+  gun.fireWeapon(p);assert.equal(gun.ammo(),3);assert.equal(gun.cooldown(),0);
+  assert.deepEqual(calls[0],[{yaw:.5,pitch:-.25},.7]);
+  window.BCMiniSimGunShot=()=>true;gun.fireWeapon(p);assert.equal(gun.ammo(),2);assert.equal(gun.cooldown(),.42);
+  window.BCMShipDamage.postPower=()=>.1;gun.fireWeapon(p);assert.equal(gun.ammo(),2);
 });

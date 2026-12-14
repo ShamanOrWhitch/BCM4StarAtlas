@@ -67,8 +67,10 @@ test("a crew member at the radar sees a jump further around the ship", () => {
 test("the hold mans the posts from where the crew stands; the flight shows the shields and the gun's shots", () => {
   const hold = read("mini-sim/assets/js/hull-dive.js");
   assert.match(hold, /D\.setPosts\(/, "the hold never tells the ship who stands at which post");
-  assert.match(hold, /bcm:ship-gun/, "a shot from the hold's gun never leaves the ship");
+  assert.match(hold, /BCMiniSimGunShot\?\.\(\{ yaw: gunAim\.yaw, pitch: gunAim\.pitch \}, gunPower\)/, "a shot from the hold's gun never leaves the ship");
   const sim = read("mini-sim/assets/js/mini-sim.js");
   assert.match(sim, /postPower\("shields"\)/, "the ship outside shows no shields");
-  assert.match(sim, /bcm:ship-gun/, "the ship outside never fires the hold's gun");
+  assert.match(sim, /window\.BCMiniSimGunShot = gunnerShot;/, "the exterior never registers the hold gun");
+  assert.match(sim, /return !!shipBolt\(aim, Math\.max\(0\.2, Math\.min\(1, Number\(power\)\)\), 0x74efff, "ship-gun-bolt"\)/);
+  assert.match(sim, /new CustomEvent\("bcm:ship-shot", \{ detail: \{ from:/, "the exterior does not dispatch physical shot data");
 });

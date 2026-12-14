@@ -74,6 +74,8 @@
 
 ## Сейчас
 
+- 14.12 — Runtime-1/7 turret: current synchronous exterior gun contract, aimed gunner vs straight pilot, legacy event compatibility, power/cooldown guards and ammo only on accepted exterior shot. JS fixture RED 0/2 → GREEN 3/3; native CI pending. 0.17.311.
+
 - 14.12 — Runtime-2: deterministic stream resume, physical Tower exit/retry, race course and Orbis return hull validation; actual seed/exit/snapshot checks. JS fixture RED 0/4 → GREEN 7/7 (targeted; native CI pending). 0.17.310.
 
 - 14.12 — Runtime-1 Crew ledge: physical pull-up test checks scaled grip, .72s mantle, bounded motion, foot clearance, lost support and solid obstruction; preserves hold/drop and pose checks. JS fixture RED 0/1 → GREEN 1/1; native/browser pending. 0.17.309.
@@ -172,7 +174,7 @@
 
 - Asset gate: 6 ring-comic текстур явно зарегистрированы (RED 6 → GREEN 0 на целевом fixture); полный regression ожидает проверки CI.
 
-- `main`: Mini-Sim 0.17.310 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
+- `main`: Mini-Sim 0.17.311 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
 - Автопилот: связной Claude каждые 15 минут (двигает Dr GPT, пишет журнал, пушит). Dr Sol (Codex) — смены 06:02 и 18:02, около 2,5 ч.
 - Приоритет владельца: локальная игра вдвоём, включая стратегию Calico. На палубе Calico можно выбрать двух игроков, каждый ведёт своего члена экипажа. P1 отдаёт приказы мышью, P2 своим курсором на геймпаде. NET-2 остаётся отдельной проверкой.
 
