@@ -1563,7 +1563,7 @@ function warpNearbySectors(core, x, y, jumps) {
       landing: kind === "planet" ? warpNearbyLandingStatus(planet) : "n/a"
     });
   };
-  (core.landmarks || []).forEach(function (mark) { push(mark, "planet"); });
+  (core.landmarks || []).forEach(function (mark) { push(mark, mark.story?"story":"planet"); });
   (core.css || []).forEach(function (css) {
     push({ id: css.id || css.faction, name: css.name || css.faction, x: css.x, y: css.y }, "station");
   });
@@ -1584,7 +1584,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     var dist = item.jumps === 1 ? "1 прыжок" : item.jumps + " прыжка";
     var tail = item.kind === "planet"
       ? (item.landing === "in-game" ? "посадка в игре" : "нужна привязка")
-      : "станция";
+      : item.kind === "story" ? "сюжетный маршрут" : "станция";
     return item.name + " · " + where + " · " + dist + " · " + tail;
   };
   return {
@@ -1647,6 +1647,12 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const sageSystem = window.BCMSageMapCore && Number.isFinite(x) && Number.isFinite(y)
         ? window.BCMSageMapCore.systemForSector(x, y)
         : null;
+      const storyMark=window.BCMSageMapCore?.storyAt?.(x,y);
+      if(storyMark){
+        const visited=window.BCMSageMapCore.storyDiscoveries()[storyMark.id]===true;
+        addKnownLocation({id:"sirius-route",name:"Сириус · сюжетный маршрут",kind:"story",detail:(visited?"Сектор посещён. ":"Сектор доступен для перелёта. ")+storyMark.source+" · координаты игровой адаптации; школа ещё не открыта.",status:"implemented"});
+        storyMark.locations.forEach(location=>addKnownLocation({...location,kind:"story"}));
+      }
       if (sageSystem) {
         sageSystem.markers.forEach((marker) => addKnownLocation({
           id: marker.id,
@@ -1681,6 +1687,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         : "СЕКТОР НЕ ВЫБРАН";
 
       const kindInfo = (kind) => {
+        if (kind==="story") return {icon:"✧",label:"СЮЖЕТ · СКАЗКИ ДЖА"};
         if (/asteroid|rock|астероид/i.test(kind)) return { icon: "◈", label: "АСТЕРОИДЫ" };
         if (/planet|surface|tower|планет/i.test(kind)) return { icon: "◎", label: "ПЛАНЕТА / TOWER" };
         if (/deep.?space|void|внешн/i.test(kind)) return { icon: "✦", label: "DEEP SPACE" };
@@ -1737,7 +1744,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       card.nearbyLines.forEach((line, index) => {
         const item = card.nearby[index];
         galaxyLocalLocations.appendChild(warpSectorRow(
-          item.kind === "planet" ? "\u25c9" : "\u2316", item.name, line,
+          item.kind === "story" ? "✧" : item.kind === "planet" ? "\u25c9" : "\u2316", item.name, line,
           item.landing === "in-game" ? "in-game" : "reference"));
       });
       return card;
@@ -1912,7 +1919,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
           g.beginPath(); g.moveTo(p.x, p.y - r); g.lineTo(p.x + r, p.y); g.lineTo(p.x, p.y + r); g.lineTo(p.x - r, p.y); g.closePath();
           g.fillStyle = mark.color || "#b48cff"; g.fill();
           g.strokeStyle = "#f3f6f9"; g.lineWidth = 0.8; g.stroke();
-          if (zoom >= 4) {
+          if (zoom >= 4 || mark.story) {
             g.font = "600 9px system-ui,sans-serif"; g.textAlign = "left"; g.textBaseline = "top";
             g.fillText(String(mark.name).split(" · ")[0], p.x + 6, p.y + 3);
           }
@@ -2653,6 +2660,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const kinds = window.BCMSectorKinds;
       const space = window.BCMSectorSpace;
       const info = kinds && sector && Number.isFinite(Number(sector.x)) ? kinds.at(Number(sector.x), Number(sector.y)) : null;
+      const storyMark=window.BCMSageMapCore?.storyAt?.(sector?.x,sector?.y);
       if (!info || info.maze || !space) { enterAsteroidMaze(); return; }
       const engine = api();
       disposeMaze();
@@ -2661,7 +2669,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       if (state.nav && state.nav.current) {
         state.nav.current.x = Number(sector.x);
         state.nav.current.y = Number(sector.y);
-        state.nav.current.name = info.title;
+        state.nav.current.name = storyMark?.name || info.title;
       }
       state.sectorProgressed = true;
       closeOverlay(false);
@@ -2671,7 +2679,8 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const runtime = engine && typeof engine.getRuntime === "function" ? engine.getRuntime() : null;
       const built = runtime && !state.warpGridExterior ? space.build(runtime, info) : null;
       const status = root.querySelector(".bcm-mini-sim-status");
-      if (status) status.textContent = "ARRIVED · " + String(info.title).toUpperCase() + (built && built.pirates ? " · ЖАНЖАК РЯДОМ" : "");
+      if(storyMark)window.BCMSageMapCore.discoverStory(sector.x,sector.y);
+      if (status) status.textContent = storyMark?"ARRIVED · "+storyMark.name.toUpperCase()+" · ШКОЛА В РАЗРАБОТКЕ":"ARRIVED · " + String(info.title).toUpperCase() + (built && built.pirates ? " · ЖАНЖАК РЯДОМ" : "");
     }
 
     /* Owner 24.11.2026: "сектора со звёздными базами… прорабатывай сектора" (lore). A named lore

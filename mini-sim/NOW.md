@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 14.12 — 0.17.346: Sirius School of Magicians TALE-008 from recovered 08.06.2023 chat summaries; separate story landmark at provisional empty [-39,34], selectable Warp route, actual void-sector arrival and persistent discovery, story location/rule cards, no fake planet landing, official SAGE untouched. Exact map data test and syntax PASS; browser and school gameplay pending; original full text missing.
+
 - 14.12 — 0.17.345: Hull Dive decompression draft from actual signed hatch gas flow, local bounded push on free crew, reduced by ladders/water, no movement through sealed doors, 16 reusable flow streaks and pressure-difference warning. 21 isolated JS ship tests PASS; async First Planet/browser pending. No loose cargo impulse or external breach suction yet.
 
 - 14.12 — 0.17.344: shared ship gas inventories H2/He/CH4/H2O/N2/CO/O2/Ar/CO2, two vertical layers with mass-based buoyancy, temperature-dependent pressure, conservative bulk flow and diffusion through open hatches, vacuum leaks, breathing/fire consumption, powered purge, local height exposure. Legacy air/CO2 accessors and save migration. Hull kPa/composition/hatch flow arrows, Calico pressure/hazards. 20 isolated JS tests PASS (19 old+1 new), async First Planet integration/native/browser pending. Gameplay acceleration, not CFD; no external gas supply network, reactions/condensation, flood displacement or decompression force yet.

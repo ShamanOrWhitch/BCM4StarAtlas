@@ -59,3 +59,10 @@ test("Mini-Sim Warp map uses the Galia map, not test cells and hard-coded points
   const shell = await read("tools/minisim-qa/standalone-shell.html");
   assert.ok(shell.indexOf("sage-map-core.js") > 0, "standalone QA shell does not load the SAGE map");
 });
+
+test("Sirius tale is a separate navigable story overlay, never a Galia planet or fake school landing",async()=>{
+ const core=await sageCore(),mark=core.storyAt(-39,34);
+ assert.equal(mark.id,"sirius-school");assert.equal(mark.taleId,"TALE-008");assert.equal(core.starAt(-39,34),null);assert.equal(core.cssAt(-39,34),null);assert.equal(core.loreAt(-39,34),null);
+ assert.equal(core.planetForSector(-39,34),null);assert.match(core.sectorTitle(-39,34),/Сириус/);assert.match(mark.locations[2].detail,/Шесть лет/);
+ const warp=await read("mini-sim/assets/js/deep-space-warp.js");assert.match(warp,/storyAt\?\.\(sector\?\.x,sector\?\.y\)/);assert.match(warp,/discoverStory\(sector.x,sector.y\)/);
+});

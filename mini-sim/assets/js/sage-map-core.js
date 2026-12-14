@@ -29,7 +29,32 @@
     // ONI and Ustur fighters fight round an asteroid assembly.
     { id: "battle", x: 0, y: 0, name: "Центр карты · бой фракций", planet: "battle", color: "#ff6a5a" }
   ];
+  // Author's "School of magicians on Sirius", 08.06.2023, partial archive.
+  // Coordinates are a provisional Mini-Sim design anchor, NOT SAGE data or a
+  // location quoted from the tale. Never overwrite an existing map object.
+  const sirius = Object.freeze({
+    id:"sirius-school", taleId:"TALE-008", x:-39,y:34,
+    name:"Сириус · Школа магов", color:"#be9cff", story:true,
+    source:"Сказка вдвоём · 08.06.2023 · SUMMARY",
+    locations:Object.freeze([
+      {id:"sirius-arrival",name:"Прибытие на Сириус",detail:"Капитан Боб Марлей; двенадцать прибывших приматоподобных существ.",status:"reference"},
+      {id:"sirius-school",name:"Школа магов",detail:"Планета мечты; ознакомительный тур, материализация шкафов и ключей, растворяющаяся комната.",status:"planned"},
+      {id:"sirius-study",name:"Правило обучения",detail:"Шесть лет; возврат выданного продлевает обучение ещё на шесть лет. Цикл может повторяться.",status:"planned"}
+    ])
+  });
+  const siriusKey=sirius.x+","+sirius.y;
+  if(!starByKey.has(siriusKey)&&!cssByKey.has(siriusKey)&&!landmarks.some(m=>m.x===sirius.x&&m.y===sirius.y)&&!loreAt(sirius.x,sirius.y))landmarks.push(sirius);
   const landmarkByKey = new Map(landmarks.map((mark) => [mark.x + "," + mark.y, mark]));
+  const STORY_KEY="bcm-minisim-story-discoveries-v1";
+  function storyAt(x,y){const mark=landmarkAt(x,y);return mark?.story?mark:null;}
+  function storyDiscoveries(){
+    try {const v=JSON.parse(window.localStorage?.getItem(STORY_KEY)||"{}");return v&&typeof v==="object"&&!Array.isArray(v)?v:{};}catch{return {};}
+  }
+  function discoverStory(x,y){
+    const mark=storyAt(x,y);if(!mark)return false;
+    const found=storyDiscoveries();if(found[mark.id]===true)return false;
+    found[mark.id]=true;try{window.localStorage?.setItem(STORY_KEY,JSON.stringify(found));}catch{return false;}return true;
+  }
 
   function landmarkAt(x, y) {
     return landmarkByKey.get(Number(x) + "," + Number(y)) || null;
@@ -113,6 +138,7 @@
     loreAt: loreAt,
     systemForSector: systemForSector,
     landmarks: landmarks,
+    storyAt, discoverStory, storyDiscoveries,
     landmarkAt: landmarkAt,
     planetForSector: planetForSector,
     factionTone: function (faction) { return (data.factionTone || {})[faction] || "#9fb6c7"; }
