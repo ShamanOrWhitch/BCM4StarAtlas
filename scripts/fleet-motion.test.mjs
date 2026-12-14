@@ -82,3 +82,7 @@ test("Mini-Sim flies the traffic around ONI CSS (local simulation, labelled)", (
   assert.match(readFileSync(new URL("mini-sim/bcm-mini-sim.php", ROOT), "utf8"), /'bcm-fleet-motion'[\s\S]{0,120}fleet-motion\.js/);
   assert.match(readFileSync(new URL("tools/minisim-qa/standalone-shell.html", ROOT), "utf8"), /fleet-motion\.js/);
 });
+
+
+function checkTrafficSpawn(src){const w={};new Function("window",src)(w);const F=w.BCMFleetMotion;const options={seed:7,count:1};const baseline=F.create(options);let p;for(let i=0;i<30;i++){p=baseline.step(1/30)[0];if(p.visible)break;}const f=F.create(options);let entered=false;for(let i=0;i<30;i++){const s=f.step(1/30,{avoid:{x:p.x,y:p.y,z:p.z,r:12}})[0];if(s.visible&&Math.hypot(s.x-p.x,s.y-p.y,s.z-p.z)<12)entered=true;}return !entered;}
+test("Station traffic never materializes within player exclusion sphere",()=>{assert.equal(checkTrafficSpawn(readFileSync(new URL("../mini-sim/assets/js/fleet-motion.js",import.meta.url),"utf8")),true);});

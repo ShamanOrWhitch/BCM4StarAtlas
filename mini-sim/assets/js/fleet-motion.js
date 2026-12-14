@@ -93,6 +93,8 @@
           if (b < 0) { s.t = 1; return; }
           var tgt = berths[b];
           var p = edgePoint(Math.atan2(tgt.z, tgt.x) + Math.PI);
+          // Do not materialize traffic inside the player's exclusion sphere.
+          if (avoid && Math.hypot(p.x-avoid.x,p.y-avoid.y,p.z-avoid.z) < avoid.r) { s.t=1; return; }
           s.x = p.x; s.y = p.y; s.z = p.z;
           var d = Math.hypot(tgt.x - p.x, tgt.y - p.y, tgt.z - p.z) || 1;
           var v0 = vmax * 0.8;
