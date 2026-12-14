@@ -1823,8 +1823,9 @@
     // existing Twinsun gull pattern; other worlds change the silhouette,
     // movement cadence and collision response, not just the tint.
     function towerFauna(planet) {
+      const count = 38;
       const profiles={
-        first:{name:"Чайка",count:38,colors:[0xe6d7a8,0xf2f2f2,0x8fd0ff,0xffb0c8,0xb7f0a8,0xffd27a],speed:1,flap:1,bob:.22,frequency:1.4,span:1,body:1,pass:8000,knock:5.2,reach:.38},
+        first:{name:"Чайка",count,colors:[0xe6d7a8,0xf2f2f2,0x8fd0ff,0xffb0c8,0xb7f0a8,0xffd27a],speed:1,flap:1,bob:.22,frequency:1.4,span:1,body:1,pass:8000,knock:5.2,reach:.38},
         pearce:{name:"Планёр",count:26,colors:[0xf1c487,0xa1a7af,0xedd5b3],speed:.78,flap:.55,bob:.45,frequency:.8,span:1.38,body:1.1,pass:10000,knock:5.8,reach:.44},
         ioki:{name:"Крылатый жук",count:32,colors:[0x74be83,0xd5bf5d,0x2a946f],speed:1.2,flap:1.7,bob:.48,frequency:3.1,span:.72,body:.78,pass:8500,knock:4.7,reach:.30},
         fable:{name:"Пещерный нетопырь",count:30,colors:[0x7467a1,0xb295c1,0x493e68],speed:.92,flap:1.3,bob:.8,frequency:1.9,span:1.22,body:.85,pass:9500,knock:5.2,reach:.34},
