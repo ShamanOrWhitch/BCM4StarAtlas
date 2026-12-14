@@ -389,3 +389,17 @@ test("Orbis wrecked freight uses delivered materials before construction and per
  const save=g.exportColony(),fresh=createOrbis(93);
  assert.ok(fresh.importColony(save));assert.deepEqual(fresh.exportColony(),save);
 });
+
+test("Orbis commissioning supplies count toward depot capacity until collected",()=>{
+ const g=createOrbis(81);g.takeShip("lancer");const s=g.state,v=orbisMod.VILLAGES[0],e=s.villages[0];
+ v.threats.forEach(i=>{s.towers[i].captured=true;});
+ s.patrols.forEach(m=>{m.hp=0;m.mode="down";});
+ s.ship.position=s.ground(v.n,3);s.ship.hold=3;s.ship.velocity={x:0,y:0,z:0};
+ g.step(.01,{});
+ assert.equal(e.rewarded,true);
+ assert.equal(g.villagePending(0),v.reward.length);
+ e.production=.001;
+ g.step(.01,{});
+ assert.equal(e.cycle,0,"initial freight must occupy the depot");
+ assert.equal(e.production,.001);
+});

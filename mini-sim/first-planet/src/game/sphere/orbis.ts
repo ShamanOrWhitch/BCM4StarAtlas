@@ -1225,7 +1225,8 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
       v.reward.forEach((kind,j)=>{
         const a=j*2*Math.PI/v.reward.length;
         const n=norm({x:v.n.x+.055*(e.x*Math.cos(a)+side.x*Math.sin(a)),y:v.n.y+.055*(e.y*Math.cos(a)+side.y*Math.sin(a)),z:v.n.z+.055*(e.z*Math.cos(a)+side.z*Math.sin(a))});
-        state.drops.push({kind,at:ground(n,.4),taken:false,ours:true});
+        // Commissioning supplies also occupy the village depot until hauled.
+        state.drops.push({kind,at:ground(n,.4),taken:false,ours:true,village:i});
       });
       say(v.name+": путь открыт. Припасы помечены, грузовик заберёт их на базу.",5);
     });
