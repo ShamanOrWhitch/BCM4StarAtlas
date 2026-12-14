@@ -12,7 +12,7 @@ function fixture(saved){
   const actors=D.createWalkCrew([{id:"pilot",room:"bridge"},{id:"medic",room:"medbay"}]),a=actors[0];
   const items=saved?.items??C.initialItems(),grid=L.createGrid(actors);
   if(saved)B.restoreSites(grid,items,saved.sites);
-  const t=C.createTransport(actors,items,()=>{}, {blocked:c=>B.isOccupied(grid,c)}),l=L.createConstruction(grid,items,t);
+  const t=C.createTransport(actors,items,()=>{}, {blocked:c=>B.isOccupied(grid,c),storage:c=>grid.sites.some(s=>s.type==="rack"&&s.status==="built"&&s.cell.x===c.x&&s.cell.y===c.y)}),l=L.createConstruction(grid,items,t);
   const step=()=>{for(const p of actors){t.tick(p,1/30);l.tick(p,1/30);}l.advance(1/30);};
   function until(done,observe=()=>{}){for(let i=0;i<3600&&!done();i++){step();observe();}assert.ok(done(),"order failed: "+JSON.stringify(l.job(a)));}
   return {a,actors,items,grid,t,l,step,until};
@@ -271,4 +271,26 @@ test("Staffed water condenser recovers one physical water stack and hauls it to 
  assert.equal(s.harvestCount,1);
  for(let i=0;i<120;i++)f.step();
  assert.equal(t.stock().water,before.water+1);
+});
+
+test("built rack accepts one physical stack from adjacent crew and releases it after reload",()=>{
+  const f=fixture(),{a,actors,items,t,l,grid}=f,cell=D.walkCell(7,11);
+  const rack=l.place(a,"rack",cell);assert.ok(rack);
+  f.until(()=>rack.status==="built");
+  const before=t.stock(),scrap=items.find(i=>i.type==="scrap");
+  assert.deepEqual(scrap.cell,{x:cell.x,y:cell.y});assert.equal(scrap.quantity,1);
+  assert.ok(t.orderPickup(a,scrap),"excess construction scrap is retrievable");
+  f.until(()=>a.carrying===scrap);
+  assert.ok(t.orderDelivery(a,D.roomCell("cargo")));f.until(()=>!a.carrying);
+  const item=items.find(i=>i.type==="food");
+  assert.ok(t.orderPickup(a,item));f.until(()=>a.carrying===item);
+  assert.equal(t.orderCell(a,cell),false);
+  assert.ok(t.orderRack(a,cell),"rack can store cargo after excess scrap is removed");f.until(()=>!a.carrying);
+  assert.deepEqual(item.cell,{x:cell.x,y:cell.y});assert.equal(Math.abs(a.cell.x-cell.x)+Math.abs(a.cell.y-cell.y),1);
+  const other=items.find(i=>i.type==="water");assert.ok(t.orderPickup(actors[1],other));f.until(()=>actors[1].carrying===other);
+  assert.equal(t.orderRack(actors[1],cell),false);
+  assert.deepEqual(t.stock(),before);
+  const r=fixture(JSON.parse(JSON.stringify({items,sites:grid.sites}))),saved=r.items.find(i=>i.id===item.id);
+  assert.ok(r.t.orderPickup(r.a,saved));r.until(()=>r.a.carrying===saved);
+  assert.deepEqual(r.t.stock(),before);
 });

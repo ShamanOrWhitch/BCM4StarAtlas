@@ -1135,7 +1135,8 @@
           if(cell){a.cell=cell;a.x=cell.x;a.y=cell.y;}
         }
       }
-      if(!transport)transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c)});
+      const rackAt=c=>grid.sites.find(s=>s.type==="rack"&&s.status==="built"&&s.cell.x===c.x&&s.cell.y===c.y);
+      if(!transport)transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c),storage:c=>!!rackAt(c)});
       if(!construction)construction=live.createConstruction(grid,items,transport,saveItems);
       function showStock(){
         const text=Object.entries(transport.stock()).map(([k,n])=>names[k]+": "+n).join(" · ");if(inventory.textContent!==text)inventory.textContent=text;
@@ -1329,6 +1330,16 @@
           return;
         }
         const site=cell&&grid.sites.find(s=>s.cells.some(c=>c.x===cell.x&&c.y===cell.y));
+        if(actor&&site?.type==="rack"&&site.status==="built"){
+          if(construction.job(actor))construction.cancel(actor);
+          const stored=items.find(i=>i.carriedBy===null&&i.cell.x===cell.x&&i.cell.y===cell.y);
+          if(actor.carrying){
+            status.textContent=transport.orderRack(actor,cell)?"Стеллаж · нести груз":"Стеллаж занят / путь закрыт";
+          }else if(stored){
+            if(transport.orderPickup(actor,stored))status.textContent="Стеллаж · забрать "+names[stored.type];
+          }else status.textContent="Стеллаж пуст · принеси груз";
+          return;
+        }
         if(actor&&site&&!actor.carrying){
           if(construction.activate(actor,site))status.textContent=site.status!=="built"?"Продолжить стройку":site.type==="workbench"?"Верстак · переработать руду":site.type==="water_filter"?"Фильтр · собрать воду":"Посадка и полив";
           return;
@@ -1385,8 +1396,12 @@
             if(changed||force||p.needsFit){
               scene.add(p.pivot);p.pivot.rotation.set(0,0,0);p.pivot.position.copy(pos(item.cell.x,item.cell.y));
               p.x=item.cell.x;p.y=item.cell.y;p.room=deck.walkCell(p.x,p.y)?.room;fitProp(p);
+              if(rackAt(item.cell)){
+                p.pivot.position.y+=Math.min(.7,Math.max(.19,cellX*.75))*.65;
+                p.pivot.scale.setScalar(Math.min(p.baseScale,Math.min(cellX,cellZ)*.58/Math.max(.001,p.modelSize)));
+              }
             }
-            p.shadow.position.copy(p.pivot.position);p.shadow.position.y+=.007;p.shadow.visible=true;
+            p.shadow.position.copy(p.pivot.position);p.shadow.position.y+=.007;p.shadow.visible=!rackAt(item.cell);
           }
           p.needsFit=false;p.pivot.updateMatrixWorld(true);
         }

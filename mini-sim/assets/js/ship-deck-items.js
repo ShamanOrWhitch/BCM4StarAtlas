@@ -54,6 +54,13 @@
     crew.carrying=null;
     return true;
   }
+  // Rack storage is a deliberate adjacent transfer, not a walk onto a solid building.
+  function storeAdjacent(crew,cell,canPlace){
+    if(!validCrew(crew)||crew.moving===true||!validCell(cell)||Math.abs(crew.cell.x-cell.x)+Math.abs(crew.cell.y-cell.y)!==1)return false;
+    const item=crew.carrying;
+    if(!validItem(item)||item.carriedBy!==crew.id||typeof canPlace!=="function"||!canPlace(cell,item))return false;
+    item.cell=copyCell(cell);item.carriedBy=null;crew.carrying=null;return true;
+  }
   // Accept a canonical item collection, not separate floor and hand lists.
   // Reject duplicate ids instead of silently inventing or deleting stock.
   function stockFromItems(items){
@@ -69,5 +76,5 @@
     }
     return stock;
   }
-  return Object.freeze({TYPES,createItem,pickUp,drop,stockFromItems});
+  return Object.freeze({TYPES,createItem,pickUp,drop,storeAdjacent,stockFromItems});
 });

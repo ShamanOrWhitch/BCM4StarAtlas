@@ -527,3 +527,4 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 2026-12-14 — Dr GPT — standalone jobs revealed displaced seeded door rooms (g3-26036m etc.). Restore slots 12/13, move new relays to 22/23, preserve original tests; explicitly rebuild wp-dist only after SupaFlex critic, Ring, sector, Tower source and jump gates. 0.17.295 → 0.17.296. AUDIO FREEZE.
 
 - 2026-12-14T13:43:04.560Z — 14.12 — First Planet/SupaFlex: штатный build:wordpress, wp-dist синхронизирован с исходниками, целевые native Node тесты без падений; 0.17.297. 0.17.296 → 0.17.297; AUDIO FREEZE.
+- 2026-12-14 — Dr GPT — Calico usable rack: explicit adjacent storage, one stack reservation, retrieval and save round trip, visible shelf placement. Excess construction scrap is physically retrievable before storage. Actual controllers JS 16/16. 0.17.297 → 0.17.298. AUDIO FREEZE.

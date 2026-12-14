@@ -69,6 +69,20 @@
       }
       return false;
     }
+    function rackFree(cell,item){
+      const c=cell&&D.walkCell(cell.x,cell.y);
+      return !!c&&options.storage?.(c)===true&&!groundAt(c,item)&&
+        ![...tasks].some(([id,t])=>id!==item?.carriedBy&&t.kind==="rack"&&same(t.rack,c));
+    }
+    function orderRack(a,cell){
+      if(!actors.includes(a)||!a.carrying||!rackFree(cell,a.carrying))return false;
+      const c=D.walkCell(cell.x,cell.y),targets=D.WALK_CELLS.filter(p=>!p.door&&!blocked(p)&&Math.abs(p.x-c.x)+Math.abs(p.y-c.y)===1);
+      targets.sort((p,q)=>(D.walkPath(a.cell,p,blocked)?.length??Infinity)-(D.walkPath(a.cell,q,blocked)?.length??Infinity));
+      for(const target of targets)if(D.orderWalk(a,target,blocked)){
+        tasks.set(a.id,{kind:"rack",item:a.carrying,target,rack:c});return true;
+      }
+      return false;
+    }
     function handlePick(selected,slot,{cell,crewHit,crewDirect=false,cellIntent=false,itemHit}={}){
       const actor=actors.find(a=>a.id===selected[slot]);
       const selectable=crewHit&&actors.includes(crewHit)&&selected[1-slot]!==crewHit.id;
@@ -99,13 +113,15 @@
       if(!same(a.cell,task.target))return false;
       let changed=false;
       if(task.kind==="pickup"&&same(task.item.cell,task.source))changed=I.pickUp(a,task.item,(from,to)=>same(from,task.target)&&same(to,task.source)&&!blocked(from));
+      if(task.kind==="rack"&&a.carrying===task.item)
+        changed=I.storeAdjacent(a,task.rack,(cell,item)=>rackFree(cell,item));
       if(task.kind==="drop"&&a.carrying===task.item){
         changed=I.drop(a,task.target,(cell,item)=>canDrop(cell,item,task.stackScrap===true));
         if(!changed&&task.requested)orderDelivery(a,task.requested);
       }
       if(changed)onChange(items);return changed;
     }
-    return Object.freeze({items,orderPickup,orderCell,orderSupply,orderDelivery,handlePick,cancel,tick,canDrop,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
+    return Object.freeze({items,orderPickup,orderCell,orderSupply,orderDelivery,orderRack,handlePick,cancel,tick,canDrop,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
   }
   root.BCMCalicoDeckItems=Object.freeze({initialItems,createTransport,fixedProps,fixedBlocked});
 })(typeof window!=="undefined"?window:globalThis);
