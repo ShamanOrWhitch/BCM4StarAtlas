@@ -49,7 +49,7 @@ test("Ring beam rendering consumes Crew Core shot events and does not own cadenc
 });
 
 test("Ring keeps the Crew arm and race-scaled sprite as its beam visual socket", () => {
-  const muzzle = functionSource("playerWeaponMuzzle");
+  const muzzle = functionSource("playerWeaponGrip");
   assert.match(muzzle, /player\.legs/);
   assert.match(muzzle, /arm\.position/);
   assert.match(muzzle, /player\.sprite\.scale\.y/);
@@ -60,10 +60,11 @@ test("Ring keeps the Crew arm and race-scaled sprite as its beam visual socket",
 });
 
 test("Ring beam rendering keeps the shared Crew hand and race-scaled visual socket", () => {
-  const muzzle = functionSource("playerWeaponMuzzle");
+  const muzzle = functionSource("playerWeaponGrip");
   assert.match(muzzle, /player\.legs/);
   assert.match(muzzle, /arm\.position/);
   assert.match(muzzle, /player\.sprite\.scale\.y/);
+  assert.match(functionSource("playerWeaponMuzzle"), /player\.weaponMuzzle/);
   const beam = functionSource("renderCrewBeamShot");
   assert.match(beam, /playerWeaponMuzzle\(player\)/);
   assert.match(beam, /shot\.range/);
@@ -130,4 +131,29 @@ test("Ring feeds actual successful Crew beam recoil into the existing figure, no
  const core=readFileSync(new URL("../mini-sim/assets/js/crew-core.js",import.meta.url),"utf8");
  assert.match(core,/player\.beamVisualImpulse=\{at:player\.time,strength:profile\.recoil,facing:/);
  assert.match(core,/rotation: hanging \|\| climbing \? 0 : sway \* motion\.sway \* amp \+ crewBeamRecoilRoll\(actor\.beamCombat\)/);
+});
+
+test("Ring muzzle tracks the actual barrel when turning and moving during invulnerability blink",()=>{
+  class Vec {
+    constructor(x,y,z){this.x=x;this.y=y;this.z=z;}
+    clone(){return new Vec(this.x,this.y,this.z);}
+    add(v){this.x+=v.x;this.y+=v.y;this.z+=v.z;return this;}
+  }
+  const window={BCMCrewCore:{crewBeamWeaponProfile:()=>({id:"pointer"})}};
+  const THREE={Vector3:Vec},crewSelection=[{}],texture={};
+  const {updateHeldWeapon,playerWeaponMuzzle}=new Function("window","THREE","crewSelection","heldWeaponTexture",
+    functionSource("updateHeldWeapon")+"\n"+functionSource("playerWeaponGrip")+"\n"+functionSource("playerWeaponMuzzle")+"\nreturn {updateHeldWeapon,playerWeaponMuzzle};")(window,THREE,crewSelection,()=>texture);
+  const gun={material:{},center:{set(x,y){this.x=x;this.y=y;}},position:{copy(v){this.x=v.x;this.y=v.y;this.z=v.z;}},scale:{set(x,y){this.x=x;this.y=y;}}};
+  const arm={visible:true,position:new Vec(1.3,2,0),material:{rotation:0,map:{}},scale:{y:.4}};
+  const p={index:0,worldX:1,worldY:0,facing:1,heldWeapon:gun,sprite:{visible:true,scale:{y:1.5},position:{y:0}},legs:[null,null,arm]};
+  updateHeldWeapon(p);
+  assert.ok(gun.visible);const right=playerWeaponMuzzle(p);assert.ok(right.x>p.worldX);
+  assert.ok(Math.abs(right.x-(gun.position.x+gun.scale.x*(124/128-gun.center.x)))<1e-9);
+  assert.ok(Math.abs(right.y-(gun.position.y+gun.scale.y*(1-26.5/64-gun.center.y)))<1e-9);
+  p.worldX=10;p.facing=-1;p.sprite.visible=false;arm.visible=false;arm.position=new Vec(9.7,2,0);
+  updateHeldWeapon(p);
+  const left=playerWeaponMuzzle(p);assert.equal(gun.visible,false);
+  assert.ok(left.x>8&&left.x<10,"hidden shot must come from the current left-facing hand, not the old location");
+  assert.ok(Math.abs(left.x-(gun.position.x+gun.scale.x*(4/128-gun.center.x)))<1e-9);
+  p.hang={};updateHeldWeapon(p);assert.equal(p.weaponMuzzle,null);
 });

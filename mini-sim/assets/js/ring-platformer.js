@@ -2875,9 +2875,11 @@
         const gun=player.heldWeapon;
         if(!gun)return;
         const profile=window.BCMCrewCore?.crewBeamWeaponProfile?.(player.combat);
-        const visible=!!profile&&!player.hang&&player.sprite?.visible!==false;
+        const ready=!!profile&&!player.hang;
+        const visible=ready&&player.sprite?.visible!==false;
         gun.visible=visible;
-        if(!visible)return;
+        if(!ready){player.weaponMuzzle=null;return;}
+        // Invulnerability blinking hides the art, not the current shot origin.
         const facing=player.facing<0?-1:1;
         const tex=heldWeaponTexture(profile.id,facing);
         if(gun.material.map!==tex){gun.material.map=tex;gun.material.needsUpdate=true;}
@@ -2886,7 +2888,10 @@
         gun.center.set(facing>0?.34:.66,.36);
         gun.position.copy(grip);gun.scale.set(length,length*.5,1);
         gun.material.rotation=0;
-        player.weaponMuzzle=grip.clone().add(new THREE.Vector3(facing*length*.625,length*.095,0));
+        // Canvas barrel aperture: x=124 (4 mirrored), y=26.5; sprite center
+        // is the grip. Keep physics and the drawn muzzle on the same point.
+        player.weaponMuzzle=grip.clone().add(new THREE.Vector3(
+          facing*length*(124/128-.34),length*.5*(1-26.5/64-.36),0));
       }
 
       function makePlayerSprite(player) {
@@ -3219,7 +3224,7 @@
         const facing = Number(player && player.facing) < 0 ? -1 : 1;
         // Forearm sprites (Crew limbs 2 and 3) are anchored at the elbow; the
         // lower end is the hand. Prefer the hand on the facing side.
-        const arms = (player.legs || []).slice(2).filter((arm) => arm && arm.visible && arm.position);
+        const arms = (player.legs || []).slice(2).filter((arm) => arm && arm.position && (arm.visible || player.sprite?.visible===false && arm.material?.map));
         let hand = null;
         let handForward = 0.04;
         arms.forEach((arm) => {
