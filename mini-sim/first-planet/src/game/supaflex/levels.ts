@@ -280,7 +280,9 @@ export function levelFor(seed: number, stage: number): Level {
   const rooms: Level[] = [];
   const authoredSlots = [4, 5, 8, 9, 14, 20, 21, 15];
   const reserved = new Map(authoredSlots.map((slot, i) => [slot, AUTHORED_ROOMS[i]]));
-  reserved.set(12,RELAY_ROOMS[2]);reserved.set(13,RELAY_ROOMS[3]);
+  // Preserve the original seeded door rooms at slots 12/13, including
+  // the live critic and deadlock fixtures. Advanced relays are late puzzles.
+  reserved.set(22,RELAY_ROOMS[2]);reserved.set(23,RELAY_ROOMS[3]);
   reserved.set(16,RELAY_ROOMS[0]);reserved.set(17,RELAY_ROOMS[1]);
   for (let k = 0; k < GRID * GRID; k += 1) { let t = pick(roomStage(stage, k));
     // First two rooms teach the board without mobs; the later seeded bag is unchanged.
