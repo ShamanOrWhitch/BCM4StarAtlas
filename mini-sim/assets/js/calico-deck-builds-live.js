@@ -17,10 +17,11 @@
     function occupants(s){return grid.crew.filter(a=>inFootprint(s,a.cell));}
     // A blueprint must not solidify around a crew member. Idle crew who
     // have wandered onto the footprint walk to a free nearby cell; active
-    // orders and carried goods are never silently reassigned.
+    // orders are never silently reassigned; idle carriers keep their cargo
+    // in hand while walking off the footprint.
     function clearFootprint(s,worker){
       for(const a of occupants(s)){
-        if(a===worker||a.moving||a.carrying||transport.task(a)||jobs.has(a.id))continue;
+        if(a===worker||a.moving||transport.task(a)||jobs.has(a.id))continue;
         const reserved=c=>grid.sites.some(site=>inFootprint(site,c));
         const busy=c=>grid.crew.some(b=>b!==a&&(same(b.cell,c)||b.path.some(p=>same(p,c))));
         const room=D.walkCell(a.cell.x,a.cell.y)?.room;

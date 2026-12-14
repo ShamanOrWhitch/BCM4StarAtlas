@@ -192,3 +192,18 @@ test("BUILD-03: if every safe parking cell is full, show a reason and preserve m
   assert.equal(l.waitReason(s),null);assert.equal(medic.carrying,crate);
   assert.deepEqual(t.stock(),{...before,scrap:before.scrap-B.CATALOG.hydro_bed.scrap});
 });
+
+test("BUILD-04: idle crew holding a physical crate walks off the footprint without dropping it",()=>{
+  const f=fixture(),{a,actors,items,t,l,grid}=f,anchor=D.walkCell(7,11);
+  const b=D.createWalkCrew([{id:"engineer",room:"workshop"}])[0];actors.push(b);
+  const s=l.place(a,"hydro_bed",anchor);assert.ok(s);
+  const crate=I.createItem({id:"late-crate",type:"crate",quantity:1,cell:anchor});items.push(crate);
+  assert.ok(t.orderPickup(b,crate));
+  for(let i=0;i<300&&b.carrying!==crate;i++)t.tick(b,1/30);
+  assert.equal(b.carrying,crate);assert.equal(b.cell,anchor);assert.equal(t.task(b),null);
+  const before=t.stock();
+  f.until(()=>s.status==="built",()=>{assert.equal(b.carrying,crate);assert.equal(crate.carriedBy,b.id);assert.equal(crate.cell,null);});
+  assert.ok(!s.cells.some(c=>c.x===b.cell.x&&c.y===b.cell.y));
+  assert.ok(s.cells.every(c=>B.isOccupied(grid,c)));
+  assert.deepEqual(t.stock(),{...before,scrap:before.scrap-B.CATALOG.hydro_bed.scrap});
+});
