@@ -7036,6 +7036,12 @@ return axialRoll + swayRoll + ahead * 0.12 +
       tubeSeeded: !!state.tubeBackdropSeed,
       drawError: String(state.warpDrawError || "")
     });
+    // Read-only runtime diagnostics for the standalone course acceptance gate.
+    window.BCMDeepSpaceWarpCourseStats = () => ({
+      mode: state.mode, elapsed: Number(state.elapsed || 0), success: !!state.tubeSucceeded,
+      drawError: String(state.warpDrawError || ""),
+      layers: (state.layers || []).map(layer => ({ at: layer.at, type: layer.type, resolved: !!layer.resolved }))
+    });
     window.BCMDeepSpaceWarpLastError = () => ({
       draw: String(state.warpDrawError || ""),
       drawCount: Number(state.warpDrawErrors || 0),

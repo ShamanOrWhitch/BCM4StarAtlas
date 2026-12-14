@@ -42,6 +42,7 @@ on:
       - "scripts/sector-space-probe.mjs"
       - "scripts/ring-boss-transition-order-probe.mjs"
       - "scripts/ring-shockwave-probe.mjs"
+      - "scripts/ring-warp-course-probe.mjs"
       - "scripts/neighbour-sky-probe.mjs"
       - "scripts/space-rocks-shots-probe.mjs"
       - "scripts/tufa-unfold-probe.mjs"
@@ -891,3 +892,36 @@ jobs:
         with:
           name: supaflex-clock-critic
           path: .qa-artifacts/supaflex-critic-clock/
+  standalone-ring-warp-course:
+    name: standalone Ring split and Warp 24-layer course
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            mini-sim
+            scripts
+            tools/minisim-qa
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright
+        working-directory: tools/minisim-qa
+        run: npm install
+      - name: Install Chromium
+        working-directory: tools/minisim-qa
+        run: npx playwright install --with-deps chromium
+      - name: Run actual course and two-player WebGL composition
+        env:
+          MINISIM_QA_CHILD: scripts/ring-warp-course-probe.mjs
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+      - name: Preserve report and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ring-warp-course
+          path: .qa-artifacts/ring-warp-course/
+          if-no-files-found: warn

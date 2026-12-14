@@ -254,6 +254,7 @@ const childCode = await new Promise((resolveExit) => {
 });
 const childReports = new Map([
   ["scripts/net-two-pilots-probe.mjs", ".qa-artifacts/net-two-pilots/report.json"],
+  ["scripts/ring-warp-course-probe.mjs", ".qa-artifacts/ring-warp-course/report.json"],
   ["scripts/first-planet-crab-house.qa.mjs", ".qa-artifacts/crab-house/report.json"],
 ]);
 const reportRelativePath = process.env.MINISIM_QA_CHILD
