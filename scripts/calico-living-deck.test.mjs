@@ -89,3 +89,18 @@ function checkBlockedEdge(src) {
  return [smooth,back,redirect,b.actor.cell===b.start&&!b.actor.moving];
 }
 test("Calico retreats at walking speed when a new obstacle blocks an entered edge",()=>{assert.deepEqual(checkBlockedEdge(src),[true,true,true,true]);});
+
+test("Calico cargo retirement supports legacy Three parent.remove and carried sockets",()=>{
+  const voyage=readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8");
+  const start=voyage.indexOf("        detach(p){");
+  const end=voyage.indexOf("        destroy(p){",start);
+  assert.ok(start>=0&&end>start);
+  const source=voyage.slice(start,end);
+  const makeParent=()=>({children:[],add(o){o.parent=this;this.children.push(o);},remove(o){assert.ok(this.children.includes(o));this.children.splice(this.children.indexOf(o),1);o.parent=null;}});
+  const scene=makeParent(),socket=makeParent(),p={pivot:{},shadow:{},itemLabel:{remove(){this.removed=true;}}},props=[p];
+  socket.add(p.pivot);scene.add(p.shadow);
+  const adapter=Function("props","return ({"+source+"})")(props);
+  adapter.detach(p);
+  assert.equal(props.length,0);assert.equal(socket.children.length,0);assert.equal(scene.children.length,0);assert.equal(p.itemLabel.removed,true);
+  adapter.detach(p);
+});

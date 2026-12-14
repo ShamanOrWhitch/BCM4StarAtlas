@@ -1188,7 +1188,7 @@
         },
         detach(p){
           const index=props.indexOf(p);if(index>=0)props.splice(index,1);
-          p.pivot.removeFromParent();p.shadow.removeFromParent();p.itemLabel?.remove();
+          p.pivot.parent?.remove(p.pivot);p.shadow.parent?.remove(p.shadow);p.itemLabel?.remove();
         },
         destroy(p){
           // Only the shadow is private. Shared GLB resources stay alive.
