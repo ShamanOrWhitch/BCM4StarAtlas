@@ -156,3 +156,39 @@ test("BUILD-02: two crew clear a blueprint without sharing escape routes or endp
   assert.ok(s.cells.every(p=>B.isOccupied(grid,p)));
   assert.deepEqual(t.stock(),{...before,scrap:before.scrap-B.CATALOG.hydro_bed.scrap});
 });
+
+test("BUILD-03: a full workshop clears through the door without deleting cargo",()=>{
+  const f=fixture(),{a,actors,items,t,l}=f,anchor=D.walkCell(7,11);
+  const b=D.createWalkCrew([{id:"engineer",room:"workshop"}])[0];actors.push(b);
+  assert.ok(t.orderCell(b,anchor));f.until(()=>!b.moving);
+  const s=l.place(a,"hydro_bed",anchor);assert.ok(s);
+  for(const c of D.WALK_CELLS.filter(c=>c.room==="workshop"&&!C.fixedBlocked(c)&&!s.cells.some(p=>p.x===c.x&&p.y===c.y))){
+    items.push(I.createItem({id:"full-"+c.x+"-"+c.y,type:"crate",quantity:1,cell:c}));
+  }
+  const before=t.stock();
+  f.until(()=>s.status==="built");
+  assert.notEqual(b.cell.room,"workshop");assert.equal(a.carrying,null);
+  assert.deepEqual(t.stock(),{...before,scrap:before.scrap-B.CATALOG.hydro_bed.scrap});
+});
+test("BUILD-03: if every safe parking cell is full, show a reason and preserve material until a cell opens",()=>{
+  const f=fixture(),{a,actors,items,t,l}=f,anchor=D.walkCell(7,11);
+  const b=D.createWalkCrew([{id:"engineer",room:"workshop"}])[0];actors.push(b);
+  assert.ok(t.orderCell(b,anchor));f.until(()=>!b.moving);
+  const s=l.place(a,"hydro_bed",anchor);assert.ok(s);
+  for(const c of D.WALK_CELLS.filter(c=>c.room&&!C.fixedBlocked(c)&&!s.cells.some(p=>p.x===c.x&&p.y===c.y)&&!items.some(i=>i.cell?.x===c.x&&i.cell?.y===c.y))){
+    items.push(I.createItem({id:"full-"+c.x+"-"+c.y,type:"crate",quantity:1,cell:c}));
+  }
+  const before=t.stock(),scrap=items.find(i=>i.type==="scrap");
+  f.until(()=>a.carrying===scrap);for(let i=0;i<180;i++)f.step();
+  assert.equal(l.waitReason(s),"clearance");
+  assert.equal(a.carrying,scrap);assert.equal(s.progress,0);assert.deepEqual(t.stock(),before);
+  assert.equal(b.cell,anchor);
+  // A second Crew physically picks up a crate, opening a parking cell.
+  const medic=actors[1],crate=items.find(i=>i.id==="full-7-12");
+  assert.ok(crate);assert.ok(t.orderPickup(medic,crate));f.until(()=>medic.carrying===crate);
+  // An explicit walking order for the carrier keeps the crate in hand.
+  assert.ok(D.orderWalk(medic,D.walkCell(5,12),c=>C.fixedBlocked(c)||B.isOccupied(f.grid,c)));
+  f.until(()=>s.status==="built");
+  assert.equal(l.waitReason(s),null);assert.equal(medic.carrying,crate);
+  assert.deepEqual(t.stock(),{...before,scrap:before.scrap-B.CATALOG.hydro_bed.scrap});
+});

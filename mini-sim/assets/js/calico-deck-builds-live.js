@@ -24,7 +24,7 @@
         const reserved=c=>grid.sites.some(site=>inFootprint(site,c));
         const busy=c=>grid.crew.some(b=>b!==a&&(same(b.cell,c)||b.path.some(p=>same(p,c))));
         const room=D.walkCell(a.cell.x,a.cell.y)?.room;
-        const candidates=grid.cells.filter(c=>c.room===room&&!c.door&&!blocked(c)&&!reserved(c)&&!busy(c)&&!items.some(i=>i.carriedBy===null&&same(i.cell,c)));
+        const candidates=grid.cells.filter(c=>c.room&&!c.door&&!blocked(c)&&!reserved(c)&&!busy(c)&&!items.some(i=>i.carriedBy===null&&same(i.cell,c)));
         // Reserve whole escape routes. A waiting crew retries once the
         // current evacuee clears the shared exit.
         const escapeBlocked=c=>blocked(c)||busy(c);
@@ -34,14 +34,15 @@
           return candidates.some(c=>!same(c,target)&&D.walkPath(b.cell,c,stops)!==null);
         });
         const routes=candidates.map(c=>({c,path:D.walkPath(a.cell,c,escapeBlocked)}))
-          .filter(r=>r.path!==null&&leavesExit(r.c)).sort((p,q)=>p.path.length-q.path.length||p.c.y-q.c.y||p.c.x-q.c.x);
+          .filter(r=>r.path!==null&&leavesExit(r.c)).sort((p,q)=>Number(p.c.room!==room)-Number(q.c.room!==room)||p.path.length-q.path.length||p.c.y-q.c.y||p.c.x-q.c.x);
         for(const {c} of routes)if(D.orderWalk(a,c,escapeBlocked))break;
       }
       return occupants(s);
     }
+    function waitReason(s){return [...jobs.values()].find(j=>j.site===s)?.reason??null;}
     function diagnostics(s){
       const worker=grid.crew.find(a=>jobs.get(a.id)?.site===s);
-      return {delivered:floor("scrap").filter(i=>atSite(i,s)).reduce((n,i)=>n+i.quantity,0),
+      return {reason:waitReason(s),delivered:floor("scrap").filter(i=>atSite(i,s)).reduce((n,i)=>n+i.quantity,0),
         occupants:occupants(s).map(a=>({id:a.id,cell:{x:a.cell.x,y:a.cell.y},moving:a.moving,carrying:a.carrying?.id??null})),
         worker:worker?{id:worker.id,cell:{x:worker.cell.x,y:worker.cell.y},phase:jobs.get(worker.id).phase}:null};
     }
@@ -68,21 +69,22 @@
     }
     function tick(a,dt){
       const j=jobs.get(a.id);if(!j||a.moving||transport.task(a))return;
-      const s=j.site,def=B.CATALOG[s.type];
+      const s=j.site,def=B.CATALOG[s.type];j.reason=null;
       if(j.kind==="build"){
         const delivered=floor("scrap").filter(i=>atSite(i,s)).reduce((n,i)=>n+i.quantity,0);
         if(a.carrying){
           j.phase="deliver-scrap";
           if(!transport.orderSupply(a,D.walkCell(s.cell.x,s.cell.y))){
             j.phase="wait-supply";
-            clearFootprint(s,a);
+            const occupied=clearFootprint(s,a);
+            j.reason=occupied.length?"clearance":"supply-cell";
           }
           return;
         }
         if(delivered<def.scrap){j.phase="fetch-scrap";source(a,"scrap",s);return;}
         j.phase="build";if(!approach(a,s))return;
         const occupied=clearFootprint(s,a);
-        if(occupied.length&&s.progress+dt>=def.seconds){j.phase="clear-site";return;}
+        if(occupied.length&&s.progress+dt>=def.seconds){j.phase="clear-site";j.reason="clearance";return;}
         if(B.workOn(a,s,dt)){if(s.status==="built"){jobs.delete(a.id);onChange();}}return;
       }
       // A single ordered crop cycle: plant, haul water, grow, harvest, haul food.
@@ -132,7 +134,7 @@
       }
       return [...changed];
     }
-    return Object.freeze({grid,place,activate,cancel,tick,advance,advanceFrame,clock:()=>simulated,diagnostics,job:a=>jobs.get(a.id)||null});
+    return Object.freeze({grid,place,activate,cancel,tick,advance,advanceFrame,clock:()=>simulated,diagnostics,waitReason,job:a=>jobs.get(a.id)||null});
   }
   // One render view per item id. Keep at most one reusable retired view
   // (e.g. the spent scrap crate becomes the harvested food crate).

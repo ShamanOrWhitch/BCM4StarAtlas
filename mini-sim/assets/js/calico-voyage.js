@@ -1285,7 +1285,9 @@
           const v=siteViews.get(s.id)||siteView(s),built=s.status==="built",stage=cropStage(s),def=builds.CATALOG[s.type];
           v.ghost.visible=!built;v.solid.visible=built;
           v.sprouts.forEach((g,i)=>{g.visible=stage===i+1;});
-          const text=!built?buildNames[s.type]+" · "+Math.floor(s.progress/def.seconds*100)+"%":
+          const reason=construction.waitReason(s);
+          const wait=reason==="clearance"?" · Освободите площадку":reason==="supply-cell"?" · Освободите клетку доставки":"";
+          const text=!built?buildNames[s.type]+" · "+Math.floor(s.progress/def.seconds*100)+"%"+wait:
             s.type==="hydro_bed"?(s.crop?(s.crop.watered?"Рост "+stage+"/3":"Нужна вода"):"Грядка · посадить") :buildNames[s.type];
           if(v.caption.textContent!==text)v.caption.textContent=text;
           v.bar.hidden=built&&!s.crop;v.bar.value=built?(s.crop?.elapsed||0)/(def.growSeconds||1):s.progress/def.seconds;
