@@ -1819,12 +1819,28 @@
       player.shieldBlinkUntil = now + 480;
     }
 
+    // Each planet has a distinct, deterministic airborne hazard. Keep the
+    // existing Twinsun gull pattern; other worlds change the silhouette,
+    // movement cadence and collision response, not just the tint.
+    function towerFauna(planet) {
+      const profiles={
+        first:{name:"Чайка",count:38,colors:[0xe6d7a8,0xf2f2f2,0x8fd0ff,0xffb0c8,0xb7f0a8,0xffd27a],speed:1,flap:1,bob:.22,frequency:1.4,span:1,body:1,pass:8000,knock:5.2,reach:.38},
+        pearce:{name:"Планёр",count:26,colors:[0xf1c487,0xa1a7af,0xedd5b3],speed:.78,flap:.55,bob:.45,frequency:.8,span:1.38,body:1.1,pass:10000,knock:5.8,reach:.44},
+        ioki:{name:"Крылатый жук",count:32,colors:[0x74be83,0xd5bf5d,0x2a946f],speed:1.2,flap:1.7,bob:.48,frequency:3.1,span:.72,body:.78,pass:8500,knock:4.7,reach:.30},
+        fable:{name:"Пещерный нетопырь",count:30,colors:[0x7467a1,0xb295c1,0x493e68],speed:.92,flap:1.3,bob:.8,frequency:1.9,span:1.22,body:.85,pass:9500,knock:5.2,reach:.34},
+        opus:{name:"Ледяной буревестник",count:24,colors:[0xb6e5f8,0xf4f8fc,0x7aabda],speed:1.1,flap:.8,bob:.65,frequency:1.15,span:1.28,body:1.06,pass:11000,knock:6.0,reach:.40}
+      };
+      return profiles[planet]||profiles.first;
+    }
+    function towerFaunaHeight(bird,t) {
+      return bird.baseY+Math.sin(t*bird.fauna.frequency+bird.phase)*bird.fauna.bob;
+    }
     function buildBirds() {
       birds = [];
       nextBirdPassAt=0;
       const rand = mulberry32(seed ^ 0xB17D5EED);
-      const count = 38;
-      const colors = [0xe6d7a8, 0xf2f2f2, 0x8fd0ff, 0xffb0c8, 0xb7f0a8, 0xffd27a];
+      const fauna=towerFauna(landingPlanet());
+      const count=fauna.count,colors=fauna.colors;
 
       for (let i = 0; i < count; i++) {
         const group = new THREE.Group();
@@ -1841,7 +1857,7 @@
           new THREE.SphereGeometry(0.28, 7, 5),
           bodyMat
         );
-        body.scale.set(1.35, 0.48, 0.78);
+        body.scale.set(1.35*fauna.body, 0.48*fauna.body, 0.78*fauna.body);
         group.add(body);
 
         const head = new THREE.Mesh(
@@ -1859,7 +1875,7 @@
         beak.position.set(0, 0.05, -0.42);
         group.add(beak);
 
-        const wingGeo = new THREE.BoxGeometry(0.95, 0.05, 0.28);
+        const wingGeo = new THREE.BoxGeometry(0.95*fauna.span, 0.05, 0.28*fauna.body);
         const leftWing = new THREE.Mesh(wingGeo, bodyMat);
         const rightWing = new THREE.Mesh(wingGeo, bodyMat);
         leftWing.position.set(-0.34, 0.02, 0);
@@ -1874,12 +1890,13 @@
           group,
           leftWing,
           rightWing,
+          fauna,
           angle: centerAngle,
           baseY: levelY + 1.15,
           radius: playerWallRadius,
-          speed: (i === 0 ? 0.33 : 1) * (i % 3 === 0 ? -1 : 1) * (0.78 + rand() * 0.9),
+          speed: (i === 0 ? 0.33 : 1) * (i % 3 === 0 ? -1 : 1) * (0.78 + rand() * 0.9)*fauna.speed,
           phase: rand() * Math.PI * 2,
-          flap: 7.5 + rand() * 3.5,
+          flap: (7.5 + rand() * 3.5)*fauna.flap,
           dir: i % 3 === 0 ? -1 : 1,
           homeY: levelY + 1.15,
           aimed: i === 0
@@ -1905,9 +1922,10 @@
         const p = players[i];
         p.birdHitCooldown = Math.max(0, (p.birdHitCooldown || 0) - dt);
       }
-      if (!nextBirdPassAt) nextBirdPassAt = now + 8000;
+      const passInterval=birds[0].fauna.pass;
+      if (!nextBirdPassAt) nextBirdPassAt = now + passInterval;
       for(const bird of birds)if(bird.passing&&(!alive.includes(bird.passTarget)||now>=bird.passUntil)){
-        bird.passing=false;bird.passTarget=null;nextBirdPassAt=now+8000;
+        bird.passing=false;bird.passTarget=null;nextBirdPassAt=now+passInterval;
       }
       const passer = birds.find((bird) => bird.passing);
       if (!passer && alive.length && now >= nextBirdPassAt) {
@@ -1915,7 +1933,7 @@
         if (choice) {
           choice.passing = true;
           choice.passUntil = now + 3600;
-          choice.passTarget = alive[Math.floor(now / 8000) % alive.length];
+          choice.passTarget = alive[Math.floor(now / passInterval) % alive.length];
         }
       }
 
@@ -1933,12 +1951,12 @@
           bird.baseY += ((bird.passTarget.y + 0.85) - bird.baseY) * blend(.18);
           if (now >= bird.passUntil) {
             bird.passing = false;
-            nextBirdPassAt = now + 8000;
+            nextBirdPassAt = now + passInterval;
           }
         } else {
           bird.baseY += ((bird.homeY || bird.baseY) - bird.baseY) * blend(.06);
         }
-        const y = bird.baseY + Math.sin(t * 1.4 + bird.phase) * 0.22;
+        const y = towerFaunaHeight(bird,t);
         const r = bird.radius;
 
         bird.group.position.set(
@@ -1954,13 +1972,13 @@
         for (let i = 0; i < activeCount; i++) {
           const p = players[i];
           if (p.finished || doorTransit[i] || p.birdHitCooldown > 0) continue;
-          if (Math.abs(angleDelta(p.angle, a)) > 0.38) continue;
+          if (Math.abs(angleDelta(p.angle, a)) > bird.fauna.reach) continue;
           if (Math.abs((p.y + 0.45) - y) > 1.25) continue;
 
           p.birdHitCooldown = 0.7;
           if (shieldActive(p)) {
             breakShield(p);
-            status.textContent = "ЩИТ ПРИНЯЛ ПТИЦУ · ВОССТАНОВЛЕНИЕ 30 С";
+            status.textContent = bird.fauna.name.toUpperCase()+" · ЩИТ · ВОССТАНОВЛЕНИЕ 30 С";
             continue;
           }
 
@@ -1974,9 +1992,9 @@
 
           if(p.fallStartY===null) p.fallStartY=p.y;
           p.y -= 0.9;
-          p.vy = -5.2;
+          p.vy = -bird.fauna.knock;
           p.angle += bird.dir * sectorWidth() * 0.28;
-          status.textContent = "ПТИЦА СБРОСИЛА ИГРОКА " + (i + 1);
+          status.textContent = bird.fauna.name.toUpperCase()+" · СБИТ ИГРОК " + (i + 1);
         }
       }
     }

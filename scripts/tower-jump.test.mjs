@@ -319,3 +319,18 @@ test("Tower ice and ice lifts retain momentum after release, while dry surfaces 
   }
   assert.match(towerSource,/motion\.horizontal\(p\.parkour\.horizontalVelocity \|\| 0, turn, dt, p\.grounded, traction\)/);
 });
+
+test("Tower planetary fauna has distinct flight cadence, silhouette and contact response",()=>{
+ const {towerFauna,towerFaunaHeight}=new Function(towerSection("    function towerFauna(","    function buildBirds(")+";return {towerFauna,towerFaunaHeight}")();
+ const ids=["first","pearce","ioki","fable","opus"],profiles=ids.map(towerFauna);
+ assert.equal(new Set(profiles.map(p=>p.name)).size,5);
+ assert.equal(new Set(profiles.map(p=>p.frequency)).size,5);
+ for(const p of profiles){
+   assert.ok(p.count<=38&&p.reach<=.44&&p.pass>=8000);
+   assert.equal(towerFaunaHeight({baseY:10,phase:0,fauna:p},0),10);
+   assert.ok(Math.abs(towerFaunaHeight({baseY:10,phase:0,fauna:p},Math.PI/(2*p.frequency))-10-p.bob)<1e-8);
+ }
+ assert.deepEqual(towerFauna("unknown"),towerFauna("first"));
+ assert.ok(towerFauna("opus").knock>towerFauna("first").knock);
+ assert.ok(towerFauna("ioki").span<towerFauna("pearce").span);
+});
