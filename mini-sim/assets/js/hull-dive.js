@@ -510,6 +510,7 @@
       holds: helmOwner === index ? "helm" : postOf(index),
     }));
     /** X: leave the station held, or take the free station of the zone stood in. True when something happened. */
+    const VENT_X=[-5.65,.72,5.65];
     function localControl(player,index,pointX=null) {
       const D=core();
       if(!D||!player||player.recovering||player.survival?.read()?.incapacitated||helmOwner===index||postOf(index))return false;
@@ -523,6 +524,11 @@
         D.toggleBulkhead(nearDoor);
         notifyStatus(closing?say("Переборка герметизирована","Bulkhead sealed"):say("Переборка открыта","Bulkhead open"),1800);
         return true;
+      }
+      const vent=VENT_X.findIndex(x=>Math.abs(x-player.x)<.38&&(pointX===null||Math.abs(x-pointX)<.28));
+      if(vent>=0){
+        const open=!D.ship().rooms[vent].ventOpen;D.setVent(vent,open);
+        notifyStatus(say("Вентиляция отсека: ","Room ventilation: ")+(open?say("ОТКРЫТА","OPEN"):say("ЗАКРЫТА","CLOSED")),1800);return true;
       }
       for(const p of D.ship().parts){
         if(p.kind!=="system"||!D.breakerStatus?.(p.id)?.tripped)continue;
@@ -717,7 +723,7 @@
     let waters = [];
     let smokeParticles = [];
     let waterBubbles = [];
-    const flames = [], doorMeshes = [];
+    const flames = [], doorMeshes = [], ventMeshes=[];
     let breach = null;
     let externalHoleMeshes = [];
     const partMeshes = {};
@@ -936,6 +942,12 @@
 
       stationFallbacks.engine=scene.children.slice(enginePropsFrom);
       stationProps.push(...scene.children.slice(propsFrom));
+      // Physical local vent wheels, independent of station kit visibility.
+      VENT_X.forEach(x=>{
+        addHullPart(new THREE.BoxGeometry(.34,.36,.13),hullDark,x,-.55,.63);
+        const wheel=addHullPart(new THREE.TorusGeometry(.115,.035,6,12),new THREE.MeshStandardMaterial({color:0x69d39a}),x,-.55,.75);
+        ventMeshes.push(wheel);
+      });
       // Access rails are part of the compartment, not a station kit decoration.
       for(const x of CLIMB_RAILS){
         for(const side of [-1,1])addHullPart(new THREE.BoxGeometry(.045,2.8,.09),hullMetal,x+side*.18,floor+1.4,.38);
@@ -1122,7 +1134,7 @@
         let action = "";
         let roomIndex = roomAt(point.x);
         const D = core();
-        if(crewIndex<0&&D?.DOOR_X.some(x=>Math.abs(x-point.x)<.4)&&players.some((player,index)=>localControl(player,index,point.x))){
+        if(crewIndex<0&&D&& (D.DOOR_X.some(x=>Math.abs(x-point.x)<.4)||VENT_X.some(x=>Math.abs(x-point.x)<.28&&Math.abs(point.y+.55)<.3))&&players.some((player,index)=>localControl(player,index,point.x))){
           event.preventDefault();return;
         }
         // Pick the drawn part itself, not a different damaged part in the same room.
@@ -1511,6 +1523,7 @@
             mesh.material.emissive.setRGB(tripped?.55:(1-k)*.6,tripped?.18:k*.35,.05);
           }
         });
+        ventMeshes.forEach((wheel,i)=>wheel.material.color.setHex(D.ship().rooms[i].ventOpen?0x69d39a:0xffa14a));
         airShades.forEach((shade, i) => { shade.material.opacity = Math.max(0, 0.24 - air[i] * 0.24); });
         dressHold(THREE);
         D.ship().parts.forEach((p) => {
@@ -1567,7 +1580,7 @@
       if (hazardsEl) {
         const room=roomAt(players[0].x);
         const temperature=D?.ship().rooms[room].temperatureC,co2=D?.ship().rooms[room].co2;
-        const detail=(Number.isFinite(co2)?"CO₂ "+(co2*100).toFixed(1)+"% · ":"")+(Number.isFinite(temperature)?Math.round(temperature)+"°C · ":"")+say("ВОДА ","WATER ")+Math.round(water[room]*100)+"% · "+say("ДЫМ ","SMOKE ")+Math.round(smoke[room]*100)+"% · "+say("ОГОНЬ ","FIRE ")+Math.round(fire[room]*100)+"%";
+        const detail=(D?say("ВЕНТ ","VENT ")+(D.ship().rooms[room].ventOpen?"○":"■")+" · ":"")+(Number.isFinite(co2)?"CO₂ "+(co2*100).toFixed(1)+"% · ":"")+(Number.isFinite(temperature)?Math.round(temperature)+"°C · ":"")+say("ВОДА ","WATER ")+Math.round(water[room]*100)+"% · "+say("ДЫМ ","SMOKE ")+Math.round(smoke[room]*100)+"% · "+say("ОГОНЬ ","FIRE ")+Math.round(fire[room]*100)+"%";
         hazardsEl.textContent=detail+(D?" · "+say("ШИНА ","BUS ")+Math.round(D.electricalPower()*100)+"% · "+say("ОГНЕТУШИТЕЛЬ ","SUPPRESSANT ")+Math.round(100*D.ship().rooms[room].suppressant/D.SUPPRESSION_CAP)+"% · "+say("ПЕРЕБОРКИ ","HATCHES ")+D.ship().bulkheads.map(b=>b.open?"○":"■").join("/"):"");
         const isolated=D?D.ship().parts.filter(p=>p.kind==="system"&&p.room===room&&D.breakerStatus?.(p.id)?.tripped):[];
         if(isolated.length)hazardsEl.textContent+=" · "+say("АВТОМАТЫ ВЫКЛ: ","BREAKERS OFF: ")+isolated.map(p=>p.id).join(", ")+" · X";

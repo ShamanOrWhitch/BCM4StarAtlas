@@ -294,3 +294,14 @@ test("CO2: isolated breathing accumulates, open hatches mix, powered scrubber cl
   const next=ctx.BCMShipDamage;assert.equal(next.ship().rooms[1].co2,.08);
   next.setEquipment("life",true);next.step(10,"space");assert.ok(next.ship().rooms[1].co2<.03);
 });
+
+test("local ventilation isolates a room from powered air and scrubbers without disabling neighbours",()=>{
+  const {D,ctx}=page();D.setShip({id:"vent-test"});D.setBulkhead(0,false);D.setBulkhead(1,false);
+  D.setVent(1,false);const rooms=D.ship().rooms;
+  rooms[0].air=rooms[1].air=.4;rooms[0].co2=rooms[1].co2=.08;
+  D.step(5,"space");assert.equal(rooms[1].air,.4);assert.equal(rooms[1].co2,.08);
+  assert.ok(rooms[0].air>.4&&rooms[0].co2<.08);
+  D.save();vm.runInContext(read("mini-sim/assets/js/ship-damage-core.js"),ctx);
+  const next=ctx.BCMShipDamage;assert.equal(next.ship().rooms[1].ventOpen,false);
+  next.setVent(1,true);next.step(5,"space");assert.ok(next.ship().rooms[1].air>.4&&next.ship().rooms[1].co2<.08);
+});

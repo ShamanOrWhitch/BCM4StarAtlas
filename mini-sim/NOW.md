@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 14.12 — 0.17.337: Hull Dive physical local vent wheels (X/touch at the valve, green/open amber/closed), each room independently isolates powered air, CO₂ scrubbing and climate flow, saved per ship; breathing-only ticks report state changes. Isolated exact JS test PASS, syntax PASS; full browser/Node pending. No duct network yet.
+
 - 14.12 — 0.17.336: Hull Dive/Calico shared CO₂ inventory (crew breathing, fire, venting, conservative hatch exchange, powered scrubber/filter); unsafe CO₂ consumes suit reserve, blocks posts/refuge, displayed in both views. Old saves migrate to .04%. Isolated JS behavioral test PASS, syntax PASS, full native/browser pending. Nominal-volume gas tracer, not complete partial-pressure/duct solver; coefficients provisional. Next derby wheel: mass/ship classes, native rebuild and browser acceptance.
 
 - 14.12 — 0.17.334: T34 three authored Oni crystal-crab GLBs extracted from repository ZIP (CRC32 verified, 145472 bytes total, 658–686 triangles each), wired into non-astral Ring ground fauna with deterministic variation, existing movement/HP/collision state, uniform size fit inside actual hitbox and clearance for joint gait. Feet align to collision floor; only active-room clones, shared world GLTF cache, sprite fallback, cleanup. Added asset registry and tests for fit, variants, binary joints/triangle budgets. Initial isolated JS test RED→GREEN; browser and native full suite pending. No changes to sand crab resource collection or audio.

@@ -72,7 +72,7 @@
   function fresh() {
     return {
       version: 1,
-      rooms: ROOMS.map(function (r) { return { id: r.id, name: r.name, x0: r.x0, x1: r.x1, air: 1, water: 0, fire: 0, smoke: 0, temperatureC:22, co2:CO2_BASE, suppressant:SUPPRESSION_CAP }; }),
+      rooms: ROOMS.map(function (r) { return { id: r.id, name: r.name, x0: r.x0, x1: r.x1, air: 1, water: 0, fire: 0, smoke: 0, temperatureC:22, co2:CO2_BASE, ventOpen:true, suppressant:SUPPRESSION_CAP }; }),
       parts: PARTS.map(function (p) {
         return { id: p.id, kind: p.kind, room: p.room, x: p.x, y: p.y, name: p.name, condition: 100, breach: 0, patched: false, work: 0, owed: 0, breakerTripped:false };
       }),
@@ -92,7 +92,7 @@
       if (!raw) return fresh();
       var saved = JSON.parse(raw);
       var s = fresh();
-      if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].air = clamp(num(r.air, 1), 0, 1); s.rooms[i].water = clamp(num(r.water, 0), 0, 1); s.rooms[i].fire = clamp(num(r.fire, 0), 0, 1); s.rooms[i].smoke = clamp(num(r.smoke, 0), 0, 1); s.rooms[i].temperatureC=clamp(num(r.temperatureC,22),-80,180); s.rooms[i].co2=clamp(num(r.co2,CO2_BASE),0,CO2_CAP); s.rooms[i].suppressant=clamp(num(r.suppressant,SUPPRESSION_CAP),0,SUPPRESSION_CAP); } });
+      if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].air = clamp(num(r.air, 1), 0, 1); s.rooms[i].water = clamp(num(r.water, 0), 0, 1); s.rooms[i].fire = clamp(num(r.fire, 0), 0, 1); s.rooms[i].smoke = clamp(num(r.smoke, 0), 0, 1); s.rooms[i].temperatureC=clamp(num(r.temperatureC,22),-80,180); s.rooms[i].co2=clamp(num(r.co2,CO2_BASE),0,CO2_CAP); s.rooms[i].ventOpen=r.ventOpen!==false; s.rooms[i].suppressant=clamp(num(r.suppressant,SUPPRESSION_CAP),0,SUPPRESSION_CAP); } });
       if (Array.isArray(saved?.bulkheads)) s.bulkheads.forEach((door,i)=>{door.open=saved.bulkheads[i]?.open!==false;});
       if (saved?.equipment) {s.equipment.life=saved.equipment.life!==false;s.equipment.pump=saved.equipment.pump!==false;}
       if (saved && Array.isArray(saved.parts)) saved.parts.forEach(function (p) {
@@ -157,6 +157,7 @@
     if (!room) return false;
     const old=state.crewSurvival[id] || {reserveMs:SUIT_MS,hpMilli:CREW_HP_MILLI};
     const next={...old};
+    const beforeCO2=room.co2;
     const thermalRate=room.temperatureC>45?Math.min(8,(room.temperatureC-45)/10):room.temperatureC<5?Math.min(8,(5-room.temperatureC)/10):0;
     const heat=Math.round(Math.max(room.fire>.2?8*room.fire:0,thermalRate)*elapsedMs);
     if(room.air<0.3||room.smoke>.65||room.co2>=CO2_UNSAFE||submerged===true){
@@ -170,7 +171,7 @@
       if(resting&&!heat)next.hpMilli=Math.min(CREW_HP_MILLI,old.hpMilli+5*elapsedMs);
     }
     if(heat)next.hpMilli=Math.max(0,next.hpMilli-heat);
-    if(next.reserveMs===old.reserveMs&&next.hpMilli===old.hpMilli)return false;
+    if(next.reserveMs===old.reserveMs&&next.hpMilli===old.hpMilli)return room.co2!==beforeCO2;
     state.crewSurvival[id]=next;dirty=true;return true;
   }
   // The surface lease owns the same reserve and HP as the manual avatar
@@ -258,6 +259,11 @@
     const door=state.bulkheads[index];
     if(!door||typeof open!=="boolean")return false;
     door.open=open;dirty=true;save();return true;
+  }
+  function setVent(index,open){
+    const room=state.rooms[index];
+    if(!room||typeof open!=="boolean")return false;
+    room.ventOpen=open;dirty=true;save();return true;
   }
   function toggleBulkhead(index){
     const door=state.bulkheads[index];return door?setBulkhead(index,!door.open):false;
@@ -365,6 +371,7 @@
       const boosted=life>0?Math.min(elapsed,state.filterSeconds):0;
       if(boosted){state.filterSeconds=Math.max(0,state.filterSeconds-boosted);if(state.filterSeconds<1e-8)state.filterSeconds=0;dirty=true;}
       rooms.forEach((r,j)=>{
+        const ventilation=r.ventOpen?life:0, filtered=r.ventOpen?boosted:0;
         if(r.air<1||r.water>0||r.fire>0||r.smoke>0)changed=true;
         if(r.air<.15||r.water>.6)r.fire=0;
         else if(r.fire>0){
@@ -379,14 +386,14 @@
         // No ideal-gas pressure claim: air is still the legacy breathable fraction.
         const temp=r.temperatureC;
         r.temperatureC=clamp(temp+18*r.fire*elapsed+
-          (22-temp)*(-Math.expm1(-.12*life*elapsed))+
+          (22-temp)*(-Math.expm1(-.12*ventilation*elapsed))+
           (8-temp)*(-Math.expm1(-.20*r.water*elapsed)), -80,180);
         if(Math.abs(r.temperatureC-22)<1e-7)r.temperatureC=22;
         if(r.temperatureC!==temp||r.temperatureC!==22)changed=true;
-        r.air=clamp(r.air+life*(.04*elapsed+.02*boosted),0,1);
-        r.smoke=clamp(r.smoke-(.012+.06*life)*elapsed,0,1);
+        r.air=clamp(r.air+ventilation*(.04*elapsed+.02*filtered),0,1);
+        r.smoke=clamp(r.smoke-(.012+.06*ventilation)*elapsed,0,1);
         // A powered scrubber removes CO2; a disabled/broken one cannot clean a sealed room.
-        if(r.co2>CO2_BASE)r.co2=CO2_BASE+(r.co2-CO2_BASE)*Math.exp(-life*(.16*elapsed+.12*boosted));
+        if(r.co2>CO2_BASE)r.co2=CO2_BASE+(r.co2-CO2_BASE)*Math.exp(-ventilation*(.16*elapsed+.12*filtered));
         if(r.co2!==CO2_BASE)changed=true;
         // Local extinguishing stations recharge from existing powered
         // life-support machinery only after the room is secure.
@@ -605,7 +612,7 @@
     ship: function () { return state; },
     hit: hit,
     step: step,
-    setBulkhead,toggleBulkhead,constrainCrewX,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
+    setBulkhead,toggleBulkhead,setVent,constrainCrewX,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
     breakerStatus,resetBreaker,systemPower,
     douse: douse,
     SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE,
