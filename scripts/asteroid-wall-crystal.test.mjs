@@ -179,3 +179,17 @@ test("intact rubble sweeps whole ship movement in both directions and breaks cle
  plug.broken=true;
  assert.equal(sweepRockPlugs(maze,{x:-8,y:0,z:0},{x:8,y:0,z:0},.7),null);
 });
+
+
+function checkPlugOcclusion(src) {
+ const ray=src.slice(src.indexOf("    function rayBox("),src.indexOf("    // Continuous collision against the inflated rubble volume."));
+ const shot=src.slice(src.indexOf("    function onMazeShot("),src.indexOf("    function damageRockPlug("));
+ const plug={box:{x:10.03,y:0,z:0,sx:2,sy:2,sz:2}};
+ const maze={active:true,walls:[{x:10,y:0,z:0,sx:2,sy:2,sz:2}],rockPlugs:[plug]};
+ let hits=0;const fire=new Function("state","damageRockPlug",ray+shot+";return onMazeShot")({maze},()=>hits++);
+ const event={detail:{from:{x:0,y:0,z:0},dir:{x:1,y:0,z:0}}};
+ fire(event);const blocked=hits===0;
+ maze.walls=[];fire(event);
+ return [blocked,hits===1];
+}
+test("Solid maze panels occlude rubble even at nearly coincident ray intersections",()=>{assert.deepEqual(checkPlugOcclusion(warp),[true,true]);});

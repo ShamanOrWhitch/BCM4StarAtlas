@@ -1119,7 +1119,8 @@
       maze.rockPlugs.forEach((plug) => {
         if (plug.broken) return;
         const t = rayBox(d.from, d.dir, plug.box, REACH);
-        if (t !== null && t <= wallAt + 0.05 && (!hit || t < hit.t)) hit = { t, plug };
+        // A solid wall wins ties: rubble behind a panel cannot be shot through it.
+        if (t !== null && t < wallAt && (!hit || t < hit.t)) hit = { t, plug };
       });
       if (!hit) return;
       damageRockPlug(maze, hit.plug);
