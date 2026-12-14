@@ -65,7 +65,7 @@ test("one persistent local session derives independent deterministic location se
   assert.match(mini, /firstPlanet: deriveLocalLocationSeed\(labyrinthSeed, "first-planet"\)/);
   assert.match(mini, /shoalRace: deriveLocalLocationSeed\(labyrinthSeed, "first-planet\|shoal-race"\)/);
   assert.match(seed, /export function deriveLocationSeed\(sessionSeed: number, locationId: string\)/);
-  assert.match(seed, /export function createSeededRandom\(seed: number, salt = ""\)/);
+  assert.match(seed, /export function createSeededRandom\(seed: number, salt = "", draws = 0\)/);
   assert.match(seed, /export function seededShuffle/);
   const warp = await read("mini-sim/assets/js/deep-space-warp.js");
   const location = await read("mini-sim/assets/js/asteroid-maze-location.js");
@@ -85,14 +85,14 @@ test("Tower returns through the original same-seed layout from bottom to top", a
   assert.match(tower, /buildTower\(wantedSeed >>> 0\)/);
   assert.match(tower, /const startLevel = ascentMode \? 0 : tower\.levels - 1/);
   assert.match(tower, /const topSector = ascentMode \? tower\.path\[tower\.path\.length - 1\] : tower\.path\[0\]/);
-  assert.match(tower, /const reachedExit = ascentMode \? onSpaceExit : p\.y < bottomY - 4\.2/);
+  assert.match(tower, /const reachedExit = p\.grounded && p\.currentCell\?\.object==="landing"\s*&& p\.currentCell\.level === \(ascentMode \? tower\.levels-1 : 0\)/);
   assert.match(tower, /ВОСХОЖДЕНИЕ · ТОТ ЖЕ SEED/);
   assert.match(tower, /window\.BCMWorldMission\.towerSeed = seed/);
   assert.match(tower, /window\.BCMMiniSimSession\.locationSeeds\.tower = seed/);
   assert.match(tower, /function getSessionTowerSeed\(\)/);
   assert.match(tower, /const candidate = Number\(window\.BCMWorldMission\?\.towerSeed \?\?/);
   assert.match(tower, /buildTower\(getSessionTowerSeed\(\)\)/);
-  assert.match(tower, /function startNewTower\(\) \{\s*if \(!gameStarted\) return;\s*ascentMode = false/);
+  assert.match(tower, /function startNewTower\(\) \{\s*if \(!gameStarted\) return;\s*if \(planetHandoffFailed && !ascentMode\) \{\s*planetHandoffFailed = false;\s*planetHandoffStarted = false;\s*beginFirstPlanetHandoff\(\);\s*return;\s*\}\s*resetPlanetPreload\(\);\s*ascentMode = false/);
 });
 
 test("Tower reverse ONICSS transition reuses the existing landing clip and has a seek fallback", async () => {
@@ -134,11 +134,11 @@ test("Shoal Race receives its own seed without changing the established track ro
   const component = await read("mini-sim/first-planet/src/components/shoal-race.tsx");
   const embed = await read("mini-sim/first-planet/src/first-planet-embed.tsx");
   // 19.11.2026 (race modes per planet): createRace(seed, planet, level); the seed still leads.
-  assert.match(race, /export function createRace\(seed = 0, planet\?: string, level\?: number(?:, kind\?: RaceKind)?\)/);
+  assert.match(race, /export function createRace\(seed = 0, planet\?: string, level\?: number, kind\?: RaceKind,course:RaceCourse="classic"\)/);
   assert.match(race, /layoutBoxes\(track, locationSeed\)/);
   assert.match(race, /createSeededRandom\(seed, "shoal-race-boxes"\)/);
   assert.match(track, /export function buildTrack\(seed = 0, planet\?: string, level = 1\)/);
-  assert.match(component, /createRace\(raceSeed, planet(?:, undefined, kind)?\)/);
+  assert.match(component, /createRace\(raceSeed, planet, undefined, kind,course\)/);
   assert.match(embed, /<ShoalRace seed=\{Number\(context\.raceSeed\) >>> 0\}/);
 });
 
@@ -177,7 +177,7 @@ test("return snapshot preserves Crew, ship pose, mission, local seeds and intern
   assert.match(mini, /crew: Array\.isArray\(window\.BCMMiniCrewSelection\?\.players\)/);
   assert.match(mini, /hullRepair: \{/);
   assert.match(mini, /window\.BCMHullRepairState\?\.compartments/);
-  assert.match(mini, /window\.BCMPrepareMiniSimReturn = \(\) =>/);
+  assert.match(mini, /window\.BCMPrepareMiniSimReturn = \(arrivalShip\) =>/);
   assert.match(mini, /sessionStorage\.setItem\(LOCAL_RETURN_STORAGE_KEY/);
   assert.match(mini, /function restoreShipFromLocalReturn\(\)/);
   assert.match(mini, /function resumeLocalSessionAfterReturn\(\)/);
@@ -189,7 +189,7 @@ test("return snapshot preserves Crew, ship pose, mission, local seeds and intern
   assert.match(warp, /window\.BCMDeepSpaceWarpRestoreReturnSnapshot = \(snapshot\) =>/);
   assert.match(warp, /state\.sectorProgressed = !!snapshot\.sectorProgressed/);
   assert.match(warp, /live: !!snapshot\.live && !!adapter && !!current\.raw/);
-  assert.match(loader, /window\.BCMPrepareMiniSimReturn\(\)/);
+  assert.match(loader, /window\.BCMPrepareMiniSimReturn\(event\.detail\?\.arrivalShip\)/);
 });
 
 test("0.12.4 package workflow builds and includes the First Planet WordPress bundle", async () => {
@@ -233,4 +233,44 @@ test("First Planet has one standalone module folder and Tower only loads it", as
   assert.match(meshUrls, /function libraryUrl\(path: string\)/);
   assert.match(vite, /emitMeshes\(meshRoot\)/);
   await assert.rejects(read("mini-sim/tower/first-planet/loader.js"));
+});
+
+test("seed stream resumes at exactly the next draw, independent from unrelated salts", async () => {
+  const source=await read("mini-sim/first-planet/src/game/seed.ts");
+  const body=source.slice(0,source.indexOf("export function seededPick"))
+    .replaceAll("export function","function").replace("sessionSeed: number, locationId: string): number","sessionSeed, locationId)")
+    .replace('seed: number, salt = "", draws = 0): () => number','seed, salt = "", draws = 0)');
+  const {createSeededRandom,deriveLocationSeed}=Function(body+";return {createSeededRandom,deriveLocationSeed}")();
+  for(const seed of [0,1,42,4294967295]){
+    const rng=createSeededRandom(seed,"race"),other=createSeededRandom(seed,"decor");
+    const values=Array.from({length:40},()=>rng());
+    assert.notEqual(deriveLocationSeed(seed,"race"),deriveLocationSeed(seed,"decor"));
+    assert.notEqual(values[0],other());
+    for(const n of [0,1,9,39])assert.equal(createSeededRandom(seed,"race",n)(),values[n]);
+  }
+});
+test("Tower exit requires landing at the correct end, not falling below the world",async()=>{
+  const tower=await read("mini-sim/tower/assets/js/tower.js");
+  const expr=tower.match(/const reachedExit = ([\s\S]*?);/);
+  assert.ok(expr);const exit=Function("p","ascentMode","tower","return "+expr[1]);
+  for(const ascent of [false,true]){
+    const level=ascent?9:0;
+    assert.equal(exit({grounded:true,currentCell:{object:"landing",level}},ascent,{levels:10}),true);
+    assert.equal(exit({grounded:false,currentCell:{object:"landing",level},y:-100},ascent,{levels:10}),false);
+    assert.equal(exit({grounded:true,currentCell:{object:"landing",level:ascent?0:9}},ascent,{levels:10}),false);
+    assert.equal(exit({grounded:true,currentCell:{object:"platform",level}},ascent,{levels:10}),false);
+  }
+});
+test("return snapshot rejects a different Orbis hull and preserves the actual ship and compartments",async()=>{
+  const mini=await read("mini-sim/assets/js/mini-sim.js");
+  const start=mini.indexOf("window.BCMPrepareMiniSimReturn ="),end=mini.indexOf("function restoreShipFromLocalReturn",start);
+  assert.ok(start>=0&&end>start);
+  const hull={id:"opal",file:"opal.glb",name:"Opal"},stored=[];
+  const window={BCMMiniCrewSelection:{shipId:"stale",players:[{id:"p1"}]},BCMWorldMission:{originShipSnapshot:{ship:{position:{x:7}}}},BCMMiniSimSession:{locationSeeds:{tower:42}},BCMHullRepairState:{compartments:[{hp:17}]}};
+  Function("window","chosenFlight","surfaceFlight","labyrinthSeed","sessionStorage","LOCAL_RETURN_STORAGE_KEY",mini.slice(start,end))(window,hull,{id:"stale",file:"stale.glb"},42,{setItem:(k,v)=>stored.push([k,JSON.parse(v)])},"return");
+  assert.equal(window.BCMPrepareMiniSimReturn({id:"other",file:hull.file}),false);
+  assert.equal(window.BCMPrepareMiniSimReturn({id:hull.id,file:"wrong.glb"}),false);
+  assert.equal(stored.length,0);
+  assert.equal(window.BCMPrepareMiniSimReturn(hull),true);assert.equal(stored.length,1);
+  const data=stored[0][1];assert.equal(data.crewSelection.shipId,"opal");assert.equal(data.crewSelection.players[0].id,"p1");assert.equal(data.session.locationSeeds.tower,42);assert.equal(data.mission.originShipSnapshot.ship.position.x,7);assert.equal(data.hullRepair.compartments[0].hp,17);
 });
