@@ -15,7 +15,7 @@
   "use strict";
   const CATALOG=Object.freeze(Object.fromEntries(Object.entries({
     hydro_bed:{width:2,height:1,scrap:3,seconds:6,growSeconds:30},
-    water_filter:{width:1,height:1,scrap:4,seconds:8},
+    water_filter:{width:1,height:1,scrap:4,seconds:8,recipe:Object.freeze({input:null,cost:0,output:"water",quantity:1,seconds:18})},
     workbench:{width:2,height:1,scrap:5,seconds:10,recipe:Object.freeze({input:"ore",cost:1,output:"scrap",quantity:2,seconds:8})},
     bunk:{width:1,height:2,scrap:3,seconds:6},
     rack:{width:1,height:1,scrap:2,seconds:4},
@@ -169,8 +169,11 @@
   // Input is spent only when an adjacent worker completes the cycle.
   function manufacture(crew,site,item){
     const b=live(site),recipe=CATALOG[site?.type]?.recipe;
-    if(!b||!recipe||site.status!=="built"||!crew||crew.moving||!b.items.includes(item)||
-      item.type!==recipe.input||item.carriedBy!==null||item.quantity<recipe.cost||!same(crew.cell,item.cell))return null;
+    if(!b||!recipe||site.status!=="built"||!crew||crew.moving||crew.carrying)return null;
+    // The condenser recovers humidity from the closed ship atmosphere.
+    // It is a staffed, timed cycle; ore refining still needs physical input.
+    if(recipe.input&&(!b.items.includes(item)||item.type!==recipe.input||item.carriedBy!==null||
+      item.quantity<recipe.cost||!same(crew.cell,item.cell)))return null;
     const at=cellsOf(b.grid).get(key(crew.cell));
     if(!at||blocked(b.grid,at)||isOccupied(b.grid,at)||!site.cells.some(c=>adjacent(c,at)))return null;
     if(b.items.some(i=>i.carriedBy===null&&same(i.cell,site.cell)))return null;
@@ -178,7 +181,7 @@
     let n=site.harvestCount+1,id=site.id+":product:"+n;
     while(b.items.some(i=>i.id===id)){n++;id=site.id+":product:"+n;}
     const output=api().createItem({id,type:recipe.output,quantity:recipe.quantity,cell:site.cell});
-    if(!consume(b.items,[item],recipe.cost))return null;
+    if(recipe.input&&!consume(b.items,[item],recipe.cost))return null;
     b.items.push(output);site.harvestCount=n;return output;
   }
   return Object.freeze({CATALOG,canPlace,placeBlueprint,restoreSites,isOccupied,workOn,plant,water,grow,harvest,manufacture});

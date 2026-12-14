@@ -518,3 +518,4 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 2026-12-14 — Dr GPT — owner reported SupaFlex regressions from 1148cc22. Restore original relay indices 0/1; pad new rooms with solid walls to standard 21x11, preserve routes and slots. No SupaFlex test changes. Ring source assertion follows actual selected hit.mob and whitespace. 0.17.290 → 0.17.291. AUDIO FREEZE.
 
 - 2026-12-14T13:21:46.038Z — 14.12 — First Planet/SupaFlex: штатный build:wordpress, wp-dist синхронизирован с исходниками, целевые native Node тесты без падений; 0.17.292. 0.17.291 → 0.17.292; AUDIO FREEZE.
+- 2026-12-14 — Dr GPT — Calico functional water condenser, staffed 18s atmospheric recovery cycle, physical water stack, delivery and progress. Reuses workbench output delivery; no passive minting. Isolated JS 15/15, balance provisional. Mini-Sim 0.17.292 → 0.17.293. AUDIO FREEZE.

@@ -105,6 +105,17 @@
           if(a.carrying===item){j.phase="deliver-product";if(!transport.orderDelivery(a,D.roomCell("cargo")))j.reason="supply-cell";return;}
           j.phase="fetch-product";transport.orderPickup(a,item);return;
         }
+        if(!recipe.input){
+          j.phase="approach-filter";
+          if(!approach(a,s))return;
+          j.phase="manufacture";j.work=Math.min(recipe.seconds,j.work+dt);
+          if(j.work>=recipe.seconds){
+            const output=B.manufacture(a,s,null);
+            if(output){j.productId=output.id;onChange();transport.orderPickup(a,output);}
+            else j.reason="supply-cell";
+          }
+          return;
+        }
         if(a.carrying?.type===recipe.input){
           j.phase="deliver-input";
           for(const c of sorted(a,workCells(s)))if(transport.orderCell(a,c))return;

@@ -1288,7 +1288,7 @@
           const reason=construction.waitReason(s),job=construction.siteJob(s);
           const wait=reason==="clearance"?" · Освободите площадку":reason==="supply-cell"?" · Освободите клетку доставки":"";
           const text=!built?buildNames[s.type]+" · "+Math.floor(s.progress/def.seconds*100)+"%"+wait:
-            s.type==="hydro_bed"?(s.crop?(s.crop.watered?"Рост "+stage+"/3":"Нужна вода"):"Грядка · посадить") :def.recipe?(reason==="missing-ore"?"Верстак · нужна руда":job?.phase==="manufacture"?"Переработка · "+Math.floor(job.work/def.recipe.seconds*100)+"%":job?"Верстак · груз в пути":"Верстак · руда → лом")+wait:buildNames[s.type];
+            s.type==="hydro_bed"?(s.crop?(s.crop.watered?"Рост "+stage+"/3":"Нужна вода"):"Грядка · посадить") :def.recipe?(reason==="missing-ore"?"Верстак · нужна руда":job?.phase==="manufacture"?(s.type==="water_filter"?"Конденсация":"Переработка")+" · "+Math.floor(job.work/def.recipe.seconds*100)+"%":job?buildNames[s.type]+" · груз в пути":s.type==="water_filter"?"Фильтр · собрать воду":"Верстак · руда → лом")+wait:buildNames[s.type];
           if(v.caption.textContent!==text)v.caption.textContent=text;
           v.bar.hidden=built&&!s.crop&&job?.phase!=="manufacture";v.bar.value=built?(def.recipe?((job?.work||0)/def.recipe.seconds):(s.crop?.elapsed||0)/(def.growSeconds||1)):s.progress/def.seconds;
           const p=screen(pos(s.cell.x+(def.width-1)/2,s.cell.y+(def.height-1)/2));
@@ -1330,7 +1330,7 @@
         }
         const site=cell&&grid.sites.find(s=>s.cells.some(c=>c.x===cell.x&&c.y===cell.y));
         if(actor&&site&&!actor.carrying){
-          if(construction.activate(actor,site))status.textContent=site.status!=="built"?"Продолжить стройку":site.type==="workbench"?"Верстак · переработать руду":"Посадка и полив";
+          if(construction.activate(actor,site))status.textContent=site.status!=="built"?"Продолжить стройку":site.type==="workbench"?"Верстак · переработать руду":site.type==="water_filter"?"Фильтр · собрать воду":"Посадка и полив";
           return;
         }
         const centre=cell&&screen(pos(cell.x,cell.y),r);

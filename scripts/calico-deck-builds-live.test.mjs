@@ -257,3 +257,18 @@ test("Workbench hauls ore, refines it while staffed and stores physical scrap",(
  const stack=items.find(i=>i.id.startsWith(s.id+":product:"));assert.ok(stack);assert.equal(D.walkCell(stack.cell.x,stack.cell.y).room,"cargo");
  assert.equal(s.harvestCount,1);
 });
+
+test("Staffed water condenser recovers one physical water stack and hauls it to cargo",()=>{
+ const f=fixture(),{a,items,t,l}=f;
+ items.find(i=>i.type==="scrap").quantity=4;
+ const before=t.stock(),s=l.place(a,"water_filter",D.walkCell(7,11));assert.ok(s);
+ f.until(()=>s.status==="built");assert.ok(l.activate(a,s));
+ f.until(()=>l.job(a)?.phase==="manufacture");
+ assert.equal(t.stock().water,before.water);
+ let carried=false;f.until(()=>!l.job(a),()=>{carried||=a.carrying?.type==="water";});
+ assert.ok(carried);assert.deepEqual(t.stock(),{...before,scrap:before.scrap-4,water:before.water+1});
+ const stack=items.find(i=>i.id.startsWith(s.id+":product:"));assert.ok(stack);assert.equal(D.walkCell(stack.cell.x,stack.cell.y).room,"cargo");
+ assert.equal(s.harvestCount,1);
+ for(let i=0;i<120;i++)f.step();
+ assert.equal(t.stock().water,before.water+1);
+});
