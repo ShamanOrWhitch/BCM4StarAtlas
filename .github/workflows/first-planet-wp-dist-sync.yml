@@ -27,7 +27,7 @@ jobs:
         working-directory: mini-sim/first-planet
         run: npm ci --no-audit --no-fund
       - name: Targeted native regression (must pass before publishing)
-        run: node --test scripts/supaflex.test.mjs scripts/supaflex-critic.test.mjs scripts/ring-mob-attacks.test.mjs scripts/sector-space.test.mjs scripts/asteroid-tower-hull-controls.test.mjs scripts/tower-jump.test.mjs
+        run: node --test scripts/supaflex.test.mjs scripts/supaflex-critic.test.mjs scripts/ring-mob-attacks.test.mjs scripts/sector-space.test.mjs scripts/asteroid-tower-hull-controls.test.mjs scripts/tower-jump.test.mjs scripts/orbis-haulers.test.mjs scripts/first-planet-crew-walk.test.mjs
       - name: Build actual WordPress bundle
         working-directory: mini-sim/first-planet
         run: npm run build:wordpress
@@ -39,7 +39,7 @@ jobs:
           test -s mini-sim/first-planet/wp-dist/first-planet.css
           git fetch origin main
           # Abort if any intervening change touches the build inputs or version.
-          git diff --quiet HEAD origin/main -- mini-sim/first-planet mini-sim/bcm-mini-sim.php mini-sim/assets/js/mini-sim.js scripts/supaflex.test.mjs scripts/supaflex-critic.test.mjs tools/supaflex scripts/sector-space.test.mjs mini-sim/assets/js/sector-space.js scripts/asteroid-tower-hull-controls.test.mjs scripts/tower-jump.test.mjs mini-sim/tower scripts/ring-mob-attacks.test.mjs mini-sim/assets/js/ring-platformer.js mini-sim/assets/js/ring-mobs.js
+          git diff --quiet HEAD origin/main -- mini-sim/first-planet mini-sim/bcm-mini-sim.php mini-sim/assets/js/mini-sim.js scripts/supaflex.test.mjs scripts/supaflex-critic.test.mjs tools/supaflex scripts/sector-space.test.mjs mini-sim/assets/js/sector-space.js scripts/asteroid-tower-hull-controls.test.mjs scripts/tower-jump.test.mjs scripts/orbis-haulers.test.mjs scripts/first-planet-crew-walk.test.mjs scripts/lib/first-planet-sim.mjs mini-sim/tower scripts/ring-mob-attacks.test.mjs mini-sim/assets/js/ring-platformer.js mini-sim/assets/js/ring-mobs.js
           if git diff --quiet -- mini-sim/first-planet/wp-dist; then
             echo "Committed bundle already matches this build"
             exit 0

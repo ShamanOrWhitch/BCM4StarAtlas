@@ -2,6 +2,7 @@
 // Integration on the real race models: every GLB that First Planet picks in
 // characterPath() is rebuilt from its own node boxes (flat parts, as in the
 // file), handed to the real island rig, and walked for one second by dt.
+import "./lib/first-planet-sim.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

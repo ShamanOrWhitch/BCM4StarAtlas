@@ -1021,9 +1021,14 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
   function haul(d: number) {
     // Release stale reservations before dispatching any idle ship. A player
     // claim can transfer a drop from the pirate queue to the own fleet now.
-    for(const h of state.haulers)if(h.task==="out"&&(!h.target||h.target.taken||!!h.target.ours===h.pirate||(h.pirate&&!shieldUp()))){freightReturn(h);}
+    const recalled=new Set<Hauler>();
+    for(const h of state.haulers)if(h.task==="out"&&(!h.target||h.target.taken||!!h.target.ours===h.pirate||(h.pirate&&!shieldUp()))){freightReturn(h);recalled.add(h);}
     const taken = new Set(state.haulers.map((h) => h.target).filter(Boolean));
     for (const h of state.haulers) {
+      // Dispatch/recall is a state transition, not a second movement tick.
+      // The reservation is released immediately for another ship, but
+      // the recalled hauler starts its return on the next simulation step.
+      if(recalled.has(h))continue;
       const base = h.pirate ? FORTRESS : HOME;
       if (h.task === "down") {
         h.wait=Math.max(-FREIGHT.emergencyWait,h.wait-d);
