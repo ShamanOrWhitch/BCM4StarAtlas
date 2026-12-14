@@ -1363,7 +1363,9 @@
     let distance=max, target=null, blocked=false;
     if (typeof solidAt==="function") {
       const stride=0.04;
-      for(let d=0;d<=max;d+=stride) {
+      const samples=Math.ceil(max/stride);
+      for(let i=0;i<=samples;i++) {
+        const d=Math.min(max,i*stride);
         if(solidAt(start.x+dir*d,start.y)) {distance=d;blocked=true;break;}
       }
     }
