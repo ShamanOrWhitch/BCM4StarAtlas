@@ -92,9 +92,9 @@ test("the Ring draws the mobs from the atlas, not boxes, and the beam and contac
   assert.doesNotMatch(src, /const mobGeo = new THREE\.BoxGeometry\(0\.7, 0\.9, 0\.5\)/, "the mobs are still boxes");
   assert.match(src, /ringBossAssetUrl\("ring-bosses\/mobs\.webp"\)/);
   assert.match(src, /window\.BCMRingMobs\.create\(mob\.kind,/);
-  assert.match(src, /function damageCellMob\(mob, fromX, damage, now\)/, "the mob damage helper is missing");
+  assert.match(src, /function damageCellMob\(mob, fromX, damage, now, knockback = 0\)/, "the mob damage helper is missing");
   assert.match(src, /mob\.ai\.hit\(fromX - path\.homeX\)/, "the shot no longer tells the mob where it came from");
-  assert.match(src, /damageCellMob\(mob, player\.worldX, shot\.damage, now\)/, "weapon damage is not applied through the mob hit helper");
+  assert.match(src, /damageCellMob\(hit\.mob,\s*player\.worldX,\s*shot\.damage,\s*now\)/, "weapon damage is not applied through the mob hit helper");
   assert.match(src, /for\(const material of mobArt\.materials\)\{material\.map=tex;material\.needsUpdate=true;\}/, "all existing materials must receive the same loaded atlas");
   const php = read("mini-sim/bcm-mini-sim.php");
   assert.match(php, /wp_enqueue_script\('bcm-ring-mobs'/);

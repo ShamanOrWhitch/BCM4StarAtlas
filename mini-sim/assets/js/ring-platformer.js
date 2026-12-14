@@ -3773,7 +3773,7 @@
         if (!mobHazardLook[kind]) {
           mobHazardLook[kind] = kind === "puddle"
             ? { geometry: new THREE.CircleGeometry(0.5, 20), material: new THREE.MeshBasicMaterial({ color: 0x8dff3a, transparent: true, opacity: 0.8, depthWrite: false }) }
-            : { geometry: new THREE.SphereGeometry(0.22, 12, 10), material: new THREE.MeshBasicMaterial({ color: 0xffa040 }) };
+            : { geometry: new THREE.SphereGeometry(0.22, 12, 10), material: new THREE.MeshBasicMaterial({ color: kind==="crystal"?0xc68cff:0xffa040 }) };
           worldState.specialGeometry.push(mobHazardLook[kind].geometry);
           worldState.materials.push(mobHazardLook[kind].material);
         }
@@ -3782,7 +3782,8 @@
         // The camera looks from the side: a puddle flat on the floor would be a line. It is a low
         // oval facing the camera, ankle high, as wide as its zone.
         if (kind === "puddle") { mesh.scale.set(1, 0.3, 1); worldState.materials.push(mesh.material); }
-        mesh.name = kind === "puddle" ? "ring-mob-puddle" : "ring-mob-shell";
+        if(kind==="crystal")mesh.scale.set(1.5,.7,1);
+        mesh.name = kind === "puddle" ? "ring-mob-puddle" : kind==="crystal"?"ring-mob-crystal-wave":"ring-mob-shell";
         mesh.renderOrder = 5;
         parent.add(mesh);
         return mesh;
@@ -3792,9 +3793,11 @@
         mob.hazardMeshes = mob.hazardMeshes || [];
         list.forEach((z, i) => {
           let mesh = mob.hazardMeshes[i];
-          if (!mesh || mesh.name !== (z.kind === "puddle" ? "ring-mob-puddle" : "ring-mob-shell")) {
+          const kind=z.style==="crystal"?"crystal":z.kind;
+          const name=kind==="crystal"?"ring-mob-crystal-wave":kind==="puddle"?"ring-mob-puddle":"ring-mob-shell";
+          if (!mesh || mesh.name !== name) {
             if (mesh) mesh.parent?.remove(mesh);
-            mesh = mob.hazardMeshes[i] = mobHazardMesh(z.kind, mob.mesh.parent || worldState.group);
+            mesh = mob.hazardMeshes[i] = mobHazardMesh(kind, mob.mesh.parent || worldState.group);
           }
           const cx = path.homeX + (Number.isFinite(z.x)?z.x:(z.x0 + z.x1) / 2);
           if (z.kind === "puddle") {

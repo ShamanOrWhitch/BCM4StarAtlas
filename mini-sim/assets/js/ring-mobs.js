@@ -219,6 +219,18 @@
         } else if (s.state === "recoil") {
           if (s.t >= 0.3) go("walk");
         }
+      } else if(kind==="amethyst"&&(s.state==="pulse-tell"||s.state==="pulse-rest"||sight&&!s.cooldown&&Math.abs(tx-s.offset)<3.4&&Math.abs(ty-s.y)<1.25)){
+        // The crystal guardian gives a long readable warning, then sends
+        // two low, independently swept waves. Jump or leave its range.
+        s.y=0;
+        if(s.state==="pulse-tell"){
+          if(s.t>=.75){
+            for(var dir of [-1,1])s.shells.push({x:s.offset+dir*width*.5,dir,id:++s.shellId,style:"crystal",travel:0});
+            s.cooldown=3.8;go("pulse-rest");
+          }
+        }else if(s.state==="pulse-rest"){
+          if(s.t>=.85)go("walk");
+        }else {s.dir=tx<s.offset?-1:1;go("pulse-tell");}
       } else {
         if(typeof solid==="function"){
           // Infantry only reacts to observed positions within perception range.
@@ -278,8 +290,8 @@
         }
       }
       // Telegraphs and recovery windows are real opportunities, not contact damage.
-      var tell = s.state === "rev" || s.state === "aim" || s.state === "swoop-tell" || s.state === "drop-tell";
-      var recovering = s.state === "stuck" || s.state === "recoil" || s.state === "climb" || s.state === "rise";
+      var tell = s.state === "rev" || s.state === "aim" || s.state === "swoop-tell" || s.state === "drop-tell" || s.state==="pulse-tell";
+      var recovering = s.state === "stuck" || s.state === "recoil" || s.state === "climb" || s.state === "rise" || s.state==="pulse-rest";
       if (tell || recovering || s.stagger>0 || s.hp<=0) hurts=false;
       // A purple (astral) cell lifts the walkers a little; the lift is drawn, never added to s.y
       // (a revving drill keeps s.y and would climb away frame by frame).
@@ -291,13 +303,15 @@
       s.puddles = s.puddles.filter(function (p) { p.age += d; return p.age < 3.2; });
       s.puddles.forEach(function (p) { hazards.push({ kind: "puddle", x0: p.x - 0.5, x1: p.x + 0.5, y0: 0, y1: 0.3, age: p.age }); });
       s.shells = s.shells.filter(function (sh) {
-        var from=sh.x,to=sh.x+sh.dir*5.5*d;
+        var crystal=sh.style==="crystal";
+        var from=sh.x,to=sh.x+sh.dir*(crystal?4.4:5.5)*d;
         if(!clearBody(solid,from,lift+.15,.25,.65))return false;
         var path=sweepBody(solid,from,lift+.15,to,lift+.15,.25,.65);
         sh.x=path.x;
-        hazards.push({kind:"shell",id:sh.id,x:sh.x,x0:Math.min(from,sh.x)-.25,x1:Math.max(from,sh.x)+.25,
+        if(crystal)sh.travel+=Math.abs(sh.x-from);
+        hazards.push({kind:"shell",style:sh.style,id:sh.id,x:sh.x,x0:Math.min(from,sh.x)-.25,x1:Math.max(from,sh.x)+.25,
           y0:lift+.15,y1:lift+.7,dir:sh.dir});
-        return !path.blocked&&Math.abs(sh.x)<chargeLimit+1.5;
+        return !path.blocked&&Math.abs(sh.x)<chargeLimit+1.5&&(!crystal||sh.travel<4.6);
       });
       return {
         hazards: hazards, glance: s.glance, tell:tell, recovering:recovering, stagger:s.stagger,

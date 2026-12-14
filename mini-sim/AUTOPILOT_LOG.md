@@ -528,3 +528,4 @@ Edge 800×480, независимые сессии, локальный ретр�
 
 - 2026-12-14T13:43:04.560Z — 14.12 — First Planet/SupaFlex: штатный build:wordpress, wp-dist синхронизирован с исходниками, целевые native Node тесты без падений; 0.17.297. 0.17.296 → 0.17.297; AUDIO FREEZE.
 - 2026-12-14 — Dr GPT — Calico usable rack: explicit adjacent storage, one stack reservation, retrieval and save round trip, visible shelf placement. Excess construction scrap is physically retrievable before storage. Actual controllers JS 16/16. 0.17.297 → 0.17.298. AUDIO FREEZE.
+- 2026-12-14 — Dr GPT — Ring crystal guardian distinct two-way ground waves, 0.75s telegraph, swept cover, bounded range and recovery, purple rendering. Existing ring-mobs source checks now reference actual hit.mob and knockback signature (not weakened). Actual mob-attack JS 8/8. 0.17.298 → 0.17.299. AUDIO FREEZE.

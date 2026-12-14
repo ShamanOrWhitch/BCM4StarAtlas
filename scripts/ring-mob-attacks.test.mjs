@@ -113,3 +113,19 @@ test("Ring melee combo physically pushes enemies, heavy armour resists, walls st
  const wall=meleeDisplacement(M,"amethyst",5.2,(x)=>x>.52);assert.ok(wall.offset<.52);
  const spike=M.create("spiky",{offset:0,dir:1});spike.hit(-3,5.2);assert.equal(spike.hp,2);
 });
+
+test("amethyst guardian warns, sends two jumpable crystal waves, rests and respects cover",()=>{
+ const M=mobs(),mob=M.create("amethyst",{offset:0,dir:1,chargeLimit:6.5});
+ let told=0,fired=false,rested=false,wall=false,seen=new Set();
+ for(let i=0;i<240;i++){
+   const f=mob.step(1/60,{near:true,targetOffset:2,targetY:0,solidAt:(x,y0,y1)=>wall&&x>=2.5&&x<3.1&&y0<1&&y1>0});
+   if(f.state==="pulse-tell"){assert.ok(f.tell&&!f.hurts);told++;}
+   for(const z of f.hazards.filter(h=>h.style==="crystal")){
+     if(!fired){assert.ok(told>=44);fired=true;}
+     seen.add(z.dir);assert.ok(z.y1<=.7+1e-9);assert.ok(z.x1<=2.5+1e-6);
+   }
+   if(f.state==="pulse-tell")wall=true;
+   if(f.state==="pulse-rest"){assert.ok(f.recovering&&!f.hurts);rested=true;}
+ }
+ assert.ok(fired&&rested);assert.deepEqual([...seen].sort(),[-1,1]);
+});
