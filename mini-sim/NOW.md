@@ -74,6 +74,8 @@
 
 ## Сейчас
 
+- 14.12 — Runtime-3 Warp: replace obsolete 12x/random layers/RAF/roll expectations with 42s 4–24x course, actual 24-layer 64-seed collision-safe lane witness, single RAF, active clock roll and FPS-independent steering. JS fixture RED 0/5 → GREEN 5/5; native/browser pending. 0.17.315.
+
 - 14.12 — Runtime-3/7: Ring comic page P1 upper/P2 lower including fallback divider; return objective and crystal route actual logic; hull camouflage dirty replacement tested for per-hull color uploads/restoration. JS fixture RED 0/4 → GREEN 4/4; native/browser pending. 0.17.314.
 
 - 14.12 — Asset library-1: repeated runner shutdown at 27s (not an assertion failure); split six planet rebuilds by planet and five independent CI groups; preserve every file/byte/budget assertion, add exact-once matrix coverage and generator timing diagnostics. JS matrix check 30/30; actual byte rebuild CI pending. 0.17.313.
@@ -180,7 +182,7 @@
 
 - Asset gate: 6 ring-comic текстур явно зарегистрированы (RED 6 → GREEN 0 на целевом fixture); полный regression ожидает проверки CI.
 
-- `main`: Mini-Sim 0.17.314 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
+- `main`: Mini-Sim 0.17.315 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
 - Автопилот: связной Claude каждые 15 минут (двигает Dr GPT, пишет журнал, пушит). Dr Sol (Codex) — смены 06:02 и 18:02, около 2,5 ч.
 - Приоритет владельца: локальная игра вдвоём, включая стратегию Calico. На палубе Calico можно выбрать двух игроков, каждый ведёт своего члена экипажа. P1 отдаёт приказы мышью, P2 своим курсором на геймпаде. NET-2 остаётся отдельной проверкой.
 

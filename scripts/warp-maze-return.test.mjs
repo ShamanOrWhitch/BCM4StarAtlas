@@ -141,34 +141,54 @@ test("Warp Tube is a rolling circular cylinder with a curved / corkscrew route",
   assert.match(body, /for \(let seam = 0; seam < 12; seam \+= 1\)/);
   assert.match(body, /Keep the established 12 longitudinal frame lines/);
   assert.doesNotMatch(body, /Circumferential rings and seams make the enclosing cylinder legible/);
-  assert.match(body, /layer\.type === "gate"/);
+  assert.match(body, /const geometry=warpLayerGeometry\(layer,state\.elapsed\)/);
+  assert.match(body, /if \(geometry\.gaps\)/);
+  assert.match(body, /warpBlockedSpans\(geometry\.gaps\)/);
   assert.match(body, /layer\.type === "sweeper"/);
-  assert.match(body, /layer\.type === "spikes"/);
-  assert.match(update, /layer\.type === "boost"/);
+  assert.match(body, /layer\.type === "spikes" \|\| layer\.type === "driftSpikes"/);
+  assert.match(update, /if\(outcome\.collected\)/);
   assert.match(update, /layer\.type === "launcher"/);
   assert.match(body, /warpSpace\.warpSpaceShipRollFor\(craftRing, Number\(state\.warpShipRoll\) \|\| 0\)/);
   assert.match(body, /\(state\.steerBank \|\| 0\) \* 1\.4/);
-  assert.match(update, /state\.playerAngle = Number\(state\.playerAngle \|\| 0\) - steer \* dt \* 2\.2/);
-  assert.match(update, /angleDifference\(playerAngle, layer\.safeAngle\)/);
-  assert.match(update, /layer\.blockedAngles\.some/);
-  assert.match(update, /layer\.sweepAngle \+ state\.elapsed \* layer\.sweepSpeed/);
+  assert.match(update, /const next=warpSteerStep\(previousAngle,previousVelocity,steer,steerDuration\)/);
+  assert.match(update, /state\.playerAngle=next\.angle/);
+  assert.match(update, /advanceWarpLayer\(layer,previousElapsed,state\.elapsed,previousAngle,playerAngle,angleAt\)/);
+  assert.match(warp, /const geometry=warpLayerGeometry\(layer,time\)/);
+  assert.match(warp, /layer\.sweepAngle\+time\*layer\.sweepSpeed/);
   assert.doesNotMatch(update, /state\.playerX = nextX \/ radial \* 0\.78/);
   assert.doesNotMatch(body, /const roadY=d=>|const half=d=>|Continuous floor panels and centre dashes/);
 });
 
-test("Warp keeps 22 randomized, varied obstacle layers with a collision-safe opening", () => {
-  const start = warp.indexOf("const courseLayerCount = 24");
-  const end = warp.indexOf("tubeTitle.textContent", start);
-  assert.ok(start > 0 && end > start);
-  const body = warp.slice(start, end);
-  assert.match(body, /const typeRoll = rng\(\)/);
-  assert.match(body, /typeRoll < 0\.34 \? "gate"/);
-  assert.match(body, /typeRoll < 0\.55 \? "sweeper"/);
-  assert.match(body, /typeRoll < 0\.70 \? "spikes"/);
-  assert.match(body, /typeRoll < 0\.86 \? "boost" : "launcher"/);
-  assert.match(body, /safeAngle/);
-  assert.match(body, /gapHalf: type === "gate" \? 0\.94 : 0\.86/);
-  assert.match(body, /progress = 0\.08 \+ \(i \/ Math\.max\(1, courseLayerCount - 1\)\) \* 0\.86/);
+
+function liveWarpCourse() {
+  const source=section(warp,"function warpNormalizedTime(","function tubeSectionBlend(");
+  const angle=section(warp,"function angleDifference(","const warpSpace =");
+  return Function("WARP_DURATION",source+"\n"+angle+"\nreturn {buildWarpCourse,warpHazardHit,warpObstacleProgress,warpSpeedMultiplier,warpPilotSpeed,warpSteerStep,advanceWarpLayer};")(42);
+}
+
+test("Warp keeps 24 seeded varied obstacle layers with a collision-safe opening", () => {
+  const api=liveWarpCourse();
+  const rng=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  assert.match(warp,/state\.layers = buildWarpCourse\(randomFrom\(warpRunSeed\)\)/);
+  for(let seed=1;seed<=64;seed++){
+    const layers=api.buildWarpCourse(rng(seed));
+    assert.deepEqual(layers,api.buildWarpCourse(rng(seed)));
+    assert.equal(layers.length,24);
+    assert.equal(new Set(layers.map(x=>x.type)).size,8);
+    assert.ok(layers[0].at>=2.9&&layers.at(-1).at<=39.1);
+    for(const [i,layer] of layers.entries()){
+      assert.equal(layer.progress,api.warpObstacleProgress(layer.at));
+      if(i)assert.ok(layer.at-layers[i-1].at>1.3,"late course must not compress reaction windows");
+      if(layer.type==="boost"||layer.type==="launcher")continue;
+      for(let n=0;n<=20;n++){
+        const t=layer.at-layer.halfWindow+2*layer.halfWindow*n/20;
+        assert.equal(api.warpHazardHit(layer,layer.safeAngle,t),false,"suggested lane must remain safe throughout contact");
+      }
+      const outcome=api.advanceWarpLayer(layer,layer.at-.4,layer.at+.4,layer.safeAngle,layer.safeAngle);
+      assert.equal(outcome.hit,false);assert.equal(layer.resolved,true);
+    }
+  }
+  assert.notDeepEqual(api.buildWarpCourse(rng(1)),api.buildWarpCourse(rng(2)));
 });
 
 test("Warp opens with a free pointer and keyboard focus, without requiring Escape", () => {
@@ -200,7 +220,12 @@ test("mobile Warp caps canvas frame rate and pixel ratio to reduce load", () => 
   assert.ok(sizing.includes('Math.min(window.devicePixelRatio || 1, mobileRenderTarget ? 1 : 1.25)'));
   // Dr Arena rev. 33-35 reordered the blocks; the frame cap is checked in the whole file.
   assert.ok(warp.includes("if (state.lastFrame && now - state.lastFrame < warpFrameInterval)"));
-  assert.ok(warp.includes("requestAnimationFrame(drawBackdrop);"));
+  const src=section(warp,"let backdropFrameId=null;","function startBackdropLoop()");
+  const queued=[],drawn=[],overlay={hidden:false},document={hidden:false};
+  const queue=Function("overlay","document","requestAnimationFrame","drawBackdrop",src+"\nreturn queueBackdropFrame")(overlay,document,fn=>{queued.push(fn);return queued.length;},t=>drawn.push(t));
+  queue();queue();assert.equal(queued.length,1,"no duplicate frame requests");
+  queued[0](17);assert.deepEqual(drawn,[17]);queue();assert.equal(queued.length,2);
+  queued[1](34);document.hidden=true;queue();assert.equal(queued.length,2,"hidden document cannot schedule frames");
 });
 
 
@@ -209,7 +234,7 @@ test("Warp Tube restores a moderated axial roll and phone tilt steering", () => 
   const update = section(warp, "function updateTube(dt, now)", "window.BCMDeepSpaceWarpToggle");
   assert.match(warp, /data-warp-control="tilt"/);
   assert.match(warp, /function enableWarpTilt\(recalibrate\)/);
-  assert.match(draw, /const axialRoll = Number\(state\.tubeRoll \|\| 0\) \* flowDirection \+ Math\.sin\(t \* 0\.13\) \* 0\.20/);
+  assert.match(draw, /const axialRoll = Number\(state\.tubeRoll \|\| 0\) \+ Math\.sin\(state\.elapsed \* 0\.8\) \* 0\.20/);
   // Dr Arena rev. 33-35: a slow sway joins the axial roll.
   assert.match(draw, /return axialRoll \+ swayRoll \+ ahead \* 0\.12/);
   assert.match(update, /const rollRates = \[0\.42, 0\.82, 0\.55, 1\.12, 0\.31, 0\.72\]/);
@@ -237,7 +262,7 @@ test("Warp comeback cancellation restores a non-asteroid anchor before resuming 
 test("Warp hazards stay varied across all 24 layers and the faster ramp remains synchronized", () => {
   assert.match(warp, /function warpObstacleProgress\(elapsed\)/);
   assert.match(warp, /Math\.pow\(warpCourseProgress\(elapsed\), 0\.86\)/);
-  assert.match(warp, /const courseLayerCount = 24/);
+  assert.equal(liveWarpCourse().buildWarpCourse(()=>.5).length,24);
   assert.match(warp, /const warpRun = Number\(runCounters\.warp \|\| 0\) \+ 1/);
   assert.match(warp, /const warpBaseSeed = Number\.isSafeInteger\(Number\(locationSeeds\.warp\)\)/);
   assert.match(warp, /const warpRunSeed = hashSeed\(warpBaseSeed \+ "\\|" \+ warpRun/);
@@ -245,11 +270,21 @@ test("Warp hazards stay varied across all 24 layers and the faster ramp remains 
   assert.match(location, /const asteroidRun = Number\(runCounters\.asteroid \|\| 0\) \+ 1/);
   assert.match(location, /localSession\.activeSeeds\.asteroid = seed/);
   assert.match(warp, /Math\.pow\(warpNormalizedTime\(elapsed\), 0\.60\)/);
-  assert.match(warp, /return Math\.pow\(12, t\)/);
+  const api=liveWarpCourse();
+  assert.equal(api.warpSpeedMultiplier(0),4);assert.equal(api.warpSpeedMultiplier(42),24);
+  assert.equal(api.warpObstacleProgress(0),0);assert.equal(api.warpObstacleProgress(42),1);
+  for(let i=1;i<=42;i++){
+    assert.ok(api.warpSpeedMultiplier(i)>api.warpSpeedMultiplier(i-1));
+    assert.ok(api.warpObstacleProgress(i)>api.warpObstacleProgress(i-1));
+    assert.ok(api.warpPilotSpeed(i,true,1)<=30);
+  }
   assert.match(warp, /state\.tubeTravel \+= dt \* speed \* 1\.48/);
-  assert.match(warp, /state\.tubeShimmerTime = Number\(state\.tubeShimmerTime \|\| 0\) \+ dt \* speed/);
+  assert.match(warp, /state\.tubeShimmerTime = Number\(state\.tubeShimmerTime \|\| 0\) \+ dt \* Math\.min\(12, speed\)/);
   assert.match(bridge, /Math\.sin\(shimmerTime \* 1\.05/); // Dr Arena rev. 37-38: the wall shimmer on the shimmer clock
-  assert.match(warp, /if \(Math\.abs\(delta\) > 1\.18\)/);
+  const steer=api.warpSteerStep;
+  const run=dt=>{let a=0,v=0;for(let t=0;t<1-1e-8;t+=dt){const s=steer(a,v,1,dt);a=s.angle;v=s.velocity;}return {a,v};};
+  assert.ok(Math.abs(run(.1).a-run(1/60).a)<1e-8,"steering must integrate independently of FPS");
+  assert.equal(run(.1).v,-2.2);
 });
 
 
