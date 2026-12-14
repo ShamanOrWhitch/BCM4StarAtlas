@@ -2135,10 +2135,12 @@
             const fromLeft = side === "xn" || side === "zn" || side === "yn";
             const crabColor=window.BCMRingMobs?.crabVariant(kind,node.astral,hashSeed(String(maze.seed)+"|crab|"+node.x+"|"+node.y+"|"+node.z+"|"+i));
             if(crabColor)mesh.userData.bcmCrabColor=crabColor;
+            const slime=window.BCMRingMobs?.slimeVariant(kind,node.astral,hashSeed(String(maze.seed)+"|slime|"+node.x+"|"+node.y+"|"+node.z+"|"+i));
+            if(slime)mesh.userData.bcmSlime=true;
             node.mobs.push({
               side,
               kind,
-              crabColor,
+              crabColor,slime,
               offset: fromLeft ? -4.2 : 4.2,
               dir: fromLeft ? 1 : -1,
               phase: i * 2.1 + (kindIndex % 3),
@@ -2715,6 +2717,7 @@
             if (other !== node) hideMobHazards(mob);
           });
         });
+        for(const p of path.poisonFx?.pool||[])p.mesh.visible=p.life>0&&p.node===node;
         if (!nodeOverride) world.inLargeCell = !!node.large;
         world.group.visible = !!node.large;
         path.room.visible = !node.large;
@@ -3280,7 +3283,7 @@
         }
         if (defeated) {
           mob.alive = false;
-          if(mob.crabColor)releaseCellCrab(mob);
+          if(mob.crabColor||mob.slime)releaseCellCrab(mob);
           mob.mesh.visible = false;
           if (mob.thread) mob.thread.visible = false;
           mob.respawnAt = now + path.respawnMs;
@@ -3812,6 +3815,8 @@
           if (z.kind === "puddle") {
             mesh.position.set(cx, 0.12, 0.7);
             mesh.scale.x=Math.max(.04,z.x1-z.x0);
+            mesh.scale.y=.3*(.88+.12*Math.sin(now*.006+cx));
+            mesh.material.color.setRGB(.48+.08*Math.sin(now*.008+cx),.88+.12*Math.sin(now*.009+cx),.13);
             mesh.material.opacity = z.armed===false?.28+.12*Math.sin(now*.018):0.8 * Math.min(1, (3.2 - (z.age || 0)) / 0.8);
           } else {
             mesh.position.set(cx, (z.y0 + z.y1) / 2, 0.62);
@@ -3837,21 +3842,22 @@
         mob.mesh.material.visible=true;
       }
       function updateCellCrab(mob,out,dt){
-        if(!mob.crabColor||mob.crabFailed)return;
+        if((!mob.crabColor&&!mob.slime)||mob.crabFailed)return;
         const M=window.BCMRingMobs;
         if(!mob.crabVisual&&!mob.crabTicket){
           const ticket={};mob.crabTicket=ticket;
           const world=worldState;
-          loadRingBossGltf(world,"mesh/oni_asteroids/crystal_crab_"+mob.crabColor+".glb").then(gltf=>{
+          const request=mob.slime?loadRingBossGltf(world,"mesh/ring/slime-green.glb"):loadRingBossGltf(world,"mesh/oni_asteroids/crystal_crab_"+mob.crabColor+".glb");
+          request.then(gltf=>{
             if(world.disposed||mob.crabTicket!==ticket||!mob.alive)return;
             mob.crabTicket=null;
             const model=gltf.scene.clone(true),holder=new THREE.Group();
             model.rotation.y=-Math.PI/2;
             model.updateMatrixWorld(true);
             const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
-            const legs=Array.from({length:8},(_,i)=>model.getObjectByName("leg_"+(i+1)));
+            const legs=mob.slime?[]:Array.from({length:8},(_,i)=>model.getObjectByName("leg_"+(i+1)));
             if(!M.crabFit(size,out.box)||legs.some(l=>!l)){mob.crabFailed=true;return;}
-            holder.name="ring-t34-crystal-crab";holder.add(model);mob.mesh.add(holder);
+            holder.name=mob.slime?"ring-green-slime":"ring-t34-crystal-crab";holder.add(model);mob.mesh.add(holder);
             model.traverse(n=>{if(n.isMesh){n.castShadow=false;n.receiveShadow=false;}});
             mob.crabVisual={holder,model,size,center,minY:bounds.min.y,legs:legs.map(node=>({node,yaw:node.rotation.y})),clock:0,previous:mob.offset};
           }).catch(()=>{if(mob.crabTicket===ticket){mob.crabTicket=null;mob.crabFailed=true;}});
@@ -3863,13 +3869,53 @@
         // facing. Align feet to collision floor and center the visible body.
         v.holder.scale.set(1/Math.abs(mob.mesh.scale.x),1/mob.mesh.scale.y,1);
         v.holder.position.set(((out.box.x0+out.box.x1)/2-out.offset)/mob.mesh.scale.x,(out.box.y0-mob.mesh.position.y)/mob.mesh.scale.y,0);
-        v.model.scale.setScalar(scale);
-        v.model.position.set(-v.center.x*scale,-v.minY*scale,-v.center.z*scale);
+        const pulse=mob.slime?Math.sin(v.clock*1.5)*.07:0;
+        const sx=scale*(1+pulse),sy=scale*(1-pulse),sz=sx;
+        v.model.scale.set(sx,sy,sz);
+        v.model.position.set(-v.center.x*sx,-v.minY*sy,-v.center.z*sz);
         const speed=Math.abs(mob.offset-v.previous)/Math.max(.001,dt);v.previous=mob.offset;
         v.clock+=Math.min(.1,dt)*Math.min(12,4+speed*3);
         const stride=Math.min(1,speed/1.3);
         v.legs.forEach(({node,yaw},i)=>{node.rotation.y=yaw+Math.sin(v.clock+(i%2)*Math.PI+(i>=4?Math.PI:0))*.18*stride;});
         mob.mesh.material.visible=false;
+      }
+      // Reuse at most 32 lightweight effects for both local pilots; visual
+      // only, never a second source of poison damage.
+      function poisonEffect(path,node,x,y,dir,strength,print){
+        if(!path.poisonFx){
+          const geo=new THREE.SphereGeometry(1,6,4);
+          const mat=new THREE.MeshBasicMaterial({color:0x8de83b});
+          worldState.specialGeometry.push(geo);worldState.materials.push(mat);
+          path.poisonFx={pool:[],geo,mat};
+        }
+        const fx=path.poisonFx;
+        const count=print?1:Math.round(3+strength*3);
+        for(let i=0;i<count;i++){
+          let p=fx.pool.find(p=>p.life<=0);
+          if(!p&&fx.pool.length<32){
+            const mesh=new THREE.Mesh(fx.geo,fx.mat);mesh.name="ring-poison-splash";
+            mesh.renderOrder=6;mesh.visible=false;path.room.add(mesh);
+            p={mesh,life:0};fx.pool.push(p);
+          }
+          if(!p)break;
+          const a=(i+1)/(count+1),life=print?.32:.25+a*.32;
+          Object.assign(p,{node,x:x+(a-.5)*.24,y:print?.035:y,z:.78+(a-.5)*.28,
+            vx:print?0:-dir*(.5+a*2)*strength,vy:print?0:(1.4+a*2.2)*strength,life,maxLife:life,print});
+        }
+      }
+      function updatePoisonEffects(path,dt){
+        for(const p of path.poisonFx?.pool||[]){
+          p.life=Math.max(0,p.life-dt);
+          if(p.life>0&&!p.print){
+            p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy-=9.8*dt;
+            if(p.y<.035){p.y=.035;p.vx=0;p.vy=0;p.print=true;p.life=Math.min(p.life,.18);}
+            if(path.solidAt(p.x,p.y,p.y+.04))p.life=0;
+          }
+          const size=.035+.035*Math.min(1,p.life/Math.max(.01,p.maxLife));
+          p.mesh.position.set(p.x,p.y,p.z);
+          p.mesh.scale.set(p.print?size*1.9:size,p.print?.014:size*1.3,size);
+          p.mesh.visible=p.life>0&&p.node===path.current;
+        }
       }
       function updateCellMobs(dt, now) {
         const path = worldState.cellPath;
@@ -3877,7 +3923,7 @@
         const activeNodes = new Set(players.map((player) => player.ringCurrent || path.current).filter((node) => node && !node.large));
         if (!activeNodes.size && path.current && !path.current.large) activeNodes.add(path.current);
         const nextCrabs=new Set();
-        for(const node of activeNodes)for(const mob of node.mobs||[])if(mob.alive&&mob.crabColor)nextCrabs.add(mob);
+        for(const node of activeNodes)for(const mob of node.mobs||[])if(mob.alive&&(mob.crabColor||mob.slime))nextCrabs.add(mob);
         for(const mob of path.activeCrabs||[])if(!nextCrabs.has(mob))releaseCellCrab(mob);
         path.activeCrabs=nextCrabs;
         activeNodes.forEach((node) => {
@@ -3888,6 +3934,7 @@
             if (tex) tex.rotation = (node.wallTurn || 0) * (Math.PI / 2) + now * 0.0004;
           }
           const here = players.filter((player) => player && (player.ringCurrent || path.current) === node);
+          const puddles=[];
           (node.mobs || []).forEach((mob) => {
             if (!mob.mesh) return;
             if (!mob.alive) {
@@ -3917,6 +3964,7 @@
               : { near: false,solidAt });
             mob.offset = out.offset;
             mob.out = out;
+            for(const h of out.hazards||[])if(h.kind==="puddle")puddles.push(h);
             // The art faces left: it turns to where it goes. A hit flashes it, it does not shake.
             mob.mesh.scale.set(out.width * (out.facing > 0 ? -1 : 1), out.height, 1);
             mob.mesh.position.set(path.homeX + out.offset, out.y + out.height / 2, 0.45);
@@ -3926,7 +3974,7 @@
             else if(out.recovering||out.stagger>0)mob.mesh.material.color.setRGB(.65,.8,1);
             else mob.mesh.material.color.setScalar(1);
             mob.mesh.visible = true;
-            if(mob.crabColor)updateCellCrab(mob,out,dt);
+            if(mob.crabColor||mob.slime)updateCellCrab(mob,out,dt);
             if (mob.thread) {
               const top = path.cellHeight - 0.1, from = out.y + out.height * 0.8;
               mob.thread.visible = top - from > 0.1;
@@ -3949,8 +3997,16 @@
             if (!out.hurts) return;
             touches(out.box).forEach(victim=>damagePlayer(victim, now,path.homeX+out.offset));
           });
+          for(const player of here){
+            const prev=player.poisonFoot?.node===node?player.poisonFoot:null;
+            const step=window.BCMRingMobs.poisonFootstep(prev,player.worldX-path.homeX,player.worldY,player.grounded,puddles,dt);
+            step.node=node;player.poisonFoot=step;
+            if(step.splash||step.print)poisonEffect(path,node,player.worldX,Math.max(.05,player.worldY+.05),step.dir,step.strength,!step.splash);
+          }
           if (node.gate && !(node.mobs || []).some((mob) => mob.alive)) node.gateCleared = true;
         });
+        for(const player of players)if(!activeNodes.has(player.ringCurrent||path.current))player.poisonFoot=null;
+        updatePoisonEffects(path,dt);
       }
 
       // ---- Runner chase (owner 23.11.2026 "Погоня Гонщика") ----------------------

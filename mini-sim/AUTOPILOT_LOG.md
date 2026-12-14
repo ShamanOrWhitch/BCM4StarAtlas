@@ -595,3 +595,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 14.12 — 0.17.338: Deep Space pirate hulls steer around solid asteroids using bounded look-ahead, bypass preference, speed cap and final swept contact; 600 actual JS movement ticks verify clearance and destination. Full browser/native suite pending; multi-ship avoidance not yet implemented.
 
 14.12 — 0.17.339: Ring toxic mobs deposit poison after resolved movement, puddles grow on their own side of walls, warn harmlessly for .55 s, then damage and evaporate. Rendered width follows collision extent, warning opacity and damage gate in live scene. 600 ticks exact JS regression PASS, syntax PASS; browser/full Node pending.
+
+14.12 — 0.17.340: Ring toxic mobs use authored green SupaFlex slime GLB (byte-identical 27564 B, active cell cache, sprite fallback); squash/stretch, animated poison surface, foot-contact/jump splash and short fading trail, maximum 32 reusable meshes for both pilots, no damage changes. Isolated JS footstep test and syntax PASS; actual GLB render and visual/browser acceptance pending. AUDIO FREEZE.

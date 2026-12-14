@@ -382,7 +382,24 @@
     const n=seed>>>0;
     return n%2===0?["teal","blue","violet"][Math.floor(n/2)%3]:null;
   }
-  var api = { crabFit,crabVariant,KINDS: KINDS, SPEC: SPEC, ART: ART, ASPECT: ASPECT, create: create, kindAt: kindAt, artUV:artUV, artSize:artSize,clearBody:clearBody,sweepBody:sweepBody,lineClear:lineClear };
+  function slimeVariant(kind,astral,seed){
+    return kind==="toxic"&&!astral&&Number.isSafeInteger(seed)&&(seed>>>0)%3!==1;
+  }
+  // Foot contact is visual only: no extra damage and no splash while flying
+  // above a puddle. Independent per pilot, reset on room change.
+  function poisonFootstep(prev,x,y,grounded,puddles,dt){
+    const wet=!!grounded&&y<=.12&&puddles.some(p=>p.kind==="puddle"&&x+.16>p.x0&&x-.16<p.x1);
+    const old=prev||{x,wet:false,travel:0,trail:0,air:false};
+    const delta=x-old.x,move=Math.abs(delta);
+    const travel=wet?old.travel+Math.min(move,1):0;
+    const trail=wet?.65:Math.max(0,old.trail-dt);
+    const jump=old.wet&&!grounded;
+    const splash=wet&&(!old.wet||travel>=.42)||jump;
+    const print=!wet&&grounded&&trail>0&&move>.08&&(old.printClock||0)<=0;
+    return {x,wet,travel:splash?0:travel,trail,printClock:print?.13:Math.max(0,(old.printClock||0)-dt),
+      splash,print,strength:jump?1.4:Math.min(1.2,.55+move/Math.max(dt,.001)*.1),dir:Math.sign(delta)||1};
+  }
+  var api = { poisonFootstep,slimeVariant,crabFit,crabVariant,KINDS: KINDS, SPEC: SPEC, ART: ART, ASPECT: ASPECT, create: create, kindAt: kindAt, artUV:artUV, artSize:artSize,clearBody:clearBody,sweepBody:sweepBody,lineClear:lineClear };
   root.BCMRingMobs = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

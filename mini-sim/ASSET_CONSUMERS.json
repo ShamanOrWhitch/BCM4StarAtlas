@@ -2475,6 +2475,21 @@
         "mini-sim/assets/mesh/oni_asteroids/crystal_crab_blue.glb",
         "mini-sim/assets/mesh/oni_asteroids/crystal_crab_violet.glb"
       ]
+    },
+    {
+      "id": "RING-GREEN-SLIME",
+      "status": "consumer",
+      "reason": "Byte-identical authored 27 KB SupaFlex slime reused in Ring toxic mob physics; shared cached GLB, active cells only, sprite fallback.",
+      "consumer": {
+        "source": "mini-sim/assets/js/ring-platformer.js",
+        "anchors": [
+          "mesh/ring/slime-green.glb",
+          "ring-green-slime"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/ring/slime-green.glb"
+      ]
     }
   ]
 }

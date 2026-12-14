@@ -231,3 +231,16 @@ test("toxic puddles visibly arm before damage and cannot spread through solid bu
  }
  assert.ok(warning&&armed&&nearWall);
 });
+
+test("green slime variant and poison shoe contacts are deterministic and bounded",()=>{
+ const M=mobs(),p=[{kind:"puddle",x0:-1,x1:1}];
+ assert.equal(M.slimeVariant("toxic",false,0),true);assert.equal(M.slimeVariant("toxic",false,1),false);assert.equal(M.slimeVariant("toxic",true,0),false);
+ let f=M.poisonFootstep(null,0,1,false,p,.016);assert.equal(f.splash,false);
+ f=M.poisonFootstep(f,0,0,true,p,.016);assert.equal(f.splash,true);
+ f=M.poisonFootstep(f,.1,0,true,p,.016);assert.equal(f.splash,false);
+ f=M.poisonFootstep(f,.6,0,true,p,.016);assert.equal(f.splash,true);
+ f=M.poisonFootstep(f,.7,.2,false,p,.016);assert.equal(f.splash,true);assert.equal(f.strength,1.4);
+ f=M.poisonFootstep(f,2,0,true,p,.016);assert.equal(f.print,true);
+ for(let i=0;i<60;i++)f=M.poisonFootstep(f,2,0,true,p,.016);
+ assert.equal(f.trail,0);assert.equal(f.print,false);
+});
