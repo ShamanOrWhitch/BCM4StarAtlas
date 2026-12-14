@@ -565,3 +565,10 @@ test("relay deadlock scanner preserves the opposite-face masks on a cropped room
 
 
 test("SupaFlex releases a held direction into a full idle interval",async()=>{const {step}=await import("../mini-sim/first-planet/src/game/supaflex/input.ts");const st={dir:"R",since:0,last:0,repeats:2};assert.equal(step(st,"W",600),false);assert.equal(step(st,"W",1079),false);assert.equal(step(st,"W",1080),true);assert.equal(step(st,"L",1081),true);});
+
+ test("two new relay puzzles require every remote pad and win in all four orientations",()=>{
+ const rooms=levels.RELAY_ROOMS.filter(t=>["relay-dual-bus","relay-gravity-array"].includes(t.id));assert.equal(rooms.length,2);
+ for(const t of rooms){
+ for(const mirror of [false,true])for(const swap of [false,true]){const lv=levels.variant(t,mirror,swap),b=core.createBoard(lv);assert.equal(core.relayOpen(b,b.player.side),false);play(b,lv.solution);assert.equal(b.state,"won");assert.equal(core.relayOpen(b,b.player.side),true);}
+ }
+});

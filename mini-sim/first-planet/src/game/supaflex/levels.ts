@@ -130,6 +130,66 @@ const HAND: Template[] = [
 /** Cross-face circuits: both faces share power, not just a portal. */
 export const RELAY_ROOMS:Template[]=[
   {
+    "id": "relay-dual-bus",
+    "stage": 2,
+    "title": "Две независимые линии",
+    "sides": [
+      [
+        "###############",
+        "###############",
+        "#@.O......Q.*E#",
+        "###############",
+        "###############",
+        "###############",
+        "###############",
+        "###############",
+        "###############"
+      ],
+      [
+        "###############",
+        "###############",
+        "###O.oj########",
+        "####.##########",
+        "####.##########",
+        "####.##.....###",
+        "####..o j..*###",
+        "###############",
+        "###############"
+      ]
+    ],
+    "solution": "RRRRLDDDDRRRURRRRDULLLLDLLLUUUULRRRRRRRRRR"
+  },
+  {
+    "id": "relay-gravity-array",
+    "stage": 2,
+    "title": "Три гравитационных реле",
+    "sides": [
+      [
+        "###############",
+        "###############",
+        "###############",
+        "#@.O......Q.*E#",
+        "###############",
+        "###############",
+        "###############",
+        "###############",
+        "###############"
+      ],
+      [
+        "###############",
+        "###############",
+        "#####o##o##o###",
+        "###O........*##",
+        "#####j##j##j###",
+        "###############",
+        "###############",
+        "###############",
+        "###############"
+      ]
+    ],
+    "solution": "RRRRRRRRRRRWWLLLLLLLLLRRRRRRRRRR"
+  },
+  {
     "id": "relay-reciprocal",
     "stage": 2,
     "title": "Двусторонняя блокировка",
@@ -212,7 +272,8 @@ export function levelFor(seed: number, stage: number): Level {
   const rooms: Level[] = [];
   const authoredSlots = [4, 5, 8, 9, 14, 20, 21, 15];
   const reserved = new Map(authoredSlots.map((slot, i) => [slot, AUTHORED_ROOMS[i]]));
-  reserved.set(16,RELAY_ROOMS[0]);reserved.set(17,RELAY_ROOMS[1]);
+  reserved.set(12,RELAY_ROOMS[0]);reserved.set(13,RELAY_ROOMS[1]);
+  reserved.set(16,RELAY_ROOMS[2]);reserved.set(17,RELAY_ROOMS[3]);
   for (let k = 0; k < GRID * GRID; k += 1) { let t = pick(roomStage(stage, k));
     // First two rooms teach the board without mobs; the later seeded bag is unchanged.
     if (k < 2) {
