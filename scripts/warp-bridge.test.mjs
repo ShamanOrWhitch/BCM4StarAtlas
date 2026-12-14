@@ -78,3 +78,16 @@ test("Asteroid maze is a separate seeded location loaded before Warp in PHP and 
   assert.match(browserQa, /asteroid entry commits currentLocation through the existing BCMMiniSimAPI place contract/);
   assert.match(browserQa, /returning to the Warp map clears the next destination but preserves the current asteroid location/);
 });
+
+test("Warp rock contacts use screen fallback without a rock angle and wrap the ring seam", async () => {
+  const source=await read("mini-sim/assets/js/warp-bridge.js");
+  const start=source.indexOf("  function hasNumber("),end=source.indexOf("  /* Попадание:",start);
+  const {rockHitsShip,angleDelta}=new Function(source.slice(start,end)+";return {rockHitsShip,angleDelta}")();
+  const ship={x:0,y:0,angle:0,size:28};
+  assert.equal(rockHitsShip({x:500,y:500,ring:100,angle:null,px:10},ship),false);
+  assert.equal(rockHitsShip({x:1,y:1,ring:100,angle:undefined,px:10},ship),true);
+  assert.equal(rockHitsShip({ring:100,angle:Math.PI-.01,px:10},{...ship,angle:-Math.PI+.01}),true);
+  assert.equal(rockHitsShip({ring:100,angle:Math.PI,px:10},ship),false);
+  assert.ok(Math.abs(angleDelta(1e20,0))<=Math.PI);
+  assert.ok(Number.isNaN(angleDelta(Infinity,0)));
+});

@@ -244,10 +244,12 @@
   }
 
   function angleDelta(a, b) {
-    var d = (Number(a) || 0) - (Number(b) || 0);
-    while (d > Math.PI) d -= Math.PI * 2;
-    while (d < -Math.PI) d += Math.PI * 2;
-    return d;
+    // Reduce each angle first: a malformed or very long-running angular
+    // clock must never freeze the render loop in repeated subtraction.
+    var turn = Math.PI * 2;
+    var d = (Number(a) % turn) - (Number(b) % turn);
+    if (!Number.isFinite(d)) return NaN;
+    return ((d + Math.PI) % turn + turn) % turn - Math.PI;
   }
 
   /* Попадает ли камень в корабль.
@@ -258,7 +260,7 @@
   function rockHitsShip(hit, ship) {
     if (!hit || !ship) return false;
     var ring = Number(hit.ring) > 1 ? Number(hit.ring) : 0;
-    if (ring && hasNumber(ship.angle)) {
+    if (ring && hasNumber(hit.angle) && hasNumber(ship.angle)) {
       var rockHalf = (Number(hit.px) || 10) / (2 * ring);      // радианы
       var shipHalf = Math.max(0.02, (Number(ship.size) || 28) / (2 * ring));
       return Math.abs(angleDelta(hit.angle, ship.angle)) < shipHalf + rockHalf;
