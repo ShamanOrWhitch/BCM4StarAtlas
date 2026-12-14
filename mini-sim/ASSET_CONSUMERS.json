@@ -2458,6 +2458,23 @@
         "mini-sim/assets/textures/ring-maze/ring-comic-5.webp",
         "mini-sim/assets/textures/ring-maze/ring-comic-6.webp"
       ]
+    },
+    {
+      "id": "T34-RING-CRYSTAL-CRABS",
+      "status": "consumer",
+      "reason": "T34 three authored GLB variants; active ground mob clones, shared world cache and physics envelope.",
+      "consumer": {
+        "source": "mini-sim/assets/js/ring-platformer.js",
+        "anchors": [
+          "function updateCellCrab(mob,out,dt)",
+          "loadRingBossGltf(world,\"mesh/oni_asteroids/crystal_crab_\"+mob.crabColor+\".glb\")"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/mesh/oni_asteroids/crystal_crab_teal.glb",
+        "mini-sim/assets/mesh/oni_asteroids/crystal_crab_blue.glb",
+        "mini-sim/assets/mesh/oni_asteroids/crystal_crab_violet.glb"
+      ]
     }
   ]
 }

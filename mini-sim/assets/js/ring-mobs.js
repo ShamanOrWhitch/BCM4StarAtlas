@@ -359,7 +359,20 @@
     var scale=Math.min(1,512/w,512/h);
     return [Math.max(1,Math.floor(w*scale)),Math.max(1,Math.floor(h*scale))];
   }
-  var api = { KINDS: KINDS, SPEC: SPEC, ART: ART, ASPECT: ASPECT, create: create, kindAt: kindAt, artUV:artUV, artSize:artSize,clearBody:clearBody,sweepBody:sweepBody,lineClear:lineClear };
+  // T34: keep the established physical body, scale the authored model
+  // uniformly into its actual collision envelope, never stretch the legs.
+  function crabFit(size,box,maxDepth=.8){
+    const width=box?.x1-box?.x0,height=box?.y1-box?.y0;
+    if(![size?.x,size?.y,size?.z,width,height,maxDepth].every(v=>Number.isFinite(v)&&v>0))return null;
+    // Leave clearance for the joint gait at full stride.
+    return Math.min(width/(size.x*1.16),height/size.y,maxDepth/(size.z*1.16));
+  }
+  function crabVariant(kind,astral,seed){
+    if(astral||!["base","amethyst"].includes(kind)||!Number.isSafeInteger(seed))return null;
+    const n=seed>>>0;
+    return n%2===0?["teal","blue","violet"][Math.floor(n/2)%3]:null;
+  }
+  var api = { crabFit,crabVariant,KINDS: KINDS, SPEC: SPEC, ART: ART, ASPECT: ASPECT, create: create, kindAt: kindAt, artUV:artUV, artSize:artSize,clearBody:clearBody,sweepBody:sweepBody,lineClear:lineClear };
   root.BCMRingMobs = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

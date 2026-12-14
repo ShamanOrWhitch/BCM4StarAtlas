@@ -74,6 +74,8 @@
 
 ## Сейчас
 
+- 14.12 — 0.17.334: T34 three authored Oni crystal-crab GLBs extracted from repository ZIP (CRC32 verified, 145472 bytes total, 658–686 triangles each), wired into non-astral Ring ground fauna with deterministic variation, existing movement/HP/collision state, uniform size fit inside actual hitbox and clearance for joint gait. Feet align to collision floor; only active-room clones, shared world GLTF cache, sprite fallback, cleanup. Added asset registry and tests for fit, variants, binary joints/triangle budgets. Initial isolated JS test RED→GREEN; browser and native full suite pending. No changes to sand crab resource collection or audio.
+
 - 14.12 — 0.17.333: SupaFlex live QA seed1 failed on 4579f7e (1 win, waitForFunction 1500ms, no page errors). Real sphere-world blocks input once deadlock proof finishes; observer now treats visible proved deadlock as interruption, never a successful move. Outer loop re-reads state and uses existing restart/attempt policy, no threshold or pace relaxation. Exact helper/test isolated JS RED 5/6 → GREEN 6/6; native/browser pending. Timeout cause plausible from source, not confirmed by failure artifact. No production puzzle or TS bundle changes.
 
 - 14.12 — 0.17.332: Calico physical deck binds existing authored T03 floor/wall/trim maps by ship kit (6 kits, 18 source PNGs). Continuous world UVs, three active textures, guarded disposal on close, procedural fallback on missing files; dark tint retained. Exact-source isolated UV test RED 0/1 → GREEN 1/1. Living deck browser probe now requires actual three bound textures on desktop/phone; browser/visual acceptance pending. No new assets or TS bundle changes.
@@ -268,7 +270,7 @@
 [JOURNAL_BUGS.md](JOURNAL_BUGS.md) · [JOURNAL_IDEAS.md](JOURNAL_IDEAS.md) · [JOURNAL_KIT.md](JOURNAL_KIT.md) · [PROJECT_STATE.md](PROJECT_STATE.md) · [DECISIONS.md](DECISIONS.md) · [OWNER_ACCEPTANCE_2026-12-11.md](OWNER_ACCEPTANCE_2026-12-11.md) · [AUTOPILOT_LOG.md](AUTOPILOT_LOG.md)
 
 ## Ассеты из art, ещё НЕ подключённые к игре (сверка Claude 14.12)
-- `art/T34-oni-crystal-crabs.zip` — crystal_crab_blue/teal/violet.glb: в игре нигде нет. Место: существа на астероиде Они / разные существа по планетам Tower.
+- `art/T34-oni-crystal-crabs.zip` — три GLB подключены в Ring (0.17.334), браузерная приёмка и размещение в других подходящих сценах открыты.
 - `art/mesh2motion/` — 14 клипов не в игре: walk, jog, idle-a, kneel, sitting-idle, head-nod, cheer-two-arms, victory-fist-pump, moonwalk, dance-* (5). В игре только 7 (bow, clapping, greeting, rest-pose, salute, skeleton, victory) в `assets/breakdance/mesh2motion/`. Walk/jog/idle/sitting — для живой палубы (экипаж ходит, сидит на постах).
 - `art/space/kalpavriksha.jpg`, `art/creatures/*` (Don Zion и Шаман, свинья-воин, DJ-раса) — референсы владельца, только на диске владельца (тяжёлые); описание словами — по запросу.
 - Тайлы и текстуры Tower (`paltform*.jpg`, `lava*.jpg`, `ice.jpg`) грузятся из медиатеки сайта по regex-пулам `bcm-tower.php`, в репозитории их нет намеренно.

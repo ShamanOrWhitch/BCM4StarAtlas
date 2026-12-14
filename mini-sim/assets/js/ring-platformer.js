@@ -2133,9 +2133,12 @@
               room.add(thread);
             }
             const fromLeft = side === "xn" || side === "zn" || side === "yn";
+            const crabColor=window.BCMRingMobs?.crabVariant(kind,node.astral,hashSeed(String(maze.seed)+"|crab|"+node.x+"|"+node.y+"|"+node.z+"|"+i));
+            if(crabColor)mesh.userData.bcmCrabColor=crabColor;
             node.mobs.push({
               side,
               kind,
+              crabColor,
               offset: fromLeft ? -4.2 : 4.2,
               dir: fromLeft ? 1 : -1,
               phase: i * 2.1 + (kindIndex % 3),
@@ -3277,6 +3280,7 @@
         }
         if (defeated) {
           mob.alive = false;
+          if(mob.crabColor)releaseCellCrab(mob);
           mob.mesh.visible = false;
           if (mob.thread) mob.thread.visible = false;
           mob.respawnAt = now + path.respawnMs;
@@ -3824,11 +3828,57 @@
         (mob.hazardMeshes || []).forEach((mesh) => { mesh.visible = false; });
       }
 
+      // T34 GLBs use shared raw geometry/materials in the existing world cache.
+      // Keep only the active rooms' clones; the sprite is the exact fallback.
+      function releaseCellCrab(mob){
+        mob.crabTicket=null;
+        if(mob.crabVisual){mob.mesh.remove(mob.crabVisual.holder);mob.crabVisual=null;}
+        mob.mesh.material.visible=true;
+      }
+      function updateCellCrab(mob,out,dt){
+        if(!mob.crabColor||mob.crabFailed)return;
+        const M=window.BCMRingMobs;
+        if(!mob.crabVisual&&!mob.crabTicket){
+          const ticket={};mob.crabTicket=ticket;
+          const world=worldState;
+          loadRingBossGltf(world,"mesh/oni_asteroids/crystal_crab_"+mob.crabColor+".glb").then(gltf=>{
+            if(world.disposed||mob.crabTicket!==ticket||!mob.alive)return;
+            mob.crabTicket=null;
+            const model=gltf.scene.clone(true),holder=new THREE.Group();
+            model.rotation.y=-Math.PI/2;
+            model.updateMatrixWorld(true);
+            const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
+            const legs=Array.from({length:8},(_,i)=>model.getObjectByName("leg_"+(i+1)));
+            if(!M.crabFit(size,out.box)||legs.some(l=>!l)){mob.crabFailed=true;return;}
+            holder.name="ring-t34-crystal-crab";holder.add(model);mob.mesh.add(holder);
+            model.traverse(n=>{if(n.isMesh){n.castShadow=false;n.receiveShadow=false;}});
+            mob.crabVisual={holder,model,size,center,minY:bounds.min.y,legs:legs.map(node=>({node,yaw:node.rotation.y})),clock:0,previous:mob.offset};
+          }).catch(()=>{if(mob.crabTicket===ticket){mob.crabTicket=null;mob.crabFailed=true;}});
+        }
+        const v=mob.crabVisual;if(!v)return;
+        const scale=M.crabFit(v.size,out.box);
+        if(!scale){releaseCellCrab(mob);mob.crabFailed=true;return;}
+        // Cancel the billboard's nonuniform scale but retain its horizontal
+        // facing. Align feet to collision floor and center the visible body.
+        v.holder.scale.set(1/Math.abs(mob.mesh.scale.x),1/mob.mesh.scale.y,1);
+        v.holder.position.set(((out.box.x0+out.box.x1)/2-out.offset)/mob.mesh.scale.x,(out.box.y0-mob.mesh.position.y)/mob.mesh.scale.y,0);
+        v.model.scale.setScalar(scale);
+        v.model.position.set(-v.center.x*scale,-v.minY*scale,-v.center.z*scale);
+        const speed=Math.abs(mob.offset-v.previous)/Math.max(.001,dt);v.previous=mob.offset;
+        v.clock+=Math.min(.1,dt)*Math.min(12,4+speed*3);
+        const stride=Math.min(1,speed/1.3);
+        v.legs.forEach(({node,yaw},i)=>{node.rotation.y=yaw+Math.sin(v.clock+(i%2)*Math.PI+(i>=4?Math.PI:0))*.18*stride;});
+        mob.mesh.material.visible=false;
+      }
       function updateCellMobs(dt, now) {
         const path = worldState.cellPath;
         if (!path) return;
         const activeNodes = new Set(players.map((player) => player.ringCurrent || path.current).filter((node) => node && !node.large));
         if (!activeNodes.size && path.current && !path.current.large) activeNodes.add(path.current);
+        const nextCrabs=new Set();
+        for(const node of activeNodes)for(const mob of node.mobs||[])if(mob.alive&&mob.crabColor)nextCrabs.add(mob);
+        for(const mob of path.activeCrabs||[])if(!nextCrabs.has(mob))releaseCellCrab(mob);
+        path.activeCrabs=nextCrabs;
         activeNodes.forEach((node) => {
           buildCellPanel(worldState,path,node);
           const solidAt=(x,y0,y1)=>path.solidAt(path.homeX+x,y0,y1);
@@ -3875,6 +3925,7 @@
             else if(out.recovering||out.stagger>0)mob.mesh.material.color.setRGB(.65,.8,1);
             else mob.mesh.material.color.setScalar(1);
             mob.mesh.visible = true;
+            if(mob.crabColor)updateCellCrab(mob,out,dt);
             if (mob.thread) {
               const top = path.cellHeight - 0.1, from = out.y + out.height * 0.8;
               mob.thread.visible = top - from > 0.1;

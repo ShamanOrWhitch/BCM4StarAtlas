@@ -194,3 +194,26 @@ function exerciseLastSighting(M,assert){
 }
 
 test("Ring infantry searches its last sighting, ignores hidden coordinates and cannot renew a pursuit forever",()=>exerciseLastSighting(mobs(),assert));
+
+test("T34 fits authored 3D fauna uniformly inside the actual Ring body and only ground variants",()=>{
+  const M=mobs();
+  const box={x0:-.42,x1:.42,y0:0,y1:.85};
+  const fit=M.crabFit({x:1.2,y:1.7385,z:1.34},box);
+  assert.ok(fit>0&&fit*1.2<=.84&&fit*1.7385<=.85&&fit*1.34<=.8);
+  assert.equal(M.crabFit({x:0,y:1,z:1},box),null);
+  assert.deepEqual([0,2,4].map(n=>M.crabVariant("base",false,n)),["teal","blue","violet"]);
+  assert.equal(M.crabVariant("base",false,1),null);
+  assert.equal(M.crabVariant("base",true,0),null);
+  assert.equal(M.crabVariant("spider",false,0),null);
+});
+
+test("T34 packaged GLBs retain their authored joint names, bytes and triangle budgets",()=>{
+  for(const [color,bytes,triangles] of [["blue",46444,658],["teal",49324,683],["violet",49704,686]]){
+    const b=readFileSync(new URL("mini-sim/assets/mesh/oni_asteroids/crystal_crab_"+color+".glb",ROOT));
+    assert.equal(b.length,bytes);assert.equal(b.toString("ascii",0,4),"glTF");assert.equal(b.readUInt32LE(8),bytes);
+    const j=JSON.parse(b.toString("utf8",20,20+b.readUInt32LE(12)));
+    const names=new Set(j.nodes.map(n=>n.name));
+    for(const name of ["shell","body","claw_l","claw_r",...Array.from({length:8},(_,i)=>"leg_"+(i+1))])assert.ok(names.has(name));
+    assert.equal(j.meshes.flatMap(m=>m.primitives).reduce((sum,p)=>sum+j.accessors[p.indices].count/3,0),triangles);
+  }
+});
