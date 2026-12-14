@@ -54,7 +54,8 @@
       const pending=kind==="crop"&&items.find(i=>i.type==="food"&&i.id.startsWith(s.id+":food:")&&
         i.carriedBy===null&&D.walkCell(i.cell.x,i.cell.y)?.room!=="cargo"&&
         !grid.crew.some(b=>b!==a&&transport.task(b)?.item===i));
-      jobs.set(a.id,{site:s,kind,phase:"queued",harvestId:pending?pending.id:null,waterId:null});return true;
+      const product=kind==="manufacture"&&items.find(i=>i.id.startsWith(s.id+":product:")&&i.carriedBy===null&&same(i.cell,s.cell));
+      jobs.set(a.id,{site:s,kind,phase:"queued",harvestId:pending?pending.id:null,waterId:null,productId:product?.id??null,work:0});return true;
     }
     function place(a,type,cell){
       if(!grid.crew.includes(a)||a.carrying||a.moving||transport.task(a)||jobs.has(a.id))return null;
@@ -65,7 +66,7 @@
     function activate(a,s){
       if(!s)return false;
       if(s.status!=="built")return start(a,s,"build");
-      return s.type==="hydro_bed"&&start(a,s,"crop");
+      return s.type==="hydro_bed"?start(a,s,"crop"):B.CATALOG[s.type]?.recipe?start(a,s,"manufacture"):false;
     }
     function cancel(a){if(!jobs.delete(a.id))return false;transport.cancel(a);return true;}
     function source(a,type,site){
@@ -95,6 +96,26 @@
         const approaching=grid.crew.some(b=>b!==a&&b.moving&&b.path.some(c=>inFootprint(s,c)));
         if((occupied.length||approaching)&&s.progress+dt>=def.seconds){j.phase="clear-site";j.reason="clearance";return;}
         if(B.workOn(a,s,dt)){if(s.status==="built"){jobs.delete(a.id);onChange();}}return;
+      }
+      if(j.kind==="manufacture"){
+        const recipe=def.recipe;
+        if(j.productId){
+          const item=items.find(i=>i.id===j.productId);
+          if(!item||item.carriedBy===null&&!same(item.cell,s.cell)&&D.walkCell(item.cell.x,item.cell.y)?.room==="cargo"){jobs.delete(a.id);onChange();return;}
+          if(a.carrying===item){j.phase="deliver-product";if(!transport.orderDelivery(a,D.roomCell("cargo")))j.reason="supply-cell";return;}
+          j.phase="fetch-product";transport.orderPickup(a,item);return;
+        }
+        if(a.carrying?.type===recipe.input){
+          j.phase="deliver-input";
+          for(const c of sorted(a,workCells(s)))if(transport.orderCell(a,c))return;
+          j.reason="supply-cell";return;
+        }
+        const input=floor(recipe.input).find(i=>workCells(s).some(c=>same(i.cell,c))&&!grid.crew.some(b=>b!==a&&transport.task(b)?.item===i));
+        if(!input){j.phase="fetch-input";j.work=0;if(!source(a,recipe.input,s))j.reason="missing-ore";return;}
+        if(!same(a.cell,input.cell)){j.phase="approach-workbench";D.orderWalk(a,D.walkCell(input.cell.x,input.cell.y),blocked);return;}
+        j.phase="manufacture";j.work=Math.min(recipe.seconds,j.work+dt);
+        if(j.work>=recipe.seconds){const output=B.manufacture(a,s,input);if(output){j.productId=output.id;onChange();transport.orderPickup(a,output);}else j.reason="supply-cell";}
+        return;
       }
       // A single ordered crop cycle: plant, haul water, grow, harvest, haul food.
       if(j.harvestId){
@@ -143,7 +164,7 @@
       }
       return [...changed];
     }
-    return Object.freeze({grid,place,activate,cancel,tick,advance,advanceFrame,clock:()=>simulated,diagnostics,waitReason,job:a=>jobs.get(a.id)||null});
+    return Object.freeze({grid,place,activate,cancel,tick,advance,advanceFrame,clock:()=>simulated,diagnostics,waitReason,siteJob:s=>[...jobs.values()].find(j=>j.site===s)||null,job:a=>jobs.get(a.id)||null});
   }
   // One render view per item id. Keep at most one reusable retired view
   // (e.g. the spent scrap crate becomes the harvested food crate).

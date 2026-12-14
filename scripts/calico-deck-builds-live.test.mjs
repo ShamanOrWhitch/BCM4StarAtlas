@@ -243,3 +243,17 @@ test("Cancelled harvest resumes the same physical food crate before planting aga
   assert.equal(food.carriedBy,null);assert.equal(D.walkCell(food.cell.x,food.cell.y).room,"cargo");
   assert.deepEqual(t.stock(),{...before,scrap:before.scrap-3,water:before.water-1,food:before.food+1});
 });
+
+test("Workbench hauls ore, refines it while staffed and stores physical scrap",()=>{
+ const f=fixture(),{a,items,t,l}=f;
+ items.find(i=>i.type==="scrap").quantity=5;
+ items.push(I.createItem({id:"ore-test",type:"ore",quantity:2,cell:{x:6,y:17}}));
+ const before=t.stock(),s=l.place(a,"workbench",D.walkCell(7,11));assert.ok(s);
+ f.until(()=>s.status==="built");assert.ok(l.activate(a,s));
+ let carried=false,worked=false,output=false;
+ f.until(()=>!l.job(a),()=>{carried||=a.carrying?.type==="ore";worked||=l.job(a)?.phase==="manufacture";output||=a.carrying?.type==="scrap";});
+ assert.ok(carried&&worked&&output);
+ assert.deepEqual(t.stock(),{...before,scrap:2,ore:1});
+ const stack=items.find(i=>i.id.startsWith(s.id+":product:"));assert.ok(stack);assert.equal(D.walkCell(stack.cell.x,stack.cell.y).room,"cargo");
+ assert.equal(s.harvestCount,1);
+});
