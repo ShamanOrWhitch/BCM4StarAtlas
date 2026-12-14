@@ -91,3 +91,38 @@ test("active deck clock advances real elapsed time in bounded simulation steps o
   assert.ok(l.activate(a,s));const clock=l.clock();l.advanceFrame(120);assert.ok(l.clock()-clock<=1.000001);
   views.clear();
 });
+
+test("BUILD-01: occupied scrap delivery anchor clears before construction",()=>{
+  const f=fixture(),{a,actors,items,t,l,grid}=f;
+  const blocker=D.createWalkCrew([{id:"engineer",room:"workshop"}])[0];
+  actors.push(blocker);
+  const anchor=D.walkCell(7,11),scrap=items.find(i=>i.type==="scrap");
+  const before=t.stock(),price=B.CATALOG.hydro_bed.scrap;
+  assert.equal(scrap.quantity,price);
+  assert.equal(t.canDrop(anchor,scrap,true),true);
+  assert.equal(t.orderCell(blocker,anchor),true);
+  f.until(()=>!blocker.moving);
+  assert.equal(blocker.cell,anchor);
+  assert.equal(t.canDrop(anchor,scrap,true),false);
+  const s=l.place(a,"hydro_bed",anchor);
+  assert.ok(s);assert.deepEqual(s.cell,{x:anchor.x,y:anchor.y});
+  assert.equal(s.status,"blueprint");assert.equal(s.progress,0);
+  const views=L.createItemViews({create:item=>({item}),attach(v,i){v.item=i;},detach(){},destroy(){}});
+  views.sync(items);const initial=views.stats();
+  f.until(()=>a.carrying===scrap,()=>views.sync(items));
+  assert.equal(scrap.carriedBy,a.id);assert.equal(scrap.cell,null);
+  assert.equal(s.progress,0);assert.deepEqual(t.stock(),before);
+  let delivered=false;
+  for(let i=0;i<1800&&s.status!=="built";i++){
+    f.step();views.sync(items);
+    delivered ||= items.includes(scrap)&&scrap.carriedBy===null&&scrap.cell?.x===anchor.x&&scrap.cell?.y===anchor.y;
+  }
+  assert.equal(s.status,"built",JSON.stringify({progress:s.progress,stock:t.stock(),carrier:scrap.carriedBy,hand:a.carrying?.id??null,task:t.task(a),...l.diagnostics(s)}));
+  assert.ok(delivered);assert.equal(s.progress,B.CATALOG.hydro_bed.seconds);
+  assert.ok(!s.cells.some(c=>actors.some(p=>p.cell.x===c.x&&p.cell.y===c.y)));
+  assert.ok(s.cells.every(c=>B.isOccupied(grid,c)));
+  assert.equal(a.carrying,null);assert.equal(l.job(a),null);assert.ok(!items.includes(scrap));
+  assert.deepEqual(t.stock(),{...before,scrap:before.scrap-price});
+  assert.equal(views.stats().created,initial.created);assert.equal(views.stats().pooled,1);assert.equal(views.stats().live,items.length);
+  views.clear();
+});

@@ -61,7 +61,14 @@
       const s=j.site,def=B.CATALOG[s.type];
       if(j.kind==="build"){
         const delivered=floor("scrap").filter(i=>atSite(i,s)).reduce((n,i)=>n+i.quantity,0);
-        if(a.carrying){j.phase="deliver-scrap";transport.orderSupply(a,D.walkCell(s.cell.x,s.cell.y));return;}
+        if(a.carrying){
+          j.phase="deliver-scrap";
+          if(!transport.orderSupply(a,D.walkCell(s.cell.x,s.cell.y))){
+            j.phase="wait-supply";
+            clearFootprint(s,a);
+          }
+          return;
+        }
         if(delivered<def.scrap){j.phase="fetch-scrap";source(a,"scrap",s);return;}
         j.phase="build";if(!approach(a,s))return;
         const occupied=clearFootprint(s,a);
