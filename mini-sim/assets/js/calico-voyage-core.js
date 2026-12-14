@@ -158,7 +158,7 @@
       for(const neighbour of ADJACENCY.get(id)||[]) {
         if(settled.has(neighbour)||!passageOpen(id,neighbour,damage))continue;
         const room=hazard.get(neighbour);
-        const exposure=room ? (room.air<MIN_BREATHABLE_AIR?8:0)+(room.smoke>.65||room.co2>=.03?6:0)+room.fire*12+room.water*8 : 0;
+        const exposure=room ? (room.air<MIN_BREATHABLE_AIR?8:0)+(room.smoke>.65||room.co2>=.03?6:0)+room.fire*12+room.water*8+thermalExposure(room) : 0;
         const cost=costs.get(id)+1+exposure;
         if(cost >= (costs.get(neighbour)??Infinity))continue;
         costs.set(neighbour,cost);
@@ -191,14 +191,24 @@
     const room=damage?.ship?.()?.rooms?.find(r=>r.id===DECK_COMPARTMENTS[node]);
     if(!room||!Number.isFinite(room.air))return null;
     const ratio=(n,fallback=0)=>Number.isFinite(n)?Math.min(1,Math.max(0,n)):fallback;
-    return {air:ratio(room.air),fire:ratio(room.fire),smoke:ratio(room.smoke),water:ratio(room.water),...(Number.isFinite(room.temperatureC)?{temperatureC:room.temperatureC}:{}),...(Number.isFinite(room.co2)?{co2:room.co2}:{})};
+    return {air:ratio(room.air),fire:ratio(room.fire),smoke:ratio(room.smoke),water:ratio(room.water),...(Number.isFinite(room.temperatureC)?{temperatureC:room.temperatureC}:{}),...(Number.isFinite(room.co2)?{co2:room.co2}:{}),...(typeof room.ventOpen==="boolean"?{ventOpen:room.ventOpen}:{})};
+  }
+  function thermalExposure(room){
+    const t=room?.temperatureC;
+    return Number.isFinite(t)?Math.min(20,Math.max(0,(t-45)/5,(5-t)/5)*3):0;
+  }
+  function breathableRoom(condition){
+    return !condition||(condition.air>=MIN_BREATHABLE_AIR&&condition.smoke<=.65&&!(condition.co2>=.03)&&condition.water<=.6);
+  }
+  function habitableRoom(condition){
+    return breathableRoom(condition)&&(!condition||(condition.fire<=.2&&thermalExposure(condition)===0));
   }
   function compartmentAir(node, damage) {
     return compartmentConditions(node,damage)?.air??null;
   }
   function staffed(crew, room, damage = null) {
     const condition = compartmentConditions(room, damage);
-    return (!condition || (condition.air >= MIN_BREATHABLE_AIR && condition.smoke <= .65 && !(condition.co2>=.03) && condition.fire <= .2 && condition.water <= .6 && (condition.temperatureC===undefined||(condition.temperatureC>=5&&condition.temperatureC<=45)))) &&
+    return habitableRoom(condition) &&
       Object.entries(crew).some(([id,{ at, target }]) => at === room && target === room && !damage?.isCrewSurvivalClaimed?.(id) && !damage?.crewSurvival?.(id)?.incapacitated);
   }
 
@@ -389,7 +399,7 @@
     const involved=id=>!!rescue&&(rescue.patient===id||rescue.helper===id);
     function safeRoom(room,damage){
       const condition=compartmentConditions(room,damage);
-      return !condition||(condition.air>=MIN_BREATHABLE_AIR&&condition.smoke<=.65&&!(condition.co2>=.03)&&condition.fire<=.2&&condition.water<=.6);
+      return habitableRoom(condition);
     }
     function nearestShelter(at,damage) {
       let best=null,score=Infinity;
@@ -419,7 +429,8 @@
       const approach=routeNodes(helper.at,patient.at,damage);
       if(!approach)return null;
       const available=Math.max(0,(Number(airSeconds)||0)-RESCUE.airMargin);
-      const approachTicks=[helper.at,...approach].slice(0,-1).filter(n=>!safeRoom(n,damage)).length;
+      const needsReserve=n=>!breathableRoom(compartmentConditions(n,damage));
+      const approachTicks=[helper.at,...approach].slice(0,-1).filter(needsReserve).length;
       const options=[];
       for(const destination of Object.keys(NODES)){
         if(!isRoom(destination)||!safeRoom(destination,damage))continue;
@@ -428,17 +439,18 @@
         // Survival advances before movement; count unsafe origins, including
         // the patient's room where the rescuer waits during the carry.
         const origins=[patient.at,...carry].slice(0,-1);
-        let carryTicks=origins.filter(n=>!safeRoom(n,damage)).length*RESCUE.carryTicks;
-        if(!approach.length&&origins.length&&!safeRoom(patient.at,damage))
+        let carryTicks=origins.filter(needsReserve).length*RESCUE.carryTicks;
+        if(!approach.length&&origins.length&&needsReserve(patient.at))
           carryTicks-=Math.min(RESCUE.carryTicks-1,Math.max(0,carryProgress));
         const exposure=(approachTicks+carryTicks)*VOYAGE_TICK_MS/1000;
+        const heatRisk=[helper.at,...approach,...origins].reduce((sum,n)=>sum+thermalExposure(compartmentConditions(n,damage)),0);
         if(exposure>available+1e-9)continue;
-        options.push({approach,carry,destination,exposure});
+        options.push({approach,carry,destination,exposure,heatRisk});
       }
       // Keep the assigned refuge unless it becomes unsafe or inaccessible.
       // Prefer medical care when initially feasible, otherwise stabilize locally.
       return options.find(p=>p.destination===preferred)||options.find(p=>p.destination==="medbay")||
-        options.sort((a,b)=>(a.exposure*8+a.carry.length)-(b.exposure*8+b.carry.length))[0]||null;
+        options.sort((a,b)=>(a.exposure*8+a.carry.length+a.heatRisk)-(b.exposure*8+b.carry.length+b.heatRisk))[0]||null;
     }
     function setCrewTarget(id,node){
       const m=voyage.crew[id];
@@ -930,6 +942,6 @@
 
   root.BCMCalicoVoyageCore = Object.freeze({
     NODES, LINKS, CREW, PORTS, RULES, PHASES, nextNode, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, SUPPLY_RULES, EXHAUSTION, AUTO_NEEDS, RESCUE, crewNeeds,
-    DECK_COMPARTMENTS, MIN_BREATHABLE_AIR, passageOpen, compartmentAir, compartmentConditions, staffed, createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, crewSeatId, emergencyRepair
+    DECK_COMPARTMENTS, MIN_BREATHABLE_AIR, passageOpen, compartmentAir, compartmentConditions, habitableRoom, breathableRoom, thermalExposure, staffed, createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, crewSeatId, emergencyRepair
   });
 })(typeof window !== "undefined" ? window : globalThis);

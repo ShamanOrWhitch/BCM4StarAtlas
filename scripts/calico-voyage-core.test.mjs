@@ -353,3 +353,13 @@ test("Two local crew controls cannot claim the same actor and release independen
   assert.equal(session.controlled(0), first);
   assert.equal(session.controlled(1), null);
 });
+
+test("Calico reads physical vent state and separates thermal refuge danger from suit reserve",()=>{
+ const rooms=[{id:"nose",air:1,temperatureC:80,ventOpen:false},{id:"hold",air:1,temperatureC:22,co2:.04,ventOpen:true},{id:"stern",air:1,temperatureC:22,ventOpen:true}];
+ const D={ship:()=>({rooms})};
+ const hot=voyage.compartmentConditions("bridge",D),bad=voyage.compartmentConditions("turret",D),safe=voyage.compartmentConditions("power",D);
+ assert.equal(hot.ventOpen,false);assert.equal(voyage.habitableRoom(hot),false);assert.equal(voyage.breathableRoom(hot),true);assert.ok(voyage.thermalExposure(hot)>0);
+ assert.equal(voyage.habitableRoom(bad),false);assert.equal(voyage.breathableRoom(bad),false);assert.equal(voyage.habitableRoom(safe),true);
+ assert.equal(voyage.staffed({pilot:{at:"bridge",target:"bridge"}},"bridge",D),false);
+ rooms[0].temperatureC=22;rooms[0].ventOpen=true;assert.equal(voyage.staffed({pilot:{at:"bridge",target:"bridge"}},"bridge",D),true);
+});

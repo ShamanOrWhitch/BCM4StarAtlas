@@ -829,14 +829,15 @@
         room.dataset.staffed = String(core.staffed(state.crew,id,D));
         const condition=core.compartmentConditions(id,D);
         if(!condition){
-          for(const key of ["air","fire","smoke","water","hazard","temperature","co2"])delete room.dataset[key];
+          for(const key of ["air","fire","smoke","water","hazard","temperature","co2","vent"])delete room.dataset[key];
           room.removeAttribute("title");
         }else{
           for(const key of ["air","fire","smoke","water"])room.dataset[key]=String(Math.round(condition[key]*100));
           if(Number.isFinite(condition.temperatureC))room.dataset.temperature=String(Math.round(condition.temperatureC));else delete room.dataset.temperature;
           if(Number.isFinite(condition.co2))room.dataset.co2=(condition.co2*100).toFixed(1);else delete room.dataset.co2;
+          if(typeof condition.ventOpen==="boolean")room.dataset.vent=condition.ventOpen?"open":"closed";else delete room.dataset.vent;
           room.dataset.hazard=condition.fire>.2||condition.temperatureC>45?"fire":condition.air<core.MIN_BREATHABLE_AIR||condition.smoke>.65||condition.co2>=.03||condition.temperatureC<5?"air":condition.water>.6?"water":"none";
-          room.title=(room.dataset.co2!==undefined?"CO₂ "+room.dataset.co2+"% · ":"")+(room.dataset.temperature!==undefined?room.dataset.temperature+"°C · ":"")+l.airLabel+" "+room.dataset.air+"% · "+l.fireLabel+" "+room.dataset.fire+"% · "+l.smokeLabel+" "+room.dataset.smoke+"% · "+l.waterLabel+" "+room.dataset.water+"%"+(condition.air<core.MIN_BREATHABLE_AIR?" · "+l.vacuum:"");
+          room.title=(room.dataset.vent?(hooks.english()?"VENT ":"ВЕНТ ")+(condition.ventOpen?"○":"■")+" · ":"")+(room.dataset.co2!==undefined?"CO₂ "+room.dataset.co2+"% · ":"")+(room.dataset.temperature!==undefined?room.dataset.temperature+"°C · ":"")+l.airLabel+" "+room.dataset.air+"% · "+l.fireLabel+" "+room.dataset.fire+"% · "+l.smokeLabel+" "+room.dataset.smoke+"% · "+l.waterLabel+" "+room.dataset.water+"%"+(condition.air<core.MIN_BREATHABLE_AIR?" · "+l.vacuum:"");
         }
       }
       const grouped = new Map();
