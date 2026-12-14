@@ -251,3 +251,31 @@ test("vacuum extinguishes fire before it can ignite a neighbour, sealed breathab
  D.setBulkhead(0,false);r[0].air=1;r[0].fire=.8;D.step(.1,"space");assert.ok(r[0].fire>0);assert.equal(r[1].fire,0);
  D.setBulkhead(0,true);D.step(.1,"space");assert.ok(r[1].fire>0);
 });
+
+test("fire warms the actual compartment, sealed hatches isolate it, and power restores safe temperature",()=>{
+  const {D}=page();D.setShip({id:"thermal"});D.setEquipment("life",false);D.setBulkhead(0,false);D.setBulkhead(1,false);
+  const r=D.ship().rooms;
+  assert.equal(r[1].temperatureC,22);r[1].fire=.8;D.step(3,"space");
+  assert.ok(r[1].temperatureC>45);assert.equal(r[0].temperatureC,22);assert.equal(r[2].temperatureC,22);
+  r[1].fire=0;D.advanceCrewSurvival("engineer",1000,"hold",true);
+  assert.ok(D.crewSurvival("engineer").health<100);
+  D.setBulkhead(0,true);D.step(3,"space");assert.ok(r[0].temperatureC>22);
+  D.setBulkhead(0,false);const hot=r[1].temperatureC;D.setEquipment("life",true);
+  D.part("engine").condition=0;D.step(5,"space");assert.equal(r[1].temperatureC,hot);
+  D.part("engine").condition=100;D.step(10,"space");assert.ok(r[1].temperatureC<hot);
+});
+test("thermal state survives a reload and remains specific to the same ship",()=>{
+  const {D,ctx}=page();D.setShip({id:"hot-hull"});D.ship().rooms[0].temperatureC=76;D.save();
+  vm.runInContext(read("mini-sim/assets/js/ship-damage-core.js"),ctx);
+  const R=ctx.BCMShipDamage;assert.equal(R.ship().rooms[0].temperatureC,76);
+  R.setShip({id:"cold-hull"});assert.equal(R.ship().rooms[0].temperatureC,22);
+  R.setShip({id:"hot-hull"});assert.equal(R.ship().rooms[0].temperatureC,76);
+});
+test("legacy room save gets a safe initial temperature, flooded rooms cool",()=>{
+  const {D,ctx,store}=page();
+  store.set("bcm-ship-damage-v1",JSON.stringify({rooms:[{air:.6,water:0,fire:0}]}));
+  vm.runInContext(read("mini-sim/assets/js/ship-damage-core.js"),ctx);
+  const R=ctx.BCMShipDamage;assert.equal(R.ship().rooms[0].air,.6);assert.equal(R.ship().rooms[0].temperatureC,22);
+  R.setEquipment("life",false);R.setEquipment("pump",false);R.setBulkhead(0,false);
+  R.ship().rooms[0].water=.8;R.step(5,"water");assert.ok(R.ship().rooms[0].temperatureC<22);
+});

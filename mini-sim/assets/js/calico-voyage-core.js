@@ -191,14 +191,14 @@
     const room=damage?.ship?.()?.rooms?.find(r=>r.id===DECK_COMPARTMENTS[node]);
     if(!room||!Number.isFinite(room.air))return null;
     const ratio=(n,fallback=0)=>Number.isFinite(n)?Math.min(1,Math.max(0,n)):fallback;
-    return {air:ratio(room.air),fire:ratio(room.fire),smoke:ratio(room.smoke),water:ratio(room.water)};
+    return {air:ratio(room.air),fire:ratio(room.fire),smoke:ratio(room.smoke),water:ratio(room.water),...(Number.isFinite(room.temperatureC)?{temperatureC:room.temperatureC}:{})};
   }
   function compartmentAir(node, damage) {
     return compartmentConditions(node,damage)?.air??null;
   }
   function staffed(crew, room, damage = null) {
     const condition = compartmentConditions(room, damage);
-    return (!condition || (condition.air >= MIN_BREATHABLE_AIR && condition.smoke <= .65 && condition.fire <= .2 && condition.water <= .6)) &&
+    return (!condition || (condition.air >= MIN_BREATHABLE_AIR && condition.smoke <= .65 && condition.fire <= .2 && condition.water <= .6 && (condition.temperatureC===undefined||(condition.temperatureC>=5&&condition.temperatureC<=45)))) &&
       Object.entries(crew).some(([id,{ at, target }]) => at === room && target === room && !damage?.isCrewSurvivalClaimed?.(id) && !damage?.crewSurvival?.(id)?.incapacitated);
   }
 

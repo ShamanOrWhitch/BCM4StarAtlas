@@ -70,7 +70,7 @@
   function fresh() {
     return {
       version: 1,
-      rooms: ROOMS.map(function (r) { return { id: r.id, name: r.name, x0: r.x0, x1: r.x1, air: 1, water: 0, fire: 0, smoke: 0, suppressant:SUPPRESSION_CAP }; }),
+      rooms: ROOMS.map(function (r) { return { id: r.id, name: r.name, x0: r.x0, x1: r.x1, air: 1, water: 0, fire: 0, smoke: 0, temperatureC:22, suppressant:SUPPRESSION_CAP }; }),
       parts: PARTS.map(function (p) {
         return { id: p.id, kind: p.kind, room: p.room, x: p.x, y: p.y, name: p.name, condition: 100, breach: 0, patched: false, work: 0, owed: 0, breakerTripped:false };
       }),
@@ -90,7 +90,7 @@
       if (!raw) return fresh();
       var saved = JSON.parse(raw);
       var s = fresh();
-      if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].air = clamp(num(r.air, 1), 0, 1); s.rooms[i].water = clamp(num(r.water, 0), 0, 1); s.rooms[i].fire = clamp(num(r.fire, 0), 0, 1); s.rooms[i].smoke = clamp(num(r.smoke, 0), 0, 1); s.rooms[i].suppressant=clamp(num(r.suppressant,SUPPRESSION_CAP),0,SUPPRESSION_CAP); } });
+      if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].air = clamp(num(r.air, 1), 0, 1); s.rooms[i].water = clamp(num(r.water, 0), 0, 1); s.rooms[i].fire = clamp(num(r.fire, 0), 0, 1); s.rooms[i].smoke = clamp(num(r.smoke, 0), 0, 1); s.rooms[i].temperatureC=clamp(num(r.temperatureC,22),-80,180); s.rooms[i].suppressant=clamp(num(r.suppressant,SUPPRESSION_CAP),0,SUPPRESSION_CAP); } });
       if (Array.isArray(saved?.bulkheads)) s.bulkheads.forEach((door,i)=>{door.open=saved.bulkheads[i]?.open!==false;});
       if (saved?.equipment) {s.equipment.life=saved.equipment.life!==false;s.equipment.pump=saved.equipment.pump!==false;}
       if (saved && Array.isArray(saved.parts)) saved.parts.forEach(function (p) {
@@ -155,7 +155,8 @@
     if (!room) return false;
     const old=state.crewSurvival[id] || {reserveMs:SUIT_MS,hpMilli:CREW_HP_MILLI};
     const next={...old};
-    const heat=room.fire>.2?Math.round(8*room.fire*elapsedMs):0;
+    const thermalRate=room.temperatureC>45?Math.min(8,(room.temperatureC-45)/10):room.temperatureC<5?Math.min(8,(5-room.temperatureC)/10):0;
+    const heat=Math.round(Math.max(room.fire>.2?8*room.fire:0,thermalRate)*elapsedMs);
     if(room.air<0.3||room.smoke>.65||submerged===true){
       next.reserveMs=Math.max(0,old.reserveMs-elapsedMs);
       next.hpMilli=Math.max(0,old.hpMilli-5*Math.max(0,elapsedMs-old.reserveMs));
@@ -346,6 +347,8 @@
         if(Math.max(a.water,b.water)<.95){
           exchange(a,b,"air",.85,elapsed,va,vb);
           exchange(a,b,"smoke",.8,elapsed,va,vb);
+          // Shared room heat, no independent temperature store in either view.
+          exchange(a,b,"temperatureC",.32,elapsed,va,vb);
         }
         const heat=(a.fire-b.fire)*.045*elapsed;
         if(heat>0&&a.fire>.55&&a.air>=.15&&a.water<=.6&&b.air>.3&&b.water<.5)b.fire=clamp(b.fire+heat,0,1);
@@ -364,6 +367,15 @@
           r.smoke=clamp(r.smoke+.2*r.fire*elapsed,0,1);
           partsIn(j).forEach(p=>{if(p.kind==="system")p.condition=clamp(p.condition-6*r.fire*elapsed,0,100);});
         }
+        // Thermal gameplay model: fire heats the room, powered climate control
+        // pulls towards 22 C, flooded rooms exchange heat with cold water.
+        // No ideal-gas pressure claim: air is still the legacy breathable fraction.
+        const temp=r.temperatureC;
+        r.temperatureC=clamp(temp+18*r.fire*elapsed+
+          (22-temp)*(-Math.expm1(-.12*life*elapsed))+
+          (8-temp)*(-Math.expm1(-.20*r.water*elapsed)), -80,180);
+        if(Math.abs(r.temperatureC-22)<1e-7)r.temperatureC=22;
+        if(r.temperatureC!==temp||r.temperatureC!==22)changed=true;
         r.air=clamp(r.air+life*(.04*elapsed+.02*boosted),0,1);
         r.smoke=clamp(r.smoke-(.012+.06*life)*elapsed,0,1);
         // Local extinguishing stations recharge from existing powered
