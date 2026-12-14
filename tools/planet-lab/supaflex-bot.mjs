@@ -11,7 +11,7 @@ import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
-import {readLiveRoom,pressObserved} from "./supaflex-live-input.mjs";
+import {readLiveRoom,installMoveObserver,pressObserved} from "./supaflex-live-input.mjs";
 import { PROFILES, choose, rng, features, browserProgress } from "../supaflex/critic.mjs";
 
 const arg = (name, dflt) => { const i = process.argv.indexOf("--" + name); return i >= 0 ? process.argv[i + 1] : dflt; };
@@ -68,12 +68,13 @@ try {
   assert.equal(report.seed,((worldSeed*2654435761)^40503)>>>0,"actual board seed must match fixture");
   // The ball's room as a one-room board (only that room lives on the big board): its gate is the exit, its chips the
   // need. The bot thinks on it as a person looks at the room, fast enough to keep the game's pace.
+  await page.evaluate(installMoveObserver);
   const read = () => page.evaluate(readLiveRoom);
   const press = async (d, snapshot) => {
-    if (d === "W") { await wait(160); return true; }
-    const key=KEY[d];assert.ok(key);
-    if (!await pressObserved(page,key,snapshot)) { report.replans++; return false; }
-    report.inputEvents++; await wait(60); return true;
+    const key=d==="W"?null:KEY[d];assert.ok(d==="W"||key);
+    if (!await pressObserved(page,key,snapshot,d)) { report.replans++; return false; }
+    if (key) { report.inputEvents++; await wait(60); }
+    return true;
   };
   const rand = rng(report.seed >>> 0 || 1);
   const t0 = Date.now();

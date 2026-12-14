@@ -19,21 +19,43 @@ export function readLiveRoom() {
       mobs: b.mobs.filter(m => inRoom(m.x, m.y)).map(local), phase: b.phase, ballMoved: b.ballMoved,
       power: b.power, disks: b.disks, bombs: b.bombs.filter(m => inRoom(m.x, m.y)).map(local), blasts: []} };
 }
-// Wait for the game's frame to consume the real held input, not an arbitrary
-// 80ms sleep which may fall entirely between two slow browser frames.
-export async function pressObserved(page, key, snapshot) {
-  const fresh = await page.evaluate(() => {
+// Local QA only: observe the real game input path, never issue a game move.
+// This is serialized by Playwright. The wrapper leaves the original receiver,
+// arguments, return value and exceptions intact.
+export function installMoveObserver() {
+  const game = window.__BCM_ORBIS_QA__?.game;
+  if (!game || typeof game.hackMove !== 'function') throw Error('Missing live hackMove');
+  if (window.__BCM_QA_HACK_MOVES?.game === game) return;
+  const moves = {game, counts: {U:0,D:0,L:0,R:0,B:0,W:0}};
+  const original = game.hackMove;
+  game.hackMove = function(dir, ...args) {
+    const h = game.state.hack;
+    const active = h && h.board.state === 'play' && !h.wavePending && !h.wavePaused;
+    const result = original.call(this, dir, ...args);
+    if (active && Object.hasOwn(moves.counts, dir)) moves.counts[dir]++;
+    return result;
+  };
+  window.__BCM_QA_HACK_MOVES = moves;
+}
+
+// A gravity tick is not evidence that an arrow was processed. Count only
+// the requested direction through the actual game method; wait commands
+// likewise wait for a real idle step without holding a key.
+export async function pressObserved(page, key, snapshot, dir) {
+  const fresh = await page.evaluate(dir => {
     const h = window.__BCM_ORBIS_QA__?.game?.state?.hack;
-    return h && h.board.state === 'play' && !h.wavePending && !h.wavePaused
-      ? {ticks: h.board.ticks, room: h.board.rooms.at+1} : null;
-  });
+    const moves = window.__BCM_QA_HACK_MOVES;
+    return h && moves && h.board.state === 'play' && !h.wavePending && !h.wavePaused
+      ? {ticks: h.board.ticks, room: h.board.rooms.at+1, count: moves.counts[dir]} : null;
+  }, dir);
   if (!fresh || fresh.ticks !== snapshot.board.ticks || fresh.room !== snapshot.k) return false;
-  await page.keyboard.down(key);
+  if (key) await page.keyboard.down(key);
   try {
-    await page.waitForFunction(({ticks, room}) => {
+    await page.waitForFunction(({count, room, dir}) => {
       const h = window.__BCM_ORBIS_QA__?.game?.state?.hack;
-      return !h || h.board.ticks !== ticks || h.board.rooms.at+1 !== room || h.board.state !== 'play';
-    }, {ticks: snapshot.board.ticks, room: snapshot.k}, {timeout: 1000});
-  } finally { await page.keyboard.up(key); }
-  return true;
+      return window.__BCM_QA_HACK_MOVES.counts[dir] > count || !h ||
+        h.board.rooms.at+1 !== room || h.board.state !== 'play' || !!h.wavePending || !!h.wavePaused;
+    }, {count: fresh.count, room: snapshot.k, dir}, {timeout: 1500});
+  } finally { if (key) await page.keyboard.up(key); }
+  return await page.evaluate(({dir,count}) => window.__BCM_QA_HACK_MOVES.counts[dir] > count, {dir,count:fresh.count});
 }

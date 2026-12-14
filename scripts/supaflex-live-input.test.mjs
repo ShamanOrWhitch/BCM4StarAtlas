@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import {readLiveRoom, pressObserved} from '../tools/planet-lab/supaflex-live-input.mjs';
+import {readLiveRoom, installMoveObserver, pressObserved} from '../tools/planet-lab/supaflex-live-input.mjs';
 test('live room crop retains occupied relay masks, local bomb and falling coordinates',()=>{
   const matrix = v => Array.from({length:3},()=>Array(8).fill(v));
   const makeSide=()=>({cells:matrix(' '),plates:matrix(false),doors:matrix(false),relayPlates:matrix(false),relayDoors:matrix(false)});
@@ -13,15 +13,34 @@ test('live room crop retains occupied relay masks, local bomb and falling coordi
   assert.equal(actual.board.bombs[0].x,2);assert.equal(actual.board.falling.join(','),'1:1:1');
   actual.board.sides[1].relayPlates[1][1]=false;assert.equal(sides[1].relayPlates[1][5],true);
 });
-test('real key waits for observed board tick and releases on both success and timeout',async()=>{
+function fixture(){
+  const board={state:'play',ticks:12,rooms:{at:1}};
+  const game={state:{hack:{board}},hackMove(dir,extra){assert.equal(this,game);if(dir==='error')throw Error('original');board.ticks++;return extra??dir;}};
+  const scope={window:{__BCM_ORBIS_QA__:{game}}};
+  const run=(fn,args)=>vm.runInNewContext('('+fn.toString()+')(args)',{...scope,args});
+  run(installMoveObserver);return {board,game,run,scope};
+}
+test('observer preserves real move receiver, return, exceptions, and counts directions separately',()=>{
+  const {game,board,run,scope}=fixture();const wrapped=game.hackMove;run(installMoveObserver);assert.equal(game.hackMove,wrapped);
+  assert.equal(game.hackMove('R',42),42);assert.equal(game.hackMove('W'),'W');assert.throws(()=>game.hackMove('error'),/original/);
+  assert.equal(board.ticks,14);assert.equal(scope.window.__BCM_QA_HACK_MOVES.counts.R,1);assert.equal(scope.window.__BCM_QA_HACK_MOVES.counts.W,1);
+  game.state.hack.wavePaused=true;game.hackMove('R');assert.equal(scope.window.__BCM_QA_HACK_MOVES.counts.R,1);
+});
+test('gravity tick cannot acknowledge an arrow; real direction acknowledges and releases',async()=>{
   for(const fail of [false,true]){
-    const events=[]; const page={async evaluate(){return {ticks:12,room:2};},keyboard:{async down(k){events.push('down:'+k)},async up(k){events.push('up:'+k)}},async waitForFunction(fn,args,options){events.push('observe');assert.deepEqual(args,{ticks:12,room:2});assert.equal(options.timeout,1000);const run=(ticks,at)=>vm.runInNewContext('('+fn.toString()+')({ticks:12,room:2})',{window:{__BCM_ORBIS_QA__:{game:{state:{hack:{board:{ticks,rooms:{at},state:'play'}}}}}}});assert.equal(run(12,1),false);assert.equal(run(13,1),true);assert.equal(run(12,2),true);if(fail)throw Error('timeout');}};
-    const call=pressObserved(page,'ArrowRight',{k:2,board:{ticks:12}});if(fail)await assert.rejects(call,/timeout/);else await call;
+    const {game,run}=fixture(),events=[];
+    const page={evaluate:async(fn,arg)=>run(fn,arg),keyboard:{async down(k){events.push('down:'+k)},async up(k){events.push('up:'+k)}},async waitForFunction(fn,args,options){events.push('observe');assert.equal(options.timeout,1500);assert.equal(run(fn,args),false);game.hackMove('W');assert.equal(run(fn,args),false);if(fail)throw Error('timeout');game.hackMove('R');assert.equal(run(fn,args),true);}};
+    const call=pressObserved(page,'ArrowRight',{k:2,board:{ticks:12}},'R');if(fail)await assert.rejects(call,/timeout/);else assert.equal(await call,true);
     assert.deepEqual(events,['down:ArrowRight','observe','up:ArrowRight']);
   }
 });
-
-test('a changed board is replanned without sending a stale key',async()=>{
-  const page={async evaluate(){return {ticks:13,room:2};},keyboard:{async down(){assert.fail('stale key');}}};
-  assert.equal(await pressObserved(page,'ArrowRight',{k:2,board:{ticks:12}}),false);
+test('stale snapshot sends no key; a room change without a requested move does not count',async()=>{
+  const {board,run}=fixture(),events=[];
+  const page={evaluate:async(fn,arg)=>run(fn,arg),keyboard:{async down(k){events.push(k)},async up(k){events.push('up:'+k)}},async waitForFunction(fn,args){board.rooms.at=2;assert.equal(run(fn,args),true);}};
+  assert.equal(await pressObserved(page,'ArrowRight',{k:2,board:{ticks:11}},'R'),false);assert.deepEqual(events,[]);
+  assert.equal(await pressObserved(page,'ArrowRight',{k:2,board:{ticks:12}},'R'),false);assert.deepEqual(events,['ArrowRight','up:ArrowRight']);
+});
+test('wait action requires actual idle step without keyboard input',async()=>{
+  const {game,run}=fixture();const page={evaluate:async(fn,arg)=>run(fn,arg),keyboard:{async down(){assert.fail('no key')},async up(){assert.fail('no key')}},async waitForFunction(fn,args){assert.equal(run(fn,args),false);game.hackMove('W');assert.equal(run(fn,args),true);}};
+  assert.equal(await pressObserved(page,null,{k:2,board:{ticks:12}},'W'),true);
 });
