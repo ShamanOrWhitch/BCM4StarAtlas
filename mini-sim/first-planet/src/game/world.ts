@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import type { Race } from "./sim";
+import { derbyMass, type Race } from "./sim";
 import { RACE_SHIP_FORMS, pilotShip, shipUrl } from "./ships";
 import type { PlanetMap } from "./world-map";
 import { mapMeshGroundAt, mapRaceStockPlan } from "./race-map-stock";
@@ -735,7 +735,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   }
 
   const karts: Kart[] = [];
-  const vehicleTemplates: Array<{ running: THREE.Object3D; rest: THREE.Object3D | null; wreck: THREE.Object3D | null }> = [];
+  const vehicleTemplates: Array<{ running: THREE.Object3D; rest: THREE.Object3D | null; wreck: THREE.Object3D | null; mass: number }> = [];
   let fleetSettled = false, fleetAssigned = false;
   let fleetOrder: number[] = [];
   // No placeholder cars are added to the scene while assets load. A bounded wait
@@ -763,7 +763,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           : null;
         // The derby leaves the ship's own wreck on the road (owner 29.11.2026); a missing one is no reason to lose it.
         const wreck = form.wreckFile ? await shape(form.wreckFile, form.nose, form.length).catch(() => null) : null;
-        if (!disposed && !fleetSettled) vehicleTemplates.push({ running, rest, wreck });
+        if (!disposed && !fleetSettled) vehicleTemplates.push({ running, rest, wreck, mass:derbyMass(form.length) });
         // Baked resources are registered immediately, including partial loads.
       } catch (err) {
         if (!disposed && !fleetSettled) console.warn("BCM race ship skipped", form.running, err);
@@ -1853,6 +1853,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         fleetAssigned = karts.length === race.cars.length;
       }
       race.cars.forEach((car, i) => {
+        if(race.mode.kind==="derby")car.raceMass=fleetOrder.length?vehicleTemplates[fleetOrder[i%fleetOrder.length]].mass:1;
         const kart = karts[i];
         if (!kart) return;
         kart.group.position.set(car.x, race.openWorld&&car.altitude!==null?ROAD_Y+car.altitude:driveY(car.x, car.z) + (car.y || 0), car.z);

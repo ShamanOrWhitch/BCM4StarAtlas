@@ -34,6 +34,8 @@ export type Arch = { s: number; x: number; z: number; yaw: number; span: number 
 export type Ramp = { s: number; lat: number; half: number; len: number; x: number; z: number; yaw: number };
 
 export type Car = {
+  /** Relative mass of the actually loaded catalogue race hull. */
+  raceMass?: number;
   name: string;
   you: boolean;
   ai: boolean;
@@ -1128,19 +1130,24 @@ function eliminate(race: Race) {
  * its wreck, which hurts whoever runs into it. The player's clock runs down; a solid hit gives 4 s, a wreck 15 s.
  * Outcomes: every rival wrecked (win), the laps done (finish order), the player wrecked or out of time (lose).
  */
+export function derbyMass(length: number) {
+  return Number.isFinite(length) ? Math.max(.65, Math.min(1.8, (length/9)**1.6)) : 1;
+}
 function derbyImpactCost(closing: number) {
   return closing < 2.5 ? 0 : Math.min(20, 0.5 + closing * closing / 150);
 }
-export function derbyRamCosts(closing: number, difficulty: number, nose: number, attacker: {you: boolean; armour: number; ramBoost: number}, target: {you: boolean; armour: number}) {
+export function derbyRamCosts(closing: number, difficulty: number, nose: number, attacker: {you: boolean; armour: number; ramBoost: number; raceMass?: number}, target: {you: boolean; armour: number; raceMass?: number}) {
+  const am=attacker.raceMass??1,tm=target.raceMass??1;
+  const received=2*am/(am+tm), returned=2*tm/(am+tm);
   const base = derbyImpactCost(closing);
   const angle = ramContactScale(nose);
   const boost = attacker.ramBoost > 0 ? 1.8 : 1;
   const targetArmour = target.armour > 0 ? 0.5 : 1;
   const selfArmour = attacker.armour > 0 ? 0.5 : 1;
   const damage = target.you
-    ? Math.min(20, base * difficulty * angle * boost) * targetArmour
-    : Math.min(45, closing * 1.7 * difficulty * angle * boost * (attacker.you ? 1.5 : 1)) * targetArmour;
-  const recoil = Math.min(20, base * (1.15 - 0.25 * Math.max(0, Math.min(1, -nose)))) * selfArmour;
+    ? Math.min(20, base * received * difficulty * angle * boost) * targetArmour
+    : Math.min(45, closing * 1.7 * received * difficulty * angle * boost * (attacker.you ? 1.5 : 1)) * targetArmour;
+  const recoil = Math.min(20, base * returned * (1.15 - 0.25 * Math.max(0, Math.min(1, -nose)))) * selfArmour;
   return { damage, recoil };
 }
 
@@ -1235,10 +1242,11 @@ function derbyStep(race: Race, dt: number, previous: ContactPoint[]) {
       }
       const av=velocity(a),bv=velocity(b);
       const avx=av.x,avz=av.z,bvx=bv.x,bvz=bv.z;
-      const closing = pairImpulse(a,b,nx,nz);
+      const ma=a.raceMass??1,mb=b.raceMass??1;
+      const closing = pairImpulse(a,b,nx,nz,ma,mb);
       // Pushed apart either way, so cars never sit inside each other.
-      const push = (depth+.002) / 2;
-      a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
+      const push = depth+.002, pa=push*mb/(ma+mb),pb=push*ma/(ma+mb);
+      a.x -= nx * pa; a.z -= nz * pa; b.x += nx * pb; b.z += nz * pb;
       if (closing < 2.5 || a.ramCd > 0 || b.ramCd > 0) continue;
       // Whose nose went in: the one moving harder toward the other.
       const aIn = avx * nx + avz * nz, bIn = -(bvx * nx + bvz * nz);

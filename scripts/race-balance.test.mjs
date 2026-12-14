@@ -213,3 +213,13 @@ test("derby recoil budget and armour are independent of victim damage",()=>{
   assert.ok(sim.derbyRamCosts(80,1.3,-1,{...rival,ramBoost:10},pilot).damage<=20);
   assert.ok(sim.derbyRamCosts(80,1.3,-1,pilot,rival).recoil<=20);
 });
+
+test("derby catalogue hull mass changes impulse and recoil without altering equal-mass budget",()=>{
+ const small=sim.derbyMass(6.5),heavy=sim.derbyMass(12);
+ assert.ok(small<1&&heavy>1);assert.equal(sim.derbyMass(9),1);
+ const p={you:true,armour:0,ramBoost:0},r={you:false,armour:0,ramBoost:0};
+ const a=sim.derbyRamCosts(25,1,-1,{...p,raceMass:small},{...r,raceMass:heavy});
+ const b=sim.derbyRamCosts(25,1,-1,{...p,raceMass:heavy},{...r,raceMass:small});
+ assert.ok(a.recoil>b.recoil);assert.ok(a.damage<b.damage);
+ assert.equal(Math.ceil(100/sim.derbyRamCosts(25,1,-1,p,r).recoil),24);
+});

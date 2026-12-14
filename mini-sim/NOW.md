@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 14.12 — 0.17.341: derby relative mass from actual loaded catalogue raceLength, bounded .65–1.8, inverse-mass impulse/separation and independent recoil. Equal mass retains 24-hit baseline; light vs heavy verified by exact runtime helper. Runtime bundle patched in sync, not native rebuild; full Node/TS/browser pending. Length is gameplay proxy, not published ship tonnage.
+
 - 14.12 — 0.17.340: Ring toxic mobs use authored green SupaFlex slime GLB (byte-identical 27564 B, active cell cache, sprite fallback); squash/stretch, animated poison surface, foot-contact/jump splash and short fading trail, maximum 32 reusable meshes for both pilots, no damage changes. Isolated JS footstep test and syntax PASS; actual GLB render and visual/browser acceptance pending. AUDIO FREEZE.
 
 - 14.12 — 0.17.339: Ring toxic mobs deposit poison after resolved movement, puddles grow on their own side of walls, warn harmlessly for .55 s, then damage and evaporate. Rendered width follows collision extent, warning opacity and damage gate in live scene. 600 ticks exact JS regression PASS, syntax PASS; browser/full Node pending.
