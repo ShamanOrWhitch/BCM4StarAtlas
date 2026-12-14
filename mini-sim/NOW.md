@@ -74,6 +74,8 @@
 
 ## Сейчас
 
+- 14.12 — Runtime-5: Tower tests exercise actual Crew Core air-jump + Tower jet charges, rejected jump/fall budget and 6s hint timer; obsolete signatures replaced with current strict contracts. JS fixture RED 1/4 → GREEN 6/6; native CI pending. 0.17.304.
+
 - 14.12 — First Planet/SupaFlex: штатный build:wordpress, wp-dist синхронизирован с исходниками, целевые native Node тесты без падений; 0.17.303.
 
 - 14.12 — Orbis: отменённый вылет грузчика освобождает резерв в тот же тик, физический возврат начинается на следующем; сохранён cargo уже на борту. Crew walk: штатный TS loader для реального rig. 0.17.302, native gate + wp-dist.
@@ -158,7 +160,7 @@
 
 - Asset gate: 6 ring-comic текстур явно зарегистрированы (RED 6 → GREEN 0 на целевом fixture); полный regression ожидает проверки CI.
 
-- `main`: Mini-Sim 0.17.303 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
+- `main`: Mini-Sim 0.17.304 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
 - Автопилот: связной Claude каждые 15 минут (двигает Dr GPT, пишет журнал, пушит). Dr Sol (Codex) — смены 06:02 и 18:02, около 2,5 ч.
 - Приоритет владельца: локальная игра вдвоём, включая стратегию Calico. На палубе Calico можно выбрать двух игроков, каждый ведёт своего члена экипажа. P1 отдаёт приказы мышью, P2 своим курсором на геймпаде. NET-2 остаётся отдельной проверкой.
 
