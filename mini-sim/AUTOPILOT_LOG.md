@@ -591,3 +591,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 14.12 — 0.17.336: Hull Dive/Calico shared CO₂ inventory (crew breathing, fire, venting, conservative hatch exchange, powered scrubber/filter); unsafe CO₂ consumes suit reserve, blocks posts/refuge, displayed in both views. Old saves migrate to .04%. Isolated JS behavioral test PASS, syntax PASS, full native/browser pending. Nominal-volume gas tracer, not complete partial-pressure/duct solver; coefficients provisional. Next derby wheel: mass/ship classes, native rebuild and browser acceptance.
 
 14.12 — 0.17.337: Hull Dive physical local vent wheels (X/touch at the valve, green/open amber/closed), each room independently isolates powered air, CO₂ scrubbing and climate flow, saved per ship; breathing-only ticks report state changes. Isolated exact JS test PASS, syntax PASS; full browser/Node pending. No duct network yet.
+
+14.12 — 0.17.338: Deep Space pirate hulls steer around solid asteroids using bounded look-ahead, bypass preference, speed cap and final swept contact; 600 actual JS movement ticks verify clearance and destination. Full browser/native suite pending; multi-ship avoidance not yet implemented.

@@ -1275,6 +1275,35 @@
     b.x=end.x;b.y=end.y;b.z=end.z;b.range-=distance;
     return b.range>1e-6?"flying":"expired";
   }
+  // Pirates use the same solid asteroid envelope as other hulls. A bounded
+  // steering look-ahead chooses a free bypass; final sweep prevents tunnelling.
+  function steerPirate(p,target,dt,rocks){
+    const radius=7, speed=36, maxStep=speed*Math.max(0,Math.min(.25,dt));
+    let dx=target.x-p.x,dy=target.y-p.y,dz=target.z-p.z,d=Math.hypot(dx,dy,dz);
+    if(d<.01||!maxStep)return;
+    const norm=(x,y,z)=>{const n=Math.hypot(x,y,z)||1;return {x:x/n,y:y/n,z:z/n};};
+    let dir=norm(dx,dy,dz);
+    const end=(v,l)=>({x:p.x+v.x*l,y:p.y+v.y*l,z:p.z+v.z*l});
+    const look=Math.min(d,45);
+    const obstacle=firstRockContact(p,end(dir,look),rocks,radius,null);
+    if(obstacle){
+      const radial=norm(p.x-obstacle.rock.x,p.y-obstacle.rock.y,p.z-obstacle.rock.z);
+      const side=norm(-dir.z,0,dir.x);
+      const candidates=[norm(dir.x+side.x*1.5,dir.y+.45,dir.z+side.z*1.5),
+        norm(dir.x-side.x*1.5,dir.y+.45,dir.z-side.z*1.5),
+        norm(dir.x,dir.y+1.7,dir.z),norm(dir.x,dir.y-1.7,dir.z),radial];
+      let best=null,bestScore=-Infinity;
+      for(const v of candidates){
+        const h=firstRockContact(p,end(v,look),rocks,radius,null);
+        const score=(h?h.time:1)*4+(v.x*dir.x+v.y*dir.y+v.z*dir.z)+(p.avoidDir?(p.avoidDir.x*v.x+p.avoidDir.y*v.y+p.avoidDir.z*v.z)*.6:0);
+        if(score>bestScore){best=v;bestScore=score;}
+      }
+      dir=best||radial;p.avoidDir=dir;
+    }else p.avoidDir=null;
+    const next=end(dir,Math.min(maxStep,d)),hit=firstRockContact(p,next,rocks,radius,null);
+    if(hit){p.x=hit.x;p.y=hit.y;p.z=hit.z;}
+    else {p.x=next.x;p.y=next.y;p.z=next.z;}
+  }
   function pirateFire(THREE,from,target){
     var b=createPirateShot(from,target);
     if(!b)return;
@@ -1356,8 +1385,7 @@
       } else {
         tx = Math.cos(p.phase) * 340; ty = 30; tz = ARRIVAL.z - 300 + Math.sin(p.phase) * 220;
       }
-      var k = Math.min(1, dt * 0.6);
-      p.x += (tx - p.x) * k; p.y += (ty - p.y) * k; p.z += (tz - p.z) * k;
+      steerPirate(p,{x:tx,y:ty,z:tz},dt,live.rocks);
       if (p.obj) { p.obj.position.set(p.x, p.y, p.z); p.obj.lookAt(attack ? ship.position : new THREE.Vector3(tx, ty, tz)); }
       if (!attack) {p.aim=null;return;}
       p.cd -= dt;
@@ -1593,6 +1621,7 @@
     lurkerWakes: lurkerWakes,
     rockHitsToBreak: rockHitsToBreak,
     createPirateShot: createPirateShot,
+    steerPirate: steerPirate,
     advancePirateShot: advancePirateShot,
     planSalvage: planSalvage,
     salvageStep: salvageStep,

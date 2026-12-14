@@ -354,3 +354,9 @@ test("Pirate bolts are dodgeable, swept against a moving hull, and stop at close
  const expired=S.createPirateShot(from,target);
  assert.equal(S.advancePirateShot(expired,4,away,away,[]),"expired");
 });
+
+test("pirates physically route around asteroid cover instead of flying through the hull",()=>{
+ const S=page().BCMSectorSpace,p={x:-50,y:0,z:0},target={x:80,y:0,z:0},rocks=[{x:0,y:0,z:0,r:15}];
+ let maxSide=0;for(let i=0;i<600;i++){S.steerPirate(p,target,1/60,rocks);assert.ok(Math.hypot(p.x,p.y,p.z)>=22-1e-6);maxSide=Math.max(maxSide,Math.hypot(p.y,p.z));}
+ assert.ok(maxSide>=15);assert.ok(Math.hypot(p.x-target.x,p.y-target.y,p.z-target.z)<3);
+});
