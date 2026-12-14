@@ -223,6 +223,7 @@ test("a destroyed or detached hidden Tufa cannot attach a late GLB",()=>{
 
 
 test("Dec09 ONI atlas ownership shares a source per sector and retires stale loads",async()=>{
+ const src=read("mini-sim/assets/js/sector-space.js");
  const code=src.slice(src.indexOf("  function loadOniAtlas("),src.indexOf("  /** A boulder mesh:"));
  const api=Function("var live=null;var fileUrl=x=>x;var root={BCMOniBoulderAtlas:{bare:{file:'bare.webp'}}};"+code+";return {loadBoulderTex,loadOniAtlas,releaseOniAtlases,setLive:x=>live=x}")();
  let callbacks=[],count=0;
