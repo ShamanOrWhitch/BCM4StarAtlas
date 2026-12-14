@@ -263,3 +263,23 @@ async function checkTowerRollback(source) {
  return [page.log.mounted.length===2,page.root.hidden&&!page.host.hidden,page.window.BCMMiniSimSession.currentLocation==="first-planet",live>=2];
 }
 test("Failed Tower ascent restores the live planet and its session location",async()=>{assert.deepEqual(await checkTowerRollback(read("mini-sim/first-planet/loader.js")),[true,true,true,true]);});
+
+async function checkTwinsunLandingParty(source) {
+  const page=fakePage(),mounted=[],unmounted=[];
+  page.window.BCMFirstPlanet.mount=async(_el,c)=>mounted.push({crew:c.crew[0].id,ship:c.arrivalShip.file});
+  page.window.BCMFirstPlanet.unmount=()=>unmounted.push(true);
+  new Function("window","document","CustomEvent",source)(page.window,page.document,page.CustomEvent);
+  const land={planet:"first",entryMode:"tower",seed:7,sessionId:"same-session",crew:[{id:"pilot-a"}],arrivalShip:{id:"calico",file:"A.glb"}};
+  const dispatch=(type,detail)=>page.root.dispatchEvent(new page.CustomEvent(type,{detail}));
+  const settle=async()=>{for(let i=0;i<40;i++)await Promise.resolve();};
+  dispatch("bcm:tower:planet-preload",{...land,preload:true});await settle();
+  const final={...land,crew:[{id:"pilot-b"}],arrivalShip:{id:"calico",file:"B.glb"}};
+  dispatch("bcm:tower:planet-ready",final);await settle();
+  // Duplicate notification with the same actual party must not remount.
+  dispatch("bcm:tower:planet-ready",final);await settle();
+  return {mounted,unmounted:unmounted.length,live:page.root.hidden&&!page.host.hidden,location:page.window.BCMMiniSimSession.currentLocation};
+}
+test("Twinsun remounts a same-seed landing if the actual crew or hull variant changed",async()=>{
+  const result=await checkTwinsunLandingParty(read("mini-sim/first-planet/loader.js"));
+  assert.deepEqual(result,{mounted:[{crew:"pilot-a",ship:"A.glb"},{crew:"pilot-b",ship:"B.glb"}],unmounted:1,live:true,location:"first-planet"});
+});

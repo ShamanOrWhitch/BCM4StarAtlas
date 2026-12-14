@@ -60,7 +60,14 @@
     let mounted = false;
     let planetContext = null;
     let preparedKey = null;
-    const contextKey = c => JSON.stringify([c?.planet, c?.seed, c?.sessionId, c?.planetSeed, c?.raceSeed, c?.mode]);
+    // A cached surface renderer is bound to its actual party and incoming
+    // hull, not just its terrain seed. A revised landing must remount it.
+    const contextKey = c => JSON.stringify([
+      c?.planet, c?.seed, c?.sessionId, c?.planetSeed, c?.raceSeed, c?.mode,
+      c?.entryMode, c?.arrivalShip?.id, c?.arrivalShip?.file,
+      c?.arrivalShip?.parkedFile, c?.arrivalShip?.flightFile,
+      (Array.isArray(c?.crew) ? c.crew : []).map(p => [p?.id, p?.mint, p?.image, p?.species])
+    ]);
 
     function prepare(context) {
       const key = contextKey(context);
