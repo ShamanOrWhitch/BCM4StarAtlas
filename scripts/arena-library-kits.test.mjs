@@ -14,7 +14,7 @@ const PLANETS = ["first", "akenat", "ioki", "pearce", "fable", "opus"];
 
 // out: true passes the temporary root as the generator's output folder (argv[2]); planet props take the planet id instead.
 const KITS = [
-  { tool: "planet-props", runs: PLANETS.map((id) => [id]), paths: PLANETS.map((id) => `${lib}/planet_${id}`) },
+  ...PLANETS.map(id => ({ tool: "planet-props", label: `planet-props/${id}`, runs: [[id]], paths: [`${lib}/planet_${id}`] })),
   { tool: "opus-loop", runs: [[]], paths: [`${lib}/opus_loop`] },
   { tool: "hold-plates", out: true, paths: ["mini-sim/assets/hold-kits/plates"] },
   { tool: "oni-asteroids", out: true, paths: ["mini-sim/assets/mesh/oni_asteroids"] },
@@ -58,16 +58,20 @@ function glbTriangles(buf) {
   return triangles;
 }
 
+const testName = kit => `Arena library kit ${kit.label || kit.tool}: rebuilds byte for byte and stays light`;
 for (const kit of KITS) {
-  test(`Arena library kit ${kit.tool}: rebuilds byte for byte and stays light`, () => {
+  test(testName(kit), () => {
     const gen = `tools/${kit.tool}/generate.mjs`;
     const tmp = mkdtempSync(join(tmpdir(), "arena-lib-"));
     try {
       mkdirSync(dirname(join(tmp, gen)), { recursive: true });
       copyFileSync(join(root, gen), join(tmp, gen));
       for (const args of kit.runs || [[tmp]]) {
+        const started = Date.now();
+        console.log(`[asset rebuild] start ${kit.label || kit.tool}`);
         execFileSync(process.execPath, [join(tmp, gen), ...args], { cwd: dirname(join(tmp, gen)), stdio: "pipe",
           env: kit.sources ? { ...process.env, SHIP_LOD_SOURCE_DIR: root } : process.env });
+        console.log(`[asset rebuild] done ${kit.label || kit.tool}: ${Date.now()-started} ms`);
       }
       for (const p of kit.paths) {
         const committed = walk(root, p).sort();
@@ -97,6 +101,11 @@ for (const kit of KITS) {
 test("Arena library kits own every committed file under their folders", () => {
   const owned = KITS.flatMap((k) => k.paths.flatMap((p) => walk(root, p)));
   assert.equal(new Set(owned).size, owned.length, "no file belongs to two kits");
+  const workflow = readFileSync(join(root,".github/workflows/minisim-regression.yml"),"utf8");
+  const patterns = [...workflow.matchAll(/file: scripts\/arena-library-kits\.test\.mjs\s*\n\s*pattern: ("[^"\n]+")/g)].map(m=>new RegExp(JSON.parse(m[1])));
+  for(const name of [...KITS.map(testName),"Arena library kits own every committed file under their folders"]){
+    assert.equal(patterns.filter(p=>p.test(name)).length,1,`${name}: assigned to exactly one CI shard`);
+  }
   assert.ok(owned.length >= 180, `${owned.length} files`);
   assert.ok(owned.every((f) => relative(root, join(root, f)).startsWith("mini-sim")), "assets live under mini-sim/");
 });

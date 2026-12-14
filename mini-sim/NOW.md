@@ -74,6 +74,8 @@
 
 ## Сейчас
 
+- 14.12 — Asset library-1: repeated runner shutdown at 27s (not an assertion failure); split six planet rebuilds by planet and five independent CI groups; preserve every file/byte/budget assertion, add exact-once matrix coverage and generator timing diagnostics. JS matrix check 30/30; actual byte rebuild CI pending. 0.17.313.
+
 - 14.12 — Runtime-7 Orbis/SupaFlex: strict D-pad spell edges, flight B/H hack gate, RB/Space/touch disk gate, touch hints tied to actual controls; actual edge tests suppress held buttons across contexts. JS fixture RED 0/4 → GREEN 5/5 targeted (full TS simulation/native CI pending). 0.17.312.
 
 - 14.12 — Runtime-1/7 turret: current synchronous exterior gun contract, aimed gunner vs straight pilot, legacy event compatibility, power/cooldown guards and ammo only on accepted exterior shot. JS fixture RED 0/2 → GREEN 3/3; native CI pending. 0.17.311.
@@ -176,7 +178,7 @@
 
 - Asset gate: 6 ring-comic текстур явно зарегистрированы (RED 6 → GREEN 0 на целевом fixture); полный regression ожидает проверки CI.
 
-- `main`: Mini-Sim 0.17.312 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
+- `main`: Mini-Sim 0.17.313 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
 - Автопилот: связной Claude каждые 15 минут (двигает Dr GPT, пишет журнал, пушит). Dr Sol (Codex) — смены 06:02 и 18:02, около 2,5 ч.
 - Приоритет владельца: локальная игра вдвоём, включая стратегию Calico. На палубе Calico можно выбрать двух игроков, каждый ведёт своего члена экипажа. P1 отдаёт приказы мышью, P2 своим курсором на геймпаде. NET-2 остаётся отдельной проверкой.
 

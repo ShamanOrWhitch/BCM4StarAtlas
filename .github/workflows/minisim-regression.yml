@@ -282,9 +282,21 @@ jobs:
           - group: arena-5
             file: scripts/arena-kits.test.mjs
             pattern: "^SupaFlex uses all six 128px stock floor maps without new board meshes$"
-          - group: library-1
+          - group: library-1a
             file: scripts/arena-library-kits.test.mjs
-            pattern: "^(Arena library kit planet-props:|Arena library kit opus-loop:|Arena library kit hold-plates:)"
+            pattern: "^Arena library kit planet-props/(first|akenat):"
+          - group: library-1b
+            file: scripts/arena-library-kits.test.mjs
+            pattern: "^Arena library kit planet-props/(ioki|pearce):"
+          - group: library-1c
+            file: scripts/arena-library-kits.test.mjs
+            pattern: "^Arena library kit planet-props/(fable|opus):"
+          - group: library-1d
+            file: scripts/arena-library-kits.test.mjs
+            pattern: "^Arena library kit opus-loop:"
+          - group: library-1e
+            file: scripts/arena-library-kits.test.mjs
+            pattern: "^Arena library kit hold-plates:"
           - group: library-2
             file: scripts/arena-library-kits.test.mjs
             pattern: "^(Arena library kit oni-asteroids:|Arena library kit warp-gate:|Arena library kit retro-props:)"
