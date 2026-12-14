@@ -85,7 +85,10 @@
         if(delivered<def.scrap){j.phase="fetch-scrap";source(a,"scrap",s);return;}
         j.phase="build";if(!approach(a,s))return;
         const occupied=clearFootprint(s,a);
-        if(occupied.length&&s.progress+dt>=def.seconds){j.phase="clear-site";j.reason="clearance";return;}
+        // Do not solidify across a previously issued walking route. Let that
+        // order finish, then clear the now-idle occupant as usual.
+        const approaching=grid.crew.some(b=>b!==a&&b.moving&&b.path.some(c=>inFootprint(s,c)));
+        if((occupied.length||approaching)&&s.progress+dt>=def.seconds){j.phase="clear-site";j.reason="clearance";return;}
         if(B.workOn(a,s,dt)){if(s.status==="built"){jobs.delete(a.id);onChange();}}return;
       }
       // A single ordered crop cycle: plant, haul water, grow, harvest, haul food.

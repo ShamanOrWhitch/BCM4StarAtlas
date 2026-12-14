@@ -207,3 +207,22 @@ test("BUILD-04: idle crew holding a physical crate walks off the footprint witho
   assert.ok(s.cells.every(c=>B.isOccupied(grid,c)));
   assert.deepEqual(t.stock(),{...before,scrap:before.scrap-B.CATALOG.hydro_bed.scrap});
 });
+
+test("BUILD-02 follow-up: construction waits for crew entering the footprint on an existing walk order",()=>{
+  const f=fixture(),{a,actors,items,t,l,grid}=f,anchor=D.walkCell(7,11);
+  const b=D.createWalkCrew([{id:"engineer",room:"workshop"}])[0];actors.push(b);
+  const s=l.place(a,"hydro_bed",anchor);assert.ok(s);
+  const def=B.CATALOG.hydro_bed;
+  f.until(()=>s.status==="building"&&s.progress>=def.seconds-0.08);
+  const before=t.stock(),target=D.walkCell(8,11);
+  assert.ok(t.orderCell(b,target));assert.ok(b.moving);
+  assert.ok(b.path.some(p=>s.cells.some(c=>p.x===c.x&&p.y===c.y)));
+  let entered=false;
+  for(let i=0;i<900&&s.status!=="built";i++){
+    f.step();
+    entered ||= b.cell===target;
+  }
+  assert.ok(entered,"existing walk order must reach the target before the blueprint solidifies");
+  assert.equal(s.status,"built");assert.ok(!s.cells.some(c=>c.x===b.cell.x&&c.y===b.cell.y));
+  assert.deepEqual(t.stock(),{...before,scrap:before.scrap-def.scrap});
+});
