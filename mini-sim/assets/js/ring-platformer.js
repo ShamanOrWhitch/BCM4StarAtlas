@@ -3258,7 +3258,7 @@
           x0:mob.mesh.position.x-.45,x1:mob.mesh.position.x+.45,
           y0:mob.mesh.position.y-.45,y1:mob.mesh.position.y+.75};
       }
-      function damageCellMob(mob, fromX, damage, now) {
+      function damageCellMob(mob, fromX, damage, now, knockback = 0) {
         const path = worldState.cellPath;
         if (!mob || !mob.alive || !mob.ai || !path) return false;
         const hits = Math.max(1, Math.min(8, Math.floor(Number(damage) || 1)));
@@ -3266,7 +3266,7 @@
         let defeated = false;
         for (let i = 0; i < hits; i += 1) {
           const before = Number(mob.ai.hp) || 0;
-          const down = mob.ai.hit(fromX - path.homeX);
+          const down = i===0&&knockback>0 ? mob.ai.hit(fromX - path.homeX, knockback) : mob.ai.hit(fromX - path.homeX);
           if ((Number(mob.ai.hp) || 0) < before) damaged = true;
           if (down) { defeated = true; break; }
         }
@@ -3303,7 +3303,7 @@
           if(cover.blocked)return;
           const targetId = "mob:" + String(mob.id || mob.key || mob.mesh.uuid || mob.mesh.position.x);
           if (!window.BCMCrewCore.crewCanHitTarget(combat, targetId)) return;
-          const damaged = damageCellMob(mob, player.worldX, hitbox.damage, now);
+          const damaged = damageCellMob(mob, player.worldX, hitbox.damage, now, hitbox.knockback);
           if (damaged && window.BCMCrewCore.crewReportMeleeHit(combat, targetId)) {
             hit = true;
             hitX = mob.mesh.position.x;
@@ -3330,7 +3330,9 @@
         });
 
         if (hit) {
-          comicPop(window.BCMDialogue?.language === "en" ? "BAM!" : "БАМ!", hitX, hitY + 0.25);
+          const english=window.BCMDialogue?.language === "en";
+          const combo=hitbox.kind==="combo"?hitbox.stage:0;
+          comicPop(combo===3?(english?"FINISH!":"ФИНИШ!"):combo===2?(english?"POW!":"БАХ!"):(english?"BAM!":"БАМ!"), hitX, hitY + 0.25);
           updateHud(window.BCMDialogue?.language === "en" ? "MELEE HIT" : "БЛИЖНИЙ УДАР · ПОПАДАНИЕ");
         }
         return hit;
@@ -3357,7 +3359,7 @@
             const x = player.worldX + dx * i / samples, y = startY + dy * i / samples;
             if (path.solidAt(x, y, y)) return;
           }
-          if (damageCellMob(mob, player.worldX, 3, now)) hits += 1;
+          if (damageCellMob(mob, player.worldX, 3, now, 4.0)) hits += 1;
         });
         if (!node || node.large) worldState.bosses.forEach((boss) => {
           if (!boss.alive || !boss.activated || Math.abs(boss.x - player.worldX) > 2.7 ||

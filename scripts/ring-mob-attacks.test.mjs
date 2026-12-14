@@ -76,7 +76,7 @@ test("the Ring draws and applies the mob attacks", () => {
   const src = read("mini-sim/assets/js/ring-platformer.js");
   assert.match(src, /ring-mob-puddle/, "the puddles are not drawn");
   assert.match(src, /ring-mob-shell/, "the shell is not drawn");
-  assert.match(src, /function damageCellMob\(mob, fromX, damage, now\)/, "the mob damage helper is missing");
+  assert.match(src, /function damageCellMob\(mob, fromX, damage, now, knockback = 0\)/, "the mob damage helper is missing");
   assert.match(src, /mob\.ai\.hit\(fromX - path\.homeX\)/, "the mob hit loses its source position");
   assert.match(src, /damageCellMob\(mob, player\.worldX, shot\.damage, now\)/, "weapon damage is not sent through the mob hit helper");
   assert.match(src, /\(out\.hazards \|\| \[\]\)\.forEach/, "the mob attacks do not hurt the pilot");
@@ -95,4 +95,21 @@ test("committed attacks have a harmless warning, dangerous active interval and h
   assert.ok(first.stagger>0&&!first.hurts);
   for(let i=0;i<8;i++)mob.step(.05,{near:false});
   assert.equal(mob.step(.05,{near:false}).stagger,0);
+});
+
+function meleeDisplacement(M,kind,impulse,solidAt){
+ const mob=M.create(kind,{offset:0,dir:1,limit:2.15,chargeLimit:6.5});
+ mob.hit(-3,impulse);let out;
+ for(let i=0;i<12;i++)out=mob.step(1/60,{near:false,solidAt});
+ return out;
+}
+test("Ring melee combo physically pushes enemies, heavy armour resists, walls stop recoil",()=>{
+ const M=mobs();
+ const normal=meleeDisplacement(M,"amethyst",2.2),finish=meleeDisplacement(M,"amethyst",5.2);
+ assert.ok(finish.offset>normal.offset+.15);
+ assert.ok(finish.stagger>normal.stagger);
+ const heavy=meleeDisplacement(M,"tank",5.2);assert.ok(heavy.offset<finish.offset);
+ assert.equal(meleeDisplacement(M,"amethyst",0).offset,0,"laser does not throw enemy");
+ const wall=meleeDisplacement(M,"amethyst",5.2,(x)=>x>.52);assert.ok(wall.offset<.52);
+ const spike=M.create("spiky",{offset:0,dir:1});spike.hit(-3,5.2);assert.equal(spike.hp,2);
 });

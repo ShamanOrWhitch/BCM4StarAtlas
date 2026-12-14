@@ -90,7 +90,7 @@
       kind: kind, hp: spec.hp, state: kind === "spider" ? "hang" : kind === "angel" ? "fly" : "walk",
       offset: Number(o.offset) || 0, dir: Number(o.dir) < 0 ? -1 : 1, v: 0,
       y: kind === "spider" ? spec.hang : 0, t: 0, clock: 0, flash: 0, phase: (Number(o.phase) || 0),
-      puddles: [], shells: [], nextPuddle: 1.0, cooldown: 1.0, glance: 0, stagger: 0,
+      puddles: [], shells: [], nextPuddle: 1.0, cooldown: 1.0, glance: 0, stagger: 0, recoil: 0,
       home: Number(o.offset)||0, alert:0, rest:0, lastSeen:null, pursuitAge:0, shellId:0, placed:false
     };
     var height = spec.height;
@@ -256,10 +256,19 @@
         }else patrol(spec.speed, d, limit);
         s.y = 0;
       }
+      // A physical melee impulse carries the body during stagger. Sweep the
+      // displacement through the same collision geometry as enemy movement.
+      // Larger armoured enemies resist throws; a committed charge is immune.
+      if(Math.abs(s.recoil)>.01){
+        var decay=Math.exp(-7*d);
+        s.offset=Math.max(-chargeLimit,Math.min(chargeLimit,s.offset+s.recoil*(1-decay)/7));
+        s.recoil*=decay;
+      }else s.recoil=0;
       if(typeof solid==="function"){
         var travel=sweepBody(solid,oldX,oldY+lift,s.offset,s.y+lift,half,height);
         s.offset=travel.x;s.y=travel.y-lift;
         if(travel.blocked){
+          s.recoil=0;
           if(s.state==="charge"){go("stuck");}
           else if(s.state==="drop"||s.state==="swoop"){
             go(kind==="spider"?"climb":"rise");s.cooldown=1.5;
@@ -298,7 +307,7 @@
       };
     }
 
-    function hit(fromOffset) {
+    function hit(fromOffset, impulse=0) {
       // The spiky pig's back is all spikes: a shot from behind glances off.
       if (kind === "spiky" && Number.isFinite(fromOffset) && (fromOffset - s.offset) * s.dir < 0) {
         s.glance = 0.3;
@@ -309,7 +318,15 @@
       s.flash = 0.16;
       // Heavy committed attacks cannot be stun-locked. Ordinary patrols and
       // recovery windows give the player a short opening after a successful hit.
-      if(s.state!=="charge"&&s.state!=="drop"&&s.state!=="swoop")s.stagger=.24;
+      if(s.state!=="charge"&&s.state!=="drop"&&s.state!=="swoop"){
+        s.stagger=.24;
+        if(Number.isFinite(impulse)&&impulse>0&&Number.isFinite(fromOffset)){
+          var mass=kind==="tank"?2.1:kind==="amethyst"?1.35:1;
+          var away=fromOffset<s.offset?1:-1;
+          s.recoil=away*Math.min(7,impulse)/mass;
+          if(impulse>=5)s.stagger=.45;
+        }
+      }
       if (kind === "spider" && s.state === "hang") go("drop");
       return s.hp <= 0;
     }
