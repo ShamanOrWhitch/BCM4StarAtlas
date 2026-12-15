@@ -39,47 +39,83 @@ try {
   const pick = Math.max(0, labels.findIndex((text) => !/Fable|Opus|Twinsun|ONI|Pearce|Ioki/i.test(text)));
   await cells.nth(pick).click({ force: true });
   await page.locator("[data-warp-start]").click();
-  await page.locator("[data-tube-abort]").waitFor({ state: "visible", timeout: 90000 });
-  await page.waitForTimeout(5000);
-  await page.evaluate(() => {
-    const runtime = window.BCMiniSimAPI.getRuntime();
-    let beacon = null;
-    runtime.scene.traverse((object) => { if (object.name === "return-warp-beacon") beacon = object; });
-    const position = new runtime.ship.position.constructor();
-    beacon.getWorldPosition(position);
-    runtime.ship.position.copy(position);
-  });
-  await page.waitForFunction(() => !!document.getElementById("bcm-ring-platformer"), null, { timeout: 60000 });
-  await page.waitForTimeout(1000);
-  await page.locator("#bcm-ring-platformer [data-ring-single]").click({ timeout: 10000 });
-  await page.waitForTimeout(4000);
+  await page.locator('[data-warp-view="tube"]:not([hidden])').waitFor({state:"visible",timeout:15000});
+  const result=await page.waitForFunction(()=>{
+    const stats=window.BCMDeepSpaceWarpCourseStats?.();
+    return stats?.mode==="result"?stats:null;
+  },null,{timeout:120000});
+  report.warp=await result.jsonValue();
+  check("real Warp course completed",report.warp.success&&report.warp.elapsed>=42&&report.warp.layers.length===24&&report.warp.layers.every(l=>l.resolved),report.warp);
+  await page.waitForFunction(()=>window.BCMDeepSpaceWarpState()?.overlayHidden,null,{timeout:30000});
+  check("asteroid maze available",await page.evaluate(()=>window.BCMDeepSpaceWarpEnterAsteroid()));
+  const placement=await page.evaluate(()=>window.BCMDeepSpaceWarpQAApproachRing?.());
+  check("real Ring beacon approached by swept segment",placement?.armed&&placement.distance<.01,placement);
+  await page.waitForFunction(()=>{
+    const state=window.BCMDeepSpaceWarpState();
+    return state.ringTransitionActive||state.ringPlatformer||state.ringEntryFailed;
+  },null,{timeout:15000});
+  report.ringEntry=await page.evaluate(()=>window.BCMDeepSpaceWarpState());
+  check("Ring transition not failed",!report.ringEntry.ringEntryFailed,report.ringEntry);
+  const skip=page.locator('#bcm-ring-transition button[aria-label="Start the Ring level"]');
+  const single=page.locator("#bcm-ring-platformer [data-ring-single]");
+  await skip.or(single).first().waitFor({state:"visible",timeout:30000});
+  if(await skip.isVisible()){
+    try{await skip.click({timeout:5000});}catch(error){if(!(await single.isVisible()))throw error;}
+  }
+  await single.click({timeout:30000});
+  await page.waitForFunction(()=>window.__BCM_RING_BOSS_QA__?.splitSnapshot()?.players.length===1,null,{timeout:20000});
   check("no page errors before the fight", report.errors.length === 0, report.errors);
 
   // The pilot stands 6 m before the live Pig in its arena (QA hook); the Pig wakes and throws shockwaves along the floor.
   report.pig = await page.evaluate(() => window.__BCM_RING_BOSS_QA__.fightPig());
   check("the QA hook found a live Pig and the pilot", !!report.pig, report.pig);
-  // Stand before the boss and fire (Space and F, the Ring's fire keys on a keyboard), as a player does, for 12 s.
-  let waves = 0;
-  for (let i = 0; i < 24; i += 1) {
+  // Record the actual live mesh identities on animation frames so short
+  // 105ms beams cannot fall between slow Playwright polling requests.
+  await page.evaluate(()=>{
+    const seen=new Map(),beams=new Set(),expired=new Set();
+    const proof=window.__qaShockwaveProof={active:true,waves:0,moved:0,beams:0,expired:0};
+    const frame=()=>{
+      if(!proof.active)return;
+      const state=window.__BCM_RING_BOSS_QA__.combatEffects();
+      for(const w of state.waves){
+        const old=seen.get(w.id);
+        if(!old)seen.set(w.id,{x:w.x,moved:false});
+        else if(!old.moved&&Math.abs(w.x-old.x)>.1){old.moved=true;proof.moved++;}
+      }
+      const live=new Set(state.beams.map(b=>b.id));
+      for(const id of live)beams.add(id);
+      for(const id of beams)if(!live.has(id))expired.add(id);
+      proof.waves=Math.max(proof.waves,state.waves.length);
+      proof.beams=beams.size;proof.expired=expired.size;
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+  for(let i=0;i<24;i++){
     await page.keyboard.down("KeyF");
     await page.waitForTimeout(250);
     await page.keyboard.up("KeyF");
     await page.waitForTimeout(250);
-    const n = await page.evaluate(() => window.__BCM_RING_BOSS_QA__.snapshot().shockwaves);
-    waves = Math.max(waves, Number(n) || 0);
-    if (report.errors.length) break;
+    if(report.errors.length)break;
   }
-  await page.screenshot({ path: resolve(out, "fight.png") });
-  report.waves = waves;
-  check("the boss's shockwaves move without a page error", report.errors.length === 0, report.errors.slice(0, 3));
-  check("the form threw at least one shockwave while the pilot stood before it", waves >= 1, { waves });
+  await page.waitForFunction(()=>window.__BCM_RING_BOSS_QA__.combatEffects().beams.length===0,null,{timeout:5000});
+  report.effects=await page.evaluate(()=>{
+    const proof=window.__qaShockwaveProof;proof.active=false;
+    return {...proof,remaining:window.__BCM_RING_BOSS_QA__.combatEffects().beams.length};
+  });
+  await page.screenshot({path:resolve(out,"fight.png")});
+  report.waves=report.effects.waves;
+  check("boss shockwaves move without a page or renderer error",report.errors.length===0,report.errors.slice(0,3));
+  check("at least one actual shockwave traveled",report.waves>=1&&report.effects.moved>=1,report.effects);
+  check("trusted keyboard firing created and cleared actual beam meshes",report.effects.beams>=1&&report.effects.expired===report.effects.beams&&report.effects.remaining===0,report.effects);
   report.status = "PASS";
 } catch (error) {
-  report.failure = String(error && error.message || error).split("\n")[0];
+  report.failure = String(error.stack || error);
+  report.finalWarpState=await page.evaluate(()=>window.BCMDeepSpaceWarpState?.()).catch(()=>null);
   await page.screenshot({ path: resolve(out, "failure.png") }).catch(() => {});
 } finally {
   await writeFile(resolve(out, "report.json"), JSON.stringify(report, null, 2));
-  console.log(JSON.stringify({ status: report.status, waves: report.waves, checks: report.checks.map((c) => (c.ok ? "ok " : "FAIL ") + c.name), failure: report.failure, errors: report.errors.slice(0, 3) }, null, 2));
+  console.log(JSON.stringify({ status: report.status, waves: report.waves, checks: report.checks.map((c) => (c.ok ? "ok " : "FAIL ") + c.name), failure: report.failure, effects:report.effects, finalWarpState:report.finalWarpState, errors: report.errors.slice(0, 3) }, null, 2));
   await browser.close();
   process.exitCode = report.status === "PASS" ? 0 : 1;
 }

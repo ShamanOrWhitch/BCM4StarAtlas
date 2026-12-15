@@ -1456,6 +1456,12 @@
                 x: p.worldX, y: p.worldY, cameraX: cameraTargetFor(p).x
               })) };
             },
+            combatEffects() {
+              return {
+                waves: worldState.shockwaves.map(w=>({id:w.mesh.uuid,x:w.x,age:w.age})),
+                beams: weaponShots.map(s=>({id:s.mesh.uuid,life:s.life}))
+              };
+            },
             fightPig() {
               const boss = worldState.bosses.find((item) => item.alive);
               const qaPlayer = players.find(Boolean);
