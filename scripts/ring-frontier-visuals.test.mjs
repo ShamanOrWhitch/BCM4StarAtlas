@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const warp = await readFile(new URL("../mini-sim/assets/js/deep-space-warp.js", import.meta.url), "utf8");
+const warp = await readFile(new URL("../mini-sim/assets/js/ring-platformer.js", import.meta.url), "utf8");
 const plugin = await readFile(new URL("../mini-sim/bcm-mini-sim.php", import.meta.url), "utf8");
 
 function section(source, startMarker, endMarker) {
@@ -38,7 +38,8 @@ test("Pig bosses are visible in the three large arenas without new image assets"
   assert.match(build, /ring-pig-boss-tusk/);
   assert.match(build, /ring-pig-boss-tail/);
   assert.match(build, /world\.add\(group\)/);
-  assert.match(warp, /viewport\.h > viewport\.w \? 7\.1 : 5\.4/);
+  assert.match(warp, /const projection=comicCameraProjection\(viewport,center\)/);
+  assert.match(warp, /camera\.top = halfHeight;\s*camera\.bottom = -halfHeight/);
 });
 
 test("Large bosses and platforms keep their comic-style arena structure", () => {
@@ -49,13 +50,15 @@ test("Large bosses and platforms keep their comic-style arena structure", () => 
   assert.match(build, /bossCoreGeometry/);
   assert.match(build, /Dark offset meshes create the thick inked silhouette/);
   assert.match(build, /A bright lip and dark support braces/);
-  assert.match(warp, /viewport\.h > viewport\.w \? 7\.1 : 5\.4/);
+  assert.match(warp, /const projection=comicCameraProjection\(viewport,center\)/);
+  assert.match(warp, /camera\.top = halfHeight;\s*camera\.bottom = -halfHeight/);
 });
 
 test("Ring cell maze exposes a route to the large boss arena", () => {
   assert.match(warp, /function nextDirectionTowardLarge\(startNode\)/);
   assert.match(warp, /const firstStep = new Map\(\[\[startNode, null\]\]\)/);
-  assert.match(warp, /path\.nextDirectionTowardLarge\(node\)/);
+  assert.match(warp, /const goal = path\.objectiveNode\(node\);\s*const step = goal \? path\.nextDirectionToward\(node, goal\) : null/);
+  assert.match(warp, /if \(Number\(world\.defeatedBosses \|\| 0\) < 3 && bossArena && bossArena !== fromNode\) return bossArena/);
   assert.match(warp, /world\.group\.visible = !!node\.large/);
   assert.match(warp, /group\.name = "ring-boss-" \+ \(index \+ 1\)/);
 });
@@ -63,10 +66,14 @@ test("Ring cell maze exposes a route to the large boss arena", () => {
 test("Ring cell maze exposes a route to the large boss arena and fallback transitions", () => {
   assert.match(warp, /function nextDirectionTowardLarge\(startNode\)/);
   assert.match(warp, /const firstStep = new Map\(\[\[startNode, null\]\]\)/);
-  assert.match(warp, /path\.nextDirectionTowardLarge\(node\)/);
+  assert.match(warp, /const goal = path\.objectiveNode\(node\);\s*const step = goal \? path\.nextDirectionToward\(node, goal\) : null/);
+  assert.match(warp, /if \(Number\(world\.defeatedBosses \|\| 0\) < 3 && bossArena && bossArena !== fromNode\) return bossArena/);
   assert.doesNotMatch(warp, /nextDirection = path\.nextDirectionTowardLarge\(node\) \|\|/);
   assert.match(warp, /player\.ringTurnQueued = true/);
-  assert.match(warp, /const openH = horizontalDirs\.filter\(\(dir\) => path\.neighbor\(node, dir\)\)/);
+  assert.match(warp, /doors=window\.BCMRingPanels\.cyclePanelDoor\(node\.open,doors,side\)/);
+  assert.match(warp, /const nextNode=path\.neighbor\(node,doors\[side\]\)/);
+  assert.match(warp, /if\(side&&window\.BCMRingPanels\.doorContact/);
+  assert.match(warp, /if \(player && maze\.rockPlugBetween\?\.\(previous, node\)\)/);
   assert.match(warp, /world\.group\.visible = !!node\.large/);
   assert.match(warp, /group\.name = "ring-boss-" \+ \(index \+ 1\)/);
 });
@@ -83,4 +90,15 @@ test("Mini-Sim cache version header and runtime constant stay in sync", () => {
   assert.ok(header, "missing plugin version header");
   assert.ok(constant, "missing cache-version constant");
   assert.equal(header[1], constant[1]);
+});
+
+test("Ring projection preserves 5.4/7.1 full-view scale and keeps split floor in frame",()=>{
+  const start=warp.indexOf("function comicCameraProjection("),end=warp.indexOf("function disposeComicPage(",start);
+  assert.ok(start>=0&&end>start);
+  const project=new Function(warp.slice(start,end)+";return comicCameraProjection")();
+  assert.ok(Math.abs(project({w:1280,h:720}).halfHeight-5.4)<1e-9);
+  assert.ok(Math.abs(project({w:375,h:812}).halfHeight-7.1)<1e-9);
+  const split=project({w:1280,h:360,fullH:720});
+  assert.ok(split.halfHeight>=3.4&&split.halfHeight<5.4&&split.followOffset>0);
+  assert.ok(Math.abs(project({w:1280,h:360,fullH:720},{flight:1}).halfHeight-5.4)<1e-9);
 });

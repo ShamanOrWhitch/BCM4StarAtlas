@@ -47,5 +47,5 @@ test("Mode confirmation is idempotent and does not disturb gameplay controls", (
   assert.match(ring, /function startMode\(nextMode\)\s*\{\s*if \(done \|\| gameStarted\) return;/);
   assert.match(coreSource, /\[0, "jump"\]/, "Crew Core must normalize the standard A button as jump");
   assert.match(coreSource, /\[2, "activate"\]/, "Crew Core must normalize the standard X button as activate");
-  assert.match(ring, /crewControls\[i\]\.gamepad\(players\[i\] \? assignment\[i\] : null\)/, "Ring must feed gamepad samples through Crew Core");
+  assert.match(ring, /const pad = players\[i\] \? assignment\[i\] : null;\s*if \(crewControls\[i\]\) crewControls\[i\]\.gamepad\(pad\)/, "Ring must feed gamepad samples through Crew Core");
 });

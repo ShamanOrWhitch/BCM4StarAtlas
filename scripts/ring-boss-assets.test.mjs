@@ -58,16 +58,19 @@ test("Runtime loads the agreed six forms in order and plays imported GLB transit
     assert.ok(at > prior, `${path} appears in stage order`);
     prior = at;
   }
-  assert.match(ring, /function loadRingBossGltf\(relativePath\)/);
+  assert.match(ring, /function loadRingBossGltf\(world,relativePath\)/);
   assert.match(ring, /new window\.THREE\.AnimationMixer\(model\)/);
-  assert.match(ring, /playRingBossAnimation\(boss, previousPhaseIndex - 1, "transform_out", true\)/);
+  assert.match(ring, /playRingBossAnimation\(boss, boss\.transitionFromIndex - 1, "transform_out", true\)/);
   assert.match(ring, /playRingBossAnimation\(boss, boss\.phaseIndex - 1, "transform_in", true\)/);
   assert.match(ring, /function setRingBossGroupOpacity\(group, opacity\)/);
   assert.match(ring, /function beginRingBossTransitionVfx\(boss\)/);
   assert.match(ring, /boss\.phaseUntil = now \+ 2400/);
   assert.match(ring, /clearRingBossTransitionVfx\(boss\)/);
   assert.match(ring, /if \(boss\.ring\) boss\.ring\.visible = false/);
-  assert.match(ring, /if \(boss\.ring\) boss\.ring\.visible = true/);
+  assert.match(ring, /group\.visible = index === phaseIndex - 1;\s*setRingBossGroupOpacity\(group, index === phaseIndex - 1 \? 1 : 0\)/);
+  assert.match(ring, /if \(boss\.pigGroup\) \{ boss\.pigGroup\.visible = false/);
+  assert.match(ring, /else beginRingBossSimpleTransition\(boss\)/);
+  assert.match(ring, /if \(boss\.moves\) \{\s*boss\.phaseState = "moves"/);
   assert.match(ring, /bcm_qa_ring_boss/);
   assert.match(ring, /const url = ringBossAssetUrl\(key\)/);
 });
