@@ -60,8 +60,9 @@ test("transition probe reads actual Tower detail and verifies a live rendered is
   const bundle=await read("mini-sim/first-planet/wp-dist/first-planet.js");
   assert.match(island,/returnPoint \|\| context\.entryMode === "tower" \? "play" : "gate"/);
   assert.match(island,/data-island-planet=\{look\.id\} data-island-phase=\{phase\} data-island-ready=\{ready && !!worldRef\.current && live \? "true" : "false"\}/);
-  // Verify emitted behavior independently of the minifier's local names.
-  const emitted=bundle.match(/"data-island-planet":([\w$]+)\.id,\s*"data-island-phase":([\w$]+),\s*"data-island-ready":([\w$]+)&&!!([\w$]+)\.current&&([\w$]+)\?\x60true\x60:\x60false\x60/);
+  // Verify emitted behavior independently of the minifier's local names and
+  // redundant boolean coercion: Vite emits world.current instead of !!world.current.
+  const emitted=bundle.match(/"data-island-planet":([\w$]+)\.id,\s*"data-island-phase":([\w$]+),\s*"data-island-ready":([\w$]+)&&(?:!!)?([\w$]+)\.current&&([\w$]+)\?\x60true\x60:\x60false\x60/);
   assert.ok(emitted,"rebuilt bundle must emit the complete readiness conjunction");
   const [,planetVar,phaseVar,readyVar,worldVar,liveVar]=emitted;
   const evaluate=new Function(planetVar,phaseVar,readyVar,worldVar,liveVar,"return ({"+emitted[0]+"});");
