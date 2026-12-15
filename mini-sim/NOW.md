@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.374: runtime-9 ring-flight-inertia failed central hatch clearance. Real panel generator had cleared only bottom two rows; restore full-height 3-column shaft for both crew, retain obstacle scenery outside shaft and all route checks. Native-style isolated actual generator across 512 seeds × up/down/both: 390 old blocked shafts, 1536 new clear and crossable; broaden original 512-seed test to all three vertical exit types. Full CI/browser pending. AUDIO FREEZE.
+
 - 16.12 — 0.17.373: runtime-9 CI 49670664273: network-locations treated story-only Sirius as a landing room and dereferenced undefined. Preserve strict canonical planet/sector checks; explicitly verify story marker bounds, lookup identity, story content, no planet or invented network room, and presence of Sirius. Exact game map/registry isolated RED→GREEN; full Node CI pending. Other runtime-9 failures and browser regressions remain open. AUDIO FREEZE.
 
 - 16.12 — 0.17.372: expand accepted Tower cycle beyond prior simulated upper-exit checkpoint. Loopback-only final-drop staging supports explicit ascent phase and actual top landing cell; P1 upper collision must wait for P2, both real reachedExit states recorded across reload with exact seed/session. No fabricated space-return event; actual muted decoded ONICSS reverse video samples must show >.25s rewind before return; 60s navigation budget now includes real video, all existing restoration/HUD/zero-page-error/audio checks retained. Extracted staging tests PASS for both phases and invalid phase; Chromium pending. FP walking to beacon and intermediate platform route remain explicit QA boundaries. No audio changes.

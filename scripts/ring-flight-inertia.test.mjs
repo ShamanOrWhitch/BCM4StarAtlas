@@ -102,9 +102,11 @@ test("Ring exits retain the real entrance and require physical contact",()=>{
  assert.equal(M.hatchContact(2,0,h,true),false);
  assert.equal(M.hatchContact(2,1.2,h,false),false);
  for(let seed=1;seed<=512;seed++){
-  const panel=M.buildPanel(seed,{x:1,y:1,z:2,open:{yp:true}},{run:3});
-  assert.ok(panel.grid.every(row=>row.slice(8,10)===".."));
-  assert.ok(M.crossable(panel.grid));
+  for(const open of [{yp:true},{yn:true},{yp:true,yn:true}]){
+   const panel=M.buildPanel(seed,{x:1,y:1,z:2,open},{run:3});
+   assert.ok(panel.grid.every(row=>row.slice(7,10)==="..."),"clear P1/P2 vertical shaft, seed "+seed);
+   assert.ok(M.crossable(panel.grid));
+  }
  }
 });
 

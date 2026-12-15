@@ -321,8 +321,10 @@
       var tryIt = assemble(rand);
       if (centerArrival) {
         // P1 starts at the hatch center and P2 starts 1.4 m to the left.
-        tryIt.grid = tryIt.grid.map((row, index) =>
-          index < ROWS - 2 ? row : row.slice(0, half - 2) + "..." + row.slice(half + 1));
+        // Keep the entire vertical shaft clear, not only the floor: an
+        // arriving/jumping pilot must not hit an overhead crate or girder.
+        tryIt.grid = tryIt.grid.map(row =>
+          row.slice(0, half - 2) + "..." + row.slice(half + 1));
       }
       if (crossable(tryIt.grid)&&physicalPanelRoute(tryIt.grid,routeOpts)) { built = tryIt; built.carved = false; break; }
       built = tryIt;
