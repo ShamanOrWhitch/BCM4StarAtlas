@@ -146,3 +146,55 @@ test("hold gun spends ammunition only after the exterior accepts the aimed shot"
   window.BCMiniSimGunShot=()=>true;gun.fireWeapon(p);assert.equal(gun.ammo(),2);assert.equal(gun.cooldown(),.42);
   window.BCMShipDamage.postPower=()=>.1;gun.fireWeapon(p);assert.equal(gun.ammo(),2);
 });
+
+test("X at a post boundary cannot silently toggle nearby ventilation or hatches",()=>{
+  const hold=read("mini-sim/assets/js/hull-dive.js");
+  const from=hold.indexOf("const STATIONS = ["),zonesEnd=hold.indexOf("];",from)+2;
+  const a=hold.indexOf("function stationAt("),b=hold.indexOf("    // Read only, for QA:",a);
+  const c=hold.indexOf("const VENT_X="),d=hold.indexOf("    let pilotMode",c);
+  assert.ok(from>=0&&zonesEnd>from&&a>=0&&b>a&&c>=0&&d>c);
+  const source=hold.slice(from,zonesEnd)+hold.slice(a,b)+hold.slice(c,d);
+  const D=core(),player={x:1.001,y:-1.43};
+  const api=Function("D","player","say","notifyStatus",
+    "const floor=-1.43,players=[player],POST_NAMES={helm:'helm',radar:'radar',gun:'gun',shields:'shields'};let helmOwner=-1,pilotMode=false;const postOwner={radar:-1,gun:-1,shields:-1};const core=()=>D;"+source+";return {takePost,stationAt,localControl,postOf,helm:()=>helmOwner}")(
+      D,player,(a,b)=>b,()=>{});
+  const originalVent=D.ship().rooms[1].ventOpen;
+  assert.equal(api.stationAt(player),"shields");
+  assert.equal(api.takePost(0),true);
+  assert.equal(api.postOf(0),"shields","X in shields zone must take shields, not vent");
+  assert.equal(D.ship().rooms[1].ventOpen,originalVent);
+  assert.equal(api.takePost(0),true);
+  assert.equal(api.postOf(0),null);
+  player.x=.72;
+  assert.equal(api.stationAt(player),null);
+  assert.equal(api.takePost(0),true);
+  assert.equal(D.ship().rooms[1].ventOpen,!originalVent,"keyboard still reaches vent");
+  player.x=1.8;
+  const originalDoor=D.ship().bulkheads[1].open;
+  assert.equal(api.takePost(0),true);
+  assert.equal(api.postOf(0),"shields","X by door edge still takes shields");
+  assert.equal(D.ship().bulkheads[1].open,originalDoor);
+  api.takePost(0);
+  player.x=2.35;
+  assert.equal(api.stationAt(player),null);
+  assert.equal(api.takePost(0),true);
+  assert.equal(D.ship().bulkheads[1].open,!originalDoor,"door can be toggled outside station");
+  player.x=-5.65;
+  const frontVent=D.ship().rooms[0].ventOpen;
+  assert.equal(api.stationAt(player),null);
+  assert.equal(api.takePost(0),true);
+  assert.equal(D.ship().rooms[0].ventOpen,!frontVent,"forward vent has its own keyboard position");
+  player.x=-4.75;
+  assert.equal(api.takePost(0),true);
+  assert.equal(api.helm(),0);
+  api.takePost(0);
+  player.x=.15;
+  assert.equal(api.takePost(0),true);
+  assert.equal(api.postOf(0),"gun");
+  api.takePost(0);
+  // Explicit pointer selection is still available near the edge of a post.
+  player.x=1.001;
+  const vent=D.ship().rooms[1].ventOpen;
+  assert.equal(api.localControl(player,0,.72),true);
+  assert.equal(D.ship().rooms[1].ventOpen,!vent);
+});

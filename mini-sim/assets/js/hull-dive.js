@@ -480,7 +480,7 @@
     const POST_NAMES = { radar: say("радар", "radar"), gun: say("орудие", "gun"), shields: say("щиты", "shields") };
     const ROOM_NAMES = [say("нос", "nose"), say("середина", "middle"), say("корма", "stern")];
     const STATIONS = [
-      { id: "helm", x0: -6.1, x1: -3.95, at: -4.75, name: say("ШТУРВАЛ", "HELM") },
+      { id: "helm", x0: -5.2, x1: -3.95, at: -4.75, name: say("ШТУРВАЛ", "HELM") },
       { id: "radar", x0: -3.55, x1: -2.25, at: -2.9, name: say("РАДАР", "RADAR") },
       { id: "gun", x0: -0.55, x1: 0.65, at: 0.15, name: say("ОРУДИЕ", "GUN") },
       { id: "shields", x0: 1.0, x1: 1.9, at: 1.35, name: say("ЩИТЫ", "SHIELDS") },
@@ -511,11 +511,11 @@
     }));
     /** X: leave the station held, or take the free station of the zone stood in. True when something happened. */
     const VENT_X=[-5.65,.72,5.65];
-    function localControl(player,index,pointX=null) {
+    function localControl(player,index,pointX=null,stationId=null) {
       const D=core();
       if(!D||!player||player.recovering||player.survival?.read()?.incapacitated||helmOwner===index||postOf(index))return false;
       const nearDoor=D.DOOR_X.findIndex(x=>Math.abs(x-player.x)<.55&&(pointX===null||Math.abs(x-pointX)<.4));
-      if(nearDoor>=0){
+      if(!stationId&&nearDoor>=0){
         const closing=D.ship().bulkheads[nearDoor].open;
         const x=D.DOOR_X[nearDoor];
         if(closing&&players.some(p=>Math.abs(p.x-x)<.24)){
@@ -528,18 +528,19 @@
         return true;
       }
       const vent=VENT_X.findIndex(x=>Math.abs(x-player.x)<.38&&(pointX===null||Math.abs(x-pointX)<.28));
-      if(vent>=0){
+      if(!stationId&&vent>=0){
         const open=!D.ship().rooms[vent].ventOpen;D.setVent(vent,open);
         notifyStatus(say("Вентиляция отсека: ","Room ventilation: ")+(open?say("ОТКРЫТА","OPEN"):say("ЗАКРЫТА","CLOSED")),1800);return true;
       }
       for(const p of D.ship().parts){
-        if(p.kind!=="system"||!D.breakerStatus?.(p.id)?.tripped)continue;
+        if((stationId&&p.id!==stationId)||p.kind!=="system"||!D.breakerStatus?.(p.id)?.tripped)continue;
         if(Math.abs(p.x-player.x)>=.4||(pointX!==null&&Math.abs(pointX-p.x)>=.38)||!D.canReach(p,player.x,player.y))continue;
         const ok=D.resetBreaker(p.id);
         notifyStatus(ok?say("Автомат включён: ","Breaker reset: ")+p.name:
           say("Автомат заблокирован — осуши отсек и почини систему","Breaker locked — drain compartment and repair system"),2400);
         return true;
       }
+      if(stationId)return false;
       for(const id of ["pump","life"]){
         const part=D.part(id);
         if(Math.abs(part.x-player.x)<.4&&(pointX===null||Math.abs(pointX-part.x)<.38)){
@@ -565,8 +566,12 @@
         notifyStatus(say("Пост «", "Post ") + POST_NAMES[held] + say("» свободен.", " is free."), 1800);
         return true;
       }
-      if (localControl(player,index)) return true;
       const id = stationAt(player);
+      // X/LB takes the indicated post, not a nearby hatch or vent. A tripped
+      // breaker on this same post remains resettable; pointer actions can still
+      // explicitly select nearby equipment. All local controls have floor space
+      // outside the station zones (including the forward vent).
+      if (localControl(player,index,null,id)) return true;
       if (!id) {
         notifyStatus(say("Подойди к посту, переборке, насосу или жизнеобеспечению и нажми X.", "Approach a station, hatch, pump or life support and press X."), 2400);
         return false;
