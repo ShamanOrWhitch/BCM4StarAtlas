@@ -2265,3 +2265,7 @@ Issue #28 остаётся открытым только для полной г�
 - **Package verification:** PASS in [Actions #44001852425](https://github.com/ShamanOrWhitch/BCM4StarAtlas/actions/runs/44001852425) on `2740b8aea344f82fa8ecf222644e6e4c8fc7edcb`. The runtime/PHP/package files were unchanged between that package-tested SHA and final QA head; subsequent commits only adjusted regression and browser tests.
 - **Test boundary:** the browser fixture exercises map selection, Tube entry/cancel, the real Asteroid module entry, scene assets and return-to-map state. It does not claim a successful full-duration Tube arrival; the bridge's successful `commitArrival` contract is covered by the Node unit test.
 - **Not VERIFIED-LIVE:** no production WordPress deployment, live-site browser QA, phone or physical gamepad test. The live site remains a separate owner-confirmed state; this GitHub `0.15.10` change does not silently update it.
+
+## Сайт walkingyog.com — 16.12.2026
+
+По просьбе владельца плагин mini-sim обновлён с 0.17.239 (9552ae4a) до **0.17.360** (6b3a3971): 73 файла через adm.tools, `cmp` совпал на всех, `php -l` чист. Исходник `first-planet/src/game/net-presence.ts` не залит (jsDelivr не отдал; в работе игры не участвует). Бэкап: `~/bcm-backups/mini-sim-0.17.239-full-20261216`. Galia Desk на сайте не менялся: в репозитории он не правился с прошлой выкладки. Regression CI на этих коммитах красный в тестах инструментов (template/CLI/og и asset-library-2), Package зелёный.
