@@ -79,3 +79,43 @@ test("surface cache follows effective Crew identities, not Tower progress or unu
   assert.match(loader,/const nextContext = surfaceContext\(context\);\s*const key = contextKey\(nextContext\);/);
   assert.match(loader,/if \(nextContext && typeof nextContext === "object"\) planetContext = nextContext;/);
 });
+
+
+async function phaseArrivalFixture(loader, phaseSource, check) {
+  const callbacks = {};
+  const mount = {};
+  const status = {hidden:true};
+  const host = {hidden:true,classList:{add(){},remove(){}},querySelector(s){return s.includes("root")?mount:status;}};
+  const root = {hidden:false,parentElement:{querySelector:()=>host},querySelector:()=>null,
+    addEventListener(name,fn){callbacks[name]=fn;}};
+  let failMount=false;
+  const window = {BCMMiniSimSession:{currentLocation:"tower"},BCMFirstPlanet:{
+    async mount(){if(failMount)throw Error("fixture mount failure");},
+    unmount(){},setLive(){}},addEventListener(){}};
+  const document = {readyState:"complete",querySelectorAll:s=>s===".bcm-tower"?[root]:[]};
+  new Function("window",phaseSource)(window);
+  new Function("window","document",loader)(window,document);
+  const P=window.BCMPlanetPhases;
+  const detail={planet:"akenat",entryMode:"tower",mode:"multi",seed:77,players:[{player:1,finished:true},{player:2,finished:true}]};
+  callbacks["bcm:tower:planet-preload"]({detail:{...detail,preload:true}});
+  check(P.read("akenat").visited===false,"preload cannot visit");
+  failMount=true;
+  await callbacks["bcm:tower:planet-ready"]({detail});
+  check(P.read("akenat").visited===false,"failed mount cannot visit");
+  failMount=false;
+  await callbacks["bcm:tower:planet-ready"]({detail:{...detail,players:[detail.players[0],{player:2,finished:false}]}});
+  check(P.read("akenat").phase===1,"unfinished second player cannot advance");
+  await callbacks["bcm:tower:planet-ready"]({detail});
+  check(P.read("akenat").visited && P.read("akenat").phase===2,"completed route must advance after live mount");
+  check(P.read("akenat").events.includes("tower-route-completed:tower:77"),"stable route identity");
+  P.signal("akenat","local-milestone","contract");
+  await callbacks["bcm:tower:planet-ready"]({detail});
+  check(P.read("akenat").phase===3,"replaying completed route cannot advance again");
+  await callbacks["bcm:tower:planet-ready"]({detail:{...detail,seed:78}});
+  check(JSON.stringify(P.read("akenat").history)==="[1,2,3,2]","different route can branch back");
+  check(P.read("ioki").phase===1 && !P.read("ioki").visited,"other planets independent");
+}
+
+test("committed Tower arrival records a nonlinear world phase, never preload or failed mount",async()=>{
+  await phaseArrivalFixture(await read("mini-sim/first-planet/loader.js"),await read("mini-sim/assets/js/planet-phases.js"),(value,message)=>assert.ok(value,message));
+});

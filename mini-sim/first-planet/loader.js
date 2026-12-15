@@ -123,6 +123,21 @@
       return preparePromise;
     }
 
+    // Only a committed, live arrival is a visit. A finished mountain route is
+    // a milestone distinct from completing quests on the surface.
+    function recordPlanetArrival(detail, fromTower) {
+      const phases = window.BCMPlanetPhases;
+      const id = phases?.idFor(detail?.planet);
+      if (!id || id === "sirius") return;
+      phases.visit(id);
+      if (!fromTower || id === "orbis" || detail.entryMode !== "tower" || detail.preload === true) return;
+      const count = detail.mode === "multi" ? 2 : detail.mode === "single" ? 1 : 0;
+      if (!count || !Array.isArray(detail.players) || detail.players.length !== count ||
+          !detail.players.every((p, i) => p?.player === i + 1 && p.finished === true) ||
+          !Number.isInteger(detail.seed) || detail.seed < 0 || detail.seed > 0xffffffff) return;
+      phases.signal(id, "tower-route-completed", "tower:" + detail.seed);
+    }
+
     // Tower DOM is a host anchor only; do not start Tower gameplay.
     window.BCMEnterPlanetDirect = async (context, commitArrival) => {
       if (context?.planet !== "orbis" || context.entryMode !== "atmosphere" ||
@@ -147,6 +162,7 @@
       host.classList.remove("is-preloading");
       host.hidden = false;
       if (session) session.currentLocation = "first-planet";
+      recordPlanetArrival(context, false);
       document.querySelectorAll(".bcm-mini-sim").forEach(element => { element.style.pointerEvents = "none"; });
       return true;
     };
@@ -161,7 +177,8 @@
     });
 
     root.addEventListener("bcm:tower:planet-ready", async (event) => {
-      const ok = await prepare(event.detail || {});
+      const detail = event.detail || {};
+      const ok = await prepare(detail);
       if (!ok) {
         host.hidden = true;
         host.classList.remove("is-preloading");
@@ -182,6 +199,7 @@
       host.classList.remove("is-preloading");
       host.hidden = false;
       if (window.BCMMiniSimSession) window.BCMMiniSimSession.currentLocation = "first-planet";
+      recordPlanetArrival(detail, true);
       document.querySelectorAll(".bcm-mini-sim").forEach((element) => {
         element.style.pointerEvents = "none";
       });

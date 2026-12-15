@@ -5,9 +5,10 @@
   "use strict";
   const KEY="bcm-planet-phases-v1";
   const PLANETS=["first","akenat","pearce","ioki","fable","opus","orbis","sirius"];
-  const common={labels:{1:"Открытый мир",2:"Исследование поверхности",3:"Связи с жителями и станциями"},
+  const common={labels:{1:"Открытый мир",2:"Исследование планеты",3:"Связи с жителями и станциями"},
     edges:[
       {from:[1,3],to:2,event:"surface-explored"},
+      {from:[1,3],to:2,event:"tower-route-completed"},
       {from:[1,2],to:3,event:"local-milestone"}
     ]};
   // Provisional gameplay graph, not the author's exact future plot.
