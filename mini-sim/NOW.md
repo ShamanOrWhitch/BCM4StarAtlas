@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 15.12 — 0.17.357: First Planet package PWA tests now use an empty temporary workspace by default, not the real Desert Island site.json/public card. All original assertions retained; explicit game workspace identity test added. Eight failing CI scenarios reproduced RED 0/8 → GREEN 8/8 against the actual shared module with an isolated FS/Buffer model; native Node/CI still pending. No production PWA/auth settings changed. Remaining missing-template/auth-env tests open. AUDIO FREEZE.
+
 - 15.12 — 0.17.356: runtime-5 / standalone source gate: Hull Dive local breaker test now imports actual VENT_X declaration from the served source (RED ReferenceError → GREEN 11 isolated assertions against real localControl and ship-damage-core). All original breaker checks retained; added remote pointer rejection and real local vent toggle checks. Latest completed CI 0.17.355: SupaFlex seeds 2/3 15 wins, seed 1 12; TS typecheck PASS, package 181/197, runtime-8/9/10 and browser acceptance still open. Native Node/CI not rerun here; shell DNS unavailable. AUDIO FREEZE.
 
 - 15.12 — 0.17.355: derby static obstacle collision uses first swept contact along the previous/current trajectory, regardless of obstacle list order; actual normal drives recoil and localized damage, air/height guards retained, destroyed crate stops this step before any hulk behind it. 7 isolated exact served-bundle checks RED → GREEN, syntax PASS, integration witness added. One obstacle per car per step; native build/TS/browser and multi-contact validation pending. AUDIO FREEZE.

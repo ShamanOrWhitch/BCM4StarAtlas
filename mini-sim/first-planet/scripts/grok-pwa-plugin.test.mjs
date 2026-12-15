@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import {
   appNameFromHost,
-  createHeadInjector,
+  createHeadInjector as createProductionHeadInjector,
+  escapeHtml,
   grokXCreatorHeadTags,
-  injectGrokPwaHead,
+  injectGrokPwaHead as injectProductionHead,
   isDocumentPath,
   isInstallQuery,
   publicAppHost,
@@ -20,6 +21,22 @@ import {
 import { renderInstallPage } from "./grok-pwa-plugin.mjs";
 
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+// Template unit tests must not inherit the actual game's site.json or og.jpg.
+// Explicit workspace tests still exercise real disk reads, including the game.
+const EMPTY_ROOT = mkdtempSync(join(tmpdir(), "grok-pwa-empty-"));
+test.after(() => rmSync(EMPTY_ROOT, { recursive: true, force: true }));
+const injectGrokPwaHead = (html, ctx = {}) => injectProductionHead(html, { cwd: EMPTY_ROOT, ...ctx });
+const createHeadInjector = (ctx = {}) => createProductionHeadInjector({ cwd: EMPTY_ROOT, ...ctx });
+
+test("explicit game workspace still supplies its real title and share card", () => {
+  const site = JSON.parse(readFileSync(join(TEMPLATE_ROOT, "src/lib/og/site.json"), "utf8"));
+  assert.ok(site.title.trim(), "the game's actual identity must have a title");
+  const html = injectGrokPwaHead("<html><head><title>Fallback title</title></head></html>", {
+    cwd: TEMPLATE_ROOT, host: "wild-race.grok.me",
+  });
+  assert.ok(html.includes(`property="og:title" content="${escapeHtml(site.title.trim())}"`));
+  assert.match(html, /property="og:image" content="https:\/\//);
+});
 
 test("injects before </head>", () => {
   const out = injectGrokPwaHead("<html><head><title>x</title></head><body></body></html>");
