@@ -1,0 +1,85 @@
+name: Mini-Sim targeted runtime-9 and transition acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/minisim-targeted-acceptance.yml'
+      - 'mini-sim/tower/assets/js/tower.js'
+      - 'scripts/minisim-local-transitions-playwright.mjs'
+      - 'scripts/bboy-room-probe.mjs'
+      - 'scripts/ring-shockwave-probe.mjs'
+permissions:
+  contents: read
+jobs:
+  native-runtime-9:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install First Planet dependencies
+        working-directory: mini-sim/first-planet
+        run: npm ci --no-audit --no-fund
+      - name: Run exact assigned runtime-9 group and Tower decoder tests
+        run: |
+          node --input-type=module - <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {spawnSync} from 'node:child_process';
+          const s=readFileSync('.github/workflows/minisim-regression.yml','utf8');
+          const block=s.match(/- group: runtime-9\s+files: >-([\s\S]*?)(?=\n\s+- group: runtime-10)/);
+          assert.ok(block,'runtime-9 matrix block');
+          const files=block[1].trim().split(/\s+/);
+          assert.ok(files.length>=10&&files.every(f=>/^scripts\/[\w.-]+\.test\.mjs$/.test(f)));
+          assert.equal(new Set(files).size,files.length);
+          const r=spawnSync(process.execPath,['--test','--test-concurrency=2',...files,'scripts/tower-transition-preload.test.mjs'],{stdio:'inherit'});
+          process.exit(r.status??1);
+          NODE
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: tower-cycle
+            child: scripts/minisim-local-transitions-playwright.mjs
+          - name: dance-room
+            child: scripts/bboy-room-probe.mjs
+          - name: ring-shockwave
+            child: scripts/ring-shockwave-probe.mjs
+    name: Chromium ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify tested SHA
+        run: test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+      - name: Build fresh First Planet from exact tested source (dance only)
+        if: matrix.name == 'dance-room'
+        working-directory: mini-sim/first-planet
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:wordpress
+      - name: Install isolated Chromium
+        working-directory: tools/minisim-qa
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Run original full scenario independently
+        env:
+          MINISIM_QA_CHILD: ${{ matrix.child }}
+        run: node scripts/minisim-standalone-qa.mjs --transitions-only
+      - name: Upload actual exact-SHA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: targeted-${{ matrix.name }}-${{ github.sha }}
+          path: .qa-artifacts/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
