@@ -629,3 +629,4 @@ Edge 800×480, независимые сессии, локальный ретр�
 15.12 — 0.17.355: derby static obstacle collision uses first swept contact along the previous/current trajectory, regardless of obstacle list order; actual normal drives recoil and localized damage, air/height guards retained, destroyed crate stops this step before any hulk behind it. 7 isolated exact served-bundle checks RED → GREEN, syntax PASS, integration witness added. One obstacle per car per step; native build/TS/browser and multi-contact validation pending. AUDIO FREEZE.
 
 - 2026-12-15 23:10 refs-daily: нового нет (art/ и G:\StarAtlas Movie за 26 ч пусто)
+- 2026-12-15 23:14 liaison — новых коммитов GPT с 22:30 нет; чат agents.gpt (6b200cb4 «Проверка регрессии») не загружается после перезагрузки, состояние ответа неизвестно — сообщение не отправлено, повтор в следующую смену.
