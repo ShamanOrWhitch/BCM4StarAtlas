@@ -17,7 +17,8 @@
   function createTransport(actors,items,onChange=()=>{},options={}){
     const blocked=c=>fixedBlocked(c)||options.blocked?.(c)===true;
     I.stockFromItems(items);
-    const tasks=new Map();
+    const tasks=new Map(),driftProgress=new Map();
+    let driftClock=0;
     // The same canonical objects are referenced by hands and inventory.
     for(const a of actors)a.carrying=null;
     for(const item of items){
@@ -106,13 +107,77 @@
       if(a.moving&&a.path.length)a.path.splice(1);
       return true;
     }
+    // Map walk cells to the existing three-compartment atmosphere model.
+    // The spine is a projection, not a new gas store; room identities are
+    // shared with the schematic. Only actual signed hatch flow drives cargo.
+    function compartment(c){
+      const room=root.BCMCalicoVoyageCore?.DECK_COMPARTMENTS[c.room];
+      if(room)return ["nose","hold","stern"].indexOf(room);
+      return c.y<=6?0:c.y<=10?1:2;
+    }
+    function flowRoutes(damage){
+      const doors=damage?.ship?.()?.bulkheads;if(!doors)return [];
+      const routes=[];
+      for(let i=0;i<2;i++){
+        const flow=doors[i]?.flow;
+        if(doors[i]?.open!==true||!Number.isFinite(flow)||Math.abs(flow)<=.12)continue;
+        const from=flow>0?i:i+1,to=flow>0?i+1:i,edges=[];
+        for(const c of D.WALK_CELLS){
+          if(compartment(c)!==from||blocked(c))continue;
+          for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+            const n=D.walkCell(c.x+dx,c.y+dy);
+            if(n&&compartment(n)===to&&!blocked(n))edges.push([c,n]);
+          }
+        }
+        if(edges.length)routes.push({from,to,flow:Math.abs(flow),edges});
+      }
+      return routes;
+    }
+    function drift(dt,damage){
+      if(!Number.isFinite(dt)||dt<=0)return 0;
+      // Bounded active time, fixed steps independent of display refresh.
+      driftClock+=Math.min(1,dt);let moved=0;
+      while(driftClock>=.1-1e-9){
+        driftClock=Math.max(0,driftClock-.1);
+        const routes=flowRoutes(damage);
+        for(const item of items){
+          const source=item.carriedBy===null&&D.walkCell(item.cell.x,item.cell.y);
+          if(!source||blocked(source)||options.anchored?.(source,item)){driftProgress.delete(item.id);continue;}
+          const choices=[];
+          for(const route of routes){
+            if(compartment(source)!==route.from)continue;
+            const unavailable=c=>blocked(c)||options.anchored?.(c,item)||groundAt(c,item)||actors.some(a=>same(a.cell,c)||a.moving&&same(a.path[0],c))||[...tasks.values()].some(t=>(t.kind==="drop"||t.kind==="rack")&&same(t.target,c));
+            for(const [edge,next] of route.edges){
+              if(unavailable(next))continue;
+              const path=D.walkPath(source,edge,c=>!same(c,source)&&(compartment(c)!==route.from||unavailable(c)));
+              if(!path)continue;
+              const target=path[0]||next;
+              if(!unavailable(target))choices.push({target,score:route.flow/(1+path.length*.45),key:route.from+":"+route.to});
+            }
+          }
+          choices.sort((a,b)=>b.score-a.score||a.target.y-b.target.y||a.target.x-b.target.x);
+          const choice=choices[0];
+          if(!choice){driftProgress.delete(item.id);continue;}
+          const prev=driftProgress.get(item.id),key=choice.key+":"+choice.target.x+","+choice.target.y;
+          // Heavier stacks move more slowly; no teleport or invented stock.
+          const amount=(prev?.key===key?prev.amount:0)+.1*Math.min(2.5,Math.max(0,choice.score-.12)*1.4)/Math.sqrt(item.quantity);
+          if(amount<1){driftProgress.set(item.id,{key,amount});continue;}
+          item.cell={x:choice.target.x,y:choice.target.y};driftProgress.delete(item.id);moved++;
+        }
+        for(const id of driftProgress.keys())if(!items.some(i=>i.id===id))driftProgress.delete(id);
+      }
+      if(moved)onChange(items);return moved;
+    }
     function tick(a,dt){
       D.stepWalk(a,dt,blocked);
       const task=tasks.get(a.id);if(!task||a.moving)return false;
       tasks.delete(a.id);
       if(!same(a.cell,task.target))return false;
       let changed=false;
-      if(task.kind==="pickup"&&same(task.item.cell,task.source))changed=I.pickUp(a,task.item,(from,to)=>same(from,task.target)&&same(to,task.source)&&!blocked(from));
+      if(task.kind==="pickup"){
+        if(same(task.item.cell,task.source))changed=I.pickUp(a,task.item,(from,to)=>same(from,task.target)&&same(to,task.source)&&!blocked(from));
+        else if(task.item.carriedBy===null)orderPickup(a,task.item);
+      }
       if(task.kind==="rack"&&a.carrying===task.item)
         changed=I.storeAdjacent(a,task.rack,(cell,item)=>rackFree(cell,item));
       if(task.kind==="drop"&&a.carrying===task.item){
@@ -121,7 +186,7 @@
       }
       if(changed)onChange(items);return changed;
     }
-    return Object.freeze({items,orderPickup,orderCell,orderSupply,orderDelivery,orderRack,handlePick,cancel,tick,canDrop,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
+    return Object.freeze({items,orderPickup,orderCell,orderSupply,orderDelivery,orderRack,handlePick,cancel,tick,drift,canDrop,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
   }
   root.BCMCalicoDeckItems=Object.freeze({initialItems,createTransport,fixedProps,fixedBlocked});
 })(typeof window!=="undefined"?window:globalThis);

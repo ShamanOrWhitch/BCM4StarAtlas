@@ -1147,7 +1147,7 @@
         }
       }
       const rackAt=c=>grid.sites.find(s=>s.type==="rack"&&s.status==="built"&&s.cell.x===c.x&&s.cell.y===c.y);
-      if(!transport)transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c),storage:c=>!!rackAt(c)});
+      if(!transport)transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c),storage:c=>!!rackAt(c),anchored:c=>grid.sites.some(s=>s.cells.some(p=>p.x===c.x&&p.y===c.y))});
       if(!construction)construction=live.createConstruction(grid,items,transport,saveItems);
       function showStock(){
         const text=Object.entries(transport.stock()).map(([k,n])=>names[k]+": "+n).join(" · ");if(inventory.textContent!==text)inventory.textContent=text;
@@ -1466,6 +1466,8 @@
           }
           syncCargo(true);
         }
+        const shifted=transport.drift(elapsed,window.BCMCalicoVoyageHost?.damage(session.shipId));
+        if(shifted)status.textContent="Разгерметизация · груз смещён: "+shifted;
         const previous=actors.map(a=>({x:a.x,y:a.y}));
         for(const actor of construction.advanceFrame(elapsed)){
           showStock();status.textContent=actor.id+(actor.carrying?" · несёт "+names[actor.carrying.type]:" · груз доставлен");

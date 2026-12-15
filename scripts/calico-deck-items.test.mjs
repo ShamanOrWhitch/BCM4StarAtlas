@@ -52,3 +52,35 @@ test("precise Crew figure can change selection; late occupancy reroutes delivery
   b.cell=goal;b.x=goal.x;b.y=goal.y;finish(t,a);
   assert.equal(item.carriedBy,null);assert.notDeepEqual(item.cell,{x:goal.x,y:goal.y});assert.equal(D.walkCell(item.cell.x,item.cell.y).room,"power");assert.deepEqual(t.stock(),stock);
 });
+
+
+function cargoDriftFixture(scope,check){
+ const D=scope.BCMCalicoDeckCore,C=scope.BCMCalicoDeckItems,I=scope.BCMShipDeckItems,damage=scope.BCMShipDamage;
+ damage.setShip({id:"calico-evac"});damage.setEquipment("life",false);damage.setBulkhead(0,false);damage.setBulkhead(1,false);
+ const actors=D.createWalkCrew([{id:"pilot",room:"bridge"}]);
+ const items=[I.createItem({id:"loose",type:"crate",cell:{x:5,y:6}}),I.createItem({id:"anchored",type:"scrap",cell:{x:5,y:5}}),I.createItem({id:"held",type:"water",cell:{x:5,y:1}})];
+ items[2].carriedBy="pilot";items[2].cell=null;
+ let saves=0;const t=C.createTransport(actors,items,()=>saves++,{anchored:c=>c.x===5&&c.y===5});
+ const stock=JSON.stringify(t.stock());
+ damage.ship().rooms[1].air=.01;damage.step(.1,"space");
+ const advance=(n)=>{for(let i=0;i<n;i++)t.drift?.(.1,damage);};
+ advance(10);check(items[0].cell.y===6,"sealed hatch does not move cargo");
+ damage.setBulkhead(0,true);damage.step(.1,"space");
+ check(damage.ship().bulkheads[0].flow>0,"real flow points toward hold");
+ advance(10);check(items[0].cell.y===7&&items[0].cell.x===5,"loose cargo crosses one actual open boundary");
+ check(items[1].cell.y===5&&items[2].carriedBy==="pilot","secured and held cargo remain in place");
+ check(JSON.stringify(t.stock())===stock&&saves>0,"stock conserved and movement persisted");
+ damage.setBulkhead(0,false);advance(20);check(items[0].cell.y===7,"closing hatch stops movement immediately");
+ damage.ship().rooms[0].air=.01;damage.ship().rooms[1].air=1;damage.setBulkhead(0,true);damage.step(.1,"space");
+ advance(10);check(items[0].cell.y===6,"reversed pressure moves cargo in reverse");
+ const t2=C.createTransport(actors,items,()=>{},{blocked:c=>c.x===5&&c.y===7});
+ damage.ship().rooms[1].air=.01;damage.ship().rooms[0].air=1;damage.step(.1,"space");
+ for(let i=0;i<20;i++)t2.drift?.(.1,damage);
+ check(items[0].cell.y===6,"solid obstacle blocks cargo movement");
+ check(JSON.stringify(t2.stock())===stock,"no loss or duplication");
+}
+
+test("loose physical cargo follows actual signed hatch flow, preserving stock, walls and secured items",()=>{
+ for(const file of ["calico-voyage-core.js","ship-damage-core.js"]){const source=readFileSync(new URL("../mini-sim/assets/js/"+file,import.meta.url),"utf8");vm.runInThisContext("(function(window){\n"+source+"\n})",{filename:file})(scope);}
+ cargoDriftFixture(scope,(v,m)=>assert.ok(v,m));
+});
