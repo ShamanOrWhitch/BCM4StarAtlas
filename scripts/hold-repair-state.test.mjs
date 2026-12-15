@@ -164,8 +164,10 @@ test("breaker restart requires real Hull Dive local console contact",()=>{
  D.setBulkhead(0,false);D.setBulkhead(1,false);
  D.ship().rooms[1].water=.6;D.step(.1,"space");
  const src=read("hull-dive.js"),code=src.slice(src.indexOf("    function localControl("),src.indexOf("    function takePost("));
+ const ventDeclaration=src.match(/^\s*const VENT_X\s*=\s*\[[^\n]+\];$/m)?.[0];
+ assert.ok(ventDeclaration,"real Hull Dive ventilation coordinates must exist");
  const calls=[],players=[{x:.15,y:-1.43,recovering:false}];
- const control=new Function("core","players","helmOwner","postOf","notifyStatus","say",code+";return localControl")(()=>D,players,-1,()=>null,m=>calls.push(m),(ru,en)=>en);
+ const control=new Function("core","players","helmOwner","postOf","notifyStatus","say",ventDeclaration+"\n"+code+";return localControl")(()=>D,players,-1,()=>null,m=>calls.push(m),(ru,en)=>en);
  assert.equal(control(players[0],0),true);assert.equal(D.breakerStatus("gun").tripped,true);
  for(let i=0;i<10;i++)D.handPump(1,.5);
  players[0].x=-4.1;assert.equal(control(players[0],0),false);
@@ -173,4 +175,11 @@ test("breaker restart requires real Hull Dive local console contact",()=>{
  players[0].x=.15;assert.equal(control(players[0],0),true);
  assert.equal(D.breakerStatus("gun").tripped,false);
  assert.ok(calls.some(x=>x.includes("Breaker reset")));
+ const ventX=new Function(ventDeclaration+";return VENT_X")()[1];
+ players[0].x=ventX;
+ const before=D.ship().rooms[1].ventOpen;
+ assert.equal(control(players[0],0,ventX+2),false,"a remote pointer must not operate the vent");
+ assert.equal(D.ship().rooms[1].ventOpen,before);
+ assert.equal(control(players[0],0,ventX),true,"physical vent control must work");
+ assert.equal(D.ship().rooms[1].ventOpen,!before);
 });
