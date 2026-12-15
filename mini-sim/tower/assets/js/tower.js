@@ -4255,10 +4255,11 @@
       window.BCMTowerAPI.getPlanetHandoffDetail = () => gameStarted && !ascentMode
         ? currentPlanetDetail(false) : null;
       // Stage only the final 0.68m of a fall; actual collision and finish run in frame().
-      window.BCMTowerAPI.stageTransitionFinalDrop = (index) => {
-        if (!gameStarted || ascentMode || towerInputSuppressed() || !tower ||
+      window.BCMTowerAPI.stageTransitionFinalDrop = (index, expectedAscent = false) => {
+        if (!gameStarted || ascentMode !== expectedAscent || towerInputSuppressed() || !tower ||
             !Number.isInteger(index) || index < 0 || index >= (mode === "multi" ? 2 : 1)) return false;
-        const landing = [...tower.cells.values()].find(cell => cell.level === 0 && cell.object === "landing");
+        const exitLevel = ascentMode ? tower.levels - 1 : 0;
+        const landing = [...tower.cells.values()].find(cell => cell.level === exitLevel && cell.object === "landing");
         const p = players[index];
         if (!landing || !p || p.finished || doorTransit[index]) return false;
         clearControls(index);
@@ -4276,8 +4277,9 @@
       };
       window.BCMTowerAPI.getTransitionState = () => ({
         handoff: planetHandoffStarted, framePending: !!frameHandle,
-        ascent: ascentMode, seed: tower?.seed, mode,
-        finished: players.slice(0, mode === "multi" ? 2 : 1).map(p => !!p.finished)
+        ascent: ascentMode, seed: tower?.seed, mode, levels: tower?.levels,
+        finished: players.slice(0, mode === "multi" ? 2 : 1).map(p => !!p.finished),
+        exitLevels: players.slice(0, mode === "multi" ? 2 : 1).map(p => p.finished ? p.currentCell?.level ?? null : null)
       });
     }
     window.BCMTowerAPI.getWallet = () => window.BCMiniCrewWallet || null;

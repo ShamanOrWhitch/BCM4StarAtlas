@@ -33,7 +33,7 @@ const report = {
     "The actual Mini-Sim ONICSS proximity handoff and muted tower.mp4 playback are exercised.",
     "Tower descent is staged 0.68 m above final landing contact for each pilot. Real collision, two-player completion, Tower render stop and its own planet-ready event are exercised; earlier platforms are not played.",
     "The First Planet → Tower ascent state-transfer boundary is advanced by dispatching the actual bcm:planet:tower-enter event to the real loader; physical walking to the beacon and its HUD prompt are deliberately not tested here.",
-    "The final Tower upper-exit checkpoint is dispatched as bcm:tower:space-return after validating same-seed ascent and the local reverse-clip URL; platform-by-platform ascent and reverse-video playback are not claimed as tested.",
+    "The upper Tower exit is staged 0.68 m above the real landing contact for each pilot. Both collisions, the genuine space-return event and actual muted reverse ONICSS clip time progression are required; earlier ascent platforms are not played.",
     "The loader's real save-token, page-reload, Mini-Sim rebuild, Crew restore, mission restore, ship restore and Warp-navigation restore paths are exercised."
   ]
 };
@@ -399,21 +399,73 @@ try {
   report.stages.push("First Planet loader event bcm:planet:tower-enter → beginAscent(same seed and mode)");
   await screenshot(page, "transition-05-same-seed-tower-ascent.png");
 
-  report.audioPlayAttempts.push(...await page.evaluate(() => window.__BCM_QA_AUDIO_PLAY_ATTEMPTS || []));
-  await Promise.all([
-    page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 30000 }),
-    page.evaluate(() => {
-      const towerRoot = document.querySelector(".bcm-tower");
-      if (!towerRoot) throw new Error("Tower root missing at the return checkpoint.");
-      towerRoot.dispatchEvent(new CustomEvent("bcm:tower:space-return", {
-        detail: {
-          mode: window.BCMMiniSimSession.mode,
-          seed: Number(window.BCMWorldMission.towerSeed) >>> 0,
-          sessionSeed: Number(window.BCMWorldMission.sessionSeed) >>> 0
-        }
+  await page.evaluate(() => {
+    const towerRoot = document.querySelector(".bcm-tower");
+    const video = towerRoot?.querySelector(".bcm-tower-transition-video");
+    if (!video) throw new Error("Tower reverse clip missing");
+    sessionStorage.removeItem("bcm-qa-physical-return");
+    const proof = {count:0, peak:0, rewind:0, src:"", muted:true, width:0};
+    const sample = () => {
+      const state = window.BCMTowerAPI.getTransitionState();
+      if (state.handoff && video.readyState >= 2 && video.videoWidth > 0 &&
+          video.style.opacity === "1" && /onicss\.mp4/i.test(video.currentSrc || video.src)) {
+        const t = video.currentTime;
+        proof.count++;
+        proof.rewind = Math.max(proof.rewind, proof.peak - t);
+        proof.peak = Math.max(proof.peak, t);
+        proof.src = video.currentSrc || video.src;
+        proof.muted = proof.muted && video.muted;
+        proof.width = video.videoWidth;
+      }
+    };
+    let sampling = true;
+    const frame = () => { if (sampling) { sample(); requestAnimationFrame(frame); } };
+    requestAnimationFrame(frame);
+    video.addEventListener("seeked", sample);
+    video.addEventListener("timeupdate", sample);
+    towerRoot.addEventListener("bcm:tower:space-return", event => {
+      sampling = false;
+      video.removeEventListener("seeked",sample);
+      video.removeEventListener("timeupdate",sample);
+      sessionStorage.setItem("bcm-qa-physical-return", JSON.stringify({
+        detail:event.detail, state:window.BCMTowerAPI.getTransitionState(), video:proof,
+        audioAttempts:window.__BCM_QA_AUDIO_PLAY_ATTEMPTS || []
       }));
+    }, {capture:true, once:true});
+    if (!window.BCMTowerAPI.stageTransitionFinalDrop(0,true)) throw new Error("P1 upper exit could not start");
+  });
+  await page.waitForFunction(() => {
+    const state = window.BCMTowerAPI.getTransitionState();
+    return state.ascent && state.finished[0] && !state.finished[1] && !state.handoff;
+  }, null, {timeout:20000});
+  check("P1 reached the physical upper exit; P2 still prevents departure",
+    await page.evaluate(() => {
+      const state=window.BCMTowerAPI.getTransitionState();
+      return state.exitLevels[0]===state.levels-1 && !sessionStorage.getItem("bcm-qa-physical-return");
+    }));
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 60000 }),
+    page.evaluate(() => {
+      if (!window.BCMTowerAPI.stageTransitionFinalDrop(1,true)) throw new Error("P2 upper exit could not start");
     })
   ]);
+  report.physicalReturn = await page.evaluate(() => {
+    const proof=JSON.parse(sessionStorage.getItem("bcm-qa-physical-return") || "null");
+    sessionStorage.removeItem("bcm-qa-physical-return");
+    return proof;
+  });
+  const physicalReturn=report.physicalReturn;
+  check("real upper collisions emitted the space-return event with both pilots and original seed",
+    physicalReturn?.state.ascent && physicalReturn.state.handoff &&
+    physicalReturn.state.finished.length===2 && physicalReturn.state.finished.every(Boolean) &&
+    physicalReturn.state.exitLevels.every(level=>level===physicalReturn.state.levels-1) &&
+    physicalReturn.detail.mode==="multi" && physicalReturn.detail.seed===baseline.towerSeed &&
+    physicalReturn.detail.sessionSeed===baseline.sessionSeed, JSON.stringify(physicalReturn));
+  check("actual ONICSS video decoded muted frames and moved backward in time",
+    physicalReturn.video.muted && physicalReturn.video.width>0 && physicalReturn.video.count>=2 &&
+    physicalReturn.video.rewind>.25 && /onicss\.mp4/i.test(physicalReturn.video.src),
+    JSON.stringify(physicalReturn.video));
+  report.audioPlayAttempts.push(...physicalReturn.audioAttempts);
 
   await page.waitForFunction((expectedSeed) => {
     const simRoot = document.querySelector(".bcm-mini-sim");
@@ -520,7 +572,7 @@ try {
     report.pageErrors.length === 0,
     report.pageErrors.join("\n"));
 
-  report.stages.push("Return checkpoint event + page reload + Space Labyrinth/Crew/mission/ship/Warp restoration");
+  report.stages.push("Real upper exit and muted reverse clip + page reload + Space Labyrinth/Crew/mission/ship/Warp restoration");
   report.status = report.checks.every((item) => item.ok) ? "PASS" : "FAIL";
 } catch (error) {
   report.status = "FAIL";

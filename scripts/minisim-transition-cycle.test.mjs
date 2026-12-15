@@ -164,6 +164,7 @@ test("transition staging is loopback-only and leaves completion to real Tower ph
   const landing={level:0,object:"landing",sector:3};
   new Function("window","players","tower","mode","gameStarted","ascentMode","towerInputSuppressed","doorTransit","clearControls","sectorWidth","playerWallRadius","cellWorldY",source)
     (window,players,{cells:new Map([["landing",landing]])},"multi",true,false,()=>false,[null,null],()=>{},()=>.5,12,()=>-20);
+  assert.equal(window.BCMTowerAPI.stageTransitionFinalDrop(0,true),false,"descent cannot use upper exit");
   assert.equal(window.BCMTowerAPI.stageTransitionFinalDrop(0),true);
   assert.equal(players[0].finished,false);
   assert.equal(players[0].grounded,false);
@@ -177,9 +178,28 @@ test("transition staging is loopback-only and leaves completion to real Tower ph
   assert.equal(window.BCMTowerAPI.stageTransitionFinalDrop(0),false);
   assert.equal(window.BCMTowerAPI.stageTransitionFinalDrop(1),true);
   assert.equal(players[1].finished,false);
+  const upper={level:12,object:"landing",sector:7};
+  const ascentPlayers=[{finished:false,grounded:true},{finished:false,grounded:true}];
+  const ascentWindow={BCMTowerAPI:{}};
+  new Function("window","players","tower","mode","gameStarted","ascentMode","towerInputSuppressed","doorTransit","clearControls","sectorWidth","playerWallRadius","cellWorldY",source)
+    (ascentWindow,ascentPlayers,{levels:13,cells:new Map([["landing",landing],["upper",upper]])},"multi",true,true,()=>false,[null,null],()=>{},()=>.5,12,cell=>cell.level*2);
+  assert.equal(ascentWindow.BCMTowerAPI.stageTransitionFinalDrop(0),false,"ascent cannot use lower exit");
+  assert.equal(ascentWindow.BCMTowerAPI.stageTransitionFinalDrop(0,true),true);
+  assert.equal(ascentPlayers[0].y,25.4);
+  assert.equal(ascentPlayers[0].angle,3.5);
+  assert.equal(ascentPlayers[0].finished,false);
+  assert.equal(ascentPlayers[1].grounded,true);
+  assert.equal(ascentWindow.BCMTowerAPI.stageTransitionFinalDrop(1,true),true);
+  assert.equal(ascentPlayers[1].finished,false);
   assert.doesNotMatch(source,/\.finished\s*=|dispatchEvent|beginFirstPlanetHandoff/);
   assert.doesNotMatch(runner,/dispatchEvent\(new CustomEvent\("bcm:tower:planet-(?:preload|ready)"/);
   assert.match(runner,/state\.finished\[0\] && !state\.finished\[1\] && !state\.handoff/);
   assert.match(runner,/state\.finished\.every\(Boolean\) && state\.handoff && !state\.framePending/);
   assert.match(runner,/ascent\.planetChildren === 0/);
+  assert.doesNotMatch(runner,/dispatchEvent\(new CustomEvent\("bcm:tower:space-return"/);
+  assert.match(runner,/stageTransitionFinalDrop\(0,true\)/);
+  assert.match(runner,/stageTransitionFinalDrop\(1,true\)/);
+  assert.match(runner,/physicalReturn\.state\.exitLevels\.every\(level=>level===physicalReturn\.state\.levels-1\)/);
+  assert.match(runner,/physicalReturn\.video\.rewind>\.25/);
+  assert.match(runner,/physicalReturn\.video\.width>0/);
 });
