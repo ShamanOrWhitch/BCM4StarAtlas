@@ -18,18 +18,41 @@ const expected = [
 ];
 
 function parseGlbJson(buffer, file) {
+  assert.ok(buffer.length >= 12, `${file} has a complete GLB header`);
   assert.equal(buffer.toString("ascii", 0, 4), "glTF", `${file} has GLB magic`);
   assert.equal(buffer.readUInt32LE(4), 2, `${file} is glTF 2.0`);
+  assert.equal(buffer.readUInt32LE(8), buffer.length, `${file} declared length matches actual file`);
   let offset = 12;
+  let json;
   while (offset < buffer.length) {
+    assert.ok(offset + 8 <= buffer.length, `${file} has a complete chunk header`);
     const length = buffer.readUInt32LE(offset);
     const type = buffer.readUInt32LE(offset + 4);
     offset += 8;
-    if (type === 0x4e4f534a) return JSON.parse(buffer.toString("utf8", offset, offset + length).replace(/[\u0000\u0020]+$/g, ""));
+    assert.ok(length % 4 === 0 && offset + length <= buffer.length, `${file} chunk fits file and is aligned`);
+    if (type === 0x4e4f534a) {
+      assert.equal(json, undefined, `${file} has only one JSON chunk`);
+      json = JSON.parse(buffer.toString("utf8", offset, offset + length).replace(/[\u0000\u0020]+$/g, ""));
+    }
     offset += length;
   }
-  assert.fail(`${file} has no JSON chunk`);
+  assert.ok(json, `${file} has a JSON chunk`);
+  return json;
 }
+
+test("GLB parser rejects truncated data even after valid JSON", () => {
+  const json = Buffer.from('{"ok":true} ');
+  const file = Buffer.alloc(12 + 8 + json.length + 8 + 4);
+  file.write("glTF", 0); file.writeUInt32LE(2, 4); file.writeUInt32LE(file.length, 8);
+  file.writeUInt32LE(json.length, 12); file.writeUInt32LE(0x4e4f534a, 16); json.copy(file, 20);
+  const bin = 20 + json.length; file.writeUInt32LE(4, bin); file.writeUInt32LE(0x004e4942, bin + 4);
+  assert.deepEqual(parseGlbJson(file, "valid"), {ok:true});
+  assert.throws(() => parseGlbJson(file.subarray(0, file.length - 1), "truncated"), /declared length/);
+  const corrupt = Buffer.from(file); corrupt.writeUInt32LE(8, bin);
+  assert.throws(() => parseGlbJson(corrupt, "overrun"), /chunk fits/);
+  const header = Buffer.from(file.subarray(0, bin + 4)); header.writeUInt32LE(header.length, 8);
+  assert.throws(() => parseGlbJson(header, "partial header"), /complete chunk header/);
+});
 
 test("Ring phase GLBs exist, parse, and carry idle/hit/transform animation clips", async () => {
   for (const relative of expected) {
