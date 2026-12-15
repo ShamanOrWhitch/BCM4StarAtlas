@@ -1,0 +1,42 @@
+name: Hold posts targeted Chromium acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'mini-sim/assets/js/hull-dive.js'
+      - 'mini-sim/assets/js/ship-damage-core.js'
+      - 'scripts/hold-posts-probe.mjs'
+      - 'scripts/ship-posts-crew.test.mjs'
+      - '.github/workflows/hold-posts-acceptance.yml'
+permissions:
+  contents: read
+jobs:
+  hold-posts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Native post and crew regression
+        run: node --test scripts/ship-posts.test.mjs scripts/ship-posts-crew.test.mjs
+      - name: Install isolated Playwright
+        working-directory: tools/minisim-qa
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Real keyboard posts, aim, shield, no unintended hatch or vent action
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/hold-posts-probe.mjs
+      - name: Upload exact browser report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hold-posts-${{ github.sha }}
+          path: .qa-artifacts/hold-posts/
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 14

@@ -18,7 +18,7 @@ const out = resolve(root, ".qa-artifacts/hold-posts");
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-const report = { errors: [], console: [], status: "FAIL" };
+const report = { errors: [], console: [], status: "FAIL", repositoryCommit: process.env.GITHUB_SHA || null, stationActions: [] };
 page.on("pageerror", (e) => report.errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error") report.console.push(m.text().slice(0, 200)); });
 const look = () => page.evaluate(() => {
@@ -43,6 +43,8 @@ const look = () => page.evaluate(() => {
   };
   return {
     posts: { ...D.posts() },
+    vents: D.ship().rooms.map(r => r.ventOpen),
+    hatches: D.ship().bulkheads.map(d => d.open),
     focus: D.shieldFocus(),
     aim: D.gunAim(),
     shields: +D.postPower("shields").toFixed(2),
@@ -62,10 +64,25 @@ async function takePost(key, post) {
     await page.keyboard.up(key);
   }
   report.zones = report.zones || [];
-  report.zones.push((await page.evaluate(() => window.BCMHullDive.crew()))[0]);
+  const crew = (await page.evaluate(() => window.BCMHullDive.crew()))[0];
+  report.zones.push(crew);
+  if (crew.station !== post || crew.holds !== null) throw new Error("Crew did not reach free "+post+": "+JSON.stringify(crew));
+  const before = await look();
   await page.keyboard.press("x");
-  await page.waitForTimeout(200);
-  return (await look()).posts[post] >= 0;
+  // Wait for real frame acknowledgement, including incorrect equipment actions.
+  await page.waitForFunction(({post, vents, hatches}) => {
+    const D = window.BCMShipDamage;
+    return D.posts()[post] === 0 ||
+      JSON.stringify(D.ship().rooms.map(r => r.ventOpen)) !== JSON.stringify(vents) ||
+      JSON.stringify(D.ship().bulkheads.map(d => d.open)) !== JSON.stringify(hatches);
+  }, {post, vents: before.vents, hatches: before.hatches}, {timeout: 5000});
+  const after = await look();
+  const unchanged = JSON.stringify(before.vents) === JSON.stringify(after.vents) &&
+    JSON.stringify(before.hatches) === JSON.stringify(after.hatches);
+  report.stationActions.push({post, crew, before: {posts:before.posts, vents:before.vents, hatches:before.hatches},
+    after: {posts:after.posts, vents:after.vents, hatches:after.hatches}, unchanged});
+  if (!unchanged || after.posts[post] !== 0) throw new Error("X did not exclusively take "+post+": "+JSON.stringify(report.stationActions.at(-1)));
+  return true;
 }
 
 try {
@@ -124,6 +141,7 @@ try {
     xTakesTheHelmBack: report.retake.posts.helm === 0 && report.retake.posts.radar < 0,
     notTakenByWalking: report.walkedPastTheGun,
     shieldsTaken: report.tookShields && report.atShields.shields > 0.9,
+    stationActionsPreserveEquipment: report.stationActions.length === 3 && report.stationActions.every(action => action.unchanged && action.after.posts[action.post] === 0),
     bubbleOutside: report.atShields.bubble,
     sternCovered: report.atShields.focus === 2,
     gunTaken: report.tookGun,
