@@ -1136,6 +1136,11 @@ export function derbyMass(length: number) {
 function derbyImpactCost(closing: number) {
   return closing < 2.5 ? 0 : Math.min(20, 0.5 + closing * closing / 150);
 }
+// A massive fixed obstacle absorbs no recoil. Keep this separate from
+// the deliberately gentler car-to-car and glancing contact budget.
+export function derbyObstacleCost(closing: number) {
+  return closing <= 6 ? 0 : Math.min(20, 0.5 + closing * closing / 65);
+}
 export function derbyRamCosts(closing: number, difficulty: number, nose: number, attacker: {you: boolean; armour: number; ramBoost: number; raceMass?: number}, target: {you: boolean; armour: number; raceMass?: number}) {
   const am=attacker.raceMass??1,tm=target.raceMass??1;
   const received=2*am/(am+tm), returned=2*tm/(am+tm);
@@ -1216,7 +1221,7 @@ function derbyStep(race: Race, dt: number, previous: ContactPoint[]) {
       }
       const into=wallImpulse(car,dx/d,dz/d);
       if (car.wreckCd > 0||into<=0) continue;
-      const dmg = (into > 6 ? derbyImpactCost(into) : 0) * (car.armour > 0 ? 0.5 : 1);
+      const dmg = (b.kind === "crate" ? (into > 6 ? derbyImpactCost(into) : 0) : derbyObstacleCost(into)) * (car.armour > 0 ? 0.5 : 1);
       car.wreckCd = 0.6;
       if (dmg <= 0) continue;
       car.hull = Math.max(0, car.hull - dmg);
@@ -1366,7 +1371,7 @@ export function createRace(seed = 0, planet?: string, level?: number, kind?: Rac
       this.go = Math.max(0, this.go - dt);
       if(this.mode.kind==="derby")updateDerbyHunter(this,dt);
       const previous=this.cars.map(car=>({x:car.x,z:car.z}));
-      const intents=this.cars.map(car=>car.you?input:car.wrecked?{throttle:0,brake:0,steer:0,drift:false,use:false}:aiDrive(car,this,dt));
+      const intents:DriveInput[]=this.cars.map(car=>car.you?input:car.wrecked?{throttle:0,brake:0,steer:0,drift:false,handbrake:false,use:false}:aiDrive(car,this,dt));
       for(let i=0;i<this.cars.length;i++)stepCar(this.cars[i],intents[i],dt,this);
       for (const box of this.boxes) {
         if (!box.alive) {

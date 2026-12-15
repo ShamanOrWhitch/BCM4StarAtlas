@@ -68,3 +68,21 @@ test("derby pickups: repair mends, armour halves the damage, the ram nose hits h
   assert.match(world, /race\.blocks/, "the hulks are not drawn");
   assert.match(world, /race\.ramps/, "the ramps are not drawn");
 });
+
+
+test("fixed obstacles have a distinct bounded damage curve, without punishing slow contacts",()=>{
+  assert.equal(sim.derbyObstacleCost(6),0);
+  assert.ok(sim.derbyObstacleCost(12)>0 && sim.derbyObstacleCost(12)<3);
+  assert.ok(sim.derbyObstacleCost(28)>10 && sim.derbyObstacleCost(28)<15);
+  assert.equal(sim.derbyObstacleCost(80),20);
+  const r=derby(), car=r.cars[0], b=r.blocks.find(b=>b.kind==="hulk");
+  r.blocks=[b];r.ramps=[];r.mobs=[];r.traps=[];r.boxes=[];
+  for(const rival of r.cars.slice(1)){rival.finished=true;rival.x+=1000;rival.z+=1000;}
+  const yaw=Math.atan2(-(b.x-car.x),-(b.z-car.z));
+  car.yaw=yaw;car.x=b.x+Math.sin(yaw)*(b.r+1.6);car.z=b.z+Math.cos(yaw)*(b.r+1.6);car.speed=28;
+  const hull=car.hull;
+  for(let i=0;i<3;i++)r.step(1/60,IDLE,true);
+  assert.ok(hull-car.hull>10,"solid hulk must cost more than a gentle ram");
+  assert.ok(Math.hypot(car.x-b.x,car.z-b.z)>=b.r+1.2,"hull may not penetrate hulk");
+  assert.ok(car.impacts.some(i=>i.z<-.5),"damage remains local to impact");
+});
