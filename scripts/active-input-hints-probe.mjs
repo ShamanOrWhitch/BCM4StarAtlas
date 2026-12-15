@@ -201,13 +201,15 @@ async function desktopChecks(page) {
     { before: initial, drift, threshold, event: edgeEvent });
 
   await pad(page, { axis: 0 });
+  // Settings help itself uses a real mouse click, which selects mouse.
+  // Open it before establishing the keyboard baseline for the movement test.
+  await help(page, "flight");
   await page.evaluate(() => document.exitPointerLock?.());
   await page.waitForFunction(() => !document.pointerLockElement);
   await page.mouse.move(50, 50);
   await settle();
-  await key(page);
+  await page.keyboard.press("j");
   await settle();
-  await help(page, "flight");
   const beforeMouse = await signal(page);
   await page.mouse.move(55, 50);
   await settle();
@@ -217,7 +219,7 @@ async function desktopChecks(page) {
   await page.waitForFunction(() => window.BCMInputDevice.current === "mouse", null, { timeout: 4000 }).catch(() => {});
   const intentional = await signal(page);
   check("A3", "5 px is silent, 40 px selects mouse and keeps the keyboard/mouse hint",
-    beforeMouse.current === "keyboard" && small.seq === beforeMouse.seq && intentional.current === "mouse" &&
+    beforeMouse.current === "keyboard" && small.current === "keyboard" && small.seq === beforeMouse.seq && intentional.current === "mouse" &&
     intentional.seq === beforeMouse.seq + 1 && /WASD/.test(await hint(page)),
     { before: beforeMouse, small, intentional });
 
