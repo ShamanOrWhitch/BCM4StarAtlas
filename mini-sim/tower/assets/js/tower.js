@@ -3132,6 +3132,47 @@
     }
 
 
+    function playDecodedReverseClip(video, show, finish) {
+      const duration = Number(video.duration);
+      if (!Number.isFinite(duration) || duration <= 0) { finish(); return; }
+      const started = performance.now();
+      const deadline = Math.min(40000, Math.max(16000, duration * 500 + 8000));
+      let target = Math.max(0, duration - 0.04);
+      let seekAt = started;
+      let displayedAt = null;
+      // Chromium rejects negative playbackRate. Drive real decoded seeks at
+      // about 2x instead, without overwriting an outstanding decoder request.
+      video.pause();
+      try { video.playbackRate = 1; } catch (e) {}
+      const seek = (next, now) => {
+        target = next;
+        seekAt = now;
+        displayedAt = null;
+        try { video.currentTime = next; } catch (e) { finish(); }
+      };
+      seek(target, started);
+      const step = (now) => {
+        if (finish.done) return;
+        if (now - started >= deadline) { finish(); return; }
+        if (video.seeking || video.readyState < 2 || Math.abs(video.currentTime - target) > 0.09) {
+          requestAnimationFrame(step);
+          return;
+        }
+        if (displayedAt === null) {
+          displayedAt = now;
+          show();
+        }
+        // Let the decoded frame actually reach the screen, including the last
+        // frame, before seeking again or allowing the loader to remove src.
+        if (now - displayedAt < 80) { requestAnimationFrame(step); return; }
+        if (target <= 0.04) { finish(); return; }
+        const stride = Math.min(0.75, Math.max(0.16, (now - seekAt) / 500));
+        seek(Math.max(0, target - stride), now);
+        if (!finish.done) requestAnimationFrame(step);
+      };
+      if (!finish.done) requestAnimationFrame(step);
+    }
+
     function beginReverseSpaceLabyrinthReturn() {
       if (planetHandoffStarted) return;
       planetHandoffStarted = true;
@@ -3151,6 +3192,7 @@
           transitionVideo.pause();
           transitionVideo.onended = null;
           transitionVideo.onerror = null;
+          transitionVideo.onloadedmetadata = null;
           transitionVideo.onloadeddata = null;
           transitionVideo.oncanplay = null;
           transitionVideo.onplaying = null;
@@ -3201,38 +3243,7 @@
       const playReverse = () => {
         if (fallbackStarted || finish.done) return;
         fallbackStarted = true;
-        showClip();
-        const duration = Number(transitionVideo.duration) || 0;
-        const started = performance.now();
-        try { transitionVideo.currentTime = Math.max(0, duration - 0.04); } catch (e) {}
-        let native = false;
-        try {
-          transitionVideo.playbackRate = -1;
-          const result = transitionVideo.play();
-          if (result && typeof result.catch === "function") result.catch(() => {});
-        } catch (e) {}
-        const step = (now) => {
-          if (finish.done) return;
-          const elapsed = (now - started) / 1000;
-          const time = Number(transitionVideo.currentTime) || 0;
-          if (!native && transitionVideo.playbackRate < 0 && time < duration - 0.35) native = true;
-          if (!native) {
-            const next = Math.max(0, duration - elapsed * 2);
-            try {
-              transitionVideo.pause();
-              transitionVideo.currentTime = next;
-            } catch (e) {}
-            if (next <= 0.04 || elapsed > 16) {
-              finish();
-              return;
-            }
-          } else if (time <= 0.04 || elapsed > duration + 2) {
-            finish();
-            return;
-          }
-          requestAnimationFrame(step);
-        };
-        requestAnimationFrame(step);
+        playDecodedReverseClip(transitionVideo, showClip, finish);
       };
 
       const playForward = () => {
@@ -3249,12 +3260,13 @@
       };
       const play = departure ? playForward : playReverse;
       transitionVideo.onloadedmetadata = () => {
-        showClip();
+        if (departure) showClip();
         play();
       };
-      transitionVideo.onloadeddata = showClip;
-      transitionVideo.onplaying = showClip;
+      transitionVideo.onloadeddata = departure ? showClip : null;
+      transitionVideo.onplaying = departure ? showClip : null;
       transitionVideo.onerror = finish;
+      window.setTimeout(() => { if (!fallbackStarted && !finish.done) finish(); }, 15000);
       transitionVideo.src = url;
       if (!(transitionVideo.readyState >= 1 && Number(transitionVideo.duration) > 0.5)) {
         transitionVideo.load();
