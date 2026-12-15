@@ -86,3 +86,17 @@ test("fixed obstacles have a distinct bounded damage curve, without punishing sl
   assert.ok(Math.hypot(car.x-b.x,car.z-b.z)>=b.r+1.2,"hull may not penetrate hulk");
   assert.ok(car.impacts.some(i=>i.z<-.5),"damage remains local to impact");
 });
+
+
+test("a fast ship cannot tunnel through a complete static obstacle between samples",()=>{
+ const source=readFileSync(new URL("mini-sim/first-planet/src/game/sim.ts",ROOT),"utf8");
+ const bundle=readFileSync(new URL("mini-sim/first-planet/wp-dist/first-planet.js",ROOT),"utf8");
+ assert.match(source,/sweptContact\(block,block,previous\[index\],car,block\.r\+1\.3\)/);
+ const start=bundle.indexOf("for(const [index,car] of r.entries()){if(car.wrecked"),end=bundle.indexOf("for(let t=0;t<r.length;t+=1)for(let i=t+1;",start);
+ assert.ok(start>=0&&end>start);
+ const helpers=["Kv","qv","Yv","Zv","rb","derbyImpactCost"].map(name=>{const a=bundle.indexOf("function "+name+"("),b=bundle.indexOf("function ",a+10);assert.ok(a>=0&&b>a);return bundle.slice(a,b);}).join("\n");
+ const run=new Function("e","r","n","kb","o","iy",helpers+bundle.slice(start,end));
+ const car={x:10,z:0,yaw:-Math.PI/2,speed:28,lat:0,hull:100,armour:0,wreckCd:0,hazardCd:0,airT:0,impacts:[]};
+ run({blocks:[{x:4,z:0,r:2,kind:"hulk"},{x:-2,z:0,r:2,kind:"hulk"}],openWorld:null},[car],[{x:-10,z:0}],(c,h)=>c.impacts.push(h),()=>{},()=>true);
+ assert.ok(car.x<-5.29&&car.speed<0&&car.hull<90);assert.equal(car.impacts.length,1);assert.ok(car.impacts[0].z<-.99);
+});

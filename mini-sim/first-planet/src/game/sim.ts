@@ -1198,39 +1198,40 @@ function derbyStep(race: Race, dt: number, previous: ContactPoint[]) {
     }
   }
   for(const car of cars)if(car.hull<=0&&!car.wrecked)wreck(car,null);
-  // The junkyard: a hulk stands solid; running into it costs hull by speed and dents the side that hit.
-  for (const b of race.blocks) {
-    if(b.broken)continue;
-    for (const car of cars) {
-      if(b.broken)break;
-      if (car.wrecked || (!race.openWorld&&car.airT > 0) || (race.openWorld&&!sameElevation(car.altitude,race.openWorld.height(b.x,b.z)))) continue;
-      const dx = car.x - b.x, dz = car.z - b.z;
-      const d = Math.hypot(dx, dz);
-      const reach = b.r + 1.3;
-      if (d >= reach || d < 1e-6) continue;
-      car.x = b.x + (dx / d) * reach;
-      car.z = b.z + (dz / d) * reach;
-      const v=velocity(car),closing=-(v.x*dx+v.z*dz)/d;
-      if(b.kind==="crate"&&closing>6&&car.wreckCd<=0){
-        b.integrity=Math.max(0,(b.integrity??32)-(closing-6)*1.6);
-        if(b.integrity===0){
-          b.broken=true;car.speed*=.89;car.lat*=.89;car.wreckCd=.25;
-          if(car.you)race.timeLeft+=3;
-          continue;
-        }
-      }
-      const into=wallImpulse(car,dx/d,dz/d);
-      if (car.wreckCd > 0||into<=0) continue;
-      const dmg = (b.kind === "crate" ? (into > 6 ? derbyImpactCost(into) : 0) : derbyObstacleCost(into)) * (car.armour > 0 ? 0.5 : 1);
-      car.wreckCd = 0.6;
-      if (dmg <= 0) continue;
-      car.hull = Math.max(0, car.hull - dmg);
-      const toward = localDir(car, -dx, -dz);
-      hurt(car, { x: toward.x, z: toward.z, power: dmg });
-      car.hit = "ram";
-      car.hazardCd = Math.max(car.hazardCd, 0.6);
-      if (car.hull <= 0) wreck(car, null);
+  // Static obstacles: first swept contact, independent of obstacle array order.
+  // A fast car cannot cross a complete hulk between two simulation samples.
+  for (const [index,car] of cars.entries()) {
+    if (car.wrecked || (!race.openWorld && car.airT > 0)) continue;
+    let first: {block:typeof race.blocks[number];contact:NonNullable<ReturnType<typeof sweptContact>>}|null=null;
+    for (const block of race.blocks) {
+      if(block.broken||(race.openWorld&&!sameElevation(car.altitude,race.openWorld.height(block.x,block.z))))continue;
+      const contact=sweptContact(block,block,previous[index],car,block.r+1.3);
+      if(contact&&(!first||contact.t<first.contact.t))first={block,contact};
     }
+    if(!first)continue;
+    const {block:b,contact:{nx,nz}}=first,reach=b.r+1.3;
+    const v=velocity(car),closing=-(v.x*nx+v.z*nz);
+    if(b.kind==="crate"&&closing>6&&car.wreckCd<=0){
+      b.integrity=Math.max(0,(b.integrity??32)-(closing-6)*1.6);
+      if(b.integrity===0){
+        b.broken=true;car.speed*=.89;car.lat*=.89;car.wreckCd=.25;
+        if(car.you)race.timeLeft+=3;
+        // Stop at the destroyed obstacle this step; next tick may
+        // proceed through it without tunnelling through a hulk behind it.
+        car.x=b.x+nx*reach;car.z=b.z+nz*reach;
+        continue;
+      }
+    }
+    car.x=b.x+nx*reach;car.z=b.z+nz*reach;
+    const into=wallImpulse(car,nx,nz);
+    if(car.wreckCd>0||into<=0)continue;
+    const dmg=(b.kind==="crate"?(into>6?derbyImpactCost(into):0):derbyObstacleCost(into))*(car.armour>0?.5:1);
+    car.wreckCd=.6;
+    if(dmg<=0)continue;
+    car.hull=Math.max(0,car.hull-dmg);
+    hurt(car,{...localDir(car,-nx,-nz),power:dmg});
+    car.hit="ram";car.hazardCd=Math.max(car.hazardCd,.6);
+    if(car.hull<=0)wreck(car,null);
   }
   for (let i = 0; i < cars.length; i += 1) {
     for (let j = i + 1; j < cars.length; j += 1) {
