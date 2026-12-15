@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 2026-12-15 — First Planet/SupaFlex: штатный npm run build:wordpress, wp-dist синхронизирован с исходниками, целевые native Node тесты PASS; 0.17.368. CI 49662526961; исходники 99060cd169a391db685c7e3229d6806eeb0f1fe8; отдельная Chromium-приёмка ожидается.
+
 - 16.12 — 0.17.367: IDEA-032 hold-posts actual Chromium 164f575f job 152933220552 FAIL at shields x=1.00: X toggled adjacent vent .72 instead of taking post, then subsequent X took shields while probe expected to leave. Fix X/LB station priority over nearby vent/hatch/equipment; same-station tripped breaker still resettable; explicit pointer controls retained; forward vent gets its own free floor zone by narrowing helm left edge. RED reproduced using actual extracted runtime + real ship damage core; GREEN covers shields at 1.001/1.8, door/vents outside station, helm/gun, explicit pointer vent. Full browser rerun pending. Calico living desktop + 375x812 tap actual Chromium PASS on 164f575f: physical cargo, hydro construction/harvest/delivery, stable resources, 0 page errors; post probe remains separate. AUDIO FREEZE.
 
 - 16.12 — 0.17.366: CI 49657765370 native 191/191 + actual build PASS; publication correctly refused when main advanced dd1b11e→a46ac3d. Publisher now fetches current main before build, labels artifact by actual checkout SHA, and retries up to 3 times on concurrent source changes, rebuilding/retesting exact latest inputs; journal-only changes can rebase; non-force push and exact published-SHA browser acceptance retained. No bypass of test gate. 0.17.363 CI 49653722034 SupaFlex real seed1 PASS 18 wins, 970 inputs, zero page errors, no peek; older Tower cycle failed, new physical probe still pending. New publisher workflow not yet executed. AUDIO FREEZE.
@@ -286,7 +288,7 @@
 
 - Asset gate: 6 ring-comic текстур явно зарегистрированы (RED 6 → GREEN 0 на целевом fixture); полный regression ожидает проверки CI.
 
-- `main`: Mini-Sim 0.17.330 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
+- `main`: Mini-Sim 0.17.368 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
 - Автопилот: связной Claude каждые 15 минут (двигает Dr GPT, пишет журнал, пушит). Dr Sol (Codex) — смены 06:02 и 18:02, около 2,5 ч.
 - Приоритет владельца: локальная игра вдвоём, включая стратегию Calico. На палубе Calico можно выбрать двух игроков, каждый ведёт своего члена экипажа. P1 отдаёт приказы мышью, P2 своим курсором на геймпаде. NET-2 остаётся отдельной проверкой.
 
