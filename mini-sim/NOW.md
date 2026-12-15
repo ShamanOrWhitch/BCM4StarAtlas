@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 15.12 — 0.17.360: BUG-065 A3 isolated real Chromium 144.0.7559.96 RED old help order (mouse seq 1/1/1) → GREEN corrected order (keyboard seq 2/2, mouse seq 3), 6 trusted native browser events each. Tested exact input-device.js blob f7e125f4863f4b21b46fd4fafd2e641ea009158a (git hash-object match), Python Playwright harness. Added equivalent standalone JS Chromium witness to CI; full flight/hold Panda probe unchanged, pending CI. No runtime threshold/audio changes. Full repository unavailable locally due DNS; full A3 NOT closed. AUDIO FREEZE.
+
 - 15.12 — 0.17.359: Tower cycle timeout traced to gate-only planet title/Start checks: real Tower entry initializes phase play. Persistent island planet/phase/ready markers on main (source + exact served JS patch); readiness requires live ready world, correct Akenat, visible host, hidden Tower, nonzero canvas and actual HUD, no second Start. New predicate 10/10 isolated state checks; bundle syntax PASS; browser/full native build pending (shell DNS unavailable). 0.17.358 A3 and SupaFlex seed 1 CI queued; no closure claimed. AUDIO FREEZE.
 
 - 15.12 — 0.17.358: BUG-065 A3 browser probe no longer clicks Settings help after setting its keyboard baseline (real click selects mouse). Open help first, release pointer lock, position cursor, send real Playwright key, then compare 5/40px motion; original exact sequence/count/hint assertions retained, added explicit small-motion keyboard assertion. Actual input-device.js with deterministic clock/events reproduced CI RED (mouse seq3/3/3) → GREEN (keyboard seq4/4, mouse seq5). No input threshold/runtime or audio change; real Chromium rerun pending. Tower cycle and Ring boss acceptance still open. AUDIO FREEZE.

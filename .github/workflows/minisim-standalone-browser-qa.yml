@@ -30,6 +30,7 @@ on:
       - "tools/supaflex/**"
       - "scripts/minisim-bot-findings.mjs"
       - "scripts/active-input-hints-probe.mjs"
+      - "scripts/active-input-a3-chromium.mjs"
       - "scripts/operator-dialog-probe.mjs"
       - "scripts/embedded-pointer-probe.mjs"
       - "scripts/bboy-room-probe.mjs"
@@ -83,6 +84,7 @@ on:
       - "tools/supaflex/**"
       - "scripts/minisim-bot-findings.mjs"
       - "scripts/active-input-hints-probe.mjs"
+      - "scripts/active-input-a3-chromium.mjs"
       - "scripts/operator-dialog-probe.mjs"
       - "scripts/embedded-pointer-probe.mjs"
       - "scripts/tactical-sector-probe.mjs"
@@ -156,6 +158,9 @@ jobs:
       - name: Run Mini-Sim source assertions
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: npm run test:minisim
+      - name: Run isolated real Chromium input sequence (BUG-065 A3)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/active-input-a3-chromium.mjs
       - name: Run active input hints in flight and the hold (BUG-065)
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node scripts/minisim-standalone-qa.mjs
