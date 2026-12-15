@@ -60,7 +60,16 @@ test("transition probe reads actual Tower detail and verifies a live rendered is
   const bundle=await read("mini-sim/first-planet/wp-dist/first-planet.js");
   assert.match(island,/returnPoint \|\| context\.entryMode === "tower" \? "play" : "gate"/);
   assert.match(island,/data-island-planet=\{look\.id\} data-island-phase=\{phase\} data-island-ready=\{ready && !!worldRef\.current && live \? "true" : "false"\}/);
-  assert.match(bundle,/"data-island-planet":m\.id,"data-island-phase":T,"data-island-ready":k&&!!y\.current&&t\?`true`:`false`/);
+  // Verify emitted behavior independently of the minifier's local names.
+  const emitted=bundle.match(/"data-island-planet":([\w$]+)\.id,\s*"data-island-phase":([\w$]+),\s*"data-island-ready":([\w$]+)&&!!([\w$]+)\.current&&([\w$]+)\?\x60true\x60:\x60false\x60/);
+  assert.ok(emitted,"rebuilt bundle must emit the complete readiness conjunction");
+  const [,planetVar,phaseVar,readyVar,worldVar,liveVar]=emitted;
+  const evaluate=new Function(planetVar,phaseVar,readyVar,worldVar,liveVar,"return ({"+emitted[0]+"});");
+  for(const planet of ["akenat","opus"])for(const phase of ["gate","play"])for(const ready of [false,true])for(const world of [null,{}])for(const live of [false,true]){
+    assert.deepEqual(evaluate({id:planet},phase,ready,{current:world},live),{
+      "data-island-planet":planet,"data-island-phase":phase,"data-island-ready":ready&&world&&live?"true":"false"
+    });
+  }
   assert.match(runner,/data-island-planet="akenat"\]\[data-island-phase="play"\]\[data-island-ready="true"/);
   assert.match(runner,/getByRole\("button", \{name:"Start", exact:true\}\)\.waitFor\(\{state:"detached"/);
   assert.doesNotMatch(runner,/host\.getByRole\("button", \{name:"Start", exact:true\}\)\.click/);

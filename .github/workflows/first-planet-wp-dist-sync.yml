@@ -17,7 +17,9 @@ jobs:
   sync:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
+    outputs:
+      published_sha: ${{ steps.publish.outputs.published_sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,12 +28,23 @@ jobs:
       - name: Install locked dependencies
         working-directory: mini-sim/first-planet
         run: npm ci --no-audit --no-fund
-      - name: Targeted native regression (must pass before publishing)
-        run: node --test scripts/supaflex.test.mjs scripts/supaflex-critic.test.mjs scripts/ring-mob-attacks.test.mjs scripts/sector-space.test.mjs scripts/asteroid-tower-hull-controls.test.mjs scripts/tower-jump.test.mjs scripts/orbis-haulers.test.mjs scripts/first-planet-crew-walk.test.mjs
       - name: Build actual WordPress bundle
         working-directory: mini-sim/first-planet
         run: npm run build:wordpress
+      - name: Record generated bundle hashes
+        run: sha256sum mini-sim/first-planet/wp-dist/first-planet.{js,css}
+      - name: Upload actual build output
+        uses: actions/upload-artifact@v4
+        with:
+          name: first-planet-generated-${{ github.sha }}
+          path: |
+            mini-sim/first-planet/wp-dist/first-planet.js
+            mini-sim/first-planet/wp-dist/first-planet.css
+          if-no-files-found: error
+      - name: Targeted native regression against fresh build (must pass before publishing)
+        run: node --test scripts/supaflex.test.mjs scripts/supaflex-critic.test.mjs scripts/ring-mob-attacks.test.mjs scripts/sector-space.test.mjs scripts/asteroid-tower-hull-controls.test.mjs scripts/tower-jump.test.mjs scripts/orbis-haulers.test.mjs scripts/first-planet-crew-walk.test.mjs scripts/minisim-transition-cycle.test.mjs
       - name: Commit generated files only, with shared version and journal
+        id: publish
         shell: bash
         run: |
           set -euo pipefail
@@ -39,9 +52,10 @@ jobs:
           test -s mini-sim/first-planet/wp-dist/first-planet.css
           git fetch origin main
           # Abort if any intervening change touches the build inputs or version.
-          git diff --quiet HEAD origin/main -- mini-sim/first-planet mini-sim/bcm-mini-sim.php mini-sim/assets/js/mini-sim.js scripts/supaflex.test.mjs scripts/supaflex-critic.test.mjs tools/supaflex scripts/sector-space.test.mjs mini-sim/assets/js/sector-space.js scripts/asteroid-tower-hull-controls.test.mjs scripts/tower-jump.test.mjs scripts/orbis-haulers.test.mjs scripts/first-planet-crew-walk.test.mjs scripts/lib/first-planet-sim.mjs mini-sim/tower scripts/ring-mob-attacks.test.mjs mini-sim/assets/js/ring-platformer.js mini-sim/assets/js/ring-mobs.js
+          git diff --quiet HEAD origin/main -- mini-sim/first-planet mini-sim/bcm-mini-sim.php mini-sim/assets/js/mini-sim.js scripts/supaflex.test.mjs scripts/supaflex-critic.test.mjs tools/supaflex scripts/sector-space.test.mjs mini-sim/assets/js/sector-space.js scripts/asteroid-tower-hull-controls.test.mjs scripts/tower-jump.test.mjs scripts/orbis-haulers.test.mjs scripts/first-planet-crew-walk.test.mjs scripts/lib/first-planet-sim.mjs mini-sim/tower scripts/ring-mob-attacks.test.mjs mini-sim/assets/js/ring-platformer.js mini-sim/assets/js/ring-mobs.js scripts/minisim-transition-cycle.test.mjs scripts/minisim-local-transitions-playwright.mjs scripts/minisim-standalone-qa.mjs tools/minisim-qa .github/workflows/first-planet-wp-dist-sync.yml
           if git diff --quiet -- mini-sim/first-planet/wp-dist; then
             echo "Committed bundle already matches this build"
+            echo "published_sha=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           tmp="$(mktemp -d)"
@@ -60,7 +74,7 @@ jobs:
             fs.writeFileSync(f,s.replaceAll(prev,next));
           }
           const now='mini-sim/NOW.md',log='mini-sim/AUTOPILOT_LOG.md';
-          const line='14.12 — First Planet/SupaFlex: штатный build:wordpress, wp-dist синхронизирован с исходниками, целевые native Node тесты без падений; '+next+'.';
+          const line=new Date().toISOString().slice(0,10)+' — First Planet/SupaFlex: штатный npm run build:wordpress, wp-dist синхронизирован с исходниками, целевые native Node тесты PASS; '+next+'. CI '+process.env.GITHUB_RUN_ID+'; отдельная Chromium-приёмка ожидается.';
           const n=fs.readFileSync(now,'utf8').replace('## Сейчас\n','## Сейчас\n\n- '+line+'\n').replace(/(`main`: Mini-Sim )[0-9.]+[^,\n]*/,'$1'+next+' (First Planet/SupaFlex)');
           fs.writeFileSync(now,n);
           fs.appendFileSync(log,'\n- '+new Date().toISOString()+' — '+line+' '+prev+' → '+next+'; AUDIO FREEZE.\n');
@@ -71,3 +85,62 @@ jobs:
           git commit -m "build(first-planet): commit verified WordPress bundle"
           git push origin HEAD:main
           git rev-parse HEAD
+          echo "published_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  acceptance:
+    name: Rebuilt bundle — ${{ matrix.probe }}
+    needs: sync
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    env:
+      TESTED_SHA: ${{ needs.sync.outputs.published_sha }}
+    strategy:
+      fail-fast: false
+      matrix:
+        probe: [input, supaflex-seed1, tower-cycle]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.sync.outputs.published_sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify exact published SHA and bundle
+        run: |
+          test "$(git rev-parse HEAD)" = "$TESTED_SHA"
+          sha256sum mini-sim/first-planet/wp-dist/first-planet.{js,css}
+      - name: Install Chromium
+        working-directory: tools/minisim-qa
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Full in-game Panda input hints
+        if: matrix.probe == 'input'
+        run: GITHUB_SHA="$TESTED_SHA" node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/active-input-hints-probe.mjs
+      - name: Install First Planet locked dependencies for critic
+        if: matrix.probe == 'supaflex-seed1'
+        working-directory: mini-sim/first-planet
+        run: npm ci --no-audit --no-fund
+      - name: Verify live room projection and real keyboard acknowledgement
+        if: matrix.probe == 'supaflex-seed1'
+        run: node --test scripts/supaflex-live-input.test.mjs
+      - name: Play real SupaFlex seed 1, without replay
+        if: matrix.probe == 'supaflex-seed1'
+        timeout-minutes: 10
+        run: GITHUB_SHA="$TESTED_SHA" node tools/planet-lab/supaflex-bot.mjs --world-seed 1 --profile medium --minutes 8 --pace 250 --strict
+      - name: Tower → First Planet → Tower ascent → return
+        if: matrix.probe == 'tower-cycle'
+        run: GITHUB_SHA="$TESTED_SHA" npm run qa:minisim:transitions:standalone
+      - name: Upload real browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rebuilt-${{ matrix.probe }}-${{ needs.sync.outputs.published_sha }}
+          path: .qa-artifacts/
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 14
