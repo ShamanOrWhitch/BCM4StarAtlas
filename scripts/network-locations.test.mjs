@@ -29,10 +29,23 @@ test("lab sector anchors match the game's SAGE map and canonical landing IDs", (
   const map = window.BCMSageMapCore;
   const oni = map.css.find(({ system }) => system === "oni");
   assert.deepEqual(LOCATIONS.starbase.sector, { x: oni.x, y: oni.y });
-  for (const { id, planet, x, y } of map.landmarks) {
+  for (const mark of map.landmarks) {
+    const { id, planet, x, y } = mark;
+    assert.ok(Number.isInteger(x) && Number.isInteger(y) && Math.abs(x)<=50 && Math.abs(y)<=50, id);
+    if (mark.story === true) {
+      // Story discovery is not a fabricated network landing room.
+      assert.equal(planet, undefined, id);
+      assert.equal(map.storyAt(x,y), mark, id);
+      assert.equal(map.planetForSector(x,y), null, id);
+      assert.equal(LOCATIONS[id], undefined, id);
+      assert.ok(mark.locations.length > 0, id);
+      continue;
+    }
+    assert.ok(planet && LOCATIONS[id], "missing canonical room: "+id);
     assert.equal(LOCATIONS[id].planetId, planet, id);
     assert.deepEqual(LOCATIONS[id].sector, { x, y }, id);
   }
+  assert.ok(map.landmarks.some(mark => mark.story === true && mark.id === "sirius-school"), "story marker must be tested");
   for (const system of ["oni", "mud", "ustur"]) {
     const { x, y } = map.css.find((station) => station.system === system);
     const planetId = window.BCMPlanetLanding.planetId({ sector: { x, y }, core: map });
