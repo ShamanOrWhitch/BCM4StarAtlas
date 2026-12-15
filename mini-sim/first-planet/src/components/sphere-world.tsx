@@ -472,7 +472,7 @@ export function SphereWorld({
               <button type="button" ref={takeoffRef} data-orbis-takeoff onClick={takeoff}
                 style={{ minHeight: 44, fontSize: 12 }}
                 className="mb-2 w-full rounded-lg bg-sky-700/80 px-3 py-2 font-semibold hover:bg-sky-600 focus:outline focus:outline-2 focus:outline-amber-300">
-                Взлёт в космос{inputKind==="gamepad" ? " · Start, A" : ""}
+                Взлёт в космос{inputKind==="pad" ? " · Start, A" : ""}
               </button>
             ) : null}
             <div className="font-semibold">{hud.ship} · корпус {hud.hp}/{hud.hpMax}</div>

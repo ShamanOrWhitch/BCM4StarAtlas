@@ -114,7 +114,7 @@ async function createMaxhogController(root: THREE.Object3D, mode: "pad" | "fligh
   }).createMaxhogControls;
   if (!getFactory()) {
     const oldScript = document.querySelector<HTMLScriptElement>('script[data-bcm-maxhog-controls]');
-    if (oldScript && !getFactory() && (oldScript.dataset.loaded === "true" || oldScript.readyState === "complete")) oldScript.remove();
+    if (oldScript && !getFactory() && (oldScript.dataset.loaded === "true" || (oldScript as HTMLScriptElement & {readyState?: string}).readyState === "complete")) oldScript.remove();
     if (!maxhogControlsScript) {
       maxhogControlsScript = new Promise<void>((resolve, reject) => {
         const url = shipUrl("ships/xsmall/maxhog/maxhog_controls.js");
@@ -2921,7 +2921,7 @@ export function createIsland(
       videoBound: !!terminalScreen && terminalScreen.material === screenMat && screenMat.map === tapeTex && screenMat.emissiveMap === tapeTex,
     }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, feedbackVisible:cargoPhase==='open'&&cargoRoot.visible,visualScale:cargoRoot.scale.x,visualY:cargoRoot.position.y, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls,
       landingPad: landingPadModel?.name ?? null, landingPadAt: landingPadModel?.position.toArray() ?? null, landingPadFallback: pad.visible,
-      groundMaps: groundTextures.map(t=>({name:t.name,width:t.image.width,height:t.image.height})), terrainShaderReady,
+      groundMaps: groundTextures.map(t=>({name:t.name,width:(t.image as HTMLImageElement).width,height:(t.image as HTMLImageElement).height})), terrainShaderReady,
       planetProps: planetProps.slice(), placementAudit: placementAudit.report(), placementSeed: Number(context.planetSeed)>>>0, fableDeadTree, berthVariants:berthVariants.map(v=>({...v})),
       showcaseJetjet:showcaseJetjet?{x:showcaseJetjet.x,z:showcaseJetjet.z,y:showcaseJetjet.y,parkedFile:showcaseJetjet.parkedFile,flightFile:showcaseJetjet.flightFile,flightReady:!!showcaseJetjet.flightHull}:null,
       dayMap: skyLayers.day.map?.name ?? null, nightMap: skyLayers.night.map?.name ?? null,

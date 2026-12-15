@@ -283,3 +283,14 @@ test("Twinsun remounts a same-seed landing if the actual crew or hull variant ch
   const result=await checkTwinsunLandingParty(read("mini-sim/first-planet/loader.js"));
   assert.deepEqual(result,{mounted:[{crew:"pilot-a",ship:"A.glb"},{crew:"pilot-b",ship:"B.glb"}],unmounted:1,live:true,location:"first-planet"});
 });
+
+
+test("Orbis takeoff label uses the canonical pad input kind in source and served bundle",()=>{
+ const root=new URL("../",import.meta.url);
+ const component=readFileSync(new URL("mini-sim/first-planet/src/components/sphere-world.tsx",root),"utf8");
+ const code=readFileSync(new URL("mini-sim/first-planet/src/game/island/control-hints.ts",root),"utf8");
+ assert.match(code,/IslandInputKind\s*=\s*"pointer"\s*\|\s*"pad"\s*\|\s*"touch"/);
+ const expr=component.match(/Взлёт в космос\{(inputKind[^}]+)\}/)?.[1];assert.ok(expr);
+ const hint=new Function("inputKind","return "+expr);
+ assert.equal(hint("pad")," · Start, A");assert.equal(hint("touch"),"");assert.equal(hint("pointer"),"");
+});

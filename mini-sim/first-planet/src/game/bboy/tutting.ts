@@ -24,7 +24,7 @@ export function tutPose(f:TutFlow){
   const t=Math.min(1,f.elapsed/TUT_PREP),k=t*t*(3-2*t);
   return {from:f.from,to:f.to,mix:k};
 }
-export function tickTut(f:TutFlow,dt:number,clock:number,chart:RhythmChart|null=null){
+export function tickTut(f:TutFlow,dt:number,clock:number,chart:RhythmChart|null=null):number{
   if(!f.active||dt<=0)return 0;
   const previous=f.elapsed;f.elapsed+=dt;
   let points=0;

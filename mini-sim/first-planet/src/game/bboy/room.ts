@@ -27,7 +27,8 @@ export function roomTextureSize(name:string,width:number,height:number) {
   return [Math.max(1,Math.floor(width*ratio)),Math.max(1,Math.floor(height*ratio))] as const;
 }
 function roomTexture(name:string,source:THREE.Texture) {
-  const image=source.image;
+  // TextureLoader above produces an HTML image, not an arbitrary texture payload.
+  const image=source.image as HTMLImageElement;
   const size=roomTextureSize(name,image?.width,image?.height);
   if(!size)return null;
   const canvas=document.createElement("canvas");

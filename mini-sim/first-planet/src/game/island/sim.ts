@@ -138,7 +138,7 @@ function loadSave(storageKey = SAVE_KEY): Save {
   try {
     const raw = localStorage.getItem(storageKey);
     if (!raw) return blank;
-    const parsed = JSON.parse(raw) as Partial<Save> & { v?: number };
+    const parsed = JSON.parse(raw) as Partial<Omit<Save, "v">> & { v?: number };
     if ((parsed.v !== 1 && parsed.v !== 2) || parsed.crystals?.length !== 3) return blank;
     const tapes = Array.isArray(parsed.tapes)
       ? parsed.tapes.filter((id): id is string => typeof id === "string" && TAPES.some((tape) => tape.id === id))
