@@ -627,3 +627,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 15.12 — 0.17.354: addressed remaining reported First Planet TS diagnostics: correct pad label in Orbis source and served bundle, typed TextureLoader images, explicit recursive tutting return, legacy script readyState and v1 save migration typing. Four source/bundle hint checks and JS syntax PASS; full TypeScript rerun/native build/browser pending (shell DNS unavailable). No audio changes. AUDIO FREEZE.
 
 15.12 — 0.17.355: derby static obstacle collision uses first swept contact along the previous/current trajectory, regardless of obstacle list order; actual normal drives recoil and localized damage, air/height guards retained, destroyed crate stops this step before any hulk behind it. 7 isolated exact served-bundle checks RED → GREEN, syntax PASS, integration witness added. One obstacle per car per step; native build/TS/browser and multi-contact validation pending. AUDIO FREEZE.
+
+- 2026-12-15 23:10 refs-daily: нового нет (art/ и G:\StarAtlas Movie за 26 ч пусто)
