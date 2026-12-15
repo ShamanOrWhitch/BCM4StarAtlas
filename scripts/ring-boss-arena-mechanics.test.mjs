@@ -182,3 +182,41 @@ test("in a form fight the camera keeps the boss in the frame: toward the middle,
     assert.ok(wide.halfHeight*wide.aspect>normal.halfHeight*normal.aspect,"zoom must reach actual view size");
   }
 });
+
+function arenaIsolationFixture(old=false) {
+  const small={large:false}, large={large:true};
+  const outside={ringCurrent:small,worldX:5,worldY:0};
+  const inside={ringCurrent:large,worldX:7,worldY:0};
+  const airborne={ringCurrent:large,worldX:5,worldY:3};
+  const players=[outside,inside,airborne];
+  const worldState={cellPath:{current:small},inLargeCell:false,exitX:81,shockwaves:[]};
+  const hits=[];
+  let removed=0;
+  const wave={x:4,direction:1,age:0,speed:10,mesh:{position:{x:4},scale:{setScalar(){}},parent:{remove(){removed++;}}}};
+  worldState.shockwaves.push(wave);
+  return {players,worldState,hits,wave,small,large,outside,inside,airborne,
+    damagePlayer:(p,now,source)=>hits.push({p,now,source}),removed:()=>removed};
+}
+
+test("split Ring combat ignores overlapping small-cell coordinates but hits actual arena Crew", () => {
+  const f=arenaIsolationFixture();
+  const start=ring.indexOf("function ringArenaPilots()"),end=ring.indexOf("function updateBosses(dt, now)",start);
+  assert.ok(start>=0&&end>start);
+  const api=new Function("players","worldState","damagePlayer",ring.slice(start,end)+"return {ringArenaPilots,updateRingShockwaves};")(f.players,f.worldState,f.damagePlayer);
+  assert.deepEqual(api.ringArenaPilots(),[f.inside,f.airborne]);
+  api.updateRingShockwaves(.1,100);
+  assert.equal(f.wave.x,5);assert.equal(f.wave.mesh.position.x,5);
+  assert.equal(f.hits.length,0);assert.equal(f.worldState.shockwaves.length,1);
+  api.updateRingShockwaves(.1,200);assert.equal(f.hits.length,0);
+  api.updateRingShockwaves(.1,300);
+  assert.deepEqual(f.hits,[{p:f.inside,now:300,source:7}]);
+  assert.equal(f.removed(),1);assert.equal(f.worldState.shockwaves.length,0);
+  f.inside.ringCurrent=f.small;f.airborne.ringCurrent=f.small;
+  assert.deepEqual(api.ringArenaPilots(),[]);
+  f.inside.ringCurrent=null;f.worldState.cellPath.current=f.large;
+  assert.deepEqual(api.ringArenaPilots(),[f.inside]);
+  f.worldState.cellPath=null;
+  assert.deepEqual(api.ringArenaPilots(),[f.inside]);
+  assert.match(ring,/function updateBosses\(dt, now\) \{\s*const living = ringArenaPilots\(\)/);
+  assert.match(ring,/updateRingShockwaves\(dt, now\);\s*updateCellMobs\(dt, now\); updateBosses\(dt, now\);/);
+});

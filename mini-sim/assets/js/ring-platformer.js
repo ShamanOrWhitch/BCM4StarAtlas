@@ -4638,8 +4638,32 @@
         });
       }
 
+      function ringArenaPilots() {
+        return players.filter(player => {
+          if (!player) return false;
+          const node = player.ringCurrent || worldState.cellPath?.current;
+          // Large cells share the continuous boss arena. Small cells reuse
+          // local coordinates: overlapping X there does not mean same room.
+          return node ? !!node.large : !worldState.cellPath || !!worldState.inLargeCell;
+        });
+      }
+
+      function updateRingShockwaves(dt, now) {
+        const arenaPilots = ringArenaPilots();
+        worldState.shockwaves = worldState.shockwaves.filter((wave) => {
+          // A wave is a world object: it moves on the frame step, not on a player's hit-stop step (BUG-061: reading the
+          // loop's motionDt here threw and stopped the rest of every frame; scripts/ring-shockwave-probe.mjs).
+          wave.age += dt; wave.x += wave.direction * (Number(wave.speed) || 8.5) * dt; wave.mesh.position.x = wave.x;
+          wave.mesh.scale.setScalar(0.72 + Math.min(0.45, wave.age * 0.22));
+          const hitPlayer = arenaPilots.find((player) => Math.abs(player.worldX - wave.x) < 1.0 && player.worldY < 1.15);
+          if (hitPlayer) { damagePlayer(hitPlayer, now, wave.x); wave.mesh.parent?.remove(wave.mesh); return false; }
+          if (wave.x < -53 || wave.x > worldState.exitX + 4) { wave.mesh.parent?.remove(wave.mesh); return false; }
+          return true;
+        });
+      }
+
       function updateBosses(dt, now) {
-        const living = players.filter(Boolean);
+        const living = ringArenaPilots();
         const phaseCues = [
           "", "КАТОК: РАЗГОН · ПРЫГНИ ИЛИ УЙДИ С ЛИНИИ", "ШАГОХОД: ТОПОТ · ПРЫГНИ ЧЕРЕЗ ВОЛНУ",
           "ОРБИТА: МАНЕВРИРУЙ ВВЕРХ/ВНИЗ · ЖДИ ОТКРЫТОЕ ЯДРО", "БОЕЦ: ЗАМAХ · УЙДИ С ЛИНИИ УДАРА",
@@ -5286,16 +5310,7 @@
             bubble.mesh.visible = !bubble.taken && players.some((pilot) => (pilot.ringCurrent || bubblePath.current) === node);
           });
         });
-        worldState.shockwaves = worldState.shockwaves.filter((wave) => {
-          // A wave is a world object: it moves on the frame step, not on a player's hit-stop step (BUG-061: reading the
-          // loop's motionDt here threw and stopped the rest of every frame; scripts/ring-shockwave-probe.mjs).
-          wave.age += dt; wave.x += wave.direction * (Number(wave.speed) || 8.5) * dt; wave.mesh.position.x = wave.x;
-          wave.mesh.scale.setScalar(0.72 + Math.min(0.45, wave.age * 0.22));
-          const hitPlayer = players.find((player) => Math.abs(player.worldX - wave.x) < 1.0 && player.worldY < 1.15);
-          if (hitPlayer) { damagePlayer(hitPlayer, now); wave.mesh.parent?.remove(wave.mesh); return false; }
-          if (wave.x < -53 || wave.x > worldState.exitX + 4) { wave.mesh.parent?.remove(wave.mesh); return false; }
-          return true;
-        });
+        updateRingShockwaves(dt, now);
         updateCellMobs(dt, now); updateBosses(dt, now);
         worldState.coreMeshes.forEach((core, index) => { if (!core.taken) core.mesh.rotation.y += dt * (1 + index * 0.2); });
         worldState.exitMarker.rotation.z += dt * 0.42;
