@@ -33,7 +33,17 @@ try {
   const labels = await cells.allTextContents();
   const pick = Math.max(0, labels.findIndex(text => !/Fable|Opus|Twinsun|ONI|Pearce|Ioki/i.test(text)));
   await cells.nth(pick).click({ force: true });
-  await page.locator('[data-warp-start]').click();
+  const launch = page.locator('[data-warp-start]');
+  const launchRect = await launch.boundingBox();
+  check('launch is enabled in a fixed command row outside the scrollable map',
+    await launch.isEnabled() && !!launchRect &&
+    await launch.evaluate(node => node.closest('.bcm-warp-command')?.parentElement === node.closest('[data-warp-view="map"]') && !node.closest('.bcm-warp-card')), launchRect);
+  const card = page.locator('.bcm-warp-map-view > .bcm-warp-card');
+  await card.evaluate(node => { node.scrollTop = node.scrollHeight; });
+  const bottomRect = await launch.boundingBox();
+  check('launch remains at the same screen coordinate while map details scroll',
+    !!bottomRect && Math.abs(bottomRect.x-launchRect.x)<1 && Math.abs(bottomRect.y-launchRect.y)<1, {launchRect,bottomRect});
+  await launch.click();
   await page.locator('[data-warp-view="tube"]:not([hidden])').waitFor({ state: 'visible', timeout: 15000 });
   report.courseStart = await page.evaluate(() => window.BCMDeepSpaceWarpCourseStats());
   check('24 ordered layers, actual seeded runtime course', report.courseStart.layers.length === 24 && report.courseStart.layers.every((layer, i, list) => Number.isFinite(layer.at) && layer.at >= 2.9 && layer.at <= 39.1 && (!i || layer.at > list[i-1].at)), report.courseStart);

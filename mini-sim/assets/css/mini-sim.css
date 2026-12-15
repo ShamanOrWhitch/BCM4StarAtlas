@@ -1707,6 +1707,47 @@
 .bcm-mini-sim .bcm-warp-card {
   width: min(920px, 100%);
 }
+/* Keep launch controls out of the scrolling preview. Changing the hovered
+   sector must never move START WARP or cancel under the pilot's finger. */
+.bcm-mini-sim .bcm-warp-map-view:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.bcm-mini-sim .bcm-warp-map-view > .bcm-warp-card {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+}
+.bcm-mini-sim .bcm-warp-command {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: min(920px, 100%);
+  margin: 0 auto 6px;
+  padding: 6px 10px;
+  border: 1px solid rgba(148, 184, 205, .36);
+  background: #0b141e;
+}
+.bcm-mini-sim .bcm-warp-command .bcm-warp-selected {
+  min-width: 0;
+  margin: 0;
+}
+.bcm-mini-sim .bcm-warp-command .bcm-warp-actions {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.bcm-mini-sim .bcm-warp-overlay.is-map-only .bcm-warp-command {
+  display: none;
+}
+@media (max-width: 600px) {
+  .bcm-mini-sim .bcm-warp-command { flex-wrap: wrap; padding: 5px 7px; }
+  .bcm-mini-sim .bcm-warp-command .bcm-warp-selected { flex: 1 0 100%; }
+  .bcm-mini-sim .bcm-warp-command .bcm-warp-actions { margin-left: auto; }
+}
 .bcm-mini-sim .bcm-warp-galaxy-panel {
   margin: 10px 0 12px;
   padding: 8px;

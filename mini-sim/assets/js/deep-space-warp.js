@@ -840,6 +840,10 @@
       '<canvas class="bcm-warp-backdrop" aria-hidden="true"></canvas>' +
       '<div class="bcm-warp-topbar"><div><div class="bcm-warp-brand">BCM 4 STAR ATLAS</div><div class="bcm-warp-heading">WARP NAVIGATION</div></div><button type="button" data-warp-close class="bcm-warp-close" aria-label="Закрыть">×</button></div>' +
       '<section class="bcm-warp-view bcm-warp-map-view" data-warp-view="map">' +
+        '<div class="bcm-warp-command">' +
+          '<div class="bcm-warp-selected" data-warp-selected>Назначение не выбрано</div>' +
+          '<div class="bcm-warp-actions"><button type="button" data-warp-start disabled>START WARP</button><button type="button" data-warp-cancel class="bcm-warp-secondary">ОТМЕНА</button></div>' +
+        '</div>' +
         '<div class="bcm-warp-card">' +
           '<div class="bcm-warp-kicker">SECTOR NAVIGATION</div><h2>Выберите сектор назначения</h2>' +
           '<div data-warp-tier-preview aria-label="Выбор оформления Warp" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:8px 0 12px;padding:6px;border:1px solid rgba(102,190,210,.45);border-radius:9px;background:rgba(2,12,21,.74)">' +
@@ -866,9 +870,7 @@
           '<div class="bcm-warp-grid" data-warp-grid hidden aria-label="Соседние клетки вокруг ONI"></div>' +
           '<div class="bcm-warp-sector-list" data-warp-sectors></div>' +
           '<form class="bcm-warp-manual" data-warp-manual><label>Доп. тестовая клетка <span>X</span><input name="x" type="number" step="1" value="-39" inputmode="numeric"></label><label><span>Y</span><input name="y" type="number" step="1" value="30" inputmode="numeric"></label><button type="submit">ВЫБРАТЬ</button></form>' +
-          '<div class="bcm-warp-selected" data-warp-selected>Назначение не выбрано</div>' +
           '<div class="bcm-warp-pad-hint" data-warp-pad-hint>ГЕЙМПАД · стик / крестовина — сектор на карте · A — START WARP · B — отмена · LB / RB — другие кнопки</div>' +
-          '<div class="bcm-warp-actions"><button type="button" data-warp-start disabled>START WARP</button><button type="button" data-warp-cancel class="bcm-warp-secondary">ОТМЕНА</button></div>' +
           '<p class="bcm-warp-footnote" data-warp-footnote></p>' +
         '</div>' +
       '</section>' +

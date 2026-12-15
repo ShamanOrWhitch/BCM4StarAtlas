@@ -91,3 +91,17 @@ test("Warp rock contacts use screen fallback without a rock angle and wrap the r
   assert.ok(Math.abs(angleDelta(1e20,0))<=Math.PI);
   assert.ok(Number.isNaN(angleDelta(Infinity,0)));
 });
+
+test("Warp launch remains in a separate command row above scrolling sector details",async()=>{
+  const source=await read("mini-sim/assets/js/deep-space-warp.js"), css=await read("mini-sim/assets/css/mini-sim.css");
+  const map=source.slice(source.indexOf("'<section class=\"bcm-warp-view bcm-warp-map-view\""),source.indexOf("'<section class=\"bcm-warp-view bcm-warp-tube-view\""));
+  const command=map.indexOf('class="bcm-warp-command"'), card=map.indexOf('class="bcm-warp-card"');
+  assert.ok(command>=0&&command<card);
+  assert.ok(map.indexOf("data-warp-start")>command&&map.indexOf("data-warp-start")<card);
+  assert.ok(map.indexOf("data-warp-selected")>command&&map.indexOf("data-warp-selected")<card);
+  assert.equal((map.match(/data-warp-start/g)||[]).length,1);
+  assert.match(css,/\.bcm-warp-map-view:not\(\[hidden\]\)\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*overflow:\s*hidden;/);
+  assert.match(css,/\.bcm-warp-map-view > \.bcm-warp-card\s*\{[^}]*min-height:\s*0;[^}]*overflow:\s*auto;/);
+  assert.match(css,/\.bcm-warp-command\s*\{[^}]*flex:\s*0 0 auto;/);
+  assert.match(css,/\.is-map-only \.bcm-warp-command\s*\{\s*display:\s*none;/);
+});
