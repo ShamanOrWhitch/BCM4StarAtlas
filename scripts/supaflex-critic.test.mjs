@@ -355,3 +355,33 @@ test("world seed 1 room 13 medium player powers both plates without a replay at 
   assert.equal(features(board).platesOn,2);
   assert.ok(moves>0&&moves<60);
 });
+
+test("world seed 3: medium critic resolves room 14 circuit without stagnating at equal lookahead",async()=>{
+  const {choose,timedChoice,features,browserProgress}=await import("../tools/supaflex/critic.mjs");
+  const {createStepper}=await import("../mini-sim/first-planet/src/game/supaflex/input.ts");
+  const seed=3668374308,rooms=boardRooms(seed),rand=rng(seed);
+  assert.equal(rooms[13].variant,"g3-26036-wm");
+  // Actual sequential local-room rules and medium profile, including its
+  // hesitation and slips. Do not give choose the certificates, skip rooms,
+  // increase depth, or count a retry of room 14 as a first-attempt pass.
+  const results=[];
+  for(let k=0;k<15;k++){
+    const {sides,need,rollRight}=rooms[k];
+    const b=core.createBoard({sides,need,rollRight});
+    const clock={now:0,stepper:createStepper()};
+    const mem={visits:new Map(),fragile:features(b).fragile};
+    let best=browserProgress(b),since=0,moves=0;
+    for(;moves<300&&b.state==="play";moves++){
+      const p=b.player,key=p.side+":"+p.x+":"+p.y;
+      const c=choose(b,PROFILES.medium,mem,rand);
+      timedChoice(b,c.dir,clock,250);
+      mem.visits.set(key,(mem.visits.get(key)||0)+1);
+      const pr=browserProgress(b);
+      if(pr>best){best=pr;since=0;mem.visits.clear();}
+      else if(++since>60)break;
+    }
+    results.push({room:k+1,moves,state:b.state,plates:features(b).platesOn});
+    assert.equal(b.state,"won",JSON.stringify(results));
+    if(k===13){assert.equal(features(b).platesOn,2);assert.ok(moves<=60,JSON.stringify(results));}
+  }
+});

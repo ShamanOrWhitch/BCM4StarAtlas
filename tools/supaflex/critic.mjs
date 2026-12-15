@@ -176,11 +176,19 @@ export function choose(b, prof, mem, rand) {
   if (rand() < prof.hesitate) return { dir: "W", idle: true };
   if (rand() < prof.err) return { dir: ["U", "D", "L", "R"][Math.floor(rand() * 4)], idle: false, slip: true };
   const base = { at: roomAt(b), fragile: mem.fragile };
-  let best = -Infinity, pick = [];
+  let best = -Infinity, immediate = -Infinity, pick = [];
   const memo = new Map();
   for (const d of movesOf(b)) {
-    const v = value(core.move(clone(b), d), prof.depth - 1, base, mem.visits, memo);
-    if (v > best + 1e-9) { best = v; pick = [d]; } else if (Math.abs(v - best) <= 1e-9) pick.push(d);
+    const next = core.move(clone(b), d);
+    const v = value(next, prof.depth - 1, base, mem.visits, memo);
+    // Equal lookahead outcomes need not spend their first tick idling or
+    // undoing progress. Prefer the better visible immediate position only
+    // as a tie-break; a necessary wait with a better future still wins.
+    const now = score(next, base, mem.visits);
+    const tied = Math.abs(v - best) <= 1e-9;
+    if (v > best + 1e-9 || (tied && now > immediate + 1e-9)) {
+      best = v; immediate = now; pick = [d];
+    } else if (tied && Math.abs(now - immediate) <= 1e-9) pick.push(d);
   }
   return { dir: pick[Math.floor(rand() * pick.length)], idle: false };
 }
