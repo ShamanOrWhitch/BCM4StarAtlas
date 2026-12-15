@@ -19,6 +19,7 @@ try{
     const state={connected:false,button:-1};window.qaIslandPad=state;
     Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>state.connected?[{index:0,id:"island hint QA",connected:true,mapping:"standard",axes:[0,0,0,0],buttons:Array.from({length:17},(_,i)=>({pressed:i===state.button,value:Number(i===state.button)}))}]:[]});
   });
+  await page.clock.install();
   await page.goto(url,{waitUntil:"domcontentloaded",timeout:60000});
   await page.waitForFunction(()=>!!window.BCMFirstPlanetConfig);
   await page.evaluate(async()=>{
@@ -77,13 +78,51 @@ try{
   // A new battle exercises actual torso flex in both loaded Crew, not just a HUD label.
   await page.evaluate(()=>{const {sim,layout}=window.__BCM_ISLAND_QA__;const h=layout.houses.find(h=>h.id==="hall");sim.x=h.x;sim.z=h.z;sim.vx=sim.vz=sim.vy=0;});
   await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.sim.onHallFloor()&&window.__BCM_ISLAND_QA__.roomStats().rivalReady,null,{timeout:20000});
-  await page.locator("[data-bcm-hall-mode=battle]").click();
-  await page.waitForFunction(()=>{const s=window.__BCM_ISLAND_QA__.roomStats();return s.bow==="opening"&&s.bowAngles.every(a=>a>.12);},null,{timeout:5000});
-  report.bow=await stats();
+  // Opening lasts 1.9 simulation seconds. Slow WebGL/CI can detach the
+  // button while Playwright waits for actionability. Freeze only this timed
+  // interaction, run actual animation frames, and send trusted pointer input.
+  await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+2000));
+  const frozenClick=async selector=>{
+    const target=page.locator(selector);
+    const box=await target.boundingBox();
+    assert.ok(box&&box.width>0&&box.height>0,"missing visible target "+selector);
+    const x=box.x+box.width/2,y=box.y+box.height/2;
+    assert.ok(await page.evaluate(({selector,x,y})=>document.elementFromPoint(x,y)?.closest(selector)!==null&&document.elementFromPoint(x,y)?.closest(selector)!==undefined,{selector,x,y}),"target obscured "+selector);
+    await page.mouse.click(x,y);
+  };
+  await frozenClick("[data-bcm-hall-mode=battle]");
+  for(let i=0;i<15;i++){
+    await page.clock.runFor(100);
+    report.bow=await stats();
+    if(report.bow.bow==="opening"&&report.bow.bowAngles.every(a=>a>.12))break;
+  }
+  assert.equal(report.bow.bow,"opening");
+  assert.ok(report.bow.bowAngles.every(a=>a>.12),"both actual Crew must flex");
   assert.ok(report.bow.bowFacing[0]>1&&report.bow.bowFacing[1]<-1);
-  assert.equal(await page.evaluate(()=>window.__BCM_ISLAND_QA__.sim.dance.timeLeft),20);
-  await page.locator("[data-bcm-bow=opening] button").click();
-  await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.sim.dance?.bow===null);
+  report.bowBeforeSkip=await page.evaluate(()=>{
+    const d=window.__BCM_ISLAND_QA__.sim.dance;
+    return {bow:d.bow,elapsed:d.bowElapsed,timeLeft:d.timeLeft};
+  });
+  assert.equal(report.bowBeforeSkip.bow,"opening");
+  assert.ok(report.bowBeforeSkip.elapsed>0&&report.bowBeforeSkip.elapsed<1.9);
+  assert.equal(report.bowBeforeSkip.timeLeft,20);
+  await page.evaluate(()=>{
+    document.addEventListener("click",e=>{
+      if(e.target.closest?.("[data-bcm-bow=opening] button")){
+        const d=window.__BCM_ISLAND_QA__.sim.dance;
+        window.__qaBowSkip={trusted:e.isTrusted,bow:d.bow,elapsed:d.bowElapsed};
+      }
+    },{capture:true,once:true});
+  });
+  await frozenClick("[data-bcm-bow=opening] button");
+  report.skip=await page.evaluate(()=>{
+    const d=window.__BCM_ISLAND_QA__.sim.dance;
+    return {event:window.__qaBowSkip,bow:d.bow,timeLeft:d.timeLeft};
+  });
+  assert.deepEqual(report.skip.event,{trusted:true,bow:"opening",elapsed:report.bowBeforeSkip.elapsed});
+  assert.equal(report.skip.bow,null,"trusted button must skip, not natural timeout");
+  assert.equal(report.skip.timeLeft,20,"skip must not consume battle time");
+  await page.clock.resume();
   assert.ok(await page.evaluate(()=>window.__BCM_ISLAND_QA__.sim.dance.timeLeft>19));
   assert.deepEqual(report.errors,[]);
   report.status="PASS";
