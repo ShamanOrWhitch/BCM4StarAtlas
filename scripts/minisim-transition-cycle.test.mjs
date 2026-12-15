@@ -151,3 +151,35 @@ function testReadiness(runner, assert) {
   for(const state of [{phase:"gate"},{ready:"false"},{planet:"orbis"},{hostHidden:true},{towerHidden:false},{preloading:true},{location:"tower"},{width:0},{height:0}]) assert.equal(check(state),false,JSON.stringify(state));
 }
 test("Tower readiness rejects a wrong, loading, gated or hidden surface", async () => {testReadiness(await read("scripts/minisim-local-transitions-playwright.mjs"),assert);});
+
+test("transition staging is loopback-only and leaves completion to real Tower physics",async()=>{
+  const tower=await read("mini-sim/tower/assets/js/tower.js"),runner=await read("scripts/minisim-local-transitions-playwright.mjs");
+  const start=tower.indexOf("      window.BCMTowerAPI.stageTransitionFinalDrop ="),end=tower.indexOf("      window.BCMTowerAPI.getTransitionState",start);
+  assert.ok(start>0&&end>start);
+  assert.match(tower.slice(start-650,start),/\["127\.0\.0\.1", "localhost"\]\.includes\(location\.hostname\)/);
+  assert.match(tower.slice(start-650,start),/bcm_qa_transition_cycle/);
+  const source=tower.slice(start,end);
+  const window={BCMTowerAPI:{}};
+  const players=[{finished:false,grounded:true},{finished:false,grounded:true}];
+  const landing={level:0,object:"landing",sector:3};
+  new Function("window","players","tower","mode","gameStarted","ascentMode","towerInputSuppressed","doorTransit","clearControls","sectorWidth","playerWallRadius","cellWorldY",source)
+    (window,players,{cells:new Map([["landing",landing]])},"multi",true,false,()=>false,[null,null],()=>{},()=>.5,12,()=>-20);
+  assert.equal(window.BCMTowerAPI.stageTransitionFinalDrop(0),true);
+  assert.equal(players[0].finished,false);
+  assert.equal(players[0].grounded,false);
+  assert.equal(players[0].angle,1.5);
+  assert.equal(players[0].y,-18.6);
+  assert.equal(players[0].fallStartY,players[0].y);
+  assert.equal(players[1].grounded,true);
+  assert.equal(window.BCMTowerAPI.stageTransitionFinalDrop(2),false);
+  assert.equal(window.BCMTowerAPI.stageTransitionFinalDrop(-1),false);
+  players[0].finished=true;
+  assert.equal(window.BCMTowerAPI.stageTransitionFinalDrop(0),false);
+  assert.equal(window.BCMTowerAPI.stageTransitionFinalDrop(1),true);
+  assert.equal(players[1].finished,false);
+  assert.doesNotMatch(source,/\.finished\s*=|dispatchEvent|beginFirstPlanetHandoff/);
+  assert.doesNotMatch(runner,/dispatchEvent\(new CustomEvent\("bcm:tower:planet-(?:preload|ready)"/);
+  assert.match(runner,/state\.finished\[0\] && !state\.finished\[1\] && !state\.handoff/);
+  assert.match(runner,/state\.finished\.every\(Boolean\) && state\.handoff && !state\.framePending/);
+  assert.match(runner,/ascent\.planetChildren === 0/);
+});

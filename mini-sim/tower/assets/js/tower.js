@@ -4254,6 +4254,31 @@
         new URLSearchParams(location.search).get("bcm_qa_transition_cycle") === "1") {
       window.BCMTowerAPI.getPlanetHandoffDetail = () => gameStarted && !ascentMode
         ? currentPlanetDetail(false) : null;
+      // Stage only the final 0.68m of a fall; actual collision and finish run in frame().
+      window.BCMTowerAPI.stageTransitionFinalDrop = (index) => {
+        if (!gameStarted || ascentMode || towerInputSuppressed() || !tower ||
+            !Number.isInteger(index) || index < 0 || index >= (mode === "multi" ? 2 : 1)) return false;
+        const landing = [...tower.cells.values()].find(cell => cell.level === 0 && cell.object === "landing");
+        const p = players[index];
+        if (!landing || !p || p.finished || doorTransit[index]) return false;
+        clearControls(index);
+        p.angle = landing.sector * sectorWidth();
+        p.radial = playerWallRadius;
+        p.y = cellWorldY(landing) + 1.4;
+        p.vy = 0;
+        p.currentCell = null;
+        p.liftRide = null;
+        p.grounded = false;
+        p.fallStartY = p.y;
+        p.maxFallSpeed = 0;
+        if (window.BCMCrewCore?.motion) p.parkour = window.BCMCrewCore.motion.state();
+        return true;
+      };
+      window.BCMTowerAPI.getTransitionState = () => ({
+        handoff: planetHandoffStarted, framePending: !!frameHandle,
+        ascent: ascentMode, seed: tower?.seed, mode,
+        finished: players.slice(0, mode === "multi" ? 2 : 1).map(p => !!p.finished)
+      });
     }
     window.BCMTowerAPI.getWallet = () => window.BCMiniCrewWallet || null;
     window.BCMTowerAPI.stopAudio = () => stopTowerAudio();

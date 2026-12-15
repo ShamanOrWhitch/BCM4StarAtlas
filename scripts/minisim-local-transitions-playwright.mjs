@@ -31,7 +31,7 @@ const report = {
   pageErrors: [],
   simulationBoundaries: [
     "The actual Mini-Sim ONICSS proximity handoff and muted tower.mp4 playback are exercised.",
-    "Tower-to-First-Planet completion is advanced by dispatching the real loader checkpoint event bcm:tower:planet-ready; platform-by-platform Tower descent is not played in this test.",
+    "Tower descent is staged 0.68 m above final landing contact for each pilot. Real collision, two-player completion, Tower render stop and its own planet-ready event are exercised; earlier platforms are not played.",
     "The First Planet → Tower ascent state-transfer boundary is advanced by dispatching the actual bcm:planet:tower-enter event to the real loader; physical walking to the beacon and its HUD prompt are deliberately not tested here.",
     "The final Tower upper-exit checkpoint is dispatched as bcm:tower:space-return after validating same-seed ascent and the local reverse-clip URL; platform-by-platform ascent and reverse-video playback are not claimed as tested.",
     "The loader's real save-token, page-reload, Mini-Sim rebuild, Crew restore, mission restore, ship restore and Warp-navigation restore paths are exercised."
@@ -291,12 +291,41 @@ try {
     planetContext.mode === "multi" && planetContext.seed === baseline.towerSeed &&
     baseline.crewIds.every(id => planetContext.crew.some(row => String(row.id || row.mint || row.name) === id)),
     JSON.stringify({planet:planetContext?.planet, mode:planetContext?.mode, seed:planetContext?.seed}));
-  await page.evaluate((detail) => {
+  await page.evaluate(() => {
     const towerRoot = document.querySelector(".bcm-tower");
-    if (!towerRoot) throw new Error("Embedded Tower root is missing.");
-    towerRoot.dispatchEvent(new CustomEvent("bcm:tower:planet-preload", { detail }));
-    towerRoot.dispatchEvent(new CustomEvent("bcm:tower:planet-ready", { detail }));
-  }, planetContext);
+    window.__BCM_QA_TOWER_EVENTS = [];
+    for (const type of ["bcm:tower:planet-preload","bcm:tower:planet-ready"]) {
+      towerRoot.addEventListener(type, event => window.__BCM_QA_TOWER_EVENTS.push({
+        type, detail: event.detail, state: window.BCMTowerAPI.getTransitionState()
+      }));
+    }
+    if (!window.BCMTowerAPI.stageTransitionFinalDrop(0)) throw new Error("P1 final drop could not start");
+  });
+  await page.waitForFunction(() => {
+    const state = window.BCMTowerAPI.getTransitionState();
+    return state.finished[0] && !state.finished[1] && !state.handoff;
+  }, null, {timeout: 20000});
+  check("P1 physics finished alone; P2 is still required and Tower remains visible",
+    await page.evaluate(() => !document.querySelector(".bcm-tower").hidden &&
+      !window.__BCM_QA_TOWER_EVENTS.some(e => e.type === "bcm:tower:planet-ready")));
+  await page.evaluate(() => {
+    if (!window.BCMTowerAPI.stageTransitionFinalDrop(1)) throw new Error("P2 final drop could not start");
+  });
+  await page.waitForFunction(() => {
+    const state = window.BCMTowerAPI.getTransitionState();
+    return state.finished.every(Boolean) && state.handoff && !state.framePending &&
+      window.__BCM_QA_TOWER_EVENTS.some(e => e.type === "bcm:tower:planet-ready");
+  }, null, {timeout: 20000});
+  const physicalHandoff = await page.evaluate(() => ({
+    state: window.BCMTowerAPI.getTransitionState(),
+    events: window.__BCM_QA_TOWER_EVENTS.filter(e => e.type === "bcm:tower:planet-ready")
+  }));
+  report.physicalHandoff = physicalHandoff;
+  check("both actual landings stopped Tower frames and emitted one genuine ready checkpoint",
+    physicalHandoff.events.length === 1 && physicalHandoff.state.finished.length === 2 &&
+    physicalHandoff.state.finished.every(Boolean) && !physicalHandoff.state.framePending &&
+    physicalHandoff.events[0].detail.players.every(p => p.finished) &&
+    physicalHandoff.events[0].detail.seed === baseline.towerSeed);
   // A private steering probe is not the loader's readiness contract. Verify
   // the actual loader completed and the real island is rendered and playable.
   await page.waitForFunction(() => {
@@ -329,7 +358,7 @@ try {
       throw new Error("The actual First Planet bundle API is not mounted.");
     }
     window.dispatchEvent(new CustomEvent("bcm:planet:tower-enter", { detail }));
-  }, planetContext);
+  }, physicalHandoff.events[0].detail);
   await page.waitForFunction((expectedSeed) =>
     window.BCMMiniSimSession?.currentLocation === "tower-ascent" &&
     !document.querySelector(".bcm-tower")?.hidden &&
@@ -345,12 +374,17 @@ try {
     sessionSeed: Number(window.BCMMiniSimSession.sessionSeed) >>> 0,
     towerSeed: Number(window.BCMMiniSimSession.locationSeeds.tower) >>> 0,
     missionTowerSeed: Number(window.BCMWorldMission.towerSeed) >>> 0,
+    towerState: window.BCMTowerAPI.getTransitionState(),
+    planetChildren: document.querySelector(".bcm-first-planet-root")?.childElementCount,
     reverseClip: String(window.BCMTowerConfig?.planetTransition || ""),
     reverseVideoSource: document.querySelector(".bcm-tower-transition-video")?.getAttribute("src") || ""
   }));
   report.ascent = ascent;
   check("the real First Planet loader event starts Tower ascent",
-    ascent.location === "tower-ascent");
+    ascent.location === "tower-ascent" && ascent.towerState?.ascent === true &&
+    ascent.towerState.seed === baseline.towerSeed && !ascent.towerState.handoff &&
+    ascent.towerState.finished.length === 2 && ascent.towerState.finished.every(p => !p) &&
+    ascent.planetChildren === 0);
   check("Tower ascent reuses exact seed, session and MULTI mode",
     ascent.mode === "multi" &&
     ascent.sessionSeed === baseline.sessionSeed &&
@@ -495,7 +529,7 @@ try {
     try { await screenshot(page, "transition-cycle-failure.png"); } catch {}
     report.failureState = await page.evaluate(() => {
       const tower=document.querySelector(".bcm-tower"),host=document.querySelector(".bcm-first-planet-host");
-      return {location:window.BCMMiniSimSession?.currentLocation,towerHidden:tower?.hidden,hostHidden:host?.hidden,preloading:host?.classList.contains("is-preloading"),status:host?.querySelector(".bcm-first-planet-load-status")?.textContent,towerStatus:tower?.querySelector(".bcm-tower-status")?.textContent,planet:host?.querySelector("[data-bcm-planet]")?.getAttribute("data-bcm-planet"),controls:typeof window.__controlsTest?.setKeys};
+      return {location:window.BCMMiniSimSession?.currentLocation,towerHidden:tower?.hidden,hostHidden:host?.hidden,preloading:host?.classList.contains("is-preloading"),status:host?.querySelector(".bcm-first-planet-load-status")?.textContent,towerStatus:tower?.querySelector(".bcm-tower-status")?.textContent,planet:host?.querySelector("[data-island-planet]")?.getAttribute("data-island-planet"),phase:host?.querySelector("[data-island-phase]")?.getAttribute("data-island-phase"),ready:host?.querySelector("[data-island-ready]")?.getAttribute("data-island-ready"),towerState:window.BCMTowerAPI?.getTransitionState?.(),events:window.__BCM_QA_TOWER_EVENTS,controls:typeof window.__controlsTest?.setKeys};
     }).catch(()=>null);
   }
 } finally {
