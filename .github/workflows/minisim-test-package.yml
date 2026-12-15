@@ -5,11 +5,13 @@ on:
     branches: [main]
     paths:
       - 'mini-sim/**'
+      - 'scripts/minisim-crew-catalog-cache.test.php'
       - '.github/workflows/minisim-test-package.yml'
   pull_request:
     branches: [main]
     paths:
       - 'mini-sim/**'
+      - 'scripts/minisim-crew-catalog-cache.test.php'
       - '.github/workflows/minisim-test-package.yml'
   workflow_dispatch:
 
@@ -22,6 +24,9 @@ jobs:
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
+
+      - name: Verify crew catalogue transient cache
+        run: php scripts/minisim-crew-catalog-cache.test.php
 
       - name: Read plugin versions and verify package contents
         id: version
