@@ -1523,7 +1523,9 @@
           if (!mesh) return;
           if (p.kind === "plate") {
             mesh.visible = p.condition < 100 || p.breach > 0 || p.patched;
-            mesh.material.color.setHex(p.patched ? 0xffb347 : p.breach > 0 ? 0xff6555 : 0xe7bd65);
+            const leakFlow=D.breachFlow?.(p.id)||0;
+            mesh.material.color.setHex(p.patched ? 0xffb347 : leakFlow>.12&&Math.sin(now*.018)>0 ? 0x9bdcff : p.breach > 0 ? 0xff6555 : 0xe7bd65);
+            mesh.material.opacity=leakFlow>.12?.95:.72;
             mesh.scale.setScalar((0.5 + p.breach * 1.4) * (0.9 + Math.sin(now * 0.008 + p.x) * 0.08));
           } else {
             const k=p.condition/100,tripped=!!D.breakerStatus?.(p.id)?.tripped;

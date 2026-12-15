@@ -352,7 +352,15 @@
   // Actual compartments share gas and liquid inventories only through open doors.
   const DOOR_X=[-2,2];
   const VOLUMES=ROOMS.map(r=>r.x1-r.x0);
-  // Bounded gameplay velocity from a pressure-driven doorway jet.
+  // Transient flow measured by the gas solver; never persist old jets or
+  // carry them over when the player switches hulls.
+  let leakState=null, leakFlows=Object.create(null);
+  function breachFlow(id){
+    const p=part(id),entry=leakFlows[id];
+    if(leakState!==state||!p||p.kind!=="plate"||p.breach<=0||!entry)return 0;
+    return entry.rate*Math.min(1,p.breach/entry.opening);
+  }
+  // Bounded gameplay velocity from pressure-driven doorway and breach jets.
   function draftAt(x){
     if(!Number.isFinite(x))return 0;
     let speed=0;
@@ -361,6 +369,12 @@
       const d=Math.abs(x-DOOR_X[i]),flow=num(door.flow,0);
       speed+=Math.sign(flow)*Math.min(3.5,Math.max(0,Math.abs(flow)-.12)*2.1)*Math.max(0,1-d/2.2);
     });
+    const room=x < DOOR_X[0] ? 0 : x < DOOR_X[1] ? 1 : 2;
+    for(const p of state.parts){
+      if(p.kind!=="plate"||p.room!==room)continue;
+      const d=p.x-x,flow=breachFlow(p.id);
+      speed+=Math.sign(d)*Math.min(3.5,Math.max(0,flow-.12)*2.1)*Math.max(0,1-Math.abs(d)/2.2);
+    }
     return clamp(speed,-3.5,3.5);
   }
   function driftCrewX(x,dt,braced=false){
@@ -450,7 +464,7 @@
     dt=clamp(num(dt,0),0,10);
     if(!dt)return;
     const water=medium==="water",rooms=state.rooms;
-    const leaks=[0,0,0];
+    const leaks=[0,0,0],vented=[0,0,0];
     state.parts.forEach(p=>{if(p.kind==="plate")leaks[p.room]+=p.breach;});
     const n=Math.ceil(dt/.1),elapsed=dt/n;
     let changed=false;
@@ -459,7 +473,13 @@
         if(leaks[j]>0){
           changed=true;
           if(water)r.water=clamp(r.water+leaks[j]*.5*elapsed,0,1);
-          else{const keep=Math.exp(-1.5*leaks[j]*elapsed);for(const l of r.gasLayers)for(const k of GAS_KEYS)l[k]*=keep;r.smoke*=Math.exp(-leaks[j]*elapsed);}
+          else{
+            const keep=Math.exp(-1.5*leaks[j]*elapsed);
+            const inventory=(totalGas(r.gasLayers[0])+totalGas(r.gasLayers[1]))*.5*VOLUMES[j];
+            vented[j]=inventory*(1-keep)/elapsed;
+            for(const l of r.gasLayers)for(const k of GAS_KEYS)l[k]*=keep;
+            r.smoke*=Math.exp(-leaks[j]*elapsed);
+          }
         }
       });
       // A vacuum/fire-suppressed compartment cannot ignite a neighbour before its own fire is extinguished.
@@ -513,6 +533,11 @@
         }
       });
       rooms[1].water=clamp(rooms[1].water-.12*pump*elapsed,0,1);
+    }
+    leakState=state;leakFlows=Object.create(null);
+    if(!water)for(const p of state.parts){
+      if(p.kind!=="plate"||p.breach<=0||leaks[p.room]<=0)continue;
+      leakFlows[p.id]={rate:vented[p.room]*p.breach/leaks[p.room],opening:p.breach};
     }
     if(changed)dirty=true;
     saveClock+=dt;
@@ -722,7 +747,7 @@
     ship: function () { return state; },
     hit: hit,
     step: step,
-    setBulkhead,toggleBulkhead,setVent,constrainCrewX,draftAt,driftCrewX,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
+    setBulkhead,toggleBulkhead,setVent,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
     breakerStatus,resetBreaker,systemPower,
     douse: douse,
     SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, setRoomGas,

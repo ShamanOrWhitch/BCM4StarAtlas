@@ -331,3 +331,31 @@ test("decompression drafts carry free crew toward low pressure and shut off at a
  D.ship().rooms[0].air=.1;D.ship().rooms[1].air=1;D.setBulkhead(0,true);D.step(.1,"space");assert.ok(D.draftAt(-2)<-1);
  D.step(10,"space");assert.ok(Math.abs(D.draftAt(-2))<.1);
 });
+
+
+function breachFlowFixture(D,check) {
+ D.setShip({id:"breach-jet"});D.setEquipment("life",false);D.setBulkhead(0,false);D.setBulkhead(1,false);
+ D.hit({z:-1,power:60,side:"low"});D.ship().rooms[0].fire=0;
+ const inv=()=>Object.values(D.gasAt(0).inventory).reduce((a,b)=>a+b,0)*(D.ship().rooms[0].x1-D.ship().rooms[0].x0);
+ const before=inv();D.step(.1,"space");
+ check(D.draftAt(-3)<-.5,"crew moves toward nose breach");
+ check(D.draftAt(-1.9)===0,"sealed neighbouring room unaffected");
+ check(D.driftCrewX(-3,.1)<-3,"actual crew drift");
+ check(D.driftCrewX(-3,.1,true)>D.driftCrewX(-3,.1),"braced crew resists");
+ check(Math.abs(D.breachFlow("nose-low")-(before-inv())/.1)<1e-8,"measured molar loss matches jet");
+ check(D.breachFlow("nose-high")===0,"intact plate does not vent");
+ const initial=D.breachFlow("nose-low");
+ D.repair("nose-low",4);
+ check(D.breachFlow("nose-low")<initial*.1,"patch immediately restricts jet");
+ D.addToolkits(200,"test");D.repair("nose-low",4);
+ check(D.part("nose-low").breach===0&&D.breachFlow("nose-low")===0&&D.draftAt(-3)===0,"sealed plate stops jet");
+ D.hit({z:-1,power:60,side:"low"});D.ship().rooms[0].fire=0;D.step(.1,"water");
+ check(D.breachFlow("nose-low")===0&&D.draftAt(-3)===0,"flooding is not vacuum suction");
+ D.step(.1,"space");check(D.breachFlow("nose-low")>0,"space venting resumes");
+ D.step(10,"space");check(Math.abs(D.draftAt(-3))<.1,"depleted atmosphere loses suction");
+ D.setShip({id:"new-hull"});check(D.breachFlow("nose-low")===0&&D.draftAt(-3)===0,"no stale jet on ship switch");
+}
+
+test("external breach jet follows real gas loss and stops on sealing, flooding or ship switch",()=>{
+ const {D}=page();breachFlowFixture(D,(v,m)=>assert.ok(v,m));
+});
