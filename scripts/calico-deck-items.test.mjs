@@ -84,3 +84,32 @@ test("loose physical cargo follows actual signed hatch flow, preserving stock, w
  for(const file of ["calico-voyage-core.js","ship-damage-core.js"]){const source=readFileSync(new URL("../mini-sim/assets/js/"+file,import.meta.url),"utf8");vm.runInThisContext("(function(window){\n"+source+"\n})",{filename:file})(scope);}
  cargoDriftFixture(scope,(v,m)=>assert.ok(v,m));
 });
+
+
+function gateFixture(scope,check){
+ const D=scope.BCMCalicoDeckCore,C=scope.BCMCalicoDeckItems,I=scope.BCMShipDeckItems,damage=scope.BCMShipDamage;
+ damage.setShip({id:"gate-fixture"});damage.setBulkhead(0,true);damage.setBulkhead(1,true);
+ const actors=D.createWalkCrew([{id:"pilot",room:"bridge"}]),a=actors[0],start=D.walkCell(5,6),end=D.walkCell(5,7);
+ a.cell=start;a.x=start.x;a.y=start.y;
+ const item=I.createItem({id:"crate",type:"crate",cell:end}),t=C.createTransport(actors,[item],()=>{},{damage:()=>damage});
+ damage.setBulkhead(0,false);
+ check(t.orderPickup(a,item)===false,"sealed hatch rejects pickup route");
+ check(t.orderCell(a,end)===false,"sealed hatch rejects walk");
+ damage.setBulkhead(0,true);check(t.orderPickup(a,item),"open hatch permits pickup");
+ t.tick(a,.1);check(a.y>6&&a.y<7,"crew actually enters edge");
+ const mid=a.y;damage.setBulkhead(0,false);t.tick(a,.05);
+ check(a.y<mid&&a.y>6,"closing hatch retreats at walking speed");
+ for(let i=0;i<10;i++)t.tick(a,.05);
+ check(a.cell===start&&a.y===6&&!a.moving,"crew stops on original side");
+ check(item.carriedBy===null&&a.carrying===null,"no transfer through door");
+ damage.setBulkhead(0,true);check(t.orderPickup(a,item),"reopen allows retry");
+ for(let i=0;i<20;i++)t.tick(a,.05);
+ check(a.carrying===item&&a.cell===end,"pickup succeeds after reopen");
+ damage.setBulkhead(0,false);
+ check(t.orderCell(a,start)===false&&a.carrying===item,"carrier cannot cross closed hatch or lose cargo");
+}
+
+test("living deck crew and cargo obey shared physical hatch, including mid-edge closure",()=>{
+ for(const file of ["calico-voyage-core.js","ship-damage-core.js"]){const source=readFileSync(new URL("../mini-sim/assets/js/"+file,import.meta.url),"utf8");vm.runInThisContext("(function(window){\n"+source+"\n})",{filename:file})(scope);}
+ gateFixture(scope,(v,m)=>assert.ok(v,m));
+});

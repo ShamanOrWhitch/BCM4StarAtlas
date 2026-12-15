@@ -16,6 +16,7 @@
   }
   function createTransport(actors,items,onChange=()=>{},options={}){
     const blocked=c=>fixedBlocked(c)||options.blocked?.(c)===true;
+    const canCross=(a,b)=>D.passageOpen(a,b,options.damage?.());
     I.stockFromItems(items);
     const tasks=new Map(),driftProgress=new Map();
     let driftClock=0;
@@ -38,21 +39,21 @@
       if(!actors.includes(a)||!items.includes(item)||a.carrying||item.carriedBy!==null)return false;
       const source=D.walkCell(item.cell.x,item.cell.y);
       if(!source)return false;
-      const targets=blocked(source)?D.WALK_CELLS.filter(c=>Math.abs(c.x-source.x)+Math.abs(c.y-source.y)===1&&!blocked(c)): [source];
-      targets.sort((p,q)=>(D.walkPath(a.cell,p,blocked)?.length??Infinity)-(D.walkPath(a.cell,q,blocked)?.length??Infinity));
-      for(const target of targets)if(D.orderWalk(a,target,blocked)){
+      const targets=blocked(source)?D.WALK_CELLS.filter(c=>Math.abs(c.x-source.x)+Math.abs(c.y-source.y)===1&&!blocked(c)&&canCross(c,source)): [source];
+      targets.sort((p,q)=>(D.walkPath(a.cell,p,blocked,canCross)?.length??Infinity)-(D.walkPath(a.cell,q,blocked,canCross)?.length??Infinity));
+      for(const target of targets)if(D.orderWalk(a,target,blocked,canCross)){
         tasks.set(a.id,{kind:"pickup",item,target,source});return true;
       }
       return false;
     }
     function orderCell(a,cell){
-      if(!actors.includes(a)||!cell||a.carrying&&!canDrop(cell,a.carrying)||!D.orderWalk(a,cell,blocked))return false;
+      if(!actors.includes(a)||!cell||a.carrying&&!canDrop(cell,a.carrying)||!D.orderWalk(a,cell,blocked,canCross))return false;
       if(a.carrying)tasks.set(a.id,{kind:"drop",item:a.carrying,target:cell});else tasks.delete(a.id);
       return true;
     }
     // Construction deliveries alone may stack scrap at a blueprint anchor.
     function orderSupply(a,cell){
-      if(!actors.includes(a)||a.carrying?.type!=="scrap"||!canDrop(cell,a.carrying,true)||!D.orderWalk(a,cell,blocked))return false;
+      if(!actors.includes(a)||a.carrying?.type!=="scrap"||!canDrop(cell,a.carrying,true)||!D.orderWalk(a,cell,blocked,canCross))return false;
       tasks.set(a.id,{kind:"drop",item:a.carrying,target:cell,stackScrap:true});return true;
     }
     // UI delivery requests may resolve a busy cell within its own room.
@@ -77,9 +78,9 @@
     }
     function orderRack(a,cell){
       if(!actors.includes(a)||!a.carrying||!rackFree(cell,a.carrying))return false;
-      const c=D.walkCell(cell.x,cell.y),targets=D.WALK_CELLS.filter(p=>!p.door&&!blocked(p)&&Math.abs(p.x-c.x)+Math.abs(p.y-c.y)===1);
-      targets.sort((p,q)=>(D.walkPath(a.cell,p,blocked)?.length??Infinity)-(D.walkPath(a.cell,q,blocked)?.length??Infinity));
-      for(const target of targets)if(D.orderWalk(a,target,blocked)){
+      const c=D.walkCell(cell.x,cell.y),targets=D.WALK_CELLS.filter(p=>!p.door&&!blocked(p)&&canCross(p,c)&&Math.abs(p.x-c.x)+Math.abs(p.y-c.y)===1);
+      targets.sort((p,q)=>(D.walkPath(a.cell,p,blocked,canCross)?.length??Infinity)-(D.walkPath(a.cell,q,blocked,canCross)?.length??Infinity));
+      for(const target of targets)if(D.orderWalk(a,target,blocked,canCross)){
         tasks.set(a.id,{kind:"rack",item:a.carrying,target,rack:c});return true;
       }
       return false;
@@ -107,14 +108,7 @@
       if(a.moving&&a.path.length)a.path.splice(1);
       return true;
     }
-    // Map walk cells to the existing three-compartment atmosphere model.
-    // The spine is a projection, not a new gas store; room identities are
-    // shared with the schematic. Only actual signed hatch flow drives cargo.
-    function compartment(c){
-      const room=root.BCMCalicoVoyageCore?.DECK_COMPARTMENTS[c.room];
-      if(room)return ["nose","hold","stern"].indexOf(room);
-      return c.y<=6?0:c.y<=10?1:2;
-    }
+    const compartment=D.compartment;
     function flowRoutes(damage){
       const doors=damage?.ship?.()?.bulkheads;if(!doors)return [];
       const routes=[];
@@ -169,24 +163,24 @@
       if(moved)onChange(items);return moved;
     }
     function tick(a,dt){
-      D.stepWalk(a,dt,blocked);
+      D.stepWalk(a,dt,blocked,canCross);
       const task=tasks.get(a.id);if(!task||a.moving)return false;
       tasks.delete(a.id);
       if(!same(a.cell,task.target))return false;
       let changed=false;
       if(task.kind==="pickup"){
-        if(same(task.item.cell,task.source))changed=I.pickUp(a,task.item,(from,to)=>same(from,task.target)&&same(to,task.source)&&!blocked(from));
+        if(same(task.item.cell,task.source))changed=I.pickUp(a,task.item,(from,to)=>same(from,task.target)&&same(to,task.source)&&!blocked(from)&&canCross(from,to));
         else if(task.item.carriedBy===null)orderPickup(a,task.item);
       }
       if(task.kind==="rack"&&a.carrying===task.item)
-        changed=I.storeAdjacent(a,task.rack,(cell,item)=>rackFree(cell,item));
+        changed=I.storeAdjacent(a,task.rack,(cell,item)=>rackFree(cell,item)&&canCross(a.cell,cell));
       if(task.kind==="drop"&&a.carrying===task.item){
         changed=I.drop(a,task.target,(cell,item)=>canDrop(cell,item,task.stackScrap===true));
         if(!changed&&task.requested)orderDelivery(a,task.requested);
       }
       if(changed)onChange(items);return changed;
     }
-    return Object.freeze({items,orderPickup,orderCell,orderSupply,orderDelivery,orderRack,handlePick,cancel,tick,drift,canDrop,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
+    return Object.freeze({items,orderPickup,orderCell,orderSupply,orderDelivery,orderRack,handlePick,cancel,tick,drift,canDrop,canCross,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
   }
   root.BCMCalicoDeckItems=Object.freeze({initialItems,createTransport,fixedProps,fixedBlocked});
 })(typeof window!=="undefined"?window:globalThis);

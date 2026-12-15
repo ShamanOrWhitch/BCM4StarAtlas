@@ -148,7 +148,20 @@
   const WALK_CELLS=Object.freeze([...walkCells.values()]);
   function walkCell(x,y){return walkCells.get(walkKey(x,y))??null;}
   function roomCell(room){const r=WALK_ROOMS[room];return r?walkCell(Math.floor((r[0]+r[2])/2),Math.floor((r[1]+r[3])/2)):walkCell(5,9);}
-  function walkPath(from,to,blocked=()=>false){
+  // Shared projection of Hull Dive compartments onto this deck grid.
+  function compartment(c){
+    if(!c)return -1;
+    const room=root.BCMCalicoVoyageCore?.DECK_COMPARTMENTS[c.room];
+    if(room)return ["nose","hold","stern"].indexOf(room);
+    return c.y<=6?0:c.y<=10?1:2;
+  }
+  function passageOpen(from,to,damage){
+    const a=compartment(from),b=compartment(to),doors=damage?.ship?.()?.bulkheads;
+    if(a<0||b<0||!doors)return true;
+    for(let i=Math.min(a,b);i<Math.max(a,b);i++)if(doors[i]?.open===false)return false;
+    return true;
+  }
+  function walkPath(from,to,blocked=()=>false,canCross=()=>true){
     const a=from&&walkCell(from.x,from.y),b=to&&walkCell(to.x,to.y);
     if(!a||!b||blocked(b))return null;
     const queue=[a],prev=new Map([[walkKey(a.x,a.y),null]]);
@@ -161,7 +174,7 @@
       }
       for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
         const n=walkCell(c.x+dx,c.y+dy);
-        if(!n||blocked(n)||prev.has(walkKey(n.x,n.y)))continue;
+        if(!n||blocked(n)||!canCross(c,n)||prev.has(walkKey(n.x,n.y)))continue;
         prev.set(walkKey(n.x,n.y),key);queue.push(n);
       }
     }
@@ -177,13 +190,13 @@
       return {id:p.id,index,cell,x:cell.x,y:cell.y,path:[],moving:false};
     }).filter(Boolean);
   }
-  function orderWalk(actor,to,blocked){
-    const path=walkPath(actor.cell,to,blocked);
+  function orderWalk(actor,to,blocked,canCross=()=>true){
+    const path=walkPath(actor.cell,to,blocked,canCross);
     if(path===null)return false;
     // If the current edge has been entered, finish that edge before turning.
     // Reversing along it is also safe; never jump across a room boundary.
     if(actor.path.length&&(actor.x!==actor.cell.x||actor.y!==actor.cell.y)){
-      const edge=actor.path[0],next=blocked?.(edge)?null:walkPath(edge,to,blocked);
+      const edge=actor.path[0],next=blocked?.(edge)||!canCross(actor.cell,edge)?null:walkPath(edge,to,blocked,canCross);
       if(next!==null){actor.path=[edge,...next];actor.moving=true;return true;}
     }
     if(actor.x!==actor.cell.x||actor.y!==actor.cell.y){
@@ -192,11 +205,11 @@
     actor.path=path;actor.x=actor.cell.x;actor.y=actor.cell.y;actor.moving=path.length>0;
     return true;
   }
-  function stepWalk(actor,dt,blocked=()=>false){
+  function stepWalk(actor,dt,blocked=()=>false,canCross=()=>true){
     let budget=Math.max(0,Math.min(.25,Number(dt)||0))*3;
     while(budget>0&&actor.path.length){
       const next=actor.path[0];
-      if(blocked(next)){
+      if(blocked(next)||next!==actor.cell&&!canCross(actor.cell,next)){
         // A new obstacle may appear while Crew is between cells. Retreat
         // along the entered edge at walking speed, never teleport.
         if(next!==actor.cell&&(actor.x!==actor.cell.x||actor.y!==actor.cell.y)&&!blocked(actor.cell)){
@@ -286,7 +299,7 @@
   root.BCMCalicoDeckCore = Object.freeze({
     DECK_FINISH,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,
     DECK_PROPS,DECK_PROP_FILES,propBlocked,livingCameraSpan,crewScreenScale,
-    WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,walkPath,createWalkCrew,orderWalk,stepWalk,
+    WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,compartment,passageOpen,walkPath,createWalkCrew,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare
   });
 })(typeof window !== "undefined" ? window : globalThis);

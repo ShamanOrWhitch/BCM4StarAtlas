@@ -8,11 +8,14 @@
   function createConstruction(grid,items,transport,onChange=()=>{}){
     const jobs=new Map();
     const blocked=c=>C.fixedBlocked(c)||B.isOccupied(grid,c);
+    const canCross=(a,b)=>transport.canCross?.(a,b)!==false;
+    const walkPath=(a,b,stop)=>D.walkPath(a,b,stop,canCross);
+    const orderWalk=(a,b,stop)=>D.orderWalk(a,b,stop,canCross);
     const floor=(type)=>items.filter(i=>i.type===type&&i.carriedBy===null);
     const atSite=(i,s)=>same(i.cell,s.cell);
     const workCells=s=>grid.cells.filter(c=>!blocked(c)&&!c.door&&!s.cells.some(p=>same(p,c))&&s.cells.some(p=>adjacent(p,c)));
-    function sorted(a,cells){return cells.map(c=>({c,n:D.walkPath(a.cell,c,blocked)?.length??Infinity})).filter(x=>Number.isFinite(x.n)).sort((p,q)=>p.n-q.n||p.c.y-q.c.y||p.c.x-q.c.x).map(x=>x.c);}
-    function approach(a,s){if(workCells(s).some(c=>same(c,a.cell)))return true;for(const c of sorted(a,workCells(s)))if(D.orderWalk(a,c,blocked))break;return false;}
+    function sorted(a,cells){return cells.map(c=>({c,n:walkPath(a.cell,c,blocked)?.length??Infinity})).filter(x=>Number.isFinite(x.n)).sort((p,q)=>p.n-q.n||p.c.y-q.c.y||p.c.x-q.c.x).map(x=>x.c);}
+    function approach(a,s){if(workCells(s).some(c=>same(c,a.cell)))return true;for(const c of sorted(a,workCells(s)))if(orderWalk(a,c,blocked))break;return false;}
     function inFootprint(s,cell){return s.cells.some(c=>same(c,cell));}
     function occupants(s){return grid.crew.filter(a=>inFootprint(s,a.cell));}
     // A blueprint must not solidify around a crew member. Idle crew who
@@ -32,11 +35,11 @@
         // Do not park in the only exit available to another occupant.
         const leavesExit=target=>occupants(s).filter(b=>b!==a&&b!==worker&&!b.moving).every(b=>{
           const stops=c=>blocked(c)||same(c,target)||grid.crew.some(other=>other!==a&&other!==b&&!inFootprint(s,other.cell)&&same(other.cell,c));
-          return candidates.some(c=>!same(c,target)&&D.walkPath(b.cell,c,stops)!==null);
+          return candidates.some(c=>!same(c,target)&&walkPath(b.cell,c,stops)!==null);
         });
-        const routes=candidates.map(c=>({c,path:D.walkPath(a.cell,c,escapeBlocked)}))
+        const routes=candidates.map(c=>({c,path:walkPath(a.cell,c,escapeBlocked)}))
           .filter(r=>r.path!==null&&leavesExit(r.c)).sort((p,q)=>Number(p.c.room!==room)-Number(q.c.room!==room)||p.path.length-q.path.length||p.c.y-q.c.y||p.c.x-q.c.x);
-        for(const {c} of routes)if(D.orderWalk(a,c,escapeBlocked))break;
+        for(const {c} of routes)if(orderWalk(a,c,escapeBlocked))break;
       }
       return occupants(s);
     }
@@ -123,7 +126,7 @@
         }
         const input=floor(recipe.input).find(i=>workCells(s).some(c=>same(i.cell,c))&&!grid.crew.some(b=>b!==a&&transport.task(b)?.item===i));
         if(!input){j.phase="fetch-input";j.work=0;if(!source(a,recipe.input,s))j.reason="missing-ore";return;}
-        if(!same(a.cell,input.cell)){j.phase="approach-workbench";D.orderWalk(a,D.walkCell(input.cell.x,input.cell.y),blocked);return;}
+        if(!same(a.cell,input.cell)){j.phase="approach-workbench";orderWalk(a,D.walkCell(input.cell.x,input.cell.y),blocked);return;}
         j.phase="manufacture";j.work=Math.min(recipe.seconds,j.work+dt);
         if(j.work>=recipe.seconds){const output=B.manufacture(a,s,input);if(output){j.productId=output.id;onChange();transport.orderPickup(a,output);}else j.reason="supply-cell";}
         return;
@@ -147,7 +150,7 @@
         const delivered=floor("water").find(i=>workCells(s).some(c=>same(c,i.cell)));
         if(delivered){
           const target=D.walkCell(delivered.cell.x,delivered.cell.y);
-          if(!same(a.cell,target)){D.orderWalk(a,target,blocked);return;}
+          if(!same(a.cell,target)){orderWalk(a,target,blocked);return;}
           if(B.water(s,delivered)){onChange();return;}
         }
         source(a,"water",s);return;

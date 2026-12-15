@@ -1135,6 +1135,15 @@
         const floor=new T.Mesh(g,material);scene.add(floor);return floor;
       }
       const floor=makeFloor(floorVerts,floorMat);makeFloor(doorVerts,doorMat);
+      // Physical barrier at each projected shared-hatch boundary, using
+      // the same edge predicate as Crew and cargo. No additional gas state.
+      const pressureGates=[];
+      for(const c of deck.WALK_CELLS)for(const [dx,dy] of [[1,0],[0,1]]){
+        const n=deck.walkCell(c.x+dx,c.y+dy);if(!n||deck.compartment(c)===deck.compartment(n))continue;
+        const p=pos(c.x+dx*.5,c.y+dy*.5);
+        const mesh=box(dx?wallThickness:cellX,wallHeight,dy?wallThickness:cellZ,wallEdge,p.x,p.y+wallHeight/2,p.z);
+        mesh.visible=false;pressureGates.push({c,n,mesh});
+      }
       if(!cargo||!builds||!live)throw Error("Deck item/build modules not loaded");
       loadItems();
       const roster=session.roster(),crew=session.voyage().crew;
@@ -1147,7 +1156,7 @@
         }
       }
       const rackAt=c=>grid.sites.find(s=>s.type==="rack"&&s.status==="built"&&s.cell.x===c.x&&s.cell.y===c.y);
-      if(!transport)transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c),storage:c=>!!rackAt(c),anchored:c=>grid.sites.some(s=>s.cells.some(p=>p.x===c.x&&p.y===c.y))});
+      if(!transport)transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c),storage:c=>!!rackAt(c),damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId),anchored:c=>grid.sites.some(s=>s.cells.some(p=>p.x===c.x&&p.y===c.y))});
       if(!construction)construction=live.createConstruction(grid,items,transport,saveItems);
       function showStock(){
         const text=Object.entries(transport.stock()).map(([k,n])=>names[k]+": "+n).join(" · ");if(inventory.textContent!==text)inventory.textContent=text;
@@ -1466,7 +1475,9 @@
           }
           syncCargo(true);
         }
-        const shifted=transport.drift(elapsed,window.BCMCalicoVoyageHost?.damage(session.shipId));
+        const damage=window.BCMCalicoVoyageHost?.damage(session.shipId);
+        for(const gate of pressureGates)gate.mesh.visible=!deck.passageOpen(gate.c,gate.n,damage);
+        const shifted=transport.drift(elapsed,damage);
         if(shifted)status.textContent="Разгерметизация · груз смещён: "+shifted;
         const previous=actors.map(a=>({x:a.x,y:a.y}));
         for(const actor of construction.advanceFrame(elapsed)){
