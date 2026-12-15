@@ -318,3 +318,40 @@ test("medium lookahead scores safe plate supply above a trapped extra chip",asyn
   const base={at:0,fragile:0},mem=new Map();
   assert.ok(score(safe,base,mem)>score(jam,base,mem),"collecting a chip must not outweigh losing the remaining rock supply");
 });
+
+test("circuit estimate reserves distinct movable rocks and rejects lower or jammed supply",async()=>{
+  const {circuitAssignmentCost}=await import("../tools/supaflex/circuit-reserve.mjs");
+  const make=rows=>core.createBoard({sides:[rows,null]});
+  const b=make(["#############","#@     D E  #","# o  _  _   #","#############"]);
+  assert.equal(circuitAssignmentCost(b,core.roomRect(b),999),103,"one rock cannot supply two plates");
+  const two=make(["#############","#@     D E  #","# o  _  _ o #","#############"]);
+  assert.equal(circuitAssignmentCost(two,core.roomRect(two),999),5);
+  const jam=make(["#############","#@     D E  #","# oo _  _   #","#############"]);
+  assert.equal(circuitAssignmentCost(jam,core.roomRect(jam),999),200,"paired rocks on solid floor cannot supply plates");
+  const low=make(["#############","#@  _ D E   #","# o         #","#############"]);
+  assert.equal(circuitAssignmentCost(low,core.roomRect(low),999),100,"a rock cannot climb up to its plate");
+  two.disks=1;
+  assert.equal(circuitAssignmentCost(two,core.roomRect(two),999),999,"explosives keep conservative old estimate");
+});
+test("world seed 1 room 13 medium player powers both plates without a replay at virtual real-input pace",async()=>{
+  const {choose,timedChoice,features,browserProgress}=await import("../tools/supaflex/critic.mjs");
+  const {createStepper}=await import("../mini-sim/first-planet/src/game/supaflex/input.ts");
+  const seed=2654463878,room=boardRooms(seed)[12];
+  assert.equal(room.variant,"g3-26036m");
+  const {sides,need,rollRight}=room;
+  const board=core.createBoard({sides,need,rollRight});
+  const rand=rng(seed),prof={...PROFILES.medium,hesitate:0};
+  const mem={visits:new Map(),fragile:features(board).fragile},clock={now:0,stepper:createStepper()};
+  let best=browserProgress(board),since=0,moves=0;
+  for(;moves<60&&board.state==="play";moves++){
+    const c=choose(board,prof,mem,rand),p=board.player,k=p.side+":"+p.x+":"+p.y;
+    timedChoice(board,c.dir,clock,250);
+    mem.visits.set(k,(mem.visits.get(k)||0)+1);
+    const pr=browserProgress(board);
+    if(pr>best){best=pr;since=0;mem.visits.clear();}
+    else if(++since>60)break;
+  }
+  assert.equal(board.state,"won",JSON.stringify({moves,player:board.player,features:features(board)}));
+  assert.equal(features(board).platesOn,2);
+  assert.ok(moves>0&&moves<60);
+});
