@@ -295,7 +295,7 @@ export function DesertIsland({
   const lastPage = talk ? talk.i >= talk.pages.length - 1 : false;
 
   return (
-    <main data-island-input={inputKind} className="relative h-dvh w-full overflow-hidden bg-bg text-fg">
+    <main data-island-input={inputKind} data-island-planet={look.id} data-island-phase={phase} data-island-ready={ready && !!worldRef.current && live ? "true" : "false"} className="relative h-dvh w-full overflow-hidden bg-bg text-fg">
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
       {error ? (
         <p className="absolute inset-x-4 top-6 z-20 rounded-xl bg-surface p-4 text-sm">{error}</p>

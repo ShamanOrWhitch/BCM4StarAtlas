@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 15.12 — 0.17.359: Tower cycle timeout traced to gate-only planet title/Start checks: real Tower entry initializes phase play. Persistent island planet/phase/ready markers on main (source + exact served JS patch); readiness requires live ready world, correct Akenat, visible host, hidden Tower, nonzero canvas and actual HUD, no second Start. New predicate 10/10 isolated state checks; bundle syntax PASS; browser/full native build pending (shell DNS unavailable). 0.17.358 A3 and SupaFlex seed 1 CI queued; no closure claimed. AUDIO FREEZE.
+
 - 15.12 — 0.17.358: BUG-065 A3 browser probe no longer clicks Settings help after setting its keyboard baseline (real click selects mouse). Open help first, release pointer lock, position cursor, send real Playwright key, then compare 5/40px motion; original exact sequence/count/hint assertions retained, added explicit small-motion keyboard assertion. Actual input-device.js with deterministic clock/events reproduced CI RED (mouse seq3/3/3) → GREEN (keyboard seq4/4, mouse seq5). No input threshold/runtime or audio change; real Chromium rerun pending. Tower cycle and Ring boss acceptance still open. AUDIO FREEZE.
 
 - 15.12 — 0.17.357: First Planet package PWA tests now use an empty temporary workspace by default, not the real Desert Island site.json/public card. All original assertions retained; explicit game workspace identity test added. Eight failing CI scenarios reproduced RED 0/8 → GREEN 8/8 against the actual shared module with an isolated FS/Buffer model; native Node/CI still pending. No production PWA/auth settings changed. Remaining missing-template/auth-env tests open. AUDIO FREEZE.

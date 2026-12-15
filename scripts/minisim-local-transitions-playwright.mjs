@@ -302,19 +302,18 @@ try {
   await page.waitForFunction(() => {
     const towerRoot = document.querySelector(".bcm-tower");
     const host = document.querySelector(".bcm-first-planet-host");
-    const canvas = host?.querySelector("main[data-island-input] canvas");
-    const ready = host?.querySelector('[data-bcm-planet="akenat"]');
+    const island = host?.querySelector('main[data-island-input][data-island-planet="akenat"][data-island-phase="play"][data-island-ready="true"]');
+    const canvas = island?.querySelector("canvas");
     return !!host && !host.hidden && !!towerRoot?.hidden &&
       !host.classList.contains("is-preloading") &&
       window.BCMMiniSimSession?.currentLocation === "first-planet" &&
-      !!ready && !!canvas && canvas.width > 0 && canvas.height > 0;
+      !!island && !!canvas && canvas.width > 0 && canvas.height > 0;
   }, null, { timeout: 90000 });
   const host = page.locator(".bcm-first-planet-host");
-  await host.getByText("Меши на острове.", { exact: true }).waitFor({state:"visible", timeout:20000});
-  await host.getByRole("button", {name:"Start", exact:true}).click();
+  // Tower entry starts directly in play; a second Start click would be a regression.
   await host.getByRole("button", {name:"Start", exact:true}).waitFor({state:"detached", timeout:20000});
   await host.getByText(/Монеты \d+/).first().waitFor({state:"visible", timeout:20000});
-  check("First Planet mounted using the local repository bundle and entered playable HUD", true);
+  check("First Planet mounted using the local repository bundle and entered playable HUD directly from Tower", true);
   check("First Planet received original Tower seed and local MULTI mode",
     await page.evaluate(({seed,mode}) => window.BCMMiniSimSession?.mode === mode &&
       Number(window.BCMMiniSimSession?.locationSeeds?.tower) === seed,

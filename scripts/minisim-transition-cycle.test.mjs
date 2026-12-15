@@ -56,8 +56,14 @@ test("transition probe reads actual Tower detail and verifies a live rendered is
   assert.match(runner,/baseline\.crewIds\.every\(id => planetContext\.crew\.some/);
   assert.match(runner,/!!towerRoot\?\.hidden/);
   assert.match(runner,/canvas\.width > 0 && canvas\.height > 0/);
-  assert.match(runner,/getByText\("Меши на острове\."/);
-  assert.match(runner,/getByRole\("button", \{name:"Start", exact:true\}\)\.click/);
+  const island=await read("mini-sim/first-planet/src/components/desert-island.tsx");
+  const bundle=await read("mini-sim/first-planet/wp-dist/first-planet.js");
+  assert.match(island,/returnPoint \|\| context\.entryMode === "tower" \? "play" : "gate"/);
+  assert.match(island,/data-island-planet=\{look\.id\} data-island-phase=\{phase\} data-island-ready=\{ready && !!worldRef\.current && live \? "true" : "false"\}/);
+  assert.match(bundle,/"data-island-planet":m\.id,"data-island-phase":T,"data-island-ready":k&&!!y\.current&&t\?`true`:`false`/);
+  assert.match(runner,/data-island-planet="akenat"\]\[data-island-phase="play"\]\[data-island-ready="true"/);
+  assert.match(runner,/getByRole\("button", \{name:"Start", exact:true\}\)\.waitFor\(\{state:"detached"/);
+  assert.doesNotMatch(runner,/host\.getByRole\("button", \{name:"Start", exact:true\}\)\.click/);
   assert.match(runner,/getByText\(\/Монеты/);
 });
 
@@ -119,3 +125,19 @@ async function phaseArrivalFixture(loader, phaseSource, check) {
 test("committed Tower arrival records a nonlinear world phase, never preload or failed mount",async()=>{
   await phaseArrivalFixture(await read("mini-sim/first-planet/loader.js"),await read("mini-sim/assets/js/planet-phases.js"),(value,message)=>assert.ok(value,message));
 });
+
+function testReadiness(runner, assert) {
+  const start=runner.indexOf('    const towerRoot = document.querySelector',runner.indexOf("// A private steering probe"));
+  const end=runner.indexOf("\n  }, null",start);
+  assert.ok(start>=0 && end>start);
+  const ready=new Function("document","window",runner.slice(start,end));
+  const check=(overrides={})=>{
+    const state={planet:"akenat",phase:"play",ready:"true",hostHidden:false,towerHidden:true,preloading:false,location:"first-planet",width:800,height:600,...overrides};
+    const island={querySelector:sel=>sel==="canvas"?{width:state.width,height:state.height}:null};
+    const host={hidden:state.hostHidden,classList:{contains:()=>state.preloading},querySelector:sel=>sel.includes('data-island-planet="'+state.planet+'"')&&sel.includes('data-island-phase="'+state.phase+'"')&&sel.includes('data-island-ready="'+state.ready+'"')?island:null};
+    return ready({querySelector:sel=>sel===".bcm-tower"?{hidden:state.towerHidden}:host},{BCMMiniSimSession:{currentLocation:state.location}});
+  };
+  assert.equal(check(),true);
+  for(const state of [{phase:"gate"},{ready:"false"},{planet:"orbis"},{hostHidden:true},{towerHidden:false},{preloading:true},{location:"tower"},{width:0},{height:0}]) assert.equal(check(state),false,JSON.stringify(state));
+}
+test("Tower readiness rejects a wrong, loading, gated or hidden surface", async () => {testReadiness(await read("scripts/minisim-local-transitions-playwright.mjs"),assert);});
