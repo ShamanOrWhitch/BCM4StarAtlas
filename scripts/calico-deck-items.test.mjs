@@ -113,3 +113,32 @@ test("living deck crew and cargo obey shared physical hatch, including mid-edge 
  for(const file of ["calico-voyage-core.js","ship-damage-core.js"]){const source=readFileSync(new URL("../mini-sim/assets/js/"+file,import.meta.url),"utf8");vm.runInThisContext("(function(window){\n"+source+"\n})",{filename:file})(scope);}
  gateFixture(scope,(v,m)=>assert.ok(v,m));
 });
+
+
+function hatchOrderFixture(scope,check){
+ const D=scope.BCMCalicoDeckCore,C=scope.BCMCalicoDeckItems,damage=scope.BCMShipDamage;
+ damage.setShip({id:"hatch-action"});damage.setEquipment("life",false);damage.setBulkhead(0,false);damage.ship().rooms[1].air=.1;
+ const actors=D.createWalkCrew([{id:"pilot",room:"bridge"}]),a=actors[0],events=[];
+ const t=C.createTransport(actors,[],()=>{},{damage:()=>damage,onHatch:v=>events.push(v)});
+ const near=D.walkCell(5,6),far=D.walkCell(5,7);
+ check(t.orderHatch?.(a,near,far)===true,"reachable hatch receives walk order");
+ check(damage.ship().bulkheads[0].open===false&&events.length===0,"no remote operation");
+ for(let i=0;i<100;i++)t.tick(a,.1);
+ check(a.cell===near&&damage.ship().bulkheads[0].open,"arrived crew opens shared door");
+ check(events.length===1&&events[0].pressure>25&&events[0].open,"pressure warning from actual gas");
+ check(t.orderHatch(a,near,far),"close order accepted");
+ t.tick(a,.1);check(!damage.ship().bulkheads[0].open&&events.length===2,"nearby crew closes hatch");
+ check(t.orderHatch(a,near,far),"second open order accepted");
+ damage.setBulkhead(0,true);t.tick(a,.1);
+ check(damage.ship().bulkheads[0].open&&events.length===2,"stale order never reverses current state");
+ check(t.orderHatch(a,near,far),"pending close accepted");t.cancel(a);t.tick(a,.1);
+ check(damage.ship().bulkheads[0].open,"cancelled order cannot close");
+ check(t.orderHatch(a,near,far),"pending old hull action");
+ damage.setShip({id:"another-hull"});t.tick(a,.1);
+ check(damage.ship().bulkheads[0].open&&events.length===2,"old hull order cannot mutate new hull");
+}
+
+test("crew operates physical hatch only after reaching its side; stale, cancelled and other-hull orders are safe",()=>{
+ for(const file of ["calico-voyage-core.js","ship-damage-core.js"]){const source=readFileSync(new URL("../mini-sim/assets/js/"+file,import.meta.url),"utf8");vm.runInThisContext("(function(window){\n"+source+"\n})",{filename:file})(scope);}
+ hatchOrderFixture(scope,(v,m)=>assert.ok(v,m));
+});

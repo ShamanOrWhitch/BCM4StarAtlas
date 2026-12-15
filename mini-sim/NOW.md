@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 15.12 — 0.17.352: Calico living deck physical hatch controls via scene marker and selected Crew walk order (mouse/touch/gamepad cursor); no remote toggle, actual shared pressure warning on opening, cancellation/stale/other-hull action guards. Isolated JS RED → GREEN (12 checks), syntax PASS. Marker hit targets and browser/mobile acceptance pending; still shared three-compartment projection. AUDIO FREEZE.
+
 - 15.12 — 0.17.351: living Calico deck now shares physical hull hatch constraints between Crew orders, construction routing, cargo flow and visible gate barriers. Mid-edge closure causes walking retreat, cannot pick up/store through closed hatch; reopen permits retry. Existing compartment projection retained. Isolated JS RED → GREEN (10 checks), syntax PASS; native Node/browser and in-scene hatch controls pending. AUDIO FREEZE.
 
 - 15.12 — 0.17.350: Calico loose physical cargo moves cell-by-cell along actual signed shared hatch flow, reverses with pressure, stops at sealed hatches, obstacles, crew and reserved build sites; held/racked cargo stays put, heavier stacks slower, canonical stock conserved and saved. Pickup re-targets a shifted item on arrival. Existing three-compartment deck projection, not per-room CFD; no exterior breach projection or continuous sliding yet. Isolated JS RED → GREEN (9 checks), voyage syntax PASS; native Node/browser pending. AUDIO FREEZE.

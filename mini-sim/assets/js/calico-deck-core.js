@@ -155,6 +155,11 @@
     if(room)return ["nose","hold","stern"].indexOf(room);
     return c.y<=6?0:c.y<=10?1:2;
   }
+  function hatchIndex(from,to){
+    if(!from||!to||Math.abs(from.x-to.x)+Math.abs(from.y-to.y)!==1)return -1;
+    const a=compartment(walkCell(from.x,from.y)),b=compartment(walkCell(to.x,to.y));
+    return a>=0&&b>=0&&Math.abs(a-b)===1?Math.min(a,b):-1;
+  }
   function passageOpen(from,to,damage){
     const a=compartment(from),b=compartment(to),doors=damage?.ship?.()?.bulkheads;
     if(a<0||b<0||!doors)return true;
@@ -299,7 +304,7 @@
   root.BCMCalicoDeckCore = Object.freeze({
     DECK_FINISH,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,
     DECK_PROPS,DECK_PROP_FILES,propBlocked,livingCameraSpan,crewScreenScale,
-    WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,compartment,passageOpen,walkPath,createWalkCrew,orderWalk,stepWalk,
+    WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,compartment,hatchIndex,passageOpen,walkPath,createWalkCrew,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare
   });
 })(typeof window !== "undefined" ? window : globalThis);

@@ -85,6 +85,18 @@
       }
       return false;
     }
+    // A hatch is operated from either reachable side, never remotely.
+    function orderHatch(a,from,to){
+      if(!actors.includes(a)||a.carrying)return false;
+      const index=D.hatchIndex(from,to),damage=options.damage?.(),door=damage?.ship?.()?.bulkheads?.[index];
+      if(index<0||!door||typeof damage.setBulkhead!=="function")return false;
+      const candidates=[from,to].map(c=>D.walkCell(c.x,c.y)).filter(c=>c&&!blocked(c));
+      candidates.sort((p,q)=>(D.walkPath(a.cell,p,blocked,canCross)?.length??Infinity)-(D.walkPath(a.cell,q,blocked,canCross)?.length??Infinity));
+      for(const target of candidates)if(D.orderWalk(a,target,blocked,canCross)){
+        tasks.set(a.id,{kind:"hatch",index,target,open:!door.open,ship:damage.ship()});return true;
+      }
+      return false;
+    }
     function handlePick(selected,slot,{cell,crewHit,crewDirect=false,cellIntent=false,itemHit}={}){
       const actor=actors.find(a=>a.id===selected[slot]);
       const selectable=crewHit&&actors.includes(crewHit)&&selected[1-slot]!==crewHit.id;
@@ -168,6 +180,14 @@
       tasks.delete(a.id);
       if(!same(a.cell,task.target))return false;
       let changed=false;
+      if(task.kind==="hatch"){
+        const damage=options.damage?.(),door=damage?.ship?.()?.bulkheads?.[task.index];
+        if(a.carrying||damage?.ship?.()!==task.ship||!door)return false;
+        if(door.open===task.open)return false;
+        const pressure=Math.abs((damage.gasAt?.(task.index)?.pressureKPa||0)-(damage.gasAt?.(task.index+1)?.pressureKPa||0));
+        if(damage.setBulkhead(task.index,task.open))options.onHatch?.({actor:a,index:task.index,open:task.open,pressure});
+        return false;
+      }
       if(task.kind==="pickup"){
         if(same(task.item.cell,task.source))changed=I.pickUp(a,task.item,(from,to)=>same(from,task.target)&&same(to,task.source)&&!blocked(from)&&canCross(from,to));
         else if(task.item.carriedBy===null)orderPickup(a,task.item);
@@ -180,7 +200,7 @@
       }
       if(changed)onChange(items);return changed;
     }
-    return Object.freeze({items,orderPickup,orderCell,orderSupply,orderDelivery,orderRack,handlePick,cancel,tick,drift,canDrop,canCross,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
+    return Object.freeze({items,orderPickup,orderCell,orderSupply,orderDelivery,orderRack,orderHatch,handlePick,cancel,tick,drift,canDrop,canCross,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
   }
   root.BCMCalicoDeckItems=Object.freeze({initialItems,createTransport,fixedProps,fixedBlocked});
 })(typeof window!=="undefined"?window:globalThis);
