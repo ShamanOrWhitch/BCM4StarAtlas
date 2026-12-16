@@ -11,6 +11,7 @@ on:
       - 'scripts/ring-shockwave-probe.mjs'
       - 'mini-sim/first-planet/src/components/desert-island.tsx'
       - 'mini-sim/first-planet/.grok/**'
+      - 'scripts/warp-grid-frame-cost-probe.mjs'
 permissions:
   contents: read
 jobs:
@@ -86,6 +87,8 @@ jobs:
             child: scripts/bboy-room-probe.mjs
           - name: ring-shockwave
             child: scripts/ring-shockwave-probe.mjs
+          - name: station-frame-cost
+            child: scripts/warp-grid-frame-cost-probe.mjs
     name: Chromium ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4

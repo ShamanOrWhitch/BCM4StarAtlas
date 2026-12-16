@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.393",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.394",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.393",
+      title: "SPACE LABYRINTH — 0.17.394",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -7555,6 +7555,7 @@
       }
     };
     window.BCMiniSimAPI.getRuntime = () => ({ renderer, scene, camera, ship, THREE: window.THREE, root, running,
+      yardLoad: { ...yardLoadState, failed: yardLoadState.failed.slice() },
       damageClockActive: !!document.getElementById("bcm-hull-dive") || (running && !externalPause && !settings.open && !transitionBusy) });
     window.BCMiniSimAPI.getTacticalState = () => ({active:tactics.active,selected:tactics.selected,target:tactics.target?{...tactics.target}:null,state:tactics.state,route:tactics.route.map(o=>({...o})),orders:tactics.orders.map(o=>({...o})),objects:tactics.snapshot?.objects.map(o=>({...o}))||[]});
     window.BCMiniSimAPI.getVoyageShip = () => ({ id: chosenFlight.id, name: chosenFlight.name });
@@ -7636,6 +7637,7 @@
 
   const asteroidBerths = [];
   const dockedShips = [];
+  const yardLoadState = {total:0,loaded:0,failed:[],done:false};
   const rainbowHulls = [];
   let activeCamoHull = null;
   let shipRig = null;
@@ -8548,6 +8550,10 @@
       controlsFile: spec.controlsFile || "",
       index
     }));
+    yardLoadState.total=yard.length;
+    yardLoadState.loaded=0;
+    yardLoadState.failed=[];
+    yardLoadState.done=false;
     const ensureLoader = () => new Promise((resolve, reject) => {
       if (window.THREE && window.THREE.GLTFLoader) {
         resolve(window.THREE.GLTFLoader);
@@ -8578,12 +8584,14 @@
     ensureLoader().then((Loader) => {
       let index = 0;
       const next = () => {
-        if (index >= yard.length || miniSimReleased) return;
+        if (miniSimReleased) return;
+        if (index >= yard.length) { yardLoadState.done=true; return; }
         const spec = yard[index];
         index += 1;
         const place = spec.index;
         const url = assetUrl(spec.parkedFile);
         if (!url) {
+          yardLoadState.failed.push(spec.id);
           console.warn("BCM parked ship asset missing:", spec.parkedFile);
           next();
           return;
@@ -8591,6 +8599,7 @@
         const loader = new Loader();
         loader.load(url, (gltf) => {
           const hull = gltf && (gltf.scene || (gltf.scenes && gltf.scenes[0]));
+          if (miniSimReleased) { if (hull) disposeFlightVisual(hull); return; }
           if (hull && scene) {
             fit(hull, spec.displayLength, spec.parkedFile);
             const pivot = new THREE.Group();
@@ -8624,15 +8633,22 @@
               controlsFile: spec.controlsFile || "",
               yardLod
             });
-          }
+            yardLoadState.loaded++;
+          } else { yardLoadState.failed.push(spec.id); }
           window.setTimeout(next, 120);
         }, undefined, () => {
+          if (miniSimReleased) return;
+          yardLoadState.failed.push(spec.id);
           console.warn("BCM parked ship load failed:", spec.parkedFile);
           window.setTimeout(next, 40);
         });
       };
       next();
-    }).catch((error) => console.warn("BCM ship yard skipped:", error));
+    }).catch((error) => {
+      yardLoadState.failed.push(...yard.map(spec=>spec.id));
+      yardLoadState.done=true;
+      console.warn("BCM ship yard skipped:", error);
+    });
   }
 
   function startSim() {
@@ -8681,7 +8697,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.393") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.394") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

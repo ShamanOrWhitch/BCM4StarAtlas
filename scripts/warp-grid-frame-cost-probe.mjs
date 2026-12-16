@@ -32,18 +32,20 @@ page.on("request", (request) => {
 });
 page.on("pageerror", (error) => report.errors.push(error.message));
 
-async function frames(auditDraws = false) {
-  return page.evaluate((auditDraws) => new Promise((resolve, reject) => {
+async function frames(auditDraws = false, waitYard = false) {
+  return page.evaluate(({auditDraws,waitYard}) => new Promise((resolve, reject) => {
     const { renderer, scene, camera } = window.BCMiniSimAPI.getRuntime();
     const render = renderer.render;
     const totals = [];
     const field = [];
     let start = 0;
-    let peak = -1, peakDraws = [], peakAttributed = 0;
+    let peak = -1, peakDraws = [], peakAttributed = 0, peakYard = null;
+    const yardAtStart=window.BCMiniSimAPI.getRuntime().yardLoad;
+    let yardCompleteAt=null;
     const timeout = setTimeout(() => {
       renderer.render = render;
-      reject(new Error(`Only ${totals.length} scene frames reached the sampler in 90 seconds`));
-    }, 90000);
+      reject(new Error(`Scene sampler timeout: ${totals.length} frames; yard=${JSON.stringify(window.BCMiniSimAPI.getRuntime().yardLoad)}`));
+    }, waitYard ? 150000 : 90000);
     renderer.render = function (s, c) {
       if (s !== scene || c !== camera) return render.call(renderer,s,c);
       // Attribute the actual renderer triangle deltas during this station
@@ -77,6 +79,7 @@ async function frames(auditDraws = false) {
       finally { for(const [obj,before,after] of saved){obj.onBeforeRender=before;obj.onAfterRender=after;} }
       if(auditDraws&&renderer.info.render.triangles>peak){
         peak=renderer.info.render.triangles;
+        peakYard=window.BCMiniSimAPI.getRuntime().yardLoad ?? null;
         const sorted=[...costs].sort((a,b)=>b[1]-a[1]);
         peakAttributed=sorted.reduce((n,x)=>n+x[1],0);
         peakDraws=sorted.slice(0,12).map(([name,triangles])=>({name,triangles}));
@@ -92,7 +95,10 @@ async function frames(auditDraws = false) {
         triangles += count / 3 * (mesh.isInstancedMesh ? mesh.count : 1);
       });
       field.push(triangles);
-      if (totals.length < 8 || now - start < 1600) return;
+      const yardAtEnd=window.BCMiniSimAPI.getRuntime().yardLoad;
+      if (waitYard && yardAtEnd?.done && yardCompleteAt===null) yardCompleteAt=now;
+      if (totals.length < 8 || now - start < 1600 ||
+          (waitYard && (yardCompleteAt===null || now-yardCompleteAt<1600))) return;
       clearTimeout(timeout);
       renderer.render = render;
       const sorted = totals.slice().sort((a, b) => a - b);
@@ -102,10 +108,11 @@ async function frames(auditDraws = false) {
         fieldTriangles: Math.max(...field),
         fps: +((totals.length - 1) * 1000 / (now - start)).toFixed(2),
         frames: totals.length,
-        ...(auditDraws ? { peakDraws, peakAttributed, peakUnattributed: Math.max(0,peak-peakAttributed) } : {})
+        ...(auditDraws ? { peakDraws, peakAttributed, peakUnattributed: Math.max(0,peak-peakAttributed) } : {}),
+        ...(waitYard ? {yardAtStart,yardAtEnd,peakYard} : {})
       });
     };
-  }), auditDraws);
+  }), {auditDraws,waitYard});
 }
 
 const check = (label, ok, actual) => report.checks.push({ label, ok: Boolean(ok), actual });
@@ -139,8 +146,15 @@ try {
     await page.waitForFunction(() => (window.BCMWarpSectorSceneManager?.snapshot()?.loadedCells || 0) > 0,
       null, { polling: 250, timeout: 90000 });
   }
-  await page.waitForTimeout(1600);
-  report.scenes.station = { ...(await frames(true)), rockRequests: rockRequests.size };
+  // Observe asynchronous catalogue admission and at least 1.6 s after the
+  // last model settles, rather than sampling an arbitrary quiet window.
+  if (mode !== "live") await page.waitForTimeout(1600);
+  report.scenes.station = { ...(await frames(true,mode === "live")), rockRequests: rockRequests.size };
+  if (mode === "live") {
+    const yard=report.scenes.station.yardAtEnd;
+    check("station samples a fully loaded real ship catalogue", !!yard?.done && yard.total>0 &&
+      yard.loaded===yard.total && yard.failed.length===0, yard);
+  }
   check("station submits no field triangles and requests no field GLBs", report.scenes.station.fieldTriangles === 0 &&
     report.scenes.station.rockRequests === 0, report.scenes.station);
   check("station stays within 40000 triangles per frame", report.scenes.station.maxTriangles <= STATION_LIMIT, report.scenes.station);
