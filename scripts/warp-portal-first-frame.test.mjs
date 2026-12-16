@@ -37,26 +37,47 @@ test("Tube rendering is a rotating cylinder, not a fixed trapezoid", () => {
   assert.doesNotMatch(draw, /const roadY=d=>|const half=d=>|Continuous floor panels and centre dashes/);
 });
 
-test("Tube displays multiple obstacle types and tests collisions against their visible open angles", () => {
-  const create = section(warp, "const courseLayerCount = 24", "tubeTitle.textContent");
-  const update = section(warp, "function updateTube(dt, now)", "window.BCMDeepSpaceWarpToggle");
+test("Tube displays all obstacle families and uses shared geometry for visual and physical contact", () => {
+  const helper=section(warp,"function warpNormalizedTime(","// ---------------------------------------------------------------------\n    // WARP SPACE");
+  const api=new Function("const WARP_DURATION=42;\n"+helper+"\nreturn {buildWarpCourse,warpLayerGeometry,warpBlockedSpans,warpHazardHit,advanceWarpLayer,warpSteerStep,angleDifference};")();
   const draw = section(warp, "function drawTubeTunnel", "function drawBackdrop");
-  assert.match(create, /const typeRoll = rng\(\)/);
-  assert.match(create, /typeRoll < 0\.34 \? "gate"/);
-  assert.match(create, /typeRoll < 0\.55 \? "sweeper"/);
-  assert.match(create, /typeRoll < 0\.70 \? "spikes"/);
-  assert.match(create, /typeRoll < 0\.86 \? "boost" : "launcher"/);
-  assert.match(create, /gapHalf: type === "gate" \? 0\.94 : 0\.86/);
-  assert.match(draw, /layer\.type === "gate"/);
-  assert.match(draw, /layer\.type === "sweeper"/);
-  assert.match(draw, /layer\.type === "spikes"/);
-  assert.doesNotMatch(draw, /layer\.type === "boost"|layer\.type === "launcher"/);
-  assert.match(update, /layer\.type === "boost"/);
-  assert.match(update, /layer\.type === "launcher"/);
-  assert.match(update, /angleDifference\(playerAngle, layer\.safeAngle\)/);
-  assert.match(update, /layer\.blockedAngles\.some/);
-  assert.match(update, /layer\.sweepAngle \+ state\.elapsed \* layer\.sweepSpeed/);
-  assert.match(update, /state\.playerAngle = Number\(state\.playerAngle \|\| 0\) - steer \* dt \* 2\.2/);
+  const update = section(warp, "function updateTube(dt, now)", "function hideMapBrowse()");
+  assert.match(draw,/warpLayerGeometry\(layer,state\.elapsed\)/);
+  assert.match(draw,/warpBlockedSpans\(geometry\.gaps\)/);
+  assert.match(draw,/layer\.type === "sweeper"/);
+  assert.match(draw,/layer\.type === "spikes" \|\| layer\.type === "driftSpikes"/);
+  assert.match(draw,/layer\.type === "boost" \|\| layer\.type === "launcher"/);
+  assert.match(draw,/const pad=geometry\.pickup/);
+  assert.match(update,/advanceWarpLayer\(layer,previousElapsed,state\.elapsed,previousAngle,playerAngle,angleAt\)/);
+  assert.match(update,/warpSteerStep\(previousAngle,previousVelocity,steer,steerDuration\)/);
+  assert.match(update,/state\.elapsed >= WARP_DURATION && state\.layers\.every\(layer=>layer\.resolved\)/);
+  assert.match(update,/state\.shields = Math\.max\(0, state\.shields - 25\)/);
+  const types=["boost","driftSpikes","gate","iris","launcher","spikes","splitGate","sweeper"];
+  for(let seed=1;seed<=64;seed++){
+    let n=seed;
+    const rng=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+    const layers=api.buildWarpCourse(rng);
+    assert.equal(layers.length,24);
+    assert.deepEqual([...new Set(layers.map(l=>l.type))].sort(),types);
+    assert.equal(layers.filter(l=>["boost","launcher"].includes(l.type)).length,6);
+    for(const layer of layers){
+      const g=api.warpLayerGeometry(layer,layer.at);
+      if(g.gaps){
+        assert.ok(g.gaps.every(x=>x.half>.5));
+        const blocked=api.warpBlockedSpans(g.gaps);
+        for(let a=.003;a<2*Math.PI;a+=.041)
+          assert.equal(api.warpHazardHit(layer,a,layer.at,0),blocked.some(([lo,hi])=>a>lo&&a<hi));
+      }else if(g.blocked){
+        assert.ok(g.blocked.length>=2);
+        assert.ok(g.blocked.every(x=>api.warpHazardHit(layer,x.angle,layer.at)));
+        assert.equal(api.warpHazardHit(layer,layer.safeAngle,layer.at),false);
+      }else {
+        assert.ok(g.pickup&&g.pickup.half>.5);
+        const hit=api.advanceWarpLayer({...layer},layer.at-.2,layer.at+.2,g.pickup.angle,g.pickup.angle);
+        assert.deepEqual([hit.hit,hit.collected],[false,true]);
+      }
+    }
+  }
 });
 
 test("a successful Warp automatically enters the selected destination without a Continue button", () => {
@@ -69,7 +90,7 @@ test("a successful Warp automatically enters the selected destination without a 
   assert.match(confirm, /isOniCssDestination\(state\.target\)/);
   assert.match(confirm, /returnToOniCss\(\)/);
   assert.match(confirm, /enterAsteroidMaze\(\)/);
-  const home = section(warp, "function returnToOniCss()", "function makeMazeTexture");
+  const home = section(warp, "function returnToOniCss()", "let asteroidMazeLocation = null");
   assert.match(home, /candidate\.x === -40 && candidate\.y === 30/);
   assert.match(home, /name = "ONI · NEUNO"/);
   assert.match(home, /closeOverlay\(false\)/);

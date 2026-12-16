@@ -82,22 +82,37 @@ test("Room 2 central return opening is passable without making side walls noclip
   assert.match(mini, /function pointOnSideWall\(point, room\)/);
 });
 
-test("Warp preserves 24 randomized obstacle layers and uses the faster shared 12x curve", () => {
-  const start = warp.indexOf("const courseLayerCount = 24");
-  const end = warp.indexOf("tubeTitle.textContent", start);
-  assert.ok(start >= 0 && end > start, "22-layer Warp course exists");
-  const create = warp.slice(start, end);
-  assert.match(create, /const typeRoll = rng\(\)/);
-  assert.match(create, /typeRoll < 0\.34 \? "gate"/);
-  assert.match(create, /typeRoll < 0\.55 \? "sweeper"/);
-  assert.match(create, /typeRoll < 0\.70 \? "spikes"/);
-  assert.match(create, /typeRoll < 0\.86 \? "boost" : "launcher"/);
-  assert.match(create, /gapHalf: type === "gate" \? 0\.94 : 0\.86/);
-  assert.match(warp, /const t = Math\.pow\(warpNormalizedTime\(elapsed\), 0\.60\)/);
-  assert.match(warp, /return Math\.pow\(12, t\)/);
-  assert.match(warp, /return \(warpSpeedMultiplier\(elapsed\) - 1\) \/ 11/);
-  assert.match(warp, /Math\.max\(1, Math\.min\(12,/);
-  assert.match(warp, /state\.tubeTravel \+= dt \* speed \* 1\.48/);
+test("Warp keeps 24 seeded layers and the owner-approved 4x to 24x speed curve in 42s", () => {
+  const start=warp.indexOf("function warpNormalizedTime("),end=warp.indexOf("// ---------------------------------------------------------------------\n    // WARP SPACE",start);
+  assert.ok(start>=0&&end>start);
+  const api=new Function("const WARP_DURATION=42;\n"+warp.slice(start,end)+"\nreturn {buildWarpCourse,warpSpeedMultiplier,warpCourseProgress,warpPilotSpeed,warpObstacleProgress};")();
+  assert.equal(api.warpSpeedMultiplier(0),4);
+  assert.equal(api.warpSpeedMultiplier(42),24);
+  assert.equal(api.warpCourseProgress(0),0);assert.equal(api.warpCourseProgress(42),1);
+  assert.equal(api.warpObstacleProgress(0),0);assert.equal(api.warpObstacleProgress(42),1);
+  let prev=0;
+  for(let i=0;i<=420;i++){
+    const t=i/10,value=api.warpSpeedMultiplier(t);
+    assert.ok(value>=prev&&value>=4&&value<=24);
+    assert.ok(Math.abs(value-4*Math.pow(6,Math.pow(t/42,.6)))<1e-9);
+    for(const section of [.5,1,2]){
+      const cruise=api.warpPilotSpeed(t,false,section),boost=api.warpPilotSpeed(t,true,section);
+      assert.ok(cruise>=4&&cruise<=24&&boost>=cruise&&boost<=30);
+    }
+    prev=value;
+  }
+  const fingerprints=new Set();
+  for(let seed=1;seed<=32;seed++){
+    let n=seed;const rng=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+    const layers=api.buildWarpCourse(rng);assert.equal(layers.length,24);
+    assert.equal(layers.filter(q=>["boost","launcher"].includes(q.type)).length,6);
+    assert.ok(layers.every((q,i)=>q.at>=2.9&&q.at<=39.1&&(!i||q.at>layers[i-1].at)));
+    fingerprints.add(JSON.stringify(layers));
+  }
+  assert.equal(fingerprints.size,32);
+  assert.match(warp,/const WARP_DURATION = 42/);
+  assert.match(warp,/state\.tubeTravel \+= dt \* speed \* 1\.48/);
+  assert.match(warp,/const speed = warpPilotSpeed\(state\.elapsed, boosted,/);
 });
 
 test("Tower Panda dialogue describes real controls and the descent objective", () => {
