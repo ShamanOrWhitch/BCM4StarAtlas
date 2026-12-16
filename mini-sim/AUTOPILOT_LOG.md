@@ -880,3 +880,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 16.12 — 0.17.454: tactical owned fleet now turns toward actual velocity when moving, brakes before reversal, takes next waypoint heading at rest before acceleration; smooth 3D pitch/yaw, persistent hull heading across orders. Local execution of real route integrator: no displacement during first 0.5s reverse turn, arrived within 1.3m; full browser/CI pending. Manual pilot controls unchanged.
 
 16.12 — 0.17.455: hidden Feist Tufa keeps target-facing emergence but active orbit flight now follows actual displacement, with bounded smooth heading inherited from unfolding attitude; weapon aim independent. Source + executable heading regression added. All 3 orientation changes committed in main; browser validation still required. AUDIO and Tower untouched.
+
+16.12 19:10 — сторож вместо связного: связной стоял с 13:33 (global_limit, ручной запуск отказан — нужно одобрение). fetch+merge main @ 93b2df3e (GPT 0.17.455). Толкнуть GPT не удалось: в браузерной панели ChatGPT не выполнен вход.
