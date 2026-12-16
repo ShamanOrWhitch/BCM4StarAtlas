@@ -1,0 +1,45 @@
+/* Shared view-change coordinates and camera track. No scene or DOM at load. */
+(function(root){
+  "use strict";
+  const duration=720,clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>x*x*(3-2*x);
+  const views=Object.freeze({
+    deck:Object.freeze({x:0,y:32,z:16,zoom:1.45}),
+    room:Object.freeze({x:0,y:32,z:16,zoom:1.72}),
+    side:Object.freeze({x:34,y:5,z:0,zoom:2.1}),
+    cockpit:Object.freeze({x:0,y:4,z:34,zoom:1.6})
+  });
+  function point({id,from,to,label,crewId,position,arrival}){
+    if(!id||!views[from]||!views[to]||!label||!position||!arrival)throw TypeError("Incomplete transition point");
+    return Object.freeze({id,from,to,label,crewId,position:Object.freeze({...position}),arrival:Object.freeze({...arrival})});
+  }
+  // A frame can be late, but the transition always ends at exactly its target.
+  // Input/scene ownership remains with the caller; tracks never open a view.
+  function track(p,now,{reduced=false,initial=null}={}){
+    const from=initial||views[p.from],to=views[p.to],ms=reduced?0:duration;
+    return Object.freeze({point:p,from:{...from},to:{...to},start:now,duration:ms});
+  }
+  function sample(t,now){
+    const linear=t.duration?clamp((now-t.start)/t.duration):1,u=ease(linear),lerp=k=>t.from[k]+(t.to[k]-t.from[k])*u;
+    return {progress:linear,done:linear===1,x:lerp("x"),y:lerp("y"),z:lerp("z"),zoom:lerp("zoom")};
+  }
+  function capture(canvas){
+    if(!canvas?.width||!canvas.height||!root.document)return null;
+    try{
+      const copy=root.document.createElement("canvas"),scale=Math.min(1,1000/Math.max(canvas.width,canvas.height));
+      copy.width=Math.max(1,Math.round(canvas.width*scale));copy.height=Math.max(1,Math.round(canvas.height*scale));
+      copy.getContext("2d").drawImage(canvas,0,0,copy.width,copy.height);
+      return copy;
+    }catch(_){return null;}
+  }
+  function reveal(frame,label){
+    if(!frame||!root.document?.body||root.matchMedia?.("(prefers-reduced-motion: reduce)").matches)return;
+    const cover=root.document.createElement("div");cover.dataset.bcmSceneReveal="";
+    cover.style.cssText="position:fixed;inset:0;z-index:1000990;pointer-events:none;overflow:hidden;";
+    frame.style.cssText="display:block;width:100%;height:100%;object-fit:cover;";
+    const title=root.document.createElement("div");title.textContent=label;title.style.cssText="position:absolute;top:18%;left:50%;transform:translateX(-50%);padding:8px 18px;background:#07131cdd;color:#e0f5ff;font:700 18px Rajdhani,sans-serif;text-align:center;border-radius:8px;";
+    cover.append(frame,title);root.document.body.append(cover);
+    const animation=cover.animate?.([{opacity:1},{opacity:0}],{duration:240,easing:"ease-out",fill:"forwards"});
+    if(animation)animation.finished.then(()=>cover.remove(),()=>cover.remove());else cover.remove();
+  }
+  root.BCMSceneTransition=Object.freeze({point,track,sample,capture,reveal,views,duration});
+})(typeof window!=="undefined"?window:globalThis);

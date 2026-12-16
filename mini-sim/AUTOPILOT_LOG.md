@@ -9,6 +9,8 @@
 
 Формат: дата время — кто — пункт — SHA — ассерты до/после — что видно в игре — дальше.
 
+- 2026-12-16 — Dr GPT — V1 0.17.473: общий data-driven переход 720 мс между видами, доворот по герою и короткий reveal кадра, дверь → приближённая комната с названием; палуба сохраняет WebGL/cargo/crew при погружении без повторной загрузки корпуса. 83/83 Node, T2/T3 probes проверяют прежний canvas и 2 перехода. Новый Chromium не выполнен локально (нет бинарника), targeted gate. AUDIO FREEZE; Tower untouched.
+
 - 2026-12-16 — Dr GPT — C4 0.17.472: физическая грядка теперь зависит от реального electricalPower (0 = остановка, 0.5 = половина темпа), ожидание воды и доставки видимо, отменённый урожай в cargo не вызывает новый посев, резерв поливной воды защищён от чужого заказа. 48/48 Node; старые C1/T2 кадры восстановлены из 466-QA.zip; новый crop gate в targeted Chromium, локальный Chromium отсутствует. AUDIO FREEZE, Tower untouched. Далее V1.
 
 - 2026-12-16 — Dr GPT — asset inventory 0.17.470: старый CI 49880734034 runtime-9: 52 незарегистрированных WebP; RED локально → строгий gate 7/7, 0 unregistered. 11 фактически загружаемых tile files с anchors и 41 exact stock (12 cards/12 props/17 будущих tiles), исходники/тестовый gate не ослаблены. Exact 469 T2/T3 3/3 Chromium PASS, 104/104 native. AUDIO FREEZE; Tower untouched.

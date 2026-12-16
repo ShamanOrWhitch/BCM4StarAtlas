@@ -497,3 +497,10 @@
   background: #ffd388;
   color: #261d11;
 }
+
+/* V1: the camera stays on the selected crew. Floating overview labels
+   should not drift over the side-view during the rotation. */
+.calico-living-viewport[data-calico-transition] .calico-crew-label,
+.calico-living-viewport[data-calico-transition] .calico-item-label,
+.calico-living-viewport[data-calico-transition] .calico-site-label,
+.calico-living-viewport[data-calico-transition] .calico-repair-marker {visibility:hidden}

@@ -22,6 +22,8 @@ on:
       - 'mini-sim/assets/js/hull-dive.js'
       - 'mini-sim/assets/js/calico-deck-builds-live.js'
       - 'scripts/calico-deck-builds-live.test.mjs'
+      - 'scripts/scene-transition.test.mjs'
+      - 'mini-sim/assets/js/scene-transition.js'
       - 'mini-sim/assets/js/ship-damage-core.js'
       - 'mini-sim/assets/js/calico-deck-items.js'
       - 'mini-sim/assets/js/calico-voyage.js'
@@ -118,7 +120,7 @@ jobs:
         working-directory: mini-sim/first-planet
         run: npm ci --no-audit --no-fund
       - name: Full physical deck native regression
-        run: node --test scripts/calico-deck-builds-live.test.mjs scripts/calico-deck-items.test.mjs scripts/calico-living-deck.test.mjs scripts/ship-deck-builds.test.mjs scripts/ship-deck-items.test.mjs scripts/ship-damage-core.test.mjs
+        run: node --test scripts/scene-transition.test.mjs scripts/calico-deck-builds-live.test.mjs scripts/calico-deck-items.test.mjs scripts/calico-living-deck.test.mjs scripts/ship-deck-builds.test.mjs scripts/ship-deck-items.test.mjs scripts/ship-damage-core.test.mjs
       - name: Exact ONI generator output, no file exclusions
         run: node --test --test-concurrency=1 --test-name-pattern='^Arena library kit oni-asteroids:' scripts/arena-library-kits.test.mjs
       - name: Exact canonical Library-8 shard on this SHA

@@ -1011,8 +1011,8 @@
     const holdButton=document.createElement("button");holdButton.type="button";holdButton.dataset.calicoHoldEntry="";holdButton.textContent="Трюм · X";
     const touchPad=document.createElement("div");touchPad.className="calico-hero-pad";touchPad.hidden=true;
     panel.replaceChildren(status,viewport,hint,controlButton,menu,inventory,buildButton,holdButton,touchPad,buildMenu,planPanel);
-    let visible=false,generation=0,raf=0,release=null,debug=null,keyboardInput=null;
-    function dispose(){generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();buildMenu.hidden=true;buildButton.onclick=null;holdButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();planPanel.hidden=true;planPanel.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
+    let visible=false,held=false,generation=0,raf=0,release=null,debug=null,keyboardInput=null,onHoldResume=null;
+    function dispose(){held=false;onHoldResume=null;panel.inert=false;generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();buildMenu.hidden=true;buildButton.onclick=null;holdButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();planPanel.hidden=true;planPanel.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
     function show(on){
       if(visible===on)return;visible=on;
       if(!on){dispose();return;}
@@ -1335,7 +1335,8 @@
       }
       canvas.dataset.crewModels=String(models.size);
       let buildType=null,planCell=null,planSlot=0,planRefresh=0,buildIndex=0,direct=true,followId=null,manualActor=null,modePressed=false,repairPressed=false,repairOrder=null;
-      let touchAxis=[0,0],touchPointer=null;
+      let touchAxis=[0,0],touchPointer=null,viewTurn=null,doorTrack=null,doorRoom=null;
+      const transition=window.BCMSceneTransition,reduced=()=>!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       const keys=new Set(),motionKeys=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight"]);
       const roomNames={bridge:"Мостик",medbay:"Лазарет",turret:"Турель",power:"Машинное отделение",workshop:"Мастерская",cargo:"Трюм"};
       let lastRoom=null,roomUntil=0;
@@ -1352,6 +1353,7 @@
       }
       setDirect(true);controlButton.onclick=()=>{setDirect(!direct);canvas.focus({preventScroll:true});};
       function keyDown(e){
+        if(held||viewTurn)return;
         if(valid()&&e.code==="KeyX"&&!e.repeat&&buildMenu.hidden&&!buildType&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
           e.preventDefault();e.stopImmediatePropagation();holdButton.click();return;
         }
@@ -1380,7 +1382,7 @@
         const b=document.createElement("button");b.type="button";b.textContent=label;
         b.dataset.calicoHeroDirection=x+","+y;b.setAttribute("aria-label",{"↑":"Вперёд","←":"Влево","↓":"Назад","→":"Вправо"}[label]);
         b.onpointerdown=e=>{
-          if(!valid()||!direct||touchPointer!==null)return;
+          if(!valid()||held||viewTurn||!direct||touchPointer!==null)return;
           e.preventDefault();b.setPointerCapture(e.pointerId);touchPointer=e.pointerId;touchAxis=[x,y];steer(0,x,y);
         };
         const releaseTouch=e=>{if(touchPointer===e.pointerId){touchAxis=[0,0];touchPointer=null;}};
@@ -1622,6 +1624,7 @@
         }catch(error){console.warn("Calico side-view avatar capture",error);return null;}finally{renderer.setRenderTarget(oldTarget);renderer.setClearColor(color,alpha);target.dispose();}
       }
       function requestRepair(index,slot=0,allowHealthy=false){
+        if(held||viewTurn)return false;
         const D=window.BCMCalicoVoyageHost?.damage(session.shipId),hazard=deck.compartmentDamage(D,index);
         const actor=actors.find(a=>a.id===selected[slot])||actors.find(a=>a.id===selected[0]);
         if((!hazard?.damaged&&!allowHealthy)||!hazard||!actor||D.crewSurvival?.(actor.id)?.incapacitated){
@@ -1646,6 +1649,32 @@
         const p=ray.ray.intersectPlane(plane,new T.Vector3());const cell=p&&deck.walkCell(Math.round((p.x-originX)/cellX+5),Math.round((p.z-originZ)/cellZ+9));
         if(cell?.room)requestRepair(deck.compartment(cell),0,true);
       });
+      function startViewTurn(actor,index,allowHealthy,now,returning=false){
+        if(!transition)return false;
+        const point=transition.point({id:"calico-hatch-"+index,from:returning?"side":"deck",to:returning?"deck":"side",
+          label:returning?roomNames[actor.cell.room]||"Палуба":deck.HOLD_SECTIONS[index].ru,crewId:actor.id,
+          position:{x:actor.cell.x,y:actor.cell.y},arrival:{room:index,x:cargo.holdCellX(actor.cell)}});
+        const initial=returning?null:{x:camera.position.x-cameraX,y:camera.position.y-deckY,z:camera.position.z-cameraZ,zoom:cameraZoom};
+        const center=returning?pos(actor.x,actor.y):{x:cameraX,z:cameraZ};
+        viewTurn={actor,index,allowHealthy,returning,center,track:transition.track(point,now,{reduced:reduced(),initial})};
+        clearKeys();panel.inert=true;viewport.dataset.calicoTransition=returning?"side-to-deck":"deck-to-side";
+        roomTitle.textContent=point.label;roomTitle.hidden=false;
+        return true;
+      }
+      function enterSide(actor,index,allowHealthy){
+        const damage=window.BCMCalicoVoyageHost?.damage(session.shipId),profile=voyageCrewProfile(session.shipId,actor.index,selection);
+        return hooks.hold?.({shipId:session.shipId,crewId:actor.id,profile,name:profile?.name||actor.id,room:index,
+          avatarCanvas:repairAvatar(actor),cargo:cargo.createHoldCargo(actor,items,transport,saveItems),
+          cargoEntry:allowHealthy&&!deck.compartmentDamage(damage,index)?.damaged});
+      }
+      onHoldResume=()=>{
+        last=0;clearKeys();panel.inert=false;
+        const actor=actors.find(a=>a.id===returningHero)||actors.find(a=>a.id===selected[0]);returningHero=null;
+        if(actor){selected[0]=actor.id;setDirect(true);followId=actor.id;doorRoom=null;doorTrack=null;
+          models.get(actor.id).pivot.position.copy(pos(actor.x,actor.y));syncCargo(true);
+          startViewTurn(actor,deck.compartment(actor.cell),true,performance.now(),true);}
+        canvas.focus({preventScroll:true});
+      };
       const resetClock=()=>{last=0;};
       document.addEventListener("visibilitychange",resetClock);
       const releaseScene=release;release=()=>{document.removeEventListener("visibilitychange",resetClock);releaseScene?.();};
@@ -1701,7 +1730,7 @@
         const rect=canvas.getBoundingClientRect();
         if(!staticQA)staticQA=computeStaticQA();
         let liveMeshes=0;scene.traverse(o=>{if(o.isMesh)liveMeshes++;});
-        lastSnapshot={direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const frame=projectedFrame(models.get(a.id).mesh);return {id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,carrying:a.carrying?.id??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot})=>({room,file,x,y,frame:projectedFrame(pivot)})),
+        lastSnapshot={transition:viewTurn?{id:viewTurn.track.point.id,from:viewTurn.track.point.from,to:viewTurn.track.point.to}:null,direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const frame=projectedFrame(models.get(a.id).mesh);return {id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,carrying:a.carrying?.id??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot})=>({room,file,x,y,frame:projectedFrame(pivot)})),
           items:props.filter(p=>p.item).map(p=>{const b=projectedFrame(p.pivot);return {...p.item,visual:p.kind,model:p.file||"procedural:"+p.kind,modelSize:p.modelSize,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
           ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),filterScreen:screen(g.filter.position),filterColor:g.filter.material.color.getHex(),filter:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFilterStatus?.(g.index),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
@@ -1730,7 +1759,7 @@
       }
       function frame(now){
         if(!valid())return;raf=requestAnimationFrame(frame);
-        if(document.hidden){last=0;return;}
+        if(document.hidden||held){last=0;return;}
         const elapsed=last?Math.max(0,(now-last)/1000):0,dt=Math.min(.1,elapsed);last=now;
         const w=viewport.clientWidth,h=viewport.clientHeight;if(!w||!h)return;
         if(w!==sw||h!==sh){
@@ -1747,6 +1776,24 @@
             m.pivot.updateMatrixWorld(true);m.mesh.scale.multiplyScalar(deck.crewScreenScale(screenFrame(m.mesh).height));
           }
           syncCargo(true);
+        }
+        if(viewTurn){
+          const turn=viewTurn,t=transition.sample(turn.track,now),target=pos(turn.actor.x,turn.actor.y);
+          const u=t.progress*t.progress*(3-2*t.progress);
+          cameraX=turn.center.x+(target.x-turn.center.x)*u;cameraZ=turn.center.z+(target.z-turn.center.z)*u;cameraZoom=t.zoom;
+          camera.position.set(cameraX+t.x,deckY+t.y,cameraZ+t.z);camera.lookAt(cameraX,deckY,cameraZ);
+          const span=baseSpan/cameraZoom,aspect=w/h;camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
+          camera.updateProjectionMatrix();camera.updateMatrixWorld();renderer.render(scene,camera);
+          staticQA=null;lastSnapshot=null;projectedFrames.clear();debug=snapshot;
+          if(t.done){
+            viewTurn=null;delete viewport.dataset.calicoTransition;panel.inert=false;
+            if(!turn.returning){
+              const frame=transition.capture(canvas);
+              if(enterSide(turn.actor,turn.index,turn.allowHealthy)){transition.reveal(frame,turn.track.point.label);return;}
+              startViewTurn(turn.actor,turn.index,turn.allowHealthy,now,true);
+            }else{roomUntil=now+1500;lastRoom=turn.actor.cell.room;canvas.focus({preventScroll:true});}
+          }
+          return;
         }
         const damage=window.BCMCalicoVoyageHost?.damage(session.shipId);
         for(const gate of pressureGates){
@@ -1804,13 +1851,21 @@
         if(repairOrder&&!repairOrder.actor.moving){
           const {actor,index,allowHealthy}=repairOrder;repairOrder=null;
           if(deck.compartment(actor.cell)===index&&(allowHealthy||deck.compartmentDamage(damage,index)?.damaged)){
-            const profile=voyageCrewProfile(session.shipId,actor.index,selection);
-            if(hooks.hold?.({shipId:session.shipId,crewId:actor.id,profile,name:profile?.name||actor.id,room:index,avatarCanvas:repairAvatar(actor),cargo:cargo.createHoldCargo(actor,items,transport,saveItems),cargoEntry:allowHealthy&&!deck.compartmentDamage(damage,index)?.damaged}))return;
+            if(startViewTurn(actor,index,allowHealthy,now)||enterSide(actor,index,allowHealthy))return;
           }
         }
         const hero=deck.followedActor(actors,direct,followId);
         const target=hero?pos(hero.x,hero.y):{x:originX,z:originZ};
-        const ease=hero?1-Math.exp(-dt*8):1,zoom=hero?1.45:1;
+        const room=hero?.cell?.room||null;
+        if(transition&&hero&&room!==doorRoom){
+          const point=transition.point({id:"calico-door-"+(room||doorRoom||"corridor"),from:doorRoom?"room":"deck",to:room?"room":"deck",
+            label:roomNames[room]||"Коридор",crewId:hero.id,position:{x:hero.cell.x,y:hero.cell.y},arrival:{room}});
+          doorTrack=transition.track(point,now,{reduced:reduced(),initial:{...transition.views.deck,zoom:cameraZoom}});doorRoom=room;
+        }
+        if(!hero){doorRoom=null;doorTrack=null;}
+        const door=doorTrack&&transition.sample(doorTrack,now);
+        if(door?.done)doorTrack=null;
+        const ease=hero?1-Math.exp(-dt*8):1,zoom=hero?(door?.zoom??(room?1.72:1.45)):1;
         const nx=cameraX+(target.x-cameraX)*ease,nz=cameraZ+(target.z-cameraZ)*ease,nZoom=cameraZoom+(zoom-cameraZoom)*ease;
         if(Math.abs(nx-cameraX)+Math.abs(nz-cameraZ)+Math.abs(nZoom-cameraZoom)>1e-5||cameraZoom!==nZoom){
           cameraX=nx;cameraZ=nz;cameraZoom=nZoom;
@@ -1878,6 +1933,8 @@
       status.textContent="Палуба · "+models.size+" Crew";canvas.focus({preventScroll:true});raf=requestAnimationFrame(frame);
     }
     return {show,dispose(){visible=false;dispose();},snapshot:()=>debug?.(),keyInput:e=>keyboardInput?.(e),
+      suspendForHold(){held=true;saveItems();},
+      resumeFromHold(){held=false;onHoldResume?.();},
       returnFromHold(result){
         const actor=actors?.find(a=>a.id===result.crewId);if(!actor)return;
         const blocked=c=>cargo.fixedBlocked(c)||builds.isOccupied(grid,c)||actors.some(a=>a!==actor&&a.cell.x===c.x&&a.cell.y===c.y);

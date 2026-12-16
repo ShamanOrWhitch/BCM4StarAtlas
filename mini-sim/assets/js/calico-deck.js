@@ -129,12 +129,12 @@
     if(inHold||!dialog.open||network||livingPanel.hidden||!window.BCMHullDive?.open||
        !window.BCMCalicoVoyageHost?.damage(entry.shipId)||document.getElementById("bcm-hull-dive"))return false;
     inHold=true;dialog.classList.add("bcm-calico-in-hold");dialog.inert=true;
-    living.show(false);session.suspend();
+    if(living.suspendForHold)living.suspendForHold();else living.show(false);session.suspend();
     const restore=result=>{
       if(!inHold)return;
       inHold=false;dialog.classList.remove("bcm-calico-in-hold");dialog.inert=false;
       if(result?.shipId===entry.shipId&&result.crewId===entry.crewId)living.returnFromHold(result);
-      if(dialog.open){living.show(true);}
+      if(dialog.open){if(living.resumeFromHold)living.resumeFromHold(result);else living.show(true);}
     };
     try{
       window.BCMHullDive.open(restore,entry);

@@ -34,6 +34,12 @@ try{
    assert.ok(await entry.evaluate(e=>e.classList.contains("bcm-gamepad-focused")));await press(0);
   }
   await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.actors.length>=2);
+  await page.evaluate(()=>{
+   window.__v1Canvas=document.querySelector("[data-calico-living-canvas]");
+   window.__v1Turns=[];
+   const viewport=document.querySelector(".calico-living-viewport");
+   new MutationObserver(records=>{for(const r of records){const value=r.target.dataset.calicoTransition;if(value&&!window.__v1Turns.includes(value))window.__v1Turns.push(value);}}).observe(viewport,{attributes:true,attributeFilter:["data-calico-transition"]});
+  });
   const initial=await snap(),actor=initial.selected[0],target=initial.cells.find(c=>c.x===5&&c.y===16);
   if(device==="gamepad"){
    // Straight physical hall from bridge to cargo, then stop the stick.
@@ -100,7 +106,10 @@ try{
   try{await page.waitForFunction(()=>window.BCMShipDamage.ship().rooms[1].water<.10);await shot("04-pump");}
   finally{await release();}
   if(device==="gamepad")await press(11);else await tap(page.locator("[data-hull-exit]"));
-  await page.waitForFunction(()=>!document.querySelector("#bcm-hull-dive")&&window.BCMCalicoLivingQA?.()?.actors.length>=2);
+  await page.waitForFunction(()=>!document.querySelector("#bcm-hull-dive")&&!document.querySelector("[data-calico-transition]")&&window.BCMCalicoLivingQA?.()?.transition===null&&window.BCMCalicoLivingQA?.()?.actors.length>=2);
+  const v1=await page.evaluate(()=>({same:window.__v1Canvas===document.querySelector("[data-calico-living-canvas]"),turns:window.__v1Turns}));
+  assert.equal(v1.same,true,"V1 retains the actual WebGL deck, no GLB reload");
+  assert.deepEqual(v1.turns,["deck-to-side","side-to-deck"]);
   const returned=await snap(),room=(await page.evaluate(()=>window.BCMShipDamage.ship().rooms[1].water));
   assert.equal(returned.selected[0],actor);assert.deepEqual(returned.stock,initial.stock);
   for(const i of moved)assert.deepEqual(returned.items.find(p=>p.id===i.id).cell,i.cell);

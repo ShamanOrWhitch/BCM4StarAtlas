@@ -327,6 +327,9 @@
       // Nobody stands at the posts once the crew leaves the hold.
       if (window.BCMShipDamage && window.BCMShipDamage.setPosts) window.BCMShipDamage.setPosts({});
       if (closed) return;
+      const transition=fromCalico&&window.BCMSceneTransition;
+      let outgoing=null;
+      if(transition&&renderer){root._paint?.();outgoing=transition.capture(renderer.domElement);}
       closed = true;
       stopExitHint?.();
       players.forEach(player=>player.survival?.release());
@@ -375,7 +378,8 @@
       root.remove();
       window.BCMHullDive.cargoState=()=>[];window.BCMHullDive.cargoScreen=()=>null;
       window.BCMHullHelmState = { engaged: false, thrust: 0, yaw: 0 };
-      if (typeof onClose === "function") onClose(fromCalico?{shipId:entry.shipId,crewId:entry.crewId,room:roomAt(players[0].x),x:players[0].x,cargoMoved:cargoMoved||entry.cargoEntry&&Math.abs(players[0].x-cargoStartX)>.2}:undefined);
+      if (typeof onClose === "function") onClose(fromCalico?{shipId:entry.shipId,crewId:entry.crewId,room:roomAt(players[0].x),x:players[0].x,cargoMoved:cargoMoved||Math.abs(players[0].x-cargoStartX)>.2}:undefined);
+      if(outgoing&&document.querySelector?.("dialog[data-calico-deck][open]"))transition.reveal(outgoing,say("Палуба","Deck"));
     }
     exitButton.addEventListener("click", finish);
 

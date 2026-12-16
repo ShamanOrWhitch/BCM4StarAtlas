@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BCM Mini Space Simulation
  * Description: Self-contained 6DOF space-labyrinth test for WordPress.
- * Version: 0.17.472
+ * Version: 0.17.473
  * Author: ShamanOrWitch
  * License: GPL-2.0-or-later
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_MINI_SIM_VERSION', '0.17.472');
+define('BCM_MINI_SIM_VERSION', '0.17.473');
 define('BCM_MINI_SIM_URL', plugin_dir_url(__FILE__));
 define('BCM_MINI_SIM_PATH', plugin_dir_path(__FILE__));
 define('BCM_MINI_SIM_BACKEND', 'https://bcm4staratlas.onrender.com/api/wallet-scan');
@@ -856,7 +856,8 @@ function bcm_mini_sim_enqueue_assets()
     // The owner's hold kits (30.11.2026): the cut atlases and which picture is which post.
     wp_enqueue_script('bcm-hold-kits-atlas', BCM_MINI_SIM_URL . 'assets/js/hold-kits-atlas.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-hold-kits', BCM_MINI_SIM_URL . 'assets/js/hold-kits.js', array('bcm-hold-kits-atlas'), BCM_MINI_SIM_VERSION, true);
-    wp_enqueue_script('bcm-hull-dive', BCM_MINI_SIM_URL . 'assets/js/hull-dive.js', array('bcm-mini-sim', 'bcm-crew-core', 'bcm-ship-damage-core', 'bcm-hold-kits', 'bcm-input-device'), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-scene-transition', BCM_MINI_SIM_URL . 'assets/js/scene-transition.js', array(), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-hull-dive', BCM_MINI_SIM_URL . 'assets/js/hull-dive.js', array('bcm-mini-sim', 'bcm-crew-core', 'bcm-ship-damage-core', 'bcm-hold-kits', 'bcm-input-device', 'bcm-scene-transition'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-warp-sector-core', BCM_MINI_SIM_URL . 'assets/js/warp-sector-core.js', array('bcm-mini-sim'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-warp-sector-scene', BCM_MINI_SIM_URL . 'assets/js/warp-sector-scene.js', array('bcm-mini-sim', 'bcm-warp-sector-core', 'bcm-sector-kinds', 'bcm-memory-guard'), BCM_MINI_SIM_VERSION, true);
     // One SAGE map with Galia (generated from Galia src/data, IDEA-014).
@@ -899,7 +900,7 @@ function bcm_mini_sim_enqueue_assets()
     wp_enqueue_script('bcm-calico-deck-builds-live', BCM_MINI_SIM_URL . 'assets/js/calico-deck-builds-live.js', array('bcm-calico-deck-items', 'bcm-ship-deck-builds'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-calico-voyage-core', BCM_MINI_SIM_URL . 'assets/js/calico-voyage-core.js', array(), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-calico-voyage-host', BCM_MINI_SIM_URL . 'assets/js/calico-voyage-host.js', array('bcm-deep-space-warp'), BCM_MINI_SIM_VERSION, true);
-    wp_enqueue_script('bcm-calico-voyage', BCM_MINI_SIM_URL . 'assets/js/calico-voyage.js', array('bcm-calico-voyage-core', 'bcm-calico-voyage-host', 'bcm-hold-kits', 'bcm-calico-deck-items', 'bcm-ship-deck-builds', 'bcm-calico-deck-builds-live'), BCM_MINI_SIM_VERSION, true);
+    wp_enqueue_script('bcm-calico-voyage', BCM_MINI_SIM_URL . 'assets/js/calico-voyage.js', array('bcm-calico-voyage-core', 'bcm-calico-voyage-host', 'bcm-hold-kits', 'bcm-calico-deck-items', 'bcm-ship-deck-builds', 'bcm-calico-deck-builds-live', 'bcm-scene-transition'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-calico-deck', BCM_MINI_SIM_URL . 'assets/js/calico-deck.js', array('bcm-calico-deck-core', 'bcm-calico-voyage', 'bcm-crew-core'), BCM_MINI_SIM_VERSION, true);
     wp_enqueue_script('bcm-ui-layer-audit', BCM_MINI_SIM_URL . 'assets/js/ui-layer-audit.js', array('bcm-deep-space-warp'), BCM_MINI_SIM_VERSION, true);
     wp_localize_script('bcm-mini-sim', 'BCMMiniSimConfig', array(
@@ -990,7 +991,7 @@ function bcm_mini_sim_shortcode($atts = array())
         <div class="bcm-mini-sim-landscape-warning">ПОВЕРНИТЕ УСТРОЙСТВО ГОРИЗОНТАЛЬНО</div>
         <div class="bcm-mini-sim-hud">
             <div class="bcm-mini-sim-brand">BCM 4 STAR ATLAS</div>
-            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.472</div>
+            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.473</div>
             <div class="bcm-mini-sim-mission">МИССИЯ: ПРОВЕРИТЬ ЭКРАНЫ И ПРИЗЕМЛИТЬСЯ НА ONICSS</div>
             <div class="bcm-mini-sim-attract-marquee" role="img" aria-label="Inspired by Star Atlas. Powered for all creatures. BCM4SA. Read-only Crew and ship console.">
                 <span class="bcm-mini-sim-attract-prefix" aria-hidden="true">BCM4SA //</span>

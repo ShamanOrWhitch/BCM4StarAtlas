@@ -29,6 +29,12 @@ try{
    assert.ok(await entry.evaluate(e=>e.classList.contains("bcm-gamepad-focused")));await press(0);
   }
   await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.actors.length>=2);
+  await page.evaluate(()=>{
+   window.__v1Canvas=document.querySelector("[data-calico-living-canvas]");
+   window.__v1Turns=[];
+   const viewport=document.querySelector(".calico-living-viewport");
+   new MutationObserver(records=>{for(const r of records){const value=r.target.dataset.calicoTransition;if(value&&!window.__v1Turns.includes(value))window.__v1Turns.push(value);}}).observe(viewport,{attributes:true,attributeFilter:["data-calico-transition"]});
+  });
   const initial=await page.evaluate(()=>{
    const q=window.BCMCalicoLivingQA(),D=window.BCMShipDamage;
    D.cargo().toolkits=100;D.hit({z:-1,power:50,side:"low"});D.hit({z:-1,power:50,side:"low"});D.save();
@@ -64,7 +70,10 @@ try{
   assert.ok(repaired.hp>initial.hp&&repaired.kits<100);assert.equal(repaired.breach,0);
   report.stage=device+":return";
   if(device==="gamepad")await press(11);else if(device==="touch")await page.locator("[data-hull-exit]").tap();else await page.locator("[data-hull-exit]").click();
-  await page.waitForFunction(()=>!document.querySelector("#bcm-hull-dive")&&window.BCMCalicoLivingQA?.()?.actors?.length>=2);
+  await page.waitForFunction(()=>!document.querySelector("#bcm-hull-dive")&&!document.querySelector("[data-calico-transition]")&&window.BCMCalicoLivingQA?.()?.transition===null&&window.BCMCalicoLivingQA?.()?.actors?.length>=2);
+  const v1=await page.evaluate(()=>({same:window.__v1Canvas===document.querySelector("[data-calico-living-canvas]"),turns:window.__v1Turns}));
+  assert.equal(v1.same,true,"V1 retains the actual WebGL deck, no GLB reload");
+  assert.deepEqual(v1.turns,["deck-to-side","side-to-deck"]);
   const after=await page.evaluate(()=>{const q=window.BCMCalicoLivingQA();return {same:window.BCMShipDamage.ship()===window.__repairShip,ship:q.sessionShipId,selected:q.selected[0],stock:q.stock,rooms:q.repairCompartments,hp:window.BCMShipDamage.hp()};});
   assert.ok(after.same);assert.equal(after.ship,initial.ship);assert.equal(after.selected,initial.id);assert.deepEqual(after.stock,initial.stock);assert.equal(after.hp,repaired.hp);
   assert.equal(after.rooms[0].integrity,100);assert.equal(after.rooms[0].breach,false);assert.equal(after.rooms[0].markerVisible,false);assert.deepEqual(errors,[]);
