@@ -897,3 +897,4 @@ Edge 800×480, независимые сессии, локальный ретр�
 
 - 16.12 — T1 0.17.461: shared physical section map nose/hold/stern covers all six Calico rooms; Hull Dive uses same owner floor/wall tiles in actual side-view bands, current named compartment in HUD, existing damage/repair geometry unchanged. Exact mapping fixture RED→GREEN. Added existing hold repair browser scenario to targeted matrix, waits for all six textured sections and captures breach/weld screenshots. Screenshots/native pending. No Tower/audio edits.
 - 16.12 ~20:10 liaison: GPT ещё отвечает (ожидание полного ответа после обрыва соединения); в main пришли C1 0.17.460 (70803d0f), T1 0.17.461 (b4c5d267), twinsun 0.17.462 (6c513417). Ничего не отправлено; строку про раздел 0/V1 передать в колесо, когда GPT закончит.
+- 16.12 ~20:25 liaison: GPT ещё отвечает, новых коммитов нет.
