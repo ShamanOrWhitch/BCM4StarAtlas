@@ -1,0 +1,678 @@
+{
+ "room-bridge": {
+  "file": "room-bridge.webp",
+  "sheet": "art/трюм/Space Heaven Textures 2.png",
+  "rect": [
+   8,
+   12,
+   388,
+   305
+  ],
+  "use": "card: мостик",
+  "w": 380,
+  "h": 293
+ },
+ "room-hydroponics": {
+  "file": "room-hydroponics.webp",
+  "sheet": "art/трюм/Space Heaven Textures 2.png",
+  "rect": [
+   398,
+   12,
+   716,
+   305
+  ],
+  "use": "card: гидропоника",
+  "w": 318,
+  "h": 293
+ },
+ "room-reactor": {
+  "file": "room-reactor.webp",
+  "sheet": "art/трюм/Space Heaven Textures 2.png",
+  "rect": [
+   725,
+   12,
+   1046,
+   305
+  ],
+  "use": "card: реактор",
+  "w": 321,
+  "h": 293
+ },
+ "room-quarters": {
+  "file": "room-quarters.webp",
+  "sheet": "art/трюм/Space Heaven Textures 2.png",
+  "rect": [
+   1055,
+   12,
+   1328,
+   305
+  ],
+  "use": "card: каюта",
+  "w": 273,
+  "h": 293
+ },
+ "room-armory": {
+  "file": "room-armory.webp",
+  "sheet": "art/трюм/Space Heaven Textures 2.png",
+  "rect": [
+   1338,
+   12,
+   1630,
+   305
+  ],
+  "use": "card: арсенал",
+  "w": 292,
+  "h": 293
+ },
+ "room-storage": {
+  "file": "room-storage.webp",
+  "sheet": "art/трюм/Space Heaven Textures 2.png",
+  "rect": [
+   1639,
+   12,
+   1914,
+   305
+  ],
+  "use": "card: склад/камбуз",
+  "w": 275,
+  "h": 293
+ },
+ "room-lab": {
+  "file": "room-lab.webp",
+  "sheet": "art/трюм/Space Heaven Textures 2.png",
+  "rect": [
+   8,
+   318,
+   320,
+   582
+  ],
+  "use": "card: лаборатория/медотсек",
+  "w": 312,
+  "h": 264
+ },
+ "room-cargo": {
+  "file": "room-cargo.webp",
+  "sheet": "art/трюм/Space Heaven Textures 2.png",
+  "rect": [
+   332,
+   318,
+   600,
+   582
+  ],
+  "use": "card: грузовой",
+  "w": 268,
+  "h": 264
+ },
+ "wall-window": {
+  "file": "wall-window.webp",
+  "sheet": "art/трюм/Space Heaven Textures 2.png",
+  "rect": [
+   622,
+   324,
+   806,
+   570
+  ],
+  "use": "wall: иллюминатор мостика",
+  "w": 184,
+  "h": 246
+ },
+ "floor-leaves": {
+  "file": "floor-leaves.webp",
+  "sheet": "art/трюм/Space Heaven Textures 2.png",
+  "rect": [
+   824,
+   324,
+   1031,
+   570
+  ],
+  "use": "floor: грядка листвы",
+  "w": 207,
+  "h": 246
+ },
+ "wall-reactor-grill": {
+  "file": "wall-reactor-grill.webp",
+  "sheet": "art/трюм/Space Heaven Textures 2.png",
+  "rect": [
+   1049,
+   324,
+   1253,
+   570
+  ],
+  "use": "wall: решётка реактора",
+  "w": 204,
+  "h": 246
+ },
+ "wall-quilted": {
+  "file": "wall-quilted.webp",
+  "sheet": "art/трюм/Space Heaven Textures 2.png",
+  "rect": [
+   1270,
+   324,
+   1454,
+   570
+  ],
+  "use": "wall: мягкая обивка кают",
+  "w": 184,
+  "h": 246
+ },
+ "floor-metal": {
+  "file": "floor-metal.webp",
+  "sheet": "art/трюм/Space Heaven Textures 2.png",
+  "rect": [
+   1472,
+   324,
+   1674,
+   570
+  ],
+  "use": "floor: стальные плиты",
+  "w": 202,
+  "h": 246
+ },
+ "floor-wood": {
+  "file": "floor-wood.webp",
+  "sheet": "art/трюм/Space Heaven Textures 2.png",
+  "rect": [
+   1697,
+   324,
+   1901,
+   570
+  ],
+  "use": "floor: доски склада",
+  "w": 204,
+  "h": 246
+ },
+ "prop-rifle": {
+  "file": "prop-rifle.webp",
+  "sheet": "art/трюм/Space Heaven Textures 2.png",
+  "rect": [
+   627,
+   632,
+   1003,
+   800
+  ],
+  "use": "prop: лазерная винтовка",
+  "w": 376,
+  "h": 168
+ },
+ "prop-crt": {
+  "file": "prop-crt.webp",
+  "sheet": "art/трюм/Space Heaven Textures 2.png",
+  "rect": [
+   1352,
+   602,
+   1613,
+   903
+  ],
+  "use": "prop: терминал-ЭЛТ",
+  "w": 261,
+  "h": 301
+ },
+ "wall-cables": {
+  "file": "wall-cables.webp",
+  "sheet": "art/трюм/Space Heaven Textures 2.png",
+  "rect": [
+   1637,
+   597,
+   1913,
+   908
+  ],
+  "use": "wall: жгуты кабелей",
+  "w": 276,
+  "h": 311
+ },
+ "floor-med-tile": {
+  "file": "floor-med-tile.webp",
+  "sheet": "art/трюм/Space Heaven Textures 3.png",
+  "rect": [
+   10,
+   10,
+   241,
+   458
+  ],
+  "use": "floor: медотсек",
+  "w": 231,
+  "h": 448
+ },
+ "wall-bunk": {
+  "file": "wall-bunk.webp",
+  "sheet": "art/трюм/Space Heaven Textures 3.png",
+  "rect": [
+   250,
+   10,
+   478,
+   458
+  ],
+  "use": "wall: койки",
+  "w": 228,
+  "h": 448
+ },
+ "wall-medlab": {
+  "file": "wall-medlab.webp",
+  "sheet": "art/трюм/Space Heaven Textures 3.png",
+  "rect": [
+   499,
+   10,
+   718,
+   458
+  ],
+  "use": "wall: шкаф медотсека",
+  "w": 219,
+  "h": 448
+ },
+ "wall-crate-door": {
+  "file": "wall-crate-door.webp",
+  "sheet": "art/трюм/Space Heaven Textures 3.png",
+  "rect": [
+   729,
+   10,
+   956,
+   458
+  ],
+  "use": "wall: дверь склада",
+  "w": 227,
+  "h": 448
+ },
+ "wall-weapon-rack": {
+  "file": "wall-weapon-rack.webp",
+  "sheet": "art/трюм/Space Heaven Textures 3.png",
+  "rect": [
+   967,
+   10,
+   1191,
+   458
+  ],
+  "use": "wall: стойка оружия",
+  "w": 224,
+  "h": 448
+ },
+ "floor-hazard": {
+  "file": "floor-hazard.webp",
+  "sheet": "art/трюм/Space Heaven Textures 3.png",
+  "rect": [
+   1202,
+   10,
+   1431,
+   458
+  ],
+  "use": "floor: технический с полосой",
+  "w": 229,
+  "h": 448
+ },
+ "floor-grass": {
+  "file": "floor-grass.webp",
+  "sheet": "art/трюм/Space Heaven Textures 3.png",
+  "rect": [
+   1442,
+   10,
+   1668,
+   458
+  ],
+  "use": "floor: оранжерея",
+  "w": 226,
+  "h": 448
+ },
+ "floor-rug-emblem": {
+  "file": "floor-rug-emblem.webp",
+  "sheet": "art/трюм/Space Heaven Textures 3.png",
+  "rect": [
+   1679,
+   10,
+   1910,
+   458
+  ],
+  "use": "floor: ковёр кают-компании",
+  "w": 231,
+  "h": 448
+ },
+ "prop-crystal": {
+  "file": "prop-crystal.webp",
+  "sheet": "art/трюм/Space Heaven Textures 3.png",
+  "rect": [
+   642,
+   747,
+   813,
+   1058
+  ],
+  "use": "prop: кристалл-батарея",
+  "w": 171,
+  "h": 311
+ },
+ "prop-gauge": {
+  "file": "prop-gauge.webp",
+  "sheet": "art/трюм/Space Heaven Textures 3.png",
+  "rect": [
+   1107,
+   787,
+   1368,
+   1043
+  ],
+  "use": "prop: манометр",
+  "w": 261,
+  "h": 256
+ },
+ "prop-pipe-copper": {
+  "file": "prop-pipe-copper.webp",
+  "sheet": "art/трюм/Space Heaven Textures 3.png",
+  "rect": [
+   1402,
+   772,
+   1612,
+   1040
+  ],
+  "use": "prop: колено трубы (медь)",
+  "w": 210,
+  "h": 268
+ },
+ "prop-pipe-steel": {
+  "file": "prop-pipe-steel.webp",
+  "sheet": "art/трюм/Space Heaven Textures 3.png",
+  "rect": [
+   1647,
+   792,
+   1880,
+   1040
+  ],
+  "use": "prop: колено трубы (сталь)",
+  "w": 233,
+  "h": 248
+ },
+ "prop-jar": {
+  "file": "prop-jar.webp",
+  "sheet": "art/трюм/Space Heaven Textures 3.png",
+  "rect": [
+   847,
+   780,
+   1083,
+   1045
+  ],
+  "use": "prop: банка с едой",
+  "w": 236,
+  "h": 265
+ },
+ "wall-rock-rough": {
+  "file": "wall-rock-rough.webp",
+  "sheet": "art/трюм/Space Heaven Textures 4.png",
+  "rect": [
+   10,
+   10,
+   236,
+   508
+  ],
+  "use": "wall: грубая скала",
+  "w": 226,
+  "h": 498
+ },
+ "wall-carved-stone": {
+  "file": "wall-carved-stone.webp",
+  "sheet": "art/трюм/Space Heaven Textures 4.png",
+  "rect": [
+   247,
+   10,
+   473,
+   508
+  ],
+  "use": "wall: резной камень",
+  "w": 226,
+  "h": 498
+ },
+ "wall-moss-terrace": {
+  "file": "wall-moss-terrace.webp",
+  "sheet": "art/трюм/Space Heaven Textures 4.png",
+  "rect": [
+   485,
+   10,
+   715,
+   508
+  ],
+  "use": "wall: террасы с мхом",
+  "w": 230,
+  "h": 498
+ },
+ "wall-crystal-cave": {
+  "file": "wall-crystal-cave.webp",
+  "sheet": "art/трюм/Space Heaven Textures 4.png",
+  "rect": [
+   725,
+   10,
+   955,
+   508
+  ],
+  "use": "wall: кристаллическая пещера",
+  "w": 230,
+  "h": 498
+ },
+ "wall-dark-panels": {
+  "file": "wall-dark-panels.webp",
+  "sheet": "art/трюм/Space Heaven Textures 4.png",
+  "rect": [
+   965,
+   10,
+   1193,
+   508
+  ],
+  "use": "wall: тёмные панели",
+  "w": 228,
+  "h": 498
+ },
+ "room-mess-hall": {
+  "file": "room-mess-hall.webp",
+  "sheet": "art/трюм/Space Heaven Textures 4.png",
+  "rect": [
+   1202,
+   10,
+   1433,
+   508
+  ],
+  "use": "card: столовая",
+  "w": 231,
+  "h": 498
+ },
+ "room-pantry": {
+  "file": "room-pantry.webp",
+  "sheet": "art/трюм/Space Heaven Textures 4.png",
+  "rect": [
+   1444,
+   10,
+   1673,
+   508
+  ],
+  "use": "card: кладовая",
+  "w": 229,
+  "h": 498
+ },
+ "room-workshop": {
+  "file": "room-workshop.webp",
+  "sheet": "art/трюм/Space Heaven Textures 4.png",
+  "rect": [
+   1682,
+   10,
+   1910,
+   508
+  ],
+  "use": "card: мастерская",
+  "w": 228,
+  "h": 498
+ },
+ "floor-hatch": {
+  "file": "floor-hatch.webp",
+  "sheet": "art/трюм/Space Heaven Textures 5.png",
+  "rect": [
+   14,
+   14,
+   403,
+   383
+  ],
+  "use": "floor: круглый люк/шлюз",
+  "w": 389,
+  "h": 369
+ },
+ "floor-dome-garden": {
+  "file": "floor-dome-garden.webp",
+  "sheet": "art/трюм/Space Heaven Textures 5.png",
+  "rect": [
+   419,
+   14,
+   795,
+   383
+  ],
+  "use": "floor: купол-оранжерея сверху",
+  "w": 376,
+  "h": 369
+ },
+ "floor-reactor-top": {
+  "file": "floor-reactor-top.webp",
+  "sheet": "art/трюм/Space Heaven Textures 5.png",
+  "rect": [
+   812,
+   14,
+   1153,
+   383
+  ],
+  "use": "floor: реактор сверху",
+  "w": 341,
+  "h": 369
+ },
+ "floor-grating": {
+  "file": "floor-grating.webp",
+  "sheet": "art/трюм/Space Heaven Textures 5.png",
+  "rect": [
+   1170,
+   14,
+   1506,
+   383
+  ],
+  "use": "floor: решётчатый настил",
+  "w": 336,
+  "h": 369
+ },
+ "prop-turret-top": {
+  "file": "prop-turret-top.webp",
+  "sheet": "art/трюм/Space Heaven Textures 5.png",
+  "rect": [
+   1522,
+   14,
+   1906,
+   383
+  ],
+  "use": "prop: турель сверху",
+  "w": 384,
+  "h": 369
+ },
+ "floor-pipework": {
+  "file": "floor-pipework.webp",
+  "sheet": "art/трюм/Space Heaven Textures 5.png",
+  "rect": [
+   14,
+   402,
+   353,
+   731
+  ],
+  "use": "floor: трубы машинного отделения",
+  "w": 339,
+  "h": 329
+ },
+ "prop-console": {
+  "file": "prop-console.webp",
+  "sheet": "art/трюм/Space Heaven Textures 5.png",
+  "rect": [
+   372,
+   402,
+   703,
+   731
+  ],
+  "use": "prop: пульт пилота",
+  "w": 331,
+  "h": 329
+ },
+ "room-quarters-top": {
+  "file": "room-quarters-top.webp",
+  "sheet": "art/трюм/Space Heaven Textures 5.png",
+  "rect": [
+   717,
+   402,
+   1033,
+   731
+  ],
+  "use": "card: каюта сверху",
+  "w": 316,
+  "h": 329
+ },
+ "prop-ration": {
+  "file": "prop-ration.webp",
+  "sheet": "art/трюм/Space Heaven Textures 5.png",
+  "rect": [
+   14,
+   750,
+   240,
+   1066
+  ],
+  "use": "prop: паёк в фольге",
+  "w": 226,
+  "h": 316
+ },
+ "prop-supply-pack": {
+  "file": "prop-supply-pack.webp",
+  "sheet": "art/трюм/Space Heaven Textures 5.png",
+  "rect": [
+   260,
+   750,
+   476,
+   1066
+  ],
+  "use": "prop: ящик снабжения",
+  "w": 216,
+  "h": 316
+ },
+ "prop-solar": {
+  "file": "prop-solar.webp",
+  "sheet": "art/трюм/Space Heaven Textures 5.png",
+  "rect": [
+   494,
+   750,
+   726,
+   1066
+  ],
+  "use": "prop: солнечная панель",
+  "w": 232,
+  "h": 316
+ },
+ "wall-bone": {
+  "file": "wall-bone.webp",
+  "sheet": "art/трюм/Space Heaven Textures 6.png",
+  "rect": [
+   4,
+   4,
+   248,
+   378
+  ],
+  "use": "wall: костяная резьба (чужие)",
+  "w": 244,
+  "h": 374
+ },
+ "floor-honeycomb": {
+  "file": "floor-honeycomb.webp",
+  "sheet": "art/трюм/Space Heaven Textures 6.png",
+  "rect": [
+   1192,
+   4,
+   1413,
+   378
+  ],
+  "use": "floor: сотовая решётка (чужие)",
+  "w": 221,
+  "h": 374
+ },
+ "wall-dark-hex": {
+  "file": "wall-dark-hex.webp",
+  "sheet": "art/трюм/Space Heaven Textures 6.png",
+  "rect": [
+   1422,
+   4,
+   1653,
+   378
+  ],
+  "use": "wall: тёмные шестигранники (чужие)",
+  "w": 231,
+  "h": 374
+ }
+}
