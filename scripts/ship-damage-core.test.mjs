@@ -428,3 +428,5 @@ test("fan loses power with reactor or flooded machinery; passive flow survives a
  R.setShip({id:"other-fan-hull"});assert.equal(R.ship().ducts[0].fan,0);
  R.setShip({id:"fan-hull"});assert.equal(R.ship().ducts[0].fan,1);
 });
+
+test("filter cartridge pauses when all vents are shut and resumes through the selected open vent",()=>{const {D}=page();D.setShip({id:"filter-valves"});D.setBulkhead(0,false);D.setBulkhead(1,false);for(let i=0;i<3;i++){D.setVent(i,false);D.setRoomGas(i,"CO2",.08);}assert.equal(D.installFilter(),true);assert.equal(D.filterOperating(),false);D.step(1,"space");assert.equal(D.filterRemaining(),60);const before=D.gasAt(1).inventory.CO2;D.setVent(1,true);assert.equal(D.filterOperating(),true);D.step(1,"space");assert.ok(Math.abs(D.filterRemaining()-59)<1e-9);assert.ok(D.gasAt(1).inventory.CO2<before);assert.ok(Math.abs(D.gasAt(0).inventory.CO2-.08)<1e-8);D.setVent(1,false);D.step(1,"space");assert.ok(Math.abs(D.filterRemaining()-59)<1e-9);});

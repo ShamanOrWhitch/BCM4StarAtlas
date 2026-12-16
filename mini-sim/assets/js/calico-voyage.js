@@ -780,7 +780,7 @@
       const stock=session.workshopStock();
       setText(statNodes.get("scrap"),stock.scrap+" / "+stock.capacity);
       const filterLeft=D?.filterRemaining?.()??0;
-      setText(statNodes.get("filter"),stock.filter+" / "+stock.capacity+(filterLeft>0?" · "+l.filterActive+" "+Math.ceil(filterLeft)+"s":""));
+      setText(statNodes.get("filter"),stock.filter+" / "+stock.capacity+(filterLeft>0?" · "+(D?.filterOperating?.()?l.filterActive:(hooks.english()?"Paused":"Пауза"))+" "+Math.ceil(filterLeft)+"s":""));
       actions.get("installFilter").disabled=!onboard||!session.canInstallFilter(configuration);
       actions.get("buyScrap").hidden=!sector||status.port!=="oni";
       actions.get("buyScrap").disabled=!onboard||!session.canBuyScrap(configuration);

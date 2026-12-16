@@ -347,6 +347,7 @@
   // A consumable cartridge improves existing life support, not a second air store.
   const FILTER_SECONDS=60;
   function filterRemaining(){return state.filterSeconds;}
+  function filterOperating(){return state.filterSeconds>0&&equipmentPower("life")>0&&state.rooms.some(r=>r.ventOpen);}
   function canInstallFilter(){return !!state.shipId&&state.filterSeconds<=0&&part("life").condition>25;}
   function installFilter(){
     if(!canInstallFilter())return false;
@@ -552,7 +553,7 @@
       });
       if(refreshBreakers())changed=true;
       const life=equipmentPower("life"),pump=equipmentPower("pump");
-      const boosted=life>0?Math.min(elapsed,state.filterSeconds):0;
+      const boosted=filterOperating()?Math.min(elapsed,state.filterSeconds):0;
       if(boosted){state.filterSeconds=Math.max(0,state.filterSeconds-boosted);if(state.filterSeconds<1e-8)state.filterSeconds=0;dirty=true;}
       rooms.forEach((r,j)=>{
         const ventilation=r.ventOpen?life:0, filtered=r.ventOpen?boosted:0;
@@ -824,7 +825,7 @@
     TOOLKIT_MINT: TOOLKIT_MINT,
     postPower: postPower,
     crewSurvival: crewSurvival,
-    filterRemaining,canInstallFilter,installFilter,
+    filterRemaining,filterOperating,canInstallFilter,installFilter,
     claimCrewSurvival: claimCrewSurvival,
     isCrewSurvivalClaimed: isCrewSurvivalClaimed,
     advanceCrewSurvival: advanceCrewSurvival,

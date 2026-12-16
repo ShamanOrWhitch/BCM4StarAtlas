@@ -83,6 +83,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.450: Calico/Hull shared gas filtration now pauses cartridge lifetime when all vents are closed, resumes only with powered life support and an open vent; panel distinguishes active/paused. Added isolated valve/cartridge regression. Existing 0.17.446 Calico three-device and manufacture Chromium PASS; new behavior CI pending.
+
 - 16.12 — 0.17.449: repair SAGE live ship evidence 49836264543: mainnet-beta returned 344 Ship accounts, each 278 bytes, Game update 13; prior zero-based sizeClass validation rejected actual data. Official SDK SizeClass https://staratlasmeta.github.io/star-atlas-programs/sage/enums/SizeClass.html codes 1..7, Titan 9 (8 reserved raw). Preserve raw numeric codes 1..9, reject outside range with precise diagnostic; regression added. Live rerun pending. 0.17.446 targeted native deck/Runtime-9, FP typecheck/package/WordPress build and Calico mouse/touch/gamepad + manufacture Chromium PASS; tower-cycle FAIL (investigate independently), no Tower changes.
 
 - 16.12 — 0.17.448: settings spoke, bilingual search over existing audio/control/graphics/diagnostic settings, no game hotkeys while typing, always keep close accessible, text-only transition dialogue stays text-only on SafeMode changes. Executable search regression added. All new CI/browser tests pending. 0.17.443 full regression/targeted PASS; live ship diagnostic and browser evidence still pending.
