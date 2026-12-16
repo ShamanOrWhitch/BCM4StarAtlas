@@ -1,0 +1,70 @@
+#!/usr/bin/env node
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+import {mkdir,writeFile} from "node:fs/promises";
+const root=new URL("../",import.meta.url);
+const {chromium}=createRequire(new URL("tools/minisim-qa/package.json",root))("playwright");
+const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
+const out=new URL(".qa-artifacts/calico-ducts/",root);await mkdir(out,{recursive:true});
+const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+const report={status:"FAIL",devices:[]};
+try{
+ for(const device of ["mouse","touch","gamepad"]){
+  const page=await browser.newPage(device==="touch"?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:820}});
+  const errors=[];page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(90000);
+  if(device==="gamepad")await page.addInitScript(()=>{
+   const p=window.__ductPad={connected:false,axes:[0,0,0,0],button:-1};
+   Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>p.connected?[{index:0,id:"Calico duct QA",connected:true,mapping:"standard",axes:p.axes,buttons:Array.from({length:17},(_,i)=>({pressed:i===p.button,value:Number(i===p.button)}))}]:[]});
+  });
+  await page.route("**/*",r=>new URL(r.request().url()).origin!==url.origin||r.request().resourceType()==="media"?r.abort():r.continue());
+  const open=async()=>{await page.goto(url.href,{waitUntil:"domcontentloaded"});await page.locator('[data-calico-entry="start"]').click();await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.ducts?.length===2);};
+  await open();
+  const ship=await page.evaluate(()=>{
+   const D=window.BCMShipDamage,id=D.shipInfo().id;if(!id)throw Error("physical ship not selected");
+   D.setEquipment("life",false);D.setEquipment("pump",false);
+   for(let i=0;i<2;i++){D.setBulkhead(i,false);D.setDuct(i,false);}
+   D.ship().rooms[1].air=.65;D.save();return id;
+  });
+  await open();
+  const read=()=>page.evaluate(id=>{
+   const q=window.BCMCalicoLivingQA(),D=window.BCMCalicoVoyageHost.damage(id);if(!D)throw Error("lost shared ship");
+   return {q,pressure:[0,1,2].map(i=>D.gasAt(i).pressureKPa),hatches:D.ship().bulkheads.map(d=>d.open),valves:D.ship().ducts.map(d=>d.open)};
+  },ship);
+  const before=await read();assert.deepEqual(before.hatches,[false,false]);assert.deepEqual(before.valves,[false,false]);assert.ok(before.pressure[0]-before.pressure[1]>20);
+  const selection=await page.evaluate(id=>{
+   const q=window.BCMCalicoLivingQA(),D=window.BCMCalicoDeckCore,C=window.BCMCalicoDeckItems,S=window.BCMCalicoVoyageHost.damage(id),choices=[];
+   for(const v of q.ducts.filter(v=>v.index===0))for(const a of q.actors)for(const side of v.sides){
+    const path=D.walkPath(a.cell,side,C.fixedBlocked,(x,y)=>D.passageOpen(x,y,S));if(path?.length>1)choices.push({actor:a.id,index:v.index,length:path.length});
+   }return choices.sort((a,b)=>b.length-a.length)[0]||null;
+  },ship);assert.ok(selection,"reachable valve with nontrivial crew walk");
+  if(device==="gamepad"){await page.evaluate(()=>{window.__ductPad.connected=true;const e=new Event("gamepadconnected");Object.defineProperty(e,"gamepad",{value:navigator.getGamepads()[0]});window.dispatchEvent(e);});await page.waitForFunction(()=>!!window.BCMCalicoLivingQA()?.cursor);}
+  const tap=async(point)=>{
+   if(device==="touch")return page.touchscreen.tap(point.x,point.y);
+   if(device==="mouse")return page.mouse.click(point.x,point.y);
+   await page.evaluate(p=>new Promise((resolve,reject)=>{
+    const start=performance.now(),pad=window.__ductPad;
+    function move(){
+     const c=window.BCMCalicoLivingQA()?.cursor,r=document.querySelector("[data-calico-living-canvas]")?.getBoundingClientRect();
+     if(!c||!r)return reject(Error("missing gamepad cursor"));
+     const dx=p.x-c.x,dy=p.y-c.y;
+     if(Math.hypot(dx,dy)<=3){pad.axes=[0,0,0,0];return resolve();}
+     if(performance.now()-start>30000){pad.axes=[0,0,0,0];return reject(Error("stick did not reach marker "+JSON.stringify({p,c})));}
+     const axis=(d,size)=>Math.abs(d)<=1.5?0:Math.sign(d)*Math.min(1,Math.max(.19,Math.abs(d)/(size*.12)));
+     pad.axes=[axis(dx,r.width),axis(dy,r.height),0,0];requestAnimationFrame(move);
+    }requestAnimationFrame(move);
+   }),point);
+   await page.evaluate(()=>{window.__ductPad.button=0;});await page.waitForTimeout(180);await page.evaluate(()=>{window.__ductPad.button=-1;});await page.waitForTimeout(180);
+  };
+  await tap(before.q.actors.find(a=>a.id===selection.actor).screen);await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.selected.includes(id),selection.actor);
+  const chosen=await read(),valve=chosen.q.ducts.find(d=>d.index===0);assert.equal(valve.color,0x9b7bd9);
+  await tap(valve.screen);
+  await page.waitForFunction(id=>{const q=window.BCMCalicoLivingQA?.();return q?.jobs.some(j=>j.id===id&&j.transport==="duct")&&q.ducts.some(d=>d.index===0&&!d.open);},selection.actor);
+  await page.waitForFunction(id=>{const q=window.BCMCalicoLivingQA?.(),v=q?.ducts.find(d=>d.index===0),a=q?.actors.find(a=>a.id===id);return v?.open&&v.color===0x78e3a1&&!a?.moving&&v.sides.some(s=>s.x===a.cell.x&&s.y===a.cell.y);},selection.actor);
+  await page.waitForFunction(({id,p})=>{const D=window.BCMCalicoVoyageHost.damage(id),v=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return v?.flow>0&&D.gasAt(1).pressureKPa>p+1;},{id:ship,p:before.pressure[1]});
+  const after=await read();assert.deepEqual(after.hatches,[false,false]);assert.deepEqual(after.valves,[true,false]);assert.deepEqual(after.q.stock,before.q.stock);assert.deepEqual(errors,[]);
+  await page.screenshot({path:new URL(device+"-open.png",out).pathname});
+  report.devices.push({device,actor:selection.actor,path:selection.length,pressureBefore:before.pressure,pressureAfter:after.pressure,flow:after.q.ducts[0].flow,errors});await page.close();
+ }
+ report.status="PASS";
+}catch(e){report.failure=String(e.stack||e);}
+finally{await browser.close();await writeFile(new URL("report.json",out),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}

@@ -15,6 +15,7 @@ on:
       - 'mini-sim/assets/js/mini-sim.js'
       - 'scripts/station-lod-visual-probe.mjs'
       - 'scripts/calico-manufacture-resume-probe.mjs'
+      - 'scripts/calico-duct-valve-probe.mjs'
       - 'mini-sim/assets/js/calico-deck-builds-live.js'
       - 'scripts/calico-deck-builds-live.test.mjs'
       - 'mini-sim/assets/js/ship-damage-core.js'
@@ -109,6 +110,9 @@ jobs:
           node-version: 22
       - name: Verify tested SHA
         run: test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+      - name: Install locked First Planet dependencies for shared damage test imports
+        working-directory: mini-sim/first-planet
+        run: npm ci --no-audit --no-fund
       - name: Full physical deck native regression
         run: node --test scripts/calico-deck-builds-live.test.mjs scripts/calico-deck-items.test.mjs scripts/calico-living-deck.test.mjs scripts/ship-deck-builds.test.mjs scripts/ship-deck-items.test.mjs scripts/ship-damage-core.test.mjs
       - name: Exact ONI and ship LOD generator output, no file exclusions
@@ -132,6 +136,8 @@ jobs:
             child: scripts/station-lod-visual-probe.mjs
           - name: calico-manufacture-resume
             child: scripts/calico-manufacture-resume-probe.mjs
+          - name: calico-duct-valves
+            child: scripts/calico-duct-valve-probe.mjs
     name: Chromium ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
