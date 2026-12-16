@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.425: Runtime-9 obsolete Start detach regex replaced with actual gate proof and zero accessible count; fixture executes exact browser predicate for hidden/duplicate/text/aria/value Start controls and invalid island states. Existing HUD/no-click/physical roundtrip checks unchanged. Isolated predicate PASS; Chromium Tower 419 PASS, regression 409 29/30 PASS (Library-8 queued). Native 425 and duct/fan Chromium pending. AUDIO FREEZE.
+
 - 16.12 — 0.17.424: Calico physical fan control beside each valve cycles sternward/noseward/stop only after selected Crew reaches its side. Reject carried cargo, incapacitated Crew, stale/cancelled/other-hull actions. Fan color off/powered/no thrust; arrow shows signed actual flow, not command. Independent valve/hatch unchanged. Exact real controller fixture RED→GREEN, view syntax checked; Chromium three-device probe extended to fan modes, native/browser pending. AUDIO FREEZE.
 
 - 16.12 — 0.17.423: directional powered duct fans in shared ShipDamage: passive/off, noseward, sternward. Existing life-support system power and engine/flood breaker limit bounded 18% pressure head and conductance; no free gas, severe adverse pressure wins, no-power fallback passive, closed/flooded duct isolated. Signed flow carries smoke, species conserved, fan commands persist per ship. Exact two new isolated test bodies RED 0/2 → GREEN 2/2; native and physical controls pending. AUDIO FREEZE.

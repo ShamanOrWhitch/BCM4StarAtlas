@@ -72,9 +72,38 @@ test("transition probe reads actual Tower detail and verifies a live rendered is
     });
   }
   assert.match(runner,/data-island-planet="akenat"\]\[data-island-phase="play"\]\[data-island-ready="true"/);
-  assert.match(runner,/getByRole\("button", \{name:"Start", exact:true\}\)\.waitFor\(\{state:"detached"/);
+  assert.match(runner,/const startGateState = await page\.waitForFunction/);
+  assert.match(runner,/gateProof\.startCount === 0 && gateProof\.phase === "play"/);
+  assert.match(runner,/getByRole\("button", \{name:"Start", exact:true\}\)\.count\(\) === 0/);
   assert.doesNotMatch(runner,/host\.getByRole\("button", \{name:"Start", exact:true\}\)\.click/);
   assert.match(runner,/getByText\(\/Монеты/);
+});
+
+
+function testStartGate(runner,assert){
+  const marker="const startGateState = await page.waitForFunction(() => {";
+  const start=runner.indexOf(marker)+marker.length;
+  const end=runner.indexOf("\n  }, null, { timeout: 20000 });",start);
+  assert.ok(start>=marker.length&&end>start,"actual 20s gate predicate must exist");
+  const gate=new Function("document",runner.slice(start,end));
+  const button=(text="",attrs={},value="")=>({textContent:text,value,getAttribute:k=>attrs[k]??null});
+  const read=({buttons=[],hidden=false,missing=false,planet="akenat",phase="play",ready="true",labels={}}={})=>{
+    const island={dataset:{islandPhase:phase}};
+    const host={hidden,querySelector:s=>s.includes('data-island-planet="'+planet+'"')&&s.includes('data-island-phase="'+phase+'"')&&s.includes('data-island-ready="'+ready+'"')?island:null,
+      querySelectorAll:s=>{assert.equal(s,'button, [role="button"], input[type="button"], input[type="submit"]');return buttons;}};
+    return gate({querySelector:s=>s===".bcm-first-planet-host"&&!missing?host:null,getElementById:id=>labels[id]});
+  };
+  assert.deepEqual(read(),{startCount:0,phase:"play"});
+  assert.deepEqual(read({buttons:[button("Restart"),button("Start mission"),button("Continue")]}),{startCount:0,phase:"play"});
+  for(const scenario of [
+    {buttons:[button(" Start ")]},{buttons:[button("",{"aria-label":"Start"})]},
+    {buttons:[button("",{},"Start")]},{buttons:[button("",{"aria-labelledby":"a b"})],labels:{a:{textContent:"Start"},b:{textContent:""}}},
+    {buttons:[button("Continue"),button("Start",{hidden:""})]},
+    {hidden:true},{missing:true},{planet:"orbis"},{phase:"gate"},{ready:"false"}
+  ])assert.equal(read(scenario),false,JSON.stringify(scenario));
+}
+test("Tower Start gate predicate rejects hidden, labelled and duplicate controls and non-play islands",async()=>{
+  testStartGate(await read("scripts/minisim-local-transitions-playwright.mjs"),assert);
 });
 
 test("surface cache follows effective Crew identities, not Tower progress or unused reserves", async () => {
