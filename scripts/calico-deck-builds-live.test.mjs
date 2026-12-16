@@ -294,3 +294,28 @@ test("built rack accepts one physical stack from adjacent crew and releases it a
   assert.ok(r.t.orderPickup(r.a,saved));r.until(()=>r.a.carrying===saved);
   assert.deepEqual(r.t.stock(),before);
 });
+
+
+test("cancelled manufacturing delivery recovers the exact physical product before making more",()=>{
+ const f=fixture(),{a,actors,items,t,l,grid}=f;
+ items.find(i=>i.type==="scrap").quantity=5;
+ items.push(I.createItem({id:"ore-resume",type:"ore",quantity:2,cell:{x:6,y:17}}));
+ const before=t.stock(),s=l.place(a,"workbench",D.walkCell(7,11));assert.ok(s);
+ f.until(()=>s.status==="built");assert.ok(l.activate(a,s));
+ f.until(()=>a.carrying?.id.startsWith(s.id+":product:"));
+ const product=a.carrying;assert.equal(s.harvestCount,1);assert.ok(l.cancel(a));
+ f.until(()=>!a.moving);
+ const cell=D.WALK_CELLS.find(c=>c.room==="workshop"&&!c.door&&!C.fixedBlocked(c)&&!B.isOccupied(grid,c)&&t.canDrop(c,product)&&D.walkPath(a.cell,c,x=>C.fixedBlocked(x)||B.isOccupied(grid,x)));
+ assert.ok(cell);assert.ok(t.orderCell(a,cell));f.until(()=>!a.carrying);
+ assert.equal(product.carriedBy,null);assert.equal(D.walkCell(product.cell.x,product.cell.y).room,"workshop");
+ assert.ok(!s.cells.some(c=>c.x===product.cell.x&&c.y===product.cell.y));
+ // Reload the canonical physical items and sites. No detached manufacture job
+ // survives a reload; the new worker must discover the existing output.
+ const r=fixture(JSON.parse(JSON.stringify({items,sites:grid.sites}))),site=r.grid.sites[0],worker=r.actors[1],saved=r.items.find(i=>i.id===product.id);
+ assert.ok(saved);assert.ok(r.l.activate(worker,site));
+ let carried=false;r.until(()=>!r.l.job(worker),()=>{carried||=worker.carrying===saved;});
+ assert.ok(carried);assert.equal(site.harvestCount,1);
+ assert.equal(saved.carriedBy,null);assert.equal(D.walkCell(saved.cell.x,saved.cell.y).room,"cargo");
+ assert.deepEqual(r.t.stock(),{...before,scrap:2,ore:1});
+ assert.equal(r.items.filter(i=>i.id.startsWith(site.id+":product:")).length,1);
+});

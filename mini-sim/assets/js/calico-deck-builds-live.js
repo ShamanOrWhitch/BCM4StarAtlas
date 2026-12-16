@@ -57,7 +57,12 @@
       const pending=kind==="crop"&&items.find(i=>i.type==="food"&&i.id.startsWith(s.id+":food:")&&
         i.carriedBy===null&&D.walkCell(i.cell.x,i.cell.y)?.room!=="cargo"&&
         !grid.crew.some(b=>b!==a&&transport.task(b)?.item===i));
-      const product=kind==="manufacture"&&items.find(i=>i.id.startsWith(s.id+":product:")&&i.carriedBy===null&&same(i.cell,s.cell));
+      // An interrupted hauling order may leave the completed product on
+      // another deck cell. Recover that physical stack before consuming
+      // more ore or running another condenser cycle.
+      const product=kind==="manufacture"&&items.find(i=>i.id.startsWith(s.id+":product:")&&i.carriedBy===null&&
+        (same(i.cell,s.cell)||D.walkCell(i.cell.x,i.cell.y)?.room!=="cargo")&&
+        !grid.crew.some(b=>b!==a&&transport.task(b)?.item===i));
       jobs.set(a.id,{site:s,kind,phase:"queued",harvestId:pending?pending.id:null,waterId:null,productId:product?.id??null,work:0});return true;
     }
     function place(a,type,cell){
@@ -106,7 +111,9 @@
           const item=items.find(i=>i.id===j.productId);
           if(!item||item.carriedBy===null&&!same(item.cell,s.cell)&&D.walkCell(item.cell.x,item.cell.y)?.room==="cargo"){jobs.delete(a.id);onChange();return;}
           if(a.carrying===item){j.phase="deliver-product";if(!transport.orderDelivery(a,D.roomCell("cargo")))j.reason="supply-cell";return;}
-          j.phase="fetch-product";transport.orderPickup(a,item);return;
+          j.phase="fetch-product";
+          if(item.carriedBy!==null||grid.crew.some(b=>b!==a&&transport.task(b)?.item===item)){j.reason="product-claimed";return;}
+          if(!transport.orderPickup(a,item))j.reason="supply-cell";return;
         }
         if(!recipe.input){
           j.phase="approach-filter";
