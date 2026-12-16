@@ -44,6 +44,10 @@ export function rulesFor(planet?: string): PlanetRules {
 
 export const WATER_LINE = -0.45;
 export const HEAT = { gain: 4.2, cool: 14, coolBike: 6, overheat: 100, recover: 45, slow: 0.45 };
+// Owner 16.12.2026: «если жарко, можно шляпу-зонтик приспособить в каком-нибудь первом квесте… выживалка — ищем
+// рецепт, чтобы было легче выжить, приспосабливаемся». The leaf sun hat from Sera (the oasis quest) cuts the sun to a
+// third and keeps the heat under the danger line (unsafe from 75): with it the open desert is walkable, not deadly.
+export const SUN_HAT = { gain: 1 / 3, cap: 70 };
 // Provisional gameplay rates per active second; not physical degrees Celsius.
 export const COLD = { drain: 4, wetDrain: 7, recover: 10, threshold: 25, slow: .7 };
 export const BREATH = { drain: 9, regen: 30, max: 100, afterRescue: 40 };
@@ -149,9 +153,12 @@ export function stepCold(body: PlanetBody,x: number,z: number,onFoot: boolean,su
 }
 
 /** Heat for this step. walking: on foot (riding cools in the wind). */
-export function stepHeat(body: PlanetBody, x: number, z: number, onFoot: boolean, dt: number) {
+export function stepHeat(body: PlanetBody, x: number, z: number, onFoot: boolean, dt: number, sunHat = false) {
   const shade = inShade(x, z);
-  if (onFoot && !shade) body.heat = Math.min(HEAT.overheat, body.heat + HEAT.gain * dt);
+  if (onFoot && !shade) {
+    const cap = sunHat ? Math.max(body.heat, SUN_HAT.cap) : HEAT.overheat;
+    body.heat = Math.min(cap, body.heat + HEAT.gain * (sunHat ? SUN_HAT.gain : 1) * dt);
+  }
   else body.heat = Math.max(0, body.heat - (shade ? HEAT.cool : HEAT.coolBike) * dt);
   if (!body.overheated && body.heat >= HEAT.overheat) {
     body.overheated = true;

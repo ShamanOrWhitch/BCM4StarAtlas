@@ -300,7 +300,9 @@
     const asphyxia=airMode==="vacuum"?5*Math.max(0,ms-old.reserveMs):0;
     const thermal=unsafe===true?2*ms:0;
     const hp=asphyxia+thermal>0?Math.max(0,old.hpMilli-asphyxia-thermal):
-      airMode!=="vacuum"&&recovery===true&&old.hpMilli<25000?Math.min(25000,old.hpMilli+5*ms):old.hpMilli;
+      airMode!=="vacuum"&&recovery===true&&old.hpMilli<25000?Math.min(25000,old.hpMilli+5*ms):
+      // Rest in a safe surface spot (owner 16.12.2026, survival by adapting): 1 hp a second up to full.
+      airMode!=="vacuum"&&recovery==="rest"&&old.hpMilli<CREW_HP_MILLI?Math.min(CREW_HP_MILLI,old.hpMilli+ms):old.hpMilli;
     if(hp===old.hpMilli&&reserveMs===old.reserveMs)return false;
     state.crewSurvival[id]={reserveMs,hpMilli:hp};dirty=true;return true;
   }

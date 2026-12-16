@@ -68,7 +68,7 @@ type Save = {
   herd?: CrabSnapshot;
 };
 
-export type SurfaceSurvival = { read:()=>{health:number;incapacitated:boolean;airSeconds?:number}|null; surface:(ms:number,unsafe:boolean,recovery:boolean,airMode?:"vacuum"|"refill")=>boolean };
+export type SurfaceSurvival = { read:()=>{health:number;incapacitated:boolean;airSeconds?:number}|null; surface:(ms:number,unsafe:boolean,recovery:boolean|"rest",airMode?:"vacuum"|"refill")=>boolean };
 
 export type IslandHud = {
   mode: "foot" | "bike";
@@ -317,7 +317,7 @@ export function createSim(seed = 0, planet?: string) {
       if(this.survival===lease)return;
       this.survival=lease;this.survivalCarry=0;this.crewRecovering=false;
     },
-    thermalStep(dt:number,unsafe:boolean,recovery=false,airMode?:"vacuum"|"refill"){
+    thermalStep(dt:number,unsafe:boolean,recovery:boolean|"rest"=false,airMode?:"vacuum"|"refill"){
       if(!this.survival||!Number.isFinite(dt)||dt<=0)return;
       this.survivalCarry+=dt*1000;
       const ms=Math.floor(this.survivalCarry+1e-6);this.survivalCarry-=ms;
@@ -1018,11 +1018,16 @@ export function createSim(seed = 0, planet?: string) {
         this.steer = 0;
       }
       // Twinsun: heat under two suns, on foot in the open (planet-rules.ts).
-      if (this.rules.heat) stepHeat(this.body, this.x, this.z, this.mode === "foot", dt);
+      // The leaf sun hat comes with Sera's oasis quest (content.ts offer): taken once, kept for good.
+      const sunHat = this.rules.heat && !!this.content.residents.sera && this.quests.sera !== "new";
+      if (this.rules.heat) stepHeat(this.body, this.x, this.z, this.mode === "foot", dt, sunHat);
       if (this.rules.cold) stepCold(this.body,this.x,this.z,this.mode === "foot",pearceSolarSample(this.daySeconds).up,dt);
       if(this.rules.heat||this.rules.cold){
         const warmth=this.rules.heat?100-this.body.heat:this.body.warmth;
-        this.thermalStep(dt,warmth<25 && (!this.rules.heat || this.mode==="foot"));
+        const unsafe=warmth<25 && (!this.rules.heat || this.mode==="foot");
+        // Cool and calm (shade on Twinsun, warm on Pearce): the crew member gets their strength back, so one bad
+        // walk in the sun does not leave every later walk one step from the medpoint.
+        this.thermalStep(dt,unsafe,!unsafe&&warmth>=100-HEAT.recover?"rest":false);
       }else if(this.rules.id==="opus"){
         this.thermalStep(dt,false,false,opusAirMode(this.x,this.y,this.z,this.mode==="foot"));
       }
