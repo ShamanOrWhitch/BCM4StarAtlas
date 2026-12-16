@@ -71,6 +71,12 @@ for (const kit of KITS) {
         mkdirSync(dirname(join(tmp, helper)), { recursive: true });
         copyFileSync(join(root, helper), join(tmp, helper));
       }
+      if (kit.tool === "oni-asteroids") {
+        const helper="tools/oni-asteroids/restore-t34.mjs",archive="art/T34-oni-crystal-crabs.zip";
+        copyFileSync(join(root,helper),join(tmp,helper));
+        mkdirSync(dirname(join(tmp,archive)),{recursive:true});
+        copyFileSync(join(root,archive),join(tmp,archive));
+      }
       if (kit.tool === "ship-lod") {
         for (const helper of ["mik-sweep.mjs","reference-render.mjs"]) {
           const f = `tools/ship-lod/${helper}`;

@@ -2,6 +2,7 @@
 /** Low-poly ONI asteroid props. Pure Node.js built-ins; deterministic seed, Y-up, meters.
  * Usage: node generate.mjs [output-root] [seed]
  */
+import {restoreT34} from './restore-t34.mjs';
 import fs from 'node:fs';import path from 'node:path';import crypto from 'node:crypto';import {fileURLToPath} from 'node:url';
 const HERE=path.dirname(fileURLToPath(import.meta.url)),ROOT=path.resolve(HERE,'../..'),OUT=path.resolve(process.argv[2]||path.join(ROOT,'output')),seedText=process.argv[3]||'20261116';let seed=2166136261;for(const c of seedText)seed=Math.imul(seed^c.charCodeAt(0),16777619)>>>0;const seedUsed=seed;
 function rand(){seed=(seed+0x6D2B79F5)>>>0;let t=seed;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;}
@@ -43,4 +44,8 @@ function recenterXZ(g){const ps=Object.values(g.parts).flatMap(q=>q.p);let loX=I
 function metrics(g){let p=[];for(const q of Object.values(g.parts))for(let i=0;i<q.p.length;i+=3)p.push([q.p[i],q.p[i+1],q.p[i+2]]);const lo=[0,1,2].map(k=>Math.min(...p.map(v=>v[k]))),hi=[0,1,2].map(k=>Math.max(...p.map(v=>v[k]))),tris=Object.values(g.parts).reduce((a,q)=>a+q.i.length/3,0);return{triangles:tris,bounds:{min:lo.map(x=>+x.toFixed(4)),max:hi.map(x=>+x.toFixed(4))},centerXZ:[+((lo[0]+hi[0])/2).toFixed(4),+((lo[2]+hi[2])/2).toFixed(4)],height:+(hi[1]-lo[1]).toFixed(3)};}
 const models=[['boulder_bear',()=>makeRock('boulder_bear','bear')],['boulder_star',()=>makeRock('boulder_star','star')],['boulder_stripes',()=>makeRock('boulder_stripes','stripes')],['boulder_bear2',()=>makeRock('boulder_bear2','bear2')],['crystal_teal',()=>makeCrystalModel(0)],['crystal_blue',()=>makeCrystalModel(1)],['crystal_violet',()=>makeCrystalModel(2)],['glowing_mushroom_a',()=>mushroomModel(0)],['glowing_mushroom_b',()=>mushroomModel(1)]];
 const rows=[];for(const [name,make] of models){const g=make();recenterXZ(g);const m=metrics(g);if(name.startsWith('boulder_')&&m.triangles>800)throw Error(`${name}: ${m.triangles} exceeds 800`);if(m.centerXZ.some(v=>Math.abs(v)>.01))throw Error(`${name}: XZ not centered ${m.centerXZ}`);if(Math.abs(m.bounds.min[1])>.01)throw Error(`${name}: floor ${m.bounds.min[1]}`);const bytes=glb(name,g),file=`${name}.glb`,dir=path.join(OUT,'mini-sim/assets/mesh/oni_asteroids');fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,file),bytes);rows.push({file,triangles:m.triangles,bounds:m.bounds,centerXZ:m.centerXZ,height:m.height,bytes:bytes.length,sha256:crypto.createHash('sha256').update(bytes).digest('hex')});}
+const crabZip=path.join(ROOT,'art/T34-oni-crystal-crabs.zip');
+for(const {file,bytes,triangles,sha256} of restoreT34(fs.readFileSync(crabZip))){
+ const dir=path.join(OUT,'mini-sim/assets/mesh/oni_asteroids');fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,file),bytes);rows.push({file,triangles,bytes:bytes.length,sha256,source:'T34 authored ZIP'});
+}
 fs.writeFileSync(path.join(OUT,'manifest.json'),JSON.stringify({seed:seedText,coordinateSystem:'Y-up, meters; centered X/Z; floor y=0',files:rows},null,2)+'\n');console.log(`T-05: ${rows.length} GLB, ${rows.reduce((a,x)=>a+x.bytes,0)} bytes`);for(const r of rows)console.log(r.file,r.triangles,r.bytes,r.sha256);
