@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.389: hall CI 153019073411 timed out after trusted Digit1 (hall ready, rival ready, no errors); sampled held-key start can lose a tap between WebGL frames. Handle Digit1/2 at keydown through existing startDance guard, only active play, not repeat/recovery/incapacitated. Strengthen browser probe with trusted complete tap while clock paused, require solo before next frame; retain all original room/asset/battle checks. Exact source and committed wp-dist handler 16 isolated cases PASS, bundle syntax PASS; wp-dist targeted equivalent edit, full Vite rebuild/native Chromium pending (shell DNS). AUDIO FREEZE.
+
 - 16.12 — 0.17.388: standalone 16918da1 job 153019073865 had obsolete reverse ONICSS playbackRate=-1 / elapsed source gates. Keep original clip selection and space-return loader gates; exercise exact decoded reverse driver with delayed decoder and stalled decoder, require descending decoded frames, bounded stride, no overwritten pending seek, final zero frame visible >=80ms and watchdog completion. Exact test body PASS in isolated JS. 385–387 full CI and targeted 387 still queued; no runtime/audio changes.
 
 - 16.12 — 0.17.387: targeted 16918da1 all four jobs PASS (native runtime-9, Tower/ONICSS, dance, Ring); 174de96b targeted native/Tower/dance PASS, BUG-061 job 153019511103 FAIL only beam witness (waves moved=6, beams=0, errors=0). Probe used F=melee, not Q=laser. Wait for real moving wave, then 24 trusted Q presses, retain exact beam creation/expiry/zero/error gates. Add actual Crew Core P1/P2 melee vs fire and release regression; isolated exact binding checks PASS. Full native regression and exact Chromium acceptance pending; no runtime/audio changes.

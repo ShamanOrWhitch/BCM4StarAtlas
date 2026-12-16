@@ -47,7 +47,12 @@ try{
   const stats=()=>page.evaluate(()=>window.__BCM_ISLAND_QA__.roomStats?.()??null);
   const hallButton=page.locator("#fp-room-host [data-bcm-hall-mode=solo]");
   await hallButton.waitFor({timeout:10000});assert.equal(await hallButton.innerText(),"Соло");
-  report.before=await stats();await page.keyboard.press("1",{delay:150});
+  report.before=await stats();
+  // A complete trusted tap between simulation frames must not be lost.
+  await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+2000));
+  await page.keyboard.press("1");
+  assert.equal(await page.evaluate(()=>window.__BCM_ISLAND_QA__.sim.dance?.mode),"solo","Digit1 edge was lost without a simulation frame");
+  await page.clock.resume();
   await page.waitForFunction(()=>!!window.__BCM_ISLAND_QA__.sim.dance);await page.waitForTimeout(700);
   await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.roomStats().retroProps.length===5,null,{timeout:20000});
   await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.roomStats().theme?.maps.length===4,null,{timeout:20000});

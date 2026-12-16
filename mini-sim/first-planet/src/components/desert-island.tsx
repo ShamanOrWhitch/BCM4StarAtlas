@@ -245,7 +245,18 @@ export function DesertIsland({
     });
     const unbind = () => { unbindKeys(); unbindPad(); };
     const onKey = (event: KeyboardEvent) => {
-      if (!liveRef.current || event.code !== "Escape" || event.repeat) return;
+      if (!liveRef.current || event.repeat) return;
+      // A short key tap may begin and end between two expensive WebGL frames.
+      // Enter at the physical key edge, using the same guard as the hall buttons.
+      if ((event.code === "Digit1" || event.code === "Digit2") && phaseRef.current === "play" &&
+          !world.sim.crewRecovering && !world.sim.survival?.read()?.incapacitated) {
+        if (world.sim.startDance(event.code === "Digit1" ? "solo" : "battle")) {
+          event.preventDefault();
+          setHud(world.sim.hud());
+        }
+        return;
+      }
+      if (event.code !== "Escape") return;
       if (world.sim.dance) {
         world.sim.stepDance(0, new Set(["Escape"]));
         setHud(world.sim.hud());
