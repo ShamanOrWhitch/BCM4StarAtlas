@@ -118,7 +118,7 @@
     session, shipName: shipForVoyage().name,
     english: () => language === text.en,
     powered: () => core.readiness(soloState).ready,
-    preflightActive: () => dialog.open && !network && !livingPanel.hidden,
+    preflightActive: () => dialog.open && !network && (!livingPanel.hidden || !voyagePanel.hidden),
     helm: () => { launchAfterClose = true; dialog.close(); },
     warp: () => { warpAfterClose = true; dialog.close(); }
   });

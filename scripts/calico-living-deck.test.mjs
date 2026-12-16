@@ -192,3 +192,23 @@ test("Calico Chromium duct gate checks actual preflight hull identity before vis
  assert.ok(probe.includes('assert.equal(reopened.q.physicalShipId,ship)')&&probe.includes('sealed gas state survives reload'));
  assert.ok(view.includes('physicalShipId:window.BCMCalicoVoyageHost?.damage(session.shipId)'));
 });
+
+function deckClockFixture(source,check){
+ const a=source.indexOf("    function cycle() {"),b=source.indexOf("    // A single timer",a);
+ check(a>=0&&b>a,"actual voyage cycle extracted");
+ let running=false,open=false,hidden=false,id="calico",started=true,owner=false,ticks=0,advances=0,suspends=0;
+ const D={step(dt,medium){check(dt===.05&&medium==="space","exact fixed step");ticks++;}};
+ const session={shipId:"calico",started:()=>started,suspend:()=>suspends++,advanceTo(now,options){advances++;options.beforeTick();return {}; }};
+ const host={running:()=>running,selectedShip:()=>({id}),damage:()=>D,damageIdle:p=>!owner&&(running||p)};
+ const hooks={powered:()=>true,preflightActive:()=>open};
+ const document={get hidden(){return hidden;}};
+ const cycle=new Function("session","host","hooks","document","performance","refreshLocation","let state,active=false;"+source.slice(a,b)+"return cycle;")(session,host,hooks,document,{now:()=>1000},()=>null);
+ cycle();check(advances===0&&suspends===1&&ticks===0,"closed preflight cannot accrue simulation");
+ open=true;cycle();check(advances===1&&ticks===17,"open preflight advances physical atmosphere");
+ hidden=true;cycle();check(advances===1&&suspends===2,"hidden tab suspended");
+ hidden=false;id="other";cycle();check(advances===1&&suspends===3,"other hull suspended");
+ id="calico";open=false;running=true;owner=true;cycle();check(advances===2&&ticks===17,"flight simulation continues without double stepping");
+ owner=false;cycle();check(advances===3&&ticks===34,"idle running host bridge preserved");
+ running=false;started=false;open=true;cycle();check(advances===3&&suspends===4,"unstarted session suspended");
+}
+test("Calico actual voyage cycle suspends closed preflight without interrupting the running ship",()=>deckClockFixture(readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8"),(v,m)=>assert.ok(v,m)));

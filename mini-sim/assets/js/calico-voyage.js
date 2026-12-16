@@ -943,11 +943,13 @@
     }
 
     function cycle() {
-      if (!session.started() || document.hidden || host.selectedShip()?.id !== session.shipId) {session.suspend();return;}
+      const running=host.running(),preflightActive=hooks.preflightActive?.()===true;
+      if (!session.started() || document.hidden || host.selectedShip()?.id !== session.shipId || (!running&&!preflightActive)) {session.suspend();return;}
       const sector = refreshLocation(), D = host.damage(session.shipId);
-      // Only bridge an idle host: flight/Hull Dive already step physical damage when active.
-      state = session.advanceTo(performance.now(),{ powered: hooks.powered(), damage: D, encounterActive: !!sector, crewActive:host.running(),
-        beforeTick(){if(D&&host.damageIdle(hooks.preflightActive?.()===true))for(let i=0;i<17;i++)D.step(.05,"space");} });
+      // Flight/Hull Dive already own the clock when active. Preflight has
+      // no elapsed simulation while its panels are closed or the tab is hidden.
+      state = session.advanceTo(performance.now(),{ powered: hooks.powered(), damage: D, encounterActive: !!sector, crewActive:running,
+        beforeTick(){if(D&&host.damageIdle(preflightActive))for(let i=0;i<17;i++)D.step(.05,"space");} });
       if (active) render(sector);
     }
     // A single timer lives with the mounted session, not the dialog. scripts/calico-life-probe.mjs.
