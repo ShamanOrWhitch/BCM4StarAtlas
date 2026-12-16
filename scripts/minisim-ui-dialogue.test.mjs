@@ -438,3 +438,13 @@ test("routine arrivals do not restart Panda or overwrite a control/story-choice 
  choices.childElementCount=0;assert.equal(run("Radio","Arrived"),true);assert.equal(video.paused,true);assert.equal(video.hidden,true);assert.equal(fallback.hidden,false);assert.equal(dialog.hidden,false);assert.equal(timer,3000);
  assert.match(warp,/arrivalRadio\(atmosphere \? "atmosphere" : "planet"/);assert.match(warp,/arrivalRadio\("helm"\)/);assert.match(warp,/arrivalRadio\("station", "ONI \/ NEUNO"\)/);
 });
+
+test("settings search is bilingual AND matching, and typing cannot trigger flight",()=>{
+ const start=mini.indexOf("function settingMatches("),end=mini.indexOf("function toggleSettings(",start);
+ assert.ok(start>0&&end>start);
+ const match=new Function(mini.slice(start,end)+";return settingMatches;")();
+ assert.equal(match("  ГРАФИКА нагрузка ","graphics графика нагрузка"),true);
+ assert.equal(match("controls audio","controls keyboard"),false);assert.equal(match("",""),true);
+ assert.match(mini,/settings\.open && e\.target\?\.matches\?\.\("input,textarea,select,\[contenteditable=true\]"\) && e\.code !== "Escape"/);
+ assert.match(mini,/item\.node\.hidden=!match/);
+});

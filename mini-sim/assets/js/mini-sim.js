@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.447",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.448",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.447",
+      title: "SPACE LABYRINTH — 0.17.448",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -7172,6 +7172,12 @@
     requestAnimationFrame(render);
   }
 
+  function settingMatches(query, text) {
+    const words=String(query||"").toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const hay=String(text||"").toLowerCase();
+    return words.every(word=>hay.includes(word));
+  }
+
   function toggleSettings() {
     settings.open = !settings.open;
     if (settingsRoot) settingsRoot.hidden = !settings.open;
@@ -7314,6 +7320,7 @@
     bindTactics();
     window.addEventListener("keydown", (e) => {
       if (window.BCMMiniSimSession?.currentLocation === "first-planet") return;
+      if (settings.open && e.target?.matches?.("input,textarea,select,[contenteditable=true]") && e.code !== "Escape") return;
       if(e.code==="KeyM" && !e.repeat && !e.target?.matches?.("input,textarea,select,[contenteditable=true]") && tacticalToggle()){e.preventDefault();return;}
       if(tactics.active){
         if(e.code==="Escape"||e.code==="KeyV"||e.code==="KeyU"){tacticalClose();if(e.code==="Escape"){e.preventDefault();return;}}
@@ -7582,13 +7589,48 @@
       const anchor = settingsRoot.querySelector('[data-setting="checkVideos"]');
       if (anchor) anchor.before(controls);
       else settingsRoot.querySelector(".bcm-mini-sim-settings-card")?.appendChild(controls);
+      const search = document.createElement("input");
+      search.type = "search";
+      search.setAttribute("data-setting", "filter");
+      search.setAttribute("autocomplete", "off");
+      const empty = document.createElement("p");
+      empty.setAttribute("aria-live", "polite");
+      const card = settingsRoot.querySelector(".bcm-mini-sim-settings-card");
+      const groups = [
+        ["volume", "audio sound громкость звук", true],
+        ["invertPitch", "controls flight управление наклон инверсия", true],
+        ["invertYaw", "controls flight управление реверс", true],
+        ["safeMode", "graphics performance графика оптимизация нагрузка", true],
+        ["controls", "controls keyboard gamepad touch flight warp hold ring tower island bike dance race supaflex orbis управление клавиатура геймпад телефон полёт трюм башня остров гонка", false],
+        ["checkVideos", "diagnostics video проверка видео диагностика", false],
+        ["videoCheckStatus", "diagnostics video проверка видео диагностика", false]
+      ].map(([key, keywords, label]) => {
+        const node = settingsRoot.querySelector('[data-setting="'+key+'"]');
+        return {node:label ? node?.closest("label") : node,keywords};
+      }).filter(item => item.node);
+      function filterSettings() {
+        let visible=0;
+        for(const item of groups){
+          const match=settingMatches(search.value,item.keywords+" "+item.node.textContent);
+          item.node.hidden=!match;
+          if(match)visible++;
+        }
+        empty.hidden=visible>0;
+        empty.textContent=interfaceLanguage==="en"?"No matching settings":"Настройки не найдены";
+      }
+      card?.querySelector("h2")?.after(search,empty);
+      search.addEventListener("input",filterSettings);
+      search.addEventListener("keydown",e=>{if(e.code!=="Escape")e.stopPropagation();});
       refreshSettingsControls = () => {
         const en = interfaceLanguage === "en";
+        search.placeholder=en?"Find settings…":"Найти настройку…";
+        search.setAttribute("aria-label",search.placeholder);
         heading.textContent = en ? "Controls · " : "Управление · ";
         show.textContent = en ? "Show hint" : "Показать подсказку";
         const names = en ? ["Flight", "Warp", "Hold", "Ring", "Tower", "Island", "Bike", "Dance", "Race", "SupaFlex", "Orbis"] : ["Полёт", "Warp", "Трюм", "Ring", "Башня", "Остров", "Байк", "Танец", "Гонка", "SupaFlex", "Орбис"];
         Array.from(select.options).forEach((option, i) => { option.textContent = names[i]; });
         copy.textContent = controlsCopy(select.value).message;
+        filterSettings();
       };
       select.addEventListener("change", refreshSettingsControls);
       refreshSettingsControls();
@@ -7609,7 +7651,7 @@
           safeModeEnabled = !!safeModeInput.checked;
           settings.safeMode = safeModeEnabled;
           try { localStorage.setItem("bcm-mini-sim-safe-mode", safeModeEnabled ? "1" : "0"); } catch (e) {}
-          if (operatorDialog && !operatorDialog.hidden) prepareOperatorAvatar(activeOperatorAvatarAsset);
+          if (operatorDialog && !operatorDialog.hidden && !operatorTextOnly) prepareOperatorAvatar(activeOperatorAvatarAsset);
           applySafeModeQuality();
         });
       }
@@ -8813,7 +8855,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.447") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.448") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

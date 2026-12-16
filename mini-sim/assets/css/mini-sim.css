@@ -2105,3 +2105,7 @@
 #bcm-hull-dive [data-hull-controls]{bottom:24px!important}
 #bcm-hull-dive:not([data-hull-input="touch"]) [data-hull-controls]{display:none!important}
 body:has(#bcm-hull-dive) .bcm-comic-dialog-operator{top:8px;bottom:auto;left:8px;right:auto;max-height:calc(44vh - 20px);overflow:auto;pointer-events:auto}
+
+/* Settings search: explicit hidden overrides the legacy flex label layout. */
+.bcm-mini-sim-settings-card [hidden]{display:none!important}
+.bcm-mini-sim-settings-card input[data-setting="filter"]{box-sizing:border-box;width:100%;min-height:38px;padding:8px 12px;background:#111b29;color:#eaf6ff;border:1px solid #486477;border-radius:6px;font:inherit}
