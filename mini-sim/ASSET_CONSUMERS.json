@@ -2502,9 +2502,10 @@
         "source": "mini-sim/assets/js/mini-sim.js",
         "anchors": [
           "unibomba: \"unibomba_blue_off\"",
-          "return stem === \"unibomba_blue_off\";",
+          "return stem === \"unibomba_blue_off\" || stem === \"mik_emerald_off\";",
           "assetUrl(\"mesh/ships/lod/\" + stem + \"_lod1.glb\")",
-          "entry.pivot.add(model)"
+          "entry.pivot.add(model)",
+          "if (!singleYardLod(stem)) { done(null); return; }"
         ]
       }
     },

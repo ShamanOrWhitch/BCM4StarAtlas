@@ -95,6 +95,11 @@ test("station LOD asset dispositions match real runtime and off-scene QA",()=>{
  const archive="art/qa/station-lod/mik_emerald_off_rejected.glb";
  assert.equal(r.files.find(x=>x.path===live)?.status,"consumer");
  assert.equal(r.files.find(x=>x.path===live)?.task,"STATION-UNIBOMBA-LOD1");
+ const source=readFileSync(resolve(root,"mini-sim/assets/js/mini-sim.js"),"utf8");
+ for(const id of ["STATION-UNIBOMBA-LOD1","STATION-MIK-SWEEP-LIVE"]){
+   const group=m.groups.find(g=>g.id===id);assert.ok(group);
+   for(const anchor of group.consumer.anchors)assert.ok(source.includes(anchor),id+" missing runtime evidence: "+anchor);
+ }
  assert.equal(r.files.find(x=>x.path===candidate)?.status,"consumer");
  assert.equal(r.files.find(x=>x.path===candidate)?.task,"STATION-MIK-SWEEP-LIVE");
  assert.equal(existsSync(resolve(root,rejected)),false,"rejected geometry must not be shipped as a live asset");
