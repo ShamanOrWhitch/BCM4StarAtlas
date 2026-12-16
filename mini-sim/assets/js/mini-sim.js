@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.453",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.454",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.453",
+      title: "SPACE LABYRINTH — 0.17.454",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -6442,6 +6442,17 @@
     return {x:acc.x+goal.velocity.x*drag,y:acc.y+goal.velocity.y*drag,z:acc.z+goal.velocity.z*drag};
   }
   // Same continuous drag and obstacle planner as the occupied hull.
+  function tacticalHeading(heading, vector, dt) {
+    const h=Math.hypot(vector.x,vector.z), length=Math.hypot(h,vector.y);
+    if(length<.03)return {yaw:heading.yaw,pitch:heading.pitch,aligned:true};
+    const yaw=h>1e-6?Math.atan2(-vector.x,-vector.z):heading.yaw;
+    const pitch=Math.atan2(vector.y,h);
+    const delta=Math.atan2(Math.sin(yaw-heading.yaw),Math.cos(yaw-heading.yaw));
+    const max=2.4*Math.max(0,Math.min(.1,dt));
+    const nextYaw=heading.yaw+Math.max(-max,Math.min(max,delta));
+    const nextPitch=heading.pitch+Math.max(-max,Math.min(max,pitch-heading.pitch));
+    return {yaw:nextYaw,pitch:nextPitch,aligned:Math.abs(Math.atan2(Math.sin(yaw-nextYaw),Math.cos(yaw-nextYaw)))<.18&&Math.abs(pitch-nextPitch)<.18};
+  }
   function tacticalFleetStep(f,p,objects,dt,radius,limit=16){
     const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
     const solids=objects.filter(o=>o.solid).map(o=>({...o,radius:o.radius+Math.max(0,radius-5)}));
@@ -6461,6 +6472,19 @@
     let goal=f.target&&!f.waiting?(f.route[0]||f.target):p;
     if(tacticalBlock(p,goal,solids)){f.waiting=true;f.route=[];goal=p;}
     if(!f.target)f.waiting=false;
+    const course={x:goal.x-p.x,y:goal.y-p.y,z:goal.z-p.z};
+    const speed=Math.hypot(f.velocity.x,f.velocity.y,f.velocity.z);
+    if(f.heading){
+      const courseLength=Math.hypot(course.x,course.y,course.z);
+      const moving=speed>.65;
+      // Turn toward motion while braking; at rest turn toward the next waypoint before departure.
+      const direction=moving?f.velocity:course;
+      f.heading=tacticalHeading(f.heading,direction,dt);
+      if(courseLength>1.2){
+        const dot=moving?(course.x*f.velocity.x+course.y*f.velocity.y+course.z*f.velocity.z)/(speed*courseLength):1;
+        if((moving&&dot<.35)||(!moving&&!f.heading.aligned))goal=p;
+      }
+    }
     const a=tacticalDesired(p,f.velocity,goal,limit,.4),m=flightCoefficients(.4,dt);
     const next={},velocity={};
     for(const k of ["x","y","z"]){
@@ -6498,14 +6522,11 @@
       if(!eligible.has(d)||Math.hypot(p.x-ship.position.x,p.y-ship.position.y,p.z-ship.position.z)>600)tacticalFleetStop(d);
       if(!f.target&&Math.hypot(f.velocity.x,f.velocity.y,f.velocity.z)<.03)continue;
       const radius=Math.max(3,(d.length||12)*.5);
+      if(!f.heading)f.heading={yaw:d.pivot.rotation.y,pitch:d.pivot.rotation.x};
       const next=tacticalFleetStep(f,p,solids.filter(o=>o.id!==d.pivot.uuid),dt,radius);
       p.set(next.x,next.y,next.z);
       const slot=solids.find(o=>o.id===d.pivot.uuid);if(slot)Object.assign(slot,next);
-      if(Math.hypot(f.velocity.x,f.velocity.z)>.3){
-        const yaw=Math.atan2(-f.velocity.x,-f.velocity.z);
-        const delta=Math.atan2(Math.sin(yaw-d.pivot.rotation.y),Math.cos(yaw-d.pivot.rotation.y));
-        d.pivot.rotation.y+=Math.max(-dt*1.5,Math.min(dt*1.5,delta));
-      }
+      d.pivot.rotation.set(f.heading.pitch,f.heading.yaw,0,"YXZ");
     }
   }
   function tacticalAcceleration(dt) {
@@ -8855,7 +8876,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.453") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.454") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

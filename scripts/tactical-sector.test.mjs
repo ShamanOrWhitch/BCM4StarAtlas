@@ -102,3 +102,10 @@ const a1=makeDock("opal"),a2=makeDock("opal"),b1=makeDock("solos"),parked=makeDo
 const allowed=eligible([a1,a2,b1,parked],[{name:"opal",quantity:3},{name:"solos",quantity:0}],{id:"opal",name:"opal"});
 assert.equal(allowed.size,2);assert.ok(allowed.has(parked)&&allowed.has(a1));assert.ok(!allowed.has(b1)&&!allowed.has(a2));
 console.log("physical fleet orders, obstacle clearance, queue preservation and fleet allocation pass");
+
+const {tacticalHeading:turnHull}=new Function(pure+";return {tacticalHeading}")();
+let heading={yaw:0,pitch:0};for(let i=0;i<100;i++)heading=turnHull(heading,{x:0,y:0,z:1},1/60);assert.ok(heading.aligned);assert.ok(Math.abs(Math.cos(heading.yaw)+1)<.02);
+const turnUnit={heading:{yaw:0,pitch:0},velocity:{x:0,y:0,z:0},target:{x:0,y:0,z:50},queue:[],route:[],retry:0};let turnPos={x:0,y:0,z:0};
+for(let i=0;i<30;i++)turnPos=tacticalFleetStep(turnUnit,turnPos,[],1/60,5);assert.ok(Math.hypot(turnPos.x,turnPos.y,turnPos.z)<.01,"hull must rotate before moving backwards");
+for(let i=0;i<1800;i++)turnPos=tacticalFleetStep(turnUnit,turnPos,[],1/60,5);assert.ok(Math.hypot(turnPos.x,turnPos.y,turnPos.z-50)<1.3,JSON.stringify(turnPos));assert.equal(turnUnit.target,null);
+console.log("fleet pre-turn and arrival pass");
