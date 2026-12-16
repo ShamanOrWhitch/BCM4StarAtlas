@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.429: physical flow arrow contract extracted from actual render path; browser gate must prove measured flow and visible arrow both directions then close valve with zero flow, no arrow and unchanged hatch/stock. Exact source fixture RED→GREEN for both axes/orientations, zero/invalid/closed states. Browser pending, no assertions removed. AUDIO FREEZE.
+
 - 16.12 — 0.17.428: actual Calico analog cursor dead-zone discontinuity reproduced at 10fps; continuous remap above 0.18 with unchanged full speed, probe proportional steering updated. Exact source fixture RED→GREEN. 427 CI all 12 targeted jobs queued; 409 29/30, Library-8 queued. Isolated complete bodies: cargo 9/9, living deck 7/7, damage 26/27 (TS dynamic import unsupported; not native). Native/browser remain unconfirmed. AUDIO FREEZE.
 
 - 16.12 — 0.17.427: narrow Calico valve/fan/hatch controls now have bounded projected hit targets for phone and analog cursor, separated by nearest marker spacing. Direct ray hit remains primary, other Crew/cargo occlusion blocks selection, selected operator can access its own control. Pure real picking fixture RED→GREEN, nine scenarios, view syntax checked; browser pending. No audio edits. AUDIO FREEZE.

@@ -1480,7 +1480,7 @@
         lastSnapshot={actors:actors.map(a=>{const frame=projectedFrame(models.get(a.id).mesh);return {id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,carrying:a.carrying?.id??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot})=>({room,file,x,y,frame:projectedFrame(pivot)})),
           items:props.filter(p=>p.item).map(p=>{const b=projectedFrame(p.pivot);return {...p.item,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
-          ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),arrowVisible:g.flowArrow.visible};}),
+          ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
           buildType,buildMenuOpen:!buildMenu.hidden,sites:grid.sites.map(s=>({...s,stage:cropStage(s),ghost:siteViews.get(s.id)?.ghost.visible??true,screen:screen(pos(s.cell.x,s.cell.y))})),
           jobs:actors.map(a=>({id:a.id,phase:construction.job(a)?.phase??null,transport:transport.task(a)?.kind??null,target:transport.task(a)?.target??null})),
           simulationSeconds:construction.clock(),buildDiagnostics:grid.sites.map(s=>({id:s.id,...construction.diagnostics(s)})),
@@ -1533,11 +1533,9 @@
             gate.fan.visible=!!duct;
             gate.fan.material=!duct?.fan?fanOffMat:power>0?fanOnMat:fanNoPowerMat;
             const flow=duct?.flow||0;
-            gate.flowArrow.visible=!!duct?.open&&Math.abs(flow)>.005;
-            if(gate.flowArrow.visible){
-              const sign=Math.sign(flow)*gate.orientation;
-              gate.flowArrow.rotation.set(gate.dy?sign*Math.PI/2:0,0,gate.dx?-sign*Math.PI/2:0);
-            }
+            const arrow=deck.pressureArrow(flow,!!duct?.open,gate.dx,gate.dy,gate.orientation);
+            gate.flowArrow.visible=arrow.visible;
+            if(arrow.visible)gate.flowArrow.rotation.set(arrow.x,0,arrow.z);
           }
         }
         const shifted=transport.drift(elapsed,damage);

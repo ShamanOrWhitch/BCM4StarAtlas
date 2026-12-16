@@ -304,6 +304,11 @@
   // overlapping a neighbour's target. Direct geometry hits retain priority.
   // Continuous dead-zone remap: small stick deflections remain precise
   // even at low frame rates; full throw retains original speed.
+  function pressureArrow(flow,open,dx,dy,orientation){
+    const visible=open===true&&Number.isFinite(flow)&&Math.abs(flow)>.005;
+    const sign=visible?Math.sign(flow)*Math.sign(orientation):0;
+    return {visible:visible&&sign!==0,x:dy?sign*Math.PI/2:0,z:dx?-sign*Math.PI/2:0,sign};
+  }
   function cursorAxis(raw){
     const n=Number(raw)||0, magnitude=Math.min(1,Math.abs(n));
     return magnitude<=.18?0:magnitude===1?Math.sign(n):Math.sign(n)*(magnitude-.18)/.82;
@@ -327,7 +332,7 @@
   }
   function propScreenScale(height){return Math.max(1,22/Math.max(1,height));}
   root.BCMCalicoDeckCore = Object.freeze({
-    DECK_FINISH,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,
+    DECK_FINISH,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,pressureArrow,
     DECK_PROPS,DECK_PROP_FILES,propBlocked,livingCameraSpan,crewScreenScale,
     WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,compartment,hatchIndex,passageOpen,walkPath,createWalkCrew,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare

@@ -147,3 +147,15 @@ function cursorPrecisionFixture(source,check){
  check(Math.abs(input(.19))<.02&&input(-.19)===-input(.19),"continuous reversible fine movement");
 }
 test("Calico analog cursor converges on small targets even at 10fps without sacrificing full speed",()=>cursorPrecisionFixture(src,(v,m)=>assert.ok(v,m)));
+
+function pressureArrowFixture(source,check){
+ const scope={};new Function("window",source)(scope);const arrow=scope.BCMCalicoDeckCore.pressureArrow;
+ check(!!arrow,"actual flow arrow contract exists");
+ for(const [dx,dy] of [[1,0],[0,1]])for(const orientation of [-1,1])for(const flow of [-.2,.2]){
+  const a=arrow(flow,true,dx,dy,orientation),sign=Math.sign(flow)*orientation;
+  check(a.visible&&a.sign===sign&&(dy?a.x===sign*Math.PI/2:a.z===-sign*Math.PI/2),"actual signed geometry direction");
+ }
+ for(const flow of [0,.005,-.005,NaN,Infinity])check(!arrow(flow,true,1,0,1).visible,"no arrow without physical flow");
+ check(!arrow(.2,false,0,1,1).visible,"closed valve hides arrow");
+}
+test("Calico flow arrows follow measured signed gas flow, not the fan command",()=>pressureArrowFixture(src,(v,m)=>assert.ok(v,m)));

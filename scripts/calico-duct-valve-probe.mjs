@@ -89,12 +89,20 @@ try{
    const current=await read();
    await tap(current.q.ducts.find(d=>d.index===0).fanScreen);
    await page.waitForFunction(mode=>{const d=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return d?.fan===mode&&d.open&&d.fanColor===(mode===0?0x788490:0x59c7ee)&&d.power===(mode===0?0:1);},direction);
+   if(direction!==0){
+    report.stage=device+":actual-flow-"+direction;
+    await page.waitForFunction(mode=>{const d=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return d?.fan===mode&&d.power>0&&d.arrowVisible&&d.arrowDirection===mode&&d.flow*mode>.005;},direction);
+   }
    const live=await read();assert.deepEqual(live.hatches,[false,false]);assert.deepEqual(live.valves,[true,false]);
-   fanStates.push({direction,power:live.q.ducts[0].power,flow:live.q.ducts[0].flow});
+   fanStates.push({direction,power:live.q.ducts[0].power,flow:live.q.ducts[0].flow,arrowDirection:live.q.ducts[0].arrowDirection});
    await page.screenshot({path:new URL(device+"-fan-"+direction+".png",out).pathname});
   }
+  report.stage=device+":close-valve";
+  await tap((await read()).q.ducts.find(d=>d.index===0).screen);
+  await page.waitForFunction(()=>{const d=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return d&&!d.open&&d.color===0x9b7bd9&&d.flow===0&&!d.arrowVisible&&d.arrowDirection===0;});
+  const sealed=await read();assert.deepEqual(sealed.hatches,[false,false]);assert.deepEqual(sealed.valves,[false,false]);assert.deepEqual(sealed.q.stock,before.q.stock);
   assert.deepEqual(errors,[]);
-  report.devices.push({device,actor:selection.actor,path:selection.length,pressureBefore:before.pressure,pressureAfter:after.pressure,flow:after.q.ducts[0].flow,fanStates,errors});await page.close();activePage=null;activeShip=null;
+  report.devices.push({device,actor:selection.actor,path:selection.length,pressureBefore:before.pressure,pressureAfter:after.pressure,flow:after.q.ducts[0].flow,fanStates,closed:true,errors});await page.close();activePage=null;activeShip=null;
  }
  report.status="PASS";report.stage="complete";
 }catch(e){
