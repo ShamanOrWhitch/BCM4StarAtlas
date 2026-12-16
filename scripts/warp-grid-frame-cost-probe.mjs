@@ -185,7 +185,7 @@ try {
     report.scenes.stationMik={...(await frames(true)),fixture};
     const m=report.scenes.stationMik;
     check("station actually submits Mik LOD in normal flight frames",m.mikDrawFrames>0&&m.mikLodDrawFrames===m.mikDrawFrames&&m.mikOriginalDrawFrames===0&&m.mikPeak>0&&m.mikPeak<=2965,m);
-    check("station with visible Mik remains within 40000 triangles",m.maxTriangles<=STATION_LIMIT&&m.peakUnattributed===0&&m.fieldTriangles===0,m);
+    check("station with visible Mik remains within 40000 triangles",m.mikLodDrawFrames>0&&m.maxTriangles<=STATION_LIMIT&&m.peakUnattributed===0&&m.fieldTriangles===0,m);
   }
   await page.evaluate(() => window.BCMiniSimAPI.teleport({ x: 0, y: 0, z: -82 }));
   await page.keyboard.down("w");

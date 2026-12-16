@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.413",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.414",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.413",
+      title: "SPACE LABYRINTH — 0.17.414",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -6906,7 +6906,7 @@
   // collision and the overhead camera keep the original models and visibility.
   function planStationHullDraw(base, candidates, limit = 38000) {
     let used = base;
-    return candidates.slice().sort((a,b) => Number(b.near)-Number(a.near) || a.distance-b.distance)
+    return candidates.slice().sort((a,b) => Number(b.near)-Number(a.near) || Number(!!b.focused)-Number(!!a.focused) || a.distance-b.distance)
       .map(entry => {
         const selected = entry.options.find(option => used + option.cost <= limit) ||
           (entry.near ? entry.options[entry.options.length-1] : null);
@@ -6936,12 +6936,17 @@
       return;
     }
     const entries = [];
+    // Keep a deliberately inspected far hull ahead of peripheral distant
+    // traffic, without taking precedence over near interactable hulls.
+    const forward = camera.getWorldDirection(new THREE.Vector3());
     const add = (pivot, length, lod) => {
       if (!pivot?.visible) return;
       // Respect hidden ancestors, especially a sector-hidden station.
       for (let p=pivot.parent;p;p=p.parent) if (!p.visible) return;
-      const distance = pivot.getWorldPosition(new THREE.Vector3()).distanceTo(camera.position);
-      entries.push({pivot,distance,near:distance<Math.max(22,(length||12)*.7+14),lod});
+      const offset = pivot.getWorldPosition(new THREE.Vector3()).sub(camera.position);
+      const distance = offset.length();
+      const focused = distance>0 && offset.dot(forward)/distance>=0.9986;
+      entries.push({pivot,distance,near:distance<Math.max(22,(length||12)*.7+14),focused,lod});
     };
     for (const dock of dockedShips) {
       if (!dock.pivot.userData.playerParked && !dock.fleetOrder) add(dock.pivot,dock.length,dock.yardLod);
@@ -8744,7 +8749,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.413") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.414") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

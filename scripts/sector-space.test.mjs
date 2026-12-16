@@ -407,7 +407,7 @@ test("station draw wrapper restores original GLB visibility even if renderer thr
   const build=new Function("exteriorFlight","race","isInsideCorridor","ship","renderer","scene","camera","dockedShips","spaceTraffic","THREE",src.slice(a,b)+"return renderStationFlight;");
   const node=(name,children=[],visible=true)=>{const n={name,children,visible,userData:{}};children.forEach(c=>c.parent=n);return n};
   const mesh=(name,cost,visible=true)=>Object.assign(node(name,[],visible),{isMesh:true,geometry:{index:{count:cost*3},groups:[]},material:{visible:true},frustumCulled:true});
-  const pivot=(name,distance,children)=>Object.assign(node(name,children),{getWorldPosition:()=>({distanceTo:()=>distance})});
+  const pivot=(name,distance,children)=>Object.assign(node(name,children),{getWorldPosition:()=>({sub(){return this},length:()=>distance,dot:()=>0})});
   const original=mesh("authored-full",27000),lower=mesh("authored-lod1",1000,false);
   const near=pivot("near",10,[mesh("near-hull",4000)]);
   const distant=pivot("far",180,[original,lower]);
@@ -417,7 +417,7 @@ test("station draw wrapper restores original GLB visibility even if renderer thr
   const traffic=pivot("traffic",300,[mesh("traffic-hull",9000)]);
   const scene=node("scene",[mesh("station",20000),near,distant,huge,transferred,parked,traffic]);
   scene.updateMatrixWorld=()=>{};
-  const camera={position:{},projectionMatrix:{},matrixWorldInverse:{},updateMatrixWorld(){}};
+  const camera={position:{},projectionMatrix:{},matrixWorldInverse:{},updateMatrixWorld(){},getWorldDirection(){return {}}};
   const THREE={Vector3:class{},Matrix4:class{multiplyMatrices(){return this}},Frustum:class{setFromProjectionMatrix(){return this}intersectsObject(){return true}}};
   const docks=[{pivot:near,length:8},{pivot:distant,length:8,yardLod:{levels:[original,lower]}},{pivot:huge,length:8},{pivot:transferred,length:8},{pivot:parked,length:8}];
   const state=()=>[near.visible,distant.visible,original.visible,lower.visible,huge.visible,transferred.visible,parked.visible,traffic.visible];
@@ -582,4 +582,19 @@ test("Mik sweep candidate is reproducible, retains source bounds/colours and pas
   const metrics=review(original,candidate).metrics;
   assert.deepEqual(metrics,actual.metrics);
   assert.ok(metrics.every(m=>m.distance.iou>=.95&&m.distance.interiorMissing<=.01&&m.distance.meanRGBError<=16));
+});
+
+test("station preserves a deliberately viewed distant hull before peripheral ships within the same budget",()=>{
+  const src=read("mini-sim/assets/js/mini-sim.js");
+  const a=src.indexOf("function planStationHullDraw("),b=src.indexOf("function stationHullDrawCost(",a);
+  const plan=new Function(src.slice(a,b)+"return planStationHullDraw")();
+  const near={near:true,distance:18,options:[{level:0,cost:4000}]};
+  const peripheral={near:false,focused:false,distance:100,options:[{level:0,cost:8000}]};
+  const viewed={near:false,focused:true,distance:253,options:[{level:1,cost:2965}]};
+  const result=plan(29000,[peripheral,viewed,near]);
+  assert.deepEqual(result.map(r=>r.entry),[near,viewed,peripheral]);
+  assert.equal(result[0].selected.level,0);assert.equal(result[1].selected.level,1);
+  assert.equal(result[2].selected,null);
+  assert.ok(29000+result.reduce((sum,r)=>sum+(r.selected?.cost||0),0)<=38000);
+  assert.match(src,/offset\.dot\(forward\)\/distance>=0\.9986/);
 });
