@@ -212,3 +212,34 @@ function deckClockFixture(source,check){
  running=false;started=false;open=true;cycle();check(advances===3&&suspends===4,"unstarted session suspended");
 }
 test("Calico actual voyage cycle suspends closed preflight without interrupting the running ship",()=>deckClockFixture(readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8"),(v,m)=>assert.ok(v,m)));
+
+function realPreflightFixture(mini,host,view,damage,check){
+ const store=new Map(),scope={localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)}};
+ new Function("window",damage)(scope);
+ const bindStart=mini.indexOf("  function bindVoyageDamage("),bindEnd=mini.indexOf("  function updateShipPosts",bindStart);
+ check(bindStart>=0&&bindEnd>bindStart,"shared binder exists");
+ let selected={id:"calico-real-a",name:"A",size:"medium",category:"transport"},rt={running:false,damageClockActive:false};
+ const bind=new Function("window","location","URLSearchParams","getSelected","let shipClassShared='';"+mini.slice(bindStart,bindEnd).replaceAll("chosenFlight","getSelected()")+"return bindVoyageDamage;")(scope,{search:""},function(){this.get=()=>"";},()=>selected);
+ scope.BCMiniSimAPI={getRuntime:()=>rt,getVoyageShip:()=>selected,bindVoyageDamage:bind};
+ new Function("window",host)(scope);
+ const H=scope.BCMCalicoVoyageHost,D=H.bindDamage(selected.id);
+ check(D===scope.BCMShipDamage&&D.shipInfo().id===selected.id,"actual persisted hull bound from menu");
+ D.setEquipment("life",false);D.setEquipment("pump",false);D.setBulkhead(0,false);D.setBulkhead(1,false);D.setDuct(0,true);D.setDuctFan(0,1);
+ D.ship().rooms[1].air=.65;D.save();
+ const p=D.gasAt(1).pressureKPa;
+ const a=view.indexOf("    function cycle() {"),b=view.indexOf("    // A single timer",a);
+ const session={shipId:selected.id,started:()=>true,suspend(){},advanceTo(now,opt){opt.beforeTick();return {};}};
+ let open=true;
+ const cycle=new Function("session","host","hooks","document","performance","refreshLocation","let state,active=false;"+view.slice(a,b)+"return cycle;")(session,H,{powered:()=>true,preflightActive:()=>open},{hidden:false},{now:()=>1000},()=>null);
+ cycle();check(D.gasAt(1).pressureKPa>p&&D.ship().ducts[0].flow>0,"actual preflight atmosphere flows through powered duct");
+ const after=D.gasAt(1).pressureKPa;open=false;cycle();check(D.gasAt(1).pressureKPa===after,"closed preflight cannot advance gas");
+ rt={running:true,damageClockActive:true};cycle();check(D.gasAt(1).pressureKPa===after,"flight owned clock cannot double step");
+ check(bind()===D&&D.gasAt(1).pressureKPa===after,"same hull reused on takeoff");
+ D.setDuct(0,false);D.setDuctFan(0,0);D.save();
+ selected={id:"calico-real-b",name:"B",size:"small"};check(H.bindDamage(selected.id)===D&&!D.ship().ducts[0].open&&D.gasAt(1).pressureKPa>after,"other hull has its own atmosphere");
+ selected={id:"calico-real-a",name:"A",size:"medium"};H.bindDamage(selected.id);
+ check(Math.abs(D.gasAt(1).pressureKPa-after)<1e-8&&!D.ship().ducts[0].open,"same hull restores sealed pressure");
+ new Function("window",damage)(scope);
+ const restored=H.bindDamage(selected.id);check(restored.shipInfo().id===selected.id&&Math.abs(restored.gasAt(1).pressureKPa-after)<1e-8,"reload restores real gas state");
+}
+test("Calico preflight uses real shared gas physics across close, takeoff, hull swap and reload",()=>{const read=name=>readFileSync(new URL("../mini-sim/assets/js/"+name,import.meta.url),"utf8");realPreflightFixture(read("mini-sim.js"),read("calico-voyage-host.js"),read("calico-voyage.js"),read("ship-damage-core.js"),(v,m)=>assert.ok(v,m));});
