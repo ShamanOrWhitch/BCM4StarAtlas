@@ -448,3 +448,13 @@ test("settings search is bilingual AND matching, and typing cannot trigger fligh
  assert.match(mini,/settings\.open && e\.target\?\.matches\?\.\("input,textarea,select,\[contenteditable=true\]"\) && e\.code !== "Escape"/);
  assert.match(mini,/item\.node\.hidden=!match/);
 });
+
+test("hold particle pools spread even a small visible subset across the room and skip invisible transforms",()=>{
+ const start=hull.indexOf("function particleLane("),end=hull.indexOf("smokeParticles.forEach",start);
+ assert.ok(start>0&&end>start);
+ const lane=new Function(hull.slice(start,end)+";return particleLane;")();
+ const room={x0:-2,x1:2};for(const n of [6,7,54,96]){const first=lane(room,0,n,.22),last=lane(room,n-1,n,.22);assert.ok(first<-1.4&&last>1.4);assert.ok(first>-2&&last<2);}
+ const smoke=hull.slice(end,hull.indexOf("waterBubbles.forEach",end));
+ assert.ok(smoke.indexOf("if (!puff.mesh.visible) return;")<smoke.indexOf("puff.mesh.position.x"));
+ assert.match(smoke,/particleLane\(rooms\[puff\.roomIndex\]/);assert.match(hull,/particleLane\(rooms\[bubble\.roomIndex\]/);
+});

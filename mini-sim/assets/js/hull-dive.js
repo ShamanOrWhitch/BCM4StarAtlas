@@ -1551,12 +1551,19 @@
           if (partMeshes[p.id]) partMeshes[p.id].visible = false;
         });
       }
+      // Spread the active subset over the whole compartment instead of
+      // bunching the first N particles at its left edge. Inactive meshes
+      // retain their allocation but perform no transform/material work.
+      function particleLane(room, index, count, margin) {
+        return room.x0 + margin + (index + .5) / Math.max(1,count) * Math.max(0,room.x1-room.x0-2*margin);
+      }
       smokeParticles.forEach((puff) => {
         const level = smoke[puff.roomIndex];
-        const cycle = ((now * 0.00012 + puff.phase) % 1 + 1) % 1;
         const activeCount = level > 0.012 ? Math.min(puff.particleCount, Math.max(7, Math.ceil(level * puff.particleCount * 2.1))) : 0;
         puff.mesh.visible = puff.roomParticleIndex < activeCount;
-        puff.mesh.position.x = puff.baseX + Math.sin(now * 0.0011 + puff.phase) * (0.07 + level * 0.2);
+        if (!puff.mesh.visible) return;
+        const cycle = ((now * 0.00012 + puff.phase) % 1 + 1) % 1;
+        puff.mesh.position.x = particleLane(rooms[puff.roomIndex],puff.roomParticleIndex,activeCount,.22) + Math.sin(now * 0.0011 + puff.phase) * (0.07 + level * 0.2);
         puff.mesh.position.y = floor + 0.18 + cycle * 2.65;
         puff.mesh.scale.setScalar(0.8 + level * 1.7);
         puff.mesh.material.opacity = Math.min(0.48, 0.13 + level * 0.58) * (0.78 + Math.sin(now * 0.003 + puff.phase) * 0.16);
@@ -1569,7 +1576,7 @@
         const surface = floor + Math.max(0.06, level * 3.15);
         const height = Math.max(0.06, surface - floor - 0.035);
         const cycle = ((now * (0.00038 + level * 0.00026) + bubble.phase) % 1 + 1) % 1;
-        bubble.mesh.position.x = bubble.baseX + Math.sin(now * 0.002 + bubble.phase * 7) * (0.035 + level * 0.08);
+        bubble.mesh.position.x = particleLane(rooms[bubble.roomIndex],bubble.bubbleIndex,activeCount,.18) + Math.sin(now * 0.002 + bubble.phase * 7) * (0.035 + level * 0.08);
         bubble.mesh.position.y = floor + 0.035 + cycle * height;
         bubble.mesh.scale.setScalar(0.5 + level * 1.8 + (bubble.bubbleIndex % 4) * 0.12);
       });
