@@ -4,6 +4,95 @@
   "description": "Exact file inventory. stock = pending wiring or unresolved historical consumer, not proof unused. Direct runtime literals take precedence in the report. New file requires literal or explicit task; no wildcard groups. Consumer anchors are static proof, not live acceptance.",
   "groups": [
     {
+      "id": "DECK-KIT-C1-T1-LIVE",
+      "status": "consumer",
+      "reason": "Author kit: actual Calico WALK_CELLS and shared hold section floor/wall tiles; remaining proposed rooms/cards are not claimed live.",
+      "consumer": {
+        "source": "mini-sim/assets/js/calico-voyage.js",
+        "anchors": [
+          "const spec=deck.roomDressing(id)",
+          "tileFor(spec.floor,f);tileFor(spec.wall,w);",
+          "tileLoader.load(new URL(\"../textures/deck/\"+key+\".webp\",voyageScriptURL).href",
+          "for(const c of deck.WALK_CELLS)"
+        ]
+      },
+      "files": [
+        "mini-sim/assets/textures/deck/floor-grating.webp",
+        "mini-sim/assets/textures/deck/floor-hazard.webp",
+        "mini-sim/assets/textures/deck/floor-med-tile.webp",
+        "mini-sim/assets/textures/deck/floor-metal.webp",
+        "mini-sim/assets/textures/deck/floor-pipework.webp",
+        "mini-sim/assets/textures/deck/wall-cables.webp",
+        "mini-sim/assets/textures/deck/wall-dark-panels.webp",
+        "mini-sim/assets/textures/deck/wall-medlab.webp",
+        "mini-sim/assets/textures/deck/wall-reactor-grill.webp",
+        "mini-sim/assets/textures/deck/wall-weapon-rack.webp",
+        "mini-sim/assets/textures/deck/wall-window.webp"
+      ]
+    },
+    {
+      "id": "DECK-KIT-C3-CARDS",
+      "status": "stock",
+      "reason": "Room-building menu cards and isometric design guides from DESIGN_HOLD_CALICO.md; not floor textures or currently rendered menu assets.",
+      "files": [
+        "mini-sim/assets/textures/deck/room-armory.webp",
+        "mini-sim/assets/textures/deck/room-bridge.webp",
+        "mini-sim/assets/textures/deck/room-cargo.webp",
+        "mini-sim/assets/textures/deck/room-hydroponics.webp",
+        "mini-sim/assets/textures/deck/room-lab.webp",
+        "mini-sim/assets/textures/deck/room-mess-hall.webp",
+        "mini-sim/assets/textures/deck/room-pantry.webp",
+        "mini-sim/assets/textures/deck/room-quarters-top.webp",
+        "mini-sim/assets/textures/deck/room-quarters.webp",
+        "mini-sim/assets/textures/deck/room-reactor.webp",
+        "mini-sim/assets/textures/deck/room-storage.webp",
+        "mini-sim/assets/textures/deck/room-workshop.webp"
+      ]
+    },
+    {
+      "id": "DECK-KIT-C2-T3-PROPS",
+      "status": "stock",
+      "reason": "Author prop sheets for future fittings/cargo views, not the current GLB cargo or procedural T3 shapes.",
+      "files": [
+        "mini-sim/assets/textures/deck/prop-console.webp",
+        "mini-sim/assets/textures/deck/prop-crt.webp",
+        "mini-sim/assets/textures/deck/prop-crystal.webp",
+        "mini-sim/assets/textures/deck/prop-gauge.webp",
+        "mini-sim/assets/textures/deck/prop-jar.webp",
+        "mini-sim/assets/textures/deck/prop-pipe-copper.webp",
+        "mini-sim/assets/textures/deck/prop-pipe-steel.webp",
+        "mini-sim/assets/textures/deck/prop-ration.webp",
+        "mini-sim/assets/textures/deck/prop-rifle.webp",
+        "mini-sim/assets/textures/deck/prop-solar.webp",
+        "mini-sim/assets/textures/deck/prop-supply-pack.webp",
+        "mini-sim/assets/textures/deck/prop-turret-top.webp"
+      ]
+    },
+    {
+      "id": "DECK-KIT-C4-C5-ROOMS",
+      "status": "stock",
+      "reason": "Author room-expansion tiles and variant sheets for hydroponics, bunks, pantry and future ship layouts; no current floor/wall claim.",
+      "files": [
+        "mini-sim/assets/textures/deck/floor-dome-garden.webp",
+        "mini-sim/assets/textures/deck/floor-grass.webp",
+        "mini-sim/assets/textures/deck/floor-hatch.webp",
+        "mini-sim/assets/textures/deck/floor-honeycomb.webp",
+        "mini-sim/assets/textures/deck/floor-leaves.webp",
+        "mini-sim/assets/textures/deck/floor-reactor-top.webp",
+        "mini-sim/assets/textures/deck/floor-rug-emblem.webp",
+        "mini-sim/assets/textures/deck/floor-wood.webp",
+        "mini-sim/assets/textures/deck/wall-bone.webp",
+        "mini-sim/assets/textures/deck/wall-bunk.webp",
+        "mini-sim/assets/textures/deck/wall-carved-stone.webp",
+        "mini-sim/assets/textures/deck/wall-crate-door.webp",
+        "mini-sim/assets/textures/deck/wall-crystal-cave.webp",
+        "mini-sim/assets/textures/deck/wall-dark-hex.webp",
+        "mini-sim/assets/textures/deck/wall-moss-terrace.webp",
+        "mini-sim/assets/textures/deck/wall-quilted.webp",
+        "mini-sim/assets/textures/deck/wall-rock-rough.webp"
+      ]
+    },
+    {
       "id": "T26",
       "status": "consumer",
       "reason": "Four scene families, real GLB load in #280; static consumer proof and browser QA.",
