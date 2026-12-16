@@ -451,18 +451,20 @@ test("heavy parked hulls settle genuine LOD before scene admission and retain or
   api.preloadHeavyYardLod(Loader,"fimbul_mamba",m=>completed.push(m));
   assert.deepEqual(completed,[null]);assert.equal(requests.length,0);
   api.preloadHeavyYardLod(Loader,"mik_emerald_off",m=>completed.push(m));
-  assert.equal(completed.length,1);assert.match(requests[0].url,/mik_emerald_off_lod1\.glb$/);
+  assert.deepEqual(completed,[null,null]);assert.equal(requests.length,0,"rejected Mik LOD must not be loaded");
+  api.preloadHeavyYardLod(Loader,"unibomba_blue_off",m=>completed.push(m));
+  assert.equal(completed.length,2);assert.match(requests[0].url,/unibomba_blue_off_lod1\.glb$/);
   const values={},copy=k=>({copy(x){values[k]=x}});
-  const low={cost:{triangles:2547,calls:6},position:copy("p"),quaternion:copy("q"),scale:copy("s")};
-  requests[0].ok({scene:low});assert.equal(completed[1],low);assert.equal(timers.size,0);
+  const low={cost:{triangles:2165,calls:29},position:copy("p"),quaternion:copy("q"),scale:copy("s")};
+  requests[0].ok({scene:low});assert.equal(completed[2],low);assert.equal(timers.size,0);
   const original={position:1,quaternion:2,scale:3};
-  const entry={cost:{triangles:27208,calls:6},levels:[original,null,null],pivot:{add(m){assert.equal(m,low)}}};
+  const entry={cost:{triangles:28874,calls:29},levels:[original,null,null],pivot:{add(m){assert.equal(m,low)}}};
   assert.equal(api.attachYardLod(entry,low,1),true);assert.equal(entry.levels[1],low);
   assert.deepEqual(values,{p:1,q:2,s:3});assert.equal(entry.shown,true);
   api.preloadHeavyYardLod(Loader,"unibomba_blue_off",m=>completed.push(m));
   [...timers.values()][0]();assert.equal(completed.at(-1),null);
   const late={};requests[1].ok({scene:late});assert.ok(disposed.includes(late));
-  assert.equal(completed.length,3);
+  assert.equal(completed.length,4);
   assert.match(src,/preloadHeavyYardLod\(Loader, matchedStem, preloaded =>/);
   assert.match(src,/if \(preloaded && yardLod\) attachYardLod\(yardLod, preloaded, 1\)/);
 });
@@ -524,4 +526,16 @@ test("coloured station LODs retain source parts, vertex palettes and bounds with
       });
     });
   }
+});
+
+test("station excludes the visually rejected Mik candidate while retaining the Unibomba LOD", () => {
+  const src=read("mini-sim/assets/js/mini-sim.js");
+  const a=src.indexOf("const YARD_LOD_MODELS = Object.freeze("),b=src.indexOf("let yardLodPending",a);
+  assert.ok(a>=0&&b>a);
+  const map=new Function(src.slice(a,b)+"return YARD_LOD_MODELS")();
+  assert.equal(map.unibomba,"unibomba_blue_off");
+  assert.equal(Object.hasOwn(map,"mik"),false,"do not render a failed visual candidate");
+  const audit=JSON.parse(read("art/qa/station-lod/reference-report.json"));
+  assert.ok(audit.ships.mik.metrics.some(m=>m.distance.iou<.93));
+  assert.ok(audit.ships.unibomba.metrics.every(m=>m.distance.iou>.95&&m.distance.interiorMissing===0));
 });

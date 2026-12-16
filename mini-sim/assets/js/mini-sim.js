@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.398",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.399",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.398",
+      title: "SPACE LABYRINTH — 0.17.399",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -8452,7 +8452,9 @@
     armstrong: "armstrong_imp", "calico-evac": "calico_evac",
     "calico-hero": "calico_hero", mamba: "fimbul_mamba",
     "mamba-ex": "fimbul_mamba_ex", "imp-tap": "imp_tap", "pearce-f4": "pearce_f4",
-    unibomba: "unibomba_blue_off", mik: "mik_emerald_off"
+    // Mik candidate remains in the asset library for QA only: its surface strips
+    // fail visual review. Keep the original until a topology-safe LOD passes.
+    unibomba: "unibomba_blue_off"
   });
   let yardLodPending = false;
   let yardLodClock = 0;
@@ -8493,7 +8495,7 @@
     entry.pivot.userData.yardLod = chosen;
   }
   function singleYardLod(stem) {
-    return stem === "unibomba_blue_off" || stem === "mik_emerald_off";
+    return stem === "unibomba_blue_off";
   }
   function attachYardLod(entry, model, level) {
     const cost = yardModelCost(model);
@@ -8512,7 +8514,7 @@
     showYardLod(entry);
     return true;
   }
-  // For the two expensive coloured hulls, settle the small genuine LOD before
+  // For the visually reviewed coloured hull, settle the small genuine LOD before
   // admission to the scene. Failure is bounded and leaves the original intact.
   function preloadHeavyYardLod(Loader, stem, done) {
     if (!singleYardLod(stem)) { done(null); return; }
@@ -8733,7 +8735,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.398") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.399") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
