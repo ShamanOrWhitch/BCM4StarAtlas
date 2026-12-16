@@ -57,6 +57,17 @@
   const GAS_MASS=Object.freeze({H2:2.016,He:4.003,CH4:16.04,H2O:18.015,N2:28.014,CO:28.01,O2:31.998,Ar:39.948,CO2:44.01});
   const GAS_KEYS=Object.keys(GAS_MASS), STANDARD_GAS=Object.freeze({H2:0,He:0,CH4:0,H2O:0,N2:.7808,CO:0,O2:.2095,Ar:.0093,CO2:CO2_BASE});
   const REF_K=295.15, REF_KPA=101.325;
+  // Game-scale normalized molar inventory, not a real respirator rating.
+  // A finite sorbent retains selected contaminants; captured material
+  // remains part of the hull's inventory rather than disappearing.
+  const DUCT_FILTER_CAP=.20, DUCT_FILTER_KEYS=["CO2","CO","CH4"];
+  function freshDuctFilter(){return {enabled:false,captured:{CO2:0,CO:0,CH4:0}};}
+  function filterLoad(f){return DUCT_FILTER_KEYS.reduce((n,k)=>n+f.captured[k],0);}
+  function captureDuctGas(f,k,n,power){
+    if(!f?.enabled||!DUCT_FILTER_KEYS.includes(k)||power<=0)return 0;
+    const caught=Math.min(n*.85*power,Math.max(0,DUCT_FILTER_CAP-filterLoad(f)));
+    f.captured[k]+=caught;return caught;
+  }
   const gasRound=n=>Math.round(n*1e12)/1e12;
   function totalGas(layer){return GAS_KEYS.reduce((n,k)=>n+layer[k],0);}
   function roomGasMean(r,k){return (r.gasLayers[0][k]+r.gasLayers[1][k])*.5;}
@@ -97,7 +108,7 @@
   }
   // Pressure-driven bulk flow carries every constituent in its source
   // proportion; diffusion continues even at equal total pressure.
-  function gasExchange(a,b,dt,va,vb,pressureHead=0){
+  function gasExchange(a,b,dt,va,vb,pressureHead=0,capture=null){
     let flow=0;
     for(let i=0;i<2;i++){
       const x=a.gasLayers[i],y=b.gasLayers[i],av=va*.5,bv=vb*.5;
@@ -107,7 +118,7 @@
       const src=delta>=0?x:y,dst=delta>=0?y:x,sv=delta>=0?av:bv,dv=delta>=0?bv:av;
       const total=totalGas(src),moved=Math.min(total*sv,amount);
       if(total>0&&moved>0)for(const k of GAS_KEYS){
-        const n=moved*src[k]/total;src[k]-=n/sv;dst[k]+=n/dv;
+        const n=moved*src[k]/total;src[k]-=n/sv;dst[k]+=(n-(capture?.(k,n)||0))/dv;
       }
       flow+=Math.sign(delta)*moved;
       for(const k of GAS_KEYS)exchange(x,y,k,.45,dt,av,bv);
@@ -176,7 +187,7 @@
       cargo: { toolkits: START_TOOLKITS, wallet: 0, walletSpent: 0, log: [] },
       bulkheads: [{open:true},{open:true}],
       // Separate, normally isolated passive ducts; a closed hatch still blocks Crew and water.
-      ducts: [{open:false,fan:0,flow:0},{open:false,fan:0,flow:0}],
+      ducts: Array.from({length:2},()=>({open:false,fan:0,flow:0,filter:freshDuctFilter()})),
       equipment: {life:true,pump:true},
       crewSurvival: Object.create(null),
       filterSeconds:0,
@@ -193,7 +204,11 @@
       var s = fresh();
       if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].gasLayers=[gasLayer(r.gasLayers?.[0],clamp(num(r.air,1),0,1),clamp(num(r.co2,CO2_BASE),0,CO2_CAP)),gasLayer(r.gasLayers?.[1],clamp(num(r.air,1),0,1),clamp(num(r.co2,CO2_BASE),0,CO2_CAP))]; s.rooms[i].water = clamp(num(r.water, 0), 0, 1); s.rooms[i].fire = clamp(num(r.fire, 0), 0, 1); s.rooms[i].smoke = clamp(num(r.smoke, 0), 0, 1); s.rooms[i].temperatureC=clamp(num(r.temperatureC,22),-80,180); s.rooms[i].ventOpen=r.ventOpen!==false; s.rooms[i].suppressant=clamp(num(r.suppressant,SUPPRESSION_CAP),0,SUPPRESSION_CAP); } });
       if (Array.isArray(saved?.bulkheads)) s.bulkheads.forEach((door,i)=>{door.open=saved.bulkheads[i]?.open!==false;});
-      if (Array.isArray(saved?.ducts)) s.ducts.forEach((duct,i)=>{duct.open=saved.ducts[i]?.open===true;const fan=saved.ducts[i]?.fan;duct.fan=fan===-1||fan===1?fan:0;});
+      if (Array.isArray(saved?.ducts)) s.ducts.forEach((duct,i)=>{
+        const d=saved.ducts[i];duct.open=d?.open===true;const fan=d?.fan;duct.fan=fan===-1||fan===1?fan:0;
+        duct.filter.enabled=d?.filter?.enabled===true;
+        for(const k of DUCT_FILTER_KEYS)duct.filter.captured[k]=clamp(num(d?.filter?.captured?.[k],0),0,Math.max(0,DUCT_FILTER_CAP-filterLoad(duct.filter)));
+      });
       if (saved?.equipment) {s.equipment.life=saved.equipment.life!==false;s.equipment.pump=saved.equipment.pump!==false;}
       if (saved && Array.isArray(saved.parts)) saved.parts.forEach(function (p) {
         var own = s.parts.find(function (q) { return q.id === p.id; });
@@ -416,6 +431,16 @@
     if(!duct?.open||!duct.fan||Math.max(state.rooms[index].water,state.rooms[index+1].water)>=.65)return 0;
     return systemPower("life");
   }
+  function setDuctFilter(index,enabled){
+    if(!Number.isInteger(index)||typeof enabled!=="boolean"||!state.ducts[index])return false;
+    state.ducts[index].filter.enabled=enabled;dirty=true;save();return true;
+  }
+  function ductFilterStatus(index){
+    const f=state.ducts[index]?.filter;if(!f)return null;
+    const load=filterLoad(f),remaining=Math.max(0,DUCT_FILTER_CAP-load);
+    return {enabled:f.enabled,captured:{...f.captured},load,capacity:DUCT_FILTER_CAP,remaining,
+      operating:f.enabled&&remaining>1e-9&&ductFanPower(index)>0};
+  }
   function toggleBulkhead(index){
     const door=state.bulkheads[index];return door?setBulkhead(index,!door.open):false;
   }
@@ -537,7 +562,10 @@
         // full power) cannot overcome arbitrary adverse pressure. Without
         // power an open duct remains the original passive restriction.
         const conductance=.15+.30*power;
-        duct.flow=gasExchange(a,b,elapsed*conductance,va,vb,.18*power*duct.fan)*conductance;
+        const filterBefore=filterLoad(duct.filter);
+        duct.flow=gasExchange(a,b,elapsed*conductance,va,vb,.18*power*duct.fan,
+          power>0&&duct.filter.enabled?(k,n)=>captureDuctGas(duct.filter,k,n,power):null)*conductance;
+        if(filterLoad(duct.filter)!==filterBefore)changed=true;
         // Advect smoke in the measured net direction, retaining the
         // existing scalar diffusion even when net pressure flow is zero.
         if(power>0&&duct.flow!==0){
@@ -785,7 +813,7 @@
     dirty = false;
     try {
       if (root.localStorage) {
-        const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, bulkheads: state.bulkheads, ducts: state.ducts.map(d=>({open:d.open,fan:d.fan})), equipment: state.equipment, hits: state.hits, crewSurvival: state.crewSurvival, filterSeconds:state.filterSeconds };
+        const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, bulkheads: state.bulkheads, ducts: state.ducts.map(d=>({open:d.open,fan:d.fan,filter:d.filter})), equipment: state.equipment, hits: state.hits, crewSurvival: state.crewSurvival, filterSeconds:state.filterSeconds };
         root.localStorage.setItem(KEY, JSON.stringify({ ...physical, cargo: { toolkits: state.cargo.toolkits, wallet: state.cargo.wallet, walletSpent: state.cargo.walletSpent } }));
         if (physical.shipId) root.localStorage.setItem(damageKey(physical.shipId), JSON.stringify(physical));
       }
@@ -799,7 +827,7 @@
     ship: function () { return state; },
     hit: hit,
     step: step,
-    setBulkhead,toggleBulkhead,setVent,setDuct,setDuctFan,ductFanPower,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
+    setBulkhead,toggleBulkhead,setVent,setDuct,setDuctFan,ductFanPower,setDuctFilter,ductFilterStatus,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
     breakerStatus,resetBreaker,systemPower,
     douse: douse,
     SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, setRoomGas,

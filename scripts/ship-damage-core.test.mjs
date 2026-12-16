@@ -430,3 +430,28 @@ test("fan loses power with reactor or flooded machinery; passive flow survives a
 });
 
 test("filter cartridge pauses when all vents are shut and resumes through the selected open vent",()=>{const {D}=page();D.setShip({id:"filter-valves"});D.setBulkhead(0,false);D.setBulkhead(1,false);for(let i=0;i<3;i++){D.setVent(i,false);D.setRoomGas(i,"CO2",.08);}assert.equal(D.installFilter(),true);assert.equal(D.filterOperating(),false);D.step(1,"space");assert.equal(D.filterRemaining(),60);const before=D.gasAt(1).inventory.CO2;D.setVent(1,true);assert.equal(D.filterOperating(),true);D.step(1,"space");assert.ok(Math.abs(D.filterRemaining()-59)<1e-9);assert.ok(D.gasAt(1).inventory.CO2<before);assert.ok(Math.abs(D.gasAt(0).inventory.CO2-.08)<1e-8);D.setVent(1,false);D.step(1,"space");assert.ok(Math.abs(D.filterRemaining()-59)<1e-9);});
+
+function ductFilterFixture(D,check){
+ D.setShip({id:"filter-duct-fixture"});D.setEquipment("life",false);D.setEquipment("pump",false);
+ D.setBulkhead(0,false);D.setBulkhead(1,false);D.setDuct(0,true);D.setDuctFan(0,1);
+ D.setRoomGas(0,"CO2",.10);D.setRoomGas(0,"CO",.025);D.setRoomGas(0,"CH4",.12);D.setRoomGas(0,"H2",.03);
+ const inventory=k=>D.ship().rooms.reduce((n,r,i)=>n+(r.x1-r.x0)*D.gasAt(i).inventory[k],0);
+ const before=Object.fromEntries(Object.keys(D.GAS_MASS).map(k=>[k,inventory(k)]));
+ check(D.setDuctFilter?.(0,true)===true,"selective filter installed in flow path");
+ check(D.ductFilterStatus(0).operating,"powered filter active");
+ D.step(.5,"space");let f=D.ductFilterStatus(0);
+ check(f.captured.CO2>0&&f.captured.CO>0&&f.captured.CH4>0,"three contaminants trapped");
+ for(const k of Object.keys(before))check(Math.abs(before[k]-inventory(k)-(f.captured[k]||0))<1e-8,"conserved including sorbent "+k);
+ D.setDuctFan(0,-1);D.step(1,"space");
+ check(D.ductFilterStatus(0).load>=f.load,"reverse flow cannot unload sorbent");
+ D.part("engine").condition=0;f=D.ductFilterStatus(0);D.step(1,"space");
+ check(!D.ductFilterStatus(0).operating&&D.ductFilterStatus(0).load===f.load,"unpowered bypass no capture");
+ D.part("engine").condition=100;D.setDuct(0,false);D.step(1,"space");
+ check(D.ductFilterStatus(0).load===f.load,"closed duct no capture");
+ D.setDuct(0,true);D.setDuctFan(0,1);D.setRoomGas(0,"CH4",2);
+ for(let i=0;i<60;i++)D.step(.5,"space");
+ f=D.ductFilterStatus(0);check(f.remaining<1e-9&&!f.operating&&f.load<=f.capacity+1e-10,"finite saturated cartridge");
+ check(D.ductFilterStatus(1).load===0,"independent duct");
+ D.save();return f;
+}
+test("selective duct sorbent conserves captured gas, saturates, bypasses without power and persists",()=>{const {D,ctx}=page();const f=ductFilterFixture(D,(v,m)=>assert.ok(v,m));vm.runInContext(read("mini-sim/assets/js/ship-damage-core.js"),ctx);const R=ctx.BCMShipDamage;R.setShip({id:"filter-duct-fixture"});assert.ok(Math.abs(R.ductFilterStatus(0).load-f.load)<1e-9);R.setShip({id:"other-sorbent-hull"});assert.equal(R.ductFilterStatus(0).load,0);});

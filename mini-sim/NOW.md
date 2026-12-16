@@ -83,6 +83,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.457: selective duct sorbent in actual pressure-driven advection, captures CO2/CO/CH4 into finite per-duct inventory, no oxygen/nitrogen removal, no capture without powered fan/open duct, reversible flow, saturation/bypass, persisted hull-specific state; passive diffusion unchanged. Game tuning capacity .20 normalized inventory, 85% efficiency at full power. Real source fixture RED→GREEN, native/browser pending. Next physical filter control. AUDIO FREEZE; tower/** untouched.
+
 - 16.12 — 0.17.456: confirmed 434 exact CI targeted 12/12 (desktop mouse, 375×812 touch, gamepad actual valve/fan PASS), full regression 434 30/30 and 409 30/30, Library-8 4/4. 426/430 pre-bind browser failures superseded. Owner saw legacy menu on live 360; solo entry now unconditionally selects living deck even if module late, explicit retry on missing module or GLB failure, never silent fallback; online fit unchanged. First-screen Chromium assertion before/after real canvas. Entry source fixture RED→GREEN. Current 456 browser pending, no production deploy claimed. AUDIO FREEZE; tower/** untouched.
 
 - 16.12 — 0.17.455: hidden Feist Tufa keeps target-facing emergence but active orbit flight now follows actual displacement, with bounded smooth heading inherited from unfolding attitude; weapon aim independent. Source + executable heading regression added. All 3 orientation changes committed in main; browser validation still required. AUDIO and Tower untouched.
