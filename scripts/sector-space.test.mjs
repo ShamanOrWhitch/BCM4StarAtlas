@@ -548,10 +548,11 @@ test("Mik sweep candidate is reproducible, retains source bounds/colours and pas
   const raw=readFileSync(new URL(root+"small/mik/mik_emerald_off.glb",ROOT));
   const saved=readFileSync(new URL(root+"lod/mik_emerald_off_sweep_candidate.glb",ROOT));
   const actual=buildMikSweep(raw);
-  assert.equal(actual.triangles,2957);assert.ok(actual.triangles<=3000&&saved.length<=150000);
+  assert.equal(actual.coverage.samples,81);assert.ok(actual.coverage.missingBefore>0);assert.equal(actual.coverage.missingAfter,0);assert.ok(actual.coverage.restored.length>0);
+  assert.equal(actual.triangles,2965);assert.ok(actual.triangles<=3000&&saved.length<=150000);
   assert.deepEqual(Buffer.from(actual.bytes),saved,"committed candidate must be reproducible byte for byte");
   const original=decodeShip(raw),candidate=decodeShip(saved);
-  assert.equal(candidate.parts.length,6);assert.equal(candidate.triangles,2957);
+  assert.equal(candidate.parts.length,6);assert.equal(candidate.triangles,2965);
   assert.deepEqual(candidate.min,original.min);assert.deepEqual(candidate.max,original.max);
   const bounds=pos=>[0,1,2].map(k=>[Math.min(...pos.map(v=>v[k])),Math.max(...pos.map(v=>v[k]))]);
   for(let i=0;i<6;i++){

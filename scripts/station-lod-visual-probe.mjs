@@ -141,7 +141,7 @@ try {
   check("Mik rejected candidate excluded from active yard",result.activeMikChildren===1&&m.originalTriangles===27208&&!m.active,m);
   check("Unibomba distant silhouette and interior coverage",u.rows.filter(r=>r.label==="lod-distance").every(r=>r.union>=20&&r.iou>=.90&&r.interiorMissing<=.01&&r.meanRGBError<=35),u.rows);
   const s=report.ships.find(s=>s.name==="mik-sweep");
-  check("actual source-derived Mik sweep stays off-scene",!s.active&&s.originalTriangles===27208&&s.candidateTriangles===2957&&result.activeMikChildren===1,s);
+  check("actual source-derived Mik sweep stays off-scene",!s.active&&s.originalTriangles===27208&&s.candidateTriangles===2965&&result.activeMikChildren===1,s);
   check("Mik sweep distant visual quality",s.rows.filter(r=>r.label==="lod-distance").length===3&&s.rows.filter(r=>r.label==="lod-distance").every(r=>r.union>=20&&r.iou>=.94&&r.interiorMissing<=.01&&r.meanRGBError<=18),s.rows);
   check("all 24 original actual rendered PNGs captured",report.screenshots.filter(n=>!n.startsWith("mik-sweep-")).length===24,report.screenshots.length);
   check("12 additional real Mik sweep frames",report.screenshots.filter(n=>n.startsWith("mik-sweep-")).length===12&&report.screenshots.length===36,report.screenshots.length);

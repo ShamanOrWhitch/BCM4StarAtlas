@@ -1,18 +1,18 @@
 {
   "renderer": "CPU reference, not Chromium",
   "sourceBlob": "5bc2f3563135be56cc45c70c6a70b7d5c5d80d14",
-  "candidateBlob": "dde334bdb86d14d717b30c39fb83ff04472d65dd",
+  "candidateBlob": "07fa09149db8bec387889684e7b2ae524b14a1d3",
   "originalTriangles": 27208,
-  "candidateTriangles": 2957,
-  "bytes": 50196,
+  "candidateTriangles": 2965,
+  "bytes": 50516,
   "metrics": [
     {
       "view": 0,
       "close": {
-        "iou": 0.9594,
-        "missing": 0.0362,
+        "iou": 0.9598,
+        "missing": 0.0358,
         "interiorMissing": 0.0003,
-        "meanRGBError": 12.72
+        "meanRGBError": 12.7
       },
       "distance": {
         "iou": 0.9636,
@@ -27,7 +27,7 @@
         "iou": 0.9766,
         "missing": 0.02,
         "interiorMissing": 0,
-        "meanRGBError": 11.81
+        "meanRGBError": 11.8
       },
       "distance": {
         "iou": 0.9802,
@@ -42,7 +42,7 @@
         "iou": 0.963,
         "missing": 0.0278,
         "interiorMissing": 0.0005,
-        "meanRGBError": 10.65
+        "meanRGBError": 10.64
       },
       "distance": {
         "iou": 0.9718,
@@ -54,11 +54,88 @@
   ],
   "runtimeAdmission": false,
   "partTriangles": [
-    788,
+    793,
     116,
     120,
     442,
     1138,
-    353
-  ]
+    356
+  ],
+  "coverage": {
+    "samples": 81,
+    "missingBefore": 11,
+    "missingAfter": 0,
+    "restored": [
+      {
+        "part": 5,
+        "indices": [
+          518,
+          520,
+          519
+        ]
+      },
+      {
+        "part": 0,
+        "indices": [
+          1797,
+          1798,
+          1799
+        ]
+      },
+      {
+        "part": 0,
+        "indices": [
+          1791,
+          1779,
+          1780
+        ]
+      },
+      {
+        "part": 0,
+        "indices": [
+          1790,
+          1779,
+          1791
+        ]
+      },
+      {
+        "part": 5,
+        "indices": [
+          2,
+          4,
+          5
+        ]
+      },
+      {
+        "part": 0,
+        "indices": [
+          3038,
+          3040,
+          3039
+        ]
+      },
+      {
+        "part": 0,
+        "indices": [
+          1782,
+          1784,
+          1783
+        ]
+      },
+      {
+        "part": 5,
+        "indices": [
+          52,
+          54,
+          53
+        ]
+      }
+    ]
+  },
+  "priorChromium": {
+    "sourceCommit": "ddb82b92882ff0bc6df98caeab885b14960f4e8c",
+    "job": 153119702894,
+    "status": "FAIL",
+    "reverseInteriorMissing": 0.041666666666666664
+  }
 }
