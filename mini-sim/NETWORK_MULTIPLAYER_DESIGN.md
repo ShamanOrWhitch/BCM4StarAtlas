@@ -84,3 +84,12 @@ The current `render.yaml` defines one Frankfurt **Free** Node web service. Curre
 ## Owner 10.12 — spatial interest and observable neighbor events
 - Current/adjacent sector subscriptions based on stable sector IDs; proposed 1-cell neighboring radius, exact metric/visibility TBD by existing map. Server authoritative on arrivals, ships, base changes; send snapshot + ordered deltas and events with stable IDs, deduplicate/expire, interpolate actual peer positions; distant sectors outside interest do not stream full object/physics lists to client. Neighbor visuals derive from actual event (e.g. warp arrival) and observer visibility, not random decorative warp. Do not imply distant sector literally renders full scene.
 - Client streams current full scene, neighbors compact low-detail proxies; server or single-player local persistent world state owns base construction and logistics. Reentry resync authoritative state. Station portal epoch is authoritative active clock in shared mode, transit locks epoch/destination. Existing local NET-1 not production, no Galia/wallet/SAGE writes; scope #48/IDEA-090, DESIGN.
+
+## Из стрима Star Atlas, присланного владельцем 16.12.2026
+
+Берём подход, не код:
+- **Шардинг ради ощущения толпы.** Одна большая локация — например, башня на 200 игроков — нарезана на участки, у каждого свой сервер. Игрок, проходя коридором, незаметно переходит с сервера на сервер, и в каждом месте с ним рядом около 20 человек. У нас это ложится на `network/locations.mjs` и `room-registry.mjs`: комната = участок локации, переход между ними — та же точка перехода, что в DESIGN_HOLD_CALICO.md (раздел 0, V1), без загрузки.
+- **Реплицируются планеты и корабли.** Состояние планеты (постройки, захваты, вторжения) и корабля (урон, экипаж, груз) общее для всех, кто внутри.
+- **Совместная игра на планете** (их мечта и наша): вместе поднимать посёлок, строить, обслуживать постройки, отбивать монстров и вторжения. Планета остаётся и меняется от усилий игроков. Это вектор для Twinsun/Opus/Pearce после одиночных рецептов выживания.
+- **Урок их бага:** при входе нового игрока сервер дублировал всех, кто уже был, и на 10 игроках видел 30–40, клиенты падали. Нам: проба «вошли N игроков → у каждого ровно N аватаров», на каждом входе и пересадке. Похоже на наш дубль при пересадке на Twinsun (NOW, замечания 13.12).
+- **Отчёт о падении:** при ошибке игра показывает причину и собирает её для разработчика, а не молча вылетает.
