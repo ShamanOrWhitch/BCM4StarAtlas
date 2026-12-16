@@ -48,3 +48,14 @@ test("raw balances sum exactly across token accounts; duplicate material/tool/fe
  assert.equal(craftNeeds(r,{feeMints:{}},{amounts:{[mint]:"9"}}).ready,null);
  assert.throws(()=>accumulateHoldings([{mint,amount:"1.5"}]));
 });
+
+const {completeCraftSnapshot}=await import("data:text/javascript;base64,"+Buffer.from(stripTypeScriptTypes(src)).toString("base64"));
+test("disk snapshot requires exact complete mint metadata and unique recipes",()=>{
+ const mint="A".repeat(32), domain="B".repeat(32), addr="C".repeat(32);
+ const recipe={address:addr,domain,category:"D".repeat(32),name:"fixture",duration:"5",minDuration:"1",feeAmount:"5",feeRecipient:"E".repeat(32),usageCount:"0",usageLimit:"100",inputs:[{mint,amount:"3"}],tools:[],outputs:[]};
+ const snap={at:1,slot:1,domain,stale:false,recipes:[recipe],decimals:{[mint]:0},feeMints:{[recipe.feeRecipient]:mint}};
+ assert.equal(completeCraftSnapshot(snap),true);
+ assert.equal(completeCraftSnapshot({...snap,decimals:{}}),false);
+ assert.equal(completeCraftSnapshot({...snap,feeMints:{}}),false);
+ assert.equal(completeCraftSnapshot({...snap,recipes:[recipe,recipe]}),false);
+});

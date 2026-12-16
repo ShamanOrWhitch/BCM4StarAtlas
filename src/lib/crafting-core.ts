@@ -50,3 +50,23 @@ export function displayAmount(raw: string, decimals: number | undefined): string
   if (!decimals) return digits;
   return digits.slice(0, -decimals) + (("." + digits.slice(-decimals)).replace(/0+$/, "").replace(/\.$/, ""));
 }
+
+/** Last-known snapshot must be internally complete before it can be offered offline. */
+export function completeCraftSnapshot(value: unknown): value is CraftSnapshot {
+  if (!value || typeof value !== "object") return false;
+  const s=value as CraftSnapshot;
+  const pubkey=(x:unknown):x is string=>typeof x==="string"&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(x);
+  const amount=(x:unknown)=>typeof x==="string"&&/^\d+$/.test(x);
+  if(!Number.isSafeInteger(s.at)||s.at<=0||!Number.isSafeInteger(s.slot)||s.slot<=0||!pubkey(s.domain)||!Array.isArray(s.recipes)||!s.recipes.length||!s.decimals||!s.feeMints)return false;
+  const known=(mint:string)=>Number.isInteger(s.decimals[mint])&&s.decimals[mint]>=0&&s.decimals[mint]<=255;
+  const addresses=new Set<string>();
+  for(const r of s.recipes){
+    if(!r||!pubkey(r.address)||addresses.has(r.address)||r.domain!==s.domain||!pubkey(r.category)||typeof r.name!=="string"||!amount(r.feeAmount)||!amount(r.usageCount)||!amount(r.usageLimit)||typeof r.duration!=="string"||!/^\d+$/.test(r.duration)||typeof r.minDuration!=="string"||!/^\d+$/.test(r.minDuration))return false;
+    addresses.add(r.address);
+    for(const items of [r.inputs,r.tools,r.outputs]){
+      if(!Array.isArray(items)||!items.every(i=>i&&pubkey(i.mint)&&amount(i.amount)&&known(i.mint)))return false;
+    }
+    if(r.feeRecipient!==null&&(!pubkey(r.feeRecipient)||(!/^0+$/.test(r.feeAmount)&&(!pubkey(s.feeMints[r.feeRecipient])||!known(s.feeMints[r.feeRecipient])))))return false;
+  }
+  return true;
+}
