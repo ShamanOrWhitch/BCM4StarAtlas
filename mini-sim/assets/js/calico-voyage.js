@@ -1019,6 +1019,11 @@
       void build(token).catch(error=>{
         if(token!==generation)return;
         status.textContent="Палуба недоступна: "+String(error.message||error);dispose();
+        visible=false;
+        const retry=document.createElement("button");retry.type="button";
+        retry.textContent="Повторить загрузку палубы";
+        retry.addEventListener("click",()=>{retry.remove();show(true);});
+        viewport.append(retry);
       });
     }
     async function build(token){

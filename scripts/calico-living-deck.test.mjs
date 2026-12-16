@@ -243,3 +243,18 @@ function realPreflightFixture(mini,host,view,damage,check){
  const restored=H.bindDamage(selected.id);check(restored.shipInfo().id===selected.id&&Math.abs(restored.gasAt(1).pressureKPa-after)<1e-8,"reload restores real gas state");
 }
 test("Calico preflight uses real shared gas physics across close, takeoff, hull swap and reload",()=>{const read=name=>readFileSync(new URL("../mini-sim/assets/js/"+name,import.meta.url),"utf8");realPreflightFixture(read("mini-sim.js"),read("calico-voyage-host.js"),read("calico-voyage.js"),read("ship-damage-core.js"),(v,m)=>assert.ok(v,m));});
+
+function firstDeckFixture(source,check){
+ const start=source.indexOf("    if(!network)dialog.show();else dialog.showModal();");
+ const old=source.indexOf("    if(!network&&living)dialog.show();else dialog.showModal();");
+ const a=start>=0?start:old;
+ const b=source.indexOf("    if (network) connect();",a);
+ check(a>=0&&b>a,"actual entry selection");
+ const entry=new Function("network","living","dialog","showTab",source.slice(a,b));
+ for(const network of [false,true])for(const living of [null,{}]){
+  let surface,mode;
+  entry(network,living,{show(){mode="plain";},showModal(){mode="modal";}},tab=>surface=tab);
+  check(surface===(network?"fit":"living")&&mode===(network?"modal":"plain"),"entry never falls back to menu");
+ }
+}
+test("Calico solo entry always selects living deck even when its module is late",()=>firstDeckFixture(readFileSync(new URL("../mini-sim/assets/js/calico-deck.js",import.meta.url),"utf8"),(v,m)=>assert.ok(v,m)));

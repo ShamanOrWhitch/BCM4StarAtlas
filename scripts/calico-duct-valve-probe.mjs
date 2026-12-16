@@ -26,8 +26,19 @@ try{
   const open=async()=>{
    await page.goto(url.href,{waitUntil:"domcontentloaded"});
    await page.locator('[data-calico-entry="start"]').click();
+   // The FIRST screen is the living deck, not a menu that the probe opens
+   // manually. Check both immediately and after WebGL is ready.
+   const firstScreen=()=>page.evaluate(()=>{
+    const d=document.querySelector("dialog[data-calico-deck]");
+    return !!d?.open&&d.classList.contains("bcm-calico-living-open")&&
+      !d.querySelector("[data-calico-living-panel]").hidden&&
+      d.querySelector("[data-calico-voyage-panel]").hidden&&d.querySelector("[data-calico-fit-panel]").hidden;
+   });
+   assert.equal(await firstScreen(),true,"solo entry opens deck first, never the voyage menu");
    report.stage=device+":living-deck";
    await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.actors?.length>=2);
+   await page.locator("[data-calico-living-canvas]").waitFor({state:"visible"});
+   assert.equal(await firstScreen(),true,"real Crew canvas remains the first screen");
    report.stage=device+":bound-hull";
    await page.waitForFunction(()=>{
     const q=window.BCMCalicoLivingQA?.(),H=window.BCMCalicoVoyageHost;

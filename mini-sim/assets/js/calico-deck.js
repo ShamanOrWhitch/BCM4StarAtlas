@@ -159,7 +159,23 @@
 
   function showTab(tab, animate = false) {
     const showVoyage = !network && !!voyage && tab === "voyage";
-    const showLiving = !network && !!living && tab === "living";
+    const showLiving = !network && tab === "living";
+    // Solo always opens on the living deck. A missing/late module is
+    // explicitly retriable, never a silent fallback into the legacy menu.
+    if(showLiving && !living){
+      if(!session && window.BCMCalicoVoyageCore){
+        session=window.BCMCalicoVoyageCore.createSession(storage,shipForVoyage().id,core);
+        soloState=session.fit();
+      }
+      living=mountLiving();
+      if(!living){
+        const status=document.createElement("p");status.setAttribute("role","status");
+        status.textContent="Палуба ещё не загружена. Повтори вход.";
+        const retry=document.createElement("button");retry.type="button";retry.textContent="Повторить загрузку";
+        retry.addEventListener("click",()=>showTab("living"));
+        livingPanel.replaceChildren(status,retry);
+      }
+    }
     const changed = voyagePanel.hidden === showVoyage || livingPanel.hidden === showLiving;
     // Main view is not a modal. Only the legacy menu uses the top layer.
     if(dialog.open && dialog.matches(":modal")===showLiving){
@@ -345,8 +361,8 @@
     launchAfterClose = false;
     warpAfterClose = false;
     render();
-    if(!network&&living)dialog.show();else dialog.showModal();
-    showTab(network ? "fit" : (living ? "living" : "voyage"));
+    if(!network)dialog.show();else dialog.showModal();
+    showTab(network ? "fit" : "living");
     if (network) connect();
   }
 
