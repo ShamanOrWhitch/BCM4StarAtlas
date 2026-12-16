@@ -175,6 +175,8 @@
       }),
       cargo: { toolkits: START_TOOLKITS, wallet: 0, walletSpent: 0, log: [] },
       bulkheads: [{open:true},{open:true}],
+      // Separate, normally isolated passive ducts; a closed hatch still blocks Crew and water.
+      ducts: [{open:false,flow:0},{open:false,flow:0}],
       equipment: {life:true,pump:true},
       crewSurvival: Object.create(null),
       filterSeconds:0,
@@ -191,6 +193,7 @@
       var s = fresh();
       if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].gasLayers=[gasLayer(r.gasLayers?.[0],clamp(num(r.air,1),0,1),clamp(num(r.co2,CO2_BASE),0,CO2_CAP)),gasLayer(r.gasLayers?.[1],clamp(num(r.air,1),0,1),clamp(num(r.co2,CO2_BASE),0,CO2_CAP))]; s.rooms[i].water = clamp(num(r.water, 0), 0, 1); s.rooms[i].fire = clamp(num(r.fire, 0), 0, 1); s.rooms[i].smoke = clamp(num(r.smoke, 0), 0, 1); s.rooms[i].temperatureC=clamp(num(r.temperatureC,22),-80,180); s.rooms[i].ventOpen=r.ventOpen!==false; s.rooms[i].suppressant=clamp(num(r.suppressant,SUPPRESSION_CAP),0,SUPPRESSION_CAP); } });
       if (Array.isArray(saved?.bulkheads)) s.bulkheads.forEach((door,i)=>{door.open=saved.bulkheads[i]?.open!==false;});
+      if (Array.isArray(saved?.ducts)) s.ducts.forEach((duct,i)=>{duct.open=saved.ducts[i]?.open===true;});
       if (saved?.equipment) {s.equipment.life=saved.equipment.life!==false;s.equipment.pump=saved.equipment.pump!==false;}
       if (saved && Array.isArray(saved.parts)) saved.parts.forEach(function (p) {
         var own = s.parts.find(function (q) { return q.id === p.id; });
@@ -392,6 +395,13 @@
     if(!room||typeof open!=="boolean")return false;
     room.ventOpen=open;dirty=true;save();return true;
   }
+  // A duct valve controls a narrow independent gas path, not the hatch.
+  // Flow is signed nose -> stern in reference inventory units per second.
+  function setDuct(index,open){
+    if(!Number.isInteger(index)||typeof open!=="boolean")return false;
+    const duct=state.ducts[index];if(!duct)return false;
+    duct.open=open;if(!open)duct.flow=0;dirty=true;save();return true;
+  }
   function toggleBulkhead(index){
     const door=state.bulkheads[index];return door?setBulkhead(index,!door.open):false;
   }
@@ -498,6 +508,22 @@
         const heat=(a.fire-b.fire)*.045*elapsed;
         if(heat>0&&a.fire>.55&&a.air>=.15&&a.water<=.6&&b.air>.3&&b.water<.5)b.fire=clamp(b.fire+heat,0,1);
         if(heat<0&&b.fire>.55&&b.air>=.15&&b.water<=.6&&a.air>.3&&a.water<.5)a.fire=clamp(a.fire-heat,0,1);
+      });
+      // Ducts share the exact gas inventories with the door solver. Their
+      // smaller conductance limits pressure jets, with no Crew/liquid route
+      // and no direct flame propagation. They are blocked by near-full flooding.
+      state.ducts.forEach((duct,j)=>{
+        duct.flow=0;if(!duct.open)return;
+        const a=rooms[j],b=rooms[j+1],va=VOLUMES[j],vb=VOLUMES[j+1];
+        if(Math.max(a.water,b.water)>=.95)return;
+        const before=GAS_KEYS.map(k=>roomGasMean(a,k));
+        const smoke=a.smoke,temp=a.temperatureC;
+        const conductance=.15;
+        duct.flow=gasExchange(a,b,elapsed*conductance,va,vb)*conductance;
+        exchange(a,b,"smoke",.8*conductance,elapsed,va,vb);
+        exchange(a,b,"temperatureC",.32*conductance,elapsed,va,vb);
+        if(GAS_KEYS.some((k,i)=>Math.abs(roomGasMean(a,k)-before[i])>1e-12)||
+          a.smoke!==smoke||a.temperatureC!==temp)changed=true;
       });
       if(refreshBreakers())changed=true;
       const life=equipmentPower("life"),pump=equipmentPower("pump");
@@ -733,7 +759,7 @@
     dirty = false;
     try {
       if (root.localStorage) {
-        const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, bulkheads: state.bulkheads, equipment: state.equipment, hits: state.hits, crewSurvival: state.crewSurvival, filterSeconds:state.filterSeconds };
+        const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, bulkheads: state.bulkheads, ducts: state.ducts.map(d=>({open:d.open})), equipment: state.equipment, hits: state.hits, crewSurvival: state.crewSurvival, filterSeconds:state.filterSeconds };
         root.localStorage.setItem(KEY, JSON.stringify({ ...physical, cargo: { toolkits: state.cargo.toolkits, wallet: state.cargo.wallet, walletSpent: state.cargo.walletSpent } }));
         if (physical.shipId) root.localStorage.setItem(damageKey(physical.shipId), JSON.stringify(physical));
       }
@@ -747,7 +773,7 @@
     ship: function () { return state; },
     hit: hit,
     step: step,
-    setBulkhead,toggleBulkhead,setVent,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
+    setBulkhead,toggleBulkhead,setVent,setDuct,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
     breakerStatus,resetBreaker,systemPower,
     douse: douse,
     SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, setRoomGas,

@@ -359,3 +359,40 @@ function breachFlowFixture(D,check) {
 test("external breach jet follows real gas loss and stops on sealing, flooding or ship switch",()=>{
  const {D}=page();breachFlowFixture(D,(v,m)=>assert.ok(v,m));
 });
+
+test("closed duct isolates; open narrow duct exchanges the real gases without opening hatch or passing water",()=>{
+  const {D}=page();D.setEquipment("life",false);D.setEquipment("pump",false);
+  D.setBulkhead(0,false);D.setBulkhead(1,false);
+  const rooms=D.ship().rooms;rooms[0].air=.2;rooms[1].water=.2;rooms[1].smoke=.4;
+  D.setRoomGas(1,"H2",.08);D.setRoomGas(1,"CO2",.06);
+  const inventory=k=>rooms.reduce((n,r,i)=>n+(r.x1-r.x0)*D.gasAt(i).inventory[k],0);
+  const totals=Object.fromEntries(Object.keys(D.GAS_MASS).map(k=>[k,inventory(k)]));
+  const start=D.gasAt(0).pressureKPa;
+  assert.equal(D.ship().ducts[0].open,false);
+  D.step(1,"space");assert.equal(D.gasAt(0).inventory.H2,0);
+  assert.ok(D.setDuct(0,true));D.step(1,"space");
+  assert.ok(D.gasAt(0).pressureKPa>start+1);
+  assert.ok(D.gasAt(0).inventory.H2>0);assert.ok(D.gasAt(0).inventory.CO2>.0004);
+  assert.ok(D.ship().ducts[0].flow<0);assert.equal(D.ship().bulkheads[0].open,false);
+  assert.equal(D.ship().bulkheads[0].flow,0);assert.equal(rooms[0].water,0);
+  assert.ok(rooms[0].smoke>0);assert.equal(D.gasAt(2).inventory.H2,0);
+  for(const k of Object.keys(totals))assert.ok(Math.abs(inventory(k)-totals[k])<1e-8,k+" inventory");
+  assert.ok(D.setDuct(0,false));assert.equal(D.ship().ducts[0].flow,0);
+  const pressure=D.gasAt(0).pressureKPa;D.step(1,"space");
+  assert.ok(Math.abs(D.gasAt(0).pressureKPa-pressure)<1e-7);
+});
+test("duct valves persist per ship, but transient flow does not; flooded ducts cannot transfer gas",()=>{
+  const {D,ctx}=page();D.setShip({id:"duct-test"});
+  D.setEquipment("life",false);D.setEquipment("pump",false);
+  D.setBulkhead(0,false);D.setBulkhead(1,false);
+  assert.equal(D.setDuct(-1,true),false);assert.equal(D.setDuct(0,"true"),false);
+  D.setRoomGas(1,"CH4",.1);D.ship().rooms[1].water=.98;
+  assert.ok(D.setDuct(0,true));D.step(1,"space");
+  assert.equal(D.gasAt(0).inventory.CH4,0);assert.equal(D.ship().ducts[0].flow,0);
+  D.ship().rooms[1].water=0;D.step(1,"space");
+  assert.ok(D.gasAt(0).inventory.CH4>0);assert.ok(D.ship().ducts[0].flow<0);
+  D.save();vm.runInContext(read("mini-sim/assets/js/ship-damage-core.js"),ctx);
+  const R=ctx.BCMShipDamage;assert.equal(R.ship().ducts[0].open,true);assert.equal(R.ship().ducts[0].flow,0);
+  R.setShip({id:"other-duct-ship"});assert.equal(R.ship().ducts[0].open,false);
+  R.setShip({id:"duct-test"});assert.equal(R.ship().ducts[0].open,true);
+});
