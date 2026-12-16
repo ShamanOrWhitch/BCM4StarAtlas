@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.430: current-SHA native targeted deck job now runs full canonical Library-8 selection directly from regression matrix (race-landmark, race-gates, ship-lod, ownership), plus unchanged ONI test; no new runner slot or removed assertions. Selector verified against actual workflow. Compare 409→429: no changes to library generator/test/asset files; historical run 49757989744 still 29/30, Library-8 queued, not claimed green. 427 targeted run 49776866499 still queued (all 12); no new mechanics until native/browser evidence. AUDIO FREEZE.
+
 - 16.12 — 0.17.429: physical flow arrow contract extracted from actual render path; browser gate must prove measured flow and visible arrow both directions then close valve with zero flow, no arrow and unchanged hatch/stock. Exact source fixture RED→GREEN for both axes/orientations, zero/invalid/closed states. Browser pending, no assertions removed. AUDIO FREEZE.
 
 - 16.12 — 0.17.428: actual Calico analog cursor dead-zone discontinuity reproduced at 10fps; continuous remap above 0.18 with unchanged full speed, probe proportional steering updated. Exact source fixture RED→GREEN. 427 CI all 12 targeted jobs queued; 409 29/30, Library-8 queued. Isolated complete bodies: cargo 9/9, living deck 7/7, damage 26/27 (TS dynamic import unsupported; not native). Native/browser remain unconfirmed. AUDIO FREEZE.

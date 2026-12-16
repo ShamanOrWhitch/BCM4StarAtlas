@@ -100,9 +100,9 @@ jobs:
       - name: Run station geometry and source-derived ship LOD contracts
         run: node --test scripts/sector-space.test.mjs
   physical-deck-and-asset-rebuild:
-    name: Native physical deck and exact ONI/ship LOD rebuilds
+    name: Native physical deck and exact ONI/Library-8 rebuilds
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -115,8 +115,23 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Full physical deck native regression
         run: node --test scripts/calico-deck-builds-live.test.mjs scripts/calico-deck-items.test.mjs scripts/calico-living-deck.test.mjs scripts/ship-deck-builds.test.mjs scripts/ship-deck-items.test.mjs scripts/ship-damage-core.test.mjs
-      - name: Exact ONI and ship LOD generator output, no file exclusions
-        run: node --test --test-name-pattern='^(Arena library kit oni-asteroids:|Arena library kit ship-lod:)' scripts/arena-library-kits.test.mjs
+      - name: Exact ONI generator output, no file exclusions
+        run: node --test --test-concurrency=1 --test-name-pattern='^Arena library kit oni-asteroids:' scripts/arena-library-kits.test.mjs
+      - name: Exact canonical Library-8 shard on this SHA
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          import { spawnSync } from "node:child_process";
+          const workflow = readFileSync(".github/workflows/minisim-regression.yml", "utf8");
+          const block = workflow.match(/^\s*- group: library-8\s*\n\s*file:\s*(\S+)\s*\n\s*pattern:\s*"([^"]+)"\s*$/m);
+          if (!block || block[1] !== "scripts/arena-library-kits.test.mjs") throw new Error("canonical Library-8 shard missing");
+          const pattern = block[2], selector = new RegExp(pattern);
+          for (const name of ["Arena library kit race-landmark:", "Arena library kit race-gates:", "Arena library kit ship-lod:", "Arena library kits own every committed file under their folders"]) {
+            if (!selector.test(name)) throw new Error("Library-8 missing " + name);
+          }
+          const result = spawnSync(process.execPath, ["--test", "--test-concurrency=1", "--test-name-pattern=" + pattern, block[1]], {stdio:"inherit"});
+          process.exit(result.status ?? 1);
+          NODE
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 15
