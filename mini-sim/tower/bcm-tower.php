@@ -166,6 +166,10 @@ function bcm_tower_get_client_config($assets = null) {
         'threeUrl' => defined('BCM_MINI_SIM_URL') ? BCM_MINI_SIM_URL . 'assets/js/three.min.js' : '',
         'gltfLoaderUrl' => defined('BCM_MINI_SIM_URL') ? BCM_MINI_SIM_URL . 'assets/js/GLTFLoader.js' : '',
         'towerMeshBase' => BCM_TOWER_URL . 'assets/mesh/',
+        // Ring pig sheet for the Tower creatures (tower-creatures.js).
+        'ringMobsArt' => defined('BCM_MINI_SIM_URL') ? BCM_MINI_SIM_URL . 'assets/ring-bosses/mobs.webp' : '',
+        'ringMobsUrl' => defined('BCM_MINI_SIM_URL') ? BCM_MINI_SIM_URL . 'assets/js/ring-mobs.js' : '',
+        'towerCreaturesUrl' => BCM_TOWER_URL . 'assets/js/tower-creatures.js',
         // Resolve the real Tower landing clip from plugin assets first,
         // then from the WordPress Media Library.
         'transition' => bcm_tower_pick_asset($assets, array('tower.mp4'), 'video')
@@ -299,10 +303,25 @@ function bcm_tower_enqueue_assets() {
         bcm_tower_file_version('assets/js/input-device.js'),
         false
     );
+    // Ring pig mobs walk Tower platforms too (owner 16.12.2026); same handle as the Mini-Sim page.
+    wp_enqueue_script(
+        'bcm-ring-mobs',
+        plugins_url('assets/js/ring-mobs.js', dirname(__DIR__) . '/bcm-mini-sim.php'),
+        array(),
+        bcm_tower_file_version('assets/js/ring-mobs.js'),
+        false
+    );
+    wp_enqueue_script(
+        'bcm-tower-creatures',
+        BCM_TOWER_URL . 'assets/js/tower-creatures.js',
+        array('bcm-ring-mobs'),
+        bcm_tower_file_version('tower/assets/js/tower-creatures.js'),
+        false
+    );
     wp_enqueue_script(
         'bcm-tower',
         BCM_TOWER_URL . 'assets/js/tower.js',
-        array('bcm-crew-core', 'bcm-planet-landing', 'bcm-input-device'),
+        array('bcm-crew-core', 'bcm-planet-landing', 'bcm-input-device', 'bcm-tower-creatures'),
         bcm_tower_file_version('tower/assets/js/tower.js'),
         false
     );

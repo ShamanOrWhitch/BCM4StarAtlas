@@ -139,6 +139,7 @@ jobs:
               scripts/first-planet-planet-rules.test.mjs
               scripts/twinsun-survival-bot.test.mjs
               scripts/deck-props.test.mjs
+              scripts/tower-creatures.test.mjs
               scripts/ring-brawler-film.test.mjs
               scripts/first-planet-planet-layout.test.mjs
               scripts/bboy-hall.test.mjs

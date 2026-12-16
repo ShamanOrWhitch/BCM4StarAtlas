@@ -922,7 +922,7 @@
         lastInput: null,
         currentCell: null, liftRide: null, hazard: 0, finished: false,
         doorCooldown: 0, collected: 0, fallStartY: null,
-        maxFallSpeed: 0, birdHitCooldown: 0, visualFacing: 1, visualAngle: 0,
+        maxFallSpeed: 0, birdHitCooldown: 0, creatureHitCooldown: 0, visualFacing: 1, visualAngle: 0,
         shieldDownUntil: 0, shieldBlinkUntil: 0, knockUntil: 0, lavaGrace: 0,
         jetCharges: 0, springCharges: 0, jetFxUntil: 0, jetFxPower: 1
       },
@@ -932,7 +932,7 @@
         lastInput: null,
         currentCell: null, liftRide: null, hazard: 0, finished: false,
         doorCooldown: 0, collected: 0, fallStartY: null,
-        maxFallSpeed: 0, birdHitCooldown: 0, visualFacing: 1, visualAngle: 0,
+        maxFallSpeed: 0, birdHitCooldown: 0, creatureHitCooldown: 0, visualFacing: 1, visualAngle: 0,
         shieldDownUntil: 0, shieldBlinkUntil: 0, knockUntil: 0, lavaGrace: 0,
         jetCharges: 0, springCharges: 0, jetFxUntil: 0, jetFxPower: 1
       }
@@ -2013,6 +2013,171 @@
       }
     }
 
+    // Ring pig mobs on the descent route (tower-creatures.js + ring-mobs.js). Owner 16.12.2026:
+    // «существа, которые у нас в суперфлексе и в ринге, могут использоваться и в тауэре тоже со своими
+    // механиками». A hit throws the Crew off the platform edge; a stomp from above knocks the pig down.
+    let creatures = [];
+    let creatureTexture = null;
+    let creatureScriptsTried = false;
+    const creatureAssetUrl = (key, path) => CONFIG[key] || (THREE_URL ? THREE_URL.replace(/assets\/js\/three(?:\.min)?\.js.*$/, path) : "");
+    function ensureCreatureScripts() {
+      if (window.BCMRingMobs && window.BCMTowerCreatures) return true;
+      if (creatureScriptsTried) return false;
+      creatureScriptsTried = true;
+      const towerJs = document.querySelector('script[src*="tower/assets/js/tower.js"]')?.src || "";
+      const creaturesUrl = CONFIG.towerCreaturesUrl || towerJs.replace(/tower\.js(\?.*)?$/, "tower-creatures.js");
+      loadScript(creatureAssetUrl("ringMobsUrl", "assets/js/ring-mobs.js"), () => !!window.BCMRingMobs)
+        .then(() => loadScript(creaturesUrl, () => !!window.BCMTowerCreatures))
+        .then(() => { if (tower) buildCreatures(); })
+        .catch(() => {});
+      return false;
+    }
+    function creatureArt() {
+      if (creatureTexture) return creatureTexture;
+      const url = creatureAssetUrl("ringMobsArt", "assets/ring-bosses/mobs.webp");
+      if (!url || !THREE.TextureLoader) return null;
+      creatureTexture = new THREE.TextureLoader().load(url, (tex) => {
+        if ("colorSpace" in tex && THREE.SRGBColorSpace !== undefined) tex.colorSpace = THREE.SRGBColorSpace;
+        else if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
+        tex.needsUpdate = true;
+        for (const c of creatures) c.mesh.material.needsUpdate = true;
+      });
+      return creatureTexture;
+    }
+    function creatureFrame(cell) {
+      const mesh = tower.meshByCell?.get(cell);
+      const a0 = cell.sector * sectorWidth();
+      const x = mesh ? mesh.position.x : Math.sin(a0) * (radius + 1.2);
+      const z = mesh ? mesh.position.z : Math.cos(a0) * (radius + 1.2);
+      return { angle: Math.atan2(x, z), r: Math.hypot(x, z) + 0.65, floor: (mesh ? mesh.position.y : cellWorldY(cell)) + 0.72,
+        half: (cell.surface === "rock" ? rockPlatformWidth : platformWidth) / 2 };
+    }
+    function spawnCreatureMob(c) {
+      const half = (c.cell.surface === "rock" ? rockPlatformWidth : platformWidth) / 2;
+      c.mob = window.BCMRingMobs.create(c.kind, { offset: c.offset, dir: c.dir, limit: Math.max(0.35, half - 0.6), chargeLimit: Math.max(0.5, half - 0.35) });
+      c.out = null;
+    }
+    function buildCreatures() {
+      for (const c of creatures) { c.mesh.parent?.remove(c.mesh); c.hazards.forEach((h) => h.parent?.remove(h)); }
+      creatures = [];
+      if (!tower || !towerRoot || !ensureCreatureScripts()) return;
+      const M = window.BCMRingMobs, T = window.BCMTowerCreatures;
+      const planned = T.plan([...tower.cells.values()], { levels: tower.levels, seed, planet: landingPlanet() });
+      const map = creatureArt();
+      for (const spot of planned) {
+        const cell = tower.cells.get(spot.level + ":" + spot.sector);
+        if (!cell) continue;
+        const kindIndex = M.KINDS.indexOf(spot.kind);
+        const geometry = new THREE.PlaneGeometry(1, 1);
+        if (M.artUV) {
+          const uv = geometry.attributes.uv;
+          for (let i = 0; i < uv.count; i++) { const [u, v] = M.artUV(kindIndex, uv.getX(i), uv.getY(i)); uv.setXY(i, u, v); }
+        }
+        const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, depthWrite: true }));
+        mesh.name = "tower-creature-" + spot.kind;
+        mesh.userData.creature = spot.kind;
+        towerRoot.add(mesh);
+        const c = { cell, kind: spot.kind, offset: spot.offset, dir: spot.dir, mesh, hazards: [], down: 0, mob: null, out: null };
+        spawnCreatureMob(c);
+        creatures.push(c);
+      }
+    }
+    const creaturePuddleGeo = () => (creaturePuddleGeo.g ||= new THREE.CylinderGeometry(0.5, 0.5, 0.04, 10));
+    const creatureShellGeo = () => (creatureShellGeo.g ||= new THREE.SphereGeometry(0.2, 8, 6));
+    function drawCreatureHazards(c, f, out) {
+      const list = out ? out.hazards || [] : [];
+      while (c.hazards.length < list.length) {
+        const puddle = list[c.hazards.length].kind === "puddle";
+        const m = new THREE.Mesh(puddle ? creaturePuddleGeo() : creatureShellGeo(),
+          new THREE.MeshBasicMaterial({ color: puddle ? 0x7cd640 : list[c.hazards.length].style === "crystal" ? 0xb57cff : 0x3d3a36, transparent: puddle, opacity: puddle ? 0.8 : 1 }));
+        towerRoot.add(m);
+        c.hazards.push(m);
+      }
+      c.hazards.forEach((m, i) => {
+        const h = list[i];
+        m.visible = !!h;
+        if (!h) return;
+        const mid = (h.x0 + h.x1) / 2, a = f.angle + mid / f.r;
+        if (h.kind === "puddle") {
+          m.scale.set(Math.max(0.3, (h.x1 - h.x0) / 2 / 0.5), 1, 0.7);
+          m.position.set(Math.sin(a) * f.r, f.floor + 0.03, Math.cos(a) * f.r);
+          m.rotation.y = a;
+        } else {
+          const x = h.x !== undefined ? h.x : mid, as = f.angle + x / f.r;
+          m.position.set(Math.sin(as) * f.r, f.floor + (h.y0 + h.y1) / 2, Math.cos(as) * f.r);
+        }
+      });
+    }
+    function throwCrewOff(p, i, c, f, dir, now) {
+      p.creatureHitCooldown = 0.8;
+      const name = window.BCMTowerCreatures.label(c.kind).toUpperCase();
+      if (shieldActive(p)) {
+        breakShield(p);
+        status.textContent = name + " · ЩИТ · ВОССТАНОВЛЕНИЕ 30 С";
+        return;
+      }
+      // Over the edge, outward along the arc, with a little hop: the next physics steps cannot catch
+      // this platform again (landingContact is off while knockUntil runs).
+      p.knockUntil = now + 520;
+      p.grounded = false;
+      p.liftRide = null;
+      p.currentCell = null;
+      if (p.fallStartY === null) p.fallStartY = p.y;
+      p.vy = 4.2;
+      p.angle = f.angle + dir * (f.half + 0.7) / f.r;
+      status.textContent = name + " · СБРОСИЛ ИГРОКА " + (i + 1);
+    }
+    function updateCreatures(dt) {
+      if (!creatures.length || !tower) return;
+      const now = performance.now();
+      const active = mode === "multi" ? 2 : 1;
+      for (let i = 0; i < active; i++) players[i].creatureHitCooldown = Math.max(0, (players[i].creatureHitCooldown || 0) - dt);
+      for (const c of creatures) {
+        const f = creatureFrame(c.cell);
+        if (c.down > 0) {
+          c.down -= dt;
+          c.mesh.visible = false;
+          drawCreatureHazards(c, f, null);
+          if (c.down <= 0) spawnCreatureMob(c);
+          continue;
+        }
+        let target = null;
+        for (let i = 0; i < active; i++) {
+          const p = players[i];
+          if (p.finished || doorTransit[i]) continue;
+          const off = angleDelta(p.angle, f.angle) * f.r, dy = p.y - f.floor;
+          if (Math.abs(dy) < 3 && Math.abs(off) < 5 && (!target || Math.abs(off) < Math.abs(target.off))) target = { off, dy };
+        }
+        // Far from every Crew the pig rests: the update is the sim's only cost.
+        if (!target && c.out) { c.mesh.visible = true; continue; }
+        const out = c.mob.step(dt, target ? { targetOffset: target.off, targetY: target.dy, near: true } : {});
+        c.out = out;
+        const a = f.angle + out.offset / f.r;
+        c.mesh.visible = true;
+        c.mesh.position.set(Math.sin(a) * f.r, f.floor + out.y + out.height / 2, Math.cos(a) * f.r);
+        c.mesh.rotation.y = a;
+        c.mesh.scale.set(out.width * (out.facing < 0 ? -1 : 1), out.height, 1);
+        c.mesh.material.opacity = out.flash > 0 && Math.floor(now / 60) % 2 ? 0.45 : 1;
+        drawCreatureHazards(c, f, out);
+        for (let i = 0; i < active; i++) {
+          const p = players[i];
+          if (p.finished || doorTransit[i] || p.creatureHitCooldown > 0) continue;
+          const off = angleDelta(p.angle, f.angle) * f.r;
+          const hit = window.BCMTowerCreatures.contact(out, { offset: off, y: p.y - f.floor, vy: p.vy });
+          if (!hit) continue;
+          if (hit.type === "stomp") {
+            p.creatureHitCooldown = 0.35;
+            p.vy = 9.5;
+            p.grounded = false;
+            if (c.mob.hit(off)) {
+              c.down = 7;
+              status.textContent = window.BCMTowerCreatures.label(c.kind).toUpperCase() + " СБИТ · ИГРОК " + (i + 1);
+            }
+          } else throwCrewOff(p, i, c, f, hit.dir, now);
+        }
+      }
+    }
+
     // Owner 16.12.2026: «как сделать тауры разными? Да оболочку поменять и башни, вокруг которой крутится
     // камера … не обязательно это кирпичная кладка … мы иногда приземляемся сверху на гору и по ней спускаемся».
     // Each planet wears its own shell; the textures are cut from art/tower-ring-kits (textures-a/-c).
@@ -2211,6 +2376,7 @@
       ensureTowerKit();
 
       buildBirds();
+      buildCreatures();
 
       playerTextures = [null, null];
       syncCrewSelectionFromMiniSim();
@@ -4263,6 +4429,7 @@
           liftClock += dt * 1000;
           updateLiftMotion(liftClock);
           updateBirds(liftClock,dt);
+          updateCreatures(dt);
 
           for (let i = 0; i < (mode === "multi" ? 2 : 1); i++) {
             updatePlayer(i, dt);
@@ -4531,6 +4698,18 @@
         for (const m of lifts) hazards[m.userData.cell.liftHazard || "plain"]++;
         return { total: lifts.length, loaded: lifts.filter((m) => m.userData.liftModelLoaded).length, hazards,
           models: [...new Set(lifts.map((m) => m.userData.liftModel))].sort() };
+      };
+      // Creatures on the route; meet(i) puts player 1 beside creature i (probe only).
+      window.BCMTowerAPI.creatureEvidence = (meet = -1) => {
+        if (meet >= 0 && creatures[meet]) {
+          const c = creatures[meet], f = creatureFrame(c.cell), p = players[0];
+          p.angle = f.angle; p.y = f.floor + 0.02; p.vy = 0; p.grounded = true; p.currentCell = c.cell; p.knockUntil = 0;
+        }
+        return { planet: landingPlanet(), total: creatures.length,
+          kinds: creatures.map((c) => c.kind), levels: creatures.map((c) => c.cell.level),
+          textured: !!creatureTexture?.image, visible: creatures.filter((c) => c.mesh.visible).length,
+          down: creatures.filter((c) => c.down > 0).length, status: status.textContent,
+          player: { y: players[0].y, grounded: players[0].grounded, knocked: performance.now() < (players[0].knockUntil || 0) } };
       };
       window.BCMTowerAPI.surfaceEvidence = () => {
         const surfaces = {};

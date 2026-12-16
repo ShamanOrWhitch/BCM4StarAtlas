@@ -125,6 +125,9 @@ async function serveFixture(req, res) {
         threeUrl: assetUrl("assets/js/three.min.js"),
         gltfLoaderUrl: assetUrl("assets/js/GLTFLoader.js"),
         towerMeshBase: assetUrl("tower/assets/mesh/"),
+        ringMobsArt: assetUrl("assets/ring-bosses/mobs.webp"),
+        ringMobsUrl: assetUrl("assets/js/ring-mobs.js"),
+        towerCreaturesUrl: await towerAssetUrl("tower/assets/js/tower-creatures.js"),
         transition: pick(["tower.mp4"], "video", allAssets),
         planetTransition: pick(["onicss.mp4"], "video", allAssets),
         planetTransitions: {
