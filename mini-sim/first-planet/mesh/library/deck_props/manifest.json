@@ -1,0 +1,484 @@
+{
+  "task": "T-36-deck-props",
+  "source": "tools/deck-props/generate.mjs",
+  "ship": "calico_evac_v1",
+  "conventions": {
+    "up": "+Y",
+    "units": "metres",
+    "pivot": "floor (every vertex has y >= 0)",
+    "forward": "+Z",
+    "paint": "vertex colours in COLOR_0 - no texture, no atlas",
+    "crew": "sized for a 1.8 m Crew; a carryable prop fits into both arms"
+  },
+  "limits": {
+    "portableTriangles": 400,
+    "kitBytes": 614400
+  },
+  "totals": {
+    "files": 23,
+    "triangles": 5816,
+    "bytes": 348576
+  },
+  "files": [
+    {
+      "file": "deck_props/crate_rusted.glb",
+      "model": "crate_rusted",
+      "category": "portable",
+      "stage": null,
+      "triangles": 236,
+      "bytes": 14044,
+      "sha256": "5b104bd939aa59162e608941b2ecef44d1864f72f520d14457303b8133904d39",
+      "size": [
+        0.84,
+        0.715,
+        0.88
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": true,
+      "nodes": [
+        "crate_rusted"
+      ]
+    },
+    {
+      "file": "deck_props/crate_steel.glb",
+      "model": "crate_steel",
+      "category": "portable",
+      "stage": null,
+      "triangles": 152,
+      "bytes": 8916,
+      "sha256": "426fe47c0826c21b4088ed9e1f875b0a3634d8540db133ac00cad7042f8e791d",
+      "size": [
+        0.82,
+        0.585,
+        0.89
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": true,
+      "nodes": [
+        "crate_steel"
+      ]
+    },
+    {
+      "file": "deck_props/crate_wood.glb",
+      "model": "crate_wood",
+      "category": "portable",
+      "stage": null,
+      "triangles": 276,
+      "bytes": 14928,
+      "sha256": "8ea51762d563013122e17417b560d063b6a2b2babf8a860f83ad5e4c62858055",
+      "size": [
+        0.84,
+        0.76,
+        0.89
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": true,
+      "nodes": [
+        "crate_wood"
+      ]
+    },
+    {
+      "file": "deck_props/barrel_water.glb",
+      "model": "barrel_water",
+      "category": "portable",
+      "stage": null,
+      "triangles": 284,
+      "bytes": 13868,
+      "sha256": "bb6d202f7887aabf522f1838b1d8eed1f12358207d5f78ad63b2b480b5e6f572",
+      "size": [
+        0.585,
+        0.872,
+        0.6382
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": true,
+      "nodes": [
+        "barrel_water"
+      ]
+    },
+    {
+      "file": "deck_props/barrels_food.glb",
+      "model": "barrels_food",
+      "category": "portable",
+      "stage": null,
+      "triangles": 316,
+      "bytes": 16896,
+      "sha256": "5a35e1a540a294308769a0d37e65c27d551265b386bc25fd64638dffa4999776",
+      "size": [
+        0.78,
+        0.38,
+        0.78
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": true,
+      "nodes": [
+        "barrels_food"
+      ]
+    },
+    {
+      "file": "deck_props/scrap_pile.glb",
+      "model": "scrap_pile",
+      "category": "portable",
+      "stage": null,
+      "triangles": 156,
+      "bytes": 9796,
+      "sha256": "d2e8f2cbd70d369c13f6b36a1c2573ced8caa623df5729dcfd112f3fdcd8e3b6",
+      "size": [
+        0.8879,
+        0.6055,
+        0.6837
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": true,
+      "nodes": [
+        "scrap_pile"
+      ]
+    },
+    {
+      "file": "deck_props/ore_heap.glb",
+      "model": "ore_heap",
+      "category": "portable",
+      "stage": null,
+      "triangles": 156,
+      "bytes": 11936,
+      "sha256": "2ffd931d28facf40720c0b6733521be46d4faba0f10999428abb394e61c45863",
+      "size": [
+        0.85,
+        0.3754,
+        0.85
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": true,
+      "nodes": [
+        "ore_heap"
+      ]
+    },
+    {
+      "file": "deck_props/shelf_storage.glb",
+      "model": "shelf_storage",
+      "category": "room",
+      "stage": null,
+      "triangles": 188,
+      "bytes": 12008,
+      "sha256": "6ad8d96d5c23d40fb116c3add2dd499a3367cbbee45874359ff67a0a8268da20",
+      "size": [
+        1.7,
+        1.86,
+        0.56
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": false,
+      "nodes": [
+        "shelf_storage"
+      ]
+    },
+    {
+      "file": "deck_props/hydro_bed_1.glb",
+      "model": "hydro_bed_1",
+      "category": "room",
+      "stage": 1,
+      "triangles": 164,
+      "bytes": 12020,
+      "sha256": "1c4333cb3da9dbc9543b58fa6d2d389ec827067a9c5d9539347773c7f386205b",
+      "size": [
+        1.56,
+        0.65,
+        0.755
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": false,
+      "nodes": [
+        "hydro_bed_1"
+      ]
+    },
+    {
+      "file": "deck_props/hydro_bed_2.glb",
+      "model": "hydro_bed_2",
+      "category": "room",
+      "stage": 2,
+      "triangles": 188,
+      "bytes": 13224,
+      "sha256": "d875c16be68f34e5a45dc2cd9a7881e018bd1f89f401ef303687882fcba10e79",
+      "size": [
+        1.56,
+        0.78,
+        0.755
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": false,
+      "nodes": [
+        "hydro_bed_2"
+      ]
+    },
+    {
+      "file": "deck_props/hydro_bed_3.glb",
+      "model": "hydro_bed_3",
+      "category": "room",
+      "stage": 3,
+      "triangles": 212,
+      "bytes": 14424,
+      "sha256": "e991dfeaf78cda174c4580be3d6fe989b7a0b8f7688c1c86b012779c25c4cc9e",
+      "size": [
+        1.56,
+        0.88,
+        0.755
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": false,
+      "nodes": [
+        "hydro_bed_3"
+      ]
+    },
+    {
+      "file": "deck_props/water_filter.glb",
+      "model": "water_filter",
+      "category": "room",
+      "stage": null,
+      "triangles": 304,
+      "bytes": 16512,
+      "sha256": "e500ba1e7ad89bb3cee53da8df1f0d4932b557011ebc6a08839f5b4451919361",
+      "size": [
+        1.28,
+        1.6833,
+        0.9043
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": false,
+      "nodes": [
+        "water_filter"
+      ]
+    },
+    {
+      "file": "deck_props/workbench.glb",
+      "model": "workbench",
+      "category": "room",
+      "stage": null,
+      "triangles": 246,
+      "bytes": 14160,
+      "sha256": "eade7ddafa24c32387871225b530927f894cb1224f8c48f1e6b93bdd56c923c7",
+      "size": [
+        1.62,
+        1.34,
+        0.74
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": false,
+      "nodes": [
+        "workbench"
+      ]
+    },
+    {
+      "file": "deck_props/bunk_bed.glb",
+      "model": "bunk_bed",
+      "category": "room",
+      "stage": null,
+      "triangles": 380,
+      "bytes": 22476,
+      "sha256": "501be2158bc3a14273ef385d52ae2cfe275a2da41624fdea2b270ec479b6d2b1",
+      "size": [
+        2.045,
+        1.72,
+        0.85
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": false,
+      "nodes": [
+        "bunk_bed"
+      ]
+    },
+    {
+      "file": "deck_props/mess_table.glb",
+      "model": "mess_table",
+      "category": "room",
+      "stage": null,
+      "triangles": 336,
+      "bytes": 18548,
+      "sha256": "dfc13fe369d7cb4d8b5de0dfe7544c770d834310915fce15e034d1ded8aad6cd",
+      "size": [
+        2.1,
+        0.97,
+        1.52
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": false,
+      "nodes": [
+        "mess_table"
+      ]
+    },
+    {
+      "file": "deck_props/weapon_rack.glb",
+      "model": "weapon_rack",
+      "category": "room",
+      "stage": null,
+      "triangles": 420,
+      "bytes": 23364,
+      "sha256": "3fdbf6cd5b44b9caf1c6a9aa02b6768a8660593ea4edbba058d400e535396599",
+      "size": [
+        1.3,
+        1.82,
+        0.36
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": false,
+      "nodes": [
+        "weapon_rack"
+      ]
+    },
+    {
+      "file": "deck_props/reactor_crystal.glb",
+      "model": "reactor_crystal",
+      "category": "room",
+      "stage": null,
+      "triangles": 244,
+      "bytes": 14028,
+      "sha256": "276003d6ceb071cf779d074b8b0223292f5fbecf7be66cfab5d4968089fdbc15",
+      "size": [
+        0.84,
+        1.28,
+        0.7989
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": false,
+      "nodes": [
+        "reactor_crystal"
+      ]
+    },
+    {
+      "file": "deck_props/monitor_console.glb",
+      "model": "monitor_console",
+      "category": "room",
+      "stage": null,
+      "triangles": 260,
+      "bytes": 16020,
+      "sha256": "4250c28cdf52d10af751ec02e16bcc9537d21cae46d02c074aeee51d33eb2446",
+      "size": [
+        0.66,
+        0.955,
+        0.56
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": false,
+      "nodes": [
+        "monitor_console"
+      ]
+    },
+    {
+      "file": "deck_props/helm_console.glb",
+      "model": "helm_console",
+      "category": "workstation",
+      "stage": null,
+      "triangles": 398,
+      "bytes": 23028,
+      "sha256": "9b76879af6631d31111fac4d1425fd330f277269bd740f6c65eba02622e46902",
+      "size": [
+        1.2732,
+        1.5532,
+        1.08
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": false,
+      "nodes": [
+        "helm_console"
+      ]
+    },
+    {
+      "file": "deck_props/radar.glb",
+      "model": "radar",
+      "category": "workstation",
+      "stage": null,
+      "triangles": 178,
+      "bytes": 11684,
+      "sha256": "729067c6a58693499d6b5a85997c2d4af133624f39ad05c0c063111895e9935b",
+      "size": [
+        1.5265,
+        2.2784,
+        1.4868
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": false,
+      "nodes": [
+        "radar"
+      ]
+    },
+    {
+      "file": "deck_props/turret_post.glb",
+      "model": "turret_post",
+      "category": "workstation",
+      "stage": null,
+      "triangles": 312,
+      "bytes": 18380,
+      "sha256": "6d639f93a51d8fc5a10d3f8f5f05a2a7fa8c91683cce323047ca89952e6128f7",
+      "size": [
+        0.93,
+        1.285,
+        1.7192
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": false,
+      "nodes": [
+        "turret_post"
+      ]
+    },
+    {
+      "file": "deck_props/fire_smoke.glb",
+      "model": "fire_smoke",
+      "category": "effect",
+      "stage": null,
+      "triangles": 290,
+      "bytes": 19992,
+      "sha256": "f7b3029d25241f3f591fc5c322fb80deac05f2eb2483440c26d34aeebb2b179d",
+      "size": [
+        0.73,
+        1.27,
+        0.64
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": false,
+      "nodes": [
+        "fire_smoke"
+      ]
+    },
+    {
+      "file": "deck_props/breach_patch.glb",
+      "model": "breach_patch",
+      "category": "effect",
+      "stage": null,
+      "triangles": 120,
+      "bytes": 8324,
+      "sha256": "471a62e8424611231a36d455808edf6943ae74dbc07b524e100734896c68c75f",
+      "size": [
+        1.1611,
+        0.1914,
+        1.1249
+      ],
+      "pivot": "floor",
+      "forward": "+Z",
+      "carryable": false,
+      "nodes": [
+        "breach_patch"
+      ]
+    }
+  ]
+}
