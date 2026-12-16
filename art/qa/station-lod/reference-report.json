@@ -1,0 +1,117 @@
+{
+  "sourceCommit": "6e6134e457c1e354bc5374bd3154d6e9ed896edb",
+  "renderer": "CPU reference, not Chromium",
+  "layout": "rows front-quarter, reverse-quarter, top; columns original near, LOD same scale, LOD distant",
+  "ships": {
+    "unibomba": {
+      "sourceBlob": "6d25023a7244acfabfed02392e2ec48531619829",
+      "lodBlob": "b5377408a55859e359a6ec6ddf2ac8cceebb0ce6",
+      "triangles": [
+        28874,
+        2165
+      ],
+      "metrics": [
+        {
+          "view": 0,
+          "close": {
+            "iou": 0.9619,
+            "missing": 0.0381,
+            "interiorMissing": 0.0039,
+            "meanRGBError": 8.48
+          },
+          "distance": {
+            "iou": 0.9606,
+            "missing": 0.0394,
+            "interiorMissing": 0,
+            "meanRGBError": 8.34
+          }
+        },
+        {
+          "view": 1,
+          "close": {
+            "iou": 0.9676,
+            "missing": 0.0324,
+            "interiorMissing": 0.0055,
+            "meanRGBError": 7.61
+          },
+          "distance": {
+            "iou": 0.9668,
+            "missing": 0.0332,
+            "interiorMissing": 0,
+            "meanRGBError": 7.82
+          }
+        },
+        {
+          "view": 2,
+          "close": {
+            "iou": 0.9609,
+            "missing": 0.0391,
+            "interiorMissing": 0.0068,
+            "meanRGBError": 6.77
+          },
+          "distance": {
+            "iou": 0.9587,
+            "missing": 0.0413,
+            "interiorMissing": 0,
+            "meanRGBError": 6.7
+          }
+        }
+      ]
+    },
+    "mik": {
+      "sourceBlob": "5bc2f3563135be56cc45c70c6a70b7d5c5d80d14",
+      "lodBlob": "c1491b065cf19cea23b39dfde82aeb396cd70259",
+      "triangles": [
+        27208,
+        2547
+      ],
+      "metrics": [
+        {
+          "view": 0,
+          "close": {
+            "iou": 0.9126,
+            "missing": 0.0592,
+            "interiorMissing": 0.0056,
+            "meanRGBError": 24.63
+          },
+          "distance": {
+            "iou": 0.9081,
+            "missing": 0.0618,
+            "interiorMissing": 0,
+            "meanRGBError": 25.36
+          }
+        },
+        {
+          "view": 1,
+          "close": {
+            "iou": 0.9405,
+            "missing": 0.0478,
+            "interiorMissing": 0.0048,
+            "meanRGBError": 24.66
+          },
+          "distance": {
+            "iou": 0.9444,
+            "missing": 0.0415,
+            "interiorMissing": 0.0045,
+            "meanRGBError": 23.52
+          }
+        },
+        {
+          "view": 2,
+          "close": {
+            "iou": 0.9045,
+            "missing": 0.0547,
+            "interiorMissing": 0.0017,
+            "meanRGBError": 24.29
+          },
+          "distance": {
+            "iou": 0.9058,
+            "missing": 0.0518,
+            "interiorMissing": 0,
+            "meanRGBError": 24.1
+          }
+        }
+      ]
+    }
+  }
+}

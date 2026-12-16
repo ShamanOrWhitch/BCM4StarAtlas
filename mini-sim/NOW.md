@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.398: actual four GLBs decoded and CPU reference-rendered at same close projection and distant apparent size from three directions. PNG evidence + source blob SHAs and pixel comparisons in art/qa/station-lod; independent CPU renderer, NOT a game screenshot. Interior missing pixels are measured, not silently accepted; visual/browser acceptance still pending.
+
 - 16.12 — 0.17.397: actual source/LOD GLB contract verifies source node/part transforms, per-part bounds, original position+colour pairs, full used palette, normalized colours, valid/nondegenerate indices, 2165/2547 triangles and unchanged 3000/150k cap. Exact test executed against all four real GitHub binaries PASS. Add existing sector-space test to targeted native job, trigger on generator/LOD changes, distinguish STATION generator batch from existing T22. 388 runtime2 native 173/173 PASS; 386–388 package 198+59 PASS. Exact 394 station/dance/package still queued; no audio changes.
 
 - 16.12 — 0.17.396: preload genuine LOD1 of two heavy coloured parked hulls before original admission, attach at exact original berth transform and select initial distance tier. Shared validated attach path, 8s bounded fallback, late load disposal; original still available for near/boarding and asset inventory. Exact mocked loader/transform regression and JS syntax PASS. Native/Chromium pending.
