@@ -15,6 +15,7 @@ on:
       - 'scripts/station-lod-visual-probe.mjs'
       - 'scripts/sector-space.test.mjs'
       - 'tools/ship-lod/generate.mjs'
+      - 'tools/ship-lod/mik-sweep.mjs'
       - 'mini-sim/assets/mesh/ships/lod/**'
 permissions:
   contents: read

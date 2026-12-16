@@ -1,0 +1,64 @@
+{
+  "renderer": "CPU reference, not Chromium",
+  "sourceBlob": "5bc2f3563135be56cc45c70c6a70b7d5c5d80d14",
+  "candidateBlob": "dde334bdb86d14d717b30c39fb83ff04472d65dd",
+  "originalTriangles": 27208,
+  "candidateTriangles": 2957,
+  "bytes": 50196,
+  "metrics": [
+    {
+      "view": 0,
+      "close": {
+        "iou": 0.9594,
+        "missing": 0.0362,
+        "interiorMissing": 0.0003,
+        "meanRGBError": 12.72
+      },
+      "distance": {
+        "iou": 0.9636,
+        "missing": 0.0353,
+        "interiorMissing": 0,
+        "meanRGBError": 13.07
+      }
+    },
+    {
+      "view": 1,
+      "close": {
+        "iou": 0.9766,
+        "missing": 0.02,
+        "interiorMissing": 0,
+        "meanRGBError": 11.81
+      },
+      "distance": {
+        "iou": 0.9802,
+        "missing": 0.0133,
+        "interiorMissing": 0,
+        "meanRGBError": 12.55
+      }
+    },
+    {
+      "view": 2,
+      "close": {
+        "iou": 0.963,
+        "missing": 0.0278,
+        "interiorMissing": 0.0005,
+        "meanRGBError": 10.65
+      },
+      "distance": {
+        "iou": 0.9718,
+        "missing": 0.0209,
+        "interiorMissing": 0,
+        "meanRGBError": 11.62
+      }
+    }
+  ],
+  "runtimeAdmission": false,
+  "partTriangles": [
+    788,
+    116,
+    120,
+    442,
+    1138,
+    353
+  ]
+}

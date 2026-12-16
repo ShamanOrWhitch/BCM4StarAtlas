@@ -29,10 +29,15 @@ try {
     const unibomba=scene.getObjectByName("docked-unibomba"),mik=scene.getObjectByName("docked-mik");
     const a=unibomba.children[0],b=unibomba.children[1],c=mik.children[0];
     if(!a||!b||!c||mik.children.length!==1)throw Error("expected active Unibomba LOD and original Mik only");
-    const candidate=await new Promise((ok,bad)=>new THREE.GLTFLoader().load(
-      "/wp-content/plugins/mini-sim/assets/mesh/ships/lod/mik_emerald_off_lod1.glb",
-      g=>ok(g.scene||g.scenes[0]),undefined,bad));
-    candidate.position.copy(c.position);candidate.quaternion.copy(c.quaternion);candidate.scale.copy(c.scale);
+    const loadCandidate=async file=>{
+      const model=await new Promise((ok,bad)=>new THREE.GLTFLoader().load(
+        "/wp-content/plugins/mini-sim/assets/mesh/ships/lod/"+file,
+        g=>ok(g.scene||g.scenes[0]),undefined,bad));
+      model.position.copy(c.position);model.quaternion.copy(c.quaternion);model.scale.copy(c.scale);
+      return model;
+    };
+    const candidate=await loadCandidate("mik_emerald_off_lod1.glb");
+    const sweep=await loadCandidate("mik_emerald_off_sweep_candidate.glb");
     const W=640,H=480,rt=new THREE.WebGLRenderTarget(W,H,{depthBuffer:true});
     const studio=new THREE.Scene(),camera=new THREE.PerspectiveCamera(42,W/H,.1,1000);
     studio.add(new THREE.HemisphereLight(0xffffff,0x637588,1.15));
@@ -71,13 +76,13 @@ try {
       return {iou:inter/Math.max(1,union),union,interiorMissing:holes/Math.max(1,solid),meanRGBError:delta/Math.max(1,inter*3)};
     };
     try{
-      for(const [name,original,lod,active] of [["unibomba",a,b,true],["mik",c,candidate,false]]){
+      for(const [name,original,lod,active] of [["unibomba",a,b,true],["mik",c,candidate,false],["mik-sweep",c,sweep,false]]){
         const box=new THREE.Box3().setFromObject(original.clone(true)),center=box.getCenter(new THREE.Vector3());
         const rows=[];
         for(const [view,dir] of [["front",[1,.6,1]],["reverse",[-1,.35,1]],["top",[.12,1,.1]]]){
           for(const [label,distance] of [["near",22],["lod-distance",165]]){
             const base=draw(original,center,dir,distance,name+"-"+view+"-"+label+"-original");
-            const low=draw(lod,center,dir,distance,name+"-"+view+"-"+label+"-"+(active?"lod1":"rejected"));
+            const low=draw(lod,center,dir,distance,name+"-"+view+"-"+label+"-"+(active?"lod1":name==="mik-sweep"?"candidate":"rejected"));
             rows.push({view,distance,label,...compare(base,low)});
           }
         }
@@ -87,7 +92,7 @@ try {
     } finally {
       renderer.setRenderTarget(oldTarget);renderer.setViewport(oldViewport);renderer.setScissor(oldScissor);
       renderer.setScissorTest(oldScissorTest);renderer.setClearColor(oldColor,oldAlpha);renderer.autoClear=oldAuto;rt.dispose();
-      const gs=new Set(),ms=new Set();candidate.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>ms.add(m))});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());
+      const gs=new Set(),ms=new Set();for(const model of [candidate,sweep])model.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>ms.add(m))});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());
     }
   });
   report.yard=result.yardLoad;report.ships=result.ships;
@@ -98,7 +103,11 @@ try {
   check("actual Unibomba original and active LOD",u.originalTriangles===28874&&u.candidateTriangles===2165&&u.active,u);
   check("Mik rejected candidate excluded from active yard",result.activeMikChildren===1&&m.originalTriangles===27208&&!m.active,m);
   check("Unibomba distant silhouette and interior coverage",u.rows.filter(r=>r.label==="lod-distance").every(r=>r.union>=20&&r.iou>=.90&&r.interiorMissing<=.01&&r.meanRGBError<=35),u.rows);
-  check("all 24 actual rendered PNGs captured",report.screenshots.length===24,report.screenshots.length);
+  const s=report.ships.find(s=>s.name==="mik-sweep");
+  check("actual source-derived Mik sweep stays off-scene",!s.active&&s.originalTriangles===27208&&s.candidateTriangles===2957&&result.activeMikChildren===1,s);
+  check("Mik sweep distant visual quality",s.rows.filter(r=>r.label==="lod-distance").length===3&&s.rows.filter(r=>r.label==="lod-distance").every(r=>r.union>=20&&r.iou>=.94&&r.interiorMissing<=.01&&r.meanRGBError<=18),s.rows);
+  check("all 24 original actual rendered PNGs captured",report.screenshots.filter(n=>!n.startsWith("mik-sweep-")).length===24,report.screenshots.length);
+  check("12 additional real Mik sweep frames",report.screenshots.filter(n=>n.startsWith("mik-sweep-")).length===12&&report.screenshots.length===36,report.screenshots.length);
   check("no page errors",report.errors.length===0,report.errors);
   report.status=report.checks.every(x=>x.ok)?"PASS":"FAIL";
 } catch(e){report.failure=String(e.stack||e)}

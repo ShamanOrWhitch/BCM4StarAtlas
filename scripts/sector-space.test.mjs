@@ -539,3 +539,35 @@ test("station excludes the visually rejected Mik candidate while retaining the U
   assert.ok(audit.ships.mik.metrics.some(m=>m.distance.iou<.93));
   assert.ok(audit.ships.unibomba.metrics.every(m=>m.distance.iou>.95&&m.distance.interiorMissing===0));
 });
+
+test("Mik sweep candidate is reproducible, retains source bounds/colours and passes CPU visual gate", async () => {
+  const {buildMikSweep}=await import("../tools/ship-lod/mik-sweep.mjs");
+  const {decodeShip,review}=await import("../tools/ship-lod/reference-render.mjs");
+  const root="mini-sim/assets/mesh/ships/";
+  const raw=readFileSync(new URL(root+"small/mik/mik_emerald_off.glb",ROOT));
+  const saved=readFileSync(new URL(root+"lod/mik_emerald_off_sweep_candidate.glb",ROOT));
+  const actual=buildMikSweep(raw);
+  assert.equal(actual.triangles,2957);assert.ok(actual.triangles<=3000&&saved.length<=150000);
+  assert.deepEqual(Buffer.from(actual.bytes),saved,"committed candidate must be reproducible byte for byte");
+  const original=decodeShip(raw),candidate=decodeShip(saved);
+  assert.equal(candidate.parts.length,6);assert.equal(candidate.triangles,2957);
+  assert.deepEqual(candidate.min,original.min);assert.deepEqual(candidate.max,original.max);
+  const bounds=pos=>[0,1,2].map(k=>[Math.min(...pos.map(v=>v[k])),Math.max(...pos.map(v=>v[k]))]);
+  for(let i=0;i<6;i++){
+    const a=original.parts[i],b=candidate.parts[i];
+    assert.deepEqual(bounds(b.pos),bounds(a.pos));
+    const source=new Set(a.pos.map((v,i)=>v.join(",")+"|"+a.col[i].join(",")));
+    assert.ok(b.pos.every((v,j)=>source.has(v.join(",")+"|"+b.col[j].join(","))));
+    assert.deepEqual([...new Set(b.idx.map(j=>b.col[j].join(",")))],[...new Set(a.idx.map(j=>a.col[j].join(",")))]);
+    const seen=new Set();
+    for(let j=0;j<b.idx.length;j+=3){
+      const f=b.idx.slice(j,j+3),key=f.slice().sort((a,b)=>a-b).join(":");
+      assert.ok(f.every(k=>Number.isInteger(k)&&k>=0&&k<b.pos.length)&&new Set(f).size===3&&!seen.has(key));seen.add(key);
+      const [p,q,r]=f.map(k=>b.pos[k]),u=q.map((x,k)=>x-p[k]),v=r.map((x,k)=>x-p[k]);
+      assert.ok(Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])>1e-10);
+    }
+  }
+  const metrics=review(original,candidate).metrics;
+  assert.deepEqual(metrics,actual.metrics);
+  assert.ok(metrics.every(m=>m.distance.iou>=.95&&m.distance.interiorMissing<=.01&&m.distance.meanRGBError<=16));
+});
