@@ -310,7 +310,7 @@
       crewEl.textContent = "P" + players.map((_, index) => index + 1).join(" / P");
       crewEl.title = players.map((player) => player.name).join(" / ");
     }
-    let closed = false,cargoMoved=false,cargoPending=false,cargoPadHeld=false,cargoSync=null;
+    let closed = false,cargoMoved=false,cargoPending=false,cargoPadHeld=false,cargoSync=null,cargoOrder=null;
     const cargoStartX=players[0].x;
     let renderer = null;
     let scene = null;
@@ -373,7 +373,7 @@
         if (renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement);
       }
       root.remove();
-      window.BCMHullDive.cargoState=()=>[];
+      window.BCMHullDive.cargoState=()=>[];window.BCMHullDive.cargoScreen=()=>null;
       window.BCMHullHelmState = { engaged: false, thrust: 0, yaw: 0 };
       if (typeof onClose === "function") onClose(fromCalico?{shipId:entry.shipId,crewId:entry.crewId,room:roomAt(players[0].x),x:players[0].x,cargoMoved:cargoMoved||entry.cargoEntry&&Math.abs(players[0].x-cargoStartX)>.2}:undefined);
     }
@@ -537,6 +537,7 @@
     }));
     window.BCMHullDive.cargoState=()=>sharedCargo?.view()||[];
     function cargoAction(id=null){
+      cargoOrder=null;
       const p=players[0];if(!sharedCargo||p.recovering||p.survival?.read()?.incapacitated||helmOwner===0||postOf(0)||p.y>floor+.95)return false;
       const result=sharedCargo.interact(p.x,id);if(!result){notifyStatus(say("Подойди к грузу / свободной клетке","Approach cargo / clear floor"),1400);return false;}
       cargoMoved=true;cargoSync?.();notifyStatus(result.kind==="pickup"?say("Груз в руках","Carrying cargo"):say("Груз положен","Cargo placed"),1600);return true;
@@ -1222,6 +1223,13 @@
           y: camera.top - (event.clientY - rect.top) / Math.max(1, rect.height) * (camera.top - camera.bottom)
         };
       };
+      window.BCMHullDive.cargoScreen=(idOrX)=>{
+        const item=typeof idOrX==="string"?sharedCargo?.view().find(i=>i.id===idOrX&&!i.carried):null;
+        const x=item?.x??(typeof idOrX==="number"?idOrX:null);if(x===null)return null;
+        const r=canvas.getBoundingClientRect(),y=floor+.19;
+        return {x:r.left+(x-camera.left)/(camera.right-camera.left)*r.width,
+          y:r.top+(camera.top-y)/(camera.top-camera.bottom)*r.height};
+      };
       // Read-only geometry for the browser probe, projected by the actual camera.
       window.BCMHullDive.partScreen = (id) => {
         const mesh = partMeshes[id];
@@ -1239,8 +1247,15 @@
         if (closed || event.button !== 0) return;
         const point = pointerWorld(event);
         if(sharedCargo&&point.y>=floor-.05&&point.y<=floor+.55){
-          const item=sharedCargo.view().filter(i=>!i.carried&&Math.abs(i.x-point.x)<.22).sort((a,b)=>Math.abs(a.x-point.x)-Math.abs(b.x-point.x))[0];
-          if(item&&cargoAction(item.id)){event.preventDefault();return;}
+          const state=sharedCargo.view(),carrying=state.some(i=>i.carried);
+          const item=!carrying&&state.filter(i=>!i.carried&&Math.abs(i.x-point.x)<.22).sort((a,b)=>Math.abs(a.x-point.x)-Math.abs(b.x-point.x))[0];
+          if((carrying||item)&&!players[0].recovering&&!players[0].survival?.read()?.incapacitated&&helmOwner!==0&&!postOf(0)){
+            const x=item?item.x:Math.max(-6,Math.min(6,point.x)),D=core();
+            if(!D||Math.abs(D.constrainCrewX(players[0].x,x)-x)<.01){
+              cargoOrder={id:item?.id??null,x};notifyStatus(carrying?say("Несу груз","Delivering cargo"):say("Иду за грузом","Approaching cargo"),1400);
+            }else notifyStatus(say("Переборка закрыта","Hatch closed"),1400);
+            event.preventDefault();return;
+          }
         }
         const crewIndex = players.findIndex((player) =>
           Math.abs(point.x - player.x) < 0.48 &&
@@ -1384,6 +1399,14 @@
           inputs[i].dx=axis(pointerInteraction.targetX-p.x);
           inputs[i].dy=axis(pointerInteraction.targetY-p.y);
         }
+      }
+      if(cargoOrder){
+        const p=players[0],input=inputs[0],target=cargoOrder;
+        if(p.recovering||p.survival?.read()?.incapacitated||helmOwner===0||postOf(0)||
+          Math.abs(input.dx)>.05||Math.abs(input.dy)>.05||input.repair||input.pump||input.helm||
+          (D&&Math.abs(D.constrainCrewX(p.x,target.x)-target.x)>.01))cargoOrder=null;
+        else if(Math.abs(p.x-target.x)<.09&&p.y<=floor+.95)cargoAction(target.id);
+        else input.dx=Math.max(-1,Math.min(1,(target.x-p.x)*4));
       }
       const inputRecovery=players.map(()=>null);
       const submergedRooms = players.map((player) => water[roomAt(player.x)] > 0.42);
