@@ -57,7 +57,7 @@ const EMPTY: IslandHud = {
   carpet: null,
   dance: null,
   hallReady: false,
-  rules: { hint: "", heat: null, warmth: null, breath: null, overheated: false, swimming: false, lowGravity: false, attention: null, vines: false, spores: "" },
+  rules: { hint: "", heat: null, cool: "", warmth: null, breath: null, overheated: false, swimming: false, lowGravity: false, attention: null, vines: false, spores: "" },
 };
 
 export type { IslandRaceReturn } from "@/game/island/race-return";
@@ -392,7 +392,7 @@ export function DesertIsland({
                   <div className="h-2 w-40 overflow-hidden rounded-full bg-bg/60">
                     <div className={hud.rules.overheated ? "h-full bg-red-500" : "h-full bg-orange-400"} style={{ width: `${Math.round(hud.rules.heat)}%` }} />
                   </div>
-                  <p className="text-muted">{hud.rules.overheated ? "Перегрев — в тень!" : `Жара ${Math.round(hud.rules.heat)}`}</p>
+                  <p className="text-muted">{hud.rules.overheated ? (hud.rules.cool ? `Перегрев · ${hud.rules.cool}: остываешь` : "Перегрев — к дому, скале или оазису!") : `Жара ${Math.round(hud.rules.heat)}${hud.rules.cool ? ` · ${hud.rules.cool}: прохладно, силы возвращаются` : ""}`}</p>
                 </div>
               ) : null}
               {hud.rules.warmth !== null ? (

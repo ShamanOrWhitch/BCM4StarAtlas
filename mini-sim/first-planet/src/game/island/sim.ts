@@ -22,7 +22,7 @@ import {
   surfaceY,
   type Aabb,
 } from "./terrain";
-import { COLD, HEAT, LIVING, createBody, placeSpores, rulesFor, shoreFor, stepCold, stepHeat, stepLiving, stepWater, opusAirMode, type PlanetBody } from "./planet-rules";
+import { COLD, HEAT, LIVING, coolSpot, createBody, placeSpores, rulesFor, shoreFor, stepCold, stepHeat, stepLiving, stepWater, opusAirMode, type PlanetBody } from "./planet-rules";
 import { buyUpgrade, captureNode, createCarpet, nextUpgrade, stepCarpet, type CarpetState } from "./carpet";
 import { applyLayout } from "./layout";
 import { createEscort, escortNear, escortStatus, startEscort, stepEscort, ESCORT_REWARD, type Escort } from "./escort";
@@ -101,7 +101,7 @@ export type IslandHud = {
   nearTapeDeck: boolean;
   /** Planet Opus flight loop (IDEA-026 step 1); null on other planets. */
   /** Planet rules on foot (planet-rules.ts): heat on Twinsun, breath on Pearce. */
-  rules: { hint: string; heat: number | null; warmth: number | null; breath: number | null; overheated: boolean; swimming: boolean; lowGravity: boolean; attention: number | null; vines: boolean; spores: string };
+  rules: { hint: string; heat: number | null; cool: string; warmth: number | null; breath: number | null; overheated: boolean; swimming: boolean; lowGravity: boolean; attention: number | null; vines: boolean; spores: string };
   /** The B-boy hall game (bboy/battle.ts), or null when the pilot is not dancing. */
   dance: (ReturnType<typeof battleHud> & { controls: ReturnType<typeof danceControlSource> }) | null;
   hallReady: boolean;
@@ -1025,7 +1025,7 @@ export function createSim(seed = 0, planet?: string) {
       if(this.rules.heat||this.rules.cold){
         const warmth=this.rules.heat?100-this.body.heat:this.body.warmth;
         const unsafe=warmth<25 && (!this.rules.heat || this.mode==="foot");
-        // Cool and calm (shade on Twinsun, warm on Pearce): the crew member gets their strength back, so one bad
+        // Cool and calm (a cool spot on Twinsun, warm on Pearce): the crew member gets their strength back, so one bad
         // walk in the sun does not leave every later walk one step from the medpoint.
         this.thermalStep(dt,unsafe,!unsafe&&warmth>=100-HEAT.recover?"rest":false);
       }else if(this.rules.id==="opus"){
@@ -1137,6 +1137,7 @@ export function createSim(seed = 0, planet?: string) {
         rules: {
           hint: this.rules.hint,
           heat: this.rules.heat ? this.body.heat : null,
+          cool: this.rules.heat && this.mode === "foot" ? coolSpot(this.x, this.z) : "",
           warmth: this.rules.cold ? this.body.warmth : null,
           breath: this.rules.swim ? this.body.breath : null,
           overheated: this.body.overheated,

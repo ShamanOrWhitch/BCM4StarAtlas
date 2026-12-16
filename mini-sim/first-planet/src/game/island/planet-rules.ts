@@ -30,7 +30,7 @@ export type PlanetRules = {
 const BASE: PlanetRules = { id: "", gravity: 1, jump: 1, fallCap: 60, swim: false, heat: false, cold: false, living: false, hint: "" };
 
 const RULES: Record<string, Partial<PlanetRules>> = {
-  first: { heat: true, hint: "Два солнца: держись тени — домов, плато, оазиса" },
+  first: { heat: true, hint: "Два солнца: остывай у домов, у подножия скал и у воды оазиса" },
   opus: { hint: "В глубине каньона нет воздуха. Запас скафандра пополняется у накопителя." },
   ioki: { gravity: 0.32, jump: 1.08, fallCap: 6, hint: "Низкая гравитация: прыжок через вал кратера" },
   pearce: { swim: true, cold: true, hint: "Озёра можно переплыть; ночью ищи тепло в доме или транспорте" },
@@ -121,14 +121,19 @@ export function stepLiving(body: PlanetBody, x: number, z: number, onFoot: boole
   return "";
 }
 
-/** Twinsun shade: inside or right beside a house, at the foot of a mesa, in the oasis. */
-export function inShade(x: number, z: number) {
+/** Twinsun cool spots: inside or right beside a house, at the foot of a mesa, at the oasis water.
+ *  Owner 16.12.2026: shadows are not rendered yet (performance first, and two suns make them unclear), so the
+ *  game never says "shade" — it names places the player can see, and the HUD says when the pilot is in one. */
+export function coolSpot(x: number, z: number): "" | "у дома" | "у скалы" | "у оазиса" {
   for (const h of HOUSES) {
-    if (Math.abs(x - h.x) < h.w / 2 + 1.6 && Math.abs(z - h.z) < h.d / 2 + 1.6) return true;
+    if (Math.abs(x - h.x) < h.w / 2 + 1.6 && Math.abs(z - h.z) < h.d / 2 + 1.6) return "у дома";
   }
-  for (const m of TWINSUN_MESAS) if (Math.hypot(x - m.x, z - m.z) < m.r + 4) return true;
-  if (Math.hypot(x - 2.4, z + 17) < 9) return true; // the oasis
-  return false;
+  for (const m of TWINSUN_MESAS) if (Math.hypot(x - m.x, z - m.z) < m.r + 4) return "у скалы";
+  if (Math.hypot(x - 2.4, z + 17) < 9) return "у оазиса";
+  return "";
+}
+export function inShade(x: number, z: number) {
+  return coolSpot(x, z) !== "";
 }
 
 function say(body: PlanetBody, text: string) {
@@ -162,7 +167,7 @@ export function stepHeat(body: PlanetBody, x: number, z: number, onFoot: boolean
   else body.heat = Math.max(0, body.heat - (shade ? HEAT.cool : HEAT.coolBike) * dt);
   if (!body.overheated && body.heat >= HEAT.overheat) {
     body.overheated = true;
-    say(body, "Перегрев! Ищи тень — дом, плато или оазис");
+    say(body, "Перегрев! Беги к дому, к подножию скалы или к оазису");
   } else if (body.overheated && body.heat <= HEAT.recover) {
     body.overheated = false;
     say(body, "Остыл — можно идти дальше");

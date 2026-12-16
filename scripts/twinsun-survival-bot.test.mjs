@@ -84,3 +84,13 @@ test("Sera's offer hands over the sun hat in words the player reads", async () =
   const offer = planetContent("first").residents.sera.offer.join(" ");
   assert.match(offer, /шляп/i);
 });
+
+test("No rendered shadows yet (owner 16.12): the HUD names the cool spot the pilot can see, never 'shade'", () => {
+  const { s } = twinsun("go");
+  s.mode = "foot"; s.x = 2.4; s.z = -14; s.y = terrain.footY(2.4, -14, 0);
+  s.step(DT);
+  assert.equal(s.hud().rules.cool, "у оазиса");
+  s.x = 30; s.z = 4; s.y = terrain.footY(30, 4, 0); s.step(DT);
+  assert.equal(s.hud().rules.cool, "");
+  assert.doesNotMatch(rules.rulesFor("first").hint, /тен/i);
+});
