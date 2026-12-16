@@ -1,0 +1,30 @@
+name: Galia SAGE ship Mainnet evidence
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/lib/sage-ship*'
+      - 'src/components/sage-ship-panel.tsx'
+      - 'scripts/sage-ship*'
+      - '.github/workflows/galia-sage-ships.yml'
+permissions:
+  contents: read
+jobs:
+  ships:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test scripts/sage-ship-stats.test.mjs
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node scripts/sage-ship-mainnet-probe.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: starbased-ships-${{ github.sha }}
+          path: sage-ship-qa-output/
+          if-no-files-found: warn

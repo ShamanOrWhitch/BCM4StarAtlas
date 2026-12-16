@@ -286,6 +286,7 @@ jobs:
               scripts/space-profile-anchor.test.mjs
           - group: runtime-10
             files: >-
+              scripts/sage-ship-stats.test.mjs
               scripts/crafting-core.test.mjs
               scripts/crafting-cost.test.mjs
               scripts/galia-market-order-book.test.mjs

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { SageShipPanel } from "@/components/sage-ship-panel";
 import { AppChrome } from "@/components/app-chrome";
 import { loadMarket, scanDeskWallet } from "@/lib/desk";
 import type { BookLevel, MarketShip } from "@/lib/desk-types";
@@ -249,6 +250,7 @@ function ShipSheet({
       <p className="font-mono text-xs text-faint">
         SHIPS / {CLASS_LABEL[ship.className] ?? ship.className} / {ship.name}
       </p>
+      <SageShipPanel mint={ship.mint}/>
       <img src={shot || ship.image} alt="" className="max-h-80 w-full rounded-xl bg-surface-2 object-contain" />
       {shots.length > 1 ? (
         <div className="flex gap-2 overflow-x-auto">

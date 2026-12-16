@@ -39,3 +39,5 @@ export const loadCraftWallet = createServerFn({method:"POST"}).validator((input:
   const {loadCraftHoldings}=await import("./crafting.impl.ts");
   return loadCraftHoldings(data.owner);
 });
+
+export const loadSageShipStats=createServerFn({method:"GET"}).handler(async()=>{const {loadSageShips}=await import("./sage-ship.impl.ts");return loadSageShips();});

@@ -1,0 +1,7 @@
+import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";import {stripTypeScriptTypes} from "node:module";
+const src=readFileSync(new URL("../src/lib/sage-ship-core.ts",import.meta.url),"utf8");
+const {readSageShip,activeShips,shipDiscriminator,SAGE_GAME,SHIP_BYTES}=await import("data:text/javascript;base64,"+Buffer.from(stripTypeScriptTypes(src)).toString("base64"));
+const enc=b=>b[0]===1?SAGE_GAME:b.toString("hex");
+function fixture(){const b=Buffer.alloc(SHIP_BYTES);shipDiscriminator("Ship").copy(b);b.fill(1,9,41);b.fill(2,41,73);b.write("Ship",73);b[137]=3;b.writeUInt32LE(12345,138);b.writeUInt16LE(17,146);b.writeUInt32LE(9000,162);b.writeBigUInt64LE(18446744073709551615n,198);b.writeBigUInt64LE(9n,230);b.writeBigUInt64LE(99n,238);return b;}
+test("packed movement, cargo and exact crew fields",()=>{const r=readSageShip("a",fixture(),enc);assert.equal(r.movement.subwarpSpeed,12345);assert.equal(r.movement.maxWarpDistance,17);assert.equal(r.cargo.cargoCapacity,9000);assert.equal(r.misc.crew,"18446744073709551615");assert.equal(r.updateId,"9");assert.equal(r.next,null);});
+test("reject drifted layout; filter old/future versions by game update",()=>{const b=fixture();assert.throws(()=>readSageShip("a",b.subarray(0,-1),enc));const r=readSageShip("a",b,enc);assert.deepEqual(activeShips([r],"8"),[]);assert.deepEqual(activeShips([r],"100"),[]);assert.equal(activeShips([r,{...r,address:"b",updateId:"12"}],"12")[0].address,"b");assert.throws(()=>activeShips([r,{...r,address:"b"}],"12"));});
