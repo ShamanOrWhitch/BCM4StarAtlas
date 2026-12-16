@@ -81,7 +81,7 @@
 
     function headingFrom(s) {
       var hz = Math.hypot(s.vx, s.vz);
-      return { yaw: Math.atan2(-s.vx, -s.vz), pitch: Math.atan2(s.vy, Math.max(1e-6, hz)) };
+      return { yaw: hz > 1e-6 ? Math.atan2(-s.vx, -s.vz) : s.yaw, pitch: Math.atan2(s.vy, Math.max(1e-6, hz)) };
     }
 
     function sub(h, avoid) {
@@ -101,7 +101,7 @@
           s.vx = (tgt.x - p.x) / d * v0; s.vy = (tgt.y - p.y) / d * v0; s.vz = (tgt.z - p.z) / d * v0;
           var hd = headingFrom(s);
           s.yaw = hd.yaw; s.pitch = hd.pitch; s.roll = 0;
-          s.berth = b; s.state = "arrive"; s.visible = true;
+          s.berth = b; s.state = "arrive"; s.visible = true; s.departTurning = false;
           return;
         }
         var target;
@@ -143,6 +143,9 @@
           }
           if (s.state === "hold" && !berthFree(s.berth, avoid) && Math.hypot(berths[s.berth].x - avoid.x, berths[s.berth].y - avoid.y, berths[s.berth].z - avoid.z) < avoid.r + 6) s.t = 0;
         }
+        // At a berth, brake before changing direction, then turn the nose outwards.
+        // Evasion still takes priority over departure choreography.
+        if (s.departTurning && !evasive) { want.x = 0; want.y = 0; want.z = 0; }
         // Steer: change of velocity limited by the acceleration; speed capped.
         var cx = want.x - s.vx, cy = want.y - s.vy, cz = want.z - s.vz;
         var cl = Math.hypot(cx, cy, cz);
@@ -165,15 +168,20 @@
             nx = sx2; ny = sy2; nz = sz2;
           }
         }
+        var movedX=nx-s.x, movedY=ny-s.y, movedZ=nz-s.z;
         s.x = nx; s.y = ny; s.z = nz;
-        // Heading turns smoothly toward the motion; it banks into the turn.
-        if (sp > 0.6) {
-          var hd2 = headingFrom(s);
+        // Use the real displacement after collision avoidance, not the pre-clamp velocity.
+        // While departing from a standstill, rotate toward the actual exit before thrust.
+        var turningOut = s.departTurning && !evasive && sp < 0.25;
+        var movedSpeed=Math.hypot(movedX,movedY,movedZ)/h;
+        if (turningOut || movedSpeed > 0.6 && (s.state !== "hold" || evasive)) {
+          var hd2 = turningOut ? headingFrom({vx:dx,vy:dy,vz:dz,yaw:s.yaw}) : headingFrom({vx:movedX,vy:movedY,vz:movedZ,yaw:s.yaw});
           var dyaw = wrap(hd2.yaw - s.yaw);
           var stepYaw = Math.max(-turn * h, Math.min(turn * h, dyaw));
           s.yaw = wrap(s.yaw + stepYaw);
           s.pitch += Math.max(-turn * h, Math.min(turn * h, hd2.pitch - s.pitch));
           s.roll += (Math.max(-0.6, Math.min(0.6, -stepYaw / h * 0.35)) - s.roll) * Math.min(1, h * 3);
+          if(turningOut && Math.abs(wrap(hd2.yaw-s.yaw))<0.10 && Math.abs(hd2.pitch-s.pitch)<0.10) s.departTurning=false;
         } else s.roll *= 0.95;
         // State changes.
         if (s.state === "arrive" && dist < 1.2 && sp < 2.5) { s.state = "hold"; s.t = 6 + rand() * 4; }
@@ -182,6 +190,7 @@
           // Leave outward, on the berth's own side: never back across the station.
           s.exit = edgePoint(Math.atan2(berth.z, berth.x) + Math.PI);
           s.state = "depart";
+          s.departTurning = true;
           s.leftBerth = s.berth;
         } else if (s.state === "depart" && Math.hypot(s.x, s.y, s.z) >= R) {
           s.state = "wait"; s.visible = false; s.t = 2 + rand() * 4; s.berth = -1;
@@ -197,7 +206,7 @@
       carry += Math.min(0.25, Math.max(0, Number(dt) || 0));
       while (carry >= SUB - 1e-9) { sub(SUB, avoid); carry -= SUB; }
       return ships.map(function (s) {
-        return { x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, roll: s.roll, state: s.state, visible: s.visible, berth: s.berth };
+        return { x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, roll: s.roll, state: s.state, visible: s.visible, berth: s.berth, turning: !!s.departTurning };
       });
     }
 

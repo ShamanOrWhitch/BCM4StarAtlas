@@ -86,3 +86,19 @@ test("Mini-Sim flies the traffic around ONI CSS (local simulation, labelled)", (
 
 function checkTrafficSpawn(src){const w={};new Function("window",src)(w);const F=w.BCMFleetMotion;const options={seed:7,count:1};const baseline=F.create(options);let p;for(let i=0;i<30;i++){p=baseline.step(1/30)[0];if(p.visible)break;}const f=F.create(options);let entered=false;for(let i=0;i<30;i++){const s=f.step(1/30,{avoid:{x:p.x,y:p.y,z:p.z,r:12}})[0];if(s.visible&&Math.hypot(s.x-p.x,s.y-p.y,s.z-p.z)<12)entered=true;}return !entered;}
 test("Station traffic never materializes within player exclusion sphere",()=>{assert.equal(checkTrafficSpawn(readFileSync(new URL("../mini-sim/assets/js/fleet-motion.js",import.meta.url),"utf8")),true);});
+
+
+test("station traffic turns before departure and flies nose-first, including a return course",()=>{
+ const frames=run(api().create(OPTS),120,1/30);let turns=0,departures=0;
+ for(let k=1;k<frames.length;k++)for(let i=0;i<OPTS.count;i++){
+  const a=frames[k-1][i],b=frames[k][i];if(!a.visible||!b.visible)continue;
+  if(b.state==="depart"&&b.turning)turns++;
+  if(a.state==="depart"&&a.turning&&!b.turning)departures++;
+  const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,dist=Math.hypot(dx,dy,dz);
+  if(b.state==="depart"&&!b.turning&&dist>0.20){
+   const fx=-Math.sin(b.yaw)*Math.cos(b.pitch),fy=Math.sin(b.pitch),fz=-Math.cos(b.yaw)*Math.cos(b.pitch);
+   assert.ok((fx*dx+fy*dy+fz*dz)/dist>.80,"departing hull is sliding sideways or tail-first");
+  }
+ }
+ assert.ok(turns>0&&departures>=OPTS.count,"no completed pre-departure turns");
+});
