@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.391: add QA-only per-mesh actual renderer triangle deltas at station peak (top 12 named sources, attributed/unattributed), preserve original 40k/120k checks and restore all callbacks. New native regression runs exact station wrapper with authored LOD/late GLB, boarded and player-parked ships, traffic, renderer exception and exterior pass; isolated exact test PASS, probe syntax PASS. Real Chromium peak still pending. No gameplay/audio changes.
+
 - 16.12 — 0.17.390: station frame peak 55,608 vs 40,000 (CI 153019073999), no asteroid field. Add station-only real frustum triangle admission for external yard/traffic, choose already loaded authored lower LOD before temporarily culling over-budget distant hulls; preserve nearby/boardable hulls, exact original models, logical visibility and tactical/open-space rendering. Budget 38k with 2k headroom; near hulls protected even if mandatory geometry exceeds it. Executed actual planner/cost regression (synthetic 55k-class load, grouped/instanced/off-frustum geometry), JS syntax PASS. Browser actual peak not yet measured, no claim of <=40k acceptance. AUDIO FREEZE.
 
 - 16.12 — 0.17.389: hall CI 153019073411 timed out after trusted Digit1 (hall ready, rival ready, no errors); sampled held-key start can lose a tap between WebGL frames. Handle Digit1/2 at keydown through existing startDance guard, only active play, not repeat/recovery/incapacitated. Strengthen browser probe with trusted complete tap while clock paused, require solo before next frame; retain all original room/asset/battle checks. Exact source and committed wp-dist handler 16 isolated cases PASS, bundle syntax PASS; wp-dist targeted equivalent edit, full Vite rebuild/native Chromium pending (shell DNS). AUDIO FREEZE.

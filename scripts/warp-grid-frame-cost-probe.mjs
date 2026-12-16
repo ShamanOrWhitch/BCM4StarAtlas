@@ -32,20 +32,55 @@ page.on("request", (request) => {
 });
 page.on("pageerror", (error) => report.errors.push(error.message));
 
-async function frames() {
-  return page.evaluate(() => new Promise((resolve, reject) => {
+async function frames(auditDraws = false) {
+  return page.evaluate((auditDraws) => new Promise((resolve, reject) => {
     const { renderer, scene, camera } = window.BCMiniSimAPI.getRuntime();
     const render = renderer.render;
     const totals = [];
     const field = [];
     let start = 0;
+    let peak = -1, peakDraws = [], peakAttributed = 0;
     const timeout = setTimeout(() => {
       renderer.render = render;
       reject(new Error(`Only ${totals.length} scene frames reached the sampler in 90 seconds`));
     }, 90000);
     renderer.render = function (s, c) {
-      render.call(renderer, s, c);
-      if (s !== scene || c !== camera) return;
+      if (s !== scene || c !== camera) return render.call(renderer,s,c);
+      // Attribute the actual renderer triangle deltas during this station
+      // frame, including async GLBs and whichever authored LOD is drawn.
+      // This is QA-only; no render limit, visibility or model is changed.
+      const costs = new Map(), saved = [];
+      const label = (obj) => {
+        let fallback = obj.name || "(unnamed)";
+        for (let p=obj;p&&p!==scene;p=p.parent) {
+          if (/^(docked-|space-traffic-|parked-player-ship-|flight-hull$|player-ship-visual$|starbase-exterior-skeleton$|space-satellite$)/.test(p.name)) return p.name;
+          if (p.name) fallback=p.name;
+        }
+        return fallback;
+      };
+      if (auditDraws) s.traverseVisible(obj=>{
+        if (!obj.isMesh) return;
+        const before=obj.onBeforeRender, after=obj.onAfterRender, name=label(obj);
+        let startTriangles=0;
+        saved.push([obj,before,after]);
+        obj.onBeforeRender=function(...args){
+          before?.apply(this,args);
+          startTriangles=renderer.info.render.triangles;
+        };
+        obj.onAfterRender=function(...args){
+          const n=renderer.info.render.triangles-startTriangles;
+          if(n>0)costs.set(name,(costs.get(name)||0)+n);
+          after?.apply(this,args);
+        };
+      });
+      try { render.call(renderer,s,c); }
+      finally { for(const [obj,before,after] of saved){obj.onBeforeRender=before;obj.onAfterRender=after;} }
+      if(auditDraws&&renderer.info.render.triangles>peak){
+        peak=renderer.info.render.triangles;
+        const sorted=[...costs].sort((a,b)=>b[1]-a[1]);
+        peakAttributed=sorted.reduce((n,x)=>n+x[1],0);
+        peakDraws=sorted.slice(0,12).map(([name,triangles])=>({name,triangles}));
+      }
       const now = performance.now();
       if (!totals.length) start = now;
       totals.push(renderer.info.render.triangles);
@@ -66,10 +101,11 @@ async function frames() {
         maxTriangles: Math.max(...totals),
         fieldTriangles: Math.max(...field),
         fps: +((totals.length - 1) * 1000 / (now - start)).toFixed(2),
-        frames: totals.length
+        frames: totals.length,
+        ...(auditDraws ? { peakDraws, peakAttributed, peakUnattributed: Math.max(0,peak-peakAttributed) } : {})
       });
     };
-  }));
+  }), auditDraws);
 }
 
 const check = (label, ok, actual) => report.checks.push({ label, ok: Boolean(ok), actual });
@@ -104,7 +140,7 @@ try {
       null, { polling: 250, timeout: 90000 });
   }
   await page.waitForTimeout(1600);
-  report.scenes.station = { ...(await frames()), rockRequests: rockRequests.size };
+  report.scenes.station = { ...(await frames(true)), rockRequests: rockRequests.size };
   check("station submits no field triangles and requests no field GLBs", report.scenes.station.fieldTriangles === 0 &&
     report.scenes.station.rockRequests === 0, report.scenes.station);
   check("station stays within 40000 triangles per frame", report.scenes.station.maxTriangles <= STATION_LIMIT, report.scenes.station);
