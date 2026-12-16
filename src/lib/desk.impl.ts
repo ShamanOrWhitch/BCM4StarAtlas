@@ -3,7 +3,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { galaxyCrewByMint, nameWalletCrew, type GalaxyCrewRow } from "./galaxy-crew";
 import { crewHeldCount, decideAssetPage, type AssetStop } from "./asset-pages";
-import type { BookLevel, Candle, FleetPeek, MarketShip, MarketSnap, ProfilePeek, ResourceRow, TapePoint, TokenQuote, WalletItem, WalletScan, WalletTrait } from "./desk-types";
+import { readMarketOrderBook, type BookSide } from "./market-order-book";
+import type { Candle, FleetPeek, MarketShip, MarketSnap, ProfilePeek, ResourceRow, TapePoint, TokenQuote, WalletItem, WalletScan, WalletTrait } from "./desk-types";
 
 const RPC_URL = "https://api.mainnet-beta.solana.com";
 const GM = "traderDnaR5w6Tcoi3NFm53i48FTDNbGjBSZwWXDRrg";
@@ -24,7 +25,6 @@ const CLASS_KEEP = new Set([
   "data",
 ]);
 
-type BookSide = { ask: number | null; bid: number | null; askQty: number; asks: BookLevel[]; bids: BookLevel[] };
 type CatItem = {
   mint: string;
   name: string;
@@ -251,38 +251,7 @@ function readBook(
   mintHex: string,
   decimals: number,
 ): Map<string, BookSide> {
-  const bags = new Map<string, { asks: BookLevel[]; bids: BookLevel[] }>();
-  const scale = 10 ** decimals;
-  for (const row of rows) {
-    const raw = Buffer.from(row.account.data);
-    if (raw.length < 153) continue;
-    if (raw.subarray(0, 32).toString("hex") !== mintHex) continue;
-    const asset = new PublicKey(raw.subarray(32, 64)).toBase58();
-    const side = raw[128];
-    const price = Number(raw.readBigUInt64LE(129)) / scale;
-    const qty = Number(raw.readBigUInt64LE(145));
-    if (!Number.isFinite(price) || price <= 0 || qty <= 0) continue;
-    let bag = bags.get(asset);
-    if (!bag) {
-      bag = { asks: [], bids: [] };
-      bags.set(asset, bag);
-    }
-    if (side === 1) bag.asks.push({ price, qty });
-    else if (side === 0) bag.bids.push({ price, qty });
-  }
-  const book = new Map<string, BookSide>();
-  for (const [asset, bag] of bags) {
-    const asks = bag.asks.sort((a, b) => a.price - b.price).slice(0, 8);
-    const bids = bag.bids.sort((a, b) => b.price - a.price).slice(0, 8);
-    book.set(asset, {
-      ask: asks[0]?.price ?? null,
-      bid: bids[0]?.price ?? null,
-      askQty: asks[0]?.qty ?? 0,
-      asks,
-      bids,
-    });
-  }
-  return book;
+  return readMarketOrderBook(rows, mintHex, decimals, bytes => new PublicKey(bytes).toBase58());
 }
 
 async function krakenCandles(pair: string): Promise<Candle[]> {
