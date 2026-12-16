@@ -83,6 +83,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.445: actual SAGE ship evidence 49827791114 native 2/2 PASS, RPC probe failed. Preserve strict packed decoder, allow only zero allocation padding (SDK minimum-size contract), record per-endpoint errors, exact account lengths and active update interval diagnostics, reject nonzero unknown extensions, new test. No confirmed live ship stats yet; new targeted CI pending. Galia and other game spokes continue independently.
+
 - 16.12 — 0.17.444: contextual text-only radio transit for Room1/2, Warp arrival station/solid planet/gas giant/lore/open sector/hostiles, Hull Dive return to helm; no Panda replay or overwrite control/choice dialogue; preserve existing landing mechanics. Executable dialog gate regression, existing repeat-portal regression updated to assert text-only API. 0.17.443 Package/UI/Tower PASS, full regression/browser pending. 0.17.442 regression PASS; ship live probe FAIL after 2/2 tests, exact RPC reason not reported (next diagnostic). No Tower/audio edits.
 
 - 16.12 — 0.17.443: owner reports repetitive portal cutscenes and requests contextual dialogues, distinct transitions per element. Actual Room1↔Room2 portal now introduces each direction once per browser session, repeat travel bypasses MP4, lands at existing anchors, synchronizes ship/camera/interior immediately and shows short RU/EN arrival dialogue. Clear stale media callbacks, skip repeat preloads; first playback lock preserved. Added executable route-memory/repeat bypass regression to existing portal tests. Other transitions and browser acceptance remain open; no AUDIO changes. Proposed shared transition registry, parameter matrix, local/online play and research/settings spokes are design requests, not completed runtime.
