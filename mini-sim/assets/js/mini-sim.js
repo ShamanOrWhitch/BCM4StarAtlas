@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.442",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.443",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.442",
+      title: "SPACE LABYRINTH — 0.17.443",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -1152,7 +1152,7 @@
           warmInteriorVideo(room2Corridor);
         }
         const portalBackUrl = assetUrl("portal1.mp4");
-        if (portalBackUrl && !transitionVideo.getAttribute("src")) {
+        if (portalBackUrl && !completedPortalRoutes.has("BACK") && !transitionVideo.getAttribute("src")) {
           const prime = document.createElement("video");
           prime.muted = true;
           prime.preload = "auto";
@@ -4675,8 +4675,31 @@
     updateBacksideVisibility();
   }
 
+  // Cinematics introduce a route once; routine transit is an actual arrival, not a replay.
+  const completedPortalRoutes = new Set();
+  const portalRouteStorageKey = "bcm-portal-introduced-v1";
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(portalRouteStorageKey) || "[]");
+    if (Array.isArray(saved)) for (const route of saved) {
+      if (route === "BACK" || route === "FORWARD") completedPortalRoutes.add(route);
+    }
+  } catch (e) {}
+  function rememberPortalRoute(direction) {
+    completedPortalRoutes.add(direction);
+    try { sessionStorage.setItem(portalRouteStorageKey, JSON.stringify([...completedPortalRoutes])); } catch (e) {}
+  }
+  function portalArrivalCopy(direction, language) {
+    if (direction === "BACK") return language === "en"
+      ? "ONI CSS · Room 1. Station approach complete."
+      : "ONI CSS · Зал 1. Возвращение на станцию завершено.";
+    return language === "en"
+      ? "Room 2 · Passage clear. Continue your flight."
+      : "Зал 2 · Проход свободен. Продолжайте полёт.";
+  }
+
   function finishTeleport() {
     const direction = portal.direction;
+    rememberPortalRoute(direction);
     transitionBusy = false;
     transitionLoading = false;
     if (transitionRoot) {
@@ -4684,6 +4707,7 @@
       transitionRoot.hidden = true;
     }
     if (transitionVideo) {
+      transitionVideo.onloadedmetadata = transitionVideo.onloadeddata = transitionVideo.oncanplay = transitionVideo.onplaying = transitionVideo.onended = transitionVideo.onerror = null;
       transitionVideo.style.opacity = "0";
       transitionVideo.pause();
       transitionVideo.removeAttribute("src");
@@ -4707,6 +4731,15 @@
       updateCinemaZones();
       setStatus("ROOM 2 · TELEPORT COMPLETE");
     }
+    if (ship.visual) { ship.visual.position.copy(ship.position); ship.visual.quaternion.copy(ship.quaternion); }
+    camera.position.copy(ship.position);
+    camera.quaternion.copy(ship.quaternion);
+    updateBacksideVisibility();
+    updateLiveWall();
+    updateLiveInterior();
+    const message = portalArrivalCopy(direction, interfaceLanguage);
+    showMission(message);
+    showOperatorDialog(interfaceLanguage === "en" ? "STATION" : "СТАНЦИЯ", message, [], undefined, 3000);
   }
 
   function portalVideoUrl(direction) {
@@ -4716,7 +4749,7 @@
   }
 
   function primePortalVideo(direction, priority) {
-    if (!transitionVideo) return false;
+    if (!transitionVideo || completedPortalRoutes.has(direction)) return false;
     const url = portalVideoUrl(direction);
     if (!url) return false;
     const absolute = (value) => {
@@ -4744,6 +4777,10 @@
     if (transitionBusy || transitionLoading) return;
 
     portal.direction = direction === "BACK" ? "BACK" : "FORWARD";
+    if (completedPortalRoutes.has(portal.direction)) {
+      finishTeleport();
+      return;
+    }
     const url = portalVideoUrl(portal.direction);
     if (!url || !transitionVideo || !transitionRoot) {
       setStatus("PORTAL VIDEO MISSING · CONTROLS RESTORED");
@@ -8756,7 +8793,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.442") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.443") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

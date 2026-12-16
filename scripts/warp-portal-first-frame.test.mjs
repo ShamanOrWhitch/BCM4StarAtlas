@@ -131,3 +131,30 @@ test("Tower OST starts with the first playing frame and is retained across the m
   const bootTail = tower.slice(tower.lastIndexOf("resize();"));
   assert.doesNotMatch(bootTail, /primeTransitionVideo\(\);/);
 });
+
+test("repeat portal transit bypasses the cinematic, retains per-direction introduction, and delivers contextual arrival", () => {
+  const memory = new Map();
+  const sessionStorage = { getItem: k => memory.get(k), setItem: (k,v) => memory.set(k,v) };
+  const code = section(mini, "  const completedPortalRoutes = new Set();", "  function finishTeleport()");
+  const routes = new Function("sessionStorage", code + "\nreturn { completedPortalRoutes, rememberPortalRoute, portalArrivalCopy };")(sessionStorage);
+  assert.equal(routes.completedPortalRoutes.size, 0);
+  routes.rememberPortalRoute("FORWARD");
+  assert.equal(routes.completedPortalRoutes.has("BACK"), false);
+  const restored = new Function("sessionStorage", code + "\nreturn { completedPortalRoutes, portalArrivalCopy };")(sessionStorage);
+  assert.equal(restored.completedPortalRoutes.has("FORWARD"), true);
+  assert.notEqual(restored.portalArrivalCopy("BACK","ru"),restored.portalArrivalCopy("FORWARD","ru"));
+  assert.notEqual(restored.portalArrivalCopy("BACK","ru"),restored.portalArrivalCopy("BACK","en"));
+  const play = section(mini, "function playPortalVideo(direction)", "function tryPortal()");
+  let arrivals = 0, videoReads = 0;
+  const portal = { direction:"FORWARD" };
+  const repeat = new Function("portal","completedPortalRoutes","finishTeleport","portalVideoUrl", "let transitionBusy=false,transitionLoading=false;\n"+play+"\nreturn playPortalVideo;");
+  repeat(portal,restored.completedPortalRoutes,()=>arrivals++,()=>{videoReads++;throw Error("repeat transit must not request video");})("FORWARD");
+  assert.equal(arrivals,1);
+  assert.equal(videoReads,0);
+  const finish = section(mini,"function finishTeleport()","function portalVideoUrl(direction)");
+  assert.match(finish,/rememberPortalRoute\(direction\)/);
+  assert.match(finish,/ship\.position\.set\(0, 0, 2\)/);
+  assert.match(finish,/ship\.position\.set\(0, 0, -52\)/);
+  assert.match(finish,/camera\.position\.copy\(ship\.position\)/);
+  assert.match(finish,/showOperatorDialog\(interfaceLanguage/);
+});
