@@ -102,8 +102,48 @@ test("Tower reverse ONICSS transition reuses the existing landing clip and has a
   // 0.15.6: the clip is the landed planet's own (planet-landing.js); onicss.mp4 stays the default.
   assert.match(tower, /const url = departure \|\| landingClip\(\);/); // 24.11.2026: only the ascent plays the landing film
   assert.match(tower, /CONFIG\.planetTransition \|\| ""/);
-  assert.match(tower, /transitionVideo\.playbackRate = -1/);
-  assert.match(tower, /duration - elapsed \* 2/);
+  // Chromium cannot play a negative playbackRate. Exercise the actual
+  // decoded-frame reverse driver rather than pinning the removed implementation.
+  const a=tower.indexOf("function playDecodedReverseClip(");
+  const b=tower.indexOf("function beginReverseSpaceLabyrinthReturn()",a);
+  assert.ok(a>=0&&b>a);
+  const reverse=tower.slice(a,b);
+  const returnPath=tower.slice(b,tower.indexOf("function currentPlanetDetail(",b));
+  assert.match(returnPath,/playDecodedReverseClip\(transitionVideo, showClip, finish\)/);
+  assert.match(returnPath,/const play = departure \? playForward : playReverse/);
+  assert.match(returnPath,/transitionVideo\.onerror = finish/);
+  assert.match(returnPath,/if \(!fallbackStarted && !finish\.done\) finish\(\); \}, 15000\)/);
+  const run=(stalled=false)=>{
+    let now=0,readyAt=0,position=0,paused=0,finishCount=0;
+    const seeks=[],shown=[],frames=[];
+    const video={
+      duration:3,playbackRate:0,pause(){paused++},
+      get seeking(){return stalled||now<readyAt},
+      get readyState(){return this.seeking?1:2},
+      get currentTime(){return position},
+      set currentTime(value){
+        assert.ok(seeks.length===0||!this.seeking,"must not overwrite an outstanding seek");
+        seeks.push({value,at:now});position=value;readyAt=now+120;
+      }
+    };
+    const finish=()=>{finishCount++;finish.done=true};finish.done=false;
+    const play=new Function("performance","requestAnimationFrame",reverse+"return playDecodedReverseClip")({now:()=>now},fn=>frames.push(fn));
+    play(video,()=>{assert.equal(video.seeking,false);assert.ok(video.readyState>=2);shown.push({value:position,at:now})},finish);
+    while(frames.length&&now<42000){now+=20;frames.shift()(now)}
+    assert.equal(paused,1);assert.equal(video.playbackRate,1);
+    assert.equal(finishCount,1);assert.equal(frames.length,0);
+    if(stalled){assert.equal(seeks.length,1);assert.equal(shown.length,0);assert.ok(now<=40000);return}
+    assert.ok(shown.length>=4,"multiple actual decoded frames");
+    assert.equal(shown[0].value,2.96);assert.equal(shown.at(-1).value,0);
+    assert.equal(shown.length,seeks.length);
+    for(let i=1;i<shown.length;i++){
+      assert.ok(shown[i].value<shown[i-1].value,"strictly reversed");
+      assert.ok(shown[i-1].value-shown[i].value<=.75000001,"bounded stride");
+      assert.ok(seeks[i].at-shown[i-1].at>=80,"previous decoded frame was displayed");
+    }
+    assert.ok(now-shown.at(-1).at>=80,"last decoded frame displayed before returning");
+  };
+  run();run(true);
   assert.match(tower, /bcm:tower:space-return/);
   assert.match(loader, /bcm:tower:space-return/);
   assert.match(loader, /window\.location\.reload\(\)/);
