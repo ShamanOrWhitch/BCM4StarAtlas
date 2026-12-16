@@ -12,6 +12,7 @@ on:
       - 'mini-sim/first-planet/src/components/desert-island.tsx'
       - 'mini-sim/first-planet/.grok/**'
       - 'scripts/warp-grid-frame-cost-probe.mjs'
+      - 'mini-sim/assets/js/mini-sim.js'
       - 'scripts/station-lod-visual-probe.mjs'
       - 'scripts/sector-space.test.mjs'
       - 'scripts/ship-menu-preview.test.mjs'

@@ -40,6 +40,7 @@ async function frames(auditDraws = false, waitYard = false) {
     const field = [];
     let start = 0;
     let peak = -1, peakDraws = [], peakAttributed = 0, peakYard = null;
+    let mikDrawFrames=0,mikPeak=0,mikLodDrawFrames=0,mikOriginalDrawFrames=0;
     const yardAtStart=window.BCMiniSimAPI.getRuntime().yardLoad;
     let yardCompleteAt=null;
     const timeout = setTimeout(() => {
@@ -77,6 +78,15 @@ async function frames(auditDraws = false, waitYard = false) {
       });
       try { render.call(renderer,s,c); }
       finally { for(const [obj,before,after] of saved){obj.onBeforeRender=before;obj.onAfterRender=after;} }
+      if(auditDraws){
+        const mik=scene.getObjectByName("docked-mik"),drawn=costs.get("docked-mik")||0;
+        if(drawn>0){
+          mikDrawFrames++;mikPeak=Math.max(mikPeak,drawn);
+          // Observe per-frame submission, not post-render restored visibility.
+          if(mik?.children[1]?.visible&&!mik.children[0]?.visible)mikLodDrawFrames++;
+          if(mik?.children[0]?.visible&&!mik.children[1]?.visible)mikOriginalDrawFrames++;
+        }
+      }
       if(auditDraws&&renderer.info.render.triangles>peak){
         peak=renderer.info.render.triangles;
         peakYard=window.BCMiniSimAPI.getRuntime().yardLoad ?? null;
@@ -108,7 +118,7 @@ async function frames(auditDraws = false, waitYard = false) {
         fieldTriangles: Math.max(...field),
         fps: +((totals.length - 1) * 1000 / (now - start)).toFixed(2),
         frames: totals.length,
-        ...(auditDraws ? { peakDraws, peakAttributed, peakUnattributed: Math.max(0,peak-peakAttributed) } : {}),
+        ...(auditDraws ? { peakDraws, peakAttributed, peakUnattributed: Math.max(0,peak-peakAttributed),mikDrawFrames,mikPeak,mikLodDrawFrames,mikOriginalDrawFrames } : {}),
         ...(waitYard ? {yardAtStart,yardAtEnd,peakYard} : {})
       });
     };
@@ -159,6 +169,24 @@ try {
     report.scenes.station.rockRequests === 0, report.scenes.station);
   check("station stays within 40000 triangles per frame", report.scenes.station.maxTriangles <= STATION_LIMIT, report.scenes.station);
 
+  if(mode==="live"){
+    // Aim at the actual parked Mik while remaining inside Room 1. No visibility
+    // overrides or extra renderer calls: the normal station planner draws it.
+    const fixture=await page.evaluate(()=>{
+      const api=window.BCMiniSimAPI,{scene,THREE}=api.getRuntime(),mik=scene.getObjectByName("docked-mik");
+      if(!mik||mik.children.length!==2)throw Error("accepted Mik LOD is not attached");
+      const at=new THREE.Vector3(0,0,2),target=mik.getWorldPosition(new THREE.Vector3());
+      const aim=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(at,target,new THREE.Vector3(0,1,0)));
+      const triangles=model=>{let total=0;model.traverse(o=>{if(o.isMesh&&o.geometry)total+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3});return total};
+      api.teleport(at,aim);
+      return {distance:at.distanceTo(target),original:triangles(mik.children[0]),lod:triangles(mik.children[1])};
+    });
+    check("real Mik original and exact accepted LOD attached",fixture.original===27208&&fixture.lod===2965&&fixture.distance>73,fixture);
+    report.scenes.stationMik={...(await frames(true)),fixture};
+    const m=report.scenes.stationMik;
+    check("station actually submits Mik LOD in normal flight frames",m.mikDrawFrames>0&&m.mikLodDrawFrames===m.mikDrawFrames&&m.mikOriginalDrawFrames===0&&m.mikPeak>0&&m.mikPeak<=2965,m);
+    check("station with visible Mik remains within 40000 triangles",m.maxTriangles<=STATION_LIMIT&&m.peakUnattributed===0&&m.fieldTriangles===0,m);
+  }
   await page.evaluate(() => window.BCMiniSimAPI.teleport({ x: 0, y: 0, z: -82 }));
   await page.keyboard.down("w");
   await page.waitForFunction(() => window.BCMiniSimAPI.getRuntime().ship.position.z < -94,
