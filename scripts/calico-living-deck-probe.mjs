@@ -4,7 +4,7 @@ import {createRequire} from "node:module";
 import {mkdir} from "node:fs/promises";
 const {chromium}=createRequire(new URL("../tools/minisim-qa/package.json",import.meta.url))("playwright");
 const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,executablePath:process.env.BCM_QA_CHROMIUM_EXECUTABLE||undefined,args:["--enable-unsafe-swiftshader"]});
 try{
   for(const phone of [false,true]){
     const page=await browser.newPage(phone?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:820}});
@@ -91,6 +91,13 @@ try{
     }
     const place=delivered.cells.find(c=>c.x===7&&c.y===11);
     await tap(place.screen);
+    await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.buildPlan?.valid);
+    const preview=await page.evaluate(()=>window.BCMCalicoLivingQA());
+    assert.equal(preview.buildPlan.cost,3);assert.equal(preview.buildPlan.requiresPower,true);
+    assert.equal(preview.sites.length,delivered.sites.length);assert.deepEqual(preview.stock,delivered.stock);
+    await page.screenshot({path:".qa-artifacts/calico-living-deck/C3-"+(phone?"phone":"desktop")+"-plan.png"});
+    if(phone)await page.locator("[data-calico-build-confirm]").tap();
+    else{await page.evaluate(()=>window.__deckPad(0,true));await page.waitForFunction(()=>!window.BCMCalicoLivingQA()?.buildPlan);await page.evaluate(()=>window.__deckPad(0,false));}
     await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.sites.some(s=>s.type==="hydro_bed"&&s.status==="blueprint"&&s.ghost));
     const site=(await page.evaluate(()=>window.BCMCalicoLivingQA())).sites.find(s=>s.type==="hydro_bed");
     await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.items.some(i=>i.type==="scrap"&&i.carriedBy&&i.attachedTo==="physical-cargo:"+i.carriedBy));
@@ -108,6 +115,7 @@ try{
       throw error;
     }
     const built=await page.evaluate(()=>window.BCMCalicoLivingQA());
+    await page.screenshot({path:".qa-artifacts/calico-living-deck/C3-"+(phone?"phone":"desktop")+"-built.png"});
     assert.equal(built.stock.scrap,before.stock.scrap-3);
     assert.equal(built.stock.water,before.stock.water);assert.equal(built.stock.food,before.stock.food);
     await tap(built.sites.find(s=>s.id===site.id).screen);

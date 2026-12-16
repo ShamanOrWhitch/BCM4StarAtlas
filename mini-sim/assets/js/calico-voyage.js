@@ -1006,11 +1006,12 @@
     const buildNames={hydro_bed:"Грядка",water_filter:"Фильтр воды",workbench:"Верстак",bunk:"Койка",rack:"Стеллаж",turret_post:"Турельный пост"};
     const buildButton=document.createElement("button");buildButton.type="button";buildButton.dataset.calicoBuildToggle="";buildButton.textContent="Строить · Y";
     const buildMenu=document.createElement("div");buildMenu.className="calico-build-menu";buildMenu.hidden=true;
+    const planPanel=document.createElement("div");planPanel.className="calico-build-plan";planPanel.hidden=true;
     const controlButton=document.createElement("button");controlButton.type="button";controlButton.dataset.calicoDirectToggle="";
     const touchPad=document.createElement("div");touchPad.className="calico-hero-pad";touchPad.hidden=true;
-    panel.replaceChildren(status,viewport,hint,controlButton,menu,inventory,buildButton,touchPad,buildMenu);
+    panel.replaceChildren(status,viewport,hint,controlButton,menu,inventory,buildButton,touchPad,buildMenu,planPanel);
     let visible=false,generation=0,raf=0,release=null,debug=null,keyboardInput=null;
-    function dispose(){generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();buildMenu.hidden=true;buildButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
+    function dispose(){generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();buildMenu.hidden=true;buildButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();planPanel.hidden=true;planPanel.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
     function show(on){
       if(visible===on)return;visible=on;
       if(!on){dispose();return;}
@@ -1332,7 +1333,7 @@
         models.set(actor.id,{pivot,mesh,carrySocket,bodyHeight:1.55*spec.height/1.78,label,baseScale:mesh.scale.x,joints,phase:0,stride:0,profile:window.BCMCrewRig?.rigProfile(species,profile?.sex)});
       }
       canvas.dataset.crewModels=String(models.size);
-      let buildType=null,buildIndex=0,direct=true,followId=null,manualActor=null,modePressed=false,repairPressed=false,repairOrder=null;
+      let buildType=null,planCell=null,planSlot=0,planRefresh=0,buildIndex=0,direct=true,followId=null,manualActor=null,modePressed=false,repairPressed=false,repairOrder=null;
       let touchAxis=[0,0],touchPointer=null;
       const keys=new Set(),motionKeys=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight"]);
       const roomNames={bridge:"Мостик",medbay:"Лазарет",turret:"Турель",power:"Машинное отделение",workshop:"Мастерская",cargo:"Трюм"};
@@ -1341,6 +1342,7 @@
       Object.assign(roomTitle.style,{position:"absolute",top:"8%",left:"50%",transform:"translateX(-50%)",padding:"6px 12px",background:"#101b25df",color:"#fff",pointerEvents:"none",zIndex:"4"});
       roomTitle.hidden=true;viewport.append(roomTitle);
       function setDirect(on){
+        if(on&&buildType){clearPlan();buildType=null;buildMenu.hidden=true;}
         direct=on;followId=null;manualActor=null;keys.clear();touchAxis=[0,0];touchPointer=null;touchPad.hidden=!direct;lastRoom=null;roomTitle.hidden=true;
         controlButton.textContent=direct?"Герой · R3":"Колония · R3";
         controlButton.setAttribute("aria-pressed",String(direct));
@@ -1385,15 +1387,61 @@
       const buildOptions=Object.entries(builds.CATALOG).map(([type,def])=>{
         const b=document.createElement("button");b.type="button";b.dataset.calicoBuildType=type;
         b.textContent=buildNames[type]+" · "+def.scrap+" лом";
-        b.onclick=()=>{buildType=type;buildMenu.hidden=true;canvas.focus({preventScroll:true});status.textContent=buildNames[type]+" · укажи клетку";};
+        b.onclick=()=>{clearPlan();buildType=type;buildMenu.hidden=true;canvas.focus({preventScroll:true});status.textContent=buildNames[type]+" · укажи клетку";};
         buildMenu.append(b);return b;
       });
       function toggleBuild(){
+        clearPlan();
         if(direct)setDirect(false);
         if(!buildMenu.hidden){buildMenu.hidden=true;buildType=null;canvas.focus({preventScroll:true});return;}
         buildType=null;buildMenu.hidden=false;buildIndex=0;buildOptions[0].focus({preventScroll:true});
       }
       buildButton.onclick=toggleBuild;
+      // A proposed site is an uncommitted hologram. It never reserves cells
+      // or starts hauling until the player explicitly confirms.
+      const planMesh=new T.Group(),planGeometry=new T.BoxGeometry(1,1,1);
+      const planMaterial=new T.MeshBasicMaterial({color:0x5ae4ff,transparent:true,opacity:.32,depthWrite:false});
+      const planEdges=new T.LineBasicMaterial({color:0x79ecff,transparent:true,opacity:.95});
+      const planOutline=new T.EdgesGeometry(planGeometry);
+      for(let i=0;i<4;i++){
+        const tile=new T.Mesh(planGeometry,planMaterial);tile.add(new T.LineSegments(planOutline,planEdges));
+        planMesh.add(tile);
+      }
+      planMesh.visible=false;scene.add(planMesh);
+      const planInfo=document.createElement("p");planInfo.setAttribute("aria-live","polite");
+      const confirmPlan=document.createElement("button");confirmPlan.type="button";confirmPlan.dataset.calicoBuildConfirm="";confirmPlan.textContent="Построить · A";
+      const cancelPlan=document.createElement("button");cancelPlan.type="button";cancelPlan.dataset.calicoBuildCancel="";cancelPlan.textContent="Отмена · B";
+      planPanel.append(planInfo,confirmPlan,cancelPlan);
+      function clearPlan(){planCell=null;planRefresh=0;planMesh.visible=false;planPanel.hidden=true;}
+      function planData(){return planCell&&buildType?builds.plan(grid,items,buildType,planCell,window.BCMCalicoVoyageHost?.damage(session.shipId)?.electricalPower?.()??1):null;}
+      function showPlan(cell,slot){
+        planCell=cell;planSlot=slot;const p=planData();if(!p){clearPlan();return;}
+        planMesh.visible=true;planPanel.hidden=false;
+        planMaterial.color.setHex(p.valid?0x5ae4ff:0xff6262);planEdges.color.setHex(p.valid?0x79ecff:0xff8b81);
+        for(const [i,tile] of planMesh.children.entries()){
+          const c=p.cells[i];tile.visible=!!c;if(!c)continue;
+          tile.position.copy(pos(c.x,c.y));tile.position.y+=.17;tile.scale.set(cellX*.94,.28,cellZ*.94);
+        }
+        syncPlan();
+      }
+      function syncPlan(){
+        const p=planData();if(!p)return;
+        const actor=actors.find(a=>a.id===selected[planSlot]);
+        const warning=p.requiresPower?(p.powerWarning?" · Питание "+Math.round(p.power*100)+"% — нужен реактор":" · Питание требуется"):" · Без питания";
+        const text=buildNames[p.type]+" · "+p.cost+" лом (есть "+p.stock+")"+warning+
+          (!p.valid?" · Место занято / проход закрыт":p.missing?" · Не хватает "+p.missing+" лома":"");
+        if(planInfo.textContent!==text)planInfo.textContent=text;
+        confirmPlan.disabled=!p.valid||!actor||!!actor.carrying||actor.moving||!!construction.job(actor)||!!transport.task(actor);
+        planMaterial.color.setHex(p.valid?0x5ae4ff:0xff6262);planEdges.color.setHex(p.valid?0x79ecff:0xff8b81);
+      }
+      confirmPlan.onclick=()=>{
+        syncPlan();if(confirmPlan.disabled||!planCell)return;
+        const actor=actors.find(a=>a.id===selected[planSlot]);
+        const site=construction.place(actor,buildType,planCell);
+        if(site){clearPlan();buildType=null;status.textContent="Чертёж · доставка лома";canvas.focus({preventScroll:true});}
+        else status.textContent="Нельзя строить здесь / Crew занят";
+      };
+      cancelPlan.onclick=()=>{clearPlan();buildType=null;canvas.focus({preventScroll:true});status.textContent="Чертёж отменён";};
       const siteViews=new Map();
       function siteView(s){
         const def=builds.CATALOG[s.type],group=new T.Group(),ghost=new T.Group(),solid=new T.Group(),sprouts=[];
@@ -1508,10 +1556,7 @@
         // still allows a deliberate change of selection.
         if(buildType&&cell){
           if(!actor){status.textContent="Выбери свободного Crew";return;}
-          const site=construction.place(actor,buildType,cell);
-          if(site){buildType=null;status.textContent="Чертёж · доставка лома";}
-          else status.textContent="Нельзя строить здесь / Crew занят";
-          return;
+          showPlan(cell,slot);return;
         }
         const site=cell&&grid.sites.find(s=>s.cells.some(c=>c.x===cell.x&&c.y===cell.y));
         if(actor&&site?.type==="rack"&&site.status==="built"){
@@ -1656,7 +1701,7 @@
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
           ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),filterScreen:screen(g.filter.position),filterColor:g.filter.material.color.getHex(),filter:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFilterStatus?.(g.index),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
           repairCompartments:repairMarkers.map(({index,marker,cell})=>({...deck.compartmentDamage(window.BCMCalicoVoyageHost?.damage(session.shipId),index),markerVisible:!marker.hidden,screen:screen(pos(cell.x,cell.y))})),
-          buildType,buildMenuOpen:!buildMenu.hidden,sites:grid.sites.map(s=>({...s,stage:cropStage(s),ghost:siteViews.get(s.id)?.ghost.visible??true,screen:screen(pos(s.cell.x,s.cell.y))})),
+          buildType,buildMenuOpen:!buildMenu.hidden,buildPlan:planData(),sites:grid.sites.map(s=>({...s,stage:cropStage(s),ghost:siteViews.get(s.id)?.ghost.visible??true,screen:screen(pos(s.cell.x,s.cell.y))})),
           jobs:actors.map(a=>({id:a.id,phase:construction.job(a)?.phase??null,transport:transport.task(a)?.kind??null,target:transport.task(a)?.target??null})),
           simulationSeconds:construction.clock(),buildDiagnostics:grid.sites.map(s=>({id:s.id,...construction.diagnostics(s)})),
           resources:{glbLoads,liveMeshes,cargoViews:cargoViews.stats(),geometry:renderer.info.memory.geometries,textures:renderer.info.memory.textures},
@@ -1771,6 +1816,7 @@
         if(hero?.cell?.room&&hero.cell.room!==lastRoom){lastRoom=hero.cell.room;roomTitle.textContent=roomNames[lastRoom]||lastRoom;roomUntil=now+1500;roomTitle.hidden=false;}
         if(now>=roomUntil)roomTitle.hidden=true;
         syncSites();
+        if(planCell&&now>=planRefresh){syncPlan();planRefresh=now+250;}
         gridLines.visible=!!buildType||(!direct&&selected.some(Boolean));
         scene.updateMatrixWorld(true);syncCargo();scene.updateMatrixWorld(true);
         projectedFrames.clear();lastSnapshot=null;
@@ -1802,13 +1848,14 @@
           if(!buildMenu.hidden&&nav&&!navPressed){buildIndex=(buildIndex+nav+buildOptions.length)%buildOptions.length;buildOptions[buildIndex].focus({preventScroll:true});}
           navPressed=!!nav;
           const back=!!pad.buttons[1]?.pressed;if(back&&!backPressed){
-            if(buildType||!buildMenu.hidden){buildType=null;buildMenu.hidden=true;canvas.focus({preventScroll:true});}
+            if(buildType||!buildMenu.hidden){clearPlan();buildType=null;buildMenu.hidden=true;canvas.focus({preventScroll:true});}
             else {const a=actors.find(a=>a.id===selected[slot]);if(a){construction.cancel(a);transport.cancel(a);}if(direct)setDirect(false);else selected[slot]=null;menu.blur();}
             status.textContent="Приказ отменён";
           }backPressed=back;
           const down=!!pad.buttons[0]?.pressed;if(down&&!pressed){
             if(document.activeElement===menu){menu.click();return;}
             if(!buildMenu.hidden){buildOptions[buildIndex].click();}
+            else if(planCell){confirmPlan.click();}
             else if(document.activeElement===buildButton){toggleBuild();}
             else if(!direct){const r=canvas.getBoundingClientRect();pick(r.left+cx*r.width,r.top+cy*r.height,slot);}
           }pressed=down;

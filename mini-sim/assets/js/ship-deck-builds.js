@@ -14,12 +14,12 @@
 })(typeof window!=="undefined"?window:typeof globalThis!=="undefined"?globalThis:null,function(itemsApi){
   "use strict";
   const CATALOG=Object.freeze(Object.fromEntries(Object.entries({
-    hydro_bed:{width:2,height:1,scrap:3,seconds:6,growSeconds:30},
-    water_filter:{width:1,height:1,scrap:4,seconds:8,recipe:Object.freeze({input:null,cost:0,output:"water",quantity:1,seconds:18})},
-    workbench:{width:2,height:1,scrap:5,seconds:10,recipe:Object.freeze({input:"ore",cost:1,output:"scrap",quantity:2,seconds:8})},
+    hydro_bed:{width:2,height:1,scrap:3,seconds:6,growSeconds:30,powered:true},
+    water_filter:{width:1,height:1,scrap:4,seconds:8,powered:true,recipe:Object.freeze({input:null,cost:0,output:"water",quantity:1,seconds:18})},
+    workbench:{width:2,height:1,scrap:5,seconds:10,powered:true,recipe:Object.freeze({input:"ore",cost:1,output:"scrap",quantity:2,seconds:8})},
     bunk:{width:1,height:2,scrap:3,seconds:6},
     rack:{width:1,height:1,scrap:2,seconds:4},
-    turret_post:{width:2,height:2,scrap:8,seconds:16}
+    turret_post:{width:2,height:2,scrap:8,seconds:16,powered:true}
   }).map(([type,def])=>[type,Object.freeze(def)])));
   const bindings=new WeakMap();
   const validCell=c=>!!c&&Number.isSafeInteger(c.x)&&Number.isSafeInteger(c.y)&&c.x>=0&&c.y>=0;
@@ -82,6 +82,14 @@
     if(!preservesConnectivity(grid,before,after))return false;
     // At least one legal neighbouring work cell must remain after placement.
     return shape.some(p=>directions.some(([dx,dy])=>{const n=after.get((p.x+dx)+","+(p.y+dy));return n&&edge(grid,n,cells.get(key(p)));}));
+  }
+  // Read-only preview: topology and cost are the exact placement rules,
+  // power is a live warning (construction itself is manual).
+  function plan(grid,items,type,cell,power=1){
+    const def=CATALOG[type],cells=footprint(type,cell);if(!def||!cells)return null;
+    const stock=api().stockFromItems(items).scrap||0;
+    return {type,cell:copy(cell),cells,valid:canPlace(grid,items,type,cell),cost:def.scrap,stock,
+      missing:Math.max(0,def.scrap-stock),requiresPower:!!def.powered,powerWarning:!!def.powered&&power<.95,power};
   }
   function placeBlueprint(grid,items,type,cell){
     api().stockFromItems(items); // validate canonical collection before mutation
@@ -184,5 +192,5 @@
     if(recipe.input&&!consume(b.items,[item],recipe.cost))return null;
     b.items.push(output);site.harvestCount=n;return output;
   }
-  return Object.freeze({CATALOG,canPlace,placeBlueprint,restoreSites,isOccupied,workOn,plant,water,grow,harvest,manufacture});
+  return Object.freeze({CATALOG,canPlace,plan,placeBlueprint,restoreSites,isOccupied,workOn,plant,water,grow,harvest,manufacture});
 });

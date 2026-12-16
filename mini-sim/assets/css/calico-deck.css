@@ -145,3 +145,9 @@ dialog.bcm-calico-deck.bcm-calico-living-open {
 .bcm-calico-in-hold {visibility:hidden!important;pointer-events:none!important;}
 .calico-repair-marker {position:absolute;z-index:3;transform:translate(-50%,-115%);min-height:44px;padding:5px 9px;border:1px solid #ef8e6a;border-radius:5px;background:#431c19ec;color:#ffe1cf;font-size:12px;font-weight:700;pointer-events:auto;white-space:nowrap;}
 .calico-repair-marker[hidden] {display:none!important;}
+
+.calico-build-plan {position:absolute;z-index:5;left:12px;bottom:116px;width:min(290px,calc(100% - 24px));padding:8px;display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#10202bf5;border:1px solid #68a5b7;border-radius:6px;color:#e2eef0;}
+.calico-build-plan[hidden] {display:none!important;}
+.calico-build-plan p {grid-column:1/-1;margin:0;font-size:13px;line-height:1.35;}
+.calico-build-plan button {min-height:44px;border:1px solid #68a5b7;color:#e2eef0;background:#243944;}
+.calico-build-plan button:disabled {opacity:.45;}

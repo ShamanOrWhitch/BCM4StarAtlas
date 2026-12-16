@@ -9,6 +9,8 @@
 
 Формат: дата время — кто — пункт — SHA — ассерты до/после — что видно в игре — дальше.
 
+- 2026-12-16 — Dr GPT — C3 0.17.467: 6 вариантов, отдельный размещаемый 3D-план с footprint/topology, стоимостью, запасом и предупреждением от electricalPower; подтверждение A/тап, отмена B/тап; до подтверждения нет резерва, расхода и задания. Старые physical build orders сохранены. 45/45 native, Chromium полный сценарий запущен, кадры C3 добавлены. Tower/audio untouched.
+
 - 2026-12-16 — Dr GPT — T2 0.17.466: общая карта отсека и объект ShipDamage, вход по маркеру/X, тот же пилот и его GLB-аватар, ремонт в трюме и возврат на палубу. Реальные Chromium mouse/touch/gamepad PASS 266.67→320 HP, toolkits 100→47; 12 кадров. Исправлен colony pageerror при отсутствии героя; full C1 duct PASS, C2 desktop/touch manufacture PASS, 96/96 native. Targeted workflow загружает кадры. Плавный V1 и груз T3 ещё отдельно. AUDIO FREEZE; Tower не тронут.
 
 - 2026-12-16 — Dr GPT — C2 0.17.465: 6 отдельных визуалов груза, 4 существующих GLB (включая crate) + собственные геометрии пайка/банки. Сохранили общий stock и socket, pooled view меняет шаблон без GLB повторной загрузки; имена только при наведении/близости/в руках. 61/61 штатных Node; desktop кадр cargo есть; расширенная manufacture probe проверяет модели, pickup/drop и неизменный stock. C1 direct-only 3/3 локально на точном tree 0.17.464. Duct full timeout отдельно открыт.

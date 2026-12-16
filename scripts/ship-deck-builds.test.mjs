@@ -80,3 +80,15 @@ test("hydroponics spends delivered water, dry growth is zero and harvest creates
   assert.equal(B.plant(site,"greens"),true);assert.equal(B.grow(site,30),false);assert.equal(B.water(site,water),true);
   assert.equal(B.grow(site,30),true);const second=B.harvest(site);assert.notEqual(second.id,food.id);assert.equal(I.stockFromItems(f.items).food,2);assert.equal(I.stockFromItems(f.items).water,0);
 });
+
+test("C3 hologram is read-only, priced, topology checked and warns only powered devices",()=>{
+  const f=fixture(),cell=pos(0,2);
+  f.items.push(I.createItem({id:"scrap-source",type:"scrap",quantity:2,cell:pos(0,0)}));
+  const before=JSON.stringify(f),preview=B.plan(f.grid,f.items,"hydro_bed",cell,0);
+  assert.equal(preview.valid,true);assert.equal(preview.cost,3);assert.equal(preview.missing,1);assert.equal(preview.powerWarning,true);
+  assert.deepEqual(preview.cells,[pos(0,2),pos(1,2)]);assert.equal(JSON.stringify(f),before);
+  assert.equal(B.plan(f.grid,f.items,"rack",cell,0).powerWarning,false);
+  assert.equal(B.plan(f.grid,f.items,"hydro_bed",cell,1).powerWarning,false);
+  assert.equal(B.plan(f.grid,f.items,"rack",pos(3,1),1).valid,false);
+  assert.ok(B.placeBlueprint(f.grid,f.items,"hydro_bed",cell));assert.equal(B.plan(f.grid,f.items,"hydro_bed",cell,1).valid,false);
+});
