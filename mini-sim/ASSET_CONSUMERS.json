@@ -2511,7 +2511,7 @@
     {
       "id": "STATION-MIK-SWEEP-QA",
       "status": "stock",
-      "reason": "0.17.403 exact source-derived 2957-triangle candidate; offline quality gate passed, actual Chromium visual acceptance 49706506222 pending. Do not register as runtime consumer until accepted; then replace this exact stock record with live consumer.",
+      "reason": "0.17.407 exact source-derived 2965-triangle candidate; previous Chromium rejected reverse coverage, repaired geometry passes 81 CPU perspective samples; new Chromium acceptance pending. Do not register as runtime consumer until accepted; then replace this exact stock record with live consumer.",
       "files": [
         "mini-sim/assets/mesh/ships/lod/mik_emerald_off_sweep_candidate.glb"
       ]

@@ -38,7 +38,7 @@ const KITS = [
   { tool: "race-hazards", out: true, paths: [`${lib}/race_hazards`] },
   { tool: "race-landmark", out: true, paths: [`${lib}/race_landmark`] },
   { tool: "race-gates", out: true, paths: [`${lib}/race_gates`] },
-  { tool: "ship-lod", out: true, sources: true, maxTriangles: 3000, paths: ["mini-sim/assets/mesh/ships/lod"] },
+  { tool: "ship-lod", out: true, sources: true, maxTriangles: 3000, paths: ["mini-sim/assets/mesh/ships/lod"], archivePaths: ["art/qa/station-lod/mik_emerald_off_rejected.glb"] },
 ];
 
 const walk = (base, rel) => {
@@ -71,6 +71,12 @@ for (const kit of KITS) {
         mkdirSync(dirname(join(tmp, helper)), { recursive: true });
         copyFileSync(join(root, helper), join(tmp, helper));
       }
+      if (kit.tool === "ship-lod") {
+        for (const helper of ["mik-sweep.mjs","reference-render.mjs"]) {
+          const f = `tools/ship-lod/${helper}`;
+          copyFileSync(join(root,f),join(tmp,f));
+        }
+      }
       for (const args of kit.runs || [[tmp]]) {
         const started = Date.now();
         console.log(`[asset rebuild] start ${kit.label || kit.tool}`);
@@ -78,7 +84,7 @@ for (const kit of KITS) {
           env: kit.sources ? { ...process.env, SHIP_LOD_SOURCE_DIR: root } : process.env });
         console.log(`[asset rebuild] done ${kit.label || kit.tool}: ${Date.now()-started} ms`);
       }
-      for (const p of kit.paths) {
+      for (const p of [...kit.paths,...(kit.archivePaths||[])]) {
         const committed = walk(root, p).sort();
         const built = walk(tmp, p).sort();
         assert.ok(committed.length > 0, `${p} is committed`);
