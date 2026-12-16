@@ -9,6 +9,8 @@
 
 Формат: дата время — кто — пункт — SHA — ассерты до/после — что видно в игре — дальше.
 
+- 2026-12-16 — Dr GPT — T2 0.17.466: общая карта отсека и объект ShipDamage, вход по маркеру/X, тот же пилот и его GLB-аватар, ремонт в трюме и возврат на палубу. Реальные Chromium mouse/touch/gamepad PASS 266.67→320 HP, toolkits 100→47; 12 кадров. Исправлен colony pageerror при отсутствии героя; full C1 duct PASS, C2 desktop/touch manufacture PASS, 96/96 native. Targeted workflow загружает кадры. Плавный V1 и груз T3 ещё отдельно. AUDIO FREEZE; Tower не тронут.
+
 - 2026-12-16 — Dr GPT — C2 0.17.465: 6 отдельных визуалов груза, 4 существующих GLB (включая crate) + собственные геометрии пайка/банки. Сохранили общий stock и socket, pooled view меняет шаблон без GLB повторной загрузки; имена только при наведении/близости/в руках. 61/61 штатных Node; desktop кадр cargo есть; расширенная manufacture probe проверяет модели, pickup/drop и неизменный stock. C1 direct-only 3/3 локально на точном tree 0.17.464. Duct full timeout отдельно открыт.
 
 - 2026-12-16 — Dr GPT — C1 follow-up 0.17.464: локальный Chromium RED (WASD стопорил window guard) → кадры входа и переход pilot мостик → лазарет после fix; 46/46 native deck tests. Сенсорный D-pad, R3/видимая кнопка режимов, фоновое меню не перехватывает pad. Проба всех устройств и полный duct CI остаются на проверке.

@@ -105,6 +105,7 @@
   let source = "start";
   let openedBy = null;
   let pausedApi = null;
+  let inHold=false;
   let launchAfterClose = false;
   let warpAfterClose = false;
   let language = text.ru;
@@ -118,12 +119,30 @@
     session, shipName: shipForVoyage().name,
     english: () => language === text.en,
     powered: () => core.readiness(soloState).ready,
-    preflightActive: () => dialog.open && !network && (!livingPanel.hidden || !voyagePanel.hidden),
+    paused:()=>inHold,
+    preflightActive: () => !inHold && dialog.open && !network && (!livingPanel.hidden || !voyagePanel.hidden),
     helm: () => { launchAfterClose = true; dialog.close(); },
     warp: () => { warpAfterClose = true; dialog.close(); }
   });
 
-  const mountLiving = () => session && window.BCMCalicoVoyage?.mountLivingDeck(livingPanel,session,{menu:()=>showTab("voyage"),storage});
+  function openRepairHold(entry){
+    if(inHold||!dialog.open||network||livingPanel.hidden||!window.BCMHullDive?.open||
+       !window.BCMCalicoVoyageHost?.damage(entry.shipId)||document.getElementById("bcm-hull-dive"))return false;
+    inHold=true;dialog.classList.add("bcm-calico-in-hold");dialog.inert=true;
+    living.show(false);session.suspend();
+    const restore=result=>{
+      if(!inHold)return;
+      inHold=false;dialog.classList.remove("bcm-calico-in-hold");dialog.inert=false;
+      if(result?.shipId===entry.shipId&&result.crewId===entry.crewId)living.returnFromHold(result);
+      if(dialog.open){living.show(true);}
+    };
+    try{
+      window.BCMHullDive.open(restore,entry);
+      if(!document.getElementById("bcm-hull-dive")){restore(null);return false;}
+      return true;
+    }catch(error){window.BCMHullDive.close?.();restore(null);console.error("Calico repair hold",error);return false;}
+  }
+  const mountLiving = () => session && window.BCMCalicoVoyage?.mountLivingDeck(livingPanel,session,{menu:()=>showTab("voyage"),hold:openRepairHold,storage});
   let voyage = mountVoyage();
   let living = mountLiving();
   window.BCMCalicoLivingQA = () => living?.snapshot();
@@ -410,6 +429,7 @@
 
   window.addEventListener("keydown", (event) => {
     // Hull Dive handles U in the capture phase even while flight is paused.
+    if(inHold)return;
     if(dialog.open && dialog.classList.contains("bcm-calico-living-open")){
       if(event.code==="Escape"){event.preventDefault();event.stopImmediatePropagation();dialog.close();return;}
       // Route hero input before the flight guard stops propagation.
@@ -432,7 +452,7 @@
     open(flightEntry);
   }, true);
   document.addEventListener("click", (event) => {
-    if (dialog.open && !dialog.contains(event.target)) {
+    if (dialog.open && !dialog.contains(event.target) && !(inHold&&event.target.closest?.("#bcm-hull-dive"))) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }
@@ -443,6 +463,7 @@
     // Native dialog.close() queues its close event. A quick reopen may already
     // own a new pause and visible voyage by the time the old event arrives.
     if (dialog.open) return;
+    if(inHold)window.BCMHullDive?.close?.();
     cancelPanelSpring();
     dialog.classList.remove("bcm-calico-living-open");
     pausedApi?.pauseForWarp(false);

@@ -200,8 +200,11 @@
 
   // Player entry is owned by the flight host (U/R3), which sets its hullOpen state before calling this view.
   // The complete open / repair / close round trip uses that entry in scripts/hold-repair-probe.mjs.
-  function open(onClose) {
+  function open(onClose,entry=null) {
     if (document.getElementById("bcm-hull-dive")) return;
+    const fromCalico=!!entry;
+    if(fromCalico&&(!Number.isInteger(entry.room)||!rooms[entry.room]||
+      entry.shipId!==core()?.shipInfo?.().id||!window.BCMCalicoVoyageCore?.rosterFor(entry.shipId).some(r=>r.id===entry.crewId)))return;
     const THREE = window.THREE;
     const en = window.BCMDialogue?.language === "en";
     const say = (ru, english) => en ? english : ru;
@@ -237,6 +240,19 @@
       '<span data-hull-crew></span>' +
       '<span data-hull-hint hidden style="display:none"></span></div>' +
       '<style>#bcm-hull-dive [data-hull-controls] button{touch-action:none;min-height:38px;min-width:38px;padding:5px 9px;border:1px solid #46667b;border-radius:8px;background:rgba(16,32,44,.94);color:#e7eef2;font-weight:700}#bcm-hull-dive [data-hull-controls] button.is-active{background:#294b60;border-color:#7bd9ee}#bcm-hull-dive canvas{display:block;width:100%;height:100%;touch-action:none}@media(max-width:620px){#bcm-hull-dive{width:min(58vw,320px)!important;height:min(48vh,280px)!important;min-width:220px!important;min-height:210px!important;right:6px!important;bottom:6px!important}#bcm-hull-dive [data-hull-controls]{left:4px;right:4px;bottom:38px;gap:3px}#bcm-hull-dive [data-hull-controls] button{font-size:10px;padding:4px 6px;min-height:32px;min-width:30px}}@media(min-width:1000px){#bcm-hull-dive [data-hull-controls]{left:50%;right:auto;transform:translateX(-50%);width:calc(100% - 20px)}}</style>';
+    if(fromCalico){
+      root.dataset.calicoRepair="";root.dataset.calicoRepairRoom=String(entry.room);
+      root.dataset.calicoCrew=entry.crewId;root.dataset.calicoShip=entry.shipId;
+      const style=document.createElement("style");style.textContent=`
+        #bcm-hull-dive[data-calico-repair]{inset:0!important;width:100vw!important;height:100dvh!important;min-width:0!important;min-height:0!important;border:0;border-radius:0}
+        #bcm-hull-dive[data-calico-repair] [data-hull-controls] button{min-width:44px;min-height:44px}
+        #bcm-hull-dive[data-calico-repair] [data-hull-header]>div>div:first-child{display:block;font-size:12px}
+        #bcm-hull-dive[data-calico-repair] [data-hull-exit]{min-height:44px!important}
+        #bcm-hull-dive[data-calico-repair] [data-hull-crew]{display:inline}
+        #bcm-hull-dive[data-calico-repair] [data-hull-controls]{bottom:70px!important}
+        #bcm-hull-dive[data-calico-repair] [data-hull-flight],#bcm-hull-dive[data-calico-repair] [data-hull-ammo]{display:none}
+      `;root.append(style);
+    }
     document.body.appendChild(root);
 
     const view = root.querySelector("[data-hull-view]");
@@ -249,9 +265,9 @@
     const hazardsEl = root.querySelector("[data-hull-hazards]");
     const exitButton = root.querySelector("[data-hull-exit]");
     const device = window.BCMInputDevice;
-    let resizeCabinView = null;
+    let resizeCabinView = null, updateCabinFocus=null;
     function updateExitHint() {
-      const prefix = say("НАЗАД В ПОЛЁТ", "BACK TO FLIGHT");
+      const prefix = fromCalico?say("НАЗАД НА ПАЛУБУ","BACK TO DECK"):say("НАЗАД В ПОЛЁТ", "BACK TO FLIGHT");
       const kind = device?.kind ?? (window.matchMedia?.("(pointer: coarse)").matches ? "touch" : "pointer");
       const changed = root.dataset.hullInput !== kind;
       root.dataset.hullInput = kind;
@@ -273,7 +289,7 @@
       entry?.displayName || entry?.crewName || entry?.name ||
       (entry?.mint ? String(entry.mint).slice(0, 8) + "…" : "Crew " + (index + 1))
     ).slice(0, 28);
-    const players = [
+    const players = fromCalico?[{x:(rooms[entry.room].x0+rooms[entry.room].x1)/2,y:floor+.42,facing:1,sprite:null,texture:null,crew:entry.profile||null,name:entry.name||entry.crewId}]:[
       { x: -4.75, y: floor + 0.42, facing: 1, sprite: null, texture: null, crew: crewSelection[0] || null, name: crewName(crewSelection[0], 0) },
       { x: 4.75, y: floor + 0.42, facing: -1, sprite: null, texture: null, crew: crewSelection[1] || null, name: crewName(crewSelection[1], 1) }
     ].slice(0, window.BCMMiniCrewSelection?.maxPlayers === 1 ? 1 : 2);
@@ -282,7 +298,7 @@
     const selectionShip=window.BCMMiniCrewSelection?.shipId;
     const voyageCore=window.BCMCalicoVoyageCore;
     for(const player of players){
-      const id=survivalShip&&survivalShip===selectionShip&&player.crew
+      const id=fromCalico?entry.crewId:survivalShip&&survivalShip===selectionShip&&player.crew
         ?voyageCore?.crewSeatId?.(survivalShip,player.crew.shipSeat,player.crew.shipDuty):null;
       player.survival=id?core()?.claimCrewSurvival?.(id):null;
       player.recovering=false;player.climbing=false;player.vy=0;
@@ -356,7 +372,7 @@
       }
       root.remove();
       window.BCMHullHelmState = { engaged: false, thrust: 0, yaw: 0 };
-      if (typeof onClose === "function") onClose();
+      if (typeof onClose === "function") onClose(fromCalico?{shipId:entry.shipId,crewId:entry.crewId,room:roomAt(players[0].x),x:players[0].x}:undefined);
     }
     exitButton.addEventListener("click", finish);
 
@@ -472,6 +488,7 @@
     // Crew 1 starts at the helm. Ownership can move to any Crew at the helm station.
     // X releases/reclaims it; the helm icon and gamepad LB use the same handoff.
     let helmOwner = 0;
+    if(fromCalico)helmOwner=-1;
     // Owner 30.11.2026: "отдельный пост на корабле для оружия, для управления и для щитов, чтобы персонажи внутри
     // трюма сами выбирали". A crew member takes a post with X at it and leaves it with X; while at a post the
     // movement controls work the post: the gunner aims, the shields crew chooses the compartment to cover.
@@ -481,6 +498,7 @@
     const shieldEdge = [false, false];
     const POST_NAMES = { radar: say("радар", "radar"), gun: say("орудие", "gun"), shields: say("щиты", "shields") };
     const ROOM_NAMES = rooms.map((r,i)=>{const s=window.BCMCalicoDeckCore?.holdDressing(i);return s?say(s.ru,s.en):r.name;});
+    if(fromCalico)root.querySelector("[data-hull-header] > div > div").textContent=ROOM_NAMES[entry.room];
     const STATIONS = [
       { id: "helm", x0: -5.2, x1: -3.95, at: -4.75, name: say("ШТУРВАЛ", "HELM") },
       { id: "radar", x0: -3.55, x1: -2.25, at: -2.9, name: say("РАДАР", "RADAR") },
@@ -508,7 +526,7 @@
     window.BCMHullDive.kit = () => ({ name: kitName, sprites: Object.keys(kitSprites), hiddenBoxes: stationProps.filter((m) => !m.visible).length, plates: plateDressing ? plateDressing.current() : {},sections:sectionTiles.map(s=>({id:s.id,room:s.room,floor:s.floor,wall:s.wall,floorLoaded:!!s.floorMat.map,wallLoaded:!!s.wallMat.map})) });
     // Read only, for QA and the HUD: where each crew member stands and what they hold.
     window.BCMHullDive.crew = () => players.map((player, index) => ({
-      x: +player.x.toFixed(2), y:+player.y.toFixed(2), climbing:!!player.climbing, station: stationAt(player),
+      x: +player.x.toFixed(2), y:+player.y.toFixed(2), crewId:fromCalico?entry.crewId:null, room:roomAt(player.x), climbing:!!player.climbing, station: stationAt(player),
       holds: helmOwner === index ? "helm" : postOf(index),
     }));
     /** X: leave the station held, or take the free station of the zone stood in. True when something happened. */
@@ -599,6 +617,7 @@
       return true;
     }
     let pilotMode = true;
+    if(fromCalico)pilotMode=false;
     let helmToggleWasDown = [false, false];
     let enginePower = 0;
     let flightHeading = 0;
@@ -866,14 +885,18 @@
         const TOP_PX = Math.max(24, header.bottom - bounds.top + 4);
         const BOTTOM_PX = Math.max(20, bounds.bottom - footer.top + 4,
           root.dataset.hullInput === "touch" ? bounds.bottom - controls.top + 4 : 0);
-        const Y0 = floor - 0.2, Y1 = 2.1, X = 6.45;    // physical cabin, not a synthetic gun target lane
+        const Y0 = floor - 0.2, Y1 = 2.1, X = fromCalico&&width<650?2.65:6.45;    // physical cabin, not a synthetic gun target lane
         const band = Math.max(60, height - TOP_PX - BOTTOM_PX);
         const upp = Math.max((Y1 - Y0) / band, (2 * X) / width);
         const mid = (Y0 + Y1) / 2;
         camera.top = mid + band * upp / 2 + TOP_PX * upp;
         camera.bottom = camera.top - height * upp;
-        camera.left = -width * upp / 2;
-        camera.right = width * upp / 2;
+        const half=width*upp/2;
+        updateCabinFocus=()=>{
+          const center=fromCalico&&half<6.45?Math.max(-6.45+half,Math.min(6.45-half,players[0].x)):0;
+          camera.left=center-half;camera.right=center+half;camera.updateProjectionMatrix();
+        };
+        updateCabinFocus();
         camera.updateProjectionMatrix();
         renderer.setSize(width, height, false);
       };
@@ -1124,7 +1147,11 @@
         for(const limb of player.legs||[])limb.material.depthTest=false;
       };
       players.forEach((player, index) => {
-        if (player.crew && player.crew.image) {
+        if(fromCalico&&entry.avatarCanvas){
+          const texture=setCrewTextureColorSpace(THREE,new THREE.CanvasTexture(entry.avatarCanvas));
+          texture.userData={bcmCutoutReady:true,bcmCutoutFeetPadRatio:0};
+          addCrewSprite(player,index,texture);
+        }else if (player.crew && player.crew.image) {
           makeCrewTexture(THREE, player.crew)
             .then((texture) => addCrewSprite(player, index, texture))
             .catch((error) => {
@@ -1141,7 +1168,7 @@
         const w = view.clientWidth || window.innerWidth;
         const h = view.clientHeight || window.innerHeight;
         if (renderer.domElement.width !== Math.floor(w * renderer.getPixelRatio())) renderer.setSize(w, h);
-        renderer.render(scene, camera);
+        updateCabinFocus?.();renderer.render(scene, camera);
       };
       root._paint = paint;
 

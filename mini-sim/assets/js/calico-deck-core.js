@@ -177,6 +177,23 @@
     if(room)return ["nose","hold","stern"].indexOf(room);
     return c.y<=6?0:c.y<=10?1:2;
   }
+  function compartmentDamage(damage,index){
+    const ship=damage?.ship?.(),room=ship?.rooms?.[index];
+    if(!room||!HOLD_SECTIONS[index])return null;
+    const parts=ship.parts.filter(p=>p.room===index&&p.kind==="plate");
+    const integrity=parts.length?parts.reduce((n,p)=>n+p.condition,0)/parts.length:100;
+    const breach=parts.some(p=>p.breach>0&&!p.patched);
+    const fire=room.fire||0,water=room.water||0;
+    return {index,integrity,breach,fire,water,damaged:integrity<99.99||breach||fire>.015||water>.015};
+  }
+  function holdReturnCell(index,previous,blocked=()=>false){
+    if(!HOLD_SECTIONS[index])return null;
+    if(previous&&compartment(previous)===index&&!blocked(previous))return walkCell(previous.x,previous.y);
+    const rooms=HOLD_SECTIONS[index].rooms;
+    const candidates=rooms.flatMap(room=>WALK_CELLS.filter(c=>c.room===room&&!blocked(c)));
+    const anchor=roomCell(rooms[0]);
+    return candidates.sort((a,b)=>Math.abs(a.x-anchor.x)+Math.abs(a.y-anchor.y)-Math.abs(b.x-anchor.x)-Math.abs(b.y-anchor.y))[0]||null;
+  }
   function hatchIndex(from,to){
     if(!from||!to||Math.abs(from.x-to.x)+Math.abs(from.y-to.y)!==1)return -1;
     const a=compartment(walkCell(from.x,from.y)),b=compartment(walkCell(to.x,to.y));
@@ -218,6 +235,7 @@
     }).filter(Boolean);
   }
   // Direct input requests a single cardinal edge, not a BFS detour.
+  function followedActor(actors,direct,id){return direct&&id?actors.find(a=>a.id===id)||null:null;}
   function manualDirection(x,y){
     if(!Number.isFinite(x)||!Number.isFinite(y)||Math.max(Math.abs(x),Math.abs(y))<.18)return null;
     return Math.abs(x)>Math.abs(y)?[Math.sign(x),0]:[0,Math.sign(y)];
@@ -381,7 +399,7 @@
   root.BCMCalicoDeckCore = Object.freeze({
     DECK_FINISH,ROOM_DRESSING,HOLD_SECTIONS,holdDressing,roomDressing,roomTileUV,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,pressureArrow,
     DECK_PROPS,DECK_PROP_FILES,CARGO_VISUALS,cargoVisual,propBlocked,livingCameraSpan,crewScreenScale,
-    WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,compartment,hatchIndex,passageOpen,walkPath,createWalkCrew,manualDirection,manualStep,orderWalk,stepWalk,
+    WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,compartment,compartmentDamage,holdReturnCell,hatchIndex,passageOpen,walkPath,createWalkCrew,followedActor,manualDirection,manualStep,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare
   });
 })(typeof window !== "undefined" ? window : globalThis);

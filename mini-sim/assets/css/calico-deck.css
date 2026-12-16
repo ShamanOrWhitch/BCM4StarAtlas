@@ -141,3 +141,7 @@ dialog.bcm-calico-deck.bcm-calico-living-open {
 .calico-hero-pad button {width:44px;height:44px;padding:0;background:#10202bbd;border:1px solid #5d9caf;color:#e3f4f5;font-size:21px;touch-action:none;}
 .calico-hero-pad button:first-child {grid-column:2;}.calico-hero-pad button:nth-child(2) {grid-column:1;}
 @media (pointer:coarse) { .bcm-calico-living-open .calico-hero-pad:not([hidden]) {display:grid;} }
+
+.bcm-calico-in-hold {visibility:hidden!important;pointer-events:none!important;}
+.calico-repair-marker {position:absolute;z-index:3;transform:translate(-50%,-115%);min-height:44px;padding:5px 9px;border:1px solid #ef8e6a;border-radius:5px;background:#431c19ec;color:#ffe1cf;font-size:12px;font-weight:700;pointer-events:auto;white-space:nowrap;}
+.calico-repair-marker[hidden] {display:none!important;}

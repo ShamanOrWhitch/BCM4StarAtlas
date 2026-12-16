@@ -301,3 +301,27 @@ test("direct hero: one cardinal edge, no detour through walls, closed hatch or o
  assert.equal(a.cell.door,true);assert.equal(a.cell.y,4);
  assert.equal(D.manualStep(a,1,0),false,"no diagonal or path detour at hatch");
 });
+
+
+test("T2 shared compartment damage and return mapping identify physical plates without a second damage state",()=>{
+ const scope={};vm.runInNewContext(src,scope);const D=scope.BCMCalicoDeckCore;
+ const ship={rooms:[{fire:0,water:0},{fire:.4,water:.3},{fire:0,water:0}],parts:[
+  {kind:"plate",room:0,condition:35,breach:.2,patched:false},{kind:"plate",room:0,condition:100,breach:0},
+  {kind:"plate",room:1,condition:100,breach:0},{kind:"plate",room:2,condition:100,breach:0}]};
+ const damage={ship:()=>ship};
+ assert.equal(D.compartmentDamage(damage,0).breach,true);assert.equal(D.compartmentDamage(damage,0).integrity,67.5);
+ assert.equal(D.compartmentDamage(damage,1).damaged,true);assert.equal(D.compartmentDamage(damage,2).damaged,false);
+ ship.parts[0].condition=100;ship.parts[0].breach=0;
+ assert.equal(D.compartmentDamage(damage,0).damaged,false);
+ const start=D.roomCell("bridge");assert.equal(D.holdReturnCell(0,start),start);
+ const end=D.holdReturnCell(2,start,c=>c.x===2&&c.y===12);assert.equal(D.compartment(end),2);assert.notEqual(end,start);
+ assert.equal(D.holdReturnCell(1,start,()=>true),null);
+});
+
+
+test("C1 colony mode must return a nullable hero, never a false value that crashes room lookup",()=>{
+ const scope={};vm.runInNewContext(src,scope);const D=scope.BCMCalicoDeckCore,actors=D.createWalkCrew([{id:"pilot",room:"bridge"}]);
+ assert.equal(D.followedActor(actors,true,"pilot"),actors[0]);assert.equal(D.followedActor(actors,false,"pilot"),null);
+ assert.equal(D.followedActor(actors,true,"absent"),null);assert.equal(D.followedActor(actors,true,null),null);
+ assert.equal(D.followedActor(actors,false,"pilot")?.cell?.room,undefined);
+});

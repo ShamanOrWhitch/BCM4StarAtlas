@@ -1,0 +1,76 @@
+#!/usr/bin/env node
+// T2: actual damage -> direct deck entry -> repair hold -> same deck.
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+import {mkdir,writeFile} from "node:fs/promises";
+const root=new URL("../",import.meta.url);
+const {chromium}=createRequire(new URL("tools/minisim-qa/package.json",root))("playwright");
+const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
+const out=new URL(".qa-artifacts/calico-hold-repair/",root);await mkdir(out,{recursive:true});
+const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,executablePath:process.env.BCM_QA_CHROMIUM_EXECUTABLE||undefined,args:["--enable-unsafe-swiftshader"]});
+const report={status:"FAIL",devices:[]};let page=null;
+try{
+ const requested=process.env.BCM_QA_REPAIR_DEVICE||"all";
+ for(const device of (requested==="all"?["mouse","touch","gamepad"]:[requested])){
+  report.stage=device+":entry";
+  page=await browser.newPage(device==="touch"?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:820}});
+  const errors=[];page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(90000);
+  await page.route("**/*",r=>new URL(r.request().url()).origin!==url.origin||r.request().resourceType()==="media"?r.abort():r.continue());
+  if(device==="gamepad")await page.addInitScript(()=>{
+   const p=window.__repairPad={connected:true,axes:[0,0,0,0],button:-1};Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>[{index:0,id:"T2 standard gamepad",connected:true,mapping:"standard",axes:p.axes,buttons:Array.from({length:17},(_,i)=>({pressed:i===p.button,value:Number(i===p.button)}))}]});
+  });
+  const pad=async n=>page.evaluate(n=>window.__repairPad.button=n,n);
+  const press=async n=>{await pad(n);await page.waitForTimeout(230);await pad(-1);await page.waitForTimeout(230);};
+  await page.goto(url.href,{waitUntil:"domcontentloaded"});
+  const entry=page.locator('[data-calico-entry="start"]');
+  if(device==="touch")await entry.tap();else if(device==="mouse")await entry.click();else{
+   await page.waitForFunction(()=>!!document.querySelector(".bcm-mini-sim-mode-menu .bcm-gamepad-focused"));
+   for(let i=0;i<20&&!(await entry.evaluate(e=>e.classList.contains("bcm-gamepad-focused")));i++)await press(13);
+   assert.ok(await entry.evaluate(e=>e.classList.contains("bcm-gamepad-focused")));await press(0);
+  }
+  await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.actors.length>=2);
+  const initial=await page.evaluate(()=>{
+   const q=window.BCMCalicoLivingQA(),D=window.BCMShipDamage;
+   D.cargo().toolkits=100;D.hit({z:-1,power:50,side:"low"});D.hit({z:-1,power:50,side:"low"});D.save();
+   window.__repairShip=D.ship();
+   return {ship:q.sessionShipId,id:q.selected[0],stock:q.stock,hp:D.hp(),breach:D.part("nose-low").breach};
+  });
+  assert.ok(initial.breach>0);
+  const marker=page.locator('[data-calico-repair-room="0"]');await marker.waitFor({state:"visible"});
+  await page.screenshot({path:new URL(device+"-01-deck-breach.png",out).pathname});
+  report.stage=device+":hold";
+  if(device==="mouse")await marker.click();else if(device==="touch")await marker.tap();else await press(2);
+  await page.waitForFunction(()=>document.querySelector("#bcm-hull-dive[data-calico-repair]")?.dataset.calicoRepairRoom==="0"&&window.BCMHullDive?.crew?.()?.length===1);
+  const hold=await page.evaluate(()=>({crew:window.BCMHullDive.crew()[0],shipsame:window.BCMShipDamage.ship()===window.__repairShip,ship:document.querySelector("#bcm-hull-dive").dataset.calicoShip}));
+  assert.equal(hold.ship,initial.ship);assert.equal(hold.crew.crewId,initial.id);assert.equal(hold.crew.room,0);assert.equal(hold.crew.holds,null);assert.ok(hold.shipsame);
+  await page.waitForFunction(()=>document.querySelector("#bcm-hull-dive canvas")?.width>0&&window.BCMHullDive.partScreen?.("nose-low")?.visible);
+  await page.screenshot({path:new URL(device+"-02-hold-breach.png",out).pathname});
+  report.stage=device+":repair";
+  let release;
+  if(device==="mouse"){await page.keyboard.down("f");release=()=>page.keyboard.up("f");}
+  else if(device==="gamepad"){await pad(0);release=()=>pad(-1);}
+  else{
+   const repair=page.locator('[data-hull-control="repair"]');await repair.waitFor({state:"visible"});
+   const bounds=await repair.boundingBox();const cdp=await page.context().newCDPSession(page);
+   await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2}]});
+   release=()=>cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  }
+  try{
+   await page.waitForFunction(()=>{const p=document.querySelector("[data-hull-repair-progress]");return p&&!p.hidden&&p.dataset.part==="nose-low"&&p.value>0;});
+   await page.screenshot({path:new URL(device+"-03-welding.png",out).pathname});
+   await page.waitForFunction(()=>{const p=window.BCMShipDamage.part("nose-low");return p.breach===0&&p.condition>=100;});
+  }finally{await release();}
+  const repaired=await page.evaluate(()=>({hp:window.BCMShipDamage.hp(),kits:window.BCMShipDamage.cargo().toolkits,breach:window.BCMShipDamage.part("nose-low").breach}));
+  assert.ok(repaired.hp>initial.hp&&repaired.kits<100);assert.equal(repaired.breach,0);
+  report.stage=device+":return";
+  if(device==="gamepad")await press(11);else if(device==="touch")await page.locator("[data-hull-exit]").tap();else await page.locator("[data-hull-exit]").click();
+  await page.waitForFunction(()=>!document.querySelector("#bcm-hull-dive")&&window.BCMCalicoLivingQA?.()?.actors?.length>=2);
+  const after=await page.evaluate(()=>{const q=window.BCMCalicoLivingQA();return {same:window.BCMShipDamage.ship()===window.__repairShip,ship:q.sessionShipId,selected:q.selected[0],stock:q.stock,rooms:q.repairCompartments,hp:window.BCMShipDamage.hp()};});
+  assert.ok(after.same);assert.equal(after.ship,initial.ship);assert.equal(after.selected,initial.id);assert.deepEqual(after.stock,initial.stock);assert.equal(after.hp,repaired.hp);
+  assert.equal(after.rooms[0].integrity,100);assert.equal(after.rooms[0].breach,false);assert.equal(after.rooms[0].markerVisible,false);assert.deepEqual(errors,[]);
+  await page.screenshot({path:new URL(device+"-04-repaired-deck.png",out).pathname});
+  report.devices.push({device,initial,hold,repaired,after,errors});await page.close();page=null;
+ }
+ report.status="PASS";report.stage="complete";
+}catch(e){report.failure=String(e.stack||e);if(page){try{report.diagnostics=await page.evaluate(()=>({hold:window.BCMHullDive?.crew?.(),q:window.BCMCalicoLivingQA?.(),part:window.BCMShipDamage?.part("nose-low"),status:document.querySelector("[data-hull-status]")?.textContent}));await page.screenshot({path:new URL("failure.png",out).pathname});}catch(error){report.diagnosticError=String(error);}}}
+finally{await browser.close();await writeFile(new URL("report.json",out),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}

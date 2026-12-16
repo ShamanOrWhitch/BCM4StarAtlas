@@ -9,11 +9,11 @@ const {chromium}=createRequire(new URL("tools/minisim-qa/package.json",root))("p
 const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
 const out=new URL(".qa-artifacts/calico-manufacture/",root);await mkdir(out,{recursive:true});
 const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,executablePath:process.env.BCM_QA_CHROMIUM_EXECUTABLE||undefined,args:["--enable-unsafe-swiftshader"]});
-const report={status:"FAIL",devices:[]};
+const report={status:"FAIL",devices:[]};let activePage=null;
 try{
  for(const phone of [false,true]){
   const page=await browser.newPage(phone?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:820}});
-  const errors=[];page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(60000);
+  activePage=page;const errors=[];page.on("pageerror",e=>{errors.push(e.message);if(errors.length===1)console.error("C2 pageerror:",e.stack);});page.setDefaultTimeout(60000);
   await page.route("**/*",r=>new URL(r.request().url()).origin!==url.origin||r.request().resourceType()==="media"?r.abort():r.continue());
   const open=async()=>{
    await page.goto(url.href,{waitUntil:"domcontentloaded"});
@@ -61,8 +61,8 @@ try{
   assert.deepEqual(after.stock,saved.stock);assert.equal(after.items.filter(i=>i.id.startsWith(saved.site+":product:")).length,1);
   assert.equal(after.sites.find(s=>s.id===saved.site).harvestCount,1);assert.deepEqual(errors,[]);
   await page.screenshot({path:new URL((phone?"phone":"desktop")+"-delivered.png",out).pathname});
-  report.devices.push({phone,product:saved.product,worker:worker.id,stock:after.stock,cell:after.items.find(i=>i.id===saved.product).cell,errors});await page.close();
+  report.devices.push({phone,product:saved.product,worker:worker.id,stock:after.stock,cell:after.items.find(i=>i.id===saved.product).cell,errors});await page.close();activePage=null;
  }
  report.status="PASS";
-}catch(e){report.failure=String(e.stack||e);}
+}catch(e){report.failure=String(e.stack||e);if(activePage){try{report.diagnostics=await activePage.evaluate(()=>{const q=window.BCMCalicoLivingQA?.();return {actors:q?.actors,jobs:q?.jobs,sites:q?.sites,items:q?.items,selected:q?.selected,direct:q?.direct,status:document.querySelector("[data-calico-living-panel] [role=status]")?.textContent};});await activePage.screenshot({path:new URL("failure.png",out).pathname});}catch(error){report.diagnosticsError=String(error);}}}
 finally{await browser.close();await writeFile(new URL("report.json",out),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}
