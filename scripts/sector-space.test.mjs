@@ -435,3 +435,34 @@ test("station draw wrapper restores original GLB visibility even if renderer thr
   fail=false;run(true)();
   assert.deepEqual(seen.at(-1),before,"open-space rendering remains unchanged");
 });
+
+test("heavy parked hulls settle genuine LOD before scene admission and retain original transform", () => {
+  const src=read("mini-sim/assets/js/mini-sim.js");
+  const a=src.indexOf("function singleYardLod("),b=src.indexOf("function updateYardLods(",a);
+  assert.ok(a>=0&&b>a);
+  const state={released:false},disposed=[],timers=new Map(),requests=[];
+  let seq=0;
+  const window={setTimeout(fn){timers.set(++seq,fn);return seq},clearTimeout(id){timers.delete(id)}};
+  class Loader {load(url,ok,p,fail){requests.push({url,ok,fail})}}
+  const make=new Function("window","assetUrl","disposeYardLod","yardModelCost","showYardLod","state",
+    src.slice(a,b).replaceAll("miniSimReleased","state.released")+"return {preloadHeavyYardLod,attachYardLod}");
+  const api=make(window,p=>p,m=>disposed.push(m),m=>m.cost,e=>{e.shown=true},state);
+  const completed=[];
+  api.preloadHeavyYardLod(Loader,"fimbul_mamba",m=>completed.push(m));
+  assert.deepEqual(completed,[null]);assert.equal(requests.length,0);
+  api.preloadHeavyYardLod(Loader,"mik_emerald_off",m=>completed.push(m));
+  assert.equal(completed.length,1);assert.match(requests[0].url,/mik_emerald_off_lod1\.glb$/);
+  const values={},copy=k=>({copy(x){values[k]=x}});
+  const low={cost:{triangles:2547,calls:6},position:copy("p"),quaternion:copy("q"),scale:copy("s")};
+  requests[0].ok({scene:low});assert.equal(completed[1],low);assert.equal(timers.size,0);
+  const original={position:1,quaternion:2,scale:3};
+  const entry={cost:{triangles:27208,calls:6},levels:[original,null,null],pivot:{add(m){assert.equal(m,low)}}};
+  assert.equal(api.attachYardLod(entry,low,1),true);assert.equal(entry.levels[1],low);
+  assert.deepEqual(values,{p:1,q:2,s:3});assert.equal(entry.shown,true);
+  api.preloadHeavyYardLod(Loader,"unibomba_blue_off",m=>completed.push(m));
+  [...timers.values()][0]();assert.equal(completed.at(-1),null);
+  const late={};requests[1].ok({scene:late});assert.ok(disposed.includes(late));
+  assert.equal(completed.length,3);
+  assert.match(src,/preloadHeavyYardLod\(Loader, matchedStem, preloaded =>/);
+  assert.match(src,/if \(preloaded && yardLod\) attachYardLod\(yardLod, preloaded, 1\)/);
+});

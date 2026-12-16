@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.396: preload genuine LOD1 of two heavy coloured parked hulls before original admission, attach at exact original berth transform and select initial distance tier. Shared validated attach path, 8s bounded fallback, late load disposal; original still available for near/boarding and asset inventory. Exact mocked loader/transform regression and JS syntax PASS. Native/Chromium pending.
+
 - 16.12 — 0.17.395: add real source-derived colour-preserving LOD1 to Unibomba/Mik parked hulls unibomba_blue_off 2165 triangles / 56148 bytes; mik_emerald_off 2547 triangles / 37332 bytes. Original 28,874/27,208 triangles unchanged. Existing 3000 triangle and byte caps maintained; no LOD2 because preserving protected details at 800 could not be guaranteed. Generator retains previous T19/T21 path; new export preserves part bounds, nodes, palette and source geometry. Actual GLBs generated, native rebuild/visual acceptance pending. AUDIO FREEZE.
 
 - 16.12 — 0.17.394: actual station peak QA now samples continuously through real asynchronous ship catalogue completion plus >=1.6s afterward; runtime exposes copied yard load counters and failed IDs (no geometry substitution), test requires all real catalogue entries loaded, retains 40k station/120k field limits and peak attribution. Added station-frame-cost to existing exact-SHA targeted matrix; full probe remains unchanged outside live sampling. JS/probe syntax PASS; browser peak on 390+ and full catalogue evidence pending CI. Old 386/387 peaks 24148 are not proof of new limiter.

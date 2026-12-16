@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.395",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.396",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.395",
+      title: "SPACE LABYRINTH — 0.17.396",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -8492,6 +8492,46 @@
     entry.levels.forEach((model, level) => { if (model) model.visible = level === chosen; });
     entry.pivot.userData.yardLod = chosen;
   }
+  function singleYardLod(stem) {
+    return stem === "unibomba_blue_off" || stem === "mik_emerald_off";
+  }
+  function attachYardLod(entry, model, level) {
+    const cost = yardModelCost(model);
+    if (!cost.triangles || cost.triangles >= entry.cost.triangles ||
+        cost.calls > entry.cost.calls || cost.triangles > (level === 1 ? 3000 : 800)) {
+      disposeYardLod(model);
+      return false;
+    }
+    const original = entry.levels[0];
+    model.position.copy(original.position);
+    model.quaternion.copy(original.quaternion);
+    model.scale.copy(original.scale);
+    model.visible = false;
+    entry.pivot.add(model);
+    entry.levels[level] = model;
+    showYardLod(entry);
+    return true;
+  }
+  // For the two expensive coloured hulls, settle the small genuine LOD before
+  // admission to the scene. Failure is bounded and leaves the original intact.
+  function preloadHeavyYardLod(Loader, stem, done) {
+    if (!singleYardLod(stem)) { done(null); return; }
+    const url = assetUrl("mesh/ships/lod/" + stem + "_lod1.glb");
+    if (!url) { done(null); return; }
+    let settled = false;
+    const timer = window.setTimeout(() => finish(null), 8000);
+    function finish(model) {
+      if (settled) { if (model) disposeYardLod(model); return; }
+      settled = true;
+      window.clearTimeout(timer);
+      if (miniSimReleased) { if (model) disposeYardLod(model); return; }
+      done(model);
+    }
+    try {
+      new Loader().load(url, gltf => finish(gltf?.scene || gltf?.scenes?.[0] || null),
+        undefined, () => finish(null));
+    } catch (error) { finish(null); }
+  }
   function updateYardLods(dt) {
     yardLodClock += dt;
     if (yardLodClock < 0.2 || miniSimReleased || !scene || !ship.position) return;
@@ -8504,7 +8544,7 @@
       entry.tier = yardLodTier(distance, entry.tier, entry.length);
       showYardLod(entry);
       if (!Loader || yardLodPending || entry.tier === 0 || distance > 400 + entry.length) continue;
-      const onlyLod1 = entry.stem === 'unibomba_blue_off' || entry.stem === 'mik_emerald_off';
+      const onlyLod1 = singleYardLod(entry.stem);
       const level = entry.tier === 2 && (onlyLod1 || entry.failed.has(2)) ? 1 : entry.tier;
       if (entry.levels[level] || entry.failed.has(level)) continue;
       yardLodPending = true;
@@ -8519,20 +8559,7 @@
           if (miniSimReleased || entry.pivot.parent !== scene || !entry.pivot.visible) {
             disposeYardLod(model); release(); return;
           }
-          const cost = yardModelCost(model);
-          if (!cost.triangles || cost.triangles >= entry.cost.triangles || cost.calls > entry.cost.calls ||
-              cost.triangles > (level === 1 ? 3000 : 800)) {
-            disposeYardLod(model); fail(); return;
-          }
-          // Keep the exact full hull's berth transform, rather than normalising a simplified silhouette.
-          const original = entry.levels[0];
-          model.position.copy(original.position);
-          model.quaternion.copy(original.quaternion);
-          model.scale.copy(original.scale);
-          model.visible = false;
-          entry.pivot.add(model);
-          entry.levels[level] = model;
-          showYardLod(entry);
+          if (!attachYardLod(entry, model, level)) { fail(); return; }
           release();
         }, undefined, fail);
       } catch (error) { fail(); }
@@ -8598,10 +8625,13 @@
           next();
           return;
         }
+        const stem = YARD_LOD_MODELS[spec.id];
+        const matchedStem = stem && spec.parkedFile.endsWith("/" + stem + ".glb") ? stem : "";
+        preloadHeavyYardLod(Loader, matchedStem, preloaded => {
         const loader = new Loader();
         loader.load(url, (gltf) => {
           const hull = gltf && (gltf.scene || (gltf.scenes && gltf.scenes[0]));
-          if (miniSimReleased) { if (hull) disposeFlightVisual(hull); return; }
+          if (miniSimReleased) { if (hull) disposeFlightVisual(hull); if (preloaded) disposeYardLod(preloaded); return; }
           if (hull && scene) {
             fit(hull, spec.displayLength, spec.parkedFile);
             const pivot = new THREE.Group();
@@ -8619,12 +8649,14 @@
             asteroidBerths.push(pivot);
             scene.add(pivot);
             if (window.BCMSectorLook && window.BCMSectorLook.adoptHome) window.BCMSectorLook.adoptHome(pivot);
-            const stem = YARD_LOD_MODELS[spec.id];
             // The source must be the corresponding default GLB, not a different colour/flight form.
-            const yardLod = stem && spec.parkedFile.endsWith("/" + stem + ".glb") ? {
-              stem, pivot, length: spec.displayLength, tier: 0, levels: [hull, null, null],
-              failed: new Set(), cost: yardModelCost(hull)
+            const yardLod = matchedStem ? {
+              stem: matchedStem, pivot, length: spec.displayLength,
+              tier: yardLodTier(pivot.position.distanceTo(ship.position), 0, spec.displayLength),
+              levels: [hull, null, null], failed: new Set(), cost: yardModelCost(hull)
             } : null;
+            if (preloaded && yardLod) attachYardLod(yardLod, preloaded, 1);
+            else if (preloaded) disposeYardLod(preloaded);
             dockedShips.push({
               pivot,
               id: spec.id,
@@ -8636,13 +8668,15 @@
               yardLod
             });
             yardLoadState.loaded++;
-          } else { yardLoadState.failed.push(spec.id); }
+          } else { if (preloaded) disposeYardLod(preloaded); yardLoadState.failed.push(spec.id); }
           window.setTimeout(next, 120);
         }, undefined, () => {
+          if (preloaded) disposeYardLod(preloaded);
           if (miniSimReleased) return;
           yardLoadState.failed.push(spec.id);
           console.warn("BCM parked ship load failed:", spec.parkedFile);
           window.setTimeout(next, 40);
+        });
         });
       };
       next();
@@ -8699,7 +8733,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.395") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.396") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
