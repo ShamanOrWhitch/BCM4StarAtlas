@@ -340,7 +340,12 @@ try {
   }, null, { timeout: 90000 });
   const host = page.locator(".bcm-first-planet-host");
   // Tower entry starts directly in play; a second Start click would be a regression.
+  // Confirm that the actual gate is absent, including hidden duplicate
+  // buttons: accessible names alone can also match unrelated HUD controls.
   await host.getByRole("button", {name:"Start", exact:true}).waitFor({state:"detached", timeout:20000});
+  check("no hidden Start gate survives the actual Tower handoff",
+    await host.locator('main[data-island-planet] button').evaluateAll(buttons=>
+      buttons.every(b=>b.textContent.trim()!=="Start")));
   await host.getByText(/Монеты \d+/).first().waitFor({state:"visible", timeout:20000});
   check("First Planet mounted using the local repository bundle and entered playable HUD directly from Tower", true);
   check("First Planet received original Tower seed and local MULTI mode",
@@ -581,7 +586,7 @@ try {
     try { await screenshot(page, "transition-cycle-failure.png"); } catch {}
     report.failureState = await page.evaluate(() => {
       const tower=document.querySelector(".bcm-tower"),host=document.querySelector(".bcm-first-planet-host");
-      return {location:window.BCMMiniSimSession?.currentLocation,towerHidden:tower?.hidden,hostHidden:host?.hidden,preloading:host?.classList.contains("is-preloading"),status:host?.querySelector(".bcm-first-planet-load-status")?.textContent,towerStatus:tower?.querySelector(".bcm-tower-status")?.textContent,planet:host?.querySelector("[data-island-planet]")?.getAttribute("data-island-planet"),phase:host?.querySelector("[data-island-phase]")?.getAttribute("data-island-phase"),ready:host?.querySelector("[data-island-ready]")?.getAttribute("data-island-ready"),towerState:window.BCMTowerAPI?.getTransitionState?.(),events:window.__BCM_QA_TOWER_EVENTS,controls:typeof window.__controlsTest?.setKeys};
+      return {location:window.BCMMiniSimSession?.currentLocation,towerHidden:tower?.hidden,hostHidden:host?.hidden,preloading:host?.classList.contains("is-preloading"),status:host?.querySelector(".bcm-first-planet-load-status")?.textContent,towerStatus:tower?.querySelector(".bcm-tower-status")?.textContent,planet:host?.querySelector("[data-island-planet]")?.getAttribute("data-island-planet"),phase:host?.querySelector("[data-island-phase]")?.getAttribute("data-island-phase"),ready:host?.querySelector("[data-island-ready]")?.getAttribute("data-island-ready"),towerState:window.BCMTowerAPI?.getTransitionState?.(),events:window.__BCM_QA_TOWER_EVENTS,controls:typeof window.__controlsTest?.setKeys, islandRoots:[...(host?.querySelectorAll("main[data-island-planet]")||[])].map(e=>({planet:e.dataset.islandPlanet,phase:e.dataset.islandPhase,ready:e.dataset.islandReady,starts:[...e.querySelectorAll("button")].filter(b=>b.textContent.trim()==="Start").map(b=>({outer:b.outerHTML,visible:!!b.getClientRects().length}))})),startButtons:[...(host?.querySelectorAll("button")||[])].filter(b=>b.textContent.trim()==="Start"||b.getAttribute("aria-label")==="Start").map(b=>({outer:b.outerHTML,visible:!!b.getClientRects().length})),bundle:window.BCMFirstPlanetConfig?.bundleUrl};
     }).catch(()=>null);
   }
 } finally {

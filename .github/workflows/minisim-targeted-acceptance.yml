@@ -135,8 +135,8 @@ jobs:
           node-version: 22
       - name: Verify tested SHA
         run: test "$(git rev-parse HEAD)" = "${{ github.sha }}"
-      - name: Build fresh First Planet from exact tested source (dance only)
-        if: matrix.name == 'dance-room'
+      - name: Build fresh First Planet from exact tested source (dance and Tower)
+        if: matrix.name == 'dance-room' || matrix.name == 'tower-cycle'
         working-directory: mini-sim/first-planet
         run: |
           npm ci --no-audit --no-fund
