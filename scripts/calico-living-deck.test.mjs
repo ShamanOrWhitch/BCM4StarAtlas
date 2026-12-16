@@ -273,3 +273,16 @@ function roomTileFixture(source,kit,check){
  check(JSON.stringify(uv)==="[0,0,1,1,2,2]","one tile per cell, continuous UV");
 }
 test("owner deck kit dresses each actual walkable room using repeated floor and wall tiles",()=>roomTileFixture(src,JSON.parse(readFileSync(new URL("../mini-sim/assets/textures/deck/deck-kit.json",import.meta.url),"utf8")),(v,m)=>assert.ok(v,m)));
+
+function sharedSectionFixture(source,voyageSource,check){
+ const scope={};new Function("window",source)(scope);const D=scope.BCMCalicoDeckCore;
+ new Function("window",voyageSource)(scope);const V=scope.BCMCalicoVoyageCore;
+ check(typeof D.holdDressing==="function","shared hold map");
+ const seen=new Set();
+ for(let i=0;i<3;i++){const s=D.holdDressing(i);for(const room of s.rooms){
+  check(V.DECK_COMPARTMENTS[room]===s.id&&D.compartment(D.roomCell(room))===i,"same compartment "+room);
+  check(!seen.has(room),"unique room");seen.add(room);
+ }}
+ check(seen.size===Object.keys(D.WALK_ROOMS).length,"all actual rooms mapped");
+}
+test("Hull Dive and Calico map every named living room to the same physical compartment",()=>sharedSectionFixture(src,readFileSync(new URL("../mini-sim/assets/js/calico-voyage-core.js",import.meta.url),"utf8"),(v,m)=>assert.ok(v,m)));

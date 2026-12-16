@@ -149,6 +149,8 @@ jobs:
             child: scripts/warp-grid-frame-cost-probe.mjs
           - name: station-lod-visual
             child: scripts/station-lod-visual-probe.mjs
+          - name: hold-repair-dressed
+            child: scripts/hold-repair-probe.mjs
           - name: calico-manufacture-resume
             child: scripts/calico-manufacture-resume-probe.mjs
           - name: calico-duct-mouse

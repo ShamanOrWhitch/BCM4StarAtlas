@@ -1,6 +1,7 @@
 /* Hull dive: inside the ship, where the crew repairs the ship's own damage (IDEA-045, ship-damage-core.js).
    Original compartment, not a copy of any submarine game. */
 (function () {
+  const holdScriptURL=document.currentScript?.src;
   const rooms = [
     { name: "нос", x0: -6.2, x1: -2.05 },
     { name: "трюм", x0: -1.95, x1: 1.95 },
@@ -296,6 +297,7 @@
     let renderer = null;
     let scene = null;
     let plateDressing = null;
+    const sectionTiles=[];
     let frame = 0;
     let pointerInteraction = null;
     let viewResizeObserver = null;
@@ -478,7 +480,7 @@
     let shieldFocusLocal = 1;
     const shieldEdge = [false, false];
     const POST_NAMES = { radar: say("радар", "radar"), gun: say("орудие", "gun"), shields: say("щиты", "shields") };
-    const ROOM_NAMES = [say("нос", "nose"), say("середина", "middle"), say("корма", "stern")];
+    const ROOM_NAMES = rooms.map((r,i)=>{const s=window.BCMCalicoDeckCore?.holdDressing(i);return s?say(s.ru,s.en):r.name;});
     const STATIONS = [
       { id: "helm", x0: -5.2, x1: -3.95, at: -4.75, name: say("ШТУРВАЛ", "HELM") },
       { id: "radar", x0: -3.55, x1: -2.25, at: -2.9, name: say("РАДАР", "RADAR") },
@@ -503,7 +505,7 @@
       return Object.keys(postOwner).find((id) => postOwner[id] === index) || null;
     }
     // Read only, for QA: the hold kit dressing the hold and the pictures it put in.
-    window.BCMHullDive.kit = () => ({ name: kitName, sprites: Object.keys(kitSprites), hiddenBoxes: stationProps.filter((m) => !m.visible).length, plates: plateDressing ? plateDressing.current() : {} });
+    window.BCMHullDive.kit = () => ({ name: kitName, sprites: Object.keys(kitSprites), hiddenBoxes: stationProps.filter((m) => !m.visible).length, plates: plateDressing ? plateDressing.current() : {},sections:sectionTiles.map(s=>({id:s.id,room:s.room,floor:s.floor,wall:s.wall,floorLoaded:!!s.floorMat.map,wallLoaded:!!s.wallMat.map})) });
     // Read only, for QA and the HUD: where each crew member stands and what they hold.
     window.BCMHullDive.crew = () => players.map((player, index) => ({
       x: +player.x.toFixed(2), y:+player.y.toFixed(2), climbing:!!player.climbing, station: stationAt(player),
@@ -901,6 +903,36 @@
         panel.position.set(piece.x, piece.y, 0);
         scene.add(panel);
       });
+
+      // The existing cabin is the physical three-compartment projection of
+      // Calico. Dress its visible wall and floor bands with the same tiles.
+      // No change to physics bounds, stations, breach or collision geometry.
+      const sharedDeck=window.BCMCalicoDeckCore;
+      if(sharedDeck&&holdScriptURL&&THREE.TextureLoader){
+        const loader=new THREE.TextureLoader();
+        const loadTile=(key,mat,repeatX)=>loader.load(new URL("../textures/deck/"+key+".webp",holdScriptURL).href,tex=>{
+          if(closed){tex.dispose();return;}
+          tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(repeatX,1);
+          if(THREE.SRGBColorSpace!==undefined)tex.colorSpace=THREE.SRGBColorSpace;
+          else if(THREE.sRGBEncoding!==undefined)tex.encoding=THREE.sRGBEncoding;
+          mat.map=tex;mat.color.setHex(0xffffff);mat.needsUpdate=true;
+        });
+        rooms.forEach((r,i)=>{
+          const section=sharedDeck.holdDressing(i);if(!section)return;
+          const width=(r.x1-r.x0)/section.rooms.length;
+          section.rooms.forEach((room,n)=>{
+            const spec=sharedDeck.roomDressing(room),x=r.x0+(n+.5)*width;
+            const floorMat=new THREE.MeshBasicMaterial({color:0x35404a}),wallMat=new THREE.MeshBasicMaterial({color:0x27333d});
+            const wall=new THREE.Mesh(new THREE.PlaneGeometry(width,2.24),wallMat);
+            wall.position.set(x,-.05,.215);scene.add(wall);
+            const strip=new THREE.Mesh(new THREE.PlaneGeometry(width,.55),floorMat);
+            strip.position.set(x,floor+.05,.23);scene.add(strip);
+            loadTile(spec.wall,wallMat,Math.max(1,Math.round(width)));
+            loadTile(spec.floor,floorMat,Math.max(1,Math.round(width)));
+            sectionTiles.push({id:section.id,room,...spec,floorMat,wallMat});
+          });
+        });
+      }
 
       const hullMetal = new THREE.MeshStandardMaterial({ color: 0x426171, metalness: 0.62, roughness: 0.38 });
       const hullDark = new THREE.MeshStandardMaterial({ color: 0x101f2b, metalness: 0.34, roughness: 0.58 });
@@ -1614,7 +1646,7 @@
         const gas=D?.gasAt?.(room,.65);
         const gasDetail=gas?Math.round(gas.pressureKPa)+" kPa · O₂ "+(gas.fractions.O2*100).toFixed(1)+"% · CO₂ "+(gas.fractions.CO2*100).toFixed(1)+"%"+Object.entries(gas.fractions).filter(([k,v])=>!["N2","O2","Ar","CO2"].includes(k)&&v>.0001).map(([k,v])=>" · "+k+" "+(v*100).toFixed(2)+"%").join("")+" · ":(Number.isFinite(co2)?"CO₂ "+(co2*100).toFixed(1)+"% · ":"");
         const detail=(D?say("ВЕНТ ","VENT ")+(D.ship().rooms[room].ventOpen?"○":"■")+" · ":"")+gasDetail+(Number.isFinite(temperature)?Math.round(temperature)+"°C · ":"")+say("ВОДА ","WATER ")+Math.round(water[room]*100)+"% · "+say("ДЫМ ","SMOKE ")+Math.round(smoke[room]*100)+"% · "+say("ОГОНЬ ","FIRE ")+Math.round(fire[room]*100)+"%";
-        hazardsEl.textContent=detail+(D?" · "+say("ШИНА ","BUS ")+Math.round(D.electricalPower()*100)+"% · "+say("ОГНЕТУШИТЕЛЬ ","SUPPRESSANT ")+Math.round(100*D.ship().rooms[room].suppressant/D.SUPPRESSION_CAP)+"% · "+say("ПЕРЕБОРКИ ","HATCHES ")+D.ship().bulkheads.map(b=>b.open?(Math.abs(b.flow||0)>.12?(b.flow>0?"→":"←"):"○"):"■").join("/"):"");
+        hazardsEl.textContent=ROOM_NAMES[room]+" · "+detail+(D?" · "+say("ШИНА ","BUS ")+Math.round(D.electricalPower()*100)+"% · "+say("ОГНЕТУШИТЕЛЬ ","SUPPRESSANT ")+Math.round(100*D.ship().rooms[room].suppressant/D.SUPPRESSION_CAP)+"% · "+say("ПЕРЕБОРКИ ","HATCHES ")+D.ship().bulkheads.map(b=>b.open?(Math.abs(b.flow||0)>.12?(b.flow>0?"→":"←"):"○"):"■").join("/"):"");
         const isolated=D?D.ship().parts.filter(p=>p.kind==="system"&&p.room===room&&D.breakerStatus?.(p.id)?.tripped):[];
         if(isolated.length)hazardsEl.textContent+=" · "+say("АВТОМАТЫ ВЫКЛ: ","BREAKERS OFF: ")+isolated.map(p=>p.id).join(", ")+" · X";
         hazardsEl.style.color=fire[room]>.45||smoke[room]>.65||temperature>45||temperature<5||gas?.unsafe||co2>=.03||isolated.length?"#ffad83":"#c4d2d9";

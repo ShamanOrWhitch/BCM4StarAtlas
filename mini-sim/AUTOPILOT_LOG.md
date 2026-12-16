@@ -894,3 +894,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 16.12 19:50 liaison: GPT стоял после ответа владельцу про биомассу (без коммита); 0.17.459 Tower (86704588) и 4d43cdcc docs пришли; отправлено колесо + первый шаг биомассы/CHNOPS Calico, полоса Grok Tower.
 
 - 16.12 — C1 0.17.460: DESIGN_HOLD_CALICO adopted. Existing six rooms plus corridor use owner deck-kit actual repeating floor/wall materials on shared geometry, no room-card backgrounds; no walk/collision changes. First-screen gate retains hidden menus, waits for all seven room maps, saves C1 entry screenshot on each device in CI. RED→GREEN shared material/UV fixture; actual screenshot/browser pending. Tower/audio untouched.
+
+- 16.12 — T1 0.17.461: shared physical section map nose/hold/stern covers all six Calico rooms; Hull Dive uses same owner floor/wall tiles in actual side-view bands, current named compartment in HUD, existing damage/repair geometry unchanged. Exact mapping fixture RED→GREEN. Added existing hold repair browser scenario to targeted matrix, waits for all six textured sections and captures breach/weld screenshots. Screenshots/native pending. No Tower/audio edits.

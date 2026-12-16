@@ -80,6 +80,8 @@ try {
   if (!report.cabinLayout.controlsHidden || report.cabinLayout.pandaOverlaps ||
       report.cabinLayout.reserved >= report.cabinLayout.height * 0.35)
     throw new Error("Hull gameplay obstructed: " + JSON.stringify(report.cabinLayout));
+  await page.waitForFunction(()=>{const s=window.BCMHullDive?.kit()?.sections;return s?.length===6&&s.every(r=>r.floorLoaded&&r.wallLoaded);});
+  report.sections=await page.evaluate(()=>window.BCMHullDive.kit().sections);
   report.steps.push({ at: "open", ...(await state()) });
   await page.screenshot({ path: resolve(out, "01-breach.png") });
   await page.waitForTimeout(3000);

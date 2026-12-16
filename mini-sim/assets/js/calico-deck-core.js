@@ -147,6 +147,12 @@
     quarters:["floor-rug-emblem","wall-quilted"],hydroponics:["floor-leaves","wall-moss-terrace"],
     pantry:["floor-wood","wall-crate-door"]
   }).map(([id,[floor,wall]])=>[id,Object.freeze({floor,wall})])));
+  const HOLD_SECTIONS=Object.freeze([
+    {id:"nose",ru:"Нос · мостик / лазарет",en:"Nose · bridge / medbay",rooms:["bridge","medbay"]},
+    {id:"hold",ru:"Трюм · турель / мастерская / склад",en:"Hold · turret / workshop / cargo",rooms:["turret","workshop","cargo"]},
+    {id:"stern",ru:"Корма · машинное отделение",en:"Stern · engineering",rooms:["power"]}
+  ].map(s=>Object.freeze({...s,rooms:Object.freeze(s.rooms)})));
+  function holdDressing(index){return HOLD_SECTIONS[index]||null;}
   function roomDressing(room){return ROOM_DRESSING[room]||ROOM_DRESSING.corridor;}
   function roomTileUV(vertices,fit){
     const uv=[];
@@ -167,7 +173,7 @@
   // Shared projection of Hull Dive compartments onto this deck grid.
   function compartment(c){
     if(!c)return -1;
-    const room=root.BCMCalicoVoyageCore?.DECK_COMPARTMENTS[c.room];
+    const room=HOLD_SECTIONS.find(s=>s.rooms.includes(c.room))?.id||root.BCMCalicoVoyageCore?.DECK_COMPARTMENTS[c.room];
     if(room)return ["nose","hold","stern"].indexOf(room);
     return c.y<=6?0:c.y<=10?1:2;
   }
@@ -348,7 +354,7 @@
   }
   function propScreenScale(height){return Math.max(1,22/Math.max(1,height));}
   root.BCMCalicoDeckCore = Object.freeze({
-    DECK_FINISH,ROOM_DRESSING,roomDressing,roomTileUV,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,pressureArrow,
+    DECK_FINISH,ROOM_DRESSING,HOLD_SECTIONS,holdDressing,roomDressing,roomTileUV,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,pressureArrow,
     DECK_PROPS,DECK_PROP_FILES,propBlocked,livingCameraSpan,crewScreenScale,
     WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,compartment,hatchIndex,passageOpen,walkPath,createWalkCrew,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare
