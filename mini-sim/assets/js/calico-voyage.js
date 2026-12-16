@@ -947,7 +947,7 @@
       const sector = refreshLocation(), D = host.damage(session.shipId);
       // Only bridge an idle host: flight/Hull Dive already step physical damage when active.
       state = session.advanceTo(performance.now(),{ powered: hooks.powered(), damage: D, encounterActive: !!sector, crewActive:host.running(),
-        beforeTick(){if(D&&host.damageIdle())for(let i=0;i<17;i++)D.step(.05,"space");} });
+        beforeTick(){if(D&&host.damageIdle(hooks.preflightActive?.()===true))for(let i=0;i<17;i++)D.step(.05,"space");} });
       if (active) render(sector);
     }
     // A single timer lives with the mounted session, not the dialog. scripts/calico-life-probe.mjs.

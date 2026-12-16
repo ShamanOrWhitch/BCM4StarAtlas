@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.431",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.432",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.431",
+      title: "SPACE LABYRINTH — 0.17.432",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -5681,15 +5681,21 @@
     }
   }
 
-  function updateShipPosts(dt) {
+  // The living deck can be opened before flight starts. Bind the very same
+  // physical hull there, with the catalogue class and hold kit intact.
+  function bindVoyageDamage(expectedId = chosenFlight?.id) {
     const D = window.BCMShipDamage;
-    pilotShotCd = Math.max(0, pilotShotCd - dt);
-    // The ship's own hit points follow the ship flown (its class in the catalogue).
-    if (D && typeof D.setShip === "function" && chosenFlight && shipClassShared !== chosenFlight.id) {
-      shipClassShared = chosenFlight.id;
+    if (!D || typeof D.setShip !== "function" || !chosenFlight || chosenFlight.id !== expectedId) return null;
+    if (shipClassShared !== chosenFlight.id || D.shipInfo?.().id !== chosenFlight.id) {
       D.setShip({ id: chosenFlight.id, name: chosenFlight.name, size: chosenFlight.size || "", category: chosenFlight.category || "",
         holdKit: (new URLSearchParams(location.search).get("bcm_hold_kit") || "") });
+      shipClassShared = chosenFlight.id;
     }
+    return D;
+  }
+  function updateShipPosts(dt) {
+    const D = bindVoyageDamage();
+    pilotShotCd = Math.max(0, pilotShotCd - dt);
     // Bind identity before ticking; Hull Dive owns its own tick when open.
     if (D && !document.getElementById("bcm-hull-dive")) D.step(dt, "space");
     for (let i = gunBolts.length - 1; i >= 0; i -= 1) {
@@ -7571,6 +7577,7 @@
       damageClockActive: !!document.getElementById("bcm-hull-dive") || (running && !externalPause && !settings.open && !transitionBusy) });
     window.BCMiniSimAPI.getTacticalState = () => ({active:tactics.active,selected:tactics.selected,target:tactics.target?{...tactics.target}:null,state:tactics.state,route:tactics.route.map(o=>({...o})),orders:tactics.orders.map(o=>({...o})),objects:tactics.snapshot?.objects.map(o=>({...o}))||[]});
     window.BCMiniSimAPI.getVoyageShip = () => ({ id: chosenFlight.id, name: chosenFlight.name });
+    window.BCMiniSimAPI.bindVoyageDamage = bindVoyageDamage;
     window.BCMiniSimAPI.getCrewPostLabel = (post, english) => CREW_POST_LABELS[post]?.[english ? 1 : 0];
     window.BCMiniSimAPI.getNetFlightMode = () => {
       if (!running || transitionBusy || race.active || simPlace ||
@@ -8749,7 +8756,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.431") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.432") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

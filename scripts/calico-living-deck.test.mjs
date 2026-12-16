@@ -159,3 +159,26 @@ function pressureArrowFixture(source,check){
  check(!arrow(.2,false,0,1,1).visible,"closed valve hides arrow");
 }
 test("Calico flow arrows follow measured signed gas flow, not the fan command",()=>pressureArrowFixture(src,(v,m)=>assert.ok(v,m)));
+
+function preflightDamageFixture(hostSource,miniSource,check){
+ const a=miniSource.indexOf("  function bindVoyageDamage("),b=miniSource.indexOf("  function updateShipPosts",a);
+ check(a>=0&&b>a,"physical binder shared with flight");
+ let info={id:""},calls=0;
+ const D={shipInfo:()=>info,setShip:next=>{calls++;info=next;}};
+ const scope={BCMShipDamage:D},chosen={id:"calico-evac",name:"Calico",size:"small",category:"rescue"};
+ const bind=new Function("window","chosenFlight","location","URLSearchParams","let shipClassShared='';"+miniSource.slice(a,b)+"return bindVoyageDamage;")(scope,chosen,{search:""},function(){this.get=()=>"";});
+ let rt={running:false,damageClockActive:false};
+ scope.BCMiniSimAPI={getRuntime:()=>rt,getVoyageShip:()=>chosen,bindVoyageDamage:bind};
+ new Function("window",hostSource)(scope);const H=scope.BCMCalicoVoyageHost;
+ check(H.damage("calico-evac")===null,"unbound initial state");
+ check(H.bindDamage?.("other")===null&&calls===0,"wrong ship cannot bind");
+ check(H.bindDamage("calico-evac")===D&&H.damage("calico-evac")===D&&calls===1,"preflight binds physical hull");
+ check(info.size==="small"&&info.category==="rescue","catalogue identity retained");
+ bind();check(calls===1,"flight reuses same hull");
+ check(H.damageIdle(true)&&!H.damageIdle(false),"preflight ticks only open deck");
+ rt={running:true,damageClockActive:true};check(!H.damageIdle(true),"flight owns clock");
+ rt={running:true,damageClockActive:false};check(H.damageIdle(false),"paused flight bridge");
+ rt={running:false,damageClockActive:true};check(!H.damageIdle(true),"Hull Dive owns clock");
+ info={id:"other"};check(bind()===D&&calls===2,"rebind stale external identity");
+}
+test("Calico preflight binds the real chosen hull and never double-steps its damage clock",()=>preflightDamageFixture(readFileSync(new URL("../mini-sim/assets/js/calico-voyage-host.js",import.meta.url),"utf8"),readFileSync(new URL("../mini-sim/assets/js/mini-sim.js",import.meta.url),"utf8"),(v,m)=>assert.ok(v,m)));

@@ -118,6 +118,7 @@
     session, shipName: shipForVoyage().name,
     english: () => language === text.en,
     powered: () => core.readiness(soloState).ready,
+    preflightActive: () => dialog.open && !network && !livingPanel.hidden,
     helm: () => { launchAfterClose = true; dialog.close(); },
     warp: () => { warpAfterClose = true; dialog.close(); }
   });
@@ -332,7 +333,10 @@
       api.pauseForWarp(true);
       pausedApi = api;
     }
-    if (!network) syncShip();
+    if (!network) {
+      syncShip();
+      window.BCMCalicoVoyageHost?.bindDamage(session?.shipId);
+    }
     state = network ? remoteState : soloState;
     language = labels();
     for (const item of entries) item.textContent = entryLabel(item.dataset.calicoEntry);

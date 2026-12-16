@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.432: Chromium 425 FAIL at initial duct readiness, before input (job 153348362439). Root cause in code: physical ShipDamage bound only by running flight tick, while Calico opens preflight; no shared hull/visible ducts and idle clock refused preflight. Bind same selected catalogue hull on solo deck open, reuse flight binder, advance atmosphere only while preflight living deck visible or running host idle, never when flight/Hull Dive owns clock. Source fixture RED→GREEN. Native 425 Runtime-9 126/126, physical deck 75/75, ONI/LOD 2/2 PASS (run 49776498914). 409 Library-8 still queued, 430 target queued; browser fix pending CI. AUDIO FREEZE.
+
 - 2026-12-16 — First Planet/SupaFlex: штатный npm run build:wordpress, wp-dist синхронизирован с исходниками, целевые native Node тесты PASS; 0.17.431. CI 49776499100; исходники adcca07f1be5719ffa57a64c9703988800666636; отдельная Chromium-приёмка ожидается.
 
 - 16.12 — 0.17.430: current-SHA native targeted deck job now runs full canonical Library-8 selection directly from regression matrix (race-landmark, race-gates, ship-lod, ownership), plus unchanged ONI test; no new runner slot or removed assertions. Selector verified against actual workflow. Compare 409→429: no changes to library generator/test/asset files; historical run 49757989744 still 29/30, Library-8 queued, not claimed green. 427 targeted run 49776866499 still queued (all 12); no new mechanics until native/browser evidence. AUDIO FREEZE.

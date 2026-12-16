@@ -51,9 +51,13 @@
     const D = root.BCMShipDamage;
     return D?.shipInfo?.().id === shipId ? D : null;
   }
-  function damageIdle() {
-    const rt = runtime();
-    return !!rt?.running && rt.damageClockActive === false;
+  function bindDamage(shipId) {
+    if (selectedShip()?.id !== shipId) return null;
+    return root.BCMiniSimAPI?.bindVoyageDamage?.(shipId) ?? damage(shipId);
   }
-  root.BCMCalicoVoyageHost = Object.freeze({ sector, openWarp, takeHelm, damage, damageIdle, selectedShip, postLabel, running:()=>!!runtime()?.running });
+  function damageIdle(preflightActive = false) {
+    const rt = runtime();
+    return rt?.damageClockActive === false && (rt.running || preflightActive === true);
+  }
+  root.BCMCalicoVoyageHost = Object.freeze({ sector, openWarp, takeHelm, damage, bindDamage, damageIdle, selectedShip, postLabel, running:()=>!!runtime()?.running });
 })(typeof window !== "undefined" ? window : globalThis);
