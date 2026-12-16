@@ -1007,15 +1007,16 @@
     const buildNames={hydro_bed:"Грядка",water_filter:"Фильтр воды",workbench:"Верстак",bunk:"Койка",rack:"Стеллаж",turret_post:"Турельный пост"};
     const buildButton=document.createElement("button");buildButton.type="button";buildButton.dataset.calicoBuildToggle="";buildButton.textContent="Строить · Y";
     const buildMenu=document.createElement("div");buildMenu.className="calico-build-menu";buildMenu.hidden=true;
-    panel.replaceChildren(status,viewport,hint,menu,inventory,buildButton,buildMenu);
+    const controlButton=document.createElement("button");controlButton.type="button";controlButton.dataset.calicoDirectToggle="";
+    panel.replaceChildren(status,viewport,hint,controlButton,menu,inventory,buildButton,buildMenu);
     let visible=false,generation=0,raf=0,release=null,debug=null;
-    function dispose(){generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();buildMenu.hidden=true;buildButton.onclick=null;buildMenu.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
+    function dispose(){generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();buildMenu.hidden=true;buildButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
     function show(on){
       if(visible===on)return;visible=on;
       if(!on){dispose();return;}
       const token=++generation;
       status.textContent="Загрузка корпуса и экипажа…";
-      hint.textContent="Crew → предмет / клетка / переборка / круглый клапан / квадрат вентилятора (вперёд, назад, стоп) / прямоугольник газового фильтра. Стик — курсор, A — приказ, B — отмена.";
+      hint.textContent="WASD / стрелки / левый стик — герой. R3 — герой / колония.";
       void build(token).catch(error=>{
         if(token!==generation)return;
         status.textContent="Палуба недоступна: "+String(error.message||error);dispose();
@@ -1285,7 +1286,7 @@
         propAssets.clear();tintCache.clear();
       };
       cargoViews.sync(items);
-      const models=new Map(),selected=[null,null];
+      const models=new Map(),selected=[actors[0]?.id??null,null];
       for(const actor of actors){
         const profile=voyageCrewProfile(session.shipId,actor.index,selection),species=profile?.species||profile?.spec||"human",spec=voyageCrewModel(species);
         const body=(await load(new URL("../mesh/characters 3d/"+spec.file,voyageScriptURL).href)).scene;
@@ -1304,7 +1305,43 @@
         models.set(actor.id,{pivot,mesh,carrySocket,bodyHeight:1.55*spec.height/1.78,label,baseScale:mesh.scale.x,joints,phase:0,stride:0,profile:window.BCMCrewRig?.rigProfile(species,profile?.sex)});
       }
       canvas.dataset.crewModels=String(models.size);
-      let buildType=null,buildIndex=0;
+      let buildType=null,buildIndex=0,direct=true,followId=null,manualActor=null,modePressed=false;
+      const keys=new Set(),motionKeys=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight"]);
+      const roomNames={bridge:"Мостик",medbay:"Лазарет",turret:"Турель",power:"Машинное отделение",workshop:"Мастерская",cargo:"Трюм"};
+      let lastRoom=null,roomUntil=0;
+      const roomTitle=document.createElement("div");roomTitle.setAttribute("aria-live","polite");
+      Object.assign(roomTitle.style,{position:"absolute",top:"8%",left:"50%",transform:"translateX(-50%)",padding:"6px 12px",background:"#101b25df",color:"#fff",pointerEvents:"none",zIndex:"4"});
+      roomTitle.hidden=true;viewport.append(roomTitle);
+      function setDirect(on){
+        direct=on;followId=null;manualActor=null;keys.clear();lastRoom=null;roomTitle.hidden=true;
+        controlButton.textContent=direct?"Герой · R3 → колония":"Колония · R3 → герой";
+        controlButton.setAttribute("aria-pressed",String(direct));
+        if(direct&&!selected[0])selected[0]=actors.find(a=>a.id!==selected[1])?.id??null;
+        hint.textContent=direct?"WASD / стрелки / левый стик — ходьба. R3 — колония. Клик — приказ.":"Стик — курсор, A — приказ, B — отмена. R3 / WASD — герой.";
+      }
+      setDirect(true);controlButton.onclick=()=>{setDirect(!direct);canvas.focus({preventScroll:true});};
+      function keyDown(e){
+        if(!valid()||!motionKeys.has(e.code)||e.ctrlKey||e.metaKey||e.altKey||!buildMenu.hidden||buildType)return;
+        if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||""))return;
+        e.preventDefault();e.stopImmediatePropagation();
+        if(!direct)setDirect(true);
+        keys.add(e.code);
+      }
+      function keyUp(e){if(!keys.has(e.code))return;keys.delete(e.code);e.preventDefault();e.stopImmediatePropagation();}
+      const clearKeys=()=>{keys.clear();manualActor=null;};
+      document.addEventListener("keydown",keyDown,true);document.addEventListener("keyup",keyUp,true);
+      window.addEventListener("blur",clearKeys);document.addEventListener("visibilitychange",clearKeys);
+      const releaseInput=release;release=()=>{document.removeEventListener("keydown",keyDown,true);document.removeEventListener("keyup",keyUp,true);window.removeEventListener("blur",clearKeys);document.removeEventListener("visibilitychange",clearKeys);controlButton.onclick=null;releaseInput?.();};
+      function steer(slot,x,y){
+        if(!deck.manualDirection(x,y)){manualActor=null;return;}
+        let a=actors.find(a=>a.id===selected[slot]);
+        if(!a){a=actors.find(a=>a.id!==selected[1-slot]);if(a)selected[slot]=a.id;}
+        if(!a)return;
+        followId=a.id;
+        if(manualActor!==a.id){construction.cancel(a);transport.cancel(a);manualActor=a.id;}
+        if(!a.moving&&transport.manualStep(a,x,y))status.textContent=a.id+" · прямое управление";
+      }
+      function keyboardAxis(){return [Number(keys.has("KeyD")||keys.has("ArrowRight"))-Number(keys.has("KeyA")||keys.has("ArrowLeft")),Number(keys.has("KeyS")||keys.has("ArrowDown"))-Number(keys.has("KeyW")||keys.has("ArrowUp"))];}
       const buildOptions=Object.entries(builds.CATALOG).map(([type,def])=>{
         const b=document.createElement("button");b.type="button";b.dataset.calicoBuildType=type;
         b.textContent=buildNames[type]+" · "+def.scrap+" лом";
@@ -1312,6 +1349,7 @@
         buildMenu.append(b);return b;
       });
       function toggleBuild(){
+        if(direct)setDirect(false);
         if(!buildMenu.hidden){buildMenu.hidden=true;buildType=null;canvas.focus({preventScroll:true});return;}
         buildType=null;buildMenu.hidden=false;buildIndex=0;buildOptions[0].focus({preventScroll:true});
       }
@@ -1462,8 +1500,8 @@
         if(order.target.room)session.command(order.actor.id,order.target.room);
         status.textContent="P"+(slot+1)+" · "+order.actor.id+" → "+(order.target.room||"коридор");
       }
-      canvas.addEventListener("click",e=>pick(e.clientX,e.clientY,0));
-      let cx=.5,cy=.5,pressed=false,backPressed=false,startPressed=false,yPressed=false,navPressed=false,last=0,sw=0,sh=0;
+      canvas.addEventListener("click",e=>{if(direct)setDirect(false);pick(e.clientX,e.clientY,0);});
+      let cx=.5,cy=.5,cameraX=originX,cameraZ=originZ,cameraZoom=1,baseSpan=10,pressed=false,backPressed=false,startPressed=false,yPressed=false,navPressed=false,last=0,sw=0,sh=0;
       const resetClock=()=>{last=0;};
       document.addEventListener("visibilitychange",resetClock);
       const releaseScene=release;release=()=>{document.removeEventListener("visibilitychange",resetClock);releaseScene?.();};
@@ -1519,7 +1557,7 @@
         const rect=canvas.getBoundingClientRect();
         if(!staticQA)staticQA=computeStaticQA();
         let liveMeshes=0;scene.traverse(o=>{if(o.isMesh)liveMeshes++;});
-        lastSnapshot={actors:actors.map(a=>{const frame=projectedFrame(models.get(a.id).mesh);return {id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,carrying:a.carrying?.id??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot})=>({room,file,x,y,frame:projectedFrame(pivot)})),
+        lastSnapshot={direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const frame=projectedFrame(models.get(a.id).mesh);return {id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,carrying:a.carrying?.id??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot})=>({room,file,x,y,frame:projectedFrame(pivot)})),
           items:props.filter(p=>p.item).map(p=>{const b=projectedFrame(p.pivot);return {...p.item,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
           ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),filterScreen:screen(g.filter.position),filterColor:g.filter.material.color.getHex(),filter:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFilterStatus?.(g.index),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
@@ -1552,7 +1590,7 @@
         const w=viewport.clientWidth,h=viewport.clientHeight;if(!w||!h)return;
         if(w!==sw||h!==sh){
           sw=w;sh=h;staticQA=null;renderer.setSize(w,h,false);
-          const aspect=w/h,span=deck.livingCameraSpan(w,h,cellX*10,cellZ*19);
+          const aspect=w/h,span=deck.livingCameraSpan(w,h,cellX*10,cellZ*19);baseSpan=span;
           camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
           camera.position.set(originX,deckY+32,originZ+16);camera.lookAt(originX,deckY,originZ);camera.updateProjectionMatrix();camera.updateMatrixWorld();
           // Keep the actual ground footprint out of walking lanes. If a
@@ -1585,6 +1623,12 @@
             if(arrow.visible)gate.flowArrow.rotation.set(arrow.x,0,arrow.z);
           }
         }
+        const pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected),slot=window.BCMMiniSimSession?.mode==="multi"?1:0;
+        const mode=!!pad?.buttons[11]?.pressed;if(mode&&!modePressed)setDirect(!direct);modePressed=mode;
+        if(direct&&buildMenu.hidden&&!buildType){
+          const k=keyboardAxis(),keyboard=deck.manualDirection(...k);
+          steer(keyboard?0:slot,keyboard?k[0]:deck.cursorAxis(pad?.axes[0]),keyboard?k[1]:deck.cursorAxis(pad?.axes[1]));
+        }
         const shifted=transport.drift(elapsed,damage);
         if(shifted)status.textContent="Разгерметизация · груз смещён: "+shifted;
         const previous=actors.map(a=>({x:a.x,y:a.y}));
@@ -1601,19 +1645,30 @@
           else if(construction.job(actor)?.phase==="build"&&!actor.moving)for(const j of m.joints){if(j.kind==="upper_arm"||j.kind==="forearm")j.node.rotation.x=j.rest-.6+Math.sin(now*.012)*.28;}
         }
         for(const [i,r] of rings.entries()){const a=actors.find(a=>a.id===selected[i]);r.visible=!!a;if(a){r.position.copy(pos(a.x,a.y));r.position.y+=.04;}}
+        const hero=direct&&followId&&actors.find(a=>a.id===followId);
+        const target=hero?pos(hero.x,hero.y):{x:originX,z:originZ};
+        const ease=1-Math.exp(-dt*8),zoom=hero?1.45:1;
+        const nx=cameraX+(target.x-cameraX)*ease,nz=cameraZ+(target.z-cameraZ)*ease,nZoom=cameraZoom+(zoom-cameraZoom)*ease;
+        if(Math.abs(nx-cameraX)+Math.abs(nz-cameraZ)+Math.abs(nZoom-cameraZoom)>1e-5||!staticQA){
+          cameraX=nx;cameraZ=nz;cameraZoom=nZoom;
+          camera.position.set(cameraX,deckY+32,cameraZ+16);camera.lookAt(cameraX,deckY,cameraZ);
+          const span=baseSpan/cameraZoom,aspect=w/h;camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
+          camera.updateProjectionMatrix();camera.updateMatrixWorld();staticQA=null;
+        }
+        if(hero?.cell.room&&hero.cell.room!==lastRoom){lastRoom=hero.cell.room;roomTitle.textContent=roomNames[lastRoom]||lastRoom;roomUntil=now+1500;roomTitle.hidden=false;}
+        if(now>=roomUntil)roomTitle.hidden=true;
         syncSites();
-        gridLines.visible=!!buildType||selected.some(Boolean);
+        gridLines.visible=!!buildType||(!direct&&selected.some(Boolean));
         scene.updateMatrixWorld(true);syncCargo();scene.updateMatrixWorld(true);
         projectedFrames.clear();lastSnapshot=null;
         const rect=canvas.getBoundingClientRect();
         for(const a of actors){const m=models.get(a.id),b=projectedFrame(m.mesh);m.label.style.left=(b.x+b.width/2-rect.left)+"px";m.label.style.top=(b.y-rect.top-2)+"px";m.label.classList.toggle("is-selected",selected.includes(a.id));}
         for(const p of props)if(p.itemLabel){const b=projectedFrame(p.pivot);p.itemLabel.style.left=(b.x+b.width/2-rect.left)+"px";p.itemLabel.style.top=(b.y+b.height-rect.top)+"px";}
-        const pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected),slot=window.BCMMiniSimSession?.mode==="multi"?1:0;
         if(pad){
           const axis=n=>Math.abs(Number(pad.axes[n])||0)>.18?Number(pad.axes[n]):0;
-          cx=Math.max(.02,Math.min(.98,cx+deck.cursorAxis(pad.axes[0])*dt*.65));cy=Math.max(.02,Math.min(.98,cy+deck.cursorAxis(pad.axes[1])*dt*.65));
+          if(!direct){cx=Math.max(.02,Math.min(.98,cx+deck.cursorAxis(pad.axes[0])*dt*.65));cy=Math.max(.02,Math.min(.98,cy+deck.cursorAxis(pad.axes[1])*dt*.65));}
           ray.setFromCamera(new T.Vector2(cx*2-1,1-cy*2),camera);
-          const at=ray.ray.intersectPlane(plane,new T.Vector3());cursor.visible=!!at;if(at){cursor.position.copy(at);cursor.position.y+=.06;}
+          const at=ray.ray.intersectPlane(plane,new T.Vector3());cursor.visible=!direct&&!!at;if(at){cursor.position.copy(at);cursor.position.y+=.06;}
           const start=!!pad.buttons[9]?.pressed;if(start&&!startPressed)menu.focus({preventScroll:true});startPressed=start;
           const y=!!pad.buttons[3]?.pressed;if(y&&!yPressed)toggleBuild();yPressed=y;
           const nav=(pad.buttons[15]?.pressed||pad.buttons[13]?.pressed||axis(1)>.5)?1:(pad.buttons[14]?.pressed||pad.buttons[12]?.pressed||axis(1)<-.5)?-1:0;
@@ -1621,14 +1676,14 @@
           navPressed=!!nav;
           const back=!!pad.buttons[1]?.pressed;if(back&&!backPressed){
             if(buildType||!buildMenu.hidden){buildType=null;buildMenu.hidden=true;canvas.focus({preventScroll:true});}
-            else {const a=actors.find(a=>a.id===selected[slot]);if(a){construction.cancel(a);transport.cancel(a);}selected[slot]=null;menu.blur();}
+            else {const a=actors.find(a=>a.id===selected[slot]);if(a){construction.cancel(a);transport.cancel(a);}if(direct)setDirect(false);else selected[slot]=null;menu.blur();}
             status.textContent="Приказ отменён";
           }backPressed=back;
           const down=!!pad.buttons[0]?.pressed;if(down&&!pressed){
             if(document.activeElement===menu){menu.click();return;}
             if(!buildMenu.hidden){buildOptions[buildIndex].click();}
             else if(document.activeElement===buildButton){toggleBuild();}
-            else {const r=canvas.getBoundingClientRect();pick(r.left+cx*r.width,r.top+cy*r.height,slot);}
+            else if(!direct){const r=canvas.getBoundingClientRect();pick(r.left+cx*r.width,r.top+cy*r.height,slot);}
           }pressed=down;
         }else{pressed=false;backPressed=false;startPressed=false;yPressed=false;navPressed=false;cursor.visible=false;}
         // A neutral, still dark tint lets the authored plate pattern read
@@ -1641,7 +1696,7 @@
         if(wallEdge.color.getHex()!==trimTint)wallEdge.color.setHex(trimTint);
         renderer.render(scene,camera);debug=snapshot;
       }
-      status.textContent="Палуба · "+models.size+" Crew";raf=requestAnimationFrame(frame);
+      status.textContent="Палуба · "+models.size+" Crew";canvas.focus({preventScroll:true});raf=requestAnimationFrame(frame);
     }
     return {show,dispose(){visible=false;dispose();},snapshot:()=>debug?.()};
   }

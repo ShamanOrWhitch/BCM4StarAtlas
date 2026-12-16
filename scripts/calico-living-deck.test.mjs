@@ -286,3 +286,18 @@ function sharedSectionFixture(source,voyageSource,check){
  check(seen.size===Object.keys(D.WALK_ROOMS).length,"all actual rooms mapped");
 }
 test("Hull Dive and Calico map every named living room to the same physical compartment",()=>sharedSectionFixture(src,readFileSync(new URL("../mini-sim/assets/js/calico-voyage-core.js",import.meta.url),"utf8"),(v,m)=>assert.ok(v,m)));
+
+test("direct hero: one cardinal edge, no detour through walls, closed hatch or occupied target",()=>{
+ const scope={};vm.runInNewContext(src,scope);const D=scope.BCMCalicoDeckCore;
+ const [a]=D.createWalkCrew([{id:"pilot",room:"bridge"}]);
+ assert.equal(D.manualStep(a,0,1,()=>true),false);
+ assert.equal(D.manualStep(a,0,1,()=>false,()=>false),false);
+ assert.equal(D.manualStep(a,.1,.1),false);
+ assert.equal(D.manualStep(a,0,1),true);assert.equal(a.path.length,1);
+ assert.equal(D.manualStep(a,1,0),false);
+ for(let i=0;i<20;i++)D.stepWalk(a,.05);
+ assert.equal(a.cell.y,3);assert.equal(a.cell.x,5);assert.equal(a.moving,false);
+ assert.equal(D.manualStep(a,0,1),true);for(let i=0;i<20;i++)D.stepWalk(a,.05);
+ assert.equal(a.cell.door,true);assert.equal(a.cell.y,4);
+ assert.equal(D.manualStep(a,1,0),false,"no diagonal or path detour at hatch");
+});

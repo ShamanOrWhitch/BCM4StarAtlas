@@ -46,6 +46,13 @@
       }
       return false;
     }
+    function manualStep(a,x,y){
+      if(!actors.includes(a)||options.damage?.()?.crewSurvival?.(a.id)?.incapacitated)return false;
+      const occupied=c=>blocked(c)||actors.some(other=>other!==a&&(same(other.cell,c)||other.moving&&same(other.path[0],c)));
+      // Walking with cargo is not a delivery or drop order.
+      if(!D.manualStep(a,x,y,occupied,canCross))return false;
+      tasks.delete(a.id);return true;
+    }
     function orderCell(a,cell){
       if(!actors.includes(a)||!cell||a.carrying&&!canDrop(cell,a.carrying)||!D.orderWalk(a,cell,blocked,canCross))return false;
       if(a.carrying)tasks.set(a.id,{kind:"drop",item:a.carrying,target:cell});else tasks.delete(a.id);
@@ -225,7 +232,7 @@
       }
       if(changed)onChange(items);return changed;
     }
-    return Object.freeze({items,orderPickup,orderCell,orderSupply,orderDelivery,orderRack,orderHatch,orderDuct,orderDuctFan,orderDuctFilter,handlePick,cancel,tick,drift,canDrop,canCross,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
+    return Object.freeze({items,orderPickup,manualStep,orderCell,orderSupply,orderDelivery,orderRack,orderHatch,orderDuct,orderDuctFan,orderDuctFilter,handlePick,cancel,tick,drift,canDrop,canCross,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
   }
   root.BCMCalicoDeckItems=Object.freeze({initialItems,createTransport,fixedProps,fixedBlocked});
 })(typeof window!=="undefined"?window:globalThis);

@@ -41,6 +41,25 @@ try{
    assert.equal(await firstScreen(),true,"real Crew canvas remains the first screen");
    await page.waitForFunction(()=>{const t=window.BCMCalicoLivingQA?.()?.roomTiles;return t&&Object.keys(t).length===7&&Object.values(t).every(r=>r.floorLoaded&&r.wallLoaded);});
    await page.screenshot({path:new URL(device+"-C1-entry.png",out).pathname});
+   if(device==="mouse"&&!report.directProof){
+    const initial=await page.evaluate(()=>{const q=window.BCMCalicoLivingQA(),D=window.BCMCalicoDeckCore,C=window.BCMCalicoDeckItems,a=q.actors.find(a=>a.id===q.selected[0]),damage=window.BCMCalicoVoyageHost.damage(q.sessionShipId);
+      const blocked=c=>C.fixedBlocked(c)||q.actors.some(b=>b.id!==a.id&&b.cell.x===c.x&&b.cell.y===c.y);
+      const routes=D.WALK_CELLS.filter(c=>c.room&&c.room!==a.cell.room).map(c=>D.walkPath(a.cell,c,blocked,(x,y)=>D.passageOpen(x,y,damage))).filter(p=>p?.length);
+      routes.sort((a,b)=>a.length-b.length);return {a,path:routes[0]||null,direct:q.direct};});
+    assert.equal(initial.direct,true);assert.ok(initial.path?.length,"direct route to another room");
+    let prev=initial.a.cell;
+    for(const c of initial.path){
+      const key=c.x>prev.x?"d":c.x<prev.x?"a":c.y>prev.y?"s":"w";
+      await page.keyboard.down(key);
+      try{await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.actors.find(a=>a.id===id)?.moving,initial.a.id,{polling:"raf",timeout:15000});}finally{await page.keyboard.up(key);}
+      await page.waitForFunction(({id,x,y})=>{const a=window.BCMCalicoLivingQA()?.actors.find(a=>a.id===id);return a?.cell.x===x&&a?.cell.y===y&&!a.moving;},{id:initial.a.id,x:c.x,y:c.y},{polling:"raf",timeout:15000});
+      prev=c;
+    }
+    await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA();return q?.following&&q.camera.zoom>1.2;});
+    const after=await page.evaluate(id=>{const q=window.BCMCalicoLivingQA();return {actor:q.actors.find(a=>a.id===id),camera:q.camera,direct:q.direct};},initial.a.id);
+    assert.notEqual(after.actor.cell.room,initial.a.cell.room);assert.equal(after.direct,true);
+    await page.screenshot({path:new URL("keyboard-C1-room.png",out).pathname});report.directProof={from:initial.a.cell,to:after.actor.cell,camera:after.camera};
+   }
    report.stage=device+":bound-hull";
    await page.waitForFunction(()=>{
     const q=window.BCMCalicoLivingQA?.(),H=window.BCMCalicoVoyageHost;
@@ -70,7 +89,7 @@ try{
     const path=D.walkPath(a.cell,side,C.fixedBlocked,(x,y)=>D.passageOpen(x,y,S));if(path?.length>1)choices.push({actor:a.id,index:v.index,length:path.length});
    }return choices.sort((a,b)=>b.length-a.length)[0]||null;
   },ship);assert.ok(selection,"reachable valve with nontrivial crew walk");
-  if(device==="gamepad"){await page.evaluate(()=>{window.__ductPad.connected=true;const e=new Event("gamepadconnected");Object.defineProperty(e,"gamepad",{value:navigator.getGamepads()[0]});window.dispatchEvent(e);});await page.waitForFunction(()=>!!window.BCMCalicoLivingQA()?.cursor);}
+  if(device==="gamepad"){await page.locator("[data-calico-direct-toggle]").click();await page.evaluate(()=>{window.__ductPad.connected=true;const e=new Event("gamepadconnected");Object.defineProperty(e,"gamepad",{value:navigator.getGamepads()[0]});window.dispatchEvent(e);});await page.waitForFunction(()=>!!window.BCMCalicoLivingQA()?.cursor);}
   const tap=async(point)=>{
    if(device==="touch")return page.touchscreen.tap(point.x,point.y);
    if(device==="mouse")return page.mouse.click(point.x,point.y);

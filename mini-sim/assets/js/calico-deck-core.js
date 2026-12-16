@@ -217,6 +217,18 @@
       return {id:p.id,index,cell,x:cell.x,y:cell.y,path:[],moving:false};
     }).filter(Boolean);
   }
+  // Direct input requests a single cardinal edge, not a BFS detour.
+  function manualDirection(x,y){
+    if(!Number.isFinite(x)||!Number.isFinite(y)||Math.max(Math.abs(x),Math.abs(y))<.18)return null;
+    return Math.abs(x)>Math.abs(y)?[Math.sign(x),0]:[0,Math.sign(y)];
+  }
+  function manualStep(actor,x,y,blocked=()=>false,canCross=()=>true){
+    const dir=manualDirection(x,y);
+    if(!dir||actor.moving||actor.path.length)return false;
+    const next=walkCell(actor.cell.x+dir[0],actor.cell.y+dir[1]);
+    if(!next||blocked(next)||!canCross(actor.cell,next))return false;
+    actor.path=[next];actor.moving=true;return true;
+  }
   function orderWalk(actor,to,blocked,canCross=()=>true){
     const path=walkPath(actor.cell,to,blocked,canCross);
     if(path===null)return false;
@@ -356,7 +368,7 @@
   root.BCMCalicoDeckCore = Object.freeze({
     DECK_FINISH,ROOM_DRESSING,HOLD_SECTIONS,holdDressing,roomDressing,roomTileUV,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,pressureArrow,
     DECK_PROPS,DECK_PROP_FILES,propBlocked,livingCameraSpan,crewScreenScale,
-    WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,compartment,hatchIndex,passageOpen,walkPath,createWalkCrew,orderWalk,stepWalk,
+    WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,compartment,hatchIndex,passageOpen,walkPath,createWalkCrew,manualDirection,manualStep,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare
   });
 })(typeof window !== "undefined" ? window : globalThis);
