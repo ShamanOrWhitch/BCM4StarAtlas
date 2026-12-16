@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.386: First Planet package job 153003185793 had 190/198, eight failures from missing template app-env and OG skill/reference. Add non-secret local VITE_AUTH_ENABLED=false per existing template contract (explicit env override still wins; WordPress build command unchanged), reconstruct OG guide from shipped AGENTS/script contracts and atomic handover reference. No tests removed/changed, no production wallet/auth or audio changes. Actual parser and documentation contracts checked in isolated JS; full package/native build CI pending.
+
 - 16.12 — 0.17.385: Runtime-8 four stale Ring/Tower checks now target actual split Ring, Crew Core keyboard/pad/touch edge semantics, real hidden Tower listener suppression and dynamic PHP/JS version agreement. Route collection exercises locked, distant, actual pickup, mission HUD, duplicates and cap. Four exact test bodies passed in isolated JS; native CI pending (shell Git DNS unavailable). No gameplay/audio changes.
 
 - 16.12 — 0.17.384: runtime-5 job 153004176934 failed race-arena witness at stale minifier index (actual emitted for(let[t,i]...) rather than old named const loop). Discover actual emitted swept contact loop and helper symbols structurally; execute exact committed wp-dist, preserve original 20m sweep/hull/recoil/nose assertions and add both obstacle orders, destroyed crate stops before hulk, airborne and other-elevation bypass. Exact source+bundle test body executed in isolated JS PASS (five scenarios), no runtime/asset/audio or bundle change; full native CI pending. Runtime-8 remaining Ring/Tower outdated source gates and First Planet package missing template files remain open.
