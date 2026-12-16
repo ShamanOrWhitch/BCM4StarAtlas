@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.394",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.395",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.394",
+      title: "SPACE LABYRINTH — 0.17.395",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -8451,7 +8451,8 @@
   const YARD_LOD_MODELS = Object.freeze({
     armstrong: "armstrong_imp", "calico-evac": "calico_evac",
     "calico-hero": "calico_hero", mamba: "fimbul_mamba",
-    "mamba-ex": "fimbul_mamba_ex", "imp-tap": "imp_tap", "pearce-f4": "pearce_f4"
+    "mamba-ex": "fimbul_mamba_ex", "imp-tap": "imp_tap", "pearce-f4": "pearce_f4",
+    unibomba: "unibomba_blue_off", mik: "mik_emerald_off"
   });
   let yardLodPending = false;
   let yardLodClock = 0;
@@ -8503,7 +8504,8 @@
       entry.tier = yardLodTier(distance, entry.tier, entry.length);
       showYardLod(entry);
       if (!Loader || yardLodPending || entry.tier === 0 || distance > 400 + entry.length) continue;
-      const level = entry.tier === 2 && entry.failed.has(2) ? 1 : entry.tier;
+      const onlyLod1 = entry.stem === 'unibomba_blue_off' || entry.stem === 'mik_emerald_off';
+      const level = entry.tier === 2 && (onlyLod1 || entry.failed.has(2)) ? 1 : entry.tier;
       if (entry.levels[level] || entry.failed.has(level)) continue;
       yardLodPending = true;
       const release = () => { yardLodPending = false; };
@@ -8697,7 +8699,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.394") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.395") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
