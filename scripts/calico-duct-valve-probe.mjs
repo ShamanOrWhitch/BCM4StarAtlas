@@ -7,10 +7,16 @@ const {chromium}=createRequire(new URL("tools/minisim-qa/package.json",root))("p
 const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
 const out=new URL(".qa-artifacts/calico-ducts/",root);await mkdir(out,{recursive:true});
 const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
-const report={status:"FAIL",devices:[]};
+const requested=process.env.BCM_QA_DUCT_DEVICE||"all";
+const devices=["mouse","touch","gamepad"];
+assert.ok(requested==="all"||devices.includes(requested),"invalid BCM_QA_DUCT_DEVICE");
+const report={status:"FAIL",requested,devices:[],stage:"launch"};
+let activePage=null,activeShip=null;
 try{
- for(const device of ["mouse","touch","gamepad"]){
+ for(const device of requested==="all"?devices:[requested]){
+  report.stage=device+":open";
   const page=await browser.newPage(device==="touch"?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:820}});
+  activePage=page;
   const errors=[];page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(90000);
   if(device==="gamepad")await page.addInitScript(()=>{
    const p=window.__ductPad={connected:false,axes:[0,0,0,0],button:-1};
@@ -25,6 +31,7 @@ try{
    for(let i=0;i<2;i++){D.setBulkhead(i,false);D.setDuct(i,false);}
    D.ship().rooms[1].air=.65;D.save();return id;
   });
+  activeShip=ship;report.stage=device+":restore";
   await open();
   const read=()=>page.evaluate(id=>{
    const q=window.BCMCalicoLivingQA(),D=window.BCMCalicoVoyageHost.damage(id);if(!D)throw Error("lost shared ship");
@@ -55,16 +62,30 @@ try{
    }),point);
    await page.evaluate(()=>{window.__ductPad.button=0;});await page.waitForTimeout(180);await page.evaluate(()=>{window.__ductPad.button=-1;});await page.waitForTimeout(180);
   };
+  report.stage=device+":select";
   await tap(before.q.actors.find(a=>a.id===selection.actor).screen);await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.selected.includes(id),selection.actor);
   const chosen=await read(),valve=chosen.q.ducts.find(d=>d.index===0);assert.equal(valve.color,0x9b7bd9);
+  report.stage=device+":valve-walk";
+  // Observe the pending command continuously before issuing the input.
+  // A short successful walk can finish before the next protocol roundtrip.
+  await page.evaluate(id=>{
+   const trace=window.__ductWalkProof={pending:false,moving:false,done:false};
+   const observe=()=>{
+    const q=window.BCMCalicoLivingQA?.(),v=q?.ducts.find(d=>d.index===0),a=q?.actors.find(a=>a.id===id);
+    if(q?.jobs.some(j=>j.id===id&&j.transport==="duct")&&v&&!v.open){trace.pending=true;if(a?.moving)trace.moving=true;}
+    if(v?.open){trace.done=true;return;}requestAnimationFrame(observe);
+   };requestAnimationFrame(observe);
+  },selection.actor);
   await tap(valve.screen);
-  await page.waitForFunction(id=>{const q=window.BCMCalicoLivingQA?.();return q?.jobs.some(j=>j.id===id&&j.transport==="duct")&&q.ducts.some(d=>d.index===0&&!d.open);},selection.actor);
+  await page.waitForFunction(()=>window.__ductWalkProof?.pending&&window.__ductWalkProof?.moving);
   await page.waitForFunction(id=>{const q=window.BCMCalicoLivingQA?.(),v=q?.ducts.find(d=>d.index===0),a=q?.actors.find(a=>a.id===id);return v?.open&&v.color===0x78e3a1&&!a?.moving&&v.sides.some(s=>s.x===a.cell.x&&s.y===a.cell.y);},selection.actor);
+  report.stage=device+":gas-flow";
   await page.waitForFunction(({id,p})=>{const D=window.BCMCalicoVoyageHost.damage(id),v=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return v?.flow>0&&D.gasAt(1).pressureKPa>p+1;},{id:ship,p:before.pressure[1]});
   const after=await read();assert.deepEqual(after.hatches,[false,false]);assert.deepEqual(after.valves,[true,false]);assert.deepEqual(after.q.stock,before.q.stock);assert.deepEqual(errors,[]);
   await page.screenshot({path:new URL(device+"-open.png",out).pathname});
   const fanStates=[];
   for(const direction of [1,-1,0]){
+   report.stage=device+":fan-"+direction;
    const current=await read();
    await tap(current.q.ducts.find(d=>d.index===0).fanScreen);
    await page.waitForFunction(mode=>{const d=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return d?.fan===mode&&d.open&&d.fanColor===(mode===0?0x788490:0x59c7ee)&&d.power===(mode===0?0:1);},direction);
@@ -73,8 +94,17 @@ try{
    await page.screenshot({path:new URL(device+"-fan-"+direction+".png",out).pathname});
   }
   assert.deepEqual(errors,[]);
-  report.devices.push({device,actor:selection.actor,path:selection.length,pressureBefore:before.pressure,pressureAfter:after.pressure,flow:after.q.ducts[0].flow,fanStates,errors});await page.close();
+  report.devices.push({device,actor:selection.actor,path:selection.length,pressureBefore:before.pressure,pressureAfter:after.pressure,flow:after.q.ducts[0].flow,fanStates,errors});await page.close();activePage=null;activeShip=null;
  }
- report.status="PASS";
-}catch(e){report.failure=String(e.stack||e);}
+ report.status="PASS";report.stage="complete";
+}catch(e){
+ report.failure=String(e.stack||e);
+ if(activePage){
+  try{report.diagnostics=await activePage.evaluate(id=>{
+   const q=window.BCMCalicoLivingQA?.(),D=window.BCMCalicoVoyageHost?.damage(id);
+   return {actors:q?.actors,selected:q?.selected,ducts:q?.ducts,hatches:q?.hatches,jobs:q?.jobs,cursor:q?.cursor,walk:window.__ductWalkProof,pressure:D?[0,1,2].map(i=>D.gasAt(i).pressureKPa):null};
+  },activeShip);}catch(error){report.diagnosticsError=String(error);}
+  try{await activePage.screenshot({path:new URL("failure.png",out).pathname,timeout:10000});}catch(error){report.screenshotError=String(error);}
+ }
+}
 finally{await browser.close();await writeFile(new URL("report.json",out),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}

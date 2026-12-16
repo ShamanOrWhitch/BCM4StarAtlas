@@ -136,8 +136,15 @@ jobs:
             child: scripts/station-lod-visual-probe.mjs
           - name: calico-manufacture-resume
             child: scripts/calico-manufacture-resume-probe.mjs
-          - name: calico-duct-valves
+          - name: calico-duct-mouse
             child: scripts/calico-duct-valve-probe.mjs
+            duct_device: mouse
+          - name: calico-duct-touch
+            child: scripts/calico-duct-valve-probe.mjs
+            duct_device: touch
+          - name: calico-duct-gamepad
+            child: scripts/calico-duct-valve-probe.mjs
+            duct_device: gamepad
     name: Chromium ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
@@ -160,6 +167,7 @@ jobs:
       - name: Run original full scenario independently
         env:
           MINISIM_QA_CHILD: ${{ matrix.child }}
+          BCM_QA_DUCT_DEVICE: ${{ matrix.duct_device || 'all' }}
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
       - name: Upload actual exact-SHA evidence
         if: always()
