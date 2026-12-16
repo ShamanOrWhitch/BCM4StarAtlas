@@ -23,7 +23,19 @@ try{
    Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>p.connected?[{index:0,id:"Calico duct QA",connected:true,mapping:"standard",axes:p.axes,buttons:Array.from({length:17},(_,i)=>({pressed:i===p.button,value:Number(i===p.button)}))}]:[]});
   });
   await page.route("**/*",r=>new URL(r.request().url()).origin!==url.origin||r.request().resourceType()==="media"?r.abort():r.continue());
-  const open=async()=>{await page.goto(url.href,{waitUntil:"domcontentloaded"});await page.locator('[data-calico-entry="start"]').click();await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.ducts?.length===2);};
+  const open=async()=>{
+   await page.goto(url.href,{waitUntil:"domcontentloaded"});
+   await page.locator('[data-calico-entry="start"]').click();
+   report.stage=device+":living-deck";
+   await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.actors?.length>=2);
+   report.stage=device+":bound-hull";
+   await page.waitForFunction(()=>{
+    const q=window.BCMCalicoLivingQA?.(),H=window.BCMCalicoVoyageHost;
+    return q?.sessionShipId&&q.physicalShipId===q.sessionShipId&&H?.damage(q.sessionShipId)?.shipInfo().id===H.selectedShip().id&&!H.running();
+   });
+   report.stage=device+":visible-ducts";
+   await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.ducts?.length===2);
+  };
   await open();
   const ship=await page.evaluate(()=>{
    const D=window.BCMShipDamage,id=D.shipInfo().id;if(!id)throw Error("physical ship not selected");
@@ -37,7 +49,8 @@ try{
    const q=window.BCMCalicoLivingQA(),D=window.BCMCalicoVoyageHost.damage(id);if(!D)throw Error("lost shared ship");
    return {q,pressure:[0,1,2].map(i=>D.gasAt(i).pressureKPa),hatches:D.ship().bulkheads.map(d=>d.open),valves:D.ship().ducts.map(d=>d.open)};
   },ship);
-  const before=await read();assert.deepEqual(before.hatches,[false,false]);assert.deepEqual(before.valves,[false,false]);assert.ok(before.pressure[0]-before.pressure[1]>20);
+  const before=await read();assert.equal(before.q.physicalShipId,ship);assert.equal(before.q.sessionShipId,ship);
+  assert.deepEqual(before.hatches,[false,false]);assert.deepEqual(before.valves,[false,false]);assert.ok(before.pressure[0]-before.pressure[1]>20);
   const selection=await page.evaluate(id=>{
    const q=window.BCMCalicoLivingQA(),D=window.BCMCalicoDeckCore,C=window.BCMCalicoDeckItems,S=window.BCMCalicoVoyageHost.damage(id),choices=[];
    for(const v of q.ducts.filter(v=>v.index===0))for(const a of q.actors)for(const side of v.sides){
@@ -102,7 +115,16 @@ try{
   await page.waitForFunction(()=>{const d=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return d&&!d.open&&d.color===0x9b7bd9&&d.flow===0&&!d.arrowVisible&&d.arrowDirection===0;});
   const sealed=await read();assert.deepEqual(sealed.hatches,[false,false]);assert.deepEqual(sealed.valves,[false,false]);assert.deepEqual(sealed.q.stock,before.q.stock);
   assert.deepEqual(errors,[]);
-  report.devices.push({device,actor:selection.actor,path:selection.length,pressureBefore:before.pressure,pressureAfter:after.pressure,flow:after.q.ducts[0].flow,fanStates,closed:true,errors});await page.close();activePage=null;activeShip=null;
+  // Reopen the same saved hull without starting flight or reseeding pressure.
+  report.stage=device+":persist";
+  await open();
+  const reopened=await read();
+  assert.equal(reopened.q.physicalShipId,ship);
+  assert.deepEqual(reopened.hatches,[false,false]);assert.deepEqual(reopened.valves,[false,false]);
+  assert.ok(Math.abs(reopened.pressure[1]-sealed.pressure[1])<1,"sealed gas state survives reload");
+  assert.equal(reopened.q.ducts[0].fan,0);assert.equal(reopened.q.ducts[0].flow,0);
+  assert.deepEqual(reopened.q.stock,before.q.stock);assert.deepEqual(errors,[]);
+  report.devices.push({device,actor:selection.actor,path:selection.length,pressureBefore:before.pressure,pressureAfter:after.pressure,flow:after.q.ducts[0].flow,fanStates,closed:true,reopened:true,errors});await page.close();activePage=null;activeShip=null;
  }
  report.status="PASS";report.stage="complete";
 }catch(e){
@@ -110,7 +132,12 @@ try{
  if(activePage){
   try{report.diagnostics=await activePage.evaluate(id=>{
    const q=window.BCMCalicoLivingQA?.(),D=window.BCMCalicoVoyageHost?.damage(id);
-   return {actors:q?.actors,selected:q?.selected,ducts:q?.ducts,hatches:q?.hatches,jobs:q?.jobs,cursor:q?.cursor,walk:window.__ductWalkProof,pressure:D?[0,1,2].map(i=>D.gasAt(i).pressureKPa):null};
+   const H=window.BCMCalicoVoyageHost,rt=window.BCMiniSimAPI?.getRuntime?.();
+   return {actors:q?.actors,selected:q?.selected,ducts:q?.ducts,hatches:q?.hatches,jobs:q?.jobs,cursor:q?.cursor,walk:window.__ductWalkProof,
+    sessionShipId:q?.sessionShipId,physicalShipId:window.BCMShipDamage?.shipInfo?.().id,selectedShipId:H?.selectedShip()?.id,
+    running:rt?.running,damageClockActive:rt?.damageClockActive,
+    status:[...document.querySelectorAll('[role="status"]')].map(x=>x.textContent),
+    pressure:D?[0,1,2].map(i=>D.gasAt(i).pressureKPa):null};
   },activeShip);}catch(error){report.diagnosticsError=String(error);}
   try{await activePage.screenshot({path:new URL("failure.png",out).pathname,timeout:10000});}catch(error){report.screenshotError=String(error);}
  }

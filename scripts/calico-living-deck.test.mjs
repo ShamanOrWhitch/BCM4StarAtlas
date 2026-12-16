@@ -182,3 +182,13 @@ function preflightDamageFixture(hostSource,miniSource,check){
  info={id:"other"};check(bind()===D&&calls===2,"rebind stale external identity");
 }
 test("Calico preflight binds the real chosen hull and never double-steps its damage clock",()=>preflightDamageFixture(readFileSync(new URL("../mini-sim/assets/js/calico-voyage-host.js",import.meta.url),"utf8"),readFileSync(new URL("../mini-sim/assets/js/mini-sim.js",import.meta.url),"utf8"),(v,m)=>assert.ok(v,m)));
+
+test("Calico Chromium duct gate checks actual preflight hull identity before visible controls and retains reload evidence",()=>{
+ const probe=readFileSync(new URL("calico-duct-valve-probe.mjs",import.meta.url),"utf8");
+ const view=readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8");
+ assert.ok(probe.indexOf('":living-deck"')<probe.indexOf('":bound-hull"'));
+ assert.ok(probe.indexOf('":bound-hull"')<probe.indexOf('":visible-ducts"'));
+ assert.ok(probe.includes('q.physicalShipId===q.sessionShipId')&&probe.includes('!H.running()'));
+ assert.ok(probe.includes('assert.equal(reopened.q.physicalShipId,ship)')&&probe.includes('sealed gas state survives reload'));
+ assert.ok(view.includes('physicalShipId:window.BCMCalicoVoyageHost?.damage(session.shipId)'));
+});

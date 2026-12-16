@@ -1487,7 +1487,9 @@
           resources:{glbLoads,liveMeshes,cargoViews:cargoViews.stats(),geometry:renderer.info.memory.geometries,textures:renderer.info.memory.textures},
           plates:plateDressing?.current()||{},plateKit:plateKit||null,gridVisible:gridLines.visible, floorBrightness:deck.deckMaterialBrightness(floor.material.color.getHex()),
           floorClipClearance:deckY-clip.constant,
-          ...staticQA,cursor:{x:rect.left+cx*rect.width,y:rect.top+cy*rect.height}};return lastSnapshot;
+          ...staticQA,cursor:{x:rect.left+cx*rect.width,y:rect.top+cy*rect.height},
+          physicalShipId:window.BCMCalicoVoyageHost?.damage(session.shipId)?.shipInfo?.().id||null,
+          sessionShipId:session.shipId};return lastSnapshot;
       }
       function computeStaticQA(){
         return {cells:deck.WALK_CELLS.map(c=>({...c,screen:screen(pos(c.x,c.y))})),
