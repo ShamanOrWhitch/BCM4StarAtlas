@@ -373,3 +373,29 @@ test("pirate squad avoids live allies and pilot hull, but ignores destroyed ship
  for(let i=0;i<240;i++){S.steerPirateSquad(p,{x:30,y:0,z:0},1/60,[],[p,dead],{x:0,y:0,z:0});assert.ok(Math.hypot(p.x,p.y,p.z)>=10-1e-6);}
  assert.ok(p.x>28);
 });
+
+test("station frame LOD admission keeps near hulls and prevents asynchronous far GLB spikes", () => {
+  const src=read("mini-sim/assets/js/mini-sim.js");
+  const a=src.indexOf("function planStationHullDraw("), b=src.indexOf("function renderStationFlight()",a);
+  assert.ok(a>=0&&b>a);
+  const api=new Function(src.slice(a,b)+"return {planStationHullDraw,stationHullDrawCost}")();
+  const near={distance:20,near:true,options:[{level:0,cost:3000}]};
+  const far={distance:180,near:false,options:[{level:0,cost:24000},{level:1,cost:2500},{level:2,cost:700}]};
+  const huge={distance:270,near:false,options:[{level:0,cost:16000}]};
+  const plan=api.planStationHullDraw(21156,[huge,far,near]);
+  assert.deepEqual(plan.map(x=>x.entry),[near,far,huge]);
+  assert.deepEqual(plan.map(x=>x.selected?.level),[0,1,undefined]);
+  assert.equal(21156+plan.reduce((n,x)=>n+(x.selected?.cost||0),0),26656);
+  assert.equal(api.planStationHullDraw(21156,[far])[0].selected.level,1);
+  assert.equal(api.planStationHullDraw(37500,[far])[0].selected,null);
+  assert.equal(api.planStationHullDraw(37000,[near])[0].selected.level,0,"near interactable hull is protected");
+  const mesh=(count,extra={})=>({visible:true,isMesh:true,geometry:{index:{count:count*3},groups:[]},material:{visible:true},children:[],frustumCulled:true,...extra});
+  const hidden=mesh(999,{visible:false}), outside=mesh(888,{outside:true});
+  const instances=mesh(100,{isInstancedMesh:true,count:4});
+  const excluded=mesh(5000);
+  const grouped=mesh(99,{geometry:{index:{count:297},groups:[{count:30,materialIndex:0},{count:60,materialIndex:1}]},material:[{visible:true},{visible:false}]});
+  const root={visible:true,children:[mesh(20),hidden,outside,instances,excluded,grouped]};
+  assert.equal(api.stationHullDrawCost(root,{intersectsObject:o=>!o.outside},new Set([excluded])),430);
+  assert.match(src,/else renderStationFlight\(\)/);
+  assert.match(src,/finally \{\s*for \(let i=saved\.length-1;i>=0;i--\) saved\[i\]\[0\]\.visible=saved\[i\]\[1\]/);
+});

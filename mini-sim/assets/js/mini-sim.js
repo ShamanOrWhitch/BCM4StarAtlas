@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.389",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.390",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.389",
+      title: "SPACE LABYRINTH — 0.17.390",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -6894,6 +6894,90 @@
     try { console.error(label, error); } catch (e) {}
   }
 
+  // The station corridor can see the external ship yard through openings.
+  // Do not allow a newly decoded high-poly GLB to spike a station frame before
+  // its authored LOD arrives. This is render-only: berth/transfer, fleet state,
+  // collision and the overhead camera keep the original models and visibility.
+  function planStationHullDraw(base, candidates, limit = 38000) {
+    let used = base;
+    return candidates.slice().sort((a,b) => Number(b.near)-Number(a.near) || a.distance-b.distance)
+      .map(entry => {
+        const selected = entry.options.find(option => used + option.cost <= limit) ||
+          (entry.near ? entry.options[entry.options.length-1] : null);
+        if (selected) used += selected.cost;
+        return { entry, selected };
+      });
+  }
+
+  function stationHullDrawCost(object, frustum, excluded) {
+    if (!object.visible || excluded?.has(object)) return 0;
+    let cost = 0;
+    const g = object.geometry;
+    if (object.isMesh && g && (!object.frustumCulled || frustum.intersectsObject(object))) {
+      const n = g.index?.count ?? g.attributes.position?.count ?? 0;
+      const count = Array.isArray(object.material) && g.groups.length
+        ? g.groups.reduce((sum,group) => sum + (object.material[group.materialIndex]?.visible !== false ? group.count : 0),0)
+        : object.material?.visible === false ? 0 : n;
+      cost += count / 3 * (object.isInstancedMesh ? object.count : 1);
+    }
+    for (const child of object.children) cost += stationHullDrawCost(child,frustum,excluded);
+    return cost;
+  }
+
+  function renderStationFlight() {
+    if (exteriorFlight || race.active || !isInsideCorridor(ship.position)) {
+      renderer.render(scene,camera);
+      return;
+    }
+    const entries = [];
+    const add = (pivot, length, lod) => {
+      if (!pivot?.visible) return;
+      // Respect hidden ancestors, especially a sector-hidden station.
+      for (let p=pivot.parent;p;p=p.parent) if (!p.visible) return;
+      const distance = pivot.getWorldPosition(new THREE.Vector3()).distanceTo(camera.position);
+      entries.push({pivot,distance,near:distance<Math.max(22,(length||12)*.7+14),lod});
+    };
+    for (const dock of dockedShips) {
+      if (!dock.pivot.userData.playerParked && !dock.fleetOrder) add(dock.pivot,dock.length,dock.yardLod);
+    }
+    for (const pivot of spaceTraffic.pivots) add(pivot,12,null);
+    if (!entries.length) { renderer.render(scene,camera); return; }
+    scene.updateMatrixWorld(true);
+    camera.updateMatrixWorld(true);
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    const base = stationHullDrawCost(scene,frustum,new Set(entries.map(e=>e.pivot)));
+    const saved = [];
+    const setVisible = (obj,visible) => {
+      if (obj.visible===visible) return;
+      saved.push([obj,obj.visible]);obj.visible=visible;
+    };
+    try {
+      for (const entry of entries) {
+        const lod = entry.lod;
+        const current = lod?.levels.findIndex(model=>model?.visible) ?? -1;
+        entry.options = [{level:current,cost:stationHullDrawCost(entry.pivot,frustum)}];
+        if (current>=0) for (let level=current+1;level<lod.levels.length;level++) {
+          const model=lod.levels[level];if(!model)continue;
+          // Evaluate the real authored lower-detail model without committing visibility.
+          const was=model.visible;model.visible=true;
+          try { entry.options.push({level,cost:stationHullDrawCost(model,frustum)}); }
+          finally { model.visible=was; }
+        }
+      }
+      const plan=planStationHullDraw(base,entries);
+      for (const {entry,selected} of plan) {
+        if (!selected) { setVisible(entry.pivot,false);continue; }
+        if (entry.lod && selected.level>=0) entry.lod.levels.forEach((model,level)=>{
+          if(model)setVisible(model,level===selected.level);
+        });
+      }
+      renderer.render(scene,camera);
+    } finally {
+      for (let i=saved.length-1;i>=0;i--) saved[i][0].visible=saved[i][1];
+    }
+  }
+
   function render(now) {
     if (miniSimReleased) return;
 
@@ -7008,7 +7092,7 @@
         camera.lookAt(target);
       }
       if(tactics.active && tacticalAvailable()) tacticalRender();
-      else renderer.render(scene, camera);
+      else renderStationFlight();
     }
     requestAnimationFrame(render);
   }
@@ -8597,7 +8681,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.389") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.390") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
