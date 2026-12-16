@@ -1,7 +1,7 @@
 /* Hull dive: inside the ship, where the crew repairs the ship's own damage (IDEA-045, ship-damage-core.js).
    Original compartment, not a copy of any submarine game. */
 (function () {
-  const holdScriptURL=document.currentScript?.src;
+  const holdScriptURL=typeof document!=="undefined"?document.currentScript?.src:undefined;
   const rooms = [
     { name: "нос", x0: -6.2, x1: -2.05 },
     { name: "трюм", x0: -1.95, x1: 1.95 },

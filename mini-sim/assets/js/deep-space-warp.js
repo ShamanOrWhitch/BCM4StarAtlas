@@ -2860,7 +2860,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     }
 
     function openHullInterior() {
-      if(document.querySelector("dialog[data-calico-deck][open]"))return false;
+      if(document.querySelector&&document.querySelector("dialog[data-calico-deck][open]"))return false;
       const engine = api();
       const runtime = engine && engine.getRuntime ? engine.getRuntime() : null;
       const maze = state.maze && state.maze.active && state.mode === "maze" ? state.maze : null;
