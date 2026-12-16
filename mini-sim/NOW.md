@@ -83,6 +83,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.437: Galia read-only Starbased Crafting recipe loader uses official Game domain, one full filtered getProgramAccounts call, exact u64 strings, separate consumables/tools/multiple outputs, batched fee-mint and mint decimals, ten-minute cache and stale label; Market panel lists recipe rows and links accounts. Synthetic parser tests added; live RPC, native suite and browser not yet verified. No real transactions, wallet/SAGE writes or AUDIO changes.
+
 - 16.12 — 0.17.436: Gemini market audit follow-up: server order parser now requires 201-byte accounts, known side, nonzero u64 fields and correct quote mint; sorts asks/bids with exact bigint before existing numeric display conversion. Native Node 22.16 test 3/3 (u64 max adjacent ranks, invalid rows, decimals/multiple assets/ties/8-level cap), package test glob includes new test. UI price/qty remain approximate Number; PHP parser, full typecheck/live RPC and current CI not verified. Historical 362 package CI success, unrelated browser/regression failures not claimed closed. No wallet/SAGE/agent FLOW/audio changes.
 
 - 16.12 — 0.17.435: historical 409 regression 30/30 PASS, Library-8 4/4 byte-exact PASS (49757989744/153285513273); 426 native Runtime-9 126/126, deck 75/75, ONI/LOD 2/2 PASS. All three 426 Chromium jobs fail before input, rendered actors but empty ducts/hatches, consistent with 432 preflight binding fix. Added actual ShipDamage + actual binder/host/cycle integration covering powered gas flow, closed/flight clock isolation, separate hull and persisted reload; isolated source integration PASS. 434 exact SHA CI queued; no browser pass yet. tower/** untouched, AUDIO FREEZE.

@@ -1,0 +1,40 @@
+import { useState } from "react";
+import { loadCrafting } from "@/lib/desk";
+import type { CraftSnapshot } from "@/lib/crafting-core";
+import type { MarketSnap } from "@/lib/desk-types";
+import { displayAmount } from "@/lib/crafting-format";
+
+export function CraftingPanel({ market }: { market: MarketSnap | null }) {
+  const [data, setData] = useState<CraftSnapshot | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState("");
+  const names = new Map([...(market?.resources ?? []), ...(market?.ships ?? [])].map(r => [r.mint, r.name]));
+  const name = (mint: string) => names.get(mint) ?? mint;
+  const load = async () => {
+    setBusy(true); setError("");
+    try { setData(await loadCrafting()); } catch (e) { setError(e instanceof Error ? e.message : "RPC недоступен"); }
+    finally { setBusy(false); }
+  };
+  return <section className="rounded-lg border border-line bg-surface p-3">
+    <div className="flex flex-wrap items-center gap-3">
+      <h2 className="font-display text-lg">Производство · SAGE Starbased</h2>
+      <button type="button" disabled={busy} onClick={() => void load()} className="rounded-lg border border-brass px-3 py-2">{busy ? "Загрузка…" : "Загрузить рецепты"}</button>
+    </div>
+    <p className="text-sm text-muted">Только чтение Mainnet. Количества на один цикл. Ничего не подписывается.</p>
+    {error && <p role="alert" className="text-danger">{error}</p>}
+    {data && <>
+      <p className="text-sm text-muted">{data.recipes.length} рецептов · slot {data.slot} · {new Date(data.at).toLocaleString()} {data.stale ? "· устаревший снимок" : ""}</p>
+      {data.warning && <p role="alert">{data.warning}</p>}
+      <input className="my-2 w-full rounded border border-line bg-surface p-2" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Поиск рецепта или mint"/>
+      <div className="overflow-x-auto"><table className="w-full text-left text-sm">
+        <thead><tr><th>Рецепт</th><th>Расход</th><th>Инструменты</th><th>Выход</th><th>Сбор</th><th>Время</th></tr></thead>
+        <tbody>{data.recipes.filter(r => [r.name,r.address,...r.outputs.map(i=>name(i.mint))].join(" ").toLowerCase().includes(query.toLowerCase())).map(r => {
+          const list = (items: typeof r.inputs) => items.map((i, index) => <div key={index} title={i.mint}>{name(i.mint)} × {displayAmount(i.amount,data.decimals[i.mint])}</div>);
+          const feeMint = r.feeRecipient ? data.feeMints[r.feeRecipient] : undefined;
+          return <tr className="border-t border-line align-top" key={r.address}><td className="p-2"><a href={"https://explorer.solana.com/address/"+r.address} target="_blank" rel="noreferrer">{r.name || r.address}</a></td><td className="p-2">{list(r.inputs)}</td><td className="p-2">{list(r.tools)}</td><td className="p-2">{list(r.outputs)}</td><td className="p-2">{r.feeRecipient ? displayAmount(r.feeAmount,feeMint ? data.decimals[feeMint] : undefined) + " " + (feeMint ? name(feeMint) : "неизвестный mint") : "0"}</td><td className="p-2">{r.duration} с</td></tr>;
+        })}</tbody>
+      </table></div>
+    </>}
+  </section>;
+}

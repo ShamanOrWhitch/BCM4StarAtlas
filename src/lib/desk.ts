@@ -25,3 +25,8 @@ export const scanDeskWallet = createServerFn({ method: "POST" })
     const { scanWallet } = await import("./desk.impl.ts");
     return scanWallet(data.owner);
   });
+
+export const loadCrafting = createServerFn({ method: "GET" }).handler(async () => {
+  const { loadCraftingSnapshot } = await import("./crafting.impl.ts");
+  return loadCraftingSnapshot();
+});

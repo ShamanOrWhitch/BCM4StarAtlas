@@ -1,0 +1,60 @@
+import { Connection, PublicKey } from "@solana/web3.js";
+import { CRAFTING_PROGRAM, SAGE_GAME, SAGE_PROGRAM, discriminator, gameCraftingDomain, readRecipe, type CraftSnapshot } from "./crafting-core";
+const endpoints = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"];
+const program = new PublicKey(CRAFTING_PROGRAM);
+const tokenPrograms = new Set(["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]);
+const encode = (b: Buffer) => new PublicKey(b).toBase58();
+let cache: CraftSnapshot | undefined;
+let pending: Promise<CraftSnapshot> | undefined;
+const TTL = 10 * 60_000;
+async function readSnapshot(endpoint: string): Promise<CraftSnapshot> {
+  const rpc = new Connection(endpoint, { commitment: "confirmed", disableRetryOnRateLimit: true, fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(20000) }) });
+  const game = await rpc.getAccountInfo(new PublicKey(SAGE_GAME));
+  if (!game || game.owner.toBase58() !== SAGE_PROGRAM) throw new Error("SAGE Game unavailable");
+  const domain = gameCraftingDomain(game.data, encode);
+  const result = await rpc.getProgramAccounts(program, { commitment: "confirmed", withContext: true, filters: [
+    { memcmp: { offset: 0, bytes: encodeDisc(discriminator("Recipe")) } },
+    { memcmp: { offset: 9, bytes: domain } },
+    { memcmp: { offset: 153, bytes: "3" } },
+  ] });
+  const recipes = result.value.map(row => {
+    if (!row.account.owner.equals(program)) throw new Error("Unexpected owner");
+    return readRecipe(row.pubkey.toBase58(), row.account.data, domain, encode);
+  }).filter((r): r is NonNullable<typeof r> => r !== null);
+  if (!recipes.length || recipes.length !== result.value.length) throw new Error("Empty or inconsistent Starbased recipe response");
+  const decimals: Record<string, number> = {};
+  const feeMints: Record<string, string> = {};
+  const mints = new Set(recipes.flatMap(r => [...r.inputs, ...r.tools, ...r.outputs].map(i => i.mint)));
+  const fees = [...new Set(recipes.flatMap(r => r.feeRecipient ? [r.feeRecipient] : []))];
+  async function batches(keys: string[], visit: (key: string, data: Buffer) => void) {
+    for (let i = 0; i < keys.length; i += 100) {
+      const part = keys.slice(i, i + 100);
+      const accounts = await rpc.getMultipleAccountsInfo(part.map(k => new PublicKey(k)));
+      accounts.forEach((a, j) => { if (a && tokenPrograms.has(a.owner.toBase58())) visit(part[j], a.data); });
+    }
+  }
+  await batches(fees, (key, b) => { if (b.length >= 165) { const mint = encode(b.subarray(0, 32)); feeMints[key] = mint; mints.add(mint); } });
+  await batches([...mints], (key, b) => { if (b.length >= 82 && b[45] === 1) decimals[key] = b[44]; });
+  recipes.sort((a,b) => a.name.localeCompare(b.name) || a.address.localeCompare(b.address));
+  return { at: Date.now(), slot: result.context.slot, domain, stale: false, recipes, decimals, feeMints };
+}
+// Base58 for 8-byte account discriminator (PublicKey requires 32 bytes).
+function encodeDisc(bytes: Buffer): string {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let n = BigInt("0x" + bytes.toString("hex")), out = "";
+  while (n > 0n) { out = alphabet[Number(n % 58n)] + out; n /= 58n; }
+  for (const b of bytes) { if (b !== 0) break; out = "1" + out; }
+  return out;
+}
+export async function loadCraftingSnapshot(): Promise<CraftSnapshot> {
+  if (cache && Date.now() - cache.at < TTL) return cache;
+  if (pending) return pending;
+  pending = (async () => {
+    for (const endpoint of endpoints) {
+      try { cache = await readSnapshot(endpoint); return cache; } catch { /* try alternate read-only RPC */ }
+    }
+    if (cache) return { ...cache, stale: true, warning: "RPC недоступен; показан предыдущий снимок" };
+    throw new Error("Не удалось прочитать рецепты SAGE Mainnet. Данные не подменены.");
+  })();
+  try { return await pending; } finally { pending = undefined; }
+}
