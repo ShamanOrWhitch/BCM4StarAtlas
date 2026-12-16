@@ -31,10 +31,23 @@ try{
   const gate=page.locator("#fp-room-host [data-island-control-hint]");
   await gate.waitFor({timeout:30000});
   assert.match(await gate.innerText(),/W A S D/);
-  await page.evaluate(()=>{window.qaIslandPad.connected=true;});
-  await page.waitForTimeout(350);
+  // A real controller connection establishes a neutral baseline before the
+  // next physical button edge. Do not rely on a wall-clock delay during a
+  // stalled software WebGL frame to establish that baseline.
+  await page.evaluate(()=>{
+    window.qaIslandPad.connected=true;
+    const event=new Event("gamepadconnected");
+    Object.defineProperty(event,"gamepad",{value:navigator.getGamepads()[0]});
+    window.dispatchEvent(event);
+  });
+  assert.equal(await page.evaluate(()=>window.BCMInputDevice?.kind),"pointer","neutral connection must not switch input hints");
   await page.evaluate(()=>{window.qaIslandPad.button=16;});
-  await page.waitForFunction(()=>document.querySelector("#fp-room-host [data-island-input]")?.getAttribute("data-island-input")==="pad",null,{timeout:10000});
+  try{
+    await page.waitForFunction(()=>document.querySelector("#fp-room-host [data-island-input]")?.getAttribute("data-island-input")==="pad",null,{timeout:10000});
+  }catch(error){
+    report.inputDiagnostic=await page.evaluate(()=>({focus:document.hasFocus(),visibility:document.visibilityState,device:window.BCMInputDevice?.current,kind:window.BCMInputDevice?.kind,seq:window.BCMInputDevice?.seq,pad:window.qaIslandPad,dom:document.querySelector("#fp-room-host [data-island-input]")?.getAttribute("data-island-input")}));
+    throw error;
+  }
   report.padHint=await gate.innerText();assert.match(report.padHint,/Y — сесть/);assert.doesNotMatch(report.padHint,/W A S D/);
   await page.evaluate(()=>{window.qaIslandPad.button=-1;window.qaIslandPad.connected=false;});
   await page.keyboard.press("j");
