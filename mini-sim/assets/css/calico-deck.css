@@ -151,3 +151,5 @@ dialog.bcm-calico-deck.bcm-calico-living-open {
 .calico-build-plan p {grid-column:1/-1;margin:0;font-size:13px;line-height:1.35;}
 .calico-build-plan button {min-height:44px;border:1px solid #68a5b7;color:#e2eef0;background:#243944;}
 .calico-build-plan button:disabled {opacity:.45;}
+
+.bcm-calico-living-open [data-calico-hold-entry] {position:absolute;z-index:3;right:12px;bottom:12px;min-height:44px;background:#10202bed;border:1px solid #5d9caf;color:#e3f4f5;}

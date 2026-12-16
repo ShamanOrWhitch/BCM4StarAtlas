@@ -17,6 +17,7 @@ on:
       - 'scripts/calico-manufacture-resume-probe.mjs'
       - 'scripts/calico-duct-valve-probe.mjs'
       - 'scripts/calico-hold-repair-probe.mjs'
+      - 'scripts/calico-hold-cargo-probe.mjs'
       - 'mini-sim/assets/js/hull-dive.js'
       - 'mini-sim/assets/js/calico-deck-builds-live.js'
       - 'scripts/calico-deck-builds-live.test.mjs'
@@ -162,6 +163,15 @@ jobs:
           - name: calico-hold-repair-gamepad
             child: scripts/calico-hold-repair-probe.mjs
             repair_device: gamepad
+          - name: calico-hold-cargo-mouse
+            child: scripts/calico-hold-cargo-probe.mjs
+            cargo_device: mouse
+          - name: calico-hold-cargo-touch
+            child: scripts/calico-hold-cargo-probe.mjs
+            cargo_device: touch
+          - name: calico-hold-cargo-gamepad
+            child: scripts/calico-hold-cargo-probe.mjs
+            cargo_device: gamepad
           - name: calico-manufacture-resume
             child: scripts/calico-manufacture-resume-probe.mjs
           - name: calico-duct-mouse
@@ -197,6 +207,7 @@ jobs:
           MINISIM_QA_CHILD: ${{ matrix.child }}
           BCM_QA_DUCT_DEVICE: ${{ matrix.duct_device || 'all' }}
           BCM_QA_REPAIR_DEVICE: ${{ matrix.repair_device || 'all' }}
+          BCM_QA_CARGO_DEVICE: ${{ matrix.cargo_device || 'all' }}
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
       - name: Upload actual exact-SHA evidence
         if: always()

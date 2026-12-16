@@ -231,3 +231,16 @@ test("C2: six distinct canonical cargo appearances, exact food total, stable GLB
  const restored=JSON.parse(JSON.stringify(items));assert.equal(D.cargoVisual(restored.find(i=>i.id===jar.id)),"jar");
  assert.deepEqual(I.stockFromItems(restored),stock);
 });
+
+test("T3 side view manipulates the same item and stock, respects physical reach, and returns with a carried stack",()=>{
+  const S=scope.BCMShipDeckItems,actors=D.createWalkCrew([{id:"p1",room:"cargo"},{id:"p2",room:"bridge"}]),a=actors[0],items=C.initialItems();
+  const t=C.createTransport(actors,items),before=t.stock(),item=items[0],original={...item.cell},x=C.holdCellX(item.cell);
+  let saves=0;const hold=C.createHoldCargo(a,items,t,()=>saves++);
+  assert.equal(hold.interact(-4,item.id),null);assert.equal(hold.interact(x,item.id).kind,"pickup");
+  assert.equal(a.carrying,item);assert.equal(item.carriedBy,a.id);assert.equal(item.cell,null);
+  const result=hold.interact(4);assert.equal(result.kind,"drop");assert.equal(D.compartment(D.walkCell(item.cell.x,item.cell.y)),2);assert.notDeepEqual(item.cell,original);
+  assert.equal(hold.interact(C.holdCellX(item.cell),item.id).kind,"pickup");
+  const restored=C.createTransport(actors,items);assert.equal(a.carrying,item);assert.deepEqual(restored.stock(),before);
+  assert.equal(saves,3);assert.equal(S.stockFromItems(items).crate,2);
+  assert.equal(D.compartment(hold.returnCell(-4,c=>C.fixedBlocked(c))),0);
+});

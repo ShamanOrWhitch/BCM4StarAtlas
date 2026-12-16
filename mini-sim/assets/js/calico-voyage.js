@@ -1008,10 +1008,11 @@
     const buildMenu=document.createElement("div");buildMenu.className="calico-build-menu";buildMenu.hidden=true;
     const planPanel=document.createElement("div");planPanel.className="calico-build-plan";planPanel.hidden=true;
     const controlButton=document.createElement("button");controlButton.type="button";controlButton.dataset.calicoDirectToggle="";
+    const holdButton=document.createElement("button");holdButton.type="button";holdButton.dataset.calicoHoldEntry="";holdButton.textContent="Трюм · X";
     const touchPad=document.createElement("div");touchPad.className="calico-hero-pad";touchPad.hidden=true;
-    panel.replaceChildren(status,viewport,hint,controlButton,menu,inventory,buildButton,touchPad,buildMenu,planPanel);
+    panel.replaceChildren(status,viewport,hint,controlButton,menu,inventory,buildButton,holdButton,touchPad,buildMenu,planPanel);
     let visible=false,generation=0,raf=0,release=null,debug=null,keyboardInput=null;
-    function dispose(){generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();buildMenu.hidden=true;buildButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();planPanel.hidden=true;planPanel.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
+    function dispose(){generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();buildMenu.hidden=true;buildButton.onclick=null;holdButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();planPanel.hidden=true;planPanel.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
     function show(on){
       if(visible===on)return;visible=on;
       if(!on){dispose();return;}
@@ -1351,6 +1352,9 @@
       }
       setDirect(true);controlButton.onclick=()=>{setDirect(!direct);canvas.focus({preventScroll:true});};
       function keyDown(e){
+        if(valid()&&e.code==="KeyX"&&!e.repeat&&buildMenu.hidden&&!buildType&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+          e.preventDefault();e.stopImmediatePropagation();holdButton.click();return;
+        }
         if(!valid()||!motionKeys.has(e.code)||e.ctrlKey||e.metaKey||e.altKey||!buildMenu.hidden||buildType)return;
         if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||""))return;
         e.preventDefault();e.stopImmediatePropagation();
@@ -1617,11 +1621,11 @@
           return canvas;
         }catch(error){console.warn("Calico side-view avatar capture",error);return null;}finally{renderer.setRenderTarget(oldTarget);renderer.setClearColor(color,alpha);target.dispose();}
       }
-      function requestRepair(index,slot=0){
+      function requestRepair(index,slot=0,allowHealthy=false){
         const D=window.BCMCalicoVoyageHost?.damage(session.shipId),hazard=deck.compartmentDamage(D,index);
         const actor=actors.find(a=>a.id===selected[slot])||actors.find(a=>a.id===selected[0]);
-        if(!hazard?.damaged||!actor||actor.carrying||D.crewSurvival?.(actor.id)?.incapacitated){
-          status.textContent="Ремонт · выбери свободного Crew без груза";return false;
+        if((!hazard?.damaged&&!allowHealthy)||!hazard||!actor||D.crewSurvival?.(actor.id)?.incapacitated){
+          status.textContent="Трюм · выбери свободного Crew";return false;
         }
         construction.cancel(actor);transport.cancel(actor);repairOrder=null;
         // Enter through the actual compartment. If the selected hero is elsewhere,
@@ -1630,16 +1634,17 @@
           const blocked=c=>cargo.fixedBlocked(c)||builds.isOccupied(grid,c)||actors.some(a=>a!==actor&&a.cell.x===c.x&&a.cell.y===c.y);
           const choices=deck.WALK_CELLS.filter(c=>c.room&&deck.compartment(c)===index&&!blocked(c))
             .map(c=>({c,path:deck.walkPath(actor.cell,c,blocked,(a,b)=>deck.passageOpen(a,b,D))})).filter(r=>r.path).sort((a,b)=>a.path.length-b.path.length);
-          if(!choices.length||!transport.orderCell(actor,choices[0].c)){status.textContent="Ремонт · проход закрыт";return false;}
+          if(!choices.length||!deck.orderWalk(actor,choices[0].c,blocked,(a,b)=>deck.passageOpen(a,b,D))){status.textContent="Ремонт · проход закрыт";return false;}
         }
-        repairOrder={actor,index};status.textContent="Crew → "+deck.HOLD_SECTIONS[index].ru+" · ремонт";
+        repairOrder={actor,index,allowHealthy};status.textContent="Crew → "+deck.HOLD_SECTIONS[index].ru+(hazard.damaged?" · ремонт":" · трюм");
         return true;
       }
+      holdButton.onclick=()=>{if(buildType||!buildMenu.hidden)return;const a=actors.find(a=>a.id===selected[0]);if(a)requestRepair(deck.compartment(a.cell),0,true);};
       canvas.addEventListener("dblclick",e=>{
         if(buildType||!buildMenu.hidden)return;
         const r=canvas.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);
         const p=ray.ray.intersectPlane(plane,new T.Vector3());const cell=p&&deck.walkCell(Math.round((p.x-originX)/cellX+5),Math.round((p.z-originZ)/cellZ+9));
-        if(cell?.room)requestRepair(deck.compartment(cell),0);
+        if(cell?.room)requestRepair(deck.compartment(cell),0,true);
       });
       const resetClock=()=>{last=0;};
       document.addEventListener("visibilitychange",resetClock);
@@ -1767,11 +1772,11 @@
         const repair=!!pad?.buttons[2]?.pressed;
         if(repair&&!repairPressed&&buildMenu.hidden&&!buildType){
           const a=actors.find(a=>a.id===selected[slot])||actors.find(a=>a.id===selected[0]);
-          if(direct&&a)requestRepair(deck.compartment(a.cell),slot);
+          if(direct&&a)requestRepair(deck.compartment(a.cell),slot,true);
           else if(!direct){
             ray.setFromCamera(new T.Vector2(cx*2-1,1-cy*2),camera);const p=ray.ray.intersectPlane(plane,new T.Vector3());
             const cell=p&&deck.walkCell(Math.round((p.x-originX)/cellX+5),Math.round((p.z-originZ)/cellZ+9));
-            if(cell?.room)requestRepair(deck.compartment(cell),slot);
+            if(cell?.room)requestRepair(deck.compartment(cell),slot,true);
           }
         }repairPressed=repair;
         const mode=!!pad?.buttons[11]?.pressed;if(mode&&!modePressed)setDirect(!direct);modePressed=mode;
@@ -1797,10 +1802,10 @@
         }
         for(const [i,r] of rings.entries()){const a=actors.find(a=>a.id===selected[i]);r.visible=!!a;if(a){r.position.copy(pos(a.x,a.y));r.position.y+=.04;}}
         if(repairOrder&&!repairOrder.actor.moving){
-          const {actor,index}=repairOrder;repairOrder=null;
-          if(deck.compartment(actor.cell)===index&&deck.compartmentDamage(damage,index)?.damaged){
+          const {actor,index,allowHealthy}=repairOrder;repairOrder=null;
+          if(deck.compartment(actor.cell)===index&&(allowHealthy||deck.compartmentDamage(damage,index)?.damaged)){
             const profile=voyageCrewProfile(session.shipId,actor.index,selection);
-            if(hooks.hold?.({shipId:session.shipId,crewId:actor.id,profile,name:profile?.name||actor.id,room:index,avatarCanvas:repairAvatar(actor)}))return;
+            if(hooks.hold?.({shipId:session.shipId,crewId:actor.id,profile,name:profile?.name||actor.id,room:index,avatarCanvas:repairAvatar(actor),cargo:cargo.createHoldCargo(actor,items,transport,saveItems),cargoEntry:allowHealthy&&!deck.compartmentDamage(damage,index)?.damaged}))return;
           }
         }
         const hero=deck.followedActor(actors,direct,followId);
@@ -1876,7 +1881,7 @@
       returnFromHold(result){
         const actor=actors?.find(a=>a.id===result.crewId);if(!actor)return;
         const blocked=c=>cargo.fixedBlocked(c)||builds.isOccupied(grid,c)||actors.some(a=>a!==actor&&a.cell.x===c.x&&a.cell.y===c.y);
-        const cell=deck.holdReturnCell(result.room,actor.cell,blocked);
+        const cell=(result.cargoMoved&&cargo.createHoldCargo(actor,items,transport).returnCell(result.x,blocked))||deck.holdReturnCell(result.room,actor.cell,blocked);
         if(cell){actor.cell=cell;actor.x=cell.x;actor.y=cell.y;actor.path=[];actor.moving=false;if(cell.room)session.command(actor.id,cell.room);}
         returningHero=actor.id;
       }};

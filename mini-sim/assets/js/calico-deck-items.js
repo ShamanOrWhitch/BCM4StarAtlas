@@ -17,6 +17,41 @@
     if(Number.isSafeInteger(stock.ore)&&stock.ore>0)items.push(I.createItem({id:"ore-1",type:"ore",quantity:stock.ore,cell:{x:6,y:17}}));
     return items;
   }
+  // Stable one-dimensional side-view projection of the existing 2D deck.
+  // Multiple transverse cells share a slice; nearest legal floor cell wins
+  // on drop, never a new item or an independent stock counter.
+  function holdCellX(cell){
+    const room=D.compartment(D.walkCell(cell?.x,cell?.y));
+    if(room<0)return null;
+    const center=(room-1)*4,local=D.walkCell(cell.x,cell.y)?.room==="cargo"?((cell.x-3)*2+cell.y-16-4.5)*.34:(cell.x-5)*.34+((cell.y%3)-1)*.08;
+    return center+Math.max(-1.65,Math.min(1.65,local));
+  }
+  function createHoldCargo(actor,items,transport,save=()=>{}){
+    const roomAt=x=>x < -2?0:x >= 2?2:1;
+    const roomCells=room=>D.WALK_CELLS.filter(c=>c.room&&!c.door&&D.compartment(c)===room);
+    const view=()=>items.filter(i=>i.carriedBy===null||i.carriedBy===actor.id).map(i=>({
+      id:i.id,type:i.type,quantity:i.quantity,cell:i.cell&&{...i.cell},carried:i.carriedBy===actor.id,x:i.cell?holdCellX(i.cell):null
+    }));
+    const near=(x,room=roomAt(x))=>roomCells(room).sort((a,b)=>Math.abs(holdCellX(a)-x)-Math.abs(holdCellX(b)-x)||a.y-b.y||a.x-b.x);
+    function interact(x,requestedId=null){
+      if(!Number.isFinite(x))return null;
+      const room=roomAt(x);
+      if(actor.carrying){
+        const item=actor.carrying,c=near(x,room).find(c=>Math.abs(holdCellX(c)-x)<=.65&&transport.canDrop(c,item));
+        if(!c)return null;
+        const old=actor.cell;actor.cell=c;
+        if(!I.drop(actor,c,transport.canDrop)){actor.cell=old;return null;}
+        actor.x=c.x;actor.y=c.y;save();return {kind:"drop",id:item.id,cell:{...c}};
+      }
+      const item=items.filter(i=>i.carriedBy===null&&(!requestedId||i.id===requestedId)&&D.compartment(D.walkCell(i.cell.x,i.cell.y))===room&&Math.abs(holdCellX(i.cell)-x)<=.65)
+        .sort((a,b)=>Math.abs(holdCellX(a.cell)-x)-Math.abs(holdCellX(b.cell)-x)||a.id.localeCompare(b.id))[0];
+      if(!item)return null;
+      const c=D.walkCell(item.cell.x,item.cell.y),old=actor.cell;actor.cell=c;
+      if(!I.pickUp(actor,item)){actor.cell=old;return null;}
+      actor.x=c.x;actor.y=c.y;save();return {kind:"pickup",id:item.id};
+    }
+    return Object.freeze({view,interact,entryX:()=>holdCellX(actor.cell),returnCell:(x,blocked)=>near(x).find(c=>!blocked(c))||null});
+  }
   function createTransport(actors,items,onChange=()=>{},options={}){
     const blocked=c=>fixedBlocked(c)||options.blocked?.(c)===true;
     const canCross=(a,b)=>D.passageOpen(a,b,options.damage?.());
@@ -237,5 +272,5 @@
     }
     return Object.freeze({items,orderPickup,manualStep,orderCell,orderSupply,orderDelivery,orderRack,orderHatch,orderDuct,orderDuctFan,orderDuctFilter,handlePick,cancel,tick,drift,canDrop,canCross,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
   }
-  root.BCMCalicoDeckItems=Object.freeze({initialItems,createTransport,fixedProps,fixedBlocked});
+  root.BCMCalicoDeckItems=Object.freeze({initialItems,createTransport,holdCellX,createHoldCargo,fixedProps,fixedBlocked});
 })(typeof window!=="undefined"?window:globalThis);

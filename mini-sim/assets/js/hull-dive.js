@@ -202,7 +202,7 @@
   // The complete open / repair / close round trip uses that entry in scripts/hold-repair-probe.mjs.
   function open(onClose,entry=null) {
     if (document.getElementById("bcm-hull-dive")) return;
-    const fromCalico=!!entry;
+    const fromCalico=!!entry,sharedCargo=entry?.cargo||null;
     if(fromCalico&&(!Number.isInteger(entry.room)||!rooms[entry.room]||
       entry.shipId!==core()?.shipInfo?.().id||!window.BCMCalicoVoyageCore?.rosterFor(entry.shipId).some(r=>r.id===entry.crewId)))return;
     const THREE = window.THREE;
@@ -240,6 +240,7 @@
       '<span data-hull-crew></span>' +
       '<span data-hull-hint hidden style="display:none"></span></div>' +
       '<style>#bcm-hull-dive [data-hull-controls] button{touch-action:none;min-height:38px;min-width:38px;padding:5px 9px;border:1px solid #46667b;border-radius:8px;background:rgba(16,32,44,.94);color:#e7eef2;font-weight:700}#bcm-hull-dive [data-hull-controls] button.is-active{background:#294b60;border-color:#7bd9ee}#bcm-hull-dive canvas{display:block;width:100%;height:100%;touch-action:none}@media(max-width:620px){#bcm-hull-dive{width:min(58vw,320px)!important;height:min(48vh,280px)!important;min-width:220px!important;min-height:210px!important;right:6px!important;bottom:6px!important}#bcm-hull-dive [data-hull-controls]{left:4px;right:4px;bottom:38px;gap:3px}#bcm-hull-dive [data-hull-controls] button{font-size:10px;padding:4px 6px;min-height:32px;min-width:30px}}@media(min-width:1000px){#bcm-hull-dive [data-hull-controls]{left:50%;right:auto;transform:translateX(-50%);width:calc(100% - 20px)}}</style>';
+    if(sharedCargo){const b=root.querySelector('[data-hull-control="reload"]');b.dataset.hullControl="cargo";b.setAttribute("aria-label",say("Взять / положить груз","Pick up / drop cargo"));b.textContent=say("Груз · G","Cargo · G");}
     if(fromCalico){
       root.dataset.calicoRepair="";root.dataset.calicoRepairRoom=String(entry.room);
       root.dataset.calicoCrew=entry.crewId;root.dataset.calicoShip=entry.shipId;
@@ -289,7 +290,7 @@
       entry?.displayName || entry?.crewName || entry?.name ||
       (entry?.mint ? String(entry.mint).slice(0, 8) + "…" : "Crew " + (index + 1))
     ).slice(0, 28);
-    const players = fromCalico?[{x:(rooms[entry.room].x0+rooms[entry.room].x1)/2,y:floor+.42,facing:1,sprite:null,texture:null,crew:entry.profile||null,name:entry.name||entry.crewId}]:[
+    const players = fromCalico?[{x:entry.cargoEntry?sharedCargo?.entryX()??(rooms[entry.room].x0+rooms[entry.room].x1)/2:(rooms[entry.room].x0+rooms[entry.room].x1)/2,y:floor+.42,facing:1,sprite:null,texture:null,crew:entry.profile||null,name:entry.name||entry.crewId}]:[
       { x: -4.75, y: floor + 0.42, facing: 1, sprite: null, texture: null, crew: crewSelection[0] || null, name: crewName(crewSelection[0], 0) },
       { x: 4.75, y: floor + 0.42, facing: -1, sprite: null, texture: null, crew: crewSelection[1] || null, name: crewName(crewSelection[1], 1) }
     ].slice(0, window.BCMMiniCrewSelection?.maxPlayers === 1 ? 1 : 2);
@@ -309,7 +310,8 @@
       crewEl.textContent = "P" + players.map((_, index) => index + 1).join(" / P");
       crewEl.title = players.map((player) => player.name).join(" / ");
     }
-    let closed = false;
+    let closed = false,cargoMoved=false,cargoPending=false,cargoPadHeld=false,cargoSync=null;
+    const cargoStartX=players[0].x;
     let renderer = null;
     let scene = null;
     let plateDressing = null;
@@ -371,8 +373,9 @@
         if (renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement);
       }
       root.remove();
+      window.BCMHullDive.cargoState=()=>[];
       window.BCMHullHelmState = { engaged: false, thrust: 0, yaw: 0 };
-      if (typeof onClose === "function") onClose(fromCalico?{shipId:entry.shipId,crewId:entry.crewId,room:roomAt(players[0].x),x:players[0].x}:undefined);
+      if (typeof onClose === "function") onClose(fromCalico?{shipId:entry.shipId,crewId:entry.crewId,room:roomAt(players[0].x),x:players[0].x,cargoMoved:cargoMoved||entry.cargoEntry&&Math.abs(players[0].x-cargoStartX)>.2}:undefined);
     }
     exitButton.addEventListener("click", finish);
 
@@ -381,6 +384,7 @@
       "KeyW", "KeyA", "KeyS", "KeyD", "KeyE", "KeyF", "KeyR", "KeyQ", "KeyC", "KeyX", "Period", "Slash",
       "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "ShiftLeft", "ShiftRight", "Space"
     ]);
+    if(sharedCargo)handledCodes.add("KeyG");
     let helmTogglePending = false;
     let helmToggleRequestedBy = -1;
     function clearHeldKeys() {
@@ -409,6 +413,7 @@
       if (event.code === "Space") keys.space = down;
       if (event.code === "Period") keys.period = down;
       if (event.code === "Slash") keys.slash = down;
+      if(sharedCargo&&event.code==="KeyG"&&down&&!event.repeat)cargoPending=true;
       if (event.code === "KeyX" && down && !event.repeat) {
         if (helmOwner >= 0) window.BCMiniSimAPI?.releaseFlightPointerLock?.();
         else if (players.some((player) => Math.abs(player.x + 4.75) < 0.8)) {
@@ -434,7 +439,7 @@
     window.addEventListener("blur", clearHeldKeys);
     document.addEventListener("visibilitychange", onVisibilityChange);
 
-    const buttonKeys = { left: "a", right: "d", up: "w", down: "s", helm: "x", shoot: "space", reload: "r", repair: "f", pump: "e" };
+    const buttonKeys = { left: "a", right: "d", up: "w", down: "s", helm: "x", shoot: "space", reload: "r", repair: "f", pump: "e", cargo:"g" };
     root.querySelectorAll("[data-hull-control]").forEach((button) => {
       const key = buttonKeys[button.dataset.hullControl];
       if (!key) return;
@@ -443,6 +448,7 @@
         event.preventDefault();
         event.stopPropagation();
         keys[key] = true;
+        if(button.dataset.hullControl==="cargo")cargoPending=true;
         if (button.dataset.hullControl === "helm") {
           helmTogglePending = true;
           helmToggleRequestedBy = helmOwner >= 0 ? helmOwner : -1;
@@ -529,6 +535,12 @@
       x: +player.x.toFixed(2), y:+player.y.toFixed(2), crewId:fromCalico?entry.crewId:null, room:roomAt(player.x), climbing:!!player.climbing, station: stationAt(player),
       holds: helmOwner === index ? "helm" : postOf(index),
     }));
+    window.BCMHullDive.cargoState=()=>sharedCargo?.view()||[];
+    function cargoAction(id=null){
+      const p=players[0];if(!sharedCargo||p.recovering||p.survival?.read()?.incapacitated||helmOwner===0||postOf(0)||p.y>floor+.95)return false;
+      const result=sharedCargo.interact(p.x,id);if(!result){notifyStatus(say("Подойди к грузу / свободной клетке","Approach cargo / clear floor"),1400);return false;}
+      cargoMoved=true;cargoSync?.();notifyStatus(result.kind==="pickup"?say("Груз в руках","Carrying cargo"):say("Груз положен","Cargo placed"),1600);return true;
+    }
     /** X: leave the station held, or take the free station of the zone stood in. True when something happened. */
     const VENT_X=[-5.65,.72,5.65];
     function localControl(player,index,pointX=null,stationId=null) {
@@ -855,8 +867,8 @@
         if (pick) put(p.role, pick.kit, pick.i, p.x, floor - 0.02, p.w, 1.9, 0.55);
       });
       const crates = K.list(name, "crates");
-      if (crates[0] !== undefined) put("crate-0", name, crates[0], 5.7, floor - 0.02, 0.7, 0.9, 0.5);
-      if (crates[1] !== undefined) put("crate-1", name, crates[1], -5.88, floor - 0.02, 0.46, 0.6, 0.5);
+      if (!sharedCargo&&crates[0] !== undefined) put("crate-0", name, crates[0], 5.7, floor - 0.02, 0.7, 0.9, 0.5);
+      if (!sharedCargo&&crates[1] !== undefined) put("crate-1", name, crates[1], -5.88, floor - 0.02, 0.46, 0.6, 0.5);
       K.list(name, "lamps").slice(0, 3).forEach((i, n) => put("lamp-" + n, name, i, [-4.1, 0, 4.1][n], ceil - 0.02, 0.32, 0.5, 0.45, true));
       K.list(name, "pipes").slice(0, 2).forEach((i, n) => put("pipe-" + n, name, i, [-0.35, 4.1][n], ceil - 0.25, 2.2, 0.45, 0.35, true));
       // Each fallback stays visible until its corresponding sprite arrives.
@@ -1163,12 +1175,40 @@
           addCrewSprite(player, index, fallback);
         }
       });
+      if(sharedCargo){
+        const shapes=new Map(),colors={crate:0xa39472,scrap:0x91a4ab,ore:0x9b72d7,food:0xcda54f,water:0x61bde7};
+        const cargoLabel=document.createElement("span");cargoLabel.dataset.hullCargoLabel="";
+        root.querySelector("[data-hull-footer]").append(cargoLabel);
+        function meshFor(item){
+          const group=new THREE.Group(),material=new THREE.MeshBasicMaterial({color:colors[item.type]||0xb2bbc0});
+          const add=(geometry,x,y,z=0,rot=0,mat=material)=>{const m=new THREE.Mesh(geometry,mat);m.position.set(x,y,z);m.rotation.z=rot;group.add(m);return m;};
+          if(item.type==="scrap"){for(const [x,y,r] of [[-.10,0,.5],[.12,.10,-.45],[0,-.10,.2]])add(new THREE.BoxGeometry(.26,.12,.12),x,y,0,r);}
+          else if(item.type==="ore")add(new THREE.OctahedronGeometry(.21),0,0);
+          else if(item.type==="water"){add(new THREE.CylinderGeometry(.12,.15,.29,9),0,0);add(new THREE.CylinderGeometry(.068,.068,.078,8),0,.18);}
+          else {add(new THREE.BoxGeometry(.32,.28,.15),0,0);add(new THREE.BoxGeometry(.35,.055,.16),0,.09,.01,0,new THREE.MeshBasicMaterial({color:0x523e29}));}
+          group.name="hold-cargo:"+item.id;group.renderOrder=25;group.traverse(o=>{if(o.isMesh){o.renderOrder=25;o.material.depthTest=false;}});
+          scene.add(group);shapes.set(item.id,group);return group;
+        }
+        cargoSync=()=>{
+          const state=sharedCargo.view(),p=players[0],carried=state.find(i=>i.carried);
+          for(const i of state){
+            const g=shapes.get(i.id)||meshFor(i);
+            g.visible=true;g.position.set(i.carried?p.x+p.facing*.35:i.x,i.carried?p.y+.15:floor+.19,1.1);
+          }
+          for(const [id,g] of shapes)if(!state.some(i=>i.id===id))g.visible=false;
+          const closest=state.filter(i=>!i.carried&&roomAt(i.x)===roomAt(p.x)&&Math.abs(p.x-i.x)<=.65).sort((a,b)=>Math.abs(p.x-a.x)-Math.abs(p.x-b.x))[0];
+          const n=carried||closest,labels={crate:say("Ящик","Crate"),scrap:say("Лом","Scrap"),food:say("Еда","Food"),water:say("Вода","Water"),ore:say("Руда","Ore")};
+          const caption=n?(carried?say("В руках: ","Carrying: "):say("Рядом: ","Nearby: "))+labels[n.type]+" ×"+n.quantity:say("Груз · G / RB","Cargo · G / RB");
+          if(cargoLabel.textContent!==caption)cargoLabel.textContent=caption;
+        };
+        cargoSync();
+      }
       const paint = () => {
         if (!renderer || closed) return;
         const w = view.clientWidth || window.innerWidth;
         const h = view.clientHeight || window.innerHeight;
         if (renderer.domElement.width !== Math.floor(w * renderer.getPixelRatio())) renderer.setSize(w, h);
-        updateCabinFocus?.();renderer.render(scene, camera);
+        cargoSync?.();updateCabinFocus?.();renderer.render(scene, camera);
       };
       root._paint = paint;
 
@@ -1198,6 +1238,10 @@
       canvas.addEventListener("pointerdown", (event) => {
         if (closed || event.button !== 0) return;
         const point = pointerWorld(event);
+        if(sharedCargo&&point.y>=floor-.05&&point.y<=floor+.55){
+          const item=sharedCargo.view().filter(i=>!i.carried&&Math.abs(i.x-point.x)<.22).sort((a,b)=>Math.abs(a.x-point.x)-Math.abs(b.x-point.x))[0];
+          if(item&&cargoAction(item.id)){event.preventDefault();return;}
+        }
         const crewIndex = players.findIndex((player) =>
           Math.abs(point.x - player.x) < 0.48 &&
           point.y >= player.y - 0.58 && point.y <= player.y + 0.9
@@ -1331,6 +1375,8 @@
       if (!r3Down) padExitArmed = true;
       else if (padExitArmed) { padClosedAt = performance.now(); finish(); return; }
       const inputs = players.map((player, index) => playerInput(index, assignedPads[index]));
+      const cargoPad=!!assignedPads[0]?.buttons[5]?.pressed;if(sharedCargo&&cargoPad&&!cargoPadHeld)cargoPending=true;cargoPadHeld=cargoPad;
+      if(cargoPending){cargoPending=false;cargoAction();}
       if(pointerInteraction?.action==="drag"){
         const i=pointerInteraction.playerIndex,p=players[i];
         if(p&&i!==helmOwner&&!postOf(i)&&!p.recovering){
@@ -1513,7 +1559,7 @@
       const activities=new Map(emergencyActions.filter(a=>a.action==="pump"||a.action==="suppress").map(a=>[a.index,a.action]));
       for(const m of mending)if(m.r.stage!=="needs-toolkit"&&m.r.stage!=="done")activities.set(m.index,"repair");
       players.forEach((player,index)=>{
-        const visual=holdCrewVisualState(player,visualBefore[index],dt,water[roomAt(player.x)],activities.get(index),towing.has(index));
+        const visual=holdCrewVisualState(player,visualBefore[index],dt,water[roomAt(player.x)],activities.get(index),towing.has(index)||!!(sharedCargo&&index===0&&sharedCargo.view().some(i=>i.carried)));
         player.facing=visual.facing;
         const crewCore=window.BCMCrewCore;
         if(!player.sprite)return;
