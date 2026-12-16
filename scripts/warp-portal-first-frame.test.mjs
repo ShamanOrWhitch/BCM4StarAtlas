@@ -156,5 +156,5 @@ test("repeat portal transit bypasses the cinematic, retains per-direction introd
   assert.match(finish,/ship\.position\.set\(0, 0, 2\)/);
   assert.match(finish,/ship\.position\.set\(0, 0, -52\)/);
   assert.match(finish,/camera\.position\.copy\(ship\.position\)/);
-  assert.match(finish,/showOperatorDialog\(interfaceLanguage/);
+  assert.match(finish,/showTransitNotice\(interfaceLanguage/);
 });

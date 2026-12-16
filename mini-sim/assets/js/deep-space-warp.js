@@ -2596,6 +2596,23 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       return hit && !/CSS/.test(hit.code) ? hit : null;
     }
 
+    function arrivalRadio(kind, name) {
+      const dialogue = window.BCMDialogue;
+      if (!dialogue?.transit) return;
+      const en = dialogue.language === "en";
+      const title = String(name || "");
+      const phrases = {
+        station: en ? "Docking sector reached. Fuel replenished." : "Сектор базы достигнут. Топливо пополнено.",
+        atmosphere: en ? "Gas giant ahead. Stay aboard; atmospheric flight." : "Впереди газовый гигант. Оставайтесь в корабле: атмосферный полёт.",
+        planet: en ? "Planet ahead. Approach the landing gate." : "Впереди планета. Подойдите к посадочному шлюзу.",
+        lore: en ? "Local sector reached. Check the station and its surroundings." : "Сектор достигнут. Исследуйте станцию и окрестности.",
+        danger: en ? "Hostile contacts nearby. Check your scanner." : "Рядом враждебные контакты. Проверьте сканер.",
+        open: en ? "Sector reached. Continue exploration." : "Сектор достигнут. Продолжайте исследование.",
+        helm: en ? "Back at the helm. Flight controls restored." : "Возвращение к штурвалу. Управление полётом восстановлено."
+      };
+      if (phrases[kind]) dialogue.transit(en ? "RADIO" : "РАДИО", (title ? title + " · " : "") + phrases[kind]);
+    }
+
     function confirmTubeArrival() {
       if (state.mode !== "result" || !state.tubeSucceeded) return;
       state.arrivalPending=null;
@@ -2654,8 +2671,9 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       }
       dressSector(mark && mark.planet, sector);
       const status = root.querySelector(".bcm-mini-sim-status");
+      const atmosphere = window.BCMPlanetLanding?.entryMode?.(mark?.planet || mark?.id) === "atmosphere";
+      arrivalRadio(atmosphere ? "atmosphere" : "planet", mark?.name);
       if (status) {
-        const atmosphere = window.BCMPlanetLanding?.entryMode?.(mark?.planet || mark?.id) === "atmosphere";
         status.textContent = "ARRIVED · " + String(mark ? mark.name : "PLANET").toUpperCase() + (atmosphere ? " · ВХОД В АТМОСФЕРУ" : " · ВХОД В TOWER — ПОСАДКА НА ПЛАНЕТУ");
       }
     }
@@ -2687,6 +2705,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const built = runtime && !state.warpGridExterior ? space.build(runtime, info) : null;
       const status = root.querySelector(".bcm-mini-sim-status");
       if(storyMark)window.BCMSageMapCore.discoverStory(sector.x,sector.y);
+      arrivalRadio(built && built.pirates ? "danger" : "open", storyMark?.name || info.title);
       if (status) status.textContent = storyMark?"ARRIVED · "+storyMark.name.toUpperCase()+" · ШКОЛА В РАЗРАБОТКЕ":"ARRIVED · " + String(info.title).toUpperCase() + (built && built.pirates ? " · ЖАНЖАК РЯДОМ" : "");
     }
 
@@ -2710,6 +2729,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         engine.teleport({ x: 0, y: 0, z: -140, yaw: 0 }, null);
       }
       dressSector(lore.id, sector);
+      arrivalRadio("lore", lore.name);
       const status = root.querySelector(".bcm-mini-sim-status");
       if (status) status.textContent = "ARRIVED · " + String(lore.name).toUpperCase() + " · " + lore.code + " · " + (lore.faction || "MRZ");
     }
@@ -2769,6 +2789,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       }
       const status = root.querySelector(".bcm-mini-sim-status");
       if (status) status.textContent = "ARRIVED · ONI / NEUNO · LOCAL SIMULATION";
+      arrivalRadio("station", "ONI / NEUNO");
     }
 
     let asteroidMazeLocation = null;
@@ -2863,6 +2884,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         window.dispatchEvent(new Event("resize"));
         window.BCMRingWindowState = null;
         window.BCMHullHelmState = { engaged: false, thrust: 0, yaw: 0 };
+        arrivalRadio("helm");
         syncHullButtonVisibility();
         window.BCMiniSimAPI?.requestFlightPointerLock?.();
       });

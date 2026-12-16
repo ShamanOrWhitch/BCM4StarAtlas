@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.443",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.444",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.443",
+      title: "SPACE LABYRINTH — 0.17.444",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -156,6 +156,7 @@
   let safeModeEnabled = false;
   try { safeModeEnabled = localStorage.getItem("bcm-mini-sim-safe-mode") === "1"; } catch (e) {}
   let activeOperatorAvatarAsset = "panda.mp4";
+  let operatorTextOnly = false;
   let operatorDialogTimer = 0;
   let stopWatchingControls = null;
   let updateControlsCopy = null;
@@ -236,6 +237,7 @@
 
   function prepareOperatorAvatar(avatarAsset) {
     if (!operatorAvatarVideo || typeof assetUrl !== "function") return;
+    operatorTextOnly = false;
     activeOperatorAvatarAsset = String(avatarAsset || activeOperatorAvatarAsset || "panda.mp4");
     if (safeModeEnabled) {
       try { operatorAvatarVideo.pause(); } catch (e) {}
@@ -267,6 +269,7 @@
 
   if (operatorAvatarVideo) {
     operatorAvatarVideo.addEventListener("playing", () => {
+      if (operatorTextOnly || operatorDialog.hidden) { operatorAvatarVideo.pause(); return; }
       operatorAvatarVideo.hidden = false;
       if (operatorAvatarFallback) operatorAvatarFallback.hidden = true;
     });
@@ -321,6 +324,22 @@
     const defaultDuration = /(?:^|\/)panda\.mp4$/i.test(faceAsset) ? 6500 : 13000;
     operatorDialogTimer = window.setTimeout(hideOperatorDialog, Number.isFinite(duration) && duration > 0
       ? Math.max(1200, Math.min(13000, duration)) : defaultDuration);
+  }
+
+  // Routine transition messages are lightweight radio text, not Panda cutscenes.
+  // They must never replace the first-run/manual control reference or a story choice.
+  function showTransitNotice(speaker, message) {
+    if (!operatorDialog || (!operatorDialog.hidden && (activeControlsLevel || operatorChoices.childElementCount))) return false;
+    hideOperatorDialog();
+    operatorTextOnly = true;
+    if (operatorAvatarVideo) { operatorAvatarVideo.pause(); operatorAvatarVideo.hidden = true; }
+    if (operatorAvatarFallback) operatorAvatarFallback.hidden = false;
+    operatorSpeaker.textContent = String(speaker || textForLanguage("operator"));
+    operatorSpeaker.dataset.autoSpeaker = "0";
+    renderOperatorCopy(message, []);
+    operatorDialog.hidden = false;
+    operatorDialogTimer = window.setTimeout(hideOperatorDialog, 3000);
+    return true;
   }
 
   function phonePrimaryControls() {
@@ -484,6 +503,7 @@
     get language() { return interfaceLanguage; },
     setLanguage: setInterfaceLanguage,
     showOperator: showOperatorDialog,
+    transit: showTransitNotice,
     hideOperator: hideOperatorDialog,
     showControls: showControlsDialog,
     hideControls: hideControlsDialog,
@@ -4739,7 +4759,7 @@
     updateLiveInterior();
     const message = portalArrivalCopy(direction, interfaceLanguage);
     showMission(message);
-    showOperatorDialog(interfaceLanguage === "en" ? "STATION" : "СТАНЦИЯ", message, [], undefined, 3000);
+    showTransitNotice(interfaceLanguage === "en" ? "STATION" : "СТАНЦИЯ", message);
   }
 
   function portalVideoUrl(direction) {
@@ -8793,7 +8813,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.443") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.444") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

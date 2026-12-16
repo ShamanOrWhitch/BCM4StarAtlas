@@ -427,3 +427,14 @@ test("manual Settings hint is explicit and automatic intros still use the once g
   assert.match(warp,/function closeOverlay\(restoreMain\) \{\s*window\.BCMDialogue\?\.hideControlsFor\?\.\("warp"\)/);
   assert.match(warp,/window\.BCMHullDive\.open\(\(\) => \{\s*window\.BCMDialogue\?\.hideControlsFor\?\.\("hull"\)/);
 });
+
+test("routine arrivals do not restart Panda or overwrite a control/story-choice dialog",()=>{
+ const start=mini.indexOf("function showTransitNotice("),end=mini.indexOf("function phonePrimaryControls(",start);
+ assert.ok(start>0&&end>start);
+ const dialog={hidden:false},choices={childElementCount:1},speaker={dataset:{}},video={hidden:false,pause(){this.paused=true;}},fallback={hidden:true};
+ let hidden=0,rendered=0,timer=0;
+ const run=new Function("operatorDialog","operatorChoices","operatorSpeaker","operatorAvatarVideo","operatorAvatarFallback","hideOperatorDialog","renderOperatorCopy","window","textForLanguage", "let activeControlsLevel=null,operatorTextOnly=false,operatorDialogTimer=0;"+mini.slice(start,end)+";return showTransitNotice;")(dialog,choices,speaker,video,fallback,()=>{hidden++;dialog.hidden=true;},()=>rendered++,{setTimeout(fn,ms){timer=ms;return 1;}},()=> "Operator");
+ assert.equal(run("Radio","Arrived"),false);assert.equal(hidden,0);assert.equal(rendered,0);
+ choices.childElementCount=0;assert.equal(run("Radio","Arrived"),true);assert.equal(video.paused,true);assert.equal(video.hidden,true);assert.equal(fallback.hidden,false);assert.equal(dialog.hidden,false);assert.equal(timer,3000);
+ assert.match(warp,/arrivalRadio\(atmosphere \? "atmosphere" : "planet"/);assert.match(warp,/arrivalRadio\("helm"\)/);assert.match(warp,/arrivalRadio\("station", "ONI \/ NEUNO"\)/);
+});
