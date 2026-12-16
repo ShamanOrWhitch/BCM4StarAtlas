@@ -77,7 +77,12 @@ try{
     assert.ok(s.calls<=160&&s.calls<report.before.calls,"room draw budget exceeded: "+s.calls+" / "+report.before.calls);
   }
   assert.equal(report.far.distance,9);assert.equal(report.near.distance,2);
-  await page.keyboard.press("r",{delay:150});await page.waitForFunction(()=>!window.__BCM_ISLAND_QA__.sim.dance);await page.waitForTimeout(400);
+  // R must return to the door even when no animation frame samples the tap.
+  await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+2000));
+  await page.keyboard.press("r");
+  assert.equal(await page.evaluate(()=>window.__BCM_ISLAND_QA__.sim.dance),null,"KeyR edge was lost without a simulation frame");
+  await page.clock.resume();
+  await page.waitForFunction(()=>!window.__BCM_ISLAND_QA__.sim.dance);await page.waitForTimeout(400);
   report.exit=await stats();report.door=await page.evaluate(()=>{const {sim,layout}=window.__BCM_ISLAND_QA__;const h=layout.houses.find(h=>h.id==="hall");return Math.hypot(sim.x-(h.x+(h.door==="w"?-1:1)*(h.w/2+1.3)),sim.z-h.z);});
   assert.ok(report.door<.1,"pilot did not return to door");assert.ok(!report.exit.roomActive&&report.exit.islandFrames>report.enter.islandFrames,"island did not resume");assert.deepEqual(report.errors,[]);
   // A new battle exercises actual torso flex in both loaded Crew, not just a HUD label.

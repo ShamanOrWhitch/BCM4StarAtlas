@@ -256,12 +256,16 @@ export function DesertIsland({
         }
         return;
       }
-      if (event.code !== "Escape") return;
-      if (world.sim.dance) {
-        world.sim.stepDance(0, new Set(["Escape"]));
+      // R/X leave the hall on a physical key edge too. Keep the opening/closing
+      // bow and the existing simulation latch; outside the hall R still respawns.
+      if (world.sim.dance && phaseRef.current === "play" &&
+          (event.code === "KeyR" || event.code === "KeyX" || event.code === "Escape")) {
+        event.preventDefault();
+        world.sim.stepDance(0, new Set([event.code]));
         setHud(world.sim.hud());
         return;
       }
+      if (event.code !== "Escape") return;
       if (phaseRef.current === "play") {
         phaseRef.current = "pause";
         setPhase("pause");
