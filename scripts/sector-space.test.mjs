@@ -451,7 +451,8 @@ test("heavy parked hulls settle genuine LOD before scene admission and retain or
   api.preloadHeavyYardLod(Loader,"fimbul_mamba",m=>completed.push(m));
   assert.deepEqual(completed,[null]);assert.equal(requests.length,0);
   api.preloadHeavyYardLod(Loader,"mik_emerald_off",m=>completed.push(m));
-  assert.deepEqual(completed,[null,null]);assert.equal(requests.length,0,"rejected Mik LOD must not be loaded");
+  assert.equal(requests.length,1);assert.match(requests[0].url,/mik_emerald_off_sweep_candidate\.glb$/);
+  requests[0].fail();assert.deepEqual(completed,[null,null]);requests.length=0;
   api.preloadHeavyYardLod(Loader,"unibomba_blue_off",m=>completed.push(m));
   assert.equal(completed.length,2);assert.match(requests[0].url,/unibomba_blue_off_lod1\.glb$/);
   const values={},copy=k=>({copy(x){values[k]=x}});
@@ -529,13 +530,22 @@ test("coloured station LODs retain source parts, vertex palettes and bounds with
   }
 });
 
-test("station excludes the visually rejected Mik candidate while retaining the Unibomba LOD", () => {
+test("station admits only the visually accepted Mik sweep while retaining the Unibomba LOD", () => {
   const src=read("mini-sim/assets/js/mini-sim.js");
   const a=src.indexOf("const YARD_LOD_MODELS = Object.freeze("),b=src.indexOf("let yardLodPending",a);
   assert.ok(a>=0&&b>a);
   const map=new Function(src.slice(a,b)+"return YARD_LOD_MODELS")();
   assert.equal(map.unibomba,"unibomba_blue_off");
-  assert.equal(Object.hasOwn(map,"mik"),false,"do not render a failed visual candidate");
+  assert.equal(map.mik,"mik_emerald_off");
+  const a2=src.indexOf("function singleYardLod("),b2=src.indexOf("function attachYardLod(",a2);
+  const choose=new Function(src.slice(a2,b2)+"return {singleYardLod,yardMikLodFile}")();
+  assert.equal(choose.singleYardLod(map.mik),true);
+  assert.equal(choose.yardMikLodFile(map.mik,1),"mesh/ships/lod/mik_emerald_off_sweep_candidate.glb");
+  assert.equal(choose.yardMikLodFile(map.mik,2),"");
+  const accepted=JSON.parse(read("art/qa/station-lod/mik-sweep-report.json"));
+  assert.equal(accepted.runtimeAdmission,true);assert.equal(accepted.chromiumAcceptance.candidateBlob,accepted.candidateBlob);
+  assert.equal(accepted.chromiumAcceptance.frames,36);
+  assert.ok(accepted.chromiumAcceptance.distant.every(r=>r.iou>=.94&&r.interiorMissing<=.01&&r.meanRGBError<=18));
   const audit=JSON.parse(read("art/qa/station-lod/reference-report.json"));
   assert.ok(audit.ships.mik.metrics.some(m=>m.distance.iou<.93));
   assert.ok(audit.ships.unibomba.metrics.every(m=>m.distance.iou>.95&&m.distance.interiorMissing===0));

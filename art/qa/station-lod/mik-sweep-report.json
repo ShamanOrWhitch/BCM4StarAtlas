@@ -52,7 +52,7 @@
       }
     }
   ],
-  "runtimeAdmission": false,
+  "runtimeAdmission": true,
   "partTriangles": [
     793,
     116,
@@ -137,5 +137,33 @@
     "job": 153119702894,
     "status": "FAIL",
     "reverseInteriorMissing": 0.041666666666666664
+  },
+  "chromiumAcceptance": {
+    "sourceCommit": "2070bb95f73064ce0320d7d33e4ced678ba5b050",
+    "run": 49757823744,
+    "job": 153284953608,
+    "frames": 36,
+    "candidateBlob": "07fa09149db8bec387889684e7b2ae524b14a1d3",
+    "status": "PASS",
+    "distant": [
+      {
+        "view": "front",
+        "iou": 0.965625,
+        "interiorMissing": 0,
+        "meanRGBError": 11.16504854368932
+      },
+      {
+        "view": "reverse",
+        "iou": 0.9504504504504504,
+        "interiorMissing": 0,
+        "meanRGBError": 12.459715639810426
+      },
+      {
+        "view": "top",
+        "iou": 0.9748251748251748,
+        "interiorMissing": 0,
+        "meanRGBError": 6.2376853180296505
+      }
+    ]
   }
 }

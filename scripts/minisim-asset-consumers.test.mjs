@@ -95,8 +95,8 @@ test("station LOD asset dispositions match real runtime and off-scene QA",()=>{
  const archive="art/qa/station-lod/mik_emerald_off_rejected.glb";
  assert.equal(r.files.find(x=>x.path===live)?.status,"consumer");
  assert.equal(r.files.find(x=>x.path===live)?.task,"STATION-UNIBOMBA-LOD1");
- assert.equal(r.files.find(x=>x.path===candidate)?.status,"stock");
- assert.equal(r.files.find(x=>x.path===candidate)?.task,"STATION-MIK-SWEEP-QA");
+ assert.equal(r.files.find(x=>x.path===candidate)?.status,"consumer");
+ assert.equal(r.files.find(x=>x.path===candidate)?.task,"STATION-MIK-SWEEP-LIVE");
  assert.equal(existsSync(resolve(root,rejected)),false,"rejected geometry must not be shipped as a live asset");
  assert.ok(!r.files.some(x=>x.path===archive));
  assert.equal(readFileSync(resolve(root,archive)).length,37332);

@@ -2509,12 +2509,23 @@
       }
     },
     {
-      "id": "STATION-MIK-SWEEP-QA",
-      "status": "stock",
-      "reason": "0.17.407 exact source-derived 2965-triangle candidate; previous Chromium rejected reverse coverage, repaired geometry passes 81 CPU perspective samples; new Chromium acceptance pending. Do not register as runtime consumer until accepted; then replace this exact stock record with live consumer.",
+      "id": "STATION-MIK-SWEEP-LIVE",
+      "status": "consumer",
+      "reason": "0.17.408 actual Chromium 36 frames PASS, exact source and sweep blob; active single-tier parked Mik, original near/boarding retained; rejected archive never loaded in game.",
       "files": [
         "mini-sim/assets/mesh/ships/lod/mik_emerald_off_sweep_candidate.glb"
-      ]
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/mini-sim.js",
+        "anchors": [
+          "mik: \"mik_emerald_off\"",
+          "function yardMikLodFile(stem, level)",
+          "stem + \"_sweep_candidate.glb\"",
+          "assetUrl(yardMikLodFile(stem,1))",
+          "assetUrl(yardMikLodFile(entry.stem,level))",
+          "entry.pivot.add(model)"
+        ]
+      }
     }
   ]
 }

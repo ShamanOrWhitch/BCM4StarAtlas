@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.409",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.410",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.409",
+      title: "SPACE LABYRINTH — 0.17.410",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -8459,9 +8459,8 @@
     armstrong: "armstrong_imp", "calico-evac": "calico_evac",
     "calico-hero": "calico_hero", mamba: "fimbul_mamba",
     "mamba-ex": "fimbul_mamba_ex", "imp-tap": "imp_tap", "pearce-f4": "pearce_f4",
-    // Mik candidate remains in the asset library for QA only: its surface strips
-    // fail visual review. Keep the original until a topology-safe LOD passes.
-    unibomba: "unibomba_blue_off"
+    // Mik sweep passed exact-blob Chromium 36-frame acceptance (0.17.408).
+    unibomba: "unibomba_blue_off", mik: "mik_emerald_off"
   });
   let yardLodPending = false;
   let yardLodClock = 0;
@@ -8502,7 +8501,10 @@
     entry.pivot.userData.yardLod = chosen;
   }
   function singleYardLod(stem) {
-    return stem === "unibomba_blue_off";
+    return stem === "unibomba_blue_off" || stem === "mik_emerald_off";
+  }
+  function yardMikLodFile(stem, level) {
+    return stem === "mik_emerald_off" && level === 1 ? "mesh/ships/lod/" + stem + "_sweep_candidate.glb" : "";
   }
   function attachYardLod(entry, model, level) {
     const cost = yardModelCost(model);
@@ -8525,7 +8527,7 @@
   // admission to the scene. Failure is bounded and leaves the original intact.
   function preloadHeavyYardLod(Loader, stem, done) {
     if (!singleYardLod(stem)) { done(null); return; }
-    const url = assetUrl("mesh/ships/lod/" + stem + "_lod1.glb");
+    const url = stem === "mik_emerald_off" ? assetUrl(yardMikLodFile(stem,1)) : assetUrl("mesh/ships/lod/" + stem + "_lod1.glb");
     if (!url) { done(null); return; }
     let settled = false;
     const timer = window.setTimeout(() => finish(null), 8000);
@@ -8559,7 +8561,7 @@
       yardLodPending = true;
       const release = () => { yardLodPending = false; };
       const fail = () => { entry.failed.add(level); release(); };
-      const url = assetUrl("mesh/ships/lod/" + entry.stem + "_lod" + level + ".glb");
+      const url = entry.stem === "mik_emerald_off" ? assetUrl(yardMikLodFile(entry.stem,level)) : assetUrl("mesh/ships/lod/" + entry.stem + "_lod" + level + ".glb");
       if (!url) { fail(); continue; }
       try {
         new Loader().load(url, gltf => {
@@ -8742,7 +8744,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.409") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.410") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

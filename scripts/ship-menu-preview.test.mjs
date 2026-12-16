@@ -69,19 +69,21 @@ test("T19/T21 parked hull LODs have bounded geometry and exact catalogue source 
     armstrong: "armstrong_imp", "calico-evac": "calico_evac",
     "calico-hero": "calico_hero", mamba: "fimbul_mamba",
     "mamba-ex": "fimbul_mamba_ex", "imp-tap": "imp_tap", "pearce-f4": "pearce_f4",
-    unibomba: "unibomba_blue_off"
+    unibomba: "unibomba_blue_off", mik: "mik_emerald_off"
   };
-  assert.deepEqual(mapping, expected, "exact seven T19/T21 families plus accepted Unibomba; rejected Mik must not enter the yard");
+  assert.deepEqual(mapping, expected, "exact seven T19/T21 families plus accepted Unibomba and Mik sweep");
   const start = src.indexOf("function singleYardLod("), end = src.indexOf("function attachYardLod(", start);
   assert.ok(start >= 0 && end > start);
-  const single = Function(src.slice(start,end) + ";return singleYardLod")();
+  const {singleYardLod:single,yardMikLodFile} = Function(src.slice(start,end) + ";return {singleYardLod,yardMikLodFile}")();
   for (const [id, stem] of Object.entries(expected)) {
     const ship = catalog.families.find(f => f.id === id);
     assert.ok(ship && ship.parked.endsWith("/" + stem + ".glb"));
-    const oneLevel = id === "unibomba";
+    const oneLevel = id === "unibomba" || id === "mik";
     assert.equal(single(stem), oneLevel, stem + " exact supported LOD tiers");
     for (const level of oneLevel ? [1] : [1, 2]) {
-      const file = new URL("../mini-sim/assets/mesh/ships/lod/" + stem + "_lod" + level + ".glb", import.meta.url);
+      const rel=id==="mik"?yardMikLodFile(stem,level):"mesh/ships/lod/"+stem+"_lod"+level+".glb";
+      if(id==="mik")assert.equal(rel,"mesh/ships/lod/mik_emerald_off_sweep_candidate.glb");
+      const file = new URL("../mini-sim/assets/" + rel, import.meta.url);
       const bytes = readFileSync(file);
       assert.equal(bytes.toString("ascii", 0, 4), "glTF");
       assert.equal(bytes.readUInt32LE(4),2);
@@ -91,7 +93,7 @@ test("T19/T21 parked hull LODs have bounded geometry and exact catalogue source 
       const triangles = gltf.meshes.flatMap(m => m.primitives).reduce((n,p) => n + gltf.accessors[p.indices ?? p.attributes.POSITION].count / 3, 0);
       assert.ok(triangles > 0 && triangles <= (level === 1 ? 3000 : 800), stem);
       assert.equal(gltf.images?.length || 0, 0);
-      if (oneLevel) assert.equal(triangles,2165,"exact visually accepted Unibomba");
+      if (oneLevel) assert.equal(triangles,id==="mik"?2965:2165,"exact visually accepted hull");
     }
     if (oneLevel) assert.equal(existsSync(new URL("../mini-sim/assets/mesh/ships/lod/" + stem + "_lod2.glb", import.meta.url)),false,"do not invent an unreviewed second LOD");
   }
