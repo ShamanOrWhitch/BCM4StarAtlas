@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 2026-12-16 — First Planet/SupaFlex: штатный npm run build:wordpress, wp-dist синхронизирован с исходниками, целевые native Node тесты PASS; 0.17.431. CI 49776499100; исходники adcca07f1be5719ffa57a64c9703988800666636; отдельная Chromium-приёмка ожидается.
+
 - 16.12 — 0.17.430: current-SHA native targeted deck job now runs full canonical Library-8 selection directly from regression matrix (race-landmark, race-gates, ship-lod, ownership), plus unchanged ONI test; no new runner slot or removed assertions. Selector verified against actual workflow. Compare 409→429: no changes to library generator/test/asset files; historical run 49757989744 still 29/30, Library-8 queued, not claimed green. 427 targeted run 49776866499 still queued (all 12); no new mechanics until native/browser evidence. AUDIO FREEZE.
 
 - 16.12 — 0.17.429: physical flow arrow contract extracted from actual render path; browser gate must prove measured flow and visible arrow both directions then close valve with zero flow, no arrow and unchanged hatch/stock. Exact source fixture RED→GREEN for both axes/orientations, zero/invalid/closed states. Browser pending, no assertions removed. AUDIO FREEZE.
@@ -412,7 +414,7 @@
 
 - Asset gate: 6 ring-comic текстур явно зарегистрированы (RED 6 → GREEN 0 на целевом fixture); полный regression ожидает проверки CI.
 
-- `main`: Mini-Sim 0.17.368 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
+- `main`: Mini-Sim 0.17.431 (First Planet/SupaFlex), Tower 0.3.4. Сайт: последняя выкладка — по журналу `PROJECT_STATE.md`.
 - Автопилот: связной Claude каждые 15 минут (двигает Dr GPT, пишет журнал, пушит). Dr Sol (Codex) — смены 06:02 и 18:02, около 2,5 ч.
 - Приоритет владельца: локальная игра вдвоём, включая стратегию Calico. На палубе Calico можно выбрать двух игроков, каждый ведёт своего члена экипажа. P1 отдаёт приказы мышью, P2 своим курсором на геймпаде. NET-2 остаётся отдельной проверкой.
 
