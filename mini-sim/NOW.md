@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.400: targeted Chromium visual QA uses actual loaded yard original/active LOD, same Three WebGL renderer and isolated light/camera fixture, 24 PNGs at 22/165m and three directions. Captures rejected Mik only off-scene, asserts no runtime Mik LOD, genuine model counts, distant Unibomba coverage/color and full catalogue; restores render state. Saves PNG/report via existing CI artifact. Probe syntax PASS; actual Chromium execution not yet available (CI queued; shell DNS). Reference CPU frames already committed 398. AUDIO FREEZE.
+
 - 16.12 — 0.17.399: CPU visual audit found Mik strip distortion and openings; two component-aware clustering alternatives evaluated (local grid cannot meet 3000, global component grid worsens silhouettes), rejected. Remove Mik LOD from runtime map/preload, keep original model and candidate binary for reproducibility/rework. Unibomba stays active (distant silhouette >95%, zero eroded interior missing pixels in reference views). Tests now explicitly reject Mik admission; exact two test bodies PASS. No claim of station peak <=40k, original Mik may be culled at distance by existing budget. AUDIO FREEZE.
 
 - 16.12 — 0.17.398: actual four GLBs decoded and CPU reference-rendered at same close projection and distant apparent size from three directions. PNG evidence + source blob SHAs and pixel comparisons in art/qa/station-lod; independent CPU renderer, NOT a game screenshot. Interior missing pixels are measured, not silently accepted; visual/browser acceptance still pending.

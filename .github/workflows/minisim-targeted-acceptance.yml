@@ -12,6 +12,7 @@ on:
       - 'mini-sim/first-planet/src/components/desert-island.tsx'
       - 'mini-sim/first-planet/.grok/**'
       - 'scripts/warp-grid-frame-cost-probe.mjs'
+      - 'scripts/station-lod-visual-probe.mjs'
       - 'scripts/sector-space.test.mjs'
       - 'tools/ship-lod/generate.mjs'
       - 'mini-sim/assets/mesh/ships/lod/**'
@@ -94,6 +95,8 @@ jobs:
             child: scripts/ring-shockwave-probe.mjs
           - name: station-frame-cost
             child: scripts/warp-grid-frame-cost-probe.mjs
+          - name: station-lod-visual
+            child: scripts/station-lod-visual-probe.mjs
     name: Chromium ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
