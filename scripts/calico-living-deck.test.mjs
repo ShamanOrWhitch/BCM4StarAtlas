@@ -114,3 +114,20 @@ test("Calico deck plate UVs repeat per cell and join at shared edges",()=>{const
   assert.equal(a[4],b[4]);assert.equal(a[5],b[5]);
   assert.equal(b[2]-b[0],.25);assert.equal(a[5]-a[3],1);
 });
+
+function pressurePickingFixture(source,check){
+ const scope={};new Function("window",source)(scope);
+ const pick=scope.BCMCalicoDeckCore.pickPressureControl;
+ const a={kind:"duct",x:50,y:50,visible:true,hit:Infinity},b={kind:"fan",x:70,y:50,visible:true,hit:Infinity},c={kind:"hatch",x:90,y:50,visible:true,hit:Infinity};
+ check(pick?.([a,b,c],56,50)===a,"small touch offset selects valve");
+ check(pick([a,b,c],64,50)===b,"small stick offset selects fan");
+ check(pick([a,b,c],60,50)===null,"no ambiguous midpoint");
+ check(pick([a,b,c],50,68)===null,"floor remains floor");
+ check(pick([a,b,c],50,50,1)===null,"foreground crew or cargo blocks fallback");
+ const front={...b,hit:2},behind={...a,hit:5};
+ check(pick([behind,front,c],50,50,3)===front,"actual nearest geometry wins");
+ check(pick([behind,front,c],50,50,1)===null,"foreground geometry blocks direct hit");
+ check(pick([{...a,visible:false},b,c],50,50)===null,"hidden marker cannot receive commands");
+ check(pick([a,b,c],NaN,50)===null,"invalid input rejected");
+}
+test("Calico tiny pressure controls remain independent and cannot steal foreground or floor input",()=>pressurePickingFixture(src,(v,m)=>assert.ok(v,m)));

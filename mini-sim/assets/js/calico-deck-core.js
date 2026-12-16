@@ -300,9 +300,28 @@
   function deckMaterialBrightness(hex){
     return (.2126*((hex>>16)&255)+.7152*((hex>>8)&255)+.0722*(hex&255))/255;
   }
+  // Small controls remain addressable on a phone or analog cursor without
+  // overlapping a neighbour's target. Direct geometry hits retain priority.
+  function pickPressureControl(controls,x,y,occlusion=Infinity){
+    if(!Number.isFinite(x)||!Number.isFinite(y))return null;
+    const visible=controls.filter(c=>c.visible&&Number.isFinite(c.x)&&Number.isFinite(c.y));
+    const direct=visible.filter(c=>Number.isFinite(c.hit)&&c.hit<occlusion).sort((a,b)=>a.hit-b.hit);
+    if(direct.length)return direct[0];
+    // Never reach through another Crew or cargo mesh. Only a small projected
+    // centre fallback is allowed when there is no foreground selection.
+    if(Number.isFinite(occlusion)||visible.some(c=>Number.isFinite(c.hit)))return null;
+    let best=null,bestDistance=Infinity;
+    for(const c of visible){
+      const spacing=visible.reduce((m,n)=>n===c?m:Math.min(m,Math.hypot(c.x-n.x,c.y-n.y)),Infinity);
+      const radius=Math.min(12,spacing*.45);
+      const d=Math.hypot(x-c.x,y-c.y);
+      if(radius>0&&d<=radius&&d<bestDistance){best=c;bestDistance=d;}
+    }
+    return best;
+  }
   function propScreenScale(height){return Math.max(1,22/Math.max(1,height));}
   root.BCMCalicoDeckCore = Object.freeze({
-    DECK_FINISH,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,
+    DECK_FINISH,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,
     DECK_PROPS,DECK_PROP_FILES,propBlocked,livingCameraSpan,crewScreenScale,
     WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,compartment,hatchIndex,passageOpen,walkPath,createWalkCrew,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare

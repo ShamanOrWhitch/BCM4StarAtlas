@@ -1360,13 +1360,18 @@
         // Direct marker hit wins only over geometry behind it, not a
         // deliberate Crew/cargo selection in front of the marker.
         if(actor&&!buildType){
-          let gateHit=null,gateDistance=Infinity,controlKind="hatch";
+          const controls=[];
           for(const gate of pressureGates)for(const [control,kind] of [[gate.marker,"hatch"],[gate.valve,"duct"],[gate.fan,"fan"]]){
             if(!control?.visible)continue;
-            const hits=ray.intersectObject(control);
-            if(hits.length&&hits[0].distance<gateDistance){gateHit=gate;gateDistance=hits[0].distance;controlKind=kind;}
+            const hits=ray.intersectObject(control),p=screen(control.position,r);
+            controls.push({gate,kind,visible:true,x:p.x,y:p.y,hit:hits[0]?.distance??Infinity});
           }
-          if(gateHit&&gateDistance<best&&gateDistance<cargoDistance){
+          // The already-selected operator must not hide its own valve;
+          // other crew and cargo remain foreground selections.
+          const foreground=Math.min(crewDirect&&hit!==actor?best:Infinity,cargoDistance);
+          const picked=deck.pickPressureControl(controls,px,py,foreground);
+          if(picked){
+            const gateHit=picked.gate,controlKind=picked.kind;
             const name=controlKind==="fan"?"Вентилятор":controlKind==="duct"?"Клапан":"Переборка";
             if(actor.carrying){status.textContent=name+" · сначала положи груз";return;}
             if(construction.job(actor))construction.cancel(actor);
