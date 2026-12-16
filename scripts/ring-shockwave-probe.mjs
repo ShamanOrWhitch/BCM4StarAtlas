@@ -91,10 +91,13 @@ try {
     };
     requestAnimationFrame(frame);
   });
+  // F is melee in the shared Crew Core. Q is P1 laser; do not mistake a
+  // successful melee action for a beam. Let a live wave travel before firing.
+  await page.waitForFunction(()=>window.__qaShockwaveProof.moved>=1,null,{timeout:20000});
   for(let i=0;i<24;i++){
-    await page.keyboard.down("KeyF");
+    await page.keyboard.down("KeyQ");
     await page.waitForTimeout(250);
-    await page.keyboard.up("KeyF");
+    await page.keyboard.up("KeyQ");
     await page.waitForTimeout(250);
     if(report.errors.length)break;
   }

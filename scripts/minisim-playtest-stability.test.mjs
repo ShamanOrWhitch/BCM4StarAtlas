@@ -90,6 +90,11 @@ test("Ring jump is not a floor transition; E/R and gamepad LB have separate acti
     c.gamepad(pad);assert.equal(c.intent().floor,false);
     pad.buttons[4].pressed=false;c.gamepad(pad);pad.buttons[4].pressed=true;c.gamepad(pad);assert.equal(c.intent().floor,true);
     c.clear();c.touch("floor",true);i=c.intent();assert.equal(i.floor,true);assert.equal(i.jumpEdge,false);
+    // Match the Ring's actual extra action binding: F/H is melee, Q/K is fire.
+    const combat=create({playerIndex:index,extraActions:{melee:{keys:[index===0?"KeyF":"KeyH"],buttons:[7],touch:["melee"],output:"meleeEdge"}}});
+    combat.key(index===0?"KeyF":"KeyH",true,false);i=combat.intent();assert.equal(i.meleeEdge,true);assert.equal(i.fire,false);
+    combat.key(index===0?"KeyF":"KeyH",false,false);combat.key(index===0?"KeyQ":"KeyK",true,false);i=combat.intent();assert.equal(i.fire,true);assert.equal(i.meleeEdge,false);
+    combat.key(index===0?"KeyQ":"KeyK",false,false);assert.equal(combat.intent().fire,false);
   }
   assert.match(ring,/BCMCrewCore\.createCrewControls\(\{/);
   assert.match(ring,/if\s*\(action === "floor"\)/);
