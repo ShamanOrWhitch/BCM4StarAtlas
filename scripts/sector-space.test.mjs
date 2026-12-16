@@ -598,3 +598,5 @@ test("station preserves a deliberately viewed distant hull before peripheral shi
   assert.ok(29000+result.reduce((sum,r)=>sum+(r.selected?.cost||0),0)<=38000);
   assert.match(src,/offset\.dot\(forward\)\/distance>=0\.9986/);
 });
+
+test("pirate hull follows actual travel, turns smoothly at reversal, and holds heading while stationary",()=>{const S=page().BCMSectorSpace;const origin={x:0,y:0,z:0},right={x:1,y:.5,z:0};let h=S.pirateHeading(origin,right,null,1/60);assert.ok(Math.abs(h.yaw-Math.PI/2)<1e-8);assert.ok(h.pitch<0);assert.equal(S.pirateHeading(origin,origin,h,1/60),h);let before=h;for(let i=0;i<80;i++){h=S.pirateHeading(right,origin,h,1/60);assert.ok(Math.abs(h.yaw-before.yaw)<=3.4/60+1e-8);before=h;}const dx=Math.sin(h.yaw)*Math.cos(h.pitch),dy=-Math.sin(h.pitch),dz=Math.cos(h.yaw)*Math.cos(h.pitch);assert.ok((-dx-.5*dy)/Math.hypot(1,.5)>.99);const src=read("mini-sim/assets/js/sector-space.js");assert.match(src,/p\.heading=pirateHeading\(before,p,p\.heading,dt\)/);assert.doesNotMatch(src,/p\.obj\.lookAt\(attack/);});

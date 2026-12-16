@@ -1277,6 +1277,19 @@
   }
   // Pirates use the same solid asteroid envelope as other hulls. A bounded
   // steering look-ahead chooses a free bypass; final sweep prevents tunnelling.
+  // Pirate models historically use +Z as their nose (Object3D.lookAt).
+  // Aim the hull along the actual displacement; weapon aim stays independent.
+  function pirateHeading(previous, next, heading, dt) {
+    const dx=next.x-previous.x,dy=next.y-previous.y,dz=next.z-previous.z;
+    const h=Math.hypot(dx,dz),d=Math.hypot(h,dy);
+    if(d<1e-5)return heading||null;
+    const yaw=h>1e-5?Math.atan2(dx,dz):(heading?.yaw||0);
+    const pitch=-Math.atan2(dy,h);
+    if(!heading)return {yaw,pitch};
+    const max=3.4*Math.max(0,Math.min(.25,dt));
+    const delta=Math.atan2(Math.sin(yaw-heading.yaw),Math.cos(yaw-heading.yaw));
+    return {yaw:heading.yaw+Math.max(-max,Math.min(max,delta)),pitch:heading.pitch+Math.max(-max,Math.min(max,pitch-heading.pitch))};
+  }
   function steerPirate(p,target,dt,rocks){
     const radius=7, speed=36, maxStep=speed*Math.max(0,Math.min(.25,dt));
     let dx=target.x-p.x,dy=target.y-p.y,dz=target.z-p.z,d=Math.hypot(dx,dy,dz);
@@ -1398,8 +1411,10 @@
       } else {
         tx = Math.cos(p.phase) * 340; ty = 30; tz = ARRIVAL.z - 300 + Math.sin(p.phase) * 220;
       }
+      const before={x:p.x,y:p.y,z:p.z};
       steerPirateSquad(p,{x:tx,y:ty,z:tz},dt,live.rocks,alive,ship.position);
-      if (p.obj) { p.obj.position.set(p.x, p.y, p.z); p.obj.lookAt(attack ? ship.position : new THREE.Vector3(tx, ty, tz)); }
+      p.heading=pirateHeading(before,p,p.heading,dt);
+      if (p.obj) { p.obj.position.set(p.x, p.y, p.z); if(p.heading)p.obj.rotation.set(p.heading.pitch,p.heading.yaw,0,"YXZ"); }
       if (!attack) {p.aim=null;return;}
       p.cd -= dt;
       var dist = Math.hypot(ship.position.x - p.x, ship.position.y - p.y, ship.position.z - p.z);
@@ -1636,6 +1651,7 @@
     createPirateShot: createPirateShot,
     steerPirate: steerPirate,
     steerPirateSquad: steerPirateSquad,
+    pirateHeading: pirateHeading,
     advancePirateShot: advancePirateShot,
     planSalvage: planSalvage,
     salvageStep: salvageStep,
