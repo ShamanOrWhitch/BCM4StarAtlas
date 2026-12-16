@@ -819,3 +819,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 16.12 — 0.17.426: duct/fan Chromium acceptance split into three independently reported device jobs; no scenario removed. Observe actual pending/moving Crew before input and retain proof across fast completion, capture failure stage/actors/pressure/cursor and screenshot; standalone report records exact SHA. Earlier 422/424 jobs still queued, no browser PASS claimed. AUDIO FREEZE.
 
 - 16.12 — 0.17.427: narrow Calico valve/fan/hatch controls now have bounded projected hit targets for phone and analog cursor, separated by nearest marker spacing. Direct ray hit remains primary, other Crew/cargo occlusion blocks selection, selected operator can access its own control. Pure real picking fixture RED→GREEN, nine scenarios, view syntax checked; browser pending. No audio edits. AUDIO FREEZE.
+
+- 16.12 — liaison: GPT сделал 0.17.425 3ce02a18, 0.17.426 005f9c60, 0.17.427 b24119eb; ослаблений тестов нет (Start-ассерт заменён строже). Колесо отправлено с доделками: Runtime-9, Chromium Calico, Library-8. AUDIO FREEZE.
