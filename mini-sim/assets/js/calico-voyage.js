@@ -1015,7 +1015,7 @@
       if(!on){dispose();return;}
       const token=++generation;
       status.textContent="Загрузка корпуса и экипажа…";
-      hint.textContent="Crew → предмет / клетка / переборка / круглый клапан / квадрат вентилятора (вперёд, назад, стоп). Стик — курсор, A — приказ, B — отмена.";
+      hint.textContent="Crew → предмет / клетка / переборка / круглый клапан / квадрат вентилятора (вперёд, назад, стоп) / прямоугольник газового фильтра. Стик — курсор, A — приказ, B — отмена.";
       void build(token).catch(error=>{
         if(token!==generation)return;
         status.textContent="Палуба недоступна: "+String(error.message||error);dispose();
@@ -1148,6 +1148,7 @@
       const ductOpenMat=new T.MeshBasicMaterial({color:0x78e3a1}),ductClosedMat=new T.MeshBasicMaterial({color:0x9b7bd9}),ductPipeMat=new T.MeshBasicMaterial({color:0x47717e});
       const hatchMarkerMat=new T.MeshBasicMaterial({color:0x73c9cf}),hatchClosedMat=new T.MeshBasicMaterial({color:0xdb9960});
       const fanOffMat=new T.MeshBasicMaterial({color:0x788490}),fanOnMat=new T.MeshBasicMaterial({color:0x59c7ee}),fanNoPowerMat=new T.MeshBasicMaterial({color:0xe3ac58}),airFlowMat=new T.MeshBasicMaterial({color:0x94def3});
+      const filterOffMat=new T.MeshBasicMaterial({color:0x867b67}),filterActiveMat=new T.MeshBasicMaterial({color:0x7fd58a}),filterWaitMat=new T.MeshBasicMaterial({color:0xe3ac58}),filterFullMat=new T.MeshBasicMaterial({color:0xd66755});
       for(const c of deck.WALK_CELLS)for(const [dx,dy] of [[1,0],[0,1]]){
         const n=deck.walkCell(c.x+dx,c.y+dy);if(!n||deck.compartment(c)===deck.compartment(n))continue;
         const p=pos(c.x+dx*.5,c.y+dy*.5);
@@ -1156,7 +1157,7 @@
         const index=deck.hatchIndex(c,n);
         const marker=index>=0?box(Math.min(.20,cellX*.32),.10,Math.min(.20,cellZ*.32),hatchMarkerMat,p.x,p.y+wallHeight+.065,p.z):null;
         if(marker)marker.visible=false;
-        let valve=null,pipe=null,fan=null,flowArrow=null;
+        let valve=null,pipe=null,fan=null,filter=null,flowArrow=null;
         // One independent narrow duct per actual compartment boundary.
         // Offset it beside the rectangular hatch control, above the cut wall.
         if(index>=0&&!ductPlaced.has(index)){
@@ -1167,10 +1168,13 @@
           valve.position.set(vx,vy+.065,vz);scene.add(valve);valve.visible=pipe.visible=false;
           const fx=p.x-(dy?cellX*.36:0),fz=p.z-(dx?cellZ*.36:0),size=Math.min(.23,cellX*.27,cellZ*.27);
           fan=box(size,.13,size,fanOffMat,fx,vy+.075,fz);fan.visible=false;
+          // Separate elongated filter housing, offset into the adjoining
+          // corridor along the duct axis rather than over the three controls.
+          filter=box(dx?size*1.45:size,.12,dy?size*1.45:size,filterOffMat,vx+dx*cellX*.52,vy+.09,vz+dy*cellZ*.52);filter.visible=false;
           flowArrow=new T.Mesh(new T.ConeGeometry(size*.30,size*.85,8),airFlowMat);
           flowArrow.position.set(vx,vy+.24,vz);flowArrow.visible=false;scene.add(flowArrow);
         }
-        pressureGates.push({c,n,mesh,marker,index,valve,pipe,fan,flowArrow,dx,dy,orientation:Math.sign(deck.compartment(n)-deck.compartment(c))});
+        pressureGates.push({c,n,mesh,marker,index,valve,pipe,fan,filter,flowArrow,dx,dy,orientation:Math.sign(deck.compartment(n)-deck.compartment(c))});
       }
       if(!cargo||!builds||!live)throw Error("Deck item/build modules not loaded");
       loadItems();
@@ -1184,7 +1188,7 @@
         }
       }
       const rackAt=c=>grid.sites.find(s=>s.type==="rack"&&s.status==="built"&&s.cell.x===c.x&&s.cell.y===c.y);
-      if(!transport)transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c),storage:c=>!!rackAt(c),damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId),onHatch:({index,open,pressure})=>{status.textContent="Переборка "+(index+1)+(open?" открыта":" закрыта")+(open&&pressure>25?" · ДЕКОМПРЕССИЯ "+Math.round(pressure)+" kPa":"");},onDuct:({index,open,pressure})=>{status.textContent="Клапан "+(index+1)+(open?" открыт":" закрыт")+(open?" · ΔP "+Math.round(pressure)+" kPa":"");},onDuctFan:({index,direction,power})=>{status.textContent="Вентилятор "+(index+1)+" · "+(direction===0?"стоп":(direction>0?"к корме":"к носу")+(power?" · "+Math.round(power*100)+"%":" · нет тяги"));},anchored:c=>grid.sites.some(s=>s.cells.some(p=>p.x===c.x&&p.y===c.y))});
+      if(!transport)transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c),storage:c=>!!rackAt(c),damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId),onHatch:({index,open,pressure})=>{status.textContent="Переборка "+(index+1)+(open?" открыта":" закрыта")+(open&&pressure>25?" · ДЕКОМПРЕССИЯ "+Math.round(pressure)+" kPa":"");},onDuct:({index,open,pressure})=>{status.textContent="Клапан "+(index+1)+(open?" открыт":" закрыт")+(open?" · ΔP "+Math.round(pressure)+" kPa":"");},onDuctFan:({index,direction,power})=>{status.textContent="Вентилятор "+(index+1)+" · "+(direction===0?"стоп":(direction>0?"к корме":"к носу")+(power?" · "+Math.round(power*100)+"%":" · нет тяги"));},onDuctFilter:({index,enabled,load,capacity,operating})=>{status.textContent="Газовый фильтр "+(index+1)+" · "+(enabled?(operating?"очистка":"ожидание / насыщен"):"обход")+" · "+Math.round(load/capacity*100)+"% заполнения";},anchored:c=>grid.sites.some(s=>s.cells.some(p=>p.x===c.x&&p.y===c.y))});
       if(!construction)construction=live.createConstruction(grid,items,transport,saveItems,{damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId)});
       function showStock(){
         const text=Object.entries(transport.stock()).map(([k,n])=>names[k]+": "+n).join(" · ");if(inventory.textContent!==text)inventory.textContent=text;
@@ -1368,7 +1372,7 @@
         // deliberate Crew/cargo selection in front of the marker.
         if(actor&&!buildType){
           const controls=[];
-          for(const gate of pressureGates)for(const [control,kind] of [[gate.marker,"hatch"],[gate.valve,"duct"],[gate.fan,"fan"]]){
+          for(const gate of pressureGates)for(const [control,kind] of [[gate.marker,"hatch"],[gate.valve,"duct"],[gate.fan,"fan"],[gate.filter,"filter"]]){
             if(!control?.visible)continue;
             const hits=ray.intersectObject(control),p=screen(control.position,r);
             controls.push({gate,kind,visible:true,x:p.x,y:p.y,hit:hits[0]?.distance??Infinity});
@@ -1379,10 +1383,10 @@
           const picked=deck.pickPressureControl(controls,px,py,foreground);
           if(picked){
             const gateHit=picked.gate,controlKind=picked.kind;
-            const name=controlKind==="fan"?"Вентилятор":controlKind==="duct"?"Клапан":"Переборка";
+            const name=controlKind==="filter"?"Газовый фильтр":controlKind==="fan"?"Вентилятор":controlKind==="duct"?"Клапан":"Переборка";
             if(actor.carrying){status.textContent=name+" · сначала положи груз";return;}
             if(construction.job(actor))construction.cancel(actor);
-            const ordered=controlKind==="fan"?transport.orderDuctFan(actor,gateHit.c,gateHit.n):controlKind==="duct"?transport.orderDuct(actor,gateHit.c,gateHit.n):transport.orderHatch(actor,gateHit.c,gateHit.n);
+            const ordered=controlKind==="filter"?transport.orderDuctFilter(actor,gateHit.c,gateHit.n):controlKind==="fan"?transport.orderDuctFan(actor,gateHit.c,gateHit.n):controlKind==="duct"?transport.orderDuct(actor,gateHit.c,gateHit.n):transport.orderHatch(actor,gateHit.c,gateHit.n);
             status.textContent=ordered?"Crew → "+name:name+" · путь закрыт / Crew занят";
             return;
           }
@@ -1487,7 +1491,7 @@
         lastSnapshot={actors:actors.map(a=>{const frame=projectedFrame(models.get(a.id).mesh);return {id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,carrying:a.carrying?.id??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot})=>({room,file,x,y,frame:projectedFrame(pivot)})),
           items:props.filter(p=>p.item).map(p=>{const b=projectedFrame(p.pivot);return {...p.item,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
-          ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
+          ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),filterScreen:screen(g.filter.position),filterColor:g.filter.material.color.getHex(),filter:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFilterStatus?.(g.index),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
           buildType,buildMenuOpen:!buildMenu.hidden,sites:grid.sites.map(s=>({...s,stage:cropStage(s),ghost:siteViews.get(s.id)?.ghost.visible??true,screen:screen(pos(s.cell.x,s.cell.y))})),
           jobs:actors.map(a=>({id:a.id,phase:construction.job(a)?.phase??null,transport:transport.task(a)?.kind??null,target:transport.task(a)?.target??null})),
           simulationSeconds:construction.clock(),buildDiagnostics:grid.sites.map(s=>({id:s.id,...construction.diagnostics(s)})),
@@ -1541,6 +1545,9 @@
             const power=damage?.ductFanPower?.(gate.index)||0;
             gate.fan.visible=!!duct;
             gate.fan.material=!duct?.fan?fanOffMat:power>0?fanOnMat:fanNoPowerMat;
+            const f=damage?.ductFilterStatus?.(gate.index);
+            gate.filter.visible=!!f;
+            gate.filter.material=!f?.enabled?filterOffMat:f.remaining<=1e-9?filterFullMat:f.operating?filterActiveMat:filterWaitMat;
             const flow=duct?.flow||0;
             const arrow=deck.pressureArrow(flow,!!duct?.open,gate.dx,gate.dy,gate.orientation);
             gate.flowArrow.visible=arrow.visible;

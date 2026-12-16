@@ -199,3 +199,22 @@ test("physical Calico fan control cycles direction after Crew arrival and reject
  for(const file of ["calico-voyage-core.js","ship-damage-core.js"]){const source=readFileSync(new URL("../mini-sim/assets/js/"+file,import.meta.url),"utf8");vm.runInThisContext("(function(window){\n"+source+"\n})",{filename:file})(scope);}
  fanOrderFixture(scope,(v,m)=>assert.ok(v,m));
 });
+
+function ductFilterOrderFixture(scope,check){
+ const D=scope.BCMCalicoDeckCore,C=scope.BCMCalicoDeckItems,damage=scope.BCMShipDamage;
+ damage.setShip({id:"filter-order"});damage.setBulkhead(0,false);damage.setBulkhead(1,false);damage.setDuct(0,true);damage.setDuctFan(0,1);
+ const actors=D.createWalkCrew([{id:"pilot",room:"bridge"}]),a=actors[0],events=[];
+ const t=C.createTransport(actors,[],()=>{},{damage:()=>damage,onDuctFilter:v=>events.push(v)});
+ const near=D.walkCell(5,6),far=D.walkCell(5,7);
+ check(t.orderDuctFilter?.(a,near,far)===true,"filter walk ordered");
+ check(!damage.ductFilterStatus(0).enabled&&events.length===0,"no remote action");
+ for(let i=0;i<100;i++)t.tick(a,.1);
+ check(a.cell===near&&damage.ductFilterStatus(0).enabled&&events.length===1,"arrived crew enables filter");
+ check(t.orderDuctFilter(a,near,far),"off ordered");t.cancel(a);t.tick(a,.1);
+ check(damage.ductFilterStatus(0).enabled,"cancel preserves filter");
+ check(t.orderDuctFilter(a,near,far),"off again");t.tick(a,.1);
+ check(!damage.ductFilterStatus(0).enabled&&events.length===2&&damage.ship().ducts[0].fan===1&&damage.ship().ducts[0].open&&!damage.ship().bulkheads[0].open,"filter bypass preserves fan, valve and hatch");
+ check(t.orderDuctFilter(a,near,far),"old hull order");damage.setShip({id:"other-filter-order"});t.tick(a,.1);
+ check(!damage.ductFilterStatus(0).enabled&&events.length===2,"no cross hull action");
+}
+test("physical Calico gas filter requires Crew arrival and preserves independent controls",()=>{const source=readFileSync(new URL("../mini-sim/assets/js/ship-damage-core.js",import.meta.url),"utf8");vm.runInThisContext("(function(window){\n"+source+"\n})",{filename:"ship-damage-core.js"})(scope);ductFilterOrderFixture(scope,(v,m)=>assert.ok(v,m));});

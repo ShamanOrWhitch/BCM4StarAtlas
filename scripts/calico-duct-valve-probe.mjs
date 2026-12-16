@@ -52,7 +52,7 @@ try{
    const D=window.BCMShipDamage,id=D.shipInfo().id;if(!id)throw Error("physical ship not selected");
    D.setEquipment("life",false);D.setEquipment("pump",false);
    for(let i=0;i<2;i++){D.setBulkhead(i,false);D.setDuct(i,false);}
-   D.ship().rooms[1].air=.65;D.save();return id;
+   D.ship().rooms[1].air=.65;D.setRoomGas(0,"CO2",.015);D.save();return id;
   });
   activeShip=ship;report.stage=device+":restore";
   await open();
@@ -107,6 +107,9 @@ try{
   await page.waitForFunction(({id,p})=>{const D=window.BCMCalicoVoyageHost.damage(id),v=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return v?.flow>0&&D.gasAt(1).pressureKPa>p+1;},{id:ship,p:before.pressure[1]});
   const after=await read();assert.deepEqual(after.hatches,[false,false]);assert.deepEqual(after.valves,[true,false]);assert.deepEqual(after.q.stock,before.q.stock);assert.deepEqual(errors,[]);
   await page.screenshot({path:new URL(device+"-open.png",out).pathname});
+  report.stage=device+":filter-enable";
+  await tap((await read()).q.ducts.find(d=>d.index===0).filterScreen);
+  await page.waitForFunction(()=>{const d=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return d?.filter?.enabled&&!d.filter.operating&&d.filter.load===0&&d.filterColor===0xe3ac58;});
   const fanStates=[];
   for(const direction of [1,-1,0]){
    report.stage=device+":fan-"+direction;
@@ -117,6 +120,7 @@ try{
     report.stage=device+":actual-flow-"+direction;
     await page.waitForFunction(mode=>{const d=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return d?.fan===mode&&d.power>0&&d.arrowVisible&&d.arrowDirection===mode&&d.flow*mode>.005;},direction);
    }
+   if(direction===1)await page.waitForFunction(()=>{const d=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return d?.filter?.operating&&d.filter.captured.CO2>0&&d.filterColor===0x7fd58a;});
    const live=await read();assert.deepEqual(live.hatches,[false,false]);assert.deepEqual(live.valves,[true,false]);
    fanStates.push({direction,power:live.q.ducts[0].power,flow:live.q.ducts[0].flow,arrowDirection:live.q.ducts[0].arrowDirection});
    await page.screenshot({path:new URL(device+"-fan-"+direction+".png",out).pathname});
@@ -134,6 +138,8 @@ try{
   assert.deepEqual(reopened.hatches,[false,false]);assert.deepEqual(reopened.valves,[false,false]);
   assert.ok(Math.abs(reopened.pressure[1]-sealed.pressure[1])<1,"sealed gas state survives reload");
   assert.equal(reopened.q.ducts[0].fan,0);assert.equal(reopened.q.ducts[0].flow,0);
+  assert.equal(reopened.q.ducts[0].filter.enabled,true);assert.ok(reopened.q.ducts[0].filter.captured.CO2>0);
+  assert.equal(reopened.q.ducts[0].filter.load,sealed.q.ducts[0].filter.load);
   assert.deepEqual(reopened.q.stock,before.q.stock);assert.deepEqual(errors,[]);
   report.devices.push({device,actor:selection.actor,path:selection.length,pressureBefore:before.pressure,pressureAfter:after.pressure,flow:after.q.ducts[0].flow,fanStates,closed:true,reopened:true,errors});await page.close();activePage=null;activeShip=null;
  }
