@@ -2,7 +2,7 @@
 // Actual Chromium/Three renderer, exact loaded yard hulls. Capture the rejected
 // Mik candidate for comparison only; never insert it in the game scene.
 import assert from "node:assert/strict";
-import { mkdir,writeFile } from "node:fs/promises";
+import { mkdir,writeFile,readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 const root=new URL("../",import.meta.url);
 const {chromium}=createRequire(new URL("tools/minisim-qa/package.json",root))("playwright");
@@ -15,7 +15,14 @@ const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL|
 const page=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1});
 page.on("pageerror",e=>report.errors.push(e.message));
 try {
-  await page.route("**/*",route=>new URL(route.request().url()).origin!==url.origin||route.request().resourceType()==="media"?route.abort():route.continue());
+  const rejected=await readFile(new URL("art/qa/station-lod/mik_emerald_off_rejected.glb",root));
+  await page.route("**/*",route=>{
+    const request=new URL(route.request().url());
+    if(request.origin!==url.origin||route.request().resourceType()==="media")return route.abort();
+    if(request.pathname==="/wp-content/plugins/mini-sim/assets/mesh/ships/lod/mik_emerald_off_rejected.glb")
+      return route.fulfill({body:rejected,contentType:"model/gltf-binary"});
+    return route.continue();
+  });
   await page.goto(url.href,{waitUntil:"domcontentloaded",timeout:90000});
   await page.waitForFunction(()=>window.BCMiniSimAPI?.getRuntime()?.renderer);
   await page.locator(".bcm-mini-sim-start").first().click();
@@ -36,7 +43,7 @@ try {
       model.position.copy(c.position);model.quaternion.copy(c.quaternion);model.scale.copy(c.scale);
       return model;
     };
-    const candidate=await loadCandidate("mik_emerald_off_lod1.glb");
+    const candidate=await loadCandidate("mik_emerald_off_rejected.glb");
     const sweep=await loadCandidate("mik_emerald_off_sweep_candidate.glb");
     const W=640,H=480,rt=new THREE.WebGLRenderTarget(W,H,{depthBuffer:true});
     const studio=new THREE.Scene(),camera=new THREE.PerspectiveCamera(42,W/H,.1,1000);

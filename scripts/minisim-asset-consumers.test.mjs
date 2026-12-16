@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from "node:fs";
+import {mkdtempSync,mkdirSync,writeFileSync,rmSync,existsSync,readFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {resolve,dirname} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -84,4 +84,21 @@ test("Dec09 unique basename lookup never credits ambiguous filenames",()=>{
   put(b,"b");assert.deepEqual(inspect(dir,{schema:1,groups:[]}).unresolved,[a,b]);
   put(src,'const mesh=load("mesh/b/shape.glb");');assert.deepEqual(inspect(dir,{schema:1,groups:[]}).unresolved,[a]);
  }finally{rmSync(dir,{recursive:true,force:true})}
+});
+
+
+test("station LOD asset dispositions match real runtime and off-scene QA",()=>{
+ const m=readManifest(root),r=inspect(root,m);
+ const live="mini-sim/assets/mesh/ships/lod/unibomba_blue_off_lod1.glb";
+ const rejected="mini-sim/assets/mesh/ships/lod/mik_emerald_off_lod1.glb";
+ const candidate="mini-sim/assets/mesh/ships/lod/mik_emerald_off_sweep_candidate.glb";
+ const archive="art/qa/station-lod/mik_emerald_off_rejected.glb";
+ assert.equal(r.files.find(x=>x.path===live)?.status,"consumer");
+ assert.equal(r.files.find(x=>x.path===live)?.task,"STATION-UNIBOMBA-LOD1");
+ assert.equal(r.files.find(x=>x.path===candidate)?.status,"stock");
+ assert.equal(r.files.find(x=>x.path===candidate)?.task,"STATION-MIK-SWEEP-QA");
+ assert.equal(existsSync(resolve(root,rejected)),false,"rejected geometry must not be shipped as a live asset");
+ assert.ok(!r.files.some(x=>x.path===archive));
+ assert.equal(readFileSync(resolve(root,archive)).length,37332);
+ assert.ok(!r.unresolved.includes(live)&&!r.unresolved.includes(candidate));
 });

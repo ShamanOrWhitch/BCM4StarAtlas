@@ -2490,6 +2490,31 @@
       "files": [
         "mini-sim/assets/mesh/ring/slime-green.glb"
       ]
+    },
+    {
+      "id": "STATION-UNIBOMBA-LOD1",
+      "status": "consumer",
+      "reason": "0.17.400 exact Chromium visual PASS; actual single-tier parked Unibomba with preloading, lower geometry admission and near original. No fabricated LOD2.",
+      "files": [
+        "mini-sim/assets/mesh/ships/lod/unibomba_blue_off_lod1.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/mini-sim.js",
+        "anchors": [
+          "unibomba: \"unibomba_blue_off\"",
+          "return stem === \"unibomba_blue_off\";",
+          "assetUrl(\"mesh/ships/lod/\" + stem + \"_lod1.glb\")",
+          "entry.pivot.add(model)"
+        ]
+      }
+    },
+    {
+      "id": "STATION-MIK-SWEEP-QA",
+      "status": "stock",
+      "reason": "0.17.403 exact source-derived 2957-triangle candidate; offline quality gate passed, actual Chromium visual acceptance 49706506222 pending. Do not register as runtime consumer until accepted; then replace this exact stock record with live consumer.",
+      "files": [
+        "mini-sim/assets/mesh/ships/lod/mik_emerald_off_sweep_candidate.glb"
+      ]
     }
   ]
 }

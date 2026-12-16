@@ -502,7 +502,8 @@ test("coloured station LODs retain source parts, vertex palettes and bounds with
     ["small/mik/mik_emerald_off.glb","mik_emerald_off",27208,2547]
   ]){
     const source=parse(readFileSync(new URL(root+path,ROOT)));
-    const bytes=readFileSync(new URL(root+"lod/"+stem+"_lod1.glb",ROOT)),lod=parse(bytes);
+    const file=stem==="mik_emerald_off"?"art/qa/station-lod/mik_emerald_off_rejected.glb":root+"lod/"+stem+"_lod1.glb";
+    const bytes=readFileSync(new URL(file,ROOT)),lod=parse(bytes);
     assert.equal(source.triangles,original);assert.equal(lod.triangles,expected);
     assert.ok(lod.triangles<=3000&&bytes.length<=150000);
     assert.deepEqual(lod.j.nodes,source.j.nodes,"same raw node transforms");
