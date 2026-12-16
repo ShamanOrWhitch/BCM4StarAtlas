@@ -171,3 +171,31 @@ test("physical Calico duct valve requires an arriving crew and never opens the h
  for(const file of ["calico-voyage-core.js","ship-damage-core.js"]){const source=readFileSync(new URL("../mini-sim/assets/js/"+file,import.meta.url),"utf8");vm.runInThisContext("(function(window){\n"+source+"\n})",{filename:file})(scope);}
  ductOrderFixture(scope,(v,m)=>assert.ok(v,m));
 });
+
+function fanOrderFixture(scope,check){
+ const D=scope.BCMCalicoDeckCore,C=scope.BCMCalicoDeckItems,damage=scope.BCMShipDamage;
+ damage.setShip({id:"fan-action"});damage.setEquipment("life",false);damage.setBulkhead(0,false);damage.setBulkhead(1,false);damage.setDuct(0,true);
+ const actors=D.createWalkCrew([{id:"pilot",room:"bridge"}]),a=actors[0],events=[];
+ const t=C.createTransport(actors,[],()=>{},{damage:()=>damage,onDuctFan:v=>events.push(v)});
+ const near=D.walkCell(5,6),far=D.walkCell(5,7);
+ check(t.orderDuctFan?.(a,near,far)===true,"fan walk ordered");
+ check(damage.ship().ducts[0].fan===0&&events.length===0,"no remote fan command");
+ for(let i=0;i<100;i++)t.tick(a,.1);
+ check(a.cell===near&&damage.ship().ducts[0].fan===1&&events[0].power===1,"arrived crew activates powered fan");
+ check(t.orderDuctFan(a,near,far),"reverse order");t.tick(a,.1);
+ check(damage.ship().ducts[0].fan===-1&&events.length===2,"second action reverses");
+ check(t.orderDuctFan(a,near,far),"off order");t.cancel(a);t.tick(a,.1);
+ check(damage.ship().ducts[0].fan===-1,"cancel keeps command");
+ check(t.orderDuctFan(a,near,far),"stale off order");damage.setDuctFan(0,1);t.tick(a,.1);
+ check(damage.ship().ducts[0].fan===1&&events.length===2,"stale order cannot overwrite");
+ check(t.orderDuctFan(a,near,far),"reverse again");t.tick(a,.1);
+ check(t.orderDuctFan(a,near,far),"off again");t.tick(a,.1);
+ check(damage.ship().ducts[0].fan===0&&damage.ship().ducts[0].open&&!damage.ship().bulkheads[0].open,"off preserves separate valve and hatch");
+ check(t.orderDuctFan(a,near,far),"old hull command");damage.setShip({id:"another-fan-hull"});t.tick(a,.1);
+ check(damage.ship().ducts[0].fan===0&&events.length===4,"no mutation of new hull");
+}
+
+test("physical Calico fan control cycles direction after Crew arrival and rejects stale or cancelled commands",()=>{
+ for(const file of ["calico-voyage-core.js","ship-damage-core.js"]){const source=readFileSync(new URL("../mini-sim/assets/js/"+file,import.meta.url),"utf8");vm.runInThisContext("(function(window){\n"+source+"\n})",{filename:file})(scope);}
+ fanOrderFixture(scope,(v,m)=>assert.ok(v,m));
+});

@@ -88,17 +88,19 @@
     // A hatch is operated from either reachable side, never remotely.
     function orderHatch(a,from,to){return orderValve(a,from,to,"hatch");}
     function orderDuct(a,from,to){return orderValve(a,from,to,"duct");}
+    function orderDuctFan(a,from,to){return orderValve(a,from,to,"fan");}
     function orderValve(a,from,to,kind){
       if(!actors.includes(a)||a.carrying)return false;
       const index=D.hatchIndex(from,to),damage=options.damage?.();
-      const door=damage?.ship?.()?.[kind==="duct"?"ducts":"bulkheads"]?.[index];
-      const setter=kind==="duct"?"setDuct":"setBulkhead";
+      const door=damage?.ship?.()?.[kind==="hatch"?"bulkheads":"ducts"]?.[index];
+      const setter=kind==="fan"?"setDuctFan":kind==="duct"?"setDuct":"setBulkhead";
       if(index<0||!door||typeof damage[setter]!=="function"||
-        (kind==="duct"&&damage.crewSurvival?.(a.id)?.incapacitated))return false;
+        (kind!=="hatch"&&damage.crewSurvival?.(a.id)?.incapacitated))return false;
       const candidates=[from,to].map(c=>D.walkCell(c.x,c.y)).filter(c=>c&&!blocked(c));
       candidates.sort((p,q)=>(D.walkPath(a.cell,p,blocked,canCross)?.length??Infinity)-(D.walkPath(a.cell,q,blocked,canCross)?.length??Infinity));
       for(const target of candidates)if(D.orderWalk(a,target,blocked,canCross)){
-        tasks.set(a.id,{kind,index,target,open:!door.open,ship:damage.ship()});return true;
+        const command=kind==="fan"?{previous:door.fan,direction:door.fan===0?1:door.fan===1?-1:0}:{open:!door.open};
+        tasks.set(a.id,{kind,index,target,...command,ship:damage.ship()});return true;
       }
       return false;
     }
@@ -185,6 +187,13 @@
       tasks.delete(a.id);
       if(!same(a.cell,task.target))return false;
       let changed=false;
+      if(task.kind==="fan"){
+        const damage=options.damage?.(),duct=damage?.ship?.()?.ducts?.[task.index];
+        if(a.carrying||damage?.ship?.()!==task.ship||!duct||duct.fan!==task.previous||
+          damage.crewSurvival?.(a.id)?.incapacitated)return false;
+        if(damage.setDuctFan(task.index,task.direction))options.onDuctFan?.({actor:a,index:task.index,direction:task.direction,power:damage.ductFanPower(task.index)});
+        return false;
+      }
       if(task.kind==="hatch"||task.kind==="duct"){
         const duct=task.kind==="duct",damage=options.damage?.();
         const door=damage?.ship?.()?.[duct?"ducts":"bulkheads"]?.[task.index];
@@ -208,7 +217,7 @@
       }
       if(changed)onChange(items);return changed;
     }
-    return Object.freeze({items,orderPickup,orderCell,orderSupply,orderDelivery,orderRack,orderHatch,orderDuct,handlePick,cancel,tick,drift,canDrop,canCross,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
+    return Object.freeze({items,orderPickup,orderCell,orderSupply,orderDelivery,orderRack,orderHatch,orderDuct,orderDuctFan,handlePick,cancel,tick,drift,canDrop,canCross,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
   }
   root.BCMCalicoDeckItems=Object.freeze({initialItems,createTransport,fixedProps,fixedBlocked});
 })(typeof window!=="undefined"?window:globalThis);

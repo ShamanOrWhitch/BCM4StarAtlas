@@ -63,7 +63,17 @@ try{
   await page.waitForFunction(({id,p})=>{const D=window.BCMCalicoVoyageHost.damage(id),v=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return v?.flow>0&&D.gasAt(1).pressureKPa>p+1;},{id:ship,p:before.pressure[1]});
   const after=await read();assert.deepEqual(after.hatches,[false,false]);assert.deepEqual(after.valves,[true,false]);assert.deepEqual(after.q.stock,before.q.stock);assert.deepEqual(errors,[]);
   await page.screenshot({path:new URL(device+"-open.png",out).pathname});
-  report.devices.push({device,actor:selection.actor,path:selection.length,pressureBefore:before.pressure,pressureAfter:after.pressure,flow:after.q.ducts[0].flow,errors});await page.close();
+  const fanStates=[];
+  for(const direction of [1,-1,0]){
+   const current=await read();
+   await tap(current.q.ducts.find(d=>d.index===0).fanScreen);
+   await page.waitForFunction(mode=>{const d=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return d?.fan===mode&&d.open&&d.fanColor===(mode===0?0x788490:0x59c7ee)&&d.power===(mode===0?0:1);},direction);
+   const live=await read();assert.deepEqual(live.hatches,[false,false]);assert.deepEqual(live.valves,[true,false]);
+   fanStates.push({direction,power:live.q.ducts[0].power,flow:live.q.ducts[0].flow});
+   await page.screenshot({path:new URL(device+"-fan-"+direction+".png",out).pathname});
+  }
+  assert.deepEqual(errors,[]);
+  report.devices.push({device,actor:selection.actor,path:selection.length,pressureBefore:before.pressure,pressureAfter:after.pressure,flow:after.q.ducts[0].flow,fanStates,errors});await page.close();
  }
  report.status="PASS";
 }catch(e){report.failure=String(e.stack||e);}
