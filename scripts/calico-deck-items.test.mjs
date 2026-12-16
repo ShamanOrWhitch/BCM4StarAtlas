@@ -142,3 +142,32 @@ test("crew operates physical hatch only after reaching its side; stale, cancelle
  for(const file of ["calico-voyage-core.js","ship-damage-core.js"]){const source=readFileSync(new URL("../mini-sim/assets/js/"+file,import.meta.url),"utf8");vm.runInThisContext("(function(window){\n"+source+"\n})",{filename:file})(scope);}
  hatchOrderFixture(scope,(v,m)=>assert.ok(v,m));
 });
+
+function ductOrderFixture(scope,check){
+ const D=scope.BCMCalicoDeckCore,C=scope.BCMCalicoDeckItems,damage=scope.BCMShipDamage;
+ damage.setShip({id:"duct-action"});damage.setEquipment("life",false);damage.setBulkhead(0,false);damage.setBulkhead(1,false);
+ damage.ship().rooms[1].air=.1;
+ const actors=D.createWalkCrew([{id:"pilot",room:"bridge"}]),a=actors[0],events=[];
+ const t=C.createTransport(actors,[],()=>{},{damage:()=>damage,onDuct:v=>events.push(v)});
+ const near=D.walkCell(5,6),far=D.walkCell(5,7);
+ check(t.orderDuct?.(a,near,far)===true,"valve receives physical order");
+ check(!damage.ship().ducts[0].open&&events.length===0,"no remote valve operation");
+ for(let i=0;i<100;i++)t.tick(a,.1);
+ check(a.cell===near&&damage.ship().ducts[0].open,"arrived crew opens valve");
+ check(!damage.ship().bulkheads[0].open&&t.orderCell(a,far)===false,"duct cannot open walking route");
+ check(events.length===1&&events[0].pressure>25,"actual pressure warning");
+ const before=damage.gasAt(1).pressureKPa;damage.step(1,"space");
+ check(damage.gasAt(1).pressureKPa>before&&damage.ship().ducts[0].flow>0,"gas flows through same actual ShipDamage");
+ check(t.orderDuct(a,near,far),"close order accepted");
+ t.cancel(a);t.tick(a,.1);check(damage.ship().ducts[0].open,"cancel preserves valve");
+ check(t.orderDuct(a,near,far),"close again");t.tick(a,.1);
+ check(!damage.ship().ducts[0].open&&events.length===2,"nearby crew closes valve");
+ check(t.orderDuct(a,near,far),"pending old hull action");
+ damage.setShip({id:"different-duct-hull"});t.tick(a,.1);
+ check(!damage.ship().ducts[0].open&&events.length===2,"no mutation across ships");
+}
+
+test("physical Calico duct valve requires an arriving crew and never opens the hatch",()=>{
+ for(const file of ["calico-voyage-core.js","ship-damage-core.js"]){const source=readFileSync(new URL("../mini-sim/assets/js/"+file,import.meta.url),"utf8");vm.runInThisContext("(function(window){\n"+source+"\n})",{filename:file})(scope);}
+ ductOrderFixture(scope,(v,m)=>assert.ok(v,m));
+});

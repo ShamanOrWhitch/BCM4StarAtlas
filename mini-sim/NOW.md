@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.421: physical Calico deck renders one narrow duct and separate round valve per shared compartment boundary (purple closed, green open). Mouse/touch/gamepad picking orders selected Crew to the reachable side before changing the actual ShipDamage valve; no remote action, carried cargo/closed hatches/cancel/old hull protected. Debug snapshot exposes actual signed flow. Isolated real transport/core fixture RED→GREEN, view syntax checked; native/browser pending. Targeted native gate includes full ship-damage-core tests, no removals. AUDIO FREEZE.
+
 - 16.12 — 0.17.420: shared ShipDamage now has two independent normally-closed narrow duct valves. Pressure-driven transport/diffusion reuses the same nine gas species, limited conductance, smoke/thermal exchange; closed hatches continue blocking Crew/water and no flame spreads through ducts. Flooded duct blocks flow. Per-ship persistence stores valves only, not transient flow. Two exact new test bodies in isolated JS RED 0/2 → GREEN 2/2; native and Calico controls/visualization pending. AUDIO FREEZE.
 
 - 16.12 — 0.17.419: Tower-cycle 418 failed on Start locator detach although failure DOM showed Akenat play/ready and zero Start buttons. Poll real DOM gate and live island atomically, including hidden buttons and aria names, then independently require zero accessible Start buttons; original 20s timeout, physical checkpoint, HUD and ascent checks unchanged. Native physical deck 418 PASS; targeted 415–417 PASS, 409 regression 23/30 PASS (Library-2 green, Library-8 queued). Chromium 419 pending; intermittent locator cause remains hypothesis. AUDIO FREEZE.

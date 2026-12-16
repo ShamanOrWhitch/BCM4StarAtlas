@@ -1013,7 +1013,7 @@
       if(!on){dispose();return;}
       const token=++generation;
       status.textContent="Загрузка корпуса и экипажа…";
-      hint.textContent="Crew → предмет / клетка / маркер переборки. Стик — курсор, A — приказ, B — отмена.";
+      hint.textContent="Crew → предмет / клетка / переборка / круглый клапан вентиляции. Стик — курсор, A — приказ, B — отмена.";
       void build(token).catch(error=>{
         if(token!==generation)return;
         status.textContent="Палуба недоступна: "+String(error.message||error);dispose();
@@ -1137,7 +1137,8 @@
       const floor=makeFloor(floorVerts,floorMat);makeFloor(doorVerts,doorMat);
       // Physical barrier at each projected shared-hatch boundary, using
       // the same edge predicate as Crew and cargo. No additional gas state.
-      const pressureGates=[];
+      const pressureGates=[],ductPlaced=new Set();
+      const ductOpenMat=new T.MeshBasicMaterial({color:0x78e3a1}),ductClosedMat=new T.MeshBasicMaterial({color:0x9b7bd9}),ductPipeMat=new T.MeshBasicMaterial({color:0x47717e});
       const hatchMarkerMat=new T.MeshBasicMaterial({color:0x73c9cf}),hatchClosedMat=new T.MeshBasicMaterial({color:0xdb9960});
       for(const c of deck.WALK_CELLS)for(const [dx,dy] of [[1,0],[0,1]]){
         const n=deck.walkCell(c.x+dx,c.y+dy);if(!n||deck.compartment(c)===deck.compartment(n))continue;
@@ -1147,7 +1148,17 @@
         const index=deck.hatchIndex(c,n);
         const marker=index>=0?box(Math.min(.20,cellX*.32),.10,Math.min(.20,cellZ*.32),hatchMarkerMat,p.x,p.y+wallHeight+.065,p.z):null;
         if(marker)marker.visible=false;
-        pressureGates.push({c,n,mesh,marker,index});
+        let valve=null,pipe=null;
+        // One independent narrow duct per actual compartment boundary.
+        // Offset it beside the rectangular hatch control, above the cut wall.
+        if(index>=0&&!ductPlaced.has(index)){
+          ductPlaced.add(index);
+          const vx=p.x+(dy?cellX*.32:0),vz=p.z+(dx?cellZ*.32:0),vy=p.y+wallHeight+.12;
+          pipe=box(dx?cellX*.86:.07,.055,dy?cellZ*.86:.07,ductPipeMat,vx,vy-.04,vz);
+          valve=new T.Mesh(new T.SphereGeometry(Math.min(.15,cellX*.19),12,8),ductClosedMat);
+          valve.position.set(vx,vy+.065,vz);scene.add(valve);valve.visible=pipe.visible=false;
+        }
+        pressureGates.push({c,n,mesh,marker,index,valve,pipe});
       }
       if(!cargo||!builds||!live)throw Error("Deck item/build modules not loaded");
       loadItems();
@@ -1161,7 +1172,7 @@
         }
       }
       const rackAt=c=>grid.sites.find(s=>s.type==="rack"&&s.status==="built"&&s.cell.x===c.x&&s.cell.y===c.y);
-      if(!transport)transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c),storage:c=>!!rackAt(c),damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId),onHatch:({index,open,pressure})=>{status.textContent="Переборка "+(index+1)+(open?" открыта":" закрыта")+(open&&pressure>25?" · ДЕКОМПРЕССИЯ "+Math.round(pressure)+" kPa":"");},anchored:c=>grid.sites.some(s=>s.cells.some(p=>p.x===c.x&&p.y===c.y))});
+      if(!transport)transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c),storage:c=>!!rackAt(c),damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId),onHatch:({index,open,pressure})=>{status.textContent="Переборка "+(index+1)+(open?" открыта":" закрыта")+(open&&pressure>25?" · ДЕКОМПРЕССИЯ "+Math.round(pressure)+" kPa":"");},onDuct:({index,open,pressure})=>{status.textContent="Клапан "+(index+1)+(open?" открыт":" закрыт")+(open?" · ΔP "+Math.round(pressure)+" kPa":"");},anchored:c=>grid.sites.some(s=>s.cells.some(p=>p.x===c.x&&p.y===c.y))});
       if(!construction)construction=live.createConstruction(grid,items,transport,saveItems,{damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId)});
       function showStock(){
         const text=Object.entries(transport.stock()).map(([k,n])=>names[k]+": "+n).join(" · ");if(inventory.textContent!==text)inventory.textContent=text;
@@ -1344,16 +1355,18 @@
         // Direct marker hit wins only over geometry behind it, not a
         // deliberate Crew/cargo selection in front of the marker.
         if(actor&&!buildType){
-          let gateHit=null,gateDistance=Infinity;
-          for(const gate of pressureGates){
-            if(!gate.marker?.visible)continue;
-            const hits=ray.intersectObject(gate.marker);
-            if(hits.length&&hits[0].distance<gateDistance){gateHit=gate;gateDistance=hits[0].distance;}
+          let gateHit=null,gateDistance=Infinity,ductHit=false;
+          for(const gate of pressureGates)for(const [control,isDuct] of [[gate.marker,false],[gate.valve,true]]){
+            if(!control?.visible)continue;
+            const hits=ray.intersectObject(control);
+            if(hits.length&&hits[0].distance<gateDistance){gateHit=gate;gateDistance=hits[0].distance;ductHit=isDuct;}
           }
           if(gateHit&&gateDistance<best&&gateDistance<cargoDistance){
-            if(actor.carrying){status.textContent="Переборка · сначала положи груз";return;}
+            const name=ductHit?"Клапан":"Переборка";
+            if(actor.carrying){status.textContent=name+" · сначала положи груз";return;}
             if(construction.job(actor))construction.cancel(actor);
-            status.textContent=transport.orderHatch(actor,gateHit.c,gateHit.n)?"Crew → переборка":"Переборка · путь закрыт";
+            const ordered=ductHit?transport.orderDuct(actor,gateHit.c,gateHit.n):transport.orderHatch(actor,gateHit.c,gateHit.n);
+            status.textContent=ordered?"Crew → "+name:name+" · путь закрыт / Crew занят";
             return;
           }
         }
@@ -1457,6 +1470,7 @@
         lastSnapshot={actors:actors.map(a=>{const frame=projectedFrame(models.get(a.id).mesh);return {id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,carrying:a.carrying?.id??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot})=>({room,file,x,y,frame:projectedFrame(pivot)})),
           items:props.filter(p=>p.item).map(p=>{const b=projectedFrame(p.pivot);return {...p.item,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
+          ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position)};}),
           buildType,buildMenuOpen:!buildMenu.hidden,sites:grid.sites.map(s=>({...s,stage:cropStage(s),ghost:siteViews.get(s.id)?.ghost.visible??true,screen:screen(pos(s.cell.x,s.cell.y))})),
           jobs:actors.map(a=>({id:a.id,phase:construction.job(a)?.phase??null})),
           simulationSeconds:construction.clock(),buildDiagnostics:grid.sites.map(s=>({id:s.id,...construction.diagnostics(s)})),
@@ -1501,6 +1515,11 @@
         for(const gate of pressureGates){
           gate.mesh.visible=!deck.passageOpen(gate.c,gate.n,damage);
           if(gate.marker){gate.marker.visible=!!damage?.ship?.()?.bulkheads?.[gate.index];gate.marker.material=gate.mesh.visible?hatchClosedMat:hatchMarkerMat;}
+          if(gate.valve){
+            const duct=damage?.ship?.()?.ducts?.[gate.index];
+            gate.valve.visible=gate.pipe.visible=!!duct;
+            gate.valve.material=duct?.open?ductOpenMat:ductClosedMat;
+          }
         }
         const shifted=transport.drift(elapsed,damage);
         if(shifted)status.textContent="Разгерметизация · груз смещён: "+shifted;
