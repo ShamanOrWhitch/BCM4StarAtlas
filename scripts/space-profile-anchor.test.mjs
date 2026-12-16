@@ -27,3 +27,18 @@ test('unknown or duplicate anchors fail instead of silently dropping profiling',
   assert.throws(()=>instrumentOrdinaryDraw('broken'),/anchor changed/);
   assert.throws(()=>instrumentOrdinaryDraw(source(true)+source(true)),/anchor changed/);
 });
+
+const stationSource=source(true).replace('renderer.render(scene, camera);','renderStationFlight();');
+test('current station wrapper is measured, never replaced by a raw draw',()=>{
+  const calls=[];
+  const profile={draw(fn){assert.equal(typeof fn,'function');calls.push('begin-draw');fn();calls.push('count-draw')},skip(reason){calls.push(reason)},end(){calls.push('end')}};
+  const render=new Function('__profile','tactics','tacticalAvailable','tacticalRender','renderStationFlight','deepSpaceCustomRendered','showUnderlyingScene','requestAnimationFrame',instrumentOrdinaryDraw(stationSource)+'\nreturn render;')(profile,{active:false},()=>true,()=>calls.push('tactical'),()=>calls.push('station-budget-wrapper'),false,true,()=>calls.push('raf'));
+  render();assert.deepEqual(calls,['begin-draw','station-budget-wrapper','count-draw','end','raf']);
+  assert.throws(()=>instrumentOrdinaryDraw(stationSource+stationSource),/anchor changed/);
+});
+test('current wrapper retains tactical exclusion',()=>{
+  const calls=[];
+  const profile={draw(){assert.fail('must not draw ordinary pass')},skip(reason){calls.push(reason)},end(){calls.push('end')}};
+  const render=new Function('__profile','tactics','tacticalAvailable','tacticalRender','renderStationFlight','deepSpaceCustomRendered','showUnderlyingScene','requestAnimationFrame',instrumentOrdinaryDraw(stationSource)+'\nreturn render;')(profile,{active:true},()=>true,()=>calls.push('tactical'),()=>assert.fail('station draw'),false,true,()=>calls.push('raf'));
+  render();assert.deepEqual(calls,['tactical','tactical-renderer','end','raf']);
+});
