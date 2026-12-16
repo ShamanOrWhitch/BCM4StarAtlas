@@ -74,3 +74,28 @@ test("the hold mans the posts from where the crew stands; the flight shows the s
   assert.match(sim, /return !!shipBolt\(aim, Math\.max\(0\.2, Math\.min\(1, Number\(power\)\)\), 0x74efff, "ship-gun-bolt"\)/);
   assert.match(sim, /new CustomEvent\("bcm:ship-shot", \{ detail: \{ from:/, "the exterior does not dispatch physical shot data");
 });
+
+test("manned shields remain visible during the hold's paused flight and follow the final pose", () => {
+  const sim = read("mini-sim/assets/js/mini-sim.js");
+  const from = sim.indexOf("function updateShipShieldVisual()"), to = sim.indexOf("function updateShipPosts(dt)",from);
+  assert.ok(from>=0&&to>from);
+  const renderFrom=sim.indexOf("function render(now)"), renderTo=sim.indexOf("function toggleSettings()",renderFrom);
+  const frame=sim.slice(renderFrom,renderTo);
+  assert.match(frame,/if \(running\) updateShipShieldVisual\(\);/);
+  assert.ok(frame.indexOf("updateShipShieldVisual();")>frame.indexOf("updatePhysics(dt)"));
+  assert.ok(frame.indexOf("updateShipShieldVisual();")<frame.indexOf("BCMDeepSpaceWarpRender("));
+  const D=page().BCMShipDamage, nodes=[];
+  const ship={position:{x:1,y:2,z:3}};
+  class Mesh {
+    constructor(geometry,material){this.geometry=geometry;this.material=material;this.position={copy(p){Object.assign(this,p);}};this.visible=true;}
+  }
+  class Material {constructor(opts){Object.assign(this,opts);}}
+  const THREE={Mesh,SphereGeometry:class{},MeshBasicMaterial:Material,DoubleSide:2};
+  const tick=Function("window","THREE","ship","scene","let shieldBubble=null;"+sim.slice(from,to)+";return updateShipShieldVisual;")({BCMShipDamage:D},THREE,ship,{add:n=>nodes.push(n)});
+  D.reset(); D.setPosts({}); tick(); assert.equal(nodes.length,0);
+  D.setPosts({shields:0}); tick(); assert.equal(nodes.length,1); assert.equal(nodes[0].name,"ship-shields"); assert.equal(nodes[0].visible,true); assert.equal(nodes[0].position.z,3);
+  ship.position.z=-21; tick(); assert.equal(nodes[0].position.z,-21); assert.equal(nodes.length,1);
+  D.ship().rooms[1].water=.7; tick(); assert.equal(nodes[0].visible,false);
+  D.ship().rooms[1].water=0; tick(); assert.equal(nodes[0].visible,true);
+  D.setPosts({}); tick(); assert.equal(nodes[0].visible,false); assert.equal(nodes.length,1);
+});

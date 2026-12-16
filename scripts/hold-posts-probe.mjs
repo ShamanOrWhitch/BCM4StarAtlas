@@ -116,6 +116,10 @@ try {
   report.tookShields = await takePost("d", "shields");
   await page.keyboard.down("d"); await page.waitForTimeout(300); await page.keyboard.up("d"); // cover the stern
   await page.waitForTimeout(600);
+  await page.waitForFunction(() => {
+    const rt=window.BCMiniSimAPI.getRuntime(), bubble=rt.scene.getObjectByName("ship-shields");
+    return !!(bubble?.visible && bubble.position.distanceTo(rt.ship.position)<0.01);
+  }, null, {timeout:5000});
   report.atShields = await look();
   await page.screenshot({ path: resolve(out, "01-shields.png") });
   await page.keyboard.press("x"); // leave the shields

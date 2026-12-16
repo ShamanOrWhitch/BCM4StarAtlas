@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.401",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.402",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.401",
+      title: "SPACE LABYRINTH — 0.17.402",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -5663,17 +5663,10 @@
   }
   window.BCMiniSimPilotShot = pilotShot;
   let shipClassShared = "";
-  function updateShipPosts(dt) {
+  // The hold owns the damage clock while it pauses flight. Render the current
+  // shield state independently of physics, including the exterior behind it.
+  function updateShipShieldVisual() {
     const D = window.BCMShipDamage;
-    pilotShotCd = Math.max(0, pilotShotCd - dt);
-    // The ship's own hit points follow the ship flown (its class in the catalogue).
-    if (D && typeof D.setShip === "function" && chosenFlight && shipClassShared !== chosenFlight.id) {
-      shipClassShared = chosenFlight.id;
-      D.setShip({ id: chosenFlight.id, name: chosenFlight.name, size: chosenFlight.size || "", category: chosenFlight.category || "",
-        holdKit: (new URLSearchParams(location.search).get("bcm_hold_kit") || "") });
-    }
-    // Bind identity before ticking; Hull Dive owns its own tick when open.
-    if (D && !document.getElementById("bcm-hull-dive")) D.step(dt, "space");
     const p = D && typeof D.postPower === "function" ? D.postPower("shields") : 0;
     if (!shieldBubble && p > 0 && ship && ship.position) {
       shieldBubble = new THREE.Mesh(new THREE.SphereGeometry(4.2, 24, 16),
@@ -5686,6 +5679,19 @@
       shieldBubble.position.copy(ship.position);
       shieldBubble.material.opacity = 0.05 + p * 0.13;
     }
+  }
+
+  function updateShipPosts(dt) {
+    const D = window.BCMShipDamage;
+    pilotShotCd = Math.max(0, pilotShotCd - dt);
+    // The ship's own hit points follow the ship flown (its class in the catalogue).
+    if (D && typeof D.setShip === "function" && chosenFlight && shipClassShared !== chosenFlight.id) {
+      shipClassShared = chosenFlight.id;
+      D.setShip({ id: chosenFlight.id, name: chosenFlight.name, size: chosenFlight.size || "", category: chosenFlight.category || "",
+        holdKit: (new URLSearchParams(location.search).get("bcm_hold_kit") || "") });
+    }
+    // Bind identity before ticking; Hull Dive owns its own tick when open.
+    if (D && !document.getElementById("bcm-hull-dive")) D.step(dt, "space");
     for (let i = gunBolts.length - 1; i >= 0; i -= 1) {
       const b = gunBolts[i];
       b.life -= dt;
@@ -7044,6 +7050,7 @@
       try { window.BCMDeepSpaceWarpPoll({ dt, running, paused: externalPause, root }); }
       catch (err) { reportDeepSpaceCallbackError("WARP INPUT ERROR", err); }
     }
+    if (running) updateShipShieldVisual();
     // Ring's room view reuses the existing WebGL context (as Tower does), including
     // optional two-viewport split-screen. If it handled this frame, don't draw the
     // ordinary ship camera over its result.
@@ -8735,7 +8742,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.401") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.402") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
