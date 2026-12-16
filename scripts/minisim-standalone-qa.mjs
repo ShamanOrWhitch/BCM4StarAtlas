@@ -139,6 +139,8 @@ async function serveFixture(req, res) {
           .map(([id, name]) => [id, pick([name + ".webp", name + ".jpg", name + ".png"], "image", allAssets)]).filter(([, url]) => url)),
         transitionFallbacks: [],
         towerAudio: transitionsOnly ? "" : pick(["tower.mp3"], "audio", allAssets),
+        towerShellTextures: Object.fromEntries([["rockDark", "shell-rock-dark.jpg"], ["rockBeige", "shell-rock-beige.jpg"], ["ice", "shell-ice.jpg"], ["metal", "shell-metal.jpg"]]
+          .map(([id, name]) => [id, pick([name], "image", allAssets)]).filter(([, url]) => url)),
         towerWallJpgPool: byBase(/^(towerwall|wall)[^/]*\.(jpg|jpeg)$/i),
         towerWallPngPool: byBase(/^towerwall[^/]*\.png$/i),
         platformPool: byBase(/^(platform|paltform)(?!lava|ice)[^/]*\.(png|jpg|jpeg|webp)$/i),

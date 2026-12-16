@@ -99,7 +99,7 @@
     if (!url || !window.THREE) return null;
     options = options && typeof options === "object" ? options : {};
 
-    const cleanKey = options.cutout ? "|cutout" : (options.removeWhite ? "|whitekey" : "") + (options.removeBlack ? "|black" : "");
+    const cleanKey = (options.cutout ? "|cutout" : (options.removeWhite ? "|whitekey" : "") + (options.removeBlack ? "|black" : "")) + (options.mirror ? "|mirror" : "");
     const cacheKey = String(url) + cleanKey;
     const cache = assetTexture.cache || (assetTexture.cache = new Map());
     if (cache.has(cacheKey)) return cache.get(cacheKey);
@@ -183,8 +183,10 @@
     tex.generateMipmaps = false;
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
-    tex.wrapS = options.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
-    tex.wrapT = options.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+    // Mirrored repeat hides the seams of tiles cut from the owner's concept sheets.
+    const wrap = options.repeat ? (options.mirror ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping) : THREE.ClampToEdgeWrapping;
+    tex.wrapS = wrap;
+    tex.wrapT = wrap;
 
     if (options.repeat) {
       tex.repeat.set(options.repeatX || 1, options.repeatY || 1);
@@ -2011,7 +2013,28 @@
       }
     }
 
+    // Owner 16.12.2026: «как сделать тауры разными? Да оболочку поменять и башни, вокруг которой крутится
+    // камера … не обязательно это кирпичная кладка … мы иногда приземляемся сверху на гору и по ней спускаемся».
+    // Each planet wears its own shell; the textures are cut from art/tower-ring-kits (textures-a/-c).
+    const TOWER_SHELLS = {
+      first: { kind: "brick" },
+      pearce: { kind: "mountain", texture: "rockBeige", shadow: 0x5a4a38, ridge: 0xfff1d8 },
+      ioki: { kind: "mountain", texture: "rockDark", shadow: 0x3a4a36, ridge: 0xd8ecc8 },
+      fable: { kind: "mountain", texture: "rockDark", shadow: 0x3a3450, ridge: 0xd8ccf0 },
+      opus: { kind: "mountain", texture: "ice", shadow: 0x6a7e98, ridge: 0xffffff },
+      akenat: { kind: "wall", texture: "metal" }
+    };
+    function towerShell(planet) {
+      return TOWER_SHELLS[planet] || TOWER_SHELLS.first;
+    }
+    function towerShellUrl(shell) {
+      const urls = CONFIG.towerShellTextures || {};
+      return shell && shell.texture ? String(urls[shell.texture] || "") : "";
+    }
+
     function makeMountainCliff(planet, height) {
+      const shell = towerShell(planet);
+      const shellUrl = towerShellUrl(shell);
       // Keep rock inside the original wall radius so it cannot cover ledges.
       const foothillDepth = 38;
       const cliffHeight = height + foothillDepth;
@@ -2019,8 +2042,9 @@
       const vertices = geometry.attributes.position;
       const colors = new Float32Array(vertices.count * 3);
       const snowy = planet === "opus";
-      const shadow = new THREE.Color(snowy ? 0x404f62 : 0x1d2824);
-      const ridge = new THREE.Color(snowy ? 0xe1ecf4 : 0x626552);
+      // A real rock/ice tile is tinted lightly; the procedural strata keep the old darker tones.
+      const shadow = new THREE.Color(shellUrl ? shell.shadow : (snowy ? 0x404f62 : 0x1d2824));
+      const ridge = new THREE.Color(shellUrl ? shell.ridge : (snowy ? 0xe1ecf4 : 0x626552));
       const color = new THREE.Color();
       for (let i = 0; i < vertices.count; i++) {
         const x = vertices.getX(i), z = vertices.getZ(i);
@@ -2039,7 +2063,9 @@
       }
       geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
       geometry.computeVertexNormals();
-      const map = cachedTowerTexture("cliff-strata", () => {
+      const map = shellUrl ? assetTexture(shellUrl, renderer, {
+        repeat: true, mirror: true, repeatX: 6, repeatY: Math.max(5, cliffHeight / 9)
+      }) : cachedTowerTexture("cliff-strata", () => {
         const canvas = document.createElement("canvas");
         canvas.width = canvas.height = 128;
         const ctx = canvas.getContext("2d");
@@ -2067,6 +2093,7 @@
       }));
       mesh.position.y = -foothillDepth / 2;
       mesh.name = "tower-cliff-" + planet;
+      mesh.userData.shellUrl = shellUrl;
       return mesh;
     }
 
@@ -2074,7 +2101,9 @@
       seed = nextSeed >>> 0;
       tower = generateTower(seed);
       tower.sceneryPlanet = landingPlanet();
-      const mountain = tower.sceneryPlanet === "opus" || tower.sceneryPlanet === "fable";
+      const shell = towerShell(tower.sceneryPlanet);
+      const mountain = shell.kind === "mountain";
+      tower.shell = shell.texture || shell.kind;
       tower.mountain = mountain;
       liftClock = 0;
       // Keep the exact geometry seed in the session so a future city exit can
@@ -2092,9 +2121,11 @@
       }
       replaceTowerRoot();
 
-      const wallUrl = mountain ? "" : pick(assetPool("towerWallJpgPool"), mulberry32(seed ^ 0x7891));
+      const shellWallUrl = shell.kind === "wall" ? towerShellUrl(shell) : "";
+      const wallUrl = mountain ? "" : shellWallUrl || pick(assetPool("towerWallJpgPool"), mulberry32(seed ^ 0x7891));
       const wallTex = assetTexture(wallUrl, renderer, {
         repeat: true,
+        mirror: !!shellWallUrl,
         repeatX: 6,
         repeatY: Math.max(5, towerHeight() / 10)
       });
@@ -2109,6 +2140,7 @@
           side: THREE.DoubleSide
         })
       );
+      if (!mountain) wallMesh.userData.shellUrl = shellWallUrl;
       // Levels run from roughly Y=0 down to -180. Center the shell over the
       // complete playable shaft instead of leaving its lower half outside it.
       const towerBottomY = -((tower.levels - 1) * tower.stepY);
@@ -4517,7 +4549,7 @@
           if (distance > 0.01) ridgeRadii.push(distance);
         }
         return { surfaces, calls, triangles, textureMemory,
-          wall: { name: wallMesh.name, minRadius: Math.min(...ridgeRadii), maxRadius: Math.max(...ridgeRadii),
+          wall: { name: wallMesh.name, shell: tower.shell, map: String(wallMesh.userData.shellUrl || ""), minRadius: Math.min(...ridgeRadii), maxRadius: Math.max(...ridgeRadii),
             caps: wallCapMeshes.length } };
       };
       window.BCMTowerAPI.glbEvidence = (capture=false) => {

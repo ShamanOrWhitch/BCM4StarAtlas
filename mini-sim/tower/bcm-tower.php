@@ -13,7 +13,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Tower keeps a separate release number; this is its sole semantic version source.
-define('BCM_TOWER_VERSION', '0.3.4');
+define('BCM_TOWER_VERSION', '0.3.5');
 define('BCM_TOWER_PATH', __DIR__ . '/');
 define('BCM_TOWER_URL', trailingslashit(plugin_dir_url(__FILE__)));
 
@@ -191,6 +191,13 @@ function bcm_tower_get_client_config($assets = null) {
         )),
         'firstPlanetAudio' => bcm_tower_pick_asset($assets, array('FP.mp3'), 'audio') ?: BCM_MINI_SIM_URL . 'first-planet/audio/FP.mp3',
         'desertRaceAudio' => bcm_tower_pick_asset($assets, array('desertrace.mp3'), 'audio') ?: BCM_MINI_SIM_URL . 'first-planet/audio/desertrace.mp3',
+        // Planet Tower shells (owner 16.12.2026): rock, ice and metal tiles cut from art/tower-ring-kits.
+        'towerShellTextures' => array_filter(array(
+            'rockDark' => bcm_tower_pick_asset($assets, array('shell-rock-dark.jpg'), 'image'),
+            'rockBeige' => bcm_tower_pick_asset($assets, array('shell-rock-beige.jpg'), 'image'),
+            'ice' => bcm_tower_pick_asset($assets, array('shell-ice.jpg'), 'image'),
+            'metal' => bcm_tower_pick_asset($assets, array('shell-metal.jpg'), 'image'),
+        )),
         'towerWallJpgPool' => bcm_tower_asset_urls($assets, '/^(towerwall|wall)[^\\/]*\\.(jpg|jpeg)$/i'),
         'towerWallPngPool' => bcm_tower_asset_urls($assets, '/^towerwall[^\\/]*\\.png$/i'),
         'platformPool' => bcm_tower_asset_urls($assets, '/^(platform|paltform)(?!lava|ice)[^\\/]*\\.(png|jpg|jpeg|webp)$/i'),
