@@ -709,3 +709,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 
 16.12 02:20 — liaison: 0.17.382 6667a897 (crew dance capture test), 0.17.383 0a544da8 (warp test), 0.17.384 011b3b2a (derby swept contacts test) — сделано, слито; GPT отправлено колесо + доделать runtime-8 Ring/Tower, FP package 8 падений, приёмку 0.17.379–381.
 - 16.12 02:40 liaison — новых коммитов нет (HEAD eae2760b). Чат GPT 6b21cef5 упёрся в лимит (413); открыт новый 6b21dce8, адрес в fable.local.json; отправлено колесо + недоделанное: Runtime-8 Ring/Tower, 8 падений First Planet package, native-регрессия, CI 0.17.381.
+
+16.12 — 0.17.385: Runtime-8 four stale Ring/Tower checks now target actual split Ring, Crew Core keyboard/pad/touch edge semantics, real hidden Tower listener suppression and dynamic PHP/JS version agreement. Route collection exercises locked, distant, actual pickup, mission HUD, duplicates and cap. Four exact test bodies passed in isolated JS; native CI pending (shell Git DNS unavailable). No gameplay/audio changes.

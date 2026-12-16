@@ -4,12 +4,14 @@ import { readFile } from "node:fs/promises";
 import { Script } from "node:vm";
 
 const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
-const [warp, mini, php, tower, towerPhp] = await Promise.all([
+const [warp, mini, php, tower, towerPhp, ring, crew] = await Promise.all([
   read("mini-sim/assets/js/deep-space-warp.js"),
   read("mini-sim/assets/js/mini-sim.js"),
   read("mini-sim/bcm-mini-sim.php"),
   read("mini-sim/tower/assets/js/tower.js"),
-  read("mini-sim/tower/bcm-tower.php")
+  read("mini-sim/tower/bcm-tower.php"),
+  read("mini-sim/assets/js/ring-platformer.js"),
+  read("mini-sim/assets/js/crew-core.js")
 ]);
 
 test("Hydrogen mission counter counts each unique shard once", () => {
@@ -47,31 +49,55 @@ test("Hydrogen mission counter counts each unique shard once", () => {
 });
 
 test("Ring route-crystal state is independent from flight pickups and HUD reads mission count", () => {
-  assert.match(warp, /const routeCrystals = \(maze\.crystals \|\| \[\]\)\.filter\(\(crystal\) => crystal && crystal\.cell\)\.map/);
-  assert.match(warp, /taken: !!routeMission\.hydrogenCollectedIds\?\.\[id\]/);
-  assert.match(warp, /objectiveNode, routeCrystals/);
-  const start = warp.indexOf("function collectRouteCrystal(player)");
-  const end = warp.indexOf("function collectAt(player)", start);
-  const collect = warp.slice(start, end);
-  assert.match(collect, /path\.routeCrystals/);
-  assert.match(collect, /if \(!mission\.hydrogenUnlocked \|\| Number\(mission\.hydrogenCount \|\| 0\) >= 3\) return false/);
-  assert.match(collect, /crystalId: crystal\.id/);
-  assert.match(collect, /const count = Number\(window\.BCMWorldMission\?\.hydrogenCount \|\| 0\)/);
-  assert.match(collect, /"HYDROGEN " \+ count \+ "\/3/);
-  assert.match(warp, /\(path\.routeCrystals \|\| \[\]\)\.length \|\| !path\.hydrogenMesh/);
+  assert.match(ring, /const routeCrystals = \(maze\.crystals \|\| \[\]\)\.filter\(\(crystal\) => crystal && crystal\.cell\)\.map/);
+  assert.match(ring, /taken: !!routeMission\.hydrogenCollectedIds\?\.\[id\]/);
+  assert.match(ring, /objectiveNode, routeCrystals/);
+  assert.match(ring, /\(path\.routeCrystals \|\| \[\]\)\.length \|\| !path\.hydrogenMesh/);
+  const start = ring.indexOf("function collectRouteCrystal(player)");
+  const end = ring.indexOf("function collectAt(player)", start);
+  assert.ok(start >= 0 && end > start);
+  const node={x:1,y:2,z:3,large:false}, cell={x:1,y:2,z:3};
+  const crystal={id:"91:1,2,3",cell,taken:false}, other={id:"91:2,2,3",cell:{x:2,y:2,z:3},taken:false};
+  const path={current:node,routeCrystals:[crystal,other],hydrogenPickupX:5,hydrogenMesh:{visible:true}};
+  const mission={hydrogenUnlocked:false,hydrogenCount:1}, events=[], hud=[];
+  const window={BCMWorldMission:mission,BCMDialogue:{language:"en"},dispatchEvent(event){events.push(event);mission.hydrogenCount++}};
+  const fn=new Function("worldState","window","maze","CustomEvent","publishAsteroidChart","updateHud","faceAsteroidRoute",ring.slice(start,end)+"return collectRouteCrystal")({cellPath:path},window,{seed:91},class{constructor(type,options){this.type=type;this.detail=options.detail}},()=>{},s=>hud.push(s),()=>{});
+  const player={ringCurrent:node,worldX:5};
+  assert.equal(fn(player),false);assert.equal(crystal.taken,false);
+  mission.hydrogenUnlocked=true;player.worldX=8;assert.equal(fn(player),false);
+  player.worldX=5;assert.equal(fn(player),true);assert.equal(crystal.taken,true);assert.equal(other.taken,false);
+  assert.equal(path.hydrogenMesh.visible,false);assert.equal(events.length,1);
+  assert.equal(events[0].detail.crystalId,crystal.id);assert.equal(events[0].detail.type,"asteroid-crystal");
+  assert.equal(mission.hydrogenCount,2);assert.match(hud[0],/HYDROGEN 2\/3/);
+  assert.equal(fn(player),false);assert.equal(events.length,1);
+  mission.hydrogenCount=3;player.ringCurrent={...other.cell,large:false};assert.equal(fn(player),false);assert.equal(other.taken,false);
 });
 
 test("Ring jump is not a floor transition; E/R and gamepad LB have separate actions", () => {
-  assert.match(warp, /const oneShotActions = new Set\(\["activate", "dash", "floor"\]\)/);
-  assert.match(warp, /if \(action === "floor"\)/);
-  assert.match(warp, /const preferred = player\.ringFloorDirection \|\|/);
-  assert.match(warp, /const p1Floor = event\.code === "KeyR"/);
-  assert.match(warp, /const p2Floor = event\.code === "KeyI"/);
-  assert.match(warp, /statePad\.floor = !!button\(4\)/);
-  assert.match(warp, /if \(statePad\.floor && !previousPad\[i\]\.floor\) triggerAction\(i, "floor"\)/);
-  assert.match(warp, /data-ring-action="floor"/);
-  assert.doesNotMatch(warp, /const verticalDirection = input\.down \? "yn" : "yp"/);
-  assert.match(warp, /Space \/ W only jumps/);
+  const a=crew.indexOf("function createCrewControls(options)"),b=crew.indexOf("/* Ledge grab",a);
+  assert.ok(a>=0&&b>a);
+  const create=new Function("const PAD_TRIGGER=.5;const controlHintKind=()=> 'pointer';"+crew.slice(a,b)+"return createCrewControls")();
+  for(const [index,jump,door,floor] of [[0,"Space","KeyE","KeyR"],[0,"KeyW","KeyE","KeyR"],[1,"KeyP","KeyO","KeyI"]]){
+    const c=create({playerIndex:index});
+    c.key(jump,true,false);let i=c.intent();assert.equal(i.jumpEdge,true);assert.equal(i.floor,false);assert.equal(i.activate,false);
+    c.key(door,true,false);i=c.intent();assert.equal(i.activate,true);assert.equal(i.floor,false);
+    c.key(floor,true,false);i=c.intent();assert.equal(i.floor,true);assert.equal(i.activate,false);
+    c.key(floor,true,true);assert.equal(c.intent().floor,false);
+    c.clear();
+    const pad={connected:true,axes:[0,0],buttons:Array.from({length:16},()=>({pressed:false,value:0}))};
+    pad.buttons[0].pressed=true;c.gamepad(pad);i=c.intent();assert.equal(i.jumpEdge,true);assert.equal(i.floor,false);
+    pad.buttons[4].pressed=true;c.gamepad(pad);i=c.intent();assert.equal(i.floor,true);assert.equal(i.jumpEdge,false);
+    c.gamepad(pad);assert.equal(c.intent().floor,false);
+    pad.buttons[4].pressed=false;c.gamepad(pad);pad.buttons[4].pressed=true;c.gamepad(pad);assert.equal(c.intent().floor,true);
+    c.clear();c.touch("floor",true);i=c.intent();assert.equal(i.floor,true);assert.equal(i.jumpEdge,false);
+  }
+  assert.match(ring,/BCMCrewCore\.createCrewControls\(\{/);
+  assert.match(ring,/if\s*\(action === "floor"\)/);
+  assert.match(ring,/const preferred=route==="yp"\|\|route==="yn"\?route:\(player\.ringFloorDirection\|\|"yp"\)/);
+  assert.match(ring,/if\(playerInput\.floor&&beforeActionNode===player\.ringCurrent\)triggerAction\(player\.index,"floor"\)/);
+  assert.match(ring,/data-ring-action="floor"/);
+  assert.doesNotMatch(ring,/const verticalDirection = input\.down \? "yn" : "yp"/);
+  assert.match(ring,/Space \/ W only jumps/);
 });
 
 test("Room 2 central return opening is passable without making side walls noclip", () => {
@@ -125,29 +151,40 @@ test("Tower Panda dialogue describes real controls and the descent objective", (
 });
 
 test("Hidden Tower does not steal Ring's R floor action", () => {
-  assert.match(tower, /function towerInputSuppressed\(\) \{[\s\S]*?bcm-ring-platformer[\s\S]*?bcm-ring-transition/);
-  const keydownStart = tower.indexOf('window.addEventListener("keydown", (event) => {');
-  const keyupStart = tower.indexOf('window.addEventListener("keyup", (event) => {');
-  assert.ok(keydownStart >= 0 && keyupStart > keydownStart);
-  const keydown = tower.slice(keydownStart, keyupStart);
-  const keyupEnd = tower.indexOf('window.addEventListener("blur"', keyupStart);
-  assert.ok(keyupEnd > keyupStart);
-  const keyup = tower.slice(keyupStart, keyupEnd);
-  assert.match(keydown, /if \(towerInputSuppressed\(\)\)/);
-  assert.ok(keydown.indexOf("towerInputSuppressed()") < keydown.indexOf('if (event.code === "KeyR")'));
-  assert.match(keyup, /if \(towerInputSuppressed\(\)\)/);
+  const a=tower.indexOf("function towerInputSuppressed()"),b=tower.indexOf('window.addEventListener("blur"',a);
+  assert.ok(a>=0&&b>a);
+  const listeners={}, blocked=new Set(), cleared=[], keys=[];
+  const root={hidden:false,closest:()=>null};
+  const document={getElementById:id=>blocked.has(id)?{}:null};
+  new Function("root","document","window","clearControls","controls","let planetHandoffStarted=false,gameStarted=true,mode='single';"+tower.slice(a,b))(root,document,{addEventListener:(name,fn)=>listeners[name]=fn},i=>cleared.push(i),[{key:(...args)=>{keys.push(args);return true}}]);
+  for(const id of ["bcm-ring-platformer","bcm-ring-transition","bcm-hull-dive"]){
+    blocked.add(id);let prevented=0;const event={code:"KeyR",repeat:false,preventDefault:()=>prevented++};
+    listeners.keydown(event);listeners.keyup(event);assert.equal(keys.length,0);assert.equal(prevented,0);assert.deepEqual(cleared.splice(0),[0,1,0,1]);blocked.delete(id);
+  }
+  root.hidden=true;listeners.keydown({code:"KeyR"});assert.equal(keys.length,0);root.hidden=false;
+  let prevented=0;const event={code:"KeyR",repeat:false,preventDefault:()=>prevented++};
+  listeners.keydown(event);listeners.keyup(event);assert.deepEqual(keys,[["KeyR",true,false],["KeyR",false,false]]);assert.equal(prevented,2);
+  assert.match(tower,/restart:\s*\{ keys: playerIndex === 0 \? \["KeyR"\]/);
 });
 
-test("Mini-Sim 0.11.23 and Tower 0.2.67 versions agree across PHP and UI", () => {
-  assert.match(php, /Version: 0\.12\.0/);
-  assert.match(php, /define\('BCM_MINI_SIM_VERSION', '0\.12\.0'\)/);
-  assert.match(php, /SPACE LABYRINTH — 0\.12\.0/);
-  assert.match(mini, /КОСМИЧЕСКИЙ ЛАБИРИНТ — 0\.12\.0/);
-  assert.match(mini, /SPACE LABYRINTH — 0\.12\.0/);
-  assert.match(towerPhp, /define\('BCM_TOWER_VERSION', '0\.2\.69'\)/);
-  assert.match(tower, /const TOWER_VERSION = "0\.2\.69"/);
+test("Mini-Sim and Tower version sources agree across PHP and UI", () => {
+  const miniVersion=php.match(/Version:\s*(\d+\.\d+\.\d+)/)?.[1];
+  const towerVersion=towerPhp.match(/define\('BCM_TOWER_VERSION', '(\d+\.\d+\.\d+)'\)/)?.[1];
+  assert.ok(miniVersion&&towerVersion);
+  assert.ok(php.includes("define('BCM_MINI_SIM_VERSION', '"+miniVersion+"')"));
+  assert.ok(php.includes("SPACE LABYRINTH — "+miniVersion));
+  assert.ok(mini.includes("КОСМИЧЕСКИЙ ЛАБИРИНТ — "+miniVersion));
+  assert.ok(mini.includes("SPACE LABYRINTH — "+miniVersion));
+  assert.ok(mini.includes('config.version || "'+miniVersion+'"'));
+  assert.match(towerPhp, /'version' => BCM_TOWER_VERSION/);
+  assert.match(towerPhp, /BCM TOWER — v<\?php echo esc_html\(BCM_TOWER_VERSION\); \?>/);
+  assert.match(php, /'towerVersion' => defined\('BCM_TOWER_VERSION'\) \? BCM_TOWER_VERSION : null/);
+  const versionLine=tower.match(/const TOWER_VERSION = [^;]+;/)?.[0];assert.ok(versionLine);
+  const resolve=(CONFIG,window)=>new Function("CONFIG","window",versionLine+"return TOWER_VERSION")(CONFIG,window);
+  assert.equal(resolve({version:towerVersion},{}),towerVersion);
+  assert.equal(resolve({},{BCMMiniSimConfig:{towerVersion}}),towerVersion);
+  assert.match(tower,/root\.dataset\.bcmTowerVersion = TOWER_VERSION/);
 });
-
 
 test("Dec09 station texture loader bounds desktop/mobile and closes late owned bitmaps", async () => {
  const start=mini.indexOf("  const ownedTextureBitmaps = new WeakSet();");
