@@ -131,3 +131,19 @@ function pressurePickingFixture(source,check){
  check(pick([a,b,c],NaN,50)===null,"invalid input rejected");
 }
 test("Calico tiny pressure controls remain independent and cannot steal foreground or floor input",()=>pressurePickingFixture(src,(v,m)=>assert.ok(v,m)));
+
+function cursorPrecisionFixture(source,check){
+ const scope={};new Function("window",source)(scope);const axis=scope.BCMCalicoDeckCore.cursorAxis;
+ const input=axis||((n)=>Math.abs(n)>.18?n:0);
+ const target=645.4,width=1280;
+ let cursor=640;
+ for(let frame=0;frame<120&&Math.abs(cursor-target)>1.5;frame++){
+  const delta=target-cursor,raw=Math.sign(delta)*(.18+.82*Math.min(1,Math.abs(delta)/(width*.12)));
+  cursor+=input(raw)*.1*.65*width;
+ }
+ check(Math.abs(cursor-target)<=1.5,"slow 10fps cursor must converge on tiny controls");
+ check(input(.18)===0&&input(-.18)===0&&input(0)===0,"drift suppressed");
+ check(input(1)===1&&input(-1)===-1,"full speed unchanged");
+ check(Math.abs(input(.19))<.02&&input(-.19)===-input(.19),"continuous reversible fine movement");
+}
+test("Calico analog cursor converges on small targets even at 10fps without sacrificing full speed",()=>cursorPrecisionFixture(src,(v,m)=>assert.ok(v,m)));

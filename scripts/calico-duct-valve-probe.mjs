@@ -56,7 +56,7 @@ try{
      const dx=p.x-c.x,dy=p.y-c.y;
      if(Math.hypot(dx,dy)<=3){pad.axes=[0,0,0,0];return resolve();}
      if(performance.now()-start>30000){pad.axes=[0,0,0,0];return reject(Error("stick did not reach marker "+JSON.stringify({p,c})));}
-     const axis=(d,size)=>Math.abs(d)<=1.5?0:Math.sign(d)*Math.min(1,Math.max(.19,Math.abs(d)/(size*.12)));
+     const axis=(d,size)=>Math.abs(d)<=1.5?0:Math.sign(d)*(.18+.82*Math.min(1,Math.abs(d)/(size*.12)));
      pad.axes=[axis(dx,r.width),axis(dy,r.height),0,0];requestAnimationFrame(move);
     }requestAnimationFrame(move);
    }),point);

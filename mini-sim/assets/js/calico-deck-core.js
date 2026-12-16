@@ -302,6 +302,12 @@
   }
   // Small controls remain addressable on a phone or analog cursor without
   // overlapping a neighbour's target. Direct geometry hits retain priority.
+  // Continuous dead-zone remap: small stick deflections remain precise
+  // even at low frame rates; full throw retains original speed.
+  function cursorAxis(raw){
+    const n=Number(raw)||0, magnitude=Math.min(1,Math.abs(n));
+    return magnitude<=.18?0:magnitude===1?Math.sign(n):Math.sign(n)*(magnitude-.18)/.82;
+  }
   function pickPressureControl(controls,x,y,occlusion=Infinity){
     if(!Number.isFinite(x)||!Number.isFinite(y))return null;
     const visible=controls.filter(c=>c.visible&&Number.isFinite(c.x)&&Number.isFinite(c.y));
@@ -321,7 +327,7 @@
   }
   function propScreenScale(height){return Math.max(1,22/Math.max(1,height));}
   root.BCMCalicoDeckCore = Object.freeze({
-    DECK_FINISH,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,
+    DECK_FINISH,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,
     DECK_PROPS,DECK_PROP_FILES,propBlocked,livingCameraSpan,crewScreenScale,
     WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,compartment,hatchIndex,passageOpen,walkPath,createWalkCrew,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare

@@ -1566,7 +1566,7 @@
         const pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected),slot=window.BCMMiniSimSession?.mode==="multi"?1:0;
         if(pad){
           const axis=n=>Math.abs(Number(pad.axes[n])||0)>.18?Number(pad.axes[n]):0;
-          cx=Math.max(.02,Math.min(.98,cx+axis(0)*dt*.65));cy=Math.max(.02,Math.min(.98,cy+axis(1)*dt*.65));
+          cx=Math.max(.02,Math.min(.98,cx+deck.cursorAxis(pad.axes[0])*dt*.65));cy=Math.max(.02,Math.min(.98,cy+deck.cursorAxis(pad.axes[1])*dt*.65));
           ray.setFromCamera(new T.Vector2(cx*2-1,1-cy*2),camera);
           const at=ray.ray.intersectPlane(plane,new T.Vector3());cursor.visible=!!at;if(at){cursor.position.copy(at);cursor.position.y+=.06;}
           const start=!!pad.buttons[9]?.pressed;if(start&&!startPressed)menu.focus({preventScroll:true});startPressed=start;
