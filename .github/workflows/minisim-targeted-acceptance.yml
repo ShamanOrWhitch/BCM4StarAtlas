@@ -9,9 +9,44 @@ on:
       - 'scripts/minisim-local-transitions-playwright.mjs'
       - 'scripts/bboy-room-probe.mjs'
       - 'scripts/ring-shockwave-probe.mjs'
+      - 'mini-sim/first-planet/src/components/desert-island.tsx'
+      - 'mini-sim/first-planet/.grok/**'
 permissions:
   contents: read
 jobs:
+  first-planet-package:
+    name: First Planet exact SHA typecheck, package tests and WordPress build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mini-sim/first-planet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify tested SHA
+        run: test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Full TypeScript typecheck
+        run: npm run typecheck
+      - name: Full package test suite (no filtering)
+        run: npm test
+      - name: Build the real WordPress bundle
+        run: npm run build:wordpress
+      - name: Record bundle provenance
+        run: |
+          git rev-parse HEAD > wp-dist/source-commit.txt
+          sha256sum wp-dist/first-planet.js wp-dist/first-planet.css
+      - name: Save exact built bundle for inspection and synchronization
+        uses: actions/upload-artifact@v4
+        with:
+          name: first-planet-wp-dist-${{ github.sha }}
+          path: mini-sim/first-planet/wp-dist/
+          if-no-files-found: error
+          retention-days: 14
   native-runtime-9:
     runs-on: ubuntu-latest
     timeout-minutes: 15
