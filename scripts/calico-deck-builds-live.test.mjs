@@ -3,16 +3,16 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 const scope={};
-for(const file of ["ship-deck-items.js","ship-deck-builds.js","calico-deck-core.js","calico-deck-items.js","calico-deck-builds-live.js"]){
+for(const file of ["ship-deck-items.js","ship-deck-builds.js","calico-voyage-core.js","calico-deck-core.js","calico-deck-items.js","calico-deck-builds-live.js"]){
   const source=readFileSync(new URL("../mini-sim/assets/js/"+file,import.meta.url),"utf8");
   vm.runInThisContext("(function(window){\n"+source+"\n})",{filename:file})(scope);
 }
 const {BCMCalicoDeckCore:D,BCMCalicoDeckItems:C,BCMShipDeckBuilds:B,BCMShipDeckItems:I,BCMCalicoDeckBuildsLive:L}=scope;
-function fixture(saved){
+function fixture(saved,options={}){
   const actors=D.createWalkCrew([{id:"pilot",room:"bridge"},{id:"medic",room:"medbay"}]),a=actors[0];
   const items=saved?.items??C.initialItems(),grid=L.createGrid(actors);
   if(saved)B.restoreSites(grid,items,saved.sites);
-  const t=C.createTransport(actors,items,()=>{}, {blocked:c=>B.isOccupied(grid,c),storage:c=>grid.sites.some(s=>s.type==="rack"&&s.status==="built"&&s.cell.x===c.x&&s.cell.y===c.y)}),l=L.createConstruction(grid,items,t);
+  const t=C.createTransport(actors,items,()=>{}, {blocked:c=>B.isOccupied(grid,c),storage:c=>grid.sites.some(s=>s.type==="rack"&&s.status==="built"&&s.cell.x===c.x&&s.cell.y===c.y)}),l=L.createConstruction(grid,items,t,()=>{},options);
   const step=()=>{for(const p of actors){t.tick(p,1/30);l.tick(p,1/30);}l.advance(1/30);};
   function until(done,observe=()=>{}){for(let i=0;i<3600&&!done();i++){step();observe();}assert.ok(done(),"order failed: "+JSON.stringify(l.job(a)));}
   return {a,actors,items,grid,t,l,step,until};
@@ -318,4 +318,36 @@ test("cancelled manufacturing delivery recovers the exact physical product befor
  assert.equal(saved.carriedBy,null);assert.equal(D.walkCell(saved.cell.x,saved.cell.y).room,"cargo");
  assert.deepEqual(r.t.stock(),{...before,scrap:2,ore:1});
  assert.equal(r.items.filter(i=>i.id.startsWith(site.id+":product:")).length,1);
+});
+
+
+test("physical work pauses in unsafe ship atmosphere and resumes without consuming extra ore",()=>{
+ const rooms=["nose","hold","stern"].map(id=>({id,air:1,fire:0,smoke:0,water:0,temperatureC:20,co2:.001}));
+ const damage={ship:()=>({rooms}),gasAt:i=>({pressureKPa:rooms[i].air*101.3,unsafe:rooms[i].air<.3})};
+ const f=fixture(undefined,{damage:()=>damage}),{a,items,t,l}=f;
+ items.find(i=>i.type==="scrap").quantity=5;
+ items.push(I.createItem({id:"ore-air",type:"ore",quantity:2,cell:{x:6,y:17}}));
+ const site=l.place(a,"workbench",D.walkCell(7,11));assert.ok(site);
+ f.until(()=>site.status==="building"&&site.progress>0);
+ const at=rooms[D.compartment(D.walkCell(site.cell.x,site.cell.y))],progress=site.progress;
+ at.air=.05;for(let i=0;i<600;i++)f.step();
+ assert.equal(site.progress,progress);assert.equal(l.waitReason(site),"unsafe-atmosphere");assert.equal(t.stock().scrap,5);
+ at.air=1;f.until(()=>site.status==="built");assert.ok(l.activate(a,site));
+ f.until(()=>l.job(a)?.phase==="manufacture"&&l.job(a).work>0);
+ const work=l.job(a).work,stock=t.stock();at.air=.05;
+ for(let i=0;i<600;i++)f.step();
+ assert.equal(l.job(a).work,work);assert.equal(l.waitReason(site),"unsafe-atmosphere");
+ assert.equal(site.harvestCount,0);assert.deepEqual(t.stock(),stock);
+ at.air=1;f.until(()=>!l.job(a));assert.equal(site.harvestCount,1);
+ assert.equal(t.stock().ore,stock.ore-1);assert.equal(t.stock().scrap,stock.scrap+2);
+});
+test("watered hydroponics stops growing in vacuum and resumes after repressurization",()=>{
+ const rooms=["nose","hold","stern"].map(id=>({id,air:1,fire:0,smoke:0,water:0,temperatureC:20,co2:.001}));
+ const damage={ship:()=>({rooms}),gasAt:i=>({pressureKPa:rooms[i].air*101.3,unsafe:rooms[i].air<.3})};
+ const f=fixture(undefined,{damage:()=>damage}),{a,l,t}=f,s=l.place(a,"hydro_bed",D.walkCell(7,11));assert.ok(s);
+ f.until(()=>s.status==="built");assert.ok(l.activate(a,s));f.until(()=>s.crop?.watered&&s.crop.elapsed>0);
+ const at=rooms[D.compartment(D.walkCell(s.cell.x,s.cell.y))],elapsed=s.crop.elapsed,stock=t.stock();
+ at.air=0;for(let i=0;i<1200;i++)f.step();
+ assert.equal(s.crop.elapsed,elapsed);assert.equal(l.waitReason(s),"unsafe-atmosphere");assert.deepEqual(t.stock(),stock);
+ at.air=1;f.until(()=>!l.job(a));assert.equal(s.harvestCount,1);assert.equal(t.stock().food,stock.food+1);
 });

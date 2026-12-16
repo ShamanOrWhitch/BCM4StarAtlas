@@ -1162,7 +1162,7 @@
       }
       const rackAt=c=>grid.sites.find(s=>s.type==="rack"&&s.status==="built"&&s.cell.x===c.x&&s.cell.y===c.y);
       if(!transport)transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c),storage:c=>!!rackAt(c),damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId),onHatch:({index,open,pressure})=>{status.textContent="Переборка "+(index+1)+(open?" открыта":" закрыта")+(open&&pressure>25?" · ДЕКОМПРЕССИЯ "+Math.round(pressure)+" kPa":"");},anchored:c=>grid.sites.some(s=>s.cells.some(p=>p.x===c.x&&p.y===c.y))});
-      if(!construction)construction=live.createConstruction(grid,items,transport,saveItems);
+      if(!construction)construction=live.createConstruction(grid,items,transport,saveItems,{damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId)});
       function showStock(){
         const text=Object.entries(transport.stock()).map(([k,n])=>names[k]+": "+n).join(" · ");if(inventory.textContent!==text)inventory.textContent=text;
       }
@@ -1312,9 +1312,9 @@
           v.ghost.visible=!built;v.solid.visible=built;
           v.sprouts.forEach((g,i)=>{g.visible=stage===i+1;});
           const reason=construction.waitReason(s),job=construction.siteJob(s);
-          const wait=reason==="clearance"?" · Освободите площадку":reason==="supply-cell"?" · Освободите клетку доставки":"";
+          const wait=reason==="clearance"?" · Освободите площадку":reason==="supply-cell"?" · Освободите клетку доставки":reason==="unsafe-atmosphere"?" · Опасная атмосфера":reason==="crew-incapacitated"?" · Crew недееспособен":reason==="product-claimed"?" · Груз занят":"";
           const text=!built?buildNames[s.type]+" · "+Math.floor(s.progress/def.seconds*100)+"%"+wait:
-            s.type==="hydro_bed"?(s.crop?(s.crop.watered?"Рост "+stage+"/3":"Нужна вода"):"Грядка · посадить") :def.recipe?(reason==="missing-ore"?"Верстак · нужна руда":job?.phase==="manufacture"?(s.type==="water_filter"?"Конденсация":"Переработка")+" · "+Math.floor(job.work/def.recipe.seconds*100)+"%":job?buildNames[s.type]+" · груз в пути":s.type==="water_filter"?"Фильтр · собрать воду":"Верстак · руда → лом")+wait:buildNames[s.type];
+            s.type==="hydro_bed"?(s.crop?(s.crop.watered?"Рост "+stage+"/3":"Нужна вода"):"Грядка · посадить")+wait :def.recipe?(reason==="missing-ore"?"Верстак · нужна руда":job?.phase==="manufacture"?(s.type==="water_filter"?"Конденсация":"Переработка")+" · "+Math.floor(job.work/def.recipe.seconds*100)+"%":job?buildNames[s.type]+" · груз в пути":s.type==="water_filter"?"Фильтр · собрать воду":"Верстак · руда → лом")+wait:buildNames[s.type];
           if(v.caption.textContent!==text)v.caption.textContent=text;
           v.bar.hidden=built&&!s.crop&&job?.phase!=="manufacture";v.bar.value=built?(def.recipe?((job?.work||0)/def.recipe.seconds):(s.crop?.elapsed||0)/(def.growSeconds||1)):s.progress/def.seconds;
           const p=screen(pos(s.cell.x+(def.width-1)/2,s.cell.y+(def.height-1)/2));

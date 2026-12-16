@@ -5,7 +5,23 @@
   const same=(a,b)=>!!a&&!!b&&a.x===b.x&&a.y===b.y;
   const adjacent=(a,b)=>!!a&&!!b&&Math.abs(a.x-b.x)+Math.abs(a.y-b.y)===1;
   function createGrid(actors){return {cells:D.WALK_CELLS,sites:[],crew:actors,isBlocked:C.fixedBlocked};}
-  function createConstruction(grid,items,transport,onChange=()=>{}){
+  // Use the same real compartment state and survival rules as ship posts.
+  // Do not make a second atmosphere or consume inputs while work is unsafe.
+  function atmosphereSafe(damage,cell){
+    const core=root.BCMCalicoVoyageCore;
+    if(!damage||!core)return true;
+    const index=D.compartment(cell);
+    const room=Object.keys(core.DECK_COMPARTMENTS).find(k=>core.DECK_COMPARTMENTS[k]===["nose","hold","stern"][index]);
+    return !!room&&core.habitableRoom(core.compartmentConditions(room,damage));
+  }
+  function createConstruction(grid,items,transport,onChange=()=>{},options={}){
+    const damage=()=>options.damage?.();
+    const safeSite=s=>s.cells.every(c=>atmosphereSafe(damage(),D.walkCell(c.x,c.y)));
+    function safeWork(a,s,j){
+      if(damage()?.crewSurvival?.(a.id)?.incapacitated){j.reason="crew-incapacitated";return false;}
+      if(!safeSite(s)||!atmosphereSafe(damage(),a.cell)){j.reason="unsafe-atmosphere";return false;}
+      return true;
+    }
     const jobs=new Map();
     const blocked=c=>C.fixedBlocked(c)||B.isOccupied(grid,c);
     const canCross=(a,b)=>transport.canCross?.(a,b)!==false;
@@ -97,7 +113,7 @@
           return;
         }
         if(delivered<def.scrap){j.phase="fetch-scrap";if(!source(a,"scrap",s))j.reason="missing-scrap";return;}
-        j.phase="build";if(!approach(a,s))return;
+        j.phase="build";if(!approach(a,s)||!safeWork(a,s,j))return;
         const occupied=clearFootprint(s,a);
         // Do not solidify across a previously issued walking route. Let that
         // order finish, then clear the now-idle occupant as usual.
@@ -117,7 +133,7 @@
         }
         if(!recipe.input){
           j.phase="approach-filter";
-          if(!approach(a,s))return;
+          if(!approach(a,s)||!safeWork(a,s,j))return;
           j.phase="manufacture";j.work=Math.min(recipe.seconds,j.work+dt);
           if(j.work>=recipe.seconds){
             const output=B.manufacture(a,s,null);
@@ -134,6 +150,7 @@
         const input=floor(recipe.input).find(i=>workCells(s).some(c=>same(i.cell,c))&&!grid.crew.some(b=>b!==a&&transport.task(b)?.item===i));
         if(!input){j.phase="fetch-input";j.work=0;if(!source(a,recipe.input,s))j.reason="missing-ore";return;}
         if(!same(a.cell,input.cell)){j.phase="approach-workbench";orderWalk(a,D.walkCell(input.cell.x,input.cell.y),blocked);return;}
+        if(!safeWork(a,s,j))return;
         j.phase="manufacture";j.work=Math.min(recipe.seconds,j.work+dt);
         if(j.work>=recipe.seconds){const output=B.manufacture(a,s,input);if(output){j.productId=output.id;onChange();transport.orderPickup(a,output);}else j.reason="supply-cell";}
         return;
@@ -146,7 +163,7 @@
         if(food.carriedBy===null&&D.walkCell(food.cell.x,food.cell.y)?.room==="cargo"&& !same(food.cell,s.cell)){jobs.delete(a.id);onChange();return;}
         j.phase="fetch-food";transport.orderPickup(a,food);return;
       }
-      if(!s.crop){j.phase="plant";if(approach(a,s)&&B.plant(s,"greens"))onChange();return;}
+      if(!s.crop){j.phase="plant";if(approach(a,s)&&safeWork(a,s,j)&&B.plant(s,"greens"))onChange();return;}
       if(!s.crop.watered){
         j.phase="water";
         if(a.carrying?.type==="water"){
@@ -158,18 +175,20 @@
         if(delivered){
           const target=D.walkCell(delivered.cell.x,delivered.cell.y);
           if(!same(a.cell,target)){orderWalk(a,target,blocked);return;}
+          if(!safeWork(a,s,j))return;
           if(B.water(s,delivered)){onChange();return;}
         }
         source(a,"water",s);return;
       }
-      j.phase="grow";if(s.crop.elapsed<def.growSeconds)return;
-      j.phase="harvest";if(!approach(a,s))return;
+      j.phase="grow";if(!safeSite(s)){j.reason="unsafe-atmosphere";return;}
+      if(s.crop.elapsed<def.growSeconds)return;
+      j.phase="harvest";if(!approach(a,s)||!safeWork(a,s,j))return;
       const food=B.harvest(s);if(food){j.harvestId=food.id;onChange();transport.orderPickup(a,food);}
     }
     let saveClock=0;
     function advance(dt){
       let changed=false;
-      for(const s of grid.sites)if(B.grow(s,dt)){changed=true;}
+      for(const s of grid.sites)if(safeSite(s)&&B.grow(s,dt)){changed=true;}
       if(changed){saveClock+=dt;if(saveClock>=1){saveClock=0;onChange();}}
     }
     // Render rate is not the simulation rate. Consume up to one second of
