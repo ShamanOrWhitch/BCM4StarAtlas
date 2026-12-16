@@ -58,3 +58,23 @@ export async function loadCraftingSnapshot(): Promise<CraftSnapshot> {
   })();
   try { return await pending; } finally { pending = undefined; }
 }
+
+export async function loadCraftHoldings(owner: string): Promise<import("./crafting-holdings").CraftHoldings> {
+  const { accumulateHoldings } = await import("./crafting-holdings");
+  const publicKey = new PublicKey(owner);
+  for (const endpoint of endpoints) {
+    try {
+      const rpc = new Connection(endpoint, {commitment:"confirmed", disableRetryOnRateLimit:true, fetch:(url,init)=>fetch(url,{...init,signal:AbortSignal.timeout(20000)})});
+      const replies = await Promise.all([...tokenPrograms].map(id=>rpc.getParsedTokenAccountsByOwner(publicKey,{programId:new PublicKey(id)})));
+      const rows = replies.flatMap(reply=>reply.value.map(row=>{
+        const data = row.account.data;
+        if (!("parsed" in data) || !tokenPrograms.has(row.account.owner.toBase58())) throw new Error("Unparsed token account");
+        const info = data.parsed?.info;
+        if (typeof info?.mint !== "string" || typeof info?.tokenAmount?.amount !== "string" || info.owner !== owner) throw new Error("Incomplete token account");
+        return {mint:info.mint,amount:info.tokenAmount.amount};
+      }));
+      return {owner,at:Date.now(),amounts:accumulateHoldings(rows)};
+    } catch { /* both token program queries must succeed; try alternate RPC */ }
+  }
+  throw new Error("Баланс SPL / Token-2022 недоступен; остатки неизвестны.");
+}

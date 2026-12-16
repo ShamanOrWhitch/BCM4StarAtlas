@@ -34,3 +34,17 @@ test("domain extraction and exact display",()=>{
   assert.equal(displayAmount("18446744073709551615",8),"184467440737.09551615");
   assert.equal(displayAmount("1000",3),"1"); assert.equal(displayAmount("0",undefined),"0 (raw)");
 });
+
+const holdingsSrc=readFileSync(new URL("../src/lib/crafting-holdings.ts",import.meta.url),"utf8");
+const {accumulateHoldings,craftNeeds}=await import("data:text/javascript;base64,"+Buffer.from(stripTypeScriptTypes(holdingsSrc)).toString("base64"));
+test("raw balances sum exactly across token accounts; duplicate material/tool/fee requirements aggregate",()=>{
+ const mint="A".repeat(32);
+ assert.equal(accumulateHoldings([{mint,amount:"18446744073709551615"},{mint,amount:"2"}])[mint],"18446744073709551617");
+ const r={inputs:[{mint,amount:"4"}],tools:[{mint,amount:"2"}],feeRecipient:"fee",feeAmount:"3"};
+ const s={feeMints:{fee:mint}};
+ assert.deepEqual(craftNeeds(r,s,{amounts:{[mint]:"8"}}).rows,[{mint,required:"9",owned:"8",deficit:"1"}]);
+ assert.equal(craftNeeds(r,s,{amounts:{[mint]:"9"}}).ready,true);
+ assert.equal(craftNeeds(r,s,null).ready,null);
+ assert.equal(craftNeeds(r,{feeMints:{}},{amounts:{[mint]:"9"}}).ready,null);
+ assert.throws(()=>accumulateHoldings([{mint,amount:"1.5"}]));
+});

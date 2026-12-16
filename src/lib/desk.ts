@@ -30,3 +30,12 @@ export const loadCrafting = createServerFn({ method: "GET" }).handler(async () =
   const { loadCraftingSnapshot } = await import("./crafting.impl.ts");
   return loadCraftingSnapshot();
 });
+
+export const loadCraftWallet = createServerFn({method:"POST"}).validator((input:{owner:string})=>{
+  const owner=String(input?.owner??"").trim();
+  if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(owner)) throw new Error("Нужен публичный адрес Solana");
+  return {owner};
+}).handler(async ({data})=>{
+  const {loadCraftHoldings}=await import("./crafting.impl.ts");
+  return loadCraftHoldings(data.owner);
+});
