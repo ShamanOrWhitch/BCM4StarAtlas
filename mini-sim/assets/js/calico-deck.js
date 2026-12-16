@@ -412,6 +412,8 @@
     // Hull Dive handles U in the capture phase even while flight is paused.
     if(dialog.open && dialog.classList.contains("bcm-calico-living-open")){
       if(event.code==="Escape"){event.preventDefault();event.stopImmediatePropagation();dialog.close();return;}
+      // Route hero input before the flight guard stops propagation.
+      living?.keyInput(event);
       // Flight must not receive keys while this non-modal scene owns input.
       if(!["Tab","Enter","Space"].includes(event.code)){event.preventDefault();event.stopImmediatePropagation();return;}
     }

@@ -1008,9 +1008,10 @@
     const buildButton=document.createElement("button");buildButton.type="button";buildButton.dataset.calicoBuildToggle="";buildButton.textContent="Строить · Y";
     const buildMenu=document.createElement("div");buildMenu.className="calico-build-menu";buildMenu.hidden=true;
     const controlButton=document.createElement("button");controlButton.type="button";controlButton.dataset.calicoDirectToggle="";
-    panel.replaceChildren(status,viewport,hint,controlButton,menu,inventory,buildButton,buildMenu);
-    let visible=false,generation=0,raf=0,release=null,debug=null;
-    function dispose(){generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();buildMenu.hidden=true;buildButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
+    const touchPad=document.createElement("div");touchPad.className="calico-hero-pad";touchPad.hidden=true;
+    panel.replaceChildren(status,viewport,hint,controlButton,menu,inventory,buildButton,touchPad,buildMenu);
+    let visible=false,generation=0,raf=0,release=null,debug=null,keyboardInput=null;
+    function dispose(){generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();buildMenu.hidden=true;buildButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
     function show(on){
       if(visible===on)return;visible=on;
       if(!on){dispose();return;}
@@ -1306,6 +1307,7 @@
       }
       canvas.dataset.crewModels=String(models.size);
       let buildType=null,buildIndex=0,direct=true,followId=null,manualActor=null,modePressed=false;
+      let touchAxis=[0,0],touchPointer=null;
       const keys=new Set(),motionKeys=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight"]);
       const roomNames={bridge:"Мостик",medbay:"Лазарет",turret:"Турель",power:"Машинное отделение",workshop:"Мастерская",cargo:"Трюм"};
       let lastRoom=null,roomUntil=0;
@@ -1313,8 +1315,8 @@
       Object.assign(roomTitle.style,{position:"absolute",top:"8%",left:"50%",transform:"translateX(-50%)",padding:"6px 12px",background:"#101b25df",color:"#fff",pointerEvents:"none",zIndex:"4"});
       roomTitle.hidden=true;viewport.append(roomTitle);
       function setDirect(on){
-        direct=on;followId=null;manualActor=null;keys.clear();lastRoom=null;roomTitle.hidden=true;
-        controlButton.textContent=direct?"Герой · R3 → колония":"Колония · R3 → герой";
+        direct=on;followId=null;manualActor=null;keys.clear();touchAxis=[0,0];touchPointer=null;touchPad.hidden=!direct;lastRoom=null;roomTitle.hidden=true;
+        controlButton.textContent=direct?"Герой · R3":"Колония · R3";
         controlButton.setAttribute("aria-pressed",String(direct));
         if(direct&&!selected[0])selected[0]=actors.find(a=>a.id!==selected[1])?.id??null;
         hint.textContent=direct?"WASD / стрелки / левый стик — ходьба. R3 — колония. Клик — приказ.":"Стик — курсор, A — приказ, B — отмена. R3 / WASD — герой.";
@@ -1328,10 +1330,10 @@
         keys.add(e.code);
       }
       function keyUp(e){if(!keys.has(e.code))return;keys.delete(e.code);e.preventDefault();e.stopImmediatePropagation();}
-      const clearKeys=()=>{keys.clear();manualActor=null;};
-      document.addEventListener("keydown",keyDown,true);document.addEventListener("keyup",keyUp,true);
+      const clearKeys=()=>{keys.clear();touchAxis=[0,0];touchPointer=null;manualActor=null;};
+      keyboardInput=keyDown;document.addEventListener("keyup",keyUp,true);
       window.addEventListener("blur",clearKeys);document.addEventListener("visibilitychange",clearKeys);
-      const releaseInput=release;release=()=>{document.removeEventListener("keydown",keyDown,true);document.removeEventListener("keyup",keyUp,true);window.removeEventListener("blur",clearKeys);document.removeEventListener("visibilitychange",clearKeys);controlButton.onclick=null;releaseInput?.();};
+      const releaseInput=release;release=()=>{keyboardInput=null;document.removeEventListener("keyup",keyUp,true);window.removeEventListener("blur",clearKeys);document.removeEventListener("visibilitychange",clearKeys);controlButton.onclick=null;releaseInput?.();};
       function steer(slot,x,y){
         if(!deck.manualDirection(x,y)){manualActor=null;return;}
         let a=actors.find(a=>a.id===selected[slot]);
@@ -1340,6 +1342,18 @@
         followId=a.id;
         if(manualActor!==a.id){construction.cancel(a);transport.cancel(a);manualActor=a.id;}
         if(!a.moving&&transport.manualStep(a,x,y))status.textContent=a.id+" · прямое управление";
+      }
+      // A touch press takes one edge immediately; holding keeps walking.
+      for(const [label,x,y] of [["↑",0,-1],["←",-1,0],["↓",0,1],["→",1,0]]){
+        const b=document.createElement("button");b.type="button";b.textContent=label;
+        b.dataset.calicoHeroDirection=x+","+y;b.setAttribute("aria-label",{"↑":"Вперёд","←":"Влево","↓":"Назад","→":"Вправо"}[label]);
+        b.onpointerdown=e=>{
+          if(!valid()||!direct||touchPointer!==null)return;
+          e.preventDefault();b.setPointerCapture(e.pointerId);touchPointer=e.pointerId;touchAxis=[x,y];steer(0,x,y);
+        };
+        const releaseTouch=e=>{if(touchPointer===e.pointerId){touchAxis=[0,0];touchPointer=null;}};
+        b.onpointerup=b.onpointercancel=b.onlostpointercapture=releaseTouch;
+        touchPad.append(b);
       }
       function keyboardAxis(){return [Number(keys.has("KeyD")||keys.has("ArrowRight"))-Number(keys.has("KeyA")||keys.has("ArrowLeft")),Number(keys.has("KeyS")||keys.has("ArrowDown"))-Number(keys.has("KeyW")||keys.has("ArrowUp"))];}
       const buildOptions=Object.entries(builds.CATALOG).map(([type,def])=>{
@@ -1627,7 +1641,8 @@
         const mode=!!pad?.buttons[11]?.pressed;if(mode&&!modePressed)setDirect(!direct);modePressed=mode;
         if(direct&&buildMenu.hidden&&!buildType){
           const k=keyboardAxis(),keyboard=deck.manualDirection(...k);
-          steer(keyboard?0:slot,keyboard?k[0]:deck.cursorAxis(pad?.axes[0]),keyboard?k[1]:deck.cursorAxis(pad?.axes[1]));
+          const local=keyboard?k:touchPointer!==null?touchAxis:null;
+          steer(local?0:slot,local?local[0]:Number(pad?.axes[0])||0,local?local[1]:Number(pad?.axes[1])||0);
         }
         const shifted=transport.drift(elapsed,damage);
         if(shifted)status.textContent="Разгерметизация · груз смещён: "+shifted;
@@ -1647,9 +1662,9 @@
         for(const [i,r] of rings.entries()){const a=actors.find(a=>a.id===selected[i]);r.visible=!!a;if(a){r.position.copy(pos(a.x,a.y));r.position.y+=.04;}}
         const hero=direct&&followId&&actors.find(a=>a.id===followId);
         const target=hero?pos(hero.x,hero.y):{x:originX,z:originZ};
-        const ease=1-Math.exp(-dt*8),zoom=hero?1.45:1;
+        const ease=hero?1-Math.exp(-dt*8):1,zoom=hero?1.45:1;
         const nx=cameraX+(target.x-cameraX)*ease,nz=cameraZ+(target.z-cameraZ)*ease,nZoom=cameraZoom+(zoom-cameraZoom)*ease;
-        if(Math.abs(nx-cameraX)+Math.abs(nz-cameraZ)+Math.abs(nZoom-cameraZoom)>1e-5||!staticQA){
+        if(Math.abs(nx-cameraX)+Math.abs(nz-cameraZ)+Math.abs(nZoom-cameraZoom)>1e-5||cameraZoom!==nZoom){
           cameraX=nx;cameraZ=nz;cameraZoom=nZoom;
           camera.position.set(cameraX,deckY+32,cameraZ+16);camera.lookAt(cameraX,deckY,cameraZ);
           const span=baseSpan/cameraZoom,aspect=w/h;camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
@@ -1698,7 +1713,7 @@
       }
       status.textContent="Палуба · "+models.size+" Crew";canvas.focus({preventScroll:true});raf=requestAnimationFrame(frame);
     }
-    return {show,dispose(){visible=false;dispose();},snapshot:()=>debug?.()};
+    return {show,dispose(){visible=false;dispose();},snapshot:()=>debug?.(),keyInput:e=>keyboardInput?.(e)};
   }
 
   window.BCMCalicoVoyage = Object.freeze({ mount, mountLivingDeck });

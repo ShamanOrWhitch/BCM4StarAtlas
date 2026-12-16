@@ -133,3 +133,11 @@ dialog.bcm-calico-deck.bcm-calico-living-open {
 .calico-site-label {position:absolute;pointer-events:none;z-index:1;transform:translate(-50%,-115%);color:#d8f3d9;background:#09171ddc;border-radius:3px;padding:3px;font:600 10px/1.15 system-ui,sans-serif;white-space:nowrap;text-align:center;}
 .calico-site-label progress {display:block;width:100%;min-width:48px;height:5px;accent-color:#73c68c;}
 .calico-site-label progress[hidden] {display:none;}
+
+
+/* A real overlay control, not a static button hidden behind the WebGL canvas. */
+.bcm-calico-living-open [data-calico-direct-toggle] {position:absolute;z-index:3;left:12px;bottom:64px;min-height:44px;background:#10202bed;border:1px solid #5d9caf;color:#e3f4f5;}
+.calico-hero-pad {display:none;position:absolute;z-index:3;left:12px;bottom:118px;grid-template-columns:repeat(3,44px);gap:3px;touch-action:none;}
+.calico-hero-pad button {width:44px;height:44px;padding:0;background:#10202bbd;border:1px solid #5d9caf;color:#e3f4f5;font-size:21px;touch-action:none;}
+.calico-hero-pad button:first-child {grid-column:2;}.calico-hero-pad button:nth-child(2) {grid-column:1;}
+@media (pointer:coarse) { .bcm-calico-living-open .calico-hero-pad:not([hidden]) {display:grid;} }
