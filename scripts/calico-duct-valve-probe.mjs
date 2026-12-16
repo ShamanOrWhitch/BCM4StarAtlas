@@ -39,6 +39,8 @@ try{
    await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.actors?.length>=2);
    await page.locator("[data-calico-living-canvas]").waitFor({state:"visible"});
    assert.equal(await firstScreen(),true,"real Crew canvas remains the first screen");
+   await page.waitForFunction(()=>{const t=window.BCMCalicoLivingQA?.()?.roomTiles;return t&&Object.keys(t).length===7&&Object.values(t).every(r=>r.floorLoaded&&r.wallLoaded);});
+   await page.screenshot({path:new URL(device+"-C1-entry.png",out).pathname});
    report.stage=device+":bound-hull";
    await page.waitForFunction(()=>{
     const q=window.BCMCalicoLivingQA?.(),H=window.BCMCalicoVoyageHost;

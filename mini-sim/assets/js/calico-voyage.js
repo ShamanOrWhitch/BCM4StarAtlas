@@ -1121,10 +1121,38 @@
       const gridLines=new T.Group();gridLines.visible=false;scene.add(gridLines);
       const gridMaterial=new T.LineBasicMaterial({color:0x7395a6,transparent:true,opacity:.35});
       const box=(sx,sy,sz,mat,x,y,z)=>{const m=new T.Mesh(new T.BoxGeometry(sx,sy,sz),mat);m.position.set(x,y,z);scene.add(m);return m;};
-      const floorVerts=[],doorVerts=[],roomMeshes=new Map();
+      const floorVerts=[],doorVerts=[],roomMeshes=new Map(),roomVerts=new Map(),roomMaterials=new Map(),roomTileState={};
+      const tileLoader=new T.TextureLoader(),tileRequests=new Map();
+      function tileFor(key,material){
+        if(!tileRequests.has(key))tileRequests.set(key,new Promise(resolve=>{
+          tileLoader.load(new URL("../textures/deck/"+key+".webp",voyageScriptURL).href,tex=>{
+            if(!valid()){tex.dispose();resolve(null);return;}
+            tex.wrapS=tex.wrapT=T.RepeatWrapping;
+            if(T.SRGBColorSpace!==undefined)tex.colorSpace=T.SRGBColorSpace;
+            else if(T.sRGBEncoding!==undefined)tex.encoding=T.sRGBEncoding;
+            resources.add(tex);resolve(tex);
+          },undefined,()=>resolve(null));
+        }));
+        tileRequests.get(key).then(tex=>{
+          if(!tex||!valid())return;
+          material.map=tex;material.color.setHex(0xffffff);material.needsUpdate=true;
+        });
+      }
+      function materialsFor(room){
+        const id=room||"corridor";
+        if(!roomMaterials.has(id)){
+          const spec=deck.roomDressing(id),f=new T.MeshBasicMaterial({color:finish.floor,side:T.DoubleSide}),w=new T.MeshBasicMaterial({color:finish.wall});
+          roomMaterials.set(id,{floor:f,wall:w});
+          roomTileState[id]={floor:spec.floor,wall:spec.wall};
+          tileFor(spec.floor,f);tileFor(spec.wall,w);
+        }
+        return roomMaterials.get(id);
+      }
       const wallThickness=Math.min(.08,cellX*.18),wallHeight=Math.min(.35,cellX*.65);
       for(const c of deck.WALK_CELLS){
-        const p=pos(c.x,c.y),q=deck.deckCellBounds(fit,c),v=c.door?doorVerts:floorVerts;
+        const p=pos(c.x,c.y),q=deck.deckCellBounds(fit,c),id=c.room||"corridor";
+        if(!roomVerts.has(id))roomVerts.set(id,[]);
+        const v=roomVerts.get(id),roomMats=materialsFor(id);
         // Adjacent quads share an exact edge, not overlapping box surfaces.
         v.push(q.minX,deckY,q.minZ,q.maxX,deckY,q.minZ,q.maxX,deckY,q.maxZ,q.minX,deckY,q.minZ,q.maxX,deckY,q.maxZ,q.minX,deckY,q.maxZ);
         const geo=new T.BufferGeometry().setFromPoints([[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([x,z])=>new T.Vector3(p.x+x*cellX/2,p.y+.014,p.z+z*cellZ/2)));
@@ -1132,16 +1160,19 @@
         for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
           if(deck.walkCell(c.x+dx,c.y+dy))continue;
           const sx=dx?wallThickness:cellX,sz=dy?wallThickness:cellZ;
-          const wall=box(sx,wallHeight,sz,wallMat,p.x+dx*cellX/2,p.y+wallHeight/2,p.z+dy*cellZ/2);
+          const wall=box(sx,wallHeight,sz,roomMats.wall,p.x+dx*cellX/2,p.y+wallHeight/2,p.z+dy*cellZ/2);
           const edge=box(sx,.035,sz,wallEdge,wall.position.x,p.y+wallHeight+.0175,wall.position.z);
           if(c.room){if(!roomMeshes.has(c.room))roomMeshes.set(c.room,[]);roomMeshes.get(c.room).push(wall,edge);}
         }
       }
       function makeFloor(vertices,material){
-        const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(vertices,3));g.setAttribute("uv",new T.Float32BufferAttribute(deck.deckPlateUV(vertices,fit),2));g.computeVertexNormals();
+        const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(vertices,3));g.setAttribute("uv",new T.Float32BufferAttribute(deck.roomTileUV(vertices,fit),2));g.computeVertexNormals();
         const floor=new T.Mesh(g,material);scene.add(floor);return floor;
       }
-      const floor=makeFloor(floorVerts,floorMat);makeFloor(doorVerts,doorMat);
+      for(const [id,verts] of roomVerts)makeFloor(verts,materialsFor(id).floor).name="deck-floor-"+id;
+      // Existing dark-finish diagnostic refers to the untextured fallback,
+      // not the white tint required to display the authored tile faithfully.
+      const floor={material:floorMat};
       // Physical barrier at each projected shared-hatch boundary, using
       // the same edge predicate as Crew and cargo. No additional gas state.
       const pressureGates=[],ductPlaced=new Set();
@@ -1496,7 +1527,7 @@
           jobs:actors.map(a=>({id:a.id,phase:construction.job(a)?.phase??null,transport:transport.task(a)?.kind??null,target:transport.task(a)?.target??null})),
           simulationSeconds:construction.clock(),buildDiagnostics:grid.sites.map(s=>({id:s.id,...construction.diagnostics(s)})),
           resources:{glbLoads,liveMeshes,cargoViews:cargoViews.stats(),geometry:renderer.info.memory.geometries,textures:renderer.info.memory.textures},
-          plates:plateDressing?.current()||{},plateKit:plateKit||null,gridVisible:gridLines.visible, floorBrightness:deck.deckMaterialBrightness(floor.material.color.getHex()),
+          plates:plateDressing?.current()||{},plateKit:plateKit||null,roomTiles:Object.fromEntries([...roomMaterials].map(([id,m])=>[id,{...roomTileState[id],floorLoaded:!!m.floor.map,wallLoaded:!!m.wall.map}])),gridVisible:gridLines.visible, floorBrightness:deck.deckMaterialBrightness(floor.material.color.getHex()),
           floorClipClearance:deckY-clip.constant,
           ...staticQA,cursor:{x:rect.left+cx*rect.width,y:rect.top+cy*rect.height},
           physicalShipId:window.BCMCalicoVoyageHost?.damage(session.shipId)?.shipInfo?.().id||null,

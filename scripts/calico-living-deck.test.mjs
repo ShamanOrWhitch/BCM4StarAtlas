@@ -258,3 +258,18 @@ function firstDeckFixture(source,check){
  }
 }
 test("Calico solo entry always selects living deck even when its module is late",()=>firstDeckFixture(readFileSync(new URL("../mini-sim/assets/js/calico-deck.js",import.meta.url),"utf8"),(v,m)=>assert.ok(v,m)));
+
+function roomTileFixture(source,kit,check){
+ const scope={};new Function("window",source)(scope);const C=scope.BCMCalicoDeckCore;
+ check(typeof C.roomDressing==="function","shared room dressing");
+ const floors=new Set(),walls=new Set();
+ for(const id of [...Object.keys(C.WALK_ROOMS),"corridor"]){
+  const d=C.roomDressing(id);check(kit[d.floor]?.use.startsWith("floor:")&&kit[d.wall]?.use.startsWith("wall:"),"actual room tiles "+id);
+  floors.add(d.floor);walls.add(d.wall);
+ }
+ check(floors.size>=4&&walls.size>=5,"distinct room identity");
+ const fit={originX:0,originZ:0,cellX:2,cellZ:4};
+ const uv=C.roomTileUV([0,0,0,2,0,4,4,0,8],fit);
+ check(JSON.stringify(uv)==="[0,0,1,1,2,2]","one tile per cell, continuous UV");
+}
+test("owner deck kit dresses each actual walkable room using repeated floor and wall tiles",()=>roomTileFixture(src,JSON.parse(readFileSync(new URL("../mini-sim/assets/textures/deck/deck-kit.json",import.meta.url),"utf8")),(v,m)=>assert.ok(v,m)));

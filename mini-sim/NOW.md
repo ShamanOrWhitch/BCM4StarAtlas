@@ -85,6 +85,8 @@
 
 ## Сейчас
 
+- 16.12 — C1 0.17.460: DESIGN_HOLD_CALICO adopted. Existing six rooms plus corridor use owner deck-kit actual repeating floor/wall materials on shared geometry, no room-card backgrounds; no walk/collision changes. First-screen gate retains hidden menus, waits for all seven room maps, saves C1 entry screenshot on each device in CI. RED→GREEN shared material/UV fixture; actual screenshot/browser pending. Tower/audio untouched.
+
 - 16.12 — 0.17.458: physical gas filter housing alongside duct valve/fan, Crew walks to operate, cancellation/stale/hull swap guarded, independent fan/hatch; off/wait/operating/full colors, cartridge load on order status. Three-device Chromium probe extends existing evidence with actual CO2 capture and persistent captured inventory, no old assertion removed. Real transport source fixture RED→GREEN, syntax checked; native/Chromium pending. No cartridge replacement yet, tuning provisional. AUDIO FREEZE; tower/** untouched.
 
 - 16.12 — 0.17.457: selective duct sorbent in actual pressure-driven advection, captures CO2/CO/CH4 into finite per-duct inventory, no oxygen/nitrogen removal, no capture without powered fan/open duct, reversible flow, saturation/bypass, persisted hull-specific state; passive diffusion unchanged. Game tuning capacity .20 normalized inventory, 85% efficiency at full power. Real source fixture RED→GREEN, native/browser pending. Next physical filter control. AUDIO FREEZE; tower/** untouched.

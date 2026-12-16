@@ -137,6 +137,22 @@
     bridge:[3,1,7,3],medbay:[1,5,3,8],turret:[7,5,9,8],
     power:[1,11,3,14],workshop:[7,11,9,14],cargo:[3,16,7,17]
   });
+  // Owner deck kit: actual tiles, never room-card backgrounds. Shared
+  // identifiers also serve the side-view hold at the same compartment.
+  const ROOM_DRESSING=Object.freeze(Object.fromEntries(Object.entries({
+    bridge:["floor-metal","wall-window"],medbay:["floor-med-tile","wall-medlab"],
+    turret:["floor-hazard","wall-weapon-rack"],power:["floor-pipework","wall-reactor-grill"],
+    workshop:["floor-metal","wall-dark-panels"],cargo:["floor-grating","wall-cables"],
+    corridor:["floor-grating","wall-dark-panels"],
+    quarters:["floor-rug-emblem","wall-quilted"],hydroponics:["floor-leaves","wall-moss-terrace"],
+    pantry:["floor-wood","wall-crate-door"]
+  }).map(([id,[floor,wall]])=>[id,Object.freeze({floor,wall})])));
+  function roomDressing(room){return ROOM_DRESSING[room]||ROOM_DRESSING.corridor;}
+  function roomTileUV(vertices,fit){
+    const uv=[];
+    for(let i=0;i<vertices.length;i+=3)uv.push((vertices[i]-fit.originX)/fit.cellX,(vertices[i+2]-fit.originZ)/fit.cellZ);
+    return uv;
+  }
   const WALK_DOORS=Object.freeze([[5,4],[4,7],[6,7],[4,12],[6,12],[5,15]].map(Object.freeze));
   const walkKey=(x,y)=>x+","+y;
   const walkCells=new Map();
@@ -332,7 +348,7 @@
   }
   function propScreenScale(height){return Math.max(1,22/Math.max(1,height));}
   root.BCMCalicoDeckCore = Object.freeze({
-    DECK_FINISH,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,pressureArrow,
+    DECK_FINISH,ROOM_DRESSING,roomDressing,roomTileUV,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,pressureArrow,
     DECK_PROPS,DECK_PROP_FILES,propBlocked,livingCameraSpan,crewScreenScale,
     WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,compartment,hatchIndex,passageOpen,walkPath,createWalkCrew,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare
