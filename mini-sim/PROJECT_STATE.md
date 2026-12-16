@@ -2269,3 +2269,11 @@ Issue #28 остаётся открытым только для полной г�
 ## Сайт walkingyog.com — 16.12.2026
 
 По просьбе владельца плагин mini-sim обновлён с 0.17.239 (9552ae4a) до **0.17.360** (6b3a3971): 73 файла через adm.tools, `cmp` совпал на всех, `php -l` чист. Исходник `first-planet/src/game/net-presence.ts` не залит (jsDelivr не отдал; в работе игры не участвует). Бэкап: `~/bcm-backups/mini-sim-0.17.239-full-20261216`. Galia Desk на сайте не менялся: в репозитории он не правился с прошлой выкладки. Regression CI на этих коммитах красный в тестах инструментов (template/CLI/og и asset-library-2), Package зелёный.
+
+## Сайт walkingyog.com — 16.12.2026 вечер
+
+- Mini-Sim 0.17.360 (6b3a3971) → **0.17.455 (93b2df3e)**: на этом SHA зелёные Package, regression, UI Layer, Tower top cap.
+- 23 файла (JS, CSS, PHP, 2 LOD GLB, wp-dist First Planet, tower.js), все `cmp` совпали, `php -l` чистый у bcm-mini-sim.php и tower/bcm-tower.php. calico-deck.js и ring-platformer.js взяты с jsDelivr по SHA последней правки (f275a498, 4ff36211) — на 93b2df3e CDN отдавал 403, содержимое то же.
+- Не выкладывались: *.md, исходник desert-island.tsx, .grok/app-env.json. Удалённых файлов нет.
+- Бэкап: ~/bcm-backups/mini-sim-0.17.360-full-20261216 (355 МБ). Сайт в браузере не открывался (антибот).
+- Хостинг оплачен до 22.12.2026.
