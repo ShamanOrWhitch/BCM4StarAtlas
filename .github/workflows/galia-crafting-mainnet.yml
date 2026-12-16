@@ -1,0 +1,40 @@
+name: Galia Crafting Mainnet evidence
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/lib/crafting*'
+      - 'src/components/crafting-panel.tsx'
+      - 'src/lib/desk.ts'
+      - 'scripts/crafting*'
+      - '.github/workflows/galia-crafting-mainnet.yml'
+permissions:
+  contents: read
+jobs:
+  recipes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run exact recipe and market unit tests
+        run: node --test scripts/crafting-core.test.mjs scripts/crafting-cost.test.mjs scripts/galia-market-order-book.test.mjs
+      - name: Install locked Galia dependencies
+        if: ${{ !cancelled() }}
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify Galia TypeScript
+        if: ${{ !cancelled() }}
+        run: npm run typecheck
+      - name: Read actual Starbased recipe catalogue
+        if: ${{ !cancelled() }}
+        run: node scripts/crafting-mainnet-probe.mjs
+      - name: Publish recipe JSON and diagnostic report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: starbased-crafting-mainnet-${{ github.sha }}
+          path: crafting-qa-output/
+          if-no-files-found: warn
