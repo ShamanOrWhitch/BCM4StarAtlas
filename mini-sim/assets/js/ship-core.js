@@ -89,6 +89,32 @@
     };
   }
 
+  // Dimensionless BCM balancing coefficients, NOT official SAGE data.
+  // Each ship has an independent operating state. Neutral inputs preserve legacy behavior.
+  var OPERATING_MATRIX = Object.freeze({
+    cargoAcceleration: 0.55, cargoTurn: 0.35, cargoFuel: 0.40,
+    engineSpeed: 0.65, engineFuel: 0.60, hullDrag: 0.25,
+    densityDrag: 0.45, densityFuel: 0.20, crewTurn: 0.25
+  });
+  function operatingFactors(input) {
+    var o = input || {}, m = OPERATING_MATRIX;
+    function ratio(k, fallback, max) {
+      var n = o[k];
+      return typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.min(max, n)) : fallback;
+    }
+    var cargo = ratio("cargoLoad",0,2), engine = ratio("engineHealth",1,1);
+    var hull = ratio("hullHealth",1,1), density = ratio("atmosphereDensity",0,3);
+    var crew = ratio("crewEfficiency",1,1), fuel = ratio("fuelFraction",1,1);
+    var supplied = fuel > 0 ? 1 : 0;
+    return {
+      acceleration: supplied * engine / (1 + cargo*m.cargoAcceleration),
+      speed: supplied * (1 - (1-engine)*m.engineSpeed),
+      turn: (1 - (1-crew)*m.crewTurn) / (1 + cargo*m.cargoTurn),
+      drag: 1 + (1-hull)*m.hullDrag + density*m.densityDrag,
+      fuelMultiplier: 1 + cargo*m.cargoFuel + (1-engine)*m.engineFuel + density*m.densityFuel
+    };
+  }
+
   function create(profile, opts) {
     var o = opts || {};
     var P = PROFILES[profile] || PROFILES.space;
@@ -107,7 +133,8 @@
       hold: P.hold || 0,
       speed: 0,
       // A ship of its own make within the profile: tune.speed scales the top speed and the push.
-      tune: { speed: Number(o.tune && o.tune.speed) || 1 }
+      tune: { speed: Number(o.tune && o.tune.speed) || 1 },
+      operating: o.operating ? Object.assign({}, o.operating) : null
     };
   }
 
@@ -128,6 +155,9 @@
     var i = intent || {};
     var d = Math.max(0, Math.min(0.1, Number(dt) || 0));
     var w = world || openWorld();
+    var factors = operatingFactors(ship.operating);
+    var turnRate = P.turnRate * factors.turn;
+    var accel = P.accel * factors.acceleration;
     var clampIn = function (x) { return Math.max(-1, Math.min(1, Number(x) || 0)); };
 
     // "Up" is the world's over ground, the ship's own in open space.
@@ -136,10 +166,10 @@
 
     // Turn: the rate eases towards the stick (turnLag), then the heading turns about "up".
     var lag = 1 - Math.exp(-P.turnLag * d);
-    ship.yawRate += (clampIn(i.yaw) * P.turnRate - ship.yawRate) * lag;
+    ship.yawRate += (clampIn(i.yaw) * turnRate - ship.yawRate) * lag;
     ship.forward = norm(rotate(ship.forward, norm(ship.up), -ship.yawRate * d));
     if (P.pitch) {
-      ship.pitchRate += (clampIn(i.pitch) * P.turnRate - ship.pitchRate) * lag;
+      ship.pitchRate += (clampIn(i.pitch) * turnRate - ship.pitchRate) * lag;
       var right = norm(cross(ship.forward, ship.up));
       ship.forward = norm(rotate(ship.forward, right, ship.pitchRate * d));
       ship.up = norm(rotate(ship.up, right, ship.pitchRate * d));
@@ -155,16 +185,17 @@
     // Push: thrust along the nose, strafe to the side; lift moves the held height over ground.
     var boost = (i.boost ? P.boost : 1) * ((ship.tune && ship.tune.speed) || 1);
     var side = norm(cross(ship.forward, ship.up));
-    var push = add(scale(ship.forward, clampIn(i.thrust) * P.accel * boost), scale(side, clampIn(i.strafe) * P.accel * P.strafe));
-    if (!P.hover && P.pitch) push = add(push, scale(ship.up, clampIn(i.lift) * P.accel * P.strafe));
+    var push = add(scale(ship.forward, clampIn(i.thrust) * accel * boost), scale(side, clampIn(i.strafe) * accel * P.strafe));
+    if (!P.hover && P.pitch) push = add(push, scale(ship.up, clampIn(i.lift) * accel * P.strafe));
     ship.velocity = add(ship.velocity, scale(push, d));
     if (P.hover && w.surface) ship.hold = Math.max(P.minClear, Math.min(P.maxClear, ship.hold + clampIn(i.lift) * P.climbRate * d));
 
     // Drag: always a little; much more when the stick is let go (a hover ship stops, space drifts).
     var idle = !i.thrust && !i.strafe;
-    var drag = P.drag * (idle ? 1 : 0.25);
+    var drag = P.drag * factors.drag * (idle ? 1 : 0.25);
     ship.velocity = scale(ship.velocity, Math.exp(-drag * d));
-    var top = P.maxSpeed * boost;
+    // An empty tank cannot accelerate, but must not magically stop a drifting ship.
+    var top = P.maxSpeed * boost * (factors.speed > 0 ? factors.speed : 1);
     var speed = len(ship.velocity);
     if (speed > top) ship.velocity = scale(ship.velocity, top / speed);
 
@@ -195,6 +226,9 @@
 
   var api = {
     PROFILES: PROFILES,
+    OPERATING_MATRIX: OPERATING_MATRIX,
+    operatingFactors: operatingFactors,
+    setOperating: function(ship, state) { ship.operating = Object.assign({}, ship.operating || {}, state || {}); return operatingFactors(ship.operating); },
     create: create,
     step: step,
     clearance: clearance,

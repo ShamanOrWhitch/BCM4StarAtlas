@@ -125,3 +125,17 @@ function radialArrival(S) {
  return results;
 }
 test("Atmospheric arrivals with a radial nose recover a tangent heading and thrust",()=>{assert.deepEqual(radialArrival(core()),[true,true,true]);});
+
+test("shared operating matrix changes acceleration, turning, drag and fuel demand independently per hull",()=>{
+ const S=core(), world=S.openWorld(), clean=S.create("space"), loaded=S.create("space",{operating:{cargoLoad:1,engineHealth:.5,hullHealth:.6,crewEfficiency:.5,atmosphereDensity:1}});
+ const neutral=S.operatingFactors();
+ for(const k of Object.keys(neutral))assert.equal(neutral[k],1);
+ const f=S.operatingFactors(loaded.operating);
+ assert.ok(f.acceleration<.5&&f.turn<1&&f.drag>1&&f.fuelMultiplier>1);
+ fly(S,clean,world,{thrust:1,yaw:.5},1);fly(S,loaded,world,{thrust:1,yaw:.5},1);
+ assert.ok(loaded.speed<clean.speed);assert.ok(loaded.yawRate<clean.yawRate);
+ const before=clean.speed;S.setOperating(clean,{fuelFraction:0});S.step(clean,{thrust:1},1/60,world);
+ assert.ok(clean.speed>before*.95&&clean.speed<=before);
+ assert.equal(loaded.operating.fuelFraction,undefined);
+ assert.equal(S.operatingFactors({engineHealth:NaN,cargoLoad:-2}).acceleration,1);
+});
