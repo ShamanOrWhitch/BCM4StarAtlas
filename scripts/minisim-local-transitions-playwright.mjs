@@ -342,10 +342,25 @@ try {
   // Tower entry starts directly in play; a second Start click would be a regression.
   // Confirm that the actual gate is absent, including hidden duplicate
   // buttons: accessible names alone can also match unrelated HUD controls.
-  await host.getByRole("button", {name:"Start", exact:true}).waitFor({state:"detached", timeout:20000});
+  // Read the actual gate and island from the same browser turn. A role locator
+  // can stall during React's replacement of the preload tree even when the
+  // gate is already absent; inspect all DOM buttons, including hidden ones.
+  const startGateState = await page.waitForFunction(() => {
+    const host = document.querySelector(".bcm-first-planet-host");
+    const island = host?.querySelector('main[data-island-input][data-island-planet="akenat"][data-island-phase="play"][data-island-ready="true"]');
+    if (!host || host.hidden || !island) return false;
+    const starts = [...host.querySelectorAll('button, [role="button"], input[type="button"], input[type="submit"]')].filter(b =>
+      [b.textContent, b.getAttribute("aria-label"), b.value,
+        (b.getAttribute("aria-labelledby") || "").split(/\s+/).map(id => document.getElementById(id)?.textContent || "").join(" ")]
+        .some(name => String(name || "").trim() === "Start"));
+    return starts.length === 0 ? { startCount: 0, phase: island.dataset.islandPhase } : false;
+  }, null, { timeout: 20000 });
+  const gateProof = await startGateState.jsonValue();
+  await startGateState.dispose();
   check("no hidden Start gate survives the actual Tower handoff",
-    await host.locator('main[data-island-planet] button').evaluateAll(buttons=>
-      buttons.every(b=>b.textContent.trim()!=="Start")));
+    gateProof.startCount === 0 && gateProof.phase === "play");
+  check("no accessible Start button survives the actual Tower handoff",
+    await host.getByRole("button", {name:"Start", exact:true}).count() === 0);
   await host.getByText(/Монеты \d+/).first().waitFor({state:"visible", timeout:20000});
   check("First Planet mounted using the local repository bundle and entered playable HUD directly from Tower", true);
   check("First Planet received original Tower seed and local MULTI mode",
