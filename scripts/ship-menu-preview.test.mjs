@@ -65,19 +65,35 @@ test("T19/T21 parked hull LODs have bounded geometry and exact catalogue source 
   const mappingText = src.match(/const YARD_LOD_MODELS = Object\.freeze\((\{[\s\S]*?\})\);/);
   assert.ok(mappingText, "the yard must actually register the stock LODs");
   const mapping = Function("return (" + mappingText[1] + ")")();
-  assert.equal(Object.keys(mapping).length, 7);
-  for (const [id, stem] of Object.entries(mapping)) {
+  const expected = {
+    armstrong: "armstrong_imp", "calico-evac": "calico_evac",
+    "calico-hero": "calico_hero", mamba: "fimbul_mamba",
+    "mamba-ex": "fimbul_mamba_ex", "imp-tap": "imp_tap", "pearce-f4": "pearce_f4",
+    unibomba: "unibomba_blue_off"
+  };
+  assert.deepEqual(mapping, expected, "exact seven T19/T21 families plus accepted Unibomba; rejected Mik must not enter the yard");
+  const start = src.indexOf("function singleYardLod("), end = src.indexOf("function attachYardLod(", start);
+  assert.ok(start >= 0 && end > start);
+  const single = Function(src.slice(start,end) + ";return singleYardLod")();
+  for (const [id, stem] of Object.entries(expected)) {
     const ship = catalog.families.find(f => f.id === id);
     assert.ok(ship && ship.parked.endsWith("/" + stem + ".glb"));
-    for (const level of [1, 2]) {
+    const oneLevel = id === "unibomba";
+    assert.equal(single(stem), oneLevel, stem + " exact supported LOD tiers");
+    for (const level of oneLevel ? [1] : [1, 2]) {
       const file = new URL("../mini-sim/assets/mesh/ships/lod/" + stem + "_lod" + level + ".glb", import.meta.url);
       const bytes = readFileSync(file);
       assert.equal(bytes.toString("ascii", 0, 4), "glTF");
+      assert.equal(bytes.readUInt32LE(4),2);
+      assert.equal(bytes.readUInt32LE(8),bytes.length);
+      assert.ok(bytes.length <= (level === 1 ? 150000 : 50000), stem + " byte cap");
       const gltf = JSON.parse(bytes.toString("utf8", 20, 20 + bytes.readUInt32LE(12)));
       const triangles = gltf.meshes.flatMap(m => m.primitives).reduce((n,p) => n + gltf.accessors[p.indices ?? p.attributes.POSITION].count / 3, 0);
       assert.ok(triangles > 0 && triangles <= (level === 1 ? 3000 : 800), stem);
       assert.equal(gltf.images?.length || 0, 0);
+      if (oneLevel) assert.equal(triangles,2165,"exact visually accepted Unibomba");
     }
+    if (oneLevel) assert.equal(existsSync(new URL("../mini-sim/assets/mesh/ships/lod/" + stem + "_lod2.glb", import.meta.url)),false,"do not invent an unreviewed second LOD");
   }
   assert.match(src, /updateYardLods\(dt\);/);
   assert.match(src, /cost\.calls > entry\.cost\.calls/);
