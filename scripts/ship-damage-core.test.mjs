@@ -396,3 +396,35 @@ test("duct valves persist per ship, but transient flow does not; flooded ducts c
   R.setShip({id:"other-duct-ship"});assert.equal(R.ship().ducts[0].open,false);
   R.setShip({id:"duct-test"});assert.equal(R.ship().ducts[0].open,true);
 });
+
+test("powered duct fan moves gas against a mild pressure gradient and conserves each species",()=>{
+ const {D}=page();D.setEquipment("life",false);D.setEquipment("pump",false);
+ D.setBulkhead(0,false);D.setBulkhead(1,false);D.setDuct(0,true);
+ const r=D.ship().rooms;r[0].air=.95;D.setRoomGas(0,"H2",.012);
+ const inventory=k=>r.reduce((n,room,i)=>n+(room.x1-room.x0)*D.gasAt(i).inventory[k],0);
+ const before=Object.fromEntries(Object.keys(D.GAS_MASS).map(k=>[k,inventory(k)]));
+ assert.ok(D.gasAt(0).pressureKPa<D.gasAt(1).pressureKPa);
+ assert.equal(D.setDuctFan(0,1),true);assert.equal(D.ductFanPower(0),1);
+ D.step(.5,"space");assert.ok(D.ship().ducts[0].flow>0);
+ assert.ok(D.gasAt(1).inventory.H2>0);assert.equal(D.gasAt(2).inventory.H2,0);
+ assert.equal(D.ship().bulkheads[0].open,false);
+ for(const k of Object.keys(before))assert.ok(Math.abs(inventory(k)-before[k])<1e-8,k);
+ assert.equal(D.setDuctFan(0,-1),true);D.step(.2,"space");assert.ok(D.ship().ducts[0].flow<0);
+ D.setDuctFan(0,1);r[0].air=.1;D.step(.1,"space");assert.ok(D.ship().ducts[0].flow<0,"fan cannot beat a severe adverse pressure");
+});
+test("fan loses power with reactor or flooded machinery; passive flow survives and commands persist",()=>{
+ const {D,ctx}=page();D.setShip({id:"fan-hull"});
+ D.setEquipment("life",false);D.setEquipment("pump",false);D.setBulkhead(0,false);D.setBulkhead(1,false);
+ assert.equal(D.setDuctFan(9,1),false);assert.equal(D.setDuctFan(0,.5),false);
+ D.setDuct(0,true);D.setDuctFan(0,1);D.part("engine").condition=0;
+ assert.equal(D.ductFanPower(0),0);D.ship().rooms[0].air=.7;D.step(.5,"space");
+ assert.ok(D.ship().ducts[0].flow<0,"unpowered fan permits passive exchange");
+ D.part("engine").condition=100;assert.equal(D.ductFanPower(0),1);
+ D.ship().rooms[1].water=.7;assert.equal(D.ductFanPower(0),0);
+ D.ship().rooms[1].water=0;D.setDuct(0,false);assert.equal(D.ductFanPower(0),0);
+ D.step(.1,"space");assert.equal(D.ship().ducts[0].flow,0);
+ D.setDuct(0,true);D.save();vm.runInContext(read("mini-sim/assets/js/ship-damage-core.js"),ctx);
+ const R=ctx.BCMShipDamage;assert.equal(R.ship().ducts[0].fan,1);assert.equal(R.ship().ducts[0].flow,0);
+ R.setShip({id:"other-fan-hull"});assert.equal(R.ship().ducts[0].fan,0);
+ R.setShip({id:"fan-hull"});assert.equal(R.ship().ducts[0].fan,1);
+});

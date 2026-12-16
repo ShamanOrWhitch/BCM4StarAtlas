@@ -97,12 +97,12 @@
   }
   // Pressure-driven bulk flow carries every constituent in its source
   // proportion; diffusion continues even at equal total pressure.
-  function gasExchange(a,b,dt,va,vb){
+  function gasExchange(a,b,dt,va,vb,pressureHead=0){
     let flow=0;
     for(let i=0;i<2;i++){
       const x=a.gasLayers[i],y=b.gasLayers[i],av=va*.5,bv=vb*.5;
       const ta=thermalFactor(a),tb=thermalFactor(b);
-      const delta=layerPressure(a,x)-layerPressure(b,y);
+      const delta=layerPressure(a,x)-layerPressure(b,y)+pressureHead;
       const amount=Math.abs(delta)*(-Math.expm1(-2.4*dt))/(ta/av+tb/bv);
       const src=delta>=0?x:y,dst=delta>=0?y:x,sv=delta>=0?av:bv,dv=delta>=0?bv:av;
       const total=totalGas(src),moved=Math.min(total*sv,amount);
@@ -176,7 +176,7 @@
       cargo: { toolkits: START_TOOLKITS, wallet: 0, walletSpent: 0, log: [] },
       bulkheads: [{open:true},{open:true}],
       // Separate, normally isolated passive ducts; a closed hatch still blocks Crew and water.
-      ducts: [{open:false,flow:0},{open:false,flow:0}],
+      ducts: [{open:false,fan:0,flow:0},{open:false,fan:0,flow:0}],
       equipment: {life:true,pump:true},
       crewSurvival: Object.create(null),
       filterSeconds:0,
@@ -193,7 +193,7 @@
       var s = fresh();
       if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].gasLayers=[gasLayer(r.gasLayers?.[0],clamp(num(r.air,1),0,1),clamp(num(r.co2,CO2_BASE),0,CO2_CAP)),gasLayer(r.gasLayers?.[1],clamp(num(r.air,1),0,1),clamp(num(r.co2,CO2_BASE),0,CO2_CAP))]; s.rooms[i].water = clamp(num(r.water, 0), 0, 1); s.rooms[i].fire = clamp(num(r.fire, 0), 0, 1); s.rooms[i].smoke = clamp(num(r.smoke, 0), 0, 1); s.rooms[i].temperatureC=clamp(num(r.temperatureC,22),-80,180); s.rooms[i].ventOpen=r.ventOpen!==false; s.rooms[i].suppressant=clamp(num(r.suppressant,SUPPRESSION_CAP),0,SUPPRESSION_CAP); } });
       if (Array.isArray(saved?.bulkheads)) s.bulkheads.forEach((door,i)=>{door.open=saved.bulkheads[i]?.open!==false;});
-      if (Array.isArray(saved?.ducts)) s.ducts.forEach((duct,i)=>{duct.open=saved.ducts[i]?.open===true;});
+      if (Array.isArray(saved?.ducts)) s.ducts.forEach((duct,i)=>{duct.open=saved.ducts[i]?.open===true;const fan=saved.ducts[i]?.fan;duct.fan=fan===-1||fan===1?fan:0;});
       if (saved?.equipment) {s.equipment.life=saved.equipment.life!==false;s.equipment.pump=saved.equipment.pump!==false;}
       if (saved && Array.isArray(saved.parts)) saved.parts.forEach(function (p) {
         var own = s.parts.find(function (q) { return q.id === p.id; });
@@ -402,6 +402,19 @@
     const duct=state.ducts[index];if(!duct)return false;
     duct.open=open;if(!open)duct.flow=0;dirty=true;save();return true;
   }
+  // Fan command: -1 toward the nose, 0 passive, +1 toward the stern.
+  // The fan uses the existing powered life-support machinery, independently
+  // of the room replenishment switch; no free power or second gas inventory.
+  function setDuctFan(index,direction){
+    if(!Number.isInteger(index)||![-1,0,1].includes(direction)||!state.ducts[index])return false;
+    const duct=state.ducts[index];
+    duct.fan=direction;duct.flow=0;dirty=true;save();return true;
+  }
+  function ductFanPower(index){
+    const duct=state.ducts[index];
+    if(!duct?.open||!duct.fan||Math.max(state.rooms[index].water,state.rooms[index+1].water)>=.65)return 0;
+    return systemPower("life");
+  }
   function toggleBulkhead(index){
     const door=state.bulkheads[index];return door?setBulkhead(index,!door.open):false;
   }
@@ -518,8 +531,20 @@
         if(Math.max(a.water,b.water)>=.95)return;
         const before=GAS_KEYS.map(k=>roomGasMean(a,k));
         const smoke=a.smoke,temp=a.temperatureC;
-        const conductance=.15;
-        duct.flow=gasExchange(a,b,elapsed*conductance,va,vb)*conductance;
+        const power=ductFanPower(j);
+        // Bounded fan pressure head (gameplay 18% reference atmosphere at
+        // full power) cannot overcome arbitrary adverse pressure. Without
+        // power an open duct remains the original passive restriction.
+        const conductance=.15+.30*power;
+        duct.flow=gasExchange(a,b,elapsed*conductance,va,vb,.18*power*duct.fan)*conductance;
+        // Advect smoke in the measured net direction, retaining the
+        // existing scalar diffusion even when net pressure flow is zero.
+        if(power>0&&duct.flow!==0){
+          const donor=duct.flow>0?a:b,receiver=duct.flow>0?b:a;
+          const dv=duct.flow>0?va:vb,rv=duct.flow>0?vb:va;
+          const moved=Math.min(donor.smoke*dv,(1-receiver.smoke)*rv,Math.abs(duct.flow)*elapsed*donor.smoke);
+          donor.smoke-=moved/dv;receiver.smoke+=moved/rv;
+        }
         exchange(a,b,"smoke",.8*conductance,elapsed,va,vb);
         exchange(a,b,"temperatureC",.32*conductance,elapsed,va,vb);
         if(GAS_KEYS.some((k,i)=>Math.abs(roomGasMean(a,k)-before[i])>1e-12)||
@@ -759,7 +784,7 @@
     dirty = false;
     try {
       if (root.localStorage) {
-        const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, bulkheads: state.bulkheads, ducts: state.ducts.map(d=>({open:d.open})), equipment: state.equipment, hits: state.hits, crewSurvival: state.crewSurvival, filterSeconds:state.filterSeconds };
+        const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, bulkheads: state.bulkheads, ducts: state.ducts.map(d=>({open:d.open,fan:d.fan})), equipment: state.equipment, hits: state.hits, crewSurvival: state.crewSurvival, filterSeconds:state.filterSeconds };
         root.localStorage.setItem(KEY, JSON.stringify({ ...physical, cargo: { toolkits: state.cargo.toolkits, wallet: state.cargo.wallet, walletSpent: state.cargo.walletSpent } }));
         if (physical.shipId) root.localStorage.setItem(damageKey(physical.shipId), JSON.stringify(physical));
       }
@@ -773,7 +798,7 @@
     ship: function () { return state; },
     hit: hit,
     step: step,
-    setBulkhead,toggleBulkhead,setVent,setDuct,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
+    setBulkhead,toggleBulkhead,setVent,setDuct,setDuctFan,ductFanPower,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
     breakerStatus,resetBreaker,systemPower,
     douse: douse,
     SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, setRoomGas,

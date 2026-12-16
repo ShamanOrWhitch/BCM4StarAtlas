@@ -76,6 +76,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.423: directional powered duct fans in shared ShipDamage: passive/off, noseward, sternward. Existing life-support system power and engine/flood breaker limit bounded 18% pressure head and conductance; no free gas, severe adverse pressure wins, no-power fallback passive, closed/flooded duct isolated. Signed flow carries smoke, species conserved, fan commands persist per ship. Exact two new isolated test bodies RED 0/2 → GREEN 2/2; native and physical controls pending. AUDIO FREEZE.
+
 - 16.12 — 0.17.422: Chromium duct acceptance for mouse, 375x812 touch and analog gamepad A: restore mild pressure delta, select Crew, observe pending walk, valve arrival, actual signed gas flow, unchanged sealed hatches and stock; pageerror and screenshots. QA snapshot reports sides/color/task. Native targeted job installs locked First Planet dependencies for ship-damage-core import. Liaison reports 33/33 native 421 PASS. Tower 419 and new browser gate queued; browser not yet proven. AUDIO FREEZE.
 
 - 16.12 — 0.17.421: physical Calico deck renders one narrow duct and separate round valve per shared compartment boundary (purple closed, green open). Mouse/touch/gamepad picking orders selected Crew to the reachable side before changing the actual ShipDamage valve; no remote action, carried cargo/closed hatches/cancel/old hull protected. Debug snapshot exposes actual signed flow. Isolated real transport/core fixture RED→GREEN, view syntax checked; native/browser pending. Targeted native gate includes full ship-damage-core tests, no removals. AUDIO FREEZE.
