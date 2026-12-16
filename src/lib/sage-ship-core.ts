@@ -12,7 +12,9 @@ export type SageShipStats={
 export type SageShipSnapshot={at:number;slot:number;gameUpdateId:string;ships:SageShipStats[];stale:boolean};
 export function readSageShip(address:string,b:Buffer,encode:(b:Buffer)=>string):SageShipStats {
  if(b.length<SHIP_BYTES||b.subarray(SHIP_BYTES).some(n=>n!==0)||!b.subarray(0,8).equals(shipDiscriminator("Ship"))||encode(b.subarray(9,41))!==SAGE_GAME)throw new Error("Unknown SAGE Ship layout: "+address+" ("+b.length+" bytes, version "+b[8]+")");
- if(b[137]>7)throw new Error("Invalid size class");
+ // SAGE SizeClass is a numeric u8, not the zero-based Anchor enum ordinal.
+ // Official SDK: XX-Small=1, Commander=7, Titan=9; preserve reserved class 8 raw.
+ if(b[137]<1||b[137]>9)throw new Error("Invalid size class "+b[137]+" at "+address);
  const u32=(o:number)=>b.readUInt32LE(o),u16=(o:number)=>b.readUInt16LE(o),u64=(o:number)=>b.readBigUInt64LE(o).toString();
  return {address,mint:encode(b.subarray(41,73)),name:b.subarray(73,137).toString("utf8").replace(/\0+$/,""),sizeClass:b[137],
  movement:{subwarpSpeed:u32(138),warpSpeed:u32(142),maxWarpDistance:u16(146),warpCoolDown:u16(148),subwarpFuelConsumptionRate:u32(150),warpFuelConsumptionRate:u32(154),planetExitFuelAmount:u32(158)},
