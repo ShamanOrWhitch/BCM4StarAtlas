@@ -5854,9 +5854,10 @@
       });
       window.addEventListener("keydown", keyboardMove, true);
       window.addEventListener("keyup", keyboardMove, true);
-      window.addEventListener("blur", () => {
-        crewControls.forEach((controls) => controls?.clear());
-      });
+      function clearLocalCrewInput() { crewControls.forEach((controls) => controls?.clear()); }
+      function clearHiddenCrewInput() { if (document.hidden) clearLocalCrewInput(); }
+      window.addEventListener("blur", clearLocalCrewInput);
+      document.addEventListener("visibilitychange", clearHiddenCrewInput);
       window.addEventListener("resize", resize2d);
       resize2d();
 
@@ -5886,6 +5887,9 @@
         } catch (e) {}
         window.removeEventListener("keydown", keyboardMove, true);
         window.removeEventListener("keyup", keyboardMove, true);
+        window.removeEventListener("blur", clearLocalCrewInput);
+        document.removeEventListener("visibilitychange", clearHiddenCrewInput);
+        clearLocalCrewInput();
         window.removeEventListener("resize", resize2d);
         if (worldState.cellPath && worldState.cellPath.room) {
           const path=worldState.cellPath;

@@ -91,3 +91,17 @@ test("Crew limb anchors follow the body rotation and derived textures are releas
   assert.match(ring,/if\(done\|\|!player\.spriteMaterial\)/);
   assert.match(ring,/release\(player\.pendingCrewTexture\)/);
 });
+
+
+test("local players retain independent held keyboard aliases and clear only their own inputs",()=>{
+ const source=readFileSync(new URL("../mini-sim/assets/js/crew-core.js",import.meta.url),"utf8");
+ const start=source.indexOf("  function createCrewControls(options)"), end=source.indexOf("  /* Ledge grab",start);
+ assert.ok(start>0&&end>start);
+ const make=new Function("window", "const controlHintKind=()=>\"pointer\";"+source.slice(start,end)+";return createCrewControls;")({});
+ const p1=make({playerIndex:0}),p2=make({playerIndex:1});
+ p1.key("KeyA",true,false);p1.key("ArrowLeft",true,false);p2.key("KeyL",true,false);
+ p1.key("KeyA",false,false);assert.equal(p1.intent().moveX,-1);assert.equal(p2.intent().moveX,1);
+ p1.key("ArrowLeft",false,false);assert.equal(p1.intent().moveX,0);assert.equal(p2.intent().moveX,1);
+ p1.key("Space",true,false);p1.key("KeyW",true,false);assert.equal(p1.intent().jumpEdge,true);p1.key("Space",false,false);assert.equal(p1.intent().jump,true);assert.equal(p1.intent().jumpEdge,false);
+ p1.clear();assert.equal(p1.intent().jump,false);assert.equal(p2.intent().moveX,1);p2.clear();assert.equal(p2.intent().moveX,0);
+});

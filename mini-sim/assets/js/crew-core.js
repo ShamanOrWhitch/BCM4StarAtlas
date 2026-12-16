@@ -1100,6 +1100,7 @@
     const opts = options || {};
     const playerIndex = Math.max(0, Math.floor(Number(opts.playerIndex) || 0));
     const states = { keyboard: {}, touch: {}, gamepad: {} };
+    const keyboardHeld = new Set();
     const edges = { jump: false, dash: false, activate: false, floor: false };
     const bindings = playerIndex === 0
       ? {
@@ -1165,10 +1166,13 @@
     }
 
     function key(code, down, repeat) {
-      const action = bindings[String(code || "")];
+      const physical = String(code || "");
+      const action = bindings[physical];
       if (!action) return null;
       if (repeat && Object.prototype.hasOwnProperty.call(edges, action)) return action;
-      set("keyboard", action, down);
+      if (down) keyboardHeld.add(physical); else keyboardHeld.delete(physical);
+      // Aliases (A + Left, Space + W) are independent physical keys.
+      set("keyboard", action, [...keyboardHeld].some(k => bindings[k] === action));
       return action;
     }
 
@@ -1250,6 +1254,7 @@
     }
 
     function clear() {
+      keyboardHeld.clear();
       Object.keys(states).forEach((source) => {
         Object.keys(states[source]).forEach((action) => { states[source][action] = false; });
       });
