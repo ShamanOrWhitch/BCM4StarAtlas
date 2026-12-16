@@ -1,6 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createBattle,stepBattle,POWER} from "../mini-sim/first-planet/src/game/bboy/battle.ts";
+// Register the same real Vite/TypeScript resolver as the island and race tests before importing the battle.
+import "./lib/first-planet-sim.mjs";
+const {createBattle,stepBattle,POWER}=await import("../mini-sim/first-planet/src/game/bboy/battle.ts");
 const dt=1/60;
 test("queued freeze reaches the authored pose without skipping the motion",()=>{
  const b=createBattle("solo");stepBattle(b,dt,{power:true});stepBattle(b,dt,{freeze:true});

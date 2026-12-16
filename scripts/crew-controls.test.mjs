@@ -163,7 +163,33 @@ test("Crew Core hint follows shared input without changing physical pad movement
   context.window.BCMInputDevice.kind="pointer";
   const b=c.intent();assert.equal(b.hintKind,"pointer");assert.equal(b.gamepad,true);assert.equal(b.moveX,a.moveX);
   context.window.BCMInputDevice.kind="touch";
-  context.window.matchMedia=()=>({matches:false});assert.equal(c.intent().hintKind,"pointer");
-  context.window.matchMedia=()=>({matches:true});assert.equal(c.intent().hintKind,"touch");
+  // A real touch selects the touch hint on hybrid laptops too; pointer media
+  // describes a device capability, not the most recent intentional input.
+  for(const coarse of [false,true]){
+    context.window.matchMedia=()=>({matches:coarse});
+    const t=c.intent();assert.equal(t.hintKind,"touch");assert.equal(t.gamepad,true);assert.equal(t.moveX,a.moveX);
+  }
+  context.window.BCMInputDevice.kind="pointer";
+  assert.equal(c.intent().hintKind,"pointer","keyboard/mouse wins even on a coarse device");
   delete context.window.BCMInputDevice;delete context.window.matchMedia;
+});
+
+test("Crew Core follows actual touch and keyboard events on a fine-pointer hybrid without remapping the pad", async()=>{
+  const inputSource=await readFile(new URL("../mini-sim/assets/js/input-device.js",import.meta.url),"utf8");
+  const events=new Map();let now=1000;
+  const win={matchMedia:()=>({matches:false}),addEventListener:(type,fn)=>events.set(type,fn),dispatchEvent(){},setTimeout(){throw Error("unexpected pending intent");}};
+  vm.runInNewContext(inputSource,{window:win,navigator:{getGamepads:()=>[]},document:{},performance:{now:()=>now},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts.detail;}}});
+  const old=context.window.BCMInputDevice;
+  try {
+    context.window.BCMInputDevice=win.BCMInputDevice;
+    const c=core.createCrewControls({playerIndex:0});
+    c.gamepad({connected:true,axes:[.65,0],buttons:[]});
+    const baseline=c.intent();assert.equal(baseline.hintKind,"pointer");
+    now+=300;events.get("pointerdown")({pointerType:"touch"});
+    assert.equal(win.BCMInputDevice.current,"touch");
+    const touched=c.intent();assert.equal(touched.hintKind,"touch");assert.equal(touched.gamepad,true);assert.equal(touched.moveX,baseline.moveX);
+    now+=300;events.get("keydown")({key:"w",repeat:false});
+    assert.equal(win.BCMInputDevice.current,"keyboard");
+    const keyed=c.intent();assert.equal(keyed.hintKind,"pointer");assert.equal(keyed.gamepad,true);assert.equal(keyed.moveX,baseline.moveX);
+  } finally {if(old===undefined)delete context.window.BCMInputDevice;else context.window.BCMInputDevice=old;}
 });
