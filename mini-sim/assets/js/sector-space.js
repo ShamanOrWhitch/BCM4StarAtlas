@@ -1162,11 +1162,12 @@
         if (lurkerWakes(d, false)) wakeLurker(lk);
         return;
       }
-      // Turn its nose (+z) to the ship.
-      lk.tmp.position.copy(lk.obj.position);
-      lk.tmp.lookAt(ship.position);
-      lk.obj.quaternion.slerp(lk.tmp.quaternion, Math.min(1, dt * (lk.state === "unfolding" ? 0.9 : 3)));
+      // During unfolding, turn toward the detected ship. Once airborne,
+      // the hull follows the flight path and weapons may aim independently.
       if (lk.state === "unfolding") {
+        lk.tmp.position.copy(lk.obj.position);
+        lk.tmp.lookAt(ship.position);
+        lk.obj.quaternion.slerp(lk.tmp.quaternion, Math.min(1, dt * 0.9));
         lk.t += dt;
         poseLurker(lk, Math.min(lk.t, LURKER.unfold));
         if (lk.t >= LURKER.unfold) lk.state = "awake";
@@ -1176,8 +1177,16 @@
       lk.phase += dt * 0.4;
       var tx = ship.position.x + Math.cos(lk.phase) * LURKER.orbit, ty = ship.position.y + 15, tz = ship.position.z + Math.sin(lk.phase) * LURKER.orbit;
       var k = Math.min(1, dt * 0.5);
+      const before={x:lk.x,y:lk.y,z:lk.z};
       lk.x += (tx - lk.x) * k; lk.y += (ty - lk.y) * k; lk.z += (tz - lk.z) * k;
+      // Read the actual emergence attitude once: do not snap on the first flight frame.
+      if(!lk.heading){
+        const euler=new THREE.Euler().setFromQuaternion(lk.obj.quaternion,"YXZ");
+        lk.heading={yaw:euler.y,pitch:euler.x};
+      }
+      lk.heading=pirateHeading(before,lk,lk.heading,dt);
       lk.obj.position.set(lk.x, lk.y, lk.z);
+      if(lk.heading)lk.obj.rotation.set(lk.heading.pitch,lk.heading.yaw,0,"YXZ");
       lk.slot.x = lk.x; lk.slot.y = lk.y; lk.slot.z = lk.z;
       lk.cd -= dt;
       if (lk.cd <= 0 && d < 260) {
