@@ -14,6 +14,10 @@ on:
       - 'scripts/warp-grid-frame-cost-probe.mjs'
       - 'scripts/station-lod-visual-probe.mjs'
       - 'scripts/sector-space.test.mjs'
+      - 'scripts/ship-menu-preview.test.mjs'
+      - 'scripts/minisim-asset-consumers.test.mjs'
+      - 'mini-sim/ASSET_CONSUMERS.json'
+      - 'art/qa/station-lod/**'
       - 'tools/ship-lod/generate.mjs'
       - 'tools/ship-lod/mik-sweep.mjs'
       - 'mini-sim/assets/mesh/ships/lod/**'
@@ -61,6 +65,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Verify tested SHA
+        run: test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+      - name: Full actual asset inventory and parked catalogue contracts
+        run: node --test scripts/minisim-asset-consumers.test.mjs scripts/ship-menu-preview.test.mjs
       - name: Install First Planet dependencies
         working-directory: mini-sim/first-planet
         run: npm ci --no-audit --no-fund

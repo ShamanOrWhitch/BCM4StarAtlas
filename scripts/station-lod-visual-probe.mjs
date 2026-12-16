@@ -4,16 +4,41 @@
 import assert from "node:assert/strict";
 import { mkdir,writeFile,readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 const root=new URL("../",import.meta.url);
 const {chromium}=createRequire(new URL("tools/minisim-qa/package.json",root))("playwright");
 const url=new URL(process.argv[process.argv.indexOf("--url")+1]);
 assert.equal(url.hostname,"127.0.0.1");
 const out=new URL(".qa-artifacts/station-lod/",root);
 await mkdir(out,{recursive:true});
-const report={status:"FAIL",errors:[],screenshots:[],ships:[],checks:[]};
+const testedSha=execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8"}).trim();
+if(process.env.GITHUB_SHA)assert.equal(testedSha,process.env.GITHUB_SHA);
+const report={status:"FAIL",sourceCommit:testedSha,errors:[],screenshots:[],ships:[],checks:[],provenance:{}};
+const prior=JSON.parse(await readFile(new URL("art/qa/station-lod/reference-report.json",root),"utf8"));
+const sweepAudit=JSON.parse(await readFile(new URL("art/qa/station-lod/mik-sweep-report.json",root),"utf8"));
+const prefix="/wp-content/plugins/mini-sim/assets/mesh/ships/";
+const expected=new Map([
+  [prefix+"xxsmall/unibomba/unibomba_blue_off.glb",prior.ships.unibomba.sourceBlob],
+  [prefix+"lod/unibomba_blue_off_lod1.glb",prior.ships.unibomba.lodBlob],
+  [prefix+"small/mik/mik_emerald_off.glb",sweepAudit.sourceBlob],
+  [prefix+"lod/mik_emerald_off_rejected.glb",prior.ships.mik.lodBlob],
+  [prefix+"lod/mik_emerald_off_sweep_candidate.glb",sweepAudit.candidateBlob]
+]);
+const received=new Map();
+const gitBlob=bytes=>createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
 const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
 const page=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1});
 page.on("pageerror",e=>report.errors.push(e.message));
+page.on("response",response=>{
+  const u=new URL(response.url());
+  if(u.origin!==url.origin||!expected.has(u.pathname)||!response.ok())return;
+  const rows=received.get(u.pathname)||[];
+  // Capture actual GLTFLoader HTTP responses, not an independent file read.
+  rows.push(response.body().then(bytes=>({blob:gitBlob(bytes),bytes:bytes.length,status:response.status()}),
+    e=>({error:String(e)})));
+  received.set(u.pathname,rows);
+});
 try {
   const rejected=await readFile(new URL("art/qa/station-lod/mik_emerald_off_rejected.glb",root));
   await page.route("**/*",route=>{
@@ -106,6 +131,11 @@ try {
   for(const f of result.frames){const name=f.key+".png";await writeFile(new URL(name,out),Buffer.from(f.png,"base64"));report.screenshots.push(name)}
   const u=report.ships.find(s=>s.name==="unibomba"),m=report.ships.find(s=>s.name==="mik");
   const check=(label,ok,actual)=>report.checks.push({label,ok:!!ok,actual});
+  for(const [path,blob] of expected){
+    const responses=await Promise.all(received.get(path)||[]);
+    report.provenance[path]={expected:blob,responses};
+    check("actual browser GLB bytes match "+path,responses.length>0&&responses.every(r=>r.blob===blob),report.provenance[path]);
+  }
   check("all catalogue hulls present",report.yard.done&&report.yard.loaded===report.yard.total&&!report.yard.failed.length,report.yard);
   check("actual Unibomba original and active LOD",u.originalTriangles===28874&&u.candidateTriangles===2165&&u.active,u);
   check("Mik rejected candidate excluded from active yard",result.activeMikChildren===1&&m.originalTriangles===27208&&!m.active,m);
