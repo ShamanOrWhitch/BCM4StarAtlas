@@ -466,3 +466,62 @@ test("heavy parked hulls settle genuine LOD before scene admission and retain or
   assert.match(src,/preloadHeavyYardLod\(Loader, matchedStem, preloaded =>/);
   assert.match(src,/if \(preloaded && yardLod\) attachYardLod\(yardLod, preloaded, 1\)/);
 });
+
+test("coloured station LODs retain source parts, vertex palettes and bounds within 3000 triangles", () => {
+  const root="mini-sim/assets/mesh/ships/";
+  const parse=bytes=>{
+    const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    assert.equal(v.getUint32(0,true),0x46546c67);assert.equal(v.getUint32(4,true),2);assert.equal(v.getUint32(8,true),bytes.length);
+    const len=v.getUint32(12,true);let json="";
+    for(let i=20;i<20+len;i+=4096)json+=String.fromCharCode(...bytes.subarray(i,Math.min(i+4096,20+len)));
+    const j=JSON.parse(json),bin=28+len;
+    assert.equal(v.getUint32(16,true),0x4e4f534a);assert.equal(v.getUint32(24+len,true),0x004e4942);
+    assert.equal(bin+v.getUint32(20+len,true),bytes.length);
+    const read=(index,n)=>{
+      const a=j.accessors[index],b=j.bufferViews[a.bufferView],size=a.componentType===5121?1:a.componentType===5123?2:4;
+      const stride=b.byteStride||n*size,base=bin+(b.byteOffset||0)+(a.byteOffset||0);
+      assert.ok(base+(a.count-1)*stride+n*size<=bin+(b.byteOffset||0)+b.byteLength);
+      return Array.from({length:a.count},(_,i)=>Array.from({length:n},(_,k)=>{
+        const o=base+i*stride+k*size;
+        return a.componentType===5126?v.getFloat32(o,true):a.componentType===5125?v.getUint32(o,true):a.componentType===5123?v.getUint16(o,true):v.getUint8(o);
+      }));
+    };
+    const mesh=j.meshes.map(m=>({name:m.name,parts:m.primitives.map(p=>{
+      const pos=read(p.attributes.POSITION,3),col=read(p.attributes.COLOR_0,4),idx=read(p.indices,1).flat();
+      assert.equal(pos.length,col.length);assert.equal(idx.length%3,0);assert.ok(idx.length>0);
+      assert.ok(idx.every(i=>Number.isInteger(i)&&i>=0&&i<pos.length));
+      return {pos,col,idx,normalized:j.accessors[p.attributes.COLOR_0].normalized,material:p.material};
+    })}));
+    return {j,mesh,triangles:mesh.flatMap(m=>m.parts).reduce((n,p)=>n+p.idx.length/3,0)};
+  };
+  const bounds=rows=>[0,1,2].map(k=>[Math.min(...rows.map(x=>x[k])),Math.max(...rows.map(x=>x[k]))]);
+  for(const [path,stem,original,expected] of [
+    ["xxsmall/unibomba/unibomba_blue_off.glb","unibomba_blue_off",28874,2165],
+    ["small/mik/mik_emerald_off.glb","mik_emerald_off",27208,2547]
+  ]){
+    const source=parse(readFileSync(new URL(root+path,ROOT)));
+    const bytes=readFileSync(new URL(root+"lod/"+stem+"_lod1.glb",ROOT)),lod=parse(bytes);
+    assert.equal(source.triangles,original);assert.equal(lod.triangles,expected);
+    assert.ok(lod.triangles<=3000&&bytes.length<=150000);
+    assert.deepEqual(lod.j.nodes,source.j.nodes,"same raw node transforms");
+    assert.deepEqual(lod.j.scenes,source.j.scenes);
+    assert.deepEqual(lod.mesh.map(m=>m.name),source.mesh.map(m=>m.name),"no removed hull parts");
+    lod.mesh.forEach((mesh,mi)=>{
+      assert.equal(mesh.parts.length,source.mesh[mi].parts.length);
+      mesh.parts.forEach((p,pi)=>{
+        const q=source.mesh[mi].parts[pi];
+        assert.equal(p.normalized,true);assert.equal(p.material,q.material);
+        assert.deepEqual(bounds(p.pos),bounds(q.pos),"part bounds must not drift");
+        const vertices=new Set(q.pos.map((v,i)=>v.join(",")+"|"+q.col[i].join(",")));
+        const colors=new Set(q.idx.map(i=>q.col[i].join(",")));
+        assert.ok(p.pos.every((v,i)=>vertices.has(v.join(",")+"|"+p.col[i].join(","))),"not a source position/colour");
+        assert.deepEqual([...new Set(p.idx.map(i=>p.col[i].join(",")))].sort(),[...colors].sort(),"source palette retained");
+        for(let i=0;i<p.idx.length;i+=3){
+          const [a,b,c]=p.idx.slice(i,i+3).map(j=>p.pos[j]);
+          const u=b.map((x,k)=>x-a[k]),v=c.map((x,k)=>x-a[k]);
+          assert.ok(Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])>1e-10,"degenerate output face");
+        }
+      });
+    });
+  }
+});

@@ -12,6 +12,9 @@ on:
       - 'mini-sim/first-planet/src/components/desert-island.tsx'
       - 'mini-sim/first-planet/.grok/**'
       - 'scripts/warp-grid-frame-cost-probe.mjs'
+      - 'scripts/sector-space.test.mjs'
+      - 'tools/ship-lod/generate.mjs'
+      - 'mini-sim/assets/mesh/ships/lod/**'
 permissions:
   contents: read
 jobs:
@@ -74,6 +77,8 @@ jobs:
           const r=spawnSync(process.execPath,['--test','--test-concurrency=2',...files,'scripts/tower-transition-preload.test.mjs'],{stdio:'inherit'});
           process.exit(r.status??1);
           NODE
+      - name: Run station geometry and source-derived ship LOD contracts
+        run: node --test scripts/sector-space.test.mjs
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 15
