@@ -218,3 +218,16 @@ function ductFilterOrderFixture(scope,check){
  check(!damage.ductFilterStatus(0).enabled&&events.length===2,"no cross hull action");
 }
 test("physical Calico gas filter requires Crew arrival and preserves independent controls",()=>{const source=readFileSync(new URL("../mini-sim/assets/js/ship-damage-core.js",import.meta.url),"utf8");vm.runInThisContext("(function(window){\n"+source+"\n})",{filename:"ship-damage-core.js"})(scope);ductFilterOrderFixture(scope,(v,m)=>assert.ok(v,m));});
+
+
+test("C2: six distinct canonical cargo appearances, exact food total, stable GLB identity in hands and after reload",()=>{
+ const items=C.initialItems({food:7,water:5,scrap:3,ore:2}),I=scope.BCMShipDeckItems;
+ const stock=I.stockFromItems(items);assert.equal(stock.food,7);assert.equal(stock.ore,2);assert.equal(stock.water,5);
+ assert.deepEqual([...new Set(items.map(D.cargoVisual))].sort(),["crate","jar","ore","ration","scrap","water"]);
+ const paths=Object.values(D.CARGO_VISUALS).map((spec,i)=>spec.file||"procedural:"+i);assert.equal(new Set(paths).size,6);
+ for(const spec of Object.values(D.CARGO_VISUALS))if(spec.file){const bytes=readFileSync(new URL("../mini-sim/"+spec.file,import.meta.url));assert.equal(bytes.toString("ascii",0,4),"glTF");}
+ const jar=items.find(i=>D.cargoVisual(i)==="jar"),a=D.createWalkCrew([{id:"crew",room:"cargo"}])[0],t=C.createTransport([a],items);
+ assert.ok(t.orderPickup(a,jar));finish(t,a);assert.equal(a.carrying,jar);assert.equal(D.cargoVisual(a.carrying),"jar");assert.deepEqual(t.stock(),stock);
+ const restored=JSON.parse(JSON.stringify(items));assert.equal(D.cargoVisual(restored.find(i=>i.id===jar.id)),"jar");
+ assert.deepEqual(I.stockFromItems(restored),stock);
+});

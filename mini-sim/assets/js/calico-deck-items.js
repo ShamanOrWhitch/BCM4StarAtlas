@@ -11,6 +11,9 @@
   ];
   function initialItems(stock={}){
     const items=initial.map(([id,type,quantity,x,y])=>I.createItem({id,type,quantity:Math.max(1,Number.isSafeInteger(stock[type])?stock[type]:quantity),cell:{x,y}}));
+    // Split starting food into two physical stacks, never increase stock.
+    const food=items.find(i=>i.id==="food-1");
+    if(food.quantity>1){const jars=Math.floor(food.quantity/2);food.quantity-=jars;items.push(I.createItem({id:"food-jar-1",type:"food",quantity:jars,cell:{x:4,y:17}}));}
     if(Number.isSafeInteger(stock.ore)&&stock.ore>0)items.push(I.createItem({id:"ore-1",type:"ore",quantity:stock.ore,cell:{x:6,y:17}}));
     return items;
   }

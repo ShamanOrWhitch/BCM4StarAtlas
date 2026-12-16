@@ -984,7 +984,6 @@
   function mountLivingDeck(panel,session,hooks){
     const deck=window.BCMCalicoDeckCore, cargo=window.BCMCalicoDeckItems, builds=window.BCMShipDeckBuilds, live=window.BCMCalicoDeckBuildsLive;
     const names={crate:"Груз",scrap:"Лом",ore:"Руда",food:"Еда",water:"Вода"};
-    const colors={scrap:0xb47c43,ore:0x805fa4,food:0x80ad70,water:0x58a8cd};
     const saveKey=session.key+":physical-deck-v1";
     let items=null,actors=null,transport=null,grid=null,construction=null,savedSites=[];
     function saveItems(){
@@ -1227,48 +1226,76 @@
         const text=Object.entries(transport.stock()).map(([k,n])=>names[k]+": "+n).join(" · ");if(inventory.textContent!==text)inventory.textContent=text;
       }
       showStock();
-      const props=[],propAssets=new Map(),tintCache=new Map();
-      // GLB owns shared geometry/textures; material variants are cached by type.
-      function tintFor(material,type){
-        if(!colors[type])return material;
-        let variants=tintCache.get(material);if(!variants){variants=new Map();tintCache.set(material,variants);}
-        if(!variants.has(type)){const m=material.clone();m.color?.setHex(colors[type]);variants.set(type,m);}
-        return variants.get(type);
+      const props=[],propAssets=new Map();
+      const physicalProp=item=>{
+        const kind=deck.cargoVisual(item),spec=deck.CARGO_VISUALS[kind];
+        return {item,room:item.cell?deck.walkCell(item.cell.x,item.cell.y)?.room:null,x:item.cell?.x??5,y:item.cell?.y??16,kind,file:spec.file||"procedural:"+kind,assetKey:spec.file||kind};
+      };
+      const itemLabelText=item=>deck.CARGO_VISUALS[deck.cargoVisual(item)].label+" ×"+item.quantity;
+      // Reusable low-poly containers for the two food variants. These are
+      // original shapes, not recolored crates; the rest use existing GLBs.
+      function foodModel(kind){
+        const group=new T.Group(),material=(color,metalness=0)=>new T.MeshStandardMaterial({color,metalness,roughness:.65});
+        const add=(g,m,x,y,z)=>{const mesh=new T.Mesh(g,m);mesh.position.set(x,y,z);group.add(mesh);return mesh;};
+        if(kind==="ration"){
+          const foil=material(0xc5b996,.65),seal=material(0x485f69,.3),label=material(0x9db986);
+          for(let i=0;i<2;i++){
+            const y=.10+i*.14,x=i*.025;
+            add(new T.BoxGeometry(.88,.13,.60),foil,x,y,0);
+            for(const z of [-.29,.29])add(new T.BoxGeometry(.9,.025,.068),seal,x,y+.055,z);
+            add(new T.BoxGeometry(.32,.012,.34),label,x,y+.07,0);
+          }
+        }else{
+          const glass=material(0x779b52,.15),cap=material(0xc8b375,.55),label=material(0xe1d7b1);
+          for(const x of [-.22,.22]){
+            add(new T.CylinderGeometry(.18,.2,.53,12),glass,x,.28,0);
+            add(new T.CylinderGeometry(.205,.205,.085,12),cap,x,.59,0);
+            add(new T.CylinderGeometry(.183,.191,.18,12),label,x,.30,0);
+          }
+        }
+        return group;
       }
-      function colorProp(p,type){for(const [mesh,base] of p.baseMaterials)mesh.material=Array.isArray(base)?base.map(m=>tintFor(m,type)):tintFor(base,type);}
-      const physicalProp=item=>({item,room:item.cell?deck.walkCell(item.cell.x,item.cell.y)?.room:null,x:item.cell?.x??5,y:item.cell?.y??16,kind:"crate",file:deck.DECK_PROP_FILES.crate});
-      function addProp(prop,asset){
-        const body=asset.clone(true),pivot=new T.Group();pivot.add(body);scene.add(pivot);
-        const baseMaterials=[];
-        if(prop.item)body.traverse(o=>{if(o.isMesh&&o.material)baseMaterials.push([o,o.material]);});
-        const b=new T.Box3().setFromObject(body),s=b.getSize(new T.Vector3()),c=b.getCenter(new T.Vector3());
+      function setPropBody(p,asset,key){
+        if(p.body&&p.assetKey===key)return;
+        if(p.body)p.pivot.remove(p.body);
+        const body=asset.clone(true);
+        // Keep original model transform inside a centering parent.
+        const centered=new T.Group();centered.add(body);
+        const b=new T.Box3().setFromObject(centered),s=b.getSize(new T.Vector3()),c=b.getCenter(new T.Vector3());
         const k=Math.min(cellX*.88/Math.max(.001,s.x),cellZ*.88/Math.max(.001,s.z),1.2/Math.max(.001,s.y));
-        body.position.sub(new T.Vector3(c.x,b.min.y,c.z));pivot.scale.setScalar(k);pivot.position.copy(pos(prop.x,prop.y));
+        centered.position.sub(new T.Vector3(c.x,b.min.y,c.z));p.pivot.add(centered);
+        p.body=centered;p.assetKey=key;p.baseScale=k;p.modelSize=Math.max(s.x,s.y,s.z);p.needsFit=true;
+      }
+      function addProp(prop,asset){
+        const pivot=new T.Group();scene.add(pivot);pivot.position.copy(pos(prop.x,prop.y));
         const shadow=new T.Mesh(new T.CircleGeometry(1,24),new T.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.4,depthWrite:false}));
         shadow.rotation.x=-Math.PI/2;shadow.scale.set(cellX*.46,cellZ*.43,1);shadow.position.copy(pivot.position);shadow.position.y+=.007;scene.add(shadow);
         let itemLabel=null;
-        if(prop.item){itemLabel=document.createElement("span");itemLabel.className="calico-item-label";itemLabel.textContent=names[prop.item.type]+" ×"+prop.item.quantity;viewport.append(itemLabel);}
-        props.push({...prop,pivot,shadow,itemLabel,baseMaterials,baseScale:k,modelSize:Math.max(s.x,s.y,s.z)});
-        return props[props.length-1];
+        if(prop.item){itemLabel=document.createElement("span");itemLabel.className="calico-item-label";itemLabel.textContent=itemLabelText(prop.item);viewport.append(itemLabel);}
+        const p={...prop,pivot,shadow,itemLabel,assetKey:null};setPropBody(p,asset,prop.assetKey||prop.file);pivot.scale.setScalar(p.baseScale);props.push(p);return p;
       }
-      for(const prop of [...cargo.fixedProps,{file:deck.DECK_PROP_FILES.crate,templateOnly:true}]){
-        let asset=propAssets.get(prop.file);
+      for(const prop of [...cargo.fixedProps,...Object.entries(deck.CARGO_VISUALS).map(([kind,spec])=>({file:spec.file,kind,templateOnly:true}))]){
+        const key=prop.file||prop.kind;
+        let asset=propAssets.get(key);
         if(!asset){
-          asset=(await load(new URL("../../"+prop.file,voyageScriptURL).href)).scene;
+          asset=prop.file?(await load(new URL("../../"+prop.file,voyageScriptURL).href)).scene:foodModel(prop.kind);
           if(!valid()){free(asset);flush();return;}
-          propAssets.set(prop.file,asset);
+          propAssets.set(key,asset);
         }
         if(!prop.templateOnly)addProp(prop,asset);
       }
       const cargoViews=live.createItemViews({
-        create(item){return addProp(physicalProp(item),propAssets.get(deck.DECK_PROP_FILES.crate));},
+        create(item){const prop=physicalProp(item);return addProp(prop,propAssets.get(prop.assetKey));},
         attach(p,item){
-          Object.assign(p,physicalProp(item));colorProp(p,item.type);
+          const prop=physicalProp(item);
+          // The pooled holder can change from scrap to harvested food.
+          // Replace its shared template, not its private label/shadow.
+          setPropBody(p,propAssets.get(prop.assetKey),prop.assetKey);Object.assign(p,prop);
           if(!props.includes(p))props.push(p);
           scene.add(p.pivot,p.shadow);p.pivot.rotation.set(0,0,0);
           p.pivot.scale.setScalar(p.baseScale);p.pivot.position.copy(pos(p.x,p.y));
           p.shadow.visible=true;p.shadow.position.copy(p.pivot.position);p.shadow.position.y+=.007;
-          if(p.itemLabel){p.itemLabel.textContent=names[item.type]+" ×"+item.quantity;viewport.append(p.itemLabel);}
+          if(p.itemLabel){p.itemLabel.textContent=itemLabelText(item);viewport.append(p.itemLabel);}
           p.needsFit=true;
         },
         detach(p){
@@ -1276,15 +1303,14 @@
           p.pivot.parent?.remove(p.pivot);p.shadow.parent?.remove(p.shadow);p.itemLabel?.remove();
         },
         destroy(p){
-          // Only the shadow is private. Shared GLB resources stay alive.
-          p.shadow.geometry.dispose();p.shadow.material.dispose();p.baseMaterials.length=0;
+          // Only the shadow is private. Template geometry/materials stay alive.
+          p.shadow.geometry.dispose();p.shadow.material.dispose();p.pivot.remove(p.body);p.body=null;
         }
       });
       releaseCargo=()=>{
         cargoViews.clear();
         for(const asset of propAssets.values())free(asset);
-        for(const variants of tintCache.values())for(const m of variants.values())resources.add(m);
-        propAssets.clear();tintCache.clear();
+        propAssets.clear();
       };
       cargoViews.sync(items);
       const models=new Map(),selected=[actors[0]?.id??null,null];
@@ -1507,7 +1533,7 @@
         if(actor&&construction.job(actor)&&(!hit||cellIntent||cargoHit))construction.cancel(actor);
         const order=transport.handlePick(selected,slot,{cell,crewHit:hit,crewDirect,cellIntent,itemHit:cargoHit&&(!hit||cargoDistance<best)?cargoHit.item:null});
         if(!order)return;
-        if(order.kind==="pickup"){status.textContent=order.actor.id+" → взять "+names[order.item.type];return;}
+        if(order.kind==="pickup"){status.textContent=order.actor.id+" → взять "+deck.CARGO_VISUALS[deck.cargoVisual(order.item)].label;return;}
         if(order.kind==="select"){status.textContent="P"+(slot+1)+" · "+order.actor.id;return;}
         // The actual resolved cell is authoritative, including busy-cell
         // fallback. Do not send the originally rejected cell as a goal.
@@ -1515,6 +1541,9 @@
         status.textContent="P"+(slot+1)+" · "+order.actor.id+" → "+(order.target.room||"коридор");
       }
       canvas.addEventListener("click",e=>{if(direct)setDirect(false);pick(e.clientX,e.clientY,0);});
+      let hoverPoint=null;
+      canvas.addEventListener("pointermove",e=>{if(e.pointerType!=="touch")hoverPoint={x:e.clientX,y:e.clientY};});
+      canvas.addEventListener("pointerleave",()=>{hoverPoint=null;});
       let cx=.5,cy=.5,cameraX=originX,cameraZ=originZ,cameraZoom=1,baseSpan=10,pressed=false,backPressed=false,startPressed=false,yPressed=false,navPressed=false,last=0,sw=0,sh=0;
       const resetClock=()=>{last=0;};
       document.addEventListener("visibilitychange",resetClock);
@@ -1540,7 +1569,7 @@
         for(const p of props){
           if(!p.item)continue;
           const item=p.item,m=item.carriedBy&&models.get(item.carriedBy);
-          if(p.itemLabel){const label=names[item.type]+" ×"+item.quantity;if(p.itemLabel.textContent!==label)p.itemLabel.textContent=label;}
+          if(p.itemLabel){const label=itemLabelText(item);if(p.itemLabel.textContent!==label)p.itemLabel.textContent=label;}
           if(m){
             const height=m.bodyHeight*m.mesh.scale.x/m.baseScale;
             m.carrySocket.position.set(0,height*.58,height*.24);
@@ -1572,7 +1601,7 @@
         if(!staticQA)staticQA=computeStaticQA();
         let liveMeshes=0;scene.traverse(o=>{if(o.isMesh)liveMeshes++;});
         lastSnapshot={direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const frame=projectedFrame(models.get(a.id).mesh);return {id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,carrying:a.carrying?.id??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot})=>({room,file,x,y,frame:projectedFrame(pivot)})),
-          items:props.filter(p=>p.item).map(p=>{const b=projectedFrame(p.pivot);return {...p.item,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
+          items:props.filter(p=>p.item).map(p=>{const b=projectedFrame(p.pivot);return {...p.item,visual:p.kind,model:p.file||"procedural:"+p.kind,modelSize:p.modelSize,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
           ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),filterScreen:screen(g.filter.position),filterColor:g.filter.material.color.getHex(),filter:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFilterStatus?.(g.index),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
           buildType,buildMenuOpen:!buildMenu.hidden,sites:grid.sites.map(s=>({...s,stage:cropStage(s),ghost:siteViews.get(s.id)?.ghost.visible??true,screen:screen(pos(s.cell.x,s.cell.y))})),
@@ -1678,7 +1707,13 @@
         projectedFrames.clear();lastSnapshot=null;
         const rect=canvas.getBoundingClientRect();
         for(const a of actors){const m=models.get(a.id),b=projectedFrame(m.mesh);m.label.style.left=(b.x+b.width/2-rect.left)+"px";m.label.style.top=(b.y-rect.top-2)+"px";m.label.classList.toggle("is-selected",selected.includes(a.id));}
-        for(const p of props)if(p.itemLabel){const b=projectedFrame(p.pivot);p.itemLabel.style.left=(b.x+b.width/2-rect.left)+"px";p.itemLabel.style.top=(b.y+b.height-rect.top)+"px";}
+        let focusCargo=null,bestCargo=Infinity;
+        for(const p of props)if(p.item&&!p.item.carriedBy){
+          const b=projectedFrame(p.pivot),d=hoverPoint?Math.hypot(hoverPoint.x-b.x-b.width/2,hoverPoint.y-b.y-b.height/2):hero&&p.item.cell?Math.hypot(hero.x-p.x,hero.y-p.y):Infinity;
+          if(d<bestCargo&&d<=(hoverPoint?Math.max(14,b.width*.65):1.25)){focusCargo=p;bestCargo=d;}
+        }
+        for(const p of props)if(p.itemLabel){p.itemLabel.hidden=!p.item.carriedBy&&p!==focusCargo;
+          const b=projectedFrame(p.pivot);p.itemLabel.style.left=(b.x+b.width/2-rect.left)+"px";p.itemLabel.style.top=(b.y+b.height-rect.top)+"px";}
         if(pad){
           const axis=n=>Math.abs(Number(pad.axes[n])||0)>.18?Number(pad.axes[n]):0;
           if(!direct){cx=Math.max(.02,Math.min(.98,cx+deck.cursorAxis(pad.axes[0])*dt*.65));cy=Math.max(.02,Math.min(.98,cy+deck.cursorAxis(pad.axes[1])*dt*.65));}

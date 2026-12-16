@@ -272,6 +272,19 @@
     bench:"assets/mesh/twinsun_pack03/bench_teal.glb",
     crate:"first-planet/mesh/library/supply_drop/crate_closed.glb"
   });
+  // Only physical appearance changes: the canonical item keeps its resource
+  // type, id, quantity, cell/carrier and the same accounting rules.
+  const CARGO_VISUALS=Object.freeze({
+    crate:Object.freeze({file:DECK_PROP_FILES.crate,label:"Груз"}),
+    ration:Object.freeze({file:null,label:"Паёк"}),
+    jar:Object.freeze({file:null,label:"Банки"}),
+    water:Object.freeze({file:"assets/mesh/twinsun_pack02/potion_blue.glb",label:"Вода"}),
+    ore:Object.freeze({file:"assets/mesh/twinsun_pack01/twinsun_pack01/assembled/crystal_rock_violet.glb",label:"Руда"}),
+    scrap:Object.freeze({file:"assets/mesh/warp_props/ship_debris_01.glb",label:"Лом"})
+  });
+  function cargoVisual(item){
+    return item.type==="food"?(item.id==="food-1"?"ration":"jar"):item.type;
+  }
   const DECK_PROPS=Object.freeze([
     ["bridge",3,1,"terminal"],["bridge",7,1,"terminal"],
     ["medbay",1,5,"bench"],["medbay",1,8,"bench"],
@@ -367,7 +380,7 @@
   function propScreenScale(height){return Math.max(1,22/Math.max(1,height));}
   root.BCMCalicoDeckCore = Object.freeze({
     DECK_FINISH,ROOM_DRESSING,HOLD_SECTIONS,holdDressing,roomDressing,roomTileUV,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,pressureArrow,
-    DECK_PROPS,DECK_PROP_FILES,propBlocked,livingCameraSpan,crewScreenScale,
+    DECK_PROPS,DECK_PROP_FILES,CARGO_VISUALS,cargoVisual,propBlocked,livingCameraSpan,crewScreenScale,
     WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,compartment,hatchIndex,passageOpen,walkPath,createWalkCrew,manualDirection,manualStep,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare
   });

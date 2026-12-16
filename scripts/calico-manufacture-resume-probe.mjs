@@ -8,7 +8,7 @@ const root=new URL("../",import.meta.url);
 const {chromium}=createRequire(new URL("tools/minisim-qa/package.json",root))("playwright");
 const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
 const out=new URL(".qa-artifacts/calico-manufacture/",root);await mkdir(out,{recursive:true});
-const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined});
+const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,executablePath:process.env.BCM_QA_CHROMIUM_EXECUTABLE||undefined,args:["--enable-unsafe-swiftshader"]});
 const report={status:"FAIL",devices:[]};
 try{
  for(const phone of [false,true]){
@@ -17,7 +17,7 @@ try{
   await page.route("**/*",r=>new URL(r.request().url()).origin!==url.origin||r.request().resourceType()==="media"?r.abort():r.continue());
   const open=async()=>{
    await page.goto(url.href,{waitUntil:"domcontentloaded"});
-   await page.locator('[data-calico-entry="start"]').click();
+   if(phone)await page.locator('[data-calico-entry="start"]').tap();else await page.locator('[data-calico-entry="start"]').click();
    await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.actors.length>=2);
   };
   await open();
@@ -42,6 +42,10 @@ try{
   await open();
   const before=await page.evaluate(()=>window.BCMCalicoLivingQA());
   assert.deepEqual(before.stock,saved.stock);
+  assert.deepEqual([...new Set(before.items.map(i=>i.visual))].sort(),["crate","jar","ore","ration","scrap","water"]);
+  assert.equal(new Set(before.items.map(i=>i.model)).size,6);
+  assert.ok(before.items.every(i=>i.modelSize>0&&i.frame.width>0&&i.frame.height>0));
+  await page.screenshot({path:new URL((phone?"phone":"desktop")+"-C2-cargo.png",out).pathname});
   const site=before.sites.find(s=>s.id===saved.site),item=before.items.find(i=>i.id===saved.product),worker=before.actors[1];
   assert.ok(site&&item&&worker);assert.equal(site.status,"built");assert.equal(site.harvestCount,1);assert.deepEqual(item.cell,saved.cell);
   const tap=p=>phone?page.touchscreen.tap(p.x,p.y):page.mouse.click(p.x,p.y);
@@ -51,6 +55,9 @@ try{
   await page.screenshot({path:new URL((phone?"phone":"desktop")+"-carrying.png",out).pathname});
   await page.waitForFunction(({id,site})=>{const q=window.BCMCalicoLivingQA?.(),i=q?.items.find(i=>i.id===id);return i?.carriedBy===null&&q.cells.some(c=>c.room==="cargo"&&c.x===i.cell.x&&c.y===i.cell.y)&&q.sites.some(s=>s.id===site&&s.harvestCount===1)&&q.jobs.every(j=>!j.phase);},{id:saved.product,site:saved.site});
   const after=await page.evaluate(()=>window.BCMCalicoLivingQA());
+  assert.equal(after.items.find(i=>i.id===saved.product).visual,"scrap");
+  assert.equal(after.items.find(i=>i.id===saved.product).model,item.model);
+  assert.equal(after.resources.glbLoads,before.resources.glbLoads);
   assert.deepEqual(after.stock,saved.stock);assert.equal(after.items.filter(i=>i.id.startsWith(saved.site+":product:")).length,1);
   assert.equal(after.sites.find(s=>s.id===saved.site).harvestCount,1);assert.deepEqual(errors,[]);
   await page.screenshot({path:new URL((phone?"phone":"desktop")+"-delivered.png",out).pathname});
