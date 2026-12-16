@@ -286,6 +286,9 @@ jobs:
               scripts/space-profile-anchor.test.mjs
           - group: runtime-10
             files: >-
+              scripts/crafting-core.test.mjs
+              scripts/crafting-cost.test.mjs
+              scripts/galia-market-order-book.test.mjs
               scripts/station-portal-core.test.mjs
               scripts/supaflex-connected-design.test.mjs
               scripts/supaflex-live-input.test.mjs

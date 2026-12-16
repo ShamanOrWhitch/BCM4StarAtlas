@@ -83,6 +83,8 @@
 
 ## Сейчас
 
+- 16.12 — 0.17.438: Galia crafting cost estimate from real market asks, fee-mint decimals and optional manual network-fee estimate, output ask/bid comparison, no unknown-as-zero, nonconsumables excluded from consumption cost. Fix exact CI inventory failure (153506761932) by assigning crafting core/cost and existing market order tests to runtime-10 once each; synthetic tests added, native/real RPC/browser and market depth unverified. Galia remains one spoke of game wheel; no audio/wallet writes.
+
 - 16.12 — 0.17.437: Galia read-only Starbased Crafting recipe loader uses official Game domain, one full filtered getProgramAccounts call, exact u64 strings, separate consumables/tools/multiple outputs, batched fee-mint and mint decimals, ten-minute cache and stale label; Market panel lists recipe rows and links accounts. Synthetic parser tests added; live RPC, native suite and browser not yet verified. No real transactions, wallet/SAGE writes or AUDIO changes.
 
 - 16.12 — 0.17.436: Gemini market audit follow-up: server order parser now requires 201-byte accounts, known side, nonzero u64 fields and correct quote mint; sorts asks/bids with exact bigint before existing numeric display conversion. Native Node 22.16 test 3/3 (u64 max adjacent ranks, invalid rows, decimals/multiple assets/ties/8-level cap), package test glob includes new test. UI price/qty remain approximate Number; PHP parser, full typecheck/live RPC and current CI not verified. Historical 362 package CI success, unrelated browser/regression failures not claimed closed. No wallet/SAGE/agent FLOW/audio changes.

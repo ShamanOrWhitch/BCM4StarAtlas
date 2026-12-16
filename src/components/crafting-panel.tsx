@@ -2,6 +2,7 @@ import { useState } from "react";
 import { loadCrafting } from "@/lib/desk";
 import type { CraftSnapshot } from "@/lib/crafting-core";
 import type { MarketSnap } from "@/lib/desk-types";
+import { estimateCraft } from "@/lib/crafting-cost";
 import { displayAmount } from "@/lib/crafting-format";
 
 export function CraftingPanel({ market }: { market: MarketSnap | null }) {
@@ -9,6 +10,9 @@ export function CraftingPanel({ market }: { market: MarketSnap | null }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
+  const [network, setNetwork] = useState("");
+  const networkAtlas = network.trim() !== "" && Number.isFinite(Number(network)) && Number(network) >= 0 ? Number(network) : null;
+  const fmt = (v: number | null) => v === null ? "—" : v.toLocaleString("ru-RU", { maximumSignificantDigits: 9 }) + " ATLAS";
   const names = new Map([...(market?.resources ?? []), ...(market?.ships ?? [])].map(r => [r.mint, r.name]));
   const name = (mint: string) => names.get(mint) ?? mint;
   const load = async () => {
@@ -27,12 +31,15 @@ export function CraftingPanel({ market }: { market: MarketSnap | null }) {
       <p className="text-sm text-muted">{data.recipes.length} рецептов · slot {data.slot} · {new Date(data.at).toLocaleString()} {data.stale ? "· устаревший снимок" : ""}</p>
       {data.warning && <p role="alert">{data.warning}</p>}
       <input className="my-2 w-full rounded border border-line bg-surface p-2" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Поиск рецепта или mint"/>
+      <label className="my-2 block text-sm">Оценка сетевых комиссий одного цикла, ATLAS (необязательно; неизвестно, если пусто)<input type="number" min="0" step="any" value={network} onChange={e=>setNetwork(e.target.value)} className="ml-2 rounded border border-line bg-surface p-2"/></label>
+      <p className="text-sm text-muted">Оценка по лучшим котировкам, без гарантии глубины стакана; инструменты не расходуются. Выручка до комиссий продажи. Без сетевой оценки показывается только известная часть.</p>
       <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-        <thead><tr><th>Рецепт</th><th>Расход</th><th>Инструменты</th><th>Выход</th><th>Сбор</th><th>Время</th></tr></thead>
+        <thead><tr><th>Рецепт</th><th>Расход</th><th>Инструменты</th><th>Выход</th><th>Сбор</th><th>Время</th><th>Сырьё</th><th>Себестоимость партии</th><th>За единицу</th><th>Купить / продать выход</th></tr></thead>
         <tbody>{data.recipes.filter(r => [r.name,r.address,...r.outputs.map(i=>name(i.mint))].join(" ").toLowerCase().includes(query.toLowerCase())).map(r => {
           const list = (items: typeof r.inputs) => items.map((i, index) => <div key={index} title={i.mint}>{name(i.mint)} × {displayAmount(i.amount,data.decimals[i.mint])}</div>);
+          const cost = estimateCraft(r,data,market,networkAtlas);
           const feeMint = r.feeRecipient ? data.feeMints[r.feeRecipient] : undefined;
-          return <tr className="border-t border-line align-top" key={r.address}><td className="p-2"><a href={"https://explorer.solana.com/address/"+r.address} target="_blank" rel="noreferrer">{r.name || r.address}</a></td><td className="p-2">{list(r.inputs)}</td><td className="p-2">{list(r.tools)}</td><td className="p-2">{list(r.outputs)}</td><td className="p-2">{r.feeRecipient ? displayAmount(r.feeAmount,feeMint ? data.decimals[feeMint] : undefined) + " " + (feeMint ? name(feeMint) : "неизвестный mint") : "0"}</td><td className="p-2">{r.duration} с</td></tr>;
+          return <tr className="border-t border-line align-top" key={r.address}><td className="p-2"><a href={"https://explorer.solana.com/address/"+r.address} target="_blank" rel="noreferrer">{r.name || r.address}</a></td><td className="p-2">{list(r.inputs)}</td><td className="p-2">{list(r.tools)}</td><td className="p-2">{list(r.outputs)}</td><td className="p-2">{r.feeRecipient ? displayAmount(r.feeAmount,feeMint ? data.decimals[feeMint] : undefined) + " " + (feeMint ? name(feeMint) : "неизвестный mint") : "0"}</td><td className="p-2">{r.duration} с</td><td className="p-2">{fmt(cost.materials)}</td><td className="p-2">{cost.total === null ? <>Известно: {fmt(cost.subtotal)}<br/>Полная: —</> : fmt(cost.total)}</td><td className="p-2">{fmt(cost.unit)}</td><td className="p-2">{fmt(cost.buyOutput)} / {fmt(cost.sellOutput)}</td></tr>;
         })}</tbody>
       </table></div>
     </>}
