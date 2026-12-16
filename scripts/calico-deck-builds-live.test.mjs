@@ -351,3 +351,44 @@ test("watered hydroponics stops growing in vacuum and resumes after repressuriza
  assert.equal(s.crop.elapsed,elapsed);assert.equal(l.waitReason(s),"unsafe-atmosphere");assert.deepEqual(t.stock(),stock);
  at.air=1;f.until(()=>!l.job(a));assert.equal(s.harvestCount,1);assert.equal(t.stock().food,stock.food+1);
 });
+
+test("C4: crop growth follows actual electrical power; no additional water or crop after outage",()=>{
+ const rooms=["nose","hold","stern"].map(id=>({id,air:1,fire:0,smoke:0,water:0,temperatureC:20,co2:.001}));
+ let power=1;
+ const damage={ship:()=>({rooms}),gasAt:()=>({pressureKPa:101.3,unsafe:false}),electricalPower:()=>power};
+ const f=fixture(undefined,{damage:()=>damage}),{a,l,t}=f,s=l.place(a,"hydro_bed",D.walkCell(7,11));assert.ok(s);
+ f.until(()=>s.status==="built");assert.ok(l.activate(a,s));f.until(()=>s.crop?.watered&&s.crop.elapsed>1);
+ const elapsed=s.crop.elapsed,stock=t.stock();power=0;
+ for(let i=0;i<300;i++)f.step();
+ assert.equal(s.crop.elapsed,elapsed);assert.equal(l.waitReason(s),"missing-power");assert.deepEqual(t.stock(),stock);
+ power=.5;for(let i=0;i<120;i++)f.step();
+ assert.ok(Math.abs(s.crop.elapsed-elapsed-2)<1e-7);
+ power=1;f.until(()=>!l.job(a));
+ assert.equal(s.harvestCount,1);assert.deepEqual(t.stock(),{...stock,food:stock.food+1});
+});
+
+test("C4: a crop in cargo must deliver its existing harvest before a new cycle",()=>{
+ const f=fixture(),{a,l,t,grid,items,actors}=f;
+ const cell=D.WALK_CELLS.find(c=>c.room==="cargo"&&B.canPlace(grid,items,"hydro_bed",c));
+ assert.ok(cell);
+ const s=l.place(a,"hydro_bed",cell);assert.ok(s);
+ f.until(()=>s.status==="built");assert.ok(l.activate(a,s));f.until(()=>s.harvestCount===1);
+ const food=items.find(i=>i.id===s.id+":food:1");assert.ok(food);assert.deepEqual(food.cell,s.cell);
+ assert.ok(l.cancel(a));f.until(()=>!a.moving);
+ const before=t.stock(),medic=actors[1];
+ assert.ok(l.activate(medic,s));assert.equal(l.siteJob(s).harvestId,food.id);
+ f.until(()=>!l.job(medic));
+ assert.equal(s.crop,null);assert.equal(s.harvestCount,1);assert.equal(food.carriedBy,null);
+ assert.notDeepEqual(food.cell,s.cell);assert.equal(D.walkCell(food.cell.x,food.cell.y).room,"cargo");assert.deepEqual(t.stock(),before);
+});
+
+test("C4: empty water stock leaves the planted bed dry, then irrigation recovers on physical supply",()=>{
+ const f=fixture(),{a,l,t,items}=f,s=l.place(a,"hydro_bed",D.walkCell(7,11));assert.ok(s);
+ f.until(()=>s.status==="built");
+ for(let i=items.length-1;i>=0;i--)if(items[i].type==="water")items.splice(i,1);
+ assert.ok(l.activate(a,s));f.until(()=>l.waitReason(s)==="missing-water");
+ for(let i=0;i<300;i++)f.step();
+ assert.equal(s.crop.elapsed,0);assert.equal(s.crop.watered,false);assert.equal(s.harvestCount,0);
+ items.push(I.createItem({id:"new-water",type:"water",quantity:1,cell:{x:6,y:17}}));
+ f.until(()=>!l.job(a));assert.equal(s.harvestCount,1);assert.equal(t.stock().water,0);
+});

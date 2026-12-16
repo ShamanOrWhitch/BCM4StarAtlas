@@ -17,6 +17,9 @@
   function createConstruction(grid,items,transport,onChange=()=>{},options={}){
     const damage=()=>options.damage?.();
     const safeSite=s=>s.cells.every(c=>atmosphereSafe(damage(),D.walkCell(c.x,c.y)));
+    const cropPower=()=>Math.max(0,Math.min(1,damage()?.electricalPower?.()??1));
+    const storedFood=(item,site)=>item.carriedBy===null&&!same(item.cell,site.cell)&&D.walkCell(item.cell.x,item.cell.y)?.room==="cargo";
+    const waterReserved=(a,item)=>grid.crew.some(b=>b!==a&&(transport.task(b)?.item===item||jobs.get(b.id)?.waterId===item.id));
     function safeWork(a,s,j){
       if(damage()?.crewSurvival?.(a.id)?.incapacitated){j.reason="crew-incapacitated";return false;}
       if(!safeSite(s)||!atmosphereSafe(damage(),a.cell)){j.reason="unsafe-atmosphere";return false;}
@@ -71,8 +74,7 @@
       // A cancelled or restored crop order can leave its harvested crate
       // on deck. Finish that physical delivery before planting another crop.
       const pending=kind==="crop"&&items.find(i=>i.type==="food"&&i.id.startsWith(s.id+":food:")&&
-        i.carriedBy===null&&D.walkCell(i.cell.x,i.cell.y)?.room!=="cargo"&&
-        !grid.crew.some(b=>b!==a&&transport.task(b)?.item===i));
+        !storedFood(i,s));
       // An interrupted hauling order may leave the completed product on
       // another deck cell. Recover that physical stack before consuming
       // more ore or running another condenser cycle.
@@ -95,7 +97,8 @@
     function cancel(a){if(!jobs.delete(a.id))return false;transport.cancel(a);return true;}
     function source(a,type,site){
       // Never steal material delivered to any blueprint or claimed by another worker.
-      return floor(type).filter(i=>!grid.sites.some(s=>s.status!=="built"&&atSite(i,s))&&!grid.crew.some(b=>b!==a&&transport.task(b)?.item===i))
+      return floor(type).filter(i=>!grid.sites.some(s=>s.status!=="built"&&atSite(i,s))&&!grid.crew.some(b=>b!==a&&transport.task(b)?.item===i)&&
+        (type!=="water"||!waterReserved(a,i)))
         .sort((p,q)=>Math.abs(p.cell.x-a.cell.x)+Math.abs(p.cell.y-a.cell.y)-Math.abs(q.cell.x-a.cell.x)-Math.abs(q.cell.y-a.cell.y)).find(i=>transport.orderPickup(a,i));
     }
     function tick(a,dt){
@@ -159,36 +162,40 @@
       if(j.harvestId){
         const food=items.find(i=>i.id===j.harvestId);
         if(!food){jobs.delete(a.id);return;}
-        if(a.carrying===food){j.phase="deliver-food";transport.orderDelivery(a,D.roomCell("cargo"));return;}
-        if(food.carriedBy===null&&D.walkCell(food.cell.x,food.cell.y)?.room==="cargo"&& !same(food.cell,s.cell)){jobs.delete(a.id);onChange();return;}
-        j.phase="fetch-food";transport.orderPickup(a,food);return;
+        if(a.carrying===food){j.phase="deliver-food";if(!transport.orderDelivery(a,D.roomCell("cargo")))j.reason="supply-cell";return;}
+        if(storedFood(food,s)){jobs.delete(a.id);onChange();return;}
+        j.phase="fetch-food";
+        if(food.carriedBy!==null||grid.crew.some(b=>b!==a&&transport.task(b)?.item===food)){j.reason="product-claimed";return;}
+        if(!transport.orderPickup(a,food))j.reason="supply-cell";
+        return;
       }
       if(!s.crop){j.phase="plant";if(approach(a,s)&&safeWork(a,s,j)&&B.plant(s,"greens"))onChange();return;}
       if(!s.crop.watered){
         j.phase="water";
         if(a.carrying?.type==="water"){
           const water=a.carrying;
-          for(const cell of sorted(a,workCells(s)))if(transport.orderCell(a,cell)){j.waterId=water.id;break;}
-          return;
+          for(const cell of sorted(a,workCells(s)))if(transport.orderCell(a,cell)){j.waterId=water.id;return;}
+          j.reason="supply-cell";return;
         }
-        const delivered=floor("water").find(i=>workCells(s).some(c=>same(c,i.cell)));
+        const delivered=floor("water").find(i=>!waterReserved(a,i)&&workCells(s).some(c=>same(c,i.cell)));
         if(delivered){
           const target=D.walkCell(delivered.cell.x,delivered.cell.y);
           if(!same(a.cell,target)){orderWalk(a,target,blocked);return;}
           if(!safeWork(a,s,j))return;
-          if(B.water(s,delivered)){onChange();return;}
+          if(B.water(s,delivered)){j.waterId=null;onChange();return;}
         }
-        source(a,"water",s);return;
+        if(!source(a,"water",s))j.reason=floor("water").length?"supply-cell":"missing-water";return;
       }
       j.phase="grow";if(!safeSite(s)){j.reason="unsafe-atmosphere";return;}
-      if(s.crop.elapsed<def.growSeconds)return;
+      if(s.crop.elapsed<def.growSeconds){if(cropPower()===0)j.reason="missing-power";return;}
       j.phase="harvest";if(!approach(a,s)||!safeWork(a,s,j))return;
       const food=B.harvest(s);if(food){j.harvestId=food.id;onChange();transport.orderPickup(a,food);}
+      else j.reason="supply-cell";
     }
     let saveClock=0;
     function advance(dt){
       let changed=false;
-      for(const s of grid.sites)if(safeSite(s)&&B.grow(s,dt)){changed=true;}
+      for(const s of grid.sites)if(safeSite(s)&&B.grow(s,dt*cropPower())){changed=true;}
       if(changed){saveClock+=dt;if(saveClock>=1){saveClock=0;onChange();}}
     }
     // Render rate is not the simulation rate. Consume up to one second of
