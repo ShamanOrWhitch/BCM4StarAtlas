@@ -851,6 +851,22 @@ function aiDrive(car: Car, race: Race, dt: number): DriveInput {
     line = passBeside(lat, roadLat, track.halfWidth, gap + 0.4);
     ahead = sampleAt(track, car.s + d + 3);
   }
+  // Owner 17.12: «они между собой тоже должны пинаться». On road races every other rival is a shover: with a
+  // car alongside (player or rival alike) it leans its line into it instead of only passing. Contact physics does
+  // the rest, so rivals knock each other about, not only the player.
+  else if(race.mode.kind!=="derby"&&race.cars.indexOf(car)%2===1&&car.speed>14){
+    const len=track.length;
+    for(const other of race.cars){
+      if(other===car||other.finished||other.wrecked)continue;
+      if(race.openWorld&&!sameElevation(car.altitude,other.altitude))continue;
+      let d=forwardDelta(car.s,other.s,len);if(d>len/2)d-=len;
+      if(Math.abs(d)>3.2)continue;
+      const lat=project(track,other.x,other.z,other.hint).lat;
+      if(Math.abs(lat-roadLat)>5)continue;
+      line=Math.max(-track.halfWidth+1,Math.min(track.halfWidth-1,lat));
+      break;
+    }
+  }
   // Derby: hunt (derbyHunt). An obstacle ahead with the prey ahead comes first: the dodge above.
   if (race.mode.kind === "derby"&&!supply) {
     const hunt = derbyHunt(car, race, Boolean(dodge),dt);
@@ -866,7 +882,8 @@ function aiDrive(car: Car, race: Race, dt: number): DriveInput {
   const steer = Math.min(1, Math.max(-1, err / 0.55));
   const curve = sampleAt(track, car.s + 20).curvature;
   const you = race.cars[0];
-  let target = 33.5 + race.mode.rivalPace - curve * 150;
+  // Rivals keep pace with the faster road cars (0.17.529: player top 56 → 72).
+  let target = 43 + race.mode.rivalPace - curve * 150;
   // A slalom pilot lifts off before a gate to make the line.
   if (gateClose) target = Math.min(target, 27 + race.mode.rivalPace * 0.3);
   const gap = progress(you, track.length) - progress(car, track.length);
