@@ -2616,6 +2616,50 @@
           "entry.pivot.add(model)"
         ]
       }
+    },
+    {
+      "id": "T36-DECK-PROPS-ROOMS",
+      "status": "consumer",
+      "reason": "Owner 17.12: Calico deck rooms dressed with Dr Arena T-36 props via calico-deck-core.js DECK_PROP_FILES (DP + name).",
+      "files": [
+        "mini-sim/first-planet/mesh/library/deck_props/helm_console.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/monitor_console.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/bunk_bed.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/shelf_storage.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/turret_post.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/weapon_rack.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/reactor_crystal.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/barrel_water.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/workbench.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/scrap_pile.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/crate_steel.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/crate_rusted.glb"
+      ],
+      "consumer": {
+        "source": "mini-sim/assets/js/calico-deck-core.js",
+        "anchors": [
+          "const DP=\"first-planet/mesh/library/deck_props/\";",
+          "helm:DP+\"helm_console.glb\""
+        ]
+      }
+    },
+    {
+      "id": "T36-DECK-PROPS-STOCK",
+      "status": "stock",
+      "reason": "T-36 props waiting for builds/cargo wiring (hydro beds, filter, mess table, crates, ore, fire, breach).",
+      "files": [
+        "mini-sim/first-planet/mesh/library/deck_props/barrels_food.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/breach_patch.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/crate_wood.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/fire_smoke.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/hydro_bed_1.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/hydro_bed_2.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/hydro_bed_3.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/mess_table.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/ore_heap.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/radar.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/water_filter.glb"
+      ]
     }
   ]
 }

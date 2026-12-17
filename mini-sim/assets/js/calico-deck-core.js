@@ -285,10 +285,19 @@
 
 
   // Real models, located on perimeter cells so the central door lanes stay open.
+  // Owner 17.12: rooms are dressed with Dr Arena's T-36 Calico deck props (mesh/library/deck_props),
+  // each room with what it is for; the old story terminal and teal bench were placeholders.
+  const DP="first-planet/mesh/library/deck_props/";
   const DECK_PROP_FILES=Object.freeze({
     terminal:"first-planet/mesh/library/story_box/terminal.glb",
     bench:"assets/mesh/twinsun_pack03/bench_teal.glb",
-    crate:"first-planet/mesh/library/supply_drop/crate_closed.glb"
+    crate:"first-planet/mesh/library/supply_drop/crate_closed.glb",
+    helm:DP+"helm_console.glb",monitor:DP+"monitor_console.glb",radar:DP+"radar.glb",
+    bunk:DP+"bunk_bed.glb",shelf:DP+"shelf_storage.glb",
+    turret:DP+"turret_post.glb",rack:DP+"weapon_rack.glb",
+    reactor:DP+"reactor_crystal.glb",barrel:DP+"barrel_water.glb",
+    workbench:DP+"workbench.glb",scrap:DP+"scrap_pile.glb",
+    steel:DP+"crate_steel.glb",rusted:DP+"crate_rusted.glb"
   });
   // Only physical appearance changes: the canonical item keeps its resource
   // type, id, quantity, cell/carrier and the same accounting rules.
@@ -304,12 +313,12 @@
     return item.type==="food"?(item.id==="food-1"?"ration":"jar"):item.type;
   }
   const DECK_PROPS=Object.freeze([
-    ["bridge",3,1,"terminal"],["bridge",7,1,"terminal"],
-    ["medbay",1,5,"bench"],["medbay",1,8,"bench"],
-    ["turret",9,5,"terminal"],["turret",9,8,"crate"],
-    ["power",1,11,"terminal"],["power",1,14,"crate"],
-    ["workshop",9,11,"terminal"],["workshop",9,14,"bench"],
-    ["cargo",3,16,"crate"],["cargo",7,17,"crate"]
+    ["bridge",3,1,"helm"],["bridge",7,1,"monitor"],
+    ["medbay",1,5,"bunk"],["medbay",1,8,"shelf"],
+    ["turret",9,5,"turret"],["turret",9,8,"rack"],
+    ["power",1,11,"reactor"],["power",1,14,"barrel"],
+    ["workshop",9,11,"workbench"],["workshop",9,14,"scrap"],
+    ["cargo",3,16,"steel"],["cargo",7,17,"rusted"]
   ].map(([room,x,y,kind])=>Object.freeze({room,x,y,kind,file:DECK_PROP_FILES[kind]})));
   function propBlocked(cell){return DECK_PROPS.some(p=>p.x===cell.x&&p.y===cell.y);}
   function livingCameraSpan(width,height,deckWidth,deckDepth){
