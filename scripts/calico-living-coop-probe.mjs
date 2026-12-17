@@ -127,21 +127,22 @@ try {
   const otherCrew = colony.actors.find(actor => actor.id === settled.selected[0]);
   const target = colony.cells.find(cell => cell.room === 'bridge' && cell.x === 6 && cell.y === 8);
   assert.ok(target, 'Walkable bridge target for P2');
-  const aimPartner = target => page.evaluate(async target => {
+  const aimCursor = (index, target) => page.evaluate(async ({index,target}) => {
     const axis = delta => Math.abs(delta) < 2 ? 0 : Math.sign(delta) * Math.min(0.7, 0.18 + Math.abs(delta) / 180);
     for (let step = 0; step < 240; step++) {
       await new Promise(requestAnimationFrame);
-      const position = window.BCMCalicoLivingQA().partnerCursor;
+      const state = window.BCMCalicoLivingQA();
+      const position = index === 0 ? state.cursor : state.partnerCursor;
       const dx = target.x - position.x, dy = target.y - position.y;
       if (Math.hypot(dx, dy) < 3) {
-        window.deckPad(1, true);
+        window.deckPad(index, true);
         return true;
       }
-      window.deckPad(1, true, axis(dx), axis(dy));
+      window.deckPad(index, true, axis(dx), axis(dy));
     }
     return false;
-  }, target);
-  assert.ok(await aimPartner(target.screen), 'P2 can aim at the bridge cell');
+  }, {index,target});
+  assert.ok(await aimCursor(1, target.screen), 'P2 can aim at the bridge cell');
   await page.evaluate(() => { navigator.getGamepads()[1].buttons[0] = {pressed: true, value: 1}; });
   await page.waitForFunction(id => window.BCMCalicoLivingQA().jobs.some(job => job.id === id && job.transport === 'drop'), settled.selected[1]);
   await page.evaluate(() => {
@@ -180,7 +181,7 @@ try {
   await buildPad(0, false);
   const building = await snapshot();
   const anchor = building.cells.find(cell => cell.x === 7 && cell.y === 11 * building.rowScale);
-  assert.ok(await aimPartner(anchor.screen), 'P2 can aim the hydroponics blueprint');
+  assert.ok(await aimCursor(1, anchor.screen), 'P2 can aim the hydroponics blueprint');
   await buildPad(0, true);
   await page.waitForFunction(() => window.BCMCalicoLivingQA()?.buildPlan?.valid);
   await buildPad(0, false);
@@ -192,11 +193,27 @@ try {
       state.jobs.some(job => job.id === id && job.phase !== null);
   }, settled.selected[1]);
   await buildPad(0, false);
+  const working = await snapshot();
+  assert.deepEqual(working.actors.find(actor => actor.id === otherCrew.id).cell, otherCrew.cell, 'P2 blueprint dispatch does not move P1');
+  const sameCell = (a, b) => a && a.x === b.x && a.y === b.y;
+  const pilotGoal = working.cells.find(cell => cell.room === 'bridge' && cell.x === 3 && cell.y === 5 && !sameCell(otherCrew.cell, cell)) ||
+    working.cells.find(cell => cell.room === 'bridge' && cell.x === 3 && cell.y === 4 && !sameCell(otherCrew.cell, cell));
+  assert.ok(pilotGoal, 'Distinct walkable bridge target for P1');
+  assert.ok(await aimCursor(0, pilotGoal.screen), 'P1 can aim while P2 is building');
+  await page.evaluate(() => { navigator.getGamepads()[0].buttons[0] = {pressed: true, value: 1}; });
+  await page.waitForFunction(([pilotId,builderId]) => {
+    const state = window.BCMCalicoLivingQA();
+    return state.actors.find(actor => actor.id === pilotId)?.moving &&
+      state.jobs.some(job => job.id === builderId && job.phase !== null);
+  }, settled.selected, {timeout: 10000}).catch(() => assert.fail('P1 walking and P2 construction run in the same frame'));
+  await page.waitForFunction(({id,x,y}) => window.BCMCalicoLivingQA().actors.some(actor =>
+    actor.id === id && actor.cell.x === x && actor.cell.y === y && !actor.moving),
+    {id: otherCrew.id, x: pilotGoal.x, y: pilotGoal.y}, {timeout: 30000});
+  await page.evaluate(() => { navigator.getGamepads()[0].buttons[0] = {pressed: false, value: 0}; });
   await page.waitForFunction(() => window.BCMCalicoLivingQA()?.sites.some(site => site.type === 'hydro_bed' && site.status === 'built'), null, {timeout: 90000});
   assert.equal((await snapshot()).stock.scrap, building.stock.scrap - 3);
-  assert.deepEqual((await snapshot()).actors.find(actor => actor.id === otherCrew.id).cell, otherCrew.cell, 'P2 construction leaves P1 in place');
   assert.deepEqual(errors, []);
-  console.log('PASS living Calico deck: P2 handles an independent crate delivery and builds hydroponics');
+  console.log('PASS living Calico deck: P1 follows a bridge order while P2 builds hydroponics');
 } finally {
   await browser.close();
 }
