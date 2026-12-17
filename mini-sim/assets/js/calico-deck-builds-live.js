@@ -17,6 +17,11 @@
   function createConstruction(grid,items,transport,onChange=()=>{},options={}){
     const damage=()=>options.damage?.();
     const safeSite=s=>s.cells.every(c=>atmosphereSafe(damage(),D.walkCell(c.x,c.y)));
+    // Normalized carbon units per second of actual crop growth; a standard
+    // atmosphere starts with enough CO2 for one crop, then ventilation / crew
+    // respiration provide more. No claim of full CHNOPS chemistry yet.
+    const CARBON_RATE=.00002;
+    const cropRoom=s=>D.compartment(D.walkCell(s.cell.x,s.cell.y));
     const cropPower=()=>Math.max(0,Math.min(1,damage()?.electricalPower?.()??1));
     const storedFood=(item,site)=>item.carriedBy===null&&!same(item.cell,site.cell)&&D.walkCell(item.cell.x,item.cell.y)?.room==="cargo";
     const waterReserved=(a,item)=>grid.crew.some(b=>b!==a&&(transport.task(b)?.item===item||jobs.get(b.id)?.waterId===item.id));
@@ -187,7 +192,7 @@
         if(!source(a,"water",s))j.reason=floor("water").length?"supply-cell":"missing-water";return;
       }
       j.phase="grow";if(!safeSite(s)){j.reason="unsafe-atmosphere";return;}
-      if(s.crop.elapsed<def.growSeconds){if(cropPower()===0)j.reason="missing-power";return;}
+      if(s.crop.elapsed<def.growSeconds){if(cropPower()===0)j.reason="missing-power";else if(damage()?.photosynthesize&&damage().gasAt(cropRoom(s),.5)?.inventory.CO2<=1e-12)j.reason="missing-co2";return;}
       j.phase="harvest";if(!approach(a,s)||!safeWork(a,s,j))return;
       const food=B.harvest(s);if(food){j.harvestId=food.id;onChange();transport.orderPickup(a,food);}
       else j.reason="supply-cell";
@@ -195,8 +200,17 @@
     let saveClock=0;
     function advance(dt){
       let changed=false;
-      for(const s of grid.sites)if(safeSite(s)&&B.grow(s,dt*cropPower())){changed=true;}
-      if(changed){saveClock+=dt;if(saveClock>=1){saveClock=0;onChange();}}
+      for(const s of grid.sites){
+        if(!s.crop?.watered||!safeSite(s))continue;
+        const remaining=B.CATALOG[s.type].growSeconds-s.crop.elapsed;
+        const potential=Math.min(remaining,dt*cropPower());if(potential<=0)continue;
+        const Dmg=damage();
+        if(Dmg?.photosynthesize){
+          const carbon=Dmg.photosynthesize(cropRoom(s),potential*CARBON_RATE);
+          if(carbon>0&&B.grow(s,Math.min(potential,carbon/CARBON_RATE),carbon))changed=true;
+        }else if(B.grow(s,potential))changed=true;
+      }
+      if(changed){saveClock+=dt;if(saveClock>=1){saveClock=0;onChange();damage()?.save?.();}}
     }
     // Render rate is not the simulation rate. Consume up to one second of
     // active elapsed time in <=100 ms steps; never catch up a suspended tab

@@ -145,6 +145,8 @@ try{
     const harvest=await page.evaluate(()=>window.BCMCalicoLivingQA());
     await page.screenshot({path:cropPrefix+"-04-harvest.png"});lastMetrics=harvest.resources;console.log("harvest resources",phone?"phone":"desktop",lastMetrics);
     assert.equal(harvest.items.filter(i=>i.id.startsWith(site.id+":food:")).length,1);
+    const biomass=harvest.items.find(i=>i.id.startsWith(site.id+":food:"));
+    assert.ok(biomass.carbon>0&&Math.abs(biomass.carbon-.0006)<1e-8,"harvested carbon from the actual atmosphere");
     assert.equal(harvest.resources.glbLoads,ripe.resources.glbLoads);
     assert.equal(harvest.resources.cargoViews.created,ripe.resources.cargoViews.created,"reuse the consumed scrap crate");
     assert.equal(harvest.resources.cargoViews.reused,ripe.resources.cargoViews.reused+1);

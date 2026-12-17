@@ -111,7 +111,7 @@
         !["blueprint","building","built"].includes(raw.status)||!Number.isFinite(raw.progress)||raw.progress<0||raw.progress>def.seconds||
         (raw.status==="built")!==(raw.progress===def.seconds)||!Number.isSafeInteger(raw.harvestCount)||raw.harvestCount<0)throw new TypeError("Invalid saved blueprint");
       const crop=raw.crop;
-      if(crop!==null&&(raw.type!=="hydro_bed"||raw.status!=="built"||typeof crop?.seed!=="string"||!crop.seed.trim()||typeof crop.watered!=="boolean"||!Number.isFinite(crop.elapsed)||crop.elapsed<0||crop.elapsed>def.growSeconds||!crop.watered&&crop.elapsed!==0))throw new TypeError("Invalid saved crop");
+      if(crop!==null&&(raw.type!=="hydro_bed"||raw.status!=="built"||typeof crop?.seed!=="string"||!crop.seed.trim()||typeof crop.watered!=="boolean"||!Number.isFinite(crop.elapsed)||crop.elapsed<0||crop.elapsed>def.growSeconds||!crop.watered&&crop.elapsed!==0||(crop.carbon!==undefined&&(!Number.isFinite(crop.carbon)||crop.carbon<0))))throw new TypeError("Invalid saved crop");
       staged.sites.push({id:raw.id,type:raw.type,cell:copy(raw.cell),cells:footprint(raw.type,raw.cell),progress:raw.progress,status:raw.status,crop:crop&&{...crop},harvestCount:raw.harvestCount});
     }
     for(const site of staged.sites){grid.sites.push(site);bindings.set(site,{grid,items});}
@@ -160,10 +160,11 @@
     if(!consume(b.items,[item],1))return false;
     site.crop.watered=true;return true;
   }
-  function grow(site,dt){
+  function grow(site,dt,carbon=0){
     if(!live(site)||site.type!=="hydro_bed"||site.status!=="built"||!site.crop?.watered||!Number.isFinite(dt)||dt<=0)return false;
     const next=Math.min(CATALOG.hydro_bed.growSeconds,site.crop.elapsed+dt);
-    if(next===site.crop.elapsed)return false;site.crop.elapsed=next;return true;
+    if(next===site.crop.elapsed||!Number.isFinite(carbon)||carbon<0)return false;site.crop.elapsed=next;
+    if(carbon>0)site.crop.carbon=(site.crop.carbon||0)+carbon;return true;
   }
   function harvest(site){
     const b=live(site);if(!b||site.type!=="hydro_bed"||site.status!=="built"||!site.crop?.watered||site.crop.elapsed<CATALOG.hydro_bed.growSeconds)return null;
@@ -171,6 +172,7 @@
     let n=site.harvestCount+1,id=site.id+":food:"+n;
     while(b.items.some(i=>i.id===id)){n++;id=site.id+":food:"+n;}
     const food=api().createItem({id,type:"food",quantity:1,cell:site.cell});
+    if(site.crop.carbon>0)food.carbon=site.crop.carbon;
     b.items.push(food);site.harvestCount=n;site.crop=null;return food;
   }
   // Workbench refines a physical ore stack, never a detached stock counter.

@@ -392,3 +392,24 @@ test("C4: empty water stock leaves the planted bed dry, then irrigation recovers
  items.push(I.createItem({id:"new-water",type:"water",quantity:1,cell:{x:6,y:17}}));
  f.until(()=>!l.job(a));assert.equal(s.harvestCount,1);assert.equal(t.stock().water,0);
 });
+
+test("Biomass: live crop consumes the actual compartment CO2, releases O2 and retains carbon in its delivered food",()=>{
+ const gasScope={};vm.runInNewContext(readFileSync(new URL("../mini-sim/assets/js/ship-damage-core.js",import.meta.url),"utf8"),{window:gasScope});
+ const damage=gasScope.BCMShipDamage;damage.setShip({id:"hydro-carbon-fixture",size:"medium"});
+ const f=fixture(undefined,{damage:()=>damage}),{a,l,t,items}=f,s=l.place(a,"hydro_bed",D.walkCell(7,11));assert.ok(s);
+ const room=D.compartment(D.walkCell(s.cell.x,s.cell.y));
+ damage.setRoomGas(room,"CO2",0);f.until(()=>s.status==="built");assert.ok(l.activate(a,s));f.until(()=>s.crop?.watered);
+ const stock=t.stock();for(let i=0;i<120;i++)f.step();assert.equal(s.crop.elapsed,0);assert.equal(l.waitReason(s),"missing-co2");assert.deepEqual(t.stock(),stock);
+ damage.setRoomGas(room,"CO2",.002,0);damage.setRoomGas(room,"CO2",.001,1);
+ const sum=(i,k)=>damage.ship().rooms[i].gasLayers.reduce((n,g)=>n+g[k],0);
+ const c0=sum(room,"CO2"),o0=sum(room,"O2"),other=damage.ship().rooms.filter((_,i)=>i!==room).map(r=>JSON.stringify(r.gasLayers));
+ for(let i=0;i<300;i++)f.step();assert.ok(s.crop.elapsed>9&&s.crop.carbon>0);
+ assert.ok(Math.abs(c0-sum(room,"CO2")-s.crop.carbon)<1e-12);assert.ok(Math.abs(sum(room,"O2")-o0-s.crop.carbon)<1e-12);
+ const before={elapsed:s.crop.elapsed,carbon:s.crop.carbon,CO2:sum(room,"CO2"),O2:sum(room,"O2")};damage.part("engine").condition=0;for(let i=0;i<120;i++)f.step();
+ assert.deepEqual({elapsed:s.crop.elapsed,carbon:s.crop.carbon,CO2:sum(room,"CO2"),O2:sum(room,"O2")},before);
+ damage.part("engine").condition=100;f.until(()=>!l.job(a));const food=items.find(i=>i.id===s.id+":food:1");assert.ok(food?.carbon>0&&food.carriedBy===null);
+ assert.ok(Math.abs(food.carbon-.0006)<1e-10);assert.ok(Math.abs(c0-sum(room,"CO2")-food.carbon)<1e-12);assert.ok(Math.abs(sum(room,"O2")-o0-food.carbon)<1e-12);
+ assert.deepEqual(damage.ship().rooms.filter((_,i)=>i!==room).map(r=>JSON.stringify(r.gasLayers)),other);
+ assert.equal(t.stock().food,stock.food+1);assert.equal(t.stock().water,stock.water);
+ const reloaded=fixture(JSON.parse(JSON.stringify({items,sites:f.grid.sites})));assert.equal(reloaded.items.find(i=>i.id===food.id).carbon,food.carbon);
+});

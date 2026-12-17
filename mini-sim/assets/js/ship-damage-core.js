@@ -106,6 +106,17 @@
     for(let i=0;i<2;i++)if(layer===undefined||i===layer)r.gasLayers[i][species]=value;
     dirty=true;save();return true;
   }
+  // Game-scale photosynthesis: each captured CO2 molecule contributes one
+  // carbon unit to the physical crop and releases one O2 molecule. Both
+  // half-room layers are debited proportionally; neither may go negative.
+  // Other biomass elements and water chemistry remain separate work.
+  function photosynthesize(index,requested){
+    const r=state.rooms[index];if(!r||!Number.isFinite(requested)||requested<=0||electricalPower()<=0)return 0;
+    const total=r.gasLayers.reduce((n,l)=>n+l.CO2,0),taken=Math.min(total,requested);
+    if(taken<=0)return 0;
+    for(const l of r.gasLayers){const q=taken*(l.CO2/total);l.CO2=Math.max(0,l.CO2-q);l.O2+=q;}
+    dirty=true;return taken;
+  }
   // Pressure-driven bulk flow carries every constituent in its source
   // proportion; diffusion continues even at equal total pressure.
   function gasExchange(a,b,dt,va,vb,pressureHead=0,capture=null){
@@ -832,7 +843,7 @@
     setBulkhead,toggleBulkhead,setVent,setDuct,setDuctFan,ductFanPower,setDuctFilter,ductFilterStatus,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
     breakerStatus,resetBreaker,systemPower,
     douse: douse,
-    SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, setRoomGas,
+    SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, setRoomGas, photosynthesize,
     repair: repair,
     partAt: partAt,
     canReach: canReach,
