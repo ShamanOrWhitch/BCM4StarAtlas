@@ -903,7 +903,7 @@
         const TOP_PX = Math.max(24, header.bottom - bounds.top + 4);
         const BOTTOM_PX = Math.max(20, bounds.bottom - footer.top + 4,
           root.dataset.hullInput === "touch" ? bounds.bottom - controls.top + 4 : 0);
-        const Y0 = floor - 0.2, Y1 = 2.1, X = fromCalico&&width<650?2.65:6.45;    // physical cabin, not a synthetic gun target lane
+        const Y0 = floor - 0.75, Y1 = 2.7, X = fromCalico&&width<650?2.9:7.35;   // cabin plus its hull shell (owner 17.12: a ship in section, not a strip)    // physical cabin, not a synthetic gun target lane
         const band = Math.max(60, height - TOP_PX - BOTTOM_PX);
         const upp = Math.max((Y1 - Y0) / band, (2 * X) / width);
         const mid = (Y0 + Y1) / 2;
@@ -911,7 +911,7 @@
         camera.bottom = camera.top - height * upp;
         const half=width*upp/2;
         updateCabinFocus=()=>{
-          const center=fromCalico&&half<6.45?Math.max(-6.45+half,Math.min(6.45-half,players[0].x)):0;
+          const center=fromCalico&&half<7.35?Math.max(-7.35+half,Math.min(7.35-half,players[0].x)):0;
           camera.left=center-half;camera.right=center+half;camera.updateProjectionMatrix();
         };
         updateCabinFocus();
@@ -974,6 +974,57 @@
           });
         });
       }
+
+      // Owner 17.12: «дизайн вида в трюме не применён» — the hold is the ship in section (art/трюм/hold-ref-cutaway.webp):
+      // a hull shell around the compartments, stars behind, each room lit in its own colour under a ceiling lamp,
+      // with its name on the ceiling. Decoration only: physics bounds, stations and breaches are unchanged.
+      (function dressCutaway(){
+        const starGeo=new THREE.BufferGeometry(),pts=[];
+        for(let i=0;i<260;i++){const sx=Math.sin(i*12.9898)*43758.5453,sy=Math.sin(i*78.233)*12345.678;pts.push((sx-Math.floor(sx))*26-13,(sy-Math.floor(sy))*12-6,-4);}
+        starGeo.setAttribute("position",new THREE.Float32BufferAttribute(pts,3));
+        const stars=new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xcfe6ff,size:.045,transparent:true,opacity:.8}));stars.name="hold-cutaway-stars";scene.add(stars);
+        // Hull silhouette: blunt nose on the left, engine block on the right.
+        const top=ceil+.75,bot=floor-.55,shape=new THREE.Shape();
+        shape.moveTo(-6.75,bot);shape.lineTo(6.6,bot);shape.lineTo(7.05,bot+.45);shape.lineTo(7.05,top-.45);shape.lineTo(6.6,top);
+        shape.lineTo(-6.4,top);shape.quadraticCurveTo(-7.55,top-.2,-7.75,(top+bot)/2);shape.quadraticCurveTo(-7.55,bot+.2,-6.75,bot);
+        const shellMat=new THREE.MeshStandardMaterial({color:0x8d979e,metalness:.45,roughness:.6});   // the Calico hull colours seen from above
+        const shell=new THREE.Mesh(new THREE.ShapeGeometry(shape),shellMat);shell.position.z=-.5;shell.name="hold-cutaway-hull";scene.add(shell);
+        // Red stern band, as on the deck view's hull.
+        const band=new THREE.Mesh(new THREE.PlaneGeometry(1.15,top-bot),new THREE.MeshStandardMaterial({color:0x8b3437,roughness:.7}));band.position.set(6.3,(top+bot)/2,-.48);scene.add(band);
+        for(const y of [bot+.09,top-.09]){const seam=new THREE.Mesh(new THREE.PlaneGeometry(13.6,.05),new THREE.MeshBasicMaterial({color:0x5b666e}));seam.position.set(-.3,y,-.47);scene.add(seam);}
+        const rim=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(shape.getPoints(48)),new THREE.LineBasicMaterial({color:0x0b1218}));rim.position.z=-.45;scene.add(rim);
+        // Inner frame between hull and rooms: the dark band of the cut.
+        const frame=new THREE.Mesh(new THREE.PlaneGeometry(12.95,ceil-floor+.5),new THREE.MeshBasicMaterial({color:0x10171d}));frame.position.set(0,(ceil+floor)/2,-.42);scene.add(frame);
+        for(const y of [bot+.18,top-.18])for(const x of [-5.6,-3.2,-.8,1.6,4,6.2]){
+          const rivet=new THREE.Mesh(new THREE.CircleGeometry(.05,8),new THREE.MeshBasicMaterial({color:0x3b4954}));rivet.position.set(x,y,-.4);scene.add(rivet);
+        }
+        // Engines at the stern.
+        for(const y of [floor+.75,ceil-.95]){
+          const nozzle=new THREE.Mesh(new THREE.CylinderGeometry(.34,.46,.62,14),new THREE.MeshStandardMaterial({color:0x3a444c,metalness:.7,roughness:.4}));
+          nozzle.rotation.z=-Math.PI/2;nozzle.position.set(7.35,y,-.45);scene.add(nozzle);
+          const glow=new THREE.Mesh(new THREE.CircleGeometry(.3,16),new THREE.MeshBasicMaterial({color:0x66d9ff,transparent:true,opacity:.85}));
+          glow.rotation.y=Math.PI/2;glow.position.set(7.67,y,-.45);scene.add(glow);
+        }
+        // Per-room light and nameplate, from the shared room map (T1).
+        const D=window.BCMCalicoDeckCore;if(!D)return;
+        const tint={bridge:0x7fc8ff,medbay:0x8ff0e0,turret:0xffb45a,workshop:0xff9a50,cargo:0xffd28a,power:0xff6a3a,corridor:0xcfe0ea};
+        const names={bridge:say("Мостик","Bridge"),medbay:say("Лазарет","Medbay"),turret:say("Турель","Turret"),workshop:say("Мастерская","Workshop"),cargo:say("Склад","Storage"),power:say("Машинное","Engineering")};
+        rooms.forEach((r,i)=>{
+          const section=D.holdDressing(i);if(!section)return;
+          const width=(r.x1-r.x0)/section.rooms.length;
+          section.rooms.forEach((room,n)=>{
+            const x=r.x0+(n+.5)*width,color=tint[room]||tint.corridor;
+            const lamp=new THREE.Mesh(new THREE.BoxGeometry(Math.min(1.1,width*.45),.07,.05),new THREE.MeshBasicMaterial({color}));lamp.position.set(x,ceil-.12,.3);lamp.name="hold-cutaway-lamp:"+room;scene.add(lamp);
+            const pool=new THREE.Mesh(new THREE.PlaneGeometry(width*.96,ceil-floor-.1),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.11,blending:THREE.AdditiveBlending,depthWrite:false}));
+            pool.position.set(x,(ceil+floor)/2,.26);scene.add(pool);
+            const c=document.createElement("canvas");c.width=256;c.height=48;const g=c.getContext("2d");
+            if(g){g.fillStyle="rgba(8,14,20,.78)";g.fillRect(0,0,256,48);g.fillStyle="#"+color.toString(16).padStart(6,"0");g.fillRect(0,44,256,4);
+              g.font="bold 26px sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillStyle="#e8f3f8";g.fillText(names[room]||room,128,23);
+              const tex=new THREE.CanvasTexture(c);const plate=new THREE.Mesh(new THREE.PlaneGeometry(1.4,.27),new THREE.MeshBasicMaterial({map:tex,transparent:true}));
+              plate.position.set(x,ceil+.22,.32);plate.name="hold-cutaway-name:"+room;scene.add(plate);}
+          });
+        });
+      })();
 
       // One ship, two angles (owner 17.12): what stands on the Calico deck stands here too, at the same
       // place along the hull — room furniture, builds (blueprints as blue ghosts) and the other Crew in
@@ -1208,6 +1259,7 @@
         }
       });
       if(sharedCargo){
+        const cargoModels=new Map();
         const shapes=new Map(),colors={crate:0xa39472,scrap:0x91a4ab,ore:0x9b72d7,food:0xcda54f,water:0x61bde7};
         const cargoLabel=document.createElement("span");cargoLabel.dataset.hullCargoLabel="";
         root.querySelector("[data-hull-footer]").append(cargoLabel);
@@ -1219,7 +1271,24 @@
           else if(item.type==="water"){add(new THREE.CylinderGeometry(.12,.15,.29,9),0,0);add(new THREE.CylinderGeometry(.068,.068,.078,8),0,.18);}
           else {add(new THREE.BoxGeometry(.32,.28,.15),0,0);add(new THREE.BoxGeometry(.35,.055,.16),0,.09,.01,0,new THREE.MeshBasicMaterial({color:0x523e29}));}
           group.name="hold-cargo:"+item.id;group.renderOrder=25;group.traverse(o=>{if(o.isMesh){o.renderOrder=25;o.material.depthTest=false;}});
-          scene.add(group);shapes.set(item.id,group);return group;
+          scene.add(group);shapes.set(item.id,group);
+          // Owner 17.12: «дизайны всех этих ящиков тоже должны быть нормальные» — the same cargo model as on the deck
+          // (CARGO_VISUALS); the coloured block above is only shown until the model arrives.
+          const D=window.BCMCalicoDeckCore,file=D?.CARGO_VISUALS?.[D.cargoVisual?.(item)]?.file;
+          if(file&&THREE.GLTFLoader&&holdScriptURL){
+            const url=new URL("../../"+file,holdScriptURL).href;
+            if(!cargoModels.has(url))cargoModels.set(url,new THREE.GLTFLoader().loadAsync(url).then(g=>g.scene));
+            cargoModels.get(url).then(src=>{
+              if(closed)return;
+              const body=src.clone(true),box=new THREE.Box3().setFromObject(body),size=box.getSize(new THREE.Vector3()),mid=box.getCenter(new THREE.Vector3());
+              body.position.set(-mid.x,-mid.y,-mid.z);
+              const holder=new THREE.Group();holder.add(body);holder.scale.setScalar(.46/Math.max(.001,size.x,size.y));holder.name="hold-cargo-model";
+              holder.traverse(o=>{if(o.isMesh){o.renderOrder=26;o.material=o.material.clone();o.material.depthTest=false;}});
+              for(const c of [...group.children])c.visible=false;
+              group.add(holder);
+            }).catch(()=>{});
+          }
+          return group;
         }
         cargoSync=()=>{
           const state=sharedCargo.view(),p=players[0],carried=state.find(i=>i.carried);
