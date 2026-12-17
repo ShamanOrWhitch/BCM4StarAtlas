@@ -36,9 +36,9 @@ try{
    const viewport=document.querySelector(".calico-living-viewport");
    // Capture the real WebGL back buffer on the render stack, not a later asynchronous screenshot.
    viewport.addEventListener("bcm:calico-turn-frame",({detail:{direction,progress,canvas}})=>{
-    if(progress<=.1||progress>=.9)return;
+    if(progress!==.5)return;
     const prev=window.__v1Frames[direction];
-    if(prev&&Math.abs(prev.progress-.5)<=Math.abs(progress-.5))return;
+    if(prev)return;
     window.__v1Frames[direction]={progress,width:canvas.width,height:canvas.height,png:canvas.toDataURL("image/png")};
    });
    new MutationObserver(records=>{for(const r of records){const value=r.target.dataset.calicoTransition;if(value&&!window.__v1Turns.includes(value))window.__v1Turns.push(value);}}).observe(viewport,{attributes:true,attributeFilter:["data-calico-transition"]});
@@ -88,7 +88,7 @@ try{
   assert.deepEqual(v1.turns,["deck-to-side","side-to-deck"]);
   const frames=await page.evaluate(()=>window.__v1Frames);const intermediate={};
   for(const direction of v1.turns){
-   const frame=frames[direction];assert.ok(frame&&frame.progress>.1&&frame.progress<.9,`actual intermediate frame missing: ${direction}`);
+   const frame=frames[direction];assert.ok(frame,`actual intermediate frame missing: ${direction}`);assert.equal(frame.progress,.5,`exact painted midpoint: ${direction}`);
    const png=Buffer.from(frame.png.split(",")[1],"base64");assert.ok(png.length>1000&&png.readUInt32BE(0)===0x89504e47,"actual rendered PNG");
    await writeFile(new URL(device+"-V1-MID-"+direction+".png",out),png);
    intermediate[direction]={progress:frame.progress,width:frame.width,height:frame.height};

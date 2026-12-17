@@ -969,3 +969,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 2026-12-17 — Dr GPT — 0.17.491 Ring boss order: old direct position mutation left pilot in a rock wall; failure artifact 17078778774. Use the same loopback beacon placement and real entry as PASS shockwave .479, preserve five clip-order assertions, save every form screenshot and diagnostics. Fresh Chromium pending.
 
 - 2026-12-17 — Dr GPT — 0.17.492 T3 cargo acceptance: use the real colony toggle and fresh visible cargo coordinates for mouse/touch, keep physical cargo and water checks and pad direct walk. Fresh Chromium pending.
+
+- 2026-12-17 — Dr GPT — 0.17.493 V1 visible turn samples exactly one true half-angle frame in either direction even under dropped frames, then resumes elapsed clock. Reduced motion untouched. Browser capture now demands exactly 0.5 and stores the rendered canvas. Chromium pending.

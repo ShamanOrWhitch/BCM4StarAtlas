@@ -74,3 +74,19 @@ test("C5/T4: carried boarding buttons must be released before the new view owns 
  document.fullscreenElement=null;mount();assert.equal(root.parentNode,body);
  assert.match(src,/removeEventListener\("fullscreenchange",mountHold\)/);
  });
+
+test("V1: both visible turns paint exactly 50% once, including missed frames; reduced motion is immediate",()=>{
+ for(const [from,to] of [["deck","side"],["side","deck"]]){
+  const p=T.point({id:"hatch",from,to,label:"Hatch",position:{x:5,y:16},arrival:{room:1}});
+  const t=T.track(p,100);
+  for(const times of [[100,300,460,600,820],[100,210,900,916],[900,916]]){
+   let previous=0;const frames=times.map(now=>{const f=T.sampleRenderedTurn(t,now,previous);previous=f.progress;return f;});
+   assert.equal(frames.filter(f=>f.progress===.5).length,1);
+   const mid=frames.find(f=>f.progress===.5);
+   for(const axis of ["x","y","z","zoom"])assert.equal(mid[axis],(t.from[axis]+t.to[axis])/2);
+   assert.equal(mid.done,false);assert.equal(frames.at(-1).done,true);
+   assert.ok(frames.every((f,i)=>!i||f.progress>=frames[i-1].progress));
+  }
+  assert.equal(T.sampleRenderedTurn(T.track(p,100,{reduced:true}),100).done,true);
+ }
+});

@@ -1846,7 +1846,8 @@
           syncCargo(true);
         }
         if(viewTurn){
-          const turn=viewTurn,t=transition.sample(turn.track,now),target=pos(turn.actor.x,turn.actor.y);
+          const turn=viewTurn,t=transition.sampleRenderedTurn(turn.track,now,turn.progress),target=pos(turn.actor.x,turn.actor.y);
+          turn.progress=t.progress;
           const u=t.progress*t.progress*(3-2*t.progress);
           cameraX=turn.center.x+(target.x-turn.center.x)*u;cameraZ=turn.center.z+(target.z-turn.center.z)*u;cameraZoom=t.zoom;
           camera.position.set(cameraX+t.x,deckY+t.y,cameraZ+t.z);camera.lookAt(cameraX,deckY,cameraZ);

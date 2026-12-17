@@ -23,6 +23,14 @@
     const linear=t.duration?clamp((now-t.start)/t.duration):1,u=ease(linear),lerp=k=>t.from[k]+(t.to[k]-t.from[k])*u;
     return {progress:linear,done:linear===1,x:lerp("x"),y:lerp("y"),z:lerp("z"),zoom:lerp("zoom")};
   }
+  // For a visible view change, paint the exact midpoint once even if a slow
+  // frame skips over it. The elapsed clock still wins on the following frame.
+  // Reduced motion must never acquire a new intermediate frame.
+  function sampleRenderedTurn(t,now,previousProgress=0){
+    const frame=sample(t,now);
+    return t.duration>0&&previousProgress<.5&&frame.progress>=.5
+      ?sample(t,t.start+t.duration/2):frame;
+  }
   function capture(canvas){
     if(!canvas?.width||!canvas.height||!root.document)return null;
     try{
@@ -60,5 +68,5 @@
     if(root.matchMedia?.("(prefers-reduced-motion: reduce)").matches)return;
     node.animate?.([{opacity:.45,transform:"scale(.985)"},{opacity:1,transform:"scale(1)"}],{duration:240,easing:"ease-out"});
   }
-  root.BCMSceneTransition=Object.freeze({point,track,sample,capture,reveal,claimOrigin,enterPanel,neutralPad,views,duration});
+  root.BCMSceneTransition=Object.freeze({point,track,sample,sampleRenderedTurn,capture,reveal,claimOrigin,enterPanel,neutralPad,views,duration});
 })(typeof window!=="undefined"?window:globalThis);
