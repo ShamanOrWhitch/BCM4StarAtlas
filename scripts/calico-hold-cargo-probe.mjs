@@ -41,13 +41,22 @@ try{
    const viewport=document.querySelector(".calico-living-viewport");
    new MutationObserver(records=>{for(const r of records){const value=r.target.dataset.calicoTransition;if(value&&!window.__v1Turns.includes(value))window.__v1Turns.push(value);}}).observe(viewport,{attributes:true,attributeFilter:["data-calico-transition"]});
   });
-  const initial=await snap(),actor=initial.selected[0],target=initial.cells.find(c=>c.x===5&&c.y===16);
+  const initial=await snap(),actor=initial.selected[0];
   if(device==="gamepad"){
    // Straight physical hall from bridge to cargo, then stop the stick.
    await page.evaluate(()=>window.__cargoPad.axes[1]=1);
    await page.waitForFunction(id=>window.BCMCalicoLivingQA?.()?.actors.find(a=>a.id===id)?.cell.room==="cargo",actor);
    await page.evaluate(()=>window.__cargoPad.axes[1]=0);
   }else{
+   // Entry follows the hero. Project the cargo target only after the real
+   // colony toggle restores the full deck; the hero camera can crop it out.
+   await tap(page.locator("[data-calico-direct-toggle]"));
+   await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.direct&&Math.abs(q.camera.zoom-1)<1e-6;});
+   const overview=await snap(),target=overview.cells.find(c=>c.x===5&&c.y===16&&c.room==="cargo"),vp=page.viewportSize();
+   assert.ok(target,"cargo target exists on the deck");
+   assert.ok(target.screen.x>=0&&target.screen.x<vp.width&&target.screen.y>=0&&target.screen.y<vp.height,"cargo target visible in colony overview");
+   assert.equal(overview.selected[0],actor);
+   await shot("00-colony-order");
    if(device==="touch")await page.touchscreen.tap(target.screen.x,target.screen.y);else await page.mouse.click(target.screen.x,target.screen.y);
   }
   await page.waitForFunction(id=>{const a=window.BCMCalicoLivingQA?.()?.actors.find(a=>a.id===id);return a?.cell.room==="cargo"&&!a.moving;},actor);
