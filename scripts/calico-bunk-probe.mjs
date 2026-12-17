@@ -1,0 +1,59 @@
+#!/usr/bin/env node
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+import {mkdir,writeFile} from "node:fs/promises";
+const root=new URL("../",import.meta.url),{chromium}=createRequire(new URL("tools/minisim-qa/package.json",root))("playwright");
+const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
+const out=new URL(".qa-artifacts/calico-bunk/",root);await mkdir(out,{recursive:true});
+const browser=await chromium.launch({executablePath:process.env.BCM_QA_CHROMIUM_EXECUTABLE||undefined,channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,args:["--enable-unsafe-swiftshader"]});
+const report={status:"FAIL",devices:[]};let page;
+try{
+ for(const device of (process.env.BCM_QA_BUNK_DEVICE?[process.env.BCM_QA_BUNK_DEVICE]:["touch","gamepad"])){
+  report.stage=device+":entry";
+  page=await browser.newPage(device==="touch"?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:820}});
+  const errors=[];page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(45000);
+  await page.route("**/*",r=>new URL(r.request().url()).origin!==url.origin||r.request().resourceType()==="media"?r.abort():r.continue());
+  if(device==="gamepad")await page.addInitScript(()=>{
+   const p=window.__bunkPad={axes:[0,0,0,0],button:-1};Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>[{index:0,id:"standard",connected:true,mapping:"standard",axes:p.axes,buttons:Array.from({length:17},(_,i)=>({pressed:i===p.button,value:Number(i===p.button)}))}]});
+  });
+  const press=async n=>{await page.evaluate(n=>window.__bunkPad.button=n,n);await page.waitForTimeout(240);await page.evaluate(()=>window.__bunkPad.button=-1);await page.waitForTimeout(240);};
+  const open=async()=>{
+   await page.goto(url.href,{waitUntil:"domcontentloaded"});const entry=page.locator('[data-calico-entry="start"]');
+   if(device==="touch")await entry.tap();else{
+    await page.waitForFunction(()=>!!document.querySelector(".bcm-mini-sim-mode-menu .bcm-gamepad-focused"));
+    for(let i=0;i<20&&!(await entry.evaluate(e=>e.classList.contains("bcm-gamepad-focused")));i++)await press(13);
+    assert.ok(await entry.evaluate(e=>e.classList.contains("bcm-gamepad-focused")));await press(0);
+   }
+   await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.actors.length>=2);
+  };
+  await open();
+  // Seed an existing built bunk and fatigue, in an isolated browser save;
+  // all resting and recovery below are performed by actual game inputs.
+  const seed=await page.evaluate(()=>{
+   const q=window.BCMCalicoLivingQA(),B=window.BCMShipDeckBuilds,D=window.BCMCalicoDeckCore,C=window.BCMCalicoDeckItems;
+   const key="bcm-calico-ship-1:"+encodeURIComponent(q.sessionShipId),physical=key+":physical-deck-v1";
+   const data=JSON.parse(localStorage.getItem(physical)),trip=JSON.parse(localStorage.getItem(key)),hero=q.actors.find(a=>a.id===q.selected[0]);
+   const grid={cells:D.WALK_CELLS,sites:[],isBlocked:C.fixedBlocked};
+   const choices=D.WALK_CELLS.filter(c=>c.room===hero.cell.room&&B.plan(grid,data.items,"bunk",c).cells.some(p=>Math.abs(p.x-hero.cell.x)+Math.abs(p.y-hero.cell.y)===1)&&!B.plan(grid,data.items,"bunk",c).cells.some(p=>q.actors.some(a=>a.cell.x===p.x&&a.cell.y===p.y)));
+   let site;for(const c of choices){site=B.placeBlueprint(grid,data.items,"bunk",c);if(site)break;}
+   if(!site)throw Error("No adjacent built bunk fixture");
+   site.status="built";site.progress=B.CATALOG.bunk.seconds;data.sites=[site];localStorage.setItem(physical,JSON.stringify(data));
+   trip.ticks=trip.needsTicks=240;trip.workTicks={...trip.workTicks,[hero.id]:160};trip.waterTicks={...trip.waterTicks,[hero.id]:20};trip.foodTicks={...trip.foodTicks,[hero.id]:20};localStorage.setItem(key,JSON.stringify(trip));
+   return {key,id:hero.id,site:site.id};
+  });
+  await open();await page.waitForTimeout(1500);report.stage=device+":rest";
+  const read=()=>page.evaluate(({key,id})=>{const q=window.BCMCalicoLivingQA(),s=JSON.parse(localStorage.getItem(key));return {actor:q.actors.find(a=>a.id===id),site:q.sites.find(s=>s.type==="bunk"),work:s.workTicks[id],water:s.waterTicks[id],food:s.foodTicks[id]};},seed);
+  const before=await read();console.log("bunk before",device,JSON.stringify(before));assert.equal(before.actor.restingBunk,null);assert.ok(before.work>=150);
+  if(device==="touch")await page.locator("[data-calico-hero-action]").tap();else await press(0);
+  await page.waitForFunction(({id,site})=>window.BCMCalicoLivingQA()?.actors.find(a=>a.id===id)?.restingBunk===site,seed);
+  await page.waitForFunction(({key,id,work})=>JSON.parse(localStorage.getItem(key)).workTicks[id]<=work-4,{...seed,work:before.work});
+  const after=await read();assert.ok(after.site.occupied);assert.ok(after.work<before.work);assert.ok(after.water>before.water&&after.food>before.food);
+  await page.screenshot({path:new URL(device+"-R3-bunk-rest.png",out).pathname});
+  if(device==="touch")await page.locator("[data-calico-hero-action]").tap();else await press(0);
+  await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.actors.find(a=>a.id===id)?.restingBunk===null,seed.id);
+  const stopped=await read();await page.waitForTimeout(2200);const later=await read();assert.ok(later.work>=stopped.work,"leaving bunk stops recovery");assert.deepEqual(errors,[]);
+  report.devices.push({device,before,after,stopped,later,errors});await page.close();page=null;
+ }
+ report.status="PASS";report.stage="complete";
+}catch(e){report.failure=String(e.stack||e);if(page)await page.screenshot({path:new URL("failure.png",out).pathname}).catch(()=>{});process.exitCode=1;}
+finally{await writeFile(new URL("report.json",out),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));await browser.close();}

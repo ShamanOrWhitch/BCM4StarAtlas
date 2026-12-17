@@ -1448,6 +1448,9 @@
         b.onpointerup=b.onpointercancel=b.onlostpointercapture=releaseTouch;
         touchPad.append(b);
       }
+      const touchAction=document.createElement("button");touchAction.type="button";touchAction.dataset.calicoHeroAction="";
+      touchAction.textContent="A";touchAction.setAttribute("aria-label","Действие героя: отдых, взять, поставить");
+      touchAction.onclick=()=>{if(valid()&&!held&&!viewTurn&&direct)heroAct();};touchPad.append(touchAction);
       function keyboardAxis(){return [Number(keys.has("KeyD")||keys.has("ArrowRight"))-Number(keys.has("KeyA")||keys.has("ArrowLeft")),Number(keys.has("KeyS")||keys.has("ArrowDown"))-Number(keys.has("KeyW")||keys.has("ArrowUp"))];}
       const buildOptions=Object.entries(builds.CATALOG).map(([type,def])=>{
         const b=document.createElement("button");b.type="button";b.dataset.calicoBuildType=type;

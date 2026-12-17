@@ -994,3 +994,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 
 - 2026-12-17 — Dr GPT — 0.17.509 R3: occupied bunk recovery uses the shared voyage tick and physical compartment safety, no free food/water, no double survival clock. Native 37/37.
 - 17.12 07:52 liaison: GPT сдал C5/T4 .507 0841b285, V1 .508 d489185f, R3 .509 0d1eaee4 (scene-transition+calico-voyage-core 26/26 PASS, ассерты только добавлены, QA zip с PNG). Модель 6.2 Sol · Средний. Отправлено колесо: хвосты R1 сетка+миграция, R3 приёмка койки со скриншотом, CI .493/.496/.497; далее R4–R7; Tower — Grok.
+
+- 2026-12-17 — Dr GPT — 0.17.510 R3: touch hero action uses the same input as pad A; standalone bunk probe passes on touch 375x812 and gamepad, verifies persisted needs and stopping rest.

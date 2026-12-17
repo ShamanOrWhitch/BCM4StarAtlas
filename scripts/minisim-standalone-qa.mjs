@@ -258,6 +258,7 @@ const childCode = await new Promise((resolveExit) => {
   child.once("exit", (code, signal) => resolveExit(signal ? 1 : (code ?? 1)));
 });
 const childReports = new Map([
+  ["scripts/calico-bunk-probe.mjs", ".qa-artifacts/calico-bunk/report.json"],
   ["scripts/calico-entry-return-probe.mjs", ".qa-artifacts/calico-entry-return/report.json"],
   ["scripts/station-lod-visual-probe.mjs", ".qa-artifacts/station-lod/report.json"],
   ["scripts/calico-duct-valve-probe.mjs", ".qa-artifacts/calico-ducts/report.json"],

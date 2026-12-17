@@ -168,3 +168,5 @@ dialog.bcm-calico-deck.bcm-calico-living-open {
 .calico-view-tools hr {border:0;height:4px;margin:0;}
 
 .calico-site-label[hidden]{display:none}.calico-site-label.is-blocked{color:#ffd38a}.calico-site-label.is-blocked progress{accent-color:#e5ab59}
+
+.calico-hero-pad [data-calico-hero-action] {grid-row:1;grid-column:3;color:#ffdf9c;touch-action:manipulation;}
