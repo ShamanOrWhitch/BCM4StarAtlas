@@ -1677,6 +1677,11 @@
           if(hits.length&&hits[0].distance<best){best=hits[0].distance;hit=a;crewDirect=true;}
           else if(!hit&&!actor?.carrying){const b=screenFrame(models.get(a.id).mesh);if(px>=b.x&&px<=b.x+b.width&&py>=b.y&&py<=b.y+b.height)hit=a;}
         }
+        const p=ray.ray.intersectPlane(plane,new T.Vector3());
+        const cell=p&&deck.walkCell(Math.round((p.x-originX)/cellX+5),Math.round((p.z-originZ)/cellZ+centerRow));
+        const centre=cell&&screen(pos(cell.x,cell.y),r);
+        const cellDistance=centre?Math.hypot(px-centre.x,py-centre.y):Infinity;
+        const cellIntent=!!centre&&cellDistance<=Math.max(4,Math.min(12,Math.abs(screen(pos(cell.x+.5,cell.y),r).x-centre.x)*.65));
         // Direct marker hit wins only over geometry behind it, not a
         // deliberate Crew/cargo selection in front of the marker.
         if(actor&&!buildType){
@@ -1690,7 +1695,7 @@
           // other crew and cargo remain foreground selections.
           const foreground=Math.min(crewDirect&&hit!==actor?best:Infinity,cargoDistance);
           const picked=deck.pickPressureControl(controls,px,py,foreground);
-          if(picked){
+          if(picked&&(Number.isFinite(picked.hit)||!cellIntent||Math.hypot(px-picked.x,py-picked.y)<cellDistance)){
             const gateHit=picked.gate,controlKind=picked.kind;
             const name=controlKind==="filter"?"Газовый фильтр":controlKind==="fan"?"Вентилятор":controlKind==="duct"?"Клапан":"Переборка";
             if(actor.carrying){status.textContent=name+" · сначала положи груз";return;}
@@ -1700,8 +1705,6 @@
             return;
           }
         }
-        const p=ray.ray.intersectPlane(plane,new T.Vector3());
-        const cell=p&&deck.walkCell(Math.round((p.x-originX)/cellX+5),Math.round((p.z-originZ)/cellZ+centerRow));
         if(actor&&!actor.carrying&&!cargoHit&&!hit&&cell)cargoHit=props.find(q=>q.item?.carriedBy===null&&q.item.cell.x===cell.x&&q.item.cell.y===cell.y);
         // Cell-centre taps explicitly address the floor, even when a Crew
         // silhouette is projected across it. A direct figure hit elsewhere
@@ -1728,8 +1731,6 @@
           if(construction.activate(actor,site))status.textContent=site.status!=="built"?"Продолжить стройку":site.type==="workbench"?"Верстак · переработать руду":site.type==="water_filter"?"Фильтр · собрать воду":"Посадка и полив";
           return;
         }
-        const centre=cell&&screen(pos(cell.x,cell.y),r);
-        const cellIntent=!!centre&&Math.hypot(px-centre.x,py-centre.y)<=Math.max(4,Math.min(12,Math.abs(screen(pos(cell.x+.5,cell.y),r).x-centre.x)*.65));
         if(actor&&construction.job(actor)&&(!hit||cellIntent||cargoHit))construction.cancel(actor);
         const order=transport.handlePick(selected,slot,{cell,crewHit:hit,crewDirect,cellIntent,itemHit:cargoHit&&(!hit||cargoDistance<best)?cargoHit.item:null});
         if(!order)return;
@@ -2143,13 +2144,21 @@
         if(!hero){doorRoom=null;doorTrack=null;}
         const door=doorTrack&&transition.sample(doorTrack,now);
         if(door?.done)doorTrack=null;
-        const ease=hero?1-Math.exp(-dt*8):1,zoom=(hero?(door?.zoom??(room?1.72:1.45))*CLOSE:1.35)*userZoom;
+        const overviewZoom=1.35;
+        const ease=hero?1-Math.exp(-dt*8):1,zoom=(hero?(door?.zoom??(room?1.72:1.45))*CLOSE:overviewZoom)*userZoom;
         const nx=cameraX+(target.x-cameraX)*ease,nz=cameraZ+(target.z-cameraZ)*ease,nZoom=cameraZoom+(zoom-cameraZoom)*ease;
         const turning=Math.abs(yawNow-(camera.userData.yaw??yawNow))>1e-6;camera.userData.yaw=yawNow;
         if(turning||Math.abs(nx-cameraX)+Math.abs(nz-cameraZ)+Math.abs(nZoom-cameraZoom)>1e-5||cameraZoom!==nZoom){
           cameraX=nx;cameraZ=nz;cameraZoom=nZoom;
-          camera.position.set(cameraX+(deckView().x||0),deckY+deckView().y,cameraZ+deckView().z);camera.lookAt(cameraX,deckY,cameraZ);
-          const span=baseSpan/cameraZoom,aspect=w/h;camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
+          const view=deckView(),aspect=w/h;
+          camera.position.set(cameraX+(view.x||0),deckY+view.y,cameraZ+view.z);camera.lookAt(cameraX,deckY,cameraZ);
+          let span=baseSpan/cameraZoom;
+          if(!direct&&aspect<1){
+            // The oblique camera projects part of the ship's length across the narrow viewport.
+            const projectedWidth=(Math.abs(view.z)*cellX*10+Math.abs(view.x)*cellZ*deck.WALK_H)/Math.hypot(view.x,view.z);
+            span=Math.max(span,projectedWidth*.57/(aspect*userZoom));
+          }
+          camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
           camera.updateProjectionMatrix();camera.updateMatrixWorld();staticQA=null;
         }
         if(hero?.cell?.room&&hero.cell.room!==lastRoom){lastRoom=hero.cell.room;roomTitle.textContent=roomNames[lastRoom]||lastRoom;roomUntil=now+1500;roomTitle.hidden=false;}

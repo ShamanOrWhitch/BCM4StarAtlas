@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {mkdir,writeFile} from "node:fs/promises";
+import {fileURLToPath} from "node:url";
 const root=new URL("../",import.meta.url),{chromium}=createRequire(new URL("tools/minisim-qa/package.json",root))("playwright");
 const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
 const out=new URL(".qa-artifacts/calico-grid/",root);await mkdir(out,{recursive:true});
@@ -28,7 +29,13 @@ try{
  assert.deepEqual(current.q.stock,old.stock);assert.equal(current.saved.rowScale,3);
  for(const item of old.legacy.items){const n=current.saved.items.find(i=>i.id===item.id);assert.ok(n);assert.equal(n.quantity,item.quantity);if(item.cell)assert.deepEqual(n.cell,{x:item.cell.x,y:item.cell.y*3});}
  for(const s of old.legacy.sites){const n=current.saved.sites.find(i=>i.type===s.type);assert.ok(n);assert.equal(n.status,s.status);assert.equal(n.progress,s.progress);assert.equal(n.harvestCount,s.harvestCount);assert.deepEqual(n.crop,s.crop);assert.equal(n.cell.y,s.cell.y*3);}
- await page.locator("[data-calico-direct-toggle]").tap();await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.direct&&Math.abs(q.camera.zoom-1.35)<1e-6;});await page.screenshot({path:new URL("R1-phone-square-deck.png",out).pathname});
+ await page.locator("[data-calico-direct-toggle]").tap();await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.direct&&Math.abs(q.camera.zoom-1.35)<1e-6;});
+ const cargoTarget=await page.evaluate(()=>{
+  const deck=window.BCMCalicoLivingQA();
+  return deck.cells.find(c=>c.room==="cargo"&&c.x===5&&c.y===17*deck.rowScale)?.screen;
+ });
+ assert.ok(cargoTarget&&cargoTarget.x>=0&&cargoTarget.x<375&&cargoTarget.y>=0&&cargoTarget.y<812,`Cargo target visible in portrait overview: ${JSON.stringify(cargoTarget)}`);
+ await page.screenshot({path:fileURLToPath(new URL("R1-phone-square-deck.png",out))});
  await open();const repeated=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),old.key);assert.equal(repeated.rowScale,current.saved.rowScale);assert.deepEqual(repeated.items,current.saved.items,"second load must not move stock");assert.equal(repeated.sites.length,current.saved.sites.length);
  for(const site of current.saved.sites){const again=repeated.sites.find(s=>s.id===site.id);assert.ok(again);const {crop:a,...rest}=again,{crop:b,...prior}=site;assert.deepEqual(rest,prior,"second load must not remigrate building");if(b){assert.equal(a.seed,b.seed);assert.equal(a.watered,b.watered);assert.ok(a.elapsed>=b.elapsed&&a.carbon>=b.carbon,"crop carries forward active growth");}else assert.equal(a,null);}
  assert.deepEqual(errors,[]);Object.assign(report,{status:"PASS",fit:current.fit,cells:current.q.cells.length,paths:current.paths,stock:current.q.stock,migrated:current.saved,errors});

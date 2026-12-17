@@ -6,7 +6,8 @@ const {chromium}=createRequire(new URL("../tools/minisim-qa/package.json",import
 const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
 const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,executablePath:process.env.BCM_QA_CHROMIUM_EXECUTABLE||undefined,args:["--enable-unsafe-swiftshader"]});
 try{
-  for(const phone of [false,true]){
+  const device=process.env.BCM_QA_CALICO_DEVICE;
+  for(const phone of device==="phone"?[true]:device==="desktop"?[false]:[false,true]){
     const page=await browser.newPage(phone?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:820}});
     const errors=[];let lastMetrics=null;page.on("pageerror",e=>errors.push(e.message));page.on("crash",()=>console.error("Calico renderer crashed",phone?"phone":"desktop",lastMetrics));page.setDefaultTimeout(60000);
     await page.addInitScript(()=>{
@@ -55,11 +56,17 @@ try{
     const overview=await page.evaluate(()=>window.BCMCalicoLivingQA());
     const target=overview.cells.find(c=>c.room==="cargo"&&c.x===5&&c.y===17*overview.rowScale);
     const tap=p=>phone?page.touchscreen.tap(p.x,p.y):page.mouse.click(p.x,p.y);
-    assert.ok(target.screen.x>=0&&target.screen.x<vp.width&&target.screen.y>=0&&target.screen.y<vp.height,"cargo target visible in colony overview");
+    assert.ok(target.screen.x>=0&&target.screen.x<vp.width&&target.screen.y>=0&&target.screen.y<vp.height,`Cargo target visible in colony overview: ${JSON.stringify({target:target.screen,camera:overview.camera,viewport:vp})}`);
     await tap(overview.actors.find(p=>p.id===a.id).screen);await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.selected[0]===id,a.id);
     await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.gridVisible===true);
+    const hit=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.hasAttribute("data-calico-living-canvas"),target.screen);
+    assert.ok(hit,`Cargo cell is directly touchable: ${JSON.stringify(target.screen)}`);
     await tap(target.screen);
-    await page.waitForFunction(({id,x,y})=>window.BCMCalicoLivingQA()?.actors.some(a=>a.id===id&&a.cell.x===x&&a.cell.y===y&&!a.moving),{id:a.id,x:target.x,y:target.y},{timeout:30000});
+    await page.waitForFunction(({id,x,y})=>window.BCMCalicoLivingQA()?.actors.some(a=>a.id===id&&a.cell.x===x&&a.cell.y===y&&!a.moving),{id:a.id,x:target.x,y:target.y},{timeout:60000}).catch(async error=>{
+      const state=await page.evaluate(()=>window.BCMCalicoLivingQA());
+      console.error("Cargo approach",JSON.stringify({target,crew:state.actors.find(actor=>actor.id===a.id),job:state.jobs.find(job=>job.id===a.id),selected:state.selected}));
+      throw error;
+    });
     assert.deepEqual(errors,[]);
     const atCargo=await page.evaluate(()=>window.BCMCalicoLivingQA());
     const item=atCargo.items.find(i=>i.id==="crate-1");assert.ok(item&&item.carriedBy===null);
