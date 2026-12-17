@@ -1392,7 +1392,8 @@
         models.set(actor.id,{pivot,mesh,headAnchor:crewHeadAnchor(T,body),carrySocket,bodyHeight:1.55*spec.height/1.78,label,baseScale:mesh.scale.x,joints,phase:0,stride:0,profile:window.BCMCrewRig?.rigProfile(species,profile?.sex)});
       }
       canvas.dataset.crewModels=String(models.size);
-      let turnPressed=false,heroAct=()=>false,padBuild=null,buildType=null,planCell=null,planSlot=0,planRefresh=0,buildIndex=0,direct=true,followId=null,manualActor=null,modePressed=false,repairPressed=false,repairOrder=null;
+      let turnPressed=false,heroAct=()=>false,padBuild=null,buildType=null,planCell=null,planSlot=0,planRefresh=0,buildIndex=0,direct=true,followId=null,modePressed=false,repairPressed=false,repairOrder=null;
+      const manualActors=[null,null];
       let touchAxis=[0,0],touchPointer=null,viewTurn=null,doorTrack=null,doorRoom=null;
       const transition=window.BCMSceneTransition,reduced=()=>!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       const keys=new Set(),motionKeys=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight"]);
@@ -1403,7 +1404,7 @@
       roomTitle.hidden=true;viewport.append(roomTitle);
       function setDirect(on){
         recentre();
-        direct=on;followId=null;manualActor=null;keys.clear();touchAxis=[0,0];touchPointer=null;touchPad.hidden=!direct;lastRoom=null;roomTitle.hidden=true;
+        direct=on;followId=null;manualActors.fill(null);keys.clear();touchAxis=[0,0];touchPointer=null;touchPad.hidden=!direct;lastRoom=null;roomTitle.hidden=true;
         controlButton.textContent=direct?"Герой · R3":"Колония · R3";
         controlButton.setAttribute("aria-pressed",String(direct));
         if(direct&&!selected[0])selected[0]=actors.find(a=>a.id!==selected[1])?.id??null;
@@ -1433,18 +1434,22 @@
         keys.add(e.code);
       }
       function keyUp(e){if(!keys.has(e.code))return;keys.delete(e.code);e.preventDefault();e.stopImmediatePropagation();}
-      const clearKeys=()=>{keys.clear();touchAxis=[0,0];touchPointer=null;manualActor=null;};
+      const clearKeys=()=>{keys.clear();touchAxis=[0,0];touchPointer=null;manualActors.fill(null);};
       keyboardInput=keyDown;document.addEventListener("keyup",keyUp,true);
       window.addEventListener("blur",clearKeys);document.addEventListener("visibilitychange",clearKeys);
       const releaseInput=release;release=()=>{keyboardInput=null;document.removeEventListener("keyup",keyUp,true);window.removeEventListener("blur",clearKeys);document.removeEventListener("visibilitychange",clearKeys);controlButton.onclick=null;releaseInput?.();};
       function steer(slot,x,y){
         [x,y]=screenToDeck(x,y);
-        if(!deck.manualDirection(x,y)){manualActor=null;return;}
+        if(!deck.manualDirection(x,y)){manualActors[slot]=null;return;}
         let a=actors.find(a=>a.id===selected[slot]);
         if(!a){a=actors.find(a=>a.id!==selected[1-slot]);if(a)selected[slot]=a.id;}
         if(!a)return;
-        followId=a.id;a.restingBunk=null;
-        if(manualActor!==a.id){repairOrder=null;construction.cancel(a);transport.cancel(a);manualActor=a.id;}
+        if(slot===0)followId=a.id;
+        a.restingBunk=null;
+        if(manualActors[slot]!==a.id){
+          if(repairOrder?.actor===a)repairOrder=null;
+          construction.cancel(a);transport.cancel(a);manualActors[slot]=a.id;
+        }
         a.face=Math.abs(x)>=Math.abs(y)?[Math.sign(x),0]:[0,Math.sign(y)];
         if(!a.moving&&transport.manualStep(a,x,y))status.textContent=(models.get(a.id)?.label.textContent||a.id)+" · прямое управление";
       }
@@ -2036,10 +2041,10 @@
           if(near&&transport.orderPickup(a,near)){status.textContent="";return true;}
           return false;
         };
-        const rawPad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected);
+        const [rawPad,secondPad]=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected);
         // X boarded from Warp; Y boarded from strategy. Do not replay that
         // held edge as an immediate Hold entry or build order on the deck.
-        if(!padEntryArmed&&window.BCMSceneTransition?.neutralPad(rawPad)!==false)padEntryArmed=true;
+        if(!padEntryArmed&&[rawPad,secondPad].every(p=>window.BCMSceneTransition?.neutralPad(p)!==false))padEntryArmed=true;
         const pad=padEntryArmed?rawPad:null,slot=window.BCMMiniSimSession?.mode==="multi"?1:0;
         const repair=!!pad?.buttons[2]?.pressed;
         if(repair&&!repairPressed&&buildMenu.hidden&&!buildType){
@@ -2055,7 +2060,11 @@
         if(direct&&buildMenu.hidden){
           const k=keyboardAxis(),keyboard=deck.manualDirection(...k);
           const local=keyboard?k:touchPointer!==null?touchAxis:null;
-          steer(local?0:slot,local?local[0]:Number(pad?.axes[0])||0,local?local[1]:Number(pad?.axes[1])||0);
+          const twoPads=slot===1&&pad&&secondPad;
+          const playerOne=slot===0||twoPads?pad:null;
+          const playerTwo=slot===1?(twoPads?secondPad:pad):null;
+          steer(0,...(local||[Number(playerOne?.axes[0])||0,Number(playerOne?.axes[1])||0]));
+          steer(1,Number(playerTwo?.axes[0])||0,Number(playerTwo?.axes[1])||0);
         }
         const shifted=transport.drift(elapsed,damage);
         if(shifted)status.textContent="Разгерметизация · груз смещён: "+shifted;
