@@ -971,3 +971,4 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 2026-12-17 — Dr GPT — 0.17.492 T3 cargo acceptance: use the real colony toggle and fresh visible cargo coordinates for mouse/touch, keep physical cargo and water checks and pad direct walk. Fresh Chromium pending.
 
 - 2026-12-17 — Dr GPT — 0.17.493 V1 visible turn samples exactly one true half-angle frame in either direction even under dropped frames, then resumes elapsed clock. Reduced motion untouched. Browser capture now demands exactly 0.5 and stores the rendered canvas. Chromium pending.
+- 17.12 06:40 liaison: GPT сдал 0.17.491 8b698ae9, .492 ee473c62, .493 7c26a673 (37/37 локально, CI .479 15/23); главная сессия .494 d7d4952b. Отправлено колесо (6.2 Sol · Средний): хвосты — PNG середины V1, C5/T4 телефон/геймпад, браузерная приёмка .485–.493, Tower→First Planet, CI .479; далее спицы §4; hull-dive.js не трогать.
