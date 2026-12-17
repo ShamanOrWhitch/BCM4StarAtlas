@@ -1265,6 +1265,7 @@
       const roster=session.roster(),crew=session.voyage().crew;
       if(!actors)actors=deck.createWalkCrew(roster.map(p=>({...p,room:crew[p.id]?.at||p.room})));
       if(!grid){
+        deck.configureSystemProps([...savedSites.flatMap(s=>s.cells),...items.filter(i=>i.cell).map(i=>i.cell),...actors.map(a=>a.cell)],savedSites.flatMap(s=>s.cells));
         const restoredGrid=live.createGrid(actors);builds.restoreSites(restoredGrid,items,savedSites);grid=restoredGrid;if(migrated){saveItems();migrated=false;}
         for(const a of actors)if(builds.isOccupied(grid,a.cell)){
           const cell=deck.WALK_CELLS.find(c=>c.room===a.cell.room&&!c.door&&!cargo.fixedBlocked(c)&&!builds.isOccupied(grid,c)&&!actors.some(other=>other!==a&&other.cell===c));
@@ -1278,7 +1279,7 @@
         const text=Object.entries(transport.stock()).map(([k,n])=>names[k]+": "+n).join(" · ");if(inventory.textContent!==text)inventory.textContent=text;
       }
       showStock();
-      const props=[],propAssets=new Map();
+      const props=[],propAssets=new Map(),systemWearTint=new T.Color(0xff4935);
       const physicalProp=item=>{
         const kind=deck.cargoVisual(item),spec=deck.CARGO_VISUALS[kind];
         return {item,room:item.cell?deck.walkCell(item.cell.x,item.cell.y)?.room:null,x:item.cell?.x??5,y:item.cell?.y??deck.deckRow(16),kind,file:spec.file||"procedural:"+kind,assetKey:spec.file||kind};
@@ -1622,6 +1623,11 @@
       const ring=(color)=>{const m=new T.Mesh(new T.RingGeometry(.30,.39,32),new T.MeshBasicMaterial({color,side:T.DoubleSide}));m.rotation.x=-Math.PI/2;m.visible=false;scene.add(m);return m;};
       const rings=[ring(0xffe0a1),ring(0x72e7ff)],cursor=ring(0x80ddff);
       const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),-deckY);
+      function usePump(actor,prop){
+        if(!actor||prop?.system!=="pump"||actor.restingBunk||actor.moving||actor.carrying||construction.job(actor)||transport.task(actor)||Math.abs(actor.cell.x-prop.x)+Math.abs(actor.cell.y-prop.y)>1)return false;
+        const D=host.damage(session.shipId);if(!D||D.crewSurvival?.(actor.id)?.incapacitated)return false;
+        return D.setEquipment("pump",!D.ship().equipment.pump);
+      }
       function useBunk(actor,site){
         if(!actor||!site||site.type!=="bunk"||site.status!=="built"||actor.moving||actor.carrying||construction.job(actor)||transport.task(actor))return false;
         if(actor.restingBunk===site.id){actor.restingBunk=null;return true;}
@@ -1680,6 +1686,8 @@
           if(!actor){status.textContent="Выбери свободного Crew";return;}
           showPlan(cell,slot);return;
         }
+        const pump=cell&&props.find(p=>p.system==="pump"&&p.x===cell.x&&p.y===cell.y);
+        if(pump&&usePump(actor,pump))return;
         const site=cell&&grid.sites.find(s=>s.cells.some(c=>c.x===cell.x&&c.y===cell.y));
         if(actor&&site?.type==="bunk"&&site.status==="built"){useBunk(actor,site);return;}
         if(actor&&site?.type==="rack"&&site.status==="built"){
@@ -1904,7 +1912,7 @@
         const rect=canvas.getBoundingClientRect();
         if(!staticQA)staticQA=computeStaticQA();
         let liveMeshes=0;scene.traverse(o=>{if(o.isMesh)liveMeshes++;});
-        lastSnapshot={transition:viewTurn?{id:viewTurn.track.point.id,from:viewTurn.track.point.from,to:viewTurn.track.point.to}:null,direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const model=models.get(a.id),frame=projectedFrame(model.mesh),head=screen(model.headAnchor.getWorldPosition(new T.Vector3()));return {head, labelAnchor:{x:rect.left+parseFloat(model.label.style.left),y:rect.top+parseFloat(model.label.style.top)},id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,carrying:a.carrying?.id??null,restingBunk:a.restingBunk??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot})=>({room,file,x,y,frame:projectedFrame(pivot)})),
+        lastSnapshot={transition:viewTurn?{id:viewTurn.track.point.id,from:viewTurn.track.point.from,to:viewTurn.track.point.to}:null,direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const model=models.get(a.id),frame=projectedFrame(model.mesh),head=screen(model.headAnchor.getWorldPosition(new T.Vector3()));return {head, labelAnchor:{x:rect.left+parseFloat(model.label.style.left),y:rect.top+parseFloat(model.label.style.top)},id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,carrying:a.carrying?.id??null,restingBunk:a.restingBunk??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot,system,systemVisual})=>({room,file,x,y,system,systemVisual,frame:projectedFrame(pivot)})),
           items:props.filter(p=>p.item).map(p=>{const b=projectedFrame(p.pivot);return {...p.item,visual:p.kind,model:p.file||"procedural:"+p.kind,modelSize:p.modelSize,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
           ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),filterScreen:screen(g.filter.position),filterColor:g.filter.material.color.getHex(),filter:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFilterStatus?.(g.index),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
@@ -2005,8 +2013,10 @@
           if(buildType){if(planCell)confirmPlan.click();return true;}
           const a=heroNow;if(!a||a.moving)return false;
           const fc=frontOf(a);
+          const pump=props.find(p=>p.system==="pump"&&Math.abs(p.x-a.cell.x)+Math.abs(p.y-a.cell.y)<=1);
           const bunk=grid.sites.find(s=>s.type==="bunk"&&s.status==="built"&&(s.id===a.restingBunk||s.cells.some(c=>Math.abs(c.x-a.cell.x)+Math.abs(c.y-a.cell.y)<=1)));
           if(bunk&&useBunk(a,bunk))return true;
+          if(pump&&usePump(a,pump))return true;
           if(a.carrying){
             if(fc&&transport.orderDelivery(a,fc)){status.textContent="";return true;}
             return false;
@@ -2089,6 +2099,20 @@
         }
         if(hero?.cell?.room&&hero.cell.room!==lastRoom){lastRoom=hero.cell.room;roomTitle.textContent=roomNames[lastRoom]||lastRoom;roomUntil=now+1500;roomTitle.hidden=false;}
         if(now>=roomUntil)roomTitle.hidden=true;
+        // Model state uses the same physical damage and power as the side view.
+        for(const p of props){
+          if(!["pump","shields"].includes(p.system))continue;
+          const part=damage?.part(p.system);if(!part)continue;
+          const on=p.system==="pump"?damage.ship().equipment.pump:true,condition=part.condition/100,
+            tripped=!!damage.breakerStatus(p.system)?.tripped,power=p.system==="pump"?damage.equipmentPower("pump"):damage.systemPower("shields");
+          p.systemVisual={on,condition,tripped,power};
+          const brightness=(on&&power>0?1:.43)*(tripped&&Math.sin(now*.012)<0?.38:1);
+          p.body.traverse(o=>{if(!o.isMesh||!o.material?.color)return;
+            const m=o.material;if(!o.userData.systemColor)o.userData.systemColor=m.color.clone();
+            m.color.copy(o.userData.systemColor).lerp(systemWearTint,1-condition).multiplyScalar(brightness);
+          });
+          p.body.scale.y=p.system==="pump"&&on&&power>0?1+Math.sin(now*.014)*.05:1;
+        }
         syncSites();
         if(planCell&&now>=planRefresh){syncPlan();planRefresh=now+250;}
         gridLines.visible=!!buildType||(!direct&&selected.some(Boolean));

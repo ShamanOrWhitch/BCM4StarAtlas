@@ -59,3 +59,19 @@ test("the side view is a cut through one side: rooms in deck order, systems on t
   assert.equal(D.holdSideOf({x:1,y:6}),"port");assert.equal(D.holdSideOf({x:9,y:6}),"starboard");assert.equal(D.holdSideOf({x:5,y:2}),null);
   assert.equal(D.SYSTEM_SIDE.gun,"starboard");assert.equal(D.SYSTEM_SIDE.engine,"port");
 });
+
+test("R4 existing pump and shield GLBs occupy free measured cells without invalidating saved sites",()=>{
+ const fit=D.refineDeckFit({originX:0,originZ:0,cellX:1,cellZ:3}),sample=()=>({minX:-6,maxX:6});
+ try{
+  D.configureDeckSection(fit,sample);
+  const reserved=[{x:1,y:14},{x:10,y:32}];D.configureSystemProps(reserved);
+  const pump=C.fixedProps.find(p=>p.system==="pump"),shield=C.fixedProps.find(p=>p.system==="shields");
+  for(const p of [pump,shield]){
+   assert.ok(p&&exists(p.file));assert.equal(D.walkCell(p.x,p.y).room,p.room);
+   assert.ok(!reserved.some(c=>c.x===p.x&&c.y===p.y));assert.ok(C.fixedBlocked(p));assert.ok(Number.isFinite(C.holdCellX(p)));
+   assert.ok(D.walkPath(D.roomCell(p.room),D.roomCell("bridge"),C.fixedBlocked));
+  }
+  assert.equal(D.holdSideOf(pump),"port");assert.equal(D.holdSideOf(shield),"starboard");
+  assert.notEqual(pump.file,shield.file);
+ }finally{D.configureDeckSection(null,null);}
+});

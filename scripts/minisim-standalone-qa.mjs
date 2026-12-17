@@ -260,6 +260,7 @@ const childCode = await new Promise((resolveExit) => {
 const childReports = new Map([
   ["scripts/calico-bunk-probe.mjs", ".qa-artifacts/calico-bunk/report.json"],
   ["scripts/calico-grid-migration-probe.mjs", ".qa-artifacts/calico-grid/report.json"],
+  ["scripts/calico-systems-probe.mjs", ".qa-artifacts/calico-systems/report.json"],
   ["scripts/calico-entry-return-probe.mjs", ".qa-artifacts/calico-entry-return/report.json"],
   ["scripts/station-lod-visual-probe.mjs", ".qa-artifacts/station-lod/report.json"],
   ["scripts/calico-duct-valve-probe.mjs", ".qa-artifacts/calico-ducts/report.json"],

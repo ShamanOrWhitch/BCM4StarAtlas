@@ -174,7 +174,7 @@
     return c.x<5?"port":"starboard";
   }
   function onHoldSide(cell,side){const s=holdSideOf(cell);return !side||!s||s===side;}
-  // Systems by side, from where their object stands on the deck; pump and shields have no deck object yet.
+  // Systems by side, from where their object stands on the deck; pump and shields share their physical deck objects.
   const SYSTEM_SIDE=Object.freeze({helm:null,radar:null,gun:"starboard",shields:"starboard",engine:"port",life:"port",pump:"port"});
   function holdDressing(index){return HOLD_SECTIONS[index]||null;}
   function roomDressing(room){return ROOM_DRESSING[room]||ROOM_DRESSING.corridor;}
@@ -391,6 +391,7 @@
     bunk:DP+"bunk_bed.glb",shelf:DP+"shelf_storage.glb",
     turret:DP+"turret_post.glb",rack:DP+"weapon_rack.glb",
     reactor:DP+"reactor_crystal.glb",barrel:DP+"barrel_water.glb",
+    pump:DP+"water_filter.glb",shields:DP+"radar.glb",
     workbench:DP+"workbench.glb",scrap:DP+"scrap_pile.glb",
     steel:DP+"crate_steel.glb",rusted:DP+"crate_rusted.glb"
   });
@@ -428,7 +429,26 @@
     ["cargo",1,17,"steel",null],["cargo",9,18,"rusted",null]
   ].map(([room,x,y,kind,system])=>Object.freeze({room,x,y,kind,system,file:DECK_PROP_FILES[kind]})));
   const refinedProps=Object.freeze(DECK_PROPS.map(p=>Object.freeze({...p,y:p.y*3})));
-  function deckProps(){return rowScale===1?DECK_PROPS:refinedProps;}
+  let fittedProps=refinedProps;
+  // Two existing authored GLBs, repurposed as working system housings.
+  // Never invalidate an owner's construction/cargo save when adding systems.
+  function configureSystemProps(occupied=[],siteCells=[]){
+    if(rowScale!==3)return DECK_PROPS;
+    const result=[...refinedProps],taken=new Set(occupied.map(c=>walkKey(c.x,c.y))),built=new Set(siteCells.map(c=>walkKey(c.x,c.y)));
+    for(const [room,x,y,system] of [["medbay",1,14,"pump"],["workshop",10,32,"shields"]]){
+      const blocked=c=>result.some(p=>p.x===c.x&&p.y===c.y);
+      const candidates=WALK_CELLS.filter(c=>c.room===room&&!c.door&&!taken.has(walkKey(c.x,c.y))&&!blocked(c))
+        .sort((a,b)=>Math.abs(a.x-x)+Math.abs(a.y-y)-Math.abs(b.x-x)-Math.abs(b.y-y));
+      const c=candidates.find(c=>{
+        const impassable=p=>blocked(p)||built.has(walkKey(p.x,p.y));
+        const neighbours=[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>walkCell(c.x+dx,c.y+dy)).filter(p=>p&&!impassable(p));
+        return neighbours.length>0&&neighbours.every(p=>walkPath(neighbours[0],p,n=>impassable(n)||n===c));
+      });
+      if(c)result.push(Object.freeze({room,x:c.x,y:c.y,kind:system,system,file:DECK_PROP_FILES[system]}));
+    }
+    fittedProps=Object.freeze(result);return fittedProps;
+  }
+  function deckProps(){return rowScale===1?DECK_PROPS:fittedProps;}
   function propBlocked(cell){return deckProps().some(p=>p.x===cell.x&&p.y===cell.y);}
   function livingCameraSpan(width,height,deckWidth,deckDepth){
     const aspect=Math.max(.1,width/Math.max(1,height));
@@ -517,7 +537,7 @@
   root.BCMCalicoDeckCore = Object.freeze({
     DECK_FINISH,ROOM_DRESSING,HOLD_SECTIONS,holdDressing,roomDressing,roomTileUV,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,pressureArrow,
     HOLD_SIDES,holdY,holdSideOf,onHoldSide,SYSTEM_SIDE,get DECK_PROPS(){return deckProps();},DECK_PROP_FILES,BUILD_PROP_FILES,buildPropFile,CARGO_VISUALS,cargoVisual,propBlocked,livingCameraSpan,crewScreenScale,
-    WALK_W,get WALK_H(){return WALK_H*rowScale;},WALK_ROOMS,get WALK_DOORS(){return WALK_DOORS.map(([x,y])=>[x,deckRow(y)]);},get rowScale(){return rowScale;},deckRow,legacyRow,legacyCell,refineDeckFit,migratePhysicalDeck,get WALK_CELLS(){return WALK_CELLS;},sectionRoomCells,configureDeckSection,walkCell,roomCell,compartment,compartmentDamage,holdReturnCell,hatchIndex,passageOpen,walkPath,createWalkCrew,followedActor,manualDirection,manualStep,orderWalk,stepWalk,
+    WALK_W,get WALK_H(){return WALK_H*rowScale;},WALK_ROOMS,get WALK_DOORS(){return WALK_DOORS.map(([x,y])=>[x,deckRow(y)]);},get rowScale(){return rowScale;},deckRow,legacyRow,legacyCell,refineDeckFit,migratePhysicalDeck,configureSystemProps,get WALK_CELLS(){return WALK_CELLS;},sectionRoomCells,configureDeckSection,walkCell,roomCell,compartment,compartmentDamage,holdReturnCell,hatchIndex,passageOpen,walkPath,createWalkCrew,followedActor,manualDirection,manualStep,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare
   });
 })(typeof window !== "undefined" ? window : globalThis);
