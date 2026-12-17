@@ -35,12 +35,30 @@
   function reveal(frame,label){
     if(!frame||!root.document?.body||root.matchMedia?.("(prefers-reduced-motion: reduce)").matches)return;
     const cover=root.document.createElement("div");cover.dataset.bcmSceneReveal="";
-    cover.style.cssText="position:fixed;inset:0;z-index:1000990;pointer-events:none;overflow:hidden;";
+    cover.style.cssText="position:fixed;inset:0;z-index:2147482001;pointer-events:none;overflow:hidden;";
     frame.style.cssText="display:block;width:100%;height:100%;object-fit:cover;";
     const title=root.document.createElement("div");title.textContent=label;title.style.cssText="position:absolute;top:18%;left:50%;transform:translateX(-50%);padding:8px 18px;background:#07131cdd;color:#e0f5ff;font:700 18px Rajdhani,sans-serif;text-align:center;border-radius:8px;";
     cover.append(frame,title);root.document.body.append(cover);
     const animation=cover.animate?.([{opacity:1},{opacity:0}],{duration:240,easing:"ease-out",fill:"forwards"});
     if(animation)animation.finished.then(()=>cover.remove(),()=>cover.remove());else cover.remove();
   }
-  root.BCMSceneTransition=Object.freeze({point,track,sample,capture,reveal,views,duration});
+  // Retain the origin instead of cancelling/reopening its navigation.
+  // The lease restores exactly the prior input/visibility state once.
+  function claimOrigin(node,releasePause=()=>{}){
+    const old=node?.inert,flag=node?.hasAttribute("data-bcm-deck-underlay");
+    if(node){node.inert=true;node.setAttribute("data-bcm-deck-underlay","");}
+    let active=true;
+    return Object.freeze({release(){if(!active)return false;active=false;
+      if(node){node.inert=old;if(!flag)node.removeAttribute("data-bcm-deck-underlay");}
+      releasePause();return true;
+    }});
+  }
+  function neutralPad(pad){return !pad?.buttons?.some(b=>b?.pressed||b?.value>.5);}
+  function enterPanel(node,label){
+    if(!node)return;
+    if(label)node.setAttribute("aria-label",label);
+    if(root.matchMedia?.("(prefers-reduced-motion: reduce)").matches)return;
+    node.animate?.([{opacity:.45,transform:"scale(.985)"},{opacity:1,transform:"scale(1)"}],{duration:240,easing:"ease-out"});
+  }
+  root.BCMSceneTransition=Object.freeze({point,track,sample,capture,reveal,claimOrigin,enterPanel,neutralPad,views,duration});
 })(typeof window!=="undefined"?window:globalThis);

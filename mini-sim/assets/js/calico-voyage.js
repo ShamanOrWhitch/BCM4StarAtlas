@@ -1608,7 +1608,7 @@
       let hoverPoint=null;
       canvas.addEventListener("pointermove",e=>{if(e.pointerType!=="touch")hoverPoint={x:e.clientX,y:e.clientY};});
       canvas.addEventListener("pointerleave",()=>{hoverPoint=null;});
-      let cx=.5,cy=.5,cameraX=originX,cameraZ=originZ,cameraZoom=1,baseSpan=10,pressed=false,backPressed=false,startPressed=false,yPressed=false,navPressed=false,last=0,sw=0,sh=0;
+      let cx=.5,cy=.5,cameraX=originX,cameraZ=originZ,cameraZoom=1,baseSpan=10,pressed=false,backPressed=false,viewPressed=false,startPressed=false,yPressed=false,navPressed=false,padEntryArmed=false,last=0,sw=0,sh=0;
       const repairMarkers=deck.HOLD_SECTIONS.map((section,index)=>{
         const marker=document.createElement("button");marker.type="button";marker.className="calico-repair-marker";marker.dataset.calicoRepairRoom=String(index);marker.hidden=true;
         marker.onclick=()=>requestRepair(index,0);viewport.append(marker);
@@ -1828,7 +1828,11 @@
             if(arrow.visible)gate.flowArrow.rotation.set(arrow.x,0,arrow.z);
           }
         }
-        const pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected),slot=window.BCMMiniSimSession?.mode==="multi"?1:0;
+        const rawPad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected);
+        // X boarded from Warp; Y boarded from strategy. Do not replay that
+        // held edge as an immediate Hold entry or build order on the deck.
+        if(!padEntryArmed&&window.BCMSceneTransition?.neutralPad(rawPad)!==false)padEntryArmed=true;
+        const pad=padEntryArmed?rawPad:null,slot=window.BCMMiniSimSession?.mode==="multi"?1:0;
         const repair=!!pad?.buttons[2]?.pressed;
         if(repair&&!repairPressed&&buildMenu.hidden&&!buildType){
           const a=actors.find(a=>a.id===selected[slot])||actors.find(a=>a.id===selected[0]);
@@ -1920,9 +1924,10 @@
           const nav=(pad.buttons[15]?.pressed||pad.buttons[13]?.pressed||axis(1)>.5)?1:(pad.buttons[14]?.pressed||pad.buttons[12]?.pressed||axis(1)<-.5)?-1:0;
           if(!buildMenu.hidden&&nav&&!navPressed){buildIndex=(buildIndex+nav+buildOptions.length)%buildOptions.length;buildOptions[buildIndex].focus({preventScroll:true});}
           navPressed=!!nav;
+          const view=!!pad.buttons[8]?.pressed;if(view&&!viewPressed){viewPressed=view;hooks.close?.();return;}viewPressed=view;
           const back=!!pad.buttons[1]?.pressed;if(back&&!backPressed){
             if(buildType||!buildMenu.hidden){clearPlan();buildType=null;buildMenu.hidden=true;canvas.focus({preventScroll:true});}
-            else {const a=actors.find(a=>a.id===selected[slot]);if(a){construction.cancel(a);transport.cancel(a);}if(direct)setDirect(false);else selected[slot]=null;menu.blur();}
+            else {const a=actors.find(a=>a.id===selected[slot]);if(!a&&!direct){hooks.close?.();return;}if(a){construction.cancel(a);transport.cancel(a);}if(direct)setDirect(false);else selected[slot]=null;menu.blur();}
             status.textContent="Приказ отменён";
           }backPressed=back;
           const down=!!pad.buttons[0]?.pressed;if(down&&!pressed){
@@ -1932,7 +1937,7 @@
             else if(document.activeElement===buildButton){toggleBuild();}
             else if(!direct){const r=canvas.getBoundingClientRect();pick(r.left+cx*r.width,r.top+cy*r.height,slot);}
           }pressed=down;
-        }else{pressed=false;backPressed=false;startPressed=false;yPressed=false;navPressed=false;cursor.visible=false;}
+        }else{pressed=false;backPressed=false;viewPressed=false;startPressed=false;yPressed=false;navPressed=false;cursor.visible=false;}
         // A neutral, still dark tint lets the authored plate pattern read
         // instead of multiplying it by the near-black procedural fallback.
         const floorTint=floorMat.map?0x50575c:finish.floor;

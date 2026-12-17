@@ -157,11 +157,15 @@ try {
   console.log("[calico] Reopen from Warp");
   await page.keyboard.press("v");
   await page.locator(".bcm-warp-overlay:not([hidden])").waitFor();
-  await page.locator('[data-calico-entry="warp"]').click();
+  const beforeMap=await page.evaluate(()=>window.BCMDeepSpaceWarpState());
+  await page.locator('[data-calico-entry="warp"]:visible').click();
   await deck.waitFor();
-  assert.equal(await page.evaluate(() => document.querySelector(".bcm-warp-overlay").hidden), true);
+  assert.equal(await page.evaluate(()=>{const m=document.querySelector(".bcm-warp-overlay");return !m.hidden&&m.inert&&m.hasAttribute("data-bcm-deck-underlay");}),true,"map retained but its input and visual hidden");
+  assert.deepEqual(await page.evaluate(()=>window.BCMDeepSpaceWarpState()),beforeMap);
   await deck.locator("[data-calico-close]").click();
   await deck.waitFor({ state: "hidden" });
+  await page.waitForFunction(()=>{const m=document.querySelector(".bcm-warp-overlay");return !m.hidden&&!m.inert&&!m.hasAttribute("data-bcm-deck-underlay");});
+  assert.deepEqual(await page.evaluate(()=>window.BCMDeepSpaceWarpState()),beforeMap,"return to same map rather than cockpit");
   assert.equal(await page.evaluate(() => window.BCMiniSimAPI.getRuntime().running), true);
   assert.deepEqual(errors, []);
 

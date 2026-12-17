@@ -250,10 +250,12 @@ function firstDeckFixture(source,check){
  const a=start>=0?start:old;
  const b=source.indexOf("    if (network) connect();",a);
  check(a>=0&&b>a,"actual entry selection");
- const entry=new Function("network","living","dialog","showTab",source.slice(a,b));
+ const entry=new Function("network","living","dialog","showTab","source","transition","shipForVoyage",source.slice(a,b));
  for(const network of [false,true])for(const living of [null,{}]){
   let surface,mode;
-  entry(network,living,{show(){mode="plain";},showModal(){mode="modal";}},tab=>surface=tab);
+  const dialog={dataset:{},show(){mode="plain";},showModal(){mode="modal";}};
+  entry(network,living,dialog,tab=>surface=tab,"warp",null,()=>({name:"Calico"}));
+  if(!network)check(dialog.dataset.calicoOrigin==="warp","retains entry origin");
   check(surface===(network?"fit":"living")&&mode===(network?"modal":"plain"),"entry never falls back to menu");
  }
 }

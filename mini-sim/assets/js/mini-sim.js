@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.476",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.477",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.476",
+      title: "SPACE LABYRINTH — 0.17.477",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -1912,13 +1912,18 @@
 
   function pollGamepadMenu() {
     // The non-modal living deck owns the pad, not the menu behind it.
-    if(document.querySelector("dialog[data-calico-deck].bcm-calico-living-open[open]")){
-      gamepadMenuNav.container=null;gamepadMenuNav.previous=Object.create(null);return false;
+    if(document.querySelector("dialog[data-calico-deck][open], [data-bcm-deck-underlay]")){
+      gamepadMenuNav.container=null;gamepadMenuNav.previous=Object.create(null);gamepadMenuNav.deckRelease=true;return false;
     }
     if (!navigator.getGamepads) return false;
     let list; try { list = navigator.getGamepads(); } catch (e) { return false; }
     const gp = list && [...list].find((item) => item && item.connected);
-    if (!gp) { gamepadMenuNav.container = null; return false; }
+    if (!gp) { gamepadMenuNav.container = null;gamepadMenuNav.deckRelease=false;return false; }
+    if(gamepadMenuNav.deckRelease){
+      // A held Back/B from Calico must not also cancel the restored map.
+      if(gp.buttons?.some(b=>b?.pressed||b?.value>.5))return false;
+      gamepadMenuNav.deckRelease=false;
+    }
     const selectors = [
       ".bcm-warp-overlay:not([hidden]) .bcm-warp-map-view:not([hidden])",
       ".bcm-warp-overlay:not([hidden]) [data-tube-result]:not([hidden])",
@@ -1970,7 +1975,8 @@
     if (isWarpMapMenu && typeof window.BCMDeepSpaceWarpPadStep === "function") {
       // BUG-039 / BUG-025: on the Warp map the stick picks a sector on the map (north is up), A starts the
       // Warp, B cancels; LB / RB walk the remaining buttons (zoom, manual cell, cancel) one by one.
-      const lb = button(4), rb = button(5), prev = gamepadMenuNav.previous;
+      const lb = button(4), rb = button(5), board=button(2),prev = gamepadMenuNav.previous;
+      if(board&&!prev.board){const entry=menu.closest(".bcm-warp-overlay.is-map-only")?.querySelector("[data-calico-map-browse]")||menu.querySelector('[data-calico-entry="warp"]');if(entry){entry.click();return true;}}
       const dir = up ? [0, 1] : down ? [0, -1] : left ? [-1, 0] : right ? [1, 0] : null;
       const fresh = (up && !prev.up) || (down && !prev.down) || (left && !prev.left) || (right && !prev.right);
       if (dir && (fresh || now - gamepadMenuNav.lastMove > 420)) {
@@ -1990,7 +1996,7 @@
         if (c && typeof c.click === "function") c.click();
       }
       if (back && !prev.back) { const b = menu.querySelector("[data-warp-cancel], [data-warp-close]"); if (b && !b.disabled) b.click(); }
-      gamepadMenuNav.previous = { up, down, left, right, confirm, back, lb, rb }; return true;
+      gamepadMenuNav.previous = { up, down, left, right, confirm, back, lb, rb,board }; return true;
     }
     // Left / right on a focused list (the ship, a crew seat) pick its previous / next option instead of moving focus.
     const focusedList = choices[gamepadMenuNav.index];
@@ -6188,7 +6194,7 @@
   const tactics = { active:false, camera:null, focus:null, span:150, selected:null, target:null,
     waypoint:null, route:[], orders:[], appendOrder:false, approachId:null, followId:null,
     waiting:false, snapshot:null, sampled:0, button:null, panel:null, overlay:null, cursor:null,
-    padA:false, padB:false, padX:false, padL3:false, padRT:false, padBlocked:false, cameraReady:false, state:"", progress:0, best:Infinity, planAfter:0, drag:null, suppressClick:false };
+    padA:false, padB:false, padX:false, padY:false, padL3:false, padRT:false, padBlocked:false, cameraReady:false, state:"", progress:0, best:Infinity, planAfter:0, drag:null, suppressClick:false };
   function tacticalAvailable() {
     return running && !miniSimReleased && !settings.open && !transitionBusy && !externalPause &&
       !race.active && !root.classList.contains("bcm-warp-open") &&
@@ -6672,7 +6678,16 @@
   function tacticalPoll(dt,now) {
     let gp=null;
     try{gp=Array.from(navigator.getGamepads?.()||[]).find(g=>g&&g.connected);}catch(e){}
-    const on=n=>!!(gp?.buttons?.[n]?.pressed||gp?.buttons?.[n]?.value>.5), a=on(0), b=on(1), x=on(2), l3=on(10), rt=on(7);
+    const on=n=>!!(gp?.buttons?.[n]?.pressed||gp?.buttons?.[n]?.value>.5), a=on(0), b=on(1), x=on(2), y=on(3), l3=on(10), rt=on(7);
+    // Consume edges while Calico owns input; preserve tactical selection and
+    // route, rather than closing strategy because its flight clock is paused.
+    if(document.querySelector?.("dialog[data-calico-deck][open], [data-bcm-deck-underlay]")){
+      tactics.padA=a;tactics.padB=b;tactics.padX=x;tactics.padY=y;tactics.padL3=l3;tactics.padRT=rt;return;
+    }
+    if(tactics.active&&y&&!tactics.padY){
+      tactics.padY=true;const board=tactics.panel?.querySelector('[data-calico-entry="strategy"]');
+      if(board){board.click();return;}
+    }
     // R3 is already reserved by Hull Dive. B toggles strategy only in the flight context.
     if(b&&!tactics.padB)tacticalToggle();
     if(tactics.active && gp)for(let i=0;i<gp.buttons.length;i++)pad.prev[i]=on(i);
@@ -6704,7 +6719,7 @@
         if(x&&!tactics.padX)tacticalContextAction();
       }
     }
-    tactics.padA=a;tactics.padB=b;tactics.padX=x;tactics.padL3=l3;tactics.padRT=rt;
+    tactics.padA=a;tactics.padB=b;tactics.padX=x;tactics.padY=y;tactics.padL3=l3;tactics.padRT=rt;
   }
   function tacticalRender() {
     const cam=tactics.camera,rect=canvas.getBoundingClientRect(), aspect=(rect.width||1)/(rect.height||1);
@@ -7348,6 +7363,7 @@
       if (settings.open && e.target?.matches?.("input,textarea,select,[contenteditable=true]") && e.code !== "Escape") return;
       if(e.code==="KeyM" && !e.repeat && !e.target?.matches?.("input,textarea,select,[contenteditable=true]") && tacticalToggle()){e.preventDefault();return;}
       if(tactics.active){
+        if(e.code==="KeyK")return;
         if(e.code==="Escape"||e.code==="KeyV"||e.code==="KeyU"){tacticalClose();if(e.code==="Escape"){e.preventDefault();return;}}
         else {if(["KeyW","KeyA","KeyS","KeyD"].includes(e.code))keys[e.code]=true;e.preventDefault();return;}
       }
@@ -7695,6 +7711,13 @@
         ship.velocity.set(0, 0, 0);
         ship.angularVelocity.set(0, 0, 0);
       }
+    };
+    // Calico is a retained view, not Warp cancellation. Its lease restores
+    // the previous pause state without erasing tactical orders or velocity.
+    window.BCMiniSimAPI.claimDeckPause = () => {
+      const before=externalPause;let active=true;
+      externalPause=true;clearStoredInputState();
+      return ()=>{if(active){active=false;externalPause=before;clearStoredInputState();tactics.sampled=performance.now();}};
     };
     window.BCMiniSimAPI.getRuntime = () => ({ renderer, scene, camera, ship, THREE: window.THREE, root, running,
       yardLoad: { ...yardLoadState, failed: yardLoadState.failed.slice() },
@@ -8880,7 +8903,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.476") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.477") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

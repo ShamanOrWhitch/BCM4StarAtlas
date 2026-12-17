@@ -2926,6 +2926,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       for (const index of [...ringEntryPadWasDown.keys()]) {
         if (!pads.some((pad) => pad && pad.connected && pad.index === index)) ringEntryPadWasDown.delete(index);
       }
+      if(document.querySelector?.("dialog[data-calico-deck][open]"))return;
       if (ringPressed && state.mode === "maze" && state.maze && state.maze.active &&
           state.ringApproachArmed && state.ringDistance < 18 && !state.ringPlatformer &&
           !state.ringTransitionActive && !state.hullOpen) {
@@ -7267,7 +7268,7 @@ return axialRoll + swayRoll + ahead * 0.12 +
       overlay.addEventListener("pointercancel", () => { state.pointerDown = false; });
 
       document.addEventListener("keydown", (event) => {
-        if (overlay.hidden) return;
+        if (overlay.hidden||overlay.inert) return;
         if (state.mode === "map") {
           if (["ArrowDown", "ArrowRight"].includes(event.code)) {
             event.preventDefault(); event.stopImmediatePropagation();

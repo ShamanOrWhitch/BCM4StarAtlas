@@ -105,6 +105,7 @@
   let source = "start";
   let openedBy = null;
   let pausedApi = null;
+  let originLease=null;
   let inHold=false;
   let launchAfterClose = false;
   let warpAfterClose = false;
@@ -142,7 +143,7 @@
       return true;
     }catch(error){window.BCMHullDive.close?.();restore(null);console.error("Calico repair hold",error);return false;}
   }
-  const mountLiving = () => session && window.BCMCalicoVoyage?.mountLivingDeck(livingPanel,session,{menu:()=>showTab("voyage"),hold:openRepairHold,storage});
+  const mountLiving = () => session && window.BCMCalicoVoyage?.mountLivingDeck(livingPanel,session,{menu:()=>showTab("voyage"),hold:openRepairHold,close:()=>dialog.close(),storage});
   let voyage = mountVoyage();
   let living = mountLiving();
   window.BCMCalicoLivingQA = () => living?.snapshot();
@@ -355,19 +356,23 @@
     source = entry.dataset.calicoEntry;
     network = source === "online";
     const warp = entry.closest(".bcm-warp-overlay");
-    if (warp) {
-      if (warp.classList.contains("is-map-only")) return;
-      warp.querySelector("[data-warp-cancel]")?.click();
-      if (!warp.hidden) return;
-    }
-    openedBy = source === "warp" ? entries.find((item) => item.dataset.calicoEntry === "flight") : entry;
-    pausedApi = null;
-    const api = window.BCMiniSimAPI;
-    if (source !== "start" && api?.getRuntime?.().running) {
+    if(warp?.hidden)return;
+    openedBy=entry;
+    // Native close is queued; release any old lease before taking a new one.
+    originLease?.release();originLease=null;pausedApi?.pauseForWarp(false);pausedApi=null;
+    const api=window.BCMiniSimAPI,transition=window.BCMSceneTransition;
+    // A map or strategy is a retained source, not a request to cancel its
+    // target, reset the route or transfer to another hull.
+    const underlay=warp||entry.closest("[data-tactical-panel]");
+    if(source!=="start"&&source!=="online"&&api?.getRuntime?.().running){
       api.releaseFlightPointerLock();
-      api.pauseForWarp(true);
-      pausedApi = api;
-    }
+      if(api.claimDeckPause&&transition){
+        const release=api.claimDeckPause();
+        originLease=transition.claimOrigin(underlay,release);
+      }else{
+        api.pauseForWarp(true);pausedApi=api;
+      }
+    }else if(underlay&&transition)originLease=transition.claimOrigin(underlay);
     if (!network) {
       syncShip();
       window.BCMCalicoVoyageHost?.bindDamage(session?.shipId);
@@ -382,10 +387,14 @@
     render();
     if(!network)dialog.show();else dialog.showModal();
     showTab(network ? "fit" : "living");
+    if(!network){dialog.dataset.calicoOrigin=source;transition?.enterPanel(dialog,shipForVoyage().name);}
     if (network) connect();
   }
 
   function entryLabel(name) {
+    const en=labels()===text.en;
+    if(name==="warp")return en?"Board own ship · X":"На борт своего корабля · X";
+    if(name==="strategy")return en?"Board own ship · Y":"На борт своего корабля · Y";
     return labels()[name === "online" ? "onlineEntry" : "entry"] + (name === "flight" ? " · K" : "");
   }
 
@@ -403,6 +412,8 @@
   const menu = root.querySelector(".bcm-mini-sim-mode-menu");
   if (menu) addEntry(menu, "start");
   addEntry(root, "flight");
+  const tacticsPanel=root.querySelector("[data-tactical-panel]");
+  if(tacticsPanel)addEntry(tacticsPanel,"strategy");
   if (networkEnabled && networkDescription) {
     addEntry(networkDescription, "online");
   }
@@ -416,9 +427,15 @@
 
   // Warp creates its own menu at runtime. Attach after it opens, without changing navigation.
   const modeObserver = new MutationObserver(() => {
+    const panel=root.querySelector("[data-tactical-panel]");
+    if(panel&&!panel.querySelector('[data-calico-entry="strategy"]'))addEntry(panel,"strategy");
     if (!root.classList.contains("bcm-warp-open")) return;
     const actions = root.querySelector(".bcm-warp-map-view .bcm-warp-actions");
     if (actions && !actions.querySelector('[data-calico-entry="warp"]')) addEntry(actions, "warp");
+    const mapTop=root.querySelector(".bcm-warp-overlay .bcm-warp-topbar");
+    if(mapTop&&!mapTop.querySelector("[data-calico-map-browse]")){
+      addEntry(mapTop,"warp");entries[entries.length-1].dataset.calicoMapBrowse="";
+    }
   });
   modeObserver.observe(root, { attributeFilter: ["class"] });
   const title = root.querySelector(".bcm-mini-sim-title");
@@ -445,7 +462,7 @@
     if (dialog.open || event.code !== "KeyK" || event.repeat ||
         event.altKey || event.ctrlKey || event.metaKey ||
         event.target.closest?.("input, select, textarea, [contenteditable]")) return;
-    const flightEntry = entries.find((item) => item.dataset.calicoEntry === "flight");
+    const flightEntry = entries.find((item) => item.dataset.calicoEntry === (root.classList.contains("bcm-tactical-active")?"strategy":"flight"));
     if (!flightEntry?.offsetParent || root.querySelector(".bcm-mini-sim-settings:not([hidden])")) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -468,6 +485,7 @@
     dialog.classList.remove("bcm-calico-living-open");
     pausedApi?.pauseForWarp(false);
     pausedApi = null;
+    originLease?.release();originLease=null;
     voyage?.show(false);
     living?.show(false);
     const previousEntry = openedBy;
@@ -480,6 +498,7 @@
       }
     } else if (launchAfterClose) {
       launchAfterClose = false;
+      previousEntry?.closest?.(".bcm-warp-overlay")?.querySelector("[data-warp-close]")?.click();
       if (!window.BCMCalicoVoyageHost?.takeHelm()) solo?.click();
     } else {
       previousEntry?.focus({ preventScroll: true });

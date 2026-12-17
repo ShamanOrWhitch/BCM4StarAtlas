@@ -945,3 +945,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 17.12 05:40 liaison: старый чат GPT 6b22ef0e снова «Не удалось отправить»; открыт новый чат 6b23586d (6.2 Sol · Средний), туда отправлено колесо (починить V1 CI, скриншоты C4/V1, далее C5+T4, версия 0.17.475) — GPT принял и работает. Новых коммитов нет. Адрес в fable.local.json обновлён.
 
 - 17.12 — Dr GPT 0.17.475: V1 CI #49894093821 T2/T3 PASS, dance-room apt 403 до запуска; назначен retry, browser Ubuntu 24.04 LTS, C4 power-off и V1 промежуточные кадры добавлены без снятия ассертов. Native 21/21, CI новых кадров открыт. AUDIO FREEZE.
+
+- 17.12 — Dr GPT 0.17.477 C5+T4: retained Warp/strategy origin, boarding from map and own fleet, same cockpit Hold return, single pause lease, released-button handoff; real three-device probe and screenshots planned, native 80/80; local Playwright driver available, executable Chromium absent. Exact CI pending. AUDIO FREEZE; protected zones/tower unchanged.

@@ -1,0 +1,75 @@
+#!/usr/bin/env node
+// C5/T4: real navigation, retained Warp target, tactical orders and same cockpit.
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+import {fileURLToPath} from "node:url";
+import {mkdir,writeFile} from "node:fs/promises";
+const root=new URL("../",import.meta.url),out=new URL(".qa-artifacts/calico-entry-return/",root);
+const {chromium}=createRequire(new URL("tools/minisim-qa/package.json",root))("playwright");
+const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
+await mkdir(out,{recursive:true});
+const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,executablePath:process.env.BCM_QA_CHROMIUM_EXECUTABLE||undefined,args:["--enable-unsafe-swiftshader"]});
+const report={status:"FAIL",devices:[]};let page;
+try{
+ const device=process.env.BCM_QA_ENTRY_DEVICE||"mouse",phone=device==="touch",gamepad=device==="gamepad";
+ const errors=[];page=await browser.newPage(phone?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:820}});
+ page.setDefaultTimeout(90000);page.on("pageerror",e=>errors.push(e.message));
+ await page.route("**/*",r=>new URL(r.request().url()).origin!==url.origin||r.request().resourceType()==="media"?r.abort():r.continue());
+ if(gamepad)await page.addInitScript(()=>{
+  const p=window.__entryPad={button:-1,axes:[0,0,0,0]};
+  Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>[{index:0,id:"C5 standard gamepad",connected:true,mapping:"standard",axes:p.axes,buttons:Array.from({length:17},(_,i)=>({pressed:p.button===i,value:Number(p.button===i)}))}]});
+ });
+ const press=async n=>{await page.evaluate(n=>window.__entryPad.button=n,n);await page.waitForTimeout(260);await page.evaluate(()=>window.__entryPad.button=-1);await page.waitForTimeout(240);};
+ const tap=loc=>phone?loc.tap():loc.click();
+ const shot=name=>page.screenshot({path:fileURLToPath(new URL(device+"-"+name+".png",out))});
+ const ready=()=>page.waitForFunction(()=>document.querySelector("dialog[data-calico-deck][open]")?.classList.contains("bcm-calico-living-open")&&window.BCMCalicoLivingQA?.()?.actors?.length>=2);
+ const leave=async()=>{
+  if(gamepad)await press(8);else await tap(page.locator("[data-calico-close]"));
+  await page.waitForFunction(()=>!document.querySelector("dialog[data-calico-deck][open]")&&!document.querySelector("[data-bcm-deck-underlay]"));
+ };
+ const warpState=()=>page.evaluate(()=>{const w=window.BCMDeepSpaceWarpState(),r=window.BCMiniSimAPI.getRuntime();return {mode:w.mode,current:w.navCurrent,target:w.target,overlayHidden:w.overlayHidden,position:r.ship.position.toArray(),clock:r.damageClockActive};});
+ const strategyState=()=>page.evaluate(()=>{const s=window.BCMiniSimAPI.getTacticalState();return {active:s.active,selected:s.selected,target:s.target,orders:s.orders,route:s.route};});
+ report.stage="flight";
+ await page.goto(url.href,{waitUntil:"domcontentloaded"});
+ const start=page.locator(".bcm-mini-sim-start").first();
+ if(gamepad){
+  await page.waitForFunction(()=>document.querySelector(".bcm-mini-sim-mode-menu .bcm-gamepad-focused"));
+  for(let i=0;i<25&&!(await start.evaluate(n=>n.classList.contains("bcm-gamepad-focused")));i++)await press(13);
+  assert.ok(await start.evaluate(n=>n.classList.contains("bcm-gamepad-focused")));await press(0);
+  await page.waitForFunction(()=>!document.querySelector("[data-crew-start]")?.disabled&&document.querySelector("[data-crew-start]")?.classList.contains("bcm-gamepad-focused"));await press(0);
+ }else{await tap(start);await tap(page.locator("[data-crew-start]").first());}
+ await page.waitForFunction(()=>window.BCMiniSimAPI?.getRuntime().running&&document.querySelector(".bcm-mini-sim.game-active"));
+ await page.evaluate(()=>{const api=window.BCMiniSimAPI;api.releaseFlightPointerLock();window.__entryShip=api.getRuntime().ship;window.__entryDamage=window.BCMShipDamage.ship();});
+ report.stage="warp";
+ if(gamepad)await press(3);else if(phone)await tap(page.locator(".bcm-warp-launch"));else await page.keyboard.press("v");
+ await page.locator('[data-calico-entry="warp"]:visible').waitFor();
+ if(gamepad)await press(12);else await tap(page.locator(".bcm-warp-sector[data-sector-id]:visible").first());
+ await page.waitForFunction(()=>!!window.BCMDeepSpaceWarpState().target);
+ const map=await warpState();assert.equal(map.mode,"map");assert.equal(map.clock,false);await shot("01-warp-target");
+ if(gamepad)await press(2);else await tap(page.locator('[data-calico-entry="warp"]:visible'));
+ await ready();assert.equal(await page.locator("#bcm-hull-dive").count(),0,"boarding X must not reopen Hold");await shot("02-deck-from-warp");
+ assert.ok(await page.evaluate(()=>{const w=document.querySelector(".bcm-warp-overlay");return !w.hidden&&w.inert&&window.BCMiniSimAPI.getRuntime().ship===window.__entryShip&&window.BCMShipDamage.ship()===window.__entryDamage;}));
+ assert.deepEqual(await warpState(),map);
+ await leave();await page.locator('[data-calico-entry="warp"]:visible').waitFor();assert.deepEqual(await warpState(),map);await shot("03-warp-return");
+ if(gamepad)await press(1);else await tap(page.locator("[data-warp-close]"));
+ await page.waitForFunction(()=>window.BCMDeepSpaceWarpState().overlayHidden);
+ report.stage="strategy";
+ if(gamepad)await press(1);else if(phone)await tap(page.locator("[data-tactical-toggle]"));else await page.keyboard.press("m");
+ await page.locator('[data-calico-entry="strategy"]').waitFor();
+ const strategy=await strategyState();assert.ok(strategy.active&&strategy.selected);
+ await shot("04-strategy");
+ if(gamepad)await press(3);else await tap(page.locator('[data-calico-entry="strategy"]'));
+ await ready();assert.equal(await page.evaluate(()=>window.BCMCalicoLivingQA().buildMenuOpen),false,"boarding Y must not open construction");await shot("05-deck-from-strategy");assert.deepEqual(await strategyState(),strategy);
+ await leave();await page.locator('[data-calico-entry="strategy"]').waitFor();assert.deepEqual(await strategyState(),strategy);await shot("06-strategy-return");
+ if(gamepad)await press(1);else if(phone)await tap(page.locator("[data-tactical-toggle]"));else await page.keyboard.press("m");
+ await page.waitForFunction(()=>!window.BCMiniSimAPI.getTacticalState().active);
+ report.stage="cockpit-hold";
+ if(gamepad)await press(11);else if(phone)await tap(page.locator(".bcm-warp-hull-enter"));else await page.keyboard.press("u");
+ await page.locator("#bcm-hull-dive canvas").waitFor();await shot("07-hold-from-cockpit");
+ assert.ok(await page.evaluate(()=>window.BCMiniSimAPI.getRuntime().ship===window.__entryShip&&window.BCMShipDamage.ship()===window.__entryDamage));
+ if(gamepad)await press(11);else await tap(page.locator("[data-hull-exit]"));
+ await page.waitForFunction(()=>!document.querySelector("#bcm-hull-dive")&&window.BCMiniSimAPI.getRuntime().running);
+ await shot("08-cockpit-return");assert.deepEqual(errors,[]);
+ report.devices.push({device,map,strategy,errors});report.status="PASS";report.stage="complete";
+}catch(error){report.failure=String(error.stack||error);if(page)await page.screenshot({path:fileURLToPath(new URL("failure.png",out))}).catch(()=>{});}
+finally{await browser.close();await writeFile(new URL("report.json",out),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}

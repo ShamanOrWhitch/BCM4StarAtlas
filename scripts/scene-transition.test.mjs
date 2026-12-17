@@ -23,3 +23,35 @@ test("V1: room door and reverse side track have exact endpoints; reduced motion 
  assert.equal(T.sample(back,100).x,0);assert.equal(T.sample(back,100).zoom,1.45);
  assert.throws(()=>T.point({id:"invalid",from:"unknown",to:"side"}),/Incomplete/);
 });
+
+test("C5: retained origin lease hides and disables exactly one view, restores prior state once",()=>{
+ const attributes=new Set(),node={inert:false,hasAttribute:k=>attributes.has(k),setAttribute:k=>attributes.add(k),removeAttribute:k=>attributes.delete(k)};
+ let releases=0;const lease=T.claimOrigin(node,()=>releases++);
+ assert.equal(node.inert,true);assert.ok(attributes.has("data-bcm-deck-underlay"));
+ assert.equal(lease.release(),true);assert.equal(node.inert,false);assert.equal(attributes.size,0);
+ assert.equal(lease.release(),false);assert.equal(releases,1);
+ node.inert=true;attributes.add("data-bcm-deck-underlay");T.claimOrigin(node).release();
+ assert.equal(node.inert,true);assert.ok(attributes.has("data-bcm-deck-underlay"));
+});
+test("C5: live flight pause lease restores prior clock without deleting velocity or strategy orders",()=>{
+ const source=readFileSync(new URL("../mini-sim/assets/js/mini-sim.js",import.meta.url),"utf8");
+ const start=source.indexOf("    window.BCMiniSimAPI.claimDeckPause = "),end=source.indexOf("    window.BCMiniSimAPI.getRuntime",start);
+ assert.ok(start>=0&&end>start);
+ const build=new Function("initial","window","tactics","clearStoredInputState","performance",
+  "let externalPause=initial;"+source.slice(start,end)+"return ()=>externalPause;");
+ for(const initial of [false,true]){
+  const api={},tactics={orders:[{x:42}],selected:"own",sampled:0};let clears=0;
+  const paused=build(initial,{BCMiniSimAPI:api},tactics,()=>clears++,{now:()=>100});
+  const release=api.claimDeckPause();assert.equal(paused(),true);
+  assert.deepEqual(tactics.orders,[{x:42}]);assert.equal(tactics.selected,"own");
+  release();assert.equal(paused(),initial);assert.equal(tactics.sampled,100);assert.equal(clears,2);
+  release();assert.equal(clears,2);
+ }
+});
+
+test("C5/T4: carried boarding buttons must be released before the new view owns them",()=>{
+ const pad=(id,value)=>({buttons:Array.from({length:17},(_,i)=>({pressed:i===id&&value===1,value:i===id?value:0}))});
+ for(const id of [0,2,3,8,11])assert.equal(T.neutralPad(pad(id,1)),false);
+ assert.equal(T.neutralPad(pad(2,.8)),false);
+ assert.equal(T.neutralPad(pad(-1,0)),true);assert.equal(T.neutralPad(null),true);
+});

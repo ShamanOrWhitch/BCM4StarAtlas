@@ -64,7 +64,7 @@ test("queued Calico close cannot hide or unpause a newly opened deck",()=>{
   const springEnd=src.indexOf("\n  // IDEA-079:",springStart);
   assert.ok(springStart>=0&&springEnd>springStart);
   new Function("dialog","pausedApi","voyage","living","openedBy","warpAfterClose","launchAfterClose","spring", 
-    "let panelSpring=spring;let inHold=false;"+src.slice(springStart,springEnd)+src.slice(start,end))(
+    "let panelSpring=spring;let inHold=false;let originLease=null;"+src.slice(springStart,springEnd)+src.slice(start,end))(
     dialog,{pauseForWarp:v=>calls.push(["pause",v])},{show:v=>calls.push(["show",v])},{show:v=>calls.push(["living",v])},{focus:opts=>calls.push(["focus",opts.preventScroll])},false,false,{cancel:()=>calls.push(["cancel"])});
   handler();assert.deepEqual(calls,[],"late close disabled the reopened voyage");
   dialog.open=false;handler();assert.deepEqual(calls,[["cancel"],["class","bcm-calico-living-open"],["pause",false],["show",false],["living",false],["focus",true]],"real close did not cancel spring, hide both views, restore focus and release the pause");

@@ -255,6 +255,7 @@
       `;root.append(style);
     }
     document.body.appendChild(root);
+    if(!fromCalico)window.BCMSceneTransition?.enterPanel(root,say("Трюм","Hold"));
 
     const view = root.querySelector("[data-hull-view]");
     const status = root.querySelector("[data-hull-status]");
