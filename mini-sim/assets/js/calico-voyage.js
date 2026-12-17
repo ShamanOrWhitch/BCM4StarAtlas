@@ -1515,10 +1515,11 @@
           v.ghost.visible=!built;v.solid.visible=built;
           v.sprouts.forEach((g,i)=>{g.visible=stage===i+1;});
           const reason=construction.waitReason(s),job=construction.siteJob(s);
-          const wait=reason==="clearance"?" · Освободите площадку":reason==="supply-cell"?" · Освободите клетку доставки":reason==="unsafe-atmosphere"?" · Опасная атмосфера":reason==="crew-incapacitated"?" · Crew недееспособен":reason==="product-claimed"?" · Груз занят":reason==="missing-water"?" · Запас воды пуст":reason==="missing-power"?" · Нет питания":reason==="missing-co2"?" · Нет CO₂":"";
+          const wait=reason==="clearance"?" · Освободите площадку":reason==="supply-cell"?" · Освободите клетку доставки":reason==="unsafe-atmosphere"?" · Опасная атмосфера":reason==="crew-incapacitated"?" · Crew недееспособен":reason==="product-claimed"?" · Груз занят":reason==="missing-water"?" · Запас воды пуст":reason==="missing-power"?" · Нет питания":reason==="missing-co2"?" · Нет CO₂":reason==="missing-vapor"?" · Нет водяного пара":"";
           const text=!built?buildNames[s.type]+" · "+Math.floor(s.progress/def.seconds*100)+"%"+wait:
             s.type==="hydro_bed"?(job?.phase==="deliver-food"?"Урожай · в кладовую":job?.phase==="fetch-food"?"Урожай · забрать":s.crop?(s.crop.watered?(s.crop.elapsed>=def.growSeconds?"Урожай созрел":"Рост "+stage+"/3 · "+Math.ceil(def.growSeconds-s.crop.elapsed)+" с при полном питании"):"Посеяно · полить") :job?.phase==="plant"?"Crew · посадка":"Грядка · посадить")+wait :def.recipe?(reason==="missing-ore"?"Верстак · нужна руда":job?.phase==="manufacture"?(s.type==="water_filter"?"Конденсация":"Переработка")+" · "+Math.floor(job.work/def.recipe.seconds*100)+"%":job?buildNames[s.type]+" · груз в пути":s.type==="water_filter"?"Фильтр · собрать воду":"Верстак · руда → лом")+wait:buildNames[s.type];
-          const display=s.crop?.carbon>0&&s.crop.elapsed<def.growSeconds?text+" · CO₂→O₂":text;
+          const vapor=built&&s.type==="water_filter"?window.BCMCalicoVoyageHost?.damage(session.shipId)?.waterVapor?.(deck.compartment(deck.walkCell(s.cell.x,s.cell.y))):null;
+          const display=(s.crop?.carbon>0&&s.crop.elapsed<def.growSeconds?text+" · CO₂→O₂":text)+(Number.isFinite(vapor)?" · Пар "+vapor.toFixed(2)+"/1":"");
           if(v.caption.textContent!==display)v.caption.textContent=display;
           if(s.crop?.carbon>0)v.label.title="Углерод из атмосферы: "+s.crop.carbon.toFixed(6)+" ед.";else v.label.removeAttribute("title");
           v.bar.hidden=built&&!s.crop&&job?.phase!=="manufacture";v.bar.value=built?(def.recipe?((job?.work||0)/def.recipe.seconds):(s.crop?.elapsed||0)/(def.growSeconds||1)):s.progress/def.seconds;

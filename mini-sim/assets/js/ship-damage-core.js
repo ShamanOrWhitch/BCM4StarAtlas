@@ -117,6 +117,24 @@
     for(const l of r.gasLayers){const q=taken*(l.CO2/total);l.CO2=Math.max(0,l.CO2-q);l.O2+=q;}
     dirty=true;return taken;
   }
+  // One cargo water unit = .002 normalized volume-weighted H2O units.
+  // Gas concentration is not mass: account for the actual compartment volume.
+  const WATER_VAPOR_PER_UNIT=.002;
+  function waterVapor(index){
+    const r=state.rooms[index];return r?roomGasMean(r,"H2O")*VOLUMES[index]/WATER_VAPOR_PER_UNIT:0;
+  }
+  function evaporateWater(index,units){
+    const r=state.rooms[index];if(!r||!Number.isFinite(units)||units<=0)return false;
+    const concentration=units*WATER_VAPOR_PER_UNIT/VOLUMES[index];
+    for(const layer of r.gasLayers)layer.H2O+=concentration;
+    dirty=true;return true;
+  }
+  function condenseWater(index,units=1){
+    const r=state.rooms[index];if(!r||!Number.isFinite(units)||units<=0||electricalPower()<=0)return false;
+    const available=waterVapor(index);if(available+1e-10<units||available<=0)return false;
+    const fraction=Math.min(1,units/available);for(const layer of r.gasLayers)layer.H2O*=1-fraction;
+    dirty=true;return true;
+  }
   // Pressure-driven bulk flow carries every constituent in its source
   // proportion; diffusion continues even at equal total pressure.
   function gasExchange(a,b,dt,va,vb,pressureHead=0,capture=null){
@@ -164,7 +182,8 @@
     let changed=fill>0;
     for(const l of r.gasLayers){
       for(const k of ["O2","N2","Ar"])l[k]+=Math.max(0,fill)*STANDARD_GAS[k];
-      for(const k of ["CO2","CO","CH4","H2","He","H2O"]){
+      // Recirculating ventilation must not silently destroy recoverable humidity.
+      for(const k of ["CO2","CO","CH4","H2","He"]){
         const target=STANDARD_GAS[k],before=l[k];
         if(before>target)l[k]=target+(before-target)*keep;
         if(Math.abs(l[k]-before)>1e-12)changed=true;
@@ -843,7 +862,7 @@
     setBulkhead,toggleBulkhead,setVent,setDuct,setDuctFan,ductFanPower,setDuctFilter,ductFilterStatus,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
     breakerStatus,resetBreaker,systemPower,
     douse: douse,
-    SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, setRoomGas, photosynthesize,
+    SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, setRoomGas, photosynthesize, waterVapor, evaporateWater, condenseWater,
     repair: repair,
     partAt: partAt,
     canReach: canReach,

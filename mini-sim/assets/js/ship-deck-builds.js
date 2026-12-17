@@ -177,7 +177,7 @@
   }
   // Workbench refines a physical ore stack, never a detached stock counter.
   // Input is spent only when an adjacent worker completes the cycle.
-  function manufacture(crew,site,item){
+  function manufacture(crew,site,item,recoverWater){
     const b=live(site),recipe=CATALOG[site?.type]?.recipe;
     if(!b||!recipe||site.status!=="built"||!crew||crew.moving||crew.carrying)return null;
     // The condenser recovers humidity from the closed ship atmosphere.
@@ -192,6 +192,7 @@
     while(b.items.some(i=>i.id===id)){n++;id=site.id+":product:"+n;}
     const output=api().createItem({id,type:recipe.output,quantity:recipe.quantity,cell:site.cell});
     if(recipe.input&&!consume(b.items,[item],recipe.cost))return null;
+    if(!recipe.input&&recoverWater?.(recipe.quantity)!==true)return null;
     b.items.push(output);site.harvestCount=n;return output;
   }
   return Object.freeze({CATALOG,canPlace,plan,placeBlueprint,restoreSites,isOccupied,workOn,plant,water,grow,harvest,manufacture});

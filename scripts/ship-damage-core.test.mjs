@@ -455,3 +455,13 @@ function ductFilterFixture(D,check){
  D.save();return f;
 }
 test("selective duct sorbent conserves captured gas, saturates, bypasses without power and persists",()=>{const {D,ctx}=page();const f=ductFilterFixture(D,(v,m)=>assert.ok(v,m));vm.runInContext(read("mini-sim/assets/js/ship-damage-core.js"),ctx);const R=ctx.BCMShipDamage;R.setShip({id:"filter-duct-fixture"});assert.ok(Math.abs(R.ductFilterStatus(0).load-f.load)<1e-9);R.setShip({id:"other-sorbent-hull"});assert.equal(R.ductFilterStatus(0).load,0);});
+
+ test("H/O: recovered water conserves volume-weighted H2O across different compartments and power loss",()=>{
+ const {D}=page();D.setShip({id:"condense"});
+ for(let i=0;i<3;i++){assert.equal(D.waterVapor(i),0);assert.equal(D.condenseWater(i),false);}
+ assert.equal(D.evaporateWater(0,.25),true);assert.equal(D.evaporateWater(0,.75),true);assert.equal(D.evaporateWater(2,2),true);
+ const other=D.gasAt(1).inventory.H2O;D.part("engine").condition=0;assert.equal(D.condenseWater(0),false);assert.ok(Math.abs(D.waterVapor(0)-1)<1e-9);
+ D.part("engine").condition=100;assert.equal(D.condenseWater(0),true);assert.equal(D.condenseWater(0),false);
+ assert.equal(D.condenseWater(2),true);assert.ok(Math.abs(D.waterVapor(2)-1)<1e-9);assert.equal(D.gasAt(1).inventory.H2O,other);
+ D.step(2,"space");assert.ok(Math.abs([0,1,2].reduce((n,i)=>n+D.waterVapor(i),0)-1)<1e-8,"sealed ventilation must not destroy humidity");
+ });

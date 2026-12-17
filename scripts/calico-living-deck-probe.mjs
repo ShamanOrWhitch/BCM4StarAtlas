@@ -146,6 +146,8 @@ try{
     await page.screenshot({path:cropPrefix+"-04-harvest.png"});lastMetrics=harvest.resources;console.log("harvest resources",phone?"phone":"desktop",lastMetrics);
     assert.equal(harvest.items.filter(i=>i.id.startsWith(site.id+":food:")).length,1);
     const biomass=harvest.items.find(i=>i.id.startsWith(site.id+":food:"));
+    const vapor=await page.evaluate(()=>[0,1,2].reduce((n,i)=>n+window.BCMShipDamage.waterVapor(i),0));
+    assert.ok(Math.abs(vapor-1)<1e-5,"one consumed water unit becomes recoverable ship humidity: "+vapor);
     assert.ok(biomass.carbon>0&&Math.abs(biomass.carbon-.0006)<1e-8,"harvested carbon from the actual atmosphere");
     assert.equal(harvest.resources.glbLoads,ripe.resources.glbLoads);
     assert.equal(harvest.resources.cargoViews.created,ripe.resources.cargoViews.created,"reuse the consumed scrap crate");

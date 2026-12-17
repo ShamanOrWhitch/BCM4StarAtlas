@@ -259,16 +259,24 @@ test("Workbench hauls ore, refines it while staffed and stores physical scrap",(
 });
 
 test("Staffed water condenser recovers one physical water stack and hauls it to cargo",()=>{
- const f=fixture(),{a,items,t,l}=f;
+ const gasScope={};vm.runInNewContext(readFileSync(new URL("../mini-sim/assets/js/ship-damage-core.js",import.meta.url),"utf8"),{window:gasScope});
+ const damage=gasScope.BCMShipDamage;damage.setShip({id:"hydro-water-fixture"});
+ const f=fixture(undefined,{damage:()=>damage}),{a,items,t,l}=f;
  items.find(i=>i.type==="scrap").quantity=4;
  const before=t.stock(),s=l.place(a,"water_filter",D.walkCell(7,11));assert.ok(s);
  f.until(()=>s.status==="built");assert.ok(l.activate(a,s));
+ const room=D.compartment(D.walkCell(s.cell.x,s.cell.y));
+ f.until(()=>l.waitReason(s)==="missing-vapor");for(let i=0;i<600;i++)f.step();assert.equal(t.stock().water,before.water);
+ assert.equal(damage.evaporateWater(room,1),true);
+ damage.part("engine").condition=0;f.until(()=>l.waitReason(s)==="missing-power");for(let i=0;i<600;i++)f.step();assert.equal(damage.waterVapor(room),1);
+ damage.part("engine").condition=100;
  f.until(()=>l.job(a)?.phase==="manufacture");
  assert.equal(t.stock().water,before.water);
  let carried=false;f.until(()=>!l.job(a),()=>{carried||=a.carrying?.type==="water";});
  assert.ok(carried);assert.deepEqual(t.stock(),{...before,scrap:before.scrap-4,water:before.water+1});
  const stack=items.find(i=>i.id.startsWith(s.id+":product:"));assert.ok(stack);assert.equal(D.walkCell(stack.cell.x,stack.cell.y).room,"cargo");
- assert.equal(s.harvestCount,1);
+ assert.equal(s.harvestCount,1);assert.ok(damage.waterVapor(room)<1e-9);
+ assert.ok(l.activate(a,s));f.until(()=>l.waitReason(s)==="missing-vapor");
  for(let i=0;i<120;i++)f.step();
  assert.equal(t.stock().water,before.water+1);
 });
@@ -410,6 +418,6 @@ test("Biomass: live crop consumes the actual compartment CO2, releases O2 and re
  damage.part("engine").condition=100;f.until(()=>!l.job(a));const food=items.find(i=>i.id===s.id+":food:1");assert.ok(food?.carbon>0&&food.carriedBy===null);
  assert.ok(Math.abs(food.carbon-.0006)<1e-10);assert.ok(Math.abs(c0-sum(room,"CO2")-food.carbon)<1e-12);assert.ok(Math.abs(sum(room,"O2")-o0-food.carbon)<1e-12);
  assert.deepEqual(damage.ship().rooms.filter((_,i)=>i!==room).map(r=>JSON.stringify(r.gasLayers)),other);
- assert.equal(t.stock().food,stock.food+1);assert.equal(t.stock().water,stock.water);
+ assert.equal(t.stock().food,stock.food+1);assert.equal(t.stock().water,stock.water);assert.ok(Math.abs(damage.waterVapor(room)-1)<1e-9);
  const reloaded=fixture(JSON.parse(JSON.stringify({items,sites:f.grid.sites})));assert.equal(reloaded.items.find(i=>i.id===food.id).carbon,food.carbon);
 });

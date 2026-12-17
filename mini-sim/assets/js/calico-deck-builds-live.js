@@ -142,10 +142,13 @@
         if(!recipe.input){
           j.phase="approach-filter";
           if(!approach(a,s)||!safeWork(a,s,j))return;
-          j.phase="manufacture";j.work=Math.min(recipe.seconds,j.work+dt);
+          const Dmg=damage(),room=cropRoom(s),power=cropPower();
+          if(power<=0){j.reason="missing-power";return;}
+          if(!Dmg?.waterVapor||Dmg.waterVapor(room)+1e-10<recipe.quantity){j.reason="missing-vapor";return;}
+          j.phase="manufacture";j.work=Math.min(recipe.seconds,j.work+dt*power);
           if(j.work>=recipe.seconds){
-            const output=B.manufacture(a,s,null);
-            if(output){j.productId=output.id;onChange();transport.orderPickup(a,output);}
+            const output=B.manufacture(a,s,null,units=>Dmg.condenseWater(room,units));
+            if(output){j.productId=output.id;onChange();Dmg.save?.();transport.orderPickup(a,output);}
             else j.reason="supply-cell";
           }
           return;
@@ -207,7 +210,10 @@
         const Dmg=damage();
         if(Dmg?.photosynthesize){
           const carbon=Dmg.photosynthesize(cropRoom(s),potential*CARBON_RATE);
-          if(carbon>0&&B.grow(s,Math.min(potential,carbon/CARBON_RATE),carbon))changed=true;
+          const elapsed=s.crop.elapsed;
+          if(carbon>0&&B.grow(s,Math.min(potential,carbon/CARBON_RATE),carbon)){
+            Dmg.evaporateWater?.(cropRoom(s),(s.crop.elapsed-elapsed)/B.CATALOG[s.type].growSeconds);changed=true;
+          }
         }else if(B.grow(s,potential))changed=true;
       }
       if(changed){saveClock+=dt;if(saveClock>=1){saveClock=0;onChange();damage()?.save?.();}}
