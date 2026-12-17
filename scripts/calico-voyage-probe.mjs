@@ -15,12 +15,33 @@ try {
     route.request().resourceType() === "media" ? route.abort() : route.continue());
   // Exercise the real tube and arrival with the existing deterministic QA damage setting.
   url.searchParams.set("bcm_qa_warp_nodamage", "1");
+  await page.addInitScript(() => {
+    const pad = { index: 0, connected: true, axes: [0, 0, 0, 0], buttons: Array.from({length: 17}, () => ({pressed: false, value: 0})) };
+    navigator.getGamepads = () => [pad];
+    window.setVoyagePadX = x => { pad.axes[0] = x; };
+  });
   await page.goto(url.href, { waitUntil: "domcontentloaded" });
+  await page.evaluate(() => { window.BCMMiniSimSession.mode = "multi"; });
   const deck = page.locator("dialog[data-calico-deck]");
   const action = key => deck.locator('[data-voyage-action="' + key + '"]');
   const metric = key => deck.locator('[data-voyage-stat="' + key + '"]');
   const entry = page.locator('[data-calico-entry="start"]');
   await entry.click();
+  await page.waitForFunction(() => window.BCMCalicoLivingQA?.()?.actors.length >= 2);
+  const initial = await page.evaluate(() => window.BCMCalicoLivingQA());
+  const startRoles = initial.selected;
+  assert.ok(startRoles[0]);
+  assert.equal(startRoles[1], null);
+  await page.evaluate(() => window.setVoyagePadX(1));
+  await page.waitForFunction(before => {
+    const deck = window.BCMCalicoLivingQA();
+    const actor = deck.actors.find(actor => actor.id === deck.selected[1]);
+    return actor && before.some(prior => prior.id === actor.id && (actor.cell.x !== prior.cell.x || actor.cell.y !== prior.cell.y));
+  }, initial.actors, {polling: 100, timeout: 15000});
+  await page.evaluate(() => window.setVoyagePadX(0));
+  const localRoles = await page.evaluate(() => window.BCMCalicoLivingQA().selected);
+  assert.equal(localRoles[0], startRoles[0]);
+  assert.notEqual(localRoles[1], localRoles[0]);
   await page.locator("[data-calico-living-menu]").click();
   await deck.locator("[data-calico-voyage-panel]").waitFor();
   if (process.env.CALICO_QA_PREVIEW) await page.screenshot({ path: process.env.CALICO_QA_PREVIEW });
@@ -112,7 +133,11 @@ try {
   await action("helm").click();
   await deck.waitFor({ state: "hidden" });
   assert.ok(await page.evaluate(() => window.BCMiniSimAPI.getRuntime().ship === window.__calicoQaShip));
-  await page.keyboard.press("k");await page.locator("[data-calico-living-menu]").click();
+  await page.keyboard.press("k");
+  await page.waitForFunction(() => window.BCMCalicoLivingQA?.()?.actors.length >= 2);
+  assert.deepEqual(await page.evaluate(() => window.BCMCalicoLivingQA().selected), localRoles,
+    "The same two independent crew assignments survive the real Warp and reboarding");
+  await page.locator("[data-calico-living-menu]").click();
   await deck.locator("[data-voyage-sector]").filter({ hasText: /Opus/ }).waitFor();
   assert.equal(await metric("credits").textContent(), "20");
   assert.match(await metric("filter").textContent(), /^1\s*\//);
