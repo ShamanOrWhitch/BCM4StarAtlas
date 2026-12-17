@@ -43,9 +43,16 @@ try{
     assert.ok(await page.evaluate(()=>!!window.BCMShipDeckItems&&!!window.BCMShipDeckBuilds),"both inventory and construction loaded");
     assert.ok(before.items.filter(i=>i.type==="crate").length>=2);
     for(const type of ["scrap","food","water"])assert.ok(before.items.some(i=>i.type===type&&i.carriedBy===null));
-    const target=before.cells.find(c=>c.room==="cargo"&&c.x===5&&c.y===17);
+    // The hero-following entry is intentionally zoomed in. Use the actual
+    // colony control, wait for its overview frame, then read fresh projected cells.
+    const mode=page.locator("[data-calico-direct-toggle]");
+    if(phone)await mode.tap();else await mode.click();
+    await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.direct&&Math.abs(q.camera.zoom-1)<1e-6;});
+    const overview=await page.evaluate(()=>window.BCMCalicoLivingQA());
+    const target=overview.cells.find(c=>c.room==="cargo"&&c.x===5&&c.y===17);
     const tap=p=>phone?page.touchscreen.tap(p.x,p.y):page.mouse.click(p.x,p.y);
-    await tap(a.screen);await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.selected[0]===id,a.id);
+    assert.ok(target.screen.x>=0&&target.screen.x<vp.width&&target.screen.y>=0&&target.screen.y<vp.height,"cargo target visible in colony overview");
+    await tap(overview.actors.find(p=>p.id===a.id).screen);await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.selected[0]===id,a.id);
     await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.gridVisible===true);
     await tap(target.screen);
     await page.waitForFunction(({id,x,y})=>window.BCMCalicoLivingQA()?.actors.some(a=>a.id===id&&a.cell.x===x&&a.cell.y===y&&!a.moving),{id:a.id,x:target.x,y:target.y},{timeout:30000});
