@@ -788,7 +788,8 @@
     let kitGeneration = 0;
     const kitMaps = new Set();
     const stationFallbacks = {};
-    const calicoSystems = new Set();   // systems drawn by their deck model (one object, two angles)
+    const calicoSystems = new Set();
+    const systemModels = new Map();   // system id → its deck model in the hold   // systems drawn by their deck model (one object, two angles)
     function clearKitSprites() {
       kitGeneration++;
       Object.keys(kitSprites).forEach(key => {
@@ -1021,19 +1022,14 @@
         // Per-room light and nameplate, from the shared room map (T1).
         const D=window.BCMCalicoDeckCore;if(!D)return;
         const tint={bridge:0x7fc8ff,medbay:0x8ff0e0,turret:0xffb45a,workshop:0xff9a50,cargo:0xffd28a,power:0xff6a3a,corridor:0xcfe0ea};
-        const names={bridge:say("Мостик","Bridge"),medbay:say("Лазарет","Medbay"),turret:say("Турель","Turret"),workshop:say("Мастерская","Workshop"),cargo:say("Склад","Storage"),power:say("Машинное","Engineering")};
-        rooms.forEach((r,i)=>{
+                rooms.forEach((r,i)=>{
           const section=D.holdDressing(i);if(!section)return;
           const width=(r.x1-r.x0)/section.rooms.length;
           section.rooms.forEach((room,n)=>{
             const x=r.x0+(n+.5)*width,color=tint[room]||tint.corridor;
             const pool=new THREE.Mesh(new THREE.PlaneGeometry(width*.96,ceil-floor-.1),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.11,blending:THREE.AdditiveBlending,depthWrite:false}));
             pool.position.set(x,(ceil+floor)/2,.26);scene.add(pool);
-            const c=document.createElement("canvas");c.width=256;c.height=48;const g=c.getContext("2d");
-            if(g){g.fillStyle="rgba(8,14,20,.78)";g.fillRect(0,0,256,48);g.fillStyle="#"+color.toString(16).padStart(6,"0");g.fillRect(0,44,256,4);
-              g.font="bold 26px sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillStyle="#e8f3f8";g.fillText(names[room]||room,128,23);
-              const tex=new THREE.CanvasTexture(c);const plate=new THREE.Mesh(new THREE.PlaneGeometry(1.4,.27),new THREE.MeshBasicMaterial({map:tex,transparent:true}));
-              plate.position.set(x,ceil+.22,.32);plate.name="hold-cutaway-name:"+room;scene.add(plate);}
+
           });
         });
       })();
@@ -1055,13 +1051,15 @@
           // The hold is lit for its own cabin; Crew models get a self-light so race and clothes read, not a black silhouette.
           if(lit)g.traverse(o=>{if(o.isMesh&&o.material){o.material=o.material.clone();if(o.material.emissive){o.material.emissive.copy(o.material.color||new THREE.Color(0xffffff)).multiplyScalar(.3);if(o.material.map)o.material.emissiveMap=o.material.map;}}});
           if(ghost)g.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=true;o.material.opacity=.38;o.material.depthWrite=false;o.material.color?.setHex(0x58bbd2);}});
-          scene.add(g);
+          scene.add(g);return g;
         }).catch(()=>{});
         const partX=id=>core()?.ship?.().parts?.find(q=>q.id===id)?.x;
         for(const p of world.props||[]){
           const sx=p.system?partX(p.system):null;
-          place(p.url,Number.isFinite(sx)?sx:p.x,.45,"hold-prop:"+p.kind).then(()=>{
-            if(!p.system)return;
+          place(p.url,Number.isFinite(sx)?sx:p.x,.45,"hold-prop:"+p.kind).then(g=>{
+            if(!p.system||!g)return;
+            g.traverse(o=>{if(o.isMesh&&o.material){o.material=o.material.clone();o.userData.baseEmissive=o.material.emissive?.clone();}});
+            systemModels.set(p.system,g);
             calicoSystems.add(p.system);
             (stationFallbacks[p.system]||[]).forEach(m=>{m.visible=false;});
             if(kitSprites[p.system])kitSprites[p.system].visible=false;
@@ -1178,30 +1176,45 @@
         scene.add(mesh);
         partMeshes[p.id] = mesh;
       });
-      // Owner 17.12: every object is something in the game. Each ship system carries a plate under it: what it is
-      // and its state (condition, breaker), so the side view reads as the place where the ship is kept alive.
-      const systemPlates=[];
-      if(fromCalico&&core())core().ship().parts.filter(p=>p.kind==="system").forEach(p=>{
-        const c=document.createElement("canvas");c.width=256;c.height=56;
-        const tex=new THREE.CanvasTexture(c),plate=new THREE.Mesh(new THREE.PlaneGeometry(1.02,.22),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthTest:false}));
-        plate.position.set(p.x,floor-.3,1.2);plate.renderOrder=30;plate.name="hold-system-plate:"+p.id;scene.add(plate);
-        systemPlates.push({id:p.id,name:p.name,c,tex,last:""});
-      });
-      const drawSystemPlates=()=>{
+      // Owner 17.12: «минимализм, больше визуального, чем подписей» — no words in the hold. A system shows its state on
+      // itself: wear tints it red, a tripped breaker blinks amber, a switched-off pump or life support goes dim, a broken
+      // one (<35%) sparks; a running pump works its levers. Same for its deck model and the kit picture.
+      const sparks=new Map();
+      const systemObject=id=>systemModels.get(id)||kitSprites[id]||null;
+      const drawSystemState=(now)=>{
         const D=core();if(!D)return;
-        for(const s of systemPlates){
-          const p=D.part(s.id);if(!p)continue;
-          const tripped=!!D.breakerStatus?.(s.id)?.tripped,k=Math.round(p.condition);
-          const text=(s.name[0].toUpperCase()+s.name.slice(1))+" · "+(tripped?say("автомат","breaker"):k+"%");
-          if(text===s.last)continue;s.last=text;
-          const g=s.c.getContext("2d");if(!g)continue;
-          g.clearRect(0,0,256,56);g.fillStyle="rgba(8,14,20,.85)";g.fillRect(0,0,256,56);
-          g.fillStyle=tripped?"#ffb347":k>=70?"#5fdc8a":k>=35?"#f2c14e":"#ff6555";g.fillRect(0,50,256*Math.max(.04,k/100),6);
-          g.font="bold 24px sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillStyle="#e8f3f8";g.fillText(text,128,25);
-          s.tex.needsUpdate=true;
+        for(const p of D.ship().parts){
+          if(p.kind!=="system")continue;
+          const obj=systemObject(p.id);if(!obj)continue;
+          const k=Math.max(0,Math.min(1,p.condition/100)),tripped=!!D.breakerStatus?.(p.id)?.tripped;
+          const off=(p.id==="pump"||p.id==="life")&&!D.ship().equipment?.[p.id];
+          const blink=tripped?(Math.sin(now*.012)>0?1:.35):1,dim=off?.45:1;
+          const r=1,g=.35+.65*k,b=.35+.65*k;
+          obj.traverse(o=>{
+            if(!o.isMesh||!o.material)return;
+            const m=o.material;
+            if(m.isMeshBasicMaterial){m.color.setRGB(r*dim*blink,g*dim*blink*(tripped?.75:1),b*dim*blink*(tripped?.35:1));}
+            else if(m.emissive){const base=o.userData.baseEmissive;m.emissive.setRGB((base?.r||0)+(1-k)*.45+(tripped&&blink>.5?.5:0),(base?.g||0)+(tripped&&blink>.5?.3:0),base?.b||0);
+              if(m.color&&!o.userData.baseColor)o.userData.baseColor=m.color.clone();if(o.userData.baseColor)m.color.copy(o.userData.baseColor).multiplyScalar(dim);}
+          });
+          // A running pump: its body pumps.
+          const running=p.id==="pump"&&!off&&!tripped&&k>0;
+          if(!obj.userData.baseScaleY)obj.userData.baseScaleY=obj.scale.y;
+          obj.scale.y=obj.userData.baseScaleY*(running?1+Math.sin(now*.014)*.05:1);
+          // Sparks on a broken system.
+          let sp=sparks.get(p.id);
+          if(k<.35&&!sp){
+            const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(new Array(18).fill(0),3));
+            sp=new THREE.Points(geo,new THREE.PointsMaterial({color:0xffd36a,size:.07,transparent:true,depthTest:false}));sp.renderOrder=31;scene.add(sp);sparks.set(p.id,sp);
+          }
+          if(sp){
+            sp.visible=k<.35;
+            if(sp.visible){const a=sp.geometry.attributes.position;for(let i=0;i<a.count;i++){const ph=(now*.004+i*.37)%1;a.setXYZ(i,p.x+Math.sin(i*2.3+now*.01)*.25*ph,floor+.7+ph*.5,1.15);}a.needsUpdate=true;sp.material.opacity=Math.random()>.3?1:.2;}
+          }
         }
       };
-      drawSystemPlates();root._drawSystemPlates=drawSystemPlates;
+      root._drawSystemState=drawSystemState;
+
       dressHold(THREE);
       airShades = rooms.map((room) => {
         const shade = new THREE.Mesh(new THREE.PlaneGeometry(room.x1 - room.x0, ceil - floor), new THREE.MeshBasicMaterial({ color: 0x43596f, transparent: true, opacity: 0, depthWrite: false }));
@@ -1832,7 +1845,7 @@
         mesh.position.y = floor + depth / 2;
       });
       repairState.sync();
-      root._drawSystemPlates?.();
+      root._drawSystemState?.(now);
       // Breaches where they are (low and high plates); a patched one in amber. Systems: a lamp green to red.
       if (D) {
         D.ship().parts.forEach((p) => {
