@@ -837,9 +837,22 @@
     let planetPreloadGeneration = 0;
     let planetHandoffFailed = false;
 
+    let planetWarmSent = false;
     function resetPlanetPreload() {
       planetPreloadGeneration += 1;
       planetPreloadQueued = false;
+      planetWarmSent = false;
+    }
+    // Owner 17.12: «спустился вниз — зависло, потом всё лагает: прогрузка уровня не была произведена во время
+    // движения вниз». Past the middle of the descent the planet is mounted hidden (preload:true); its loop
+    // uploads meshes and compiles shaders twice a second while the Tower is still played. The landing then
+    // reuses the same mount (same context key) and only switches it live.
+    function warmPlanetDuringDescent(p) {
+      if (planetWarmSent || ascentMode || planetHandoffStarted || !gameStarted || !tower) return;
+      const bottomY = -((tower.levels - 1) * tower.stepY);
+      if (!(p.y < bottomY * 0.55)) return;
+      planetWarmSent = true;
+      root.dispatchEvent(new CustomEvent("bcm:tower:planet-preload", { detail: currentPlanetDetail(true) }));
     }
     let ascentMode = false;
     let frameHandle = 0;
@@ -3049,6 +3062,7 @@
       }
       const previousY = p.y;
       p.y += p.vy * dt;
+      if (typeof warmPlanetDuringDescent === "function") warmPlanetDuringDescent(p);
 
       const bottomY = -((tower.levels - 1) * tower.stepY);
       // The exit is a real landing platform, not empty space below the tower.
