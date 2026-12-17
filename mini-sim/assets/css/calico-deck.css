@@ -158,3 +158,33 @@ dialog.bcm-calico-deck.bcm-calico-living-open {
 .calico-build-plan button:disabled {opacity:.45;}
 
 .bcm-calico-living-open [data-calico-hold-entry] {position:absolute;z-index:3;right:12px;bottom:12px;min-height:44px;background:#10202bed;border:1px solid #5d9caf;color:#e3f4f5;}
+
+/* Owner 17.12: readable from about 2 m on a 17" screen — big controls and words, few of them. */
+.bcm-calico-living-open .bcm-calico-header button,
+.bcm-calico-living-open [data-calico-living-panel]>[data-calico-living-menu],
+.bcm-calico-living-open [data-calico-build-toggle],
+.bcm-calico-living-open [data-calico-direct-toggle],
+.bcm-calico-living-open [data-calico-hold-entry] {min-height:60px;padding:10px 18px;font:700 20px/1.1 system-ui,sans-serif;border-radius:8px;}
+.bcm-calico-living-open [data-calico-hold-entry] {bottom:16px;right:16px;}
+.bcm-calico-living-open [data-calico-build-toggle] {bottom:88px;right:16px;}
+.bcm-calico-living-open [data-calico-living-panel]>[data-calico-living-menu] {bottom:16px;left:16px;}
+.bcm-calico-living-open [data-calico-direct-toggle] {bottom:88px;left:16px;}
+.bcm-calico-living-open [data-calico-living-panel]>[role="status"] {font-size:20px;padding:10px 14px;}
+.bcm-calico-living-open .calico-living-stock {top:66px;font-size:19px;padding:7px 12px;}
+.bcm-calico-living-open .calico-living-hint {font-size:16px;right:16px;bottom:22px;max-width:calc(100% - 420px);}
+.calico-crew-label {font-size:17px;opacity:.85;}
+.calico-crew-label.is-selected {font-size:22px;opacity:1;}
+.calico-item-label,.calico-site-label {font-size:15px;padding:3px 6px;}
+.calico-site-label progress {height:8px;min-width:72px;}
+.calico-repair-marker {font-size:18px;min-height:52px;}
+.calico-build-menu {width:440px;bottom:160px;}
+.calico-build-menu button {min-height:60px;font-size:18px;}
+.calico-build-plan {width:min(420px,calc(100% - 24px));bottom:160px;}
+.calico-build-plan p {font-size:18px;}
+.calico-build-plan button {min-height:56px;font-size:18px;}
+.calico-hero-pad {bottom:160px;grid-template-columns:repeat(3,60px);}
+.calico-hero-pad button {width:60px;height:60px;font-size:26px;}
+[data-calico-turn] {width:60px!important;height:60px!important;font-size:28px!important;top:84px!important;}
+[data-calico-turn="-1"] {right:84px!important;}
+[data-calico-turn="1"] {right:16px!important;}
+.bcm-calico-living-open .calico-living-hint {left:200px;right:200px;max-width:none;text-align:center;}

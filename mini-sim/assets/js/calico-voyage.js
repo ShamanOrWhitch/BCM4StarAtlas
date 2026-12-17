@@ -1009,6 +1009,13 @@
     // Owner 17.12: «покрутить — в 4 разворота посмотреть с разных перспектив». The deck camera turns in quarter
     // steps around the ship (Q/E, LB/RB, the two arrows); yawNow eases to the step.
     let yawStep=0,yawNow=0;
+    // Owner 17.12: «всё мелкое … на удобном расстоянии глаз». Hero view: a room fills most of the screen.
+    const CLOSE=1.9;
+    // Owner 17.12: «двигать туда-сюда, отдалять, приближать — мы будем и вне корабля». Free zoom and pan on top of
+    // the follow camera: wheel / + − / triggers zoom; drag (any mouse button) / right stick pans; Home or R3 recentres.
+    let userZoom=1,panX=0,panZ=0;
+    const clampView=()=>{userZoom=Math.max(.35,Math.min(3.2,userZoom));const r=Math.hypot(panX,panZ),m=60;if(r>m){panX*=m/r;panZ*=m/r;}};
+    const recentre=()=>{userZoom=1;panX=0;panZ=0;};
     const deckView=()=>{
       const v=window.BCMSceneTransition?.views?.deck||{x:0,y:24,z:24},c=Math.cos(yawNow),s=Math.sin(yawNow),x=v.x||0;
       return {...v,x:x*c-v.z*s,z:x*s+v.z*c};
@@ -1363,19 +1370,23 @@
       Object.assign(roomTitle.style,{position:"absolute",top:"8%",left:"50%",transform:"translateX(-50%)",padding:"6px 12px",background:"#101b25df",color:"#fff",pointerEvents:"none",zIndex:"4"});
       roomTitle.hidden=true;viewport.append(roomTitle);
       function setDirect(on){
+        recentre();
         direct=on;followId=null;manualActor=null;keys.clear();touchAxis=[0,0];touchPointer=null;touchPad.hidden=!direct;lastRoom=null;roomTitle.hidden=true;
         controlButton.textContent=direct?"Герой · R3":"Колония · R3";
         controlButton.setAttribute("aria-pressed",String(direct));
         if(direct&&!selected[0])selected[0]=actors.find(a=>a.id!==selected[1])?.id??null;
         // First screen = the hero walking (DESIGN_HOLD_CALICO §0): the camera follows from the first frame, not after the first step.
         if(direct)followId=selected[0]||null;
-        hint.textContent=direct?"WASD / стрелки / левый стик — ходьба, пробел — взять/поставить. Q/E, LB/RB — повернуть. R3 — колония.":"Стик — курсор, A — приказ, B — отмена. Q/E, LB/RB — повернуть. R3 — герой.";
+        hint.textContent=direct?"WASD / стрелки / левый стик — ходьба, пробел — взять/поставить. Q/E — повернуть, колесо — ближе, тяни — сдвиг. R3 — колония.":"Стик — курсор, A — приказ, B — отмена. LB/RB — повернуть, LT/RT — зум, правый стик — сдвиг. R3 — герой.";
       }
       setDirect(true);controlButton.onclick=()=>{setDirect(!direct);canvas.focus({preventScroll:true});};
       function keyDown(e){
         if(held||viewTurn)return;
         if(valid()&&e.code==="KeyX"&&!e.repeat&&buildMenu.hidden&&!buildType&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
           e.preventDefault();e.stopImmediatePropagation();holdButton.click();return;
+        }
+        if(valid()&&/^(Equal|Minus|NumpadAdd|NumpadSubtract|Home)$/.test(e.code)&&!e.ctrlKey&&!e.metaKey&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||"")){
+          e.preventDefault();if(e.code==="Home")recentre();else{userZoom*=/Equal|Add/.test(e.code)?1.2:1/1.2;clampView();}return;
         }
         if(valid()&&(e.code==="KeyQ"||e.code==="KeyE")&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||"")){
           e.preventDefault();e.stopImmediatePropagation();turnView(e.code==="KeyE"?1:-1);return;
@@ -1654,6 +1665,17 @@
         if(order.target.room)session.command(order.actor.id,order.target.room);
         status.textContent="P"+(slot+1)+" · "+order.actor.id+" → "+(order.target.room||"коридор");
       }
+      let drag=null,dragged=false;
+      const panBy=(dx,dy)=>{
+        const e=camera.matrixWorld.elements,rx=e[0],rz=e[2],fx=-e[8],fz=-e[10],fl=Math.hypot(fx,fz)||1,k=2*(camera.top-camera.bottom)/2/Math.max(1,canvas.clientHeight);
+        panX+=(-rx*dx+fx/fl*dy/.66)*k;panZ+=(-rz*dx+fz/fl*dy/.66)*k;clampView();
+      };
+      canvas.addEventListener("wheel",e=>{e.preventDefault();userZoom*=Math.exp(-e.deltaY*.0015);clampView();},{passive:false});
+      canvas.addEventListener("pointerdown",e=>{if(e.pointerType==="touch")return;drag={x:e.clientX,y:e.clientY,moved:0};dragged=false;});
+      canvas.addEventListener("pointermove",e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.moved+=Math.abs(dx)+Math.abs(dy);drag.x=e.clientX;drag.y=e.clientY;if(drag.moved>6){dragged=true;panBy(dx,dy);}});
+      window.addEventListener("pointerup",()=>{drag=null;});
+      canvas.addEventListener("contextmenu",e=>e.preventDefault());
+      canvas.addEventListener("click",e=>{if(dragged){dragged=false;e.stopImmediatePropagation();}},true);
       canvas.addEventListener("click",e=>{if(direct)setDirect(false);pick(e.clientX,e.clientY,0);});
       let hoverPoint=null;
       canvas.addEventListener("pointermove",e=>{if(e.pointerType!=="touch")hoverPoint={x:e.clientX,y:e.clientY};});
@@ -1985,7 +2007,8 @@
         {const goal=yawStep*Math.PI/2,k=1-Math.exp(-dt*9);yawNow+=Math.abs(goal-yawNow)<1e-4?goal-yawNow:(goal-yawNow)*k;}
         if(!buildType)padBuild=null;
         // While a blueprint is being placed the camera looks at it, not at the hero.
-        const target=buildType&&planCell&&!direct?pos(planCell.x,planCell.y):hero?pos(hero.x,hero.y):{x:originX,z:originZ};
+        const follow=buildType&&planCell&&!direct?pos(planCell.x,planCell.y):hero?pos(hero.x,hero.y):{x:originX,z:originZ};
+        const target={x:follow.x+panX,z:follow.z+panZ};
         const room=hero?.cell?.room||null;
         if(transition&&hero&&room!==doorRoom){
           const point=transition.point({id:"calico-door-"+(room||doorRoom||"corridor"),from:doorRoom?"room":"deck",to:room?"room":"deck",
@@ -1995,7 +2018,7 @@
         if(!hero){doorRoom=null;doorTrack=null;}
         const door=doorTrack&&transition.sample(doorTrack,now);
         if(door?.done)doorTrack=null;
-        const ease=hero?1-Math.exp(-dt*8):1,zoom=hero?(door?.zoom??(room?1.72:1.45)):1;
+        const ease=hero?1-Math.exp(-dt*8):1,zoom=(hero?(door?.zoom??(room?1.72:1.45))*CLOSE:1.35)*userZoom;
         const nx=cameraX+(target.x-cameraX)*ease,nz=cameraZ+(target.z-cameraZ)*ease,nZoom=cameraZoom+(zoom-cameraZoom)*ease;
         const turning=Math.abs(yawNow-(camera.userData.yaw??yawNow))>1e-6;camera.userData.yaw=yawNow;
         if(turning||Math.abs(nx-cameraX)+Math.abs(nz-cameraZ)+Math.abs(nZoom-cameraZoom)>1e-5||cameraZoom!==nZoom){
@@ -2035,6 +2058,8 @@
           const at=ray.ray.intersectPlane(plane,new T.Vector3());cursor.visible=!direct&&!!at;if(at){cursor.position.copy(at);cursor.position.y+=.06;}
           const start=!!pad.buttons[9]?.pressed;if(start&&!startPressed)menu.focus({preventScroll:true});startPressed=start;
           const y=!!pad.buttons[3]?.pressed;if(y&&!yPressed)toggleBuild();yPressed=y;
+          {const lt=Number(pad.buttons[6]?.value)||0,rt=Number(pad.buttons[7]?.value)||0;if(lt>.1||rt>.1){userZoom*=Math.exp((rt-lt)*dt*1.6);clampView();}
+           const px=axis(2),py=axis(3);if(px||py)panBy(-px*dt*700,-py*dt*700);}
           const lb=!!pad.buttons[4]?.pressed,rb=!!pad.buttons[5]?.pressed;if(lb&&!turnPressed)turnView(-1);if(rb&&!turnPressed)turnView(1);turnPressed=lb||rb;
           const nav=(pad.buttons[15]?.pressed||pad.buttons[13]?.pressed||axis(1)>.5)?1:(pad.buttons[14]?.pressed||pad.buttons[12]?.pressed||axis(1)<-.5)?-1:0;
           if(!buildMenu.hidden&&nav&&!navPressed){buildIndex=(buildIndex+nav+buildOptions.length)%buildOptions.length;buildOptions[buildIndex].focus({preventScroll:true});}
