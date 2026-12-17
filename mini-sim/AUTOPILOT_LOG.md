@@ -1001,3 +1001,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 17.12 08:05 liaison: GPT сдал R3 .510 2ddeb4a3, R1 .511 f407c789 (сетка 406 клеток, миграция сохранений, Chromium PASS; удалённых ассертов нет). Модель 6.2 Sol · Средний. Отправлено колесо: R4 (обещан, не сдан), итог CI .493/.496/.497, далее R5–R7; Tower — Grok.
 
 - 2026-12-17 — Dr GPT — 0.17.512 R4: repurpose existing authored water_filter and radar GLBs as physical pump and shield emitter, share ShipDamage, prevent saved-site conflicts, real touch/gamepad pump toggle and hold PASS. Native 37/37. .493 target CI 16 green / 4 red (C5 ×3 previously fixed, crop medbay missing prop now addressed); 3 running, .496/.497 queued.
+
+- 2026-12-17 — Dr GPT — 0.17.513 R5: replace mismatched Calico compartment header with accessible shape/color port/starboard indicator; live hatch flip tests on phone 375x812 and gamepad PASS, both side screenshots.

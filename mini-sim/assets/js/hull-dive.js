@@ -212,6 +212,7 @@
     function flipSide(){
       if(!sideRef)return;
       sideRef.value=sideRef.value==="port"?"starboard":"port";
+      paintSideIndicator();
       root._dressSide?.();
       for(const o of root._sideObjects||[])o.visible=!o.userData.side||o.userData.side===sideRef.value;
       cargoSync?.();
@@ -257,6 +258,14 @@
       '<span data-hull-crew></span>' +
       '<span data-hull-hint hidden style="display:none"></span></div>' +
       '<style>#bcm-hull-dive [data-hull-controls] button{touch-action:none;min-height:38px;min-width:38px;padding:5px 9px;border:1px solid #46667b;border-radius:8px;background:rgba(16,32,44,.94);color:#e7eef2;font-weight:700}#bcm-hull-dive [data-hull-controls] button.is-active{background:#294b60;border-color:#7bd9ee}#bcm-hull-dive canvas{display:block;width:100%;height:100%;touch-action:none}@media(max-width:620px){#bcm-hull-dive{width:min(58vw,320px)!important;height:min(48vh,280px)!important;min-width:220px!important;min-height:210px!important;right:6px!important;bottom:6px!important}#bcm-hull-dive [data-hull-controls]{left:4px;right:4px;bottom:38px;gap:3px}#bcm-hull-dive [data-hull-controls] button{font-size:10px;padding:4px 6px;min-height:32px;min-width:30px}}@media(min-width:1000px){#bcm-hull-dive [data-hull-controls]{left:50%;right:auto;transform:translateX(-50%);width:calc(100% - 20px)}}</style>';
+    // R5: the visible cut is a side, not a compartment name. The two
+    // halves communicate direction without relying on language or colour.
+    function paintSideIndicator(){
+      const badge=root.querySelector("[data-hull-side]");
+      if(!badge)return;
+      badge.dataset.hullSide=holdSide();
+      badge.setAttribute("aria-label",holdSide()==="port"?say("Левый борт","Port side"):say("Правый борт","Starboard side"));
+    }
     if(sharedCargo){const b=root.querySelector('[data-hull-control="reload"]');b.dataset.hullControl="cargo";b.setAttribute("aria-label",say("Взять / положить груз","Pick up / drop cargo"));b.textContent=say("Груз · G","Cargo · G");}
     if(fromCalico){
       root.dataset.calicoRepair="";root.dataset.calicoRepairRoom=String(entry.room);
@@ -264,7 +273,12 @@
       const style=document.createElement("style");style.textContent=`
         #bcm-hull-dive[data-calico-repair]{inset:0!important;width:100vw!important;height:100dvh!important;min-width:0!important;min-height:0!important;border:0;border-radius:0}
         #bcm-hull-dive[data-calico-repair] [data-hull-controls] button{min-width:44px;min-height:44px}
-        #bcm-hull-dive[data-calico-repair] [data-hull-header]>div>div:first-child{display:block;font-size:12px}
+        #bcm-hull-dive[data-calico-repair] [data-hull-header]>div>div:first-child{display:flex;align-items:center;gap:3px;width:46px;height:24px;filter:drop-shadow(0 1px 3px #000)}
+        #bcm-hull-dive [data-hull-side] span{display:block;width:20px;height:20px;background:#152632;border:1px solid #647c8a}
+        #bcm-hull-dive [data-hull-side] span:first-child{clip-path:polygon(100% 0,100% 100%,0 50%)}
+        #bcm-hull-dive [data-hull-side] span:last-child{clip-path:polygon(0 0,100% 50%,0 100%)}
+        #bcm-hull-dive [data-hull-side="port"] span:first-child{background:#6fd6ff;border-color:#6fd6ff}
+        #bcm-hull-dive [data-hull-side="starboard"] span:last-child{background:#ffc76a;border-color:#ffc76a}
         #bcm-hull-dive[data-calico-repair] [data-hull-exit]{min-height:44px!important}
         #bcm-hull-dive[data-calico-repair] [data-hull-crew]{display:inline}
         #bcm-hull-dive[data-calico-repair] [data-hull-controls]{bottom:70px!important}
@@ -533,7 +547,11 @@
     const shieldEdge = [false, false];
     const POST_NAMES = { radar: say("радар", "radar"), gun: say("орудие", "gun"), shields: say("щиты", "shields") };
     const ROOM_NAMES = rooms.map((r,i)=>{const s=window.BCMCalicoDeckCore?.holdDressing(i);return s?say(s.ru,s.en):r.name;});
-    if(fromCalico)root.querySelector("[data-hull-header] > div > div").textContent=ROOM_NAMES[entry.room];
+    if(fromCalico){
+      const badge=root.querySelector("[data-hull-header] > div > div");
+      badge.replaceChildren(document.createElement("span"),document.createElement("span"));
+      badge.setAttribute("role","img");badge.dataset.hullSide=holdSide();paintSideIndicator();
+    }
     const STATIONS = [
       { id: "helm", x0: -5.2, x1: -3.95, at: -4.75, name: say("ШТУРВАЛ", "HELM") },
       { id: "radar", x0: -3.55, x1: -2.25, at: -2.9, name: say("РАДАР", "RADAR") },
