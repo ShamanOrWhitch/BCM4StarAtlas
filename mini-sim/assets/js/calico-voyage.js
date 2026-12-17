@@ -1006,7 +1006,15 @@
     // Owner 17.12: the deck said "navigator / pilot / medical" over Russian Crew. Post names come from the
     // Mini-Sim post table; this table is only the fallback when the page has none.
     // Deck camera offset: one source with the view-change tracks (scene-transition.js views.deck).
-    const deckView=()=>window.BCMSceneTransition?.views?.deck||{y:24,z:24};
+    // Owner 17.12: «покрутить — в 4 разворота посмотреть с разных перспектив». The deck camera turns in quarter
+    // steps around the ship (Q/E, LB/RB, the two arrows); yawNow eases to the step.
+    let yawStep=0,yawNow=0;
+    const deckView=()=>{
+      const v=window.BCMSceneTransition?.views?.deck||{x:0,y:24,z:24},c=Math.cos(yawNow),s=Math.sin(yawNow),x=v.x||0;
+      return {...v,x:x*c-v.z*s,z:x*s+v.z*c};
+    };
+    // Screen input to deck directions for the current quarter (W leads screen up-right at every turn).
+    const screenToDeck=(x,y)=>{let a=x,b=y;for(let i=0;i<((yawStep%4)+4)%4;i++)[a,b]=[-b,a];return [a,b];};
     const POST_RU={pilot:"Пилот",navigator:"Штурман",medical:"Медик",medic:"Медик",engineer:"Инженер",weapons:"Стрелок",gunner:"Стрелок",science:"Учёный",cargo:"Грузчик",captain:"Капитан"};
     function voyageCrewLabel(profile,post,english,id){
       if(profile?.name)return profile.name;
@@ -1345,7 +1353,7 @@
         models.set(actor.id,{pivot,mesh,carrySocket,bodyHeight:1.55*spec.height/1.78,label,baseScale:mesh.scale.x,joints,phase:0,stride:0,profile:window.BCMCrewRig?.rigProfile(species,profile?.sex)});
       }
       canvas.dataset.crewModels=String(models.size);
-      let heroAct=()=>false,padBuild=null,buildType=null,planCell=null,planSlot=0,planRefresh=0,buildIndex=0,direct=true,followId=null,manualActor=null,modePressed=false,repairPressed=false,repairOrder=null;
+      let turnPressed=false,heroAct=()=>false,padBuild=null,buildType=null,planCell=null,planSlot=0,planRefresh=0,buildIndex=0,direct=true,followId=null,manualActor=null,modePressed=false,repairPressed=false,repairOrder=null;
       let touchAxis=[0,0],touchPointer=null,viewTurn=null,doorTrack=null,doorRoom=null;
       const transition=window.BCMSceneTransition,reduced=()=>!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       const keys=new Set(),motionKeys=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight"]);
@@ -1361,7 +1369,7 @@
         if(direct&&!selected[0])selected[0]=actors.find(a=>a.id!==selected[1])?.id??null;
         // First screen = the hero walking (DESIGN_HOLD_CALICO §0): the camera follows from the first frame, not after the first step.
         if(direct)followId=selected[0]||null;
-        hint.textContent=direct?"WASD / стрелки / левый стик — ходьба. R3 — колония. Клик — приказ.":"Стик — курсор, A — приказ, B — отмена. R3 / WASD — герой.";
+        hint.textContent=direct?"WASD / стрелки / левый стик — ходьба, пробел — взять/поставить. Q/E, LB/RB — повернуть. R3 — колония.":"Стик — курсор, A — приказ, B — отмена. Q/E, LB/RB — повернуть. R3 — герой.";
       }
       setDirect(true);controlButton.onclick=()=>{setDirect(!direct);canvas.focus({preventScroll:true});};
       function keyDown(e){
@@ -1369,7 +1377,10 @@
         if(valid()&&e.code==="KeyX"&&!e.repeat&&buildMenu.hidden&&!buildType&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
           e.preventDefault();e.stopImmediatePropagation();holdButton.click();return;
         }
-        if(valid()&&direct&&(e.code==="KeyE"||e.code==="Space")&&!e.repeat&&buildMenu.hidden&&!/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target?.tagName||"")){
+        if(valid()&&(e.code==="KeyQ"||e.code==="KeyE")&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||"")){
+          e.preventDefault();e.stopImmediatePropagation();turnView(e.code==="KeyE"?1:-1);return;
+        }
+        if(valid()&&direct&&(e.code==="Space"||e.code==="Enter")&&!e.repeat&&buildMenu.hidden&&!/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target?.tagName||"")){
           if(heroAct()){e.preventDefault();e.stopImmediatePropagation();return;}
         }
         if(!valid()||!motionKeys.has(e.code)||e.ctrlKey||e.metaKey||e.altKey||!buildMenu.hidden)return;
@@ -1384,6 +1395,7 @@
       window.addEventListener("blur",clearKeys);document.addEventListener("visibilitychange",clearKeys);
       const releaseInput=release;release=()=>{keyboardInput=null;document.removeEventListener("keyup",keyUp,true);window.removeEventListener("blur",clearKeys);document.removeEventListener("visibilitychange",clearKeys);controlButton.onclick=null;releaseInput?.();};
       function steer(slot,x,y){
+        [x,y]=screenToDeck(x,y);
         if(!deck.manualDirection(x,y)){manualActor=null;return;}
         let a=actors.find(a=>a.id===selected[slot]);
         if(!a){a=actors.find(a=>a.id!==selected[1-slot]);if(a)selected[slot]=a.id;}
@@ -1699,6 +1711,12 @@
         repairOrder={actor,index,allowHealthy};status.textContent="Crew → "+deck.HOLD_SECTIONS[index].ru+(hazard.damaged?" · ремонт":" · трюм");
         return true;
       }
+      function turnView(d){yawStep+=d;}
+      for(const [d,glyph,label] of [[-1,"⟲","Повернуть влево"],[1,"⟳","Повернуть вправо"]]){
+        const b=document.createElement("button");b.type="button";b.textContent=glyph;b.dataset.calicoTurn=String(d);b.setAttribute("aria-label",label);
+        b.style.cssText="position:absolute;top:56px;"+(d<0?"right:66px":"right:14px")+";width:44px;height:44px;font-size:22px;border-radius:50%;z-index:5";
+        b.onclick=()=>{turnView(d);canvas.focus({preventScroll:true});};viewport.append(b);
+      }
       holdButton.onclick=()=>{if(buildType||!buildMenu.hidden)return;const a=actors.find(a=>a.id===selected[0]);if(a)requestRepair(deck.compartment(a.cell),0,true);};
       canvas.addEventListener("dblclick",e=>{
         if(buildType||!buildMenu.hidden)return;
@@ -1964,6 +1982,7 @@
           }
         }
         const hero=deck.followedActor(actors,direct,followId);
+        {const goal=yawStep*Math.PI/2,k=1-Math.exp(-dt*9);yawNow+=Math.abs(goal-yawNow)<1e-4?goal-yawNow:(goal-yawNow)*k;}
         if(!buildType)padBuild=null;
         // While a blueprint is being placed the camera looks at it, not at the hero.
         const target=buildType&&planCell&&!direct?pos(planCell.x,planCell.y):hero?pos(hero.x,hero.y):{x:originX,z:originZ};
@@ -1978,7 +1997,8 @@
         if(door?.done)doorTrack=null;
         const ease=hero?1-Math.exp(-dt*8):1,zoom=hero?(door?.zoom??(room?1.72:1.45)):1;
         const nx=cameraX+(target.x-cameraX)*ease,nz=cameraZ+(target.z-cameraZ)*ease,nZoom=cameraZoom+(zoom-cameraZoom)*ease;
-        if(Math.abs(nx-cameraX)+Math.abs(nz-cameraZ)+Math.abs(nZoom-cameraZoom)>1e-5||cameraZoom!==nZoom){
+        const turning=Math.abs(yawNow-(camera.userData.yaw??yawNow))>1e-6;camera.userData.yaw=yawNow;
+        if(turning||Math.abs(nx-cameraX)+Math.abs(nz-cameraZ)+Math.abs(nZoom-cameraZoom)>1e-5||cameraZoom!==nZoom){
           cameraX=nx;cameraZ=nz;cameraZoom=nZoom;
           camera.position.set(cameraX+(deckView().x||0),deckY+deckView().y,cameraZ+deckView().z);camera.lookAt(cameraX,deckY,cameraZ);
           const span=baseSpan/cameraZoom,aspect=w/h;camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
@@ -2015,6 +2035,7 @@
           const at=ray.ray.intersectPlane(plane,new T.Vector3());cursor.visible=!direct&&!!at;if(at){cursor.position.copy(at);cursor.position.y+=.06;}
           const start=!!pad.buttons[9]?.pressed;if(start&&!startPressed)menu.focus({preventScroll:true});startPressed=start;
           const y=!!pad.buttons[3]?.pressed;if(y&&!yPressed)toggleBuild();yPressed=y;
+          const lb=!!pad.buttons[4]?.pressed,rb=!!pad.buttons[5]?.pressed;if(lb&&!turnPressed)turnView(-1);if(rb&&!turnPressed)turnView(1);turnPressed=lb||rb;
           const nav=(pad.buttons[15]?.pressed||pad.buttons[13]?.pressed||axis(1)>.5)?1:(pad.buttons[14]?.pressed||pad.buttons[12]?.pressed||axis(1)<-.5)?-1:0;
           if(!buildMenu.hidden&&nav&&!navPressed){buildIndex=(buildIndex+nav+buildOptions.length)%buildOptions.length;buildOptions[buildIndex].focus({preventScroll:true});}
 
