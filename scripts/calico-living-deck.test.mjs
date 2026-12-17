@@ -9,7 +9,7 @@ function check(core,assert){
   const a=core.roomCell("medbay"),b=core.roomCell("cargo"),route=core.walkPath(a,b);
   assert.ok(route.length>0);
   assert.ok(route.some(c=>c.door&&c.x===4&&c.y===7));
-  assert.ok(route.some(c=>c.door&&c.x===5&&c.y===15));
+  assert.ok(route.some(c=>c.door&&c.x===5&&c.y===16));
   let last=a;
   for(const c of route){assert.equal(Math.abs(c.x-last.x)+Math.abs(c.y-last.y),1);assert.equal(core.walkCell(c.x,c.y),c);last=c;}
   assert.equal(last,b);

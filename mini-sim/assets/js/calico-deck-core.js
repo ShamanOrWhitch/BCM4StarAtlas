@@ -134,8 +134,10 @@
   // Rendering and BFS share these cells; no diagonal moves across walls.
   const WALK_W=11,WALK_H=19;
   const WALK_ROOMS=Object.freeze({
-    bridge:[3,1,7,3],medbay:[1,5,3,8],turret:[7,5,9,8],
-    power:[1,11,3,14],workshop:[7,11,9,14],cargo:[3,16,7,17]
+    // Owner 17.12: «каждый сантиметр полезен». Rooms reach the hull where it widens (measured section): the medbay
+    // and turret run to the bulkhead row, power and workshop to the outer columns, the cargo bay spans the stern.
+    bridge:[3,1,7,3],medbay:[1,5,3,9],turret:[7,5,9,9],
+    power:[0,11,3,15],workshop:[7,11,10,15],cargo:[0,17,10,18]
   });
   // Owner deck kit: actual tiles, never room-card backgrounds. Shared
   // identifiers also serve the side-view hold at the same compartment.
@@ -157,14 +159,14 @@
   // side view's x, with compartment borders kept where the damage model has its bulkheads (y 7 → x -2, y 11 → x 2).
   const CENTER_ROOMS=Object.freeze(["bridge","cargo"]);
   const HOLD_SIDES=Object.freeze(Object.fromEntries(["port","starboard"].map(side=>[side,Object.freeze([
-    ["bridge",1,4],["corridor",4,5],[side==="port"?"medbay":"turret",5,9],["corridor",9,11],
-    [side==="port"?"power":"workshop",11,15],["corridor",15,16],["cargo",16,18]
+    ["bridge",1,4],["corridor",4,5],[side==="port"?"medbay":"turret",5,10],["corridor",10,11],
+    [side==="port"?"power":"workshop",11,16],["corridor",16,17],["cargo",17,19]
   ].map(([room,y0,y1])=>Object.freeze({room,y0,y1})))])));
   function holdY(y){
     const v=Number(y);if(!Number.isFinite(v))return null;
     if(v<7)return -6.2+(Math.max(1,v)-1)*(4.15/6);
     if(v<11)return -1.95+(v-7)*(3.9/4);
-    return 2.05+(Math.min(18,v)-11)*(4.15/7);
+    return 2.05+(Math.min(19,v)-11)*(4.15/8);
   }
   function holdSideOf(cell){
     const c=cell&&walkCell(cell.x,cell.y);if(!c)return null;
@@ -181,11 +183,11 @@
     for(let i=0;i<vertices.length;i+=3)uv.push((vertices[i]-fit.originX)/fit.cellX,(vertices[i+2]-fit.originZ)/fit.cellZ);
     return uv;
   }
-  const WALK_DOORS=Object.freeze([[5,4],[4,7],[6,7],[4,12],[6,12],[5,15]].map(Object.freeze));
+  const WALK_DOORS=Object.freeze([[5,4],[4,7],[6,7],[4,13],[6,13],[5,16]].map(Object.freeze));
   const walkKey=(x,y)=>x+","+y;
   const walkCells=new Map();
   function addWalk(x,y,room,door=false){walkCells.set(walkKey(x,y),Object.freeze({x,y,room,door}));}
-  for(let y=5;y<=14;y++)addWalk(5,y,null);
+  for(let y=5;y<=15;y++)addWalk(5,y,null);
   for(const [room,[x0,y0,x1,y1]] of Object.entries(WALK_ROOMS))
     for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)addWalk(x,y,room);
   for(const [x,y] of WALK_DOORS)addWalk(x,y,null,true);
@@ -352,7 +354,7 @@
     ["bridge",3,1,"helm","helm"],["bridge",7,1,"monitor","radar"],
     ["turret",9,5,"turret","gun"],
     ["power",1,11,"reactor","engine"],["power",1,14,"barrel","life"],
-    ["cargo",3,16,"steel",null],["cargo",7,17,"rusted",null]
+    ["cargo",1,17,"steel",null],["cargo",9,18,"rusted",null]
   ].map(([room,x,y,kind,system])=>Object.freeze({room,x,y,kind,system,file:DECK_PROP_FILES[kind]})));
   function propBlocked(cell){return DECK_PROPS.some(p=>p.x===cell.x&&p.y===cell.y);}
   function livingCameraSpan(width,height,deckWidth,deckDepth){

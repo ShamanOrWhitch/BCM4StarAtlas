@@ -6,8 +6,8 @@
   const fixedProps=D.DECK_PROPS.filter(p=>p.room!=="cargo");
   const fixedBlocked=c=>fixedProps.some(p=>same(p,c));
   const initial=[
-    ["crate-1","crate",1,3,16],["crate-2","crate",1,7,17],
-    ["scrap-1","scrap",3,3,17],["water-1","water",6,7,16],["food-1","food",6,4,16]
+    ["crate-1","crate",1,3,17],["crate-2","crate",1,7,18],
+    ["scrap-1","scrap",3,3,18],["water-1","water",6,7,17],["food-1","food",6,4,17]
   ];
   function initialItems(stock={}){
     const items=initial.map(([id,type,quantity,x,y])=>I.createItem({id,type,quantity:Math.max(1,Number.isSafeInteger(stock[type])?stock[type]:quantity),cell:{x,y}}));

@@ -1128,6 +1128,8 @@
       }
       if(!fit)throw Error("Не удалось вписать палубу в сечение корпуса");
       const {cellX,cellZ,originX,originZ}=fit;
+      // QA: hull section width per deck row, to see how much of the fuselage the rooms use.
+      canvas.dataset.deckFit=JSON.stringify({cellX:+cellX.toFixed(3),cellZ:+cellZ.toFixed(3),rows:Array.from({length:21},(_,i)=>{const s=sectionAt(deckY,originZ+(i-10)*cellZ);return s?+((s.maxX-s.minX)/cellX).toFixed(1):0;})});
       // All hull geometry above the floor is cut away, including greebles
       // and structural bars. No coplanar hull/metal surfaces at deck height.
       const clip=new T.Plane(new T.Vector3(0,-1,0),deckY-.055);
@@ -1670,6 +1672,15 @@
         const e=camera.matrixWorld.elements,rx=e[0],rz=e[2],fx=-e[8],fz=-e[10],fl=Math.hypot(fx,fz)||1,k=2*(camera.top-camera.bottom)/2/Math.max(1,canvas.clientHeight);
         panX+=(-rx*dx+fx/fl*dy/.66)*k;panZ+=(-rz*dx+fz/fl*dy/.66)*k;clampView();
       };
+      const touches=new Map();let pinch=null;
+      canvas.addEventListener("pointerdown",e=>{if(e.pointerType!=="touch")return;touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+        if(touches.size===2){const [a,b]=[...touches.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};dragged=true;}});
+      canvas.addEventListener("pointermove",e=>{if(e.pointerType!=="touch"||!touches.has(e.pointerId))return;touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+        if(pinch&&touches.size===2){const [a,b]=[...touches.values()],d=Math.hypot(a.x-b.x,a.y-b.y),cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
+          if(pinch.d>10){userZoom*=d/pinch.d;clampView();}panBy(cx-pinch.cx,cy-pinch.cy);pinch={d,cx,cy};}});
+      const touchEnd=e=>{touches.delete(e.pointerId);if(touches.size<2)pinch=null;};
+      canvas.addEventListener("pointerup",touchEnd);canvas.addEventListener("pointercancel",touchEnd);
+      canvas.style.touchAction="none";
       canvas.addEventListener("wheel",e=>{e.preventDefault();userZoom*=Math.exp(-e.deltaY*.0015);clampView();},{passive:false});
       canvas.addEventListener("pointerdown",e=>{if(e.pointerType==="touch")return;drag={x:e.clientX,y:e.clientY,moved:0};dragged=false;});
       canvas.addEventListener("pointermove",e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.moved+=Math.abs(dx)+Math.abs(dy);drag.x=e.clientX;drag.y=e.clientY;if(drag.moved>6){dragged=true;panBy(dx,dy);}});
@@ -1734,11 +1745,17 @@
         return true;
       }
       function turnView(d){yawStep+=d;}
-      for(const [d,glyph,label] of [[-1,"⟲","Повернуть влево"],[1,"⟳","Повернуть вправо"]]){
-        const b=document.createElement("button");b.type="button";b.textContent=glyph;b.dataset.calicoTurn=String(d);b.setAttribute("aria-label",label);
-        b.style.cssText="position:absolute;top:56px;"+(d<0?"right:66px":"right:14px")+";width:44px;height:44px;font-size:22px;border-radius:50%;z-index:5";
-        b.onclick=()=>{turnView(d);canvas.focus({preventScroll:true});};viewport.append(b);
-      }
+      // Side view tools: zoom, quarter turn, back to the hero. Glyphs, no words.
+      {const tools=document.createElement("div");tools.className="calico-view-tools";
+        for(const spec of [["+","Ближе",()=>{userZoom*=1.25;clampView();},"in"],["−","Дальше",()=>{userZoom/=1.25;clampView();},"out"],null,
+          ["⟲","Повернуть влево",()=>turnView(-1),"-1"],["⟳","Повернуть вправо",()=>turnView(1),"1"],null,["◎","К герою",()=>recentre(),"home"]]){
+          if(!spec){tools.append(document.createElement("hr"));continue;}
+          const [glyph,label,run,attr]=spec;
+          const b=document.createElement("button");b.type="button";b.textContent=glyph;b.title=label;b.setAttribute("aria-label",label);
+          if(/^-?1$/.test(attr))b.dataset.calicoTurn=attr;else b.dataset.calicoZoom=attr;
+          b.onclick=()=>{run();canvas.focus({preventScroll:true});};tools.append(b);
+        }
+        viewport.append(tools);}
       holdButton.onclick=()=>{if(buildType||!buildMenu.hidden)return;const a=actors.find(a=>a.id===selected[0]);if(a)requestRepair(deck.compartment(a.cell),0,true);};
       canvas.addEventListener("dblclick",e=>{
         if(buildType||!buildMenu.hidden)return;
