@@ -345,3 +345,17 @@ test("R2 crew name anchor follows the head or helmet, not whole body projection"
  }
  assert.match(src,/m.headAnchor.getWorldPosition/);
 });
+
+test("R3 water uses the authored barrel and bunk occupancy is exclusive and adjacent",()=>{
+ const src=readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8");
+ const core=readFileSync(new URL("../mini-sim/assets/js/calico-deck-core.js",import.meta.url),"utf8");assert.match(core,/water:Object.freeze\(\{file:DECK_PROP_FILES.barrel/);
+ const start=src.indexOf("      function useBunk("),end=src.indexOf("      function pick(",start);
+ const a={id:"a",cell:{x:2,y:3}},b={id:"b",cell:{x:2,y:5}},actors=[a,b];
+ const site={id:"bunk-1",type:"bunk",status:"built",cells:[{x:2,y:4}]};
+ const use=new Function("actors","deck","construction","transport",src.slice(start,end)+"return useBunk;")(actors,{walkCell:(x,y)=>({x,y})},{job:()=>null},{task:()=>null});
+ assert.equal(use(a,site),true);assert.equal(a.restingBunk,site.id);assert.deepEqual(a.cell,{x:2,y:4});
+ assert.equal(use(b,site),false);assert.equal(use(a,site),true);assert.equal(a.restingBunk,null);
+ assert.equal(use(b,site),false,"standing actor still blocks the physical bunk");
+ a.cell={x:1,y:3};assert.equal(use(b,site),true);assert.equal(b.restingBunk,site.id);
+ assert.match(src,/v.solid.scale.y=progress/);assert.match(src,/v.label.dataset.siteWait=reason/);
+});

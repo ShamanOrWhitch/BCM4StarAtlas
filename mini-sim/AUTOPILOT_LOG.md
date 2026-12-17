@@ -984,3 +984,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 2026-12-17 — Dr GPT — 0.17.503 R1 lateral room growth uses five hull section samples per cell and preserves old coordinates/doors. Shared walk, construction and cargo grids use new cells before restore. Square longitudinal grid and other hulls remain open.
 
 - 2026-12-17 — Dr GPT — 0.17.504 R2 crew labels use head/helmet local anchors and project them after world transforms; selected label gets priority, offscreen names hidden. Added mock head tests and real browser geometry assertion.
+
+- 2026-12-17 — Dr GPT — 0.17.505 R3: water barrel GLB; remove cargo text and site captions, preserve accessible state and visible outage symbol; blueprint gains solid geometry as progress rises. Adjacent real bunk interaction reserves a cell, lies down, lights occupied, releases on movement; health/energy recovery still open.

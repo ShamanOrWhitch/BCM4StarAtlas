@@ -371,7 +371,7 @@
     crate:Object.freeze({file:DECK_PROP_FILES.crate,label:"Груз"}),
     ration:Object.freeze({file:null,label:"Паёк"}),
     jar:Object.freeze({file:null,label:"Банки"}),
-    water:Object.freeze({file:"assets/mesh/twinsun_pack02/potion_blue.glb",label:"Вода"}),
+    water:Object.freeze({file:DECK_PROP_FILES.barrel,label:"Вода"}),
     ore:Object.freeze({file:"assets/mesh/twinsun_pack01/twinsun_pack01/assembled/crystal_rock_violet.glb",label:"Руда"}),
     scrap:Object.freeze({file:"assets/mesh/warp_props/ship_debris_01.glb",label:"Лом"})
   });

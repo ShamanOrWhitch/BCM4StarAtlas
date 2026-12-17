@@ -141,7 +141,7 @@ try{
     // the crop continues only after restoring its condition. No clock acceleration.
     const priorEngine=await page.evaluate(()=>{const D=window.BCMShipDamage,p=D.part("engine"),before=p.condition;p.condition=0;return before;});
     try{
-      await page.waitForFunction(()=>window.BCMShipDamage.electricalPower()===0&&Array.from(document.querySelectorAll(".calico-site-label")).some(n=>n.textContent.includes("Нет питания")));
+      await page.waitForFunction(()=>window.BCMShipDamage.electricalPower()===0&&Array.from(document.querySelectorAll(".calico-site-label")).some(n=>n.dataset.siteWait==="missing-power"&&!n.hidden&&n.textContent.includes("⚡")));
       const stopped=await page.evaluate(id=>{const q=window.BCMCalicoLivingQA();return {crop:q.sites.find(s=>s.id===id).crop,stock:q.stock,time:q.simulationSeconds};},site.id);
       await page.screenshot({path:cropPrefix+"-02b-power-off.png"});
       await page.waitForFunction(t=>window.BCMCalicoLivingQA().simulationSeconds>=t+1,stopped.time);

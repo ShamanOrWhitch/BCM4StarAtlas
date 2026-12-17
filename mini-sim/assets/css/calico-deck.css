@@ -166,3 +166,5 @@ dialog.bcm-calico-deck.bcm-calico-living-open {
 .calico-view-tools button:hover {background:#1d3a48;}
 .calico-view-tools button:focus-visible {outline:3px solid #ffe09a;outline-offset:2px;}
 .calico-view-tools hr {border:0;height:4px;margin:0;}
+
+.calico-site-label[hidden]{display:none}.calico-site-label.is-blocked{color:#ffd38a}.calico-site-label.is-blocked progress{accent-color:#e5ab59}
