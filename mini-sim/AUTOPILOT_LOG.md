@@ -1037,3 +1037,4 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 17.12 20:49 liaison: GPT/Codex в лимите до 23:18 (счётчик 9) → Claude light сам: P4 часть 1 — крабы Twinsun быстрее (runSpeed 2.4→3.8, окно на поверхности 9.5→6.5 с), 0.17.530; crab-house 15/15, wp-dist пересобран; вживую не играно.
 - 17.12 21:10 liaison (Claude light): P1 часть 1 — First Planet music retries on first input after autoplay block, 0.17.535. Not seen live.
 - 2026-12-17 21:25 liaison (Claude light, GPT/Codex лимит до 23:18): P1 часть 2 — тест на повтор play() после блока autoplay; 0.17.537.
+- 18.12 01:10 liaison: GPT-чат разлогинен — нужен вход владельца (счётчик лимит-смен 12). Codex ответил ok. Диск C: заполнен (112 МБ свободно, temp Claude/Codex на C:) — код-пункт смена не брала: тесты и сборка пишут во временные файлы; нужна очистка C: владельцем. Новых коммитов нет (HEAD 5d4f3d3e).
