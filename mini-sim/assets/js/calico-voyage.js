@@ -1403,7 +1403,7 @@
       canvas.dataset.crewModels=String(models.size);
       let turnPressed=false,heroAct=()=>false,padBuild=null,buildType=null,planCell=null,planSlot=0,planRefresh=0,buildIndex=0,direct=true,followId=null,modePressed=false,repairPressed=false,repairOrder=null;
       const manualActors=[null,null];
-      let partnerActionPressed=false;
+      let partnerActionPressed=false,partnerBackPressed=false;
       let touchAxis=[0,0],touchPointer=null,viewTurn=null,doorTrack=null,doorRoom=null;
       const transition=window.BCMSceneTransition,reduced=()=>!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       const keys=new Set(),motionKeys=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight"]);
@@ -1457,11 +1457,15 @@
         if(slot===0)followId=a.id;
         a.restingBunk=null;
         if(manualActors[slot]!==a.id){
-          if(repairOrder?.actor===a)repairOrder=null;
-          construction.cancel(a);transport.cancel(a);manualActors[slot]=a.id;
+          cancelCrewOrder(a);manualActors[slot]=a.id;
         }
         a.face=Math.abs(x)>=Math.abs(y)?[Math.sign(x),0]:[0,Math.sign(y)];
         if(!a.moving&&transport.manualStep(a,x,y))status.textContent=(models.get(a.id)?.label.textContent||a.id)+" · прямое управление";
+      }
+      function cancelCrewOrder(actor){
+        if(repairOrder?.actor===actor)repairOrder=null;
+        construction.cancel(actor);
+        transport.cancel(actor);
       }
       // A touch press takes one edge immediately; holding keeps walking.
       for(const [label,x,y] of [["↑",0,-1],["←",-1,0],["↓",0,1],["→",1,0]]){
@@ -2101,7 +2105,13 @@
           steer(1,Number(playerTwo?.axes[0])||0,Number(playerTwo?.axes[1])||0);
         }
         const partnerAction=!!partnerPad?.buttons[0]?.pressed;
-        const partnerActionEdge=partnerAction&&!partnerActionPressed;
+        const partnerBack=!!partnerPad?.buttons[1]?.pressed;
+        if(partnerBack&&!partnerBackPressed){
+          const actor=actors.find(a=>a.id===selected[1]);
+          if(actor){cancelCrewOrder(actor);status.textContent="P2 · приказ отменён";}
+        }
+        partnerBackPressed=partnerBack;
+        const partnerActionEdge=partnerAction&&!partnerActionPressed&&!partnerBack;
         partnerActionPressed=partnerAction;
         if(partnerActionEdge&&direct&&buildMenu.hidden)heroAct(1,false);
         const shifted=transport.drift(elapsed,damage);
@@ -2222,7 +2232,7 @@
           const view=!!pad.buttons[8]?.pressed;if(view&&!viewPressed){viewPressed=view;hooks.close?.();return;}viewPressed=view;
           const back=!!pad.buttons[1]?.pressed;if(back&&!backPressed){
             if(buildType||!buildMenu.hidden){clearPlan();buildType=null;buildMenu.hidden=true;canvas.focus({preventScroll:true});}
-            else {const a=actors.find(a=>a.id===selected[primarySlot]);if(!a&&!direct){hooks.close?.();return;}if(a){construction.cancel(a);transport.cancel(a);}if(direct)setDirect(false);else selected[primarySlot]=null;menu.blur();}
+            else {const a=actors.find(a=>a.id===selected[primarySlot]);if(!a&&!direct){hooks.close?.();return;}if(a)cancelCrewOrder(a);if(direct)setDirect(false);else selected[primarySlot]=null;menu.blur();}
             status.textContent="Приказ отменён";
           }backPressed=back;
           const down=!!pad.buttons[0]?.pressed;if(down&&!pressed){

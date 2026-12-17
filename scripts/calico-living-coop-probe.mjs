@@ -127,13 +127,32 @@ try {
   }, target.screen);
   assert.ok(aim, 'P2 can aim at the bridge cell');
   await page.evaluate(() => { navigator.getGamepads()[1].buttons[0] = {pressed: true, value: 1}; });
+  await page.waitForFunction(id => window.BCMCalicoLivingQA().jobs.some(job => job.id === id && job.transport === 'drop'), settled.selected[1]);
+  await page.evaluate(() => {
+    const {buttons} = navigator.getGamepads()[1];
+    buttons[0] = {pressed: false, value: 0};
+    buttons[1] = {pressed: true, value: 1};
+  });
+  await page.waitForFunction(id => {
+    const current = window.BCMCalicoLivingQA();
+    return current.items.find(item => item.id === 'crate-1')?.carriedBy === id &&
+      current.jobs.find(job => job.id === id)?.transport === null && !current.actors.find(actor => actor.id === id)?.moving;
+  }, settled.selected[1], {timeout: 8000}).catch(() => {
+    assert.fail('P2 B cancels its delivery and keeps the cargo in its hands');
+  });
+  assert.deepEqual((await snapshot()).selected, settled.selected, 'P2 cancel keeps both crew selections');
+  await page.evaluate(() => {
+    const {buttons} = navigator.getGamepads()[1];
+    buttons[1] = {pressed: false, value: 0};
+    buttons[0] = {pressed: true, value: 1};
+  });
   await page.waitForFunction(({x,y}) => {
     const crate = window.BCMCalicoLivingQA().items.find(item => item.id === 'crate-1');
     return !crate.carriedBy && crate.cell.x === x && crate.cell.y === y;
   }, {x: target.x, y: target.y}, {timeout: 30000});
   assert.deepEqual((await snapshot()).actors.find(actor => actor.id === otherCrew.id).cell, otherCrew.cell, 'P2 order leaves P1 in place');
   assert.deepEqual(errors, []);
-  console.log('PASS living Calico deck: P2 moves and orders a crate delivery with an independent colony cursor');
+  console.log('PASS living Calico deck: P2 orders, cancels and reissues an independent crate delivery');
 } finally {
   await browser.close();
 }
