@@ -989,3 +989,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 17.12 07:35 liaison: GPT сдал R1 .503 275a4559, R2 .504 60aa7ca3, R3 .505 e7e24b1b (calico deck тесты 29/29 PASS локально, ассерты только добавлены). Модель 6.2 Sol · Средний. Отправлено колесо: хвосты R1 сетка+миграция, R3 потребности на койке, C5 блок портрета, прогоны .493/.496/.497 и V1 50%; далее R4–R7; Tower — Grok.
 
 - 2026-12-17 — Dr GPT — 0.17.507 C5 portrait: remove blocking rotation overlay, keep touch controls, 44px boarding targets, strategy below Warp. Disable flight canvas hit testing while hold owns screen. Added actual hit-test assertions.
+
+- 2026-12-17 — Dr GPT — 0.17.508 V1: fix fractional RAF timestamp rounding trapping the camera before 50%; exact midpoint interpolation and both direction regression. Native 10/10.

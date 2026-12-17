@@ -104,3 +104,17 @@ test("C5: Warp menu consumes B for its closing frame; only a fresh B belongs to 
  pressed=1;poll(.016,4,false);assert.equal(toggles,1,"fresh B toggles strategy");
  assert.match(source,/const menuOwnsPad=pollGamepadMenu\(\);[\s\S]*?tacticalPoll\(dt,now,menuOwnsPad\);/);
 });
+
+test("V1 exact midpoint cannot stall on fractional animation timestamps",()=>{
+ for(const [from,to] of [["deck","side"],["side","deck"]]){
+  const p=T.point({id:"hatch",from,to,label:"Hatch",position:{x:5,y:16},arrival:{room:1}});
+  const t=T.track(p,152.3);
+  assert.ok(T.sample(t,t.start+t.duration/2).progress<.5,"fractional clock exposes rounding");
+  const half=T.sampleRenderedTurn(t,1000,.2);
+  assert.equal(half.progress,.5);
+  assert.equal(half.done,false);
+  const finish=T.sampleRenderedTurn(t,1016,half.progress);
+  assert.equal(finish.progress,1);
+  assert.equal(finish.done,true);
+ }
+});

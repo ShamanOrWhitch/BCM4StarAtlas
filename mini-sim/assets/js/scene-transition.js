@@ -20,17 +20,18 @@
     const from=initial||views[p.from],to=views[p.to],ms=reduced?0:duration;
     return Object.freeze({point:p,from:{...from},to:{...to},start:now,duration:ms});
   }
-  function sample(t,now){
-    const linear=t.duration?clamp((now-t.start)/t.duration):1,u=ease(linear),lerp=k=>t.from[k]+(t.to[k]-t.from[k])*u;
+  function sampleAt(t,linear){
+    const u=ease(linear),lerp=k=>t.from[k]+(t.to[k]-t.from[k])*u;
     return {progress:linear,done:linear===1,x:lerp("x"),y:lerp("y"),z:lerp("z"),zoom:lerp("zoom")};
   }
+  function sample(t,now){return sampleAt(t,t.duration?clamp((now-t.start)/t.duration):1);}
   // For a visible view change, paint the exact midpoint once even if a slow
   // frame skips over it. The elapsed clock still wins on the following frame.
   // Reduced motion must never acquire a new intermediate frame.
   function sampleRenderedTurn(t,now,previousProgress=0){
     const frame=sample(t,now);
     return t.duration>0&&previousProgress<.5&&frame.progress>=.5
-      ?sample(t,t.start+t.duration/2):frame;
+      ?sampleAt(t,.5):frame;
   }
   function capture(canvas){
     if(!canvas?.width||!canvas.height||!root.document)return null;
