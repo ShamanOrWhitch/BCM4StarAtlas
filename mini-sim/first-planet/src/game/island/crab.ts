@@ -64,8 +64,8 @@ export const CRAB_RULES = {
   catchRadius: 2.6,
   /** how close the player has to be to read what the crab is doing */
   talkRadius: 5,
-  /** the crab walks slower than the player walks */
-  runSpeed: 2.4,
+  /** owner 17.12: crabs ran too slow and were too easy to catch - now a sprint */
+  runSpeed: 3.8,
   /** seconds of the visible walk */
   runSeconds: 3.4,
   /** seconds of sinking into the sand */
@@ -75,7 +75,7 @@ export const CRAB_RULES = {
   /** seconds of coming up */
   surfaceSeconds: 0.85,
   /** seconds the crab waits above ground - the window to catch it */
-  exposedSeconds: 9.5,
+  exposedSeconds: 6.5,
   /** how far the new spot may be from the player */
   minStep: 8,
   maxStep: 21,
