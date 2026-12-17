@@ -3,9 +3,10 @@
   "use strict";
   const duration=720,clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>x*x*(3-2*x);
   const views=Object.freeze({
-    // Owner 17.12: a real isometric deck (45°), not a near top-down plan.
-    deck:Object.freeze({x:0,y:24,z:24,zoom:1.45}),
-    room:Object.freeze({x:0,y:24,z:24,zoom:1.72}),
+    // Owner 17.12: the deck seen from a corner, as the room sheets in art/трюм (Space Haven Textures 2): the camera
+    // stands off to the side and behind (x and z), so two walls of a room and its floor read at once — not front-on.
+    deck:Object.freeze({x:17,y:21,z:17,zoom:1.45}),
+    room:Object.freeze({x:17,y:21,z:17,zoom:1.72}),
     side:Object.freeze({x:34,y:5,z:0,zoom:2.1}),
     cockpit:Object.freeze({x:0,y:4,z:34,zoom:1.6})
   });

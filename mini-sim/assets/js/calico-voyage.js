@@ -1846,7 +1846,7 @@
           sw=w;sh=h;staticQA=null;renderer.setSize(w,h,false);
           const aspect=w/h,span=deck.livingCameraSpan(w,h,cellX*10,cellZ*19);baseSpan=span;
           camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
-          camera.position.set(originX,deckY+deckView().y,originZ+deckView().z);camera.lookAt(originX,deckY,originZ);camera.updateProjectionMatrix();camera.updateMatrixWorld();
+          camera.position.set(originX+(deckView().x||0),deckY+deckView().y,originZ+deckView().z);camera.lookAt(originX,deckY,originZ);camera.updateProjectionMatrix();camera.updateMatrixWorld();
           // Keep the actual ground footprint out of walking lanes. If a
           // low prop reads too small on a narrow display, increase height,
           // rather than widening it into a door or another cell.
@@ -1980,7 +1980,7 @@
         const nx=cameraX+(target.x-cameraX)*ease,nz=cameraZ+(target.z-cameraZ)*ease,nZoom=cameraZoom+(zoom-cameraZoom)*ease;
         if(Math.abs(nx-cameraX)+Math.abs(nz-cameraZ)+Math.abs(nZoom-cameraZoom)>1e-5||cameraZoom!==nZoom){
           cameraX=nx;cameraZ=nz;cameraZoom=nZoom;
-          camera.position.set(cameraX,deckY+deckView().y,cameraZ+deckView().z);camera.lookAt(cameraX,deckY,cameraZ);
+          camera.position.set(cameraX+(deckView().x||0),deckY+deckView().y,cameraZ+deckView().z);camera.lookAt(cameraX,deckY,cameraZ);
           const span=baseSpan/cameraZoom,aspect=w/h;camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
           camera.updateProjectionMatrix();camera.updateMatrixWorld();staticQA=null;
         }

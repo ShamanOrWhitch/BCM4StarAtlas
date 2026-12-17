@@ -10,8 +10,8 @@ test("V1: transition data retains exact crew, location and arrival, and interpol
  const p=T.point(input);input.position.x=8;assert.equal(p.position.x,5);assert.equal(p.crewId,"pilot");assert.equal(p.arrival.x,-.2);
  const track=T.track(p,100);
  const start=T.sample(track,100),mid=T.sample(track,460),end=T.sample(track,820);
- assert.equal(start.x,0);assert.equal(start.y,24);assert.equal(start.zoom,1.45);
- assert.equal(mid.progress,.5);assert.equal(mid.x,17);assert.equal(mid.y,14.5);assert.equal(mid.done,false);
+ assert.equal(start.x,17);assert.equal(start.y,21);assert.equal(start.zoom,1.45);
+ assert.equal(mid.progress,.5);assert.equal(mid.x,25.5);assert.equal(mid.y,13);assert.equal(mid.done,false);
  assert.equal(end.x,34);assert.equal(end.y,5);assert.equal(end.zoom,2.1);assert.equal(end.done,true);
  assert.equal(T.sample(track,1e5).x,end.x);assert.equal(T.sample(track,-5).x,start.x);
 });
@@ -20,7 +20,7 @@ test("V1: room door and reverse side track have exact endpoints; reduced motion 
  const initial={...T.views.deck,zoom:1.2},door=T.track(point("deck","room"),10,{initial});
  assert.equal(T.sample(door,10).zoom,1.2);assert.equal(T.sample(door,730).zoom,1.72);
  const back=T.track(point("side","deck"),100,{reduced:true});assert.equal(T.sample(back,100).done,true);
- assert.equal(T.sample(back,100).x,0);assert.equal(T.sample(back,100).zoom,1.45);
+ assert.equal(T.sample(back,100).x,17);assert.equal(T.sample(back,100).zoom,1.45);
  assert.throws(()=>T.point({id:"invalid",from:"unknown",to:"side"}),/Incomplete/);
 });
 
