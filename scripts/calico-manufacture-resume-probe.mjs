@@ -40,6 +40,8 @@ try{
   });
   // Navigating directly reloads the saved ship; no controller mutation after this.
   await open();
+  const mode=page.locator("[data-calico-direct-toggle]");if(phone)await mode.tap();else await mode.click();
+  await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.direct&&Math.abs(q.camera.zoom-1)<1e-6;});
   const before=await page.evaluate(()=>window.BCMCalicoLivingQA());
   assert.deepEqual(before.stock,saved.stock);
   assert.deepEqual([...new Set(before.items.map(i=>i.visual))].sort(),["crate","jar","ore","ration","scrap","water"]);

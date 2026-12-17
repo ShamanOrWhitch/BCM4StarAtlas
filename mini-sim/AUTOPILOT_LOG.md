@@ -962,3 +962,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 
 - 2026-12-17 — Dr GPT — 0.17.486: .477 mobile C5 Warp tap blocked by hold button: split controls and mount in flight root; add bounding boxes and flight screenshot. C4 .477 obsolete initial projected coordinates after hero follow: enter colony with real input, wait camera overview, keep exact cargo target. Ring boss transition timeout remains separate.
 - 17.12 06:10 liaison: GPT в работе (промежуточные сообщения, итога нет; 6.2 Sol · Средний). В main 0.17.481 d49d3cb1, .482 db4adc63, .484 964b8faa, .485 5e78aeb2, .486 7fd0b71c; главная сессия .483/.486/.487 51b946cb. Ничего не отправлено.
+
+- 2026-12-17 — Dr GPT — 0.17.488: .477 late manufacture-resume and duct-gamepad timeouts selecting Crew on stale hero camera projection. Toggle via real control, wait overview before reading coordinates; frame-sampled pad input. Existing movement, flow, stock and reload assertions unchanged.
