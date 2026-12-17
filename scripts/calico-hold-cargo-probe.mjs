@@ -51,8 +51,8 @@ try{
    // Entry follows the hero. Project the cargo target only after the real
    // colony toggle restores the full deck; the hero camera can crop it out.
    await tap(page.locator("[data-calico-direct-toggle]"));
-   await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.direct&&Math.abs(q.camera.zoom-1)<1e-6;});
-   const overview=await snap(),target=overview.cells.find(c=>c.x===5&&c.y===16&&c.room==="cargo"),vp=page.viewportSize();
+   await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.direct&&Math.abs(q.camera.zoom-1.35)<1e-6;});
+   const overview=await snap(),target=overview.cells.find(c=>c.x===5&&c.y===17*overview.rowScale&&c.room==="cargo"),vp=page.viewportSize();
    assert.ok(target,"cargo target exists on the deck");
    assert.ok(target.screen.x>=0&&target.screen.x<vp.width&&target.screen.y>=0&&target.screen.y<vp.height,"cargo target visible in colony overview");
    assert.equal(overview.selected[0],actor);

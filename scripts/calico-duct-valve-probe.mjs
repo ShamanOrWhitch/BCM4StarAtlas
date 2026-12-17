@@ -116,7 +116,7 @@ try{
     await page.evaluate(()=>window.__ductPad.button=-1);
    }else{const mode=page.locator("[data-calico-direct-toggle]");if(device==="touch")await mode.tap();else await mode.click();}
   }
-  await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.direct&&Math.abs(q.camera.zoom-1)<1e-6;});
+  await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.direct&&Math.abs(q.camera.zoom-1.35)<1e-6;});
   const before=await read();assert.equal(before.q.physicalShipId,ship);assert.equal(before.q.sessionShipId,ship);
   assert.deepEqual(before.hatches,[false,false]);assert.deepEqual(before.valves,[false,false]);assert.ok(before.pressure[0]-before.pressure[1]>20);
   const selection=await page.evaluate(id=>{

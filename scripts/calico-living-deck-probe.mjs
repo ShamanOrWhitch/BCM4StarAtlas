@@ -51,9 +51,9 @@ try{
     // colony control, wait for its overview frame, then read fresh projected cells.
     const mode=page.locator("[data-calico-direct-toggle]");
     if(phone)await mode.tap();else await mode.click();
-    await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.direct&&Math.abs(q.camera.zoom-1)<1e-6;});
+    await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.direct&&Math.abs(q.camera.zoom-1.35)<1e-6;});
     const overview=await page.evaluate(()=>window.BCMCalicoLivingQA());
-    const target=overview.cells.find(c=>c.room==="cargo"&&c.x===5&&c.y===17);
+    const target=overview.cells.find(c=>c.room==="cargo"&&c.x===5&&c.y===17*overview.rowScale);
     const tap=p=>phone?page.touchscreen.tap(p.x,p.y):page.mouse.click(p.x,p.y);
     assert.ok(target.screen.x>=0&&target.screen.x<vp.width&&target.screen.y>=0&&target.screen.y<vp.height,"cargo target visible in colony overview");
     await tap(overview.actors.find(p=>p.id===a.id).screen);await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.selected[0]===id,a.id);
@@ -69,7 +69,7 @@ try{
     assert.deepEqual(carrying.stock,before.stock);
     assert.equal(carrying.selected[0],a.id,"pickup must retain carrier selection");
     await page.screenshot({path:(process.env.CALICO_QA_PREVIEW||".qa-artifacts/calico-living-deck/deck")+"-"+(phone?"phone":"desktop")+"-carrying.png"});
-    const goal=carrying.cells.find(c=>c.room==="medbay"&&c.x===2&&c.y===6);
+    const goal=carrying.cells.find(c=>c.room==="medbay"&&c.x===2&&c.y===6*carrying.rowScale);
     // Preserve exact-cell delivery when free. If the original target is
     // occupied, independently compute the nearest free cell in that room.
     const same=(p,q)=>p&&q&&p.x===q.x&&p.y===q.y;
@@ -101,7 +101,7 @@ try{
       await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.buildType==="hydro_bed");
       await page.evaluate(()=>window.__deckPad(0,false));
     }
-    const place=delivered.cells.find(c=>c.x===7&&c.y===11);
+    const place=delivered.cells.find(c=>c.x===7&&c.y===11*delivered.rowScale);
     await tap(place.screen);
     await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.buildPlan?.valid);
     const preview=await page.evaluate(()=>window.BCMCalicoLivingQA());

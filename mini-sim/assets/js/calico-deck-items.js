@@ -3,18 +3,19 @@
   "use strict";
   const I=root.BCMShipDeckItems,D=root.BCMCalicoDeckCore;
   const same=(a,b)=>!!a&&!!b&&a.x===b.x&&a.y===b.y;
-  const fixedProps=D.DECK_PROPS.filter(p=>p.room!=="cargo");
-  const fixedBlocked=c=>fixedProps.some(p=>same(p,c));
+  let propSource=null,propCache=null;
+  const fixedProps=()=>{const source=D.DECK_PROPS;if(source!==propSource){propSource=source;propCache=source.filter(p=>p.room!=="cargo");}return propCache;};
+  const fixedBlocked=c=>fixedProps().some(p=>same(p,c));
   const initial=[
     ["crate-1","crate",1,3,17],["crate-2","crate",1,7,18],
     ["scrap-1","scrap",3,3,18],["water-1","water",6,7,17],["food-1","food",6,4,17]
   ];
   function initialItems(stock={}){
-    const items=initial.map(([id,type,quantity,x,y])=>I.createItem({id,type,quantity:Math.max(1,Number.isSafeInteger(stock[type])?stock[type]:quantity),cell:{x,y}}));
+    const items=initial.map(([id,type,quantity,x,y])=>I.createItem({id,type,quantity:Math.max(1,Number.isSafeInteger(stock[type])?stock[type]:quantity),cell:D.legacyCell({x,y})}));
     // Split starting food into two physical stacks, never increase stock.
     const food=items.find(i=>i.id==="food-1");
-    if(food.quantity>1){const jars=Math.floor(food.quantity/2);food.quantity-=jars;items.push(I.createItem({id:"food-jar-1",type:"food",quantity:jars,cell:{x:4,y:17}}));}
-    if(Number.isSafeInteger(stock.ore)&&stock.ore>0)items.push(I.createItem({id:"ore-1",type:"ore",quantity:stock.ore,cell:{x:6,y:17}}));
+    if(food.quantity>1){const jars=Math.floor(food.quantity/2);food.quantity-=jars;items.push(I.createItem({id:"food-jar-1",type:"food",quantity:jars,cell:D.legacyCell({x:4,y:17})}));}
+    if(Number.isSafeInteger(stock.ore)&&stock.ore>0)items.push(I.createItem({id:"ore-1",type:"ore",quantity:stock.ore,cell:D.legacyCell({x:6,y:17})}));
     return items;
   }
   // Stable one-dimensional side-view projection of the existing 2D deck.
@@ -23,7 +24,7 @@
   // A deck cell's place along the side view: its y along the hull (D.holdY), spread a little across the width.
   function holdCellX(cell){
     const c=D.walkCell(cell?.x,cell?.y);if(!c||D.compartment(c)<0)return null;
-    const x=D.holdY(c.y+.5)+(c.x-5)*.06,room=D.compartment(c);
+    const x=D.holdY(D.legacyRow(c.y)+.5)+(c.x-5)*.06,room=D.compartment(c);
     const [lo,hi]=[[-6.1,-2.1],[-1.9,1.9],[2.1,6.1]][room];
     return Math.max(lo,Math.min(hi,x));
   }
@@ -273,5 +274,5 @@
     }
     return Object.freeze({items,orderPickup,manualStep,orderCell,orderSupply,orderDelivery,orderRack,orderHatch,orderDuct,orderDuctFan,orderDuctFilter,handlePick,cancel,tick,drift,canDrop,canCross,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
   }
-  root.BCMCalicoDeckItems=Object.freeze({initialItems,createTransport,holdCellX,createHoldCargo,fixedProps,fixedBlocked});
+  root.BCMCalicoDeckItems=Object.freeze({initialItems,createTransport,holdCellX,createHoldCargo,get fixedProps(){return fixedProps();},fixedBlocked});
 })(typeof window!=="undefined"?window:globalThis);

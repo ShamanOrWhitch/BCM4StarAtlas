@@ -27,7 +27,7 @@ try{
    const key=keys[0],q=window.BCMCalicoLivingQA(),B=window.BCMShipDeckBuilds,C=window.BCMCalicoDeckItems,D=window.BCMCalicoDeckCore,I=window.BCMShipDeckItems;
    const state=JSON.parse(localStorage.getItem(key)),items=state.items;
    const grid={cells:D.WALK_CELLS,sites:[],isBlocked:C.fixedBlocked},def=B.CATALOG.workbench;
-   const site=B.placeBlueprint(grid,items,"workbench",D.walkCell(7,11));
+   const site=B.placeBlueprint(grid,items,"workbench",D.walkCell(7,D.deckRow(11)));
    if(!site)throw Error("workbench fixture cannot be restored");
    site.status="built";site.progress=def.seconds;site.harvestCount=1;
    const free=c=>c.room==="workshop"&&!c.door&&!C.fixedBlocked(c)&&!site.cells.some(p=>p.x===c.x&&p.y===c.y)&&!items.some(i=>i.cell?.x===c.x&&i.cell?.y===c.y)&&!q.actors.some(a=>a.cell.x===c.x&&a.cell.y===c.y);
@@ -35,13 +35,13 @@ try{
    const product=I.createItem({id:site.id+":product:1",type:"scrap",quantity:2,cell});
    // Keep one ore stack so the old bug could actually consume it again.
    if(!items.some(i=>i.type==="ore")){const oreCell=D.WALK_CELLS.find(c=>c.room==="cargo"&&!C.fixedBlocked(c)&&!items.some(i=>i.cell?.x===c.x&&i.cell?.y===c.y));items.push(I.createItem({id:"qa-remaining-ore",type:"ore",quantity:1,cell:oreCell}));}
-   items.push(product);localStorage.setItem(key,JSON.stringify({items,sites:[site]}));
+   items.push(product);localStorage.setItem(key,JSON.stringify({rowScale:D.rowScale,items,sites:[site]}));
    return {key,site:site.id,product:product.id,cell:{x:cell.x,y:cell.y},stock:I.stockFromItems(items)};
   });
   // Navigating directly reloads the saved ship; no controller mutation after this.
   await open();
   const mode=page.locator("[data-calico-direct-toggle]");if(phone)await mode.tap();else await mode.click();
-  await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.direct&&Math.abs(q.camera.zoom-1)<1e-6;});
+  await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.direct&&Math.abs(q.camera.zoom-1.35)<1e-6;});
   const before=await page.evaluate(()=>window.BCMCalicoLivingQA());
   assert.deepEqual(before.stock,saved.stock);
   assert.deepEqual([...new Set(before.items.map(i=>i.visual))].sort(),["crate","jar","ore","ration","scrap","water"]);

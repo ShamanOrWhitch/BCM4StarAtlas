@@ -156,3 +156,23 @@ test("R1: measured hull widens rooms without changing saved cell addresses or do
  }finally{deck.configureDeckSection(null,null);}
  assert.equal(deck.WALK_CELLS,base);
 });
+
+test("R1 refined longitudinal rows preserve old world centres, compartment topology, doors and save payload",()=>{
+ const fit={originX:0,originZ:0,cellX:1,cellZ:2.7},sample=()=>({minX:-6,maxX:6}),base=deck.sectionRoomCells(fit,sample);
+ const refined=deck.refineDeckFit(fit);assert.ok(Math.abs(refined.cellZ/refined.cellX-1)<.15);
+ try{
+  deck.configureDeckSection(refined,sample);
+  assert.ok(deck.WALK_CELLS.length>base.length*2.5);
+  for(const c of base){
+   const next=deck.walkCell(c.x,c.y*3);assert.ok(next);assert.equal(next.room,c.room);assert.equal(next.door,c.door);
+   const a=deck.deckCellBounds(fit,c),b=deck.deckCellBounds(refined,next);
+   assert.ok(Math.abs((a.minZ+a.maxZ)-(b.minZ+b.maxZ))<1e-9);
+  }
+  assert.equal(deck.walkCell(4,20),null);assert.ok(deck.walkCell(4,21).door);assert.equal(deck.walkCell(4,22),null);
+  for(const room of ["bridge","medbay","turret","power","workshop","cargo"])assert.ok(deck.walkPath(deck.roomCell("bridge"),deck.roomCell(room)));
+  const old={items:[{id:"ore",type:"ore",quantity:7,cell:{x:4,y:17},carriedBy:null},{id:"held",type:"food",quantity:3,cell:null,carriedBy:"pilot"}],sites:[{id:"build:bunk:4,1",type:"bunk",cell:{x:4,y:1},cells:[{x:4,y:1},{x:4,y:2}],status:"built",progress:6,harvestCount:2,crop:null}]};
+  const next=deck.migratePhysicalDeck(old);assert.equal(next.rowScale,3);assert.equal(next.items[0].cell.y,51);assert.equal(next.items[0].quantity,7);assert.equal(JSON.stringify(next.items[1]),JSON.stringify(old.items[1]));
+  assert.equal(next.sites[0].id,"build:bunk:4,3");assert.equal(next.sites[0].cells[1].y,4);assert.equal(next.sites[0].progress,6);assert.equal(next.sites[0].harvestCount,2);
+  assert.equal(old.items[0].cell.y,17);assert.equal(deck.migratePhysicalDeck(next).items,next.items);
+ }finally{deck.configureDeckSection(null,null);}
+});

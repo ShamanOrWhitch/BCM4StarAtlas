@@ -192,12 +192,51 @@
     for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)addWalk(x,y,room);
   for(const [x,y] of WALK_DOORS)addWalk(x,y,null,true);
   const BASE_WALK_CELLS=Object.freeze([...walkCells.values()]);
-  let WALK_CELLS=BASE_WALK_CELLS;
+  let WALK_CELLS=BASE_WALK_CELLS,rowScale=1;
+  const legacyRow=y=>y/rowScale;
+  const deckRow=y=>y*rowScale;
+  const legacyCell=c=>c&&({...c,y:deckRow(c.y)});
+  // Stable 3:1 subdivision preserves every old cell centre; door openings
+  // along the transverse wall remain a single cell, not three entrances.
+  function refineDeckFit(fit){
+    return {...fit,rowScale:3,legacyCellZ:fit.cellZ,cellZ:fit.cellZ/3};
+  }
+  function migratePhysicalDeck(saved,targetScale=rowScale){
+    const data=Array.isArray(saved)?{items:saved,sites:[]}:saved;
+    const oldScale=data.rowScale??1;
+    if(oldScale===targetScale)return {items:data.items,sites:data.sites??[],rowScale:targetScale};
+    if(oldScale!==1||targetScale!==3)throw Error("Unsupported physical deck grid migration");
+    const cell=c=>c&&({...c,y:c.y*3});
+    return {rowScale:3,items:data.items.map(i=>({...i,cell:cell(i.cell)})),sites:(data.sites??[]).map(site=>{
+      const anchor=cell(site.cell);
+      return {...site,cell:anchor,id:"build:"+site.type+":"+anchor.x+","+anchor.y,
+        cells:site.cells.map(c=>({x:c.x,y:anchor.y+c.y-site.cell.y}))};
+    })};
+  }
   // Grow existing rooms sideways into measured fuselage space. Keep every
   // old coordinate/door so saves, hold projection and item IDs stay valid.
   function sectionRoomCells(fit,sample){
-    const result=new Map(BASE_WALK_CELLS.map(c=>[walkKey(c.x,c.y),c]));
     if(!fit||!sample)return BASE_WALK_CELLS;
+    if(fit.rowScale===3){
+      const old=sectionRoomCells({...fit,rowScale:1,cellZ:fit.legacyCellZ},sample);
+      const result=new Map();
+      const add=(x,y,room,door)=>result.set(walkKey(x,y),Object.freeze({x,y,room,door}));
+      for(const c of old)for(const d of (c.door&&c.x!==5?[0]:[-1,0,1]))add(c.x,c.y*3+d,c.room,c.door);
+      // Use each refined row's measured cross-section independently.
+      for(const [room,[x0,y0,x1,y1]] of Object.entries(WALK_ROOMS)){
+        const limits=room==="bridge"||room==="cargo"?[0,WALK_W-1]:x1<5?[0,3]:[7,WALK_W-1];
+        for(let y=y0*3-1;y<=y1*3+1;y++){
+          const fits=x=>{const q=deckCellBounds(fit,{x,y}),margin=fit.cellX*.12;
+            for(let k=0;k<=4;k++){const s=sample(q.minZ+(q.maxZ-q.minZ)*k/4);if(!s||q.minX-margin<s.minX||q.maxX+margin>s.maxX)return false;}return true;};
+          for(const [start,end,dir] of [[x0-1,limits[0],-1],[x1+1,limits[1],1]])for(let x=start;dir<0?x>=end:x<=end;x+=dir){
+            if(result.has(walkKey(x,y)))continue;
+            if(!fits(x))break;add(x,y,room,false);
+          }
+        }
+      }
+      return Object.freeze([...result.values()]);
+    }
+    const result=new Map(BASE_WALK_CELLS.map(c=>[walkKey(c.x,c.y),c]));
     for(const [room,[x0,y0,x1,y1]] of Object.entries(WALK_ROOMS)){
       const limits=room==="bridge"||room==="cargo"?[0,WALK_W-1]:x1<5?[0,3]:[7,WALK_W-1];
       function extend(x,y){
@@ -219,18 +258,19 @@
   }
   function configureDeckSection(fit,sample){
     const cells=sectionRoomCells(fit,sample);
+    rowScale=fit?.rowScale||1;
     if(cells.length===WALK_CELLS.length&&cells.every((c,i)=>c.x===WALK_CELLS[i].x&&c.y===WALK_CELLS[i].y&&c.room===WALK_CELLS[i].room))return WALK_CELLS;
     walkCells.clear();for(const c of cells)walkCells.set(walkKey(c.x,c.y),c);
     WALK_CELLS=cells;return WALK_CELLS;
   }
   function walkCell(x,y){return walkCells.get(walkKey(x,y))??null;}
-  function roomCell(room){const r=WALK_ROOMS[room];return r?walkCell(Math.floor((r[0]+r[2])/2),Math.floor((r[1]+r[3])/2)):walkCell(5,9);}
+  function roomCell(room){const r=WALK_ROOMS[room];return r?walkCell(Math.floor((r[0]+r[2])/2),deckRow(Math.floor((r[1]+r[3])/2))):walkCell(5,deckRow(9));}
   // Shared projection of Hull Dive compartments onto this deck grid.
   function compartment(c){
     if(!c)return -1;
     const room=HOLD_SECTIONS.find(s=>s.rooms.includes(c.room))?.id||root.BCMCalicoVoyageCore?.DECK_COMPARTMENTS[c.room];
     if(room)return ["nose","hold","stern"].indexOf(room);
-    return c.y<=6?0:c.y<=10?1:2;
+    return legacyRow(c.y)<6.5?0:legacyRow(c.y)<10.5?1:2;
   }
   function compartmentDamage(damage,index){
     const ship=damage?.ship?.(),room=ship?.rooms?.[index];
@@ -387,7 +427,9 @@
     ["power",1,11,"reactor","engine"],["power",1,14,"barrel","life"],
     ["cargo",1,17,"steel",null],["cargo",9,18,"rusted",null]
   ].map(([room,x,y,kind,system])=>Object.freeze({room,x,y,kind,system,file:DECK_PROP_FILES[kind]})));
-  function propBlocked(cell){return DECK_PROPS.some(p=>p.x===cell.x&&p.y===cell.y);}
+  const refinedProps=Object.freeze(DECK_PROPS.map(p=>Object.freeze({...p,y:p.y*3})));
+  function deckProps(){return rowScale===1?DECK_PROPS:refinedProps;}
+  function propBlocked(cell){return deckProps().some(p=>p.x===cell.x&&p.y===cell.y);}
   function livingCameraSpan(width,height,deckWidth,deckDepth){
     const aspect=Math.max(.1,width/Math.max(1,height));
     // Keep the usable interior in frame, not the full extent of wings.
@@ -428,7 +470,7 @@
     return best;
   }
   function deckCellBounds(fit,c){
-    const x=fit.originX+(c.x-5)*fit.cellX,z=fit.originZ+(c.y-9)*fit.cellZ;
+    const x=fit.originX+(c.x-5)*fit.cellX,z=fit.originZ+(c.y-9*(fit.rowScale||1))*fit.cellZ;
     return {minX:x-fit.cellX*.5,maxX:x+fit.cellX*.5,minZ:z-fit.cellZ*.5,maxZ:z+fit.cellZ*.5};
   }
   // World-aligned UVs keep plate seams continuous across adjacent cells.
@@ -474,8 +516,8 @@
   function propScreenScale(height){return Math.max(1,22/Math.max(1,height));}
   root.BCMCalicoDeckCore = Object.freeze({
     DECK_FINISH,ROOM_DRESSING,HOLD_SECTIONS,holdDressing,roomDressing,roomTileUV,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,pressureArrow,
-    HOLD_SIDES,holdY,holdSideOf,onHoldSide,SYSTEM_SIDE,DECK_PROPS,DECK_PROP_FILES,BUILD_PROP_FILES,buildPropFile,CARGO_VISUALS,cargoVisual,propBlocked,livingCameraSpan,crewScreenScale,
-    WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,get WALK_CELLS(){return WALK_CELLS;},sectionRoomCells,configureDeckSection,walkCell,roomCell,compartment,compartmentDamage,holdReturnCell,hatchIndex,passageOpen,walkPath,createWalkCrew,followedActor,manualDirection,manualStep,orderWalk,stepWalk,
+    HOLD_SIDES,holdY,holdSideOf,onHoldSide,SYSTEM_SIDE,get DECK_PROPS(){return deckProps();},DECK_PROP_FILES,BUILD_PROP_FILES,buildPropFile,CARGO_VISUALS,cargoVisual,propBlocked,livingCameraSpan,crewScreenScale,
+    WALK_W,get WALK_H(){return WALK_H*rowScale;},WALK_ROOMS,get WALK_DOORS(){return WALK_DOORS.map(([x,y])=>[x,deckRow(y)]);},get rowScale(){return rowScale;},deckRow,legacyRow,legacyCell,refineDeckFit,migratePhysicalDeck,get WALK_CELLS(){return WALK_CELLS;},sectionRoomCells,configureDeckSection,walkCell,roomCell,compartment,compartmentDamage,holdReturnCell,hatchIndex,passageOpen,walkPath,createWalkCrew,followedActor,manualDirection,manualStep,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare
   });
 })(typeof window !== "undefined" ? window : globalThis);

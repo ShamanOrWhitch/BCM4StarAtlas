@@ -1002,15 +1002,15 @@
     const deck=window.BCMCalicoDeckCore, cargo=window.BCMCalicoDeckItems, builds=window.BCMShipDeckBuilds, live=window.BCMCalicoDeckBuildsLive;
     const names={crate:"Груз",scrap:"Лом",ore:"Руда",food:"Еда",water:"Вода"};
     const saveKey=session.key+":physical-deck-v1";
-    let items=null,actors=null,transport=null,grid=null,construction=null,savedSites=[],returningHero=null;
+    let items=null,actors=null,transport=null,grid=null,construction=null,savedSites=[],migrated=false,returningHero=null;
     function saveItems(){
-      try{hooks.storage?.setItem(saveKey,JSON.stringify({items,sites:grid?.sites??savedSites}));}
+      try{hooks.storage?.setItem(saveKey,JSON.stringify({rowScale:deck.rowScale,items,sites:grid?.sites??savedSites}));}
       catch(error){console.warn("Physical cargo save unavailable",error);}
     }
     function loadItems(){
       if(items)return items;
       const raw=hooks.storage?.getItem(saveKey);
-      if(raw){const saved=JSON.parse(raw);items=Array.isArray(saved)?saved:saved.items;savedSites=Array.isArray(saved)?[]:saved.sites;window.BCMShipDeckItems.stockFromItems(items);return items;}
+      if(raw){const saved=JSON.parse(raw),next=deck.migratePhysicalDeck(saved);migrated=(saved.rowScale??1)!==next.rowScale;items=next.items;savedSites=next.sites;window.BCMShipDeckItems.stockFromItems(items);return items;}
       const supplies=session.supplies?.()||{},workshop=session.workshopStock?.()||{};
       items=cargo.initialItems({food:supplies.food,water:supplies.water,scrap:Math.max(3,workshop.scrap||0),ore:session.voyage().ore});
       saveItems();return items;
@@ -1144,18 +1144,20 @@
         if(candidate&&(!fit||candidate.area>fit.area)){fit=candidate;deckY=y;}
       }
       if(!fit)throw Error("Не удалось вписать палубу в сечение корпуса");
+      if(session.shipId==="calico-evac")fit=deck.refineDeckFit(fit);
       const {cellX,cellZ,originX,originZ}=fit;
       // Apply the measured Calico layout before restoring physical cargo or sites.
       deck.configureDeckSection(session.shipId==="calico-evac"?fit:null,z=>sectionAt(deckY,z));
       if(grid)grid.cells=deck.WALK_CELLS;
       // QA: hull section width per deck row, to see how much of the fuselage the rooms use.
-      canvas.dataset.deckFit=JSON.stringify({cellX:+cellX.toFixed(3),cellZ:+cellZ.toFixed(3),rows:Array.from({length:21},(_,i)=>{const s=sectionAt(deckY,originZ+(i-10)*cellZ);return s?+((s.maxX-s.minX)/cellX).toFixed(1):0;})});
+      canvas.dataset.deckFit=JSON.stringify({cellX:+cellX.toFixed(3),cellZ:+cellZ.toFixed(3),rowScale:deck.rowScale,rows:Array.from({length:deck.WALK_H+2},(_,i)=>{const s=sectionAt(deckY,originZ+(i-deck.deckRow(9)-1)*cellZ);return s?+((s.maxX-s.minX)/cellX).toFixed(1):0;})});
       // All hull geometry above the floor is cut away, including greebles
       // and structural bars. No coplanar hull/metal surfaces at deck height.
       const clip=new T.Plane(new T.Vector3(0,-1,0),deckY-.055);
       hull.traverse(o=>{if(o.isMesh&&o.material)for(const m of Array.isArray(o.material)?o.material:[o.material]){m.clippingPlanes=[clip];m.needsUpdate=true;}});
       canvas.dataset.hullFile=file;
-      const pos=(x,y)=>new T.Vector3(originX+(x-5)*cellX,deckY,originZ+(y-9)*cellZ);
+      const centerRow=deck.deckRow(9);
+      const pos=(x,y)=>new T.Vector3(originX+(x-5)*cellX,deckY,originZ+(y-centerRow)*cellZ);
       // Flat continuous metal, single non-overlapping triangle surface.
       // MeshBasicMaterial keeps the specified dark finish independent of
       // exposure and avoids the previous white blown-out bulkheads.
@@ -1263,7 +1265,7 @@
       const roster=session.roster(),crew=session.voyage().crew;
       if(!actors)actors=deck.createWalkCrew(roster.map(p=>({...p,room:crew[p.id]?.at||p.room})));
       if(!grid){
-        grid=live.createGrid(actors);builds.restoreSites(grid,items,savedSites);
+        const restoredGrid=live.createGrid(actors);builds.restoreSites(restoredGrid,items,savedSites);grid=restoredGrid;if(migrated){saveItems();migrated=false;}
         for(const a of actors)if(builds.isOccupied(grid,a.cell)){
           const cell=deck.WALK_CELLS.find(c=>c.room===a.cell.room&&!c.door&&!cargo.fixedBlocked(c)&&!builds.isOccupied(grid,c)&&!actors.some(other=>other!==a&&other.cell===c));
           if(cell){a.cell=cell;a.x=cell.x;a.y=cell.y;}
@@ -1279,7 +1281,7 @@
       const props=[],propAssets=new Map();
       const physicalProp=item=>{
         const kind=deck.cargoVisual(item),spec=deck.CARGO_VISUALS[kind];
-        return {item,room:item.cell?deck.walkCell(item.cell.x,item.cell.y)?.room:null,x:item.cell?.x??5,y:item.cell?.y??16,kind,file:spec.file||"procedural:"+kind,assetKey:spec.file||kind};
+        return {item,room:item.cell?deck.walkCell(item.cell.x,item.cell.y)?.room:null,x:item.cell?.x??5,y:item.cell?.y??deck.deckRow(16),kind,file:spec.file||"procedural:"+kind,assetKey:spec.file||kind};
       };
       // Reusable low-poly containers for the two food variants. These are
       // original shapes, not recolored crates; the rest use existing GLBs.
@@ -1669,7 +1671,7 @@
           }
         }
         const p=ray.ray.intersectPlane(plane,new T.Vector3());
-        const cell=p&&deck.walkCell(Math.round((p.x-originX)/cellX+5),Math.round((p.z-originZ)/cellZ+9));
+        const cell=p&&deck.walkCell(Math.round((p.x-originX)/cellX+5),Math.round((p.z-originZ)/cellZ+centerRow));
         if(actor&&!actor.carrying&&!cargoHit&&!hit&&cell)cargoHit=props.find(q=>q.item?.carriedBy===null&&q.item.cell.x===cell.x&&q.item.cell.y===cell.y);
         // Cell-centre taps explicitly address the floor, even when a Crew
         // silhouette is projected across it. A direct figure hit elsewhere
@@ -1796,7 +1798,7 @@
       canvas.addEventListener("dblclick",e=>{
         if(buildType||!buildMenu.hidden)return;
         const r=canvas.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);
-        const p=ray.ray.intersectPlane(plane,new T.Vector3());const cell=p&&deck.walkCell(Math.round((p.x-originX)/cellX+5),Math.round((p.z-originZ)/cellZ+9));
+        const p=ray.ray.intersectPlane(plane,new T.Vector3());const cell=p&&deck.walkCell(Math.round((p.x-originX)/cellX+5),Math.round((p.z-originZ)/cellZ+centerRow));
         if(cell?.room)requestRepair(deck.compartment(cell),0,true);
       });
       function startViewTurn(actor,index,allowHealthy,now,returning=false){
@@ -1918,7 +1920,7 @@
           sessionShipId:session.shipId};return lastSnapshot;
       }
       function computeStaticQA(){
-        return {cells:deck.WALK_CELLS.map(c=>({...c,screen:screen(pos(c.x,c.y))})),
+        return {rowScale:deck.rowScale,cells:deck.WALK_CELLS.map(c=>({...c,screen:screen(pos(c.x,c.y))})),
           bodyFrame:screenFrame(bodyBox), rooms:Object.keys(deck.WALK_ROOMS).map(room=>{
             const cells=deck.WALK_CELLS.filter(c=>c.room===room),points=[];
             for(const c of cells){const q=deck.deckCellBounds(fit,c);for(const x of [q.minX,q.maxX])for(const z of [q.minZ,q.maxZ])points.push(screen(new T.Vector3(x,deckY,z)));}
@@ -1936,7 +1938,7 @@
         const w=viewport.clientWidth,h=viewport.clientHeight;if(!w||!h)return;
         if(w!==sw||h!==sh){
           sw=w;sh=h;staticQA=null;renderer.setSize(w,h,false);
-          const aspect=w/h,span=deck.livingCameraSpan(w,h,cellX*10,cellZ*19);baseSpan=span;
+          const aspect=w/h,span=deck.livingCameraSpan(w,h,cellX*10,cellZ*deck.WALK_H);baseSpan=span;
           camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
           camera.position.set(originX+(deckView().x||0),deckY+deckView().y,originZ+deckView().z);camera.lookAt(originX,deckY,originZ);camera.updateProjectionMatrix();camera.updateMatrixWorld();
           // Keep the actual ground footprint out of walking lanes. If a
@@ -2025,7 +2027,7 @@
           if(direct&&a)requestRepair(deck.compartment(a.cell),slot,true);
           else if(!direct){
             ray.setFromCamera(new T.Vector2(cx*2-1,1-cy*2),camera);const p=ray.ray.intersectPlane(plane,new T.Vector3());
-            const cell=p&&deck.walkCell(Math.round((p.x-originX)/cellX+5),Math.round((p.z-originZ)/cellZ+9));
+            const cell=p&&deck.walkCell(Math.round((p.x-originX)/cellX+5),Math.round((p.z-originZ)/cellZ+centerRow));
             if(cell?.room)requestRepair(deck.compartment(cell),slot,true);
           }
         }repairPressed=repair;
