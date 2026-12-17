@@ -44,6 +44,11 @@ try{
  await page.waitForFunction(()=>window.BCMiniSimAPI?.getRuntime().running&&document.querySelector(".bcm-mini-sim.game-active"));
  await page.evaluate(()=>{const api=window.BCMiniSimAPI;api.releaseFlightPointerLock();window.__entryShip=api.getRuntime().ship;window.__entryDamage=window.BCMShipDamage.ship();});
  report.stage="warp";
+ if(phone){
+  const warp=page.locator(".bcm-warp-launch"),hold=page.locator(".bcm-warp-hull-enter");await warp.waitFor();await hold.waitFor();
+  const w=await warp.boundingBox(),h=await hold.boundingBox();assert.ok(w.x+w.width<=h.x||h.x+h.width<=w.x||w.y+w.height<=h.y||h.y+h.height<=w.y,"Warp and Hold touch targets must not overlap");
+  await shot("00-phone-flight-controls");
+ }
  if(gamepad)await press(3);else if(phone)await tap(page.locator(".bcm-warp-launch"));else await page.keyboard.press("v");
  await page.locator('[data-calico-entry="warp"]:visible').waitFor();
  if(gamepad)await press(12);else await tap(page.locator(".bcm-warp-sector[data-sector-id]:visible").first());
