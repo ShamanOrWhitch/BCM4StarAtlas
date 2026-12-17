@@ -318,7 +318,7 @@ test("Hull Dive has dense bounded smoke, water-dependent bubbles and independent
   assert.match(hull, /const puffCount = 54/);
   assert.match(hull, /const bubbleCount = 96/);
   assert.match(hull, /activeCount = level > 0\.01 \? Math\.min\(bubble\.particleCount, Math\.max\(6, Math\.ceil\(level \* bubble\.particleCount \* 2\.2\)\)\)/);
-  assert.match(hull, /function readAssignedGamepads\(\)/);
+  assert.match(hull, /function readAssignedGamepads\((padIndex=null)?\)/);
   assert.match(hull, /if \(connected\.length === 1\) return \[null, connected\[0\]\]/);
   assert.match(hull, /return \[connected\[0\] \|\| null, connected\[1\] \|\| null\]/);
   assert.match(hull, /canvas\.addEventListener\("pointerdown"/);
