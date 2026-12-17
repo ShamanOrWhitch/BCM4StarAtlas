@@ -975,6 +975,32 @@
         });
       }
 
+      // One ship, two angles (owner 17.12): what stands on the Calico deck stands here too, at the same
+      // place along the hull — room furniture, builds (blueprints as blue ghosts) and the other Crew in
+      // their own race models. Models are in metres; the side view draws a 1.78 m human 1.42 high.
+      const world=fromCalico?entry.world:null;
+      if(world&&THREE.GLTFLoader){
+        const gl=new THREE.GLTFLoader(),cache=new Map(),scale=1.42/1.78;
+        const model=url=>{if(!cache.has(url))cache.set(url,gl.loadAsync(url).then(g=>g.scene));return cache.get(url);};
+        const place=(url,x,z,name,{height=null,ghost=false,lit=false}={})=>model(url).then(src=>{
+          if(closed)return;
+          const body=src.clone(true),box=new THREE.Box3().setFromObject(body),size=box.getSize(new THREE.Vector3()),mid=box.getCenter(new THREE.Vector3());
+          body.position.set(-mid.x,-box.min.y,-mid.z);
+          const g=new THREE.Group();g.add(body);g.name=name;
+          g.scale.setScalar(height?height/Math.max(.001,size.y):scale);
+          g.position.set(Math.max(-6.2,Math.min(6.2,x)),floor,z);
+          // The hold is lit for its own cabin; Crew models get a self-light so race and clothes read, not a black silhouette.
+          if(lit)g.traverse(o=>{if(o.isMesh&&o.material){o.material=o.material.clone();if(o.material.emissive){o.material.emissive.copy(o.material.color||new THREE.Color(0xffffff)).multiplyScalar(.3);if(o.material.map)o.material.emissiveMap=o.material.map;}}});
+          if(ghost)g.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=true;o.material.opacity=.38;o.material.depthWrite=false;o.material.color?.setHex(0x58bbd2);}});
+          scene.add(g);
+        }).catch(()=>{});
+        for(const p of world.props||[])place(p.url,p.x,.45,"hold-prop:"+p.kind);
+        for(const s of world.sites||[])place(s.url,s.x,.55,"hold-build:"+s.type,{ghost:s.status!=="built"});
+        for(const c of world.crew||[])place(c.url,c.x,.75,"hold-crew:"+c.id,{height:1.42*(c.height||1.78)/1.78,lit:true});
+        window.BCMHullDive.worldState=()=>({props:(world.props||[]).length,sites:(world.sites||[]).length,crew:(world.crew||[]).length,
+          drawn:scene.children.filter(o=>/^hold-(prop|build|crew):/.test(o.name)).map(o=>o.name)});
+      }
+
       const hullMetal = new THREE.MeshStandardMaterial({ color: 0x426171, metalness: 0.62, roughness: 0.38 });
       const hullDark = new THREE.MeshStandardMaterial({ color: 0x101f2b, metalness: 0.34, roughness: 0.58 });
       const hullScreen = new THREE.MeshStandardMaterial({ color: 0x48c7dc, emissive: 0x125268, emissiveIntensity: 0.8, metalness: 0.15, roughness: 0.28 });

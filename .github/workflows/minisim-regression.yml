@@ -140,6 +140,7 @@ jobs:
               scripts/twinsun-survival-bot.test.mjs
               scripts/deck-props.test.mjs
               scripts/tower-creatures.test.mjs
+              scripts/calico-hold-world.test.mjs
               scripts/ring-brawler-film.test.mjs
               scripts/first-planet-planet-layout.test.mjs
               scripts/bboy-hall.test.mjs

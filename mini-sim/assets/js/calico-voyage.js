@@ -1676,11 +1676,28 @@
         roomTitle.textContent=point.label;roomTitle.hidden=false;
         return true;
       }
+      // Owner 17.12: «это должно быть одно единое пространство, просто под разными углами; то, что в одном
+      // сделано, должно быть отображено в другом». The hold receives what stands on the deck right now:
+      // room furniture, builds and blueprints, and the rest of the Crew with their own race models,
+      // each at its place along the hull (the same holdCellX as the cargo).
+      function holdWorld(hero){
+        const H=cargo.holdCellX,file=f=>new URL("../../"+f,voyageScriptURL).href;
+        const props=cargo.fixedProps.filter(p=>p.file).map(p=>({kind:p.kind,url:file(p.file),x:H(p)})).filter(p=>Number.isFinite(p.x));
+        const sites=(grid?.sites||[]).map(s=>{
+          const def=builds.CATALOG[s.type],name=deck.buildPropFile?.(s,def?.growSeconds);if(!def||!name)return null;
+          return {type:s.type,status:s.status,url:file(name),x:H({x:s.cell.x+Math.floor((def.width-1)/2),y:s.cell.y+Math.floor((def.height-1)/2)})};
+        }).filter(s=>s&&Number.isFinite(s.x));
+        const crew=actors.filter(a=>a!==hero&&a.cell).map(a=>{
+          const prof=voyageCrewProfile(session.shipId,a.index,selection),spec=voyageCrewModel(prof?.species||prof?.spec||"human");
+          return {id:a.id,name:models.get(a.id)?.label.textContent||a.id,url:new URL("../mesh/characters 3d/"+spec.file,voyageScriptURL).href,height:spec.height,x:H(a.cell)};
+        }).filter(c=>Number.isFinite(c.x));
+        return {props,sites,crew};
+      }
       function enterSide(actor,index,allowHealthy){
         const damage=window.BCMCalicoVoyageHost?.damage(session.shipId),profile=voyageCrewProfile(session.shipId,actor.index,selection);
         return hooks.hold?.({shipId:session.shipId,crewId:actor.id,profile,name:profile?.name||actor.id,room:index,
           avatarCanvas:repairAvatar(actor),cargo:cargo.createHoldCargo(actor,items,transport,saveItems),
-          cargoEntry:allowHealthy&&!deck.compartmentDamage(damage,index)?.damaged});
+          cargoEntry:allowHealthy&&!deck.compartmentDamage(damage,index)?.damaged,world:holdWorld(actor)});
       }
       onHoldResume=()=>{
         last=0;clearKeys();panel.inert=false;

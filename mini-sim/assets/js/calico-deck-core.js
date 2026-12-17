@@ -299,6 +299,17 @@
     workbench:DP+"workbench.glb",scrap:DP+"scrap_pile.glb",
     steel:DP+"crate_steel.glb",rusted:DP+"crate_rusted.glb"
   });
+  // What a finished build looks like, on the deck and in the hold's side view (one ship, two angles).
+  // A hydro bed shows its crop: empty, growing, ready.
+  const BUILD_PROP_FILES=Object.freeze({
+    hydro_bed:DP+"hydro_bed_1.glb",water_filter:DP+"water_filter.glb",workbench:DP+"workbench.glb",
+    bunk:DP+"bunk_bed.glb",rack:DP+"shelf_storage.glb",turret_post:DP+"turret_post.glb"
+  });
+  function buildPropFile(site,growSeconds=30){
+    if(site?.type!=="hydro_bed")return BUILD_PROP_FILES[site?.type]||null;
+    const c=site.crop;if(!c||!c.watered)return DP+"hydro_bed_1.glb";
+    return DP+(c.elapsed>=growSeconds?"hydro_bed_3.glb":"hydro_bed_2.glb");
+  }
   // Only physical appearance changes: the canonical item keeps its resource
   // type, id, quantity, cell/carrier and the same accounting rules.
   const CARGO_VISUALS=Object.freeze({
@@ -407,7 +418,7 @@
   function propScreenScale(height){return Math.max(1,22/Math.max(1,height));}
   root.BCMCalicoDeckCore = Object.freeze({
     DECK_FINISH,ROOM_DRESSING,HOLD_SECTIONS,holdDressing,roomDressing,roomTileUV,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,pressureArrow,
-    DECK_PROPS,DECK_PROP_FILES,CARGO_VISUALS,cargoVisual,propBlocked,livingCameraSpan,crewScreenScale,
+    DECK_PROPS,DECK_PROP_FILES,BUILD_PROP_FILES,buildPropFile,CARGO_VISUALS,cargoVisual,propBlocked,livingCameraSpan,crewScreenScale,
     WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,compartment,compartmentDamage,holdReturnCell,hatchIndex,passageOpen,walkPath,createWalkCrew,followedActor,manualDirection,manualStep,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare
   });
