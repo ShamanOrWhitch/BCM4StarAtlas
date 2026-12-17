@@ -639,3 +639,8 @@
 - `art/space/kalpavriksha.jpg`, `art/creatures/*` (Don Zion и Шаман, свинья-воин, DJ-раса) — референсы владельца, только на диске владельца (тяжёлые); описание словами — по запросу.
 - Тайлы и текстуры Tower (`paltform*.jpg`, `lava*.jpg`, `ice.jpg`) грузятся из медиатеки сайта по regex-пулам `bcm-tower.php`, в репозитории их нет намеренно.
 - Ещё не скачано из Арены: T35 (материалы льда/лавы), T36 (предметы палубы).
+
+## Не подключено (refs-daily 17.12)
+
+- `mini-sim/assets/mesh/warp_tube_rocks/*.glb` (T37, 8 камней) — препятствия в трубе Warp, IDEA-012; в коде не используются.
+- `art/arena-asset-source-recipes-2026-12-17.zip` — генераторы orbis-props, oni-crystal-crabs, tower-platform-materials, tower-textures отсутствуют в `tools/`; распаковать и сверить.
