@@ -55,11 +55,40 @@ export function setForced(codes: string[] | null) {
   forced = codes && codes.length ? new Set(codes) : null;
 }
 
+// Owner 17.12: «на джойстике слишком высокая чувствительность». The stick used to arrive as a held key, so any
+// deflection was full lock. Now the stick is analog with a dead zone and a soft curve, and full lock is reached
+// over a short ramp instead of in one frame. Forced input (tests, bots) stays exact.
+let steerNow = 0, steerAt = 0;
+function padSteer(): number | null {
+  const pads = typeof navigator !== "undefined" && navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const pad of pads || []) {
+    if (!pad || !pad.connected) continue;
+    const x = Number(pad.axes?.[0]) || 0, dz = 0.14;
+    if (Math.abs(x) < dz) continue;
+    const m = (Math.abs(x) - dz) / (1 - dz);
+    return -Math.sign(x) * Math.pow(m, 1.7);
+  }
+  return null;
+}
 export function readDrive() {
   const keys = activeKeys();
   let steer = 0;
   if (keys.has("KeyA") || keys.has("ArrowLeft")) steer += 1;
   if (keys.has("KeyD") || keys.has("ArrowRight")) steer -= 1;
+  if (!forced) {
+    const human = humanKeys();
+    const analog = padSteer();
+    if (analog !== null) {
+      // The stick's own key copy must not add full lock on top of the analog value.
+      steer = (human.has("KeyA") || human.has("ArrowLeft") ? 1 : 0) - (human.has("KeyD") || human.has("ArrowRight") ? 1 : 0);
+      steer = steer || analog;
+    }
+    const now = typeof performance !== "undefined" ? performance.now() : 0, dt = Math.min(0.1, Math.max(0, (now - steerAt) / 1000));
+    steerAt = now;
+    const goal = Math.max(-1, Math.min(1, steer)), rate = Math.abs(goal) < Math.abs(steerNow) ? 9 : 4.5;
+    steerNow += Math.max(-rate * dt, Math.min(rate * dt, goal - steerNow));
+    steer = steerNow;
+  }
   steer = Math.max(-1, Math.min(1, steer - readTilt()));
   const throttle = keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0;
   const brake = keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0;
