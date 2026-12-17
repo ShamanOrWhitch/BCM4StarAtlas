@@ -57,6 +57,12 @@ try {
   await hold.locator('[data-hull-exit]').click();
   await page.waitForFunction(() => !document.querySelector('#bcm-hull-dive, [data-calico-transition]') && window.BCMCalicoLivingQA()?.transition === null);
   assert.deepEqual((await snapshot()).selected, settled.selected, 'The hold round trip keeps P1 and P2 assigned to their own crew');
+  await page.evaluate(() => { navigator.getGamepads()[0].buttons[8] = {pressed: true, value: 1}; });
+  await page.locator('[data-calico-living-canvas]').waitFor({state: 'detached'});
+  await page.evaluate(() => { navigator.getGamepads()[0].buttons[8] = {pressed: false, value: 0}; });
+  await page.locator('[data-calico-entry="start"]').click();
+  await page.waitForFunction(() => window.BCMCalicoLivingQA?.()?.actors.length >= 2);
+  assert.deepEqual((await snapshot()).selected, settled.selected, 'Reboarding the same ship restores both crew assignments');
   assert.deepEqual(errors, []);
   console.log('PASS living Calico deck: two independent crew members keep their roles on the P2 hold round trip');
 } finally {

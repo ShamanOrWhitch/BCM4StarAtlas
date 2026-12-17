@@ -1003,6 +1003,8 @@
     const names={crate:"Груз",scrap:"Лом",ore:"Руда",food:"Еда",water:"Вода"};
     const saveKey=session.key+":physical-deck-v1";
     let items=null,actors=null,transport=null,grid=null,construction=null,savedSites=[],migrated=false,returningHero=null;
+    // Crew assignments belong to this ship's deck, not its disposable renderer.
+    const selected=[null,null];
     function saveItems(){
       try{hooks.storage?.setItem(saveKey,JSON.stringify({rowScale:deck.rowScale,items,sites:grid?.sites??savedSites}));}
       catch(error){console.warn("Physical cargo save unavailable",error);}
@@ -1373,7 +1375,13 @@
         propAssets.clear();
       };
       cargoViews.sync(items);
-      const models=new Map(),selected=[returningHero||actors[0]?.id||null,null];returningHero=null;
+      const models=new Map();
+      if(window.BCMMiniSimSession?.mode!=="multi")selected.fill(null);
+      for(const [slot,id] of selected.entries()){
+        if(!actors.some(a=>a.id===id))selected[slot]=null;
+      }
+      selected[0]??=actors.find(a=>a.id===returningHero&&a.id!==selected[1])?.id||actors.find(a=>a.id!==selected[1])?.id||null;
+      returningHero=null;
       for(const actor of actors){
         const profile=voyageCrewProfile(session.shipId,actor.index,selection),species=profile?.species||profile?.spec||"human",spec=voyageCrewModel(species);
         const body=(await load(new URL("../mesh/characters 3d/"+spec.file,voyageScriptURL).href)).scene;
