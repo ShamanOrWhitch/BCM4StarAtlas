@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.539",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.540",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.539",
+      title: "SPACE LABYRINTH — 0.17.540",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -4472,7 +4472,7 @@
         worldMission.returnShipAvailable = false;
         worldMission.returnedToSpaceLabyrinth = true;
         window.BCMMiniSimSession.currentLocation = "space-labyrinth";
-        setStatus("SPACE LABYRINTH · ВОЗВРАТ НА ONICSS · СЕССИЯ ВОССТАНОВЛЕНА");
+        setStatus("SPACE LABYRINTH · СЕССИЯ ВОССТАНОВЛЕНА");
       } else {
         if (crewPreflight) crewPreflight.hidden = false;
         crewSetStatus("Не удалось автоматически восстановить Crew · выбери экипаж и нажми Играть.");
@@ -6966,10 +6966,13 @@
     } else if (simPlace && simPlace.id === "asteroid" && simPlace.label) {
       room = simPlace.label;
     } else if (zoneNow === "DEEP_SPACE") {
+      const sector = window.BCMDeepSpaceWarpGetNetFlightSector?.();
       const satelliteDistance = spaceSatellite.group
         ? spaceSatellite.group.getWorldPosition(new THREE.Vector3()).distanceTo(ship.position)
         : 999;
-      room = satelliteDistance < 34
+      room = sector && (sector.x !== -40 || sector.y !== 30)
+        ? `DEEP SPACE · СЕКТОР (${sector.x}, ${sector.y})`
+        : satelliteDistance < 34
         ? "DEEP SPACE · SATELLITE REACHED"
         : "DEEP SPACE · STARBASE EXTERIOR";
     } else if (zoneNow === "BLACK_HOLE") {
@@ -8906,7 +8909,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.539") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.540") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

@@ -253,6 +253,8 @@ try {
       !!window.BCMiniSimAPI?.getNetFlightMode?.(), null, { timeout: 60000 });
     const returned = await a.evaluate(() => window.BCMDeepSpaceWarpGetReturnSnapshot?.()?.current);
     check("A returns to the Orbis sector", returned?.x === destination.x && returned?.y === destination.y, returned);
+    await a.waitForFunction(label => document.querySelector(".bcm-mini-sim-status")?.textContent.includes(label),
+      `СЕКТОР (${destination.x}, ${destination.y})`, {timeout:20000, polling:100});
     const stayed = pilot => pilot?.room === arrived[1].room && pilot.peers.length === 0;
     const remained = await eventually(() => b.evaluate(surface), stayed);
     check("A taking off removes its marker without moving B off Orbis", stayed(remained), remained);
