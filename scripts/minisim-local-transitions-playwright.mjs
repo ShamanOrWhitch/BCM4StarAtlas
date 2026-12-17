@@ -345,6 +345,8 @@ try {
   // Read the actual gate and island from the same browser turn. A role locator
   // can stall during React's replacement of the preload tree even when the
   // gate is already absent; inspect all DOM buttons, including hidden ones.
+  // A .479 failure report already showed ready/play and zero Start buttons:
+  // poll DOM on a timer, not the overloaded software-renderer RAF clock.
   const startGateState = await page.waitForFunction(() => {
     const host = document.querySelector(".bcm-first-planet-host");
     const island = host?.querySelector('main[data-island-input][data-island-planet="akenat"][data-island-phase="play"][data-island-ready="true"]');
@@ -354,7 +356,7 @@ try {
         (b.getAttribute("aria-labelledby") || "").split(/\s+/).map(id => document.getElementById(id)?.textContent || "").join(" ")]
         .some(name => String(name || "").trim() === "Start"));
     return starts.length === 0 ? { startCount: 0, phase: island.dataset.islandPhase } : false;
-  }, null, { timeout: 20000 });
+  }, null, { timeout: 20000, polling: 150 });
   const gateProof = await startGateState.jsonValue();
   await startGateState.dispose();
   check("no hidden Start gate survives the actual Tower handoff",

@@ -83,7 +83,7 @@ test("transition probe reads actual Tower detail and verifies a live rendered is
 function testStartGate(runner,assert){
   const marker="const startGateState = await page.waitForFunction(() => {";
   const start=runner.indexOf(marker)+marker.length;
-  const end=runner.indexOf("\n  }, null, { timeout: 20000 });",start);
+  const end=runner.indexOf("\n  }, null, { timeout: 20000, polling: 150 });",start);
   assert.ok(start>=marker.length&&end>start,"actual 20s gate predicate must exist");
   const gate=new Function("document",runner.slice(start,end));
   const button=(text="",attrs={},value="")=>({textContent:text,value,getAttribute:k=>attrs[k]??null});
