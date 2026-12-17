@@ -1401,9 +1401,9 @@
         models.set(actor.id,{pivot,mesh,headAnchor:crewHeadAnchor(T,body),carrySocket,bodyHeight:1.55*spec.height/1.78,label,baseScale:mesh.scale.x,joints,phase:0,stride:0,profile:window.BCMCrewRig?.rigProfile(species,profile?.sex)});
       }
       canvas.dataset.crewModels=String(models.size);
-      let turnPressed=false,heroAct=()=>false,padBuild=null,buildType=null,planCell=null,planSlot=0,planRefresh=0,buildIndex=0,direct=true,followId=null,modePressed=false,repairPressed=false,repairOrder=null;
+      let turnPressed=false,heroAct=()=>false,buildType=null,buildSlot=0,planCell=null,planRefresh=0,buildIndex=0,direct=true,followId=null,modePressed=false,repairPressed=false,repairOrder=null;
       const manualActors=[null,null];
-      let partnerActionPressed=false,partnerBackPressed=false,partnerRepairPressed=false;
+      let partnerActionPressed=false,partnerBackPressed=false,partnerRepairPressed=false,partnerBuildPressed=false;
       let touchAxis=[0,0],touchPointer=null,viewTurn=null,doorTrack=null,doorRoom=null;
       const transition=window.BCMSceneTransition,reduced=()=>!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       const keys=new Set(),motionKeys=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight"]);
@@ -1489,13 +1489,15 @@
         b.onclick=()=>{clearPlan();buildType=type;buildMenu.hidden=true;canvas.focus({preventScroll:true});status.textContent=buildNames[type]+" · укажи клетку";};
         buildMenu.append(b);return b;
       });
-      function toggleBuild(){
+      function ownsBuild(slot){return slot===buildSlot&&(!!buildType||!buildMenu.hidden);}
+      function toggleBuild(slot){
+        if(ownsBuild(1-slot))return;
         clearPlan();
         // Building stays in hero mode: the blueprint stands in front of the hero (owner 17.12, no cursor on a pad).
         if(!buildMenu.hidden){buildMenu.hidden=true;buildType=null;canvas.focus({preventScroll:true});return;}
-        buildType=null;buildMenu.hidden=false;buildIndex=0;buildOptions[0].focus({preventScroll:true});
+        buildType=null;buildSlot=slot;buildMenu.hidden=false;buildIndex=0;buildOptions[0].focus({preventScroll:true});
       }
-      buildButton.onclick=toggleBuild;
+      buildButton.onclick=()=>toggleBuild(0);
       // A proposed site is an uncommitted hologram. It never reserves cells
       // or starts hauling until the player explicitly confirms.
       const planMesh=new T.Group(),planGeometry=new T.BoxGeometry(1,1,1);
@@ -1513,8 +1515,8 @@
       planPanel.append(planInfo,confirmPlan,cancelPlan);
       function clearPlan(){planCell=null;planRefresh=0;planMesh.visible=false;planPanel.hidden=true;}
       function planData(){return planCell&&buildType?builds.plan(grid,items,buildType,planCell,window.BCMCalicoVoyageHost?.damage(session.shipId)?.electricalPower?.()??1):null;}
-      function showPlan(cell,slot){
-        planCell=cell;planSlot=slot;const p=planData();if(!p){clearPlan();return;}
+      function showPlan(cell){
+        planCell=cell;const p=planData();if(!p){clearPlan();return;}
         planMesh.visible=true;planPanel.hidden=false;
         planMaterial.color.setHex(p.valid?0x5ae4ff:0xff6262);planEdges.color.setHex(p.valid?0x79ecff:0xff8b81);
         for(const [i,tile] of planMesh.children.entries()){
@@ -1525,7 +1527,7 @@
       }
       function syncPlan(){
         const p=planData();if(!p)return;
-        const actor=actors.find(a=>a.id===selected[planSlot]);
+        const actor=actors.find(a=>a.id===selected[buildSlot]);
         const warning=p.requiresPower?(p.powerWarning?" · Питание "+Math.round(p.power*100)+"% — нужен реактор":" · Питание требуется"):" · Без питания";
         const text=buildNames[p.type]+" · "+p.cost+" лом (есть "+p.stock+")"+warning+
           (!p.valid?" · Место занято / проход закрыт":p.missing?" · Не хватает "+p.missing+" лома":"");
@@ -1535,12 +1537,13 @@
       }
       confirmPlan.onclick=()=>{
         syncPlan();if(confirmPlan.disabled||!planCell)return;
-        const actor=actors.find(a=>a.id===selected[planSlot]);
+        const actor=actors.find(a=>a.id===selected[buildSlot]);
         const site=construction.place(actor,buildType,planCell);
         if(site){clearPlan();buildType=null;status.textContent="Чертёж · доставка лома";canvas.focus({preventScroll:true});}
         else status.textContent="Нельзя строить здесь / Crew занят";
       };
       cancelPlan.onclick=()=>{clearPlan();buildType=null;canvas.focus({preventScroll:true});status.textContent="Чертёж отменён";};
+      function closeBuild(){buildMenu.hidden=true;cancelPlan.click();}
       const siteViews=new Map();
       function siteView(s){
         const def=builds.CATALOG[s.type],group=new T.Group(),ghost=new T.Group(),solid=new T.Group(),sprouts=[];
@@ -1688,7 +1691,7 @@
         const cellIntent=!!centre&&cellDistance<=Math.max(4,Math.min(12,Math.abs(screen(pos(cell.x+.5,cell.y),r).x-centre.x)*.65));
         // Direct marker hit wins only over geometry behind it, not a
         // deliberate Crew/cargo selection in front of the marker.
-        if(actor&&!buildType){
+        if(actor&&!ownsBuild(slot)){
           const controls=[];
           for(const gate of pressureGates)for(const [control,kind] of [[gate.marker,"hatch"],[gate.valve,"duct"],[gate.fan,"fan"],[gate.filter,"filter"]]){
             if(!control?.visible)continue;
@@ -1713,9 +1716,9 @@
         // Cell-centre taps explicitly address the floor, even when a Crew
         // silhouette is projected across it. A direct figure hit elsewhere
         // still allows a deliberate change of selection.
-        if(buildType&&cell){
+        if(buildType&&ownsBuild(slot)&&cell){
           if(!actor){status.textContent="Выбери свободного Crew";return;}
-          showPlan(cell,slot);return;
+          showPlan(cell);return;
         }
         const pump=cell&&props.find(p=>p.system==="pump"&&p.x===cell.x&&p.y===cell.y);
         if(pump&&usePump(actor,pump))return;
@@ -2054,14 +2057,14 @@
         // Owner 17.12: «на джойстике ненавижу курсор — управлять самими персонажами». In hero mode a chosen build
         // stands on the cell in front of the hero and moves with them; A (or E) places it. Without a build, A picks up
         // the cargo at the hero's feet or in front, and with cargo in hand puts it down in front.
-        const heroNow=direct?actors.find(a=>a.id===selected[0]):null;
+        const heroNow=direct?actors.find(a=>a.id===selected[buildSlot]):null;
         const frontOf=a=>{const f=a.face||[0,1];return deck.walkCell(a.cell.x+f[0],a.cell.y+f[1]);};
         if(heroNow&&buildType&&buildMenu.hidden&&!heroNow.moving){
           const fc=frontOf(heroNow);
-          if(fc&&(!planCell||planCell.x!==fc.x||planCell.y!==fc.y))showPlan(fc,0);
+          if(fc&&(!planCell||planCell.x!==fc.x||planCell.y!==fc.y))showPlan(fc);
         }
-        heroAct=(slot=0,allowBuild=true)=>{
-          if(allowBuild&&buildType){if(planCell)confirmPlan.click();return true;}
+        heroAct=(slot=0)=>{
+          if(buildType&&ownsBuild(slot)){if(planCell)confirmPlan.click();return true;}
           const a=actors.find(a=>a.id===selected[slot]);if(!a||a.moving)return false;
           const fc=frontOf(a);
           const pump=props.find(p=>p.system==="pump"&&Math.abs(p.x-a.cell.x)+Math.abs(p.y-a.cell.y)<=1);
@@ -2093,6 +2096,16 @@
         const pad=padEntryArmed?rawPad:null;
         const partnerPad=multi&&pad?secondPad:null;
         const primarySlot=!multi||(pairedPadIndexes&&pad?.index===pairedPadIndexes[0])?0:1;
+        if(ownsBuild(1)&&!partnerPad&&(!pad||primarySlot!==1))closeBuild();
+        const buildDown=!!pad?.buttons[3]?.pressed,partnerBuildDown=!!partnerPad?.buttons[3]?.pressed;
+        if(buildDown&&!yPressed)toggleBuild(primarySlot);
+        else if(partnerBuildDown&&!partnerBuildPressed&&selected[1])toggleBuild(1);
+        yPressed=buildDown;partnerBuildPressed=partnerBuildDown;
+        const buildPad=buildSlot===primarySlot?pad:partnerPad;
+        const nav=buildPad?(buildPad.buttons[15]?.pressed||buildPad.buttons[13]?.pressed||buildPad.axes[1]>.5?1:
+          buildPad.buttons[14]?.pressed||buildPad.buttons[12]?.pressed||buildPad.axes[1]<-.5?-1:0):0;
+        if(!buildMenu.hidden&&nav&&!navPressed){buildIndex=(buildIndex+nav+buildOptions.length)%buildOptions.length;buildOptions[buildIndex].focus({preventScroll:true});}
+        navPressed=!!nav;
         const repair=!!pad?.buttons[2]?.pressed;
         const partnerRepair=!!partnerPad?.buttons[2]?.pressed;
         if(buildMenu.hidden&&!buildType){
@@ -2113,12 +2126,17 @@
         const partnerBack=!!partnerPad?.buttons[1]?.pressed;
         if(partnerBack&&!partnerBackPressed){
           const actor=actors.find(a=>a.id===selected[1]);
-          if(actor){cancelCrewOrder(actor);status.textContent="P2 · приказ отменён";}
+          if(ownsBuild(1))closeBuild();
+          else if(actor){cancelCrewOrder(actor);status.textContent="P2 · приказ отменён";}
         }
         partnerBackPressed=partnerBack;
         const partnerActionEdge=partnerAction&&!partnerActionPressed&&!partnerBack;
         partnerActionPressed=partnerAction;
-        if(partnerActionEdge&&direct&&buildMenu.hidden)heroAct(1,false);
+        const partnerMenuConfirmed=partnerActionEdge&&!buildMenu.hidden&&ownsBuild(1);
+        if(partnerActionEdge){
+          if(partnerMenuConfirmed)buildOptions[buildIndex].click();
+          else if(direct&&buildMenu.hidden)heroAct(1);
+        }
         const shifted=transport.drift(elapsed,damage);
         if(shifted)status.textContent="Разгерметизация · груз смещён: "+shifted;
         const previous=actors.map(a=>({x:a.x,y:a.y}));
@@ -2147,7 +2165,6 @@
         }
         const hero=deck.followedActor(actors,direct,followId);
         {const goal=yawStep*Math.PI/2,k=1-Math.exp(-dt*9);yawNow+=Math.abs(goal-yawNow)<1e-4?goal-yawNow:(goal-yawNow)*k;}
-        if(!buildType)padBuild=null;
         // While a blueprint is being placed the camera looks at it, not at the hero.
         const follow=buildType&&planCell&&!direct?pos(planCell.x,planCell.y):hero?pos(hero.x,hero.y):{x:originX,z:originZ};
         const target={x:follow.x+panX,z:follow.z+panZ};
@@ -2217,7 +2234,10 @@
         if(!direct&&partnerPad){
           partnerX=cursorStep(partnerX,partnerPad.axes[0],dt);
           partnerY=cursorStep(partnerY,partnerPad.axes[1],dt);
-          if(partnerActionEdge&&buildMenu.hidden&&!buildType)pick(rect.left+partnerX*rect.width,rect.top+partnerY*rect.height,1);
+          if(partnerActionEdge&&buildMenu.hidden&&!partnerMenuConfirmed){
+            if(planCell&&ownsBuild(1))confirmPlan.click();
+            else pick(rect.left+partnerX*rect.width,rect.top+partnerY*rect.height,1);
+          }
         }
         drawCursor(partnerCursor,partnerPad,partnerX,partnerY);
         if(pad){
@@ -2226,26 +2246,21 @@
           cursor.material.color.setHex(partnerPad?0xffe0a1:0x80ddff);
           drawCursor(cursor,pad,cx,cy);
           const start=!!pad.buttons[9]?.pressed;if(start&&!startPressed)menu.focus({preventScroll:true});startPressed=start;
-          const y=!!pad.buttons[3]?.pressed;if(y&&!yPressed)toggleBuild();yPressed=y;
           {const lt=Number(pad.buttons[6]?.value)||0,rt=Number(pad.buttons[7]?.value)||0;if(lt>.1||rt>.1){userZoom*=Math.exp((rt-lt)*dt*1.6);clampView();}
            const px=axis(2),py=axis(3);if(px||py)panBy(-px*dt*700,-py*dt*700);}
           const lb=!!pad.buttons[4]?.pressed,rb=!!pad.buttons[5]?.pressed;if(lb&&!turnPressed)turnView(-1);if(rb&&!turnPressed)turnView(1);turnPressed=lb||rb;
-          const nav=(pad.buttons[15]?.pressed||pad.buttons[13]?.pressed||axis(1)>.5)?1:(pad.buttons[14]?.pressed||pad.buttons[12]?.pressed||axis(1)<-.5)?-1:0;
-          if(!buildMenu.hidden&&nav&&!navPressed){buildIndex=(buildIndex+nav+buildOptions.length)%buildOptions.length;buildOptions[buildIndex].focus({preventScroll:true});}
-
-          navPressed=!!nav;
           const view=!!pad.buttons[8]?.pressed;if(view&&!viewPressed){viewPressed=view;hooks.close?.();return;}viewPressed=view;
           const back=!!pad.buttons[1]?.pressed;if(back&&!backPressed){
-            if(buildType||!buildMenu.hidden){clearPlan();buildType=null;buildMenu.hidden=true;canvas.focus({preventScroll:true});}
+            if(ownsBuild(primarySlot))closeBuild();
             else {const a=actors.find(a=>a.id===selected[primarySlot]);if(!a&&!direct){hooks.close?.();return;}if(a)cancelCrewOrder(a);if(direct)setDirect(false);else selected[primarySlot]=null;menu.blur();}
             status.textContent="Приказ отменён";
           }backPressed=back;
           const down=!!pad.buttons[0]?.pressed;if(down&&!pressed){
             if(document.activeElement===menu){menu.click();return;}
-            if(!buildMenu.hidden){buildOptions[buildIndex].click();}
+            if(!buildMenu.hidden){if(ownsBuild(primarySlot))buildOptions[buildIndex].click();}
             else if(direct&&heroAct(primarySlot)){}
-            else if(planCell){confirmPlan.click();}
-            else if(document.activeElement===buildButton){toggleBuild();}
+            else if(planCell&&ownsBuild(primarySlot)){confirmPlan.click();}
+            else if(document.activeElement===buildButton){toggleBuild(primarySlot);}
             else if(!direct)pick(rect.left+cx*rect.width,rect.top+cy*rect.height,primarySlot);
           }pressed=down;
         }else{pressed=false;backPressed=false;viewPressed=false;startPressed=false;yPressed=false;navPressed=false;cursor.visible=false;}

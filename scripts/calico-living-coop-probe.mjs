@@ -127,7 +127,7 @@ try {
   const otherCrew = colony.actors.find(actor => actor.id === settled.selected[0]);
   const target = colony.cells.find(cell => cell.room === 'bridge' && cell.x === 6 && cell.y === 8);
   assert.ok(target, 'Walkable bridge target for P2');
-  const aim = await page.evaluate(async target => {
+  const aimPartner = target => page.evaluate(async target => {
     const axis = delta => Math.abs(delta) < 2 ? 0 : Math.sign(delta) * Math.min(0.7, 0.18 + Math.abs(delta) / 180);
     for (let step = 0; step < 240; step++) {
       await new Promise(requestAnimationFrame);
@@ -140,8 +140,8 @@ try {
       window.deckPad(1, true, axis(dx), axis(dy));
     }
     return false;
-  }, target.screen);
-  assert.ok(aim, 'P2 can aim at the bridge cell');
+  }, target);
+  assert.ok(await aimPartner(target.screen), 'P2 can aim at the bridge cell');
   await page.evaluate(() => { navigator.getGamepads()[1].buttons[0] = {pressed: true, value: 1}; });
   await page.waitForFunction(id => window.BCMCalicoLivingQA().jobs.some(job => job.id === id && job.transport === 'drop'), settled.selected[1]);
   await page.evaluate(() => {
@@ -167,8 +167,36 @@ try {
     return !crate.carriedBy && crate.cell.x === x && crate.cell.y === y;
   }, {x: target.x, y: target.y}, {timeout: 30000});
   assert.deepEqual((await snapshot()).actors.find(actor => actor.id === otherCrew.id).cell, otherCrew.cell, 'P2 order leaves P1 in place');
+  const buildPad = (button, pressed) => page.evaluate(({button,pressed}) => {
+    navigator.getGamepads()[1].buttons[button] = {pressed, value: Number(pressed)};
+  }, {button,pressed});
+  await buildPad(0, false);
+  await buildPad(3, true);
+  await page.waitForFunction(() => window.BCMCalicoLivingQA()?.buildMenuOpen, null, {timeout: 8000})
+    .catch(() => assert.fail('P2 Y opens the shared build catalog for its own crew'));
+  await buildPad(3, false);
+  await buildPad(0, true);
+  await page.waitForFunction(() => window.BCMCalicoLivingQA()?.buildType === 'hydro_bed');
+  await buildPad(0, false);
+  const building = await snapshot();
+  const anchor = building.cells.find(cell => cell.x === 7 && cell.y === 11 * building.rowScale);
+  assert.ok(await aimPartner(anchor.screen), 'P2 can aim the hydroponics blueprint');
+  await buildPad(0, true);
+  await page.waitForFunction(() => window.BCMCalicoLivingQA()?.buildPlan?.valid);
+  await buildPad(0, false);
+  await page.evaluate(async () => { for (let frame=0;frame<3;frame++) await new Promise(requestAnimationFrame); });
+  await buildPad(0, true);
+  await page.waitForFunction(id => {
+    const state = window.BCMCalicoLivingQA();
+    return state.sites.some(site => site.type === 'hydro_bed' && site.status === 'blueprint') &&
+      state.jobs.some(job => job.id === id && job.phase !== null);
+  }, settled.selected[1]);
+  await buildPad(0, false);
+  await page.waitForFunction(() => window.BCMCalicoLivingQA()?.sites.some(site => site.type === 'hydro_bed' && site.status === 'built'), null, {timeout: 90000});
+  assert.equal((await snapshot()).stock.scrap, building.stock.scrap - 3);
+  assert.deepEqual((await snapshot()).actors.find(actor => actor.id === otherCrew.id).cell, otherCrew.cell, 'P2 construction leaves P1 in place');
   assert.deepEqual(errors, []);
-  console.log('PASS living Calico deck: P2 orders, cancels and reissues an independent crate delivery');
+  console.log('PASS living Calico deck: P2 handles an independent crate delivery and builds hydroponics');
 } finally {
   await browser.close();
 }
