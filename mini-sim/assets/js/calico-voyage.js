@@ -1224,7 +1224,7 @@
       if(!cargo||!builds||!live)throw Error("Deck item/build modules not loaded");
       loadItems();
       const roster=session.roster(),crew=session.voyage().crew;
-      if(!actors)actors=deck.createWalkCrew(roster.slice(0,3).map(p=>({...p,room:crew[p.id]?.at||p.room})));
+      if(!actors)actors=deck.createWalkCrew(roster.map(p=>({...p,room:crew[p.id]?.at||p.room})));
       if(!grid){
         grid=live.createGrid(actors);builds.restoreSites(grid,items,savedSites);
         for(const a of actors)if(builds.isOccupied(grid,a.cell)){
@@ -1345,7 +1345,7 @@
         models.set(actor.id,{pivot,mesh,carrySocket,bodyHeight:1.55*spec.height/1.78,label,baseScale:mesh.scale.x,joints,phase:0,stride:0,profile:window.BCMCrewRig?.rigProfile(species,profile?.sex)});
       }
       canvas.dataset.crewModels=String(models.size);
-      let buildType=null,planCell=null,planSlot=0,planRefresh=0,buildIndex=0,direct=true,followId=null,manualActor=null,modePressed=false,repairPressed=false,repairOrder=null;
+      let heroAct=()=>false,padBuild=null,buildType=null,planCell=null,planSlot=0,planRefresh=0,buildIndex=0,direct=true,followId=null,manualActor=null,modePressed=false,repairPressed=false,repairOrder=null;
       let touchAxis=[0,0],touchPointer=null,viewTurn=null,doorTrack=null,doorRoom=null;
       const transition=window.BCMSceneTransition,reduced=()=>!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       const keys=new Set(),motionKeys=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight"]);
@@ -1355,7 +1355,6 @@
       Object.assign(roomTitle.style,{position:"absolute",top:"8%",left:"50%",transform:"translateX(-50%)",padding:"6px 12px",background:"#101b25df",color:"#fff",pointerEvents:"none",zIndex:"4"});
       roomTitle.hidden=true;viewport.append(roomTitle);
       function setDirect(on){
-        if(on&&buildType){clearPlan();buildType=null;buildMenu.hidden=true;}
         direct=on;followId=null;manualActor=null;keys.clear();touchAxis=[0,0];touchPointer=null;touchPad.hidden=!direct;lastRoom=null;roomTitle.hidden=true;
         controlButton.textContent=direct?"Герой · R3":"Колония · R3";
         controlButton.setAttribute("aria-pressed",String(direct));
@@ -1370,7 +1369,10 @@
         if(valid()&&e.code==="KeyX"&&!e.repeat&&buildMenu.hidden&&!buildType&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
           e.preventDefault();e.stopImmediatePropagation();holdButton.click();return;
         }
-        if(!valid()||!motionKeys.has(e.code)||e.ctrlKey||e.metaKey||e.altKey||!buildMenu.hidden||buildType)return;
+        if(valid()&&direct&&(e.code==="KeyE"||e.code==="Space")&&!e.repeat&&buildMenu.hidden&&!/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target?.tagName||"")){
+          if(heroAct()){e.preventDefault();e.stopImmediatePropagation();return;}
+        }
+        if(!valid()||!motionKeys.has(e.code)||e.ctrlKey||e.metaKey||e.altKey||!buildMenu.hidden)return;
         if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||""))return;
         e.preventDefault();e.stopImmediatePropagation();
         if(!direct)setDirect(true);
@@ -1388,6 +1390,7 @@
         if(!a)return;
         followId=a.id;
         if(manualActor!==a.id){repairOrder=null;construction.cancel(a);transport.cancel(a);manualActor=a.id;}
+        a.face=Math.abs(x)>=Math.abs(y)?[Math.sign(x),0]:[0,Math.sign(y)];
         if(!a.moving&&transport.manualStep(a,x,y))status.textContent=(models.get(a.id)?.label.textContent||a.id)+" · прямое управление";
       }
       // A touch press takes one edge immediately; holding keeps walking.
@@ -1411,7 +1414,7 @@
       });
       function toggleBuild(){
         clearPlan();
-        if(direct)setDirect(false);
+        // Building stays in hero mode: the blueprint stands in front of the hero (owner 17.12, no cursor on a pad).
         if(!buildMenu.hidden){buildMenu.hidden=true;buildType=null;canvas.focus({preventScroll:true});return;}
         buildType=null;buildMenu.hidden=false;buildIndex=0;buildOptions[0].focus({preventScroll:true});
       }
@@ -1674,7 +1677,13 @@
       function requestRepair(index,slot=0,allowHealthy=false){
         if(held||viewTurn)return false;
         const D=window.BCMCalicoVoyageHost?.damage(session.shipId),hazard=deck.compartmentDamage(D,index);
-        const actor=actors.find(a=>a.id===selected[slot])||actors.find(a=>a.id===selected[0]);
+        let actor=actors.find(a=>a.id===selected[slot])||actors.find(a=>a.id===selected[0]);
+        // An unconscious hero cannot walk in: the nearest conscious Crew goes and takes control (owner 17.12: «в трюм зайти не могу»).
+        if(actor&&D?.crewSurvival?.(actor.id)?.incapacitated){
+          const from=actor,awake=actors.filter(a=>a!==from&&!D.crewSurvival?.(a.id)?.incapacitated&&!selected.includes(a.id))
+            .sort((a,b)=>Math.hypot(a.x-from.x,a.y-from.y)-Math.hypot(b.x-from.x,b.y-from.y))[0];
+          if(awake){selected[slot]=awake.id;if(direct&&slot===0)followId=awake.id;actor=awake;}
+        }
         if((!hazard?.damaged&&!allowHealthy)||!hazard||!actor||D.crewSurvival?.(actor.id)?.incapacitated){
           status.textContent="Трюм · выбери свободного Crew";return false;
         }
@@ -1886,6 +1895,28 @@
             if(arrow.visible)gate.flowArrow.rotation.set(arrow.x,0,arrow.z);
           }
         }
+        // Owner 17.12: «на джойстике ненавижу курсор — управлять самими персонажами». In hero mode a chosen build
+        // stands on the cell in front of the hero and moves with them; A (or E) places it. Without a build, A picks up
+        // the cargo at the hero's feet or in front, and with cargo in hand puts it down in front.
+        const heroNow=direct?actors.find(a=>a.id===selected[0]):null;
+        const frontOf=a=>{const f=a.face||[0,1];return deck.walkCell(a.cell.x+f[0],a.cell.y+f[1]);};
+        if(heroNow&&buildType&&buildMenu.hidden&&!heroNow.moving){
+          const fc=frontOf(heroNow);
+          if(fc&&(!planCell||planCell.x!==fc.x||planCell.y!==fc.y))showPlan(fc,0);
+        }
+        heroAct=()=>{
+          if(buildType){if(planCell)confirmPlan.click();return true;}
+          const a=heroNow;if(!a||a.moving)return false;
+          const fc=frontOf(a);
+          if(a.carrying){
+            if(fc&&transport.orderDelivery(a,fc)){status.textContent="";return true;}
+            return false;
+          }
+          const near=items.find(i=>i.carriedBy===null&&i.cell&&((i.cell.x===a.cell.x&&i.cell.y===a.cell.y)||(fc&&i.cell.x===fc.x&&i.cell.y===fc.y)))
+            ||items.find(i=>i.carriedBy===null&&i.cell&&Math.abs(i.cell.x-a.cell.x)+Math.abs(i.cell.y-a.cell.y)===1);
+          if(near&&transport.orderPickup(a,near)){status.textContent="";return true;}
+          return false;
+        };
         const rawPad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected);
         // X boarded from Warp; Y boarded from strategy. Do not replay that
         // held edge as an immediate Hold entry or build order on the deck.
@@ -1902,7 +1933,7 @@
           }
         }repairPressed=repair;
         const mode=!!pad?.buttons[11]?.pressed;if(mode&&!modePressed)setDirect(!direct);modePressed=mode;
-        if(direct&&buildMenu.hidden&&!buildType){
+        if(direct&&buildMenu.hidden){
           const k=keyboardAxis(),keyboard=deck.manualDirection(...k);
           const local=keyboard?k:touchPointer!==null?touchAxis:null;
           steer(local?0:slot,local?local[0]:Number(pad?.axes[0])||0,local?local[1]:Number(pad?.axes[1])||0);
@@ -1930,7 +1961,9 @@
           }
         }
         const hero=deck.followedActor(actors,direct,followId);
-        const target=hero?pos(hero.x,hero.y):{x:originX,z:originZ};
+        if(!buildType)padBuild=null;
+        // While a blueprint is being placed the camera looks at it, not at the hero.
+        const target=buildType&&planCell&&!direct?pos(planCell.x,planCell.y):hero?pos(hero.x,hero.y):{x:originX,z:originZ};
         const room=hero?.cell?.room||null;
         if(transition&&hero&&room!==doorRoom){
           const point=transition.point({id:"calico-door-"+(room||doorRoom||"corridor"),from:doorRoom?"room":"deck",to:room?"room":"deck",
@@ -1981,6 +2014,7 @@
           const y=!!pad.buttons[3]?.pressed;if(y&&!yPressed)toggleBuild();yPressed=y;
           const nav=(pad.buttons[15]?.pressed||pad.buttons[13]?.pressed||axis(1)>.5)?1:(pad.buttons[14]?.pressed||pad.buttons[12]?.pressed||axis(1)<-.5)?-1:0;
           if(!buildMenu.hidden&&nav&&!navPressed){buildIndex=(buildIndex+nav+buildOptions.length)%buildOptions.length;buildOptions[buildIndex].focus({preventScroll:true});}
+
           navPressed=!!nav;
           const view=!!pad.buttons[8]?.pressed;if(view&&!viewPressed){viewPressed=view;hooks.close?.();return;}viewPressed=view;
           const back=!!pad.buttons[1]?.pressed;if(back&&!backPressed){
@@ -1991,6 +2025,7 @@
           const down=!!pad.buttons[0]?.pressed;if(down&&!pressed){
             if(document.activeElement===menu){menu.click();return;}
             if(!buildMenu.hidden){buildOptions[buildIndex].click();}
+            else if(direct&&heroAct()){}
             else if(planCell){confirmPlan.click();}
             else if(document.activeElement===buildButton){toggleBuild();}
             else if(!direct){const r=canvas.getBoundingClientRect();pick(r.left+cx*r.width,r.top+cy*r.height,slot);}
