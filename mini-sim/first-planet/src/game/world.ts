@@ -1599,7 +1599,12 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         const inst = new THREE.InstancedMesh(unit.geometry, unit.material, list.length);
         const dummy = new THREE.Object3D();
         list.forEach((h, k) => {
-          dummy.position.set(h.x, ROAD_Y + map.height(h.x, h.z) - 0.2, h.z);
+          // Owner 17.12: «домики висят в воздухе». On a slope the centre height left the low side floating:
+          // seat the house on the lowest ground under its footprint.
+          const fr=Math.max(1,h.r)*0.8;
+          let ground=map.height(h.x,h.z);
+          for(let k=0;k<8;k++){const a2=k*Math.PI/4;ground=Math.min(ground,map.height(h.x+Math.cos(a2)*fr,h.z+Math.sin(a2)*fr));}
+          dummy.position.set(h.x, ROAD_Y + ground - 0.2, h.z);
           dummy.rotation.set(0, h.yaw, 0);
           dummy.scale.setScalar(h.r);
           dummy.updateMatrix();
