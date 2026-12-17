@@ -46,6 +46,8 @@ try{
  report.stage="warp";
  if(phone){
   const warp=page.locator(".bcm-warp-launch"),hold=page.locator(".bcm-warp-hull-enter");await warp.waitFor();await hold.waitFor();
+  assert.equal(await page.locator(".bcm-mini-sim-landscape-warning:visible").count(),0,"portrait must not be blocked");
+  for(const button of [warp,hold])assert.ok(await button.evaluate(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),"portrait boarding control must accept a real tap");
   const w=await warp.boundingBox(),h=await hold.boundingBox();assert.ok(w.x+w.width<=h.x||h.x+h.width<=w.x||w.y+w.height<=h.y||h.y+h.height<=w.y,"Warp and Hold touch targets must not overlap");
   await shot("00-phone-flight-controls");
  }

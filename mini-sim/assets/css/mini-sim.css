@@ -406,15 +406,16 @@
 }
 
 @media (pointer:coarse) and (orientation:portrait){
+    /* Portrait is a supported flight/boarding mode, not a blocked screen. */
     .bcm-mini-sim-landscape-warning{
-        display:flex;
+        display:none;
+        pointer-events:none;
     }
 
     .bcm-mini-sim-mobile{
-        display:none;
+        display:block;
     }
 
-    .bcm-mini-sim-start,
     .bcm-mini-sim-crystal-main,
     .bcm-mini-sim-music{
         display:none;
@@ -870,7 +871,10 @@
 }
 @media (pointer:coarse) and (orientation:portrait){
   .bcm-mini-sim-landscape-warning{display:none}
-  .bcm-mini-sim.game-active .bcm-mini-sim-landscape-warning{display:flex}
+  .bcm-mini-sim.game-active .bcm-mini-sim-landscape-warning{display:none;pointer-events:none}
+  .bcm-mini-sim [data-tactical-toggle]{top:112px!important;right:10px!important;min-height:44px}
+  .bcm-mini-sim .bcm-warp-launch,.bcm-mini-sim .bcm-warp-hull-enter{min-height:44px!important}
+  .bcm-mini-sim-mobile button{width:44px;height:44px;min-width:44px;min-height:44px;max-width:44px;max-height:44px;line-height:42px}
   .bcm-mini-sim-mode-menu,
   .bcm-mini-sim-start{z-index:45}
   .bcm-mini-sim-start:not(.hidden){display:block}
@@ -1667,6 +1671,7 @@
   bottom:0;
   width:100%;
   height:100%;
+  pointer-events:none;
 }
 .bcm-mini-sim.bcm-hull-interior-active{background:transparent}
 .bcm-helm-instruments{
