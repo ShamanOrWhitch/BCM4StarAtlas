@@ -168,7 +168,13 @@ function FirstPlanetApp({
     }
     const result = audio.play();
     if (result && typeof result.catch === "function") result.catch(() => {
-      // Browser autoplay policy: the next explicit user action can retry.
+      // Browser autoplay policy (P1, owner 17.12): the scene starts its music from an effect,
+      // not a gesture, so it stayed silent until the next scene. Retry on the first input.
+      const retry = () => {
+        ["pointerdown", "keydown", "touchend"].forEach(type => window.removeEventListener(type, retry, true));
+        if (liveRef.current && audio.paused) audio.play()?.catch(() => {});
+      };
+      ["pointerdown", "keydown", "touchend"].forEach(type => window.addEventListener(type, retry, { capture: true, once: true }));
     });
   };
 

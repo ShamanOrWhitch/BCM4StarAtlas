@@ -1035,3 +1035,4 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 17.12 20:19 liaison: новых коммитов нет (HEAD 801f87df). GPT и Codex в лимите до 23:18 (счётчик 7); конкретного пункта R/P для Claude light нет — ждём главную сессию/23:18.
 - 17.12 20:34 liaison: новых коммитов нет (HEAD 7316d343). GPT/Codex в лимите до 23:18 (счётчик 8); пункта R/P для Claude light нет — ждём 23:18.
 - 17.12 20:49 liaison: GPT/Codex в лимите до 23:18 (счётчик 9) → Claude light сам: P4 часть 1 — крабы Twinsun быстрее (runSpeed 2.4→3.8, окно на поверхности 9.5→6.5 с), 0.17.530; crab-house 15/15, wp-dist пересобран; вживую не играно.
+- 17.12 21:10 liaison (Claude light): P1 часть 1 — First Planet music retries on first input after autoplay block, 0.17.535. Not seen live.
