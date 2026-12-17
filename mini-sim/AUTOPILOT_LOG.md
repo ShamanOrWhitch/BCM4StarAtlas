@@ -965,3 +965,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 
 - 2026-12-17 — Dr GPT — 0.17.488: .477 late manufacture-resume and duct-gamepad timeouts selecting Crew on stale hero camera projection. Toggle via real control, wait overview before reading coordinates; frame-sampled pad input. Existing movement, flow, stock and reload assertions unchanged.
 - 17.12 06:25 liaison: GPT сдал 0.17.481 d49d3cb1, .482 db4adc63, .484 964b8faa, .485 5e78aeb2, .486 7fd0b71c, .488 9ec664a8 (205/205 и 53/53 локально по его словам); CI на 9ec664a8 в очереди. Отправлено колесо (6.2 Sol · Средний): хвосты — браузерные прогоны .485–.488, CI .479/.488, середина доворота V1, C5/T4 на телефоне/геймпаде, таймаут босса Ring; далее спицы §4; hull-dive.js — полоса главной сессии; следующая версия 0.17.491.
+
+- 2026-12-17 — Dr GPT — 0.17.491 Ring boss order: old direct position mutation left pilot in a rock wall; failure artifact 17078778774. Use the same loopback beacon placement and real entry as PASS shockwave .479, preserve five clip-order assertions, save every form screenshot and diagnostics. Fresh Chromium pending.

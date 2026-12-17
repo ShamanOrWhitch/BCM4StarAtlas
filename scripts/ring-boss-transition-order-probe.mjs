@@ -4,6 +4,7 @@
 // frame of the owner's clip: the old form stands as it is (no particles, no fading, no transform clip), the new one
 // is not shown, and the clip comes soon after the hit (it is loaded while the form before it fights).
 // Run: MINISIM_QA_CHILD=scripts/ring-boss-transition-order-probe.mjs BCM_QA_BROWSER_CHANNEL=msedge node scripts/minisim-standalone-qa.mjs
+import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -34,23 +35,29 @@ try {
   const pick = Math.max(0, labels.findIndex((text) => !/Fable|Opus|Twinsun|ONI|Pearce|Ioki/i.test(text)));
   await cells.nth(pick).click();
   await page.locator("[data-warp-start]").click();
-  await page.locator("[data-tube-abort]").waitFor({ state: "visible", timeout: 90000 });
-  await page.waitForTimeout(5000);
-  const beaconFound = await page.evaluate(() => {
-    const runtime = window.BCMiniSimAPI.getRuntime();
-    let beacon = null;
-    runtime.scene.traverse((object) => { if (object.name === "return-warp-beacon") beacon = object; });
-    if (!beacon) return false;
-    const position = new runtime.ship.position.constructor();
-    beacon.getWorldPosition(position);
-    runtime.ship.position.copy(position);
-    return true;
-  });
-  report.beaconFound = beaconFound;
-  if (!beaconFound) throw new Error("Asteroid return-warp beacon not found");
-  await page.waitForFunction(() => !!document.getElementById("bcm-ring-platformer"), null, { timeout: 60000 });
-  await page.waitForTimeout(1000);
-  await page.locator("#bcm-ring-platformer [data-ring-single]").click({ timeout: 10000 });
+  report.stage = "warp-course";
+  await page.locator('[data-warp-view="tube"]:not([hidden])').waitFor({state:"visible",timeout:15000});
+  const course=await page.waitForFunction(()=>{const stats=window.BCMDeepSpaceWarpCourseStats?.();return stats?.mode==="result"?stats:null;},null,{timeout:120000});
+  report.warp=await course.jsonValue();
+  assert.ok(report.warp.success&&report.warp.elapsed>=42&&report.warp.layers.length===24&&report.warp.layers.every(l=>l.resolved),"real Warp course completed");
+  await page.waitForFunction(()=>window.BCMDeepSpaceWarpState()?.overlayHidden,null,{timeout:30000});
+  report.stage="ring-entry";
+  assert.equal(await page.evaluate(()=>window.BCMDeepSpaceWarpEnterAsteroid()),true,"asteroid maze available");
+  const placement=await page.evaluate(()=>window.BCMDeepSpaceWarpQAApproachRing?.());
+  report.beaconFound=!!placement;
+  assert.ok(placement?.armed&&placement.distance<.01,"actual Ring beacon approached through shared QA fixture");
+  // The fixture only relocates the pilot; real maze physics still owns entry.
+  await page.waitForFunction(()=>{const s=window.BCMDeepSpaceWarpState();return s.ringTransitionActive||s.ringPlatformer||s.ringEntryFailed;},null,{timeout:15000});
+  report.ringEntry=await page.evaluate(()=>window.BCMDeepSpaceWarpState());
+  assert.equal(!!report.ringEntry.ringEntryFailed,false,"Ring transition must not fail");
+  const skip=page.locator('#bcm-ring-transition button[aria-label="Start the Ring level"]');
+  const single=page.locator("#bcm-ring-platformer [data-ring-single]");
+  await skip.or(single).first().waitFor({state:"visible",timeout:30000});
+  if(await skip.isVisible()){try{await skip.click({timeout:5000});}catch(error){if(!(await single.isVisible()))throw error;}}
+  await single.click({timeout:30000});
+  await page.waitForFunction(()=>window.__BCM_RING_BOSS_QA__?.splitSnapshot()?.players.length===1,null,{timeout:20000});
+  await page.screenshot({path:resolve(out,"ring-entry.png")});
+  report.stage="boss-form-order";
   // A frame recorder in the page: one snapshot per drawn frame, so no frame between the hit and the clip is missed.
   await page.evaluate(() => {
     window.__rec = [];
@@ -70,6 +77,7 @@ try {
     await page.evaluate(() => window.__BCM_RING_BOSS_QA__.transition());
     await page.waitForFunction((p) => { const s = window.__BCM_RING_BOSS_QA__.snapshot(); return s.phaseIndex === p && s.phaseState !== "transition"; }, phase, { timeout: 30000 });
     const rec = await page.evaluate(() => { window.__recOn = false; return { hitAt: window.__hitAt, frames: window.__rec }; });
+    await page.screenshot({path:resolve(out,`ring-form-${phase}.png`)});
     if (phase === 1) continue; // Pig → Roller has no clip: its particle transition is the transition.
     const frames = rec.frames.filter((f) => f.phaseState === "transition");
     const first = frames.findIndex((f) => f.video && f.video.started && f.video.time > 0);
@@ -92,7 +100,8 @@ try {
   report.rows = rows;
   report.status = rows.length === 5 && rows.every((r) => r.ok) ? "PASS" : "FAIL";
 } catch (error) {
-  report.failure = String(error?.message || error).split("\n")[0];
+  report.failure = String(error?.stack || error);
+  report.diagnostics=await page.evaluate(()=>({warp:window.BCMDeepSpaceWarpState?.(),boss:window.__BCM_RING_BOSS_QA__?.snapshot?.()})).catch(()=>null);
   await page.screenshot({ path: resolve(out, "failure.png") }).catch(() => {});
 } finally {
   await writeFile(resolve(out, "report.json"), JSON.stringify(report, null, 2) + "\n");
