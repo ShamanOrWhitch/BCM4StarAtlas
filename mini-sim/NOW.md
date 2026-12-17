@@ -14,6 +14,8 @@
 
 17.12 — 0.17.525: Arena import. Ganesha/elephant resident Twinsun (2.09 m, 2248 tris, 23 joint nodes), eight Warp T37 stones/ice; reproducible generators and original source archives in `art/arena-*.zip`. Local Node 10/10 + T37 QA 88/88; asset intake only, neither model family connected to live gameplay yet. No First Planet source changes; wp-dist unchanged. AUDIO FREEZE.
 
+17.12 — 0.17.527: Ganesha population. Four distinct low-poly jointed profiles: Sera/Lamp on Twinsun, Vela/Mirra on Fable, with grounded ear/trunk idle motion and dialogue head turn. Existing quest slots and fallback retained. Seeded/custom generation; isolated GLB + delivered-bundle loader/animation tests 6/6, syntax PASS. First Planet src and wp-dist synchronized surgically; clean build and browser/site acceptance not run (offline npm cache, Chromium binary missing). AUDIO FREEZE.
+
 ## Живой тест владельца 16.12.2026 (сайт 0.17.360)
 
 - Пересадка в другой корабль и вход в Tower работают.

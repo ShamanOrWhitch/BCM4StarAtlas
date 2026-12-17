@@ -20,6 +20,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { POPULATION, validateProfile, seededProfile } from "./profiles.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..");
@@ -31,7 +32,7 @@ const TARGET_H = 2.09; // рост взрослого по листу
 
 // ---------------------------------------------------------------- палитра
 // Цвета сняты с листа (строка 2) и осветлены под «игрушечный» стиль соседей.
-const COL = {
+const BASE_COL = {
   head:   [0x81, 0x99, 0x94], // серо-голубая голова и хобот
   headLo: [0x6d, 0x84, 0x80], // внешняя сторона уха
   earIn:  [0x9e, 0x87, 0x81], // розоватая внутренность уха
@@ -295,7 +296,8 @@ function addSurfaceRibbon(part, pts2, halfW, color, zSign) {
 }
 
 // ---------------------------------------------------------------- модель
-function buildModel() {
+function buildModel(profile = null) {
+  const COL = profile ? {...BASE_COL, robe:profile.robe, trim:profile.trim, head:profile.headColor, headLo:profile.headColor.map(c=>Math.round(c*.76)), earIn:profile.earColor, skin:profile.headColor.map(c=>Math.round(c*.82)), foot:profile.headColor.map(c=>Math.round(c*.54))} : BASE_COL;
   const parts = [];
   const P = (name, extras, pivot, parent) => {
     const p = new Part(name, extras, pivot, parent);
@@ -322,9 +324,9 @@ function buildModel() {
   const strapPath = [[0.30, 1.38], [0.17, 1.20], [0.03, 1.02], [-0.12, 0.87], [-0.26, 0.76]];
   const mirror = (path) => path.map(([x, y]) => [-x, y]);
   addSurfaceRibbon(straps, strapPath, 0.055, COL.leather, +1);
-  addSurfaceRibbon(straps, mirror(strapPath), 0.055, COL.leather, +1);
+  if(profile?.outfit !== "single") addSurfaceRibbon(straps, mirror(strapPath), 0.055, COL.leather, +1);
   addSurfaceRibbon(straps, strapPath, 0.055, COL.leather, -1);
-  addSurfaceRibbon(straps, mirror(strapPath), 0.055, COL.leather, -1);
+  if(profile?.outfit !== "single") addSurfaceRibbon(straps, mirror(strapPath), 0.055, COL.leather, -1);
 
   // --- голова: череп, уши, хобот, глаза
   const head = P("head", { role: "head", joint: "neck", note: "elephant skull" }, [0, 1.5, 0], "body");
@@ -406,25 +408,57 @@ function buildModel() {
     }
   }
 
+  if (profile) deformResident(parts, profile);
   return parts;
 }
 
+// The global change moves connected vertices AND pivots through the same
+// piecewise affine map. Local ear/trunk shape is relative to its existing root.
+// This preserves hip/knee/ankle and arm joints, unlike scaling independent nodes.
+function deformResident(parts, p) {
+  const headNames = new Set(["head", "ear_L", "ear_R", "eye_L", "eye_R", "trunk"]);
+  for(const part of parts) {
+    const isHead=headNames.has(part.name), pivot=part.pivot.slice();
+    const map=(x,y,z)=>{
+      if(part.name.startsWith("ear_")) {
+        x=pivot[0]+(x-pivot[0])*p.ear;
+        y=pivot[1]+(y-pivot[1])*p.ear;
+        z=pivot[2]+(z-pivot[2])*Math.sqrt(p.ear);
+      }
+      if(part.name==="trunk") {
+        const down=Math.max(0,Math.min(1,(pivot[1]-y)/.61));
+        y=pivot[1]+(y-pivot[1])*p.trunk;
+        z=pivot[2]+(z-pivot[2])*p.trunk+p.curl*down*down;
+        x+=p.curl*.22*down*down;
+      }
+      if(isHead){x*=p.head;y=1.5+(y-1.5)*p.head;z*=p.head;}
+      const stretchedY=y<=.47?y*p.legs:y+.47*(p.legs-1);
+      return [x*p.width,stretchedY,z*p.depth];
+    };
+    for(let i=0;i<part.pos.length;i+=3) {
+      const point=map(...part.pos.slice(i,i+3));
+      part.pos.splice(i,3,...point);
+    }
+    part.pivot=map(...pivot);
+  }
+}
+
 // ---------------------------------------------------------------- нормировка
-function normalize(parts) {
+function normalize(parts, target = TARGET_H) {
   let minX = 1e9, minY = 1e9, minZ = 1e9, maxX = -1e9, maxY = -1e9, maxZ = -1e9;
   for (const p of parts) for (let i = 0; i < p.pos.length; i += 3) {
     minX = Math.min(minX, p.pos[i]); maxX = Math.max(maxX, p.pos[i]);
     minY = Math.min(minY, p.pos[i + 1]); maxY = Math.max(maxY, p.pos[i + 1]);
     minZ = Math.min(minZ, p.pos[i + 2]); maxZ = Math.max(maxZ, p.pos[i + 2]);
   }
-  const s = TARGET_H / (maxY - minY);
+  const s = target / (maxY - minY);
   const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
   const map = (v, k) => (v - (k === 1 ? minY : k === 0 ? cx : cz)) * s;
   for (const p of parts) {
     for (let i = 0; i < p.pos.length; i++) p.pos[i] = map(p.pos[i], i % 3);
     for (let k = 0; k < 3; k++) p.pivot[k] = map(p.pivot[k], k);
   }
-  return { s, minY: 0, height: TARGET_H };
+  return { s, minY: 0, height: target };
 }
 
 // ---------------------------------------------------------------- GLB
@@ -670,6 +704,25 @@ function drawText(buf, w, h, text, cx, y, scale, color) {
 // ---------------------------------------------------------------- main
 function main() {
   const args = process.argv.slice(2);
+  const requested = args.includes("--population") ? POPULATION : args.includes("--profile")
+    ? [JSON.parse(readFileSync(resolve(args[args.indexOf("--profile")+1]),"utf8"))]
+    : args.includes("--seed") ? [seededProfile(Number(args[args.indexOf("--seed")+1]),args.includes("--fable")?"fable":"first")] : null;
+  if(requested) {
+    const manifest=JSON.parse(readFileSync(MANIFEST_PATH,"utf8"));
+    for(const p of requested) {
+      validateProfile(p);
+      const parts=buildModel(p);
+      normalize(parts,p.height);
+      const key="elephant_resident_"+p.id;
+      writeGLB(parts,join(OUT_DIR,key+".glb"));
+      const preview=renderParts(parts,{yaw:38*Math.PI/180,pitch:14*Math.PI/180,w:600,h:600,margin:.1});
+      writePNG(join(OUT_DIR,key+".png"),600,600,preview);
+      manifest[key]={triangles:parts.reduce((n,part)=>n+part.tris,0),parts:parts.length,height:p.height,planet:p.planet,slot:p.slot,profile:p.id};
+      console.log(key,manifest[key]);
+    }
+    writeFileSync(MANIFEST_PATH,JSON.stringify(manifest,null,2));
+    return;
+  }
   let viewsPath = null;
   const vi = args.indexOf("--views");
   if (vi >= 0 && args[vi + 1]) viewsPath = resolve(args[vi + 1]);

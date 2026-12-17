@@ -14,5 +14,37 @@
   "elephant_resident": {
     "triangles": 2248,
     "parts": 23
+  },
+  "elephant_resident_sunkeeper": {
+    "triangles": 2248,
+    "parts": 23,
+    "height": 2.09,
+    "planet": "first",
+    "slot": "sera",
+    "profile": "sunkeeper"
+  },
+  "elephant_resident_market": {
+    "triangles": 2156,
+    "parts": 23,
+    "height": 1.68,
+    "planet": "first",
+    "slot": "bulb",
+    "profile": "market"
+  },
+  "elephant_resident_aurora": {
+    "triangles": 2248,
+    "parts": 23,
+    "height": 2.22,
+    "planet": "fable",
+    "slot": "sera",
+    "profile": "aurora"
+  },
+  "elephant_resident_spore": {
+    "triangles": 2156,
+    "parts": 23,
+    "height": 1.94,
+    "planet": "fable",
+    "slot": "bulb",
+    "profile": "spore"
   }
 }

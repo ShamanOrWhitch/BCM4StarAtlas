@@ -1607,7 +1607,32 @@ export function createIsland(
     finally {if(source)releaseBakedSource(source);}
   }
 
+  // Existing quest slots keep their identities, dialogue, position and save state.
+  // Two different local residents share the same anatomical contract.
+  const residentSpec = (slot: "sera" | "bulb") => planet.id === "first"
+    ? (slot === "sera" ? {id:"sunkeeper",height:2.09} : {id:"market",height:1.68})
+    : planet.id === "fable"
+      ? (slot === "sera" ? {id:"aurora",height:2.22} : {id:"spore",height:1.94}) : null;
+  async function loadGanesha(slot: "sera" | "bulb") {
+    const spec=residentSpec(slot);
+    if(!spec||!alive)return null;
+    const file="twinsun_characters_test/elephant_resident_"+spec.id+".glb";
+    const url=propUrl(file);
+    if(!url)return null;
+    let source:THREE.Object3D|null=null;
+    try {
+      source=(await loader.loadAsync(url)).scene;
+      if(!alive||propTriangles(source)>3000||!["head","ear_L","ear_R","trunk"].every(name=>source!.getObjectByName(name)))return null;
+      fitHeight(source,spec.height);
+      source.name=file;
+      trackLibraryResources(source,false);
+      const model=source;source=null;
+      return {model,spec};
+    }catch(error){if(alive)console.warn("BCM Ganesha resident fallback",file,error);return null;}
+    finally{if(source)trackLibraryResources(source,true);}
+  }
   const props = (async () => {
+    const ganeshaModels=Promise.all([loadGanesha("sera"),loadGanesha("bulb")]);
     // Fable races on map roads now, so its former flat-lap dead tree
     // belongs on the playable island instead, replacing an existing tree.
     const deadTreeFile="desert_pack01/dead_desert_tree.glb";
@@ -1662,6 +1687,7 @@ export function createIsland(
     const [violetShroom,fanShell,crystalPedestal,greenCrystal]=await variants;
     const flowersReady=await flowerModels;
     const deadTree=await deadTreeModel;
+    const [ganeshaSera,ganeshaBulb]=await ganeshaModels;
     if (!alive) return;
     const [
       hooded,
@@ -1697,15 +1723,20 @@ export function createIsland(
       return pivot;
     };
 
-    const sera = drop(hooded, NPC.sera.x, NPC.sera.z, NPC.sera.yaw);
-    sera.add(makeLabel(sim.content.residents.sera.name));
-    solidify(sera);
+    const presentResident = (slot: "sera" | "bulb", fallback: THREE.Object3D, variant: Awaited<ReturnType<typeof loadGanesha>>) => {
+      const nd=NPC[slot];
+      const pivot=drop(variant?.model??fallback,nd.x,nd.z,nd.yaw);
+      const label=makeLabel(sim.content.residents[slot].name);
+      if(variant){label.position.y=variant.spec.height+.36;pivot.userData.ganesha={...variant.spec,slot};}
+      pivot.add(label);
+      solidify(pivot);
+      return pivot;
+    };
+    const sera = presentResident("sera",hooded,ganeshaSera);
     const orr = drop(eye, NPC.orr.x, NPC.orr.z, NPC.orr.yaw);
     orr.add(makeLabel(sim.content.residents.orr.name));
     solidify(orr);
-    const lampNpc = drop(bulb, NPC.bulb.x, NPC.bulb.z, NPC.bulb.yaw);
-    lampNpc.add(makeLabel(sim.content.residents.bulb.name));
-    solidify(lampNpc);
+    const lampNpc = presentResident("bulb",bulb,ganeshaBulb);
     npcPivots.push(sera, orr, lampNpc);
     if(sim.escort){
       const p=escortPosition(sim.escort);
@@ -2448,7 +2479,20 @@ export function createIsland(
     npcPivots.forEach((pivot, i) => {
       const data = pivot.userData as { baseY?: number };
       if (data.baseY === undefined) data.baseY = pivot.position.y;
-      pivot.position.y = data.baseY + Math.sin(elapsed * 1.6 + i) * 0.03;
+      if(pivot.userData.ganesha){
+        // Keep feet fixed; express attention through independent joint pivots.
+        const t=elapsed+i*.83;
+        const head=pivot.getObjectByName("head"),left=pivot.getObjectByName("ear_L"),right=pivot.getObjectByName("ear_R"),trunk=pivot.getObjectByName("trunk");
+        const talking=sim.dialogue?.quest===pivot.userData.ganesha.slot;
+        if(head){
+          const angle=Math.atan2(sim.x-pivot.position.x,sim.z-pivot.position.z)-pivot.rotation.y;
+          head.rotation.y=talking?Math.max(-.33,Math.min(.33,Math.atan2(Math.sin(angle),Math.cos(angle)))):Math.sin(t*.61)*.045;
+        }
+        if(left)left.rotation.y=Math.sin(t*1.8)*.105;
+        if(right)right.rotation.y=Math.sin(t*1.8+.65)*-.105;
+        if(trunk)trunk.rotation.x=Math.sin(t*1.2)*(talking ? .11 : .055);
+        pivot.position.y=data.baseY;
+      }else pivot.position.y = data.baseY + Math.sin(elapsed * 1.6 + i) * 0.03;
     });
     if(escortPivot&&sim.escort){
       const e=sim.escort,p=escortPosition(e),travel=Math.hypot(p.x-escortPivot.position.x,p.z-escortPivot.position.z);
@@ -2922,6 +2966,7 @@ export function createIsland(
     }), cargoStats: () => ({ active: sim.cargoEvent.active, collected: sim.cargoEvent.collected, visible: !!sim.cargoEvent.active && cargoRoot.visible, phase: cargoPhase, feedbackVisible:cargoPhase==='open'&&cargoRoot.visible,visualScale:cargoRoot.scale.x,visualY:cargoRoot.position.y, model: [...cargoModels.values()].find(m => cargoRoot.visible && m.visible)?.name ?? null, loaded: [...cargoModels.keys()], marker: cargoMapMarker, coins: sim.coins }), dayNightStats: () => ({ seconds: sim.daySeconds, sky: skyMaterial.color.getHex(), fog: fog.color.getHex(), sun: sun.intensity, hemi: hemi.intensity, calls: renderer.info.render.calls,
       landingPad: landingPadModel?.name ?? null, landingPadAt: landingPadModel?.position.toArray() ?? null, landingPadFallback: pad.visible,
       groundMaps: groundTextures.map(t=>({name:t.name,width:(t.image as HTMLImageElement).width,height:(t.image as HTMLImageElement).height})), terrainShaderReady,
+      ganeshaResidents: npcPivots.filter(p=>p.userData.ganesha).map(p=>({...p.userData.ganesha,position:p.position.toArray(),trunk:p.getObjectByName("trunk")?.rotation.x,head:p.getObjectByName("head")?.rotation.y})),
       planetProps: planetProps.slice(), placementAudit: placementAudit.report(), placementSeed: Number(context.planetSeed)>>>0, fableDeadTree, berthVariants:berthVariants.map(v=>({...v})),
       showcaseJetjet:showcaseJetjet?{x:showcaseJetjet.x,z:showcaseJetjet.z,y:showcaseJetjet.y,parkedFile:showcaseJetjet.parkedFile,flightFile:showcaseJetjet.flightFile,flightReady:!!showcaseJetjet.flightHull}:null,
       dayMap: skyLayers.day.map?.name ?? null, nightMap: skyLayers.night.map?.name ?? null,
