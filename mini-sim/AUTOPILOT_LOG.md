@@ -980,3 +980,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 17.12 07:04 liaison: лимит ChatGPT до 07:16 — GPT не трогали; новых коммитов GPT нет (последние .499/.500 — главная сессия). Браузер закрыт.
 - 17.12 — Claude Code — владелец: «пусть работает автопилот, всё задокументировать». Палуба/трюм 0.17.498–0.17.502 (разрез борта и люк, вид с угла, поворот 4 стороны, зум/сдвиг/щипок, комнаты по корпусу). Следующие спицы R1–R7 записаны в DESIGN_HOLD_CALICO.md §5; полоса палуба+трюм возвращается GPT через liaison.
 - 17.12 07:20 liaison: лимит ChatGPT снят, модель 6.2 Sol · Средний подтверждена. Отправлено колесо: хвосты прерванного ответа (V1 PNG, C5/T4 телефон/геймпад, приёмка .485–.493, Tower→First Planet, CI .479) и спицы R1–R7 из DESIGN_HOLD_CALICO.md §5 (1a6d0d60); следующая версия GPT 0.17.503+. Новых коммитов GPT нет (.494–.502 — главная сессия).
+
+- 2026-12-17 — Dr GPT — 0.17.503 R1 lateral room growth uses five hull section samples per cell and preserves old coordinates/doors. Shared walk, construction and cargo grids use new cells before restore. Square longitudinal grid and other hulls remain open.

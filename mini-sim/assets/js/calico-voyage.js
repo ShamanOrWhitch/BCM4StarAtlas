@@ -1128,6 +1128,9 @@
       }
       if(!fit)throw Error("Не удалось вписать палубу в сечение корпуса");
       const {cellX,cellZ,originX,originZ}=fit;
+      // Apply the measured Calico layout before restoring physical cargo or sites.
+      deck.configureDeckSection(session.shipId==="calico-evac"?fit:null,z=>sectionAt(deckY,z));
+      if(grid)grid.cells=deck.WALK_CELLS;
       // QA: hull section width per deck row, to see how much of the fuselage the rooms use.
       canvas.dataset.deckFit=JSON.stringify({cellX:+cellX.toFixed(3),cellZ:+cellZ.toFixed(3),rows:Array.from({length:21},(_,i)=>{const s=sectionAt(deckY,originZ+(i-10)*cellZ);return s?+((s.maxX-s.minX)/cellX).toFixed(1):0;})});
       // All hull geometry above the floor is cut away, including greebles

@@ -135,3 +135,24 @@ test("a previously prepared disconnected layout keeps its fittings and view", ()
   });
   assert.deepEqual(serialize(deck.readiness(state).missing), ["connection"]);
 });
+
+test("R1: measured hull widens rooms without changing saved cell addresses or doors",()=>{
+ const base=deck.WALK_CELLS,fit={originX:0,originZ:0,cellX:1,cellZ:1};
+ const sample=z=>Math.abs(z+7)<.6?{minX:-4.8,maxX:4.8}:{minX:-6,maxX:6};
+ const expanded=deck.configureDeckSection(fit,sample);
+ try{
+  assert.ok(expanded.length>base.length);
+  for(const c of base)assert.equal(deck.walkCell(c.x,c.y),c);
+  assert.equal(deck.walkCell(1,2).room,"bridge");
+  assert.equal(deck.walkCell(0,2),null,"narrow row excludes outer cell");
+  assert.equal(deck.walkCell(0,5).room,"medbay");
+  assert.equal(deck.walkCell(4,5),null,"corridor wall is not an extra door");
+  assert.ok(deck.walkPath(deck.walkCell(1,2),deck.walkCell(5,16)));
+  assert.equal(deck.configureDeckSection(fit,sample),expanded,"reopen keeps identities");
+  for(const c of expanded.filter(c=>!base.includes(c))){
+   const q=deck.deckCellBounds(fit,c);
+   for(let k=0;k<=4;k++){const s=sample(q.minZ+(q.maxZ-q.minZ)*k/4);assert.ok(q.minX>=s.minX&&q.maxX<=s.maxX);}
+  }
+ }finally{deck.configureDeckSection(null,null);}
+ assert.equal(deck.WALK_CELLS,base);
+});
