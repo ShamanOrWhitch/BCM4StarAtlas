@@ -1816,6 +1816,8 @@
           camera.position.set(cameraX+t.x,deckY+t.y,cameraZ+t.z);camera.lookAt(cameraX,deckY,cameraZ);
           const span=baseSpan/cameraZoom,aspect=w/h;camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
           camera.updateProjectionMatrix();camera.updateMatrixWorld();renderer.render(scene,camera);
+          // Publish the actual painted frame before WebGL clears its back buffer. No second renderer or capture in normal play.
+          viewport.dispatchEvent(new CustomEvent("bcm:calico-turn-frame",{detail:{direction:turn.returning?"side-to-deck":"deck-to-side",progress:t.progress,canvas}}));
           staticQA=null;lastSnapshot=null;projectedFrames.clear();debug=snapshot;
           if(t.done){
             viewTurn=null;delete viewport.dataset.calicoTransition;panel.inert=false;

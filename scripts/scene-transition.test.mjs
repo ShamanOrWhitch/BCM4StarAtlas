@@ -55,3 +55,12 @@ test("C5/T4: carried boarding buttons must be released before the new view owns 
  assert.equal(T.neutralPad(pad(2,.8)),false);
  assert.equal(T.neutralPad(pad(-1,0)),true);assert.equal(T.neutralPad(null),true);
 });
+
+ test("V1 QA publishes real intermediate camera frames after render and keeps original entry assertions",()=>{
+ const runtime=readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8");
+ const branch=runtime.slice(runtime.indexOf("if(viewTurn){"),runtime.indexOf("const damage=window.BCMCalicoVoyageHost?.damage(session.shipId);",runtime.indexOf("if(viewTurn){")));
+ assert.ok(branch.indexOf("renderer.render(scene,camera)")>=0);
+ assert.ok(branch.indexOf('"bcm:calico-turn-frame"')>branch.indexOf("renderer.render(scene,camera)"));
+ assert.ok(branch.indexOf('"bcm:calico-turn-frame"')<branch.indexOf("if(t.done)"));
+ assert.match(branch,/progress:t.progress,canvas/);
+ });

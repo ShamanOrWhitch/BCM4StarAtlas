@@ -953,3 +953,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 17.12 05:55 liaison: GPT сдал 0.17.475 bbeb4f00, 0.17.477 7e18129a, 0.17.479 7d68dc55 (CHNOPS ступень 1); CI готовые зелёные, остальное в очереди. Отправлено колесо (6.2 Sol · Средний): хвосты — кадры C4 без питания и доворота V1, CI; далее спицы по DESIGN_HOLD_CALICO §4; версия 0.17.481. GPT работает.
 
 - 2026-12-17 — Dr GPT — 0.17.481: CI .475 standalone-space 154023728850: attack=false, 907 frames, zero hull loss — synthetic ship ID overwritten by actual player hull. Select real X5 in preflight; retain damage assertion, add identity and attack assertions. Asset gate .478/.480 0 unregistered; renewed Chromium pending.
+
+- 2026-12-17 — Dr GPT — 0.17.482 V1: screenshot race fixed through synchronous painted-frame event; closest actual intermediate PNG to 0.5, strict bounds, both directions all devices. Original .475 C4/V1 artifacts archived; fresh CI pending.

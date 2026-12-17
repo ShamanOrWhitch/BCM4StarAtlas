@@ -32,8 +32,15 @@ try{
   await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.actors.length>=2);
   await page.evaluate(()=>{
    window.__v1Canvas=document.querySelector("[data-calico-living-canvas]");
-   window.__v1Turns=[];
+   window.__v1Turns=[];window.__v1Frames={};
    const viewport=document.querySelector(".calico-living-viewport");
+   // Capture the real WebGL back buffer on the render stack, not a later asynchronous screenshot.
+   viewport.addEventListener("bcm:calico-turn-frame",({detail:{direction,progress,canvas}})=>{
+    if(progress<=.1||progress>=.9)return;
+    const prev=window.__v1Frames[direction];
+    if(prev&&Math.abs(prev.progress-.5)<=Math.abs(progress-.5))return;
+    window.__v1Frames[direction]={progress,width:canvas.width,height:canvas.height,png:canvas.toDataURL("image/png")};
+   });
    new MutationObserver(records=>{for(const r of records){const value=r.target.dataset.calicoTransition;if(value&&!window.__v1Turns.includes(value))window.__v1Turns.push(value);}}).observe(viewport,{attributes:true,attributeFilter:["data-calico-transition"]});
   });
   const initial=await page.evaluate(()=>{
@@ -79,11 +86,18 @@ try{
   const v1=await page.evaluate(()=>({same:window.__v1Canvas===document.querySelector("[data-calico-living-canvas]"),turns:window.__v1Turns}));
   assert.equal(v1.same,true,"V1 retains the actual WebGL deck, no GLB reload");
   assert.deepEqual(v1.turns,["deck-to-side","side-to-deck"]);
+  const frames=await page.evaluate(()=>window.__v1Frames);const intermediate={};
+  for(const direction of v1.turns){
+   const frame=frames[direction];assert.ok(frame&&frame.progress>.1&&frame.progress<.9,`actual intermediate frame missing: ${direction}`);
+   const png=Buffer.from(frame.png.split(",")[1],"base64");assert.ok(png.length>1000&&png.readUInt32BE(0)===0x89504e47,"actual rendered PNG");
+   await writeFile(new URL(device+"-V1-MID-"+direction+".png",out),png);
+   intermediate[direction]={progress:frame.progress,width:frame.width,height:frame.height};
+  }
   const after=await page.evaluate(()=>{const q=window.BCMCalicoLivingQA();return {same:window.BCMShipDamage.ship()===window.__repairShip,ship:q.sessionShipId,selected:q.selected[0],stock:q.stock,rooms:q.repairCompartments,hp:window.BCMShipDamage.hp()};});
   assert.ok(after.same);assert.equal(after.ship,initial.ship);assert.equal(after.selected,initial.id);assert.deepEqual(after.stock,initial.stock);assert.equal(after.hp,repaired.hp);
   assert.equal(after.rooms[0].integrity,100);assert.equal(after.rooms[0].breach,false);assert.equal(after.rooms[0].markerVisible,false);assert.deepEqual(errors,[]);
   await page.screenshot({path:fileURLToPath(new URL(device+"-04-repaired-deck.png",out))});
-  report.devices.push({device,initial,hold,repaired,after,errors});await page.close();page=null;
+  report.devices.push({device,initial,hold,repaired,after,intermediate,errors});await page.close();page=null;
  }
  report.status="PASS";report.stage="complete";
 }catch(e){report.failure=String(e.stack||e);if(page){try{report.diagnostics=await page.evaluate(()=>({hold:window.BCMHullDive?.crew?.(),q:window.BCMCalicoLivingQA?.(),part:window.BCMShipDamage?.part("nose-low"),status:document.querySelector("[data-hull-status]")?.textContent}));await page.screenshot({path:fileURLToPath(new URL("failure.png",out))});}catch(error){report.diagnosticError=String(error);}}}
