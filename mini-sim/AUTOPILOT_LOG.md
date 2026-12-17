@@ -998,3 +998,4 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 2026-12-17 — Dr GPT — 0.17.510 R3: touch hero action uses the same input as pad A; standalone bunk probe passes on touch 375x812 and gamepad, verifies persisted needs and stopping rest.
 
 - 2026-12-17 — Dr GPT — 0.17.511 R1: refine Calico longitudinal grid, 406 cells at 0.376 x 0.312m; stable legacy centre mapping, atomic physical save migration, doors and hold projection preserved. Browser phone migration and re-open PASS, native 71/71. Old CI .493/.496/.497 still queued at check.
+- 17.12 08:05 liaison: GPT сдал R3 .510 2ddeb4a3, R1 .511 f407c789 (сетка 406 клеток, миграция сохранений, Chromium PASS; удалённых ассертов нет). Модель 6.2 Sol · Средний. Отправлено колесо: R4 (обещан, не сдан), итог CI .493/.496/.497, далее R5–R7; Tower — Grok.
