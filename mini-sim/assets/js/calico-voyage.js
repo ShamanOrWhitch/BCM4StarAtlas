@@ -1002,10 +1002,26 @@
     const deck=window.BCMCalicoDeckCore, cargo=window.BCMCalicoDeckItems, builds=window.BCMShipDeckBuilds, live=window.BCMCalicoDeckBuildsLive;
     const names={crate:"Груз",scrap:"Лом",ore:"Руда",food:"Еда",water:"Вода"};
     const saveKey=session.key+":physical-deck-v1";
+    const localCrewKey=session.key+":local-crew-v1";
     let items=null,actors=null,transport=null,grid=null,construction=null,savedSites=[],migrated=false,returningHero=null;
     // Crew assignments belong to this ship's deck, not its disposable renderer.
     const selected=[null,null];
+    let storedCrew=null;
     let pairedPadIndexes=null;
+    function restoreLocalCrew(){
+      try{
+        const saved=JSON.parse(hooks.storage?.getItem(localCrewKey)||"null");
+        if(Array.isArray(saved)&&saved.length===2){
+          storedCrew=saved;
+          selected[0]=saved[0];selected[1]=saved[1];
+        }
+      }catch{} // A corrupt optional preference cannot prevent boarding.
+    }
+    function saveLocalCrew(){
+      if(window.BCMMiniSimSession?.mode!=="multi"||!selected.some(Boolean)||selected.every((id,slot)=>id===storedCrew?.[slot]))return;
+      storedCrew=selected.slice();
+      try{hooks.storage?.setItem(localCrewKey,JSON.stringify(storedCrew));}catch{}
+    }
     function saveItems(){
       try{hooks.storage?.setItem(saveKey,JSON.stringify({rowScale:deck.rowScale,items,sites:grid?.sites??savedSites}));}
       catch(error){console.warn("Physical cargo save unavailable",error);}
@@ -1058,7 +1074,7 @@
     const touchPad=document.createElement("div");touchPad.className="calico-hero-pad";touchPad.hidden=true;
     panel.replaceChildren(status,viewport,hint,controlButton,menu,inventory,buildButton,holdButton,touchPad,buildMenu,planPanel);
     let visible=false,held=false,generation=0,raf=0,release=null,debug=null,keyboardInput=null,onHoldResume=null;
-    function dispose(){held=false;onHoldResume=null;panel.inert=false;generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();buildMenu.hidden=true;buildButton.onclick=null;holdButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();planPanel.hidden=true;planPanel.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
+    function dispose(){held=false;onHoldResume=null;panel.inert=false;generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();saveLocalCrew();buildMenu.hidden=true;buildButton.onclick=null;holdButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();planPanel.hidden=true;planPanel.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
     function show(on){
       if(visible===on)return;visible=on;
       if(!on){dispose();return;}
@@ -1377,10 +1393,12 @@
       };
       cargoViews.sync(items);
       const models=new Map();
-      if(window.BCMMiniSimSession?.mode!=="multi")selected.fill(null);
+      if(window.BCMMiniSimSession?.mode==="multi")restoreLocalCrew();
+      else selected.fill(null);
       for(const [slot,id] of selected.entries()){
         if(!actors.some(a=>a.id===id))selected[slot]=null;
       }
+      if(selected[1]===selected[0])selected[1]=null;
       selected[0]??=actors.find(a=>a.id===returningHero&&a.id!==selected[1])?.id||actors.find(a=>a.id!==selected[1])?.id||null;
       returningHero=null;
       for(const actor of actors){
@@ -2272,7 +2290,7 @@
         if(floorMat.color.getHex()!==floorTint)floorMat.color.setHex(floorTint);
         if(wallMat.color.getHex()!==wallTint)wallMat.color.setHex(wallTint);
         if(wallEdge.color.getHex()!==trimTint)wallEdge.color.setHex(trimTint);
-        renderer.render(scene,camera);debug=snapshot;
+        saveLocalCrew();renderer.render(scene,camera);debug=snapshot;
       }
       status.textContent="Палуба · "+models.size+" Crew";canvas.focus({preventScroll:true});raf=requestAnimationFrame(frame);
     }

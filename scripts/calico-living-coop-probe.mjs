@@ -212,6 +212,13 @@ try {
   await page.evaluate(() => { navigator.getGamepads()[0].buttons[0] = {pressed: false, value: 0}; });
   await page.waitForFunction(() => window.BCMCalicoLivingQA()?.sites.some(site => site.type === 'hydro_bed' && site.status === 'built'), null, {timeout: 90000});
   assert.equal((await snapshot()).stock.scrap, building.stock.scrap - 3);
+  await page.reload({waitUntil: 'domcontentloaded'});
+  await page.evaluate(() => { window.BCMMiniSimSession.mode = 'multi'; });
+  await page.locator('[data-calico-entry="start"]').click();
+  await page.waitForFunction(() => window.BCMCalicoLivingQA?.()?.actors.length >= 2);
+  const restored = await snapshot();
+  assert.deepEqual(restored.selected, settled.selected, 'Reloading and reboarding the same ship restores both local crew assignments');
+  assert.ok(restored.sites.some(site => site.type === 'hydro_bed' && site.status === 'built'), 'The same completed build is still on the deck');
   assert.deepEqual(errors, []);
   console.log('PASS living Calico deck: P1 follows a bridge order while P2 builds hydroponics');
 } finally {
