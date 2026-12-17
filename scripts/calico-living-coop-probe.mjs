@@ -73,17 +73,27 @@ try {
   await page.evaluate(() => { navigator.getGamepads()[1].buttons[0] = {pressed: false, value: 0}; });
   await page.evaluate(() => { window.deckPad(0, true); window.deckPad(1, false); });
   await page.waitForFunction(() => window.BCMCalicoLivingQA().actors.every(actor => !actor.moving));
-  await page.evaluate(() => { navigator.getGamepads()[0].buttons[2] = {pressed: true, value: 1}; });
+  const beforeUnplug = (await snapshot()).actors;
+  await page.evaluate(() => window.deckPad(0, true, 0, 1));
+  const pilotMoved = await page.waitForFunction(({id,cell}) => window.BCMCalicoLivingQA().actors.some(actor =>
+    actor.id === id && (actor.cell.x !== cell.x || actor.cell.y !== cell.y)),
+    beforeUnplug.find(actor => actor.id === settled.selected[0]), {timeout: 10000}).then(() => true).catch(() => false);
+  assert.equal(pilotMoved, true, 'Unplugging P2 does not transfer the remaining gamepad from P1 to P2');
+  assert.deepEqual((await snapshot()).actors.find(actor => actor.id === settled.selected[1]).cell,
+    beforeUnplug.find(actor => actor.id === settled.selected[1]).cell, 'The disconnected P2 stays in place');
+  await page.evaluate(() => { window.deckPad(0, false); window.deckPad(1, true); });
+  await page.waitForFunction(() => window.BCMCalicoLivingQA().actors.every(actor => !actor.moving));
+  await page.evaluate(() => { navigator.getGamepads()[1].buttons[2] = {pressed: true, value: 1}; });
   const hold = page.locator('#bcm-hull-dive[data-calico-repair]');
   await hold.waitFor({timeout: 30000});
   assert.equal(await hold.getAttribute('data-calico-crew'), settled.selected[1], 'P2 enters the hold as their own crew member');
-  await page.evaluate(() => { navigator.getGamepads()[0].buttons[2] = {pressed: false, value: 0}; });
+  await page.evaluate(() => { navigator.getGamepads()[1].buttons[2] = {pressed: false, value: 0}; });
   await hold.locator('[data-hull-exit]').click();
   await page.waitForFunction(() => !document.querySelector('#bcm-hull-dive, [data-calico-transition]') && window.BCMCalicoLivingQA()?.transition === null);
   assert.deepEqual((await snapshot()).selected, settled.selected, 'The hold round trip keeps P1 and P2 assigned to their own crew');
-  await page.evaluate(() => { navigator.getGamepads()[0].buttons[8] = {pressed: true, value: 1}; });
+  await page.evaluate(() => { navigator.getGamepads()[1].buttons[8] = {pressed: true, value: 1}; });
   await page.locator('[data-calico-living-canvas]').waitFor({state: 'detached'});
-  await page.evaluate(() => { navigator.getGamepads()[0].buttons[8] = {pressed: false, value: 0}; });
+  await page.evaluate(() => { navigator.getGamepads()[1].buttons[8] = {pressed: false, value: 0}; });
   await page.locator('[data-calico-entry="start"]').click();
   await page.waitForFunction(() => window.BCMCalicoLivingQA?.()?.actors.length >= 2);
   assert.deepEqual((await snapshot()).selected, settled.selected, 'Reboarding the same ship restores both crew assignments');

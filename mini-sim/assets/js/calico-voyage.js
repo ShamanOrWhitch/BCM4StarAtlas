@@ -1005,6 +1005,7 @@
     let items=null,actors=null,transport=null,grid=null,construction=null,savedSites=[],migrated=false,returningHero=null;
     // Crew assignments belong to this ship's deck, not its disposable renderer.
     const selected=[null,null];
+    let pairedPadIndexes=null;
     function saveItems(){
       try{hooks.storage?.setItem(saveKey,JSON.stringify({rowScale:deck.rowScale,items,sites:grid?.sites??savedSites}));}
       catch(error){console.warn("Physical cargo save unavailable",error);}
@@ -2062,13 +2063,22 @@
           if(near&&transport.orderPickup(a,near)){status.textContent="";return true;}
           return false;
         };
-        const [rawPad,secondPad]=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected);
+        const connectedPads=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected).slice(0,2);
+        const multi=window.BCMMiniSimSession?.mode==="multi";
+        if(!multi||!connectedPads.length)pairedPadIndexes=null;
+        if(multi&&connectedPads.length===2){
+          const [first,second]=connectedPads;
+          const swapped=second.index===pairedPadIndexes?.[0]||first.index===pairedPadIndexes?.[1];
+          if(swapped)connectedPads.reverse();
+          pairedPadIndexes=connectedPads.map(p=>p.index);
+        }
+        const [rawPad,secondPad]=connectedPads;
         // X boarded from Warp; Y boarded from strategy. Do not replay that
         // held edge as an immediate Hold entry or build order on the deck.
         if(!padEntryArmed&&[rawPad,secondPad].every(p=>window.BCMSceneTransition?.neutralPad(p)!==false))padEntryArmed=true;
-        const pad=padEntryArmed?rawPad:null,slot=window.BCMMiniSimSession?.mode==="multi"?1:0;
-        const partnerPad=slot===1&&pad?secondPad:null;
-        const primarySlot=partnerPad?0:slot;
+        const pad=padEntryArmed?rawPad:null;
+        const partnerPad=multi&&pad?secondPad:null;
+        const primarySlot=!multi||(pairedPadIndexes&&pad?.index===pairedPadIndexes[0])?0:1;
         const repair=!!pad?.buttons[2]?.pressed;
         if(repair&&!repairPressed&&buildMenu.hidden&&!buildType){
           const a=actors.find(a=>a.id===selected[primarySlot])||actors.find(a=>a.id===selected[0]);
