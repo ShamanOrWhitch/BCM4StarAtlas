@@ -108,6 +108,15 @@ try{
    const q=window.BCMCalicoLivingQA(),D=window.BCMCalicoVoyageHost.damage(id);if(!D)throw Error("lost shared ship");
    return {q,pressure:[0,1,2].map(i=>D.gasAt(i).pressureKPa),hatches:D.ship().bulkheads.map(d=>d.open),valves:D.ship().ducts.map(d=>d.open)};
   },ship);
+  // C1 begins in hero follow; orders on distant valve markers require the colony overview.
+  if(await page.evaluate(()=>window.BCMCalicoLivingQA()?.direct)){
+   if(device==="gamepad"){
+    await page.evaluate(()=>window.__ductPad.button=11);
+    await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.direct===false);
+    await page.evaluate(()=>window.__ductPad.button=-1);
+   }else{const mode=page.locator("[data-calico-direct-toggle]");if(device==="touch")await mode.tap();else await mode.click();}
+  }
+  await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.direct&&Math.abs(q.camera.zoom-1)<1e-6;});
   const before=await read();assert.equal(before.q.physicalShipId,ship);assert.equal(before.q.sessionShipId,ship);
   assert.deepEqual(before.hatches,[false,false]);assert.deepEqual(before.valves,[false,false]);assert.ok(before.pressure[0]-before.pressure[1]>20);
   const selection=await page.evaluate(id=>{
@@ -116,7 +125,6 @@ try{
     const path=D.walkPath(a.cell,side,C.fixedBlocked,(x,y)=>D.passageOpen(x,y,S));if(path?.length>1)choices.push({actor:a.id,index:v.index,length:path.length});
    }return choices.sort((a,b)=>b.length-a.length)[0]||null;
   },ship);assert.ok(selection,"reachable valve with nontrivial crew walk");
-  if(device==="gamepad"){await page.evaluate(()=>window.__ductPad.button=11);await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.direct===false);await page.evaluate(()=>window.__ductPad.button=-1);}
   const tap=async(point)=>{
    if(device==="touch")return page.touchscreen.tap(point.x,point.y);
    if(device==="mouse")return page.mouse.click(point.x,point.y);
@@ -132,7 +140,8 @@ try{
      pad.axes=[axis(dx,r.width),axis(dy,r.height),0,0];requestAnimationFrame(move);
     }requestAnimationFrame(move);
    }),point);
-   await page.evaluate(()=>{window.__ductPad.button=0;});await page.waitForTimeout(180);await page.evaluate(()=>{window.__ductPad.button=-1;});await page.waitForTimeout(180);
+   const frames=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   await page.evaluate(()=>{window.__ductPad.button=0;});await frames();await page.waitForTimeout(180);await page.evaluate(()=>{window.__ductPad.button=-1;});await frames();await page.waitForTimeout(180);
   };
   report.stage=device+":select";
   await tap(before.q.actors.find(a=>a.id===selection.actor).screen);await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.selected.includes(id),selection.actor);

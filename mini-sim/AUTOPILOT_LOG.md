@@ -961,3 +961,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 2026-12-17 — Dr GPT — 0.17.485: .477 entry mouse failed cockpit hold exit intercepted by full-screen canvas; mounted Hold in actual fullscreen root, follows fullscreenchange. Gamepad strategy timeout: ensure both real press/release frames sampled and preserve all entry assertions; diagnostic snapshot added. Chromium pending.
 
 - 2026-12-17 — Dr GPT — 0.17.486: .477 mobile C5 Warp tap blocked by hold button: split controls and mount in flight root; add bounding boxes and flight screenshot. C4 .477 obsolete initial projected coordinates after hero follow: enter colony with real input, wait camera overview, keep exact cargo target. Ring boss transition timeout remains separate.
+
+- 2026-12-17 — Dr GPT — 0.17.488: .477 late manufacture-resume and duct-gamepad timeouts selecting Crew on stale hero camera projection. Toggle via real control, wait overview before reading coordinates; frame-sampled pad input. Existing movement, flow, stock and reload assertions unchanged.
