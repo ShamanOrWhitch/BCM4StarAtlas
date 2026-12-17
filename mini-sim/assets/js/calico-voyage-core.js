@@ -382,7 +382,9 @@
     const initialSupplies=roster.length*SUPPLY_RULES.initialPerCrew;
     const supplies={food:bounded(saved?.supplies?.food,supplyCapacity,initialSupplies),
       water:bounded(saved?.supplies?.water,supplyCapacity,initialSupplies)};
-    const workshopStock={scrap:bounded(saved?.workshopStock?.scrap,supplyCapacity,0),filter:bounded(saved?.workshopStock?.filter,supplyCapacity,0)};
+    const workshopStock={scrap:bounded(saved?.workshopStock?.scrap,supplyCapacity,0),filter:bounded(saved?.workshopStock?.filter,supplyCapacity,0),
+      // R7 step 1: last open-space sector already stripped by an EVA haul (one scrap per sector visit).
+      salvaged:typeof saved?.workshopStock?.salvaged==="string"?saved.workshopStock.salvaged:null};
     const needs=id=>Object.hasOwn(workTicks,id)?crewNeeds(foodTicks[id],workTicks[id],waterTicks[id]):null;
     // One persistent assignment per actual crew slot, independent of panel visibility.
     // Older saves keep their manual orders; the UI opts new expeditions into auto.
@@ -759,6 +761,10 @@
     const canBuyScrap=options=>started&&voyage.hull>0&&portOf(voyage.sector)==="oni"&&
       workshopStock.scrap<supplyCapacity-(production?.loaded?1:0)&&voyage.credits>=SUPPLY_RULES.price&&
       status(voyage,options).online&&staffed(voyage.crew,"cargo",options?.damage)&&!voyage.pirate;
+    const sectorKey=sector=>sector?sector.x+","+sector.y:null;
+    const canSalvageScrap=options=>started&&voyage.hull>0&&!!voyage.sector&&portOf(voyage.sector)===null&&!voyage.pirate&&
+      workshopStock.salvaged!==sectorKey(voyage.sector)&&workshopStock.scrap<supplyCapacity-(production?.loaded?1:0)&&
+      status(voyage,options).online&&staffed(voyage.crew,"cargo",options?.damage);
     const chooseProducer=(options,id)=>id!==undefined?(productionWorker(id,options)?id:null):
       Object.keys(jobs).filter(id=>productionWorker(id,options)).sort((a,b)=>(voyage.crew[a].at==="workshop"?0:1)-(voyage.crew[b].at==="workshop"?0:1))[0]??null;
     const canCraftFilter=(options,id)=>started&&!production&&voyage.hull>0&&workshopStock.scrap>0&&freeRations("water",null)>0&&
@@ -911,7 +917,7 @@
       supplies:()=>({...supplies,capacity:supplyCapacity}),
       canUseSupply,canBuySupply,
       workshopStock:()=>({...workshopStock,capacity:supplyCapacity}),
-      canBuyScrap,canCraftFilter,canInstallFilter,
+      canBuyScrap,canSalvageScrap,canCraftFilter,canInstallFilter,
       installFilter(options){
         if(!canInstallFilter(options))return false;
         // Debit before installing: a reload cannot reuse a successfully installed cartridge.
@@ -920,6 +926,7 @@
         return true;
       },
       buyScrap(options){if(!canBuyScrap(options))return false;workshopStock.scrap++;voyage={...voyage,credits:voyage.credits-SUPPLY_RULES.price};save();return true;},
+      salvageScrap(options){if(!canSalvageScrap(options))return false;workshopStock.scrap++;workshopStock.salvaged=sectorKey(voyage.sector);save();return true;},
       craftFilter(options,id){
         if(!canCraftFilter(options,id))return false;
         id=chooseProducer(options,id);

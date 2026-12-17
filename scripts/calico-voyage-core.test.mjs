@@ -404,3 +404,21 @@ test("R6 only a living physical pilot at the helm permits thrust; an explicit em
   assert.ok(s.setPhysicalHelm("pilot",damage));assert.equal(s.helmReady(damage),true);assert.equal(s.voyage().crew.pilot.at,"bridge");
  }finally{context.BCMMiniSimConfig=old;}
 });
+
+test("R7 step 1: EVA crew hauls one free scrap per open-space sector, never in port or under pirates",()=>{
+  const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+  const deck={normalizeState:s=>s};
+  const s=voyage.createSession(storage,"calico-eva",deck);s.start();
+  s.setVoyage(voyage.locate(s.voyage(),voyage.PORTS.oni));
+  assert.equal(s.salvageScrap(powered),false);
+  s.setVoyage(voyage.locate(s.voyage(),{x:-39,y:30}));
+  const credits=s.voyage().credits;
+  assert.equal(s.salvageScrap({powered:false}),false);
+  assert.equal(s.salvageScrap(powered),true);
+  assert.equal(s.workshopStock().scrap,1);assert.equal(s.voyage().credits,credits);
+  assert.equal(s.salvageScrap(powered),false);
+  const reload=voyage.createSession(storage,"calico-eva",deck);
+  assert.equal(reload.workshopStock().scrap,1);assert.equal(reload.salvageScrap(powered),false);
+  reload.setVoyage(voyage.locate(reload.voyage(),{x:-39,y:31}));
+  assert.equal(reload.salvageScrap(powered),true);assert.equal(reload.workshopStock().scrap,2);
+});
