@@ -10,5 +10,9 @@
   "one_eye_robot_blockout": {
     "triangles": 512,
     "parts": 14
+  },
+  "elephant_resident": {
+    "triangles": 2248,
+    "parts": 23
   }
 }

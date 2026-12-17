@@ -1,0 +1,200 @@
+{
+  "task": "T-37-warp-tube-rocks",
+  "idea": "IDEA-012 (owner 15.11.2026: «в варпе астероидов так и не появилось»)",
+  "source": "tools/warp-tube-rocks/generate.mjs",
+  "palette": "mini-sim/assets/mesh/oni_asteroids/",
+  "conventions": {
+    "up": "+Y",
+    "units": "metres",
+    "centre": "the middle of every stone is (0, 0, 0) - the tube spins it",
+    "paint": "vertex colours in COLOR_0, the colours of mini-sim/assets/mesh/oni_asteroids/",
+    "merge": "one primitive per material"
+  },
+  "limits": {
+    "triangles": 240,
+    "bytes": 20480
+  },
+  "totals": {
+    "files": 8,
+    "triangles": 930,
+    "bytes": 72884
+  },
+  "files": [
+    {
+      "file": "warp_tube_rocks/rock_chip_a.glb",
+      "model": "rock_chip_a",
+      "kind": "chipped",
+      "triangles": 136,
+      "bytes": 11012,
+      "sha256": "98f8580069e7704561a24cffaf17616e07aba2ded2681897f2ee16bbcb8b3370",
+      "size": [
+        0.4977,
+        0.3733,
+        0.4444
+      ],
+      "longest": 0.4977,
+      "centre": [
+        0,
+        0,
+        0
+      ],
+      "materials": [
+        "stone"
+      ]
+    },
+    {
+      "file": "warp_tube_rocks/rock_chip_b.glb",
+      "model": "rock_chip_b",
+      "kind": "chipped",
+      "triangles": 138,
+      "bytes": 11152,
+      "sha256": "54e96d7513d79d20bc82c19c592f50db917a1fb2c7636874ff08ac8623c54074",
+      "size": [
+        1.0662,
+        0.8708,
+        0.9686
+      ],
+      "longest": 1.0662,
+      "centre": [
+        0,
+        0,
+        0
+      ],
+      "materials": [
+        "stone"
+      ]
+    },
+    {
+      "file": "warp_tube_rocks/rock_shard_long.glb",
+      "model": "rock_shard_long",
+      "kind": "elongated",
+      "triangles": 136,
+      "bytes": 11020,
+      "sha256": "7e7756b6f68bc8d0ca3e55d63cd87206bb935685cf516134886cff61fc4e778e",
+      "size": [
+        2.1514,
+        0.623,
+        0.5574
+      ],
+      "longest": 2.1514,
+      "centre": [
+        0,
+        0,
+        0
+      ],
+      "materials": [
+        "stone"
+      ]
+    },
+    {
+      "file": "warp_tube_rocks/rock_slab_flat.glb",
+      "model": "rock_slab_flat",
+      "kind": "flat",
+      "triangles": 126,
+      "bytes": 10296,
+      "sha256": "5383efc70ea478cedc3002bfd3511d7b5c7958c7b0d26d1814a5b39f3228cef6",
+      "size": [
+        1.8451,
+        0.2875,
+        1.2928
+      ],
+      "longest": 1.8451,
+      "centre": [
+        0,
+        0,
+        0
+      ],
+      "materials": [
+        "stone"
+      ]
+    },
+    {
+      "file": "warp_tube_rocks/rock_slab_flat_b.glb",
+      "model": "rock_slab_flat_b",
+      "kind": "flat",
+      "triangles": 126,
+      "bytes": 10300,
+      "sha256": "5b33180b179358769548271ad386b1bc2090ee70449c89125f268f91c2d7b5ad",
+      "size": [
+        1.2377,
+        0.2465,
+        1.0061
+      ],
+      "longest": 1.2377,
+      "centre": [
+        0,
+        0,
+        0
+      ],
+      "materials": [
+        "stone"
+      ]
+    },
+    {
+      "file": "warp_tube_rocks/rock_wedge.glb",
+      "model": "rock_wedge",
+      "kind": "wedge",
+      "triangles": 118,
+      "bytes": 9712,
+      "sha256": "8363b70d253640bf5358b685f56457cc5d1e7f21485c8ca8672129f158fb501d",
+      "size": [
+        0.6599,
+        0.4097,
+        0.5656
+      ],
+      "longest": 0.6599,
+      "centre": [
+        0,
+        0,
+        0
+      ],
+      "materials": [
+        "stone"
+      ]
+    },
+    {
+      "file": "warp_tube_rocks/ice_shard_a.glb",
+      "model": "ice_shard_a",
+      "kind": "ice",
+      "triangles": 90,
+      "bytes": 5392,
+      "sha256": "64808c5662736fd18daa8e611992d8dbcdfff5fe18a31532bd21ee503a8a9f13",
+      "size": [
+        0.4118,
+        1.56,
+        0.3919
+      ],
+      "longest": 1.56,
+      "centre": [
+        0,
+        0,
+        0
+      ],
+      "materials": [
+        "ice"
+      ]
+    },
+    {
+      "file": "warp_tube_rocks/ice_shard_b.glb",
+      "model": "ice_shard_b",
+      "kind": "ice",
+      "triangles": 60,
+      "bytes": 4000,
+      "sha256": "9fc20605fb77971da88b8229b51bd9f0e0b6d1e6589574dc67f1ad0078b0b9da",
+      "size": [
+        0.3427,
+        0.8,
+        0.3121
+      ],
+      "longest": 0.8,
+      "centre": [
+        0,
+        0,
+        0
+      ],
+      "materials": [
+        "ice"
+      ]
+    }
+  ]
+}
