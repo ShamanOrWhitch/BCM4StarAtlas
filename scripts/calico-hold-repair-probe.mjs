@@ -46,7 +46,11 @@ try{
   const marker=page.locator('[data-calico-repair-room="0"]');await marker.waitFor({state:"visible"});
   await page.screenshot({path:fileURLToPath(new URL(device+"-01-deck-breach.png",out))});
   report.stage=device+":hold";
-  if(device==="mouse")await marker.click();else if(device==="touch")await marker.tap();else await press(2);
+  const captureTurn=async direction=>{
+   await page.waitForFunction(d=>document.querySelector("[data-calico-transition]")?.dataset.calicoTransition===d,direction);
+   await page.screenshot({path:fileURLToPath(new URL(device+"-V1-"+direction+".png",out))});
+  };
+  await Promise.all([captureTurn("deck-to-side"),device==="mouse"?marker.click():device==="touch"?marker.tap():press(2)]);
   await page.waitForFunction(()=>document.querySelector("#bcm-hull-dive[data-calico-repair]")?.dataset.calicoRepairRoom==="0"&&window.BCMHullDive?.crew?.()?.length===1);
   const hold=await page.evaluate(()=>({crew:window.BCMHullDive.crew()[0],shipsame:window.BCMShipDamage.ship()===window.__repairShip,ship:document.querySelector("#bcm-hull-dive").dataset.calicoShip}));
   assert.equal(hold.ship,initial.ship);assert.equal(hold.crew.crewId,initial.id);assert.equal(hold.crew.room,0);assert.equal(hold.crew.holds,null);assert.ok(hold.shipsame);
@@ -70,7 +74,7 @@ try{
   const repaired=await page.evaluate(()=>({hp:window.BCMShipDamage.hp(),kits:window.BCMShipDamage.cargo().toolkits,breach:window.BCMShipDamage.part("nose-low").breach}));
   assert.ok(repaired.hp>initial.hp&&repaired.kits<100);assert.equal(repaired.breach,0);
   report.stage=device+":return";
-  if(device==="gamepad")await press(11);else if(device==="touch")await page.locator("[data-hull-exit]").tap();else await page.locator("[data-hull-exit]").click();
+  await Promise.all([captureTurn("side-to-deck"),device==="gamepad"?press(11):device==="touch"?page.locator("[data-hull-exit]").tap():page.locator("[data-hull-exit]").click()]);
   await page.waitForFunction(()=>!document.querySelector("#bcm-hull-dive")&&!document.querySelector("[data-calico-transition]")&&window.BCMCalicoLivingQA?.()?.transition===null&&window.BCMCalicoLivingQA?.()?.actors?.length>=2);
   const v1=await page.evaluate(()=>({same:window.__v1Canvas===document.querySelector("[data-calico-living-canvas]"),turns:window.__v1Turns}));
   assert.equal(v1.same,true,"V1 retains the actual WebGL deck, no GLB reload");

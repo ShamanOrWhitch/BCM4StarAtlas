@@ -126,6 +126,17 @@ try{
     await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.items.some(i=>i.type==="water"&&i.carriedBy&&i.attachedTo==="physical-cargo:"+i.carriedBy));
     await page.screenshot({path:cropPrefix+"-02-water.png"});
     await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.crop?.watered&&s.stage===1),site.id);
+    // Reproduce a real electrical outage via the same ShipDamage engine part;
+    // the crop continues only after restoring its condition. No clock acceleration.
+    const priorEngine=await page.evaluate(()=>{const D=window.BCMShipDamage,p=D.part("engine"),before=p.condition;p.condition=0;return before;});
+    try{
+      await page.waitForFunction(()=>window.BCMShipDamage.electricalPower()===0&&Array.from(document.querySelectorAll(".calico-site-label")).some(n=>n.textContent.includes("Нет питания")));
+      const stopped=await page.evaluate(id=>{const q=window.BCMCalicoLivingQA();return {crop:q.sites.find(s=>s.id===id).crop,stock:q.stock,time:q.simulationSeconds};},site.id);
+      await page.screenshot({path:cropPrefix+"-02b-power-off.png"});
+      await page.waitForFunction(t=>window.BCMCalicoLivingQA().simulationSeconds>=t+1,stopped.time);
+      const paused=await page.evaluate(id=>{const q=window.BCMCalicoLivingQA();return {crop:q.sites.find(s=>s.id===id).crop,stock:q.stock};},site.id);
+      assert.deepEqual(paused.crop,stopped.crop,"no crop growth during live ship outage");assert.deepEqual(paused.stock,stopped.stock);
+    }finally{await page.evaluate(condition=>{window.BCMShipDamage.part("engine").condition=condition;},priorEngine);}
     await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.stage===2),site.id);
     await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.stage===3),site.id);
     const ripe=await page.evaluate(()=>window.BCMCalicoLivingQA());

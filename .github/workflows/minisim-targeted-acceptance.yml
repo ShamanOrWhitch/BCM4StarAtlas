@@ -139,7 +139,9 @@ jobs:
           process.exit(result.status ?? 1);
           NODE
   browser:
-    runs-on: ubuntu-latest
+    # Pin the Playwright-supported LTS image; rolling ubuntu-latest used 26.04
+    # and failed apt against packages.microsoft.com before the scenario ran.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
