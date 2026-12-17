@@ -10,6 +10,7 @@
   const voyageCore = window.BCMCalicoVoyageCore;
   const shipForVoyage = () => window.BCMCalicoVoyageHost?.selectedShip() ?? {id:"calico-evac",name:"Calico Evac"};
   let session = voyageCore?.createSession(storage, shipForVoyage().id, core);
+  window.BCMCalicoVoyageHost?.bindSession?.(session);
   const networkEnabled = window.BCMMiniSimConfig?.calicoNetworkDeck === true &&
     window.location.hostname === "127.0.0.1";
   const text = {
@@ -154,6 +155,7 @@
     voyage?.dispose();
     living?.dispose();
     session=voyageCore.createSession(storage,ship.id,core);
+    window.BCMCalicoVoyageHost?.bindSession?.(session);
     soloState=session.fit();
     voyage=mountVoyage();
     living=mountLiving();
@@ -186,6 +188,7 @@
     if(showLiving && !living){
       if(!session && window.BCMCalicoVoyageCore){
         session=window.BCMCalicoVoyageCore.createSession(storage,shipForVoyage().id,core);
+        window.BCMCalicoVoyageHost?.bindSession?.(session);
         soloState=session.fit();
       }
       living=mountLiving();

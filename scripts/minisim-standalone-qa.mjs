@@ -262,6 +262,7 @@ const childReports = new Map([
   ["scripts/calico-grid-migration-probe.mjs", ".qa-artifacts/calico-grid/report.json"],
   ["scripts/calico-systems-probe.mjs", ".qa-artifacts/calico-systems/report.json"],
   ["scripts/calico-hold-side-probe.mjs", ".qa-artifacts/calico-hold-side/report.json"],
+  ["scripts/calico-helm-probe.mjs", ".qa-artifacts/calico-helm/report.json"],
   ["scripts/calico-entry-return-probe.mjs", ".qa-artifacts/calico-entry-return/report.json"],
   ["scripts/station-lod-visual-probe.mjs", ".qa-artifacts/station-lod/report.json"],
   ["scripts/calico-duct-valve-probe.mjs", ".qa-artifacts/calico-ducts/report.json"],

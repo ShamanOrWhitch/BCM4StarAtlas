@@ -1263,6 +1263,7 @@
       if(!cargo||!builds||!live)throw Error("Deck item/build modules not loaded");
       loadItems();
       const roster=session.roster(),crew=session.voyage().crew;
+      const freshActors=!actors;
       if(!actors)actors=deck.createWalkCrew(roster.map(p=>({...p,room:crew[p.id]?.at||p.room})));
       if(!grid){
         deck.configureSystemProps([...savedSites.flatMap(s=>s.cells),...items.filter(i=>i.cell).map(i=>i.cell),...actors.map(a=>a.cell)],savedSites.flatMap(s=>s.cells));
@@ -1270,6 +1271,14 @@
         for(const a of actors)if(builds.isOccupied(grid,a.cell)){
           const cell=deck.WALK_CELLS.find(c=>c.room===a.cell.room&&!c.door&&!cargo.fixedBlocked(c)&&!builds.isOccupied(grid,c)&&!actors.some(other=>other!==a&&other.cell===c));
           if(cell){a.cell=cell;a.x=cell.x;a.y=cell.y;}
+        }
+      }
+      if(freshActors&&session.shipId==="calico-evac"){
+        const pilot=actors.find(a=>a.id===session.helmCrewId()),helm=cargo.fixedProps.find(p=>p.system==="helm");
+        if(pilot&&helm){
+          const cell=deck.WALK_CELLS.find(c=>c.room==="bridge"&&Math.abs(c.x-helm.x)+Math.abs(c.y-helm.y)===1&&!cargo.fixedBlocked(c)&&!builds.isOccupied(grid,c)&&!items.some(i=>i.cell?.x===c.x&&i.cell?.y===c.y)&&!actors.some(a=>a!==pilot&&a.cell===c));
+          if(cell){pilot.cell=cell;pilot.x=cell.x;pilot.y=cell.y;}
+          else session.setPhysicalHelm(null);
         }
       }
       const rackAt=c=>grid.sites.find(s=>s.type==="rack"&&s.status==="built"&&s.cell.x===c.x&&s.cell.y===c.y);
@@ -1779,6 +1788,7 @@
           status.textContent="Трюм · выбери свободного Crew";return false;
         }
         actor.restingBunk=null;construction.cancel(actor);transport.cancel(actor);repairOrder=null;
+        if(actor.id===session.helmCrewId())session.setPhysicalHelm(null);
         // Enter through the actual compartment. If the selected hero is elsewhere,
         // walk there through the same doors used by cargo and colony orders.
         if(deck.compartment(actor.cell)!==index||actor.moving){
@@ -2099,12 +2109,18 @@
         }
         if(hero?.cell?.room&&hero.cell.room!==lastRoom){lastRoom=hero.cell.room;roomTitle.textContent=roomNames[lastRoom]||lastRoom;roomUntil=now+1500;roomTitle.hidden=false;}
         if(now>=roomUntil)roomTitle.hidden=true;
+        // The physical operator at the console, not a nominal assigned room,
+        // owns thrust. Leaving for any reason immediately releases the helm.
+        if(session.shipId==="calico-evac"){
+          const helm=props.find(p=>p.system==="helm"),pilot=helm&&actors.find(a=>roster[a.index]?.post==="pilot"&&repairOrder?.actor!==a&&!a.moving&&!a.restingBunk&&!a.carrying&&!construction.job(a)&&!transport.task(a)&&!damage?.crewSurvival?.(a.id)?.incapacitated&&!damage?.isCrewSurvivalClaimed?.(a.id)&&a.cell.room==="bridge"&&Math.abs(a.cell.x-helm.x)+Math.abs(a.cell.y-helm.y)===1);
+          session.setPhysicalHelm(pilot?.id??null,damage);
+        }
         // Model state uses the same physical damage and power as the side view.
         for(const p of props){
-          if(!["pump","shields"].includes(p.system))continue;
+          if(!["pump","shields","helm"].includes(p.system)||p.system==="helm"&&session.shipId!=="calico-evac")continue;
           const part=damage?.part(p.system);if(!part)continue;
-          const on=p.system==="pump"?damage.ship().equipment.pump:true,condition=part.condition/100,
-            tripped=!!damage.breakerStatus(p.system)?.tripped,power=p.system==="pump"?damage.equipmentPower("pump"):damage.systemPower("shields");
+          const on=p.system==="pump"?damage.ship().equipment.pump:p.system==="helm"?session.helmReady(damage):true,condition=part.condition/100,
+            tripped=!!damage.breakerStatus(p.system)?.tripped,power=p.system==="pump"?damage.equipmentPower("pump"):damage.systemPower(p.system);
           p.systemVisual={on,condition,tripped,power};
           const brightness=(on&&power>0?1:.43)*(tripped&&Math.sin(now*.012)<0?.38:1);
           p.body.traverse(o=>{if(!o.isMesh||!o.material?.color)return;

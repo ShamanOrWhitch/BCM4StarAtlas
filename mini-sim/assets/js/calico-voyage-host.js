@@ -55,9 +55,24 @@
     if (selectedShip()?.id !== shipId) return null;
     return root.BCMiniSimAPI?.bindVoyageDamage?.(shipId) ?? damage(shipId);
   }
+  const sessions=new Map();
+  function bindSession(session){if(session?.shipId)sessions.set(session.shipId,session);}
+  function helmThrustAllowed(shipId=selectedShip()?.id){
+    if(shipId!=="calico-evac")return true;
+    const D=damage(shipId);if(!D)return false;
+    let session=sessions.get(shipId);
+    if(!session&&root.BCMCalicoVoyageCore&&root.BCMCalicoDeckCore){
+      let storage;try{storage=root.localStorage;}catch{}
+      session=root.BCMCalicoVoyageCore.createSession(storage,shipId,root.BCMCalicoDeckCore);bindSession(session);
+    }
+    if(session)return session.helmReady(D);
+    // The initial cockpit can launch before any deck panel has mounted.
+    const pilot=root.BCMCalicoVoyageCore?.rosterFor(shipId)?.find(p=>p.post==="pilot"||p.id==="pilot");
+    return !!pilot&&!D.crewSurvival?.(pilot.id)?.incapacitated&&!D.isCrewSurvivalClaimed?.(pilot.id)&&(D.systemPower?.("helm")??1)>0;
+  }
   function damageIdle(preflightActive = false) {
     const rt = runtime();
     return rt?.damageClockActive === false && (rt.running || preflightActive === true);
   }
-  root.BCMCalicoVoyageHost = Object.freeze({ sector, openWarp, takeHelm, damage, bindDamage, damageIdle, selectedShip, postLabel, running:()=>!!runtime()?.running });
+  root.BCMCalicoVoyageHost = Object.freeze({ sector, openWarp, takeHelm, damage, bindDamage, damageIdle, selectedShip, postLabel, bindSession, helmThrustAllowed, running:()=>!!runtime()?.running });
 })(typeof window !== "undefined" ? window : globalThis);

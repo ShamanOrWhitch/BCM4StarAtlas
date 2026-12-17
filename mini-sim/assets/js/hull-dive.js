@@ -1806,9 +1806,12 @@
             + (manned.gun >= 0 ? " · " + say("прицел ", "aim ") + Math.round(gunAim.yaw * 60) + "° / " + Math.round(gunAim.pitch * 60) + "°" : "");
         }
       }
-      const activeHelmInput = helmOwner >= 0 && Math.abs(players[helmOwner].x + 4.75) < 0.8 ? inputs[helmOwner] : null;
+      const calicoHelm=D?.shipInfo?.().id==="calico-evac";
+      const pilotId=calicoHelm&&helmOwner>=0?(fromCalico?entry.crewId:window.BCMCalicoVoyageCore?.crewSeatId("calico-evac",helmOwner)):null;
+      const pilotReady=!calicoHelm||!!pilotId&&window.BCMCalicoVoyageCore?.rosterFor("calico-evac").some(p=>p.id===pilotId&&p.post==="pilot")&&!D.crewSurvival?.(pilotId)?.incapacitated&&(D.systemPower?.("helm")??1)>0;
+      const activeHelmInput = helmOwner >= 0 && pilotReady && Math.abs(players[helmOwner].x - (calicoHelm?(D.part("helm")?.x??-4.75):-4.75)) < 0.8 ? inputs[helmOwner] : null;
       window.BCMHullHelmState = {
-        engaged: !!activeHelmInput,
+        engaged: !!activeHelmInput,pilotReady,
         thrust: activeHelmInput ? Number(activeHelmInput.dy) || 0 : 0,
         yaw: activeHelmInput ? Number(activeHelmInput.dx) || 0 : 0
       };

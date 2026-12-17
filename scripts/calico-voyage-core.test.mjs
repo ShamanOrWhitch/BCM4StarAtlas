@@ -384,3 +384,23 @@ test("R3 occupied physical bunk restores energy and health on the shared active 
  s.tick({powered:true,crewActive:false,damage,deckRest:{[id]:"workshop"}});
  assert.deepEqual(s.needs(id),blocked);assert.equal(calls.length,0);
 });
+
+test("R6 only a living physical pilot at the helm permits thrust; an explicit empty helm survives reload",()=>{
+ const old=context.BCMMiniSimConfig;context.BCMMiniSimConfig={shipCatalog:[{id:"calico-evac",crewPosts:["pilot","navigator","medical"]}]};
+ const data=new Map(),storage={getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)},deck={normalizeState:s=>s};
+ let alive=true,claimed=false,power=1;
+ const damage={crewSurvival:id=>({incapacitated:id==="pilot"&&!alive}),isCrewSurvivalClaimed:id=>id==="pilot"&&claimed,systemPower:()=>power};
+ try{
+  let s=voyage.createSession(storage,"calico-evac",deck);s.start();
+  assert.equal(s.helmCrewId(),"pilot");assert.equal(s.helmReady(damage),true);
+  assert.equal(s.setPhysicalHelm("navigator",damage),false);
+  assert.ok(s.setPhysicalHelm(null,damage));assert.equal(s.helmReady(damage),false);
+  s=voyage.createSession(storage,"calico-evac",deck);assert.equal(s.helmCrewId(),null);assert.equal(s.helmReady(damage),false);
+  assert.ok(s.setPhysicalHelm("pilot",damage));assert.equal(s.helmReady(damage),true);
+  claimed=true;assert.equal(s.helmReady(damage),false);claimed=false;
+  alive=false;assert.equal(s.helmReady(damage),false);assert.equal(s.setPhysicalHelm("pilot",damage),false);
+  alive=true;power=0;assert.equal(s.helmReady(damage),false);power=1;
+  s.command("pilot","medbay");assert.equal(s.helmReady(damage),false);
+  assert.ok(s.setPhysicalHelm("pilot",damage));assert.equal(s.helmReady(damage),true);assert.equal(s.voyage().crew.pilot.at,"bridge");
+ }finally{context.BCMMiniSimConfig=old;}
+});

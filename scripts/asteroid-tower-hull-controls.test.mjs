@@ -203,7 +203,7 @@ test("Hull Dive uses crew-core Crew cut-outs and supplies working pilot, weapon,
   assert.ok(repair, "missing crew repair loop");
   assert.match(repair, /if \(!inputs\[index\]\.repair \|\| index === helmOwner \|\| postOf\(index\) \|\| !D\) \{ repairTargets\[index\] = null; return; \}/);
   assert.match(repair, /let target = repairTargets\[index\] && D\.part\(repairTargets\[index\]\)/);
-  assert.match(repair, /if \(!D\.canReach\(target, player\.x, player\.y\)\) \{\s*target = D\.partAt\(player\.x, player\.y\);\s*repairTargets\[index\] = target\?\.id \|\| null;/);
+  assert.match(repair, /if \(!D\.canReach\(target, player\.x, player\.y\)\) \{\s*target = D\.partAt\(player\.x, player\.y\);\s*if \(target && globalThis\.BCMHoldSide\?\.ok\?\.\(target\)===false\) target = null;\s*repairTargets\[index\] = target\?\.id \|\| null;/);
   assert.match(repair, /D\.repair\(target\.id, dt\)/);
   assert.match(repair, /if \(worked\.has\(target\.id\)\) return;/);
   assert.match(hull, /Object\.assign\(input,\{dx:0,dy:0,pump:false,shoot:false,reload:false,repair:false,helm:false\}\)/);

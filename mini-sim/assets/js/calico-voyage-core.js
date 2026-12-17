@@ -355,6 +355,13 @@
     let fit = deckCore.normalizeState(saved?.fit ?? (migrate ? read("bcm-mini-sim-calico-deck-1") : null) ?? fallbackDeck);
     const trip = saved?.voyage ?? (migrate && !saved ? read("bcm-mini-sim-calico-voyage-1") : null);
     let voyage = normalizeState({ ...trip, hull: saved ? (saved.version === 2 ? saved.lastKnownHull : saved.fallbackHull ?? trip?.hull) : trip?.hull }, roster);
+    const pilotIds=roster.filter(p=>p.post==="pilot"||p.id==="pilot").map(p=>p.id);
+    const atBridge=id=>voyage.crew[id]?.at==="bridge"&&voyage.crew[id]?.target==="bridge";
+    // Legacy cockpit starts with its assigned, living bridge pilot in place.
+    // Explicit null is persisted and must never be mistaken for a fresh ship.
+    let helmCrew=Object.hasOwn(saved||{},"helmCrew")?(pilotIds.includes(saved.helmCrew)?saved.helmCrew:null):(pilotIds.find(atBridge)??null);
+    const helmCrewId=()=>helmCrew&&atBridge(helmCrew)?helmCrew:null;
+    const helmReady=damage=>{const id=helmCrewId();return !!id&&!damage?.isCrewSurvivalClaimed?.(id)&&!damage?.crewSurvival?.(id)?.incapacitated&&(damage?.systemPower?.("helm")??1)>0;};
     let ticks = bounded(saved?.ticks, Number.MAX_SAFE_INTEGER, 0), started = saved?.started === true;
     // Monotonic browser time is never persisted as a wall-clock timestamp.
     // Only completed active ticks survive reload, with no offline catch-up.
@@ -814,16 +821,33 @@
         performRescue(options);
       }else voyage=step(voyage,{...options,canMove:id=>!involved(id)&&!options?.damage?.crewSurvival?.(id)?.incapacitated});
       if(options?.crewActive===true){workMaintenance(options,wasAtWork);workProduction(options,wasAtProduction);}
+      if(helmCrew&&!atBridge(helmCrew))helmCrew=null;
     }
     function save() {
       const { hull, ...trip } = voyage;
       for(const control of controls)if(control&&trip.crew[control.id])trip.crew={...trip.crew,[control.id]:{...trip.crew[control.id],target:control.target}};
-      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, voyage:trip, lastKnownHull:hull, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, workshopStock, moveProgress, fatigueShots, jobs, maintenance, emergencies, rescue, production })); } catch {}
+      try { storage?.setItem(key, JSON.stringify({ version:2, shipId, fit, helmCrew, voyage:trip, lastKnownHull:hull, ticks, started, needsTicks, workTicks, foodTicks, waterTicks, supplies, workshopStock, moveProgress, fatigueShots, jobs, maintenance, emergencies, rescue, production })); } catch {}
     }
     if (saved?.version !== 2 && (saved || trip)) save();
     return {
       key, shipId, roster: () => roster, fit: () => fit, voyage: () => voyage, started: () => started, ticks: () => ticks,
       start(options) { if (!started) { started=true;if(options?.auto===true)for(const job of Object.values(jobs))job.auto=true;save(); } },
+      helmCrewId,helmReady,
+      setPhysicalHelm(id,damage){
+        if(id!==null&&(!pilotIds.includes(id)||damage?.isCrewSurvivalClaimed?.(id)||damage?.crewSurvival?.(id)?.incapacitated))return false;
+        if(helmCrew===id&&(id===null||atBridge(id)))return true;
+        // The actual walking cell next to the console is authoritative.
+        // Synchronize the schematic only on physical arrival, never on an order.
+        if(id!==null){
+          if(involved(id))finishRescue();
+          if(isControlled(id))releaseControl(controlSlot(id));
+          if(maintenance?.id===id)finishMaintenance();
+          if(production?.id===id)cancelProduction();
+          jobs[id]={auto:false,duty:"bridge",task:"duty"};
+          voyage={...voyage,crew:{...voyage.crew,[id]:{...voyage.crew[id],at:"bridge",target:"bridge"}}};
+        }
+        helmCrew=id;save();return true;
+      },
       job(id){return Object.hasOwn(jobs,id)?{...jobs[id]}:null;},
       controlled:(slot=0)=>controls[slot]?.id??null,
       emergency:id=>emergencies[id]?{...emergencies[id]}:null,
@@ -875,6 +899,7 @@
         if(isControlled(id))releaseControl(controlSlot(id));
         if(maintenance?.id===id)finishMaintenance();
         if(production?.id===id){production.returnTarget=room;cancelProduction();}
+        if(id===helmCrew&&room!=="bridge")helmCrew=null;
         jobs[id]={auto:false,duty:room,task:"duty"};
         if(emergencies[id])emergencies[id].returnTarget=room;
         else if(production?.id!==id)voyage=order(voyage,id,room);save();return true;

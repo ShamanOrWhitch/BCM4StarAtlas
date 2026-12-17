@@ -1003,3 +1003,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 2026-12-17 — Dr GPT — 0.17.512 R4: repurpose existing authored water_filter and radar GLBs as physical pump and shield emitter, share ShipDamage, prevent saved-site conflicts, real touch/gamepad pump toggle and hold PASS. Native 37/37. .493 target CI 16 green / 4 red (C5 ×3 previously fixed, crop medbay missing prop now addressed); 3 running, .496/.497 queued.
 
 - 2026-12-17 — Dr GPT — 0.17.513 R5: replace mismatched Calico compartment header with accessible shape/color port/starboard indicator; live hatch flip tests on phone 375x812 and gamepad PASS, both side screenshots.
+
+- 2026-12-17 — Dr GPT — 0.17.514 R6: living physical pilot adjacency controls Calico thrust, helm dimming and explicit empty-helm persistence; same pilot/power requirements in hold. Native 76/76; Chromium 375×812 tap and emulated gamepad leave/reload/return PASS, six PNGs. CI .493 targeted 19/23 (entry mouse/pad/touch, crop), standalone 16/17 (crop + Tower transition); .496 targeted 3/23, others queued.
