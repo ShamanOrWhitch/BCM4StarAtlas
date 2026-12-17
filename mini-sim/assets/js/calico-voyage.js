@@ -965,7 +965,7 @@
       const sector = refreshLocation(), D = host.damage(session.shipId);
       // Flight/Hull Dive already own the clock when active. Preflight has
       // no elapsed simulation while its panels are closed or the tab is hidden.
-      state = session.advanceTo(performance.now(),{ powered: hooks.powered(), damage: D, encounterActive: !!sector, crewActive:running,
+      state = session.advanceTo(performance.now(),{ powered: hooks.powered(), damage: D, encounterActive: !!sector, crewActive:running, deckRest:hooks.deckRest?.(),
         beforeTick(){if(D&&host.damageIdle(preflightActive))for(let i=0;i<17;i++)D.step(.05,"space");} });
       if (active) render(sector);
     }
@@ -1623,7 +1623,7 @@
         if(actors.some(a=>a!==actor&&a.restingBunk===site.id))return false;
         const cell=site.cells.map(c=>deck.walkCell(c.x,c.y)).find(c=>c&&Math.abs(c.x-actor.cell.x)+Math.abs(c.y-actor.cell.y)<=1&&!actors.some(a=>a!==actor&&a.cell.x===c.x&&a.cell.y===c.y));
         if(!cell)return false;
-        actor.cell=cell;actor.x=cell.x;actor.y=cell.y;actor.path=[];actor.restingBunk=site.id;return true;
+        actor.cell=cell;actor.x=cell.x;actor.y=cell.y;actor.path=[];actor.restingBunk=site.id;if(cell.room)session.command(actor.id,cell.room);return true;
       }
       function pick(px,py,slot){
         const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;
@@ -2141,6 +2141,13 @@
       status.textContent="Палуба · "+models.size+" Crew";canvas.focus({preventScroll:true});raf=requestAnimationFrame(frame);
     }
     return {show,dispose(){visible=false;dispose();},snapshot:()=>debug?.(),keyInput:e=>keyboardInput?.(e),
+      restingCrew(){
+        if(!visible||held||!grid||!construction||!transport)return {};
+        return Object.fromEntries(actors.filter(a=>{
+          const site=grid.sites.find(s=>s.id===a.restingBunk&&s.type==="bunk"&&s.status==="built");
+          return site&&!a.moving&&!a.path?.length&&!a.carrying&&!construction.job(a)&&!transport.task(a)&&site.cells.some(c=>c.x===a.cell.x&&c.y===a.cell.y);
+        }).map(a=>[a.id,a.cell.room]));
+      },
       suspendForHold(){held=true;saveItems();},
       resumeFromHold(){held=false;onHoldResume?.();},
       returnFromHold(result){

@@ -763,30 +763,37 @@
       controls.forEach((control,slot)=>{
         if(control&&(voyage.hull<=0||options?.damage?.isCrewSurvivalClaimed?.(control.id)||options?.damage?.crewSurvival?.(control.id)?.incapacitated))releaseControl(slot);
       });
-      if(options?.crewActive===true&&voyage.hull>0){
+      const deckRest=Object.fromEntries(Object.entries(options?.deckRest||{}).filter(([id,room])=>
+        Object.hasOwn(voyage.crew,id)&&Object.hasOwn(DECK_COMPARTMENTS,room)&&!options.damage?.isCrewSurvivalClaimed?.(id)));
+      if((options?.crewActive===true||Object.keys(deckRest).length)&&voyage.hull>0){
         needsTicks++;
         let physicalChanged=false;
         for(const [id,member] of Object.entries(voyage.crew)){
+          const bunkRoom=deckRest[id];
+          if(options.crewActive!==true&&!bunkRoom)continue;
           foodTicks[id]=Math.min(debtCap(NEED_PERIOD_SECONDS.satiety),foodTicks[id]+1);
           waterTicks[id]=Math.min(debtCap(NEED_PERIOD_SECONDS.water),waterTicks[id]+1);
           // Stationary medbay rest restores work debt at the same active-time rate.
-          const condition=compartmentConditions(member.at,options.damage);
+          const room=bunkRoom||member.at;
+          const condition=compartmentConditions(room,options.damage);
           const firstAid=rescue?.patient===id&&rescue.phase==="aid"&&
             voyage.crew[rescue.helper]?.at===member.at&&!options.damage?.isCrewSurvivalClaimed?.(rescue.helper)&&
             !options.damage?.crewSurvival?.(rescue.helper)?.incapacitated;
-          const resting=(firstAid||(member.at==="medbay"&&member.target==="medbay"))&&safeRoom(member.at,options.damage);
+          const resting=(bunkRoom?!!condition:(firstAid||(member.at==="medbay"&&member.target==="medbay")))&&safeRoom(room,options.damage);
           if(!options.damage?.isCrewSurvivalClaimed?.(id)){
-            physicalChanged=!!options.damage?.advanceCrewSurvival?.(id,VOYAGE_TICK_MS,DECK_COMPARTMENTS[member.at],resting,undefined,(condition?.water??0)>.6)||physicalChanged;
+            physicalChanged=!!options.damage?.advanceCrewSurvival?.(id,VOYAGE_TICK_MS,DECK_COMPARTMENTS[room],resting,undefined,(condition?.water??0)>.6)||physicalChanged;
             if(options.damage?.crewSurvival?.(id)?.incapacitated&&!involved(id))setCrewTarget(id,member.at);
           }
           workTicks[id]=Math.max(0,Math.min(debtCap(NEED_PERIOD_SECONDS.energy),workTicks[id]+(resting?-1:1)));
         }
         if(physicalChanged)options.damage.save();
-        planRescue(options);
-        planEmergencies(options.damage);
-        planJobs(options);
-        planMaintenance(options);
-        planProduction(options);
+        if(options.crewActive===true){
+          planRescue(options);
+          planEmergencies(options.damage);
+          planJobs(options);
+          planMaintenance(options);
+          planProduction(options);
+        }
       }
       const producer=production&&voyage.crew[production.id],destination=productionDestination();
       const wasAtProduction=producer?.at===destination&&producer?.target===destination;

@@ -121,6 +121,7 @@
     english: () => language === text.en,
     powered: () => core.readiness(soloState).ready,
     paused:()=>inHold,
+    deckRest:()=>living?.restingCrew(),
     preflightActive: () => !inHold && dialog.open && !network && (!livingPanel.hidden || !voyagePanel.hidden),
     helm: () => { launchAfterClose = true; dialog.close(); },
     warp: () => { warpAfterClose = true; dialog.close(); }

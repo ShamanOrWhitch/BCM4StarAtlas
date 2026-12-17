@@ -991,3 +991,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 2026-12-17 — Dr GPT — 0.17.507 C5 portrait: remove blocking rotation overlay, keep touch controls, 44px boarding targets, strategy below Warp. Disable flight canvas hit testing while hold owns screen. Added actual hit-test assertions.
 
 - 2026-12-17 — Dr GPT — 0.17.508 V1: fix fractional RAF timestamp rounding trapping the camera before 50%; exact midpoint interpolation and both direction regression. Native 10/10.
+
+- 2026-12-17 — Dr GPT — 0.17.509 R3: occupied bunk recovery uses the shared voyage tick and physical compartment safety, no free food/water, no double survival clock. Native 37/37.

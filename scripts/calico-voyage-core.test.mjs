@@ -363,3 +363,24 @@ test("Calico reads physical vent state and separates thermal refuge danger from 
  assert.equal(voyage.staffed({pilot:{at:"bridge",target:"bridge"}},"bridge",D),false);
  rooms[0].temperatureC=22;rooms[0].ventOpen=true;assert.equal(voyage.staffed({pilot:{at:"bridge",target:"bridge"}},"bridge",D),true);
 });
+
+test("R3 occupied physical bunk restores energy and health on the shared active clock only in a safe room",()=>{
+ const s=voyage.createSession(null,"calico-evac",{normalizeState:s=>s});s.start();
+ const crew=Object.keys(s.voyage().crew),id=crew[0],other=crew[1];
+ const rooms=["nose","hold","stern"].map(id=>({id,air:1,fire:0,smoke:0,water:0}));
+ let calls=[],claimed=false;
+ const damage={ship:()=>({rooms}),effects:()=>({hull:100}),isCrewSurvivalClaimed:i=>claimed&&i===id,
+  advanceCrewSurvival(i,ms,room,rest){calls.push({i,ms,room,rest});return false;}};
+ for(let n=0;n<120;n++)s.tick({powered:true,crewActive:true,damage});
+ const before=s.needs(id),otherBefore=s.needs(other);calls=[];
+ for(let n=0;n<60;n++)s.tick({powered:true,crewActive:false,damage,deckRest:{[id]:"workshop"}});
+ assert.ok(s.needs(id).energy>before.energy);assert.ok(s.needs(id).water<before.water);
+ assert.deepEqual(s.needs(other),otherBefore);assert.equal(calls.length,60);
+ assert.ok(calls.every(c=>c.i===id&&c.room==="hold"&&c.rest&&c.ms===voyage.VOYAGE_TICK_MS));
+ rooms[1].fire=.8;const safe=s.needs(id).energy;calls=[];
+ for(let n=0;n<60;n++)s.tick({powered:true,crewActive:false,damage,deckRest:{[id]:"workshop"}});
+ assert.ok(s.needs(id).energy<safe);assert.ok(calls.every(c=>!c.rest));
+ claimed=true;calls=[];const blocked=s.needs(id);
+ s.tick({powered:true,crewActive:false,damage,deckRest:{[id]:"workshop"}});
+ assert.deepEqual(s.needs(id),blocked);assert.equal(calls.length,0);
+});
