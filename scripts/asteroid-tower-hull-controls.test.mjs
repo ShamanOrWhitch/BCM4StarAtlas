@@ -188,7 +188,7 @@ test("Hull Dive uses crew-core Crew cut-outs and supplies working pilot, weapon,
   assert.match(hull, /const maxAmmo = 6/);
   assert.match(hull, /reloadProgress\[index\] >= 1\.05/);
   assert.match(crewCore, /window\.caches\.open\("bcm-tower-crew-cutouts-v8"\)/);
-  assert.match(hull, /function readAssignedGamepads\(\)/);
+  assert.match(hull, /function readAssignedGamepads\((padIndex=null)?\)/);
   assert.match(hull, /function readGamepad\(gp\)/);
   assert.match(hull, /navigator\.getGamepads/);
   assert.match(hull, /shoot: !!\(keys\.space \|\| pad\.shoot\)/);
