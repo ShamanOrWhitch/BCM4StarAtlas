@@ -328,3 +328,20 @@ test("C1 colony mode must return a nullable hero, never a false value that crash
  assert.equal(D.followedActor(actors,true,"absent"),null);assert.equal(D.followedActor(actors,true,null),null);
  assert.equal(D.followedActor(actors,false,"pilot")?.cell?.room,undefined);
 });
+
+test("R2 crew name anchor follows the head or helmet, not whole body projection",()=>{
+ const src=readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8");
+ const a=src.indexOf("  function crewHeadAnchor("),b=src.indexOf("  function voyageCrewYaw(",a);
+ const anchor=new Function(src.slice(a,b)+"\nreturn crewHeadAnchor;")();
+ class Vec{constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});}copy(v){Object.assign(this,v);return this;}}
+ class Box{setFromObject(o){this.max={y:o.top};this.o=o;return this;}isEmpty(){return false;}getCenter(){return new Vec(this.o.x,0,0);}}
+ class Obj{constructor(){this.position=new Vec();}}
+ const node=(name,x,top)=>({name,x,top,worldToLocal:v=>new Vec(v.x-x,v.y,0),add(o){this.anchor=o;}});
+ for(const name of ["head","head_016","helmet"]){
+  const head=node(name,7,3),body=node("body",2,10);
+  body.traverse=f=>[body,node("head_ridge_0",99,99),head].forEach(f);body.updateWorldMatrix=()=>{};
+  const result=anchor({Vector3:Vec,Box3:Box,Object3D:Obj},body);
+  assert.equal(head.anchor,result);assert.equal(result.position.x,0);assert.equal(result.position.y,3);
+ }
+ assert.match(src,/m.headAnchor.getWorldPosition/);
+});

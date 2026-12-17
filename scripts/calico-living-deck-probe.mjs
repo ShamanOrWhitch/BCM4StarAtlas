@@ -36,6 +36,10 @@ try{
       assert.ok(r.x>=h.x-.1&&r.y>=h.y-.1&&r.x+r.width<=h.x+h.width+.1&&r.y+r.height<=h.y+h.height+.1,"room outside projected hull "+room.room);
     }
     assert.equal(before.rooms.length,6);
+    for(const a of before.actors){
+      assert.ok(Number.isFinite(a.head.x)&&Number.isFinite(a.head.y));
+      assert.ok(Math.abs(a.labelAnchor.x-a.head.x)<.01&&Math.abs(a.labelAnchor.y-(a.head.y-2))<.01,"label is anchored to its own head: "+a.id);
+    }
     for(const p of before.props)assert.ok(p.frame.height>=20,"prop "+p.room+" "+p.file+" height "+p.frame.height);
     console.log("layout",phone?"phone":"desktop",box,before.actors.map(a=>a.frame.height),before.props.map(p=>p.frame.height),before.floorBrightness);
     await mkdir(".qa-artifacts/calico-living-deck",{recursive:true});

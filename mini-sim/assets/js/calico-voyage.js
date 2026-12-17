@@ -76,6 +76,23 @@
     if(selection?.shipId!==shipId||!Array.isArray(selection.players))return null;
     return selection.players.find(p=>p&&p.shipSeat===index)||null;
   }
+  // Anchor the badge to the actual animated head/helmet of this GLB.
+  // A world AABB of the entire rotated body is not a head position.
+  function crewHeadAnchor(T,body){
+    let head=null,helmet=null;
+    body.traverse(n=>{
+      if(!head&&/^head(?:_\d+)?$/i.test(n.name))head=n;
+      if(!helmet&&/^helmet(?:_\d+)?$/i.test(n.name))helmet=n;
+    });
+    const parent=head||helmet||body;
+    body.updateWorldMatrix(true,true);
+    let box=new T.Box3().setFromObject(parent);
+    if(box.isEmpty())box=new T.Box3().setFromObject(body);
+    const top=box.getCenter(new T.Vector3());top.y=box.max.y;
+    const anchor=new T.Object3D();anchor.name="crew-head-label-anchor";
+    anchor.position.copy(parent.worldToLocal(top));parent.add(anchor);
+    return anchor;
+  }
   function voyageCrewYaw(dx,dy,previous=0) {
     return Math.hypot(dx,dy)>.001?Math.atan2(dx-dy*.67,dx*.40+dy*.60):previous;
   }
@@ -1356,13 +1373,13 @@
         const b=new T.Box3().setFromObject(body),s=b.getSize(new T.Vector3()),c=b.getCenter(new T.Vector3());
         if(!(s.y>0))throw Error("Crew GLB invalid");
         body.position.sub(new T.Vector3(c.x,b.min.y,c.z));mesh.scale.setScalar(1.55*spec.height/1.78/s.y);
-        const label=document.createElement("span");label.className="calico-crew-label";label.textContent=voyageCrewLabel(profile,roster[actor.index]?.post,hooks.english?.(),actor.id);viewport.append(label);
+        const label=document.createElement("span");label.className="calico-crew-label";label.dataset.crewId=actor.id;label.textContent=voyageCrewLabel(profile,roster[actor.index]?.post,hooks.english?.(),actor.id);viewport.append(label);
         const joints=[];
         for(const side of ["L","R"])for(const kind of ["thigh","shin","foot","upper_arm","forearm","hand"]){
           const node=body.getObjectByName(kind+"_"+side);if(node)joints.push({node,kind,side,rest:node.rotation.x});
         }
         const carrySocket=new T.Group();carrySocket.name="physical-cargo:"+actor.id;pivot.add(carrySocket);
-        models.set(actor.id,{pivot,mesh,carrySocket,bodyHeight:1.55*spec.height/1.78,label,baseScale:mesh.scale.x,joints,phase:0,stride:0,profile:window.BCMCrewRig?.rigProfile(species,profile?.sex)});
+        models.set(actor.id,{pivot,mesh,headAnchor:crewHeadAnchor(T,body),carrySocket,bodyHeight:1.55*spec.height/1.78,label,baseScale:mesh.scale.x,joints,phase:0,stride:0,profile:window.BCMCrewRig?.rigProfile(species,profile?.sex)});
       }
       canvas.dataset.crewModels=String(models.size);
       let turnPressed=false,heroAct=()=>false,padBuild=null,buildType=null,planCell=null,planSlot=0,planRefresh=0,buildIndex=0,direct=true,followId=null,manualActor=null,modePressed=false,repairPressed=false,repairOrder=null;
@@ -1870,7 +1887,7 @@
         const rect=canvas.getBoundingClientRect();
         if(!staticQA)staticQA=computeStaticQA();
         let liveMeshes=0;scene.traverse(o=>{if(o.isMesh)liveMeshes++;});
-        lastSnapshot={transition:viewTurn?{id:viewTurn.track.point.id,from:viewTurn.track.point.from,to:viewTurn.track.point.to}:null,direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const frame=projectedFrame(models.get(a.id).mesh);return {id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,carrying:a.carrying?.id??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot})=>({room,file,x,y,frame:projectedFrame(pivot)})),
+        lastSnapshot={transition:viewTurn?{id:viewTurn.track.point.id,from:viewTurn.track.point.from,to:viewTurn.track.point.to}:null,direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const model=models.get(a.id),frame=projectedFrame(model.mesh),head=screen(model.headAnchor.getWorldPosition(new T.Vector3()));return {head, labelAnchor:{x:rect.left+parseFloat(model.label.style.left),y:rect.top+parseFloat(model.label.style.top)},id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,carrying:a.carrying?.id??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot})=>({room,file,x,y,frame:projectedFrame(pivot)})),
           items:props.filter(p=>p.item).map(p=>{const b=projectedFrame(p.pivot);return {...p.item,visual:p.kind,model:p.file||"procedural:"+p.kind,modelSize:p.modelSize,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
           ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),filterScreen:screen(g.filter.position),filterColor:g.filter.material.color.getHex(),filter:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFilterStatus?.(g.index),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
@@ -2063,7 +2080,7 @@
           marker.setAttribute("aria-label",deck.HOLD_SECTIONS[index].ru+" · "+text+" · вход в трюм");
           marker.style.left=(p.x-rect.left)+"px";marker.style.top=(p.y-rect.top)+"px";
         }
-        for(const a of actors){const m=models.get(a.id),b=projectedFrame(m.mesh);m.label.style.left=(b.x+b.width/2-rect.left)+"px";m.label.style.top=(b.y-rect.top-2)+"px";m.label.classList.toggle("is-selected",selected.includes(a.id));}
+        for(const a of actors){const m=models.get(a.id),p=screen(m.headAnchor.getWorldPosition(new T.Vector3()),rect);m.label.style.left=(p.x-rect.left)+"px";m.label.style.top=(p.y-rect.top-2)+"px";m.label.hidden=p.x<rect.left||p.x>rect.right||p.y<rect.top||p.y>rect.bottom;m.label.classList.toggle("is-selected",selected.includes(a.id));}
         let focusCargo=null,bestCargo=Infinity;
         for(const p of props)if(p.item&&!p.item.carriedBy){
           const b=projectedFrame(p.pivot),d=hoverPoint?Math.hypot(hoverPoint.x-b.x-b.width/2,hoverPoint.y-b.y-b.height/2):hero&&p.item.cell?Math.hypot(hero.x-p.x,hero.y-p.y):Infinity;
