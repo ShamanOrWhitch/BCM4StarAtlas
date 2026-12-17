@@ -42,3 +42,11 @@ test("IDEA-064 uses one lazy training channel, swaps and releases selected MP3",
  assert.match(embed,/trainingActiveRef\.current = on/);
  assert.match(embed,/if \(liveRef\.current\) training\.play\(playTrack\)/);
 });
+
+test("P1 (owner 17.12): a refused play() retries once on the first tap, key or touch, only while live", () => {
+  const retry = embed.match(/const retry = \(\) => \{[^]*?\};/);
+  assert.ok(retry, "playTrack keeps a retry for a refused play()");
+  assert.match(retry[0], /removeEventListener\(type, retry, true\)/, "the retry unhooks every input");
+  assert.match(retry[0], /if \(liveRef\.current && audio\.paused\) audio\.play\(\)/, "a backgrounded planet stays silent");
+  assert.match(embed, /\["pointerdown", "keydown", "touchend"\]\.forEach\(type => window\.addEventListener\(type, retry, \{ capture: true, once: true \}\)\)/);
+});
