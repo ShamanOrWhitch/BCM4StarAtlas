@@ -986,3 +986,4 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 2026-12-17 — Dr GPT — 0.17.504 R2 crew labels use head/helmet local anchors and project them after world transforms; selected label gets priority, offscreen names hidden. Added mock head tests and real browser geometry assertion.
 
 - 2026-12-17 — Dr GPT — 0.17.505 R3: water barrel GLB; remove cargo text and site captions, preserve accessible state and visible outage symbol; blueprint gains solid geometry as progress rises. Adjacent real bunk interaction reserves a cell, lies down, lights occupied, releases on movement; health/energy recovery still open.
+- 17.12 07:35 liaison: GPT сдал R1 .503 275a4559, R2 .504 60aa7ca3, R3 .505 e7e24b1b (calico deck тесты 29/29 PASS локально, ассерты только добавлены). Модель 6.2 Sol · Средний. Отправлено колесо: хвосты R1 сетка+миграция, R3 потребности на койке, C5 блок портрета, прогоны .493/.496/.497 и V1 50%; далее R4–R7; Tower — Grok.
