@@ -2620,18 +2620,16 @@
     {
       "id": "T36-DECK-PROPS-ROOMS",
       "status": "consumer",
-      "reason": "Owner 17.12: Calico deck rooms dressed with Dr Arena T-36 props via calico-deck-core.js DECK_PROP_FILES (DP + name). Builds (hydro beds by crop stage, water filter, workbench, bunk, rack, turret post) via BUILD_PROP_FILES/buildPropFile, drawn in the hold side view too (hull-dive.js world).",
+      "reason": "Owner 17.12: Calico deck rooms dressed with Dr Arena T-36 props via calico-deck-core.js DECK_PROP_FILES (DP + name). Builds (hydro beds by crop stage, water filter, workbench, bunk, rack, turret post) via BUILD_PROP_FILES/buildPropFile, drawn in the hold side view too (hull-dive.js world). 17.12: fixed deck props are only ship systems (helm, radar monitor, turret=gun, reactor=engine, water barrel=life support); rack and scrap pile went back to stock.",
       "files": [
         "mini-sim/first-planet/mesh/library/deck_props/helm_console.glb",
         "mini-sim/first-planet/mesh/library/deck_props/monitor_console.glb",
         "mini-sim/first-planet/mesh/library/deck_props/bunk_bed.glb",
         "mini-sim/first-planet/mesh/library/deck_props/shelf_storage.glb",
         "mini-sim/first-planet/mesh/library/deck_props/turret_post.glb",
-        "mini-sim/first-planet/mesh/library/deck_props/weapon_rack.glb",
         "mini-sim/first-planet/mesh/library/deck_props/reactor_crystal.glb",
         "mini-sim/first-planet/mesh/library/deck_props/barrel_water.glb",
         "mini-sim/first-planet/mesh/library/deck_props/workbench.glb",
-        "mini-sim/first-planet/mesh/library/deck_props/scrap_pile.glb",
         "mini-sim/first-planet/mesh/library/deck_props/crate_steel.glb",
         "mini-sim/first-planet/mesh/library/deck_props/crate_rusted.glb",
         "mini-sim/first-planet/mesh/library/deck_props/hydro_bed_1.glb",
@@ -2658,7 +2656,9 @@
         "mini-sim/first-planet/mesh/library/deck_props/fire_smoke.glb",
         "mini-sim/first-planet/mesh/library/deck_props/mess_table.glb",
         "mini-sim/first-planet/mesh/library/deck_props/ore_heap.glb",
-        "mini-sim/first-planet/mesh/library/deck_props/radar.glb"
+        "mini-sim/first-planet/mesh/library/deck_props/radar.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/weapon_rack.glb",
+        "mini-sim/first-planet/mesh/library/deck_props/scrap_pile.glb"
       ]
     }
   ]

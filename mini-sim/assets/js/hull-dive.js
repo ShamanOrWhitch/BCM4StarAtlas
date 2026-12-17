@@ -788,6 +788,7 @@
     let kitGeneration = 0;
     const kitMaps = new Set();
     const stationFallbacks = {};
+    const calicoSystems = new Set();   // systems drawn by their deck model (one object, two angles)
     function clearKitSprites() {
       kitGeneration++;
       Object.keys(kitSprites).forEach(key => {
@@ -870,18 +871,21 @@
         const h = mesh.userData.size[1];
         mesh.position.set(x, hang ? y - h / 2 : y + h / 2, z);
         mesh.name = "hold-kit-" + key;
+        if (calicoSystems.has(key)) { mesh.geometry.dispose(); mesh.material.dispose(); return; }
         mesh.renderOrder = 2;
         scene.add(mesh);
         kitSprites[key] = mesh;
         (stationFallbacks[key]||[]).forEach(m=>{m.visible=false;});
       });
       PLACE.forEach((p) => {
+        if (calicoSystems.has(p.role)) return;
         const pick = K.pick(name, p.role);
         if (pick) put(p.role, pick.kit, pick.i, p.x, floor - 0.02, p.w, 1.9, 0.55);
       });
       const crates = K.list(name, "crates");
       if (!sharedCargo&&crates[0] !== undefined) put("crate-0", name, crates[0], 5.7, floor - 0.02, 0.7, 0.9, 0.5);
       if (!sharedCargo&&crates[1] !== undefined) put("crate-1", name, crates[1], -5.88, floor - 0.02, 0.46, 0.6, 0.5);
+      if (fromCalico) return;   // owner 17.12: no decoration without a game role in the Calico hold
       K.list(name, "lamps").slice(0, 3).forEach((i, n) => put("lamp-" + n, name, i, [-4.1, 0, 4.1][n], ceil - 0.02, 0.32, 0.5, 0.45, true));
       K.list(name, "pipes").slice(0, 2).forEach((i, n) => put("pipe-" + n, name, i, [-0.35, 4.1][n], ceil - 0.25, 2.2, 0.45, 0.35, true));
       // Each fallback stays visible until its corresponding sprite arrives.
@@ -1023,7 +1027,6 @@
           const width=(r.x1-r.x0)/section.rooms.length;
           section.rooms.forEach((room,n)=>{
             const x=r.x0+(n+.5)*width,color=tint[room]||tint.corridor;
-            const lamp=new THREE.Mesh(new THREE.BoxGeometry(Math.min(1.1,width*.45),.07,.05),new THREE.MeshBasicMaterial({color}));lamp.position.set(x,ceil-.12,.3);lamp.name="hold-cutaway-lamp:"+room;scene.add(lamp);
             const pool=new THREE.Mesh(new THREE.PlaneGeometry(width*.96,ceil-floor-.1),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.11,blending:THREE.AdditiveBlending,depthWrite:false}));
             pool.position.set(x,(ceil+floor)/2,.26);scene.add(pool);
             const c=document.createElement("canvas");c.width=256;c.height=48;const g=c.getContext("2d");
@@ -1042,7 +1045,7 @@
       if(world&&THREE.GLTFLoader){
         const gl=new THREE.GLTFLoader(),cache=new Map(),scale=1.42/1.78;
         const model=url=>{if(!cache.has(url))cache.set(url,gl.loadAsync(url).then(g=>g.scene));return cache.get(url);};
-        const place=(url,x,z,name,{height=null,ghost=false,lit=false}={})=>model(url).then(src=>{
+        const place=(url,x,z,name,{height=null,ghost=false,lit=false}={})=>model(url).then(src=>{if(closed)return;
           if(closed)return;
           const body=src.clone(true),box=new THREE.Box3().setFromObject(body),size=box.getSize(new THREE.Vector3()),mid=box.getCenter(new THREE.Vector3());
           body.position.set(-mid.x,-box.min.y,-mid.z);
@@ -1054,7 +1057,16 @@
           if(ghost)g.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=true;o.material.opacity=.38;o.material.depthWrite=false;o.material.color?.setHex(0x58bbd2);}});
           scene.add(g);
         }).catch(()=>{});
-        for(const p of world.props||[])place(p.url,p.x,.45,"hold-prop:"+p.kind);
+        const partX=id=>core()?.ship?.().parts?.find(q=>q.id===id)?.x;
+        for(const p of world.props||[]){
+          const sx=p.system?partX(p.system):null;
+          place(p.url,Number.isFinite(sx)?sx:p.x,.45,"hold-prop:"+p.kind).then(()=>{
+            if(!p.system)return;
+            calicoSystems.add(p.system);
+            (stationFallbacks[p.system]||[]).forEach(m=>{m.visible=false;});
+            if(kitSprites[p.system])kitSprites[p.system].visible=false;
+          });
+        }
         for(const s of world.sites||[])place(s.url,s.x,.55,"hold-build:"+s.type,{ghost:s.status!=="built"});
         for(const c of world.crew||[])place(c.url,c.x,.75,"hold-crew:"+c.id,{height:1.42*(c.height||1.78)/1.78,lit:true});
         window.BCMHullDive.worldState=()=>({hero:!!players[0].model,props:(world.props||[]).length,sites:(world.sites||[]).length,crew:(world.crew||[]).length,
@@ -1074,10 +1086,12 @@
         return part;
       };
       const windowFrame = new THREE.MeshStandardMaterial({ color: 0x426171, metalness: 0.62, roughness: 0.38 });
-      addHullPart(new THREE.BoxGeometry(2.38, 0.09, 0.1), windowFrame, 0, 0.64, 0.34);
-      addHullPart(new THREE.BoxGeometry(2.38, 0.09, 0.1), windowFrame, 0, -0.64, 0.34);
-      addHullPart(new THREE.BoxGeometry(0.09, 1.2, 0.1), windowFrame, -1.15, 0, 0.34);
-      addHullPart(new THREE.BoxGeometry(0.09, 1.2, 0.1), windowFrame, 1.15, 0, 0.34);
+      if(!fromCalico){
+        addHullPart(new THREE.BoxGeometry(2.38, 0.09, 0.1), windowFrame, 0, 0.64, 0.34);
+        addHullPart(new THREE.BoxGeometry(2.38, 0.09, 0.1), windowFrame, 0, -0.64, 0.34);
+        addHullPart(new THREE.BoxGeometry(0.09, 1.2, 0.1), windowFrame, -1.15, 0, 0.34);
+        addHullPart(new THREE.BoxGeometry(0.09, 1.2, 0.1), windowFrame, 1.15, 0, 0.34);
+      }
 
       const propsFrom = scene.children.length;
       // Pilot console and wheel.
@@ -1164,6 +1178,30 @@
         scene.add(mesh);
         partMeshes[p.id] = mesh;
       });
+      // Owner 17.12: every object is something in the game. Each ship system carries a plate under it: what it is
+      // and its state (condition, breaker), so the side view reads as the place where the ship is kept alive.
+      const systemPlates=[];
+      if(fromCalico&&core())core().ship().parts.filter(p=>p.kind==="system").forEach(p=>{
+        const c=document.createElement("canvas");c.width=256;c.height=56;
+        const tex=new THREE.CanvasTexture(c),plate=new THREE.Mesh(new THREE.PlaneGeometry(1.02,.22),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthTest:false}));
+        plate.position.set(p.x,floor-.3,1.2);plate.renderOrder=30;plate.name="hold-system-plate:"+p.id;scene.add(plate);
+        systemPlates.push({id:p.id,name:p.name,c,tex,last:""});
+      });
+      const drawSystemPlates=()=>{
+        const D=core();if(!D)return;
+        for(const s of systemPlates){
+          const p=D.part(s.id);if(!p)continue;
+          const tripped=!!D.breakerStatus?.(s.id)?.tripped,k=Math.round(p.condition);
+          const text=(s.name[0].toUpperCase()+s.name.slice(1))+" · "+(tripped?say("автомат","breaker"):k+"%");
+          if(text===s.last)continue;s.last=text;
+          const g=s.c.getContext("2d");if(!g)continue;
+          g.clearRect(0,0,256,56);g.fillStyle="rgba(8,14,20,.85)";g.fillRect(0,0,256,56);
+          g.fillStyle=tripped?"#ffb347":k>=70?"#5fdc8a":k>=35?"#f2c14e":"#ff6555";g.fillRect(0,50,256*Math.max(.04,k/100),6);
+          g.font="bold 24px sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillStyle="#e8f3f8";g.fillText(text,128,25);
+          s.tex.needsUpdate=true;
+        }
+      };
+      drawSystemPlates();root._drawSystemPlates=drawSystemPlates;
       dressHold(THREE);
       airShades = rooms.map((room) => {
         const shade = new THREE.Mesh(new THREE.PlaneGeometry(room.x1 - room.x0, ceil - floor), new THREE.MeshBasicMaterial({ color: 0x43596f, transparent: true, opacity: 0, depthWrite: false }));
@@ -1794,6 +1832,7 @@
         mesh.position.y = floor + depth / 2;
       });
       repairState.sync();
+      root._drawSystemPlates?.();
       // Breaches where they are (low and high plates); a patched one in amber. Systems: a lamp green to red.
       if (D) {
         D.ship().parts.forEach((p) => {

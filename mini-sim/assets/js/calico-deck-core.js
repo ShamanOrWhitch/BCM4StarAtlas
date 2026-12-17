@@ -323,14 +323,15 @@
   function cargoVisual(item){
     return item.type==="food"?(item.id==="food-1"?"ration":"jar"):item.type;
   }
+  // Owner 17.12: «все объекты — это непосредственно что-то в самой игре». A fixed deck prop is a ship system
+  // (ship-damage-core part id): it wears, breaks and is repaired, on the deck and in the hold, as one object.
+  // Furniture with no game role (bunk, shelf, rack, scrap) is gone; bunks and racks are player builds.
   const DECK_PROPS=Object.freeze([
-    ["bridge",3,1,"helm"],["bridge",7,1,"monitor"],
-    ["medbay",1,5,"bunk"],["medbay",1,8,"shelf"],
-    ["turret",9,5,"turret"],["turret",9,8,"rack"],
-    ["power",1,11,"reactor"],["power",1,14,"barrel"],
-    ["workshop",9,11,"workbench"],["workshop",9,14,"scrap"],
-    ["cargo",3,16,"steel"],["cargo",7,17,"rusted"]
-  ].map(([room,x,y,kind])=>Object.freeze({room,x,y,kind,file:DECK_PROP_FILES[kind]})));
+    ["bridge",3,1,"helm","helm"],["bridge",7,1,"monitor","radar"],
+    ["turret",9,5,"turret","gun"],
+    ["power",1,11,"reactor","engine"],["power",1,14,"barrel","life"],
+    ["cargo",3,16,"steel",null],["cargo",7,17,"rusted",null]
+  ].map(([room,x,y,kind,system])=>Object.freeze({room,x,y,kind,system,file:DECK_PROP_FILES[kind]})));
   function propBlocked(cell){return DECK_PROPS.some(p=>p.x===cell.x&&p.y===cell.y);}
   function livingCameraSpan(width,height,deckWidth,deckDepth){
     const aspect=Math.max(.1,width/Math.max(1,height));

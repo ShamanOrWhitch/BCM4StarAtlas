@@ -1715,7 +1715,7 @@
       // each at its place along the hull (the same holdCellX as the cargo).
       function holdWorld(hero){
         const H=cargo.holdCellX,file=f=>new URL("../../"+f,voyageScriptURL).href;
-        const props=cargo.fixedProps.filter(p=>p.file).map(p=>({kind:p.kind,url:file(p.file),x:H(p)})).filter(p=>Number.isFinite(p.x));
+        const props=cargo.fixedProps.filter(p=>p.file).map(p=>({kind:p.kind,system:p.system||null,url:file(p.file),x:H(p)})).filter(p=>Number.isFinite(p.x));
         const sites=(grid?.sites||[]).map(s=>{
           const def=builds.CATALOG[s.type],name=deck.buildPropFile?.(s,def?.growSeconds);if(!def||!name)return null;
           return {type:s.type,status:s.status,url:file(name),x:H({x:s.cell.x+Math.floor((def.width-1)/2),y:s.cell.y+Math.floor((def.height-1)/2)})};

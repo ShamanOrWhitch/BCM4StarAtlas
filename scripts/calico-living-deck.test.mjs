@@ -36,8 +36,9 @@ test("Calico deck: BFS through real door cells, tick movement and independent cr
 function livingLayout(core,assert){
   assert.ok(Array.isArray(core.DECK_PROPS),"missing actual deck furnishings");
   for(const room of Object.keys(core.WALK_ROOMS)){
+    // Owner 17.12: every object is something in the game — a fixed prop outside storage is a ship system.
     const props=core.DECK_PROPS.filter(p=>p.room===room);
-    assert.ok(props.length>=2,room);
+    for(const p of props)if(room!=="cargo")assert.ok(["helm","radar","gun","engine","life"].includes(p.system),room+":"+p.kind);
     for(const p of props){const cell=core.walkCell(p.x,p.y);assert.equal(cell.room,room);assert.equal(cell.door,false);assert.ok(p.file.endsWith(".glb"));assert.equal(core.propBlocked(cell),true);}
     const start=core.roomCell(room),finish=core.roomCell("bridge");
     assert.ok(core.walkPath(start,finish,core.propBlocked)!==null,"door path "+room);
