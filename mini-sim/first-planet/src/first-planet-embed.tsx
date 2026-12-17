@@ -77,7 +77,12 @@ function FirstPlanetApp({
   const planetMusicRef = useRef<HTMLAudioElement | null>(null);
   const raceMusicRef = useRef<HTMLAudioElement | null>(null);
   const hackMusicRef = useRef<HTMLAudioElement | null>(null);
-  const [tracks] = useState(() => trainingTracks(context.trainingTracks));
+  // Owner 17.12: «в тренировочном зале первым треком пусть звучит SupaFlex». Its own track opens the list
+  // (deduplicated by URL); the room's other tracks follow unchanged.
+  const [tracks] = useState(() => trainingTracks([
+    ...(context.supaflexAudioUrl ? [{ name: "SupaFlex", url: context.supaflexAudioUrl }] : []),
+    ...(Array.isArray(context.trainingTracks) ? context.trainingTracks : []),
+  ]));
   const [selectedTrack, setSelectedTrack] = useState(tracks[0]?.url || "");
   const selectedTrackRef = useRef(selectedTrack);
   const trainingActiveRef = useRef(false);
