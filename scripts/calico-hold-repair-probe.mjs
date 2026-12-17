@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {fileURLToPath} from "node:url";
 // T2: actual damage -> direct deck entry -> repair hold -> same deck.
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
@@ -43,14 +44,14 @@ try{
   });
   assert.ok(initial.breach>0);
   const marker=page.locator('[data-calico-repair-room="0"]');await marker.waitFor({state:"visible"});
-  await page.screenshot({path:new URL(device+"-01-deck-breach.png",out).pathname});
+  await page.screenshot({path:fileURLToPath(new URL(device+"-01-deck-breach.png",out))});
   report.stage=device+":hold";
   if(device==="mouse")await marker.click();else if(device==="touch")await marker.tap();else await press(2);
   await page.waitForFunction(()=>document.querySelector("#bcm-hull-dive[data-calico-repair]")?.dataset.calicoRepairRoom==="0"&&window.BCMHullDive?.crew?.()?.length===1);
   const hold=await page.evaluate(()=>({crew:window.BCMHullDive.crew()[0],shipsame:window.BCMShipDamage.ship()===window.__repairShip,ship:document.querySelector("#bcm-hull-dive").dataset.calicoShip}));
   assert.equal(hold.ship,initial.ship);assert.equal(hold.crew.crewId,initial.id);assert.equal(hold.crew.room,0);assert.equal(hold.crew.holds,null);assert.ok(hold.shipsame);
   await page.waitForFunction(()=>document.querySelector("#bcm-hull-dive canvas")?.width>0&&window.BCMHullDive.partScreen?.("nose-low")?.visible);
-  await page.screenshot({path:new URL(device+"-02-hold-breach.png",out).pathname});
+  await page.screenshot({path:fileURLToPath(new URL(device+"-02-hold-breach.png",out))});
   report.stage=device+":repair";
   let release;
   if(device==="mouse"){await page.keyboard.down("f");release=()=>page.keyboard.up("f");}
@@ -63,7 +64,7 @@ try{
   }
   try{
    await page.waitForFunction(()=>{const p=document.querySelector("[data-hull-repair-progress]");return p&&!p.hidden&&p.dataset.part==="nose-low"&&p.value>0;});
-   await page.screenshot({path:new URL(device+"-03-welding.png",out).pathname});
+   await page.screenshot({path:fileURLToPath(new URL(device+"-03-welding.png",out))});
    await page.waitForFunction(()=>{const p=window.BCMShipDamage.part("nose-low");return p.breach===0&&p.condition>=100;});
   }finally{await release();}
   const repaired=await page.evaluate(()=>({hp:window.BCMShipDamage.hp(),kits:window.BCMShipDamage.cargo().toolkits,breach:window.BCMShipDamage.part("nose-low").breach}));
@@ -77,9 +78,9 @@ try{
   const after=await page.evaluate(()=>{const q=window.BCMCalicoLivingQA();return {same:window.BCMShipDamage.ship()===window.__repairShip,ship:q.sessionShipId,selected:q.selected[0],stock:q.stock,rooms:q.repairCompartments,hp:window.BCMShipDamage.hp()};});
   assert.ok(after.same);assert.equal(after.ship,initial.ship);assert.equal(after.selected,initial.id);assert.deepEqual(after.stock,initial.stock);assert.equal(after.hp,repaired.hp);
   assert.equal(after.rooms[0].integrity,100);assert.equal(after.rooms[0].breach,false);assert.equal(after.rooms[0].markerVisible,false);assert.deepEqual(errors,[]);
-  await page.screenshot({path:new URL(device+"-04-repaired-deck.png",out).pathname});
+  await page.screenshot({path:fileURLToPath(new URL(device+"-04-repaired-deck.png",out))});
   report.devices.push({device,initial,hold,repaired,after,errors});await page.close();page=null;
  }
  report.status="PASS";report.stage="complete";
-}catch(e){report.failure=String(e.stack||e);if(page){try{report.diagnostics=await page.evaluate(()=>({hold:window.BCMHullDive?.crew?.(),q:window.BCMCalicoLivingQA?.(),part:window.BCMShipDamage?.part("nose-low"),status:document.querySelector("[data-hull-status]")?.textContent}));await page.screenshot({path:new URL("failure.png",out).pathname});}catch(error){report.diagnosticError=String(error);}}}
+}catch(e){report.failure=String(e.stack||e);if(page){try{report.diagnostics=await page.evaluate(()=>({hold:window.BCMHullDive?.crew?.(),q:window.BCMCalicoLivingQA?.(),part:window.BCMShipDamage?.part("nose-low"),status:document.querySelector("[data-hull-status]")?.textContent}));await page.screenshot({path:fileURLToPath(new URL("failure.png",out))});}catch(error){report.diagnosticError=String(error);}}}
 finally{await browser.close();await writeFile(new URL("report.json",out),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}

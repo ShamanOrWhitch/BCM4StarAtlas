@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {fileURLToPath} from "node:url";
 // T3: same physical cargo across both real views; pump the shared damaged room.
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
@@ -25,7 +26,7 @@ try{
   const tap=loc=>device==="touch"?loc.tap():loc.click();
   const snap=()=>page.evaluate(()=>window.BCMCalicoLivingQA());
   const hold=()=>page.evaluate(()=>({cargo:window.BCMHullDive.cargoState(),crew:window.BCMHullDive.crew()[0]}));
-  const shot=name=>page.screenshot({path:new URL(device+"-"+name+".png",out).pathname});
+  const shot=name=>page.screenshot({path:fileURLToPath(new URL(device+"-"+name+".png",out))});
   await page.goto(url.href,{waitUntil:"domcontentloaded"});
   const entry=page.locator('[data-calico-entry="start"]');
   if(device!=="gamepad")await tap(entry);else{
@@ -117,5 +118,5 @@ try{
   report.devices.push({device,moved,stock:returned.stock,waterBefore:flood,waterAfter:room,errors});await page.close();page=null;
  }
  report.status="PASS";report.stage="complete";
-}catch(e){report.failure=String(e.stack||e);if(page){try{report.diagnostics=await page.evaluate(()=>({deck:window.BCMCalicoLivingQA?.(),cargo:window.BCMHullDive?.cargoState?.(),crew:window.BCMHullDive?.crew?.(),room:window.BCMShipDamage?.ship()?.rooms}));await page.screenshot({path:new URL("failure.png",out).pathname});}catch{}}}
+}catch(e){report.failure=String(e.stack||e);if(page){try{report.diagnostics=await page.evaluate(()=>({deck:window.BCMCalicoLivingQA?.(),cargo:window.BCMHullDive?.cargoState?.(),crew:window.BCMHullDive?.crew?.(),room:window.BCMShipDamage?.ship()?.rooms}));await page.screenshot({path:fileURLToPath(new URL("failure.png",out))});}catch{}}}
 finally{await browser.close();await writeFile(new URL("report.json",out),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}
