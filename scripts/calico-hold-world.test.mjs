@@ -35,3 +35,9 @@ test("the hold receives the deck world on entry",()=>{
   assert.match(hold,/const world=fromCalico\?entry\.world:null;/);
   for(const kind of ["hold-prop:","hold-build:","hold-crew:"])assert.ok(hold.includes('"'+kind+'"'),kind);
 });
+
+test("deck builds draw the same model the hold shows",()=>{
+  const voyage=readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8");
+  assert.match(voyage,/function syncSiteModel\(v\)\{\s*const def=builds\.CATALOG\[v\.s\.type\],file=deck\.buildPropFile\?\.\(v\.s,def\.growSeconds\)/);
+  assert.match(voyage,/syncSiteModel\(v\);/);
+});

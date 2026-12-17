@@ -1505,7 +1505,39 @@
         }
         const label=document.createElement("div");label.className="calico-site-label";
         const caption=document.createElement("span"),bar=document.createElement("progress");bar.max=1;bar.value=0;label.append(caption,bar);viewport.append(label);
-        const v={s,group,ghost,solid,sprouts,label,caption,bar};siteViews.set(s.id,v);return v;
+        const v={s,group,ghost,solid,sprouts,label,caption,bar,models:new Map(),modelFile:null};siteViews.set(s.id,v);return v;
+      }
+      // Owner 17.12: one ship at two angles — a finished build is the same model on the deck and in the hold
+      // (deck.buildPropFile). Blocks above stay only until the model arrives; a blueprint is the model as a blue ghost.
+      const siteModelAssets=new Map();
+      function siteModel(file){
+        if(!siteModelAssets.has(file))siteModelAssets.set(file,load(new URL("../../"+file,voyageScriptURL).href).then(g=>g.scene));
+        return siteModelAssets.get(file);
+      }
+      function fitSiteModel(v,src,ghost){
+        const def=builds.CATALOG[v.s.type],w=cellX*def.width*.92,d=cellZ*def.height*.92;
+        const body=src.clone(true),holder=new T.Group();holder.add(body);
+        const b=new T.Box3().setFromObject(holder),size=b.getSize(new T.Vector3()),c=b.getCenter(new T.Vector3());
+        body.position.sub(new T.Vector3(c.x,b.min.y,c.z));
+        holder.scale.setScalar(Math.min(w/Math.max(.001,size.x),d/Math.max(.001,size.z),1.4/Math.max(.001,size.y)));
+        if(ghost)holder.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.map=null;o.material.transparent=true;o.material.opacity=.6;o.material.depthWrite=false;o.material.color?.setHex(0x58bbd2);if(o.material.emissive)o.material.emissive.setHex(0x1d5a70);o.material.needsUpdate=true;}});
+        return holder;
+      }
+      function syncSiteModel(v){
+        const def=builds.CATALOG[v.s.type],file=deck.buildPropFile?.(v.s,def.growSeconds);
+        if(!file||v.modelFile===file)return;
+        v.modelFile=file;
+        siteModel(file).then(src=>{
+          if(v.modelFile!==file||!v.group.parent)return;
+          if(!v.models.has(file)){
+            const solid=fitSiteModel(v,src,false),ghost=fitSiteModel(v,src,true);
+            solid.name="site-model:"+v.s.type;ghost.name="site-ghost:"+v.s.type;
+            v.solid.add(solid);v.ghost.add(ghost);v.models.set(file,{solid,ghost});
+          }
+          for(const [key,m] of v.models){m.solid.visible=m.ghost.visible=key===file;}
+          for(const o of [...v.solid.children,...v.ghost.children])if(!/^site-(model|ghost):/.test(o.name))o.visible=false;
+          v.sprouts.length=0;v.label.dataset.siteModel=file.split("/").pop();
+        }).catch(()=>{});
       }
       function cropStage(s){return !s.crop?0:Math.min(3,1+Math.floor(s.crop.elapsed/10));}
       function syncSites(){
@@ -1513,7 +1545,7 @@
         for(const s of grid.sites){
           const v=siteViews.get(s.id)||siteView(s),built=s.status==="built",stage=cropStage(s),def=builds.CATALOG[s.type];
           v.ghost.visible=!built;v.solid.visible=built;
-          v.sprouts.forEach((g,i)=>{g.visible=stage===i+1;});
+          v.sprouts.forEach((g,i)=>{g.visible=stage===i+1;});syncSiteModel(v);
           const reason=construction.waitReason(s),job=construction.siteJob(s);
           const wait=reason==="clearance"?" · Освободите площадку":reason==="supply-cell"?" · Освободите клетку доставки":reason==="unsafe-atmosphere"?" · Опасная атмосфера":reason==="crew-incapacitated"?" · Crew недееспособен":reason==="product-claimed"?" · Груз занят":reason==="missing-water"?" · Запас воды пуст":reason==="missing-power"?" · Нет питания":reason==="missing-co2"?" · Нет CO₂":reason==="missing-vapor"?" · Нет водяного пара":"";
           const text=!built?buildNames[s.type]+" · "+Math.floor(s.progress/def.seconds*100)+"%"+wait:
