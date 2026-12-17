@@ -1868,7 +1868,9 @@
       onHoldResume=()=>{
         last=0;clearKeys();panel.inert=false;
         const actor=actors.find(a=>a.id===returningHero)||actors.find(a=>a.id===selected[0]);returningHero=null;
-        if(actor){selected[0]=actor.id;setDirect(true);followId=actor.id;doorRoom=null;doorTrack=null;
+        if(actor){
+          if(!selected.includes(actor.id))selected[0]=actor.id;
+          setDirect(true);doorRoom=null;doorTrack=null;
           models.get(actor.id).pivot.position.copy(pos(actor.x,actor.y));syncCargo(true);
           startViewTurn(actor,deck.compartment(actor.cell),true,performance.now(),true);}
         canvas.focus({preventScroll:true});

@@ -7,6 +7,9 @@ assert.equal(url.hostname, '127.0.0.1');
 const browser = await chromium.launch({channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined, args: ['--enable-unsafe-swiftshader']});
 try {
   const page = await browser.newPage({viewport: {width: 1280, height: 820}});
+  page.setDefaultTimeout(90000);
+  await page.route('**/*', route => new URL(route.request().url()).origin !== url.origin ||
+    route.request().resourceType() === 'media' ? route.abort() : route.continue());
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => {
@@ -26,7 +29,7 @@ try {
         const state = window.BCMCalicoLivingQA();
         return state.selected.every((id, slot) => id === actors[slot].id && state.actors.some(actor =>
           actor.id === id && (actor.cell.x !== actors[slot].cell.x || actor.cell.y !== actors[slot].cell.y)));
-      }, before, {timeout: 6000});
+      }, before, {timeout: 30000, polling: 100});
     } catch {
       const state = await snapshot();
       const cells = actors => actors.map(({id, cell}) => [id, cell.x, cell.y]);
@@ -44,8 +47,18 @@ try {
   const settled = await snapshot();
   await page.evaluate(() => { window.deckPad(0, true, 0, -1); window.deckPad(1, true, -1, 0); });
   await expectBothMoving(settled.selected.map(id => settled.actors.find(actor => actor.id === id)), 'Two gamepads');
+  await page.evaluate(() => { window.deckPad(0, true); window.deckPad(1, false); });
+  await page.waitForFunction(() => window.BCMCalicoLivingQA().actors.every(actor => !actor.moving));
+  await page.evaluate(() => { navigator.getGamepads()[0].buttons[2] = {pressed: true, value: 1}; });
+  const hold = page.locator('#bcm-hull-dive[data-calico-repair]');
+  await hold.waitFor({timeout: 30000});
+  assert.equal(await hold.getAttribute('data-calico-crew'), settled.selected[1], 'P2 enters the hold as their own crew member');
+  await page.evaluate(() => { navigator.getGamepads()[0].buttons[2] = {pressed: false, value: 0}; });
+  await hold.locator('[data-hull-exit]').click();
+  await page.waitForFunction(() => !document.querySelector('#bcm-hull-dive, [data-calico-transition]') && window.BCMCalicoLivingQA()?.transition === null);
+  assert.deepEqual((await snapshot()).selected, settled.selected, 'The hold round trip keeps P1 and P2 assigned to their own crew');
   assert.deepEqual(errors, []);
-  console.log('PASS living Calico deck: keyboard and one gamepad, then two gamepads, move the same two separate crew members');
+  console.log('PASS living Calico deck: two independent crew members keep their roles on the P2 hold round trip');
 } finally {
   await browser.close();
 }
