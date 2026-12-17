@@ -396,7 +396,7 @@
     steel:DP+"crate_steel.glb",rusted:DP+"crate_rusted.glb"
   });
   // What a finished build looks like, on the deck and in the hold's side view (one ship, two angles).
-  // A hydro bed shows its crop: empty, growing, ready.
+  // A hydro bed shows empty, early growth and late growth; harvest still requires full maturity.
   const BUILD_PROP_FILES=Object.freeze({
     hydro_bed:DP+"hydro_bed_1.glb",water_filter:DP+"water_filter.glb",workbench:DP+"workbench.glb",
     bunk:DP+"bunk_bed.glb",rack:DP+"shelf_storage.glb",turret_post:DP+"turret_post.glb"
@@ -404,7 +404,7 @@
   function buildPropFile(site,growSeconds=30){
     if(site?.type!=="hydro_bed")return BUILD_PROP_FILES[site?.type]||null;
     const c=site.crop;if(!c||!c.watered)return DP+"hydro_bed_1.glb";
-    return DP+(c.elapsed>=growSeconds?"hydro_bed_3.glb":"hydro_bed_2.glb");
+    return DP+(c.elapsed>=growSeconds*2/3?"hydro_bed_3.glb":"hydro_bed_2.glb");
   }
   // Only physical appearance changes: the canonical item keeps its resource
   // type, id, quantity, cell/carrier and the same accounting rules.

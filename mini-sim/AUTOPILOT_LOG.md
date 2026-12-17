@@ -1005,3 +1005,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 2026-12-17 — Dr GPT — 0.17.513 R5: replace mismatched Calico compartment header with accessible shape/color port/starboard indicator; live hatch flip tests on phone 375x812 and gamepad PASS, both side screenshots.
 
 - 2026-12-17 — Dr GPT — 0.17.514 R6: living physical pilot adjacency controls Calico thrust, helm dimming and explicit empty-helm persistence; same pilot/power requirements in hold. Native 76/76; Chromium 375×812 tap and emulated gamepad leave/reload/return PASS, six PNGs. CI .493 targeted 19/23 (entry mouse/pad/touch, crop), standalone 16/17 (crop + Tower transition); .496 targeted 3/23, others queued.
+
+- 2026-12-17 — Dr GPT — 0.17.515 crop CI follow-up: current Chromium reached harvest but hit GLB count 21 vs 20 because stage-3 snapshot at 20s preceded late model request at 30s. Align late growth asset with stage 3 at 2/3 duration in both views, without changing harvest time or tests; added boundary asserts. Native 37/37; rerun started.

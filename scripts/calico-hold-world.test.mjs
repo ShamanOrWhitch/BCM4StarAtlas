@@ -25,6 +25,8 @@ test("every build type has a model, and a hydro bed shows its crop stage",()=>{
   for(const type of Object.keys(B.CATALOG)){const f=D.buildPropFile({type});assert.ok(f&&exists(f),type);}
   assert.match(D.buildPropFile({type:"hydro_bed",crop:null}),/hydro_bed_1/);
   assert.match(D.buildPropFile({type:"hydro_bed",crop:{watered:true,elapsed:5}}),/hydro_bed_2/);
+  assert.match(D.buildPropFile({type:"hydro_bed",crop:{watered:true,elapsed:19.999}},30),/hydro_bed_2/);
+  assert.match(D.buildPropFile({type:"hydro_bed",crop:{watered:true,elapsed:20}},30),/hydro_bed_3/);
   assert.match(D.buildPropFile({type:"hydro_bed",crop:{watered:true,elapsed:30}},30),/hydro_bed_3/);
 });
 
