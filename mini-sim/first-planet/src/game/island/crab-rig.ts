@@ -89,7 +89,9 @@ export function animateCrabHouse(house: CrabHouse, pose: CrabPose) {
     const phaseOfLeg = gait + row + side;
     const swing = Math.sin(phaseOfLeg);
     /* the hip swings the leg forward and back */
-    leg.hip.rotation.y = swing * 0.34 * stride;
+    /* Owner 17.12: «ноги между собой переплетаются» — neighbouring rows swing in opposite phase, so the
+       swing stays small enough that two legs never cross. */
+    leg.hip.rotation.y = swing * 0.2 * stride;
     /* the knee folds on the way back, the way a crab pulls its leg in */
     leg.hip.rotation.z = -leg.side * (0.04 + 0.05 * stride) - Math.max(0, swing) * 0.06 * stride;
     if (leg.knee) {

@@ -1680,9 +1680,10 @@ export function createIsland(
     ]);
     // IDEA-006: the three crystal props are crab houses now.
     const crabHouses = await Promise.all([
-      loadCrabHouseProp("crystal_amber.glb", 1.7),
-      loadCrabHouseProp("crystal_cyan.glb", 1.85),
-      loadCrabHouseProp("crystal_violet.glb", 1.55),
+      // Owner 17.12: «крабики слишком большие, должны быть поменьше» — about 30 % smaller.
+      loadCrabHouseProp("crystal_amber.glb", 1.2),
+      loadCrabHouseProp("crystal_cyan.glb", 1.3),
+      loadCrabHouseProp("crystal_violet.glb", 1.1),
     ]);
     const [violetShroom,fanShell,crystalPedestal,greenCrystal]=await variants;
     const flowersReady=await flowerModels;
