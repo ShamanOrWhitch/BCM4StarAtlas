@@ -957,3 +957,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 2026-12-17 — Dr GPT — 0.17.482 V1: screenshot race fixed through synchronous painted-frame event; closest actual intermediate PNG to 0.5, strict bounds, both directions all devices. Original .475 C4/V1 artifacts archived; fresh CI pending.
 
 - 2026-12-17 — Dr GPT — 0.17.484 H/O: volume-weighted vapor accounting, finite condenser, dry and unpowered pause, hydro transpiration; recirculation conserves H2O. Deck shows local vapor; C4 Chromium checks total recoverable humidity after harvest. Node 87/87; fresh Chromium pending.
+
+- 2026-12-17 — Dr GPT — 0.17.485: .477 entry mouse failed cockpit hold exit intercepted by full-screen canvas; mounted Hold in actual fullscreen root, follows fullscreenchange. Gamepad strategy timeout: ensure both real press/release frames sampled and preserve all entry assertions; diagnostic snapshot added. Chromium pending.

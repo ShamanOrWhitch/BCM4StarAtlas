@@ -64,3 +64,13 @@ test("C5/T4: carried boarding buttons must be released before the new view owns 
  assert.ok(branch.indexOf('"bcm:calico-turn-frame"')<branch.indexOf("if(t.done)"));
  assert.match(branch,/progress:t.progress,canvas/);
  });
+
+ test("C5/T4 hold is mounted inside the active fullscreen layer and cleans up its listener",()=>{
+ const src=readFileSync(new URL("../mini-sim/assets/js/hull-dive.js",import.meta.url),"utf8");
+ const block=src.slice(src.indexOf("function mountHold(){"),src.indexOf("mountHold();document.addEventListener"));
+ const root={},body={appendChild(n){n.parentNode=this;}},fs={appendChild(n){n.parentNode=this;}};
+ const document={body,fullscreenElement:null};const mount=new Function("root","document",block+";return mountHold;")(root,document);
+ mount();assert.equal(root.parentNode,body);document.fullscreenElement=fs;mount();assert.equal(root.parentNode,fs);
+ document.fullscreenElement=null;mount();assert.equal(root.parentNode,body);
+ assert.match(src,/removeEventListener\("fullscreenchange",mountHold\)/);
+ });

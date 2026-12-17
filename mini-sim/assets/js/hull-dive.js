@@ -254,7 +254,13 @@
         #bcm-hull-dive[data-calico-repair] [data-hull-flight],#bcm-hull-dive[data-calico-repair] [data-hull-ammo]{display:none}
       `;root.append(style);
     }
-    document.body.appendChild(root);
+    // Fullscreen places the flight root in the browser top layer. A sibling
+    // appended to body can be visible to the DOM yet never receive a click.
+    function mountHold(){
+      const host=document.fullscreenElement||document.body;
+      if(root.parentNode!==host)host.appendChild(root);
+    }
+    mountHold();document.addEventListener("fullscreenchange",mountHold);
     if(!fromCalico)window.BCMSceneTransition?.enterPanel(root,say("Трюм","Hold"));
 
     const view = root.querySelector("[data-hull-view]");
@@ -345,6 +351,7 @@
       window.removeEventListener("keyup", onKey, true);
       window.removeEventListener("blur", clearHeldKeys);
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      document.removeEventListener("fullscreenchange",mountHold);
       clearHeldKeys();
       players.forEach((player) => {
         if (!player.sprite) return;

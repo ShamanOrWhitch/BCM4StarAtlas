@@ -19,7 +19,10 @@ try{
   const p=window.__entryPad={button:-1,axes:[0,0,0,0]};
   Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>[{index:0,id:"C5 standard gamepad",connected:true,mapping:"standard",axes:p.axes,buttons:Array.from({length:17},(_,i)=>({pressed:p.button===i,value:Number(p.button===i)}))}]});
  });
- const press=async n=>{await page.evaluate(n=>window.__entryPad.button=n,n);await page.waitForTimeout(260);await page.evaluate(()=>window.__entryPad.button=-1);await page.waitForTimeout(240);};
+ // An actual browser frame (including both press and release) must sample each
+ // input; wall-clock sleeps alone can miss edges on overloaded CI renderers.
+ const padFrames=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ const press=async n=>{await page.evaluate(n=>window.__entryPad.button=n,n);await padFrames();await page.waitForTimeout(260);await page.evaluate(()=>window.__entryPad.button=-1);await padFrames();await page.waitForTimeout(240);};
  const tap=loc=>phone?loc.tap():loc.click();
  const shot=name=>page.screenshot({path:fileURLToPath(new URL(device+"-"+name+".png",out))});
  const ready=()=>page.waitForFunction(()=>document.querySelector("dialog[data-calico-deck][open]")?.classList.contains("bcm-calico-living-open")&&window.BCMCalicoLivingQA?.()?.actors?.length>=2);
@@ -66,10 +69,12 @@ try{
  report.stage="cockpit-hold";
  if(gamepad)await press(11);else if(phone)await tap(page.locator(".bcm-warp-hull-enter"));else await page.keyboard.press("u");
  await page.locator("#bcm-hull-dive canvas").waitFor();await shot("07-hold-from-cockpit");
+ assert.ok(await page.evaluate(()=>{const hold=document.querySelector("#bcm-hull-dive"),fs=document.fullscreenElement;return !fs||fs.contains(hold);}),"hold must share fullscreen input ownership");
+ if(!gamepad)assert.ok(await page.locator("[data-hull-exit]").evaluate(b=>{const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return b.contains(hit);}),"visible hold exit must be hit-testable");
  assert.ok(await page.evaluate(()=>window.BCMiniSimAPI.getRuntime().ship===window.__entryShip&&window.BCMShipDamage.ship()===window.__entryDamage));
  if(gamepad)await press(11);else await tap(page.locator("[data-hull-exit]"));
  await page.waitForFunction(()=>!document.querySelector("#bcm-hull-dive")&&window.BCMiniSimAPI.getRuntime().running);
  await shot("08-cockpit-return");assert.deepEqual(errors,[]);
  report.devices.push({device,map,strategy,errors});report.status="PASS";report.stage="complete";
-}catch(error){report.failure=String(error.stack||error);if(page)await page.screenshot({path:fileURLToPath(new URL("failure.png",out))}).catch(()=>{});}
+}catch(error){report.failure=String(error.stack||error);if(page){report.diagnostics=await page.evaluate(()=>({warp:window.BCMDeepSpaceWarpState?.(),tactical:window.BCMiniSimAPI?.getTacticalState?.(),fullscreen:document.fullscreenElement?.className,holdParent:document.querySelector("#bcm-hull-dive")?.parentNode?.className})).catch(()=>null);await page.screenshot({path:fileURLToPath(new URL("failure.png",out))}).catch(()=>{});}}
 finally{await browser.close();await writeFile(new URL("report.json",out),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}
