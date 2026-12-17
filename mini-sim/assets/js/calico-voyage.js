@@ -1402,6 +1402,7 @@
       canvas.dataset.crewModels=String(models.size);
       let turnPressed=false,heroAct=()=>false,padBuild=null,buildType=null,planCell=null,planSlot=0,planRefresh=0,buildIndex=0,direct=true,followId=null,modePressed=false,repairPressed=false,repairOrder=null;
       const manualActors=[null,null];
+      let partnerActionPressed=false;
       let touchAxis=[0,0],touchPointer=null,viewTurn=null,doorTrack=null,doorRoom=null;
       const transition=window.BCMSceneTransition,reduced=()=>!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       const keys=new Set(),motionKeys=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight"]);
@@ -2034,9 +2035,9 @@
           const fc=frontOf(heroNow);
           if(fc&&(!planCell||planCell.x!==fc.x||planCell.y!==fc.y))showPlan(fc,0);
         }
-        heroAct=()=>{
-          if(buildType){if(planCell)confirmPlan.click();return true;}
-          const a=heroNow;if(!a||a.moving)return false;
+        heroAct=(slot=0,allowBuild=true)=>{
+          if(allowBuild&&buildType){if(planCell)confirmPlan.click();return true;}
+          const a=actors.find(a=>a.id===selected[slot]);if(!a||a.moving)return false;
           const fc=frontOf(a);
           const pump=props.find(p=>p.system==="pump"&&Math.abs(p.x-a.cell.x)+Math.abs(p.y-a.cell.y)<=1);
           const bunk=grid.sites.find(s=>s.type==="bunk"&&s.status==="built"&&(s.id===a.restingBunk||s.cells.some(c=>Math.abs(c.x-a.cell.x)+Math.abs(c.y-a.cell.y)<=1)));
@@ -2056,6 +2057,8 @@
         // held edge as an immediate Hold entry or build order on the deck.
         if(!padEntryArmed&&[rawPad,secondPad].every(p=>window.BCMSceneTransition?.neutralPad(p)!==false))padEntryArmed=true;
         const pad=padEntryArmed?rawPad:null,slot=window.BCMMiniSimSession?.mode==="multi"?1:0;
+        const partnerPad=slot===1&&pad?secondPad:null;
+        const primarySlot=partnerPad?0:slot;
         const repair=!!pad?.buttons[2]?.pressed;
         if(repair&&!repairPressed&&buildMenu.hidden&&!buildType){
           const a=actors.find(a=>a.id===selected[slot])||actors.find(a=>a.id===selected[0]);
@@ -2070,12 +2073,14 @@
         if(direct&&buildMenu.hidden){
           const k=keyboardAxis(),keyboard=deck.manualDirection(...k);
           const local=keyboard?k:touchPointer!==null?touchAxis:null;
-          const twoPads=slot===1&&pad&&secondPad;
-          const playerOne=slot===0||twoPads?pad:null;
-          const playerTwo=slot===1?(twoPads?secondPad:pad):null;
+          const playerOne=primarySlot===0?pad:null;
+          const playerTwo=partnerPad||(primarySlot===1?pad:null);
           steer(0,...(local||[Number(playerOne?.axes[0])||0,Number(playerOne?.axes[1])||0]));
           steer(1,Number(playerTwo?.axes[0])||0,Number(playerTwo?.axes[1])||0);
         }
+        const partnerAction=!!partnerPad?.buttons[0]?.pressed;
+        if(partnerAction&&!partnerActionPressed&&direct&&buildMenu.hidden)heroAct(1,false);
+        partnerActionPressed=partnerAction;
         const shifted=transport.drift(elapsed,damage);
         if(shifted)status.textContent="Разгерметизация · груз смещён: "+shifted;
         const previous=actors.map(a=>({x:a.x,y:a.y}));
@@ -2186,7 +2191,7 @@
           const down=!!pad.buttons[0]?.pressed;if(down&&!pressed){
             if(document.activeElement===menu){menu.click();return;}
             if(!buildMenu.hidden){buildOptions[buildIndex].click();}
-            else if(direct&&heroAct()){}
+            else if(direct&&heroAct(primarySlot)){}
             else if(planCell){confirmPlan.click();}
             else if(document.activeElement===buildButton){toggleBuild();}
             else if(!direct){const r=canvas.getBoundingClientRect();pick(r.left+cx*r.width,r.top+cy*r.height,slot);}

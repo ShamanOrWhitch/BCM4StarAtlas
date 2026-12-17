@@ -18,7 +18,13 @@ try {
     window.deckPad = (index, connected, x = 0, y = 0) => Object.assign(pads[index], {connected, axes: [x, y, 0, 0]});
   });
   await page.goto(url.href);
-  await page.evaluate(() => { window.BCMMiniSimSession.mode = 'multi'; });
+  await page.evaluate(() => {
+    window.BCMMiniSimSession.mode = 'multi';
+    const items = window.BCMCalicoDeckItems.initialItems({food: 7, water: 7, scrap: 3});
+    const saved = window.BCMCalicoDeckCore.migratePhysicalDeck({rowScale: 1, items, sites: []}, 3);
+    saved.items.find(item => item.id === 'crate-1').cell = {x: 7, y: 2};
+    localStorage.setItem('bcm-calico-ship-1:calico-evac:physical-deck-v1', JSON.stringify(saved));
+  });
   await page.locator('[data-calico-entry="start"]').click();
   await page.waitForFunction(() => window.BCMCalicoLivingQA?.()?.actors.length >= 2);
 
@@ -47,6 +53,24 @@ try {
   const settled = await snapshot();
   await page.evaluate(() => { window.deckPad(0, true, 0, -1); window.deckPad(1, true, -1, 0); });
   await expectBothMoving(settled.selected.map(id => settled.actors.find(actor => actor.id === id)), 'Two gamepads');
+  await page.evaluate(() => { window.deckPad(0, true); window.deckPad(1, true, 1, 0); });
+  await page.waitForFunction(crewId => {
+    const state = window.BCMCalicoLivingQA();
+    const crew = state.actors.find(actor => actor.id === crewId);
+    const crate = state.items.find(item => item.id === 'crate-1');
+    return Math.abs(crew.cell.x - crate.cell.x) + Math.abs(crew.cell.y - crate.cell.y) <= 1;
+  }, settled.selected[1], {timeout: 20000}).catch(async () => {
+    const state = await snapshot();
+    assert.fail(`P2 must reach the test crate: ${JSON.stringify({crew: state.actors.find(actor => actor.id === settled.selected[1]).cell, crate: state.items.find(item => item.id === 'crate-1').cell})}`);
+  });
+  await page.evaluate(() => window.deckPad(1, true));
+  await page.waitForFunction(id => !window.BCMCalicoLivingQA().actors.find(actor => actor.id === id).moving, settled.selected[1]);
+  await page.evaluate(() => { navigator.getGamepads()[1].buttons[0] = {pressed: true, value: 1}; });
+  const carried = await page.waitForFunction(() => window.BCMCalicoLivingQA().items.find(item => item.id === 'crate-1').carriedBy,
+    null, {timeout: 8000}).then(result => result.jsonValue()).catch(() => null);
+  assert.equal(carried, settled.selected[1], 'P2 gamepad A attaches the crate to P2, while P1 stays unladen');
+  assert.equal((await snapshot()).actors.find(actor => actor.id === settled.selected[0]).carrying, null);
+  await page.evaluate(() => { navigator.getGamepads()[1].buttons[0] = {pressed: false, value: 0}; });
   await page.evaluate(() => { window.deckPad(0, true); window.deckPad(1, false); });
   await page.waitForFunction(() => window.BCMCalicoLivingQA().actors.every(actor => !actor.moving));
   await page.evaluate(() => { navigator.getGamepads()[0].buttons[2] = {pressed: true, value: 1}; });
@@ -64,7 +88,7 @@ try {
   await page.waitForFunction(() => window.BCMCalicoLivingQA?.()?.actors.length >= 2);
   assert.deepEqual((await snapshot()).selected, settled.selected, 'Reboarding the same ship restores both crew assignments');
   assert.deepEqual(errors, []);
-  console.log('PASS living Calico deck: two independent crew members keep their roles on the P2 hold round trip');
+  console.log('PASS living Calico deck: P2 carries a crate and both crew assignments survive the hold and reboarding');
 } finally {
   await browser.close();
 }
