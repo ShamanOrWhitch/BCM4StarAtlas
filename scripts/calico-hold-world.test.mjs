@@ -41,3 +41,11 @@ test("deck builds draw the same model the hold shows",()=>{
   assert.match(voyage,/function syncSiteModel\(v\)\{\s*const def=builds\.CATALOG\[v\.s\.type\],file=deck\.buildPropFile\?\.\(v\.s,def\.growSeconds\)/);
   assert.match(voyage,/syncSiteModel\(v\);/);
 });
+
+test("the hero enters the hold as its deck race model",()=>{
+  const voyage=readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8");
+  const hold=readFileSync(new URL("../mini-sim/assets/js/hull-dive.js",import.meta.url),"utf8");
+  assert.match(voyage,/return \{props,sites,crew,hero:heroModel\};/);
+  assert.match(hold,/const heroModel=fromCalico\?entry\.world\?\.hero:null;/);
+  assert.match(hold,/if\(index===0&&poseHeroModel\(player,dt\)\)return;/);
+});

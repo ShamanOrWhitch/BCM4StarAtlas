@@ -934,6 +934,8 @@
       }
       view.appendChild(renderer.domElement);
       const cabinLight=new THREE.AmbientLight(0xffffff,0.85);scene.add(cabinLight);root._cabinLight=cabinLight;
+      // Key light from the front-left so Crew models and props read as volumes (race, clothes), not flat silhouettes.
+      if(fromCalico){const keyLight=new THREE.DirectionalLight(0xfff1dc,.9);keyLight.position.set(-3,5,8);scene.add(keyLight);}
       const hullTexture = makeHullSideTexture(THREE, en);
       const hullMaterial = new THREE.MeshStandardMaterial({ map: hullTexture, color: 0xffffff, metalness: 0.42, roughness: 0.5 });
       const plateMaterials = { floor: hullMaterial.clone(), wall: hullMaterial, trim: hullMaterial.clone() };
@@ -1055,7 +1057,7 @@
         for(const p of world.props||[])place(p.url,p.x,.45,"hold-prop:"+p.kind);
         for(const s of world.sites||[])place(s.url,s.x,.55,"hold-build:"+s.type,{ghost:s.status!=="built"});
         for(const c of world.crew||[])place(c.url,c.x,.75,"hold-crew:"+c.id,{height:1.42*(c.height||1.78)/1.78,lit:true});
-        window.BCMHullDive.worldState=()=>({props:(world.props||[]).length,sites:(world.sites||[]).length,crew:(world.crew||[]).length,
+        window.BCMHullDive.worldState=()=>({hero:!!players[0].model,props:(world.props||[]).length,sites:(world.sites||[]).length,crew:(world.crew||[]).length,
           drawn:scene.children.filter(o=>/^hold-(prop|build|crew):/.test(o.name)).map(o=>o.name)});
       }
 
@@ -1265,6 +1267,41 @@
           addCrewSprite(player, index, fallback);
         }
       });
+      // Owner 17.12: the hero in the hold is the same race model as on the deck, not a flat cut-out.
+      // The sprite stays only until the model arrives (or if it fails); legs follow the shared Crew rig.
+      const heroModel=fromCalico?entry.world?.hero:null;
+      if(heroModel?.url&&THREE.GLTFLoader){
+        new THREE.GLTFLoader().loadAsync(heroModel.url).then(g=>{
+          if(closed||!scene)return;
+          const body=g.scene,box=new THREE.Box3().setFromObject(body),size=box.getSize(new THREE.Vector3()),mid=box.getCenter(new THREE.Vector3());
+          if(!(size.y>0))return;
+          body.position.set(-mid.x,-box.min.y,-mid.z);
+          const turn=new THREE.Group(),pivot=new THREE.Group();turn.add(body);pivot.add(turn);
+          pivot.scale.setScalar(1.42*(heroModel.height||1.78)/1.78/size.y);pivot.name="hold-hero-model";
+          body.traverse(o=>{if(o.isMesh&&o.material){o.material=o.material.clone();if(o.material.emissive){o.material.emissive.copy(o.material.color||new THREE.Color(0xffffff)).multiplyScalar(.3);if(o.material.map)o.material.emissiveMap=o.material.map;}o.renderOrder=21;}});
+          const joints=[];
+          for(const side of ["L","R"])for(const kind of ["thigh","shin","foot","upper_arm","forearm","hand"]){const node=body.getObjectByName(kind+"_"+side);if(node)joints.push({node,kind,side,rest:node.rotation.x});}
+          scene.add(pivot);
+          const p=players[0];p.model={pivot,turn,joints,phase:0,stride:0,lastX:p.x,profile:window.BCMCrewRig?.rigProfile?.(heroModel.species,heroModel.sex)};
+        }).catch(()=>{});
+      }
+      function poseHeroModel(p,dt){
+        const m=p.model;if(!m)return false;
+        if(p.sprite)p.sprite.visible=false;for(const l of p.legs||[])l.visible=false;
+        const moving=Math.abs(p.x-m.lastX)>1e-4;m.lastX=p.x;
+        m.pivot.position.set(p.x,p.y-.34,.82);
+        const target=(p.facing<0?-1:1)*Math.PI/2;m.turn.rotation.y+=(target-m.turn.rotation.y)*Math.min(1,dt*12);
+        m.stride+=(Number(moving)-m.stride)*Math.min(1,dt*12);
+        const rig=window.BCMCrewRig;
+        if(rig?.stepPhase&&rig.walkPose){
+          m.phase=rig.stepPhase(m.phase,dt,m.profile,Number(moving));const q=rig.walkPose(m.phase,m.profile)||{};
+          for(const j of m.joints){const L=j.side==="L";
+            const a=j.kind==="thigh"?(L?q.hipL:q.hipR):j.kind==="shin"?(L?q.kneeL:q.kneeR):j.kind==="foot"?-(L?q.footL:q.footR):
+              j.kind==="upper_arm"?(L?q.armL:q.armR):j.kind==="forearm"?-Math.abs(L?q.armL||0:q.armR||0)*.65:0;
+            j.node.rotation.x=j.rest-(Number(a)||0)*m.stride;}
+        }
+        return true;
+      }
       if(sharedCargo){
         const cargoModels=new Map();
         const shapes=new Map(),colors={crate:0xa39472,scrap:0x91a4ab,ore:0x9b72d7,food:0xcda54f,water:0x61bde7};
@@ -1692,6 +1729,7 @@
         const visual=holdCrewVisualState(player,visualBefore[index],dt,water[roomAt(player.x)],activities.get(index),towing.has(index)||!!(sharedCargo&&index===0&&sharedCargo.view().some(i=>i.carried)));
         player.facing=visual.facing;
         const crewCore=window.BCMCrewCore;
+        if(index===0&&poseHeroModel(player,dt))return;
         if(!player.sprite)return;
         if(crewCore?.applyCrewFigure){
           crewCore.applyCrewFigure(THREE,player.sprite,player.legs,{...visual,crew:player.crew,index},dt,{

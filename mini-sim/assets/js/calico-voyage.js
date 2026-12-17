@@ -1724,7 +1724,10 @@
           const prof=voyageCrewProfile(session.shipId,a.index,selection),spec=voyageCrewModel(prof?.species||prof?.spec||"human");
           return {id:a.id,name:models.get(a.id)?.label.textContent||a.id,url:new URL("../mesh/characters 3d/"+spec.file,voyageScriptURL).href,height:spec.height,x:H(a.cell)};
         }).filter(c=>Number.isFinite(c.x));
-        return {props,sites,crew};
+        // The hero walks into the hold as the same race model it is on the deck.
+        const hp=voyageCrewProfile(session.shipId,hero.index,selection),hs=hp?.species||hp?.spec||"human",hspec=voyageCrewModel(hs);
+        const heroModel={url:new URL("../mesh/characters 3d/"+hspec.file,voyageScriptURL).href,height:hspec.height,species:hs,sex:hp?.sex||null};
+        return {props,sites,crew,hero:heroModel};
       }
       function enterSide(actor,index,allowHealthy){
         const damage=window.BCMCalicoVoyageHost?.damage(session.shipId),profile=voyageCrewProfile(session.shipId,actor.index,selection);
