@@ -90,3 +90,17 @@ test("V1: both visible turns paint exactly 50% once, including missed frames; re
   assert.equal(T.sampleRenderedTurn(T.track(p,100,{reduced:true}),100).done,true);
  }
 });
+
+test("C5: Warp menu consumes B for its closing frame; only a fresh B belongs to strategy",()=>{
+ const source=readFileSync(new URL("../mini-sim/assets/js/mini-sim.js",import.meta.url),"utf8");
+ const from=source.indexOf("  function tacticalPoll("),to=source.indexOf("  function tacticalRender(",from);
+ const tactics={active:false,padB:false,button:null};let pressed=-1,toggles=0;
+ const navigator={getGamepads:()=>[{connected:true,buttons:Array.from({length:17},(_,i)=>({pressed:i===pressed,value:Number(i===pressed)}))}]};
+ const document={querySelector:()=>null};
+ const poll=new Function("navigator","document","tactics","tacticalToggle",source.slice(from,to)+"\nreturn tacticalPoll;")(navigator,document,tactics,()=>toggles++);
+ pressed=1;poll(.016,1,true);assert.equal(toggles,0);assert.equal(tactics.padB,true);
+ poll(.016,2,false);assert.equal(toggles,0,"held B after closing Warp");
+ pressed=-1;poll(.016,3,false);assert.equal(tactics.padB,false);
+ pressed=1;poll(.016,4,false);assert.equal(toggles,1,"fresh B toggles strategy");
+ assert.match(source,/const menuOwnsPad=pollGamepadMenu\(\);[\s\S]*?tacticalPoll\(dt,now,menuOwnsPad\);/);
+});

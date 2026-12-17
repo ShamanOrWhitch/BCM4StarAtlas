@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.496",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.497",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.496",
+      title: "SPACE LABYRINTH — 0.17.497",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -6675,13 +6675,13 @@
     const fleet=tacticalFleetSelection();
     tacticalPoint(p.x,p.z,fleet?fleet.pivot.position.y:ship.position.y,false,append);
   }
-  function tacticalPoll(dt,now) {
+  function tacticalPoll(dt,now,menuOwnsPad=false) {
     let gp=null;
     try{gp=Array.from(navigator.getGamepads?.()||[]).find(g=>g&&g.connected);}catch(e){}
     const on=n=>!!(gp?.buttons?.[n]?.pressed||gp?.buttons?.[n]?.value>.5), a=on(0), b=on(1), x=on(2), y=on(3), l3=on(10), rt=on(7);
     // Consume edges while Calico owns input; preserve tactical selection and
     // route, rather than closing strategy because its flight clock is paused.
-    if(document.querySelector?.("dialog[data-calico-deck][open], [data-bcm-deck-underlay]")){
+    if(menuOwnsPad||document.querySelector?.("dialog[data-calico-deck][open], [data-bcm-deck-underlay]")){
       tactics.padA=a;tactics.padB=b;tactics.padX=x;tactics.padY=y;tactics.padL3=l3;tactics.padRT=rt;return;
     }
     if(tactics.active&&y&&!tactics.padY){
@@ -7098,10 +7098,12 @@
     window.BCMInputDevice?.now();
     updateBacksideVisibility();
     updateBacksideCamouflage(now);
-    pollGamepadMenu();
+    // Warp Back can close its menu synchronously. Retain ownership for
+    // this frame so the same B edge cannot also toggle strategy.
+    const menuOwnsPad=pollGamepadMenu();
     const dt = Math.max(0,Math.min((now - last) / 1000, 0.033));
     last = now;
-    tacticalPoll(dt,now);
+    tacticalPoll(dt,now,menuOwnsPad);
     if (running && !settings.open) {
       try { updatePhysics(dt); } catch (err) {
         setStatus("LOOP ERR " + (err && err.message ? err.message : "pad"));
@@ -8903,7 +8905,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.496") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.497") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

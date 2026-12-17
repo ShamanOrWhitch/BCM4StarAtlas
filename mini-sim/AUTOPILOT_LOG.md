@@ -974,3 +974,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 17.12 06:40 liaison: GPT сдал 0.17.491 8b698ae9, .492 ee473c62, .493 7c26a673 (37/37 локально, CI .479 15/23); главная сессия .494 d7d4952b. Отправлено колесо (6.2 Sol · Средний): хвосты — PNG середины V1, C5/T4 телефон/геймпад, браузерная приёмка .485–.493, Tower→First Planet, CI .479; далее спицы §4; hull-dive.js не трогать.
 
 - 2026-12-17 — Dr GPT — 0.17.496 Tower → First Planet standalone: .479 artifact 17080751739 reports ready/play and zero Start controls despite RAF predicate timeout. Poll DOM at 150 ms rather than RAF, keep 20s deadline, real readiness, all hidden/accessibility assertions and full round trip. Fresh Chromium pending.
+
+- 2026-12-17 — Dr GPT — 0.17.497 C5 gamepad: menu owns its closing frame, preventing Warp B from also toggling tactics; held B remains consumed, fresh B works. .482 entry failed at hidden strategy button. Added executable edge regression and real cockpit screenshot/assertion. Browser pending.

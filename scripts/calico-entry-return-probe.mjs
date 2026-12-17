@@ -61,6 +61,8 @@ try{
  await leave();await page.locator('[data-calico-entry="warp"]:visible').waitFor();assert.deepEqual(await warpState(),map);await shot("03-warp-return");
  if(gamepad)await press(1);else await tap(page.locator("[data-warp-close]"));
  await page.waitForFunction(()=>window.BCMDeepSpaceWarpState().overlayHidden);
+ assert.equal((await strategyState()).active,false,"Warp Back must not also enter strategy on the same gamepad edge");
+ await shot("03b-flight-after-warp");
  report.stage="strategy";
  if(gamepad)await press(1);else if(phone)await tap(page.locator("[data-tactical-toggle]"));else await page.keyboard.press("m");
  await page.locator('[data-calico-entry="strategy"]').waitFor();
