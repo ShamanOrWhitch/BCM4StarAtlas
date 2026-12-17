@@ -203,6 +203,23 @@
   function open(onClose,entry=null) {
     if (document.getElementById("bcm-hull-dive")) return;
     const fromCalico=!!entry,sharedCargo=entry?.cargo||null;
+    // Owner 17.12: the hold is a cut through one side of the ship; a corridor hatch takes you to the other side.
+    const sideRef=fromCalico?(entry.sideRef||{value:"port"}):null;
+    const holdSide=()=>sideRef?.value||null;
+    const SIDE_HATCH_X=[-3.6,1.35,4.75];
+    const partOnSide=p=>!fromCalico||!p||!(window.BCMCalicoDeckCore?.SYSTEM_SIDE?.[p.id])||window.BCMCalicoDeckCore.SYSTEM_SIDE[p.id]===holdSide();
+    // Through the hatch: the other side's rooms, objects and systems; a short dark blink is the turn.
+    function flipSide(){
+      if(!sideRef)return;
+      sideRef.value=sideRef.value==="port"?"starboard":"port";
+      root._dressSide?.();
+      for(const o of root._sideObjects||[])o.visible=!o.userData.side||o.userData.side===sideRef.value;
+      cargoSync?.();
+      const v=root.querySelector("[data-hull-view]")||root;
+      if(v.animate)v.animate([{filter:"brightness(.15)"},{filter:"brightness(1)"}],{duration:320,easing:"ease-out"});
+    }
+    globalThis.BCMHoldSide=fromCalico?{side:holdSide,ok:partOnSide,
+      hatch:(player,pointX)=>{if(!SIDE_HATCH_X.some(x=>Math.abs(x-player.x)<.3&&(pointX===null||Math.abs(x-pointX)<.3))||player.y>=floor+.6)return false;flipSide();return true;}}:null;
     if(fromCalico&&(!Number.isInteger(entry.room)||!rooms[entry.room]||
       entry.shipId!==core()?.shipInfo?.().id||!window.BCMCalicoVoyageCore?.rosterFor(entry.shipId).some(r=>r.id===entry.crewId)))return;
     const THREE = window.THREE;
@@ -337,7 +354,7 @@
       const transition=fromCalico&&window.BCMSceneTransition;
       let outgoing=null;
       if(transition&&renderer){root._paint?.();outgoing=transition.capture(renderer.domElement);}
-      closed = true;
+      closed = true;if(globalThis.BCMHoldSide?.side===holdSide)globalThis.BCMHoldSide=null;
       stopExitHint?.();
       players.forEach(player=>player.survival?.release());
       core()?.save?.();
@@ -386,7 +403,7 @@
       root.remove();
       window.BCMHullDive.cargoState=()=>[];window.BCMHullDive.cargoScreen=()=>null;
       window.BCMHullHelmState = { engaged: false, thrust: 0, yaw: 0 };
-      if (typeof onClose === "function") onClose(fromCalico?{shipId:entry.shipId,crewId:entry.crewId,room:roomAt(players[0].x),x:players[0].x,cargoMoved:cargoMoved||Math.abs(players[0].x-cargoStartX)>.2}:undefined);
+      if (typeof onClose === "function") onClose(fromCalico?{shipId:entry.shipId,crewId:entry.crewId,side:holdSide(),room:roomAt(players[0].x),x:players[0].x,cargoMoved:cargoMoved||Math.abs(players[0].x-cargoStartX)>.2}:undefined);
       if(outgoing&&document.querySelector?.("dialog[data-calico-deck][open]"))transition.reveal(outgoing,say("Палуба","Deck"));
     }
     exitButton.addEventListener("click", finish);
@@ -523,6 +540,7 @@
       { id: "gun", x0: -0.55, x1: 0.65, at: 0.15, name: say("ОРУДИЕ", "GUN") },
       { id: "shields", x0: 1.0, x1: 1.9, at: 1.35, name: say("ЩИТЫ", "SHIELDS") },
     ];
+    if(fromCalico){const D0=core();for(const st of STATIONS){const p=D0?.part(st.id);if(!p)continue;const half=st.id==="radar"?.28:st.id==="helm"?.45:.5;st.at=p.x;st.x0=p.x-half;st.x1=p.x+half;}}
     const partner = players[1];
     const partnerStation = { navigator: "radar", weapons: "gun" }[partner?.crew?.shipDuty];
     if (partnerStation) partner.x = STATIONS.find((station) => station.id === partnerStation).at;
@@ -559,6 +577,7 @@
     function localControl(player,index,pointX=null,stationId=null) {
       const D=core();
       if(!D||!player||player.recovering||player.survival?.read()?.incapacitated||helmOwner===index||postOf(index))return false;
+      if(!stationId&&globalThis.BCMHoldSide?.hatch?.(player,pointX))return true;
       const nearDoor=D.DOOR_X.findIndex(x=>Math.abs(x-player.x)<.55&&(pointX===null||Math.abs(x-pointX)<.4));
       if(!stationId&&nearDoor>=0){
         const closing=D.ship().bulkheads[nearDoor].open;
@@ -578,7 +597,7 @@
         notifyStatus(say("Вентиляция отсека: ","Room ventilation: ")+(open?say("ОТКРЫТА","OPEN"):say("ЗАКРЫТА","CLOSED")),1800);return true;
       }
       for(const p of D.ship().parts){
-        if((stationId&&p.id!==stationId)||p.kind!=="system"||!D.breakerStatus?.(p.id)?.tripped)continue;
+        if((stationId&&p.id!==stationId)||p.kind!=="system"||!D.breakerStatus?.(p.id)?.tripped||globalThis.BCMHoldSide?.ok?.(p)===false)continue;
         if(Math.abs(p.x-player.x)>=.4||(pointX!==null&&Math.abs(pointX-p.x)>=.38)||!D.canReach(p,player.x,player.y))continue;
         const ok=D.resetBreaker(p.id);
         notifyStatus(ok?say("Автомат включён: ","Breaker reset: ")+p.name:
@@ -588,7 +607,7 @@
       if(stationId)return false;
       for(const id of ["pump","life"]){
         const part=D.part(id);
-        if(Math.abs(part.x-player.x)<.4&&(pointX===null||Math.abs(pointX-part.x)<.38)){
+        if(globalThis.BCMHoldSide?.ok?.(part)!==false&&Math.abs(part.x-player.x)<.4&&(pointX===null||Math.abs(pointX-part.x)<.38)){
           const on=!D.ship().equipment[id];D.setEquipment(id,on);
           notifyStatus((id==="pump"?say("Насос","Pump"):say("Жизнеобеспечение","Life support"))+" · "+(on?say("ВКЛ","ON"):say("ВЫКЛ","OFF")),1800);
           return true;
@@ -880,6 +899,7 @@
       });
       PLACE.forEach((p) => {
         if (calicoSystems.has(p.role)) return;
+        if (fromCalico && D && D.part(p.role)) p = { ...p, x: D.part(p.role).x };
         const pick = K.pick(name, p.role);
         if (pick) put(p.role, pick.kit, pick.i, p.x, floor - 0.02, p.w, 1.9, 0.55);
       });
@@ -963,7 +983,7 @@
       // Calico. Dress its visible wall and floor bands with the same tiles.
       // No change to physics bounds, stations, breach or collision geometry.
       const sharedDeck=window.BCMCalicoDeckCore;
-      if(sharedDeck&&holdScriptURL&&THREE.TextureLoader){
+      if(sharedDeck&&holdScriptURL&&THREE.TextureLoader&&!fromCalico){
         const loader=new THREE.TextureLoader();
         const loadTile=(key,mat,repeatX)=>loader.load(new URL("../textures/deck/"+key+".webp",holdScriptURL).href,tex=>{
           if(closed){tex.dispose();return;}
@@ -1019,20 +1039,43 @@
           const glow=new THREE.Mesh(new THREE.CircleGeometry(.3,16),new THREE.MeshBasicMaterial({color:0x66d9ff,transparent:true,opacity:.85}));
           glow.rotation.y=Math.PI/2;glow.position.set(7.67,y,-.45);scene.add(glow);
         }
-        // Per-room light and nameplate, from the shared room map (T1).
-        const D=window.BCMCalicoDeckCore;if(!D)return;
-        const tint={bridge:0x7fc8ff,medbay:0x8ff0e0,turret:0xffb45a,workshop:0xff9a50,cargo:0xffd28a,power:0xff6a3a,corridor:0xcfe0ea};
-                rooms.forEach((r,i)=>{
-          const section=D.holdDressing(i);if(!section)return;
-          const width=(r.x1-r.x0)/section.rooms.length;
-          section.rooms.forEach((room,n)=>{
-            const x=r.x0+(n+.5)*width,color=tint[room]||tint.corridor;
-            const pool=new THREE.Mesh(new THREE.PlaneGeometry(width*.96,ceil-floor-.1),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.11,blending:THREE.AdditiveBlending,depthWrite:false}));
-            pool.position.set(x,(ceil+floor)/2,.26);scene.add(pool);
-
-          });
-        });
       })();
+
+      // The rooms of the side we stand on, at their real places along the hull (deck y → side x), each in its own
+      // tiles and light; corridor stretches carry a hatch to the other side.
+      const sideGroup=new THREE.Group();sideGroup.name="hold-side";scene.add(sideGroup);
+      const tileCache=new Map();
+      const tile=(key,repeatX)=>{
+        const mat=new THREE.MeshBasicMaterial({color:0x2b3640});
+        if(holdScriptURL&&THREE.TextureLoader){
+          if(!tileCache.has(key))tileCache.set(key,new Promise(done=>new THREE.TextureLoader().load(new URL("../textures/deck/"+key+".webp",holdScriptURL).href,done,undefined,()=>done(null))));
+          tileCache.get(key).then(src=>{if(!src||closed)return;const tex=src.clone();tex.needsUpdate=true;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(repeatX,1);
+            if(THREE.SRGBColorSpace!==undefined)tex.colorSpace=THREE.SRGBColorSpace;else if(THREE.sRGBEncoding!==undefined)tex.encoding=THREE.sRGBEncoding;
+            mat.map=tex;mat.color.setHex(0xffffff);mat.needsUpdate=true;});
+        }
+        return mat;
+      };
+      const tint={bridge:0x7fc8ff,medbay:0x8ff0e0,turret:0xffb45a,workshop:0xff9a50,cargo:0xffd28a,power:0xff6a3a,corridor:0x9fb3c2};
+      function dressSide(){
+        const D=window.BCMCalicoDeckCore,side=holdSide();if(!D||!side)return;
+        for(const o of [...sideGroup.children]){sideGroup.remove(o);o.geometry?.dispose();o.material?.map?.dispose?.();o.material?.dispose?.();}
+        for(const seg of D.HOLD_SIDES[side]){
+          const x0=D.holdY(seg.y0),x1=D.holdY(seg.y1),w=x1-x0,x=(x0+x1)/2,spec=D.roomDressing(seg.room);
+          const wall=new THREE.Mesh(new THREE.PlaneGeometry(w,2.24),tile(spec.wall,Math.max(1,Math.round(w))));wall.position.set(x,-.05,.215);sideGroup.add(wall);
+          const strip=new THREE.Mesh(new THREE.PlaneGeometry(w,.55),tile(spec.floor,Math.max(1,Math.round(w))));strip.position.set(x,floor+.05,.23);sideGroup.add(strip);
+          const pool=new THREE.Mesh(new THREE.PlaneGeometry(w*.98,ceil-floor-.1),new THREE.MeshBasicMaterial({color:tint[seg.room]||tint.corridor,transparent:true,opacity:seg.room==="corridor"?.05:.11,blending:THREE.AdditiveBlending,depthWrite:false}));
+          pool.position.set(x,(ceil+floor)/2,.26);sideGroup.add(pool);
+          // Room edges: a dark frame, so rooms read as rooms and the corridor as a passage between them.
+          for(const ex of [x0,x1]){const post=new THREE.Mesh(new THREE.PlaneGeometry(.06,2.3),new THREE.MeshBasicMaterial({color:0x0c1319}));post.position.set(ex,-.05,.24);sideGroup.add(post);}
+        }
+        // Hatches to the other side: a round door with a lit rim in each corridor stretch.
+        for(const hx of SIDE_HATCH_X){
+          const frame=new THREE.Mesh(new THREE.CircleGeometry(.42,28),new THREE.MeshBasicMaterial({color:0x1a242c}));frame.position.set(hx,floor+.72,.25);sideGroup.add(frame);
+          const rim=new THREE.Mesh(new THREE.RingGeometry(.38,.44,28),new THREE.MeshBasicMaterial({color:side==="port"?0x6fd6ff:0xffc76a}));rim.position.set(hx,floor+.72,.255);rim.name="hold-hatch";sideGroup.add(rim);
+          const wheel=new THREE.Mesh(new THREE.TorusGeometry(.16,.03,6,18),new THREE.MeshBasicMaterial({color:0x8ea3b1}));wheel.position.set(hx,floor+.72,.26);sideGroup.add(wheel);
+        }
+      }
+      if(fromCalico){dressSide();root._dressSide=dressSide;}
 
       // One ship, two angles (owner 17.12): what stands on the Calico deck stands here too, at the same
       // place along the hull — room furniture, builds (blueprints as blue ghosts) and the other Crew in
@@ -1041,7 +1084,8 @@
       if(world&&THREE.GLTFLoader){
         const gl=new THREE.GLTFLoader(),cache=new Map(),scale=1.42/1.78;
         const model=url=>{if(!cache.has(url))cache.set(url,gl.loadAsync(url).then(g=>g.scene));return cache.get(url);};
-        const place=(url,x,z,name,{height=null,ghost=false,lit=false}={})=>model(url).then(src=>{if(closed)return;
+        const sideObjects=[];
+        const place=(url,x,z,name,{height=null,ghost=false,lit=false,side=null}={})=>model(url).then(src=>{if(closed)return;
           if(closed)return;
           const body=src.clone(true),box=new THREE.Box3().setFromObject(body),size=box.getSize(new THREE.Vector3()),mid=box.getCenter(new THREE.Vector3());
           body.position.set(-mid.x,-box.min.y,-mid.z);
@@ -1051,12 +1095,13 @@
           // The hold is lit for its own cabin; Crew models get a self-light so race and clothes read, not a black silhouette.
           if(lit)g.traverse(o=>{if(o.isMesh&&o.material){o.material=o.material.clone();if(o.material.emissive){o.material.emissive.copy(o.material.color||new THREE.Color(0xffffff)).multiplyScalar(.3);if(o.material.map)o.material.emissiveMap=o.material.map;}}});
           if(ghost)g.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=true;o.material.opacity=.38;o.material.depthWrite=false;o.material.color?.setHex(0x58bbd2);}});
+          g.userData.side=side;g.visible=!side||side===holdSide();sideObjects.push(g);
           scene.add(g);return g;
         }).catch(()=>{});
         const partX=id=>core()?.ship?.().parts?.find(q=>q.id===id)?.x;
         for(const p of world.props||[]){
           const sx=p.system?partX(p.system):null;
-          place(p.url,Number.isFinite(sx)?sx:p.x,.45,"hold-prop:"+p.kind).then(g=>{
+          place(p.url,Number.isFinite(sx)?sx:p.x,.45,"hold-prop:"+p.kind,{side:p.side||null}).then(g=>{
             if(!p.system||!g)return;
             g.traverse(o=>{if(o.isMesh&&o.material){o.material=o.material.clone();o.userData.baseEmissive=o.material.emissive?.clone();}});
             systemModels.set(p.system,g);
@@ -1065,9 +1110,10 @@
             if(kitSprites[p.system])kitSprites[p.system].visible=false;
           });
         }
-        for(const s of world.sites||[])place(s.url,s.x,.55,"hold-build:"+s.type,{ghost:s.status!=="built"});
-        for(const c of world.crew||[])place(c.url,c.x,.75,"hold-crew:"+c.id,{height:1.42*(c.height||1.78)/1.78,lit:true});
-        window.BCMHullDive.worldState=()=>({hero:!!players[0].model,props:(world.props||[]).length,sites:(world.sites||[]).length,crew:(world.crew||[]).length,
+        for(const s of world.sites||[])place(s.url,s.x,.55,"hold-build:"+s.type,{ghost:s.status!=="built",side:s.side||null});
+        for(const c of world.crew||[])place(c.url,c.x,.75,"hold-crew:"+c.id,{height:1.42*(c.height||1.78)/1.78,lit:true,side:c.side||null});
+        root._sideObjects=sideObjects;
+        window.BCMHullDive.worldState=()=>({side:holdSide(),hero:!!players[0].model,props:(world.props||[]).length,sites:(world.sites||[]).length,crew:(world.crew||[]).length,
           drawn:scene.children.filter(o=>/^hold-(prop|build|crew):/.test(o.name)).map(o=>o.name)});
       }
 
@@ -1185,7 +1231,11 @@
         const D=core();if(!D)return;
         for(const p of D.ship().parts){
           if(p.kind!=="system")continue;
+          const here=partOnSide(p);
+          if(partMeshes[p.id])partMeshes[p.id].visible=here;
           const obj=systemObject(p.id);if(!obj)continue;
+          obj.visible=here;if(sparks.get(p.id))sparks.get(p.id).visible=false;
+          if(!here)continue;
           const k=Math.max(0,Math.min(1,p.condition/100)),tripped=!!D.breakerStatus?.(p.id)?.tripped;
           const off=(p.id==="pump"||p.id==="life")&&!D.ship().equipment?.[p.id];
           const blink=tripped?(Math.sin(now*.012)>0?1:.35):1,dim=off?.45:1;
@@ -1463,7 +1513,7 @@
           event.preventDefault();return;
         }
         // Pick the drawn part itself, not a different damaged part in the same room.
-        const target = D && D.ship().parts.filter(p => (p.condition < 100 || p.breach > 0) && partMeshes[p.id])
+        const target = D && D.ship().parts.filter(p => (p.condition < 100 || p.breach > 0) && partMeshes[p.id] && globalThis.BCMHoldSide?.ok?.(p)!==false)
           .map(p => ({ p, d: Math.hypot(point.x - partMeshes[p.id].position.x, point.y - partMeshes[p.id].position.y) }))
           .filter(t => t.d < 0.48).sort((a,b) => a.d - b.d)[0]?.p;
         const repairer = target ? players.findIndex((p,i) => !p.recovering && !p.survival?.read()?.incapacitated && i !== helmOwner && !postOf(i) && D.canReach(target, p.x, p.y)) : -1;
@@ -1755,6 +1805,7 @@
         let target = repairTargets[index] && D.part(repairTargets[index]);
         if (!D.canReach(target, player.x, player.y)) {
           target = D.partAt(player.x, player.y);
+          if (target && globalThis.BCMHoldSide?.ok?.(target)===false) target = null;
           repairTargets[index] = target?.id || null;
         }
         if (!target || (target.condition >= 100 && !target.breach)) {

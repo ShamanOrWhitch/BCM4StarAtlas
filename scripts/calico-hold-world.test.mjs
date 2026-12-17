@@ -49,3 +49,13 @@ test("the hero enters the hold as its deck race model",()=>{
   assert.match(hold,/const heroModel=fromCalico\?entry\.world\?\.hero:null;/);
   assert.match(hold,/if\(index===0&&poseHeroModel\(player,dt\)\)return;/);
 });
+
+test("the side view is a cut through one side: rooms in deck order, systems on their side",()=>{
+  const port=D.HOLD_SIDES.port.map(s=>s.room).filter(r=>r!=="corridor"),star=D.HOLD_SIDES.starboard.map(s=>s.room).filter(r=>r!=="corridor");
+  assert.deepEqual(port,["bridge","medbay","power","cargo"]);
+  assert.deepEqual(star,["bridge","turret","workshop","cargo"]);
+  for(const s of D.HOLD_SIDES.port)assert.ok(D.holdY(s.y0)<D.holdY(s.y1));
+  assert.ok(D.holdY(6.99)<-2&&D.holdY(7)>-2&&D.holdY(10.99)<2&&D.holdY(11)>2,"deck compartments meet the hold bulkheads");
+  assert.equal(D.holdSideOf({x:1,y:6}),"port");assert.equal(D.holdSideOf({x:9,y:6}),"starboard");assert.equal(D.holdSideOf({x:5,y:2}),null);
+  assert.equal(D.SYSTEM_SIDE.gun,"starboard");assert.equal(D.SYSTEM_SIDE.engine,"port");
+});

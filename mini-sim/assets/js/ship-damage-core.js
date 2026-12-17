@@ -225,6 +225,22 @@
     };
   }
 
+  // Owner 17.12: on the Calico the systems stand where their objects stand on the deck (deck y → side x):
+  // helm and radar on the bridge, gun in the turret room, shields in the workshop (starboard), pump in the medbay,
+  // engine (reactor) and life support (water barrel) in the power room (port). Other ships keep the generic layout.
+  var SHIP_LAYOUTS = {
+    "calico-evac": { helm:{x:-5.1,room:0}, radar:{x:-4.45,room:0}, gun:{x:-2.7,room:0}, pump:{x:-1.0,room:1},
+      shields:{x:3.2,room:2}, engine:{x:2.6,room:2}, life:{x:4.0,room:2} }
+  };
+  function applyLayout(s) {
+    var L = SHIP_LAYOUTS[s && s.shipId] || {};
+    s.parts.forEach(function (p) {
+      var def = PARTS.find(function (q) { return q.id === p.id; }), o = L[p.id];
+      if (!def) return;
+      p.x = o ? o.x : def.x; p.room = o ? o.room : def.room;
+    });
+  }
+  function layoutOf(id) { return SHIP_LAYOUTS[id] || null; }
   function damageKey(id) { return KEY + ":" + encodeURIComponent(id); }
   function load(key) {
     try {
@@ -258,6 +274,7 @@
       s.filterSeconds=clamp(num(saved?.filterSeconds,0),0,60);
       s.hits = num(saved && saved.hits, 0);
       s.shipId = typeof saved?.shipId === "string" ? saved.shipId : "";
+      applyLayout(s);
       s.parts.forEach(settle);
       return s;
     } catch (e) {
@@ -795,6 +812,7 @@
     }
     const changed = id && state.shipId !== id;
     if (id) state.shipId = id;
+    applyLayout(state);
     shipInfo = { id: id, name: String(info && info.name || ""), size: CLASS_HP[size] ? size : "small", hp: Math.max(0, num(info && info.hp, 0)),
       category: String(info && info.category || ""), holdKit: String(info && info.holdKit || "") };
     if (changed) save();
@@ -893,6 +911,7 @@
     POSTS: POSTS,
     save: save,
     reset: reset,
+    layoutOf: layoutOf,
     ROOMS: ROOMS
   };
 })(typeof window !== "undefined" ? window : globalThis);

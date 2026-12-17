@@ -1724,14 +1724,15 @@
       // each at its place along the hull (the same holdCellX as the cargo).
       function holdWorld(hero){
         const H=cargo.holdCellX,file=f=>new URL("../../"+f,voyageScriptURL).href;
-        const props=cargo.fixedProps.filter(p=>p.file).map(p=>({kind:p.kind,system:p.system||null,url:file(p.file),x:H(p)})).filter(p=>Number.isFinite(p.x));
+        const S=c=>deck.holdSideOf?.(c)||null;
+        const props=cargo.fixedProps.filter(p=>p.file).map(p=>({kind:p.kind,system:p.system||null,side:S(p),url:file(p.file),x:H(p)})).filter(p=>Number.isFinite(p.x));
         const sites=(grid?.sites||[]).map(s=>{
           const def=builds.CATALOG[s.type],name=deck.buildPropFile?.(s,def?.growSeconds);if(!def||!name)return null;
-          return {type:s.type,status:s.status,url:file(name),x:H({x:s.cell.x+Math.floor((def.width-1)/2),y:s.cell.y+Math.floor((def.height-1)/2)})};
+          return {type:s.type,status:s.status,side:S(s.cell),url:file(name),x:H({x:s.cell.x+Math.floor((def.width-1)/2),y:s.cell.y+Math.floor((def.height-1)/2)})};
         }).filter(s=>s&&Number.isFinite(s.x));
         const crew=actors.filter(a=>a!==hero&&a.cell).map(a=>{
           const prof=voyageCrewProfile(session.shipId,a.index,selection),spec=voyageCrewModel(prof?.species||prof?.spec||"human");
-          return {id:a.id,name:models.get(a.id)?.label.textContent||a.id,url:new URL("../mesh/characters 3d/"+spec.file,voyageScriptURL).href,height:spec.height,x:H(a.cell)};
+          return {id:a.id,side:S(a.cell),name:models.get(a.id)?.label.textContent||a.id,url:new URL("../mesh/characters 3d/"+spec.file,voyageScriptURL).href,height:spec.height,x:H(a.cell)};
         }).filter(c=>Number.isFinite(c.x));
         // The hero walks into the hold as the same race model it is on the deck.
         const hp=voyageCrewProfile(session.shipId,hero.index,selection),hs=hp?.species||hp?.spec||"human",hspec=voyageCrewModel(hs);
@@ -1739,9 +1740,11 @@
         return {props,sites,crew,hero:heroModel};
       }
       function enterSide(actor,index,allowHealthy){
+        // The hero enters the side of the ship they stand on; in the corridor or a centre room, the side they face.
+        const sideRef={value:deck.holdSideOf?.(actor.cell)||((actor.face?.[0]||0)>0?"starboard":"port")};
         const damage=window.BCMCalicoVoyageHost?.damage(session.shipId),profile=voyageCrewProfile(session.shipId,actor.index,selection);
         return hooks.hold?.({shipId:session.shipId,crewId:actor.id,profile,name:profile?.name||actor.id,room:index,
-          avatarCanvas:repairAvatar(actor),cargo:cargo.createHoldCargo(actor,items,transport,saveItems),
+          avatarCanvas:repairAvatar(actor),cargo:cargo.createHoldCargo(actor,items,transport,saveItems,()=>sideRef.value),sideRef,
           cargoEntry:allowHealthy&&!deck.compartmentDamage(damage,index)?.damaged,world:holdWorld(actor)});
       }
       onHoldResume=()=>{
@@ -2049,7 +2052,7 @@
       returnFromHold(result){
         const actor=actors?.find(a=>a.id===result.crewId);if(!actor)return;
         const blocked=c=>cargo.fixedBlocked(c)||builds.isOccupied(grid,c)||actors.some(a=>a!==actor&&a.cell.x===c.x&&a.cell.y===c.y);
-        const cell=(result.cargoMoved&&cargo.createHoldCargo(actor,items,transport).returnCell(result.x,blocked))||deck.holdReturnCell(result.room,actor.cell,blocked);
+        const cell=(result.cargoMoved&&cargo.createHoldCargo(actor,items,transport,()=>null,()=>result.side||null).returnCell(result.x,blocked))||deck.holdReturnCell(result.room,actor.cell,blocked);
         if(cell){actor.cell=cell;actor.x=cell.x;actor.y=cell.y;actor.path=[];actor.moving=false;if(cell.room)session.command(actor.id,cell.room);}
         returningHero=actor.id;
       }};

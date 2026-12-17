@@ -20,16 +20,17 @@
   // Stable one-dimensional side-view projection of the existing 2D deck.
   // Multiple transverse cells share a slice; nearest legal floor cell wins
   // on drop, never a new item or an independent stock counter.
+  // A deck cell's place along the side view: its y along the hull (D.holdY), spread a little across the width.
   function holdCellX(cell){
-    const room=D.compartment(D.walkCell(cell?.x,cell?.y));
-    if(room<0)return null;
-    const center=(room-1)*4,local=D.walkCell(cell.x,cell.y)?.room==="cargo"?((cell.x-3)*2+cell.y-16-4.5)*.34:(cell.x-5)*.34+((cell.y%3)-1)*.08;
-    return center+Math.max(-1.65,Math.min(1.65,local));
+    const c=D.walkCell(cell?.x,cell?.y);if(!c||D.compartment(c)<0)return null;
+    const x=D.holdY(c.y+.5)+(c.x-5)*.06,room=D.compartment(c);
+    const [lo,hi]=[[-6.1,-2.1],[-1.9,1.9],[2.1,6.1]][room];
+    return Math.max(lo,Math.min(hi,x));
   }
-  function createHoldCargo(actor,items,transport,save=()=>{}){
+  function createHoldCargo(actor,items,transport,save=()=>{},side=()=>null){
     const roomAt=x=>x < -2?0:x >= 2?2:1;
-    const roomCells=room=>D.WALK_CELLS.filter(c=>c.room&&!c.door&&D.compartment(c)===room);
-    const view=()=>items.filter(i=>i.carriedBy===null||i.carriedBy===actor.id).map(i=>({
+    const roomCells=room=>D.WALK_CELLS.filter(c=>c.room&&!c.door&&D.compartment(c)===room&&D.onHoldSide(c,side()));
+    const view=()=>items.filter(i=>i.carriedBy===actor.id||i.carriedBy===null&&D.onHoldSide(i.cell,side())).map(i=>({
       id:i.id,type:i.type,quantity:i.quantity,cell:i.cell&&{...i.cell},carried:i.carriedBy===actor.id,x:i.cell?holdCellX(i.cell):null
     }));
     const near=(x,room=roomAt(x))=>roomCells(room).sort((a,b)=>Math.abs(holdCellX(a)-x)-Math.abs(holdCellX(b)-x)||a.y-b.y||a.x-b.x);
@@ -43,7 +44,7 @@
         if(!I.drop(actor,c,transport.canDrop)){actor.cell=old;return null;}
         actor.x=c.x;actor.y=c.y;save();return {kind:"drop",id:item.id,cell:{...c}};
       }
-      const item=items.filter(i=>i.carriedBy===null&&(!requestedId||i.id===requestedId)&&D.compartment(D.walkCell(i.cell.x,i.cell.y))===room&&Math.abs(holdCellX(i.cell)-x)<=.65)
+      const item=items.filter(i=>i.carriedBy===null&&D.onHoldSide(i.cell,side())&&(!requestedId||i.id===requestedId)&&D.compartment(D.walkCell(i.cell.x,i.cell.y))===room&&Math.abs(holdCellX(i.cell)-x)<=.65)
         .sort((a,b)=>Math.abs(holdCellX(a.cell)-x)-Math.abs(holdCellX(b.cell)-x)||a.id.localeCompare(b.id))[0];
       if(!item)return null;
       const c=D.walkCell(item.cell.x,item.cell.y),old=actor.cell;actor.cell=c;

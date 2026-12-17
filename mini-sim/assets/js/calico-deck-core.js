@@ -152,6 +152,28 @@
     {id:"hold",ru:"Трюм · турель / мастерская / склад",en:"Hold · turret / workshop / cargo",rooms:["turret","workshop","cargo"]},
     {id:"stern",ru:"Корма · машинное отделение",en:"Stern · engineering",rooms:["power"]}
   ].map(s=>Object.freeze({...s,rooms:Object.freeze(s.rooms)})));
+  // Owner 17.12: the side view is a real cut through one side of the ship. Port (left of the corridor on the deck):
+  // bridge, medbay, power, cargo; starboard: bridge, turret, workshop, cargo. The deck's length (y) becomes the
+  // side view's x, with compartment borders kept where the damage model has its bulkheads (y 7 → x -2, y 11 → x 2).
+  const CENTER_ROOMS=Object.freeze(["bridge","cargo"]);
+  const HOLD_SIDES=Object.freeze(Object.fromEntries(["port","starboard"].map(side=>[side,Object.freeze([
+    ["bridge",1,4],["corridor",4,5],[side==="port"?"medbay":"turret",5,9],["corridor",9,11],
+    [side==="port"?"power":"workshop",11,15],["corridor",15,16],["cargo",16,18]
+  ].map(([room,y0,y1])=>Object.freeze({room,y0,y1})))])));
+  function holdY(y){
+    const v=Number(y);if(!Number.isFinite(v))return null;
+    if(v<7)return -6.2+(Math.max(1,v)-1)*(4.15/6);
+    if(v<11)return -1.95+(v-7)*(3.9/4);
+    return 2.05+(Math.min(18,v)-11)*(4.15/7);
+  }
+  function holdSideOf(cell){
+    const c=cell&&walkCell(cell.x,cell.y);if(!c)return null;
+    if(!c.room||CENTER_ROOMS.includes(c.room))return null;   // corridor and centre rooms are seen from both sides
+    return c.x<5?"port":"starboard";
+  }
+  function onHoldSide(cell,side){const s=holdSideOf(cell);return !side||!s||s===side;}
+  // Systems by side, from where their object stands on the deck; pump and shields have no deck object yet.
+  const SYSTEM_SIDE=Object.freeze({helm:null,radar:null,gun:"starboard",shields:"starboard",engine:"port",life:"port",pump:"port"});
   function holdDressing(index){return HOLD_SECTIONS[index]||null;}
   function roomDressing(room){return ROOM_DRESSING[room]||ROOM_DRESSING.corridor;}
   function roomTileUV(vertices,fit){
@@ -419,7 +441,7 @@
   function propScreenScale(height){return Math.max(1,22/Math.max(1,height));}
   root.BCMCalicoDeckCore = Object.freeze({
     DECK_FINISH,ROOM_DRESSING,HOLD_SECTIONS,holdDressing,roomDressing,roomTileUV,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,pressureArrow,
-    DECK_PROPS,DECK_PROP_FILES,BUILD_PROP_FILES,buildPropFile,CARGO_VISUALS,cargoVisual,propBlocked,livingCameraSpan,crewScreenScale,
+    HOLD_SIDES,holdY,holdSideOf,onHoldSide,SYSTEM_SIDE,DECK_PROPS,DECK_PROP_FILES,BUILD_PROP_FILES,buildPropFile,CARGO_VISUALS,cargoVisual,propBlocked,livingCameraSpan,crewScreenScale,
     WALK_W,WALK_H,WALK_ROOMS,WALK_DOORS,WALK_CELLS,walkCell,roomCell,compartment,compartmentDamage,holdReturnCell,hatchIndex,passageOpen,walkPath,createWalkCrew,followedActor,manualDirection,manualStep,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare
   });
