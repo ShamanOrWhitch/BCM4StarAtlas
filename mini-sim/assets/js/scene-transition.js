@@ -3,8 +3,9 @@
   "use strict";
   const duration=720,clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>x*x*(3-2*x);
   const views=Object.freeze({
-    deck:Object.freeze({x:0,y:32,z:16,zoom:1.45}),
-    room:Object.freeze({x:0,y:32,z:16,zoom:1.72}),
+    // Owner 17.12: a real isometric deck (45°), not a near top-down plan.
+    deck:Object.freeze({x:0,y:24,z:24,zoom:1.45}),
+    room:Object.freeze({x:0,y:24,z:24,zoom:1.72}),
     side:Object.freeze({x:34,y:5,z:0,zoom:2.1}),
     cockpit:Object.freeze({x:0,y:4,z:34,zoom:1.6})
   });

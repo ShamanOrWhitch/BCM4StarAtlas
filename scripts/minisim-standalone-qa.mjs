@@ -225,7 +225,7 @@ const server = calicoNetwork
   : createServer(serveFixture);
 await new Promise((resolveListen, reject) => {
   server.once("error", reject);
-  server.listen(0, "127.0.0.1", resolveListen);
+  server.listen(Number(process.env.MINISIM_QA_PORT) || 0, "127.0.0.1", resolveListen);
 });
 const origin = "http://127.0.0.1:" + server.address().port;
 const targetUrl = origin + "/";

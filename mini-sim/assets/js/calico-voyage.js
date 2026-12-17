@@ -1003,6 +1003,17 @@
     const hint=document.createElement("p");hint.className="calico-living-hint";
     const menu=document.createElement("button");menu.type="button";menu.dataset.calicoLivingMenu="";menu.textContent="Рейс / меню";menu.addEventListener("click",hooks.menu);
     const inventory=document.createElement("p");inventory.className="calico-living-stock";inventory.dataset.calicoLivingStock="";
+    // Owner 17.12: the deck said "navigator / pilot / medical" over Russian Crew. Post names come from the
+    // Mini-Sim post table; this table is only the fallback when the page has none.
+    // Deck camera offset: one source with the view-change tracks (scene-transition.js views.deck).
+    const deckView=()=>window.BCMSceneTransition?.views?.deck||{y:24,z:24};
+    const POST_RU={pilot:"Пилот",navigator:"Штурман",medical:"Медик",medic:"Медик",engineer:"Инженер",weapons:"Стрелок",gunner:"Стрелок",science:"Учёный",cargo:"Грузчик",captain:"Капитан"};
+    function voyageCrewLabel(profile,post,english,id){
+      if(profile?.name)return profile.name;
+      const named=host?.postLabel?.(post,english);if(named)return named;
+      if(!english&&POST_RU[post])return POST_RU[post];
+      return post||id;
+    }
     const buildNames={hydro_bed:"Грядка",water_filter:"Фильтр воды",workbench:"Верстак",bunk:"Койка",rack:"Стеллаж",turret_post:"Турельный пост"};
     const buildButton=document.createElement("button");buildButton.type="button";buildButton.dataset.calicoBuildToggle="";buildButton.textContent="Строить · Y";
     const buildMenu=document.createElement("div");buildMenu.className="calico-build-menu";buildMenu.hidden=true;
@@ -1325,7 +1336,7 @@
         const b=new T.Box3().setFromObject(body),s=b.getSize(new T.Vector3()),c=b.getCenter(new T.Vector3());
         if(!(s.y>0))throw Error("Crew GLB invalid");
         body.position.sub(new T.Vector3(c.x,b.min.y,c.z));mesh.scale.setScalar(1.55*spec.height/1.78/s.y);
-        const label=document.createElement("span");label.className="calico-crew-label";label.textContent=profile?.name||roster[actor.index]?.post||actor.id;viewport.append(label);
+        const label=document.createElement("span");label.className="calico-crew-label";label.textContent=voyageCrewLabel(profile,roster[actor.index]?.post,hooks.english?.(),actor.id);viewport.append(label);
         const joints=[];
         for(const side of ["L","R"])for(const kind of ["thigh","shin","foot","upper_arm","forearm","hand"]){
           const node=body.getObjectByName(kind+"_"+side);if(node)joints.push({node,kind,side,rest:node.rotation.x});
@@ -1349,6 +1360,8 @@
         controlButton.textContent=direct?"Герой · R3":"Колония · R3";
         controlButton.setAttribute("aria-pressed",String(direct));
         if(direct&&!selected[0])selected[0]=actors.find(a=>a.id!==selected[1])?.id??null;
+        // First screen = the hero walking (DESIGN_HOLD_CALICO §0): the camera follows from the first frame, not after the first step.
+        if(direct)followId=selected[0]||null;
         hint.textContent=direct?"WASD / стрелки / левый стик — ходьба. R3 — колония. Клик — приказ.":"Стик — курсор, A — приказ, B — отмена. R3 / WASD — герой.";
       }
       setDirect(true);controlButton.onclick=()=>{setDirect(!direct);canvas.focus({preventScroll:true});};
@@ -1375,7 +1388,7 @@
         if(!a)return;
         followId=a.id;
         if(manualActor!==a.id){repairOrder=null;construction.cancel(a);transport.cancel(a);manualActor=a.id;}
-        if(!a.moving&&transport.manualStep(a,x,y))status.textContent=a.id+" · прямое управление";
+        if(!a.moving&&transport.manualStep(a,x,y))status.textContent=(models.get(a.id)?.label.textContent||a.id)+" · прямое управление";
       }
       // A touch press takes one edge immediately; holding keeps walking.
       for(const [label,x,y] of [["↑",0,-1],["←",-1,0],["↓",0,1],["→",1,0]]){
@@ -1766,7 +1779,7 @@
           sw=w;sh=h;staticQA=null;renderer.setSize(w,h,false);
           const aspect=w/h,span=deck.livingCameraSpan(w,h,cellX*10,cellZ*19);baseSpan=span;
           camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
-          camera.position.set(originX,deckY+32,originZ+16);camera.lookAt(originX,deckY,originZ);camera.updateProjectionMatrix();camera.updateMatrixWorld();
+          camera.position.set(originX,deckY+deckView().y,originZ+deckView().z);camera.lookAt(originX,deckY,originZ);camera.updateProjectionMatrix();camera.updateMatrixWorld();
           // Keep the actual ground footprint out of walking lanes. If a
           // low prop reads too small on a narrow display, increase height,
           // rather than widening it into a door or another cell.
@@ -1869,7 +1882,7 @@
         const nx=cameraX+(target.x-cameraX)*ease,nz=cameraZ+(target.z-cameraZ)*ease,nZoom=cameraZoom+(zoom-cameraZoom)*ease;
         if(Math.abs(nx-cameraX)+Math.abs(nz-cameraZ)+Math.abs(nZoom-cameraZoom)>1e-5||cameraZoom!==nZoom){
           cameraX=nx;cameraZ=nz;cameraZoom=nZoom;
-          camera.position.set(cameraX,deckY+32,cameraZ+16);camera.lookAt(cameraX,deckY,cameraZ);
+          camera.position.set(cameraX,deckY+deckView().y,cameraZ+deckView().z);camera.lookAt(cameraX,deckY,cameraZ);
           const span=baseSpan/cameraZoom,aspect=w/h;camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
           camera.updateProjectionMatrix();camera.updateMatrixWorld();staticQA=null;
         }

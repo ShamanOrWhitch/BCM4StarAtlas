@@ -10,8 +10,8 @@ test("V1: transition data retains exact crew, location and arrival, and interpol
  const p=T.point(input);input.position.x=8;assert.equal(p.position.x,5);assert.equal(p.crewId,"pilot");assert.equal(p.arrival.x,-.2);
  const track=T.track(p,100);
  const start=T.sample(track,100),mid=T.sample(track,460),end=T.sample(track,820);
- assert.equal(start.x,0);assert.equal(start.y,32);assert.equal(start.zoom,1.45);
- assert.equal(mid.progress,.5);assert.equal(mid.x,17);assert.equal(mid.y,18.5);assert.equal(mid.done,false);
+ assert.equal(start.x,0);assert.equal(start.y,24);assert.equal(start.zoom,1.45);
+ assert.equal(mid.progress,.5);assert.equal(mid.x,17);assert.equal(mid.y,14.5);assert.equal(mid.done,false);
  assert.equal(end.x,34);assert.equal(end.y,5);assert.equal(end.zoom,2.1);assert.equal(end.done,true);
  assert.equal(T.sample(track,1e5).x,end.x);assert.equal(T.sample(track,-5).x,start.x);
 });
