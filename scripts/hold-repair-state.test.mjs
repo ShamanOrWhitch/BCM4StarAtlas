@@ -69,7 +69,7 @@ test("pointer conversion uses the live orthographic camera, not the old bounds",
 
 test("Hull Dive real input functions map solo and co-op pads, held repair, RT/X fire and Y reload",()=>{
   const src=read("hull-dive.js");
-  const start=src.indexOf("    function readAssignedGamepads()");
+  const start=src.indexOf("    function readAssignedGamepads(");
   const end=src.indexOf("    function makeHullSideTexture",start);
   assert.ok(start>=0&&end>start);
   const buttons=Array.from({length:17},()=>({pressed:false,value:0}));

@@ -689,11 +689,12 @@
       actionStatusUntil = performance.now() + (duration || 2200);
     }
 
-    function readAssignedGamepads() {
+    function readAssignedGamepads(padIndex=null) {
       try {
         const connected = navigator.getGamepads
           ? [...navigator.getGamepads()].filter((pad) => pad && pad.connected).sort((a, b) => a.index - b.index)
           : [];
+        if(Number.isInteger(padIndex))return [connected.find(pad=>pad.index===padIndex)||null,null];
         // A solo pilot keeps the flight controller even when the ship has a second berth.
         // Local multiplayer keeps its existing keyboard + pad or two-pad pairing.
         const soloPad = connected.length === 1 && typeof window !== "undefined" && window.BCMMiniSimSession?.mode === "single";
@@ -1645,11 +1646,12 @@
           smoke[i] = r.smoke || 0;
         });
       }
-      const assignedPads = readAssignedGamepads();
+      const assignedPads = readAssignedGamepads(entry?.padIndex);
       // Owner 07.12.2026: the hold closes on the gamepad with the same button that opens it (R3, button 11).
       // The press that opened the hold is still held on the first frames, so R3 counts only after a release.
       let r3Down = false;
-      try { r3Down = [...(navigator.getGamepads ? navigator.getGamepads() : [])].some((pad) => pad && pad.connected && pad.buttons && pad.buttons[11] && pad.buttons[11].pressed); } catch (e) { r3Down = false; }
+      if(Number.isInteger(entry?.padIndex))r3Down=!!assignedPads[0]?.buttons?.[11]?.pressed;
+      else try { r3Down = [...(navigator.getGamepads ? navigator.getGamepads() : [])].some((pad) => pad && pad.connected && pad.buttons && pad.buttons[11] && pad.buttons[11].pressed); } catch (e) { r3Down = false; }
       if (!r3Down) padExitArmed = true;
       else if (padExitArmed) { padClosedAt = performance.now(); finish(); return; }
       const inputs = players.map((player, index) => playerInput(index, assignedPads[index]));
