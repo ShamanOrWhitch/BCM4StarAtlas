@@ -30,12 +30,22 @@ try{
  for(const item of old.legacy.items){const n=current.saved.items.find(i=>i.id===item.id);assert.ok(n);assert.equal(n.quantity,item.quantity);if(item.cell)assert.deepEqual(n.cell,{x:item.cell.x,y:item.cell.y*3});}
  for(const s of old.legacy.sites){const n=current.saved.sites.find(i=>i.type===s.type);assert.ok(n);assert.equal(n.status,s.status);assert.equal(n.progress,s.progress);assert.equal(n.harvestCount,s.harvestCount);assert.deepEqual(n.crop,s.crop);assert.equal(n.cell.y,s.cell.y*3);}
  await page.locator("[data-calico-direct-toggle]").tap();await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.direct&&Math.abs(q.camera.zoom-1.35)<1e-6;});
- const cargoTarget=await page.evaluate(()=>{
+ const readCargoTarget=()=>page.evaluate(()=>{
   const deck=window.BCMCalicoLivingQA();
-  return deck.cells.find(c=>c.room==="cargo"&&c.x===5&&c.y===17*deck.rowScale)?.screen;
+  const target=deck.cells.find(c=>c.room==="cargo"&&c.x===5&&c.y===17*deck.rowScale)?.screen;
+  return {target,renderedWidth:document.querySelector("[data-calico-living-canvas]").width};
  });
+ const {target:cargoTarget,renderedWidth:portraitWidth}=await readCargoTarget();
  assert.ok(cargoTarget&&cargoTarget.x>=0&&cargoTarget.x<375&&cargoTarget.y>=0&&cargoTarget.y<812,`Cargo target visible in portrait overview: ${JSON.stringify(cargoTarget)}`);
  await page.screenshot({path:fileURLToPath(new URL("R1-phone-square-deck.png",out))});
+ const waitWidth=width=>page.waitForFunction(w=>document.querySelector("[data-calico-living-canvas]")?.width===w,width);
+ await page.setViewportSize({width:812,height:375});
+ await waitWidth(Math.round(portraitWidth*812/375));
+ await page.setViewportSize({width:375,height:812});
+ await waitWidth(portraitWidth);
+ const {target:rotatedTarget}=await readCargoTarget();
+ assert.ok(Math.hypot(rotatedTarget.x-cargoTarget.x,rotatedTarget.y-cargoTarget.y)<1,
+  `Portrait framing survives a rotation: ${JSON.stringify({before:cargoTarget,after:rotatedTarget})}`);
  await open();const repeated=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),old.key);assert.equal(repeated.rowScale,current.saved.rowScale);assert.deepEqual(repeated.items,current.saved.items,"second load must not move stock");assert.equal(repeated.sites.length,current.saved.sites.length);
  for(const site of current.saved.sites){const again=repeated.sites.find(s=>s.id===site.id);assert.ok(again);const {crop:a,...rest}=again,{crop:b,...prior}=site;assert.deepEqual(rest,prior,"second load must not remigrate building");if(b){assert.equal(a.seed,b.seed);assert.equal(a.watered,b.watered);assert.ok(a.elapsed>=b.elapsed&&a.carbon>=b.carbon,"crop carries forward active growth");}else assert.equal(a,null);}
  assert.deepEqual(errors,[]);Object.assign(report,{status:"PASS",fit:current.fit,cells:current.q.cells.length,paths:current.paths,stock:current.q.stock,migrated:current.saved,errors});

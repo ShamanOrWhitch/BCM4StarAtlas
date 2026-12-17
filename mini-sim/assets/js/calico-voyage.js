@@ -1982,7 +1982,8 @@
         if(document.hidden||held){last=0;return;}
         const elapsed=last?Math.max(0,(now-last)/1000):0,dt=Math.min(.1,elapsed);last=now;
         const w=viewport.clientWidth,h=viewport.clientHeight;if(!w||!h)return;
-        if(w!==sw||h!==sh){
+        const resized=w!==sw||h!==sh;
+        if(resized){
           sw=w;sh=h;staticQA=null;renderer.setSize(w,h,false);
           const aspect=w/h,span=deck.livingCameraSpan(w,h,cellX*10,cellZ*deck.WALK_H);baseSpan=span;
           camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
@@ -2148,7 +2149,7 @@
         const ease=hero?1-Math.exp(-dt*8):1,zoom=(hero?(door?.zoom??(room?1.72:1.45))*CLOSE:overviewZoom)*userZoom;
         const nx=cameraX+(target.x-cameraX)*ease,nz=cameraZ+(target.z-cameraZ)*ease,nZoom=cameraZoom+(zoom-cameraZoom)*ease;
         const turning=Math.abs(yawNow-(camera.userData.yaw??yawNow))>1e-6;camera.userData.yaw=yawNow;
-        if(turning||Math.abs(nx-cameraX)+Math.abs(nz-cameraZ)+Math.abs(nZoom-cameraZoom)>1e-5||cameraZoom!==nZoom){
+        if(resized||turning||Math.abs(nx-cameraX)+Math.abs(nz-cameraZ)+Math.abs(nZoom-cameraZoom)>1e-5||cameraZoom!==nZoom){
           cameraX=nx;cameraZ=nz;cameraZoom=nZoom;
           const view=deckView(),aspect=w/h;
           camera.position.set(cameraX+(view.x||0),deckY+view.y,cameraZ+view.z);camera.lookAt(cameraX,deckY,cameraZ);
