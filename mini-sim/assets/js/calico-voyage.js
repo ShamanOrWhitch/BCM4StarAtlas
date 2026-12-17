@@ -1644,7 +1644,7 @@
         }
       }
       const ring=(color)=>{const m=new T.Mesh(new T.RingGeometry(.30,.39,32),new T.MeshBasicMaterial({color,side:T.DoubleSide}));m.rotation.x=-Math.PI/2;m.visible=false;scene.add(m);return m;};
-      const rings=[ring(0xffe0a1),ring(0x72e7ff)],cursor=ring(0x80ddff);
+      const rings=[ring(0xffe0a1),ring(0x72e7ff)],cursor=ring(0x80ddff),partnerCursor=ring(0x72e7ff);
       const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),-deckY);
       function usePump(actor,prop){
         if(!actor||prop?.system!=="pump"||actor.restingBunk||actor.moving||actor.carrying||construction.job(actor)||transport.task(actor)||Math.abs(actor.cell.x-prop.x)+Math.abs(actor.cell.y-prop.y)>1)return false;
@@ -1761,6 +1761,15 @@
       canvas.addEventListener("click",e=>{if(dragged){dragged=false;e.stopImmediatePropagation();}},true);
       canvas.addEventListener("click",e=>{if(direct)setDirect(false);pick(e.clientX,e.clientY,0);});
       let cx=.5,cy=.5,cameraX=originX,cameraZ=originZ,cameraZoom=1,baseSpan=10,pressed=false,backPressed=false,viewPressed=false,startPressed=false,yPressed=false,navPressed=false,padEntryArmed=false,last=0,sw=0,sh=0;
+      let partnerX=.5,partnerY=.5;
+      const cursorStep=(position,axis,dt)=>Math.max(.02,Math.min(.98,position+deck.cursorAxis(axis)*dt*.65));
+      function drawCursor(mesh,pad,x,y){
+        mesh.visible=false;
+        if(!pad||direct)return;
+        ray.setFromCamera(new T.Vector2(x*2-1,1-y*2),camera);
+        const at=ray.ray.intersectPlane(plane,mesh.position);
+        if(at){mesh.position.y+=.06;mesh.visible=true;}
+      }
       const repairMarkers=deck.HOLD_SECTIONS.map((section,index)=>{
         const marker=document.createElement("button");marker.type="button";marker.className="calico-repair-marker";marker.dataset.calicoRepairRoom=String(index);marker.hidden=true;
         marker.onclick=()=>requestRepair(index,0);viewport.append(marker);
@@ -1950,6 +1959,7 @@
           plates:plateDressing?.current()||{},plateKit:plateKit||null,roomTiles:Object.fromEntries([...roomMaterials].map(([id,m])=>[id,{...roomTileState[id],floorLoaded:!!m.floor.map,wallLoaded:!!m.wall.map}])),gridVisible:gridLines.visible, floorBrightness:deck.deckMaterialBrightness(floor.material.color.getHex()),
           floorClipClearance:deckY-clip.constant,
           ...staticQA,cursor:{x:rect.left+cx*rect.width,y:rect.top+cy*rect.height},
+          partnerCursor:partnerCursor.visible?{x:rect.left+partnerX*rect.width,y:rect.top+partnerY*rect.height}:null,
           physicalShipId:window.BCMCalicoVoyageHost?.damage(session.shipId)?.shipInfo?.().id||null,
           sessionShipId:session.shipId};return lastSnapshot;
       }
@@ -2061,12 +2071,12 @@
         const primarySlot=partnerPad?0:slot;
         const repair=!!pad?.buttons[2]?.pressed;
         if(repair&&!repairPressed&&buildMenu.hidden&&!buildType){
-          const a=actors.find(a=>a.id===selected[slot])||actors.find(a=>a.id===selected[0]);
-          if(direct&&a)requestRepair(deck.compartment(a.cell),slot,true);
+          const a=actors.find(a=>a.id===selected[primarySlot])||actors.find(a=>a.id===selected[0]);
+          if(direct&&a)requestRepair(deck.compartment(a.cell),primarySlot,true);
           else if(!direct){
             ray.setFromCamera(new T.Vector2(cx*2-1,1-cy*2),camera);const p=ray.ray.intersectPlane(plane,new T.Vector3());
             const cell=p&&deck.walkCell(Math.round((p.x-originX)/cellX+5),Math.round((p.z-originZ)/cellZ+centerRow));
-            if(cell?.room)requestRepair(deck.compartment(cell),slot,true);
+            if(cell?.room)requestRepair(deck.compartment(cell),primarySlot,true);
           }
         }repairPressed=repair;
         const mode=!!pad?.buttons[11]?.pressed;if(mode&&!modePressed)setDirect(!direct);modePressed=mode;
@@ -2079,8 +2089,9 @@
           steer(1,Number(playerTwo?.axes[0])||0,Number(playerTwo?.axes[1])||0);
         }
         const partnerAction=!!partnerPad?.buttons[0]?.pressed;
-        if(partnerAction&&!partnerActionPressed&&direct&&buildMenu.hidden)heroAct(1,false);
+        const partnerActionEdge=partnerAction&&!partnerActionPressed;
         partnerActionPressed=partnerAction;
+        if(partnerActionEdge&&direct&&buildMenu.hidden)heroAct(1,false);
         const shifted=transport.drift(elapsed,damage);
         if(shifted)status.textContent="Разгерметизация · груз смещён: "+shifted;
         const previous=actors.map(a=>({x:a.x,y:a.y}));
@@ -2168,11 +2179,17 @@
           marker.style.left=(p.x-rect.left)+"px";marker.style.top=(p.y-rect.top)+"px";
         }
         for(const a of actors){const m=models.get(a.id),p=screen(m.headAnchor.getWorldPosition(new T.Vector3()),rect);m.label.style.left=(p.x-rect.left)+"px";m.label.style.top=(p.y-rect.top-2)+"px";m.label.hidden=p.x<rect.left||p.x>rect.right||p.y<rect.top||p.y>rect.bottom;m.label.classList.toggle("is-selected",selected.includes(a.id));}
+        if(!direct&&partnerPad){
+          partnerX=cursorStep(partnerX,partnerPad.axes[0],dt);
+          partnerY=cursorStep(partnerY,partnerPad.axes[1],dt);
+          if(partnerActionEdge&&buildMenu.hidden&&!buildType)pick(rect.left+partnerX*rect.width,rect.top+partnerY*rect.height,1);
+        }
+        drawCursor(partnerCursor,partnerPad,partnerX,partnerY);
         if(pad){
           const axis=n=>Math.abs(Number(pad.axes[n])||0)>.18?Number(pad.axes[n]):0;
-          if(!direct){cx=Math.max(.02,Math.min(.98,cx+deck.cursorAxis(pad.axes[0])*dt*.65));cy=Math.max(.02,Math.min(.98,cy+deck.cursorAxis(pad.axes[1])*dt*.65));}
-          ray.setFromCamera(new T.Vector2(cx*2-1,1-cy*2),camera);
-          const at=ray.ray.intersectPlane(plane,new T.Vector3());cursor.visible=!direct&&!!at;if(at){cursor.position.copy(at);cursor.position.y+=.06;}
+          if(!direct){cx=cursorStep(cx,pad.axes[0],dt);cy=cursorStep(cy,pad.axes[1],dt);}
+          cursor.material.color.setHex(partnerPad?0xffe0a1:0x80ddff);
+          drawCursor(cursor,pad,cx,cy);
           const start=!!pad.buttons[9]?.pressed;if(start&&!startPressed)menu.focus({preventScroll:true});startPressed=start;
           const y=!!pad.buttons[3]?.pressed;if(y&&!yPressed)toggleBuild();yPressed=y;
           {const lt=Number(pad.buttons[6]?.value)||0,rt=Number(pad.buttons[7]?.value)||0;if(lt>.1||rt>.1){userZoom*=Math.exp((rt-lt)*dt*1.6);clampView();}
@@ -2185,7 +2202,7 @@
           const view=!!pad.buttons[8]?.pressed;if(view&&!viewPressed){viewPressed=view;hooks.close?.();return;}viewPressed=view;
           const back=!!pad.buttons[1]?.pressed;if(back&&!backPressed){
             if(buildType||!buildMenu.hidden){clearPlan();buildType=null;buildMenu.hidden=true;canvas.focus({preventScroll:true});}
-            else {const a=actors.find(a=>a.id===selected[slot]);if(!a&&!direct){hooks.close?.();return;}if(a){construction.cancel(a);transport.cancel(a);}if(direct)setDirect(false);else selected[slot]=null;menu.blur();}
+            else {const a=actors.find(a=>a.id===selected[primarySlot]);if(!a&&!direct){hooks.close?.();return;}if(a){construction.cancel(a);transport.cancel(a);}if(direct)setDirect(false);else selected[primarySlot]=null;menu.blur();}
             status.textContent="Приказ отменён";
           }backPressed=back;
           const down=!!pad.buttons[0]?.pressed;if(down&&!pressed){
@@ -2194,7 +2211,7 @@
             else if(direct&&heroAct(primarySlot)){}
             else if(planCell){confirmPlan.click();}
             else if(document.activeElement===buildButton){toggleBuild();}
-            else if(!direct){const r=canvas.getBoundingClientRect();pick(r.left+cx*r.width,r.top+cy*r.height,slot);}
+            else if(!direct)pick(rect.left+cx*rect.width,rect.top+cy*rect.height,primarySlot);
           }pressed=down;
         }else{pressed=false;backPressed=false;viewPressed=false;startPressed=false;yPressed=false;navPressed=false;cursor.visible=false;}
         // A neutral, still dark tint lets the authored plate pattern read

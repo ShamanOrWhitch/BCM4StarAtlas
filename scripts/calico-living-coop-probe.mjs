@@ -87,8 +87,43 @@ try {
   await page.locator('[data-calico-entry="start"]').click();
   await page.waitForFunction(() => window.BCMCalicoLivingQA?.()?.actors.length >= 2);
   assert.deepEqual((await snapshot()).selected, settled.selected, 'Reboarding the same ship restores both crew assignments');
+  await page.locator('[data-calico-direct-toggle]').click();
+  await page.evaluate(() => { window.deckPad(0, true); window.deckPad(1, true, 1, 0); });
+  const initialCursor = (await snapshot()).cursor;
+  const partnerMoved = await page.waitForFunction(() => {
+    const {cursor, partnerCursor} = window.BCMCalicoLivingQA();
+    return !!partnerCursor && partnerCursor.x > cursor.x + 20;
+  }, null, {timeout: 8000}).then(() => true).catch(() => false);
+  assert.equal(partnerMoved, true, 'P2 can move a separate cursor in colony view');
+  await page.evaluate(() => window.deckPad(1, true));
+  assert.deepEqual((await snapshot()).cursor, initialCursor, 'P2 input leaves the primary cursor stationary');
+  const colony = await snapshot();
+  const otherCrew = colony.actors.find(actor => actor.id === settled.selected[0]);
+  const target = colony.cells.find(cell => cell.room === 'bridge' && cell.x === 6 && cell.y === 8);
+  assert.ok(target, 'Walkable bridge target for P2');
+  const aim = await page.evaluate(async target => {
+    const axis = delta => Math.abs(delta) < 2 ? 0 : Math.sign(delta) * Math.min(0.7, 0.18 + Math.abs(delta) / 180);
+    for (let step = 0; step < 240; step++) {
+      await new Promise(requestAnimationFrame);
+      const position = window.BCMCalicoLivingQA().partnerCursor;
+      const dx = target.x - position.x, dy = target.y - position.y;
+      if (Math.hypot(dx, dy) < 3) {
+        window.deckPad(1, true);
+        return true;
+      }
+      window.deckPad(1, true, axis(dx), axis(dy));
+    }
+    return false;
+  }, target.screen);
+  assert.ok(aim, 'P2 can aim at the bridge cell');
+  await page.evaluate(() => { navigator.getGamepads()[1].buttons[0] = {pressed: true, value: 1}; });
+  await page.waitForFunction(({x,y}) => {
+    const crate = window.BCMCalicoLivingQA().items.find(item => item.id === 'crate-1');
+    return !crate.carriedBy && crate.cell.x === x && crate.cell.y === y;
+  }, {x: target.x, y: target.y}, {timeout: 30000});
+  assert.deepEqual((await snapshot()).actors.find(actor => actor.id === otherCrew.id).cell, otherCrew.cell, 'P2 order leaves P1 in place');
   assert.deepEqual(errors, []);
-  console.log('PASS living Calico deck: P2 carries a crate and both crew assignments survive the hold and reboarding');
+  console.log('PASS living Calico deck: P2 moves and orders a crate delivery with an independent colony cursor');
 } finally {
   await browser.close();
 }
