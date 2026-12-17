@@ -217,6 +217,9 @@ async function cloudEdges() {
 try {
   await page.goto(url + (url.includes("?") ? "&" : "?") + "bcm_qa_warp_nodamage=1", { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.locator(".bcm-mini-sim-start").first().click({ timeout: 20000 });
+  // Select a real armed hull through the preflight UI. A synthetic damage ID
+  // is correctly replaced by bindVoyageDamage on the next flight frame.
+  await page.locator("[data-flight-ships] select").selectOption("pearce-x5");
   await page.locator("[data-crew-start]").first().click({ timeout: 20000 });
   await page.waitForFunction(() => document.querySelector(".bcm-mini-sim")?.classList.contains("game-active") && !!window.BCMDeepSpaceWarpForceArrival && !!window.BCMSectorSpace, null, { timeout: 40000 });
   await page.waitForTimeout(2000);
@@ -283,8 +286,10 @@ try {
   assert.ok(report.near.space.oniModels.every(m=>oniResponses.has(m)),"near rock assets must really load");
   assert.equal(report.far.space.oniModels.length,0,"no T05 graffiti in far sectors");
   // Pirates: a weak armed ship so they attack.
-  await page.evaluate(() => window.BCMShipDamage.setShip({ id: "probe", size: "small", category: "Fighter" }));
   await arrive(picks.pirates.x, picks.pirates.y);
+  report.pirateShip = await page.evaluate(() => window.BCMShipDamage.shipInfo());
+  assert.equal(report.pirateShip.id, "pearce-x5", "Warp must retain the selected physical fighter");
+  assert.ok(await page.evaluate(() => window.BCMSectorSpace.current().attack), "pirates must actually target the selected weak armed hull");
   const hullBefore = await page.evaluate(() => window.BCMShipDamage.effects().hull);
   // Headless frames are few: wait on the game's own frames (or the first hit), not on the clock.
   for (let i = 0; i < 90; i += 1) {
@@ -320,6 +325,7 @@ try {
     nearIsTheTestAsteroid: report.near.maze && (!report.near.space || report.near.space.near === true),
     piratesCame: !!report.pirates.space && report.pirates.space.pirates > 0,
     piratesHurt: report.hullLost > 0,
+    fighterRetained: await page.evaluate(() => window.BCMShipDamage.shipInfo().id === "pearce-x5"),
   };
   report.status = Object.values(report.checks).every(Boolean) && !report.errors.length ? "PASS" : "FAIL";
 } catch (e) {
