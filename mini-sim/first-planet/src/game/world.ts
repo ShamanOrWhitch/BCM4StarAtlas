@@ -1569,7 +1569,11 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     mapGroup.add(seaMesh);
     // Every road of the network and every town street (the race's own is drawn by ensureTrack): grey ribbons on the land.
     const roadMat2 = new THREE.MeshStandardMaterial({ color: 0x5a5c60, roughness: 0.9 });
-    for (const road of [...map.roads, ...map.streets]) {
+    // Owner 17.12 «стыки между кусками дороги»: crossing ribbons at one height z-fought into flickering seams.
+    // Each ribbon gets its own small lift (still under the race road at ROAD_Y), so overlaps draw one clean surface.
+    const netRoads = [...map.roads, ...map.streets];
+    for (let ri0 = 0; ri0 < netRoads.length; ri0 += 1) {
+      const road = netRoads[ri0], lift = -0.08 + (ri0 % 4) * 0.012;
       const p = road.points;
       const rp: number[] = [];
       const ri: number[] = [];
@@ -1579,7 +1583,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         const nx = -tz / l, nz = tx / l;
         for (const side of [-1, 1]) {
           const x = p[k].x + nx * map.roadHalf * 0.8 * side, z = p[k].z + nz * map.roadHalf * 0.8 * side;
-          rp.push(x, ROAD_Y + map.roadHeight(x, z) - 0.08, z);
+          rp.push(x, ROAD_Y + map.roadHeight(x, z) + lift, z);
         }
         if (k) { const o = (k - 1) * 2; ri.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }
       }
