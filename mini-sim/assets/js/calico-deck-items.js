@@ -69,6 +69,9 @@
       a.carrying=item;
     }
     function groundAt(cell,except){return items.some(i=>i!==except&&i.carriedBy===null&&same(i.cell,cell));}
+    function destinationTaken(cell,actorId){
+      return actors.some(a=>a.id!==actorId&&(same(a.cell,cell)||same(a.path.at(-1),cell)));
+    }
     function canDrop(cell,item,stackScrap=false){
       const c=cell&&D.walkCell(cell.x,cell.y);
       return !!c&&!c.door&&!blocked(c)&&(!groundAt(c,item)||stackScrap&&item?.type==="scrap"&&items.filter(i=>i!==item&&i.carriedBy===null&&same(i.cell,c)).every(i=>i.type==="scrap"))&&
@@ -165,7 +168,7 @@
       if(selectable&&(!actor?.carrying||crewDirect)){
         selected[slot]=crewHit.id;return {kind:"select",actor:crewHit};
       }
-      if(actor&&cell&&orderCell(actor,cell))return {kind:"walk",actor,target:cell};
+      if(actor&&cell&&!destinationTaken(cell,actor.id)&&orderCell(actor,cell))return {kind:"walk",actor,target:cell};
       return null;
     }
     function cancel(a){

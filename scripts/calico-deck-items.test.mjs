@@ -9,6 +9,20 @@ for(const file of ["ship-deck-items.js","calico-deck-core.js","calico-deck-items
 }
 const D=scope.BCMCalicoDeckCore,C=scope.BCMCalicoDeckItems;
 function finish(t,a){const visited=[];for(let i=0;i<1200&&(a.moving||t.task(a));i++){t.tick(a,1/60);visited.push(a.cell);}assert.equal(a.moving,false);assert.equal(t.task(a),null);return visited;}
+
+test("overlapping crew orders cannot reserve the same destination",()=>{
+  const [pilot,navigator]=D.createWalkCrew([{id:"pilot",room:"bridge"},{id:"navigator",room:"medbay"}]);
+  const transport=C.createTransport([pilot,navigator],[]);
+  const destination=D.roomCell("cargo");
+  const selected=[pilot.id,navigator.id];
+  const order=slot=>transport.handlePick(selected,slot,{cell:destination,cellIntent:true});
+  assert.equal(order(0)?.kind,"walk");
+  assert.equal(order(1),null,"P2 cannot overwrite P1's destination");
+  transport.cancel(pilot);finish(transport,pilot);
+  assert.equal(order(1)?.kind,"walk","Cancel releases the destination for P2");
+  finish(transport,navigator);
+  assert.equal(order(0),null,"P2 now occupies the destination");
+});
 test("physical cargo travels through doors in a crew hand and remains in the canonical stock",()=>{
   const actors=D.createWalkCrew([{id:"p1",room:"bridge"},{id:"p2",room:"power"}]);
   const items=C.initialItems(),before=scope.BCMShipDeckItems.stockFromItems(items),events=[];
