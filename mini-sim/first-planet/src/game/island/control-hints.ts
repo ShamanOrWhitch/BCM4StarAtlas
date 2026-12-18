@@ -22,7 +22,13 @@ export function islandHallLabel(mode: "solo" | "battle", kind: IslandInputKind):
 export function islandCameraText(kind: IslandInputKind): string {
   return kind === "pad" ? "Камера: правый стик / LT RT · Back — ракурс" : kind === "touch" ? "Камера: касание / щипок" : "Камера: мышь / колесо · C — ракурс";
 }
-export function islandDanceText(controls: "keyboard" | "pad1" | "pad2", kind: IslandInputKind, over: boolean): string {
+export function islandDanceText(controls: "keyboard" | "pad1" | "pad2", kind: IslandInputKind, over: boolean, solo = false): string {
+  // Owner 17.12: solo showed battle text ("pass the turn") and no goal, so it was unclear how to play.
+  if (solo && !over) {
+    if (controls !== "keyboard") return "Соло: повторяй за JahMan в такт · стик вверх — топрок · влево/вправо — tutting · A — 99 · LB — фриз · B — выйти";
+    if (kind === "touch") return "Соло: повторяй за JahMan в такт · Топрок · Tutting ←/→ · 99 · Фриз · Выход";
+    return "Соло: повторяй за JahMan в такт · W — топрок · A/D — tutting · Space — 99 · Q — фриз · R — выйти";
+  }
   // The battle's player-specific controller takes precedence over the shared
   // last-input signal: player 2 may be on keyboard while player 1 has a pad.
   if (controls !== "keyboard") return over ? "X — выйти из зала" : "Стик вверх — топрок · влево/вправо — tutting · A — 99 · LB — фриз · X — передать ход · B — выйти";

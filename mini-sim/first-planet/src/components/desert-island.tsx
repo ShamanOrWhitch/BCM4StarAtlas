@@ -631,7 +631,7 @@ export function DesertIsland({
                 <p className="text-xs text-muted">
                   {hud.dance.controls === "keyboard" ? (inputKind === "touch" ? "Касание" : "Клавиатура") : hud.dance.controls === "pad1" ? "Геймпад 1" : "Геймпад 2"}
                   {" · Игрок " + hud.dance.player + ": "}
-                  {hud.dance.bow ? "Приветствие" : islandDanceText(hud.dance.controls, inputKind, hud.dance.over)}
+                  {hud.dance.bow ? "Приветствие" : islandDanceText(hud.dance.controls, inputKind, hud.dance.over, hud.dance.mode === "solo")}
                 </p>
               </div>
             ) : null}
