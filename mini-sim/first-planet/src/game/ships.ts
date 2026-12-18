@@ -396,8 +396,9 @@ export function characterPath(species: string) {
   if (key.includes("ustur")) return "characters 3d/ustur/ustur_prototype.glb";
   if (key.includes("mierese")) return "characters 3d/mierese/mierese_prototype.glb";
   if (key.includes("sogmian")) return "characters 3d/sogmian/trandor_prototype.glb";
-  if (key.includes("profound") || key.includes("punaab")) return "characters 3d/profound/profound_prototype.glb";
+  // "High Punaab" NFTs carry "punaab" too: High first, or every High crew member wore the Profound body.
   if (key.includes("high")) return "characters 3d/high/high_prototype.glb";
+  if (key.includes("profound") || key.includes("punaab")) return "characters 3d/profound/profound_prototype.glb";
   if (key.includes("victorn") || key.includes("dread")) return "characters 3d/human/ja_victorn_prototype.glb";
   return "characters 3d/human/hahnemann_prototype.glb";
 }
