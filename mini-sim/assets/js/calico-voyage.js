@@ -1501,7 +1501,7 @@
 
       let turnPressed=false,heroAct=()=>false,buildType=null,buildSlot=0,planCell=null,planRefresh=0,buildIndex=0,direct=true,followId=null,modePressed=false,repairPressed=false,repairOrder=null;
       const manualActors=[null,null];
-      let partnerActionPressed=false,partnerBackPressed=false,partnerRepairPressed=false,partnerBuildPressed=false;
+      let partnerActionPressed=false,partnerBackPressed=false,partnerRepairPressed=false,partnerBuildPressed=false,partnerStartPressed=false,evaFocusSlot=0;
       let touchAxis=[0,0],touchPointer=null,viewTurn=null,doorTrack=null,doorRoom=null;
       const transition=window.BCMSceneTransition,reduced=()=>!!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       const keys=new Set(),motionKeys=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight"]);
@@ -1549,7 +1549,7 @@
       const releaseInput=release;release=()=>{keyboardInput=null;document.removeEventListener("keyup",keyUp,true);window.removeEventListener("blur",clearKeys);document.removeEventListener("visibilitychange",clearKeys);controlButton.onclick=null;releaseInput?.();};
       function steer(slot,x,y){
         [x,y]=screenToDeck(x,y);
-        if(eva){if(slot===0&&deck.manualDirection(x,y))evaStep(x,y);return;}
+        if(eva){if(selected[slot]===eva.actor.id&&deck.manualDirection(x,y))evaStep(x,y);return;}
         if(!deck.manualDirection(x,y)){manualActors[slot]=null;return;}
         let a=actors.find(a=>a.id===selected[slot]);
         if(!a){a=actors.find(a=>a.id!==selected[1-slot]);if(a)selected[slot]=a.id;}
@@ -2168,7 +2168,7 @@
           if(fc&&(!planCell||planCell.x!==fc.x||planCell.y!==fc.y))showPlan(fc);
         }
         heroAct=(slot=0)=>{
-          if(eva)return slot===0&&evaAct();
+          if(eva)return selected[slot]===eva.actor.id&&evaAct();
           const operator=actors.find(a=>a.id===selected[slot]);
           if(operator&&!operator.moving&&cellEqual(operator.cell,airlockCell(operator))&&canEva(operator))return enterEva(operator,operator.cell);
           if(buildType&&ownsBuild(slot)){if(planCell)confirmPlan.click();return true;}
@@ -2230,6 +2230,11 @@
           steer(1,Number(playerTwo?.axes[0])||0,Number(playerTwo?.axes[1])||0);
         }
         const partnerAction=!!partnerPad?.buttons[0]?.pressed;
+        const partnerStart=!!partnerPad?.buttons[9]?.pressed;
+        if(partnerStart&&!partnerStartPressed&&!eva&&!evaButton.hidden&&canEva(actors.find(a=>a.id===selected[1]))){
+          evaFocusSlot=1;evaButton.focus({preventScroll:true});
+        }
+        partnerStartPressed=partnerStart;
         const partnerBack=!!partnerPad?.buttons[1]?.pressed;
         if(partnerBack&&!partnerBackPressed){
           const actor=actors.find(a=>a.id===selected[1]);
@@ -2240,8 +2245,10 @@
         const partnerActionEdge=partnerAction&&!partnerActionPressed&&!partnerBack;
         partnerActionPressed=partnerAction;
         const partnerMenuConfirmed=partnerActionEdge&&!buildMenu.hidden&&ownsBuild(1);
+        const partnerAirlockConfirmed=partnerActionEdge&&!eva&&evaFocusSlot===1&&document.activeElement===evaButton;
         if(partnerActionEdge){
-          if(partnerMenuConfirmed)buildOptions[buildIndex].click();
+          if(partnerAirlockConfirmed){canvas.focus({preventScroll:true});requestEva(actors.find(a=>a.id===selected[1]));}
+          else if(partnerMenuConfirmed)buildOptions[buildIndex].click();
           else if(direct&&buildMenu.hidden)heroAct(1);
         }
         const shifted=transport.drift(elapsed,damage);
@@ -2253,7 +2260,7 @@
         if(evaApproach&&!evaApproach.actor.moving){const {actor,cell}=evaApproach;evaApproach=null;if(cellEqual(actor.cell,cell))enterEva(actor,cell);}
         const evaHero=actors.find(a=>a.id===selected[0]),hatchCell=airlockCell(evaHero);
         hatch.visible=!!hatchCell&&canEva(evaHero);if(hatchCell){hatch.position.copy(pos(hatchCell.x,hatchCell.y));hatch.position.y+=.055;}
-        evaButton.hidden=!eva&&!hatch.visible;
+        evaButton.hidden=!eva&&!hatch.visible&&!canEva(actors.find(a=>a.id===selected[1]));
         helmet.visible=!!eva;
         if(eva){const p=evaPosition();helmet.position.copy(p);helmet.position.y+=models.get(eva.actor.id).bodyHeight*.91;
           if(eva.loot){nugget.position.copy(p);nugget.position.y+=.8;nugget.position.z+=.35;}
@@ -2349,7 +2356,7 @@
         if(!direct&&partnerPad){
           partnerX=cursorStep(partnerX,partnerPad.axes[0],dt);
           partnerY=cursorStep(partnerY,partnerPad.axes[1],dt);
-          if(partnerActionEdge&&buildMenu.hidden&&!partnerMenuConfirmed){
+          if(partnerActionEdge&&buildMenu.hidden&&!partnerMenuConfirmed&&!partnerAirlockConfirmed){
             if(planCell&&ownsBuild(1))confirmPlan.click();
             else pick(rect.left+partnerX*rect.width,rect.top+partnerY*rect.height,1);
           }
@@ -2362,7 +2369,9 @@
           drawCursor(cursor,pad,cx,cy);
           const start=!!pad.buttons[9]?.pressed;
           if(start&&!startPressed&&!eva){
-            if(primarySlot===0&&!evaButton.hidden&&document.activeElement===menu)evaButton.focus({preventScroll:true});
+            if(!evaButton.hidden&&document.activeElement===menu&&canEva(actors.find(a=>a.id===selected[primarySlot]))){
+              evaFocusSlot=primarySlot;evaButton.focus({preventScroll:true});
+            }
             else menu.focus({preventScroll:true});
           }startPressed=start;
           if(!eva&&!evaButton.hidden)evaButton.textContent="Шлюз · Start×2, A";
@@ -2376,8 +2385,8 @@
             status.textContent="Приказ отменён";
           }backPressed=back;
           const down=!!pad.buttons[0]?.pressed;if(down&&!pressed){
-            if(eva){if(primarySlot===0)evaAct();}
-            else if(primarySlot===0&&!evaButton.hidden&&document.activeElement===evaButton){canvas.focus({preventScroll:true});evaButton.click();}
+            if(eva){if(selected[primarySlot]===eva.actor.id)evaAct();}
+            else if(primarySlot===evaFocusSlot&&!evaButton.hidden&&document.activeElement===evaButton){canvas.focus({preventScroll:true});requestEva(actors.find(a=>a.id===selected[primarySlot]));}
             else if(document.activeElement===menu){menu.click();return;}
             else if(!buildMenu.hidden){if(ownsBuild(primarySlot))buildOptions[buildIndex].click();}
             else if(direct&&heroAct(primarySlot)){}
