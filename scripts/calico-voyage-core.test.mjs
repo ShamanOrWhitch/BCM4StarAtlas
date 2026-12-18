@@ -450,3 +450,24 @@ test("R7 step 3: Calico panel wires EVA haul and suit refill buttons to the core
   assert.match(src,/salvageScrap"\)\.disabled=!onboard\|\|!session\.canSalvageScrap/);
   assert.match(src,/stock\.suitAir\+"\/3"/,"air tanks visible on the EVA button");
 });
+
+test("R7 step 7: a full hold blocks the EVA haul until scrap is used",()=>{
+  const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+  const s=voyage.createSession(storage,"calico-hold",{normalizeState:x=>x});s.start();
+  const cap=s.workshopStock().capacity;
+  assert.ok(cap>0);
+  let y=30;
+  while(s.workshopStock().scrap<cap){
+    if(s.workshopStock().suitAir<1){s.setVoyage(voyage.locate(s.voyage(),voyage.PORTS.oni));assert.equal(s.refillSuit(),true);}
+    s.setVoyage(voyage.locate(s.voyage(),{x:-39,y:y++}));
+    assert.equal(s.salvageScrap(powered),true,"haul "+s.workshopStock().scrap);
+    assert.ok(y<30+cap*2+5,"loop bound");
+  }
+  assert.equal(s.workshopStock().scrap,cap);
+  if(s.workshopStock().suitAir<1){s.setVoyage(voyage.locate(s.voyage(),voyage.PORTS.oni));s.refillSuit();}
+  s.setVoyage(voyage.locate(s.voyage(),{x:-39,y:y++}));
+  assert.ok(s.workshopStock().suitAir>0);
+  assert.equal(s.canSalvageScrap(powered),false,"hold full blocks EVA");
+  assert.equal(s.salvageScrap(powered),false);
+  assert.equal(s.workshopStock().scrap,cap);
+});
