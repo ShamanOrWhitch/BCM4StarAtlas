@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.541",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.542",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.541",
+      title: "SPACE LABYRINTH — 0.17.542",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -4293,6 +4293,7 @@
     const snapshot = {
       sessionSeed: mission.sessionSeed,
       capturedAt: Date.now(),
+      exteriorFlight,
       ship: {
         position: vec3(ship.position),
         quaternion: quat(ship.quaternion),
@@ -4380,6 +4381,8 @@
       target.set(Number(value.x) || 0, Number(value.y) || 0, Number(value.z) || 0);
     };
     setVector(ship.position, saved.position);
+    exteriorFlight = typeof snapshot.exteriorFlight === "boolean"
+      ? snapshot.exteriorFlight : getSpaceZone(ship.position.z) === "DEEP_SPACE";
     ship.quaternion.set(
       Number(saved.quaternion.x) || 0,
       Number(saved.quaternion.y) || 0,
@@ -8909,7 +8912,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.541") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.542") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
