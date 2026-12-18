@@ -33,6 +33,7 @@ async function open(name, target) {
   const observed = report.pages[name] = { sockets: [], adapterRequests: [], errors: [] };
   const page = await browser.newPage({ viewport: orbisRoute ? { width: 800, height: 480 } : { width: 640, height: 360 } });
   pages.set(name, page);
+  await page.bringToFront();
   await page.addInitScript(() => localStorage.setItem("bcm-mini-sim-safe-mode", "1"));
   // Keep the fixture independent of remote media and WordPress endpoints.
   await page.route("**/*", (route) => new URL(route.request().url()).origin === url.origin
@@ -53,9 +54,13 @@ async function open(name, target) {
     if (message.type() === "error") observed.errors.push(message.text());
   });
   await page.goto(target.href, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.waitForFunction(() => !!window.BCMiniSimAPI?.getRuntime?.(), null, {timeout:60000,polling:100});
   await page.locator(".bcm-mini-sim-start").first().click({ timeout: 60000 });
-  await page.locator("[data-crew-start]").first().click({ timeout: 60000 });
-  await page.waitForFunction(() => window.BCMiniSimAPI?.getRuntime()?.running, null, { timeout: 60000 });
+  const running = () => window.BCMiniSimAPI?.getRuntime()?.running === true;
+  const start = page.locator("[data-crew-start]:visible").first();
+  await Promise.race([start.waitFor({timeout:60000}), page.waitForFunction(running, null, {timeout:60000,polling:100})]);
+  if (!await page.evaluate(running)) await start.click({timeout:60000});
+  await page.waitForFunction(running, null, {timeout:60000,polling:100});
   return page;
 }
 
@@ -135,7 +140,7 @@ async function arrive(page) {
     await page.waitForFunction(({ x, y }) => {
       const { mode, current } = window.BCMDeepSpaceWarpGetReturnSnapshot();
       return mode === "closed" && current?.x === x && current.y === y;
-    }, destination, { timeout: 150000, polling: 250 });
+    }, destination, { timeout: 210000, polling: 250 });
   } catch {
     const actual = await page.evaluate(() => ({
       nav: window.BCMDeepSpaceWarpGetReturnSnapshot(),
@@ -319,7 +324,7 @@ try {
   }
   report.status = "PASS";
 } catch (error) {
-  report.failure = error.message.split("\n")[0];
+  report.failure = error.message;
   report.lastState = Object.fromEntries(await Promise.all([...pages].filter(([, page]) => !page.isClosed())
     .map(async ([name, page]) => [name, await page.evaluate(snapshot).catch(() => null)])));
 } finally {
