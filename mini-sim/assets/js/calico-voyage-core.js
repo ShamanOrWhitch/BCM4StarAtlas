@@ -765,9 +765,15 @@
       workshopStock.scrap<supplyCapacity-(production?.loaded?1:0)&&voyage.credits>=SUPPLY_RULES.price&&
       status(voyage,options).online&&staffed(voyage.crew,"cargo",options?.damage)&&!voyage.pirate;
     const sectorKey=sector=>sector?sector.x+","+sector.y:null;
-    const canSalvageScrap=options=>started&&voyage.hull>0&&!!voyage.sector&&portOf(voyage.sector)===null&&!voyage.pirate&&
-      workshopStock.suitAir>0&&workshopStock.salvaged!==sectorKey(voyage.sector)&&workshopStock.scrap<supplyCapacity-(production?.loaded?1:0)&&
-      status(voyage,options).online&&staffed(voyage.crew,"cargo",options?.damage);
+    const salvageAvailable=options=>started&&voyage.hull>0&&!!voyage.sector&&portOf(voyage.sector)===null&&!voyage.pirate&&
+      workshopStock.suitAir>0&&workshopStock.salvaged!==sectorKey(voyage.sector)&&workshopStock.scrap<supplyCapacity-(production?.loaded?1:0)&&status(voyage,options).online;
+    const canSalvageScrap=options=>salvageAvailable(options)&&staffed(voyage.crew,"cargo",options?.damage);
+    // The deck checks the actual airlock cell; do not require the schematic
+    // cargo operator to be present while that same operator is outside.
+    const canPhysicalSalvage=(id,options)=>salvageAvailable(options)&&Object.hasOwn(jobs,id)&&
+      options?.sectorKey===sectorKey(voyage.sector)&&Number.isSafeInteger(options?.physicalScrap)&&options.physicalScrap>=0&&options.physicalScrap<supplyCapacity&&
+      !options.damage?.crewSurvival?.(id)?.incapacitated;
+    function creditSalvage(){workshopStock.scrap++;workshopStock.suitAir--;workshopStock.salvaged=sectorKey(voyage.sector);save();return true;}
     const chooseProducer=(options,id)=>id!==undefined?(productionWorker(id,options)?id:null):
       Object.keys(jobs).filter(id=>productionWorker(id,options)).sort((a,b)=>(voyage.crew[a].at==="workshop"?0:1)-(voyage.crew[b].at==="workshop"?0:1))[0]??null;
     const canCraftFilter=(options,id)=>started&&!production&&voyage.hull>0&&workshopStock.scrap>0&&freeRations("water",null)>0&&
@@ -920,7 +926,7 @@
       supplies:()=>({...supplies,capacity:supplyCapacity}),
       canUseSupply,canBuySupply,
       workshopStock:()=>({...workshopStock,capacity:supplyCapacity}),
-      canBuyScrap,canSalvageScrap,canCraftFilter,canInstallFilter,
+      canBuyScrap,canSalvageScrap,canPhysicalSalvage,canCraftFilter,canInstallFilter,
       installFilter(options){
         if(!canInstallFilter(options))return false;
         // Debit before installing: a reload cannot reuse a successfully installed cartridge.
@@ -930,7 +936,8 @@
       },
       buyScrap(options){if(!canBuyScrap(options))return false;workshopStock.scrap++;voyage={...voyage,credits:voyage.credits-SUPPLY_RULES.price};save();return true;},
       refillSuit(){if(!started||!voyage.sector||portOf(voyage.sector)===null||workshopStock.suitAir>=SUIT_AIR_MAX)return false;workshopStock.suitAir=SUIT_AIR_MAX;save();return true;},
-      salvageScrap(options){if(!canSalvageScrap(options))return false;workshopStock.scrap++;workshopStock.suitAir--;workshopStock.salvaged=sectorKey(voyage.sector);save();return true;},
+      salvageScrap(options){return canSalvageScrap(options)&&creditSalvage();},
+      completePhysicalSalvage(id,options){return canPhysicalSalvage(id,options)&&creditSalvage();},
       craftFilter(options,id){
         if(!canCraftFilter(options,id))return false;
         id=chooseProducer(options,id);

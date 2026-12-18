@@ -145,7 +145,7 @@
       return true;
     }catch(error){window.BCMHullDive.close?.();restore(null);console.error("Calico repair hold",error);return false;}
   }
-  const mountLiving = () => session && window.BCMCalicoVoyage?.mountLivingDeck(livingPanel,session,{menu:()=>showTab("voyage"),hold:openRepairHold,close:()=>dialog.close(),storage});
+  const mountLiving = () => session && window.BCMCalicoVoyage?.mountLivingDeck(livingPanel,session,{menu:()=>showTab("voyage"),hold:openRepairHold,close:()=>dialog.close(),powered:()=>core.readiness(soloState).ready,storage});
   let voyage = mountVoyage();
   let living = mountLiving();
   window.BCMCalicoLivingQA = () => living?.snapshot();

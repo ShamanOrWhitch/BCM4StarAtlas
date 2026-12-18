@@ -179,3 +179,4 @@ dialog.bcm-calico-deck.bcm-calico-living-open {
   .bcm-calico-living-open .calico-living-hint {display:none;}
   .bcm-calico-living-open .calico-living-hint.is-open {display:block;z-index:5;top:136px;bottom:auto;left:auto;right:12px;width:min(290px,calc(100% - 24px));padding:10px;background:#10202bf5;border:1px solid #5d9caf;border-radius:6px;text-align:left;line-height:1.35;}
 }
+.bcm-calico-living-open [data-calico-eva]:not([hidden]) {position:absolute;z-index:4;right:12px;top:141px;min-height:44px;max-width:140px;padding:7px;background:#10202bed;border:1px solid #68def3;color:#e3f4f5;}

@@ -472,3 +472,23 @@ test("R7 step 7: a full hold blocks the EVA haul until scrap is used",()=>{
   assert.equal(s.salvageScrap(powered),false);
   assert.equal(s.workshopStock().scrap,cap);
 });
+
+test("R7 physical airlock payout checks sector, crew and physical capacity, and credits only on return",()=>{
+  const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+  const s=voyage.createSession(storage,"calico-eva-physical",{normalizeState:s=>s});s.start();
+  const id=s.roster()[0].id,sector={x:-39,y:30},cap=s.workshopStock().capacity;
+  const opts={powered:true,sectorKey:"-39,30",physicalScrap:3};
+  s.setVoyage(voyage.locate(s.voyage(),voyage.PORTS.oni));assert.equal(s.canPhysicalSalvage(id,opts),false);
+  s.setVoyage(voyage.locate(s.voyage(),sector));
+  // A minimal damage fixture must preserve standard voyage power/hull checks.
+  assert.equal(s.canPhysicalSalvage(id,{...opts,physicalScrap:cap}),false);
+  assert.equal(s.canPhysicalSalvage(id,{...opts,sectorKey:"-38,30"}),false);
+  assert.equal(s.canPhysicalSalvage("missing",opts),false);
+  assert.equal(s.canPhysicalSalvage(id,opts),true);
+  assert.equal(s.workshopStock().scrap,0);assert.equal(s.workshopStock().suitAir,3);
+  assert.equal(s.completePhysicalSalvage(id,opts),true);
+  assert.equal(s.workshopStock().scrap,1);assert.equal(s.workshopStock().suitAir,2);
+  assert.equal(s.completePhysicalSalvage(id,opts),false);
+  assert.equal(s.salvageScrap(powered),false);
+  const reload=voyage.createSession(storage,"calico-eva-physical",{normalizeState:s=>s});assert.equal(reload.canPhysicalSalvage(id,opts),false);
+});
