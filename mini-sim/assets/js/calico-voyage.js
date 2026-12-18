@@ -13,7 +13,7 @@
     helm: "Взять штурвал", warp: "Открыть Warp", buy: "Купить руду", sell: "Продать руду",
     fire: "Залп по перехватчику", repair: "Ремонт корпуса", emergency: "Аварийное восстановление",
     credits: "Кредиты", ore: "Руда", hull: "Корпус", charge: "Заряд турели",
-    food:"Еда", water:"Питьевая вода", scrap:"Лом", filter:"Фильтры", buyScrap:"Купить лом", salvageScrap:"Выход в скафандре: лом", refillSuit:"Заправить баллоны", craftFilter:"Фильтр: лом + вода", installFilter:"Установить фильтр", filterActive:"Активен", eat:"За едой", drink:"За водой", buyFood:"Купить еду", buyWater:"Купить воду", rest:"Отдыхает", fatigue:"Истощение: скорость −30%, меткость −50%",fatigueMiss:"Промах: стрелки истощены.",
+    food:"Еда", water:"Питьевая вода", scrap:"Лом", filter:"Фильтры", buyScrap:"Купить лом", salvageScrap:"Выход в скафандре: лом", refillSuit:"Заправить баллоны", craftFilter:"Фильтр: лом + вода", installFilter:"Установить фильтр", filterActive:"Активен", eat:"За едой", drink:"За водой", buyFood:"Купить еду", buyWater:"Купить воду", rest:"Отдыхает", fatigue:"Истощение: скорость −30%, меткость −50%",fatigueMiss:"Промах: стрелки истощены.",salvageDone:"Экипаж вернулся со шлюза: +1 лом в трюме.",
     home: "ONI CSS", opus: "Орбита Opus", flight: "Сектор", dock: "Перед вылетом",
     buying: "Купи руду у ONI CSS по 3 кредита. Затем проложи Warp к Opus (−41, 30).",
     homeBound: "Рейс завершён. Вернись к ONI CSS за следующей партией.",
@@ -38,7 +38,7 @@
     helm: "Take the helm", warp: "Open Warp", buy: "Buy ore", sell: "Sell ore",
     fire: "Fire on interceptor", repair: "Repair hull", emergency: "Emergency recovery",
     credits: "Credits", ore: "Ore", hull: "Hull", charge: "Turret charge",
-    food:"Food", water:"Drinking water", scrap:"Scrap", filter:"Filters", buyScrap:"Buy scrap", salvageScrap:"EVA: haul scrap", refillSuit:"Refill suit air", craftFilter:"Filter: scrap + water", installFilter:"Install filter", filterActive:"Active", eat:"Fetch food", drink:"Fetch water", buyFood:"Buy food", buyWater:"Buy water", rest:"Resting", fatigue:"Exhausted: speed −30%, accuracy −50%",fatigueMiss:"Miss: turret crew exhausted.",
+    food:"Food", water:"Drinking water", scrap:"Scrap", filter:"Filters", buyScrap:"Buy scrap", salvageScrap:"EVA: haul scrap", refillSuit:"Refill suit air", craftFilter:"Filter: scrap + water", installFilter:"Install filter", filterActive:"Active", eat:"Fetch food", drink:"Fetch water", buyFood:"Buy food", buyWater:"Buy water", rest:"Resting", fatigue:"Exhausted: speed −30%, accuracy −50%",fatigueMiss:"Miss: turret crew exhausted.",salvageDone:"EVA crew back through the airlock: +1 scrap in the hold.",
     home: "ONI CSS", opus: "Opus orbit", flight: "Sector", dock: "Before departure",
     buying: "Buy ore at ONI CSS for 3 credits. Plot a Warp jump to Opus (−41, 30).",
     homeBound: "Delivery complete. Return to ONI CSS for another shipment.",
@@ -960,7 +960,7 @@
         if(!host.running()||host.selectedShip()?.id!==session.shipId)return;
         refreshLocation();
         if(action==="craftFilter"&&session.production())session.cancelProduction();
-        else session[method]({powered:hooks.powered(),damage:host.damage(session.shipId)},selected);
+        else{const done=session[method]({powered:hooks.powered(),damage:host.damage(session.shipId)},selected);message=action==="salvageScrap"&&done?"salvageDone":"";}
         state=session.voyage();render();
       });
     }
