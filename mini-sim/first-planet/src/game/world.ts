@@ -1282,7 +1282,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     }
     here.add(gantry);
 
-    const dashCount = Math.floor(track.length / 7);
+    // Owner 17.12: «разметка в 2–3 направления». A skinned road carries the centre line of its own track piece;
+    // the extra dashes laid a second line beside it. Dashes only on the plain ribbon or a piece without a line.
+    const dashCount = skin && skin.lineHalfWidth > 0 ? 0 : Math.floor(track.length / 7);
     const dashes = new THREE.InstancedMesh(
       new THREE.BoxGeometry(0.16, 0.05, 1.5),
       new THREE.MeshStandardMaterial({ color: 0xf4efe4, roughness: 0.5 }),

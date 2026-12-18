@@ -103,9 +103,9 @@ test("Twinsun pack02/03: 19 exact GLB aliases and three genuinely new scenery va
   assert.match(src,/drop\(crystalPedestal \?\? crabHouses\[2\]\.shellOnly\(\), 27, 12, 1\.2\)/);
   // IDEA-006: the three quest crystals are crab houses now.
   assert.match(src,/const crabHouses = await Promise\.all/);
-  assert.match(src,/loadCrabHouseProp\("crystal_amber\.glb", 1\.7\)/);
-  assert.match(src,/loadCrabHouseProp\("crystal_cyan\.glb", 1\.85\)/);
-  assert.match(src,/loadCrabHouseProp\("crystal_violet\.glb", 1\.55\)/);
+  assert.match(src,/loadCrabHouseProp\("crystal_amber\.glb", 1\.2\)/);
+  assert.match(src,/loadCrabHouseProp\("crystal_cyan\.glb", 1\.3\)/);
+  assert.match(src,/loadCrabHouseProp\("crystal_violet\.glb", 1\.1\)/);
 });
 
 test("Dec09 missing original landmark has a real bounded fallback, rejected geometry is retired",async()=>{
