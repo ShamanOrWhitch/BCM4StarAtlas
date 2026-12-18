@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { playIsland } from "./lib/first-planet-sim.mjs";
-const { pearceSolarSample, islandNightAmount, islandNightPalette, ISLAND_DAY_SECONDS, islandSkyFiles, islandLandingPadFile, islandGroundFiles, islandGroundWeights } = await import("../mini-sim/first-planet/src/game/island/planet.ts");
+const { pearceSolarSample, islandNightAmount, islandNightPalette, ISLAND_DAY_SECONDS, islandSkyFiles, islandLandingPadFile, islandGroundFiles, islandGroundWeights, ISLAND_SKY_CLOCK } = await import("../mini-sim/first-planet/src/game/island/planet.ts");
 test("active island play advances a smooth 12-minute day; dance pauses it", () => {
   const {sim,hold}=playIsland(7,"fable");
   assert.equal(sim.daySeconds,0); hold([],1); assert.ok(Math.abs(sim.daySeconds-1)<1e-6);
@@ -194,9 +194,22 @@ test("IDEA-059b-1: Twinsun remains in daylight while the event clock still advan
   for(let t=0;t<=1440;t+=15){
     assert.equal(islandNightAmount(t,"first"),0);
     assert.equal(islandNightAmount(t,"twinsun"),0);
-    for(const id of ["pearce","fable","akenat","ioki","opus"])assert.equal(islandNightAmount(t,id),islandNightAmount(t));
+    assert.equal(islandNightAmount(t,"pearce"),islandNightAmount(t));
   }
   assert.equal(islandNightAmount(360,"pearce"),1);
+});
+
+test("IDEA-059b-1: the five night islands keep different day lengths and start hours",()=>{
+  const ids=["pearce","fable","akenat","ioki","opus"];
+  assert.equal(new Set(ids.map(id=>ISLAND_SKY_CLOCK[id].period)).size,5);
+  assert.equal(new Set(ids.map(id=>islandNightAmount(0,id).toFixed(6))).size,5);
+  for(const id of ids){
+    const {period,phase}=ISLAND_SKY_CLOCK[id];
+    assert.ok(period>=480&&period<=1440,id);
+    const night=(0.5-phase+1)%1*period;
+    assert.ok(Math.abs(islandNightAmount(night,id)-1)<1e-9,id);
+    assert.ok(Math.abs(islandNightAmount(night+period,id)-1)<1e-9,id);
+  }
 });
 
 

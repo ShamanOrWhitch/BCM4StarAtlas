@@ -374,8 +374,23 @@ export function islandNightAmount(seconds: number, planet?: string): number {
   // IDEA-059b: Twinsun's two suns keep the inhabited hemisphere in daylight.
   // This is a visual clock policy, never a change to active/event seconds.
   if(planet==="first"||planet==="twinsun")return 0;
-  return (1 - Math.cos(seconds * Math.PI * 2 / ISLAND_DAY_SECONDS)) * 0.5;
+  const sky = planet ? ISLAND_SKY_CLOCK[planet] : undefined;
+  const period = sky?.period ?? ISLAND_DAY_SECONDS, phase = sky?.phase ?? 0;
+  return (1 - Math.cos((seconds / period + phase) * Math.PI * 2)) * 0.5;
 }
+
+/**
+ * IDEA-059b-1: each island turns at its own rate and starts at its own hour.
+ * period = active seconds per local day; phase = fraction of a day at t=0
+ * (0 noon, 0.5 midnight). Pearce is the 24 h Earth reference (720 s, noon).
+ */
+export const ISLAND_SKY_CLOCK: Readonly<Record<string, { period: number; phase: number }>> = Object.freeze({
+  pearce: { period: ISLAND_DAY_SECONDS, phase: 0 },
+  akenat: { period: 960, phase: 0.12 },
+  ioki: { period: 540, phase: 0.3 },
+  fable: { period: 840, phase: 0.06 },
+  opus: { period: 1200, phase: 0.2 },
+});
 
 // T10/T23: only the six authored island skies have a library pair.
 export function islandSkyFiles(id: string): { day: string; night: string } | null {
