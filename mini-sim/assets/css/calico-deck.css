@@ -170,3 +170,12 @@ dialog.bcm-calico-deck.bcm-calico-living-open {
 .calico-site-label[hidden]{display:none}.calico-site-label.is-blocked{color:#ffd38a}.calico-site-label.is-blocked progress{accent-color:#e5ab59}
 
 .calico-hero-pad [data-calico-hero-action] {grid-row:1;grid-column:3;color:#ffdf9c;touch-action:manipulation;}
+
+/* Touch/narrow deck: no persistent wall of instructions between the controls.
+   A deliberate tap opens help; switching modes closes it. */
+.calico-help-toggle {display:none;}
+@media (max-width:680px), (pointer:coarse) {
+  .bcm-calico-living-open .calico-help-toggle {display:block;position:absolute;z-index:4;right:12px;top:84px;width:44px;height:44px;border:1px solid #5d9caf;border-radius:50%;background:#10202bed;color:#e3f4f5;font:600 20px/1 system-ui,sans-serif;}
+  .bcm-calico-living-open .calico-living-hint {display:none;}
+  .bcm-calico-living-open .calico-living-hint.is-open {display:block;z-index:5;top:136px;bottom:auto;left:auto;right:12px;width:min(290px,calc(100% - 24px));padding:10px;background:#10202bf5;border:1px solid #5d9caf;border-radius:6px;text-align:left;line-height:1.35;}
+}

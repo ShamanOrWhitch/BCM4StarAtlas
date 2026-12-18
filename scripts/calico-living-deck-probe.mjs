@@ -45,6 +45,14 @@ try{
     console.log("layout",phone?"phone":"desktop",box,before.actors.map(a=>a.frame.height),before.props.map(p=>p.frame.height),before.floorBrightness);
     await mkdir(".qa-artifacts/calico-living-deck",{recursive:true});
     await page.screenshot({path:(process.env.CALICO_QA_PREVIEW||".qa-artifacts/calico-living-deck/deck")+"-"+(phone?"phone":"desktop")+"-idle.png"});
+    if(phone){
+      const help=page.locator(".calico-help-toggle"),hint=page.locator(".calico-living-hint");
+      assert.equal(await hint.isVisible(),false,"touch instructions must not cover the game by default");
+      assert.ok((await help.boundingBox()).height>=44);
+      await help.tap();assert.equal(await hint.isVisible(),true);assert.equal(await help.getAttribute("aria-expanded"),"true");
+      await help.tap();assert.equal(await hint.isVisible(),false);assert.equal(await help.getAttribute("aria-expanded"),"false");
+      await page.screenshot({path:".qa-artifacts/calico-living-deck/phone-help-closed.png"});
+    }
     assert.ok(await page.evaluate(()=>!!window.BCMShipDeckItems&&!!window.BCMShipDeckBuilds),"both inventory and construction loaded");
     assert.ok(before.items.filter(i=>i.type==="crate").length>=2);
     for(const type of ["scrap","food","water"])assert.ok(before.items.some(i=>i.type===type&&i.carriedBy===null));

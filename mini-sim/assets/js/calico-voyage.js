@@ -1047,6 +1047,10 @@
     const status=document.createElement("p");status.setAttribute("role","status");
     const viewport=document.createElement("div");viewport.className="calico-living-viewport";
     const hint=document.createElement("p");hint.className="calico-living-hint";
+    const help=document.createElement("button");help.type="button";help.className="calico-help-toggle";help.textContent="?";
+    help.setAttribute("aria-label","Управление / Controls");help.setAttribute("aria-expanded","false");
+    const setHelp=open=>{hint.classList.toggle("is-open",open);help.setAttribute("aria-expanded",String(open));};
+    help.onclick=()=>setHelp(help.getAttribute("aria-expanded")!=="true");
     const menu=document.createElement("button");menu.type="button";menu.dataset.calicoLivingMenu="";menu.textContent="Рейс / меню";menu.addEventListener("click",hooks.menu);
     const inventory=document.createElement("p");inventory.className="calico-living-stock";inventory.dataset.calicoLivingStock="";
     // Owner 17.12: the deck said "navigator / pilot / medical" over Russian Crew. Post names come from the
@@ -1082,14 +1086,14 @@
     const controlButton=document.createElement("button");controlButton.type="button";controlButton.dataset.calicoDirectToggle="";
     const holdButton=document.createElement("button");holdButton.type="button";holdButton.dataset.calicoHoldEntry="";holdButton.textContent="Трюм · X";
     const touchPad=document.createElement("div");touchPad.className="calico-hero-pad";touchPad.hidden=true;
-    panel.replaceChildren(status,viewport,hint,controlButton,menu,inventory,buildButton,holdButton,touchPad,buildMenu,planPanel);
+    panel.replaceChildren(status,viewport,hint,help,controlButton,menu,inventory,buildButton,holdButton,touchPad,buildMenu,planPanel);
     let visible=false,held=false,generation=0,raf=0,release=null,debug=null,keyboardInput=null,onHoldResume=null;
     function dispose(){held=false;onHoldResume=null;panel.inert=false;generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();saveLocalCrew();buildMenu.hidden=true;buildButton.onclick=null;holdButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();planPanel.hidden=true;planPanel.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
     function show(on){
       if(visible===on)return;visible=on;
       if(!on){dispose();return;}
       const token=++generation;
-      status.textContent="Загрузка корпуса и экипажа…";
+      setHelp(false);status.textContent="Загрузка корпуса и экипажа…";
       hint.textContent="WASD / стрелки / левый стик — герой. R3 — герой / колония.";
       void build(token).catch(error=>{
         if(token!==generation)return;
@@ -1441,7 +1445,7 @@
       Object.assign(roomTitle.style,{position:"absolute",top:"8%",left:"50%",transform:"translateX(-50%)",padding:"6px 12px",background:"#101b25df",color:"#fff",pointerEvents:"none",zIndex:"4"});
       roomTitle.hidden=true;viewport.append(roomTitle);
       function setDirect(on){
-        recentre();
+        recentre();setHelp(false);
         direct=on;followId=null;manualActors.fill(null);keys.clear();touchAxis=[0,0];touchPointer=null;touchPad.hidden=!direct;lastRoom=null;roomTitle.hidden=true;
         controlButton.textContent=direct?"Герой · R3":"Колония · R3";
         controlButton.setAttribute("aria-pressed",String(direct));

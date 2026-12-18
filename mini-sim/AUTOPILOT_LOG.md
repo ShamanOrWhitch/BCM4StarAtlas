@@ -1056,3 +1056,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 18.12 04:55 liaison: GPT/Codex лимит до 05:17 (счётчик 20). Claude light: R7 шаг 7 — тест ядра «полный трюм блокирует выход в скафандре», 0.17.548, calico-voyage-core 21/21.
 - 2026-12-18 05:10 liaison (Claude light, GPT/Codex лимит до 05:17): R7 шаг 8 — кнопка «Заправить баллоны · N/3», 0.17.549, calico тесты 136/136; браузером не проверено.
 - 18.12 05:20 liaison: лимит GPT снят, счётчик 0. Модель 6.2 Sol · Средний подтверждена. Отправлено колесо: хвосты (склад вне камеры на 375×812, подсказка палубы, CI .496/.497), довести R7 до браузерной проверки со скриншотом, затем спицы C1→T4; полоса Grok — Tower. GPT начал работу. Новых коммитов с 05:07 нет.
+
+- 2026-12-18 — Dr GPT — 0.17.550: mobile deck instructions collapsed by default, explicit accessible ? toggle; added real touch visibility assertions. .549 phone cargo target and delivery verified. Tower/First Planet full transition fixture PASS on .549 (staged final contacts). Historical CI .496 targeted 18/23 standalone 16/17; .497 targeted 19/23 standalone 15/17.
