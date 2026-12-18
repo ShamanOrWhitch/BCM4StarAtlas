@@ -810,6 +810,8 @@
       actions.get("salvageScrap").title=stock.suitAir<1?l.salvageNoAir:(sector&&stock.salvaged===sector.x+","+sector.y?l.salvageStripped:(stock.scrap>=stock.capacity?l.salvageHoldFull:""));
       actions.get("refillSuit").hidden=!sector||!status.port;
       actions.get("refillSuit").disabled=!onboard||stock.suitAir>=3;
+      // R7 step 8: refill button shows the same tank level as the EVA button.
+      setText(actions.get("refillSuit"),l.refillSuit+" · "+stock.suitAir+"/3");
       const production=session.production();
       actions.get("craftFilter").disabled=!onboard||(production?production.cancel:!session.canCraftFilter(configuration,selected));
       const productionPhase=production?.phase==="work"?production.progress+"/"+production.total:

@@ -449,6 +449,7 @@ test("R7 step 3: Calico panel wires EVA haul and suit refill buttons to the core
   }
   assert.match(src,/salvageScrap"\)\.disabled=!onboard\|\|!session\.canSalvageScrap/);
   assert.match(src,/stock\.suitAir\+"\/3"/,"air tanks visible on the EVA button");
+  assert.match(src,/setText\(actions\.get\("refillSuit"\),l\.refillSuit\+" · "\+stock\.suitAir\+"\/3"\)/,"tank level on the refill button");
 });
 
 test("R7 step 7: a full hold blocks the EVA haul until scrap is used",()=>{
