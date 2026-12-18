@@ -448,3 +448,14 @@ test("Dec09 original desert_pack01 variants occupy the existing Twinsun slots wi
  }
  assert.equal(desertScatterVariant("first",1,160),"desert_details/rocks_gray.glb");
 });
+
+test("IDEA-059b-1: each night island's sun follows its own clock and sets when night is full",async()=>{
+  const { islandSolarSample } = await import("../mini-sim/first-planet/src/game/island/planet.ts");
+  for(const id of ["pearce","fable","akenat","ioki","opus"]){
+    const {period,phase}=ISLAND_SKY_CLOCK[id];
+    const noon=((1-phase)%1)*period, night=(0.5-phase+1)%1*period;
+    assert.ok(Math.abs(islandSolarSample(noon,id).up-1)<1e-9,id);
+    assert.ok(islandSolarSample(night,id).up< -0.99,id);
+  }
+  assert.deepEqual(islandSolarSample(100,"pearce"),pearceSolarSample(100));
+});

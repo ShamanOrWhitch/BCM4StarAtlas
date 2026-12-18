@@ -392,6 +392,14 @@ export const ISLAND_SKY_CLOCK: Readonly<Record<string, { period: number; phase: 
   opus: { period: 1200, phase: 0.2 },
 });
 
+/** IDEA-059b-1: sun direction on a clocked island, read from its own period and phase. */
+export function islandSolarSample(seconds: number, planet?: string) {
+  const sky = planet ? ISLAND_SKY_CLOCK[planet] : undefined;
+  if (!sky) return pearceSolarSample(seconds);
+  const t = Number.isFinite(seconds) ? seconds : 0;
+  return pearceSolarSample((t / sky.period + sky.phase) * ISLAND_DAY_SECONDS);
+}
+
 // T10/T23: only the six authored island skies have a library pair.
 export function islandSkyFiles(id: string): { day: string; night: string } | null {
   if (!["first", "akenat", "ioki", "pearce", "fable", "opus"].includes(id)) return null;
