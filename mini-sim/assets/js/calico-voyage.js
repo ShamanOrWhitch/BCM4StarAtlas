@@ -13,7 +13,7 @@
     helm: "Взять штурвал", warp: "Открыть Warp", buy: "Купить руду", sell: "Продать руду",
     fire: "Залп по перехватчику", repair: "Ремонт корпуса", emergency: "Аварийное восстановление",
     credits: "Кредиты", ore: "Руда", hull: "Корпус", charge: "Заряд турели",
-    food:"Еда", water:"Питьевая вода", scrap:"Лом", filter:"Фильтры", buyScrap:"Купить лом", craftFilter:"Фильтр: лом + вода", installFilter:"Установить фильтр", filterActive:"Активен", eat:"За едой", drink:"За водой", buyFood:"Купить еду", buyWater:"Купить воду", rest:"Отдыхает", fatigue:"Истощение: скорость −30%, меткость −50%",fatigueMiss:"Промах: стрелки истощены.",
+    food:"Еда", water:"Питьевая вода", scrap:"Лом", filter:"Фильтры", buyScrap:"Купить лом", salvageScrap:"Выход в скафандре: лом", refillSuit:"Заправить баллоны", craftFilter:"Фильтр: лом + вода", installFilter:"Установить фильтр", filterActive:"Активен", eat:"За едой", drink:"За водой", buyFood:"Купить еду", buyWater:"Купить воду", rest:"Отдыхает", fatigue:"Истощение: скорость −30%, меткость −50%",fatigueMiss:"Промах: стрелки истощены.",
     home: "ONI CSS", opus: "Орбита Opus", flight: "Сектор", dock: "Перед вылетом",
     buying: "Купи руду у ONI CSS по 3 кредита. Затем проложи Warp к Opus (−41, 30).",
     homeBound: "Рейс завершён. Вернись к ONI CSS за следующей партией.",
@@ -38,7 +38,7 @@
     helm: "Take the helm", warp: "Open Warp", buy: "Buy ore", sell: "Sell ore",
     fire: "Fire on interceptor", repair: "Repair hull", emergency: "Emergency recovery",
     credits: "Credits", ore: "Ore", hull: "Hull", charge: "Turret charge",
-    food:"Food", water:"Drinking water", scrap:"Scrap", filter:"Filters", buyScrap:"Buy scrap", craftFilter:"Filter: scrap + water", installFilter:"Install filter", filterActive:"Active", eat:"Fetch food", drink:"Fetch water", buyFood:"Buy food", buyWater:"Buy water", rest:"Resting", fatigue:"Exhausted: speed −30%, accuracy −50%",fatigueMiss:"Miss: turret crew exhausted.",
+    food:"Food", water:"Drinking water", scrap:"Scrap", filter:"Filters", buyScrap:"Buy scrap", salvageScrap:"EVA: haul scrap", refillSuit:"Refill suit air", craftFilter:"Filter: scrap + water", installFilter:"Install filter", filterActive:"Active", eat:"Fetch food", drink:"Fetch water", buyFood:"Buy food", buyWater:"Buy water", rest:"Resting", fatigue:"Exhausted: speed −30%, accuracy −50%",fatigueMiss:"Miss: turret crew exhausted.",
     home: "ONI CSS", opus: "Opus orbit", flight: "Sector", dock: "Before departure",
     buying: "Buy ore at ONI CSS for 3 credits. Plot a Warp jump to Opus (−41, 30).",
     homeBound: "Delivery complete. Return to ONI CSS for another shipment.",
@@ -449,7 +449,7 @@
         '<div><span data-voyage-label="' + key + '"></span><strong data-voyage-stat="' + key + '"></strong></div>'
       ).join("") + '</div><div class="calico-voyage-contact" data-voyage-contact hidden></div>' +
       '<div class="calico-voyage-actions">' +
-      ["helm", "warp", "autoCrew", "buy", "sell", "fire", "repair", "emergency", "eat", "drink", "buyFood", "buyWater", "buyScrap", "craftFilter", "installFilter"].map(action =>
+      ["helm", "warp", "autoCrew", "buy", "sell", "fire", "repair", "emergency", "eat", "drink", "buyFood", "buyWater", "buyScrap", "salvageScrap", "refillSuit", "craftFilter", "installFilter"].map(action =>
         '<button type="button" data-voyage-action="' + action + '" data-voyage-label="' + action + '"></button>'
       ).join("") + '</div><p data-voyage-message hidden role="status"></p></aside></div>';
     const map = container.querySelector(".calico-voyage-map");
@@ -802,6 +802,12 @@
       actions.get("buyScrap").hidden=!sector||status.port!=="oni";
       actions.get("buyScrap").disabled=!onboard||!session.canBuyScrap(configuration);
       setText(actions.get("buyScrap"),l.buyScrap+" · "+core.SUPPLY_RULES.price);
+      // R7 step 3: EVA haul in open space, suit refill in any port; air tanks shown on the button.
+      actions.get("salvageScrap").hidden=!sector||!!status.port;
+      actions.get("salvageScrap").disabled=!onboard||!session.canSalvageScrap(configuration);
+      setText(actions.get("salvageScrap"),l.salvageScrap+" · "+stock.suitAir+"/3");
+      actions.get("refillSuit").hidden=!sector||!status.port;
+      actions.get("refillSuit").disabled=!onboard||stock.suitAir>=3;
       const production=session.production();
       actions.get("craftFilter").disabled=!onboard||(production?production.cancel:!session.canCraftFilter(configuration,selected));
       const productionPhase=production?.phase==="work"?production.progress+"/"+production.total:
@@ -949,7 +955,7 @@
       });
     }
 
-    for(const [action,method] of [["buyScrap","buyScrap"],["craftFilter","craftFilter"],["installFilter","installFilter"]]){
+    for(const [action,method] of [["buyScrap","buyScrap"],["salvageScrap","salvageScrap"],["refillSuit","refillSuit"],["craftFilter","craftFilter"],["installFilter","installFilter"]]){
       actions.get(action).addEventListener("click",()=>{
         if(!host.running()||host.selectedShip()?.id!==session.shipId)return;
         refreshLocation();

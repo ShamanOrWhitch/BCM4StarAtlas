@@ -439,3 +439,14 @@ test("R7 step 2: each EVA haul spends one suit air tank; empty suit blocks EVA u
   assert.equal(reload.refillSuit(),true);assert.equal(reload.workshopStock().suitAir,3);
   assert.equal(reload.refillSuit(),false);
 });
+
+test("R7 step 3: Calico panel wires EVA haul and suit refill buttons to the core",async()=>{
+  const {readFileSync}=await import("node:fs");
+  const src=readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js",import.meta.url),"utf8");
+  for(const id of ["salvageScrap","refillSuit"]){
+    assert.match(src,new RegExp('"'+id+'", '),id+" button created");
+    assert.match(src,new RegExp('\\["'+id+'","'+id+'"\\]'),id+" click calls session."+id);
+  }
+  assert.match(src,/salvageScrap"\)\.disabled=!onboard\|\|!session\.canSalvageScrap/);
+  assert.match(src,/stock\.suitAir\+"\/3"/,"air tanks visible on the EVA button");
+});
