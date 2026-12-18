@@ -50,3 +50,11 @@ test("P1 (owner 17.12): a refused play() retries once on the first tap, key or t
   assert.match(retry[0], /if \(liveRef\.current && audio\.paused\) audio\.play\(\)/, "a backgrounded planet stays silent");
   assert.match(embed, /\["pointerdown", "keydown", "touchend"\]\.forEach\(type => window\.addEventListener\(type, retry, \{ capture: true, once: true \}\)\)/);
 });
+
+test("BUG-033: the site's music switch mutes the island, race and SupaFlex tracks while they play", () => {
+  const handler = embed.match(/const trainingMute = \(event: Event\) => \{[^]*?\n    \};/);
+  assert.ok(handler, "mute handler exists");
+  assert.match(handler[0], /training\.setMuted\(muted\)/);
+  assert.match(handler[0], /\[planetAudio, raceAudio, hackAudio\]\.forEach\(\(audio\) => \{ if \(audio\) audio\.muted = muted; \}\)/);
+  assert.match(embed, /window\.addEventListener\("bcm:game-music-mute", trainingMute\)/);
+});

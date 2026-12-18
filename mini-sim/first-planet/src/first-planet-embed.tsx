@@ -139,7 +139,13 @@ function FirstPlanetApp({
     };
     window.addEventListener("bcm:tape-near", duck);
     window.addEventListener("bcm:tape-focus", focus);
-    const trainingMute = (event: Event) => training.setMuted(!!(event as CustomEvent<{muted?: boolean}>).detail?.muted);
+    // BUG-033 (owner 18.12 lifted AUDIO FREEZE for it): the site's music switch reached only the training hall;
+    // island, race and SupaFlex tracks read it once at play() and kept playing. Apply it to every live track.
+    const trainingMute = (event: Event) => {
+      const muted = !!(event as CustomEvent<{muted?: boolean}>).detail?.muted;
+      training.setMuted(muted);
+      [planetAudio, raceAudio, hackAudio].forEach((audio) => { if (audio) audio.muted = muted; });
+    };
     window.addEventListener("bcm:game-music-mute", trainingMute);
     syncAmbience();
     return () => {
