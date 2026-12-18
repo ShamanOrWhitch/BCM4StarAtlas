@@ -145,6 +145,8 @@ jobs:
               scripts/first-planet-planet-layout.test.mjs
               scripts/bboy-hall.test.mjs
               scripts/ganesha-population.test.mjs
+              scripts/twinsun-elephant-resident.test.mjs
+              scripts/warp-tube-rocks.test.mjs
               scripts/supaflex-items-glb.test.mjs
               scripts/orbis-takeoff.test.mjs
               scripts/ship-wrecks.test.mjs
