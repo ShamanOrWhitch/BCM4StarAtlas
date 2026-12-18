@@ -1070,3 +1070,4 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 18.12 15:30 сторож вместо связного: связной стоял с 05:19 (waiting global_limit), ручной перезапуск отказан (нужно одобрение человека); fetch ок, main 70404751; чат GPT во встроенном браузере разлогинен — нужен вход владельца, толчок не отправлен.
 - 18.12 15:45 liaison: GPT chat logged out (needs owner sign-in), counter 1; no new code commits.
 - 18.12 16:00 liaison: чат GPT всё ещё разлогинен — нужен вход владельца (счётчик 2). Новых коммитов кода после d5e75a54 нет. Ничего не отправлено.
+- 18.12 16:15 liaison: GPT logged out (3), Codex limit to 23.12. Claude: P2 part 5 — off-track without breakage, 0.17.555, race tests 27/27, not seen live.

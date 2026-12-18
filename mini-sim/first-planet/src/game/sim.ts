@@ -1032,12 +1032,13 @@ function stepCar(car: Car, input: DriveInput, dt: number, race: Race) {
     contact[0].height+=rampHeight(car.x,car.z,race.ramps);
     const hit=stepElevation(car,contact,dt,launch);
     if(hit>7){
-      const damage=race.mode.kind==="derby"?derbyImpactCost(hit)* (car.armour>0?.5:1):(hit-7)*2;
+      // Owner 17.12: rolling off the track edge must not break the car in a plain race; only a real drop hurts.
+      const damage=race.mode.kind==="derby"?derbyImpactCost(hit)* (car.armour>0?.5:1):Math.max(0,hit-11)*2;
       car.hull=Math.max(0,car.hull-damage);hurt(car,{x:0,z:-.2,power:damage});car.speed*=.78;
       car.hazardCd=.5;car.hit="ram";
     }
     if(car.altitude!==null&&car.altitude<race.map.sea-2){
-      car.hull=Math.max(0,car.hull-12);respawnCar(car,track);
+      if(race.mode.kind==="derby")car.hull=Math.max(0,car.hull-12);respawnCar(car,track);
     }
   }
   const proj = project(track, car.x, car.z, car.hint);
