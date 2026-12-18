@@ -1064,3 +1064,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 
 - 2026-12-18 — Dr GPT — 0.17.552: R7 gamepad Start cycles menu/airlock, A dispatches exactly one command; no automatic pickup after depositing EVA scrap. Browser emulated standard gamepad full physical loop PASS, native 52/52. Legacy voyage panel abstract salvage path remains; physical route independently verified.
 - 2026-12-18 — Dr Sol — 0.17.553: P2 can focus the Calico airlock with Start and dispatch their own crew member with A. EVA movement and A remain with the selected occupant. Edge standalone calico-eva-probe pad2 RED airlock focus false, GREEN four stages: navigator exits, P1 cannot move the navigator, P2 takes scrap and deposits one unit on return; both selections persist. Standard solo gamepad probe also PASS; Calico Node 137/137. Two emulated controllers and a restored open sector, no independent second camera.
+
+- 18.12 15:27 refs-daily: нового нет (3 zip Арены от 17.12 уже в REFERENCES.md)
