@@ -2752,9 +2752,11 @@ export function createIsland(
             if(flightHull)hullLifetime.release(flightHull);
           }
         }
-        await wearCrew(pilotSpecies(spec.crew));
       })
-      .catch((err) => console.warn("BCM pilot ship skipped", spec.id, err));
+      .catch((err) => console.warn("BCM pilot ship skipped", spec.id, err))
+      // Owner 17.12 (P3): the chosen hero must replace the old stand-in even when
+      // the ship model fails or returns early, so the body is not tied to the hull.
+      .then(() => { if (alive) return wearCrew(pilotSpecies(spec.crew)); });
   }
 
   function crewSelection() {
