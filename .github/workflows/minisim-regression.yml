@@ -144,6 +144,7 @@ jobs:
               scripts/ring-brawler-film.test.mjs
               scripts/first-planet-planet-layout.test.mjs
               scripts/bboy-hall.test.mjs
+              scripts/ganesha-population.test.mjs
               scripts/supaflex-items-glb.test.mjs
               scripts/orbis-takeoff.test.mjs
               scripts/ship-wrecks.test.mjs
