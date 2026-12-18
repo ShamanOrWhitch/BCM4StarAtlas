@@ -21,6 +21,7 @@ import { createCargoPresentation, cargoLandingBounce, cargoPickupPose } from "./
 import { shipLandingBounce } from "../spring";
 import { createOpusLook } from "./opus-look";
 import { applyLayout, currentLayout } from "./layout";
+import { strollStart, strollStep, strollFreeOfPlots, type StrollPost, type StrollState } from "./stroll";
 import { planetPropPlan, desertSettlementPlan, desertScatterVariant, scatterVariantFits, oasisFlowerPlan, twinsunDecorCrystal } from "./planet-props";
 import { createPlacementAudit } from "./placement-audit";
 import { createFableLook } from "./fable-look";
@@ -1731,7 +1732,7 @@ export function createIsland(
       const nd=NPC[slot];
       const pivot=drop(variant?.model??fallback,nd.x,nd.z,nd.yaw);
       const label=makeLabel(sim.content.residents[slot].name);
-      if(variant){label.position.y=variant.spec.height+.36;pivot.userData.ganesha={...variant.spec,slot};}
+      if(variant){label.position.y=variant.spec.height+.36;pivot.userData.ganesha={...variant.spec,slot};pivot.userData.stroll={post:{x:nd.x,z:nd.z,yaw:nd.yaw},state:strollStart({x:nd.x,z:nd.z,yaw:nd.yaw},slot==="sera"?0:3,strollFreeOfPlots(HOUSES)),lift:pivot.position.y-surfaceY(nd.x,nd.z),stride:0};}
       pivot.add(label);
       solidify(pivot);
       return pivot;
@@ -2484,7 +2485,7 @@ export function createIsland(
       const data = pivot.userData as { baseY?: number };
       if (data.baseY === undefined) data.baseY = pivot.position.y;
       if(pivot.userData.ganesha){
-        // Keep feet fixed; express attention through independent joint pivots.
+        // Express attention through independent joint pivots; the body strolls below.
         const t=elapsed+i*.83;
         const head=pivot.getObjectByName("head"),left=pivot.getObjectByName("ear_L"),right=pivot.getObjectByName("ear_R"),trunk=pivot.getObjectByName("trunk");
         const talking=sim.dialogue?.quest===pivot.userData.ganesha.slot;
@@ -2495,7 +2496,19 @@ export function createIsland(
         if(left)left.rotation.y=Math.sin(t*1.8)*.105;
         if(right)right.rotation.y=Math.sin(t*1.8+.65)*-.105;
         if(trunk)trunk.rotation.x=Math.sin(t*1.2)*(talking ? .11 : .055);
-        pivot.position.y=data.baseY;
+        // Owner 17.12: a living settlement. Stroll around the post, come home when called.
+        const walk=pivot.userData.stroll as {post:StrollPost;state:StrollState;lift:number;stride:number}|undefined;
+        if(walk){
+          walk.state=strollStep(walk.state,walk.post,dt,Math.hypot(sim.x-walk.post.x,sim.z-walk.post.z),talking);
+          const st=walk.state;
+          walk.stride=st.moving?walk.stride+dt*5.2:walk.stride*.9;
+          const swing=Math.sin(walk.stride)*(st.moving?.32:0);
+          for(const [name,sign] of [["leg_L_upper",1],["leg_R_upper",-1],["arm_L_upper",-.6],["arm_R_upper",.6]] as const){
+            const joint=pivot.getObjectByName(name);if(joint)joint.rotation.x=swing*sign;
+          }
+          pivot.position.set(st.x,surfaceY(st.x,st.z)+walk.lift+(st.moving?Math.abs(Math.sin(walk.stride))*.025:0),st.z);
+          pivot.rotation.y=st.yaw;
+        }else pivot.position.y=data.baseY;
       }else pivot.position.y = data.baseY + Math.sin(elapsed * 1.6 + i) * 0.03;
     });
     if(escortPivot&&sim.escort){
