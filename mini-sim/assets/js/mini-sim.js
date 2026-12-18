@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.564",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.565",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.564",
+      title: "SPACE LABYRINTH — 0.17.565",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -227,11 +227,47 @@
     return interfaceLanguage;
   }
 
+  // IDEA-079-SPRING: the operator bubble arrives with push -> dip -> rebound;
+  // its scale lags behind the lift (secondary motion). Pure spring-core.js, no CSS keyframes.
+  let operatorPopFrame = 0;
+  function stopOperatorPop() {
+    if (operatorPopFrame) window.cancelAnimationFrame(operatorPopFrame);
+    operatorPopFrame = 0;
+    if (operatorDialog) { operatorDialog.style.translate = ""; operatorDialog.style.scale = ""; }
+  }
+
+  function popOperatorDialog() {
+    stopOperatorPop();
+    const springs = window.BCMSpringCore;
+    if (!operatorDialog || !springs || safeModeEnabled) return;
+    try { if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return; } catch (e) {}
+    const lift = springs.create({ value: 1, target: 0, stiffness: 220, damping: 14 });
+    springs.setTarget(lift, 0);
+    const size = springs.create({ value: 1, target: 1, stiffness: 160, damping: 13 });
+    const started = performance.now();
+    let last = started;
+    const tick = (now) => {
+      const dt = Math.max(0, (now - last) / 1000);
+      last = now;
+      springs.step(lift, dt);
+      springs.follow(size, lift, dt);
+      operatorDialog.style.translate = "0 " + (lift.value * 16).toFixed(2) + "px";
+      operatorDialog.style.scale = String((1 - size.value * 0.08).toFixed(4));
+      operatorDialog.dataset.springPop = lift.atRest && size.atRest ? "rest" : "moving";
+      if ((lift.atRest && size.atRest) || now - started > 1000 || operatorDialog.hidden) { stopOperatorPop(); return; }
+      operatorPopFrame = window.requestAnimationFrame(tick);
+    };
+    operatorDialog.style.transformOrigin = "100% 100%";
+    operatorDialog.dataset.springPop = "moving";
+    tick(started);
+  }
+
   function hideOperatorDialog() {
     hideControlsDialog();
     if (operatorDialogTimer) window.clearTimeout(operatorDialogTimer);
     operatorDialogTimer = 0;
     if (operatorAvatarVideo) operatorAvatarVideo.pause();
+    stopOperatorPop();
     if (operatorDialog) operatorDialog.hidden = true;
   }
 
@@ -315,6 +351,7 @@
     operatorSpeaker.dataset.autoSpeaker = speaker ? "0" : "1";
     renderOperatorCopy(message, choices);
     operatorDialog.hidden = false;
+    popOperatorDialog();
     const speakerName = String(speaker || "").toLowerCase();
     const faceAsset = avatarAsset ||
       (speakerName.includes("medusa") ? "medusa.mp4" :
@@ -8912,7 +8949,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.564") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.565") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

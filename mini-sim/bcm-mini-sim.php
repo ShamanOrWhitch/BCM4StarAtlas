@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BCM Mini Space Simulation
  * Description: Self-contained 6DOF space-labyrinth test for WordPress.
- * Version: 0.17.564
+ * Version: 0.17.565
  * Author: ShamanOrWitch
  * License: GPL-2.0-or-later
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BCM_MINI_SIM_VERSION', '0.17.564');
+define('BCM_MINI_SIM_VERSION', '0.17.565');
 define('BCM_MINI_SIM_URL', plugin_dir_url(__FILE__));
 define('BCM_MINI_SIM_PATH', plugin_dir_path(__FILE__));
 define('BCM_MINI_SIM_BACKEND', 'https://bcm4staratlas.onrender.com/api/wallet-scan');
@@ -846,7 +846,8 @@ function bcm_mini_sim_enqueue_assets()
     wp_enqueue_script('bcm-planet-ids', BCM_MINI_SIM_URL . 'assets/js/planet-ids.js', array(), BCM_MINI_SIM_VERSION, false);
     wp_enqueue_script('bcm-sector-look', BCM_MINI_SIM_URL . 'assets/js/sector-look.js', array('bcm-star-base', 'bcm-planet-ids'), BCM_MINI_SIM_VERSION, false);
     wp_enqueue_script('bcm-input-device', BCM_MINI_SIM_URL . 'assets/js/input-device.js', array(), BCM_MINI_SIM_VERSION, false);
-    wp_enqueue_script('bcm-mini-sim', BCM_MINI_SIM_URL . 'assets/js/mini-sim.js', array('bcm-crew-wallet', 'bcm-room0-race', 'bcm-fleet-motion', 'bcm-sector-look', 'bcm-input-device'), BCM_MINI_SIM_VERSION, false);
+    wp_enqueue_script('bcm-spring-core', BCM_MINI_SIM_URL . 'assets/js/spring-core.js', array(), BCM_MINI_SIM_VERSION, false);
+    wp_enqueue_script('bcm-mini-sim', BCM_MINI_SIM_URL . 'assets/js/mini-sim.js', array('bcm-crew-wallet', 'bcm-room0-race', 'bcm-fleet-motion', 'bcm-sector-look', 'bcm-input-device', 'bcm-spring-core'), BCM_MINI_SIM_VERSION, false);
     // Lightweight Warp arcade layer uses the existing r128 scene; it creates no second renderer.
     // Pure walking rig (pose math); crew-core assembles the Crew from it.
     wp_enqueue_script('bcm-crew-rig', BCM_MINI_SIM_URL . 'assets/js/crew-rig.js', array(), BCM_MINI_SIM_VERSION, true);
@@ -991,7 +992,7 @@ function bcm_mini_sim_shortcode($atts = array())
         <div class="bcm-mini-sim-landscape-warning">ПОВЕРНИТЕ УСТРОЙСТВО ГОРИЗОНТАЛЬНО</div>
         <div class="bcm-mini-sim-hud">
             <div class="bcm-mini-sim-brand">BCM 4 STAR ATLAS</div>
-            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.564</div>
+            <div class="bcm-mini-sim-title">SPACE LABYRINTH — 0.17.565</div>
             <div class="bcm-mini-sim-mission">МИССИЯ: ПРОВЕРИТЬ ЭКРАНЫ И ПРИЗЕМЛИТЬСЯ НА ONICSS</div>
             <div class="bcm-mini-sim-attract-marquee" role="img" aria-label="Inspired by Star Atlas. Powered for all creatures. BCM4SA. Read-only Crew and ship console.">
                 <span class="bcm-mini-sim-attract-prefix" aria-hidden="true">BCM4SA //</span>

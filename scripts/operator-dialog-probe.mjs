@@ -24,7 +24,14 @@ try{
   const visible=()=>page.evaluate(()=>!document.querySelector('[data-dialog-box="operator"]').hidden);
   await page.evaluate(()=>window.BCMDialogue.showOperator("ПАНДА","BUG-021a",null,"panda.mp4"));
   check("Panda visible at start",await visible());
-  await page.clock.fastForward(6499);
+  // IDEA-079-SPRING: the bubble starts 16px low and small, then the spring settles and clears inline styles.
+  const pop=()=>page.evaluate(()=>{const el=document.querySelector('[data-dialog-box="operator"]');return {loaded:!!window.BCMSpringCore,translate:el.style.translate,scale:el.style.scale};});
+  const popStart=await pop();
+  check("spring pop starts low and small",popStart.loaded&&/16px/.test(popStart.translate)&&Number(popStart.scale)<0.95,popStart);
+  await page.clock.fastForward(1500);
+  const popRest=await pop();
+  check("spring pop settles to rest",popRest.translate===""&&popRest.scale==="",popRest);
+  await page.clock.fastForward(6499-1500);
   check("Panda still visible at 6499ms",await visible());
   await page.clock.fastForward(1);
   check("Panda hidden at 6500ms",!(await visible()));
