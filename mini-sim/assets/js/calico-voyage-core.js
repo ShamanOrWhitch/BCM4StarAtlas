@@ -338,6 +338,7 @@
   }
   const AUTO_NEEDS=Object.freeze({rationAt:75,restAt:65,restUntil:80});
   const RESCUE=Object.freeze({recoveryHealth:25,carryTicks:2,airMargin:2});
+  const SUIT_AIR_MAX=3;
   const PHASES=Object.freeze(["docked","voyage","encounter","planet","suit","disabled"]);
   function voyagePhase(state,{running=false,sector=null}={}){
     if(state.hull<=0)return "disabled";
@@ -384,7 +385,9 @@
       water:bounded(saved?.supplies?.water,supplyCapacity,initialSupplies)};
     const workshopStock={scrap:bounded(saved?.workshopStock?.scrap,supplyCapacity,0),filter:bounded(saved?.workshopStock?.filter,supplyCapacity,0),
       // R7 step 1: last open-space sector already stripped by an EVA haul (one scrap per sector visit).
-      salvaged:typeof saved?.workshopStock?.salvaged==="string"?saved.workshopStock.salvaged:null};
+      salvaged:typeof saved?.workshopStock?.salvaged==="string"?saved.workshopStock.salvaged:null,
+      // R7 step 2: suit air tanks; each EVA haul spends one, refilled only in port.
+      suitAir:bounded(saved?.workshopStock?.suitAir,SUIT_AIR_MAX,SUIT_AIR_MAX)};
     const needs=id=>Object.hasOwn(workTicks,id)?crewNeeds(foodTicks[id],workTicks[id],waterTicks[id]):null;
     // One persistent assignment per actual crew slot, independent of panel visibility.
     // Older saves keep their manual orders; the UI opts new expeditions into auto.
@@ -763,7 +766,7 @@
       status(voyage,options).online&&staffed(voyage.crew,"cargo",options?.damage)&&!voyage.pirate;
     const sectorKey=sector=>sector?sector.x+","+sector.y:null;
     const canSalvageScrap=options=>started&&voyage.hull>0&&!!voyage.sector&&portOf(voyage.sector)===null&&!voyage.pirate&&
-      workshopStock.salvaged!==sectorKey(voyage.sector)&&workshopStock.scrap<supplyCapacity-(production?.loaded?1:0)&&
+      workshopStock.suitAir>0&&workshopStock.salvaged!==sectorKey(voyage.sector)&&workshopStock.scrap<supplyCapacity-(production?.loaded?1:0)&&
       status(voyage,options).online&&staffed(voyage.crew,"cargo",options?.damage);
     const chooseProducer=(options,id)=>id!==undefined?(productionWorker(id,options)?id:null):
       Object.keys(jobs).filter(id=>productionWorker(id,options)).sort((a,b)=>(voyage.crew[a].at==="workshop"?0:1)-(voyage.crew[b].at==="workshop"?0:1))[0]??null;
@@ -926,7 +929,8 @@
         return true;
       },
       buyScrap(options){if(!canBuyScrap(options))return false;workshopStock.scrap++;voyage={...voyage,credits:voyage.credits-SUPPLY_RULES.price};save();return true;},
-      salvageScrap(options){if(!canSalvageScrap(options))return false;workshopStock.scrap++;workshopStock.salvaged=sectorKey(voyage.sector);save();return true;},
+      refillSuit(){if(!started||!voyage.sector||portOf(voyage.sector)===null||workshopStock.suitAir>=SUIT_AIR_MAX)return false;workshopStock.suitAir=SUIT_AIR_MAX;save();return true;},
+      salvageScrap(options){if(!canSalvageScrap(options))return false;workshopStock.scrap++;workshopStock.suitAir--;workshopStock.salvaged=sectorKey(voyage.sector);save();return true;},
       craftFilter(options,id){
         if(!canCraftFilter(options,id))return false;
         id=chooseProducer(options,id);

@@ -422,3 +422,20 @@ test("R7 step 1: EVA crew hauls one free scrap per open-space sector, never in p
   reload.setVoyage(voyage.locate(reload.voyage(),{x:-39,y:31}));
   assert.equal(reload.salvageScrap(powered),true);assert.equal(reload.workshopStock().scrap,2);
 });
+
+test("R7 step 2: each EVA haul spends one suit air tank; empty suit blocks EVA until refilled in port",()=>{
+  const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+  const deck={normalizeState:s=>s};
+  const s=voyage.createSession(storage,"calico-suit",deck);s.start();
+  assert.equal(s.workshopStock().suitAir,3);
+  for(let y=30;y<33;y++){s.setVoyage(voyage.locate(s.voyage(),{x:-39,y}));assert.equal(s.salvageScrap(powered),true);}
+  assert.equal(s.workshopStock().suitAir,0);
+  s.setVoyage(voyage.locate(s.voyage(),{x:-39,y:33}));
+  assert.equal(s.salvageScrap(powered),false,"no air, no EVA");
+  assert.equal(s.refillSuit(),false,"no refill in open space");
+  const reload=voyage.createSession(storage,"calico-suit",deck);
+  assert.equal(reload.workshopStock().suitAir,0);
+  reload.setVoyage(voyage.locate(reload.voyage(),voyage.PORTS.oni));
+  assert.equal(reload.refillSuit(),true);assert.equal(reload.workshopStock().suitAir,3);
+  assert.equal(reload.refillSuit(),false);
+});
