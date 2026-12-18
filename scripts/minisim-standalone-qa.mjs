@@ -258,7 +258,7 @@ const childCode = await new Promise((resolveExit) => {
   child.once("exit", (code, signal) => resolveExit(signal ? 1 : (code ?? 1)));
 });
 const childReports = new Map([
-  ["scripts/calico-eva-probe.mjs", ".qa-artifacts/calico-eva/report.json"],
+  ["scripts/calico-eva-probe.mjs", process.env.BCM_QA_EVA_DEVICE==="gamepad"?".qa-artifacts/calico-eva-gamepad/report.json":".qa-artifacts/calico-eva/report.json"],
   ["scripts/calico-bunk-probe.mjs", ".qa-artifacts/calico-bunk/report.json"],
   ["scripts/calico-grid-migration-probe.mjs", ".qa-artifacts/calico-grid/report.json"],
   ["scripts/calico-systems-probe.mjs", ".qa-artifacts/calico-systems/report.json"],

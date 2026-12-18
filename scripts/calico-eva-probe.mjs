@@ -4,32 +4,38 @@ import {createRequire} from "node:module";
 import {mkdir,writeFile} from "node:fs/promises";
 const {chromium}=createRequire(new URL("../tools/minisim-qa/package.json",import.meta.url))("playwright");
 const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
-const out=".qa-artifacts/calico-eva";await mkdir(out,{recursive:true});
+const gamepad=process.env.BCM_QA_EVA_DEVICE==="gamepad";
+const out=".qa-artifacts/calico-eva"+(gamepad?"-gamepad":"");await mkdir(out,{recursive:true});
 const browser=await chromium.launch({executablePath:process.env.BCM_QA_CHROMIUM_EXECUTABLE||undefined,args:["--enable-unsafe-swiftshader"]});
 const report={status:"FAIL",stages:[]};let page;
 try{
- page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});page.setDefaultTimeout(90000);
+ page=await browser.newPage(gamepad?{viewport:{width:1280,height:820}}:{viewport:{width:375,height:812},hasTouch:true,isMobile:true});page.setDefaultTimeout(90000);
  const errors=[];page.on("pageerror",e=>errors.push(e.message));
  await page.route("**/*",r=>new URL(r.request().url()).origin!==url.origin||r.request().resourceType()==="media"?r.abort():r.continue());
+ if(gamepad)await page.addInitScript(()=>{const p=window.__evaPad={button:-1,axes:[0,0,0,0]};Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>[{index:0,id:"EVA standard gamepad",connected:true,mapping:"standard",axes:p.axes,buttons:Array.from({length:17},(_,i)=>({pressed:p.button===i,value:Number(p.button===i)}))}]});});
+ const frames=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+ const press=async n=>{await page.evaluate(n=>window.__evaPad.button=n,n);await frames();await page.waitForTimeout(260);await page.evaluate(()=>window.__evaPad.button=-1);await frames();await page.waitForTimeout(240);};
  const tap=s=>page.locator(s).tap();const shot=n=>page.screenshot({path:out+"/"+n+".png"});const q=()=>page.evaluate(()=>window.BCMCalicoLivingQA());
- await page.goto(url.href,{waitUntil:"domcontentloaded"});await tap(".bcm-mini-sim-start");await tap("[data-crew-start]");
+ await page.goto(url.href,{waitUntil:"domcontentloaded"});if(gamepad){const start=page.locator(".bcm-mini-sim-start").first();await page.waitForFunction(()=>document.querySelector(".bcm-mini-sim-mode-menu .bcm-gamepad-focused"));for(let i=0;i<25&&!(await start.evaluate(n=>n.classList.contains("bcm-gamepad-focused")));i++)await press(13);assert.ok(await start.evaluate(n=>n.classList.contains("bcm-gamepad-focused")));await press(0);await page.waitForFunction(()=>document.querySelector("[data-crew-start]")?.classList.contains("bcm-gamepad-focused")&&!document.querySelector("[data-crew-start]").disabled);await press(0);}else{await tap(".bcm-mini-sim-start");await tap("[data-crew-start]");}
  await page.waitForFunction(()=>window.BCMiniSimAPI?.getRuntime().running);
  // Start the acceptance from a legitimate restored adjacent open sector:
  // the 42-second Warp course is tested separately. All boarding/haul input is real.
  await page.evaluate(()=>{const api=window.BCMiniSimAPI;api.releaseFlightPointerLock();const s=window.BCMDeepSpaceWarpGetReturnSnapshot();if(!window.BCMDeepSpaceWarpRestoreReturnSnapshot({...s,currentSectorId:"eva-local--39-30",current:{id:"eva-local--39-30",name:"EVA local",x:-39,y:30},live:false,localPreview:true,sectorProgressed:true}))throw Error("restore sector");});
- await tap("[data-tactical-toggle]");await tap('[data-calico-entry="strategy"]');
+ if(gamepad){await press(1);await page.locator('[data-calico-entry="strategy"]').waitFor();await press(3);}else{await tap("[data-tactical-toggle]");await tap('[data-calico-entry="strategy"]');}
  await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.actors.length===7);
- const hint=page.locator(".calico-living-hint"),help=page.locator(".calico-help-toggle");assert.equal(await hint.isVisible(),false);
- await help.tap();assert.equal(await hint.isVisible(),true);await help.tap();assert.equal(await hint.isVisible(),false);
+ if(!gamepad){const hint=page.locator(".calico-living-hint"),help=page.locator(".calico-help-toggle");assert.equal(await hint.isVisible(),false);
+ await help.tap();assert.equal(await hint.isVisible(),true);await help.tap();assert.equal(await hint.isVisible(),false);}
  const start=await q();await shot("01-deck-entry");report.stages.push("deck entry");
- await page.locator("[data-calico-eva]").waitFor();await tap("[data-calico-eva]");
+ await page.locator("[data-calico-eva]").waitFor();if(gamepad){await press(9);await press(9);assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute("data-calico-eva")),true);await press(0);}else await tap("[data-calico-eva]");
  await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.eva?.y===0);
  const entered=await q();assert.equal(entered.stock.scrap,start.stock.scrap);assert.equal(entered.eva.loot,false);await shot("02-airlock-exit");report.stages.push("airlock exit");
- for(let y=1;y<=4;y++){await page.waitForTimeout(240);await tap('[data-calico-hero-direction="0,1"]');await page.waitForFunction(y=>window.BCMCalicoLivingQA()?.eva?.y===y,y);}
- await tap("[data-calico-hero-action]");await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.eva?.loot===true);
+ const travel=async (from,to)=>{const d=Math.sign(to-from);if(gamepad){await page.evaluate(d=>window.__evaPad.axes=[0,d,0,0],d);await page.waitForFunction(to=>window.BCMCalicoLivingQA()?.eva?.y===to,to);await page.evaluate(()=>window.__evaPad.axes=[0,0,0,0]);await frames();}else for(let y=from+d;d*(to-y)>=0;y+=d){await page.waitForTimeout(240);await tap('[data-calico-hero-direction="0,'+d+'"]');await page.waitForFunction(y=>window.BCMCalicoLivingQA()?.eva?.y===y,y);}};
+ const act=()=>gamepad?press(0):tap("[data-calico-hero-action]");
+ await travel(0,4);
+ await act();await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.eva?.loot===true);
  const collected=await q();assert.equal(collected.stock.scrap,start.stock.scrap);assert.ok(collected.eva.air<entered.eva.air);await shot("03-asteroid-scrap");report.stages.push("asteroid pickup");
- for(let y=3;y>=0;y--){await page.waitForTimeout(240);await tap('[data-calico-hero-direction="0,-1"]');await page.waitForFunction(y=>window.BCMCalicoLivingQA()?.eva?.y===y,y);}
- await tap("[data-calico-hero-action]");await page.waitForFunction(s=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.eva&&q.stock.scrap===s+1;},start.stock.scrap);
+ await travel(4,0);
+ await act();await page.waitForFunction(s=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.eva&&q.stock.scrap===s+1;},start.stock.scrap);
  const returned=await q();assert.ok(returned.items.some(i=>i.id.startsWith("eva-scrap:")&&i.quantity===1&&i.carriedBy===null&&i.cell));
  assert.equal(await page.locator("[data-calico-eva]").isVisible(),false,"same sector cannot yield twice");
  const save=await page.evaluate(id=>JSON.parse(localStorage.getItem("bcm-calico-ship-1:"+encodeURIComponent(id))),returned.sessionShipId);

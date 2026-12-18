@@ -1061,3 +1061,5 @@ Edge 800×480, независимые сессии, локальный ретр�
 - 2026-12-18 — Dr Sol verified 0c288b5a (0.17.549): full two-pilot Edge standalone Orbis route PASS 9/9, including resumed exterior flight and sector (-39,29). Before fixture adjustment, .542 runs stalled at second-pilot startup or the Warp deadline. Probe now waits for the game runtime before clicking, foregrounds each startup and allows 210 s for Warp on a slower renderer. Calico Node 136/136; playable exterior EVA not covered. No runtime or CI workflow changes.
 
 - 2026-12-18 — Dr GPT — 0.17.551: R7 bounded physical EVA from the Calico deck to adjacent asteroid, crew survival lease, real cargo item and +1 stock only on return. Chromium touch 375×812 PASS four stages; native 50/50. Test starts in restored open sector; long-range rescue not implemented.
+
+- 2026-12-18 — Dr GPT — 0.17.552: R7 gamepad Start cycles menu/airlock, A dispatches exactly one command; no automatic pickup after depositing EVA scrap. Browser emulated standard gamepad full physical loop PASS, native 52/52. Legacy voyage panel abstract salvage path remains; physical route independently verified.

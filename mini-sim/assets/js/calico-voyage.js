@@ -1462,7 +1462,7 @@
         eva={actor:a,cell,lease,sectorKey:opts.sectorKey,x:0,y:0,cooldown:0,loot:false,startZ:z,startX:start.x};
         asteroid.position.set(start.x,deckY-.47,z+2);ramp.position.set(start.x,deckY-.12,(start.z+z)/2);ramp.scale.z=z-start.z+.3;
         nugget.position.set(start.x,deckY+.28,z+3.2);nugget.visible=true;evaGroup.visible=true;
-        setDirect(true);followId=a.id;menu.disabled=holdButton.disabled=buildButton.disabled=controlButton.disabled=true;
+        setDirect(true);followId=a.id;canvas.focus({preventScroll:true});menu.disabled=holdButton.disabled=buildButton.disabled=controlButton.disabled=true;
         status.textContent="Шлюз · выход в скафандре";evaButton.textContent="Собрать лом · A";return true;
       }
       function requestEva(a){
@@ -2360,7 +2360,12 @@
           if(!direct){cx=cursorStep(cx,pad.axes[0],dt);cy=cursorStep(cy,pad.axes[1],dt);}
           cursor.material.color.setHex(partnerPad?0xffe0a1:0x80ddff);
           drawCursor(cursor,pad,cx,cy);
-          const start=!!pad.buttons[9]?.pressed;if(start&&!startPressed)menu.focus({preventScroll:true});startPressed=start;
+          const start=!!pad.buttons[9]?.pressed;
+          if(start&&!startPressed&&!eva){
+            if(primarySlot===0&&!evaButton.hidden&&document.activeElement===menu)evaButton.focus({preventScroll:true});
+            else menu.focus({preventScroll:true});
+          }startPressed=start;
+          if(!eva&&!evaButton.hidden)evaButton.textContent="Шлюз · Start×2, A";
           {const lt=Number(pad.buttons[6]?.value)||0,rt=Number(pad.buttons[7]?.value)||0;if(lt>.1||rt>.1){userZoom*=Math.exp((rt-lt)*dt*1.6);clampView();}
            const px=axis(2),py=axis(3);if(px||py)panBy(-px*dt*700,-py*dt*700);}
           const lb=!!pad.buttons[4]?.pressed,rb=!!pad.buttons[5]?.pressed;if(lb&&!turnPressed)turnView(-1);if(rb&&!turnPressed)turnView(1);turnPressed=lb||rb;
@@ -2371,8 +2376,10 @@
             status.textContent="Приказ отменён";
           }backPressed=back;
           const down=!!pad.buttons[0]?.pressed;if(down&&!pressed){
-            if(document.activeElement===menu){menu.click();return;}
-            if(!buildMenu.hidden){if(ownsBuild(primarySlot))buildOptions[buildIndex].click();}
+            if(eva){if(primarySlot===0)evaAct();}
+            else if(primarySlot===0&&!evaButton.hidden&&document.activeElement===evaButton){canvas.focus({preventScroll:true});evaButton.click();}
+            else if(document.activeElement===menu){menu.click();return;}
+            else if(!buildMenu.hidden){if(ownsBuild(primarySlot))buildOptions[buildIndex].click();}
             else if(direct&&heroAct(primarySlot)){}
             else if(planCell&&ownsBuild(primarySlot)){confirmPlan.click();}
             else if(document.activeElement===buildButton){toggleBuild(primarySlot);}
