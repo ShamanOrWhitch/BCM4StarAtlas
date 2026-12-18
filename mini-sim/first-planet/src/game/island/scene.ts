@@ -1150,7 +1150,7 @@ export function createIsland(
       }
       loaded.forEach((tex,i)=>{
         tex.name=groundFiles[i];tex.colorSpace=THREE.SRGBColorSpace;
-        tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.needsUpdate=true;
+        tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());tex.needsUpdate=true;
         groundTextures.push(tex);
       });
       groundMaterial.onBeforeCompile = shader => {
@@ -1161,16 +1161,19 @@ export function createIsland(
         shader.fragmentShader=shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec4 vBcmGroundWeights;\nvarying vec2 vBcmGroundUV;\nuniform sampler2D bcmGround0,bcmGround1,bcmGround2,bcmGround3;\nuniform vec3 bcmBase0,bcmBase1,bcmBase2,bcmBase3;")
           .replace("#include <color_fragment>", `#include <color_fragment>
             vec4 gw=vBcmGroundWeights;
-            vec3 detail=texture2D(bcmGround0,vBcmGroundUV).rgb*gw.x+
-              texture2D(bcmGround1,vBcmGroundUV).rgb*gw.y+
-              texture2D(bcmGround2,vBcmGroundUV).rgb*gw.z+
-              texture2D(bcmGround3,vBcmGroundUV).rgb*gw.w;
+            // P4: a second rotated, off-scale sample hides the repeating tile seams.
+            vec2 uvB=mat2(0.8,-0.6,0.6,0.8)*vBcmGroundUV*0.37+vec2(0.31,0.17);
+            #define BCM_G(t) mix(texture2D(t,vBcmGroundUV).rgb,texture2D(t,uvB).rgb,0.45)
+            vec3 detail=BCM_G(bcmGround0)*gw.x+
+              BCM_G(bcmGround1)*gw.y+
+              BCM_G(bcmGround2)*gw.z+
+              BCM_G(bcmGround3)*gw.w;
             vec3 base=bcmBase0*gw.x+bcmBase1*gw.y+bcmBase2*gw.z+bcmBase3*gw.w;
             diffuseColor.rgb*=mix(vec3(1.0),clamp(detail/max(base,vec3(0.035)),vec3(0.55),vec3(1.45)),0.75);
           `);
         terrainShaderReady=true;
       };
-      groundMaterial.customProgramCacheKey=()=> "bcm-ground-detail-v1";
+      groundMaterial.customProgramCacheKey=()=> "bcm-ground-detail-v2";
       groundMaterial.needsUpdate=true;
     });
   }
