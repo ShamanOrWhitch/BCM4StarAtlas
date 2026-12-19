@@ -3,9 +3,18 @@
 
   const core = window.BCMCalicoVoyageCore;
   const host = window.BCMCalicoVoyageHost;
+  // Owner 19.12 (live): "[object ProgressEvent]" in the hold. Autoptimize serves this file from
+  // wp-content/cache/autoptimize/, so paths relative to the script went to wp-content/cache/mesh/... (404).
+  // Resolve from the plugin's own asset URL (BCMMiniSimConfig.gltfLoaderUrl lives in assets/js/).
+  const voyageOwnURL = document.currentScript.src;
+  const voyageBase = () => {
+    const g = window.BCMMiniSimConfig && window.BCMMiniSimConfig.gltfLoaderUrl;
+    try { if (g) return new URL("calico-voyage.js", new URL(g, location.href)).href; } catch (e) {}
+    return voyageOwnURL;
+  };
   if (!core || !host) return;
   const crewArt = ["one_eye_robot", "spherical_robot", "hooded_traveller"].map(name =>
-    new URL("../mesh/twinsun_characters_test/" + name + "_blockout.png", document.currentScript.src).href);
+    new URL("../mesh/twinsun_characters_test/" + name + "_blockout.png", voyageBase()).href);
   const roles = { bridge: "helm", power: "engine", cargo: "crates", turret: "gun", workshop: "pump", medbay: "medical" };
   const ru = {
     bridge: "Мостик", power: "Реактор", cargo: "Трюм", turret: "Турель", workshop: "Мастерская", medbay: "Лазарет",
@@ -61,7 +70,6 @@
 
   // A visual adapter only: seat identity and positions still belong to the
   // actual voyage session. All clones share their species' GLB buffers.
-  const voyageScriptURL = document.currentScript.src;
   function voyageCrewModel(species) {
     const key=String(species||"").toLowerCase();
     if(key.includes("high"))return {file:"high/high_prototype_jointed.glb",height:.95};
@@ -146,7 +154,7 @@
       loaderPromise=new Promise((resolve,reject)=>{
         if(THREE.GLTFLoader){resolve(new THREE.GLTFLoader());return;}
         const script=document.createElement("script");
-        script.src=window.BCMMiniSimConfig?.gltfLoaderUrl||new URL("GLTFLoader.js",voyageScriptURL).href;
+        script.src=window.BCMMiniSimConfig?.gltfLoaderUrl||new URL("GLTFLoader.js",voyageBase()).href;
         script.onload=()=>THREE.GLTFLoader?resolve(new THREE.GLTFLoader()):reject(Error("GLTFLoader"));
         script.onerror=()=>reject(Error("GLTFLoader"));document.head.appendChild(script);
       });
@@ -156,7 +164,7 @@
       if(assets.has(spec.file))return assets.get(spec.file);
       const entry={root:null,failed:false};assets.set(spec.file,entry);
       loader().then(l=>new Promise((resolve,reject)=>l.load(
-        new URL("../mesh/characters 3d/"+spec.file,voyageScriptURL).href,resolve,undefined,reject
+        new URL("../mesh/characters 3d/"+spec.file,voyageBase()).href,resolve,undefined,reject
       ))).then(gltf=>{
         if(disposed||failed){disposeAsset(gltf.scene);return;}
         const root=gltf.scene;
@@ -1110,7 +1118,7 @@
       const valid=()=>visible&&token===generation;
       const T=window.THREE;if(!T?.WebGLRenderer)throw Error("Three.js ещё не готов");
       if(!T.GLTFLoader)await new Promise((resolve,reject)=>{
-        const script=document.createElement("script");script.src=window.BCMMiniSimConfig?.gltfLoaderUrl||new URL("GLTFLoader.js",voyageScriptURL).href;
+        const script=document.createElement("script");script.src=window.BCMMiniSimConfig?.gltfLoaderUrl||new URL("GLTFLoader.js",voyageBase()).href;
         script.onload=()=>T.GLTFLoader?resolve():reject(Error("GLTFLoader"));
         script.onerror=()=>reject(Error("GLTFLoader"));document.head.appendChild(script);
       });
@@ -1137,7 +1145,7 @@
       const raw=selection?.shipId===session.shipId&&selection.shipFile?.startsWith("mesh/ships/")?selection.shipFile.slice(5):ship?.flight;
       const file=raw?(raw.startsWith("ships/")?raw:"ships/"+raw):session.shipId==="calico-evac"?"ships/medium/calico_evac_v1/calico_evac.glb":null;
       if(!file)throw Error("Корпус не найден в каталоге: "+session.shipId);
-      const hull=(await load(new URL("../mesh/"+file,voyageScriptURL).href)).scene;
+      const hull=(await load(new URL("../mesh/"+file,voyageBase()).href)).scene;
       if(!valid()){free(hull);flush();return;}
       const hullPivot=new T.Group();hullPivot.add(hull);scene.add(hullPivot);
       let bounds=new T.Box3().setFromObject(hullPivot),size=bounds.getSize(new T.Vector3());
@@ -1212,7 +1220,7 @@
       const tileLoader=new T.TextureLoader(),tileRequests=new Map();
       function tileFor(key,material){
         if(!tileRequests.has(key))tileRequests.set(key,new Promise(resolve=>{
-          tileLoader.load(new URL("../textures/deck/"+key+".webp",voyageScriptURL).href,tex=>{
+          tileLoader.load(new URL("../textures/deck/"+key+".webp",voyageBase()).href,tex=>{
             if(!valid()){tex.dispose();resolve(null);return;}
             tex.wrapS=tex.wrapT=T.RepeatWrapping;
             if(T.SRGBColorSpace!==undefined)tex.colorSpace=T.SRGBColorSpace;
@@ -1372,7 +1380,7 @@
         const key=prop.file||prop.kind;
         let asset=propAssets.get(key);
         if(!asset){
-          asset=prop.file?(await load(new URL("../../"+prop.file,voyageScriptURL).href)).scene:foodModel(prop.kind);
+          asset=prop.file?(await load(new URL("../../"+prop.file,voyageBase()).href)).scene:foodModel(prop.kind);
           if(!valid()){free(asset);flush();return;}
           propAssets.set(key,asset);
         }
@@ -1418,7 +1426,7 @@
       returningHero=null;
       for(const actor of actors){
         const profile=voyageCrewProfile(session.shipId,actor.index,selection),species=profile?.species||profile?.spec||"human",spec=voyageCrewModel(species);
-        const body=(await load(new URL("../mesh/characters 3d/"+spec.file,voyageScriptURL).href)).scene;
+        const body=(await load(new URL("../mesh/characters 3d/"+spec.file,voyageBase()).href)).scene;
         if(!valid()){free(body);flush();return;}
         const pivot=new T.Group(),mesh=new T.Group();scene.add(pivot);pivot.add(mesh);mesh.add(body);
         body.updateMatrixWorld(true);
@@ -1697,7 +1705,7 @@
       // (deck.buildPropFile). Blocks above stay only until the model arrives; a blueprint is the model as a blue ghost.
       const siteModelAssets=new Map();
       function siteModel(file){
-        if(!siteModelAssets.has(file))siteModelAssets.set(file,load(new URL("../../"+file,voyageScriptURL).href).then(g=>g.scene));
+        if(!siteModelAssets.has(file))siteModelAssets.set(file,load(new URL("../../"+file,voyageBase()).href).then(g=>g.scene));
         return siteModelAssets.get(file);
       }
       function fitSiteModel(v,src,ghost){
@@ -1979,7 +1987,7 @@
       // room furniture, builds and blueprints, and the rest of the Crew with their own race models,
       // each at its place along the hull (the same holdCellX as the cargo).
       function holdWorld(hero){
-        const H=cargo.holdCellX,file=f=>new URL("../../"+f,voyageScriptURL).href;
+        const H=cargo.holdCellX,file=f=>new URL("../../"+f,voyageBase()).href;
         const S=c=>deck.holdSideOf?.(c)||null;
         const props=cargo.fixedProps.filter(p=>p.file).map(p=>({kind:p.kind,system:p.system||null,side:S(p),url:file(p.file),x:H(p)})).filter(p=>Number.isFinite(p.x));
         const sites=(grid?.sites||[]).map(s=>{
@@ -1988,11 +1996,11 @@
         }).filter(s=>s&&Number.isFinite(s.x));
         const crew=actors.filter(a=>a!==hero&&a.cell).map(a=>{
           const prof=voyageCrewProfile(session.shipId,a.index,selection),spec=voyageCrewModel(prof?.species||prof?.spec||"human");
-          return {id:a.id,side:S(a.cell),name:models.get(a.id)?.label.textContent||a.id,url:new URL("../mesh/characters 3d/"+spec.file,voyageScriptURL).href,height:spec.height,x:H(a.cell)};
+          return {id:a.id,side:S(a.cell),name:models.get(a.id)?.label.textContent||a.id,url:new URL("../mesh/characters 3d/"+spec.file,voyageBase()).href,height:spec.height,x:H(a.cell)};
         }).filter(c=>Number.isFinite(c.x));
         // The hero walks into the hold as the same race model it is on the deck.
         const hp=voyageCrewProfile(session.shipId,hero.index,selection),hs=hp?.species||hp?.spec||"human",hspec=voyageCrewModel(hs);
-        const heroModel={url:new URL("../mesh/characters 3d/"+hspec.file,voyageScriptURL).href,height:hspec.height,species:hs,sex:hp?.sex||null};
+        const heroModel={url:new URL("../mesh/characters 3d/"+hspec.file,voyageBase()).href,height:hspec.height,species:hs,sex:hp?.sex||null};
         return {props,sites,crew,hero:heroModel};
       }
       function enterSide(actor,index,allowHealthy,padIndex){

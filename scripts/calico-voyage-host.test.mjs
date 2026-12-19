@@ -99,3 +99,15 @@ test("takes the current helm or requests native preflight for a fresh session", 
   assert.equal(api.takeHelm(), false);
   assert.equal(data.launches, 1);
 });
+
+test("hold assets resolve from the plugin URL, not from an Autoptimize cache copy (owner 19.12 live 404)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const voyage = readFileSync(new URL("../mini-sim/assets/js/calico-voyage.js", import.meta.url), "utf8");
+  assert.doesNotMatch(voyage, /voyageScriptURL/);
+  assert.match(voyage, /const voyageBase = \(\) => \{\n\s+const g = window\.BCMMiniSimConfig && window\.BCMMiniSimConfig\.gltfLoaderUrl;/);
+  const dive = readFileSync(new URL("../mini-sim/assets/js/hull-dive.js", import.meta.url), "utf8");
+  assert.match(dive, /new URL\("hull-dive\.js",new URL\(g,location\.href\)\)/);
+  const base = new URL("calico-voyage.js", "https://walkingyog.com/wp-content/plugins/mini-sim/assets/js/GLTFLoader.js?ver=1").href;
+  assert.equal(new URL("../mesh/ships/medium/calico_evac_v1/calico_evac.glb", base).href,
+    "https://walkingyog.com/wp-content/plugins/mini-sim/assets/mesh/ships/medium/calico_evac_v1/calico_evac.glb");
+});
