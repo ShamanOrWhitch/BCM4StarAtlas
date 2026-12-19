@@ -1133,7 +1133,7 @@
         for(const c of world.crew||[])place(c.url,c.x,.75,"hold-crew:"+c.id,{height:1.42*(c.height||1.78)/1.78,lit:true,side:c.side||null});
         root._sideObjects=sideObjects;
         window.BCMHullDive.worldState=()=>({side:holdSide(),hero:!!players[0].model,props:(world.props||[]).length,sites:(world.sites||[]).length,crew:(world.crew||[]).length,
-          drawn:scene.children.filter(o=>/^hold-(prop|build|crew):/.test(o.name)).map(o=>o.name)});
+          drawn:scene.children.filter(o=>(/^hold-(prop|build|crew):/).test(o.name)).map(o=>o.name)});
       }
 
       const hullMetal = new THREE.MeshStandardMaterial({ color: 0x426171, metalness: 0.62, roughness: 0.38 });
