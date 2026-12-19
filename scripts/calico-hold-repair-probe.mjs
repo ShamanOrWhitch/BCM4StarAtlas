@@ -14,7 +14,8 @@ try{
  const requested=process.env.BCM_QA_REPAIR_DEVICE||"all";
  for(const device of (requested==="all"?["mouse","touch","gamepad"]:[requested])){
   report.stage=device+":entry";
-  page=await browser.newPage(device==="touch"?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:820}});
+  // Keep desktop layout and hit testing at their original CSS dimensions while reducing raster work in software WebGL.
+  page=await browser.newPage(device==="touch"?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:820},deviceScaleFactor:.5});
   const errors=[];page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(90000);
   await page.route("**/*",r=>new URL(r.request().url()).origin!==url.origin||r.request().resourceType()==="media"?r.abort():r.continue());
   if(device==="gamepad")await page.addInitScript(()=>{
