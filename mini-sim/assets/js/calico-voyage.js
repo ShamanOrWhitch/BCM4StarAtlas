@@ -1623,7 +1623,8 @@
       const confirmPlan=document.createElement("button");confirmPlan.type="button";confirmPlan.dataset.calicoBuildConfirm="";confirmPlan.textContent="Построить · A";
       const cancelPlan=document.createElement("button");cancelPlan.type="button";cancelPlan.dataset.calicoBuildCancel="";cancelPlan.textContent="Отмена · B";
       planPanel.append(planInfo,confirmPlan,cancelPlan);
-      function clearPlan(){planCell=null;planRefresh=0;planMesh.visible=false;planPanel.hidden=true;}
+      let planQueued=false;
+      function clearPlan(){planQueued=false;planCell=null;planRefresh=0;planMesh.visible=false;planPanel.hidden=true;}
       function planData(){return planCell&&buildType?builds.plan(grid,items,buildType,planCell,window.BCMCalicoVoyageHost?.damage(session.shipId)?.electricalPower?.()??1):null;}
       function showPlan(cell){
         planCell=cell;const p=planData();if(!p){clearPlan();return;}
@@ -1639,15 +1640,22 @@
         const p=planData();if(!p)return;
         const actor=actors.find(a=>a.id===selected[buildSlot]);
         const warning=p.requiresPower?(p.powerWarning?" · Питание "+Math.round(p.power*100)+"% — нужен реактор":" · Питание требуется"):" · Без питания";
+        // Owner 19.12 (live, gamepad): "строит бесконечно, никогда не построит". The button went grey for hidden
+        // reasons; a walking hero (always moving under the stick) never enabled it. Walking no longer blocks,
+        // and every remaining reason is written next to the button.
+        const busy=!actor?"выбери свободного Crew":actor.carrying?"Crew несёт груз — поставь его":construction.job(actor)?"Crew уже строит":transport.task(actor)?"Crew везёт лом":"";
         const text=buildNames[p.type]+" · "+p.cost+" лом (есть "+p.stock+")"+warning+
-          (!p.valid?" · Место занято / проход закрыт":p.missing?" · Не хватает "+p.missing+" лома":"");
+          (!p.valid?" · Место занято / проход закрыт":p.missing?" · Не хватает "+p.missing+" лома":"")+(busy?" · "+busy:"");
         if(planInfo.textContent!==text)planInfo.textContent=text;
-        confirmPlan.disabled=!p.valid||!actor||!!actor.carrying||actor.moving||!!construction.job(actor)||!!transport.task(actor);
+        confirmPlan.disabled=!p.valid||!!busy;
+        // A press while the hero walks waits for the stop (construction.place refuses a moving Crew).
+        if(planQueued&&!confirmPlan.disabled&&actor&&!actor.moving){planQueued=false;confirmPlan.onclick();}
         planMaterial.color.setHex(p.valid?0x5ae4ff:0xff6262);planEdges.color.setHex(p.valid?0x79ecff:0xff8b81);
       }
       confirmPlan.onclick=()=>{
         syncPlan();if(confirmPlan.disabled||!planCell)return;
         const actor=actors.find(a=>a.id===selected[buildSlot]);
+        if(actor&&actor.moving){planQueued=true;status.textContent="Стройка начнётся, как только Crew остановится";return;}
         const site=construction.place(actor,buildType,planCell);
         if(site){clearPlan();buildType=null;status.textContent="Чертёж · доставка лома";canvas.focus({preventScroll:true});}
         else status.textContent="Нельзя строить здесь / Crew занят";
