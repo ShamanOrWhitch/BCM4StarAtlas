@@ -72,7 +72,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.578",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.579",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +95,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.578",
+      title: "SPACE LABYRINTH — 0.17.579",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -4442,8 +4442,12 @@
   }
 
   let returnGateGraceUntil = 0;
+  // Owner 19.12 (live): after Orbis takeoff the restored ship sat on the entry gate and was pulled back
+  // into the planet. After any return the gate re-arms only once the ship has really left it.
+  let returnGateNeedsExit = false;
 
   function pushShipOffTowerGate() {
+    returnGateNeedsExit = true;
     const gate = getTowerGateZone();
     if (!gate || !gate.mesh || !ship.position) return;
     const gatePosition = gate.mesh.getWorldPosition(new THREE.Vector3());
@@ -6984,7 +6988,8 @@
       }
     }
 
-    if (gate && gateDistance <= 14 && performance.now() > returnGateGraceUntil) beginTowerLanding();
+    if (returnGateNeedsExit && gate && gateDistance > 30) returnGateNeedsExit = false;
+    if (gate && gateDistance <= 14 && !returnGateNeedsExit && performance.now() > returnGateGraceUntil) beginTowerLanding();
 
     if (!cinema.focus) {
       const portalCoverageThreshold = Number(config.towerApproach?.portalCoverageThreshold) || 0.60;
@@ -8949,7 +8954,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.578") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.579") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

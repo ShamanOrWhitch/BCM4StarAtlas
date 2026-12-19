@@ -294,3 +294,11 @@ test("Orbis takeoff label uses the canonical pad input kind in source and served
  const hint=new Function("inputKind","return "+expr);
  assert.equal(hint("pad")," · Start, A");assert.equal(hint("touch"),"");assert.equal(hint("pointer"),"");
 });
+
+test("after a return the entry gate re-arms only once the ship has left it (owner 19.12 live loop)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../mini-sim/assets/js/mini-sim.js", import.meta.url), "utf8");
+  assert.match(src, /function pushShipOffTowerGate\(\) \{\n\s+returnGateNeedsExit = true;/);
+  assert.match(src, /if \(returnGateNeedsExit && gate && gateDistance > 30\) returnGateNeedsExit = false;/);
+  assert.match(src, /gateDistance <= 14 && !returnGateNeedsExit &&/);
+});
