@@ -5,7 +5,7 @@ import { RACE_SHIP_FORMS, pilotShip, shipUrl } from "./ships";
 import type { PlanetMap } from "./world-map";
 import { mapMeshGroundAt, mapRaceStockPlan } from "./race-map-stock";
 import { dent, scorch, tearOff } from "./damage";
-import { faceUp, readTrackSkin, skinnedRoad, trackSkinFile, type Rgb, type TrackSkin } from "./track-skin";
+import { faceUp, readTrackSkin, skinnedRoad, startLine, trackSkinFile, type Rgb, type TrackSkin } from "./track-skin";
 import { createSeededRandom, seededShuffle } from "./seed";
 import { ROAD_Y, sampleAt, type Track } from "./track";
 import { aimNose, bake } from "./island/bake";
@@ -681,7 +681,6 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   let road: THREE.Mesh | null = null;
   let curb: THREE.Mesh | null = null;
   const asphalt = new THREE.Color(0x3a414b);
-  const stripe = new THREE.Color(0xf4efe4);
   const sand = new THREE.Color(0xe6d3a3);
   const curbCoral = new THREE.Color(0xe25b3a);
 
@@ -1200,12 +1199,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     asphalt.setRGB(...roadLook.surface, THREE.SRGBColorSpace);
     curbCoral.setRGB(...roadLook.kerb, THREE.SRGBColorSpace);
     sand.set(scenery.ground);
-    const startStripe = (s: number) => {
-      const nearLine = s < 5 || s > track.length - 5;
-      return nearLine && Math.floor(s * 2) % 2 === 0;
-    };
+    // The start line is its own checker strip under the arch (startLine below), not stripes in the vertex colours.
     if (skin) {
-      const skinned = skinnedRoad(track, skin, ROAD_Y, (s) => (startStripe(s) ? [stripe.r, stripe.g, stripe.b] : null));
+      const skinned = skinnedRoad(track, skin, ROAD_Y);
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.BufferAttribute(skinned.position, 3));
       geo.setAttribute("color", new THREE.BufferAttribute(skinned.color, 3));
@@ -1217,7 +1213,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     } else {
       // Until the track piece is loaded (or if it is missing): the plain ribbon.
       road = new THREE.Mesh(
-        ribbon(track, -track.halfWidth, track.halfWidth, ROAD_Y, (s) => (startStripe(s) ? stripe : asphalt)),
+        ribbon(track, -track.halfWidth, track.halfWidth, ROAD_Y, () => asphalt),
         roadMat,
       );
       road.receiveShadow = true;
@@ -1281,6 +1277,22 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       gantry.add(banner);
     }
     here.add(gantry);
+    {
+      // Owner 17.12 «стыки … у арки»: a crisp checker start line on the road under the arch, inside the kerbs.
+      const inner = skin ? track.halfWidth - Math.min(track.halfWidth * 0.4, skin.kerbWidth * track.halfWidth * 2) : track.halfWidth;
+      const line = startLine(track, ROAD_Y, inner);
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute("position", new THREE.BufferAttribute(line.position, 3));
+      lineGeo.setAttribute("uv", new THREE.BufferAttribute(line.uv, 2));
+      lineGeo.setIndex(line.index);
+      lineGeo.computeVertexNormals();
+      const startMesh = new THREE.Mesh(lineGeo, new THREE.MeshStandardMaterial({
+        map: checker, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      }));
+      startMesh.name = "race-start-line";
+      startMesh.receiveShadow = true;
+      here.add(startMesh);
+    }
 
     // Owner 17.12: «разметка в 2–3 направления». A skinned road carries the centre line of its own track piece;
     // the extra dashes laid a second line beside it. Dashes only on the plain ribbon or a piece without a line.

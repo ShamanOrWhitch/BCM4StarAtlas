@@ -200,3 +200,49 @@ test("desert and ice flat laps select the real texture-free tiles without the co
   assert.match(world,/const trackSkin = trackSkins.get\(file\) \?\? null/);
   assert.match(world,/finally \{ disposeRaw\(gltf.scene\); \}/);
 });
+
+// Owner 17.12: «стыки между кусками дороги, в том числе у арки». The start line was 0.5 m stripes painted into
+// road vertices one sample apart: one smeared pale band under the arch. Now it is its own textured strip.
+test("the start line is a crisp checker strip on the road under the arch, not stripes smeared into the road colours", async () => {
+  const { readTrackSkin, skinnedRoad, startLine } = await import(SKIN.href);
+  const { position, color } = piece("coast_straight");
+  const skin = readTrackSkin(position.data, color.data, color.size);
+  const track = oval();
+  // The road itself carries no start paint any more: every surface vertex near s=0 has the surface colour.
+  const road = skinnedRoad(track, skin, 1.52);
+  for (let i = 0; i < 6; i += 1) {
+    const c = [road.color[i * 3], road.color[i * 3 + 1], road.color[i * 3 + 2]];
+    assert.ok(c.every((v, k) => Math.abs(v - skin.surface[k]) < 0.004), `road vertex ${i} at the line is painted ${c}`);
+  }
+  // A land under the lap: the strip follows it, a hair above the road.
+  const hilly = { ...track, heightAt: (x, z) => 0.02 * x + 0.01 * z };
+  const line = startLine(hilly, 1.52, 5.5);
+  const count = line.position.length / 3;
+  assert.equal(line.uv.length / 2, count);
+  assert.ok(line.index.length >= 6 && Math.max(...line.index) < count);
+  const s0 = track.samples[0];
+  let widthMin = Infinity, widthMax = -Infinity, along = 0;
+  for (let i = 0; i < count; i += 1) {
+    const x = line.position[i * 3], y = line.position[i * 3 + 1], z = line.position[i * 3 + 2];
+    const lift = y - 1.52 - hilly.heightAt(x, z);
+    assert.ok(lift > 0.005 && lift < 0.08, `start line ${lift.toFixed(3)} m above the road`);
+    const off = (x - s0.x) * s0.nx + (z - s0.z) * s0.nz;
+    widthMin = Math.min(widthMin, off); widthMax = Math.max(widthMax, off);
+    along = Math.max(along, Math.abs((x - s0.x) * s0.nz - (z - s0.z) * s0.nx));
+  }
+  assert.ok(Math.abs(widthMin + 5.5) < 0.2 && Math.abs(widthMax - 5.5) < 0.2, `line spans ${widthMin.toFixed(2)}..${widthMax.toFixed(2)} across`);
+  assert.ok(along > 0.5 && along < 1, `line depth ±${along.toFixed(2)} m along the road`);
+  // Faces up (seen from above), and the checker covers it once: u 0..1 across, v 0..1 along.
+  for (let t = 0; t < line.index.length; t += 3) {
+    const [a, b, c] = [line.index[t] * 3, line.index[t + 1] * 3, line.index[t + 2] * 3];
+    const p = line.position;
+    const ny = (p[b + 2] - p[a + 2]) * (p[c] - p[a]) - (p[b] - p[a]) * (p[c + 2] - p[a + 2]);
+    assert.ok(ny >= 0, "a start-line triangle faces down");
+  }
+  assert.equal(Math.min(...line.uv), 0);
+  assert.equal(Math.max(...line.uv), 1);
+  // The race draws it in world.ts under the arch, and the old smeared stripes are gone.
+  const world = read("mini-sim/first-planet/src/game/world.ts");
+  assert.match(world, /startLine\(track, ROAD_Y/);
+  assert.doesNotMatch(world, /startStripe/);
+});

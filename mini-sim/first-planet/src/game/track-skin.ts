@@ -230,6 +230,40 @@ export function skinnedRoad(
   return { position: new Float32Array(pos), color: new Float32Array(col), index };
 }
 
+export type StartLineMesh = { position: Float32Array; uv: Float32Array; index: number[] };
+
+/**
+ * Owner 17.12: «стыки между кусками дороги, в том числе у арки». The start line was painted into the road's
+ * vertex colours as 0.5 m stripes, but road vertices stand one sample (~1–2 m) apart: the stripes smeared into
+ * one pale band across the road under the arch, which reads as a gap between two road pieces. The line is now
+ * its own thin strip lying on the road, a checker texture across it (u over the width, v over the depth),
+ * following the land like the road does, a hair above it.
+ */
+export function startLine(track: RoadTrack, y: number, half: number, depth = 1.4, cols = 8, lift = 0.03): StartLineMesh {
+  const at = pointAt(track);
+  const land = track.heightAt;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  for (let row = 0; row < 2; row += 1) {
+    const p = at(row === 0 ? -depth / 2 : depth / 2);
+    for (let c = 0; c <= cols; c += 1) {
+      const off = -half + (2 * half * c) / cols;
+      const x = p.x + p.nx * off;
+      const z = p.z + p.nz * off;
+      pos.push(x, y + lift + (land ? land(x, z) : 0), z);
+      uv.push(c / cols, row);
+    }
+  }
+  for (let c = 0; c < cols; c += 1) {
+    const a = c;
+    const b = cols + 1 + c;
+    index.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  faceUp(pos, index);
+  return { position: new Float32Array(pos), uv: new Float32Array(uv), index };
+}
+
 /** Point and normal of the centre line at a distance s along the closed track. */
 function pointAt(track: RoadTrack) {
   const samples = track.samples;
