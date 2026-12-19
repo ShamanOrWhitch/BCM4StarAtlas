@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { derbyMass, type Race } from "./sim";
 import { RACE_SHIP_FORMS, pilotShip, shipUrl } from "./ships";
+import { loadInOrder } from "./fleet-load";
 import type { PlanetMap } from "./world-map";
 import { mapMeshGroundAt, mapRaceStockPlan } from "./race-map-stock";
 import { dent, scorch, tearOff } from "./damage";
@@ -755,7 +756,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   let fleetOrder: number[] = [];
   // No placeholder cars are added to the scene while assets load. A bounded wait
   // also makes total GLB failure an explicit playable fallback, not an infinite gate.
-  const fleetDeadline = setTimeout(() => { fleetSettled = true; }, 45000);
+  let stopFleetLoad = () => {};
+  const fleetDeadline = setTimeout(() => { fleetSettled = true; stopFleetLoad(); }, 45000);
   const vehicleLoader = new GLTFLoader();
   void (async () => {
     const shape = async (file: string, nose: string, length: number) => {
@@ -768,22 +770,27 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       permanent.collect(mesh); // partial fleet templates also survive until teardown
       return mesh;
     };
-    for (const form of RACE_SHIP_FORMS) {
-      if (fleetSettled || disposed) break;
+    // A few ships at a time instead of 39 files in a row (fleet-load.ts); templates keep catalogue order,
+    // so the seeded fleet shuffle is unchanged.
+    const fleetLoad = loadInOrder(RACE_SHIP_FORMS, async (form) => {
       try {
         const running = await shape(form.running, form.nose, form.length);
-        // A missing rest model is not a reason to lose the ship.
-        const rest = form.rest !== form.running
-          ? await shape(form.rest, form.nose, form.length).catch(() => null)
-          : null;
-        // The derby leaves the ship's own wreck on the road (owner 29.11.2026); a missing one is no reason to lose it.
-        const wreck = form.wreckFile ? await shape(form.wreckFile, form.nose, form.length).catch(() => null) : null;
-        if (!disposed && !fleetSettled) vehicleTemplates.push({ running, rest, wreck, mass:derbyMass(form.length) });
+        // A missing rest model is not a reason to lose the ship. The derby leaves the ship's own wreck
+        // on the road (owner 29.11.2026); a missing one is no reason to lose it either.
+        const [rest, wreck] = await Promise.all([
+          form.rest !== form.running ? shape(form.rest, form.nose, form.length).catch(() => null) : null,
+          form.wreckFile ? shape(form.wreckFile, form.nose, form.length).catch(() => null) : null,
+        ]);
         // Baked resources are registered immediately, including partial loads.
+        return { running, rest, wreck, mass:derbyMass(form.length) };
       } catch (err) {
         if (!disposed && !fleetSettled) console.warn("BCM race ship skipped", form.running, err);
+        throw err;
       }
-    }
+    }, { onItem: (done) => { if (!disposed && !fleetSettled) { vehicleTemplates.length = 0; vehicleTemplates.push(...done); } } });
+    stopFleetLoad = fleetLoad.stop;
+    if (disposed || fleetSettled) fleetLoad.stop();
+    await fleetLoad.finished;
     clearTimeout(fleetDeadline);
     fleetSettled = true;
   })();
@@ -1849,6 +1856,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       disposed = true;
       failed = runtimeFailed;
       clearTimeout(fleetDeadline);
+      stopFleetLoad();
       observer.disconnect();
       owned.collect(scene);
       permanent.geometries.forEach(v=>owned.geometries.add(v));
