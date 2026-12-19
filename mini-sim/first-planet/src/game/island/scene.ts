@@ -23,6 +23,7 @@ import { createOpusLook } from "./opus-look";
 import { applyLayout, currentLayout } from "./layout";
 import { strollStart, strollStep, strollFreeOfPlots, type StrollPost, type StrollState } from "./stroll";
 import { createSandDrift, sandDriftFill, type SandDrift } from "./sand-drift";
+import { trafficPass, trafficPose, TRAFFIC_CLEARANCE } from "./sky-traffic";
 import { planetPropPlan, desertSettlementPlan, desertScatterVariant, scatterVariantFits, oasisFlowerPlan, twinsunDecorCrystal } from "./planet-props";
 import { createPlacementAudit } from "./placement-audit";
 import { createFableLook } from "./fable-look";
@@ -1145,6 +1146,64 @@ export function createIsland(
   let bikeDriveController: MaxhogController | null = null;
   const hullLifetime = createIslandHullLifetime();
   const hullControllers = new Set<MaxhogController>();
+  // Owner 17.12 (Twinsun) "никто не двигается": small ships from the catalogue
+  // take turns crossing the sky (sky-traffic.ts). Hulls load once, after the
+  // scene opens, and are owned by hullLifetime; between passes they are hidden.
+  let skyTraffic: ((elapsed: number) => void) | null = null;
+  let skyTrafficStats = () => ({ hulls: 0, visible: 0, files: [] as string[], pass: -1, at: null as number[] | null });
+  if (planet.extras?.traffic) {
+    const want = planet.extras.traffic.ships;
+    const pool = PILOT_SHIPS.filter(ship => ship.id !== "maxhog" && ship.flightFile.startsWith("ships/"));
+    const seed = Number(context.planetSeed) >>> 0;
+    const picks = pool.length ? Array.from({ length: Math.min(want, pool.length) }, (_, k) => pool[(seed + k * 7) % pool.length]) : [];
+    const flyers: THREE.Group[] = [];
+    let centre: { index: number; x: number; y: number; z: number } | null = null;
+    let climb = 0;
+    void (async () => {
+      for (const spec of picks) {
+        try {
+          const hull = (await loader.loadAsync(shipUrl(spec.flightFile))).scene;
+          if (!hullLifetime.adopt(hull)) return;
+          settleNose(hull, spec.nose);
+          if (!fitLength(hull, spec.island * 2.2)) { hullLifetime.release(hull); continue; }
+          const pivot = new THREE.Group();
+          pivot.name = "twinsun-sky-traffic";
+          pivot.userData.file = spec.flightFile;
+          pivot.rotation.order = "YXZ";
+          pivot.visible = false;
+          pivot.add(hull);
+          scene.add(pivot);
+          flyers.push(pivot);
+        } catch (err) {
+          console.warn("BCM sky traffic skipped", spec.flightFile, err);
+        }
+      }
+    })();
+    skyTrafficStats = () => {
+      const on = flyers.find(pivot => pivot.visible);
+      return { hulls: flyers.length, visible: flyers.filter(pivot => pivot.visible).length, files: flyers.map(pivot => String(pivot.userData.file)), pass: centre?.index ?? -1, at: on ? [on.position.x, on.position.y, on.position.z] : null };
+    };
+    skyTraffic = (elapsed) => {
+      const pass = trafficPass(elapsed, seed, flyers.length);
+      flyers.forEach((pivot, k) => { pivot.visible = !!pass && pass.ship === k; });
+      if (!pass) { centre = null; return; }
+      if (!centre || centre.index !== pass.index) { centre = { index: pass.index, x: sim.x, y: Math.max(0, surfaceY(sim.x, sim.z)), z: sim.z }; climb = 0; }
+      const pose = trafficPose(pass, centre.x, centre.y, centre.z);
+      // Clear the mesas and the floating sky isle with its showcase ships: look
+      // under the ship and a little ahead, and ease up (and back down) instead
+      // of popping over the rock.
+      const ahead = (dist: number) => {
+        const x = pose.x - Math.sin(pose.yaw) * dist, z = pose.z - Math.cos(pose.yaw) * dist;
+        const ground = Math.max(0, surfaceY(x, z)) + TRAFFIC_CLEARANCE;
+        return Math.hypot(x - SKY.x, z - SKY.z) < 36 ? Math.max(ground, SKY.y + 16) : ground;
+      };
+      const need = Math.max(0, Math.max(ahead(0), ahead(18), ahead(36)) - pose.y);
+      climb += (need - climb) * (need > climb ? 0.12 : 0.03);
+      const pivot = flyers[pass.ship];
+      pivot.position.set(pose.x, pose.y + climb, pose.z);
+      pivot.rotation.set(0, pose.yaw, pose.bank);
+    };
+  }
 
   const crystalPivots: THREE.Object3D[] = [];
   const crystalMarkers: THREE.Object3D[] = [];
@@ -2613,6 +2672,7 @@ export function createIsland(
     sun.target.position.set(0, -0.55, 0);
     sky.position.copy(camera.position);
     planetFx?.(elapsed);
+    skyTraffic?.(elapsed);
     updateDayNight();
     const cargo = sim.cargoEvent.active;
     const visual = presentCargo(cargo, sim.cargoEvent.collected, sim.daySeconds);
@@ -2879,7 +2939,7 @@ export function createIsland(
 
   // QA handle for browser probes (read-only use: position, mode, walls, carpet state).
   // QA only: the sim and the planet layout (tools/planet-lab/places.mjs looks at each place).
-  if (typeof window !== "undefined") (window as unknown as { __BCM_ISLAND_QA__?: unknown }).__BCM_ISLAND_QA__ = { sim, reloadBaseShip: async () => { applyShip(); await shipChain; }, boardedShip: () => ({ file: boarded?.parkedFile ?? null, visibleHulls: bike.children.filter(hull => hull.visible).length }), playerHull: () => ({ id: boarded?.id ?? baseShip.id, parkedFile: boarded?.parkedFile ?? baseShip.file, flightFile: boarded?.flightFile ?? baseShip.flightFile, visibleHulls: bike.children.filter(hull => hull.visible).length }), layout: currentLayout(),
+  if (typeof window !== "undefined") (window as unknown as { __BCM_ISLAND_QA__?: unknown }).__BCM_ISLAND_QA__ = { sim, skyTraffic: () => skyTrafficStats(), reloadBaseShip: async () => { applyShip(); await shipChain; }, boardedShip: () => ({ file: boarded?.parkedFile ?? null, visibleHulls: bike.children.filter(hull => hull.visible).length }), playerHull: () => ({ id: boarded?.id ?? baseShip.id, parkedFile: boarded?.parkedFile ?? baseShip.file, flightFile: boarded?.flightFile ?? baseShip.flightFile, visibleHulls: bike.children.filter(hull => hull.visible).length }), layout: currentLayout(),
     // IDEA-006: what the renderer really does with the crab houses - the
     // pivot follows the crab, the house sinks, the legs walk and the marker
     // shows only a crab that waits above the sand.

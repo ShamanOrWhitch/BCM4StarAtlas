@@ -38,6 +38,8 @@ export type PlanetExtras = {
   twinSun?: { color: string; size: number; at: [number, number, number] };
   /** Low drifting sand around the player (sand-drift.ts): colour and grain count. */
   drift?: { color: number; count: number };
+  /** Small ships crossing the sky now and then (sky-traffic.ts): how many hulls take turns. */
+  traffic?: { ships: number };
 };
 
 export type PlanetLook = {
@@ -226,6 +228,8 @@ export const PLANETS: Record<PlanetId, PlanetLook> = {
       twinSun: { color: "#fff6e0", size: 30, at: [52, 26, -78] },
       // Owner 17.12: a dead world with visible seams; sand skims the ground downwind.
       drift: { color: 0xffe2b4, count: 480 },
+      // Owner 17.12 "никто не двигается": a small ship crosses the sky every half minute.
+      traffic: { ships: 2 },
     },
   },
   pearce: {
