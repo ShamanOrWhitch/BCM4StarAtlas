@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { bake, releaseBakedSource, createIslandHullLifetime, loadIslandPropWithFallback, retireRejectedLandmark, settleNose, fitHeight, fitLength, fitCrabHouse, islandPropFallback, type CrabHouse } from "./bake";
 import { bindCrewRig, type CrewRig } from "./rig";
-import { attachCrewPortrait, type CrewPerson } from "./crew-portrait";
+import { attachCrewPortrait, crewPalette, type CrewPerson } from "./crew-portrait";
+import { punaabBody, punaabLine, type NftPalette } from "./crew-variant";
 import { bowFlex, teacherLessonPose, type TeacherMove } from "../bboy/battle";
 import { bindCrewDance, type CrewDance, type DanceClip } from "../bboy/mocap";
 // The owner's 99, from DeepMotion, as the compact clip of bboy/mocap.ts (56 KB, made by tools/breakdance-lab).
@@ -986,8 +987,22 @@ export function createIsland(
     if (second) return second;
     return /profound|punaab/i.test(crewSpecies) ? "human" : "profound";
   }
-  async function loadIslandCrew(species: string) {
+  /** The NFT card's cloth colours (the same cached cut-out the portrait uses); none within 2.5 s → by name. */
+  async function nftPalette(person?: CrewPerson): Promise<NftPalette | undefined> {
+    const cutout = (globalThis as { BCMCrewCore?: { crewCutout?: (image: string) => Promise<{ canvas: HTMLCanvasElement }> } }).BCMCrewCore?.crewCutout;
+    if (!person?.image || !cutout) return undefined;
+    try {
+      const result = await Promise.race([cutout(person.image), new Promise<null>((r) => setTimeout(() => r(null), 2500))]);
+      return result?.canvas ? crewPalette(result.canvas) : undefined;
+    } catch { return undefined; }
+  }
+  async function loadIslandCrew(species: string, person?: CrewPerson) {
     const legacy = characterPath(species);
+    // Owner 17.12 (P3): a Punaab wears the body of its own colour among the race's variants, not always the first.
+    const variant = punaabLine(species) ? punaabBody(species, person, await nftPalette(person)) : null;
+    if (variant && variant.index > 0) {
+      try { return await loader.loadAsync(shipUrl(variant.file)); } catch { /* keep the base body below */ }
+    }
     try {
       return await loader.loadAsync(shipUrl(legacy.replace("_prototype.glb", "_prototype_jointed.glb")));
     } catch {
@@ -999,7 +1014,7 @@ export function createIsland(
     rivalLoading = true;
     try {
       const species = rivalSpecies();
-      const gltf = await loadIslandCrew(species);
+      const gltf = await loadIslandCrew(species, (crewSelection()?.players || context.players)?.filter(person => person.species)[1]);
       if (!alive) return;
       const body = gltf.scene;
       fitHeight(body, characterHeight(species));
@@ -2788,7 +2803,7 @@ export function createIsland(
   async function wearCrew(species: string) {
     const token = ++crewToken;
     try {
-      const gltf = await loadIslandCrew(species);
+      const gltf = await loadIslandCrew(species, (crewSelection()?.players || context.players)?.find(person => person.species));
       if (!alive || token !== crewToken) return;
       const body = gltf.scene;
       fitHeight(body, characterHeight(species));
