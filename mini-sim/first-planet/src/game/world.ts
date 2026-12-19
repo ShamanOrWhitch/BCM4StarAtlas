@@ -1061,6 +1061,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const desired = new THREE.Vector3();
   const look = new THREE.Vector3();
   const lookS = new THREE.Vector3(0, 8, 0);
+  // Leaving the gate orbit the camera cuts straight to the chase view: easing over
+  // 100+ m from the orbit flew it through the arch beam, a dark "wall" for ~0.6 s.
+  let cutToChase = true;
   let sized = false;
 
   // Fable slalom: gates of light over the road (race.gates, sim.ts).
@@ -2115,6 +2118,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           camera.lookAt(0, 10, 0);
         }
         lookS.copy(camera.position);
+        cutToChase = true;
       } else if (phase === "finish") {
         desired.set(you.x - fx * 16 + 8, playerY()+18, you.z - fz * 16);
         camera.position.lerp(desired, 1 - Math.exp(-2.2 * dt));
@@ -2123,9 +2127,15 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         const dist = view === 1 ? 8.2 : view === 2 ? 18 : 11.5;
         const height = view === 1 ? 2.4 : 5.6;
         desired.set(you.x - fx * dist, (race.openWorld?playerY():driveY(you.x-fx*dist,you.z-fz*dist)) + height, you.z - fz * dist);
-        camera.position.lerp(desired, 1 - Math.exp(-4.2 * dt));
         look.set(you.x + fx * 7, (race.openWorld?playerY():driveY(you.x+fx*7,you.z+fz*7)) + 1.4, you.z + fz * 7);
-        lookS.lerp(look, 1 - Math.exp(-6 * dt));
+        if (cutToChase) {
+          camera.position.copy(desired);
+          lookS.copy(look);
+          cutToChase = false;
+        } else {
+          camera.position.lerp(desired, 1 - Math.exp(-4.2 * dt));
+          lookS.lerp(look, 1 - Math.exp(-6 * dt));
+        }
         camera.lookAt(lookS);
         const kick = you.boost > 0 ? 8 : 0;
         const nextFov = 58 + Math.min(14, you.speed * 0.28) + kick;
