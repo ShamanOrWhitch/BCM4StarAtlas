@@ -173,6 +173,15 @@ jobs:
               scripts/crew-joint-split.test.mjs
               scripts/ship-crew-star-atlas.test.mjs
               scripts/memory-guard.test.mjs
+              scripts/crew-variant.test.mjs
+              scripts/first-planet-fleet-load.test.mjs
+              scripts/first-planet-race-gate-sign.test.mjs
+              scripts/island-hull-proxy.test.mjs
+              scripts/island-resident-stroll.test.mjs
+              scripts/scene-transition.test.mjs
+              scripts/spring-core.test.mjs
+              scripts/twinsun-sand-drift.test.mjs
+              scripts/twinsun-sky-traffic.test.mjs
               scripts/race-derby.test.mjs
               scripts/hold-repair.test.mjs
               scripts/hold-kits.test.mjs
