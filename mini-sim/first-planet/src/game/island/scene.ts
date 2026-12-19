@@ -10,6 +10,7 @@ import { bindCrewDance, type CrewDance, type DanceClip } from "../bboy/mocap";
 import CLIP_99 from "../../../../assets/breakdance/moves/99.clip.json";
 import { pearceSolarSample, islandSolarSample, ISLAND_SKY_CLOCK, islandNightAmount, islandNightPalette, islandSkyFiles, islandLandingPadFile, islandGroundFiles, islandGroundWeights, planetLook } from "./planet";
 import { createSeededRandom } from "../seed";
+import { buildHullProxy, proxyGeometries, syncHullProxy } from "./hull-proxy";
 import { ASTEROID_SHOW, characterHeight, characterPath, PILOT_SHIPS, pilotShip, shipUrl, shipNose, showcaseShip, islandBerthShip } from "@/game/ships";
 import { libraryUrl, meshUrl, propUrl } from "../mesh-url";
 import { activeKeys } from "../input";
@@ -1906,11 +1907,23 @@ export function createIsland(
       flightHull?: THREE.Object3D | null;
       flightLoading?: boolean;
       driveController?: MaxhogController;
+      proxy?: THREE.Object3D | null;
       x: number;
       z: number;
       y: number;
       crew: string;
     }[] = [];
+    // Owner 17.12 (Twinsun slow in Brave): a standing ship is drawn as one mesh
+    // per material (hull-proxy.ts); Max Hog keeps its live parts.
+    const standIn = (entry: (typeof parked)[number]) => {
+      if (entry.driveController) return;
+      const proxy = buildHullProxy(entry.hull, entry.pivot);
+      if (!proxy) return;
+      proxyGeometries(proxy).forEach(geo => geos.add(geo));
+      entry.pivot.add(proxy);
+      entry.proxy = proxy;
+      syncHullProxy(entry);
+    };
     (scene.userData as { parked?: typeof parked }).parked = parked;
     const pads: Array<[number, number]> = [
       [-18, 41], [16, 44], [-28, 30], [22, 42], [30, -12], [-44, -28],
@@ -1963,6 +1976,7 @@ export function createIsland(
           pivot, hull, id: spec.id, parkedFile: spec.file, flightFile: spec.flightFile,
           fitLength: spec.island, x, z, y, crew: spec.crew, driveController,
         });
+        standIn(parked[parked.length - 1]);
         if(variant)berthVariants.push({id:spec.id,parkedFile:spec.file,flightFile:spec.flightFile,x,y,z});
       } catch (err) {
         console.warn("BCM island ship skipped", spec.file, err);
@@ -2011,6 +2025,7 @@ export function createIsland(
           pivot, hull, id: spec.id, parkedFile: spec.file, flightFile: spec.flightFile,
           fitLength: spec.show, x: entry.x, z: entry.z, y, crew: spec.crew, driveController,
         });
+        standIn(parked[parked.length - 1]);
         if(spec.id==="jetjet")showcaseJetjet=parked[parked.length-1];
       } catch (err) {
         console.warn("BCM asteroid ship skipped", spec.file, err);
@@ -2688,6 +2703,7 @@ export function createIsland(
     sky.position.copy(camera.position);
     planetFx?.(elapsed);
     skyTraffic?.(elapsed);
+    (scene.userData.parked as Parameters<typeof syncHullProxy>[0][] | undefined)?.forEach(syncHullProxy);
     updateDayNight();
     const cargo = sim.cargoEvent.active;
     const visual = presentCargo(cargo, sim.cargoEvent.collected, sim.daySeconds);
@@ -2954,7 +2970,12 @@ export function createIsland(
 
   // QA handle for browser probes (read-only use: position, mode, walls, carpet state).
   // QA only: the sim and the planet layout (tools/planet-lab/places.mjs looks at each place).
-  if (typeof window !== "undefined") (window as unknown as { __BCM_ISLAND_QA__?: unknown }).__BCM_ISLAND_QA__ = { sim, skyTraffic: () => skyTrafficStats(), reloadBaseShip: async () => { applyShip(); await shipChain; }, boardedShip: () => ({ file: boarded?.parkedFile ?? null, visibleHulls: bike.children.filter(hull => hull.visible).length }), playerHull: () => ({ id: boarded?.id ?? baseShip.id, parkedFile: boarded?.parkedFile ?? baseShip.file, flightFile: boarded?.flightFile ?? baseShip.flightFile, visibleHulls: bike.children.filter(hull => hull.visible).length }), layout: currentLayout(),
+  if (typeof window !== "undefined") (window as unknown as { __BCM_ISLAND_QA__?: unknown }).__BCM_ISLAND_QA__ = { sim, skyTraffic: () => skyTrafficStats(), drawBreakdown: () => {
+    // Owner 17.12 (Twinsun slow in Brave): visible meshes per top-level scene child, to find the draw-call hogs.
+    const out: Record<string, number> = {};
+    scene.children.forEach((child, i) => { if (!child.visible) return; let n = 0; child.traverseVisible(o => { if ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Sprite).isSprite) n++; }); if (!n) return; let label = child.name; if (!label) child.traverse(o => { if (!label && o.name) label = o.name; }); out[`${i}:${label || child.type}@${child.position.toArray().map(v => Math.round(v)).join(",")}`] = n; });
+    return out;
+  }, reloadBaseShip: async () => { applyShip(); await shipChain; }, boardedShip: () => ({ file: boarded?.parkedFile ?? null, visibleHulls: bike.children.filter(hull => hull.visible).length }), playerHull: () => ({ id: boarded?.id ?? baseShip.id, parkedFile: boarded?.parkedFile ?? baseShip.file, flightFile: boarded?.flightFile ?? baseShip.flightFile, visibleHulls: bike.children.filter(hull => hull.visible).length }), layout: currentLayout(),
     // IDEA-006: what the renderer really does with the crab houses - the
     // pivot follows the crab, the house sinks, the legs walk and the marker
     // shows only a crab that waits above the sand.
