@@ -442,8 +442,24 @@
       state.sectorProgressed = !!snapshot.sectorProgressed;
       state.launchSectorProgressed = !!snapshot.launchSectorProgressed;
       state.mode = "closed";
+      // Owner 19.12 (live): after Orbis takeoff the restored sector kept the default ONI CSS look, and with no
+      // Orbis gate in the scene the ship was not pushed off it. Dress the restored sector as an arrival would.
+      restoreSectorDress(current);
       return true;
     };
+    function restoreSectorDress(sector) {
+      try {
+        const x = Number(sector && sector.x), y = Number(sector && sector.y);
+        if (!Number.isFinite(x) || !Number.isFinite(y) || (x === -40 && y === 30)) return false;
+        const mark = planetLandmarkFor(sector);
+        if (mark) { dressSector(mark.planet, sector); return "planet"; }
+        const lore = loreSectorFor(sector);
+        if (lore) { dressSector(lore.id, sector); return "lore"; }
+        const info = window.BCMSectorKinds && window.BCMSectorKinds.at ? window.BCMSectorKinds.at(x, y) : null;
+        if (info && !info.maze) { dressSector("open-" + info.kind, sector); return "open"; }
+      } catch (error) { try { console.warn("BCM restore sector dress", error); } catch (e) {} }
+      return false;
+    }
 
     // Small public bridge for the later NFT/Galaxy selection integration.
     // It only changes decorative rendering; route, collision, speed and controls stay untouched.

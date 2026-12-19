@@ -302,3 +302,12 @@ test("after a return the entry gate re-arms only once the ship has left it (owne
   assert.match(src, /if \(returnGateNeedsExit && gate && gateDistance > 30\) returnGateNeedsExit = false;/);
   assert.match(src, /gateDistance <= 14 && !returnGateNeedsExit &&/);
 });
+
+test("restored sector after a return is dressed like an arrival, not left with the ONI CSS look", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../mini-sim/assets/js/deep-space-warp.js", import.meta.url), "utf8");
+  const restore = src.slice(src.indexOf("window.BCMDeepSpaceWarpRestoreReturnSnapshot = "), src.indexOf("function restoreSectorDress"));
+  assert.match(restore, /restoreSectorDress\(current\);\n\s+return true;/);
+  const dress = src.slice(src.indexOf("function restoreSectorDress"), src.indexOf("function restoreSectorDress") + 900);
+  assert.match(dress, /const mark = planetLandmarkFor\(sector\);\n\s+if \(mark\) \{ dressSector\(mark\.planet, sector\);/);
+});
