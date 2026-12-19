@@ -39,6 +39,8 @@
     const q = new URLSearchParams(location.search);
     const raw = window.BCMFirstPlanet;
     const api = raw && raw.mount ? raw : raw && raw.default;
+    // &live=0: mounted hidden, as the Tower preloads it mid-descent; __planetLab.setLive(true) lands.
+    window.__planetLab.setLive = (on) => api.setLive(document.getElementById("planet"), on);
     try {
       await api.mount(document.getElementById("planet"), {
         planet: q.get("planet") || undefined,
@@ -50,7 +52,7 @@
         // &planetAudio= / &supaflexAudio= (repository paths): the music the Tower config hands the planet.
         audioUrl: q.get("planetAudio") || undefined,
         supaflexAudioUrl: q.get("supaflexAudio") || undefined,
-        live: true,
+        live: q.get("live") !== "0",
       });
       window.__planetLab.ready = true;
     } catch (error) {

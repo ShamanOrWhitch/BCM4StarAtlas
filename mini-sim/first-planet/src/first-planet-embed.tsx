@@ -92,8 +92,19 @@ function FirstPlanetApp({
   // Checked in scripts/first-planet-background-music.test.mjs.
   const liveRef = useRef(live);
   liveRef.current = live;
+  // P1 (owner 17.12: «музыка не играет … звук включается только после смены сцены»). On a mount that is live at
+  // once, the island/sphere child runs its [live] effect before this component's effect creates the Audio
+  // elements: startPlanetMusic() met an empty ref and the request was lost until the next scene. The scene's
+  // wish is kept here and replayed once the tracks exist or the planet comes back from the background.
+  const wantedTrackRef = useRef<"planet" | "race" | "hack" | null>(null);
+  const resumeWantedTrack = () => {
+    const wanted = wantedTrackRef.current;
+    if (!wanted || !liveRef.current) return;
+    if (wanted === "planet") startPlanetMusic();
+    else playTrack(wanted === "race" ? raceMusicRef.current : hackMusicRef.current);
+  };
   useEffect(() => {
-    if (live) return;
+    if (live) { resumeWantedTrack(); return; }
     [planetMusicRef.current, raceMusicRef.current, hackMusicRef.current].forEach((audio) => audio?.pause());
     training.pause();
   }, [live]);
@@ -148,6 +159,7 @@ function FirstPlanetApp({
     };
     window.addEventListener("bcm:game-music-mute", trainingMute);
     syncAmbience();
+    resumeWantedTrack();
     return () => {
       window.removeEventListener("bcm:tape-near", duck);
       window.removeEventListener("bcm:tape-focus", focus);
@@ -185,6 +197,7 @@ function FirstPlanetApp({
   };
 
   const startPlanetMusic = () => {
+    wantedTrackRef.current = "planet";
     raceMusicRef.current?.pause();
     if (trainingActiveRef.current && tracks.length) {
       if (liveRef.current) training.play(playTrack);
@@ -222,6 +235,7 @@ function FirstPlanetApp({
   /** The tower hack began (true) or ended (false): its own track, then the planet's again. */
   const hackMusic = (on: boolean) => {
     const hack = hackMusicRef.current;
+    wantedTrackRef.current = on ? "hack" : "planet";
     if (on) {
       training.pause();
       planetMusicRef.current?.pause();
@@ -236,6 +250,7 @@ function FirstPlanetApp({
   };
 
   const startRaceMusic = () => {
+    wantedTrackRef.current = "race";
     training.pause();
     planetMusicRef.current?.pause();
     playTrack(raceMusicRef.current);

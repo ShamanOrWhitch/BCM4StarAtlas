@@ -13,7 +13,7 @@ test("a First Planet preloaded in the background never starts its music", () => 
 });
 
 test("going to the background pauses every planet track", () => {
-  assert.match(embed, /if \(live\) return;\s*\[planetMusicRef\.current, raceMusicRef\.current, hackMusicRef\.current\]\.forEach\(\(audio\) => audio\?\.pause\(\)\)/);
+  assert.match(embed, /if \(live\) \{ resumeWantedTrack\(\); return; \}\s*\[planetMusicRef\.current, raceMusicRef\.current, hackMusicRef\.current\]\.forEach\(\(audio\) => audio\?\.pause\(\)\)/);
 });
 
 test("Tower preload keeps compiling shaders and does not start the island", () => {
@@ -57,4 +57,17 @@ test("BUG-033: the site's music switch mutes the island, race and SupaFlex track
   assert.match(handler[0], /training\.setMuted\(muted\)/);
   assert.match(handler[0], /\[planetAudio, raceAudio, hackAudio\]\.forEach\(\(audio\) => \{ if \(audio\) audio\.muted = muted; \}\)/);
   assert.match(embed, /window\.addEventListener\("bcm:game-music-mute", trainingMute\)/);
+});
+
+test("P1 (owner 17.12): a scene's music request made before the tracks exist is replayed, not lost", () => {
+  // On a live mount the island/sphere [live] effect runs before this component's effect creates the Audio.
+  assert.match(embed, /const wantedTrackRef = useRef<"planet" \| "race" \| "hack" \| null>\(null\);/);
+  const resume = embed.match(/const resumeWantedTrack = \(\) => \{[^]*?\n  \};/);
+  assert.ok(resume, "resumeWantedTrack exists");
+  assert.match(resume[0], /if \(!wanted \|\| !liveRef\.current\) return;/, "a hidden planet stays silent (BUG-038)");
+  assert.match(embed, /syncAmbience\(\);\s*resumeWantedTrack\(\);\s*return \(\) => \{/, "replayed right after the tracks are made");
+  assert.match(embed, /if \(live\) \{ resumeWantedTrack\(\); return; \}/, "replayed when the planet lands");
+  assert.match(embed, /const startPlanetMusic = \(\) => \{\s*wantedTrackRef\.current = "planet";/);
+  assert.match(embed, /const startRaceMusic = \(\) => \{\s*wantedTrackRef\.current = "race";/);
+  assert.match(embed, /wantedTrackRef\.current = on \? "hack" : "planet";/);
 });
