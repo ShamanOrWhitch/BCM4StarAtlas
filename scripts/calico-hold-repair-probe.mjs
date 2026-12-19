@@ -12,12 +12,18 @@ const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL|
 const report={status:"FAIL",devices:[]};let page=null;
 try{
  const requested=process.env.BCM_QA_REPAIR_DEVICE||"all";
+ const fromVentedSave=process.env.BCM_QA_REPAIR_VENTED_SAVE==="1";
  for(const device of (requested==="all"?["mouse","touch","gamepad"]:[requested])){
   report.stage=device+":entry";
   // Keep desktop layout and hit testing at their original CSS dimensions while reducing raster work in software WebGL.
   page=await browser.newPage(device==="touch"?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:820},deviceScaleFactor:.5});
   const errors=[];page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(90000);
   await page.route("**/*",r=>new URL(r.request().url()).origin!==url.origin||r.request().resourceType()==="media"?r.abort():r.continue());
+  if(fromVentedSave)await page.addInitScript(()=>{
+   const crewSurvival=Object.fromEntries(["pilot","navigator","medical-1","medical-2","rig","weapons-1","weapons-2"].map(id=>[id,{reserveMs:0,hpMilli:0}]));
+   const save={version:1,shipId:"calico-evac",rooms:["nose","hold","stern"].map(id=>({id,air:0})),crewSurvival};
+   localStorage.setItem("bcm-ship-damage-v1:calico-evac",JSON.stringify(save));
+  });
   if(device==="gamepad")await page.addInitScript(()=>{
    const p=window.__repairPad={connected:true,axes:[0,0,0,0],button:-1};Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>[{index:0,id:"T2 standard gamepad",connected:true,mapping:"standard",axes:p.axes,buttons:Array.from({length:17},(_,i)=>({pressed:i===p.button,value:Number(i===p.button)}))}]});
   });
@@ -31,6 +37,16 @@ try{
    assert.ok(await entry.evaluate(e=>e.classList.contains("bcm-gamepad-focused")));await press(0);
   }
   await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.actors.length>=2);
+  if(fromVentedSave){
+   const recovery=await page.evaluate(()=>{
+    const damage=window.BCMShipDamage,crew=window.BCMCalicoLivingQA().actors;
+    return {ship:damage.shipInfo().id,crew:crew.map(a=>damage.crewSurvival(a.id).incapacitated),air:damage.ship().rooms.map(room=>room.air)};
+   });
+   assert.equal(recovery.ship,"calico-evac");
+   assert.equal(recovery.crew.length,7);
+   assert.ok(recovery.crew.every(down=>!down)&&recovery.air.every(air=>air>.9),"Vented save restores living crew and breathable compartments");
+   report.ventedSaveRecovery=recovery;
+  }
   await page.evaluate(()=>{
    window.__v1Canvas=document.querySelector("[data-calico-living-canvas]");
    window.__v1Turns=[];window.__v1Frames={};
