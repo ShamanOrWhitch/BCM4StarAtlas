@@ -12,7 +12,7 @@
         "anchors": [
           "const spec=deck.roomDressing(id)",
           "tileFor(spec.floor,f);tileFor(spec.wall,w);",
-          "tileLoader.load(new URL(\"../textures/deck/\"+key+\".webp\",voyageScriptURL).href",
+          "tileLoader.load(new URL(\"../textures/deck/\"+key+\".webp\",voyageBase()).href",
           "for(const c of deck.WALK_CELLS)"
         ]
       },
