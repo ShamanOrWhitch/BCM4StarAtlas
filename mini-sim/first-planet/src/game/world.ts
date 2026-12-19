@@ -10,6 +10,7 @@ import { createSeededRandom, seededShuffle } from "./seed";
 import { ROAD_Y, sampleAt, type Track } from "./track";
 import { aimNose, bake } from "./island/bake";
 import { libraryUrl, propUrl } from "./mesh-url";
+import { seatGatePlate, standGateEmblem } from "./race-gate-sign";
 import { raceSceneryFor, sceneryProps, raceDecorPlan, raceLegacyPropPlan, raceShorePlan, coastFinishPlan, LAP_SHORE, type RaceScenery, type SceneryProp } from "./race-scenery";
 
 export type Phase = "gate" | "race" | "pause" | "finish";
@@ -260,6 +261,21 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     return raw.release(liveResources());
   };
   let bakedMaterial: THREE.Material | null = null;
+  /** Arena's lap gate (race-gate-sign.ts): the sign plate reaches the beam, the emblem stands on it. */
+  function seatLapGateSign(root: THREE.Object3D) {
+    const byName = (name: string) => {
+      let found: THREE.Mesh | undefined;
+      root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !Array.isArray(m.material) && m.material.name === name) found = m; });
+      return found;
+    };
+    const wet = byName("wet"), trim = byName("trim");
+    if (!wet) return;
+    const plate = seatGatePlate(wet.geometry.getAttribute("position").array as Float32Array);
+    wet.geometry.getAttribute("position").needsUpdate = true;
+    if (!plate || !trim) return;
+    const normal = trim.geometry.getAttribute("normal");
+    standGateEmblem(trim.geometry.getAttribute("position").array as Float32Array, normal ? normal.array as Float32Array : null, plate);
+  }
   function bakeOwned(root: THREE.Object3D, target: number, axis: "y" | "xz") {
     try {
       const mesh = bake(root, target, axis);
@@ -1398,6 +1414,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           try{
             const gltf=await loader.loadAsync(libraryUrl(file));
             if(disposed||decor!==here){disposeRaw(gltf.scene);return;}
+            if(file.endsWith("/lap_gate.glb"))seatLapGateSign(gltf.scene);
             const mesh=bakeOwned(gltf.scene,height,"y");
             if(mesh.geometry.getAttribute("position").count/3>800){retire(mesh);return;}
             mesh.name=file;
@@ -1664,6 +1681,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     if(!gantry)return;
     void loader.loadAsync(libraryUrl(gateFile)).then(gltf=>{
       if(!valid()){disposeRaw(gltf.scene);return;}
+      seatLapGateSign(gltf.scene);
       const mesh=bakeOwned(gltf.scene,6.7,"y");
       if(mesh.geometry.getAttribute("position").count/3>800){retire(mesh);return;}
       // Ground two posts independently, without moving the top beam or finish line.
