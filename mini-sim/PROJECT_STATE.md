@@ -2301,3 +2301,9 @@ Issue #28 остаётся открытым только для полной г�
 ## Сайт walkingyog.com — 18.12.2026 03:35
 
 0.17.533 → **0.17.542** (90b77dad; CI Package/UI Layer/Tower зелёные), 6 файлов, cmp и php -l чисто. Полная сверка всех 1726 файлов плагина по размеру: модели кораблей и персонажей на сервере есть, не хватает только 5 эскизов assets/scetchs (игрой не используются). Бэкап заменённых: ~/bcm-backups/mini-sim-0.17.533-files-20261218. Диск хостинга 79 %.
+
+## Сайт walkingyog.com — 19.12.2026 (по команде владельца «выкладывай»)
+- 0.17.542 (90b77dad) → 0.17.576 (ada18174), Package Mini-Sim test build зелёный; 10 файлов (ASSET_CONSUMERS.json, calico-deck.css/.js, calico-voyage(-core).js, hull-dive.js с правкой JSMin, mini-sim.js, spring-core.js, bcm-mini-sim.php, first-planet wp-dist).
+- cmp 10/10, BAD=0; php -l чисто (bcm-mini-sim.php, tower/bcm-tower.php); /bcm4sa/ отдаёт 200, 0.17.576, без fatal.
+- Бэкап: ~/bcm-backups/mini-sim-0.17.542-full-20261219. Пропущены: исходники first-planet/src, *.md, тест crew-species-model. Удалений нет.
+- adm.tools: хостинг истекает через 2 дня (баннер 19.12) — нужно продление владельцем.
