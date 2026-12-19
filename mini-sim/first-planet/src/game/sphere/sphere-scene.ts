@@ -545,7 +545,12 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       // camera aims far ahead, so the ship sits in the lower third and the way ahead stays visible.
       const hull=game.activeMake().length;
       const chaseBack=Math.max(15,hull*1.9), chaseUp=Math.max(7,hull*0.95);
-      const aim=p.clone().addScaledVector(f,Math.max(40,hull*4)).addScaledVector(u,hull*0.35);
+      // Owner 19.12 (live): high over the small planet (R 140, arrival 60 m) the ground lies ~45° below the
+      // nose line, so aiming along the nose showed only sky. Aim at the ground ahead of the ship instead.
+      const ahead=p.clone().addScaledVector(f,Math.max(40,hull*4));
+      const aheadN=ahead.clone().normalize();
+      const g=ground({x:aheadN.x,y:aheadN.y,z:aheadN.z},hull*0.35);
+      const aim=new THREE.Vector3(g.x,g.y,g.z);
       camera.position.copy(p).addScaledVector(f, -chaseBack).addScaledVector(u, chaseUp);
       // The chase camera must not dive below a newly introduced ridge.
       const cameraNormal=mobUp.copy(camera.position).normalize();
