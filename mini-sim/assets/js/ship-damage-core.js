@@ -247,6 +247,10 @@
       var raw = root.localStorage && root.localStorage.getItem(key || KEY);
       if (!raw) return fresh();
       var saved = JSON.parse(raw);
+      // Owner 19.12 (live): a save where every Crew is incapacitated was a dead end. Nobody could walk, enter the
+      // hold or repair, and every new game opened the same vented ship. Such a ship is towed in and refitted:
+      // the game starts with a whole ship and a living crew.
+      if (allCrewDown(saved)) return fresh();
       var s = fresh();
       if (saved && Array.isArray(saved.rooms)) saved.rooms.forEach(function (r, i) { if (s.rooms[i]) { s.rooms[i].gasLayers=[gasLayer(r.gasLayers?.[0],clamp(num(r.air,1),0,1),clamp(num(r.co2,CO2_BASE),0,CO2_CAP)),gasLayer(r.gasLayers?.[1],clamp(num(r.air,1),0,1),clamp(num(r.co2,CO2_BASE),0,CO2_CAP))]; s.rooms[i].water = clamp(num(r.water, 0), 0, 1); s.rooms[i].fire = clamp(num(r.fire, 0), 0, 1); s.rooms[i].smoke = clamp(num(r.smoke, 0), 0, 1); s.rooms[i].temperatureC=clamp(num(r.temperatureC,22),-80,180); s.rooms[i].ventOpen=r.ventOpen!==false; s.rooms[i].suppressant=clamp(num(r.suppressant,SUPPRESSION_CAP),0,SUPPRESSION_CAP); } });
       if (Array.isArray(saved?.bulkheads)) s.bulkheads.forEach((door,i)=>{door.open=saved.bulkheads[i]?.open!==false;});
@@ -280,6 +284,12 @@
     } catch (e) {
       return fresh();
     }
+  }
+  function allCrewDown(saved) {
+    var cs = saved && saved.crewSurvival;
+    if (!cs || typeof cs !== "object") return false;
+    var rows = Object.keys(cs).filter(validCrewId).map(function (id) { return cs[id]; });
+    return rows.length > 0 && rows.every(function (v) { return num(v && v.hpMilli, 100000) <= 0; });
   }
   function num(v, d) { var n = Number(v); return v != null && v !== "" && isFinite(n) ? n : d; }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }

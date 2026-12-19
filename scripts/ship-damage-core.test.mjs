@@ -465,3 +465,24 @@ test("selective duct sorbent conserves captured gas, saturates, bypasses without
  assert.equal(D.condenseWater(2),true);assert.ok(Math.abs(D.waterVapor(2)-1)<1e-9);assert.equal(D.gasAt(1).inventory.H2O,other);
  D.step(2,"space");assert.ok(Math.abs([0,1,2].reduce((n,i)=>n+D.waterVapor(i),0)-1)<1e-8,"sealed ventilation must not destroy humidity");
  });
+
+test("a save where every Crew is down starts a whole ship with a living crew (owner 19.12 live dead end)", () => {
+  const dead = { reserveMs: 0, hpMilli: 0 };
+  const save = { version: 1, shipId: "", rooms: [{ id: "nose", air: 0 }, { id: "hold", air: 0 }, { id: "stern", air: 0 }],
+    crewSurvival: { pilot: dead, navigator: dead, rig: dead } };
+  const store = new Map([["bcm-ship-damage-v1", JSON.stringify(save)]]);
+  const ctx = vm.createContext({ console, Math, Number, String, Array, Object, JSON, Map, Set, Promise,
+    localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) } });
+  ctx.window = ctx;
+  vm.runInContext(read("mini-sim/assets/js/ship-damage-core.js"), ctx);
+  const D = ctx.BCMShipDamage;
+  assert.equal(D.crewSurvival("pilot").incapacitated, false);
+  assert.ok(D.ship().rooms.every((r) => r.air > 0.9), "the refitted ship holds air");
+  // One survivor keeps the save: a rescue is still possible.
+  const one = { ...save, crewSurvival: { pilot: dead, navigator: { reserveMs: 30000, hpMilli: 40000 } } };
+  store.set("bcm-ship-damage-v1", JSON.stringify(one));
+  const ctx2 = vm.createContext({ console, Math, Number, String, Array, Object, JSON, Map, Set, Promise, localStorage: ctx.localStorage });
+  ctx2.window = ctx2;
+  vm.runInContext(read("mini-sim/assets/js/ship-damage-core.js"), ctx2);
+  assert.equal(ctx2.BCMShipDamage.crewSurvival("pilot").incapacitated, true);
+});
