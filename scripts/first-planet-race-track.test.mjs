@@ -246,3 +246,68 @@ test("the start line is a crisp checker strip on the road under the arch, not st
   assert.match(world, /startLine\(track, ROAD_Y/);
   assert.doesNotMatch(world, /startStripe/);
 });
+
+// Owner 17.12 «стыки между кусками дороги»: Fable's lap is a figure eight. At the crossing the raised kerbs and
+// centre dashes of one branch ran across the asphalt of the other: grey ridges and stray dashes mid-crossing.
+function figureEight(halfWidth = 6.5) {
+  const samples = [];
+  const n = 400;
+  const pts = [];
+  for (let i = 0; i < n; i += 1) {
+    const a = (i / n) * Math.PI * 2;
+    pts.push([Math.cos(a) * 120, Math.sin(a) * Math.cos(a) * 120]);
+  }
+  let s = 0;
+  for (let i = 0; i < n; i += 1) {
+    const [x, z] = pts[i];
+    if (i) s += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]);
+    const [bx, bz] = pts[(i + 1) % n];
+    const [ax, az] = pts[(i + n - 1) % n];
+    const tl = Math.hypot(bx - ax, bz - az);
+    const tx = (bx - ax) / tl;
+    const tz = (bz - az) / tl;
+    samples.push({ x, z, tx, tz, nx: -tz, nz: tx, s });
+  }
+  const last = pts[n - 1];
+  return { samples, length: s + Math.hypot(pts[0][0] - last[0], pts[0][1] - last[1]), halfWidth };
+}
+
+test("where the lap crosses itself the road is one open crossing: no kerb or dash of one branch on the other", async () => {
+  const { readTrackSkin, skinnedRoad } = await import(SKIN.href);
+  const { position, color } = piece("coast_straight");
+  const skin = readTrackSkin(position.data, color.data, color.size);
+  const track = figureEight();
+  const road = skinnedRoad(track, skin, 1.52);
+  const near = (i, c) => Math.abs(road.color[i * 3] - c[0]) < 0.004 && Math.abs(road.color[i * 3 + 1] - c[1]) < 0.004 && Math.abs(road.color[i * 3 + 2] - c[2]) < 0.004;
+  // Distance from a point to the centre line of the lap, counting only parts of the lap far along the road.
+  const farCentre = (x, z, s) => {
+    let best = Infinity;
+    for (const p of track.samples) {
+      const d = Math.abs(p.s - s);
+      if (Math.min(d, track.length - d) < 4 * track.halfWidth + 8) continue;
+      best = Math.min(best, Math.hypot(p.x - x, p.z - z));
+    }
+    return best;
+  };
+  const nearestS = (x, z) => {
+    let best = Infinity, s = 0;
+    for (const p of track.samples) { const d = Math.hypot(p.x - x, p.z - z); if (d < best) { best = d; s = p.s; } }
+    return s;
+  };
+  let kerbOnOther = 0, lineOnOther = 0, kerbs = 0, lines = 0;
+  for (let t = 0; t < road.index.length; t += 3) {
+    const v = [road.index[t], road.index[t + 1], road.index[t + 2]];
+    const x = v.reduce((a, i) => a + road.position[i * 3], 0) / 3;
+    const z = v.reduce((a, i) => a + road.position[i * 3 + 2], 0) / 3;
+    const kerb = v.every((i) => near(i, skin.kerb));
+    const line = v.every((i) => near(i, skin.line));
+    if (!kerb && !line) continue;
+    // Triangles of the other branch lie within the asphalt of that branch (inside the kerbs, 0.3 m margin).
+    const onOther = farCentre(x, z, nearestS(x, z)) < track.halfWidth - 0.3;
+    if (kerb) { kerbs += 1; if (onOther) kerbOnOther += 1; }
+    if (line) { lines += 1; if (onOther) lineOnOther += 1; }
+  }
+  assert.ok(kerbs > 800 && lines > 40, `the rest of the lap keeps its kerbs (${kerbs}) and dashes (${lines})`);
+  assert.equal(kerbOnOther, 0, `${kerbOnOther} kerb triangles run across the other branch at the crossing`);
+  assert.equal(lineOnOther, 0, `${lineOnOther} dash triangles lie across the other branch at the crossing`);
+});

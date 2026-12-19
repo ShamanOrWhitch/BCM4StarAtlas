@@ -128,6 +128,49 @@ export function faceUp(position: ArrayLike<number>, index: number[], start = 0, 
 const KERB_MAX = 0.24;
 
 /**
+ * Owner 17.12 «стыки между кусками дороги». Where the lap crosses itself (Fable's figure eight), the raised kerbs
+ * and centre dashes of one branch ran across the asphalt of the other: grey ridges and stray dashes in the middle
+ * of the crossing. overOtherBranch(i, offset) is true when the point at that offset from sample i lies on the road
+ * of a far part of the lap (not its own neighbourhood): there the road is one open crossing, without kerbs or dashes.
+ */
+export function crossingTest(track: RoadTrack) {
+  const samples = track.samples;
+  const n = samples.length;
+  const half = track.halfWidth;
+  let spacing = 0;
+  for (let i = 1; i < n; i += 1) spacing = Math.max(spacing, samples[i].s - samples[i - 1].s);
+  const reach = half + spacing / 2;
+  // Parts of the lap closer than this along the road are its own neighbourhood (bends, not crossings).
+  const gap = 4 * half + 8;
+  const cell = Math.max(1, reach);
+  const grid = new Map<string, number[]>();
+  samples.forEach((p, i) => {
+    const k = Math.floor(p.x / cell) + "," + Math.floor(p.z / cell);
+    (grid.get(k) || grid.set(k, []).get(k)!).push(i);
+  });
+  const along = (s: number, b: number) => {
+    const d = Math.abs(s - samples[b].s);
+    return Math.min(d, track.length - d);
+  };
+  /** Is the ground point (x, z), on the lap at distance s, on the road of a far part of the lap? */
+  const at = (x: number, z: number, s: number) => {
+    const cx = Math.floor(x / cell);
+    const cz = Math.floor(z / cell);
+    for (let a = -1; a <= 1; a += 1) for (let b = -1; b <= 1; b += 1) {
+      for (const j of grid.get(cx + a + "," + (cz + b)) || []) {
+        if (along(s, j) > gap && Math.hypot(samples[j].x - x, samples[j].z - z) < reach) return true;
+      }
+    }
+    return false;
+  };
+  const test = (i: number, offset: number) => {
+    const p = samples[i];
+    return at(p.x + p.nx * offset, p.z + p.nz * offset, p.s);
+  };
+  return Object.assign(test, { at });
+}
+
+/**
  * The race road in the look of a track piece: the surface strip, a raised kerb
  * inside each edge and centre dashes, as one vertex-coloured mesh.
  * paintSurface may recolour the surface at a distance s (the start line).
@@ -154,7 +197,7 @@ export function skinnedRoad(
    * A closed strip between two offsets from the centre line, at two heights.
    * A flat strip faces up; a wall (both edges at one offset) faces the centre line.
    */
-  const strip = (left: number, right: number, yLeft: number, yRight: number, paint: (s: number) => Rgb) => {
+  const strip = (left: number, right: number, yLeft: number, yRight: number, paint: (s: number) => Rgb, open?: boolean[]) => {
     const first = pos.length / 3;
     const firstIndex = index.length;
     for (let i = 0; i < n; i += 1) {
@@ -164,6 +207,7 @@ export function skinnedRoad(
       push(sample.x + sample.nx * right, yRight, sample.z + sample.nz * right, c);
     }
     for (let i = 0; i < n; i += 1) {
+      if (open && (open[i] || open[(i + 1) % n])) continue;
       const a = first + i * 2;
       const c = first + ((i + 1) % n) * 2;
       index.push(a, c, a + 1, a + 1, c, c + 1);
@@ -192,14 +236,17 @@ export function skinnedRoad(
   const kerbWidth = skin.kerbWidth * roadWidth;
   const kerbHeight = Math.min(KERB_MAX, skin.kerbHeight * roadWidth);
   const edge = track.halfWidth;
+  const crossing = crossingTest(track);
   strip(-edge, edge, y, y, (s) => paintSurface?.(s) ?? skin.surface);
   if (kerbWidth > 0 && kerbHeight > 0) {
     for (const side of [-1, 1]) {
       const outer = side * edge;
       const inner = side * (edge - kerbWidth);
+      // A kerb stops where it would run across the other branch of a self-crossing lap.
+      const open = track.samples.map((_, i) => crossing(i, outer) || crossing(i, inner));
       // Top, then the inner face down to the road, so the kerb reads as a solid edge.
-      strip(Math.min(inner, outer), Math.max(inner, outer), y + kerbHeight, y + kerbHeight, () => skin.kerb);
-      strip(inner, inner, side < 0 ? y + kerbHeight : y, side < 0 ? y : y + kerbHeight, () => skin.kerb);
+      strip(Math.min(inner, outer), Math.max(inner, outer), y + kerbHeight, y + kerbHeight, () => skin.kerb, open);
+      strip(inner, inner, side < 0 ? y + kerbHeight : y, side < 0 ? y : y + kerbHeight, () => skin.kerb, open);
     }
   }
   if (skin.line && skin.dashPeriod > 0 && skin.dashLength > 0) {
@@ -213,6 +260,14 @@ export function skinnedRoad(
     for (let d = 0; d < dashes; d += 1) {
       const s0 = d * step;
       const parts = Math.max(3, Math.ceil(length / 1.5));
+      // No centre dash in the middle of a crossing: it would cut across the other branch.
+      let cut = false;
+      for (let k = 0; k <= parts && !cut; k += 1) {
+        const sk = s0 + (length * k) / parts;
+        const p = at(sk);
+        cut = crossing.at(p.x, p.z, sk % track.length);
+      }
+      if (cut) continue;
       const first = pos.length / 3;
       for (let k = 0; k <= parts; k += 1) {
         const p = at(s0 + (length * k) / parts);
