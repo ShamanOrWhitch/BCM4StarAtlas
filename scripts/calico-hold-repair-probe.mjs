@@ -100,5 +100,5 @@ try{
   report.devices.push({device,initial,hold,repaired,after,intermediate,errors});await page.close();page=null;
  }
  report.status="PASS";report.stage="complete";
-}catch(e){report.failure=String(e.stack||e);if(page){try{report.diagnostics=await page.evaluate(()=>({hold:window.BCMHullDive?.crew?.(),q:window.BCMCalicoLivingQA?.(),part:window.BCMShipDamage?.part("nose-low"),status:document.querySelector("[data-hull-status]")?.textContent}));await page.screenshot({path:fileURLToPath(new URL("failure.png",out))});}catch(error){report.diagnosticError=String(error);}}}
+}catch(e){report.failure=String(e.stack||e);if(page){try{report.diagnostics=await page.evaluate(()=>({hold:window.BCMHullDive?.crew?.(),q:window.BCMCalicoLivingQA?.(),part:window.BCMShipDamage?.part("nose-low"),kits:window.BCMShipDamage?.cargo()?.toolkits,crewSurvival:window.BCMShipDamage?.crewSurvival("pilot"),status:document.querySelector("[data-hull-status]")?.textContent}));await page.screenshot({path:fileURLToPath(new URL("failure.png",out))});}catch(error){report.diagnosticError=String(error);}}}
 finally{await browser.close();await writeFile(new URL("report.json",out),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}
