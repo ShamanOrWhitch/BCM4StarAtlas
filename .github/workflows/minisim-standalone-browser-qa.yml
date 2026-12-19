@@ -58,6 +58,8 @@ on:
       - "scripts/calico-voyage-probe.mjs"
       - "scripts/calico-local-coop-probe.mjs"
       - "scripts/calico-living-coop-probe.mjs"
+      - "scripts/calico-eva-probe.mjs"
+      - "scripts/calico-hold-repair-probe.mjs"
       - "scripts/calico-damage-parity-probe.mjs"
       - "scripts/calico-life-probe.mjs"
       - "scripts/calico-living-deck-probe.mjs"
@@ -96,6 +98,8 @@ on:
       - "scripts/calico-voyage-probe.mjs"
       - "scripts/calico-local-coop-probe.mjs"
       - "scripts/calico-living-coop-probe.mjs"
+      - "scripts/calico-eva-probe.mjs"
+      - "scripts/calico-hold-repair-probe.mjs"
       - "scripts/calico-damage-parity-probe.mjs"
       - "scripts/calico-life-probe.mjs"
       - "scripts/calico-living-deck-probe.mjs"
@@ -278,6 +282,54 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
           include-hidden-files: true
+
+  standalone-calico-recovery:
+    name: standalone-calico (two-controller EVA and vented Hold recovery)
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            mini-sim
+            scripts
+            tools/minisim-qa
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright and Chromium
+        id: browser
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+        working-directory: tools/minisim-qa
+      - name: Run the second player's Calico airlock trip
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        timeout-minutes: 5
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/calico-eva-probe.mjs
+          BCM_QA_EVA_DEVICE: pad2
+      - name: Recover a vented Calico save and repair the hull
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        timeout-minutes: 7
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/calico-hold-repair-probe.mjs
+          BCM_QA_REPAIR_DEVICE: gamepad
+          BCM_QA_REPAIR_VENTED_SAVE: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: minisim-calico-recovery-qa
+          path: |
+            .qa-artifacts/calico-eva-pad2/
+            .qa-artifacts/calico-hold-repair/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
 
   standalone-net:
     name: standalone-net (flight, Warp, Tower, Twinsun and Orbis)
