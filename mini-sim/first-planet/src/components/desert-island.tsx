@@ -369,7 +369,9 @@ export function DesertIsland({
       {phase !== "gate" ? (
         <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-3 pb-36 md:p-5 md:pb-5">
           <div className="flex items-start justify-between gap-3">
-            <div className="pointer-events-auto max-w-56 rounded-2xl border border-line bg-surface/88 px-3 py-2 backdrop-blur-md">
+            {/* Owner 17.12, training hall: the walk status and island quests covered the dance room.
+                invisible (not hidden) keeps the flex layout, so the bag and map stay on the right. */}
+            <div data-island-status className={`pointer-events-auto max-w-56 rounded-2xl border border-line bg-surface/88 px-3 py-2 backdrop-blur-md${hud.dance ? " invisible" : ""}`}>
               <p className="flex items-center gap-1 text-xs tracking-widest text-muted uppercase">
                 <Compass className="size-3.5 text-primary" aria-hidden />
                 {hud.region}
@@ -656,7 +658,7 @@ export function DesertIsland({
             ) : null}
           </div>
 
-          <ul className="pointer-events-none max-w-xs space-y-1 self-start">
+          <ul data-island-quests className={`pointer-events-none max-w-xs space-y-1 self-start${hud.dance ? " invisible" : ""}`}>
             {hud.escort&&hud.escort.phase!=="safe"&&<li data-island-escort={hud.escort.phase} className="rounded-xl border border-line bg-surface/88 px-3 py-1.5 text-sm"><span className="font-medium">Пропавший геодезист</span><span className="text-muted"> · {hud.escort.status}</span></li>}
             {hud.quests.map((quest) => (
               <li

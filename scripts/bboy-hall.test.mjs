@@ -422,3 +422,15 @@ function freezeScoreAtRates(createBattle,stepBattle){
  return result;
 }
 test("Freeze scores full value on the first hold and half on a repeated hold, independent of FPS",()=>{for(const [first,repeat] of freezeScoreAtRates(createBattle,stepBattle)){assert.ok(Math.abs(first-6)<1e-7,"first hold "+first);assert.ok(Math.abs(repeat-3)<1e-7,"repeat hold "+repeat);}});
+
+test("owner 17.12: solo opens with the goal, not a keyboard-only key list; island status and quests hide in the hall", () => {
+  const s = sim("fable");
+  walkIn(s);
+  tap(s, "Digit1");
+  const note = dance(s)?.note ?? "";
+  assert.match(note, /повторяй за JahMan/, "solo note states no goal: " + note);
+  assert.doesNotMatch(note, /\bW\b|Space|\bQ\b/, "solo note lists keyboard keys for every device: " + note);
+  const ui = readFileSync(new URL("../mini-sim/first-planet/src/components/desert-island.tsx", import.meta.url), "utf8");
+  for (const tag of ["data-island-status", "data-island-quests"])
+    assert.match(ui, new RegExp(tag + ' className=\\{`[^`]*\\$\\{hud\\.dance \\? " invisible" : ""\\}`\\}'), tag + " stays drawn over the dance room");
+});

@@ -129,7 +129,8 @@ export function createBattle(mode: DanceMode,chart:RhythmChart|null=null): Battl
     freezeHeld: 0,
     freezeRepeated: false,
     done: [],
-    note: mode === "solo" ? "Соло: W — топрок, Space — 99, Q — фриз в стойке" : "Приветствие — поклон",
+    // Keys live in the device-specific control line below; a keyboard-only list here misled pad and touch players.
+    note: mode === "solo" ? "Соло: повторяй за JahMan, попадай в такт — очки за точность" : "Приветствие — поклон",
     over: false,
     winner: null,
     powerPrev: false,
