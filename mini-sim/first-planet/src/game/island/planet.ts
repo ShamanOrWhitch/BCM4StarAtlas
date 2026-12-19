@@ -36,6 +36,8 @@ export type PlanetExtras = {
   seaGlow: number | null;
   /** A second sun on the sky (Twinsun): colour, size, position. */
   twinSun?: { color: string; size: number; at: [number, number, number] };
+  /** Low drifting sand around the player (sand-drift.ts): colour and grain count. */
+  drift?: { color: number; count: number };
 };
 
 export type PlanetLook = {
@@ -222,6 +224,8 @@ export const PLANETS: Record<PlanetId, PlanetLook> = {
       motes: { color: 0xffd39a, count: 120 },
       // The second sun, smaller and whiter, low over the sea.
       twinSun: { color: "#fff6e0", size: 30, at: [52, 26, -78] },
+      // Owner 17.12: a dead world with visible seams; sand skims the ground downwind.
+      drift: { color: 0xffe2b4, count: 480 },
     },
   },
   pearce: {

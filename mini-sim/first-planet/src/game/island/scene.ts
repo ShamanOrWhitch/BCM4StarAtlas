@@ -22,6 +22,7 @@ import { shipLandingBounce } from "../spring";
 import { createOpusLook } from "./opus-look";
 import { applyLayout, currentLayout } from "./layout";
 import { strollStart, strollStep, strollFreeOfPlots, type StrollPost, type StrollState } from "./stroll";
+import { createSandDrift, sandDriftFill, type SandDrift } from "./sand-drift";
 import { planetPropPlan, desertSettlementPlan, desertScatterVariant, scatterVariantFits, oasisFlowerPlan, twinsunDecorCrystal } from "./planet-props";
 import { createPlacementAudit } from "./placement-audit";
 import { createFableLook } from "./fable-look";
@@ -522,6 +523,44 @@ export function createIsland(
       motes = new THREE.Points(geo, mat);
       scene.add(motes);
     }
+    // Owner 17.12 (Twinsun): drifting sand skims the ground around the player,
+    // motion over the texture seams. One draw call; positions are a pure
+    // function of time (sand-drift.ts), refilled each frame.
+    let drift: { data: SandDrift; pos: Float32Array; attr: THREE.BufferAttribute } | null = null;
+    if (extras.drift) {
+      const data = createSandDrift(extras.drift.count, Number(context.planetSeed) >>> 0, 18);
+      const pos = new Float32Array(data.count * 3);
+      const geo = new THREE.BufferGeometry();
+      const attr = new THREE.BufferAttribute(pos, 3);
+      attr.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute("position", attr);
+      const grain = document.createElement("canvas");
+      grain.width = 16;
+      grain.height = 16;
+      const gctx = grain.getContext("2d");
+      if (gctx) {
+        const g = gctx.createRadialGradient(8, 8, 0, 8, 8, 8);
+        g.addColorStop(0, "rgba(255,255,255,1)");
+        g.addColorStop(0.5, "rgba(255,255,255,0.6)");
+        g.addColorStop(1, "rgba(255,255,255,0)");
+        gctx.fillStyle = g;
+        gctx.fillRect(0, 0, 16, 16);
+      }
+      const grainTex = new THREE.CanvasTexture(grain);
+      const mat = new THREE.PointsMaterial({
+        map: grainTex, color: extras.drift.color, size: 0.22, sizeAttenuation: true, transparent: true, opacity: 0.85,
+        depthWrite: false, fog: true,
+      });
+      mat.addEventListener("dispose", () => grainTex.dispose());
+      geos.add(geo);
+      mats.add(mat);
+      const points = new THREE.Points(geo, mat);
+      points.name = "twinsun-sand-drift";
+      // The box follows the player; a stale bounding sphere would cull it.
+      points.frustumCulled = false;
+      scene.add(points);
+      drift = { data, pos, attr };
+    }
     planetFx = (elapsed) => {
       skyFx.position.copy(camera.position);
       curtains.forEach((curtain, k) => {
@@ -532,6 +571,10 @@ export function createIsland(
         motes.position.y = Math.sin(elapsed * 0.5) * 0.35;
         motes.rotation.y = elapsed * 0.015;
         (motes.material as THREE.PointsMaterial).opacity = 0.7 + Math.sin(elapsed * 1.3) * 0.2;
+      }
+      if (drift) {
+        sandDriftFill(drift.data, elapsed, sim.x, sim.z, surfaceY, drift.pos);
+        drift.attr.needsUpdate = true;
       }
     };
   }
