@@ -541,17 +541,22 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       shipMesh.rotateZ(ship.bank);
       shipMesh.position.set(ship.position.x, ship.position.y, ship.position.z);
       const p = new THREE.Vector3(ship.position.x, ship.position.y, ship.position.z);
-      camera.position.copy(p).addScaledVector(f, -15).addScaledVector(u, 6);
+      // Owner 19.12: looking up with the ship showed only hull. Chase distance follows the hull size and the
+      // camera aims far ahead, so the ship sits in the lower third and the way ahead stays visible.
+      const hull=game.activeMake().length;
+      const chaseBack=Math.max(15,hull*1.9), chaseUp=Math.max(7,hull*0.95);
+      const aim=p.clone().addScaledVector(f,Math.max(40,hull*4)).addScaledVector(u,hull*0.35);
+      camera.position.copy(p).addScaledVector(f, -chaseBack).addScaledVector(u, chaseUp);
       // The chase camera must not dive below a newly introduced ridge.
       const cameraNormal=mobUp.copy(camera.position).normalize();
       const minCameraRadius=R+orbisHeight(cameraNormal)+2.5;
       if(camera.position.length()<minCameraRadius)camera.position.copy(cameraNormal).multiplyScalar(minCameraRadius);
       camera.up.copy(u);
-      camera.lookAt(p.clone().addScaledVector(f, 8));
+      camera.lookAt(aim);
       if(s.orbit?.stage==="descent"){
         const t=Math.min(1,s.orbit.elapsed/2);
         camera.position.addScaledVector(u,75*(1-t));
-        camera.lookAt(p.clone().addScaledVector(f,8));
+        camera.lookAt(aim);
       }
     } else {
       // Before the captain's word: look at the home base from above.
