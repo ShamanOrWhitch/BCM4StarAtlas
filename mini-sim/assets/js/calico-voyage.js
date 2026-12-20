@@ -1531,6 +1531,11 @@
       setDirect(true);controlButton.onclick=()=>{setDirect(!direct);canvas.focus({preventScroll:true});};
       function keyDown(e){
         if(held||viewTurn)return;
+        // The flight guard captures keydown on window before it reaches the menu.
+        if(valid()&&!buildMenu.hidden&&buildMenu.contains(e.target)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+          const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-2,ArrowDown:2}[e.code];
+          if(step){e.preventDefault();e.stopImmediatePropagation();selectBuild(buildIndex+step);return;}
+        }
         if(eva&&e.code==="KeyX")return;
         if(valid()&&e.code==="KeyX"&&!e.repeat&&buildMenu.hidden&&!buildType&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
           e.preventDefault();e.stopImmediatePropagation();holdButton.click();return;
@@ -1616,13 +1621,7 @@
       }
       // Keep Tab, arrows and a subsequent pad confirmation on the same blueprint.
       buildOptions.forEach((button,i)=>button.addEventListener("focus",()=>markBuild(i)));
-      buildMenu.onkeydown=e=>{
-        if(buildMenu.hidden||e.ctrlKey||e.metaKey||e.altKey)return;
-        const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-2,ArrowDown:2}[e.key];
-        if(!step)return;
-        e.preventDefault();e.stopPropagation();
-        selectBuild(buildIndex+step);
-      };
+
       const unfinishedNear=a=>grid.sites.find(s=>s.status!=="built"&&s.cells.some(c=>Math.abs(c.x-a.cell.x)+Math.abs(c.y-a.cell.y)<=1));
       function ownsBuild(slot){return slot===buildSlot&&(!!buildType||!buildMenu.hidden);}
       function toggleBuild(slot){

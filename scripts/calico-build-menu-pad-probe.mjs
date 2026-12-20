@@ -40,6 +40,7 @@ try{
   assert.equal(s.types.length,6);
   assert.deepEqual(s.shown,[s.types[0]],"exactly the first option visibly selected after Y: "+JSON.stringify(s.shown));
   assert.match(s.hint,/A/);assert.match(s.hint,/B/);
+  await page.screenshot({path:out+"/00-entry.png"});
   await page.keyboard.press("Tab");s=await menuState();
   assert.equal(s.focused,s.types[1]);assert.deepEqual(s.shown,[s.focused]);
   await page.keyboard.press("ArrowDown");s=await menuState();
