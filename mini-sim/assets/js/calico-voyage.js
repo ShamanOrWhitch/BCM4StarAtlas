@@ -1596,12 +1596,21 @@
       touchAction.textContent="A";touchAction.setAttribute("aria-label","Действие героя: отдых, взять, поставить");
       touchAction.onclick=()=>{if(valid()&&!held&&!viewTurn&&direct)heroAct();};touchPad.append(touchAction);
       function keyboardAxis(){return [Number(keys.has("KeyD")||keys.has("ArrowRight"))-Number(keys.has("KeyA")||keys.has("ArrowLeft")),Number(keys.has("KeyS")||keys.has("ArrowDown"))-Number(keys.has("KeyW")||keys.has("ArrowUp"))];}
+      const buildHint=document.createElement("p");buildHint.dataset.calicoBuildHint="";
+      buildHint.textContent="Крестовина — выбрать · A — строить · B — отмена";buildMenu.append(buildHint);
       const buildOptions=Object.entries(builds.CATALOG).map(([type,def])=>{
         const b=document.createElement("button");b.type="button";b.dataset.calicoBuildType=type;
         b.textContent=buildNames[type]+" · "+def.scrap+" лом";
         b.onclick=()=>{clearPlan();buildType=type;buildMenu.hidden=true;canvas.focus({preventScroll:true});status.textContent=buildNames[type]+" · укажи клетку";};
         buildMenu.append(b);return b;
       });
+      // Owner 19.12 (H2): the pad selection is drawn by the game, not left
+      // to :focus-visible, which stays hidden after a mouse click into the deck.
+      function selectBuild(i){
+        buildIndex=(i+buildOptions.length)%buildOptions.length;
+        buildOptions.forEach((b,j)=>b.toggleAttribute("data-calico-build-selected",j===buildIndex));
+        buildOptions[buildIndex].focus({preventScroll:true});
+      }
       function ownsBuild(slot){return slot===buildSlot&&(!!buildType||!buildMenu.hidden);}
       function toggleBuild(slot){
         if(eva)return;
@@ -1609,7 +1618,7 @@
         clearPlan();
         // Building stays in hero mode: the blueprint stands in front of the hero (owner 17.12, no cursor on a pad).
         if(!buildMenu.hidden){buildMenu.hidden=true;buildType=null;canvas.focus({preventScroll:true});return;}
-        buildType=null;buildSlot=slot;buildMenu.hidden=false;buildIndex=0;buildOptions[0].focus({preventScroll:true});
+        buildType=null;buildSlot=slot;buildMenu.hidden=false;selectBuild(0);
       }
       buildButton.onclick=()=>toggleBuild(0);
       // A proposed site is an uncommitted hologram. It never reserves cells
@@ -2229,9 +2238,11 @@
         else if(partnerBuildDown&&!partnerBuildPressed&&selected[1])toggleBuild(1);
         yPressed=buildDown;partnerBuildPressed=partnerBuildDown;
         const buildPad=buildSlot===primarySlot?pad:partnerPad;
-        const nav=buildPad?(buildPad.buttons[15]?.pressed||buildPad.buttons[13]?.pressed||buildPad.axes[1]>.5?1:
-          buildPad.buttons[14]?.pressed||buildPad.buttons[12]?.pressed||buildPad.axes[1]<-.5?-1:0):0;
-        if(!buildMenu.hidden&&nav&&!navPressed){buildIndex=(buildIndex+nav+buildOptions.length)%buildOptions.length;buildOptions[buildIndex].focus({preventScroll:true});}
+        // The menu is a 2-column grid: up/down jump a row, left/right step.
+        const navY=buildPad?(buildPad.buttons[13]?.pressed||buildPad.axes[1]>.5?1:buildPad.buttons[12]?.pressed||buildPad.axes[1]<-.5?-1:0):0;
+        const navX=buildPad?(buildPad.buttons[15]?.pressed||buildPad.axes[0]>.5?1:buildPad.buttons[14]?.pressed||buildPad.axes[0]<-.5?-1:0):0;
+        const nav=navY*2||navX;
+        if(!buildMenu.hidden&&nav&&!navPressed)selectBuild(buildIndex+nav);
         navPressed=!!nav;
         const repair=!!pad?.buttons[2]?.pressed;
         const partnerRepair=!!partnerPad?.buttons[2]?.pressed;
