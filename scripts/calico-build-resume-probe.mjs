@@ -85,7 +85,15 @@ try{
     if(!key)throw Error("built rack was not saved");
     const ship=JSON.parse(localStorage[key]),rack=ship.sites.find(s=>s.type==="rack");
     const jar=ship.items.find(i=>i.id==="food-jar-1")||ship.items.find(i=>i.type==="crate");
-    jar.cell={x:rack.cell.x,y:rack.cell.y};return {key,ship,jarId:jar.id};
+    // Building takes two units out of three. Exchange the leftover stack
+    // and the jar, never seed two objects into a single storage slot.
+    const onShelf=i=>i.cell?.x===rack.cell.x&&i.cell?.y===rack.cell.y;
+    const rest=ship.items.filter(onShelf);
+    if(rest.length>1)throw Error("multiple stacks on newly built rack");
+    if(rest.length)rest[0].cell={...jar.cell};
+    jar.cell={x:rack.cell.x,y:rack.cell.y};
+    if(ship.items.filter(onShelf).length!==1)throw Error("rack must hold one stack");
+    return {key,ship,jarId:jar.id};
   });
   const {jarId}=fixture;
   await page.addInitScript(({key,ship})=>localStorage.setItem(key,JSON.stringify(ship)),fixture);
@@ -121,13 +129,16 @@ try{
   }
   const ready=await readRack();
   assert.ok(ready.hero.cell.x+ready.hero.face[0]===route.rack.x&&ready.hero.cell.y+ready.hero.face[1]===route.rack.y,JSON.stringify(ready));
+  assert.equal(ready.site.rackFull,true);
   await page.screenshot({path:out+"/03-rack-entry.png"});
   await tapPad(0);
   await page.waitForFunction(id=>{const q=window.BCMCalicoLivingQA();return q.actors.some(a=>a.id===q.selected[0]&&a.carrying===id);},jarId,{timeout:10000}).catch(async e=>{throw Error(e.message+JSON.stringify({errors,state:await readRack()}));});
+  assert.equal((await readRack()).site.rackFull,false);
   await page.screenshot({path:out+"/04-rack-in-hands.png"});
   await tapPad(0);
   await page.waitForFunction(({id,rack})=>window.BCMCalicoLivingQA().items.some(i=>i.id===id&&i.carriedBy===null&&i.cell?.x===rack.x&&i.cell?.y===rack.y),{id:jarId,rack:route.rack},{timeout:10000});
   assert.deepEqual(await page.evaluate(()=>window.BCMCalicoLivingQA().stock),route.stock);
+  assert.equal((await readRack()).site.rackFull,true);
   await page.screenshot({path:out+"/05-rack-restored.png"});
   assert.deepEqual(errors,[]);
   console.log("PASS build resume: interrupted at",stopped.toFixed(2),"s, finished after the hero came back");

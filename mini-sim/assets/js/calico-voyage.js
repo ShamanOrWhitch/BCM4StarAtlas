@@ -1739,7 +1739,7 @@
           block(solid,0,h*.5,0,w*.65,h*.6,d*.6,0x465860);block(solid,0,h*.9,d*.15,w*.16,h*.15,d*.8,0x884b49);
         }
         const label=document.createElement("div");label.className="calico-site-label";label.dataset.siteId=s.id;
-        const lamp=s.type==="bunk"?block(group,w*.43,h*.72,-d*.35,w*.12,h*.12,d*.09,0x65dfae):null;
+        const lamp=s.type==="rack"?block(group,0,h*1.04,0,w*.65,h*.09,d*.24,0x65dfae):s.type==="bunk"?block(group,w*.43,h*.72,-d*.35,w*.12,h*.12,d*.09,0x65dfae):null;
         const caption=document.createElement("span"),bar=document.createElement("progress");bar.max=1;bar.value=0;label.append(caption,bar);viewport.append(label);
         const v={s,group,ghost,solid,sprouts,label,caption,bar,lamp,models:new Map(),modelFile:null};siteViews.set(s.id,v);return v;
       }
@@ -1783,7 +1783,16 @@
           const progress=built?1:Math.max(0,Math.min(1,s.progress/def.seconds));
           v.ghost.visible=!built;v.solid.visible=progress>0;v.solid.scale.y=progress;
           const occupied=actors.some(a=>a.restingBunk===s.id);
-          if(v.lamp){v.lamp.visible=built;v.lamp.material.color.setHex(occupied?0xe2aa56:0x65dfae);}
+          if(v.lamp){
+            v.lamp.visible=built;
+            if(s.type==="rack"){
+              const full=items.some(i=>i.carriedBy===null&&cellEqual(i.cell,s.cell));
+              // A long amber bar marks a load, a short green one a free slot.
+              v.lamp.scale.x=full?1:.35;
+              v.lamp.material.color.setHex(full?0xffb642:0x53f0ac);
+              v.lamp.material.emissive.setHex(full?0x9e5008:0x147653);
+            }else v.lamp.material.color.setHex(occupied?0xe2aa56:0x65dfae);
+          }
           v.sprouts.forEach((g,i)=>{g.visible=stage===i+1;});syncSiteModel(v);
           const reason=construction.waitReason(s),job=construction.siteJob(s);
           const wait=reason==="clearance"?" · Освободите площадку":reason==="supply-cell"?" · Освободите клетку доставки":reason==="unsafe-atmosphere"?" · Опасная атмосфера":reason==="crew-incapacitated"?" · Crew недееспособен":reason==="product-claimed"?" · Груз занят":reason==="missing-water"?" · Запас воды пуст":reason==="missing-power"?" · Нет питания":reason==="missing-co2"?" · Нет CO₂":reason==="missing-vapor"?" · Нет водяного пара":"";
@@ -2125,7 +2134,7 @@
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
           ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),filterScreen:screen(g.filter.position),filterColor:g.filter.material.color.getHex(),filter:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFilterStatus?.(g.index),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
           repairCompartments:repairMarkers.map(({index,marker,cell})=>({...deck.compartmentDamage(window.BCMCalicoVoyageHost?.damage(session.shipId),index),markerVisible:!marker.hidden,screen:screen(pos(cell.x,cell.y))})),
-          buildType,buildMenuOpen:!buildMenu.hidden,buildPlan:planData(),sites:grid.sites.map(s=>({...s,stage:cropStage(s),ghost:siteViews.get(s.id)?.ghost.visible??true,visualProgress:siteViews.get(s.id)?.solid.scale.y??0,occupied:actors.some(a=>a.restingBunk===s.id),waitVisual:siteViews.get(s.id)?.label.dataset.siteWait||null,screen:screen(pos(s.cell.x,s.cell.y))})),
+          buildType,buildMenuOpen:!buildMenu.hidden,buildPlan:planData(),sites:grid.sites.map(s=>({...s,stage:cropStage(s),rackFull:s.type==="rack"&&s.status==="built"?siteViews.get(s.id)?.lamp?.scale.x===1:null,ghost:siteViews.get(s.id)?.ghost.visible??true,visualProgress:siteViews.get(s.id)?.solid.scale.y??0,occupied:actors.some(a=>a.restingBunk===s.id),waitVisual:siteViews.get(s.id)?.label.dataset.siteWait||null,screen:screen(pos(s.cell.x,s.cell.y))})),
           jobs:actors.map(a=>({id:a.id,phase:construction.job(a)?.phase??null,transport:transport.task(a)?.kind??null,target:transport.task(a)?.target??null})),
           simulationSeconds:construction.clock(),buildDiagnostics:grid.sites.map(s=>({id:s.id,...construction.diagnostics(s)})),
           resources:{glbLoads,liveMeshes,cargoViews:cargoViews.stats(),geometry:renderer.info.memory.geometries,textures:renderer.info.memory.textures},
