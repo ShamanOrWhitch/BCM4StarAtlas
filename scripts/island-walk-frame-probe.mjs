@@ -33,11 +33,21 @@ try {
     }, planet);
     await page.locator("#island-profile button", { hasText: "Start" }).first().click({ timeout: 60000 });
     await page.waitForFunction(() => window.__BCM_ISLAND_QA__?.roomStats().islandFrames > 12);
+    const renderer = await page.evaluate(() => {
+      const canvas = document.querySelector("#island-profile canvas");
+      const gl = canvas?.getContext("webgl2");
+      const debug = gl?.getExtension("WEBGL_debug_renderer_info");
+      return debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : "unknown";
+    });
+    const walking = process.env.BCM_QA_WALK === "1";
+    if (walking) await page.keyboard.down("KeyW");
     const profile = await page.evaluate(async frameCount => {
       const qa = window.__BCM_ISLAND_QA__;
+      const first = await new Promise(resolve => requestAnimationFrame(resolve));
       const start = qa.roomStats();
+      const { x, z } = qa.sim;
       const samples = [];
-      let prev = performance.now();
+      let prev = first;
       await new Promise(resolve => {
         const sample = now => {
           samples.push(now - prev);
@@ -52,6 +62,7 @@ try {
       const landingPad = visibleGroups.find(([label]) => label.includes("landing_pad/"));
       const sorted = [...samples].sort((a, b) => a - b);
       return {
+        displacement: Math.hypot(qa.sim.x - x, qa.sim.z - z),
         mode: qa.sim.mode, framesRendered: end.islandFrames - start.islandFrames,
         fps: (end.islandFrames - start.islandFrames) * 1000 / samples.reduce((sum, n) => sum + n, 0),
         medianMs: sorted[Math.floor(sorted.length / 2)], p95Ms: sorted[Math.ceil(sorted.length * .95) - 1],
@@ -60,7 +71,9 @@ try {
         visibleGroups: visibleGroups.sort((a, b) => b[1] - a[1]).slice(0, 10),
       };
     }, frameCount);
-    console.log(JSON.stringify({ planet, ...profile, errors }));
+    if (walking) await page.keyboard.up("KeyW");
+    console.log(JSON.stringify({ planet, renderer, walking, ...profile, errors }));
+    if (walking) assert.ok(profile.displacement > 0.1, "The pilot moved during the frame sample");
     assert.equal(profile.mode, "foot");
     assert.ok(profile.framesRendered > 0 && profile.calls > 0 && profile.triangles > 0);
     if (planet === "twinsun" || planet === "fable") {
