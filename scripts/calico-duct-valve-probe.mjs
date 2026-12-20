@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {fileURLToPath} from "node:url";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {mkdir,writeFile} from "node:fs/promises";
@@ -49,7 +50,7 @@ try{
    await page.locator("[data-calico-living-canvas]").waitFor({state:"visible"});
    assert.equal(await firstScreen(),true,"real Crew canvas remains the first screen");
    await page.waitForFunction(()=>{const t=window.BCMCalicoLivingQA?.()?.roomTiles;return t&&Object.keys(t).length===7&&Object.values(t).every(r=>r.floorLoaded&&r.wallLoaded);});
-   await page.screenshot({path:new URL(device+"-C1-entry.png",out).pathname});
+   await page.screenshot({path:fileURLToPath(new URL(device+"-C1-entry.png",out))});
    if(!report.directProof){
     const initial=await page.evaluate(()=>{const q=window.BCMCalicoLivingQA(),D=window.BCMCalicoDeckCore,C=window.BCMCalicoDeckItems,a=q.actors.find(a=>a.id===q.selected[0]),damage=window.BCMCalicoVoyageHost.damage(q.sessionShipId);
       const blocked=c=>C.fixedBlocked(c)||q.actors.some(b=>b.id!==a.id&&b.cell.x===c.x&&b.cell.y===c.y);
@@ -84,7 +85,7 @@ try{
     await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA();return q?.following&&q.camera.zoom>1.2;});
     const after=await page.evaluate(id=>{const q=window.BCMCalicoLivingQA();return {actor:q.actors.find(a=>a.id===id),camera:q.camera,direct:q.direct};},initial.a.id);
     assert.notEqual(after.actor.cell.room,initial.a.cell.room);assert.equal(after.direct,true);
-    await page.screenshot({path:new URL((device==="mouse"?"keyboard":device)+"-C1-room.png",out).pathname});report.directProof={from:initial.a.cell,to:after.actor.cell,camera:after.camera,visited};
+    await page.screenshot({path:fileURLToPath(new URL((device==="mouse"?"keyboard":device)+"-C1-room.png",out))});report.directProof={from:initial.a.cell,to:after.actor.cell,camera:after.camera,visited};
    }
    report.stage=device+":bound-hull";
    await page.waitForFunction(()=>{
@@ -163,7 +164,7 @@ try{
   report.stage=device+":gas-flow";
   await page.waitForFunction(({id,p})=>{const D=window.BCMCalicoVoyageHost.damage(id),v=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return v?.flow>0&&D.gasAt(1).pressureKPa>p+1;},{id:ship,p:before.pressure[1]});
   const after=await read();assert.deepEqual(after.hatches,[false,false]);assert.deepEqual(after.valves,[true,false]);assert.deepEqual(after.q.stock,before.q.stock);assert.deepEqual(errors,[]);
-  await page.screenshot({path:new URL(device+"-open.png",out).pathname});
+  await page.screenshot({path:fileURLToPath(new URL(device+"-open.png",out))});
   report.stage=device+":filter-enable";
   await tap((await read()).q.ducts.find(d=>d.index===0).filterScreen);
   await page.waitForFunction(()=>{const d=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return d?.filter?.enabled&&!d.filter.operating&&d.filter.load===0&&d.filterColor===0xe3ac58;});
@@ -180,7 +181,7 @@ try{
    if(direction===1)await page.waitForFunction(()=>{const d=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return d?.filter?.operating&&d.filter.captured.CO2>0&&d.filterColor===0x7fd58a;});
    const live=await read();assert.deepEqual(live.hatches,[false,false]);assert.deepEqual(live.valves,[true,false]);
    fanStates.push({direction,power:live.q.ducts[0].power,flow:live.q.ducts[0].flow,arrowDirection:live.q.ducts[0].arrowDirection});
-   await page.screenshot({path:new URL(device+"-fan-"+direction+".png",out).pathname});
+   await page.screenshot({path:fileURLToPath(new URL(device+"-fan-"+direction+".png",out))});
   }
   report.stage=device+":close-valve";
   await tap((await read()).q.ducts.find(d=>d.index===0).screen);
@@ -213,7 +214,7 @@ try{
     status:[...document.querySelectorAll('[role="status"]')].map(x=>x.textContent),
     pressure:D?[0,1,2].map(i=>D.gasAt(i).pressureKPa):null};
   },activeShip);}catch(error){report.diagnosticsError=String(error);}
-  try{await activePage.screenshot({path:new URL("failure.png",out).pathname,timeout:10000});}catch(error){report.screenshotError=String(error);}
+  try{await activePage.screenshot({path:fileURLToPath(new URL("failure.png",out)),timeout:10000});}catch(error){report.screenshotError=String(error);}
  }
 }
 finally{await browser.close();await writeFile(new URL("report.json",out),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}
