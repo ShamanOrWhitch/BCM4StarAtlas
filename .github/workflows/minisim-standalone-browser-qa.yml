@@ -213,12 +213,20 @@ jobs:
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/calico-life-probe.mjs
-      - name: Run living Calico deck full-screen, mouse, touch and pad
+      - name: Run living Calico deck desktop with mouse and gamepad
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         timeout-minutes: 5
         run: node scripts/minisim-standalone-qa.mjs
         env:
           MINISIM_QA_CHILD: scripts/calico-living-deck-probe.mjs
+          BCM_QA_CALICO_DEVICE: desktop
+      - name: Run living Calico deck phone with touch
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        timeout-minutes: 5
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/calico-living-deck-probe.mjs
+          BCM_QA_CALICO_DEVICE: phone
       - name: Run real browser smoke against standalone fixture
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: npm run qa:minisim:standalone
