@@ -1564,6 +1564,15 @@
       keyboardInput=keyDown;document.addEventListener("keyup",keyUp,true);
       window.addEventListener("blur",clearKeys);document.addEventListener("visibilitychange",clearKeys);
       const releaseInput=release;release=()=>{keyboardInput=null;document.removeEventListener("keyup",keyUp,true);window.removeEventListener("blur",clearKeys);document.removeEventListener("visibilitychange",clearKeys);controlButton.onclick=null;releaseInput?.();};
+      // A deliberate D-pad press overrides stick drift. Keep both players on the
+      // same camera-relative manual path, including collision and facing.
+      function walkAxes(p){
+        const b=p?.buttons;
+        const down=i=>!!b?.[i]?.pressed;
+        if(down(12)||down(13)||down(14)||down(15))
+          return [Number(down(15))-Number(down(14)),Number(down(13))-Number(down(12))];
+        return [Number(p?.axes?.[0])||0,Number(p?.axes?.[1])||0];
+      }
       function steer(slot,x,y){
         [x,y]=screenToDeck(x,y);
         if(eva){if(selected[slot]===eva.actor.id&&deck.manualDirection(x,y))evaStep(x,y);return;}
@@ -2286,8 +2295,8 @@
           const local=keyboard?k:touchPointer!==null?touchAxis:null;
           const playerOne=primarySlot===0?pad:null;
           const playerTwo=partnerPad||(primarySlot===1?pad:null);
-          steer(0,...(local||[Number(playerOne?.axes[0])||0,Number(playerOne?.axes[1])||0]));
-          steer(1,Number(playerTwo?.axes[0])||0,Number(playerTwo?.axes[1])||0);
+          steer(0,...(local||walkAxes(playerOne)));
+          steer(1,...walkAxes(playerTwo));
         }
         const partnerAction=!!partnerPad?.buttons[0]?.pressed;
         const partnerStart=!!partnerPad?.buttons[9]?.pressed;

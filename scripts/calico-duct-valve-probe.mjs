@@ -70,19 +70,21 @@ try{
       const dx=c.x-prev.x,dy=c.y-prev.y,key=dx>0?"d":dx<0?"a":dy>0?"s":"w";
       if(device==="mouse")await page.keyboard.press(key);
       else if(device==="touch")await page.locator('[data-calico-hero-direction="'+dx+','+dy+'"]').tap();
+      else if(step===0)await page.evaluate(b=>window.__ductPad.button=b,dx>0?15:dx<0?14:dy>0?13:12);
       else await page.evaluate(([x,y])=>window.__ductPad.axes=[x,y,0,0],[dx,dy]);
       try{await page.waitForFunction(({id,x,y})=>{const a=window.BCMCalicoLivingQA()?.actors.find(a=>a.id===id);const started=a&&(a.moving||a.cell.x!==x||a.cell.y!==y);
         // Release in the same browser frame, before a slow protocol round trip can repeat the step.
-        if(started&&window.__ductPad)window.__ductPad.axes=[0,0,0,0];
+        if(started&&window.__ductPad){window.__ductPad.axes=[0,0,0,0];window.__ductPad.button=-1;}
         return !!started;},{id:initial.a.id,x:prev.x,y:prev.y},{polling:"raf",timeout:15000});}finally{
 
-        if(device==="gamepad")await page.evaluate(()=>window.__ductPad.axes=[0,0,0,0]);
+        if(device==="gamepad")await page.evaluate(()=>{window.__ductPad.axes=[0,0,0,0];window.__ductPad.button=-1;});
       }
       await page.waitForFunction(id=>!window.BCMCalicoLivingQA()?.actors.find(a=>a.id===id)?.moving,initial.a.id,{polling:"raf",timeout:15000});
       const next=await page.evaluate(id=>window.BCMCalicoLivingQA().actors.find(a=>a.id===id).cell,initial.a.id);
       const distance=(next.x-prev.x)*dx+(next.y-prev.y)*dy;
       assert.ok(distance>=1&&next.x===prev.x+dx*distance&&next.y===prev.y+dy*distance,"only commanded cardinal edges");
       assert.ok(await page.evaluate(({prev,next,dx,dy,distance})=>{const D=window.BCMCalicoDeckCore,q=window.BCMCalicoLivingQA(),damage=window.BCMCalicoVoyageHost.damage(q.sessionShipId);let from=prev;for(let i=1;i<=distance;i++){const to=D.walkCell(prev.x+dx*i,prev.y+dy*i);if(!to||window.BCMCalicoDeckItems.fixedBlocked(to)||!D.passageOpen(from,to,damage))return false;from=to;}return from.x===next.x&&from.y===next.y;},{prev,next,dx,dy,distance}),"every edge is a legal passable cell");
+      if(device==="gamepad"&&step===0)await page.screenshot({path:fileURLToPath(new URL("gamepad-C1-dpad.png",out))});
       prev=next;visited.push(next);
     }
     await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA();return q?.following&&q.camera.zoom>1.2;});
