@@ -68,11 +68,11 @@ try{
         return D.WALK_CELLS.filter(c=>c.room&&c.room!==room).map(c=>D.walkPath(a.cell,c,blocked,(x,y)=>D.passageOpen(x,y,damage))).filter(p=>p?.length).sort((a,b)=>a.length-b.length)[0]?.[0];},{id:initial.a.id,room:initial.a.cell.room});
       assert.ok(c,"route from actual cell");
       const dx=c.x-prev.x,dy=c.y-prev.y,key=dx>0?"d":dx<0?"a":dy>0?"s":"w";
-      if(device==="mouse")await page.keyboard.down(key);
+      if(device==="mouse")await page.keyboard.press(key);
       else if(device==="touch")await page.locator('[data-calico-hero-direction="'+dx+','+dy+'"]').tap();
       else await page.evaluate(([x,y])=>window.__ductPad.axes=[x,y,0,0],[dx,dy]);
       try{await page.waitForFunction(({id,x,y})=>{const a=window.BCMCalicoLivingQA()?.actors.find(a=>a.id===id);return a?.moving||a?.cell.x!==x||a?.cell.y!==y;},{id:initial.a.id,x:prev.x,y:prev.y},{polling:"raf",timeout:15000});}finally{
-        if(device==="mouse")await page.keyboard.up(key);
+
         if(device==="gamepad")await page.evaluate(()=>window.__ductPad.axes=[0,0,0,0]);
       }
       await page.waitForFunction(id=>!window.BCMCalicoLivingQA()?.actors.find(a=>a.id===id)?.moving,initial.a.id,{polling:"raf",timeout:15000});

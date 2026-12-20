@@ -1548,7 +1548,11 @@
         if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||""))return;
         e.preventDefault();e.stopImmediatePropagation();
         if(!direct)setDirect(true);
+        const firstPress=!keys.has(e.code);
         keys.add(e.code);
+        // Start the first deck edge even if the key is released before the next frame.
+        // Held motion continues in the normal input loop. EVA has its own step cadence.
+        if(firstPress&&!e.repeat&&!eva)steer(0,...keyboardAxis());
       }
       function keyUp(e){if(!keys.has(e.code))return;keys.delete(e.code);e.preventDefault();e.stopImmediatePropagation();}
       const clearKeys=()=>{keys.clear();touchAxis=[0,0];touchPointer=null;manualActors.fill(null);};
