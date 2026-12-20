@@ -78,6 +78,45 @@ try{
   s=await qa();
   assert.equal(s.sites[0].status,"built","the hero back at the blueprint finishes it without a new order: "+JSON.stringify({stopped,site:s.sites[0],job:s.job,hero:s.hero,diag:s.diag}));
   await page.screenshot({path:out+"/02-built.png"});
+  // C2: restore an existing jar on the rack we just built, then use only
+  // the physical controls. No changes to live actors, quantities or jobs.
+  const jarId=await page.evaluate(()=>{
+    const key=Object.keys(localStorage).find(k=>k.endsWith(":physical-deck-v1")&&JSON.parse(localStorage[k]).sites?.some(s=>s.type==="rack"&&s.status==="built"));
+    if(!key)throw Error("built rack was not saved");
+    const ship=JSON.parse(localStorage[key]),rack=ship.sites.find(s=>s.type==="rack");
+    const jar=ship.items.find(i=>i.id==="food-jar-1")||ship.items.find(i=>i.type==="crate");
+    jar.cell={x:rack.cell.x,y:rack.cell.y};localStorage.setItem(key,JSON.stringify(ship));return jar.id;
+  });
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.locator('[data-calico-entry="start"]').click();
+  await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.sites.some(s=>s.type==="rack"&&s.status==="built"));
+  await page.evaluate(()=>window.__deckStick(0,0));await frames(6);
+  const route=await page.evaluate(()=>{
+    const q=window.BCMCalicoLivingQA(),D=window.BCMCalicoDeckCore,a=q.actors.find(a=>a.id===q.selected[0]);
+    const rack=q.sites.find(s=>s.type==="rack").cell,same=(a,b)=>a.x===b.x&&a.y===b.y;
+    const blocked=c=>window.BCMCalicoDeckItems.fixedBlocked(c)||same(c,rack)||q.actors.some(b=>b.id!==a.id&&same(b.cell,c));
+    const open=(a,b)=>D.passageOpen(a,b,window.BCMCalicoVoyageHost.damage(q.sessionShipId));
+    const path=D.WALK_CELLS.filter(c=>!c.door&&Math.abs(c.x-rack.x)+Math.abs(c.y-rack.y)===1&&open(c,rack))
+      .map(c=>D.walkPath(a.cell,c,blocked,open)).filter(Boolean).sort((a,b)=>a.length-b.length)[0];
+    return {path,rack,stock:q.stock};
+  });
+  assert.ok(route.path,"accessible rack");
+  for(const cell of [...route.path,route.rack]){
+    const h=(await qa()).hero.cell,dx=cell.x-h.x,dy=cell.y-h.y;
+    assert.equal(Math.abs(dx)+Math.abs(dy),1);
+    const button=dx>0?15:dx<0?14:dy>0?13:12;
+    await page.evaluate(async b=>{window.__deckPad(b,true);await new Promise(requestAnimationFrame);window.__deckPad(b,false);},button);
+    await frames(2);
+    if(cell!==route.rack)await page.waitForFunction(c=>{const q=window.BCMCalicoLivingQA(),a=q.actors.find(a=>a.id===q.selected[0]);return !a.moving&&a.cell.x===c.x&&a.cell.y===c.y;},cell,{timeout:10000});
+  }
+  await page.screenshot({path:out+"/03-rack-entry.png"});
+  await tapPad(0);
+  await page.waitForFunction(id=>{const q=window.BCMCalicoLivingQA();return q.actors.some(a=>a.id===q.selected[0]&&a.carrying===id);},jarId,{timeout:10000});
+  await page.screenshot({path:out+"/04-rack-in-hands.png"});
+  await tapPad(0);
+  await page.waitForFunction(({id,rack})=>window.BCMCalicoLivingQA().items.some(i=>i.id===id&&i.carriedBy===null&&i.cell?.x===rack.x&&i.cell?.y===rack.y),{id:jarId,rack:route.rack},{timeout:10000});
+  assert.deepEqual(await page.evaluate(()=>window.BCMCalicoLivingQA().stock),route.stock);
+  await page.screenshot({path:out+"/05-rack-restored.png"});
   assert.deepEqual(errors,[]);
   console.log("PASS build resume: interrupted at",stopped.toFixed(2),"s, finished after the hero came back");
 }finally{await browser.close();}

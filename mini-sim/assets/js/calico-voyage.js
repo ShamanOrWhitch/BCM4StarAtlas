@@ -1526,7 +1526,7 @@
         if(direct&&!selected[0])selected[0]=actors.find(a=>a.id!==selected[1])?.id??null;
         // First screen = the hero walking (DESIGN_HOLD_CALICO §0): the camera follows from the first frame, not after the first step.
         if(direct)followId=selected[0]||null;
-        hint.textContent=direct?"WASD / стрелки / левый стик — ходьба, пробел — взять/поставить. Q/E — повернуть, колесо — ближе, тяни — сдвиг. R3 — колония.":"Стик — курсор, A — приказ, B — отмена. LB/RB — повернуть, LT/RT — зум, правый стик — сдвиг. R3 — герой.";
+        hint.textContent=direct?"WASD / стрелки / стик / крестовина — ходьба. Пробел / A — взять или положить груз, в том числе на стеллаж перед собой. Q/E — повернуть, колесо — ближе, тяни — сдвиг. R3 — колония.":"Стик — курсор, A — приказ, B — отмена. LB/RB — повернуть, LT/RT — зум, правый стик — сдвиг. R3 — герой.";
       }
       setDirect(true);controlButton.onclick=()=>{setDirect(!direct);canvas.focus({preventScroll:true});};
       function keyDown(e){
@@ -1819,6 +1819,14 @@
         if(!cell)return false;
         actor.cell=cell;actor.x=cell.x;actor.y=cell.y;actor.path=[];actor.restingBunk=site.id;if(cell.room)session.command(actor.id,cell.room);return true;
       }
+      function useRack(actor,cell){
+        const stored=items.find(i=>i.carriedBy===null&&cellEqual(i.cell,cell));
+        if(actor.carrying){
+          status.textContent=transport.orderRack(actor,cell)?"Стеллаж · нести груз":"Стеллаж занят / путь закрыт";
+        }else if(stored){
+          status.textContent=transport.orderPickup(actor,stored)?"Стеллаж · забрать "+names[stored.type]:"Стеллаж · путь закрыт";
+        }else status.textContent="Стеллаж пуст · принеси груз";
+      }
       function pick(px,py,slot){
         if(eva)return;
         const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;
@@ -1879,12 +1887,7 @@
         if(actor&&site?.type==="bunk"&&site.status==="built"){useBunk(actor,site);return;}
         if(actor&&site?.type==="rack"&&site.status==="built"){
           if(construction.job(actor))construction.cancel(actor);
-          const stored=items.find(i=>i.carriedBy===null&&i.cell.x===cell.x&&i.cell.y===cell.y);
-          if(actor.carrying){
-            status.textContent=transport.orderRack(actor,cell)?"Стеллаж · нести груз":"Стеллаж занят / путь закрыт";
-          }else if(stored){
-            if(transport.orderPickup(actor,stored))status.textContent="Стеллаж · забрать "+names[stored.type];
-          }else status.textContent="Стеллаж пуст · принеси груз";
+          useRack(actor,cell);
           return;
         }
         if(actor&&site&&!actor.carrying){
@@ -2225,6 +2228,9 @@
           const a=actors.find(a=>a.id===selected[slot]);if(!a||a.moving)return false;
           if(construction.job(a))return true;
           const fc=frontOf(a);
+          // Deliberately facing a shelf wins over nearby furniture. A full
+          // shelf must never redirect the carried item to a spare floor tile.
+          if(fc&&rackAt(fc)){useRack(a,fc);return true;}
           const pump=props.find(p=>p.system==="pump"&&Math.abs(p.x-a.cell.x)+Math.abs(p.y-a.cell.y)<=1);
           const bunk=grid.sites.find(s=>s.type==="bunk"&&s.status==="built"&&(s.id===a.restingBunk||s.cells.some(c=>Math.abs(c.x-a.cell.x)+Math.abs(c.y-a.cell.y)<=1)));
           if(bunk&&useBunk(a,bunk))return true;
