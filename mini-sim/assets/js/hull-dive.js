@@ -351,6 +351,7 @@
       crewEl.title = players.map((player) => player.name).join(" / ");
     }
     let closed = false,cargoMoved=false,cargoPending=false,cargoPadHeld=false,cargoSync=null,cargoOrder=null,cargoTargetId=null,cargoCyclePadHeld=false,cargoAPadHeld=false,cargoASwallow=false;
+    if(fromCalico)players[0].chainPlates=true;
     const cargoStartX=players[0].x;
     const placedCargo=new Set(),pumpGauge=fromCalico?root.querySelector('[data-hull-control="pump"]'):null;
     let pumpLatch=-1,pumpDown=false,pumpWindow=0,pumpStart=null,pumpZone=-1;
@@ -1700,10 +1701,7 @@
       const r=D.ship().rooms[room];
       if(!r)return "idle";
       if(r.fire>.015&&(r.suppressant??1)>1e-6){D.douse(room, dt);return "suppress";}
-      if(r.water>.015){
-        if(fromCalico&&pumpZone!==room){pumpZone=room;pumpStart=r.water;}
-        D.handPump(room,dt);return "pump";
-      }
+      if(r.water>.015){D.handPump(room,dt);return "pump";}
       return r.fire>.015?"depleted":"idle";
     }
 
@@ -1874,7 +1872,9 @@
         player.x = Math.max(-6, Math.min(6, player.x));
         player.y = Math.max(floor + 0.3, Math.min(ceil - 0.2, player.y));
         if (input.pump && D && !usingHelm && !atPost&&!towing.has(index)&&!player.recovering) {
-          const room = roomAt(player.x),action=emergencyWork(D,room,dt);
+          const room = roomAt(player.x),beforeWater=D.ship().rooms[room].water;
+          const action=emergencyWork(D,room,dt);
+          if(fromCalico&&action==="pump"&&pumpZone!==room){pumpZone=room;pumpStart=beforeWater;}
           if(action!=="idle"&&action!=="depleted"){
             emergencyWorkers.add(index);
             input.shoot=false;input.reload=false;input.repair=false;
@@ -1944,7 +1944,7 @@
         }
         // T2: a continuous weld can finish the paired plate in this section.
         // Releasing repair clears the target. Never spend kits on a nearby system.
-        if(fromCalico&&target?.kind==="plate"&&target.condition>=100&&!target.breach){
+        if(player.chainPlates&&target?.kind==="plate"&&target.condition>=100&&!target.breach){
           const next=D.ship().parts.find(p=>p.room===target.room&&p.kind==="plate"&&
             p.id!==target.id&&(p.breach>0||p.condition<100)&&!worked.has(p.id)&&D.canReach(p,player.x,player.y));
           if(next){target=next;repairTargets[index]=next.id;}
