@@ -40,6 +40,12 @@ try{
   assert.equal(s.types.length,6);
   assert.deepEqual(s.shown,[s.types[0]],"exactly the first option visibly selected after Y: "+JSON.stringify(s.shown));
   assert.match(s.hint,/A/);assert.match(s.hint,/B/);
+  await page.keyboard.press("Tab");s=await menuState();
+  assert.equal(s.focused,s.types[1]);assert.deepEqual(s.shown,[s.focused]);
+  await page.keyboard.press("ArrowDown");s=await menuState();
+  assert.equal(s.focused,s.types[3]);assert.deepEqual(s.shown,[s.focused]);
+  await page.keyboard.press("ArrowUp");await page.keyboard.press("ArrowLeft");s=await menuState();
+  assert.equal(s.focused,s.types[0]);assert.deepEqual(s.shown,[s.focused]);
   // D-pad down moves to the option drawn below, not sideways.
   await tapPad(13);s=await menuState();
   const below=s.rects.findIndex((r,i)=>i>0&&Math.abs(r.x-s.rects[0].x)<4&&r.y>s.rects[0].y);

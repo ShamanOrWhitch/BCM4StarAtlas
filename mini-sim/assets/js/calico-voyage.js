@@ -1606,11 +1606,23 @@
       });
       // Owner 19.12 (H2): the pad selection is drawn by the game, not left
       // to :focus-visible, which stays hidden after a mouse click into the deck.
-      function selectBuild(i){
+      function markBuild(i){
         buildIndex=(i+buildOptions.length)%buildOptions.length;
         buildOptions.forEach((b,j)=>b.toggleAttribute("data-calico-build-selected",j===buildIndex));
+      }
+      function selectBuild(i){
+        markBuild(i);
         buildOptions[buildIndex].focus({preventScroll:true});
       }
+      // Keep Tab, arrows and a subsequent pad confirmation on the same blueprint.
+      buildOptions.forEach((button,i)=>button.addEventListener("focus",()=>markBuild(i)));
+      buildMenu.onkeydown=e=>{
+        if(buildMenu.hidden||e.ctrlKey||e.metaKey||e.altKey)return;
+        const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-2,ArrowDown:2}[e.key];
+        if(!step)return;
+        e.preventDefault();e.stopPropagation();
+        selectBuild(buildIndex+step);
+      };
       function ownsBuild(slot){return slot===buildSlot&&(!!buildType||!buildMenu.hidden);}
       function toggleBuild(slot){
         if(eva)return;

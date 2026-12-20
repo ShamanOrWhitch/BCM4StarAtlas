@@ -71,7 +71,10 @@ try{
       if(device==="mouse")await page.keyboard.press(key);
       else if(device==="touch")await page.locator('[data-calico-hero-direction="'+dx+','+dy+'"]').tap();
       else await page.evaluate(([x,y])=>window.__ductPad.axes=[x,y,0,0],[dx,dy]);
-      try{await page.waitForFunction(({id,x,y})=>{const a=window.BCMCalicoLivingQA()?.actors.find(a=>a.id===id);return a?.moving||a?.cell.x!==x||a?.cell.y!==y;},{id:initial.a.id,x:prev.x,y:prev.y},{polling:"raf",timeout:15000});}finally{
+      try{await page.waitForFunction(({id,x,y})=>{const a=window.BCMCalicoLivingQA()?.actors.find(a=>a.id===id);const started=a&&(a.moving||a.cell.x!==x||a.cell.y!==y);
+        // Release in the same browser frame, before a slow protocol round trip can repeat the step.
+        if(started&&window.__ductPad)window.__ductPad.axes=[0,0,0,0];
+        return !!started;},{id:initial.a.id,x:prev.x,y:prev.y},{polling:"raf",timeout:15000});}finally{
 
         if(device==="gamepad")await page.evaluate(()=>window.__ductPad.axes=[0,0,0,0]);
       }
@@ -84,7 +87,8 @@ try{
     }
     await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA();return q?.following&&q.camera.zoom>1.2;});
     const after=await page.evaluate(id=>{const q=window.BCMCalicoLivingQA();return {actor:q.actors.find(a=>a.id===id),camera:q.camera,direct:q.direct};},initial.a.id);
-    assert.notEqual(after.actor.cell.room,initial.a.cell.room);assert.equal(after.direct,true);
+    assert.ok(after.actor.cell.room,"arrived inside a room: "+JSON.stringify(visited));
+    assert.notEqual(after.actor.cell.room,initial.a.cell.room,JSON.stringify(visited));assert.equal(after.direct,true);
     await page.screenshot({path:fileURLToPath(new URL((device==="mouse"?"keyboard":device)+"-C1-room.png",out))});report.directProof={from:initial.a.cell,to:after.actor.cell,camera:after.camera,visited};
    }
    report.stage=device+":bound-hull";
