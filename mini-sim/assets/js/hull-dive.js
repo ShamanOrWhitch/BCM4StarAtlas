@@ -352,6 +352,13 @@
     }
     let closed = false,cargoMoved=false,cargoPending=false,cargoPadHeld=false,cargoSync=null,cargoOrder=null,cargoTargetId=null,cargoCyclePadHeld=false,cargoAPadHeld=false,cargoASwallow=false;
     const cargoStartX=players[0].x;
+    const placedCargo=new Set(),pumpGauge=fromCalico?root.querySelector('[data-hull-control="pump"]'):null;
+    let pumpLatch=-1,pumpDown=false,pumpWindow=0,pumpStart=null,pumpZone=-1;
+    function stopPumping(){pumpLatch=-1;pumpWindow=0;}
+    if(pumpGauge){
+      pumpGauge.title=say("Дважды — откачивать до сухого пола. Ещё раз — остановить.","Double tap to drain. Tap again to stop.");
+      pumpGauge.setAttribute("aria-label",say("Насос. ","Pump. ")+pumpGauge.title);
+    }
     let renderer = null;
     let scene = null;
     let plateDressing = null;
@@ -419,7 +426,7 @@
       root.remove();
       window.BCMHullDive.cargoState=()=>[];window.BCMHullDive.cargoScreen=()=>null;
       window.BCMHullHelmState = { engaged: false, thrust: 0, yaw: 0 };
-      if (typeof onClose === "function") onClose(fromCalico?{shipId:entry.shipId,crewId:entry.crewId,side:holdSide(),room:roomAt(players[0].x),x:players[0].x,cargoMoved:cargoMoved||Math.abs(players[0].x-cargoStartX)>.2}:undefined);
+      if (typeof onClose === "function") onClose(fromCalico?{shipId:entry.shipId,crewId:entry.crewId,side:holdSide(),room:roomAt(players[0].x),x:players[0].x,placed:placedCargo.size,drain:pumpStart===null?null:{room:pumpZone,before:pumpStart,after:core().ship().rooms[pumpZone].water},cargoMoved:cargoMoved||Math.abs(players[0].x-cargoStartX)>.2}:undefined);
       if(outgoing&&document.querySelector?.("dialog[data-calico-deck][open]"))transition.reveal(outgoing,say("Палуба","Deck"));
     }
     exitButton.addEventListener("click", finish);
@@ -433,6 +440,7 @@
     let helmTogglePending = false;
     let helmToggleRequestedBy = -1;
     function clearHeldKeys() {
+      stopPumping();pumpDown=false;
       Object.keys(keys).forEach((key) => { keys[key] = false; });
       helmToggleWasDown = [false, false];
       helmTogglePending = false;
@@ -643,6 +651,8 @@
       const p=players[0];if(!sharedCargo||p.recovering||p.survival?.read()?.incapacitated||helmOwner===0||postOf(0)||p.y>floor+.95)return false;
       const target=id??sharedCargo.pickupTarget(p.x,cargoTargetId)?.id??null;
       const result=sharedCargo.interact(p.x,target);if(!result){notifyStatus(say("Подойди к грузу / свободной клетке","Approach cargo / clear floor"),1400);return false;}
+      stopPumping();
+      if(result.kind==="drop")placedCargo.add(result.id);else placedCargo.delete(result.id);
       cargoTargetId=null;cargoMoved=true;cargoSync?.();notifyStatus(result.kind==="pickup"?say("Груз в руках","Carrying cargo"):say("Груз положен","Cargo placed"),1600);return true;
     }
     /** Gamepad A in the hold: drop what is carried, or pick up the nearby cargo when nothing here needs repair. */
@@ -1690,7 +1700,10 @@
       const r=D.ship().rooms[room];
       if(!r)return "idle";
       if(r.fire>.015&&(r.suppressant??1)>1e-6){D.douse(room, dt);return "suppress";}
-      if(r.water>.015){D.handPump(room,dt);return "pump";}
+      if(r.water>.015){
+        if(fromCalico&&pumpZone!==room){pumpZone=room;pumpStart=r.water;}
+        D.handPump(room,dt);return "pump";
+      }
       return r.fire>.015?"depleted":"idle";
     }
 
@@ -1795,6 +1808,27 @@
           break;
         }
       });
+      // The latch is a crew order, not a second pump. Route it through the
+      // same work scheduler and never follow the operator to another room.
+      if(fromCalico&&D&&pumpGauge){
+        const input=inputs[0],pilot=players[0],zone=roomAt(pilot.x),r=D.ship().rooms[zone];
+        const down=!!input.pump,edge=down&&!pumpDown;
+        pumpWindow=Math.max(0,pumpWindow-dt);
+        const unavailable=pilot.recovering||pilot.survival?.read()?.incapacitated||towing.has(0)||postOf(0)||helmOwner===0||
+          Math.abs(input.dx)>.05||Math.abs(input.dy)>.05||input.repair||input.helm||input.shoot||cargoOrder||r.fire>.015||r.water<=.015;
+        if(unavailable||(pumpLatch>=0&&pumpLatch!==zone))stopPumping();
+        else if(edge){
+          if(pumpLatch>=0){stopPumping();input.pump=false;}
+          else if(pumpWindow>0){pumpLatch=zone;pumpWindow=0;}
+          else pumpWindow=.45;
+        }
+        pumpDown=down;
+        if(pumpLatch===zone)input.pump=true;
+        const active=pumpLatch>=0,level=Math.round(r.water*100);
+        const face=active?"■ "+level+"%":level>1?"◐ "+level+"% ×2":"◐";
+        if(pumpGauge.textContent!==face)pumpGauge.textContent=face;
+        if(pumpGauge.getAttribute("aria-pressed")!==String(active))pumpGauge.setAttribute("aria-pressed",String(active));
+      }
       const emergencyWorkers=new Set();
       const emergencyActions=[];
       // Pointer and held controls use the same work scheduler. A helper

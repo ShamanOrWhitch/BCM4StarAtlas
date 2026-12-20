@@ -1021,7 +1021,7 @@
     const names={crate:"Груз",scrap:"Лом",ore:"Руда",food:"Еда",water:"Вода"};
     const saveKey=session.key+":physical-deck-v1";
     const localCrewKey=session.key+":local-crew-v1";
-    let items=null,actors=null,transport=null,grid=null,construction=null,savedSites=[],migrated=false,returningHero=null;
+    let items=null,actors=null,transport=null,grid=null,construction=null,savedSites=[],migrated=false,returningHero=null,holdReport="";
     // Crew assignments belong to this ship's deck, not its disposable renderer.
     const selected=[null,null];
     let storedCrew=null;
@@ -2218,7 +2218,9 @@
               const frame=transition.capture(canvas);
               if(enterSide(turn.actor,turn.index,turn.allowHealthy,turn.padIndex)){transition.reveal(frame,turn.track.point.label);return;}
               startViewTurn(turn.actor,turn.index,turn.allowHealthy,now,true);
-            }else{roomUntil=now+1500;lastRoom=turn.actor.cell.room;canvas.focus({preventScroll:true});}
+            }else{
+              if(holdReport){roomTitle.textContent=holdReport;roomTitle.dataset.holdReport=holdReport;roomTitle.hidden=false;}
+              roomUntil=now+(holdReport?3800:1500);holdReport="";lastRoom=turn.actor.cell.room;canvas.focus({preventScroll:true});}
           }
           return;
         }
@@ -2539,6 +2541,13 @@
         const blocked=c=>cargo.fixedBlocked(c)||builds.isOccupied(grid,c)||actors.some(a=>a!==actor&&a.cell.x===c.x&&a.cell.y===c.y);
         const cell=(result.cargoMoved&&cargo.createHoldCargo(actor,items,transport,()=>null,()=>result.side||null).returnCell(result.x,blocked))||deck.holdReturnCell(result.room,actor.cell,blocked);
         if(cell){actor.cell=cell;actor.x=cell.x;actor.y=cell.y;actor.path=[];actor.moving=false;if(cell.room)session.command(actor.id,cell.room);}
+        const facts=[];
+        if(result.placed)facts.push("Грузов размещено: "+result.placed);
+        if(result.drain){
+          const {before,after}=result.drain;
+          facts.push("Вода "+Math.round(before*100)+"% → "+Math.round(after*100)+"%");
+        }
+        holdReport=facts.join(" · ");
         returningHero=actor.id;
       }};
   }

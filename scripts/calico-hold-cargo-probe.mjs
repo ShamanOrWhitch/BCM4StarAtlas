@@ -128,10 +128,27 @@ try{
   }
   report.stage=device+":pump";
   const flood=await page.evaluate(()=>{const D=window.BCMShipDamage;D.setEquipment("pump",false);D.ship().rooms[1].water=.25;return D.ship().rooms[1].water;});
+  const pump=page.locator('[data-hull-control="pump"]');
+  await page.waitForFunction(()=>document.querySelector('[data-hull-control="pump"]').textContent.includes("%"));
+  await shot("03b-flood");
   const release=await holdInput("e",1,"pump");
   try{await page.waitForFunction(()=>window.BCMShipDamage.ship().rooms[1].water<.10);await shot("04-pump");}
   finally{await release();}
-  if(device==="gamepad")await press(11);else await tap(page.locator("[data-hull-exit]"));
+  if(device==="gamepad"){
+    await page.evaluate(async()=>{await new Promise(requestAnimationFrame);window.BCMShipDamage.ship().rooms[1].water=.25;});
+    // Two distinct button edges sampled on the actual game frame.
+    await page.evaluate(async()=>{
+      const frame=()=>new Promise(requestAnimationFrame);
+      for(const button of [1,-1,1,-1]){window.__cargoPad.button=button;await frame();await frame();}
+    });
+    assert.equal(await pump.getAttribute("aria-pressed"),"true");
+    await shot("03c-latched");
+  }
+  if(device==="gamepad"){
+    await page.waitForFunction(()=>window.BCMShipDamage.ship().rooms[1].water<=.015);
+    await page.waitForFunction(()=>document.querySelector('[data-hull-control="pump"]').getAttribute("aria-pressed")==="false");
+    await press(11);
+  }else await tap(page.locator("[data-hull-exit]"));
   await page.waitForFunction(()=>!document.querySelector("#bcm-hull-dive")&&!document.querySelector("[data-calico-transition]")&&window.BCMCalicoLivingQA?.()?.transition===null&&window.BCMCalicoLivingQA?.()?.actors.length>=2);
   const v1=await page.evaluate(()=>({same:window.__v1Canvas===document.querySelector("[data-calico-living-canvas]"),turns:window.__v1Turns}));
   assert.equal(v1.same,true,"V1 retains the actual WebGL deck, no GLB reload");
@@ -139,6 +156,8 @@ try{
   const returned=await snap(),room=(await page.evaluate(()=>window.BCMShipDamage.ship().rooms[1].water));
   assert.equal(returned.selected[0],actor);assert.deepEqual(returned.stock,initial.stock);
   for(const i of moved)assert.deepEqual(returned.items.find(p=>p.id===i.id).cell,i.cell);
+  const receipt=await page.locator("[data-hold-report]").getAttribute("data-hold-report");
+  assert.match(receipt,/Грузов размещено: 2/);assert.match(receipt,/Вода .*% → .*%/);
   assert.ok(room<flood);assert.deepEqual(errors,[]);await shot("05-deck-return");
   report.devices.push({device,moved,stock:returned.stock,waterBefore:flood,waterAfter:room,errors});await page.close();page=null;
  }
