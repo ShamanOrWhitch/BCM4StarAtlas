@@ -350,7 +350,7 @@
       crewEl.textContent = "P" + players.map((_, index) => index + 1).join(" / P");
       crewEl.title = players.map((player) => player.name).join(" / ");
     }
-    let closed = false,cargoMoved=false,cargoPending=false,cargoPadHeld=false,cargoSync=null,cargoOrder=null,cargoTargetId=null,cargoCyclePadHeld=false;
+    let closed = false,cargoMoved=false,cargoPending=false,cargoPadHeld=false,cargoSync=null,cargoOrder=null,cargoTargetId=null,cargoCyclePadHeld=false,cargoAPadHeld=false,cargoASwallow=false;
     const cargoStartX=players[0].x;
     let renderer = null;
     let scene = null;
@@ -600,6 +600,15 @@
       const target=id??sharedCargo.pickupTarget(p.x,cargoTargetId)?.id??null;
       const result=sharedCargo.interact(p.x,target);if(!result){notifyStatus(say("Подойди к грузу / свободной клетке","Approach cargo / clear floor"),1400);return false;}
       cargoTargetId=null;cargoMoved=true;cargoSync?.();notifyStatus(result.kind==="pickup"?say("Груз в руках","Carrying cargo"):say("Груз положен","Cargo placed"),1600);return true;
+    }
+    /** Gamepad A in the hold: drop what is carried, or pick up the nearby cargo when nothing here needs repair. */
+    function padCargoByA(){
+      const p=players[0];if(!sharedCargo||!p||helmOwner===0||postOf(0))return false;
+      if(sharedCargo.view().some(i=>i.carried)){cargoAction();return true;}
+      const D=core(),part=D?.partAt?.(p.x,p.y);
+      if(part&&(part.condition<100||part.breach)&&globalThis.BCMHoldSide?.ok?.(part)!==false)return false;
+      if(!sharedCargo.pickupTarget(p.x,cargoTargetId))return false;
+      return cargoAction();
     }
     /** X: leave the station held, or take the free station of the zone stood in. True when something happened. */
     const VENT_X=[-5.65,.72,5.65];
@@ -1477,7 +1486,7 @@
           cargoLabel.dataset.cargoTarget=closest?.id??"";
           for(const [id,g] of shapes)g.scale.setScalar(!carried&&closest?.id===id?1.16:1);
           const n=carried||closest,labels={crate:say("Ящик","Crate"),scrap:say("Лом","Scrap"),food:say("Еда","Food"),water:say("Вода","Water"),ore:say("Руда","Ore")};
-          const caption=n?(carried?say("В руках: ","Carrying: "):say("Выбрано: ","Selected: "))+labels[n.type]+" ×"+n.quantity+(carried?"":say(" · смена Shift+G / LB"," · cycle Shift+G / LB")):say("Груз · G / RB","Cargo · G / RB");
+          const caption=n?(carried?say("В руках: ","Carrying: "):say("Выбрано: ","Selected: "))+labels[n.type]+" ×"+n.quantity+(carried?"":say(" · A — взять, смена Shift+G / LB"," · A — take, cycle Shift+G / LB")):say("Груз · G / A / RB","Cargo · G / A / RB");
           if(cargoLabel.textContent!==caption)cargoLabel.textContent=caption;
         };
         cargoSync();
@@ -1674,6 +1683,13 @@
       cargoCyclePadHeld=cyclePad;
       const cargoPad=!!assignedPads[0]?.buttons[5]?.pressed;if(sharedCargo&&cargoPad&&!cargoPadHeld)cargoPending=true;cargoPadHeld=cargoPad;
       if(cargoPending){cargoPending=false;cargoAction();}
+      // Owner 19.12 (H1, live with a gamepad): in the hold A takes / puts down cargo, like the deck, not only RB.
+      // A still repairs where there is something to mend; the press that moved cargo does not also start a repair.
+      const aPad=!!assignedPads[0]?.buttons[0]?.pressed;
+      if(sharedCargo&&aPad&&!cargoAPadHeld&&padCargoByA())cargoASwallow=true;
+      if(!aPad)cargoASwallow=false;
+      cargoAPadHeld=aPad;
+      if(cargoASwallow&&inputs[0])inputs[0].repair=!!keys.f;
       if(pointerInteraction?.action==="drag"){
         const i=pointerInteraction.playerIndex,p=players[i];
         if(p&&i!==helmOwner&&!postOf(i)&&!p.recovering){

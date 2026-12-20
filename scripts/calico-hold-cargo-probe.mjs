@@ -83,9 +83,10 @@ try{
    }
    assert.fail("could not reach side-view cargo");
   }
-  async function cargoAction(){
+  // H1 (owner 19.12): A takes and puts down cargo on the pad; RB stays as the dedicated cargo button.
+  async function cargoAction(button=5){
    if(device==="mouse")await page.keyboard.press("g");
-   else if(device==="gamepad")await press(5);
+   else if(device==="gamepad")await press(button);
    else await tap(page.locator('[data-hull-control="cargo"]'));
   }
   // Test a physical stack of each type. Distinct floor cell after drop.
@@ -103,14 +104,14 @@ try{
      await page.waitForTimeout(200);
     }
     assert.equal(await target.getAttribute("data-cargo-target"),item.id,"the intended cargo is visibly selected");
-    await cargoAction();
+    await cargoAction(type==="crate"?0:5);
    }
    await page.waitForFunction(id=>window.BCMHullDive.cargoState().some(i=>i.id===id&&i.carried),item.id);
    const picked=(await hold()).cargo.find(i=>i.carried);assert.equal(picked.type,type);
    await shot("03-carry-"+type);
    const goal=type==="crate"?-.35:.25;
    if(device==="touch"){const point=await page.evaluate(x=>window.BCMHullDive.cargoScreen(x),goal);await page.touchscreen.tap(point.x,point.y);}
-   else {await moveTo(goal);await cargoAction();}
+   else {await moveTo(goal);await cargoAction(type==="crate"?0:5);}
    await page.waitForFunction(()=>!window.BCMHullDive.cargoState().some(i=>i.carried));
    const dropped=(await hold()).cargo.find(i=>i.id===picked.id);
    assert.notDeepEqual(dropped.cell,initial.items.find(i=>i.id===picked.id).cell);moved.push(dropped);
