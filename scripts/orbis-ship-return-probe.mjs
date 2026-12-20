@@ -1,0 +1,137 @@
+// Owner 19.12.2026 live test (queue O2): after Orbis takeoff the ship in space looked "broken".
+// Full round trip in a real browser, no fixtures for the hand-offs themselves: a non-default hull flies into the
+// Orbis sector, the gate's own atmosphere hand-off mounts Orbis with that arrivalShip, the pilot picks it on the
+// pad, the takeoff button saves the return and the page reloads into Mini-Sim. Accepts only if space comes back
+// with the same hull GLB loaded and dressed, the Orbis sector restored, the flight running and no page errors.
+//   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/orbis-ship-return-probe.mjs node scripts/minisim-standalone-qa.mjs
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { mkdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+const { chromium } = createRequire(new URL("../tools/minisim-qa/package.json", import.meta.url))("playwright");
+const url = process.argv[process.argv.indexOf("--url") + 1];
+const out = fileURLToPath(new URL("../.qa-artifacts/orbis-ship-return/", import.meta.url));
+const shot = (name) => ({ path: out + name });
+await mkdir(out, { recursive: true });
+const HULL = process.env.BCM_QA_ORBIS_HULL || "jetjet";
+const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
+const errors = [];
+let page;
+try {
+  page = await browser.newPage({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 0.75 });
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript((hull) => {
+    // A pilot who chose this hull in the hangar; Mini-Sim reads the selection at boot.
+    if (!sessionStorage.getItem("bcm-minisim-local-return-v1")) window.BCMMiniCrewSelection = { ...(window.BCMMiniCrewSelection || {}), shipId: hull };
+    window.__qaArrival = [];
+    const wrap = () => {
+      const enter = window.BCMEnterPlanetDirect;
+      if (typeof enter !== "function" || enter.__qa) return;
+      const spy = (detail, takeover) => { window.__qaArrival.push(JSON.parse(JSON.stringify(detail))); return enter(detail, takeover); };
+      spy.__qa = true;
+      window.BCMEnterPlanetDirect = spy;
+    };
+    setInterval(wrap, 50);
+  }, HULL);
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => typeof window.BCMPrepareMiniSimReturn === "function" && !!window.BCMEnterPlanetDirect?.__qa, null, { timeout: 60000 });
+  await page.locator(".bcm-mini-sim-start").first().click();
+  await page.locator("[data-crew-start]").first().click();
+  await page.waitForFunction(() => window.BCMiniSimAPI?.getRuntime().running, null, { timeout: 90000 });
+  await page.waitForFunction((hull) => window.BCMiniSimAPI.getRuntime().ship.visual?.userData.flightShipId === hull, HULL, { timeout: 90000 })
+    .catch(async () => { throw new Error("chosen hull never dressed: " + await page.evaluate(() => window.BCMiniSimAPI.getVoyageShip().id)); });
+
+  // Fly into the Orbis sector the way a warp arrival does, then onto its landing gate.
+  await page.evaluate(() => {
+    window.BCMiniSimAPI.releaseFlightPointerLock();
+    const current = window.BCMSageMapCore.landmarkAt(-39, 29);
+    if (current?.id !== "orbis") throw new Error("Orbis landmark missing at (-39, 29)");
+    if (!window.BCMDeepSpaceWarpRestoreReturnSnapshot({ current, localPreview: true })) throw new Error("Orbis sector not restored");
+  });
+  assert.equal(await page.evaluate(() => window.BCMPlanetLanding.planetId()), "orbis");
+  await page.waitForTimeout(1500);
+  await page.screenshot(shot("00-orbis-sector-before.png"));
+  const gate = await page.evaluate(() => {
+    const { scene, THREE } = window.BCMiniSimAPI.getRuntime();
+    // The landing gate is the face-the-player video zone; its station sphere sits at +5.6, +1.4, +8 from it.
+    let gate = null, sphere = null;
+    scene.traverse((node) => {
+      if (!gate && node.isMesh && node.userData.facePlayer && /^space-video-zone-/.test(node.name)) gate = node;
+      if (!sphere && node.name === "onicss-companion-sphere") sphere = node;
+    });
+    if (gate) { const p = gate.getWorldPosition(new THREE.Vector3()); return { name: gate.name, x: p.x, y: p.y, z: p.z }; }
+    if (!sphere) return null;
+    const p = sphere.getWorldPosition(new THREE.Vector3());
+    return { name: sphere.name, x: p.x - 5.6, y: p.y - 1.4, z: p.z - 8 };
+  });
+  // A pilot flying nose-first (-z) triggers the gate at 14 units; stop 12 short of it, as a real approach does.
+  assert.ok(gate, "Orbis landing gate not found in the sector");
+  for (const z of [gate.z + 12, gate.z + 6]) {
+    if (await page.evaluate(() => window.__qaArrival.length)) break;
+    await page.evaluate(([x, y, z]) => window.BCMiniSimAPI.teleport({ x, y, z }, null), [gate.x, gate.y, z]);
+    await page.waitForFunction(() => window.__qaArrival.length > 0, null, { timeout: 4000 }).catch(() => {});
+  }
+  const [arrival] = await page.evaluate(() => window.__qaArrival);
+  assert.ok(arrival, "the Orbis gate never started the atmosphere hand-off");
+  assert.equal(arrival.entryMode, "atmosphere");
+  assert.equal(arrival.planet, "orbis");
+  assert.equal(arrival.arrivalShip.id, HULL, "Orbis must be entered in the hull that flew in");
+
+  // An atmosphere arrival skips the hangar briefing: Orbis flies the arrival hull straight away.
+  const takeoff = page.locator("[data-orbis-takeoff]");
+  await takeoff.waitFor({ timeout: 120000 });
+  assert.equal(await page.locator("[data-orbis-briefing]").count(), 0, "an arrival in its own hull must not ask for an Orbis ship");
+  await page.waitForTimeout(1500);
+  await page.screenshot(shot("01-orbis-flight.png"));
+
+  const hullGlb = page.waitForResponse((r) => decodeURI(new URL(r.url()).pathname).endsWith("/" + arrival.arrivalShip.file) && r.ok(), { timeout: 120000 });
+  const reloaded = page.waitForEvent("load", { timeout: 120000 });
+  await takeoff.click();
+  await reloaded;
+  await hullGlb;
+  await page.waitForFunction((hull) => {
+    const rt = window.BCMiniSimAPI?.getRuntime?.();
+    return rt?.running && rt.ship.visual?.userData.flightShipId === hull;
+  }, HULL, { timeout: 120000 }).catch(async () => {
+    throw new Error("space did not come back in the arrival hull: " + JSON.stringify(await page.evaluate(() => ({
+      running: window.BCMiniSimAPI?.getRuntime?.().running, visual: window.BCMiniSimAPI?.getRuntime?.().ship.visual?.userData.flightShipId,
+      voyage: window.BCMiniSimAPI?.getVoyageShip?.(), status: document.querySelector(".bcm-mini-sim-status")?.textContent }))));
+  });
+  await page.waitForTimeout(2500);
+  const back = await page.evaluate(() => {
+    const rt = window.BCMiniSimAPI.getRuntime();
+    let meshes = 0, tris = 0, box = null;
+    rt.ship.visual.traverse((n) => { if (n.isMesh && n.visible) { meshes++; const g = n.geometry; tris += g.index ? g.index.count / 3 : (g.attributes.position?.count || 0) / 3; } });
+    box = new rt.THREE.Box3().setFromObject(rt.ship.visual).getSize(new rt.THREE.Vector3());
+    return {
+      sector: window.BCMDeepSpaceWarpGetNetFlightSector?.() || null,
+      place: window.BCMMiniSimSession?.currentLocation,
+      voyage: window.BCMiniSimAPI.getVoyageShip(),
+      shipFile: window.BCMMiniCrewSelection?.shipFile,
+      meshes, tris: Math.round(tris), planet: (() => { let o = null; rt.scene.traverse((n) => { if (n.name === "sector-planet-orbis") o = n; }); return o && { at: o.getWorldPosition(new rt.THREE.Vector3()).toArray().map((v) => +v.toFixed(1)), r: o.geometry.parameters.radius }; })(),
+      gate: (() => { let o = null; rt.scene.traverse((n) => { if (!o && n.isMesh && n.userData.facePlayer && /^space-video-zone-/.test(n.name)) o = n; }); return o && o.getWorldPosition(new rt.THREE.Vector3()).toArray().map((v) => +v.toFixed(1)); })(),
+      forward: new rt.THREE.Vector3(0, 0, -1).applyQuaternion(rt.ship.quaternion).toArray().map((v) => +v.toFixed(2)),
+      shipPos: rt.ship.position.toArray().map((v) => +v.toFixed(1)), camPos: rt.camera.position.toArray().map((v) => +v.toFixed(1)),
+      near: (() => { const hits = []; rt.scene.traverse((n) => { if (n.isMesh && n.visible && n.geometry?.boundingSphere !== undefined) { const c = n.getWorldPosition(new rt.THREE.Vector3()); n.geometry.computeBoundingSphere?.(); const r = (n.geometry.boundingSphere?.radius || 0) * n.getWorldScale(new rt.THREE.Vector3()).x; const d = c.distanceTo(rt.camera.position) - r; if (r > 5 && d < 30) hits.push([n.name || n.type, +d.toFixed(1), +r.toFixed(1)]); } }); return hits.slice(0, 8); })(), size: [box.x, box.y, box.z].map((v) => +v.toFixed(1)),
+      status: document.querySelector(".bcm-mini-sim-status")?.textContent || ""
+    };
+  });
+  await page.screenshot(shot("02-space-after-takeoff.png"));
+  console.log("[orbis-return]", JSON.stringify({ arrival: arrival.arrivalShip, gateBefore: gate, back }));
+  assert.equal(back.voyage.id, HULL);
+  assert.equal(back.shipFile, arrival.arrivalShip.file);
+  assert.ok(back.meshes > 0 && back.tris > 100, "the returned hull must be a dressed model, not an empty rig");
+  // The restored ship must clear Orbis' gate and the planet, not sit on its surface staring into it.
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  assert.ok(back.gate && dist(back.shipPos, back.gate) >= 40, "ship parked " + (back.gate && dist(back.shipPos, back.gate).toFixed(1)) + " m from the Orbis gate");
+  assert.ok(back.planet && dist(back.shipPos, back.planet.at) - back.planet.r >= 30, "ship parked " + (back.planet && (dist(back.shipPos, back.planet.at) - back.planet.r).toFixed(1)) + " m off the Orbis surface");
+  if (back.sector) assert.deepEqual(back.sector, { x: -39, y: 29 }, "takeoff restores the Orbis sector");
+  assert.deepEqual(errors, []);
+  console.log("PASS Orbis takeoff returns the arrival hull to space");
+} catch (error) {
+  if (page) await page.screenshot(shot("fail.png")).catch(() => {});
+  if (errors.length) console.error("page errors:", errors);
+  throw error;
+} finally {
+  await browser.close();
+}
