@@ -2439,7 +2439,10 @@
           const h=deck.compartmentDamage(damage,index),p=screen(pos(cell.x,cell.y),rect);
           marker.hidden=!h?.damaged||p.x<rect.left+30||p.x>rect.right-30||p.y<rect.top+90||p.y>rect.bottom-44;
           const text=h?.breach?"Пробоина":h?.fire>.015?"Пожар":h?.water>.015?"Вода":"Ремонт";
-          if(marker.textContent!==text)marker.textContent=text;
+          const broken=h?.damaged?damage.ship().parts.filter(p=>p.room===index&&p.kind==="plate"&&(p.breach>0||p.condition<100)):[];
+          const caption=broken.length>1?text+" ×"+broken.length:text;
+          if(marker.textContent!==caption)marker.textContent=caption;
+          marker.dataset.plateCount=String(broken.length);
           marker.setAttribute("aria-label",deck.HOLD_SECTIONS[index].ru+" · "+text+" · вход в трюм");
           marker.style.left=(p.x-rect.left)+"px";marker.style.top=(p.y-rect.top)+"px";
         }

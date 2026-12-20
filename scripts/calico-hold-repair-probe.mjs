@@ -62,12 +62,13 @@ try{
   });
   const initial=await page.evaluate(()=>{
    const q=window.BCMCalicoLivingQA(),D=window.BCMShipDamage;
-   D.cargo().toolkits=100;D.hit({z:-1,power:50,side:"low"});D.hit({z:-1,power:50,side:"low"});D.save();
+   D.cargo().toolkits=100;D.hit({z:-1,power:50,side:"low"});D.hit({z:-1,power:50,side:"low"});D.hit({z:-1,power:24,side:"high"});D.save();
    window.__repairShip=D.ship();
    return {ship:q.sessionShipId,id:q.selected[0],stock:q.stock,hp:D.hp(),breach:D.part("nose-low").breach};
   });
   assert.ok(initial.breach>0);
   const marker=page.locator('[data-calico-repair-room="0"]');await marker.waitFor({state:"visible"});
+  await page.waitForFunction(()=>document.querySelector('[data-calico-repair-room="0"]')?.dataset.plateCount==="2");
   await page.screenshot({path:fileURLToPath(new URL(device+"-01-deck-breach.png",out))});
   report.stage=device+":hold";
   const captureTurn=async direction=>{
@@ -94,6 +95,9 @@ try{
    await page.waitForFunction(()=>{const p=document.querySelector("[data-hull-repair-progress]");return p&&!p.hidden&&p.dataset.part==="nose-low"&&p.value>0;});
    await page.screenshot({path:fileURLToPath(new URL(device+"-03-welding.png",out))});
    await page.waitForFunction(()=>{const p=window.BCMShipDamage.part("nose-low");return p.breach===0&&p.condition>=100;});
+   await page.waitForFunction(()=>{const p=document.querySelector("[data-hull-repair-progress]");return p&&!p.hidden&&p.dataset.part==="nose-high"&&p.value>0;});
+   await page.screenshot({path:fileURLToPath(new URL(device+"-03b-upper-plate.png",out))});
+   await page.waitForFunction(()=>{const p=window.BCMShipDamage.part("nose-high");return p.condition===100&&!p.breach;});
   }finally{await release();}
   const repaired=await page.evaluate(()=>({hp:window.BCMShipDamage.hp(),kits:window.BCMShipDamage.cargo().toolkits,breach:window.BCMShipDamage.part("nose-low").breach}));
   assert.ok(repaired.hp>initial.hp&&repaired.kits<100);assert.equal(repaired.breach,0);

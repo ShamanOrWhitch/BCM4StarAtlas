@@ -1908,6 +1908,13 @@
           if (target && globalThis.BCMHoldSide?.ok?.(target)===false) target = null;
           repairTargets[index] = target?.id || null;
         }
+        // T2: a continuous weld can finish the paired plate in this section.
+        // Releasing repair clears the target. Never spend kits on a nearby system.
+        if(fromCalico&&target?.kind==="plate"&&target.condition>=100&&!target.breach){
+          const next=D.ship().parts.find(p=>p.room===target.room&&p.kind==="plate"&&
+            p.id!==target.id&&(p.breach>0||p.condition<100)&&!worked.has(p.id)&&D.canReach(p,player.x,player.y));
+          if(next){target=next;repairTargets[index]=next.id;}
+        }
         if (!target || (target.condition >= 100 && !target.breach)) {
           if (!target) notifyStatus(say("Здесь нечего чинить: подойди к обшивке или к системе", "Nothing to repair here: go to a hull plate or a system"), 1400);
           return;
