@@ -557,6 +557,50 @@
       badge.replaceChildren(document.createElement("span"),document.createElement("span"));
       badge.setAttribute("role","img");badge.dataset.hullSide=holdSide();paintSideIndicator();
     }
+    // T1: project the actual two deck cuts, not the three damage zones.
+    // Keep the original side glyph and reserve the same header height.
+    const deckMap=fromCalico?createDeckMap():null;
+    function createDeckMap(){
+      const deck=window.BCMCalicoDeckCore,badge=root.querySelector("[data-hull-side]");
+      if(!badge||!deck?.HOLD_SIDES)return null;
+      const names={bridge:say("Мостик","Bridge"),medbay:say("Лазарет","Medbay"),turret:say("Турель","Turret"),
+        power:say("Машинное отделение","Engineering"),workshop:say("Мастерская","Workshop"),cargo:say("Трюм","Cargo"),corridor:say("Переход","Passage")};
+      const map=document.createElement("div");
+      map.setAttribute("role","img");
+      map.style.cssText="position:absolute;top:0;left:52px;width:clamp(80px,24vw,154px);height:24px;background:#081521e6;border-radius:5px;box-shadow:0 0 0 1px #557281";
+      badge.after(map);
+      const percent=x=>Math.max(0,Math.min(100,(x+6.2)*100/12.4));
+      const rows={};
+      for(const side of ["port","starboard"]){
+        const y=side==="port"?3:14;
+        rows[side]=deck.HOLD_SIDES[side].map(seg=>{
+          const start=deck.holdY(seg.y0),end=deck.holdY(seg.y1),block=document.createElement("i");
+          block.style.cssText="position:absolute;box-sizing:border-box;top:"+y+"px;height:7px;left:"+percent(start)+"%;width:"+(percent(end)-percent(start))+"%;border-right:1px solid #081521;border-radius:2px;background:"+(seg.room==="corridor"?"#53616a":"#294657");
+          map.append(block);
+          return {start,end,block,room:seg.room};
+        });
+      }
+      const dot=document.createElement("i");
+      dot.style.cssText="position:absolute;width:6px;height:6px;border-radius:50%;background:white;box-shadow:0 0 0 1.5px #081521;transform:translateX(-50%)";
+      map.append(dot);
+      let active,position;
+      return x=>{
+        const side=holdSide(),row=rows[side];
+        const here=row.find(seg=>x<seg.end)||row[row.length-1];
+        if(here!==active){
+          if(active)active.block.style.background=active.room==="corridor"?"#53616a":"#294657";
+          active=here;
+          here.block.style.background=side==="port"?"#6fd6ff":"#ffc76a";
+          dot.style.top=side==="port"?"3px":"14px";
+          map.dataset.holdRoom=here.room;map.dataset.holdMapSide=side;
+          map.setAttribute("aria-label",badge.getAttribute("aria-label")+" · "+names[here.room]);
+        }
+        const next=percent(x).toFixed(2);
+        if(position!==next){dot.style.left=next+"%";position=next;}
+        return names[here.room];
+      };
+    }
+    deckMap?.(players[0].x);
     const STATIONS = [
       { id: "helm", x0: -5.2, x1: -3.95, at: -4.75, name: say("ШТУРВАЛ", "HELM") },
       { id: "radar", x0: -3.55, x1: -2.25, at: -2.9, name: say("РАДАР", "RADAR") },
@@ -2040,13 +2084,14 @@
           });
         });
       }
+      const currentDeckRoom=deckMap?.(players[0].x);
       if (hazardsEl) {
         const room=roomAt(players[0].x);
         const temperature=D?.ship().rooms[room].temperatureC,co2=D?.ship().rooms[room].co2;
         const gas=D?.gasAt?.(room,.65);
         const gasDetail=gas?Math.round(gas.pressureKPa)+" kPa · O₂ "+(gas.fractions.O2*100).toFixed(1)+"% · CO₂ "+(gas.fractions.CO2*100).toFixed(1)+"%"+Object.entries(gas.fractions).filter(([k,v])=>!["N2","O2","Ar","CO2"].includes(k)&&v>.0001).map(([k,v])=>" · "+k+" "+(v*100).toFixed(2)+"%").join("")+" · ":(Number.isFinite(co2)?"CO₂ "+(co2*100).toFixed(1)+"% · ":"");
         const detail=(D?say("ВЕНТ ","VENT ")+(D.ship().rooms[room].ventOpen?"○":"■")+" · ":"")+gasDetail+(Number.isFinite(temperature)?Math.round(temperature)+"°C · ":"")+say("ВОДА ","WATER ")+Math.round(water[room]*100)+"% · "+say("ДЫМ ","SMOKE ")+Math.round(smoke[room]*100)+"% · "+say("ОГОНЬ ","FIRE ")+Math.round(fire[room]*100)+"%";
-        hazardsEl.textContent=ROOM_NAMES[room]+" · "+detail+(D?" · "+say("ШИНА ","BUS ")+Math.round(D.electricalPower()*100)+"% · "+say("ОГНЕТУШИТЕЛЬ ","SUPPRESSANT ")+Math.round(100*D.ship().rooms[room].suppressant/D.SUPPRESSION_CAP)+"% · "+say("ПЕРЕБОРКИ ","HATCHES ")+D.ship().bulkheads.map(b=>b.open?(Math.abs(b.flow||0)>.12?(b.flow>0?"→":"←"):"○"):"■").join("/"):"");
+        hazardsEl.textContent=(currentDeckRoom||ROOM_NAMES[room])+" · "+detail+(D?" · "+say("ШИНА ","BUS ")+Math.round(D.electricalPower()*100)+"% · "+say("ОГНЕТУШИТЕЛЬ ","SUPPRESSANT ")+Math.round(100*D.ship().rooms[room].suppressant/D.SUPPRESSION_CAP)+"% · "+say("ПЕРЕБОРКИ ","HATCHES ")+D.ship().bulkheads.map(b=>b.open?(Math.abs(b.flow||0)>.12?(b.flow>0?"→":"←"):"○"):"■").join("/"):"");
         const isolated=D?D.ship().parts.filter(p=>p.kind==="system"&&p.room===room&&D.breakerStatus?.(p.id)?.tripped):[];
         if(isolated.length)hazardsEl.textContent+=" · "+say("АВТОМАТЫ ВЫКЛ: ","BREAKERS OFF: ")+isolated.map(p=>p.id).join(", ")+" · X";
         hazardsEl.style.color=fire[room]>.45||smoke[room]>.65||temperature>45||temperature<5||gas?.unsafe||co2>=.03||isolated.length?"#ffad83":"#c4d2d9";

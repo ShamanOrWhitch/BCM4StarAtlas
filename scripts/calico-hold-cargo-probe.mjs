@@ -60,6 +60,16 @@ try{
   else if(device==="mouse")await page.keyboard.press("x");
   else await tap(page.locator("[data-calico-hold-entry]"));
   await page.waitForFunction(()=>document.querySelector("#bcm-hull-dive")?.dataset.calicoRepairRoom==="1"&&window.BCMHullDive.cargoState?.().length>=6);
+  const checkMap=async()=>{
+    const view=await page.evaluate(()=>{
+      const map=document.querySelector("[data-hold-room]"),deck=window.BCMCalicoDeckCore;
+      const x=window.BCMHullDive.crew()[0].x,side=window.BCMHoldSide.side();
+      const row=deck.HOLD_SIDES[side],seg=row.find(s=>x<deck.holdY(s.y1))||row.at(-1);
+      return {expected:seg.room,actual:map?.dataset.holdRoom,side,shown:map?.dataset.holdMapSide,width:map?.getBoundingClientRect().width};
+    });
+    assert.equal(view.actual,view.expected);assert.equal(view.side,view.shown);assert.ok(view.width>=80);
+  };
+  await checkMap();
   await shot("02-hold-cargo");report.stage=device+":carry";
   let cdp=null;
   async function heldTouch(name){
@@ -108,7 +118,7 @@ try{
    }
    await page.waitForFunction(id=>window.BCMHullDive.cargoState().some(i=>i.id===id&&i.carried),item.id);
    const picked=(await hold()).cargo.find(i=>i.carried);assert.equal(picked.type,type);
-   await shot("03-carry-"+type);
+   await checkMap();await shot("03-carry-"+type);
    const goal=type==="crate"?-.35:.25;
    if(device==="touch"){const point=await page.evaluate(x=>window.BCMHullDive.cargoScreen(x),goal);await page.touchscreen.tap(point.x,point.y);}
    else {await moveTo(goal);await cargoAction(type==="crate"?0:5);}
