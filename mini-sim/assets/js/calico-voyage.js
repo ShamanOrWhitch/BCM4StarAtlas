@@ -1653,12 +1653,34 @@
         planMesh.add(tile);
       }
       planMesh.visible=false;scene.add(planMesh);
+      // C3: reuse the finished prop's GLB and fit before spending any scrap.
+      const previewRoot=new T.Group(),previews=new Map();
+      const previewMat=new T.MeshBasicMaterial({color:0x59e7ff,transparent:true,opacity:.52,depthWrite:false});
+      previewRoot.visible=false;scene.add(previewRoot);
+      function previewBuild(p){
+        const def=builds.CATALOG[p.type],file=deck.buildPropFile({type:p.type});
+        const center=pos(p.cell.x+(def.width-1)/2,p.cell.y+(def.height-1)/2);
+        previewRoot.position.copy(center);previewRoot.position.y+=.045;
+        previewRoot.visible=true;
+        const color=!p.valid?0xff6262:p.powerWarning||p.missing?0xffb749:0x59e7ff;
+        previewMat.color.setHex(color);planMaterial.color.setHex(color);
+        for(const [key,model] of previews)if(model)model.visible=key===p.type;
+        if(!file||previews.has(p.type))return;
+        previews.set(p.type,null);
+        siteModel(file).then(src=>{
+          if(!valid())return;
+          const model=fitSiteModel({s:{type:p.type}},src,false);
+          model.traverse(o=>{if(o.isMesh)o.material=previewMat;});
+          model.visible=buildType===p.type;
+          previews.set(p.type,model);previewRoot.add(model);
+        }).catch(()=>{}); // The coloured footprint remains usable when a model is unavailable.
+      }
       const planInfo=document.createElement("p");planInfo.setAttribute("aria-live","polite");
       const confirmPlan=document.createElement("button");confirmPlan.type="button";confirmPlan.dataset.calicoBuildConfirm="";confirmPlan.textContent="Построить · A";
       const cancelPlan=document.createElement("button");cancelPlan.type="button";cancelPlan.dataset.calicoBuildCancel="";cancelPlan.textContent="Отмена · B";
       planPanel.append(planInfo,confirmPlan,cancelPlan);
       let planQueued=false;
-      function clearPlan(){planQueued=false;planCell=null;planRefresh=0;planMesh.visible=false;planPanel.hidden=true;}
+      function clearPlan(){planQueued=false;planCell=null;planRefresh=0;planMesh.visible=false;previewRoot.visible=false;planPanel.hidden=true;}
       function planData(){return planCell&&buildType?builds.plan(grid,items,buildType,planCell,window.BCMCalicoVoyageHost?.damage(session.shipId)?.electricalPower?.()??1):null;}
       function showPlan(cell){
         planCell=cell;const p=planData();if(!p){clearPlan();return;}
@@ -1666,7 +1688,7 @@
         planMaterial.color.setHex(p.valid?0x5ae4ff:0xff6262);planEdges.color.setHex(p.valid?0x79ecff:0xff8b81);
         for(const [i,tile] of planMesh.children.entries()){
           const c=p.cells[i];tile.visible=!!c;if(!c)continue;
-          tile.position.copy(pos(c.x,c.y));tile.position.y+=.17;tile.scale.set(cellX*.94,.28,cellZ*.94);
+          tile.position.copy(pos(c.x,c.y));tile.position.y+=.022;tile.scale.set(cellX*.94,.04,cellZ*.94);
         }
         syncPlan();
       }
@@ -1685,6 +1707,7 @@
         // A press while the hero walks waits for the stop (construction.place refuses a moving Crew).
         if(planQueued&&!confirmPlan.disabled&&actor&&!actor.moving){planQueued=false;confirmPlan.onclick();}
         planMaterial.color.setHex(p.valid?0x5ae4ff:0xff6262);planEdges.color.setHex(p.valid?0x79ecff:0xff8b81);
+        if(planCell)previewBuild(p);
       }
       confirmPlan.onclick=()=>{
         syncPlan();if(confirmPlan.disabled||!planCell)return;
@@ -2134,7 +2157,7 @@
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
           ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),filterScreen:screen(g.filter.position),filterColor:g.filter.material.color.getHex(),filter:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFilterStatus?.(g.index),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
           repairCompartments:repairMarkers.map(({index,marker,cell})=>({...deck.compartmentDamage(window.BCMCalicoVoyageHost?.damage(session.shipId),index),markerVisible:!marker.hidden,screen:screen(pos(cell.x,cell.y))})),
-          buildType,buildMenuOpen:!buildMenu.hidden,buildPlan:planData(),sites:grid.sites.map(s=>({...s,stage:cropStage(s),rackFull:s.type==="rack"&&s.status==="built"?siteViews.get(s.id)?.lamp?.scale.x===1:null,ghost:siteViews.get(s.id)?.ghost.visible??true,visualProgress:siteViews.get(s.id)?.solid.scale.y??0,occupied:actors.some(a=>a.restingBunk===s.id),waitVisual:siteViews.get(s.id)?.label.dataset.siteWait||null,screen:screen(pos(s.cell.x,s.cell.y))})),
+          buildType,buildMenuOpen:!buildMenu.hidden,buildPlan:planData(),previewModel:previewRoot.visible&&previews.get(buildType)?.visible?buildType:null,sites:grid.sites.map(s=>({...s,stage:cropStage(s),rackFull:s.type==="rack"&&s.status==="built"?siteViews.get(s.id)?.lamp?.scale.x===1:null,ghost:siteViews.get(s.id)?.ghost.visible??true,visualProgress:siteViews.get(s.id)?.solid.scale.y??0,occupied:actors.some(a=>a.restingBunk===s.id),waitVisual:siteViews.get(s.id)?.label.dataset.siteWait||null,screen:screen(pos(s.cell.x,s.cell.y))})),
           jobs:actors.map(a=>({id:a.id,phase:construction.job(a)?.phase??null,transport:transport.task(a)?.kind??null,target:transport.task(a)?.target??null})),
           simulationSeconds:construction.clock(),buildDiagnostics:grid.sites.map(s=>({id:s.id,...construction.diagnostics(s)})),
           resources:{glbLoads,liveMeshes,cargoViews:cargoViews.stats(),geometry:renderer.info.memory.geometries,textures:renderer.info.memory.textures},

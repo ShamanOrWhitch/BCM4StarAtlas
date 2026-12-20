@@ -119,6 +119,7 @@ try{
     const place=delivered.cells.find(c=>c.x===7&&c.y===11*delivered.rowScale);
     await tap(place.screen);
     await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.buildPlan?.valid);
+    await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.previewModel==="hydro_bed");
     const preview=await page.evaluate(()=>window.BCMCalicoLivingQA());
     assert.equal(preview.buildPlan.cost,3);assert.equal(preview.buildPlan.requiresPower,true);
     assert.equal(preview.sites.length,delivered.sites.length);assert.deepEqual(preview.stock,delivered.stock);

@@ -40,6 +40,7 @@ try{
   // Hero mode (the mouse click into the deck switched to the cursor).
   if(!await page.evaluate(()=>window.BCMCalicoLivingQA().direct))await tapPad(11);
   assert.equal(await page.evaluate(()=>window.BCMCalicoLivingQA().direct),true,"hero mode");
+  await page.screenshot({path:out+"/00-deck.png"});
   // Y → menu, down twice → rack (2 scrap, 4 s), A → blueprint in front of the hero.
   await tapPad(3);await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.buildMenuOpen);
   await tapPad(13);await tapPad(13);await tapPad(0);
@@ -50,8 +51,12 @@ try{
     await frames(6);const s=await qa();if(s.plan?.valid&&!s.plan.missing)break;
   }
   let s=await qa();assert.ok(s.plan?.valid,"valid rack blueprint: "+JSON.stringify(s.plan));
+  await page.waitForFunction(()=>window.BCMCalicoLivingQA().previewModel==="rack");
+  assert.equal((await qa()).sites.length,0);
+  await page.screenshot({path:out+"/00-rack-preview.png"});
   await tapPad(0);
   await page.waitForFunction(()=>window.BCMCalicoLivingQA().sites.length===1);
+  assert.equal(await page.evaluate(()=>window.BCMCalicoLivingQA().previewModel),null);
   // As soon as the scrap lies on the blueprint and the hero works, push the
   // stick away from it (in the same frame poll, the rack takes only 4 s).
   const cut=await page.waitForFunction(()=>{
