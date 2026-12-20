@@ -4,6 +4,8 @@ import { createRequire } from "node:module";
 const { chromium } = createRequire(new URL("../tools/minisim-qa/package.json", import.meta.url))("playwright");
 const url = new URL(process.argv[process.argv.indexOf("--url") + 1]);
 assert.equal(url.hostname, "127.0.0.1");
+const frameCount = Number(process.env.BCM_QA_SAMPLE_FRAMES || 45);
+assert.ok(Number.isInteger(frameCount) && frameCount >= 10);
 const browser = await chromium.launch({
   channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined,
   args: ["--enable-unsafe-swiftshader"],
@@ -31,7 +33,7 @@ try {
     }, planet);
     await page.locator("#island-profile button", { hasText: "Start" }).first().click({ timeout: 60000 });
     await page.waitForFunction(() => window.__BCM_ISLAND_QA__?.roomStats().islandFrames > 12);
-    const profile = await page.evaluate(async () => {
+    const profile = await page.evaluate(async frameCount => {
       const qa = window.__BCM_ISLAND_QA__;
       const start = qa.roomStats();
       const samples = [];
@@ -40,24 +42,30 @@ try {
         const sample = now => {
           samples.push(now - prev);
           prev = now;
-          if (samples.length < 45) requestAnimationFrame(sample);
+          if (samples.length < frameCount) requestAnimationFrame(sample);
           else resolve();
         };
         requestAnimationFrame(sample);
       });
       const end = qa.roomStats();
+      const visibleGroups = Object.entries(qa.drawBreakdown());
+      const landingPad = visibleGroups.find(([label]) => label.includes("landing_pad/"));
       const sorted = [...samples].sort((a, b) => a - b);
       return {
         mode: qa.sim.mode, framesRendered: end.islandFrames - start.islandFrames,
         fps: (end.islandFrames - start.islandFrames) * 1000 / samples.reduce((sum, n) => sum + n, 0),
         medianMs: sorted[Math.floor(sorted.length / 2)], p95Ms: sorted[Math.ceil(sorted.length * .95) - 1],
         calls: end.calls, triangles: end.triangles,
-        visibleGroups: Object.entries(qa.drawBreakdown()).sort((a,b) => b[1] - a[1]).slice(0, 10),
+        landingPadMeshes: landingPad?.[1] ?? null,
+        visibleGroups: visibleGroups.sort((a, b) => b[1] - a[1]).slice(0, 10),
       };
-    });
+    }, frameCount);
     console.log(JSON.stringify({ planet, ...profile, errors }));
     assert.equal(profile.mode, "foot");
     assert.ok(profile.framesRendered > 0 && profile.calls > 0 && profile.triangles > 0);
+    if (planet === "twinsun" || planet === "fable") {
+      assert.equal(profile.landingPadMeshes, 9, "The textured landing pad uses nine material batches");
+    }
     assert.deepEqual(errors, []);
     await page.close();
   }

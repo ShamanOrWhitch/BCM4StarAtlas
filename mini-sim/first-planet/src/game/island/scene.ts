@@ -1311,6 +1311,15 @@ export function createIsland(
       // emissive bulbs and beacon stay visible without additional light cost.
       if ((obj as THREE.Light).isLight) obj.visible = false;
     });
+    if (gltf.animations.length === 0) {
+      const batches = buildHullProxy(model, model);
+      if (batches) {
+        // These pads are static opaque GLBs. Keep the original material
+        // objects and transforms, and submit one draw per material batch.
+        for (const child of model.children) child.visible = false;
+        model.add(batches);
+      }
+    }
     trackLibraryResources(model, false);
     scene.add(model);
     landingPadModel = model;
