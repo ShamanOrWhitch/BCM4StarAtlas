@@ -28,6 +28,7 @@ try {
   await page.locator('[data-calico-entry="start"]').click();
   await page.waitForFunction(() => window.BCMCalicoLivingQA?.()?.actors.length >= 2);
 
+  await page.screenshot({path:'.qa-artifacts/calico-coop/01-entry.png'});
   const snapshot = () => page.evaluate(() => window.BCMCalicoLivingQA());
   const expectBothMoving = async (before, label) => {
     try {
@@ -180,6 +181,11 @@ try {
   await page.waitForFunction(() => window.BCMCalicoLivingQA()?.buildType === 'hydro_bed');
   await buildPad(0, false);
   const building = await snapshot();
+  const sameCell = (a, b) => a && a.x === b.x && a.y === b.y;
+  const pilotGoal = building.cells.find(cell => cell.room === 'bridge' && cell.x === 3 && cell.y === 5 && !sameCell(otherCrew.cell, cell)) ||
+    building.cells.find(cell => cell.room === 'bridge' && cell.x === 3 && cell.y === 4 && !sameCell(otherCrew.cell, cell));
+  assert.ok(pilotGoal, 'Distinct walkable bridge target for P1');
+  assert.ok(await aimCursor(0, pilotGoal.screen), 'P1 can aim while P2 owns the blueprint');
   const anchor = building.cells.find(cell => cell.x === 7 && cell.y === 11 * building.rowScale);
   assert.ok(await aimCursor(1, anchor.screen), 'P2 can aim the hydroponics blueprint');
   await buildPad(0, true);
@@ -195,17 +201,14 @@ try {
   await buildPad(0, false);
   const working = await snapshot();
   assert.deepEqual(working.actors.find(actor => actor.id === otherCrew.id).cell, otherCrew.cell, 'P2 blueprint dispatch does not move P1');
-  const sameCell = (a, b) => a && a.x === b.x && a.y === b.y;
-  const pilotGoal = working.cells.find(cell => cell.room === 'bridge' && cell.x === 3 && cell.y === 5 && !sameCell(otherCrew.cell, cell)) ||
-    working.cells.find(cell => cell.room === 'bridge' && cell.x === 3 && cell.y === 4 && !sameCell(otherCrew.cell, cell));
-  assert.ok(pilotGoal, 'Distinct walkable bridge target for P1');
-  assert.ok(await aimCursor(0, pilotGoal.screen), 'P1 can aim while P2 is building');
-  await page.evaluate(() => { navigator.getGamepads()[0].buttons[0] = {pressed: true, value: 1}; });
+  // Observe from the very frame of the press. A protocol round trip can miss a one-cell walk.
   await page.waitForFunction(([pilotId,builderId]) => {
+    navigator.getGamepads()[0].buttons[0] = {pressed: true, value: 1};
     const state = window.BCMCalicoLivingQA();
     return state.actors.find(actor => actor.id === pilotId)?.moving &&
       state.jobs.some(job => job.id === builderId && job.phase !== null);
   }, settled.selected, {timeout: 10000}).catch(() => assert.fail('P1 walking and P2 construction run in the same frame'));
+  await page.screenshot({path:'.qa-artifacts/calico-coop/02-joint-orders.png'});
   await page.waitForFunction(({id,x,y}) => window.BCMCalicoLivingQA().actors.some(actor =>
     actor.id === id && actor.cell.x === x && actor.cell.y === y && !actor.moving),
     {id: otherCrew.id, x: pilotGoal.x, y: pilotGoal.y}, {timeout: 30000});
