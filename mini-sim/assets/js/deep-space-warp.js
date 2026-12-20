@@ -2892,7 +2892,9 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       window.BCMHullHelmState = { engaged: true, thrust: 0, yaw: 0 };
       window.BCMRingWindowState = null;
       syncHullButtonVisibility();
-      window.BCMiniSimAPI?.requestFlightPointerLock?.();
+      // The inset needs a free cursor for its controls. The helm can still
+      // request pointer lock explicitly when a crew member takes the post.
+      window.BCMiniSimAPI?.releaseFlightPointerLock?.();
 
       window.BCMHullDive.open(() => {
         window.BCMDialogue?.hideControlsFor?.("hull");
