@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+// Owner 19.12 (H3): «строит бесконечно, никогда не построит». On a pad the
+// stick drives the hero, and any stick touch cancels the hero's build order;
+// the blueprint then waited forever. The hero who comes back to the blueprint
+// must go on building by himself (scrap already there) or on A.
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+import {mkdir} from "node:fs/promises";
+const {chromium}=createRequire(new URL("../tools/minisim-qa/package.json",import.meta.url))("playwright");
+const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
+const out=".qa-artifacts/calico-build-resume";await mkdir(out,{recursive:true});
+const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,executablePath:process.env.BCM_QA_CHROMIUM_EXECUTABLE||undefined,args:["--enable-unsafe-swiftshader"]});
+try{
+  const page=await browser.newPage({viewport:{width:1280,height:820}});
+  const errors=[];page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(90000);
+  await page.addInitScript(()=>{
+    const pad={index:0,id:"Build resume standard gamepad",mapping:"standard",connected:false,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
+    navigator.getGamepads=()=>pad.connected?[pad]:[];
+    window.__deckPad=(index,on)=>{pad.connected=true;pad.buttons[index]={pressed:on,value:Number(on)};};
+    window.__deckStick=(x,y)=>{pad.connected=true;pad.axes[0]=x;pad.axes[1]=y;};
+  });
+  await page.goto(url.href);
+  await page.locator('[data-calico-entry="start"]').click();
+  await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.actors.length>=2);
+  await page.locator("[data-calico-living-canvas]").click({position:{x:40,y:40}});
+  const frames=n=>page.evaluate(n=>new Promise(r=>{let i=0;const t=()=>++i>=n?r():requestAnimationFrame(t);requestAnimationFrame(t);}),n);
+  const tapPad=async b=>{await page.evaluate(b=>window.__deckPad(b,true),b);await frames(4);await page.evaluate(b=>window.__deckPad(b,false),b);await frames(4);};
+  const qa=()=>page.evaluate(()=>{const q=window.BCMCalicoLivingQA();const hero=q.actors.find(a=>a.id===q.selected[0]);
+    return {hero:{id:hero.id,cell:{x:hero.cell.x,y:hero.cell.y},moving:hero.moving,carrying:hero.carrying},job:q.jobs.find(j=>j.id===hero.id),
+      plan:q.buildPlan,buildType:q.buildType,sites:q.sites.map(s=>({id:s.id,type:s.type,status:s.status,progress:s.progress,cells:s.cells})),diag:q.buildDiagnostics};});
+  // Walk the hero one cell with the stick, then let go.
+  const step=async(x,y)=>{
+    const from=(await qa()).hero.cell;
+    await page.evaluate(([x,y])=>window.__deckStick(x,y),[x,y]);
+    await page.waitForFunction(f=>{const q=window.BCMCalicoLivingQA(),h=q.actors.find(a=>a.id===q.selected[0]);return h.cell.x!==f.x||h.cell.y!==f.y;},from,{timeout:15000}).catch(()=>{});
+    await page.evaluate(()=>window.__deckStick(0,0));
+    await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA();return !q.actors.find(a=>a.id===q.selected[0]).moving;});await frames(4);
+  };
+  await page.evaluate(()=>window.__deckStick(0,0));await frames(6);
+  // Hero mode (the mouse click into the deck switched to the cursor).
+  if(!await page.evaluate(()=>window.BCMCalicoLivingQA().direct))await tapPad(11);
+  assert.equal(await page.evaluate(()=>window.BCMCalicoLivingQA().direct),true,"hero mode");
+  // Y → menu, down twice → rack (2 scrap, 4 s), A → blueprint in front of the hero.
+  await tapPad(3);await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.buildMenuOpen);
+  await tapPad(13);await tapPad(13);await tapPad(0);
+  await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.buildType==="rack");
+  // Turn the hero until the blueprint in front of him is valid.
+  for(const [x,y] of [[0,0],[1,0],[0,1],[-1,0],[0,-1],[1,0],[0,1]]){
+    if(x||y)await step(x,y);
+    await frames(6);const s=await qa();if(s.plan?.valid&&!s.plan.missing)break;
+  }
+  let s=await qa();assert.ok(s.plan?.valid,"valid rack blueprint: "+JSON.stringify(s.plan));
+  await tapPad(0);
+  await page.waitForFunction(()=>window.BCMCalicoLivingQA().sites.length===1);
+  // As soon as the scrap lies on the blueprint and the hero works, push the
+  // stick away from it (in the same frame poll, the rack takes only 4 s).
+  const cut=await page.waitForFunction(()=>{
+    const q=window.BCMCalicoLivingQA(),d=q.buildDiagnostics[0],site=q.sites[0],h=q.actors.find(a=>a.id===q.selected[0]);
+    if(!d||d.delivered<2||!q.jobs.some(j=>j.id===h.id&&j.phase==="build")||h.moving)return false;
+    const at=h.cell,away=site.cells.some(c=>c.x>at.x)?[-1,0]:site.cells.some(c=>c.x<at.x)?[1,0]:site.cells.some(c=>c.y>at.y)?[0,-1]:[0,1];
+    window.__deckStick(...away);return {away,at:{x:at.x,y:at.y},progress:site.progress,status:site.status};
+  },null,{polling:"raf"}).then(h=>h.jsonValue());
+  assert.ok(cut.status!=="built","interrupted before the end: "+JSON.stringify(cut));
+  const stopped=cut.progress;let away=null;
+  const moved=()=>page.waitForFunction(f=>{const q=window.BCMCalicoLivingQA(),h=q.actors.find(a=>a.id===q.selected[0]);return h.cell.x!==f.x||h.cell.y!==f.y;},cut.at,{timeout:8000}).then(()=>true,()=>false);
+  // A wall may stand on that side; the first stick frame has already cancelled the order, try the other sides.
+  for(const d of [cut.away,[1,0],[-1,0],[0,1],[0,-1]]){
+    if(d[0]===-cut.away[0]&&d[1]===-cut.away[1])continue;
+    await page.evaluate(d=>window.__deckStick(...d),d);if(await moved()){away=d;break;}
+  }
+  await page.evaluate(()=>window.__deckStick(0,0));assert.ok(away,"the hero walks off the blueprint: "+JSON.stringify(await page.evaluate(()=>{const q=window.BCMCalicoLivingQA();return {direct:q.direct,bt:q.buildType,menu:q.buildMenuOpen,hero:q.actors.find(a=>a.id===q.selected[0]),jobs:q.jobs,cut:null,st:[...document.querySelectorAll("[role=status]")].map(e=>e.textContent)};})));
+  await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA();return !q.actors.find(a=>a.id===q.selected[0]).moving;});
+  s=await qa();assert.equal(s.job?.phase??null,null,"stick cancels the build: "+JSON.stringify(s.job));
+  await page.screenshot({path:out+"/01-interrupted.png"});
+  // Come back next to the blueprint and let go of the stick.
+  await step(-away[0],-away[1]);
+  await page.waitForFunction(()=>window.BCMCalicoLivingQA().sites[0].status==="built",null,{timeout:30000}).catch(()=>{});
+  s=await qa();
+  assert.equal(s.sites[0].status,"built","the hero back at the blueprint finishes it without a new order: "+JSON.stringify({stopped,site:s.sites[0],job:s.job,hero:s.hero,diag:s.diag}));
+  await page.screenshot({path:out+"/02-built.png"});
+  assert.deepEqual(errors,[]);
+  console.log("PASS build resume: interrupted at",stopped.toFixed(2),"s, finished after the hero came back");
+}finally{await browser.close();}

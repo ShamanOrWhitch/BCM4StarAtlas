@@ -19,6 +19,7 @@ on:
       - 'scripts/calico-hold-repair-probe.mjs'
       - 'scripts/calico-hold-cargo-probe.mjs'
       - 'scripts/calico-build-menu-pad-probe.mjs'
+      - 'scripts/calico-build-resume-probe.mjs'
       - 'scripts/calico-living-deck-probe.mjs'
       - 'scripts/calico-entry-return-probe.mjs'
       - 'mini-sim/assets/js/hull-dive.js'
@@ -181,6 +182,8 @@ jobs:
             cargo_device: gamepad
           - name: calico-build-menu-gamepad
             child: scripts/calico-build-menu-pad-probe.mjs
+          - name: calico-build-resume-gamepad
+            child: scripts/calico-build-resume-probe.mjs
           - name: calico-entry-mouse
             child: scripts/calico-entry-return-probe.mjs
             entry_device: mouse

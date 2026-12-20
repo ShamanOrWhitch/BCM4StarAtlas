@@ -1623,6 +1623,7 @@
         e.preventDefault();e.stopPropagation();
         selectBuild(buildIndex+step);
       };
+      const unfinishedNear=a=>grid.sites.find(s=>s.status!=="built"&&s.cells.some(c=>Math.abs(c.x-a.cell.x)+Math.abs(c.y-a.cell.y)<=1));
       function ownsBuild(slot){return slot===buildSlot&&(!!buildType||!buildMenu.hidden);}
       function toggleBuild(slot){
         if(eva)return;
@@ -2214,6 +2215,7 @@
           if(operator&&!operator.moving&&cellEqual(operator.cell,airlockCell(operator))&&canEva(operator))return enterEva(operator,operator.cell);
           if(buildType&&ownsBuild(slot)){if(planCell)confirmPlan.click();return true;}
           const a=actors.find(a=>a.id===selected[slot]);if(!a||a.moving)return false;
+          if(construction.job(a))return true;
           const fc=frontOf(a);
           const pump=props.find(p=>p.system==="pump"&&Math.abs(p.x-a.cell.x)+Math.abs(p.y-a.cell.y)<=1);
           const bunk=grid.sites.find(s=>s.type==="bunk"&&s.status==="built"&&(s.id===a.restingBunk||s.cells.some(c=>Math.abs(c.x-a.cell.x)+Math.abs(c.y-a.cell.y)<=1)));
@@ -2223,11 +2225,27 @@
             if(fc&&transport.orderDelivery(a,fc)){status.textContent="";return true;}
             return false;
           }
-          const near=items.find(i=>i.carriedBy===null&&i.cell&&((i.cell.x===a.cell.x&&i.cell.y===a.cell.y)||(fc&&i.cell.x===fc.x&&i.cell.y===fc.y)))
-            ||items.find(i=>i.carriedBy===null&&i.cell&&Math.abs(i.cell.x-a.cell.x)+Math.abs(i.cell.y-a.cell.y)===1);
+          // Owner 19.12 (H3): A next to an unfinished blueprint takes the build up again (fetching any missing scrap),
+          // instead of lifting the scrap already delivered onto it.
+          const site=unfinishedNear(a);
+          if(site&&!construction.siteJob(site)){
+            if(construction.activate(a,site)){status.textContent=buildNames[site.type]+" · Crew строит";return true;}
+          }
+          const free=i=>i.carriedBy===null&&i.cell&&!grid.sites.some(s=>s.status!=="built"&&s.cells.some(c=>c.x===i.cell.x&&c.y===i.cell.y));
+          const near=items.find(i=>free(i)&&((i.cell.x===a.cell.x&&i.cell.y===a.cell.y)||(fc&&i.cell.x===fc.x&&i.cell.y===fc.y)))
+            ||items.find(i=>free(i)&&Math.abs(i.cell.x-a.cell.x)+Math.abs(i.cell.y-a.cell.y)===1);
           if(near&&transport.orderPickup(a,near)){status.textContent="";return true;}
           return false;
         };
+        // Owner 19.12 (H3): «строит бесконечно». Any stick touch cancels the hero's build order, and the blueprint then
+        // waited forever. A hero who stops next to an unfinished blueprint whose scrap is already delivered goes on building.
+        if(direct&&!eva)for(const slot of [0,1]){
+          const a=actors.find(x=>x.id===selected[slot]);
+          if(!a||manualActors[slot]===a.id||a.moving||a.carrying||a.restingBunk||construction.job(a)||transport.task(a)||repairOrder?.actor===a||evaApproach?.actor===a)continue;
+          const site=unfinishedNear(a);
+          if(site&&!construction.siteJob(site)&&construction.diagnostics(site).delivered>=builds.CATALOG[site.type].scrap&&construction.activate(a,site))
+            status.textContent=buildNames[site.type]+" · Crew строит";
+        }
         const connectedPads=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected).slice(0,2);
         const multi=window.BCMMiniSimSession?.mode==="multi";
         if(!multi||!connectedPads.length)pairedPadIndexes=null;
