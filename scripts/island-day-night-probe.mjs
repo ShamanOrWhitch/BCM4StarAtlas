@@ -36,8 +36,15 @@ try{
   await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.dayNightStats().planetProps.length===6,null,{timeout:45000});
   await page.waitForFunction(()=>window.__BCM_ISLAND_QA__.dayNightStats().fableDeadTree,null,{timeout:45000});
   assert.ok(deadTreeResponse);
-  const sample=async(seconds)=>{await page.evaluate(t=>{window.__BCM_ISLAND_QA__.sim.daySeconds=t;},seconds);await page.waitForTimeout(150);return page.evaluate(()=>window.__BCM_ISLAND_QA__.dayNightStats());};
-  report.noon=await sample(0);report.dusk=await sample(180);report.midnight=await sample(360);report.nextNoon=await sample(720);
+  const sample=async(seconds)=>{await page.evaluate(t=>{window.__BCM_ISLAND_QA__.sim.daySeconds=t;},seconds);await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));return page.evaluate(()=>window.__BCM_ISLAND_QA__.dayNightStats());};
+  // Fable has its own clock (IDEA-059b). Sample twilight just before the sun drops below the horizon.
+  const period=840, phase=.06, noon=(1-phase)*period;
+  report.noon=await sample(noon);
+  await page.screenshot({path:resolve(out,"01-fable-noon.png")});
+  report.dusk=await sample(noon+period/4-3);
+  report.midnight=await sample(noon+period/2);
+  await page.screenshot({path:resolve(out,"02-fable-midnight.png")});
+  report.nextNoon=await sample(noon+period);
   assert.ok(report.noon.sun>report.dusk.sun&&report.dusk.sun>report.midnight.sun,"sun unchanged through cycle");
   assert.notEqual(report.noon.sky,report.midnight.sky);assert.notEqual(report.noon.fog,report.midnight.fog);
   assert.ok(Math.abs(report.nextNoon.sun-report.noon.sun)<.01);assert.ok(report.midnight.sun<report.noon.sun*.1);
