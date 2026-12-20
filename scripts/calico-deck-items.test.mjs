@@ -271,3 +271,21 @@ test("Calico side-view cargo stays reachable and honors a selected nearby stack"
   assert.equal(hold.interact(between,scrap.id)?.id,scrap.id);
   assert.equal(hold.interact(.25)?.kind,"drop");
 });
+
+test("C2 direct rack: same jar, occupied shelf, no walk or duplicate stock",()=>{
+  const actors=D.createWalkCrew([{id:"p",room:"bridge"},{id:"q",room:"cargo"}]),a=actors[0];
+  const shelf=D.WALK_CELLS.find(c=>Math.abs(c.x-a.cell.x)+Math.abs(c.y-a.cell.y)===1);
+  const items=C.initialItems({food:7}),jar=items.find(i=>i.id==="food-jar-1");
+  jar.cell={x:shelf.x,y:shelf.y};
+  let saves=0;
+  const t=C.createTransport(actors,items,()=>saves++,{storage:c=>c.x===shelf.x&&c.y===shelf.y});
+  const stock=t.stock();
+  assert.equal(t.handRack(actors[1],shelf),false);
+  assert.equal(t.handRack(a,shelf),true);assert.equal(a.carrying,jar);
+  const old=items[0].cell;items[0].cell={x:shelf.x,y:shelf.y};
+  assert.equal(t.handRack(a,shelf),false);assert.equal(a.carrying,jar);
+  items[0].cell=old;
+  assert.equal(t.handRack(a,shelf),true);assert.equal(a.carrying,null);
+  assert.equal(jar.cell.x,shelf.x);assert.equal(jar.cell.y,shelf.y);
+  assert.equal(saves,2);assert.equal(t.task(a),null);assert.deepEqual(t.stock(),stock);
+});

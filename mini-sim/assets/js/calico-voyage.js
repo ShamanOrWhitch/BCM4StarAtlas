@@ -2120,7 +2120,7 @@
         const rect=canvas.getBoundingClientRect();
         if(!staticQA)staticQA=computeStaticQA();
         let liveMeshes=0;scene.traverse(o=>{if(o.isMesh)liveMeshes++;});
-        lastSnapshot={eva:eva?{crewId:eva.actor.id,x:eva.x,y:eva.y,loot:eva.loot,air:eva.lease.read()?.airSeconds,sector:eva.sectorKey}:null,airlock:hatch.visible?{cell:airlockCell(actors.find(a=>a.id===selected[0])),screen:screen(hatch.position)}:null,transition:viewTurn?{id:viewTurn.track.point.id,from:viewTurn.track.point.from,to:viewTurn.track.point.to}:null,direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const model=models.get(a.id),frame=projectedFrame(model.mesh),head=screen(model.headAnchor.getWorldPosition(new T.Vector3()));return {head, labelAnchor:{x:rect.left+parseFloat(model.label.style.left),y:rect.top+parseFloat(model.label.style.top)},id:a.id,x:a.x,y:a.y,cell:a.cell,moving:a.moving,carrying:a.carrying?.id??null,restingBunk:a.restingBunk??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot,system,systemVisual})=>({room,file,x,y,system,systemVisual,frame:projectedFrame(pivot)})),
+        lastSnapshot={eva:eva?{crewId:eva.actor.id,x:eva.x,y:eva.y,loot:eva.loot,air:eva.lease.read()?.airSeconds,sector:eva.sectorKey}:null,airlock:hatch.visible?{cell:airlockCell(actors.find(a=>a.id===selected[0])),screen:screen(hatch.position)}:null,transition:viewTurn?{id:viewTurn.track.point.id,from:viewTurn.track.point.from,to:viewTurn.track.point.to}:null,direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const model=models.get(a.id),frame=projectedFrame(model.mesh),head=screen(model.headAnchor.getWorldPosition(new T.Vector3()));return {head, labelAnchor:{x:rect.left+parseFloat(model.label.style.left),y:rect.top+parseFloat(model.label.style.top)},id:a.id,x:a.x,y:a.y,cell:a.cell,face:a.face||[0,1],moving:a.moving,carrying:a.carrying?.id??null,restingBunk:a.restingBunk??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot,system,systemVisual})=>({room,file,x,y,system,systemVisual,frame:projectedFrame(pivot)})),
           items:props.filter(p=>p.item).map(p=>{const b=projectedFrame(p.pivot);return {...p.item,visual:p.kind,model:p.file||"procedural:"+p.kind,modelSize:p.modelSize,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
           ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),filterScreen:screen(g.filter.position),filterColor:g.filter.material.color.getHex(),filter:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFilterStatus?.(g.index),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
@@ -2230,7 +2230,14 @@
           const fc=frontOf(a);
           // Deliberately facing a shelf wins over nearby furniture. A full
           // shelf must never redirect the carried item to a spare floor tile.
-          if(fc&&rackAt(fc)){useRack(a,fc);return true;}
+          if(fc&&rackAt(fc)){
+            const heldItem=a.carrying;
+            if(transport.handRack(a,fc)){
+              syncCargo(true);
+              status.textContent=heldItem?"Стеллаж · "+names[heldItem.type]:"В руках · "+names[a.carrying.type];
+            }else status.textContent=heldItem?"Стеллаж занят или недоступен":"Стеллаж пуст или недоступен";
+            return true;
+          }
           const pump=props.find(p=>p.system==="pump"&&Math.abs(p.x-a.cell.x)+Math.abs(p.y-a.cell.y)<=1);
           const bunk=grid.sites.find(s=>s.type==="bunk"&&s.status==="built"&&(s.id===a.restingBunk||s.cells.some(c=>Math.abs(c.x-a.cell.x)+Math.abs(c.y-a.cell.y)<=1)));
           if(bunk&&useBunk(a,bunk))return true;

@@ -137,6 +137,20 @@
       return !!c&&options.storage?.(c)===true&&!groundAt(c,item)&&
         ![...tasks].some(([id,t])=>id!==item?.carriedBy&&t.kind==="rack"&&same(t.rack,c));
     }
+    // In direct mode both hands and the shelf are already in reach. Don't
+    // enqueue a walk or allow a closed hatch to be bypassed by a detour.
+    function handRack(a,cell){
+      const c=cell&&D.walkCell(cell.x,cell.y);
+      if(!actors.includes(a)||a.moving||tasks.has(a.id)||!c||!options.storage?.(c)||
+        Math.abs(a.cell.x-c.x)+Math.abs(a.cell.y-c.y)!==1||!canCross(a.cell,c)||
+        options.damage?.()?.crewSurvival?.(a.id)?.incapacitated)return false;
+      const stored=items.find(item=>item.carriedBy===null&&same(item.cell,c));
+      if(stored&&[...tasks.values()].some(t=>t.item===stored))return false;
+      const changed=a.carrying?I.storeAdjacent(a,c,rackFree):
+        !!stored&&I.pickUp(a,stored,(from,to)=>same(from,a.cell)&&same(to,c));
+      if(changed)onChange(items);
+      return changed;
+    }
     function orderRack(a,cell){
       if(!actors.includes(a)||!a.carrying||!rackFree(cell,a.carrying))return false;
       const c=D.walkCell(cell.x,cell.y),targets=D.WALK_CELLS.filter(p=>!p.door&&!blocked(p)&&canCross(p,c)&&Math.abs(p.x-c.x)+Math.abs(p.y-c.y)===1);
@@ -286,7 +300,7 @@
       }
       if(changed)onChange(items);return changed;
     }
-    return Object.freeze({items,orderPickup,manualStep,orderCell,orderSupply,orderDelivery,orderRack,orderHatch,orderDuct,orderDuctFan,orderDuctFilter,handlePick,cancel,tick,drift,canDrop,canCross,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
+    return Object.freeze({items,orderPickup,manualStep,orderCell,orderSupply,orderDelivery,orderRack,handRack,orderHatch,orderDuct,orderDuctFan,orderDuctFilter,handlePick,cancel,tick,drift,canDrop,canCross,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
   }
   root.BCMCalicoDeckItems=Object.freeze({initialItems,createTransport,holdCellX,createHoldCargo,get fixedProps(){return fixedProps();},fixedBlocked});
 })(typeof window!=="undefined"?window:globalThis);

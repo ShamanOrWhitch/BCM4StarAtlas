@@ -80,13 +80,15 @@ try{
   await page.screenshot({path:out+"/02-built.png"});
   // C2: restore an existing jar on the rack we just built, then use only
   // the physical controls. No changes to live actors, quantities or jobs.
-  const jarId=await page.evaluate(()=>{
+  const fixture=await page.evaluate(()=>{
     const key=Object.keys(localStorage).find(k=>k.endsWith(":physical-deck-v1")&&JSON.parse(localStorage[k]).sites?.some(s=>s.type==="rack"&&s.status==="built"));
     if(!key)throw Error("built rack was not saved");
     const ship=JSON.parse(localStorage[key]),rack=ship.sites.find(s=>s.type==="rack");
     const jar=ship.items.find(i=>i.id==="food-jar-1")||ship.items.find(i=>i.type==="crate");
-    jar.cell={x:rack.cell.x,y:rack.cell.y};localStorage.setItem(key,JSON.stringify(ship));return jar.id;
+    jar.cell={x:rack.cell.x,y:rack.cell.y};return {key,ship,jarId:jar.id};
   });
+  const {jarId}=fixture;
+  await page.addInitScript(({key,ship})=>localStorage.setItem(key,JSON.stringify(ship)),fixture);
   await page.reload({waitUntil:"domcontentloaded"});
   await page.locator('[data-calico-entry="start"]').click();
   await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.sites.some(s=>s.type==="rack"&&s.status==="built"));
@@ -101,17 +103,27 @@ try{
     return {path,rack,stock:q.stock};
   });
   assert.ok(route.path,"accessible rack");
+  const readRack=()=>page.evaluate(id=>{
+    const q=window.BCMCalicoLivingQA(),hero=q.actors.find(a=>a.id===q.selected[0]);
+    return {hero,item:q.items.find(i=>i.id===id),site:q.sites[0],job:q.jobs.find(j=>j.id===hero.id),direct:q.direct,
+      status:[...document.querySelectorAll('[role="status"]')].map(el=>el.textContent),focus:document.activeElement?.tagName};
+  },jarId);
+  const initialRack=await readRack();
+  assert.ok(initialRack.direct&&initialRack.item.cell?.x===route.rack.x&&initialRack.item.cell?.y===route.rack.y,JSON.stringify(initialRack));
   for(const cell of [...route.path,route.rack]){
     const h=(await qa()).hero.cell,dx=cell.x-h.x,dy=cell.y-h.y;
     assert.equal(Math.abs(dx)+Math.abs(dy),1);
     const button=dx>0?15:dx<0?14:dy>0?13:12;
-    await page.evaluate(async b=>{window.__deckPad(b,true);await new Promise(requestAnimationFrame);window.__deckPad(b,false);},button);
+    if(cell===route.rack)await tapPad(button);
+    else await page.evaluate(async b=>{window.__deckPad(b,true);await new Promise(requestAnimationFrame);window.__deckPad(b,false);},button);
     await frames(2);
     if(cell!==route.rack)await page.waitForFunction(c=>{const q=window.BCMCalicoLivingQA(),a=q.actors.find(a=>a.id===q.selected[0]);return !a.moving&&a.cell.x===c.x&&a.cell.y===c.y;},cell,{timeout:10000});
   }
+  const ready=await readRack();
+  assert.ok(ready.hero.cell.x+ready.hero.face[0]===route.rack.x&&ready.hero.cell.y+ready.hero.face[1]===route.rack.y,JSON.stringify(ready));
   await page.screenshot({path:out+"/03-rack-entry.png"});
   await tapPad(0);
-  await page.waitForFunction(id=>{const q=window.BCMCalicoLivingQA();return q.actors.some(a=>a.id===q.selected[0]&&a.carrying===id);},jarId,{timeout:10000});
+  await page.waitForFunction(id=>{const q=window.BCMCalicoLivingQA();return q.actors.some(a=>a.id===q.selected[0]&&a.carrying===id);},jarId,{timeout:10000}).catch(async e=>{throw Error(e.message+JSON.stringify({errors,state:await readRack()}));});
   await page.screenshot({path:out+"/04-rack-in-hands.png"});
   await tapPad(0);
   await page.waitForFunction(({id,rack})=>window.BCMCalicoLivingQA().items.some(i=>i.id===id&&i.carriedBy===null&&i.cell?.x===rack.x&&i.cell?.y===rack.y),{id:jarId,rack:route.rack},{timeout:10000});
