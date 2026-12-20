@@ -79,6 +79,11 @@ async function land(page) {
       // This fixture dispatches the landing event without the real atmosphere approach.
       // Carry the active cockpit pose that approach would have saved for takeoff.
       const ship = window.BCMiniSimAPI.getRuntime().ship;
+      const current = window.BCMSageMapCore.landmarkAt(-39, 29);
+      if (current?.id !== "orbis") throw new Error("Expected the Orbis landmark in the return fixture");
+      if (!window.BCMDeepSpaceWarpRestoreReturnSnapshot({ current, localPreview: true })) {
+        throw new Error("Could not place the pilot in the Orbis sector");
+      }
       window.BCMWorldMission.originShipSnapshot = {
         ship: { position: ship.position.clone(), quaternion: { x: ship.quaternion.x, y: ship.quaternion.y, z: ship.quaternion.z, w: ship.quaternion.w } },
         navigation: window.BCMDeepSpaceWarpGetReturnSnapshot?.(),
@@ -169,6 +174,8 @@ try {
     await a.bringToFront();
     await a.locator("[data-orbis-takeoff]").click();
     await a.waitForFunction(() => !window.BCMNetPlanetPresence?.() && !!window.BCMiniSimAPI?.getNetFlightMode?.());
+    const returnedSector = await a.evaluate(() => window.BCMDeepSpaceWarpGetNetFlightSector?.());
+    assert.deepEqual(returnedSector, { x: -39, y: 29 }, "Orbis takeoff restores its sector, avoiding the ONI CSS launch sector");
     await b.bringToFront();
     await b.waitForFunction(() => {
       const world = window.BCMNetPlanetPresence?.();
