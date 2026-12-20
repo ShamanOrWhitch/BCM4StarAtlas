@@ -289,3 +289,13 @@ test("C2 direct rack: same jar, occupied shelf, no walk or duplicate stock",()=>
   assert.equal(jar.cell.x,shelf.x);assert.equal(jar.cell.y,shelf.y);
   assert.equal(saves,2);assert.equal(t.task(a),null);assert.deepEqual(t.stock(),stock);
 });
+
+test("Coop: a centred bridge order beyond the pilot's own silhouette walks without changing either selection",()=>{
+  const actors=D.createWalkCrew([{id:"pilot",room:"bridge"},{id:"builder",room:"workshop"}]);
+  const t=C.createTransport(actors,[]),selected=["pilot","builder"],a=actors[0];
+  const target=D.WALK_CELLS.find(c=>c.room==="bridge"&&!C.fixedBlocked(c)&&Math.abs(c.x-a.cell.x)+Math.abs(c.y-a.cell.y)===1);
+  assert.ok(target);
+  assert.equal(t.handlePick(selected,0,{cell:target,crewHit:a,crewDirect:true,cellIntent:true}).kind,"walk");
+  assert.equal(a.moving,true);assert.deepEqual(selected,["pilot","builder"]);
+  finish(t,a);assert.equal(a.cell,target);
+});

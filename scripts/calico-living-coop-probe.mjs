@@ -128,21 +128,21 @@ try {
   const otherCrew = colony.actors.find(actor => actor.id === settled.selected[0]);
   const target = colony.cells.find(cell => cell.room === 'bridge' && cell.x === 6 && cell.y === 8);
   assert.ok(target, 'Walkable bridge target for P2');
-  const aimCursor = (index, target) => page.evaluate(async ({index,target}) => {
-    const axis = delta => Math.abs(delta) < 2 ? 0 : Math.sign(delta) * Math.min(0.7, 0.18 + Math.abs(delta) / 180);
+  const aimCursor = (index, target, precision=3) => page.evaluate(async ({index,target,precision}) => {
+    const axis = delta => Math.abs(delta) < precision/2 ? 0 : Math.sign(delta) * Math.min(0.7, 0.18 + Math.abs(delta) / 180);
     for (let step = 0; step < 240; step++) {
       await new Promise(requestAnimationFrame);
       const state = window.BCMCalicoLivingQA();
       const position = index === 0 ? state.cursor : state.partnerCursor;
       const dx = target.x - position.x, dy = target.y - position.y;
-      if (Math.hypot(dx, dy) < 3) {
+      if (Math.hypot(dx, dy) < precision) {
         window.deckPad(index, true);
         return true;
       }
       window.deckPad(index, true, axis(dx), axis(dy));
     }
     return false;
-  }, {index,target});
+  }, {index,target,precision});
   assert.ok(await aimCursor(1, target.screen), 'P2 can aim at the bridge cell');
   await page.evaluate(() => { navigator.getGamepads()[1].buttons[0] = {pressed: true, value: 1}; });
   await page.waitForFunction(id => window.BCMCalicoLivingQA().jobs.some(job => job.id === id && job.transport === 'drop'), settled.selected[1]);
@@ -185,7 +185,7 @@ try {
   const pilotGoal = building.cells.find(cell => cell.room === 'bridge' && cell.x === 3 && cell.y === 5 && !sameCell(otherCrew.cell, cell)) ||
     building.cells.find(cell => cell.room === 'bridge' && cell.x === 3 && cell.y === 4 && !sameCell(otherCrew.cell, cell));
   assert.ok(pilotGoal, 'Distinct walkable bridge target for P1');
-  assert.ok(await aimCursor(0, pilotGoal.screen), 'P1 can aim while P2 owns the blueprint');
+  assert.ok(await aimCursor(0, pilotGoal.screen, .75), 'P1 can aim while P2 owns the blueprint');
   const anchor = building.cells.find(cell => cell.x === 7 && cell.y === 11 * building.rowScale);
   assert.ok(await aimCursor(1, anchor.screen), 'P2 can aim the hydroponics blueprint');
   await buildPad(0, true);
@@ -207,7 +207,10 @@ try {
     const state = window.BCMCalicoLivingQA();
     return state.actors.find(actor => actor.id === pilotId)?.moving &&
       state.jobs.some(job => job.id === builderId && job.phase !== null);
-  }, settled.selected, {timeout: 10000}).catch(() => assert.fail('P1 walking and P2 construction run in the same frame'));
+  }, settled.selected, {timeout: 10000}).catch(async () => {
+    const q=await snapshot();
+    assert.fail('P1 walking and P2 construction run in the same frame '+JSON.stringify({goal:pilotGoal,cursor:q.cursor,selected:q.selected,actors:q.actors.map(a=>[a.id,a.cell,a.moving]),jobs:q.jobs}));
+  });
   await page.screenshot({path:'.qa-artifacts/calico-coop/02-joint-orders.png'});
   await page.waitForFunction(({id,x,y}) => window.BCMCalicoLivingQA().actors.some(actor =>
     actor.id === id && actor.cell.x === x && actor.cell.y === y && !actor.moving),

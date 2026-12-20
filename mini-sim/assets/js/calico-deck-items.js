@@ -190,6 +190,11 @@
         return orderDelivery(actor,cell)?{kind:"walk",actor,target:tasks.get(actor.id).target}:null;
       }
       if(actor&&!actor.carrying&&itemHit&&orderPickup(actor,itemHit))return {kind:"pickup",actor,item:itemHit};
+      // An empty-handed pilot's own silhouette can cover the adjacent
+      // bridge tile. A centre hit there is a walk order, not re-selection.
+      if(actor&&!actor.carrying&&cell&&cellIntent&&!same(cell,actor.cell)&&
+        (crewHit===actor||!crewDirect)&&!destinationTaken(cell,actor.id)&&orderCell(actor,cell))
+        return {kind:"walk",actor,target:cell};
       if(selectable&&(!actor?.carrying||crewDirect)){
         selected[slot]=crewHit.id;return {kind:"select",actor:crewHit};
       }
