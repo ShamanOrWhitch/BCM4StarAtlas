@@ -99,11 +99,21 @@ try{
    const start=await hold(),item=start.cargo.find(i=>i.type===type&&!i.carried);
    assert.ok(item);
    if(device==="touch"){const point=await page.evaluate(id=>window.BCMHullDive.cargoScreen(id),item.id);await page.touchscreen.tap(point.x,point.y);}
-   else {await moveTo(item.x);await cargoAction();}
-   await page.waitForFunction(type=>window.BCMHullDive.cargoState().some(i=>i.type===type&&i.carried),type);
+   else {
+    await moveTo(item.x);
+    const target=page.locator("[data-cargo-target]");
+    for(let i=0;i<start.cargo.length&&(await target.getAttribute("data-cargo-target"))!==item.id;i++){
+     if(device==="gamepad")await press(4);
+     else await page.keyboard.press("Shift+g");
+     await page.waitForTimeout(200);
+    }
+    assert.equal(await target.getAttribute("data-cargo-target"),item.id,"the intended cargo is visibly selected");
+    await cargoAction();
+   }
+   await page.waitForFunction(id=>window.BCMHullDive.cargoState().some(i=>i.id===id&&i.carried),item.id);
    const picked=(await hold()).cargo.find(i=>i.carried);assert.equal(picked.type,type);
    await shot("03-carry-"+type);
-   const goal=type==="crate"?.85:.25;
+   const goal=type==="crate"?-.35:.25;
    if(device==="touch"){const point=await page.evaluate(x=>window.BCMHullDive.cargoScreen(x),goal);await page.touchscreen.tap(point.x,point.y);}
    else {await moveTo(goal);await cargoAction();}
    await page.waitForFunction(()=>!window.BCMHullDive.cargoState().some(i=>i.carried));

@@ -24,6 +24,11 @@
   // A deck cell's place along the side view: its y along the hull (D.holdY), spread a little across the width.
   function holdCellX(cell){
     const c=D.walkCell(cell?.x,cell?.y);if(!c||D.compartment(c)<0)return null;
+    // Fit the aft cargo rows within their middle damage compartment.
+    if(c.room==="cargo"){
+      const firstRow=D.WALK_ROOMS.cargo[1];
+      return .12+(D.legacyRow(c.y)-firstRow)*.84+(c.x-5)*.07;
+    }
     const x=D.holdY(D.legacyRow(c.y)+.5)+(c.x-5)*.06,room=D.compartment(c);
     const [lo,hi]=[[-6.1,-2.1],[-1.9,1.9],[2.1,6.1]][room];
     return Math.max(lo,Math.min(hi,x));
@@ -35,6 +40,12 @@
       id:i.id,type:i.type,quantity:i.quantity,cell:i.cell&&{...i.cell},carried:i.carriedBy===actor.id,x:i.cell?holdCellX(i.cell):null
     }));
     const near=(x,room=roomAt(x))=>roomCells(room).sort((a,b)=>Math.abs(holdCellX(a)-x)-Math.abs(holdCellX(b)-x)||a.y-b.y||a.x-b.x);
+    const pickupCandidates=x=>view().filter(i=>!i.carried&&roomAt(i.x)===roomAt(x)&&Math.abs(i.x-x)<=.65)
+      .sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x)||a.id.localeCompare(b.id));
+    const pickupTarget=(x,preferredId)=>{
+      const choices=pickupCandidates(x);
+      return choices.find(i=>i.id===preferredId)||choices[0];
+    };
     function interact(x,requestedId=null){
       if(!Number.isFinite(x))return null;
       const room=roomAt(x);
@@ -45,14 +56,14 @@
         if(!I.drop(actor,c,transport.canDrop)){actor.cell=old;return null;}
         actor.x=c.x;actor.y=c.y;save();return {kind:"drop",id:item.id,cell:{...c}};
       }
-      const item=items.filter(i=>i.carriedBy===null&&D.onHoldSide(i.cell,side())&&(!requestedId||i.id===requestedId)&&D.compartment(D.walkCell(i.cell.x,i.cell.y))===room&&Math.abs(holdCellX(i.cell)-x)<=.65)
-        .sort((a,b)=>Math.abs(holdCellX(a.cell)-x)-Math.abs(holdCellX(b.cell)-x)||a.id.localeCompare(b.id))[0];
+      const choice=requestedId?pickupCandidates(x).find(i=>i.id===requestedId):pickupTarget(x);
+      const item=choice&&items.find(i=>i.id===choice.id);
       if(!item)return null;
       const c=D.walkCell(item.cell.x,item.cell.y),old=actor.cell;actor.cell=c;
       if(!I.pickUp(actor,item)){actor.cell=old;return null;}
       actor.x=c.x;actor.y=c.y;save();return {kind:"pickup",id:item.id};
     }
-    return Object.freeze({view,interact,entryX:()=>holdCellX(actor.cell),returnCell:(x,blocked)=>near(x).find(c=>!blocked(c))||null});
+    return Object.freeze({view,interact,pickupCandidates,pickupTarget,entryX:()=>holdCellX(actor.cell),returnCell:(x,blocked)=>near(x).find(c=>!blocked(c))||null});
   }
   function createTransport(actors,items,onChange=()=>{},options={}){
     const blocked=c=>fixedBlocked(c)||options.blocked?.(c)===true;

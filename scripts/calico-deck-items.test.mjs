@@ -258,3 +258,16 @@ test("T3 side view manipulates the same item and stock, respects physical reach,
   assert.equal(saves,3);assert.equal(S.stockFromItems(items).crate,2);
   assert.equal(D.compartment(hold.returnCell(-4,c=>C.fixedBlocked(c))),0);
 });
+
+test("Calico side-view cargo stays reachable and honors a selected nearby stack",()=>{
+  const items=C.initialItems(),crate=items.find(i=>i.id==="crate-1"),scrap=items.find(i=>i.id==="scrap-1");
+  const actor=D.createWalkCrew([{id:"pilot",room:"cargo"}])[0];
+  const transport=C.createTransport([actor],items),hold=C.createHoldCargo(actor,items,transport);
+  const crateX=C.holdCellX(crate.cell),scrapX=C.holdCellX(scrap.cell);
+  assert.ok(scrapX-crateX>.65&&crateX>-2&&scrapX<2);
+  const between=(crateX+scrapX)/2;
+  assert.equal(hold.pickupTarget(between,scrap.id)?.id,scrap.id);
+  assert.equal(hold.interact(crateX,scrap.id),null,"selection cannot bypass pickup reach");
+  assert.equal(hold.interact(between,scrap.id)?.id,scrap.id);
+  assert.equal(hold.interact(.25)?.kind,"drop");
+});

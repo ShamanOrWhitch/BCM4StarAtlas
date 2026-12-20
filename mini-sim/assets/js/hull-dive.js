@@ -350,7 +350,7 @@
       crewEl.textContent = "P" + players.map((_, index) => index + 1).join(" / P");
       crewEl.title = players.map((player) => player.name).join(" / ");
     }
-    let closed = false,cargoMoved=false,cargoPending=false,cargoPadHeld=false,cargoSync=null,cargoOrder=null;
+    let closed = false,cargoMoved=false,cargoPending=false,cargoPadHeld=false,cargoSync=null,cargoOrder=null,cargoTargetId=null,cargoCyclePadHeld=false;
     const cargoStartX=players[0].x;
     let renderer = null;
     let scene = null;
@@ -458,7 +458,10 @@
       if (event.code === "Space") keys.space = down;
       if (event.code === "Period") keys.period = down;
       if (event.code === "Slash") keys.slash = down;
-      if(sharedCargo&&event.code==="KeyG"&&down&&!event.repeat)cargoPending=true;
+      if(sharedCargo&&event.code==="KeyG"&&down&&!event.repeat){
+        if(event.shiftKey)cycleCargoTarget();
+        else cargoPending=true;
+      }
       if (event.code === "KeyX" && down && !event.repeat) {
         if (helmOwner >= 0) window.BCMiniSimAPI?.releaseFlightPointerLock?.();
         else if (players.some((player) => Math.abs(player.x + 4.75) < 0.8)) {
@@ -586,11 +589,17 @@
       holds: helmOwner === index ? "helm" : postOf(index),
     }));
     window.BCMHullDive.cargoState=()=>sharedCargo?.view()||[];
+    function cycleCargoTarget(){
+      if(sharedCargo.view().some(i=>i.carried))return;
+      const x=players[0].x,choices=sharedCargo.pickupCandidates(x),target=sharedCargo.pickupTarget(x,cargoTargetId);
+      cargoTargetId=choices[(choices.findIndex(i=>i.id===target?.id)+1)%choices.length]?.id??null;
+    }
     function cargoAction(id=null){
       cargoOrder=null;
       const p=players[0];if(!sharedCargo||p.recovering||p.survival?.read()?.incapacitated||helmOwner===0||postOf(0)||p.y>floor+.95)return false;
-      const result=sharedCargo.interact(p.x,id);if(!result){notifyStatus(say("Подойди к грузу / свободной клетке","Approach cargo / clear floor"),1400);return false;}
-      cargoMoved=true;cargoSync?.();notifyStatus(result.kind==="pickup"?say("Груз в руках","Carrying cargo"):say("Груз положен","Cargo placed"),1600);return true;
+      const target=id??sharedCargo.pickupTarget(p.x,cargoTargetId)?.id??null;
+      const result=sharedCargo.interact(p.x,target);if(!result){notifyStatus(say("Подойди к грузу / свободной клетке","Approach cargo / clear floor"),1400);return false;}
+      cargoTargetId=null;cargoMoved=true;cargoSync?.();notifyStatus(result.kind==="pickup"?say("Груз в руках","Carrying cargo"):say("Груз положен","Cargo placed"),1600);return true;
     }
     /** X: leave the station held, or take the free station of the zone stood in. True when something happened. */
     const VENT_X=[-5.65,.72,5.65];
@@ -1463,9 +1472,12 @@
             g.visible=true;g.position.set(i.carried?p.x+p.facing*.35:i.x,i.carried?p.y+.15:floor+.19,1.1);
           }
           for(const [id,g] of shapes)if(!state.some(i=>i.id===id))g.visible=false;
-          const closest=state.filter(i=>!i.carried&&roomAt(i.x)===roomAt(p.x)&&Math.abs(p.x-i.x)<=.65).sort((a,b)=>Math.abs(p.x-a.x)-Math.abs(p.x-b.x))[0];
+          const closest=sharedCargo.pickupTarget(p.x,cargoTargetId);
+          if(closest?.id!==cargoTargetId)cargoTargetId=null;
+          cargoLabel.dataset.cargoTarget=closest?.id??"";
+          for(const [id,g] of shapes)g.scale.setScalar(!carried&&closest?.id===id?1.16:1);
           const n=carried||closest,labels={crate:say("Ящик","Crate"),scrap:say("Лом","Scrap"),food:say("Еда","Food"),water:say("Вода","Water"),ore:say("Руда","Ore")};
-          const caption=n?(carried?say("В руках: ","Carrying: "):say("Рядом: ","Nearby: "))+labels[n.type]+" ×"+n.quantity:say("Груз · G / RB","Cargo · G / RB");
+          const caption=n?(carried?say("В руках: ","Carrying: "):say("Выбрано: ","Selected: "))+labels[n.type]+" ×"+n.quantity+(carried?"":say(" · смена Shift+G / LB"," · cycle Shift+G / LB")):say("Груз · G / RB","Cargo · G / RB");
           if(cargoLabel.textContent!==caption)cargoLabel.textContent=caption;
         };
         cargoSync();
@@ -1657,6 +1669,9 @@
       if (!r3Down) padExitArmed = true;
       else if (padExitArmed) { padClosedAt = performance.now(); finish(); return; }
       const inputs = players.map((player, index) => playerInput(index, assignedPads[index]));
+      const cyclePad=!!assignedPads[0]?.buttons[4]?.pressed;
+      if(sharedCargo&&cyclePad&&!cargoCyclePadHeld)cycleCargoTarget();
+      cargoCyclePadHeld=cyclePad;
       const cargoPad=!!assignedPads[0]?.buttons[5]?.pressed;if(sharedCargo&&cargoPad&&!cargoPadHeld)cargoPending=true;cargoPadHeld=cargoPad;
       if(cargoPending){cargoPending=false;cargoAction();}
       if(pointerInteraction?.action==="drag"){
