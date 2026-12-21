@@ -59,7 +59,11 @@ try{
   if(device==="touch")await page.locator("[data-calico-hero-action]").tap();else await press(0);
   await page.waitForFunction(({id,site})=>window.BCMCalicoLivingQA()?.actors.find(a=>a.id===id)?.restingBunk===site,seed);
   await page.waitForFunction(({key,id,work})=>JSON.parse(localStorage.getItem(key)).workTicks[id]<=work-4,{...seed,work:before.work});
-  const after=await read();assert.ok(after.site.occupied);assert.ok(after.work<before.work);assert.ok(after.water>before.water&&after.food>before.food);
+  const after=await read();assert.ok(after.site.occupied);
+  const fit=after.actor.sleeperFit;
+  assert.ok(fit && fit.length>.65 && fit.length<=1 && fit.offset<.08 && fit.base>.65 && fit.base<1.05,
+    "Sleeper must fit the upper bunk: "+JSON.stringify(fit));
+  assert.ok(after.work<before.work);assert.ok(after.water>before.water&&after.food>before.food);
   await page.screenshot({path:fileURLToPath(new URL(device+"-R3-bunk-rest.png",out))});
   if(device==="touch")await page.locator("[data-calico-hero-action]").tap();else await press(0);
   await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.actors.find(a=>a.id===id)?.restingBunk===null,seed.id);

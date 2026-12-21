@@ -1756,6 +1756,7 @@
       function fitSiteModel(v,src,ghost){
         const def=builds.CATALOG[v.s.type],w=cellX*def.width*.92,d=cellZ*def.height*.92;
         const body=src.clone(true),holder=new T.Group();holder.add(body);
+        if(v.s.type==="bunk")body.rotation.y-=Math.PI/2; // GLB length X, deck footprint Z
         const b=new T.Box3().setFromObject(holder),size=b.getSize(new T.Vector3()),c=b.getCenter(new T.Vector3());
         body.position.sub(new T.Vector3(c.x,b.min.y,c.z));
         holder.scale.setScalar(Math.min(w/Math.max(.001,size.x),d/Math.max(.001,size.z),1.4/Math.max(.001,size.y)));
@@ -2149,13 +2150,21 @@
         }
       }
       let staticQA=null,lastSnapshot=null;const projectedFrames=new Map();
+      function sleeperFit(actor,model){
+        const bed=siteViews.get(actor.restingBunk)?.solid;
+        if(!bed)return null;
+        const frame=new T.Box3().setFromObject(bed),body=new T.Box3().setFromObject(model.mesh);
+        return {length:(body.max.z-body.min.z)/(frame.max.z-frame.min.z),
+          offset:Math.abs(body.max.z+body.min.z-frame.max.z-frame.min.z)/(2*(frame.max.z-frame.min.z)),
+          base:(body.min.y-frame.min.y)/(frame.max.y-frame.min.y)};
+      }
       function projectedFrame(pivot){if(!projectedFrames.has(pivot))projectedFrames.set(pivot,screenFrame(pivot));return projectedFrames.get(pivot);}
       function snapshot(){
         if(lastSnapshot)return lastSnapshot;
         const rect=canvas.getBoundingClientRect();
         if(!staticQA)staticQA=computeStaticQA();
         let liveMeshes=0;scene.traverse(o=>{if(o.isMesh)liveMeshes++;});
-        lastSnapshot={eva:eva?{crewId:eva.actor.id,x:eva.x,y:eva.y,loot:eva.loot,air:eva.lease.read()?.airSeconds,sector:eva.sectorKey}:null,airlock:hatch.visible?{cell:airlockCell(actors.find(a=>a.id===selected[0])),screen:screen(hatch.position)}:null,transition:viewTurn?{id:viewTurn.track.point.id,from:viewTurn.track.point.from,to:viewTurn.track.point.to}:null,direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const model=models.get(a.id),frame=projectedFrame(model.mesh),head=screen(model.headAnchor.getWorldPosition(new T.Vector3()));return {head, labelAnchor:{x:rect.left+parseFloat(model.label.style.left),y:rect.top+parseFloat(model.label.style.top)},id:a.id,x:a.x,y:a.y,cell:a.cell,face:a.face||[0,1],moving:a.moving,carrying:a.carrying?.id??null,restingBunk:a.restingBunk??null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot,system,systemVisual})=>({room,file,x,y,system,systemVisual,frame:projectedFrame(pivot)})),
+        lastSnapshot={eva:eva?{crewId:eva.actor.id,x:eva.x,y:eva.y,loot:eva.loot,air:eva.lease.read()?.airSeconds,sector:eva.sectorKey}:null,airlock:hatch.visible?{cell:airlockCell(actors.find(a=>a.id===selected[0])),screen:screen(hatch.position)}:null,transition:viewTurn?{id:viewTurn.track.point.id,from:viewTurn.track.point.from,to:viewTurn.track.point.to}:null,direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const model=models.get(a.id),frame=projectedFrame(model.mesh),head=screen(model.headAnchor.getWorldPosition(new T.Vector3()));return {head, labelAnchor:{x:rect.left+parseFloat(model.label.style.left),y:rect.top+parseFloat(model.label.style.top)},id:a.id,x:a.x,y:a.y,cell:a.cell,face:a.face||[0,1],moving:a.moving,carrying:a.carrying?.id??null,restingBunk:a.restingBunk??null,sleeperFit:a.restingBunk?sleeperFit(a,model):null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot,system,systemVisual})=>({room,file,x,y,system,systemVisual,frame:projectedFrame(pivot)})),
           items:props.filter(p=>p.item).map(p=>{const b=projectedFrame(p.pivot);return {...p.item,visual:p.kind,model:p.file||"procedural:"+p.kind,modelSize:p.modelSize,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
           ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),filterScreen:screen(g.filter.position),gauge:g.filter.children[0].visible,filterColor:g.filter.material.color.getHex(),filter:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFilterStatus?.(g.index),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
@@ -2202,7 +2211,7 @@
           // rather than widening it into a door or another cell.
           for(const p of props)if(!p.item)fitProp(p);
           for(const a of actors){
-            const m=models.get(a.id);m.pivot.position.copy(pos(a.x,a.y));m.mesh.scale.setScalar(m.baseScale);
+            const m=models.get(a.id);m.pivot.position.copy(pos(a.x,a.y));m.pivot.scale.setScalar(1);m.mesh.rotation.x=0;m.mesh.position.set(0,0,0);m.mesh.scale.setScalar(m.baseScale);
             m.pivot.updateMatrixWorld(true);m.mesh.scale.multiplyScalar(deck.crewScreenScale(screenFrame(m.mesh).height));
           }
           syncCargo(true);
@@ -2410,9 +2419,20 @@
           const m=models.get(actor.id);m.pivot.position.copy(eva?.actor===actor?evaPosition():pos(actor.x,actor.y));
           if(actor.moving||construction.job(actor)||transport.task(actor))actor.restingBunk=null;
           const bunk=actor.restingBunk&&grid.sites.find(s=>s.id===actor.restingBunk&&s.status==="built");
-          m.mesh.rotation.x=bunk?-Math.PI/2:0;m.mesh.position.y=bunk?.25:0;
-          if(bunk){m.pivot.position.copy(pos(bunk.cell.x,bunk.cell.y+.5));m.pivot.rotation.y=0;}
-          if(Math.hypot(actor.x-x,actor.y-y)>1e-5)m.pivot.rotation.y=Math.atan2((actor.x-x)*cellX,(actor.y-y)*cellZ);
+          m.mesh.rotation.x=bunk?-Math.PI/2:0;
+          m.mesh.position.set(0,0,0);
+          m.pivot.scale.setScalar(1);
+          if(bunk){
+            const bed=siteViews.get(bunk.id);
+            m.pivot.position.copy(pos(bunk.cell.x,bunk.cell.y+.5));m.pivot.rotation.y=0;
+            // The upper mattress ends at 1.48 m on the 1.72 m bunk_bed GLB.
+            const height=bed?.models.get(bed.modelFile)?.height;
+            const length=height?height*1.82/1.72:cellZ*1.6;
+            const standingHeight=m.bodyHeight*m.mesh.scale.x/m.baseScale;
+            m.pivot.scale.setScalar(length/standingHeight);
+            m.pivot.position.z+=length/2;
+            m.pivot.position.y+=(height?height*1.48/1.72:cellX*.75)+length*.09;
+          }else if(Math.hypot(actor.x-x,actor.y-y)>1e-5)m.pivot.rotation.y=Math.atan2((actor.x-x)*cellX,(actor.y-y)*cellZ);
           const rig=window.BCMCrewRig;m.stride+=(Number(actor.moving)-m.stride)*Math.min(1,dt*12);
           if(rig){m.phase=rig.stepPhase(m.phase,dt,m.profile,Number(actor.moving));voyagePoseJoints(m.joints,rig.walkPose(m.phase,m.profile),m.stride);}
           if(actor.carrying)for(const j of m.joints){if(j.kind==="upper_arm")j.node.rotation.x=j.rest-.55;if(j.kind==="forearm")j.node.rotation.x=j.rest-.75;}
