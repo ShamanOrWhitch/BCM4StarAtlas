@@ -213,6 +213,22 @@ try{
   assert.ok(reopened.q.ducts[0].filter.soot>0);
   assert.equal(reopened.q.ducts[0].filter.soot,sealed.q.ducts[0].filter.soot);
   assert.deepEqual(reopened.q.stock,before.q.stock);assert.deepEqual(errors,[]);
+  if(device==="mouse"){
+    report.stage=device+":filter-service";
+    if(reopened.q.direct)await page.locator("[data-calico-direct-toggle]").click();
+    await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA();return !q.direct&&Math.abs(q.camera.zoom-1.35)<1e-6;});
+    const restored=await read();
+    if(restored.q.selected[0]!==selection.actor)await tap(restored.q.actors.find(a=>a.id===selection.actor).screen);
+    await page.waitForFunction(id=>window.BCMCalicoLivingQA().selected[0]===id,selection.actor);
+    await tap((await read()).q.ducts.find(d=>d.index===0).filterScreen);
+    await page.waitForFunction(()=>window.BCMCalicoLivingQA().ducts.some(d=>d.index===0&&!d.filter.enabled&&d.filter.soot===0&&d.filterColor===0x59c7ee));
+    const serviced=await read(),f=serviced.q.ducts[0].filter;
+    assert.equal(f.load,reopened.q.ducts[0].filter.captured.CO2);
+    assert.ok(f.load<reopened.q.ducts[0].filter.load);
+    assert.deepEqual(serviced.valves,[false,false]);assert.deepEqual(serviced.hatches,[false,false]);
+    await page.screenshot({path:fileURLToPath(new URL(device+"-purge.png",out))});
+    assert.deepEqual(errors,[]);
+  }
   report.devices.push({device,directProof:report.directProof,actor:selection.actor,path:selection.length,pressureBefore:before.pressure,pressureAfter:after.pressure,flow:after.q.ducts[0].flow,fanStates,closed:true,reopened:true,errors});await page.close();activePage=null;activeShip=null;
  }
  report.status="PASS";report.stage="complete";

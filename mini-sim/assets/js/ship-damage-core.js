@@ -495,6 +495,18 @@
     if(!Number.isInteger(index)||typeof enabled!=="boolean"||!state.ducts[index])return false;
     state.ducts[index].filter.enabled=enabled;dirty=true;save();return true;
   }
+  // A crew service action on an isolated cartridge vents contaminants
+  // overboard. Keep the separate CO2 fraction for the hydroponics feed.
+  function purgeDuctFilter(index){
+    const d=state.ducts[index];
+    if(!Number.isInteger(index)||!d||d.open||d.fan!==0||d.filter.enabled||systemPower("life")<=0)return 0;
+    const f=d.filter,removed=f.soot+f.captured.CO+f.captured.CH4;
+    if(removed>0){
+      f.soot=f.captured.CO=f.captured.CH4=0;
+      dirty=true;save();
+    }
+    return removed;
+  }
   function ductFilterStatus(index){
     const f=state.ducts[index]?.filter;if(!f)return null;
     const load=filterLoad(f),remaining=Math.max(0,DUCT_FILTER_CAP-load);
@@ -894,7 +906,7 @@
     ship: function () { return state; },
     hit: hit,
     step: step,
-    setBulkhead,toggleBulkhead,setVent,setDuct,setDuctFan,ductFanPower,setDuctFilter,ductFilterStatus,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
+    setBulkhead,toggleBulkhead,setVent,setDuct,setDuctFan,ductFanPower,setDuctFilter,purgeDuctFilter,ductFilterStatus,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
     breakerStatus,resetBreaker,systemPower,
     douse: douse,
     SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, setRoomGas, photosynthesize, waterVapor, evaporateWater, condenseWater,

@@ -1334,7 +1334,7 @@
         }
       }
       const rackAt=c=>grid.sites.find(s=>s.type==="rack"&&s.status==="built"&&s.cell.x===c.x&&s.cell.y===c.y);
-      if(!transport)transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c),storage:c=>!!rackAt(c),damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId),onHatch:({index,open,pressure})=>{status.textContent="Переборка "+(index+1)+(open?" открыта":" закрыта")+(open&&pressure>25?" · ДЕКОМПРЕССИЯ "+Math.round(pressure)+" kPa":"");},onDuct:({index,open,pressure})=>{status.textContent="Клапан "+(index+1)+(open?" открыт":" закрыт")+(open?" · ΔP "+Math.round(pressure)+" kPa":"");},onDuctFan:({index,direction,power})=>{status.textContent="Вентилятор "+(index+1)+" · "+(direction===0?"стоп":(direction>0?"к корме":"к носу")+(power?" · "+Math.round(power*100)+"%":" · нет тяги"));},onDuctFilter:({index,enabled,load,capacity,operating})=>{status.textContent="Фильтр газа и дыма "+(index+1)+" · "+(enabled?(operating?"очистка":"ожидание / насыщен"):"обход")+" · "+Math.round(load/capacity*100)+"% заполнения";},anchored:c=>grid.sites.some(s=>s.cells.some(p=>p.x===c.x&&p.y===c.y))});
+      if(!transport)transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c),storage:c=>!!rackAt(c),damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId),onHatch:({index,open,pressure})=>{status.textContent="Переборка "+(index+1)+(open?" открыта":" закрыта")+(open&&pressure>25?" · ДЕКОМПРЕССИЯ "+Math.round(pressure)+" kPa":"");},onDuct:({index,open,pressure})=>{status.textContent="Клапан "+(index+1)+(open?" открыт":" закрыт")+(open?" · ΔP "+Math.round(pressure)+" kPa":"");},onDuctFan:({index,direction,power})=>{status.textContent="Вентилятор "+(index+1)+" · "+(direction===0?"стоп":(direction>0?"к корме":"к носу")+(power?" · "+Math.round(power*100)+"%":" · нет тяги"));},onDuctFilter:({index,enabled,load,capacity,operating,removed})=>{status.textContent="Фильтр газа и дыма "+(index+1)+" · "+(removed?"Сброс за борт · CO₂ сохранён":enabled?(operating?"очистка":"ожидание / насыщен"):"обход")+" · "+Math.round(load/capacity*100)+"% заполнения";},anchored:c=>grid.sites.some(s=>s.cells.some(p=>p.x===c.x&&p.y===c.y))});
       if(!construction)construction=live.createConstruction(grid,items,transport,saveItems,{damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId)});
       function showStock(){
         const text=Object.entries(transport.stock()).map(([k,n])=>names[k]+": "+n).join(" · ");if(inventory.textContent!==text)inventory.textContent=text;
@@ -2254,7 +2254,7 @@
               gauge.scale.x=Math.max(.08,f.load/f.capacity);
               gauge.material=f.load/f.capacity>.85?filterFullMat:filterWaitMat;
             }
-            gate.filter.material=!f?.enabled?filterOffMat:f.remaining<=1e-9?filterFullMat:f.operating?filterActiveMat:filterWaitMat;
+            gate.filter.material=!f?.enabled?(f?.captured.CO2>0&&f.soot===0&&f.captured.CO===0&&f.captured.CH4===0?fanOnMat:filterOffMat):f.remaining<=1e-9?filterFullMat:f.operating?filterActiveMat:filterWaitMat;
             const flow=duct?.flow||0;
             const arrow=deck.pressureArrow(flow,!!duct?.open,gate.dx,gate.dy,gate.orientation);
             gate.flowArrow.visible=arrow.visible;

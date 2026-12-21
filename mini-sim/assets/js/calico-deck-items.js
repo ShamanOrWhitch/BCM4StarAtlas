@@ -272,7 +272,10 @@
         const damage=options.damage?.(),filter=damage?.ductFilterStatus?.(task.index);
         if(a.carrying||damage?.ship?.()!==task.ship||!filter||filter.enabled!==task.previous||
           damage.crewSurvival?.(a.id)?.incapacitated)return false;
-        if(damage.setDuctFilter(task.index,task.enabled))options.onDuctFilter?.({actor:a,index:task.index,...damage.ductFilterStatus(task.index)});
+        if(damage.setDuctFilter(task.index,task.enabled)){
+          const removed=task.enabled?0:damage.purgeDuctFilter?.(task.index)||0;
+          options.onDuctFilter?.({actor:a,index:task.index,removed,...damage.ductFilterStatus(task.index)});
+        }
         return false;
       }
       if(task.kind==="fan"){
