@@ -13,12 +13,16 @@ const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL|
 try{
   const page=await browser.newPage({viewport:{width:1280,height:820}});
   const errors=[];page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(60000);
-  await page.addInitScript(()=>{
+  const pair=process.env.BCM_QA_BUILD_PAIR==="1";
+  await page.addInitScript(pair=>{
     const pad={index:0,connected:false,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
-    navigator.getGamepads=()=>pad.connected?[pad]:[];
+    const first={...pad,index:0,connected:true,buttons:pad.buttons.map(b=>({...b}))};
+    if(pair)pad.index=1;
+    navigator.getGamepads=()=>pad.connected?(pair?[first,pad]:[pad]):[];
     window.__deckPad=(index,on)=>{pad.connected=true;pad.buttons[index]={pressed:on,value:Number(on)};};
-  });
+  },pair);
   await page.goto(url.href);
+  if(pair)await page.evaluate(()=>{window.BCMMiniSimSession.mode="multi";});
   await page.locator('[data-calico-entry="start"]').click();
   await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.actors.length>=2);
   await page.locator("[data-calico-living-canvas]").click({position:{x:40,y:40}});
@@ -34,7 +38,13 @@ try{
       hint:document.querySelector(".calico-build-menu [data-calico-build-hint]")?.textContent||""};
   });
   await page.evaluate(()=>window.__deckPad(0,false));await frames(6);
+  const before=await page.evaluate(()=>window.BCMCalicoLivingQA().selected);
   await tapPad(3);
+  if(pair){
+    const roles=await page.evaluate(()=>window.BCMCalicoLivingQA().selected);
+    assert.equal(roles[0],before[0]);
+    assert.ok(roles[1]&&roles[0]!==roles[1],"First P2 Y assigns a builder: "+JSON.stringify(roles));
+  }
   await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.buildMenuOpen);
   let s=await menuState();
   assert.equal(s.types.length,6);

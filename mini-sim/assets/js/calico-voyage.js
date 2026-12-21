@@ -1616,6 +1616,7 @@
       function toggleBuild(slot){
         if(eva)return;
         if(ownsBuild(1-slot))return;
+        if(slot===1&&!assignPadCrew(slot)){status.textContent="Стройка · выбери свободного Crew";return;}
         clearPlan();
         // Building stays in hero mode: the blueprint stands in front of the hero (owner 17.12, no cursor on a pad).
         if(!buildMenu.hidden){buildMenu.hidden=true;buildType=null;canvas.focus({preventScroll:true});return;}
@@ -2024,10 +2025,9 @@
         repairOrder={actor,index,allowHealthy,padIndex};status.textContent="Crew → "+deck.HOLD_SECTIONS[index].ru+(hazard.damaged?" · ремонт":" · трюм");
         return true;
       }
-      function requestPadHold(slot,pad,x,y){
-        if(held||viewTurn||eva)return false;
+      function assignPadCrew(slot){
         let actor=actors.find(a=>a.id===selected[slot]);
-        // X can be the second controller's first input. Never borrow the other player's hero.
+        // X or Y can be the second controller's first input. Never borrow the other player's hero.
         if(!actor&&slot===1){
           const damage=window.BCMCalicoVoyageHost?.damage(session.shipId);
           actor=actors.find(a=>a.id!==selected[0]&&!a.moving&&!a.restingBunk&&!a.carrying&&
@@ -2035,6 +2035,11 @@
             !damage?.crewSurvival?.(a.id)?.incapacitated&&!damage?.isCrewSurvivalClaimed?.(a.id));
           if(actor)selected[slot]=actor.id;
         }
+        return actor;
+      }
+      function requestPadHold(slot,pad,x,y){
+        if(held||viewTurn||eva)return false;
+        const actor=assignPadCrew(slot);
         if(!actor){status.textContent="Трюм · выбери свободного Crew";return false;}
         if(direct)return actor&&requestRepair(deck.compartment(actor.cell),slot,true,pad.index);
         ray.setFromCamera(new T.Vector2(x*2-1,1-y*2),camera);
@@ -2358,7 +2363,7 @@
         if(ownsBuild(1)&&!partnerPad&&(!pad||primarySlot!==1))closeBuild();
         const buildDown=!!pad?.buttons[3]?.pressed,partnerBuildDown=!!partnerPad?.buttons[3]?.pressed;
         if(buildDown&&!yPressed)toggleBuild(primarySlot);
-        else if(partnerBuildDown&&!partnerBuildPressed&&selected[1])toggleBuild(1);
+        else if(partnerBuildDown&&!partnerBuildPressed)toggleBuild(1);
         yPressed=buildDown;partnerBuildPressed=partnerBuildDown;
         const buildPad=buildSlot===primarySlot?pad:partnerPad;
         // The menu is a 2-column grid: up/down jump a row, left/right step.

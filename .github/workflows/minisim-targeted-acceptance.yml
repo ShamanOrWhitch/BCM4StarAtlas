@@ -182,6 +182,9 @@ jobs:
           - name: calico-hold-cargo-gamepad
             child: scripts/calico-hold-cargo-probe.mjs
             cargo_device: gamepad
+          - name: calico-build-menu-two-gamepads
+            child: scripts/calico-build-menu-pad-probe.mjs
+            build_pair: '1'
           - name: calico-build-menu-gamepad
             child: scripts/calico-build-menu-pad-probe.mjs
           - name: calico-bunk-touch-and-gamepad
@@ -241,6 +244,7 @@ jobs:
           BCM_QA_DUCT_DEVICE: ${{ matrix.duct_device || 'all' }}
           BCM_QA_REPAIR_DEVICE: ${{ matrix.repair_device || 'all' }}
           BCM_QA_CARGO_DEVICE: ${{ matrix.cargo_device || 'all' }}
+          BCM_QA_BUILD_PAIR: ${{ matrix.build_pair || '0' }}
           BCM_QA_BUNK_DEVICE: ${{ matrix.bunk_device || '' }}
           BCM_QA_HOLD_ASSEMBLY: ${{ matrix.hold_assembly || '0' }}
           BCM_QA_ENTRY_DEVICE: ${{ matrix.entry_device || 'mouse' }}
