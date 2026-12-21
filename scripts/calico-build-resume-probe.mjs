@@ -78,6 +78,26 @@ try{
   await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA();return !q.actors.find(a=>a.id===q.selected[0]).moving;});
   s=await qa();assert.equal(s.job?.phase??null,null,"stick cancels the build: "+JSON.stringify(s.job));
   await page.screenshot({path:out+"/01-interrupted.png"});
+  if(process.env.BCM_QA_HOLD_ASSEMBLY==="1"){
+    const progress=await page.evaluate(()=>window.BCMCalicoLivingQA().sites[0].visualProgress);
+    assert.ok(progress>0 && progress<1);
+    await tapPad(2);
+    await page.waitForFunction(()=>document.querySelector("#bcm-hull-dive")?._sideObjects?.some(o=>o.name==="hold-build:rack"));
+    const parts=await page.evaluate(()=>{
+      const rack=document.querySelector("#bcm-hull-dive")._sideObjects.find(o=>o.name==="hold-build:rack");
+      const box=new window.THREE.Box3().setFromObject(rack),parts=[];
+      rack.traverse(o=>{
+        if(!o.isMesh)return;
+        const plane=o.material.clippingPlanes?.[0];
+        if(plane)parts.push({direction:plane.normal.y,cut:(-plane.constant/plane.normal.y-box.min.y)/(box.max.y-box.min.y)});
+      });
+      return parts;
+    });
+    for(const sign of [-1,1])assert.ok(parts.some(p=>p.direction===sign&&Math.abs(p.cut-progress)<.001),"Hold must preserve the deck assembly cut: "+JSON.stringify({progress,parts:parts.slice(0,2)}));
+    await page.screenshot({path:out+"/01-hold-assembly.png"});
+    assert.deepEqual(errors,[]);
+    console.log("PASS hold assembly",progress,parts.length);
+  }else{
   // Come back next to the blueprint and let go of the stick.
   await step(-away[0],-away[1]);
   await page.waitForFunction(()=>window.BCMCalicoLivingQA().sites[0].status==="built",null,{timeout:30000}).catch(()=>{});
@@ -148,4 +168,5 @@ try{
   await page.screenshot({path:out+"/05-rack-restored.png"});
   assert.deepEqual(errors,[]);
   console.log("PASS build resume: interrupted at",stopped.toFixed(2),"s, finished after the hero came back");
+  }
 }finally{await browser.close();}

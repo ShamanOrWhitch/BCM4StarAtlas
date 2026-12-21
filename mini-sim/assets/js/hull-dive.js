@@ -1260,7 +1260,7 @@
         const gl=new THREE.GLTFLoader(),cache=new Map(),scale=1.42/1.78;
         const model=url=>{if(!cache.has(url))cache.set(url,gl.loadAsync(url).then(g=>g.scene));return cache.get(url);};
         const sideObjects=[];
-        const place=(url,x,z,name,{height=null,ghost=false,lit=false,side=null}={})=>model(url).then(src=>{if(closed)return;
+        const place=(url,x,z,name,{height=null,ghost=false,fraction=0,lit=false,side=null}={})=>model(url).then(src=>{if(closed)return;
           if(closed)return;
           const body=src.clone(true),box=new THREE.Box3().setFromObject(body),size=box.getSize(new THREE.Vector3()),mid=box.getCenter(new THREE.Vector3());
           body.position.set(-mid.x,-box.min.y,-mid.z);
@@ -1269,7 +1269,29 @@
           g.position.set(Math.max(-6.2,Math.min(6.2,x)),floor,z);
           // The hold is lit for its own cabin; Crew models get a self-light so race and clothes read, not a black silhouette.
           if(lit)g.traverse(o=>{if(o.isMesh&&o.material){o.material=o.material.clone();if(o.material.emissive){o.material.emissive.copy(o.material.color||new THREE.Color(0xffffff)).multiplyScalar(.3);if(o.material.map)o.material.emissiveMap=o.material.map;}}});
-          if(ghost)g.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=true;o.material.opacity=.38;o.material.depthWrite=false;o.material.color?.setHex(0x58bbd2);}});
+          if(ghost){
+            // Both halves share one transform and switch sides together.
+            const partial=fraction>0&&fraction<=1;
+            const cut=floor+size.y*g.scale.y*fraction;
+            const upper=new THREE.Plane(new THREE.Vector3(0,1,0),-cut);
+            if(partial){
+              renderer.localClippingEnabled=true;
+              const built=body.clone(true),lower=new THREE.Plane(new THREE.Vector3(0,-1,0),cut);
+              built.traverse(o=>{
+                if(!o.isMesh)return;
+                o.material=o.material.clone();
+                o.material.clippingPlanes=[lower];
+              });
+              g.add(built);
+            }
+            body.traverse(o=>{
+              if(!o.isMesh)return;
+              o.material=o.material.clone();
+              o.material.transparent=true;o.material.opacity=.38;o.material.depthWrite=false;
+              o.material.color?.setHex(0x58bbd2);
+              if(partial)o.material.clippingPlanes=[upper];
+            });
+          }
           g.userData.side=side;g.visible=!side||side===holdSide();sideObjects.push(g);
           scene.add(g);return g;
         }).catch(()=>{});
@@ -1285,7 +1307,7 @@
             if(kitSprites[p.system])kitSprites[p.system].visible=false;
           });
         }
-        for(const s of world.sites||[])place(s.url,s.x,.55,"hold-build:"+s.type,{ghost:s.status!=="built",side:s.side||null});
+        for(const s of world.sites||[])place(s.url,s.x,.55,"hold-build:"+s.type,{ghost:s.status!=="built",fraction:s.fraction,side:s.side||null});
         for(const c of world.crew||[])place(c.url,c.x,.75,"hold-crew:"+c.id,{height:1.42*(c.height||1.78)/1.78,lit:true,side:c.side||null});
         root._sideObjects=sideObjects;
         window.BCMHullDive.worldState=()=>({side:holdSide(),hero:!!players[0].model,props:(world.props||[]).length,sites:(world.sites||[]).length,crew:(world.crew||[]).length,
