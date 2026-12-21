@@ -184,6 +184,9 @@ jobs:
             child: scripts/calico-build-menu-pad-probe.mjs
           - name: calico-build-resume-gamepad
             child: scripts/calico-build-resume-probe.mjs
+          - name: calico-hold-assembly-gamepad
+            child: scripts/calico-build-resume-probe.mjs
+            hold_assembly: '1'
           - name: calico-entry-mouse
             child: scripts/calico-entry-return-probe.mjs
             entry_device: mouse
@@ -231,6 +234,7 @@ jobs:
           BCM_QA_DUCT_DEVICE: ${{ matrix.duct_device || 'all' }}
           BCM_QA_REPAIR_DEVICE: ${{ matrix.repair_device || 'all' }}
           BCM_QA_CARGO_DEVICE: ${{ matrix.cargo_device || 'all' }}
+          BCM_QA_HOLD_ASSEMBLY: ${{ matrix.hold_assembly || '0' }}
           BCM_QA_ENTRY_DEVICE: ${{ matrix.entry_device || 'mouse' }}
         run: node scripts/minisim-standalone-qa.mjs --transitions-only
       - name: Upload actual exact-SHA evidence
