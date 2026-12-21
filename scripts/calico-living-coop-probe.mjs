@@ -41,6 +41,15 @@ try {
   await page.waitForFunction(() => window.BCMCalicoLivingQA?.()?.actors.length >= 2);
 
   await page.screenshot({path:'.qa-artifacts/calico-coop/01-entry.png'});
+  const buffer = await page.locator('[data-calico-living-canvas]').evaluate(canvas => {
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    return {width: canvas.width, height: canvas.height, driver: info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL)};
+  });
+  console.log('[coop] buffer', buffer);
+  if (/SwiftShader|llvmpipe|Microsoft Basic Render Driver/i.test(buffer.driver)) {
+    assert.ok(buffer.width * buffer.height > 0 && buffer.width * buffer.height <= 832 * 468, 'Software deck pixel budget');
+  }
   const snapshot = () => page.evaluate(() => window.BCMCalicoLivingQA());
   const expectBothMoving = async (before, label) => {
     try {

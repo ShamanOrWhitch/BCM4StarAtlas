@@ -1134,7 +1134,9 @@
       let glbLoads=0;
       const loader=new T.GLTFLoader(),load=url=>{glbLoads++;return new Promise((resolve,reject)=>loader.load(url,resolve,undefined,reject));};
       const renderer=new T.WebGLRenderer({antialias:true,powerPreference:"low-power"});
-      renderer.setPixelRatio(Math.min(1.5,window.devicePixelRatio||1));renderer.localClippingEnabled=true;
+      const deckGL=renderer.getContext(),driverInfo=deckGL.getExtension("WEBGL_debug_renderer_info");
+      const softwareDeck=driverInfo&&/SwiftShader|llvmpipe|Microsoft Basic Render Driver/i.test(deckGL.getParameter(driverInfo.UNMASKED_RENDERER_WEBGL));
+      renderer.localClippingEnabled=true;
       if(T.sRGBEncoding!==undefined)renderer.outputEncoding=T.sRGBEncoding;
       const scene=new T.Scene();scene.background=new T.Color(0x101b25);
       const camera=new T.OrthographicCamera(-10,10,10,-10,.1,150);
@@ -2168,7 +2170,10 @@
         const w=viewport.clientWidth,h=viewport.clientHeight;if(!w||!h)return;
         const resized=w!==sw||h!==sh;
         if(resized){
-          sw=w;sh=h;staticQA=null;renderer.setSize(w,h,false);
+          sw=w;sh=h;staticQA=null;
+          // Keep input and crew projection in CSS pixels even on CPU rasterizers.
+          const ratio=Math.min(1.5,window.devicePixelRatio||1);
+          renderer.setDrawingBufferSize(w,h,softwareDeck?Math.min(ratio,Math.sqrt(832*468/(w*h))):ratio);
           const aspect=w/h,span=deck.livingCameraSpan(w,h,cellX*10,cellZ*deck.WALK_H);baseSpan=span;
           camera.left=-span*aspect;camera.right=span*aspect;camera.top=span;camera.bottom=-span;
           camera.position.set(originX+(deckView().x||0),deckY+deckView().y,originZ+deckView().z);camera.lookAt(originX,deckY,originZ);camera.updateProjectionMatrix();camera.updateMatrixWorld();
