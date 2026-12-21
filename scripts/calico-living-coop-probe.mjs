@@ -232,6 +232,16 @@ try {
   }, settled.selected[1]);
   await buildPad(0, false);
   checkpoint('joint orders');
+  // Observe inside the page so the screenshot and P1 input cannot hide a short build.
+  await page.evaluate(() => {
+    requestAnimationFrame(function observeBed() {
+      const bed = window.BCMCalicoLivingQA()?.sites.find(site => site.type === 'hydro_bed');
+      if (!bed || bed.status === 'built') return;
+      if (bed.assembly && bed.visualProgress > .1 && bed.visualProgress < .9) {
+        window.__bedSample = {id:bed.id, progress:bed.visualProgress, ghost:bed.ghost, ...bed.assembly};
+      } else requestAnimationFrame(observeBed);
+    });
+  });
   const working = await snapshot();
   assert.deepEqual(working.actors.find(actor => actor.id === otherCrew.id).cell, otherCrew.cell, 'P2 blueprint dispatch does not move P1');
   // Observe from the very frame of the press. A protocol round trip can miss a one-cell walk.
@@ -251,11 +261,18 @@ try {
   await page.evaluate(() => { navigator.getGamepads()[0].buttons[0] = {pressed: false, value: 0}; });
   await page.waitForFunction(() => window.BCMCalicoLivingQA()?.sites.some(site => site.type === 'hydro_bed' && site.status === 'built'), null, {timeout: 90000});
   assert.equal((await snapshot()).stock.scrap, building.stock.scrap - 3);
+  const sample = await page.evaluate(() => window.__bedSample);
+  assert.ok(sample?.ghost && sample.scaleY === 1 && Math.abs(sample.fraction - sample.progress) < 1e-5,
+    'P2 hydroponics must assemble at full scale below the blueprint: ' + JSON.stringify(sample));
+  console.log('[coop] hydroponics', sample);
   checkpoint('reload');
   await page.reload({waitUntil: 'domcontentloaded'});
   await page.evaluate(() => { window.BCMMiniSimSession.mode = 'multi'; });
   await page.locator('[data-calico-entry="start"]').click();
   await page.waitForFunction(() => window.BCMCalicoLivingQA?.()?.actors.length >= 2);
+  await page.waitForFunction(id => window.BCMCalicoLivingQA()?.sites.some(site =>
+    site.id === id && site.type === 'hydro_bed' && !site.ghost &&
+    site.assembly?.scaleY === 1 && site.assembly.fraction === 1), sample.id);
   const restored = await snapshot();
   assert.deepEqual(restored.selected, settled.selected, 'Reloading and reboarding the same ship restores both local crew assignments');
   assert.ok(restored.sites.some(site => site.type === 'hydro_bed' && site.status === 'built'), 'The same completed build is still on the deck');
