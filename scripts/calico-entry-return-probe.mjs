@@ -78,14 +78,34 @@ try{
  if(gamepad)await press(1);else if(phone)await tap(page.locator("[data-tactical-toggle]"));else await page.keyboard.press("m");
  await page.waitForFunction(()=>!window.BCMiniSimAPI.getTacticalState().active);
  report.stage="cockpit-hold";
- if(gamepad)await press(11);else if(phone)await tap(page.locator(".bcm-warp-hull-enter"));else await page.keyboard.press("u");
+ const boardHold=async()=>{if(gamepad)await press(11);else if(phone)await tap(page.locator(".bcm-warp-hull-enter"));else await page.keyboard.press("u");};
+ await boardHold();
  await page.locator("#bcm-hull-dive canvas").waitFor();await shot("07-hold-from-cockpit");
  assert.ok(await page.evaluate(()=>{const hold=document.querySelector("#bcm-hull-dive"),fs=document.fullscreenElement;return !fs||fs.contains(hold);}),"hold must share fullscreen input ownership");
  if(!gamepad)assert.ok(await page.locator("[data-hull-exit]").evaluate(b=>{const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return b.contains(hit);}),"visible hold exit must be hit-testable");
  assert.ok(await page.evaluate(()=>window.BCMiniSimAPI.getRuntime().ship===window.__entryShip&&window.BCMShipDamage.ship()===window.__entryDamage));
- if(gamepad)await press(11);else await tap(page.locator("[data-hull-exit]"));
+ const exitHold=async()=>{if(gamepad)await press(11);else await tap(page.locator("[data-hull-exit]"));};
+ if(gamepad)await press(4);else if(phone)await tap(page.locator('[data-hull-control="helm"]'));else await page.keyboard.press("x");
+ await page.waitForFunction(()=>window.BCMHullDive.crew()[0].holds===null);
+ if(!phone){
+  if(gamepad)await page.evaluate(()=>window.__entryPad.axes[0]=1);else await page.keyboard.down("d");
+  await page.waitForFunction(()=>window.BCMHullDive.crew()[0].x>-4.1);
+  if(gamepad)await page.evaluate(()=>window.__entryPad.axes[0]=0);else await page.keyboard.up("d");
+  await padFrames();
+ }
+ const position=await page.evaluate(()=>window.BCMHullDive.crew()[0].x);
+ await shot("07b-helm-free");
+ await exitHold();
  await page.waitForFunction(()=>!document.querySelector("#bcm-hull-dive")&&window.BCMiniSimAPI.getRuntime().running);
  await shot("08-cockpit-return");assert.deepEqual(errors,[]);
+ report.stage="hold-resume";
+ if(gamepad)await page.waitForFunction(()=>!window.BCMHullDive.closedByPadRecently());
+ await boardHold();await page.locator("#bcm-hull-dive canvas").waitFor();await padFrames();
+ const returned=await page.evaluate(()=>window.BCMHullDive.crew()[0]);
+ assert.equal(returned.holds,null);assert.ok(Math.abs(returned.x-position)<.05,"crew returned to work position");
+ await shot("09-hold-resume");await exitHold();
+ await page.waitForFunction(()=>!document.querySelector("#bcm-hull-dive")&&window.BCMiniSimAPI.getRuntime().ship===window.__entryShip);
+ assert.deepEqual(errors,[]);
  report.devices.push({device,map,strategy,errors});report.status="PASS";report.stage="complete";
 }catch(error){report.failure=String(error.stack||error);if(page){report.diagnostics=await page.evaluate(()=>({warp:window.BCMDeepSpaceWarpState?.(),tactical:window.BCMiniSimAPI?.getTacticalState?.(),fullscreen:document.fullscreenElement?.className,holdParent:document.querySelector("#bcm-hull-dive")?.parentNode?.className})).catch(()=>null);await page.screenshot({path:fileURLToPath(new URL("failure.png",out))}).catch(()=>{});}}
 finally{await browser.close();await writeFile(new URL("report.json",out),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(report.status!=="PASS")process.exitCode=1;}

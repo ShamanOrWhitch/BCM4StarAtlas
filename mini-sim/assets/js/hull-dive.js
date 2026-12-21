@@ -192,6 +192,8 @@
   // The open hold's own finish, so the Warp (a map, a landing) and Tower can close it (owner 30.11.2026: Tower's
   // controls died under a hold left open after a landing).
   let activeFinish = null;
+  // A trip to the cockpit releases the posts. Remember feet, never control inputs.
+  const holdLocations=new WeakMap();
   let padClosedAt = -1e9;
   function close() {
     if (activeFinish) { activeFinish(); return true; }
@@ -346,6 +348,12 @@
       const crewCore=window.BCMCrewCore;
       player.bodyHeight=1.42*(crewCore?.crewSize(crewCore.readCrewProfile(player.crew).species)||1);
     }
+    const vessel=fromCalico?null:window.BCMiniSimAPI?.getRuntime?.()?.ship;
+    const location=vessel&&holdLocations.get(vessel);
+    const seats=JSON.stringify(players.map(p=>[p.crew?.mint,p.crew?.shipSeat,p.name]));
+    const resumeWalk=location&&location.seats===seats&&location.ship===survivalShip&&
+      location.damage===core()?.ship?.()&&!players.some(p=>p.survival?.read()?.incapacitated);
+    if(resumeWalk)players.forEach((p,i)=>Object.assign(p,location.feet[i]));
     if (crewEl) {
       crewEl.textContent = "P" + players.map((_, index) => index + 1).join(" / P");
       crewEl.title = players.map((player) => player.name).join(" / ");
@@ -379,6 +387,13 @@
       let outgoing=null;
       if(transition&&renderer){root._paint?.();outgoing=transition.capture(renderer.domElement);}
       closed = true;if(globalThis.BCMHoldSide?.side===holdSide)globalThis.BCMHoldSide=null;
+      if(vessel&&typeof vessel==="object"){
+        holdLocations.delete(vessel);
+        if(helmOwner<0&&players.every(p=>!p.recovering&&!p.survival?.read()?.incapacitated)){
+          holdLocations.set(vessel,{seats,ship:survivalShip,damage:core()?.ship?.(),
+            feet:players.map(({x,y,facing})=>({x,y,facing}))});
+        }
+      }
       stopExitHint?.();
       players.forEach(player=>player.survival?.release());
       core()?.save?.();
@@ -552,6 +567,11 @@
     // X releases/reclaims it; the helm icon and gamepad LB use the same handoff.
     let helmOwner = 0;
     if(fromCalico)helmOwner=-1;
+    if(resumeWalk){
+      helmOwner=-1;
+      window.BCMHullHelmState={engaged:false,thrust:0,yaw:0};
+      notifyStatus(say("Снова в трюме · штурвал свободен","Back in the hold · helm free"),2400);
+    }
     // Owner 30.11.2026: "отдельный пост на корабле для оружия, для управления и для щитов, чтобы персонажи внутри
     // трюма сами выбирали". A crew member takes a post with X at it and leaves it with X; while at a post the
     // movement controls work the post: the gunner aims, the shields crew chooses the compartment to cover.
@@ -755,6 +775,7 @@
     }
     let pilotMode = true;
     if(fromCalico)pilotMode=false;
+    if(resumeWalk)pilotMode=false;
     let helmToggleWasDown = [false, false];
     let enginePower = 0;
     let flightHeading = 0;
