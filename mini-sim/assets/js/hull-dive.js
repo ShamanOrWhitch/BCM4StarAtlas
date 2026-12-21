@@ -309,6 +309,11 @@
     const exitButton = root.querySelector("[data-hull-exit]");
     const device = window.BCMInputDevice;
     let resizeCabinView = null, updateCabinFocus=null;
+    function controlHint(text,index=0){
+      const kind=root.dataset.hullInput;
+      const buttons=kind==="pad"?["LB","A","B"]:kind==="touch"?["⌖","✚","◐"]:["X",index===1?".":"F",index===1?"Shift":"E"];
+      return text.replaceAll("{post}",buttons[0]).replaceAll("{repair}",buttons[1]).replaceAll("{pump}",buttons[2]);
+    }
     function updateExitHint() {
       const prefix = fromCalico?say("НАЗАД НА ПАЛУБУ","BACK TO DECK"):say("НАЗАД В ПОЛЁТ", "BACK TO FLIGHT");
       const kind = device?.kind ?? (window.matchMedia?.("(pointer: coarse)").matches ? "touch" : "pointer");
@@ -561,7 +566,7 @@
     let shotCooldown = 0;
     const reloadProgress = [0, 0];
     const reloadHeld = [false, false];
-    let actionStatus = "";
+    let actionStatus = "",hintSeat=0;
     let actionStatusUntil = 0;
     // Crew 1 starts at the helm. Ownership can move to any Crew at the helm station.
     // X releases/reclaims it; the helm icon and gamepad LB use the same handoff.
@@ -734,7 +739,7 @@
       if (helmOwner === index) {
         helmOwner = -1;
         pilotMode = false;
-        notifyStatus(say("Штурвал свободен. Можно откачивать воду и ремонтировать корпус.", "Helm released. Crew can pump water and repair the hull."), 2800);
+        notifyStatus(say("Штурвал свободен · {repair} ремонт · {pump} насос", "Helm free · {repair} repair · {pump} pump"), 2800);
         return true;
       }
       const held = postOf(index);
@@ -1697,12 +1702,12 @@
       }
       // The gun post: the shot leaves the ship outside too, as strong as the gun system is (IDEA-032).
       if (window.BCMShipDamage && postOf(players.indexOf(player)) !== "gun") {
-        notifyStatus(say("Займи орудие: подойди и нажми X", "Take the gun: go to it and press X"), 1800);
+        notifyStatus(say("Займи орудие · нажми {post}", "Take the gun · press {post}"), 1800);
         return;
       }
       const gunPower = window.BCMShipDamage && window.BCMShipDamage.postPower ? window.BCMShipDamage.postPower("gun") : 1;
       if (gunPower <= 0.15) {
-        notifyStatus(say("Орудие не стреляет: почини его (F у орудия) или дай воздух отсеку", "The gun is out: repair it (F at the gun) or get air into the compartment"), 2200);
+        notifyStatus(say("Орудие не стреляет: почини его ({repair} у орудия) или дай воздух отсеку", "The gun is out: repair it ({repair} at the gun) or get air into the compartment"), 2200);
         return;
       }
       // The exterior simulation owns hits; a missed shot never destroys a fake rock inside the hold.
@@ -1862,6 +1867,7 @@
       if (toggleRequester >= 0) helmTogglePending = true;
       if (helmTogglePending) {
         const requestIndex = toggleRequester >= 0 ? toggleRequester : (helmToggleRequestedBy >= 0 ? helmToggleRequestedBy : 0);
+        hintSeat=requestIndex;
         takePost(requestIndex);
         helmTogglePending = false;
         helmToggleRequestedBy = -1;
@@ -2027,7 +2033,7 @@
         status.textContent = say("Корпус ", "Hull ") + Math.round(fx.hull) + "%. " + (w.breach > 0
           ? say("Пробоина: ", "Breach: ") + w.name + say(" — подойди и держи ремонт.", " — go to it and hold repair.")
           : say("Повреждено: ", "Damaged: ") + w.name + " " + Math.round(w.condition) + "%.")
-          + (helmOwner >= 0 && players.length < 2 ? say(" Сначала отпусти штурвал (X).", " Release the helm first (X).") : "");
+          + (helmOwner >= 0 && players.length < 2 ? say(" Сначала отпусти штурвал ({post}).", " Release the helm first ({post}).") : "");
       } else {
         status.textContent = say("Корабль цел. Toolkits: ", "The ship is whole. Toolkits: ") + kits;
       }
@@ -2161,6 +2167,7 @@
       // The old training seam in the middle is gone (IDEA-045): breaches are on the plates now.
       if (breach) breach.visible = false;
       if (!mending.length && now < actionStatusUntil && actionStatus) status.textContent = actionStatus;
+      if(status.textContent.includes("{"))status.textContent=controlHint(status.textContent,hintSeat);
       if (root._paint) root._paint();
       frame = requestAnimationFrame(tick);
     }

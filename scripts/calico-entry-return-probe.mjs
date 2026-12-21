@@ -87,6 +87,10 @@ try{
  const exitHold=async()=>{if(gamepad)await press(11);else await tap(page.locator("[data-hull-exit]"));};
  if(gamepad)await press(4);else if(phone)await tap(page.locator('[data-hull-control="helm"]'));else await page.keyboard.press("x");
  await page.waitForFunction(()=>window.BCMHullDive.crew()[0].holds===null);
+ if(gamepad){
+  await page.waitForFunction(()=>document.querySelector("[data-hull-status]")?.textContent.includes("· A ")&&document.querySelector("[data-hull-status]").textContent.includes("· B "));
+  await shot("07a-pad-repair-hint");
+ }
  if(!phone){
   if(gamepad)await page.evaluate(()=>window.__entryPad.axes[0]=1);else await page.keyboard.down("d");
   await page.waitForFunction(()=>window.BCMHullDive.crew()[0].x>-4.1);
