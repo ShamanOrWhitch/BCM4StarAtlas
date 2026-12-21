@@ -1526,7 +1526,7 @@
         if(direct&&!selected[0])selected[0]=actors.find(a=>a.id!==selected[1])?.id??null;
         // First screen = the hero walking (DESIGN_HOLD_CALICO §0): the camera follows from the first frame, not after the first step.
         if(direct)followId=selected[0]||null;
-        hint.textContent=direct?"WASD / стрелки / стик / крестовина — ходьба. Пробел / A — взять или положить груз, в том числе на стеллаж перед собой. Q/E — повернуть, колесо — ближе, тяни — сдвиг. R3 — колония.":"Стик — курсор, A — приказ, B — отмена. LB/RB — повернуть, LT/RT — зум, правый стик — сдвиг. R3 — герой.";
+        hint.textContent=direct?"WASD / стрелки / стик / крестовина — ходьба. Пробел / A — грядка, груз или стеллаж перед собой. Q/E — повернуть, колесо — ближе, тяни — сдвиг. R3 — колония.":"Стик — курсор, A — приказ, B — отмена. LB/RB — повернуть, LT/RT — зум, правый стик — сдвиг. R3 — герой.";
       }
       setDirect(true);controlButton.onclick=()=>{setDirect(!direct);canvas.focus({preventScroll:true});};
       function keyDown(e){
@@ -1607,7 +1607,7 @@
         touchPad.append(b);
       }
       const touchAction=document.createElement("button");touchAction.type="button";touchAction.dataset.calicoHeroAction="";
-      touchAction.textContent="A";touchAction.setAttribute("aria-label","Действие героя: отдых, взять, поставить");
+      touchAction.textContent="A";touchAction.setAttribute("aria-label","Действие героя: грядка, отдых, взять, поставить");
       touchAction.onclick=()=>{if(valid()&&!held&&!viewTurn&&direct)heroAct();};touchPad.append(touchAction);
       function keyboardAxis(){return [Number(keys.has("KeyD")||keys.has("ArrowRight"))-Number(keys.has("KeyA")||keys.has("ArrowLeft")),Number(keys.has("KeyS")||keys.has("ArrowDown"))-Number(keys.has("KeyW")||keys.has("ArrowUp"))];}
       const buildHint=document.createElement("p");buildHint.dataset.calicoBuildHint="";
@@ -2270,6 +2270,13 @@
               syncCargo(true);
               status.textContent=heldItem?"Стеллаж · "+names[heldItem.type]:"В руках · "+names[a.carrying.type];
             }else status.textContent=heldItem?"Стеллаж занят или недоступен":"Стеллаж пуст или недоступен";
+            return true;
+          }
+          const beds=grid.sites.filter(s=>s.type==="hydro_bed"&&s.status==="built"&&
+            s.cells.some(c=>Math.abs(c.x-a.cell.x)+Math.abs(c.y-a.cell.y)===1&&transport.canCross(a.cell,c)));
+          const bed=beds.find(s=>s.cells.some(c=>cellEqual(c,fc)))||(beds.length===1&&!a.carrying?beds[0]:null);
+          if(bed&&(!a.carrying||a.carrying.id.startsWith(bed.id+":food:")||(a.carrying.type==="water"&&bed.crop&&!bed.crop.watered))){
+            status.textContent=construction.activate(a,bed)?"Грядка · посадка, полив и сбор":"Грядка уже занята";
             return true;
           }
           const pump=props.find(p=>p.system==="pump"&&Math.abs(p.x-a.cell.x)+Math.abs(p.y-a.cell.y)<=1);

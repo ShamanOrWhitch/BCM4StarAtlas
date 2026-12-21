@@ -146,8 +146,15 @@ try{
     await page.screenshot({path:".qa-artifacts/calico-living-deck/C3-"+(phone?"phone":"desktop")+"-built.png"});
     assert.equal(built.stock.scrap,before.stock.scrap-3);
     assert.equal(built.stock.water,before.stock.water);assert.equal(built.stock.food,before.stock.food);
-    await tap(built.sites.find(s=>s.id===site.id).screen);
+    if(phone)await tap(built.sites.find(s=>s.id===site.id).screen);
+    else{
+      await mode.click();
+      await page.waitForFunction(()=>window.BCMCalicoLivingQA().direct);
+      await page.screenshot({path:".qa-artifacts/calico-living-deck/C4-00-hero.png"});
+      await page.evaluate(()=>window.__deckPad(0,true));
+    }
     await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.crop&&!s.crop.watered&&s.crop.elapsed===0),site.id);
+    if(!phone)await page.evaluate(()=>window.__deckPad(0,false));
     const cropPrefix=".qa-artifacts/calico-living-deck/C4-"+(phone?"phone":"desktop");
     await page.screenshot({path:cropPrefix+"-01-planted.png"});
     await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.items.some(i=>i.type==="water"&&i.carriedBy&&i.attachedTo==="physical-cargo:"+i.carriedBy));

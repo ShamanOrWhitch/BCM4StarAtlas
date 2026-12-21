@@ -75,7 +75,9 @@
         worker:worker?{id:worker.id,cell:{x:worker.cell.x,y:worker.cell.y},phase:jobs.get(worker.id).phase}:null};
     }
     function start(a,s,kind){
-      if(!grid.crew.includes(a)||a.carrying||a.moving||transport.task(a)||jobs.has(a.id)||!grid.sites.includes(s)||[...jobs.values()].some(j=>j.site===s))return false;
+      const resuming=kind==="crop"&&a?.carrying&&(a.carrying.id.startsWith(s.id+":food:")||
+        (a.carrying.type==="water"&&s.crop&&!s.crop.watered));
+      if(!grid.crew.includes(a)||(a.carrying&&!resuming)||a.moving||transport.task(a)||jobs.has(a.id)||!grid.sites.includes(s)||[...jobs.values()].some(j=>j.site===s))return false;
       // A cancelled or restored crop order can leave its harvested crate
       // on deck. Finish that physical delivery before planting another crop.
       const pending=kind==="crop"&&items.find(i=>i.type==="food"&&i.id.startsWith(s.id+":food:")&&
@@ -170,7 +172,14 @@
       if(j.harvestId){
         const food=items.find(i=>i.id===j.harvestId);
         if(!food){jobs.delete(a.id);return;}
-        if(a.carrying===food){j.phase="deliver-food";if(!transport.orderDelivery(a,D.roomCell("cargo")))j.reason="supply-cell";return;}
+        if(a.carrying===food){
+          j.phase="deliver-food";
+          const racks=grid.sites.filter(r=>r.status==="built"&&r.type==="rack"&&D.walkCell(r.cell.x,r.cell.y)?.room==="cargo");
+          racks.sort((p,q)=>Math.abs(p.cell.x-a.cell.x)+Math.abs(p.cell.y-a.cell.y)-Math.abs(q.cell.x-a.cell.x)-Math.abs(q.cell.y-a.cell.y));
+          if(racks.some(r=>transport.orderRack(a,r.cell)))return;
+          if(!transport.orderDelivery(a,D.roomCell("cargo")))j.reason="supply-cell";
+          return;
+        }
         if(storedFood(food,s)){jobs.delete(a.id);onChange();return;}
         j.phase="fetch-food";
         if(food.carriedBy!==null||grid.crew.some(b=>b!==a&&transport.task(b)?.item===food)){j.reason="product-claimed";return;}
