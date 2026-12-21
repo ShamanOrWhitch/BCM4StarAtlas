@@ -824,9 +824,22 @@
         // A solo pilot keeps the flight controller even when the ship has a second berth.
         // Local multiplayer keeps its existing keyboard + pad or two-pad pairing.
         const soloPad = connected.length === 1 && typeof window !== "undefined" && window.BCMMiniSimSession?.mode === "single";
-        if (players.length === 1 || soloPad) return [connected[0] || null, null];
-        if (connected.length === 1) return [null, connected[0]];
-        return [connected[0] || null, connected[1] || null];
+        // The function is scoped to this visit. A disconnect must leave
+        // the corresponding seat vacant instead of promoting the next pad.
+        let seats=readAssignedGamepads.seats;
+        if(!seats&&connected.length){
+          const first=connected.find(p=>p.buttons?.[11]?.pressed&&window.BCMMiniSimSession?.mode==="single")||connected[0];
+          const pair=players.length===1||soloPad?[first,null]:connected.length===1?[null,first]:[first,connected.find(p=>p!==first)];
+          seats=readAssignedGamepads.seats=pair.map(p=>p&&({id:p.id,index:p.index}));
+        }
+        if(!seats)return [null,null];
+        const assigned=seats.map(slot=>slot&&connected.find(p=>p.index===slot.index&&p.id===slot.id)||null);
+        // A second pad may join a vacant P2 seat during a solo visit.
+        if(players.length>1&&seats[0]&&!seats[1]&&assigned[0]){
+          const other=connected.find(p=>p!==assigned[0]);
+          if(other){seats[1]={index:other.index,id:other.id};assigned[1]=other;}
+        }
+        return assigned;
       } catch (e) {
         return [null, null];
       }
@@ -1780,7 +1793,8 @@
       // The press that opened the hold is still held on the first frames, so R3 counts only after a release.
       let r3Down = false;
       if(Number.isInteger(entry?.padIndex))r3Down=!!assignedPads[0]?.buttons?.[11]?.pressed;
-      else try { r3Down = [...(navigator.getGamepads ? navigator.getGamepads() : [])].some((pad) => pad && pad.connected && pad.buttons && pad.buttons[11] && pad.buttons[11].pressed); } catch (e) { r3Down = false; }
+      else r3Down=assignedPads.some(p=>p?.buttons?.[11]?.pressed);
+      const lost=readAssignedGamepads.seats?.findIndex((seat,i)=>seat&&!assignedPads[i])??-1;
       if (!r3Down) padExitArmed = true;
       else if (padExitArmed) { padClosedAt = performance.now(); finish(); return; }
       const inputs = players.map((player, index) => playerInput(index, assignedPads[index]));
@@ -2193,6 +2207,7 @@
       // The old training seam in the middle is gone (IDEA-045): breaches are on the plates now.
       if (breach) breach.visible = false;
       if (!mending.length && now < actionStatusUntil && actionStatus) status.textContent = actionStatus;
+      if(lost>=0&&!mending.length)status.textContent="P"+(lost+1)+" · "+say("Нет связи с геймпадом","Controller disconnected");
       if(status.textContent.includes("{"))status.textContent=controlHint(status.textContent,hintSeat);
       if (root._paint) root._paint();
       frame = requestAnimationFrame(tick);

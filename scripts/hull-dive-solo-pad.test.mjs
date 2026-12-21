@@ -33,3 +33,16 @@ test("Calico's single hold occupant retains the gamepad that boarded", () => {
   assert.deepEqual(assign({ pads: ["P1", "P2"], players: 1, mode: "multi", padIndex: 1 }), ["P2", null]);
   assert.deepEqual(assign({ pads: ["P1"], players: 1, mode: "multi", padIndex: 1 }), [null, null]);
 });
+
+test("BUG-083 disconnect leaves pilot vacant and preserves P2 during a hold visit",()=>{
+  let pads=[];
+  const read=vm.runInNewContext(fn+";readAssignedGamepads",{
+    players:[{},{}],window:{BCMMiniSimSession:{mode:"local"}},navigator:{getGamepads:()=>pads}
+  });
+  const p1={index:0,id:"pilot",connected:true},p2={index:1,id:"engineer",connected:true};
+  const ids=()=>Array.from(read(),p=>p?.id??null);
+  pads=[p1,p2];assert.deepEqual(ids(),["pilot","engineer"]);
+  pads=[p2];assert.deepEqual(ids(),[null,"engineer"]);
+  pads=[{...p1,id:"visitor"},p2];assert.deepEqual(ids(),[null,"engineer"]);
+  pads=[p1,p2];assert.deepEqual(ids(),["pilot","engineer"]);
+});

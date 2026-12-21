@@ -17,7 +17,7 @@ try{
  await page.route("**/*",r=>new URL(r.request().url()).origin!==url.origin||r.request().resourceType()==="media"?r.abort():r.continue());
  if(gamepad)await page.addInitScript(()=>{
   const p=window.__entryPad={button:-1,axes:[0,0,0,0]};
-  Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>[{index:0,id:"C5 standard gamepad",connected:true,mapping:"standard",axes:p.axes,buttons:Array.from({length:17},(_,i)=>({pressed:p.button===i,value:Number(p.button===i)}))}]});
+  Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>p.offline?[]:[{index:0,id:p.foreign?"Visitor pad":"C5 standard gamepad",connected:true,mapping:"standard",axes:p.axes,buttons:Array.from({length:17},(_,i)=>({pressed:p.button===i,value:Number(p.button===i)}))}]});
  });
  // An actual browser frame (including both press and release) must sample each
  // input; wall-clock sleeps alone can miss edges on overloaded CI renderers.
@@ -85,7 +85,16 @@ try{
  if(!gamepad)assert.ok(await page.locator("[data-hull-exit]").evaluate(b=>{const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return b.contains(hit);}),"visible hold exit must be hit-testable");
  assert.ok(await page.evaluate(()=>window.BCMiniSimAPI.getRuntime().ship===window.__entryShip&&window.BCMShipDamage.ship()===window.__entryDamage));
  const exitHold=async()=>{if(gamepad)await press(11);else await tap(page.locator("[data-hull-exit]"));};
- if(gamepad)await press(4);else if(phone)await tap(page.locator('[data-hull-control="helm"]'));else await page.keyboard.press("x");
+ if(gamepad){
+  await page.evaluate(()=>window.__entryPad.offline=true);await padFrames();
+  await page.waitForFunction(()=>document.querySelector("[data-hull-status]")?.textContent.includes("P1 · "));
+  await shot("07-pad-disconnected");
+  await page.evaluate(()=>{window.__entryPad.foreign=true;window.__entryPad.offline=false;});
+  await press(4);
+  assert.equal(await page.evaluate(()=>window.BCMHullDive.crew()[0].holds),"helm","different pad cannot release pilot helm");
+  await page.evaluate(()=>window.__entryPad.foreign=false);await padFrames();
+  await press(4);
+ }else if(phone)await tap(page.locator('[data-hull-control="helm"]'));else await page.keyboard.press("x");
  await page.waitForFunction(()=>window.BCMHullDive.crew()[0].holds===null);
  if(gamepad){
   await page.waitForFunction(()=>document.querySelector("[data-hull-status]")?.textContent.includes("· A ")&&document.querySelector("[data-hull-status]").textContent.includes("· B "));
