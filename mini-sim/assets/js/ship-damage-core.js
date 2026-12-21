@@ -61,8 +61,8 @@
   // A finite sorbent retains selected contaminants; captured material
   // remains part of the hull's inventory rather than disappearing.
   const DUCT_FILTER_CAP=.20, DUCT_FILTER_KEYS=["CO2","CO","CH4"];
-  function freshDuctFilter(){return {enabled:false,captured:{CO2:0,CO:0,CH4:0}};}
-  function filterLoad(f){return DUCT_FILTER_KEYS.reduce((n,k)=>n+f.captured[k],0);}
+  function freshDuctFilter(){return {enabled:false,soot:0,captured:{CO2:0,CO:0,CH4:0}};}
+  function filterLoad(f){return DUCT_FILTER_KEYS.reduce((n,k)=>n+f.captured[k],f.soot||0);}
   function captureDuctGas(f,k,n,power){
     if(!f?.enabled||!DUCT_FILTER_KEYS.includes(k)||power<=0)return 0;
     const caught=Math.min(n*.85*power,Math.max(0,DUCT_FILTER_CAP-filterLoad(f)));
@@ -258,6 +258,7 @@
         const d=saved.ducts[i];duct.open=d?.open===true;const fan=d?.fan;duct.fan=fan===-1||fan===1?fan:0;
         duct.filter.enabled=d?.filter?.enabled===true;
         for(const k of DUCT_FILTER_KEYS)duct.filter.captured[k]=clamp(num(d?.filter?.captured?.[k],0),0,Math.max(0,DUCT_FILTER_CAP-filterLoad(duct.filter)));
+        duct.filter.soot=clamp(num(d?.filter?.soot,0),0,Math.max(0,DUCT_FILTER_CAP-filterLoad(duct.filter)));
       });
       if (saved?.equipment) {s.equipment.life=saved.equipment.life!==false;s.equipment.pump=saved.equipment.pump!==false;}
       if (saved && Array.isArray(saved.parts)) saved.parts.forEach(function (p) {
@@ -497,7 +498,7 @@
   function ductFilterStatus(index){
     const f=state.ducts[index]?.filter;if(!f)return null;
     const load=filterLoad(f),remaining=Math.max(0,DUCT_FILTER_CAP-load);
-    return {enabled:f.enabled,captured:{...f.captured},load,capacity:DUCT_FILTER_CAP,remaining,
+    return {enabled:f.enabled,soot:f.soot,captured:{...f.captured},load,capacity:DUCT_FILTER_CAP,remaining,
       operating:f.enabled&&remaining>1e-9&&ductFanPower(index)>0};
   }
   function toggleBulkhead(index){
@@ -631,7 +632,13 @@
           const donor=duct.flow>0?a:b,receiver=duct.flow>0?b:a;
           const dv=duct.flow>0?va:vb,rv=duct.flow>0?vb:va;
           const moved=Math.min(donor.smoke*dv,(1-receiver.smoke)*rv,Math.abs(duct.flow)*elapsed*donor.smoke);
-          donor.smoke-=moved/dv;receiver.smoke+=moved/rv;
+          // Only forced flow passes through the particulate screen. Soot
+          // and gases consume the same finite cartridge, in volume units.
+          const f=duct.filter;
+          const trapped=f.enabled?Math.min(moved*.8*power,Math.max(0,DUCT_FILTER_CAP-filterLoad(f))):0;
+          f.soot+=trapped;
+          donor.smoke-=moved/dv;receiver.smoke+=(moved-trapped)/rv;
+          if(trapped>0)changed=true;
         }
         exchange(a,b,"smoke",.8*conductance,elapsed,va,vb);
         exchange(a,b,"temperatureC",.32*conductance,elapsed,va,vb);

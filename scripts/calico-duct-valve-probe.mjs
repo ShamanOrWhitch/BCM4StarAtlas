@@ -174,6 +174,8 @@ try{
   report.stage=device+":filter-enable";
   await tap((await read()).q.ducts.find(d=>d.index===0).filterScreen);
   await page.waitForFunction(()=>{const d=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return d?.filter?.enabled&&!d.filter.operating&&d.filter.load===0&&d.filterColor===0xe3ac58;});
+  // Smoke incident upstream, after the passive-flow checks.
+  await page.evaluate(()=>{window.BCMShipDamage.ship().rooms[0].smoke=.32;});
   const fanStates=[];
   for(const direction of [1,-1,0]){
    report.stage=device+":fan-"+direction;
@@ -185,6 +187,10 @@ try{
     await page.waitForFunction(mode=>{const d=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return d?.fan===mode&&d.power>0&&d.arrowVisible&&d.arrowDirection===mode&&d.flow*mode>.005;},direction);
    }
    if(direction===1)await page.waitForFunction(()=>{const d=window.BCMCalicoLivingQA?.()?.ducts.find(d=>d.index===0);return d?.filter?.operating&&d.filter.captured.CO2>0&&d.filterColor===0x7fd58a;});
+   if(direction===1){
+    await page.waitForFunction(()=>window.BCMCalicoLivingQA().ducts.some(d=>d.index===0&&d.gauge&&d.filter.soot>0));
+    await page.screenshot({path:fileURLToPath(new URL(device+"-smoke-filter.png",out))});
+   }
    const live=await read();assert.deepEqual(live.hatches,[false,false]);assert.deepEqual(live.valves,[true,false]);
    fanStates.push({direction,power:live.q.ducts[0].power,flow:live.q.ducts[0].flow,arrowDirection:live.q.ducts[0].arrowDirection});
    await page.screenshot({path:fileURLToPath(new URL(device+"-fan-"+direction+".png",out))});
@@ -204,6 +210,8 @@ try{
   assert.equal(reopened.q.ducts[0].fan,0);assert.equal(reopened.q.ducts[0].flow,0);
   assert.equal(reopened.q.ducts[0].filter.enabled,true);assert.ok(reopened.q.ducts[0].filter.captured.CO2>0);
   assert.equal(reopened.q.ducts[0].filter.load,sealed.q.ducts[0].filter.load);
+  assert.ok(reopened.q.ducts[0].filter.soot>0);
+  assert.equal(reopened.q.ducts[0].filter.soot,sealed.q.ducts[0].filter.soot);
   assert.deepEqual(reopened.q.stock,before.q.stock);assert.deepEqual(errors,[]);
   report.devices.push({device,directProof:report.directProof,actor:selection.actor,path:selection.length,pressureBefore:before.pressure,pressureAfter:after.pressure,flow:after.q.ducts[0].flow,fanStates,closed:true,reopened:true,errors});await page.close();activePage=null;activeShip=null;
  }
