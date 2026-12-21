@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {fileURLToPath} from "node:url";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {mkdir,writeFile} from "node:fs/promises";
@@ -16,7 +17,12 @@ try{
   if(device==="gamepad")await page.addInitScript(()=>{
    const p=window.__bunkPad={axes:[0,0,0,0],button:-1};Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>[{index:0,id:"standard",connected:true,mapping:"standard",axes:p.axes,buttons:Array.from({length:17},(_,i)=>({pressed:i===p.button,value:Number(i===p.button)}))}]});
   });
-  const press=async n=>{await page.evaluate(n=>window.__bunkPad.button=n,n);await page.waitForTimeout(240);await page.evaluate(()=>window.__bunkPad.button=-1);await page.waitForTimeout(240);};
+  const press=n=>page.evaluate(async n=>{
+   for(const button of [n,-1]){
+    window.__bunkPad.button=button;
+    for(let i=0;i<3;i++)await new Promise(requestAnimationFrame);
+   }
+  },n);
   const open=async()=>{
    await page.goto(url.href,{waitUntil:"domcontentloaded"});const entry=page.locator('[data-calico-entry="start"]');
    if(device==="touch")await entry.tap();else{
@@ -37,23 +43,32 @@ try{
    const choices=D.WALK_CELLS.filter(c=>c.room===hero.cell.room&&B.plan(grid,data.items,"bunk",c).cells.some(p=>Math.abs(p.x-hero.cell.x)+Math.abs(p.y-hero.cell.y)===1)&&!B.plan(grid,data.items,"bunk",c).cells.some(p=>q.actors.some(a=>a.cell.x===p.x&&a.cell.y===p.y)));
    let site;for(const c of choices){site=B.placeBlueprint(grid,data.items,"bunk",c);if(site)break;}
    if(!site)throw Error("No adjacent built bunk fixture");
-   site.status="built";site.progress=B.CATALOG.bunk.seconds;data.sites=[site];localStorage.setItem(physical,JSON.stringify(data));
-   trip.ticks=trip.needsTicks=240;trip.workTicks={...trip.workTicks,[hero.id]:160};trip.waterTicks={...trip.waterTicks,[hero.id]:20};trip.foodTicks={...trip.foodTicks,[hero.id]:20};localStorage.setItem(key,JSON.stringify(trip));
-   return {key,id:hero.id,site:site.id};
+   site.status="built";site.progress=B.CATALOG.bunk.seconds;data.sites=[site];
+   trip.ticks=trip.needsTicks=240;trip.workTicks={...trip.workTicks,[hero.id]:160};trip.waterTicks={...trip.waterTicks,[hero.id]:20};trip.foodTicks={...trip.foodTicks,[hero.id]:20};
+   return {key,id:hero.id,site:site.id,physical,data,trip};
   });
+  // Seed after the outgoing page has flushed its own voyage on navigation.
+  await page.addInitScript(({key,physical,data,trip})=>{
+   if(window!==window.top)return;
+   localStorage.setItem(physical,JSON.stringify(data));
+   localStorage.setItem(key,JSON.stringify(trip));
+  },seed);
   await open();await page.waitForTimeout(1500);report.stage=device+":rest";
-  const read=()=>page.evaluate(({key,id})=>{const q=window.BCMCalicoLivingQA(),s=JSON.parse(localStorage.getItem(key));return {actor:q.actors.find(a=>a.id===id),site:q.sites.find(s=>s.type==="bunk"),work:s.workTicks[id],water:s.waterTicks[id],food:s.foodTicks[id]};},seed);
+  const read=()=>page.evaluate(({key,id})=>{const q=window.BCMCalicoLivingQA(),s=JSON.parse(localStorage.getItem(key));return {actor:q.actors.find(a=>a.id===id),site:q.sites.find(s=>s.type==="bunk"),ticks:s.ticks,work:s.workTicks[id],water:s.waterTicks[id],food:s.foodTicks[id]};},seed);
   const before=await read();console.log("bunk before",device,JSON.stringify(before));assert.equal(before.actor.restingBunk,null);assert.ok(before.work>=150);
   if(device==="touch")await page.locator("[data-calico-hero-action]").tap();else await press(0);
   await page.waitForFunction(({id,site})=>window.BCMCalicoLivingQA()?.actors.find(a=>a.id===id)?.restingBunk===site,seed);
   await page.waitForFunction(({key,id,work})=>JSON.parse(localStorage.getItem(key)).workTicks[id]<=work-4,{...seed,work:before.work});
   const after=await read();assert.ok(after.site.occupied);assert.ok(after.work<before.work);assert.ok(after.water>before.water&&after.food>before.food);
-  await page.screenshot({path:new URL(device+"-R3-bunk-rest.png",out).pathname});
+  await page.screenshot({path:fileURLToPath(new URL(device+"-R3-bunk-rest.png",out))});
   if(device==="touch")await page.locator("[data-calico-hero-action]").tap();else await press(0);
   await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.actors.find(a=>a.id===id)?.restingBunk===null,seed.id);
-  const stopped=await read();await page.waitForTimeout(2200);const later=await read();assert.ok(later.work>=stopped.work,"leaving bunk stops recovery");assert.deepEqual(errors,[]);
+  const stopped=await read();
+  // In preflight the voyage clock runs, but idle crew do not incur work debt.
+  await page.waitForFunction(({key,ticks})=>JSON.parse(localStorage.getItem(key)).ticks>=ticks+4,{key:seed.key,ticks:stopped.ticks});
+  const later=await read();assert.ok(later.work>=stopped.work,"leaving bunk stops recovery");assert.deepEqual(errors,[]);
   report.devices.push({device,before,after,stopped,later,errors});await page.close();page=null;
  }
  report.status="PASS";report.stage="complete";
-}catch(e){report.failure=String(e.stack||e);if(page)await page.screenshot({path:new URL("failure.png",out).pathname}).catch(()=>{});process.exitCode=1;}
+}catch(e){report.failure=String(e.stack||e);if(page)await page.screenshot({path:fileURLToPath(new URL("failure.png",out))}).catch(()=>{});process.exitCode=1;}
 finally{await writeFile(new URL("report.json",out),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));await browser.close();}
