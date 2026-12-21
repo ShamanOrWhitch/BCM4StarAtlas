@@ -1087,7 +1087,12 @@
       // 30.11.2026: "чёрный квадрат, закрывающий экран … при перелёте с открытым трюмом").
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setClearColor(0x07131c, 1);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      const cabinGL = renderer.getContext();
+      const driver = cabinGL.getExtension("WEBGL_debug_renderer_info");
+      const softwareCabin = driver && /SwiftShader|llvmpipe|Microsoft Basic Render Driver/i.test(
+        cabinGL.getParameter(driver.UNMASKED_RENDERER_WEBGL)
+      );
+      let cabinWidth = 0, cabinHeight = 0;
       resizeCabinView = () => {
         const width = Math.max(1, view.clientWidth || 430);
         const height = Math.max(1, view.clientHeight || 330);
@@ -1114,7 +1119,11 @@
         };
         updateCabinFocus();
         camera.updateProjectionMatrix();
-        renderer.setSize(width, height, false);
+        cabinWidth = width;
+        cabinHeight = height;
+        const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+        const budget = softwareCabin ? Math.sqrt(832 * 468 / (width * height)) : ratio;
+        renderer.setDrawingBufferSize(width, height, Math.min(ratio, budget));
       };
       resizeCabinView();
       if (typeof ResizeObserver === "function") {
@@ -1622,7 +1631,7 @@
         if (!renderer || closed) return;
         const w = view.clientWidth || window.innerWidth;
         const h = view.clientHeight || window.innerHeight;
-        if (renderer.domElement.width !== Math.floor(w * renderer.getPixelRatio())) renderer.setSize(w, h);
+        if (w !== cabinWidth || h !== cabinHeight) resizeCabinView();
         cargoSync?.();updateCabinFocus?.();renderer.render(scene, camera);
       };
       root._paint = paint;

@@ -41,15 +41,18 @@ try {
   await page.waitForFunction(() => window.BCMCalicoLivingQA?.()?.actors.length >= 2);
 
   await page.screenshot({path:'.qa-artifacts/calico-coop/01-entry.png'});
-  const buffer = await page.locator('[data-calico-living-canvas]').evaluate(canvas => {
-    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
-    const info = gl.getExtension('WEBGL_debug_renderer_info');
-    return {width: canvas.width, height: canvas.height, driver: info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL)};
-  });
-  console.log('[coop] buffer', buffer);
-  if (/SwiftShader|llvmpipe|Microsoft Basic Render Driver/i.test(buffer.driver)) {
-    assert.ok(buffer.width * buffer.height > 0 && buffer.width * buffer.height <= 832 * 468, 'Software deck pixel budget');
+  async function checkBuffer(locator, scene) {
+    const buffer = await locator.evaluate(canvas => {
+      const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      return {width: canvas.width, height: canvas.height, driver: info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL)};
+    });
+    console.log('[coop] buffer', scene, buffer);
+    if (/SwiftShader|llvmpipe|Microsoft Basic Render Driver/i.test(buffer.driver)) {
+      assert.ok(buffer.width * buffer.height > 0 && buffer.width * buffer.height <= 832 * 468, 'Software ' + scene + ' pixel budget');
+    }
   }
+  await checkBuffer(page.locator('[data-calico-living-canvas]'), 'deck');
   const snapshot = () => page.evaluate(() => window.BCMCalicoLivingQA());
   const expectBothMoving = async (before, label) => {
     try {
@@ -113,6 +116,7 @@ try {
   await page.evaluate(() => { navigator.getGamepads()[1].buttons[2] = {pressed: true, value: 1}; });
   const hold = page.locator('#bcm-hull-dive[data-calico-repair]');
   await hold.waitFor({timeout: 20000}).catch(() => assert.fail('P2 X opens the hold with both gamepads still connected'));
+  await checkBuffer(hold.locator('canvas').first(), 'hold');
   assert.equal(await hold.getAttribute('data-calico-crew'), settled.selected[1], 'P2 enters the hold as their own crew member');
   await page.evaluate(() => { navigator.getGamepads()[1].buttons[2] = {pressed: false, value: 0}; });
   const initialHoldX = await page.evaluate(() => window.BCMHullDive.crew()[0].x);
