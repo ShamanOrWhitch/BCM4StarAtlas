@@ -394,3 +394,45 @@ test("R3 water uses the authored barrel and bunk occupancy is exclusive and adja
  a.cell={x:1,y:3};assert.equal(use(b,site),true);assert.equal(b.restingBunk,site.id);
  assert.match(src,/v.solid.scale.y=progress/);assert.match(src,/v.label.dataset.siteWait=reason/);
 });
+
+// Exercise the shipped model loader callback and the per-frame reveal without WebGL.
+test("Calico assembly keeps real GLBs full-size and the blueprint above the cut", async () => {
+  const voyage = readFileSync(new URL("js/calico-voyage.js", assets), "utf8");
+  const functions = voyage.slice(voyage.indexOf("function fitSiteModel("), voyage.indexOf("function syncSites()"));
+  const update = voyage.slice(voyage.indexOf("v.ghost.visible=!built"), voyage.indexOf("const occupied=actors.some", voyage.indexOf("v.ghost.visible=!built")));
+  assert.ok(hullDeck.BUILD_PROP_FILES.hydro_bed && Object.keys(hullDeck.BUILD_PROP_FILES).length >= 6);
+  for (const [type, file] of Object.entries(hullDeck.BUILD_PROP_FILES)) {
+    const bytes = readFileSync(new URL("../" + file, assets));
+    const glb = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const source = await new Promise((resolve, reject) => hullLoader.parse(glb, "", result => resolve(result.scene), reject));
+    const v = {s:{type}, group:new THREE.Group(), solid:new THREE.Group(), ghost:new THREE.Group(),
+      models:new Map(), sprouts:[], label:{dataset:{}}};
+    new THREE.Scene().add(v.group);
+    v.group.position.y = 2.25;
+    v.group.add(v.solid, v.ghost);
+    const scope = vm.createContext({T:THREE, deck:hullDeck, v, cellX:.376, cellZ:.312,
+      builds:{CATALOG:{[type]:{width:2,height:3}}}, siteModel:async () => source});
+    const frame = vm.runInContext(functions + "\nsyncSiteModel(v); (progress)=>{const built=progress===1;" + update + "}", scope);
+    await new Promise(resolve => setImmediate(resolve));
+    const model = v.models.get(file);
+    assert.ok(model?.height > 0, type);
+    for (const fraction of [0, .35, .75, 1]) {
+      frame(fraction);
+      assert.equal(v.solid.scale.y, 1, type);
+      assert.equal(v.ghost.visible, fraction < 1);
+      assert.equal(v.solid.visible, fraction > 0);
+      const cut = v.group.position.y + model.height * fraction;
+      for (const [part, direction] of [[model.solid, -1], [model.ghost, 1]]) {
+        part.traverse(mesh => {
+          if (!mesh.isMesh) return;
+          const [plane] = mesh.material.clippingPlanes;
+          assert.equal(plane.normal.y, direction, type);
+          const distance = plane.distanceToPoint(new THREE.Vector3(0,cut,0));
+          if (fraction < 1) assert.ok(Math.abs(distance) < 1e-6, type);
+          else if (part === model.solid) assert.ok(distance >= 0, type);
+        });
+      }
+    }
+    source.traverse(mesh => { if (mesh.isMesh) assert.equal(mesh.material.clippingPlanes, null, type); });
+  }
+});
