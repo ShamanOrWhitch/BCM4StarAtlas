@@ -160,6 +160,22 @@ try{
     await page.screenshot({path:".qa-artifacts/calico-living-deck/C3-"+(phone?"phone":"desktop")+"-built.png"});
     assert.equal(built.stock.scrap,before.stock.scrap-3);
     assert.equal(built.stock.water,before.stock.water);assert.equal(built.stock.food,before.stock.food);
+    // Charge a cartridge through real fan flow. The touch run still grows
+    // on room gas alone. Both follow the normal crop clock and harvest cost.
+    let reserve;
+    if(!phone){
+      const index=await page.evaluate(cell=>{
+        const D=window.BCMShipDamage,G=window.BCMCalicoDeckCore;
+        const i=Math.min(1,G.compartment(G.walkCell(cell.x,cell.y)));
+        D.setRoomGas(i,"CO2",.015);D.setDuctFilter(i,true);D.setDuct(i,true);D.setDuctFan(i,1);return i;
+      },site.cell);
+      await page.waitForFunction(i=>window.BCMShipDamage.ductFilterStatus(i).captured.CO2>.00055,index);
+      reserve=await page.evaluate(i=>{
+        const D=window.BCMShipDamage;
+        D.setDuctFan(i,0);D.setDuct(i,false);D.setDuctFilter(i,false);D.purgeDuctFilter(i);
+        return {i,start:D.ductFilterStatus(i).captured.CO2};
+      },index);
+    }
     if(phone)await tap(built.sites.find(s=>s.id===site.id).screen);
     else{
       await mode.click();
@@ -185,6 +201,11 @@ try{
       const paused=await page.evaluate(id=>{const q=window.BCMCalicoLivingQA();return {crop:q.sites.find(s=>s.id===id).crop,stock:q.stock};},site.id);
       assert.deepEqual(paused.crop,stopped.crop,"no crop growth during live ship outage");assert.deepEqual(paused.stock,stopped.stock);
     }finally{await page.evaluate(condition=>{window.BCMShipDamage.part("engine").condition=condition;},priorEngine);}
+    if(reserve){
+      await page.waitForFunction(({i,start})=>window.BCMShipDamage.ductFilterStatus(i).captured.CO2<start&&
+        document.querySelector('.calico-site-label[data-duct-feed="true"]'),reserve);
+      await page.screenshot({path:cropPrefix+"-02c-filter-feed.png"});
+    }
     await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.stage===2),site.id);
     await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.stage===3),site.id);
     const ripe=await page.evaluate(()=>window.BCMCalicoLivingQA());

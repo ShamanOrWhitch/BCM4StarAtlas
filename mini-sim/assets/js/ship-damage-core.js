@@ -117,6 +117,24 @@
     for(const l of r.gasLayers){const q=taken*(l.CO2/total);l.CO2=Math.max(0,l.CO2-q);l.O2+=q;}
     dirty=true;return taken;
   }
+  // A clean cartridge can feed either adjacent bed with the valve shut.
+  // Gas transfer counts volume, crops count the sum of two layer concentrations.
+  function feedFromDuct(index,requested){
+    if(!Number.isInteger(index)||!state.rooms[index]||!Number.isFinite(requested)||requested<=0||systemPower("life")<=0)return 0;
+    const half=VOLUMES[index]*.5;
+    let used=0;
+    for(const j of [index-1,index]){
+      const d=state.ducts[j],f=d?.filter;
+      if(!f||d.open||d.fan||f.enabled||f.soot||f.captured.CO||f.captured.CH4)continue;
+      const amount=Math.min(f.captured.CO2,Math.max(0,requested*half-used));
+      f.captured.CO2-=amount;used+=amount;
+    }
+    if(used>0){
+      for(const layer of state.rooms[index].gasLayers)layer.O2+=used/(2*half);
+      dirty=true;
+    }
+    return used/half;
+  }
   // One cargo water unit = .002 normalized volume-weighted H2O units.
   // Gas concentration is not mass: account for the actual compartment volume.
   const WATER_VAPOR_PER_UNIT=.002;
@@ -909,7 +927,7 @@
     setBulkhead,toggleBulkhead,setVent,setDuct,setDuctFan,ductFanPower,setDuctFilter,purgeDuctFilter,ductFilterStatus,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
     breakerStatus,resetBreaker,systemPower,
     douse: douse,
-    SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, setRoomGas, photosynthesize, waterVapor, evaporateWater, condenseWater,
+    SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, setRoomGas, photosynthesize, feedFromDuct, waterVapor, evaporateWater, condenseWater,
     repair: repair,
     partAt: partAt,
     canReach: canReach,

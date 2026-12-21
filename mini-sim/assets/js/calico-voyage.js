@@ -1833,13 +1833,16 @@
             s.type==="hydro_bed"?(job?.phase==="deliver-food"?"Урожай · в кладовую":job?.phase==="fetch-food"?"Урожай · забрать":s.crop?(s.crop.watered?(s.crop.elapsed>=def.growSeconds?"Урожай созрел":"Рост "+stage+"/3 · "+Math.ceil(def.growSeconds-s.crop.elapsed)+" с при полном питании"):"Посеяно · полить") :job?.phase==="plant"?"Crew · посадка":"Грядка · посадить")+wait :def.recipe?(reason==="missing-ore"?"Верстак · нужна руда":job?.phase==="manufacture"?(s.type==="water_filter"?"Конденсация":"Переработка")+" · "+Math.floor(job.work/def.recipe.seconds*100)+"%":job?buildNames[s.type]+" · груз в пути":s.type==="water_filter"?"Фильтр · собрать воду":"Верстак · руда → лом")+wait:buildNames[s.type];
           const vapor=built&&s.type==="water_filter"?window.BCMCalicoVoyageHost?.damage(session.shipId)?.waterVapor?.(deck.compartment(deck.walkCell(s.cell.x,s.cell.y))):null;
           const display=(s.crop?.carbon>0&&s.crop.elapsed<def.growSeconds?text+" · CO₂→O₂":text)+(Number.isFinite(vapor)?" · Пар "+vapor.toFixed(2)+"/1":"");
-          v.caption.textContent=reason==="missing-power"?"⚡̸":reason?"!":"";
+          const fromDuct=construction.fromDuct(s)&&s.crop.elapsed<def.growSeconds&&!reason;
+          v.caption.textContent=reason==="missing-power"?"⚡̸":reason?"!":fromDuct?"↻ CO₂":"";
+          v.label.dataset.ductFeed=String(fromDuct);
+          v.bar.style.accentColor=fromDuct?"#59c7ee":"";
           v.label.setAttribute("aria-label",display);
           v.label.dataset.siteWait=reason||"";
           v.label.dataset.occupied=String(occupied);
           v.label.dataset.buildProgress=String(progress);
           v.label.classList.toggle("is-blocked",!!reason);
-          if(s.crop?.carbon>0)v.label.title="Углерод из атмосферы: "+s.crop.carbon.toFixed(6)+" ед.";else v.label.removeAttribute("title");
+          if(s.crop?.carbon>0)v.label.title=(fromDuct?"Питание из фильтра · ":"")+"Углерод в растении: "+s.crop.carbon.toFixed(6)+" ед.";else v.label.removeAttribute("title");
           v.bar.hidden=built&&!s.crop&&job?.phase!=="manufacture";v.label.hidden=v.bar.hidden&&!reason;v.bar.value=built?(def.recipe?((job?.work||0)/def.recipe.seconds):(s.crop?.elapsed||0)/(def.growSeconds||1)):s.progress/def.seconds;
           const p=screen(pos(s.cell.x+(def.width-1)/2,s.cell.y+(def.height-1)/2));
           v.label.style.left=(p.x-rect.left)+"px";v.label.style.top=(p.y-rect.top)+"px";

@@ -30,7 +30,7 @@
       if(!safeSite(s)||!atmosphereSafe(damage(),a.cell)){j.reason="unsafe-atmosphere";return false;}
       return true;
     }
-    const jobs=new Map();
+    const jobs=new Map(),feeding=new WeakSet();
     const blocked=c=>C.fixedBlocked(c)||B.isOccupied(grid,c);
     const canCross=(a,b)=>transport.canCross?.(a,b)!==false;
     const walkPath=(a,b,stop)=>D.walkPath(a,b,stop,canCross);
@@ -204,7 +204,7 @@
         if(!source(a,"water",s))j.reason=floor("water").length?"supply-cell":"missing-water";return;
       }
       j.phase="grow";if(!safeSite(s)){j.reason="unsafe-atmosphere";return;}
-      if(s.crop.elapsed<def.growSeconds){if(cropPower()===0)j.reason="missing-power";else if(damage()?.photosynthesize&&damage().gasAt(cropRoom(s),.5)?.inventory.CO2<=1e-12)j.reason="missing-co2";return;}
+      if(s.crop.elapsed<def.growSeconds){if(cropPower()===0)j.reason="missing-power";else if(!feeding.has(s.crop)&&damage()?.photosynthesize&&damage().gasAt(cropRoom(s),.5)?.inventory.CO2<=1e-12)j.reason="missing-co2";return;}
       j.phase="harvest";if(!approach(a,s)||!safeWork(a,s,j))return;
       const food=B.harvest(s);if(food){j.harvestId=food.id;onChange();transport.orderPickup(a,food);}
       else j.reason="supply-cell";
@@ -218,7 +218,10 @@
         const potential=Math.min(remaining,dt*cropPower());if(potential<=0)continue;
         const Dmg=damage();
         if(Dmg?.photosynthesize){
-          const carbon=Dmg.photosynthesize(cropRoom(s),potential*CARBON_RATE);
+          const room=cropRoom(s),need=potential*CARBON_RATE;
+          const reserve=Dmg.feedFromDuct?.(room,need)||0;
+          if(reserve>0)feeding.add(s.crop);else feeding.delete(s.crop);
+          const carbon=reserve+Dmg.photosynthesize(room,Math.max(0,need-reserve));
           const elapsed=s.crop.elapsed;
           if(carbon>0&&B.grow(s,Math.min(potential,carbon/CARBON_RATE),carbon)){
             Dmg.evaporateWater?.(cropRoom(s),(s.crop.elapsed-elapsed)/B.CATALOG[s.type].growSeconds);changed=true;
@@ -240,7 +243,7 @@
       }
       return [...changed];
     }
-    return Object.freeze({grid,place,activate,cancel,tick,advance,advanceFrame,clock:()=>simulated,diagnostics,waitReason,siteJob:s=>[...jobs.values()].find(j=>j.site===s)||null,job:a=>jobs.get(a.id)||null});
+    return Object.freeze({grid,place,activate,cancel,tick,advance,advanceFrame,clock:()=>simulated,fromDuct:s=>feeding.has(s.crop),diagnostics,waitReason,siteJob:s=>[...jobs.values()].find(j=>j.site===s)||null,job:a=>jobs.get(a.id)||null});
   }
   // One render view per item id. Keep at most one reusable retired view
   // (e.g. the spent scrap crate becomes the harvested food crate).
