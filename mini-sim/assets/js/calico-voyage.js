@@ -2027,7 +2027,7 @@
       }
       function assignPadCrew(slot){
         let actor=actors.find(a=>a.id===selected[slot]);
-        // X or Y can be the second controller's first input. Never borrow the other player's hero.
+        // A, X or Y can be the second controller's first input. Never borrow the other player's hero.
         if(!actor&&slot===1){
           const damage=window.BCMCalicoVoyageHost?.damage(session.shipId);
           actor=actors.find(a=>a.id!==selected[0]&&!a.moving&&!a.restingBunk&&!a.carrying&&
@@ -2292,7 +2292,7 @@
         }
         heroAct=(slot=0)=>{
           if(eva)return selected[slot]===eva.actor.id&&evaAct();
-          const operator=actors.find(a=>a.id===selected[slot]);
+          const operator=assignPadCrew(slot);
           if(operator&&!operator.moving&&cellEqual(operator.cell,airlockCell(operator))&&canEva(operator))return enterEva(operator,operator.cell);
           if(buildType&&ownsBuild(slot)){if(planCell)confirmPlan.click();return true;}
           const a=actors.find(a=>a.id===selected[slot]);if(!a||a.moving)return false;

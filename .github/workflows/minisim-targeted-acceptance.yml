@@ -189,6 +189,9 @@ jobs:
             child: scripts/calico-build-menu-pad-probe.mjs
           - name: calico-bunk-touch-and-gamepad
             child: scripts/calico-bunk-probe.mjs
+          - name: calico-bunk-partner-first-action
+            child: scripts/calico-bunk-probe.mjs
+            bunk_device: partner
           - name: calico-bunk-two-gamepads
             child: scripts/calico-bunk-probe.mjs
             bunk_device: pair

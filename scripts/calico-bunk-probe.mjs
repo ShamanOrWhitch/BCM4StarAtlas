@@ -10,13 +10,14 @@ const browser=await chromium.launch({executablePath:process.env.BCM_QA_CHROMIUM_
 const report={status:"FAIL",devices:[]};let page;
 try{
  for(const device of (process.env.BCM_QA_BUNK_DEVICE?[process.env.BCM_QA_BUNK_DEVICE]:["touch","gamepad"])){
+  const partner=device==="partner",dual=partner||device==="pair";
   report.stage=device+":entry";
   page=await browser.newPage(device==="touch"?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:820}});
   const errors=[];page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(45000);
   await page.route("**/*",r=>new URL(r.request().url()).origin!==url.origin||r.request().resourceType()==="media"?r.abort():r.continue());
   if(device!=="touch")await page.addInitScript(pair=>{
    const p=window.__bunkPad={axes:[0,0,0,0],button:-1};const pads=window.__pads=pair?[p,{...p}]:[p];Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>pads.map((p,index)=>({index,id:"standard",connected:true,mapping:"standard",axes:p.axes,buttons:Array.from({length:17},(_,i)=>({pressed:i===p.button,value:Number(i===p.button)}))}))});
-  },device==="pair");
+  },dual);
   const press=(n,slot=0)=>page.evaluate(async ([n,slot])=>{
    for(const button of [n,-1]){
     window.__pads[slot].button=button;
@@ -25,7 +26,7 @@ try{
   },[n,slot]);
   const open=async()=>{
    await page.goto(url.href,{waitUntil:"domcontentloaded"});const entry=page.locator('[data-calico-entry="start"]');
-   if(device==="pair"){await page.evaluate(()=>{window.BCMMiniSimSession.mode="multi";});await entry.click();}
+   if(dual){await page.evaluate(()=>{window.BCMMiniSimSession.mode="multi";});await entry.click();}
    else if(device==="touch")await entry.tap();else{
     await page.waitForFunction(()=>!!document.querySelector(".bcm-mini-sim-mode-menu .bcm-gamepad-focused"));
     for(let i=0;i<20&&!(await entry.evaluate(e=>e.classList.contains("bcm-gamepad-focused")));i++)await press(13);
@@ -36,7 +37,7 @@ try{
   await open();
   // Seed an existing built bunk and fatigue, in an isolated browser save;
   // all resting and recovery below are performed by actual game inputs.
-  const seed=await page.evaluate(()=>{
+  const seed=await page.evaluate(partner=>{
    const q=window.BCMCalicoLivingQA(),B=window.BCMShipDeckBuilds,D=window.BCMCalicoDeckCore,C=window.BCMCalicoDeckItems;
    const key="bcm-calico-ship-1:"+encodeURIComponent(q.sessionShipId),physical=key+":physical-deck-v1";
    const data=JSON.parse(localStorage.getItem(physical)),trip=JSON.parse(localStorage.getItem(key)),hero=q.actors.find(a=>a.id===q.selected[0]);
@@ -46,18 +47,20 @@ try{
    if(!site)throw Error("No adjacent built bunk fixture");
    site.status="built";site.progress=B.CATALOG.bunk.seconds;data.sites=[site];
    trip.ticks=trip.needsTicks=240;trip.workTicks={...trip.workTicks,[hero.id]:160};trip.waterTicks={...trip.waterTicks,[hero.id]:20};trip.foodTicks={...trip.foodTicks,[hero.id]:20};
-   return {key,id:hero.id,site:site.id,physical,data,trip};
-  });
+   return {key,id:hero.id,site:site.id,physical,data,trip,primary:partner?q.actors.find(a=>a.id!==hero.id).id:q.selected[0],partner};
+  },partner);
   // Seed after the outgoing page has flushed its own voyage on navigation.
-  await page.addInitScript(({key,physical,data,trip})=>{
+  await page.addInitScript(({key,physical,data,trip,partner,primary})=>{
    if(window!==window.top)return;
+   if(partner)localStorage.setItem(key+":local-crew-v1",JSON.stringify([primary,null]));
    localStorage.setItem(physical,JSON.stringify(data));
    localStorage.setItem(key,JSON.stringify(trip));
   },seed);
   await open();await page.waitForTimeout(1500);report.stage=device+":rest";
   const read=()=>page.evaluate(({key,id})=>{const q=window.BCMCalicoLivingQA(),s=JSON.parse(localStorage.getItem(key));return {actor:q.actors.find(a=>a.id===id),site:q.sites.find(s=>s.type==="bunk"),ticks:s.ticks,work:s.workTicks[id],water:s.waterTicks[id],food:s.foodTicks[id]};},seed);
   const before=await read();console.log("bunk before",device,JSON.stringify(before));assert.equal(before.actor.restingBunk,null);assert.ok(before.work>=150);
-  if(device==="touch")await page.locator("[data-calico-hero-action]").tap();else await press(0);
+  if(device==="touch")await page.locator("[data-calico-hero-action]").tap();else await press(0,partner?1:0);
+  if(partner)assert.deepEqual(await page.evaluate(()=>window.BCMCalicoLivingQA().selected),[seed.primary,seed.id],"First P2 A must claim a separate crew member");
   await page.waitForFunction(({id,site})=>window.BCMCalicoLivingQA()?.actors.find(a=>a.id===id)?.restingBunk===site,seed);
   await page.waitForFunction(({key,id,work})=>JSON.parse(localStorage.getItem(key)).workTicks[id]<=work-4,{...seed,work:before.work});
   const after=await read();assert.ok(after.site.occupied);
@@ -95,7 +98,7 @@ try{
     assert.deepEqual(await page.evaluate(()=>window.BCMCalicoLivingQA().selected),roles);
     assert.equal((await read()).actor.restingBunk,seed.site);
   }
-  if(device==="touch")await page.locator("[data-calico-hero-action]").tap();else await press(0);
+  if(device==="touch")await page.locator("[data-calico-hero-action]").tap();else await press(0,partner?1:0);
   await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.actors.find(a=>a.id===id)?.restingBunk===null,seed.id);
   const stopped=await read();
   // In preflight the voyage clock runs, but idle crew do not incur work debt.
