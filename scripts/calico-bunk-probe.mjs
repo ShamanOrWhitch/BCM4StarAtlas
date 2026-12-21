@@ -14,18 +14,19 @@ try{
   page=await browser.newPage(device==="touch"?{viewport:{width:375,height:812},hasTouch:true,isMobile:true}:{viewport:{width:1280,height:820}});
   const errors=[];page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(45000);
   await page.route("**/*",r=>new URL(r.request().url()).origin!==url.origin||r.request().resourceType()==="media"?r.abort():r.continue());
-  if(device==="gamepad")await page.addInitScript(()=>{
-   const p=window.__bunkPad={axes:[0,0,0,0],button:-1};Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>[{index:0,id:"standard",connected:true,mapping:"standard",axes:p.axes,buttons:Array.from({length:17},(_,i)=>({pressed:i===p.button,value:Number(i===p.button)}))}]});
-  });
-  const press=n=>page.evaluate(async n=>{
+  if(device!=="touch")await page.addInitScript(pair=>{
+   const p=window.__bunkPad={axes:[0,0,0,0],button:-1};const pads=window.__pads=pair?[p,{...p}]:[p];Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>pads.map((p,index)=>({index,id:"standard",connected:true,mapping:"standard",axes:p.axes,buttons:Array.from({length:17},(_,i)=>({pressed:i===p.button,value:Number(i===p.button)}))}))});
+  },device==="pair");
+  const press=(n,slot=0)=>page.evaluate(async ([n,slot])=>{
    for(const button of [n,-1]){
-    window.__bunkPad.button=button;
+    window.__pads[slot].button=button;
     for(let i=0;i<3;i++)await new Promise(requestAnimationFrame);
    }
-  },n);
+  },[n,slot]);
   const open=async()=>{
    await page.goto(url.href,{waitUntil:"domcontentloaded"});const entry=page.locator('[data-calico-entry="start"]');
-   if(device==="touch")await entry.tap();else{
+   if(device==="pair"){await page.evaluate(()=>{window.BCMMiniSimSession.mode="multi";});await entry.click();}
+   else if(device==="touch")await entry.tap();else{
     await page.waitForFunction(()=>!!document.querySelector(".bcm-mini-sim-mode-menu .bcm-gamepad-focused"));
     for(let i=0;i<20&&!(await entry.evaluate(e=>e.classList.contains("bcm-gamepad-focused")));i++)await press(13);
     assert.ok(await entry.evaluate(e=>e.classList.contains("bcm-gamepad-focused")));await press(0);
@@ -65,6 +66,35 @@ try{
     "Sleeper must fit the upper bunk: "+JSON.stringify(fit));
   assert.ok(after.work<before.work);assert.ok(after.water>before.water&&after.food>before.food);
   await page.screenshot({path:fileURLToPath(new URL(device+"-R3-bunk-rest.png",out))});
+  if(device==="pair"){
+    await page.evaluate(()=>{window.__pads[1].axes=[1,0,0,0];});
+    await page.waitForFunction(()=>!!window.BCMCalicoLivingQA().selected[1]);
+    await page.evaluate(()=>{window.__pads[1].axes=[0,0,0,0];});
+    await page.waitForFunction(()=>window.BCMCalicoLivingQA().actors.every(a=>!a.moving));
+    const roles=await page.evaluate(()=>window.BCMCalicoLivingQA().selected);
+    console.log("roles",roles);
+    await press(2,1);
+    const hold=page.locator("#bcm-hull-dive[data-calico-repair]");
+    await hold.waitFor();
+    assert.equal(await hold.getAttribute("data-calico-crew"),roles[1]);
+    await page.waitForFunction(id=>{
+      const names=window.BCMHullDive?.worldState?.()?.drawn;
+      return names?.includes("hold-build:bunk")&&names.includes("hold-crew:"+id);
+    },seed.id);
+    const fit=await page.evaluate(id=>{
+      const objects=document.querySelector("#bcm-hull-dive")._sideObjects;
+      const box=name=>new window.THREE.Box3().setFromObject(objects.find(o=>o.name===name));
+      const bed=box("hold-build:bunk"),body=box("hold-crew:"+id);
+      return {length:(body.max.x-body.min.x)/(bed.max.x-bed.min.x),base:(body.min.y-bed.min.y)/(bed.max.y-bed.min.y)};
+    },seed.id);
+    assert.ok(fit.length>.65&&fit.length<=1&&fit.base>.65&&fit.base<1.05,"P1 must stay on the upper bunk in P2 hold: "+JSON.stringify(fit));
+    console.log("P1 in hold",fit);
+    await press(11,1);
+    await hold.waitFor({state:"detached"});
+    await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.transition===null);
+    assert.deepEqual(await page.evaluate(()=>window.BCMCalicoLivingQA().selected),roles);
+    assert.equal((await read()).actor.restingBunk,seed.site);
+  }
   if(device==="touch")await page.locator("[data-calico-hero-action]").tap();else await press(0);
   await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.actors.find(a=>a.id===id)?.restingBunk===null,seed.id);
   const stopped=await read();

@@ -1308,7 +1308,21 @@
           });
         }
         for(const s of world.sites||[])place(s.url,s.x,.55,"hold-build:"+s.type,{ghost:s.status!=="built",fraction:s.fraction,side:s.side||null});
-        for(const c of world.crew||[])place(c.url,c.x,.75,"hold-crew:"+c.id,{height:1.42*(c.height||1.78)/1.78,lit:true,side:c.side||null});
+        for(const c of world.crew||[]){
+          const bunk=c.restingBunk&&(world.sites||[]).find(s=>s.id===c.restingBunk&&s.type==="bunk"&&s.status==="built");
+          if(!bunk){
+            place(c.url,c.x,.75,"hold-crew:"+c.id,{height:1.42*(c.height||1.78)/1.78,lit:true,side:c.side||null});
+            continue;
+          }
+          // In side view the bunk runs along X. Keep the sleeper on the same side as the upper mattress.
+          const length=1.82*scale;
+          place(c.url,bunk.x,.55,"hold-crew:"+c.id,{height:length,lit:true,side:bunk.side||null}).then(g=>{
+            if(!g||closed)return;
+            g.rotation.set(-Math.PI/2,Math.PI/2,0,"YXZ");
+            g.position.x+=length/2;
+            g.position.y+=1.48*scale+length*.09;
+          });
+        }
         root._sideObjects=sideObjects;
         window.BCMHullDive.worldState=()=>({side:holdSide(),hero:!!players[0].model,props:(world.props||[]).length,sites:(world.sites||[]).length,crew:(world.crew||[]).length,
           drawn:scene.children.filter(o=>(/^hold-(prop|build|crew):/).test(o.name)).map(o=>o.name)});
