@@ -61,11 +61,12 @@ try{
   // stick away from it (in the same frame poll, the rack takes only 4 s).
   const cut=await page.waitForFunction(()=>{
     const q=window.BCMCalicoLivingQA(),d=q.buildDiagnostics[0],site=q.sites[0],h=q.actors.find(a=>a.id===q.selected[0]);
-    if(!d||d.delivered<2||!q.jobs.some(j=>j.id===h.id&&j.phase==="build")||h.moving)return false;
+    if(site.visualProgress<.35||!d||d.delivered<2||!q.jobs.some(j=>j.id===h.id&&j.phase==="build")||h.moving)return false;
     const at=h.cell,away=site.cells.some(c=>c.x>at.x)?[-1,0]:site.cells.some(c=>c.x<at.x)?[1,0]:site.cells.some(c=>c.y>at.y)?[0,-1]:[0,1];
-    window.__deckStick(...away);return {away,at:{x:at.x,y:at.y},progress:site.progress,status:site.status};
+    window.__deckStick(...away);return {away,assembly:site.assembly,at:{x:at.x,y:at.y},progress:site.progress,status:site.status};
   },null,{polling:"raf"}).then(h=>h.jsonValue());
   assert.ok(cut.status!=="built","interrupted before the end: "+JSON.stringify(cut));
+  assert.ok(cut.assembly?.scaleY===1 && cut.assembly.fraction>=.35 && cut.assembly.fraction<1, "Rack must assemble at full scale below the blueprint: "+JSON.stringify(cut));
   const stopped=cut.progress;let away=null;
   const moved=()=>page.waitForFunction(f=>{const q=window.BCMCalicoLivingQA(),h=q.actors.find(a=>a.id===q.selected[0]);return h.cell.x!==f.x||h.cell.y!==f.y;},cut.at,{timeout:8000}).then(()=>true,()=>false);
   // A wall may stand on that side; the first stick frame has already cancelled the order, try the other sides.

@@ -1771,7 +1771,16 @@
           if(!v.models.has(file)){
             const solid=fitSiteModel(v,src,false),ghost=fitSiteModel(v,src,true);
             solid.name="site-model:"+v.s.type;ghost.name="site-ghost:"+v.s.type;
-            v.solid.add(solid);v.ghost.add(ghost);v.models.set(file,{solid,ghost});
+            // Reveal the solid from the floor up, keeping the unfinished part as a blueprint.
+            const height=new T.Box3().setFromObject(solid).getSize(new T.Vector3()).y;
+            const lower=new T.Plane(new T.Vector3(0,-1,0),v.group.position.y);
+            const upper=new T.Plane(new T.Vector3(0,1,0),-v.group.position.y);
+            for(const [part,plane] of [[solid,lower],[ghost,upper]])part.traverse(o=>{
+              if(!o.isMesh)return;
+              if(part===solid)o.material=o.material.clone();
+              o.material.clippingPlanes=[plane];
+            });
+            v.solid.add(solid);v.ghost.add(ghost);v.models.set(file,{solid,ghost,lower,upper,height});
           }
           for(const [key,m] of v.models){m.solid.visible=m.ghost.visible=key===file;}
           for(const o of [...v.solid.children,...v.ghost.children])if(!/^site-(model|ghost):/.test(o.name))o.visible=false;
@@ -1779,12 +1788,23 @@
         }).catch(()=>{});
       }
       function cropStage(s){return !s.crop?0:Math.min(3,1+Math.floor(s.crop.elapsed/10));}
+      function siteAssembly(s){
+        const v=siteViews.get(s.id),m=v?.models.get(v.modelFile);
+        if(!m?.height||m.lower.constant!==-m.upper.constant)return null;
+        return {scaleY:v.solid.scale.y,fraction:Math.min(1,(m.lower.constant-v.group.position.y)/m.height)};
+      }
       function syncSites(){
         const rect=canvas.getBoundingClientRect();
         for(const s of grid.sites){
           const v=siteViews.get(s.id)||siteView(s),built=s.status==="built",stage=cropStage(s),def=builds.CATALOG[s.type];
           const progress=built?1:Math.max(0,Math.min(1,s.progress/def.seconds));
-          v.ghost.visible=!built;v.solid.visible=progress>0;v.solid.scale.y=progress;
+          v.ghost.visible=!built;v.solid.visible=progress>0;v.visualProgress=progress;
+          const model=v.models.get(v.modelFile);
+          if(model){
+            v.solid.scale.y=1;
+            const cut=v.group.position.y+model.height*progress+(built ? .001 : 0);
+            model.lower.constant=cut;model.upper.constant=-cut;
+          }else v.solid.scale.y=progress;
           const occupied=actors.some(a=>a.restingBunk===s.id);
           if(v.lamp){
             v.lamp.visible=built;
@@ -2140,7 +2160,7 @@
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
           ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),filterScreen:screen(g.filter.position),gauge:g.filter.children[0].visible,filterColor:g.filter.material.color.getHex(),filter:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFilterStatus?.(g.index),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
           repairCompartments:repairMarkers.map(({index,marker,cell})=>({...deck.compartmentDamage(window.BCMCalicoVoyageHost?.damage(session.shipId),index),markerVisible:!marker.hidden,screen:screen(pos(cell.x,cell.y))})),
-          buildType,buildMenuOpen:!buildMenu.hidden,buildPlan:planData(),previewModel:previewRoot.visible&&previews.get(buildType)?.visible?buildType:null,sites:grid.sites.map(s=>({...s,stage:cropStage(s),rackFull:s.type==="rack"&&s.status==="built"?siteViews.get(s.id)?.lamp?.scale.x===1:null,ghost:siteViews.get(s.id)?.ghost.visible??true,visualProgress:siteViews.get(s.id)?.solid.scale.y??0,occupied:actors.some(a=>a.restingBunk===s.id),waitVisual:siteViews.get(s.id)?.label.dataset.siteWait||null,screen:screen(pos(s.cell.x,s.cell.y))})),
+          buildType,buildMenuOpen:!buildMenu.hidden,buildPlan:planData(),previewModel:previewRoot.visible&&previews.get(buildType)?.visible?buildType:null,sites:grid.sites.map(s=>({...s,stage:cropStage(s),rackFull:s.type==="rack"&&s.status==="built"?siteViews.get(s.id)?.lamp?.scale.x===1:null,ghost:siteViews.get(s.id)?.ghost.visible??true,visualProgress:siteViews.get(s.id)?.visualProgress??0,assembly:siteAssembly(s),occupied:actors.some(a=>a.restingBunk===s.id),waitVisual:siteViews.get(s.id)?.label.dataset.siteWait||null,screen:screen(pos(s.cell.x,s.cell.y))})),
           jobs:actors.map(a=>({id:a.id,phase:construction.job(a)?.phase??null,transport:transport.task(a)?.kind??null,target:transport.task(a)?.target??null})),
           simulationSeconds:construction.clock(),buildDiagnostics:grid.sites.map(s=>({id:s.id,...construction.diagnostics(s)})),
           resources:{glbLoads,liveMeshes,cargoViews:cargoViews.stats(),geometry:renderer.info.memory.geometries,textures:renderer.info.memory.textures},
