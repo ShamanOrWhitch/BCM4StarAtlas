@@ -70,7 +70,10 @@ try{
   const stopped=await read();
   // In preflight the voyage clock runs, but idle crew do not incur work debt.
   await page.waitForFunction(({key,ticks})=>JSON.parse(localStorage.getItem(key)).ticks>=ticks+4,{key:seed.key,ticks:stopped.ticks});
-  const later=await read();assert.ok(later.work>=stopped.work,"leaving bunk stops recovery");assert.deepEqual(errors,[]);
+  const later=await read();assert.ok(later.work>=stopped.work,"leaving bunk stops recovery");assert.equal(later.site.occupied,false,"Getting up frees the bunk");
+  assert.equal(later.actor.sleeperFit,null);
+  assert.ok(later.actor.frame.height>=before.actor.frame.height*.85,"Standing crew regain their displayed height");
+  assert.deepEqual(errors,[]);
   report.devices.push({device,before,after,stopped,later,errors});await page.close();page=null;
  }
  report.status="PASS";report.stage="complete";
