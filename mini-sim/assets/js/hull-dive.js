@@ -591,7 +591,7 @@
     let shotCooldown = 0;
     const reloadProgress = [0, 0];
     const reloadHeld = [false, false];
-    let actionStatus = "",hintSeat=0;
+    let actionStatus = "",hintSeat=0,actionDescription="";
     let actionStatusUntil = 0;
     // Crew 1 starts at the helm. Ownership can move to any Crew at the helm station.
     // X releases/reclaims it; the helm icon and gamepad LB use the same handoff.
@@ -764,7 +764,8 @@
       if (helmOwner === index) {
         helmOwner = -1;
         pilotMode = false;
-        notifyStatus(say("Штурвал свободен · {repair} ремонт · {pump} насос", "Helm free · {repair} repair · {pump} pump"), 2800);
+        notifyStatus(say("Штурвал свободен · {repair} ремонт · {pump} насос", "Helm free · {repair} repair · {pump} pump"), 2800,
+          say("Штурвал свободен. Можно откачивать воду и ремонтировать корпус.", "Helm released. Crew can pump water and repair the hull."));
         return true;
       }
       const held = postOf(index);
@@ -810,7 +811,8 @@
     let enginePower = 0;
     let flightHeading = 0;
 
-    function notifyStatus(message, duration) {
+    function notifyStatus(message, duration, description="") {
+      actionDescription=description;
       actionStatus = String(message || "");
       actionStatusUntil = performance.now() + (duration || 2200);
     }
@@ -829,7 +831,13 @@
         let seats=readAssignedGamepads.seats;
         if(!seats&&connected.length){
           const first=connected.find(p=>p.buttons?.[11]?.pressed&&window.BCMMiniSimSession?.mode==="single")||connected[0];
-          const pair=players.length===1||soloPad?[first,null]:connected.length===1?[null,first]:[first,connected.find(p=>p!==first)];
+          function initialPair(){
+            if(players.length===1||soloPad)return [first,null];
+            if (connected.length === 1) return [null, connected[0]];
+            if(first!==connected[0])return [first,connected[0]];
+            return [connected[0] || null, connected[1] || null];
+          }
+          const pair=initialPair();
           seats=readAssignedGamepads.seats=pair.map(p=>p&&({id:p.id,index:p.index}));
         }
         if(!seats)return [null,null];
@@ -2208,6 +2216,8 @@
       if (breach) breach.visible = false;
       if (!mending.length && now < actionStatusUntil && actionStatus) status.textContent = actionStatus;
       if(lost>=0&&!mending.length)status.textContent="P"+(lost+1)+" · "+say("Нет связи с геймпадом","Controller disconnected");
+      if(actionDescription&&status.textContent===actionStatus)status.setAttribute("aria-description",actionDescription);
+      else status.removeAttribute("aria-description");
       if(status.textContent.includes("{"))status.textContent=controlHint(status.textContent,hintSeat);
       if (root._paint) root._paint();
       frame = requestAnimationFrame(tick);
