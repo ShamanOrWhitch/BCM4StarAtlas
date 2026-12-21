@@ -492,7 +492,8 @@
     pausedApi = null;
     originLease?.release();originLease=null;
     voyage?.show(false);
-    const retain=(source==="warp"||source==="strategy")&&!launchAfterClose&&!warpAfterClose&&!inHold;
+    const origin=openedBy?.dataset?.calicoEntry;
+    const retain=(origin==="warp"||origin==="strategy")&&!launchAfterClose&&!warpAfterClose&&!inHold;
     if(!retain||!living?.park())living?.show(false);
     const previousEntry = openedBy;
     openedBy = null;
