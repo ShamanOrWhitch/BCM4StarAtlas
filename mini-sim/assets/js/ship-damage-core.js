@@ -274,6 +274,7 @@
       if (Array.isArray(saved?.bulkheads)) s.bulkheads.forEach((door,i)=>{door.open=saved.bulkheads[i]?.open!==false;});
       if (Array.isArray(saved?.ducts)) s.ducts.forEach((duct,i)=>{
         const d=saved.ducts[i];duct.open=d?.open===true;const fan=d?.fan;duct.fan=fan===-1||fan===1?fan:0;
+        duct.tripped=!duct.open&&d?.tripped===true;
         duct.filter.enabled=d?.filter?.enabled===true;
         for(const k of DUCT_FILTER_KEYS)duct.filter.captured[k]=clamp(num(d?.filter?.captured?.[k],0),0,Math.max(0,DUCT_FILTER_CAP-filterLoad(duct.filter)));
         duct.filter.soot=clamp(num(d?.filter?.soot,0),0,Math.max(0,DUCT_FILTER_CAP-filterLoad(duct.filter)));
@@ -494,7 +495,7 @@
   function setDuct(index,open){
     if(!Number.isInteger(index)||typeof open!=="boolean")return false;
     const duct=state.ducts[index];if(!duct)return false;
-    duct.open=open;if(!open)duct.flow=0;dirty=true;save();return true;
+    duct.tripped=false;duct.open=open;if(!open)duct.flow=0;dirty=true;save();return true;
   }
   // Fan command: -1 toward the nose, 0 passive, +1 toward the stern.
   // The fan uses the existing powered life-support machinery, independently
@@ -644,6 +645,12 @@
       state.ducts.forEach((duct,j)=>{
         duct.flow=0;if(!duct.open)return;
         const a=rooms[j],b=rooms[j+1],va=VOLUMES[j],vb=VOLUMES[j+1];
+        // Mechanical isolation only on the leaking side of a steep gradient.
+        // No power needed. Reopening after repairs is a crew decision.
+        const delta=roomPressure(a)-roomPressure(b);
+        if(!water&&((delta<-25&&leaks[j]>0)||(delta>25&&leaks[j+1]>0))){
+          duct.open=false;duct.tripped=true;duct.fan=0;changed=true;return;
+        }
         if(Math.max(a.water,b.water)>=.95)return;
         const before=GAS_KEYS.map(k=>roomGasMean(a,k));
         const smoke=a.smoke,temp=a.temperatureC;
@@ -910,7 +917,7 @@
     dirty = false;
     try {
       if (root.localStorage) {
-        const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, bulkheads: state.bulkheads, ducts: state.ducts.map(d=>({open:d.open,fan:d.fan,filter:d.filter})), equipment: state.equipment, hits: state.hits, crewSurvival: state.crewSurvival, filterSeconds:state.filterSeconds };
+        const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, bulkheads: state.bulkheads, ducts: state.ducts.map(d=>({open:d.open,fan:d.fan,tripped:!!d.tripped,filter:d.filter})), equipment: state.equipment, hits: state.hits, crewSurvival: state.crewSurvival, filterSeconds:state.filterSeconds };
         root.localStorage.setItem(KEY, JSON.stringify({ ...physical, cargo: { toolkits: state.cargo.toolkits, wallet: state.cargo.wallet, walletSpent: state.cargo.walletSpent } }));
         if (physical.shipId) root.localStorage.setItem(damageKey(physical.shipId), JSON.stringify(physical));
       }

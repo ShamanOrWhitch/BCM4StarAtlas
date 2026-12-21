@@ -227,6 +227,18 @@ try{
     assert.ok(f.load<reopened.q.ducts[0].filter.load);
     assert.deepEqual(serviced.valves,[false,false]);assert.deepEqual(serviced.hatches,[false,false]);
     await page.screenshot({path:fileURLToPath(new URL(device+"-purge.png",out))});
+    report.stage=device+":isolate-leak";
+    await tap(serviced.q.ducts[0].screen);
+    await page.waitForFunction(()=>window.BCMShipDamage.ship().ducts[0].open);
+    await page.evaluate(()=>{
+      const D=window.BCMShipDamage;
+      D.ship().parts.find(p=>p.kind==="plate"&&p.room===0).breach=.4;
+      D.ship().rooms[0].air=.18;
+    });
+    await page.waitForFunction(()=>window.BCMShipDamage.ship().ducts[0].tripped&&document.querySelector("[data-duct-alarm]")?.hidden===false);
+    const isolated=await read();
+    assert.deepEqual(isolated.valves,[false,false]);assert.equal(isolated.q.ducts[0].flow,0);
+    await page.screenshot({path:fileURLToPath(new URL(device+"-isolation.png",out))});
     assert.deepEqual(errors,[]);
   }
   report.devices.push({device,directProof:report.directProof,actor:selection.actor,path:selection.length,pressureBefore:before.pressure,pressureAfter:after.pressure,flow:after.q.ducts[0].flow,fanStates,closed:true,reopened:true,errors});await page.close();activePage=null;activeShip=null;

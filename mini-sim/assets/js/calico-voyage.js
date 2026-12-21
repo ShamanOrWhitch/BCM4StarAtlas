@@ -1279,6 +1279,11 @@
       // Physical barrier at each projected shared-hatch boundary, using
       // the same edge predicate as Crew and cargo. No additional gas state.
       const pressureGates=[],ductPlaced=new Set();
+      const tripMat=new T.MeshBasicMaterial({color:0xff5347});
+      const alarm=document.createElement("div");
+      alarm.dataset.ductAlarm="";alarm.setAttribute("role","status");alarm.hidden=true;
+      alarm.style.cssText="position:absolute;top:18%;left:50%;transform:translateX(-50%);pointer-events:none;background:#28191dee;color:#ffb69b;padding:5px 9px;border-radius:6px;font:600 13px system-ui;white-space:nowrap";
+      viewport.append(alarm);
       const ductOpenMat=new T.MeshBasicMaterial({color:0x78e3a1}),ductClosedMat=new T.MeshBasicMaterial({color:0x9b7bd9}),ductPipeMat=new T.MeshBasicMaterial({color:0x47717e});
       const hatchMarkerMat=new T.MeshBasicMaterial({color:0x73c9cf}),hatchClosedMat=new T.MeshBasicMaterial({color:0xdb9960});
       const fanOffMat=new T.MeshBasicMaterial({color:0x788490}),fanOnMat=new T.MeshBasicMaterial({color:0x59c7ee}),fanNoPowerMat=new T.MeshBasicMaterial({color:0xe3ac58}),airFlowMat=new T.MeshBasicMaterial({color:0x94def3});
@@ -2245,7 +2250,7 @@
           if(gate.valve){
             const duct=damage?.ship?.()?.ducts?.[gate.index];
             gate.valve.visible=gate.pipe.visible=!!duct;
-            gate.valve.material=duct?.open?ductOpenMat:ductClosedMat;
+            gate.valve.material=duct?.tripped?tripMat:duct?.open?ductOpenMat:ductClosedMat;
             const power=damage?.ductFanPower?.(gate.index)||0;
             gate.fan.visible=!!duct;
             gate.fan.material=!duct?.fan?fanOffMat:power>0?fanOnMat:fanNoPowerMat;
@@ -2393,6 +2398,9 @@
           else if(partnerMenuConfirmed)buildOptions[buildIndex].click();
           else if(direct&&buildMenu.hidden)heroAct(1);
         }
+        const isolated=damage?.ship?.()?.ducts?.findIndex(d=>d.tripped)??-1;
+        const warning=isolated>=0?"⚠ Канал "+(isolated+1)+" · аварийная отсечка":"";
+        alarm.hidden=!warning;if(alarm.textContent!==warning)alarm.textContent=warning;
         const shifted=transport.drift(elapsed,damage);
         if(shifted)status.textContent="Разгерметизация · груз смещён: "+shifted;
         const previous=actors.map(a=>({x:a.x,y:a.y}));
