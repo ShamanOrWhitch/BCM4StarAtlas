@@ -254,6 +254,8 @@
 
 ## Сейчас
 
+- 21.12 — R1, часть 2 (Dr Sol). Для узких и смещённых сечений палуба подбирает компактную раскладку. Плиты и комнаты строятся из сетки текущего корпуса. Calico 178/178, включая проверку шести комнат и границ клеток по основным GLB всех 37 корпусов каталога. Настольная проба Calico Evac в Chromium прошла.
+
 - 16.12 — T1 0.17.461: shared physical section map nose/hold/stern covers all six Calico rooms; Hull Dive uses same owner floor/wall tiles in actual side-view bands, current named compartment in HUD, existing damage/repair geometry unchanged. Exact mapping fixture RED→GREEN. Added existing hold repair browser scenario to targeted matrix, waits for all six textured sections and captures breach/weld screenshots. Screenshots/native pending. No Tower/audio edits.
 
 - 16.12 — C1 0.17.460: DESIGN_HOLD_CALICO adopted. Existing six rooms plus corridor use owner deck-kit actual repeating floor/wall materials on shared geometry, no room-card backgrounds; no walk/collision changes. First-screen gate retains hidden menus, waits for all seven room maps, saves C1 entry screenshot on each device in CI. RED→GREEN shared material/UV fixture; actual screenshot/browser pending. Tower/audio untouched.

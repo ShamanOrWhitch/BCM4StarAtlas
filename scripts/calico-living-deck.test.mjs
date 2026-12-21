@@ -72,6 +72,41 @@ function checkHullFit(core,assert){
 
 test("Calico deck fits the central hull cross-section and dark finish",()=>{const scope={};vm.runInNewContext(src,scope);checkHullFit(scope.BCMCalicoDeckCore,assert);});
 
+const assets = new URL("../mini-sim/assets/", import.meta.url);
+const catalog = JSON.parse(readFileSync(new URL("mesh/ships/catalog.json", assets), "utf8"));
+const hullScope = vm.createContext({ console, TextDecoder, TextEncoder });
+for (const file of ["three.min.js", "GLTFLoader.js", "calico-deck-core.js"])
+  vm.runInContext(readFileSync(new URL("js/" + file, assets), "utf8"), hullScope);
+const { THREE, BCMCalicoDeckCore: hullDeck } = hullScope;
+const hullLoader = new THREE.GLTFLoader();
+// Use the shipped geometry and scene transforms without decoding render textures.
+hullLoader.register(() => ({
+  name: "deck-test-material",
+  loadMaterial: () => Promise.resolve(new THREE.MeshBasicMaterial())
+}));
+
+for (const ship of catalog.families) {
+  test("Calico living deck stays inside " + ship.id, async () => {
+    const bytes = readFileSync(new URL("mesh/ships/" + ship.flight, assets));
+    const glb = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const hull = await new Promise((resolve, reject) => hullLoader.parse(glb, "", result => resolve(result.scene), reject));
+    const { fit, deckY, sectionAt } = hullDeck.fitHullDeck(THREE, hull, ship.id);
+    assert.ok(fit, "the hull must admit a deck");
+    const cells = hullDeck.configureDeckSection(fit, z => sectionAt(deckY, z));
+    assert.ok(cells.length > 0);
+    for (const room of Object.keys(hullDeck.WALK_ROOMS))
+      assert.ok(cells.some(cell => cell.room === room), "missing room " + room);
+    for (const cell of cells) {
+      assert.equal(hullDeck.walkCell(cell.x, cell.y), cell);
+      const { minX, maxX, minZ, maxZ } = hullDeck.deckCellBounds(fit, cell);
+      for (let i = 0; i <= 8; i++) {
+        const section = sectionAt(deckY, minZ + (maxZ - minZ) * i / 8);
+        assert.ok(section && minX >= section.minX && maxX <= section.maxX,
+          (cell.room || "corridor") + " cell " + cell.x + "," + cell.y + " is outside the section");
+      }
+    }
+  });
+}
 
 function checkBlockedEdge(src) {
  const scope={};new Function("window",src)(scope);

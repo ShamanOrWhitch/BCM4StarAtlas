@@ -1155,50 +1155,13 @@
       if(!file)throw Error("Корпус не найден в каталоге: "+session.shipId);
       const hull=(await load(new URL("../mesh/"+file,voyageBase()).href)).scene;
       if(!valid()){free(hull);flush();return;}
-      const hullPivot=new T.Group();hullPivot.add(hull);scene.add(hullPivot);
-      let bounds=new T.Box3().setFromObject(hullPivot),size=bounds.getSize(new T.Vector3());
-      if(size.y>size.x&&size.y>size.z)hull.rotation.x=Math.PI/2;
-      hullPivot.updateMatrixWorld(true);bounds=new T.Box3().setFromObject(hullPivot);size=bounds.getSize(new T.Vector3());
-      if(size.x>size.z)hullPivot.rotation.y=session.shipId==="calico-evac"?-Math.PI/2:Math.PI/2;
-      hullPivot.updateMatrixWorld(true);bounds=new T.Box3().setFromObject(hullPivot);size=bounds.getSize(new T.Vector3());
-      if(!(size.x>0&&size.z>0))throw Error("Некорректные размеры корпуса");
-      const factor=22/size.z,center=bounds.getCenter(new T.Vector3());
-      // Center the measured world-space bounds without losing their rotation.
-      const shell=new T.Group();scene.add(shell);shell.add(hullPivot);
-      shell.scale.setScalar(factor);shell.position.set(-center.x*factor,-center.y*factor,-center.z*factor);
-      shell.updateMatrixWorld(true);
-      // Calico GLB separates its fuselage, wing arms, landing skids and drones.
-      // Only the actual fuselage may define rooms. Other ships retain their
-      // own meshes as the section source rather than substituting a box.
-      const bodyParts=["hull_mid","hull_fwd","hull_rear"].map(n=>hull.getObjectByName(n)).filter(Boolean);
-      const sectionParts=bodyParts.length===3?bodyParts:[hull];
-      const bodyBox=new T.Box3();
-      for(const part of sectionParts)bodyBox.union(new T.Box3().setFromObject(part));
-      const bodySize=bodyBox.getSize(new T.Vector3());
-      const bounds2={minX:bodyBox.min.x,maxX:bodyBox.max.x,minZ:bodyBox.min.z,maxZ:bodyBox.max.z};
-      hull.traverse(o=>{if(o.isMesh&&o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])m.side=T.DoubleSide;});
-      const sectionRay=new T.Raycaster(),direction=new T.Vector3(1,0,0);
-      const samples=new Map();
-      function sectionAt(y,z){
-        const k=y.toFixed(6)+":"+z.toFixed(6);
-        if(samples.has(k))return samples.get(k);
-        sectionRay.set(new T.Vector3(bodyBox.min.x-1,y,z),direction);
-        const hits=sectionRay.intersectObjects(sectionParts,true);
-        const section=hits.length>=2?{minX:hits[0].point.x,maxX:hits[hits.length-1].point.x}:null;
-        samples.set(k,section);return section;
-      }
-      let fit=null,deckY=0;
-      for(const height of [.36,.43,.50]){
-        const y=bodyBox.min.y+bodySize.y*height;
-        const candidate=deck.fitDeckSection(bounds2,z=>sectionAt(y,z));
-        if(candidate&&(!fit||candidate.area>fit.area)){fit=candidate;deckY=y;}
-      }
+      const {shell,bodyBox,fit,deckY,sectionAt}=deck.fitHullDeck(T,hull,session.shipId);
+      scene.add(shell);
       if(!fit)throw Error("Не удалось вписать палубу в сечение корпуса");
-      if(session.shipId==="calico-evac")fit=deck.refineDeckFit(fit);
       const {cellX,cellZ,originX,originZ}=fit;
       // Configure the current hull before restoring cargo, sites and crew cells.
-      deck.configureDeckSection(fit,z=>sectionAt(deckY,z));
-      if(grid)grid.cells=deck.WALK_CELLS;
+      const deckCells=deck.configureDeckSection(fit,z=>sectionAt(deckY,z));
+      if(grid)grid.cells=deckCells;
       // QA: hull section width per deck row, to see how much of the fuselage the rooms use.
       canvas.dataset.deckFit=JSON.stringify({cellX:+cellX.toFixed(3),cellZ:+cellZ.toFixed(3),rowScale:deck.rowScale,rows:Array.from({length:deck.WALK_H+2},(_,i)=>{const s=sectionAt(deckY,originZ+(i-deck.deckRow(9)-1)*cellZ);return s?+((s.maxX-s.minX)/cellX).toFixed(1):0;})});
       // All hull geometry above the floor is cut away, including greebles
@@ -1252,7 +1215,7 @@
         return roomMaterials.get(id);
       }
       const wallThickness=Math.min(.08,cellX*.18),wallHeight=Math.min(.35,cellX*.65);
-      for(const c of deck.WALK_CELLS){
+      for(const c of deckCells){
         const p=pos(c.x,c.y),q=deck.deckCellBounds(fit,c),id=c.room||"corridor";
         if(!roomVerts.has(id))roomVerts.set(id,[]);
         const v=roomVerts.get(id),roomMats=materialsFor(id);

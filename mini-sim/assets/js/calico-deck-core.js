@@ -226,8 +226,7 @@
       for(const [room,[x0,y0,x1,y1]] of Object.entries(WALK_ROOMS)){
         const limits=room==="bridge"||room==="cargo"?[0,WALK_W-1]:x1<5?[0,3]:[7,WALK_W-1];
         for(let y=y0*3-1;y<=y1*3+1;y++){
-          const fits=x=>{const q=deckCellBounds(fit,{x,y}),margin=fit.cellX*.12;
-            for(let k=0;k<=4;k++){const s=sample(q.minZ+(q.maxZ-q.minZ)*k/4);if(!s||q.minX-margin<s.minX||q.maxX+margin>s.maxX)return false;}return true;};
+          const fits=x=>deckCellFits(fit,{x,y},sample,fit.cellX*.12);
           for(const [start,end,dir] of [[x0-1,limits[0],-1],[x1+1,limits[1],1]])for(let x=start;dir<0?x>=end:x<=end;x+=dir){
             if(result.has(walkKey(x,y)))continue;
             if(!fits(x))break;add(x,y,room,false);
@@ -240,11 +239,7 @@
     for(const [room,[x0,y0,x1,y1]] of Object.entries(WALK_ROOMS)){
       const limits=room==="bridge"||room==="cargo"?[0,WALK_W-1]:x1<5?[0,3]:[7,WALK_W-1];
       function extend(x,y){
-        const q=deckCellBounds(fit,{x,y}),margin=fit.cellX*.12;
-        for(let k=0;k<=4;k++){
-          const z=q.minZ+(q.maxZ-q.minZ)*k/4,section=sample(z);
-          if(!section||q.minX-margin<section.minX||q.maxX+margin>section.maxX)return false;
-        }
+        if(!deckCellFits(fit,{x,y},sample,fit.cellX*.12))return false;
         const id=walkKey(x,y);
         if(result.has(id))return false;
         result.set(id,Object.freeze({x,y,room,door:false}));return true;
@@ -461,6 +456,17 @@
   // sample(z) returns the unobstructed section's lateral bounds at deckY.
   // Wing/drone bounding boxes are deliberately not used as interior space.
   const DECK_FINISH=Object.freeze({floor:0x18242b,door:0x303a3d,wall:0x26343b,trim:0x8b3437});
+  function deckCellFits(fit,cell,sample,margin=0){
+    const {minX,maxX,minZ,maxZ}=deckCellBounds(fit,cell);
+    for(let i=0;i<=8;i++){
+      const section=sample(minZ+(maxZ-minZ)*i/8);
+      if(!section||minX-margin<section.minX||maxX+margin>section.maxX)return false;
+    }
+    return true;
+  }
+  const deckRowExtents=new Map();
+  for(const c of BASE_WALK_CELLS)
+    deckRowExtents.set(c.y,Math.max(deckRowExtents.get(c.y)||0,Math.abs(c.x-5)+.62));
   function fitDeckSection(bounds,sample){
     const midX=(bounds.minX+bounds.maxX)/2,depth=bounds.maxZ-bounds.minZ;
     let best=null;
@@ -469,12 +475,11 @@
       for(const shift of [.05,.02,0,-.03]){
         const originZ=(bounds.minZ+bounds.maxZ)/2+depth*shift;
         let cellX=Infinity,valid=true;
-        for(const c of BASE_WALK_CELLS){
+        for(const [row,extent] of deckRowExtents){
           // Include the complete cell and the outer wall margin; sample the
           // whole longitudinal edge, not merely the room's centre.
-          const extent=Math.abs(c.x-5)+.62;
           for(let k=0;k<=4;k++){
-            const z=originZ+(c.y-9-.58+1.16*k/4)*cellZ;
+            const z=originZ+(row-9-.58+1.16*k/4)*cellZ;
             const section=sample(z);
             if(!section||section.minX>=midX||section.maxX<=midX){valid=false;break;}
             cellX=Math.min(cellX,Math.min(midX-section.minX,section.maxX-midX)/extent);
@@ -484,10 +489,79 @@
         if(!valid||!(cellX>0))continue;
         cellX*=.90;
         const area=cellX*cellZ;
-        if(!best||area>best.area)best={cellX,cellZ,originX:midX,originZ,area};
+        const candidate={cellX,cellZ,originX:midX,originZ,area};
+        if((!best||area>best.area)&&BASE_WALK_CELLS.every(c=>deckCellFits(candidate,c,sample)))best=candidate;
       }
     }
     return best;
+  }
+  // Narrow or offset fuselages may have no continuous section around the
+  // bounding-box midpoint. Find a rectangle using the overlap across rows.
+  function compactDeckFits(bounds,sample){
+    const steps=64,step=(bounds.maxZ-bounds.minZ)/steps;
+    const sections=Array.from({length:steps+1},(_,i)=>sample(bounds.minZ+i*step));
+    const candidates=[];
+    for(let start=0;start<steps;start++){
+      let minX=-Infinity,maxX=Infinity;
+      for(let end=start;end<=steps;end++){
+        const section=sections[end];
+        if(!section)break;
+        minX=Math.max(minX,section.minX);maxX=Math.min(maxX,section.maxX);
+        if(maxX<=minX)break;
+        if(end===start)continue;
+        const cellX=(maxX-minX)*.9/WALK_W,cellZ=(end-start)*step*.9/18;
+        candidates.push({cellX,cellZ,originX:(minX+maxX)/2,
+          originZ:bounds.minZ+(start+end)*step/2-cellZ*.5,area:cellX*cellZ});
+      }
+    }
+    return candidates.sort((a,b)=>b.area-a.area);
+  }
+  function fitHullDeck(T,hull,shipId){
+    const hullPivot=new T.Group();hullPivot.add(hull);
+    let bounds=new T.Box3().setFromObject(hullPivot),size=bounds.getSize(new T.Vector3());
+    if(size.y>size.x&&size.y>size.z)hull.rotation.x=Math.PI/2;
+    hullPivot.updateMatrixWorld(true);bounds=new T.Box3().setFromObject(hullPivot);size=bounds.getSize(new T.Vector3());
+    if(size.x>size.z)hullPivot.rotation.y=shipId==="calico-evac"?-Math.PI/2:Math.PI/2;
+    hullPivot.updateMatrixWorld(true);bounds=new T.Box3().setFromObject(hullPivot);size=bounds.getSize(new T.Vector3());
+    if(!(size.x>0&&size.z>0))throw Error("Некорректные размеры корпуса");
+    const factor=22/size.z,center=bounds.getCenter(new T.Vector3());
+    // Center the measured world-space bounds without losing their rotation.
+    const shell=new T.Group();shell.add(hullPivot);
+    shell.scale.setScalar(factor);shell.position.set(-center.x*factor,-center.y*factor,-center.z*factor);
+    shell.updateMatrixWorld(true);
+    // Calico GLB separates its fuselage, wing arms, landing skids and drones.
+    // Only the actual fuselage may define rooms. Other ships retain their
+    // own meshes as the section source rather than substituting a box.
+    const bodyParts=["hull_mid","hull_fwd","hull_rear"].map(n=>hull.getObjectByName(n)).filter(Boolean);
+    const sectionParts=bodyParts.length===3?bodyParts:[hull];
+    const bodyBox=new T.Box3();
+    for(const part of sectionParts)bodyBox.union(new T.Box3().setFromObject(part));
+    const bodySize=bodyBox.getSize(new T.Vector3());
+    const bounds2={minX:bodyBox.min.x,maxX:bodyBox.max.x,minZ:bodyBox.min.z,maxZ:bodyBox.max.z};
+    hull.traverse(o=>{if(o.isMesh&&o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])m.side=T.DoubleSide;});
+    const sectionRay=new T.Raycaster(),direction=new T.Vector3(1,0,0);
+    const samples=new Map();
+    function sectionAt(y,z){
+      const k=y.toFixed(6)+":"+z.toFixed(6);
+      if(samples.has(k))return samples.get(k);
+      sectionRay.set(new T.Vector3(bodyBox.min.x-1,y,z),direction);
+      const hits=sectionRay.intersectObjects(sectionParts,true);
+      const section=hits.length>=2?{minX:hits[0].point.x,maxX:hits[hits.length-1].point.x}:null;
+      samples.set(k,section);return section;
+    }
+    let fit=null,deckY=0;
+    function consider(height,findFit){
+      const y=bodyBox.min.y+bodySize.y*height;
+      const candidate=findFit(z=>sectionAt(y,z));
+      if(candidate&&(!fit||candidate.area>fit.area)){fit=candidate;deckY=y;}
+    }
+    for(const height of [.36,.43,.50])consider(height,sample=>fitDeckSection(bounds2,sample));
+    if(!fit)for(const height of [.36,.43,.50,.29,.57,.22,.64]){
+      consider(height,sample=>compactDeckFits(bounds2,sample).find(candidate=>
+        (!fit||candidate.area>fit.area)&&BASE_WALK_CELLS.every(c=>deckCellFits(candidate,c,sample))));
+    }
+    if(fit&&shipId==="calico-evac")fit=refineDeckFit(fit);
+    return {shell,bodyBox,fit,deckY,sectionAt};
   }
   function deckCellBounds(fit,c){
     const x=fit.originX+(c.x-5)*fit.cellX,z=fit.originZ+(c.y-9*(fit.rowScale||1))*fit.cellZ;
@@ -535,7 +609,7 @@
   }
   function propScreenScale(height){return Math.max(1,22/Math.max(1,height));}
   root.BCMCalicoDeckCore = Object.freeze({
-    DECK_FINISH,ROOM_DRESSING,HOLD_SECTIONS,holdDressing,roomDressing,roomTileUV,fitDeckSection,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,pressureArrow,
+    DECK_FINISH,ROOM_DRESSING,HOLD_SECTIONS,holdDressing,roomDressing,roomTileUV,fitDeckSection,fitHullDeck,deckCellBounds,deckPlateUV,deckMaterialBrightness,propScreenScale,pickPressureControl,cursorAxis,pressureArrow,
     HOLD_SIDES,holdY,holdSideOf,onHoldSide,SYSTEM_SIDE,get DECK_PROPS(){return deckProps();},DECK_PROP_FILES,BUILD_PROP_FILES,buildPropFile,CARGO_VISUALS,cargoVisual,propBlocked,livingCameraSpan,crewScreenScale,
     WALK_W,get WALK_H(){return WALK_H*rowScale;},WALK_ROOMS,get WALK_DOORS(){return WALK_DOORS.map(([x,y])=>[x,deckRow(y)]);},get rowScale(){return rowScale;},deckRow,legacyRow,legacyCell,refineDeckFit,migratePhysicalDeck,configureSystemProps,get WALK_CELLS(){return WALK_CELLS;},sectionRoomCells,configureDeckSection,walkCell,roomCell,compartment,compartmentDamage,holdReturnCell,hatchIndex,passageOpen,walkPath,createWalkCrew,followedActor,manualDirection,manualStep,orderWalk,stepWalk,
     SIZE, CELLS, MODULES, createState, normalizeState, place, assignCrew, rotate, viewPosition, readiness, prepare
