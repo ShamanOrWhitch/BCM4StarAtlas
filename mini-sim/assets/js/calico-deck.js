@@ -378,6 +378,7 @@
       }
     }else if(underlay&&transition)originLease=transition.claimOrigin(underlay);
     if (!network) {
+      if(source!=="warp"&&source!=="strategy")living?.show(false);
       syncShip();
       window.BCMCalicoVoyageHost?.bindDamage(session?.shipId);
     }
@@ -491,7 +492,8 @@
     pausedApi = null;
     originLease?.release();originLease=null;
     voyage?.show(false);
-    living?.show(false);
+    const retain=(source==="warp"||source==="strategy")&&!launchAfterClose&&!warpAfterClose&&!inHold;
+    if(!retain||!living?.park())living?.show(false);
     const previousEntry = openedBy;
     openedBy = null;
     if (warpAfterClose) {

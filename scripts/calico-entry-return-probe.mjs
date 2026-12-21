@@ -60,6 +60,7 @@ try{
  await ready();assert.equal(await page.locator("#bcm-hull-dive").count(),0,"boarding X must not reopen Hold");await shot("02-deck-from-warp");
  assert.ok(await page.evaluate(()=>{const w=document.querySelector(".bcm-warp-overlay");return !w.hidden&&w.inert&&window.BCMiniSimAPI.getRuntime().ship===window.__entryShip&&window.BCMShipDamage.ship()===window.__entryDamage;}));
  assert.deepEqual(await warpState(),map);
+ await page.evaluate(()=>{window.__boardingCanvas=document.querySelector("[data-calico-living-canvas]");});
  await leave();await page.locator('[data-calico-entry="warp"]:visible').waitFor();assert.deepEqual(await warpState(),map);await shot("03-warp-return");
  if(gamepad)await press(1);else await tap(page.locator("[data-warp-close]"));
  await page.waitForFunction(()=>window.BCMDeepSpaceWarpState().overlayHidden);
@@ -71,7 +72,8 @@ try{
  const strategy=await strategyState();assert.ok(strategy.active&&strategy.selected);
  await shot("04-strategy");
  if(gamepad)await press(3);else await tap(page.locator('[data-calico-entry="strategy"]'));
- await ready();assert.equal(await page.evaluate(()=>window.BCMCalicoLivingQA().buildMenuOpen),false,"boarding Y must not open construction");await shot("05-deck-from-strategy");assert.deepEqual(await strategyState(),strategy);
+ await ready();assert.equal(await page.evaluate(()=>window.BCMCalicoLivingQA().buildMenuOpen),false,"boarding Y must not open construction");await shot("05-deck-from-strategy");
+ assert.ok(await page.evaluate(()=>window.__boardingCanvas?.isConnected&&window.__boardingCanvas===document.querySelector("[data-calico-living-canvas]")),"same ship must reuse the rendered deck across navigation views");assert.deepEqual(await strategyState(),strategy);
  await leave();await page.locator('[data-calico-entry="strategy"]').waitFor();assert.deepEqual(await strategyState(),strategy);await shot("06-strategy-return");
  if(gamepad)await press(1);else if(phone)await tap(page.locator("[data-tactical-toggle]"));else await page.keyboard.press("m");
  await page.waitForFunction(()=>!window.BCMiniSimAPI.getTacticalState().active);

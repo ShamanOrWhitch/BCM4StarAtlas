@@ -1097,8 +1097,16 @@
     const touchPad=document.createElement("div");touchPad.className="calico-hero-pad";touchPad.hidden=true;
     panel.replaceChildren(status,viewport,hint,help,evaButton,controlButton,menu,inventory,buildButton,holdButton,touchPad,buildMenu,planPanel);
     let visible=false,held=false,generation=0,raf=0,release=null,debug=null,keyboardInput=null,onHoldResume=null;
-    function dispose(){held=false;onHoldResume=null;panel.inert=false;generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();saveLocalCrew();evaButton.hidden=true;evaButton.onclick=null;buildMenu.hidden=true;buildButton.onclick=null;holdButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();planPanel.hidden=true;planPanel.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
+    let parked=null,parkTimer=0,park=null;
+    function dispose(){clearTimeout(parkTimer);parked=park=null;held=false;onHoldResume=null;panel.inert=false;generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();saveLocalCrew();evaButton.hidden=true;evaButton.onclick=null;buildMenu.hidden=true;buildButton.onclick=null;holdButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();planPanel.hidden=true;planPanel.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
     function show(on){
+      if(parked){
+        const cached=parked;
+        clearTimeout(parkTimer);parked=null;
+        if(on&&cached.ship===window.BCMiniSimAPI?.getRuntime?.()?.ship&&
+            cached.damage===window.BCMShipDamage?.ship?.()&&cached.resume())return;
+        visible=false;dispose();
+      }
       if(visible===on)return;visible=on;
       if(!on){dispose();return;}
       const token=++generation;
@@ -2531,11 +2539,24 @@
         if(wallEdge.color.getHex()!==trimTint)wallEdge.color.setHex(trimTint);
         saveLocalCrew();renderer.render(scene,camera);debug=snapshot;
       }
+      // Retain just this ship's view for a short round trip through navigation.
+      park=()=>{
+        const ship=window.BCMiniSimAPI?.getRuntime?.()?.ship;
+        if(!ship||!debug||held||viewTurn||eva||buildType||!buildMenu.hidden||!valid())return false;
+        cancelAnimationFrame(raf);raf=0;clearKeys();saveItems();saveLocalCrew();setHelp(false);
+        parked={ship,damage:window.BCMShipDamage?.ship?.(),resume(){
+          if(!canvas.isConnected||renderer.getContext().isContextLost())return false;
+          last=0;padEntryArmed=false;staticQA=lastSnapshot=null;projectedFrames.clear();
+          canvas.focus({preventScroll:true});raf=requestAnimationFrame(frame);return true;
+        }};
+        parkTimer=setTimeout(()=>{visible=false;dispose();},90000);
+        return true;
+      };
       status.textContent="Палуба · "+models.size+" Crew";canvas.focus({preventScroll:true});raf=requestAnimationFrame(frame);
     }
-    return {show,dispose(){visible=false;dispose();},snapshot:()=>debug?.(),keyInput:e=>keyboardInput?.(e),
+    return {show,park:()=>!parked&&park?.(),dispose(){visible=false;dispose();},snapshot:()=>parked?undefined:debug?.(),keyInput:e=>!parked&&keyboardInput?.(e),
       restingCrew(){
-        if(!visible||held||!grid||!construction||!transport)return {};
+        if(!visible||parked||held||!grid||!construction||!transport)return {};
         return Object.fromEntries(actors.filter(a=>{
           const site=grid.sites.find(s=>s.id===a.restingBunk&&s.type==="bunk"&&s.status==="built");
           return site&&!a.moving&&!a.path?.length&&!a.carrying&&!construction.job(a)&&!transport.task(a)&&site.cells.some(c=>c.x===a.cell.x&&c.y===a.cell.y);
