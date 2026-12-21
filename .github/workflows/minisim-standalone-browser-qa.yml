@@ -59,6 +59,7 @@ on:
       - "scripts/calico-local-coop-probe.mjs"
       - "scripts/calico-living-coop-probe.mjs"
       - "scripts/calico-eva-probe.mjs"
+      - "scripts/calico-hero-touch-probe.mjs"
       - "scripts/calico-hold-repair-probe.mjs"
       - "scripts/calico-damage-parity-probe.mjs"
       - "scripts/calico-life-probe.mjs"
@@ -99,6 +100,7 @@ on:
       - "scripts/calico-local-coop-probe.mjs"
       - "scripts/calico-living-coop-probe.mjs"
       - "scripts/calico-eva-probe.mjs"
+      - "scripts/calico-hero-touch-probe.mjs"
       - "scripts/calico-hold-repair-probe.mjs"
       - "scripts/calico-damage-parity-probe.mjs"
       - "scripts/calico-life-probe.mjs"
@@ -294,7 +296,7 @@ jobs:
   standalone-calico-recovery:
     name: standalone-calico (two-controller EVA and vented Hold recovery)
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 23
     steps:
       - uses: actions/checkout@v4
         with:
@@ -328,6 +330,13 @@ jobs:
           MINISIM_QA_CHILD: scripts/calico-hold-repair-probe.mjs
           BCM_QA_REPAIR_DEVICE: gamepad
           BCM_QA_REPAIR_VENTED_SAVE: "1"
+      - name: Select Calico Hero and board from Warp on touch
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        timeout-minutes: 5
+        run: node scripts/minisim-standalone-qa.mjs
+        env:
+          MINISIM_QA_CHILD: scripts/calico-hero-touch-probe.mjs
+          BCM_QA_HERO_MENU: "1"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
