@@ -17,6 +17,20 @@ try{
     });
     await page.goto(url.href);
     const entry=page.locator('[data-calico-entry="start"]');
+    // Desktop starts with an installed pantry rack in an isolated save.
+    // Touch retains the empty-ship route, including floor delivery.
+    if(!phone)await page.evaluate(()=>{
+      const D=window.BCMCalicoDeckCore,B=window.BCMShipDeckBuilds;
+      const ship=window.BCMCalicoVoyageHost?.selectedShip()?.id??"calico-evac";
+      const key="bcm-calico-ship-1:"+encodeURIComponent(ship)+":physical-deck-v1";
+      if(localStorage.getItem(key))throw Error("expected a fresh browser context");
+      const items=window.BCMCalicoDeckItems.initialItems();
+      const grid=window.BCMCalicoDeckBuildsLive.createGrid([]);
+      const rack=B.placeBlueprint(grid,items,"rack",D.legacyCell({x:6,y:18}));
+      if(!rack)throw Error("invalid pantry rack fixture");
+      rack.status="built";rack.progress=B.CATALOG.rack.seconds;
+      localStorage.setItem(key,JSON.stringify({items,sites:grid.sites,rowScale:D.rowScale}));
+    });
     if(phone)await entry.tap();else await entry.click();
     await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.actors.length>=2);
     const canvas=page.locator("[data-calico-living-canvas]");await canvas.waitFor();
@@ -193,6 +207,11 @@ try{
     assert.deepEqual(farm.stock,{...before.stock,scrap:before.stock.scrap-3,water:before.stock.water-1,food:before.stock.food+1});
     assert.equal(farm.items.filter(i=>i.id.startsWith(site.id+":food:")).length,1);
     assert.equal(farm.sites.find(s=>s.id===site.id).harvestCount,1);
+    if(!phone){
+      const rack=farm.sites.find(s=>s.type==="rack"&&s.status==="built");
+      assert.ok(rack&&same(rack.cell,farm.items.find(i=>i.id===biomass.id).cell),"physical harvest on pantry rack");
+      await page.screenshot({path:cropPrefix+"-06-rack.png"});
+    }
     assert.deepEqual(farm.resources,harvest.resources,"no new GLB, mesh or GPU resource during delivery");
     await page.evaluate(()=>new Promise(resolve=>{let frames=0;function tick(){if(++frames>=120)resolve();else requestAnimationFrame(tick);}requestAnimationFrame(tick);}));
     const settled=await page.evaluate(()=>window.BCMCalicoLivingQA());lastMetrics=settled.resources;
