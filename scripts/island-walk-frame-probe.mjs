@@ -77,6 +77,10 @@ try {
     }, frameCount);
     if (walking) await page.keyboard.up("KeyW");
     console.log(JSON.stringify({ planet, renderer, deviceScaleFactor, walking, ...profile, errors }));
+    if (/SwiftShader|llvmpipe|Microsoft Basic Render Driver/i.test(renderer)) {
+      const [width, height] = profile.buffer;
+      assert.ok(width > 0 && height > 0 && width * height <= 832 * 468, "Software rendering pixel budget");
+    }
     if (walking) assert.ok(profile.displacement > 0.1, "The pilot moved during the frame sample");
     assert.equal(profile.mode, "foot");
     assert.ok(profile.framesRendered > 0 && profile.calls > 0 && profile.triangles > 0);

@@ -221,7 +221,12 @@ export function createIsland(
   const planet = planetLook(context.planet);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false });
   const host = canvas.parentElement ?? canvas;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1));
+  // Only cap known CPU rasterizers. Unknown drivers retain the normal resolution.
+  const gl = renderer.getContext();
+  const driver = gl.getExtension("WEBGL_debug_renderer_info");
+  const softwareRaster = driver && /SwiftShader|llvmpipe|Microsoft Basic Render Driver/i.test(
+    gl.getParameter(driver.UNMASKED_RENDERER_WEBGL),
+  );
   renderer.shadowMap.enabled = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -2244,7 +2249,10 @@ export function createIsland(
   function resize() {
     const w = host.clientWidth || 1;
     const h = host.clientHeight || 1;
-    renderer.setSize(w, h, false);
+    // Keep the CSS viewport, pointer coordinates and HTML controls at full size.
+    const ratio = Math.min(window.devicePixelRatio || 1, 1);
+    const budget = softwareRaster ? Math.sqrt((832 * 468) / (w * h)) : 1;
+    renderer.setDrawingBufferSize(w, h, Math.min(ratio, budget));
     camera.aspect = w / Math.max(1, h);
     camera.updateProjectionMatrix();
     danceRoom?.resize(w, h);
