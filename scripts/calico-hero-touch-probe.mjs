@@ -9,12 +9,23 @@ try {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", route => new URL(route.request().url()).origin === url.origin ? route.continue() : route.abort());
-  await page.addInitScript(() => { window.GALIA_FLEET = { ships: [{ name: "Calico Hero", quantity: 1 }] }; });
+  const manual = process.env.BCM_QA_HERO_MENU === "1";
+  if (!manual) {
+    await page.addInitScript(() => { window.GALIA_FLEET = { ships: [{ name: "Calico Hero", quantity: 1 }] }; });
+  }
   await page.goto(url.href, { waitUntil: "domcontentloaded" });
-  const entry = page.locator('[data-calico-entry="start"]');
+  const hull = page.waitForResponse(response => response.ok() && new URL(response.url()).pathname.endsWith("/calico_hero.glb"), { timeout: 120000 });
+  if (manual) {
+    await page.locator(".bcm-mini-sim-start").first().tap();
+    await page.locator("[data-flight-ships] select").selectOption("calico-hero");
+    await page.locator("[data-crew-start]").first().tap();
+    await page.waitForFunction(() => window.BCMiniSimAPI?.getRuntime().running);
+    await page.locator(".bcm-warp-launch").tap();
+  }
+  const entry = page.locator(manual ? '[data-calico-entry="warp"]:visible' : '[data-calico-entry="start"]');
   await entry.waitFor();
   assert.equal(await page.evaluate(() => window.BCMiniSimAPI.getVoyageShip().id), "calico-hero");
-  const hull = page.waitForResponse(response => response.ok() && new URL(response.url()).pathname.endsWith("/calico_hero.glb"), { timeout: 90000 });
+
   await entry.tap();
   await hull;
   await page.waitForFunction(() => window.BCMCalicoLivingQA?.()?.actors.length > 1, null, { timeout: 90000 });
