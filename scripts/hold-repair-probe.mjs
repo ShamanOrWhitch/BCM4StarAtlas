@@ -89,6 +89,12 @@ try {
   await page.keyboard.press("x");
   await page.waitForTimeout(400);
   await page.keyboard.down("f");
+  await page.waitForFunction(()=>{
+    const ring=document.querySelector('[data-hull-work="nose-low"]:not([hidden])');
+    const p=window.BCMHullDive.partScreen("nose-low"),b=ring?.getBoundingClientRect();
+    return b&&Math.hypot(b.left+b.width/2-p.x,b.top+b.height/2-p.y)<6;
+  });
+  await page.screenshot({path:resolve(out,"01b-work-ring.png")});
   let closedAt = 0, weldedAt = 0, sawProgress = false;
   for (let i = 1; i <= 120 && !weldedAt; i += 1) {
     await page.waitForTimeout(1000);

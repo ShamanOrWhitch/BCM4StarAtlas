@@ -300,6 +300,31 @@
 
     const view = root.querySelector("[data-hull-view]");
     const status = root.querySelector("[data-hull-status]");
+    // Anchor local progress to the projected work site for each repairer.
+    const workRings=new Map();
+    function showWork(mending){
+      for(const el of workRings.values())el.hidden=true;
+      if(!mending.length)return;
+      const rect=root.getBoundingClientRect();
+      for(const {part,r,index} of mending){
+        if(!partOnSide(part))continue;
+        const at=window.BCMHullDive.partScreen?.(part.id);
+        if(!at||at.x<rect.left||at.x>rect.right||at.y<rect.top||at.y>rect.bottom)continue;
+        let ring=workRings.get(index);
+        if(!ring){
+          ring=document.createElement("div");
+          ring.style.cssText="position:absolute;z-index:5;pointer-events:none;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;color:white;text-align:center;font:bold 11px/34px system-ui;box-shadow:0 0 6px #111";
+          workRings.set(index,ring);root.append(ring);
+        }
+        const fill=Math.round(100*Math.max(0,Math.min(1,r.progress)));
+        const color=r.stage==="needs-toolkit"?"#ff745c":r.stage==="closing"||r.stage==="patching"?"#ffc95c":"#59f6df";
+        ring.hidden=false;ring.dataset.hullWork=part.id;ring.dataset.stage=r.stage;
+        ring.style.left=(at.x-rect.left)/rect.width*100+"%";
+        ring.style.top=(at.y-rect.top)/rect.height*100+"%";
+        ring.style.background="radial-gradient(circle,#0b1e2c 52%,transparent 55%),conic-gradient("+color+" "+fill+"%,#223849bb 0)";
+        ring.textContent=r.stage==="needs-toolkit"?"!":"P"+(index+1);
+      }
+    }
     const progressEl = root.querySelector("[data-hull-repair-progress]");
     const oxEl = root.querySelector("[data-hull-ox]");
     const weldEl = root.querySelector("[data-hull-weld]");
@@ -2015,6 +2040,7 @@
       const fx = D ? D.effects() : null;
       const kits = D ? D.cargo().toolkits : 0;
       const broken = D ? D.ship().parts.filter((p) => p.condition < 100 || p.breach > 0).sort((a, b) => (b.breach - a.breach) || (a.condition - b.condition)) : [];
+      showWork(mending);
       progressEl.hidden = !mending.length;
       if (mending.length) {
         const m = mending[0];
