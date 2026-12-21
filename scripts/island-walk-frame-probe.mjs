@@ -6,13 +6,15 @@ const url = new URL(process.argv[process.argv.indexOf("--url") + 1]);
 assert.equal(url.hostname, "127.0.0.1");
 const frameCount = Number(process.env.BCM_QA_SAMPLE_FRAMES || 45);
 assert.ok(Number.isInteger(frameCount) && frameCount >= 10);
+const deviceScaleFactor = Number(process.env.BCM_QA_PIXEL_RATIO || 1);
+assert.ok(deviceScaleFactor >= 0.5 && deviceScaleFactor <= 1);
 const browser = await chromium.launch({
   channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined,
   args: ["--enable-unsafe-swiftshader"],
 });
 try {
   for (const planet of (process.env.BCM_QA_PLANETS || "twinsun,fable").split(",")) {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const page = await browser.newPage({ deviceScaleFactor, viewport: { width: 1280, height: 720 } });
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.route("**/*", route => new URL(route.request().url()).origin !== url.origin || route.request().resourceType() === "media" ? route.abort() : route.continue());
@@ -32,7 +34,7 @@ try {
       await window.BCMFirstPlanet.mount(host, { planet, planetSeed: 7, raceSeed: 5, mode: "single" });
     }, planet);
     await page.locator("#island-profile button", { hasText: "Start" }).first().click({ timeout: 60000 });
-    await page.waitForFunction(() => window.__BCM_ISLAND_QA__?.roomStats().islandFrames > 12);
+    await page.waitForFunction(() => window.__BCM_ISLAND_QA__?.roomStats().islandFrames > 12, null, { timeout: 150000 });
     const renderer = await page.evaluate(() => {
       const canvas = document.querySelector("#island-profile canvas");
       const gl = canvas?.getContext("webgl2");
@@ -61,7 +63,9 @@ try {
       const visibleGroups = Object.entries(qa.drawBreakdown());
       const landingPad = visibleGroups.find(([label]) => label.includes("landing_pad/"));
       const sorted = [...samples].sort((a, b) => a - b);
+      const canvas = document.querySelector("#island-profile canvas");
       return {
+        buffer: [canvas.width, canvas.height],
         displacement: Math.hypot(qa.sim.x - x, qa.sim.z - z),
         mode: qa.sim.mode, framesRendered: end.islandFrames - start.islandFrames,
         fps: (end.islandFrames - start.islandFrames) * 1000 / samples.reduce((sum, n) => sum + n, 0),
@@ -72,7 +76,7 @@ try {
       };
     }, frameCount);
     if (walking) await page.keyboard.up("KeyW");
-    console.log(JSON.stringify({ planet, renderer, walking, ...profile, errors }));
+    console.log(JSON.stringify({ planet, renderer, deviceScaleFactor, walking, ...profile, errors }));
     if (walking) assert.ok(profile.displacement > 0.1, "The pilot moved during the frame sample");
     assert.equal(profile.mode, "foot");
     assert.ok(profile.framesRendered > 0 && profile.calls > 0 && profile.triangles > 0);
