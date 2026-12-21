@@ -5,6 +5,18 @@ const {chromium} = createRequire(new URL('../tools/minisim-qa/package.json', imp
 const url = new URL(process.argv[process.argv.indexOf('--url') + 1]);
 assert.equal(url.hostname, '127.0.0.1');
 const browser = await chromium.launch({channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined, args: ['--enable-unsafe-swiftshader']});
+const started = Date.now();
+let stage = 'open deck';
+function checkpoint(name) {
+  deadline.refresh();
+  stage = name;
+  console.log('[coop]', Date.now() - started, 'ms:', stage);
+}
+const deadline = setTimeout(() => {
+  console.error('[coop] 240s without a checkpoint during', stage);
+  process.exitCode = 1;
+  void browser.close();
+}, 240000);
 try {
   const page = await browser.newPage({viewport: {width: 1280, height: 820}});
   page.setDefaultTimeout(90000);
@@ -43,6 +55,7 @@ try {
       assert.fail(`${label}: expected both crew members to change cells; before ${JSON.stringify(cells(before))}, after ${JSON.stringify(cells(state.actors))}, selected ${state.selected}`);
     }
   };
+  checkpoint('keyboard + pad');
   const before = await snapshot();
   const crew = [before.actors.find(actor => actor.id === before.selected[0]), before.actors.find(actor => actor.id !== before.selected[0])];
   await page.evaluate(() => window.deckPad(0, true, 1, 0));
@@ -51,6 +64,7 @@ try {
   await page.keyboard.up('KeyS');
   await page.evaluate(() => { window.deckPad(0, true); window.deckPad(1, true); });
   await page.waitForFunction(() => window.BCMCalicoLivingQA().actors.every(actor => !actor.moving));
+  checkpoint('two pads');
   const settled = await snapshot();
   await page.evaluate(() => { window.deckPad(0, true, 0, -1); window.deckPad(1, true, -1, 0); });
   await expectBothMoving(settled.selected.map(id => settled.actors.find(actor => actor.id === id)), 'Two gamepads');
@@ -69,11 +83,13 @@ try {
   await page.evaluate(() => { navigator.getGamepads()[1].buttons[0] = {pressed: true, value: 1}; });
   const carried = await page.waitForFunction(() => window.BCMCalicoLivingQA().items.find(item => item.id === 'crate-1').carriedBy,
     null, {timeout: 8000}).then(result => result.jsonValue()).catch(() => null);
+  checkpoint('crate attached');
   assert.equal(carried, settled.selected[1], 'P2 gamepad A attaches the crate to P2, while P1 stays unladen');
   assert.equal((await snapshot()).actors.find(actor => actor.id === settled.selected[0]).carrying, null);
   await page.evaluate(() => { navigator.getGamepads()[1].buttons[0] = {pressed: false, value: 0}; });
   await page.evaluate(() => { window.deckPad(0, true); window.deckPad(1, false); });
   await page.waitForFunction(() => window.BCMCalicoLivingQA().actors.every(actor => !actor.moving));
+  checkpoint('disconnect');
   const beforeUnplug = (await snapshot()).actors;
   await page.evaluate(() => window.deckPad(0, true, 0, 1));
   const pilotMoved = await page.waitForFunction(({id,cell}) => window.BCMCalicoLivingQA().actors.some(actor =>
@@ -116,6 +132,7 @@ try {
   assert.deepEqual((await snapshot()).selected, settled.selected, 'Reboarding the same ship restores both crew assignments');
   await page.locator('[data-calico-direct-toggle]').click();
   await page.evaluate(() => { window.deckPad(0, true); window.deckPad(1, true, 1, 0); });
+  checkpoint('reboard');
   const initialCursor = (await snapshot()).cursor;
   const partnerMoved = await page.waitForFunction(() => {
     const {cursor, partnerCursor} = window.BCMCalicoLivingQA();
@@ -124,6 +141,7 @@ try {
   assert.equal(partnerMoved, true, 'P2 can move a separate cursor in colony view');
   await page.evaluate(() => window.deckPad(1, true));
   assert.deepEqual((await snapshot()).cursor, initialCursor, 'P2 input leaves the primary cursor stationary');
+  checkpoint('aim at bridge');
   const colony = await snapshot();
   const otherCrew = colony.actors.find(actor => actor.id === settled.selected[0]);
   const target = colony.cells.find(cell => cell.room === 'bridge' && cell.x === 6 && cell.y === 8);
@@ -180,6 +198,7 @@ try {
   await buildPad(0, true);
   await page.waitForFunction(() => window.BCMCalicoLivingQA()?.buildType === 'hydro_bed');
   await buildPad(0, false);
+  checkpoint('construction');
   const building = await snapshot();
   const sameCell = (a, b) => a && a.x === b.x && a.y === b.y;
   const pilotGoal = building.cells.find(cell => cell.room === 'bridge' && cell.x === 3 && cell.y === 5 && !sameCell(otherCrew.cell, cell)) ||
@@ -199,6 +218,7 @@ try {
       state.jobs.some(job => job.id === id && job.phase !== null);
   }, settled.selected[1]);
   await buildPad(0, false);
+  checkpoint('joint orders');
   const working = await snapshot();
   assert.deepEqual(working.actors.find(actor => actor.id === otherCrew.id).cell, otherCrew.cell, 'P2 blueprint dispatch does not move P1');
   // Observe from the very frame of the press. A protocol round trip can miss a one-cell walk.
@@ -218,6 +238,7 @@ try {
   await page.evaluate(() => { navigator.getGamepads()[0].buttons[0] = {pressed: false, value: 0}; });
   await page.waitForFunction(() => window.BCMCalicoLivingQA()?.sites.some(site => site.type === 'hydro_bed' && site.status === 'built'), null, {timeout: 90000});
   assert.equal((await snapshot()).stock.scrap, building.stock.scrap - 3);
+  checkpoint('reload');
   await page.reload({waitUntil: 'domcontentloaded'});
   await page.evaluate(() => { window.BCMMiniSimSession.mode = 'multi'; });
   await page.locator('[data-calico-entry="start"]').click();
@@ -228,5 +249,6 @@ try {
   assert.deepEqual(errors, []);
   console.log('PASS living Calico deck: P1 follows a bridge order while P2 builds hydroponics');
 } finally {
+  clearTimeout(deadline);
   await browser.close();
 }
