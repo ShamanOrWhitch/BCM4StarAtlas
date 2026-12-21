@@ -227,6 +227,15 @@ try{
     assert.ok(f.load<reopened.q.ducts[0].filter.load);
     assert.deepEqual(serviced.valves,[false,false]);assert.deepEqual(serviced.hatches,[false,false]);
     await page.screenshot({path:fileURLToPath(new URL(device+"-purge.png",out))});
+    report.stage=device+":gas-layers";
+    await page.evaluate(()=>window.BCMShipDamage.setRoomGas(0,"CO2",.055,0));
+    await page.waitForFunction(()=>document.querySelector("[data-duct-alarm]")?.textContent.includes("CO₂ ↓"));
+    await page.screenshot({path:fileURLToPath(new URL(device+"-gas-floor.png",out))});
+    await page.evaluate(()=>{const D=window.BCMShipDamage;D.setRoomGas(0,"CO2",.001);D.setRoomGas(0,"CO",.0009,1);});
+    await page.waitForFunction(()=>document.querySelector("[data-duct-alarm]")?.textContent.includes("CO ↑"));
+    await page.screenshot({path:fileURLToPath(new URL(device+"-gas-ceiling.png",out))});
+    await page.evaluate(()=>window.BCMShipDamage.setRoomGas(0,"CO",0));
+    await page.waitForFunction(()=>document.querySelector("[data-duct-alarm]")?.hidden);
     report.stage=device+":isolate-leak";
     await tap(serviced.q.ducts[0].screen);
     await page.waitForFunction(()=>window.BCMShipDamage.ship().ducts[0].open);

@@ -2399,7 +2399,9 @@
           else if(direct&&buildMenu.hidden)heroAct(1);
         }
         const isolated=damage?.ship?.()?.ducts?.findIndex(d=>d.tripped)??-1;
-        const warning=isolated>=0?"⚠ Канал "+(isolated+1)+" · аварийная отсечка":"";
+        const gas=damage?.gasAlarm?.();
+        const hazard=gas?"⚠ "+gas.room+" · "+(gas.species==="CO2"?"CO₂":"CO")+" "+({floor:"↓ у пола",ceiling:"↑ вверху",both:"↕ везде"})[gas.layer]:"";
+        const warning=isolated>=0?"⚠ Канал "+(isolated+1)+" · аварийная отсечка":hazard;
         alarm.hidden=!warning;if(alarm.textContent!==warning)alarm.textContent=warning;
         const shifted=transport.drift(elapsed,damage);
         if(shifted)status.textContent="Разгерметизация · груз смещён: "+shifted;

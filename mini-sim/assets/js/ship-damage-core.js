@@ -100,6 +100,16 @@
       g.CO2>=CO2_UNSAFE||g.CO>=.0005;
     return {pressureKPa,partialO2,fractions,inventory:g,unsafe};
   }
+  // Sample both physical layers without averaging away a hazardous pocket.
+  function gasAlarm(){
+    for(const [species,limit] of [["CO",.0005],["CO2",CO2_UNSAFE]]){
+      for(const r of state.rooms){
+        const low=r.gasLayers[0][species]>=limit,high=r.gasLayers[1][species]>=limit;
+        if(low||high)return {room:r.name,species,layer:low&&high?"both":low?"floor":"ceiling"};
+      }
+    }
+    return null;
+  }
   function setRoomGas(index,species,value,layer){
     const r=state.rooms[index];if(!r||!GAS_KEYS.includes(species)||!Number.isFinite(value)||value<0||value>20||
       (layer!==undefined&&layer!==0&&layer!==1))return false;
@@ -934,7 +944,7 @@
     setBulkhead,toggleBulkhead,setVent,setDuct,setDuctFan,ductFanPower,setDuctFilter,purgeDuctFilter,ductFilterStatus,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
     breakerStatus,resetBreaker,systemPower,
     douse: douse,
-    SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, setRoomGas, photosynthesize, feedFromDuct, waterVapor, evaporateWater, condenseWater,
+    SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, gasAlarm, setRoomGas, photosynthesize, feedFromDuct, waterVapor, evaporateWater, condenseWater,
     repair: repair,
     partAt: partAt,
     canReach: canReach,
