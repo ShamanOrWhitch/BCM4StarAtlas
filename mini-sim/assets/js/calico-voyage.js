@@ -1557,8 +1557,8 @@
         [x,y]=screenToDeck(x,y);
         if(eva){if(selected[slot]===eva.actor.id&&deck.manualDirection(x,y))evaStep(x,y);return;}
         if(!deck.manualDirection(x,y)){manualActors[slot]=null;return;}
-        let a=actors.find(a=>a.id===selected[slot]);
-        if(!a){a=actors.find(a=>a.id!==selected[1-slot]);if(a)selected[slot]=a.id;}
+        let a=assignPadCrew(slot);
+        if(!a&&slot===0){a=actors.find(a=>a.id!==selected[1]);if(a)selected[0]=a.id;}
         if(!a)return;
         if(slot===0)followId=a.id;
         a.restingBunk=null;
@@ -2027,7 +2027,7 @@
       }
       function assignPadCrew(slot){
         let actor=actors.find(a=>a.id===selected[slot]);
-        // A, X or Y can be the second controller's first input. Never borrow the other player's hero.
+        // The stick and action buttons share the same initial crew selection. Never borrow the other player's hero.
         if(!actor&&slot===1){
           const damage=window.BCMCalicoVoyageHost?.damage(session.shipId);
           actor=actors.find(a=>a.id!==selected[0]&&!a.moving&&!a.restingBunk&&!a.carrying&&

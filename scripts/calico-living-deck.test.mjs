@@ -436,3 +436,30 @@ test("Calico assembly keeps real GLBs full-size and the blueprint above the cut"
     source.traverse(mesh => { if (mesh.isMesh) assert.equal(mesh.material.clippingPlanes, null, type); });
   }
 });
+
+test("P2 first stick protects busy Crew and never takes P1 when nobody is free",()=>{
+  const code=readFileSync(new URL("js/calico-voyage.js",assets),"utf8");
+  const part=(a,b)=>code.slice(code.lastIndexOf("function "+a+"("),code.lastIndexOf("function "+b+"("));
+  const selected=["pilot",null],cancelled=[],steps=[];
+  const actors=["pilot","sleep","cargo","build","delivery","repair","eva","hurt","claimed","walking"].map(id=>({id}));
+  actors[1].restingBunk="bunk";actors[2].carrying={id:"crate"};actors[9].moving=true;
+  const damage={crewSurvival:id=>({incapacitated:id==="hurt"}),isCrewSurvivalClaimed:id=>id==="claimed"};
+  const steer=vm.runInNewContext(part("assignPadCrew","requestPadHold")+part("steer","cancelCrewOrder")+";steer",{
+    selected,actors,manualActors:[null,null],eva:null,screenToDeck:(x,y)=>[x,y],deck:{manualDirection:(x,y)=>x||y},
+    window:{BCMCalicoVoyageHost:{damage:()=>damage}},session:{shipId:"calico-evac"},
+    repairOrder:{actor:actors[5]},evaApproach:{actor:actors[6]},construction:{job:a=>a.id==="build"},
+    transport:{task:a=>a.id==="delivery",manualStep:a=>steps.push(a.id)},models:new Map(),status:{},
+    cancelCrewOrder:a=>cancelled.push(a.id)
+  });
+  steer(1,1,0);
+  assert.deepEqual(selected,["pilot",null],"No free Crew: leave P2 unassigned");
+  assert.deepEqual(cancelled,[]);assert.deepEqual(steps,[]);
+  assert.equal(actors[1].restingBunk,"bunk");
+  actors.push({id:"free"});
+  steer(1,1,0);
+  assert.deepEqual(selected,["pilot","free"]);
+  assert.deepEqual(steps,["free"]);assert.deepEqual(cancelled,["free"]);
+  actors[1].restingBunk=null;
+  steer(1,0,1);
+  assert.deepEqual(selected,["pilot","free"],"Keep the assigned role when another Crew wakes");
+});
