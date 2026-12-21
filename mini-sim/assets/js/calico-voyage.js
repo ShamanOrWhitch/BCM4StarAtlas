@@ -1196,8 +1196,8 @@
       if(!fit)throw Error("Не удалось вписать палубу в сечение корпуса");
       if(session.shipId==="calico-evac")fit=deck.refineDeckFit(fit);
       const {cellX,cellZ,originX,originZ}=fit;
-      // Apply the measured Calico layout before restoring physical cargo or sites.
-      deck.configureDeckSection(session.shipId==="calico-evac"?fit:null,z=>sectionAt(deckY,z));
+      // Configure the current hull before restoring cargo, sites and crew cells.
+      deck.configureDeckSection(fit,z=>sectionAt(deckY,z));
       if(grid)grid.cells=deck.WALK_CELLS;
       // QA: hull section width per deck row, to see how much of the fuselage the rooms use.
       canvas.dataset.deckFit=JSON.stringify({cellX:+cellX.toFixed(3),cellZ:+cellZ.toFixed(3),rowScale:deck.rowScale,rows:Array.from({length:deck.WALK_H+2},(_,i)=>{const s=sectionAt(deckY,originZ+(i-deck.deckRow(9)-1)*cellZ);return s?+((s.maxX-s.minX)/cellX).toFixed(1):0;})});
