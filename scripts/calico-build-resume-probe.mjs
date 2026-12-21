@@ -17,6 +17,21 @@ try{
     const pad={index:0,id:"Build resume standard gamepad",mapping:"standard",connected:false,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
     navigator.getGamepads=()=>pad.connected?[pad]:[];
     window.__deckPad=(index,on)=>{pad.connected=true;pad.buttons[index]={pressed:on,value:Number(on)};};
+    // Release in the page when the first edge starts, before a slow protocol
+    // round trip can hold the stick through a second cell.
+    window.__stepOnce=async direction=>{
+      const q=window.BCMCalicoLivingQA(),h=q.actors.find(a=>a.id===q.selected[0]);
+      const origin={x:h.cell.x,y:h.cell.y};
+      window.__deckStick(...direction);
+      try{
+        for(let frame=0;frame<6;frame++){
+          await new Promise(requestAnimationFrame);
+          const state=window.BCMCalicoLivingQA(),actor=state.actors.find(a=>a.id===h.id);
+          if(actor.moving||actor.cell.x!==origin.x||actor.cell.y!==origin.y)return true;
+        }
+        return false;
+      }finally{window.__deckStick(0,0);}
+    };
     window.__deckStick=(x,y)=>{pad.connected=true;pad.axes[0]=x;pad.axes[1]=y;};
   });
   await page.goto(url.href);
@@ -28,14 +43,6 @@ try{
   const qa=()=>page.evaluate(()=>{const q=window.BCMCalicoLivingQA();const hero=q.actors.find(a=>a.id===q.selected[0]);
     return {hero:{id:hero.id,cell:{x:hero.cell.x,y:hero.cell.y},moving:hero.moving,carrying:hero.carrying},job:q.jobs.find(j=>j.id===hero.id),
       plan:q.buildPlan,buildType:q.buildType,sites:q.sites.map(s=>({id:s.id,type:s.type,status:s.status,progress:s.progress,cells:s.cells})),diag:q.buildDiagnostics};});
-  // Walk the hero one cell with the stick, then let go.
-  const step=async(x,y)=>{
-    const from=(await qa()).hero.cell;
-    await page.evaluate(([x,y])=>window.__deckStick(x,y),[x,y]);
-    await page.waitForFunction(f=>{const q=window.BCMCalicoLivingQA(),h=q.actors.find(a=>a.id===q.selected[0]);return h.cell.x!==f.x||h.cell.y!==f.y;},from,{timeout:15000}).catch(()=>{});
-    await page.evaluate(()=>window.__deckStick(0,0));
-    await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA();return !q.actors.find(a=>a.id===q.selected[0]).moving;});await frames(4);
-  };
   await page.evaluate(()=>window.__deckStick(0,0));await frames(6);
   // Hero mode (the mouse click into the deck switched to the cursor).
   if(!await page.evaluate(()=>window.BCMCalicoLivingQA().direct))await tapPad(11);
@@ -47,7 +54,10 @@ try{
   await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.buildType==="rack");
   // Turn the hero until the blueprint in front of him is valid.
   for(const [x,y] of [[0,0],[1,0],[0,1],[-1,0],[0,-1],[1,0],[0,1]]){
-    if(x||y)await step(x,y);
+    if(x||y){
+      await page.evaluate(d=>window.__stepOnce(d),[x,y]);
+      await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA();return !q.actors.find(a=>a.id===q.selected[0]).moving;});
+    }
     await frames(6);const s=await qa();if(s.plan?.valid&&!s.plan.missing)break;
   }
   let s=await qa();assert.ok(s.plan?.valid,"valid rack blueprint: "+JSON.stringify(s.plan));
@@ -63,16 +73,16 @@ try{
     const q=window.BCMCalicoLivingQA(),d=q.buildDiagnostics[0],site=q.sites[0],h=q.actors.find(a=>a.id===q.selected[0]);
     if(site.visualProgress<.35||!d||d.delivered<2||!q.jobs.some(j=>j.id===h.id&&j.phase==="build")||h.moving)return false;
     const at=h.cell,away=site.cells.some(c=>c.x>at.x)?[-1,0]:site.cells.some(c=>c.x<at.x)?[1,0]:site.cells.some(c=>c.y>at.y)?[0,-1]:[0,1];
-    window.__deckStick(...away);return {away,assembly:site.assembly,at:{x:at.x,y:at.y},progress:site.progress,status:site.status};
+    window.__firstStep=window.__stepOnce(away);return {away,assembly:site.assembly,at:{x:at.x,y:at.y},progress:site.progress,status:site.status};
   },null,{polling:"raf"}).then(h=>h.jsonValue());
   assert.ok(cut.status!=="built","interrupted before the end: "+JSON.stringify(cut));
   assert.ok(cut.assembly?.scaleY===1 && cut.assembly.fraction>=.35 && cut.assembly.fraction<1, "Rack must assemble at full scale below the blueprint: "+JSON.stringify(cut));
   const stopped=cut.progress;let away=null;
-  const moved=()=>page.waitForFunction(f=>{const q=window.BCMCalicoLivingQA(),h=q.actors.find(a=>a.id===q.selected[0]);return h.cell.x!==f.x||h.cell.y!==f.y;},cut.at,{timeout:8000}).then(()=>true,()=>false);
-  // A wall may stand on that side; the first stick frame has already cancelled the order, try the other sides.
-  for(const d of [cut.away,[1,0],[-1,0],[0,1],[0,-1]]){
-    if(d[0]===-cut.away[0]&&d[1]===-cut.away[1])continue;
-    await page.evaluate(d=>window.__deckStick(...d),d);if(await moved()){away=d;break;}
+  if(await page.evaluate(()=>window.__firstStep))away=cut.away;
+  for(const d of [[1,0],[-1,0],[0,1],[0,-1]]){
+    if(away)break;
+    if(d[0]*cut.away[0]+d[1]*cut.away[1]!==0)continue;
+    if(await page.evaluate(d=>window.__stepOnce(d),d))away=d;
   }
   await page.evaluate(()=>window.__deckStick(0,0));assert.ok(away,"the hero walks off the blueprint: "+JSON.stringify(await page.evaluate(()=>{const q=window.BCMCalicoLivingQA();return {direct:q.direct,bt:q.buildType,menu:q.buildMenuOpen,hero:q.actors.find(a=>a.id===q.selected[0]),jobs:q.jobs,cut:null,st:[...document.querySelectorAll("[role=status]")].map(e=>e.textContent)};})));
   await page.waitForFunction(()=>{const q=window.BCMCalicoLivingQA();return !q.actors.find(a=>a.id===q.selected[0]).moving;});
@@ -99,7 +109,12 @@ try{
     console.log("PASS hold assembly",progress,parts.length);
   }else{
   // Come back next to the blueprint and let go of the stick.
-  await step(-away[0],-away[1]);
+  assert.equal(Math.abs(s.hero.cell.x-cut.at.x)+Math.abs(s.hero.cell.y-cut.at.y),1,"Exactly one cell away");
+  assert.ok(await page.evaluate(d=>window.__stepOnce(d),[-away[0],-away[1]]),"Return step started");
+  await page.waitForFunction(at=>{
+    const q=window.BCMCalicoLivingQA(),hero=q.actors.find(a=>a.id===q.selected[0]);
+    return !hero.moving&&hero.cell.x===at.x&&hero.cell.y===at.y;
+  },cut.at,{timeout:15000});
   await page.waitForFunction(()=>window.BCMCalicoLivingQA().sites[0].status==="built",null,{timeout:30000}).catch(()=>{});
   s=await qa();
   assert.equal(s.sites[0].status,"built","the hero back at the blueprint finishes it without a new order: "+JSON.stringify({stopped,site:s.sites[0],job:s.job,hero:s.hero,diag:s.diag}));
