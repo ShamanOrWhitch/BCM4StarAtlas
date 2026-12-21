@@ -129,6 +129,18 @@
   }
   // A clean cartridge can feed either adjacent bed with the valve shut.
   // Gas transfer counts volume, crops count the sum of two layer concentrations.
+  function nitrogenReserve(index){
+    const r=state.rooms[index];
+    return r?roomGasMean(r,"N2")*VOLUMES[index]:0;
+  }
+  // Game-scale nitrogen fixation by the hydroponic culture.
+  function fixNitrogen(index,amount){
+    const available=nitrogenReserve(index);
+    if(!available||!Number.isFinite(amount)||amount<=0||electricalPower()<=0)return 0;
+    const used=Math.min(available,amount);
+    for(const layer of state.rooms[index].gasLayers)layer.N2*=1-used/available;
+    dirty=true;return used;
+  }
   function feedFromDuct(index,requested){
     if(!Number.isInteger(index)||!state.rooms[index]||!Number.isFinite(requested)||requested<=0||systemPower("life")<=0)return 0;
     const half=VOLUMES[index]*.5;
@@ -944,7 +956,7 @@
     setBulkhead,toggleBulkhead,setVent,setDuct,setDuctFan,ductFanPower,setDuctFilter,purgeDuctFilter,ductFilterStatus,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
     breakerStatus,resetBreaker,systemPower,
     douse: douse,
-    SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, gasAlarm, setRoomGas, photosynthesize, feedFromDuct, waterVapor, evaporateWater, condenseWater,
+    SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, gasAlarm, setRoomGas, photosynthesize, nitrogenReserve, fixNitrogen, feedFromDuct, waterVapor, evaporateWater, condenseWater,
     repair: repair,
     partAt: partAt,
     canReach: canReach,

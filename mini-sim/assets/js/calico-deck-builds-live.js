@@ -21,6 +21,7 @@
     // atmosphere starts with enough CO2 for one crop, then ventilation / crew
     // respiration provide more. No claim of full CHNOPS chemistry yet.
     const CARBON_RATE=.00002;
+    const NITROGEN_RATE=CARBON_RATE/6;
     const cropRoom=s=>D.compartment(D.walkCell(s.cell.x,s.cell.y));
     const cropPower=()=>Math.max(0,Math.min(1,damage()?.electricalPower?.()??1));
     const storedFood=(item,site)=>item.carriedBy===null&&!same(item.cell,site.cell)&&D.walkCell(item.cell.x,item.cell.y)?.room==="cargo";
@@ -204,7 +205,7 @@
         if(!source(a,"water",s))j.reason=floor("water").length?"supply-cell":"missing-water";return;
       }
       j.phase="grow";if(!safeSite(s)){j.reason="unsafe-atmosphere";return;}
-      if(s.crop.elapsed<def.growSeconds){if(cropPower()===0)j.reason="missing-power";else if(!feeding.has(s.crop)&&damage()?.photosynthesize&&damage().gasAt(cropRoom(s),.5)?.inventory.CO2<=1e-12)j.reason="missing-co2";return;}
+      if(s.crop.elapsed<def.growSeconds){if(cropPower()===0)j.reason="missing-power";else if(damage()?.nitrogenReserve?.(cropRoom(s))===0)j.reason="missing-nitrogen";else if(!feeding.has(s.crop)&&damage()?.photosynthesize&&damage().gasAt(cropRoom(s),.5)?.inventory.CO2<=1e-12)j.reason="missing-co2";return;}
       j.phase="harvest";if(!approach(a,s)||!safeWork(a,s,j))return;
       const food=B.harvest(s);if(food){j.harvestId=food.id;onChange();transport.orderPickup(a,food);}
       else j.reason="supply-cell";
@@ -215,8 +216,10 @@
       for(const s of grid.sites){
         if(!s.crop?.watered||!safeSite(s))continue;
         const remaining=B.CATALOG[s.type].growSeconds-s.crop.elapsed;
-        const potential=Math.min(remaining,dt*cropPower());if(potential<=0)continue;
         const Dmg=damage();
+        const supply=Dmg?.nitrogenReserve?.(cropRoom(s))??Infinity;
+        const potential=Math.min(remaining,dt*cropPower(),supply/NITROGEN_RATE);
+        if(potential<=0||s.crop.elapsed+potential===s.crop.elapsed)continue;
         if(Dmg?.photosynthesize){
           const room=cropRoom(s),need=potential*CARBON_RATE;
           const reserve=Dmg.feedFromDuct?.(room,need)||0;
@@ -224,6 +227,8 @@
           const carbon=reserve+Dmg.photosynthesize(room,Math.max(0,need-reserve));
           const elapsed=s.crop.elapsed;
           if(carbon>0&&B.grow(s,Math.min(potential,carbon/CARBON_RATE),carbon)){
+            const bound=Dmg.fixNitrogen?.(room,(s.crop.elapsed-elapsed)*NITROGEN_RATE);
+            if(bound>0)s.crop.nitrogen=(s.crop.nitrogen||0)+bound;
             Dmg.evaporateWater?.(cropRoom(s),(s.crop.elapsed-elapsed)/B.CATALOG[s.type].growSeconds);changed=true;
           }
         }else if(B.grow(s,potential))changed=true;

@@ -92,3 +92,18 @@ test("C3 hologram is read-only, priced, topology checked and warns only powered 
   assert.equal(B.plan(f.grid,f.items,"rack",pos(3,1),1).valid,false);
   assert.ok(B.placeBlueprint(f.grid,f.items,"hydro_bed",cell));assert.equal(B.plan(f.grid,f.items,"hydro_bed",cell,1).valid,false);
 });
+
+test("C4 nitrogen shortage pauses growth and the rack receives the exact amount removed from the room",()=>{
+  const w={};
+  for(const f of ["ship-damage-core","ship-deck-items","ship-deck-builds","calico-deck-core","calico-deck-items","calico-deck-builds-live"])new Function("window",readFileSync(new URL("../mini-sim/assets/js/"+f+".js",import.meta.url),"utf8"))(w);
+  const {BCMShipDamage:M,BCMCalicoDeckCore:D,BCMCalicoDeckItems:C,BCMCalicoDeckBuildsLive:L,BCMShipDeckBuilds:B}=w;
+  let crew=D.createWalkCrew([{id:"a",room:"bridge"}]),a=crew[0],g=L.createGrid(crew),items=C.initialItems();
+  function build(type,room){for(const cell of D.WALK_CELLS.filter(c=>c.room===room)){let s=B.placeBlueprint(g,items,type,cell);if(s){s.status="built";return s}}throw Error(type)}
+  let b=build("hydro_bed","bridge"),r=build("rack","cargo");
+  let t=C.createTransport(crew,items,()=>{},{blocked:c=>B.isOccupied(g,c),storage:c=>c.x===r.cell.x&&c.y===r.cell.y}),q=L.createConstruction(g,items,t,()=>{},{damage:()=>M});
+  assert(q.activate(a,b));let room=D.compartment(D.walkCell(b.cell.x,b.cell.y));M.setRoomGas(room,"N2",0);
+  for(let i=0;i<1000;i++)q.advanceFrame(.1);
+  assert.equal(b.crop.elapsed,0);M.setRoomGas(room,"N2",.78);let start=M.nitrogenReserve(room);
+  for(let i=0;i<2000&&q.job(a);i++)q.advanceFrame(.1);
+  let food=items.find(i=>i.id.startsWith(b.id+":food:"));assert.ok(Math.abs(food.nitrogen-.0001)<1e-10);assert(Math.abs(start-M.nitrogenReserve(room)-food.nitrogen)<1e-10);assert.deepEqual(food.cell,r.cell)
+});

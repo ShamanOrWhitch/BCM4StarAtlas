@@ -111,7 +111,7 @@
         !["blueprint","building","built"].includes(raw.status)||!Number.isFinite(raw.progress)||raw.progress<0||raw.progress>def.seconds||
         (raw.status==="built")!==(raw.progress===def.seconds)||!Number.isSafeInteger(raw.harvestCount)||raw.harvestCount<0)throw new TypeError("Invalid saved blueprint");
       const crop=raw.crop;
-      if(crop!==null&&(raw.type!=="hydro_bed"||raw.status!=="built"||typeof crop?.seed!=="string"||!crop.seed.trim()||typeof crop.watered!=="boolean"||!Number.isFinite(crop.elapsed)||crop.elapsed<0||crop.elapsed>def.growSeconds||!crop.watered&&crop.elapsed!==0||(crop.carbon!==undefined&&(!Number.isFinite(crop.carbon)||crop.carbon<0))))throw new TypeError("Invalid saved crop");
+      if(crop!==null&&(raw.type!=="hydro_bed"||raw.status!=="built"||typeof crop?.seed!=="string"||!crop.seed.trim()||typeof crop.watered!=="boolean"||!Number.isFinite(crop.elapsed)||crop.elapsed<0||crop.elapsed>def.growSeconds||!crop.watered&&crop.elapsed!==0||(crop.nitrogen!==undefined&&(!Number.isFinite(crop.nitrogen)||crop.nitrogen<0))||(crop.carbon!==undefined&&(!Number.isFinite(crop.carbon)||crop.carbon<0))))throw new TypeError("Invalid saved crop");
       staged.sites.push({id:raw.id,type:raw.type,cell:copy(raw.cell),cells:footprint(raw.type,raw.cell),progress:raw.progress,status:raw.status,crop:crop&&{...crop},harvestCount:raw.harvestCount});
     }
     for(const site of staged.sites){grid.sites.push(site);bindings.set(site,{grid,items});}
@@ -172,6 +172,7 @@
     let n=site.harvestCount+1,id=site.id+":food:"+n;
     while(b.items.some(i=>i.id===id)){n++;id=site.id+":food:"+n;}
     const food=api().createItem({id,type:"food",quantity:1,cell:site.cell});
+    if(site.crop.nitrogen>0)food.nitrogen=site.crop.nitrogen;
     if(site.crop.carbon>0)food.carbon=site.crop.carbon;
     b.items.push(food);site.harvestCount=n;site.crop=null;return food;
   }
