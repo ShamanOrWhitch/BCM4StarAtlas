@@ -2025,7 +2025,17 @@
         return true;
       }
       function requestPadHold(slot,pad,x,y){
-        const actor=actors.find(a=>a.id===selected[slot])||actors.find(a=>a.id===selected[0]);
+        if(held||viewTurn||eva)return false;
+        let actor=actors.find(a=>a.id===selected[slot]);
+        // X can be the second controller's first input. Never borrow the other player's hero.
+        if(!actor&&slot===1){
+          const damage=window.BCMCalicoVoyageHost?.damage(session.shipId);
+          actor=actors.find(a=>a.id!==selected[0]&&!a.moving&&!a.restingBunk&&!a.carrying&&
+            !construction.job(a)&&!transport.task(a)&&repairOrder?.actor!==a&&evaApproach?.actor!==a&&
+            !damage?.crewSurvival?.(a.id)?.incapacitated&&!damage?.isCrewSurvivalClaimed?.(a.id));
+          if(actor)selected[slot]=actor.id;
+        }
+        if(!actor){status.textContent="Трюм · выбери свободного Crew";return false;}
         if(direct)return actor&&requestRepair(deck.compartment(actor.cell),slot,true,pad.index);
         ray.setFromCamera(new T.Vector2(x*2-1,1-y*2),camera);
         const p=ray.ray.intersectPlane(plane,new T.Vector3());
@@ -2361,7 +2371,7 @@
         const partnerRepair=!!partnerPad?.buttons[2]?.pressed;
         if(buildMenu.hidden&&!buildType){
           if(repair&&!repairPressed)requestPadHold(primarySlot,pad,cx,cy);
-          else if(partnerRepair&&!partnerRepairPressed&&selected[1])requestPadHold(1,partnerPad,partnerX,partnerY);
+          else if(partnerRepair&&!partnerRepairPressed)requestPadHold(1,partnerPad,partnerX,partnerY);
         }
         repairPressed=repair;partnerRepairPressed=partnerRepair;
         const mode=!!pad?.buttons[11]?.pressed;if(mode&&!modePressed)setDirect(!direct);modePressed=mode;

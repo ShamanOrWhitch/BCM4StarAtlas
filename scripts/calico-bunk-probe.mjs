@@ -67,13 +67,13 @@ try{
   assert.ok(after.work<before.work);assert.ok(after.water>before.water&&after.food>before.food);
   await page.screenshot({path:fileURLToPath(new URL(device+"-R3-bunk-rest.png",out))});
   if(device==="pair"){
-    await page.evaluate(()=>{window.__pads[1].axes=[1,0,0,0];});
-    await page.waitForFunction(()=>!!window.BCMCalicoLivingQA().selected[1]);
-    await page.evaluate(()=>{window.__pads[1].axes=[0,0,0,0];});
-    await page.waitForFunction(()=>window.BCMCalicoLivingQA().actors.every(a=>!a.moving));
-    const roles=await page.evaluate(()=>window.BCMCalicoLivingQA().selected);
-    console.log("roles",roles);
+    // X must work as P2's first action, without a stick movement to claim a role.
+    const initial=await page.evaluate(()=>window.BCMCalicoLivingQA().selected);
     await press(2,1);
+    const roles=await page.evaluate(()=>window.BCMCalicoLivingQA().selected);
+    assert.equal(roles[0],seed.id);
+    assert.ok(roles[1]&&roles[1]!==roles[0],"First P2 X assigns a distinct crew member: "+JSON.stringify({initial,roles}));
+    if(initial[1])assert.equal(roles[1],initial[1]);
     const hold=page.locator("#bcm-hull-dive[data-calico-repair]");
     await hold.waitFor();
     assert.equal(await hold.getAttribute("data-calico-crew"),roles[1]);
