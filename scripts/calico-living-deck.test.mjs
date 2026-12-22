@@ -463,3 +463,29 @@ test("P2 first stick protects busy Crew and never takes P1 when nobody is free",
   steer(1,0,1);
   assert.deepEqual(selected,["pilot","free"],"Keep the assigned role when another Crew wakes");
 });
+
+test("EVA full hold lets P2 return without crediting scrap or consuming the sector",()=>{
+  const code=readFileSync(new URL("js/calico-voyage.js",assets),"utf8");
+  const slice=(from,to)=>code.slice(code.indexOf(from),code.indexOf(to,code.indexOf(from)));
+  let released=0,credits=0;
+  const ctx={eva:{x:0,y:1,loot:true,sectorKey:"rock",actor:{id:"navigator"},cell:{x:1,y:1},
+    lease:{read:()=>({incapacitated:false}),release:()=>released++}},
+    menu:{disabled:true},holdButton:{disabled:true},buildButton:{disabled:true},controlButton:{disabled:true},
+    evaGroup:{visible:true},helmet:{visible:true},evaButton:{},status:{},items:[],
+    currentEvaOptions:()=>({sectorKey:"rock"}),hooks:{},cargoCells:[{x:1,y:1},{x:2,y:1}],freeEvaCell:c=>c.x===1,cellEqual:(a,b)=>a.x===b.x&&a.y===b.y,
+    session:{completePhysicalSalvage:()=>{credits++;return true;}}};
+  const act=vm.runInNewContext(slice("function endEva()","const oldRelease")+slice("function evaAct()","evaButton.onclick=")+";evaAct",ctx);
+  act();
+  assert.equal(released,0,"No return until the airlock");
+  ctx.eva.y=0;
+  act();
+  assert.equal(released,1,"Full cargo must not strand the crew outside");
+  assert.equal(ctx.eva,null);
+  assert.equal(ctx.holdButton.disabled,false);
+  assert.equal(ctx.evaGroup.visible,false);
+  assert.equal(credits,0);
+  assert.equal(ctx.items.length,0);
+  assert.match(ctx.status.textContent,/полон/);
+  assert.equal(act(),false);
+  assert.equal(released,1);
+});

@@ -1476,7 +1476,12 @@
         const e=eva,o=currentEvaOptions();
         if(e.loot&&e.sectorKey===o.sectorKey){
           const cell=cargoCells.find(c=>freeEvaCell(c,e.actor)&&!cellEqual(c,e.cell));
-          if(!cell){status.textContent="Трюм полон · нет места";return true;}
+          if(!cell){
+            // The hatch may be the last clear cell. Never block re-entry or consume the sector.
+            endEva();
+            status.textContent=hooks.english?.()?"Crew aboard · hold full · scrap left outside":"Экипаж на борту · трюм полон · лом остался снаружи";
+            return true;
+          }
           // Credit only after the return to the hatch. Both inventory views
           // receive the same one-unit haul; never credit a failed expedition.
           if(session.completePhysicalSalvage(e.actor.id,o)){
