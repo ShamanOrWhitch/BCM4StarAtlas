@@ -22,7 +22,7 @@
     helm: "Взять штурвал", warp: "Открыть Warp", buy: "Купить руду", sell: "Продать руду",
     fire: "Залп по перехватчику", repair: "Ремонт корпуса", emergency: "Аварийное восстановление",
     credits: "Кредиты", ore: "Руда", hull: "Корпус", charge: "Заряд турели",
-    food:"Еда", water:"Питьевая вода", scrap:"Лом", filter:"Фильтры", buyScrap:"Купить лом", salvageScrap:"Выход в скафандре: лом", refillSuit:"Заправить баллоны", craftFilter:"Фильтр: лом + вода", installFilter:"Установить фильтр", filterActive:"Активен", eat:"За едой", drink:"За водой", buyFood:"Купить еду", buyWater:"Купить воду", rest:"Отдыхает", fatigue:"Истощение: скорость −30%, меткость −50%",fatigueMiss:"Промах: стрелки истощены.",salvageDone:"Экипаж вернулся со шлюза: +1 лом в трюме.",salvageNoAir:"Баллоны пусты — заправьте в порту.",salvageStripped:"Здесь лом уже собран — летите в другой сектор.",salvageHoldFull:"Трюм полон — переработайте лом в фильтры.",
+    food:"Еда", water:"Питьевая вода", scrap:"Лом", filter:"Фильтры", buyScrap:"Купить лом", salvageScrap:"Выход в скафандре: лом", refillSuit:"Заправить баллоны", craftFilter:"Фильтр: лом + вода", installFilter:"Установить фильтр", filterActive:"Активен", eat:"За едой", drink:"За водой", buyFood:"Купить еду", buyWater:"Купить воду", rest:"Отдыхает", fatigue:"Истощение: скорость −30%, меткость −50%",fatigueMiss:"Промах: стрелки истощены.",salvageDone:"Экипаж вернулся со шлюза: +1 лом в трюме.",salvageNoAir:"Баллоны пусты — заправьте в порту.",salvageStripped:"Здесь лом уже собран — летите в другой сектор.",salvageHoldFull:"Трюм полон — переработайте лом в фильтры.",wreckLayer:{fittings:"оснастка",systems:"системы",plates:"плиты корпуса"},wreckDone:"Обломок разобран до каркаса — летите к другому.",
     home: "ONI CSS", opus: "Орбита Opus", flight: "Сектор", dock: "Перед вылетом",
     buying: "Купи руду у ONI CSS по 3 кредита. Затем проложи Warp к Opus (−41, 30).",
     homeBound: "Рейс завершён. Вернись к ONI CSS за следующей партией.",
@@ -47,7 +47,7 @@
     helm: "Take the helm", warp: "Open Warp", buy: "Buy ore", sell: "Sell ore",
     fire: "Fire on interceptor", repair: "Repair hull", emergency: "Emergency recovery",
     credits: "Credits", ore: "Ore", hull: "Hull", charge: "Turret charge",
-    food:"Food", water:"Drinking water", scrap:"Scrap", filter:"Filters", buyScrap:"Buy scrap", salvageScrap:"EVA: haul scrap", refillSuit:"Refill suit air", craftFilter:"Filter: scrap + water", installFilter:"Install filter", filterActive:"Active", eat:"Fetch food", drink:"Fetch water", buyFood:"Buy food", buyWater:"Buy water", rest:"Resting", fatigue:"Exhausted: speed −30%, accuracy −50%",fatigueMiss:"Miss: turret crew exhausted.",salvageDone:"EVA crew back through the airlock: +1 scrap in the hold.",salvageNoAir:"Suit tanks empty — refill in port.",salvageStripped:"Scrap here already hauled — fly to another sector.",salvageHoldFull:"Hold full — turn scrap into filters first.",
+    food:"Food", water:"Drinking water", scrap:"Scrap", filter:"Filters", buyScrap:"Buy scrap", salvageScrap:"EVA: haul scrap", refillSuit:"Refill suit air", craftFilter:"Filter: scrap + water", installFilter:"Install filter", filterActive:"Active", eat:"Fetch food", drink:"Fetch water", buyFood:"Buy food", buyWater:"Buy water", rest:"Resting", fatigue:"Exhausted: speed −30%, accuracy −50%",fatigueMiss:"Miss: turret crew exhausted.",salvageDone:"EVA crew back through the airlock: +1 scrap in the hold.",salvageNoAir:"Suit tanks empty — refill in port.",salvageStripped:"Scrap here already hauled — fly to another sector.",salvageHoldFull:"Hold full — turn scrap into filters first.",wreckLayer:{fittings:"fittings",systems:"systems",plates:"hull plates"},wreckDone:"Wreck stripped to the frame — fly to another.",
     home: "ONI CSS", opus: "Opus orbit", flight: "Sector", dock: "Before departure",
     buying: "Buy ore at ONI CSS for 3 credits. Plot a Warp jump to Opus (−41, 30).",
     homeBound: "Delivery complete. Return to ONI CSS for another shipment.",
@@ -813,9 +813,9 @@
       // R7 step 3: EVA haul in open space, suit refill in any port; air tanks shown on the button.
       actions.get("salvageScrap").hidden=!sector||!!status.port;
       actions.get("salvageScrap").disabled=!onboard||!session.canSalvageScrap(configuration);
-      setText(actions.get("salvageScrap"),l.salvageScrap+" · "+stock.suitAir+"/3");
+      setText(actions.get("salvageScrap"),l.salvageScrap+(stock.wreckLayer?" ("+l.wreckLayer[stock.wreckLayer]+")":"")+" · "+stock.suitAir+"/3");
       // R7 step 5: say why the EVA button is off (empty tanks / sector stripped / hold full; R7 step 6).
-      actions.get("salvageScrap").title=stock.suitAir<1?l.salvageNoAir:(sector&&stock.salvaged===sector.x+","+sector.y?l.salvageStripped:(stock.scrap>=stock.capacity?l.salvageHoldFull:""));
+      actions.get("salvageScrap").title=stock.suitAir<1?l.salvageNoAir:(sector&&stock.salvaged===sector.x+","+sector.y?l.salvageStripped:(!stock.wreckLayer?l.wreckDone:(stock.scrap>=stock.capacity?l.salvageHoldFull:"")));
       actions.get("refillSuit").hidden=!sector||!status.port;
       actions.get("refillSuit").disabled=!onboard||stock.suitAir>=3;
       // R7 step 8: refill button shows the same tank level as the EVA button.
