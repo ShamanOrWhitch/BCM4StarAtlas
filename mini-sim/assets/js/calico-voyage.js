@@ -1302,6 +1302,14 @@
           if(cell){pilot.cell=cell;pilot.x=cell.x;pilot.y=cell.y;}
           else session.setPhysicalHelm(null);
         }
+        const nav=actors.find(a=>roster[a.index]?.post==="navigator"&&a.cell.room==="bridge");
+        const radar=cargo.fixedProps.find(p=>p.system==="radar");
+        if(nav&&radar){
+          const cell=deck.WALK_CELLS.filter(c=>c.room==="bridge"&&!c.door&&Math.abs(c.x-radar.x)+Math.abs(c.y-radar.y)===1&&
+            !cargo.fixedBlocked(c)&&!builds.isOccupied(grid,c)&&!items.some(i=>i.cell?.x===c.x&&i.cell?.y===c.y)&&
+            !actors.some(a=>a!==nav&&a.cell===c)).sort((a,b)=>b.y-a.y)[0];
+          if(cell){nav.cell=cell;nav.x=cell.x;nav.y=cell.y;}
+        }
       }
       const rackAt=c=>grid.sites.find(s=>s.type==="rack"&&s.status==="built"&&s.cell.x===c.x&&s.cell.y===c.y);
       if(!transport)transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c),storage:c=>!!rackAt(c),damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId),onHatch:({index,open,pressure})=>{status.textContent="Переборка "+(index+1)+(open?" открыта":" закрыта")+(open&&pressure>25?" · ДЕКОМПРЕССИЯ "+Math.round(pressure)+" kPa":"");},onDuct:({index,open,pressure})=>{status.textContent="Клапан "+(index+1)+(open?" открыт":" закрыт")+(open?" · ΔP "+Math.round(pressure)+" kPa":"");},onDuctFan:({index,direction,power})=>{status.textContent="Вентилятор "+(index+1)+" · "+(direction===0?"стоп":(direction>0?"к корме":"к носу")+(power?" · "+Math.round(power*100)+"%":" · нет тяги"));},onDuctFilter:({index,enabled,load,capacity,operating,removed})=>{status.textContent="Фильтр газа и дыма "+(index+1)+" · "+(removed?"Сброс за борт · CO₂ сохранён":enabled?(operating?"очистка":"ожидание / насыщен"):"обход")+" · "+Math.round(load/capacity*100)+"% заполнения";},anchored:c=>grid.sites.some(s=>s.cells.some(p=>p.x===c.x&&p.y===c.y))});
@@ -1434,6 +1442,29 @@
       seatPart(.56,.65,.1,0,.73,-.23,0x243644);
       seatPart(.48,.08,.12,0,1,-.23,0xe49b4c);
       for(const side of [-1,1])seatPart(.065,.08,.4,side*.29,.61,0,0x507389);
+      const radarSeat=helmSeat.clone();
+      scene.add(radarSeat);
+      function poseAtConsole(seat,consoleProp,operator){
+          seat.visible=!!operator;
+          seat.userData.operator=operator?.id;
+          if(operator){
+            const m=models.get(operator.id);
+            m.pivot.rotation.y=Math.atan2(consoleProp.x-operator.x,consoleProp.y-operator.y);
+            seat.position.copy(m.pivot.position);
+            seat.rotation.y=m.pivot.rotation.y;
+            m.mesh.position.y=.44-m.bodyHeight*.49;
+            for(const j of m.joints){
+              if(j.kind==="thigh")j.node.rotation.x=j.rest-1.48;
+              if(j.kind==="shin")j.node.rotation.x=j.rest+1.48;
+              if(j.kind==="upper_arm")j.node.rotation.x=j.rest-.6;
+              if(j.kind==="forearm")j.node.rotation.x=j.rest-.85;
+            }
+          }
+      }
+      function seatState(seat,a,model){
+        if(!seat.visible||seat.userData.operator!==a.id)return null;
+        return {bentLegs:model.joints.filter(j=>(j.kind==="thigh"||j.kind==="shin")&&Math.abs(j.node.rotation.x-j.rest)>1).length};
+      }
       canvas.dataset.crewModels=String(models.size);
       // R7: the outside expedition is a small walkable extension of this
       // very scene. No payout on opening the airlock or collecting the rock.
@@ -2226,7 +2257,7 @@
         const rect=canvas.getBoundingClientRect();
         if(!staticQA)staticQA=computeStaticQA();
         let liveMeshes=0;scene.traverse(o=>{if(o.isMesh)liveMeshes++;});
-        lastSnapshot={eva:eva?{crewId:eva.actor.id,x:eva.x,y:eva.y,loot:eva.loot,air:eva.lease.read()?.airSeconds,sector:eva.sectorKey}:null,airlock:hatch.visible?{cell:airlockCell(actors.find(a=>a.id===selected[0])),screen:screen(hatch.position)}:null,transition:viewTurn?{id:viewTurn.track.point.id,from:viewTurn.track.point.from,to:viewTurn.track.point.to}:null,direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const model=models.get(a.id),frame=projectedFrame(model.mesh),head=screen(model.headAnchor.getWorldPosition(new T.Vector3()));return {head, labelAnchor:{x:rect.left+parseFloat(model.label.style.left),y:rect.top+parseFloat(model.label.style.top)},id:a.id,helmSeat:helmSeat.visible&&helmSeat.userData.operator===a.id?{bentLegs:model.joints.filter(j=>(j.kind==="thigh"||j.kind==="shin")&&Math.abs(j.node.rotation.x-j.rest)>1).length}:null,x:a.x,y:a.y,cell:a.cell,face:a.face||[0,1],moving:a.moving,carrying:a.carrying?.id??null,restingBunk:a.restingBunk??null,sleeperFit:a.restingBunk?sleeperFit(a,model):null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot,system,systemVisual})=>({room,file,x,y,system,systemVisual,frame:projectedFrame(pivot)})),
+        lastSnapshot={eva:eva?{crewId:eva.actor.id,x:eva.x,y:eva.y,loot:eva.loot,air:eva.lease.read()?.airSeconds,sector:eva.sectorKey}:null,airlock:hatch.visible?{cell:airlockCell(actors.find(a=>a.id===selected[0])),screen:screen(hatch.position)}:null,transition:viewTurn?{id:viewTurn.track.point.id,from:viewTurn.track.point.from,to:viewTurn.track.point.to}:null,direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const model=models.get(a.id),frame=projectedFrame(model.mesh),head=screen(model.headAnchor.getWorldPosition(new T.Vector3()));return {head, labelAnchor:{x:rect.left+parseFloat(model.label.style.left),y:rect.top+parseFloat(model.label.style.top)},id:a.id,helmSeat:seatState(helmSeat,a,model),radarSeat:seatState(radarSeat,a,model),x:a.x,y:a.y,cell:a.cell,face:a.face||[0,1],moving:a.moving,carrying:a.carrying?.id??null,restingBunk:a.restingBunk??null,sleeperFit:a.restingBunk?sleeperFit(a,model):null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot,system,systemVisual})=>({room,file,x,y,system,systemVisual,frame:projectedFrame(pivot)})),
           items:props.filter(p=>p.item).map(p=>{const b=projectedFrame(p.pivot);return {...p.item,visual:p.kind,model:p.file||"procedural:"+p.kind,modelSize:p.modelSize,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
           ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),filterScreen:screen(g.filter.position),gauge:g.filter.children[0].visible,filterColor:g.filter.material.color.getHex(),filter:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFilterStatus?.(g.index),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
@@ -2555,21 +2586,13 @@
         if(session.shipId==="calico-evac"){
           const helm=props.find(p=>p.system==="helm"),pilot=helm&&actors.find(a=>roster[a.index]?.post==="pilot"&&repairOrder?.actor!==a&&!a.moving&&!a.restingBunk&&!a.carrying&&!construction.job(a)&&!transport.task(a)&&!damage?.crewSurvival?.(a.id)?.incapacitated&&!damage?.isCrewSurvivalClaimed?.(a.id)&&a.cell.room==="bridge"&&Math.abs(a.cell.x-helm.x)+Math.abs(a.cell.y-helm.y)===1);
           session.setPhysicalHelm(pilot?.id??null,damage);
-          helmSeat.visible=!!pilot;
-          helmSeat.userData.operator=pilot?.id;
-          if(pilot){
-            const m=models.get(pilot.id);
-            m.pivot.rotation.y=Math.atan2(helm.x-pilot.x,helm.y-pilot.y);
-            helmSeat.position.copy(m.pivot.position);
-            helmSeat.rotation.y=m.pivot.rotation.y;
-            m.mesh.position.y=.44-m.bodyHeight*.49;
-            for(const j of m.joints){
-              if(j.kind==="thigh")j.node.rotation.x=j.rest-1.48;
-              if(j.kind==="shin")j.node.rotation.x=j.rest+1.48;
-              if(j.kind==="upper_arm")j.node.rotation.x=j.rest-.6;
-              if(j.kind==="forearm")j.node.rotation.x=j.rest-.85;
-            }
-          }
+          poseAtConsole(helmSeat,helm,pilot);
+          const radar=props.find(p=>p.system==="radar");
+          const nav=radar&&actors.find(a=>roster[a.index]?.post==="navigator"&&a.cell.room==="bridge"&&
+            Math.abs(a.cell.x-radar.x)+Math.abs(a.cell.y-radar.y)===1&&!a.moving&&!a.restingBunk&&!a.carrying&&
+            repairOrder?.actor!==a&&!construction.job(a)&&!transport.task(a)&&!damage?.crewSurvival?.(a.id)?.incapacitated&&
+            !damage?.isCrewSurvivalClaimed?.(a.id));
+          poseAtConsole(radarSeat,radar,nav);
         }
         // Model state uses the same physical damage and power as the side view.
         for(const p of props){

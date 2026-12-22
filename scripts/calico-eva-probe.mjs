@@ -51,7 +51,13 @@ try{
  await hullShortcut.waitFor({state:"attached"});
  assert.equal(await hullShortcut.isVisible(),false,"Flight shortcut must not cover Calico supplies");
  assert.equal(await page.locator(".calico-living-stock").first().isVisible(),true);
- const start=await q();await shot("01-deck-entry");report.stages.push("deck entry");
+ const start=await q();
+ if(pad2){
+   const nav=start.actors.find(a=>a.id==="navigator"),radar=start.props.find(p=>p.system==="radar");
+   assert.equal(nav.radarSeat?.bentLegs,4,"Navigator seated at radar before EVA");
+   assert.equal(Math.abs(nav.cell.x-radar.x)+Math.abs(nav.cell.y-radar.y),1);
+ }
+ await shot("01-deck-entry");report.stages.push("deck entry");
  await page.locator("[data-calico-eva]").waitFor();if(gamepad){await press(9);if(!pad2)await press(9);assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute("data-calico-eva")),true,"The chosen controller focuses the airlock");await press(0);}else await tap("[data-calico-eva]");
  await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.eva?.y===0);
  const guidance=async arrow=>{
@@ -63,6 +69,7 @@ try{
  const entered=await q();assert.equal(entered.stock.scrap,start.stock.scrap);assert.equal(entered.eva.loot,false);await shot("02-airlock-exit");report.stages.push("airlock exit");
  if(pad2){
    assert.equal(entered.eva.crewId,"navigator");
+   assert.equal(entered.actors.find(a=>a.id==="navigator").radarSeat,null);
    const pilot=q=>q.actors.find(a=>a.id==="pilot");
    const origin=pilot(entered);
    let moved=false;
