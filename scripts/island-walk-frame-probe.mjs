@@ -17,6 +17,9 @@ try {
     const page = await browser.newPage({ deviceScaleFactor, viewport: { width: 1280, height: 720 } });
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
+    page.on("console", msg => {
+      if (msg.type() === "error" && /Shader Error|VALIDATE_STATUS|shader failed/i.test(msg.text())) errors.push(msg.text());
+    });
     await page.route("**/*", route => new URL(route.request().url()).origin !== url.origin || route.request().resourceType() === "media" ? route.abort() : route.continue());
     await page.goto(url.href, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => window.BCMFirstPlanetConfig);
@@ -41,6 +44,12 @@ try {
       const debug = gl?.getExtension("WEBGL_debug_renderer_info");
       return debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : "unknown";
     });
+    if (process.env.BCM_QA_WARP === "1") {
+      await page.waitForFunction(() => {
+        const stats = window.__BCM_ISLAND_QA__.dayNightStats();
+        return stats.terrainShaderReady && stats.groundMaps.length === 4;
+      });
+    }
     const walking = process.env.BCM_QA_WALK === "1";
     if (walking) await page.keyboard.down("KeyW");
     const profile = await page.evaluate(async frameCount => {

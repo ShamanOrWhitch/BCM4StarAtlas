@@ -694,7 +694,9 @@ export function createIsland(
   groundGeo.setAttribute("bcmGroundWeights", new THREE.BufferAttribute(gWeights, 4));
   groundGeo.setIndex(index);
   groundGeo.computeVertexNormals();
-  const groundMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  const groundMaterial = softwareRaster
+    ? new THREE.MeshLambertMaterial({ vertexColors: true })
+    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
   const ground = new THREE.Mesh(groundGeo, groundMaterial);
   const groundTextures: THREE.Texture[] = [];
   let terrainShaderReady = false;
@@ -1285,9 +1287,13 @@ export function createIsland(
         shader.fragmentShader=shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec4 vBcmGroundWeights;\nvarying vec2 vBcmGroundUV;\nuniform sampler2D bcmGround0,bcmGround1,bcmGround2,bcmGround3;\nuniform vec3 bcmBase0,bcmBase1,bcmBase2,bcmBase3;")
           .replace("#include <color_fragment>", `#include <color_fragment>
             vec4 gw=vBcmGroundWeights;
+            #ifdef BCM_CPU_GROUND
+            #define BCM_G(t) texture2D(t,vBcmGroundUV).rgb
+            #else
             // P4: a second rotated, off-scale sample hides the repeating tile seams.
             vec2 uvB=mat2(0.8,-0.6,0.6,0.8)*vBcmGroundUV*0.37+vec2(0.31,0.17);
             #define BCM_G(t) mix(texture2D(t,vBcmGroundUV).rgb,texture2D(t,uvB).rgb,0.45)
+            #endif
             vec3 detail=BCM_G(bcmGround0)*gw.x+
               BCM_G(bcmGround1)*gw.y+
               BCM_G(bcmGround2)*gw.z+
@@ -1295,9 +1301,10 @@ export function createIsland(
             vec3 base=bcmBase0*gw.x+bcmBase1*gw.y+bcmBase2*gw.z+bcmBase3*gw.w;
             diffuseColor.rgb*=mix(vec3(1.0),clamp(detail/max(base,vec3(0.035)),vec3(0.55),vec3(1.45)),0.75);
           `);
+        if (softwareRaster) shader.defines = { ...shader.defines, BCM_CPU_GROUND: 1 };
         terrainShaderReady=true;
       };
-      groundMaterial.customProgramCacheKey=()=> "bcm-ground-detail-v2";
+      groundMaterial.customProgramCacheKey=()=> softwareRaster ? "bcm-ground-cpu-v1" : "bcm-ground-detail-v2";
       groundMaterial.needsUpdate=true;
     });
   }
