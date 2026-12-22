@@ -96,6 +96,17 @@ try{
  await act();await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.eva?.loot===true);
  await guidance("↑ 4");
  const collected=await q();assert.equal(collected.stock.scrap,start.stock.scrap);assert.ok(collected.eva.air<entered.eva.air);await shot("03-asteroid-scrap");report.stages.push("asteroid pickup");
+ if(pad2){
+   const labels=await page.locator(".calico-crew-label:visible").evaluateAll(nodes=>nodes.map(n=>{
+     const {left,right,top,bottom}=n.getBoundingClientRect();
+     return {id:n.dataset.crewId,left,right,top,bottom};
+   }));
+   assert.equal(labels.length,collected.actors.length);
+   for(const [i,a] of labels.entries())for(const b of labels.slice(i+1)){
+     assert.ok(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top,
+       "Overlapping crew labels: "+a.id+" / "+b.id);
+   }
+ }
  await travel(4,0);await guidance("· A");
  if(full)await page.evaluate(()=>window.__noEvaStorage=true);
  await act();await page.waitForFunction(()=>!window.BCMCalicoLivingQA().eva);

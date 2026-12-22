@@ -2574,7 +2574,29 @@
           marker.setAttribute("aria-label",deck.HOLD_SECTIONS[index].ru+" · "+text+" · вход в трюм");
           marker.style.left=(p.x-rect.left)+"px";marker.style.top=(p.y-rect.top)+"px";
         }
-        for(const a of actors){const m=models.get(a.id),p=screen(m.headAnchor.getWorldPosition(new T.Vector3()),rect);m.label.style.left=(p.x-rect.left)+"px";m.label.style.top=(p.y-rect.top-2)+"px";m.label.hidden=p.x<rect.left||p.x>rect.right||p.y<rect.top||p.y>rect.bottom;m.label.classList.toggle("is-selected",selected.includes(a.id));}
+        // Measure each name once. Keep left/top on the head for picking and QA.
+        const tags=[];
+        for(const a of actors){
+          const m=models.get(a.id),p=screen(m.headAnchor.getWorldPosition(new T.Vector3()),rect);
+          if(!m.tagWidth&&!m.label.hidden)m.tagWidth=m.label.offsetWidth;
+          tags.push({label:m.label,x:p.x-rect.left,y:p.y-rect.top-2,width:m.tagWidth||0,active:selected.includes(a.id)});
+        }
+        const placed=[];
+        for(const tag of tags.sort((a,b)=>b.y-a.y)){
+          const {label,x,y,width,active}=tag;
+          label.style.left=x+"px";label.style.top=y+"px";
+          label.classList.toggle("is-selected",active);
+          label.hidden=x<0||x>rect.width||y+2<0||y+2>rect.height;
+          if(label.hidden)continue;
+          let bottom=y;
+          for(const other of placed){
+            if(Math.abs(x-other.x)<(width+other.width)/2+4&&Math.abs(bottom-other.bottom)<17)
+              bottom=other.bottom-17;
+          }
+          label.style.translate=bottom===y?"":"0 "+(bottom-y)+"px";
+          placed.push({x,width,bottom});
+          placed.sort((a,b)=>b.bottom-a.bottom);
+        }
         if(!direct&&partnerPad){
           partnerX=cursorStep(partnerX,partnerPad.axes[0],dt);
           partnerY=cursorStep(partnerY,partnerPad.axes[1],dt);
