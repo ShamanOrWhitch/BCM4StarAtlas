@@ -492,3 +492,29 @@ test("R7 physical airlock payout checks sector, crew and physical capacity, and 
   assert.equal(s.salvageScrap(powered),false);
   const reload=voyage.createSession(storage,"calico-eva-physical",{normalizeState:s=>s});assert.equal(reload.canPhysicalSalvage(id,opts),false);
 });
+
+test("R7 layers: a wreck strips fittings, systems, then hull plates over three visits and then stays empty",()=>{
+  const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+  const deck={normalizeState:s=>s};
+  const s=voyage.createSession(storage,"calico-wreck",deck);s.start();
+  assert.deepEqual([...voyage.WRECK_LAYERS],["fittings","systems","plates"]);
+  const A={x:-39,y:30},B={x:-39,y:31};
+  const seen=[];
+  for(let i=0;i<3;i++){
+    s.setVoyage(voyage.locate(s.voyage(),A));seen.push(s.workshopStock().wreckLayer);
+    assert.equal(s.salvageScrap(powered),true,"layer "+i);
+    assert.equal(s.salvageScrap(powered),false,"one layer per visit");
+    s.setVoyage(voyage.locate(s.voyage(),B));
+    assert.equal(s.workshopStock().wreckLayer,["fittings","systems","plates"][i],"other wreck keeps its own layers");
+    assert.equal(s.salvageScrap(powered),true);
+    s.setVoyage(voyage.locate(s.voyage(),voyage.PORTS.oni));s.refillSuit();
+  }
+  assert.deepEqual(seen,["fittings","systems","plates"]);
+  s.setVoyage(voyage.locate(s.voyage(),A));
+  assert.equal(s.workshopStock().wreckLayer,null);
+  const reload=voyage.createSession(storage,"calico-wreck",deck);
+  reload.setVoyage(voyage.locate(reload.voyage(),voyage.PORTS.oni));reload.refillSuit();
+  reload.setVoyage(voyage.locate(reload.voyage(),A));
+  assert.equal(reload.workshopStock().wreckLayer,null,"stripped wreck survives reload");
+  assert.equal(reload.salvageScrap(powered),false);
+});

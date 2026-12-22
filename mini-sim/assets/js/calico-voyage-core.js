@@ -339,6 +339,7 @@
   const AUTO_NEEDS=Object.freeze({rationAt:75,restAt:65,restUntil:80});
   const RESCUE=Object.freeze({recoveryHealth:25,carryTicks:2,airMargin:2});
   const SUIT_AIR_MAX=3;
+  const WRECK_LAYERS=Object.freeze(["fittings","systems","plates"]);
   const PHASES=Object.freeze(["docked","voyage","encounter","planet","suit","disabled"]);
   function voyagePhase(state,{running=false,sector=null}={}){
     if(state.hull<=0)return "disabled";
@@ -386,6 +387,8 @@
     const workshopStock={scrap:bounded(saved?.workshopStock?.scrap,supplyCapacity,0),filter:bounded(saved?.workshopStock?.filter,supplyCapacity,0),
       // R7 step 1: last open-space sector already stripped by an EVA haul (one scrap per sector visit).
       salvaged:typeof saved?.workshopStock?.salvaged==="string"?saved.workshopStock.salvaged:null,
+      // R7 layers (IDEA-144): each wreck strips fittings -> systems -> hull plates, one layer per visit.
+      wrecks:Object.fromEntries(Object.entries(saved?.workshopStock?.wrecks??{}).filter(([k,v])=>/^-?\d+,-?\d+$/.test(k)&&Number.isSafeInteger(v)&&v>0).slice(-64).map(([k,v])=>[k,Math.min(v,WRECK_LAYERS.length)])),
       // R7 step 2: suit air tanks; each EVA haul spends one, refilled only in port.
       suitAir:bounded(saved?.workshopStock?.suitAir,SUIT_AIR_MAX,SUIT_AIR_MAX)};
     const needs=id=>Object.hasOwn(workTicks,id)?crewNeeds(foodTicks[id],workTicks[id],waterTicks[id]):null;
@@ -766,14 +769,15 @@
       status(voyage,options).online&&staffed(voyage.crew,"cargo",options?.damage)&&!voyage.pirate;
     const sectorKey=sector=>sector?sector.x+","+sector.y:null;
     const salvageAvailable=options=>started&&voyage.hull>0&&!!voyage.sector&&portOf(voyage.sector)===null&&!voyage.pirate&&
-      workshopStock.suitAir>0&&workshopStock.salvaged!==sectorKey(voyage.sector)&&workshopStock.scrap<supplyCapacity-(production?.loaded?1:0)&&status(voyage,options).online;
+      workshopStock.suitAir>0&&workshopStock.salvaged!==sectorKey(voyage.sector)&&(workshopStock.wrecks[sectorKey(voyage.sector)]??0)<WRECK_LAYERS.length&&workshopStock.scrap<supplyCapacity-(production?.loaded?1:0)&&status(voyage,options).online;
     const canSalvageScrap=options=>salvageAvailable(options)&&staffed(voyage.crew,"cargo",options?.damage);
     // The deck checks the actual airlock cell; do not require the schematic
     // cargo operator to be present while that same operator is outside.
     const canPhysicalSalvage=(id,options)=>salvageAvailable(options)&&Object.hasOwn(jobs,id)&&
       options?.sectorKey===sectorKey(voyage.sector)&&Number.isSafeInteger(options?.physicalScrap)&&options.physicalScrap>=0&&options.physicalScrap<supplyCapacity&&
       !options.damage?.crewSurvival?.(id)?.incapacitated;
-    function creditSalvage(){workshopStock.scrap++;workshopStock.suitAir--;workshopStock.salvaged=sectorKey(voyage.sector);save();return true;}
+    function creditSalvage(){const key=sectorKey(voyage.sector);workshopStock.scrap++;workshopStock.suitAir--;workshopStock.salvaged=key;
+      const{[key]:taken=0,...rest}=workshopStock.wrecks;workshopStock.wrecks={...rest,[key]:taken+1};save();return true;}
     const chooseProducer=(options,id)=>id!==undefined?(productionWorker(id,options)?id:null):
       Object.keys(jobs).filter(id=>productionWorker(id,options)).sort((a,b)=>(voyage.crew[a].at==="workshop"?0:1)-(voyage.crew[b].at==="workshop"?0:1))[0]??null;
     const canCraftFilter=(options,id)=>started&&!production&&voyage.hull>0&&workshopStock.scrap>0&&freeRations("water",null)>0&&
@@ -925,7 +929,7 @@
       needs,
       supplies:()=>({...supplies,capacity:supplyCapacity}),
       canUseSupply,canBuySupply,
-      workshopStock:()=>({...workshopStock,capacity:supplyCapacity}),
+      workshopStock:()=>{const taken=workshopStock.wrecks[sectorKey(voyage.sector)]??0;return{...workshopStock,wrecks:{...workshopStock.wrecks},capacity:supplyCapacity,wreckLayer:WRECK_LAYERS[taken]??null};},
       canBuyScrap,canSalvageScrap,canPhysicalSalvage,canCraftFilter,canInstallFilter,
       installFilter(options){
         if(!canInstallFilter(options))return false;
@@ -992,7 +996,7 @@
   }
 
   root.BCMCalicoVoyageCore = Object.freeze({
-    NODES, LINKS, CREW, PORTS, RULES, PHASES, nextNode, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, SUPPLY_RULES, EXHAUSTION, AUTO_NEEDS, RESCUE, crewNeeds,
+    NODES, LINKS, CREW, PORTS, RULES, PHASES, nextNode, VOYAGE_TICK_MS, MAX_ADVANCE_MS, voyagePhase, NEED_PERIOD_SECONDS, SUPPLY_RULES, WRECK_LAYERS, EXHAUSTION, AUTO_NEEDS, RESCUE, crewNeeds,
     DECK_COMPARTMENTS, MIN_BREATHABLE_AIR, passageOpen, compartmentAir, compartmentConditions, habitableRoom, breathableRoom, thermalExposure, staffed, createState, normalizeState, locate, order, step, status, trade, fire, repair, projectDamage, createSession, rosterFor, crewSeatId, emergencyRepair
   });
 })(typeof window !== "undefined" ? window : globalThis);
