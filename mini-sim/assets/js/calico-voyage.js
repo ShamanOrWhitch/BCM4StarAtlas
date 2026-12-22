@@ -1426,9 +1426,30 @@
       // very scene. No payout on opening the airlock or collecting the rock.
       let eva=null,evaApproach=null;
       const evaGroup=new T.Group();evaGroup.visible=false;scene.add(evaGroup);
-      const rockGeometry=new T.IcosahedronGeometry(1,1),rockMaterial=new T.MeshStandardMaterial({color:0x706f75,roughness:1});
+      // Bake facet shading once so deck lighting cannot bleach the EVA surface.
+      // Equal positions on adjacent faces get the same displacement. Keep the path level.
+      const rockGeometry=new T.IcosahedronGeometry(1,3);
+      const vertices=rockGeometry.getAttribute("position"),colors=[];
+      const rockMaterial=new T.MeshBasicMaterial({vertexColors:true});
+      for(let i=0;i<vertices.count;i++){
+        const x=vertices.getX(i),y=vertices.getY(i),z=vertices.getZ(i);
+        const ridge=Math.sin(13*x+4*z)*Math.cos(9*z-6*y);
+        const r=1+.1*ridge+.055*Math.sin(6*z+5*x);
+        const path=y>.7&&Math.abs(x)<.42&&Math.abs(z)<.55;
+        vertices.setXYZ(i,x*r,path ? .85+.025*ridge:y*r,z*r);
+      }
+      const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+      const sun=new T.Vector3(-.6,.7,.35).normalize();
+      for(let i=0;i<vertices.count;i+=3){
+        a.fromBufferAttribute(vertices,i);b.fromBufferAttribute(vertices,i+1);c.fromBufferAttribute(vertices,i+2);
+        const vein=Math.abs(a.x+.28*Math.sin(6*a.z)-.13)<.095;
+        const light=Math.max(0,b.sub(a).cross(c.sub(a)).normalize().dot(sun));
+        const tint=new T.Color(vein?0xbd844e:0x657380).multiplyScalar(.32+.7*light+.13*Math.sin(i));
+        for(let j=0;j<3;j++)colors.push(tint.r,tint.g,tint.b);
+      }
+      rockGeometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
       const asteroid=new T.Mesh(rockGeometry,rockMaterial);asteroid.scale.set(2.7,.55,3.2);evaGroup.add(asteroid);
-      const ramp=new T.Mesh(new T.BoxGeometry(.9,.14,1),new T.MeshStandardMaterial({color:0x647783,roughness:.8}));evaGroup.add(ramp);
+      const ramp=new T.Mesh(new T.BoxGeometry(.9,.14,1),new T.MeshBasicMaterial({color:0x647783}));evaGroup.add(ramp);
       const nugget=new T.Mesh(new T.DodecahedronGeometry(.24),new T.MeshStandardMaterial({color:0xb5a47c,metalness:.65,roughness:.5}));evaGroup.add(nugget);
       const helmet=new T.Mesh(new T.SphereGeometry(.34,12,8),new T.MeshStandardMaterial({color:0x9ddbe4,transparent:true,opacity:.55,metalness:.25,roughness:.25}));helmet.visible=false;scene.add(helmet);
       const hatch=new T.Mesh(new T.TorusGeometry(.28,.065,8,20),new T.MeshBasicMaterial({color:0x68def3}));hatch.rotation.x=-Math.PI/2;hatch.visible=false;scene.add(hatch);
