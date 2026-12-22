@@ -421,3 +421,23 @@ test("Biomass: live crop consumes the actual compartment CO2, releases O2 and re
  assert.equal(t.stock().food,stock.food+1);assert.equal(t.stock().water,stock.water);assert.ok(Math.abs(damage.waterVapor(room)-1)<1e-9);
  const reloaded=fixture(JSON.parse(JSON.stringify({items,sites:f.grid.sites})));assert.equal(reloaded.items.find(i=>i.id===food.id).carbon,food.carbon);
 });
+
+test("H4: an idle Crew takes over an abandoned blueprint, then walks back",()=>{
+  const f=fixture(),{a,actors,l,t,grid}=f,helper=actors[1],home={x:helper.cell.x,y:helper.cell.y};
+  const s=l.place(a,"hydro_bed",D.walkCell(7,11));assert.ok(s);assert.ok(l.cancel(a));
+  const onlyHelper=c=>c!==a;
+  const run=(n,eligible)=>{for(let i=0;i<n&&s.status!=="built";i++){f.step();l.assist(1/30,eligible);}};
+  run(180,onlyHelper);assert.equal(l.siteJob(s),null,"the player gets time to come back first");
+  run(600,()=>false);assert.equal(l.siteJob(s),null,"player-controlled or duty crew are never taken");
+  run(7200,onlyHelper);
+  assert.equal(s.status,"built");assert.equal(l.job(a),null,"the first builder was not re-assigned");
+  for(let i=0;i<3600;i++){f.step();l.assist(1/30,onlyHelper);}
+  assert.deepEqual({x:helper.cell.x,y:helper.cell.y},home);assert.equal(helper.carrying,null);
+});
+test("H4: nobody is sent to a blueprint without enough scrap",()=>{
+  const f=fixture(),{a,items,l}=f;
+  const s=l.place(a,"hydro_bed",D.walkCell(7,11));assert.ok(l.cancel(a));
+  for(let i=items.length-1;i>=0;i--)if(items[i].type==="scrap")items.splice(i,1);
+  for(let i=0;i<900;i++){f.step();assert.equal(l.assist(1/30),null);}
+  assert.equal(l.siteJob(s),null);
+});

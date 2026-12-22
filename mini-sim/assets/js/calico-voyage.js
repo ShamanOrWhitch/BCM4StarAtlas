@@ -2500,6 +2500,11 @@
         for(const actor of construction.advanceFrame(elapsed)){
           showStock();status.textContent=actor.id+(actor.carrying?" · несёт "+names[actor.carrying.type]:" · груз доставлен");
         }
+        // Idle Crew takes over an abandoned blueprint (H4). Players' heroes, the bridge watch and manual orders stay put.
+        const helper=construction.assist(elapsed,a=>!selected.includes(a.id)&&!a.restingBunk&&!["pilot","navigator"].includes(roster[a.index]?.post)&&
+          repairOrder?.actor!==a&&evaApproach?.actor!==a&&eva?.actor!==a&&!damage?.isCrewSurvivalClaimed?.(a.id)&&
+          (!session.started()||session.job(a.id)?.auto===true));
+        if(helper)status.textContent=(models.get(helper.actor.id)?.label.textContent||helper.actor.id)+" → "+buildNames[helper.site.type]+" · строит сам";
         if(evaApproach&&!evaApproach.actor.moving){const {actor,cell}=evaApproach;evaApproach=null;if(cellEqual(actor.cell,cell))enterEva(actor,cell);}
         const evaHero=actors.find(a=>a.id===selected[0]),hatchCell=airlockCell(evaHero);
         hatch.visible=!!hatchCell&&canEva(evaHero);if(hatchCell){hatch.position.copy(pos(hatchCell.x,hatchCell.y));hatch.position.y+=.055;}

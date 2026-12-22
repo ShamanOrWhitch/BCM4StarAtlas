@@ -210,6 +210,37 @@
       const food=B.harvest(s);if(food){j.harvestId=food.id;onChange();transport.orderPickup(a,food);}
       else j.reason="supply-cell";
     }
+    // Owner 19.12 (H4): the rest of the crew takes work on its own. A blueprint nobody works on for
+    // ASSIST_AFTER seconds goes to the nearest idle Crew, who walks back to where they stood afterwards.
+    const ASSIST_AFTER=8,abandoned=new Map(),helpers=new Map();
+    const free=a=>!a.moving&&!a.carrying&&!transport.task(a)&&!jobs.has(a.id);
+    function scrapFor(s){
+      return floor("scrap").filter(i=>atSite(i,s)||!grid.sites.some(o=>o.status!=="built"&&atSite(i,o))&&
+        !grid.crew.some(b=>transport.task(b)?.item===i)).reduce((n,i)=>n+i.quantity,0);
+    }
+    function assist(elapsed,eligible=()=>true){
+      if(!Number.isFinite(elapsed)||elapsed<=0)return null;
+      for(const [id,home] of helpers){
+        const a=grid.crew.find(b=>b.id===id);
+        if(!a||!eligible(a)){helpers.delete(id);continue;}
+        if(!free(a))continue;
+        helpers.delete(id);
+        if(!same(a.cell,home)&&!grid.crew.some(b=>b!==a&&same(b.cell,home)))orderWalk(a,D.walkCell(home.x,home.y),blocked);
+      }
+      const waiting=grid.sites.filter(s=>s.status!=="built"&&![...jobs.values()].some(j=>j.site===s));
+      for(const id of abandoned.keys())if(!waiting.some(s=>s.id===id))abandoned.delete(id);
+      for(const s of waiting){
+        const idle=(abandoned.get(s.id)||0)+Math.min(1,elapsed);abandoned.set(s.id,idle);
+        if(idle<ASSIST_AFTER||!safeSite(s)||scrapFor(s)<B.CATALOG[s.type].scrap)continue;
+        const near=grid.crew.filter(a=>free(a)&&eligible(a)&&!damage()?.crewSurvival?.(a.id)?.incapacitated&&atmosphereSafe(damage(),a.cell))
+          .map(a=>({a,n:Math.min(...workCells(s).map(c=>walkPath(a.cell,c,blocked)?.length??Infinity))}))
+          .filter(r=>Number.isFinite(r.n)).sort((p,q)=>p.n-q.n)[0];
+        if(!near){abandoned.set(s.id,ASSIST_AFTER-1);continue;} // retry in a second, not every frame
+        const home={x:near.a.cell.x,y:near.a.cell.y};
+        if(start(near.a,s,"build")){helpers.set(near.a.id,home);abandoned.delete(s.id);return {actor:near.a,site:s};}
+      }
+      return null;
+    }
     let saveClock=0;
     function advance(dt){
       let changed=false;
@@ -248,7 +279,7 @@
       }
       return [...changed];
     }
-    return Object.freeze({grid,place,activate,cancel,tick,advance,advanceFrame,clock:()=>simulated,fromDuct:s=>feeding.has(s.crop),diagnostics,waitReason,siteJob:s=>[...jobs.values()].find(j=>j.site===s)||null,job:a=>jobs.get(a.id)||null});
+    return Object.freeze({grid,place,activate,cancel,tick,advance,advanceFrame,assist,clock:()=>simulated,fromDuct:s=>feeding.has(s.crop),diagnostics,waitReason,siteJob:s=>[...jobs.values()].find(j=>j.site===s)||null,job:a=>jobs.get(a.id)||null});
   }
   // One render view per item id. Keep at most one reusable retired view
   // (e.g. the spent scrap crate becomes the harvested food crate).
