@@ -441,7 +441,7 @@
     let selected = roster.find(c=>c.post==="weapons")?.id ?? roster[2]?.id ?? roster[0]?.id;
     let active = false;
     let modelView = false;
-    let message = "";
+    let message = "", salvagedLayer = null;
 
     container.className = "bcm-calico-voyage";
     container.innerHTML =
@@ -856,7 +856,7 @@
       actions.get("buy").textContent = l.buy + " · " + core.RULES.buyPrice;
       actions.get("sell").textContent = l.sell + " · +" + core.RULES.sellPrice;
       feedback.hidden = !message;
-      feedback.textContent = message ? l[message] : "";
+      feedback.textContent = message ? l[message]+(message==="salvageDone"&&salvagedLayer?" ("+l.wreckLayer[salvagedLayer]+")":"") : "";
 
       for (const [id, { room, label }] of rooms) {
         setText(label, l[id]);
@@ -967,12 +967,13 @@
       });
     }
 
+
     for(const [action,method] of [["buyScrap","buyScrap"],["salvageScrap","salvageScrap"],["refillSuit","refillSuit"],["craftFilter","craftFilter"],["installFilter","installFilter"]]){
       actions.get(action).addEventListener("click",()=>{
         if(!host.running()||host.selectedShip()?.id!==session.shipId)return;
         refreshLocation();
         if(action==="craftFilter"&&session.production())session.cancelProduction();
-        else{const done=session[method]({powered:hooks.powered(),damage:host.damage(session.shipId)},selected);message=action==="salvageScrap"&&done?"salvageDone":"";}
+        else{const layer=action==="salvageScrap"?session.workshopStock().wreckLayer:null;const done=session[method]({powered:hooks.powered(),damage:host.damage(session.shipId)},selected);message=action==="salvageScrap"&&done?"salvageDone":"";salvagedLayer=done?layer:null;}
         state=session.voyage();render();
       });
     }
