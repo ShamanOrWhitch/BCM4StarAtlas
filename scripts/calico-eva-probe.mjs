@@ -4,9 +4,10 @@ import {createRequire} from "node:module";
 import {mkdir,writeFile} from "node:fs/promises";
 const {chromium}=createRequire(new URL("../tools/minisim-qa/package.json",import.meta.url))("playwright");
 const url=new URL(process.argv[process.argv.indexOf("--url")+1]);assert.equal(url.hostname,"127.0.0.1");
+const full=process.env.BCM_QA_EVA_FULL==="1";
 const pad2=process.env.BCM_QA_EVA_DEVICE==="pad2";
 const gamepad=pad2||process.env.BCM_QA_EVA_DEVICE==="gamepad";
-const out=".qa-artifacts/calico-eva"+(pad2?"-pad2":gamepad?"-gamepad":"");await mkdir(out,{recursive:true});
+const out=".qa-artifacts/calico-eva"+(pad2?"-pad2":gamepad?"-gamepad":"")+(full?"-full":"");await mkdir(out,{recursive:true});
 const browser=await chromium.launch({channel:process.env.BCM_QA_BROWSER_CHANNEL||undefined,executablePath:process.env.BCM_QA_CHROMIUM_EXECUTABLE||undefined,args:["--enable-unsafe-swiftshader"]});
 const report={status:"FAIL",stages:[]};let page;
 try{
@@ -22,6 +23,16 @@ try{
  const frames=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
  const press=async n=>{await page.evaluate(n=>window.__evaPad.button=n,n);await frames();await page.waitForTimeout(260);await page.evaluate(()=>window.__evaPad.button=-1);await frames();await page.waitForTimeout(240);};
  const tap=s=>pad2?page.locator(s).click():page.locator(s).tap();const shot=n=>page.screenshot({path:out+"/"+n+".png"});const q=()=>page.evaluate(()=>window.BCMCalicoLivingQA());
+ // Simulate unavailable storage only during re-entry. Keep actual EVA and save logic.
+ if(full)await page.addInitScript(()=>{
+   let api;
+   Object.defineProperty(window,"BCMCalicoDeckItems",{configurable:true,get:()=>api,set(original){
+     api={...original,fixedBlocked(c){
+       if(window.__noEvaStorage&&c.room==="cargo")return true;
+       return original.fixedBlocked(c);
+     }};
+   }});
+ });
  await page.goto(url.href,{waitUntil:"domcontentloaded"}); await page.waitForFunction(()=>!!window.BCMiniSimAPI?.getRuntime?.(),null,{polling:100}); if(gamepad&&!pad2){const start=page.locator(".bcm-mini-sim-start").first();await page.waitForFunction(()=>document.querySelector(".bcm-mini-sim-mode-menu .bcm-gamepad-focused"));for(let i=0;i<25&&!(await start.evaluate(n=>n.classList.contains("bcm-gamepad-focused")));i++)await press(13);assert.ok(await start.evaluate(n=>n.classList.contains("bcm-gamepad-focused")));await press(0);await page.waitForFunction(()=>document.querySelector("[data-crew-start]")?.classList.contains("bcm-gamepad-focused")&&!document.querySelector("[data-crew-start]").disabled);await press(0);}else{await tap(".bcm-mini-sim-start");await tap("[data-crew-start]");}
  await page.waitForFunction(()=>window.BCMiniSimAPI?.getRuntime().running);
  // Start the acceptance from a legitimate restored adjacent open sector:
@@ -43,12 +54,19 @@ try{
  await act();await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.eva?.loot===true);
  const collected=await q();assert.equal(collected.stock.scrap,start.stock.scrap);assert.ok(collected.eva.air<entered.eva.air);await shot("03-asteroid-scrap");report.stages.push("asteroid pickup");
  await travel(4,0);
- await act();await page.waitForFunction(s=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.eva&&q.stock.scrap===s+1;},start.stock.scrap);
- const returned=await q();assert.ok(returned.items.some(i=>i.id.startsWith("eva-scrap:")&&i.quantity===1&&i.carriedBy===null&&i.cell));
+ if(full)await page.evaluate(()=>window.__noEvaStorage=true);
+ await act();await page.waitForFunction(()=>!window.BCMCalicoLivingQA().eva);
+ if(full)await page.evaluate(()=>window.__noEvaStorage=false);
+ if(!full)await page.waitForFunction(s=>{const q=window.BCMCalicoLivingQA?.();return q&&!q.eva&&q.stock.scrap===s+1;},start.stock.scrap);
+ const returned=await q();assert.equal(returned.stock.scrap,start.stock.scrap+(full?0:1));
+ if(full){
+   assert.ok(!returned.items.some(i=>i.id.startsWith("eva-scrap:")));
+   assert.match(await page.locator("[data-calico-living-panel]>[role=status]").textContent(),/hold full|трюм полон/i);
+ }else assert.ok(returned.items.some(i=>i.id.startsWith("eva-scrap:")&&i.quantity===1&&i.carriedBy===null&&i.cell));
  if(pad2)assert.deepEqual(returned.selected,["pilot","navigator"]);
- assert.equal(await page.locator("[data-calico-eva]").isVisible(),false,"same sector cannot yield twice");
+ if(!full)assert.equal(await page.locator("[data-calico-eva]").isVisible(),false,"same sector cannot yield twice");
  const save=await page.evaluate(id=>JSON.parse(localStorage.getItem("bcm-calico-ship-1:"+encodeURIComponent(id))),returned.sessionShipId);
- assert.equal(save.workshopStock.suitAir,2);assert.equal(save.workshopStock.salvaged,"-39,30");await shot("04-return-plus-scrap");
- assert.deepEqual(errors,[]);report.status="PASS";report.stages.push("return +1 scrap");report.before=start.stock;report.after=returned.stock;report.air=[entered.eva.air,collected.eva.air];report.suitAir=save.workshopStock.suitAir;
+ assert.equal(save.workshopStock.suitAir,full?3:2);if(full)assert.notEqual(save.workshopStock.salvaged,"-39,30");else assert.equal(save.workshopStock.salvaged,"-39,30");await shot(full?"04-full":"04-return-plus-scrap");
+ assert.deepEqual(errors,[]);report.status="PASS";report.stages.push(full?"full hold return without credit":"return +1 scrap");report.before=start.stock;report.after=returned.stock;report.air=[entered.eva.air,collected.eva.air];report.suitAir=save.workshopStock.suitAir;
 }catch(e){report.failure=String(e.stack||e);if(page){report.state=await page.evaluate(()=>({q:window.BCMCalicoLivingQA?.(),sector:window.BCMCalicoVoyageHost?.sector?.(),status:document.querySelector("[data-calico-living-panel]>[role=status]")?.textContent})).catch(()=>null);await page.screenshot({path:out+"/failure.png"}).catch(()=>{});}process.exitCode=1;}
 finally{await writeFile(out+"/report.json",JSON.stringify(report,null,2));console.log(JSON.stringify({status:report.status,stages:report.stages,failure:report.failure},null,2));await browser.close();}
