@@ -10,7 +10,7 @@ const deviceScaleFactor = Number(process.env.BCM_QA_PIXEL_RATIO || 1);
 assert.ok(deviceScaleFactor >= 0.5 && deviceScaleFactor <= 1);
 const browser = await chromium.launch({
   channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined,
-  args: ["--enable-unsafe-swiftshader"],
+  args: process.env.BCM_QA_WARP === "1" ? ["--use-gl=angle", "--use-angle=d3d11-warp-webgl"] : ["--enable-unsafe-swiftshader"],
 });
 try {
   for (const planet of (process.env.BCM_QA_PLANETS || "twinsun,fable").split(",")) {
@@ -77,6 +77,7 @@ try {
     }, frameCount);
     if (walking) await page.keyboard.up("KeyW");
     console.log(JSON.stringify({ planet, renderer, deviceScaleFactor, walking, ...profile, errors }));
+    if (process.env.BCM_QA_WARP === "1") assert.match(renderer, /Microsoft Basic Render Driver|WARP/i, "Expected WARP renderer");
     if (/SwiftShader|llvmpipe|Microsoft Basic Render Driver/i.test(renderer)) {
       const [width, height] = profile.buffer;
       assert.ok(width > 0 && height > 0 && width * height <= 832 * 468, "Software rendering pixel budget");
