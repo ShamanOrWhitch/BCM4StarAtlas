@@ -1323,3 +1323,4 @@ Edge 800×480, независимые сессии, локальный ретр�
 
 - 22.12.2026 Sol · 0.17.635 база 5945c61b. EVA: если свободна лишь клетка шлюза, действие у входа возвращает Crew, освобождает управление, сообщает о полном трюме. Лом остаётся снаружи, добыча сектора не списана. На извлечённых evaAct/endEva с моделью заполненного склада Full cargo must not strand the crew outside FAIL 0 → PASS 1 освобождение. node --test с фильтром EVA full hold|P2 first stick|physical salvage 3/3. BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/calico-eva-probe.mjs BCM_QA_EVA_DEVICE=pad2 node scripts/minisim-standalone-qa.mjs PASS обычной доставки +1 лом. Два эмулированных пада, восстановленный сектор. Переполнение в браузере и физические устройства не проверялись.
 - 22.12.2026 18:30 refs-daily: нового нет
+- 22.12.2026 liaison: main до f60b5ded (0.17.644, Calico: пилот/навигатор на местах, EVA); чат GPT разлогинен — нужен вход владельца, колесо не отправлено (счётчик лимита 1).
