@@ -52,7 +52,22 @@ try{
  };
  await guidance("↓ 4");
  const entered=await q();assert.equal(entered.stock.scrap,start.stock.scrap);assert.equal(entered.eva.loot,false);await shot("02-airlock-exit");report.stages.push("airlock exit");
- if(pad2){assert.equal(entered.eva.crewId,"navigator");await page.evaluate(()=>{window.__evaOtherPad.axes=[0,1,0,0];});await page.waitForTimeout(550);await page.evaluate(()=>{window.__evaOtherPad.axes=[0,0,0,0];});assert.equal((await q()).eva.y,0,"P1 cannot walk for P2");}
+ if(pad2){
+   assert.equal(entered.eva.crewId,"navigator");
+   const pilot=q=>q.actors.find(a=>a.id==="pilot");
+   const origin=pilot(entered);
+   let moved=false;
+   for(const axes of [[0,1],[1,0],[0,-1],[-1,0]]){
+     await page.evaluate(axes=>window.__evaOtherPad.axes=[...axes,0,0],axes);
+     await frames();
+     const state=await q(),p=pilot(state);
+     assert.equal(state.eva.y,0);
+     assert.equal(state.eva.x,0);
+     if(p.moving||p.x!==origin.x||p.y!==origin.y){moved=true;break;}
+   }
+   await page.evaluate(()=>window.__evaOtherPad.axes=[0,0,0,0]);
+   assert.ok(moved,"P1 can walk on deck during P2 EVA");
+   await page.evaluate(()=>{window.__evaOtherPad.axes=[0,1,0,0];});await page.waitForTimeout(550);await page.evaluate(()=>{window.__evaOtherPad.axes=[0,0,0,0];});assert.equal((await q()).eva.y,0,"P1 cannot walk for P2");}
  const travel=async (from,to)=>{const d=Math.sign(to-from);if(gamepad){await page.evaluate(d=>window.__evaPad.axes=[0,d,0,0],d);await page.waitForFunction(to=>window.BCMCalicoLivingQA()?.eva?.y===to,to);await page.evaluate(()=>window.__evaPad.axes=[0,0,0,0]);await frames();}else for(let y=from+d;d*(to-y)>=0;y+=d){await page.waitForTimeout(240);await tap('[data-calico-hero-direction="0,'+d+'"]');await page.waitForFunction(y=>window.BCMCalicoLivingQA()?.eva?.y===y,y);}};
  const act=()=>gamepad?press(0):tap("[data-calico-hero-action]");
  await travel(0,4);await guidance("· A");

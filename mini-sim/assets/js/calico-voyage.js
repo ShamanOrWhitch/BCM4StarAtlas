@@ -1568,12 +1568,12 @@
       }
       function steer(slot,x,y){
         [x,y]=screenToDeck(x,y);
-        if(eva){if(selected[slot]===eva.actor.id&&deck.manualDirection(x,y))evaStep(x,y);return;}
+        if(eva&&selected[slot]===eva.actor.id){if(deck.manualDirection(x,y))evaStep(x,y);return;}
         if(!deck.manualDirection(x,y)){manualActors[slot]=null;return;}
         let a=assignPadCrew(slot);
         if(!a&&slot===0){a=actors.find(a=>a.id!==selected[1]);if(a)selected[0]=a.id;}
         if(!a)return;
-        if(slot===0)followId=a.id;
+        if(slot===0&&!eva)followId=a.id;
         a.restingBunk=null;
         if(manualActors[slot]!==a.id){
           cancelCrewOrder(a);manualActors[slot]=a.id;
@@ -2477,6 +2477,16 @@
         {const goal=yawStep*Math.PI/2,k=1-Math.exp(-dt*9);yawNow+=Math.abs(goal-yawNow)<1e-4?goal-yawNow:(goal-yawNow)*k;}
         // While a blueprint is being placed the camera looks at it, not at the hero.
         const follow=eva?evaPosition():buildType&&planCell&&!direct?pos(planCell.x,planCell.y):hero?pos(hero.x,hero.y):{x:originX,z:originZ};
+        // Keep both players in the shared view while one walks outside the hull.
+        const aboard=eva&&multi&&actors.find(a=>a!==eva.actor&&selected.includes(a.id));
+        let fitZoom=Infinity;
+        if(aboard){
+          const partner=pos(aboard.x,aboard.y);
+          const radius=Math.hypot(partner.x-follow.x,partner.z-follow.z)*.5+2;
+          fitZoom=baseSpan*Math.min(1,w/h)/radius;
+          follow.x=(follow.x+partner.x)*.5;
+          follow.z=(follow.z+partner.z)*.5;
+        }
         const target={x:follow.x+panX,z:follow.z+panZ};
         const room=eva?null:hero?.cell?.room||null;
         if(transition&&hero&&room!==doorRoom){
@@ -2488,7 +2498,7 @@
         const door=doorTrack&&transition.sample(doorTrack,now);
         if(door?.done)doorTrack=null;
         const overviewZoom=1.35;
-        const ease=hero?1-Math.exp(-dt*8):1,zoom=(hero?(door?.zoom??(room?1.72:1.45))*CLOSE:overviewZoom)*userZoom;
+        const ease=hero?1-Math.exp(-dt*8):1,zoom=Math.min(fitZoom,(hero?(door?.zoom??(room?1.72:1.45))*CLOSE:overviewZoom)*userZoom);
         const nx=cameraX+(target.x-cameraX)*ease,nz=cameraZ+(target.z-cameraZ)*ease,nZoom=cameraZoom+(zoom-cameraZoom)*ease;
         const turning=Math.abs(yawNow-(camera.userData.yaw??yawNow))>1e-6;camera.userData.yaw=yawNow;
         if(resized||turning||Math.abs(nx-cameraX)+Math.abs(nz-cameraZ)+Math.abs(nZoom-cameraZoom)>1e-5||cameraZoom!==nZoom){
