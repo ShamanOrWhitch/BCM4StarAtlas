@@ -47,6 +47,10 @@ try{
  await page.waitForFunction(()=>window.BCMCalicoLivingQA?.()?.actors.length===7);
  if(!gamepad){const hint=page.locator(".calico-living-hint"),help=page.locator(".calico-help-toggle");assert.equal(await hint.isVisible(),false);
  await help.tap();assert.equal(await hint.isVisible(),true);await help.tap();assert.equal(await hint.isVisible(),false);}
+ const hullShortcut=page.locator(".bcm-warp-hull-enter").first();
+ await hullShortcut.waitFor({state:"attached"});
+ assert.equal(await hullShortcut.isVisible(),false,"Flight shortcut must not cover Calico supplies");
+ assert.equal(await page.locator(".calico-living-stock").first().isVisible(),true);
  const start=await q();await shot("01-deck-entry");report.stages.push("deck entry");
  await page.locator("[data-calico-eva]").waitFor();if(gamepad){await press(9);if(!pad2)await press(9);assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute("data-calico-eva")),true,"The chosen controller focuses the airlock");await press(0);}else await tap("[data-calico-eva]");
  await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.eva?.y===0);
@@ -124,6 +128,10 @@ try{
  if(!full)assert.equal(await page.locator("[data-calico-eva]").isVisible(),false,"same sector cannot yield twice");
  const save=await page.evaluate(id=>JSON.parse(localStorage.getItem("bcm-calico-ship-1:"+encodeURIComponent(id))),returned.sessionShipId);
  assert.equal(save.workshopStock.suitAir,full?3:2);if(full)assert.notEqual(save.workshopStock.salvaged,"-39,30");else assert.equal(save.workshopStock.salvaged,"-39,30");await shot(full?"04-full":"04-return-plus-scrap");
+ if(pad2){
+   await page.locator("dialog[data-calico-deck][open] [data-calico-close]").click();
+   await hullShortcut.waitFor({state:"visible",timeout:10000});
+ }
  assert.deepEqual(errors,[]);report.status="PASS";report.stages.push(full?"full hold return without credit":"return +1 scrap");report.before=start.stock;report.after=returned.stock;report.air=[entered.eva.air,collected.eva.air];report.suitAir=save.workshopStock.suitAir;
 }catch(e){report.failure=String(e.stack||e);if(page){report.state=await page.evaluate(()=>({q:window.BCMCalicoLivingQA?.(),sector:window.BCMCalicoVoyageHost?.sector?.(),status:document.querySelector("[data-calico-living-panel]>[role=status]")?.textContent})).catch(()=>null);await page.screenshot({path:out+"/failure.png"}).catch(()=>{});}process.exitCode=1;}
 finally{await writeFile(out+"/report.json",JSON.stringify(report,null,2));console.log(JSON.stringify({status:report.status,stages:report.stages,failure:report.failure},null,2));await browser.close();}

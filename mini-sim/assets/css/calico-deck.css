@@ -128,6 +128,8 @@ dialog.bcm-calico-deck.bcm-calico-living-open {
 .calico-crew-label.is-selected {color:#ffe0a1;z-index:2;}
 
 .calico-item-label {position:absolute;pointer-events:none;z-index:1;transform:translate(-50%,0);font:600 10px/1.1 system-ui,sans-serif;color:#d5dfc3;background:#0a151dcc;padding:2px;border-radius:2px;white-space:nowrap;}
+/* The flight shortcut is mounted on body and cannot enter the hull while Calico is open. */
+body:has(dialog[data-calico-deck][open]) > .bcm-warp-hull-enter {display:none;}
 .bcm-calico-living-open .calico-living-stock {position:absolute;z-index:2;top:54px;left:10px;margin:0;max-width:calc(100% - 20px);font:600 12px/1.25 system-ui,sans-serif;color:#d5dfc3;background:#0a151ddd;padding:5px 8px;pointer-events:none;}
 
 .bcm-calico-living-open [data-calico-build-toggle] {position:absolute;z-index:3;right:12px;bottom:64px;min-height:44px;padding:8px 12px;background:#10202bed;border:1px solid #5d9caf;color:#e3f4f5;}
