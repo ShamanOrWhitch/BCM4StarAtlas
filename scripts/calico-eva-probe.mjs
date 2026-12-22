@@ -16,7 +16,7 @@ try{
  if(gamepad)await page.addInitScript(pad2=>{
   const pads=Array.from({length:pad2?2:1},(_,index)=>({index,id:"EVA standard gamepad "+index,connected:true,mapping:"standard",button:-1,axes:[0,0,0,0]}));
   window.__evaPad=pads.at(-1);window.__evaOtherPad=pads[0];
-  if(pad2)localStorage.setItem("bcm-calico-ship-1:calico-evac:local-crew-v1",JSON.stringify(["pilot","navigator"]));
+  // Start with no saved P2 assignment. Start must claim a free crew member.
   Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>pads.map(p=>({...p,buttons:Array.from({length:17},(_,i)=>({pressed:p.button===i,value:Number(p.button===i)}))}))});
  },pad2);
  const frames=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));

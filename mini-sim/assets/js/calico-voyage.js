@@ -2025,14 +2025,14 @@
         repairOrder={actor,index,allowHealthy,padIndex};status.textContent="Crew → "+deck.HOLD_SECTIONS[index].ru+(hazard.damaged?" · ремонт":" · трюм");
         return true;
       }
-      function assignPadCrew(slot){
+      function assignPadCrew(slot,eligible=null){
         let actor=actors.find(a=>a.id===selected[slot]);
         // The stick and action buttons share the same initial crew selection. Never borrow the other player's hero.
         if(!actor&&slot===1){
           const damage=window.BCMCalicoVoyageHost?.damage(session.shipId);
           actor=actors.find(a=>a.id!==selected[0]&&!a.moving&&!a.restingBunk&&!a.carrying&&
             !construction.job(a)&&!transport.task(a)&&repairOrder?.actor!==a&&evaApproach?.actor!==a&&
-            !damage?.crewSurvival?.(a.id)?.incapacitated&&!damage?.isCrewSurvivalClaimed?.(a.id));
+            !damage?.crewSurvival?.(a.id)?.incapacitated&&!damage?.isCrewSurvivalClaimed?.(a.id)&&(!eligible||eligible(a)));
           if(actor)selected[slot]=actor.id;
         }
         return actor;
@@ -2390,8 +2390,8 @@
         }
         const partnerAction=!!partnerPad?.buttons[0]?.pressed;
         const partnerStart=!!partnerPad?.buttons[9]?.pressed;
-        if(partnerStart&&!partnerStartPressed&&!eva&&!evaButton.hidden&&canEva(actors.find(a=>a.id===selected[1]))){
-          evaFocusSlot=1;evaButton.focus({preventScroll:true});
+        if(partnerStart&&!partnerStartPressed&&!eva&&buildMenu.hidden&&!buildType&&canEva(assignPadCrew(1,canEva))){
+          evaFocusSlot=1;evaButton.hidden=false;evaButton.focus({preventScroll:true});
         }
         partnerStartPressed=partnerStart;
         const partnerBack=!!partnerPad?.buttons[1]?.pressed;
@@ -2547,8 +2547,8 @@
           drawCursor(cursor,pad,cx,cy);
           const start=!!pad.buttons[9]?.pressed;
           if(start&&!startPressed&&!eva){
-            if(!evaButton.hidden&&document.activeElement===menu&&canEva(actors.find(a=>a.id===selected[primarySlot]))){
-              evaFocusSlot=primarySlot;evaButton.focus({preventScroll:true});
+            if(document.activeElement===menu&&canEva(assignPadCrew(primarySlot,canEva))){
+              evaFocusSlot=primarySlot;evaButton.hidden=false;evaButton.focus({preventScroll:true});
             }
             else menu.focus({preventScroll:true});
           }startPressed=start;
