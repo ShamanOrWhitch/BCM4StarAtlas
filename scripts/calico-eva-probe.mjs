@@ -46,14 +46,20 @@ try{
  const start=await q();await shot("01-deck-entry");report.stages.push("deck entry");
  await page.locator("[data-calico-eva]").waitFor();if(gamepad){await press(9);if(!pad2)await press(9);assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute("data-calico-eva")),true,"The chosen controller focuses the airlock");await press(0);}else await tap("[data-calico-eva]");
  await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.eva?.y===0);
+ const guidance=async arrow=>{
+   await frames();
+   assert.ok((await page.locator("[data-calico-eva]").textContent()).includes(arrow),"EVA guidance "+arrow);
+ };
+ await guidance("↓ 4");
  const entered=await q();assert.equal(entered.stock.scrap,start.stock.scrap);assert.equal(entered.eva.loot,false);await shot("02-airlock-exit");report.stages.push("airlock exit");
  if(pad2){assert.equal(entered.eva.crewId,"navigator");await page.evaluate(()=>{window.__evaOtherPad.axes=[0,1,0,0];});await page.waitForTimeout(550);await page.evaluate(()=>{window.__evaOtherPad.axes=[0,0,0,0];});assert.equal((await q()).eva.y,0,"P1 cannot walk for P2");}
  const travel=async (from,to)=>{const d=Math.sign(to-from);if(gamepad){await page.evaluate(d=>window.__evaPad.axes=[0,d,0,0],d);await page.waitForFunction(to=>window.BCMCalicoLivingQA()?.eva?.y===to,to);await page.evaluate(()=>window.__evaPad.axes=[0,0,0,0]);await frames();}else for(let y=from+d;d*(to-y)>=0;y+=d){await page.waitForTimeout(240);await tap('[data-calico-hero-direction="0,'+d+'"]');await page.waitForFunction(y=>window.BCMCalicoLivingQA()?.eva?.y===y,y);}};
  const act=()=>gamepad?press(0):tap("[data-calico-hero-action]");
- await travel(0,4);
+ await travel(0,4);await guidance("· A");
  await act();await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.eva?.loot===true);
+ await guidance("↑ 4");
  const collected=await q();assert.equal(collected.stock.scrap,start.stock.scrap);assert.ok(collected.eva.air<entered.eva.air);await shot("03-asteroid-scrap");report.stages.push("asteroid pickup");
- await travel(4,0);
+ await travel(4,0);await guidance("· A");
  if(full)await page.evaluate(()=>window.__noEvaStorage=true);
  await act();await page.waitForFunction(()=>!window.BCMCalicoLivingQA().eva);
  if(full)await page.evaluate(()=>window.__noEvaStorage=false);

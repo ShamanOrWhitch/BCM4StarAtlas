@@ -1451,7 +1451,7 @@
         asteroid.position.set(start.x,deckY-.47,z+2);ramp.position.set(start.x,deckY-.12,(start.z+z)/2);ramp.scale.z=z-start.z+.3;
         nugget.position.set(start.x,deckY+.28,z+3.2);nugget.visible=true;evaGroup.visible=true;
         setDirect(true);followId=a.id;canvas.focus({preventScroll:true});menu.disabled=holdButton.disabled=buildButton.disabled=controlButton.disabled=true;
-        status.textContent="Шлюз · выход в скафандре";evaButton.textContent="Собрать лом · A";return true;
+        status.textContent="Шлюз · выход в скафандре";updateEvaGuide();return true;
       }
       function requestEva(a){
         if(eva||!canEva(a))return false;
@@ -1462,6 +1462,14 @@
         evaApproach={actor:a,cell};status.textContent="Crew → шлюз";return true;
       }
       function evaPosition(){return new T.Vector3(eva.startX+eva.x*.65,deckY,eva.startZ+eva.y*.8);}
+      function updateEvaGuide(){
+        const english=hooks.english?.();
+        const goal=eva.loot?(english?"Hatch":"Шлюз"):(english?"Scrap":"Лом");
+        const dy=(eva.loot?0:4)-eva.y;
+        const next=eva.x?(eva.x>0?"← ":"→ ")+Math.abs(eva.x):dy?(dy>0?"↓ ":"↑ ")+Math.abs(dy):"A";
+        const label=goal+" · "+next+" · "+Math.ceil(eva.lease.read()?.airSeconds||0)+"s";
+        if(evaButton.textContent!==label)evaButton.textContent=label;
+      }
       function evaStep(x,y){
         if(!eva||eva.cooldown>0||eva.lease.read()?.incapacitated)return false;
         const [dx,dy]=Math.abs(x)>Math.abs(y)?[Math.sign(x),0]:[0,Math.sign(y)];if(!dx&&!dy)return false;
@@ -1471,7 +1479,7 @@
       function evaAct(){
         if(!eva)return false;
         if(eva.lease.read()?.incapacitated)return true;
-        if(!eva.loot&&eva.y===4&&eva.x===0){eva.loot=true;status.textContent="Лом найден · вернись к шлюзу";evaButton.textContent="Вернуться · A";return true;}
+        if(!eva.loot&&eva.y===4&&eva.x===0){eva.loot=true;status.textContent="Лом найден · вернись к шлюзу";updateEvaGuide();return true;}
         if(eva.y!==0||eva.x!==0)return true;
         const e=eva,o=currentEvaOptions();
         if(e.loot&&e.sectorKey===o.sectorKey){
@@ -2260,7 +2268,7 @@
           return;
         }
         const damage=window.BCMCalicoVoyageHost?.damage(session.shipId);
-        if(eva){eva.cooldown=Math.max(0,eva.cooldown-dt);const ms=Math.min(1000,Math.round(dt*1000));if(ms>0)eva.lease.surface(ms,false,false,"vacuum");evaButton.textContent=(eva.loot?"Возврат":"Лом")+" · A · "+Math.ceil(eva.lease.read()?.airSeconds||0)+"s";}
+        if(eva){eva.cooldown=Math.max(0,eva.cooldown-dt);const ms=Math.min(1000,Math.round(dt*1000));if(ms>0)eva.lease.surface(ms,false,false,"vacuum");updateEvaGuide();}
         for(const gate of pressureGates){
           gate.mesh.visible=!deck.passageOpen(gate.c,gate.n,damage);
           if(gate.marker){gate.marker.visible=!!damage?.ship?.()?.bulkheads?.[gate.index];gate.marker.material=gate.mesh.visible?hatchClosedMat:hatchMarkerMat;}
@@ -2557,7 +2565,7 @@
             }
             else menu.focus({preventScroll:true});
           }startPressed=start;
-          if(!eva&&!evaButton.hidden)evaButton.textContent="Шлюз · Start×2, A";
+          if(!eva&&!evaButton.hidden&&evaButton.textContent!=="Шлюз · Start×2, A")evaButton.textContent="Шлюз · Start×2, A";
           {const lt=Number(pad.buttons[6]?.value)||0,rt=Number(pad.buttons[7]?.value)||0;if(lt>.1||rt>.1){userZoom*=Math.exp((rt-lt)*dt*1.6);clampView();}
            const px=axis(2),py=axis(3);if(px||py)panBy(-px*dt*700,-py*dt*700);}
           const lb=!!pad.buttons[4]?.pressed,rb=!!pad.buttons[5]?.pressed;if(lb&&!turnPressed)turnView(-1);if(rb&&!turnPressed)turnView(1);turnPressed=lb||rb;
