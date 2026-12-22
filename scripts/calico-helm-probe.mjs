@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {fileURLToPath} from "node:url";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {mkdir,writeFile} from "node:fs/promises";
@@ -23,23 +24,28 @@ try{
   const read=()=>page.evaluate(()=>{const q=window.BCMCalicoLivingQA(),helm=q.props.find(p=>p.system==="helm"),pilot=q.actors.find(a=>a.id==="pilot"),key="bcm-calico-ship-1:"+encodeURIComponent(q.sessionShipId),save=JSON.parse(localStorage.getItem(key));return {helm,pilot,selected:q.selected,ready:window.BCMCalicoVoyageHost.helmThrustAllowed("calico-evac"),saved:save?.helmCrew};});
   const ready=async on=>page.waitForFunction(on=>{const q=window.BCMCalicoLivingQA?.(),pilot=q?.actors.find(a=>a.id==="pilot");return pilot&&!pilot.moving&&q.props.find(p=>p.system==="helm")?.systemVisual?.on===on&&window.BCMCalicoVoyageHost.helmThrustAllowed("calico-evac")===on;},on);
   await ready(true);const initial=await read();assert.equal(initial.selected[0],"pilot");assert.equal(Math.abs(initial.pilot.cell.x-initial.helm.x)+Math.abs(initial.pilot.cell.y-initial.helm.y),1);
-  const shot=name=>page.screenshot({path:new URL(device+"-"+name+".png",out).pathname});
+  const shot=name=>page.screenshot({path:fileURLToPath(new URL(device+"-"+name+".png",out))});
+  assert.equal(initial.pilot.helmSeat?.bentLegs,4,"Pilot bends both hips and knees at helm");
   await shot("R6-helm-occupied");
   const dest=await page.evaluate(()=>{const q=window.BCMCalicoLivingQA(),D=window.BCMCalicoDeckCore,C=window.BCMCalicoDeckItems,a=q.actors.find(a=>a.id==="pilot"),h=q.props.find(p=>p.system==="helm");return D.WALK_CELLS.find(c=>Math.abs(c.x-a.cell.x)+Math.abs(c.y-a.cell.y)===1&&Math.abs(c.x-h.x)+Math.abs(c.y-h.y)>1&&!C.fixedBlocked(c)&&!q.actors.some(o=>o.id!==a.id&&o.cell.x===c.x&&o.cell.y===c.y)&&!q.items.some(i=>i.cell?.x===c.x&&i.cell?.y===c.y));});
   assert.ok(dest);report.stage=device+":leave";
   const walk=async (from,to)=>{const x=to.x-from.x,y=to.y-from.y;assert.equal(Math.abs(x)+Math.abs(y),1);
-   if(device==="touch")await page.locator('[data-calico-hero-direction="'+x+','+y+'"]').tap();else{await page.evaluate(({x,y})=>window.__sysPad.axes=[x,y,0,0],{x,y});await page.waitForFunction(()=>window.BCMCalicoLivingQA()?.actors.find(a=>a.id==="pilot")?.moving);await page.evaluate(()=>window.__sysPad.axes=[0,0,0,0]);}
+   if(device==="touch")await page.locator('[data-calico-hero-direction="'+x+','+y+'"]').tap();else{await page.evaluate(({x,y})=>window.__sysPad.axes=[x,y,0,0],{x,y});await page.waitForFunction(from=>{
+     const a=window.BCMCalicoLivingQA()?.actors.find(a=>a.id==="pilot");
+     if(!a||(!a.moving&&a.cell.x===from.x&&a.cell.y===from.y))return false;
+     window.__sysPad.axes=[0,0,0,0];return true;
+   },from);}
    await page.waitForFunction(from=>{const a=window.BCMCalicoLivingQA()?.actors.find(a=>a.id==="pilot");return a&&!a.moving&&(a.cell.x!==from.x||a.cell.y!==from.y);},from);
    const p=(await read()).pilot.cell;assert.ok((p.x-from.x)*y===(p.y-from.y)*x&&(p.x-from.x)*x+(p.y-from.y)*y>0);if(device==="touch")assert.deepEqual(p,to);return p;};
-  await walk(initial.pilot.cell,dest);await ready(false);const away=await read();assert.equal(away.saved,null);await shot("R6-helm-empty");
+  await walk(initial.pilot.cell,dest);await ready(false);const away=await read();assert.equal(away.saved,null);assert.equal(away.pilot.helmSeat,null);await shot("R6-helm-empty");
   // Reload and reopen via real controls; an empty helm must not be automatically reseated.
   report.stage=device+":reload";await open();await ready(false);assert.equal((await read()).saved,null);
   report.stage=device+":return";
   for(let i=0;i<30;i++){const state=await read();if(state.ready)break;
    const step=await page.evaluate(()=>{const q=window.BCMCalicoLivingQA(),D=window.BCMCalicoDeckCore,C=window.BCMCalicoDeckItems,a=q.actors.find(a=>a.id==="pilot"),h=q.props.find(p=>p.system==="helm");const blocked=c=>C.fixedBlocked(c)||q.actors.some(o=>o.id!==a.id&&o.cell.x===c.x&&o.cell.y===c.y)||q.items.some(o=>o.cell?.x===c.x&&o.cell?.y===c.y);return D.WALK_CELLS.filter(c=>c.room==="bridge"&&Math.abs(c.x-h.x)+Math.abs(c.y-h.y)===1&&!blocked(c)).map(c=>D.walkPath(a.cell,c,blocked)).filter(p=>p?.length).sort((a,b)=>a.length-b.length)[0]?.[0];});assert.ok(step);await walk(state.pilot.cell,step);
   }
-  await ready(true);const returned=await read();assert.equal(returned.saved,"pilot");await shot("R6-helm-restored");assert.deepEqual(errors,[]);report.devices.push({device,initial,away,returned,errors});await page.close();page=null;
+  await ready(true);const returned=await read();assert.equal(returned.saved,"pilot");assert.equal(returned.pilot.helmSeat?.bentLegs,4);await shot("R6-helm-restored");assert.deepEqual(errors,[]);report.devices.push({device,initial,away,returned,errors});await page.close();page=null;
  }
  report.status="PASS";report.stage="complete";
-}catch(e){report.failure=String(e.stack||e);if(page){report.diagnostics=await page.evaluate(()=>window.BCMCalicoLivingQA?.()).catch(()=>null);await page.screenshot({path:new URL("failure.png",out).pathname}).catch(()=>{});}process.exitCode=1;}
+}catch(e){report.failure=String(e.stack||e);if(page){report.diagnostics=await page.evaluate(()=>window.BCMCalicoLivingQA?.()).catch(()=>null);await page.screenshot({path:fileURLToPath(new URL("failure.png",out))}).catch(()=>{});}process.exitCode=1;}
 finally{await writeFile(new URL("report.json",out),JSON.stringify(report,null,2));console.log(JSON.stringify({status:report.status,stage:report.stage,failure:report.failure},null,2));await browser.close();}

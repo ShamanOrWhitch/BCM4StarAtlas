@@ -1421,6 +1421,19 @@
         const carrySocket=new T.Group();carrySocket.name="physical-cargo:"+actor.id;pivot.add(carrySocket);
         models.set(actor.id,{pivot,mesh,headAnchor:crewHeadAnchor(T,body),carrySocket,bodyHeight:1.55*spec.height/1.78,label,baseScale:mesh.scale.x,joints,phase:0,stride:0,profile:window.BCMCrewRig?.rigProfile(species,profile?.sex)});
       }
+      // A folding helm seat deploys on the occupied side of the console.
+      const helmSeat=new T.Group();
+      helmSeat.visible=false;
+      scene.add(helmSeat);
+      function seatPart(w,h,d,x,y,z,color){
+        const part=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshBasicMaterial({color}));
+        part.position.set(x,y,z);helmSeat.add(part);
+      }
+      seatPart(.19,.36,.19,0,.18,0,0x657784);
+      seatPart(.56,.1,.48,0,.39,0,0x254456);
+      seatPart(.56,.65,.1,0,.73,-.23,0x243644);
+      seatPart(.48,.08,.12,0,1,-.23,0xe49b4c);
+      for(const side of [-1,1])seatPart(.065,.08,.4,side*.29,.61,0,0x507389);
       canvas.dataset.crewModels=String(models.size);
       // R7: the outside expedition is a small walkable extension of this
       // very scene. No payout on opening the airlock or collecting the rock.
@@ -2213,7 +2226,7 @@
         const rect=canvas.getBoundingClientRect();
         if(!staticQA)staticQA=computeStaticQA();
         let liveMeshes=0;scene.traverse(o=>{if(o.isMesh)liveMeshes++;});
-        lastSnapshot={eva:eva?{crewId:eva.actor.id,x:eva.x,y:eva.y,loot:eva.loot,air:eva.lease.read()?.airSeconds,sector:eva.sectorKey}:null,airlock:hatch.visible?{cell:airlockCell(actors.find(a=>a.id===selected[0])),screen:screen(hatch.position)}:null,transition:viewTurn?{id:viewTurn.track.point.id,from:viewTurn.track.point.from,to:viewTurn.track.point.to}:null,direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const model=models.get(a.id),frame=projectedFrame(model.mesh),head=screen(model.headAnchor.getWorldPosition(new T.Vector3()));return {head, labelAnchor:{x:rect.left+parseFloat(model.label.style.left),y:rect.top+parseFloat(model.label.style.top)},id:a.id,x:a.x,y:a.y,cell:a.cell,face:a.face||[0,1],moving:a.moving,carrying:a.carrying?.id??null,restingBunk:a.restingBunk??null,sleeperFit:a.restingBunk?sleeperFit(a,model):null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot,system,systemVisual})=>({room,file,x,y,system,systemVisual,frame:projectedFrame(pivot)})),
+        lastSnapshot={eva:eva?{crewId:eva.actor.id,x:eva.x,y:eva.y,loot:eva.loot,air:eva.lease.read()?.airSeconds,sector:eva.sectorKey}:null,airlock:hatch.visible?{cell:airlockCell(actors.find(a=>a.id===selected[0])),screen:screen(hatch.position)}:null,transition:viewTurn?{id:viewTurn.track.point.id,from:viewTurn.track.point.from,to:viewTurn.track.point.to}:null,direct,following:!!followId,camera:{x:cameraX,z:cameraZ,zoom:cameraZoom},actors:actors.map(a=>{const model=models.get(a.id),frame=projectedFrame(model.mesh),head=screen(model.headAnchor.getWorldPosition(new T.Vector3()));return {head, labelAnchor:{x:rect.left+parseFloat(model.label.style.left),y:rect.top+parseFloat(model.label.style.top)},id:a.id,helmSeat:helmSeat.visible&&helmSeat.userData.operator===a.id?{bentLegs:model.joints.filter(j=>(j.kind==="thigh"||j.kind==="shin")&&Math.abs(j.node.rotation.x-j.rest)>1).length}:null,x:a.x,y:a.y,cell:a.cell,face:a.face||[0,1],moving:a.moving,carrying:a.carrying?.id??null,restingBunk:a.restingBunk??null,sleeperFit:a.restingBunk?sleeperFit(a,model):null,frame,screen:{x:frame.x+frame.width/2,y:frame.y+frame.height*.55}};}),selected:[...selected],props:props.map(({room,file,x,y,pivot,system,systemVisual})=>({room,file,x,y,system,systemVisual,frame:projectedFrame(pivot)})),
           items:props.filter(p=>p.item).map(p=>{const b=projectedFrame(p.pivot);return {...p.item,visual:p.kind,model:p.file||"procedural:"+p.kind,modelSize:p.modelSize,attachedTo:p.pivot.parent?.name||null,screen:{x:b.x+b.width/2,y:b.y+b.height/2},frame:b};}),stock:transport.stock(),
           hatches:pressureGates.filter(g=>g.marker?.visible).map(g=>({index:g.index,closed:g.mesh.visible,screen:screen(g.marker.position)})),
           ducts:pressureGates.filter(g=>g.valve?.visible).map(g=>{const d=window.BCMCalicoVoyageHost?.damage(session.shipId)?.ship?.()?.ducts?.[g.index];return {index:g.index,open:!!d?.open,flow:d?.flow||0,screen:screen(g.valve.position),sides:[g.c,g.n].map(c=>({x:c.x,y:c.y})),color:g.valve.material.color.getHex(),fan:d?.fan??0,power:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFanPower?.(g.index)||0,fanScreen:screen(g.fan.position),fanColor:g.fan.material.color.getHex(),filterScreen:screen(g.filter.position),gauge:g.filter.children[0].visible,filterColor:g.filter.material.color.getHex(),filter:window.BCMCalicoVoyageHost?.damage(session.shipId)?.ductFilterStatus?.(g.index),arrowVisible:g.flowArrow.visible,arrowDirection:g.flowArrow.visible?Math.sign(g.dy?g.flowArrow.rotation.x:-g.flowArrow.rotation.z)*g.orientation:0};}),
@@ -2542,6 +2555,21 @@
         if(session.shipId==="calico-evac"){
           const helm=props.find(p=>p.system==="helm"),pilot=helm&&actors.find(a=>roster[a.index]?.post==="pilot"&&repairOrder?.actor!==a&&!a.moving&&!a.restingBunk&&!a.carrying&&!construction.job(a)&&!transport.task(a)&&!damage?.crewSurvival?.(a.id)?.incapacitated&&!damage?.isCrewSurvivalClaimed?.(a.id)&&a.cell.room==="bridge"&&Math.abs(a.cell.x-helm.x)+Math.abs(a.cell.y-helm.y)===1);
           session.setPhysicalHelm(pilot?.id??null,damage);
+          helmSeat.visible=!!pilot;
+          helmSeat.userData.operator=pilot?.id;
+          if(pilot){
+            const m=models.get(pilot.id);
+            m.pivot.rotation.y=Math.atan2(helm.x-pilot.x,helm.y-pilot.y);
+            helmSeat.position.copy(m.pivot.position);
+            helmSeat.rotation.y=m.pivot.rotation.y;
+            m.mesh.position.y=.44-m.bodyHeight*.49;
+            for(const j of m.joints){
+              if(j.kind==="thigh")j.node.rotation.x=j.rest-1.48;
+              if(j.kind==="shin")j.node.rotation.x=j.rest+1.48;
+              if(j.kind==="upper_arm")j.node.rotation.x=j.rest-.6;
+              if(j.kind==="forearm")j.node.rotation.x=j.rest-.85;
+            }
+          }
         }
         // Model state uses the same physical damage and power as the side view.
         for(const p of props){
