@@ -24,10 +24,14 @@ try{
  const press=async n=>{await page.evaluate(n=>window.__evaPad.button=n,n);await frames();await page.waitForTimeout(260);await page.evaluate(()=>window.__evaPad.button=-1);await frames();await page.waitForTimeout(240);};
  const tap=s=>pad2?page.locator(s).click():page.locator(s).tap();const shot=n=>page.screenshot({path:out+"/"+n+".png"});const q=()=>page.evaluate(()=>window.BCMCalicoLivingQA());
  // Simulate unavailable storage only during re-entry. Keep actual EVA and save logic.
- if(full)await page.addInitScript(()=>{
+ if(full||pad2)await page.addInitScript(()=>{
    let api;
    Object.defineProperty(window,"BCMCalicoDeckItems",{configurable:true,get:()=>api,set(original){
-     api={...original,fixedBlocked(c){
+     api={...original,initialItems(stock){
+       const items=original.initialItems(stock);
+       window.__evaDeckItems=items;
+       return items;
+     },fixedBlocked(c){
        if(window.__noEvaStorage&&c.room==="cargo")return true;
        return original.fixedBlocked(c);
      }};
@@ -51,6 +55,7 @@ try{
    assert.ok((await page.locator("[data-calico-eva]").textContent()).includes(arrow),"EVA guidance "+arrow);
  };
  await guidance("↓ 4");
+ let pilotCrate;
  const entered=await q();assert.equal(entered.stock.scrap,start.stock.scrap);assert.equal(entered.eva.loot,false);await shot("02-airlock-exit");report.stages.push("airlock exit");
  if(pad2){
    assert.equal(entered.eva.crewId,"navigator");
@@ -67,7 +72,24 @@ try{
    }
    await page.evaluate(()=>window.__evaOtherPad.axes=[0,0,0,0]);
    assert.ok(moved,"P1 can walk on deck during P2 EVA");
-   await page.evaluate(()=>{window.__evaOtherPad.axes=[0,1,0,0];});await page.waitForTimeout(550);await page.evaluate(()=>{window.__evaOtherPad.axes=[0,0,0,0];});assert.equal((await q()).eva.y,0,"P1 cannot walk for P2");}
+   await page.evaluate(()=>{window.__evaOtherPad.axes=[0,1,0,0];});await page.waitForTimeout(550);await page.evaluate(()=>{window.__evaOtherPad.axes=[0,0,0,0];});assert.equal((await q()).eva.y,0,"P1 cannot walk for P2");
+   await page.waitForFunction(()=>!window.BCMCalicoLivingQA().actors.find(a=>a.id==="pilot").moving);
+   // Place one existing food crate at the pilot's feet, then use only P1 input.
+   pilotCrate=await page.evaluate(()=>{
+     const item=window.__evaDeckItems.find(i=>i.type==="food");
+     item.cell={...window.BCMCalicoLivingQA().actors.find(a=>a.id==="pilot").cell};
+     return item.id;
+   });
+   await frames();
+   if(full)await page.keyboard.down("Space");else await page.evaluate(()=>window.__evaOtherPad.button=0);
+   await frames();
+   if(full)await page.keyboard.up("Space");else await page.evaluate(()=>window.__evaOtherPad.button=-1);
+   await frames();
+   const aboard=await q();
+   assert.equal(pilot(aboard).carrying,pilotCrate,"P1 picks up food during P2 EVA");
+   assert.equal(aboard.eva.crewId,"navigator","P1 cannot recall P2");
+   report.stages.push("P1 pickup while P2 outside");
+ }
  const travel=async (from,to)=>{const d=Math.sign(to-from);if(gamepad){await page.evaluate(d=>window.__evaPad.axes=[0,d,0,0],d);await page.waitForFunction(to=>window.BCMCalicoLivingQA()?.eva?.y===to,to);await page.evaluate(()=>window.__evaPad.axes=[0,0,0,0]);await frames();}else for(let y=from+d;d*(to-y)>=0;y+=d){await page.waitForTimeout(240);await tap('[data-calico-hero-direction="0,'+d+'"]');await page.waitForFunction(y=>window.BCMCalicoLivingQA()?.eva?.y===y,y);}};
  const act=()=>gamepad?press(0):tap("[data-calico-hero-action]");
  await travel(0,4);await guidance("· A");
@@ -84,7 +106,10 @@ try{
    assert.ok(!returned.items.some(i=>i.id.startsWith("eva-scrap:")));
    assert.match(await page.locator("[data-calico-living-panel]>[role=status]").textContent(),/hold full|трюм полон/i);
  }else assert.ok(returned.items.some(i=>i.id.startsWith("eva-scrap:")&&i.quantity===1&&i.carriedBy===null&&i.cell));
- if(pad2)assert.deepEqual(returned.selected,["pilot","navigator"]);
+ if(pad2){
+   assert.deepEqual(returned.selected,["pilot","navigator"]);
+   assert.equal(returned.actors.find(a=>a.id==="pilot").carrying,pilotCrate,"P1 keeps food after P2 returns");
+ }
  if(!full)assert.equal(await page.locator("[data-calico-eva]").isVisible(),false,"same sector cannot yield twice");
  const save=await page.evaluate(id=>JSON.parse(localStorage.getItem("bcm-calico-ship-1:"+encodeURIComponent(id))),returned.sessionShipId);
  assert.equal(save.workshopStock.suitAir,full?3:2);if(full)assert.notEqual(save.workshopStock.salvaged,"-39,30");else assert.equal(save.workshopStock.salvaged,"-39,30");await shot(full?"04-full":"04-return-plus-scrap");

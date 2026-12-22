@@ -2304,9 +2304,9 @@
           if(fc&&(!planCell||planCell.x!==fc.x||planCell.y!==fc.y))showPlan(fc);
         }
         heroAct=(slot=0)=>{
-          if(eva)return selected[slot]===eva.actor.id&&evaAct();
+          if(eva&&selected[slot]===eva.actor.id)return evaAct();
           const operator=assignPadCrew(slot);
-          if(operator&&!operator.moving&&cellEqual(operator.cell,airlockCell(operator))&&canEva(operator))return enterEva(operator,operator.cell);
+          if(!eva&&operator&&!operator.moving&&cellEqual(operator.cell,airlockCell(operator))&&canEva(operator))return enterEva(operator,operator.cell);
           if(buildType&&ownsBuild(slot)){if(planCell)confirmPlan.click();return true;}
           const a=actors.find(a=>a.id===selected[slot]);if(!a||a.moving)return false;
           if(construction.job(a))return true;
@@ -2586,7 +2586,7 @@
             status.textContent="Приказ отменён";
           }backPressed=back;
           const down=!!pad.buttons[0]?.pressed;if(down&&!pressed){
-            if(eva){if(selected[primarySlot]===eva.actor.id)evaAct();}
+            if(eva){heroAct(primarySlot);}
             else if(primarySlot===evaFocusSlot&&!evaButton.hidden&&document.activeElement===evaButton){canvas.focus({preventScroll:true});requestEva(actors.find(a=>a.id===selected[primarySlot]));}
             else if(document.activeElement===menu){menu.click();return;}
             else if(!buildMenu.hidden){if(ownsBuild(primarySlot))buildOptions[buildIndex].click();}
