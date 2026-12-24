@@ -3,7 +3,9 @@ name: Mini-Sim live WordPress browser QA (DISABLED)
 # Retired 2026-11-12 at the user's direction.
 # walkingyog.com blocks automated browser requests; this workflow must not
 # probe the live page or gate Mini-Sim pushes and pull requests.
-on: []
+# Manual trigger only: GitHub rejects an empty trigger list and marks every push failed.
+# A manual run does nothing: the job below stays off.
+on: workflow_dispatch
 
 permissions:
   contents: read
