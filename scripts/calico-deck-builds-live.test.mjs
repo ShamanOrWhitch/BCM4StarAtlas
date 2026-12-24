@@ -500,3 +500,19 @@ test("H4: an idle Crew condenses water while it is shorter than food, and never 
   const water=items.find(i=>i.id.startsWith(filter.id+":product:"));assert.equal(D.walkCell(water.cell.x,water.cell.y).room,"cargo");
   run(1800);assert.equal(t.stock().water,1,"stops once water matches food");assert.equal(l.job(a),null);
 });
+test("H4: the player's order takes the bench from a helper, but not goods already in the helper's hands",()=>{
+  const setup=()=>{
+    const f=fixture(),{a,actors,items,l}=f,bench=built(f,"workbench",D.walkCell(7,11)),helper=actors[1];bench.harvestCount=1;
+    const cell=D.WALK_CELLS.find(c=>c.room==="workshop"&&!c.door&&!bench.cells.some(p=>p.x===c.x&&p.y===c.y)&&!items.some(i=>i.cell?.x===c.x&&i.cell?.y===c.y)&&!actors.some(p=>p.cell.x===c.x&&p.cell.y===c.y));
+    const product=I.createItem({id:bench.id+":product:1",type:"scrap",quantity:2,cell});items.push(product);
+    const until=done=>{for(let i=0;i<9000&&!done();i++){f.step();l.assist(1/30,c=>c!==a);}assert.ok(done());};
+    until(()=>l.job(helper));return {f,a,l,bench,helper,product,until};
+  };
+  const x=setup();assert.equal(x.helper.carrying,null);
+  assert.ok(x.l.activate(x.a,x.bench),"the order is accepted");
+  assert.equal(x.l.job(x.helper),null);assert.equal(x.l.siteJob(x.bench),x.l.job(x.a));
+  x.until(()=>x.a.carrying===x.product);x.until(()=>!x.l.job(x.a));
+  assert.equal(D.walkCell(x.product.cell.x,x.product.cell.y).room,"cargo");assert.equal(x.bench.harvestCount,1,"no second cycle");
+  const y=setup();y.until(()=>y.helper.carrying===y.product);
+  assert.equal(y.l.activate(y.a,y.bench),false);assert.equal(y.helper.carrying,y.product);assert.ok(y.l.job(y.helper));
+});

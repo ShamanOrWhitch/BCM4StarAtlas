@@ -110,6 +110,9 @@
     }
     function activate(a,s){
       if(!s)return false;
+      // The player's order replaces a Crew who took this work on their own, unless that Crew already holds the goods.
+      const helper=grid.crew.find(b=>b!==a&&helpers.has(b.id)&&jobs.get(b.id)?.site===s);
+      if(helper&&!helper.carrying&&grid.crew.includes(a)&&free(a))cancel(helper);
       if(s.status!=="built")return start(a,s,"build");
       return s.type==="hydro_bed"?start(a,s,"crop"):B.CATALOG[s.type]?.recipe?start(a,s,"manufacture"):false;
     }

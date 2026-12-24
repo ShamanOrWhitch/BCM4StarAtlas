@@ -2013,6 +2013,7 @@
         }
         if(actor&&site&&!actor.carrying){
           if(construction.activate(actor,site))status.textContent=site.status!=="built"?"Продолжить стройку":site.type==="workbench"?"Верстак · переработать руду":site.type==="water_filter"?"Фильтр · собрать воду":"Посадка и полив";
+          else{const busy=construction.diagnostics(site).worker;if(busy&&busy.id!==actor.id)status.textContent=crewTitle(busy.id)+" · уже работает здесь";}
           return;
         }
         if(actor&&construction.job(actor)&&(!hit||cellIntent||cargoHit))construction.cancel(actor);
