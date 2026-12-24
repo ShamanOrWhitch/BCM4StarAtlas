@@ -108,6 +108,34 @@ for (const ship of catalog.families) {
   });
 }
 
+// PERF-FIT: the section index must answer exactly like a ray against the whole hull, with far fewer triangle tests.
+test("Calico deck fitting measures the same hull section without testing every triangle", async () => {
+  const ship = catalog.families.find(s => s.id === "mik");
+  const bytes = readFileSync(new URL("mesh/ships/" + ship.flight, assets));
+  const glb = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  const hull = await new Promise((resolve, reject) => hullLoader.parse(glb, "", result => resolve(result.scene), reject));
+  const { bodyBox, deckY, sectionAt } = hullDeck.fitHullDeck(THREE, hull, ship.id);
+  const direction = new THREE.Vector3(1, 0, 0), original = THREE.Ray.prototype.intersectTriangle;
+  let tested = 0, indexed = 0, whole = 0, found = 0;
+  THREE.Ray.prototype.intersectTriangle = function (...args) { tested++; return original.apply(this, args); };
+  try {
+    for (let i = 0; i < 24; i++) {
+      const z = bodyBox.min.z + (bodyBox.max.z - bodyBox.min.z) * (i + .37) / 24;
+      tested = 0;
+      const section = sectionAt(deckY, z);
+      indexed += tested; tested = 0;
+      const hits = new THREE.Raycaster(new THREE.Vector3(bodyBox.min.x - 1, deckY, z), direction).intersectObject(hull, true);
+      whole += tested;
+      if (hits.length < 2) { assert.equal(section, null); continue; }
+      found++;
+      assert.equal(section.minX, hits[0].point.x);
+      assert.equal(section.maxX, hits[hits.length - 1].point.x);
+    }
+  } finally { THREE.Ray.prototype.intersectTriangle = original; }
+  assert.ok(found > 10, "the rays must cross the hull");
+  assert.ok(indexed * 20 < whole, "indexed " + indexed + " of " + whole + " triangle tests");
+});
+
 function checkBlockedEdge(src) {
  const scope={};new Function("window",src)(scope);
  const core=scope.BCMCalicoDeckCore;

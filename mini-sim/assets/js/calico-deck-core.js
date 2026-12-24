@@ -520,6 +520,54 @@
     }
     return candidates.sort((a,b)=>b.area-a.area);
   }
+  // A section ray runs along X at one height and one Z, so only triangles that
+  // cross that height near that Z can be hit. Hand exactly those to three.js:
+  // its own intersection keeps the measured section identical, without testing
+  // the whole hull (up to hundreds of thousands of triangles) for every ray.
+  function hullSectionIndex(T,parts,box){
+    const plain=[],others=[],SLACK=.01,BINS=96,step=Math.max(1e-6,(box.max.z-box.min.z)/BINS),v=new T.Vector3();
+    for(const part of parts)part.traverse(o=>{
+      const g=o.geometry,p=g?.attributes?.position,range=g?.drawRange;
+      if(!p)return;
+      const simple=o.isMesh&&!o.isSkinnedMesh&&!o.isInstancedMesh&&!Array.isArray(o.material)
+        &&!g.morphAttributes?.position&&range.start===0&&range.count===Infinity;
+      if(!simple){others.push(o);return;}
+      const y=new Float64Array(p.count),z=new Float64Array(p.count);
+      for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);y[i]=v.y;z[i]=v.z;}
+      if(!g.boundingSphere)g.computeBoundingSphere();
+      plain.push({o,g,p,y,z,count:Math.floor((g.index?g.index.count:p.count)/3)*3});
+    });
+    const levels=new Map();
+    const binOf=z=>Math.max(0,Math.min(BINS-1,Math.floor((z-box.min.z)/step)));
+    function level(height){
+      const bins=Array.from({length:BINS},()=>others.slice());
+      for(const {o,g,p,y,z,count} of plain){
+        const lists=new Map(),index=g.index;
+        for(let i=0;i<count;i+=3){
+          const a=index?index.getX(i):i,b=index?index.getX(i+1):i+1,c=index?index.getX(i+2):i+2;
+          if(Math.min(y[a],y[b],y[c])>height+SLACK||Math.max(y[a],y[b],y[c])<height-SLACK)continue;
+          const last=binOf(Math.max(z[a],z[b],z[c])+SLACK);
+          for(let k=binOf(Math.min(z[a],z[b],z[c])-SLACK);k<=last;k++){
+            if(!lists.has(k))lists.set(k,[]);
+            lists.get(k).push(a,b,c);
+          }
+        }
+        for(const [k,list] of lists){
+          const geometry=new T.BufferGeometry();
+          geometry.setAttribute("position",p);geometry.setIndex(list);
+          geometry.boundingSphere=g.boundingSphere;geometry.boundingBox=g.boundingBox;
+          const slice=new T.Mesh(geometry,o.material);
+          slice.matrixWorld=o.matrixWorld;slice.layers.mask=o.layers.mask;
+          bins[k].push(slice);
+        }
+      }
+      return bins;
+    }
+    return (height,z)=>{
+      if(!levels.has(height))levels.set(height,level(height));
+      return levels.get(height)[binOf(z)];
+    };
+  }
   function fitHullDeck(T,hull,shipId){
     const hullPivot=new T.Group();hullPivot.add(hull);
     let bounds=new T.Box3().setFromObject(hullPivot),size=bounds.getSize(new T.Vector3());
@@ -545,11 +593,13 @@
     hull.traverse(o=>{if(o.isMesh&&o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])m.side=T.DoubleSide;});
     const sectionRay=new T.Raycaster(),direction=new T.Vector3(1,0,0);
     const samples=new Map();
+    let nearRay=null;
     function sectionAt(y,z){
       const k=y.toFixed(6)+":"+z.toFixed(6);
       if(samples.has(k))return samples.get(k);
       sectionRay.set(new T.Vector3(bodyBox.min.x-1,y,z),direction);
-      const hits=sectionRay.intersectObjects(sectionParts,true);
+      nearRay??=hullSectionIndex(T,sectionParts,bodyBox);
+      const hits=sectionRay.intersectObjects(nearRay(y,z),false);
       const section=hits.length>=2?{minX:hits[0].point.x,maxX:hits[hits.length-1].point.x}:null;
       samples.set(k,section);return section;
     }
