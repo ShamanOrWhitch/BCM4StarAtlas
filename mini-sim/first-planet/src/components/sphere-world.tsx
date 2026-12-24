@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { activeKeys, bindKeyboard, clearTouchInput, readTouchStick } from "@/game/input";
-import { bindGamepad } from "@/game/gamepad";
+import { bindGamepad, notePadAction } from "@/game/gamepad";
 import { flightIntent, spaceInversion } from "@/game/sphere/flight-intent";
 import { createFlightTilt, TILT_LABEL, type TiltStatus } from "@/game/sphere/flight-tilt";
 import { createFlightMouse } from "@/game/sphere/flight-mouse";
@@ -212,6 +212,7 @@ export function SphereWorld({
       stepActive = canStep;
       const hackStartEdge=physical.start;
       const wavePadEdge=physical.start||physical.confirm;
+      if(hack&&wavePadEdge&&liveRef.current&&!document.hidden)notePadAction(window);
       // Track spell edges in every context so a held menu/hack direction is not a new flight command.
       const dpadNow = [12, 14, 15].map(i => !!wavePad?.buttons[i]?.pressed);
       const dpadEdges = dpadNow.map((down,i) => down && !padWas[i]);

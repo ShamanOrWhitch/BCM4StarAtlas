@@ -65,7 +65,8 @@ function menuButtons(menu: HTMLElement) {
     .filter((b) => b.offsetParent !== null || b.getClientRects().length);
 }
 
-function notePadAction(win: Window) {
+/** A game that reads the pad itself reports its own press, so the labels do not wait for the pad sampler. */
+export function notePadAction(win: Window) {
   (win as Window & { BCMInputDevice?: { noteGamepadAction?: () => void } }).BCMInputDevice?.noteGamepadAction?.();
 }
 function pressKey(code: string) {

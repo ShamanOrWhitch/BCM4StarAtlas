@@ -2082,6 +2082,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       renderSectorLocations(sector);
     }
     function clearMenuDestinationPreview() {
+      if (!previewedSectorId) return;
       previewedSectorId = "";
       renderSectorLocations(state.target || (state.nav && state.nav.current));
     }
@@ -2104,6 +2105,23 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       if (sector) previewMenuDestination(sector);
     });
     listElement?.addEventListener("pointerleave", clearMenuDestinationPreview);
+
+    // The sector card above the cells changes height with a preview, so a cell can leave from under the
+    // mouse between press and release. The click then goes to their common parent: a press that has not
+    // moved counts for the cell it began on.
+    let pressedSector = null;
+    mapView.addEventListener("pointerdown", (event) => {
+      const cell = event.button || !event.target.closest ? null : event.target.closest("button[data-sector-id]");
+      pressedSector = cell ? { id: cell.dataset.sectorId, x: event.clientX, y: event.clientY } : null;
+    }, true);
+    mapView.addEventListener("click", (event) => {
+      const pressed = pressedSector;
+      pressedSector = null;
+      if (!pressed || !event.detail || event.target.closest("button,input,a,canvas")) return;
+      if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 10) return;
+      const sector = (state.nav && state.nav.targets || []).find((item) => item.id === pressed.id);
+      if (sector) selectTarget(sector);
+    }, true);
 
     // The wheel over the map zooms it. At the last step the page scrolls on, so the list stays reachable.
     galaxyMap?.addEventListener("wheel", (event) => {

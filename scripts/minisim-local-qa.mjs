@@ -179,12 +179,16 @@ try{
  const neighbor=page.locator('[data-warp-grid] .bcm-warp-grid-cell.is-connected').first();
  await neighbor.waitFor({state:"visible",timeout:15000});
  const selectedSectorId=await neighbor.getAttribute("data-sector-id");
+ // CI-5: where the press and the click landed, if the selection does not take.
+ await page.evaluate(()=>{window.__qaWarpPress=[];for(const type of ["pointerdown","pointerup","click"])document.addEventListener(type,e=>{
+   const cell=[...document.querySelectorAll("[data-warp-grid] [data-sector-id]")][0]?.getBoundingClientRect();
+   window.__qaWarpPress.push({type,x:e.clientX,y:e.clientY,target:e.target?.dataset?.sectorId||e.target?.className||e.target?.tagName,cellTop:cell?.top});},true);});
  await neighbor.click();
  const routeAfterSelection=await page.evaluate(()=>window.BCMDeepSpaceWarpGetRouteState?.()||null);
  report.warpRouteAfterSelection=routeAfterSelection;
  if(routeAfterSelection?.destination?.id!==selectedSectorId) console.error("[warp selection] "+JSON.stringify({selectedSectorId,route:routeAfterSelection,
    page:await page.evaluate(()=>({line:document.querySelector("[data-warp-selected]")?.textContent,mapHidden:document.querySelector(".bcm-warp-overlay")?.hidden,
-     selected:[...document.querySelectorAll("[data-warp-grid] .is-selected")].map(e=>e.dataset.sectorId),focus:document.activeElement?.className}))}));
+     selected:[...document.querySelectorAll("[data-warp-grid] .is-selected")].map(e=>e.dataset.sectorId),focus:document.activeElement?.className,press:window.__qaWarpPress}))}));
  check(!!selectedSectorId&&routeAfterSelection?.destination?.id===selectedSectorId,
    "confirmed sector selection writes destination to Warp bridge");
  check(routeAfterSelection?.currentLocation==null,

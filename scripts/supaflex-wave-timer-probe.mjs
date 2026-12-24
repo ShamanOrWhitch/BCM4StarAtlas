@@ -115,6 +115,7 @@ async function run(method) {
   const state=await page.evaluate(()=>({pending:window.__BCM_ORBIS_QA__.game.state.hack?.wavePending,result:window.__BCM_ORBIS_QA__.game.state.hack?.waveResult,events:window.__qaWaves}));
   assert.equal(state.pending,false);assert.equal(state.result,"arrived");assert.equal(state.events.length,1);
   if(method==="A") {
+    await page.waitForFunction(()=>document.querySelector("[data-orbis-input]")?.dataset.orbisInput==="pad",null,{timeout:3000});
     // The labels of the pad must not change, and move the buttons, under a finger that is still down.
     const held=await page.evaluate(async()=>{
       const root=document.querySelector("[data-orbis-input]"),button=document.querySelector("[data-supaflex-leave]");

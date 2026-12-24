@@ -56,3 +56,20 @@ test("Enter without a chosen sector does not launch", () => {
   h.key("Enter", h.sandbox.document.body);
   assert.equal(mode(h), "map");
 });
+
+test("CI-5: a press on a cell counts when the cells move from under a still mouse before the release", () => {
+  const press = (moved, target) => {
+    const h = createHarness({ record: false });
+    h.openMap();
+    const map = h.ev.query('[data-warp-view="map"]', overlayOf(h));
+    const cell = h.targetButtons().find((b) => b.dataset?.sectorId);
+    const send = (type, event) => (map._listeners[type] || []).forEach((fn) => fn({ button: 0, detail: 1, clientX: 300, ...event }));
+    send("pointerdown", { clientY: 400, target: { closest: () => cell } });
+    send("click", { clientY: 400 + moved, target: { closest: () => target } });
+    return { id: cell.dataset.sectorId, got: h.sandbox.BCMDeepSpaceWarpGetRouteState().destination?.id ?? null };
+  };
+  const still = press(0, null);
+  assert.equal(still.got, still.id);
+  assert.equal(press(40, null).got, null, "a drag is not a choice");
+  assert.equal(press(0, {}).got, null, "a click on a button is left to that button");
+});
