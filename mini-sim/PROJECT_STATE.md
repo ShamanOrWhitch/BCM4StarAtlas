@@ -2307,3 +2307,9 @@ Issue #28 остаётся открытым только для полной г�
 - cmp 10/10, BAD=0; php -l чисто (bcm-mini-sim.php, tower/bcm-tower.php); /bcm4sa/ отдаёт 200, 0.17.576, без fatal.
 - Бэкап: ~/bcm-backups/mini-sim-0.17.542-full-20261219. Пропущены: исходники first-planet/src, *.md, тест crew-species-model. Удалений нет.
 - adm.tools: хостинг истекает через 2 дня (баннер 19.12) — нужно продление владельцем.
+
+## Сайт walkingyog.com — 24.12.2026 (автопилот)
+- 0.17.583 (5c0beaeb) → **0.17.650** (0e4718a7); Package Mini-Sim test build и Regression зелёные. 15 файлов: ASSET_CONSUMERS.json, calico-deck.css, calico-deck(-builds-live/-core/-items).js, calico-voyage(-core).js, deep-space-warp.js, hull-dive.js, mini-sim.js, ship-damage-core.js, ship-deck-builds.js, bcm-mini-sim.php, first-planet wp-dist.
+- cmp 15/15, BAD=0, SHA-256 совпали с git; php -l чисто (bcm-mini-sim.php, tower/bcm-tower.php). Сайт в браузере не открывался.
+- Бэкап: ~/bcm-backups/mini-sim-0.17.583-full-20261224; самый старый бэкап 0.17.6 удалён. Пропущены: 4 файла *.md и исходник first-planet/src/game/island/scene.ts. Удалений нет.
+- Хостинг оплачен до 24.01.2027; диск 83 % из 10 GB.
