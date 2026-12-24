@@ -888,8 +888,8 @@
           '<div class="bcm-warp-grid" data-warp-grid hidden aria-label="Соседние клетки вокруг ONI"></div>' +
           '<div class="bcm-warp-sector-list" data-warp-sectors></div>' +
           '<form class="bcm-warp-manual" data-warp-manual><label>Доп. тестовая клетка <span>X</span><input name="x" type="number" step="1" value="-39" inputmode="numeric"></label><label><span>Y</span><input name="y" type="number" step="1" value="30" inputmode="numeric"></label><button type="submit">ВЫБРАТЬ</button></form>' +
-          '<div class="bcm-warp-pad-hint" data-warp-key-hint>КЛАВИАТУРА · стрелки / WASD — сектор · Enter — START WARP · Esc — отмена · колесо над картой — масштаб</div>' +
-          '<div class="bcm-warp-pad-hint" data-warp-pad-hint>ГЕЙМПАД · стик / крестовина — сектор на карте · A — START WARP · B — отмена · LB / RB — другие кнопки</div>' +
+          '<div class="bcm-warp-pad-hint" data-warp-key-hint>КЛАВИАТУРА · стрелки / WASD — сектор · Enter / пробел — START WARP · Esc — отмена · колесо над картой — масштаб</div>' +
+          '<div class="bcm-warp-pad-hint" data-warp-pad-hint>ГЕЙМПАД · стик / крестовина — сектор на карте · A — START WARP · X — на борт · B / Back — отмена · LB / RB — другие кнопки</div>' +
           '<p class="bcm-warp-footnote" data-warp-footnote></p>' +
         '</div>' +
       '</section>' +

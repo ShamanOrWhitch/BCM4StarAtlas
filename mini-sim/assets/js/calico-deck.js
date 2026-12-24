@@ -409,9 +409,9 @@
   }
 
   function entryLabel(name) {
-    const en=labels()===text.en;
-    if(name==="warp")return en?"Board own ship · X":"На борт своего корабля · X";
-    if(name==="strategy")return en?"Board own ship · Y":"На борт своего корабля · Y";
+    const en=labels()===text.en,pad=window.BCMInputDevice?.kind==="pad";
+    // X and Y are gamepad buttons: with a keyboard or a finger the entry is only clicked.
+    if(name==="warp"||name==="strategy")return (en?"Board own ship":"На борт своего корабля")+(pad?name==="warp"?" · X":" · Y":"");
     return labels()[name === "online" ? "onlineEntry" : "entry"] + (name === "flight" ? " · K" : "");
   }
 
@@ -455,6 +455,7 @@
     }
   });
   modeObserver.observe(root, { attributeFilter: ["class"] });
+  window.addEventListener("bcm:input-device",()=>{for(const item of entries)item.textContent=entryLabel(item.dataset.calicoEntry);});
   const title = root.querySelector(".bcm-mini-sim-title");
   if (title) new MutationObserver(() => {
     for (const item of entries) item.textContent = entryLabel(item.dataset.calicoEntry);

@@ -1,5 +1,6 @@
 // IDEA-151: what the screen says about a gamepad button is what the button does.
 // Every label is checked by pressing that button in the game's own input code, not by reading the code's text.
+import "./lib/first-planet-sim.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -122,4 +123,59 @@ test("the Calico deck: the help names every button, for the hero and for the col
   check("Calico colony", labels(write("pad", false)), { ...common, "герой": "hero", "приказ": "order" }, run(false));
   assert.deepEqual(run(true, true)("X"), [], "the open build menu keeps X to itself");
   for (const direct of [true, false]) assert.doesNotMatch(write("pointer", direct), /R3|LB|стик/, "no gamepad words for the keyboard");
+});
+
+test("strategy: the help names every button, and only the device in hand", () => {
+  const write = (kind) => { const t = { help: {} }; new Function("window", "tactics", cut(mini, "  function tacticalHelp() {", "  function bindTactics() {") + ";tacticalHelp();")({ BCMInputDevice: { kind } }, t); return t.help.textContent; };
+  const act = (button) => new Function("pad0", `
+    const did=[],say=x=>()=>{did.push(x);return true;},object={id:"a",kind:"player"},snap={id:"s",objects:[object]};
+    const navigator={getGamepads:()=>[pad0]},document={querySelector:()=>null},keys={},pad={prev:[]},THREE=null;
+    const tactics={active:true,snapshot:snap,sampled:0,span:150,focus:{x:0,z:0},panel:{querySelector:()=>({click:say("board")})}};
+    const ship={position:{x:0,z:0}},canvas={getBoundingClientRect:()=>({left:0,top:0,width:2,height:2})};
+    const tacticalAvailable=()=>true,tacticalSnapshotNow=()=>snap,tacticalTrackMotion=(a,b)=>b,tacticalToggle=say("pilot"),tacticalClose=say("closed");
+    const tacticalClick=say("order"),tacticalFocusShip=say("own"),tacticalStop=say("stop"),tacticalContextAction=say("target");
+    ${cut(mini, "  function tacticalPoll(", "  function tacticalRender(")}
+    tacticalPoll(.1,0);if(tactics.span!==150)did.push("zoom");return did;`)(press(button));
+  const shown = labels(write("pad"));
+  assert.equal(shown.R3, "трюм"); delete shown.R3; // deep-space-warp.js polls R3
+  check("strategy", shown, { "выбор": "order", "к цели": "target", "на борт": "board", "свой корабль": "own", "стоп": "stop", "масштаб": "zoom", "пилот": "pilot" }, act);
+  for (const kind of ["pointer", "touch"]) assert.doesNotMatch(write(kind), /стик|LB|RT|R3|L3|\b[ABXY] —/, kind + " has no gamepad words");
+  assert.doesNotMatch(write("pointer"), /\bB\b/, "B is no key of strategy");
+});
+
+test("the Warp map: the gamepad line names every button", () => {
+  const act = (button) => new Function("pad0", `
+    const did=[],node=(x)=>({click(){did.push(x);},getBoundingClientRect:()=>({width:9,height:9}),closest:()=>null,matches:()=>false,classList:{contains:()=>false}});
+    const nodes={"[data-warp-start]":node("start"),"[data-warp-cancel], [data-warp-close]":node("cancel"),'[data-calico-entry="warp"]':node("board")};
+    const menu={getBoundingClientRect:()=>({width:9,height:9}),querySelectorAll:()=>[node("a"),node("b")],querySelector:s=>nodes[s]||null,closest:()=>null,classList:{contains:c=>c==="bcm-warp-map-view"}};
+    const document={querySelector:()=>null,activeElement:null},root={querySelector:()=>menu},navigator={getGamepads:()=>[pad0]};
+    const window={getComputedStyle:()=>({}),BCMDeepSpaceWarpPadStep:()=>did.push("sector")},modeMenu=null,performance={now:()=>9999};
+    const gamepadMenuNav={container:menu,previous:{},index:0,lastMove:0},focusGamepadMenuChoice=()=>did.push("walk");
+    ${cut(mini, "  function pollGamepadMenu() {", "    // Left / right on a focused list")}}
+    pollGamepadMenu();return did;`)(press(button));
+  const line = /data-warp-pad-hint>ГЕЙМПАД · ([^<]+)</.exec(read("mini-sim/assets/js/deep-space-warp.js"))[1];
+  check("Warp map", labels(line), { "start warp": "start", "на борт": "board", "отмена": "cancel", "другие кнопки": "walk" }, act);
+});
+
+test("the way aboard from Warp and strategy names X and Y only to a gamepad", () => {
+  const label = (kind, name) => new Function("window", "name", "const text={en:{}},ru={},labels=()=>ru;" + cut(read("mini-sim/assets/js/calico-deck.js"), "  function entryLabel(name) {", "  function addEntry(") + ";return entryLabel(name);")({ BCMInputDevice: { kind } }, name);
+  assert.match(label("pad", "warp"), / · X$/);
+  assert.match(label("pad", "strategy"), / · Y$/);
+  for (const kind of ["pointer", "touch"]) for (const name of ["warp", "strategy"]) assert.equal(label(kind, name), "На борт своего корабля");
+});
+
+test("SupaFlex: the help line and the buttons of the board", async () => {
+  const { hackPadEdges } = await import("../mini-sim/first-planet/src/game/supaflex/input.ts");
+  const orbis = read("mini-sim/first-planet/src/components/sphere-world.tsx");
+  const act = (button) => new Function("physical", `
+    const did=[],say=x=>()=>did.push(x),pressed=()=>false,hackStartEdge=physical.start,rulesRef={current:{set open(v){did.push("rules");},get open(){return false;}}};
+    const hack={waveEnabled:true,board:{state:"play",disks:1}},warning={deadlock:false},touchDiskEdge=false,stepper={},now=0,dir="W",rebaseStepper=()=>{},stepHack=()=>false;
+    const game={leaveHack:say("leave"),setHackPaused:say("pause"),hackResetBoard:say("reset"),hackRestart:say("room"),hackMove:say("disk")};
+    ${cut(orbis, '        if (hackStartEdge || pressed("Escape")) game.leaveHack();', "        }\n        }\n        wasDown")}
+    return did;`)(hackPadEdges(press(button), [], true));
+  const words = { "дискета": "disk", "комната заново": "room", "плата сначала": "reset", "выйти": "leave", "правила": "rules" };
+  check("SupaFlex help", labels(copy("ru")("supaflex").message), words, act);
+  const { orbisHints } = await import("../mini-sim/first-planet/src/game/sphere/control-hints.ts");
+  const h = orbisHints("pad");
+  assert.deepEqual([h.disk, h.restart, h.reset, h.leave].map((b) => act(b).join()), ["disk", "room", "reset", "leave"]);
 });

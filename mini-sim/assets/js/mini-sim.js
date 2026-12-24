@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.690",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.691",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.690",
+      title: "SPACE LABYRINTH — 0.17.691",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -6940,6 +6940,7 @@
       ctx.stroke();ctx.setLineDash([]);
     }
     ctx.strokeStyle="#c8d8ff88";ctx.beginPath();ctx.moveTo(w/2-8,h/2);ctx.lineTo(w/2+8,h/2);ctx.moveTo(w/2,h/2-8);ctx.lineTo(w/2,h/2+8);ctx.stroke();
+    tacticalHelp();
     const label=(selected?.kind==="player"?"Свой корабль":selected?.name||selected?.kind||"Нет выбора")+
       " · "+(calicoHelmNote||tactics.state)+" · "+Math.round(ship.velocity.length())+" м/с"+
       (tactics.target?" · "+Math.round(Math.hypot(ship.position.x-tactics.target.x,ship.position.y-tactics.target.y,ship.position.z-tactics.target.z))+" м":"")+
@@ -6948,6 +6949,17 @@
     const display=fleet?fleet.name+" · "+(f?.state||"Стоянка")+" · "+Math.round(Math.hypot(f?.velocity.x||0,f?.velocity.y||0,f?.velocity.z||0))+" м/с · очередь "+(f?.queue.length||0):label;
     if(tactics.cursor.textContent!==display)tactics.cursor.textContent=display;
   }
+  // IDEA-151: the line names the controls of the device in hand; scripts/gamepad-labels.test.mjs presses each named button.
+  function tacticalHelp() {
+    const kind=window.BCMInputDevice?.kind||"pointer";
+    if(!tactics.help||tactics.helpKind===kind)return;
+    tactics.helpKind=kind;
+    tactics.help.textContent=kind==="pad"
+      ? "Геймпад: стик — обзор, A — выбор или приказ, X — к цели, Y — на борт, L3 — свой корабль, RT — стоп, LB / RB — масштаб, B — пилот, R3 — трюм."
+      : kind==="touch"
+        ? "Касание — выбор или приказ, тяни — обзор, + и − — масштаб."
+        : "Клик — выбор или приказ, правая кнопка — добавить точку, WASD или тяни — обзор, колесо — масштаб, M / Esc — пилот, U — трюм.";
+  }
   function bindTactics() {
     const button=document.createElement("button"),panel=document.createElement("div"),overlay=document.createElement("canvas");
     tactics.button=button;tactics.panel=panel;tactics.overlay=overlay;
@@ -6955,7 +6967,7 @@
     button.style.cssText="position:absolute;top:12%;right:12px;z-index:24;padding:8px;color:#d9f7ff;background:#102333;border:1px solid #7bb8cd;border-radius:4px;cursor:pointer";
     panel.dataset.tacticalPanel="";panel.hidden=true;panel.style.cssText="position:absolute;top:24%;right:12px;z-index:24;max-width:min(280px,45%);padding:9px;background:#0a1926e8;color:#def5ff;font:12px system-ui;border:1px solid #7bb8cd";
     const info=document.createElement("div");tactics.cursor=info;panel.append(info);
-    const help=document.createElement("div");help.textContent="Клик / A — выбор. WASD / стик — обзор; X / К цели — подход, пересадка или сопровождение; L3 — свой корабль; RT — стоп; LB/RB — масштаб; B / M — пилот. R3 — трюм.";panel.append(help);
+    const help=tactics.help=document.createElement("div");help.dataset.tacticalHelp="";panel.append(help);tacticalHelp();
     const control=(label,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.style.margin="5px 4px 0 0";b.addEventListener("click",fn);panel.append(b);};
     control("К кораблю",tacticalFocusShip);
     control("К цели",tacticalContextAction);control("Пересесть",tacticalBoard);
@@ -9132,7 +9144,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.690") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.691") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
