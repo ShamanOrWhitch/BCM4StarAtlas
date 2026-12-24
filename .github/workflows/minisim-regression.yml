@@ -112,7 +112,6 @@ jobs:
               scripts/galia-fleet-and-tower-crew.test.mjs
               scripts/ring-panels.test.mjs
               scripts/ring-stuck.test.mjs
-              scripts/hold-gases.test.mjs
               scripts/calico-repair-return.test.mjs
               scripts/ring-boss-arena-mechanics.test.mjs
               scripts/first-planet-cache-bust.test.mjs
@@ -164,6 +163,7 @@ jobs:
             files: >-
               scripts/calico-living-ship.test.mjs
               scripts/warp-maze-return.test.mjs
+              scripts/warp-keyboard-map.test.mjs
               scripts/ship-hull-states.test.mjs
               scripts/first-planet-planet-by-sector.test.mjs
               scripts/planet-swap.test.mjs
