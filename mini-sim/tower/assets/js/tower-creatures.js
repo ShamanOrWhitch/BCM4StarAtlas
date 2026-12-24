@@ -14,6 +14,7 @@
  *   BCMTowerCreatures.roster(planet)            -> { kinds: [...], name }
  *   BCMTowerCreatures.plan(cells, opts)         -> [{ level, sector, kind, offset, dir }]
  *   BCMTowerCreatures.contact(out, player)      -> null | { type: "stomp" | "knock", dir }
+ *   BCMTowerCreatures.mayReturn(offset, players) -> false while a Crew stands where the pig comes back
  *   BCMTowerCreatures.label(kind)               -> Russian name for the status line
  */
 (function (root) {
@@ -103,7 +104,16 @@
     return null;
   }
 
-  var api = { ROSTER: ROSTER, NAMES: NAMES, roster: roster, label: label, plan: plan, contact: contact };
+  // A knocked pig comes back at its own spot, but never on top of a Crew: it waits until the spot is clear.
+  var RETURN_GAP = 2.2; // m along the platform: a step or two to react
+  function mayReturn(offset, players) {
+    var at = Number(offset) || 0;
+    return !(players || []).some(function (p) {
+      return p && Math.abs(p.offset - at) < RETURN_GAP && p.y > -1.6 && p.y < 3;
+    });
+  }
+
+  var api = { ROSTER: ROSTER, NAMES: NAMES, roster: roster, label: label, plan: plan, contact: contact, mayReturn: mayReturn };
   if (typeof module === "object" && module.exports) module.exports = api;
   root.BCMTowerCreatures = api;
 })(typeof window !== "undefined" ? window : globalThis);

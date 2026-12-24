@@ -2151,7 +2151,16 @@
           c.down -= dt;
           c.mesh.visible = false;
           drawCreatureHazards(c, f, null);
-          if (c.down <= 0) spawnCreatureMob(c);
+          if (c.down <= 0) {
+            const near = [];
+            for (let i = 0; i < active; i++) {
+              const p = players[i];
+              if (!p.finished && !doorTransit[i]) near.push({ offset: angleDelta(p.angle, f.angle) * f.r, y: p.y - f.floor });
+            }
+            // The spot is taken by a Crew: look again shortly instead of throwing them off from nowhere.
+            if (window.BCMTowerCreatures.mayReturn(c.offset, near)) spawnCreatureMob(c);
+            else c.down = 0.25;
+          }
           continue;
         }
         let target = null;

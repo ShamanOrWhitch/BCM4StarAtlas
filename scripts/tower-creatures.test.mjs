@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 const require = createRequire(import.meta.url);
 require("../mini-sim/assets/js/ring-mobs.js");
 const M = globalThis.BCMRingMobs;
@@ -65,4 +66,31 @@ test("the tank's shell along the floor throws a Crew who did not jump it", () =>
   const mid = (h.x0 + h.x1) / 2;
   assert.equal(T.contact({ ...shell, box: null }, { offset: mid, y: 0, vy: 0 })?.type, "knock");
   assert.equal(T.contact({ ...shell, box: null }, { offset: mid, y: 1.2, vy: 0 }), null, "jumped over");
+});
+
+test("a knocked pig does not come back on top of a Crew standing on its spot", () => {
+  assert.equal(T.mayReturn(0.3, [{ offset: 0.3, y: 0 }]), false, "standing there");
+  assert.equal(T.mayReturn(0.3, [{ offset: 9, y: 0 }, { offset: -0.5, y: 1.2 }]), false, "the second Crew jumps over it");
+  assert.equal(T.mayReturn(0.3, [{ offset: 3, y: 0 }]), true, "stepped aside");
+  assert.equal(T.mayReturn(0.3, [{ offset: 0.3, y: -4 }]), true, "already a floor below");
+  assert.equal(T.mayReturn(0.3, []), true);
+});
+
+test("Tower keeps a knocked pig away while its spot is taken, then brings it back", () => {
+  const src = readFileSync(new URL("../mini-sim/tower/assets/js/tower.js", import.meta.url), "utf8");
+  const a = src.indexOf("function updateCreatures("), b = src.indexOf("const TOWER_SHELLS", a);
+  assert.ok(a >= 0 && b > a);
+  const p = { angle: 0, y: 0, vy: 0 };
+  let spawned = 0;
+  const c = { cell: {}, kind: "base", offset: 0, down: 0.05, mesh: { visible: true, position: { set() {} }, rotation: {}, scale: { set() {} }, material: {} }, hazards: [] };
+  const update = Function("window", "creatures", "players", "spawnCreatureMob",
+    "const tower={},mode='solo',doorTransit=[false,false];const creatureFrame=()=>({angle:0,r:10,floor:0,half:2});" +
+    "const drawCreatureHazards=()=>{};const angleDelta=(x,y)=>x-y;" + src.slice(a, b) + ";return updateCreatures")(
+    { BCMTowerCreatures: T }, [c], [p, {}], () => { spawned++; c.mob = { step: () => ({ offset: 0, y: 0, height: 1, width: 1, facing: 1, hp: 1, hazards: [] }) }; });
+  for (let i = 0; i < 60; i++) update(0.1);
+  assert.equal(spawned, 0, "six seconds on the spot: no pig");
+  assert.ok(c.down > 0);
+  p.angle = 0.4;
+  for (let i = 0; i < 5 && !spawned; i++) update(0.1);
+  assert.equal(spawned, 1);
 });
