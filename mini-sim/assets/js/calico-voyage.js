@@ -1405,6 +1405,11 @@
       };
       cargoViews.sync(items);
       const models=new Map();
+      const crewTitle=id=>{
+        const title=models.get(id)?.label.textContent;if(!title)return id;
+        const twin=[...models].some(([other,m])=>other!==id&&m.label.textContent===title),number=/-(\d+)$/.exec(id)?.[1];
+        return twin&&number?title+" "+number:title;
+      };
       if(window.BCMMiniSimSession?.mode==="multi")restoreLocalCrew();
       else selected.fill(null);
       for(const [slot,id] of selected.entries()){
@@ -1645,7 +1650,7 @@
           cancelCrewOrder(a);manualActors[slot]=a.id;
         }
         a.face=Math.abs(x)>=Math.abs(y)?[Math.sign(x),0]:[0,Math.sign(y)];
-        if(!a.moving&&transport.manualStep(a,x,y))status.textContent=(models.get(a.id)?.label.textContent||a.id)+" · прямое управление";
+        if(!a.moving&&transport.manualStep(a,x,y))status.textContent=crewTitle(a.id)+" · прямое управление";
       }
       function cancelCrewOrder(actor){
         if(evaApproach?.actor===actor)evaApproach=null;
@@ -2013,12 +2018,12 @@
         if(actor&&construction.job(actor)&&(!hit||cellIntent||cargoHit))construction.cancel(actor);
         const order=transport.handlePick(selected,slot,{cell,crewHit:hit,crewDirect,cellIntent,itemHit:cargoHit&&(!hit||cargoDistance<best)?cargoHit.item:null});
         if(!order)return;
-        if(order.kind==="pickup"){status.textContent=order.actor.id+" → взять "+deck.CARGO_VISUALS[deck.cargoVisual(order.item)].label;return;}
-        if(order.kind==="select"){status.textContent="P"+(slot+1)+" · "+order.actor.id;return;}
+        if(order.kind==="pickup"){status.textContent=crewTitle(order.actor.id)+" → взять "+deck.CARGO_VISUALS[deck.cargoVisual(order.item)].label;return;}
+        if(order.kind==="select"){status.textContent="P"+(slot+1)+" · "+crewTitle(order.actor.id);return;}
         // The actual resolved cell is authoritative, including busy-cell
         // fallback. Do not send the originally rejected cell as a goal.
         if(order.target.room)session.command(order.actor.id,order.target.room);
-        status.textContent="P"+(slot+1)+" · "+order.actor.id+" → "+(order.target.room||"коридор");
+        status.textContent="P"+(slot+1)+" · "+crewTitle(order.actor.id)+" → "+(order.target.room||"коридор");
       }
       let drag=null,dragged=false;
       const panBy=(dx,dy)=>{
@@ -2498,13 +2503,13 @@
         if(shifted)status.textContent="Разгерметизация · груз смещён: "+shifted;
         const previous=actors.map(a=>({x:a.x,y:a.y}));
         for(const actor of construction.advanceFrame(elapsed)){
-          showStock();status.textContent=actor.id+(actor.carrying?" · несёт "+names[actor.carrying.type]:" · груз доставлен");
+          showStock();status.textContent=crewTitle(actor.id)+(actor.carrying?" · несёт "+names[actor.carrying.type]:" · груз доставлен");
         }
         // Idle Crew takes over an abandoned blueprint (H4). Players' heroes, the bridge watch and manual orders stay put.
         const helper=construction.assist(elapsed,a=>!selected.includes(a.id)&&!a.restingBunk&&!["pilot","navigator"].includes(roster[a.index]?.post)&&
           repairOrder?.actor!==a&&evaApproach?.actor!==a&&eva?.actor!==a&&!damage?.isCrewSurvivalClaimed?.(a.id)&&
           (!session.started()||session.job(a.id)?.auto===true));
-        if(helper)status.textContent=(models.get(helper.actor.id)?.label.textContent||helper.actor.id)+" → "+buildNames[helper.site.type]+({crop:" · ухаживает сам",manufacture:" · работает сам"}[helper.kind]||" · строит сам");
+        if(helper)status.textContent=crewTitle(helper.actor.id)+" → "+buildNames[helper.site.type]+({crop:" · ухаживает сам",manufacture:" · работает сам"}[helper.kind]||" · строит сам");
         if(evaApproach&&!evaApproach.actor.moving){const {actor,cell}=evaApproach;evaApproach=null;if(cellEqual(actor.cell,cell))enterEva(actor,cell);}
         const evaHero=actors.find(a=>a.id===selected[0]),hatchCell=airlockCell(evaHero);
         hatch.visible=!!hatchCell&&canEva(evaHero);if(hatchCell){hatch.position.copy(pos(hatchCell.x,hatchCell.y));hatch.position.y+=.055;}

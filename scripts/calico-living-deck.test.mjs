@@ -448,7 +448,7 @@ test("P2 first stick protects busy Crew and never takes P1 when nobody is free",
     selected,actors,manualActors:[null,null],eva:null,screenToDeck:(x,y)=>[x,y],deck:{manualDirection:(x,y)=>x||y},
     window:{BCMCalicoVoyageHost:{damage:()=>damage}},session:{shipId:"calico-evac"},
     repairOrder:{actor:actors[5]},evaApproach:{actor:actors[6]},construction:{job:a=>a.id==="build"},
-    transport:{task:a=>a.id==="delivery",manualStep:a=>steps.push(a.id)},models:new Map(),status:{},
+    transport:{task:a=>a.id==="delivery",manualStep:a=>steps.push(a.id)},models:new Map(),crewTitle:id=>id,status:{},
     cancelCrewOrder:a=>cancelled.push(a.id)
   });
   steer(1,1,0);

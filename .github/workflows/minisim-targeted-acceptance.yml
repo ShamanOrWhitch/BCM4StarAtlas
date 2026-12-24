@@ -20,6 +20,10 @@ on:
       - 'scripts/calico-hold-cargo-probe.mjs'
       - 'scripts/calico-build-menu-pad-probe.mjs'
       - 'scripts/calico-build-resume-probe.mjs'
+      - 'scripts/calico-crew-assist-probe.mjs'
+      - 'scripts/calico-crop-assist-probe.mjs'
+      - 'scripts/calico-machine-assist-probe.mjs'
+      - 'scripts/calico-crew-tap-probe.mjs'
       - 'scripts/calico-bunk-probe.mjs'
       - 'mini-sim/first-planet/mesh/library/deck_props/bunk_bed.glb'
       - 'scripts/calico-living-deck-probe.mjs'
@@ -222,6 +226,18 @@ jobs:
           - name: calico-duct-gamepad
             child: scripts/calico-duct-valve-probe.mjs
             duct_device: gamepad
+          - name: calico-crew-assist
+            child: scripts/calico-crew-assist-probe.mjs
+          - name: calico-crop-assist-sow
+            child: scripts/calico-crop-assist-probe.mjs
+          - name: calico-crop-assist-harvest
+            child: scripts/calico-crop-assist-probe.mjs
+            crop_part: harvest
+          - name: calico-machine-assist-phone
+            child: scripts/calico-machine-assist-probe.mjs
+            device: phone
+          - name: calico-crew-tap-phone
+            child: scripts/calico-crew-tap-probe.mjs
     name: Chromium ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
@@ -244,6 +260,8 @@ jobs:
       - name: Run original full scenario independently
         env:
           MINISIM_QA_CHILD: ${{ matrix.child }}
+          BCM_QA_CROP_PART: ${{ matrix.crop_part || 'sow' }}
+          BCM_QA_DEVICE: ${{ matrix.device || '' }}
           BCM_QA_DUCT_DEVICE: ${{ matrix.duct_device || 'all' }}
           BCM_QA_REPAIR_DEVICE: ${{ matrix.repair_device || 'all' }}
           BCM_QA_CARGO_DEVICE: ${{ matrix.cargo_device || 'all' }}

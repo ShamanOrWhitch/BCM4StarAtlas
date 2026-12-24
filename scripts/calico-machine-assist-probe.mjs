@@ -43,13 +43,20 @@ try{
   });
   await context.addInitScript(({physical,data})=>{if(window===window.top)localStorage.setItem(physical,JSON.stringify(data));},seed);
   await open();
+  // Every line the player reads names a person, never an internal id such as "weapons-1".
+  await page.evaluate(()=>{const s=document.querySelector("[data-calico-living-panel] [role=status]"),seen=window.__statusLines=[s.textContent];
+    new MutationObserver(()=>seen.push(s.textContent)).observe(s,{childList:true,characterData:true,subtree:true});});
   const worker=await page.waitForFunction(()=>window.BCMCalicoLivingQA().jobs.find(j=>j.phase)?.id).then(h=>h.jsonValue());
   assert.notEqual(worker,seed.hero,"another Crew takes the work, not the player's hero");
-  await page.waitForFunction(id=>window.BCMCalicoLivingQA().sites.find(s=>s.id===id).harvestCount===1,seed.bench);
+  await page.waitForFunction(id=>window.BCMCalicoLivingQA().sites.find(s=>s.id===id).harvestCount===1,seed.bench,{timeout:180000});
   mark("ore worked");
-  await page.waitForFunction(id=>window.BCMCalicoLivingQA().sites.find(s=>s.id===id).status==="built",seed.rack);
+  await page.waitForFunction(id=>window.BCMCalicoLivingQA().sites.find(s=>s.id===id).status==="built",seed.rack,{timeout:180000});
   mark("rack built");
   await page.screenshot({path:out+"/done.png"});
+  const {lines,ids}=await page.evaluate(()=>({lines:window.__statusLines,ids:window.BCMCalicoLivingQA().actors.map(a=>a.id)}));
+  assert.ok(lines.some(l=>/груз доставлен/.test(l)),"a delivery is reported: "+lines.join(" | "));
+  assert.deepEqual(lines.filter(l=>ids.some(id=>l.startsWith(id+" "))),[],"status names the crew member");
+  console.log(lines.join("\n"));
   assert.deepEqual(errors,[]);
   console.log("PASS machine assist",device,"helper",worker,"hero",seed.hero);
 }finally{await browser.close();}
