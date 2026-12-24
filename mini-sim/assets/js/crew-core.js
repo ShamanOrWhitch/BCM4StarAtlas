@@ -390,9 +390,10 @@
   /* How the weapon sits in the hands this frame (BUG-093). Read from the combat clock, so a
      hitstop freezes it. back: how far a shot pushes gun and hands to the body, share of the
      figure height. tilt: muzzle up, radians. support: 1 = the second hand holds the gun,
-     0 = it is at the belt for a new magazine. Only a picture: aim and damage never read it. */
+     0 = it is at the belt for a new magazine. magazine: "gun", "hand" (on the way out or in)
+     or "none" (the hand is at the belt). Only a picture: aim and damage never read it. */
   function crewHeldWeaponPose(player) {
-    const held = { back: 0, tilt: 0, support: 1, reloading: false };
+    const held = { back: 0, tilt: 0, support: 1, reloading: false, magazine: "gun" };
     if (!player) return held;
     const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
     const ease = (v) => { const t = clamp(v, 0, 1); return t * t * (3 - 2 * t); };
@@ -407,6 +408,7 @@
       const q = clamp(1 - (until - player.time) / crewBeamWeaponProfile(player).reload, 0, 1);
       held.reloading = true;
       held.support = 1 - ease(q / .28) + ease((q - .5) / .28);
+      held.magazine = q >= .78 ? "gun" : q > .3 && q < .48 ? "none" : "hand";
       // The gun tips up, waits for the magazine, takes the slap at 0.78 and levels again.
       held.tilt += .42 * (ease(q / .2) - ease((q - .84) / .16)) + (q > .78 ? .1 * Math.sin(clamp((q - .78) / .12, 0, 1) * Math.PI) : 0);
     }

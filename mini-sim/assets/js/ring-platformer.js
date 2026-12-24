@@ -2864,20 +2864,22 @@
       // Original compact weapon art; two mirrored textures per weapon type
       // are shared by both pilots and owned by the current Ring world.
       const ringWeaponArt=new Map();
-      function heldWeaponTexture(type,face) {
-        const key=type+":"+face;
+      function heldWeaponTexture(type,face,part="loaded") {
+        const key=type+":"+face+(part==="loaded"?"":":"+part);
         if(ringWeaponArt.has(key))return ringWeaponArt.get(key);
         const canvas=document.createElement("canvas");canvas.width=128;canvas.height=64;
         const ctx=canvas.getContext("2d");
         if(face<0){ctx.translate(128,0);ctx.scale(-1,1);}
         const palette=type==="pulse"?["#cba36a","#ffbd63"]:type==="spectrum"?["#99a2c7","#d2a0fa"]:["#829aa9","#79e5ee"];
         const shape=(points,fill)=>{ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle="#0c1620";ctx.lineWidth=2;ctx.stroke();};
+        const magazine=()=>{shape([[54,36],[68,37],[65,49],[52,49]],"#435664");ctx.fillStyle=palette[1];ctx.fillRect(55,44,10,3);};
+        if(part==="magazine")magazine();
+        else {
         // Stock, receiver, grip, trigger guard and barrel are distinct.
         shape([[4,20],[22,15],[31,22],[29,36],[7,41]],"#354653");
         shape([[27,13],[80,13],[92,21],[92,35],[74,41],[28,39]],palette[0]);
         shape([[38,35],[54,36],[49,58],[37,58]],"#263440");
-        shape([[54,36],[68,37],[65,49],[52,49]],"#435664");
-        ctx.clearRect(55,40,8,5);
+        if(part==="loaded")magazine();
         const long=type==="pulse"?104:117;
         shape([[81,22],[long,22],[long,31],[81,31]],"#475d6c");
         shape([[long-3,17],[124,17],[124,36],[long-3,36]],"#233b48");
@@ -2885,6 +2887,7 @@
         ctx.fillStyle="#e0e9eb";ctx.fillRect(33,14,43,2);
         ctx.fillStyle="#243440";for(let x=57;x<81;x+=5)ctx.fillRect(x,27,3,8);
         ctx.fillStyle="#151f2a";ctx.fillRect(53,8,16,5);
+        }
         const tex=new THREE.CanvasTexture(canvas);tex.name="ring-held-"+key;
         if(THREE.SRGBColorSpace!==undefined)tex.colorSpace=THREE.SRGBColorSpace;
         else if(THREE.sRGBEncoding!==undefined)tex.encoding=THREE.sRGBEncoding;
@@ -2897,10 +2900,12 @@
         const ready=!!profile&&!player.hang;
         const visible=ready&&player.sprite?.visible!==false;
         gun.visible=visible;
+        if(player.heldMagazine)player.heldMagazine.visible=false;
         if(!ready){player.weaponMuzzle=null;return;}
         // Invulnerability blinking hides the art, not the current shot origin.
         const facing=player.facing<0?-1:1;
-        const tex=heldWeaponTexture(profile.id,facing);
+        const held=window.BCMCrewCore.crewHeldWeaponPose?.(player.combat);
+        const tex=heldWeaponTexture(profile.id,facing,held&&held.magazine!=="gun"?"empty":"loaded");
         if(gun.material.map!==tex){gun.material.map=tex;gun.material.needsUpdate=true;}
         const grip=playerWeaponGrip(player);
         const length=Math.max(.24,Math.min(.95,Math.abs(player.sprite.scale.y)*.48));
@@ -2908,7 +2913,6 @@
         gun.position.copy(grip);gun.scale.set(length,length*.5,1);
         // Recoil and reload turn the drawn gun about the grip. A hand that went back has already
         // carried the grip; art without a separate arm moves the gun alone.
-        const held=window.BCMCrewCore.crewHeldWeaponPose?.(player.combat);
         const carried=Number(player.sprite.userData?.bcmHeldBack)||0;
         gun.material.rotation=held?facing*held.tilt:0;
         if(held&&!carried)gun.position.x-=facing*held.back*Math.abs(player.sprite.scale.y);
@@ -2916,6 +2920,28 @@
         // is the grip. The shot leaves from the level gun: recoil must not bend the next one.
         player.weaponMuzzle=grip.clone().add(new THREE.Vector3(
           facing*(carried+length*(124/128-.34)),length*.5*(1-26.5/64-.36),0));
+        if(visible&&held?.magazine==="hand")updateHeldMagazine(player,gun,profile.id,facing,length,held.support);
+      }
+      // The magazine on its way between the gun and the belt (BUG-093). It uses the canvas and
+      // the scale of the gun, so at support 1 it lies exactly in the well of the drawn gun.
+      function updateHeldMagazine(player,gun,type,facing,length,support) {
+        const mag=player.heldMagazine;
+        if(!mag)return;
+        const tex=heldWeaponTexture(type,facing,"magazine");
+        if(mag.material.map!==tex){mag.material.map=tex;mag.material.needsUpdate=true;}
+        // Its own centre on the canvas: x=60 (68 mirrored), y=43. The gun turns about 43.5, 40.96.
+        mag.center.set(facing>0?60/128:68/128,1-43/64);
+        mag.scale.set(length,length*.5,1);
+        const turn=gun.material.rotation,dx=facing*length*(60-43.5)/128,dy=length*.5*(40.96-43)/64;
+        const wellX=gun.position.x+dx*Math.cos(turn)-dy*Math.sin(turn),wellY=gun.position.y+dx*Math.sin(turn)+dy*Math.cos(turn);
+        // The second hand carries it; a mantle without a separate second arm takes it from the belt.
+        const arms=(player.legs||[]).slice(2).filter(arm=>arm?.visible&&arm.position);
+        const lead=playerWeaponHand(player),second=lead?arms.find(arm=>arm!==lead):null;
+        const height=Math.abs(player.sprite.scale.y);
+        const hand=second?armHandPoint(second):{x:player.worldX+facing*height*.06,y:player.sprite.position.y+height*.4};
+        mag.position.set(hand.x+(wellX-hand.x)*support,hand.y+(wellY-hand.y)*support,.93);
+        mag.material.rotation=turn*support;
+        mag.visible=true;
       }
 
       function makePlayerSprite(player) {
@@ -2939,6 +2965,9 @@
         const held=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthWrite:false,alphaTest:.035}));
         held.name="ring-held-weapon-"+(player.index+1);held.renderOrder=11;held.visible=false;
         scene.add(held);player.heldWeapon=held;
+        const magazine=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthWrite:false,alphaTest:.035}));
+        magazine.name="ring-held-magazine-"+(player.index+1);magazine.renderOrder=12;magazine.visible=false;
+        scene.add(magazine);player.heldMagazine=magazine;
         // The full cutout stays here; crew-core draws the body without shins and two shins.
         player.crewTexture = texture;
         player.legs = window.BCMCrewCore && window.BCMCrewCore.createCrewLegs
@@ -3245,7 +3274,13 @@
       }
 
 
-      function playerWeaponGrip(player) {
+      // The hand of a forearm sprite, a little above its lower end.
+      function armHandPoint(arm) {
+        const angle = Number(arm.material && arm.material.rotation) || 0;
+        const reach = Math.max(0.08, Math.abs(Number(arm.scale && arm.scale.y) || 0) * 0.78);
+        return { x: arm.position.x + Math.sin(angle) * reach, y: arm.position.y - Math.cos(angle) * reach };
+      }
+      function playerWeaponHand(player) {
         const facing = Number(player && player.facing) < 0 ? -1 : 1;
         // Forearm sprites (Crew limbs 2 and 3) are anchored at the elbow; the
         // lower end is the hand. Prefer the hand on the facing side.
@@ -3256,11 +3291,14 @@
           const forward = (Number(arm.position.x) - player.worldX) * facing;
           if (forward > handForward) { hand = arm; handForward = forward; }
         });
+        return hand;
+      }
+      function playerWeaponGrip(player) {
+        const facing = Number(player && player.facing) < 0 ? -1 : 1;
+        const hand = playerWeaponHand(player);
         if (hand) {
-          const angle = Number(hand.material && hand.material.rotation) || 0;
-          const reach = Math.max(0.08, Math.abs(Number(hand.scale && hand.scale.y) || 0) * 0.78);
-          return new THREE.Vector3(hand.position.x + Math.sin(angle) * reach,
-            hand.position.y - Math.cos(angle) * reach, 0.92);
+          const point = armHandPoint(hand);
+          return new THREE.Vector3(point.x, point.y, 0.92);
         }
         // The fallback follows the visible sprite's real height; Punaab is ~0.48
         // of human height, so its muzzle must be lower too.
@@ -5589,7 +5627,7 @@
         try {
         for (const [index,view] of views.entries()) {
           const target = view.target || cameraTargetFor(view.player);
-          const visibleParts=players.map(player=>[player.sprite,...(player.legs||[]),player.heldWeapon,player.jetFlame].filter(Boolean));
+          const visibleParts=players.map(player=>[player.sprite,...(player.legs||[]),player.heldWeapon,player.heldMagazine,player.jetFlame].filter(Boolean));
           const previousSpriteVisibility=visibleParts.map(parts=>parts.map(part=>part.visible));
           if (worldState.cellPath && view.player?.ringCurrent) {
             applyRingCellLook(worldState,view.player.ringCurrent,view.player.ringHeading,view.player.ringDoors);
@@ -5933,6 +5971,7 @@
           player.spriteMaterial=null;
           (player.legs||[]).forEach(limb=>{limb.parent?.remove(limb);limb.material?.dispose();});
           if(player.heldWeapon){scene.remove(player.heldWeapon);player.heldWeapon.material.dispose();}
+          if(player.heldMagazine){scene.remove(player.heldMagazine);player.heldMagazine.material.dispose();}
         });
         weaponShots.forEach((shot) => {
           scene.remove(shot.mesh);
