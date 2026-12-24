@@ -168,7 +168,7 @@
       ))).then(gltf=>{
         if(disposed||failed){disposeAsset(gltf.scene);return;}
         const root=gltf.scene;
-        window.BCMCrewCore?.paintCrewModel?.(root);
+        window.BCMCrewCore?.paintCrewModel?.(root,true);
         root.updateMatrixWorld(true);
         const box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3());
         if(!(size.y>.001)){disposeAsset(root);entry.failed=true;return;}
@@ -1503,7 +1503,7 @@
       for(const actor of actors){
         const profile=voyageCrewProfile(session.shipId,actor.index,selection),species=profile?.species||profile?.spec||"human",spec=voyageCrewModel(species);
         const body=(await load(new URL("../mesh/characters 3d/"+spec.file,voyageBase()).href)).scene;
-        window.BCMCrewCore?.paintCrewModel?.(body);
+        window.BCMCrewCore?.paintCrewModel?.(body,true);
         if(!valid()){free(body);flush();return;}
         const pivot=new T.Group(),mesh=new T.Group();scene.add(pivot);pivot.add(mesh);mesh.add(body);
         body.updateMatrixWorld(true);

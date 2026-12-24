@@ -585,8 +585,10 @@
       });
     }
     // A held weapon: the forearm on the facing side points ahead, the other one reaches across to it.
+    // A mantle or a one-sided pose has no separate forearm there: the entry is null.
+    const both = layout && layout.arms && layout.arms[0] && layout.arms[1];
     const aim = actor.holding && layout && layout.arms ? (Number(actor.facing) < 0 ? -1 : 1) : 0;
-    const lead = aim ? ((layout.arms[0].x - layout.arms[1].x) * aim >= 0 ? 0 : 1) : -1;
+    const lead = !aim ? -1 : both ? ((both === layout.arms[1] && (layout.arms[0].x - both.x) * aim >= 0) ? 0 : 1) : layout.arms[0] ? 0 : 1;
     (legs || []).forEach(function (limb, i) {
       const isArm = i >= 2;
       const k = i % 2;
@@ -1085,9 +1087,17 @@
    * environment map skin, cloth and armour all turn into the same dark statue (owner 24.12.2026: "текстуры … так и не были
    * подсоединены ни к персонажам"). Cloth and skin are not metal; the authored colours are dark, so they are lifted.
    */
-  function paintCrewModel(root) {
+  function paintCrewModel(root, srgbOutput) {
     root.traverse(function (o) {
       if (!o.isMesh || !o.geometry?.attributes?.color || !o.material) return;
+      // The colours are authored for the eye. A renderer that writes sRGB brightens them once more: the Crew came out white.
+      const c = o.geometry.attributes.color;
+      if (srgbOutput && !c.bcmLinear && window.THREE?.BufferAttribute) {
+        const size = (c.array || c.data.array).BYTES_PER_ELEMENT, scale = !c.normalized ? 1 : size === 1 ? 255 : 65535, n = c.itemSize, out = new Float32Array(c.count * n);
+        for (let i = 0; i < c.count; i++) ["getX", "getY", "getZ", "getW"].slice(0, n).forEach(function (get, k) { const v = c[get](i) / scale; out[i * n + k] = k === 3 ? v : Math.pow(v, 2.2); });
+        const linear = new window.THREE.BufferAttribute(out, n); linear.bcmLinear = true;
+        o.geometry = o.geometry.clone(); o.geometry.setAttribute("color", linear);
+      }
       const paint = function (source) {
         const m = source.clone();
         m.vertexColors = true; m.metalness = 0; m.roughness = 0.78;

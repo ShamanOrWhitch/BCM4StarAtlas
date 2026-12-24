@@ -1828,8 +1828,7 @@
           else if(item.type==="water"){add(new THREE.CylinderGeometry(.12,.15,.29,9),0,0);add(new THREE.CylinderGeometry(.068,.068,.078,8),0,.18);}
           else {add(new THREE.BoxGeometry(.32,.28,.15),0,0);add(new THREE.BoxGeometry(.35,.055,.16),0,.09,.01,0,new THREE.MeshBasicMaterial({color:0x523e29}));}
           if(item.type==="airpump"){
-            const flat=color=>new THREE.MeshBasicMaterial({color}),tank=flat(0x8fd8ff);
-            add(new THREE.CylinderGeometry(.09,.09,.42,12),.20,.08,.05,0,tank);
+            const flat=color=>new THREE.MeshBasicMaterial({color}),tank=add(new THREE.CylinderGeometry(.09,.09,.42,12),.20,.08,.05,0,flat(0x8fd8ff));
             const pole=add(new THREE.BoxGeometry(.035,1,.03),-.10,0,.02,0,flat(0xb9c2c6)),nozzle=add(new THREE.CylinderGeometry(.05,.13,.14,12),-.10,0,.06,0,flat(0xe0a83c));
             group.userData.pump={pole,nozzle,tank};
           }
