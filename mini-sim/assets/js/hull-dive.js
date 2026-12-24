@@ -643,8 +643,17 @@
     // Owner 30.11.2026: "отдельный пост на корабле для оружия, для управления и для щитов, чтобы персонажи внутри
     // трюма сами выбирали". A crew member takes a post with X at it and leaves it with X; while at a post the
     // movement controls work the post: the gunner aims, the shields crew chooses the compartment to cover.
-    const flown=inset?window.BCMiniSimAPI?.getRuntime?.()?.ship:null;
-    const cruise=flown?.velocity&&flown.maxSpeed?Math.max(0,Math.min(1,flown.velocity.length()/flown.maxSpeed)):0;
+    const flown=window.BCMiniSimAPI?.getRuntime?.()?.ship||null;
+    // With nobody at the helm the ship keeps the speed it had along its nose; drift back or sideways is not pushed on.
+    // The thrust only makes up for the drag: thrust equal to the share of the top speed ran the ship up to the top speed.
+    const holdCourse=()=>{
+      if(!flown?.velocity||!flown.maxSpeed||!flown.quaternion)return {thrust:0,speed:0};
+      const ahead=Math.max(0,flown.velocity.dot(new THREE.Vector3(0,0,-1).applyQuaternion(flown.quaternion)));
+      return {thrust:flown.thrust>0?Math.min(1,ahead*Math.max(0,Number(flown.linearDrag)||0)/flown.thrust):0,
+        speed:Math.min(1,ahead/flown.maxSpeed)};
+    };
+    const cruise=inset?holdCourse().thrust:0;
+    let course=null; // BUG-097, any other ship: the course kept since the helm was left; null while somebody is at it
     const postOwner = { radar: -1, gun: -1, shields: -1 };
     const gunAim = { yaw: 0, pitch: 0 };
     let shieldFocusLocal = 1;
@@ -2393,11 +2402,15 @@
       const calicoHelm=D?.shipInfo?.().id==="calico-evac";
       const pilotId=calicoHelm&&helmOwner>=0?(fromCalico?entry.crewId:window.BCMCalicoVoyageCore?.crewSeatId("calico-evac",helmOwner)):null;
       const pilotReady=!calicoHelm||!!pilotId&&window.BCMCalicoVoyageCore?.rosterFor("calico-evac").some(p=>p.id===pilotId&&p.post==="pilot")&&!D.crewSurvival?.(pilotId)?.incapacitated&&(D.systemPower?.("helm")??1)>0;
+      if(helmOwner>=0)course=null;
       const activeHelmInput = helmOwner >= 0 && pilotReady && Math.abs(players[helmOwner].x - (calicoHelm?(D.part("helm")?.x??-4.75):-4.75)) < 0.8 ? inputs[helmOwner] : null;
       // Alone over the flight: the ship's own pilot holds the speed it had while you work below; the mouse still steers.
       if(inset&&!companion&&helmOwner<0){
         const ready=window.BCMCalicoVoyageHost?.helmStatus?.(entry.shipId,{english:en})?.ready!==false;
         window.BCMHullHelmState={engaged:ready,pilotReady:ready,thrust:ready?cruise:0,yaw:0};
+      }else if(!calicoHelm&&helmOwner<0){
+        course=course||holdCourse();
+        window.BCMHullHelmState={engaged:true,pilotReady:true,thrust:course.thrust,yaw:0};
       }else window.BCMHullHelmState = {
         engaged: !!activeHelmInput,pilotReady,
         thrust: activeHelmInput ? Number(activeHelmInput.dy) || 0 : 0,
@@ -2507,7 +2520,7 @@
       const activeReload = Math.max(reloadProgress[0], reloadProgress[1]);
       if (ammoEl) ammoEl.textContent = say("БОЕЗАПАС ", "AMMO ") + ammo + "/" + maxAmmo + (activeReload > 0 ? " · " + say("ЗАРЯДКА ", "RELOADING ") + Math.round(activeReload / 1.05 * 100) + "%" : "");
       const flightEl = root.querySelector("[data-hull-flight]");
-      if (flightEl) flightEl.textContent = say("ТЯГА ", "THRUST ") + Math.round(enginePower * 100) + "% · " + say("КУРС ", "HEADING ") + Math.round(flightHeading * 45) + "°";
+      if (flightEl) flightEl.textContent = course ? say("БЕЗ РУЛЕВОГО · ДЕРЖИТ ХОД ", "NO HELMSMAN · HOLDS SPEED ") + Math.round(course.speed * 100) + "%" : say("ТЯГА ", "THRUST ") + Math.round(enginePower * 100) + "% · " + say("КУРС ", "HEADING ") + Math.round(flightHeading * 45) + "°";
       waters.forEach((mesh, index) => {
         const depth = Math.max(0.04, water[index] * 3.15);
         mesh.scale.y = depth;

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 const J=new URL("../mini-sim/assets/js/",import.meta.url);
-async function hold({inset=0,pad=null,mode=null,plain=false,side="port"}={}){
+async function hold({inset=0,pad=null,mode=null,plain=false,side="port",ship=null}={}){
 const mk=(tag='div')=>{const kids=[];const st={};const e={tagName:tag.toUpperCase(),children:kids,childNodes:kids,dataset:{},style:new Proxy(st,{get:(t,k)=>k==='setProperty'?()=>{}:t[k]??'',set:(t,k,v)=>(t[k]=v,true)}),classList:{add(){},remove(){},toggle(){},contains:()=>false},attrs:{},
  setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]??null},removeAttribute(){},hasAttribute(){return false},append(...x){kids.push(...x)},appendChild(x){kids.push(x);x.parentNode=e;return x},before(){},after(){},replaceChildren(...x){kids.length=0;kids.push(...x)},remove(){},removeChild(){},addEventListener(){},removeEventListener(){},
  getBoundingClientRect:()=>({left:0,top:0,right:1280,bottom:720,width:1280,height:720}),clientWidth:1280,clientHeight:720,focus(){},contains:()=>false,closest:()=>null,querySelectorAll:()=>[],textContent:'',hidden:false,
@@ -27,12 +27,12 @@ const D=w.BCMShipDamage,C=w.BCMCalicoDeckItems,K=w.BCMCalicoDeckCore;D.setShip({
 const items=C.initialItems();C.ensureToolbox?.(items);const crew=K.createWalkCrew([{id:'pilot',room:'bridge'},{id:'navigator',room:'medbay'}]),t=C.createTransport(crew,items),sideRef={value:side};
 D.setPartySource(()=>[{id:'navigator',x:-1}]);D.hit({z:-1,power:50,side:'low'});D.hit({z:-1,power:50,side:'low'});D.part('life').condition=30;
 const entry={shipId:'calico-evac',crewId:'pilot',profile:null,name:'x',room:0,padIndex:null,avatarCanvas:null,cargo:C.createHoldCargo(crew[0],items,t,()=>{},()=>sideRef.value),sideRef,cargoEntry:true,world:{props:[],sites:[],crew:[{id:'navigator',side:null,name:'n',url:'http://x/a.glb',height:1.7,x:-1}],hero:{url:'http://x/h.glb',height:1.78,species:'human'}},...(inset?{inset:true,companion:inset===2}:{})};
-if(mode)w.BCMMiniSimSession={mode};
+if(mode)w.BCMMiniSimSession={mode};const flying=ship?.(w.THREE);if(flying){w.BCMiniSimAPI={getRuntime:()=>({ship:flying})};if(plain)D.setShip({id:"other-ship",size:"medium"});else w.BCMCalicoVoyageHost={...w.BCMCalicoVoyageHost,helmStatus:()=>({ready:true})};}
 let closed=0;w.BCMHullDive.open(()=>{closed++;},plain?undefined:entry);assert.ok(root,"the hold is not on the page");
 const frames=async n=>{let now=performance.now();for(let i=0;i<n;i++){const f=w._f;w._f=null;assert.ok(f,"the hold stopped drawing at frame "+i);f(now+=50);if(i%10===9)await new Promise(ok=>setTimeout(ok,0));}};
 await new Promise(ok=>setTimeout(ok,20));await frames(80);
 assert.deepEqual(errs.map(a=>a.map(x=>x?.stack||String(x)).join(" ")),[]);
-return {w,root,D,frames,closed:()=>closed,crew:w.BCMHullDive.crew()};}
+return {w,root,D,flying,frames,closed:()=>closed,crew:w.BCMHullDive.crew()};}
 for(const [name,inset] of [["from the deck",0],["as a window over the flight",1],["for the second player",2]])
  test("the Calico hold opens and draws "+name,async()=>{const h=await hold({inset});assert.equal(h.crew.length,1);assert.equal(h.crew[0].holds,null);assert.ok(h.w.BCMHullDive.cargoState().some(i=>i.type==="airpump"));});
 // The press that opened the hold is still down on its first frames; only a second press of the same R3 closes it.
@@ -113,3 +113,29 @@ for(const [name,opts,want] of [["plain hold, one player",{mode:"single",plain:tr
   for(let i=0;i<2;i++){back(true);await h.frames(3);got.push(h.root.dataset.hullInset);back(false);await h.frames(2);}
   assert.deepEqual(got,want);assert.equal(h.closed(),0);
  });
+// BUG-097: the helm is left, the ship keeps the speed it had. Flown here by the game's own drag step for a minute.
+{
+ const src=fs.readFileSync(new URL("mini-sim.js",J),"utf8"),a=src.indexOf("  function flightCoefficients("),b=src.indexOf("\n  }",a)+4,step=new Function(src.slice(a,b)+";return flightCoefficients;")();
+ const ship=v=>T=>({velocity:new T.Vector3(...v),quaternion:new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI/2),position:new T.Vector3(),thrust:8.5,maxSpeed:18,linearDrag:.1});
+ const minute=(f,thrust)=>{let v=f.velocity.length();for(let i=0;i<3600;i++){const m=step(f.linearDrag,1/60);v=Math.min(f.maxSpeed,v*m.decay+thrust*f.thrust*m.impulse);}return v;};
+ const quiet=()=>({id:"QA pad",index:0,connected:true,mapping:"standard",timestamp:0,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))});
+ test("a plain hold: the ship keeps its speed when the helm is left, and obeys the helm again when it is taken",async()=>{
+  const pad=quiet(),x=on=>{pad.buttons[2]={pressed:on,value:on?1:0};pad.timestamp++;},h=await hold({pad,mode:"single",plain:true,ship:ship([-9,0,0])}),helm=()=>h.w.BCMHullHelmState;
+  assert.equal(h.w.BCMHullDive.crew()[0].holds,"helm");assert.equal(helm().thrust,0);
+  x(true);await h.frames(2);x(false);await h.frames(2);
+  assert.equal(h.w.BCMHullDive.crew()[0].holds,null);assert.ok(helm().engaged&&helm().thrust>0);
+  assert.ok(Math.abs(minute(h.flying,helm().thrust)-9)<.05,"after a minute "+minute(h.flying,helm().thrust));
+  const kept=helm().thrust;h.flying.velocity.set(-2,0,0);await h.frames(3);assert.equal(helm().thrust,kept,"the course is taken once");
+  assert.match(h.root.querySelector("[data-hull-flight]").textContent,/50%/);
+  x(true);await h.frames(2);x(false);await h.frames(2);
+  assert.equal(h.w.BCMHullDive.crew()[0].holds,"helm");assert.equal(helm().thrust,0);
+ });
+ test("a ship that drifts backwards is not pushed forward",async()=>{
+  const pad=quiet(),h=await hold({pad,mode:"single",plain:true,ship:ship([9,0,0])});pad.buttons[2]={pressed:true,value:1};pad.timestamp++;await h.frames(3);
+  assert.equal(h.w.BCMHullDive.crew()[0].holds,null);assert.equal(h.w.BCMHullHelmState.thrust,0);
+ });
+ test("the Calico window keeps the speed too: it does not run up to the top speed",async()=>{
+  const h=await hold({mode:"single",inset:1,ship:ship([-9,0,0])}),helm=h.w.BCMHullHelmState;
+  assert.ok(helm.engaged,"the pilot is ready");assert.ok(Math.abs(minute(h.flying,helm.thrust)-9)<.05,"after a minute "+minute(h.flying,helm.thrust));
+ });
+}
