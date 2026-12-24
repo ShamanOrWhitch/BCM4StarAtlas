@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { activeKeys, bindKeyboard, clearTouchInput, readTouchStick } from "@/game/input";
 import { bindGamepad } from "@/game/gamepad";
-import { flightIntent } from "@/game/sphere/flight-intent";
+import { flightIntent, spaceInversion } from "@/game/sphere/flight-intent";
 import { createFlightTilt, TILT_LABEL, type TiltStatus } from "@/game/sphere/flight-tilt";
 import { createFlightMouse } from "@/game/sphere/flight-mouse";
 import { useInputKind } from "./use-input-kind";
@@ -311,7 +311,7 @@ export function SphereWorld({
       SPELL_ORDER.forEach((id, i) => { if (pressed(`Digit${i + 1}`)) game.chooseSpell(id); });
       }
       wasDown = new Set(k);
-      if (context==="fly" && !game.state.hack && liveRef.current && !document.hidden && !takeoffInput && !takeoffArmed.current) game.step(dt, flightIntent(k, wavePad, !fireBlocked && padFire, readTouchStick(), tiltRef.current?.read(), mouse.read(dt)));
+      if (context==="fly" && !game.state.hack && liveRef.current && !document.hidden && !takeoffInput && !takeoffArmed.current) game.step(dt, flightIntent(k, wavePad, !fireBlocked && padFire, readTouchStick(), tiltRef.current?.read(), mouse.read(dt), spaceInversion()));
       view.frame(now);
       }
       if (!readySent) { readySent = true; onReady?.(); }

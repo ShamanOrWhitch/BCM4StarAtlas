@@ -21,7 +21,9 @@ const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHAN
 const errors = [];
 let page;
 try {
-  page = await browser.newPage({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 0.75, hasTouch: PHONE });
+  page = await browser.newPage({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 0.75, hasTouch: PHONE,
+    // Chromium now asks before it gives the tilt sensor (DeviceOrientationEvent.requestPermission); this pilot agrees.
+    permissions: PHONE ? ["accelerometer", "gyroscope", "magnetometer"] : [] });
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript((memory) => {
     Object.defineProperty(Navigator.prototype, "deviceMemory", { configurable: true, get: () => memory });
@@ -144,7 +146,8 @@ try {
       window.__qaSensor = setInterval(() => window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: 0, ...window.__qaPose })), 16);
     });
     await tiltButton.tap();
-    await page.waitForFunction(() => document.querySelector("[data-bcm-touch-tilt]")?.getAttribute("aria-pressed") === "true", null, { timeout: 30000 });
+    await page.waitForFunction(() => document.querySelector("[data-bcm-touch-tilt]")?.getAttribute("aria-pressed") === "true", null, { timeout: 30000 })
+      .catch(async () => { throw new Error("tilt did not turn on, the button says: " + await tiltButton.textContent()); });
     const lean = async (beta, gamma) => {
       await page.evaluate((pose) => { window.__qaPose = pose; }, { beta, gamma });
       await page.waitForTimeout(2500);

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import "./lib/first-planet-sim.mjs";
 const { createFlightTilt } = await import("../mini-sim/first-planet/src/game/sphere/flight-tilt.ts");
-const { flightIntent } = await import("../mini-sim/first-planet/src/game/sphere/flight-intent.ts");
+const { flightIntent, spaceInversion } = await import("../mini-sim/first-planet/src/game/sphere/flight-intent.ts");
 
 const read = (p) => readFileSync(new URL("../mini-sim/" + p, import.meta.url), "utf8");
 const space = (() => {
@@ -85,6 +85,49 @@ test("off, refused, no sensor, and a turned screen", async (t) => {
 
 test("the phone's flight pad has the TILT button and the flight reads it", () => {
   const world = read("first-planet/src/components/sphere-world.tsx");
-  assert.match(world, /game\.step\(dt, flightIntent\([^\n]*tiltRef\.current\?\.read\(\), mouse\.read\(dt\)\)\)/);
+  assert.match(world, /game\.step\(dt, flightIntent\([^\n]*tiltRef\.current\?\.read\(\), mouse\.read\(dt\), spaceInversion\(\)\)\)/);
   assert.match(world.slice(world.indexOf("data-orbis-touch-flight className")), /onTilt=\{toggleTilt\}/);
+});
+
+test("the inversion boxes of space turn the pad's right stick and the tilt on Orbis, not the mouse, the stick or the keys", async () => {
+  const sim = read("assets/js/mini-sim.js");
+  assert.match(sim, /pad\.ry \* psign/); assert.match(sim, /pad\.rx \* \(settings\.invertYaw \? 1 : -1\)/);
+  const axes = { strafe: 0, thrust: 0, yaw: .4, lift: -.3 }; // right stick: right and pulled back
+  const before = globalThis.BCMCrewCore;
+  globalThis.BCMCrewCore = { ...before, padFlightAxes: () => axes, padKeysFor: () => new Set(), nextMenuFocus: () => 0, padButtonDown: () => false };
+  try {
+    const pad = { axes: [0, 0, .4, .3], buttons: [] };
+    const fly = (invert, o = {}) => flightIntent(new Set(o.keys), o.pad, false, o.touch, o.tilt, o.mouse, invert);
+    const usual = { pitch: true, yaw: false }, turned = { pitch: false, yaw: true }, tilt = { yaw: .2, pitch: .1 };
+    for (const o of [{ pad }, { tilt }]) {
+      const a = fly(usual, o), b = fly(turned, o);
+      assert.ok(a.yaw > 0 && a.pitch > 0);
+      near(b.yaw, -a.yaw); near(b.pitch, -a.pitch);
+      assert.deepEqual(fly(undefined, o), a, "the defaults are not those of space");
+    }
+    for (const o of [{ mouse: { yaw: .2, pitch: .1, fire: false } }, { touch: { x: 1, y: 0 } }, { keys: ["KeyE"] }]) {
+      near(fly(turned, o).yaw, fly(usual, o).yaw); near(fly(turned, o).pitch, fly(usual, o).pitch);
+    }
+  } finally { globalThis.BCMCrewCore = before; }
+  assert.deepEqual(spaceInversion(), { pitch: true, yaw: false });
+  globalThis.BCMiniSimAPI = { getFlightInversion: () => ({ pitch: false, yaw: true }) };
+  try { assert.deepEqual(spaceInversion(), { pitch: false, yaw: true }); } finally { delete globalThis.BCMiniSimAPI; }
+});
+
+test("the inversion boxes survive a page reload", () => {
+  const sim = read("assets/js/mini-sim.js"), from = sim.indexOf("  const INVERT_KEYS"), store = new Map();
+  const body = sim.slice(from, sim.indexOf("\n  }\n", sim.indexOf("function bindInvertBox", from)) + 4);
+  const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const load = () => {
+    const settings = { invertPitch: true, invertYaw: false };
+    const bind = new Function("settings", "localStorage", body + "; return bindInvertBox;")(settings, localStorage);
+    const box = (name) => { const b = { addEventListener: (_t, fn) => { b.change = fn; } }; bind(name, b); return b; };
+    return { settings, pitch: box("invertPitch"), yaw: box("invertYaw") };
+  };
+  const first = load();
+  assert.deepEqual([first.pitch.checked, first.yaw.checked], [true, false]);
+  first.pitch.checked = false; first.pitch.change(); first.yaw.checked = true; first.yaw.change();
+  const again = load();
+  assert.deepEqual(again.settings, { invertPitch: false, invertYaw: true });
+  assert.deepEqual([again.pitch.checked, again.yaw.checked], [false, true]);
 });

@@ -1590,6 +1590,19 @@
     invertYaw: false,
     safeMode: safeModeEnabled
   };
+  // The inversion boxes outlive a reload (a weak phone reloads the page when it leaves Orbis).
+  const INVERT_KEYS = { invertPitch: "bcm-mini-sim-invert-pitch", invertYaw: "bcm-mini-sim-invert-yaw" };
+  for (const name in INVERT_KEYS) {
+    try { const saved = localStorage.getItem(INVERT_KEYS[name]); if (saved !== null) settings[name] = saved === "1"; } catch (e) {}
+  }
+  function bindInvertBox(name, box) {
+    if (!box) return;
+    box.checked = settings[name];
+    box.addEventListener("change", () => {
+      settings[name] = box.checked;
+      try { localStorage.setItem(INVERT_KEYS[name], box.checked ? "1" : "0"); } catch (e) {}
+    });
+  }
   let tapePlaybackNear = 0;
   let tapePlaybackFocused = false;
   let cinemaMusicGain = 1;
@@ -7816,8 +7829,8 @@
         settings.volume = Number(vol.value) / 100;
         syncMiniSimMusic();
       });
-      if (ip) ip.addEventListener("change", () => { settings.invertPitch = ip.checked; });
-      if (iy) iy.addEventListener("change", () => { settings.invertYaw = iy.checked; });
+      bindInvertBox("invertPitch", ip);
+      bindInvertBox("invertYaw", iy);
       if (safeModeInput) {
         safeModeInput.checked = safeModeEnabled;
         safeModeInput.addEventListener("change", () => {
@@ -7856,6 +7869,7 @@
       damageClockActive: !!document.getElementById("bcm-hull-dive") || (running && !externalPause && !settings.open && !transitionBusy) });
     window.BCMiniSimAPI.getTacticalState = () => ({active:tactics.active,selected:tactics.selected,target:tactics.target?{...tactics.target}:null,state:tactics.state,route:tactics.route.map(o=>({...o})),orders:tactics.orders.map(o=>({...o})),objects:tactics.snapshot?.objects.map(o=>({...o}))||[]});
     window.BCMiniSimAPI.getVoyageShip = () => ({ id: chosenFlight.id, name: chosenFlight.name });
+    window.BCMiniSimAPI.getFlightInversion = () => ({ pitch: settings.invertPitch, yaw: settings.invertYaw }); // Orbis flies with the same boxes
     window.BCMiniSimAPI.bindVoyageDamage = bindVoyageDamage;
     window.BCMiniSimAPI.getCrewPostLabel = (post, english) => CREW_POST_LABELS[post]?.[english ? 1 : 0];
     window.BCMiniSimAPI.getNetFlightMode = () => {
