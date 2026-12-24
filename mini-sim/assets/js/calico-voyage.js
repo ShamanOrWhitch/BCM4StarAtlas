@@ -2511,6 +2511,16 @@
           repairOrder?.actor!==a&&evaApproach?.actor!==a&&eva?.actor!==a&&!damage?.isCrewSurvivalClaimed?.(a.id)&&
           (!session.started()||session.job(a.id)?.auto===true));
         if(helper)status.textContent=crewTitle(helper.actor.id)+" → "+buildNames[helper.site.type]+({crop:" · ухаживает сам",manufacture:" · работает сам"}[helper.kind]||" · строит сам");
+        // The pilot and navigator return to their consoles when no player leads them. An explicit order to
+        // another room (duty) keeps them there; the helm itself switches the pilot's schematic job to manual.
+        if(session.shipId==="calico-evac")for(const [post,system] of [["pilot","helm"],["navigator","radar"]]){
+          const a=actors.find(a=>roster[a.index]?.post===post),station=props.find(p=>p.system===system);if(!a||!station)continue;
+          const job=session.job(a.id);
+          const onDuty=!selected.includes(a.id)&&!a.restingBunk&&repairOrder?.actor!==a&&evaApproach?.actor!==a&&eva?.actor!==a&&
+            !session.emergency(a.id)&&!session.rescue(a.id)&&!damage?.isCrewSurvivalClaimed?.(a.id)&&job?.task==="duty"&&job.duty==="bridge";
+          if(construction.keepWatch(elapsed,a,{x:station.x,y:station.y,room:"bridge"},onDuty))
+            status.textContent=crewTitle(a.id)+(system==="helm"?" → к штурвалу":" → к радару");
+        }
         if(evaApproach&&!evaApproach.actor.moving){const {actor,cell}=evaApproach;evaApproach=null;if(cellEqual(actor.cell,cell))enterEva(actor,cell);}
         const evaHero=actors.find(a=>a.id===selected[0]),hatchCell=airlockCell(evaHero);
         hatch.visible=!!hatchCell&&canEva(evaHero);if(hatchCell){hatch.position.copy(pos(hatchCell.x,hatchCell.y));hatch.position.y+=.055;}

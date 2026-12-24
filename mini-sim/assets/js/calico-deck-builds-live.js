@@ -283,6 +283,21 @@
       }
       return null;
     }
+    // A watchkeeper (pilot, navigator) left away from the console walks back to it after the same wait.
+    // Returns the cell once, when the walk begins.
+    const offWatch=new Map();
+    function keepWatch(elapsed,a,station,eligible=true){
+      const seat=c=>c.room===station.room&&adjacent(c,station);
+      if(!Number.isFinite(elapsed)||elapsed<=0)return null;
+      if(!eligible||!grid.crew.includes(a)||!free(a)||seat(a.cell)||damage()?.crewSurvival?.(a.id)?.incapacitated){offWatch.delete(a.id);return null;}
+      const away=(offWatch.get(a.id)||0)+Math.min(1,elapsed);offWatch.set(a.id,away);
+      if(away<ASSIST_AFTER)return null;
+      const target=sorted(a,grid.cells.filter(c=>seat(c)&&!blocked(c)&&atmosphereSafe(damage(),c)&&
+        !items.some(i=>i.carriedBy===null&&same(i.cell,c))&&
+        !grid.crew.some(b=>b!==a&&(same(b.cell,c)||b.path?.some(p=>same(p,c))))))[0];
+      if(!target||!orderWalk(a,target,blocked)){offWatch.set(a.id,ASSIST_AFTER-1);return null;} // retry in a second
+      offWatch.delete(a.id);return target;
+    }
     let saveClock=0;
     function advance(dt){
       let changed=false;
@@ -321,7 +336,7 @@
       }
       return [...changed];
     }
-    return Object.freeze({grid,place,activate,cancel,tick,advance,advanceFrame,assist,clock:()=>simulated,fromDuct:s=>feeding.has(s.crop),diagnostics,waitReason,siteJob:s=>[...jobs.values()].find(j=>j.site===s)||null,job:a=>jobs.get(a.id)||null});
+    return Object.freeze({grid,place,activate,cancel,tick,advance,advanceFrame,assist,keepWatch,clock:()=>simulated,fromDuct:s=>feeding.has(s.crop),diagnostics,waitReason,siteJob:s=>[...jobs.values()].find(j=>j.site===s)||null,job:a=>jobs.get(a.id)||null});
   }
   // One render view per item id. Keep at most one reusable retired view
   // (e.g. the spent scrap crate becomes the harvested food crate).

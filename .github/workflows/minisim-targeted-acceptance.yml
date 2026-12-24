@@ -24,6 +24,7 @@ on:
       - 'scripts/calico-crop-assist-probe.mjs'
       - 'scripts/calico-machine-assist-probe.mjs'
       - 'scripts/calico-crew-tap-probe.mjs'
+      - 'scripts/calico-watch-return-probe.mjs'
       - 'scripts/calico-bunk-probe.mjs'
       - 'mini-sim/first-planet/mesh/library/deck_props/bunk_bed.glb'
       - 'scripts/calico-living-deck-probe.mjs'
@@ -238,6 +239,8 @@ jobs:
             device: phone
           - name: calico-crew-tap-phone
             child: scripts/calico-crew-tap-probe.mjs
+          - name: calico-watch-return-phone
+            child: scripts/calico-watch-return-probe.mjs
     name: Chromium ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4

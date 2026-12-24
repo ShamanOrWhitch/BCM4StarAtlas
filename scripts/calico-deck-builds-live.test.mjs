@@ -516,3 +516,17 @@ test("H4: the player's order takes the bench from a helper, but not goods alread
   const y=setup();y.until(()=>y.helper.carrying===y.product);
   assert.equal(y.l.activate(y.a,y.bench),false);assert.equal(y.helper.carrying,y.product);assert.ok(y.l.job(y.helper));
 });
+test("H4: the watch walks back to the console, but not under a player, an order or a blocked seat",()=>{
+  const f=fixture(),{actors,items,l,grid}=f,pilot=actors[1],bridge=grid.cells.filter(c=>c.room==="bridge"&&!c.door&&!grid.isBlocked(c));
+  const near=(c,s)=>Math.abs(c.x-s.x)+Math.abs(c.y-s.y)===1;
+  const station={...bridge.find(s=>bridge.filter(c=>near(c,s)).length>1&&!near(pilot.cell,s)),room:"bridge"};
+  const run=(n,eligible)=>{let sent=0;for(let i=0;i<n;i++){f.step();if(l.keepWatch(1/30,pilot,station,eligible))sent++;}return sent;};
+  const from={x:pilot.cell.x,y:pilot.cell.y};
+  assert.equal(run(600,false),0);assert.deepEqual({x:pilot.cell.x,y:pilot.cell.y},from,"a led or ordered watchkeeper stays");
+  assert.equal(run(200,true),0,"the player gets time first");
+  const crates=bridge.filter(c=>near(c,station)).map((c,i)=>I.createItem({id:"seat-"+i,type:"scrap",quantity:1,cell:{x:c.x,y:c.y}}));items.push(...crates);
+  assert.equal(run(300,true),0,"no free seat: nobody is sent");
+  for(const c of crates)items.splice(items.indexOf(c),1);
+  assert.equal(run(1800,true),1,"sent exactly once");
+  assert.ok(near(pilot.cell,station)&&!pilot.moving);assert.equal(D.walkCell(pilot.cell.x,pilot.cell.y).room,"bridge");
+});
