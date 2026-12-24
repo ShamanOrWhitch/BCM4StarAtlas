@@ -254,6 +254,9 @@ jobs:
           - name: orbis-return-small-memory
             child: scripts/orbis-ship-return-probe.mjs
             device: small-memory
+          - name: orbis-return-phone
+            child: scripts/orbis-ship-return-probe.mjs
+            device: phone
     name: Chromium ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4

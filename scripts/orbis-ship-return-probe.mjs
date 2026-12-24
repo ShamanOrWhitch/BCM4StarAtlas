@@ -14,13 +14,14 @@ const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = fileURLToPath(new URL("../.qa-artifacts/orbis-ship-return/", import.meta.url));
 const shot = (name) => ({ path: out + name });
 await mkdir(out, { recursive: true });
-const RELOAD = process.env.BCM_QA_DEVICE === "small-memory";
+const PHONE = process.env.BCM_QA_DEVICE === "phone"; // a touch screen: the stick on it flies, takeoff takes the reload road
+const RELOAD = PHONE || process.env.BCM_QA_DEVICE === "small-memory";
 const HULL = process.env.BCM_QA_ORBIS_HULL || "jetjet";
 const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
 const errors = [];
 let page;
 try {
-  page = await browser.newPage({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 0.75 });
+  page = await browser.newPage({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 0.75, hasTouch: PHONE });
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript((memory) => {
     Object.defineProperty(Navigator.prototype, "deviceMemory", { configurable: true, get: () => memory });
@@ -88,6 +89,34 @@ try {
   assert.equal(await page.locator("[data-orbis-briefing]").count(), 0, "an arrival in its own hull must not ask for an Orbis ship");
   await page.waitForTimeout(1500);
   await page.screenshot(shot("01-orbis-flight.png"));
+
+  if (PHONE) {
+    // O1: a real finger on the stick; how far it is pushed must reach the ship, and lifting it must let go.
+    await page.touchscreen.tap(480, 300);
+    const stick = page.locator("[data-orbis-touch-flight] [data-bcm-touch-stick]");
+    await stick.waitFor({ timeout: 30000 });
+    await stick.scrollIntoViewIfNeeded();
+    const box = await stick.boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.evaluate(() => {
+      const game = window.__BCM_ORBIS_QA__.game, step = game.step;
+      game.step = (dt, next) => { window.__qaIntent = { ...next }; return step(dt, next); };
+    });
+    const cdp = await page.context().newCDPSession(page);
+    const finger = async (type, dx = 0, dy = 0) => {
+      await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: x + dx, y: y + dy }] });
+      await page.waitForTimeout(700);
+      return page.evaluate(() => window.__qaIntent);
+    };
+    await finger("touchStart");
+    const half = await finger("touchMove", 0, -32), full = await finger("touchMove", 0, -56), turn = await finger("touchMove", 56, 0);
+    await page.screenshot(shot("01b-phone-stick.png"));
+    const off = await finger("touchEnd");
+    console.log("[orbis-return] phone stick", JSON.stringify({ half, full, turn, off }));
+    assert.ok(half.thrust > 0.3 && half.thrust < 0.7, "half a push must give about half the thrust");
+    assert.ok(full.thrust > 0.95, "a full push must give full thrust");
+    assert.ok(turn.yaw > 0.95 && !turn.thrust, "stick right must turn");
+    assert.ok(!off.thrust && !off.yaw, "the ship keeps flying after the finger is lifted");
+  }
 
   await page.evaluate(() => { window.__qaSamePage = true; });
   const hullGlb = !RELOAD ? null : page.waitForResponse((r) => decodeURI(new URL(r.url()).pathname).endsWith("/" + arrival.arrivalShip.file) && r.ok(), { timeout: 120000 });

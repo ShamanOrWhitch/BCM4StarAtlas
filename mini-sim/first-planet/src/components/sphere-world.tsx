@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { activeKeys, bindKeyboard, clearTouchInput } from "@/game/input";
+import { activeKeys, bindKeyboard, clearTouchInput, readTouchStick } from "@/game/input";
 import { bindGamepad } from "@/game/gamepad";
 import { flightIntent } from "@/game/sphere/flight-intent";
 import { useInputKind } from "./use-input-kind";
@@ -302,7 +302,7 @@ export function SphereWorld({
       SPELL_ORDER.forEach((id, i) => { if (pressed(`Digit${i + 1}`)) game.chooseSpell(id); });
       }
       wasDown = new Set(k);
-      if (context==="fly" && !game.state.hack && liveRef.current && !document.hidden && !takeoffInput && !takeoffArmed.current) game.step(dt, flightIntent(k, wavePad, !fireBlocked && padFire));
+      if (context==="fly" && !game.state.hack && liveRef.current && !document.hidden && !takeoffInput && !takeoffArmed.current) game.step(dt, flightIntent(k, wavePad, !fireBlocked && padFire, readTouchStick()));
       view.frame(now);
       }
       if (!readySent) { readySent = true; onReady?.(); }
@@ -522,7 +522,7 @@ export function SphereWorld({
             </div>
           ) : null}
           {touchFlight && <div data-orbis-touch-flight className="shrink-0">
-            <TouchPad inline stick={{up:"KeyW",down:"KeyS",left:"KeyA",right:"KeyD"}}
+            <TouchPad inline stick={{up:"KeyW",down:"KeyS",left:"KeyA",right:"KeyD"}} analog
               buttons={[{code:"Space",label:"Огонь",primary:true},{code:"KeyR",label:"Вверх"},{code:"KeyF",label:"Вниз"}]}
               extras={[{code:"ShiftLeft",label:"Форсаж"},{code:"KeyQ",label:"Сдвиг ←"},{code:"KeyE",label:"Сдвиг →"}]}/>
           </div>}

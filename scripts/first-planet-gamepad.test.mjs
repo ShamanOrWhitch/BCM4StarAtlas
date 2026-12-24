@@ -175,6 +175,27 @@ test("Orbis sticks keep their strength: half a push is slower than a full one, w
   assert.deepEqual({ ...keyboard }, { thrust: -.6, yaw: -1, lift: 1, strafe: 1, boost: 0, fire: true });
 });
 
+test("the phone's Orbis stick keeps its strength too, and lets go when the finger or the context does", async () => {
+  const { flightIntent } = await import("../mini-sim/first-planet/src/game/sphere/flight-intent.ts");
+  const finger = {}, other = {};
+  const fly = (keys = new Set()) => flightIntent(keys, null, false, input.readTouchStick());
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
+  try {
+    input.setTouchStick(.58, -.58, finger);
+    near(fly().yaw, .5); near(fly().thrust, .5);
+    assert.equal(input.activeKeys().size, 0, "an analog stick must not press keys as well");
+    input.setTouchStick(0, 1, finger); near(fly().thrust, -.6);
+    input.setTouchStick(.15, .15, finger); assert.ok(!fly().yaw && !fly().thrust, "a resting finger drifts");
+    input.setTouchStick(1, -1, finger);
+    assert.equal(fly(new Set(["KeyW"])).thrust, 1);
+    input.releaseTouchStick(other); assert.equal(fly().yaw, 1, "another stick released this one");
+    input.releaseTouchStick(finger); assert.equal(input.readTouchStick(), null);
+    input.setTouchStick(1, 0, finger); input.clearTouchInput(); assert.ok(!fly().yaw, "leaving the flight keeps turning");
+  } finally { input.clearTouchInput(); }
+  const pads = read("mini-sim/first-planet/src/components/sphere-world.tsx").match(/<TouchPad inline[^\n]*/g);
+  assert.deepEqual(pads.map((p) => /\banalog\b/.test(p)), [false, true], "flight is analog, the SupaFlex board keeps steps");
+});
+
 test("actual poller switches flight and hack pad schemes without leaking d-pad movement", () => {
   const descriptors=Object.fromEntries(["document","navigator"].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
   let frame,unbind,form="orbis";

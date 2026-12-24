@@ -13,7 +13,12 @@ export function releaseTouch(code: string, owner: object) {
   owners.delete(owner);
   if (!owners.size) touchOwners.delete(code);
 }
-export function clearTouchInput() { touchOwners.clear(); }
+// An analog touch stick (Orbis flight) gives its strength instead of pressing keys. x right, y down, -1..1.
+let touchStick: { x: number; y: number; owner: object } | null = null;
+export function setTouchStick(x: number, y: number, owner: object) { touchStick = { x, y, owner }; }
+export function releaseTouchStick(owner: object) { if (touchStick?.owner === owner) touchStick = null; }
+export function readTouchStick(): { x: number; y: number } | null { return forced ? null : touchStick; }
+export function clearTouchInput() { touchOwners.clear(); touchStick = null; }
 function humanKeys() {
   if (!touchOwners.size) return held;
   return new Set([...held, ...touchOwners.keys()]);

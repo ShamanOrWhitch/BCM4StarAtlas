@@ -7,7 +7,7 @@
  * rare actions as small pills. Touch owns its own codes, merged at the input boundary.
  */
 import { useEffect, useRef, useState } from "react";
-import { pressTouch, releaseTouch } from "@/game/input";
+import { pressTouch, releaseTouch, releaseTouchStick, setTouchStick } from "@/game/input";
 
 export function isTouchDevice() {
   if (typeof window === "undefined") return false;
@@ -36,13 +36,16 @@ function useHeldCodes() {
   };
 }
 
-function Stick({ keys }: { keys: TouchStick }) {
+function Stick({ keys, analog }: { keys: TouchStick; analog: boolean }) {
   const { press, release } = useHeldCodes();
   const base = useRef<HTMLDivElement | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const active = useRef(new Set<string>());
+  const owner = useRef({});
+  useEffect(() => { const mine = owner.current; return () => releaseTouchStick(mine); }, []);
 
   const apply = (dx: number, dy: number) => {
+    if (analog) { setTouchStick(dx, dy, owner.current); return; }
     const want = new Set<string>();
     if (dx < -STICK_ON) want.add(keys.left);
     if (dx > STICK_ON) want.add(keys.right);
@@ -63,7 +66,7 @@ function Stick({ keys }: { keys: TouchStick }) {
     apply(x / STICK_R, y / STICK_R);
   };
 
-  const end = () => { setKnob({ x: 0, y: 0 }); apply(0, 0); };
+  const end = () => { setKnob({ x: 0, y: 0 }); if (analog) releaseTouchStick(owner.current); else apply(0, 0); };
 
   return (
     <div
@@ -113,6 +116,7 @@ export function TouchPad({
   lift = 0,
   row = false,
   inline = false,
+  analog = false,
 }: {
   stick: TouchStick;
   /** First is the big one (bottom right), the rest sit around it. */
@@ -126,6 +130,8 @@ export function TouchPad({
   row?: boolean;
   /** In-flow control dock (SupaFlex), not an overlay on the board. */
   inline?: boolean;
+  /** The stick gives its strength (input.ts readTouchStick) instead of pressing its keys. */
+  analog?: boolean;
 }) {
   const [main, ...rest] = buttons;
   return (
@@ -134,7 +140,7 @@ export function TouchPad({
       className={inline?"pointer-events-none relative flex items-end justify-between gap-2":"pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-end justify-between px-4"}
       style={inline?undefined:{ paddingBottom: "calc(max(14px, env(safe-area-inset-bottom)) + " + lift + "px)" }}
     >
-      <Stick keys={stick} />
+      <Stick keys={stick} analog={analog} />
       <div className="flex flex-col items-end gap-2">
         {extras.length || onTilt ? (
           <div className="flex flex-wrap justify-end gap-1.5">
