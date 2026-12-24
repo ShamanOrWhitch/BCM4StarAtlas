@@ -24,7 +24,7 @@
     const NITROGEN_RATE=CARBON_RATE/6;
     const cropRoom=s=>D.compartment(D.walkCell(s.cell.x,s.cell.y));
     const cropPower=()=>Math.max(0,Math.min(1,damage()?.electricalPower?.()??1));
-    const storedFood=(item,site)=>item.carriedBy===null&&!same(item.cell,site.cell)&&D.walkCell(item.cell.x,item.cell.y)?.room==="cargo";
+    const storedFood=(item,site)=>item.carriedBy===null&&!site.cells.some(c=>same(c,item.cell))&&D.walkCell(item.cell.x,item.cell.y)?.room==="cargo";
     const waterReserved=(a,item)=>grid.crew.some(b=>b!==a&&(transport.task(b)?.item===item||jobs.get(b.id)?.waterId===item.id));
     function safeWork(a,s,j){
       if(damage()?.crewSurvival?.(a.id)?.incapacitated){j.reason="crew-incapacitated";return false;}
@@ -42,6 +42,17 @@
     function sorted(a,cells){return cells.map(c=>({c,n:walkPath(a.cell,c,blocked)?.length??Infinity})).filter(x=>Number.isFinite(x.n)).sort((p,q)=>p.n-q.n||p.c.y-q.c.y||p.c.x-q.c.x).map(x=>x.c);}
     function approach(a,s){if(workCells(s).some(c=>same(c,a.cell)))return true;for(const c of sorted(a,workCells(s)))if(orderWalk(a,c,blocked))break;return false;}
     function inFootprint(s,cell){return s.cells.some(c=>same(c,cell));}
+    // A crop or product appears on the anchor cell. In a narrow room that cell can have no free side of
+    // its own, so take it across whichever side of the same bed or bench the crew can stand at.
+    function takeOutput(a,s,item){
+      if(transport.orderPickup(a,item))return true;
+      if(item.carriedBy!==null||!inFootprint(s,item.cell))return false;
+      if(!approach(a,s))return a.moving;
+      const side=s.cells.find(c=>adjacent(c,a.cell)&&canCross(a.cell,c));
+      if(!side)return false;
+      item.cell={x:side.x,y:side.y};
+      return transport.orderPickup(a,item);
+    }
     function occupants(s){return grid.crew.filter(a=>inFootprint(s,a.cell));}
     // A blueprint must not solidify around a crew member. Idle crew who
     // have wandered onto the footprint walk to a free nearby cell; active
@@ -87,7 +98,7 @@
       // another deck cell. Recover that physical stack before consuming
       // more ore or running another condenser cycle.
       const product=kind==="manufacture"&&items.find(i=>i.id.startsWith(s.id+":product:")&&i.carriedBy===null&&
-        (same(i.cell,s.cell)||D.walkCell(i.cell.x,i.cell.y)?.room!=="cargo")&&
+        (inFootprint(s,i.cell)||D.walkCell(i.cell.x,i.cell.y)?.room!=="cargo")&&
         !grid.crew.some(b=>b!==a&&transport.task(b)?.item===i));
       jobs.set(a.id,{site:s,kind,phase:"queued",harvestId:pending?pending.id:null,waterId:null,productId:product?.id??null,work:0});return true;
     }
@@ -136,11 +147,11 @@
         const recipe=def.recipe;
         if(j.productId){
           const item=items.find(i=>i.id===j.productId);
-          if(!item||item.carriedBy===null&&!same(item.cell,s.cell)&&D.walkCell(item.cell.x,item.cell.y)?.room==="cargo"){jobs.delete(a.id);onChange();return;}
+          if(!item||item.carriedBy===null&&!inFootprint(s,item.cell)&&D.walkCell(item.cell.x,item.cell.y)?.room==="cargo"){jobs.delete(a.id);onChange();return;}
           if(a.carrying===item){j.phase="deliver-product";if(!transport.orderDelivery(a,D.roomCell("cargo")))j.reason="supply-cell";return;}
           j.phase="fetch-product";
           if(item.carriedBy!==null||grid.crew.some(b=>b!==a&&transport.task(b)?.item===item)){j.reason="product-claimed";return;}
-          if(!transport.orderPickup(a,item))j.reason="supply-cell";return;
+          if(!takeOutput(a,s,item))j.reason="supply-cell";return;
         }
         if(!recipe.input){
           j.phase="approach-filter";
@@ -184,7 +195,7 @@
         if(storedFood(food,s)){jobs.delete(a.id);onChange();return;}
         j.phase="fetch-food";
         if(food.carriedBy!==null||grid.crew.some(b=>b!==a&&transport.task(b)?.item===food)){j.reason="product-claimed";return;}
-        if(!transport.orderPickup(a,food))j.reason="supply-cell";
+        if(!takeOutput(a,s,food))j.reason="supply-cell";
         return;
       }
       if(!s.crop){j.phase="plant";if(approach(a,s)&&safeWork(a,s,j)&&B.plant(s,"greens"))onChange();return;}
@@ -210,7 +221,7 @@
       const food=B.harvest(s);if(food){j.harvestId=food.id;onChange();transport.orderPickup(a,food);}
       else j.reason="supply-cell";
     }
-    // Owner 19.12 (H4): the rest of the crew takes work on its own. A blueprint nobody works on for
+    // Owner 19.12 (H4): the rest of the crew takes work on its own. A blueprint or hydroponic bed nobody works on for
     // ASSIST_AFTER seconds goes to the nearest idle Crew, who walks back to where they stood afterwards.
     const ASSIST_AFTER=8,abandoned=new Map(),helpers=new Map();
     const free=a=>!a.moving&&!a.carrying&&!transport.task(a)&&!jobs.has(a.id);
@@ -218,26 +229,41 @@
       return floor("scrap").filter(i=>atSite(i,s)||!grid.sites.some(o=>o.status!=="built"&&atSite(i,o))&&
         !grid.crew.some(b=>transport.task(b)?.item===i)).reduce((n,i)=>n+i.quantity,0);
     }
+    const total=type=>items.reduce((n,i)=>i.type===type?n+i.quantity:n,0);
+    const looseHarvest=s=>items.some(i=>i.type==="food"&&i.id.startsWith(s.id+":food:")&&i.carriedBy===null&&!storedFood(i,s));
+    // What an idle Crew may do here now, or null. A bed is sown only while the ship has less food
+    // than water and a spare unit stays for drinking; nobody stands beside a growing crop.
+    function openWork(s){
+      if(s.status!=="built")return scrapFor(s)>=B.CATALOG[s.type].scrap?"build":null;
+      if(s.type!=="hydro_bed")return null;
+      if(looseHarvest(s))return "crop";
+      if(!s.crop)return total("water")>=2&&total("food")<total("water")?"crop":null;
+      if(!s.crop.watered)return total("water")>=1?"crop":null;
+      return s.crop.elapsed>=B.CATALOG[s.type].growSeconds?"crop":null;
+    }
     function assist(elapsed,eligible=()=>true){
       if(!Number.isFinite(elapsed)||elapsed<=0)return null;
       for(const [id,home] of helpers){
         const a=grid.crew.find(b=>b.id===id);
         if(!a||!eligible(a)){helpers.delete(id);continue;}
+        const job=jobs.get(id);
+        if(job?.kind==="crop"&&!a.moving&&!a.carrying&&!transport.task(a)&&(job.phase==="grow"||job.reason==="missing-water"))cancel(a);
         if(!free(a))continue;
         helpers.delete(id);
         if(!same(a.cell,home)&&!grid.crew.some(b=>b!==a&&same(b.cell,home)))orderWalk(a,D.walkCell(home.x,home.y),blocked);
       }
-      const waiting=grid.sites.filter(s=>s.status!=="built"&&![...jobs.values()].some(j=>j.site===s));
+      const waiting=grid.sites.filter(s=>![...jobs.values()].some(j=>j.site===s)&&openWork(s));
       for(const id of abandoned.keys())if(!waiting.some(s=>s.id===id))abandoned.delete(id);
       for(const s of waiting){
         const idle=(abandoned.get(s.id)||0)+Math.min(1,elapsed);abandoned.set(s.id,idle);
-        if(idle<ASSIST_AFTER||!safeSite(s)||scrapFor(s)<B.CATALOG[s.type].scrap)continue;
+        if(idle<ASSIST_AFTER||!safeSite(s))continue;
         const near=grid.crew.filter(a=>free(a)&&eligible(a)&&!damage()?.crewSurvival?.(a.id)?.incapacitated&&atmosphereSafe(damage(),a.cell))
           .map(a=>({a,n:Math.min(...workCells(s).map(c=>walkPath(a.cell,c,blocked)?.length??Infinity))}))
           .filter(r=>Number.isFinite(r.n)).sort((p,q)=>p.n-q.n)[0];
         if(!near){abandoned.set(s.id,ASSIST_AFTER-1);continue;} // retry in a second, not every frame
         const home={x:near.a.cell.x,y:near.a.cell.y};
-        if(start(near.a,s,"build")){helpers.set(near.a.id,home);abandoned.delete(s.id);return {actor:near.a,site:s};}
+        const kind=openWork(s);
+        if(start(near.a,s,kind)){helpers.set(near.a.id,home);abandoned.delete(s.id);return {actor:near.a,site:s,kind};}
       }
       return null;
     }

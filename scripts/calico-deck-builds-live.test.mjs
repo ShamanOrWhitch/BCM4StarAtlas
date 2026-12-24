@@ -441,3 +441,35 @@ test("H4: nobody is sent to a blueprint without enough scrap",()=>{
   for(let i=0;i<900;i++){f.step();assert.equal(l.assist(1/30),null);}
   assert.equal(l.siteJob(s),null);
 });
+
+test("H4: an idle Crew sows, waters, leaves the growing bed and returns to harvest",()=>{
+  const f=fixture(),{a,actors,items,l,t,grid}=f,helper=actors[1],home={x:helper.cell.x,y:helper.cell.y};
+  const s=l.place(a,"hydro_bed",D.walkCell(7,11));f.until(()=>s.status==="built");
+  for(let i=items.length-1;i>=0;i--)if(["food","water"].includes(items[i].type))items.splice(i,1);
+  items.push(I.createItem({id:"w",type:"water",quantity:2,cell:{x:6,y:17}}));
+  const only=c=>c!==a,run=(n,done)=>{for(let i=0;i<n&&!done();i++){f.step();l.assist(1/30,only);}return done();};
+  assert.ok(run(7200,()=>s.crop?.watered),"sown and watered without an order");
+  assert.ok(run(900,()=>!l.job(helper)),"the helper does not stand by the growing crop");assert.ok(s.crop.elapsed<30);
+  assert.ok(run(7200,()=>s.harvestCount===1&&!l.job(helper)&&t.stock().food===1),"harvest is stored");
+  // One food, one water left: the drinking reserve is not turned into another crop.
+  for(let i=0;i<3600;i++){f.step();l.assist(1/30,only);}
+  assert.equal(s.crop,null);assert.equal(t.stock().water,1);assert.equal(l.job(a),null);
+  assert.deepEqual({x:helper.cell.x,y:helper.cell.y},home);assert.equal(helper.carrying,null);
+});
+
+test("H4: a harvest is lifted from the open side when the anchor cell has no free neighbour",()=>{
+  const cell=D.walkCell(7,11),anchorSide=c=>Math.abs(c.x-cell.x)+Math.abs(c.y-cell.y)===1&&!(c.x===cell.x+1&&c.y===cell.y);
+  const f=fixture(),{a,l,t,items,grid}=f,s=l.place(a,"hydro_bed",cell);f.until(()=>s.status==="built");
+  // Racks close every side of the anchor; only the second cell of the bed stays reachable.
+  let closed=0;
+  for(const c of D.WALK_CELLS.filter(anchorSide)){
+    if(f.actors.some(p=>p.cell.x===c.x&&p.cell.y===c.y)){const away=grid.cells.find(n=>n.x===cell.x+2&&n.y===cell.y)||grid.cells.find(n=>n.room&&Math.abs(n.x-cell.x-1)+Math.abs(n.y-cell.y)===1&&n.y!==cell.y);f.actors.find(p=>p.cell.x===c.x&&p.cell.y===c.y).cell=away;}
+    grid.sites.push({id:"rack:"+c.x+","+c.y,type:"rack",cell:{x:c.x,y:c.y},cells:[{x:c.x,y:c.y}],status:"built",progress:4,crop:null,harvestCount:0});closed++;
+  }
+  assert.ok(closed>0);
+  s.crop={seed:"greens",watered:true,elapsed:B.CATALOG.hydro_bed.growSeconds};
+  const food=t.stock().food;assert.ok(l.activate(a,s));
+  f.until(()=>!l.job(a));
+  const crate=items.find(i=>i.id===s.id+":food:1");
+  assert.equal(crate.carriedBy,null);assert.equal(D.walkCell(crate.cell.x,crate.cell.y).room,"cargo");assert.equal(t.stock().food,food+1);
+});
