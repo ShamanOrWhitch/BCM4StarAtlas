@@ -1355,6 +1355,46 @@
         const f=g.createRadialGradient(64,58,30,64,58,92);f.addColorStop(0,"rgba(3,7,11,0)");f.addColorStop(1,"rgba(3,7,11,.82)");
         g.fillStyle=f;g.fillRect(0,0,128,128);
       });
+      // Pipes along the cut (hold-ref-cutaway.webp): two mains under the ceiling run through every room, and each room takes
+      // its own drops from them, down its walls. One flat mesh a room; the picture across a pipe makes it round.
+      const pipeMap=lightMap(g=>{
+        const f=g.createLinearGradient(0,0,0,128);
+        for(const [at,v] of [[0,40],[.16,120],[.34,255],[.5,185],[.8,85],[1,28]])f.addColorStop(at,"rgb("+v+","+v+","+v+")");
+        g.fillStyle=f;g.fillRect(0,0,128,128);
+      });
+      const PIPES={bridge:[[.12,.035,0x5f9fc4]],medbay:[[.14,.05,0x5fb3a8],[.3,.03,0xc4d4d8]],turret:[[.14,.05,0xb98a3e]],
+        workshop:[[.14,.06,0xb5703c],[.32,.04,0x7f8d96]],power:[[.16,.085,0xa84632],[.38,.055,0xb5703c]],cargo:[[.12,.045,0x7f8d96]],corridor:[]};
+      const roomPipes=(room,x0,x1)=>{
+        const pos=[],uv=[],col=[],c=new THREE.Color();let layer=0;   // crossing pipes lie one before another, or they flicker
+        const strip=(pts,r,color,flip=false)=>{   // flip: the pipe runs right to left, its light side stays on top
+          c.setHex(color);
+          const rail=pts.map((p,i)=>{
+            const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],n=Math.hypot(dx,dy)||1;
+            return [p[0]-dy/n*r,p[1]+dx/n*r,p[0]+dy/n*r,p[1]-dx/n*r];
+          });
+          for(let i=1;i<rail.length;i++){
+            const a=rail[i-1],b=rail[i];
+            for(const [x,y,v] of [[a[0],a[1],1],[a[2],a[3],0],[b[2],b[3],0],[a[0],a[1],1],[b[2],b[3],0],[b[0],b[1],1]]){pos.push(x,y,layer);uv.push(.5,flip?1-v:v);col.push(c.r,c.g,c.b);}
+          }
+        };
+        const upper=ceil-.34,lower=ceil-.49,joint=(x,y,r,color,across)=>strip(across?[[x-.035,y],[x+.035,y]]:[[x,y+.035],[x,y-.035]],r*1.5,color);
+        strip([[x0,upper],[x1,upper]],.055,0x7f8d96);strip([[x0,lower],[x1,lower]],.035,room==="power"?0xa84632:0x8f6a45);
+        layer=.003;
+        const runs=Math.max(1,Math.round((x1-x0)/1.1));
+        for(let i=0;i<runs;i++){const x=x0+(x1-x0)*(i+.5)/runs;joint(x,upper,.055,0x4c5962,true);joint(x,lower,.035,0x4c5962,true);}
+        // A drop leaves the main through a bend and goes down behind the furniture to the floor, on both walls of the room.
+        for(const [inset,r,color] of PIPES[room]||[])for(const [wall,way] of [[x0,1],[x1,-1]]){
+          const x=wall+way*inset,bend=r*2.2;layer=inset<.2?.005:.007;const pts=[[x+way*(bend+.22),lower]];
+          for(let i=0;i<=5;i++){const a=i/5*Math.PI/2;pts.push([x+way*bend*(1-Math.sin(a)),lower-bend*(1-Math.cos(a))]);}
+          pts.push([x,floor+.3]);strip(pts,r,color,way>0);layer=.01;
+          joint(x+way*(bend+.2),lower,r,0x4c5962,true);
+          for(const y of [ceil-1.25,floor+.75,floor+.34])joint(x,y,r,0x4c5962,false);
+        }
+        const geo=new THREE.BufferGeometry();
+        geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));geo.setAttribute("color",new THREE.Float32BufferAttribute(col,3));
+        const mat=new THREE.MeshBasicMaterial({map:pipeMap,vertexColors:true,side:THREE.DoubleSide});mat.userData.base=new THREE.Color(0xffffff);
+        const mesh=new THREE.Mesh(geo,mat);mesh.position.z=.245;mesh.name="hold-pipes:"+room;return mesh;
+      };
       const roomLights=[],WHITE=new THREE.Color(0xffffff),EMERGENCY=new THREE.Color(0xff2a1c),FIRELIGHT=new THREE.Color(0xff7a2a);
       function dressSide(){
         const D=window.BCMCalicoDeckCore,side=holdSide();if(!D||!side)return;
@@ -1372,7 +1412,8 @@
           holder.position.set(x,ceil-.1,.27);sideGroup.add(holder);
           const bulb=new THREE.Mesh(new THREE.PlaneGeometry(lampW,.055),new THREE.MeshBasicMaterial({color:0xffffff}));
           bulb.position.set(x,ceil-.13,.275);bulb.name="hold-lamp:"+seg.room;sideGroup.add(bulb);
-          roomLights.push({x,wall:wall.material,strip:strip.material,pool:pool.material,bulb:bulb.material,tint:new THREE.Color(tint[seg.room]||tint.corridor),gain:seg.room==="corridor"?.22:.42});
+          const pipes=roomPipes(seg.room,x0,x1);sideGroup.add(pipes);
+          roomLights.push({x,pipes:pipes.material,wall:wall.material,strip:strip.material,pool:pool.material,bulb:bulb.material,tint:new THREE.Color(tint[seg.room]||tint.corridor),gain:seg.room==="corridor"?.22:.42});
           // Room edges: a dark frame, so rooms read as rooms and the corridor as a passage between them.
           for(const ex of [x0,x1]){const post=new THREE.Mesh(new THREE.PlaneGeometry(.06,2.3),new THREE.MeshBasicMaterial({color:0x0c1319}));post.position.set(ex,-.05,.24);sideGroup.add(post);}
         }
@@ -1389,7 +1430,7 @@
         for(const l of roomLights){
           const s=D?.lampState?.(roomAt(l.x),now*.001)||{main:1,emergency:0,fire:0},glow=Math.max(s.main,s.emergency*.45);
           const shade=Math.min(1,.14+.82*s.main+.08*s.emergency+.3*s.fire);
-          for(const m of [l.wall,l.strip])m.color.copy(m.userData.base).multiplyScalar(shade);
+          for(const m of [l.wall,l.strip,l.pipes])m.color.copy(m.userData.base).multiplyScalar(shade);
           l.pool.color.copy(s.main>0?l.tint:EMERGENCY).lerp(FIRELIGHT,s.fire*.8);
           l.pool.opacity=l.gain*Math.min(1.4,glow+s.fire*.7);
           if(s.main>0)l.bulb.color.copy(l.tint).lerp(WHITE,.55).multiplyScalar(.25+.75*s.main);

@@ -75,3 +75,17 @@ test("a weak bus makes the lamp unsteady, a healthy one keeps it steady",async()
  const {D}=await hold(),range=c=>{D.part("engine").condition=c;const v=Array.from({length:80},(_,i)=>D.lampState(0,i*.1).main);return Math.max(...v)-Math.min(...v);};
  D.ship().rooms.forEach(r=>{r.water=0;});assert.equal(range(100),0);assert.ok(range(8)>.1);assert.equal(range(0),0);
 });
+// IDEA-150, hold-ref-cutaway.webp: pipes run through every room of the cut, inside the room, and go dark with it.
+test("every room of the cut has pipes, they stay inside the room and go dark with the ship",async()=>{
+ const h=await hold(),deck=h.w.BCMCalicoDeckCore,group=h.w._scene.getObjectByName("hold-side"),pipes=group.children.filter(o=>o.name.startsWith("hold-pipes:"));
+ const segs=Object.values(deck.HOLD_SIDES).find(list=>list.every((s,i)=>pipes[i]?.name==="hold-pipes:"+s.room));
+ assert.ok(segs,pipes.map(p=>p.name).join());assert.equal(pipes.length,segs.length);
+ pipes.forEach((p,i)=>{
+  const v=p.geometry.attributes.position,b=new h.w.THREE.Box3().setFromBufferAttribute(v),x0=deck.holdY(segs[i].y0),x1=deck.holdY(segs[i].y1);
+  assert.ok(Array.from(v.array).every(Number.isFinite),p.name);assert.ok(b.min.x>=x0-1e-4&&b.max.x<=x1+1e-4,p.name+" leaves its room");
+  assert.ok(b.max.y<1.55-.13-.0275&&b.min.y>-1.85,p.name+" covers the lamp or the floor");
+  assert.equal(b.min.y<-1,segs[i].room!=="corridor",p.name+" drops");
+ });
+ h.D.setPartySource(()=>[]);const c=()=>pipes[0].material.color.r,set=async v=>{for(let i=0;i<4;i++){h.D.part("engine").condition=v;h.D.ship().rooms.forEach(r=>{r.fire=0;r.water=0;});await h.frames(1);}};
+ await set(100);const lit=c();await set(0);assert.ok(c()<lit*.4,"the pipes shine in the dark");
+});
