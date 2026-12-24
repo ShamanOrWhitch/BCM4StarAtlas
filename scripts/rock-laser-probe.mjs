@@ -273,6 +273,26 @@ try {
     const ax = [p.bAt.x - p.aAt.x, p.bAt.y - p.aAt.y, p.bAt.z - p.aAt.z], len = Math.hypot(...ax);
     return ((s.x - p.aAt.x) * ax[0] + (s.y - p.aAt.y) * ax[1] + (s.z - p.aAt.z) * ax[2]) / len >= d;
   }, [plug, d], { timeout: 180000, polling: 100 }).then(() => true, () => false);
+  // A held key repeats, as on a real keyboard. The game drops held flight keys when the pointer lock or the focus is
+  // lost: a pilot's next repeat brings the thrust back, one keydown would leave the ship to drift in the ring's pull.
+  await page.evaluate(() => {
+    window.__qaInputDrops = [];
+    const note = (type) => window.__qaInputDrops.push({ type, at: Math.round(performance.now()) });
+    document.addEventListener("pointerlockchange", () => { if (!document.pointerLockElement) note("pointer lock lost"); });
+    window.addEventListener("blur", () => note("window blur"));
+  });
+  const holdForward = async () => {
+    await page.keyboard.down("KeyW");
+    let held = true;
+    const repeating = (async () => {
+      while (held) {
+        await new Promise((r) => setTimeout(r, 250));
+        if (held) await page.keyboard.down("KeyW");
+      }
+    })();
+    repeating.catch(() => {});
+    return async () => { held = false; await repeating; await page.keyboard.up("KeyW"); };
+  };
   // Blocked: from 0.6 m, thrust takes the ship to 1.4 m (the heap's face is 2.6 m out, minus the hull), then four times
   // as long again (3.2 m more at that pace, and it is still speeding up) does not take it past the heap's middle (3.4).
   await standBefore();
@@ -281,16 +301,17 @@ try {
   await standBefore(0.6);
   await page.waitForTimeout(300);
   const t0 = Date.now();
-  await page.keyboard.down("KeyW");
+  const releaseAtHeap = await holdForward();
   const reached = await alongAtLeast(1.4);
   const toHeap = Date.now() - t0;
   await page.waitForTimeout(Math.max(3000, toHeap * 4));
-  await page.keyboard.up("KeyW");
+  await releaseAtHeap();
   const blocked = await along();
   report.maze.blockedAt = Math.round(blocked * 100) / 100;
   report.maze.toHeapMs = toHeap;
+  report.maze.inputDrops = await page.evaluate(() => window.__qaInputDrops);
   await page.screenshot({ path: resolve(out, "4b-maze-against-heap.png") });
-  check("the heap blocks the passage: thrust takes the ship to it, not past it", reached && blocked < 3.4, { reached, at: report.maze.blockedAt, toHeapMs: toHeap });
+  check("the heap blocks the passage: thrust takes the ship to it, not past it", reached && blocked < 3.4, { reached, at: report.maze.blockedAt, toHeapMs: toHeap, inputDrops: report.maze.inputDrops });
   await standBefore();
   await page.waitForTimeout(300);
   await page.evaluate(() => { window.__qaNotices = []; });
@@ -315,9 +336,9 @@ try {
     { notices: report.maze.notices, line: report.maze.line, heapLeft });
   await standBefore(1.0);
   await page.waitForTimeout(300);
-  await page.keyboard.down("KeyW");
+  const releaseThrough = await holdForward();
   const through = await alongAtLeast(4.6);
-  await page.keyboard.up("KeyW");
+  await releaseThrough();
   report.maze.throughAt = Math.round((await along()) * 100) / 100;
   check("the passage is open: thrust takes the ship into the next cell", through, report.maze.throughAt);
   check("no page errors", !report.errors.length, report.errors);
@@ -327,6 +348,6 @@ try {
 } finally {
   await browser.close();
   await writeFile(resolve(out, "report.json"), JSON.stringify(report, null, 2));
-  console.log(JSON.stringify({ status: report.status, failure: report.failure, target: report.target, checks: report.checks.map((c) => (c.ok ? "ok " : "FAIL ") + c.name) }, null, 2));
+  console.log(JSON.stringify({ status: report.status, failure: report.failure, target: report.target, inputDrops: report.maze && report.maze.inputDrops, checks: report.checks.map((c) => (c.ok ? "ok " : "FAIL ") + c.name) }, null, 2));
   if (report.status !== "PASS") process.exitCode = 1;
 }
