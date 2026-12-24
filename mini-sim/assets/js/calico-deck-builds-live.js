@@ -259,9 +259,14 @@
     // ASSIST_AFTER seconds goes to the nearest idle Crew, who walks back to where they stood afterwards.
     const ASSIST_AFTER=8,abandoned=new Map(),helpers=new Map();
     const free=a=>!a.moving&&!a.carrying&&!transport.task(a)&&!jobs.has(a.id);
+    // Scrap a site can count on: on its anchor, free on the deck, or already claimed or carried by its own builder.
     function scrapFor(s){
-      return floor("scrap").filter(i=>atSite(i,s)||!grid.sites.some(o=>o.status!=="built"&&atSite(i,o))&&
-        !grid.crew.some(b=>transport.task(b)?.item===i)).reduce((n,i)=>n+i.quantity,0);
+      return items.filter(i=>{
+        if(i.type!=="scrap")return false;
+        const holder=grid.crew.find(b=>b.carrying===i||transport.task(b)?.item===i);
+        if(holder){const j=jobs.get(holder.id);return j?.kind==="build"&&j.site===s;}
+        return i.carriedBy===null&&(atSite(i,s)||!grid.sites.some(o=>o.status!=="built"&&atSite(i,o)));
+      }).reduce((n,i)=>n+i.quantity,0);
     }
     const total=type=>items.reduce((n,i)=>i.type===type?n+i.quantity:n,0);
     const looseHarvest=s=>items.some(i=>i.type==="food"&&i.id.startsWith(s.id+":food:")&&i.carriedBy===null&&!storedFood(i,s));

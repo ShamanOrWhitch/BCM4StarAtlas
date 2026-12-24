@@ -558,6 +558,18 @@ test("H4: with nothing to build an idle Crew studies ore; the bench gets faster,
   assert.ok(l.activate(a,bench));let worked=0;f.until(()=>!l.job(a),()=>{if(l.job(a)?.phase==="manufacture")worked++;});
   assert.ok(worked<=5*30+2,"a studied bench needs five seconds: "+worked/30);assert.equal(t.stock().ore,before.ore-1);
 });
+test("H4: scrap already on its way to a blueprint counts; the last ore is not refined for it",()=>{
+  const f=fixture(),{a,actors,items,l,t,grid}=f,bench=built(f,"workbench",D.walkCell(7,11)),builder=actors[1];
+  keep(items,"ore",0);keep(items,"scrap",0);
+  const cell=D.WALK_CELLS.find(c=>c.room==="bridge"&&!c.door&&!actors.some(p=>p.cell===c)&&B.canPlace(grid,items,"rack",c));
+  const rack=B.placeBlueprint(grid,items,"rack",cell);assert.ok(rack);
+  items.push(I.createItem({id:"way-scrap",type:"scrap",quantity:2,cell:{x:5,y:17}}),I.createItem({id:"way-ore",type:"ore",quantity:1,cell:{x:6,y:17}}));
+  const made=bench.harvestCount;assert.ok(l.activate(builder,rack));let hauling=0;
+  // The bench is watched all the while: the scrap in the builder's hands is not missing scrap.
+  for(let i=0;i<9000&&rack.status!=="built";i++){f.step();l.assist(1/30);if(builder.carrying?.type==="scrap")hauling++;
+    assert.notEqual(l.siteJob(bench)?.kind,"manufacture","ore refined while scrap is on its way");}
+  assert.equal(rack.status,"built");assert.ok(hauling>0);assert.equal(bench.harvestCount,made);assert.equal(t.stock().ore,1);
+});
 test("H4: the player's order at the bench replaces a study",()=>{
   const f=fixture(),{a,actors,items,l}=f,bench=built(f,"workbench",D.walkCell(7,11)),helper=actors[1];
   keep(items,"ore",0);items.push(I.createItem({id:"order-ore",type:"ore",quantity:1,cell:{x:6,y:17}}));
