@@ -284,17 +284,20 @@
       return null;
     }
     // A watchkeeper (pilot, navigator) left away from the console walks back to it after the same wait.
-    // Returns the cell once, when the walk begins.
+    // Returns the cell once, when the walk begins. With station.roomy the whole room is the post: Crew inside it
+    // stay where they are, and one who left goes to the station or, if its sides are taken, to a free cell there.
     const offWatch=new Map();
     function keepWatch(elapsed,a,station,eligible=true){
-      const seat=c=>c.room===station.room&&adjacent(c,station);
+      const beside=c=>c.room===station.room&&adjacent(c,station);
+      const seat=station.roomy?c=>c.room===station.room&&!c.door:beside;
       if(!Number.isFinite(elapsed)||elapsed<=0)return null;
       if(!eligible||!grid.crew.includes(a)||!free(a)||seat(a.cell)||damage()?.crewSurvival?.(a.id)?.incapacitated){offWatch.delete(a.id);return null;}
       const away=(offWatch.get(a.id)||0)+Math.min(1,elapsed);offWatch.set(a.id,away);
       if(away<ASSIST_AFTER)return null;
-      const target=sorted(a,grid.cells.filter(c=>seat(c)&&!blocked(c)&&atmosphereSafe(damage(),c)&&
+      const seats=sorted(a,grid.cells.filter(c=>seat(c)&&!blocked(c)&&atmosphereSafe(damage(),c)&&
         !items.some(i=>i.carriedBy===null&&same(i.cell,c))&&
-        !grid.crew.some(b=>b!==a&&(same(b.cell,c)||b.path?.some(p=>same(p,c))))))[0];
+        !grid.crew.some(b=>b!==a&&(same(b.cell,c)||b.path?.some(p=>same(p,c))))));
+      const target=seats.find(beside)??seats[0];
       if(!target||!orderWalk(a,target,blocked)){offWatch.set(a.id,ASSIST_AFTER-1);return null;} // retry in a second
       offWatch.delete(a.id);return target;
     }

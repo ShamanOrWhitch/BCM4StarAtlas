@@ -1405,6 +1405,8 @@
       };
       cargoViews.sync(items);
       const models=new Map();
+      const WATCH_POSTS={pilot:{system:"helm",to:"к штурвалу"},navigator:{system:"radar",to:"к радару"},
+        medical:{system:"pump",to:"в лазарет",roomy:true},rig:{system:"engine",to:"к реактору",roomy:true},weapons:{system:"gun",to:"к турели",roomy:true}};
       const crewTitle=id=>{
         const title=models.get(id)?.label.textContent;if(!title)return id;
         const twin=[...models].some(([other,m])=>other!==id&&m.label.textContent===title),number=/-(\d+)$/.exec(id)?.[1];
@@ -2511,15 +2513,15 @@
           repairOrder?.actor!==a&&evaApproach?.actor!==a&&eva?.actor!==a&&!damage?.isCrewSurvivalClaimed?.(a.id)&&
           (!session.started()||session.job(a.id)?.auto===true));
         if(helper)status.textContent=crewTitle(helper.actor.id)+" → "+buildNames[helper.site.type]+({crop:" · ухаживает сам",manufacture:" · работает сам"}[helper.kind]||" · строит сам");
-        // The pilot and navigator return to their consoles when no player leads them. An explicit order to
+        // The crew returns to its posts when no player leads it: pilot and navigator to their consoles, the others to their rooms. An explicit order to
         // another room (duty) keeps them there; the helm itself switches the pilot's schematic job to manual.
-        if(session.shipId==="calico-evac")for(const [post,system] of [["pilot","helm"],["navigator","radar"]]){
-          const a=actors.find(a=>roster[a.index]?.post===post),station=props.find(p=>p.system===system);if(!a||!station)continue;
+        if(session.shipId==="calico-evac")for(const a of actors){
+          const post=roster[a.index]?.post,watch=WATCH_POSTS[post],station=watch&&props.find(p=>p.system===watch.system);if(!station)continue;
           const job=session.job(a.id);
           const onDuty=!selected.includes(a.id)&&!a.restingBunk&&repairOrder?.actor!==a&&evaApproach?.actor!==a&&eva?.actor!==a&&
-            !session.emergency(a.id)&&!session.rescue(a.id)&&!damage?.isCrewSurvivalClaimed?.(a.id)&&job?.task==="duty"&&job.duty==="bridge";
-          if(construction.keepWatch(elapsed,a,{x:station.x,y:station.y,room:"bridge"},onDuty))
-            status.textContent=crewTitle(a.id)+(system==="helm"?" → к штурвалу":" → к радару");
+            !session.emergency(a.id)&&!session.rescue(a.id)&&!damage?.isCrewSurvivalClaimed?.(a.id)&&job?.task==="duty"&&job.duty===station.room;
+          if(construction.keepWatch(elapsed,a,{x:station.x,y:station.y,room:station.room,roomy:!!watch.roomy},onDuty))
+            status.textContent=crewTitle(a.id)+" → "+watch.to;
         }
         if(evaApproach&&!evaApproach.actor.moving){const {actor,cell}=evaApproach;evaApproach=null;if(cellEqual(actor.cell,cell))enterEva(actor,cell);}
         const evaHero=actors.find(a=>a.id===selected[0]),hatchCell=airlockCell(evaHero);

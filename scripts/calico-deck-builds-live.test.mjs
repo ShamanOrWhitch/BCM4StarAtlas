@@ -516,6 +516,18 @@ test("H4: the player's order takes the bench from a helper, but not goods alread
   const y=setup();y.until(()=>y.helper.carrying===y.product);
   assert.equal(y.l.activate(y.a,y.bench),false);assert.equal(y.helper.carrying,y.product);assert.ok(y.l.job(y.helper));
 });
+test("H4: other posts own a room: Crew inside stays, Crew outside returns beside the station or to a free cell",()=>{
+  const f=fixture(),{actors,items,l,grid}=f,medic=actors[1],near=(c,s)=>Math.abs(c.x-s.x)+Math.abs(c.y-s.y)===1;
+  const room=grid.cells.filter(c=>c.room==="medbay"&&!c.door&&!grid.isBlocked(c));
+  const station={...room.find(s=>room.some(c=>near(c,s))&&room.some(c=>!near(c,s)&&!(c.x===s.x&&c.y===s.y))&&!near(medic.cell,s)),room:"medbay",roomy:true};
+  const run=(n,eligible=true)=>{let sent=0;for(let i=0;i<n;i++){f.step();if(l.keepWatch(1/30,medic,station,eligible))sent++;}return sent;};
+  const put=c=>{medic.cell=c;medic.x=c.x;medic.y=c.y;},away=D.roomCell("cargo");
+  assert.equal(run(600),0,"already on post");
+  put(away);assert.equal(run(600,false),0,"a led or ordered Crew stays");assert.equal(medic.cell,away);
+  assert.equal(run(1800),1);assert.ok(near(medic.cell,station)&&!medic.moving);assert.equal(medic.cell.room,"medbay");
+  put(away);items.push(...room.filter(c=>near(c,station)).map((c,i)=>I.createItem({id:"side-"+i,type:"scrap",quantity:1,cell:{x:c.x,y:c.y}})));
+  assert.equal(run(1800),1);assert.equal(medic.cell.room,"medbay");assert.ok(!near(medic.cell,station)&&!medic.cell.door);
+});
 test("H4: the watch walks back to the console, but not under a player, an order or a blocked seat",()=>{
   const f=fixture(),{actors,items,l,grid}=f,pilot=actors[1],bridge=grid.cells.filter(c=>c.room==="bridge"&&!c.door&&!grid.isBlocked(c));
   const near=(c,s)=>Math.abs(c.x-s.x)+Math.abs(c.y-s.y)===1;
