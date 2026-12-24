@@ -25,8 +25,12 @@ function bus(harness) {
   };
 }
 
+// 20 frames a second in the tunnel: these tests check the shield and the
+// controls, and one drawn tunnel frame costs 60-200 ms of real time.
+const TUBE_STEP = 50;
+
 function startWarp() {
-  const h = createHarness({ strict: true });
+  const h = createHarness({ strict: true, record: false });
   const fire = bus(h);
   // Прилёт на астероид: из него карта открывается (ревизия 35) — как в бою.
   h.sandbox.BCMDeepSpaceWarpForceArrival({ id: "fable", name: "Fable", x: -39, y: 31 });
@@ -35,7 +39,7 @@ function startWarp() {
   h.selectTarget("coord--41-31");
   h.pump(0.3);
   h.start();
-  h.pump(1.5);
+  h.pump(1.5, TUBE_STEP);
   return { h, fire };
 }
 
@@ -64,7 +68,7 @@ test("рев. 39: попадание астероида снимает щит и
   assert.equal(shields(h), 75, "двойное событие в один кадр не должно бить дважды: " + shields(h));
 
   // Через полсекунды — снова бьёт.
-  h.pump(0.5);
+  h.pump(0.5, TUBE_STEP);
   fire("bcm:warp:asteroid-hit", {});
   assert.equal(shields(h), 50, "второе попадание через 0.5 с: " + shields(h));
 });
@@ -73,7 +77,7 @@ test("рев. 39: четыре камня — щит слетел и перех�
   const { h, fire } = startWarp();
   for (let i = 0; i < 4; i += 1) {
     fire("bcm:warp:asteroid-hit", {});
-    h.pump(0.5);
+    h.pump(0.5, TUBE_STEP);
   }
   assert.equal(shields(h), 0, "щит должен дойти до нуля: " + shields(h));
   assert.equal(mode(h), "result", "при нуле щита переход прерывается: " + mode(h));
@@ -85,7 +89,7 @@ test("рев. 39: четыре камня — щит слетел и перех�
 });
 
 test("рев. 39: вне перехода событие камня ничего не снимает", () => {
-  const h = createHarness({ strict: true });
+  const h = createHarness({ strict: true, record: false });
   const fire = bus(h);
   fire("bcm:warp:asteroid-hit", {});
   assert.notEqual(mode(h), "tube");

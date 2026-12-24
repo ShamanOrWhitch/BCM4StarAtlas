@@ -55,7 +55,9 @@ export function createHarness(options = {}) {
           }
           if (options.record !== false) {
             seen.ops.push([key, args.slice(0, 6)]);
-            if (seen.ops.length > 4000) seen.ops.splice(0, seen.ops.length - 4000);
+            // Trim in batches: a tunnel frame draws 5000+ operations, and shifting
+            // the whole log on each of them made a frame last most of a second.
+            if (seen.ops.length > 8000) seen.ops.splice(0, seen.ops.length - 4000);
           }
           if (faultSwitch.on && faultSpec.op && key === faultSpec.op) {
             seen.drawFaults += 1;
