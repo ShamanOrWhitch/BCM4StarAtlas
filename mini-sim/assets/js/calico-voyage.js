@@ -1314,7 +1314,8 @@
       }
       const rackAt=c=>grid.sites.find(s=>s.type==="rack"&&s.status==="built"&&s.cell.x===c.x&&s.cell.y===c.y);
       if(!transport)transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c),storage:c=>!!rackAt(c),damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId),onHatch:({index,open,pressure})=>{status.textContent="Переборка "+(index+1)+(open?" открыта":" закрыта")+(open&&pressure>25?" · ДЕКОМПРЕССИЯ "+Math.round(pressure)+" kPa":"");},onDuct:({index,open,pressure})=>{status.textContent="Клапан "+(index+1)+(open?" открыт":" закрыт")+(open?" · ΔP "+Math.round(pressure)+" kPa":"");},onDuctFan:({index,direction,power})=>{status.textContent="Вентилятор "+(index+1)+" · "+(direction===0?"стоп":(direction>0?"к корме":"к носу")+(power?" · "+Math.round(power*100)+"%":" · нет тяги"));},onDuctFilter:({index,enabled,load,capacity,operating,removed})=>{status.textContent="Фильтр газа и дыма "+(index+1)+" · "+(removed?"Сброс за борт · CO₂ сохранён":enabled?(operating?"очистка":"ожидание / насыщен"):"обход")+" · "+Math.round(load/capacity*100)+"% заполнения";},anchored:c=>grid.sites.some(s=>s.cells.some(p=>p.x===c.x&&p.y===c.y))});
-      if(!construction)construction=live.createConstruction(grid,items,transport,saveItems,{damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId)});
+      if(!construction)construction=live.createConstruction(grid,items,transport,saveItems,{damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId),
+        meals:{wanted:()=>session.larderShort?.()===true,add:a=>{if(session.addMeal())status.textContent=crewTitle(a.id)+" · порция готова · еда в кладовой: "+session.supplies().food;showStock();}}});
       function showStock(){
         const text=Object.entries(transport.stock()).map(([k,n])=>names[k]+": "+n).join(" · ");if(inventory.textContent!==text)inventory.textContent=text;
       }
@@ -2512,7 +2513,7 @@
         const helper=construction.assist(elapsed,a=>!selected.includes(a.id)&&!a.restingBunk&&!["pilot","navigator"].includes(roster[a.index]?.post)&&
           repairOrder?.actor!==a&&evaApproach?.actor!==a&&eva?.actor!==a&&!damage?.isCrewSurvivalClaimed?.(a.id)&&
           (!session.started()||session.job(a.id)?.auto===true));
-        if(helper)status.textContent=crewTitle(helper.actor.id)+" → "+buildNames[helper.site.type]+({crop:" · ухаживает сам",manufacture:" · работает сам",study:" · исследует руду"}[helper.kind]||" · строит сам");
+        if(helper)status.textContent=crewTitle(helper.actor.id)+" → "+(helper.kind==="cook"?"трюм · готовит еду":buildNames[helper.site.type]+({crop:" · ухаживает сам",manufacture:" · работает сам",study:" · исследует руду"}[helper.kind]||" · строит сам"));
         // The crew returns to its posts when no player leads it: pilot and navigator to their consoles, the others to their rooms. An explicit order to
         // another room (duty) keeps them there; the helm itself switches the pilot's schematic job to manual.
         if(session.shipId==="calico-evac")for(const a of actors){
@@ -2553,7 +2554,7 @@
           const rig=window.BCMCrewRig;m.stride+=(Number(actor.moving)-m.stride)*Math.min(1,dt*12);
           if(rig){m.phase=rig.stepPhase(m.phase,dt,m.profile,Number(actor.moving));voyagePoseJoints(m.joints,rig.walkPose(m.phase,m.profile),m.stride);}
           if(actor.carrying)for(const j of m.joints){if(j.kind==="upper_arm")j.node.rotation.x=j.rest-.55;if(j.kind==="forearm")j.node.rotation.x=j.rest-.75;}
-          else if(construction.job(actor)?.phase==="build"&&!actor.moving)for(const j of m.joints){if(j.kind==="upper_arm"||j.kind==="forearm")j.node.rotation.x=j.rest-.6+Math.sin(now*.012)*.28;}
+          else if(["build","cook"].includes(construction.job(actor)?.phase)&&!actor.moving)for(const j of m.joints){if(j.kind==="upper_arm"||j.kind==="forearm")j.node.rotation.x=j.rest-.6+Math.sin(now*.012)*.28;}
         }
         for(const [i,r] of rings.entries()){const a=actors.find(a=>a.id===selected[i]);r.visible=!!a;if(a){r.position.copy(eva?.actor===a?evaPosition():pos(a.x,a.y));r.position.y+=.04;}}
         if(repairOrder&&!repairOrder.actor.moving){

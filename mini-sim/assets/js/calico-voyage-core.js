@@ -595,6 +595,8 @@
       needs(id)[kind==="food"?"satiety":"water"]<100;
     const reachable=(at,to,damage)=>at===to||nextNode(at,to,damage)!==at;
     const freeRations=(kind,except)=>supplies[kind]-Object.entries(jobs).filter(([id,j])=>id!==except&&j.task===kind).length-(kind==="water"&&production&&!production.loaded?1:0);
+    // The larder is short below half of its starting rations; meals cooked on the deck fill it up to there.
+    const larderShort=()=>started&&voyage.hull>0&&supplies.food*2<initialSupplies;
     function canUseSupply(id,kind,damage){
       const m=voyage.crew[id],job=jobs[id];
       return hasSupplyNeed(id,kind)&&!!m&&job.task==="duty"&&freeRations(kind,id)>0&&
@@ -928,7 +930,8 @@
       tick(options) { if (!started) return voyage; advanceTick(options); save(); return voyage; },
       needs,
       supplies:()=>({...supplies,capacity:supplyCapacity}),
-      canUseSupply,canBuySupply,
+      canUseSupply,canBuySupply,larderShort,
+      addMeal(){if(!larderShort())return false;supplies.food++;save();return true;},
       workshopStock:()=>{const taken=workshopStock.wrecks[sectorKey(voyage.sector)]??0;return{...workshopStock,wrecks:{...workshopStock.wrecks},capacity:supplyCapacity,wreckLayer:WRECK_LAYERS[taken]??null};},
       canBuyScrap,canSalvageScrap,canPhysicalSalvage,canCraftFilter,canInstallFilter,
       installFilter(options){

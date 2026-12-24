@@ -518,3 +518,13 @@ test("R7 layers: a wreck strips fittings, systems, then hull plates over three v
   assert.equal(reload.workshopStock().wreckLayer,null,"stripped wreck survives reload");
   assert.equal(reload.salvageScrap(powered),false);
 });
+
+test("a cooked meal adds one ration only while the larder is below half of its starting stock",()=>{
+  const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)},deck={normalizeState:s=>s};
+  const open=()=>voyage.createSession(storage,"calico-evac",deck),first=open();
+  assert.equal(first.addMeal(),false,"not before the voyage starts");first.start();
+  const initial=first.supplies().food;assert.equal(first.larderShort(),false);assert.equal(first.addMeal(),false);
+  const key=[...map.keys()].find(k=>k.startsWith("bcm-calico-ship-1:")),saved=JSON.parse(map.get(key));saved.supplies.food=0;map.set(key,JSON.stringify(saved));
+  const s=open();let n=0;while(s.addMeal())n++;
+  assert.equal(n,Math.ceil(initial/2));assert.equal(s.larderShort(),false);assert.equal(open().supplies().food,n,"saved");
+});

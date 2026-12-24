@@ -564,3 +564,24 @@ test("H4: the player's order at the bench replaces a study",()=>{
   for(let i=0;i<9000&&l.job(helper)?.phase!=="study";i++){f.step();l.assist(1/30,c=>c!==a);}
   assert.equal(l.job(helper)?.phase,"study");assert.ok(l.activate(a,bench));assert.equal(l.job(helper),null);assert.equal(l.job(a).kind,"manufacture");assert.equal(bench.study,undefined);
 });
+test("H4: an idle Crew cooks stored food into a ration only while the larder is short",()=>{
+  let larder=3,cooked=0;const meals={wanted:()=>larder<2,add:()=>{larder++;cooked++;}};
+  const f=fixture(undefined,{meals}),{a,actors,l,t}=f,helper=actors[1],home={x:helper.cell.x,y:helper.cell.y},before=t.stock();
+  const run=(n,done=()=>false)=>{for(let i=0;i<n&&!done();i++){f.step();l.assist(1/30,c=>c!==a);}return done();};
+  run(1200);assert.equal(l.job(helper),null,"a full larder: nobody cooks");assert.deepEqual(t.stock(),before);
+  larder=0;let cooking=0;
+  assert.ok(run(9000,()=>{if(l.job(helper)?.phase==="cook"){cooking++;if(!cooked)assert.deepEqual(t.stock(),before,"food is spent only by a finished meal");}return larder===2&&!l.job(helper);}));
+  assert.ok(cooking>=2*12*30-4,"two meals of twelve seconds: "+cooking/30);
+  run(2400);assert.equal(cooked,2);assert.deepEqual(t.stock(),{...before,food:before.food-2});
+  assert.deepEqual({x:helper.cell.x,y:helper.cell.y},home,"the cook walks back");assert.equal(l.job(a),null);
+});
+test("H4: cooking stops without loss when the food is taken, the order is cancelled or the hold is empty",()=>{
+  let larder=0;const f=fixture(undefined,{meals:{wanted:()=>larder<2,add:()=>larder++}}),{a,actors,items,l,t}=f,helper=actors[1];
+  const run=(n,done=()=>false)=>{for(let i=0;i<n&&!done();i++){f.step();l.assist(1/30,c=>c!==a);}return done();};
+  const before=t.stock();assert.ok(run(9000,()=>l.job(helper)?.phase==="cook"));
+  const item=l.job(helper).item;item.cell=null;item.carriedBy=a.id;a.carrying=item;f.step();
+  assert.equal(l.job(helper),null,"the player took the food");assert.deepEqual(t.stock(),before);assert.equal(larder,0);
+  assert.ok(run(9000,()=>l.job(helper)?.phase==="cook"),"the other stack is cooked");assert.ok(l.cancel(helper));assert.deepEqual(t.stock(),before);assert.equal(larder,0);
+  a.carrying=null;for(let i=items.length-1;i>=0;i--)if(items[i].type==="food")items.splice(i,1);
+  run(1200);assert.equal(l.job(helper),null);assert.equal(larder,0);
+});

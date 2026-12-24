@@ -123,8 +123,33 @@
         (type!=="water"||!waterReserved(a,i)))
         .sort((p,q)=>Math.abs(p.cell.x-a.cell.x)+Math.abs(p.cell.y-a.cell.y)-Math.abs(q.cell.x-a.cell.x)-Math.abs(q.cell.y-a.cell.y)).find(i=>transport.orderPickup(a,i));
     }
+    // Owner 19.12 (H4): cooking. One stored food unit in the hold becomes one ration in the larder the
+    // crew eats from. The food is spent only when the meal is finished; the host owns the larder.
+    const COOK_SECONDS=12;
+    const cookSpots=(a,item)=>{
+      const at=D.walkCell(item.cell.x,item.cell.y);
+      return sorted(a,at&&!blocked(at)?[at]:grid.cells.filter(c=>!c.door&&!blocked(c)&&adjacent(c,item.cell)&&canCross(c,at)));
+    };
+    const cookable=(a,item)=>items.includes(item)&&item.carriedBy===null&&D.walkCell(item.cell.x,item.cell.y)?.room==="cargo"&&
+      !grid.crew.some(b=>b!==a&&(transport.task(b)?.item===item||jobs.get(b.id)?.item===item||jobs.get(b.id)?.harvestId===item.id));
+    function cook(a,j,dt){
+      j.reason=null;
+      if(a.carrying||!options.meals?.wanted()||!cookable(a,j.item)){jobs.delete(a.id);return;}
+      const spots=cookSpots(a,j.item);
+      if(!spots.some(c=>same(c,a.cell))){
+        j.phase="approach-food";j.work=0;
+        if(!spots.some(c=>orderWalk(a,c,blocked)))jobs.delete(a.id);
+        return;
+      }
+      if(damage()?.crewSurvival?.(a.id)?.incapacitated||!atmosphereSafe(damage(),a.cell)){jobs.delete(a.id);return;}
+      j.phase="cook";j.work=Math.min(COOK_SECONDS,j.work+dt);
+      if(j.work<COOK_SECONDS)return;
+      if(j.item.quantity>1)j.item.quantity--;else items.splice(items.indexOf(j.item),1);
+      jobs.delete(a.id);onChange();options.meals.add(a);
+    }
     function tick(a,dt){
       const j=jobs.get(a.id);if(!j||a.moving||transport.task(a))return;
+      if(j.kind==="cook"){cook(a,j,dt);return;}
       const s=j.site,def=B.CATALOG[s.type];j.reason=null;
       if(j.kind==="build"){
         const delivered=floor("scrap").filter(i=>atSite(i,s)).reduce((n,i)=>n+i.quantity,0);
@@ -290,7 +315,28 @@
         const kind=openWork(s);
         if(start(near.a,s,kind)){helpers.set(near.a.id,home);abandoned.delete(s.id);return {actor:near.a,site:s,kind};}
       }
-      return null;
+      return assistCook(elapsed,eligible);
+    }
+    // One cook at a time, after the same wait, while the larder is short and the hold has food.
+    let unfed=0;
+    function assistCook(elapsed,eligible){
+      const stored=()=>floor("food").filter(i=>cookable(null,i));
+      if(!options.meals?.wanted()||[...jobs.values()].some(j=>j.kind==="cook")||!stored().length){unfed=0;return null;}
+      unfed+=Math.min(1,elapsed);if(unfed<ASSIST_AFTER)return null;
+      unfed=ASSIST_AFTER-1; // retry in a second, not every frame
+      let best=null;
+      for(const a of grid.crew){
+        if(!free(a)||!eligible(a)||damage()?.crewSurvival?.(a.id)?.incapacitated||!atmosphereSafe(damage(),a.cell))continue;
+        for(const item of stored()){
+          const spot=cookSpots(a,item).find(c=>atmosphereSafe(damage(),c)&&!grid.crew.some(b=>b!==a&&same(b.cell,c)));
+          const n=spot?walkPath(a.cell,spot,blocked)?.length??Infinity:Infinity;
+          if(Number.isFinite(n)&&(!best||n<best.n))best={a,item,n};
+        }
+      }
+      if(!best)return null;
+      unfed=0;helpers.set(best.a.id,{x:best.a.cell.x,y:best.a.cell.y});
+      jobs.set(best.a.id,{site:null,kind:"cook",item:best.item,phase:"queued",work:0});
+      return {actor:best.a,site:null,kind:"cook"};
     }
     // A watchkeeper (pilot, navigator) left away from the console walks back to it after the same wait.
     // Returns the cell once, when the walk begins. With station.roomy the whole room is the post: Crew inside it
