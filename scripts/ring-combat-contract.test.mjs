@@ -144,7 +144,7 @@ test("Ring muzzle tracks the actual barrel when turning and moving during invuln
   const window={BCMCrewCore:{crewBeamWeaponProfile:()=>({id:"pointer"})}};
   const THREE={Vector3:Vec},crewSelection=[{}],texture={};
   const {updateHeldWeapon,playerWeaponMuzzle}=new Function("window","THREE","crewSelection","heldWeaponTexture",
-    ["updateHeldWeapon","updateHeldMagazine","armHandPoint","playerWeaponHand"].map(functionSource).join("\n")+"\n"+functionSource("playerWeaponGrip")+"\n"+functionSource("playerWeaponMuzzle")+"\nreturn {updateHeldWeapon,playerWeaponMuzzle};")(window,THREE,crewSelection,()=>texture);
+    ["updateHeldWeapon","updateHeldMagazine","updateHeldHands","armHandPoint","playerWeaponHand"].map(functionSource).join("\n")+"\n"+functionSource("playerWeaponGrip")+"\n"+functionSource("playerWeaponMuzzle")+"\nreturn {updateHeldWeapon,playerWeaponMuzzle};")(window,THREE,crewSelection,()=>texture);
   const gun={material:{},center:{set(x,y){this.x=x;this.y=y;}},position:{copy(v){this.x=v.x;this.y=v.y;this.z=v.z;}},scale:{set(x,y){this.x=x;this.y=y;}}};
   const arm={visible:true,position:new Vec(1.3,2,0),material:{rotation:0,map:{}},scale:{y:.4}};
   const p={index:0,worldX:1,worldY:0,facing:1,heldWeapon:gun,sprite:{visible:true,scale:{y:1.5},position:{y:0}},legs:[null,null,arm]};

@@ -2901,6 +2901,7 @@
         const visible=ready&&player.sprite?.visible!==false;
         gun.visible=visible;
         if(player.heldMagazine)player.heldMagazine.visible=false;
+        (player.heldHands||[]).forEach(hand=>{hand.visible=false;});
         if(!ready){player.weaponMuzzle=null;return;}
         // Invulnerability blinking hides the art, not the current shot origin.
         const facing=player.facing<0?-1:1;
@@ -2921,6 +2922,63 @@
         player.weaponMuzzle=grip.clone().add(new THREE.Vector3(
           facing*(carried+length*(124/128-.34)),length*.5*(1-26.5/64-.36),0));
         if(visible&&held?.magazine==="hand")updateHeldMagazine(player,gun,profile.id,facing,length,held.support);
+        if(visible)updateHeldHands(player,gun,facing,length,held?held.support:1);
+      }
+      // A cutout in a mantle has no separate arms, so its gun hung in the air (BUG-093). The
+      // missing hands are drawn: a sleeve from the body and a fist on the grip and the fore-end.
+      function heldHandTexture() {
+        if(ringWeaponArt.has("hand"))return ringWeaponArt.get("hand");
+        const canvas=document.createElement("canvas");canvas.width=96;canvas.height=32;
+        const ctx=canvas.getContext("2d");ctx.lineWidth=2;ctx.strokeStyle="#0c1620";
+        const part=(fill,draw)=>{ctx.beginPath();draw();ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.stroke();};
+        part("#b4b4b4",()=>{ctx.moveTo(3,9);ctx.lineTo(66,6);ctx.lineTo(66,26);ctx.lineTo(3,23);});
+        part("#8c8c8c",()=>ctx.rect(60,5,8,22));
+        part("#ffffff",()=>ctx.arc(79,16,12,0,Math.PI*2));
+        ctx.beginPath();[11,16,21].forEach(y=>{ctx.moveTo(80,y);ctx.lineTo(89,y);});ctx.stroke();
+        const tex=new THREE.CanvasTexture(canvas);tex.name="ring-held-hand";
+        if(THREE.SRGBColorSpace!==undefined)tex.colorSpace=THREE.SRGBColorSpace;
+        else if(THREE.sRGBEncoding!==undefined)tex.encoding=THREE.sRGBEncoding;
+        worldState.textures.push(tex);ringWeaponArt.set("hand",tex);return tex;
+      }
+      // The sleeve takes the colour of the clothes: the middle of the cutout, never too dark to read.
+      function heldHandTint(texture) {
+        let r=0,g=0,b=0,n=0;
+        try {
+          const image=texture.image,ctx=image.getContext("2d"),w=image.width,h=image.height;
+          const data=ctx.getImageData(Math.floor(w*.38),Math.floor(h*.36),Math.max(1,Math.floor(w*.24)),Math.max(1,Math.floor(h*.18))).data;
+          for(let i=0;i<data.length;i+=16)if(data[i+3]>200){r+=data[i];g+=data[i+1];b+=data[i+2];n++;}
+        } catch(e) { n=0; }
+        if(!n)return "rgb(150,164,176)";
+        const lift=Math.max(1,110/Math.max(1,r/n,g/n,b/n));
+        return "rgb("+[r,g,b].map(v=>Math.min(255,Math.round(v/n*lift))).join(",")+")";
+      }
+      function updateHeldHands(player,gun,facing,length,support) {
+        const hands=player.heldHands;
+        if(!hands)return;
+        const arms=(player.legs||[]).slice(2).filter(arm=>arm?.visible&&arm.position);
+        if(arms.length>1)return;
+        const lead=playerWeaponHand(player),height=Math.abs(player.sprite.scale.y);
+        if(player.heldHandSource!==player.crewTexture){
+          player.heldHandSource=player.crewTexture;
+          const tint=heldHandTint(player.crewTexture);
+          hands.forEach(hand=>{hand.material.map=heldHandTexture();hand.material.color.setStyle(tint);hand.material.needsUpdate=true;});
+        }
+        // A point of the gun canvas in the world; the drawn gun turns about 43.5, 40.96.
+        const turn=gun.material.rotation,onGun=(x,y)=>{
+          const dx=facing*length*(x-43.5)/128,dy=length*.5*(40.96-y)/64;
+          return {x:gun.position.x+dx*Math.cos(turn)-dy*Math.sin(turn),y:gun.position.y+dx*Math.sin(turn)+dy*Math.cos(turn)};
+        };
+        const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+        const belt={x:player.worldX+facing*height*.06,y:player.sprite.position.y+height*.4};
+        // On its way to the belt the second hand first closes on the magazine and then carries it.
+        const fore=mix(onGun(84,35),onGun(60,43),Math.min(1,(1-support)*4));
+        const place=(hand,at,shoulderY)=>{
+          const angle=Math.atan2(at.y-(player.sprite.position.y+height*shoulderY),at.x-(player.worldX-facing*height*.04));
+          hand.center.set(79/96,.5);hand.scale.set(height*.27,height*.09,1);
+          hand.position.set(at.x,at.y,.94);hand.material.rotation=angle;hand.visible=true;
+        };
+        if(!lead)place(hands[0],onGun(44,46),.6);
+        if(lead||!arms.length)place(hands[1],mix(belt,fore,support),.64);
       }
       // The magazine on its way between the gun and the belt (BUG-093). It uses the canvas and
       // the scale of the gun, so at support 1 it lies exactly in the well of the drawn gun.
@@ -2968,6 +3026,11 @@
         const magazine=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthWrite:false,alphaTest:.035}));
         magazine.name="ring-held-magazine-"+(player.index+1);magazine.renderOrder=12;magazine.visible=false;
         scene.add(magazine);player.heldMagazine=magazine;
+        player.heldHands=[0,1].map(slot=>{
+          const hand=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthWrite:false,alphaTest:.035}));
+          hand.name="ring-held-hand-"+(player.index+1)+"-"+(slot+1);hand.renderOrder=13+slot;hand.visible=false;
+          scene.add(hand);return hand;
+        });
         // The full cutout stays here; crew-core draws the body without shins and two shins.
         player.crewTexture = texture;
         player.legs = window.BCMCrewCore && window.BCMCrewCore.createCrewLegs
@@ -5627,7 +5690,7 @@
         try {
         for (const [index,view] of views.entries()) {
           const target = view.target || cameraTargetFor(view.player);
-          const visibleParts=players.map(player=>[player.sprite,...(player.legs||[]),player.heldWeapon,player.heldMagazine,player.jetFlame].filter(Boolean));
+          const visibleParts=players.map(player=>[player.sprite,...(player.legs||[]),player.heldWeapon,player.heldMagazine,...(player.heldHands||[]),player.jetFlame].filter(Boolean));
           const previousSpriteVisibility=visibleParts.map(parts=>parts.map(part=>part.visible));
           if (worldState.cellPath && view.player?.ringCurrent) {
             applyRingCellLook(worldState,view.player.ringCurrent,view.player.ringHeading,view.player.ringDoors);
@@ -5970,6 +6033,7 @@
           if (player.spriteMaterial) player.spriteMaterial.dispose();
           player.spriteMaterial=null;
           (player.legs||[]).forEach(limb=>{limb.parent?.remove(limb);limb.material?.dispose();});
+          (player.heldHands||[]).forEach(hand=>{scene.remove(hand);hand.material.dispose();});
           if(player.heldWeapon){scene.remove(player.heldWeapon);player.heldWeapon.material.dispose();}
           if(player.heldMagazine){scene.remove(player.heldMagazine);player.heldMagazine.material.dispose();}
         });
