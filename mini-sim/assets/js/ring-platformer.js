@@ -2274,11 +2274,11 @@
       function detachRingPanel(world,path) {
         if(path.panelGroup)path.room.remove(path.panelGroup);
         for(let i=world.platforms.length-1;i>=0;i--)if(world.platforms[i].cellPanel)world.platforms.splice(i,1);
-        Object.assign(path,{panelGroup:null,panelGrid:null,spikes:[],crumbles:[],slicers:[],timedSpikes:[],flight:null});
+        Object.assign(path,{panelGroup:null,panelGrid:null,spikes:[],crumbles:[],slicers:[],pendulums:[],timedSpikes:[],flight:null});
       }
       function activateCachedRingPanel(world,path,entry) {
         Object.assign(path,{panelGroup:entry.group,panelGrid:entry.grid,spikes:entry.spikes,
-          crumbles:entry.crumbles,slicers:entry.slicers,timedSpikes:entry.timedSpikes,flight:entry.flight});
+          crumbles:entry.crumbles,slicers:entry.slicers,pendulums:entry.pendulums,timedSpikes:entry.timedSpikes,flight:entry.flight});
         world.platforms.push(...entry.platforms);
         path.room.add(entry.group);
       }
@@ -2413,6 +2413,25 @@
           path.slicers.push({ trap: t, low, high, x: path.homeX + (t.minX + t.maxX) / 2, wasShut: false });
         });
         if(!path.slicers.length)jawGeo.dispose();
+        // Pendulum: a round blade on a rod; the group turns about the pivot, a bracket holds it to the ceiling.
+        path.pendulums = (panel.traps || []).filter((t) => t.kind === "pendulum").map((t) => {
+          const arm = new THREE.Group();
+          arm.name = "ring-cell-pendulum";
+          const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, t.length, 6), jawMat);
+          rod.position.y = -t.length / 2;
+          const blade = new THREE.Mesh(new THREE.CylinderGeometry(t.radius, t.radius, 0.1, 20), jawMat);
+          blade.rotation.x = Math.PI / 2;
+          blade.position.y = -t.length;
+          const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.3, 10), jawMat);
+          hub.rotation.x = Math.PI / 2;
+          arm.add(rod, blade, hub);
+          arm.position.set(path.homeX + t.x, t.pivotY, 0.1);
+          const drop = Math.max(0.1, path.cellHeight - t.pivotY);
+          const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.16, drop, 0.16), jawMat);
+          bracket.position.set(path.homeX + t.x, t.pivotY + drop / 2, 0.1);
+          group.add(arm, bracket);
+          return { trap: t, arm };
+        });
         (panel.traps || []).filter((t) => t.kind === "timed").forEach((t, n) => {
           const row = new THREE.Group();
           row.name = "ring-cell-timed-spikes";
@@ -2446,7 +2465,7 @@
         path.room.add(group);
         path.panelGroup = group;
         const entry={group,panel,flightCell,grid:path.panelGrid,spikes:path.spikes,
-          crumbles:path.crumbles,slicers:path.slicers,timedSpikes:path.timedSpikes,flight:path.flight,
+          crumbles:path.crumbles,slicers:path.slicers,pendulums:path.pendulums,timedSpikes:path.timedSpikes,flight:path.flight,
           platforms:world.platforms.filter(p=>p.cellPanel)};
         const now=performance.now();
         restoreRingPanel(entry,states.get(node),now);
@@ -5194,6 +5213,9 @@
                 player.worldX = sl.x - Math.sign(player.worldX - previousX || player.facing || 1) * 1.0;
               }
             });
+            (path.pendulums || []).forEach((p) => {
+              p.arm.rotation.z = window.BCMRingPanels.pendulumAt(p.trap, now / 1000).angle;
+            });
             (path.timedSpikes || []).forEach((t) => {
               t.active = ((now / 1000 + t.phase) % 2.4) < 1.2;
               if (t.group) t.group.position.y = t.active ? 0 : -0.5;
@@ -5335,6 +5357,14 @@
             damagePlayer(player, now);
             player.vy = 7.2; player.grounded = false; player.supportPlatform = null;
           }
+          // The pendulum blade hits after the move, in the air as well, and throws the pilot away from itself.
+          if (path && !playerInLarge) (path.pendulums || []).forEach((p) => {
+            const P = window.BCMRingPanels, t = now / 1000;
+            const body = window.BCMCrewCore?.crewBodyDimensions(player.bodyScale) || { halfWidth: .32, height: 1.7 };
+            if (!P.pendulumHits(p.trap, t, player.worldX - path.homeX, player.worldY, body)) return;
+            const bladeX = path.homeX + P.pendulumAt(p.trap, t).x, hitX = player.worldX;
+            if (damagePlayer(player, now, bladeX)) comicPop(window.BCMDialogue?.language === "en" ? "SWOOSH!" : "ВЖУХ!", hitX, 2.3);
+          });
           // In the Orbiter pit the fall ends once the pilot leaves the arena frame (−0.6 m).
           if (flightPanel && player.grounded && player.worldY < 0.01 &&
               (player.worldX <= path.flight.pitMinX || player.worldX >= path.flight.pitMaxX)) player.flightPadX = player.worldX;

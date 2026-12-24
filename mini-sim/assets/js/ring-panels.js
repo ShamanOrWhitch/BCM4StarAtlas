@@ -294,13 +294,42 @@
   var LABEL = {
     open: "ПУСТОШЬ", crates: "ЯЩИКИ", bunker: "БУНКЕР", stairs: "ЛЕСТНИЦА", pit: "ЯМА",
     cage: "КЛЕТКА", barrels: "БОЧКИ", ledges: "УСТУПЫ", tower: "ВЫШКА", spikes: "ШИПЫ",
-    crumble: "ОСЫПЬ", timed: "ЗУБЬЯ", gauntlet: "ПОЛОСА", blades: "РУБИЛА", mill: "МЕЛЬНИЦА"
+    crumble: "ОСЫПЬ", timed: "ЗУБЬЯ", gauntlet: "ПОЛОСА", blades: "РУБИЛА", mill: "МЕЛЬНИЦА", pendulum: "МАЯТНИК"
   };
 
   /** Is a slicer shut at time t (seconds)? Shut for `closed` s at the start of each beat. */
   function slicerClosedAt(trap, t) {
     var p = ((Number(t) || 0) + trap.phase) % trap.period;
     return p < trap.closed;
+  }
+
+  // Pendulum (IDEA-056 step 5): a blade on a rod over the middle of the panel. At the ends of its swing it is
+  // above a standing pilot, so you run under it; low in the middle it can be jumped. It never reaches the floor
+  // of the two outer thirds, where the pilot waits.
+  var PENDULUM = { pivotY: 3.8, length: 2.7, radius: 0.35, swing: 1.15, period: 2.8 };
+  /** The blade at time t (seconds): its centre in panel x and y, and the angle of the rod. */
+  function pendulumAt(trap, t) {
+    var angle = trap.swing * Math.sin(((Number(t) || 0) + trap.phase) * Math.PI * 2 / trap.period);
+    return { x: trap.x + Math.sin(angle) * trap.length, y: trap.pivotY - Math.cos(angle) * trap.length, angle: angle };
+  }
+  /** Does the blade touch a body standing at x, y (feet)? The rod itself does not hurt. */
+  function pendulumHits(trap, t, x, y, body) {
+    var at = pendulumAt(trap, t);
+    var dx = at.x - Math.max(x - body.halfWidth, Math.min(x + body.halfWidth, at.x));
+    var dy = at.y - Math.max(y, Math.min(y + body.height, at.y));
+    return dx * dx + dy * dy < trap.radius * trap.radius;
+  }
+  /** Some panels without a hatch get a pendulum: the middle third is emptied for its swing. The roll has its own
+   * random stream, so every other panel stays as it was. */
+  function hangPendulum(built, seed, cell, o, routeOpts) {
+    var rand = seeded(cellSeed(seed, cell, o.run) ^ 0x7e4d1);
+    if (rand() >= 0.3) return null;
+    var grid = built.grid.map(function (row) { return row.slice(0, 6) + "......" + row.slice(12); });
+    if (!crossable(grid) || !physicalPanelRoute(grid, routeOpts)) return null;
+    built.grid = grid;
+    built.chunks = [built.chunks[0], "pendulum", built.chunks[2]];
+    var reach = Math.sin(PENDULUM.swing) * PENDULUM.length + PENDULUM.radius;
+    return Object.assign({ kind: "pendulum", x: 0, minX: -reach, maxX: reach, phase: rand() * PENDULUM.period }, PENDULUM);
   }
 
   var horizontal=["xp","xn","zp","zn"];
@@ -360,7 +389,9 @@
       // verified continuous ground route, including the central hatch.
       if(!physicalPanelRoute(built.grid,routeOpts))built.grid=built.grid.map(row=>row.replace(/[BMCR]/g,'.'));
     }
+    const pendulum = centerArrival ? null : hangPendulum(built, seed, cell, o, routeOpts);
     var surf = surfaces(built.grid, half);
+    if (pendulum) surf.traps.push(pendulum);
     return {
       cols: COLS, rows: ROWS, grid: built.grid, chunks: built.chunks,
       kind: built.chunks.join("+"),
@@ -554,7 +585,7 @@
     buildPanel: buildPanel, cellSeed: cellSeed, crossable: crossable, CHUNKS: CHUNKS,
     panelBodyBlocked: panelBodyBlocked, sweepPanelBody: sweepPanelBody, freePanelBody, panelSupports, panelWallBeside, physicalPanelRoute:physicalPanelRoute,
     panelDoors,cyclePanelDoor,doorContact,hatchContact,panelHatch,
-    slicerClosedAt: slicerClosedAt,
+    slicerClosedAt: slicerClosedAt, pendulumAt: pendulumAt, pendulumHits: pendulumHits,
     buildFlightPanel: buildFlightPanel, flightGapAt: flightGapAt, flightPitAt: flightPitAt, flightCrossable: flightCrossable, flightVelocity: flightVelocity, flightGateHit: flightGateHit, FLIGHT: FLIGHT
   };
 })(typeof window !== "undefined" ? window : globalThis);
