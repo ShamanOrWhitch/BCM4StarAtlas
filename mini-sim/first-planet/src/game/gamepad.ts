@@ -112,7 +112,9 @@ export function bindGamepad(win: Window, form: GameForm | (() => GameForm) = "is
       const buttons = menuButtons(menu);
       if (focused && !buttons.includes(focused)) focused = null;
       if (!focused && buttons.length) focused = buttons[0];
-      const dir: Dir | null = keys.has("KeyW") ? "up" : keys.has("KeyS") ? "down" : keys.has("KeyA") ? "left" : keys.has("KeyD") ? "right" : null;
+      // Orbis flight turns with the right stick and keeps the d-pad for spells; a menu over it moves as every menu does.
+      const nav = currentForm === "orbis" ? c.padKeysFor("island", p) : keys;
+      const dir: Dir | null = nav.has("KeyW") ? "up" : nav.has("KeyS") ? "down" : nav.has("KeyA") ? "left" : nav.has("KeyD") ? "right" : null;
       if (dir && focused && now > navHold) {
         notePadAction(win);
         const rects = buttons.map((b) => {

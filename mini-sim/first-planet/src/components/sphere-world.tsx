@@ -185,8 +185,10 @@ export function SphereWorld({
       if(!sameContext && liveRef.current) { clearTouchInput(); k=activeKeys(false); }
       const physical=hackPadEdges(wavePad,physicalWas,sameContext);
       physicalWas=physical.down;
-      if(!sameContext)fireBlocked=physical.down[0];
-      if(!physical.down[0])fireBlocked=false;
+      // A and RT both fire, as in space; one held from another context must be let go first.
+      const padFire=physical.down[0]||physical.down[7];
+      if(!sameContext)fireBlocked=padFire;
+      if(!padFire)fireBlocked=false;
       previousContext=context;
       const dir: Dir = padDir(wavePad) ?? (has("ArrowUp", "KeyW") ? "U" : has("ArrowDown", "KeyS") ? "D" : has("ArrowLeft", "KeyA") ? "L" : has("ArrowRight", "KeyD") ? "R" : "W");
       const currentRoom = hack?.board.rooms?.at ?? 0;
@@ -281,7 +283,7 @@ export function SphereWorld({
         if (takeoffArmed.current) {
           takeoffInput = true;
           if (physical.confirm || physical.start) {
-            fireBlocked = physical.down[0];
+            fireBlocked = padFire;
             takeoffRef.current.click();
           } else if (physical.back || pressed("Escape")) {
             takeoffArmed.current = false;
@@ -308,7 +310,7 @@ export function SphereWorld({
         lift: (flyHas("KeyR") ? 1 : 0) - (flyHas("KeyF") ? 1 : 0),
         strafe: (flyHas("KeyE") ? 1 : 0) - (flyHas("KeyQ") ? 1 : 0),
         boost: flyHas("ShiftLeft", "ShiftRight") ? 1 : 0,
-        fire: has("Space") || (!fireBlocked && physical.down[0]),
+        fire: has("Space") || (!fireBlocked && padFire),
       });
       view.frame(now);
       }

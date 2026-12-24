@@ -153,6 +153,33 @@ try {
     assert.equal(await page.evaluate(() => window.__qaArrival.length), 2, "Orbis did not open a second time");
     await takeoff.waitFor({ timeout: 120000 });
     await page.screenshot(shot("03-second-landing.png"));
+    // O1 "the same controls": the pad flies Orbis as it flies space. The flight's own loop reads a pad, its intent is recorded.
+    const flown = await page.evaluate(async () => {
+      const game = window.__BCM_ORBIS_QA__.game, step = game.step, own = Object.hasOwn(navigator, "getGamepads");
+      const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), axes = [0, 0, 0, 0];
+      const pad = { id: "qa pad", index: 0, connected: true, mapping: "standard", axes, buttons, timestamp: 0 };
+      Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [pad] });
+      let intent = null, bolts = 0;
+      game.step = (dt, next) => { intent = next; const out = step(dt, next); bolts = Math.max(bolts, game.state.bolts.filter((b) => !b.enemy).length); return out; };
+      const hold = async (on, off) => { on(); await new Promise((done) => setTimeout(done, 900)); const seen = { ...intent }; off(); await new Promise((done) => setTimeout(done, 400)); return seen; };
+      const press = (i) => hold(() => { buttons[i].pressed = true; buttons[i].value = 1; }, () => { buttons[i].pressed = false; buttons[i].value = 0; });
+      const push = (i, v) => hold(() => { axes[i] = v; }, () => { axes[i] = 0; });
+      try {
+        await push(1, 0);
+        return { slip: await push(0, 1), turn: await push(2, 1), ahead: await push(1, -1), down: await press(6), fire: await press(7), bolts };
+      } finally {
+        game.step = step;
+        if (!own) delete navigator.getGamepads;
+      }
+    });
+    console.log("[orbis-return] pad flight", JSON.stringify(flown));
+    assert.ok(flown.slip.strafe === 1 && !flown.slip.yaw, "left stick right must slip, not turn");
+    assert.ok(flown.turn.yaw === 1 && !flown.turn.strafe, "right stick right must turn");
+    assert.equal(flown.ahead.thrust, 1);
+    assert.ok(flown.down.lift === -1 && !flown.down.thrust, "LT must go down, not back");
+    assert.ok(flown.fire.fire && !flown.fire.thrust, "RT must fire, not thrust");
+    assert.ok(flown.bolts > 0, "RT fired no bolt");
+    await page.screenshot(shot("03b-pad-flight.png"));
     await takeoff.click();
     await page.waitForFunction(() => window.BCMiniSimAPI.getRuntime().running, null, { timeout: 30000 });
     assert.equal(await page.evaluate(() => window.__qaSamePage === true), true, "the second takeoff reloaded the page");

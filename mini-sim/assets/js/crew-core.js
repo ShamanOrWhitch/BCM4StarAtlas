@@ -1028,8 +1028,11 @@
       title: "Орбис · полёт",
       dpadMove: false,
       altitudeAxis: true,
-      buttons: [[0, "Space"], [2, "KeyE"], [3, "KeyF"], [1, "KeyX"], [5, "ShiftLeft"], [4, "KeyQ"], [7, "KeyW"], [6, "KeyS"]],
-      hint: "Левый стик — полёт · правый стик ↑/↓ — высота · A — огонь · B — взлом · X/LB — сдвиг · Y — вниз · RT/LT — тяга/назад · RB — форсаж · крестовина — заклинания"
+      // O1 (owner 19.12.2026): the pad flies Orbis like the ship in space (mini-sim.js readPad/readControls): left stick
+      // thrust and slip, right stick turn, RT or A fire, LT down. RB stays boost: a planet flight has no roll.
+      slipStick: true,
+      buttons: [[0, "Space"], [7, "Space"], [6, "KeyF"], [1, "KeyX"], [5, "ShiftLeft"]],
+      hint: "Левый стик — тяга и сдвиг · правый стик — поворот и высота · A/RT — огонь · LT — вниз · B — взлом · RB — форсаж · крестовина — заклинания"
     },
     race: {
       title: "Гонка",
@@ -1057,8 +1060,12 @@
     const y = Number(pad.axes && pad.axes[1]) || 0;
     const scheme = controlScheme(form);
     const dpad = scheme.dpadMove !== false;
-    if (x < -PAD_DEAD || (dpad && padButtonDown(pad, 14))) keys.add("KeyA");
-    if (x > PAD_DEAD || (dpad && padButtonDown(pad, 15))) keys.add("KeyD");
+    const slip = !!scheme.slipStick;
+    const turn = slip ? Number(pad.axes && pad.axes[2]) || 0 : x;
+    if (slip && x < -PAD_DEAD) keys.add("KeyQ");
+    if (slip && x > PAD_DEAD) keys.add("KeyE");
+    if (turn < -PAD_DEAD || (dpad && padButtonDown(pad, 14))) keys.add("KeyA");
+    if (turn > PAD_DEAD || (dpad && padButtonDown(pad, 15))) keys.add("KeyD");
     if (y < -PAD_DEAD || (dpad && padButtonDown(pad, 12))) keys.add("KeyW");
     if (y > PAD_DEAD || (dpad && padButtonDown(pad, 13))) keys.add("KeyS");
     if (scheme.altitudeAxis) {

@@ -131,6 +131,26 @@ test("Orbis flight reserves the d-pad for spells, not thrust or yaw; A fires wit
   assert.ok(pad.padKeys(gp({pressed:[14]}),"race").has("KeyA"),"race unchanged");
 });
 
+// O1 (owner 19.12.2026): "то же управление". The expected sides come from the space flight itself, not from Orbis.
+test("Orbis pad flies like the ship in space: left stick thrust and slip, right stick turn, RT fire, LT down", () => {
+  const space = readFileSync(new URL("../mini-sim/assets/js/mini-sim.js", import.meta.url), "utf8");
+  assert.match(space, /strafe:[^\n]*\+ pad\.lx,/);
+  assert.match(space, /yaw:[^\n]*pad\.rx \*/);
+  assert.match(space, /pad\.vert = [^\n]*btn\(6\)/);
+  assert.match(space, /if \(\(btn\(7\) \|\|[^\n]*pilotShot\(\)/);
+  const keys = (state) => [...pad.padKeys(gp(state), "orbis")];
+  assert.deepEqual(keys({axes:[-.8,0,0,0]}), ["KeyQ"], "left stick left slips");
+  assert.deepEqual(keys({axes:[.8,0,0,0]}), ["KeyE"], "left stick right slips");
+  assert.deepEqual(keys({axes:[0,-.8,0,0]}), ["KeyW"]);
+  assert.deepEqual(keys({axes:[0,.8,0,0]}), ["KeyS"]);
+  assert.deepEqual(keys({axes:[0,0,-.8,0]}), ["KeyA"], "right stick left turns");
+  assert.deepEqual(keys({axes:[0,0,.8,0]}), ["KeyD"], "right stick right turns");
+  assert.deepEqual(keys({pressed:[7]}), ["Space"], "RT fires, not thrust");
+  assert.deepEqual(keys({pressed:[6]}), ["KeyF"], "LT goes down, not back");
+  assert.ok(pad.padKeys(gp({axes:[-.8,0,0,0]}), "island").has("KeyA"), "walking keeps the left stick");
+  assert.ok(pad.padKeys(gp({axes:[-.8,0,0,0]}), "race").has("KeyA"), "race keeps the left stick");
+});
+
 test("actual poller switches flight and hack pad schemes without leaking d-pad movement", () => {
   const descriptors=Object.fromEntries(["document","navigator"].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
   let frame,unbind,form="orbis";
