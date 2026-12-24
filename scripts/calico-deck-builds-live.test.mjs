@@ -473,3 +473,30 @@ test("H4: a harvest is lifted from the open side when the anchor cell has no fre
   const crate=items.find(i=>i.id===s.id+":food:1");
   assert.equal(crate.carriedBy,null);assert.equal(D.walkCell(crate.cell.x,crate.cell.y).room,"cargo");assert.equal(t.stock().food,food+1);
 });
+
+function built(f,type,cell){const s=B.placeBlueprint(f.grid,f.items,type,cell);assert.ok(s,type);s.status="built";s.progress=B.CATALOG[type].seconds;return s;}
+const keep=(items,type,quantity)=>{let left=quantity;for(let i=items.length-1;i>=0;i--)if(items[i].type===type){const q=Math.min(left,items[i].quantity);left-=q;if(q)items[i].quantity=q;else items.splice(i,1);}};
+test("H4: an idle Crew works ore into scrap only while a blueprint is short of it",()=>{
+  const f=fixture(),{a,actors,items,l,t,grid}=f,helper=actors[1],home={x:helper.cell.x,y:helper.cell.y};
+  const bench=built(f,"workbench",D.walkCell(7,11)),only=c=>c!==a;
+  const run=(n,done=()=>false)=>{for(let i=0;i<n&&!done();i++){f.step();l.assist(1/30,only);}return done();};
+  keep(items,"scrap",0);items.push(I.createItem({id:"h4-ore",type:"ore",quantity:2,cell:{x:6,y:17}}));const ore=t.stock().ore;assert.ok(ore>=2);
+  run(1200);assert.equal(t.stock().ore,ore,"ore is kept while nothing needs scrap");assert.equal(l.siteJob(bench),null);
+  const rack=B.placeBlueprint(grid,items,"rack",D.WALK_CELLS.find(c=>c.room==="medbay"&&B.canPlace(grid,items,"rack",c)&&!actors.some(p=>p.cell.x===c.x&&p.cell.y===c.y)));assert.ok(rack);
+  assert.ok(run(14400,()=>rack.status==="built"),"ore became scrap and the rack was finished");
+  assert.equal(t.stock().ore,ore-1,"one cycle was enough");assert.equal(l.job(a),null);
+  assert.ok(run(3600,()=>!l.job(helper)&&!helper.moving&&helper.cell.x===home.x&&helper.cell.y===home.y),"the helper walks back");
+});
+test("H4: an idle Crew condenses water while it is shorter than food, and never without vapor",()=>{
+  const gasScope={};vm.runInNewContext(readFileSync(new URL("../mini-sim/assets/js/ship-damage-core.js",import.meta.url),"utf8"),{window:gasScope});
+  const damage=gasScope.BCMShipDamage;damage.setShip({id:"h4-condenser",size:"medium"});
+  const f=fixture(undefined,{damage:()=>damage}),{a,actors,items,l,t}=f,only=c=>c!==a;
+  const filter=built(f,"water_filter",D.walkCell(7,11)),room=D.compartment(D.walkCell(7,11));
+  const run=(n,done=()=>false)=>{for(let i=0;i<n&&!done();i++){f.step();l.assist(1/30,only);}return done();};
+  keep(items,"food",1);keep(items,"water",0);
+  assert.ok(damage.waterVapor(room)<1);run(900);assert.equal(l.siteJob(filter),null,"dry air: nobody is sent");
+  damage.evaporateWater(room,2);assert.ok(damage.waterVapor(room)>=2-1e-9);
+  assert.ok(run(9000,()=>t.stock().water===1&&!l.job(actors[1])),"water is condensed and stored");
+  const water=items.find(i=>i.id.startsWith(filter.id+":product:"));assert.equal(D.walkCell(water.cell.x,water.cell.y).room,"cargo");
+  run(1800);assert.equal(t.stock().water,1,"stops once water matches food");assert.equal(l.job(a),null);
+});

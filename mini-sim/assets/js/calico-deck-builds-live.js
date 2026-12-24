@@ -221,7 +221,7 @@
       const food=B.harvest(s);if(food){j.harvestId=food.id;onChange();transport.orderPickup(a,food);}
       else j.reason="supply-cell";
     }
-    // Owner 19.12 (H4): the rest of the crew takes work on its own. A blueprint or hydroponic bed nobody works on for
+    // Owner 19.12 (H4): the rest of the crew takes work on its own. A blueprint, hydroponic bed or machine nobody works on for
     // ASSIST_AFTER seconds goes to the nearest idle Crew, who walks back to where they stood afterwards.
     const ASSIST_AFTER=8,abandoned=new Map(),helpers=new Map();
     const free=a=>!a.moving&&!a.carrying&&!transport.task(a)&&!jobs.has(a.id);
@@ -231,10 +231,22 @@
     }
     const total=type=>items.reduce((n,i)=>i.type===type?n+i.quantity:n,0);
     const looseHarvest=s=>items.some(i=>i.type==="food"&&i.id.startsWith(s.id+":food:")&&i.carriedBy===null&&!storedFood(i,s));
+    const looseProduct=s=>items.some(i=>i.id.startsWith(s.id+":product:")&&i.carriedBy===null&&
+      (inFootprint(s,i.cell)||D.walkCell(i.cell.x,i.cell.y)?.room!=="cargo")&&!grid.crew.some(b=>transport.task(b)?.item===i));
+    // The condenser runs while the ship has less water than food and the room holds enough vapor;
+    // ore is spent at the bench only when a blueprint is short of scrap.
+    function machineWork(s,recipe){
+      if(looseProduct(s))return "manufacture";
+      if(!recipe.input)return total("water")<total("food")&&cropPower()>0&&
+        (damage()?.waterVapor?.(cropRoom(s))??0)+1e-10>=recipe.quantity?"manufacture":null;
+      return grid.sites.some(o=>o.status!=="built"&&scrapFor(o)<B.CATALOG[o.type].scrap)&&
+        floor(recipe.input).some(i=>!grid.crew.some(b=>transport.task(b)?.item===i))?"manufacture":null;
+    }
     // What an idle Crew may do here now, or null. A bed is sown only while the ship has less food
     // than water and a spare unit stays for drinking; nobody stands beside a growing crop.
     function openWork(s){
       if(s.status!=="built")return scrapFor(s)>=B.CATALOG[s.type].scrap?"build":null;
+      const recipe=B.CATALOG[s.type].recipe;if(recipe)return machineWork(s,recipe);
       if(s.type!=="hydro_bed")return null;
       if(looseHarvest(s))return "crop";
       if(!s.crop)return total("water")>=2&&total("food")<total("water")?"crop":null;
@@ -248,6 +260,7 @@
         if(!a||!eligible(a)){helpers.delete(id);continue;}
         const job=jobs.get(id);
         if(job?.kind==="crop"&&!a.moving&&!a.carrying&&!transport.task(a)&&(job.phase==="grow"||job.reason==="missing-water"))cancel(a);
+        if(job?.kind==="manufacture"&&!a.moving&&!a.carrying&&!transport.task(a)&&["missing-ore","missing-vapor","missing-power"].includes(job.reason))cancel(a);
         if(!free(a))continue;
         helpers.delete(id);
         if(!same(a.cell,home)&&!grid.crew.some(b=>b!==a&&same(b.cell,home)))orderWalk(a,D.walkCell(home.x,home.y),blocked);
