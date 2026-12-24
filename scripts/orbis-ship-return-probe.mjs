@@ -100,6 +100,15 @@ try {
     await page.evaluate(() => {
       const game = window.__BCM_ORBIS_QA__.game, step = game.step;
       game.step = (dt, next) => { window.__qaIntent = { ...next }; return step(dt, next); };
+      window.__qaTouch = [];
+      for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "lostpointercapture", "contextmenu"]) {
+        window.addEventListener(type, (event) => {
+          const at = event.target, on = at?.closest?.("[data-bcm-touch-stick]") ? "stick" : at?.nodeName + "." + (at?.className?.baseVal ?? at?.className ?? "");
+          const row = { type, pointer: event.pointerType, x: Math.round(event.clientX), y: Math.round(event.clientY), on: String(on).slice(0, 80) };
+          window.__qaTouch.push(row);
+          setTimeout(() => { row.prevented = event.defaultPrevented; });
+        }, true);
+      }
     });
     const cdp = await page.context().newCDPSession(page);
     const finger = async (type, dx = 0, dy = 0) => {
@@ -112,6 +121,9 @@ try {
     await page.screenshot(shot("01b-phone-stick.png"));
     const off = await finger("touchEnd");
     console.log("[orbis-return] phone stick", JSON.stringify({ half, full, turn, off }));
+    const touches = await page.evaluate(() => window.__qaTouch);
+    console.log("[orbis-return] phone touches", JSON.stringify({ x, y, touches }));
+    assert.ok(!touches.some((t) => t.type === "pointercancel"), "the browser took the finger away from the stick");
     assert.ok(half.thrust > 0.3 && half.thrust < 0.7, "half a push must give about half the thrust");
     assert.ok(full.thrust > 0.95, "a full push must give full thrust");
     assert.ok(turn.yaw > 0.95 && !turn.thrust, "stick right must turn");

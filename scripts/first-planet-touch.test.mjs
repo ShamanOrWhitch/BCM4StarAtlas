@@ -34,3 +34,9 @@ test("the island and the race use the TouchPad, not the CSS-gated tile wall", ()
   const race = read("components/shoal-race.tsx");
   assert.match(race, /code: "KeyW"[\s\S]{0,80}Газ/, "no throttle on the race pad");
 });
+
+test("a finger held still on a touch control is not a long press: no menu, no text selection", () => {
+  const root = read("components/touch-pad.tsx").match(/data-bcm-touch-pad=""[\s\S]*?<Stick\b/)[0];
+  assert.match(root, /onContextMenu=\{\(event\) => event\.preventDefault\(\)\}/);
+  for (const rule of ["userSelect", "WebkitUserSelect", "WebkitTouchCallout"]) assert.ok(root.includes(rule + ': "none"'), rule);
+});

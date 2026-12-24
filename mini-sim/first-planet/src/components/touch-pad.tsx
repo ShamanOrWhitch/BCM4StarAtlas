@@ -138,7 +138,12 @@ export function TouchPad({
     <div
       data-bcm-touch-pad=""
       className={inline?"pointer-events-none relative flex items-end justify-between gap-2":"pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-end justify-between px-4"}
-      style={inline?undefined:{ paddingBottom: "calc(max(14px, env(safe-area-inset-bottom)) + " + lift + "px)" }}
+      style={{
+        // A finger resting on a control is a hold, not a long press: a phone's menu or text selection would cancel the touch.
+        userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none",
+        ...(inline ? null : { paddingBottom: "calc(max(14px, env(safe-area-inset-bottom)) + " + lift + "px)" }),
+      }}
+      onContextMenu={(event) => event.preventDefault()}
     >
       <Stick keys={stick} analog={analog} />
       <div className="flex flex-col items-end gap-2">
