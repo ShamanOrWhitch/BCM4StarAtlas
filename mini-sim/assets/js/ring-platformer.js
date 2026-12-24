@@ -3209,6 +3209,8 @@
         );
         if (bossMeter) bossMeter.style.display = activeBoss ? "block" : "none";
         if (bossFill) bossFill.style.width = activeBoss ? Math.max(0, activeBoss.hp / activeBoss.maxHp * 100) + "%" : "100%";
+        if (!message && performance.now() < (worldState.wallHintUntil || 0))
+          message = window.BCMDialogue?.language === "en" ? "WALL · JUMP TO KICK OFF IT" : "СТЕНА · ПРЫЖОК, ЧТОБЫ ОТТОЛКНУТЬСЯ";
         if (message) {
           statusEl.textContent = message;
           return;
@@ -5045,7 +5047,8 @@
           const locomotionInputX = moveX * attackMoveScale;
           const direction = Math.sign(moveX);
           player.ledgeRegrab = Math.max(0,(Number(player.ledgeRegrab)||0)-motionDt);
-          if (direction && !player.hang) { player.facing = direction; player.moves += motionDt; }
+          const wallKick = Number(player.combat?.feel?.kickRemaining) > 0;
+          if (direction && !player.hang && !wallKick) { player.facing = direction; player.moves += motionDt; }
           const beforeActionNode=player.ringCurrent;
           if(playerInput.activate)triggerAction(player.index,"activate");
           if(playerInput.floor&&beforeActionNode===player.ringCurrent)triggerAction(player.index,"floor");
@@ -5063,7 +5066,7 @@
             player.vx = player.facing * dashSpeed;
             player.worldX += player.vx * motionDt;
           }
-          else if (Feel) { player.vx = Feel.horizontal(player.vx, locomotionInputX, motionDt, player.grounded || !!player.hang); player.worldX += player.vx * motionDt; }
+          else if (Feel) { player.vx = Feel.horizontal(player.vx, Feel.steer(player.combat?.feel, locomotionInputX), motionDt, player.grounded || !!player.hang); player.worldX += player.vx * motionDt; }
           else player.worldX += locomotionInputX * 7.2 * motionDt;
           const path = worldState.cellPath;
           const playerNode = player.ringCurrent || path?.current;
@@ -5204,6 +5207,14 @@
           const jumpPressed = feel && !flightPanel && !player.hang
             ? Feel.jumpNow(feel, playerInput.jumpEdge, player.grounded, motionDt)
             : playerInput.jumpEdge && player.grounded;
+          // Kick off a wall and slide down it (crew-core); the jet cells have their own flight.
+          const wallCell = !!(feel && path?.panelGrid && !playerInLarge && !flightPanel && !lowGravity && !player.hang && !dashing);
+          const wall = wallCell ? Feel.wall(feel, {
+            side: player.grounded ? 0 : window.BCMRingPanels.panelWallBeside(path.panelGrid, path.homeX - path.half, player.worldX, player.worldY,
+              window.BCMCrewCore.crewBodyDimensions(player.bodyScale), player.facing),
+            dir: direction, grounded: player.grounded, jumped: jumpPressed, vy: player.vy
+          }, motionDt) : null;
+          if (feel && !wallCell) feel.kickRemaining = 0;
           // Owner 24.11.2026: the jet is held — it thrusts while the jump is down and burns fuel
           // (and breath) per second; no fixed number of hops. A grounded tap still jumps.
           if (!player.hang) {
@@ -5212,6 +5223,11 @@
             player.grounded = false;
             player.supportPlatform = null;
 
+          } else if (wall?.jump) {
+            player.vy = jumpVelocity * Feel.FEEL.wallRise;
+            player.vx = wall.vx;
+            player.facing = wall.dir;
+            comicPop(window.BCMDialogue?.language === "en" ? "HOP!" : "ХОП!", player.worldX, player.worldY + 1.2);
           } else if (playerInput.jump && lowGravity && player.jetFuel > 0 && player.breathReserve > 0) {
             const F = flightPanel ? path.flight.F : null;
             const thrust = F ? F.thrust : 13.0;
@@ -5232,6 +5248,13 @@
           // Ring only supplies this cell's gravity and launch velocity.
           if (feel && !lowGravity) player.vy = Feel.fall(feel, player.vy, !!playerInput.jump, gravity, motionDt);
           else player.vy -= gravity * motionDt;
+          if (wall?.slide) {
+            player.vy = Math.max(player.vy, -Feel.FEEL.wallSlide);
+            if (!worldState.wallHintShown) {
+              worldState.wallHintShown = true;
+              worldState.wallHintUntil = now + 3500;
+            }
+          }
           // Below the floor line of a flight panel the abyss pulls harder: the fall reads at once.
           if (flightPanel && player.worldY < 0) player.vy -= gravity * 2 * motionDt;
           player.worldY += player.vy * motionDt;
@@ -5291,6 +5314,7 @@
               player.hang = step.hang;
               player.worldX = step.x; player.worldY = step.y; player.vy = step.vy; player.grounded = step.grounded;
               player.vx = 0;
+              if (step.grabbed && feel) feel.wallUsed = 0;
               if (step.hang) { player.facing=step.hang.dir; player.supportPlatform=null; }
               if (step.dropped) { player.ledgeRegrab=0.3; player.supportPlatform=null; }
               if (step.climbed) {

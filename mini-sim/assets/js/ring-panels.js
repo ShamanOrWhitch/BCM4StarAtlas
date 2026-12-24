@@ -106,6 +106,14 @@
     const pad=platform.cellPanel&&!platform.crumble&&body?Math.max(0,body.halfWidth-.002):0;
     return !platform.gone&&x>=platform.minX-pad&&x<=platform.maxX+pad;
   }
+  /** The wall right beside the body: -1 left, 1 right, 0 none. It must cover the middle of the body, so a crate
+   * at knee height or a ledge overhead is no wall to kick from. */
+  function panelWallBeside(grid,left,x,y,body,facing) {
+    const middle={halfWidth:body.halfWidth,height:body.height*.35},at=y+body.height*.35;
+    const wall=side=>panelBodyBlocked(grid,left,x+side*.06,at,middle);
+    const first=facing<0?-1:1;
+    return wall(first)?first:wall(-first)?-first:0;
+  }
   // Axis-separated sweep, refined at first contact. No tunnelling through a
   // one-tile wall on a slow frame, and no full-frame rollback at the edge.
   function sweepPanelBody(grid,left,x,y,delta,axis,body) {
@@ -544,7 +552,7 @@
 
   root.BCMRingPanels = {
     buildPanel: buildPanel, cellSeed: cellSeed, crossable: crossable, CHUNKS: CHUNKS,
-    panelBodyBlocked: panelBodyBlocked, sweepPanelBody: sweepPanelBody, freePanelBody, panelSupports, physicalPanelRoute:physicalPanelRoute,
+    panelBodyBlocked: panelBodyBlocked, sweepPanelBody: sweepPanelBody, freePanelBody, panelSupports, panelWallBeside, physicalPanelRoute:physicalPanelRoute,
     panelDoors,cyclePanelDoor,doorContact,hatchContact,panelHatch,
     slicerClosedAt: slicerClosedAt,
     buildFlightPanel: buildFlightPanel, flightGapAt: flightGapAt, flightPitAt: flightPitAt, flightCrossable: flightCrossable, flightVelocity: flightVelocity, flightGateHit: flightGateHit, FLIGHT: FLIGHT

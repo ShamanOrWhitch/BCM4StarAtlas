@@ -1482,7 +1482,12 @@
     cut: 0.42,
     apexBand: 1.3,
     apexGravity: 0.6,
-    fallMax: 15
+    fallMax: 15,
+    wallGrace: 0.1,
+    wallSlide: 3.2,
+    wallKick: 6.4,
+    wallRise: 0.95,
+    wallSteer: 0.16
   });
 
   function createCrewMotionState() {
@@ -1542,6 +1547,42 @@
     state.airJumpsUsed = 0;
     state.rising = false;
     state.cut = false;
+    state.wallUsed = 0;
+    state.kickRemaining = 0;
+    state.wallLeft = 0;
+  }
+
+  /* Wall jump (IDEA-056 step 5). contact.side: the wall beside the body, -1 left, 1 right, 0 none.
+     A press at a wall, or up to wallGrace after leaving it, kicks the pilot away and up. One side kicks once
+     until a landing or a grip, so a single wall is no ladder; two facing walls are climbed in turn.
+     Pushing into a wall while falling slides down it slowly. */
+  function crewMotionWall(state, contact, dt) {
+    const none = { jump: false, slide: false, dir: 0, vx: 0 };
+    if (!state) return none;
+    const c = contact || {}, delta = Math.max(0, Number(dt) || 0);
+    state.kickRemaining = Math.max(0, (Number(state.kickRemaining) || 0) - delta);
+    if (c.grounded || c.jumped) { state.wallLeft = 0; return none; }
+    const side = Math.sign(Number(c.side) || 0), dir = Math.sign(Number(c.dir) || 0);
+    if (side) { state.wallSide = side; state.wallLeft = CREW_MOTION.wallGrace; }
+    else state.wallLeft = Math.max(0, (Number(state.wallLeft) || 0) - delta);
+    const wall = state.wallLeft > 0 ? state.wallSide : 0;
+    if (wall && dir && state.buffered > 0 && state.wallUsed !== wall) {
+      state.buffered = 0;
+      state.wallLeft = 0;
+      state.wallUsed = wall;
+      state.kickDir = -wall;
+      state.kickRemaining = CREW_MOTION.wallSteer;
+      state.sinceGround = CREW_MOTION.coyote + 1;
+      state.rising = true;
+      state.cut = false;
+      return { jump: true, slide: false, dir: -wall, vx: -wall * CREW_MOTION.wallKick };
+    }
+    return { jump: false, slide: !!side && dir === side && Number(c.vy) < 0, dir: 0, vx: 0 };
+  }
+
+  // Right after a kick the stick, still held into the wall, does not pull the pilot back.
+  function crewMotionSteer(state, moveX) {
+    return state && state.kickRemaining > 0 ? state.kickDir : Number(moveX) || 0;
   }
 
   // One air-jump gate shared by all character modes. A level may supply the
@@ -1600,7 +1641,9 @@
     climb: crewMotionClimb,
     tick: crewMotionTick,
     airJump: crewMotionAirJump,
-    fall: crewMotionFall
+    fall: crewMotionFall,
+    wall: crewMotionWall,
+    steer: crewMotionSteer
   });
 
   const MOVE = Object.freeze({
