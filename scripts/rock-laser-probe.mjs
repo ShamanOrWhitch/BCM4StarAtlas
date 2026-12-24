@@ -305,6 +305,8 @@ try {
   await page.waitForTimeout(150);
   report.maze.notices = await page.evaluate(() => window.__qaNotices.map((n) => n.text));
   // The status line 0.3 s after the last hit (the page is slow here: reading it later would read a later line).
+  // The status line is sampled 300 ms after the notice: wait for that sample before reading it.
+  await page.waitForFunction(() => window.__qaNotices.at(-1)?.lines.some((l) => l.startsWith("300: ")), null, { timeout: 5000 }).catch(() => {});
   report.maze.line = await page.evaluate(() => { const n = window.__qaNotices[window.__qaNotices.length - 1]; return (n && n.lines.find((l) => l.startsWith("300: ")) || "").slice(5); });
   const heapLeft = await page.evaluate((name) => !!window.BCMiniSimAPI.getRuntime().scene.getObjectByName(name), plug.name);
   await page.screenshot({ path: resolve(out, "5-maze-open.png") });
