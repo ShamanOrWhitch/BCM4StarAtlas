@@ -153,7 +153,12 @@
   window.BCMCalicoCockpitHold={async open(onClose,options){
     const mine=living,entry=!network&&!dialog.open?await mine?.cockpitEntry?.(options):null;
     if(!entry||options?.cancelled?.()||mine!==living||dialog.open||document.getElementById("bcm-hull-dive"))return false;
-    window.BCMHullDive.open(result=>{if(result?.shipId===entry.shipId)mine.returnFromHold(result);onClose?.();},entry);
+    // BUG-100: a hold that broke while it was being built stayed on the screen without frames: R3 was dead and the plain hold never came.
+    let building=true;
+    const finished=result=>{if(result?.shipId===entry.shipId)mine.returnFromHold(result);if(!building)onClose?.();};
+    try{window.BCMHullDive.open(finished,entry);}
+    catch(error){try{window.BCMHullDive.close?.();}catch(e){}document.getElementById("bcm-hull-dive")?.remove();throw error;}
+    building=false;
     return !!document.getElementById("bcm-hull-dive");
   }};
   function syncShip() {

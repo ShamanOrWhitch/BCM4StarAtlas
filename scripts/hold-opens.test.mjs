@@ -5,14 +5,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 const J=new URL("../mini-sim/assets/js/",import.meta.url);
-async function hold({inset=0}={}){
+async function hold({inset=0,pad=null,mode=null,plain=false}={}){
 const mk=(tag='div')=>{const kids=[];const st={};const e={tagName:tag.toUpperCase(),children:kids,childNodes:kids,dataset:{},style:new Proxy(st,{get:(t,k)=>k==='setProperty'?()=>{}:t[k]??'',set:(t,k,v)=>(t[k]=v,true)}),classList:{add(){},remove(){},toggle(){},contains:()=>false},attrs:{},
  setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]??null},removeAttribute(){},hasAttribute(){return false},append(...x){kids.push(...x)},appendChild(x){kids.push(x);x.parentNode=e;return x},before(){},after(){},replaceChildren(...x){kids.length=0;kids.push(...x)},remove(){},removeChild(){},addEventListener(){},removeEventListener(){},
  getBoundingClientRect:()=>({left:0,top:0,right:1280,bottom:720,width:1280,height:720}),clientWidth:1280,clientHeight:720,focus(){},contains:()=>false,closest:()=>null,querySelectorAll:()=>[],textContent:'',hidden:false,
  getContext:()=>new Proxy({},{get:(t,k)=>k==='canvas'?e:k==='getImageData'?()=>({data:new Uint8ClampedArray(4)}):k==='measureText'?()=>({width:10}):/Gradient/.test(String(k))?()=>({addColorStop(){}}):t[k]??(()=>{}),set:(t,k,v)=>(t[k]=v,true)}),
  querySelector(s){return (this._q??={})[s]??=mk()}};return e};
 const errs=[];const w={console:{...console,warn:(...a)=>errs.push(a),error:(...a)=>errs.push(a)},Math,JSON,Object,Array,Map,Set,WeakMap,Promise,Number,String,Date,Proxy,Symbol,Float32Array,Uint8Array,Uint8ClampedArray,Uint16Array,Uint32Array,Int8Array,Int16Array,Int32Array,Float64Array,ArrayBuffer,DataView,Error,TypeError,RegExp,parseInt,parseFloat,isFinite,isNaN,URL,setTimeout,clearTimeout,performance,TextDecoder,queueMicrotask,
- requestAnimationFrame:f=>(w._f=f,1),cancelAnimationFrame(){},addEventListener(){},removeEventListener(){},dispatchEvent(){},CustomEvent:class{},Event:class{},innerWidth:1280,innerHeight:720,devicePixelRatio:1,matchMedia:()=>({matches:false,addEventListener(){}}),navigator:{getGamepads:()=>[null]},location:{href:'http://x/',search:''},getComputedStyle:()=>({}),
+ requestAnimationFrame:f=>(w._f=f,1),cancelAnimationFrame(){},addEventListener(){},removeEventListener(){},dispatchEvent(){},CustomEvent:class{},Event:class{},innerWidth:1280,innerHeight:720,devicePixelRatio:1,matchMedia:()=>({matches:false,addEventListener(){}}),navigator:{getGamepads:()=>[pad]},location:{href:'http://x/',search:''},getComputedStyle:()=>({}),
  localStorage:{getItem:()=>null,setItem(){}},Image:class{},ResizeObserver:class{observe(){}disconnect(){}}};
 w.window=w;w.self=w;w.globalThis=w;const body=mk('body');let root=null;
 w.document={createElement:t=>mk(t),createElementNS:(n,t)=>mk(t),body,head:mk(),documentElement:mk(),currentScript:{src:'http://x/assets/js/a.js'},getElementById:id=>id==='bcm-hull-dive'?root:null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){},removeEventListener(){},hidden:false,fullscreenElement:null};
@@ -27,13 +27,22 @@ const D=w.BCMShipDamage,C=w.BCMCalicoDeckItems,K=w.BCMCalicoDeckCore;D.setShip({
 const items=C.initialItems();C.ensureToolbox?.(items);const crew=K.createWalkCrew([{id:'pilot',room:'bridge'},{id:'navigator',room:'medbay'}]),t=C.createTransport(crew,items),sideRef={value:'port'};
 D.setPartySource(()=>[{id:'navigator',x:-1}]);D.hit({z:-1,power:50,side:'low'});D.hit({z:-1,power:50,side:'low'});D.part('life').condition=30;
 const entry={shipId:'calico-evac',crewId:'pilot',profile:null,name:'x',room:0,padIndex:null,avatarCanvas:null,cargo:C.createHoldCargo(crew[0],items,t,()=>{},()=>sideRef.value),sideRef,cargoEntry:true,world:{props:[],sites:[],crew:[{id:'navigator',side:null,name:'n',url:'http://x/a.glb',height:1.7,x:-1}],hero:{url:'http://x/h.glb',height:1.78,species:'human'}},...(inset?{inset:true,companion:inset===2}:{})};
-w.BCMHullDive.open(()=>{},entry);assert.ok(root,"the hold is not on the page");
+if(mode)w.BCMMiniSimSession={mode};
+let closed=0;w.BCMHullDive.open(()=>{closed++;},plain?undefined:entry);assert.ok(root,"the hold is not on the page");
 const frames=async n=>{let now=performance.now();for(let i=0;i<n;i++){const f=w._f;w._f=null;assert.ok(f,"the hold stopped drawing at frame "+i);f(now+=50);if(i%10===9)await new Promise(ok=>setTimeout(ok,0));}};
 await new Promise(ok=>setTimeout(ok,20));await frames(80);
 assert.deepEqual(errs.map(a=>a.map(x=>x?.stack||String(x)).join(" ")),[]);
-return {w,root,D,frames,crew:w.BCMHullDive.crew()};}
+return {w,root,D,frames,closed:()=>closed,crew:w.BCMHullDive.crew()};}
 for(const [name,inset] of [["from the deck",0],["as a window over the flight",1],["for the second player",2]])
  test("the Calico hold opens and draws "+name,async()=>{const h=await hold({inset});assert.equal(h.crew.length,1);assert.equal(h.crew[0].holds,null);assert.ok(h.w.BCMHullDive.cargoState().some(i=>i.type==="airpump"));});
+// The press that opened the hold is still down on its first frames; only a second press of the same R3 closes it.
+for(const [name,opts] of [["Calico, one player",{mode:"single"}],["Calico window over the flight",{mode:"single",inset:1}],["plain hold, one player",{mode:"single",plain:true}],["plain hold, two players",{mode:"multi",plain:true}]])
+ test("R3 closes the hold it opened: "+name,async()=>{
+  const pad={id:"QA pad",index:0,connected:true,mapping:"standard",timestamp:0,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))},r3=on=>{pad.buttons[11]={pressed:on,value:on?1:0};pad.timestamp++;};
+  r3(true);const h=await hold({pad,...opts});assert.equal(h.closed(),0,"the opening press closed the hold");
+  r3(false);await h.frames(5);assert.equal(h.closed(),0);
+  r3(true);await h.frames(1);assert.equal(h.closed(),1,"R3 did not close the hold");assert.ok(h.w.BCMHullDive.closedByPadRecently(),"the flight would open it again");
+ });
 test("in the open hold the Crew closes the breach and the picture keeps going",async()=>{const h=await hold();h.D.cargo().toolkits=80;await h.frames(700);assert.equal(h.D.part("nose-low").breach,0);});
 test("a pilot without a separate forearm can hold a weapon (Ring drew no frame from 0.17.672)",()=>{
  const src=fs.readFileSync(new URL("crew-core.js",J),"utf8"),a=src.indexOf("    const both = layout"),b=src.indexOf("    (legs || []).forEach(",a);assert.ok(a>0&&b>a);

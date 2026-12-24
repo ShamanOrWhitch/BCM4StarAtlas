@@ -32,6 +32,24 @@ test("an arrow picks the sector lying that way and Enter on it starts the jump",
   assert.equal(mode(h), "tube");
 });
 
+test("BUG-100: Warp opened over the hold leaves the mouse free; closing the hold itself gives it back to the flight", () => {
+  for (const viaMap of [true, false]) {
+    const h = createHarness({ record: false }), api = h.sandbox.BCMiniSimAPI;
+    let locks = 0, close = null; api.requestFlightPointerLock = () => { locks++; };
+    h.sandbox.BCMHullDive = { open(cb) { close = cb; }, close() { const cb = close; close = null; cb?.(); return !!cb; } };
+    const pad = { index: 0, id: "p", connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 11, value: 0 })) };
+    h.sandbox.Event = Event; h.sandbox.dispatchEvent = () => true; h.sandbox.navigator.getGamepads = () => [pad];
+    // The stand-in page has an element for every id; the real one has no hold, Ring or Tower open here.
+    const byId = h.sandbox.document.getElementById, bySel = h.sandbox.document.querySelector;
+    h.sandbox.document.getElementById = (id) => /^bcm-(hull|ring)/.test(id) ? null : byId(id);
+    h.sandbox.document.querySelector = (sel) => /bcm-tower|calico-deck/.test(sel) ? null : bySel(sel);
+    h.sandbox.BCMDeepSpaceWarpPoll();
+    assert.ok(close, "R3 opens the hold");
+    if (viaMap) { h.openMap(); assert.equal(mode(h), "map"); } else h.sandbox.BCMHullDive.close();
+    assert.equal(close, null); assert.equal(locks, viaMap ? 0 : 1);
+  }
+});
+
 test("Enter without a chosen sector does not launch", () => {
   const h = createHarness({ record: false });
   h.openMap();

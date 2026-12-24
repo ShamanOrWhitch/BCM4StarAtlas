@@ -2278,8 +2278,10 @@ function warpSectorPlanetCard(core, x, y, jumps) {
           try { console.error("deep-space-warp: ring-уровень не закрылся —", String((error && error.message) || error)); } catch (e) {}
         }
         try {
+          // BUG-100: the closing hold hands the mouse back to the flight; under the map that lock left a dead cursor.
+          state.hullToMap = true;
           if (state.hullOpen && window.BCMHullDive && typeof window.BCMHullDive.close === "function") window.BCMHullDive.close();
-        } catch (e) {}
+        } catch (e) {} finally { state.hullToMap = false; }
         state.ringPlatformer = false;
         state.ringTransitionActive = false;
         state.hullLoading = null;
@@ -2929,7 +2931,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         window.BCMHullHelmState = { engaged: false, thrust: 0, yaw: 0 };
         arrivalRadio("helm");
         syncHullButtonVisibility();
-        if(!companion)window.BCMiniSimAPI?.requestFlightPointerLock?.();
+        if(!companion&&!state.hullToMap)window.BCMiniSimAPI?.requestFlightPointerLock?.();
       };
       const calico=runtime.ship&&window.BCMCalicoVoyageHost?.selectedShip?.()?.id==="calico-evac"&&window.BCMCalicoCockpitHold;
       if(calico){

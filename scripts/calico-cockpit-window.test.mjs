@@ -33,6 +33,28 @@ test("the second player's keys never reach the ship, the pilot's keys never reac
   for (const code of ["KeyW", "KeyA", "KeyS", "KeyD", "Space", "KeyX"]) assert.ok(!own.includes('"' + code + '"'), code);
 });
 
+test("BUG-100: a hold that breaks while it is built leaves the screen, and the flight is not told it was closed", async () => {
+  const open = (HullDive, page) => {
+    const window = { BCMHullDive: HullDive }, calls = { returned: 0, closed: 0 };
+    const document = { getElementById: () => page.root };
+    const living = { cockpitEntry: async () => ({ shipId: "calico-evac" }), returnFromHold: () => calls.returned++ };
+    new Function("window", "document", "living", "network", "dialog", cut(shell, "  window.BCMCalicoCockpitHold=", "  function syncShip()"))(window, document, living, false, { open: false });
+    return { calls, run: () => window.BCMCalicoCockpitHold.open(() => calls.closed++, {}) };
+  };
+  for (const closeWorks of [true, false]) {
+    const page = { root: null }; let done;
+    const h = open({ open(cb) { done = cb; page.root = { remove: () => { page.root = null; } }; throw Error("pump"); },
+      close() { if (!closeWorks) throw Error("half built"); done({ shipId: "calico-evac" }); page.root = null; } }, page);
+    await assert.rejects(h.run(), /pump/);
+    assert.equal(page.root, null, "a dead hold stays on the screen"); assert.equal(h.calls.closed, 0, "the plain hold would not open");
+    assert.equal(h.calls.returned, closeWorks ? 1 : 0);
+  }
+  const page = { root: null }; let done;
+  const h = open({ open(cb) { done = cb; page.root = { remove() {} }; } }, page);
+  assert.equal(await h.run(), true); done({ shipId: "calico-evac" });
+  assert.deepEqual(h.calls, { returned: 1, closed: 1 });
+});
+
 test("the cockpit asks for the Calico of the deck, and falls back to the plain hold only when it cannot", () => {
   assert.match(shell, /window\.BCMCalicoCockpitHold=\{async open\(onClose,options\)/);
   assert.match(warp, /calico\.open\(closed,\{slot:companion\?1:0,padIndex,companion,cancelled:/); assert.match(warp, /if\(up\|\|!state\.hullOpen/);

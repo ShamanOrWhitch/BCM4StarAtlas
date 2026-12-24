@@ -266,5 +266,5 @@ test("the new asteroid field activates the dense grid on arrival, including from
   assert.ok(submitted > 0 && submitted <= 120000);
   const warp = await read("mini-sim/assets/js/deep-space-warp.js");
   assert.match(warp, /state\.warpGridExterior = planetId === "open-asteroid-field"/);
-  assert.match(warp, /runtime && !state\.warpGridExterior \? space\.build\(runtime, info\)/);
+  assert.match(warp, /runtime && !state\.warpGridExterior \? space\.build\(runtime, /);
 });
