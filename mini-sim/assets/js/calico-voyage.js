@@ -168,6 +168,7 @@
       ))).then(gltf=>{
         if(disposed||failed){disposeAsset(gltf.scene);return;}
         const root=gltf.scene;
+        window.BCMCrewCore?.paintCrewModel?.(root);
         root.updateMatrixWorld(true);
         const box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3());
         if(!(size.y>.001)){disposeAsset(root);entry.failed=true;return;}
@@ -1019,7 +1020,7 @@
   // available as a separate tab; this scene owns its renderer only while open.
   function mountLivingDeck(panel,session,hooks){
     const deck=window.BCMCalicoDeckCore, cargo=window.BCMCalicoDeckItems, builds=window.BCMShipDeckBuilds, live=window.BCMCalicoDeckBuildsLive;
-    const names={crate:"Груз",scrap:"Лом",ore:"Руда",food:"Еда",water:"Вода",tools:"Инструменты"};
+    const names={crate:"Груз",scrap:"Лом",ore:"Руда",food:"Еда",water:"Вода",tools:"Инструменты",airpump:"Газовый насос"};
     const saveKey=session.key+":physical-deck-v1";
     const localCrewKey=session.key+":local-crew-v1";
     let items=null,actors=null,transport=null,grid=null,construction=null,savedSites=[],migrated=false,returningHero=null,holdReport="";
@@ -1100,7 +1101,7 @@
     panel.replaceChildren(status,viewport,hint,help,evaButton,controlButton,menu,inventory,buildButton,holdButton,touchPad,buildMenu,planPanel);
     let visible=false,held=false,generation=0,raf=0,release=null,debug=null,keyboardInput=null,onHoldResume=null;
     let parked=null,parkTimer=0,park=null;
-    function dispose(){clearTimeout(parkTimer);parked=park=null;held=false;onHoldResume=null;panel.inert=false;generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();saveLocalCrew();evaButton.hidden=true;evaButton.onclick=null;buildMenu.hidden=true;buildButton.onclick=null;holdButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();planPanel.hidden=true;planPanel.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
+    function dispose(){window.BCMCalicoVoyageHost?.setLedCrew?.([]);clearTimeout(parkTimer);parked=park=null;held=false;onHoldResume=null;panel.inert=false;generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();saveLocalCrew();evaButton.hidden=true;evaButton.onclick=null;buildMenu.hidden=true;buildButton.onclick=null;holdButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();planPanel.hidden=true;planPanel.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
     function show(on){
       if(parked){
         const cached=parked;
@@ -1322,7 +1323,7 @@
       if(!construction)construction=live.createConstruction(grid,items,transport,saveItems,{damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId),
         meals:{wanted:()=>session.larderShort?.()===true,add:a=>{if(session.addMeal())status.textContent=crewTitle(a.id)+" · порция готова · еда в кладовой: "+session.supplies().food;showStock();}}});
       function showStock(){
-        const text=Object.entries(transport.stock()).map(([k,n])=>names[k]+": "+(k==="tools"?window.BCMCalicoVoyageHost?.damage(session.shipId)?.cargo?.().toolkits??0:n)).join(" · ");if(inventory.textContent!==text)inventory.textContent=text;
+        const text=Object.entries(transport.stock()).filter(([k])=>k!=="airpump").map(([k,n])=>names[k]+": "+(k==="tools"?window.BCMCalicoVoyageHost?.damage(session.shipId)?.cargo?.().toolkits??0:n)).join(" · ");if(inventory.textContent!==text)inventory.textContent=text;
       }
       showStock();
       const props=[],propAssets=new Map(),systemWearTint=new T.Color(0xff4935);
@@ -1348,6 +1349,11 @@
           add(new T.BoxGeometry(.86,.34,.42),red,0,.18,0);add(new T.BoxGeometry(.90,.07,.46),dark,0,.37,0);
           for(const x of [-.24,.24]){add(new T.BoxGeometry(.05,.20,.05),steel,x,.50,0);add(new T.BoxGeometry(.10,.10,.03),steel,x,.30,.225);}
           add(new T.BoxGeometry(.53,.05,.06),steel,0,.61,0);
+        }else if(kind==="airpump"){
+          const body=material(0x2f7fb8,.35),tank=material(0x8fd8ff,.3),dark=material(0x20282e,.5),brass=material(0xe0a83c,.6);
+          add(new T.BoxGeometry(.80,.12,.50),dark,0,.06,0);add(new T.BoxGeometry(.38,.42,.40),body,-.18,.33,0);
+          add(new T.CylinderGeometry(.16,.16,.62,14),tank,.22,.43,0);add(new T.CylinderGeometry(.06,.10,.10,10),brass,.22,.79,0);
+          add(new T.CylinderGeometry(.035,.035,.60,8),dark,-.30,.80,0);add(new T.ConeGeometry(.11,.16,12),brass,-.30,1.12,0);
         }else{
           const glass=material(0x779b52,.15),cap=material(0xc8b375,.55),label=material(0xe1d7b1);
           for(const x of [-.22,.22]){
@@ -1434,6 +1440,7 @@
       for(const actor of actors){
         const profile=voyageCrewProfile(session.shipId,actor.index,selection),species=profile?.species||profile?.spec||"human",spec=voyageCrewModel(species);
         const body=(await load(new URL("../mesh/characters 3d/"+spec.file,voyageBase()).href)).scene;
+        window.BCMCrewCore?.paintCrewModel?.(body);
         if(!valid()){free(body);flush();return;}
         const pivot=new T.Group(),mesh=new T.Group();scene.add(pivot);pivot.add(mesh);mesh.add(body);
         body.updateMatrixWorld(true);
@@ -2140,6 +2147,27 @@
         status.textContent="Повреждение: "+broken.map(i=>deck.HOLD_SECTIONS[i].ru).join(", ")+" · подойди и нажми A";
         return true;
       }
+      // The ship's damage-control party, seen on the deck: the core decides and mends, the figures run there.
+      const onAlarm=new Map(),ALARM_TEXT={run:"бежит на аварию",fire:"тушит пожар",repair:"чинит",pump:"откачивает воду"};
+      function answerAlarm(damage){
+        window.BCMCalicoVoyageHost?.setLedCrew?.([...selected]);
+        const working=(damage?.partyState?.()||[]).filter(w=>w.part);
+        for(const id of [...onAlarm.keys()])if(!working.some(w=>w.id===id))onAlarm.delete(id);
+        for(const w of working){
+          const a=actors.find(a=>a.id===w.id);if(!a||eva?.actor===a||repairOrder?.actor===a)continue;
+          if(onAlarm.get(w.id)!==w.part){
+            const room=w.part.includes(":")?Number(w.part.split(":")[1]):damage.part(w.part)?.room,at=damage.part(w.part)?.x??0;
+            const taken=c=>cargo.fixedBlocked(c)||builds.isOccupied(grid,c)||actors.some(b=>b!==a&&b.cell.x===c.x&&b.cell.y===c.y);
+            const spot=deck.WALK_CELLS.filter(c=>c.room&&!c.door&&deck.compartment(c)===room&&!taken(c))
+              .sort((p,q)=>Math.abs((cargo.holdCellX(p)??9)-at)-Math.abs((cargo.holdCellX(q)??9)-at)).slice(0,6)
+              .find(c=>deck.walkPath(a.cell,c,taken,(p,q)=>deck.passageOpen(p,q,damage)));
+            construction.cancel(a);transport.cancel(a);a.restingBunk=null;
+            if(!spot||!deck.orderWalk(a,spot,taken,(p,q)=>deck.passageOpen(p,q,damage)))continue;
+            onAlarm.set(w.id,w.part);
+          }
+          status.textContent=crewTitle(a.id)+" · "+(ALARM_TEXT[a.moving?"run":w.doing]||"")+(damage.part(w.part)?": "+damage.part(w.part).name:"");
+        }
+      }
       function assignPadCrew(slot,eligible=null){
         let actor=actors.find(a=>a.id===selected[slot]);
         // The stick and action buttons share the same initial crew selection. Never borrow the other player's hero.
@@ -2527,17 +2555,18 @@
         }
         const isolated=damage?.ship?.()?.ducts?.findIndex(d=>d.tripped)??-1;
         const gas=damage?.gasAlarm?.();
-        const hazard=gas?"⚠ "+gas.room+" · "+(gas.species==="CO2"?"CO₂":"CO")+" "+({floor:"↓ у пола",ceiling:"↑ вверху",both:"↕ везде"})[gas.layer]:"";
+        const hazard=gas?"⚠ "+gas.room+" · "+({CO2:"CO₂",H2:"водород H₂",Cl2:"хлор Cl₂"}[gas.species]||gas.species)+" "+({floor:"↓ у пола",ceiling:"↑ вверху",both:"↕ везде"})[gas.layer]:"";
         const warning=isolated>=0?"⚠ Канал "+(isolated+1)+" · аварийная отсечка":hazard;
         alarm.hidden=!warning;if(alarm.textContent!==warning)alarm.textContent=warning;
         const shifted=transport.drift(elapsed,damage);
         if(shifted)status.textContent="Разгерметизация · груз смещён: "+shifted;
         const previous=actors.map(a=>({x:a.x,y:a.y}));
+        answerAlarm(damage);
         for(const actor of construction.advanceFrame(elapsed)){
           showStock();status.textContent=crewTitle(actor.id)+(actor.carrying?" · несёт "+names[actor.carrying.type]:" · груз доставлен");
         }
         // Idle Crew takes over an abandoned blueprint (H4). Players' heroes, the bridge watch and manual orders stay put.
-        const helper=construction.assist(elapsed,a=>!selected.includes(a.id)&&!a.restingBunk&&!["pilot","navigator"].includes(roster[a.index]?.post)&&
+        const helper=construction.assist(elapsed,a=>!onAlarm.has(a.id)&&!selected.includes(a.id)&&!a.restingBunk&&!["pilot","navigator"].includes(roster[a.index]?.post)&&
           repairOrder?.actor!==a&&evaApproach?.actor!==a&&eva?.actor!==a&&!damage?.isCrewSurvivalClaimed?.(a.id)&&
           (!session.started()||session.job(a.id)?.auto===true));
         if(helper)status.textContent=crewTitle(helper.actor.id)+" → "+(helper.kind==="cook"?"трюм · готовит еду":buildNames[helper.site.type]+({crop:" · ухаживает сам",manufacture:" · работает сам",study:" · исследует руду"}[helper.kind]||" · строит сам"));
@@ -2546,7 +2575,7 @@
         if(session.shipId==="calico-evac")for(const a of actors){
           const post=roster[a.index]?.post,watch=WATCH_POSTS[post],station=watch&&props.find(p=>p.system===watch.system);if(!station)continue;
           const job=session.job(a.id);
-          const onDuty=!selected.includes(a.id)&&!a.restingBunk&&repairOrder?.actor!==a&&evaApproach?.actor!==a&&eva?.actor!==a&&
+          const onDuty=!onAlarm.has(a.id)&&!selected.includes(a.id)&&!a.restingBunk&&repairOrder?.actor!==a&&evaApproach?.actor!==a&&eva?.actor!==a&&
             !session.emergency(a.id)&&!session.rescue(a.id)&&!damage?.isCrewSurvivalClaimed?.(a.id)&&job?.task==="duty"&&job.duty===station.room;
           if(construction.keepWatch(elapsed,a,{x:station.x,y:station.y,room:station.room,roomy:!!watch.roomy},onDuty))
             status.textContent=crewTitle(a.id)+" → "+watch.to;
@@ -2581,7 +2610,7 @@
           const rig=window.BCMCrewRig;m.stride+=(Number(actor.moving)-m.stride)*Math.min(1,dt*12);
           if(rig){m.phase=rig.stepPhase(m.phase,dt,m.profile,Number(actor.moving));voyagePoseJoints(m.joints,rig.walkPose(m.phase,m.profile),m.stride);}
           if(actor.carrying)for(const j of m.joints){if(j.kind==="upper_arm")j.node.rotation.x=j.rest-.55;if(j.kind==="forearm")j.node.rotation.x=j.rest-.75;}
-          else if(["build","cook"].includes(construction.job(actor)?.phase)&&!actor.moving)for(const j of m.joints){if(j.kind==="upper_arm"||j.kind==="forearm")j.node.rotation.x=j.rest-.6+Math.sin(now*.012)*.28;}
+          else if((onAlarm.has(actor.id)||["build","cook"].includes(construction.job(actor)?.phase))&&!actor.moving)for(const j of m.joints){if(j.kind==="upper_arm"||j.kind==="forearm")j.node.rotation.x=j.rest-.6+Math.sin(now*.012)*.28;}
         }
         for(const [i,r] of rings.entries()){const a=actors.find(a=>a.id===selected[i]);r.visible=!!a;if(a){r.position.copy(eva?.actor===a?evaPosition():pos(a.x,a.y));r.position.y+=.04;}}
         if(repairOrder&&!repairOrder.actor.moving){
@@ -2660,6 +2689,7 @@
           });
           p.body.scale.y=p.system==="pump"&&on&&power>0?1+Math.sin(now*.014)*.05:1;
         }
+        cargo.syncGasPump(items,damage);
         syncSites();
         if(planCell&&now>=planRefresh){syncPlan();planRefresh=now+250;}
         gridLines.visible=!!buildType||(!direct&&selected.some(Boolean));
@@ -2763,6 +2793,7 @@
           last=0;padEntryArmed=false;staticQA=lastSnapshot=null;projectedFrames.clear();
           canvas.focus({preventScroll:true});raf=requestAnimationFrame(frame);return true;
         }};
+        window.BCMCalicoVoyageHost?.setLedCrew?.([]);
         parkTimer=setTimeout(()=>{visible=false;dispose();},90000);
         return true;
       };

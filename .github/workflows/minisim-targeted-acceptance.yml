@@ -27,6 +27,7 @@ on:
       - 'scripts/calico-machine-assist-probe.mjs'
       - 'scripts/calico-crew-tap-probe.mjs'
       - 'scripts/calico-watch-return-probe.mjs'
+      - 'scripts/calico-emergency-probe.mjs'
       - 'scripts/calico-post-return-probe.mjs'
       - 'scripts/calico-cook-assist-probe.mjs'
       - 'scripts/calico-bunk-probe.mjs'
@@ -249,6 +250,8 @@ jobs:
             child: scripts/calico-post-return-probe.mjs
           - name: calico-cook-assist-phone
             child: scripts/calico-cook-assist-probe.mjs
+          - name: calico-emergency
+            child: scripts/calico-emergency-probe.mjs
           - name: orbis-return-no-reload
             child: scripts/orbis-ship-return-probe.mjs
           - name: orbis-return-small-memory

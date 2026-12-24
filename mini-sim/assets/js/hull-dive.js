@@ -22,10 +22,10 @@
     const moveX=x=>Math.max(-6,Math.min(6,constrain(player.x,x)));
     if(!wet && rail!==undefined && Math.abs(dx)<.35 && (Math.abs(dy)>.08||player.climbing)){
       next.x=moveX(player.x+(rail-player.x)*Math.min(1,dt*14));
-      next.y=Math.max(ground,Math.min(top,player.y+dy*1.55*dt));
+      next.y=Math.max(ground,Math.min(top,player.y+dy*2.7*dt));
       next.vy=0;next.climbing=next.y>ground+.04||dy>0;
     }else{
-      next.x=moveX(player.x+dx*(wet?1.7:2.5)*dt);
+      next.x=moveX(player.x+dx*(wet?2.4:4)*dt);
       if(wet){
         const surface=floor+water*3.15;
         // Swim deliberately to the air above the water, then float at its surface.
@@ -482,7 +482,7 @@
       "KeyW", "KeyA", "KeyS", "KeyD", "KeyE", "KeyF", "KeyR", "KeyQ", "KeyC", "KeyX", "Period", "Slash",
       "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "ShiftLeft", "ShiftRight", "Space"
     ]);
-    if(sharedCargo)handledCodes.add("KeyG");
+    if(sharedCargo)for(const code of ["KeyG","KeyQ","KeyC"])handledCodes.add(code);
     let helmTogglePending = false;
     let helmToggleRequestedBy = -1;
     function clearHeldKeys() {
@@ -516,6 +516,7 @@
         if(event.shiftKey)cycleCargoTarget();
         else cargoPending=true;
       }
+      if(sharedCargo&&down&&!event.repeat&&(event.code==="KeyQ"||event.code==="KeyC")&&nearAirPump())airPumpAct(event.code==="KeyQ"?"mode":"height");
       if (event.code === "KeyX" && down && !event.repeat) {
         if (helmOwner >= 0) window.BCMiniSimAPI?.releaseFlightPointerLock?.();
         else if (players.some((player) => Math.abs(player.x + 4.75) < 0.8)) {
@@ -704,10 +705,15 @@
       const result=sharedCargo.interact(p.x,target);if(!result){notifyStatus(say("Подойди к грузу / свободной клетке","Approach cargo / clear floor"),1400);return false;}
       stopPumping();
       if(result.kind==="drop")placedCargo.add(result.id);else placedCargo.delete(result.id);
-      cargoTargetId=null;cargoMoved=true;cargoSync?.();notifyStatus(result.kind==="pickup"?say("Груз в руках","Carrying cargo"):say("Груз положен","Cargo placed"),1600);return true;
+      cargoTargetId=null;cargoMoved=true;syncPumpRoom();cargoSync?.();notifyStatus(result.kind==="pickup"?say("Груз в руках","Carrying cargo"):say("Груз положен","Cargo placed"),1600);return true;
     }
     // BUG-087: the ship's toolbox in the hands or in this compartment makes the repair half as fast again.
     const TOOLBOX_SPEED=1.5;
+    let pumpHeightHeld=false;
+    function syncPumpRoom(){
+      const D=core(),box=airPumpItem();if(!box||!D?.setGasPump)return;
+      const room=box.carried?-1:roomAt(box.x);if(D.gasPump().room!==room)D.setGasPump({room});
+    }
     /** Where to go and what to hold for this part (BUG-088: "а как его чинить?"). */
     function repairGuide(part){
       const p=players[0],D=core();
@@ -721,6 +727,48 @@
       const box=toolbox();
       return !!box&&(box.carried?index===0:roomAt(box.x)===roomAt(player.x));
     }
+    // The portable gas pump (owner 24.12.2026: "газы вверху, надо взять этот насос и перетащить его выше").
+    const airPumpItem=()=>sharedCargo?.view().find(i=>i.type==="airpump")||null;
+    function nearAirPump(){
+      const p=players[0],box=airPumpItem();
+      return box&&!box.carried&&!p.recovering&&helmOwner!==0&&!postOf(0)&&roomAt(box.x)===roomAt(p.x)&&Math.abs(box.x-p.x)<=.75?box:null;
+    }
+    const PUMP_TEXT={off:say("ВЫКЛ","OFF"),waste:say("ГАЗ ЗА БОРТ","GAS OVERBOARD"),fill:say("O₂ В БАЛЛОН","O₂ TO TANK"),release:say("O₂ ИЗ БАЛЛОНА","O₂ FROM TANK"),auto:say("АВТО","AUTO")};
+    function airPumpAct(kind,value){
+      const D=core();if(!D?.setGasPump)return false;
+      const g=D.gasPump();
+      if(kind==="mode")D.setGasPump({mode:value||D.PUMP_MODES[(D.PUMP_MODES.indexOf(g.mode)+1)%D.PUMP_MODES.length]});
+      else D.setGasPump({high:value===undefined?!g.high:value});
+      const now=D.gasPump();
+      notifyStatus(say("Насос · ","Pump · ")+PUMP_TEXT[now.mode]+" · "+(now.high?say("под потолком","at the ceiling"):say("у пола","at the floor")),1800);
+      return true;
+    }
+    const GAS_NAMES={H2:say("водород H₂","hydrogen H₂"),Cl2:say("хлор Cl₂","chlorine Cl₂"),CO2:say("углекислый газ CO₂","carbon dioxide CO₂"),CO:say("угарный газ CO","carbon monoxide CO"),O2:say("кислород O₂","oxygen O₂")};
+    /** One next step, in words the player can act on. The order of steps is the damage core's (airAdvice). */
+    function adviceText(){
+      const D=core();if(!D?.airAdvice)return "";
+      const room=roomAt(players[0].x),a=D.airAdvice(room),g=D.gasPump(),part=a.part&&D.part(a.part);
+      const where=p=>globalThis.BCMHoldSide?.ok?.(p)===false?say("на другом борту","on the other side"):D.canReach(p,players[0].x,players[0].y)?say("держи A / F","hold A / F"):(p.x<players[0].x?"← ":"→ ")+Math.max(1,Math.round(Math.abs(p.x-players[0].x)))+say(" м"," m");
+      if(a.code==="fire")return a.gas?say("Горит водород! Закрой переборку и туши: B / E","Hydrogen burns! Close the hatch, put it out: B / E"):say("Пожар: держи B / E","Fire: hold B / E");
+      if(a.code==="breach")return say("Воздух уходит в пробоину: ","Air escapes through: ")+part.name+" · "+where(part);
+      if(a.code==="leak")return part.name[0].toUpperCase()+part.name.slice(1)+say(" травит ("," leaks (")+GAS_NAMES[a.gas]+") · "+say("почини ","repair ")+where(part);
+      if(a.code==="gas"){
+        const top=a.high?say("под потолком","at the ceiling"):say("у пола","at the floor"),name=GAS_NAMES[a.gas];
+        const lead=name[0].toUpperCase()+name.slice(1)+" "+top+" · ";
+        if(g.room!==room)return lead+say("принеси сюда газовый насос (RB / G)","bring the gas pump here (RB / G)");
+        if(g.high!==a.high)return lead+(a.high?say("подними насос: ▲ / C","raise the pump: ▲ / C"):say("опусти насос: ▼ / C","lower the pump: ▼ / C"));
+        if(g.mode!=="waste"&&g.mode!=="auto")return lead+say("включи насос: A / Q → ГАЗ ЗА БОРТ","switch the pump: A / Q → GAS OVERBOARD");
+        return lead+(g.work==="no-power"?say("насос без питания, почини двигатель","the pump has no power, repair the engine"):say("насос откачивает","the pump works"));
+      }
+      if(a.code==="water")return say("Вода в отсеке: дважды B / E — откачка","Water: press B / E twice to pump");
+      if(a.code==="air"){
+        if(g.room!==room)return say("Мало кислорода · принеси насос с баллоном","Low oxygen · bring the pump with its tank");
+        if(g.tank<.02)return say("Баллон пуст · наполни его в отсеке с воздухом: O₂ В БАЛЛОН","The tank is empty · fill it where there is air");
+        return g.mode==="release"||g.mode==="auto"?say("Кислород идёт из баллона","Oxygen flows from the tank"):say("Мало кислорода · насос: A / Q → O₂ ИЗ БАЛЛОНА","Low oxygen · pump: A / Q → O₂ FROM TANK");
+      }
+      if(a.code==="go")return say("Беда в другом отсеке ","Trouble in another room ")+(a.room<room?"←":"→");
+      return say("Отсеки в порядке","All compartments are fine");
+    }
     /** Gamepad A in the hold: drop what is carried, or pick up the nearby cargo when nothing here needs repair. */
     function padCargoByA(){
       const p=players[0];if(!sharedCargo||!p||helmOwner===0||postOf(0))return false;
@@ -729,6 +777,7 @@
       // The toolbox stays in the hands while there is something to mend with it.
       if(inHands&&!(mend&&inHands.type==="tools")){cargoAction();return true;}
       if(mend)return false;
+      if(nearAirPump())return airPumpAct("mode");
       if(!sharedCargo.pickupTarget(p.x,cargoTargetId))return false;
       return cargoAction();
     }
@@ -1094,7 +1143,10 @@
       K.list(name, "pipes").slice(0, 2).forEach((i, n) => put("pipe-" + n, name, i, [-0.35, 4.1][n], ceil - 0.25, 2.2, 0.45, 0.35, true));
       // Each fallback stays visible until its corresponding sprite arrives.
     }
-    let airShades = [];
+    let airShades = [], paintGases = null, moveParty = null;
+    const adviceEl = fromCalico ? document.createElement("div") : null;
+    if(adviceEl){adviceEl.dataset.hullAdvice="";adviceEl.setAttribute("role","status");
+      adviceEl.style.cssText="position:absolute;z-index:9;left:50%;top:64px;transform:translateX(-50%);max-width:min(620px,88vw);padding:8px 16px;border-radius:12px;background:#0d2230ee;border:1px solid #ffc95c;color:#fff3d6;font:600 16px/1.3 system-ui;text-align:center;pointer-events:none";root.append(adviceEl);}
     if (THREE && view) {
       scene = new THREE.Scene();
       scene.background = new THREE.Color(0x07131c);
@@ -1123,7 +1175,7 @@
         const TOP_PX = Math.max(24, header.bottom - bounds.top + 4);
         const BOTTOM_PX = Math.max(20, bounds.bottom - footer.top + 4,
           root.dataset.hullInput === "touch" ? bounds.bottom - controls.top + 4 : 0);
-        const Y0 = floor - 0.75, Y1 = 2.7, X = fromCalico&&width<650?2.9:7.35;   // cabin plus its hull shell (owner 17.12: a ship in section, not a strip)    // physical cabin, not a synthetic gun target lane
+        const Y0 = floor - 0.75, Y1 = 2.7, X = fromCalico?(width<650?2.9:4.4):7.35;   // cabin plus its hull shell (owner 17.12: a ship in section, not a strip)    // physical cabin, not a synthetic gun target lane
         const band = Math.max(60, height - TOP_PX - BOTTOM_PX);
         const upp = Math.max((Y1 - Y0) / band, (2 * X) / width);
         const mid = (Y0 + Y1) / 2;
@@ -1277,15 +1329,40 @@
         const gl=new THREE.GLTFLoader(),cache=new Map(),scale=1.42/1.78;
         const model=url=>{if(!cache.has(url))cache.set(url,gl.loadAsync(url).then(g=>g.scene));return cache.get(url);};
         const sideObjects=[];
+        // The rest of the Crew is alive here: the damage-control party runs along the cut and works at the part.
+        const crewViews=new Map();
+        const modelCrewView=(g,c)=>{
+          const joints=[];
+          for(const side of ["L","R"])for(const kind of ["thigh","shin","upper_arm","forearm"]){const node=g.getObjectByName(kind+"_"+side);if(node)joints.push({node,kind,s:side==="L"?1:-1,rest:node.rotation.x});}
+          let phase=0;
+          return {g,home:c.x,side:c.side||null,pose:(state,dt)=>{
+            phase+=dt*(state.moving?11:7);
+            g.rotation.y=state.moving||state.action?state.facing*Math.PI/2:0;
+            for(const j of joints)j.node.rotation.x=j.rest+(state.moving?(j.kind==="thigh"?j.s*.6*Math.sin(phase):j.kind==="shin"?.35+.35*Math.sin(phase*1+j.s):j.kind==="upper_arm"?-j.s*.5*Math.sin(phase):0):
+              state.action&&(j.kind==="upper_arm"||j.kind==="forearm")?-.8+.3*Math.sin(phase+j.s):0);
+          }};
+        };
+        moveParty=(dt)=>{
+          const D=core(),working=new Map((D?.partyState?.()||[]).map(w=>[w.id,w]));
+          for(const [id,v] of crewViews){
+            const w=working.get(id),busy=!!w?.part,goal=busy?w.x:v.home,dx=goal-v.g.position.x,step=Math.sign(dx)*Math.min(Math.abs(dx),(busy?4:1.6)*dt);
+            const moving=Math.abs(dx)>.03;
+            if(!busy&&!moving&&!v.live)continue;
+            v.g.position.x+=step;v.live=busy||moving;
+            v.g.visible=v.live||!v.side||v.side===holdSide();
+            v.pose({facing:Math.sign(dx)||w?.facing||1,moving,speed:moving?2.2:0,grounded:true,vy:0,action:busy&&!moving?"repair":""},dt);
+          }
+        };
         const place=(url,x,z,name,{height=null,ghost=false,fraction=0,lit=false,side=null}={})=>model(url).then(src=>{if(closed)return;
           if(closed)return;
           const body=src.clone(true),box=new THREE.Box3().setFromObject(body),size=box.getSize(new THREE.Vector3()),mid=box.getCenter(new THREE.Vector3());
           body.position.set(-mid.x,-box.min.y,-mid.z);
+          if(lit)window.BCMCrewCore?.paintCrewModel?.(body);
           const g=new THREE.Group();g.add(body);g.name=name;
           g.scale.setScalar(height?height/Math.max(.001,size.y):scale);
           g.position.set(Math.max(-6.2,Math.min(6.2,x)),floor,z);
           // The hold is lit for its own cabin; Crew models get a self-light so race and clothes read, not a black silhouette.
-          if(lit)g.traverse(o=>{if(o.isMesh&&o.material){o.material=o.material.clone();if(o.material.emissive){o.material.emissive.copy(o.material.color||new THREE.Color(0xffffff)).multiplyScalar(.3);if(o.material.map)o.material.emissiveMap=o.material.map;}}});
+          if(lit)g.traverse(o=>{if(o.isMesh&&o.material&&!o.geometry.attributes.color){o.material=o.material.clone();if(o.material.emissive){o.material.emissive.copy(o.material.color||new THREE.Color(0xffffff)).multiplyScalar(.3);if(o.material.map)o.material.emissiveMap=o.material.map;}}});
           if(ghost){
             // Both halves share one transform and switch sides together.
             const partial=fraction>0&&fraction<=1;
@@ -1339,13 +1416,13 @@
               for(const limb of legs||[])limb.material.depthTest=false;
               window.BCMCrewCore.applyCrewFigure(THREE,sprite,legs,{crew:c.profile,facing:1,moving:false,grounded:true,speed:0,vy:0},0,
                 {texture,height:1.42,feetY:floor+.08,place:(along,y)=>({x:along,y,z:0})});
-              holder.userData.cutout=true;
+              holder.userData.cutout=true;crewViews.set(c.id,{g:holder,home:c.x,side:c.side||null,pose:(state,dt)=>window.BCMCrewCore.applyCrewFigure(THREE,sprite,legs,{crew:c.profile,...state},dt,{texture,height:1.42,feetY:floor+.08,place:(along,y)=>({x:along,y,z:0})})});
             }).catch(()=>{if(!closed){holder.visible=false;holder.name="";const i=sideObjects.indexOf(holder);if(i>=0)sideObjects.splice(i,1);scene?.remove(holder);
-              place(c.url,c.x,.75,"hold-crew:"+c.id,{height:1.42*(c.height||1.78)/1.78,lit:true,side:c.side||null});}});
+              place(c.url,c.x,.75,"hold-crew:"+c.id,{height:1.42*(c.height||1.78)/1.78,lit:true,side:c.side||null}).then(g=>{if(g)crewViews.set(c.id,modelCrewView(g,c));});}});
             continue;
           }
           if(!bunk){
-            place(c.url,c.x,.75,"hold-crew:"+c.id,{height:1.42*(c.height||1.78)/1.78,lit:true,side:c.side||null});
+            place(c.url,c.x,.75,"hold-crew:"+c.id,{height:1.42*(c.height||1.78)/1.78,lit:true,side:c.side||null}).then(g=>{if(g)crewViews.set(c.id,modelCrewView(g,c));});
             continue;
           }
           // In side view the bunk runs along X. Keep the sleeper on the same side as the upper mattress.
@@ -1517,6 +1594,50 @@
         scene.add(shade);
         return shade;
       });
+      // Gases in the cut: every species in its own colour, light ones under the ceiling, heavy ones on the floor.
+      const GAS_LOOK={H2:{color:0xff6fc4,gain:3.2,label:"H₂"},O2:{color:0x4ab6ff,gain:.62,label:"O₂"},CO2:{color:0xb59a72,gain:5,label:"CO₂"},Cl2:{color:0xb6f23a,gain:22,label:"Cl₂"}};
+      const gasCloud=(()=>{
+        const c=document.createElement("canvas");c.width=256;c.height=64;const g=c.getContext("2d");
+        for(let i=0;i<46;i++){
+          const x=(i*97)%256,y=10+(i*53)%44,r=12+(i*31)%20;
+          for(const dx of [-256,0,256]){const fill=g.createRadialGradient(x+dx,y,0,x+dx,y,r);fill.addColorStop(0,"rgba(255,255,255,.30)");fill.addColorStop(1,"rgba(255,255,255,0)");g.fillStyle=fill;g.fillRect(x+dx-r,y-r,r*2,r*2);}
+        }
+        return c;
+      })();
+      const gasPuffs=[];
+      rooms.forEach((room,index)=>Object.entries(GAS_LOOK).forEach(([gas,look],n)=>[0,1].forEach(layer=>{
+        const map=new THREE.CanvasTexture(gasCloud);map.wrapS=THREE.RepeatWrapping;map.repeat.x=1.4;
+        const half=(ceil-floor)/2,mesh=new THREE.Mesh(new THREE.PlaneGeometry(room.x1-room.x0,half*1.15),
+          new THREE.MeshBasicMaterial({map,color:look.color,transparent:true,opacity:0,depthWrite:false}));
+        mesh.position.set((room.x0+room.x1)/2,floor+half*(layer?1.5:.5),.93+n*.004);mesh.renderOrder=12;mesh.visible=false;mesh.name="hold-gas:"+gas+":"+index+":"+layer;
+        scene.add(mesh);gasPuffs.push({mesh,map,index,layer,gas,look,speed:(n%2?-1:1)*(.012+n*.004)});
+      })));
+      const gasTags=rooms.map(()=>[0,1].map(()=>{
+        const tag=document.createElement("span");tag.dataset.hullGas="";tag.hidden=true;
+        tag.style.cssText="position:absolute;z-index:6;pointer-events:none;transform:translate(-50%,-50%);padding:2px 8px;border-radius:10px;background:#07131cd9;font:700 13px system-ui;white-space:nowrap";
+        root.append(tag);return tag;
+      }));
+      paintGases=now=>{
+        const D=core();if(!D?.gasAt)return;
+        const rect=view.getBoundingClientRect(),cam=camera,ship=D.ship();
+        for(const p of gasPuffs){
+          const l=ship.rooms[p.index].gasLayers[p.layer],base=D.STANDARD_GAS[p.gas]||0;
+          // Oxygen is always there: it shows as a faint blue that thins out; the others show what does not belong.
+          const amount=p.gas==="O2"?l.O2:Math.max(0,l[p.gas]-base),goal=Math.min(p.gas==="O2"?.16:.85,amount*p.look.gain);
+          const m=p.mesh.material;m.opacity+=(goal-m.opacity)*.08;p.mesh.visible=m.opacity>.012;
+          p.map.offset.x=now*.001*p.speed;
+        }
+        rooms.forEach((room,index)=>gasTags[index].forEach((tag,layer)=>{
+          const l=ship.rooms[index].gasLayers[layer],total=Object.values(l).reduce((n,v)=>n+v,0);
+          const seen=["H2","Cl2","CO2"].map(k=>[k,total>.02?l[k]/total:0]).filter(([k,v])=>v>(k==="Cl2"?.0015:.012)).sort((a,b)=>b[1]*GAS_LOOK[b[0]].gain-a[1]*GAS_LOOK[a[0]].gain);
+          const x=((room.x0+room.x1)/2-cam.left)/(cam.right-cam.left)*rect.width,y=(cam.top-(floor+(ceil-floor)*(layer?.80:.30)))/(cam.top-cam.bottom)*rect.height;
+          tag.hidden=!seen.length||x<40||x>rect.width-40;if(tag.hidden)return;
+          const text=seen.slice(0,2).map(([k,v])=>GAS_LOOK[k].label+" "+(v*100).toFixed(v<.1?1:0)+"%").join(" · ");
+          if(tag.textContent!==text)tag.textContent=text;
+          tag.style.color="#"+GAS_LOOK[seen[0][0]].color.toString(16).padStart(6,"0");tag.style.left=x+"px";tag.style.top=y+"px";
+        }));
+        const step=adviceText();if(adviceEl&&adviceEl.textContent!==step)adviceEl.textContent=step;
+      };
       externalHoleMeshes = rooms.map((room) => {
         const mesh = new THREE.Mesh(
           new THREE.CircleGeometry(0.23, 14),
@@ -1625,7 +1746,8 @@
           body.position.set(-mid.x,-box.min.y,-mid.z);
           const turn=new THREE.Group(),pivot=new THREE.Group();turn.add(body);pivot.add(turn);
           pivot.scale.setScalar(1.42*(heroModel.height||1.78)/1.78/size.y);pivot.name="hold-hero-model";
-          body.traverse(o=>{if(o.isMesh&&o.material){o.material=o.material.clone();if(o.material.emissive){o.material.emissive.copy(o.material.color||new THREE.Color(0xffffff)).multiplyScalar(.3);if(o.material.map)o.material.emissiveMap=o.material.map;}o.renderOrder=21;}});
+          window.BCMCrewCore?.paintCrewModel?.(body);
+          body.traverse(o=>{if(o.isMesh&&o.material&&!o.geometry.attributes.color){o.material=o.material.clone();if(o.material.emissive){o.material.emissive.copy(o.material.color||new THREE.Color(0xffffff)).multiplyScalar(.3);if(o.material.map)o.material.emissiveMap=o.material.map;}o.renderOrder=21;}});
           const joints=[];
           for(const side of ["L","R"])for(const kind of ["thigh","shin","foot","upper_arm","forearm","hand"]){const node=body.getObjectByName(kind+"_"+side);if(node)joints.push({node,kind,side,rest:node.rotation.x});}
           scene.add(pivot);
@@ -1659,7 +1781,7 @@
       }
       if(sharedCargo){
         const cargoModels=new Map();
-        const shapes=new Map(),colors={crate:0xa39472,scrap:0x91a4ab,ore:0x9b72d7,food:0xcda54f,water:0x61bde7,tools:0xc23b2c};
+        const shapes=new Map(),colors={crate:0xa39472,scrap:0x91a4ab,ore:0x9b72d7,food:0xcda54f,water:0x61bde7,tools:0xc23b2c,airpump:0x2f7fb8};
         const cargoLabel=document.createElement("span");cargoLabel.dataset.hullCargoLabel="";
         root.querySelector("[data-hull-footer]").append(cargoLabel);
         function meshFor(item){
@@ -1669,6 +1791,12 @@
           else if(item.type==="ore")add(new THREE.OctahedronGeometry(.21),0,0);
           else if(item.type==="water"){add(new THREE.CylinderGeometry(.12,.15,.29,9),0,0);add(new THREE.CylinderGeometry(.068,.068,.078,8),0,.18);}
           else {add(new THREE.BoxGeometry(.32,.28,.15),0,0);add(new THREE.BoxGeometry(.35,.055,.16),0,.09,.01,0,new THREE.MeshBasicMaterial({color:0x523e29}));}
+          if(item.type==="airpump"){
+            const flat=color=>new THREE.MeshBasicMaterial({color}),tank=flat(0x8fd8ff);
+            add(new THREE.CylinderGeometry(.09,.09,.42,12),.20,.08,.05,0,tank);
+            const pole=add(new THREE.BoxGeometry(.035,1,.03),-.10,0,.02,0,flat(0xb9c2c6)),nozzle=add(new THREE.CylinderGeometry(.05,.13,.14,12),-.10,0,.06,0,flat(0xe0a83c));
+            group.userData.pump={pole,nozzle,tank};
+          }
           if(item.type==="tools"){const steel=new THREE.MeshBasicMaterial({color:0xc6d0d4});for(const x of [-.09,.09])add(new THREE.BoxGeometry(.03,.09,.05),x,.18,.02,0,steel);add(new THREE.BoxGeometry(.21,.03,.05),0,.23,.02,0,steel);}
           group.name="hold-cargo:"+item.id;group.renderOrder=25;group.traverse(o=>{if(o.isMesh){o.renderOrder=25;o.material.depthTest=false;}});
           scene.add(group);shapes.set(item.id,group);
@@ -1697,14 +1825,24 @@
             g.visible=true;g.position.set(i.carried?p.x+p.facing*.35:i.x,i.carried?p.y+.15:floor+.19,1.1);
           }
           for(const [id,g] of shapes)if(!state.some(i=>i.id===id))g.visible=false;
+          syncPumpRoom();
+          const box=state.find(i=>i.type==="airpump"),rig=box&&shapes.get(box.id)?.userData.pump;
+          if(rig){
+            const gas=core()?.gasPump?.()||{},tall=box.carried?.35:gas.high?ceil-floor-.62:.42,on=gas.work&&gas.work!=="no-power";
+            rig.pole.scale.y+=(tall-rig.pole.scale.y)*.18;rig.pole.position.y=rig.pole.scale.y/2;rig.nozzle.position.y=rig.pole.scale.y;
+            rig.nozzle.material.color.setHex(gas.work==="waste"?0xff8a5c:on?0x74e0ff:0xe0a83c);
+            rig.nozzle.scale.setScalar(on?1.15+Math.sin(performance.now()*.012)*.2:1);
+            rig.tank.scale.y=.25+.75*Math.min(1,(gas.tank||0)/(gas.cap||1));
+          }
           const closest=sharedCargo.pickupTarget(p.x,cargoTargetId);
           if(closest?.id!==cargoTargetId)cargoTargetId=null;
           cargoLabel.dataset.cargoTarget=closest?.id??"";
           for(const [id,g] of shapes)g.scale.setScalar(!carried&&closest?.id===id?1.16:1);
-          const n=carried||closest,labels={crate:say("Ящик","Crate"),scrap:say("Лом","Scrap"),food:say("Еда","Food"),water:say("Вода","Water"),ore:say("Руда","Ore"),tools:say("Инструменты","Toolbox")};
+          const n=carried||closest,labels={crate:say("Ящик","Crate"),scrap:say("Лом","Scrap"),food:say("Еда","Food"),water:say("Вода","Water"),ore:say("Руда","Ore"),tools:say("Инструменты","Toolbox"),airpump:say("Газовый насос","Gas pump")};
           const need=core()?.partAt?.(p.x,p.y),mend=!!need&&(need.condition<100||need.breach>0)&&globalThis.BCMHoldSide?.ok?.(need)!==false;
           const count=i=>i.type==="tools"?core()?.cargo().toolkits??0:i.quantity;
-          const caption=n?(carried?say("В руках: ","Carrying: "):say("Выбрано: ","Selected: "))+labels[n.type]+" ×"+count(n)+(carried?(mend&&n.type==="tools"?say(" · держи A — чинить"," · hold A to repair"):""):mend?say(" · RB — взять, держи A — чинить"," · RB — take, hold A to repair"):say(" · A — взять, смена Shift+G / LB"," · A — take, cycle Shift+G / LB")):say("Груз · G / A / RB","Cargo · G / A / RB");
+          const pumpAt=!carried&&nearAirPump(),gas=core()?.gasPump?.();
+          const caption=pumpAt?say("Насос · ","Pump · ")+PUMP_TEXT[gas.mode]+" · O₂ "+Math.round(100*gas.tank/gas.cap)+say("% · A / Q — режим · ▲▼ / C — высота · RB / G — взять","% · A / Q mode · ▲▼ / C height · RB / G take"):n?(carried?say("В руках: ","Carrying: "):say("Выбрано: ","Selected: "))+labels[n.type]+" ×"+count(n)+(carried?(mend&&n.type==="tools"?say(" · держи A — чинить"," · hold A to repair"):""):mend?say(" · RB — взять, держи A — чинить"," · RB — take, hold A to repair"):say(" · A — взять, смена Shift+G / LB"," · A — take, cycle Shift+G / LB")):say("Груз · G / A / RB","Cargo · G / A / RB");
           if(cargoLabel.textContent!==caption)cargoLabel.textContent=caption;
         };
         cargoSync();
@@ -1909,6 +2047,10 @@
       if(!aPad)cargoASwallow=false;
       cargoAPadHeld=aPad;
       if(cargoASwallow&&inputs[0])inputs[0].repair=!!keys.f;
+      // At the pump the d-pad sets its height; the stick still walks and climbs.
+      {const up=!!assignedPads[0]?.buttons[12]?.pressed,dn=!!assignedPads[0]?.buttons[13]?.pressed;
+       if((up||dn)&&nearAirPump()){if(!pumpHeightHeld)airPumpAct("height",up);inputs[0].dy=0;}
+       pumpHeightHeld=up||dn;}
       if(pointerInteraction?.action==="drag"){
         const i=pointerInteraction.playerIndex,p=players[i];
         if(p&&i!==helmOwner&&!postOf(i)&&!p.recovering){
@@ -2275,7 +2417,7 @@
         });
       });
       if(D){
-        if(root._cabinLight)root._cabinLight.intensity=.35+.5*D.electricalPower();
+        if(root._cabinLight)root._cabinLight.intensity=.10+.75*D.electricalPower();
         doorMeshes.forEach(({panel,lamp,streaks,streakMat},i)=>{
           const open=D.ship().bulkheads[i].open;
           panel.scale.y+=((open ? .06 : 1)-panel.scale.y)*Math.min(1,dt*10);
@@ -2311,6 +2453,7 @@
       if(actionDescription&&status.textContent===actionStatus)status.setAttribute("aria-description",actionDescription);
       else status.removeAttribute("aria-description");
       if(status.textContent.includes("{"))status.textContent=controlHint(status.textContent,hintSeat);
+      moveParty?.(dt);paintGases?.(now);
       if (root._paint) root._paint();
       frame = requestAnimationFrame(tick);
     }

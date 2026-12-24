@@ -240,7 +240,7 @@ try{
     await tap(serviced.q.ducts[0].screen);
     await page.waitForFunction(()=>window.BCMShipDamage.ship().ducts[0].open);
     await page.evaluate(()=>{
-      const D=window.BCMShipDamage;
+      const D=window.BCMShipDamage;D.setPartySource?.(null);
       D.ship().parts.find(p=>p.kind==="plate"&&p.room===0).breach=.4;
       D.ship().rooms[0].air=.18;
     });

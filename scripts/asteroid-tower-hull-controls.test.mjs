@@ -535,7 +535,7 @@ test("Hull Dive unconscious rescue requires a nearby conscious moving helper and
  assert.equal(rescueTow(patient,helper,input,null,open),null);
  assert.equal(rescueTow(patient,helper,input,safe,()=>0),null);
  let a=patient,b=helper;
- for(let i=0;i<40;i++){
+ for(let i=0;i<26;i++){ // the Crew walks 4 m/s now, 2.5 before
    const t=rescueTow(a,b,input,safe,open);assert.ok(t);
    a=holdCrewStep(a,t,0,.05,open);b=holdCrewStep(b,t,0,.05,open);
  }

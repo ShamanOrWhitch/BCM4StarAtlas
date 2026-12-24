@@ -47,7 +47,7 @@ try{
  const hp=()=>page.evaluate(()=>({hp:Math.round(window.BCMShipDamage.hp()),max:window.BCMShipDamage.maxHp()}));
  await deck.locator("[data-calico-close]").click();await deck.waitFor({state:"hidden"});
  const before=await hp();
- await page.evaluate(()=>window.BCMShipDamage.hit({z:-1,power:40,side:"high"}));
+ await page.evaluate(()=>{window.BCMShipDamage.setPartySource?.(null);window.BCMShipDamage.hit({z:-1,power:40,side:"high"});});
  const damaged=await hp();assert.ok(damaged.hp<before.hp);
  await page.keyboard.press("k");await page.locator("[data-calico-living-menu]").click();await metric.filter({hasText:damaged.hp+" / "+damaged.max}).waitFor();
  const gunner=deck.locator('[data-voyage-select="weapons-1"]');

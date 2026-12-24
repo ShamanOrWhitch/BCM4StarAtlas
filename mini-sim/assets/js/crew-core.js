@@ -1080,6 +1080,25 @@
     return keys;
   }
 
+  /**
+   * The Crew GLBs carry their colours in the vertices and no material, so GLTFLoader gives them bare metal: without an
+   * environment map skin, cloth and armour all turn into the same dark statue (owner 24.12.2026: "текстуры … так и не были
+   * подсоединены ни к персонажам"). Cloth and skin are not metal; the authored colours are dark, so they are lifted.
+   */
+  function paintCrewModel(root) {
+    root.traverse(function (o) {
+      if (!o.isMesh || !o.geometry?.attributes?.color || !o.material) return;
+      const paint = function (source) {
+        const m = source.clone();
+        m.vertexColors = true; m.metalness = 0; m.roughness = 0.78;
+        m.color?.setScalar(1.7); m.emissive?.setScalar(0);
+        return m;
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(paint) : paint(o.material);
+    });
+    return root;
+  }
+
   /** Orbis flight sticks with their strength, -1..1: the space flight's dead zones and rescale (mini-sim.js dz). */
   function padFlightAxes(pad) {
     const axis = function (i, dead) {
@@ -2386,6 +2405,7 @@
     controlScheme: controlScheme,
     padKeysFor: padKeysFor,
     padFlightAxes: padFlightAxes,
+    paintCrewModel: paintCrewModel,
     padButtonDown: padButtonDown,
     nextMenuFocus: nextMenuFocus,
     applyCrewFigure: applyCrewFigure,

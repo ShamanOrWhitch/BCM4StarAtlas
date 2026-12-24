@@ -11,7 +11,7 @@
   if(root)root.BCMShipDeckItems=api;
 })(typeof window!=="undefined"?window:null,function(){
   "use strict";
-  const TYPES=Object.freeze(["crate","scrap","ore","food","water","tools"]);
+  const TYPES=Object.freeze(["crate","scrap","ore","food","water","tools","airpump"]);
   const validId=id=>typeof id==="string"&&id.trim().length>0;
   const validCell=c=>!!c&&Number.isSafeInteger(c.x)&&Number.isSafeInteger(c.y)&&c.x>=0&&c.y>=0;
   const copyCell=c=>({x:c.x,y:c.y});

@@ -56,7 +56,22 @@
     return root.BCMiniSimAPI?.bindVoyageDamage?.(shipId) ?? damage(shipId);
   }
   const sessions=new Map();
-  function bindSession(session){if(session?.shipId)sessions.set(session.shipId,session);}
+  function bindSession(session){if(session?.shipId){sessions.set(session.shipId,session);callParty();}}
+  // Crew a player leads on the open deck answer to the player, not to the alarm.
+  let led=[];
+  function setLedCrew(ids){led=Array.isArray(ids)?ids.filter(Boolean):[];}
+  const POST_X={pilot:-5.1,navigator:-4.4,weapons:-2.7,medical:-1,rig:2.6};
+  function callParty(){
+    const D=root.BCMShipDamage;if(!D?.setPartySource||callParty.done===D)return;
+    callParty.done=D;
+    D.setPartySource(()=>{
+      const id=D.shipInfo?.()?.id,session=sessions.get(id);
+      if(!session?.roster)return [];
+      const helm=session.helmCrewId?.();
+      return session.roster().filter(m=>m.id!==helm&&!led.includes(m.id)&&m.id!==session.controlled?.(0)&&m.id!==session.controlled?.(1))
+        .map((m,i)=>({id:m.id,x:(POST_X[m.post]??0)+(i%3-1)*.3}));
+    });
+  }
   function helmThrustAllowed(shipId=selectedShip()?.id){
     if(shipId!=="calico-evac")return true;
     const D=damage(shipId);if(!D)return false;
@@ -100,5 +115,5 @@
     const rt = runtime();
     return rt?.damageClockActive === false && (rt.running || preflightActive === true);
   }
-  root.BCMCalicoVoyageHost = Object.freeze({ sector, openWarp, takeHelm, damage, bindDamage, damageIdle, selectedShip, postLabel, bindSession, helmThrustAllowed, helmStatus, running:()=>!!runtime()?.running });
+  root.BCMCalicoVoyageHost = Object.freeze({ sector, openWarp, takeHelm, damage, bindDamage, damageIdle, selectedShip, postLabel, bindSession, helmThrustAllowed, helmStatus, setLedCrew, running:()=>!!runtime()?.running });
 })(typeof window !== "undefined" ? window : globalThis);

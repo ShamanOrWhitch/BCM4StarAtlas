@@ -1,0 +1,69 @@
+// Owner 24.12.2026: "своя команда до сих пор не двигается. Ничего никто не занят, ничего никто не чинит … корабль, если он
+// стукнется, и пока кто-нибудь не прибежит внутри и не починит, под интеллектом он или под игроком, вообще должен тухнуть".
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+const read = (n) => readFileSync(new URL("../mini-sim/assets/js/" + n, import.meta.url), "utf8");
+function ship({ crew = ["navigator", "medical", "rig"], host = false } = {}) {
+  const store = new Map();
+  const box = vm.createContext({ console, Math, Number, String, Array, Object, JSON, Map, Set, Date, performance: { now: () => 0 },
+    localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) },
+    BCMMiniSimConfig: { shipCatalog: [{ id: "calico-evac", crewPosts: ["pilot", "navigator", "medical", "rig"] }] }, BCMCalicoDeckCore: { normalizeState: (s) => s } });
+  box.window = box;
+  vm.runInContext(read("ship-damage-core.js"), box);
+  const D = box.BCMShipDamage; D.setShip({ id: "calico-evac", size: "medium" });
+  if (host) {
+    vm.runInContext(read("calico-voyage-core.js"), box); vm.runInContext(read("calico-voyage-host.js"), box);
+    box.session = box.BCMCalicoVoyageCore.createSession(box.localStorage, "calico-evac", box.BCMCalicoDeckCore);
+    box.BCMCalicoVoyageHost.bindSession(box.session);
+  } else if (crew) D.setPartySource(() => crew.map((id, i) => ({ id, x: [-4.4, -1, 2.6][i] })));
+  return { D, box };
+}
+const run = (D, s, each) => { for (let i = 0; i < s * 20; i++) { D.step(.05, "space"); each?.(i / 20); } };
+const breach = (D) => { const p = D.part("stern-low"); p.condition = 20; p.breach = .6; };
+
+test("free Crew notices a breach, runs there and closes it; one goes, not everybody", () => {
+  const { D } = ship(); D.cargo().toolkits = 80; breach(D); let started = null, ran = false, most = 0;
+  run(D, 40, (t) => { const busy = D.partyState().filter((w) => w.part); most = Math.max(most, busy.length); if (busy.length && started === null) started = t; ran ||= busy.some((w) => w.doing === "run"); });
+  assert.ok(started >= 2.3 && started < 4, "starts at " + started); assert.ok(ran);
+  assert.equal(D.part("stern-low").breach, 0); assert.equal(most, 1);
+  assert.ok(D.partyState().every((w) => !w.part), "they do not go home");
+});
+
+test("fire, water and a dying reactor are worked on at once by different hands", () => {
+  const { D } = ship(); D.setEquipment("pump", false); D.cargo().toolkits = 30;
+  D.ship().rooms[0].fire = .4; D.ship().rooms[1].water = .5; D.part("engine").condition = 20;
+  let most = 0; run(D, 60, () => { most = Math.max(most, new Set(D.partyState().map((w) => w.part).filter(Boolean)).size); });
+  assert.equal(most, 3); assert.ok(D.ship().rooms[0].fire < .02 && D.ship().rooms[1].water <= .12);
+  assert.ok(D.part("engine").condition >= 75 && D.part("engine").condition < 90, "the full repair is the player's: " + D.part("engine").condition);
+});
+
+test("with nobody to come the ship goes dark; with the Crew it does not", () => {
+  const left = (crew) => { const { D } = ship({ crew }); D.setPartySource(() => crew.map((id) => ({ id, x: 0 }))); D.part("engine").condition = 40; run(D, 240); return D.electricalPower(); };
+  assert.equal(left([]), 0); assert.ok(left(["rig"]) > .9);
+});
+
+test("the unconscious, the claimed and those behind a closed hatch stay; an empty suit does not enter vacuum", () => {
+  const { D } = ship({ crew: ["navigator"] }); D.setBulkhead(0, false); breach(D); run(D, 12);
+  assert.ok(!D.partyState()[0]?.part && D.part("stern-low").breach > 0);
+  const b = ship({ crew: ["rig"] }); const lease = b.D.claimCrewSurvival("rig"); breach(b.D); run(b.D, 8);
+  assert.equal(b.D.partyState().length, 0); lease.release();
+});
+
+test("the ship's session sends its Crew, but not the pilot at the helm nor the ones a player leads", () => {
+  const { D, box } = ship({ host: true }); breach(D); run(D, 4);
+  const ids = D.partyState().map((w) => w.id); assert.ok(ids.length >= 2 && !ids.includes("pilot"), ids.join());
+  box.BCMCalicoVoyageHost.setLedCrew([ids[0]]); run(D, 1); assert.ok(!D.partyState().some((w) => w.id === ids[0]));
+});
+
+test("the deck and the hold show the party", () => {
+  const deck = read("calico-voyage.js"), hold = read("hull-dive.js");
+  assert.match(deck, /answerAlarm\(damage\);/); assert.match(deck, /setLedCrew\?\.\(\[\]\)/);
+  assert.match(hold, /moveParty\?\.\(dt\);/); assert.equal(hold.match(/crewViews\.set\(/g).length, 3);
+});
+
+test("without toolkits they still slow the leak with a patch, and do not stand there for ever", () => {
+  const { D } = ship(); D.cargo().toolkits = 0; breach(D); run(D, 20);
+  assert.ok(D.part("stern-low").patched && D.part("stern-low").breach < .05); assert.ok(D.partyState().every((w) => !w.part));
+});

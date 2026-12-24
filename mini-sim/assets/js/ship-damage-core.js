@@ -54,8 +54,15 @@
   // Normalized molar inventories per nominal half-room volume at 22 C.
   // Values are reference-atmosphere equivalents, not mass percentages.
   const CO2_BASE=.0004, CO2_UNSAFE=.03, CO2_CAP=.30;
-  const GAS_MASS=Object.freeze({H2:2.016,He:4.003,CH4:16.04,H2O:18.015,N2:28.014,CO:28.01,O2:31.998,Ar:39.948,CO2:44.01});
-  const GAS_KEYS=Object.keys(GAS_MASS), STANDARD_GAS=Object.freeze({H2:0,He:0,CH4:0,H2O:0,N2:.7808,CO:0,O2:.2095,Ar:.0093,CO2:CO2_BASE});
+  const GAS_MASS=Object.freeze({H2:2.016,He:4.003,CH4:16.04,H2O:18.015,N2:28.014,CO:28.01,O2:31.998,Ar:39.948,CO2:44.01,Cl2:70.906});
+  const GAS_KEYS=Object.keys(GAS_MASS), STANDARD_GAS=Object.freeze({H2:0,He:0,CH4:0,H2O:0,N2:.7808,CO:0,O2:.2095,Ar:.0093,CO2:CO2_BASE,Cl2:0});
+  // Owner 24.12.2026: gases that matter in the hold. Hydrogen from a broken reactor gathers under the ceiling and burns,
+  // chlorine from a broken life support lies on the floor and chokes. Game thresholds and rates, not chemistry data.
+  const H2_FLAMMABLE=.04, CL2_UNSAFE=.005, HARMFUL=["H2","CO","CO2","CH4","Cl2"];
+  const SYSTEM_LEAKS=Object.freeze({engine:{gas:"H2",below:60,rate:.02,cap:.25},life:{gas:"Cl2",below:60,rate:.004,cap:.06}});
+  // The portable pump: room -1 while it is carried. The tank holds oxygen in volume-weighted units (one full room is ~.85).
+  const PUMP_MODES=Object.freeze(["off","waste","fill","release","auto"]), TANK_CAP=1.2, TANK_START=.8, PUMP_RATE=.10;
+  function freshGasPump(){return {room:-1,high:false,mode:"off",tank:TANK_START,work:""};}
   const REF_K=295.15, REF_KPA=101.325;
   // Game-scale normalized molar inventory, not a real respirator rating.
   // A finite sorbent retains selected contaminants; captured material
@@ -97,12 +104,12 @@
     const fractions=Object.fromEntries(GAS_KEYS.map(k=>[k,total>0?g[k]/total:0]));
     // Game thresholds, not a real-world life support specification.
     const unsafe=partialO2<.3*STANDARD_GAS.O2*REF_KPA||pressureKPa<25||pressureKPa>180||
-      g.CO2>=CO2_UNSAFE||g.CO>=.0005;
+      g.CO2>=CO2_UNSAFE||g.CO>=.0005||g.Cl2>=CL2_UNSAFE;
     return {pressureKPa,partialO2,fractions,inventory:g,unsafe};
   }
   // Sample both physical layers without averaging away a hazardous pocket.
   function gasAlarm(){
-    for(const [species,limit] of [["CO",.0005],["CO2",CO2_UNSAFE]]){
+    for(const [species,limit] of [["Cl2",CL2_UNSAFE],["CO",.0005],["CO2",CO2_UNSAFE],["H2",H2_FLAMMABLE]]){
       for(const r of state.rooms){
         const low=r.gasLayers[0][species]>=limit,high=r.gasLayers[1][species]>=limit;
         if(low||high)return {room:r.name,species,layer:low&&high?"both":low?"floor":"ceiling"};
@@ -223,13 +230,152 @@
     for(const l of r.gasLayers){
       for(const k of ["O2","N2","Ar"])l[k]+=Math.max(0,fill)*STANDARD_GAS[k];
       // Recirculating ventilation must not silently destroy recoverable humidity.
-      for(const k of ["CO2","CO","CH4","H2","He"]){
+      for(const k of ["CO2","CO","CH4","H2","He","Cl2"]){
         const target=STANDARD_GAS[k],before=l[k];
         if(before>target)l[k]=target+(before-target)*keep;
         if(Math.abs(l[k]-before)>1e-12)changed=true;
       }
     }
     return changed;
+  }
+  /** What a broken system lets out into its compartment, per second (BUG: gases had no source in the game). */
+  function leakSystems(dt){
+    let changed=false;
+    for(const id in SYSTEM_LEAKS){
+      const s=SYSTEM_LEAKS[id],p=part(id),r=p&&state.rooms[p.room];
+      if(!r||p.condition>=s.below)continue;
+      const n=Math.min(Math.max(0,s.cap-roomGasMean(r,s.gas)),s.rate*(1-p.condition/s.below)*dt);
+      if(n>0){for(const l of r.gasLayers)l[s.gas]+=n;changed=true;}
+    }
+    return changed;
+  }
+  /** Hydrogen meets a fire: 2 H2 + O2 -> 2 H2O, a flash that feeds the fire. */
+  function igniteHydrogen(r){
+    if(r.fire<=.02)return false;
+    let burnt=0;
+    for(const l of r.gasLayers)if(l.H2>=H2_FLAMMABLE){const q=Math.min(l.H2,2*l.O2);l.H2-=q;l.O2-=q/2;l.H2O+=q;burnt+=q;}
+    if(burnt<=0)return false;
+    r.fire=clamp(r.fire+Math.min(.5,burnt*2),0,1);r.temperatureC=clamp(r.temperatureC+burnt*120,-80,180);
+    state.flashes=(state.flashes||0)+1;
+    return true;
+  }
+  /** The pump works on the half of the compartment its nozzle is in: that is why its height matters. */
+  function runGasPump(dt){
+    const g=state.gasPump,r=state.rooms[g.room];
+    g.work="";
+    if(!r||g.mode==="off")return false;
+    const power=electricalPower();if(power<=0){g.work="no-power";return false;}
+    const l=r.gasLayers[g.high?1:0],half=VOLUMES[g.room]*.5;
+    const suck=()=>{
+      let n=0;
+      for(const k of HARMFUL){const extra=l[k]-STANDARD_GAS[k];if(extra>1e-6){const q=extra*(-Math.expm1(-.55*power*dt));l[k]-=q;n+=q;}}
+      return n>1e-9;
+    };
+    const release=()=>{
+      if(roomGasMean(r,"O2")>=STANDARD_GAS.O2)return false;
+      const n=Math.min(g.tank,PUMP_RATE*power*dt);if(n<=0)return false;
+      g.tank-=n;l.O2+=n/half;return true;
+    };
+    const dirtyAir=HARMFUL.some(k=>l[k]-STANDARD_GAS[k]>(k==="CO"||k==="Cl2"?.0003:.004));
+    let done=false;
+    if(g.mode==="waste"||g.mode==="auto"&&dirtyAir)done=suck()&&(g.work="waste");
+    else if(g.mode==="fill"){const n=Math.min(l.O2*half,TANK_CAP-g.tank,PUMP_RATE*power*dt);if(n>1e-9){l.O2-=n/half;g.tank+=n;done=g.work="fill";}}
+    else done=release()&&(g.work="release");
+    return !!done;
+  }
+  function gasPump(){return {...state.gasPump,cap:TANK_CAP};}
+  function setGasPump(next){
+    const g=state.gasPump,o=next||{},before=g.room+"|"+g.high+"|"+g.mode;
+    if(o.room!==undefined)g.room=Number.isInteger(o.room)&&state.rooms[o.room]?o.room:-1;
+    if(o.high!==undefined)g.high=o.high===true;
+    if(PUMP_MODES.includes(o.mode))g.mode=o.mode;
+    if(before!==g.room+"|"+g.high+"|"+g.mode){dirty=true;save();}
+    return gasPump();
+  }
+  // The damage-control party (owner 24.12.2026: "своя команда до сих пор не двигается … ничего никто не чинит"). Free Crew run
+  // to a fire, a breach, a leaking system or water by themselves, in every view, because the ship's own clock drives them.
+  // They stop the disaster; the full repair stays with the player, and so do most of the toolkits.
+  const PARTY=Object.freeze({wait:2.5,walk:2.2,skill:.6,systemTo:75,wearBelow:50,wear:.2});
+  let partySource=null;
+  const party=new Map();
+  function setPartySource(fn){partySource=typeof fn==="function"?fn:null;party.clear();}
+  const badAir=r=>r.air<.3||r.smoke>.65||gasAt(state.rooms.indexOf(r),.5).unsafe;
+  function partyTasks(){
+    const list=[];
+    state.rooms.forEach((r,i)=>{
+      const mine=state.parts.filter(p=>p.room===i);
+      if(r.fire>(party.job("fire:"+i)?0:.02)&&r.suppressant>.01)list.push({key:"fire:"+i,kind:"fire",room:i,x:(r.x0+r.x1)/2,rank:0});
+      for(const p of mine)if(p.kind==="plate"&&p.breach>0&&!p.patched)list.push({key:p.id,kind:"repair",room:i,x:p.x,part:p.id,rank:1});
+      for(const p of mine)if(p.kind==="system"&&p.condition<(party.job(p.id)?PARTY.systemTo:60))list.push({key:p.id,kind:"repair",room:i,x:p.x,part:p.id,rank:SYSTEM_LEAKS[p.id]?2:3});
+      if(r.water>.12)list.push({key:"water:"+i,kind:"pump",room:i,x:(r.x0+r.x1)/2+.5,rank:4});
+    });
+    return list.sort((a,b)=>a.rank-b.rank);
+  }
+  party.job=key=>[...party.values()].some(w=>w.job===key);
+  function runParty(dt){
+    if(!partySource)return false;
+    const crew=(partySource()||[]).filter(c=>validCrewId(c.id)&&!survivalClaims.has(c.id)&&!crewSurvival(c.id).incapacitated);
+    for(const id of party.keys())if(!crew.some(c=>c.id===id))party.delete(id);
+    const tasks=partyTasks();
+    if(!tasks.length){for(const w of party.values()){w.job=null;w.doing="idle";}party.alarm=0;return false;}
+    party.alarm=(party.alarm||0)+dt;
+    if(party.alarm<PARTY.wait)return false;
+    let changed=false;
+    for(const c of crew){
+      if(!party.has(c.id))party.set(c.id,{id:c.id,x:Number.isFinite(c.x)?c.x:0,job:null,doing:"idle",facing:1});
+      const w=party.get(c.id);
+      if(w.job&&!tasks.some(t=>t.key===w.job))w.job=null;
+    }
+    // Nobody walks into bad air with less than ten seconds left in the suit.
+    const canGo=(w,t)=>Math.abs(constrainCrewX(w.x,t.x)-t.x)<.3&&(!badAir(state.rooms[t.room])||crewSurvival(w.id).airSeconds>10);
+    for(const w of party.values())if(w.job&&!canGo(w,tasks.find(t=>t.key===w.job)))w.job=null;
+    for(const t of tasks){
+      if(party.job(t.key))continue;
+      const free=[...party.values()].filter(w=>!w.job&&canGo(w,t)&&(w.gaveUp!==t.key||available()>=1)).sort((a,b)=>Math.abs(a.x-t.x)-Math.abs(b.x-t.x))[0];
+      if(free)free.job=t.key;
+    }
+    for(const w of party.values()){
+      const t=tasks.find(q=>q.key===w.job);
+      if(!t){w.doing="idle";continue;}
+      const d=t.x-w.x;
+      if(Math.abs(d)>.35){w.doing="run";w.facing=Math.sign(d);w.x=constrainCrewX(w.x,w.x+Math.sign(d)*Math.min(Math.abs(d),PARTY.walk*dt));changed=true;continue;}
+      w.doing=t.kind;changed=true;
+      if(t.kind==="fire")douse(t.room,dt*PARTY.skill);
+      else if(t.kind==="pump")handPump(t.room,dt*PARTY.skill);
+      else{const r=repair(t.part,dt*PARTY.skill);if(r&&(r.stage==="needs-toolkit"||r.stage==="patching"&&part(t.part).patched)){w.gaveUp=t.key;w.job=null;}}
+    }
+    return changed;
+  }
+  /** Who is doing what now: [{ id, x, room, doing: "idle"|"run"|"fire"|"repair"|"pump", part, facing }]. */
+  function partyState(){
+    return [...party.values()].map(w=>({id:w.id,x:w.x,room:w.x<DOOR_X[0]?0:w.x<DOOR_X[1]?1:2,doing:w.doing,part:w.job,facing:w.facing}));
+  }
+  /** A half-broken system left alone gets worse: with nobody to mend it the ship goes dark (owner: "корабль должен тухнуть"). */
+  function wearSystems(dt){
+    let changed=false;
+    for(const p of state.parts)if(p.kind==="system"&&p.condition>0&&p.condition<PARTY.wearBelow&&!party.job(p.id)){p.condition=Math.max(0,p.condition-PARTY.wear*dt);changed=true;}
+    return changed;
+  }
+  /** What to do first in this compartment: { code, room, part?, gas?, high? }. The words are the view's. */
+  function airAdvice(index){
+    const look=i=>{
+      const r=state.rooms[i],mine=state.parts.filter(p=>p.room===i);
+      const plate=mine.find(p=>p.kind==="plate"&&p.breach>0);
+      if(r.fire>.02)return {code:"fire",room:i,gas:r.gasLayers.some(l=>l.H2>=H2_FLAMMABLE)?"H2":null};
+      if(plate)return {code:"breach",room:i,part:plate.id};
+      const leak=mine.find(p=>SYSTEM_LEAKS[p.id]&&p.condition<SYSTEM_LEAKS[p.id].below);
+      if(leak)return {code:"leak",room:i,part:leak.id,gas:SYSTEM_LEAKS[leak.id].gas};
+      for(const [k,limit] of [["Cl2",CL2_UNSAFE*.4],["H2",H2_FLAMMABLE*.4],["CO",.0005],["CO2",CO2_UNSAFE*.7]]){
+        const low=r.gasLayers[0][k],high=r.gasLayers[1][k];
+        if(Math.max(low,high)>=limit)return {code:"gas",room:i,gas:k,high:high>low};
+      }
+      if(r.water>.1)return {code:"water",room:i};
+      if(r.air<.6)return {code:"air",room:i};
+      return null;
+    };
+    const here=look(index);if(here)return here;
+    for(let i=0;i<state.rooms.length;i++)if(i!==index){const far=look(i);if(far)return {code:"go",room:i,why:far.code};}
+    return {code:"ok",room:index};
   }
   // Sealed bilge pumps can work deeper than exposed consoles.
   const BREAKER_WATER={helm:.46,radar:.72,pump:.84,gun:.48,shields:.48,life:.68,engine:.70};
@@ -259,6 +405,7 @@
       // Separate, normally isolated passive ducts; a closed hatch still blocks Crew and water.
       ducts: Array.from({length:2},()=>({open:false,fan:0,flow:0,filter:freshDuctFilter()})),
       equipment: {life:true,pump:true},
+      gasPump: freshGasPump(),
       crewSurvival: Object.create(null),
       filterSeconds:0,
       hits: 0
@@ -301,6 +448,7 @@
         for(const k of DUCT_FILTER_KEYS)duct.filter.captured[k]=clamp(num(d?.filter?.captured?.[k],0),0,Math.max(0,DUCT_FILTER_CAP-filterLoad(duct.filter)));
         duct.filter.soot=clamp(num(d?.filter?.soot,0),0,Math.max(0,DUCT_FILTER_CAP-filterLoad(duct.filter)));
       });
+      if (saved?.gasPump) Object.assign(s.gasPump,{room:s.rooms[saved.gasPump.room]?saved.gasPump.room:-1,high:saved.gasPump.high===true,mode:PUMP_MODES.includes(saved.gasPump.mode)?saved.gasPump.mode:"off",tank:clamp(num(saved.gasPump.tank,TANK_START),0,TANK_CAP)});
       if (saved?.equipment) {s.equipment.life=saved.equipment.life!==false;s.equipment.pump=saved.equipment.pump!==false;}
       if (saved && Array.isArray(saved.parts)) saved.parts.forEach(function (p) {
         var own = s.parts.find(function (q) { return q.id === p.id; });
@@ -630,6 +778,7 @@
     state.parts.forEach(p=>{if(p.kind==="plate")leaks[p.room]+=p.breach;});
     const n=Math.ceil(dt/.1),elapsed=dt/n;
     let changed=false;
+    if(partySource){if(runParty(dt))changed=true;if(wearSystems(dt))changed=true;}
     for(let i=0;i<n;i++){
       rooms.forEach((r,j)=>{
         if(leaks[j]>0){
@@ -644,6 +793,9 @@
           }
         }
       });
+      if(!water&&leakSystems(elapsed))changed=true;
+      if(runGasPump(elapsed))changed=true;
+      rooms.forEach(r=>{if(igniteHydrogen(r))changed=true;});
       // A vacuum/fire-suppressed compartment cannot ignite a neighbour before its own fire is extinguished.
       rooms.forEach(r=>{if(r.air<.15||r.water>.6){if(r.fire>0)changed=true;r.fire=0;}});
       state.bulkheads.forEach((door,j)=>{
@@ -939,7 +1091,7 @@
     dirty = false;
     try {
       if (root.localStorage) {
-        const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, bulkheads: state.bulkheads, ducts: state.ducts.map(d=>({open:d.open,fan:d.fan,tripped:!!d.tripped,filter:d.filter})), equipment: state.equipment, hits: state.hits, crewSurvival: state.crewSurvival, filterSeconds:state.filterSeconds };
+        const physical = { version: 1, shipId: state.shipId || "", rooms: state.rooms, parts: state.parts, bulkheads: state.bulkheads, ducts: state.ducts.map(d=>({open:d.open,fan:d.fan,tripped:!!d.tripped,filter:d.filter})), equipment: state.equipment, gasPump: state.gasPump, hits: state.hits, crewSurvival: state.crewSurvival, filterSeconds:state.filterSeconds };
         root.localStorage.setItem(KEY, JSON.stringify({ ...physical, cargo: { toolkits: state.cargo.toolkits, wallet: state.cargo.wallet, walletSpent: state.cargo.walletSpent } }));
         if (physical.shipId) root.localStorage.setItem(damageKey(physical.shipId), JSON.stringify(physical));
       }
@@ -956,7 +1108,7 @@
     setBulkhead,toggleBulkhead,setVent,setDuct,setDuctFan,ductFanPower,setDuctFilter,purgeDuctFilter,ductFilterStatus,constrainCrewX,draftAt,driftCrewX,breachFlow,setEquipment,electricalPower,equipmentPower,handPump,DOOR_X,
     breakerStatus,resetBreaker,systemPower,
     douse: douse,
-    SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, gasAt, gasAlarm, setRoomGas, photosynthesize, nitrogenReserve, fixNitrogen, feedFromDuct, waterVapor, evaporateWater, condenseWater,
+    SUPPRESSION_CAP:SUPPRESSION_CAP, CO2_UNSAFE:CO2_UNSAFE, GAS_MASS, STANDARD_GAS, H2_FLAMMABLE, CL2_UNSAFE, SYSTEM_LEAKS, PUMP_MODES, gasPump, setGasPump, setPartySource, partyState, airAdvice, gasAt, gasAlarm, setRoomGas, photosynthesize, nitrogenReserve, fixNitrogen, feedFromDuct, waterVapor, evaporateWater, condenseWater,
     repair: repair,
     partAt: partAt,
     canReach: canReach,

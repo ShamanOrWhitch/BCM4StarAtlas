@@ -192,7 +192,7 @@ try{
     await page.waitForFunction(id=>window.BCMCalicoLivingQA()?.sites.some(s=>s.id===id&&s.crop?.watered&&s.stage===1),site.id);
     // Reproduce a real electrical outage via the same ShipDamage engine part;
     // the crop continues only after restoring its condition. No clock acceleration.
-    const priorEngine=await page.evaluate(()=>{const D=window.BCMShipDamage,p=D.part("engine"),before=p.condition;p.condition=0;return before;});
+    const priorEngine=await page.evaluate(()=>{const D=window.BCMShipDamage,p=(D.setPartySource?.(null),D.part("engine")),before=p.condition;p.condition=0;return before;});
     try{
       await page.waitForFunction(()=>window.BCMShipDamage.electricalPower()===0&&Array.from(document.querySelectorAll(".calico-site-label")).some(n=>n.dataset.siteWait==="missing-power"&&!n.hidden&&n.textContent.includes("⚡")));
       const stopped=await page.evaluate(id=>{const q=window.BCMCalicoLivingQA();return {crop:q.sites.find(s=>s.id===id).crop,stock:q.stock,time:q.simulationSeconds};},site.id);

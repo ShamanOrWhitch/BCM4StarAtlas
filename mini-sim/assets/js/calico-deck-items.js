@@ -20,12 +20,20 @@
   }
   // BUG-087 (owner 24.12.2026: "toolbox … вообще никак не соприкасается с реальностью"): the ship's one toolbox is a real
   // thing that is carried. What is in it is the TOOLKITS count of the damage core, never a second counter.
-  function ensureToolbox(items,taken=[]){
-    if(items.some(i=>i.type==="tools"))return items;
+  // The portable gas pump is the second such thing; its tank, height and mode live in the damage core (gasPump).
+  function ensureToolbox(items,taken=[]){return ensureOne(ensureOne(items,taken,"tools","toolbox-1"),taken,"airpump","airpump-1");}
+  function ensureOne(items,taken,type,id){
+    if(items.some(i=>i.type===type))return items;
     const free=c=>c&&c.room==="cargo"&&!c.door&&!fixedBlocked(c)&&!items.some(i=>same(i.cell,c))&&!taken.some(t=>same(t,c));
-    const cell=[[5,18],[4,18],[6,18],[5,17]].map(([x,y])=>D.legacyCell({x,y})).map(c=>c&&D.walkCell(c.x,c.y)).find(free)||D.WALK_CELLS.find(free);
-    if(cell)items.push(I.createItem({id:"toolbox-1",type:"tools",quantity:1,cell}));
+    const cell=[[5,18],[4,18],[6,18],[5,17],[3,17],[7,17]].map(([x,y])=>D.legacyCell({x,y})).map(c=>c&&D.walkCell(c.x,c.y)).find(free)||D.WALK_CELLS.find(free);
+    if(cell)items.push(I.createItem({id,type,quantity:1,cell}));
     return items;
+  }
+  /** Where the pump stands, for the gas model: a compartment, or nowhere while it is carried. */
+  function syncGasPump(items,damage){
+    const pump=items.find(i=>i.type==="airpump");if(!pump||!damage?.setGasPump)return;
+    const room=pump.cell?D.compartment(D.walkCell(pump.cell.x,pump.cell.y)||pump.cell):-1;
+    if(damage.gasPump().room!==room)damage.setGasPump({room});
   }
   // Stable one-dimensional side-view projection of the existing 2D deck.
   // Multiple transverse cells share a slice; nearest legal floor cell wins
@@ -319,5 +327,5 @@
     }
     return Object.freeze({items,orderPickup,manualStep,orderCell,orderSupply,orderDelivery,orderRack,handRack,orderHatch,orderDuct,orderDuctFan,orderDuctFilter,handlePick,cancel,tick,drift,canDrop,canCross,stock:()=>I.stockFromItems(items),task:a=>tasks.get(a.id)||null});
   }
-  root.BCMCalicoDeckItems=Object.freeze({initialItems,ensureToolbox,createTransport,holdCellX,createHoldCargo,get fixedProps(){return fixedProps();},fixedBlocked});
+  root.BCMCalicoDeckItems=Object.freeze({initialItems,ensureToolbox,syncGasPump,createTransport,holdCellX,createHoldCargo,get fixedProps(){return fixedProps();},fixedBlocked});
 })(typeof window!=="undefined"?window:globalThis);

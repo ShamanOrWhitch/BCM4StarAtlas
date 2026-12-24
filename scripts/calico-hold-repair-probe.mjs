@@ -62,7 +62,7 @@ try{
   });
   const initial=await page.evaluate(()=>{
    const q=window.BCMCalicoLivingQA(),D=window.BCMShipDamage;
-   D.cargo().toolkits=100;D.hit({z:-1,power:50,side:"low"});D.hit({z:-1,power:50,side:"low"});D.hit({z:-1,power:24,side:"high"});D.save();
+   D.setPartySource?.(null);D.cargo().toolkits=100;D.hit({z:-1,power:50,side:"low"});D.hit({z:-1,power:50,side:"low"});D.hit({z:-1,power:24,side:"high"});D.save();
    window.__repairShip=D.ship();
    return {ship:q.sessionShipId,id:q.selected[0],stock:q.stock,hp:D.hp(),breach:D.part("nose-low").breach};
   });

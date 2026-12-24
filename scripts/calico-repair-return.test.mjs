@@ -62,11 +62,11 @@ test("the toolbox is one real thing on the deck, also in an old save, and never 
   const D = scope.BCMCalicoDeckCore, C = scope.BCMCalicoDeckItems, items = C.initialItems();
   const before = items.length;
   C.ensureToolbox(items); C.ensureToolbox(items);
-  assert.equal(items.length, before + 1);
-  const box = items.at(-1), cell = D.walkCell(box.cell.x, box.cell.y);
+  assert.equal(items.length, before + 2, "the toolbox and the gas pump");
+  const box = items.find((i) => i.type === "tools"), cell = D.walkCell(box.cell.x, box.cell.y);
   assert.equal(box.type, "tools"); assert.equal(cell.room, "cargo"); assert.ok(!cell.door);
   assert.ok(!items.some((i) => i !== box && i.cell.x === box.cell.x && i.cell.y === box.cell.y));
-  const other = C.ensureToolbox([], [box.cell]).at(-1);
+  const other = C.ensureToolbox([], [box.cell]).find((i) => i.type === "tools");
   assert.ok(other.cell.x !== box.cell.x || other.cell.y !== box.cell.y);
   const [pilot] = D.createWalkCrew([{ id: "pilot", room: "cargo" }]);
   const transport = C.createTransport([pilot], items);
