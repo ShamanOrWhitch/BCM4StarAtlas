@@ -12,6 +12,7 @@
   const floor = -1.85;
   const ceil = 1.55;
   const CLIMB_RAILS = [-4.1, 0, 4.1];
+  const BULKHEAD_X = [-2, 2];
   // Real water depth and handrails share the same movement for pad, keys and touch.
   function holdCrewStep(player,input,water,dt,constrain) {
     const ground=floor+.42, top=ceil-.2;
@@ -1412,24 +1413,34 @@
         const mesh=new THREE.Mesh(geo,mat);mesh.position.z=.245;mesh.name="hold-pipes:"+room;return mesh;
       };
       // What a room is for (hold-ref-cutaway.webp): dark recessed cabinets on its back wall, above the heads of the Crew, with
-      // things from the owner's deck kit on the shelves. [place along the room 0..1, width, shelves from the top down].
-      const FITTINGS={bridge:[[.5,1.24,[["console"]]]],
-        medbay:[[.19,.86,[["jar","jar","jar"],["ration","jar","ration"]]],[.62,.62,[["crt"]]],[.81,.72,[["supply-pack","supply-pack"]]]],
-        turret:[[.19,.8,[["rifle"],["rifle"],["rifle"]]],[.62,.8,[["rifle"],["rifle"],["rifle"]]],[.81,.72,[["supply-pack","supply-pack"]]]],
-        power:[[.32,.62,[["crystal","crystal"]]],[.66,.72,[["gauge","gauge"],["gauge","gauge"]]]],
-        workshop:[[.32,.62,[["crt"]]],[.66,.72,[["gauge","gauge"],["supply-pack","ration","supply-pack"]]]],
-        cargo:[[.5,.66,[["ration","supply-pack","ration"],["supply-pack","ration","supply-pack"]]]]};
+      // things from the owner's deck kit on the shelves. [width, shelves from the top down], in their order along the wall.
+      const FITTINGS={bridge:[[1.24,[["console"]]]],
+        medbay:[[.86,[["jar","jar","jar"],["ration","jar","ration"]]],[.72,[["supply-pack","supply-pack"]]],[.5,[["crt"]]]],
+        turret:[[.8,[["rifle"],["rifle"],["rifle"]]],[.8,[["rifle"],["rifle"],["rifle"]]],[.56,[["supply-pack","supply-pack"]]]],
+        power:[[.62,[["crystal","crystal"]]],[.72,[["gauge","gauge"],["gauge","gauge"]]]],
+        workshop:[[.62,[["crt"]]],[.72,[["gauge","gauge"],["supply-pack","ration","supply-pack"]]]],
+        cargo:[[.66,[["ration","supply-pack","ration"],["supply-pack","ration","supply-pack"]]]]};
       const FITTING_ASPECT={console:2,crt:261/301,jar:236/265,ration:226/316,"supply-pack":216/316,rifle:376/168,gauge:261/256,crystal:171/311};
       const FITTING_LOW={console:.5};   // of the console picture only the screens hang here, the chair below is cut off
-      // The places are made for the Calico cut. In a narrower room (the hold of another ship) the cabinets that fit stand evenly.
+      // The ladders and the sliding bulkheads stand before the wall: a cabinet takes only the wall between them. Of all the ways to
+      // share the free stretches the most cabinets win, then the largest, then the widest gaps. In a room with no such
+      // stretch (a ladder in the middle of a narrow one) the ladder stands before the cabinet.
       const fittingPlaces=(room,x0,x1)=>{
-        const w=x1-x0,list=(FITTINGS[room]||[]).map(([at,cw,shelves])=>({x:x0+w*at,w:cw,shelves}));
-        if(list.every((f,i)=>f.x-f.w/2-.05>=(i?list[i-1].x+list[i-1].w/2+.05:x0+.03)&&f.x+f.w/2+.05<=x1-.03))return list;
-        const kept=[];let used=0;
-        for(const f of list)if(used+f.w+.1+.08*(kept.length+2)<=w){kept.push(f);used+=f.w+.1;}
-        const gap=(w-used)/(kept.length+1);let at=x0;
-        for(const f of kept){f.x=at+gap+.05+f.w/2;at+=gap+f.w+.1;}
-        return kept;
+        const list=(FITTINGS[room]||[]).map(([w,shelves])=>({w,shelves})),share=blocks=>{
+          const free=[];let from=x0+.03;
+          for(const [x,half] of blocks){if(x+half<=from||x-half>=x1-.03)continue;if(x-half>from)free.push([from,x-half]);from=x+half;}
+          if(from<x1-.03)free.push([from,x1-.03]);
+          let best=null;
+          const go=(i,rows)=>{
+            if(i<list.length){for(let z=0;z<=free.length;z++)go(i+1,z<free.length?rows.map((r,n)=>n===z?[...r,list[i]]:r):rows);return;}
+            let count=0,used=0,gap=9;
+            const gaps=rows.map((r,z)=>{const g=(free[z][1]-free[z][0]-r.reduce((n,f)=>n+f.w+.1,0))/(r.length+1);if(r.length){count+=r.length;used+=r.reduce((n,f)=>n+f.w,0);gap=Math.min(gap,g);}return g;});
+            if(count&&gap>=0&&(!best||(count-best.count||(Math.abs(used-best.used)>1e-6?used-best.used:gap-best.gap))>0))best={count,used,gap,rows,gaps};
+          };
+          go(0,free.map(()=>[]));
+          return best&&best.rows.flatMap((r,z)=>{let at=free[z][0];return r.map(f=>{const x=at+best.gaps[z]+.05+f.w/2;at=x+f.w/2+.05;return {...f,x};});});
+        };
+        return share([...CLIMB_RAILS.map(x=>[x,.21]),...BULKHEAD_X.map(x=>[x,.19])].sort((a,b)=>a[0]-b[0]))||share([])||[];
       };
       const roomFittings=(room,x0,x1)=>{
         const out=[],quads=new Map(),HIGH=.78,MID=.42;
@@ -1696,7 +1707,7 @@
         for(let rung=0;rung<9;rung++)addHullPart(new THREE.BoxGeometry(.4,.045,.11),hullMetal,x,floor+.25+rung*.3,.41);
       }
       // Sliding bulkheads with reinforced guide rails and visible sealing status.
-      [-2,2].forEach((x,index)=>{
+      BULKHEAD_X.forEach((x,index)=>{
         const frameMat=new THREE.MeshStandardMaterial({color:0x506678,metalness:.75,roughness:.38});
         addHullPart(new THREE.BoxGeometry(.23,3.4,.46),frameMat,x,(floor+ceil)/2,.24);
         const panel=new THREE.Group();panel.position.set(x,floor,.52);

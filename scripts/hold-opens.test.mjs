@@ -4,6 +4,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+// The ladders and sliding bulkheads of every hold: a cabinet stands between them, not behind one.
+const BEFORE_WALL=[[-4.1,.2025],[-2,.18],[0,.2025],[2,.18],[4.1,.2025]];
+const cabinetBacks=o=>{const p=o.geometry.attributes.position,out=[];for(let i=0;i<p.count;i+=6)if(p.getZ(i)===0)out.push([p.getX(i),p.getX(i+1)]);return out;};
+const hidden=b=>BEFORE_WALL.some(([x,half])=>b[0]<x+half-1e-4&&b[1]>x-half+1e-4);
 const J=new URL("../mini-sim/assets/js/",import.meta.url);
 async function hold({inset=0,pad=null,mode=null,plain=false,side="port",ship=null}={}){
 const mk=(tag='div')=>{const kids=[];const st={};const e={tagName:tag.toUpperCase(),children:kids,childNodes:kids,dataset:{},style:new Proxy(st,{get:(t,k)=>k==='setProperty'?()=>{}:t[k]??'',set:(t,k,v)=>(t[k]=v,true)}),classList:{add(){},remove(){},toggle(){},contains:()=>false},attrs:{},
@@ -102,6 +106,8 @@ for(const [side,here] of [["port",["bridge","cargo","medbay","power"]],["starboa
   assert.ok(o.position.z+b.max.z<.258,o.name+" is in front of the light");
   if(key!=="cabinet")assert.ok(fs.existsSync(new URL("../textures/deck/prop-"+key+".webp",J)),key);
  }
+ const count={bridge:1,medbay:3,turret:3,power:2,workshop:2,cargo:1};
+ for(const o of all.filter(o=>o.name.endsWith(":cabinet"))){const room=o.name.split(":")[1],backs=cabinetBacks(o);assert.equal(backs.length,count[room],room+" lost a cabinet");assert.ok(!backs.some(hidden),room+": a ladder or bulkhead covers a cabinet");}
  h.D.setPartySource(()=>[]);const c=()=>all.map(o=>o.material.color.r),set=async v=>{for(let i=0;i<4;i++){h.D.part("engine").condition=v;h.D.ship().rooms.forEach(r=>{r.fire=0;r.water=0;});await h.frames(1);}};
  await set(100);const lit=c();await set(0);c().forEach((v,i)=>assert.ok(v<lit[i]*.4,all[i].name+" shines in the dark"));
 });
@@ -158,8 +164,8 @@ test("a plain hold has cabinets with things in every room and they go dark witho
   const mine=fit.filter(o=>o.name.split(":")[1]===room),cabinet=mine.find(o=>o.name.endsWith(":cabinet")),r=box(of("hold-pipes:"+room)[0]);
   assert.ok(cabinet&&mine.length>1,room+" has no cabinet with things");
   for(const o of mine){const b=box(o);assert.ok(b.min.x>=r.min.x+.029&&b.max.x<=r.max.x-.029,o.name+" leaves its room");assert.ok(b.min.y>-.03&&b.max.y<1.02,o.name+" is behind a post or over the pipes");}
-  const p=cabinet.geometry.attributes.position,backs=[];   // the back frame of every cabinet lies in layer 0
-  for(let i=0;i<p.count;i+=6)if(p.getZ(i)===0)backs.push([p.getX(i),p.getX(i+1)]);
+  const backs=cabinetBacks(cabinet);   // the back frame of every cabinet lies in layer 0
+  if(room!=="workshop")assert.ok(!backs.some(hidden),room+": a ladder or bulkhead covers a cabinet");   // the ladder stands in the middle of the narrow workshop
   backs.sort((a,b)=>a[0]-b[0]).forEach((b,i)=>assert.ok(!i||b[0]>=backs[i-1][1],room+": one cabinet stands in another"));
  }
  h.D.setPartySource(()=>[]);const c=()=>fit.map(o=>o.material.color.r),set=async v=>{for(let i=0;i<4;i++){h.D.part("engine").condition=v;h.D.ship().rooms.forEach(r=>{r.fire=0;r.water=0;});await h.frames(1);}};
