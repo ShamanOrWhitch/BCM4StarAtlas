@@ -139,3 +139,14 @@ for(const [name,opts,want] of [["plain hold, one player",{mode:"single",plain:tr
   assert.ok(helm.engaged,"the pilot is ready");assert.ok(Math.abs(minute(h.flying,helm.thrust)-9)<.05,"after a minute "+minute(h.flying,helm.thrust));
  });
 }
+// BUG-097: the hold of every other ship has the lamps and pipes of the Calico cut, and goes dark with the ship.
+test("a plain hold has a lamp and pipes in every room and goes dark without power",async()=>{
+ const h=await hold({mode:"single",plain:true}),all=[];h.w._scene.traverse(o=>all.push(o));
+ const of=p=>all.filter(o=>o.name?.startsWith(p)),rooms=["bridge","medbay","turret","workshop","cargo","power"],pipes=of("hold-pipes:"),lamps=of("hold-lamp:");
+ assert.deepEqual(pipes.map(o=>o.name.split(":")[1]),rooms);assert.deepEqual(lamps.map(o=>o.name.split(":")[1]),rooms);
+ let end=null;for(const p of pipes){const b=new h.w.THREE.Box3().setFromBufferAttribute(p.geometry.attributes.position);if(end!==null)assert.ok(b.min.x-end>-1e-3&&b.min.x-end<.101,p.name+" leaves a gap wider than the bulkhead (0.1), which its door frame covers");end=b.max.x;}
+ const walls=all.filter(o=>o.material?.userData?.base&&!o.name);assert.equal(walls.length,12,"a wall and a floor in each room");
+ h.D.setPartySource(()=>[]);const shaded=[...pipes,...walls],c=()=>shaded.map(o=>o.material.color.r),set=async v=>{for(let i=0;i<4;i++){h.D.part("engine").condition=v;h.D.ship().rooms.forEach(r=>{r.fire=0;r.water=0;});await h.frames(1);}};
+ await set(100);const lit=c();await set(0);c().forEach((v,i)=>assert.ok(v<lit[i]*.4,"it shines in the dark"));
+ assert.ok(lamps.every(l=>l.material.color.r>l.material.color.b*3),"the emergency light is red");
+});

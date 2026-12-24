@@ -103,8 +103,15 @@ const sampleAxis = (page, axis, withKey = false) => page.evaluate(({ axis, withK
     const previous = state.axis;
     const reads = state.reads;
     state.axis = axis;
-    const start = performance.now();
+    // Every rendered frame reads the pad too. On a slow runner those reads kept winning the gate for the whole
+    // 10 s, so hold this task until the gate opens again: nothing else can sample in between.
+    const from = performance.now();
+    let start = from;
     window.BCMInputDevice.now();
+    while (state.reads === reads && performance.now() - from < 150) {
+      start = performance.now();
+      window.BCMInputDevice.now();
+    }
     if (state.reads !== reads) {
       if (withKey) window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyJ", key: "j", bubbles: true }));
       resolve(Math.round(performance.now() - start));

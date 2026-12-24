@@ -1191,7 +1191,7 @@
       if (!sharedCargo&&crates[1] !== undefined) put("crate-1", name, crates[1], -5.88, floor - 0.02, 0.46, 0.6, 0.5);
       if (fromCalico) return;   // owner 17.12: no decoration without a game role in the Calico hold
       K.list(name, "lamps").slice(0, 3).forEach((i, n) => put("lamp-" + n, name, i, [-4.1, 0, 4.1][n], ceil - 0.02, 0.32, 0.5, 0.45, true));
-      K.list(name, "pipes").slice(0, 2).forEach((i, n) => put("pipe-" + n, name, i, [-0.35, 4.1][n], ceil - 0.25, 2.2, 0.45, 0.35, true));
+      // The pipes of every room are drawn by roomPipes: whole runs along the ship, not two loose pieces.
       // Each fallback stays visible until its corresponding sprite arrives.
     }
     let airShades = [], paintGases = null, moveParty = null;
@@ -1285,7 +1285,7 @@
           tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(repeatX,1);
           if(THREE.SRGBColorSpace!==undefined)tex.colorSpace=THREE.SRGBColorSpace;
           else if(THREE.sRGBEncoding!==undefined)tex.encoding=THREE.sRGBEncoding;
-          mat.map=tex;mat.color.setHex(0xffffff);mat.needsUpdate=true;
+          mat.map=tex;mat.userData.base.setHex(0xffffff);mat.color.setHex(0xffffff);mat.needsUpdate=true;
         });
         rooms.forEach((r,i)=>{
           const section=sharedDeck.holdDressing(i);if(!section)return;
@@ -1293,13 +1293,14 @@
           section.rooms.forEach((room,n)=>{
             const spec=sharedDeck.roomDressing(room),x=r.x0+(n+.5)*width;
             const floorMat=new THREE.MeshBasicMaterial({color:0x35404a}),wallMat=new THREE.MeshBasicMaterial({color:0x27333d});
+            for(const m of [floorMat,wallMat])m.userData.base=m.color.clone();   // the lamps of the room shade this colour
             const wall=new THREE.Mesh(new THREE.PlaneGeometry(width,2.24),wallMat);
             wall.position.set(x,-.05,.215);scene.add(wall);
             const strip=new THREE.Mesh(new THREE.PlaneGeometry(width,.55),floorMat);
             strip.position.set(x,floor+.05,.23);scene.add(strip);
             loadTile(spec.wall,wallMat,Math.max(1,Math.round(width)));
             loadTile(spec.floor,floorMat,Math.max(1,Math.round(width)));
-            sectionTiles.push({id:section.id,room,...spec,floorMat,wallMat});
+            sectionTiles.push({id:section.id,room,x0:x-width/2,x1:x+width/2,...spec,floorMat,wallMat});
           });
         });
       }
@@ -1450,6 +1451,22 @@
         return out;
       };
       const roomLights=[],WHITE=new THREE.Color(0xffffff),EMERGENCY=new THREE.Color(0xff2a1c),FIRELIGHT=new THREE.Color(0xff7a2a);
+      // Lamp with its cone, dark corners, pipes and edges of one room: the same in the Calico cut and in the hold of any other ship.
+      const lightRoom=(group,room,x0,x1,wall,strip,fittings)=>{
+        const w=x1-x0,x=(x0+x1)/2;
+        const pool=new THREE.Mesh(new THREE.PlaneGeometry(w*.98,ceil-floor-.1),new THREE.MeshBasicMaterial({color:tint[room]||tint.corridor,transparent:true,map:coneMap,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
+        pool.position.set(x,(ceil+floor)/2,.262);pool.name="hold-room-light:"+room;group.add(pool);
+        const corners=new THREE.Mesh(new THREE.PlaneGeometry(w,ceil-floor),new THREE.MeshBasicMaterial({map:cornerMap,transparent:true,depthWrite:false}));
+        corners.position.set(x,(ceil+floor)/2,.258);group.add(corners);
+        const lampW=Math.min(1.1,w*.45),holder=new THREE.Mesh(new THREE.PlaneGeometry(lampW+.12,.13),new THREE.MeshBasicMaterial({color:0x10171d}));
+        holder.position.set(x,ceil-.1,.27);group.add(holder);
+        const bulb=new THREE.Mesh(new THREE.PlaneGeometry(lampW,.055),new THREE.MeshBasicMaterial({color:0xffffff}));
+        bulb.position.set(x,ceil-.13,.275);bulb.name="hold-lamp:"+room;group.add(bulb);
+        const pipes=roomPipes(room,x0,x1);group.add(pipes);
+        roomLights.push({x,pipes:pipes.material,fittings,wall,strip,pool:pool.material,bulb:bulb.material,tint:new THREE.Color(tint[room]||tint.corridor),gain:room==="corridor"?.22:.42});
+        // Room edges: a dark frame, so rooms read as rooms and the corridor as a passage between them.
+        for(const ex of [x0,x1]){const post=new THREE.Mesh(new THREE.PlaneGeometry(.06,2.3),new THREE.MeshBasicMaterial({color:0x0c1319}));post.position.set(ex,-.05,.24);group.add(post);}
+      };
       function dressSide(){
         const D=window.BCMCalicoDeckCore,side=holdSide();if(!D||!side)return;
         for(const o of [...sideGroup.children]){sideGroup.remove(o);o.geometry?.dispose();o.material?.map?.dispose?.();o.material?.dispose?.();}
@@ -1458,19 +1475,8 @@
           const x0=D.holdY(seg.y0),x1=D.holdY(seg.y1),w=x1-x0,x=(x0+x1)/2,spec=D.roomDressing(seg.room);
           const wall=new THREE.Mesh(new THREE.PlaneGeometry(w,2.24),tile(spec.wall,Math.max(1,Math.round(w))));wall.position.set(x,-.05,.215);sideGroup.add(wall);
           const strip=new THREE.Mesh(new THREE.PlaneGeometry(w,.55),tile(spec.floor,Math.max(1,Math.round(w))));strip.position.set(x,floor+.05,.23);sideGroup.add(strip);
-          const pool=new THREE.Mesh(new THREE.PlaneGeometry(w*.98,ceil-floor-.1),new THREE.MeshBasicMaterial({color:tint[seg.room]||tint.corridor,transparent:true,map:coneMap,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
-          pool.position.set(x,(ceil+floor)/2,.262);pool.name="hold-room-light:"+seg.room;sideGroup.add(pool);
-          const corners=new THREE.Mesh(new THREE.PlaneGeometry(w,ceil-floor),new THREE.MeshBasicMaterial({map:cornerMap,transparent:true,depthWrite:false}));
-          corners.position.set(x,(ceil+floor)/2,.258);sideGroup.add(corners);
-          const lampW=Math.min(1.1,w*.45),holder=new THREE.Mesh(new THREE.PlaneGeometry(lampW+.12,.13),new THREE.MeshBasicMaterial({color:0x10171d}));
-          holder.position.set(x,ceil-.1,.27);sideGroup.add(holder);
-          const bulb=new THREE.Mesh(new THREE.PlaneGeometry(lampW,.055),new THREE.MeshBasicMaterial({color:0xffffff}));
-          bulb.position.set(x,ceil-.13,.275);bulb.name="hold-lamp:"+seg.room;sideGroup.add(bulb);
-          const pipes=roomPipes(seg.room,x0,x1);sideGroup.add(pipes);
           const fittings=roomFittings(seg.room,x0,x1);for(const m of fittings)sideGroup.add(m);
-          roomLights.push({x,pipes:pipes.material,fittings:fittings.map(m=>m.material),wall:wall.material,strip:strip.material,pool:pool.material,bulb:bulb.material,tint:new THREE.Color(tint[seg.room]||tint.corridor),gain:seg.room==="corridor"?.22:.42});
-          // Room edges: a dark frame, so rooms read as rooms and the corridor as a passage between them.
-          for(const ex of [x0,x1]){const post=new THREE.Mesh(new THREE.PlaneGeometry(.06,2.3),new THREE.MeshBasicMaterial({color:0x0c1319}));post.position.set(ex,-.05,.24);sideGroup.add(post);}
+          lightRoom(sideGroup,seg.room,x0,x1,wall.material,strip.material,fittings.map(m=>m.material));
         }
         // Hatches to the other side: a round door with a lit rim in each corridor stretch.
         for(const hx of SIDE_HATCH_X){
@@ -1482,6 +1488,8 @@
       // Owner 24.12: "корабль должен тухнуть". The tiles are unlit pictures, so the lamps shade them here.
       const paintRoomLights=now=>{
         const D=core();
+        // The lamps from the ship's own kit hang in the middle of each compartment and go out with the rest.
+        if(!fromCalico)[-4.1,0,4.1].forEach((x,n)=>kitSprites["lamp-"+n]?.material.color.setScalar(.2+.8*(D?.lampState?.(roomAt(x),now*.001).main??1)));
         for(const l of roomLights){
           const s=D?.lampState?.(roomAt(l.x),now*.001)||{main:1,emergency:0,fire:0},glow=Math.max(s.main,s.emergency*.45);
           const shade=Math.min(1,.14+.82*s.main+.08*s.emergency+.3*s.fire);
@@ -1492,7 +1500,9 @@
           else l.bulb.color.copy(EMERGENCY).multiplyScalar(.35+.65*s.emergency);
         }
       };
-      if(fromCalico){dressSide();root._dressSide=dressSide;root._paintRoomLights=paintRoomLights;}
+      if(fromCalico){dressSide();root._dressSide=dressSide;}
+      else for(const t of sectionTiles)lightRoom(scene,t.room,t.x0,t.x1,t.wallMat,t.floorMat,[]);
+      if(roomLights.length)root._paintRoomLights=paintRoomLights;
 
       // One ship, two angles (owner 17.12): what stands on the Calico deck stands here too, at the same
       // place along the hull — room furniture, builds (blueprints as blue ghosts) and the other Crew in
