@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { activeKeys, bindKeyboard, clearTouchInput, readTouchStick } from "@/game/input";
 import { bindGamepad } from "@/game/gamepad";
 import { flightIntent } from "@/game/sphere/flight-intent";
+import { createFlightTilt, TILT_LABEL, type TiltStatus } from "@/game/sphere/flight-tilt";
 import { useInputKind } from "./use-input-kind";
 import { TouchPad, useTouchDevice } from "./touch-pad";
 import { requestPandaControls } from "@/game/island/control-hints";
@@ -92,6 +93,10 @@ export function SphereWorld({
   const inputKind=useInputKind(live);
   const touchDevice=useTouchDevice();
   const touchDiskPending=useRef(false);
+  const [tiltStatus,setTiltStatus]=useState<TiltStatus>("off");
+  const tiltRef=useRef<ReturnType<typeof createFlightTilt> | null>(null);
+  useEffect(() => () => { tiltRef.current?.dispose(); tiltRef.current=null; }, []);
+  const toggleTilt=() => { void (tiltRef.current ??= createFlightTilt(window,setTiltStatus)).toggle(); };
   const hints=orbisHints(inputKind);
   const [hud, setHud] = useState<Hud | null>(null);
   const [error, setError] = useState("");
@@ -302,7 +307,7 @@ export function SphereWorld({
       SPELL_ORDER.forEach((id, i) => { if (pressed(`Digit${i + 1}`)) game.chooseSpell(id); });
       }
       wasDown = new Set(k);
-      if (context==="fly" && !game.state.hack && liveRef.current && !document.hidden && !takeoffInput && !takeoffArmed.current) game.step(dt, flightIntent(k, wavePad, !fireBlocked && padFire, readTouchStick()));
+      if (context==="fly" && !game.state.hack && liveRef.current && !document.hidden && !takeoffInput && !takeoffArmed.current) game.step(dt, flightIntent(k, wavePad, !fireBlocked && padFire, readTouchStick(), tiltRef.current?.read()));
       view.frame(now);
       }
       if (!readySent) { readySent = true; onReady?.(); }
@@ -524,7 +529,8 @@ export function SphereWorld({
           {touchFlight && <div data-orbis-touch-flight className="shrink-0">
             <TouchPad inline stick={{up:"KeyW",down:"KeyS",left:"KeyA",right:"KeyD"}} analog
               buttons={[{code:"Space",label:"Огонь",primary:true},{code:"KeyR",label:"Вверх"},{code:"KeyF",label:"Вниз"}]}
-              extras={[{code:"ShiftLeft",label:"Форсаж"},{code:"KeyQ",label:"Сдвиг ←"},{code:"KeyE",label:"Сдвиг →"}]}/>
+              extras={[{code:"ShiftLeft",label:"Форсаж"},{code:"KeyQ",label:"Сдвиг ←"},{code:"KeyE",label:"Сдвиг →"}]}
+              tilt={tiltStatus==="on"} tiltLabel={TILT_LABEL[tiltStatus]} onTilt={toggleTilt}/>
           </div>}
           </div>
         </>

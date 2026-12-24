@@ -136,6 +136,29 @@ try {
     assert.ok(full.thrust > 0.95, "a full push must give full thrust");
     assert.ok(turn.yaw > 0.95 && !turn.thrust, "stick right must turn");
     assert.ok(!off.thrust && !off.yaw, "the ship keeps flying after the finger is lifted");
+
+    // O1: tilt, as in space. The browser has no sensor here, so the probe sends its events.
+    const tiltButton = page.locator("[data-orbis-touch-flight] [data-bcm-touch-tilt]");
+    await page.evaluate(() => {
+      window.__qaPose = { beta: 20, gamma: -30 };
+      window.__qaSensor = setInterval(() => window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: 0, ...window.__qaPose })), 16);
+    });
+    await tiltButton.tap();
+    await page.waitForFunction(() => document.querySelector("[data-bcm-touch-tilt]")?.getAttribute("aria-pressed") === "true", null, { timeout: 30000 });
+    const lean = async (beta, gamma) => {
+      await page.evaluate((pose) => { window.__qaPose = pose; }, { beta, gamma });
+      await page.waitForTimeout(2500);
+      return page.evaluate(() => window.__qaIntent);
+    };
+    const level = await lean(20, -30), leant = await lean(50, 0);
+    await page.screenshot(shot("01c-phone-tilt.png"));
+    await tiltButton.tap();
+    await page.waitForTimeout(700);
+    const tiltOff = await page.evaluate(() => { clearInterval(window.__qaSensor); return window.__qaIntent; });
+    console.log("[orbis-return] phone tilt", JSON.stringify({ level, leant, tiltOff }));
+    assert.ok(!level.yaw && !level.lift, "the pose the phone was levelled in must fly straight");
+    assert.ok(Math.abs(leant.yaw) > 0.5 && Math.abs(leant.lift) > 0.5 && !leant.thrust, "leaning the phone must turn and climb");
+    assert.ok(!tiltOff.yaw && !tiltOff.lift, "tilt keeps flying after it is turned off");
   }
 
   await page.evaluate(() => { window.__qaSamePage = true; });

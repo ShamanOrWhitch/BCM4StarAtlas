@@ -149,6 +149,7 @@ jobs:
               scripts/warp-tube-rocks.test.mjs
               scripts/supaflex-items-glb.test.mjs
               scripts/orbis-takeoff.test.mjs
+              scripts/orbis-tilt.test.mjs
               scripts/ship-wrecks.test.mjs
               scripts/planet-earthlike.test.mjs
               scripts/planet-akenat.test.mjs

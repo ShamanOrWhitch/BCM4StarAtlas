@@ -112,6 +112,7 @@ export function TouchPad({
   buttons,
   extras = [],
   tilt,
+  tiltLabel,
   onTilt,
   lift = 0,
   row = false,
@@ -123,6 +124,8 @@ export function TouchPad({
   buttons: TouchButton[];
   extras?: TouchButton[];
   tilt?: boolean;
+  /** What the tilt button says, when on/off is not enough (calibrating, no sensor). */
+  tiltLabel?: string;
   onTilt?: () => void;
   /** Raise the pad (px) above a game's own bottom panels (the race speedometer and lap time). */
   lift?: number;
@@ -155,10 +158,12 @@ export function TouchPad({
             {onTilt ? (
               <button
                 type="button"
+                data-bcm-touch-tilt=""
+                aria-pressed={!!tilt}
                 className="pointer-events-auto h-8 rounded-full border border-line bg-surface/70 px-3 text-xs font-medium"
                 onClick={onTilt}
               >
-                {tilt ? "TILT вкл" : "TILT"}
+                {tiltLabel ?? (tilt ? "TILT вкл" : "TILT")}
               </button>
             ) : null}
           </div>
