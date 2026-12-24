@@ -26,7 +26,7 @@ const state=()=>page.evaluate(()=>{
   const api=window.BCMiniSimAPI,r=api.getRuntime(),s=api.getTacticalState();
   return {active:s.active,selected:s.selected,target:s.target,state:s.state,
     station:s.objects.find(o=>o.kind==="station"&&o.name==="ONI CSS"),
-    pos:r.ship.position.toArray(),speed:r.ship.velocity.length(),ship:api.getVoyageShip().id,
+    pos:r.ship.position.toArray(),speed:r.ship.velocity.length(),nose:[-2*(r.ship.quaternion.x*r.ship.quaternion.z+r.ship.quaternion.w*r.ship.quaternion.y),-(1-2*(r.ship.quaternion.x**2+r.ship.quaternion.y**2))],ship:api.getVoyageShip().id,
     sameRenderer:r.renderer===window.qaTactical.renderer,sameScene:r.scene===window.qaTactical.scene,
     sameCamera:r.camera===window.qaTactical.camera,sameShip:r.ship===window.qaTactical.ship,
     renderCamera:window.qaTactical.renderCamera};
@@ -74,6 +74,10 @@ try{
   const issued=await state();assert.ok(Math.abs(issued.target.x-before.pos[0])>20,"order must target real space");
   await page.waitForFunction(()=>window.BCMiniSimAPI.getTacticalState().state==="Прибыл",null,{timeout:25000});
   await check("physical order reaches destination and brakes",s=>Math.hypot(s.pos[0]-issued.target.x,s.pos[1]-issued.target.y,s.pos[2]-issued.target.z)<2&&s.speed<.8&&s.ship===before.ship);
+  await check("the hull turned its nose to the ordered course (BUG-090)",s=>{
+    const dx=issued.target.x-before.pos[0],dz=issued.target.z-before.pos[2],d=Math.hypot(dx,dz);
+    return (s.nose[0]*dx+s.nose[1]*dz)/d>.9;
+  });
   await page.screenshot({path:resolve(out,"02-arrival.png")});
   await page.keyboard.press("Escape");
   await page.waitForFunction(()=>!window.BCMiniSimAPI.getTacticalState().active&&window.qaTactical.renderCamera==="pilot");

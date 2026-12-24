@@ -109,3 +109,22 @@ const turnUnit={heading:{yaw:0,pitch:0},velocity:{x:0,y:0,z:0},target:{x:0,y:0,z
 for(let i=0;i<30;i++)turnPos=tacticalFleetStep(turnUnit,turnPos,[],1/60,5);assert.ok(Math.hypot(turnPos.x,turnPos.y,turnPos.z)<.01,"hull must rotate before moving backwards");
 for(let i=0;i<1800;i++)turnPos=tacticalFleetStep(turnUnit,turnPos,[],1/60,5);assert.ok(Math.hypot(turnPos.x,turnPos.y,turnPos.z-50)<1.3,JSON.stringify(turnPos));assert.equal(turnUnit.target,null);
 console.log("fleet pre-turn and arrival pass");
+
+// BUG-090: the flown hull turns to its course in the strategy view.
+const {tacticalOwnHeading}=new Function(pure+";return {tacticalOwnHeading}")();
+const nose=h=>({x:-Math.sin(h.yaw)*Math.cos(h.pitch),y:Math.sin(h.pitch),z:-Math.cos(h.yaw)*Math.cos(h.pitch)});
+const still={x:0,y:0,z:0};
+let own={yaw:0,pitch:0,roll:0},banked=0;
+own=tacticalOwnHeading(own,{x:80,y:0,z:0},still,1/60);assert.ok(Math.abs(own.yaw)<.06,"the turn is smooth, not a jump");
+for(let i=0;i<240;i++){own=tacticalOwnHeading(own,{x:80,y:0,z:0},still,1/60);banked=Math.min(banked,own.roll);}
+assert.ok(nose(own).x>.98,"nose to the order on the right");assert.ok(banked<-.15,"banks into a right turn");assert.ok(Math.abs(own.roll)<.01,"levels out");
+for(let i=0;i<240;i++)own=tacticalOwnHeading(own,{x:0,y:0,z:80},{x:9,y:0,z:0},1/60);
+assert.ok(nose(own).z>.98,"an order behind turns the hull round while it still drifts");
+for(let i=0;i<240;i++)own=tacticalOwnHeading(own,{x:.5,y:0,z:0},{x:-5,y:0,z:0},1/60);
+assert.ok(nose(own).x<-.98,"with no far order the nose follows the motion");
+const kept=own.yaw;for(let i=0;i<120;i++)own=tacticalOwnHeading(own,still,still,1/60);
+assert.equal(own.yaw,kept,"a stopped hull keeps its course");
+for(let i=0;i<240;i++)own=tacticalOwnHeading(own,{x:0,y:90,z:0},still,1/60);
+assert.equal(own.yaw,kept);assert.ok(Math.abs(own.pitch)<.65,"a climb does not stand the hull on its tail");
+assert.match(source,/tacticalOwnHeading\(\{yaw:now\.y,pitch:now\.x,roll:now\.z\}, tactics\.course, ship\.velocity, dt\)/);
+console.log("own hull heading pass");

@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.675",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.676",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.675",
+      title: "SPACE LABYRINTH — 0.17.676",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -6328,7 +6328,7 @@
 
   // Tactical sector view: one scene, one ship and the existing flight integrator.
   // The cockpit camera remains the reference for streaming and physical triggers.
-  const tactics = { active:false, camera:null, focus:null, span:150, selected:null, target:null,
+  const tactics = { active:false, camera:null, focus:null, span:150, selected:null, target:null, course:null,
     waypoint:null, route:[], orders:[], appendOrder:false, approachId:null, followId:null,
     waiting:false, snapshot:null, sampled:0, button:null, panel:null, overlay:null, cursor:null,
     padA:false, padB:false, padX:false, padY:false, padL3:false, padRT:false, padBlocked:false, cameraReady:false, state:"", progress:0, best:Infinity, planAfter:0, drag:null, suppressClick:false };
@@ -6413,7 +6413,12 @@
   }
   function tacticalClose() {
     if (!tactics.active) return;
-    tactics.active=false; tacticalClearOrders(); tactics.snapshot=null;
+    tactics.active=false; tacticalClearOrders(); tactics.snapshot=null; tactics.course=null;
+    if (ship.quaternion) {
+      // The pilot gets the same course back, without a half-finished bank.
+      const at=new THREE.Euler().setFromQuaternion(ship.quaternion,"YXZ");
+      ship.quaternion.setFromEuler(new THREE.Euler(at.x,at.y,0,"YXZ"));
+    }
     tactics.selected=null; tactics.padBlocked=true; tactics.cameraReady=false; tactics.drag=null; clearStoredInputState();
     if (tactics.panel) tactics.panel.hidden=true;
     if (tactics.overlay) tactics.overlay.hidden=true;
@@ -6600,6 +6605,21 @@
     const nextPitch=heading.pitch+Math.max(-max,Math.min(max,pitch-heading.pitch));
     return {yaw:nextYaw,pitch:nextPitch,aligned:Math.abs(Math.atan2(Math.sin(yaw-nextYaw),Math.cos(yaw-nextYaw)))<.18&&Math.abs(pitch-nextPitch)<.18};
   }
+  // The flown hull in the strategy view: nose to the ordered point, then along its own motion.
+  // A climb keeps its yaw and never stands the hull on its tail; the bank follows the turn and levels out.
+  function tacticalOwnHeading(heading,course,velocity,dt){
+    const far=course&&Math.hypot(course.x,course.y,course.z)>3;
+    const moving=Math.hypot(velocity.x,velocity.y,velocity.z)>.65;
+    const to=far?course:moving?velocity:null, step=Math.max(0,Math.min(.1,dt));
+    let next=heading;
+    if(to){
+      const h=Math.hypot(to.x,to.z), steep=h<Math.abs(to.y)*.05, rise=Math.max(.65,h*.68);
+      next=tacticalHeading(heading,steep?{x:0,y:0,z:0}:{x:to.x,y:Math.max(-rise,Math.min(rise,to.y)),z:to.z},step);
+    }
+    const turn=Math.atan2(Math.sin(next.yaw-heading.yaw),Math.cos(next.yaw-heading.yaw));
+    const bank=step>0?Math.max(-.42,Math.min(.42,turn/step*.18)):0;
+    return {yaw:next.yaw,pitch:next.pitch,roll:heading.roll+(bank-heading.roll)*(1-Math.exp(-5*step))};
+  }
   function tacticalFleetStep(f,p,objects,dt,radius,limit=16){
     const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
     const solids=objects.filter(o=>o.solid).map(o=>({...o,radius:o.radius+Math.max(0,radius-5)}));
@@ -6744,6 +6764,7 @@
         }
       }
     }
+    tactics.course={x:goal.x-p.x,y:goal.y-p.y,z:goal.z-p.z};
     const a=follow&&!tactics.waiting&&!tactics.waypoint&&goal===target
       ?tacticalFollowDesired(p,v,follow,ship.maxSpeed,ship.linearDrag)
       :tacticalDesired(p,v,goal,ship.maxSpeed,ship.linearDrag);
@@ -7017,6 +7038,12 @@
     const mobileTiltMode = mobileLandscape() && tilt.enabled;
     if (tactics.active) {
       ship.angularVelocity.set(0,0,0);
+      // Without a pilot at the helm the Calico does not turn either.
+      if (!calicoHelmNote) {
+        const now = new THREE.Euler().setFromQuaternion(ship.quaternion, "YXZ");
+        const next = tacticalOwnHeading({yaw:now.y,pitch:now.x,roll:now.z}, tactics.course, ship.velocity, dt);
+        ship.quaternion.setFromEuler(new THREE.Euler(next.pitch, next.yaw, next.roll, "YXZ"));
+      }
     } else if (hullHelm) {
       // Keyboard yaw stays a steady rate. Mouse look is a separate impulse so
       // the helm does not wipe the right hand every frame.
@@ -9061,7 +9088,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.675") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.676") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();
