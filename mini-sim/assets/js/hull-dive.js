@@ -1395,6 +1395,45 @@
         const mat=new THREE.MeshBasicMaterial({map:pipeMap,vertexColors:true,side:THREE.DoubleSide});mat.userData.base=new THREE.Color(0xffffff);
         const mesh=new THREE.Mesh(geo,mat);mesh.position.z=.245;mesh.name="hold-pipes:"+room;return mesh;
       };
+      // What a room is for (hold-ref-cutaway.webp): dark recessed cabinets on its back wall, above the heads of the Crew, with
+      // things from the owner's deck kit on the shelves. [place along the room 0..1, width, shelves from the top down].
+      const FITTINGS={bridge:[[.5,1.24,[["console"]]]],
+        medbay:[[.19,.86,[["jar","jar","jar"],["ration","jar","ration"]]],[.62,.62,[["crt"]]],[.81,.72,[["supply-pack","supply-pack"]]]],
+        turret:[[.19,.8,[["rifle"],["rifle"],["rifle"]]],[.62,.8,[["rifle"],["rifle"],["rifle"]]],[.81,.72,[["supply-pack","supply-pack"]]]],
+        power:[[.32,.62,[["crystal","crystal"]]],[.66,.72,[["gauge","gauge"],["gauge","gauge"]]]],
+        workshop:[[.32,.62,[["crt"]]],[.66,.72,[["gauge","gauge"],["supply-pack","ration","supply-pack"]]]],
+        cargo:[[.5,.66,[["ration","supply-pack","ration"],["supply-pack","ration","supply-pack"]]]]};
+      const FITTING_ASPECT={console:2,crt:261/301,jar:236/265,ration:226/316,"supply-pack":216/316,rifle:376/168,gauge:261/256,crystal:171/311};
+      const FITTING_LOW={console:.5};   // of the console picture only the screens hang here, the chair below is cut off
+      const roomFittings=(room,x0,x1)=>{
+        const out=[],quads=new Map(),HIGH=.78,MID=.42;
+        const quad=(key,x,y,w,h,layer,color=0xffffff)=>{
+          if(!quads.has(key))quads.set(key,{pos:[],uv:[],col:[]});
+          const q=quads.get(key),c=new THREE.Color(color),low=FITTING_LOW[key]||0;
+          for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){q.pos.push(x+(u-.5)*w,y+(v-.5)*h,layer);q.uv.push(u,low+v*(1-low));q.col.push(c.r,c.g,c.b);}
+        };
+        for(const [at,w,shelves] of FITTINGS[room]||[]){
+          const x=x0+(x1-x0)*at,rowH=HIGH/shelves.length;
+          quad("",x,MID,w+.1,HIGH+.1,0,0x46525b);quad("",x,MID+.045,w+.04,HIGH+.01,.0002,0x5d6b75);quad("",x,MID,w,HIGH,.0004,0x05080b);
+          shelves.forEach((row,r)=>{
+            const base=MID+HIGH/2-(r+1)*rowH,cell=w/row.length;
+            row.forEach((key,i)=>{
+              const h=Math.min(rowH-.05,cell*.94/FITTING_ASPECT[key]);
+              quad(key,x-w/2+cell*(i+.5),base+.025+h/2,h*FITTING_ASPECT[key],h,.0006);
+            });
+            quad("",x,base+.0125,w,.025,.0008,0x6b7780);
+          });
+        }
+        for(const [key,q] of quads){
+          const geo=new THREE.BufferGeometry();
+          geo.setAttribute("position",new THREE.Float32BufferAttribute(q.pos,3));geo.setAttribute("uv",new THREE.Float32BufferAttribute(q.uv,2));
+          let mat;
+          if(key)mat=tile("prop-"+key,1);
+          else{geo.setAttribute("color",new THREE.Float32BufferAttribute(q.col,3));mat=new THREE.MeshBasicMaterial({vertexColors:true});mat.userData.base=new THREE.Color(0xffffff);}
+          const mesh=new THREE.Mesh(geo,mat);mesh.position.z=.2562;mesh.name="hold-fitting:"+room+":"+(key||"cabinet");out.push(mesh);
+        }
+        return out;
+      };
       const roomLights=[],WHITE=new THREE.Color(0xffffff),EMERGENCY=new THREE.Color(0xff2a1c),FIRELIGHT=new THREE.Color(0xff7a2a);
       function dressSide(){
         const D=window.BCMCalicoDeckCore,side=holdSide();if(!D||!side)return;
@@ -1413,7 +1452,8 @@
           const bulb=new THREE.Mesh(new THREE.PlaneGeometry(lampW,.055),new THREE.MeshBasicMaterial({color:0xffffff}));
           bulb.position.set(x,ceil-.13,.275);bulb.name="hold-lamp:"+seg.room;sideGroup.add(bulb);
           const pipes=roomPipes(seg.room,x0,x1);sideGroup.add(pipes);
-          roomLights.push({x,pipes:pipes.material,wall:wall.material,strip:strip.material,pool:pool.material,bulb:bulb.material,tint:new THREE.Color(tint[seg.room]||tint.corridor),gain:seg.room==="corridor"?.22:.42});
+          const fittings=roomFittings(seg.room,x0,x1);for(const m of fittings)sideGroup.add(m);
+          roomLights.push({x,pipes:pipes.material,fittings:fittings.map(m=>m.material),wall:wall.material,strip:strip.material,pool:pool.material,bulb:bulb.material,tint:new THREE.Color(tint[seg.room]||tint.corridor),gain:seg.room==="corridor"?.22:.42});
           // Room edges: a dark frame, so rooms read as rooms and the corridor as a passage between them.
           for(const ex of [x0,x1]){const post=new THREE.Mesh(new THREE.PlaneGeometry(.06,2.3),new THREE.MeshBasicMaterial({color:0x0c1319}));post.position.set(ex,-.05,.24);sideGroup.add(post);}
         }
@@ -1430,7 +1470,7 @@
         for(const l of roomLights){
           const s=D?.lampState?.(roomAt(l.x),now*.001)||{main:1,emergency:0,fire:0},glow=Math.max(s.main,s.emergency*.45);
           const shade=Math.min(1,.14+.82*s.main+.08*s.emergency+.3*s.fire);
-          for(const m of [l.wall,l.strip,l.pipes])m.color.copy(m.userData.base).multiplyScalar(shade);
+          for(const m of [l.wall,l.strip,l.pipes,...l.fittings])m.color.copy(m.userData.base).multiplyScalar(shade);
           l.pool.color.copy(s.main>0?l.tint:EMERGENCY).lerp(FIRELIGHT,s.fire*.8);
           l.pool.opacity=l.gain*Math.min(1.4,glow+s.fire*.7);
           if(s.main>0)l.bulb.color.copy(l.tint).lerp(WHITE,.55).multiplyScalar(.25+.75*s.main);

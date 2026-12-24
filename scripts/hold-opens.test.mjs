@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 const J=new URL("../mini-sim/assets/js/",import.meta.url);
-async function hold({inset=0,pad=null,mode=null,plain=false}={}){
+async function hold({inset=0,pad=null,mode=null,plain=false,side="port"}={}){
 const mk=(tag='div')=>{const kids=[];const st={};const e={tagName:tag.toUpperCase(),children:kids,childNodes:kids,dataset:{},style:new Proxy(st,{get:(t,k)=>k==='setProperty'?()=>{}:t[k]??'',set:(t,k,v)=>(t[k]=v,true)}),classList:{add(){},remove(){},toggle(){},contains:()=>false},attrs:{},
  setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]??null},removeAttribute(){},hasAttribute(){return false},append(...x){kids.push(...x)},appendChild(x){kids.push(x);x.parentNode=e;return x},before(){},after(){},replaceChildren(...x){kids.length=0;kids.push(...x)},remove(){},removeChild(){},addEventListener(){},removeEventListener(){},
  getBoundingClientRect:()=>({left:0,top:0,right:1280,bottom:720,width:1280,height:720}),clientWidth:1280,clientHeight:720,focus(){},contains:()=>false,closest:()=>null,querySelectorAll:()=>[],textContent:'',hidden:false,
@@ -24,7 +24,7 @@ w.THREE.TextureLoader=class{load(u,ok){return new w.THREE.Texture()}setCrossOrig
 w.BCMMiniSimConfig={shipCatalog:[{id:'calico-evac',crewPosts:['pilot','navigator','medical','rig']}]};
 for(const f of ['crew-rig.js','crew-core.js','ship-damage-core.js','ship-deck-items.js','ship-deck-builds.js','calico-deck-core.js','calico-deck-items.js','calico-voyage-core.js','calico-voyage-host.js','hold-kits-atlas.js','hold-kits.js','hull-dive.js'])load(f)
 const D=w.BCMShipDamage,C=w.BCMCalicoDeckItems,K=w.BCMCalicoDeckCore;D.setShip({id:'calico-evac',size:'medium'});
-const items=C.initialItems();C.ensureToolbox?.(items);const crew=K.createWalkCrew([{id:'pilot',room:'bridge'},{id:'navigator',room:'medbay'}]),t=C.createTransport(crew,items),sideRef={value:'port'};
+const items=C.initialItems();C.ensureToolbox?.(items);const crew=K.createWalkCrew([{id:'pilot',room:'bridge'},{id:'navigator',room:'medbay'}]),t=C.createTransport(crew,items),sideRef={value:side};
 D.setPartySource(()=>[{id:'navigator',x:-1}]);D.hit({z:-1,power:50,side:'low'});D.hit({z:-1,power:50,side:'low'});D.part('life').condition=30;
 const entry={shipId:'calico-evac',crewId:'pilot',profile:null,name:'x',room:0,padIndex:null,avatarCanvas:null,cargo:C.createHoldCargo(crew[0],items,t,()=>{},()=>sideRef.value),sideRef,cargoEntry:true,world:{props:[],sites:[],crew:[{id:'navigator',side:null,name:'n',url:'http://x/a.glb',height:1.7,x:-1}],hero:{url:'http://x/h.glb',height:1.78,species:'human'}},...(inset?{inset:true,companion:inset===2}:{})};
 if(mode)w.BCMMiniSimSession={mode};
@@ -88,4 +88,20 @@ test("every room of the cut has pipes, they stay inside the room and go dark wit
  });
  h.D.setPartySource(()=>[]);const c=()=>pipes[0].material.color.r,set=async v=>{for(let i=0;i<4;i++){h.D.part("engine").condition=v;h.D.ship().rooms.forEach(r=>{r.fire=0;r.water=0;});await h.frames(1);}};
  await set(100);const lit=c();await set(0);assert.ok(c()<lit*.4,"the pipes shine in the dark");
+});
+// IDEA-150: each room shows what it is for; the pictures exist, stay inside the room, clear of the pipes above and the Crew below.
+for(const [side,here] of [["port",["bridge","cargo","medbay","power"]],["starboard",["bridge","cargo","turret","workshop"]]])
+ test("every room of the "+side+" cut has its own fittings on the wall and they go dark with the ship",async()=>{
+ const h=await hold({side}),deck=h.w.BCMCalicoDeckCore,group=h.w._scene.getObjectByName("hold-side"),all=group.children.filter(o=>o.name.startsWith("hold-fitting:"));
+ const segs=Object.values(deck.HOLD_SIDES).flat(),rooms=new Set(all.map(o=>o.name.split(":")[1]));
+ assert.deepEqual([...rooms].sort(),here);
+ for(const o of all){
+  const [,room,key]=o.name.split(":"),seg=segs.find(s=>s.room===room),b=new h.w.THREE.Box3().setFromBufferAttribute(o.geometry.attributes.position);
+  assert.ok(b.min.x>=deck.holdY(seg.y0)+.03&&b.max.x<=deck.holdY(seg.y1)-.03,o.name+" leaves its room");
+  assert.ok(b.min.y>-.43&&b.max.y<1.02,o.name+" is behind a head or over the pipes");
+  assert.ok(o.position.z+b.max.z<.258,o.name+" is in front of the light");
+  if(key!=="cabinet")assert.ok(fs.existsSync(new URL("../textures/deck/prop-"+key+".webp",J)),key);
+ }
+ h.D.setPartySource(()=>[]);const c=()=>all.map(o=>o.material.color.r),set=async v=>{for(let i=0;i<4;i++){h.D.part("engine").condition=v;h.D.ship().rooms.forEach(r=>{r.fire=0;r.water=0;});await h.frames(1);}};
+ await set(100);const lit=c();await set(0);c().forEach((v,i)=>assert.ok(v<lit[i]*.4,all[i].name+" shines in the dark"));
 });

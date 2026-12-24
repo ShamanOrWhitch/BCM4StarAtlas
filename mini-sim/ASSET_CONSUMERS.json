@@ -50,21 +50,36 @@
       ]
     },
     {
-      "id": "DECK-KIT-C2-T3-PROPS",
-      "status": "stock",
-      "reason": "Author prop sheets for future fittings/cargo views, not the current GLB cargo or procedural T3 shapes.",
+      "id": "DECK-KIT-HOLD-FITTINGS",
+      "status": "consumer",
+      "reason": "IDEA-150: wall cabinets in the rooms of the Calico side view.",
+      "consumer": {
+        "source": "mini-sim/assets/js/hull-dive.js",
+        "anchors": [
+          "const FITTINGS={bridge:",
+          "mat=tile(\"prop-\"+key,1)",
+          "new URL(\"../textures/deck/\"+key+\".webp\",holdScriptURL).href"
+        ]
+      },
       "files": [
         "mini-sim/assets/textures/deck/prop-console.webp",
         "mini-sim/assets/textures/deck/prop-crt.webp",
         "mini-sim/assets/textures/deck/prop-crystal.webp",
         "mini-sim/assets/textures/deck/prop-gauge.webp",
         "mini-sim/assets/textures/deck/prop-jar.webp",
-        "mini-sim/assets/textures/deck/prop-pipe-copper.webp",
-        "mini-sim/assets/textures/deck/prop-pipe-steel.webp",
         "mini-sim/assets/textures/deck/prop-ration.webp",
         "mini-sim/assets/textures/deck/prop-rifle.webp",
+        "mini-sim/assets/textures/deck/prop-supply-pack.webp"
+      ]
+    },
+    {
+      "id": "DECK-KIT-C2-T3-PROPS",
+      "status": "stock",
+      "reason": "Author prop sheets for future fittings/cargo views, not the current GLB cargo or procedural T3 shapes.",
+      "files": [
+        "mini-sim/assets/textures/deck/prop-pipe-copper.webp",
+        "mini-sim/assets/textures/deck/prop-pipe-steel.webp",
         "mini-sim/assets/textures/deck/prop-solar.webp",
-        "mini-sim/assets/textures/deck/prop-supply-pack.webp",
         "mini-sim/assets/textures/deck/prop-turret-top.webp"
       ]
     },
