@@ -3,8 +3,7 @@ name: Mini-Sim live WordPress browser QA (DISABLED)
 # Retired 2026-11-12 at the user's direction.
 # walkingyog.com blocks automated browser requests; this workflow must not
 # probe the live page or gate Mini-Sim pushes and pull requests.
-# Manual trigger only: GitHub rejects an empty trigger list and marks every push failed.
-# A manual run does nothing: the job below stays off.
+# Manual trigger only. A manual run does nothing: the job below stays off.
 on: workflow_dispatch
 
 permissions:
@@ -20,8 +19,8 @@ jobs:
     steps:
       - name: Retired light-media live WordPress smoke
         timeout-minutes: 20
-        run: echo "Disabled: live WordPress browser QA is not run."
+        run: 'echo "Disabled: live WordPress browser QA is not run."'
 
       - name: Retired full-media live WordPress smoke
         timeout-minutes: 25
-        run: echo "Disabled: live WordPress browser QA is not run."
+        run: 'echo "Disabled: live WordPress browser QA is not run."'
