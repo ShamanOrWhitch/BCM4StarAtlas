@@ -114,6 +114,34 @@ test("random play in generated cells never leaves the pilot inside a block or un
   assert.ok(oldInside > 0, "the harness no longer shows the owner's bug");
 });
 
+test("holding the direction on an edge grips it, then pulls the pilot up, for every body size (IDEA-152)", () => {
+  for (const scale of [.48, .8, 1, 1.12]) for (const dir of [-1, 1]) {
+    const d = C.crewBodyDimensions(scale), ledge = () => ({ top: 2, edgeX: 0 });
+    const run = (input) => {
+      let a = { x: -dir * d.hangOffset, y: 2 - d.hangDrop, vy: -1, facing: dir, grounded: false, bodyScale: scale };
+      const phases = [];
+      for (let i = 0; i < 120; i++) {
+        a = { ...a, ...C.crewLedgeStep(a, { dir: input(i) }, ledge, DT) };
+        phases.push(a.hang ? a.hang.pulling ? "pull" : "grip" : a.climbed ? "up" : "off");
+        if (!a.hang) break;
+      }
+      return { a, phases, grip: phases.filter((x) => x === "grip").length };
+    };
+    const held = run(() => dir);
+    assert.deepEqual([...new Set(held.phases)], ["grip", "pull", "up"], `size ${scale}`);
+    assert.ok(held.grip >= 12 && held.grip <= 18, `the grip lasts ${held.grip} frames`);
+    assert.ok(held.a.grounded && held.a.y === 2);
+    assert.deepEqual([...new Set(run((i) => i ? 0 : dir).phases)], ["grip"], "without a direction the pilot hangs on");
+    assert.equal(run((i) => i < 5 ? dir : -dir).phases.at(-1), "off", "the other way still lets go");
+    assert.deepEqual([...new Set(run((i) => i % 10 < 8 ? dir : 0).phases)], ["grip"], "short taps do not add up to a pull");
+  }
+});
+
+test("both hands reach for the edge while the pilot grips it", () => {
+  const core = read("crew-core.js");
+  assert.match(core, /const contact = isArm && grip && \(!grip\.pulling \|\| grip\.progress < 0\.47\) \? crewGripPose/);
+});
+
 test("the Ring uses these rules, and no block lower than a hanging body is grabbed", () => {
   const ring = read("ring-platformer.js");
   assert.match(ring, /freePanelBody\(path\.panelGrid,path\.homeX-path\.half,previousX,player\.worldY,body\)/);

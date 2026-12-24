@@ -1235,6 +1235,8 @@
       }
 
       // A rock heap in a passage (IDEA-068) stops the ship like a wall until the laser breaks it.
+      // A teleport is not a flight: sweeping it put the ship on the far side of a heap between the two places.
+      if(maze.teleports!==ship.teleports){maze.teleports=ship.teleports;maze.lastPosition.copy(pos);}
       const sweptPlug=sweepRockPlugs(maze,maze.lastPosition,pos,radius);
       if(sweptPlug){
         pos.set(sweptPlug.x,sweptPlug.y,sweptPlug.z);

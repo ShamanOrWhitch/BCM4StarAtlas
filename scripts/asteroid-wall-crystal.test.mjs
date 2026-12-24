@@ -165,6 +165,22 @@ return {success,failure,wallTextures,fallbackTexture};`);
  const active=fixture(true);assert.equal(active.first.width,512);assert.equal(active.first.height,256);assert.equal(active.changed,true);
 });
 
+test("a ship teleported past a heap stays where it was put, and flying into it is still blocked",async()=>{
+ const vec=(x,y,z)=>({x,y,z,set(a,b,c){this.x=a;this.y=b;this.z=c;},copy(v){this.set(v.x,v.y,v.z);}});
+ const sweep=warp.slice(warp.indexOf("    function rayBox("),warp.indexOf("    function mazeShotTell("));
+ const from=warp.indexOf("      // A teleport is not a flight"),step=warp.slice(from,warp.indexOf("      (maze.rockPlugs || []).forEach((plug) => {",from));
+ const frame=new Function("maze","ship","pos","radius",sweep+step+"maze.lastPosition.copy(pos);");
+ const plug={box:{x:0,y:0,z:0,sx:1.6,sy:8,sz:8},hp:2,broken:false};
+ const maze={rockPlugs:[plug],lastPosition:vec(9,0,0)},ship={position:vec(9,0,0),velocity:{x:0,y:0,z:0},teleports:1};
+ frame(maze,ship,ship.position,.7);
+ ship.position.set(-3,0,0);ship.teleports++;
+ frame(maze,ship,ship.position,.7);
+ assert.equal(ship.position.x,-3,"the heap threw the ship to its far side");
+ ship.position.set(5,0,0);frame(maze,ship,ship.position,.7);
+ assert.ok(Math.abs(ship.position.x+1.515)<1e-6,"flight goes through the heap");
+ assert.match(await read("mini-sim/assets/js/mini-sim.js"),/ship\.teleports = \(ship\.teleports \|\| 0\) \+ 1;/);
+});
+
 test("intact rubble sweeps whole ship movement in both directions and breaks cleanly",()=>{
  const code=warp.slice(warp.indexOf("    function rayBox("),warp.indexOf("    function mazeShotTell("));
  const {sweepRockPlugs}=new Function(code+";return {sweepRockPlugs}")();

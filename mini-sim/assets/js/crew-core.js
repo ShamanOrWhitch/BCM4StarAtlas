@@ -605,9 +605,8 @@
       limb.position.set(p.x, p.y, p.z);
       const limbHeight = part.height * height * pose.scaleY;
       const grip = pose.grip;
-      // Only the leading hand reaches the edge. The other arm keeps its normal pose.
-      const contact = isArm && grip && (!grip.pulling || grip.progress < 0.47) &&
-        along * grip.dir >= 0 ? crewGripPose(grip.edgeX-p.x, grip.top-p.y, limbHeight) : null;
+      // Both hands reach for the edge (IDEA-152). crewGripPose caps the stretch of the far arm.
+      const contact = isArm && grip && (!grip.pulling || grip.progress < 0.47) ? crewGripPose(grip.edgeX-p.x, grip.top-p.y, limbHeight) : null;
       limb.scale.set(part.width * width * pose.scaleX, contact ? contact.length : limbHeight, 1);
       limb.material.rotation = contact ? contact.angle : isArm && aim ? aim * (k === lead ? 1.3 : 1.05) : part.rotation+bodyRotation;
       if (isArm && limb.center) limb.center.set(part.pivotX, 1);
@@ -1311,6 +1310,8 @@
      Returns null (nothing to do) or { hang, x, y, vy, grounded, grabbed?, climbed?, dropped? }. */
   const HANG_DROP = 1.24;
   const PULL_SECONDS = 0.72;
+  // IDEA-152: keep pushing towards the ledge and the pilot pulls up by itself, after a grip long enough to see.
+  const GRIP_SECONDS = 0.25;
   const smoothLedge = t => t * t * (3 - 2 * t);
   function crewBodyDimensions(scale=1) {
     const s=Math.max(.45,Math.min(1.2,Number(scale)||1));
@@ -1360,9 +1361,10 @@
       };
       if (!valid(h) || Number(i.dir) === -dir || i.drop) return drop();
       let elapsed = Math.max(0, Number(h.elapsed) || 0);
-      if (!h.pulling && !i.jumpEdge && !i.climb) {
+      const pushed = Number(i.dir) === dir ? (Number(h.pushed) || 0) + stepDt : 0;
+      if (!h.pulling && !i.jumpEdge && !i.climb && pushed < GRIP_SECONDS) {
         const x=edge-dir*d.hangOffset,y=top-d.hangDrop;
-        return crewLedgeClear(a.x,a.y,x,y,d,clear)?{hang:h,x,y,vy:0,grounded:false}:drop();
+        return crewLedgeClear(a.x,a.y,x,y,d,clear)?{hang:{...h,pushed},x,y,vy:0,grounded:false}:drop();
       }
       elapsed = Math.min(PULL_SECONDS, elapsed + stepDt);
       const t = elapsed / PULL_SECONDS;
