@@ -114,6 +114,7 @@ jobs:
               scripts/ring-stuck.test.mjs
               scripts/hold-gases.test.mjs
               scripts/crew-damage-party.test.mjs
+              scripts/calico-cockpit-window.test.mjs
               scripts/calico-repair-return.test.mjs
               scripts/ring-boss-arena-mechanics.test.mjs
               scripts/first-planet-cache-bust.test.mjs

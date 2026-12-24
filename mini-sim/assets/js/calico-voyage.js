@@ -1102,6 +1102,68 @@
     let visible=false,held=false,generation=0,raf=0,release=null,debug=null,keyboardInput=null,onHoldResume=null;
     let parked=null,parkTimer=0,park=null;
     function dispose(){window.BCMCalicoVoyageHost?.setLedCrew?.([]);clearTimeout(parkTimer);parked=park=null;held=false;onHoldResume=null;panel.inert=false;generation++;cancelAnimationFrame(raf);raf=0;if(items&&grid)saveItems();saveLocalCrew();evaButton.hidden=true;evaButton.onclick=null;buildMenu.hidden=true;buildButton.onclick=null;holdButton.onclick=null;controlButton.onclick=null;buildMenu.replaceChildren();planPanel.hidden=true;planPanel.replaceChildren();touchPad.hidden=true;touchPad.replaceChildren();release?.();release=null;viewport.replaceChildren();debug=null;}
+    let crewNames=id=>id;
+    function holdWorld(hero){
+      const selection=window.BCMMiniCrewSelection;
+      const H=cargo.holdCellX,file=f=>new URL("../../"+f,voyageBase()).href;
+      const S=c=>deck.holdSideOf?.(c)||null;
+      const props=cargo.fixedProps.filter(p=>p.file).map(p=>({kind:p.kind,system:p.system||null,side:S(p),url:file(p.file),x:H(p)})).filter(p=>Number.isFinite(p.x));
+      const sites=(grid?.sites||[]).map(s=>{
+        const def=builds.CATALOG[s.type],name=deck.buildPropFile?.(s,def?.growSeconds);if(!def||!name)return null;
+        return {id:s.id,type:s.type,status:s.status,fraction:Math.min(1,Math.max(0,(s.progress||0)/def.seconds)),side:S(s.cell),url:file(name),x:H({x:s.cell.x+Math.floor((def.width-1)/2),y:s.cell.y+Math.floor((def.height-1)/2)})};
+      }).filter(s=>s&&Number.isFinite(s.x));
+      const crew=actors.filter(a=>a!==hero&&a.cell).map(a=>{
+        const prof=voyageCrewProfile(session.shipId,a.index,selection),spec=voyageCrewModel(prof?.species||prof?.spec||"human");
+        return {id:a.id,profile:prof?.image?prof:null,restingBunk:a.restingBunk||null,side:S(a.cell),name:crewNames(a.id),url:new URL("../mesh/characters 3d/"+spec.file,voyageBase()).href,height:spec.height,x:H(a.cell)};
+      }).filter(c=>Number.isFinite(c.x));
+      // The hero walks into the hold as the same race model it is on the deck.
+      const hp=voyageCrewProfile(session.shipId,hero.index,selection),hs=hp?.species||hp?.spec||"human",hspec=voyageCrewModel(hs);
+      const heroModel={url:new URL("../mesh/characters 3d/"+hspec.file,voyageBase()).href,height:hspec.height,species:hs,sex:hp?.sex||null};
+      return {props,sites,crew,hero:heroModel};
+    }
+
+    // The same hold from the cockpit (owner 24.12.2026: the small window was "отдельная игра" with old characters). It needs
+    // the deck's measured cells, cargo and Crew, but no second picture of the deck: the hull is loaded, measured and let go.
+    let cockpitReady=null;
+    async function prepareCockpit(){
+      if(transport&&grid&&items&&actors)return true;
+      const T=window.THREE;if(!T||!cargo||!builds||!live)return false;
+      if(!T.GLTFLoader)await new Promise((resolve,reject)=>{
+        const script=document.createElement("script");script.src=window.BCMMiniSimConfig?.gltfLoaderUrl||new URL("GLTFLoader.js",voyageBase()).href;
+        script.onload=()=>T.GLTFLoader?resolve():reject(Error("GLTFLoader"));script.onerror=()=>reject(Error("GLTFLoader"));document.head.appendChild(script);
+      });
+      const catalog=window.BCMMiniSimConfig?.shipCatalog,selection=window.BCMMiniCrewSelection,ship=(Array.isArray(catalog)?catalog:[]).find(s=>s.id===session.shipId);
+      const raw=selection?.shipId===session.shipId&&selection.shipFile?.startsWith("mesh/ships/")?selection.shipFile.slice(5):ship?.flight;
+      const file=raw?(raw.startsWith("ships/")?raw:"ships/"+raw):session.shipId==="calico-evac"?"ships/medium/calico_evac_v1/calico_evac.glb":null;
+      if(!file)return false;
+      const hull=(await new Promise((resolve,reject)=>new T.GLTFLoader().load(new URL("../mesh/"+file,voyageBase()).href,resolve,undefined,reject))).scene;
+      if(visible||transport)return !!transport; // the deck itself was opened meanwhile and owns the state
+      const {fit,deckY,sectionAt}=deck.fitHullDeck(T,hull,session.shipId);if(!fit)return false;
+      const cells=deck.configureDeckSection(fit,z=>sectionAt(deckY,z));
+      hull.traverse(o=>{o.geometry?.dispose?.();for(const m of Array.isArray(o.material)?o.material:[o.material])m?.dispose?.();});
+      loadItems();
+      const roster=session.roster(),crew=session.voyage().crew;
+      if(!actors)actors=deck.createWalkCrew(roster.map(p=>({...p,room:crew[p.id]?.at||p.room})));
+      deck.configureSystemProps([...savedSites.flatMap(s=>s.cells),...items.filter(i=>i.cell).map(i=>i.cell),...actors.map(a=>a.cell)],savedSites.flatMap(s=>s.cells));
+      const fresh=live.createGrid(actors);fresh.cells=cells;builds.restoreSites(fresh,items,savedSites);grid=fresh;if(migrated){saveItems();migrated=false;}
+      transport=cargo.createTransport(actors,items,saveItems,{blocked:c=>builds.isOccupied(grid,c),storage:c=>grid.sites.some(s=>s.type==="rack"&&s.status==="built"&&s.cell.x===c.x&&s.cell.y===c.y),
+        damage:()=>window.BCMCalicoVoyageHost?.damage(session.shipId),onHatch:()=>{}});
+      return true;
+    }
+    /** What the hold needs to open over the flight. The pilot stays at the helm; the hero is the player's own Crew if they are not the pilot. */
+    async function cockpitEntry({slot=0,padIndex=null,companion=false}={}){
+      cockpitReady??=prepareCockpit().catch(error=>{console.warn("Calico cockpit hold",error);return false;}).finally(()=>{cockpitReady=null;});
+      if(!await cockpitReady||visible)return null;
+      const damage=window.BCMCalicoVoyageHost?.damage(session.shipId),selection=window.BCMMiniCrewSelection,roster=session.roster();
+      const able=a=>roster[a.index]?.post!=="pilot"&&!damage?.crewSurvival?.(a.id)?.incapacitated&&!damage?.isCrewSurvivalClaimed?.(a.id);
+      const own=selection?.shipId===session.shipId&&Array.isArray(selection.players)?selection.players[slot]?.shipSeat:null;
+      const actor=actors.find(a=>a.index===own&&able(a))||actors.find(a=>able(a)&&roster[a.index]?.post==="rig")||actors.find(able);
+      if(!actor||!damage)return null;
+      actor.path=[];actor.moving=false;actor.restingBunk=null;construction?.cancel(actor);transport.cancel(actor);
+      const sideRef={value:deck.holdSideOf?.(actor.cell)||"port"},profile=voyageCrewProfile(session.shipId,actor.index,selection);
+      return {shipId:session.shipId,crewId:actor.id,profile,name:profile?.name||actor.id,room:Math.max(0,deck.compartment(actor.cell)),padIndex,avatarCanvas:null,
+        cargo:cargo.createHoldCargo(actor,items,transport,saveItems,()=>sideRef.value),sideRef,cargoEntry:deck.compartment(actor.cell)>=0,world:holdWorld(actor),inset:true,companion};
+    }
     function show(on){
       if(parked){
         const cached=parked;
@@ -1422,6 +1484,7 @@
       };
       cargoViews.sync(items);
       const models=new Map();
+      crewNames=id=>models.get(id)?.label.textContent||id;
       const WATCH_POSTS={pilot:{system:"helm",to:"к штурвалу"},navigator:{system:"radar",to:"к радару"},
         medical:{system:"pump",to:"в лазарет",roomy:true},rig:{system:"engine",to:"к реактору",roomy:true},weapons:{system:"gun",to:"к турели",roomy:true}};
       const crewTitle=id=>{
@@ -2225,23 +2288,6 @@
       // сделано, должно быть отображено в другом». The hold receives what stands on the deck right now:
       // room furniture, builds and blueprints, and the rest of the Crew with their own race models,
       // each at its place along the hull (the same holdCellX as the cargo).
-      function holdWorld(hero){
-        const H=cargo.holdCellX,file=f=>new URL("../../"+f,voyageBase()).href;
-        const S=c=>deck.holdSideOf?.(c)||null;
-        const props=cargo.fixedProps.filter(p=>p.file).map(p=>({kind:p.kind,system:p.system||null,side:S(p),url:file(p.file),x:H(p)})).filter(p=>Number.isFinite(p.x));
-        const sites=(grid?.sites||[]).map(s=>{
-          const def=builds.CATALOG[s.type],name=deck.buildPropFile?.(s,def?.growSeconds);if(!def||!name)return null;
-          return {id:s.id,type:s.type,status:s.status,fraction:Math.min(1,Math.max(0,(s.progress||0)/def.seconds)),side:S(s.cell),url:file(name),x:H({x:s.cell.x+Math.floor((def.width-1)/2),y:s.cell.y+Math.floor((def.height-1)/2)})};
-        }).filter(s=>s&&Number.isFinite(s.x));
-        const crew=actors.filter(a=>a!==hero&&a.cell).map(a=>{
-          const prof=voyageCrewProfile(session.shipId,a.index,selection),spec=voyageCrewModel(prof?.species||prof?.spec||"human");
-          return {id:a.id,profile:prof?.image?prof:null,restingBunk:a.restingBunk||null,side:S(a.cell),name:models.get(a.id)?.label.textContent||a.id,url:new URL("../mesh/characters 3d/"+spec.file,voyageBase()).href,height:spec.height,x:H(a.cell)};
-        }).filter(c=>Number.isFinite(c.x));
-        // The hero walks into the hold as the same race model it is on the deck.
-        const hp=voyageCrewProfile(session.shipId,hero.index,selection),hs=hp?.species||hp?.spec||"human",hspec=voyageCrewModel(hs);
-        const heroModel={url:new URL("../mesh/characters 3d/"+hspec.file,voyageBase()).href,height:hspec.height,species:hs,sex:hp?.sex||null};
-        return {props,sites,crew,hero:heroModel};
-      }
       function enterSide(actor,index,allowHealthy,padIndex){
         // The hero enters the side of the ship they stand on; in the corridor or a centre room, the side they face.
         const sideRef={value:deck.holdSideOf?.(actor.cell)||((actor.face?.[0]||0)>0?"starboard":"port")};
@@ -2799,7 +2845,7 @@
       };
       status.textContent="Палуба · "+models.size+" Crew";canvas.focus({preventScroll:true});raf=requestAnimationFrame(frame);
     }
-    return {show,park:()=>!parked&&park?.(),dispose(){visible=false;dispose();},snapshot:()=>parked?undefined:debug?.(),keyInput:e=>!parked&&keyboardInput?.(e),
+    return {cockpitEntry,show,park:()=>!parked&&park?.(),dispose(){visible=false;dispose();},snapshot:()=>parked?undefined:debug?.(),keyInput:e=>!parked&&keyboardInput?.(e),
       restingCrew(){
         if(!visible||parked||held||!grid||!construction||!transport)return {};
         return Object.fromEntries(actors.filter(a=>{

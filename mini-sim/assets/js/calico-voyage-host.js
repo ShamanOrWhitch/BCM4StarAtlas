@@ -111,9 +111,17 @@
     if(now>=call.at&&session.setPhysicalHelm(pilot.id,D)){recalls.delete(shipId);return {ready:true,reason:null,text:""};}
     return no("walking",say("Пилот идёт к штурвалу · ","The pilot walks to the helm · ")+Math.max(1,Math.ceil((call.at-now)/1000))+say(" с"," s"));
   }
+  /** The way out of a wrecked save: the hull is refitted and the pilot is back at the helm. */
+  function refit(shipId=selectedShip()?.id){
+    const D=damage(shipId);if(!D?.refit)return false;
+    D.refit();helmThrustAllowed(shipId);recalls.delete(shipId);
+    const session=sessions.get(shipId),pilot=session?.pilotForHelm?.(D)?.id;
+    if(pilot)session.setPhysicalHelm(pilot,D);
+    return true;
+  }
   function damageIdle(preflightActive = false) {
     const rt = runtime();
     return rt?.damageClockActive === false && (rt.running || preflightActive === true);
   }
-  root.BCMCalicoVoyageHost = Object.freeze({ sector, openWarp, takeHelm, damage, bindDamage, damageIdle, selectedShip, postLabel, bindSession, helmThrustAllowed, helmStatus, setLedCrew, running:()=>!!runtime()?.running });
+  root.BCMCalicoVoyageHost = Object.freeze({ sector, openWarp, takeHelm, damage, bindDamage, damageIdle, selectedShip, postLabel, bindSession, helmThrustAllowed, helmStatus, refit, setLedCrew, running:()=>!!runtime()?.running });
 })(typeof window !== "undefined" ? window : globalThis);

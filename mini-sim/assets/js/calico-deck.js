@@ -149,6 +149,13 @@
   let voyage = mountVoyage();
   let living = mountLiving();
   window.BCMCalicoLivingQA = () => living?.snapshot();
+  /** The hold over the flight, one with the deck's. Resolves to false when this ship has no such deck. */
+  window.BCMCalicoCockpitHold={async open(onClose,options){
+    const mine=living,entry=!network&&!dialog.open?await mine?.cockpitEntry?.(options):null;
+    if(!entry||mine!==living||dialog.open||document.getElementById("bcm-hull-dive"))return false;
+    window.BCMHullDive.open(result=>{if(result?.shipId===entry.shipId)mine.returnFromHold(result);onClose?.();},entry);
+    return !!document.getElementById("bcm-hull-dive");
+  }};
   function syncShip() {
     const ship=shipForVoyage();
     if (!voyageCore || session?.shipId===ship.id) return;

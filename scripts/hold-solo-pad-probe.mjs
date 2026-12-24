@@ -26,6 +26,8 @@ try {
   await Promise.race([start.waitFor(), page.waitForFunction(running)]);
   if (!await page.evaluate(running)) await start.click();
   await page.waitForFunction(running);
+  // The plain hold of the other ships; Calico has its own window (scripts/calico-entry-return-probe.mjs).
+  await page.evaluate(() => { window.BCMCalicoCockpitHold = null; });
   await page.keyboard.press("KeyU");
   await page.locator("#bcm-hull-dive").waitFor();
   const initial = await page.evaluate(() => ({
@@ -40,9 +42,9 @@ try {
     const actual = await page.evaluate(() => ({ crew: window.BCMHullDive.crew(), helm: window.BCMHullHelmState }));
     assert.fail("The single pilot's pad must still command thrust in the hold: " + JSON.stringify(actual));
   });
-  await page.evaluate(() => window.__holdPad(0, 0, 4, true));
+  await page.evaluate(() => window.__holdPad(0, 0, 2, true));
   await page.waitForFunction(() => !window.BCMHullDive.crew()[0].holds);
-  await page.evaluate(() => window.__holdPad(1, 0, 4, false));
+  await page.evaluate(() => window.__holdPad(1, 0, 2, false));
   await page.waitForFunction(x => window.BCMHullDive.crew()[0].x > x + 0.45, initial.crew[0].x);
   await page.evaluate(() => window.__holdPad(0, 0, 11, true));
   await page.locator("#bcm-hull-dive").waitFor({ state: "detached" });

@@ -67,7 +67,7 @@ test("the next race starts with the ship's hull, the dents already there", () =>
 
 function checkRepairWorkers(src) {
  const start=src.indexOf("      const mending = [];"),end=src.indexOf("      const activities=",start);
- const run=new Function("players","inputs","helmOwner","postOf","D","repairTargets","notifyStatus","say","dt","pointerInteraction","emergencyWorkers","towing",src.slice(start,end)+";return mending.map(m=>m.part.id)");
+ const run=new Function("players","inputs","helmOwner","postOf","D","repairTargets","notifyStatus","say","dt","pointerInteraction","emergencyWorkers","towing","const toolboxNear=()=>false,TOOLBOX_SPEED=1.5;"+src.slice(start,end)+";return mending.map(m=>m.part.id)");
  const parts=[{id:"a",condition:50},{id:"b",condition:50}],p={x:0,y:0};
  const D={part:id=>parts.find(p=>p.id===id),partAt:()=>parts[0],canReach:p=>!!p,repair:()=>({stage:"fixing"})};
  const result=run([p],[{repair:true}],-1,()=>null,D,[null],()=>{},x=>x,.1,{action:"repair",partId:"b",playerIndex:0},new Set(),new Set());

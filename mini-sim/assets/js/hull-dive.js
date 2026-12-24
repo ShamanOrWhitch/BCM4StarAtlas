@@ -232,6 +232,10 @@
     const say = (ru, english) => en ? english : ru;
     const root = document.createElement("div");
     root.id = "bcm-hull-dive";
+    // Over the flight the Calico hold is a small window that can fill the screen; from the deck it always does.
+    const inset=!!entry?.inset,companion=inset&&!!entry.companion;
+    if(companion){root.dataset.hullSeat="companion";window.BCMHoldSeat={padIndex:entry.padIndex};}
+    if(inset)root.dataset.hullInset="";
     root.style.cssText = "position:fixed;left:auto;top:auto;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:min(720px,58vw);height:min(365px,56vh);min-width:min(280px,calc(100vw - 20px));min-height:min(235px,calc(100vh - 20px));z-index:1000850;background:#07131c;border:1px solid rgba(103,201,225,.62);border-radius:15px;box-shadow:0 10px 36px rgba(0,0,0,.5);color:#e7eef2;font-family:Rajdhani,sans-serif;overflow:hidden;";
     root.innerHTML =
       '<div data-hull-header style="position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:12px;pointer-events:none;z-index:10">' +
@@ -275,7 +279,7 @@
       root.dataset.calicoRepair="";root.dataset.calicoRepairRoom=String(entry.room);
       root.dataset.calicoCrew=entry.crewId;root.dataset.calicoShip=entry.shipId;
       const style=document.createElement("style");style.textContent=`
-        #bcm-hull-dive[data-calico-repair]{inset:0!important;width:100vw!important;height:100dvh!important;min-width:0!important;min-height:0!important;border:0;border-radius:0}
+        #bcm-hull-dive[data-calico-repair]:not([data-hull-inset]),#bcm-hull-dive[data-hull-inset="full"]{inset:0!important;width:100vw!important;height:100dvh!important;min-width:0!important;min-height:0!important;border:0;border-radius:0}
         #bcm-hull-dive[data-calico-repair] [data-hull-controls] button{min-width:44px;min-height:44px}
         #bcm-hull-dive[data-calico-repair] [data-hull-header]>div>div:first-child{display:flex;align-items:center;gap:3px;width:46px;height:24px;filter:drop-shadow(0 1px 3px #000)}
         #bcm-hull-dive [data-hull-side] span{display:block;width:20px;height:20px;background:#152632;border:1px solid #647c8a}
@@ -286,6 +290,8 @@
         #bcm-hull-dive[data-calico-repair] [data-hull-exit]{min-height:44px!important}
         #bcm-hull-dive[data-calico-repair] [data-hull-crew]{display:inline}
         #bcm-hull-dive[data-calico-repair] [data-hull-controls]{bottom:70px!important}
+        #bcm-hull-dive[data-hull-inset=""] [data-hull-advice]{top:32px!important;padding:3px 10px!important;font-size:12px!important;border-radius:8px!important}
+        #bcm-hull-dive[data-hull-inset=""] [data-hull-controls]{bottom:24px!important}
         #bcm-hull-dive[data-calico-repair] [data-hull-flight],#bcm-hull-dive[data-calico-repair] [data-hull-ammo]{display:none}
       `;root.append(style);
     }
@@ -336,11 +342,11 @@
     let resizeCabinView = null, updateCabinFocus=null;
     function controlHint(text,index=0){
       const kind=root.dataset.hullInput;
-      const buttons=kind==="pad"?["LB","A","B"]:kind==="touch"?["⌖","✚","◐"]:["X",index===1?".":"F",index===1?"Shift":"E"];
+      const buttons=kind==="pad"?["X","A","B"]:companion?["Enter",".","Shift"]:kind==="touch"?["⌖","✚","◐"]:["X",index===1?".":"F",index===1?"Shift":"E"];
       return text.replaceAll("{post}",buttons[0]).replaceAll("{repair}",buttons[1]).replaceAll("{pump}",buttons[2]);
     }
     function updateExitHint() {
-      const prefix = fromCalico?say("НАЗАД НА ПАЛУБУ","BACK TO DECK"):say("НАЗАД В ПОЛЁТ", "BACK TO FLIGHT");
+      const prefix = fromCalico&&!inset?say("НАЗАД НА ПАЛУБУ","BACK TO DECK"):say("НАЗАД В ПОЛЁТ", "BACK TO FLIGHT");
       const kind = device?.kind ?? (window.matchMedia?.("(pointer: coarse)").matches ? "touch" : "pointer");
       const changed = root.dataset.hullInput !== kind;
       root.dataset.hullInput = kind;
@@ -471,11 +477,26 @@
       }
       root.remove();
       window.BCMHullDive.cargoState=()=>[];window.BCMHullDive.cargoScreen=()=>null;
+      if(companion)window.BCMHoldSeat=null;
       window.BCMHullHelmState = { engaged: false, thrust: 0, yaw: 0 };
       if (typeof onClose === "function") onClose(fromCalico?{shipId:entry.shipId,crewId:entry.crewId,side:holdSide(),room:roomAt(players[0].x),x:players[0].x,placed:placedCargo.size,drain:pumpStart===null?null:{room:pumpZone,before:pumpStart,after:core().ship().rooms[pumpZone].water},cargoMoved:cargoMoved||Math.abs(players[0].x-cargoStartX)>.2}:undefined);
       if(outgoing&&document.querySelector?.("dialog[data-calico-deck][open]"))transition.reveal(outgoing,say("Палуба","Deck"));
     }
     exitButton.addEventListener("click", finish);
+    /** Small window or the whole screen; the flight goes on either way. */
+    function toggleSize(){
+      if(!inset)return;
+      root.dataset.hullInset=root.dataset.hullInset==="full"?"":"full";
+      sizeButton.setAttribute("aria-pressed",String(root.dataset.hullInset==="full"));
+      sizeButton.textContent=sizeLabel();resizeCabinView?.();
+    }
+    const sizeLabel=()=>(root.dataset.hullInset==="full"?say("УМЕНЬШИТЬ","SMALLER"):say("НА ВЕСЬ ЭКРАН","FULL SCREEN"))+(root.dataset.hullInput==="pad"?" · BACK":companion?"":" · V");
+    const sizeButton=document.createElement("button");
+    if(inset){
+      sizeButton.type="button";sizeButton.dataset.hullSize="";sizeButton.setAttribute("aria-pressed","false");
+      sizeButton.style.cssText="pointer-events:auto;height:26px;padding:0 6px;margin-right:4px;border:1px solid #355066;background:#10202c;color:#e7eef2;border-radius:8px;font-size:10px;white-space:nowrap";
+      sizeButton.textContent=sizeLabel();exitButton.before(sizeButton);sizeButton.addEventListener("click",toggleSize);
+    }
 
     const keys = Object.create(null);
     const handledCodes = new Set([
@@ -483,6 +504,9 @@
       "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "ShiftLeft", "ShiftRight", "Space"
     ]);
     if(sharedCargo)for(const code of ["KeyG","KeyQ","KeyC"])handledCodes.add(code);
+    if(inset)handledCodes.add("KeyV");
+    // The second player at the same keyboard has the arrows side of it; every other key flies the ship.
+    if(companion){handledCodes.clear();for(const code of ["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Period","Slash","Comma","ShiftRight","Enter"])handledCodes.add(code);}
     let helmTogglePending = false;
     let helmToggleRequestedBy = -1;
     function clearHeldKeys() {
@@ -501,6 +525,8 @@
     }
     function onKey(event) {
       const down = event.type === "keydown";
+      if(companion&&!handledCodes.has(event.code)&&event.code!=="KeyU")return;
+      if(inset&&down&&!event.repeat&&event.code==="KeyV")toggleSize();
       if (down && !event.repeat && (handledCodes.has(event.code) || event.code === "Escape" || event.code === "KeyU")) {
         observeControlInput(event);
       }
@@ -512,7 +538,12 @@
       if (event.code === "Space") keys.space = down;
       if (event.code === "Period") keys.period = down;
       if (event.code === "Slash") keys.slash = down;
-      if(sharedCargo&&event.code==="KeyG"&&down&&!event.repeat){
+      if(companion&&down&&!event.repeat){
+        if(event.code==="Slash")cargoPending=true;
+        if(event.code==="Comma"&&nearAirPump())airPumpAct("mode");
+        if(event.code==="Enter"){helmTogglePending=true;helmToggleRequestedBy=-1;}
+      }
+      if(sharedCargo&&!companion&&event.code==="KeyG"&&down&&!event.repeat){
         if(event.shiftKey)cycleCargoTarget();
         else cargoPending=true;
       }
@@ -606,6 +637,8 @@
     // Owner 30.11.2026: "отдельный пост на корабле для оружия, для управления и для щитов, чтобы персонажи внутри
     // трюма сами выбирали". A crew member takes a post with X at it and leaves it with X; while at a post the
     // movement controls work the post: the gunner aims, the shields crew chooses the compartment to cover.
+    const flown=inset?window.BCMiniSimAPI?.getRuntime?.()?.ship:null;
+    const cruise=flown?.velocity&&flown.maxSpeed?Math.max(0,Math.min(1,flown.velocity.length()/flown.maxSpeed)):0;
     const postOwner = { radar: -1, gun: -1, shields: -1 };
     const gunAim = { yaw: 0, pitch: 0 };
     let shieldFocusLocal = 1;
@@ -709,7 +742,7 @@
     }
     // BUG-087: the ship's toolbox in the hands or in this compartment makes the repair half as fast again.
     const TOOLBOX_SPEED=1.5;
-    let pumpHeightHeld=false;
+    let pumpHeightHeld=false,sizePadHeld=false;
     function syncPumpRoom(){
       const D=core(),box=airPumpItem();if(!box||!D?.setGasPump)return;
       const room=box.carried?-1:roomAt(box.x);if(D.gasPump().room!==room)D.setGasPump({room});
@@ -929,14 +962,17 @@
         y: Math.max(-1, Math.min(1, axis(axes[1] || 0) + (button(13) ? 1 : 0) - (button(12) ? 1 : 0))),
         repair: button(0),
         pump: button(1),
-        shoot: button(2) || button(7),
+        shoot: button(7),
         reload: button(3),
-        helm: button(4)
+        // X takes and leaves a post, as the screen says and as on the deck; it used to fire, and the pilot stuck to the helm.
+        helm: button(2) || (!sharedCargo && button(4))
       };
     }
 
     function playerInput(index, gamepad) {
       const pad = readGamepad(gamepad);
+      if(companion)return {dx:Math.max(-1,Math.min(1,(keys.arrowright?1:0)-(keys.arrowleft?1:0)+pad.x)),dy:Math.max(-1,Math.min(1,(keys.arrowup?1:0)-(keys.arrowdown?1:0)-pad.y)),
+        repair:!!(keys.period||pad.repair),pump:!!(keys.shift||pad.pump),shoot:pad.shoot,reload:pad.reload,helm:pad.helm};
       if (index === 0) {
         return {
           dx: Math.max(-1, Math.min(1, (keys.d ? 1 : 0) - (keys.a ? 1 : 0) + pad.x)),
@@ -2032,6 +2068,7 @@
       if(Number.isInteger(entry?.padIndex))r3Down=!!assignedPads[0]?.buttons?.[11]?.pressed;
       else r3Down=assignedPads.some(p=>p?.buttons?.[11]?.pressed);
       const lost=readAssignedGamepads.seats?.findIndex((seat,i)=>seat&&!assignedPads[i])??-1;
+      if(inset){const back=!!assignedPads[0]?.buttons[8]?.pressed;if(back&&!sizePadHeld)toggleSize();sizePadHeld=back;}
       if (!r3Down) padExitArmed = true;
       else if (padExitArmed) { padClosedAt = performance.now(); finish(); return; }
       const inputs = players.map((player, index) => playerInput(index, assignedPads[index]));
@@ -2230,7 +2267,11 @@
       const pilotId=calicoHelm&&helmOwner>=0?(fromCalico?entry.crewId:window.BCMCalicoVoyageCore?.crewSeatId("calico-evac",helmOwner)):null;
       const pilotReady=!calicoHelm||!!pilotId&&window.BCMCalicoVoyageCore?.rosterFor("calico-evac").some(p=>p.id===pilotId&&p.post==="pilot")&&!D.crewSurvival?.(pilotId)?.incapacitated&&(D.systemPower?.("helm")??1)>0;
       const activeHelmInput = helmOwner >= 0 && pilotReady && Math.abs(players[helmOwner].x - (calicoHelm?(D.part("helm")?.x??-4.75):-4.75)) < 0.8 ? inputs[helmOwner] : null;
-      window.BCMHullHelmState = {
+      // Alone over the flight: the ship's own pilot holds the speed it had while you work below; the mouse still steers.
+      if(inset&&!companion&&helmOwner<0){
+        const ready=window.BCMCalicoVoyageHost?.helmStatus?.(entry.shipId,{english:en})?.ready!==false;
+        window.BCMHullHelmState={engaged:ready,pilotReady:ready,thrust:ready?cruise:0,yaw:0};
+      }else window.BCMHullHelmState = {
         engaged: !!activeHelmInput,pilotReady,
         thrust: activeHelmInput ? Number(activeHelmInput.dy) || 0 : 0,
         yaw: activeHelmInput ? Number(activeHelmInput.dx) || 0 : 0

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const src = readFileSync(new URL("../mini-sim/assets/js/mini-sim.js", import.meta.url), "utf8");
 test("RT fires at the pilot cooldown, releases, and leaves other controls intact", () => {
-  const poll = src.slice(src.indexOf("  function readPad() {"), src.indexOf("  function tiltLook()"));
+  const poll = src.slice(src.indexOf("  function holdHasFlight() {"), src.indexOf("  function tiltLook()"));
   const gun = src.slice(src.indexOf("  let pilotShotCd = 0;"), src.indexOf("  window.BCMiniSimPilotShot = pilotShot;"));
   const run = new Function(poll + gun + `
     return (function() {
@@ -39,7 +39,7 @@ test("RT fires at the pilot cooldown, releases, and leaves other controls intact
 // B no longer sends the ship home, only Back restarts; a left-stick press swaps into a parked craft, else the portal;
 // the door remote moves to D-pad down.
 test("A fires, B stays, Back restarts, L3 swaps craft before the portal", () => {
-  const poll = src.slice(src.indexOf("  function readPad() {"), src.indexOf("  function tiltLook()"));
+  const poll = src.slice(src.indexOf("  function holdHasFlight() {"), src.indexOf("  function tiltLook()"));
   const gun = src.slice(src.indexOf("  let pilotShotCd = 0;"), src.indexOf("  window.BCMiniSimPilotShot = pilotShot;"));
   const run = new Function(`
     let shots = 0, homes = 0, resets = 0, doors = 0, portals = 0, swaps = 0, dockNear = false, warpOpen = false;
@@ -69,7 +69,7 @@ test("A fires, B stays, Back restarts, L3 swaps craft before the portal", () => 
 });
 
 test("strategy owns A/RT and a held trigger after returning to pilot is consumed",()=>{
- const poll=src.slice(src.indexOf("  function readPad() {"),src.indexOf("  function tiltLook()"));
+ const poll=src.slice(src.indexOf("  function holdHasFlight() {"),src.indexOf("  function tiltLook()"));
  const gun=src.slice(src.indexOf("  let pilotShotCd = 0;"),src.indexOf("  window.BCMiniSimPilotShot = pilotShot;"));
  const run=new Function(`
   let shots=0,portals=0;

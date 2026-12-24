@@ -67,7 +67,7 @@ test("pointer conversion uses the live orthographic camera, not the old bounds",
   assert.deepEqual(point,{x:0,y:-1},"pointer maps to the wrong world position");
 });
 
-test("Hull Dive real input functions map solo and co-op pads, held repair, RT/X fire and Y reload",()=>{
+test("Hull Dive real input functions map solo and co-op pads, held repair, RT fire, X post and Y reload",()=>{
   const src=read("hull-dive.js");
   const start=src.indexOf("    function readAssignedGamepads(");
   const end=src.indexOf("    function makeHullSideTexture",start);
@@ -76,14 +76,15 @@ test("Hull Dive real input functions map solo and co-op pads, held repair, RT/X 
   const pad={connected:true,index:2,axes:[.8,0],buttons};
   buttons[0].pressed=true;buttons[7].value=.8;buttons[3].pressed=true;
   const fake={getGamepads:()=>[null,pad]};
-  const get=(count,keys={})=>new Function("navigator","players","keys",src.slice(start,end)+";return {readAssignedGamepads,playerInput};")(fake,Array.from({length:count},()=>({})),keys);
+  const get=(count,keys={})=>new Function("navigator","players","keys","const sharedCargo=null,companion=false;"+src.slice(start,end)+";return {readAssignedGamepads,playerInput};")(fake,Array.from({length:count},()=>({})),keys);
   let a=get(1);assert.equal(a.readAssignedGamepads()[0],pad);
   let input=a.playerInput(0,pad);assert.ok(input.dx>0&&input.repair&&input.shoot&&input.reload);
   a=get(2);assert.equal(a.readAssignedGamepads()[0],null);assert.equal(a.readAssignedGamepads()[1],pad);
   assert.equal(a.playerInput(0,null).shoot,false);
   input=a.playerInput(1,pad);assert.ok(input.repair&&input.shoot&&input.reload);
-  buttons[7].value=0;buttons[2].pressed=true;assert.equal(a.playerInput(1,pad).shoot,true);
-  buttons[2].pressed=false;assert.equal(a.playerInput(1,pad).shoot,false);
+  // Owner 24.12.2026: the screen says "X — leave", the pad's X fired instead and the pilot stuck to the helm.
+  buttons[7].value=0;buttons[2].pressed=true;assert.equal(a.playerInput(1,pad).shoot,false);assert.equal(a.playerInput(1,pad).helm,true);
+  buttons[2].pressed=false;assert.equal(a.playerInput(1,pad).helm,false);
   assert.equal(get(1,{space:true}).playerInput(0,null).shoot,true);
 });
 

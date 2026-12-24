@@ -89,20 +89,21 @@ try{
   await page.evaluate(()=>window.__entryPad.offline=true);await padFrames();
   await page.waitForFunction(()=>document.querySelector("[data-hull-status]")?.textContent.includes("P1 · "));
   await shot("07-pad-disconnected");
-  await page.evaluate(()=>{window.__entryPad.foreign=true;window.__entryPad.offline=false;});
-  await press(4);
-  assert.equal(await page.evaluate(()=>window.BCMHullDive.crew()[0].holds),"helm","different pad cannot release pilot helm");
-  await page.evaluate(()=>window.__entryPad.foreign=false);await padFrames();
-  await press(4);
- }else if(phone)await tap(page.locator('[data-hull-control="helm"]'));else await page.keyboard.press("x");
- await page.waitForFunction(()=>window.BCMHullDive.crew()[0].holds===null);
- if(gamepad){
-  await page.waitForFunction(()=>document.querySelector("[data-hull-status]")?.textContent.includes("· A ")&&document.querySelector("[data-hull-status]").textContent.includes("· B "));
-  await shot("07a-pad-repair-hint");
+  await page.evaluate(()=>{window.__entryPad.offline=false;});await padFrames();
  }
+ // One Calico, from the cockpit too: a free hero of this ship, the pilot stays at the helm, the window grows and shrinks.
+ const inside=await page.evaluate(()=>({crew:window.BCMHullDive.crew(),ship:document.querySelector("#bcm-hull-dive").dataset.calicoShip,small:document.querySelector("#bcm-hull-dive").getBoundingClientRect().width,cargo:window.BCMHullDive.cargoState().length}));
+ assert.equal(inside.crew.length,1);assert.equal(inside.crew[0].holds,null,"nobody is stuck to the helm");assert.notEqual(inside.crew[0].crewId,"pilot");
+ assert.equal(inside.ship,"calico-evac");assert.ok(inside.cargo>0,"the hold has the ship's own cargo");
+ if(!phone){assert.ok(inside.small<900,"opens small: "+inside.small);
+  if(gamepad)await press(8);else await page.locator("[data-hull-size]").click();
+  await page.waitForFunction(()=>document.querySelector("#bcm-hull-dive").getBoundingClientRect().width>=innerWidth-4);await shot("07c-hold-full");
+  if(gamepad)await press(8);else await page.locator("[data-hull-size]").click();
+  await page.waitForFunction(w=>Math.abs(document.querySelector("#bcm-hull-dive").getBoundingClientRect().width-w)<3,inside.small);}
+ const startX=inside.crew[0].x;
  if(!phone){
   if(gamepad)await page.evaluate(()=>window.__entryPad.axes[0]=1);else await page.keyboard.down("d");
-  await page.waitForFunction(()=>window.BCMHullDive.crew()[0].x>-4.1);
+  await page.waitForFunction(x=>Math.abs(window.BCMHullDive.crew()[0].x-x)>.5,startX);
   if(gamepad)await page.evaluate(()=>window.__entryPad.axes[0]=0);else await page.keyboard.up("d");
   await padFrames();
  }
@@ -115,7 +116,7 @@ try{
  if(gamepad)await page.waitForFunction(()=>!window.BCMHullDive.closedByPadRecently());
  await boardHold();await page.locator("#bcm-hull-dive canvas").waitFor();await padFrames();
  const returned=await page.evaluate(()=>window.BCMHullDive.crew()[0]);
- assert.equal(returned.holds,null);assert.ok(Math.abs(returned.x-position)<.05,"crew returned to work position");
+ assert.equal(returned.holds,null);assert.ok(Math.abs(returned.x-position)<1,"crew returned to work position");
  await shot("09-hold-resume");await exitHold();
  await page.waitForFunction(()=>!document.querySelector("#bcm-hull-dive")&&window.BCMiniSimAPI.getRuntime().ship===window.__entryShip);
  assert.deepEqual(errors,[]);

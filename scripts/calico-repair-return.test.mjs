@@ -84,3 +84,25 @@ test("repair answers the gamepad's A on the deck and says what to hold in the ho
   assert.match(hold, /держи A \/ F, чтобы чинить/); assert.match(hold, /inHands&&!\(mend&&inHands\.type==="tools"\)/);
   assert.equal(hold.match(/D\.repair\(target\.id, dt\*\(toolboxNear\(player,index\)\?TOOLBOX_SPEED:1\)\)/g).length, 2);
 });
+
+test("BUG-096: a wrecked save is one press away from a ship that flies, and the cargo stays", () => {
+  const store = new Map();
+  const load = () => {
+    const box = vm.createContext({ console, Math, Number, String, Array, Object, JSON, Map, Set, Date, performance: { now: () => 0 },
+      localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) },
+      BCMMiniSimConfig: { shipCatalog: [{ id: "calico-evac", crewPosts: ["pilot", "navigator", "medical"] }] },
+      BCMCalicoDeckCore: { normalizeState: (s) => s }, BCMiniSimAPI: { getVoyageShip: () => ({ id: "calico-evac" }) } });
+    box.window = box;
+    for (const f of ["ship-damage-core.js", "calico-voyage-core.js", "calico-voyage-host.js"]) vm.runInContext(read(f), box);
+    box.BCMShipDamage.setShip({ id: "calico-evac", size: "medium" }); return box;
+  };
+  const a = load(), D = a.BCMShipDamage; a.BCMCalicoVoyageHost.helmStatus("calico-evac", { now: 0 });
+  D.part("helm").condition = 0; D.part("engine").condition = 0; D.ship().rooms[2].water = .9; D.cargo().toolkits = 9; D.save();
+  const b = load(), H = b.BCMCalicoVoyageHost;
+  assert.equal(H.helmStatus("calico-evac", { now: 0 }).reason, "power", "the wreck is still there after a reload");
+  assert.equal(H.refit("calico-evac"), true);
+  assert.equal(H.helmStatus("calico-evac", { now: 1 }).ready, true); assert.equal(b.BCMShipDamage.effects().thrust, 1);
+  assert.equal(b.BCMShipDamage.cargo().toolkits, 9);
+  assert.equal(load().BCMCalicoVoyageHost.helmStatus("calico-evac", { now: 2 }).ready, true, "the repair is saved too");
+  const sim = read("mini-sim.js"); assert.match(sim, /else if\(wantsThrust\)\{/); assert.match(sim, /dataset\.setting="refitShip"/);
+});

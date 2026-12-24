@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.676",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.677",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -98,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.676",
+      title: "SPACE LABYRINTH — 0.17.677",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -1887,7 +1887,7 @@
   // every key or mouse event. Explicit canvas focus arms hover flight.
   function requestPointerFlight(arm = false, explicitHandoff = false) {
     if (tactics.active || !running || settings.open || root.classList.contains("bcm-warp-open") ||
-        (!explicitHandoff && (externalPause || transitionBusy || document.getElementById("bcm-hull-dive") ||
+        (!explicitHandoff && (externalPause || transitionBusy || holdHasFlight() ||
           document.getElementById("bcm-ring-platformer") || document.getElementById("bcm-ring-transition"))) ||
         ("ontouchstart" in window) || navigator.maxTouchPoints > 0) return false;
     if (arm) pointerFallbackArmed = true;
@@ -5075,14 +5075,21 @@
     return s * Math.min(1, (Math.abs(v) - d) / (1 - d));
   }
 
+  /** The open hold that takes the ship's controls. In a game for two its window belongs to the second player only. */
+  function holdHasFlight() {
+    const hold = document.getElementById("bcm-hull-dive");
+    return hold && hold.dataset?.hullSeat !== "companion" ? hold : null;
+  }
   function readPad() {
     if (!navigator.getGamepads) return;
     let list;
     try { list = navigator.getGamepads(); } catch (e) { return; }
+    const lent = window.BCMHoldSeat && document.getElementById("bcm-hull-dive") ? window.BCMHoldSeat.padIndex : null; // the second player's pad
+    if (pad.index >= 0 && pad.index === lent) pad.index = -1;
     let gp = pad.index >= 0 ? list[pad.index] : null;
     if (!gp) {
       pad.index = -1;
-      for (let i = 0; i < list.length; i++) if (list[i]) { pad.index = i; gp = list[i]; break; }
+      for (let i = 0; i < list.length; i++) if (list[i] && i !== lent) { pad.index = i; gp = list[i]; break; }
     }
     if (!gp) {
       pad.lx = pad.ly = pad.rx = pad.ry = pad.roll = pad.vert = 0;
@@ -5113,7 +5120,7 @@
     edge(3, () => { if (typeof window.BCMDeepSpaceWarpToggle === "function") window.BCMDeepSpaceWarpToggle(); else tryPortal(); });
     edge(10, () => { if (!tryTransferDock()) tryPortal(); });
     // A on the open Warp map is START WARP (deep-space-warp.js), not a shot.
-    if ((btn(7) || (btn(0) && !root.classList.contains("bcm-warp-open"))) && !document.getElementById("bcm-hull-dive")) pilotShot(); // shared 0.35 s cooldown
+    if ((btn(7) || (btn(0) && !root.classList.contains("bcm-warp-open"))) && !holdHasFlight()) pilotShot(); // shared 0.35 s cooldown
     edge(9, toggleSettings);
     edge(8, resetCurrentRoom);
   }
@@ -6335,7 +6342,7 @@
   function tacticalAvailable() {
     return running && !miniSimReleased && !settings.open && !transitionBusy && !externalPause &&
       !race.active && !root.classList.contains("bcm-warp-open") &&
-      !document.getElementById("bcm-hull-dive") && !document.getElementById("bcm-ring-platformer") &&
+      !holdHasFlight() && !document.getElementById("bcm-ring-platformer") &&
       !document.getElementById("bcm-ring-transition") && !root.classList.contains("bcm-warp-maze-active") && !!scene && !!ship.position;
   }
   // Allocate existing hulls, not invented copies or wallet entitlements.
@@ -6977,6 +6984,35 @@
     canvas.addEventListener("wheel",e=>{if(tactics.active){e.preventDefault();tactics.span=Math.max(35,Math.min(420,tactics.span*Math.exp(e.deltaY*.001)));}},{passive:false});
   }
 
+  // BUG-096: a wrecked ship was saved wrecked, and the flight only stood still. When thrust is asked for and cannot come, the
+  // reason and one button stay on the screen; the same button is in the settings.
+  const tow={button:null,since:0,padWas:true};
+  function refitShip() {
+    const D=bindVoyageDamage();if(!D?.refit)return false;
+    if(!window.BCMCalicoVoyageHost?.refit?.(chosenFlight.id))D.refit();
+    hideTow();setStatus(window.BCMDialogue?.language==="en"?"SHIP REFITTED · READY TO FLY":"КОРАБЛЬ ПОЧИНЕН · МОЖНО ЛЕТЕТЬ");
+    return true;
+  }
+  function hideTow(){tow.since=0;tow.padWas=true;if(tow.button)tow.button.hidden=true;}
+  function offerTow(reason,now=performance.now()) {
+    tow.since||=now;
+    if(now-tow.since<1500)return;
+    const en=window.BCMDialogue?.language==="en";
+    if(!tow.button){
+      const b=tow.button=document.createElement("button");b.type="button";b.dataset.shipRefit="";
+      b.style.cssText="position:absolute;left:50%;bottom:16%;transform:translateX(-50%);z-index:30;min-height:52px;max-width:88vw;padding:10px 22px;border:2px solid #ffc95c;border-radius:12px;background:#0d2230f2;color:#fff3d6;font:700 17px/1.3 system-ui;cursor:pointer";
+      b.addEventListener("click",refitShip);root.append(b);
+    }
+    const text=reason+" — "+(en?"REPAIR THE SHIP · A / Enter":"ПОЧИНИТЬ КОРАБЛЬ · A / Enter");
+    if(tow.button.textContent!==text)tow.button.textContent=text;
+    if(tow.button.hidden)tow.padWas=true;
+    tow.button.hidden=false;
+    let down=false;try{down=!!navigator.getGamepads?.()?.[pad.index]?.buttons?.[0]?.pressed;}catch(e){}
+    if(down&&!tow.padWas)refitShip();
+    tow.padWas=down;
+  }
+  window.addEventListener("keydown",e=>{if(e.code==="Enter"&&tow.button&&!tow.button.hidden&&!e.repeat){e.preventDefault();e.stopImmediatePropagation();refitShip();}},true);
+
   let calicoHelmNote=""; // why Calico does not answer the thrust, for the strategy panel
   function updatePhysics(dt) {
     if (transitionBusy || externalPause) return;
@@ -6984,7 +7020,7 @@
     updateBacksideDoors(dt, performance.now());
     const inn = tactics.active ? {thrust:0,strafe:0,vertical:0,roll:0,pitch:0,lookYaw:0,yaw:0} : input();
     // While the hold is open, flight comes only from the crew at the helm.
-    const hullHelm = document.getElementById("bcm-hull-dive") ? (window.BCMHullHelmState || null) : null;
+    const hullHelm = holdHasFlight() ? (window.BCMHullHelmState || null) : null;
     if (hullHelm) {
       inn.thrust = hullHelm.engaged ? Number(hullHelm.thrust) || 0 : 0;
       inn.strafe = 0;
@@ -6999,19 +7035,22 @@
       inn.vertical * ship.verticalThrust,
       -inn.thrust * ship.thrust
     ).applyQuaternion(ship.quaternion);
-    localAcc.multiplyScalar(window.BCMShipDamage?.effects?.().thrust ?? 1);
+    const wantsThrust=localAcc.lengthSq()>1e-9,thrustLeft=window.BCMShipDamage?.effects?.().thrust ?? 1;
+    localAcc.multiplyScalar(thrustLeft);
     calicoHelmNote="";
     if(chosenFlight.id==="calico-evac"){
       if(hullHelm){if(hullHelm.pilotReady===false)localAcc.set(0,0,0);}
-      else if(localAcc.lengthSq()>1e-9){
+      else if(wantsThrust){
         const helm=window.BCMCalicoVoyageHost?.helmStatus?.(chosenFlight.id,{english:window.BCMDialogue?.language==="en",
           deckOpen:!!document.querySelector("dialog[data-calico-deck][open]")});
         if(helm&&!helm.ready){
           localAcc.set(0,0,0);calicoHelmNote=helm.text;
           if(!externalHud&&status.textContent!==helm.text){pilotNotice={text:helm.text,until:performance.now()+600};status.textContent=helm.text;}
-        }
+          if(helm.reason!=="walking"&&helm.reason!=="deck"&&helm.reason!=="busy")offerTow(helm.text);
+        }else if(thrustLeft>.02)hideTow();
       }
     }
+    if(wantsThrust&&!hullHelm&&thrustLeft<=.02){calicoHelmNote=window.BCMDialogue?.language==="en"?"The engine is flooded":"Двигатель залит водой";offerTow(calicoHelmNote);}
     const motion = flightCoefficients(ship.linearDrag, dt);
     const collisionStart = ship.position.clone();
     // Integrate the displacement from the OLD velocity before updating it.
@@ -7567,7 +7606,7 @@
       }
       // Hull Dive owns keyboard input while its overlay is open. Do not let
       // this earlier global handler retain ship input.
-      if (document.getElementById("bcm-hull-dive")) {
+      if (holdHasFlight()) {
         if (e.code !== "Escape") e.preventDefault();
         return;
       }
@@ -7662,7 +7701,7 @@
     window.addEventListener("blur", disarmPointerFallback);
     document.addEventListener("mousemove", (e) => {
       if (settings.open || tactics.active) return;
-      const hullOpen = document.getElementById("bcm-hull-dive");
+      const hullOpen = holdHasFlight();
       const helmOn = hullOpen && window.BCMHullHelmState && window.BCMHullHelmState.engaged;
       if (helmOn) {
         const overHold = e.target && e.target.closest && e.target.closest("#bcm-hull-dive");
@@ -7805,6 +7844,9 @@
       const show = document.createElement("button");
       show.type = "button";
       show.setAttribute("data-setting", "showControlHint");
+      const mend=document.createElement("button");mend.type="button";mend.dataset.setting="refitShip";mend.className=show.className;
+      mend.textContent=window.BCMDialogue?.language==="en"?"Repair the ship":"Починить корабль";mend.addEventListener("click",refitShip);
+      queueMicrotask(()=>{if(show.parentNode){mend.style.cssText=show.style.cssText;show.after(mend);}});
       show.addEventListener("click", () => {
         const level = select.value;
         if (settings.open) toggleSettings();
@@ -7907,6 +7949,7 @@
       yardLoad: { ...yardLoadState, failed: yardLoadState.failed.slice() },
       damageClockActive: !!document.getElementById("bcm-hull-dive") || (running && !externalPause && !settings.open && !transitionBusy) });
     window.BCMiniSimAPI.getTacticalState = () => ({active:tactics.active,selected:tactics.selected,target:tactics.target?{...tactics.target}:null,state:tactics.state,route:tactics.route.map(o=>({...o})),orders:tactics.orders.map(o=>({...o})),objects:tactics.snapshot?.objects.map(o=>({...o}))||[]});
+    window.BCMiniSimAPI.getFlightPadIndex = () => pad.index;
     window.BCMiniSimAPI.getVoyageShip = () => ({ id: chosenFlight.id, name: chosenFlight.name });
     window.BCMiniSimAPI.getFlightInversion = () => ({ pitch: settings.invertPitch, yaw: settings.invertYaw }); // Orbis flies with the same boxes
     window.BCMiniSimAPI.bindVoyageDamage = bindVoyageDamage;
@@ -9088,7 +9131,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.676") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.677") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

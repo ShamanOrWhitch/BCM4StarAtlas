@@ -2897,9 +2897,12 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       syncHullButtonVisibility();
       // The inset needs a free cursor for its controls. The helm can still
       // request pointer lock explicitly when a crew member takes the post.
-      window.BCMiniSimAPI?.releaseFlightPointerLock?.();
+      // Two at one screen: the first player keeps flying with everything they fly with, the second one is in the window.
+      const pads=[...(navigator.getGamepads?.()||[])].filter(p=>p&&p.connected),companion=window.BCMMiniSimSession?.mode==="multi";
+      const padIndex=companion?(pads.length>1?pads.find(p=>p.index!==(engine.getFlightPadIndex?.()??pads[0].index)):pads[0])?.index??-1:null;
+      if(!companion)window.BCMiniSimAPI?.releaseFlightPointerLock?.();
 
-      window.BCMHullDive.open(() => {
+      const closed=() => {
         window.BCMDialogue?.hideControlsFor?.("hull");
         state.hullOpen = false;
         root.classList.remove("bcm-hull-interior-active");
@@ -2908,8 +2911,20 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         window.BCMHullHelmState = { engaged: false, thrust: 0, yaw: 0 };
         arrivalRadio("helm");
         syncHullButtonVisibility();
-        window.BCMiniSimAPI?.requestFlightPointerLock?.();
-      });
+        if(!companion)window.BCMiniSimAPI?.requestFlightPointerLock?.();
+      };
+      const calico=runtime.ship&&window.BCMCalicoVoyageHost?.selectedShip?.()?.id==="calico-evac"&&window.BCMCalicoCockpitHold;
+      if(calico){
+        // Until the window is up the ship is flown as before; on a failure the plain hold opens instead of nothing.
+        window.BCMHullHelmState={engaged:false,thrust:0,yaw:0};
+        calico.open(closed,{slot:companion?1:0,padIndex,companion}).catch(error=>{console.warn("Calico hold from the cockpit",error);return false;}).then(up=>{
+          if(up||!state.hullOpen||document.getElementById("bcm-hull-dive"))return;
+          window.BCMHullDive.open(closed);if(!document.getElementById("bcm-hull-dive"))closed();
+        });
+        syncHullButtonVisibility();
+        return true;
+      }
+      window.BCMHullDive.open(closed);
       // Hull Dive may build and upload the whole cabin synchronously. Start Panda's
       // short reading interval only after its first frame, never during that work.
       const mountedHull = document.getElementById("bcm-hull-dive");

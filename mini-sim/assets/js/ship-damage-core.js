@@ -1099,6 +1099,14 @@
     } catch (e) { return false; }
   }
 
+  /** Towed in and refitted: a whole ship, breathable air, the Crew on its feet. What is in the cargo stays (owner 24.12.2026: a
+   * broken ship was saved for ever and nothing could be tested). */
+  function refit() {
+    const old = state; state = fresh(); state.shipId = old.shipId || ""; state.hits = old.hits;
+    state.cargo = old.cargo; state.cargo.toolkits = Math.max(START_TOOLKITS, state.cargo.toolkits);
+    party.clear(); save(); return state;
+  }
+
   function reset() { const id = state.shipId; state = fresh(); state.shipId = id || ""; save(); return state; }
 
   root.BCMShipDamage = {
@@ -1117,6 +1125,7 @@
     cargo: function () { return state.cargo; },
     addToolkits: addToolkits,
     setPosts: setPosts,
+    refit: refit,
     setShieldFocus: setShieldFocus,
     shieldFocus: function () { return shieldFocus; },
     setGunAim: setGunAim,

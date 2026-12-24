@@ -425,7 +425,7 @@ test("manual Settings hint is explicit and automatic intros still use the once g
   check.hideControlsFor("hull");assert.equal(hidden,1);
   check.set(null);check.hideControlsFor("hull");assert.equal(hidden,1);
   assert.match(warp,/function closeOverlay\(restoreMain\) \{\s*window\.BCMDialogue\?\.hideControlsFor\?\.\("warp"\)/);
-  assert.match(warp,/window\.BCMHullDive\.open\(\(\) => \{\s*window\.BCMDialogue\?\.hideControlsFor\?\.\("hull"\)/);
+  assert.match(warp,/const closed=\(\) => \{\s*window\.BCMDialogue\?\.hideControlsFor\?\.\("hull"\)/);
 });
 
 test("routine arrivals do not restart Panda or overwrite a control/story-choice dialog",()=>{
