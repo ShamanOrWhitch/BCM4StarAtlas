@@ -80,13 +80,32 @@ try {
   const settled = await snapshot();
   await page.evaluate(() => { window.deckPad(0, true, 0, -1); window.deckPad(1, true, -1, 0); });
   await expectBothMoving(settled.selected.map(id => settled.actors.find(actor => actor.id === id)), 'Two gamepads');
-  await page.evaluate(() => { window.deckPad(0, true); window.deckPad(1, true, 1, 0); });
+  // P2 walks to the crate with the stick along the real deck path: the starting seat may be in any row.
+  await page.evaluate(() => { window.deckPad(0, true); window.deckPad(1, true); });
+  await page.evaluate(async crewId => {
+    const D = window.BCMCalicoDeckCore, C = window.BCMCalicoDeckItems, same = (a, b) => a.x === b.x && a.y === b.y;
+    const until = performance.now() + 20000;
+    while (performance.now() < until) {
+      const state = window.BCMCalicoLivingQA(), crew = state.actors.find(actor => actor.id === crewId);
+      const crate = state.items.find(item => item.id === 'crate-1').cell;
+      const near = cell => Math.abs(cell.x - crate.x) + Math.abs(cell.y - crate.y) <= 1;
+      if (near(crew.cell)) break;
+      const blocked = cell => C.fixedBlocked(cell) || state.items.some(item => item.cell && same(item.cell, cell)) ||
+        state.actors.some(actor => actor.id !== crewId && same(actor.cell, cell));
+      const next = crew.moving ? null : D.WALK_CELLS.filter(cell => near(cell) && !blocked(cell))
+        .map(cell => D.walkPath(crew.cell, cell, blocked)).filter(path => path?.length).sort((a, b) => a.length - b.length)[0]?.[0];
+      if (next) window.deckPad(1, true, next.x - crew.cell.x, next.y - crew.cell.y);
+      else window.deckPad(1, true);
+      await new Promise(requestAnimationFrame);
+    }
+    window.deckPad(1, true);
+  }, settled.selected[1]);
   await page.waitForFunction(crewId => {
     const state = window.BCMCalicoLivingQA();
     const crew = state.actors.find(actor => actor.id === crewId);
     const crate = state.items.find(item => item.id === 'crate-1');
-    return Math.abs(crew.cell.x - crate.cell.x) + Math.abs(crew.cell.y - crate.cell.y) <= 1;
-  }, settled.selected[1], {timeout: 20000}).catch(async () => {
+    return !crew.moving && Math.abs(crew.cell.x - crate.cell.x) + Math.abs(crew.cell.y - crate.cell.y) <= 1;
+  }, settled.selected[1], {timeout: 5000}).catch(async () => {
     const state = await snapshot();
     assert.fail(`P2 must reach the test crate: ${JSON.stringify({crew: state.actors.find(actor => actor.id === settled.selected[1]).cell, crate: state.items.find(item => item.id === 'crate-1').cell})}`);
   });
