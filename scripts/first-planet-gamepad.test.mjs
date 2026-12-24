@@ -163,16 +163,16 @@ test("Orbis sticks keep their strength: half a push is slower than a full one, w
   near(fly([0, -.58, 0, 0]).thrust, .5);
   near(fly([0, .58, 0, 0]).thrust, -.3); // reverse keeps its 0.6 share
   near(fly([0, 0, .57, 0]).yaw, .5);
-  near(fly([0, 0, 0, -.57]).lift, .5);
-  assert.deepEqual({ ...fly([1, -1, 1, -1]) }, { thrust: 1, yaw: 1, lift: 1, strafe: 1, boost: 0, fire: false });
+  near(fly([0, 0, 0, .57]).pitch, .5); // pulled back raises the nose, as in space (settings.invertPitch)
+  assert.deepEqual({ ...fly([1, -1, 1, 1]) }, { thrust: 1, yaw: 1, lift: 0, pitch: 1, strafe: 1, boost: 0, fire: false });
   const rest = fly([.15, -.15, .13, .13]);
-  assert.ok(!rest.thrust && !rest.yaw && !rest.lift && !rest.strafe, "a resting stick drifts");
+  assert.ok(!rest.thrust && !rest.yaw && !rest.pitch && !rest.strafe, "a resting stick drifts");
   assert.equal(fly([0, -1, 0, 0], new Set(["KeyW"])).thrust, 1, "keys and stick together do not exceed full thrust");
   assert.equal(fly([0, 0, 0, 0], none, [6]).lift, -1, "LT still goes down");
   assert.equal(fly([0, 0, 0, 0], none, [5]).boost, 1);
   assert.equal(fly([0, 0, 0, 0], none, [12]).thrust, 0, "the d-pad stays with the spells");
   const keyboard = flightIntent(new Set(["KeyS", "KeyQ", "KeyD", "KeyR", "Space"]), null, false);
-  assert.deepEqual({ ...keyboard }, { thrust: -.6, yaw: -1, lift: 1, strafe: 1, boost: 0, fire: true });
+  assert.deepEqual({ ...keyboard }, { thrust: -.6, yaw: -1, lift: 1, pitch: 0, strafe: 1, boost: 0, fire: true });
 });
 
 test("the phone's Orbis stick keeps its strength too, and lets go when the finger or the context does", async () => {

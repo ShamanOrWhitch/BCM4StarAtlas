@@ -156,9 +156,9 @@ try {
     await page.waitForTimeout(700);
     const tiltOff = await page.evaluate(() => { clearInterval(window.__qaSensor); return window.__qaIntent; });
     console.log("[orbis-return] phone tilt", JSON.stringify({ level, leant, tiltOff }));
-    assert.ok(!level.yaw && !level.lift, "the pose the phone was levelled in must fly straight");
-    assert.ok(Math.abs(leant.yaw) > 0.5 && Math.abs(leant.lift) > 0.5 && !leant.thrust, "leaning the phone must turn and climb");
-    assert.ok(!tiltOff.yaw && !tiltOff.lift, "tilt keeps flying after it is turned off");
+    assert.ok(!level.yaw && !level.pitch, "the pose the phone was levelled in must fly straight");
+    assert.ok(Math.abs(leant.yaw) > 0.5 && Math.abs(leant.pitch) > 0.5 && !leant.thrust, "leaning the phone must turn and point the nose");
+    assert.ok(!tiltOff.yaw && !tiltOff.pitch, "tilt keeps flying after it is turned off");
   }
 
   if (!PHONE) {
@@ -173,6 +173,8 @@ try {
     const captured = await page.waitForFunction(() => document.pointerLockElement?.closest('[data-bcm-planet="orbis"]'), null, { timeout: 10000 }).then(() => true, () => false);
     await page.mouse.move(680, 200, { steps: 8 });
     const looked = await intent();
+    const nose = await page.evaluate(() => window.__BCM_ORBIS_QA__.game.state.ship.nose);
+    assert.ok(nose > 0.05, "the hull did not raise its nose: " + nose);
     await page.mouse.down(); const shot1 = await intent();
     await page.mouse.up(); const ceased = await intent();
     await page.keyboard.down("KeyD"); const slip = await intent();
@@ -182,7 +184,7 @@ try {
     await page.waitForFunction(() => !document.pointerLockElement);
     console.log("[orbis-return] mouse", JSON.stringify({ captured, looked, shot1, ceased, slip }));
     assert.ok(captured, "a click on the planet does not capture the mouse");
-    assert.ok(looked.yaw > 0.05 && looked.lift > 0.05 && !looked.fire, "mouse right and up must turn right and climb");
+    assert.ok(looked.yaw > 0.05 && looked.pitch > 0.05 && !looked.fire, "mouse right and up must turn right and raise the nose");
     assert.ok(shot1.fire && !ceased.fire, "the left button must fire only while held");
     assert.equal(slip.strafe, 1, "D must slip right");
   }

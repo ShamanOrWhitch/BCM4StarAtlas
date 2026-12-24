@@ -19,7 +19,7 @@ import { createDeadlockMonitor, createStepper, rebaseStepper, padDir, hackPadEdg
 
 /**
  * Orbis — the sphere planet (IDEA-033). The captain's briefing, then the flight over the whole
- * planet on the one ship core: W/S thrust, A/D slip, the mouse or Q/E turn, the mouse or R/F height, Space or the left button fire, Shift boost; spells: G (pad D-pad up)
+ * planet on the one ship core: W/S thrust, A/D slip, the mouse or Q/E turn, the mouse points the nose, R/F height, Space or the left button fire, Shift boost; spells: G (pad D-pad up)
  * casts, Z / C (D-pad left / right) choose, 1–4 choose at once.
  */
 type Hud = {

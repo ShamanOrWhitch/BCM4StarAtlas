@@ -14,7 +14,10 @@
  *   BCMShipCore.step(ship, intent, dt, world);
  *     intent = { thrust, strafe, lift, yaw, pitch, boost }   (each -1..1, boost 0/1)
  *     world  = openWorld() | flatWorld({ ground }) | sphereWorld({ radius, height })
- *   ship = { position, velocity, forward, up, yawRate, pitchRate, bank, hold, speed }
+ *   ship = { position, velocity, forward, up, yawRate, pitchRate, bank, hold, speed, nose }
+ *     A hover ship made with { nose: true } also points its nose up and down (intent.pitch) and flies where the
+ *     nose points: "forward" stays the heading along the ground, "nose" is the angle over it (rad, up is +).
+ *     { ceiling } raises the height such a ship may reach.
  *
  * Profiles:
  *   space    — six degrees of freedom, keeps its drift, no gravity.
@@ -134,9 +137,14 @@
       speed: 0,
       // A ship of its own make within the profile: tune.speed scales the top speed and the push.
       tune: { speed: Number(o.tune && o.tune.speed) || 1 },
-      operating: o.operating ? Object.assign({}, o.operating) : null
+      operating: o.operating ? Object.assign({}, o.operating) : null,
+      nosed: !!o.nose,
+      nose: 0,
+      ceiling: Number(o.ceiling) || P.maxClear || 0
     };
   }
+
+  var NOSE_MAX = 1.05; // rad: steep climbs and dives, never over the top
 
   /** Height of the ship over the ground in this world (Infinity in open space). */
   function clearance(ship, world) {
@@ -182,13 +190,21 @@
       ship.forward = norm(heading, norm(tangent(reference, up)));
     }
 
+    // The nose over the horizon. At the ground and at the ceiling it comes back level by itself.
+    var nosed = P.hover && ship.nosed && !!w.surface;
+    if (nosed) {
+      ship.pitchRate += (clampIn(i.pitch) * turnRate - ship.pitchRate) * lag;
+      ship.nose = Math.max(-NOSE_MAX, Math.min(NOSE_MAX, ship.nose + ship.pitchRate * d));
+      if ((ship.hold <= P.minClear && ship.nose < 0) || (ship.hold >= ship.ceiling && ship.nose > 0)) ship.nose *= Math.exp(-5 * d);
+    }
+
     // Push: thrust along the nose, strafe to the side; lift moves the held height over ground.
     var boost = (i.boost ? P.boost : 1) * ((ship.tune && ship.tune.speed) || 1);
     var side = norm(cross(ship.forward, ship.up));
     var push = add(scale(ship.forward, clampIn(i.thrust) * accel * boost), scale(side, clampIn(i.strafe) * accel * P.strafe));
     if (!P.hover && P.pitch) push = add(push, scale(ship.up, clampIn(i.lift) * accel * P.strafe));
     ship.velocity = add(ship.velocity, scale(push, d));
-    if (P.hover && w.surface) ship.hold = Math.max(P.minClear, Math.min(P.maxClear, ship.hold + clampIn(i.lift) * P.climbRate * d));
+    if (P.hover && w.surface) ship.hold = Math.max(P.minClear, Math.min(ship.ceiling || P.maxClear, ship.hold + clampIn(i.lift) * P.climbRate * d));
 
     // Drag: always a little; much more when the stick is let go (a hover ship stops, space drifts).
     var idle = !i.thrust && !i.strafe;
@@ -201,7 +217,12 @@
 
     // Over ground the ship moves in the tangent plane; its height is set below.
     if (P.hover && w.up) ship.velocity = tangent(ship.velocity, up);
-    ship.position = add(ship.position, scale(ship.velocity, d));
+    if (nosed) {
+      // "velocity" is the airspeed; a raised nose spends part of it on height, the rest goes along the ground.
+      var ahead = dot(ship.velocity, ship.forward);
+      ship.position = add(ship.position, scale(add(ship.velocity, scale(ship.forward, ahead * (Math.cos(ship.nose) - 1))), d));
+      ship.hold = Math.max(P.minClear, Math.min(ship.ceiling, ship.hold + ahead * Math.sin(ship.nose) * d));
+    } else ship.position = add(ship.position, scale(ship.velocity, d));
 
     if (P.hover && w.surface) {
       var nUp = w.up(ship.position);
@@ -224,6 +245,12 @@
     return ship;
   }
 
+  /** Where the nose of the ship points, with its angle over the horizon. */
+  function noseDir(ship) {
+    var a = Number(ship.nose) || 0;
+    return a ? norm(add(scale(ship.forward, Math.cos(a)), scale(ship.up, Math.sin(a)))) : v(ship.forward.x, ship.forward.y, ship.forward.z);
+  }
+
   var api = {
     PROFILES: PROFILES,
     OPERATING_MATRIX: OPERATING_MATRIX,
@@ -232,6 +259,7 @@
     create: create,
     step: step,
     clearance: clearance,
+    noseDir: noseDir,
     openWorld: openWorld,
     flatWorld: flatWorld,
     sphereWorld: sphereWorld,

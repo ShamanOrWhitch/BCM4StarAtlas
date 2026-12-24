@@ -139,3 +139,30 @@ test("shared operating matrix changes acceleration, turning, drag and fuel deman
  assert.equal(loaded.operating.fuelFraction,undefined);
  assert.equal(S.operatingFactors({engineHealth:NaN,cargoLoad:-2}).acceleration,1);
 });
+
+// Owner 24.12.2026: Orbis flies like Magic Carpet 2 / Descent 3 and like our space: the ship goes where the nose points.
+test("a nosed ship climbs and dives where it points, goes round the sphere, and levels at the ground and the ceiling", () => {
+  const S = core(), R = 140, world = S.sphereWorld({ radius: R });
+  const make = (o) => S.create("atmosphere", { position: { x: 0, y: R + 60, z: 0 }, forward: { x: 0, y: 0, z: -1 }, up: { x: 0, y: 1, z: 0 }, ...o });
+  const height = (s) => len(s.position) - R;
+  const up = make({ nose: true });
+  fly(S, up, world, (i) => ({ thrust: 1, pitch: i < 30 ? 1 : 0 }), 2.5);
+  assert.ok(up.nose > 0.3 && height(up) > 75, `nose ${up.nose}, height ${height(up)}`);
+  assert.ok(dot(S.noseDir(up), up.up) > 0.3 && Math.abs(dot(up.forward, up.up)) < 1e-6, "forward stays the heading along the ground");
+  fly(S, up, world, { thrust: 1 }, 20);
+  assert.ok(height(up) <= 120.5 && Math.abs(up.nose) < 0.05, "the ceiling does not level the nose");
+  fly(S, up, world, (i) => ({ thrust: 1, pitch: i < 60 ? -1 : 0 }), 25);
+  assert.ok(height(up) > 0.8 && height(up) < 4 && Math.abs(up.nose) < 0.05, `the dive ends ${height(up)} m up, nose ${up.nose}`);
+
+  const still = make({ nose: true });
+  fly(S, still, world, { pitch: 1 }, 1);
+  assert.ok(still.nose > 0.5 && Math.abs(height(still) - 60) < 0.5, "a standing ship aims without rising");
+
+  const round = make({ nose: true }); let turned = 0, last = { ...round.position };
+  fly(S, round, world, { thrust: 1 }, 50, (s) => { turned += Math.acos(Math.min(1, dot(last, s.position) / len(last) / len(s.position))); last = { ...s.position }; });
+  assert.ok(turned > 2 * Math.PI, "no full circle round the planet");
+
+  const plain = make(), old = make();
+  fly(S, plain, world, { thrust: 1, pitch: 1 }, 2); fly(S, old, world, { thrust: 1 }, 2);
+  assert.deepEqual({ ...plain.position }, { ...old.position }, "a ship without a nose must fly as before");
+});

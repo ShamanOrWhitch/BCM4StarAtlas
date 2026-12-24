@@ -536,7 +536,10 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       const f = new THREE.Vector3(ship.forward.x, ship.forward.y, ship.forward.z);
       const u = new THREE.Vector3(ship.up.x, ship.up.y, ship.up.z);
       const r = new THREE.Vector3().crossVectors(u, f).normalize();
-      basis.makeBasis(r, u, f);
+      // The hull and the chase camera follow the nose; at nose 0 both are as over level flight.
+      const nose=ship.nose||0, cosNose=Math.cos(nose), sinNose=Math.sin(nose);
+      const pf=f.clone().multiplyScalar(cosNose).addScaledVector(u,sinNose), pu=u.clone().multiplyScalar(cosNose).addScaledVector(f,-sinNose);
+      basis.makeBasis(r, pu, pf);
       shipMesh.quaternion.setFromRotationMatrix(basis);
       shipMesh.rotateZ(ship.bank);
       shipMesh.position.set(ship.position.x, ship.position.y, ship.position.z);
@@ -550,13 +553,13 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       const ahead=p.clone().addScaledVector(f,Math.max(40,hull*4));
       const aheadN=ahead.clone().normalize();
       const g=ground({x:aheadN.x,y:aheadN.y,z:aheadN.z},hull*0.35);
-      const aim=new THREE.Vector3(g.x,g.y,g.z);
-      camera.position.copy(p).addScaledVector(f, -chaseBack).addScaledVector(u, chaseUp);
+      const aim=new THREE.Vector3(g.x,g.y,g.z).sub(p).applyAxisAngle(r,-nose).add(p);
+      camera.position.copy(p).addScaledVector(pf, -chaseBack).addScaledVector(pu, chaseUp);
       // The chase camera must not dive below a newly introduced ridge.
       const cameraNormal=mobUp.copy(camera.position).normalize();
       const minCameraRadius=R+orbisHeight(cameraNormal)+2.5;
       if(camera.position.length()<minCameraRadius)camera.position.copy(cameraNormal).multiplyScalar(minCameraRadius);
-      camera.up.copy(u);
+      camera.up.copy(pu);
       camera.lookAt(aim);
       if(s.orbit?.stage==="descent"){
         const t=Math.min(1,s.orbit.elapsed/2);

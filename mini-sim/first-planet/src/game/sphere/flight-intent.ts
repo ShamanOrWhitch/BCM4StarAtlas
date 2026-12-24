@@ -6,8 +6,8 @@ const STICK_DEAD = 0.16; // the pad's left stick (crew-core padFlightAxes)
 const strength = (v: number) => (Math.abs(v) <= STICK_DEAD ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - STICK_DEAD) / (1 - STICK_DEAD)));
 const unit = (v: number) => Math.max(-1, Math.min(1, v));
 
-/** Orbis flight from keys (keyboard, touch buttons: A/D slip as in space, Q/E and the arrows turn), the mouse, the pad, the phone's stick (thrust and turn) and its tilt (turn and climb). The sticks keep their strength, as in space (O1). */
-export function flightIntent(keys: ReadonlySet<string>, pad: Pad | null | undefined, padFire: boolean, touch?: { x: number; y: number } | null, tilt?: { yaw: number; lift: number } | null, mouse?: { yaw: number; lift: number; fire: boolean } | null): Intent {
+/** Orbis flight from keys (keyboard, touch buttons: A/D slip as in space, Q/E and the arrows turn), the mouse, the pad, the phone's stick (thrust and turn) and its tilt (turn and nose). R/F and the buttons move straight up and down. The sticks keep their strength, as in space (O1). */
+export function flightIntent(keys: ReadonlySet<string>, pad: Pad | null | undefined, padFire: boolean, touch?: { x: number; y: number } | null, tilt?: { yaw: number; pitch: number } | null, mouse?: { yaw: number; pitch: number; fire: boolean } | null): Intent {
   const axes = pad ? padFlightAxes(pad) : null;
   // The pad's own buttons still press keys; its sticks do so only when an older crew-core has no axes to give.
   const padHeld = pad ? padKeys(axes ? { axes: [], buttons: pad.buttons } : pad, "orbis") : new Set<string>();
@@ -18,7 +18,9 @@ export function flightIntent(keys: ReadonlySet<string>, pad: Pad | null | undefi
   return {
     thrust: thrust < 0 ? thrust * 0.6 : thrust, // reverse is weaker than forward
     yaw: unit(key("KeyE", "ArrowRight") - key("KeyQ", "ArrowLeft") + old("KeyD") - old("KeyA") + (axes?.yaw ?? 0) + strength(touch?.x ?? 0) + (tilt?.yaw ?? 0) + (mouse?.yaw ?? 0)),
-    lift: unit(on("KeyR") - on("KeyF") + (axes?.lift ?? 0) + (tilt?.lift ?? 0) + (mouse?.lift ?? 0)),
+    lift: unit(on("KeyR") - on("KeyF")),
+    // The right stick pulled back raises the nose: the space flight's own default (settings.invertPitch).
+    pitch: unit((tilt?.pitch ?? 0) + (mouse?.pitch ?? 0) - (axes?.lift ?? 0)),
     strafe: unit(key("KeyD") - key("KeyA") + old("KeyE") - old("KeyQ") + (axes?.strafe ?? 0)),
     boost: on("ShiftLeft", "ShiftRight"),
     fire: keys.has("Space") || padFire || !!mouse?.fire,

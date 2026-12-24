@@ -26,19 +26,19 @@ function desk({ lock = "ok" } = {}) {
 test("the push per pixel and its fade are the space ship's", () => {
   const space = read("assets/js/mini-sim.js"), own = read("first-planet/src/game/sphere/flight-mouse.ts"), core = read("assets/js/ship-core.js");
   assert.match(space, /angularVelocity\.y -= \(fallback[^;]*\* 0\.0032;/); assert.match(own, /TURN_PER_PX = 0\.0032;/);
-  assert.match(space, /angularVelocity\.x -= \(fallback[^;]*\* 0\.0036;/); assert.match(own, /CLIMB_PER_PX = 0\.0036;/);
+  assert.match(space, /angularVelocity\.x -= \(fallback[^;]*\* 0\.0036;/); assert.match(own, /PITCH_PER_PX = 0\.0036;/);
   assert.match(space, /angularDrag: 0\.55,/); assert.match(own, /DRAG = 0\.55;/);
   assert.match(core, /turnRate: 1\.5,[^\n]*\n\s*hold: 60/); assert.match(own, /FULL = 1\.5;/);
 });
 
-test("a click captures the mouse; right turns right, up climbs, the push fades, the left button fires", () => {
+test("a click captures the mouse; right turns right, up raises the nose, the push fades, the left button fires", () => {
   const d = desk();
   d.fire("mousemove", { movementX: 100 });
   assert.equal(d.mouse.read(0).yaw, 0, "an uncaptured mouse steers");
   d.click(); assert.equal(d.doc.pointerLockElement, d.canvas);
   d.fire("mousemove", { movementX: 100, movementY: -50 });
   const now = d.mouse.read(1);
-  near(now.yaw, .32 / 1.5); near(now.lift, .18 / 1.5); assert.equal(now.fire, false);
+  near(now.yaw, .32 / 1.5); near(now.pitch, .18 / 1.5); assert.equal(now.fire, false);
   near(d.mouse.read(0).yaw, .32 / 1.5 * Math.exp(-.55));
   d.fire("mousedown"); assert.equal(d.mouse.read(0).fire, true);
   d.fire("mouseup"); assert.equal(d.mouse.read(0).fire, false);
@@ -70,7 +70,7 @@ test("A/D slip and Q/E or the arrows turn; the mouse adds up to full", () => {
   const fly = (codes, mouse) => flightIntent(new Set(codes), null, false, null, null, mouse);
   assert.equal(fly(["KeyA"]).strafe, -1); assert.equal(fly(["KeyD"]).strafe, 1); assert.ok(!fly(["KeyD"]).yaw);
   assert.equal(fly(["KeyQ"]).yaw, -1); assert.equal(fly(["ArrowRight"]).yaw, 1); assert.ok(!fly(["KeyE"]).strafe);
-  const both = fly(["KeyE", "KeyR"], { yaw: .5, lift: .5, fire: true });
-  assert.deepEqual([both.yaw, both.lift, both.fire], [1, 1, true]);
+  const both = fly(["KeyE", "KeyR"], { yaw: .5, pitch: .5, fire: true });
+  assert.deepEqual([both.yaw, both.lift, both.pitch, both.fire], [1, 1, .5, true]);
   assert.match(orbisHints("pointer").flight, /A\/D — сдвиг · Q\/E — поворот/);
 });

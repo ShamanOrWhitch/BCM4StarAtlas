@@ -31,6 +31,7 @@ type ShipCore = {
   step: (ship: Ship, intent: Intent, dt: number, world: World) => Ship;
   sphereWorld: (o: { radius: number; height: (n: Vec) => number }) => World;
   clearance: (ship: Ship, world: World) => number;
+  noseDir: (ship: Ship) => Vec;
 };
 export type Ship = {
   position: Vec;
@@ -40,9 +41,11 @@ export type Ship = {
   bank: number;
   speed: number;
   hold: number;
+  /** The nose over the horizon, rad (ship-core.js). */
+  nose: number;
 };
 type World = { surface: (p: Vec) => number; up: (p: Vec) => Vec; radius: number; height: (n: Vec) => number };
-export type Intent = { thrust?: number; strafe?: number; lift?: number; yaw?: number; boost?: number; fire?: boolean };
+export type Intent = { thrust?: number; strafe?: number; lift?: number; yaw?: number; pitch?: number; boost?: number; fire?: boolean };
 
 function shipCore(): ShipCore {
   const found = (globalThis as unknown as { BCMShipCore?: ShipCore }).BCMShipCore;
@@ -75,6 +78,8 @@ export const CAPTAIN_MODEL = "characters 3d/human/ja_victorn_prototype.glb";
 export type FleetId = (typeof FLEET)[number]["id"];
 export type ArrivalShip = { id: string; name: string; file: string; nose?: string; length: number };
 const ARRIVAL_CLEARANCE = 60;
+/** The captain's ships climb over the hills too, not only skim them. */
+const FLEET_CEILING = 60;
 
 /** The castle: what each next tier needs, in delivered materials. */
 export const CASTLE_TIERS: Array<{ title: string; cost: Partial<Record<LootKind, number>> }> = [
@@ -404,7 +409,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     o.candidate=candidate;
     o.stage="descent";
     o.elapsed=0;
-    state.ship=core.create("hover",{position:ground(candidate.n,ORBIT_ALTITUDE),forward:tangent(candidate.n),up:candidate.n,tune:{speed:make.speed}});
+    state.ship=core.create("hover",{position:ground(candidate.n,ORBIT_ALTITUDE),forward:tangent(candidate.n),up:candidate.n,nose:true,ceiling:FLEET_CEILING,tune:{speed:make.speed}});
     state.ship.hold=ORBIT_LANDING_CLEARANCE;
     state.fleetId=make.id;
     state.hp=make.hp;
@@ -416,7 +421,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     const make = FLEET.find((f) => f.id === id) ?? FLEET[0];
     const returningCargo=state.ship?[]:state.hold;
     const start = ground(norm({ x: 0.06, y: 1, z: 0.1 }), 3.2);
-    state.ship = core.create("hover", { position: start, forward: { x: 0, y: 0, z: 1 }, tune: { speed: make.speed } });
+    state.ship = core.create("hover", { position: start, forward: { x: 0, y: 0, z: 1 }, nose: true, ceiling: FLEET_CEILING, tune: { speed: make.speed } });
     state.fleetId = make.id;
     state.hp = make.hp;
     state.hold = returningCargo;
@@ -443,7 +448,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     state.hack = null;
     const make = activeMake();
     const n = norm({ x: 0.06, y: 1, z: 0.1 });
-    state.ship = core.create("atmosphere", { position: ground(n, ARRIVAL_CLEARANCE), forward: tangent(n), up: n, tune: { speed: make.speed } });
+    state.ship = core.create("atmosphere", { position: ground(n, ARRIVAL_CLEARANCE), forward: tangent(n), up: n, nose: true, tune: { speed: make.speed } });
     state.ship.hold = ARRIVAL_CLEARANCE;
     state.hp = make.hp;
     state.hold = [];
@@ -580,7 +585,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     for (const h of state.haulers) if (h.pirate && h.task !== "down") consider(h.at);
     for(const mob of state.patrols)if(mob.hp>0)consider(mob.at);
     const target = best as { d: number; at: Vec } | null;
-    if (!target) return f;
+    if (!target) return core.noseDir(ship);
     return norm({ x: target.at.x - ship.position.x, y: target.at.y - ship.position.y, z: target.at.z - ship.position.z });
   }
 

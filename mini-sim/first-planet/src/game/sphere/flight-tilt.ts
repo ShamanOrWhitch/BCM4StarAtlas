@@ -1,7 +1,7 @@
 /*
  * Orbis: fly by tilting the phone, as in space (O1). Same axes, dead zone, full angle and gain as
  * tiltLook() in assets/js/mini-sim.js; scripts/orbis-tilt.test.mjs holds the two together.
- * Leaning sideways turns; the tilt that pitches the space ship up climbs here.
+ * Leaning sideways turns; the tilt that pitches the space ship up raises the nose here.
  */
 const DEAD = 3;
 const FULL = 24;
@@ -71,14 +71,14 @@ export function createFlightTilt(win: Window, onStatus: (status: TiltStatus) => 
     toggle: () => (status === "on" || status === "calibrating" ? off() : on()),
     /** Leaving Orbis: stop listening without touching the screen that is going away. */
     dispose: release,
-    /** Turn (right +) and climb (up +), or null while tilt does not fly. */
-    read(): { yaw: number; lift: number } | null {
+    /** Turn (right +) and nose (up +), or null while tilt does not fly. */
+    read(): { yaw: number; pitch: number } | null {
       if (status !== "on") return null;
       const angle = angleNow();
       if (angle !== zeroAngle) { calibrate(); return null; } // the screen turned: the old level means another pose
       const beta = b - zeroB, gamma = g - zeroG;
       const [side, up] = angle === 90 ? [-beta, -gamma] : angle === 270 ? [beta, gamma] : angle === 180 ? [-gamma, -beta] : [gamma, beta];
-      return { yaw: shape(side), lift: shape(up) };
+      return { yaw: shape(side), pitch: shape(up) };
     },
   };
 }

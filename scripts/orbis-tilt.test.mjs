@@ -37,12 +37,12 @@ test("tilt on Orbis turns and climbs exactly as the space ship turns and pitches
     assert.equal(tilt.read(), null, "the ship moves while the phone is being levelled");
     t.mock.timers.tick(1000);
     assert.equal(tilt.status(), "on");
-    assert.deepEqual({ ...tilt.read() }, { yaw: 0, lift: 0 }, "the pose it was levelled in is not neutral");
+    assert.deepEqual({ ...tilt.read() }, { yaw: 0, pitch: 0 }, "the pose it was levelled in is not neutral");
     for (const [beta, gamma] of [[12, 0], [-12, 0], [0, 12], [0, -12], [8, -20], [2, 2], [60, -60]]) {
       p.hold(20 + beta, -30 + gamma);
       const got = tilt.read(), want = space(angle, beta, gamma);
       near(got.yaw, -want.yaw, `turn at ${angle}°, beta ${beta}, gamma ${gamma}:`); // space counts left as +, Orbis right
-      near(got.lift, want.pitch, `climb at ${angle}°, beta ${beta}, gamma ${gamma}:`);
+      near(got.pitch, want.pitch, `nose at ${angle}°, beta ${beta}, gamma ${gamma}:`);
     }
     tilt.dispose();
     assert.equal(p.listeners.size, 0, "leaving Orbis keeps the sensor running");
@@ -51,11 +51,11 @@ test("tilt on Orbis turns and climbs exactly as the space ship turns and pitches
 
 test("tilt adds to the stick and the buttons and never exceeds full", () => {
   const fly = (tilt, touch = null, keys = new Set()) => flightIntent(keys, null, false, touch, tilt);
-  near(fly({ yaw: .3, lift: -.2 }).yaw, .3); near(fly({ yaw: .3, lift: -.2 }).lift, -.2);
-  assert.ok(!fly({ yaw: .5, lift: .5 }).thrust, "tilt aims, the finger gives thrust");
-  assert.equal(fly({ yaw: .5, lift: .5 }, { x: 1, y: -1 }, new Set(["KeyR"])).yaw, 1);
-  assert.equal(fly({ yaw: .5, lift: .5 }, { x: 1, y: -1 }, new Set(["KeyR"])).lift, 1);
-  assert.ok(!fly(null).yaw && !fly(null).lift);
+  near(fly({ yaw: .3, pitch: -.2 }).yaw, .3); near(fly({ yaw: .3, pitch: -.2 }).pitch, -.2);
+  assert.ok(!fly({ yaw: .5, pitch: .5 }).thrust, "tilt aims, the finger gives thrust");
+  assert.equal(fly({ yaw: .5, pitch: .5 }, { x: 1, y: -1 }, new Set(["KeyR"])).yaw, 1);
+  assert.equal(fly({ yaw: .5, pitch: .5 }, { x: 1, y: -1 }, new Set(["KeyR"])).lift, 1);
+  assert.ok(!fly(null).yaw && !fly(null).pitch);
 });
 
 test("off, refused, no sensor, and a turned screen", async (t) => {
