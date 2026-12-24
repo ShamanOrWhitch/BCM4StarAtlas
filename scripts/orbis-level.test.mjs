@@ -186,9 +186,9 @@ test("Orbis Maxhog completes a cargo round trip between opposite poles", () => {
   game.state.drops.push(drop);
   const before = game.state.materials.board;
   game.step(0.1, {});
-  for (let i = 0; i < 10; i++) game.step(0.1, {});
+  for (let i = 0; i < 20; i++) game.step(0.1, {});
   assert.ok(hauler.n.y < 0.999, "hauler stalled at north pole");
-  for (let i = 0; i < 850 && game.state.materials.board === before; i++) {
+  for (let i = 0; i < 1700 && game.state.materials.board === before; i++) {
     game.step(0.1, {});
     assert.ok(Math.abs(len(hauler.n) - 1) < 1e-8);
     assert.ok(Number.isFinite(len(hauler.fwd)));
@@ -222,15 +222,15 @@ test("Orbis raw model lifetime retires cargo and hulls and releases late GLTF", 
 });
 
 test("Orbis geographic field, horizon and terrain line visibility stay coherent",()=>{
-  const {orbisHeight,orbisVisible,orbisLineClear}=orbisMod;
+  const {orbisHeight,orbisVisible,orbisLineClear}=orbisMod;const R=orbisMod.ORBIS.radius;
   const samples=[];
   for(let i=0;i<360;i++){const a=i*Math.PI/180;samples.push(orbisHeight({x:Math.sin(a),y:0,z:Math.cos(a)}));}
   assert.ok(Math.min(...samples)>=0&&Math.max(...samples)-Math.min(...samples)>4);
   assert.equal(orbisHeight(HOME),1.2);
-  assert.equal(orbisVisible({x:0,y:150,z:0},{x:0,y:-145,z:0},15),false);
-  assert.equal(orbisVisible({x:0,y:150,z:0},{x:0,y:145,z:0},15),true);
-  assert.equal(orbisLineClear({x:0,y:155,z:0},{x:0,y:-155,z:0}),false);
-  assert.equal(orbisLineClear({x:0,y:155,z:0},{x:0,y:165,z:0}),true);
+  assert.equal(orbisVisible({x:0,y:R+10,z:0},{x:0,y:-R-5,z:0},15),false);
+  assert.equal(orbisVisible({x:0,y:R+10,z:0},{x:0,y:R+5,z:0},15),true);
+  assert.equal(orbisLineClear({x:0,y:R+15,z:0},{x:0,y:-R-15,z:0}),false);
+  assert.equal(orbisLineClear({x:0,y:R+15,z:0},{x:0,y:R+25,z:0}),true);
 });
 test("patrols give a warning, pursue locally and return rather than chase across the planet",()=>{
   const game=createOrbis(5);game.takeShip("lancer");game.state.hp=999;
@@ -402,4 +402,29 @@ test("Orbis commissioning supplies count toward depot capacity until collected",
  g.step(.01,{});
  assert.equal(e.cycle,0,"initial freight must occupy the depot");
  assert.equal(e.production,.001);
+});
+
+// Owner 24.12.2026: "с большим миром".
+test("the bigger planet: twice across, hills with the same slopes, a colony saved on the small one moves over",()=>{
+ const {ORBIS,orbisHeight}=orbisMod;assert.equal(ORBIS.radius,280);
+ let steep=0,high=0;
+ for(let i=0;i<4000;i++){const a=i*2*Math.PI/4000,b=a+1/ORBIS.radius,h=orbisHeight({x:Math.sin(a),y:0,z:Math.cos(a)});
+  high=Math.max(high,h);steep=Math.max(steep,Math.abs(orbisHeight({x:Math.sin(b),y:0,z:Math.cos(b)})-h));}
+ assert.ok(high>9&&steep<.9,`hills ${high} m, slope ${steep}`);
+ const g=createOrbis(61);g.takeShip("skiff");g.state.drops.push({kind:"crate",at:g.state.ground(TOWERS[0],.4),taken:false,ours:true});
+ const old=g.exportColony();delete old.radius;
+ for(const x of [...old.drops,...old.orbs,...old.haulers,...old.patrols]){const k=143/len(x.at);x.at={x:x.at.x*k,y:x.at.y*k,z:x.at.z*k};}
+ const next=createOrbis(61);assert.ok(next.importColony(old),"a colony of the smaller planet is lost");
+ assert.ok(len(sub(next.state.drops[0].at,next.state.ground(TOWERS[0],.4)))<1e-6);
+ assert.ok(next.state.haulers.every(h=>len(h.at)>280)&&next.state.patrols.every(p=>len(p.at)>280));
+ const alien=g.exportColony();alien.radius=99;assert.equal(createOrbis(61).importColony(alien),false);
+});
+test("the guide points to the base, the nearest tower and the village in need, and leads there",()=>{
+ const g=createOrbis(5);assert.deepEqual(g.guide(),[]);g.takeShip("lancer");g.state.hp=999;
+ assert.deepEqual(g.guide().map(m=>m.id),["home","enemy","village"]);
+ const s=g.state.ship;let best=Infinity;
+ for(let i=0;i<60*60&&best>25;i++){const m=g.guide()[1];g.step(1/60,{thrust:1,yaw:Math.max(-1,Math.min(1,m.turn/25))});g.state.hp=999;best=Math.min(best,m.metres);}
+ assert.ok(best<=25,"following the arrow does not reach the tower: "+best);
+ for(const t of g.state.towers)t.hp=0;assert.equal(g.guide()[1].name,"Крепость");
+ g.state.fortress.open=true;assert.ok(!g.guide().some(m=>m.id==="enemy"));assert.ok(s);
 });

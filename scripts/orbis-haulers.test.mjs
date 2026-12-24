@@ -47,7 +47,7 @@ test("loot nobody marked is stolen by a pirate hauler and taken to the fortress 
   game.takeShip("barge");
   play(game, 0.5);
   const drop = lootBy(game, 70, 20);
-  play(game, 150);
+  play(game, 300); // twice the way since the planet is twice as big
   assert.ok(drop.taken, "loot left unmarked lies there for ever: nobody contests it");
   assert.equal(stock(game.state), 0, "unmarked loot reached the base by itself");
   assert.equal(game.state.stolen, 1, "the pirates' haul is not counted");

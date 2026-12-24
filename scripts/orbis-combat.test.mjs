@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 await import("../mini-sim/assets/js/ship-core.js");
-const { createOrbis, FLEET } = await import("../mini-sim/first-planet/src/game/sphere/orbis.ts");
+const { createOrbis, FLEET, ORBIS } = await import("../mini-sim/first-planet/src/game/sphere/orbis.ts");
 
 const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
@@ -25,7 +25,7 @@ function lineUp(game, tower, { away = 30, height = 10, offDeg = 4 } = {}) {
   const n = norm(tower.at);
   // A point on the great circle towards the tower, `away` metres back along the ground.
   const side = norm(cross(n, { x: 0.3, y: 0.2, z: 0.9 }));
-  const back = turn(n, side, away / 140);
+  const back = turn(n, side, away / ORBIS.radius);
   ship.hold = height;
   ship.position = game.state.ground(back, height);
   ship.up = norm(ship.position);

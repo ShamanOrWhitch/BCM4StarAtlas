@@ -8,7 +8,7 @@ import { useInputKind } from "./use-input-kind";
 import { TouchPad, useTouchDevice } from "./touch-pad";
 import { requestPandaControls } from "@/game/island/control-hints";
 import { orbisHints, hintSuffix, orbisIntroContext } from "@/game/sphere/control-hints";
-import { CAPTAIN, CASTLE_TIERS, FLEET, LOOT_NAMES, SPELLS, SPELL_ORDER, createOrbis, type FleetId, type LootKind, type SpellId, type OrbitState } from "@/game/sphere/orbis";
+import { CAPTAIN, CASTLE_TIERS, FLEET, LOOT_NAMES, SPELLS, SPELL_ORDER, createOrbis, type FleetId, type LootKind, type SpellId, type OrbitState, type Orbis } from "@/game/sphere/orbis";
 import { registerPlanetPresence } from "@/game/net-presence";
 import { createOrbisScene } from "@/game/sphere/sphere-scene";
 import { createSupaflexView } from "@/game/supaflex/view";
@@ -43,6 +43,7 @@ type Hud = {
   note: string;
   village: { name: string; ask: string } | null;
   patrolThreat: boolean;
+  guide: ReturnType<Orbis["guide"]>;
   ship: string;
   /** SupaFlex: the hack in progress, or whether a tower is near enough to hack. */
   hack: ({ waveEnabled: boolean } & Pick<WaveState, "waveTimer" | "waveTarget" | "waveRooms" | "waveResult" | "wavePending" | "wavePaused"> & { stage: number; title: string; cores: number; need: number; state: string; side: number; room: number; rooms: number; got: number; roomNeed: number; cause: string | null; disks: number; power: number; stuck: boolean; deadlock: boolean }) | null;
@@ -330,6 +331,7 @@ export function SphereWorld({
           castle: s.castle,
           towers: s.towers.filter((t) => t.hp > 0 && !t.captured).length,
           own: s.towers.filter((t) => t.captured).length,
+          guide: game.guide(),
           shield: game.shieldUp(),
           fortressOpen: s.fortress.open,
           haulers: {
@@ -517,6 +519,10 @@ export function SphereWorld({
             {touchFlight && <button type="button" data-orbis-touch-cast className="mt-1 min-h-9 w-full rounded bg-sky-700 font-semibold" onClick={()=>touchSpell()}>Применить заклинание</button>}
             {hud.shieldFor > 0 ? <div className="mt-1 text-xs text-sky-200">Щит: {hud.shieldFor.toFixed(1)} с</div> : null}
           </div>
+          {hud.guide.length ? <div className={`${panel} ${touchFlight?"!px-2 !py-1 text-xs":"absolute left-1/2 top-4 -translate-x-1/2 text-xs"} pointer-events-none flex gap-3`} data-orbis-guide>
+            {hud.guide.map((m) => <span key={m.id} data-orbis-mark={m.id} className={`whitespace-nowrap ${m.id==="enemy"?"text-rose-300":m.id==="village"?"text-amber-200":"text-sky-200"}`}>
+              <span aria-hidden="true" className="inline-block font-bold" style={{transform:`rotate(${m.turn}deg)`}}>↑</span> {m.name} {m.metres} м</span>)}
+          </div> : null}
           {hud.patrolThreat && <div className={`${panel} ${touchFlight?"!px-2 !py-1 text-xs":"absolute top-20 left-1/2 -translate-x-1/2 text-sm"} !text-amber-200`} data-orbis-patrol-warning>⚠ Пиратский патруль рядом</div>}
           {hud.note ? <div className={`${panel} ${touchFlight?"!px-2 !py-1 text-xs":"absolute bottom-20 left-1/2 -translate-x-1/2 text-sm"}`}>{hud.note}</div> : null}
           {hud.hackable ? (

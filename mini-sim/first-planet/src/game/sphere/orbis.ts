@@ -56,8 +56,11 @@ function shipCore(): ShipCore {
 export type LootKind = "board" | "crate" | "barrel" | "backpack";
 export const LOOT_NAMES: Record<LootKind, string> = { board: "доски", crate: "ящик", barrel: "бочка", backpack: "рюкзак" };
 
+/** The planet was 140 m in radius until 0.17.670; colony saves made then carry no radius. */
+const OLD_RADIUS = 140;
 export const ORBIS = {
-  radius: 140, homeRange: 14, pickRange: 4, pickClear: 5.5, towerRange: 48, boltSpeed: 46, boltLife: 1.3,
+  // Owner 24.12.2026: "с большим миром". Twice the radius, four times the ground; the hills grow with it (orbisHeight).
+  radius: 280, homeRange: 14, pickRange: 4, pickClear: 5.5, towerRange: 48, boltSpeed: 46, boltLife: 1.3,
   // BUG-056: a tower is hit along its whole height — shaft, red crown and the pirate gunship over it (0…14 m),
   // and the shot is laid on a target that stands within a narrow cone ahead of the nose, whatever the height.
   towerTop: 14, towerRadius: 3.2, fortressTop: 14, fortressRadius: 7, aimCone: 9,
@@ -117,7 +120,7 @@ export function orbisHeight(n: Vec) {
   const ridge=3.4*Math.pow(Math.max(0,1-Math.abs(fold)),3);
   const basin=2.6*Math.pow(Math.max(0,Math.cos(z*5.4-y*3.7+x*2.1)),3);
   const detail=.45*Math.sin(x*24+z*15)*Math.cos(y*18-z*12);
-  const relief=Math.max(.15,broad+ridge-basin+detail);
+  const relief=Math.max(.15,broad+ridge-basin+detail)*ORBIS.radius/OLD_RADIUS; // same slopes on the bigger planet
   const pole=Math.min(1,Math.max(0,(Math.abs(y)-.9)/.06));
   return relief*(1-pole)+1.2*pole;
 }
@@ -285,6 +288,9 @@ export const SPELL = {
 };
 export type Orb = { spell: SpellId; at: Vec; taken: boolean };
 
+/** Where a ship starts, by the home base. */
+const BERTH = norm({ x: 8.4 / ORBIS.radius, y: 1, z: 14 / ORBIS.radius });
+
 export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
   const core = shipCore();
   const world = core.sphereWorld({ radius: ORBIS.radius, height: orbisHeight });
@@ -409,7 +415,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     o.candidate=candidate;
     o.stage="descent";
     o.elapsed=0;
-    state.ship=core.create("hover",{position:ground(candidate.n,ORBIT_ALTITUDE),forward:tangent(candidate.n),up:candidate.n,nose:true,ceiling:FLEET_CEILING,tune:{speed:make.speed}});
+    state.ship=core.create("atmosphere",{position:ground(candidate.n,ORBIT_ALTITUDE),forward:tangent(candidate.n),up:candidate.n,nose:true,ceiling:FLEET_CEILING,tune:{speed:make.speed}});
     state.ship.hold=ORBIT_LANDING_CLEARANCE;
     state.fleetId=make.id;
     state.hp=make.hp;
@@ -420,8 +426,9 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     if(state.orbit || state.arrivalShip)return;
     const make = FLEET.find((f) => f.id === id) ?? FLEET[0];
     const returningCargo=state.ship?[]:state.hold;
-    const start = ground(norm({ x: 0.06, y: 1, z: 0.1 }), 3.2);
-    state.ship = core.create("hover", { position: start, forward: { x: 0, y: 0, z: 1 }, nose: true, ceiling: FLEET_CEILING, tune: { speed: make.speed } });
+    const start = ground(BERTH, 3.2);
+    state.ship = core.create("atmosphere", { position: start, forward: { x: 0, y: 0, z: 1 }, nose: true, ceiling: FLEET_CEILING, tune: { speed: make.speed } });
+    state.ship.hold = ORBIT_LANDING_CLEARANCE;
     state.fleetId = make.id;
     state.hp = make.hp;
     state.hold = returningCargo;
@@ -447,7 +454,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     state.landing = null;
     state.hack = null;
     const make = activeMake();
-    const n = norm({ x: 0.06, y: 1, z: 0.1 });
+    const n = BERTH;
     state.ship = core.create("atmosphere", { position: ground(n, ARRIVAL_CLEARANCE), forward: tangent(n), up: n, nose: true, tune: { speed: make.speed } });
     state.ship.hold = ARRIVAL_CLEARANCE;
     state.hp = make.hp;
@@ -455,6 +462,26 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     state.phase = "fly";
     say("Вход в атмосферу Орбиса.", 3);
     return true;
+  }
+
+  /** What to fly to on the big sphere: the base, the nearest pirate tower (or the fortress without its shield), the nearest
+   * village in need. turn: degrees from the nose, right is +; metres along the ground. */
+  function guide() {
+    const ship = state.ship;
+    if (!ship || state.phase !== "fly") return [];
+    const u = norm(ship.position), f = ship.forward;
+    const side = { x: f.y * u.z - f.z * u.y, y: f.z * u.x - f.x * u.z, z: f.x * u.y - f.y * u.x };
+    const mark = (id: "home" | "enemy" | "village", name: string, n: Vec) => ({
+      id, name, metres: Math.round(arcLength(u, n)), turn: Math.round((Math.atan2(dot(n, side), dot(n, f)) * 180) / Math.PI),
+    });
+    const near = <T extends { n: Vec }>(all: T[]) => all.slice().sort((a, b) => arcLength(u, a.n) - arcLength(u, b.n))[0];
+    const marks = [mark("home", "База", HOME)];
+    const tower = near(state.towers.filter((t) => t.hp > 0 && !t.captured));
+    if (tower) marks.push(mark("enemy", "Башня", tower.n));
+    else if (!state.fortress.open) marks.push(mark("enemy", "Крепость", FORTRESS));
+    const village = near(VILLAGES.filter((_, i) => !state.villages[i].rewarded));
+    if (village) marks.push(mark("village", village.name, village.n));
+    return marks;
   }
 
   const shieldUp = () => state.towers.some((t) => t.hp > 0 && !t.captured);
@@ -591,9 +618,9 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
 
   function spill(at: Vec, count: number, ours = false) {
     const kinds: LootKind[] = ["board", "crate", "barrel", "backpack"];
-    const n0 = norm(at);
+    const n0 = norm(at), spread = 8.4 / ORBIS.radius; // metres over the ground
     for (let i = 0; i < count; i++) {
-      const jitter = norm({ x: n0.x + (rand() - 0.5) * 0.06, y: n0.y + (rand() - 0.5) * 0.06, z: n0.z + (rand() - 0.5) * 0.06 });
+      const jitter = norm({ x: n0.x + (rand() - 0.5) * spread, y: n0.y + (rand() - 0.5) * spread, z: n0.z + (rand() - 0.5) * spread });
       state.drops.push({ kind: kinds[Math.floor(rand() * kinds.length)], at: ground(jitter, 0.4), taken: false, ours });
     }
   }
@@ -602,7 +629,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
   function exportColony() {
     const drops = state.drops.filter(d=>!d.taken);
     return JSON.parse(JSON.stringify({
-      version:1, seed:worldSeed, castle:state.castle, materials:state.materials,
+      version:1, radius:ORBIS.radius, seed:worldSeed, castle:state.castle, materials:state.materials,
       towers:state.towers.map(t=>({hp:t.hp,cool:Math.max(0,t.cool),captured:!!t.captured,level:t.level??0,yieldCool:t.yieldCool??HACK.yieldEvery})),
       fortress:state.fortress, villages:state.villages, stolen:state.stolen,rival:state.rival,
       patrols:state.patrols,
@@ -613,7 +640,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
   function importColony(value: unknown): boolean {
     if(!value||typeof value!=="object")return false;
     const v=JSON.parse(JSON.stringify(value)) as {
-      version:number;seed:number;castle:number;materials:typeof state.materials;
+      version:number;radius?:number;seed:number;castle:number;materials:typeof state.materials;
       towers:Array<Pick<Tower,"hp"|"captured"|"level"|"yieldCool">&{cool?:number}>;
       patrols?:Patrol[];
       fortress:typeof state.fortress;villages:typeof state.villages;stolen:number;rival?:typeof state.rival;
@@ -624,6 +651,13 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     const vec=(p:Vec)=>!!p&&[p.x,p.y,p.z].every(Number.isFinite);
     const kinds=Object.keys(LOOT_NAMES) as LootKind[];
     const loot=(k:unknown)=>kinds.includes(k as LootKind);
+    // A colony saved on the smaller planet keeps every direction; its things are stood on the ground of this one.
+    if(v.radius===undefined&&Array.isArray(v.drops)&&Array.isArray(v.orbs)&&Array.isArray(v.haulers)){
+      for(const d of v.drops)if(d&&vec(d.at))d.at=ground(d.at,.4);
+      for(const o of v.orbs)if(o&&vec(o.at))o.at=ground(o.at,1.2);
+      for(const h of v.haulers)if(h&&vec(h.n))h.at=ground(h.n,HAULER.lift);
+      if(Array.isArray(v.patrols))for(const p of v.patrols)if(p&&vec(p.n))p.at=ground(p.n,PATROL.altitude);
+    }else if(v.radius!==ORBIS.radius)return false;
     // Older saves omit patrols. A new snapshot must retain the exact guard
     // identities, including destroyed guards, and cannot invent a new base.
     if(v.patrols!==undefined&&(!Array.isArray(v.patrols)||v.patrols.length!==state.patrols.length||
@@ -896,7 +930,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
   }
   function dropOrb(at: Vec) {
     const n0 = norm(at);
-    const n = norm({ x: n0.x + (rand() - 0.5) * 0.04, y: n0.y + (rand() - 0.5) * 0.04, z: n0.z + (rand() - 0.5) * 0.04 });
+    const n = norm({ x: n0.x + (rand() - 0.5) * (5.6 / ORBIS.radius), y: n0.y + (rand() - 0.5) * (5.6 / ORBIS.radius), z: n0.z + (rand() - 0.5) * (5.6 / ORBIS.radius) });
     state.orbs.push({ spell: SPELL_ORDER[Math.floor(rand() * SPELL_ORDER.length)], at: ground(n, 1.2), taken: false });
   }
 
@@ -1186,8 +1220,8 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
       const side={x:n.y*axis.z-n.z*axis.y,y:n.z*axis.x-n.x*axis.z,z:n.x*axis.y-n.y*axis.x};
       state.hold.forEach((kind,i)=>{
         const a=i*2*Math.PI/state.hold.length;
-        const at=ground({x:n.x+.025*(axis.x*Math.cos(a)+side.x*Math.sin(a)),
-          y:n.y+.025*(axis.y*Math.cos(a)+side.y*Math.sin(a)),z:n.z+.025*(axis.z*Math.cos(a)+side.z*Math.sin(a))},.4);
+        const at=ground({x:n.x+3.5/ORBIS.radius*(axis.x*Math.cos(a)+side.x*Math.sin(a)),
+          y:n.y+3.5/ORBIS.radius*(axis.y*Math.cos(a)+side.y*Math.sin(a)),z:n.z+3.5/ORBIS.radius*(axis.z*Math.cos(a)+side.z*Math.sin(a))},.4);
         state.drops.push({kind,at,taken:false,ours:false});
       });
     }
@@ -1255,7 +1289,7 @@ export function createOrbis(seed = 1, mode: "single" | "multi" = "single") {
     return null;
   }
 
-  return { state, step, exportColony, importColony, takeShip, enterAtmosphere, activeMake, openOrbit, selectOrbitPoint, rotateOrbit, cancelOrbit, confirmOrbit, canBuild, villageNear, villageOperational, villagePending, shieldUp, hackable, startHack, hackMove, hackRestart, hackResetBoard, leaveHack, setHackPaused, dismissHackWave, castSpell, chooseSpell };
+  return { state, step, exportColony, importColony, guide, takeShip, enterAtmosphere, activeMake, openOrbit, selectOrbitPoint, rotateOrbit, cancelOrbit, confirmOrbit, canBuild, villageNear, villageOperational, villagePending, shieldUp, hackable, startHack, hackMove, hackRestart, hackResetBoard, leaveHack, setHackPaused, dismissHackWave, castSpell, chooseSpell };
 }
 
 export type Orbis = ReturnType<typeof createOrbis>;

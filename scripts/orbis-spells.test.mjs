@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 await import("../mini-sim/assets/js/ship-core.js");
-const { createOrbis, TOWER_HP } = await import("../mini-sim/first-planet/src/game/sphere/orbis.ts");
+const { createOrbis, TOWER_HP, ORBIS } = await import("../mini-sim/first-planet/src/game/sphere/orbis.ts");
 
 const norm = (a) => { const l = Math.hypot(a.x, a.y, a.z) || 1; return { x: a.x / l, y: a.y / l, z: a.z / l }; };
 const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
@@ -21,7 +21,7 @@ function placeBy(game, target, back, height = 3.2, turn = 0) {
   const n = norm(target);
   const ref = { x: 0, y: 1, z: 0 };
   const t = norm({ x: ref.x - n.x * dot(ref, n), y: ref.y - n.y * dot(ref, n), z: ref.z - n.z * dot(ref, n) });
-  const a = back / 140;
+  const a = back / ORBIS.radius;
   const m = norm({ x: n.x * Math.cos(a) + t.x * Math.sin(a), y: n.y * Math.cos(a) + t.y * Math.sin(a), z: n.z * Math.cos(a) + t.z * Math.sin(a) });
   const p = s.ground(m, height);
   const up = norm(p);

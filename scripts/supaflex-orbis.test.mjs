@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 await import("../mini-sim/assets/js/ship-core.js");
-const { createOrbis } = await import("../mini-sim/first-planet/src/game/sphere/orbis.ts");
+const { createOrbis, ORBIS } = await import("../mini-sim/first-planet/src/game/sphere/orbis.ts");
 const { levelFor, TOWER_LEVELS } = await import("../mini-sim/first-planet/src/game/supaflex/levels.ts");
 const { readFileSync } = await import("node:fs");
 
@@ -19,7 +19,7 @@ function byTower(game, i, off = 9) {
   const t = game.state.towers[i];
   const n = norm(t.at);
   const side = norm({ x: n.y, y: -n.x + 0.3, z: n.z * 0.2 + 0.5 });
-  const dir = norm({ x: n.x + side.x * (off / 140), y: n.y + side.y * (off / 140), z: n.z + side.z * (off / 140) });
+  const dir = norm({ x: n.x + side.x * (off / ORBIS.radius), y: n.y + side.y * (off / ORBIS.radius), z: n.z + side.z * (off / ORBIS.radius) });
   game.state.ship.hold = 3;
   game.state.ship.position = game.state.ground(dir, 3);
   game.state.ship.velocity = { x: 0, y: 0, z: 0 };

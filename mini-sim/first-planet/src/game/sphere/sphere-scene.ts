@@ -40,8 +40,8 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x1b2440);
-  scene.fog = new THREE.Fog(0x1b2440, 120, 420);
-  const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 900);
+  scene.fog = new THREE.Fog(0x1b2440, 160, 560);
+  const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 1800);
   scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x3a2c1e, 0.9));
   const sun = new THREE.DirectionalLight(0xfff0d8, 1.25);
   sun.position.set(260, 320, 180);
@@ -63,7 +63,7 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
   };
 
   // The planet: an icosphere displaced by the hills, coloured by height and latitude.
-  const planetGeo = keepG(new THREE.SphereGeometry(R, 144, 88)); // indexed shared vertices, no duplicated triangle corners
+  const planetGeo = keepG(new THREE.SphereGeometry(R, 200, 120)); // indexed shared vertices, no duplicated triangle corners
   const pos = planetGeo.attributes.position as THREE.BufferAttribute;
   const colors: number[] = [];
   const c = new THREE.Color(), low=new THREE.Color(0x344f59), high=new THREE.Color(0xbb9b71), bandColor=new THREE.Color(0x8d6850);
@@ -76,7 +76,7 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
     if (Math.abs(n.y) > 0.93) c.setHex(0x9a958a);
     else {
       const band=.5+.5*Math.sin(n.y*21+n.x*3+n.z*2);
-      c.copy(low).lerp(high,Math.max(0,Math.min(1,h/8)));
+      c.copy(low).lerp(high,Math.max(0,Math.min(1,h/16)));
       c.lerp(bandColor,band*.22);
     }
     colors.push(c.r, c.g, c.b);
@@ -548,7 +548,7 @@ export function createOrbisScene(canvas: HTMLCanvasElement, game: Orbis) {
       // camera aims far ahead, so the ship sits in the lower third and the way ahead stays visible.
       const hull=game.activeMake().length;
       const chaseBack=Math.max(15,hull*1.9), chaseUp=Math.max(7,hull*0.95);
-      // Owner 19.12 (live): high over the small planet (R 140, arrival 60 m) the ground lies ~45° below the
+      // Owner 19.12 (live): high over the small planet (R 140 then, arrival 60 m) the ground lies ~45° below the
       // nose line, so aiming along the nose showed only sky. Aim at the ground ahead of the ship instead.
       const ahead=p.clone().addScaledVector(f,Math.max(40,hull*4));
       const aheadN=ahead.clone().normalize();
