@@ -75,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.681",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.682",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -91,14 +91,14 @@
       welcome: "Корабль готов. Оператор будет подсказывать только важное.",
       controlsKeyboard: "ПК: клавиатура + мышь. WASD — полёт, Space/C — вверх/вниз, V — Warp, Enter — меню и язык.",
       controlsTouch: "Телефон: наклон летает. TILT ещё раз сбрасывает калибровку. Музыкальный экран чинится тапом.",
-      controlsGamepad: "Геймпад: левый стик — движение, правый — обзор, A / RT — лазер, ↑ / LT — вверх / вниз, L3 — пересесть / портал, Y — Warp, Back — заново, Start — меню.",
+      controlsGamepad: "Геймпад: левый стик — движение, правый — обзор, A / RT — лазер, ↑ / LT — вверх / вниз, LB / RB — крен, L3 — пересесть / портал, R3 — трюм, X — экран крупно, Y — Warp, Back — заново, Start — меню.",
       operator: "ОПЕРАТОР"
     },
     en: {
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.681",
+      title: "SPACE LABYRINTH — 0.17.682",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -114,7 +114,7 @@
       welcome: "Ship systems are ready. The operator will only interrupt with useful information.",
       controlsKeyboard: "PC: keyboard + mouse. WASD to fly, Space/C up/down, V for Warp, Enter for menu/language.",
       controlsTouch: "Phone: tilt to fly. Tap TILT again to reset calibration. Tap a music screen to fix it.",
-      controlsGamepad: "Gamepad: left stick moves, right stick looks, A / RT fire, D-pad up / LT rise / descend, L3 swaps craft / portal, Y opens Warp, Back restarts, Start opens the menu.",
+      controlsGamepad: "Gamepad: left stick moves, right stick looks, A / RT fire, D-pad up / LT rise / descend, LB / RB roll, L3 swaps craft / portal, R3 opens the hold, X enlarges the screen, Y opens Warp, Back restarts, Start opens the menu.",
       operator: "OPERATOR"
     }
   };
@@ -409,12 +409,12 @@
       dance: {"ru":{"controlsKeyboard":"Танец: W — топрок, пробел — 99, Q — фриз, E — передать ход, R — выход.","controlsGamepad":"Танец: стик вверх — топрок, A — 99, LB — фриз, X — передать ход, B — выход.","controlsTouch":"Танец: «Топрок», «99», «Фриз», «Ход» — передать ход, «Выход»."},"en":{"controlsKeyboard":"Dance: W toprock, Space 99, Q freeze, E pass turn, R exit.","controlsGamepad":"Dance: stick up toprock, A 99, LB freeze, X pass turn, B exit.","controlsTouch":"Dance: Toprock, 99, Freeze, Turn passes, Exit."}},
       race: {"ru":{"controlsKeyboard":"Гонка: WASD — газ, тормоз и руль, Shift — дрифт, Z — ручник, E — предмет, V — камера, Esc — пауза.","controlsGamepad":"Гонка: стик — руль, RT — газ, LT — тормоз, A/RB — дрифт, B — ручник, X — предмет, Y — камера, Start — пауза.","controlsTouch":"Гонка: экранный стик — руль, «Газ», «Тормоз», «Дрифт», «Предмет». TILT — наклоны."},"en":{"controlsKeyboard":"Race: WASD throttle, brake and steer; Shift drift, Z handbrake, E item, V camera, Esc pause.","controlsGamepad":"Race: stick steers, RT throttle, LT brake, A/RB drift, B handbrake, X item, Y camera, Start pause.","controlsTouch":"Race: onscreen stick steers; Gas, Brake, Drift, Item. TILT enables tilt steering."}},
       ring: {
-        ru: {controlsKeyboard:"Ring: A/D — бег; ↑/↓ — вертикаль в астральных полях; Space/W — прыжок; в фиолетовом поле держи — джетпак летит, пока жмёшь, и тратит топливо; E — дверь; R — этаж; Q — лазер; Shift/C — рывок.",controlsTouch:"Ring: ◀ ▶ — бег, ↑ ↓ — вертикаль; ПРЫЖОК — прыжок, держи — джетпак; ЭТАЖ — сменить этаж; ДВЕРЬ — пройти; ЛАЗЕР — выстрел; РЫВОК — ускорение.",controlsGamepad:"Ring: стик — бег/вертикаль; A — прыжок, держи — джетпак; X — дверь; LB — этаж; Y — лазер; B — рывок."},
-        en: {controlsKeyboard:"Ring: A/D move; Up/Down steer in astral fields; Space/W jumps and pulses the jetpack in purple fields; E uses the door; R changes floor; Q fires; Shift/C dashes.",controlsTouch:"Ring: ◀ ▶ move, ↑ ↓ steer; JUMP jumps/pulses; FLOOR changes levels; DOOR enters; LASER fires; DASH dodges.",controlsGamepad:"Ring: stick moves/steers; A jumps/pulses; X door; LB floor; Y fire; B dash."}
+        ru: {controlsKeyboard:"Ring: A/D — бег; ↑/↓ — вертикаль в астральных полях; Space/W — прыжок; в фиолетовом поле держи — джетпак летит, пока жмёшь, и тратит топливо; E — дверь; R — этаж; Q — лазер; Shift/C — рывок.",controlsTouch:"Ring: ◀ ▶ — бег, ↑ ↓ — вертикаль; ПРЫЖОК — прыжок, держи — джетпак; ЭТАЖ — сменить этаж; ДВЕРЬ — пройти; ЛАЗЕР — выстрел; РЫВОК — ускорение.",controlsGamepad:"Ring: стик — бег/вертикаль; A — прыжок, держи — джетпак; X — дверь; LB — этаж; Y — лазер; RB — перезарядка; RT — удар; B — рывок."},
+        en: {controlsKeyboard:"Ring: A/D move; Up/Down steer in astral fields; Space/W jumps and pulses the jetpack in purple fields; E uses the door; R changes floor; Q fires; Shift/C dashes.",controlsTouch:"Ring: ◀ ▶ move, ↑ ↓ steer; JUMP jumps/pulses; FLOOR changes levels; DOOR enters; LASER fires; DASH dodges.",controlsGamepad:"Ring: stick moves/steers; A jumps/pulses; X door; LB floor; Y fire; RB reload; RT melee; B dash."}
       },
       hull: {
-        ru: {controlsKeyboard:"Трюм: A/D — идти, X — занять или отпустить пост (штурвал, радар, орудие, щиты), F у детали — чинить (тратит toolkits), E — насос и огнетушитель, Space у орудия — огонь, R у стойки — боезапас.",controlsTouch:"Трюм: ◀ ▶ — идти, ⌖ — занять пост, ✚ у детали — чинить, ◐ — насос, ● — огонь. Тащи Crew пальцем.",controlsGamepad:"Трюм: P1 у штурвала. LB — отпустить или занять пост. Стик — курс у штурвала, ходьба вне поста. A — ремонт, B — насос, X / RT — огонь, Y — перезарядка, R3 — вернуться в полёт."},
-        en: {controlsKeyboard:"Hold: A/D walk, X takes or leaves a post (helm, radar, gun, shields), F at a part repairs (spends toolkits), E pumps and puts out fire, Space at the gun fires, R at the rack reloads.",controlsTouch:"Hold: ◀ ▶ walk, ⌖ takes a post, ✚ at a part repairs, ◐ pumps, ● fires. Drag Crew with a finger.",controlsGamepad:"Hold: P1 starts at the helm. LB leaves or takes a post. Stick steers at the helm and walks away from posts. A repairs; B pumps; X / RT fires; Y reloads; R3 returns to flight."}
+        ru: {controlsKeyboard:"Трюм: A/D — идти, X — занять или отпустить пост (штурвал, радар, орудие, щиты), F у детали — чинить (тратит toolkits), E — насос и огнетушитель, Space у орудия — огонь, R у стойки — боезапас.",controlsTouch:"Трюм: ◀ ▶ — идти, ⌖ — занять пост, ✚ у детали — чинить, ◐ — насос, ● — огонь. Тащи Crew пальцем.",controlsGamepad:"Трюм: стик — ходьба, у штурвала — курс. X — занять или отпустить пост, A — ремонт, B — насос, RT — огонь, Y — перезарядка, R3 — выйти. Груз: A — взять или положить, LB — выбрать, RB — взять или положить рядом с поломкой."},
+        en: {controlsKeyboard:"Hold: A/D walk, X takes or leaves a post (helm, radar, gun, shields), F at a part repairs (spends toolkits), E pumps and puts out fire, Space at the gun fires, R at the rack reloads.",controlsTouch:"Hold: ◀ ▶ walk, ⌖ takes a post, ✚ at a part repairs, ◐ pumps, ● fires. Drag Crew with a finger.",controlsGamepad:"Hold: stick walks and steers at the helm. X takes or leaves a post; A repairs; B pumps; RT fires; Y reloads; R3 leaves. Cargo: A takes or drops, LB selects, RB takes or drops next to damage."}
       },
       tower: {
         ru: {
@@ -9132,7 +9132,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.681") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.682") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

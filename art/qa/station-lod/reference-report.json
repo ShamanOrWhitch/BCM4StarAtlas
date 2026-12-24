@@ -4,8 +4,8 @@
   "layout": "rows front-quarter, reverse-quarter, top; columns original near, LOD same scale, LOD distant",
   "ships": {
     "unibomba": {
-      "sourceBlob": "6d25023a7244acfabfed02392e2ec48531619829",
-      "lodBlob": "b5377408a55859e359a6ec6ddf2ac8cceebb0ce6",
+      "sourceBlob": "77f8f9b0c4863947b0740066e7321e9943279e12",
+      "lodBlob": "9928326df88c73210f0b0fb07c4a41584d3a9ad9",
       "triangles": [
         28874,
         2165
@@ -14,16 +14,16 @@
         {
           "view": 0,
           "close": {
-            "iou": 0.9619,
-            "missing": 0.0381,
-            "interiorMissing": 0.0039,
-            "meanRGBError": 8.48
+            "iou": 0.9607,
+            "missing": 0.0393,
+            "interiorMissing": 0.0046,
+            "meanRGBError": 8.71
           },
           "distance": {
-            "iou": 0.9606,
-            "missing": 0.0394,
+            "iou": 0.9589,
+            "missing": 0.0411,
             "interiorMissing": 0,
-            "meanRGBError": 8.34
+            "meanRGBError": 8.55
           }
         },
         {
@@ -32,28 +32,28 @@
             "iou": 0.9676,
             "missing": 0.0324,
             "interiorMissing": 0.0055,
-            "meanRGBError": 7.61
+            "meanRGBError": 7.68
           },
           "distance": {
             "iou": 0.9668,
             "missing": 0.0332,
             "interiorMissing": 0,
-            "meanRGBError": 7.82
+            "meanRGBError": 7.84
           }
         },
         {
           "view": 2,
           "close": {
-            "iou": 0.9609,
-            "missing": 0.0391,
+            "iou": 0.9601,
+            "missing": 0.0399,
             "interiorMissing": 0.0068,
-            "meanRGBError": 6.77
+            "meanRGBError": 6.91
           },
           "distance": {
-            "iou": 0.9587,
-            "missing": 0.0413,
+            "iou": 0.9579,
+            "missing": 0.0421,
             "interiorMissing": 0,
-            "meanRGBError": 6.7
+            "meanRGBError": 6.8
           }
         }
       ]

@@ -1,0 +1,101 @@
+// IDEA-151: what the screen says about a gamepad button is what the button does.
+// Every label is checked by pressing that button in the game's own input code, not by reading the code's text.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+const cut = (src, from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a + 1); assert.ok(a >= 0 && b > a, "not found: " + from); return src.slice(a, b); };
+const mini = read("mini-sim/assets/js/mini-sim.js"), hull = read("mini-sim/assets/js/hull-dive.js");
+const ring = read("mini-sim/assets/js/ring-platformer.js"), tower = read("mini-sim/tower/assets/js/tower.js");
+const INDEX = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, Back: 8, Start: 9, L3: 10, R3: 11 };
+const press = (...names) => ({ connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => { const on = names.some((n) => INDEX[n] === i); return { pressed: on, value: +on }; }) });
+
+const box = { window: {}, console, Promise, Map, Set, Math, Number, String, Array, Object };
+vm.runInNewContext(read("mini-sim/assets/js/crew-core.js"), box);
+const core = box.window.BCMCrewCore;
+const copy = (lang) => new Function("window", "interfaceLanguage", cut(mini, "  function phonePrimaryControls(", "  const CONTROL_INTRO_LEVELS") + ";return controlsCopy;")({ BCMInputDevice: { kind: "pad" } }, lang);
+
+/** "X — дверь; LB / RB — крен" -> { X: "дверь", LB: "крен", RB: "крен" } (Russian copy, the first meaning of a button). */
+function labels(text) {
+  const out = {};
+  for (const part of text.replace(/^[^:]+:/, "").split(/[;,.·]\s*/)) {
+    const m = /^(?:[^A-Za-z—]*?)((?:A|B|X|Y|LB|RB|LT|RT|Back|Start|L3|R3)(?:\s*\/\s*(?:A|B|X|Y|LB|RB|LT|RT|Back|Start|L3|R3))*)\s*—\s*(.+)$/.exec(part.trim());
+    if (m) for (const b of m[1].split("/")) out[b.trim()] ??= m[2].trim().toLowerCase();
+  }
+  return out;
+}
+/** Each label must have a known meaning, and the button must do it; every button that acts must be on the screen. */
+function check(name, shown, words, act, all = true) {
+  for (const [button, word] of Object.entries(shown)) {
+    const known = Object.keys(words).find((w) => word.includes(w));
+    assert.ok(known, `${name}: "${button} — ${word}" has no known action`);
+    assert.ok(act(button).includes(words[known]), `${name}: the screen says "${button} — ${word}", the button does [${act(button)}]`);
+  }
+  if (all) for (const button of Object.keys(INDEX)) for (const did of act(button)) if (Object.values(words).includes(did)) assert.ok(shown[button], `${name}: ${button} does "${did}", the screen is silent`);
+}
+const outputs = (controls) => (button) => {
+  controls.clear(); controls.gamepad(press()); controls.intent(); controls.gamepad(press(button));
+  const now = controls.intent();
+  return Object.keys(now).filter((k) => now[k] === true && k !== "gamepad");
+};
+
+test("the hold: X is the post, RT fires, as the screen says", () => {
+  for (const cargo of [true, false]) {
+    const readGamepad = new Function("sharedCargo", cut(hull, "    function readGamepad(gp) {", "    function playerInput(") + ";return readGamepad;")(cargo);
+    const act = (b) => Object.entries(readGamepad(press(b))).filter(([, v]) => v === true).map(([k]) => k);
+    const shown = labels(copy("ru")("hull").message.split("Груз:")[0]);
+    assert.deepEqual(Object.keys(shown).sort(), ["A", "B", "R3", "RT", "X", "Y"]);
+    delete shown.R3; // leaves the hold; it is read apart from the rest
+    check("hold", shown, { "пост": "helm", "ремонт": "repair", "насос": "pump", "огонь": "shoot", "перезарядка": "reload" }, act, cargo);
+  }
+  assert.match(copy("en")("hull").message, /X takes or leaves a post; A repairs; B pumps; RT fires; Y reloads; R3 leaves/);
+});
+
+test("the Ring: the help line and the menu name every button", () => {
+  const options = new Function("playerIndex", "return " + cut(ring, "{\n            playerIndex,\n            extraActions:", ")\n        : null);"))(0);
+  const act = outputs(core.createCrewControls(options));
+  const words = { "прыжок": "jump", "дверь": "activate", "этаж": "floor", "лазер": "fire", "перезарядка": "reloadEdge", "удар": "meleeEdge", "рывок": "dash" };
+  check("Ring help", labels(copy("ru")("ring").message), words, act);
+  check("Ring menu", labels(/Геймпад: ([^"]+)"/.exec(ring)[0].replace(/"$/, "")), words, act);
+  assert.match(copy("en")("ring").message, /RB reload; RT melee/);
+});
+
+test("the Tower: the help line and the menu", () => {
+  const options = new Function("playerIndex", "return " + cut(tower, "{\n          playerIndex,\n          replaceBindings:", ")\n      : null);"))(0);
+  const act = outputs(core.createCrewControls(options));
+  const words = { "прыжок": "jump", "действие": "activate", "новый спуск": "restartEdge" };
+  check("Tower help", labels(copy("ru")("tower").message), words, act);
+  check("Tower menu", labels(/menuGamepadHelp\.textContent = "(Геймпад: [^"]+)"/.exec(tower)[1]), words, act);
+});
+
+test("planets: walk, bike, dance, race and Orbis press the keys their help names", () => {
+  const act = (form) => (b) => [...core.padKeysFor(form, press(b))];
+  const line = (level) => labels(copy("ru")(level).message);
+  const some = (level, form, words) => { const shown = line(level); delete shown.Start; check(level, shown, words, act(form), false); };
+  some("island", "island", { "прыжок": "Space", "настроение": "KeyC", "взаимодействие": "KeyE", "сесть": "KeyF" });
+  some("bike", "island", { "полёт": "KeyT", "вверх": "Space", "вниз": "KeyQ", "форсаж": "ShiftLeft", "спешиться": "KeyF" });
+  some("dance", "island", { "99": "Space", "фриз": "KeyQ", "передать ход": "KeyE", "выход": "KeyX" });
+  const race = line("race"); delete race.Start;
+  assert.deepEqual(act("race")("A"), ["Space"]); assert.equal(race.A, "дрифт"); delete race.A; // Space and Shift both drift
+  check("race", race, { "газ": "KeyW", "тормоз": "KeyS", "дрифт": "ShiftLeft", "ручник": "KeyZ", "предмет": "KeyE", "камера": "KeyV" }, act("race"), false);
+  assert.match(copy("ru")("orbis").message, /A или RT — огонь, LT — вниз, B — взлом, RB — форсаж/);
+  assert.deepEqual(["A", "RT", "LT", "B", "RB"].map((b) => act("orbis")(b).join()), ["Space", "Space", "KeyF", "KeyX", "ShiftLeft"]);
+});
+
+test("flight: the settings line and the poll agree", () => {
+  const fly = new Function("pressed", `
+    const did = [], say = (x) => () => { did.push(x); return true; };
+    const pad = {index:-1, prev:[]}, running = true, tactics = {active:false,padBlocked:false}, dz = (x) => x;
+    const navigator = {getGamepads:() => [pressed]}, document = {getElementById:() => null}, root = {classList:{contains:() => false}};
+    const window = {BCMDeepSpaceWarpToggle:say("warp")};
+    const openDoor=say("door"),toggleCinemaFocus=say("screen"),tryTransferDock=say("swap"),tryPortal=say("portal"),pilotShot=say("fire"),toggleSettings=say("menu"),resetCurrentRoom=say("again");
+    ${cut(mini, "  function holdHasFlight() {", "  function tiltLook()")}
+    readPad(); if (pad.roll) did.push("roll"); if (pad.vert > 0) did.push("up"); if (pad.vert < 0) did.push("down"); return did;`);
+  const shown = labels(/controlsGamepad: "(Геймпад:[^"]+)"/.exec(mini)[1]);
+  assert.equal(shown.R3, "трюм"); delete shown.R3; // deep-space-warp.js polls R3
+  assert.match(read("mini-sim/assets/js/deep-space-warp.js"), /const down = !!pad\.buttons\?\.\[11\]\?\.pressed;[\s\S]{0,120}hullEntryPadWasDown/);
+  if (shown.LT) { assert.deepEqual(fly(press("LT")), ["down"]); delete shown.LT; } // "up / LT — up / down" is one label
+  check("flight", shown, { "лазер": "fire", "крен": "roll", "пересесть": "swap", "экран": "screen", "warp": "warp", "заново": "again", "меню": "menu" }, (b) => fly(press(b)));
+});
