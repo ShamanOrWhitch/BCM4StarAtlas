@@ -21,6 +21,10 @@
     rack:{width:1,height:1,scrap:2,seconds:4},
     turret_post:{width:2,height:2,scrap:8,seconds:16,powered:true}
   }).map(([type,def])=>[type,Object.freeze(def)])));
+  // Studying ore at a bench makes that bench refine faster: 8 s, then 7, 6 and 5. The sample is not spent.
+  const STUDY=Object.freeze({levels:3,seconds:20,saves:1});
+  const canStudy=type=>!!CATALOG[type]?.recipe?.input;
+  const cycleSeconds=site=>CATALOG[site.type].recipe.seconds-(site.study||0)*STUDY.saves;
   const bindings=new WeakMap();
   const validCell=c=>!!c&&Number.isSafeInteger(c.x)&&Number.isSafeInteger(c.y)&&c.x>=0&&c.y>=0;
   const key=c=>c.x+","+c.y;
@@ -109,10 +113,11 @@
       const def=Object.hasOwn(CATALOG,raw?.type)&&CATALOG[raw.type];
       if(!def||!validCell(raw.cell)||raw.id!=="build:"+raw.type+":"+key(raw.cell)||!canPlace(staged,[],raw.type,raw.cell)||
         !["blueprint","building","built"].includes(raw.status)||!Number.isFinite(raw.progress)||raw.progress<0||raw.progress>def.seconds||
-        (raw.status==="built")!==(raw.progress===def.seconds)||!Number.isSafeInteger(raw.harvestCount)||raw.harvestCount<0)throw new TypeError("Invalid saved blueprint");
+        (raw.status==="built")!==(raw.progress===def.seconds)||!Number.isSafeInteger(raw.harvestCount)||raw.harvestCount<0||
+        raw.study!==undefined&&(!canStudy(raw.type)||raw.status!=="built"||!Number.isSafeInteger(raw.study)||raw.study<1||raw.study>STUDY.levels))throw new TypeError("Invalid saved blueprint");
       const crop=raw.crop;
       if(crop!==null&&(raw.type!=="hydro_bed"||raw.status!=="built"||typeof crop?.seed!=="string"||!crop.seed.trim()||typeof crop.watered!=="boolean"||!Number.isFinite(crop.elapsed)||crop.elapsed<0||crop.elapsed>def.growSeconds||!crop.watered&&crop.elapsed!==0||(crop.nitrogen!==undefined&&(!Number.isFinite(crop.nitrogen)||crop.nitrogen<0))||(crop.carbon!==undefined&&(!Number.isFinite(crop.carbon)||crop.carbon<0))))throw new TypeError("Invalid saved crop");
-      staged.sites.push({id:raw.id,type:raw.type,cell:copy(raw.cell),cells:footprint(raw.type,raw.cell),progress:raw.progress,status:raw.status,crop:crop&&{...crop},harvestCount:raw.harvestCount});
+      staged.sites.push({id:raw.id,type:raw.type,cell:copy(raw.cell),cells:footprint(raw.type,raw.cell),progress:raw.progress,status:raw.status,crop:crop&&{...crop},harvestCount:raw.harvestCount,...(raw.study?{study:raw.study}:{})});
     }
     for(const site of staged.sites){grid.sites.push(site);bindings.set(site,{grid,items});}
     return grid.sites;
@@ -196,5 +201,13 @@
     if(!recipe.input&&recoverWater?.(recipe.quantity)!==true)return null;
     b.items.push(output);site.harvestCount=n;return output;
   }
-  return Object.freeze({CATALOG,canPlace,plan,placeBlueprint,restoreSites,isOccupied,workOn,plant,water,grow,harvest,manufacture});
+  // One finished study by a worker standing on the ore sample beside the bench.
+  function study(crew,site,item){
+    const b=live(site);
+    if(!b||!canStudy(site.type)||site.status!=="built"||(site.study||0)>=STUDY.levels||!crew||crew.moving||crew.carrying)return false;
+    if(!b.items.includes(item)||item.type!==CATALOG[site.type].recipe.input||item.carriedBy!==null||!same(crew.cell,item.cell)||
+      !site.cells.some(c=>adjacent(c,crew.cell)))return false;
+    site.study=(site.study||0)+1;return true;
+  }
+  return Object.freeze({STUDY,canStudy,cycleSeconds,study,CATALOG,canPlace,plan,placeBlueprint,restoreSites,isOccupied,workOn,plant,water,grow,harvest,manufacture});
 });

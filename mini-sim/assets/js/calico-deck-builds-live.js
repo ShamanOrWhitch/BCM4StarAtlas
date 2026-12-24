@@ -146,7 +146,7 @@
         if((occupied.length||approaching)&&s.progress+dt>=def.seconds){j.phase="clear-site";j.reason="clearance";return;}
         if(B.workOn(a,s,dt)){if(s.status==="built"){jobs.delete(a.id);onChange();}}return;
       }
-      if(j.kind==="manufacture"){
+      if(j.kind==="manufacture"||j.kind==="study"){
         const recipe=def.recipe;
         if(j.productId){
           const item=items.find(i=>i.id===j.productId);
@@ -179,8 +179,14 @@
         if(!input){j.phase="fetch-input";j.work=0;if(!source(a,recipe.input,s))j.reason="missing-ore";return;}
         if(!same(a.cell,input.cell)){j.phase="approach-workbench";orderWalk(a,D.walkCell(input.cell.x,input.cell.y),blocked);return;}
         if(!safeWork(a,s,j))return;
-        j.phase="manufacture";j.work=Math.min(recipe.seconds,j.work+dt);
-        if(j.work>=recipe.seconds){const output=B.manufacture(a,s,input);if(output){j.productId=output.id;onChange();transport.orderPickup(a,output);}else j.reason="supply-cell";}
+        if(j.kind==="study"){
+          j.phase="study";j.work=Math.min(B.STUDY.seconds,j.work+dt);
+          if(j.work>=B.STUDY.seconds&&B.study(a,s,input)){jobs.delete(a.id);onChange();}
+          return;
+        }
+        const seconds=B.cycleSeconds(s);
+        j.phase="manufacture";j.work=Math.min(seconds,j.work+dt);
+        if(j.work>=seconds){const output=B.manufacture(a,s,input);if(output){j.productId=output.id;onChange();transport.orderPickup(a,output);}else j.reason="supply-cell";}
         return;
       }
       // A single ordered crop cycle: plant, haul water, grow, harvest, haul food.
@@ -237,13 +243,16 @@
     const looseProduct=s=>items.some(i=>i.id.startsWith(s.id+":product:")&&i.carriedBy===null&&
       (inFootprint(s,i.cell)||D.walkCell(i.cell.x,i.cell.y)?.room!=="cargo")&&!grid.crew.some(b=>transport.task(b)?.item===i));
     // The condenser runs while the ship has less water than food and the room holds enough vapor;
-    // ore is spent at the bench only when a blueprint is short of scrap.
+    // ore is spent at the bench only when a blueprint is short of scrap. With nothing left to build,
+    // the ore is studied there instead (it is not spent) and the bench refines faster afterwards.
     function machineWork(s,recipe){
       if(looseProduct(s))return "manufacture";
       if(!recipe.input)return total("water")<total("food")&&cropPower()>0&&
         (damage()?.waterVapor?.(cropRoom(s))??0)+1e-10>=recipe.quantity?"manufacture":null;
-      return grid.sites.some(o=>o.status!=="built"&&scrapFor(o)<B.CATALOG[o.type].scrap)&&
-        floor(recipe.input).some(i=>!grid.crew.some(b=>transport.task(b)?.item===i))?"manufacture":null;
+      if(!floor(recipe.input).some(i=>!grid.crew.some(b=>transport.task(b)?.item===i)))return null;
+      const unbuilt=grid.sites.filter(o=>o.status!=="built");
+      if(unbuilt.some(o=>scrapFor(o)<B.CATALOG[o.type].scrap))return "manufacture";
+      return !unbuilt.length&&(s.study||0)<B.STUDY.levels?"study":null;
     }
     // What an idle Crew may do here now, or null. A bed is sown only while the ship has less food
     // than water and a spare unit stays for drinking; nobody stands beside a growing crop.
@@ -263,7 +272,7 @@
         if(!a||!eligible(a)){helpers.delete(id);continue;}
         const job=jobs.get(id);
         if(job?.kind==="crop"&&!a.moving&&!a.carrying&&!transport.task(a)&&(job.phase==="grow"||job.reason==="missing-water"))cancel(a);
-        if(job?.kind==="manufacture"&&!a.moving&&!a.carrying&&!transport.task(a)&&["missing-ore","missing-vapor","missing-power"].includes(job.reason))cancel(a);
+        if((job?.kind==="manufacture"||job?.kind==="study")&&!a.moving&&!a.carrying&&!transport.task(a)&&["missing-ore","missing-vapor","missing-power"].includes(job.reason))cancel(a);
         if(!free(a))continue;
         helpers.delete(id);
         if(!same(a.cell,home)&&!grid.crew.some(b=>b!==a&&same(b.cell,home)))orderWalk(a,D.walkCell(home.x,home.y),blocked);

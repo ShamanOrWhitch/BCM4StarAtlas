@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Owner 19.12 (H4): a blueprint lacks scrap -> idle Crew works ore at the bench, then the rack is built. No orders.
+// Owner 19.12 (H4): a blueprint lacks scrap -> idle Crew works ore at the bench, then the rack is built;
+// with nothing left to build, the spare ore is studied at the bench. No orders.
 // BCM_QA_DEVICE=phone runs the same at 375x812.
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
@@ -38,7 +39,7 @@ try{
     const bench=put("workbench");bench.status="built";bench.progress=B.CATALOG.workbench.seconds;
     const rack=put("rack");
     const cell=D.WALK_CELLS.find(c=>c.room==="cargo"&&!c.door&&!C.fixedBlocked(c)&&!taken(c)&&!data.items.some(i=>i.cell?.x===c.x&&i.cell?.y===c.y));
-    data.items.push(I.createItem({id:"qa-ore",type:"ore",quantity:1,cell}));data.sites=[bench,rack];
+    data.items.push(I.createItem({id:"qa-ore",type:"ore",quantity:2,cell}));data.sites=[bench,rack];
     return {physical,data,hero:q.selected[0],rack:rack.id,bench:bench.id};
   });
   await context.addInitScript(({physical,data})=>{if(window===window.top)localStorage.setItem(physical,JSON.stringify(data));},seed);
@@ -52,9 +53,13 @@ try{
   mark("ore worked");
   await page.waitForFunction(id=>window.BCMCalicoLivingQA().sites.find(s=>s.id===id).status==="built",seed.rack,{timeout:180000});
   mark("rack built");
+  await page.waitForFunction(id=>window.BCMCalicoLivingQA().sites.find(s=>s.id===id).study===1,seed.bench,{timeout:180000});
+  assert.equal(await page.evaluate(id=>window.BCMCalicoLivingQA().sites.find(s=>s.id===id).harvestCount,seed.bench),1,"studying makes no scrap");
+  mark("ore studied");
   await page.screenshot({path:out+"/done.png"});
   const {lines,ids}=await page.evaluate(()=>({lines:window.__statusLines,ids:window.BCMCalicoLivingQA().actors.map(a=>a.id)}));
   assert.ok(lines.some(l=>/груз доставлен/.test(l)),"a delivery is reported: "+lines.join(" | "));
+  assert.ok(lines.some(l=>/исследует руду/.test(l)),"the study is reported: "+lines.join(" | "));
   assert.deepEqual(lines.filter(l=>ids.some(id=>l.startsWith(id+" "))),[],"status names the crew member");
   console.log(lines.join("\n"));
   assert.deepEqual(errors,[]);

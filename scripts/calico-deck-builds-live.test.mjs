@@ -481,6 +481,7 @@ test("H4: an idle Crew works ore into scrap only while a blueprint is short of i
   const bench=built(f,"workbench",D.walkCell(7,11)),only=c=>c!==a;
   const run=(n,done=()=>false)=>{for(let i=0;i<n&&!done();i++){f.step();l.assist(1/30,only);}return done();};
   keep(items,"scrap",0);items.push(I.createItem({id:"h4-ore",type:"ore",quantity:2,cell:{x:6,y:17}}));const ore=t.stock().ore;assert.ok(ore>=2);
+  bench.study=B.STUDY.levels; // nothing left to study: see the study test
   run(1200);assert.equal(t.stock().ore,ore,"ore is kept while nothing needs scrap");assert.equal(l.siteJob(bench),null);
   const rack=B.placeBlueprint(grid,items,"rack",D.WALK_CELLS.find(c=>c.room==="medbay"&&B.canPlace(grid,items,"rack",c)&&!actors.some(p=>p.cell.x===c.x&&p.cell.y===c.y)));assert.ok(rack);
   assert.ok(run(14400,()=>rack.status==="built"),"ore became scrap and the rack was finished");
@@ -541,4 +542,25 @@ test("H4: the watch walks back to the console, but not under a player, an order 
   for(const c of crates)items.splice(items.indexOf(c),1);
   assert.equal(run(1800,true),1,"sent exactly once");
   assert.ok(near(pilot.cell,station)&&!pilot.moving);assert.equal(D.walkCell(pilot.cell.x,pilot.cell.y).room,"bridge");
+});
+test("H4: with nothing to build an idle Crew studies ore; the bench gets faster, the ore stays, the save keeps it",()=>{
+  const f=fixture(),{a,actors,items,l,t,grid}=f,bench=built(f,"workbench",D.walkCell(7,11)),helper=actors[1],home={x:helper.cell.x,y:helper.cell.y};
+  const run=(n,done=()=>false)=>{for(let i=0;i<n&&!done();i++){f.step();l.assist(1/30,c=>c!==a);}return done();};
+  keep(items,"ore",0);run(1200);assert.equal(l.siteJob(bench),null,"no ore: nobody is sent");
+  items.push(I.createItem({id:"study-ore",type:"ore",quantity:1,cell:{x:6,y:17}}));
+  const before=t.stock();assert.equal(B.cycleSeconds(bench),8);
+  assert.ok(run(9000,()=>l.job(helper)?.phase==="study"));assert.equal(bench.study,undefined,"not before the work is done");
+  assert.ok(run(20000,()=>bench.study===3),"three studies");assert.equal(B.cycleSeconds(bench),5);assert.deepEqual(t.stock(),before);
+  run(2400);assert.equal(bench.study,3);assert.equal(l.siteJob(bench),null);assert.deepEqual({x:helper.cell.x,y:helper.cell.y},home,"the helper walks back");
+  const saved=JSON.parse(JSON.stringify({items,sites:grid.sites})),r=fixture(saved);assert.equal(r.grid.sites[0].study,3);
+  for(const study of [0,4,1.5,"3"])assert.throws(()=>fixture({items:saved.items,sites:[{...saved.sites[0],study}]}));
+  const plain=structuredClone(saved.sites[0]);delete plain.study;assert.equal(B.cycleSeconds(fixture({items:saved.items,sites:[plain]}).grid.sites[0]),8,"older saves still load");
+  assert.ok(l.activate(a,bench));let worked=0;f.until(()=>!l.job(a),()=>{if(l.job(a)?.phase==="manufacture")worked++;});
+  assert.ok(worked<=5*30+2,"a studied bench needs five seconds: "+worked/30);assert.equal(t.stock().ore,before.ore-1);
+});
+test("H4: the player's order at the bench replaces a study",()=>{
+  const f=fixture(),{a,actors,items,l}=f,bench=built(f,"workbench",D.walkCell(7,11)),helper=actors[1];
+  keep(items,"ore",0);items.push(I.createItem({id:"order-ore",type:"ore",quantity:1,cell:{x:6,y:17}}));
+  for(let i=0;i<9000&&l.job(helper)?.phase!=="study";i++){f.step();l.assist(1/30,c=>c!==a);}
+  assert.equal(l.job(helper)?.phase,"study");assert.ok(l.activate(a,bench));assert.equal(l.job(helper),null);assert.equal(l.job(a).kind,"manufacture");assert.equal(bench.study,undefined);
 });
