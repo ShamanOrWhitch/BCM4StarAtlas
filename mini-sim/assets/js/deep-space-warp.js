@@ -886,6 +886,7 @@
           '<div class="bcm-warp-grid" data-warp-grid hidden aria-label="Соседние клетки вокруг ONI"></div>' +
           '<div class="bcm-warp-sector-list" data-warp-sectors></div>' +
           '<form class="bcm-warp-manual" data-warp-manual><label>Доп. тестовая клетка <span>X</span><input name="x" type="number" step="1" value="-39" inputmode="numeric"></label><label><span>Y</span><input name="y" type="number" step="1" value="30" inputmode="numeric"></label><button type="submit">ВЫБРАТЬ</button></form>' +
+          '<div class="bcm-warp-pad-hint" data-warp-key-hint>КЛАВИАТУРА · стрелки / WASD — сектор · Enter — START WARP · Esc — отмена · колесо над картой — масштаб</div>' +
           '<div class="bcm-warp-pad-hint" data-warp-pad-hint>ГЕЙМПАД · стик / крестовина — сектор на карте · A — START WARP · B — отмена · LB / RB — другие кнопки</div>' +
           '<p class="bcm-warp-footnote" data-warp-footnote></p>' +
         '</div>' +
@@ -942,6 +943,7 @@
     let galaxyMapPoints = [];
     let galaxyCurrentPoint = null;
     let mapBrowse = false;
+    let galaxyWheelAt = -Infinity;
     const selectedElement = overlay.querySelector("[data-warp-selected]");
     // Existing SAGE snapshot points reused from src/data/sage-plane.ts.
     // These are reference stars, not fabricated sector coordinates.
@@ -2101,12 +2103,29 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     });
     listElement?.addEventListener("pointerleave", clearMenuDestinationPreview);
 
-    galaxyMap?.addEventListener("keydown", (event) => {
-      if ((event.code === "Enter" || event.code === "Space") && state.target) {
-        event.preventDefault();
-        startButton.focus({ preventScroll: true });
-      }
-    });
+    // The wheel over the map zooms it. At the last step the page scrolls on, so the list stays reachable.
+    galaxyMap?.addEventListener("wheel", (event) => {
+      if (event.ctrlKey || !event.deltaY) return;
+      const last = event.deltaY < 0 ? GALAXY_MAP_ZOOM_LEVELS.length - 1 : 0;
+      if (GALAXY_MAP_ZOOM_LEVELS.indexOf(galaxyMapZoom) === last) return;
+      event.preventDefault();
+      if (event.timeStamp - galaxyWheelAt < 120) return;
+      galaxyWheelAt = event.timeStamp;
+      setGalaxyMapZoom(event.deltaY < 0 ? "in" : "out");
+    }, { passive: false });
+
+    // Enter / Space: with a sector already chosen, the same key on the map or on that sector starts the jump.
+    function launchFromKey(active) {
+      if (!state.target) return false;
+      const onChosen = active === galaxyMap || active === overlay || active === document.body ||
+        !!(active && active.dataset && active.dataset.sectorId && active.dataset.sectorId === state.target.id);
+      if (!onChosen) return false;
+      if (startButton.disabled) selectedElement.textContent = "НЕ ХВАТАЕТ ТОПЛИВА · " + sectorText(state.target) + " · " + warpFuelNote(state.target);
+      else startButton.click();
+      return true;
+    }
+    const MAP_KEY_STEPS = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
+      KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] };
 
     function selectTarget(sector) {
       setWarpDestination(sector);
@@ -2122,25 +2141,6 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       // не врёт, а объясняет, сколько нужно.
       startButton.disabled = !warpFuelEnough(sector);
       renderGalaxyMap();
-    }
-
-    function visibleMapChoices() {
-      return [...mapView.querySelectorAll("button:not([disabled]), input:not([disabled]), select:not([disabled])")].filter((node) => {
-        if (node.closest("[hidden]")) return false;
-        const rect = node.getBoundingClientRect();
-        const style = window.getComputedStyle(node);
-        return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden";
-      });
-    }
-
-    function focusMapChoice(step) {
-      const choices = visibleMapChoices();
-      if (!choices.length) { overlay.focus({ preventScroll: true }); return; }
-      let index = choices.indexOf(document.activeElement);
-      if (index < 0) index = 0;
-      else if (step) index = (index + step + choices.length) % choices.length;
-      choices[index].focus({ preventScroll: true });
-      if (choices[index].scrollIntoView) choices[index].scrollIntoView({ block: "nearest" });
     }
 
     // BUG-039 / BUG-025: the gamepad picks a sector on the map, not a button in the list. The stick
@@ -2255,6 +2255,9 @@ function warpSectorPlanetCard(core, x, y, jumps) {
     }
 
     function openMap() {
+      // BUG-084: the sector browser hides START WARP by its is-map-only class. Warp opened over it kept
+      // the class, and there was no start button on the screen.
+      if (mapBrowse || overlay.classList.contains("is-map-only")) hideMapBrowse();
       // Ревизия 35: карта доступна из ЛЮБОЙ локации — в полёте, в астероиде,
       // на станции. Раньше при активном лабиринте вход в меню был запрещён,
       // и «мост перед уровнем» оказывался заперт внутри уровня.
@@ -7288,27 +7291,22 @@ return axialRoll + swayRoll + ahead * 0.12 +
       document.addEventListener("keydown", (event) => {
         if (overlay.hidden||overlay.inert) return;
         if (state.mode === "map") {
-          if (["ArrowDown", "ArrowRight"].includes(event.code)) {
+          const typing = document.activeElement && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName || "");
+          const step = MAP_KEY_STEPS[event.code];
+          // Arrows and WASD pick the sector lying that way, as the gamepad stick does; Tab walks the buttons.
+          if (step && !event.ctrlKey && !event.altKey && !event.metaKey && !(typing && event.code.startsWith("Key"))) {
             event.preventDefault(); event.stopImmediatePropagation();
-            focusMapChoice(1);
-            return;
-          }
-          if (["ArrowUp", "ArrowLeft"].includes(event.code)) {
-            event.preventDefault(); event.stopImmediatePropagation();
-            focusMapChoice(-1);
+            padStepTarget(step[0], step[1]);
             return;
           }
           if (event.code === "Enter" || event.code === "Space") {
             const active = document.activeElement;
             if (active && active.closest && active.closest("[data-warp-manual]") && event.code === "Enter") return;
+            if (event.repeat) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+            if (launchFromKey(active)) { event.preventDefault(); event.stopImmediatePropagation(); return; }
             if (active && active.matches && active.matches("button:not([disabled])")) {
               event.preventDefault(); event.stopImmediatePropagation();
               active.click();
-              return;
-            }
-            if (active === galaxyMap && state.target) {
-              event.preventDefault(); event.stopImmediatePropagation();
-              startButton.focus({ preventScroll: true });
               return;
             }
           }

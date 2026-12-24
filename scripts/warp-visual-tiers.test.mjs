@@ -235,8 +235,8 @@ test("Warp draws a real 2D SAGE coordinate plane and a separate sector-location 
   assert.match(warp, /renderGalaxyMap\(\);\s*focusInitialMapChoice\(\)/);
   assert.match(warp, /engine\.releaseFlightPointerLock\(\)/);
   assert.match(warp, /function focusInitialMapChoice\(\)/);
-  assert.match(warp, /focusMapChoice\(1\)/);
-  assert.match(warp, /focusMapChoice\(-1\)/);
+  assert.match(warp, /const step = MAP_KEY_STEPS\[event\.code\]/);
+  assert.match(warp, /padStepTarget\(step\[0\], step\[1\]\)/);
   assert.match(css, /bcm-warp-galaxy-map-tools/);
   assert.match(css, /data-warp-map-zoom-level/);
 });

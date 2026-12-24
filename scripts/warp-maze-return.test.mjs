@@ -198,8 +198,8 @@ test("Warp opens with a free pointer and keyboard focus, without requiring Escap
   assert.match(openBody, /renderGalaxyMap\(\)/);
   assert.match(openBody, /focusInitialMapChoice\(\)/);
   const handlers = section(warp, "function bindWarpInput()", "launchButton.addEventListener");
-  assert.match(handlers, /focusMapChoice\(1\)/);
-  assert.match(handlers, /focusMapChoice\(-1\)/);
+  assert.match(handlers, /const step = MAP_KEY_STEPS\[event\.code\]/);
+  assert.match(handlers, /padStepTarget\(step\[0\], step\[1\]\)/);
   assert.match(handlers, /active\.click\(\)/);
   assert.match(warp, /function renderGalaxyMap\(\)/);
   assert.match(warp, /data-warp-galaxy-map/);

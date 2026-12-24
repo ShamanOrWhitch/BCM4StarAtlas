@@ -155,6 +155,7 @@ export function createHarness(options = {}) {
     getSpeedMode: () => "cruise", setSpeedMode() {}
   };
 
+  const documentListeners = {};
   const document = {
     body: makeElement("body", ev), documentElement: makeElement("html", ev), head: makeElement("head", ev),
     hidden: false, readyState: "complete",
@@ -169,7 +170,8 @@ export function createHarness(options = {}) {
     createElement(tag) { return makeElement(tag, ev); },
     createElementNS(ns, tag) { return makeElement(tag, ev); },
     createTextNode(t) { return { textContent: t }; },
-    addEventListener() {}, removeEventListener() {}
+    activeElement: null,
+    addEventListener(type, fn) { (documentListeners[type] = documentListeners[type] || []).push(fn); }, removeEventListener() {}
   };
   root.querySelector = (sel) => (sel === ".bcm-mini-sim-status" ? status : ev.query(sel, root));
 
@@ -221,7 +223,7 @@ export function createHarness(options = {}) {
     navigator: { hardwareConcurrency: 8, userAgent: "node", maxTouchPoints: 0 },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     Audio: function () { return { play: () => Promise.resolve(), pause() {}, addEventListener() {}, currentTime: 0, readyState: 4, muted: false }; },
-    HTMLElement: function () {}, HTMLCanvasElement: function () {},
+    CSS: { escape: String }, HTMLElement: function () {}, HTMLCanvasElement: function () {},
     addEventListener() {}, removeEventListener() {},
     location: { href: "https://walkingyog.com/bcm4sa/", search: "", hash: "" },
     screen: { orientation: { angle: 0 } },
@@ -299,6 +301,14 @@ export function createHarness(options = {}) {
     seen,
     get clock() { return clock; },
     openMap() { sandbox.BCMDeepSpaceWarpToggle(); },
+    // A key as the page sees it: every document listener until one stops it.
+    key(code, active = null, extra = {}) {
+      document.activeElement = active;
+      let stopped = false;
+      const event = { code, key: code, repeat: false, target: active, ...extra, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() { stopped = true; } };
+      for (const fn of documentListeners.keydown || []) { fn(event); if (stopped) break; }
+      return stopped;
+    },
     start() { ev.query("[data-warp-start]", null).click(); },
     retry() { ev.query("[data-tube-retry]", null).click(); },
     mode() { return sandbox.BCMDeepSpaceWarpGetRouteState().mode; },

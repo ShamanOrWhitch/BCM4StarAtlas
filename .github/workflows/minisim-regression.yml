@@ -112,6 +112,7 @@ jobs:
               scripts/galia-fleet-and-tower-crew.test.mjs
               scripts/ring-panels.test.mjs
               scripts/ring-stuck.test.mjs
+              scripts/hold-gases.test.mjs
               scripts/calico-repair-return.test.mjs
               scripts/ring-boss-arena-mechanics.test.mjs
               scripts/first-planet-cache-bust.test.mjs

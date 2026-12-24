@@ -1174,7 +1174,7 @@
   color: #fff;
 }
 .bcm-mini-sim .bcm-warp-actions button:disabled {
-  opacity: .34;
+  opacity: .62;
   cursor: not-allowed;
 }
 .bcm-mini-sim .bcm-warp-actions .bcm-warp-secondary {
