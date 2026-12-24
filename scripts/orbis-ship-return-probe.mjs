@@ -161,6 +161,32 @@ try {
     assert.ok(!tiltOff.yaw && !tiltOff.lift, "tilt keeps flying after it is turned off");
   }
 
+  if (!PHONE) {
+    // O1: mouse and keys as in space. A click captures the mouse, a move turns and climbs, the left button fires, D slips.
+    await page.evaluate(() => {
+      const game = window.__BCM_ORBIS_QA__.game, step = game.step;
+      game.step = (dt, next) => { window.__qaIntent = { ...next }; return step(dt, next); };
+    });
+    const intent = async () => { await page.waitForTimeout(500); return page.evaluate(() => window.__qaIntent); };
+    await page.mouse.move(480, 300);
+    await page.mouse.click(480, 300);
+    const captured = await page.waitForFunction(() => document.pointerLockElement?.closest('[data-bcm-planet="orbis"]'), null, { timeout: 10000 }).then(() => true, () => false);
+    await page.mouse.move(680, 200, { steps: 8 });
+    const looked = await intent();
+    await page.mouse.down(); const shot1 = await intent();
+    await page.mouse.up(); const ceased = await intent();
+    await page.keyboard.down("KeyD"); const slip = await intent();
+    await page.keyboard.up("KeyD");
+    await page.screenshot(shot("01d-mouse-flight.png"));
+    await page.evaluate(() => document.exitPointerLock());
+    await page.waitForFunction(() => !document.pointerLockElement);
+    console.log("[orbis-return] mouse", JSON.stringify({ captured, looked, shot1, ceased, slip }));
+    assert.ok(captured, "a click on the planet does not capture the mouse");
+    assert.ok(looked.yaw > 0.05 && looked.lift > 0.05 && !looked.fire, "mouse right and up must turn right and climb");
+    assert.ok(shot1.fire && !ceased.fire, "the left button must fire only while held");
+    assert.equal(slip.strafe, 1, "D must slip right");
+  }
+
   await page.evaluate(() => { window.__qaSamePage = true; });
   const hullGlb = !RELOAD ? null : page.waitForResponse((r) => decodeURI(new URL(r.url()).pathname).endsWith("/" + arrival.arrivalShip.file) && r.ok(), { timeout: 120000 });
   const reloaded = !RELOAD ? null : page.waitForEvent("load", { timeout: 120000 });

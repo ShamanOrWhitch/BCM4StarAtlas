@@ -150,6 +150,7 @@ jobs:
               scripts/supaflex-items-glb.test.mjs
               scripts/orbis-takeoff.test.mjs
               scripts/orbis-tilt.test.mjs
+              scripts/orbis-mouse.test.mjs
               scripts/ship-wrecks.test.mjs
               scripts/planet-earthlike.test.mjs
               scripts/planet-akenat.test.mjs

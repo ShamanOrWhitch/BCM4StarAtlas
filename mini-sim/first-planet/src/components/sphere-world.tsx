@@ -3,6 +3,7 @@ import { activeKeys, bindKeyboard, clearTouchInput, readTouchStick } from "@/gam
 import { bindGamepad } from "@/game/gamepad";
 import { flightIntent } from "@/game/sphere/flight-intent";
 import { createFlightTilt, TILT_LABEL, type TiltStatus } from "@/game/sphere/flight-tilt";
+import { createFlightMouse } from "@/game/sphere/flight-mouse";
 import { useInputKind } from "./use-input-kind";
 import { TouchPad, useTouchDevice } from "./touch-pad";
 import { requestPandaControls } from "@/game/island/control-hints";
@@ -18,7 +19,7 @@ import { createDeadlockMonitor, createStepper, rebaseStepper, padDir, hackPadEdg
 
 /**
  * Orbis — the sphere planet (IDEA-033). The captain's briefing, then the flight over the whole
- * planet on the one ship core: W/S thrust, A/D turn, R/F height, Space fire, Shift boost; spells: G (pad D-pad up)
+ * planet on the one ship core: W/S thrust, A/D slip, the mouse or Q/E turn, the mouse or R/F height, Space or the left button fire, Shift boost; spells: G (pad D-pad up)
  * casts, Z / C (D-pad left / right) choose, 1–4 choose at once.
  */
 type Hud = {
@@ -139,6 +140,7 @@ export function SphereWorld({
     orbitViewRef.current=view;
     (window as unknown as { __BCM_ORBIS_QA__?: unknown }).__BCM_ORBIS_QA__ = { game, orbitStats:view.orbitStats };
     const unbindKeys = bindKeyboard(window);
+    const mouse = createFlightMouse(canvas, () => liveRef.current && !document.hidden && game.state.phase === "fly" && !!game.state.ship && !game.state.orbit && !game.state.hack);
     const unbindPad = bindGamepad(window, () => game.state.phase === "fly" && !game.state.orbit && !game.state.hack ? "orbis" : "island");
     // SupaFlex draws with Orbis's own renderer (one WebGL context).
     const board = createSupaflexView(view.renderer);
@@ -196,6 +198,7 @@ export function SphereWorld({
       if(!sameContext)fireBlocked=padFire;
       if(!padFire)fireBlocked=false;
       previousContext=context;
+      if (context!=="fly" || !liveRef.current || document.hidden) mouse.release();
       const dir: Dir = padDir(wavePad) ?? (has("ArrowUp", "KeyW") ? "U" : has("ArrowDown", "KeyS") ? "D" : has("ArrowLeft", "KeyA") ? "L" : has("ArrowRight", "KeyD") ? "R" : "W");
       const currentRoom = hack?.board.rooms?.at ?? 0;
       const canStep = !!hack && clockActive && hack.board.state === "play";
@@ -307,7 +310,7 @@ export function SphereWorld({
       SPELL_ORDER.forEach((id, i) => { if (pressed(`Digit${i + 1}`)) game.chooseSpell(id); });
       }
       wasDown = new Set(k);
-      if (context==="fly" && !game.state.hack && liveRef.current && !document.hidden && !takeoffInput && !takeoffArmed.current) game.step(dt, flightIntent(k, wavePad, !fireBlocked && padFire, readTouchStick(), tiltRef.current?.read()));
+      if (context==="fly" && !game.state.hack && liveRef.current && !document.hidden && !takeoffInput && !takeoffArmed.current) game.step(dt, flightIntent(k, wavePad, !fireBlocked && padFire, readTouchStick(), tiltRef.current?.read(), mouse.read(dt)));
       view.frame(now);
       }
       if (!readySent) { readySent = true; onReady?.(); }
@@ -354,6 +357,7 @@ export function SphereWorld({
       cancelAnimationFrame(frame);
       document.removeEventListener("visibilitychange",resetHackClock);
       unbindKeys();
+      mouse.dispose();
       unbindPad();
       board.dispose();
       orbitViewRef.current=null;
@@ -529,7 +533,7 @@ export function SphereWorld({
           {touchFlight && <div data-orbis-touch-flight className="shrink-0">
             <TouchPad inline stick={{up:"KeyW",down:"KeyS",left:"KeyA",right:"KeyD"}} analog
               buttons={[{code:"Space",label:"Огонь",primary:true},{code:"KeyR",label:"Вверх"},{code:"KeyF",label:"Вниз"}]}
-              extras={[{code:"ShiftLeft",label:"Форсаж"},{code:"KeyQ",label:"Сдвиг ←"},{code:"KeyE",label:"Сдвиг →"}]}
+              extras={[{code:"ShiftLeft",label:"Форсаж"},{code:"KeyA",label:"Сдвиг ←"},{code:"KeyD",label:"Сдвиг →"}]}
               tilt={tiltStatus==="on"} tiltLabel={TILT_LABEL[tiltStatus]} onTilt={toggleTilt}/>
           </div>}
           </div>

@@ -396,7 +396,7 @@ test("Orbis flight Panda and touch dock enter only a real flight, not briefing, 
  assert.match(sphere,/if \(flightActive\) requestPandaControls\("orbis"\)/);
  assert.match(sphere,/touchFlight && <div data-orbis-touch-flight/);
  assert.match(sphere,/data-orbis-touch-flight[\s\S]*?<TouchPad inline stick=\{\{up:"KeyW",down:"KeyS",left:"KeyA",right:"KeyD"\}\}/);
- for(const code of ["Space","KeyR","KeyF","ShiftLeft","KeyQ","KeyE"]) assert.ok(sphere.slice(sphere.indexOf("data-orbis-touch-flight")).includes('code:"'+code+'"'));
+ for(const code of ["Space","KeyR","KeyF","ShiftLeft","KeyA","KeyD"]) assert.ok(sphere.slice(sphere.indexOf("data-orbis-touch-flight")).includes('code:"'+code+'"'));
  assert.match(sphere,/data-orbis-touch-cast[\s\S]*?onClick=\{\(\)=>touchSpell\(\)\}/);
  assert.match(sphere,/if\(!g \|\| document.hidden \|\| !orbisIntroContext/);
  assert.doesNotMatch(hints,/для полёта нужен геймпад/i);

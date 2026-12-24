@@ -171,7 +171,7 @@ test("Orbis sticks keep their strength: half a push is slower than a full one, w
   assert.equal(fly([0, 0, 0, 0], none, [6]).lift, -1, "LT still goes down");
   assert.equal(fly([0, 0, 0, 0], none, [5]).boost, 1);
   assert.equal(fly([0, 0, 0, 0], none, [12]).thrust, 0, "the d-pad stays with the spells");
-  const keyboard = flightIntent(new Set(["KeyS", "KeyA", "KeyE", "KeyR", "Space"]), null, false);
+  const keyboard = flightIntent(new Set(["KeyS", "KeyQ", "KeyD", "KeyR", "Space"]), null, false);
   assert.deepEqual({ ...keyboard }, { thrust: -.6, yaw: -1, lift: 1, strafe: 1, boost: 0, fire: true });
 });
 

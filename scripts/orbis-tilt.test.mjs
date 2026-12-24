@@ -85,6 +85,6 @@ test("off, refused, no sensor, and a turned screen", async (t) => {
 
 test("the phone's flight pad has the TILT button and the flight reads it", () => {
   const world = read("first-planet/src/components/sphere-world.tsx");
-  assert.match(world, /game\.step\(dt, flightIntent\([^\n]*tiltRef\.current\?\.read\(\)\)\)/);
+  assert.match(world, /game\.step\(dt, flightIntent\([^\n]*tiltRef\.current\?\.read\(\), mouse\.read\(dt\)\)\)/);
   assert.match(world.slice(world.indexOf("data-orbis-touch-flight className")), /onTilt=\{toggleTilt\}/);
 });
