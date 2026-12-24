@@ -1153,7 +1153,8 @@
     /** What the hold needs to open over the flight. The pilot stays at the helm; the hero is the player's own Crew if they are not the pilot. */
     async function cockpitEntry({slot=0,padIndex=null,companion=false}={}){
       cockpitReady??=prepareCockpit().catch(error=>{console.warn("Calico cockpit hold",error);return false;}).finally(()=>{cockpitReady=null;});
-      if(!await cockpitReady||visible)return null;
+      // A deck left a moment ago is only parked: it is off the screen and lends its Crew and cargo.
+      if(!await cockpitReady||(visible&&!parked))return null;
       const damage=window.BCMCalicoVoyageHost?.damage(session.shipId),selection=window.BCMMiniCrewSelection,roster=session.roster();
       const able=a=>roster[a.index]?.post!=="pilot"&&!damage?.crewSurvival?.(a.id)?.incapacitated&&!damage?.isCrewSurvivalClaimed?.(a.id);
       const own=selection?.shipId===session.shipId&&Array.isArray(selection.players)?selection.players[slot]?.shipSeat:null;

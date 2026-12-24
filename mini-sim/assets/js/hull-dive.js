@@ -1393,7 +1393,7 @@
           if(closed)return;
           const body=src.clone(true),box=new THREE.Box3().setFromObject(body),size=box.getSize(new THREE.Vector3()),mid=box.getCenter(new THREE.Vector3());
           body.position.set(-mid.x,-box.min.y,-mid.z);
-          if(lit)window.BCMCrewCore?.paintCrewModel?.(body);
+          if(lit)window.BCMCrewCore?.paintCrewModel?.(body,false,.75);
           const g=new THREE.Group();g.add(body);g.name=name;
           g.scale.setScalar(height?height/Math.max(.001,size.y):scale);
           g.position.set(Math.max(-6.2,Math.min(6.2,x)),floor,z);
@@ -1782,7 +1782,7 @@
           body.position.set(-mid.x,-box.min.y,-mid.z);
           const turn=new THREE.Group(),pivot=new THREE.Group();turn.add(body);pivot.add(turn);
           pivot.scale.setScalar(1.42*(heroModel.height||1.78)/1.78/size.y);pivot.name="hold-hero-model";
-          window.BCMCrewCore?.paintCrewModel?.(body);
+          window.BCMCrewCore?.paintCrewModel?.(body,false,.75);
           body.traverse(o=>{if(o.isMesh&&o.material&&!o.geometry.attributes.color){o.material=o.material.clone();if(o.material.emissive){o.material.emissive.copy(o.material.color||new THREE.Color(0xffffff)).multiplyScalar(.3);if(o.material.map)o.material.emissiveMap=o.material.map;}o.renderOrder=21;}});
           const joints=[];
           for(const side of ["L","R"])for(const kind of ["thigh","shin","foot","upper_arm","forearm","hand"]){const node=body.getObjectByName(kind+"_"+side);if(node)joints.push({node,kind,side,rest:node.rotation.x});}

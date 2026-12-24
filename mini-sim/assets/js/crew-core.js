@@ -1116,7 +1116,7 @@
    * environment map skin, cloth and armour all turn into the same dark statue (owner 24.12.2026: "текстуры … так и не были
    * подсоединены ни к персонажам"). Cloth and skin are not metal; the authored colours are dark, so they are lifted.
    */
-  function paintCrewModel(root, srgbOutput) {
+  function paintCrewModel(root, srgbOutput, lift = 1.7) {
     root.traverse(function (o) {
       if (!o.isMesh || !o.geometry?.attributes?.color || !o.material) return;
       // The colours are authored for the eye. A renderer that writes sRGB brightens them once more: the Crew came out white.
@@ -1130,7 +1130,7 @@
       const paint = function (source) {
         const m = source.clone();
         m.vertexColors = true; m.metalness = 0; m.roughness = 0.78;
-        m.color?.setScalar(1.7); m.emissive?.setScalar(0);
+        m.color?.setScalar(lift); m.emissive?.setScalar(0);
         return m;
       };
       o.material = Array.isArray(o.material) ? o.material.map(paint) : paint(o.material);
