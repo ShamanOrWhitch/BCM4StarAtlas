@@ -218,6 +218,7 @@ jobs:
               scripts/hold-closes.test.mjs
               scripts/open-sector-sky.test.mjs
               scripts/tower-jump.test.mjs
+              scripts/tower-ledge.test.mjs
           - group: runtime-5
             files: >-
               scripts/calico-voyage-host.test.mjs

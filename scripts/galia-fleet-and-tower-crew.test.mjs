@@ -86,7 +86,8 @@ test("BUG-017: without pointer lock the mouse still turns the ship while the but
       getElementById: id => id === overlay ? {} : null,
       addEventListener: (type, fn) => { if (type === "mousemove") listener = fn; },
     };
-    vm.runInContext(handler, vm.createContext({
+    const holdSource = mini.slice(mini.indexOf("  function holdHasFlight() {"), mini.indexOf("  function readPad() {"));
+    vm.runInContext(holdSource + handler, vm.createContext({
       canvas, ship, document, window: {}, running, externalPause, transitionBusy,
       settings: { open: settingsOpen }, tactics:{active:tactical}, pointerLocked: locked,
       pointerLockBlocked: blocked, pointerFallbackArmed: armed,

@@ -605,8 +605,9 @@
       limb.position.set(p.x, p.y, p.z);
       const limbHeight = part.height * height * pose.scaleY;
       const grip = pose.grip;
+      // A round wall (Tower) measures the edge along the wall and returns that coordinate as p.along.
       // Both hands reach for the edge (IDEA-152). crewGripPose caps the stretch of the far arm.
-      const contact = isArm && grip && (!grip.pulling || grip.progress < 0.47) ? crewGripPose(grip.edgeX-p.x, grip.top-p.y, limbHeight) : null;
+      const contact = isArm && grip && (!grip.pulling || grip.progress < 0.47) ? crewGripPose(grip.edgeX-(Number.isFinite(p.along) ? p.along : p.x), grip.top-p.y, limbHeight) : null;
       limb.scale.set(part.width * width * pose.scaleX, contact ? contact.length : limbHeight, 1);
       limb.material.rotation = contact ? contact.angle : isArm && aim ? aim * (k === lead ? 1.3 : 1.05) : part.rotation+bodyRotation;
       if (isArm && limb.center) limb.center.set(part.pivotX, 1);

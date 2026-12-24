@@ -2963,6 +2963,100 @@
       p.liftRide = state;
     }
 
+    // IDEA-152: hands on the edge of a slab. The grab and the pull-up are crew-core's (the same as in Ring);
+    // Tower only unrolls its round wall into a flat side view: x = angle * wall radius, y = feet height.
+    const ledgeFeet = 0.12;     // the drawn feet are this much below p.y
+    const ledgeTop = 0.6;       // the walking surface above a slab's centre
+    const ledgeSeam = 0.1;      // neighbouring slabs almost touch: a seam between them is not an edge
+    const ledgeFallMax = 14;    // a faster fall tears the hands off
+    function towerLedgePlatform(p, cell) {
+      if (tower.cells.get(cell.level + ":" + cell.sector) !== cell) return null;
+      const mesh = tower.meshByCell?.get(cell) || platformMeshes.find((m) => m.userData.cell === cell);
+      const angle = mesh ? Math.atan2(mesh.position.x, mesh.position.z) : cell.sector * sectorWidth();
+      const wall = mesh ? Math.hypot(mesh.position.x, mesh.position.z) : radius + 1.2;
+      // A slab that went into the wall, or too far from it, is out of reach (as in surfaceCandidates).
+      if (wall + 0.65 < playerWallRadius - 0.08 || Math.abs(p.radial - wall - 0.65) > 0.88) return null;
+      const width = cell.surface === "rock" ? rockPlatformWidth : platformWidth;
+      const at = (p.angle + angleDelta(angle, p.angle)) * playerWallRadius;
+      const half = Math.atan2(width / 2, wall) * playerWallRadius + ledgeSeam;
+      return { cell, y: (mesh ? mesh.position.y : cellWorldY(cell)) + ledgeTop, minX: at - half, maxX: at + half };
+    }
+    function towerLedgePlatforms(p) {
+      const level = Math.round((p.y + (tower.levels - 1) * tower.stepY) / tower.stepY);
+      const sector = Math.round(p.angle / sectorWidth());
+      const list = [];
+      for (let l = level - 1; l <= level + 1; l++) for (let d = -2; d <= 2; d++) {
+        const cell = tower.cells.get(l + ":" + wrapSector(sector + d, tower.sectors));
+        const platform = cell && towerLedgePlatform(p, cell);
+        if (platform) list.push(platform);
+      }
+      return list;
+    }
+    // Hands never pull the pilot onto a slab that sends them back to the start.
+    function towerLedgeSafe(cell) {
+      return cell.surface !== "lava" && cell.liftHazard !== "lava" && cell.object !== "dangerbox" && cell.object !== "fire";
+    }
+    // Returns true while the ledge owns the pilot's movement in this frame.
+    function stepTowerLedge(index, c, dt, fromAngle) {
+      const p = players[index], core = window.BCMCrewCore;
+      p.ledgeRegrab = Math.max(0, (p.ledgeRegrab || 0) - dt);
+      const release = () => { p.hang = null; p.ledgeRegrab = 0.3; return false; };
+      if (!core?.crewLedgeStep || !core.crewFindLedge) return p.hang ? release() : false;
+      const knocked = p.knockUntil && performance.now() < p.knockUntil;
+      // A bird, a reset, a door or a new tower moved the pilot: the grip is over, their position stays.
+      if (p.hang && (knocked || p.vy !== 0 || p.angle !== p.hang.atAngle || p.y !== p.hang.atY)) return release();
+      if (!p.hang && (knocked || p.vy < -ledgeFallMax)) return false;
+      let turn = Number(c.moveX) || 0;
+      if (index === 0) {
+        const tilt = towerTiltTurn();
+        if (Math.abs(tilt) > Math.abs(turn)) turn = tilt;
+      }
+      const dir = Math.abs(turn) < 0.25 ? 0 : turn > 0 ? 1 : -1;
+      const moveY = Number(c.moveY) || 0;
+      let cell = p.hang?.cell || null;
+      let hang = p.hang || null;
+      if (hang) {
+        // The slab may be a moving lift: the edge under the hands moves with it.
+        const slab = towerLedgePlatform(p, cell);
+        if (!slab) { release(); p.fallStartY = p.y; p.maxFallSpeed = 0; return false; }
+        hang = { ...hang, top: slab.y, edgeX: hang.dir > 0 ? slab.minX + ledgeSeam : slab.maxX - ledgeSeam };
+      } else if (!dir) return false;
+      const grip = (angle) => core.crewLedgeStep(
+        { x: angle * playerWallRadius, y: p.y - ledgeFeet, vy: p.vy, facing: dir, grounded: false,
+          hang, regrab: p.ledgeRegrab,
+          // The Tower figure is 2.15 high where Ring draws 1.8, so the arms are longer by the same factor.
+          bodyScale: (core.crewSize?.(playerCrewProfiles[index]?.species) || 1) * 2.15 / 1.8 },
+        { jumpEdge: !!c.jumpEdge, dir, climb: moveY < -0.5, drop: moveY > 0.5 },
+        (x, footY, way, scale) => {
+          const slabs = towerLedgePlatforms(p);
+          const found = core.crewFindLedge(slabs, x - way * 0.5 * scale, footY, way, scale);
+          if (!found) return null;
+          cell = slabs.find((s) => s.y === found.top && (way > 0 ? s.minX : s.maxX) === found.edgeX).cell;
+          return towerLedgeSafe(cell) ? { top: found.top, edgeX: found.edgeX + way * ledgeSeam } : null;
+        }, dt);
+      // A run covers half a metre in a slow frame, more than a small Crew's reach: look along the whole path.
+      const travel = hang || !Number.isFinite(fromAngle) ? 0 : p.angle - fromAngle;
+      const looks = Math.max(1, Math.ceil(Math.abs(travel) * playerWallRadius / 0.12));
+      let step = null;
+      for (let n = 1; n <= looks && !step; n++) step = grip(p.angle - travel * (1 - n / looks));
+      if (!step) return false;
+      p.angle = step.x / playerWallRadius;
+      p.y = step.y + ledgeFeet;
+      p.vy = step.vy;
+      if (p.parkour) p.parkour.horizontalVelocity = 0;
+      p.hang = step.hang ? { ...step.hang, cell, atAngle: p.angle, atY: p.y } : null;
+      p.liftRide = null;
+      p.fallStartY = step.climbed ? null : p.y;
+      p.maxFallSpeed = 0;
+      if (step.dropped) p.ledgeRegrab = 0.3;
+      if (step.climbed) {
+        p.grounded = true;
+        p.currentCell = cell;
+        if (p.parkour) core.motion?.land?.(p.parkour);
+      }
+      return true;
+    }
+
     // Ice is low traction, not an extra steering input. The same shared
     // motion state carries momentum from the slab onto the next surface.
     function towerTraction(cell, grounded, speed) {
@@ -3023,6 +3117,7 @@
 
       if (c.restartEdge) {startNewTower();return;}
       if (c.activate) {interact(index);if(doorTransit[index])return;}
+      if (p.hang && stepTowerLedge(index, c, dt)) return;
 
       if (motion && p.parkour) {
         if (jumpEdge) {
@@ -3145,7 +3240,9 @@
       if (!p.grounded) {
         if (fallBudgetExceeded(p,p.y,tower.stepY)) {
           resetAfterHazard(index,"ОСТОРОЖНО: ПАДЕНИЕ НА 5 ПРОЛЁТОВ — ВОЗВРАТ В НАЧАЛО");
+          return;
         }
+        stepTowerLedge(index, c, dt, previousPose.angle);
         return;
       }
 
@@ -3272,6 +3369,7 @@
       // mirror for the race and the walk pose (phase advanced by dt).
       if (turnInput !== 0) p.walkDirection = turnInput > 0 ? 1 : -1;
       else if (Math.abs(delta) > 0.001) p.walkDirection = delta > 0 ? 1 : -1;
+      if (p.hang) p.walkDirection = p.hang.dir;
       p.visualAngle = a;
       // Drive the gait by displacement, not by holding a stick against a wall.
       const walkSpeed=dt>0?Math.abs(delta)*r/dt:0;
@@ -3285,6 +3383,9 @@
             speed:walkSpeed,
             grounded: p.grounded,
             vy: p.vy,
+            hanging: !!p.hang,
+            climbing: !!p.hang?.pulling,
+            grip: p.hang || null,
             index
           }, dt, p)
         : { face: 1, bob: 0, scaleX: 1, scaleY: 1, rotation: 0 };
@@ -3311,7 +3412,7 @@
           height: 2.15,
           feetY: feetBase,
           rotationScale: 0.35,
-          place: (along, y) => ({ x: x + Math.cos(a) * along, y, z: z - Math.sin(a) * along })
+          place: (along, y) => ({ x: x + Math.cos(a) * along, y, z: z - Math.sin(a) * along, along: a * playerWallRadius + along })
         });
       } else {
         sprite.center.set(0.5, 0);

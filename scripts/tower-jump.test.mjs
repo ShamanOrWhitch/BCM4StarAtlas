@@ -268,7 +268,7 @@ test("Tower contact tests the horizontal footprint at the actual relative crossi
 
 // Drive the real Crew Core input adapter and Tower update loop; no per-leg pose writes.
 const towerJourneyFixture = [
-"const CONFIG={},status={},doorTransit=[null,null],doorTransitLayers=[null,null],platformMeshes=[],objectMeshes=[],towerTiltTurn=()=>0;\nlet resets=0,won=0,mode=\"single\",clock=0;\nconst performance={now:()=>clock};",
+"const CONFIG={},status={},playerCrewProfiles=[null,null],doorTransit=[null,null],doorTransitLayers=[null,null],platformMeshes=[],objectMeshes=[],towerTiltTurn=()=>0;\nlet resets=0,won=0,mode=\"single\",clock=0;\nconst performance={now:()=>clock};",
 towerSection("  function mulberry32(","  function configAssets("),
 towerSection("  function angleDelta(","  // Crew background cutout"),
 towerSection("  function generateTower(","  function boot("),
