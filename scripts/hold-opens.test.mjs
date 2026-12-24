@@ -150,3 +150,18 @@ test("a plain hold has a lamp and pipes in every room and goes dark without powe
  await set(100);const lit=c();await set(0);c().forEach((v,i)=>assert.ok(v<lit[i]*.4,"it shines in the dark"));
  assert.ok(lamps.every(l=>l.material.color.r>l.material.color.b*3),"the emergency light is red");
 });
+// BUG-097: and the cabinets of each room, all inside it, none over another, above the posts and below the pipes.
+test("a plain hold has cabinets with things in every room and they go dark without power",async()=>{
+ const h=await hold({mode:"single",plain:true}),all=[];h.w._scene.traverse(o=>all.push(o));
+ const of=p=>all.filter(o=>o.name?.startsWith(p)),rooms=["bridge","medbay","turret","workshop","cargo","power"],fit=of("hold-fitting:"),box=o=>new h.w.THREE.Box3().setFromBufferAttribute(o.geometry.attributes.position);
+ for(const room of rooms){
+  const mine=fit.filter(o=>o.name.split(":")[1]===room),cabinet=mine.find(o=>o.name.endsWith(":cabinet")),r=box(of("hold-pipes:"+room)[0]);
+  assert.ok(cabinet&&mine.length>1,room+" has no cabinet with things");
+  for(const o of mine){const b=box(o);assert.ok(b.min.x>=r.min.x+.029&&b.max.x<=r.max.x-.029,o.name+" leaves its room");assert.ok(b.min.y>-.03&&b.max.y<1.02,o.name+" is behind a post or over the pipes");}
+  const p=cabinet.geometry.attributes.position,backs=[];   // the back frame of every cabinet lies in layer 0
+  for(let i=0;i<p.count;i+=6)if(p.getZ(i)===0)backs.push([p.getX(i),p.getX(i+1)]);
+  backs.sort((a,b)=>a[0]-b[0]).forEach((b,i)=>assert.ok(!i||b[0]>=backs[i-1][1],room+": one cabinet stands in another"));
+ }
+ h.D.setPartySource(()=>[]);const c=()=>fit.map(o=>o.material.color.r),set=async v=>{for(let i=0;i<4;i++){h.D.part("engine").condition=v;h.D.ship().rooms.forEach(r=>{r.fire=0;r.water=0;});await h.frames(1);}};
+ await set(100);const lit=c();await set(0);c().forEach((v,i)=>assert.ok(v<lit[i]*.4,fit[i].name+" shines in the dark"));
+});

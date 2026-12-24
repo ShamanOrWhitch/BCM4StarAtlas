@@ -1421,6 +1421,16 @@
         cargo:[[.5,.66,[["ration","supply-pack","ration"],["supply-pack","ration","supply-pack"]]]]};
       const FITTING_ASPECT={console:2,crt:261/301,jar:236/265,ration:226/316,"supply-pack":216/316,rifle:376/168,gauge:261/256,crystal:171/311};
       const FITTING_LOW={console:.5};   // of the console picture only the screens hang here, the chair below is cut off
+      // The places are made for the Calico cut. In a narrower room (the hold of another ship) the cabinets that fit stand evenly.
+      const fittingPlaces=(room,x0,x1)=>{
+        const w=x1-x0,list=(FITTINGS[room]||[]).map(([at,cw,shelves])=>({x:x0+w*at,w:cw,shelves}));
+        if(list.every((f,i)=>f.x-f.w/2-.05>=(i?list[i-1].x+list[i-1].w/2+.05:x0+.03)&&f.x+f.w/2+.05<=x1-.03))return list;
+        const kept=[];let used=0;
+        for(const f of list)if(used+f.w+.1+.08*(kept.length+2)<=w){kept.push(f);used+=f.w+.1;}
+        const gap=(w-used)/(kept.length+1);let at=x0;
+        for(const f of kept){f.x=at+gap+.05+f.w/2;at+=gap+f.w+.1;}
+        return kept;
+      };
       const roomFittings=(room,x0,x1)=>{
         const out=[],quads=new Map(),HIGH=.78,MID=.42;
         const quad=(key,x,y,w,h,layer,color=0xffffff)=>{
@@ -1428,8 +1438,8 @@
           const q=quads.get(key),c=new THREE.Color(color),low=FITTING_LOW[key]||0;
           for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){q.pos.push(x+(u-.5)*w,y+(v-.5)*h,layer);q.uv.push(u,low+v*(1-low));q.col.push(c.r,c.g,c.b);}
         };
-        for(const [at,w,shelves] of FITTINGS[room]||[]){
-          const x=x0+(x1-x0)*at,rowH=HIGH/shelves.length;
+        for(const {x,w,shelves} of fittingPlaces(room,x0,x1)){
+          const rowH=HIGH/shelves.length;
           quad("",x,MID,w+.1,HIGH+.1,0,0x46525b);quad("",x,MID+.045,w+.04,HIGH+.01,.0002,0x5d6b75);quad("",x,MID,w,HIGH,.0004,0x05080b);
           shelves.forEach((row,r)=>{
             const base=MID+HIGH/2-(r+1)*rowH,cell=w/row.length;
@@ -1501,7 +1511,10 @@
         }
       };
       if(fromCalico){dressSide();root._dressSide=dressSide;}
-      else for(const t of sectionTiles)lightRoom(scene,t.room,t.x0,t.x1,t.wallMat,t.floorMat,[]);
+      else for(const t of sectionTiles){
+        const fittings=roomFittings(t.room,t.x0,t.x1);for(const m of fittings)scene.add(m);
+        lightRoom(scene,t.room,t.x0,t.x1,t.wallMat,t.floorMat,fittings.map(m=>m.material));
+      }
       if(roomLights.length)root._paintRoomLights=paintRoomLights;
 
       // One ship, two angles (owner 17.12): what stands on the Calico deck stands here too, at the same
