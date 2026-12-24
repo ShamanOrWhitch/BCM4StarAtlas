@@ -3085,6 +3085,8 @@
             facing: player.facing,
             hanging: !!player.hang,
             grip: player.hang || null,
+            wall: player.wallSlide || 0,
+            kick: player.combat?.feel?.kickRemaining > 0 ? player.combat.feel.kickDir : 0,
             climbing: !!player.hang?.pulling || !!(player.combat && player.combat.feel && player.combat.feel.climbingRemaining > 0),
             moving: moved && player.grounded && !player.hang,
             speed,
@@ -5215,6 +5217,7 @@
             dir: direction, grounded: player.grounded, jumped: jumpPressed, vy: player.vy
           }, motionDt) : null;
           if (feel && !wallCell) feel.kickRemaining = 0;
+          player.wallSlide = wall?.slide ? feel.wallSide : 0; // the pose at the wall
           // Owner 24.11.2026: the jet is held — it thrusts while the jump is down and burns fuel
           // (and breath) per second; no fixed number of hops. A grounded tap still jumps.
           if (!player.hang) {

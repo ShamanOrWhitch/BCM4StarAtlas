@@ -290,6 +290,9 @@
     const state = pose.state;
     let a;
     if (state === "hang") a = 1.55 * out;
+    // At a wall the near hand is up on it and the far one balances; off the wall both arms open.
+    else if (state === "wall-slide") a = (out === pose.wallSide ? 1.6 : 0.4) * out;
+    else if (state === "wall-kick") a = (out === pose.wallSide ? 0.9 : 1.25) * out;
     else if (state === "fall") a = 0.75 * out;
     else if (state === "jump-rise") a = -0.5 * mirror + 0.15 * out;
     else if (state === "land") a = 0.3 * out;
@@ -339,14 +342,15 @@
     const side = (i) => {
       const stroke=Math.sin((pose.actionPhase||0)*Math.PI*2+i*Math.PI);
       const swim=pose.state==="swim",climb=pose.state==="climb"&&!pose.grip;
-      const lift = swim||climb ? Math.max(0,stroke)*.035 : (i ? p.liftR : p.liftL);
+      // On a wall one knee is drawn up; the soles point at it (IDEA-056).
+      const lift = swim||climb ? Math.max(0,stroke)*.035 : (i ? p.liftR : p.liftL) + (i ? Math.abs(pose.wallLegs||0)*.09 : 0);
       return {
         x: parts.shinCenters[i] * mirror,
         top: 1 - parts.shinTop + lift,
         width: parts.shinWidths[i],
         height: parts.shinHeight * (i ? p.scaleR : p.scaleL),
         // Shin swings from the knee: forward through the stride, back on push-off.
-        rotation: swim||climb ? stroke*.28*mirror : -(i ? p.hipR : p.hipL) * 0.45 * mirror
+        rotation: swim||climb ? stroke*.28*mirror : -(i ? p.hipR : p.hipL) * 0.45 * mirror + (pose.wallLegs||0)
       };
     };
     layout.shins = [side(0), side(1)];
@@ -367,7 +371,8 @@
   /* The pose of a cut-out Crew for this frame. The walk phase is advanced by dt
      through BCMCrewRig and kept in `state`, so a paused game (dt = 0) holds the
      pose and two calls in one frame do not walk twice as fast.
-     actor: { crew | profile, direction | facing, moving, grounded, vy, index }.
+     actor: { crew | profile, direction | facing, moving, grounded, vy, index,
+       wall: the side of a wall slid down (-1 | 1), kick: the way a wall jump flies (-1 | 1) }.
      Returns numbers only; the level positions the sprite. */
   // IDEA-079: same analytic impulse as first-planet/src/game/spring.ts.
   // Seconds, no DOM, THREE, wall clock or accumulated integration.
@@ -456,6 +461,17 @@
     store.bcmLandingRemaining = landingRemaining;
     store.bcmWasGrounded = grounded;
     const climbing = !!actor.climbing;
+    // IDEA-056: the body leans off the wall with the feet on it; a kick throws it ahead of the legs.
+    const inAir = !grounded && !hanging && !climbing;
+    const kick = inAir ? Math.sign(Number(actor.kick) || 0) : 0;
+    const wall = inAir && !kick ? Math.sign(Number(actor.wall) || 0) : 0;
+    const wallEase = (from, to) => {
+      if (hanging || climbing) return 0;
+      const next = to + ((Number(from) || 0) - to) * Math.exp(-seconds * 22);
+      return !to && Math.abs(next) < .004 ? 0 : next;
+    };
+    store.bcmWallLean = wallEase(store.bcmWallLean, wall * .1 - kick * .16);
+    store.bcmWallLegs = wallEase(store.bcmWallLegs, wall * .38 - kick * .55);
     const combatState = String(actor.combatState || "");
     const combatPoseStates = new Set([
       "hitstop", "hitstun", "dodge", "melee-startup", "melee-active",
@@ -463,6 +479,7 @@
     ]);
     const activity = ["swim","repair","pump","suppress","carry"].includes(actor.action)?actor.action:"";
     const motionState = climbing ? "climb" : hanging ? "hang" : activity || (combatPoseStates.has(combatState) ? combatState
+      : kick ? "wall-kick" : wall ? "wall-slide"
       : rising ? "jump-rise" : falling ? "fall"
       : landingRemaining > 0 ? "land" : moving ? (Number(actor.speed) >= 8 ? "run" : "walk") : "idle");
     const actionRate={climb:1.15,swim:.9,repair:2.4,pump:1.3,suppress:.5,carry:.6}[motionState]||0;
@@ -480,13 +497,16 @@
       bob: hanging ? 0 : (grounded ? (pose?.bob||0)*.45 + Math.sin(turn)*.004*(1-amp) : 0) + (falling ? -0.025 : rising ? 0.012 : 0),
       scaleX: hanging ? 0.9 : falling ? 0.92 : rising ? 0.96 : motionState === "land" ? 1.06 : squash,
       scaleY: hanging ? 1.14 : falling ? 1.12 : rising ? 1.06 : motionState === "land" ? 0.92 : 1 / Math.max(0.82, squash),
-      rotation: hanging || climbing ? 0 : sway * motion.sway * amp*.65 + crewBeamRecoilRoll(actor.beamCombat),
+      rotation: hanging || climbing ? 0 : sway * motion.sway * amp*.65 + crewBeamRecoilRoll(actor.beamCombat) + store.bcmWallLean,
       rising: rising,
       falling: falling,
       landing: motionState === "land",
       // Hanging from a ledge: stretched, still, no walk sway.
       hanging: hanging,
-      grip: actor.grip || null
+      grip: actor.grip || null,
+      // The side the wall is on (0: none), and how far both shins swing to it, radians.
+      wallSide: wall || (kick ? -kick : 0),
+      wallLegs: store.bcmWallLegs
     };
   }
 
@@ -642,7 +662,9 @@
       // Both hands reach for the edge (IDEA-152). crewGripPose caps the stretch of the far arm.
       const contact = isArm && grip && (!grip.pulling || grip.progress < 0.47) ? crewGripPose(grip.edgeX-(Number.isFinite(p.along) ? p.along : p.x), grip.top-p.y, limbHeight) : null;
       limb.scale.set(part.width * width * pose.scaleX, contact ? contact.length : limbHeight, 1);
-      limb.material.rotation = contact ? contact.angle : isArm && aim ? aim * (k === lead ? 1.3 : 1.05 * held.support) : part.rotation+bodyRotation;
+      // At a wall the hand that does not hold the gun lets go of it.
+      const balancing = isArm && k !== lead && pose.state === "wall-slide";
+      limb.material.rotation = contact ? contact.angle : balancing ? part.rotation+bodyRotation : isArm && aim ? aim * (k === lead ? 1.3 : 1.05 * held.support) : part.rotation+bodyRotation;
       if (isArm && limb.center) limb.center.set(part.pivotX, 1);
     });
     return pose;

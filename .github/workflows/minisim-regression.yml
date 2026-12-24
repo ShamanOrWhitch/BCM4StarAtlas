@@ -113,6 +113,7 @@ jobs:
               scripts/ring-panels.test.mjs
               scripts/ring-stuck.test.mjs
               scripts/ring-wall-jump.test.mjs
+              scripts/ring-wall-pose.test.mjs
               scripts/ring-weapon-hands.test.mjs
               scripts/hold-gases.test.mjs
               scripts/crew-damage-party.test.mjs
