@@ -456,6 +456,8 @@
         const lore = loreSectorFor(sector);
         if (lore) { dressSector(lore.id, sector); return "lore"; }
         const info = window.BCMSectorKinds && window.BCMSectorKinds.at ? window.BCMSectorKinds.at(x, y) : null;
+        const story = storyLookFor(sector);
+        if (story) { dressSector(story.id, sector); return "story"; }
         if (info && !info.maze) { dressSector("open-" + info.kind, sector); return "open"; }
       } catch (error) { try { console.warn("BCM restore sector dress", error); } catch (e) {} }
       return false;
@@ -1670,7 +1672,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       const storyMark=window.BCMSageMapCore?.storyAt?.(x,y);
       if(storyMark){
         const visited=window.BCMSageMapCore.storyDiscoveries()[storyMark.id]===true;
-        addKnownLocation({id:"sirius-route",name:"Сириус · сюжетный маршрут",kind:"story",detail:(visited?"Сектор посещён. ":"Сектор доступен для перелёта. ")+storyMark.source+" · координаты игровой адаптации; школа ещё не открыта.",status:"implemented"});
+        addKnownLocation({id:"sirius-route",name:"Сириус · сюжетный маршрут",kind:"story",detail:(visited?"Сектор посещён. ":"Сектор доступен для перелёта. ")+storyMark.source+" · координаты игровой адаптации. Планету видно, её можно облететь; посадка и школа ещё не готовы.",status:"planned"});
         storyMark.locations.forEach(location=>addKnownLocation({...location,kind:"story"}));
       }
       if (sageSystem) {
@@ -2607,6 +2609,13 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       return mark && mark.planet ? mark : null;
     }
 
+    // The look of a story place that has a planet to see but no landing yet (Sirius, BUG-085), or null.
+    function storyLookFor(sector) {
+      const mark = window.BCMSageMapCore?.storyAt?.(Number(sector?.x), Number(sector?.y));
+      const look = mark?.look ? window.BCMSectorLook?.lookFor?.(mark.look) : null;
+      return look?.planet ? look : null;
+    }
+
     // A named sector of the Star Atlas lore (galia-lore.js) that is not a station sector, or null.
     function loreSectorFor(sector) {
       const lore = window.BCMGaliaLore;
@@ -2626,6 +2635,7 @@ function warpSectorPlanetCard(core, x, y, jumps) {
         planet: en ? "Planet ahead. Approach the landing gate." : "Впереди планета. Подойдите к посадочному шлюзу.",
         lore: en ? "Local sector reached. Check the station and its surroundings." : "Сектор достигнут. Исследуйте станцию и окрестности.",
         danger: en ? "Hostile contacts nearby. Check your scanner." : "Рядом враждебные контакты. Проверьте сканер.",
+        story: en ? "Planet ahead. You can fly around it; landing is not open yet." : "Планета прямо по курсу. Её можно облететь, посадки пока нет.",
         open: en ? "Sector reached. Continue exploration." : "Сектор достигнут. Продолжайте исследование.",
         helm: en ? "Back at the helm. Flight controls restored." : "Возвращение к штурвалу. Управление полётом восстановлено."
       };
@@ -2719,13 +2729,17 @@ function warpSectorPlanetCard(core, x, y, jumps) {
       closeOverlay(false);
       if (engine && typeof engine.teleport === "function") engine.teleport({ x: 0, y: 0, z: -140, yaw: 0 }, null);
       // The kind's own sky (sector-look.js "open-<kind>"): no planet, the ONI CSS home and station hidden (BUG-054/055).
-      dressSector("open-" + info.kind, sector);
+      // A story planet has its own sky instead.
+      const storyLook = storyLookFor(sector);
+      if (storyLook) dressSector(storyLook.id, sector);
+      else dressSector("open-" + info.kind, sector);
       const runtime = engine && typeof engine.getRuntime === "function" ? engine.getRuntime() : null;
-      const built = runtime && !state.warpGridExterior ? space.build(runtime, info) : null;
+      const built = runtime && !state.warpGridExterior ? space.build(runtime, storyLook ? Object.assign({}, info, { planet: {
+        name: storyLook.title, x: storyLook.planet.at[0], y: storyLook.planet.at[1], z: storyLook.planet.at[2], r: storyLook.planet.radius } }) : info) : null;
       const status = root.querySelector(".bcm-mini-sim-status");
       if(storyMark)window.BCMSageMapCore.discoverStory(sector.x,sector.y);
-      arrivalRadio(built && built.pirates ? "danger" : "open", storyMark?.name || info.title);
-      if (status) status.textContent = storyMark?"ARRIVED · "+storyMark.name.toUpperCase()+" · ШКОЛА В РАЗРАБОТКЕ":"ARRIVED · " + String(info.title).toUpperCase() + (built && built.pirates ? " · ЖАНЖАК РЯДОМ" : "");
+      arrivalRadio(built && built.pirates ? "danger" : storyLook ? "story" : "open", storyMark?.name || info.title);
+      if (status) status.textContent = storyMark?"ARRIVED · "+storyMark.name.toUpperCase()+(storyLook?" · ПЛАНЕТА ПО КУРСУ · ПОСАДКИ ПОКА НЕТ":" · ШКОЛА В РАЗРАБОТКЕ"):"ARRIVED · " + String(info.title).toUpperCase() + (built && built.pirates ? " · ЖАНЖАК РЯДОМ" : "");
     }
 
     /* Owner 24.11.2026: "сектора со звёздными базами… прорабатывай сектора" (lore). A named lore

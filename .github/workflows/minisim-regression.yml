@@ -218,6 +218,7 @@ jobs:
               scripts/ship-damage-core.test.mjs
               scripts/hold-closes.test.mjs
               scripts/open-sector-sky.test.mjs
+              scripts/sirius-planet.test.mjs
               scripts/tower-jump.test.mjs
               scripts/tower-ledge.test.mjs
           - group: runtime-5

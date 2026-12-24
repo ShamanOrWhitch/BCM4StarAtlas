@@ -242,7 +242,8 @@ test("Dec09 ONI atlas ownership shares a source per sector and retires stale loa
 test("space flight damping is independent of frame subdivision below speed cap", () => {
   const sim=read("mini-sim/assets/js/mini-sim.js");
   const begin=sim.indexOf("  function flightCoefficients(");
-  const end=sim.indexOf("  function updatePhysics(",begin);
+  const end=sim.indexOf("  const tactics = {",begin);
+  assert.ok(begin>0&&end>begin);
   const C=vm.runInNewContext(sim.slice(begin,end)+"\nflightCoefficients");
   const advance=(v,x,dt,drag)=>{const c=C(drag,dt);return [v*c.decay+4*c.impulse,x+v*c.impulse+4*c.distance];};
   for(const drag of [0,0.1,2]){

@@ -153,6 +153,26 @@
       light: "#c8d8ff", nebula: "#1a2030", suns: 1, lightning: true }
   };
 
+  /*
+   * Story places (sage-map-core.js, mark.look): a planet of its own to see and fly round, no landing yet, so never
+   * landing:true here. BUG-085, owner 24.12.2026: "ни хрена не увидел никакой планеты". Sirius (TALE-008): a world
+   * of children and games, in places like Twinsun, with sky islands going round it.
+   */
+  var STORY_LOOKS = {
+    sirius: {
+      id: "sirius", title: "Сириус",
+      planet: { radius: 74, at: [70, -10, -430], tilt: 0.22, spin: 0.008 },
+      surface: { kind: "continents", base: "#2a2f7e", band: "#6fd0c8", accent: "#f6f0ff", bands: 0, sea: -0.04, cityLights: true, size: [640, 320] },
+      ring: null, atmosphere: "#be9cff",
+      moons: [
+        { radius: 8, orbit: 104, speed: 0.035, color: "#7fcf6a", island: "#8a6a4e" },
+        { radius: 5.5, orbit: 122, speed: 0.028, color: "#f0c860", island: "#7a5a6e" },
+        { radius: 6.5, orbit: 138, speed: -0.022, color: "#6fc9b8", island: "#6a5a7e" }
+      ],
+      light: "#e6ecff", nebula: "#2c2058", stars: "#f2ecff", keepStation: false, suns: 1, sunSize: 16, solid: true
+    }
+  };
+
   function loreLook(id) {
     var key = LORE_LOOKS[id];
     var lore = root.BCMGaliaLore && root.BCMGaliaLore.sectors.find(function (s) { return s.id === id; });
@@ -170,6 +190,7 @@
 
   function lookFor(id) {
     if (Object.prototype.hasOwnProperty.call(LOOKS, id)) return LOOKS[id];
+    if (Object.prototype.hasOwnProperty.call(STORY_LOOKS, id)) return STORY_LOOKS[id];
     if (/^open-/.test(String(id))) return openLook(String(id).slice(5));
     return loreLook(id);
   }
@@ -601,10 +622,17 @@
       }
     }
     state.moons = look.moons.map(function (m, index) {
+      // A sky island is a flat top over a rock root; a moon is a ball.
       var moon = new THREE.Mesh(
-        new THREE.SphereGeometry(m.radius, 20, 14),
-        new THREE.MeshStandardMaterial({ color: m.color, roughness: 1, fog: false })
+        m.island ? new THREE.CylinderGeometry(m.radius, m.radius * 0.12, m.radius * 1.3, 9) : new THREE.SphereGeometry(m.radius, 20, 14),
+        new THREE.MeshStandardMaterial({ color: m.island || m.color, roughness: 1, fog: false, flatShading: !!m.island })
       );
+      if (m.island) {
+        var top = new THREE.Mesh(new THREE.CylinderGeometry(m.radius * 1.06, m.radius, m.radius * 0.22, 9),
+          new THREE.MeshStandardMaterial({ color: m.color, emissive: m.color, emissiveIntensity: 0.2, roughness: 1, fog: false, flatShading: true }));
+        top.position.y = m.radius * 0.76;
+        moon.add(top);
+      }
       moon.name = "sector-moon-" + id + "-" + index;
       moon.userData.orbit = m;
       moon.userData.phase = index * 2.1;
@@ -799,7 +827,7 @@
           var pl = lookFor(stationPlanet(css.system));
           item = { kind: "station", name: core.sectorTitle(cx, cy), color: pl && pl.surface ? pl.surface.base : "#8fd0ff", glow: pl ? pl.light : "#8fd0ff" };
         } else if (mark) {
-          var ml = lookFor(mark.planet);
+          var ml = lookFor(mark.look || mark.planet);
           item = { kind: "planet", name: mark.name, color: ml && ml.surface ? ml.surface.base : mark.color, glow: mark.color || "#ffd28a" };
         } else if (lore) {
           item = { kind: "base", name: lore.name + (lore.place ? " · " + lore.place : ""), color: "#7fe7ff", glow: "#7fe7ff" };
@@ -963,7 +991,7 @@
         if(state.entry&&state.gate&&state.gate.mesh){
           var p=state.gate.mesh.getWorldPosition(v);entry={x:p.x,y:p.y,z:p.z};
         }
-        add(state.planet,"planet",state.look.title,state.look.planet.radius,{approachable:!!entry,entry:entry});
+        add(state.planet,"planet",state.look.title,state.look.planet.radius,{approachable:!!entry,entry:entry,solid:!!state.look.solid});
         var colony=state.planet.getObjectByName("orbis-owned-colony");
         if(colony)add(colony,"colony","Орбис · наша база",4,{approachable:!!entry,entry:entry});
       }

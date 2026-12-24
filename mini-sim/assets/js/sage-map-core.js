@@ -35,6 +35,8 @@
   const sirius = Object.freeze({
     id:"sirius-school", taleId:"TALE-008", x:-39,y:34,
     name:"Сириус · Школа магов", color:"#be9cff", story:true,
+    // BUG-085: the planet stands in its sector (sector-look.js); until it can be landed on, the map says so before the jump.
+    look:"sirius", notice:"посадки пока нет",
     source:"Сказка вдвоём · 08.06.2023 · SUMMARY",
     locations:Object.freeze([
       {id:"sirius-arrival",name:"Прибытие на Сириус",detail:"Капитан Боб Марлей; двенадцать прибывших приматоподобных существ.",status:"reference"},
@@ -110,7 +112,7 @@
     const star = starAt(x, y);
     if (star) return star.name + " [" + x + ", " + y + "]";
     const mark = landmarkAt(x, y);
-    if (mark) return mark.name + " [" + x + ", " + y + "]";
+    if (mark) return mark.name + (mark.notice ? " · " + mark.notice : "") + " [" + x + ", " + y + "]";
     return "[" + x + ", " + y + "] · пустой сектор";
   }
 

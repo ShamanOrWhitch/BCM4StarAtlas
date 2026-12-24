@@ -288,7 +288,8 @@
     });
     var f = info.features || {};
     var features = [];
-    if (f.giant) features.push({ kind: "giant", model: f.giant.model, size: f.giant.size, x: -420, y: 60, z: ARRIVAL.z - 900 });
+    // A story planet (info.planet) stands where the void's lone mountain would.
+    if (f.giant && !info.planet) features.push({ kind: "giant", model: f.giant.model, size: f.giant.size, x: -420, y: 60, z: ARRIVAL.z - 900 });
     if (f.crystals) for (var c2 = 0; c2 < f.crystals.count; c2 += 1) { var pc = spot(500); features.push({ kind: "crystal", model: f.crystals.models[c2 % f.crystals.models.length], size: 6 + rand() * 14, x: pc.x, y: pc.y, z: pc.z }); }
     if (f.wrecks) for (var w = 0; w < f.wrecks; w += 1) { var pw = spot(600); features.push({ kind: "wreck", size: 20 + rand() * 40, x: pw.x, y: pw.y, z: pw.z, rx: rand() * 6.28, ry: rand() * 6.28 }); }
     if (f.hulk) features.push({ kind: "hulk", size: f.hulk.length, x: 600, y: -80, z: ARRIVAL.z - 1400 });
@@ -955,6 +956,8 @@
     sun.position.set(300, 400, 200);
     group.add(sun);
     var mine = live;
+    // The planet itself is drawn by sector-look.js; here it is solid (BUG-085).
+    if (info.planet) mine.rocks.push({ kind: "planet", name: info.planet.name, x: info.planet.x, y: info.planet.y, z: info.planet.z, r: info.planet.r, obj: null, spin: 0 });
     plan.rocks.forEach(function (r) {
       var slot = { x: r.x, y: r.y, z: r.z, r: r.size * 0.45, obj: null, spin: r.spin, size: r.size, tint: r.tint,
         breakable: !r.boulder && r.size <= SMALL_ROCK, hits: 0 };
@@ -1404,7 +1407,7 @@
           if (ship.quaternion) local.applyQuaternion(ship.quaternion.clone().invert());
           D.hit({ z:local.z, x:local.x, side:local.y>0?"high":"low", power:Math.min(40,response.speed*1.6) });
           root.BCMHullRepairState?.sync?.();
-          say("УДАР О КАМЕНЬ · корпус " + Math.round(D.effects().hull) + "%");
+          say((contact.rock.kind === "planet" ? "УДАР О ПЛАНЕТУ · посадки пока нет · корпус " : "УДАР О КАМЕНЬ · корпус ") + Math.round(D.effects().hull) + "%");
         }
       }
     }
@@ -1513,6 +1516,7 @@
   }
   function strikeRock(r) {
     if (!live || r.broken || live.rocks.indexOf(r) < 0) return;
+    if (r.kind === "planet") return;
     if (!r.breakable) { say("ГЛЫБА · ЛАЗЕРУ НЕ ПО СИЛАМ"); return; }
     var need = rockHitsToBreak(r.size);
     r.hits += 1;
@@ -1635,7 +1639,8 @@
     if (ship) add(ship, "player", ship.position, 3, null);
     (live.salvage||[]).forEach(function(c){add(c,"salvage",c,2,null,false);});
     live.rocks.forEach(function (r) {
-      if (!r.broken && r.r > 0) add(r, r.kind || "obstacle", r, r.r, null, true);
+      // sector-look.js reports the planet by its name already.
+      if (r.kind !== "planet" && !r.broken && r.r > 0) add(r, r.kind || "obstacle", r, r.r, null, true);
     });
     live.pirates.forEach(function (p) { if (p.hp > 0) add(p, "pirate", p, 9, p.hp); });
     (live.lurkers || []).forEach(function (p) {
