@@ -169,6 +169,12 @@ body:has(dialog[data-calico-deck][open]) > .bcm-warp-hull-enter {display:none;}
 .calico-view-tools button:hover {background:#1d3a48;}
 .calico-view-tools button:focus-visible {outline:3px solid #ffe09a;outline-offset:2px;}
 .calico-view-tools hr {border:0;height:4px;margin:0;}
+/* Upright phone: a column at mid-height covered the bow and its seated navigator. */
+@media (max-width:680px) and (orientation:portrait) {
+  .calico-view-tools {top:84px;right:auto;left:12px;transform:none;grid-auto-flow:column;gap:6px;}
+  .calico-view-tools button {width:46px;height:46px;font-size:23px;}
+  .calico-view-tools hr {display:none;}
+}
 
 .calico-site-label[hidden]{display:none}.calico-site-label.is-blocked{color:#ffd38a}.calico-site-label.is-blocked progress{accent-color:#e5ab59}
 
