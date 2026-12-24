@@ -55,6 +55,9 @@
     }
   }
   let miniSimReleased = false;
+  // Queue O1: the space scene sleeps while the pilot is on Orbis, so takeoff needs no page reload.
+  let flightSuspended = false;
+  let flightLoopParked = false;
 
   const towerPreload = {
     started: false,
@@ -72,7 +75,7 @@
       play: "ОДИНОЧНАЯ ИГРА",
       network: "СЕТЕВАЯ ИГРА",
       networkStatus: "Для сетевой сессии нужен сервер Mini-Sim. Одиночный рейс доступен из меню.",
-      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.658",
+      title: "КОСМИЧЕСКИЙ ЛАБИРИНТ — 0.17.659",
       mission: "МИССИЯ: ДОБРАТЬСЯ ДО ONICSS",
       crewTitle: "ЭКИПАЖ ПЕРЕД ВЫЛЕТОМ",
       crewNote: "Выбери корабль и назначь экипаж на его посты. Можно лететь с экипажем из локальной базы без кошелька.",
@@ -95,7 +98,7 @@
       play: "SINGLE PLAYER",
       network: "ONLINE CO-OP",
       networkStatus: "A Mini-Sim server is required for a network session. Solo voyages are available from the menu.",
-      title: "SPACE LABYRINTH — 0.17.658",
+      title: "SPACE LABYRINTH — 0.17.659",
       mission: "MISSION: REACH ONICSS",
       crewTitle: "CREW CHECK",
       crewNote: "Choose a ship and assign its crew. You can launch with the local roster without a wallet.",
@@ -4590,6 +4593,67 @@
     });
   }
 
+  // Two WebGL scenes at once cost video memory: phones and small machines still release space and reload on takeoff.
+  function canKeepFlightAsleep() {
+    if (!renderer || !scene) return false;
+    const memory = Number(navigator.deviceMemory);
+    if (Number.isFinite(memory) && memory > 0 && memory < 8) return false;
+    return !window.matchMedia?.("(pointer: coarse)")?.matches;
+  }
+
+  function suspendFlight() {
+    flightSuspended = true;
+    running = false;
+    transitionBusy = true;
+    transitionLoading = false;
+    tacticalClose();
+    hideControlsDialog();
+    if (document.exitPointerLock) {
+      try { document.exitPointerLock(); } catch (e) {}
+    }
+    clearStoredInputState();
+    try { musicAudio?.pause(); } catch (e) {}
+    root.style.display = "none";
+    root.classList.remove("game-active");
+  }
+
+  // Takeoff from Orbis: wake the same scene. False means "reload from the saved return" (first-planet/loader.js).
+  function canResumeFlight(arrivalShip) {
+    if (!flightSuspended || miniSimReleased || !renderer || !scene) return false;
+    if (arrivalShip && (arrivalShip.id !== chosenFlight.id || arrivalShip.file !== chosenFlight.file)) return false;
+    try { return !renderer.getContext().isContextLost(); } catch (e) { return false; }
+  }
+
+  function resumeFlight(arrivalShip) {
+    if (!canResumeFlight(arrivalShip)) return false;
+    root.style.display = "";
+    root.style.pointerEvents = "";
+    root.classList.add("game-active");
+    resize();
+    clearStoredInputState();
+    try {
+      window.BCMSectorLook?.refreshColony?.(THREE);
+      window.BCMSectorLook?.update?.(0);
+    } catch (e) {}
+    pushShipOffTowerGate();
+    resetPendingTowerHandoff();
+    flightSuspended = false;
+    running = true;
+    last = performance.now();
+    if (flightLoopParked) {
+      flightLoopParked = false;
+      requestAnimationFrame(render);
+    }
+    startMusic();
+    try { sessionStorage.removeItem(LOCAL_RETURN_STORAGE_KEY); } catch (e) {}
+    const mission = window.BCMWorldMission || worldMission;
+    mission.returnShipAvailable = false;
+    mission.returnedToSpaceLabyrinth = true;
+    setStatus("SPACE LABYRINTH · ВЗЛЁТ С ОРБИСА");
+    return true;
+  }
+  window.BCMSpaceFlightSleep = { canResume: canResumeFlight, resume: resumeFlight };
+
   function handoffToAtmosphere(planet) {
     const enter = window.BCMEnterPlanetDirect;
     const recover = (message) => {
@@ -4618,7 +4682,8 @@
       ship.velocity.set(0, 0, 0);
       ship.angularVelocity.set(0, 0, 0);
       pauseAllCinemaVideos();
-      disposeMiniSimResources();
+      if (canKeepFlightAsleep()) suspendFlight();
+      else disposeMiniSimResources();
       return true;
     })).then(ok => {
       if (!ok) recover("ATMOSPHERE NOT READY · FLIGHT CONTINUES");
@@ -7149,6 +7214,7 @@
 
   function render(now) {
     if (miniSimReleased) return;
+    if (flightSuspended) { flightLoopParked = true; return; }
 
     window.BCMInputDevice?.now();
     updateBacksideVisibility();
@@ -8960,7 +9026,7 @@
       const restored = restoreShipFromLocalReturn();
       setStatus(restored
         ? "SPACE LABYRINTH · ВОССТАНОВЛЕНИЕ ПОСЛЕ TOWER"
-        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.658") + " · SPEED 1");
+        : "ENGINE READY · LOCAL r128 · " + (config.version || "0.17.659") + " · SPEED 1");
       hudAssets();
       requestAnimationFrame(render);
       if (restored) resumeLocalSessionAfterReturn();

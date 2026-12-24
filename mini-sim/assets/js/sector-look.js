@@ -518,6 +518,20 @@
     planet.add(base);
   }
 
+  // The colony grows while the pilot is down on Orbis and this scene sleeps: rebuild it on takeoff.
+  function refreshColony(THREE) {
+    if (state.id !== "orbis" || !state.planet || !THREE) return;
+    var old = state.planet.getObjectByName("orbis-owned-colony");
+    if (old) {
+      state.planet.remove(old);
+      old.traverse(function (node) {
+        if (node.geometry) node.geometry.dispose();
+        if (node.material) node.material.dispose();
+      });
+    }
+    attachOrbisColony(THREE, state.planet, lookFor("orbis").planet.radius);
+  }
+
   function apply(runtime, id) {
     if (state.id === id && state.group) return state.group;
     clear();
@@ -927,6 +941,7 @@
   }
 
   root.BCMSectorLook = {
+    refreshColony: refreshColony,
     LOOKS: LOOKS,
     entryPoint: entryPoint,
     lookFor: lookFor,

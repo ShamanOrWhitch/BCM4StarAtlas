@@ -311,3 +311,106 @@ test("restored sector after a return is dressed like an arrival, not left with t
   const dress = src.slice(src.indexOf("function restoreSectorDress"), src.indexOf("function restoreSectorDress") + 900);
   assert.match(dress, /const mark = planetLandmarkFor\(sector\);\n\s+if \(mark\) \{ dressSector\(mark\.planet, sector\);/);
 });
+
+// Queue O1: landing and takeoff without a page reload.
+async function landOnOrbis(page) {
+  const ship = { id: "calico-evac", file: "mesh/ships/example.glb" };
+  const ok = await page.window.BCMEnterPlanetDirect({ planet: "orbis", entryMode: "atmosphere", arrivalShip: ship }, () => true);
+  assert.equal(ok, true);
+  return ship;
+}
+function loadedPage() {
+  const page = fakePage();
+  page.log.unmounted = 0;
+  page.window.BCMFirstPlanet.unmount = () => { page.log.unmounted += 1; };
+  vm.runInNewContext(read("mini-sim/first-planet/loader.js"), {
+    window: page.window, document: page.document, CustomEvent: page.CustomEvent, console, Promise, setTimeout,
+  });
+  return page;
+}
+
+test("takeoff wakes the sleeping space scene without a reload, and Orbis can be entered again", async () => {
+  const page = loadedPage();
+  const woken = [];
+  page.window.BCMSpaceFlightSleep = { canResume: () => true, resume: (ship) => { woken.push([ship.id, page.log.unmounted]); return true; } };
+  for (let trip = 1; trip <= 2; trip++) {
+    await landOnOrbis(page);
+    assert.equal(page.host.hidden, false);
+    page.window.dispatchEvent(new page.CustomEvent("bcm:planet:space-return", {}));
+    assert.equal(page.host.hidden, true, "the planet stays over space");
+    assert.equal(page.window.BCMMiniSimSession.currentLocation, "space-labyrinth");
+    assert.equal(page.log.mounted.length, trip);
+  }
+  assert.deepEqual(woken, [["calico-evac", 1], ["calico-evac", 2]], "the planet must close before space wakes");
+  assert.equal(page.log.reloads, 0);
+});
+
+test("a scene that cannot wake falls back to the saved reload", async () => {
+  for (const sleep of [
+    { canResume: () => false, resume: () => { throw Error("must not be called"); } },
+    { canResume: () => true, resume: () => false },
+    { canResume: () => true, resume: () => { throw Error("context lost"); } },
+  ]) {
+    const page = loadedPage();
+    page.window.BCMSpaceFlightSleep = sleep;
+    await landOnOrbis(page);
+    page.window.dispatchEvent(new page.CustomEvent("bcm:planet:space-return", {}));
+    assert.equal(page.log.saved, 1);
+    assert.equal(page.log.reloads, 1);
+  }
+});
+
+function flightSleep({ memory = 8, coarse = false, lost = false } = {}) {
+  const main = read("mini-sim/assets/js/mini-sim.js").replace(/\r\n/g, "\n");
+  const start = main.indexOf("  function canKeepFlightAsleep()");
+  const end = main.indexOf("  function handoffToAtmosphere(", start);
+  assert.ok(start > 0 && end > start);
+  const calls = [];
+  const spy = (name) => () => { calls.push(name); };
+  const classes = new Set(["game-active"]);
+  const root = { style: {}, classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) } };
+  const context = {
+    window: { matchMedia: () => ({ matches: coarse }), BCMWorldMission: { returnShipAvailable: true } },
+    navigator: { deviceMemory: memory }, document: {}, sessionStorage: { removeItem: spy("clear-return") },
+    performance: { now: () => 5 }, requestAnimationFrame: spy("frame"), LOCAL_RETURN_STORAGE_KEY: "k",
+    renderer: { getContext: () => ({ isContextLost: () => lost }) }, scene: {}, THREE: {}, root, worldMission: {},
+    chosenFlight: { id: "jetjet", file: "a.glb" }, musicAudio: { pause: spy("music-pause") }, musicAllowed: true,
+    miniSimReleased: false, flightSuspended: false, flightLoopParked: false, running: true, transitionBusy: false, transitionLoading: false, last: 0,
+    render() {}, tacticalClose() {}, hideControlsDialog() {}, clearStoredInputState: spy("input-clear"), resize: spy("resize"),
+    pushShipOffTowerGate: spy("push"), startMusic: spy("music"), setStatus() {},
+  };
+  context.resetPendingTowerHandoff = () => { context.transitionBusy = false; };
+  vm.runInNewContext(main.slice(start, end), context);
+  return { context, calls, classes, root };
+}
+
+test("space sleeps only on machines that can hold two scenes", () => {
+  assert.equal(flightSleep().context.canKeepFlightAsleep(), true);
+  assert.equal(flightSleep({ memory: undefined }).context.canKeepFlightAsleep(), true);
+  assert.equal(flightSleep({ memory: 4 }).context.canKeepFlightAsleep(), false);
+  assert.equal(flightSleep({ coarse: true }).context.canKeepFlightAsleep(), false);
+});
+
+test("the sleeping flight stops, then resumes the same hull clear of the gate with one frame loop", () => {
+  const { context, calls, classes, root } = flightSleep();
+  context.suspendFlight();
+  assert.equal(context.running, false);
+  assert.equal(root.style.display, "none");
+  assert.equal(classes.has("game-active"), false);
+  context.flightLoopParked = true;
+  assert.equal(context.window.BCMSpaceFlightSleep.resume({ id: "other", file: "a.glb" }), false);
+  assert.equal(context.window.BCMSpaceFlightSleep.resume({ id: "jetjet", file: "a.glb" }), true);
+  assert.equal(context.running, true);
+  assert.equal(context.transitionBusy, false);
+  assert.equal(root.style.display, "");
+  assert.equal(classes.has("game-active"), true);
+  assert.equal(calls.filter((c) => c === "frame").length, 1);
+  assert.ok(calls.includes("push") && calls.includes("clear-return") && calls.includes("music"));
+  assert.equal(context.window.BCMSpaceFlightSleep.resume(), false, "an awake flight cannot be resumed twice");
+});
+
+test("a lost GPU context is not resumed", () => {
+  const { context } = flightSleep({ lost: true });
+  context.suspendFlight();
+  assert.equal(context.window.BCMSpaceFlightSleep.canResume(), false);
+});

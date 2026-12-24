@@ -1,7 +1,8 @@
 // Owner 19.12.2026 live test (queue O2): after Orbis takeoff the ship in space looked "broken".
 // Full round trip in a real browser, no fixtures for the hand-offs themselves: a non-default hull flies into the
 // Orbis sector, the gate's own atmosphere hand-off mounts Orbis with that arrivalShip, the pilot picks it on the
-// pad, the takeoff button saves the return and the page reloads into Mini-Sim. Accepts only if space comes back
+// pad, the takeoff button brings space back. Queue O1: by default the sleeping scene must wake with NO page reload and
+// a second landing must work; BCM_QA_DEVICE=small-memory checks the old saved-reload road for weak machines. Accepts only if space comes back
 // with the same hull GLB loaded and dressed, the Orbis sector restored, the flight running and no page errors.
 //   BCM_QA_BROWSER_CHANNEL=msedge MINISIM_QA_CHILD=scripts/orbis-ship-return-probe.mjs node scripts/minisim-standalone-qa.mjs
 import assert from "node:assert/strict";
@@ -13,6 +14,7 @@ const url = process.argv[process.argv.indexOf("--url") + 1];
 const out = fileURLToPath(new URL("../.qa-artifacts/orbis-ship-return/", import.meta.url));
 const shot = (name) => ({ path: out + name });
 await mkdir(out, { recursive: true });
+const RELOAD = process.env.BCM_QA_DEVICE === "small-memory";
 const HULL = process.env.BCM_QA_ORBIS_HULL || "jetjet";
 const browser = await chromium.launch({ channel: process.env.BCM_QA_BROWSER_CHANNEL || undefined });
 const errors = [];
@@ -20,6 +22,9 @@ let page;
 try {
   page = await browser.newPage({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 0.75 });
   page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript((memory) => {
+    Object.defineProperty(Navigator.prototype, "deviceMemory", { configurable: true, get: () => memory });
+  }, RELOAD ? 4 : 8);
   await page.addInitScript((hull) => {
     // A pilot who chose this hull in the hangar; Mini-Sim reads the selection at boot.
     if (!sessionStorage.getItem("bcm-minisim-local-return-v1")) window.BCMMiniCrewSelection = { ...(window.BCMMiniCrewSelection || {}), shipId: hull };
@@ -84,8 +89,9 @@ try {
   await page.waitForTimeout(1500);
   await page.screenshot(shot("01-orbis-flight.png"));
 
-  const hullGlb = page.waitForResponse((r) => decodeURI(new URL(r.url()).pathname).endsWith("/" + arrival.arrivalShip.file) && r.ok(), { timeout: 120000 });
-  const reloaded = page.waitForEvent("load", { timeout: 120000 });
+  await page.evaluate(() => { window.__qaSamePage = true; });
+  const hullGlb = !RELOAD ? null : page.waitForResponse((r) => decodeURI(new URL(r.url()).pathname).endsWith("/" + arrival.arrivalShip.file) && r.ok(), { timeout: 120000 });
+  const reloaded = !RELOAD ? null : page.waitForEvent("load", { timeout: 120000 });
   await takeoff.click();
   await reloaded;
   await hullGlb;
@@ -97,6 +103,7 @@ try {
       running: window.BCMiniSimAPI?.getRuntime?.().running, visual: window.BCMiniSimAPI?.getRuntime?.().ship.visual?.userData.flightShipId,
       voyage: window.BCMiniSimAPI?.getVoyageShip?.(), status: document.querySelector(".bcm-mini-sim-status")?.textContent }))));
   });
+  assert.equal(await page.evaluate(() => window.__qaSamePage === true), !RELOAD, RELOAD ? "a weak machine should reload" : "takeoff reloaded the page");
   await page.waitForTimeout(2500);
   const back = await page.evaluate(() => {
     const rt = window.BCMiniSimAPI.getRuntime();
@@ -126,6 +133,31 @@ try {
   assert.ok(back.gate && dist(back.shipPos, back.gate) >= 40, "ship parked " + (back.gate && dist(back.shipPos, back.gate).toFixed(1)) + " m from the Orbis gate");
   assert.ok(back.planet && dist(back.shipPos, back.planet.at) - back.planet.r >= 30, "ship parked " + (back.planet && (dist(back.shipPos, back.planet.at) - back.planet.r).toFixed(1)) + " m off the Orbis surface");
   if (back.sector) assert.deepEqual(back.sector, { x: -39, y: 29 }, "takeoff restores the Orbis sector");
+  if (!RELOAD) {
+    // The woken flight is live: it draws frames, takes the stick, and Orbis opens a second time on the same page.
+    const moved = await page.evaluate(async () => {
+      const rt = window.BCMiniSimAPI.getRuntime(), from = rt.ship.position.clone(), frame = rt.renderer?.info?.render?.frame;
+      dispatchEvent(new KeyboardEvent("keydown", { code: "KeyS", bubbles: true }));
+      await new Promise((done) => setTimeout(done, 2500));
+      dispatchEvent(new KeyboardEvent("keyup", { code: "KeyS", bubbles: true }));
+      return { metres: rt.ship.position.distanceTo(from), frames: frame === undefined ? null : rt.renderer.info.render.frame - frame };
+    });
+    console.log("[orbis-return] woken flight", JSON.stringify(moved));
+    assert.ok(moved.metres > 0.2, "the woken ship does not answer the controls");
+    await page.waitForTimeout(8000); // the gate stays shut for 8 s after a return
+    for (const z of [90, 12, 6]) {
+      if (await page.evaluate(() => window.__qaArrival.length > 1)) break;
+      await page.evaluate(([x, y, gz]) => window.BCMiniSimAPI.teleport({ x, y, z: gz }, null), [back.gate[0], back.gate[1], back.gate[2] + z]);
+      await page.waitForFunction(() => window.__qaArrival.length > 1, null, { timeout: 4000 }).catch(() => {});
+    }
+    assert.equal(await page.evaluate(() => window.__qaArrival.length), 2, "Orbis did not open a second time");
+    await takeoff.waitFor({ timeout: 120000 });
+    await page.screenshot(shot("03-second-landing.png"));
+    await takeoff.click();
+    await page.waitForFunction(() => window.BCMiniSimAPI.getRuntime().running, null, { timeout: 30000 });
+    assert.equal(await page.evaluate(() => window.__qaSamePage === true), true, "the second takeoff reloaded the page");
+    await page.screenshot(shot("04-second-takeoff.png"));
+  }
   assert.deepEqual(errors, []);
   console.log("PASS Orbis takeoff returns the arrival hull to space");
 } catch (error) {

@@ -276,6 +276,22 @@
         status.textContent = "Не удалось сохранить корабль для возвращения. Повтори переход.";
         return;
       }
+      // Queue O1: after an atmosphere landing the space scene is only asleep. Close the planet and wake it in place.
+      const sleep = window.BCMSpaceFlightSleep;
+      const arrivalShip = event.detail?.arrivalShip;
+      if (event.detail?.from === "planet" && mounted && sleep?.canResume?.(arrivalShip)) {
+        try {
+          window.BCMFirstPlanet?.unmount(mount);
+          mounted = false;
+          preparePromise = null;
+          if (sleep.resume(arrivalShip)) {
+            host.hidden = true;
+            host.classList.remove("is-preloading");
+            document.querySelectorAll(".bcm-mini-sim").forEach(element => { element.style.pointerEvents = ""; });
+            return;
+          }
+        } catch (error) { /* the saved return below still brings the ship back */ }
+      }
       returning = true;
       // The original Mini-Sim WebGL scene was intentionally released at Tower entry.
       // Rebuild it from the compact saved session snapshot instead of keeping two renderers alive.
